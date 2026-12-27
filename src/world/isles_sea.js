@@ -20,6 +20,8 @@
      coming.
    THE MARKS. Red cones to starboard and green cans to port on the way in,
      each on its own chain, each with its own light at night.
+   THE POD. Between the islands dolphins come to a boat's bow and leap in
+     the wave she pushes.
    THE GULLS. They sit where nobody goes, trail whoever is hauling fish, and
      wheel and drop over a shoal: a white knot of birds is fish.
 
@@ -123,7 +125,7 @@
     const round = { id: "freight", period: DAY, lane: track(lane, { r: 260, v: len / DAY, a: 1, turn: 1, loop: true, step: 20 }) }; ST.lines.push(round);
     for (const f of [300, 1740]) ST.boats.push(ship("freighter", round, f, "freighter:" + f));
   }
-  function ship(kind, line, from, id) { return { id: id, kind: kind, line: line, from: from, period: line.period, L: kind === "ferry" ? 34 : 140, B: kind === "ferry" ? 9 : 22, q: { x: 0, z: 0, h: 0, v: 0, lies: false, leg: 0, left: 0, wait: 0 }, car: null, men: [], lost: -1, side: 0, sv: 0, horn: 0, told: null }; }
+  function ship(kind, line, from, id) { return { id: id, kind: kind, line: line, from: from, period: line.period, L: kind === "ferry" ? 34 : 140, B: kind === "ferry" ? 9 : 22, q: { x: 0, z: 0, h: 0, v: 0, lies: false, leg: 0, left: 0, wait: 0 }, car: null, men: [], pax: [], full: false, lost: -1, side: 0, sv: 0, horn: 0, told: null }; }
 
   function at(b, S, out) {
     out = out || {}; const u = mod(S - b.from, b.period);
@@ -215,34 +217,114 @@
   function make(b) {
     const m = b.kind === "ferry" ? CBZ.ferryModel : FREIGHTER, q = b.q; if (!m || !CBZ.cityMakeCar) return null;
     const c = safe(function () { return CBZ.cityMakeCar(q.x, q.z, q.h, false, m, 0); }, null); if (!c || !c.pos) return null;
-    c.ai = false; c.v = 0; c.baseV = 0; c.road = null; c._route = b; c._persist = true; c._world = MODE; b.car = c; b.men = [];
+    c.ai = false; c.v = 0; c.baseV = 0; c.road = null; c._route = b; c._persist = true; c._world = MODE; b.car = c; b.men = []; b.pax = []; b.full = false;
     if (c.group) { ST.root.add(c.group); c.group.position.y = SEA + 0.02; } return c;
   }
-  let SEATS = null;
-  function seats(kind) {
-    const U = UPPER(); if (!SEATS) SEATS = {
-      freighter: [{ x: 0, y: 26.4, z: -48, pose: "stand", state: "idle" }],
-      // the man at the wheel, the mate at the gate, and whoever is going over
-      ferry: [{ x: 0, y: U, z: 5.1, pose: "stand", state: "idle" }, { x: 3.7, y: 1.0, z: 2.9, yaw: 1.2, pose: "stand", state: "idle" }, { x: -2.9, y: 1.48, z: -9.2, yaw: 1.57, state: "sit" }, { x: 2.9, y: 1.48, z: -6.4, yaw: -1.57, state: "sit" }, { x: 0.8, y: U + 0.48, z: -1.6, state: "sit" }, { x: -0.9, y: U + 0.48, z: -3.4, state: "sit" }, { x: -2.9, y: 1.48, z: 5.2, yaw: 1.57, state: "sit" }] };
-    return SEATS[kind];
+  /* ---- WHO IS ON BOARD -------------------------------------------------------
+     Two men run her: one at the wheel, the mate at the gate. The rest are
+     going over. At a pier whoever has arrived gets up, comes down the stair
+     if he sat upstairs, over the gangway and away into the town; whoever was
+     waiting on the bench walks on and takes a seat that is free. A walk is a
+     list of points, on the boat's own deck or on the pier's, and he is held
+     to whichever he is standing on, so the swell moves him with it.
+  ------------------------------------------------------------------------------ */
+  const MAINY = function () { return CBZ.ferryMain || 1; };
+  let HELM = null, SEAT = null;
+  function berths() {
+    if (HELM) return; const U = UPPER(), M = MAINY(), gate = [[4.4, 0, M]];
+    HELM = { freighter: [{ x: 0, y: 26.4, z: -48, pose: "stand", state: "idle" }], ferry: [{ x: 0, y: U, z: 5.1, pose: "stand", state: "idle" }, { x: 3.7, y: M, z: 2.9, yaw: 1.2, pose: "stand", state: "idle" }] };
+    const stair = [[2.4, -12.0, U], [2.4, -16.0, M], [1.1, -16.4, M], [1.2, -11.6, M], [1.8, -10.6, M], [1.85, -3.0, M]];
+    // a seat, and the way from it to the gate: down the aisles, between the benches, round the casing
+    SEAT = [
+      { x: -2.9, y: M + 0.48, z: -9.2, yaw: 1.57, way: [[-1.85, -9.2, M], [-1.8, -3.6, M], [2.0, -0.4, M]].concat(gate) },
+      { x: 2.9, y: M + 0.48, z: -6.4, yaw: -1.57, way: [[1.85, -6.4, M], [1.85, -3.0, M]].concat(gate) },
+      { x: 0.8, y: U + 0.48, z: -1.6, yaw: 0, way: [[0.8, -1.05, U], [2.15, -1.05, U], [2.2, -4.0, U], [1.7, -5.8, U], [1.7, -11.3, U]].concat(stair, gate) },
+      { x: -2.9, y: M + 0.48, z: 5.2, yaw: 1.57, way: [[-1.9, 5.2, M], [-1.6, 2.2, M], [2.0, 0.3, M]].concat(gate) },
+      { x: -0.9, y: U + 0.48, z: -3.4, yaw: 0, way: [[-0.9, -2.85, U], [2.15, -2.85, U], [2.2, -4.0, U], [1.7, -5.8, U], [1.7, -11.3, U]].concat(stair, gate) },
+    ];
+    for (const s of SEAT) { let L = 0, a = [s.x, s.z, s.y]; for (const p of s.way) { L += Math.hypot(p[0] - a[0], p[1] - a[1], p[2] - a[2]); a = p; } s.len = L; }
   }
+  // on the pier, from its own middle (the berth's x, the planks' south edge)
+  const LAND = [[0, 0.27, 0.27], [0, -2.3, 0.65], [0, -3.25, 0.65], [2.6, -3.0, 0.65], [5.2, -1.65, 0.65]], BENCH = [-2, -0.7, 1.9].map(function (d) { return { x: 10.1 + d, y: 1.13, z: -4.18, yaw: 0 }; });
+  const walks = [], ashore = [];
   function leaveMan(m) { if (!m || m.dead) return; if (CBZ.cityUnpostNpc) safe(function () { CBZ.cityUnpostNpc(m); }); }
-  function crew(b, d) {
-    const S = seats(b.kind), c = b.car, near = b.kind === "freighter" ? 170 : 110;
-    if (d > near + 90 || !c || c._deferred || c._shed) { if (b.men.length) { b.men.forEach(leaveMan); b.men.length = 0; } return; }
-    if (d > near || !c.group || !CBZ.cityPostNpc || !CBZ.npcLife) return; const n = PHONE ? Math.min(4, S.length) : S.length; if (b.men.length >= n || (d < 70 && !busy && !unseen(c.pos.x, c.pos.z))) return;
-    // (behind the dark of a wait they are all in their places at once)
-    do { if (!post(b, c, S)) return; } while (busy && b.men.length < n);
-  }
-  function post(b, c, S) {
-    const k = b.men.length, m = safe(function () { return CBZ.cityPostNpc(c.pos.x, c.pos.z, Object.assign({ src: "isles:" + b.id, parent: ST.root, kind: "civilian", archetype: "laborer", job: "sailor", controlled: true, allowVisibleSpawn: true, wealth: 0.3, aggr: 0.1 }, k > 1 ? { archetype: "resident", job: "traveler" } : null)); }, null);
+  function hire(x, z, src, rider) {
+    const m = safe(function () { return CBZ.cityPostNpc(x, z, { src: "isles:" + src, parent: ST.root, kind: "civilian", archetype: rider ? "resident" : "laborer", job: rider ? "traveler" : "sailor", controlled: true, allowVisibleSpawn: true, wealth: 0.3, aggr: 0.1 }); }, null);
     // (this sea's own: no island's upkeep takes them away, a blow reaches them)
-    if (!m) return false; m._isleRoot = ST.root; m._islandPost = true; b.men.push(m); safe(function () { CBZ.npcLife.attach(m, c.group, S[k]); }); return true;
+    if (m) { m._isleRoot = ST.root; m._islandPost = true; } return m;
   }
+  const hold = function (m, parent, a) { return safe(function () { return CBZ.npcLife.attach(m, parent, a); }, false); };
+  const sit = function (s) { return { x: s.x, y: s.y, z: s.z, yaw: s.yaw || 0, state: "sit" }; };
+  const gone = function (m) { return !m || m.dead || !m._npcAttached; };
+  function frameOf(s) { if (!s.frame) { s.frame = new THREE.Group(); s.frame.name = "isles-pier-people"; s.frame.position.set(s.x, 0, s.z1); ST.root.add(s.frame); } return s.frame; }
+  function clearShip(b) { b.men.forEach(leaveMan); b.men.length = 0; b.pax.forEach(leaveMan); b.pax = []; b.full = false; for (let i = walks.length - 1; i >= 0; i--) if (walks[i].b === b) { leaveMan(walks[i].m); walks.splice(i, 1); } }
+  function crew(b, d) {
+    berths(); const c = b.car, big = b.kind === "freighter", near = big ? 170 : 125, H = HELM[b.kind], N = PHONE ? 2 : SEAT.length;
+    if (d > near + 90 || !c || c._deferred || c._shed) { if (b.men.length || b.pax.length) clearShip(b); return; }
+    if (d > near || !c.group || !CBZ.cityPostNpc || !CBZ.npcLife) return; for (let i = 0; i < b.pax.length; i++) if (gone(b.pax[i])) b.pax[i] = null;
+    if (!big) call(b, now());
+    if (b.men.length < H.length || (!big && !b.full)) {
+      if (d < 70 && !busy && !unseen(c.pos.x, c.pos.z)) return;
+      // (behind the dark of a wait they are all in their places at once)
+      do {
+        if (b.men.length < H.length) { const m = hire(c.pos.x, c.pos.z, b.id, false); if (!m) return; b.men.push(m); hold(m, c.group, H[b.men.length - 1]); }
+        else if (!big && !b.full) { const k = b.pax.length; if (k >= N) { b.full = true; break; } if (Math.random() < 0.72) { const m = hire(c.pos.x, c.pos.z, b.id, true); if (!m) return; b.pax.push(m); hold(m, c.group, sit(SEAT[k])); } else b.pax.push(null); }
+        else break;
+      } while (busy);
+    }
+  }
+  // she has come alongside: who gets off, and who has been waiting to get on
+  function call(b, S) {
+    const q = b.q, s = q.stop && ST.stops[q.stop]; if (!q.lies || !s || s.I.state !== "near") return; const key = q.stop + Math.round((S + q.wait) / 30);
+    if (b.called !== key) { b.called = key; b.calledAt = S; let n = 0; for (let k = 0; k < b.pax.length; k++) if (b.pax[k] && Math.random() < 0.66 && q.wait > SEAT[k].len / 1.2 + 30) { walks.push({ m: b.pax[k], b: b, s: s, f: 0, i: 0, wait: 1.5 + 1.7 * n++, v: 1.2 + 0.4 * Math.random(), pts: SEAT[k].way.map(function (p) { return [0, p[0], p[1], p[2]]; }).concat(LAND.map(function (p) { return [1, p[0], p[1], p[2]]; }), [[1, s.x1 - s.x + 1.5, -1.7, 0.65], [1, s.x1 - s.x + 7, -2.6, 0.65]]), to: "town", k: k, clear: SEAT[k].way.length + 3 }); b.pax[k] = null; } }
+    if (!s.pax || S - b.calledAt < 9 || walks.some(function (w) { return w.b === b && w.to === "town" && !(w.f === 1 && w.i >= w.clear); })) return;
+    for (let i = 0; i < s.pax.length; i++) {
+      const m = s.pax[i]; if (gone(m)) { s.pax[i] = null; continue; } if (m._npcAttached.anchor.state !== "sit") continue;
+      for (let k = 0; k < (PHONE ? 2 : SEAT.length); k++) {
+        if (b.pax[k] || walks.some(function (w) { return w.b === b && w.to === k; }) || q.wait < (SEAT[k].len + 14) / 1.2 + 8) continue;
+        const B = BENCH[i]; walks.push({ m: m, b: b, s: s, f: 1, i: 0, wait: 0.4 + 1.9 * i, v: 1.2 + 0.4 * Math.random(), pts: [[1, B.x, -3.45, 0.65], [1, B.x - 0.6, -1.7, 0.65]].concat(LAND.slice().reverse().map(function (p) { return [1, p[0], p[1], p[2]]; }), SEAT[k].way.slice().reverse().map(function (p) { return [0, p[0], p[1], p[2]]; })), to: k }); s.pax[i] = null; break;
+      }
+    }
+  }
+  // the bench: people come down to it before a sailing, not all day
+  function benches(S, p) {
+    for (const s of ST.piers) {
+      const d = Math.hypot(p.x - s.x - 8, p.z - s.z1); if (!s.pax) s.pax = [];
+      if (d > 330 || s.I.state !== "near") { if (s.pax.length) { s.pax.forEach(leaveMan); s.pax.length = 0; } s.due = null; continue; }
+      if (d > 250 || !CBZ.cityPostNpc || !CBZ.npcLife) continue; const q = comes(s); if (!q || q.go - S > 330 || q.go - S < 45) continue; if (s.due !== q.go) { s.due = q.go; s.want = 1 + Math.floor(CBZ.hash01(Math.floor(q.go), s.x, 0xb7) * (PHONE ? 2 : 3)); s.got = 0; }
+      if (s.got >= s.want || (d < 60 && !busy && !unseen(s.x + 10, s.z1 - 4))) continue; let i = 0; while (i < BENCH.length && !gone(s.pax[i])) i++; if (i >= BENCH.length) continue;
+      const m = hire(s.x + BENCH[i].x, s.z1 + BENCH[i].z, "pier:" + s.id, true); if (!m) continue; s.got++; s.pax[i] = m; hold(m, frameOf(s), sit(BENCH[i]));
+    }
+    for (let i = ashore.length - 1; i >= 0; i--) { const m = ashore[i]; if (!m || m.dead || !m.pos || (Math.hypot(m.pos.x - p.x, m.pos.z - p.z) > 45 && unseen(m.pos.x, m.pos.z))) { leaveMan(m); ashore.splice(i, 1); } }
+  }
+  function walkers(dt) {
+    for (let n = walks.length - 1; n >= 0; n--) {
+      const w = walks[n], m = w.m, c = w.b.car; if (gone(m) || !c || !c.group) { if (m && !m.dead) ashore.push(m); walks.splice(n, 1); continue; }
+      if ((w.wait -= dt) > 0) continue; let a = m._npcAttached.anchor;
+      // she is leaving: whoever has not got off sits down again, whoever has not got on stays
+      if (!w.b.q.lies || (w.b.q.wait < 6 && w.f === 1 && w.to !== "town")) { if (w.f === 0 && w.to === "town") { const k = !w.b.pax[w.k] ? w.k : SEAT.findIndex(function (s, j) { return !w.b.pax[j]; }); if (k >= 0) { w.to = k; w.pts = w.pts.slice(0, w.i).reverse().filter(function (p) { return p[0] === 0; }); w.i = 0; } } else if (w.f === 1 && w.to !== "town") { walks.splice(n, 1); const i = [0, 1, 2].find(function (j) { return gone(w.s.pax[j]); }); if (i == null) leaveMan(m); else { w.s.pax[i] = m; hold(m, frameOf(w.s), sit(BENCH[i])); } continue; } }
+      let left = w.v * dt; a.pose = "stand"; a.state = "walk"; a.walkSpeed = w.v;
+      while (left > 0 && w.i < w.pts.length) {
+        const p = w.pts[w.i];
+        if (p[0] !== w.f) {
+          // over the sill: from the boat's deck to the pier's planks, or back
+          const G = c.group, F = frameOf(w.s), o = { yaw: 0, pose: "stand", state: "walk", walkSpeed: w.v }; if (p[0] === 1) { outside(c, a.x, a.z, _w); o.x = _w[0] - F.position.x; o.z = _w[1] - F.position.z; o.y = a.y + G.position.y; o.yaw = a.yaw + c.heading; } else { inside(c, a.x + F.position.x, a.z + F.position.z, _w); o.x = _w[0]; o.z = _w[1]; o.y = a.y - G.position.y; o.yaw = a.yaw - c.heading; }
+          w.f = p[0]; if (!hold(m, w.f ? F : G, o)) break; a = m._npcAttached.anchor;
+        }
+        const dx = p[1] - a.x, dz = p[2] - a.z, h = Math.hypot(dx, dz), go = Math.min(left, h); if (h > 0.02) { a.x += dx / h * go; a.z += dz / h * go; const t = Math.atan2(dx, dz); a.yaw += wrap(t - a.yaw) * Math.min(1, dt * 7); } a.y += (p[3] - a.y) * (h > 0.02 ? Math.min(1, Math.max(go / h, w.i === 0 ? dt * 5 : 0)) : 1); left -= Math.max(go, 1e-4); if (h - go < 0.03) w.i++; else break;
+      }
+      if (w.i < w.pts.length) continue; walks.splice(n, 1);
+      if (w.to !== "town") { if (w.b.pax[w.to]) { leaveMan(m); continue; } while (w.b.pax.length < w.to) w.b.pax.push(null); w.b.pax[w.to] = m; hold(m, c.group, sit(SEAT[w.to])); continue; }
+      // ashore, and one of the town's people from here on
+      const A = w.s.I.arena; safe(function () { CBZ.npcLife.detach(m, { parent: A && A.root || ST.root, state: "walk" }); }); m.controlled = false; if (A && A.root) { m._isleRoot = A.root; m._islandPost = null; } ashore.push(m);
+    }
+  }
+  // behind the dark: nobody is half way anywhere when it lifts
+  function settle() { for (const w of walks.splice(0)) leaveMan(w.m); for (const b of ST.boats) { b.full = false; b.pax.forEach(leaveMan); b.pax = []; } for (const s of ST.piers) { (s.pax || []).forEach(leaveMan); s.pax = []; s.due = null; } }
   // somebody took her: she goes with whoever has her, and a day later the line has another
   function taken(b, S) {
-    const c = b.car; b.lost = S + DAY; b.car = null; if (c) { c._route = null; c._persist = false; ST.loose.push(c); }
-    for (const m of b.men) if (m && !m.dead && m._npcAttached) safe(function () { CBZ.npcLife.detach(m, { parent: ST.root, state: "flee" }); m.controlled = false; }); b.men = []; if (ride && ride.b === b) ride = null;
+    const c = b.car; b.lost = S + DAY; b.car = null; if (c) { c._route = null; c._persist = false; ST.loose.push(c); } for (let i = walks.length - 1; i >= 0; i--) if (walks[i].b === b) { b.pax.push(walks[i].m); walks.splice(i, 1); }
+    for (const m of b.men.concat(b.pax)) if (m && !m.dead && m._npcAttached) { safe(function () { CBZ.npcLife.detach(m, { parent: ST.root, state: "flee" }); m.controlled = false; }); ashore.push(m); } b.men = []; b.pax = []; if (ride && ride.b === b) ride = null;
   }
 
   /* ---- ON BOARD ------------------------------------------------------------ */
@@ -261,9 +343,9 @@
   }
   let busy = false;
   function veil(then) {
-    const el = typeof document !== "undefined" && document.getElementById("fade"); busy = true; if (!el) { then(); busy = false; return; }
+    const el = typeof document !== "undefined" && document.getElementById("fade"); busy = true; if (!el) { then(); settle(); busy = false; return; }
     const was = el.style.transition; el.style.transition = "opacity .6s"; el.style.opacity = "1";
-    setTimeout(function () { try { if (live()) then(); } finally { setTimeout(function () { el.style.opacity = "0"; setTimeout(function () { el.style.transition = was; busy = false; }, 650); }, 700); } }, 650);
+    setTimeout(function () { try { if (live()) { then(); settle(); } } finally { setTimeout(function () { el.style.opacity = "0"; setTimeout(function () { el.style.transition = was; busy = false; }, 650); }, 700); } }, 650);
   }
   function skip(sec) { if (sec > 0 && CBZ.advanceClock) { CBZ.advanceClock(sec / DAY); const P = CBZ.player; if (P && CBZ.SURV && P.stamina != null) P.stamina = Math.min(CBZ.SURV.staminaMax || 100, P.stamina + sec * 0.4); } }
   // (you wake with the island up ahead, not on its doorstep: it has two and a half kilometres to be built in)
@@ -307,6 +389,26 @@
     // in thick weather every ship under way says where she is, every two minutes
     if (b.horn <= 0 && !q.lies && murk() > 0.5) { b.horn = 95 + 40 * Math.random(); blast(q.x, q.z, { f: NOTE[b.kind], n: 1, len: big ? 5 : 4, vol: 0.5 }); }
   }
+  /* HER ENGINES. One voice, for whichever ship is nearest: slow diesels you feel
+     before you see her, that labor when she gathers way and shudder when she
+     goes astern, over the wash of the screws. */
+  let hum = null, humT = 0;
+  function hush() { if (!hum) return; const h = hum, A = CBZ.getAudioCtx && CBZ.getAudioCtx(); hum = null; if (!A) return; h.g.gain.setTargetAtTime(0, A.currentTime, 0.25); setTimeout(function () { try { h.on.forEach(function (o) { o.stop(); }); h.g.disconnect(); } catch (e) {} }, 1400); }
+  function engines(dt) {
+    if ((humT -= dt) > 0) return; humT = 0.12; const A = CBZ.getAudioCtx && CBZ.getAudioCtx(), bus = CBZ.audioLoopBus && CBZ.audioLoopBus(), p = CBZ.player.pos; if (!A || !bus) return;
+    let b = null, bd = 420; for (const q of ST.boats) { if (!q.car) continue; const v = -q.L * 0.27, dx = q.q.x + Math.sin(q.q.h) * v - p.x, dz = q.q.z + Math.cos(q.q.h) * v - p.z, d = Math.hypot(dx, dz) / (q.kind === "freighter" ? 2.2 : 1); if (d < bd) { bd = d; b = q; } } if (!b) { hush(); return; }
+    if (!hum) {
+      const g0 = A.createGain(), F = A.createBiquadFilter(), T = A.createGain(), t = A.currentTime; g0.gain.value = 0; F.type = "lowpass"; F.frequency.value = 220; F.Q.value = 0.8; T.gain.value = 0.6; T.connect(F); F.connect(g0); g0.connect(bus); const on = [], osc = function (type, f, k) { const o = A.createOscillator(), G = A.createGain(); o.type = type; o.frequency.value = f; G.gain.value = k; o.connect(G); G.connect(T); o.start(t); on.push(o); return o; };
+      const a = osc("sawtooth", 30, 0.5), c = osc("sawtooth", 45.4, 0.26), beat = A.createOscillator(), B = A.createGain(); beat.frequency.value = 7.5; B.gain.value = 0.32; beat.connect(B); B.connect(T.gain); beat.start(t); on.push(beat);
+      const buf = A.createBuffer(1, A.sampleRate * 2, A.sampleRate), D = buf.getChannelData(0); let l = 0; for (let i = 0; i < D.length; i++) { l = l * 0.86 + (Math.random() * 2 - 1) * 0.14; D[i] = l; } const n = A.createBufferSource(), W = A.createGain(), H = A.createBiquadFilter(); n.buffer = buf; n.loop = true; H.type = "bandpass"; H.frequency.value = 420; H.Q.value = 0.5; W.gain.value = 0; n.connect(H); H.connect(W); W.connect(g0); n.start(t); on.push(n);
+      hum = { g: g0, F: F, a: a, c: c, beat: beat, W: W, on: on, load: 0, v: b.q.v };
+    }
+    const q = b.q, big = b.kind === "freighter", acc = (Math.abs(q.v) - Math.abs(hum.v)) / 0.12; hum.v = q.v; hum.load += ((q.back ? 0.75 : q.lies ? 0 : Math.min(1, Math.abs(q.v) / (big ? 8 : 18) * 0.6 + Math.max(0, Math.min(0.5, acc * 1.6)))) - hum.load) * 0.12;
+    const t = A.currentTime, k = hum.load, f = (big ? 15 : 24) * (1 + 0.9 * k), on = ride && ride.b === b, near = 1 / (1 + Math.pow(bd / (big ? 60 : 34), 1.6)); hum.a.frequency.setTargetAtTime(f, t, 0.3); hum.c.frequency.setTargetAtTime(f * 1.503, t, 0.3); hum.beat.frequency.setTargetAtTime(f / 4, t, 0.3);
+    hum.F.frequency.setTargetAtTime((on && ride.y < b.car.group.position.y + 3 ? 170 : 240) + 260 * k, t, 0.3); hum.W.gain.setTargetAtTime(Math.min(1, Math.abs(q.v) / 9) * (q.back ? 1.5 : 1) * 0.5, t, 0.4); hum.g.gain.setTargetAtTime(0.20 * near * (0.55 + 0.6 * k), t, 0.2);
+  }
+  CBZ.onAlways(38.95, function () { if (hum && (!live() || CBZ.game.state !== "playing")) hush(); });
+
   /* GIVING WAY. Somebody small ahead of her (you): she says what she is
      doing, then does it, as fast as a ship her size can. A ferry in her own
      fairway only says it. */
@@ -331,7 +433,7 @@
       if (b.lost > S) continue; const q = at(b, S, b.q); mind(b, dt);
       if (b.side) { const s = Math.sin(q.h), k = Math.cos(q.h); q.x -= k * b.side; q.z += s * b.side; q.h -= Math.atan2(b.sv, Math.max(2, q.v)); }
       let c = b.car; const d = Math.hypot(q.x - p.x, q.z - p.z);
-      if (c && (c.dead || c.player || c.stolen)) { taken(b, S); continue; } if (c && beat && !cars.has(c)) { b.car = c = null; b.men.length = 0; }
+      if (c && (c.dead || c.player || c.stolen)) { taken(b, S); continue; } if (c && beat && !cars.has(c)) { b.car = c = null; b.men.length = 0; b.pax = []; }
       if (!c) { if (madeT > 0 || (b.seen && d < 600 && !unseen(q.x, q.z))) continue; madeT = 0.35; c = make(b); if (!c) continue; b.seen = true; }
       const jump = Math.hypot(q.x - c.pos.x, q.z - c.pos.z) > 25, mine = ride && ride.b === b;
       c.pos.x = q.x; c.pos.z = q.z; c.heading = q.h; c.vx = Math.sin(q.h) * q.v; c.vz = Math.cos(q.h) * q.v; c.v = d < NEAR ? q.v : 0; const G = c.group;
@@ -340,7 +442,7 @@
       if (d < NEAR && Math.abs(q.v) > 0.6 && CBZ.waterWakeFor) safe(function () { CBZ.waterWakeFor(c, dt); });
       signal(b, S, dt); if (beat) crew(b, d);
     }
-    aboard(S);
+    walkers(dt); if (beat) benches(S, p); aboard(S);
   });
 
   /* ---- THE BAR ACROSS THE GANGWAY: down until she lies there ------------------- */
@@ -557,6 +659,38 @@
   }
   CBZ.isleBirdsUp = function (x, z, r) { let n = 0; for (const b of birds) if (b.on && b.src && Math.hypot(b.x - x, b.z - z) < r && b.mode !== "dive") { if (b.mode === "perch" || b.mode === "float") b.vy = 2; up(b, true); n++; } if (n) cry(x, z, 6); return n; };
 
+  /* ---- THE POD --------------------------------------------------------------------
+     Out between the islands the dolphins of the group (city/wildlife.js has
+     them, and knows a bow wave) come across to a boat that is making way: they
+     are brought in under the water, ahead and to one side, and find her by
+     themselves. Here is what they do when they have: one after another they
+     drive up out of the wave, over, and in again nose first. */
+  let podT = 25, pod = null;
+  function underWay() { const P = CBZ.player, V = P.driving && P._vehicle; if (ride && !ride.b.q.lies && ride.b.q.v > 5) return { x: ride.b.q.x, z: ride.b.q.z, h: ride.b.q.h, v: ride.b.q.v }; return V && V.pos && V._hullSpec && V.v > 5 ? { x: V.pos.x, z: V.pos.z, h: V.heading, v: V.v } : null; }
+  function podTick(dt) {
+    if ((podT -= dt) > 0) return; podT = 4; const L = CBZ.cityWildlife, c = CBZ.camera.position, b = underWay(); if (!L || !b) return;
+    for (const k in ST.stops) { const I = ST.stops[k].I; if (Math.hypot(b.x - I.x, b.z - I.z) < I.R + 480) return; }
+    let hr = null; for (const a of L) { const h = a && !a.dead && a.species && a.species.id === "dolphin" && a.herd; if (!h || !h.members || h.members.length < 3 || h === pod) continue; if (h.members.every(function (m) { return m.dead || !m.pos || Math.hypot(m.pos.x - c.x, m.pos.z - c.z) > 420; })) { hr = h; break; } }
+    if (!hr) { podT = 30; pod = null; return; }
+    pod = hr; podT = 190 + 170 * Math.random(); const sd = Math.random() < 0.5 ? -1 : 1, f = 34 + b.v * 5, s = Math.sin(b.h), k = Math.cos(b.h), x = b.x + s * f + k * sd * 62, z = b.z + k * f - s * sd * 62; let m0 = hr.members.find(function (m) { return m && !m.dead && m.pos; }); const ox = m0.pos.x, oz = m0.pos.z;
+    for (const m of hr.members) { if (!m || !m.pos) continue; const jx = Math.max(-9, Math.min(9, m.pos.x - ox)), jz = Math.max(-9, Math.min(9, m.pos.z - oz)); m.pos.x = x + jx; m.pos.z = z + jz; m.heading = PI / 2 - b.h; if (m.home) { m.home.x = m.pos.x; m.home.z = m.pos.z; } if (m._mm) { m._mm.v = Math.min(14, b.v); m._mm.fat = 0; } }
+    hr.cx = x; hr.cz = z; hr.heading = PI / 2 - b.h; if (hr._mm) { hr._mm.cool = 0; hr._mm.rideT = 0; hr._mm.scanT = 0; hr._mm.H = hr.heading; }
+  }
+  // (after city/wildlife.js has set where each of them swims this frame)
+  CBZ.onUpdate(47.3, function (dt) {
+    if (!live() || !CBZ.cityWildlife) return; const c = CBZ.camera.position; dt = Math.min(0.05, dt || 0);
+    for (const a of CBZ.cityWildlife) {
+      if (!a || a.dead || !a.species || a.species.id !== "dolphin" || !a._mm || a.ridden) continue; const l = a._isle || (a._isle = { t: 1 + 5 * Math.random(), on: 0, y: 0, vy: 0, p: 0, wet: true }), G = a.group;
+      if (l.on === 0) { if (!(a._mm.bow > 0) || !(a._mm.v > 5) || !G || G.visible === false || (l.t -= dt) > 0) continue; if (Math.hypot(G.position.x - c.x, G.position.z - c.z) > 160) { l.t = 2; continue; } l.on = 1; l.y = 0; l.vy = 6.6 + 1.1 * Math.random(); l.wet = true; l.p = 0; }
+      if (l.on === 1) {
+        l.vy -= 9.81 * dt; l.y += l.vy * dt; const y = G.position.y + l.y, sea = seaAt(G.position.x, G.position.z), wet = y < sea + 0.1; if (wet !== l.wet) { l.wet = wet; if (CBZ.waterHit) CBZ.waterHit(G.position.x, sea, G.position.z, { kind: "body", mass: wet ? 170 : 40, speed: Math.abs(l.vy) * 0.8 }); if (CBZ.isleGlimmer) CBZ.isleGlimmer(G.position.x, sea, G.position.z, 14, 1.2, 1.2); }
+        const want = Math.atan2(l.vy, Math.max(5, a._mm.v)); l.p += (want - l.p) * Math.min(1, dt * 9); if (l.y <= 0) { l.on = 2; l.y = 0; l.t = 0.6; } else { G.position.y = y; G.rotation.z = l.p; a._poseOwn = true; continue; }
+      }
+      // back under: she levels out below, and goes again in a while
+      l.p *= 1 - Math.min(1, dt * 5); G.rotation.z = l.p; a._poseOwn = true; if ((l.t -= dt) <= 0) { l.on = 0; l.t = 2.5 + 7 * Math.random(); }
+    }
+  });
+
   /* ---- WHAT A SHOT FROM THE FORT DOES TO A HULL -------------------------------- */
   function boxed(rec, x, y, z) { if (!rec || !rec.pos || !rec.group || rec._sinking) return false; const s = rec._hullSpec || (rec.model || {}), L = (s.loa || 7) / 2, B = (s.beam || 2.4) / 2 + 0.2, dx = x - rec.pos.x, dz = z - rec.pos.z; if (Math.abs(dx) > L + 1 || Math.abs(dz) > L + 1) return false; inside(rec, x, z, _l); const top = L > 60 ? 26 : L > 15 ? 6.5 : 0.8 + L * 0.32; return Math.abs(_l[0]) < B && Math.abs(_l[1]) < L && y > rec.group.position.y - 1.2 && y < rec.group.position.y + top; }
   CBZ.islesHullAt = function (x, y, z) { if (!live() || y > 40) return null; if (CBZ.seaCraft) for (const c of CBZ.seaCraft.list()) if (boxed(c, x, y, z)) return c; for (const c of CBZ.cityCars || []) if (c && !c.dead && c._world === MODE && (c._route || (CBZ.isMarineHull && CBZ.isMarineHull(c))) && boxed(c, x, y, z)) return c; return null; };
@@ -573,7 +707,7 @@
   let foghorn = 8;
   CBZ.onUpdate(38.9, function (dt) {
     if (!live() || !CBZ.player || !CBZ.player.pos || !CBZ.camera) return; dt = Math.min(0.1, dt || 0); const t = (CBZ.now || 0) / 1000;
-    stockTick(dt); gateTick(dt, now()); buoyTick(dt, t); gullTick(dt, t);
+    stockTick(dt); gateTick(dt, now()); buoyTick(dt, t); gullTick(dt, t); engines(dt); podTick(dt);
     // thick weather: the nearest light speaks, two notes, twice a minute
     if (murk() > 0.5 && (foghorn -= dt) <= 0) { foghorn = 28; const p = CBZ.player.pos; let b = null, bd = 3200; for (const q of CBZ.islesLights ? CBZ.islesLights.beacons : []) { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd) { bd = d; b = q; } } if (b) { blast(b.x, b.z, { f: 128, n: 1, len: 2.2, vol: 0.55 }); blast(b.x, b.z, { f: 92, n: 1, len: 1.4, vol: 0.5 }); } }
   });
@@ -584,8 +718,9 @@
     timetable(isles, origin); buoys(); lights(); for (const b of ST.boats) at(b, now(), b.q); CBZ.islesSea.boats = ST.boats;
   }
   function leave() {
-    if (!ST.on) return; if (CBZ.seaCraft) { clearStock(); CBZ.seaCraft.reset(); } ST.drops.splice(0).forEach(function (h) { h.drop(); });
+    if (!ST.on) return; hush(); pod = null; podT = 25; if (CBZ.seaCraft) { clearStock(); CBZ.seaCraft.reset(); } ST.drops.splice(0).forEach(function (h) { h.drop(); });
     for (const c of ST.loose.splice(0)) if (!c._scrapped && CBZ.cityScrapCar) safe(function () { CBZ.cityScrapCar(c); });
+    settle(); ashore.splice(0).forEach(leaveMan);
     for (const b of ST.boats) { b.men.forEach(leaveMan); b.men = []; const c = b.car; b.car = null; if (c && !c.player) { c._route = null; c._persist = false; if (CBZ.cityScrapCar) safe(function () { CBZ.cityScrapCar(c); }); } }
     for (const k in ST.stops) { const s = ST.stops[k]; if (s.bar && CBZ.colliderRemoveMany) CBZ.colliderRemoveMany([s.bar]); s.bar = null; }
     if (flock) { ST.root.remove(flock.mesh); ST.root.remove(flock.far); for (const b of birds) { b.on = false; b.src = null; b.spot = -1; } } srcs.length = 0; _sh.herd = null; ride = null;

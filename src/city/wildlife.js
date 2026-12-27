@@ -3761,7 +3761,8 @@
     thN++;
     return r;
   }
-  const thBoats = []; let thBoatT = 0;
+  const thBoats = [], thAll = []; let thBoatT = 0;
+  const isles = function () { return !!CBZ.game && CBZ.game.mode === "archipelago"; };
   function gatherThreats(dt) {
     if (thFrame === mmFrame) return;
     thFrame = mmFrame;
@@ -3791,7 +3792,9 @@
       thBoatT -= dt;
       if (thBoatT <= 0) { thBoatT = 1; thBoats.length = 0; for (let i = 0; i < CBZ.cityCars.length; i++) { const c = CBZ.cityCars[i]; if (c && !c.dead && c.pos && CBZ.isMarineHull(c)) thBoats.push(c); } }
     }
-    const list = sc && sc.list && (!thBoats.length) ? sc.list() : thBoats.length ? thBoats : null;
+    let list = sc && sc.list && (!thBoats.length) ? sc.list() : thBoats.length ? thBoats : null;
+    // (among the Isles there are both at once: ferries that are cars' records, fishing boats that are not)
+    if (list === thBoats && isles() && sc && sc.list) { thAll.length = 0; for (const b of thBoats) thAll.push(b); for (const b of sc.list()) thAll.push(b); list = thAll; }
     if (list) {
       for (let i = 0; i < list.length; i++) {
         const b = list[i];
@@ -4093,7 +4096,9 @@
         const ex = sx2 - x, ez2 = sz2 - z;
         const ed = Math.sqrt(ex * ex + ez2 * ez2) || 0.01;
         dx += (ex / ed) * 3 + Math.cos(bh) * 1.2; dz += (ez2 / ed) * 3 + Math.sin(bh) * 1.2;
-        wantV = Math.min(cruise * pr.burst, Math.max(cruise * 0.7, tv + (ed - 2) * 0.5));
+        // (at a ship's bow the water she pushes carries them along with her, faster than they could go by themselves: the Isles)
+        wantV = Math.min(isles() && ed < 60 ? Math.max(cruise * pr.burst, tv + 3.5) : cruise * pr.burst, Math.max(cruise * 0.7, tv + (ed - 2) * 0.5));
+        m.bow = isles() && tv > 4 ? 0.4 : 0;
       } else if (S.mode === 3) {
         // THE MOB: close passes at a shark small enough to push around, each
         // dolphin from its own side, so the pod harries rather than stacks
@@ -4213,6 +4218,7 @@
     } else if (kind === "school" && bunch > 0.35) {
       depthWant = 1 - 0.45 * bunch;                      // a ball is driven up at the surface
     }
+    if (m.bow > 0) depthWant = Math.min(depthWant, 1.1);
     if (kind !== "orca" && a._swimDepth0 > 0) {
       m.depthK += (depthWant - m.depthK) * Math.min(1, dt * (depthWant < m.depthK ? 0.5 : 0.8));
       if (schooled) {
@@ -4248,7 +4254,7 @@
     }
     // FATIGUE: a burst is short. Past its budget a fleeing animal can only
     // hold ~1.35x cruise, which is what makes a chase winnable.
-    if (wantV > cruise * 1.5) { m.fat += dt; if (m.fat > pr.tire) wantV = Math.min(wantV, cruise * 1.35); }
+    if (m.bow > 0) m.bow -= dt; else if (wantV > cruise * 1.5) { m.fat += dt; if (m.fat > pr.tire) wantV = Math.min(wantV, cruise * 1.35); }
     else if (m.fat > 0) m.fat = Math.max(0, m.fat - dt * 0.6);
 
     // ---- BLOCKED LAST FRAME: turn away along the shore, smoothly ------------
