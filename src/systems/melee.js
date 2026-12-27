@@ -331,6 +331,7 @@
     this.goal = { x: 0, z: 0, on: false };
     this.tpx = null; this.tpz = 0; this.tvx = 0; this.tvz = 0;
     this.weapon = o.weapon || null;
+    this.goT = 0.3 + 0.9 * this.rng(); this.stuckT = 0; this.dareT = 0;                             // (till he goes in with the knife; since one went into him; bold enough to go for the man who has it)
     this.grapple = o.grapple != null ? o.grapple : a.grapple != null ? a.grapple : 0;             // how readily he takes hold of a man (0: never; the page sets a.grapple)
     this.gnpLeft = null;
     // his place in a crowd round one man (direct), and what a crowd round him has done to him (beset)
@@ -350,7 +351,7 @@
     return n;
   };
   Fighter.prototype.telegraph = function () { return typeof V.telegraphOf === "function" ? V.telegraphOf(this.a, this.tel) : null; };
-  Fighter.prototype.leave = function () { leaveRing(this); this.target = null; };
+  Fighter.prototype.leave = function () { leaveRing(this); this.target = null; const B = bod(this.a), ch = B && B.ch; if (ch) ch.wary = ch.knifeOut = 0; };
 
   // HAS HE HAD ENOUGH? Checked about once a second; once he has decided he
   // stays decided. Hurt, outnumbered, been on the floor — against his nerve.
@@ -388,7 +389,7 @@
       const T = V.tieOf(a);
       if (T) return this.tieTick(dt, T, target, o);
       if (a._verbS) return null;                                  // somebody's hands are on him, or his on somebody
-      if (V.pinOf && (V.pinOf(a) || V.haulOf(a))) { this.state = "guard"; this.combo = null; this.goal.on = true; this.goal.x = B.pos.x; this.goal.z = B.pos.z; if (this.inRing) this.ringT = nowS(); return null; }
+      if (V.holdOf && V.holdOf(a)) { this.state = "guard"; this.combo = null; this.goal.on = true; this.goal.x = B.pos.x; this.goal.z = B.pos.z; if (this.inRing) this.ringT = nowS(); return null; }
     }
     const on = ringOf(a), many = !!on && on.m.length > 1;
     if (many) target = this.pickFoe(dt, on, target, B);
@@ -445,6 +446,9 @@
     }
     const ring = joinRing(this, target, now);
     if (this.calmT > 0) this.calmT -= dt;
+    if (this.stuckT > 0) this.stuckT -= dt;
+    const shiv = !!V.isShiv && V.isShiv(this.weapon), steel = !this.weapon && !Bt.down() && !!V.isShiv && V.isShiv(heldBy(target));
+    if (ch) { ch.knifeOut = shiv ? 1 : 0; ch.armedR = this.weapon ? 1 : 0; ch.wary = steel ? 1 : 0; }
     if (ch) ch.loose = this.calmT > 0 || this.role === "hang" ? 1 : Bt.down() ? 0.8 : this.role === "out" ? 0.55 : 0;
     this.lean = typeof V.leanTo === "function" && !Bt.down() ? Math.max(0, V.leanTo(target, ap)) : 0;      // (bent double he is nearer than his feet are)
 
@@ -512,11 +516,14 @@
     const rJab = reach("jab", a), rClose = reach("upper", a) + 0.15, rKick = reach("kick", a) + 0.55;
     const wcls = weaponClass(this.weapon);
     const rWeap = wcls === "bat" ? reach("bat", a) : wcls === "rifle" ? reach("butt", a) : wcls === "knife" ? reach("slash", a) : rJab;
-    const rWant = wcls ? rWeap - 0.1 : this.style === "kicker" ? rJab + 0.4 : this.style === "brawler" ? rJab - 0.15 : rJab;
+    const near0 = dist - this.lean;
+    const rWant = shiv ? 1.75 : wcls ? rWeap - 0.1 : this.style === "kicker" ? rJab + 0.4 : this.style === "brawler" ? rJab - 0.15 : rJab;
     if (this.role !== "in" && !many) {
       this.combo = null; this.state = "guard";
       return mine && mine.p < 0.62 ? null : this.outside(dt, dist, ux, uz, rWant, o, target, ring, Bt);
     }
+    if (steel) { const act = this.facingSteel(dt, dist, ux, uz, target, o, mine, Bt, hisF, ring); if (act !== undefined) return act; }
+    if (shiv && !mine) { const act = this.goIn(dt, near0, target, o, ring, Bt); if (act !== undefined) return act; }
     if (this.state === "combo") {
       if (mine && mine.p < 0.62) return null;                   // let this one finish its beat
       if (this.ci >= this.combo.length) {
@@ -660,6 +667,64 @@
     this.stam = Math.max(0, this.stam - 0.06);
     A.type = "ground"; A.kind = "gnp";
     return A;
+  };
+  // what he has in his hand, whoever he is
+  function heldBy(t) {
+    const F = t._vfS;
+    if (F && F.weapon) return F.weapon;
+    if (!isPlayer(t)) return null;
+    const ad = adapterNow();
+    if (!ad || !ad.context) return null;
+    _held.weapon = null;
+    try { ad.context(_held); } catch (e) { return null; }
+    return _held.weapon;
+  }
+  const _held = { mode: "tap", fwd: 0, side: 0, back: 0, sprint: false, dist: 99, down: false, weapon: null, cuffed: false, n: 1 };
+  /* HE HAS THE KNIFE. A slash to keep him honest, and then, when he is near enough
+     and thinking about something else, all the way in (systems/wrestle.js V.knife). */
+  Fighter.prototype.goIn = function (dt, near, target, o, ring, Bt) {
+    if (!o.perform || !V.knife || this.state === "combo" || this.calmT > 0) return undefined;
+    if (near < 2.3) this.goT -= dt * (this.state === "rest" ? 0.6 : 1);
+    if (this.goT > 0 || near > 1.95 || this.stam < 0.2 || (ring.m.length > 1 && this.role !== "in")) return undefined;
+    const K = V.knife(this.a, target, { weapon: this.weapon, rng: this.rng, onLand: this.landFn(o), n: Bt.isPlayer ? 2 + (this.rng() < 0.4 ? 1 : 0) : 3 + ((this.rng() * (2 + 3 * this.aggr)) | 0) });
+    if (!K) { this.goT = 0.3; return undefined; }
+    this.goT = 1.6 + 2.6 * this.rng(); this.state = "rest"; this.restT = 0.7 + 0.8 * this.rng(); this.combo = null;
+    this.stam = Math.max(0, this.stam - 0.14); this.thrown++; STATS.thrown++;
+    const A = this.act; A.type = "tackle"; A.kind = "knife";
+    return A;
+  };
+  /* HE HAS NOT, AND THE OTHER MAN HAS. Out of its reach and staying there; a foot
+     to keep him off; and only when the arm has just gone past does he go for him. */
+  Fighter.prototype.facingSteel = function (dt, dist, ux, uz, target, o, mine, Bt, hisF, ring) {
+    if (mine) return mine.p < 0.62 ? null : undefined;
+    const A = this.act, tc = condOf(target);
+    if (this.stuckT <= 0 && tc && tc.openT > 0 && dist < 1.7 && this.dareT <= 0 && this.rng() < 0.3 + 0.5 * this.nerve) this.dareT = 1.0;
+    if (this.dareT > 0 && this.stuckT <= 0) { this.dareT -= dt; return undefined; }
+    this.combo = null; this.state = "guard";
+    if (this.stuckT <= 0 && dist > 1.15 && dist < 1.75 && this.recent() < 2 && this.rng() < (0.35 + 0.7 * this.aggr) * dt) return this.strikeAct("kick", o, target);
+    this.stepCD -= dt;
+    const want = this.stuckT > 0 ? 3.0 : 2.25;
+    this.goal.on = true; this.goal.x = Bt.pos.x - ux * want; this.goal.z = Bt.pos.z - uz * want;
+    if (this.stepCD > 0) return null;
+    const s = this.rng() < 0.5 ? 1 : -1;
+    if (dist < want - 0.2) {
+      const side = 0.35 * s;                                        // back, and never quite straight back
+      const wall = this.shutBehind(ux, uz);
+      A.type = "step"; A.x = (wall ? 0 : -ux) + uz * (wall ? s : side); A.z = (wall ? 0 : -uz) - ux * (wall ? s : side); A.dir = -1; A.d = Math.min(0.52, want - dist + 0.1);
+      const l = Math.hypot(A.x, A.z) || 1; A.x /= l; A.z /= l;
+      this.stepCD = 0.24 + 0.16 * this.rng();
+    } else if (dist > want + 0.6 && this.stuckT <= 0) { A.type = "step"; A.x = ux; A.z = uz; A.dir = 1; A.d = 0.3; this.stepCD = 0.5; }
+    else if (this.rng() < 0.45) { A.type = "step"; A.x = uz * s; A.z = -ux * s; A.dir = 0; A.d = 0.3; this.stepCD = 0.45 + 0.3 * this.rng(); }
+    else { this.stepCD = 0.2; return null; }
+    void hisF; void ring;
+    return this.perform(o, target);
+  };
+  Fighter.prototype.shutBehind = function (ux, uz) {
+    const p = bod(this.a).pos;
+    if (!CBZ.rayColliders) return false;
+    _wh.hit = false;
+    try { CBZ.rayColliders(p.x, (p.y || 0) + 1.0, p.z, -ux, 0, -uz, 0.9, _wh, _who); } catch (e) { return false; }
+    return _wh.hit;
   };
   // his own quick steps, straight at it
   Fighter.prototype.rush = function (B, ux, uz, d) {
@@ -864,6 +929,11 @@
     const F = res.target && res.target._vfS;
     if (!F) return;
     F.heat = Math.min(3, F.heat + (res.blocked ? 0.25 : 0.45 + 0.6 * (res.force || 0.5)));
+    if (res.kind === "stab" && !res.blocked) {                    // he has been stabbed: he gets away from it, and holds it
+      F.stuckT = 3.5 + 3 * F.rng(); F.dareT = 0;
+      const ch = bod(F.a).ch;
+      if (ch) { ch.clutchZ = res.zone === "liver" ? "r" : "gut"; ch.clutchT = F.stuckT; ch.clutchW = 0.95; }
+    }
     F.hitBy = by; F.hitAt = F.clock;
   }
   Fighter.prototype.landFn = function (o) {

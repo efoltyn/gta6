@@ -232,6 +232,9 @@
     katana:  { len: 0.92, force: 1.50, r: 0.035, blade: true, sever: true },
     rifle:   { len: 0.30, force: 1.4, r: 0.06 },
   };
+  // a short blade: something to put in a man, not to swing at him
+  function isShiv(w) { return !!w && (w.kind === "knife" || w.kind === "shank" || (!!w.blade && !WEAPON[w.kind])); }
+  V.isShiv = isShiv;
   function weaponRow(w) {
     if (!w) return null;
     const row = WEAPON[w.kind] || null;
@@ -437,7 +440,8 @@
     S.heavy = !!opts.heavy; S.weapon = opts.weapon || null; S.opts = opts;
     S.wrow = weaponRow(S.weapon);
     S.level = MP.levelOf(kind);
-    S.arm = opts.arm || (ch ? (kick ? MP.legFor(ch, kind) : MP.armFor(ch, kind)) : "r");
+    // (what is held is in the right hand, whichever way round he stands)
+    S.arm = opts.arm || (ch ? (kick ? MP.legFor(ch, kind) : S.weapon ? "r" : MP.armFor(ch, kind)) : "r");
     const gas = ch ? clamp01(ch.winded || 0) : 0;
     // (no two alike: a tenth faster or slower, by the count of what he has thrown)
     const vary = Math.sin(((ch && ch._mSwingN) || 0) * 2.399 + ((ch && ch.phase) || 0) * 5.1);
@@ -472,7 +476,8 @@
         ch.punchKind = kind; ch.punchArm = S.arm; ch.punchDur = S.dur; ch.punchT = S.dur;
         ch.punchLandP = -1; ch.punchAim = null; ch.punchLevel = S.level;
       }
-      if (typeof ch.setHandPose === "function" && !kick) ch.setHandPose(kind === "shove" ? "both" : S.arm, kind === "shove" ? "open" : "fist");
+      if (typeof ch.setHandPose === "function" && !kick) ch.setHandPose(kind === "shove" ? "both" : S.arm, kind === "shove" ? "open" : S.weapon ? "grip" : "fist");
+      if (!kick) { ch.knifeOut = isShiv(S.weapon) ? 1 : 0; ch.armedR = S.weapon ? 1 : 0; }
     }
     // ---- square up, and step in if he is out of reach ----
     const T = S.aimT;
@@ -671,12 +676,13 @@
     else if (o.onLand) o.onLand(res);
     applyReaction(S, c, Bt);
   }
+  V.landOn = resolveOn;
   function applyReaction(S, c, Bt) {
     if (!S.Ba || !Bt) return;   // the strike was torn down in onLand (attacker gone mid-swing)
     const res = S.res, tch = Bt.ch;
     const bothP = S.Ba.isPlayer || Bt.isPlayer;
-    const stop = res.blocked ? 0.035 : 0.045 + 0.065 * res.power;
-    V.hitstop(S.att, c, stop, bothP);
+    const stop = res.blocked ? 0.035 : 0.045 + 0.065 * res.power, hold = !!S.opts.hold;      // (hold: he has him by the collar, and goes on: systems/wrestle.js V.knife)
+    if (!hold) V.hitstop(S.att, c, stop, bothP);
     if (bothP && CBZ.shake) CBZ.shake(res.blocked ? 0.15 : 0.16 + 0.42 * res.power);
     if (S.Ba.isPlayer && CBZ.fpsPunchLanded) CBZ.fpsPunchLanded(S.kind, S.heavy || res.power > 0.8);
     const r = res.reaction;
@@ -708,7 +714,7 @@
     } else {
       // a liver shot he takes standing folds him like any body shot; only
       // the one that drops him is the liver reaction
-      V.react(c, { zone: res.zone === "liver" && r !== "liver" ? "body" : res.zone, kind: S.kind, arm: S.arm, dir: res.dir, power: res.power, stagger: res.stagger || r === "stagger", reaction: r, legSide: _legSide, mass: mass, heavy: S.heavy });
+      V.react(c, { zone: res.zone === "liver" && r !== "liver" ? "body" : res.zone, kind: S.kind, arm: S.arm, dir: res.dir, power: res.power, stagger: res.stagger || r === "stagger", reaction: r, legSide: _legSide, mass: mass, heavy: S.heavy, still: hold });
     }
     if (!res.blocked) {
       // the ledger (island modes) and the blade
@@ -721,7 +727,8 @@
       if (S.weapon && S.weapon.blade && CBZ.bodyWound) {
         // at the point the blade went in (no fromX: that bias drags a real
         // contact point 45 cm toward the attacker and scatters it)
-        try { CBZ.bodyWound(c, res.point, { melee: "blade", cal: 0.7, dir: { x: res.dir.x, y: 0, z: res.dir.z } }); } catch (e) { /* wounds off */ }
+        const trunk = res.zone === "body" || res.zone === "liver" || res.zone === "chest" ? trunkAt(tch, res.point) : null;
+        try { CBZ.bodyWound(c, res.point, { melee: "blade", cal: 0.7, part: trunk, dir: { x: res.dir.x, y: 0, z: res.dir.z } }); } catch (e) { /* wounds off */ }
       }
       // the blood a landed blow throws (gore.js goreBlow: what was already
       // wet on him there, and off the fist or blade that swung)
@@ -731,6 +738,20 @@
       if (his) finish(his, true);
       if (tch && (r !== "block")) { tch.punchT = 0; tch.kickT = 0; }
     }
+  }
+  // which mesh of his trunk a point is on (bent double, his thighs are nearer to it than his belly)
+  const _ta = new THREE.Vector3();
+  function trunkAt(ch, P) {
+    const S = ch && ch.skinSlots, L = S && S.torso;
+    let best = null, bd = 1e9;
+    for (let i = L ? L.length : -1; i >= 0; i--) {
+      const m = i < L.length ? L[i] : S.pelvis && S.pelvis[0];
+      if (!m || !m.isMesh || !m.geometry || m.visible === false) continue;
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      const d = m.geometry.boundingBox.distanceToPoint(m.worldToLocal(_ta.copy(P)));
+      if (d < bd) { bd = d; best = m; }
+    }
+    return best;
   }
   /* ============================================================
      CONDITION — what the fight has done to a body so far, and what a blow
@@ -1045,7 +1066,7 @@
       if (tch && (!Bt.dead() || S.level === "floor")) {
         if (!S.aimLocked) {
           const Z = zonesOf(tch);
-          aimPoint(Z, S.level, S.kind, S.arm, Ba.pos, S.aim);
+          if (S.opts.aimV) S.aim.copy(S.opts.aimV); else aimPoint(Z, S.level, S.kind, S.arm, Ba.pos, S.aim);
           // an untrained hand does not go exactly where it was sent
           if (S.ex || S.ey) {
             const lx = S.aim.x - Ba.pos.x, lz = S.aim.z - Ba.pos.z, ll = Math.hypot(lx, lz) || 1;
@@ -1053,7 +1074,7 @@
           }
           S.hasAim = true;
           // a punch commits when it launches: whatever the head does after this, the fist goes where it was
-          if (p >= (S.kick ? 0.20 : 0.12)) S.aimLocked = true;
+          if (p >= (S.kick ? 0.20 : 0.12) && !S.opts.aimV) S.aimLocked = true;
         }
         if (S.kick) ch.kickAim = S.kind === "knee" ? null : S.aim; else ch.punchAim = S.aim;
       }
@@ -1405,7 +1426,8 @@
     const yaw = B.yaw(), c = Math.cos(yaw), s = Math.sin(yaw);
     const dx = dir ? dir.x : -Math.sin(yaw), dz = dir ? dir.z : -Math.cos(yaw);
     hr.lx = dx * c - dz * s; hr.lz = dx * s + dz * c;
-    hr.t = 0; hr.on = true; hr.amt = 0.5 + 0.7 * power;
+    const was = hr.on ? hr.kind : null, wasT = hr.t;
+    hr.t = 0; hr.on = true; hr.amt = (0.5 + 0.7 * power) * (o.still ? 0.4 : 1);
     const k = kindOf(o.kind);
     if (o.reaction === "stagger" && zone !== "head" && zone !== "jaw") { hr.kind = "stagger"; hr.dur = 0.7; }
     else if (zone === "jaw" || zone === "head") {
@@ -1418,10 +1440,12 @@
     else if (zone === "legs") { hr.kind = "buckle"; hr.dur = 0.7; hr.side = o.legSide === "R" ? "R" : "L"; }
     else { hr.kind = "stagger"; hr.dur = 0.7; }
     hr.shot = false; hr.tw = 0;
+    if (was === "fold" && hr.kind === "fold") hr.t = Math.min(wasT, 0.06);      // (already bent over the last one: he does not stand up to be bent again)
+    if (o.still) return true;
     // he holds it after, if his hands are not up for a fight
     if (!ch.fightStance && !(ch._mHold > 0) && power > 0.3 && (hr.kind === "snap" || hr.kind === "fold")) {
       ch.clutchZ = hr.kind === "snap" ? "face" : zone === "body" && Math.abs(hr.lx) > 0.5 ? (hr.lx > 0 ? "r" : "l") : "gut";
-      ch.clutchS = hr.lx > 0 ? -1 : 1; ch.clutchT = 0.9 + 1.5 * power;
+      ch.clutchS = hr.lx > 0 ? -1 : 1; ch.clutchT = 0.9 + 1.5 * power; ch.clutchW = 0;
     }
     // a real step to catch the weight: the foot on the side it is thrown to.
     // The heavier the man behind the blow, the further it carries; a heavy

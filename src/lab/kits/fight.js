@@ -31,7 +31,7 @@ CBZ.lab.kit("fight", {
     "src/entities/poses.js", "src/entities/moves.js", "src/systems/bodymass.js", "src/systems/eyes.js", "src/systems/facial.js", "src/city/clothes.js", "src/city/outfits.js",
     "src/systems/grapple.js", "src/systems/verbs.js", "src/entities/verbposes.js", "src/entities/meleeposes.js", "src/systems/humancontact.js",
     "src/systems/verbs_strike.js", "src/systems/wrestle.js", "src/entities/riflefight.js", "src/entities/bladefight.js", "src/systems/melee.js",
-    "src/systems/bodyfall.js", "src/systems/reactions.js", "src/systems/wounds.js", "src/systems/gore.js", "src/systems/combat_iq.js", "src/systems/actorweapons.js", "src/weapons/weapon-data.js"],
+    "src/systems/bodyfall.js", "src/systems/reactions.js", "src/systems/wounds.js", "src/systems/gore.js", "src/systems/combat_iq.js", "src/systems/actorweapons.js", "src/weapons/weapon-data.js", "src/weapons/weapon-scale.js", "src/weapons/appearances/shank.js"],
   symbols: ["human", "animChar", "cityOutfitCatalog", "cityApplyClothes", "verbs", "melee", "bodyParts"],
   params: { red: 1, blue: 1 },
   duration: 8,
@@ -76,7 +76,7 @@ CBZ.lab.kit("fight", {
         const a = { char: ch, group: ch.group, pos: ch.group.position, target: ch.group.position.clone(), hp: hp, maxHp: hp, name: side + i, dead: false, speed: 0, team: side, faction: side, ko: 0, aggr: +(P[k + "a"] || 0.7) };
         const w = P[k + "w"] && P[k + "w"] !== "fists" ? P[k + "w"] : null;
         a.weaponSpec = w ? WEAPON[w] : null;
-        if (w) { a.armed = true; a.weapon = w === "knife" ? "Knife" : "Baseball Bat"; }
+        if (w) { a.armed = true; a.weapon = w === "knife" ? "Knife" : "Bat"; CBZ.syncActorWeapon(a); }
         a.seed = (CBZ.lab.seed * 977 + i * 7 + si * 999) | 0;
         if (P.do == null) a.F = V.fighter(a, { skill: +(P[k + "s"] || 0.5), aggression: a.aggr, seed: a.seed, weapon: a.weaponSpec });
         if (+P.tired > 0) { if (a.F) a.F.stam = 1 - P.tired; const c = V.condition(a); c.wind = +P.tired; c.gst = 0.5 * P.tired; }

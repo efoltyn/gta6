@@ -25,6 +25,9 @@
                                o.friend: his own man, dragged off somebody
      V.pin(a, b)               from behind: both his arms, held, while somebody else
                                hits him. He heaves, and in the end gets loose
+     V.knife(a, b, o)          a short blade: the last two steps in one go, the free hand
+                               on his collar, and it goes in and out beside a's hip until
+                               he tears loose, gets hold of the wrist, or goes down
    The man underneath (every mount, whoever made it) fights: arms up at the
    other's face and wrists, bridging; now and then he throws him off.
 
@@ -42,7 +45,7 @@
   const bod = (a) => (typeof V.body === "function" ? V.body(a) : null);
   const scaleOf = (ch) => (ch && ch.group ? ch.group.scale.x || 1 : 1);
   const ties = [];
-  const AU = V.wrestleAudit = { clinches: 0, trips: 0, shots: 0, stuffed: 0, breaks: 0, escapes: 0 };
+  const AU = V.wrestleAudit = { clinches: 0, trips: 0, shots: 0, stuffed: 0, breaks: 0, escapes: 0, knives: 0, stabs: 0 };
   const GAP = 0.60;               // m, root to root, chest to chest with both leaning in
 
   function massOf(a) { if (CBZ.bodyMass) { try { const m = CBZ.bodyMass(a); if (m > 0) return m; } catch (e) { /* no profile */ } } return 80; }
@@ -139,9 +142,10 @@
   function pinOf(a) { for (let i = 0; i < pins.length; i++) if (pins[i].a === a || pins[i].b === a) return pins[i]; return null; }
   V.haulOf = haulOf; V.pinOf = pinOf;
   const upright = (B) => !!(B && B.ch && B.ch.body && B.pos && !B.dead() && !B.down() && !B.ch.cuffed && B.ch.group.parent);
+  const child = (b) => !!(CBZ.isProtectedActor && CBZ.isProtectedActor(b));      // (nobody lays hands on one: systems/childsafe.js)
   V.haul = function (a, b, o) {
     const A = bod(a), B = bod(b);
-    if (a === b || !free(a, A) || haulOf(a) || pinOf(a) || !upright(B) || tieOf(b) || hauls.length > 11) return null;
+    if (a === b || !free(a, A) || holdOf(a) || !upright(B) || tieOf(b) || knifeOf(b) || hauls.length > 11 || child(b)) return null;
     if (typeof V.held === "function" && V.held(b)) return null;
     const dx = B.pos.x - A.pos.x, dz = B.pos.z - A.pos.z, d = Math.hypot(dx, dz);
     if (d > 1.45 || d < 0.2) return null;
@@ -197,7 +201,7 @@
   }
   V.pin = function (a, b, o) {
     const A = bod(a), B = bod(b);
-    if (a === b || !free(a, A) || !free(b, B) || pinOf(a) || pinOf(b) || haulOf(a) || B.isPlayer) return null;
+    if (a === b || !free(a, A) || !free(b, B) || holdOf(a) || pinOf(b) || B.isPlayer || child(b)) return null;
     const dx = B.pos.x - A.pos.x, dz = B.pos.z - A.pos.z, d = Math.hypot(dx, dz) || 1, yaw = B.yaw();
     if (d > 1.35 || (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / d < 0.1) return null;       // (only from behind him)
     if (typeof V.cancelStrike === "function") { V.cancelStrike(a); V.cancelStrike(b); }
@@ -234,6 +238,118 @@
     put(B, B.pos.x - fx * 0.25 * dt + fz * hv * 0.5 * dt, B.pos.z - fz * 0.25 * dt - fx * hv * 0.5 * dt, 1.5 * dt);
     put(A, B.pos.x - fx * 0.40 * s, B.pos.z - fz * 0.40 * s, 2.6 * dt);
     B.face(yaw, 1); A.face(yaw, 1 - Math.exp(-14 * dt));
+  }
+  /* ---- A KNIFE. Nobody fences with one. ------------------------------------- */
+  const knives = [], _kp = new THREE.Vector3();
+  function knifeOf(a) { for (let i = 0; i < knives.length; i++) if (knives[i].a === a || knives[i].b === a) return knives[i]; return null; }
+  V.knifeOf = knifeOf;
+  const knf = (ch, foe, atk) => {
+    const r = ch.knf || (ch.knf = { on: false, live: false, k: 0, foe: null, atk: false, grab: 0, hands: 0, lock: 0, fold: 0, jolt: 0, tw: 0, t: 0 });
+    if (r.atk !== atk) r.k = 0;
+    r.on = true; r.foe = foe; r.atk = atk; r.grab = r.hands = r.lock = r.fold = r.jolt = r.tw = r.t = 0;
+    return r;
+  };
+  V.knife = function (a, b, o) {
+    o = o || {};
+    const A = bod(a), B = bod(b);
+    if (a === b || knives.length > 9 || !free(a, A) || holdOf(a) || !upright(B) || tieOf(b) || knifeOf(b) || child(b)) return null;
+    const dx = B.pos.x - A.pos.x, dz = B.pos.z - A.pos.z, d = Math.hypot(dx, dz);
+    if (d > 2.2 || d < 0.15 || Math.abs((A.pos.y || 0) - (B.pos.y || 0)) > 0.6) return null;
+    if (typeof V.cancelStrike === "function") V.cancelStrike(a);
+    if (V.settle) V.settle(a);
+    const rng = o.rng || Math.random;
+    const K = { a, b, A, B, ra: knf(A.ch, B.ch, true), rb: null, rng, phase: "in", t: 0, i: 0, n: o.n || 3 + ((rng() * 4) | 0), next: 0, yaw: Math.atan2(dx, dz), spin: 0, spinTo: 0, beat: 0, lockT: 0, locks: 0, hits: 0,
+      sx: 0, sy: 0, aim: new THREE.Vector3(), so: { kind: "stab", arm: "r", lunge: false, maxLunge: 0, snap: 0, hold: true, weapon: o.weapon || null, aimV: null, onLand: o.onLand || null, onBlocked: null, onBeat: null, rng, power: 0.5, speed: 1 }, onEnd: o.onEnd || null };
+    K.so.aimV = K.aim;
+    K.so.onBeat = function (S) { wentIn(K, S); };
+    A.ch.knifeOut = 1;
+    knives.push(K);
+    AU.knives++;
+    return K;
+  };
+  // the place on him this one goes to: low, and never the same twice. The wrist is sent, so a fist short of it
+  function spotOn(K) {
+    const D = MPf().dims(K.B.ch), b = K.B.ch.body;
+    b.updateWorldMatrix(true, false);
+    K.aim.set(K.sx, D.hipY + K.sy, D.torsoD * 0.42); b.localToWorld(K.aim); _kp.copy(K.aim);
+    const dx = K.A.pos.x - K.aim.x, dz = K.A.pos.z - K.aim.z, l = Math.hypot(dx, dz) || 1, f = 0.10 * scaleOf(K.A.ch) / 0.7;
+    K.aim.x += dx / l * f; K.aim.z += dz / l * f; K.aim.y -= 0.02;
+  }
+  function wentIn(K, S) {
+    const B = K.B, d = Math.hypot(B.pos.x - K.A.pos.x, B.pos.z - K.A.pos.z);
+    if (!K.rb || B.dead() || B.down() || d > 1.25 * scaleOf(K.A.ch) / 0.7) return;
+    spotOn(K);
+    K.hits++; AU.stabs++;
+    K.rb.jolt = 1; K.rb.fold = Math.min(1, K.rb.fold + 0.16 + 0.10 * K.rng());
+    if (K.rng() < 0.4) K.rb.tw = clamp(K.rb.tw + (K.rng() - 0.5) * 1.6, -1, 1);
+    V.landOn(S, K.b, K.sx < -0.04 && K.sy > 0.18 && K.sy < 0.36 ? "liver" : "body", _kp, false);
+  }
+  function endKnife(K, i) {
+    K.ra.on = false; if (K.rb) K.rb.on = false;
+    knives.splice(i, 1);
+    if (K.onEnd) K.onEnd(K);
+  }
+  function stepKnife(K, dt, i) {
+    const A = K.A, B = K.B, ra = K.ra, hr = A.ch && A.ch.hitReact;
+    K.t += dt;
+    if (!upright(A) || !(B.ch && B.ch.group.parent) || B.dead() || B.down() || (hr && hr.on && hr.t < 0.05)) { endKnife(K, i); return; }
+    const dx = B.pos.x - A.pos.x, dz = B.pos.z - A.pos.z, d = Math.hypot(dx, dz) || 1e-3, s = (scaleOf(A.ch) + scaleOf(B.ch)) / 1.4, ux = dx / d, uz = dz / d;
+    ra.t = K.t; ra.k = Math.min(1, ra.k + dt * 7);
+    if (K.phase === "in") {
+      A.face(Math.atan2(dx, dz), 1 - Math.exp(-14 * dt));
+      ra.grab = clamp((1.35 * s - d) / (0.45 * s), 0, 1);
+      put(A, B.pos.x - ux * 0.74 * s, B.pos.z - uz * 0.74 * s, Math.min(4.6, 2.4 + 12 * K.t) * dt);
+      if (d < 1.25 * s && !K.rb) { K.rb = knf(B.ch, A.ch, false); track(K.rb); K.rb.tw = K.rng() < 0.5 ? -0.5 : 0.5; }
+      if (K.rb) { K.rb.k = Math.min(0.7, K.rb.k + dt * 6); K.rb.hands = Math.min(0.5, K.rb.hands + dt * 3); }
+      if (d < 0.86 * s) {
+        K.phase = "work"; K.yaw = Math.atan2(dx, dz); ra.grab = 1;
+        if (typeof V.cancelStrike === "function") V.cancelStrike(K.b);
+        if (V.settle && !B.isPlayer) V.settle(K.b);
+      } else if (K.t > 0.75 || d > 2.6) endKnife(K, i);
+      return;
+    }
+    const rb = K.rb, r = K.rng;
+    if (d > 1.45 * s) { endKnife(K, i); return; }                                    // (he has torn loose, or it is the player and he has gone)
+    rb.t = K.t; rb.k = Math.min(1, rb.k + dt * 6); rb.jolt = Math.max(0, rb.jolt - dt * 5.5); rb.hands = Math.min(1, rb.hands + dt * 1.9);
+    const lk = K.lockT > 0 ? 1 : 0;
+    ra.lock += (lk - ra.lock) * Math.min(1, dt * 12); rb.lock = ra.lock;
+    // the two of them together: he is going back as fast as his feet will take him, and is pulled about
+    K.beat -= dt;
+    if (K.beat <= 0) { K.beat = 0.35 + 0.4 * r(); K.spinTo = (r() - 0.5) * (lk ? 4.4 : 2.2); }
+    K.spin += (K.spinTo - K.spin) * Math.min(1, dt * 5);
+    K.yaw = lerpA(K.yaw + K.spin * dt, Math.atan2(dx, dz), Math.min(1, dt * 5));
+    const fx = Math.sin(K.yaw), fz = Math.cos(K.yaw), v = lk ? 0.15 + 0.5 * Math.sin(K.t * 9) : 0.42 + 0.75 * rb.jolt, gap = (0.70 + 0.10 * rb.fold) * s;
+    if (!B.isPlayer && !pinOf(K.b)) { put(B, B.pos.x + fx * v * dt, B.pos.z + fz * v * dt, 2 * dt); B.face(K.yaw + Math.PI, 1 - Math.exp(-9 * dt)); }
+    put(A, B.pos.x - fx * gap, B.pos.z - fz * gap, 3.4 * dt);
+    A.face(K.yaw, 1 - Math.exp(-14 * dt));
+    spotOn(K);
+    if (lk) {
+      K.lockT -= dt;
+      if (K.lockT > 0) return;
+      // he rips it free, or is flung off it
+      if (r() < clamp(0.42 + 0.5 * (strength(K.b) - strength(K.a)) - 0.25 * rb.fold, 0.08, 0.7)) {
+        const o = K.b; endKnife(K, i);
+        V.react(K.a, { zone: "chest", reaction: "stagger", stagger: true, power: 0.6, dir: { x: -ux, z: -uz } });
+        if (typeof V.step === "function") V.step(o, ux, uz, 0.45, 0.32);
+        AU.breaks++;
+        return;
+      }
+      K.next = 0; K.n = Math.max(K.n, K.i + 1);
+    }
+    K.next -= dt;
+    if (K.next > 0) return;
+    if (K.i >= K.n || (K.i > 1 && !B.isPlayer && r() < 0.09)) {                      // enough: off him with the hand he had him by
+      const o = K.b; endKnife(K, i);
+      V.react(o, { zone: "chest", reaction: "stagger", stagger: true, power: 0.55, dir: { x: ux, z: uz } });
+      if (typeof V.step === "function") V.step(K.a, -ux, -uz, 0.34, 0.34);
+      return;
+    }
+    if (K.i > 1 && !K.locks && !B.isPlayer && r() < 0.17 + 0.15 * (1 - rb.fold)) { K.locks++; K.lockT = 0.65 + 0.7 * r(); K.beat = 0; return; }
+    K.sx = (r() * 2 - 1) * 0.12; K.sy = 0.10 + 0.34 * r();
+    spotOn(K);
+    const per = clamp(0.23 + 0.11 * r() + 0.10 * (1 - strength(K.a)), 0.22, 0.46);
+    K.so.speed = MPf().durOf("stab") / (per * 1.12); K.so.power = 0.42 + 0.26 * r();      // (the next one starts before the last is all the way back)
+    if (V.strike(K.a, K.b, K.so)) { K.i++; K.next = per; } else K.next = 0.03;
   }
   function fadeHolds(dt) {
     // (a rig's hold eases off by itself once nobody has it on)
@@ -343,6 +459,7 @@
     for (let i = ties.length - 1; i >= 0; i--) step(ties[i], dt);
     for (let i = hauls.length - 1; i >= 0; i--) { track(hauls[i].rec); stepHaul(hauls[i], dt, i); }
     for (let i = pins.length - 1; i >= 0; i--) { track(pins[i].ra); track(pins[i].rb); stepPin(pins[i], dt, i); }
+    for (let i = knives.length - 1; i >= 0; i--) { track(knives[i].ra); stepKnife(knives[i], dt, i); }
     if (loose.length) fadeHolds(dt);
     for (let i = fades.length - 1; i >= 0; i--) {
       const ch = fades[i], t = ch.tie;
@@ -360,11 +477,14 @@
     if (T && (T.a === b || T.b === b)) return true;
     const N = pins.length ? pinOf(a) : null;
     if (N && (N.a === b || N.b === b)) return true;
+    const K = knives.length ? knifeOf(a) : null;
+    if (K && (K.a === b || K.b === b)) return true;
     const S = a._verbS;
     return !!S && S === b._verbS;
   };
   // somebody (or something he is doing to somebody) has his feet: his own steering is off
-  V.holdOf = function (a) { return (pins.length && pinOf(a)) || (hauls.length && haulOf(a)) || null; };      // (the pin or the haul he is in, either end of it)
-  V.engaged = function (a) { return !!(a._gnpOn || a._verbS || (ties.length && tieOf(a)) || (pins.length && pinOf(a)) || (hauls.length && haulOf(a))); };
+  function holdOf(a) { return (pins.length && pinOf(a)) || (hauls.length && haulOf(a)) || (knives.length && knifeOf(a)) || null; }
+  V.holdOf = holdOf;                                      // (the pin, the haul or the knife he is in, either end of it)
+  V.engaged = function (a) { return !!(a._gnpOn || a._verbS || (ties.length && tieOf(a)) || holdOf(a)); };
   if (CBZ.onUpdate) CBZ.onUpdate(85.5, update);
 })();
