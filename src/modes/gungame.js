@@ -15,9 +15,7 @@
    walked for a minute to find anyone. Spawns, bot movement and the player are
    all held inside the zone.
 
-   THE BOTS (2026-09-27 rewrite). The old brain chased the nearest body
-   through walls it could not path around, knew where everyone was, and hit on
-   a flat dice roll. Now:
+   THE BOTS.
      NAV    a 1 m walk grid rasterised from CBZ.colliders over the zone (plus
             sea and slope on the island), the main connected region only, A*
             with string-pulling, budgeted per frame.
@@ -736,7 +734,6 @@
     b.group.rotation.set(0, rand() * 6.28, 0);
     MV.reset(MV.motor(b), b.pos);
     if (b._phys) { b._phys.down = 0; b._phys.air = false; b._phys.kx = 0; b._phys.kz = 0; b._phys.heldBy = null; }
-    b._lvy = 0;
     b.spawnT = 1.2;
     gg.ai.reset(b);
     if (b.group && !b.group.parent) (curMap().root() || CBZ.scene).add(b.group);
@@ -1281,7 +1278,8 @@
     sepList.length = 0;
     for (let i = 0; i < gg.bots.length; i++) {
       const b = gg.bots[i];
-      if (!b.dead && !(CBZ.body && CBZ.body.busy(b))) sepList.push(b);
+      // (half way over a wall he is the vault's: put back on the floor here, he never got over)
+      if (!b.dead && !b._traversal && !(CBZ.body && CBZ.body.busy(b))) sepList.push(b);
     }
     if (!CBZ.player.dead) { playerEntry.pos = CBZ.player.pos; playerEntry.r = CBZ.player.radius || 0.55; sepList.push(playerEntry); }
     CBZ.humanContact.resolve(sepList, dt, {

@@ -403,15 +403,17 @@
     _wp.x = w.x; _wp.z = w.z; _wp.leg = b.pathI < b.path.length - 1;
     return _wp;
   }
+  // half way over something: that finishes whatever he has changed his mind about since
+  function vaulting(b, dt) {
+    const T = CBZ.characterTraversal; if (!T) { b._traversal = null; return false; }
+    const owned = T.step(b, b.char, dt, true);
+    if (!b._traversal) b._ggTravT = 0.36;
+    return owned;
+  }
   // over the low stuff, on its top never (systems/physics.js)
   function vault(b, dt, tx, tz, spd) {
     const T = CBZ.characterTraversal;
     if (!T || !b.char || !(CBZ.modeHas && CBZ.modeHas("traverse"))) return false;
-    if (b._traversal) {
-      const owned = T.step(b, b.char, dt, true);
-      if (!b._traversal) b._ggTravT = 0.36;
-      return owned;
-    }
     b._ggTravT = (b._ggTravT || 0) - dt;
     if (b._ggTravT > 0 || b.hop || b.slide) return false;
     const vx = tx - b.pos.x, vz = tz - b.pos.z;
@@ -1404,6 +1406,7 @@
   }
   function move(b, dt, near, d2cam) {
     const m = MV.motor(b), ch = b.char, S = b.sty;
+    if (b._traversal && vaulting(b, dt)) { MV.reset(m, b.pos); return false; }
     // sliding on his hip: the ground has him
     if (b.slide) {
       const s = b.slide; s.t += dt; b.group.rotation.y += clamp(wrap(Math.atan2(s.vx, s.vz) - b.group.rotation.y), -10 * dt, 10 * dt); const k = 1 - smooth(s.t / s.T) * 0.8;
@@ -1461,6 +1464,7 @@
     b.hopY = 4 * h.h * u * (1 - u);
   }
   function drop(b) {                                 // something else has his body: let go of all of it
+    if (b._traversal && CBZ.characterTraversal) CBZ.characterTraversal.cancel(b, b.char, false, "interrupted");
     upright(b); b.beat = null; b.burst = 0; b.armsUp = false; b.upT = 0;
     if (b.rl) { b.rl = null; }                       // a dropped magazine: he starts that again
     if (b.draw) { if (!b.draw.done && CBZ.syncActorWeapon) CBZ.syncActorWeapon(b); b.draw = null; }
@@ -1471,7 +1475,8 @@
      way through a roll is hit where you see him. Not drawn yet, or too far off
      to be posed: worked out from what he is doing. */
   function headAt(b, dt) {
-    const h = b.char.head, e = h && h.matrixWorld.elements, x = e ? e[12] - b.pos.x : 9, y = e ? e[13] - b.pos.y : 9, z = e ? e[14] - b.pos.z : 9;
+    const h = b.char.head, e = h && h.matrixWorld.elements, o = b.group.matrixWorld.elements;      // (from his own root: both are as old as each other)
+    const x = e ? e[12] - o[12] : 9, y = e ? e[13] - o[13] : 9, z = e ? e[14] - o[14] : 9;
     if (x * x + z * z < 3.6 && y > 0.05 && y < 2.4) { b._hitX = x; b._hitZ = z; b._hitY = y; return; }
     b._hitX = b._hitZ = 0;
     b._hitY = damp(b._hitY || 1.5, b.down === 2 ? 0.3 : b.slide || b.rollT > 0 ? 0.7 : b.crouch || b.down ? 1.05 : 1.5, 12, dt);
@@ -1570,6 +1575,7 @@
       if (!b.group || !CBZ.animChar) continue;
       if (b.dead || (CBZ.body && CBZ.body.busy(b))) { if (g.state !== "playing" && CBZ.body && CBZ.body.step) CBZ.body.step(b, dt); continue; }
       const dx = b.pos.x - CBZ.camera.position.x, dz = b.pos.z - CBZ.camera.position.z; if (dx * dx + dz * dz > 4900) continue;
+      if (b._traversal && vaulting(b, dt)) continue;     // half way over a wall: he comes down first
       if (!b.ended) { drop(b); b.ended = 0.2 + rand() * 0.7; b.pos.y = C.mapFloor(b.pos.x, b.pos.z); ch.fightStance = false; ch.soldier.cover = null; ch.soldier.stance = "stand"; ch.soldier.carry = null; b.gun = "low"; b.gx = null; }
       const won = b.name === gg.winner, S = b.who.hab;
       if (gg.endT > b.ended) {
