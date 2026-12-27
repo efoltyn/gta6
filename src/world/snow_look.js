@@ -161,7 +161,7 @@ void cbzCord( inout vec3 alb, inout vec3 dN, vec2 run, vec2 side, float eye ) {
   d *= ( 1.0 - 0.88 * worn ) * ( 1.0 - 0.9 * ice );
   // the seam: what the tiller pushed aside, a low broken lip between two passes
   float e = 2.5 - abs( t ), sk = 1.0 - smoothstep( 0.03, 0.14, fw ), lip = 1.0 - smoothstep( 0.03, 0.10, e );
-  d += sign( t ) * lip * ( 0.10 + 0.50 * cbzSnN( vec2( pass * 3.7, s / 0.23 ) ).x * l.x ) * sk * ( 1.0 - 0.7 * worn );
+  d += sign( t ) * lip * ( 0.04 + 0.34 * cbzSnN( vec2( pass * 3.7, s / 0.23 ) ).x * l.x ) * sk * ( 1.0 - 0.7 * worn );
   d += l.y / 0.45 * 0.012 * ( 0.35 + worn ) * c + r.y / 1.7 * 0.05 * ( 1.0 - smoothstep( 60.0, 160.0, eye ) );
   vec3 dn = vec3( side.x, 0.0, side.y ) * d + vec3( -side.y, 0.0, side.x ) * ( 0.020 * tone - l.z / 1.9 * 0.05 * worn * c );        // (a pass driven up and one driven down take the light differently)
   dN += dn; cbzSnD += dn;

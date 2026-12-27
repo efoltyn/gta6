@@ -491,6 +491,7 @@
     if (powder+dusty > .06 && puffs >= 1 && CBZ.gpuParticles?.emit) {
       puffs -= 1; const o = smoke, u = sp*.32;
       o.x = x+ox*.3; o.y = at(ox*.3,oz*.3)+.18; o.z = z+oz*.3; o.vx = (ox*.7+tx*.8)*u; o.vz = (oz*.7+tz*.8)*u;
+      o.wet = !!g.snow;                                                                     // (else gpufx takes it for crushed stone and greys it)
       if (g.snow) { o.vy = 1.1+1.5*powder; o.life = 1.3; o.size = .35; o.grow = 1.3+1.2*powder; o.color = 0xeef2f6; o.op = .10+.20*powder; }
       else { o.vy = .25; o.life = .9; o.size = .25; o.grow = 1.1; o.color = 0xcfae82; o.op = .10*dusty; }
       CBZ.gpuParticles.emit("dust",o);
