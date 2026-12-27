@@ -22,9 +22,12 @@
                order, and whatever stops it (an alarm, a death, you are out of
                office) runs its own cleanup.
 
-   PUBLIC  CBZ.presCast = { run, wait, hire, come, walk, sit, stand, go, turn,
-     carry, drop, layDown, take, give, knock, shake, touch, pose, say, near,
-     here, quiet, unseen, room, seats, thing, audit }
+   PUBLIC  CBZ.presCast = {
+     scenes: run, walkS, sitS, standS, sayS, askS, comeS, byHand, filmS, summon
+     people: hire, come, adopt, release, vanish, go, walk, turn, sit, stand, pose, pulse, mood, say
+     hands:  carry, drop, take, give, layDown, setDown, wipe, knock, shake, touch, point, you
+     places: room, seats, clear, off, beside, outside, near, unseen, here, quiet, busy, taken
+     kit:    the world, the hour and the house's other halves, for the scene files }
    LOAD: after city/president_office.js, city/president_game.js.
    ============================================================ */
 (function () {
