@@ -223,17 +223,15 @@
     "\tfloat kind = vHairT.w, lv = 0.0, px = 0.0, str = kind < 0.5 ? 0.0 : smoothstep( 0.68, 0.98, kind ); vec2 dx = dFdx( vHairUv ), dy = dFdy( vHairUv ); cbzH = vec4( 0.0 );\n" +
     "\tif ( str > 0.0 ) cbzH = cbzStrands( vHairUv, dx, dy, vec2( 1.0 ), 0.0, lv, px );\n" +
     "\tfloat nap = 1.0 - smoothstep( 0.20, 0.28, kind );\n" +
-    // (a few days' white stubble is dots, coils or not: drawn as coils it is a cobweb on dark skin)
-    "\tbool dots = nap > 0.5 && fair > 0.5 && vBodyFx.y > 0.45;\n" +
-    "\tif ( cbzH.r < 1.0 - str ) { cbzH = kind > 0.5 || dots ? cbzStrands( vHairUv, dx, dy, dots ? vec2( 6.5, 5.0 ) : vec2( 1.5, 5.0 ), 2.0, lv, px ) : cbzStrands( vHairUv, dx, dy, vec2( 3.0, 6.0 ) * ( 1.0 + nap * ( 1.0 + step( 0.5, fair ) ) ), 1.0, lv, px ); cbzCrop = 1.0; }\n" +
+    "\tif ( cbzH.r < 1.0 - str ) { cbzH = kind > 0.5 ? cbzStrands( vHairUv, dx, dy, vec2( 1.5, 5.0 ), 2.0, lv, px ) : cbzStrands( vHairUv, dx, dy, vec2( 3.0, 6.0 ) * ( 1.0 + nap * ( 1.0 + step( 0.5, fair ) ) ), 1.0, lv, px ); cbzCrop = 1.0; }\n" +
     "\tcbzHFar = smoothstep( 1.0, 6.0, lv ) + 0.4 * smoothstep( 20.0, 60.0, px ); float shorn = cbzCrop * max( nap, step( 0.5, kind ) );\n" +
     // it grows thin: the lowest hairs go first, and whole ones (cropped, the skin shows through fair hair more than through
     // dark; and looking along it one looks through many)
-    "\tfloat thin = mix( pow( vBodyFx.y, 1.0 / clamp( cbzNV * 1.5, dots ? 0.75 : 0.33, 1.0 ) ), vBodyFx.y, smoothstep( 0.86, 0.94, vBodyFx.y ) ), w = max( fwidth( cbzH.r ), 0.04 ); thin = kind > 0.5 || dots ? thin + 0.30 * fair * cbzCrop * step( 0.008, thin ) * ( 1.0 - thin ) : thin * mix( 1.0, thin, ( 0.45 + 0.35 * ( 1.0 - nap ) ) * fair );\n" +
+    "\tfloat thin = mix( pow( vBodyFx.y, 1.0 / clamp( cbzNV * 1.5, kind > 0.5 ? 0.33 + 0.42 * fair : 0.33, 1.0 ) ), vBodyFx.y, smoothstep( 0.86, 0.94, vBodyFx.y ) ), w = max( fwidth( cbzH.r ), 0.04 ); thin = kind > 0.5 ? thin + 0.30 * fair * cbzCrop * step( 0.008, thin ) * ( 1.0 - thin ) : thin * mix( 1.0, thin, ( 0.45 + 0.35 * ( 1.0 - nap ) ) * fair );\n" +
     "\tif ( thin > 0.008 ) { cbzHA = clamp( ( cbzH.r - thin * ( 1.0 + w ) ) / w + 1.0, 0.0, 1.0 );\n" +
     // (cropped hair finer than the screen is a shade on the skin, and so is a day's growth of coils; a dot has four samples
     // and so five shades of it, and the hairs' own order goes over the steps between them)
-    "\t\t#ifdef ALPHA_TO_COVERAGE\n\t\tcbzHA = saturate( mix( cbzHA, 1.0 - thin + ( cbzH.r - 0.5 ) * ( 0.5 - 0.3 * nap * fair ), 0.85 * cbzCrop * ( kind > 0.5 || dots ? max( smoothstep( 0.2, 2.2, lv ), fair ) : max( smoothstep( 1.0, 2.6, lv ), nap * mix( smoothstep( 0.30, 0.70, thin ), 1.0 - smoothstep( 0.35, 0.60, thin ), fair ) ) ) ) );\n\t\tif ( cbzHA < 0.10 ) discard;\n" +
+    "\t\t#ifdef ALPHA_TO_COVERAGE\n\t\tcbzHA = saturate( mix( cbzHA, 1.0 - thin + ( cbzH.r - 0.5 ) * ( 0.5 - 0.3 * nap * fair ), 0.85 * cbzCrop * ( kind > 0.5 ? max( smoothstep( 0.2, 2.2, lv ), fair ) : max( smoothstep( 1.0, 2.6, lv ), nap * mix( smoothstep( 0.30, 0.70, thin ), 1.0 - smoothstep( 0.35, 0.60, thin ), fair ) ) ) ) );\n\t\tif ( cbzHA < 0.10 ) discard;\n" +
     "\t\t#else\n\t\tif ( cbzHA < 0.5 ) discard;\n\t\t#endif\n\t}\n" +
     // (light goes through many hairs before it comes out again, and is the more their colour for it: brown in the sun is no khaki)
     "\tvec3 hue = c / max( max( c.r, max( c.g, c.b ) ), 0.004 ); \n\tfloat sat = 1.0 - min( hue.r, min( hue.g, hue.b ) ); c *= pow( hue, vec3( ( 0.24 - 0.18 * smoothstep( 0.52, 0.70, sat ) ) * ( 1.0 - 0.6 * fair ) ) ) * 1.04;\n" +
