@@ -202,7 +202,8 @@ CBZ.CONFIG.PED_INSTANCED = true;
       if (!o.isMesh) return;
       for (let p = o; p; p = p.parent) if (p.visible === false) return;
       // where this part really is: composed fresh from the joints, whatever anybody left in matrixWorld
-      own.identity(); for (let p = o; p; p = p.parent) { inv.compose(p.position, p.quaternion, p.scale); own.premultiply(inv); }
+      // (an eyeball is written straight into its matrix, entities/faces.js ballAt: its position says nothing)
+      own.identity(); for (let p = o; p; p = p.parent) { if (!p.matrixAutoUpdate && p.position.lengthSq() === 0) inv.copy(p.matrix); else inv.compose(p.position, p.quaternion, p.scale); own.premultiply(inv); }
       let e = o.matrixWorld.elements, x = e[12], y = e[13], z = e[14];
       if (HIDE && o.layers.mask === HIDE) {
         const r = o._pinst; if (!r || r.parked || r.slot < 0 || !r.pool.mesh) return;      // drawn by nothing
