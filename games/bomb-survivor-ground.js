@@ -20,7 +20,7 @@
   "use strict";
   window.BombGround = function (G) {
     const THREE = G.THREE, CBZ = G.CBZ, clamp = G.clamp, wrap = G.wrapPi, C = G.city, K = G.plane, S = G.snd, F = G.folk, T = G.stream, micro = CBZ.micro, cam = CBZ.camera, ctl = G.ctlWalk, rnd = Math.random;
-    const R = { over: false, end: null, me: null, t: 0, raid: [], down: 0, lit: null }, _w = new THREE.Vector3(), CEL = F.CEL;
+    const R = { end: null, me: null, t: 0, raid: [], down: 0, lit: null }, _w = new THREE.Vector3(), CEL = F.CEL;
     const D2 = function (a, x, z) { return Math.hypot(a.x - x, a.z - z); };
     let me = null, dawnT = -1, fadeT = 0, fadeFn = null, clearT = -1;
 
@@ -109,25 +109,37 @@
       if (f !== fireLab) { fireLab = f; ctl.button("fire", !!f, false, f || "DOWN"); }
       const p = ctl.touch ? "" : label; if (p !== pr) { pr = p; G.hud.prompt(p || null, null, "E"); }
     }
-    const THEM = function (a) { return a.f ? "HER" : "HIM"; };
-    // what your hands could do from where you are standing
+    /* WHAT YOUR HANDS COULD DO from where you are standing: the one nearest
+       thing, by what it is. Asked every frame, so it makes nothing: V is
+       written over and the words are all there already. */
+    const V = { k: "", o: null, l: "" }, THEM = { CARRY: ["CARRY HIM", "CARRY HER"], TAKE: ["TAKE HIM DOWN", "TAKE HER DOWN"] };
+    const ACT = {
+      off: getOff, up: goUp, set: setDown, down: goDown, take: goDown, carry: lift, gun: getOn,
+      come: function (a) { a.state = "follow"; a.char.pose = null; me.reach = { t: 0, a: a }; F.speak(me, "With me. Come on.", { force: true }); },
+      light: function (l) { l.on = false; me.reach = { t: 0, x: l.wx, y: l.y + 1.6, z: l.wz }; S.scrape(0.2); const w = F.warden; if (w && !w.dead && D2(w.pos, me.pos.x, me.pos.z) < 40) F.speak(w, "That's better.", { force: true }); },
+    };      // (dig is held, not done: R.step)
+    let vd = 1;
+    function is(k, o, l) { V.k = k; V.o = o; V.l = l; return V; }
+    function see(k, o, x, z, r, l) { const d = Math.hypot(x - me.pos.x, z - me.pos.z) / r; if (d < vd) { vd = d; is(k, o, l); } }
+    const manned = function (g) { for (const a of g.crew) if (!a.dead) return true; return false; };
     function verb() {
       if (me.air || me.dead || me.lifting) return null; const p = me.pos;
-      if (me.gun) return { l: "GET OFF", f: getOff };
-      if (me.under) return p.z > CEL.z + 4.6 && p.x < CEL.x + 0.4 ? { l: "GO UP", f: goUp } : null;
-      const H = F.shelterNear(p.x, p.z), hd = H ? D2(p, H.mouth.x, H.mouth.z) : 99;
-      if (me.load) return hd < 3.4 ? { l: "TAKE " + THEM(me.load) + " DOWN", f: function () { goDown(H); } } : { l: "SET DOWN", f: setDown };
-      let b = null, bd = 1; const see = function (o, x, z, r, v) { const d = Math.hypot(x - p.x, z - p.z) / r; if (d < bd) { bd = d; b = v; b.o = o; } };
-      for (const a of F.trapped) see(a, a.pos.x, a.pos.z, 2.7, { l: "DIG", hold: true });
+      if (me.gun) return is("off", null, "GET OFF");
+      if (me.under) return p.x > CEL.x + 0.4 || p.z < CEL.z + (me.under.dig < 1 ? 3.9 : 4.6) ? null : me.under.dig < 1 ? is("dig", me.under, "DIG") : is("up", null, "GO UP");
+      const H = F.shelterNear(p.x, p.z);
+      if (me.load) return H && D2(p, H.mouth.x, H.mouth.z) < 3.4 ? is("take", H, THEM.TAKE[me.load.f ? 1 : 0]) : is("set", null, "SET DOWN");
+      vd = 1; V.k = "";
+      for (const a of F.trapped) see("dig", a, a.pos.x, a.pos.z, 2.7, "DIG");
+      for (const s of F.shelters) if (s.dig < 1) see("dig", s, s.mouth.x, s.mouth.z, 3.0, "DIG");
       for (const a of F.civs) {
         if (a.dead || a.hidden) continue;
-        if (a.state === "down") see(a, a.pos.x, a.pos.z, 2.0, { l: "CARRY " + THEM(a), f: function () { lift(a); } });
-        else if (a.state === "frozen" || a.state === "cower") see(a, a.pos.x, a.pos.z, 2.1, { l: "COME ON", f: function () { a.state = "follow"; a.char.pose = null; me.reach = { t: 0, a: a }; F.speak(me, "With me. Come on.", { force: true }); } });
+        if (a.state === "down") see("carry", a, a.pos.x, a.pos.z, 2.0, THEM.CARRY[a.f ? 1 : 0]);
+        else if (a.state === "frozen" || a.state === "cower") see("come", a, a.pos.x, a.pos.z, 2.1, "COME ON");
       }
-      for (const g of C.guns) if (g.ok && g.crew.some(function (a) { return !a.dead; })) see(g, g.x, g.z, 4.6, { l: "GUN", f: function () { getOn(g); } });
-      if (R.lit && R.lit.on) see(R.lit, R.lit.x, R.lit.z, 2.0, { l: "LIGHT OUT", f: function () { R.lit.on = false; me.reach = { t: 0, x: R.lit.wx, y: R.lit.y + 1.6, z: R.lit.wz }; S.scrape(0.2); const w = F.warden; if (w && !w.dead && D2(w.pos, me.pos.x, me.pos.z) < 40) F.speak(w, "That's better.", { force: true }); } });
-      if (H && F.alarm) see(H, H.mouth.x, H.mouth.z, 2.8, { l: "GO DOWN", f: function () { goDown(H); } });
-      return b;
+      for (const g of C.guns) if (g.ok && manned(g)) see("gun", g, g.x, g.z, 4.6, "GUN");
+      const l = R.lit; if (l && l.on) see("light", l, l.x, l.z, 2.0, "LIGHT OUT");
+      if (H && F.alarm) see("down", H, H.mouth.x, H.mouth.z, 2.8, "GO DOWN");
+      return V.k ? V : null;
     }
 
     // ------------------------------------------------------------ on the gun
@@ -229,6 +241,8 @@
     };
 
     // ============================================================ ON FOOT
+    // a heap is walked round, not through (eased, so one that lands on your toes does not throw you)
+    function round(p, q, r, dt) { const dx = p.x - q.x, dz = p.z - q.z, d = Math.hypot(dx, dz); if (d >= r) return; const s = Math.min(r - d, dt * 6), n = d > 1e-3 ? 1 / d : 0; p.x += (n ? dx * n : 1) * s; p.z += dz * n * s; }
     function walk(dt) {
       const ch = me.char, p = me.pos; me.say = Math.max(0, me.say - dt);
       if (me.air) { me.airT += dt; if (!me._ragActive) { me.air = false; me.vx = me.vz = 0; me.yaw = me.group.rotation.y; p.y = G.groundAt(p.x, p.z); } return; }
@@ -238,8 +252,9 @@
       const top = (me.flatOn ? 0.75 : me.load ? 1.9 * up : me.under ? 1.6 : run ? 5.4 : 2.9) * limp * mag, s = Math.sin(me.cy), c = Math.cos(me.cy); let wx = 0, wz = 0;
       if (mag > 0.05 && !busy) { wx = (s * mv.y - c * mv.x) / mag * top; wz = (c * mv.y + s * mv.x) / mag * top; }
       const k = Math.min(1, dt * (mag > 0.05 ? 7 : 10)); me.vx += (wx - me.vx) * k; me.vz += (wz - me.vz) * k; const v = Math.hypot(me.vx, me.vz), ox = p.x, oz = p.z; p.x += me.vx * dt; p.z += me.vz * dt;
-      if (me.under) { p.x = clamp(p.x, CEL.x - 1.75, CEL.x + 1.75); p.z = clamp(p.z, CEL.z - 6.9, CEL.z + 6.4); p.y = CEL.y; if (p.z > CEL.z + 4.6) p.x = Math.min(p.x, CEL.x + 0.75); }
+      if (me.under) { p.x = clamp(p.x, CEL.x - 1.75, CEL.x + 1.75); p.z = clamp(p.z, CEL.z - 6.9, CEL.z + (me.under.dig < 1 ? 5.0 : 6.4)); p.y = CEL.y; if (p.z > CEL.z + 4.6) p.x = Math.min(p.x, CEL.x + 0.75); }
       else {
+        for (const a of F.trapped) round(p, a.pos, 1.45, dt); for (const q of F.shelters) if (q.shut) round(p, q.pos, 1.7, dt);
         micro.resolveCircle(p, 0.36, p.y, 1.75); if (G.groundAt(p.x, p.z) < G.SEA_Y) { p.x = ox; p.z = oz; }
         // over the lip of a crater and down into it
         let gy = G.groundAt(p.x, p.z); for (const q of C.craters) { const d = Math.hypot(q.x - p.x, q.z - p.z) / q.r; if (d < 1.35) gy += d < 0.8 ? 0.03 : 0.19 * q.r * 0.5 * (1 - Math.abs(d - 1) / 0.35); } p.y += (gy - p.y) * Math.min(1, dt * 14);
@@ -249,13 +264,10 @@
     }
     function hands(dt) {
       const ch = me.char; if (me.air || me.dead || me.gun) return; const dig = me.dig; me.kn = clamp(me.kn + (dig ? dt * 3.4 : -dt * 3), 0, 1); ch.kneelB = me.flatOn ? 0 : me.kn;
-      if (dig) me.yaw += clamp(wrap(Math.atan2(dig.pos.x - me.pos.x, dig.pos.z - me.pos.z) - me.yaw), -dt * 6, dt * 6);
+      if (dig) { const q = me.under ? F.STAIR : dig.pos; me.yaw += clamp(wrap(Math.atan2(q.x - me.pos.x, q.z - me.pos.z) - me.yaw), -dt * 6, dt * 6); }
       me.group.rotation.y = me.yaw; try { CBZ.animChar(ch, me.sp, dt); } catch (e) {} me.group.updateMatrixWorld(true); if (me.hold) return;       // (his arms are the verb's)
-      if (dig && me.kn > 0.6) {
-        // down for a stone, back and round behind with it, one hand after the other
-        me.dc = ((me.dc || 0) + dt / 0.84) % 1; ch.body.rotation.x += 0.12 + 0.07 * Math.sin(me.dc * 12.566); me.group.updateMatrixWorld(true);
-        for (const q of [["l", 0, -1], ["r", 0.5, 1]]) { const u = (me.dc + q[1]) % 1, off = u < 0.55 ? Math.sin(u / 0.55 * Math.PI) : 0; F.local(me, q[2] * (0.16 + 0.3 * off), 0.34 + 0.42 * off, 0.62 - 0.42 * off, _w); F.hand(me, q[0], _w.x, _w.y, _w.z, 1); }
-      } else if (me.reach) {
+      if (dig && me.kn > 0.6) F.scrabble(me, dt);
+      else if (me.reach) {
         const r = me.reach, a = r.a, x = a ? a.pos.x : r.x, y = a ? a.pos.y + 1.12 : r.y + 0.1, z = a ? a.pos.z : r.z; r.t += dt; F.hand(me, "r", x, y, z, Math.sin(clamp(r.t / 0.9, 0, 1) * Math.PI)); me.yaw += clamp(wrap(Math.atan2(x - me.pos.x, z - me.pos.z) - me.yaw), -dt * 6, dt * 6); if (r.t > 0.9) me.reach = null;
       } else if (me.under && F.jolt() > 0.12) { const k = Math.min(1, F.jolt() * 2.2); ch.body.rotation.x += 0.28 * k; me.group.updateMatrixWorld(true); F.local(me, -0.085, 1.66, 0.12, _w); F.hand(me, "l", _w.x, _w.y, _w.z, k); F.local(me, 0.085, 1.66, 0.12, _w); F.hand(me, "r", _w.x, _w.y, _w.z, k); }
     }
@@ -289,7 +301,7 @@
 
     // ============================================================ THE FRAME
     R.step = function (dt) {
-      if (!me || R.over) return; R.t += dt; const t = R.t, w = F.warden;
+      if (!me) return; R.t += dt; const t = R.t, w = F.warden;
       if (!F.alarm && !F.clear && t > 13) { F.alarm = true; F.alarmT = 0; }
       // the siren: on the mains if there are any, by hand if there are not
       const wound = w && !w.dead && w.siren.w > 3, can = C.power() || wound; S.siren(!can ? 0 : F.clear ? (dawnT < 9 ? 2 : 0) : F.alarm && F.alarmT < 24 ? 1 : 0);
@@ -300,15 +312,15 @@
         const v = fadeFn ? null : verb(); me.dig = null;
         if (me.dead) { me.deadT += dt; if (me.deadT > 4.5) fade(function () { quick(); dawn(); }); }
         else {
-          if (me.gun) layGun(dt); else { if (v && v.hold && ctl.held("use")) { me.dig = v.o; if (me.kn > 0.6) F.digAt(v.o, dt, me); } walk(dt); hands(dt); rising(dt); }
-          const tap = ctl.tapped("use"); if (v && v.f && tap) v.f(); show(v ? v.l : "", !!v, me.gun ? "FIRE" : me.under || me.load ? "" : me.flatOn ? "GET UP" : "GET DOWN");
+          if (me.gun) layGun(dt); else { if (v && v.k === "dig" && ctl.held("use")) { me.dig = v.o; if (me.kn > 0.6) F.digAt(v.o, dt, me); } walk(dt); hands(dt); rising(dt); }
+          const tap = ctl.tapped("use"), l = v ? v.l : ""; if (tap && v && ACT[v.k]) ACT[v.k](v.o); show(l, !!v, me.gun ? "FIRE" : me.under || me.load ? "" : me.flatOn ? "GET UP" : "GET DOWN");
         }
         me.hurtT = (me.hurtT || 0) + dt; if (me.hurtT > 7 && me.hp > 0 && me.hp < 70) me.hp = Math.min(70, me.hp + dt * 3);
         G.hud.health(Math.max(0, me.hp) / 100); G.hud.danger(me.under || me.dead ? 0 : F.danger(me.pos.x, me.pos.z) * 0.75); if (CBZ.eyes && CBZ.eyes.hurt) CBZ.eyes.hurt(me.dead ? 0 : clamp((40 - me.hp) / 35, 0, 1), "body");
         if (clearT > 0 && (clearT -= dt) <= 0) { clearT = 0; fade(dawn); }
       } else {
         dawnT += dt; const k = clamp(dawnT / 14, 0, 1); if ((R.mk = (R.mk || 0) - dt) <= 0) { R.mk = 0.2; G.scene3.mood("night", "dawn", 0.35 + 0.65 * k); G.nightK = 1 - 0.8 * k; }
-        if (!me.dead) { me.group.rotation.y = me.yaw; try { CBZ.animChar(me.char, 0, dt); } catch (e) {} } if (dawnT > 7 && !R.end) R.end = count(); if (dawnT > 90) R.over = true;
+        if (!me.dead) { me.group.rotation.y = me.yaw; try { CBZ.animChar(me.char, 0, dt); } catch (e) {} } if (dawnT > 7 && !R.end) R.end = count();
       }
       const B = G.el("black");
       if (fadeFn) { fadeT += dt; if (fadeT < 0.45) B.style.opacity = String(fadeT / 0.45); else { B.style.opacity = "1"; const f = fadeFn; fadeFn = null; try { f(); } catch (e) { console.error("[ground]", e); } me.cut = true; me.back = 3; R.up = 0.001; } }
