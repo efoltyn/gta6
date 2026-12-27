@@ -2140,9 +2140,50 @@
   function gripHand(actor, prop) {
     const ch = actor && actor.char;
     if (!ch || !ch.setHandPose) return;
-    if (prop && prop.visible && !(prop.userData && prop.userData.weaponMelee) && GH.ready(ch, prop, false)) return;
-    ch.setHandPose("r", !prop || !prop.visible ? "relaxed"
-      : (prop.userData && prop.userData.weaponMelee ? "grip" : "pistol"));
+    const melee = !!(prop && prop.visible && prop.userData && prop.userData.weaponMelee);
+    if (prop && prop.visible && !melee && GH.ready(ch, prop, false)) return;
+    ch.setHandPose("r", !prop || !prop.visible ? "relaxed" : melee ? "grip" : "pistol");
+    if (melee) seatInFist(ch, prop);
+  }
+  /* A BLADE OR A CLUB IS IN THE FIST. buildActorWeapon lays every model along the
+     forearm, which is right for a barrel and puts a handle beside the hand that is
+     meant to have it. A handle goes across the palm where the fingers close
+     (fphands gripCentre), its business end out by the thumb: slanted over the
+     knuckles in the grip (SLANT) and the wrist bent down after it (BEND), so that
+     it points most of the way along the arm and can be put into somebody. */
+  const SLANT = 0.50, BEND = 0.55, TIP = SLANT + BEND;
+  const FIST_Q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), BEND)
+    .multiply(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0))));
+  const FIST_M = new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0),
+    new THREE.Vector3(0, Math.cos(TIP), Math.sin(TIP)), new THREE.Vector3(0, Math.sin(TIP), -Math.cos(TIP)));
+  const _fsM = new THREE.Matrix4(), _fsC = new THREE.Vector3(), _fsG = new THREE.Vector3(), _fsS = new THREE.Vector3();
+  function seatInFist(ch, prop) {
+    const cap = ch && ch.parts && ch.parts.ra && ch.parts.ra.userData.cap, H = CBZ.fpHands, ud = prop && prop.userData;
+    if (!cap || !cap.userData.fit || !H || !H.gripCentre || !prop.parent || !ud) return false;
+    ch._inFist = prop;
+    cap.quaternion.copy(FIST_Q);
+    let S = ud._fist;
+    if (!S || S.cap !== cap || S.on !== prop.parent || S.k !== prop.scale.x || S.y !== cap.position.y) {
+      S = ud._fist = S || { p: new THREE.Vector3(), q: new THREE.Quaternion(), cap: null, on: null, k: 0, y: 0 };
+      S.cap = cap; S.on = prop.parent; S.k = prop.scale.x; S.y = cap.position.y;
+      H.gripCentre("grip", _fsC).multiplyScalar(cap.userData.fit.s).applyQuaternion(FIST_Q).add(cap.position);
+      const g = CBZ.holds.anchors(prop).grip;
+      if (g) _fsC.sub(_fsG.copy(g).multiplyScalar(S.k).applyMatrix4(FIST_M));
+      _fsM.copy(FIST_M).setPosition(_fsC);                          // in the elbow's frame
+      const up = new THREE.Matrix4();
+      for (let o = prop.parent; o && o !== cap.parent; o = o.parent) { o.updateMatrix(); up.premultiply(o.matrix); }
+      _fsM.premultiply(up.invert()).decompose(S.p, S.q, _fsS);
+    }
+    prop.position.copy(S.p); prop.quaternion.copy(S.q);
+    return true;
+  }
+  /* which way what he has in his fist points, in the world: false when there is nothing in it */
+  function fistAxis(ch, out) {
+    const p = ch && ch._inFist;
+    if (!p || !p.visible || !p.parent || p.userData._fist.on !== p.parent) return false;
+    p.updateWorldMatrix(true, false);
+    out.set(0, 0, -1).transformDirection(p.matrixWorld);
+    return true;
   }
   function syncActorWeapon(actor) {
     const prop = syncActorWeaponProp(actor);
@@ -2346,7 +2387,15 @@
     // (CBZ.gunHold.ready — shouldered and bladed for a long gun, a two-hand
     // isosceles for a pistol, the off hand free on a one-handed taser).
     if (prop && prop.visible && !ud.weaponMelee && GH.ready(ch, prop, true)) return;
-    // Anything the solve cannot take (a blade, a rig without hands) keeps the
+    /* SOMETHING TO HIT OR STAB WITH is not presented like a pistol at the end of a
+       straight arm: a club is cocked by the shoulder, a blade waits back at the hip. */
+    if (ud.weaponMelee && ch.parts.ra) {
+      const ra = ch.parts.ra, thrust = ud.weaponId === "knife" || ud.weaponId === "shank";
+      ra.rotation.set(thrust ? 0.36 : -0.42, 0, thrust ? -0.24 : -0.40);
+      if (ra.userData.low) ra.userData.low.rotation.x = thrust ? -1.45 : -1.95;
+      return;
+    }
+    // Anything the solve cannot take (a rig without hands) keeps the
     // old fixed forward pose.
     const slot = ud.weaponSlot || "pistol";
     const longGun = slot === "long" || slot === "rifle" || slot === "auto";
@@ -2618,7 +2667,7 @@
       if (!ok) setReadyPose(ch, prop);
       return;
     }
-    if (ch.setHandPose) ch.setHandPose("r", "pistol");
+    if (ch.setHandPose && !(prop.userData && prop.userData.weaponMelee)) ch.setHandPose("r", "pistol");
   }
 
   // every frame (AFTER the walk animation), force any actor whose gun is OUT
@@ -2705,7 +2754,7 @@
       // the right id, only rebuilding when the weapon changed.
       const prop = syncActorWeapon(a);
       if (!prop) continue;
-      raiseOrLower(a, r, prop, GD.aiming(a) || !!(prop.userData && prop.userData.weaponMelee), dt);
+      raiseOrLower(a, r, prop, GD.aiming(a), dt);
       bipodFromPosture(a, prop, dt);
     }
   }
@@ -2921,6 +2970,8 @@
 
   CBZ.weaponIdFromName = normalizeWeaponId;
   CBZ.buildActorWeapon = buildActorWeapon;
+  CBZ.seatInFist = seatInFist;
+  CBZ.fistAxis = fistAxis;
   CBZ.syncActorWeapon = syncActorWeapon;
   CBZ.actorHolster = actorHolster;
   CBZ.actorMuzzle = actorMuzzle;

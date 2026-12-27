@@ -738,6 +738,7 @@
     const hand = mounts.hand;
     const ch = CBZ.playerChar;
     if (!hand.prop || !hand.prop.parent || !ch || !ch.body) return;
+    if (hand.prop.userData.weaponMelee && CBZ.seatInFist && CBZ.seatInFist(ch, hand.prop)) return;      // a handle goes where the fist goes
     const socket = hand.prop.parent;
     const rl = reloadPose();
     const presenting = (CBZ.tpPresenting && CBZ.tpPresenting()) || !!rl;

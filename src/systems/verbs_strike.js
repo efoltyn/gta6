@@ -1181,10 +1181,11 @@
     S._hd = 0; S._hOn = false;
     let r = FIST_R * (scaleOf(ch) / 0.7) * (S.kick ? 1.3 : 1);
     if (S.wrow && !S.kick && S.wrow.len > 0) {
-      // the weapon meets him, not the hand: carry the point out along the
-      // forearm (elbow -> wrist) by the weapon's length
+      // the weapon meets him, not the hand: carry the point out by the weapon's
+      // length the way it points (nothing drawn in the fist: along the forearm)
       const low = S.arm === "l" ? ch.low && ch.low.la : ch.low && ch.low.ra;
-      if (low) {
+      if (S.arm !== "l" && CBZ.fistAxis && CBZ.fistAxis(ch, _w)) _v.addScaledVector(_w, S.wrow.len * (scaleOf(ch) / 0.7));
+      else if (low) {
         low.getWorldPosition(_el);
         _w.subVectors(_v, _el);
         const l = _w.length();
