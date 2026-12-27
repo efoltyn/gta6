@@ -187,69 +187,6 @@
   function toLD(F, x, z) { const dx = x - F.ox, dz = z - F.oz; return { lat: dx * F.tx + dz * F.tz, dep: dx * F.inx + dz * F.inz }; }
 
   // ---- EXTERIOR: framed marquee with a bulb border + the mast sign ----------
-  let _marqueeTex = null, _mastTex = null;
-  function casinoMarqueeTex() {
-    if (_marqueeTex || typeof document === "undefined") return _marqueeTex;
-    const phone = !!(CBZ.isMobileDevice || CBZ.deviceClass === "phone");
-    const dw = phone ? 512 : 1024, dh = phone ? 96 : 192;
-    const paint = function (x) {
-      x.save();
-      if (phone) x.scale(0.5, 0.5);
-      const gr = x.createLinearGradient(0, 0, 0, 192);
-      gr.addColorStop(0, "#240a0e"); gr.addColorStop(1, "#0d0608");
-      x.fillStyle = gr; x.fillRect(0, 0, 1024, 192);
-      x.strokeStyle = "#f2c43d"; x.lineWidth = 8; x.strokeRect(10, 10, 1004, 172);
-      x.textAlign = "center"; x.textBaseline = "middle";
-      x.fillStyle = "#ffe27a"; x.font = "900 84px Georgia, 'Times New Roman', serif";
-      x.fillText("GOLDEN ACE CASINO", 512, 82);
-      x.fillStyle = "#f2a43d"; x.font = "800 30px 'Helvetica Neue', Arial, sans-serif";
-      x.fillText("HIGH STAKES  ·  24 HOURS  ·  VIP LOUNGE", 512, 146);
-      x.restore();
-    };
-    if (CBZ.lazyCanvasTexture) {
-      _marqueeTex = CBZ.lazyCanvasTexture(dw, dh, paint, { name: "casino-marquee" });
-    } else {
-      const c = document.createElement("canvas"); c.width = dw; c.height = dh;
-      paint(c.getContext("2d"));
-      _marqueeTex = new THREE.CanvasTexture(c);
-      if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(_marqueeTex);
-    }
-    _marqueeTex.anisotropy = 4;
-    if (THREE.SRGBColorSpace) _marqueeTex.colorSpace = THREE.SRGBColorSpace;
-    return _marqueeTex;
-  }
-  function casinoMastTex() {
-    if (_mastTex || typeof document === "undefined") return _mastTex;
-    const phone = !!(CBZ.isMobileDevice || CBZ.deviceClass === "phone");
-    const dw = phone ? 128 : 256, dh = phone ? 256 : 512;
-    const paint = function (x) {
-      x.save();
-      if (phone) x.scale(0.5, 0.5);
-      const gr = x.createLinearGradient(0, 0, 0, 512);
-      gr.addColorStop(0, "#2b0c12"); gr.addColorStop(1, "#0e0709");
-      x.fillStyle = gr; x.fillRect(0, 0, 256, 512);
-      x.strokeStyle = "#f2c43d"; x.lineWidth = 10; x.strokeRect(10, 10, 236, 492);
-      x.textAlign = "center"; x.textBaseline = "middle";
-      x.fillStyle = "#ffe27a"; x.font = "900 58px Georgia, serif";
-      x.fillText("GOLDEN", 128, 120); x.fillText("ACE", 128, 190);
-      x.fillStyle = "#e23a3a"; x.font = "900 68px Arial"; x.fillText("♦ ♠", 128, 286);
-      x.fillStyle = "#ffffff"; x.font = "900 44px 'Helvetica Neue', Arial, sans-serif";
-      x.fillText("CASINO", 128, 380);
-      x.fillStyle = "#f2c43d"; x.font = "800 24px Arial"; x.fillText("OPEN 24/7", 128, 444);
-      x.restore();
-    };
-    if (CBZ.lazyCanvasTexture) {
-      _mastTex = CBZ.lazyCanvasTexture(dw, dh, paint, { name: "casino-mast" });
-    } else {
-      const c = document.createElement("canvas"); c.width = dw; c.height = dh;
-      paint(c.getContext("2d"));
-      _mastTex = new THREE.CanvasTexture(c);
-      if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(_mastTex);
-    }
-    _mastTex.anisotropy = 4;
-    if (THREE.SRGBColorSpace) _mastTex.colorSpace = THREE.SRGBColorSpace;
-    return _mastTex;
-  }
   function dressExterior(root, lot) {
     const b = lot.building || {};
     const F = frameOf(lot);
@@ -296,27 +233,14 @@
     k.box(0, poleH + 0.08, 0, mastW + 0.4, 0.16, mastD + 0.1, 0x1c1a17, "metal");
     const extOut = k.build(root);
     if (Array.isArray(extOut)) for (let i = 0; i < extOut.length; i++) packKitMesh(extOut[i]);
-    // Backlit printed marquee face + double-sided mast faces (clear 3 cm proud, zero Z-fighting)
-    const mqTex = casinoMarqueeTex();
-    if (mqTex) {
-      const mqMat = new THREE.MeshBasicMaterial({ map: mqTex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-      const mqMesh = new THREE.Mesh(new THREE.PlaneGeometry(boardW - 0.16, 1.16), mqMat);
-      mqMesh.position.set(p.x + Math.sin(yaw) * 0.22, 4.25, p.z + Math.cos(yaw) * 0.22);
-      mqMesh.rotation.y = yaw;
-      mqMesh.userData.casinoSign = true;
-      root.add(mqMesh);
-    }
-    const msTex = casinoMastTex();
-    if (msTex) {
-      const msMat = new THREE.MeshBasicMaterial({ map: msTex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-      const msGeo = new THREE.PlaneGeometry(mastW, mastH);
-      for (const e of [1, -1]) {
-        const mf = new THREE.Mesh(msGeo, msMat);
-        mf.position.set(mp.x + Math.sin(mastYaw) * e * (mastD / 2 + 0.04), mgy + poleH - 2.2, mp.z + Math.cos(mastYaw) * e * (mastD / 2 + 0.04));
-        mf.rotation.y = e > 0 ? mastYaw : mastYaw + Math.PI;
-        mf.userData.casinoSign = true;
-        root.add(mf);
-      }
+    // the name in gold channel letters across the marquee, and in neon on both faces of the mast (city/shop_signs.js)
+    const name = String((b.shop && b.shop.name) || b.name || "Golden Ace Casino").replace(/^the\s+/i, "");
+    if (CBZ.shopSign) {
+      const mq = CBZ.shopSign.mesh({ text: name, style: "letters", font: "serif", w: boardW - 0.16, h: 1.16, letter: 0.62, maxText: boardW - 0.9, back: 0.075, panel: 0x150406, face: 0xe8b84a, trim: 0x1a1210 });
+      mq.position.set(p.x + Math.sin(yaw) * 0.262, 4.25, p.z + Math.cos(yaw) * 0.262); mq.rotation.y = yaw;
+      const ms = CBZ.shopSign.mesh({ text: name, style: "neon", w: mastW, h: mastH, two: mastD + 0.06, letter: 0.52, lines: 3, panel: 0x0e0406, face: 0xff5a4a, trim: 0x1c1a17 });
+      ms.position.set(mp.x, mgy + poleH - 2.2, mp.z); ms.rotation.y = mastYaw;
+      for (const q of [mq, ms]) { q.userData.casinoSign = true; root.add(q); }
     }
     if (CBZ.colliders) CBZ.colliders.push({ minX: mp.x - 0.45, maxX: mp.x + 0.45, minZ: mp.z - 0.45, maxZ: mp.z + 0.45, y0: mgy, y1: mgy + poleH });
     void b;

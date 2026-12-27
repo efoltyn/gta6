@@ -35,7 +35,7 @@
         as an undressed one.
 
    This file is that contract, made pluggable, and NOTHING ELSE. It does not
-   call bldMasonryDress, bldCivicOrder, bldGhostSign or bldRoofClutter, and it
+   call bldMasonryDress, bldCivicOrder or bldRoofClutter, and it
    never will — per the owner those passes are out of scope for this kit.
 
    ------------------------------------------------------------------
@@ -713,9 +713,11 @@
       bx(tc, y1 + hh * 0.8 + 0.05, span + 0.16, 0.1, cp + (head === "cornice" ? 0.12 : 0.07), o.shelfCol != null ? o.shelfCol : hc);
     } else if (head === "pediment") {
       bx(tc, y1 + hh * 0.4, span, hh * 0.8, cp, hc);
-      // a stepped triangle: four courses, each narrower
-      const rise = Math.min(0.55, W * 0.28);
-      for (let i = 0; i < 4; i++) {
+      const rise = Math.min(0.55, W * 0.28), yb = y1 + hh * 0.8;
+      if (ctx.loft) {                              // the shelf, the tympanum set back, two raking mouldings
+        bx(tc, yb + 0.045, span + 0.2, 0.09, cp + 0.09, hc);
+        F.gable(ctx, f, tc, yb + 0.09, span + 0.06, rise * 0.86, cp + 0.012, F.shade(hc, 0.9), hc, 0, 0.075);
+      } else for (let i = 0; i < 4; i++) {         // (a host with boxes only: four courses, each narrower)
         const u = (i + 0.5) / 4;
         bx(tc, y1 + hh * 0.8 + u * rise, (span + 0.16) * (1 - u * 0.9), rise / 4 + 0.01, cp + 0.06, hc);
       }

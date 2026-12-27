@@ -6836,7 +6836,6 @@
           }
         }
         if (CBZ.bldMasonryDress) CBZ.bldMasonryDress(ctxC);
-        if (CBZ.bldGhostSign && punched) CBZ.bldGhostSign(ctxC);
       }
       if (civicF && civicSpec) {
         if (CBZ.bldCivicOrder) CBZ.bldCivicOrder(ctxC);

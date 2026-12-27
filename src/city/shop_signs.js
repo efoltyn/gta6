@@ -8,6 +8,7 @@
      board     a painted board in a moulding, the letters with an outline and a drop shade, lamps over it
      pin       cut metal letters standing 3 cm off the stone, a warm light behind them
      neon      a tube bent round each letter on a dark panel
+     ghost     an old advertisement painted on the brick of a side wall, half of it gone: the wall shows through
 
    ONE PICTURE FOR ALL OF THEM: a name is a strip of a sheet of DISTANCES (how far each point is from the edge of the letters, one
    byte a point), so an edge is sharp at any range and the same strip gives the face, the trim cap, the tube, the shade on the
@@ -16,8 +17,9 @@
    (core/drawpack.js userData.stand) with everything else that does not move.
 
      CBZ.shopSign.kindFor(kind, name)          which of the five a trade puts up
-     CBZ.shopSign.mesh({ text, style, w, h, letter, panel, face, trim, two, depth, maxText, lines })
-         a mesh: x along the sign, y up, its front in the plane z = 0 (two: a blade, both faces, `two` metres thick)
+     CBZ.shopSign.mesh({ text, style, w, h, letter, panel, face, trim, two, back, maxText, lines, lamps })
+         a mesh: x along the sign, y up, its front in the plane z = 0 (two: a blade, both faces, `two` metres thick; back: how
+         far its sides run back)
      CBZ.shopSign.night(n)                     0..1
 ============================================================ */
 (function () {
@@ -26,7 +28,7 @@
   const THREE = window.THREE;
   if (!THREE || !THREE.MeshLambertMaterial) return;
 
-  const STYLE = { letters: 0, box: 1, board: 2, pin: 3, neon: 4 };
+  const STYLE = { letters: 0, box: 1, board: 2, pin: 3, neon: 4, ghost: 5 };
   const LOW = CBZ.deviceClass === "phone";
   const AW = 2048, AH = 1024, ROW = 64, CAP = 38, REACH = 13;      // the sheet; a strip's height, a capital's, how far a distance reaches (points)
   const ROWS = 1024, COLS = 6;
@@ -38,7 +40,7 @@
     serif: "700 $px Baskerville, Georgia, 'Times New Roman', 'Liberation Serif', serif",
     narrow: "700 $px 'Arial Narrow', 'Roboto Condensed', 'Helvetica Neue', Arial, sans-serif",
   };
-  const FACE_OF = { letters: "grotesk", box: "grotesk", board: "serif", pin: "serif", neon: "round" };
+  const FACE_OF = { letters: "grotesk", box: "grotesk", board: "serif", pin: "serif", neon: "round", ghost: "narrow" };
 
   // ---- distances: two passes of the lower envelope of parabolas (Felzenszwalb), a point's own grey says where in it the edge is
   const INF = 1e10;
@@ -64,8 +66,9 @@
     if (penC.width < w) penC.width = w;
     return pen;
   }
-  function split(text) {
+  function split(text, lines) {
     const W = text.split(/\s+/); if (W.length < 2) return [text];
+    if (lines > 2 && W.length === 3) return W;
     let best = null, len = 1e9;
     for (let i = 1; i < W.length; i++) { const a = W.slice(0, i).join(" "), b = W.slice(i).join(" "), m = Math.max(a.length, b.length); if (m < len) { len = m; best = [a, b]; } }
     return best;
@@ -85,7 +88,7 @@
   function strip(text, font, lines) {
     const key = font + "|" + lines + "|" + text;
     let S = strips.get(key); if (S) return S;
-    const L = lines > 1 ? split(text) : [text], cap = L.length > 1 ? 18 : CAP;
+    const L = lines > 1 ? split(text, lines) : [text], cap = [CAP, CAP, 18, 13][L.length], gap = L.length > 2 ? 5 : 8;
     const c = brush(16), px = cap / 0.716, css = FONT[font].replace("$px", px.toFixed(1) + "px");
     let wide = 0;
     if (c) { c.font = css; for (const l of L) wide = Math.max(wide, c.measureText(l).width); }
@@ -95,12 +98,12 @@
     if (!P || P.full) P = page();
     if (P.x + w > AW) { P.x = 0; P.y += ROW; }
     if (P.y + ROW > AH) { P.full = true; P = page(); }
-    S = { P: P, x: P.x, y: P.y, w: w, cap: cap, tall: L.length > 1 ? 2 * cap + 8 : cap, wide: wide * squeeze };
+    S = { P: P, x: P.x, y: P.y, w: w, cap: cap, tall: L.length * (cap + gap) - gap, wide: wide * squeeze };
     P.x += w; strips.set(key, S);
     if (!c) return S;
     const d = brush(w); d.setTransform(1, 0, 0, 1, 0, 0); d.fillStyle = "#000"; d.fillRect(0, 0, w, ROW);
     d.font = css; d.fillStyle = "#fff"; d.textAlign = "center"; d.textBaseline = "alphabetic"; d.setTransform(squeeze, 0, 0, 1, w / 2, 0);
-    for (let i = 0; i < L.length; i++) d.fillText(L[i], 0, L.length > 1 ? (ROW - S.tall) / 2 + cap + i * (cap + 8) : (ROW + cap) / 2);
+    for (let i = 0; i < L.length; i++) d.fillText(L[i], 0, (ROW - S.tall) / 2 + cap + i * (cap + gap));
     const img = d.getImageData(0, 0, w, ROW).data, n = w * ROW, out = new Float64Array(n), inn = new Float64Array(n);
     for (let i = 0; i < n; i++) {
       const a = img[i * 4] / 255;
@@ -124,6 +127,8 @@
     // metres to the edge of the letters, less than nothing inside them
     "float sgDist( vec2 p ) { vec2 q = p * sgA.zw, e = clamp( q, - sgF.xy, sgF.xy ); return ( 0.5 - textureLod( sgMap, sgA.xy + e, 0.0 ).r ) * sgD.w + length( ( q - e ) / sgA.zw ); }\n" +
     "vec2 sgSlope( vec2 p ) { float e = sgD.w * 0.03; return vec2( sgDist( p + vec2( e, 0.0 ) ) - sgDist( p - vec2( e, 0.0 ) ), sgDist( p + vec2( 0.0, e ) ) - sgDist( p - vec2( 0.0, e ) ) ) + 1e-6; }\n" +
+    "float sgHash2( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1130 ) ); float q = dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y + q ) * ( p.x * 17.0 + q ) ); }\n" +
+    "float sgNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( sgHash2( i ), sgHash2( i + vec2( 1.0, 0.0 ) ), f.x ), mix( sgHash2( i + vec2( 0.0, 1.0 ) ), sgHash2( i + 1.0 ), f.x ), f.y ); }\n" +
     "float sgHash( float x ) { return fract( sin( x * 12.9898 ) * 43758.5453 ); }\n" +
     "vec3 sgSign( out vec3 n ) {\n" +
     "  vec3 N = normalize( vSgN ), T = normalize( vec3( N.z, 0.0, - N.x ) ); n = N; sgGlow = vec3( 0.0 );\n" +
@@ -160,6 +165,15 @@
     "    if ( onRim > 0.5 && px < 0.012 ) { float s = ( in1 / rim - 0.45 ) * 1.6; n = normalize( N - s * ( hs.x - abs( p.x ) < hs.y - abs( p.y ) ? T * sign( p.x ) : vec3( 0.0, sign( p.y ), 0.0 ) ) ); }\n" +
     "    if ( sgF.w > 0.5 ) { float u = ( p.x / sgB.x + 0.5 ) * sgF.w, k = ( fract( u ) - 0.5 ) * sgB.x / sgF.w; sgGlow = c * vec3( 1.0, 0.84, 0.62 ) * sgNight * 2.6 * exp( - k * k / 0.22 ) * ( 0.62 + 0.38 * p.y / hs.y ); }\n" +
     "    return c;\n" +
+    "  }\n" +
+    "  if ( st == 5 ) {\n" +
+    // paint on brick: weather has taken it in patches, first off the edges of the bricks
+    "    vec2 w = vSgP.xz + vec2( vSgP.y * 0.37, 91.0 ); float s = w.x + w.y; vec2 g = vec2( s, vSgP.y );\n" +
+    "    float n1 = sgNoise( g * 0.9 ) * 0.50 + sgNoise( g * 4.3 ) * 0.30 + sgNoise( g * 19.0 ) * 0.20, jy = abs( fract( vSgP.y / 0.075 ) - 0.07 ) * 0.075;\n" +
+    "    n1 -= 0.10 * smoothstep( 0.012, 0.0, jy ) * ( 1.0 - smoothstep( 0.004, 0.03, px ) ) + 0.22 * smoothstep( 0.5, 0.0, in1 );\n" +
+    "    float ink = smoothstep( aa, - aa, d ), rule = smoothstep( aa, - aa, abs( in1 - 0.22 ) - 0.045 );\n" +
+    "    if ( n1 < mix( 0.40, 0.33, max( ink, rule ) ) ) discard;\n" +
+    "    return mix( paint, sgC.rgb, max( ink, rule ) ) * ( 0.80 + 0.45 * n1 );\n" +
     "  }\n" +
     // what stands off its panel: walk in from the front plane
     "  vec3 v = normalize( vSgP - cameraPosition ); vec2 dir = vec2( dot( v, T ), v.y ) / max( - dot( v, N ), 0.10 );\n" +
@@ -213,7 +227,7 @@
           .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n  normal = normalize( ( viewMatrix * vec4( sgOut, 0.0 ) ).xyz );")
           .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += sgGlow;");
       };
-      m.customProgramCacheKey = function () { return "shop-sign-1"; };
+      m.customProgramCacheKey = function () { return "shop-sign-2"; };
       return m;
     };
     const m = make(false); let sheet = null;
