@@ -331,7 +331,7 @@
         const low = function (fwd, art, seed) {
           const w = Math.min(2.6, (fwd ? wf : wa) - 0.1), x = fwd ? xf : xa, z = fwd ? ff : fa, dir = fwd ? -1 : 1, yaw = fwd ? AFT : FWD; if (fwd && !next || w < 0.8) return;
           put("credenza", x, z + dir * 0.26, yaw, w, 0.48, 0.8, w, {}); put("dressed", x, z + dir * 0.26, yaw, w, 0, 0, w, 0.8, seed);
-          if (art === "tv") put("tv", x, z, yaw, w, 0, 0, "world", Math.min(1.5, w * 0.8), Math.min(1.5, w * 0.8) * 0.5625, 1.52); else if (art) put("chart", x, z, yaw, w, 0, 0, Math.min(1.5, w * 0.62), Math.min(1.5, w * 0.62) * 0.6, 1.62); else put("seascape", x, z, yaw, w, 0, 0, Math.min(1.5, w * 0.62), Math.min(1.5, w * 0.62) * 0.6, 1.62, seed);
+          if (art === "tv") put("tv", x, z, yaw, w, 0, 0, "match", Math.min(1.5, w * 0.8), Math.min(1.5, w * 0.8) * 0.5625, 1.52); else if (art) put("chart", x, z, yaw, w, 0, 0, Math.min(1.5, w * 0.62), Math.min(1.5, w * 0.62) * 0.6, 1.62); else put("seascape", x, z, yaw, w, 0, 0, Math.min(1.5, w * 0.62), Math.min(1.5, w * 0.62) * 0.6, 1.62, seed);
         };
         const shelves = function (fwd) { const w = Math.min(3.2, fwd ? wf : wa); if (fwd && !next || w < 0.8) return; put("bookcase", fwd ? xf : xa, fwd ? ff - 0.18 : fa + 0.18, fwd ? AFT : FWD, w, 0.36, h - 0.12, w, h - 0.12, i + k * 3 + (s > 0 ? 1 : 0)); };
         const seed = i + k + (s > 0 ? 1 : 0);
@@ -1604,7 +1604,7 @@
     K.addTable(b, 0.55, SHEER + 0.08, -0.10, 0.48, 0.92, wood, chrome);
     K.addCabinet(b, -1.05, SHEER + 0.08, 0.70, 0.46, 0.86, 1.45, liner);
     K.addCabinet(b, -0.48, SHEER + 0.12, 2.21, 1.12, 0.70, 0.45, liner);
-    K.addScreen(b, -0.38, SHEER + 1.02, 2.02, 0.54, 0.35, 0, screen);
+    K.addScreen(b, -0.38, SHEER + 1.02, 2.02, 0.54, 0.35, 0, screen, "match");
     K.addFixtureBox(b, "saloon-light", 0.72, 0.04, 0.25, 0, SHEER + 1.90, 0.35, warm);
     // FLYBRIDGE helm + the TUNA TOWER above it
     // The ladder used to climb from z -1.5 along the saloon's own side wall to

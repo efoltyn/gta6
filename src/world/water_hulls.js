@@ -303,11 +303,9 @@
     const sx = x - w / 2 + 0.34; addBox(root, 0.38, 0.012, 0.28, sx, y + 0.953, z, C); addBox(root, 0.30, 0.008, 0.20, sx, y + 0.963, z, D);
     addTubeBetween(root, [sx, y + 0.95, z + 0.17], [sx, y + 1.16, z + 0.17], 0.014, C, 6); addTubeBetween(root, [sx, y + 1.16, z + 0.17], [sx, y + 1.14, z + 0.04], 0.012, C, 6);
   }
-  // read from astern: what a ship's display shows, out of city/screens.js's one sheet
-  let shown = null;
-  function addScreen(root, x, y, z, w, h, yaw, material) {
-    const SC = CBZ.screens; if (SC && !shown) { shown = SC.mat().clone(); shown.vertexColors = false; shown.name = "ship-screens"; shown._shared = true; }
-    const m = SC ? new THREE.Mesh(SC.box(SC.pick(x, z, ["radar", "map", "world"])), shown) : addBox(root, w, h, 0.02, 0, 0, 0, material), s = Math.sin(yaw || 0), c = Math.cos(yaw || 0);
+  // read from astern. what: the picture on it (city/screens.js); at a helm, the chart and the echo sounder
+  function addScreen(root, x, y, z, w, h, yaw, material, what) {
+    const SC = CBZ.screens, s = Math.sin(yaw || 0), c = Math.cos(yaw || 0), m = SC ? new THREE.Mesh(SC.box(what || (w / h < 2 && x > 0 ? "sounder" : "plotter")), SC.plain()) : addBox(root, w, h, 0.02, 0, 0, 0, material);
     if (SC) { m.scale.set(w, h, 0.02); root.add(m); } m.position.set(x, y, z); m.rotation.y = yaw || 0; m.castShadow = false;
     addBox(root, w + 0.03, h + 0.03, 0.035, x + s * 0.016, y, z + c * 0.016, M.dark()).rotation.y = yaw || 0;
     return markFixture(root, m, "display");
@@ -2662,7 +2660,7 @@
       addSeat(b, p[0], Y.MAIN + 0.08, p[1], p[1] < 1 ? 0 : Math.PI, pad, chrome);
     });
     addCabinet(b, -2.05, Y.MAIN + 0.08, 4.05, 0.62, 0.94, 3.0, liner);
-    addScreen(b, 2.28, Y.MAIN + 1.45, -1.5, 1.15, 0.72, Math.PI / 2, screen);
+    addScreen(b, 2.28, Y.MAIN + 1.45, -1.5, 1.15, 0.72, Math.PI / 2, screen, "match");
     [-5.0, 0.0, 5.0].forEach(function (z) {
       addFixtureBox(b, "ceiling-light", 0.95, 0.04, 0.28, 0, Y.SUP1 - 0.25, z, warm);
     });
