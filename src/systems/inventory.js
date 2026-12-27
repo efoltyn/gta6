@@ -77,6 +77,7 @@
       case "gun":
         return img(tryCall(CBZ.itemIconGun, e.id) || tryCall(CBZ.weaponThumbnail, e.id));
       case "melee":
+      case "board":
         return img(tryCall(CBZ.itemIcon, e.name, itemRow(e.name)));
       case "flashlight":
         return img(tryCall(CBZ.flashlightThumbnail));
@@ -154,6 +155,10 @@
     const G = g();
     const name = G.cityMeleeWeapon || G.cityMeleeStowed;
     return name ? { name: name, active: !!G.cityMeleeWeapon } : null;
+  }
+  function boardState() {
+    if (!city() || !(((g().cityInv || {}).Snowboard | 0) > 0)) return null;
+    return { name: "Snowboard", active: !!(CBZ.heldItem && CBZ.heldItem.current() === "board") };
   }
   // the charge / detonator / frag you carry
   function heldCells() {
@@ -241,6 +246,7 @@
       held: CBZ.currentWeaponId || null,
       holstered: holstered(),
       melee: meleeState(),
+      board: boardState(),
       items: heldCells(),
       bandage: bandageState(),
       flashlight: flashlightState(),
@@ -364,8 +370,8 @@
       return false;
     }
     if (e.kind === "phone") return usePhone(e);
-    if ((e.kind === "throwable" || e.kind === "detonator" || e.kind === "bandage") && CBZ.heldItem) {
-      const held = e.kind === "bandage" ? "bandage" : e.held;
+    if ((e.kind === "throwable" || e.kind === "detonator" || e.kind === "bandage" || e.kind === "board") && CBZ.heldItem) {
+      const held = e.kind === "bandage" || e.kind === "board" ? e.kind : e.held;
       if (held) {
         if (city()) stowMelee();
         return !!CBZ.heldItem.select(held, e.name);

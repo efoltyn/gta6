@@ -1766,6 +1766,24 @@
       if (runStand) { if (far) root.add(runStand.add(m)); else runStand.real(m); }
       return m;
     }
+    /* WHERE THE SNOW IS DRAWN, for whoever stands on it (city/groundgrip.js): the painter's own cover, 0..1, at the vertices of
+       the massif and of the range; nought on the green country round them. Null until a mountain stands. */
+    const COVERS = [];
+    function keepCover(xs, zs, cx, cz, mats, lies) {
+      if (!xs || !mats) return;
+      const v = new Uint8Array(xs.length * zs.length); for (let i = 0; i < v.length; i++) v[i] = lies(i) ? Math.round(clamp01(mats[i * 4]) * 255) : 0;
+      COVERS.push({ x: Float64Array.from(xs, (q) => q + cx), z: Float64Array.from(zs, (q) => q + cz), v: v });
+    }
+    function cellOf(a, q) { let lo = 0, hi = a.length - 1; if (!(q >= a[0] && q <= a[hi])) return -1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (a[m] <= q) lo = m; else hi = m; } return lo; }
+    CBZ.snowCoverAt = function (x, z) {
+      if (!COVERS.length) return null; let most = 0;
+      for (const G of COVERS) {
+        const i = cellOf(G.x, x), j = cellOf(G.z, z); if (i < 0 || j < 0) continue;
+        const n = G.x.length, a = j * n + i, s = (x - G.x[i]) / (G.x[i + 1] - G.x[i]), t = (z - G.z[j]) / (G.z[j + 1] - G.z[j]);
+        most = Math.max(most, ((G.v[a] * (1 - s) + G.v[a + 1] * s) * (1 - t) + (G.v[a + n] * (1 - s) + G.v[a + n + 1] * s) * t) / 255);
+      }
+      return most;
+    };
     function* buildMercyGround(far) {
       if (CFGS.SNOW_TERRAIN_V2 === false) {
         const legacy = new THREE.Mesh(new THREE.PlaneGeometry(HX * 2 + 40, HZ * 2 + 40),
@@ -2046,6 +2064,7 @@
           if (kept.length % 24576 === 0) yield;
         }
         yield;
+        if (!far) keepCover(xs, zs, CX, CZ, mats, (v) => MKEEP[v]);
         geo.setIndex(pa.count > 65535 ? new THREE.BufferAttribute(new Uint32Array(kept), 1) : new THREE.BufferAttribute(new Uint16Array(kept), 1));
       }
       yield; geo.computeBoundingSphere(); yield;
@@ -2331,6 +2350,7 @@
           if (kept.length % 24576 === 0) yield;
         }
         yield;
+        if (!far) keepCover(gxs, gzs, gcx, gcz, mats, (v) => REL[v] >= 0.8);
         geo.setIndex(kept);
       }
       yield* smoothNormals(geo);

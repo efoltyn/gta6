@@ -1203,6 +1203,8 @@
       K.prof(g, "tool.wrench", out, 0.0084, K.fin("honed"), { axis: "z", bevel: 0.0014, holes: [ring], rx: Math.PI / 2, y: 0.0042 });
       K.prof(g, "tool.groove", [[-0.0042, -0.070], [0.0042, -0.070], [0.0042, 0.052], [0, 0.058], [-0.0042, 0.052]], 0.0087, K.fin("parker"), { axis: "z", bevel: 0, rx: Math.PI / 2, y: 0.0042 });
     },
+    // the very board he rides (city/snowboard.js)
+    board: function (g) { const b = CBZ.createSnowboard && CBZ.createSnowboard(); if (b) g.add(b); },
     crowbar: function (g, C) { BUILD.melee(g, C, "crowbar"); },
     pick: function (g, C) {                                   // a lockpick fold
       bx(g, M(LEATH), 0.076, 0.011, 0.112, 0, 0.006, 0);
