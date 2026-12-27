@@ -54,6 +54,7 @@
   const SWX = 0.6, SWZ = 0.8;     // where the swell is going (water_spec.js SWELL_DIR)
   const TOP = 0.47, BERM = 0.16, BANK = 1.1;   // a coast with no height field: the land's level over the sea (city/continent.js GROUND_Y less SEA_Y), how round the brow is, a bank's slope
   const IN1 = 12, IN0 = 1.2;      // how far inland the strip of a beach begins, and of a bank
+  const RUN = 40, OUT = 120;      // between these distances the beach runs out into the open sea's own bed (city/waterfield.js), and there the strip ends
 
   function gn(v) { const s = String(+(+v).toFixed(7)); return /[.e]/.test(s) ? s : s + ".0"; }
   function smooth(a, b, x) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
@@ -352,7 +353,7 @@
   function beachK(e0) { return Math.max(U.uShoreL.value.w, smooth(0.10, 0.30, e0)); }
   function beachY(d, e0) {
     const sl = BANK + (U.uShoreW.value.w - BANK) * beachK(e0);
-    if (d > 0) return -Math.min(sl * d, 1.1 + 0.075 * d);
+    if (d > 0) { const b = 1.1 + 0.075 * d, a = Math.min(sl * d, b); return -(a + (b - a) * smooth(RUN, OUT, d)); }
     const h = -d * sl, w = Math.max(0, Math.min(1, 0.5 + 0.5 * (TOP - h) / BERM));
     return TOP + (h - TOP) * w - BERM * w * (1 - w);
   }
@@ -368,12 +369,12 @@
     if (h < -1.5) return null;
     return Math.min(0, f.seaY + h + (F.d < 0 ? 0.01 * Math.min(1, h / TOP) : 0));
   };
-  // metres of still water over that sand; NaN where no strip lies
+  // metres of still water over that sand; NaN past it, where the bed is the open sea's
   CBZ.shoreDepthAt = function (x, z) {
     const f = cur;
     if (!f || !f.strip) return NaN;
     const F = shoreAt(x, z, _s);
-    return F.d > 900 ? NaN : Math.max(0, -beachY(F.d, F.e0));
+    return F.d > OUT ? NaN : Math.max(0, -beachY(F.d, F.e0));
   };
 
   /* Is that the beach's sand (city/groundgrip.js asks)? How wet the last waves left it, 0..1, or -1: it is not. */
@@ -530,7 +531,10 @@
       // the sand along a coast that has no height field of its own: (height over the still sea, its fall seaward a metre)
       "vec2 cbzBeachY(float d, float e0) {",
       "  float sl = mix(" + gn(BANK) + ", uShoreW.w, cbzBeachK(e0));",
-      "  if (d > 0.0) { float a = sl * d, b = 1.1 + 0.075 * d; return a < b ? vec2(-a, sl) : vec2(-b, 0.075); }",
+      "  if (d > 0.0) {",
+      "    float b = 1.1 + 0.075 * d, a = min(sl * d, b), q = clamp((d - " + gn(RUN) + ") / " + gn(OUT - RUN) + ", 0.0, 1.0), k = q * q * (3.0 - 2.0 * q);",
+      "    return vec2(-mix(a, b, k), mix(sl * d < b ? sl : 0.075, 0.075, k) + (b - a) * 6.0 * q * (1.0 - q) / " + gn(OUT - RUN) + ");",
+      "  }",
       "  float h = -d * sl, w = clamp(0.5 + 0.5 * (" + gn(TOP) + " - h) / " + gn(BERM) + ", 0.0, 1.0);",
       "  return vec2(mix(" + gn(TOP) + ", h, w) - " + gn(BERM) + " * w * (1.0 - w), sl * w);",
       "}",
@@ -1059,7 +1063,7 @@
       const dx = Math.max(x0 - ex, 0, ex - x0 - s), dz = Math.max(z0 - ez, 0, ez - z0 - s), d2 = dx * dx + dz * dz;
       if (s === 128 && d2 < 110 * 110 || s === 64 && d2 < 40 * 40) { const h = s / 2; put(x0, z0, h); put(x0 + h, z0, h); put(x0, z0 + h, h); put(x0 + h, z0 + h, h); return; }
       const F = shoreAt(x0 + s / 2, z0 + s / 2, _s), r = s * 0.82;
-      if (F.d > 900 || F.d < -r - IN1 - 6 || F.d > r + 120 || k >= MAX) return;
+      if (F.d > 900 || F.d < -r - IN1 - 6 || F.d > r + OUT || k >= MAX) return;
       T[k * 3] = x0; T[k * 3 + 1] = z0; T[k * 3 + 2] = s; k++;
     }
     f.strip = {

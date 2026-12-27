@@ -301,7 +301,7 @@ vec3 cbzBare( inout vec3 alb, vec3 wp, float up, vec3 dx, vec3 dy ) {
     float k3 = 1.0 - smoothstep( 0.06, 0.40, d ); vec2 pp = p + ( vec2( cbzSdN( p * 0.11 ), cbzSdN( p * 0.11 + 31.0 ) ) - 0.5 ) * 6.0; mat2 Q = mat2( 0.28, 0.96, -0.96, 0.28 );
     vec4 c = textureGrad( uCrust, pp / 5.0, px / 5.0, py / 5.0 ), e = textureGrad( uCrust, Q * pp / 9.3 + 0.4, Q * px / 9.3, Q * py / 9.3 ); float w = smoothstep( 0.35, 0.65, cbzSdN( p * 0.045 + 9.0 ) );
     float jt = mix( c.b, e.b, w ), tn = mix( c.a, e.a, w ); vec2 q = mix( c.xy * 1.8 - 0.9, ( e.xy * 1.8 - 0.9 ) * Q, w );
-    mul *= mix( vec3( 1.0 ), mix( vec3( 0.90, 0.865, 0.860 ), vec3( 1.03 ), tn * 0.6 + n2 * 0.4 ) * ( 1.0 + ( n1 - 0.5 ) * 0.10 ) + vec3( 0.22, 0.235, 0.255 ) * jt, k3 * pan ); sl += q * ( 0.8 * k3 * pan );
+    mul *= mix( vec3( 1.0 ), mix( vec3( 0.93, 0.895, 0.890 ), vec3( 1.05 ), tn * 0.6 + n2 * 0.4 ) * ( 1.0 + ( n1 - 0.5 ) * 0.10 ) + vec3( 0.24, 0.25, 0.265 ) * jt, k3 * pan ); sl += q * ( 0.8 * k3 * pan );
   }
   alb *= mul; tilt.xz = sl; return tilt;
 }

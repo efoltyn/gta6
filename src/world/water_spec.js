@@ -3233,6 +3233,8 @@
     // finish baking the field a slice per frame, off the load path
     const fld = mat.userData && mat.userData.waterField;
     if (fld && !fld.done) fld.step(2.5);
+    // the sea on screen has its own shore in force: one page holds several worlds, and the last one left its own (city/world.js does the same)
+    if (target.parent && target.parent.visible) { const s = fld && fld.shore || null; if (CBZ.shoreCurrent() !== s) CBZ.shoreUse(s); }
     state = state || {};
     if (u.uRunOn) runDrive(target, u);
     // the director's sea state, as multipliers on the live spectrum

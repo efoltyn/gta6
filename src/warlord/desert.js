@@ -473,7 +473,7 @@
   const C_ROCK_LO = [0.150, 0.098, 0.068], C_ROCK_HI = [0.265, 0.180, 0.120];
   const C_CAP = [0.280, 0.222, 0.165];
   // rock salt; where brine stands under it; and with the dust of the land round the pan (all read by their blue against their red: sandLook.bare)
-  const C_SALT = [0.610, 0.596, 0.572], C_BRINE = [0.468, 0.428, 0.418], C_DUSTY = [0.455, 0.402, 0.338];
+  const C_SALT = [0.705, 0.700, 0.684], C_BRINE = [0.615, 0.578, 0.570], C_DUSTY = [0.530, 0.482, 0.420];
   const C_GRAVEL = [0.255, 0.190, 0.130];
   const C_SILT = [0.275, 0.212, 0.142];
   /* olive scrub, not lawn: an oasis margin is date palm litter, reeds and
@@ -506,7 +506,7 @@
     if (P.w[2] > 0.001) {
       // where the brine stands near the top the crust is damp, grey with some pink in it
       mix3(C_SALT, C_BRINE, 0.8 * smr(vn(x, z, 210, S(1201)) * 0.65 + vn(x, z, 62, S(1203)) * 0.35, 0.50, 0.80), _oc);
-      mix3(_oc, C_DUSTY, 0.85 * (1 - smr(P.salt - Math.max(P.dune, P.rock, P.gravel), 0, 0.2)), _oc);
+      mix3(_oc, C_DUSTY, 0.8 * (1 - smr(P.salt - Math.max(P.dune, P.rock, P.gravel), -0.02, 0.09)), _oc);
       mix3(_oc, C_GRAVEL, smr(slope, 0.05, 0.16), _oc);              // brine lies level
       r += _oc[0] * P.w[2]; g += _oc[1] * P.w[2]; b += _oc[2] * P.w[2];
     }
