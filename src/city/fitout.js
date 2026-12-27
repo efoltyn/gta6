@@ -1932,8 +1932,8 @@
       kits.length = 0;
     }
     /* A home's floor says so: its finish needs no slope (stillMat), and it may weigh as much as a home of its class does, in
-       triangles before the unseen faces go (seenOnly takes a tenth to a third): 0 poor, 1 middling, 2 a mansion, 3 a floor of flats. */
-    B.home = function (cls) { B.still = true; B.most = (LIGHT ? [24000, 36000, 66000, 36000] : CBZ.isMobileDevice ? [39000, 48000, 86000, 48000] : [58500, 62000, 118000, 80000])[cls]; };
+       triangles before the unseen faces go (seenOnly takes a tenth to a third): 0 poor, 1 middling, 2 a mansion, 3 a floor of flats, 4 a whole mansion on one floor. */
+    B.home = function (cls) { B.still = true; B.most = (LIGHT ? [24000, 36000, 66000, 36000, 72000] : CBZ.isMobileDevice ? [39000, 48000, 86000, 48000, 105000] : [58500, 62000, 118000, 80000, 150000])[cls]; };
     B.finishSteps = function* (parent, ms) {
       const g = FG; let t0 = performance.now(); const long = function () { return performance.now() - t0 > ms; };
       g.name = "fitout:" + site.key + ":" + floor.k;
