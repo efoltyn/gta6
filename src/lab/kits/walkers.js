@@ -67,7 +67,7 @@ CBZ.lab.kit("walkers", {
       const hair = pick(/~(\w+)/), beard = pick(/\^(\w+)/), shoes = pick(/!(\w+)/), trait = pick(/\+(\w+)/);
       const f = s.replace(/[~^!+].*$/, "").split("-");
       const sex = f[0] === "f" ? "f" : "m", age = f[4] ? +f[4] : 30;
-      const c = { build: sex, physique: f[1] || "average", skin: SKIN[(+f[2] || 0) & 7], hair: HAIR[age > 60 ? 7 : (i * 3) & 7], longHair: sex === "f", age: age };
+      const c = { build: sex, physique: f[1] || "average", skin: SKIN[(+f[2] || 0) & 7], hair: HAIR[age > 60 ? 7 : ((+f[2] || 0) & 7) > 3 ? i % 3 : (i * 3) & 7], longHair: sex === "f", age: age };
       if (hair) c.hairStyle = hair;
       if (beard) c.beard = beard;
       const ch = CBZ.human.build(c);
@@ -209,7 +209,7 @@ CBZ.lab.kit("walkers", {
     } else if (S === "rows") {
       const G = CBZ.crowdGPU, n = Math.min(14, +P.n || 14), rows = W.rows = [], L = G.layer({ name: "rows", cap: 64, parent: W.scene, maxDraw: 200 }), v = +P.speed || 1.25;
       const SH = [0x2c3e5c, 0x6e2b33, 0x33573b, 0x1d2333, 0xe8e6e0, 0x7a3fb0, 0x444a52, 0xc9a23a, 0x23262b, 0x356b9a], HR = [0x1a1410, 0x3b2a1a, 0x101010, 0x8a6a3a, 0x55524e, 0x2a2018, 0xd8d0c0, 0x4a3520];
-      for (let i = 0; i < n; i++) rows.push({ look: G.look({ build: i % 2 ? "f" : "m", skin: SKIN[(i * 3) & 7], shirt: SH[i % 10], pants: [0x2a3446, 0x3b3f47, 0x4a4036][i % 3], hair: HR[(i * 5) & 7], shoes: 0x2b2b2b, sleeve: SH[i % 10], civilian: true }),
+      for (let i = 0; i < n; i++) rows.push({ look: G.look({ build: i % 2 ? "f" : "m", skin: SKIN[(i * 3) & 7], shirt: SH[i % 10], pants: [0x2a3446, 0x3b3f47, 0x4a4036][i % 3], hair: HR[((i * 3) & 7) > 3 ? i % 3 : (i * 5) & 7], shoes: 0x2b2b2b, sleeve: SH[i % 10], civilian: true }),
         x: (i - (n - 1) / 2) * 1.05 - 4, ph: (i * 0.618) % 1 });
       const plain = G.clip("walk"), read = G.clip("readWalk"), call = G.clip("phoneWalk"), TAU = Math.PI * 2;
       CBZ.onUpdate(30, function (dt) {
