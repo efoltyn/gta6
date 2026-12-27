@@ -2129,10 +2129,9 @@
     return true;
   }
   const _jawM = new THREE.Matrix4(), _noFace = new THREE.BufferGeometry(); _noFace.setAttribute("position", new THREE.BufferAttribute(new Float32Array(9), 3)); _noFace.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(9), 3)); _noFace.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(6), 2)); _noFace._shared = true;
-  /* A CROWD IS MADE IN A CROWD'S HEADS: past the first few in a second, and in every body cut between two steps (characterTry), he gets
-     his own when somebody is near enough to see it (systems/facial.js asks for it before that very picture is drawn). */
-  let _made = 0, _madeAt = -1e9;
-  function facesLater() { if (!CBZ.rigTiers) return false; if (ASK || CBZ.crowdHeads) return true; const t = clockMs(); if (t - _madeAt > 1000) { _madeAt = t; _made = 0; } return ++_made > 8; }
+  /* EVERYBODY IS MADE IN A CROWD'S HEAD where systems/facial.js looks after faces: he gets his own, a megabyte of it, when somebody is
+     near enough to see it (asked for before that very picture is drawn). A booth with a camera of its own asks itself: faceMid(rig, false). */
+  function facesLater() { return !!CBZ.rigTiers; }
   /* WHICH HEAD HE WEARS, all of it: near his own, with eyes, brows, lashes and
      teeth that move; middle one of the crowd's (its brows are in the skin, its
      eyes one small mesh everybody shares); far with nothing on it at all. */

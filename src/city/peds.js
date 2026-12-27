@@ -3372,10 +3372,8 @@
     const R0 = Math.random;
     let s = (seed >>> 0) || 1;
     Math.random = function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
-    // (in one of the crowd's heads, as nearTier leaves the sleeper: his own is cut when somebody is near enough to see it, systems/facial.js)
     let ch;
-    CBZ.crowdHeads = true;
-    try { ch = trying ? CBZ.characterTry(look) : makeCharacter(look); } finally { Math.random = R0; CBZ.crowdHeads = false; }
+    try { ch = trying ? CBZ.characterTry(look) : makeCharacter(look); } finally { Math.random = R0; }
     if (typeof ch === "function") return ch;                 // (something for him must be cut first: aheadSteps)
     if (ch && ch.group) { let k = 0; ch.group.traverse(function (o) { o._rb = k++; }); }
     return ch;

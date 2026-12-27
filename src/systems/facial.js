@@ -611,6 +611,14 @@
       }
       rig._faceOrphan = 0;
       rig._faceIx = i;
+      /* HIS OWN HEAD IS A MEGABYTE (every thing it does is laid out whole), and a town is made of people nobody looks at: a hundred
+         and forty of them kept theirs for good. Who has not been in a picture for a few seconds wears the crowd's; his own is asked
+         for again as he comes into one (measure), and is mostly still there (character.js NEAR_KEEP). */
+      if (R.near && !R.mid && !rig.faceCamera && H.faceMid) {
+        if (g.visible && rig._pxAt != null && rig._px > 0) rig._outAt = 0;
+        else if (!rig._outAt) rig._outAt = frame;
+        else if (frame - rig._outAt > 150) { rig._outAt = 0; H.faceMid(rig, true); }
+      }
       if (!g.visible) continue;
       // (what the last picture made of him; an unmeasured face waits for its first measure rather than running full-rate at px=99)
       const px = rig._pxAt != null ? rig._px : (rig.faceCamera ? 99 : 0);

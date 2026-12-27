@@ -1485,6 +1485,7 @@
     if (!g) return null;
     p.scene.add(g);
     const m = { group: g, rig: g.userData.charRig };
+    if (m.rig && CBZ.human && CBZ.human.faceMid) CBZ.human.faceMid(m.rig, false);      // (a camera of its own: his own face, asked for here)
     /* A SOFT CONTACT SHADOW. Without it a mannequin floats over nothing and
        every fit reads as a sticker rather than a man standing up. One
        transparent disc, no shadow map, no light cost. */
