@@ -177,6 +177,7 @@
       if (ch._sDuck) ch._sDuck = 0;
       if (ch._sR) { ch._sR = ch._sOver = 0; if (ch.fightLow < 0) ch.fightLow = 0; }
       if (ch._sKn) knee(ch, false, false, dt);
+      if (ch._sLies) { ch._sLies = false; ch.crouch = ch.pronePose = false; }        // (low because he was told to: nobody tells him now)
       return;
     }
     const cover = S.cover;
@@ -192,6 +193,7 @@
     if (S.arms || ch._sKn) knee(ch, !!S.arms && stance !== "rush" && (low || stance === "kneel") && ch._sStill > (ch._sKn ? 0 : 0.08) && !ch._sLegsGone && !ch.legGone && !(ch.fall && ch.fall.on) && !(A && (A.kind === "dive" || A.kind === "vault" || A.kind === "stumble")), low, dt);
     ch.crouch = low && !(ch._sKn > 0) || !!ch._sLegsGone;
     ch.pronePose = stance === "prone" || !!ch._sLegsGone;
+    ch._sLies = ch.crouch || ch.pronePose;
     ch._proneFast = A && A.kind === "dive" ? 1 : 0;
   }
 
@@ -201,15 +203,32 @@
      not there. The legs are the rig's own kneel (character.js, ch.kneelB); this
      is only when, how fast, and how far down he sits on that heel. */
   const DOWN_S = 0.40, UP_S = 0.24, FROM_CROUCH = 0.58;      // (a crouch is that much of the way down)
+  function sinkAt(ch, k) {
+    const MV = CBZ.moves, e = sstep(0, 1, k);
+    if (!MV || !MV.kneelLegs) return 0;
+    return MV.kneelLegs(ch, ch._kneelSol || (ch._kneelSol = {})).sink * e * (1 + 0.42 * (ch._sDuck || 0)) - lowBy(ch, 0) * scaleOf(ch) * (1 - e);
+  }
+  // how much lower than upright he stands behind his gun (rig units), m: how much of him is on the move
+  function lowBy(ch, m) {
+    const s = 1 - m;
+    return (ch._sR || 0) * (Math.max(0.075 * s + 0.045 * m, (ch._sOver || 0) * s) + 0.20 * (ch._sDuck || 0));
+  }
+  // a crouch has his hips down on the body, a knee has them down on the model: one takes over from the other at one height
+  function swap(ch, y) {
+    const m = ch.model, b = ch.body;
+    if (!m || !b) return;
+    b.position.y += (m.position.y - y) / scaleOf(ch); ch.bob = b.position.y - (ch._hipCompY || 0);
+    m.position.y = y;
+  }
   function knee(ch, want, low, dt) {
     let k = ch._sKn || 0;
     if (want) {
-      if (!k) k = FROM_CROUCH * clamp01(ch._cb || 0);
+      if (!k && ch._cb > 0.02) { k = FROM_CROUCH * clamp01(ch._cb); swap(ch, sinkAt(ch, k)); }
       k = Math.min(1, k + dt / DOWN_S);
     } else {
       if (!k) return;
       k -= dt / UP_S;
-      if (low && k <= FROM_CROUCH) { ch._cb = 1; k = 0; }
+      if (low && k <= FROM_CROUCH) { ch._cb = ch._cbY = 1; k = 0; swap(ch, ch._mMy || 0); }
       if (k < 0) k = 0;
     }
     // something else has him all at once (he is going down): out of the pose he is drawn in
@@ -218,13 +237,12 @@
       k = 0;
       if (ch._seatSunk && ch.model) { ch._mMy = ch.model.position.y; ch._mMz = ch.model.position.z; ch._seatSunk = 0; }
     }
+    // up again: he stands on the feet he rose on
+    if (!k && ch._sKn && !low && ch._gv && !(ch.fall && ch.fall.on)) { ch._gv.init = false; ch._gv.w = 1; ch._gFeetNow = true; }
     ch._sKn = k;
     ch.kneelB = k;
-    const MV = CBZ.moves;
-    if (k > 0 && MV && MV.kneelLegs) {
-      const KL = MV.kneelLegs(ch, ch._kneelSol || (ch._kneelSol = {}));
-      ch.postureSink = KL.sink * sstep(0, 1, k) * (1 + 0.42 * (ch._sDuck || 0));
-    } else { ch._sKn = 0; ch.kneelB = 0; ch.postureSink = null; }
+    if (k > 0 && CBZ.moves && CBZ.moves.kneelLegs) ch.postureSink = sinkAt(ch, k);
+    else { ch._sKn = 0; ch.kneelB = 0; ch.postureSink = null; }
   }
   function rooted(ch) { return !!(ch && ch._sKn > 0.12); }
   function scaleOf(ch) { return (ch.group && ch.group.userData && ch.group.userData.humanScale) || 0.7; }
@@ -403,7 +421,7 @@
     ch._sOver = damp(ch._sOver || 0, wantOver, 8, dt);
     ch.breath = ch.breath || 0;
     const w = Math.sin(ch.breath * 1.9);
-    const drop = k * (Math.max(0.075 * s + 0.045 * m, ch._sOver * s) + 0.20 * d + 0.006 * w);
+    const drop = lowBy(ch, m) + k * 0.006 * w;
     if (ch.model) add(ch, ch.model.position, "y", -drop * sc);
     ch._sLow = drop * sc;
     if (!ch.fightStance) ch.fightLow = moving ? 0 : over ? -0.2 : -0.75;
