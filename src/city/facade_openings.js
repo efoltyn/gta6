@@ -69,6 +69,12 @@
     (E.trim || E.dbox)(b[0], b[1], b[2], b[3], b[4], b[5], col);
   }
   FO.box = emitBox;
+  // what is drawn to be stepped on is stepped on: every door's step was walked through at the ankles
+  function underfoot(E, f, t0, t1, o0, o1, top) {
+    if (!E.plat) return;
+    const b = FO.at(f, (t0 + t1) / 2, top, (o0 + o1) / 2, t1 - t0, 0, o1 - o0);
+    E.plat(b[0] - b[3] / 2, b[0] + b[3] / 2, b[2] - b[5] / 2, b[2] + b[5] / 2, top);
+  }
 
   // ---- THE SOLID PART OF A WALL ---------------------------------------------
   /* [a0,a1] x [y0,y1] minus every hole {a0, a1, y0, y1}: a grid over the hole
@@ -482,6 +488,7 @@
         const topY = yb - 0.012;
         emitBox(E, f, t - SW / 2, t + SW / 2, -0.3, topY, 0, land, STONE);
         emitBox(E, f, t - SW / 2, t + SW / 2, -0.3, topY * 0.5, land, land + tread, STONE);
+        underfoot(E, f, t - SW / 2, t + SW / 2, 0, land, topY); underfoot(E, f, t - SW / 2, t + SW / 2, land, land + tread, topY * 0.5);
         const cheekH = 0.72, cheekT = 0.24, run = land + tread;
         for (const sg of [-1, 1]) {
           const cx = t + sg * (SW / 2 + cheekT / 2);
@@ -493,6 +500,7 @@
         const SW = (kind === "lobby" || kind === "office") ? W + 1.6 : W + 0.5;
         const SD = (kind === "lobby" || kind === "office") ? FO.DOOR.STEP_LOBBY : FO.DOOR.STEP;
         emitBox(E, f, t - SW / 2, t + SW / 2, -0.3, yb - 0.012, 0, SD, STONE);
+        underfoot(E, f, t - SW / 2, t + SW / 2, 0, SD, yb - 0.012);
         out.push("step");
       }
     }

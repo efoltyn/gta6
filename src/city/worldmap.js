@@ -60,6 +60,40 @@
     CBZ._cityGroundHeightProviders.push(rec);
     return rec;
   };
+  /* A PAVED THING IS WALKED AND DRIVEN WHERE IT IS DRAWN. A quay, a river walk, a car
+     park, an apron laid a few centimetres up over ground whose height is nought: whoever
+     was on it stood in it to the ankles. The builder hands over the pieces it draws,
+     four corners round and a top each: { p: [x, z, x, z, x, z, x, z], y }
+     (or a level rectangle: { x0, x1, z0, z1, y }).
+     Kept by 32 m squares, so asking costs the few pieces under the point.
+     meta.name is the thing's own: built again, it takes the old one's place. */
+  CBZ.registerDrawnGround = function (pieces, meta) {
+    const S = 32, cells = new Map(), all = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
+    for (const q of pieces || []) {
+      const p = q.p || [q.x0, q.z0, q.x1, q.z0, q.x1, q.z1, q.x0, q.z1];
+      const a0 = Math.min(p[0], p[2], p[4], p[6]), a1 = Math.max(p[0], p[2], p[4], p[6]), b0 = Math.min(p[1], p[3], p[5], p[7]), b1 = Math.max(p[1], p[3], p[5], p[7]);
+      if (!(a1 > a0 && b1 > b0) || !Number.isFinite(a1 - a0 + b1 - b0 + q.y)) continue;
+      all.minX = Math.min(all.minX, a0); all.maxX = Math.max(all.maxX, a1); all.minZ = Math.min(all.minZ, b0); all.maxZ = Math.max(all.maxZ, b1);
+      const rec = { p: p, y: q.y };
+      for (let i = Math.floor(a0 / S); i <= Math.floor(a1 / S); i++) for (let j = Math.floor(b0 / S); j <= Math.floor(b1 / S); j++) {
+        const k = i * 65536 + j, L = cells.get(k); if (L) L.push(rec); else cells.set(k, [rec]);
+      }
+    }
+    if (!cells.size) return null;
+    const fn = function (x, z) {
+      const L = cells.get(Math.floor(x / S) * 65536 + Math.floor(z / S)); let best = 0;
+      if (L) for (let i = 0; i < L.length; i++) {
+        const p = L[i].p; if (L[i].y <= best) continue;
+        let neg = false, pos = false;
+        for (let k = 0; k < 8; k += 2) { const n = (k + 2) % 8, c = (p[n] - p[k]) * (z - p[k + 1]) - (p[n + 1] - p[k + 1]) * (x - p[k]); if (c < 0) neg = true; else if (c > 0) pos = true; }
+        if (!(neg && pos)) best = L[i].y;
+      }
+      return best;
+    };
+    const list = CBZ._cityGroundHeightProviders, M = Object.assign({}, meta, all, { bounds: null, drawn: true });
+    for (let i = list.length - 1; i >= 0; i--) if (M.name && list[i].meta && list[i].meta.drawn && list[i].meta.name === M.name) list.splice(i, 1);
+    return CBZ.registerCityGroundHeight(fn, M);
+  };
   CBZ.cityGroundHeightAt = function (x, z) {
     let best = 0;
     const list = CBZ._cityGroundHeightProviders || [];

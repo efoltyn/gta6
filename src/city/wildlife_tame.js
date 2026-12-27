@@ -133,7 +133,8 @@
     return (a.species && a.species.scale) || 1;
   }
 
-  function groundY(x, z) { return (CBZ.floorAt ? CBZ.floorAt(x, z) : 0) || 0; }
+  // (with the slabs and steps laid on it, as a person's feet find it)
+  function groundY(x, z) { return (CBZ.groundAt ? CBZ.groundAt(x, z) : CBZ.floorAt ? CBZ.floorAt(x, z) : 0) || 0; }
   function footY(a, x, z) { const y = groundY(x, z); return a && CBZ.wade ? CBZ.wade(a, x, z, y) : y; }
   function animals() { return CBZ.cityWildlife || []; }
   function note(msg, sec, o) { if (CBZ.city && CBZ.city.note) CBZ.city.note(msg, sec, o); }

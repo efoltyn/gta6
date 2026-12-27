@@ -114,7 +114,10 @@
       beds.push([bx, bz]);
     });
     B.add(cyl(0.22, 0.25, 0.6), k("dark"), x, 0.4, z - 3.3); B.add(cyl(0.05, 0.05, 2.9, 8), k("steel"), x + 0.0, 2.1, z - 3.3); B.box(wd, x, 0.38, z + 1.2, 0.6, 0.05, 0.6); B.box(wd, x, 0.2, z + 1.2, 0.08, 0.36, 0.08);
-    [-1, 1].forEach(function (s) { host.solid(x + s * W, z, 0.12, 2 * D, 0, 2.3, "tent"); host.solid(x + s * (W + 0.8) / 2, z + D, W - 0.8, 0.12, 0, 2.4, "tent"); }); host.solid(x, z - D, 2 * W, 0.12, 0, 2.5, "tent"); return beds;
+    const side = []; [-1, 1].forEach(function (s) { side.push(host.solid(x + s * W, z, 0.12, 2 * D, 0, 2.3, "tent")); host.solid(x + s * (W + 0.8) / 2, z + D, W - 0.8, 0.12, 0, 2.4, "tent"); }); host.solid(x, z - D, 2 * W, 0.12, 0, 2.5, "tent");
+    // (the duckboards between the two sides are stood on)
+    if (side[0] && side[1] && CBZ.platforms) CBZ.platforms.push({ minX: Math.min(side[0].minX, side[1].minX), maxX: Math.max(side[0].maxX, side[1].maxX), minZ: Math.min(side[0].minZ, side[1].minZ), maxZ: Math.max(side[0].maxZ, side[1].maxZ), top: (side[0].y0 || 0) + 0.06 });
+    return beds;
   }
   function mess(B, host) {
     const x = MESS.x, z = MESS.z, wd = k("wood"), seats = []; [-1, 0, 1].forEach(function (a) { [-1, 1].forEach(function (b) { B.box(k("woodD"), x + a * 4.2, 1.35, z + b * 3, 0.09, 2.7, 0.09); rod(B, wd, [x + a * 4.2, 2.65, z + b * 3], [x + a * 4.6, 0.02, z + b * 4.3], 0.022); }); });
