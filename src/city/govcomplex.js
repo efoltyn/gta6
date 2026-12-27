@@ -231,8 +231,8 @@
     brick: 0x8d5b46, adobe: 0xd8c39c, tileRoof: 0x9c4f3a, timber: 0x6b4a2a,
     flagRed: 0xc0392b,
     lampHead: 0xffe9b0, blank: 0xb9bcc0, blankD: 0x9aa0a4,
-    // freight colours — shipping containers and the racking inside a shed
-    boxRust: 0x8a4b32, boxTeal: 0x2c6f6a, boxOchre: 0xb08a3a, boxBlue: 0x2f5b8c,
+    // freight colours: a pallet, the racking inside a shed
+    boxOchre: 0xb08a3a,
     rackSteel: 0xd08a2a,
   };
   /* THE HEIGHT LADDER for flat ground layers, and it is not decoration: two
@@ -6428,7 +6428,7 @@
         // the batch merge. Its door is on the GATE side, so you drive in and
         // the raised transfer bays are facing you.
         const main = yield* civic(root, BCX, BCZ, BW, BD, 2, M.steel, GZ > 0 ? 1 : 0, null, "Freeport Warehouse",
-          { district: "industrial" });
+          { district: "industrial", dress: { style: "warehouse" } });
         yield;
         // a shallow monitor roof so the box does not read as a shoebox
         // (a plate 27 m wide hung in the air a metre and a half over the roof, out past both walls.
@@ -6533,18 +6533,20 @@
         // ---- THE CONTAINER YARD. What makes a fenced rectangle read as a
         // freight terminal on sight. Colours are hash-picked per stack, so a
         // seed's yard is its own and no draw touches Math.random.
-        const TONE = [M.boxRust, M.boxTeal, M.boxOchre, M.boxBlue, M.steelD];
+        const RS = CBZ.railStock, CH = RS.CONT.H + 0.01, boxes = [], paint = new THREE.Color();
         for (let s = 0; s < 7; s++) {
           const bx = R.minX + 22 + (s % 4) * 14.5;
           const bz = Z(14 + ((s / 4) | 0) * 8.0);
           const stack = 1 + Math.floor(h01(bx, bz, 0x0F17) * 2.4);
-          for (let k = 0; k < stack; k++) {
-            const t = TONE[Math.floor(h01(bx + k * 3.1, bz - k * 1.7, 0x0F18) * TONE.length) % TONE.length];
-            box(root, bx, 1.3 + k * 2.62, bz, 12.2, 2.6, 2.5, t);
-            box(root, bx, 1.3 + k * 2.62, bz, 12.3, 0.1, 2.6, M.dark, { cast: false });
-          }
-          col(bx, bz, 12.2, 2.5, 0, 1.3 + stack * 2.62);
+          for (let k = 0; k < stack; k++) boxes.push({ x: bx, y: k * CH, z: bz, r: h01(bx, bz + k, 0x0F19) < 0.5 ? Math.PI / 2 : -Math.PI / 2,
+            c: RS.containerPaint(h01(bx + k * 3.1, bz - k * 1.7, 0x0F18), h01(bx - k, bz + k * 2.3, 0x0F1A)) });
+          col(bx, bz, RS.CONT.L40, RS.CONT.W, 0, stack * CH);
         }
+        // the port's own steel boxes (city/railstock.js), their doors to one end or the other
+        const phone = !!CBZ.isMobileDevice, stacks = repeat(root, RS.container(phone ? "mid" : "near", { len: 40, lean: phone }), 0xffffff, boxes);
+        stacks.material = new THREE.MeshLambertMaterial({ vertexColors: true });      // (the paint is the instance's, the steel's shading the vertex's)
+        boxes.forEach(function (b, i) { stacks.setColorAt(i, paint.setRGB(b.c[0], b.c[1], b.c[2])); });
+        stacks.instanceColor.needsUpdate = true; stacks.name = "freeport-containers";
 
         /* ---- THE CARGO STRIP. La Finca proved a dirt strip is what turns a
            rich man's ranch into a trafficking operation; a freeport's version
