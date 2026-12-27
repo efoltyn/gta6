@@ -14,8 +14,8 @@
    ============================================================ */
 (function () {
   "use strict";
-  const CBZ = window.CBZ, THREE = window.THREE, K = CBZ && CBZ.carBench; if (!K || !THREE) return;
-  const { P, lerp, clamp, ease, V, sub, add, cross, unit, mixV, Bench, comb, flip, orderRing, round, seam, strip, atY } = K;
+  const CBZ = window.CBZ, THREE = window.THREE, K = CBZ && CBZ.carBench, A = CBZ && CBZ.carAtelier; if (!K || !A || !THREE) return;
+  const { P, lerp, clamp, ease, V, sub, add, cross, unit, mixV, Bench, comb, flip, orderRing, round, seam, strip, atY } = K, thin = K.phone;
   const bow = (x) => Math.pow(Math.abs(x) / 0.86, 2.4);
   // both ends bow: the badge leads, the corners follow a hand behind it
   const sweep = (x, z) => (z > 2.02 ? -0.105 * bow(x) * ease((z - 2.02) / 0.66) : z < -2.10 ? 0.070 * bow(x) * ease((-2.10 - z) / 0.58) : 0);
@@ -29,15 +29,17 @@
     if (q.g === 0 && z > 0) { p[P.R2][1] += 0.006; p[P.RC][1] += 0.004; }
   }
 
-  let set = null;
+  let set = null, slim = null;
   function mats(trim) {
     if (!set) set = {
-      deep: K.flat("kanzler-deep", 0x040506), rib: K.flat("kanzler-rib", 0x1a1d21), bright: K.bright(), satin: K.chrome("hero-satin", 0x7d8389, 0.36, 0.50),
-      cut: K.chrome("hero-crystal", 0xdfe9f2, 0.08, 0.40), ruby: K.std("kanzler-ruby", 0x7a0610, 0.07, 0.42), amber: K.std("kanzler-amber", 0x9a3d06, 0.10, 0.30), walnut: K.std("kanzler-walnut", 0x2a0f05, 0.10, 0.0), burr: K.std("kanzler-burr", 0x43190a, 0.12, 0.0),
+      deep: K.matte(0x040506), rib: K.matte(0x1a1d21), dark: K.matte(0x0b0c0e), bright: K.metal(0xc8ced4), satin: K.metal(0x7d8389), cut: K.metal(0xdfe9f2),
+      ruby: K.lacquer(0x5e050b), amber: K.lacquer(0x9a4a0a), walnut: K.lacquer(0x2a0f05), burr: K.lacquer(0x43190a),
       hide: K.dye(0x2e2113), wool: K.dye(0x3e3323), cloth: K.dye(0x170f08), thread: K.dye(0x0c0502), dial: K.dye(0x3c3a31), pit: K.dye(0x040404), glow: K.dye(0x7a3a10, 1.6), lens: K.lens(), glint: K.glint(),
     };
-    if (trim) set.dark = trim; if (!set.dark) set.dark = set.rib; return set;
+    if (thin && !slim) slim = Object.assign({}, set, { lens: null, glint: null }); if (thin && trim) slim.deep = slim.dark = slim.rib = trim; return thin ? slim : set;
   }
+  // a colour of the bench a shade down, its reflection with it
+  const shade = (m, k) => ({ of: m.of, dye: m.dye.map((q) => q * k), sheen: m.sheen });
 
   /* ---- THE FACE. A radiator that stands up like the front of a bank, two lamps, a
      bumper that is only the body coming forward a finger, with a line of chrome on it. */
@@ -62,8 +64,10 @@
       { const L = m(slot).map((q) => V(q[0], q[1], bf(q[0]))), cx = s * (0.30 + w - 0.11) / 2, dp = m(slot).map((q) => V(lerp(q[0], cx, 0.08), lerp(q[1], 0.397, 0.08), bf(q[0]) - 0.13)); B.wall(C.dark, L, dp, V(cx, 0.397, f(cx) - 0.05)); B.poly(C.deep, dp.map((q) => [q[0], q[1]]), null, (q) => V(q[0], q[1], bf(q[0]) - 0.13), front); comb(B, C.rib, m(slot), 0.017, 0.0036, (q) => V(q[0], q[1], bf(q[0]) - 0.055), 0, front); const n = [0.305, 0.42, 0.54, w - 0.108]; for (let i = 0; i < 3; i++) B.bar(C.bright, at(s * n[i], 0.372, D - 0.012), at(s * n[i + 1], 0.372, D - 0.012), 0.012, 0.016, front); }
       eye(B, S, M, C, s, m(lamp), f, w);
     }
-    // the chin: a dark lip under the paint
-    { const yl = p[P.C0][1] + 0.010, x = [0, 0.25, 0.50, p[P.R][0]], b = [0, 0.25, 0.49, p[P.Lip][0]]; for (const s of [1, -1]) for (let i = 0; i < 3; i++) { B.quad(C.dark, at(s * x[i], y0 + 0.002, D - 0.006), at(s * x[i + 1], y0 + 0.002, D - 0.006), at(s * b[i + 1], yl, 0.004), at(s * b[i], yl, 0.004), front); B.quad(C.dark, at(s * b[i], yl, 0.004), at(s * b[i + 1], yl, 0.004), at(s * b[i + 1], yl, -0.20), at(s * b[i], yl, -0.20), [0, -1, 0]); if (i === 2) B.quad(C.dark, at(s * x[3], y0 + 0.002, D - 0.006), at(s * x[3], y0 + 0.002, -0.006), at(s * b[3], yl, -0.006), at(s * b[3], yl, 0.004), [s, 0, 0]); } }
+    // the chin: painted, turned under, a dark lip in its shadow
+    { const yl = p[P.C0][1] + 0.010, ym = yl + 0.004, x = [0, 0.25, 0.50, p[P.R][0]], m = [0, 0.25, 0.495, p[P.Lip][0] + 0.003], b = [0, 0.25, 0.48, p[P.Lip][0] - 0.050];
+      for (const s of [1, -1]) { for (let i = 0; i < 3; i++) { B.quad(M.paint, at(s * x[i], y0 + 0.002, D), at(s * x[i + 1], y0 + 0.002, D), at(s * m[i + 1], ym, D - 0.012), at(s * m[i], ym, D - 0.012), [0, -0.35, 1]); B.quad(C.deep, at(s * m[i], ym, D - 0.012), at(s * m[i + 1], ym, D - 0.012), at(s * b[i + 1], yl, D - 0.030), at(s * b[i], yl, D - 0.030), front); B.quad(C.deep, at(s * b[i], yl, D - 0.030), at(s * b[i + 1], yl, D - 0.030), at(s * b[i + 1], yl, -0.20), at(s * b[i], yl, -0.20), [0, -1, 0]); }
+        B.quad(M.paint, at(s * x[3], y0 + 0.002, D), at(s * x[3], y0 + 0.002, -0.006), at(s * m[3], ym, -0.006), at(s * m[3], ym, D - 0.012), [s, -0.2, 0]); B.quad(C.deep, at(s * m[3], ym, D - 0.012), at(s * m[3], ym, -0.006), at(s * b[3], yl, -0.006), at(s * b[3], yl, D - 0.030), [s, 0, 0]); } }
     grille(B, C, gr, zN);
   }
   function grille(B, C, gr, zN) {
@@ -75,73 +79,71 @@
     // the radiator a hand behind, and before it the vanes: eleven a side, standing on edge
     for (let i = 0; i < 9; i++) B.bar(C.rib, V(-0.21, 0.385 + i * 0.047, back + 0.03), V(0.21, 0.385 + i * 0.047, back + 0.03), 0.004, 0.02, front);
     // (each a bar with an edge: one side takes the light, the other the shade)
-    const lit = K.tone(C.bright, 1), dim = K.tone(C.bright, 0.52), deep = K.tone(C.bright, 0.20); for (let i = -10; i <= 10; i++) { const x = i * 0.0212, w = i ? 0.0052 : 0.0095, h = i ? 0 : 0.008, yb = 0.372, yt = lerp(cy, topY(x / 0.905), 0.915) - 0.002, x1 = x * 1.06, q = (X, Y, d) => V(X, Y, z - d); for (const s of [1, -1]) { B.quad(s > 0 ? lit : dim, q(x, yb, 0.006 - h), q(x1, yt, 0.006 - h), q(x1 + s * w, yt, 0.013 - h), q(x + s * w, yb, 0.013 - h), [s, 0, 1]); B.quad(deep, q(x + s * w, yb, 0.013 - h), q(x1 + s * w, yt, 0.013 - h), q(x1 + s * w * 0.6, yt, 0.046), q(x + s * w * 0.6, yb, 0.046), [s, 0, 0.1]); } }
+    const flat = (k) => ({ of: C.bright.of, dye: C.bright.dye.map((q) => q * k) }), lit = flat(1), dim = flat(0.52), deep = flat(0.20); for (let i = thin ? -6 : -10; i <= (thin ? 6 : 10); i++) { const x = i * (thin ? 0.0350 : 0.0212), w = i ? (thin ? 0.0080 : 0.0052) : 0.0095, h = i ? 0 : 0.008, yb = 0.372, yt = lerp(cy, topY(x / 0.905), 0.915) - 0.002, x1 = x * 1.06, q = (X, Y, d) => V(X, Y, z - d); for (const s of [1, -1]) { B.quad(s > 0 ? lit : dim, q(x, yb, 0.006 - h), q(x1, yt, 0.006 - h), q(x1 + s * w, yt, 0.013 - h), q(x + s * w, yb, 0.013 - h), [s, 0, 1]); B.quad(deep, q(x + s * w, yb, 0.013 - h), q(x1 + s * w, yt, 0.013 - h), q(x1 + s * w * 0.6, yt, 0.046), q(x + s * w * 0.6, yb, 0.046), [s, 0, 0.1]); } }
     // on top of it, two wings lifted off the hood
     { const y = 0.836, o = V(0, y, zN - 0.035); B.bar(C.bright, V(0, y - 0.012, zN + 0.015), V(0, y - 0.004, zN - 0.090), 0.020, 0.010, [0, 1, 0]); for (const s of [1, -1]) for (let i = 0; i < 3; i++) { const a = add(o, [s * 0.003, 0.002, 0.012 - i * 0.016]), b = add(o, [s * (0.026 - i * 0.004), 0.060 - i * 0.013, -0.030 - i * 0.020]), c = add(a, [0, 0.003, -0.017]); B.tri(C.bright, a, b, c, [s, 0.3, 0.3]); B.tri(C.bright, a, b, c, [-s, -0.3, -0.3]); } B.bar(C.bright, add(o, [0, 0, 0.012]), add(o, [0, 0.030, 0.026]), 0.008, 0.010, front); }
   }
-  /* ---- A LAMP LIKE CUT GLASS. A bowl of mirror with fluted walls, two brilliants in
-     it, a third of the light coming out of their tables and the rest out of every
-     other facet; a thread of light along its brow; amber prisms at its outer end. */
+  /* ---- A LAMP LIKE A DECANTER. A tray of dull steel with a fluted floor; two bowls
+     turned out of one piece, a ball of light at the bottom of each; a thread of light
+     down the inner side and along the brow, which is on by day; amber behind ribs at the
+     outer end. Clear glass over it all, flush with the wing. */
   function eye(B, S, M, C, s, ring, f, w) {
     const front = [0, 0, 1], cx = s * (0.365 + w - 0.045) / 2, cy = 0.680, N = ring.length, L = ring.map((q) => V(q[0], q[1], f(q[0]))), Z = (x) => f(x) - 0.105, dp = ring.map((q) => { const x = lerp(q[0], cx, 0.10), y = lerp(q[1], cy, 0.12); return V(x, y, Z(x)); });
-    B.wall(C.satin, L, dp, V(cx, cy, f(cx) - 0.04)); B.poly(C.dark, dp.map((q) => [q[0], q[1]]), null, (q) => V(q[0], q[1], Z(q[0])), front);
-    // flutes behind the stones
-    for (let i = 0; i < 22; i++) { const x = s * lerp(0.388, w - 0.066, i / 21), y0 = 0.622, y1 = 0.738 - Math.abs(x) * 0.012; B.bar(C.bright, V(x, y0, Z(x) + 0.008), V(x, y1, Z(x) + 0.008), 0.0065, 0.012, front); }
-    const look = (x) => unit([x * 0.10, 0, 1]), stone = [[0.448, 0.683, 0.056], [0.576, 0.681, 0.053]]; for (const [x, y, r] of stone) { const o = V(s * x, y, f(x) - 0.052), n = look(s * x); B.tube(C.bright, add(o, n, -0.045), add(o, n, 0.004), r + 0.004, r + 0.009, 20); B.tube(C.bright, add(o, n, 0.004), add(o, n, -0.006), r + 0.009, r, 20, true); B.gem(M.front, C.cut, add(o, n, -0.004), n, r, 0.034); }
-    // between and beside them small ones
-    for (const [x, y] of [[0.512, 0.722], [0.512, 0.642], [0.392, 0.640], [0.392, 0.724]]) B.gem(C.cut, C.cut, V(s * x, y, f(x) - 0.062), look(s * x), 0.017, 0.012);
-    // the thread of light under the brow, and down the inner side
-    const t = [[0.380, 0.628], [0.384, 0.747], [w - 0.066, 0.721]]; for (let i = 0; i < 2; i++) { const n = i ? 4 : 1; for (let j = 0; j < n; j++) { const a = mixV([t[i][0], t[i][1], 0], [t[i + 1][0], t[i + 1][1], 0], j / n), b = mixV([t[i][0], t[i][1], 0], [t[i + 1][0], t[i + 1][1], 0], (j + 1) / n); B.bar(M.front, V(s * a[0], a[1], f(a[0]) - 0.020), V(s * b[0], b[1], f(b[0]) - 0.020), 0.0070, 0.014, front); } }
-    // amber: four prisms on end
-    for (let i = 0; i < 4; i++) { const x = w - 0.070 - i * 0.0005, y = 0.632 + i * 0.024; B.gem(C.amber, C.amber, V(s * x, y, f(x) - 0.050), look(s * x), 0.0125, 0.012); }
-    // clear glass over it all, flush with the wing, the sky on it, chrome round it
-    B.sheet(C.lens, ring, null, (x) => f(x) + 0.001, 1); for (const [a, b] of [[0.100, 0.062], [0.180, 0.016]]) { const q = (u, y) => { const x = s * (0.365 + u); return V(x, y, f(x) + 0.004); }; B.quad(C.glint, q(a + 0.045, 0.742 - a * 0.10), q(a + 0.045 + b, 0.738 - a * 0.10), q(a + b, 0.612), q(a, 0.612), front); }
-    for (let i = 0; i < N; i++) B.bar(C.bright, add(L[i], front, 0.002), add(L[(i + 1) % N], front, 0.002), 0.0085, 0.008, front);
+    B.wall(C.satin, L, dp, V(cx, cy, f(cx) - 0.04)); B.poly(C.deep, dp.map((q) => [q[0], q[1]]), null, (q) => V(q[0], q[1], Z(q[0])), front);
+    const top = (x) => lerp(0.758, 0.728, clamp((Math.abs(x) - 0.372) / (w - 0.412), 0, 1)), flute = shade(C.satin, 0.72), nf = thin ? 9 : 26;
+    for (let i = 0; i < nf; i++) { const x = s * lerp(0.392, w - 0.105, i / (nf - 1)); B.bar(flute, V(x, 0.622, Z(x) + 0.008), V(x, top(x) - 0.024, Z(x) + 0.008), thin ? 0.016 : 0.0065, 0.012, front); }
+    const look = (x) => unit([x * 0.10, 0, 1]); for (const [x, r] of [[0.449, 0.0555], [0.573, 0.0540]]) A.cup(B, { bright: C.bright, dark: C.deep, lit: M.front }, V(s * x, 0.6795, f(x) - 0.026), look(s * x), r, 0.066, 26);
+    // the brow
+    { const L2 = [[0.3835, 0.624], [0.3850, 0.690], [0.3890, 0.7405], [0.4300, 0.7435]].concat(thin ? [[w - 0.075, 0.720]] : [[0.55, 0.7345], [w - 0.16, 0.7265], [w - 0.075, 0.7200]]); A.rod(B, M.front, L2.map((q) => V(s * q[0], q[1], f(q[0]) - 0.020)), 0.0080, { raw: true, k: 6, up: front }); }
+    // the turning lamp
+    { const x0 = w - 0.108, x1 = w - 0.062, n = thin ? 1 : 5, q = (x, y, d) => V(s * x, y, f(x) - d); B.quad(C.amber, q(x0, 0.626, 0.046), q(x1, 0.628, 0.046), q(x1, 0.706, 0.046), q(x0, 0.709, 0.046), front); for (let i = 0; i <= n && !thin; i++) { const x = lerp(x0, x1, i / n); B.bar(C.bright, q(x, 0.624, 0.042), q(x, 0.710, 0.042), 0.0022, 0.010, front); } }
+    if (C.lens) { B.sheet(C.lens, ring, null, (x) => f(x) + 0.001, 1); for (const [a, b] of [[0.100, 0.062], [0.180, 0.016]]) { const q = (u, y) => { const x = s * (0.365 + u); return V(x, y, f(x) + 0.004); }; B.quad(C.glint, q(a + 0.045, 0.742 - a * 0.10), q(a + 0.045 + b, 0.738 - a * 0.10), q(a + b, 0.612), q(a, 0.612), front); } }
+    A.rod(B, C.bright, L.map((q) => add(q, front, 0.001)), [0.010, 0.010], { closed: true, raw: true, k: 6, up: front });
   }
 
-  /* ---- THE BACK. Two blocks of red cut glass, a line of chrome from one to the other,
-     and two pipes that look like cufflinks. */
+  /* ---- THE BACK. On each side one block of red glass, fluted like the foot of a
+     tumbler, a thread of light laid round in it; a line of chrome from one block to the
+     other, and two pipes that look like cufflinks. */
   function tail(B, S, sec, M, C) {
     const zT = -S.L / 2, p = sec(zT).pts, w = p[P.M][0], back = [0, 0, -1], f = (x) => zT + sweep(x, zT), at = (x, y, d) => V(x, y, f(x) - (d || 0));
     for (const s of [1, -1]) {
-      const x0 = w - 0.330, x1 = w - 0.030, y0 = 0.655, y1 = 0.845, ring = round([[x0, y0], [x1, y0 + 0.004], [x1 + 0.004, y1 - 0.030], [x0 - 0.004, y1]], [0.016, 0.030, 0.026, 0.016], 4), R = s > 0 ? ring : ring.map((q) => [-q[0], q[1]]).reverse(), N = R.length;
-      // the frame stands a finger off the panel; in it, dark, then the glass
-      const T = R.map((q) => at(q[0], q[1], 0.020)); B.poly(C.dark, R, null, (q) => at(q[0], q[1], 0.003), back); for (let i = 0; i < N; i++) { const j = (i + 1) % N; B.quad(C.bright, at(R[i][0], R[i][1], 0), at(R[j][0], R[j][1], 0), T[j], T[i], sub(mixV(T[i], T[j], 0.5), at((R[0][0] + R[(N / 2) | 0][0]) / 2, 0.75, 0.01))); B.bar(C.bright, T[i], T[j], 0.0085, 0.006, back); }
-      // five prisms on end, each a ridge with cut ends; light in every one, red glass between
-      for (let i = 0; i < 5; i++) { const a = lerp(x0 + 0.010, x1 - 0.006, i / 5), b = lerp(x0 + 0.010, x1 - 0.006, (i + 1) / 5) - 0.004, m = (a + b) / 2, yb = y0 + 0.014, yt = y1 - 0.014 - (m - x0) * 0.10, q = (x, y, d) => at(s * x, y, d), r0 = q(m, yb + 0.018, 0.026), r1 = q(m, yt - 0.018, 0.026), lit = i !== 2, h = 0.5;
-        const A = q(a, yb, 0.008), Bb = q(b, yb, 0.008), Cc = q(b, yt, 0.008), Dd = q(a, yt, 0.008), my = lerp(yb, yt, h), am = q(a, my, 0.008), bm = q(b, my, 0.008), rm = q(m, my, 0.030);
-        B.quad(lit ? M.tail : C.ruby, A, am, rm, r0, add(back, [-s, 0, 0], 0.4)); B.quad(C.ruby, am, Dd, r1, rm, add(back, [-s, 0, 0], 0.4)); B.quad(C.ruby, Bb, bm, rm, r0, add(back, [s, 0, 0], 0.4)); B.quad(lit ? M.tail : C.ruby, bm, Cc, r1, rm, add(back, [s, 0, 0], 0.4)); B.tri(C.ruby, A, Bb, r0, [0, -0.6, -1]); B.tri(C.ruby, Dd, Cc, r1, [0, 0.6, -1]); }
-      // reversing lamp: one clear bar low in the block
-      B.bar(C.cut, at(s * (x0 + 0.02), y0 + 0.010, 0.016), at(s * (x1 - 0.02), y0 + 0.012, 0.016), 0.010, 0.010, back);
+      const x0 = w - 0.330, x1 = w - 0.030, y0 = 0.655, y1 = 0.845, ring = round([[x0, y0], [x1, y0 + 0.004], [x1 + 0.004, y1 - 0.030], [x0 - 0.004, y1]], [0.018, 0.034, 0.030, 0.018], thin ? 2 : 5), R = s > 0 ? ring : flip(ring), N = R.length, T = R.map((q) => at(q[0], q[1], 0.018));
+      // its frame stands a finger off the panel; dark in it
+      B.poly(C.deep, R, null, (q) => at(q[0], q[1], 0.003), back); for (let i = 0; i < N; i++) { const j = (i + 1) % N; B.quad(C.bright, at(R[i][0], R[i][1], -0.002), at(R[j][0], R[j][1], -0.002), T[j], T[i], sub(mixV(T[i], T[j], 0.5), at(s * (x0 + x1) / 2, 0.75, 0.01))); } A.rod(B, C.bright, T, 0.0105, { closed: true, raw: true, k: 6, up: back });
+      // the glass: ten flutes, full in the middle, and a clear foot under it to go back by
+      const nx = thin ? 4 : 10, m = thin ? 1 : 4, ny = thin ? 2 : 6, yb = (x) => y0 + 0.044, yt = (x) => y1 - 0.014 - (x - x0) * 0.105, q = (x, y, d) => at(s * x, y, d), a = x0 + 0.013, b = x1 - 0.011, G = [];
+      for (let i = 0; i <= ny; i++) { const v = i / ny, r = []; for (let j = 0; j <= nx * m; j++) { const u = j / (nx * m), x = lerp(a, b, u), full = Math.pow(Math.sin(Math.PI * lerp(0.05, 0.95, u)) * Math.sin(Math.PI * lerp(0.05, 0.95, v)), 0.40); r.push(q(x, lerp(yb(x), yt(x), v), 0.004 + 0.014 * full + (thin ? 0 : 0.0060 * Math.abs(Math.sin(Math.PI * u * nx)) * full))); } G.push(r); } B.skin(C.ruby, G, () => back);
+      { const L = round([[a + 0.016, yb(a) + 0.014], [b - 0.016, yb(b) + 0.014], [b - 0.014, yt(b) - 0.013], [a + 0.016, yt(a) - 0.015]], [0.012, 0.022, 0.020, 0.012], thin ? 1 : 4).map((e) => q(e[0], e[1], 0.0215)); A.rod(B, M.tail, L, [0.0095, 0.0080], { closed: true, raw: true, k: 6, up: back }); }
+      B.quad(C.cut, q(a, y0 + 0.012, 0.010), q(b, y0 + 0.014, 0.010), q(b, y0 + 0.036, 0.012), q(a, y0 + 0.036, 0.012), back); if (!thin) for (let i = 1; i < 12; i++) { const x = lerp(a, b, i / 12); B.bar(C.satin, q(x, y0 + 0.012, 0.012), q(x, y0 + 0.036, 0.014), 0.0022, 0.004, back); } B.bar(C.bright, q(a - 0.004, y0 + 0.040, 0.014), q(b + 0.004, y0 + 0.041, 0.014), 0.0045, 0.010, back);
       // the line across the boot, half and half
       { const n = [0, 0.18, 0.34, x0 - 0.012]; for (let i = 0; i < 3; i++) B.bar(C.bright, at(s * n[i], 0.822, 0.006), at(s * n[i + 1], 0.822, 0.006), 0.017, 0.012, back); }
       // the bumper's line, round the corner to the wheel
       { const n = [0, 0.25, 0.50, w - 0.012]; for (let i = 0; i < 3; i++) B.bar(C.bright, at(s * n[i], 0.500, 0.004), at(s * n[i + 1], 0.500, 0.004), 0.013, 0.012, back); const z = [zT, zT + 0.002, zT + 0.006, zT + 0.015, zT + 0.035, zT + 0.065, zT + 0.105, zT + 0.16, zT + 0.26, S.axles[1] - S.wheelR - 0.075]; strip(B, C.bright, S, sec, s, z.map((q) => [q, atY(sec, q, 0.500)]), 0.013, 0.007); }
-      // a pipe: a frame of chrome with its corners rounded, a throat in it, a rib across
-      { const o = round([[0.440, 0.292], [0.660, 0.292], [0.652, 0.372], [0.448, 0.372]], 0.022, 4), Q = s > 0 ? o : o.map((q) => [-q[0], q[1]]).reverse(), i0 = Q.map((q) => [lerp(q[0], s * 0.55, 0.08), lerp(q[1], 0.332, 0.18)]), A = Q.map((q) => at(q[0], q[1], 0.026)), I = i0.map((q) => at(q[0], q[1], 0.030)), G = i0.map((q) => at(q[0], q[1], -0.004)), cc = at(s * 0.55, 0.332, 0.01); for (let i = 0; i < Q.length; i++) { const j = (i + 1) % Q.length; B.quad(C.bright, at(Q[i][0], Q[i][1], -0.004), at(Q[j][0], Q[j][1], -0.004), A[j], A[i], sub(mixV(A[i], A[j], 0.5), cc)); B.quad(C.bright, A[i], A[j], I[j], I[i], back); } B.wall(C.satin, I, G, cc); B.poly(C.deep, i0, null, (q) => at(q[0], q[1], -0.002), back); B.bar(C.bright, at(s * 0.455, 0.332, 0.012), at(s * 0.645, 0.332, 0.012), 0.006, 0.010, back); }
+      // a pipe: a broad oval of chrome let into the black, a rib across its throat
+      { const o = at(s * 0.552, 0.330, 0.030); A.tip(B, { bright: C.bright, deep: C.deep }, o, back, 0.108, 0.040, 0.050, 0.62, 28); if (!thin) B.bar(C.satin, add(o, [-0.092, 0, 0.022]), add(o, [0.092, 0, 0.022]), 0.007, 0.012, back); }
     }
-    // the dark under it, between the pipes
-    { const x = [-0.425, -0.20, 0, 0.20, 0.425]; for (let i = 0; i < 4; i++) { B.quad(C.dark, at(x[i], 0.300, 0.004), at(x[i + 1], 0.300, 0.004), at(x[i + 1], 0.372, 0.004), at(x[i], 0.372, 0.004), back); for (const y of [0.318, 0.354]) B.bar(C.rib, at(x[i], y, 0.008), at(x[i + 1], y, 0.008), 0.006, 0.010, back); } }
+    // the black between them, from arch to arch, a fold in it
+    { const X = [-1, -0.74, -0.37, 0, 0.37, 0.74, 1].map((x) => x * 0.745); for (let i = 0; i < 6; i++) { const a = X[i], b = X[i + 1], e = (x) => (Math.abs(x) > 0.74 ? 0.020 : 0); B.quad(C.deep, at(a, 0.268 + e(a), 0.003), at(b, 0.268 + e(b), 0.003), at(b, 0.392 - e(b), 0.004), at(a, 0.392 - e(a), 0.004), back); if (Math.abs(a + b) < 0.8) B.bar(C.dark, at(a, 0.330, 0.004), at(b, 0.330, 0.004), 0.022, 0.012, back); } }
   }
 
   // ---- WHAT THE DOORS CARRY: chrome under the glass and over it, a handle one can close a hand on, a blade along the sill; the front ones the mirrors
   function leaf(B, S, sec, M, C, d, H) {
     const s = d.side, a = d.z0 + 0.007, b = d.z1 - 0.007, back = d.row === 1, z1 = Math.min(b, S.zCowl - 0.02);
-    strip(B, C.bright, S, sec, s, [[a, P.G0 + 0.45], [z1, P.G0 + 0.45]], 0.013, 0.008);
+    strip(B, C.bright, S, sec, s, [[a, P.G0 + 0.45], [z1, P.G0 + 0.45]], 0.013, 0.008); strip(B, C.deep, S, sec, s, [[a, P.G0 + 0.10], [z1, P.G0 + 0.10]], 0.014, 0.0025);
     const top = back ? [[a, P.G1 - 0.10], [b, P.G1 - 0.10]] : [[a, P.G1 - 0.10], [S.zRoofF, P.G1 - 0.10], [lerp(S.zRoofF, z1, 0.5), P.G1 - 0.12], [z1 - 0.05, P.G1 - 0.2]]; strip(B, C.bright, S, sec, s, top, 0.011, 0.006);
     strip(B, C.bright, S, sec, s, [a, (a + b) / 2, b].map((z) => [z, atY(sec, z, 0.298)]), 0.020, 0.007);
     // the handle: a bar standing off the skin on two feet, over a hollow
     if (H) { const o = V(H.x, H.y, H.z), n = [s, 0, 0]; B.bar(C.bright, add(add(o, n, 0.022), [0, 0, 0.088]), add(add(o, n, 0.022), [0, 0, -0.088]), 0.022, 0.012, n); for (const k of [0.080, -0.080]) B.bar(C.bright, add(add(o, n, -0.002), [0, 0, k]), add(add(o, n, 0.020), [0, 0, k]), 0.016, 0.018, [0, 1, 0]); }
+    // the pillar behind the glass: black, as wide as a hand
+    for (const z of back ? [b - 0.022] : [a + 0.022]) strip(B, C.deep, S, sec, s, [[z, P.G0b - 0.35], [z, P.G1 - 0.14]], 0.046, 0.002);
     if (back) return;
-    // the mirror: a soft shell on a foot of chrome
-    const z = b - 0.135, q = sec(z).pts, x = q[P.S][0], y = q[P.G0][1], cx = x + 0.135, cy = y + 0.088, rows = []; B.bar(C.dark, V(s * (x - 0.045), y + 0.006, z), V(s * (x + 0.055), y + 0.050, z + 0.004), 0.052, 0.022, [0, 1, 0]);
-    for (let i = 0; i <= 5; i++) { const t = i / 5, k = Math.sqrt(Math.max(0, 1 - t * t * 0.985)), r = []; for (let j = 0; j <= 14; j++) { const u = j / 14 * Math.PI * 2, c = Math.cos(u), v = Math.sin(u), e = 0.62, X = Math.sign(c) * Math.pow(Math.abs(c), e) * 0.108 * k, Y = Math.sign(v) * Math.pow(Math.abs(v), e) * 0.062 * k; r.push(V(s * (cx + X + 0.012 * t), cy + Y - 0.004 * t, z - 0.045 + 0.105 * t)); } rows.push(r); }
-    B.skin(M.paint, rows, V(s * cx, cy, z - 0.03)); const rim = rows[0].slice(0, 14); for (let j = 0; j < 14; j++) { const g = (p, k, d) => V(lerp(s * cx, p[0], k), lerp(cy, p[1], k), p[2] + d); B.quad(C.dark, rim[j], rim[(j + 1) % 14], g(rim[(j + 1) % 14], 0.90, 0.006), g(rim[j], 0.90, 0.006), [0, 0, -1]); B.tri(C.bright, V(s * cx, cy, z - 0.039), g(rim[j], 0.90, 0.006), g(rim[(j + 1) % 14], 0.90, 0.006), [0, 0, -1]); }
-    B.bar(C.bright, V(s * (cx - 0.095), cy - 0.050, z + 0.015), V(s * (cx + 0.098), cy - 0.050, z + 0.012), 0.012, 0.007, [0, 1, 0]);
+    // the mirror
+    const z = b - 0.135, q = sec(z).pts, x = q[P.S][0], y = q[P.G0][1]; A.mirror(B, { shell: M.paint, arm: C.bright, glass: C.cut, edge: C.deep, lamp: C.amber }, { s: s, foot: V(s * (x - 0.040), y + 0.004, z + 0.030), at: V(s * (x + 0.142), y + 0.090, z - 0.045), w: 0.112, h: 0.064, d: 0.122, e: 0.62, taper: 0.10, yaw: 0.10, arm: 0.070 });
   }
   function lines(B, S, sec, M, C) {
     for (const s of [1, -1]) {
       const zF = S.axles[0], zR = S.axles[1], zq = S.doors.filter((d) => d.row === 1)[0].z0;
+      for (const d of S.doors) if (d.side === s) for (const z of d.row ? [d.z0] : [d.z0, d.z1]) A.jamb(B, S, sec, s, z, C.deep);
       // where the bumpers meet the wings, and the flap of the tank
       seam(B, S, sec, M, C, s, [[zF + S.wheelR + 0.10, P.R + 0.4], [zF + S.wheelR + 0.13, P.F], [zF + S.wheelR + 0.15, P.M - 0.05]]); seam(B, S, sec, M, C, s, [[zR - S.wheelR - 0.10, P.R + 0.4], [zR - S.wheelR - 0.13, P.F], [zR - S.wheelR - 0.15, P.M - 0.05]]);
       if (s < 0) seam(B, S, sec, M, C, s, [[zR - 0.10, P.M + 0.35], [zR - 0.10, P.M + 0.85], [zR - 0.25, P.M + 0.85], [zR - 0.25, P.M + 0.35], [zR - 0.10, P.M + 0.35]]);
@@ -205,12 +207,18 @@
 
   const HERO = CBZ.carHero;
   HERO.kanzler = { rear: salonRear, handles: true,
+    // two dozen spokes as thin as a pencil, let in a little between hub and lip, turned bright
+    wheel: { name: "fine", face: 0.50, lugs: 5, metal: "alloy", twoTone: true, silver: true, drilled: !thin, draw(k) {
+      const { acc, rr, yF, yH, s0, s1, t, lathe, pt, COL, CH } = k, n = thin ? 14 : 24, w = rr * 24 / n, o = { t: t * 0.8, ridge: 0.0028, face: [COL.face, CH.silver], side: [COL.pocket, CH.pocket] };
+      for (let i = 0; i < n; i++) { const a = i / n * 6.28319; A.arm(k, [[s0, a, yH + 0.004, w * 0.046], [lerp(s0, s1, 0.55), a, lerp(yH, yF, 0.4) - 0.008, w * 0.052], [s1, a, yF + 0.002, w * 0.078]], o); }
+      lathe(acc, [pt(rr * 0.990, yF - 0.004, COL.face, CH.silver), pt(rr * 0.965, yF + 0.007, COL.face, CH.silver), pt(rr * 0.925, yF + 0.004, COL.face, CH.silver)], thin ? 18 : 40);
+    } },
     // cream hide, a black dash, walnut, thread the colour of tea
     cabin: { chair: "lounge", fill: "pleat", hide: [0xddc7a0, "hide"], insert: [0xd3bb92, "hide"], back: [0xcdb58c, "hide"], thread: [0x6e4a26, "thread"], pipe: [0x6e4a26, "hide"], top: [0x2b2320, "hide"], low: [0xc9b189, "hide"], band: [0x7d4423, "wood"],
       gauge: "quiet", vent: "slot", mid: "stack", con: "tunnel", wheel: "four", rim: [0x2b2320, "hide"], rimTop: [0x7d4423, "wood"], door: [0xd0b98f, "hide"], doorTop: [0x2b2320, "hide"], doorMid: [0x7d4423, "wood"], carpet: [0x75593c, "cloth"], head: [0xdccbb0, "cloth"], belt: [0x5b4630, "cloth"], badge: { sides: 12, tone: [0xd3d6da, "metal"] } },
     pit: (I) => salon(I, mats()), live: live,
     voice: "limo", door: ["door_open", "car_door_soft"],
-    spec: function (S, b) { S.sculpt = sculpt; S.sweep = sweep; S.soft = true; S.openNose = true; S.beltIn = 0.012; S.hoodXk = 0.86; S.hoodLip = 0.10; S.lidCut = { y: 0.535, x: 0.440 }; S.extraStations = [zq(S), S.zCowl - 0.3]; },
+    spec: function (S, b) { S.sculpt = sculpt; S.sweep = sweep; S.soft = true; S.openNose = true; S.sillPaint = S.round = true; S.beltIn = 0.012; S.hoodXk = 0.86; S.hoodLip = 0.10; S.lidCut = { y: 0.535, x: 0.440 }; S.extraStations = [zq(S), S.zCowl - 0.3]; },
     dress: function (root, S, loft, M) {
       const C = mats(M.trim), sec = loft.section, B = new Bench(); nose(B, S, sec, M, C); tail(B, S, sec, M, C); lines(B, S, sec, M, C); B.hang(root);
       for (const D of loft.doors) { const g = root.children.find((o) => o.name === "door_" + D.spec.id); if (!g) continue; const L = new Bench(); leaf(L, S, sec, M, C, D.spec, D.handle); L.hang(g, null, [g.position.x, 0, g.position.z]); }

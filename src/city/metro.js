@@ -1197,10 +1197,18 @@
     CBZ.metroFabric.showKit(c, !r.empty, c.lodBuilt <= KIT_SHADOW_LOD);
     if (c.readyU && c.readyU.value < 1) kitFade.set(c, 1);
   }
-  function pump(budget) {
+  /* A DISTRICT'S FAR FORM IS A COUPLE OF MILLISECONDS OF WORK, AND WITHOUT IT THERE IS A HOLE IN THE CITY. It had the ration of
+     the street furniture, 0.9 ms of a picture in a plane whatever the picture took, so a slow machine flew over a meadow and the
+     suburb came up under its wing (23 of them waited for 45 ms of work in all). Now it has a share of the TIME, behind the start
+     card a whole picture's worth, and only what comes after it is rationed. */
+  const farNext = () => _cur ? _cur.part === "far" : !!(_pending[0] && _pending[0].part === "far");
+  function pump(budget, dt) {
     let left = budget > 0 ? budget : BUDGET_MS;
     if ((CBZ.stepLoad && CBZ.stepLoad() >= 1) || CBZ.frameWorkMs > 20) left = Math.min(left, 1.0);
+    const rest = left;
+    if (dt > 0 && farNext()) left = CBZ.cardUp ? 150 : Math.max(left, Math.min(_PHONE_METRO ? 6 : 12, dt * 1000 * (_PHONE_METRO ? 0.12 : 0.2)));
     while (left > 0.25) {
+      if (left > rest && !farNext()) { left = rest; if (!_cur && !_pending.length) return; }
       if (!_cur) {
         const job = _pending.shift();
         if (!job) return;
@@ -1349,7 +1357,7 @@
     if (_cur || _pending.length) {
       const P0 = CBZ.player;
       const movingFast = !!(P0 && (P0.driving || P0._aircraft || Math.abs(P0.speed || 0) > 4.5));
-      pump(P0 && P0._aircraft ? 0.9 : (movingFast ? 0.8 : BUDGET_MS));
+      pump(P0 && P0._aircraft ? 0.9 : (movingFast ? 0.8 : BUDGET_MS), +dt || 0.016);
     }
     else if (!_mapsDone && !((CBZ.stepLoad && CBZ.stepLoad() >= 1) || CBZ.frameWorkMs > 18)) farMapPump();
     const now = performance.now();
@@ -1449,7 +1457,8 @@
         if (!t.built && d < BR) want.push({ M: M, t: t, d: prioOf(t, d) });
         // a near tile is let go only once its far tile can stand in
         else if ((t.gndBuilt || t.fabBuilt) && d > DR && (!t.fab || t.fab.farBuilt)) dropTile(M, t);
-        if (t.fab && !t.fab.farBuilt && (d0 < _viewR || t.fabBuilt || d < BR)) (d < BR ? farFirst : wantFar).push({ M: M, t: t, d: prioOf(t, d) });
+        // (a computer keeps all of them, 15 MB: whoever looks up from the card, or out of a plane, finds every city standing)
+        if (t.fab && !t.fab.farBuilt && (!_MOB_METRO || d0 < _viewR || t.fabBuilt || d < BR)) (d < BR ? farFirst : wantFar).push({ M: M, t: t, d: prioOf(t, d) });
       }
     }
     want.sort(function (a, b) { return a.d - b.d; });
@@ -1674,16 +1683,18 @@
     if (!def) return null;
     if (def.structure === "glassbox") return { style: "glass", bay: 0, vbits: 0 };
     const FO = CBZ.facadeOpenings, st = Math.max(1, Math.round(r.storeys || 1));
-    let W = RHYTHM[FO && FO.styleFor ? FO.styleFor(def, st) : "sash"] || [0.6, 3.0], tall = 0.55;
+    const rhythm = FO && FO.styleFor ? FO.styleFor(def, st) : "sash";
+    let W = RHYTHM[rhythm] || [0.6, 3.0], tall = 0.55;
     let g = 0, b = 0, c = 0, t = 0;
     for (const q of (r.pattern && r.pattern.faces) || []) if (q && q.n > 0) { g += +q.frac || 0; b += q.n; t += (q.head || 0) - (q.sill || 0); c++; }
     if (c) { W = [g / c, Math.max(1.2, Math.min(8, (r.w + r.d) * c / 2 / b))]; if (t > 0) tall = t / c / (r.fh > 2.4 && r.fh < 8 ? r.fh : 3.2); }
     // (metro_fabric's window: bits 0-1 narrow, wide, bits 2-3 tall, squat)
-    return { style: WALLS[def.structure] || "stucco", bay: W[1], vbits: (W[0] < 0.34 ? 1 : W[0] > 0.47 ? 2 : 0) | (tall > 0.62 ? 4 : tall < 0.48 ? 8 : 0) };
+    return { style: WALLS[def.structure] || "stucco", rhythm: rhythm, bay: W[1], vbits: (W[0] < 0.34 ? 1 : W[0] > 0.47 ? 2 : 0) | (tall > 0.62 ? 4 : tall < 0.48 ? 8 : 0) };
   }
   function wearWalls(f, r) {
     const k = wallsOf(r);
     if (!k) return f;
+    f.v.rhythm = k.rhythm;
     if (f.type === "house") { f.houseMode = f.v.houseMode = k.style === "brick" ? "brick" : f.houseMode; return f; }
     f.style = k.style; if (k.bay) f.v.bay = k.bay; f.v.vbits = (f.v.vbits & 32) | k.vbits;
     return f;
@@ -1691,14 +1702,29 @@
   /* A PLAN KNOWS THE PAINT ITS CALLER ASKED FOR, NOT WHAT THE STREET PUTS OVER IT: `r.look()` (city/buildings.js cityShellSkin)
      says so, half a millisecond a building, and is asked when the copy is drawn, not when the world is made. */
   /* WHAT MAKES ONE KNOW IT FROM AFAR: its gable, its false front, its tower, its porch, measured off the real one once
-     (tools/far-roofs.mjs, tools/far-downtown.mjs). [wide, deep, high, parapet, solids, paint]; a building that has changed since is not that one. */
+     (tools/far-roofs.mjs, tools/far-downtown.mjs). [wide, deep, high, parapet, solids, panes, paint]; a building that has changed since is not that one. */
   function roofOf(f) {
     const T = CBZ.farRoofs, X = Math.round(f.x), Z = Math.round(f.z);
     if (T) for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {       // (half a metre rounds either way)
       const q = T[(X + a) + "," + (Z + b)];
       if (!q || Math.abs(q[0] - f.w) > 0.3 || Math.abs(q[1] - f.d) > 0.3 || Math.abs(q[2] - f.h) > 0.3) continue;
-      f.over = q[4]; f.v.par = q[3]; f.paint = q[5] || null; return;
+      // (panes, then paint; 0 for what it has none of)
+      f.over = q[4]; f.v.par = q[3]; if (q[5] && !f.v.sides) panesOn(f, q[5]); f.paint = q[6] || null; return;
     }
+  }
+  /* ITS WINDOWS AS THEY ARE (city/facade_openings.js FO.panes says which number is which): how many to a storey on each side, how wide and
+     high, where there are none. A copy used to deal itself a row of narrow dark ones on every side. The glass of a copy is its shell's,
+     so its colour's three bytes carry the opening instead (city/metro_fabric.js MF_RAW reads them so). */
+  function panesOn(f, q) {
+    f.v.sides = [q[1], q[3], q[0], q[2]];                      // (the fabric counts its sides +z +x -z -x)
+    f.v.tint = q[7] | 0; f.v.rx = +q[8] || 0; f.v.rz = +q[9] || 0;
+    f.glass = opening(q[4], q[5], q[6]);
+    f.v.door = q[10] >= 0 ? [2, 0, 3, 1][q[10]] : -1; if (q[11] >= 0) { f.shop = true; f.v.awn = q[11]; }
+    if (q[12] > 2) f.fh = q[12];
+  }
+  function opening(share, sill, head) {
+    const c = function (v) { return Math.max(0, Math.min(255, Math.round(v * 2.55))); };
+    return (c(share) << 16) | (c(sill) << 8) | c(head);
   }
   /* A ROOF OF ITS OWN AND NO LINE FOR IT is said, once a house: City Hall stood a plain block from two hundred metres on, its dome gone, and
      nobody was told (the tool that wrote the lines had raised it without its crown). Asked when the real one arrives. */
@@ -1718,6 +1744,9 @@
   }
   function fabricOf(r) {
     const f = wearWalls(fabricPlain(r), r);
+    f.real = true;                                             // (a real building's copy: nothing of it is dealt by chance)
+    const FO = CBZ.facadeOpenings, q = r.pattern && FO && FO.panes ? FO.panes({ facadePattern: r.pattern, ox: r.x, oz: r.z, roofCx: r.roofX, roofCz: r.roofZ, localDoor: r.into, shopTint: r.grp && r.grp.userData ? r.grp.userData.shopTint : null }) : null;
+    if (q) panesOn(f, q); else { const W = RHYTHM[f.v.rhythm] || RHYTHM.sash; f.glass = opening(W[0] * 100, 28, f.style === "glass" ? 96 : 80); }
     roofOf(f);
     if (typeof r.look === "function") f.look = function () {
       f.look = null;
@@ -1781,7 +1810,7 @@
     const g = b.group;
     return { x: Number.isFinite(b.ox) ? b.ox : (lot ? +lot.cx : NaN), z: Number.isFinite(b.oz) ? b.oz : (lot ? +lot.cz : NaN),
       y: g && g.position ? g.position.y : 0, w: +b.w, d: +b.d, h: +b.h, storeys: b.storeys, fh: b.FH,
-      color: b.skin && b.skin.mean != null ? b.skin.mean : b.skin && b.skin.hex != null ? b.skin.hex : b.wallColor, facade: b.facade, masonry: !!b.masonry, pattern: b.facadePattern, par: b.parapetH, grp: g, lot: lot || null,
+      color: b.skin && b.skin.mean != null ? b.skin.mean : b.skin && b.skin.hex != null ? b.skin.hex : b.wallColor, facade: b.facade, masonry: !!b.masonry, pattern: b.facadePattern, roofX: b.roofCx, roofZ: b.roofCz, into: b.localDoor, par: b.parapetH, grp: g, lot: lot || null,
       isHouse: !!b.isHouse, lived: livedIn(b, lot), roof: b.roofKind || b.roof || null, style: b.dressStyle || b.style || null };
   }
   // a house or a block of flats: its lot has a home in it. (Not sure: no.)

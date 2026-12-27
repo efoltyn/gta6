@@ -200,6 +200,7 @@
   /* ---- WHAT GROWS ---- a clipped hedge, a bush: a plain body, the leaves laid over it, and sprigs standing out of it, which break
      its outline. Greens are the body's own; the leaves over it are three times as light. */
   const GREEN = [[0.036, 0.085, 0.022], [0.052, 0.095, 0.03], [0.03, 0.07, 0.034], [0.075, 0.105, 0.035]];
+  const BUSH = [0x54703f, 0x5f7346, 0x4c6847, 0x69743f];
   const h01 = function (a, b, k) { return CBZ.hash01(a, b, k); };
   const hexOf = function (c, k) { const v = function (x) { return Math.max(0, Math.min(255, Math.round(x * (k || 1) * 255))); }; return (v(c[0]) << 16) | (v(c[1]) << 8) | v(c[2]); };
   function grower(acc, host) {
@@ -241,19 +242,20 @@
         for (let i = 1; i < 5; i++) { tri(host, F[0], F[i], F[i + 1], MAT.leaf, hex, null); for (const v of [F[0], F[i], F[i + 1]]) vt([v[0] + ex * m0 * k, v[1] - m0, v[2] + ez * m0 * k], UPN, g, 0.4); }
       }
       const big = o.loose ? 0.1 : 0.06;
-      for (let i = 0, m = Math.round(L * (o.loose ? 15 : 11) * Math.max(1, hw / 0.4) * (LITE ? 0.22 : 1)); i < m; i++) {
-        const u = L * h01(P[0] + i, P[1], 0x7ec), v0 = 2 * h01(P[0], P[1] + i, 0x7ee) - 1, v = (i % 3 ? Math.sign(v0) * (1 - 0.18 * v0 * v0) : v0) * (hw - 0.02), an = h01(P[0] + i, P[1] + i, 0x7ef) * 6.2832, l = h01(P[0] - i, P[1], 0x7f0);
-        sprig(at(u, h - (Math.abs(v) > hw - r ? 0.04 : 0.01), v), [Math.cos(an) * 0.6, 0.8, Math.sin(an) * 0.6], big + 0.07 * l, g, 0.9 + 0.5 * l, l);
+      for (let i = 0, m = Math.round(L * (LITE ? (o.loose ? 15 : 11) * 0.22 : o.loose ? 18 : 15) * Math.max(1, hw / 0.4)); i < m; i++) {
+        const u = L * h01(P[0] + i, P[1], 0x7ec), v0 = 2 * h01(P[0], P[1] + i, 0x7ee) - 1, v = (i % 3 ? Math.sign(v0) * (1 - 0.18 * v0 * v0) : v0) * (hw - 0.02), an = h01(P[0] + i, P[1] + i, 0x7ef) * 6.2832, l = h01(P[0] - i, P[1], 0x7f0), far = i % 5 === 0 ? 1.7 : 1;
+        sprig(at(u, h - (Math.abs(v) > hw - r ? 0.04 : 0.01), v), [Math.cos(an) * 0.6, 0.8, Math.sin(an) * 0.6], (big + 0.07 * l) * far, g, 0.9 + 0.5 * l, l);
       }
       // and out of the sides and the ends, fewer and shorter
       const out = function (u, y, v, nu, nv, l) { const t = (l - 0.5) * 1.1, du = nu + (nu ? 0 : t), dv = nv + (nv ? 0 : t), q = Math.hypot(du, 0.45, dv); sprig(at(u, y, v), [(ex * du - ez * dv) / q, 0.45 / q, (ez * du + ex * dv) / q], big * 0.9 + 0.05 * l, g, 0.55 + 0.45 * y / h + 0.3 * l, l); };
       for (let i = 0, m = LITE ? 0 : Math.round(L * h * 5); i < m; i++) { const e = i & 1 ? 1 : -1, y = h * (0.05 + 0.9 * h01(P[0] + i, P[1], 0x7f1)); out(L * h01(P[0], P[1] - i, 0x7f2), y, e * hw * (0.87 + 0.12 * y / h), 0, e, h01(P[0] - i, P[1] + i, 0x7f3)); }
-      for (const e of [1, 2]) if (ends & e && !LITE) for (let i = 0, m = Math.round(2 * hw * h * 14) + 2; i < m; i++) out(e === 1 ? 0.01 : L - 0.01, h * (0.06 + 0.9 * h01(P[0] + i, Q[1], 0x7f4 + e)), (2 * h01(Q[0], P[1] + i, 0x7f6 + e) - 1) * hw * 0.88, e === 1 ? -1 : 1, 0, h01(Q[0] + i, Q[1] - i, 0x7f8));
+      for (const e of [1, 2]) if (ends & e && !LITE) for (let i = 0, m = Math.round(2 * hw * h * 26) + 4; i < m; i++) out(e === 1 ? 0.01 : L - 0.01, h * (0.06 + 0.9 * h01(P[0] + i, Q[1], 0x7f4 + e)), (2 * h01(Q[0], P[1] + i, 0x7f6 + e) - 1) * hw * 0.88, e === 1 ? -1 : 1, 0, h01(Q[0] + i, Q[1] - i, 0x7f8));
+      for (const e of [1, 2]) if (ends & e && !LITE) for (let i = 0, m = Math.round(h * 9) + 4; i < m; i++) { const f = h01(P[0] - i, Q[1], 0x7fa + e), l = h01(Q[0] - i, P[1], 0x7fc), up = i % 4 === 0; out(e === 1 ? 0.02 : L - 0.02, up ? h - 0.03 : h * (0.08 + 0.9 * f), up ? (2 * f - 1) * hw : (i & 1 ? 1 : -1) * hw * (0.87 + 0.1 * f), e === 1 ? -0.7 : 0.7, up ? 0.2 : i & 1 ? 0.7 : -0.7, l); }
     };
-    /* a bush: a lumpy dome of leaves with sprigs standing out of it. kind: "ball" clipped, "loose" let grow, "column" a cypress,
-       "cone" cut to one, "spike" blades; bloom 0..3, what flowers in it */
+    /* a bush, its foot at (x, y0, z), r about, h high: world/vegetation.js's, all of them (V.shrub). kind: "ball" clipped, "loose" let
+       grow, "column" a cypress, "cone" cut to one; "spike", blades, is drawn here. bloom 0..3: nothing, white, pink, yellow */
     const bush = function (x, y0, z, r, h, kind, salt, bloom) {
-      const H1 = function (k) { return h01(x * 3.1 + k * 1.37, z * 2.3 - k * 0.71, salt); }, g = GREEN[(H1(90) * 4) | 0];
+      const H1 = function (k) { return h01(x * 3.1 + k * 1.37, z * 2.3 - k * 0.71, salt); }, gi = (H1(90) * 4) | 0, g = GREEN[gi];
       if (kind === "spike") {
         for (let i = 0, m = LITE ? 7 : 15; i < m; i++) {
           const a = i * 2.399 + H1(i), l = r * (0.35 + 0.75 * H1(i + 20)), hh = h * (0.6 + 0.5 * H1(i + 40)), w = 0.022 + 0.012 * H1(i + 60), c = Math.cos(a), s = Math.sin(a), k = 0.9 + 0.7 * H1(i + 70), n = [c * 0.4, 0.85, s * 0.4];
@@ -261,30 +263,9 @@
         }
         return;
       }
-      const cut = kind === "ball" || kind === "cone", tall = kind === "column" || kind === "cone";
-      const S7 = LITE ? r < 0.25 ? 4 : 6 : r < 0.25 ? 5 : cut ? 9 : 8, rough = cut ? 0.07 : 0.52, turn = H1(91) * 6.2832, hex = hexOf(g, 3);
-      const RG = kind === "column" ? [[0.09, 0.5], [0.3, 1], [0.62, 0.8], [0.86, 0.42]] : kind === "cone" ? [[-0.02, 0.9], [0.12, 1], [0.55, 0.56], [0.86, 0.2]]
-        : kind === "ball" && r >= 0.25 ? [[-0.02, 0.66], [0.2, 0.9], [0.5, 1], [0.8, 0.74]].filter(function (q, i) { return !LITE || !(i & 1); }) : r < 0.25 ? [[-0.02, 0.8], [0.55, 0.95]] : [[-0.02, 0.72], [0.42, 1], [0.8, 0.74]], ring = RG.map(function (q, j) {
-        const L = []; for (let i = 0; i < S7; i++) { const a = turn + (i + 0.5 * (j & 1)) / S7 * 6.2832, f = r * q[1] * (1 + rough * (H1(i + 7 * j) - 0.5)); L.push([x + Math.cos(a) * f, y0 + (q[0] > 0 ? h * q[0] * (1 + rough * 0.6 * (H1(i + 7 * j + 30) - 0.5)) : -0.02), z + Math.sin(a) * f]); } return L;
-      });
-      const top = [x + r * 0.2 * (H1(60) - 0.5), y0 + h, z + r * 0.2 * (H1(61) - 0.5)], cy = y0 + h * 0.4, UPN = [0, 1, 0];
-      const face = function (a, b, c, k) {
-        tri(host, a, b, c, MAT.leaf, hex, { wear: bloom | 0 });
-        if (!LITE) for (const v of [a, b, c]) vt([x + (v[0] - x) * 0.96, cy + (v[1] - cy) * 0.96, z + (v[2] - z) * 0.96], UPN, g, k);
-      };
-      for (let j = 0; j + 1 < ring.length; j++) for (let i = 0; i < S7; i++) {
-        const a = ring[j][i], b = ring[j][(i + 1) % S7], q = (j & 1) ? 1 : 0, c = ring[j + 1][(i + q) % S7], d = ring[j + 1][(i + 1 + q) % S7], k = 0.35 + 0.25 * j;
-        if (q) { face(a, c, b, k); face(b, c, d, k); } else { face(a, c, b, k); face(b, c, d, k); }
-      }
-      const up = ring[ring.length - 1];
-      for (let i = 0; i < S7; i++) face(up[i], top, up[(i + 1) % S7], 0.9);
-      const N = LITE ? r < 0.25 ? 0 : 5 : r < 0.25 ? 9 : tall ? 18 : cut ? 16 : 24;
-      for (let i = 0; i < N; i++) {
-        const v = 0.95 - 0.9 * (i + 0.5) / N, q = Math.sqrt(1 - v * v), a = i * 2.39996 + H1(i + 40), d = [Math.cos(a) * q, v, Math.sin(a) * q], l = H1(i + 80);
-        if (tall) { const w = kind === "cone" ? 1 - v : 1 - 0.75 * v * v; d[0] = Math.cos(a) * w * 0.55; d[2] = Math.sin(a) * w * 0.55; d[1] = 0.8; }
-        const e = kind === "cone" ? r * 1.75 : r * 0.86;
-        sprig([x + d[0] * e, y0 + h * (tall ? 0.14 + 0.8 * v : 0.42 + 0.5 * v), z + d[2] * e], d, r * (cut ? 0.22 : 0.38) * (0.7 + 0.6 * l), g, 0.8 + 0.6 * l, l);
-      }
+      const V = CBZ.vegetationKit; if (!V) return;
+      const name = (kind === "loose" ? r < 0.25 ? "posy" : "bush" : kind) + (bloom ? " " + ["white", "pink", "yellow"][(bloom - 1) % 3] : ""), S = V.shrub(name), a = 0.92 + 0.16 * H1(92);
+      pending.push({ kind: name, q: [x, y0 - 0.01, z, H1(91) * 6.2832, 2 * r / S.w * a, h / S.h, 2 * r / S.d / a, bloom ? null : BUSH[gi]], x: x, z: z, g: host, _grp: host, _own: own() });
     };
     return { hedge: hedge, bush: bush, sprig: sprig };
   }
@@ -292,13 +273,17 @@
     const acc = { p: [], n: [], c: [] }, was = pending; let L;
     pending = [];
     try { fn(grower(acc, null)); } finally { L = pending; pending = was; }
-    if (!acc.p.length) return null;
+    const B = L.filter(function (r) { return r.kind; }); L = L.filter(function (r) { return !r.kind; });
+    let first = null; for (const k of new Set(B.map(function (r) { return r.kind; }))) first = bushes(root, k, B.filter(function (r) { return r.kind === k; }), cast !== false) || first;
+    if (!acc.p.length) return first;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(acc.p, 3)); geo.setAttribute("normal", new THREE.Float32BufferAttribute(acc.n, 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(acc.c, 3));
     const body = new THREE.Mesh(geo, CBZ.propMaterial()); body.name = name; body.castShadow = cast !== false; body.receiveShadow = true; root.add(body);
     if (L.length) { const im = laid(L); im.name = name + "-leaves"; root.add(im); }
     return body;
   }
+
+  const bushes = function (root, kind, L, cast) { return CBZ.vegetationKit.shrubs(root, kind, L.map(function (r) { return r.q; }), null, cast); };
 
   let GEO = null;
   function unit() {
@@ -317,9 +302,10 @@
     if (!root) root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ._cityRootBuilding || CBZ.scene;
     if (!root) return;
     const cells = new Map(), SECT = sect();
-    for (const r of recs) { const k = Math.floor(r.m[12] / SECT) + "," + Math.floor(r.m[14] / SECT); let a = cells.get(k); if (!a) cells.set(k, a = []); a.push(r); }
+    for (const r of recs) { const k = Math.floor((r.kind ? r.x : r.m[12]) / SECT) + "," + Math.floor((r.kind ? r.z : r.m[14]) / SECT) + (r.kind || ""); let a = cells.get(k); if (!a) cells.set(k, a = []); a.push(r); }
     cells.forEach(function (L) {
-      const im = laid(L);
+      const im = L[0].kind ? bushes(root, L[0].kind, L, true) : laid(L); if (!im) return;
+      if (L[0].kind) { im._cbzCellSphere = im.boundingSphere; for (const r of L) r.g = null; }
       im.userData.masonryPool = true; im.userData.packFar = 1;
       root.add(im); pools.push(im); if (CBZ.poolGive) CBZ.poolGive(im, owner);
     });

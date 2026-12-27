@@ -1003,6 +1003,21 @@
       F.box(B, d.u - 0.1, d.v - 0.5, y + 0.76, 0.3, 0.012, 0.22, 0xf2f0ea);              // the offer sheet
     }
     B.furn("planter", F.x(Ti - 0.7, D.sv(11.7)), F.z(Ti - 0.7, D.sv(11.7)), 0, { kind: "tree", s: 0.95 });
+    // ---- over each car a light box as long as the car, beside it the board with its picture and its figures
+    const Pc = CBZ.fitoutTrades && CBZ.fitoutTrades.Piece;
+    for (const sp of D.spots) {
+      const c = B.ceil;
+      F.box(B, sp.u, sp.v, c - 0.09, 2.5, 0.09, 4.5, 0x2a2d31); F.box(B, sp.u, sp.v, c - 0.1, 2.38, 0.012, 4.38, 0xffffff, { glow: true });
+      for (let k = 1; k < 4; k++) F.box(B, sp.u, sp.v - 2.19 + k * 1.095, c - 0.103, 2.38, 0.006, 0.02, 0xc8ccd0);
+      const s = sp.u > 0.5 ? -1 : 1, bu = sp.u + s * 2.55, bv = sp.v - 1.15;
+      if (!Pc || Math.abs(bu) > Ti - 0.6 || D.spots.some(function (q) { return q !== sp && Math.hypot(q.u - bu, q.v - bv) < 2.7; })) continue;
+      const P = Pc(B, F, bu, bv, 0, -1), A = b.sign != null ? b.sign : 0xe88a3c, on = function (k0, k1, w, x, up, col) { P.bar(x, 0.98 + 0.2 * k0 + up, 0.12 - 0.22 * k0 + up, x, 0.98 + 0.2 * k1 + up, 0.12 - 0.22 * k1 + up, 0.006, col, { w: w }); };
+      P.cyl(0, 0, 0, 0.17, 0.015, 0x8a9096, { seg: 20 }); P.cyl(0, 0.015, 0, 0.018, 1.05, 0x8a9096, { seg: 10 });
+      on(0, 1, 0.46, 0, 0, 0x1f2125); on(0.03, 0.97, 0.43, 0, 0.0035, 0xf6f5f0); on(0.86, 0.97, 0.43, 0, 0.0065, A);
+      on(0.42, 0.8, 0.39, 0, 0.0065, 0xb9c8d2); on(0.47, 0.56, 0.26, 0, 0.009, [0xb3342e, 0x24405a, 0x2a2d31][Math.round(Math.abs(sp.u * 7)) % 3]); on(0.55, 0.65, 0.14, 0.01, 0.009, 0x3a4048);      // (the car on it)
+      for (let r = 0; r < 4; r++) { on(0.33 - r * 0.075, 0.355 - r * 0.075, 0.15, -0.11, 0.0065, 0x3a3e44); on(0.33 - r * 0.075, 0.355 - r * 0.075, 0.08, 0.13, 0.0065, 0x6a6e74); }
+      P.solid(-0.2, 0.2, -0.17, 0.17, 1.2);
+    }
     // ---- the manager's office: a glazed box in the back corner on the desks' side
     const O = D.office, GL = 0xbfd6dc, FR = 0x2a2d31;
     const doorV = O.v0 + 1.3;

@@ -71,11 +71,15 @@
   let PAINT=null;
   F.townExtras=(A,town,lay)=>{
     const D=lay.def,x0=town.x,z0=town.z,all=lay.lots.concat(lay.dead),R=lay.rect;
-    const keep=all.map(box);
+    const keep=all.map(box).concat(F.seatGrounds?F.seatGrounds():[]);
     for(const m of F.motels||[])if(m.town===town.id){keep.push({x0:m.x-15,x1:m.x+15,z0:m.z-15,z1:m.z+15});/* and its drive out to the road */const a=m.x+m.nx*15,b=m.z+m.nz*15,c=m.x+m.nx*32,d=m.z+m.nz*32,w=9;keep.push({x0:Math.min(a,c)-(m.nx?0:w),x1:Math.max(a,c)+(m.nx?0:w),z0:Math.min(b,d)-(m.nz?0:w),z1:Math.max(b,d)+(m.nz?0:w)});}
     for(const m of F.crewLots||[])if(m.town===town.id)keep.push({x0:m.x-12,x1:m.x+12,z0:m.z-(m.nz<0?17:12),z1:m.z+(m.nz>0?17:12)});
     // where they come together to hear somebody, and where they wait for the coach (squares.js, coach.js)
     {const q=F.squareOf&&F.squareOf(town.id),b=(x,z,r)=>keep.push({x0:x-r,x1:x+r,z0:z-r,z1:z+r});if(q){b(q.x,q.z,11);for(const d of [15,25])b(q.x+Math.sin(q.face)*d,q.z+Math.cos(q.face)*d,8);}if(F.coachStops)for(const s of F.coachStops())if(s.node===town.id){b(s.wait.x,s.wait.z,1.8);b(s.shelter.x,s.shelter.z,3);}}
+    /* A HOUSE DOES NOT STAND IN THE MIDDLE OF ITS LOT (a row is not a ruler), and two metres of it
+       stand outside: a drum fire burned in a trailer's wall. Its own walls count, as soon as it has some. */
+    let walled=0,railed=false;const walls=()=>{if(!railed&&C.townRails){railed=true;C.townRails.forEach(r=>keep.push(r));}if(walled===all.length)return;const at=new Map();for(const l of A.lots||[])if(l.building&&l.building.ox!=null)at.set(l.cx+","+l.cz,l.building);
+      for(const l of all){const b=!l._walls&&at.get(l.cx+","+l.cz);if(b){l._walls=true;walled++;keep.push({x0:b.ox-b.w/2,x1:b.ox+b.w/2,z0:b.oz-b.d/2,z1:b.oz+b.d/2});}}};
     // clear of every lot, the way from every door to its street, and every street
     const clear=(x,z,r,own)=>keep.every(k=>x<k.x0-r||x>k.x1+r||z<k.z0-r||z>k.z1+r)
       &&all.every(l=>{const ax=l.door.x,az=l.door.z,dx=l.laneTarget.x-ax,dz=l.laneTarget.z-az,q=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-ax-dx*q,z-az-dz*q)>1.3+r;})
@@ -178,6 +182,7 @@
         for(const [x,z,n] of [[-16,-20,4],[17,-24,3]]){for(let j=0;j<n;j++)for(let i=0;i<5-j;i++)K.rod("pole",m.x+x+(i-(4-j)/2)*.42,.2+j*.36,m.z+z-2.6,m.x+x+(i-(4-j)/2)*.42,.2+j*.36,m.z+z+2.6,.2,7);K.solid(m.x+x-1.1,m.x+x+1.1,m.z+z-2.7,m.z+z+2.7,0,1.4);}
       }
       if(D.woods&&D.woods.kind==="firSnow")for(const s of lay.lanes){berm(K,s);if(tired()){yield;tired(true);}}
+      walls();
       if(F.streetLife)yield* F.streetLife(K,A,town,lay,(x,z,r)=>clear(x,z,r)&&curb.every(q=>Math.hypot(q.x-x,q.z-z)>q.r+r)&&!(r>=1.2&&(named(x,z,r)||lettered(x,z,r)))&&poles.every(q=>Math.hypot(q.x-x,q.z-z)>r+.4)&&!(D.stack&&Math.hypot(x-x0-D.stack.x,z-z0-D.stack.z)<4+r)&&F.routes.every(([a,b,u,v])=>x<Math.min(a,u)-12-r||x>Math.max(a,u)+12+r||z<Math.min(b,v)-12-r||z>Math.max(b,v)+12+r),tired);
       for(const q of [].concat(D.ghost||[]))ghost(q);
       if(D.bay&&F.harbour)yield* F.harbour(K,A,town,lay,tired);
@@ -187,7 +192,7 @@
       let br=null;if(K.bk.berm||K.bk.bermB)for(const it=F.streetSkinSteps("trodden");;){const q=it.next();if(q.done){br=q.value;break;}if(tired()){yield;tired(true);}}                // (the trodden snow's picture: only where the plough threw some up)
       const own=Object.assign({},F.harbourPaints?.(L),F.streetPaints?.(L),F.kerbPaints?.(L)),snowy=hex=>new THREE.MeshLambertMaterial({color:hex,map:br.map});
       yield* F.finishPaintSteps(K,{...own,pole:L.paint(0x4a3d30),pin:L.paint(0x8f979a),can:L.paint(0x747b7e),wire:L.paint(0x16171a),tinM:L.paint(0x9aa0a2),redM:L.paint(0x9a2f24),...(br?{berm:snowy(0xf0f2f5),bermB:snowy(0xc9c4bb)}:{}),
-        brick:L.paint(0x7a4030),brickDk:L.paint(0x4d2d24),rust:L.paint(0x6e4430),steel:L.paint(0x4c4744),slag:L.paint(0x171615),conc:L.conc(0x7d766b)},{wire:false,ember:false,snow:false,berm:false,bermB:false,paper:false,paperB:false},tired);
+        brick:L.paint(0x7a4030),brickDk:L.paint(0x4d2d24),rust:L.paint(0x6e4430),steel:L.paint(0x4c4744),slag:L.paint(0x171615),conc:L.conc(0x7d766b),...(K.bk.chain?{chain:F.chain()}:{})},{wire:false,chain:false,ember:false,snow:false,berm:false,bermB:false,paper:false,paperB:false},tired);
     };
     const whole=()=>{const it=raise();while(!it.next().done);};
     // the snow the plough threw up: long low banks along both edges of a street,

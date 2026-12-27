@@ -36,17 +36,6 @@
     }
     return ctx.mat[key];
   }
-  // a curved trigger blade whose FRONT face sits at forward fFace, height y
-  function triggerBlade(fFace, y, top) {
-    return [[fFace - 0.009, top], [fFace - 0.001, top], [fFace, y + 0.010], [fFace + 0.001, y],
-      [fFace + 0.004, y - 0.012], [fFace + 0.010, y - 0.020], [fFace + 0.006, y - 0.023],
-      [fFace - 0.004, y - 0.013], [fFace - 0.008, y], [fFace - 0.010, y + 0.012]];
-  }
-  // the firing hand's centre, `t` down the kit grip outline's axis, mid-depth
-  function gripCentre(ff, fy, depth, rake, t) {
-    const s = Math.sin(rake), c = Math.cos(rake);
-    return [0, fy + s * depth / 2 - c * t, -(ff - c * depth / 2 - s * t)];
-  }
 
   CBZ.weaponAppearance.lmg = function (ctx) {
     const { THREE, box, cyl, mat } = ctx;
@@ -72,7 +61,7 @@
     // TRIGGER GUARD + trigger, pistol grip
     K.prof(g, "saw.guard", [[0.090, -0.050], [0.250, -0.050], [0.250, -0.066], [0.232, -0.122], [0.112, -0.122], [0.094, -0.070]],
       0.044, steel, { bevel: 0.003, holes: [[[0.224, -0.064], [0.218, -0.110], [0.124, -0.110], [0.108, -0.066]]] });
-    K.prof(g, "saw.trig", triggerBlade(0.157, -0.084, -0.052), 0.010, mat.black, { bevel: 0.001 });
+    K.prof(g, "saw.trig", K.trigger(0.157, -0.084, -0.052), 0.010, mat.black, { bevel: 0.001 });
     const R = 20 * Math.PI / 180;
     K.prof(g, "saw.grip", K.grip(0.092, -0.050, 0.080, 0.176, R, { swellF: 0.008, swellB: 0.004 }), 0.056, poly, { bevel: 0.005 });
 
@@ -253,7 +242,7 @@
     // well is where the belt enters the feed tray on the receiver's left.
     K.anchors(g, {
       k: 1.58,
-      grip: { pos: gripCentre(0.092, -0.050, 0.080, R, 0.072), rake: R },
+      grip: { pos: K.gripCentre(0.092, -0.050, 0.080, R, 0.072), rake: R },
       trigger: [0, -0.084, -0.158],
       support: { pos: [0, -0.033, -0.520], kind: "guard", len: 0.23 },
       mag: { pos: [-0.012, -0.150, -0.240], well: [-0.043, 0.066, -0.235] },

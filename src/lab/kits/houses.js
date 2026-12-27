@@ -84,6 +84,9 @@ CBZ.lab.kit("houses", {
       const o = over(THREE, b, null); r.over = o.list.length + " solids, lacks " + o.lack.toFixed(1) + ", too much " + o.more.toFixed(1); if (P.dump) r.names = (r.names || "") + " roofs " + JSON.stringify((CBZ.HOUSE_PARTS.palAt(b.ox, b.oz) || {}).roofs) + " far " + (k ? k.hex.toString(16) : "-") + " " + o.list.map(function (q) { return "#" + (q[0] >>> 0).toString(16) + " " + q.slice(1).join(","); }).join(" | ");
       B.push({ type: "house", x: b.ox, z: b.oz, y: 0, w: b.w, d: b.d, h: b.h, st: r.storeys, fh: r.fh || 3.2, style: "house", wall: k ? k.hex : 0xb9ae98, glass: 0x46505a, roof: "gable", uniform: true, over: o.list, paint: o.paint,
         houseMode: brick ? "brick" : "wood", trim: 0xd8d5ce, v: { bay: 3.4, par: o.par, vbits: 32, houseMode: brick ? "brick" : "wood", trim: 0xd8d5ce } });
+      // (its windows as city/metro.js panesOn puts them on a copy)
+      const q = CBZ.facadeOpenings.panes ? CBZ.facadeOpenings.panes(b) : null, f = B[B.length - 1], c = function (v) { return Math.max(0, Math.min(255, Math.round(v * 2.55))); };
+      f.real = true; if (q) { f.v.sides = [q[1], q[3], q[0], q[2]]; f.glass = (c(q[4]) << 16) | (c(q[5]) << 8) | c(q[6]); f.v.door = q[10] >= 0 ? [2, 0, 3, 1][q[10]] : -1; if (q[12] > 2) f.fh = q[12]; }
     }
     // (a shell's copy wears the shell's own colours, a metro house's the metro's: MF_RAW in metro_fabric.js)
     const G = new THREE.Group(); G.position.set(-dx, y - 0.12, P.far === "2" ? -30 : 0); W.scene.add(G);

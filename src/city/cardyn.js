@@ -162,6 +162,8 @@
     couronne: { wf: 0.44, drive: 0.42, rs: 0.52, iz: 0.98, h: 0.44, t: 1.74, mu: 1.13 },   // two turbos a side and all four wheels: it is the weight one feels
     artiglio: { wf: 0.42, drive: 0.24, rs: 0.48, iz: 0.74, h: 0.38, t: 1.74, mu: 1.21 },   // a motor on each front wheel pulls it into the bend
     halcyon:  { wf: 0.52, drive: 0.0, rs: 0.55, iz: 1.18, h: 0.50, t: 1.56 },
+    maratona: { wf: 0.49, drive: 0.0, rs: 0.50, iz: 0.90, h: 0.44, t: 1.44, noAbs: true },   // 1962: a live axle on long arms, discs, no help
+    meridian: { wf: 0.48, drive: 0.0, rs: 0.52, iz: 0.98, h: 0.45, t: 1.68, mu: 1.09 },
     rover:    { wf: 0.53, drive: 0.42, rs: 0.58, iz: 1.10, h: 0.86, t: 1.70 },
     yacht:    { wf: 0.49, drive: 0.0, rs: 0.59, iz: 1.36, h: 0.56, t: 1.76 },              // three tons on a long keel
     mille:    { wf: 0.48, drive: 0.0, rs: 0.50, iz: 0.88, h: 0.46, t: 1.40, noAbs: true },   // 1955: gearbox at the back, swing axles, drums

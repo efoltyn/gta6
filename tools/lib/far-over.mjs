@@ -10,6 +10,7 @@
                                  missing and too much in the worst of its views
      a solid: [colour, x0, x1, z0, z1, y0, y1]                                       a box
               [colour, x0, x1, z0, z1, y0, y1, X0, X1, Z0, Z1]                       its top another rectangle than its foot
+              (and a twelfth: the colour of its two ends, if it is a gable)
               [colour, x, z, r, y0, R, y1, 8]                                        a turned piece, eight sides                       */
 export const stacksOf = (src) => {
   const put = (a, b) => { if (src.split(a).length !== 2) throw new Error("house_parts.js has changed: " + a); src = src.replace(a, b); };
@@ -62,17 +63,59 @@ function shape(z) {
   // the levels it has corners at: how wide it is there
   const L = new Map(); for (const p of P) { const k = Math.round(p[1] * 10); let l = L.get(k); if (!l) L.set(k, l = [p[1], 1e9, -1e9, 1e9, -1e9, 0]); l[1] = Math.min(l[1], p[0]); l[2] = Math.max(l[2], p[0]); l[3] = Math.min(l[3], p[2]); l[4] = Math.max(l[4], p[2]); l[5] = Math.max(l[5], Math.hypot(p[0] - cx, p[2] - cz)); }
   let S = [...L.values()].sort((a, b) => a[0] - b[0]); if (S.length < 2) return [];
+  /* A LEANING BEAM (the diagonals of a braced tower, a strut, a stair's string) has no two corners at one height but those across it: none
+     of its levels has any width. It is cut level at three and seven tenths, and the two cuts are drawn out to its ends. */
+  const thin = (l) => (l[2] - l[1]) * (l[4] - l[3]) < .02; if (S.every(thin)) {
+    const cut = (t) => { const y = y0 + (y1 - y0) * t, R = [1e9, -1e9, 1e9, -1e9]; for (let i = 0; i < z.T.length; i += 9) for (let j = 0; j < 3; j++) { const p = i + j * 3, q = i + (j + 1) % 3 * 3, u = z.T[p + 1], w = z.T[q + 1]; if ((u - y) * (w - y) > 0 || u === w) continue; const k = (y - u) / (w - u), x = z.T[p] + (z.T[q] - z.T[p]) * k, v = z.T[p + 2] + (z.T[q + 2] - z.T[p + 2]) * k; R[0] = Math.min(R[0], x); R[1] = Math.max(R[1], x); R[2] = Math.min(R[2], v); R[3] = Math.max(R[3], v); } return R; };
+    const A = cut(.3), B = cut(.7), even = Math.abs(A[1] - A[0] - B[1] + B[0]) < .1 && Math.abs(A[3] - A[2] - B[3] + B[2]) < .1, at = (t) => A.map((v, i) => v + (B[i] - v) * (t - .3) / .4), lo = at(0), hi = at(1); if (even && A[0] < 1e8 && B[0] < 1e8 && A[1] - A[0] > .05 && A[3] - A[2] > .05) { const q = [z.col, ...lo, y0, y1, ...hi]; q.beam = Math.hypot(x1 - x0, y1 - y0, z1 - z0) > 9; return [q]; }
+  }
   // (levels that lie on the line between their neighbours go)
   for (let go = true; go && S.length > 2;) { go = false; let best = -1, e = .12; for (let i = 1; i < S.length - 1; i++) { const a = S[i - 1], c = S[i + 1], t = (S[i][0] - a[0]) / (c[0] - a[0]); let d = 0; for (let j = 1; j < 6; j++) d = Math.max(d, Math.abs(a[j] + (c[j] - a[j]) * t - S[i][j])); if (d < e || S.length > 7) { if (d < e || best < 0) { e = Math.max(d, e === .12 ? 0 : 0) || d; best = i; } } } if (best > 0) { S.splice(best, 1); go = true; } }
   const out = []; for (let i = 1; i < S.length; i++) { const a = S[i - 1], c = S[i]; out.push(round ? [z.col, cx, cz, a[5], a[0], c[5], c[0], 8] : [z.col, a[1], a[2], a[3], a[4], a[0], c[0], c[1], c[2], c[3], c[4]]); } return out;
 }
+/* A COURSE THAT RUNS ROUND THE ROOF IS NOT A LID ON IT. A cornice or a coping is one piece, hollow, and its hull is a plate as big as the
+   house: from the sides nobody could tell, and from a plane every roof was a white board where the real one is sunk behind its parapet.
+   Such a piece (nothing of it over the middle of the house, seen from above) is four bars, as wide as it has stone to show upward. */
+function hollow(z) {
+  const [x0, x1, z0, z1] = z.B, T = z.T, at = [[.5, .5], [.3, .3], [.7, .3], [.3, .7], [.7, .7]].map(([u, v]) => [x0 + (x1 - x0) * u, z0 + (z1 - z0) * v]); let up = 0;
+  for (let i = 0; i < T.length; i += 9) {
+    const a = (T[i + 3] - T[i]) * (T[i + 8] - T[i + 2]) - (T[i + 6] - T[i]) * (T[i + 5] - T[i + 2]); if (Math.abs(a) < 1e-6) continue; if (a < 0) up -= a / 2;
+    for (const [x, y] of at) { const s = (j, k) => ((T[i + k * 3] - T[i + j * 3]) * (y - T[i + j * 3 + 2]) - (x - T[i + j * 3]) * (T[i + k * 3 + 2] - T[i + j * 3 + 2])) * Math.sign(a); if (s(0, 1) >= 0 && s(1, 2) >= 0 && s(2, 0) >= 0) return 0; }
+  }
+  const p = (x1 - x0) + (z1 - z0); return Math.max(.12, Math.min(1.6, up / (2 * p) || .3));
+}
+function bars(s, t) { const [c, a, b, d, e, y0, y1] = s; return [[c, a, b, d, d + t, y0, y1], [c, a, b, e - t, e, y0, y1], [c, a, a + t, d + t, e - t, y0, y1], [c, b - t, b, d + t, e - t, y0, y1]].map((q) => { q.bar = true; return q; }); }
+/* THE END OF A GABLE IS WALL, NOT ROOF: a solid that rises to a ridge gets the colour that shows most in its two ends (a white pediment under
+   a slate roof was slate too). Null: it has no ridge. */
+function gableEnd(s, Z) {
+  const [, x0, x1, z0, z1, y0, y1, X0, X1, Z0, Z1] = s, wx = x1 - x0, wz = z1 - z0, h = y1 - y0; if (h < .8) return null;
+  const a = X1 - X0 < wx * .2 && Z1 - Z0 > wz * .8 ? 2 : Z1 - Z0 < wz * .2 && X1 - X0 > wx * .8 ? 0 : -1; if (a < 0) return null;
+  const lo = a ? z0 : x0, hi = a ? z1 : x1, o = a ? 0 : 2, c = a ? (x0 + x1) / 2 : (z0 + z1) / 2, half = (a ? wx : wz) / 2, sum = new Map();
+  for (const z of Z) for (let i = 0; i < z.T.length; i += 9) {
+    const T = z.T, m = (j) => (T[i + j] + T[i + 3 + j] + T[i + 6 + j]) / 3, at = m(a), y = m(1); if (Math.min(at - lo, hi - at) > 1.4 || y < y0 + h * .08 || Math.abs(m(o) - c) > half * (1 - (y - y0) / h) * .92) continue;
+    const e = [0, 1, 2].map((j) => T[i + 3 + j] - T[i + j]), f = [0, 1, 2].map((j) => T[i + 6 + j] - T[i + j]), n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], l = Math.hypot(...n); if (Math.abs(n[a]) < l * .9 || (n[a] > 0) !== (hi - at < at - lo)) continue;
+    sum.set(z.col, (sum.get(z.col) || 0) + l / 2);
+  }
+  let best = null, m = half * h * .3; sum.forEach((v, k) => { if (v > m) { m = v; best = k; } }); return best;
+}
 export function over(THREE, b, stacks, { top = null, least = .9, skip = null, most = 24 + Math.round(b.h / 2) } = {}) {
   // (a parapet all the way round, or none: the one that puts nothing on the roof that is not there)
   if (top == null) { const o = (t) => over(THREE, b, stacks, { top: t, least, skip, most }), P = b.parapetH || 0, A = o(b.h + P); if (A.more < 1 || !P) return A; const B = o(b.h + .1); return B.more + B.lack < A.more + A.lack ? B : A; }
-  const Z = pieces(THREE, b, skip), key = (B) => B.map((v) => Math.round(v * 20)).join(), courses = new Set(), C = [];
+  const Z = pieces(THREE, b, skip), key = (B) => B.map((v) => Math.round(v * 20)).join(), courses = new Set(), C = [], paint = new Map(Z.map((z) => [key(z.B), z.col]));
+  const within = (B, e) => B[0] > -b.w / 2 - e && B[1] < b.w / 2 + e && B[2] > -b.d / 2 - e && B[3] < b.d / 2 + e && B[5] < top + .1;
+  // (a pierced sheet on a wall, all frames and grilles: its hull is a board nailed over the windows)
+  const sheet = (z) => { const B = z.B, a = B[1] - B[0] < B[3] - B[2] ? 0 : 2, w = a ? B[1] - B[0] : B[3] - B[2], h = B[5] - B[4]; if (z.corners.size <= 8 || w * h < 3 || !within(B, .7) || (a ? B[3] - B[2] : B[1] - B[0]) > 1) return false;
+    let A = 0; for (let i = 0; i < z.T.length; i += 9) { const T = z.T, e = 2 - a; A += Math.abs((T[i + 3 + e] - T[i + e]) * (T[i + 7] - T[i + 1]) - (T[i + 6 + e] - T[i + e]) * (T[i + 4] - T[i + 1])) / 2; } return A / 2 < w * h * .7; };
   for (const { S, base, step, top: t } of stacks || []) {
     const at = (y) => { const L = S.filter((q) => q[4] < y && q[5] > y && q[5] - q[4] < step * 1.3); return L.length ? [Math.min(...L.map((q) => q[0])), Math.max(...L.map((q) => q[1])), Math.min(...L.map((q) => q[2])), Math.max(...L.map((q) => q[3])), L[0][6]] : null; }, lo = at(base + step * .5), hi = at(t - step * .5); if (!lo || !hi) continue;
-    for (const q of S) courses.add(key(q.slice(0, 6))); C.push([lo[4], lo[0], lo[1], lo[2], lo[3], base, t, hi[0], hi[1], hi[2], hi[3]]);
+    // (of the colour they have, not the one that was asked for: a kit's boxes are darkened on their way to the wall, and every tiled roof stood
+    // pale grey from afar and slate from near)
+    // (and each course throws a line of shade on the next: seven tenths of it, measured in the picture)
+    let n = 0; const mix = [0, 0, 0]; for (const q of S) { const k = key(q.slice(0, 6)), c = paint.get(k); courses.add(k); if (c == null || q[6] !== lo[4]) continue; n++; for (let i = 0; i < 3; i++) mix[i] += c >> 16 - i * 8 & 255; }
+    const own = n ? mix.reduce((a, v) => a * 256 + Math.round(v / n * .72), 0) : lo[4]; if (!n && process.env.LOUD) console.log("courses without their colour at " + Math.round(b.ox) + "," + Math.round(b.oz));
+    // (a storey's siding is laid in courses too, and as one plate it covered the windows it goes round)
+    if (within([Math.min(lo[0], hi[0]), Math.max(lo[1], hi[1]), Math.min(lo[2], hi[2]), Math.max(lo[3], hi[3]), base, t], .15)) continue;
+    C.push([own, lo[0], lo[1], lo[2], lo[3], base, t, hi[0], hi[1], hi[2], hi[3]]);
   }
   // (a house of city/facades/house_parts.js says what its roofs are)
   const own = new Set(), CB = globalThis.CBZ, said = CB && CB.HOUSE_PARTS && CB.HOUSE_PARTS.palAt(b.ox, b.oz); for (const r of said && said.roofs || []) { const s = [grade(said, r[0]), ...r.slice(1)]; C.push(s); own.add(s); }
@@ -80,13 +123,17 @@ export function over(THREE, b, stacks, { top = null, least = .9, skip = null, mo
   const E = new Look(r * 1.45 + 1, h + 2), body = solid([0, -b.w / 2, b.w / 2, -b.d / 2, b.d / 2, 0, top]), real = E.blank(), far = E.blank();
   // (its glass hangs in the pools of its street, not on it: the body is filled)
   E.draw(solid([0, -b.w / 2 + .1, b.w / 2 - .1, -b.d / 2 + .1, b.d / 2 - .1, 0, b.h - .05]), real); for (const z of Z) E.draw(z.T, real); E.draw(body, far);
-  for (const z of Z) { const B = z.B, s = [B[1] - B[0], B[3] - B[2], B[5] - B[4]].sort((a, c) => a - c); if (s[1] < .3 || s[2] < .6 || courses.has(key(B))) continue; if (B[0] > -b.w / 2 - .15 && B[1] < b.w / 2 + .15 && B[2] > -b.d / 2 - .15 && B[3] < b.d / 2 + .15 && B[5] < top + .1) continue; C.push(...shape(z)); }
+  for (const z of Z) { const B = z.B, s = [B[1] - B[0], B[3] - B[2], B[5] - B[4]].sort((a, c) => a - c); if (s[1] < .3 || s[2] < .6 || courses.has(key(B))) continue; if (within(B, .15) || sheet(z)) continue; const S = shape(z).filter((q) => q.length === 8 || q.length > 7 && Math.max(...[7, 8, 9, 10].map((i) => Math.abs(q[i] - q[i - 6]))) > .1 || !within(q.slice(1, 7), .15)), wide = B[1] - B[0] > b.w * .6 && B[3] - B[2] > b.d * .6, t = wide && B[5] > b.h - .1 ? hollow(z) : 0;
+    // (and what ends level with the roof lies under it, not in it)
+    if (!t && wide) for (const q of S) if (Math.abs(q[6] - b.h) < .1 && q.length !== 8) q[6] = Math.max(q[5] + .02, b.h - .1);
+    C.push(...(t ? S.flatMap((q) => bars(q, t)) : S)); }
   const size = (s) => { const T = solid(s); let m = 0; for (let i = 0; i < T.length; i += 9) m = Math.max(m, Math.hypot(T[i] - T[i + 6], T[i + 1] - T[i + 7], T[i + 2] - T[i + 8])); return m; }, L = [];
-  const Q = C.map((s) => [size(s), solid(s), s]).sort((a, c) => own.has(c[2]) - own.has(a[2]) || c[0] - a[0]);
-  for (const lim of [least * 3, least]) for (const c of Q) { if (c.in || c.out || L.length >= most) continue; const n = E.draw(c[1], far, true); if (Math.max(...n) < lim) continue;
-    if (c.out == null && !own.has(c[2])) { const M = E.blank(); E.draw(c[1], M); if (E.miss(M, real) > 1) { c.out = true; continue; } }      // (a hull round something hollow)
+  const Q = C.map((s) => [size(s), solid(s), s]).sort((a, c) => own.has(c[2]) - own.has(a[2]) || c[0] - a[0]);      // (own: roofs the house says are its own, first)
+  for (const lim of [least * 3, least]) for (const c of Q) { if (c.in || c.out || L.length >= most) continue; const n = E.draw(c[1], far, true); if (Math.max(...n) < lim && !c[2].beam) continue;      // (a great brace lies on the wall and changes no outline; the tower is known by it)
+    if (!own.has(c[2]) && (c[2].length > 7 || !c[2].beam) && c.out == null) { const M = E.blank(); E.draw(c[1], M); if (E.miss(M, real) > 1) { c.out = true; continue; } }      // (a hull round something hollow)
     c.in = true; E.draw(c[1], far); L.push(c[2]); }
-  return { list: L.map((s) => s.map((v, i) => i === 0 || s.length === 8 && i === 7 ? v : Math.round(v * 20) / 20)), lack: E.miss(real, far), more: E.miss(far, real), paint: said ? paintOf(said, top) : null, par: Math.round((top - b.h) * 20) / 20 };
+  for (const s of L) if (s.length === 11) { const e = gableEnd(s, Z); if (e != null && e !== s[0]) s.push(e); }
+  return { list: L.map((s) => s.map((v, i) => i === 0 || i === 11 || s.length === 8 && i === 7 ? v : Math.round(v * 20) / 20)), lack: E.miss(real, far), more: E.miss(far, real), paint: said ? paintOf(said, top) : null, par: Math.round((top - b.h) * 20) / 20 };
 }
 /* the paint of a house of city/facades/: [its garage's walls, its garage's roof (-1: flat), wall colour, up to this height, the next above it, ...] */
 const grade = (p, h) => p.own || !globalThis.CBZ.cityGradeHex ? h : globalThis.CBZ.cityGradeHex(h);      // (an estate's paint goes to the lights as it is)
@@ -95,8 +142,9 @@ function paintOf(p, top) {
   if (!L.length) { if (p.body == null) return null; L.push([p.body, top]); } L[L.length - 1][1] = top;
   return [grade(p, p.body != null ? p.body : L[0][0]), p.flat || p.roof == null ? -1 : grade(p, p.roof), ...L.flatMap(([c, y]) => [grade(p, c), Math.round(y * 20) / 20])];
 }
-// a line of the table: how wide, deep and high it is (city/metro.js uses it for that building and no other), its parapet, its solids
-export const row = (THREE, b, stacks) => { const o = over(THREE, b, stacks), t = (v) => Math.round(v * 20) / 20; return { o, row: [t(b.w), t(b.d), t(b.h), o.par, o.list, ...(o.paint ? [o.paint] : [])] }; };
+// a line of the table: how wide, deep and high it is (city/metro.js uses it for that building and no other), its parapet, its solids, its panes
+// (city/facade_openings.js FO.panes), its paint; 0 where it has none of one, and left off at the end
+export const row = (THREE, b, stacks, panes) => { const o = over(THREE, b, stacks), t = (v) => Math.round(v * 20) / 20; return { o, row: [t(b.w), t(b.d), t(b.h), o.par, o.list, ...(o.paint ? [panes || 0, o.paint] : panes ? [panes] : [])] }; };
 /* THE REST OF AN OUTLINE: G (about the origin) has pieces; what of them the triangles in `have` do not cover, seen from outside, the biggest
    first: [{ p: 9 numbers, c: colour }]. A piece of few triangles as it is, else its hull. near(x, z): where it matters. */
 export function rest(THREE, G, have, near, { least = 1.6, skip = null, ox = 0, oz = 0 } = {}) {

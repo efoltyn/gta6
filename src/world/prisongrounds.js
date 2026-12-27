@@ -133,7 +133,10 @@
   fence({ x0: VG.x1 + 2, z0: FZN, x1: FX, z1: FZN, h: 4.2 });
   // the south runs stop at the two spine sally ports (world/corridors.js, ±50)
   fence({ x0: -FX, z0: FZS, x1: -60.5, z1: FZS, h: 4.2, gates: [{ at: 40, w: 4, open: false, sign: SZ_SIGN }] });
-  fence({ x0: 60.5, z0: FZS, x1: FX, z1: FZS, h: 4.2, gates: [{ at: 40, w: 4, open: false, sign: SZ_SIGN }] });
+  // (the visitation hall, world/prisonwings.js x 62..110 z 104..126, stands across this line: its own walls are the line there.
+  // The fence ran in through one end wall and out at the other, razor wire and all, down the middle of the room.)
+  fence({ x0: 60.5, z0: FZS, x1: 62, z1: FZS, h: 4.2 });
+  fence({ x0: 110, z0: FZS, x1: FX, z1: FZS, h: 4.2, gates: [{ at: 3.75, w: 4, open: false, sign: SZ_SIGN }] });
   // masts on the road, aimed into the compound
   for (const z of [-95, -50, -5, 40, 85]) { mast(-(OUT.x1 - 1.6), z, 18, { x: 1, z: 0 }); mast(OUT.x1 - 1.6, z, 18, { x: -1, z: 0 }); }
   for (const x of [-85, -40, 0, 40]) mast(x, OUT.z0 + 1.6, 18, { x: 0, z: 1 });

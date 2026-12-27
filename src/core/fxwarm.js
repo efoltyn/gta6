@@ -1572,7 +1572,11 @@
         mp.environment = prevEnv;
         mp.envMap = prevEnvMap;
         mp.envMapRotation = prevEnvRot;
-        mp.lightsStateVersion = prevLightsV;
+        /* WHOSE LIGHTS HE HANGS ON goes with the number, or not at all. A program that was in the cache already gets no table of its
+           own: compile() has just hung the stand-in's lights, which have no direction, into the one he is drawn with. The old number
+           back on top of that said nothing had happened, and the whole land lay without sun until the next lamp was lit (a plane over
+           Port Dawn, day turned to dusk at 450 m). No number: his next draw hangs him on the right ones, and compiles nothing. */
+        mp.lightsStateVersion = mp.uniforms === prevUnif && prevUnif !== undefined ? -1 : prevLightsV;
       }
     }
   }

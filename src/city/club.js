@@ -1018,6 +1018,7 @@
       if (ROOM.group.parent) ROOM.group.parent.remove(ROOM.group);
       ROOM.group.traverse(function (o) {
         if (!o.isMesh) return;
+        if (o._piece && o.isInstancedMesh) o.dispose();
         if (o.geometry && !o.geometry._shared && !seenGeo.has(o.geometry)) {
           seenGeo.add(o.geometry);
           try { o.geometry.dispose(); } catch (e) {}
@@ -1223,7 +1224,7 @@
     // (lat, depth-from-door-wall) → world
     const W = function (lat, dep) { return { x: ox + tx * lat + inx * (dep - halfIn), z: oz + tz * lat + inz * (dep - halfIn) }; };
     const yawFace = function (dLat, dDep) { return Math.atan2(tx * dLat + inx * dDep, tz * dLat + inz * dDep); };
-    const k = KIT.create();
+    const k = KIT.create({ seen: true });            // (the colours are the ones meant, as the room round it)
     const at = function (lat, dep, dLat, dDep) { const p = W(lat, dep); k.frame(p.x, FF, p.z, yawFace(dLat, dDep)); return p; };
     const Tf = halfTan - wt, back = 2 * halfIn - wt;
     const occ = [];
@@ -1420,39 +1421,32 @@
           const heads = [[-1, 0], [1, 0], [0, -1], [0, 1]];
           const yb = tY - tw / 2;
           const phone = isPhone();
-          const yokeH = lowCeil ? 0.16 : 0.22;
           const headH = lowCeil ? 0.19 : 0.24;
           const panDrop = lowCeil ? 0.055 : 0.065;
           const tiltDrop = lowCeil ? 0.135 : 0.175;
-          const lensY = -(headH / 2 + 0.004);
+          const lensY = -(headH / 2 - 0.012);                               // the lens sits just inside the barrel's mouth
           const apexY = yb - panDrop - tiltDrop + lensY;
-          const yokeGeo = trackGeo(new THREE.BoxGeometry(0.03, yokeH, 0.08));
-          const headGeo = trackGeo(new THREE.CylinderGeometry(0.08, 0.095, headH, 10));
-          const lensGeo = trackGeo(new THREE.CylinderGeometry(0.064, 0.064, 0.014, 10));
+          const lensGeo = trackGeo(new THREE.CylinderGeometry(0.074, 0.074, 0.01, phone ? 12 : 22));
           const beamR = Math.min(lowCeil ? 0.56 : 0.70, dfH * 0.32);
           const beamLen = Math.min(2.5, Math.max(0.95, (apexY - 0.24 - beamR * 0.62) / 0.97));
           const beamGeo = trackGeo(new THREE.ConeGeometry(beamR, beamLen, 12, 1, true));
           beamGeo.translate(0, -beamLen / 2, 0);                            // apex at 0, flares down -Y
-          const headBodyMat = trackMat(new THREE.MeshPhongMaterial({ color: 0x1a1b1e, specular: 0x444444, shininess: 40 }));
+          const KIT = CBZ.officeKit;
 
           for (let i = 0; i < heads.length; i++) {
             const h = heads[i], hx = h[0] * tH, hz = h[1] * tH;
-            k.box(hx, yb - 0.03, hz, 0.22, 0.05, 0.18, 0x1a1b1e, "gloss");  // static ceiling mount
+            k.pill(hx, yb - 0.032, hz, 0.24, 0.2, 0.06, 0x1a1b1e, "gloss", -Math.PI / 2, 3, 0.02);   // its base, clamped under the truss
             const panPivot = new THREE.Group();
             panPivot.name = "velvet-head-pan-" + i;
             panPivot.position.set(hx, yb - panDrop, hz);
             const basePan = Math.atan2(-hx, -hz);                           // local +Z aims toward center
             panPivot.rotation.y = basePan;
-            for (const e of [-1, 1]) {
-              const arm = new THREE.Mesh(yokeGeo, headBodyMat);
-              arm.position.set(e * 0.10, -yokeH / 2, 0);
-              panPivot.add(arm);
-            }
+            KIT.put(panPivot, "headyoke", 0, 0, 0, 0, { h: tiltDrop });
             const tiltPivot = new THREE.Group();
             tiltPivot.position.set(0, -tiltDrop, 0);
             tiltPivot.rotation.x = -0.52;                                   // tilt inward onto floor
             panPivot.add(tiltPivot);
-            tiltPivot.add(new THREE.Mesh(headGeo, headBodyMat));
+            KIT.put(tiltPivot, "headlamp", 0, 0, 0, 0, { h: headH });
             const lensMat = trackMat(new THREE.MeshBasicMaterial({ color: CLUB_HEAD_COLS[i] }));
             const lensMesh = new THREE.Mesh(lensGeo, lensMat);
             lensMesh.position.set(0, lensY, 0);
@@ -1477,11 +1471,10 @@
           const ballY = lowCeil ? Math.min(tY - 0.16, HROOM - ballR - 0.14) : (tY - 0.46);
           const chainTop = HROOM, chainBot = Math.min(chainTop - 0.04, ballY + ballR * 0.9);
           k.cyl(0, (chainTop + chainBot) / 2, 0, 0.004, 0.004, Math.max(0.04, chainTop - chainBot), 0x9aa0a6, "metal", 0, 0, 0, 4);
-          const ballGeo = trackGeo(new THREE.IcosahedronGeometry(ballR, 2));
-          ballGeo.computeVertexNormals();
+          const ballGeo = trackGeo(KIT.mirrorball(ballR));
           const ballMat = trackMat(new THREE.MeshPhongMaterial({
             color: 0xe6ecf4, specular: 0xffffff, shininess: 140,
-            emissive: 0x2a1444, emissiveIntensity: 0.45, flatShading: true,
+            emissive: 0x2a1444, emissiveIntensity: 0.45, vertexColors: true,
           }));
           const ballMesh = new THREE.Mesh(ballGeo, ballMat);
           ballMesh.name = "velvet-mirror-ball";
@@ -1538,40 +1531,18 @@
     if (free(djLat - 0.75, djLat + 0.75, djDep - 1.6, djDep + 1.6)) {
       take(djLat - 0.75, djLat + 0.75, djDep - 1.6, djDep + 1.6);
       stampKeepClear(djLat - 0.75, djLat + 0.75, djDep - 1.6, djDep + 1.6);
-      at(djLat, djDep, -s, 0);                                               // faces the floor
-      k.box(0, 0.15, 0, 2.0, 0.3, 1.4, 0x141416, "gloss");                    // riser
-      k.box(0, 0.62, 0.36, 1.9, 0.64, 0.08, 0x1c1c20, "gloss");              // fascia
-      k.box(0, 0.36, 0.405, 1.86, 0.012, 0.008, 0x8a4fff, "glow");            // LED strip in the fascia reveal
-      k.box(0, 0.96, 0.2, 1.9, 0.04, 0.46, 0x222226, "gloss");               // desk
-      for (const e of [-0.52, 0.52]) {                                        // two decks
-        k.box(e, 1.0, 0.18, 0.34, 0.05, 0.4, 0x151517, "gloss");
-        k.cyl(e, 1.03, 0.22, 0.11, 0.11, 0.012, 0x3a3c40, "metal", 0, 0, 0, 20);
-        k.torus(e, 1.037, 0.22, 0.11, 0.004, 0x39d0ff, "glow", Math.PI / 2, 0, 0, null, 20);
-        k.box(e, 1.03, 0.04, 0.12, 0.004, 0.07, 0x2e4a66, "glow");           // deck screen
-      }
-      k.box(0, 1.01, 0.18, 0.3, 0.07, 0.38, 0x151517, "gloss");              // mixer
-      for (let i = 0; i < 4; i++) k.box(-0.1 + i * 0.066, 1.05, 0.26, 0.01, 0.012, 0.07, 0xc9ced4, "metal");   // faders
-      k.box(0, 1.1, -0.02, 0.26, 0.2, 0.03, 0x2a2c30, "metal", -0.3);        // laptop stand + lid
-      k.box(0, 1.1, -0.005, 0.24, 0.16, 0.004, 0x3a5a7a, "glow", -0.3);
-      for (const e of [-0.85, 0.85]) {                                        // monitor speakers on the desk ends
-        k.box(e, 1.16, 0.1, 0.18, 0.28, 0.2, 0x151517, "gloss");
-        k.cyl(e, 1.12, 0.205, 0.06, 0.06, 0.01, 0x2a2c30, "metal", Math.PI / 2, 0, 0, 12);
-      }
+      const booth = W(djLat, djDep), djYaw = yawFace(-s, 0);                 // faces the floor
+      CBZ.officeKit.put(fixtureGroup, "djbooth", booth.x, FF, booth.z, djYaw);
       // Collide the front console/fascia so players cannot walk through the decks,
       // leaving clean standing space behind the mixer on the 0.30 m riser for the DJ.
-      collide(djLat - s * 0.45, djLat + s * 0.08, djDep - 0.98, djDep + 0.98, 1.1);
+      collide(djLat - s * 0.45, djLat + s * 0.08, djDep - 0.98, djDep + 0.98, 1.35);
       const djStand = W(djLat + s * 0.38, djDep);
-      djInfo = { x: djStand.x, z: djStand.z, face: yawFace(-s, 0), floorY: FF + 0.30 };
+      djInfo = { x: djStand.x, z: djStand.z, face: djYaw, floorY: FF + 0.30 };
       ROOM.djPos = djStand;
       ROOM.djFace = djInfo.face;
       for (const e of [-1.35, 1.35]) {                                       // PA stacks either side of the riser
         const sub = W(djLat, djDep + e);
-        k.frame(sub.x, FF, sub.z, yawFace(-s, 0));
-        k.box(0, 0.3, 0, 0.6, 0.6, 0.6, 0x141416, "gloss");
-        k.cyl(0, 0.3, 0.301, 0.22, 0.22, 0.01, 0x2a2c30, "metal", Math.PI / 2, 0, 0, 18);
-        k.box(0, 1.05, 0, 0.44, 0.9, 0.44, 0x141416, "gloss");
-        for (const y of [0.8, 1.2]) k.cyl(0, y, 0.221, 0.13, 0.13, 0.01, 0x2a2c30, "metal", Math.PI / 2, 0, 0, 16);
-        k.box(0, 1.42, 0.221, 0.2, 0.08, 0.01, 0x2a2c30, "metal");
+        CBZ.officeKit.put(fixtureGroup, "pastack", sub.x, FF, sub.z, djYaw);
         collide(djLat - 0.3, djLat + 0.3, djDep + e - 0.3, djDep + e + 0.3, 1.5);
       }
     }
@@ -1582,22 +1553,10 @@
       if (!free(vs * (Tf - 0.02), vs * (Tf - 1.9), d - 1.0, d + 1.0)) continue;
       take(vs * (Tf - 0.02), vs * (Tf - 1.9), d - 1.0, d + 1.0);
       stampKeepClear(vs * (Tf - 0.02), vs * (Tf - 1.9), d - 1.0, d + 1.0);
-      at(bLat, d, -vs, 0);                                                  // faces the room
-      k.box(0, 0.19, 0, 1.9, 0.38, 0.62, 0x1c1418);                          // plinth
-      k.box(0, 0.41, 0.03, 1.86, 0.06, 0.58, 0x6a1622);                      // seat cushion (top 0.44)
-      k.box(0, 0.72, -0.26, 1.9, 0.62, 0.14, 0x5a121c);                       // tall back
-      for (let i = 0; i < 6; i++) for (let r = 0; r < 2; r++)                // buttoned tufting
-        k.box(-0.8 + i * 0.32, 0.6 + r * 0.22, -0.188, 0.022, 0.022, 0.006, 0x3a0a12, "solid", 0, 0, 0.785);
-      k.box(0, 1.05, -0.26, 1.96, 0.04, 0.18, 0xb08a4a, "metal");            // brass capping
-      for (const e of [-1, 1]) k.box(e * 0.97, 0.34, 0, 0.06, 0.68, 0.62, 0x1c1418);   // end arms
+      const bq = W(bLat, d), bt = W(bLat - vs * 0.75, d);                    // faces the room, its table in front
+      CBZ.officeKit.put(fixtureGroup, "banquette", bq.x, FF, bq.z, yawFace(-vs, 0));
+      CBZ.officeKit.put(fixtureGroup, "servicetable", bt.x, FF, bt.z, yawFace(-vs, 0));
       for (const e of [-0.45, 0.45]) seat(bLat - vs * 0.03, d + e, -vs, 0, "booth", 0.44);
-      // the round table in front: pedestal, disc top, ice bucket + a bottle
-      k.cyl(0, 0.02, 0.75, 0.22, 0.24, 0.04, 0x1a1a1c, "metal", 0, 0, 0, 16);
-      k.cyl(0, 0.3, 0.75, 0.035, 0.035, 0.56, 0xb08a4a, "metal", 0, 0, 0, 10);
-      k.cyl(0, 0.6, 0.75, 0.36, 0.36, 0.03, 0x121214, "gloss", 0, 0, 0, 22);
-      k.cyl(0.08, 0.7, 0.72, 0.09, 0.07, 0.17, 0xc9ced4, "metal", 0, 0, 0, 14);
-      k.cyl(0.08, 0.78, 0.72, 0.03, 0.035, 0.26, 0x1f4a2a, "gloss", 0.18, 0, 0, 8);
-      for (const e of [-0.14, -0.22]) k.cyl(e, 0.66, 0.84, 0.03, 0.022, 0.1, 0xdcecf2, "glass", 0, 0, 0, 8);
       collide(bLat - vs * 0.5, bLat - vs * 1.0, d - 0.25, d + 0.25, 0.62);
     }
 
@@ -1622,15 +1581,12 @@
       const hl = e * Math.min(Tf - 1.2, 2.6), hd = 3.0;
       if (!free(hl - 0.45, hl + 0.45, hd - 0.45, hd + 0.45)) continue;
       take(hl - 0.45, hl + 0.45, hd - 0.45, hd + 0.45);
-      at(hl, hd, 0, -1);
-      k.cyl(0, 0.015, 0, 0.24, 0.26, 0.03, 0x1a1a1c, "metal", 0, 0, 0, 16);
-      k.cyl(0, 0.53, 0, 0.03, 0.03, 1.0, 0xc9ced4, "metal", 0, 0, 0, 10);
-      k.cyl(0, 1.05, 0, 0.32, 0.32, 0.03, 0x121214, "gloss", 0, 0, 0, 20);
-      k.cyl(0.08, 1.12, 0.05, 0.03, 0.022, 0.11, 0xdcecf2, "glass", 0, 0, 0, 8);
+      const ht = W(hl, hd); CBZ.officeKit.put(fixtureGroup, "hightop", ht.x, FF, ht.z, yawFace(0, -1));
       collide(hl - 0.25, hl + 0.25, hd - 0.25, hd + 0.25, 1.07);
     }
 
     k.build(fixtureGroup);
+    if (CBZ.officeKit.gather) CBZ.officeKit.gather(fixtureGroup);
     root.add(group);
     ROOM.group = group;
     ROOM.fixtureGroup = fixtureGroup;

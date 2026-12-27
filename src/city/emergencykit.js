@@ -143,11 +143,24 @@
   }
   // a wheel-well liner: an open half drum over the tyre, inside the body side
   function wellLiner(root, x, y, z, r, depth) {
-    put(root, cylGeo(r, r, depth, 18, true, -Math.PI / 2, Math.PI), M.well(), x, y, z, 0, 0, Math.PI / 2);
+    put(root, cylGeo(r, r, depth, 18, true, 0, Math.PI), M.well(), x, y, z, 0, 0, Math.PI / 2);
   }
   // a fender crown: half a torus hugging the well opening on the skin
-  function fenderCrown(root, mat, x, y, z, R, tube) {
-    put(root, torusGeo(R, tube, Math.PI), mat, x, y, z, 0, Math.PI / 2, 0);
+  function fenderCrown(root, mat, x, y, z, R, tube, yLow) {
+    const a = yLow == null ? 0 : Math.asin((yLow - y) / R);            // (yLow: where the panel it is bolted to ends)
+    put(root, torusGeo(R, tube, Math.PI - 2 * a), mat, x, y, z, 0, Math.PI / 2, a);
+  }
+  // a box body's opening over a wheel: the skin's own arch in the gap between two skirts, and its crown
+  function boxArch(root, paint, metal, s, hw, w, z) {      // w: { r wheel centre height, R arch, half the gap, y0 y1 the skirt }
+    const g = cached("arch|" + k3([w.r, w.R, w.half, w.y0, w.y1]), function () {
+      const a = Math.asin((w.y0 - w.r) / w.R), sh = new THREE.Shape(), c = Math.min(w.half, w.R * Math.cos(a));
+      sh.moveTo(-w.half, w.y1); sh.lineTo(-w.half, w.y0); if (c < w.half - 1e-4) sh.lineTo(-c, w.y0);
+      for (let i = 1; i < 24; i++) { const t = Math.PI - a - (Math.PI - 2 * a) * i / 24; sh.lineTo(Math.max(-w.half, Math.min(w.half, w.R * Math.cos(t))), w.r + w.R * Math.sin(t)); }
+      if (c < w.half - 1e-4) sh.lineTo(c, w.y0); sh.lineTo(w.half, w.y0); sh.lineTo(w.half, w.y1);
+      return new THREE.ShapeGeometry(sh);
+    });
+    put(root, g, paint, s * hw, 0, z, 0, s * Math.PI / 2, 0);
+    fenderCrown(root, metal, s * (hw + 0.004), w.r, z, w.R, 0.022, w.y0);
   }
 
   function mergeGeos(items) {
@@ -848,8 +861,8 @@
     RB(root, paint, -hw, hw, A.mBot, A.mFloor, wf, mf, 0.03);
     RB(root, paint, -hw, hw, A.mBot, A.mFloor, mb, wb, 0.03);
     sides(function (s) {
-      BX(root, M.well(), s * (hw - 0.30), s * hw, wTop - 0.02, wTop, wb, wf);          // well ceiling liner
-      fenderCrown(root, M.alu(), s * (hw + 0.004), A.R, zR, 0.66, 0.03);
+      BX(root, M.well(), s * (hw - 0.30), s * (hw - 0.01), wTop - 0.02, wTop, wb, wf);          // well ceiling liner
+      boxArch(root, paint, M.alu(), s, hw, { r: A.R, R: 0.545, half: 0.645, y0: A.mBot, y1: A.mFloor - 0.018 }, zR);
     });
     // floor slab, side walls, roof, front wall
     BX(root, M.vinyl(), -hw + t, hw - t, A.mFloor - 0.04, A.mFloor, mb + t, mf - t);
@@ -986,7 +999,6 @@
     ctx.tailX = (hw + dX) / 2; ctx.tailW = hw - dX - 0.10;
     ctx.tailY = 1.30; ctx.tailTopY = 1.95;
     ctx.rearPlateY = 0.80;
-    ctx.rearFlat = true;
     root.userData.partCtx = ctx;
     return root;
   }
@@ -1138,12 +1150,12 @@
       root.add(g);
     })();
     sides(function (s) {
-      BX(root, M.well(), s * (hw - 0.40), s * hw, wTop - 0.02, wTop + 0.001, wb, wf);
-      fenderCrown(root, chrome, s * (hw + 0.004), F.R, zR, 0.68, 0.03);
+      BX(root, M.well(), s * (hw - 0.40), s * (hw - 0.01), wTop - 0.02, wTop + 0.001, wb, wf);
+      boxArch(root, paint, chrome, s, hw, { r: F.R, R: 0.655, half: 0.665, y0: F.bodyBot, y1: wTop }, zR);
       // hose-bed walls up to the top line
       RB(root, paint, s * (hw - 0.05), s * hw, F.bodyTop - 0.02, F.bodyTop + 0.20, F.bodyB, F.bodyF, 0.012);
       // the chrome rub rail and the reflective stripe
-      BX(root, chrome, s * hw, s * (hw + 0.022), 0.56, 0.61, F.bodyB + 0.02, F.bodyF - 0.02);
+      [[F.bodyB + 0.02, wb], [wf, F.bodyF - 0.02]].forEach((q) => BX(root, chrome, s * hw, s * (hw + 0.022), 0.56, 0.61, q[0], q[1]));      // (it stops at the wheel)
       flatDecal(root, D.fireStripe(), F.bodyF - F.bodyB - 0.04, stripeY1 - stripeY0, s * (hw + 0.026), (stripeY0 + stripeY1) / 2, (F.bodyF + F.bodyB) / 2, s > 0 ? "+x" : "-x");
       // THE PUMP PANEL (both sides): stainless, gauges, discharges, the intake
       const pz0 = 0.75, pz1 = F.bodyF - 0.02, pzm = (pz0 + pz1) / 2;
@@ -1443,7 +1455,7 @@
     sides(function (s) { RB(bar, M.dimA(), s * 0.09, s * 0.59, 2.13, 2.205, zc - 0.215, zc - 0.065, 0.02); }); root.add(bar);
     const rim = parts() ? parts().rimStyleFor("ambulance") : "steel"; wheelsAt(root, A.R, A.WW, S.trackHalf, zF, rim, 0.56, 0); wheelsAt(root, A.R, A.WW, S.trackHalf, zR, rim, 0.56, A.WW + 0.02);
     root.userData.vehicleDims = { width: A.bedW + 0.04, length: A.L, height: 2.2, wheelbase: A.WB };
-    const ctx = K.loftCtx("towtruck", S, B, Object.assign({ W: A.W, L: A.L }, A), paint); ctx.rz = null; ctx.rearZ = zT + 0.68; ctx.tailX = 0.86; ctx.tailW = 0.10; ctx.tailY = 0.62; ctx.tailTopY = 0.68; ctx.rearPlateY = 0.52; ctx.rearFlat = true; root.userData.partCtx = ctx;
+    const ctx = K.loftCtx("towtruck", S, B, Object.assign({ W: A.W, L: A.L }, A), paint); ctx.rz = null; ctx.rearZ = zT + 0.68; ctx.tailX = 0.86; ctx.tailW = 0.10; ctx.tailY = 0.62; ctx.tailTopY = 0.68; ctx.rearPlateY = 0.52; root.userData.partCtx = ctx;
     return root;
   }
   /* The bed `s` metres back on its rails and tipped by `a`: it turns on the end of the frame (0, bedY, pivotZ). */

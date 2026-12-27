@@ -824,7 +824,7 @@
     const W = function (lat, dep) { return { x: ox + tx * lat + inx * (dep - halfIn), z: oz + tz * lat + inz * (dep - halfIn) }; };
     const LD = function (x, z) { const dx = x - ox, dz = z - oz; return { lat: dx * tx + dz * tz, dep: dx * inx + dz * inz + halfIn }; };
     const yawF = function (dLat, dDep) { return Math.atan2(tx * dLat + inx * dDep, tz * dLat + inz * dDep); };
-    const k = KIT.create();
+    const k = KIT.create({ seen: true });            // (the colours are the ones meant, as the room round it)
     const at = function (lat, dep, dLat, dDep) { const p = W(lat, dep); k.frame(p.x, FF, p.z, yawF(dLat, dDep)); };
     const Tf = halfTan - wt, back = 2 * halfIn - wt;
     const cols = out.cols = [];
@@ -907,9 +907,9 @@
     // the half of it that moves: two carriages, four arms that swing in under the sills
     const movers = function (lat, dep) {
       const root = new THREE.Group(), p = W(lat, dep), arms = []; root.position.set(p.x, FF, p.z); root.rotation.y = yawF(0, -1); root.name = "lift";
-      const kc = KIT.create().frame(0, 0, 0, 0); for (const e of [-1, 1]) kc.box(e * 1.42, 0.18, 0, 0.14, 0.2, 0.3, 0x6a6c70, "metal"); const cg = new THREE.Group(); kc.build(cg); root.add(cg);
+      const kc = KIT.create({ seen: true }).frame(0, 0, 0, 0); for (const e of [-1, 1]) kc.box(e * 1.42, 0.18, 0, 0.14, 0.2, 0.3, 0x6a6c70, "metal"); const cg = new THREE.Group(); kc.build(cg); root.add(cg);
       for (const e of [-1, 1]) for (const zz of [-1, 1]) {
-        const a = new THREE.Group(), ka = KIT.create().frame(0, 0, 0, 0); ka.box(0, 0.12, 0.52, 0.1, 0.07, 1.04, 0x6a6c70, "metal"); ka.cyl(0, 0.18, 0.98, 0.07, 0.07, 0.06, 0x121212, "solid", 0, 0, 0, 12); ka.build(a);
+        const a = new THREE.Group(), ka = KIT.create({ seen: true }).frame(0, 0, 0, 0); ka.box(0, 0.12, 0.52, 0.1, 0.07, 1.04, 0x6a6c70, "metal"); ka.cyl(0, 0.18, 0.98, 0.07, 0.07, 0.06, 0x121212, "solid", 0, 0, 0, 12); ka.build(a);
         a.position.set(e * 1.4, 0, zz * 0.13); a.userData.out = zz > 0 ? 0 : Math.PI; a.userData.swing = -e * zz * 0.70; a.rotation.y = a.userData.out; root.add(a); arms.push(a);
       }
       root.traverse(function (o) { if (o.isMesh) o.castShadow = false; });
@@ -1293,7 +1293,7 @@
       const m = new THREE.Mesh(g3, FLOORM || (FLOORM = Object.assign(new THREE.MeshPhongMaterial({ color: 0xffffff, vertexColors: true, shininess: 22, specular: 0x1c1c1c }), { _shared: true }))); m.receiveShadow = true; m.name = "garage-floor"; let was = false;
       return { mesh: m, night: function (n) { if (n === was) return; was = n; const c = g3.attributes.color; c.array.set(A[n ? 1 : 0]); c.needsUpdate = true; } };
     };
-    const lamps = [], kOff = KIT.create();                                      // (the tubes he switches off at night: a build of their own)
+    const lamps = [], kOff = KIT.create({ seen: true });                                      // (the tubes he switches off at night: a build of their own)
     const hang = function (lat, dep, len) {
       const on = lift ? Math.abs(lat) < 4.4 && Math.abs(dep - bayDep) < 3.6 || (dep > back - 3.4 && Math.abs(lat) < 3) : true; lamps.push([lat, dep, on ? 1 : 0]);
       at(lat, dep, 0, -1);
