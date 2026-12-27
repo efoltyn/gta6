@@ -2350,7 +2350,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
     kestrel: 0xcf6734, vortice: 0xc6e726, aurore: 0x059da7,
     saetta: 0x1337c4, lido: 0x6d1016, obelisk: 0x101f1c, massiv: 0x3c4334,
     spinnaker: 0x0b3a48, schwinge: 0xb4b9be, menhir: 0x2a1420,
-    couronne: 0x2f6fae, artiglio: 0xd8341a, halcyon: 0x4a0f1c, maratona: 0xa3141a, meridian: 0x0f3d2c,
+    couronne: 0x2f6fae, artiglio: 0xd8341a, halcyon: 0x4a0f1c, maratona: 0xb01510, meridian: 0x0f3d2c,
     vista: 0x3c6fd6, kanzler: 0x18213c, porsche: 0xf3cf39, aventador: 0xf28c28, ferrari: 0xd1262f, enzo: 0xe02025, veyron: 0x202225,
     muscle: 0x161922, lowrider: 0x7d2bd6, hatch: 0x2ec4d6, suv: 0x2e3a4a, pickup: 0xe24b4b, cybertruck: 0xa8afb2,
     interceptor: 0x111317, pursuit: 0x111317,
