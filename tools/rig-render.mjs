@@ -15,8 +15,8 @@
        --view   front threeq side threeqback back threeql (comma list = rows)
        --frame  body | figure | chest | face | hips | arm | play
        --fit    gym | swim | tee | long | <a wardrobe id: suit, police, ...>[+<worn kit>]
-       --pose   rest | aim | up | run | arms | flex | walk | stride | sit | squat | idle | gait:<m/s>:<s>
-       --lod 2  the far tier;  --lod 3  the middle one (light body, real face on fewer lines);  --clay  one grey material (shape only)
+       --pose   rest | aim | gun | up | run | arms | flex | walk | stride | sit | squat | idle | gait:<m/s>:<s>
+       --lod 2  the far tier;  --lod 3  the middle one (light body, real face on fewer lines);  --clay  one grey material (shape only);  --clay parts  a colour for every mesh
        --size WxH (per page row, default 1280x800);  --ss 2 supersampling
 
    Judge shape and shading here, then ask for the real engine once. */
@@ -103,11 +103,14 @@ export function dress(CBZ, ch, fit) {
   if (!rec) throw new Error("no outfit " + fit);
   CBZ.cityRecolorRig(ch, rec.colors, rec);
 }
-export function pose(ch, name, CBZ) {
+export function pose(ch, name, CBZ) { posed(ch, name, CBZ); if (CBZ && CBZ.humanFlesh) CBZ.humanFlesh(ch); }
+function posed(ch, name, CBZ) {
   // the game's own standing, walking and running: idle | gait:<m/s>:<how long he has been at it, s>
   if (name === "idle" || /^gait:/.test(name)) { const [, v, t] = name.split(":"); for (let i = 0, n = Math.round((+t || 2) * 60); i < n; i++) CBZ.animChar(ch, +v || 0, 1 / 60); return; }
   const p = ch.parts, L = p.la, R = p.ra, lo = (q, x) => { q.userData.low.rotation.x = x; };
   if (name === "aim") { L.rotation.set(-1.45, 0, -0.35); lo(L, -0.25); R.rotation.set(-1.35, 0, 0.18); lo(R, -0.35); }
+  // (a long gun at the shoulder: both arms forward and their pivots with them, as actorweapons.js holds one)
+  else if (name === "gun") { L.rotation.set(-1.30, 0, -0.52); L.position.z = 0.24; lo(L, -0.30); R.rotation.set(-0.85, 0, 0.10); R.position.z = 0.14; lo(R, -1.05); }
   else if (name === "up") { L.rotation.set(-2.9, 0, 0.25); R.rotation.set(-2.9, 0, -0.25); lo(L, -0.2); lo(R, -0.2); }
   else if (name === "run") { L.rotation.x = 0.85; lo(L, -1.5); R.rotation.x = -0.75; lo(R, -1.6); p.ll.rotation.x = -0.9; lo(p.ll, 1.1); p.rl.rotation.x = 0.45; lo(p.rl, 0.5); }
   else if (name === "walk") { L.rotation.x = 0.34; lo(L, -0.25); R.rotation.x = -0.38; lo(R, -0.35); p.ll.rotation.x = -0.45; lo(p.ll, 0.15); p.rl.rotation.x = 0.36; lo(p.rl, 0.2); }
@@ -151,7 +154,9 @@ function gather(THREE, root, clay) {
     const idx = g.index ? g.index.array : null, nI = idx ? idx.length : cnt;
     const I = new Uint32Array(nI); for (let i = 0; i < nI; i++) I[i] = idx ? idx[i] : i;
     const img = m.map && m.map.image && typeof m.map.image._data === "function" ? m.map.image : null;
-    out.push({ W, N, O, I, axes, name: o.name, col: clay ? [0.72, 0.70, 0.68] : m.color ? [m.color.r, m.color.g, m.color.b] : [1, 1, 1], img: clay && !(m.alphaTest > 0) ? null : img, clay,
+    // (--clay parts: every mesh a colour of its own)
+    const grey = clay === "parts" ? [0.35 + 0.6 * ((out.length * 0.618) % 1), 0.35 + 0.6 * ((out.length * 0.381 + 0.3) % 1), 0.35 + 0.6 * ((out.length * 0.236 + 0.6) % 1)] : [0.72, 0.70, 0.68];
+    out.push({ W, N, O, I, axes, name: o.name, col: clay ? grey : m.color ? [m.color.r, m.color.g, m.color.b] : [1, 1, 1], img: clay && !(m.alphaTest > 0) ? null : img, clay,
       uv: A.uv, fx: A.bodyFx || null, vc: m.vertexColors ? A.color : null, at: m.alphaTest || 0, ds: m.side === 2, look: !!m._cbzLook, mat: m,
       spec: m.isMeshPhongMaterial ? [m.specular.r, m.shininess] : null, flip: !(m.map && m.map.flipY === false), cast: o.castShadow });
   });
@@ -308,7 +313,7 @@ export function page(P, o) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const A = {}; for (let i = 2; i < process.argv.length; i++) if (process.argv[i].startsWith("--")) { const k = process.argv[i].slice(2); A[k] = process.argv[i + 1] && !process.argv[i + 1].startsWith("--") ? process.argv[++i] : true; }
   const sz = String(A.size || "1280x800").split("x").map(Number);
-  const r = page(loadPeople(), { who: String(A.who || "m:average,f:average").split(","), views: String(A.view || "front").split(","), frame: A.frame || "body", fit: A.fit || "gym", pose: A.pose, lod: +A.lod || 1, clay: !!A.clay, w: sz[0], h: sz[1], ss: +A.ss || 2 });
+  const r = page(loadPeople(), { who: String(A.who || "m:average,f:average").split(","), views: String(A.view || "front").split(","), frame: A.frame || "body", fit: A.fit || "gym", pose: A.pose, lod: +A.lod || 1, clay: A.clay === "parts" ? "parts" : !!A.clay, w: sz[0], h: sz[1], ss: +A.ss || 2 });
   writePNG(String(A.out || "rig.png"), r.w, r.h, r.rgb);
   console.log((A.out || "rig.png") + " " + r.w + "x" + r.h);
 }

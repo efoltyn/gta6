@@ -332,16 +332,6 @@
       g1.addColorStop(0, "rgba(0,0,0,0)"); g1.addColorStop(0.6, "rgba(0,0,0,0)");
       g1.addColorStop(1, rowName === "leg" || rowName === "arm" ? "rgba(0,0,0,0.10)" : "rgba(0,0,0,0.05)");
       ctx.fillStyle = g1; ctx.fillRect(X0, ry0, COLS.side[1], rh);  // cap stays flat-lit
-      // Tension folds on the inside bend of a sleeve and behind each knee.
-      // Bake the crease and its raised edge only into existing cloth. No
-      // extra meshes, uniforms or per-frame work, and bare skin stays clear.
-      if (rowName === "arm" || rowName === "leg") {
-        const arm = rowName === "arm", col = arm ? "front" : "back";
-        const y = arm ? 0.51 : 0.49;
-        poly(col, [[0.08,y-0.045],[0.89,y+0.006],[0.42,y+0.012]], "rgba(0,0,0,0.13)");
-        poly(col, [[0.08,y-0.046],[0.43,y+0.012],[0.31,y+0.014]], "rgba(255,255,255,0.07)");
-        poly(col, [[0.82,y+0.022],[0.14,y+0.044],[0.63,y+0.054]], "rgba(0,0,0,0.10)");
-      }
       ctx.restore();
     }
     return { rect, poly, dot, clear, clearPoly, fill, shade, limb: rowName === "arm" || rowName === "leg" };
@@ -1785,18 +1775,8 @@
        mark   what is on the chest: 1 a band · 2 a faded print · 3 a pocket · 4 a name tag
               5 a letter on the back · 6 blood on the front
      The hem that hangs over the trousers is cloth of its own (entities/wornkit.js
-     "hem"). Folds: where a sleeve bends, where a shirt is pulled from the armpit,
-     where trousers break on the shoe. */
+     "hem"), and its folds are the body's own (entities/character.js drape). */
   const ALL3 = ["front", "back", "side"];
-  function folds(P, c) {
-    const T = P.T, A = P.A, L = P.L, J = P.J, d = "rgba(0,0,0,", l = "rgba(255,255,255,";
-    /* A fold is a shadow with no edge. These were hard bars, twelve hundredths darker, laid
-       across a chest and round every sleeve and shin: at two metres a man wore a ladder. */
-    const soft = (R, col, x0, y0, x1, y1, w, a) => { for (let k = 0; k < 4; k++) { const q = w * (1 - k / 4) / 2; R.poly(col, [[x0, y0 - q * 0.5], [(x0 + x1) / 2, (y0 + y1) / 2 - q], [x1, y1 - q * 0.3], [x1, y1 + q * 0.3], [(x0 + x1) / 2, (y0 + y1) / 2 + q], [x0, y0 + q * 0.5]], d + a + ")"); } };
-    for (const R of [T, J]) for (const s of [0, 1]) { const m = (x) => (s ? 1 - x : x); soft(R, "front", m(0.02), 0.24, m(0.24), 0.36, 0.030, 0.022); soft(R, "front", m(0.04), 0.60, m(0.34), 0.68, 0.030, 0.018); soft(R, "back", m(0.02), 0.26, m(0.36), 0.42, 0.034, 0.020); }
-    soft(A, "front", 0.1, 0.60, 0.9, 0.56, 0.05, 0.022); soft(A, "side", 0.0, 0.53, 1, 0.60, 0.05, 0.020); soft(L, "back", 0.05, 0.47, 0.95, 0.44, 0.05, 0.024); soft(L, "front", 0.0, 0.90, 1, 0.93, 0.05, 0.026); soft(L, "side", 0, 0.93, 1, 0.89, 0.05, 0.022); void l;
-    if (c.denim && !c.skirt) for (let k = 0; k < 6; k++) L.dot("front", 0.5, 0.26, 0.42 - k * 0.06, l + "0.022)");                 // (the thighs, paler from sitting)
-  }
   function worn(P, c, k, seed) {
     if (!k) return; let n = (seed >>> 0) || 7; const rnd = () => { n = (Math.imul(n, 1103515245) + 12345) >>> 0; return (n >>> 8) / 16777216; };
     // (a texel of a sleeve or a leg is seven times as long as it is wide: a round stain there was a stripe from the hip to the shoe)
@@ -1817,7 +1797,9 @@
     }
   }
   // (only on cloth that is there: a jacket's open front stays open)
-  function lived(P, c, seed) { const x = P.ctx; if (x) { x.save(); x.globalCompositeOperation = "source-atop"; } folds(P, c); worn(P, c, c.wear | 0, seed); if (x) x.restore(); }
+  function lived(P, c, seed) { const x = P.ctx; if (x) { x.save(); x.globalCompositeOperation = "source-atop"; } 
+    if (c.denim && !c.skirt) for (let k = 0; k < 6; k++) P.L.dot("front", 0.5, 0.26, 0.42 - k * 0.06, "rgba(255,255,255,0.022)");      // (the thighs, paler from sitting)
+    worn(P, c, c.wear | 0, seed); if (x) x.restore(); }
   PAINT.trade = function (P, c) {
     const cut = c.cut || "tee", top = c.torso, under = c.collar != null ? c.collar : 0xe9e6dc, acc = c.accent != null ? c.accent : under, trou = c.legs != null ? c.legs : 0x2f3b4c, seed = (top ^ (trou << 5) ^ cut.length * 977) >>> 0;
     const T = P.T, J = P.J, A = P.A, L = P.L, tc = hx(top), uc = hx(under), ac = hx(acc), lo = tone(top, -0.20), lo2 = tone(top, -0.36), hi = tone(top, 0.14);
@@ -3776,21 +3758,19 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     ctx.fillStyle = hx(c.torso != null ? c.torso : (key.split("|")[1] | 0) || 0x444444);
     ctx.fillRect(0, 0, W, H);
   }
-  // A fold picks up light at its lip and loses it in the hollow. Work in the
-  // panel's native texels so that the two stay together on the narrow sleeve
-  // and back columns, even on the shop's enlarged canvas. The tapered ends
-  // disappear into the cloth instead of crossing the body in horizontal bars.
+  // What is sewn or pressed into a garment. The folds a body puts in it are in the
+  // cloth's own shape (entities/character.js), not painted on it.
   function fabricFinish(P, parts, kind, c) {
     const ctx = P.ctx, body = parts.jacket ? P.J : P.T;
     const cut = kind === "trade" || kind === "crew" ? c.cut : kind;
     const pressed = !!parts.neck?.tie || /^(suit|suit2|blazer|tuxedo|warden|pilot|police|security|sheriff|waiter|office|porter)$/.test(cut);
     const denim = cut === "denimj" || cut === "denim_jacket" || cut === "farmer";
-    const gloss = /^(leather|leathj|silk|slip|wind|bomber|puffer|track|tracksuit|ski|ski_patrol)$/.test(cut);
     const jeans = kind === "trade" && c.denim || cut === "farmer";
     const short = kind === "kidtee" || kind === "romper" || kind === "pinafore";
     const crop = cut === "crop", open = parts.bareNeck || parts.sleeves === "none";
     const dim = "rgba(10,12,18,0.17)", edge = "rgba(252,240,214,0.085)";
-    function fold(R, col, x0, y0, x1, y1, width, shine) {
+    // a pressed crease: light at its lip, dark beside it
+    function press(R, col, x0, y0, x1, y1, width) {
       const row = ROWS[R === P.A ? "arm" : R === P.L ? "leg" : R === P.J ? "jacket" : "torso"];
       const cx = COLS[col], w = cx[1] - cx[0], h = row[1] - row[0];
       const x = (x0 + x1) * 0.5, y = (y0 + y1) * 0.5;
@@ -3799,10 +3779,10 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
       const a = -dy * s, b = dx * s, u = row[2] + cx[0] + x * w, v = row[0] + y * h;
       const g = ctx.createLinearGradient(u - a, v - b, u + a, v + b);
       g.addColorStop(0, "#ffffff00");
-      g.addColorStop(shine ? 0.39 : 0.30, shine ? "#daeaff21" : "#fff6e610");
+      g.addColorStop(0.30, "#fff6e610");
       g.addColorStop(0.48, "#ffffff00");
       g.addColorStop(0.49, "#090c1400");
-      g.addColorStop(0.62, shine ? "#090c1433" : "#090c1426");
+      g.addColorStop(0.62, "#090c1426");
       g.addColorStop(1, "#090c1400");
       // Feather the ends too. A single opaque lozenge reads as a slit.
       const sx = x - x0, sy = y - y0;
@@ -3819,25 +3799,8 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     ctx.save(); ctx.globalCompositeOperation = "source-atop";
     if (parts.torso) {
       const waist = crop ? 0.48 : 0.70;
-      if (!open) {
-        if (!pressed || parts.jacket) {
-          fold(body, "front", 0.015, 0.28, 0.25, 0.19, 5, gloss);
-          fold(body, "front", 0.98, 0.27, 0.79, 0.205, 5, gloss);
-        }
-        fold(body, "back", 0.02, 0.29, 0.33, 0.46, 3.5, gloss);
-        fold(body, "back", 0.98, 0.29, 0.71, 0.43, 3.5, gloss);
-      }
-      if (pressed) {
-        // Long darts lead into the waist of a fitted coat.
-        for (const x of [0.29, 0.71]) fold(body, "back", x, 0.35, x, 0.82, 2.5, false);
-        fold(body, "front", 0.28, 0.52, 0.32, 0.78, 3, false);
-        fold(body, "front", 0.72, 0.52, 0.68, 0.78, 3, false);
-      } else {
-        fold(body, "front", 0.02, waist + 0.035, 0.36, waist - 0.055, gloss ? 5 : 7, gloss);
-        fold(body, "front", 0.96, waist - 0.073, 0.68, waist + 0.035, 6, gloss);
-        fold(body, "back", 0.01, waist - 0.07, 0.72, waist + 0.03, 7, gloss);
-        if (gloss) fold(body, "front", 0.78, open ? 0.4 : 0.18, 0.72, 0.68, 6, true);
-      }
+      // a coat's darts, from under the chest to the waist
+      if (pressed && parts.jacket) { for (const x of [0.27, 0.722]) body.rect("front", x, 0.40, 0.008, 0.30, dim); for (const x of [0.286, 0.706]) body.rect("back", x, 0.35, 0.008, 0.40, dim); }
       // A turned side seam. Work jackets have a second row of warm thread.
       const top = open ? 0.36 : 0.23, length = waist + 0.066 - top;
       body.rect("side", 0.44, top, 0.064, length, dim);
@@ -3848,33 +3811,11 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
         body.rect("back", 0, 0.233, 1, 0.006, "#f5c58128");
       }
     }
-    if (parts.arms || parts.sleeveArt) {
-      if (short || parts.sleeveArt) {
-        fold(P.A, "front", 0.06, 0.22, 0.72, 0.16, 2.6, false);
-      } else {
-        fold(P.A, "front", 0.03, 0.54, 0.85, 0.615, 3.4, gloss);
-        fold(P.A, "front", 0.98, 0.52, 0.39, 0.57, 2.4, gloss);
-        fold(P.A, "side", 0, 0.61, 1, 0.55, 3, gloss);
-        if (!pressed) fold(P.A, "back", 0.03, 0.87, 0.9, 0.81, 4, gloss);
-        if (gloss) fold(P.A, "front", 0.33, 0.04, 0.39, 0.49, 10, true);
-      }
-    }
+    if (short && parts.arms) press(P.A, "front", 0.06, 0.22, 0.72, 0.16, 2.6);
     // Stockings, shorts, bare shins and skirt lining are different surfaces.
     if (parts.legs && !parts.hem && !short && !(kind === "trade" && (c.shorts || c.skirt || c.skirtc != null))) {
-      if (pressed) {
-        fold(P.L, "front", 0.50, 0.06, 0.505, 0.96, 8, false);
-        fold(P.L, "back", 0.50, 0.55, 0.505, 0.96, 4, false);
-      }
-      if (jeans) {
-        P.L.rect("side", 0.38, 0.015, 0.04, 0.93, "#f9c4823b");
-        P.L.rect("side", 0.58, 0.015, 0.04, 0.93, "#f9c48230");
-        fold(P.L, "front", 0.09, 0.19, 0.67, 0.13, 3.6, false);
-        fold(P.L, "front", 0.07, 0.22, 0.51, 0.21, 2.1, false);
-      }
-      fold(P.L, "back", 0.09, 0.50, 0.95, 0.435, 3.2, false);
-      fold(P.L, "front", 0.96, 0.54, 0.20, 0.49, 3.1, false);
-      fold(P.L, "front", 0.02, 0.84, 0.86, 0.92, 4.2, false);
-      if (!pressed) fold(P.L, "back", 0.91, 0.84, 0.15, 0.89, 3.5, false);
+      if (pressed) { press(P.L, "front", 0.50, 0.06, 0.505, 0.96, 8); press(P.L, "back", 0.50, 0.55, 0.505, 0.96, 4); }
+      if (jeans) { P.L.rect("side", 0.38, 0.015, 0.04, 0.93, "#f9c4823b"); P.L.rect("side", 0.58, 0.015, 0.04, 0.93, "#f9c48230"); }
     }
     ctx.restore();
   }
