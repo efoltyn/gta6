@@ -2,7 +2,7 @@
    The box the map may fill (--rh-mw, --rh-mh), the size of a racer on it (--rh-disc) and the height of the place
    numeral (--rh-place) are read from here by the script. */
 #raceHud {
-  --rh-place: 138px; --rh-disc: 31px; --rh-mw: 230px; --rh-mh: 370px; --rh-side: 18px; --rh-top: 14px; --rh-fs: 30px;
+  --rh-place: 138px; --rh-disc: 28px; --rh-pin: 15px; --rh-rows: 99; --rh-mw: 230px; --rh-mh: 370px; --rh-side: 18px; --rh-top: 14px; --rh-fs: 30px;
   --t: env(safe-area-inset-top, 0px); --r: env(safe-area-inset-right, 0px); --b: env(safe-area-inset-bottom, 0px); --l: env(safe-area-inset-left, 0px);
   position: fixed; inset: 0; z-index: 21; display: none; pointer-events: none; color: #fff; font: 600 16px/1 Oswald, "Arial Narrow", sans-serif;
 }
@@ -12,7 +12,7 @@
 :where(#raceHud) :where(i, em, u) { font-style: normal; text-decoration: none; }
 #raceHud > * { position: absolute; }
 /* white on anything: a dark edge round every letter */
-.rh-clock, .rh-near, .rh-call strong, .rh-home b { -webkit-text-stroke: .17em #0b0e13; paint-order: stroke fill; stroke-linejoin: round; text-shadow: 0 3px 8px rgba(0, 0, 0, .45); }
+.rh-clock, .rh-order, .rh-call strong, .rh-home b { -webkit-text-stroke: .17em #0b0e13; paint-order: stroke fill; stroke-linejoin: round; text-shadow: 0 3px 8px rgba(0, 0, 0, .45); }
 
 .rh-clock { right: calc(var(--rh-side) + var(--r)); top: calc(var(--rh-top) + var(--t)); text-align: right; font-size: var(--rh-fs); }
 .rh-clock p { display: flex; justify-content: flex-end; align-items: baseline; gap: .34em; min-height: 1em; margin-bottom: .2em; }
@@ -29,10 +29,18 @@
 
 .rh-place { left: calc(var(--rh-side) + var(--l)); bottom: calc(8px + var(--b)); display: flex; align-items: flex-end; gap: 4px; }
 .rh-place canvas { transform-origin: 20% 90%; }
-.rh-near { display: grid; gap: 5px; padding-bottom: 14px; font-size: 18px; -webkit-text-stroke-width: .2em; }
-.rh-near p { display: flex; align-items: center; gap: 7px; }
-.rh-near b { font-weight: 700; min-width: 2.5em; font-variant-numeric: tabular-nums; }
-.rh-near span { font-weight: 500; font-size: .84em; color: #dfe6ee; }
+.rh-order { --h: min(27px, calc((100vh - 200px) / var(--n, 9))); left: calc(var(--rh-side) + var(--l)); top: calc(var(--rh-top) + var(--t)); font-size: calc(var(--h) * .64); -webkit-text-stroke-width: .2em; }
+.rh-order p { position: absolute; left: 0; top: 0; height: var(--h); display: flex; align-items: center; gap: .42em; white-space: nowrap; transform: translateY(calc(var(--k, 0) * var(--h))); transition: transform .34s cubic-bezier(.3, .7, .2, 1), opacity .2s; }
+.rh-order p.off { opacity: 0; }
+.rh-order p.you { z-index: 1; color: #ffc62e; }
+.rh-order i { width: 1.1em; text-align: right; font-weight: 700; }
+.rh-order p[data-p="1"] i { color: #ffc62e; } .rh-order p[data-p="2"] i { color: #dbe4ee; } .rh-order p[data-p="3"] i { color: #e99a5c; }
+.rh-order em:empty { display: none; }
+.rh-order em canvas { display: block; width: calc(var(--h) - 3px) !important; height: calc(var(--h) - 3px) !important; }
+.rh-order u { min-width: 1.35em; padding: .12em .1em .16em; border-radius: .22em; text-align: center; font-size: .86em; font-weight: 700; box-shadow: 0 0 0 1px #0b0e13; -webkit-text-stroke-width: 0; text-shadow: none; }
+.rh-order u:empty { display: none; }
+.rh-order span { font-weight: 600; }
+.rh-order b { font-size: .86em; font-weight: 600; color: #dfe6ee; font-variant-numeric: tabular-nums; }
 
 .rh-map { right: calc(var(--rh-side) + var(--r)); bottom: calc(150px + var(--b)); }
 
@@ -52,7 +60,7 @@
 .rh-home { left: 0; right: 0; top: 24%; display: none; justify-items: center; gap: 4px; }
 .rh-home b { font-size: 34px; font-weight: 700; }
 #raceHud.home .rh-home { display: grid; }
-#raceHud.home .rh-place, #raceHud.home .rh-clock, #raceHud.table .rh-place, #raceHud.table .rh-clock, #raceHud.table .rh-map { display: none; }
+#raceHud.home .rh-order, #raceHud.table .rh-order, #raceHud.home .rh-place, #raceHud.home .rh-clock, #raceHud.table .rh-place, #raceHud.table .rh-clock, #raceHud.table .rh-map { display: none; }
 
 /* beside the road, not over it: he is still rolling. A phone has no beside: high up, over the car */
 .rh-table { display: none; left: calc(var(--rh-side) + var(--l)); top: calc(84px + var(--t)); width: min(380px, 92vw); border-radius: 12px; overflow: hidden;
@@ -76,20 +84,22 @@
 
 /* fingers hold both lower corners: the place stands where the radar was, the map under the clock */
 body.touch .rh-place { bottom: auto; top: calc(60px + var(--t)); left: calc(10px + var(--l)); flex-direction: column; align-items: flex-start; }
-body.touch .rh-near { padding: 0 0 0 4px; font-size: 14px; }
-body.touch .rh-near span { display: none; }
+body.touch .rh-order { --h: 19px; top: calc(168px + var(--t)); left: calc(10px + var(--l)); }
+body.touch .rh-order span, body.touch .rh-order em { display: none; }
 body.touch .rh-table { left: 50%; transform: translateX(-50%); }
 body.touch .rh-map { bottom: auto; top: calc(112px + var(--t)); }
 @media (max-width: 600px) {
-  #raceHud { --rh-place: 92px; --rh-disc: 22px; --rh-mw: 128px; --rh-mh: 190px; --rh-side: 12px; --rh-top: 12px; --rh-fs: 24px; }
+  #raceHud { --rh-place: 92px; --rh-disc: 22px; --rh-pin: 13px; --rh-mw: 128px; --rh-mh: 190px; --rh-side: 12px; --rh-top: 12px; --rh-fs: 24px; }
   body.touch .rh-call { top: calc(316px + var(--t)); }
   .rh-lamps i { width: 26px; height: 26px; }
   body.touch .rh-table { top: calc(64px + var(--t)); --rh-row: min(30px, calc((58vh - 90px) / var(--rows, 10))); }
 }
 @media (max-height: 480px) {
-  #raceHud { --rh-place: 84px; --rh-disc: 20px; --rh-mw: 210px; --rh-mh: 118px; --rh-side: 12px; --rh-top: 8px; --rh-fs: 22px; }
+  #raceHud { --rh-place: 84px; --rh-disc: 20px; --rh-pin: 13px; --rh-rows: 6; --rh-mw: 210px; --rh-mh: 118px; --rh-side: 12px; --rh-top: 8px; --rh-fs: 22px; }
   body.touch .rh-place { top: calc(6px + var(--t)); left: calc(66px + var(--l)); flex-direction: row; align-items: center; }
   body.touch .rh-map { top: calc(94px + var(--t)); }
+  .rh-order { --h: 18px; }
+  body.touch .rh-order { --h: 17px; top: calc(98px + var(--t)); left: calc(66px + var(--l)); }
   .rh-table, body.touch .rh-table { top: calc(12px + var(--t)); background: #0d1117c4; --rh-row: min(30px, calc((100vh - 104px) / var(--rows, 10))); }
   .rh-lamps i { width: 24px; height: 24px; }
   .rh-table h3 { padding: 7px 14px 6px; font-size: 22px; }

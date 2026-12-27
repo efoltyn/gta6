@@ -59,8 +59,8 @@ function boxes() {
   const F = raceHudFake("car", { word: "Lap does not count" }); tick(4000); F.to(30); tick(60); F.to(30.1);
   const b = (s) => { const q = document.querySelector("#raceHud " + s).getBoundingClientRect(); return [q.left, q.top, q.right, q.bottom]; };
   const map = b(".rh-map"), m = parseFloat(document.querySelector(".rh-map").style.marginTop); // the drawing's own air is not the map
-  const disc = parseFloat(getComputedStyle(document.getElementById("raceHud")).getPropertyValue("--rh-disc"));
-  const out = { clock: b(".rh-clock"), place: b(".rh-place"), map: [map[0] - m, map[1] - m, map[2] + m, map[3] + m], disc }; CBZ.raceHud.stop(); return out;
+  const disc = parseFloat(getComputedStyle(document.getElementById("raceHud")).getPropertyValue("--rh-pin"));
+  const out = { order: [...document.querySelectorAll(".rh-order p:not(.off)")].map((e) => e.getBoundingClientRect()).reduce((a, q) => [Math.min(a[0], q.left), Math.min(a[1], q.top), Math.max(a[2], q.right), Math.max(a[3], q.bottom)], [1e4, 1e4, 0, 0]), clock: b(".rh-clock"), place: b(".rh-place"), map: [map[0] - m, map[1] - m, map[2] + m, map[3] + m], disc }; CBZ.raceHud.stop(); return out;
 }
 
 // any track in any box: inside it, not mirrored, long side along the long side
@@ -93,11 +93,11 @@ for (const [kind, n] of [["horse", 10], ["horse", 14], ["dog", 8], ["car", 10], 
 }
 await p.close();
 for (const [w, h, touch] of [[1280, 720, false], [1920, 1080, false], [390, 844, true], [375, 667, true], [844, 390, true], [667, 375, true]]) {
-  const q = await page(w, h, touch), b = await q.evaluate(boxes), all = [b.clock, b.place, b.map]; await q.close();
+  const q = await page(w, h, touch), b = await q.evaluate(boxes), all = [b.clock, b.place, b.map, b.order]; await q.close();
   const hit = (a, c) => a[0] < c[2] && c[0] < a[2] && a[1] < c[3] && c[1] < a[3];
   // the pause button; the wheel and the pedals (systems/touch_vehicle.js); the speed on a desktop
   const thumbs = touch ? [[8, 8, 56, 56], [0, h - 170, w, h]] : [[w - 110, h - 140, w, h - 85]];
-  ok(`${w}x${h}: on the glass, clear of the controls and of each other`, all.every((a) => a[0] >= 0 && a[1] >= 0 && a[2] <= w && a[3] <= h && !thumbs.some((t) => hit(a, t))) && !hit(all[0], all[1]) && !hit(all[1], all[2]) && !hit(all[0], all[2]), JSON.stringify(all.map((a) => a.map(Math.round))));
+  ok(`${w}x${h}: on the glass, clear of the controls and of each other`, all.every((a) => a[0] >= 0 && a[1] >= 0 && a[2] <= w && a[3] <= h && !thumbs.some((t) => hit(a, t))) && !all.some((a, i) => all.some((c, j) => j > i && hit(a, c))), JSON.stringify(all.map((a) => a.map(Math.round))));
   ok(`${w}x${h}: the track ${h > 480 ? "stands" : "lies"}`, (b.map[3] - b.map[1] > b.map[2] - b.map[0]) === h > 480);
 }
 await browser.close(); server.close();

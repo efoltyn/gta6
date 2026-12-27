@@ -54,6 +54,7 @@
     const x = c.getContext("2d"); x.setTransform(k, 0, 0, k, 0, 0); return x;
   }
   const round = (x, cx, cy, r) => { x.beginPath(); x.arc(cx, cy, Math.max(0, r), 0, 6.2832); };
+  const css = (c) => (typeof c === "number" ? "#" + c.toString(16).padStart(6, "0") : c || "#8a94a3");
   function dark(css) {
     const h = /^#(..)(..)(..)$/.exec(css) || [0, "88", "88", "88"], v = (i) => parseInt(h[i], 16);
     return v(1) * 0.3 + v(2) * 0.59 + v(3) * 0.11 < 150;
@@ -85,7 +86,7 @@
      no head, then the number alone on that colour. */
   function disc(r, d, mine) {
     const c = document.createElement("canvas"), x = sheet(c, d, d), m = d / 2, ring = mine ? d * 0.085 : Math.max(1.5, d * 0.075), f = r.pic;
-    const col = typeof r.color === "number" ? "#" + r.color.toString(16).padStart(6, "0") : r.color || "#8a94a3", ink = dark(col) ? "#fff" : INK;
+    const col = css(r.color), ink = dark(col) ? "#fff" : INK;
     x.fillStyle = "rgba(6,8,12,.85)"; round(x, m, m, m); x.fill();
     x.fillStyle = mine ? "#ffc62e" : f ? col : "#f4f6f9"; round(x, m, m, m - 1); x.fill();
     if (mine) { x.fillStyle = INK; round(x, m, m, m - ring); x.fill(); }
@@ -104,6 +105,15 @@
     return c;
   }
   const FACES = new Map(), ASK = []; let askT = 0;
+  /* ON THE MAP a field of horses is no place for faces: a small disc of his cloth's colour with the number on it.
+     (Two or three racers have the room, and keep them.) Who is who stands in the running order. */
+  function pin(r, d, mine) {
+    const c = document.createElement("canvas"), x = sheet(c, d, d), m = d / 2, col = css(r.color), t = String(r.num == null ? (r.label || "?")[0] : r.num);
+    x.fillStyle = INK; round(x, m, m, m); x.fill(); x.fillStyle = mine ? "#ffc62e" : dark(col) ? "#fff" : INK; round(x, m, m, m - 1); x.fill();
+    x.fillStyle = col; round(x, m, m, m - (mine ? 2.6 : 1.8)); x.fill();
+    x.fillStyle = dark(col) ? "#fff" : INK; x.textAlign = "center"; x.textBaseline = "middle"; x.font = "700 " + d * (t.length > 1 ? 0.52 : 0.68) + "px " + FONT; x.fillText(t, m, m + d * 0.045);
+    return c;
+  }
   function face(spec, id) {
     if (id && FACES.has(id)) return FACES.get(id);
     const F = { spec, pic: undefined };             // pic: undefined not yet, null never
@@ -166,8 +176,8 @@
     };
   }
   function layMap() {
-    const css = getComputedStyle(ui.root), px = (n) => parseFloat(css.getPropertyValue(n)) || 0, T = R.track;
-    R.size = px("--rh-disc"); const edge = R.size * 0.8, air = R.size * 1.4, F = R.fit = fit(T, px("--rh-mw") + 2 * air, (!document.body.classList.contains("touch") ? Math.min(px("--rh-mh"), innerHeight - 290) : px("--rh-mh")) + 2 * air, edge + air), band = R.size * 0.36;
+    const look = getComputedStyle(ui.root), px = (n) => parseFloat(look.getPropertyValue(n)) || 0, T = R.track;
+    R.few = R.racers.length < 4; R.size = px(R.few ? "--rh-disc" : "--rh-pin"); const edge = R.size * 0.8, air = R.size * 1.4, F = R.fit = fit(T, px("--rh-mw") + 2 * air, (!document.body.classList.contains("touch") ? Math.min(px("--rh-mh"), innerHeight - 290) : px("--rh-mh")) + 2 * air, edge + air), band = Math.max(6, R.size * 0.36);
     R.pen = sheet(ui.map, F.w, F.h); ui.map.style.margin = -air + "px"; R.ground = document.createElement("canvas");
     const x = sheet(R.ground, F.w, F.h);
     const line = (pts, shut) => { x.beginPath(); pts.forEach((p, i) => { const q = F.put(p[0], p[1]); i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]); }); if (shut) x.closePath(); x.stroke(); };
@@ -191,10 +201,10 @@
     if (end) bar(end, true);
     for (const r of R.racers) r.disc = null;
   }
-  /* A BUNCH STRUNG OUT. Fourteen horses in fifty metres are one spot on a map: whoever would lie under another is moved
-     along the way until his edge shows, in the true order, you staying exactly where you are. */
+  /* A BUNCH STRUNG OUT. Fourteen horses in fifty metres are one spot on a map: whoever would lie on another is moved
+     along the way until he stands clear of him, in the true order, you staying exactly where you are. */
   function spread(L, at) {
-    const W = R.way, F = R.fit, gap = Math.min(0.7 * R.size, 0.26 * W.len / L.length), run = [];
+    const W = R.way, F = R.fit, gap = Math.min(R.few ? 0.7 * R.size : R.size + 1, 0.4 * W.len / L.length), run = [];
     for (const r of L) {
       const p = F.put(at[r.key].x, at[r.key].z), [u, off] = W.on(p[0], p[1]);
       if (off > R.size) { r.p = p; continue; }      // in the pits, off the course: where he is
@@ -204,10 +214,14 @@
     const me = run.find((q) => q.r.key === R.me) || run[run.length >> 1];
     for (const q of run) { q.d = q.u - me.u; if (W.lap && Math.abs(q.d) > W.lap / 2) q.d -= Math.sign(q.d) * W.lap; q.to = q.d; }
     run.sort((a, b) => a.d - b.d || at[b.r.key].place - at[a.r.key].place);
-    const m = run.indexOf(me), room = (i) => gap * (i === m ? 1.35 : 1);
+    const m = run.indexOf(me), room = (i) => gap * (i === m ? 1.2 : 1);
     for (let i = m + 1; i < run.length; i++) run[i].to = Math.max(run[i].d, run[i - 1].to + room(i - 1));
     for (let i = m - 1; i >= 0; i--) run[i].to = Math.min(run[i].d, run[i + 1].to - room(i + 1));
-    for (const q of run) { const o = q.to - q.d; q.r.aside = q.r.aside == null || q.r === me.r ? o : q.r.aside + (o - q.r.aside) * 0.35; q.r.p = W.at(q.u + q.r.aside); }
+    for (const q of run) {                         // two changing places go round each other, one on either side of the line
+      const o = q.to - q.d, was = q.r.aside; q.r.aside = was == null || q.r === me.r ? o : was + (o - was) * 0.35;
+      const go = q.r === me.r ? 0 : clamp((o - q.r.aside) / R.size * 2.4, -1, 1), s = q.u + q.r.aside; q.r.p = W.at(s); if (Math.abs(go) < 0.05) continue;
+      const a = W.at(s - 2), b = W.at(s + 2), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, k = go * R.size * 0.62 / l; q.r.p[0] += (b[1] - a[1]) * k; q.r.p[1] -= (b[0] - a[0]) * k;
+    }
   }
   function drawMap(at) {
     const x = R.pen, F = R.fit; x.clearRect(0, 0, F.w, F.h); x.drawImage(R.ground, 0, 0, F.w, F.h);
@@ -224,7 +238,7 @@
       x.fillStyle = g; x.beginPath(); x.moveTo(px, py); x.arc(px, py, len, a - 0.4, a + 0.4); x.fill();
     }
     for (const r of L) {
-      const mine = r.key === R.me, d = R.size * (mine ? 1.45 : 1), half = d / 2; if (!r.disc) r.disc = disc(r, d, mine);
+      const mine = r.key === R.me, d = R.size * (mine ? 1.4 : 1), half = d / 2; if (!r.disc) r.disc = (R.few ? disc : pin)(r, d, mine);
       x.globalAlpha = at[r.key].out ? 0.35 : 1; x.drawImage(r.disc, clamp(r.p[0], half, F.w - half) - half, clamp(r.p[1], half, F.h - half) - half, d, d);
     }
     x.globalAlpha = 1;
@@ -235,12 +249,12 @@
     if (ui) return;
     const root = document.createElement("div"); root.id = "raceHud";
     root.innerHTML = '<div class="rh-clock"><p class="rh-time"><i>TIME</i><b></b></p><p class="rh-lap"><i></i><b></b></p><p class="rh-last"></p><p class="rh-note"></p></div>' +
-      '<div class="rh-place"><canvas></canvas><div class="rh-near"></div></div><canvas class="rh-map"></canvas>' +
+      '<div class="rh-place"><canvas></canvas></div><div class="rh-order"></div><canvas class="rh-map"></canvas>' +
       '<div class="rh-call"><div class="rh-lamps"><i></i><i></i><i></i><i></i><i></i></div><strong></strong></div>' +
       '<div class="rh-home"><canvas></canvas><b></b></div><div class="rh-table"><h3><span></span><b></b></h3><ol></ol><p></p></div>';
     document.body.appendChild(root);
     const q = (s) => root.querySelector(s);
-    ui = { root, time: q(".rh-time b"), lap: q(".rh-lap"), last: q(".rh-last"), note: q(".rh-note"), place: q(".rh-place canvas"), near: q(".rh-near"), map: q(".rh-map"),
+    ui = { root, time: q(".rh-time b"), lap: q(".rh-lap"), last: q(".rh-last"), note: q(".rh-note"), place: q(".rh-place canvas"), order: q(".rh-order"), map: q(".rh-map"),
       lamps: q(".rh-lamps"), word: q(".rh-call strong"), home: q(".rh-home"), table: q(".rh-table") };
     window.addEventListener("resize", () => { if (R) R.stale = true; });
     if (document.fonts) document.fonts.load("700 40px Oswald").then(() => { if (R) R.stale = true; }, () => {});
@@ -263,7 +277,7 @@
       stale: true, tMap: 0, tText: 0, tPic: 0, place: 0, lap: 0, mode: CBZ.game && CBZ.game.mode, timers: [] });
     R.by = {}; for (const r of R.racers) R.by[r.key] = r;
     ui.root.className = "on"; document.body.classList.add("race-on");
-    ui.near.innerHTML = ""; ui.place.width = ui.place.height = 0; for (const e of [ui.last, ui.note, ui.word]) write(e, "");
+    ui.order.innerHTML = ""; ui.place.width = ui.place.height = 0; for (const e of [ui.last, ui.note, ui.word]) write(e, "");
     if (R.title) say(R.title, "title", 3);
   }
   function stop() {
@@ -298,7 +312,7 @@
     write(ui.last, u.last ? (best ? "Best lap  " : "Last lap  ") + clock(u.last, R.digits) : ""); ui.last.classList.toggle("best", !!best);
     write(ui.note, u.note || ""); ui.note.className = "rh-note " + (u.tone || "");
     if (u.place && u.place !== R.place) place(u.place);
-    gaps(u);
+    order(u);
   }
   function place(n) {
     const was = Math.abs(R.place), redraw = was === n; R.place = n;
@@ -308,18 +322,25 @@
     ui.place.animate(up ? [{ transform: "scale(1.5)", filter: "brightness(2)" }, { transform: "scale(.94)", offset: 0.6 }, { transform: "scale(1)" }]
       : [{ transform: "translateY(-14%) scale(.8)", filter: "brightness(.5)" }, { transform: "translateY(5%) scale(1.03)", offset: 0.6 }, { transform: "none" }], { duration: up ? 420 : 320, easing: "cubic-bezier(.2,.8,.3,1)" });
   }
-  // who is one place up and one place down, and how far
-  function gaps(u) {
-    const who = [u.ahead, u.behind].map((g, i) => g == null || !u.racers ? null : { g, i, r: R.racers.find((r) => u.racers[r.key] && u.racers[r.key].place === u.place + (i ? 1 : -1)) }).filter((q) => q && q.r);
-    const sig = who.map((q) => q.i + q.r.key + (q.r.pic ? 1 : 0)).join();
-    if (sig !== R.near || who.some((q) => !q.r.small)) {
-      R.near = sig; ui.near.innerHTML = "";
-      for (const q of who) {
-        const row = document.createElement("p"); q.r.small = disc(q.r, 26, false); row.className = q.i ? "down" : "up";
-        row.appendChild(q.r.small); row.insertAdjacentHTML("beforeend", "<b></b><span>" + esc(q.r.label) + "</span>"); ui.near.appendChild(row);
-      }
+  /* THE RUNNING ORDER, first to last: his place, his face, the number on its cloth, his name; a pass is seen as a row going
+     by another. The one in front of you and the one behind you say how far. A field longer than its room (--rh-rows)
+     shows the first three and those about you. */
+  function order(u) {
+    if (!u.racers) return; const t = performance.now(), n = R.racers.length; if (n < 3) return;
+    if (!ui.order.firstChild) for (const r of R.racers) {
+      const e = r.row = document.createElement("p"); e.className = r.key === R.me ? "you" : ""; e.innerHTML = "<i></i><em></em><u></u><span>" + esc(r.label) + "</span><b></b>"; const c = css(r.color);
+      e.children[2].textContent = r.num == null ? "" : r.num; e.children[2].style.cssText = "background:" + c + ";color:" + (dark(c) ? "#fff" : INK); ui.order.appendChild(e); r.at = 0; R.tOrder = 0;
     }
-    who.forEach((q, i) => { const s = typeof q.g === "number" ? (q.i ? "+" : "−") + Math.abs(q.g).toFixed(2) : q.g; write(ui.near.children[i].querySelector("b"), s); });
+    if (t - R.tOrder < 220) return; R.tOrder = t;
+    const most = parseInt(getComputedStyle(ui.root).getPropertyValue("--rh-rows")) || 99, L = R.racers.filter((r) => u.racers[r.key] && u.racers[r.key].place).sort((a, b) => u.racers[a.key].place - u.racers[b.key].place), m = L.findIndex((r) => r.key === R.me);
+    let seen = L; if (L.length > most) { const at = clamp(m < 0 ? 0 : m - ((most - 3) >> 1), 3, L.length - (most - 3)); seen = L.slice(0, 3).concat(L.slice(at, at + most - 3)); }
+    ui.order.style.setProperty("--n", seen.length);
+    for (const r of R.racers) {
+      const k = seen.indexOf(r), e = r.row; if (!e) continue; e.classList.toggle("off", k < 0); if (k < 0) continue;
+      const p = u.racers[r.key].place; e.style.setProperty("--k", k); if (r.at !== p) { r.at = p; write(e.children[0], String(p)); e.dataset.p = p; }
+      if (r.pic && !r.small) { r.small = disc(Object.assign({}, r, { num: null }), 24, false); e.children[1].replaceChildren(r.small); }
+      const g = p === u.place - 1 ? u.ahead : p === u.place + 1 ? u.behind : null; write(e.children[4], g == null ? "" : typeof g === "number" ? (p > u.place ? "+" : "−") + Math.abs(g).toFixed(2) : g);
+    }
   }
 
   function lights(n, green) {
