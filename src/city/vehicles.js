@@ -9676,20 +9676,20 @@
       if (pHit) {
         if (CSp && CSp.audit) { CSp.audit.playerHits = (CSp.audit.playerHits || 0) + 1; CSp.audit.lastPlayerV = vmag; }
         car.playerHitCD = 0.85;
-        // you get hit the SAME way you hit others: a fast car FLINGS you into a
-        // ragdoll tumble (physics.js owns the airborne state); a slow one knocks
-        // you down. Damage and shake scale hard with speed.
+        // you get hit the SAME way you hit others: your body meets the car's shape
+        // (CS.strikeYou). Damage and shake scale hard with speed.
         if (cityHit && CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(Math.min(165, 12 + vmag * 5), car.pos.x, car.pos.z, carCause(car, "run over"), false, blastOf(car) ? null : car.npcDriver || null, vmag < 18);
         else if (!cityHit && CBZ.hurtWorldPlayer) CBZ.hurtWorldPlayer(Math.min(165, 12 + vmag * 5), car.pos.x, car.pos.z, "run over");
         const pa = cityHit ? (CBZ.city && CBZ.city.playerActor) : (CBZ.surv && CBZ.surv.playerActor);
-        if (!P.dead && CBZ.body && pa) {
+        const met = !!(CSp && CSp.strikeYou && pHit.x != null && CSp.strikeYou(pa, car, pHit, vmag));
+        if (!met && !P.dead && CBZ.body && pa) {
           if (vmag > 13) CBZ.body.fling(pa, { fromX: car.pos.x, fromZ: car.pos.z, force: 6 + vmag * 0.5, up: 4 + vmag * 0.24 });
           else CBZ.body.knockdown(pa, { fromX: car.pos.x, fromZ: car.pos.z, force: 8 + vmag * 0.4, t: 1.6 });
         }
         if (car.npcDriver && CBZ.cityNpcOffense) CBZ.cityNpcOffense(car.npcDriver, 48, "vehicular-assault");
         if (CBZ.shake) CBZ.shake(0.4 + Math.min(1.2, vmag * 0.05));
-        // the car pays the momentum a 75 kg body takes, not a fixed 30 %
-        if (CSp) CSp.cheapLoss(car, 75); else car.v *= 0.7;
+        // the car pays the momentum a 75 kg body takes, not a fixed 30 % (a full strike takes it as it happens)
+        if (!CSp) car.v *= 0.7; else if (!met) CSp.cheapLoss(car, 75);
       }
     }
     // one-per-call latch so a car that clips SEVERAL bodies this frame still

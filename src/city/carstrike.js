@@ -275,14 +275,18 @@
     // long bones whose MIDDLE also meets the car: thighs, shins, the torso
     // sides, the upper arms (a point-only test lets a shin straddle a bumper)
     const BONES = [3, 9, 4, 10, 9, 11, 10, 12, 1, 3, 2, 4, 1, 5, 2, 6];
-    const REST = 0.12, MU = 0.45;
+    /* WHAT HOLDS HIM ON A CAR IS HIS WEIGHT ON PAINTED STEEL, 0.4 of it, on the hood, the roof and the boot alike: a car
+       brakes with twice that, and he goes off the front of it. (0.4 g is 0.18 of the 22 m/s2 things weigh here; WEIGHT: no
+       more than one and a half times that rubs at once, because the joints pushing him in and out of the metal are not weight.) */
+    const REST = 0.12, MU = 0.18, WEIGHT = 33;
 
     const _Q = { d: 0, nx: 0, ny: 0, nz: 0, lab: 0 }, _Qa = { d: 0, nx: 0, ny: 0, nz: 0, lab: 0 };
     const _a = { x: 0, y: 0, z: 0 }, _b = { x: 0, y: 0, z: 0 }, _m = { x: 0, y: 0, z: 0 }, _w = { x: 0, y: 0, z: 0 }, _n = { x: 0, y: 0, z: 0 };
 
     /* one point's (or one bone's) contact response. p/q: world verlet
        arrays; idx: the point indices to move (1 or 2); push in world;
-       n: world normal; carV: car velocity per substep. */
+       n: world normal; carV: car velocity per substep; R.fit: only taking
+       him out of the metal, it has rubbed him already. */
     function respond(p, q, i, push, n, cvx, cvz, R, mass, h) {
       const ix = i * 3;
       const vx0 = p[ix] - q[ix], vy0 = p[ix + 1] - q[ix + 1], vz0 = p[ix + 2] - q[ix + 2];
@@ -292,14 +296,13 @@
       let close = 0;
       if (vn < 0) {
         close = -vn / h;
-        const dn = -vn * (1 + REST);
+        const dn = -vn * (R.fit ? 1 : 1 + REST);
         rx += n.x * dn; ry += n.y * dn; rz += n.z * dn;
-        // friction: take up to MU x the normal change off the slide
         const vn2 = rx * n.x + ry * n.y + rz * n.z;
         let tx = rx - n.x * vn2, ty = ry - n.y * vn2, tz = rz - n.z * vn2;
         const tl = Math.sqrt(tx * tx + ty * ty + tz * tz);
-        if (tl > 1e-9) {
-          const k = Math.max(0, 1 - MU * dn / tl);
+        if (tl > 1e-9 && !R.fit) {
+          const k = Math.max(0, 1 - MU * Math.min(dn, WEIGHT * h * h) / tl);
           rx = n.x * vn2 + tx * k; ry = n.y * vn2 + ty * k; rz = n.z * vn2 + tz * k;
         }
       }
@@ -709,7 +712,7 @@
   const contact = (car, S, P0, P1, quiet) => ({
     car, S, pose: P0, cur: P1, a: CORE.setPose({}, 0, 0, 0, 0, 0, 0), b: CORE.setPose({}, 0, 0, 0, 0, 0, 0),
     t: 0, lastContact: 0, v0: Math.hypot(P1.vx, P1.vz), dents: 0, cracks: 0, blood: 0, headHit: false,
-    ride: 0, ride0: 0, axT: [0, 0], player: !!car.player, R: newR(), maxDepth: 0, regions: 0, touched: 0, quiet: !!quiet, cab: 0, out: null, ws: null,
+    ride: 0, ride0: 0, axT: [-1, -1], player: !!car.player, R: newR(), maxDepth: 0, regions: 0, touched: 0, quiet: !!quiet, cab: 0, out: null, ws: null,
   });
   /* LEAVING IT, by the screen or a side window (city/ragdoll.js ragdollOut): the car is solid to him, each part of him from
      when that part is outside. `pane`: the glass he takes with him on the way. Returns where its screen is, or null. */
@@ -838,6 +841,15 @@
     if (R.contacts || R.under) { st.lastContact = st.t; s.wallT = 0.5; }
     consequences(s, st, R, h);
   };
+  // alive, and the car he is lying on has stopped: he lets himself down off it, by the nearer side
+  CS.letDown = function (s, dt) {
+    const st = s.strike, c = st.cur, S = st.S;
+    if (st.t < 0.9 || st.t - st.lastContact > 0.15 || Math.hypot(c.vx, c.vz) > 0.6) return;
+    CORE.toLocal(c, s.x[0], s.x[1], s.x[2], _L);
+    if (_L.y < S.yb + 0.3 || Math.abs(_L.x) > S.hw + 0.1) return;
+    const e = _L.x < 0 ? -1 : 1; if ((s.v[0] * c.c - s.v[2] * c.s) * e > 1.1) return;
+    for (let b = 0; b < s.v.length; b += 3) { s.v[b] += c.c * e * 9 * dt; s.v[b + 2] -= c.s * e * 9 * dt; }
+  };
   CS.measure = function (s, RAD) {
     const st = s.strike; if (!st) return 0;
     const d = CORE.depth(st.S, st.b, s.p, RAD, s.k);
@@ -903,13 +915,14 @@
       if (car.vx != null) { car.vx -= fx * dv; car.vz -= fz * dv; }
       CS.audit.lastLoss += dv;
     }
-    // ---- a tyre went over him: the springs take the bump
+    // ---- a tyre went over him: the springs take the bump, once as it climbs him
     if (R.liftF > 0 || R.liftR > 0) {
       const sp = car._susp, CD = CBZ.carDyn;
       for (let ax = 0; ax < 2; ax++) {
         const lift = ax === 0 ? R.liftF : R.liftR;
-        if (!(lift > 0) || st.t - st.axT[ax] < 0.35) continue;
-        st.axT[ax] = st.t;
+        if (!(lift > 0)) continue;
+        const climbs = st.t - st.axT[ax] > 0.35; st.axT[ax] = st.t;
+        if (!climbs) continue;
         CS.audit.bumps++;
         if (sp && CD && CD.suspKick) {
           const spd = Math.min(1, Math.abs(v) / 6 + 0.35);
@@ -1248,6 +1261,11 @@
     if (ok) { CS.audit.strikes++; CS.audit.lastV0 = Math.abs(vmag || car.v || 0); CS.audit.lastLoss = 0; }
     if (ok && !actor.isPlayer && Math.abs(vmag || car.v || 0) > 4 && CBZ.game && CBZ.game.mode === "city" && CBZ.cityBrain && CBZ.cityBrain.gather) CBZ.cityBrain.gather(actor.pos.x, actor.pos.z, actor, { y: actor.pos.y || 0 });      // (they come to him: brain_city.js)
     return ok;
+  };
+  // you, dead (your actor's body is down already) or alive
+  CS.strikeYou = function (actor, car, info, vmag) {
+    const t = actor && actor._ragSlot != null ? actor : CBZ.playerBody;
+    return !!t && CS.strike(t, car, info, vmag);
   };
   // the momentum a person takes off a car that hit him and did NOT get the
   // full contact (far bodies, the cheap path): a perfectly plastic hit on

@@ -9,6 +9,7 @@
            hp       what the driver has left before it (20: he does not live)
            wall     height of the block, m (0.92: he clears it)
            model    any city/economy.js catalog name
+           ped      1 = no block: a man crosses the road in front of it (city/carstrike.js); hp 2 = he has little left
    probe: where the driver lies, how fast the car stopped. */
 CBZ.lab.kit("windscreen", {
   about: "a car driven into a concrete block with its driver unbelted: out through the screen and down the road",
@@ -36,8 +37,8 @@ CBZ.lab.kit("windscreen", {
       CBZ.gore(p.pos.x, p.pos.y + 1, p.pos.z, { dir: { x: d.x, z: d.z }, amount: 1, cloth: p.outfit, skin: p.skin, actor: p, imp: imp, cause: cause, lens: true });
       if (CBZ.body && CBZ.body.phys && p._ragSlot != null) CBZ.body.phys(p).down = 9999;
     };
-    const H = +P.wall, m = new THREE.Mesh(new THREE.BoxGeometry(7, H, 0.55), new THREE.MeshLambertMaterial({ color: 0x9a968d })); m.position.set(0, H / 2, 3.6); m.castShadow = m.receiveShadow = true; W.scene.add(m); m.updateMatrixWorld(true);
-    CBZ.colliders.push({ minX: -3.5, maxX: 3.5, minZ: 3.325, maxZ: 3.875, minY: 0, maxY: H, y0: 0, y1: H, ref: m }); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    const H = +P.wall; if (!+P.ped) { const m = new THREE.Mesh(new THREE.BoxGeometry(7, H, 0.55), new THREE.MeshLambertMaterial({ color: 0x9a968d })); m.position.set(0, H / 2, 3.6); m.castShadow = m.receiveShadow = true; W.scene.add(m); m.updateMatrixWorld(true);
+    CBZ.colliders.push({ minX: -3.5, maxX: 3.5, minZ: 3.325, maxZ: 3.875, minY: 0, maxY: H, y0: 0, y1: H, ref: m }); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
     const car = W.car = W.add("car", { name: "car", at: [0, -6], heading: 0, model: P.model }).car;
     const person = function (look, dress) {
       const ch = CBZ.human.build(look); try { CBZ.human.dress(ch, dress); } catch (e) { W.event("dress", String(e)); }
@@ -46,6 +47,15 @@ CBZ.lab.kit("windscreen", {
     };
     W.man = person({ build: "m", physique: "average", skin: 0xd4a07a, hair: 0x2b2018, hairStyle: "short", beard: "stubble", age: 34 }, "street");
     if (+P.pass) W.pass = person({ build: "f", physique: "average", skin: 0xe8b996, hair: 0x3a2418, longHair: true, age: 30 }, "street");
+    if (+P.ped) {
+      const q = W.walker = person({ build: "m", physique: "average", skin: 0xc68a62, hair: 0x1a1410, hairStyle: "short", age: 38 }, "street");
+      q.hp = +P.hp || 100; q.group.position.set(-0.95, 0, 2.2); q.group.rotation.y = Math.PI / 2; q._mv = { vx: 1.35, vz: 0 };
+      CBZ.onUpdate(22, function (dt) {
+        if (q._ragSlot != null || q.dead || q.ko > 0 || CBZ.body.busy(q)) { q.ko = Math.max(0, q.ko - dt); return; }
+        q.pos.x += 1.35 * dt; CBZ.animChar(q.char, 1.35, dt);
+        if (car.v > 6 && CBZ.cityCarRunOver) CBZ.cityCarRunOver(car, car.v);
+      });
+    }
     if (CBZ.carOccupancyClear) CBZ.carOccupancyClear(car);      // (the painted driver the lab's car comes with)
     const seat = function (id, side) { return { slot: id, side: side, row: 0, h: 0.5, blob: null, ped: null, react: 0 }; };
     car.occ = { hx: 1, hz: 1, seats: [seat("driver", 1)].concat(W.pass ? [seat("shotgun", -1)] : []), rigs: 0 };
@@ -57,7 +67,7 @@ CBZ.lab.kit("windscreen", {
   script: function (W, P) { return [[0.1, function () { const c = W.car; c.vx = 0; c.vz = +P.speed; c.v = +P.speed; c._runaway = true; c.wreckT = 9; }, "let go"]]; },
   frame: function (W) { return [W.car.group]; },
   probe: function (W) {
-    const a = W.man, g = a.group.position, c = W.car;
-    return { ok: true, summary: "car at " + c.pos.z.toFixed(2) + " going " + Math.hypot(c.vx || 0, c.vz || 0).toFixed(1) + ", " + JSON.stringify(W.seated) + ", driver " + (a.dead ? "dead" : "alive") + " " + (a.inCar ? "in the car" : a._ragSlot != null ? "solver" : "out") + " at " + [g.x, g.y, g.z].map(function (v) { return v.toFixed(2); }).join(",") + ", hp " + Math.round(a.hp) };
+    const a = W.walker || W.man, g = a.group.position, c = W.car;
+    return { ok: true, summary: "car at " + c.pos.z.toFixed(2) + " going " + Math.hypot(c.vx || 0, c.vz || 0).toFixed(1) + ", " + JSON.stringify(W.seated) + (W.walker ? ", walker " : ", driver ") + (a.dead ? "dead" : "alive") + " " + (a.inCar ? "in the car" : a._ragSlot != null ? "solver" : "out") + " at " + [g.x, g.y, g.z].map(function (v) { return v.toFixed(2); }).join(",") + ", hp " + Math.round(a.hp) };
   },
 });

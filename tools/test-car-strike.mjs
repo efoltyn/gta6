@@ -42,7 +42,17 @@ function makeCar(kmh) {
   return car;
 }
 
+// the last run's body and car are off the road before the next man steps onto it
+const ran = [];
+function clearRoad() {
+  for (const { a, car } of ran.splice(0)) {
+    CBZ.ragdollDrop(a); if (CBZ.bodyFall) CBZ.bodyFall.clear(a); CBZ.scene.remove(a.group);
+    car.v = car.vx = car.vz = 0; car.pos.set(5000, 0, 5000);
+  }
+  for (let i = 0; i < 40; i++) v.frame(1 / 60);
+}
 function run(kmh, alive) {
+  clearRoad();
   v.clearActors();
   v.world({});
   CS.audit.maxDepth = 0;
@@ -90,6 +100,7 @@ function run(kmh, alive) {
     }
   }
   if (!struck) { ok(false, `${kmh} km/h: the car never met him`); return null; }
+  ran.push({ a, car });
   const st = a._csLast || {};
   return { a, car, maxDepth, peakY, hitZ, overRoof, vAtHit, vAfter, P: CBZ.ragdollPoints(a) };
 }
@@ -162,6 +173,7 @@ if (runs[70]) ok((runs[70].touched & ((1 << LAB.BONNET) | (1 << LAB.SCREEN))) &&
 //      drives over it — the tyres climb it (both axles), it is never in the
 //      car, and it is still on the street afterwards
 {
+  clearRoad();
   v.clearActors();
   CS.audit.maxDepth = 0; CS.audit.bumps = 0;
   const a = v.actor({ x: 0.9, z: 0, yaw: Math.PI / 2, name: "lying" });

@@ -563,7 +563,7 @@
     if (first || cs < C3.safe) {
       const cx = dy * mz - dz * my, cy = dz * mx - dx * mz, cz = dx * my - dy * mx, sn = Math.sqrt(cx * cx + cy * cy + cz * cz);
       // how far it may go that way: an oval, narrower to the side than fore and aft
-      const da = (dx * sg * C3.ax + dy * C3.ay + dz * C3.az) / (C3.side + (K === HIP ? s.twist : 0)), db = (dx * sg * C3.bx + dy * C3.by + dz * C3.bz) / C3.fore;
+      const da = (dx * sg * C3.ax + dy * C3.ay + dz * C3.az) / (C3.side + (K === HIP ? s.twist * 0.5 : 0)), db = (dx * sg * C3.bx + dy * C3.by + dz * C3.bz) / C3.fore;
       const off = sn > 1e-5 ? Math.max(0, Math.atan2(sn, cs) - sn / Math.sqrt(da * da + db * db)) : 0;
       if (first) { s.tol[j] = off; s.tolN++; return false; }
       if (off > tol && sn > 1e-5) {
@@ -742,7 +742,7 @@
       if (t < 1e-7) continue;
       tx /= t; ty /= t; tz /= t;
       const gt = give(s, b, rx, ry, rz, tx, ty, tz);
-      shift(s, b, rx, ry, rz, tx, ty, tz, -Math.min(t / gt, (b >= SHN && s.gf && !(s.dy.legs > 0) ? 0.45 : s.cm[i]) * l));
+      shift(s, b, rx, ry, rz, tx, ty, tz, -Math.min(t / gt, (b >= SHN && s.gf && !(s.dy.legs > 0) ? 0.45 : s.cm[i]) * s.slip * l));
     }
     s.onN = n; s.onT = trunk;
   }
@@ -910,7 +910,7 @@
   function setBroken(s) { for (let j = 0; j < NJ; j++) if (s.bk.m >> j & 1) { turn(s.r, JC[j], 0, -1, 0); back(s.r, JP[j], O[0], O[1], O[2]); lay(s, j); } }
   function breaks(s, v) {
     let n = v < 10 ? 0 : v < 14 ? 1 : v < 19 ? 2 : 3; if (n && rnd(s) < 0.25) n--;
-    for (let i = 0; i < n; i++) { const r = rnd(s); snapped(s, r < 0.34 ? 7 : r < 0.68 ? 8 : r < 0.84 ? 3 : 4); }
+    for (let i = 0; i < n; i++) { const r = rnd(s) * (i || !s.byCar ? 1 : 0.68); snapped(s, r < 0.34 ? 7 : r < 0.68 ? 8 : r < 0.84 ? 3 : 4); }
   }
   /* HIS SEAT HAS STOPPED AND HIS CHEST HAS NOT: down on his heels or his hips
      he does not sit there, he is thrown flat the way he leans, and it is his
@@ -1220,6 +1220,14 @@
       shove(s, b, O[0], O[1], O[2], ax / al * side, 0, az / al * side, 75 * k * k * k * h); shove(s, TRK, 0, 0, 0, -ax / al * side, 0, -az / al * side, 40 * k * k * k * h);
     }
     if (!s.onT) return;
+    // nor do they lie shut: his feet roll out and the legs go with them, more on one man than on the next
+    if (s.floorT < 1.6) {
+      turn(s.r, 8, L[33], L[34], L[35]); const fx = O[0], fz = O[2]; turn(s.r, 9, L[36], L[37], L[38]);
+      const gap = (s.x[27] + O[0] - s.x[24] - fx) * ax / al + (s.x[29] + O[2] - s.x[26] - fz) * az / al, wide = (0.26 + 0.1 * (s.rd >> 2 & 3)) * k;
+      if (gap < wide) for (let n = 0; n < 2; n++) {
+        const i = (9 + n) * 3, f = Math.min(1, (wide - gap) / (0.12 * k)) * (n ? 95 : -95) * k * k * k * h / al; turn(s.r, 6 + n, L[i], L[i + 1], L[i + 2]); shove(s, 6 + n, O[0], O[1], O[2], ax * f, 0, az * f, 1);
+      }
+    }
     for (let n = 0; n < 2; n++) {
       const b = 6 + n, i = (9 + n) * 3; turn(s.r, b, L[i], L[i + 1], L[i + 2]);
       const up = s.x[b * 3 + 1] + O[1] - s.supportY; if (up < 0.2 * k) continue;
@@ -1285,16 +1293,19 @@
       if (CBZ.waterEventSample) { try { CBZ.waterEventSample(x[0], x[2], null, _we); if (_we.active && _we.wet) { cux += _we.currentX || 0; cuz += _we.currentZ || 0; } } catch (e) { /* no event */ } }
     }
     s.life += dt;
+    // (grip is his weight times a number, and he weighs here what the page's gravity says: going along the road he drags as he would on a real one, 0.65 g)
+    s.slip = 1 - (1 - Math.min(1, 8.8 / G)) * cl((Math.hypot(v[0], v[2]) - 0.8) / 1.6, 0, 1);
     for (let k = 0; k < 2; k++) if (!s.on[s.tc[k] + 1] && Math.abs(s.ft[k] - FOOT_SLACK) > 0.002) { s.ft[k] += (FOOT_SLACK - s.ft[k]) * (1 - Math.exp(-7 * dt)); footAt(s, s.dim, k); }
     if (dy.on) { if (s.live || s.wet || s.pin || s.strike) dy.on = false; else dying(s, dt); }
     if (s.bkV > 0 && !s.live && s.onT && !(s.slump > 0)) { breaks(s, s.bkV); s.bkV = 0; } else if (s.bkT > 0 && (s.bkT -= dt) <= 0) setBroken(s);
     const live = s.live && s.airT < 9;
+    if (live && s.strike) CBZ.carStrike.letDown(s, dt);
     const high = live && s.airT > 0.12 && x[1] - s.supportY > 1.5 * sk, soon = high && x[1] - s.supportY - 0.8 * sk < -v[1] * 0.2;
     const kj = 1 - Math.exp(-(live || s.pin || (dy.on && dy.ph < OVER) ? 6 : s.airT > 0.05 ? 1.6 : s.lain ? 4 + 8 * s.calm : 2.2) * h);          // flesh: a joint's own turning dies away
     const kn = 1 - Math.exp(-40 * h);                        // (hung from a shoulder a head on a loose neck went round and round, thirty degrees a frame, for as long as he was carried)
     /* LYING, his hips turn on his chest: his legs go over to one side and his shoulders stay where they are. The trunk is one
        bone here, so the turn of the spine is given to the thighs. */
-    s.twist = cl(s.twist + (s.onT && !s.live && !s.pin ? 2.5 : -1.2) * dt, 0, 0.36);
+    s.twist = cl(s.twist + (s.onT && !s.live && !s.pin ? 2.5 : -1.2) * dt, 0, 0.12);
     const flat = 1 - Math.exp(-6 * h), dead = Math.exp(-22 * h), soft = Math.exp(-9 * h), lie = Math.exp(-(1.2 + 7 * s.calm) * h), settle = Math.min(0.94, 0.30 * s.calm * s.calm), grip = Math.exp(-5 * h);
     let hard = 0; s.kneesUp = false;
     if (s.live && s.ped && s.ped.dead) s.live = false;        // he died in the air, or of the landing: nobody holds on any more
@@ -1382,7 +1393,7 @@
         // (but what the street or a wall stops while the rest of him is still going folds as fast as that makes it: held
         // to a thrown man's pace, a hand went half a metre into the road first)
         const rush = Math.max(s.onN ? came : 0, s.nH ? cameAt : 0) - 5;
-        const top = s.out ? 40 : b === TRK ? (s.slump > 0 && !s.whip ? 6 : 11) : rush > 0 ? 16 + (b === HED ? 1.2 : 3.2) * rush : b > 5 && s.slump > 0 ? 24 : 16, l = Math.sqrt(w[c] * w[c] + w[c + 1] * w[c + 1] + w[c + 2] * w[c + 2]);
+        const top = s.out ? 40 : b === TRK ? (s.slump > 0 && !s.whip ? 6 : s.sag && !s.flung ? 7.4 : 11) : rush > 0 ? 16 + (b === HED ? 1.2 : 3.2) * rush : b > 5 && s.slump > 0 ? 24 : 16, l = Math.sqrt(w[c] * w[c] + w[c + 1] * w[c + 1] + w[c + 2] * w[c + 2]);
         if (l > top) {
           const e = top / l; w[c] *= e; w[c + 1] *= e; w[c + 2] *= e;
           r[i] = ro[i]; r[i + 1] = ro[i + 1]; r[i + 2] = ro[i + 2]; r[i + 3] = ro[i + 3];
@@ -1391,7 +1402,7 @@
       }
       const im = floorStop(s); if (im < hard) hard = im;
       if (s.nH) wallStop(s);
-      if (im < -HARD_LANDING && s.slump <= 0 && !s.again) { s.slump = 0.45; s.drop = Math.min(8, -im * 0.36); s.hitV = came; if (!s.wet) s.bkV = came; s.hitX = s.v0x; s.hitZ = s.v0z; s.again = true; s.whip = false; }
+      if (im < -HARD_LANDING && s.slump <= 0 && !s.again) { s.slump = 0.45; s.drop = Math.min(8, -im * 0.36); s.hitV = came; if (!s.wet) s.bkV = Math.max(s.bkV || 0, came); s.hitX = s.v0x; s.hitZ = s.v0z; s.again = true; s.whip = false; }
       if (s.slump > 0 && (s.trunkOn || s.slump < 0.38) && whip(s)) rebound(s);
       else if (s.flatT > 0) {                                // (no arm under him holds up what is coming down at that speed)
         s.flatT -= h; turn(r, TRK, 0, 1, 0); const up = O[1], l = Math.hypot(O[0], O[2]) || 1;
@@ -1495,7 +1506,7 @@
      pull it back into the metal. So hull and joints are asked in turn until
      they agree: nothing here strikes him again (the strike is
      carStrike.substep's), it only takes him out of the shape it left. */
-  const _cr = { cab: 0, led: false, touch: 0, jx: 0, jy: 0, jz: 0, contacts: 0, under: 0, lift: 0, liftF: 0, liftR: 0, close: [0, 0, 0, 0, 0, 0, 0], ev: [], sweep: false };
+  const _cr = { fit: true, cab: 0, led: false, touch: 0, jx: 0, jy: 0, jz: 0, contacts: 0, under: 0, lift: 0, liftF: 0, liftR: 0, close: [0, 0, 0, 0, 0, 0, 0], ev: [], sweep: false };
   function offTheCar(s, hh) {
     const CS = CBZ.carStrike, st = s.strike;
     if (st.quiet && st.R && st.R.under) {
@@ -1633,7 +1644,7 @@
       W: new Float64Array(WMAX * 8), nW: 0, wh: new Float64Array(WHITS * 4), nH: 0,
       nc: 0, nb: 0, nf: 0, rough: false, ux: 0, uz: 0, sunk: 0, cb: new Uint8Array(NC), cl: new Float64Array(NC * 3), cr: new Float64Array(NC), cm: new Float64Array(NC),
       gx: new Float64Array(NC), gy: new Float64Array(NC), gz: new Float64Array(NC), vn: new Float64Array(NC), on: new Uint8Array(NC), sl: new Float64Array(NC),
-      tc: [0, 0], ft: [0, 0], hc: [0, 0], hw: [0, 0], hs: [0, 0], hp: new Float64Array(8), hr: [new THREE.Quaternion(), new THREE.Quaternion()], dim: null, fresh: true, solid: true, gcx: 0, gcz: 0, nearWall: 0, tol: new Float64Array(9), tolN: 0,        // the heels' places in that list, the ankles, his measures
+      tc: [0, 0], ft: [0, 0], hc: [0, 0], hw: [0, 0], hs: [0, 0], hp: new Float64Array(8), hr: [new THREE.Quaternion(), new THREE.Quaternion()], dim: null, fresh: true, solid: true, gcx: 0, gcz: 0, slip: 1, nearWall: 0, tol: new Float64Array(9), tolN: 0,        // the heels' places in that list, the ankles, his measures
       gn: [0, 1, 0], g0: 0, supportY: 0, onN: 0, onT: 0, airT: 0, floorT: 0, calm: 0,
       dy: newDying(), kneesUp: false, twist: 0, rd: 0, gf: 0,                                 // what is left of his strength, and the gravity he falls at (0: the game's)
       rs: 1, slump: 0, drop: 0, hitV: 0, hitX: 0, hitZ: 0, v0x: 0, v0z: 0, again: false, second: false, whip: false, wgx: 0, wgz: 0, trunkOn: false,
@@ -1947,7 +1958,7 @@
     s.used = true; s.lost = 0; s.lostN = 0; s.ped = target; s.ch = ch; s.isPlayer = !!target.isPlayer && target.netKind !== "player";      // (another player's body is a body like any other: only mine goes with CBZ.player)
     s.live = !target.dead; s.flung = s.sag = false; s.strike = null; s.anyMode = !!anyMode;
     s.age = ++seq; s.still = 0; s.asleep = false; s.life = 0; s.thud = false;
-    s.dy.on = false; s.gf = 0; s.twist = 0; s.slump = 0; s.again = s.whip = s.second = false; s.bkT = s.bkV = s.flatT = 0; if (!target.dead) target._bk = null; s.bk = target._bk || null; s.calm = 0; s.airT = 0; s.floorT = 0; s.liftN = 0; s.wallT = 0; s.corpseT = 0; s.inIt = 0; s.inNew = true; s.props = 0; s.quiet = false; s.nearWall = 0; s.ps.fill(1e9);
+    s.dy.on = false; s.gf = 0; s.twist = 0; s.slump = 0; s.again = s.whip = s.second = false; s.bkT = s.bkV = s.flatT = 0; s.byCar = false; if (!target.dead) target._bk = null; s.bk = target._bk || null; s.calm = 0; s.airT = 0; s.floorT = 0; s.liftN = 0; s.wallT = 0; s.corpseT = 0; s.inIt = 0; s.inNew = true; s.props = 0; s.quiet = false; s.nearWall = 0; s.ps.fill(1e9);
     seedDice(s, target);
     s.cx = grp.position.x; s.cy = grp.position.y; s.cz = grp.position.z;
     target._ragSlot = s.idx; target._ragActive = true;
@@ -2569,7 +2580,8 @@
     if (!target || !car || !CBZ.carStrike) return false;
     let s = target._ragSlot != null ? slots[target._ragSlot] : null;
     if (!s || !s.used || s.ped !== target) {
-      if (!start(target, info && info.x != null ? info : null, null, 1, false, !target.dead)) return false;
+      if (target === ME) ME._deathSeed = null;
+      if (!start(target, info && info.x != null ? info : null, null, 1, false, !target.dead, target === ME)) return false;
       s = target._ragSlot != null ? slots[target._ragSlot] : null;
       if (!s || !s.used || s.ped !== target) return false;
     }
@@ -2586,6 +2598,8 @@
     const mv = target._mv, vel = target.vel;
     if (mv && (mv.vx || mv.vz)) carry(s, mv.vx || 0, mv.vz || 0);
     else if (vel && (vel.x || vel.z)) carry(s, vel.x || 0, vel.z || 0);
+    // a bumper breaks the leg it meets, and he lies on it that way (breaks)
+    s.byCar = true; s.bkV = Math.max(s.bkV || 0, Math.hypot(s.strike.cur.vx, s.strike.cur.vz));
     return true;
   };
 
@@ -2689,6 +2703,7 @@
   /* ..and you. player._ragOn while the solver has your body (physics.js stands
      by for as long). Every mode has its own player actor; this is only a body. */
   const ME = { isPlayer: true, get char() { return CBZ.playerChar; }, get group() { return CBZ.playerChar && CBZ.playerChar.group; }, get pos() { return CBZ.player.pos; }, get dead() { return !!CBZ.player.dead; } };
+  CBZ.playerBody = ME;
   CBZ.playerThrow = function (vel) {
     if (!CBZ.player || !CBZ.playerChar) return false;
     ME._deathSeed = null;
