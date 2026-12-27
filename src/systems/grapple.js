@@ -356,6 +356,7 @@
   function dice(a, k) { const v = Math.sin((a._deathSeed || 0) * 12.9898 * k + k * 78.233) * 43758.5453; return v - Math.floor(v); }
   let seedN = 0;
   function seedFor(g) { return ((Math.imul((g.x * 512) | 0, 73856093) ^ Math.imul((g.z * 512) | 0, 19349663) ^ Math.imul(++seedN, 83492791)) >>> 0) % 6283 / 1000; }
+  function down(BF, a, o) { return a.dead && BF.dies(a, o) || !!BF.start(a, o); }
   function hit(a, o) {
     o = o || {};
     const p = phys(a), g = a.isPlayer ? CBZ.player.pos : (a.group ? a.group.position : a.pos);
@@ -444,7 +445,7 @@
       if (BF && p.down > 0) {
         // (o.fall: how THIS death goes down, for bodyfall: style, variant, rate, the round)
         const going = BF.active(a) ? BF.poke(a, dx, dz, f)
-          : !!BF.start(a, Object.assign({ dirX: dx, dirZ: dz, force: f, dead: !!a.dead, hold: true }, o.fall));
+          : down(BF, a, Object.assign({ dirX: dx, dirZ: dz, force: f, dead: !!a.dead, hold: true }, o.fall));
         if (going) { p.kx = kx0; p.kz = kz0; }
       } else if (BF && BF.active(a)) {
         BF.poke(a, dx, dz, f);

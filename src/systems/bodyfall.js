@@ -506,6 +506,25 @@
     M.limpKick(ch, part, fx >= 0 ? 1 : -1, 0.35 + 0.45 * k, fz, tw * 10 * k);
   }
 
+  /* KILLED: city/ragdoll.js has him from the first instant. He goes down on his own legs for as long as they last,
+     and is limp after that. false: too far, too small, one too many for this machine, or he was not on his feet; the
+     keyed collapse (start) is for him. o = start()'s own. */
+  const _dieDir = { x: 0, y: 0, z: 0 }, _die = { zone: "", point: null, dir: _dieDir, imp: 6, how: 0 };
+  function dies(a, o) {
+    const ch = rigOf(a), g = grpOf(a);
+    if (!CBZ.ragdollDie || !a || !a.dead || !ch || !g || o.landed || o.alreadyLying || a.inCar || a._npcAttached || a._propSeat || a._propLie || ch.lying || ch.sitting) return false;
+    if (a._bf && a._bf.on && (a._bf.asleep || a._bf.t > a._bf.fallT)) return false;
+    let dx = o.dirX || 0, dz = o.dirZ || 0;
+    if (!dx && !dz && o.fromX != null) { dx = g.position.x - o.fromX; dz = g.position.z - o.fromZ; }
+    _dieDir.x = dx; _dieDir.z = dz;
+    const c = o.cause || "", gun = o.cal > 0 || !!o.wkey, d = o.dist != null ? o.dist : 9;
+    _die.zone = /bled|chok|froz|starv|thirst|asphyx/.test(c) || o.style === "fold" ? "bled" : /stab|knife|slash/.test(c) ? "stab" : o.style === "drop" ? "head"
+      : o.zone === "head" ? "head" : o.zone === "legL" || o.zone === "legR" ? "leg" : o.zone === "armL" || o.zone === "armR" ? "arm" : "";
+    _die.point = o.point && o.point.x != null ? o.point : null;
+    _die.imp = o.wkey === "shotgun" ? (d < 5 ? 16 : d < 14 ? 11 : 7) : gun ? Math.min(16, 6.2 * (o.cal > 0 ? o.cal : 1)) : 4;
+    return !!CBZ.ragdollDie(a, _die);
+  }
+
   const _pl = {};
   /* ---- ONTO THE FLOOR, IN THE RIG: the keyed collapse picked for this
      body and this hit, keeping a fall it is already in. Every game's rig,
@@ -1765,7 +1784,7 @@
   }
 
   CBZ.bodyFall = {
-    plan, start, tick, getUp, poke, clear, resume, unwall, floorOnly, mine, drag, roundOf, mindStep, tuck: applyArmTuck,
+    plan, start, dies, tick, getUp, poke, clear, resume, unwall, floorOnly, mine, drag, roundOf, mindStep, tuck: applyArmTuck,
     active(a) { return !!(a && a._bf && a._bf.on); },
     asleep(a) { return !!(a && a._bf && a._bf.on && a._bf.asleep); },
     FALL_DRIFT,
