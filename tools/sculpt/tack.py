@@ -184,7 +184,7 @@ POINTS = {}
 # ================================================================ under it: blankets and cloths
 sq = lambda a, b, L, c=.05: (lambda s: a + c * max(0, s - .90) ** 2 * 60 * .1, lambda s: b - c * max(0, s - .90) ** 2 * 60 * .1, lambda u: L)
 pc = Piece(); sheet(pc, sq(-.245, .250, .300), .0015, .0085, 22, 22, "wool"); pc.done("pad")
-pc = Piece(); sheet(pc, sq(-.245, .150, .250, .08), .0015, .0045, 20, 18, "number"); pc.done("cloth")
+pc = Piece(); sheet(pc, sq(-.245, .150, .360, .06), .0015, .0045, 20, 24, "number"); pc.done("cloth")
 pc = Piece(); sheet(pc, (lambda s: -.155 + .05 * s ** 3, lambda s: .185 + .035 * s - .06 * max(0, s - .7) ** 2 * 9, lambda u: .27), .0015, .0065, 18, 16, "wool"); pc.done("numnah")
 say("cloths")
 
@@ -295,6 +295,12 @@ crest = lambda x, up=.006: out([[x, .80, 0]], [[0, 1, 0]], up, .60)[0]
 Q = {k: pt(v, HEADW if k in ("bit_w", "bit_r", "chin") else RIGID) for k, v in POINTS.items()}
 Q.update(seat_w=pt([.030, 1.000, 0], RIGID), seat_e=pt([.030, .994, 0], RIGID), seat_r=pt([.030, .981, 0], RIGID), seat_b=pt(crest(.075), RIGID), horn=pt([.245, 1.130, 0], RIGID))
 for i, x in enumerate((.335, .42, .50, .58)): c = crest(x); n = side(x, c[1] - (.045, .06, .085, .13)[i], .010); Q["neck%d" % i] = pt(n); Q["crest%d" % i] = pt(c)
+# the side of his neck and shoulder as a net of places: a rein lies on it and never goes through it (z 0: past the edge of him)
+RN = []
+for x in np.linspace(.24, .66, 7):
+    y1 = crest(x, 0)[1]; ys = np.arange(y1, .55, -.012); inn = S(np.column_stack([np.full(len(ys), x), ys, np.zeros(len(ys))])) < 0; y0 = max(.62, ys[np.argmax(~inn[2:]) + 1] if (~inn[2:]).any() else .62)
+    RN += [[x, y1 + .02, 0], [x, y0 - .03, 0]] + [list(side(x, y, .004)) for y in [y1 - .009, *np.linspace(y1 - .030, y0 + .02, 5)]]
+for i, p in enumerate(RN): Q["net%d" % i] = pt(p)
 POINTS = Q
 head_, blob = {"name": "horse_tack", "parts": [], "points": POINTS}, b""
 for nm, q in PARTS.items():

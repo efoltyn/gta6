@@ -263,13 +263,13 @@
       shaft: [2.50, 0.53, 0.40], scallop: 0.26, tabs: true,            // (a foot high: half way up the calf)
       hem: 2.04, tuck: true, flex: [-0.08, 0.14],
     },
-    // a jockey's: thin as a glove, up to the knee, a brown top
+    // a jockey's: thin as a glove. Only the foot of it: the leg of the boot hangs on his shin (tack.js boots), or it would stand off the calf with his heel down
     jockey: {
       top: [[-0.5, 1.0], [0.0, 1.0], [0.12, 0.80], [0.28, 0.54], [0.42, 0.38], [0.5, 0.31]],
       topW: [[-0.5, 0.27], [0.05, 0.29], [0.3, 0.25], [0.5, 0.17]],
       wide: 0.90, heelR: 0.07, heelP: 2.6, toeR: 0.24, toeP: 1.7,
       sole: { heel: 0.18, fore: 0.05, spring: 0.03, welt: 0.02, arch: 0.08, color: 0x0e0e10, n: 7 },
-      shaft: [2.70, 0.52, 0.40], hem: 2.30, tuck: true, flex: [-0.30, 0.35],
+      shaft: [1.00, 0.45, 0.33], hem: 0.86, tuck: true, flex: [-0.30, 0.35],
     },
     oxford: {
       top: [[-0.5, 0.74], [-0.3, 0.78], [-0.1, 0.80], [0.04, 0.84], [0.14, 0.74], [0.26, 0.56], [0.38, 0.40], [0.5, 0.33]],

@@ -498,6 +498,8 @@
         .replace("#include <color_fragment>", "")
         .replace("#include <normal_fragment_begin>", IMP_FS_NORMAL);
     };
+    // the land under them wears a tenth of the fog and the air over it: with all of it a far wood stood white against a dark hill
+    if (CBZ.terrainFogScale) CBZ.terrainFogScale(m, 0.10);
     rec.material = m;
     return m;
   }

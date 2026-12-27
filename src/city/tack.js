@@ -110,7 +110,7 @@
     "} else if (mi == 3 || (mi == 11 && uArt.z > .5) || (mi == 4 && uArt.y > .5)) { float cv = texture2D(uCarve, sp * 9.).r; if (uArt.x > 1.5) { kc *= .55 + .6 * cv; tkH = cv * .0006 * (1. - far); } vec3 vd = normalize(vViewPosition), nn = normalize(vNormal), rr = reflect(-vd, nn); float up = rr.y; tkEnv = kc * (mix(vec3(.10, .09, .08), vec3(.62, .70, .80), smoothstep(-.15, .5, up)) + pow(clamp(up, 0., 1.), 8.) * .6); kc *= .22; tkS = vec2(90., .95); }\n" +
     "else if (mi == 4) { float g = texture2D(uNz, vec2(sp.x * 2.2, sp.y * 34.)).a; kc *= .72 + .5 * g; }\n" +
     "else if (mi == 5) { vec2 t = vTu; float wv = sin(sp.x * 1500.) * sin(sp.y * 1500.); vec2 cell = floor(t * vec2(150., 100.)) / vec2(150., 100.) + .003; kc = uArt.y > 1.5 ? navajo(cell, uW[0], uW[1], uW[2], uW[3]) : uArt.y > .5 ? serape(cell, uW[0], uW[1], uW[2], uW[3]) : uW[0]; if (ed < .010 && uArt.y < .5) kc = uW[1]; kc *= .80 + .34 * nz + .22 * (n2 - .5); kc *= 1. - .10 * wv * (1. - far); tkH = (n2 * .0011 + wv * .00025) * (1. - far); }\n" +
-    "else if (mi == 6) { vec2 t = vec2((vTu.x - .29) * (vHm.z < 0. ? -1. : 1.) * 2.25 + .5, (vTu.y - .60) * -1.75 + .5); kc = (t.x > .0 && t.x < 1. && t.y > .0 && t.y < 1.) ? pow(texture2D(uNum, t).rgb, vec3(2.2)) : uC[6]; kc = mix(kc, uW[1], smoothstep(.0085, .0065, ed) * uArt.y); float fo = texture2D(uNz, vec2(sp.x * 1.6, sp.y * .4)).r; kc *= .86 + .22 * fo; tkH = fo * .004; }\n" +
+    "else if (mi == 6) { vec2 t = vec2((vTu.x - .29) * (vHm.z < 0. ? -1. : 1.) * 2.2 + .5, (vTu.y - .66) * -2.0 + .5); kc = (t.x > .0 && t.x < 1. && t.y > .0 && t.y < 1.) ? pow(texture2D(uNum, t).rgb, vec3(2.2)) : uC[6]; kc = mix(kc, uW[1], smoothstep(.0085, .0065, ed) * uArt.y); float fo = texture2D(uNz, vec2(sp.x * 1.6, sp.y * .4)).r; kc *= .86 + .22 * fo; tkH = fo * .004; }\n" +
     "else if (mi == 9) { float f = texture2D(uNz, sp * 9.).a; kc *= .6 + .6 * f; tkH = f * .006 * (1. - far); }\n" +
     "else if (mi == 7 || mi == 10) { float wv = sin(vTu.y * 40.) * sin((vTu.x * 32.) * 3.14159); kc *= .82 + .2 * wv * (1. - far) + .15 * nz; tkH = wv * .0003 * (1. - far); }\n" +
     "kc *= .90 + .20 * nz; diffuseColor.rgb = kc;\n";
@@ -194,7 +194,7 @@
   }
 
   // ---------------------------------------------------------------- the reins: a strap from the bit to his hand, or over the neck
-  const RN = 15;
+  const RN = 23;
   function reins(rig, K, col, rope) {
     const g = new THREE.BufferGeometry(), n = RN * 2 * 4, P = new Float32Array(n * 3), N = new Float32Array(n * 3), I = [];
     for (let s = 0; s < 2; s++) for (let i = 0; i < RN - 1; i++) for (let k = 0; k < 4; k++) { const a = (s * RN + i) * 4 + k, b = (s * RN + i) * 4 + (k + 1) % 4; I.push(a, a + 4, b, b, a + 4, b + 4); }
@@ -203,21 +203,37 @@
   }
   const _p = Array.from({ length: 12 }, function () { return new V3(); }), _inv = new THREE.Matrix4(), _q = [new V3(), new V3(), new V3(), new V3(), new V3()];
   const crv = function (a, b, c, d, t, o) { const t2 = t * t, t3 = t2 * t; for (const k of ["x", "y", "z"]) o[k] = .5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t2 + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t3); return o; };
+  /* where the skin of his neck is just now, on one side: a net of places with the middle of him behind each (only when he is near enough to see it) */
+  const NET = { n: 0, m: [], d: [], l: [] };
+  function net(rig, breed, sd) {
+    const c = CBZ.camera; NET.n = 0; if (c && c.position.distanceToSquared(rig.root.position) > 900) return;
+    for (let i = 0; ; i++) { const q = point(breed, "net" + i); if (!q) break; const m = NET.m[i] || (NET.m[i] = new V3()), d = NET.d[i] || (NET.d[i] = new V3()); at(rig, q, 1, m, 0, 0, -q.p[2]); if (q.p[2] > .001) { at(rig, q, sd, d).sub(m); NET.l[i] = d.length(); d.multiplyScalar(1 / NET.l[i]); } else { at(rig, q, 1, d, 0, 0, sd * .1).sub(m).normalize(); NET.l[i] = 0; } NET.n = i + 1; }
+  }
+  const _m = new V3(), _d = new V3(), _e = new V3();
+  // a place on the rein, put outside him if it was in him
+  function clear(p) {
+    let W0 = 0, l = 0; _m.set(0, 0, 0); _d.set(0, 0, 0);
+    for (let i = 0; i < NET.n; i++) { const d = NET.d[i]; _e.subVectors(p, NET.m[i]); _e.addScaledVector(d, -_e.dot(d)); const q = _e.lengthSq() + 1e-4, w = 1 / (q * q); W0 += w; l += w * NET.l[i]; _m.addScaledVector(NET.m[i], w); _d.addScaledVector(d, w); }
+    if (!W0) return; l /= W0; _m.multiplyScalar(1 / W0); _d.normalize(); const need = l + .018 - _e.subVectors(p, _m).dot(_d); if (l > .012 && need > 0) p.addScaledVector(_d, need);
+  }
   /* L, R: his hands (world), or null: it lies on the neck. slack 0 tight .. 1 a deep loop */
   function drawReins(rig, L, R, slack, lead) {
     const K = rig.tack, m = K && K.reins; if (!m) return; const breed = breedOf(rig), b = point(breed, K.bit), n = [0, 1, 2, 3].map(function (i) { return point(breed, "neck" + i); }), c0 = point(breed, "crest0"); if (!b || !n[0]) return;
     _inv.copy(rig.root.matrixWorld).invert(); const P = m.geometry.attributes.position.array, N = m.geometry.attributes.normal.array, w = m.rope ? .007 : .0075, th = m.rope ? .007 : .0022; let o = 0;
     for (let s = 0; s < 2; s++) {
-      const sd = s ? 1 : -1, H = s ? R || L : L || R, K0 = [];
+      const sd = s ? 1 : -1, H = s ? R || L : L || R, K0 = []; net(rig, breed, sd);
       K0.push(at(rig, b, sd, _p[0]));
       if (lead) { K0.push(_p[1].copy(_p[0]).lerp(lead, .5)); _p[1].y -= .22; K0.push(_p[2].copy(lead)); }
       else if (!H) { K0.push(at(rig, n[3], sd, _p[1])); _p[1].y -= .05; K0.push(at(rig, n[2], sd, _p[2]), at(rig, n[1], sd, _p[3]), at(rig, n[0], sd, _p[4], 0, .03, 0), at(rig, c0, 1, _p[5], -.04, .012, 0)); }
       else {                                                     // hung between the bit and the hand, and outside the neck
         for (let i = 1; i < 4; i++) { const t = i / 4, q = _p[i].copy(_p[0]).lerp(H, t); q.y -= slack * .34 * 4 * t * (1 - t); const e = at(rig, n[3 - i + (i > 2 ? 0 : 0)], sd, _q[0]), cc = at(rig, point(breed, "crest" + (3 - i)), 1, _q[1]), nx = _q[2].subVectors(e, cc); nx.y = 0; const l = nx.length(); if (l > 1e-4) { nx.multiplyScalar(1 / l); const d = _q[3].subVectors(q, cc).dot(nx), up = q.y - cc.y; const need = up > .02 ? 0 : l * clamp(1.05 - Math.max(0, up + .10) * 6, .15, 1.05); if (d < need) q.addScaledVector(nx, need - d); } K0.push(q); }
+        if (L === R || !L || !R || L.distanceToSquared(R) < .0016) {                          // both in one hand: up his side and over the crest to it
+          at(rig, c0, 1, _p[3], .05, .016, sd * .062); if (_p[3].y > H.y - .02) _p[3].y = H.y - .02; const e = at(rig, n[1], sd, _q[0]); _p[2].lerp(e, .6);
+        }
         K0.push(_p[4].copy(H));
       }
       for (let i = 0; i < RN; i++) {
-        const u = i / (RN - 1) * (K0.length - 1), j = Math.min(K0.length - 2, Math.floor(u)), a = K0[Math.max(0, j - 1)], d = K0[Math.min(K0.length - 1, j + 2)], p = crv(a, K0[j], K0[j + 1], d, u - j, _q[0]), q = crv(a, K0[j], K0[j + 1], d, Math.min(1, u - j + .05) - (u - j > .94 ? .1 : 0), _q[1]);
+        const u = i / (RN - 1) * (K0.length - 1), j = Math.min(K0.length - 2, Math.floor(u)), a = K0[Math.max(0, j - 1)], d = K0[Math.min(K0.length - 1, j + 2)], p = crv(a, K0[j], K0[j + 1], d, u - j, _q[0]), q = crv(a, K0[j], K0[j + 1], d, Math.min(1, u - j + .05) - (u - j > .94 ? .1 : 0), _q[1]); if (NET.n && i > 1 && i < RN - 1) { clear(p); clear(q); }
         const t = _q[2].subVectors(q, p); if (u - j > .94) t.multiplyScalar(-1); t.normalize(); const sx = _q[3].set(0, 1, 0).cross(t); if (sx.lengthSq() < 1e-6) sx.set(1, 0, 0); sx.normalize(); const up = _q[4].crossVectors(t, sx);
         for (let k = 0; k < 4; k++) { const a1 = k === 0 || k === 3 ? 1 : -1, a2 = k < 2 ? 1 : -1; _p[8].copy(p).addScaledVector(up, a1 * w).addScaledVector(sx, a2 * th).applyMatrix4(_inv); _p[9].copy(sx).multiplyScalar(a2).addScaledVector(up, a1 * .5).transformDirection(_inv); P[o] = _p[8].x; P[o + 1] = _p[8].y; P[o + 2] = _p[8].z; N[o] = _p[9].x; N[o + 1] = _p[9].y; N[o + 2] = _p[9].z; o += 3; }
       }
@@ -231,7 +247,7 @@
   // ================================================================ HE WHO SITS ON IT
   /* hip: over the seat, m; pitch: his back off upright; heel: how far the leg may straighten */
   const STYLES = {
-    western: { seat: "w", lift: .09, back: -.015, pitch: [.03, .05, .10, .40], rise: [0, 0, 0, .035], fwd: [0, 0, 0, .03], hands: 1, slack: [.30, .28, .22, .10], reach: .87, toe: .30, heel: .14, knee: .12 },
+    western: { seat: "w", lift: .085, back: -.015, pitch: [.03, .05, .08, .20], rise: [0, 0, 0, 0], fwd: [0, 0, 0, .01], deep: 1, hands: 1, slack: [.30, .28, .22, .14], reach: .80, toe: .30, heel: .14, knee: .12 },
     bare: { seat: "b", lift: .10, back: 0, pitch: [.03, .06, .14, .34], rise: [0, 0, 0, 0], fwd: [0, 0, 0, 0], hands: 2, slack: [.2, .2, .15, .06], reach: .83, toe: .22, heel: -.35, knee: .16 },
     english: { seat: "e", lift: .10, back: 0, pitch: [.05, .16, .16, .55], rise: [0, .05, .0, .10], fwd: [0, .02, .0, .05], hands: 2, slack: [.12, .08, .06, .03], reach: .86, toe: .22, heel: .2, knee: .2 },
     jockey: { seat: "r", lift: .10, back: 0, pitch: [.42, .55, 1.05, 1.42], rise: [.0, .05, .13, .150], fwd: [-.03, -.02, -.03, -.05], hands: 2, slack: [.12, .08, .03, .0], reach: .86, toe: .12, heel: .22, knee: .1 },
@@ -278,7 +294,7 @@
       const urge = S.urge, jock = S.style === "jockey", beat = Math.sin((ph + .12) * 6.2832), stroke = mv * (w[2] + w[3]), trot = w[1] * mv;
       if (jock && S.sp < 9) { const k = ss(9, 4.5, S.sp); S.calm = ease(S.calm || 0, k, 2, dt); } else S.calm = ease(S.calm || 0, 0, 2, dt); const calm = jock ? S.calm : 0;
       let pitch = mixw(ST.pitch), rise = mixw(ST.rise), fw = mixw(ST.fwd); if (calm) { pitch = lerp(pitch, .40, calm); rise = lerp(rise, .015, calm); fw = lerp(fw, -.05, calm); }
-      pitch += stroke * (jock ? beat * (.035 + .06 * urge) : -dp * .75 + beat * .03) + S.pL * .35; rise += (jock ? Math.max(0, dip) * .5 : Math.max(0, dip) * (.8 * trot + .35 * stroke + .3)) + (jock ? -beat * .012 * urge * stroke : 0);
+      pitch += stroke * (jock ? beat * (.035 + .06 * urge) : -dp * .75 + beat * .03) + S.pL * .35; rise += (jock ? Math.max(0, dip) * .5 : Math.max(0, dip) * (ST.deep ? .3 : .8 * trot + .35 * stroke + .3)) + (jock ? -beat * .012 * urge * stroke : 0);
       const flat = FLAT.set(FX.x, 0, FX.z).normalize(), across = ACROSS.set(RX.x, 0, RX.z).normalize();
       const seatY = HIP.y; HIP.addScaledVector(flat, ST.back + fw - (jock ? 0 : dp * .10)); HIP.y = seatY + ST.lift + rise; if (rise < .03) HIP.addScaledVector(across, -rol * .02);
       const lean = clamp(rol * .45 + (st.bank || 0) * 0, -.3, .3);

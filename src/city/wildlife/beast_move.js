@@ -54,7 +54,7 @@
      way. fling: a leg thrown on behind after it leaves, and out before it lands. */
   const WALK = [.75, .25, 0, .5];
   const GAITS = {
-    horse: [{ off: WALK, duty: .64, lift: .09, fold: .95, up: .42 }, { off: [.5, 0, 0, .5], duty: .44, lift: .15, fold: 1.35, up: 1.5 }, { off: [.7, -.05, -.05, .25], duty: .36, lift: .16, fold: 1.45, up: 4 }, { off: [.71, -.17, .13, .25], duty: .26, lift: .19, fold: 1.75 }],
+    horse: [{ off: WALK, duty: .64, lift: .09, fold: .95, up: .42 }, { off: [.5, 0, 0, .5], duty: .44, lift: .15, fold: 1.35, up: 1.5 }, { off: [.7, -.05, -.05, .25], duty: .36, lift: .16, fold: 1.45, up: 4 }, { off: [.69, -.11, .13, .25], duty: .25, lift: .19, fold: 1.75 }],
     cow: [{ off: [.78, .28, 0, .5], duty: .67, lift: .075, fold: .85, up: .42 }, { off: [.5, 0, 0, .5], duty: .48, lift: .12, fold: 1.15, up: 1.7 }, { off: [.71, -.17, .13, .25], duty: .32, lift: .15, fold: 1.4 }],
     // off the ground twice, gathered and stretched; a high knee
     deer: [{ off: WALK, duty: .63, lift: .12, fold: 1.05, up: .42 }, { off: [.5, 0, 0, .5], duty: .42, lift: .2, fold: 1.5, up: 1.4 }, { off: [.83, -.27, .16, .28], duty: .2, lift: .24, fold: 1.85, leap: 1 }],

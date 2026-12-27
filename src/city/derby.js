@@ -30,7 +30,7 @@
   const course = (id) => (CBZ.courses && CBZ.courses[id]) || null;
 
   // ================================================================ WHO RUNS
-  const CLOTH = [0xc22b2f, 0xf4f1e6, 0x1f4fa0, 0xf2c81e, 0x1f7a3d, 0x1a1a1a, 0xee7a1d, 0xf29ab4, 0x2aa9b5, 0x7a3d96], TRAP = [0xc22b2f, 0x1f4fa0, 0xf4f1e6, 0x1a1a1a, 0xee7a1d, 0xf4f1e6, 0x1f7a3d, 0xf2c81e];
+  const CLOTH = [0xc22b2f, 0xf4f1e6, 0x1f4fa0, 0xf2c81e, 0x1f7a3d, 0x1a1a1a, 0xee7a1d, 0xf29ab4, 0x2aa9b5, 0x7a3d96], TRAP = [0xc22b2f, 0x1f4fa0, 0xf4f1e6, 0x1f7a3d, 0x1a1a1a, 0xf2c81e, 0x1f7a3d, 0x1a1a1a];
   const JOCKEYS = [["R. Diaz", .95], ["L. Okafor", .9], ["T. Brandt", .84], ["M. Sorrel", .8], ["J. Pruitt", .74], ["C. Vale", .7], ["A. Reyes", .66], ["D. Quill", .6], ["P. Nakai", .55], ["S. Marsh", .48], ["E. Tully", .42], ["B. Finch", .34], ["K. Loomis", .26], ["W. Crane", .2]];
   const SILK = [0xb3202c, 0x1c4aa0, 0xf2c81e, 0x1f7a3d, 0xf4f1e6, 0x141414, 0xe86a17, 0xe98bb0, 0x5c2a86, 0x1fa3b0, 0x7a1626, 0x9ec7e8], CUT = ["plain", "hoops", "stripes", "sash", "diamonds", "star", "chevrons", "halves", "quarters", "spots"];
   const DOGN = ["Tin Rabbit", "Knuckles", "Blue Streak", "Mrs Biscuit", "Nine Lives", "Rocket Sal", "Gravel", "Fast Eddie", "Late Rent", "Pork Chop", "Bus Fare", "Uncle Ray", "Lightning Lou", "Paid In Full", "Wet Cement", "Little Debt", "Cold Coffee", "Bail Bond", "Sunday Shoes", "Two Dollar Bill", "Greasy Spoon", "Loose Change", "Aunt Peg", "Night Shift", "Hubcap", "Motel Key", "Free Refill", "Side Door", "Jumper Cable", "Last Call", "Coupon", "Dial Tone", "Rent Boy Roy", "Sprinkler", "Doris", "Meatloaf"];

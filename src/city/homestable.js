@@ -180,12 +180,15 @@
   function empty(H) { for (const q of H.horses.splice(0)) q.b.dispose(); if (H.gear) { H.root.remove(H.gear); H.gear = null; } }
   // they stand at the door and look at who comes; now and then one goes back for a mouthful
   const C = { x: 0, y: 0, z: 0, heading: 0, alert: 0, graze: 0, lookYaw: 0, ground: null };
+  const NOSE = new THREE.Vector3();
+  function noseOf(q) { const T = CBZ.tack, rig = T && T.horseOf(q.b.group); if (!rig || !rig.mesh || !T.ready()) return null; const k = rig.T.key || "", p = T.point(k.slice(k.indexOf("|") + 1), "chin"); return p ? T.at(rig, p, 1, NOSE).y : null; }
   function live(H, dt, P) {
     const f = H.F.dir(0, -1), head = Math.atan2(f[1], f[0]);
     for (const q of H.horses) {
       q.t -= dt; const st = q.st, d = Math.hypot(P.x - st.x, P.z - st.z), near = d < 9; if (q.t <= 0) { q.to = near || q.to ? 0 : hash(q.k * 97, Math.floor(P.x + q.t * 50)) < .45 ? 1.3 : 0; q.t = 5 + 11 * hash(q.k * 31, st.i + d); } if (near && d < 5) q.to = 0;
-      const v = Math.max(-.5, Math.min(.5, (q.to - q.back) * 1.4)); q.back += v * dt; C.x = st.hx - f[0] * q.back; C.z = st.hz - f[1] * q.back; C.y = H.at.y + .06; C.heading = head; C.alert = d < 14 ? 1 : 0; C.graze = q.to && q.back > .6 ? .55 : 0;
+      const v = Math.max(-.5, Math.min(.5, (q.to - q.back) * 1.4)); q.back += v * dt; const bk = q.back + (q.in || 0); C.x = st.hx - f[0] * bk; C.z = st.hz - f[1] * bk; C.y = H.at.y + .06; C.heading = head; C.alert = d < 14 || q.back < .5 ? 1 : 0; C.graze = q.to && q.back > .6 ? .55 : 0;
       let a = Math.atan2(P.z - st.z, P.x - st.x) - head; while (a > PI) a -= 2 * PI; while (a < -PI) a += 2 * PI; C.lookYaw = d < 16 && Math.abs(a) < 1.7 ? Math.max(-.9, Math.min(.9, a)) : 0; q.b.drive(dt, C);
+      const nose = noseOf(q); if (nose != null) { const low = nose < H.at.y + 1.34 && q.back < .9; q.in = Math.max(0, Math.min(.95, (q.in || 0) + (low ? 1.6 : nose > H.at.y + 1.42 ? -.5 : 0) * dt)); }
     }
   }
 
@@ -218,7 +221,7 @@
   const priceOf = (lot, i) => { const k = levelOf(lot); return KINDS[i].cost - (k ? Math.round(KINDS[k].cost * .6) : 0); };
   function order(plot, level) {
     const lot = plot.lot, at = planFor(lot, level), c = priceOf(lot, level), no = (msg) => ({ ok: false, msg });
-    if (!at) return no("There is no room for it on this lot."); if (S.at(keyOf(lot)).length > at.n) return no("Move the horses first."); if (!S.pay(c)) return no("You need " + usd(c) + ".");
+    if (!own(lot)) return no("It is not your land."); if (!at) return no("There is no room for it on this lot."); if (S.at(keyOf(lot)).length > at.n) return no("Move the horses first."); if (!S.pay(c)) return no("You need " + usd(c) + ".");
     build(lot, level); if (CBZ.sfx) CBZ.sfx("coin"); return { ok: true, msg: KINDS[level].name + " built. Room for " + at.n + "." };
   }
   function down(plot) { const lot = plot.lot; if (S.at(keyOf(lot)).length) return { ok: false, msg: "Move the horses first." }; build(lot, 0); return { ok: true, msg: "The stable is down." }; }
