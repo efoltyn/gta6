@@ -549,8 +549,9 @@
     }
     if (pts.length < 2) return null;
     const curve = new THREE.CatmullRomCurve3(pts, !!o.closed, o.curveType || "catmullrom", num(o.tension, 0.5));
-    const seg = Math.max(2, Math.round(num(o.segments, Math.min(160, pts.length * 4))));
-    const rad = Math.max(3, Math.round(num(o.radial, 6)));
+    const few = CBZ.deviceClass === "phone";                             // (half the facets; a thin one is three sided)
+    const seg = Math.max(2, Math.round(num(o.segments, Math.min(160, pts.length * 4)) * (few ? 0.42 : 1)));
+    const rad = few ? (num(r, 0.03) < 0.06 ? 3 : num(r, 0.03) < 0.16 ? 4 : 8) : Math.max(3, Math.round(num(o.radial, 6)));
     const geo = new THREE.TubeGeometry(curve, seg, Math.max(0.002, num(r, 0.03)), rad, !!o.closed);
     const m = new THREE.Mesh(geo, material);
     m.castShadow = o.castShadow !== false;

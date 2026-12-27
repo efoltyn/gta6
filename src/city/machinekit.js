@@ -50,8 +50,9 @@
   }
   // fewer facets on a phone: the same parts, the same outline
   const few = () => CBZ.deviceClass === "phone";
-  const seg = (n) => few() ? Math.max(5, Math.round(n * 0.56)) : n;
-  const div = (n) => few() ? Math.max(1, Math.round(n * 0.55)) : n;
+  // (b: a bag opened with { lean: true }, for what is small on the screen and there by the dozen: a boat's fittings)
+  const seg = (n, b) => b && b.lean ? Math.max(4, Math.round(n * 0.4)) : few() ? Math.max(5, Math.round(n * 0.56)) : n;
+  const div = (n, b) => b && b.lean ? Math.max(1, Math.round(n * 0.36)) : few() ? Math.max(1, Math.round(n * 0.55)) : n;
 
   // ---- SKINS -------------------------------------------------------------
   const cr = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
@@ -93,7 +94,7 @@
   }
 
   // ---- THE BAG -----------------------------------------------------------
-  function Bag() { this.B = new Map(); this.M = [new THREE.Matrix4()]; }
+  function Bag(o) { this.B = new Map(); this.M = [new THREE.Matrix4()]; this.lean = !!(o && o.lean); }
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new V3(), _one = new V3(1, 1, 1), _n3 = new THREE.Matrix3(), _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3();
   const mtx = (x, y, z, rx, ry, rz, s) => new THREE.Matrix4().compose(_p.set(x || 0, y || 0, z || 0), _q.setFromEuler(_e.set(rx || 0, ry || 0, rz || 0)), s ? new V3(s, s, s) : _one);
   const AX = { y: [0, 0, 0], x: [0, 0, -Math.PI / 2], z: [Math.PI / 2, 0, 0] };
@@ -122,7 +123,9 @@
 
   // six faces shaded flat, their edges and corners shaded from one face's normal to the next: a true round for 44 triangles
   P.box = function (F, w, h, d, x, y, z, o) {
-    o = o || {}; const W = [w / 2, h / 2, d / 2], mid = w + h + d - Math.max(w, h, d) - Math.min(w, h, d), r0 = Math.min(o.r == null ? 0.012 : o.r, W[0] * 0.9, W[1] * 0.9, W[2] * 0.9), r = r0 < (few() ? 0.006 : 0.0025) || (few() && mid < 0.2) ? 0 : r0, pos = [], nor = [], L = mtx(x, y, z, o.rx, o.ry, o.rz);
+    if (this.lean && w + h + d - Math.max(w, h, d) < 0.035) return this;                                       // (a hinge, a switch, a screw)
+    o = o || {}; const thin = this.lean && Math.min(w, h, d) < 0.013 ? (w <= h && w <= d ? 0 : h <= d ? 1 : 2) : -1;     // (a leaf: its two faces)
+    const W = [w / 2, h / 2, d / 2], mid = w + h + d - Math.max(w, h, d) - Math.min(w, h, d), r0 = Math.min(o.r == null ? 0.012 : o.r, W[0] * 0.9, W[1] * 0.9, W[2] * 0.9), r = r0 < (few() ? 0.006 : 0.0025) || (few() && mid < 0.2) || (this.lean && (r0 < 0.028 || mid < 0.36)) ? 0 : r0, pos = [], nor = [], L = mtx(x, y, z, o.rx, o.ry, o.rz);
     const taper = o.top || 0, tz = o.topz || 0;                        // (the top narrower by so much a side, moved so far along z)
     const pt = (s, ax) => { const v = [0, 0, 0], n = [0, 0, 0]; for (let k = 0; k < 3; k++) v[k] = s[k] * (k === ax ? W[k] : W[k] - r); n[ax] = s[ax]; const t = v[1] / h + 0.5; v[0] -= Math.sign(v[0]) * Math.min(Math.abs(v[0]), taper * t); v[2] += tz * t; return [v, n]; };
     const tri = (a, b, c) => {
@@ -132,18 +135,20 @@
     };
     const quad = (a, b, c, e) => { tri(a, b, c); tri(a, c, e); };
     for (let ax = 0; ax < 3; ax++) {
+      if (thin >= 0 && ax !== thin) continue;
       const i = (ax + 1) % 3, j = (ax + 2) % 3, S = (sa, si, sj) => { const s = [0, 0, 0]; s[ax] = sa; s[i] = si; s[j] = sj; return s; };
       for (const sa of [-1, 1]) {
         if (!(o.open && o.open === (sa > 0 ? "+" : "-") + "xyz"[ax])) quad(pt(S(sa, -1, -1), ax), pt(S(sa, 1, -1), ax), pt(S(sa, 1, 1), ax), pt(S(sa, -1, 1), ax));
-        if (r > 1e-4) for (const si of [-1, 1]) quad(pt(S(sa, si, -1), ax), pt(S(sa, si, 1), ax), pt(S(sa, si, 1), i), pt(S(sa, si, -1), i));
+        if (r > 1e-4 && thin < 0) for (const si of [-1, 1]) quad(pt(S(sa, si, -1), ax), pt(S(sa, si, 1), ax), pt(S(sa, si, 1), i), pt(S(sa, si, -1), i));
       }
     }
-    if (r > 1e-4) for (let k = 0; k < 8; k++) { const s = [k & 1 ? 1 : -1, k & 2 ? 1 : -1, k & 4 ? 1 : -1]; tri(pt(s, 0), pt(s, 1), pt(s, 2)); }
+    if (r > 1e-4 && thin < 0) for (let k = 0; k < 8; k++) { const s = [k & 1 ? 1 : -1, k & 2 ? 1 : -1, k & 4 ? 1 : -1]; tri(pt(s, 0), pt(s, 1), pt(s, 2)); }
     return this.raw(F, pos, nor, null, L);
   };
   // turned about its axis; a profile point given twice in a row starts a new, sharp face
   P.lathe = function (F, prof, x, y, z, axis, o) {
-    o = o || {}; const n = seg(o.seg || 18), a0 = o.a0 || 0, a1 = o.a1 == null ? TAU : o.a1, pos = [], nor = [], m = prof.length, sn = [];
+    o = o || {}; let big = 0; if (this.lean) { for (const q of prof) big = Math.max(big, q[0]); if (big < 0.021 && Math.abs(prof[0][1] - prof[prof.length - 1][1]) < 0.05) return this; if (big < 0.03) o = Object.assign({}, o, { seg: 8 }); }
+    const n = seg(o.seg || 18, this), a0 = o.a0 || 0, a1 = o.a1 == null ? TAU : o.a1, pos = [], nor = [], m = prof.length, sn = [];
     for (let i = 0; i < m - 1; i++) { const dr = prof[i + 1][0] - prof[i][0], dy = prof[i + 1][1] - prof[i][1], l = Math.hypot(dr, dy); sn.push(l > 1e-6 ? [dy / l, -dr / l] : null); }
     const nAt = (i, s) => { const k = i === s ? s - 1 : s + 1, a = sn[s], b = k >= 0 && k < m - 1 ? sn[k] : null; if (!b || a[0] * b[0] + a[1] * b[1] < 0.35) return a; const l = Math.hypot(a[0] + b[0], a[1] + b[1]); return [(a[0] + b[0]) / l, (a[1] + b[1]) / l]; };
     for (let i = 0; i < m - 1; i++) {
@@ -176,7 +181,7 @@
   /* a solid through rings along y, each a rounded oval: [y, half width, half depth, z, power (2 an ellipse, 8 a rounded
      box), x]. The same ring twice is a sharp edge. o.open leaves the ends off. */
   P.loft = function (F, rings, o) {
-    o = o || {}; const n = seg(o.seg || 16), pos = [], idx = [], m = rings.length, se = (v, p) => Math.sign(v) * Math.pow(Math.abs(v), 2 / p);
+    o = o || {}; const n = this.lean ? Math.max(8, seg(o.seg || 16, this)) : seg(o.seg || 16), pos = [], idx = [], m = rings.length, se = (v, p) => Math.sign(v) * Math.pow(Math.abs(v), 2 / p);
     for (const r of rings) for (let k = 0; k < n; k++) { const t = (k + 0.5) / n * TAU, p = r[4] || 2; pos.push((r[5] || 0) + r[1] * se(Math.cos(t), p), r[0], (r[3] || 0) + r[2] * se(Math.sin(t), p)); }
     for (let i = 0; i < m - 1; i++) for (let k = 0; k < n; k++) { const a = i * n + k, b = i * n + (k + 1) % n, c = b + n, d = a + n; if (rings[i + 1][0] === rings[i][0] && rings[i + 1][1] === rings[i][1] && rings[i + 1][2] === rings[i][2]) continue; rings[m - 1][0] > rings[0][0] ? idx.push(a, c, b, a, d, c) : idx.push(a, b, c, a, c, d); }
     const nor = new Array(pos.length).fill(0);
@@ -187,11 +192,11 @@
   };
   // fn(length) draws in a frame at a whose +y runs to b
   P.along = function (a, b, fn) { const t = between(a, b); this.M.push(this.M[this.M.length - 1].clone().multiply(t.m).multiply(mtx(0, -t.L / 2, 0))); fn(t.L); this.M.pop(); return this; };
-  P.ball = function (F, r, x, y, z, o) { o = o || {}; const g = new THREE.SphereGeometry(r, seg(o.seg || 12), seg(o.rows || 8)), L = mtx(x, y, z, o.rx, o.ry, o.rz); if (o.s) L.scale(_p.set(o.s[0], o.s[1], o.s[2])); return this.geo(F, g, L); };
-  P.torus = function (F, R, r, x, y, z, axis, o) { o = o || {}; const a = axis === "x" ? [0, Math.PI / 2, 0] : axis === "y" ? [Math.PI / 2, 0, 0] : [0, 0, 0]; return this.geo(F, new THREE.TorusGeometry(R, r, few() ? 3 : o.tube || 6, seg(o.seg || 20), o.arc || TAU), mtx(x, y, z, o.rx, o.ry, o.rz).multiply(mtx(0, 0, 0, a[0], a[1], a[2])).multiply(mtx(0, 0, 0, 0, 0, o.from || 0))); };
+  P.ball = function (F, r, x, y, z, o) { o = o || {}; const g = new THREE.SphereGeometry(r, seg(o.seg || 12, this), seg(o.rows || 8, this)), L = mtx(x, y, z, o.rx, o.ry, o.rz); if (o.s) L.scale(_p.set(o.s[0], o.s[1], o.s[2])); return this.geo(F, g, L); };
+  P.torus = function (F, R, r, x, y, z, axis, o) { if (this.lean && R < 0.045) return this; o = o || {}; const a = axis === "x" ? [0, Math.PI / 2, 0] : axis === "y" ? [Math.PI / 2, 0, 0] : [0, 0, 0]; return this.geo(F, new THREE.TorusGeometry(R, r, few() ? 3 : o.tube || 6, this.lean ? Math.max(9, seg(o.seg || 20, this)) : seg(o.seg || 20), o.arc || TAU), mtx(x, y, z, o.rx, o.ry, o.rz).multiply(mtx(0, 0, 0, a[0], a[1], a[2])).multiply(mtx(0, 0, 0, 0, 0, o.from || 0))); };
   // a pipe bent through its points; r one number or [r at the start, r at the end]
   P.tube = function (F, pts, r, o) {
-    o = o || {}; const c = new THREE.CatmullRomCurve3(pts.map((q) => new V3(q[0], q[1], q[2])), !!o.closed, "centripetal"), nt = div(o.n || Math.max(4, (pts.length - 1) * 4)), ns = seg(o.seg || 8), r0 = r.length ? r[0] : r, r1 = r.length ? r[1] : r, f = c.computeFrenetFrames(nt, !!o.closed), pos = [], nor = [], idx = [];
+    o = o || {}; const c = new THREE.CatmullRomCurve3(pts.map((q) => new V3(q[0], q[1], q[2])), !!o.closed, "centripetal"), nt = Math.max(this.lean ? Math.min(3, pts.length - 1) : 1, div(o.n || Math.max(4, (pts.length - 1) * 4), this)), ns = this.lean ? ((r.length ? r[0] : r) < 0.022 ? 3 : 5) : seg(o.seg || 8), r0 = r.length ? r[0] : r, r1 = r.length ? r[1] : r, f = c.computeFrenetFrames(nt, !!o.closed), pos = [], nor = [], idx = [];
     for (let i = 0; i <= nt; i++) { c.getPointAt(i / nt, _a); const rr = r0 + (r1 - r0) * i / nt; for (let k = 0; k <= ns; k++) { const t = k / ns * TAU, s = Math.sin(t), q = -Math.cos(t); _d.set(0, 0, 0).addScaledVector(f.normals[i], q).addScaledVector(f.binormals[i], s).normalize(); pos.push(_a.x + _d.x * rr, _a.y + _d.y * rr, _a.z + _d.z * rr); nor.push(_d.x, _d.y, _d.z); } }
     for (let i = 0; i < nt; i++) for (let k = 0; k < ns; k++) { const a = i * (ns + 1) + k, b = a + ns + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
     if (!o.closed) for (const e of [0, nt]) { const base = pos.length / 3; c.getPointAt(e / nt, _a); c.getTangentAt(e / nt, _d); if (!e) _d.negate(); pos.push(_a.x, _a.y, _a.z); nor.push(_d.x, _d.y, _d.z); for (let k = 0; k <= ns; k++) { const v = (e * (ns + 1) + k) * 3; pos.push(pos[v], pos[v + 1], pos[v + 2]); nor.push(_d.x, _d.y, _d.z); } for (let k = 1; k <= ns; k++) idx.push(base, base + (e ? k + 1 : k), base + (e ? k : k + 1)); }
@@ -220,7 +225,7 @@
   }
   // the skin as a panel: its outside F, its inside and its edges o.inner (black moulding unless told); o.solid: nobody sees its inside
   P.shell = function (F, S, nu, nv, t, o) {
-    o = o || {}; const R = o.r || [0, 1, 0, 1], uv = (a, b) => [R[0] + (R[1] - R[0]) * a, R[2] + (R[3] - R[2]) * b], inn = o.inner || "matte"; nu = div(nu); nv = div(nv);
+    o = o || {}; const R = o.r || [0, 1, 0, 1], uv = (a, b) => [R[0] + (R[1] - R[0]) * a, R[2] + (R[3] - R[2]) * b], inn = o.inner || "matte"; nu = div(nu, this); nv = div(nv, this);
     const A = grid(S, nu, nv, uv, 0, 1); this.raw(F, A.p, A.n, A.i); if (!t) return this;
     const B = grid(S, nu, nv, uv, -t, -1); if (!o.solid) this.raw(inn, B.p, B.n, B.i);
     const pos = [], nor = [], idx = [], W = nv + 1, edge = (i, j, k, l, mi, mj) => {
@@ -233,10 +238,10 @@
   };
   P.patch = function (F, S, q, nu, nv, lift) {
     const uv = (a, b) => [(q[0][0] * (1 - a) + q[1][0] * a) * (1 - b) + (q[3][0] * (1 - a) + q[2][0] * a) * b, (q[0][1] * (1 - a) + q[1][1] * a) * (1 - b) + (q[3][1] * (1 - a) + q[2][1] * a) * b];
-    const A = grid(S, div(nu || 4), div(nv || 4), uv, lift == null ? 0.003 : lift, 1); return this.raw(F, A.p, A.n, A.i);
+    const A = grid(S, div(nu || 4, this), div(nv || 4, this), uv, lift == null ? 0.003 : lift, 1); return this.raw(F, A.p, A.n, A.i);
   };
   P.line = function (F, S, pts, w, lift, n) {
-    const L = [], pos = [], nor = [], idx = []; n = div(n || 6); lift = lift == null ? 0.0025 : lift;
+    const L = [], pos = [], nor = [], idx = []; n = div(n || 6, this); lift = lift == null ? 0.0025 : lift;
     for (let i = 0; i < pts.length - 1; i++) for (let k = i ? 1 : 0; k <= n; k++) L.push([pts[i][0] + (pts[i + 1][0] - pts[i][0]) * k / n, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * k / n]);
     const C = L.map((q) => S(q[0], q[1])), N = L.map((q) => S.n(q[0], q[1], new V3()));
     for (let i = 0; i < L.length; i++) { _a.subVectors(C[Math.min(L.length - 1, i + 1)], C[Math.max(0, i - 1)]); _b.crossVectors(N[i], _a).normalize(); for (const s of [-1, 1]) { pos.push(C[i].x + N[i].x * lift + _b.x * s * w / 2, C[i].y + N[i].y * lift + _b.y * s * w / 2, C[i].z + N[i].z * lift + _b.z * s * w / 2); nor.push(N[i].x, N[i].y, N[i].z); } }
@@ -297,5 +302,5 @@
     this.raw("black", pos, nor); this.pop(); return this;
   };
 
-  CBZ.machine = { outline: outline, wheelGeo: wheelGeo, bag: () => new Bag(), surf: surf, hoops: hoops, FIN: FIN, hardMat: hardMat, few: few };
+  CBZ.machine = { outline: outline, wheelGeo: wheelGeo, bag: (o) => new Bag(o), surf: surf, hoops: hoops, FIN: FIN, hardMat: hardMat, few: few };
 })();
