@@ -829,7 +829,7 @@ float ewNoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 
     return (cards[id] = "data:image/svg+xml," + encodeURIComponent(svg));
   }
   // what is over the face leaves no room for spectacles
-  const overFace = (rig) => { const L = rig._hw && rig._hw.active; return !!L && (/^(balaclava|moto|race|riot|firehat)$/.test(L.kind) || /mask|veil/.test(L.variant || "")); };
+  const overFace = (rig) => { const L = rig._hw && rig._hw.active; return !!L && (/^(balaclava|moto|race|riot|firehat|jockey)$/.test(L.kind) || /mask|veil/.test(L.variant || "")); };
   // Issued kit hides what he wears in the street until it comes off, and any other pair or a mask his spectacles.
   function sync(rig) {
     if (!rig || !rig.neck) return;
