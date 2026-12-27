@@ -456,7 +456,7 @@
     if (!pole && CBZ.charArmTo) {
       const sock = ch.sockets && (arm === "l" ? ch.sockets.leftHand : ch.sockets.rightHand);
       const ud = part.userData, old = ud._armRestZ;
-      ud._armRestZ = part.position.z;
+      ud._armRestZ = ud.pushMax && ud.pushFrom != null ? ud.pushFrom : part.position.z;      // (from where the shoulder sat, not from where the last solve left it)
       _ht.copy(point);
       let r = null;
       const iters = k >= 0.999 ? 3 : 1;
@@ -508,7 +508,7 @@
     // out of reach: lead with the shoulder (protraction, capped as charArmTo does)
     const dMax = Math.sqrt(L1 * L1 + Fn2 + 2 * L1 * R) * 0.998;
     if (d > dMax && _sW.z > 0) {
-      const push = Math.min(0.24, d - dMax);
+      const u = part.userData, push = Math.max(0, Math.min(u.pushMax ? u.pushMax - (u.pushFrom != null ? part.position.z - u.pushFrom : 0) : 0.24, d - dMax));
       part.position.z += push * kk;
       _sW.copy(_sT).sub(part.position); d = _sW.length();
     }

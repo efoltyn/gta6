@@ -509,7 +509,8 @@
     const dx = P.point.x - pos.x, dz = P.point.z - pos.z;
     const dh = Math.hypot(dx, dz);
     const yRel = P.point.y - pos.y;
-    const hipY = B.hipY || 0.665, shY = B.shoulderY || 1.29;
+    // (his shoulder's own joint: the core's number is the top of his trunk, 10 cm over it)
+    const hipY = B.hipY || 0.665, jt = ch.parts && ch.parts.ra, shY = jt && B.scale ? Math.max(hipY + 0.2, jt.position.y * B.scale) : B.shoulderY || 1.29;
     const Lt = shY - hipY;
     P.heightKind = yRel < hipY * 0.62 ? "floor" : (yRel < shY - 0.12 ? "table" : "shelf");
     // stand where the hand can work: a desk keeps the body off its edge
@@ -565,7 +566,7 @@
     return 1 - smooth((t - tl) / (te - tl) / 0.95);
   }
 
-  const _tgt = new THREE.Vector3(), _pk = new THREE.Vector3(), _hp = new THREE.Vector3();
+  const _tgt = new THREE.Vector3(), _pk = new THREE.Vector3(), _hp = new THREE.Vector3(), PUSH = 0.08;
   function legSolve(ch, dropW, backW) {
     const P = ch.profile || {};
     const s = (ch.group && ch.group.userData && ch.group.userData.humanScale) || 0.7;
@@ -671,6 +672,10 @@
       pose = u < POCKET_U ? P.pose : "relaxed";
     }
     if (pose) setHand(ch, P.hand, pose);
+    // the back and the knees take him there; the shoulder leads by 8 cm at most
+    const jt = P.hand === "l" ? ch.parts.la : ch.parts.ra, ju = jt.userData, jm = ju.pushMax;
+    P.jz = P.jz == null ? jt.position.z : Math.min(P.jz, jt.position.z);      // (the pose under it lets an old lead go over some frames: not every frame another one on top)
+    ju.pushMax = PUSH / (P.B.scale || 0.7); ju.pushFrom = P.jz;
     if (k > 0.001) {
       // aim so the GRIP point (the pinch, the palm) lands on the thing: the
       // solver places its own hand point, so carry the difference over
@@ -693,6 +698,7 @@
         }
       }
     }
+    ju.pushMax = jm; ju.pushFrom = null;
   }
   // where the hand ends: a hip pocket, or the chest when the thing is kept
   function pocketPoint(P, out) {
