@@ -30,7 +30,10 @@
     // behind the small panes there is no belt and no rail any more: the back is one curve, its points where it bends
     const b = ease((-1.12 - z) / 0.34), tall = lerp(c, yr - ye, g); if (z < -1.03) { R[0][0] = g0 - 0.0004; R[0][1] = ye + 0.0012; }
     for (let i = 0; i < 5; i++) { const x = g0 * H[i], a = [0.10, 0.36, 0.66, 1.06, HALF][i], e = z < -1.03 && i === 0 ? 1 : g; set(P.G0b + i, lerp(lerp(x, R[i][0], e), i ? g0 * Math.pow(Math.cos(a), 0.86) * (i < 4 ? 1 : 0) : g0 - 0.0004, b), lerp(lerp(top(x), R[i][1], e), i ? ye + tall * Math.pow(Math.sin(a), 0.94) : ye + 0.0012, b)); }
+    // the windscreen is two flat panes that meet in a straight post: its middle rises in one line, the glass beside it lies on the chord
+    if (z < SCREEN.z1 && z > SCREEN.z0) { const u = (SCREEN.z1 - z) / (SCREEN.z1 - SCREEN.z0), k = 0.85 * Math.min(1, u / 0.07, (1 - u) / 0.16), a = p[P.G1], yc = lerp(SCREEN.y1, SCREEN.y0, u); set(P.RC, 0, yc); for (const i of [P.R1, P.R2]) set(i, p[i][0], lerp(p[i][1], lerp(yc, a[1], p[i][0] / a[0]), k)); }
   }
+  const SCREEN = { z1: 0.50, z0: 0.04, y1: 1.012, y0: 1.334 };
 
   /* ---- A WING: a drop lying along z from its nose to its tail. at(z, v): v runs from the inside's lower
      edge over the crest to the outside's. e: how far it has grown out of its tip there. */
@@ -79,7 +82,10 @@
       { const W = drop(REAR, s), z1 = REAR.a, Z = cosy(z1, z1 - 0.40, phone ? 4 : 7, true).concat(cosy(z1 - 0.40, REAR.b + 0.16, phone ? 8 : 13).slice(1)).map((z) => [z, 0]); skinOf(B, M.paint, W, Z, n, () => 1);
         under(B, M.paint, W, cosy(z1, S.axles[1] + 0.43, phone ? 3 : 6, true)); under(B, M.paint, W, cosy(S.axles[1] - 0.43, REAR.b + 0.16, phone ? 3 : 6));
         // its last hand's breadth is glass, red, in a ring
-        const T = cosy(REAR.b + 0.16, REAR.b, phone ? 3 : 6).map((z) => [z, 0]); skinOf(B, M.tail, W, T, phone ? 7 : 12, () => 1); { const L = [], z = REAR.b + 0.162; for (let j = 0; j <= 14; j++) L.push(add(W.at(z, j / 14), W.out(z, j / 14), 0.001)); A.rod(B, C.bright, L, 0.012, { raw: true, k: phone ? 3 : 6 }); }
+        const back = [0, 0, -1]; { const z0 = REAR.b + 0.160, m = phone ? 9 : 18, Q = []; for (let j = 0; j < m; j++) Q.push(W.at(z0, j / (m - 1))); const o = Q.reduce((a, q) => add(a, q, 1 / m), [0, 0, 0]), dome = (a) => Q.map((q) => { const e = mixV(o, q, Math.pow(Math.cos(a), 0.72)); return V(e[0], e[1], z0 - 0.078 * Math.sin(a)); }), to = V(o[0], o[1], z0 + 0.05);
+          A.grid(B, C.ruby, (phone ? [0, 0.55, 1.02] : [0, 0.25, 0.50, 0.76, 1.02]).map(dome), true, () => to); const e = dome(1.02), t = V(o[0], o[1], z0 - 0.070), r = Math.max(...e.map((q) => Math.hypot(q[0] - o[0], q[1] - o[1]))) * 0.92;
+          B.lathe(C.bright, t, back, [[r * 1.10, -0.012], [r * 1.12, 0.003], [r * 0.96, 0.007]], m); B.lathe(M.tail, t, back, [[r * 0.96, 0.004], [r * 0.80, 0.013], [r * 0.45, 0.021], [0, 0.024]], m);
+          A.rod(B, C.bright, Q.map((q) => add(q, [0, 0, 0.002])), 0.013, { raw: true, closed: true, k: phone ? 4 : 6 }); }
         // the plate over the wheel: an arch of a gap, a screw at each shoulder, a disc where the axle is
         const zR = S.axles[1], on = (z, y, h) => { const v = low(W, z, y); return add(W.at(z, v), W.out(z, v), h || 0); }, arch = [], m = phone ? 8 : 20; for (let i = 0; i <= m; i++) { const a = Math.PI * i / m, c = Math.cos(a), e = Math.sin(a); arch.push(on(zR + 0.485 * Math.sign(c) * Math.pow(Math.abs(c), 0.9), 0.205 + 0.505 * Math.pow(e, 0.9), 0.0012)); } const nn = [s, 0.12, 0]; for (let i = 0; i < m; i++) B.ribbon(C.deep, arch[i], arch[i + 1], 0.0055, nn);
         for (const k of phone ? [0.5] : [0.18, 0.5, 0.82]) { const q = add(arch[Math.round(m * k)], [0, -0.040, 0]), v = low(W, q[2], q[1]), o = W.at(q[2], v), d = W.out(q[2], v); B.lathe(C.bright, o, d, [[0.017, -0.002], [0.016, 0.005], [0.006, 0.007], [0, 0.007]], phone ? 6 : 12); if (!phone) B.bar(C.deep, add(add(o, d, 0.0072), [0, 0.011, 0]), add(add(o, d, 0.0072), [0, -0.011, 0]), 0.0030, 0.001, d); }
@@ -140,7 +146,10 @@
     // the filler on the left shoulder behind the door, under a lid with a catch
     { const z = -1.16, K_ = A.skinAt(S, sec, 1), o = K_.at(z, P.G0 - 0.55), d = K_.out(z, P.G0 - 0.55); B.lathe(C.bright, o, d, [[0.050, -0.004], [0.050, 0.012], [0.042, 0.019], [0.014, 0.024], [0, 0.024]], phone ? 10 : 24); B.bar(C.bright, add(add(o, d, 0.022), [0, 0, 0.062]), add(add(o, d, 0.022), [0, 0, -0.010]), 0.014, 0.008, d); }
     // the spine. Over glass it is a bar of its own, so the two panes meet in it
-    { const m = phone ? 18 : 40, L = []; for (let i = 0; i <= m; i++) { const z = lerp(2.085, -2.640, i / m); L.push(V(0, sec(z).pts[P.RC][1], z)); } const up = (i) => { const a = L[Math.max(0, i - 1)], b = L[Math.min(m, i + 1)]; return unit([0, a[2] - b[2], b[1] - a[1]]); }; seam(B, M.paint, C, L, up, 0.036, 0.0085, 0.080); }
+    for (const [a0, b0, n0] of [[2.085, SCREEN.z1 + 0.045, 14], [SCREEN.z0 - 0.030, -2.640, 26]]) { const m = phone ? Math.ceil(n0 * 0.45) : n0, L = []; for (let i = 0; i <= m; i++) { const z = lerp(a0, b0, i / m); L.push(V(0, sec(z).pts[P.RC][1], z)); } const up = (i) => { const a = L[Math.max(0, i - 1)], b = L[Math.min(m, i + 1)]; return unit([0, a[2] - b[2], b[1] - a[1]]); }; seam(B, M.paint, C, L, up, 0.036, 0.0085, 0.080); }
+    // the post between the two panes, and the frame they stand in
+    A.rod(B, C.bright, [V(0, SCREEN.y1 - 0.004, SCREEN.z1 + 0.008), V(0, SCREEN.y0 - 0.002, SCREEN.z0 - 0.006)], [0.018, 0.030], { raw: true, k: 6, up: [0, 0.6, 0.8] });
+    for (const s of [1, -1]) for (const z of [SCREEN.z1 - 0.012, SCREEN.z0 + 0.022]) A.rail(B, C.bright, S, sec, s, [[z, 12.97], [z, 12], [z, 11], [z, 10.05]], [z > 0.3 ? 0.026 : 0.016, 0.012], { n: 9, k: 5 });
     for (const s of [1, -1]) A.rail(B, C.bright, S, sec, s, [[0.500, 12.35], [0.40, 12.2], [0.27, 11.95], [0.14, 11.7]], (t) => [0.010 - 0.004 * t, 0.010], { n: 8, k: 4, lift: 0.005 });
     // the back: hammered in two halves, drawn finer than the rest of the hull
     { const n = phone ? 6 : 14, zz = (phone ? [0, 0.2, 0.42, 0.65, 0.85, 1] : [0, 0.07, 0.15, 0.24, 0.33, 0.42, 0.51, 0.60, 0.69, 0.78, 0.86, 0.93, 1]).map((t) => lerp(zb, -2.65, t)); for (const s of [1, -1]) A.grid(B, M.paint, zz.map((z) => { const p = sec(z).pts, L = [P.G0, P.G1, P.R1, P.R2, P.RC].map((i) => [p[i][0], p[i][1]]), r = []; for (let j = 0; j <= n; j++) { const q = A.through(L, j / n * 4, false); r.push(V(s * Math.max(0, q[0]), q[1], z)); } return r; }), false, (i, j, q) => [0, q[1] - 0.4, q[2] + 0.35]); }
@@ -153,8 +162,12 @@
     A.rod(B, C.bright, [V(-0.275, y - 0.078, z - 0.006), V(0.275, y - 0.078, z - 0.006), V(0.285, y, z - 0.006), V(0.275, y + 0.078, z - 0.006), V(-0.275, y + 0.078, z - 0.006), V(-0.285, y, z - 0.006)], [0.012, 0.018], { raw: true, closed: true, k: 6, up: back }); B.lathe(C.bright, V(0, y + 0.096, z + 0.012), [0, -0.25, -1], [[0.030, -0.030], [0.034, 0.012], [0.026, 0.030]], phone ? 8 : 16); B.disc(C.glow, V(0, y + 0.090, z - 0.016), [0, -0.25, -1], 0.025, 10);
     for (const s of [1, -1]) A.rod(B, C.steel, [V(s * 0.20, y - 0.03, z + 0.004), V(s * 0.16, y - 0.05, z + 0.10), V(s * 0.10, y - 0.04, z + 0.24)], [0.030, 0.006], { n: 3, k: 4 });
     for (let i = 0; i < 6; i++) { const x = (i - 2.5) * 0.066, o = V(x, 0.262 + 0.004 * Math.abs(i - 2.5), -2.585 + 0.018 * Math.abs(i - 2.5)); B.tube(C.bright, add(o, [-x * 0.25, 0.012, 0.42]), o, 0.021, 0.022, phone ? 6 : 12); B.lathe(C.bright, o, back, [[0.022, -0.01], [0.0265, 0.004], [0.022, 0.006], [0.019, -0.03]], phone ? 6 : 12); B.disc(C.deep, add(o, back, -0.012), back, 0.020, phone ? 6 : 10); }
-    for (const s of [1, -1]) for (const [yy, k] of [[0.330, 1], [0.286, 0.92]]) A.rod(B, C.bright, [V(s * 0.335, yy, -2.808), V(s * 0.50 * k, yy, -2.812), V(s * 0.68 * k, yy, -2.770), V(s * 0.80 * k, yy, -2.670), V(s * 0.850 * k, yy, -2.560)], (t) => [0.012, 0.034 * (1 - 0.55 * t * t)], { n: 14, k: 6, up: [0, 1, 0], square: 3 });
-    for (const s of [1, -1]) { A.rod(B, C.bright, [V(s * 0.440, 0.262, -2.820), V(s * 0.440, 0.306, -2.830), V(s * 0.440, 0.380, -2.824)], (t) => [0.024 * (1 - 0.35 * t), 0.022], { n: 6, k: 8, up: [0, 0, 1] }); A.rod(B, C.steel, [V(s * 0.440, 0.308, -2.812), V(s * 0.420, 0.316, -2.60), V(s * 0.330, 0.290, -2.36)], 0.024, { n: 4, k: 6 }); }
+    for (const s of [1, -1]) for (const [yy, k] of [[0.330, 1], [0.286, 0.92]]) A.rod(B, C.bright, [V(s * 0.335, yy, -2.760), V(s * 0.50 * k, yy, -2.764), V(s * 0.68 * k, yy, -2.724), V(s * 0.80 * k, yy, -2.630), V(s * 0.850 * k, yy, -2.525)], (t) => [0.012, 0.034 * (1 - 0.55 * t * t)], { n: 14, k: 6, up: [0, 1, 0], square: 3 });
+    for (const s of [1, -1]) {
+      A.rod(B, C.bright, [V(s * 0.440, 0.262, -2.772), V(s * 0.440, 0.306, -2.782), V(s * 0.440, 0.372, -2.776)], (t) => [0.028 * (1 - 0.35 * t), 0.024], { n: 6, k: 8, up: [0, 0, 1] });
+      // two arms to each half, thick as a thumb: one out of the hull's tail, one from under the wing; a pad where each takes hold of the blades
+      for (const L of [[V(s * 0.430, 0.308, -2.752), V(s * 0.405, 0.312, -2.60), V(s * 0.330, 0.300, -2.36)], [V(s * 0.655, 0.308, -2.715), V(s * 0.665, 0.318, -2.58), V(s * 0.655, 0.340, -2.38)]]) { A.rod(B, C.bright, L, 0.032, { n: 5, k: 8 }); A.rod(B, C.bright, [add(L[0], [0, -0.040, -0.002]), add(L[0], [0, 0.040, -0.002])], [0.044, 0.020], { raw: true, k: 6, square: 4, up: [0, 0, 1] }); }
+    }
   }
   // what a door carries: a drop of steel to pull it by, steel under its glass, and inside hide, a strap and three threads
   function leaf(B, S, sec, M, C, d, H) {
@@ -246,7 +259,7 @@
 
   let set = null, slim = null;
   function mats(trim) {
-    if (!set) set = { deep: K.matte(0x040506), dark: K.matte(0x0c0d0f), bright: K.metal(0xd6dade), silver: K.lacquer(0xaab2b8), steel: K.metal(0x8f9499), mirror: K.metal(0x9fb0bf), enamel: K.lacquer(0x4a0f1c), turned: A.turned(), cream: K.dye(0xb29a70), shade: K.dye(0x5e4f36), piping: K.dye(0x4a0f1c), ivory: K.dye(0xd8cba6), dialc: K.dye(0xcfc3a0), ink: K.dye(0x15100c), glow: K.dye(0xffe2a8, 1.4), lens: K.lens() };
+    if (!set) set = { deep: K.matte(0x040506), dark: K.matte(0x0c0d0f), bright: K.metal(0xd6dade), silver: K.lacquer(0xaab2b8), steel: K.metal(0x8f9499), mirror: K.metal(0x9fb0bf), enamel: K.lacquer(0x4a0f1c), turned: A.turned(), cream: K.dye(0xb29a70), ruby: K.lacquer(0x4c0306), piping: K.dye(0x4a0f1c), ivory: K.dye(0xd8cba6), dialc: K.dye(0xcfc3a0), ink: K.dye(0x15100c), glow: K.dye(0xffe2a8, 1.4), lens: K.lens() };
     if (!phone) return set; if (!slim) slim = Object.assign({}, set, { lens: null }); if (trim) slim.deep = slim.dark = trim; return slim;
   }
   let room = null;
@@ -260,7 +273,7 @@
       for (const d of S.doors) d.coach = true; S.holes = [GRILLE, { b0: 8, b1: 12, z0: -S.L / 2, z1: S.backGlassR }]; S.extraStations = phone ? [-2.50, -2.35, -1.45, -0.2, 0.9, 2.25, 2.40, 2.50] : [-2.58, -2.50, -2.40, -2.28, -2.05, -1.90, -1.75, -1.60, -1.44, -1.28, -0.94, -0.30, 0.0, 0.26, 0.66, 0.80, 0.96, 1.16, 1.40, 1.65, 1.90, 2.20, 2.29, 2.37, 2.44, 2.50, 2.55, 2.625];
     },
     dress: function (root, S, loft, M) {
-      const C = mats(M.trim), sec = loft.section, B = new Bench(); nose(B, S, sec, M, C); wings(B, S, sec, M, C); hull(B, S, sec, M, C); tail(B, S, sec, M, C); A.bulkhead(B, S, sec, C.shade); B.hang(root);
+      const C = mats(M.trim), sec = loft.section, B = new Bench(); nose(B, S, sec, M, C); wings(B, S, sec, M, C); hull(B, S, sec, M, C); tail(B, S, sec, M, C); A.bulkhead(B, S, sec, M.paint, 0.130); B.hang(root);
       for (const D of loft.doors) { const g = root.children.find((o) => o.name === "door_" + D.spec.id); if (!g) continue; const L = new Bench(); leaf(L, S, sec, M, C, D.spec, D.handle); L.hang(g, null, [g.position.x, 0, g.position.z]); }
     },
   };

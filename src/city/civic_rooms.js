@@ -423,8 +423,7 @@
       L.box(mr, 0.05, 1.5, 0.05, 0.05, 0.1, C.grey); L.box(mr, 0.16, 1.5, 0.04, 0.04, 0.18, C.grey);   // the arm
       L.box(mr, 0.27, 1.38, 0.34, 0.28, 0.07, 0x2a2d31);
       L.box(mr, 0.308, 1.4, 0.3, 0.22, 0.004, 0x0c1620);
-      for (let i = 0; i < 3; i++) L.box(mr - 0.03, 0.311, 1.455 + i * 0.058, 0.2, 0.01, 0.002, [C.green, 0xe8c23a, 0x6fc3e8][i], { glow: true });   // traces
-      L.box(mr + 0.115, 0.311, 1.5, 0.045, 0.14, 0.002, 0xd8dde2, { glow: true });
+      if (CBZ.screens) L.box(mr, 0.311, 1.41, 0.29, 0.2, 0.002, 0x0c1620, { screen: "vitals" });
     }
   }
   /* A CUBICLE CURTAIN: the track on the ceiling and the cloth hanging from
@@ -459,7 +458,7 @@
     L.box(0, 0, 0.14, 0.66, 0.78, 0.5, C.red);
     for (let i = 0; i < 5; i++) { L.box(0, 0.255, 0.18 + i * 0.148, 0.6, 0.128, 0.012, 0xc8443c); L.box(0, 0.268, 0.235 + i * 0.148, 0.2, 0.018, 0.018, C.chrome); }
     L.box(0, 0, 0.92, 0.7, 0.03, 0.54, 0xe8e8e4);
-    L.box(-0.12, 0, 0.95, 0.34, 0.22, 0.3, 0x2a2d31); L.box(-0.12, 0.152, 1.0, 0.2, 0.12, 0.004, C.green, { glow: true });   // the defib
+    L.box(-0.12, 0, 0.95, 0.34, 0.22, 0.3, 0x2a2d31); L.box(-0.12, 0.152, 1.0, 0.2, 0.125, 0.004, C.green, { glow: true, screen: "vitals" });   // the defib
     for (const sr of [-0.24, 0.0]) L.box(sr, 0.16, 0.96, 0.07, 0.03, 0.06, 0xe8c23a);
     L.hcylF(0.36, 0, 0.5, 0.56, 0.12, 0x2f8f4f, { seg: 10 }); L.box(0.36, 0.3, 0.47, 0.05, 0.06, 0.06, C.chrome);          // oxygen
     L.box(-0.36, 0, 0.84, 0.03, 0.03, 0.4, C.chrome);                             // push handle
@@ -575,7 +574,7 @@
     for (let i = 0; i < n; i++) {
       const r = -len / 2 + (i + 0.5) * len / n;
       L.box(r, -0.02, 0.755, 0.2, 0.015, 0.16, C.dark); L.box(r, -0.02, 0.77, 0.03, 0.12, 0.03, C.dark);    // monitor foot
-      L.box(r, 0.0, 0.86, 0.5, 0.3, 0.03, C.dark); L.box(r, -0.017, 0.875, 0.46, 0.26, 0.004, C.screen, { glow: true });
+      L.box(r, 0.0, 0.86, 0.5, 0.3, 0.03, C.dark); L.box(r, -0.017, 0.875, 0.46, 0.26, 0.004, C.screen, { glow: true, screen: CBZ.screens && CBZ.screens.pick(L.a ? L.a(r, 0) : r, L.v ? L.v(r, 0) : 0, "office") });
       L.box(r, -0.24, 0.755, 0.4, 0.016, 0.13, 0x2a2d31);                         // keyboard
       L.box(r + 0.36, -0.2, 0.755, 0.06, 0.02, 0.1, 0x2a2d31);                    // mouse
     }
@@ -648,7 +647,7 @@
     // the operator's console
     const kr = xr + cs * 1.05;
     L.box(kr, 0.1, 0, 0.5, 1.0, 0.7, 0x55606e); L.box(kr, 0.1, 1.0, 0.56, 0.03, 0.76, 0x2a2d31);
-    L.box(kr, 0.2, 1.05, 0.5, 0.34, 0.05, C.dark); L.box(kr, 0.172, 1.07, 0.44, 0.3, 0.004, 0x3f8f6f, { glow: true });
+    L.box(kr, 0.2, 1.05, 0.5, 0.34, 0.05, C.dark); L.box(kr, 0.172, 1.07, 0.46, 0.29, 0.004, 0x3f8f6f, { glow: true, screen: "bag" });
     L.solid(kr - 0.25, -0.25, kr + 0.25, 0.45, 0, 1.05);
   }
   // a wall clock: a rim, a face, two hands (flat on the wall whose inner face is at f = 0)
@@ -766,7 +765,7 @@
     for (const e of [-0.64, 0.64]) L.box(sr + e, 1.3, 0, 0.05, 1.95, 0.08, C.steel);
     L.box(sr, 1.3, 1.9, 1.3, 0.05, 0.08, C.steel);
     L.box(sr, 0.75, 0, 0.9, 0.9, 0.5, 0x8a9098); L.box(sr, 0.75, 0.9, 0.96, 0.03, 0.56, 0x2a2d31);
-    L.box(sr, 0.8, 0.93, 0.5, 0.3, 0.04, C.dark); L.box(sr, 0.822, 0.945, 0.46, 0.26, 0.004, C.screen, { glow: true });
+    L.box(sr, 0.8, 0.93, 0.5, 0.3, 0.04, C.dark); L.box(sr, 0.822, 0.945, 0.46, 0.26, 0.004, C.screen, { glow: true, screen: "film" });
     L.solid(sr - 0.65, 0.5, sr + 0.65, 1.34, 0, 1.9);
   }
   // the locked drug cabinet and the pharmacy fridge (backs at f = 0)
@@ -859,7 +858,7 @@
     P.furn("chair", -Ti + 2.8, V1 - 1.1, -1, 0, { tone: "clinic" });
     { const O = P.at(-Ti + 0.5, V1 - 1.6, 1, 0);                 // the observations machine on its stand
       O.cyl(0, 0, 0, 0.5, 0.04, C.grey, { seg: 5 }); O.cyl(0, 0, 0.04, 0.04, 1.0, C.chrome, { seg: 8 });
-      O.box(0, 0, 1.04, 0.3, 0.24, 0.14, 0xe8eaec); O.box(0, 0.072, 1.07, 0.24, 0.16, 0.004, 0x0c1620); O.box(0, 0.075, 1.14, 0.16, 0.012, 0.002, C.green, { glow: true });
+      O.box(0, 0, 1.04, 0.3, 0.24, 0.14, 0xe8eaec); O.box(0, 0.072, 1.07, 0.24, 0.16, 0.004, 0x0c1620); O.box(0, 0.075, 1.075, 0.23, 0.15, 0.002, C.green, { glow: true, screen: "vitals" });
       O.box(0.12, 0, 0.7, 0.14, 0.2, 0.1, 0x2a2d31); }
     // ---- THE EMERGENCY FLOOR ------------------------------------------------
     finish(P, cL, V1 + T / 2, cR, Bi, "vinyl", 0xe3ecec, { mod: 3.0 });
@@ -933,7 +932,7 @@
     for (let i = 0; i < 3; i++) L.cyl(-0.2 + i * 0.1, 0.0, 0.9, 0.03, 0.3, [0x2f8f4f, 0x2f6fb0, 0xe8e8e8][i], { seg: 8 });       // flowmeter tubes
     L.cyl(0.2, 0.12, 0.87, 0.16, 0.24, 0xe8e2c8, { seg: 12 });                                                                    // the absorber canister
     L.box(0, -0.14, 1.4, 0.44, 0.32, 0.08, C.dark); L.box(0, -0.098, 1.42, 0.4, 0.28, 0.004, 0x0c1620);
-    for (let i = 0; i < 3; i++) L.box(-0.03, -0.095, 1.5 + i * 0.07, 0.3, 0.012, 0.002, [C.green, 0xe8c23a, 0x6fc3e8][i], { glow: true });
+    if (CBZ.screens) L.box(0, -0.095, 1.43, 0.39, 0.26, 0.002, 0x0c1620, { screen: "vitals" });
     L.beam(0.2, 0.2, 0.98, 0.5, 0.75, 0.9, 0.03, 0.03, 0x9fd0e8); L.beam(0.12, 0.2, 0.98, 0.42, 0.75, 0.92, 0.03, 0.03, 0x9fd0e8);   // the hoses
     L.solid(-0.33, -0.3, 0.33, 0.3, 0, 1.4);
   }
@@ -1310,7 +1309,7 @@
       if (w.shut) { L.box(0, -0.02, top + 0.16, w.w - 0.06, gh - top - 0.22, 0.01, 0xe6e2d6); for (let i = 0; i < 8; i++) L.box(0, -0.026, top + 0.2 + i * 0.1, w.w - 0.06, 0.012, 0.004, 0xc9c4b6); L.box(0, 0.2, top + 0.04, 0.26, 0.16, 0.02, 0x2a2d31); L.box(0, 0.211, top + 0.09, 0.2, 0.05, 0.002, C.red); }
       else {                                                                                                   // the clerk's side: a screen, a keyboard, a stamp rack
         L.box(-0.3, -0.26, top + 0.04, 0.18, 0.015, 0.14, C.dark); L.box(-0.3, -0.26, top + 0.055, 0.03, 0.1, 0.03, C.dark);
-        L.box(-0.3, -0.27, top + 0.13, 0.44, 0.28, 0.03, C.dark); L.box(-0.3, -0.288, top + 0.145, 0.4, 0.24, 0.004, C.screen, { glow: true });
+        L.box(-0.3, -0.27, top + 0.13, 0.44, 0.28, 0.03, C.dark); L.box(-0.3, -0.288, top + 0.145, 0.4, 0.24, 0.004, C.screen, { glow: true, screen: "till" });
         L.box(0.25, -0.24, top + 0.04, 0.36, 0.016, 0.13, 0x2a2d31); L.box(0.6, -0.2, top + 0.04, 0.16, 0.08, 0.1, 0x55606e);
       }
       L.solid(-w.w / 2, -0.38, w.w / 2, 0.48, 0, top + 0.02);
@@ -1382,7 +1381,7 @@
     witnessStand(P.at(ac - 3.25, benchV - 0.2, 0, -1));
     { const Rp = P.at(ac + 0.6, benchV - 1.25, 0, -1);                                                          // the court reporter: a small desk, the machine on its tripod
       Rp.box(0, 0, 0.7, 1.3, 0.04, 0.6, C.oak); for (const sr of [-1, 1]) Rp.box(sr * 0.6, 0, 0, 0.05, 0.7, 0.54, C.walnut); Rp.box(0, 0.27, 0.2, 1.2, 0.5, 0.03, C.walnut);
-      Rp.box(0.3, 0, 0.74, 0.36, 0.26, 0.03, C.dark); Rp.box(0.3, -0.017, 0.75, 0.32, 0.22, 0.004, C.screen, { glow: true });
+      Rp.box(0.3, 0, 0.74, 0.36, 0.26, 0.03, C.dark); Rp.box(0.3, -0.017, 0.75, 0.32, 0.22, 0.004, C.screen, { glow: true, screen: "doc" });
       Rp.furn("chair", -0.2, -0.7, 0, 1, { tone: "exec" });
       Rp.cyl(-0.75, -0.5, 0, 0.4, 0.03, 0x1c1d20, { seg: 3 }); Rp.cyl(-0.75, -0.5, 0.03, 0.03, 0.62, C.chrome, { seg: 6 }); Rp.box(-0.75, -0.5, 0.65, 0.3, 0.1, 0.22, 0x2a2d31);
       Rp.solid(-0.65, -0.3, 0.65, 0.3, 0, 0.74); }
@@ -1501,7 +1500,7 @@
       for (let i = 0; i <= n; i++) Tn.box(-len / 2 + i * 0.95, 0.32, 0, 0.03, 1.3, 0.64, 0x8a9098);
       for (let i = 0; i < n; i++) {
         const r = -len / 2 + (i + 0.5) * 0.95;
-        Tn.box(r, 0.16, 0.76, 0.5, 0.34, 0.04, C.dark); Tn.box(r, 0.183, 0.775, 0.46, 0.3, 0.004, C.screen, { glow: true }); Tn.box(r, 0.42, 0.76, 0.3, 0.016, 0.12, 0x2a2d31);
+        Tn.box(r, 0.16, 0.76, 0.5, 0.34, 0.04, C.dark); Tn.box(r, 0.183, 0.775, 0.46, 0.3, 0.004, C.screen, { glow: true, screen: CBZ.screens && ["desk", "mail", "login", "doc"][i % 4] }); Tn.box(r, 0.42, 0.76, 0.3, 0.016, 0.12, 0x2a2d31);
         Tn.cyl(r, 0.95, 0, 0.36, 0.03, C.chrome, { seg: 5 }); Tn.cyl(r, 0.95, 0.03, 0.04, 0.44, C.chrome, { seg: 8 }); Tn.cyl(r, 0.95, 0.47, 0.34, 0.06, 0x2a2d31, { seg: 12 });
       }
       Tn.solid(-len / 2, 0, len / 2, 0.62, 0, 1.3);

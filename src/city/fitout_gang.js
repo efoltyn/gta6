@@ -1683,28 +1683,8 @@
   // `open` shows the bricks inside
   function duffelBag(B, x, z, alongX, open) {
     const p = alongX ? frame(B, x, z, 0, 1, B.fy) : frame(B, x, z, 1, 0, B.fy);
-    const L = 0.84, body = 0x2d3128, end = 0x22251f, web = COL.web;
-    p(0, 0, 0, L, 0.28, 0.3, body);                               // core
-    p(0, 0.02, 0, L - 0.002, 0.2, 0.345, body);                   // belly, slumped wide
-    p(0, 0.28, 0, L - 0.05, 0.03, 0.2, body);                     // crown
-    for (let s = -1; s <= 1; s += 2) {
-      p(s * (L / 2 + 0.005), 0.02, 0, 0.01, 0.25, 0.26, end);     // end panels
-      p(s * (L / 2 + 0.012), 0.08, 0, 0.012, 0.12, 0.15, 0x191b17);   // end pockets
-      // webbing bands round the bag, the handles sewn to them
-      p(s * 0.2, 0, 0, 0.04, 0.285, 0.305, web);
-      p(s * 0.2, 0.02, 0, 0.04, 0.205, 0.35, web);
-      p(s * 0.2, 0.28, 0, 0.04, 0.034, 0.205, web);
-      for (let q = -1; q <= 1; q += 2) p(s * 0.2, 0.31, q * 0.07, 0.03, 0.08, 0.018, web);   // handle roots
-    }
-    for (let q = -1; q <= 1; q += 2) p(0, 0.37, q * 0.07, 0.43, 0.018, 0.028, web);        // the handles
-    p(0, 0.385, 0, 0.12, 0.025, 0.17, 0x2a2a28);                   // the grip wrap holding them together
-    if (open) {
-      p(0, 0.3095, 0, 0.62, 0.002, 0.075, 0x0b0b0b);               // the zip gaping
-      for (let i = -1; i <= 1; i++) bundle(p, i * 0.17, 0.3, 0, STRAPS[(i + 3) % 3], false);
-    } else {
-      p(0, 0.31, 0, 0.72, 0.004, 0.012, 0x6a6d68);                 // zip
-      p(0.34, 0.31, 0.014, 0.02, 0.005, 0.032, 0x9a9d98);          // pull
-    }
+    B.kit("duffel", x, B.fy, z, alongX ? 0 : Math.PI / 2, { open: !!open });
+    if (open) for (let i = -1; i <= 1; i++) bundle(p, i * 0.17, 0.3, 0, STRAPS[(i + 3) % 3], false);
   }
   // a steel wire shelving unit; put(level, lat, fwd, w, h, d, col, o)
   function steelShelf(B, x, z, yaw) {
@@ -1811,44 +1791,16 @@
     p(lat, 0.09, fwd - 0.07, 0.07, 0.02, 0.1, 0x2a2a2a);            // collar opening
   }
   function footlocker(B, f) {
-    const ax = f.alongX, p = ax ? frame(B, f.x, f.z, 0, 1, B.fy) : frame(B, f.x, f.z, 1, 0, B.fy);
-    const g = 0x4d5a3a, gD = 0x3d4a2e, m = 0x8a8a80;
-    p(0, 0, 0, 0.8, 0.36, 0.4, g, { solid: true });
-    p(0, 0.36, 0, 0.82, 0.05, 0.42, gD);                            // lid
-    for (let a = -1; a <= 1; a += 2) {
-      for (let c = -1; c <= 1; c += 2) p(a * 0.39, 0, c * 0.19, 0.04, 0.41, 0.04, m);   // corner guards
-      p(a * 0.415, 0.2, 0, 0.012, 0.03, 0.14, 0x222222);            // end handles
-      p(a * 0.2, 0.3, 0.205, 0.05, 0.08, 0.012, m);                 // latches
-    }
-    p(0, 0.28, 0.205, 0.06, 0.06, 0.012, m);                        // hasp
+    const hx = f.alongX ? 0.39 : 0.21, hz = f.alongX ? 0.21 : 0.39;
+    B.kit("footlocker", f.x, B.fy, f.z, f.alongX ? 0 : Math.PI / 2);
+    B.solid(f.x - hx, f.x + hx, f.z - hz, f.z + hz, B.fy, B.fy + 0.38);
   }
   function floorSafe(B, x, z, yaw) {
-    const p = piece(B, x, z, yaw), bd = 0x2e3236, dr = 0x3a3f44, br = 0xb8b8b0;
-    for (let a = -1; a <= 1; a += 2) for (let c = -1; c <= 1; c += 2) p(a * 0.26, 0, c * 0.24, 0.06, 0.03, 0.06, 0x1a1a1a);   // feet
-    p(0, 0.03, 0, 0.62, 0.72, 0.58, bd);
-    p(0, 0.09, 0.292, 0.52, 0.6, 0.02, dr);                         // the door, inset in its frame
-    p(-0.27, 0.15, 0.3, 0.03, 0.08, 0.03, 0x1a1a1a); p(-0.27, 0.55, 0.3, 0.03, 0.08, 0.03, 0x1a1a1a);   // hinges
-    p(0.06, 0.46, 0.306, 0.11, 0.11, 0.014, 0x1f2124);              // dial ring
-    p(0.06, 0.475, 0.314, 0.08, 0.08, 0.012, br);                   // dial
-    p(0.06, 0.52, 0.322, 0.008, 0.012, 0.006, 0xd23c2c);            // index mark
-    p(0.12, 0.28, 0.312, 0.018, 0.018, 0.02, br);                   // handle hub
-    p(0.12, 0.27, 0.33, 0.13, 0.016, 0.016, br);                    // spoke
-    p(0.12, 0.215, 0.33, 0.016, 0.13, 0.016, br);                   // spoke
+    B.kit("floorsafe", x, B.fy, z, yaw);
     B.solid(x - 0.31, x + 0.31, z - 0.31, z + 0.31, B.fy, B.fy + 0.75);
   }
   function gunRack(B, x, z, yaw) {
-    const p = piece(B, x, z, yaw);
-    p(0, 0, -0.12, 1.4, 1.5, 0.04, 0x5a4030);                   // back board on the wall
-    p(0, 0, 0.02, 1.4, 0.12, 0.3, 0x4a3426);                    // butt rest
-    p(0, 1.2, -0.02, 1.4, 0.06, 0.16, 0x4a3426);                // barrel rail
-    for (let i = 0; i < 4; i++) {
-      const lat = -0.5 + i * 0.33;
-      p(lat, 0.12, 0.02, 0.05, 0.3, 0.12, 0x3a2a1c);             // stock
-      p(lat, 0.42, 0.0, 0.045, 0.3, 0.07, COL.black);            // receiver
-      p(lat, 0.52, 0.04, 0.03, 0.12, 0.06, 0x202124);            // magazine
-      p(lat, 0.72, -0.02, 0.025, 0.56, 0.025, 0x2a2b2e);         // barrel
-      p(lat, 0.72, 0.0, 0.035, 0.22, 0.04, 0x3a2a1c);            // handguard
-    }
+    B.kit("gunrack", x - Math.sin(yaw) * 0.14, B.fy, z - Math.cos(yaw) * 0.14, yaw);
     const sx = Math.abs(Math.sin(yaw)) > 0.5;
     B.solid(x - (sx ? 0.18 : 0.7), x + (sx ? 0.18 : 0.7), z - (sx ? 0.7 : 0.18), z + (sx ? 0.7 : 0.18), B.fy, B.fy + 1.5);
   }
@@ -1956,33 +1908,8 @@
   // starter, the alternator, the tank across the top, the outlet panel, the
   // silencer, two wheels and the barrow handles; a lead run to a power strip
   function drawGenerator(B, t) {
-    const y = B.fy, p = frame(B, t.x, t.z, t.fx, t.fz, y), r = rnd(B, t.x, t.z, t.fx, t.fz, y);
-    const tube = 0x1d1f22, yel = 0xd8a520, eng = 0x34383c, al = 0x9aa0a6;
-    const L = 1.05, D = 0.6;
-    for (let a = -1; a <= 1; a += 2) for (let c = -1; c <= 1; c += 2) p(a * (L / 2 - 0.02), 0.1, c * (D / 2 - 0.02), 0.035, 0.6, 0.035, tube);   // the frame's posts
-    for (let c = -1; c <= 1; c += 2) { p(0, 0.68, c * (D / 2 - 0.02), L, 0.035, 0.035, tube); p(0, 0.1, c * (D / 2 - 0.02), L, 0.035, 0.035, tube); }
-    for (let a = -1; a <= 1; a += 2) { p(a * (L / 2 - 0.02), 0.68, 0, 0.035, 0.035, D, tube); p(a * (L / 2 - 0.02), 0.1, 0, 0.035, 0.035, D, tube); }
-    p(0, 0.5, 0, L - 0.2, 0.16, D - 0.1, yel);                              // the fuel tank
-    p(0, 0.66, 0, L - 0.3, 0.02, D - 0.2, mulHex(yel, 0.9));
-    r.cyl(-0.25, 0.68, 0.05, 0.09, 0.035, 0x1a1a1a);                         // filler cap
-    p(0.12, 0.135, 0, 0.36, 0.34, 0.34, eng);                                // the engine block
-    for (let i = 0; i < 6; i++) p(0.12, 0.3 + i * 0.03, 0, 0.4, 0.008, 0.38, 0x4a4f54);   // cooling fins
-    r.hcyl(0.12, 0.3, 0.215, 0.07, 0.3, "fwd", 0x23262a);                   // recoil starter housing
-    p(0.22, 0.4, 0.26, 0.05, 0.03, 0.02, 0x111111);                          //   its pull handle
-    r.hcyl(-0.26, 0.29, 0, 0.36, 0.3, "lat", al);                            // the alternator
-    r.hcyl(-0.26, 0.29, 0, 0.02, 0.33, "lat", 0x6a7076);                     //   its end bell joint
-    p(-0.46, 0.2, 0.0, 0.05, 0.28, 0.4, 0x2a2d31);                           // the outlet panel
-    for (let i = 0; i < 3; i++) p(-0.49, 0.3 + (i === 2 ? 0.1 : 0), -0.1 + (i % 2) * 0.16, 0.012, 0.07, 0.07, i === 2 ? 0xc23a36 : 0x0f1012);
-    p(-0.49, 0.42, -0.12, 0.012, 0.02, 0.02, 0x7fe08a, { glow: true });      // running lamp
-    r.hcyl(0.38, 0.5, -0.2, 0.34, 0.12, "fwd", 0x5a5f64);                    // silencer
-    p(0.38, 0.5, -0.4, 0.035, 0.035, 0.07, 0x3a3d40);                        // tail pipe
-    for (let c = -1; c <= 1; c += 2) {
-      r.hcyl(0.4, 0.11, c * (D / 2 + 0.04), 0.06, 0.22, "fwd", 0x151515);    // wheels
-      r.hcyl(0.4, 0.11, c * (D / 2 + 0.075), 0.012, 0.09, "fwd", 0xb8b8b0);  //   hubs
-      p(-0.42, 0, c * (D / 2 - 0.04), 0.06, 0.1, 0.06, 0x151515);            // rubber feet
-      p(-0.66, 0.66, c * (D / 2 - 0.02), 0.3, 0.03, 0.03, tube);             // barrow handles
-      p(-0.8, 0.655, c * (D / 2 - 0.02), 0.1, 0.04, 0.04, 0x111111);         //   grips
-    }
+    const y = B.fy, p = frame(B, t.x, t.z, t.fx, t.fz, y);
+    B.kit("generator", t.x, y, t.z, Math.atan2(t.fx, t.fz));
     // the lead: out of the panel, along the floor to a power strip
     p(-0.62, 0.006, 0.36, 0.3, 0.012, 0.012, 0xd9722a); p(-0.47, 0.006, 0.2, 0.012, 0.012, 0.33, 0xd9722a);
     p(-0.47, 0.12, 0.04, 0.012, 0.24, 0.012, 0xd9722a);
@@ -2287,57 +2214,15 @@
   // and a cue left on it
   function drawPool(B, t) {
     const y = B.fy, ax = t.ax;                     // ax: its long side runs along local x
-    const p = ax ? frame(B, t.x, t.z, 0, 1, y) : frame(B, t.x, t.z, 1, 0, y);
-    const r = ax ? rnd(B, t.x, t.z, 0, 1, y) : rnd(B, t.x, t.z, 1, 0, y);
-    const wood = 0x5a3a26, woodD = 0x3f2819, felt = 0x2f7a4a;
     const L = 2.54, W = 1.4;
-    for (const a of [-1, 1]) for (const c of [-1, 1]) { p(a * (L / 2 - 0.2), 0, c * (W / 2 - 0.18), 0.14, 0.52, 0.14, woodD); p(a * (L / 2 - 0.2), 0, c * (W / 2 - 0.18), 0.17, 0.05, 0.17, 0x1d1f22); }
-    p(0, 0.5, 0, L - 0.08, 0.24, W - 0.08, wood);                              // the cabinet
-    p(0, 0.56, 0, L - 0.06, 0.03, W - 0.06, woodD);                            //   its moulding
-    p(0, 0.74, 0, L - 0.16, 0.03, W - 0.16, felt);                             // the bed -> 0.77
-    for (const c of [-1, 1]) {
-      p(0, 0.74, c * (W / 2 - 0.05), L, 0.07, 0.1, wood);                      // long rails
-      p(0, 0.77, c * (W / 2 - 0.115), L - 0.3, 0.035, 0.04, mulHex(felt, 0.86));   //   their cushions
-      for (let i = -3; i <= 3; i++) if (i) p(i * 0.3, 0.811, c * (W / 2 - 0.05), 0.018, 0.001, 0.018, 0xe8e2d0);   // sights
-    }
-    for (const a of [-1, 1]) {
-      p(a * (L / 2 - 0.05), 0.74, 0, 0.1, 0.07, W, wood);                      // end rails
-      p(a * (L / 2 - 0.115), 0.77, 0, 0.04, 0.035, W - 0.3, mulHex(felt, 0.86));
-    }
-    for (const a of [-1, 0, 1]) for (const c of [-1, 1]) r.cyl(a * (L / 2 - 0.12), 0.771, c * (W / 2 - 0.12), 0.115, 0.004, 0x0c0c0d);   // pockets
-    // the rack, still set, and the cue ball
-    const BALL = [0xd9a520, 0x2e6fbf, 0xc23a36, 0x5a2a7a, 0xd9722a, 0x2f7d3a, 0x7a2f2f, 0x151515];
-    let bi = 0;
-    for (let row = 0; row < 4; row++) for (let k = 0; k <= row; k++) {
-      r.cyl(0.5 + row * 0.052, 0.77, (k - row / 2) * 0.06, 0.057, 0.05, BALL[bi++ % BALL.length], { seg: 10 });
-    }
-    r.cyl(-0.62, 0.77, 0.08, 0.057, 0.05, 0xf0ede4, { seg: 10 });
-    r.hcyl(-0.2, 0.83, -0.42, 1.45, 0.022, "lat", 0xc9a46b);                    // the cue, on the rail
-    r.hcyl(-0.86, 0.83, -0.42, 0.14, 0.026, "lat", 0x1d1f22);
+    B.kit("pooltable", t.x, y, t.z, ax ? 0 : Math.PI / 2, { len: L, wide: W, cloth: 0x2f7a4a, wood: 0x5a3a26 });
     B.solid(t.x - (ax ? L / 2 : W / 2), t.x + (ax ? L / 2 : W / 2), t.z - (ax ? W / 2 : L / 2), t.z + (ax ? W / 2 : L / 2), y, y + 0.8);
     B.light(t.x, t.z, { kind: "pendant", r: 3.6, i: 0.55, color: 0xffe8c0, drop: 0.9, shade: 0x2f5a3a, rect: t.rect || null });
   }
   // A WEIGHTS BENCH: the pad on its frame, two uprights with the bar racked
   // on them, plates on the bar, a pair of dumbbells on the floor
   function drawWeights(B, t) {
-    const y = B.fy, p = frame(B, t.x, t.z, t.fx, t.fz, y), r = rnd(B, t.x, t.z, t.fx, t.fz, y);
-    const st = 0x2b2e32;
-    p(0, 0.4, 0.2, 0.28, 0.07, 1.2, 0x1d1f22);                                 // the pad
-    p(0, 0.36, 0.2, 0.08, 0.04, 1.1, st);                                      // its spine
-    for (const f of [-0.3, 0.7]) { p(0, 0, f, 0.5, 0.04, 0.05, st); p(0, 0.04, f, 0.05, 0.34, 0.05, st); }   // feet and posts
-    for (const a of [-1, 1]) {
-      p(a * 0.55, 0, -0.32, 0.05, 1.05, 0.05, st);                             // uprights
-      p(a * 0.55, 0, -0.32, 0.4, 0.04, 0.05, st);
-      p(a * 0.55, 0.92, -0.27, 0.05, 0.1, 0.06, st);                           // the hooks
-      r.hcyl(a * 0.82, 0.985, -0.26, 0.04, 0.44, "lat", 0x1a1a1b);             // 20 kg plates
-      r.hcyl(a * 0.87, 0.985, -0.26, 0.035, 0.34, "lat", 0x2a2b2e);
-      r.hcyl(a * 0.92, 0.985, -0.26, 0.03, 0.06, "lat", 0xb8b8b0);             // collars
-    }
-    r.hcyl(0, 0.985, -0.26, 2.0, 0.03, "lat", 0xb9bec4);                       // the bar
-    for (const a of [-1, 1]) {                                                  // dumbbells
-      r.hcyl(a * 0.3, 0.08, 1.05, 0.34, 0.03, "lat", 0xb9bec4);
-      for (const e of [-1, 1]) r.hcyl(a * 0.3 + e * 0.14, 0.08, 1.05, 0.07, 0.16, "lat", 0x1a1a1b);
-    }
+    B.kit("weightbench", t.x, B.fy, t.z, Math.atan2(t.fx, t.fz));
     solidAt(B, { x: t.x, z: t.z, fx: t.fx }, 1.2, 1.5, 0.5);
   }
   // what the last tenant left: desks stacked, a carpet rolled up, ceiling
@@ -2430,16 +2315,7 @@
     solidAt(B, t, t.len, t.deep, 2.0);
   }
   // a half-face respirator: rubber body, nose, two pink filter cartridges
-  function respirator(B, q, y, ax, hanging) {
-    const x = q[0], z = q[1];
-    B.box(x, y + 0.045, z, 0.1, 0.09, 0.08, 0x3a3d40);
-    B.box(x, y + 0.075, z, ax ? 0.05 : 0.06, 0.06, ax ? 0.06 : 0.05, 0x2e3033);
-    for (let s = -1; s <= 1; s += 2) {
-      const cx = x + (ax ? s * 0.075 : 0), cz = z + (ax ? 0 : s * 0.075);
-      if (hanging) B.box(cx, y + 0.04, cz + (ax ? 0.01 : 0), ax ? 0.04 : 0.07, 0.07, ax ? 0.07 : 0.04, 0xc86f8a);
-      else B.box(cx, y + 0.02, cz, 0.07, 0.04, 0.07, 0xc86f8a, { shape: "cyl" });
-    }
-  }
+  function respirator(B, q, y, yaw, hanging) { B.kit("respirator", q[0], y, q[1], yaw, { hang: !!hanging }); }
   // the respirators' hook rail on a wall
   function drawHooks(B, t) {
     const fy = B.fy, ax = t.ax;
@@ -2448,11 +2324,7 @@
     B.box(wx, fy + 1.66, wz, ax ? 0.8 : 0.025, 0.07, ax ? 0.025 : 0.8, 0x4a3a2a, { mat: "wood", uv: 1.2 });
     for (let i = 0; i < 2; i++) {
       const a = -0.18 + i * 0.36;
-      const hx = wx + (ax ? a : t.fx * 0.02), hz = wz + (ax ? t.fz * 0.02 : a);
-      const x = wx + (ax ? a : t.fx * 0.055), z = wz + (ax ? t.fz * 0.055 : a);
-      B.box(hx, fy + 1.66, hz, 0.015, 0.015, 0.015, 0x9a9a9a);
-      B.box(hx, fy + 1.57, hz, 0.012, 0.17, 0.012, 0x1c1c1c);
-      respirator(B, [x, z], fy + 1.4, ax, true);
+      respirator(B, [wx + (ax ? a : t.fx * 0.055), wz + (ax ? t.fz * 0.055 : a)], fy + 1.38, Math.atan2(t.fx, t.fz), true);
     }
   }
 
@@ -2665,7 +2537,7 @@
     }
     digitalScale(p, 0.35, 0, -0.26);
     // the cook's respirator, put down on the bench by the burners
-    respirator(B, at(0.6, 0.3), T, t.alongX);
+    respirator(B, at(0.6, 0.3), T, 0.6);
     // on the under-shelf: a case of jugs, a carton of foil pans
     p(-0.5, -0.69, 0, 0.4, 0.26, 0.3, COL.card);
     p(-0.5, -0.43, 0, 0.41, 0.01, 0.31, COL.cardD);

@@ -748,9 +748,9 @@
         if (door) {
           for (const sg of [-1, 1]) B(f, td + sg * (DW / 2 + 0.05) - 0.05, td + sg * (DW / 2 + 0.05) + 0.05, 0.12, DH + 0.1, 0, PSK + 0.05, IRON);
           B(f, td - DW / 2, td + DW / 2, DH, DH + 0.1, 0, PSK + 0.05, IRON);
-          // a sheet-metal hood on two brackets, shallow (the back is an alley about 1.5 m wide with a door opposite), and a lamp by it
-          F.fix(ctx, "hood", f, td, DH + 0.2, PSK, { w: DW + 0.64, d: 0.61, tint: pick(0x3b43, [0x4b5a50, 0x5a5f64, 0x6b4a3c]), out: 0.48 });
-          F.fix(ctx, "wallpack", f, td + (td > 0 ? -1 : 1) * (DW / 2 + 0.66), 2.28, PSK, { out: 0.3 });
+          // a sheet-metal hood on two brackets, shallow (the back is an alley about 1.5 m wide with a door opposite), and the lamp under it
+          F.fix(ctx, "hood", f, td, DH + 0.42, PSK, { w: DW + 0.64, d: 0.61, tint: pick(0x3b43, [0x4b5a50, 0x5a5f64, 0x6b4a3c]), out: 0.48 });
+          F.fix(ctx, "wallpack", f, td, DH + 0.25, PSK, { out: 0.3 });
         }
 
         // ---- the roof's water: scupper, hopper head, downpipe, shoe ----

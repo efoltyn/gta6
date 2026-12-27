@@ -140,7 +140,7 @@
       return B.geo();
     });
   }
-  function tyres() { return CBZ.propModel("tyres"); }
+  function tyres() { return once("tyres", function () { const g = CBZ.propModel("tyres").clone(); g.translate(-0.43, 0, -0.2); return g; }); }
   function drum(hex) { return CBZ.propModel("drum", { hex: hex, rust: 0.7 }); }
   function jerry() { return CBZ.propModel("jerry", { hex: OLIVE }); }
   function crate(hex) { return CBZ.propModel("ammoBox", { hex: hex }); }
@@ -434,7 +434,7 @@
     const N = 15, A0 = 0.112, SP = 0.776, RW = 21.3;
     for (let i = 0; i < N; i++) {
       const a = (A0 + SP * (i + 0.5) / N) * 2 * PI, R = RW + (rng() - 0.5) * 0.9, lx = Math.sin(a) * R, lz = Math.cos(a) * R, k = i % 5, g = a + SP * PI / N;
-      if (k === 4) { put(solid, tin(), lx, lz, a - 0.05, { box: [1.1, 0.12, 1.9], tag: "tin" }); const q = turn(lx, lz, a, 2.1, 0); put(solid, tyres(), q[0], q[1], rng() * 6, { box: [0.75, 0.5, 1.0], tag: "tyres" }); const w = turn(lx, lz, a, -2.2, 0.3); put(solid, bags(), w[0], w[1], a, { box: [1.25, 0.24, 1.0], tag: "bags" }); }
+      if (k === 4) { put(solid, tin(), lx, lz, a - 0.05, { box: [1.1, 0.12, 1.9], tag: "tin" }); const q = turn(lx, lz, a, 2.1, 0); put(solid, tyres(), q[0], q[1], rng() * 6, { box: [0.76, 0.89, 0.8], tag: "tyres" }); const w = turn(lx, lz, a, -2.2, 0.3); put(solid, bags(), w[0], w[1], a, { box: [1.25, 0.24, 1.0], tag: "bags" }); }
       else {
         const y = a + (rng() - 0.5) * 0.22, side = i === 7 || i === 13;
         if (side) put(solid, hulk(i & 1), lx, lz, y, { y: 0.88, roll: -HP + 0.06, box: [2.3, 0.75, 1.75], tag: "wreck" });

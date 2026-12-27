@@ -6391,33 +6391,35 @@
     const structBoxes = [];                       // [x0,x1,y0,y1,z0,z1] of every structural box
     const roundRecs = [];                         // the caps of round primitives (columns, cones), as thin boxes
     const fixRecs = [];                           // what world/wallfix.js hangs here: in the way of a number or a camera, and of nothing else
-    const fix = function (kind, lx, ly, lz, nx, nz, o) { if (CBZ.wallFix) CBZ.wallFix.fit(bgroup, kind, ox + lx, ly, oz + lz, nx, nz, o, fixRecs, ox, oz); };
-    /* THE HOUSE NUMBER LIES ON WHAT COVERS THE WALL. It was hung 12 cm out from
-       every wall, before the front was dressed: on a bare wall a sheet of paper
-       in the air, on a ranch or a trailer buried behind the siding, on a tower's
-       recessed shop front in the open. Asked for by the door (facadeOpenings),
-       it (and the lantern on the door's other side) is placed when the whole front stands: beside the door where it was
-       meant to be, or as much further along as it takes to find a flat piece of
-       wall its own size. 3 cm proud. Nowhere flat: no number. */
+    /* WHAT IS HUNG BY A DOOR LIES ON WHAT COVERS THE WALL. The number, and the lantern on the door's other side (a fitting asked
+       for with o.flat: how far out it was asked for), wait till the whole front stands. A number goes on the doorcase's frieze where the
+       grammar built one (ctx.__numberY), else beside the door where it was meant to be, or as much further along as it takes
+       to find a flat piece of wall its own size, else over the door; a lantern likewise beside it, a little lower if a band runs
+       behind its cap. Never on a shutter, over a casing or behind anything that stands out there. Nowhere: none. */
     const numWant = [];
+    const fit = function (kind, lx, ly, lz, nx, nz, o) { if (CBZ.wallFix) CBZ.wallFix.fit(bgroup, kind, ox + lx, ly, oz + lz, nx, nz, o, fixRecs, ox, oz); };
+    const fix = function (kind, lx, ly, lz, nx, nz, o) { if (o && o.flat) numWant.push([lx, ly, lz, { x: nx, z: nz }, kind, 0.2, o]); else fit(kind, lx, ly, lz, nx, nz, o); };
     function hangNumbers() {
-      const LISTS = [structBoxes, veneerRecs, roundRecs, trimLocal, decoFixed, fixRecs];
+      const LISTS = [structBoxes, veneerRecs, roundRecs, trimLocal, decoFixed];
       for (const q of numWant) {
-        const nrm = q[3], alongX = Math.abs(nrm.z) > 0.5, s = alongX ? nrm.z : nrm.x, y = q[1], wall = (alongX ? q[2] : q[0]) - s * 0.12, t0 = alongX ? q[0] : q[2];
-        const lamp = q[6], hw = lamp ? 0.06 : q[4].length * q[5] * 0.34 + 0.01, hh = q[5] / 2 + 0.01, away = Math.sign(t0 - (alongX ? localDoor.x : localDoor.z)) || 1;
-        const near = [];            // [t0, t1, y0, y1, inner, outer] of every box about there
-        const take = function (r) {
-          if (r[2] > y + hh || r[3] < y - hh) return;
+        const nrm = q[3], alongX = Math.abs(nrm.z) > 0.5, s = alongX ? nrm.z : nrm.x, lamp = typeof q[6].flat === "number" ? q[6] : null, over = lamp ? null : q[6];
+        const wall = (alongX ? q[2] : q[0]) - s * (lamp ? lamp.flat : 0.12), t0 = alongX ? q[0] : q[2], y0 = q[1];
+        const hw = lamp ? 0.06 : q[4].length * q[5] * 0.34 + 0.01, hh = q[5] / 2 + 0.01, bw = lamp ? 0.13 : hw, up = lamp ? 0.27 : hh, dn = lamp ? 0.16 : hh;
+        const away = Math.sign(t0 - (alongX ? localDoor.x : localDoor.z)) || 1, tops = over ? over.top + 0.75 : y0 + 0.6;
+        const near = [], no = [];            // [t0, t1, y0, y1, inner, outer] of every box about there; of what nothing is hung on
+        const take = function (r, to) {
+          if (r[2] > tops || r[3] < y0 - 0.6) return;
           const a = alongX ? r[0] : r[4], b = alongX ? r[1] : r[5]; if (b < t0 - 1.6 || a > t0 + 1.6) return;
           const c = alongX ? r[4] : r[0], d = alongX ? r[5] : r[1], i = s > 0 ? c - wall : wall - d, o = s > 0 ? d - wall : wall - c;
-          if (o > -0.45 && i < 0.7) near.push([a, b, r[2], r[3], i, o]);
+          if (o > -0.45 && i < 0.7) to.push([a, b, r[2], r[3], i, o]);
         };
-        for (const L of LISTS) for (const r of L) take(r);
+        for (const L of LISTS) for (const r of L) take(r, near);
+        for (const r of fixRecs) take(r, no);
         // (a lantern, a bell pull, anything small and round hung by the door is a mesh of its own and in none of the lists)
         for (const m of bgroup.children) {
           const g = m.isMesh && !m.isInstancedMesh && m.geometry; if (!g || !g.attributes.position || g.attributes.position.count > 400) continue;
           if (!g.boundingBox) g.computeBoundingBox(); const B = g.boundingBox, k = m.scale, w = (B.max.x - B.min.x) * k.x, h = (B.max.y - B.min.y) * k.y, d = (B.max.z - B.min.z) * k.z; if (!(Math.max(w, h, d) < 1.2)) continue;
-          take([m.position.x + B.min.x * k.x, m.position.x + B.max.x * k.x, m.position.y + B.min.y * k.y, m.position.y + B.max.y * k.y, m.position.z + B.min.z * k.z, m.position.z + B.max.z * k.z]);
+          take([m.position.x + B.min.x * k.x, m.position.x + B.max.x * k.x, m.position.y + B.min.y * k.y, m.position.y + B.max.y * k.y, m.position.z + B.min.z * k.z, m.position.z + B.max.z * k.z], no);
         }
         // the outermost face at a spot, through everything that hangs together from the wall out; what stands off it (a post, an awning) is in front
         const face = function (t, yy) {
@@ -6426,14 +6428,18 @@
           for (const b of near) if (t > b[0] && t < b[1] && yy > b[2] && yy < b[3] && b[4] > o + 0.001) return -1;
           return o;
         };
-        let put = null;
-        for (let k = 0; k <= 12 && !put; k++) {
-          const t = t0 + away * k * 0.1, f = face(t, y); if (f < -0.9) continue;
-          if (near.some(function (b) { return b[5] > f + 0.026 && b[0] < t + hw && b[1] > t - hw && b[2] < y + hh && b[3] > y - hh; })) continue;      // (a lantern, a pilaster's edge: something in front of part of it)
-          if ([[-hw, -hh], [hw, -hh], [-hw, hh], [hw, hh], [-hw, 0], [hw, 0]].every(function (e) { return Math.abs(face(t + e[0], y + e[1]) - f) < 0.026; })) put = [t, wall + s * (f + (lamp ? 0 : 0.03))];
-        }
-        if (lamp) { const p = put || [t0, wall + s * 0.1]; fix(q[4], alongX ? p[0] : p[1], y, alongX ? p[1] : p[0], nrm.x, nrm.z, lamp); continue; }
-        if (put && CBZ.facadeNumber) CBZ.facadeNumber(bgroup, ox + (alongX ? put[0] : put[1]), y, oz + (alongX ? put[1] : put[0]), nrm, q[4], q[5]);
+        const at = function (t, y) {
+          const f = face(t, y); if (f < -0.9) return null;
+          const before = function (b) { return b[0] < t + bw && b[1] > t - bw && b[2] < y + up && b[3] > y - dn; };
+          if (no.some(before) || near.some(function (b) { return b[5] > f + 0.026 && before(b); })) return null;      // (a pilaster's edge, a band: something in front of part of it)
+          return [[-hw, -hh], [hw, -hh], [-hw, hh], [hw, hh], [-hw, 0], [hw, 0]].every(function (e) { return Math.abs(face(t + e[0], y + e[1]) - f) < 0.026; }) ? [t, wall + s * (f + (lamp ? 0 : 0.03)), y] : null;
+        };
+        let put = over && kitNumberY ? at(over.t, kitNumberY) : null;
+        for (const dy of lamp ? [0, -0.12, -0.24, 0.12] : [0]) for (let k = 0; k <= 12 && !put; k++) put = at(t0 + away * k * 0.1, y0 + dy);
+        if (over) for (let y = over.top + 0.14; !put && y < over.top + 0.6; y += 0.06) put = at(over.t, y);
+        if (!put) continue;
+        if (lamp) fit(q[4], alongX ? put[0] : put[1], put[2], alongX ? put[1] : put[0], nrm.x, nrm.z, lamp);
+        else if (CBZ.facadeNumber) CBZ.facadeNumber(bgroup, ox + (alongX ? put[0] : put[1]), put[2], oz + (alongX ? put[1] : put[0]), nrm, q[4], q[5]);
       }
       numWant.length = 0;
     }
@@ -6456,11 +6462,15 @@
       // fake-AO vertex shading on structural LOS surfaces (walls/roofs/rims) —
       // exactly the meshes batch.js spares, so the colour attribute survives
       let mm;
-      if (o.emissive) mm = emisMat(col, o.emissive, o.ei || 0.5, !!o.los);
+      // o.screen / o.print: a picture off city/screens.js on the box (a monitor's glass, a framed print)
+      const pic = CBZ.screens && (o.screen || o.print);
+      if (pic) mm = o.screen ? CBZ.screens.mat() : CBZ.screens.print();
+      else if (o.emissive) mm = emisMat(col, o.emissive, o.ei || 0.5, !!o.los);
       // the shell's own paint is graded (gradeHex); a caller furnishing the
       // inside through the record's lbox (o.raw, see `built.lbox`) keeps its swatch
       else { const gc = o.raw ? col : gradeHex(col); mm = o.mat || (o.los ? vcMat(gc, o.skin) : CBZ.cmat(gc)); }
-      const m = CBZ.Piece ? new CBZ.Piece(unitBoxGeo(!!o.los, ly - bh / 2 <= 0.2), mm, lx, ly, lz, bw, bh, bd) : new THREE.Mesh(unitBoxGeo(!!o.los, ly - bh / 2 <= 0.2), mm);      // (core/piece.js: hidden once it is merged)
+      const bgeo = pic ? CBZ.screens.box(pic) : unitBoxGeo(!!o.los, ly - bh / 2 <= 0.2);
+      const m = CBZ.Piece && !pic ? new CBZ.Piece(bgeo, mm, lx, ly, lz, bw, bh, bd) : new THREE.Mesh(bgeo, mm);      // (core/piece.js: hidden once it is merged)
       if (!m.isPiece) { m.position.set(lx, ly, lz); m.scale.set(bw, bh, bd); }
       // o.shrink [-x, +x, -y, +y, -z, +z]: the DRAWN box stands that far in
       // from the solid one on each side (the collider keeps the full box). A
@@ -6575,7 +6585,7 @@
       kitRecs.push([x, y, z, bw, bh, bd, col]);
     }
     const veneerRecs = [];                        // the masonry veneer tiles, fixed planes for the resolver
-    let kitDressedDef = null, kitDoorDrawn = false, kitGlass = null, kitBlind = null, kitFaced = null;
+    let kitDressedDef = null, kitDoorDrawn = false, kitGlass = null, kitBlind = null, kitFaced = null, kitShut = null, kitNumberY = 0;
     // the grammar's own window decisions (facade_kit F.windowStyle / F.windowFrame)
     let kitWinStyle = null, kitWinFrame = null;
     // where the grammar built the trade's sign panel (F.signPanel): the shop's
@@ -6709,6 +6719,8 @@
         },
         lamp: function (lx, ly, lz, r, col) { addMesh(new THREE.SphereGeometry(r, 8, 6), col, lx, ly, lz, true); },
         fix: fix,
+        // a place on a wall nothing else is hung on, though it is drawn as part of no wall (a shutter, a casing in a free mesh)
+        taken: function (x0, x1, y0, y1, z0, z1) { fixRecs.push([x0, x1, y0, y1, z0, z1]); },
         // a sculpted architectural clock face on one side of a clock stage:
         // solid ivory backing (visible at all LOD distances), 3D bronze outer
         // torus bezel, antique brass inner fillet ring, crisp Roman-numeral
@@ -6908,6 +6920,8 @@
       kitDoorDrawn = !!(dressed && ctxC.__kitDoor);
       kitGlass = ctxC.__glass || null;
       kitBlind = ctxC.__blind || null;
+      kitShut = ctxC.__shut || null;
+      kitNumberY = ctxC.__numberY || 0;
       kitWinStyle = ctxC.__winStyle || null;
       kitFaced = ctxC.__faced || null;
       kitWinFrame = ctxC.__winFrame != null ? ctxC.__winFrame : null;
@@ -7031,7 +7045,7 @@
       };
       const found = yield* paced(FO.scanSteps(kitRecs, { w: w, d: d, storeys: storeys, fh: FH, doorSide: doorSide, isGlass: kitIsGlass,
         doorHalf: opts.garageGround ? 0 : DOORHALF, tower: storeys >= 8,
-        skip: function (f, k) { return special(f, k); } }, late), pace);
+        shut: kitShut, skip: function (f, k) { return special(f, k); } }, late), pace);
       for (const op of found) {
         const f = FACES[op.s], sp = faceSpan(f);
         const t0 = Math.max(op.t0, sp[0] + 0.3), t1 = Math.min(op.t1, sp[1] - 0.3);
@@ -7448,12 +7462,12 @@
         if (CBZ.cityInteriorGlow) CBZ.cityInteriorGlow(bgroup, ox + x, y, oz + z, ww, hh, nrm, o);
       },
       lamp: function (x, y, z, bw, bh, bd, col) { lbox(x, y, z, bw, bh, bd, col, { mat: doorLampMat(col, 1.25), cast: false }); },
-      fix: function (kind, x, y, z, nx, nz, o) { if (o && o.flat) numWant.push([x, y, z, { x: nx, z: nz }, kind, 0.2, o]); else fix(kind, x, y, z, nx, nz, o); },
+      fix: fix,
       rod: function (p, q, thick, col) { beam(p[0], p[1], p[2], q[0], q[1], q[2], thick, thick, q[0] === p[0] ? 1 : 0, q[0] === p[0] ? 0 : 1, col); },
       loft: loft,
       put: function (geo, col, x, y, z) { geo.translate(x, y, z); putList.push([geo, col]); },
       solid: function (x0, x1, z0, z1, y0, y1) { const c = { minX: ox + x0, maxX: ox + x1, minZ: oz + z0, maxZ: oz + z1, y0: y0, y1: y1, ref: null, noBreach: true }; CBZ.colliders.push(c); cols.push(c); },
-      number: function (x, y, z, nrm, text, hh) { numWant.push([x, y, z, nrm, String(text), hh || 0.18]); },      // (hung when the front is finished: hangNumbers)
+      number: function (x, y, z, nrm, text, hh, over) { numWant.push([x, y, z, nrm, String(text), hh || 0.18, over]); },      // (hung when the front is finished: hangNumbers)
       plat: function (x0, x1, z0, z1, top) {
         const p = { minX: ox + x0, maxX: ox + x1, minZ: oz + z0, maxZ: oz + z1, top: top };
         CBZ.platforms.push(p); plats.push(p);
@@ -7744,12 +7758,13 @@
         let top = 0.66;
         for (const op of openings) if (op.s === f.s && op.k === 0) top = Math.min(top, op.y0 - 0.12);
         if (top < 0.2) continue;
-        // from the wall face out (never sunk into it), corner to corner (and
-        // round a back door: nobody steps over a plinth to get out)
+        // from the wall face out (never sunk into it), closed at the corners (its ends in the next one's own face, not 5 cm out, where
+        // half the grammars have their skin: the two in one plane threw that skin off the wall), and
+        // open round a back door: nobody steps over a plinth to get out
         if (backDoor && backDoor.s === f.s) {
-          FO.box({ dbox: dbox }, f, -f.span / 2 - 0.05, backDoor.t - DOORW / 2, 0, top, 0, 0.07, BASE);
-          FO.box({ dbox: dbox }, f, backDoor.t + DOORW / 2, f.span / 2 + 0.05, 0, top, 0, 0.07, BASE);
-        } else FO.box({ dbox: dbox }, f, -f.span / 2 - 0.05, f.span / 2 + 0.05, 0, top, 0, 0.07, BASE);
+          FO.box({ dbox: dbox }, f, -f.span / 2 - 0.07, backDoor.t - DOORW / 2, 0, top, 0, 0.07, BASE);
+          FO.box({ dbox: dbox }, f, backDoor.t + DOORW / 2, f.span / 2 + 0.07, 0, top, 0, 0.07, BASE);
+        } else FO.box({ dbox: dbox }, f, -f.span / 2 - 0.07, f.span / 2 + 0.07, 0, top, 0, 0.07, BASE);
       }
     }
     if (masonryTrim) {
@@ -7761,10 +7776,9 @@
     } else if (MASONRY) {
       // masonry corners are QUOINED (alternating long/short corner stones) by
       // bldMasonryDress — neither a fat pilaster nor a glass-tower hairline.
-    } else if (!dressedKit && !fine) {
-      // glass tower: a HAIRLINE corner reveal (a thin pinstripe, not a cage
-      // post) so the curtain-wall edge still catches light without framing the
-      // building. 0.1×0.1 vs the old 0.5×0.5 — ~96% less corner geometry volume.
+    } else if (!HOMELY && !dressedKit && !fine) {
+      // a plain glass shell: a hairline at the corner, where two curtain walls meet (a grammar finishes its own
+      // corners: on a workshop's block or a showroom's panel this was a black strip up the edge, like an open joint)
       for (const sxp of [-1, 1]) for (const szp of [-1, 1])
         dbox(sxp * (w / 2 + 0.01), (rTop + pp) / 2, szp * (d / 2 + 0.01), 0.1, rTop + pp, 0.1, MULL);
     }
