@@ -1667,7 +1667,7 @@
   const PH = 28, DV = 0.3, TAKE_T = 0.25, WALKS = new Map();
   const PLAIN = ["pose", "sitting", "leanAt", "_lnK", "_wt", "seatRef", "surrender", "handsUp", "cuffed", "aimingPose", "aimLong", "aimHands", "adsK", "carryPose", "reachKind", "reachT", "typing",
     "pronePose", "lying", "airPose", "landPose", "slidePose", "skydiving", "riding", "mount", "driveSteer", "traversePose", "punchT", "kickT", "blockT", "blockHitT", "dodgeT",
-    "staggerT", "freezeT", "koT", "koPose", "taserT", "swimming", "legGone", "legHurt", "kneelB", "crouch", "_carry", "verbHold", "postureSink", "stanceZ", "armWear", "gait",
+    "staggerT", "freezeT", "koT", "koPose", "taserT", "swimming", "legGone", "legHurt", "kneelB", "crouch", "_carry", "_carryHome", "verbHold", "postureSink", "stanceZ", "armWear", "gait",
     "gaitDir", "_verbWalk", "_mountGo", "_mStep", "_mOwn", "_traverseRecover", "_proneFast", "limp", "stoop"];
   const BUSY = ["fall", "hitReact", "footStep", "gHit", "_hurt"];                                       // (records that say `on`)
   const _walkIds = new WeakMap(); let _walkId = 0;

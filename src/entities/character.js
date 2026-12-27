@@ -6260,7 +6260,7 @@
     this._sDL = this._sLegsGone = this._sNeckY = this._sTorsoHurt = this._saluting = this._stick = this._stickHead = this._stickHint = this._stickJ =
     this._swimHat = this._swims = this._treated = this._vp = this._walk = this.airPose = this.beardStyle = this.blockAt = this.blockHitT =
     this.blockK = this.clean = this.dodgeDir = this.dodgeDur = this.dodgeKind = this.fightPh = this.freezeT = this.gHit = this.gaitDir =
-    this._carry = this._carryM = this._carryLook = this._load = this.heritage = this.ink = this.koT = this.leanAt = this.leanTilt = this.legGone = this.legHurt = this.mount = this.reachAmt =
+    this._carry = this._carryHome = this._carryM = this._carryLook = this._load = this.heritage = this.ink = this.koT = this.leanAt = this.leanTilt = this.legGone = this.legHurt = this.mount = this.reachAmt =
     this.reachArm = this.reachDur = this.reachHigh = this.reachKind = this.reachSide = this.reachT = this.reachTarget = this.selfDrawn =
     this.soldier = this.staggerT = this.taserT = this.windup = this.yardCar = this._blow = this._inkBy = undefined;
   }
@@ -9246,7 +9246,7 @@
     const easing = armsChange(ch, speed, dt);
     animCharBody(ch, speed, dt);
     if (easing) armsEase(ch, dt);
-    if (ch._carry) CBZ.carry.arms(ch, dt, speed);                              // (what he has in his hands: entities/carry.js)
+    if (ch._carry || ch._carryHome) CBZ.carry.arms(ch, dt, speed);                              // (what he has in his hands: entities/carry.js)
     /* THE PELVIS TURNS AGAINST THE CHEST. The pelvis, chest, arms and neck
        are one rigid block (`body`), so the stride's counter-rotation turned
        the hips WITH the shoulders: the hip on the side of the leading leg

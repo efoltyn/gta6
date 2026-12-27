@@ -1,7 +1,9 @@
 /* lab kit "carry": a person holding each thing, and the things by themselves.
 
    things  a comma list of the ids below (a person holding it), worn_<kind> (on him), m_<model> for a thing on its own
-   act     stand | walk | run | turn (the bodies really move)
+   act     stand | walk | run (the bodies really move) | take: it lies before him (away, yaw, on = how high), he
+           takes it up at `up` and sets it down at `down` s
+   eyes    with take: the first of them is the player, in first person (W.eyes(i, pitch) looks out of a man's head)
    gap     metres between them; phys, outfit: whose hands
    probe   for each: the handle's middle to the middle of the closed fist (cm), how plumb it hangs (deg), the nearest it
            comes to the body (cm), its triangles */
@@ -35,17 +37,36 @@
     bumper: ["coveralls", () => block([[1.66, 0.22, 0.12, 0x2f4a63, 0, 0, 0], [0.12, 0.22, 0.30, 0x2f4a63, -0.77, 0, -0.12], [0.12, 0.22, 0.30, 0x2f4a63, 0.77, 0, -0.12]]), "shoulder", { kg: 8, box: [1.66, 0.22, 0.36], mid: [0, 0, -0.10] }],
     drum: ["farmer", () => disc([[0.195, 0.36, 0x2f5a8c, 0.18], [0.203, 0.022, 0x244669, 0.02], [0.203, 0.022, 0x244669, 0.24], [0.203, 0.022, 0x244669, 0.355]]), "arms", { kg: 24, box: [0.40, 0.37, 0.40], disc: 1 }],
   };
+  /* HIS OWN EYES: fpsmode.js's hands and arms (its rest pose, its scale), under the lab's camera at this man's eyes. */
+  let LENS = null; const HK = 1.9;
+  function eyes(r, pitch) {
+    const F = CBZ.fpHands, cam = CBZ.camera, ch = r.ch; CBZ.playerChar = ch;
+    if (!LENS) { const M = (c) => { const m = new THREE.MeshLambertMaterial({ color: c }); m.transparent = true; return m; }, skin = M(0xd6a57e), fore = M(0x3a4048), up = M(0x3a4048), g = new THREE.Group(); LENS = { g, skin, fore, up, hand: [F.makeHand(1, "relaxed", skin), F.makeHand(-1, "relaxed", skin)], arm: [F.makeArm({ fore, upper: up }, 1), F.makeArm({ fore, upper: up }, -1)], T: [{}, {}] }; g.add(...LENS.hand, ...LENS.arm); g.traverse((o) => { o.frustumCulled = false; if (!o.isGroup) o.renderOrder = 1000; }); cam.add(g); }
+    const L = LENS, p = ch.group.position, y = ch.group.rotation.y, eye = F.bodyShoulder(1, ch), B = CBZ.carry.measure(ch), ey = p.y + B.sh - eye[1] - CBZ.verbs.fpDip(), a = [p.x + Math.sin(y) * eye[2], ey, p.z + Math.cos(y) * eye[2]], b = [a[0] + Math.sin(y) * Math.cos(pitch), a[1] + Math.sin(pitch), a[2] + Math.cos(y) * Math.cos(pitch)];
+    cam.position.set(a[0], a[1], a[2]); cam.lookAt(b[0], b[1], b[2]); cam.updateMatrixWorld(true); cam.fov = 75; ch.group.visible = false; L.g.visible = true; L.g.position.set(0.12, -0.30, -0.66); L.g.rotation.set(0, 0, 0); L.g.updateMatrix();
+    const d = F.dressOf(ch, { skin: 0xd6a57e, sleeve: 0x3a4048 }), Z = HK * F.bodyHandK(ch), T = L.T; L.skin.color.setHex(d.hand); L.fore.color.setHex(d.fore); L.up.color.setHex(d.upper);
+    Object.assign(T[0], { x: 0.26, y: -0.26, z: 0.04, roll: 0.95, bend: -0.2, vis: true, curl: "relaxed", hook: 0, handW: 0 }); Object.assign(T[1], { x: -0.30, y: -0.60, z: 0.10, roll: 0.95, bend: -0.2, vis: false, curl: "relaxed", hook: 0, handW: 0 }); L.hand.forEach((h) => h.scale.setScalar(Z));
+    const pk = CBZ.verbs.fpPickup(L.g, T, L.hand[0], L.hand[1], false); if (!pk) CBZ.carry.fp(L.g, T, L.hand[0], L.hand[1], null, null);
+    const inv = new THREE.Matrix4().copy(L.g.matrix).invert(), W = new THREE.Vector3(), E = new THREE.Vector3(), S = new THREE.Vector3(), A = new THREE.Vector3();
+    for (let i = 0; i < 2; i++) {
+      const t = T[i], sd = i ? -1 : 1, h = L.hand[i], sh = F.bodyShoulder(sd, ch), len = F.bodyArmLens(HK, ch, sd); h.visible = L.arm[i].visible = t.vis; if (!t.vis) continue;
+      F.setPose(h, t.curl); W.set(t.x, t.y, t.z); S.set(sh[0] * HK, sh[1] * HK, sh[2] * HK).applyMatrix4(inv); const e = F.math.solveElbow(S.toArray(), W.toArray(), [sd * 0.45, -1, 0.15], len[0], len[1]); E.fromArray(e); A.subVectors(W, E);
+      F.orientAlong(sd, A, t.roll, t.bend, h.quaternion); if (t.handW > 0) h.quaternion.slerp(t.handQ, t.handW); h.position.copy(W); F.poseArm(L.arm[i], W, E, S, h.quaternion, HK, d.sleeved);
+    }
+    return "at:" + a.map((v) => v.toFixed(4)) + ":" + b.map((v) => v.toFixed(4));
+  }
+  function eyesOff(r) { if (LENS) LENS.g.visible = false; if (r.ch) r.ch.group.visible = true; CBZ.camera.fov = 50; }
   const SK = [0xd4a07a, 0xe8b996, 0x9a6648, 0xf3d2bd, 0x7a4c34];
   const _v = new THREE.Vector3(), _g = new THREE.Vector3();
   CBZ.lab.kit("carry", {
     about: "a person holding each thing anybody in the game can hold, and the things themselves",
     files: ["src/entities/character.js", "src/entities/gait.js", "src/entities/heritage.js", "src/systems/fphands.js", "src/entities/poses.js", "src/entities/carry.js", "src/entities/footwear.js", "src/entities/headwear.js", "src/entities/eyewear.js",
-      "src/entities/dutykit.js", "src/entities/wornkit.js", "src/city/clothes.js", "src/city/outfits.js", "src/city/itemicons.js", "src/city/itemassets.js", "src/city/carryitems.js"],
-    symbols: ["human", "animChar", "carry", "cityOutfitCatalog", "cityApplyClothes", "charPoses", "charArmTo", "itemAssetBaked", "wornKit", "fpHands"],
+      "src/entities/dutykit.js", "src/entities/wornkit.js", "src/city/clothes.js", "src/city/outfits.js", "src/city/itemicons.js", "src/city/itemassets.js", "src/city/carryitems.js", "src/systems/verbs_pickup.js"],
+    symbols: ["human", "animChar", "carry", "cityOutfitCatalog", "cityApplyClothes", "charPoses", "charArmTo", "itemAssetBaked", "wornKit", "fpHands", "verbs"],
     params: { things: "m_briefcase", act: "stand", gap: 3 },
     duration: 1.2,
     setup: function (W, P) {
-      W.rigs = [];
+      W.rigs = []; W.takes = [];
       String(P.things).split(",").forEach(function (id, i) {
         const x = i * (+P.gap || 3);
         if (id.slice(0, 2) === "m_") {
@@ -59,12 +80,26 @@
         let obj = null, err = null, H = null;
         try {
           if (t.worn) CBZ.wornKit.wear(ch, t.worn, t.worn === "handbag" ? 0x5a2f2a : 0x38424e);
-          else { obj = t.make ? t.make() : CBZ.itemAssetBaked(null, null, null, Object.assign({ kind: t.kind }, t.opts)); const t0 = performance.now(); H = CBZ.carry(ch, obj, { how: P.how || t.how || undefined, side: P.side || t.side || undefined, hold: t.hold, now: P.now !== 0 }); if (H && P.open) CBZ.carry.open(ch, obj, 1); W.ms = (W.ms || 0) + performance.now() - t0; if (!H) err = "not held"; }
+          else { obj = t.make ? t.make() : CBZ.itemAssetBaked(null, null, null, Object.assign({ kind: t.kind }, t.opts)); const t0 = performance.now(), o = { how: P.how || t.how || undefined, side: P.side || t.side || undefined, hold: t.hold, now: P.now !== 0 };
+            if (P.act === "take") { const b = new THREE.Box3().setFromObject(obj), y = (+P.on || 0) - b.min.y; obj.position.set(x + (+P.dx || 0), y, P.away != null ? +P.away : 0.85); obj.rotation.y = P.yaw != null ? +P.yaw : 0.35; W.scene.add(obj); W.takes.push({ r: W.rigs.length, ch, obj, o, y: +P.on || 0 }); if (+P.on > 0.1) { const m = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.05, 0.6), new THREE.MeshLambertMaterial({ color: 0x6b5a48 })); m.position.set(x, +P.on - 0.025, obj.position.z + 0.10); W.scene.add(m); } }
+            else H = CBZ.carry(ch, obj, o); if (H && P.open) CBZ.carry.open(ch, obj, 1); W.ms = (W.ms || 0) + performance.now() - t0; if (!H && P.act !== "take") err = "not held"; }
         } catch (e) { err = String(e && e.stack || e); }
         W.rigs.push({ id, ch, obj, H, err });
       });
       const v = P.act === "walk" ? 1.35 : P.act === "run" ? 4.4 : 0; W.speed = v;
-      W.every((dt) => { for (const r of W.rigs) if (r.ch) { const s = v * CBZ.carry.slow(r.ch); r.ch.group.position.z += s * dt; CBZ.animChar(r.ch, s, dt); } });
+      W.eyes = (i, pitch) => eyes(W.rigs[i], pitch || 0); W.eyesOff = (i) => eyesOff(W.rigs[i]);
+      const V = CBZ.verbs, t1 = +P.up || 0.2, t2 = +P.down || 2.4; let t = 0;
+      W.every((dt) => {
+        t += dt;
+        for (const r of W.rigs) if (r.ch) { const s = v * CBZ.carry.slow(r.ch); r.ch.group.position.z += s * dt; CBZ.animChar(r.ch, s, dt); }
+        if (!W.takes.length) return;
+        // taken up from where it lies, held, set down again there
+        for (const q of W.takes) { const a = q.a || (q.a = P.eyes ? (CBZ.player = { isPlayer: true, pos: q.ch.group.position, speed: 0 }) : { ch: q.ch, pos: q.ch.group.position }); if (P.eyes) { CBZ.playerChar = q.ch; CBZ.fpsActive = () => true; }
+          if (!q.up && t >= t1) { q.up = 1; V.pickup(a, q.obj, { carry: q.o, onTaken: () => { q.got = t; } }); }
+          if (q.up && !q.dn && t >= t2) { q.dn = 1; V.putDown(a, q.obj, { x: q.obj.userData.x0 || q.ch.group.position.x + 0.05, y: q.y, z: q.ch.group.position.z + (P.away != null ? +P.away : 0.62), yaw: P.yaw != null ? +P.yaw : 0.35, root: W.scene }, { carry: true, onPlaced: () => { q.set = t; } }); } }
+        V.pickupUpdate(dt);
+        for (const q of W.takes) { const p = V.pickupOf(q.a); if (p && p.C) q.last = p; }
+      });
     },
     probe: function (W) {
       const bad = W.rigs.filter((r) => r.err), far = [];

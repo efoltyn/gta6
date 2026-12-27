@@ -6702,7 +6702,7 @@
       // a car door beat (CBZ.moves board/alight) carries the head down into
       // the cabin and back out: the lens rides the head, not a fixed 1.65 m
       const carEye = CBZ.moves && CBZ.moves.eyeY ? CBZ.moves.eyeY(p) : null;
-      eye.set(p.pos.x, carEye != null ? carEye : p.pos.y + eyeH + bobY, p.pos.z).addScaledVector(right, bobX);
+      eye.set(p.pos.x, carEye != null ? carEye : p.pos.y + eyeH + bobY - (CBZ.verbs && CBZ.verbs.fpDip ? CBZ.verbs.fpDip() : 0), p.pos.z).addScaledVector(right, bobX);
       CBZ.camera.position.copy(eye);
       tmp.copy(eye).add(fwd);
       CBZ.camera.lookAt(tmp);
@@ -7008,11 +7008,13 @@
     const fpStowingGun = fps.active && fpSwapT > 0 && !!fpSwapFrom && !fpSwapTo && fpSwapP < 0.80;
     // TAKING A THING (systems/verbs_pickup.js): for its beat a pickup owns one
     // hand's wrist target; a held gun dips out of frame and comes back after.
+    fistT[0].handW = 0; fistT[1].handW = 0;          // a holder sets its hand frame every frame it holds
     const pick = CBZ.verbs && CBZ.verbs.fpPickup ? CBZ.verbs.fpPickup(vm, fistT, handR, handL, armed() || fpStowingGun) : null;
     // the charge / detonator / frag in the right hand owns its wrist target
     // (systems/helditems.js), unless a pickup has the hand this beat
-    fistT[0].handW = 0; fistT[1].handW = 0;          // a holder sets its hand frame every frame it holds
-    if (CBZ.heldItem) CBZ.heldItem.fpHold(pick ? null : vm, fistT, pick ? null : handR, handL);
+    const item = CBZ.heldItem ? CBZ.heldItem.fpHold(pick ? null : vm, fistT, pick ? null : handR, handL) : false;
+    // what he carries (entities/carry.js), in the hands nothing else has
+    if (CBZ.carry && !(pick && pick.carry)) CBZ.carry.fp(armed() || fpStowingGun ? null : vm, fistT, handR, handL, null, pick ? pick.side : item ? "r" : null);
     if (CBZ.smokeLungs) CBZ.smokeLungs.fpArm(fistT);              // a sleeve over the mouth
     // a vault / mantle puts the bare hands on the obstacle (after the fists' own pose)
     if (!pick && !armed()) fpPlants(); else { fistT[0].plantW = 0; fistT[1].plantW = 0; }
