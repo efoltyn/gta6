@@ -1024,7 +1024,8 @@
       const m=(CBZ.metroCities || []).concat(CBZ.metroCountryside || []).find(m=>m.id===lot.metro);
       if (m) model=CBZ.metroFabric.housePortrait(m.plan,lot.metroIndex);
     }
-    if (!lot.metroHome && !b.group && CBZ.cityParcelPortrait) model=CBZ.cityParcelPortrait(lot);
+    if (b.portrait) model=b.portrait();                        // (a house of several blocks shows all of them: city/mansions.js)
+    else if (!lot.metroHome && !b.group && CBZ.cityParcelPortrait) model=CBZ.cityParcelPortrait(lot);
     const root=model || b.group;
     if (!root || !(b.w>0 && b.d>0)) return null;
     const W=384,H=240, target=new THREE.WebGLRenderTarget(W,H);
@@ -1039,8 +1040,9 @@
       const door=b.door || {}, sign=lot.metroHome ? 1 : -1;
       const nx=sign*(door.nx || 0), nz=sign*(door.nz || (nx ? 0 : -1));
       sun.position.set(nx+nz,1.6,nz-nx); scene.add(sun);
-      const x=b.ox ?? b.x ?? lot.cx, z=b.oz ?? b.z ?? lot.cz, h=b.h || (b.storeys || 1)*3.2;
-      const span=Math.max((b.w+b.d*0.38)/1.6,(b.d+b.w*0.38)/1.6,h+Math.max(b.w,b.d)*0.22)*1.32;
+      const v=b.view || b;
+      const x=v.ox ?? v.x ?? lot.cx, z=v.oz ?? v.z ?? lot.cz, h=v.h || (b.storeys || 1)*3.2;
+      const span=Math.max((v.w+v.d*0.38)/1.6,(v.d+v.w*0.38)/1.6,h+Math.max(v.w,v.d)*0.22)*1.32;
       const cam=new THREE.OrthographicCamera(-span*.8,span*.8,span/2,-span/2,.1,span*10);
       cam.position.set(x+(nx+nz*.42)*span*3,h*.55+span*.58,z+(nz-nx*.42)*span*3);
       cam.lookAt(x,h*.55,z); cam.updateMatrixWorld();

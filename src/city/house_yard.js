@@ -512,6 +512,8 @@
   }
   if (CBZ.onUpdate) CBZ.onUpdate(40.9, function (dt) { try { moversTick(dt || 0.016); } catch (e) { if (window.console) console.warn("[house lot movers]", e); } });
   HL.movers = function () { return RECS; };
+  // garage doors that stand elsewhere than on a house lot (city/mansions.js)
+  HL.addMover = function (rec) { rec.seq = ++RSEQ; RECS.push(rec); return rec; };
 
   let _mat = null;
   function yardMat() {

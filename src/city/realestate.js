@@ -636,7 +636,7 @@
   function carCap(lot) {
     const h = homeOf(lot); if (!standOf(lot)) return 0;
     const gs = lot.building.garage && lot.building.garage.stands;
-    return gs && gs.length ? Math.min(2, gs.length) : Math.max(1, Math.min(2, (h && h.garage) | 0));
+    return gs && gs.length ? Math.min(lot.building.garage.bays || 2, gs.length) : Math.max(1, Math.min(2, (h && h.garage) | 0));
   }
   function standN(lot, n) {
     // a lot that says where each of its cars stands (city/house_yard.js: side
