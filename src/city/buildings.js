@@ -5093,6 +5093,7 @@
     return rec;
   }
 
+  CBZ.cityMakeDoor = makeDoorPanel;               // (a street door for a structure of its own: city/venue_grounds.js)
   function doorNearActor(dr, x, z, radius) {
     const ax = x - dr.wx, az = z - dr.wz;
     const across = ax * dr.inx + az * dr.inz;            // + = inside the building
@@ -11450,7 +11451,7 @@
       else if (!isLux && !forcedTier) {
         // the plan's trade (flats and the motel find no trade of that name
         // and fall through to the residences)
-        shop = shopOfKind(use);
+        shop = shopOfKind(use) || (CBZ.cityVenues ? CBZ.cityVenues.shopOf(use) : null);
       }
 
       if (shop) {
@@ -11463,6 +11464,12 @@
         // two dense district kinds. Interior stamps gate through
         // clearFloorPoint, which keeps them off the stair core.
         const dk = districtKind(lot);
+        if (shop.venue) {                                  // (city/venues.js; it holds a residence's parcel: one draw, as that made)
+          rng();
+          yield* CBZ.cityVenues.raise({ root: root, city: city, lots: null, district: lot.district }, { kind: shop.venue, lot: lot, x: lot.cx, z: lot.cz, w: w, d: d, side: side, storeys: P && P.storeys > 0 ? P.storeys : 0, reach: setback, houseNumber: addrNum });
+          placed.push(lot);
+          continue;
+        }
         if (dk === "core" || dk === "commercial") rng();   // the old height roll (RNG order preserved)
         const driveIn = !!(shop.gas || shop.carlot || shop.chop || shop.showroom);
         let baseShopSt = (driveIn && dk !== "core" && dk !== "commercial") ? shop.storeys

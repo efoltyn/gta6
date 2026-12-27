@@ -461,6 +461,7 @@
     hospital: { cat: "goods", cls: "flow" },  bank: { cat: "goods", cls: "retail" },
     realtor: { cat: "goods", cls: "retail" },
   };
+  CBZ.shopTables = { HOURS: HOURS, TILL: TILL, TRADE: TRADE };      // (city/venues.js files its trades' rows)
 
   // ---- THE TICKET: what one sale at this counter is worth ------------------
   // Real data, not a table: the mean LIVE price of the stock this trade

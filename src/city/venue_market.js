@@ -160,7 +160,8 @@
   function park(b, r, env, heads) {
     const q = r.park, L = [], y = 0.075, line = 0xe6e6de, box = function (x, z, w, h, d, c, y0) { L.push([x, y0 + h / 2, z, w, h, d, c]); }, root = env.root, w = q.x1 - q.x0, cx = (q.x0 + q.x1) / 2, stalls = [];
     box(cx, (q.z0 + q.z1) / 2, w, 0.03, q.z1 - q.z0, 0x3d4044, 0.045);
-    const rows = [q.z0 + 9.6, q.z1 - 5.6]; const n = Math.floor((w - 9) / 2.7), x0 = cx - n * 2.7 / 2;
+    const rows = [q.z0 + 9.6], n = Math.floor((w - 9) / 2.7), x0 = cx - n * 2.7 / 2;
+    for (const D of r.drives || []) L.push([(D.v ? D.a0 + D.a1 : D.b0 + D.b1) / 2, 0.036, (D.v ? D.b0 + D.b1 : D.a0 + D.a1) / 2, D.v ? D.a1 - D.a0 : D.b1 - D.b0, 0.075, D.v ? D.b1 - D.b0 : D.a1 - D.a0 + 0.12, 0x4a4d50]);
     // one double row in the middle, one single along the street side
     const row = function (z, dir) { for (let i = 0; i <= n; i++) box(x0 + i * 2.7, z + dir * 2.4, 0.1, 0.012, 4.8, line, y); for (let i = 0; i < n; i++) stalls.push({ x: x0 + (i + 0.5) * 2.7, z: z + dir * 2.4, h: dir > 0 ? 0 : Math.PI, y: 0 }); };
     row(rows[0] + 1.2, 1); row(rows[0] + 1.2, -1); box(cx, rows[0] + 1.2, n * 2.7, 0.012, 0.1, line, y); row(q.z1 - 1.0, -1);
@@ -172,9 +173,7 @@
     { const x = x0 + (n - 0.5) * 2.7, z = rows[0] + 3.6; for (const e of [-1, 1]) for (const h of [0.35, 0.75]) box(x + e * 1.05, z, 0.05, 0.05, 4.4, GREEN, h); for (const e of [-1, 1]) for (const k of [-2.1, 0, 2.1]) box(x + e * 1.05, z + k, 0.06, 0.8, 0.06, GREEN, 0.05); stalls.splice(n - 1, 1); for (let i = 0; i < 5; i++) { box(x, z + 1.2 - i * 0.3, 0.54, 0.5, 0.05, 0xb9bec4, 0.42); box(x, z + 1.6 - i * 0.3, 0.56, 0.04, 0.04, GREEN, 1.0); } V.solid(b, x - 1.1, x - 1.0, z - 2.2, z + 2.2, 0, 0.85); V.solid(b, x + 1.0, x + 1.1, z - 2.2, z + 2.2, 0, 0.85); }
     V.boxes(root, L, { name: "market-park", shadow: false });
     if (CBZ.carParks && CBZ.carParks.register) CBZ.carParks.register({ id: "saltway-market", stalls: stalls, door: { x: cx, z: q.z0 + 1 }, cap: min(8, stalls.length) });
-    lotCars = stalls;
   }
-  let lotCars = null;
 
   V.add("market", {
     name: "Saltway Market", sign: GREEN, w: 32, d: 20, storeys: 1, color: CREAM, keeper: "Cashier", trades: "store", retail: true, wear: GREEN,

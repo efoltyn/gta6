@@ -73,6 +73,11 @@
     };
   }
 
+  // the shell a venue will have, for the far copy of a district (city/expansion.js annexPlan)
+  function shellOf(kind, r) {
+    const D = KINDS[kind]; if (!D) return null;
+    return { color: D.color, lone: !!D.raise, opts: Object.assign({ facade: "office", district: "commercial" }, D.shell ? D.shell(Object.assign({ storeys: r.s || D.storeys || 1 }, r)) : null) };
+  }
   function doorPoint(x, z, w, d, side) {
     const o = HSIDE[side];
     return { x: x + o[0] * (w / 2 - 1.6), z: z + o[1] * (d / 2 - 1.6), nx: -o[0], nz: -o[1] };
@@ -130,8 +135,9 @@
   }
   function file(env, r, lot) {
     if (!r.lot && env.lots) env.lots.push(lot);
-    if (!r.lot && env.city && env.city.shopLots && lot.building.shop) env.city.shopLots.push(lot);
-    LOTS.push(lot);
+    const S = !r.lot && env.city && lot.building.shop ? env.city.shopLots : null, at = function (l) { return l.cx === lot.cx && l.cz === lot.cz; };
+    if (S) { const i = S.findIndex(at); if (i >= 0) S[i] = lot; else S.push(lot); }          // (a streamed district may be built twice)
+    const i = LOTS.findIndex(at); if (i >= 0) LOTS[i] = lot; else LOTS.push(lot);
   }
   const LOTS = [], ZONES = [];
   function zone(z) { ZONES.push(z); }
@@ -345,7 +351,7 @@
   });
 
   CBZ.cityVenues = {
-    kinds: KINDS, add: add, raise: raise, shopOf: shopOf, lots: LOTS, file: file, wire: wire, door: doorPoint, side: HSIDE,
+    kinds: KINDS, add: add, raise: raise, shell: shellOf, shopOf: shopOf, lots: LOTS, file: file, wire: wire, door: doorPoint, side: HSIDE,
     sheet: sheet, daylit: daylit, boards: boards, boardOn: boardOn, faceOf: faceOf, words: words, boxes: boxes, limb: limb, orb: orb, statue: statue, paint: paint, solid: solid, deck: deck, lamps: lamps, floorAt: floorAt,
     pay: pay, say: say, zone: zone, pile: pile, prize: prize,
     lotOf: function (kind) { for (const l of LOTS) if (l.building && l.building.venue === kind && !l.demolished) return l; return null; },

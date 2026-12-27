@@ -620,7 +620,7 @@
     if (mySale(lot)) return true;                      // yours, with its sign stood back up
     if (lot.isLandParcel) return !lot.survey && z.canBuyLot(lot);
     if (lot.demolished || !lot.building || lot.building.park) return false;
-    if (NO_BOARD[(lot.building.shop && lot.building.shop.kind) || lot.kind]) return false;
+    if (lot.noBoard || NO_BOARD[(lot.building.shop && lot.building.shop.kind) || lot.kind]) return false;
     return z.canBuyLot(lot) || seizable(lot);
   }
   /* ---- SELLING IT: THE SIGN GOES BACK UP ----------------------------------------

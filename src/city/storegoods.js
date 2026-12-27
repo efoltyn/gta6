@@ -508,6 +508,7 @@
     const e = econ(), b = lot && lot.building;
     if (!e || !b) return null;
     if (b.gunstore || b.jewelry) return null;                    // flagship walk-ins
+    if (b.venue && !b.goodsShim) return null;                    // (city/venues.js: a cinema's sweets are behind its counter)
     const kind = (b.shop && b.shop.kind) || lot.kind || "";
     // (a TOWN's gun shop, pawn shop, outfitter or jeweller is a small shell with
     //  no flagship file standing its floor: its stock goes on shelves like any
