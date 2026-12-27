@@ -6534,7 +6534,7 @@
        lens. Every piece is placed off the plan's numbers: nothing here is a
        coordinate. */
     yield 0;   // (a seam: a streamed build may hand the frame back here)
-    const harbourOut = { boats: [], lens: null, points: [], jetties: [], bridges: [] };
+    const harbourOut = { boats: [], lens: null, points: [], jetties: [], bridges: [], lamp: { out: false } };
     /* THE BRIDGES. Every street that crosses the ghaut does it on a beam
        bridge at the plain's own level: a concrete deck slab 0.8 m deep with
        its fascia, the carriageway and both sidewalks ON it (the street kit
@@ -6936,7 +6936,8 @@
         let lastK = -1;
         if (CBZ.onUpdate) CBZ.onUpdate(48.4, function () {
           if (!CBZ.game || !CBZ.islandModeOn || !CBZ.islandModeOn(CBZ.game.mode)) return;
-          const n = CBZ.lightsOnAmount ? CBZ.lightsOnAmount() : (CBZ.nightAmount || 0);
+          // (a light nobody has lit stays dark: world/isles_harbor.js, the keeper)
+          const n = harbourOut.lamp.out ? 0 : CBZ.lightsOnAmount ? CBZ.lightsOnAmount() : (CBZ.nightAmount || 0);
           // a flash every 6 s once it is dark enough to need one
           const t = (CBZ.now || 0) / 1000;
           const flash = n > 0.25 ? Math.max(0, 1 - Math.abs(((t % 6) / 6) - 0.5) * 12) : 0;
@@ -7930,7 +7931,7 @@
         // the harbour as named fields
         harbour: P ? Object.assign(harbourOut.points.slice(), { quay: P.harbour.quay, face: P.harbour.face, basin: P.harbour.basin,
           breakwater: P.harbour.breakwater, piers: P.harbour.piers, jetties: harbourOut.jetties, lighthouse: P.harbour.light,
-          berths: P.harbour.berths, points: harbourOut.points }) : [],
+          berths: P.harbour.berths, points: harbourOut.points, lamp: harbourOut.lamp }) : [],
         boats: harbourOut.boats,
         volcano: { x: VOL.x, z: VOL.z, r: VOL.r, peak: VOL.peak, rim: VOL.rim, bowl: VOL.bowl, breach: VOL.breach,
           craterY: VOL.peak - VOL.bowl },

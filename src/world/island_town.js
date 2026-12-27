@@ -110,6 +110,14 @@
     const B = I && I.bounds;
     const cx = A.center ? A.center.x : (I ? I.cx : 0), cz = A.center ? A.center.z : (I ? I.cz : 0);
     const Rr = A.radius || (I ? I.R : 240);
+    const H = A.harbour, SEAWORK = [];
+    if (H && H.quay) {
+      SEAWORK.push(H.quay);
+      for (const p of H.piers || []) SEAWORK.push({ x0: p.x0, x1: p.x1, z0: p.z0 - 1, z1: p.z1 });
+      for (const b of H.breakwater || []) SEAWORK.push({ x0: Math.min(b.ax, b.bx) - 1.6, x1: Math.max(b.ax, b.bx) + 1.6, z0: Math.min(b.az, b.bz) - 1.6, z1: Math.max(b.az, b.bz) + 1.6 });
+      if (H.lighthouse) SEAWORK.push({ x0: H.lighthouse.x - 4, x1: H.lighthouse.x + 4, z0: H.lighthouse.z - 4, z1: H.lighthouse.z + 4 });
+    }
+    function onHarbour(x, z) { for (const q of SEAWORK) if (x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1) return true; return false; }
     let s = 0x51ab1e ^ ((cx * 7 + cz * 13) | 0);
     function rnd() { s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff; return s / 0x7fffffff; }
     function roadPoint(onWalk) {
@@ -205,6 +213,8 @@
         if (!p || (P && (p === P.pos || (P._vehicle && p === P._vehicle.pos)))) return;
         const lim = Rr + 18 - (r || 0.6);
         const dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz);
+        // (the quay, the piers and the breakwater stand out past that disc, and people work on them)
+        if (d > lim && onHarbour(p.x, p.z)) return;
         if (d > lim && d > 0) { p.x = cx + dx / d * lim; p.z = cz + dz / d * lim; }
       },
       groundAt: function (x, z) { return A.groundHeightAt ? A.groundHeightAt(x, z) : 0; },

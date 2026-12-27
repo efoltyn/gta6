@@ -86,7 +86,7 @@
   const BUDGET_MS = SMALL ? 4 : 6;
   const BUDGET_MAX = SMALL ? 8 : 12;
   const SWITCH_HYST = 250;         // m nearer another whole island must be to become THE island
-  const ISLES_STAKE = 2500;        // $ in your pocket when you first land (see reset)
+  const ISLES_STAKE = 160;         // $ in your pocket when you first land (see reset)
 
   const ST = {
     built: false,
@@ -1014,6 +1014,9 @@
 
   /* ---- THE MODE -------------------------------------------------------- */
   function spawnPoint(A) {
+    // on the quay, by your boat on her stand (world/isles_life.js); an island with no harbor: its airstrip
+    const q = CBZ.islesLife && CBZ.islesLife.start(A);
+    if (q) return q;
     const st = A.airstrip && A.airstrip.stand;
     if (st) return { x: st.x - 9, z: st.z + 2, face: Math.PI / 2 };
     const p = A.randomPoint ? A.randomPoint(12, A.radius * 0.7) : { x: A.center.x, z: A.center.z };
@@ -1071,13 +1074,15 @@
       }
       if (CBZ.cam) { CBZ.cam.yaw = sp.face + Math.PI; CBZ.cam.pitch = 0.42; }
       // money is real here (CBZ.economyMode): the first time you land you
-      // carry enough for a pistol and a night in the motel. Once a session,
-      // never again on a respawn.
+      // carry what was in your pocket when the boat struck: a couple of crates
+      // of goods to start on, or a bed for the night. Once a session, never
+      // again on a respawn.
       if (!g._islesStake) {
         g._islesStake = true;
         g.cash = Math.max(g.cash | 0, ISLES_STAKE);
         if (CBZ.cityHudDirty) CBZ.cityHudDirty();
       }
+      if (CBZ.islesLife) CBZ.islesLife.dress();
       if (CBZ.resetZoom) CBZ.resetZoom();
       if (CBZ.islandPeople && !ST.chores.some(function (c) { return c.label === I.id + ":people"; })) {
         chore(I.id + ":people", CBZ.islandPeople.populate(A));

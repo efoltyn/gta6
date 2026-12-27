@@ -175,6 +175,7 @@
     s.hot = hotOut();
     s.dead = deadOut();
     s.sold = soldOut();
+    s.life = CBZ.islesLife ? CBZ.islesLife.snapshot() : null;       // your boat, what you owe, who remembers you, the markets
     return s;
   }
 
@@ -250,6 +251,7 @@
       for (const k in src) if (isFinite(+src[k])) D[k] = +src[k];
       g.isleSold = D;
     });
+    step("life", function () { if (CBZ.islesLife) CBZ.islesLife.restore(s.life || null); });
   }
   // the first start of The Isles on this page: the wallet and the slice
   function load() {
@@ -314,7 +316,7 @@
     const inv = g.cityInv || {};
     let items = 0;
     for (const n in inv) items += inv[n] | 0;
-    parts.push(items, (CBZ.weaponInventory || []).length, (g.cityLoans || []).length);
+    parts.push(items, (CBZ.weaponInventory || []).length, (g.cityLoans || []).length, CBZ.islesLife ? CBZ.islesLife.sig() : "");
     return parts.join("|");
   }
   // the venue you are standing in (a building with a use), or null
