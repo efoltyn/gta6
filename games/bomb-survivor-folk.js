@@ -62,9 +62,11 @@
       return false;
     }
     F.go = go; F.walk = walk;
+    function parts(g) { const L = []; g.traverse(function (o) { if (o.isMesh && o.castShadow) L.push(o); }); return L; }
     // move the skeleton: every frame up close, every few far off, never out of sight
     function pose(a, dt) {
       const g = a.group; g.rotation.y = a.yaw; if (a.hidden) return false; const d = eye(a.pos); a.acc += dt; const n = d < 22 ? 1 : d < 55 ? 2 : d < 120 ? 4 : 9; a.lod = (a.lod + 1) % n; if (a.lod) return false;
+      const sh = d < 38; if (sh !== a.shade) { a.shade = sh; (a.ms || (a.ms = parts(g))).forEach(function (m) { m.castShadow = sh; }); }      // (a man across the square has no shadow worth drawing him twice for)
       try { CBZ.animChar(a.char, a.sp, a.acc); } catch (e) {} a.adt = a.acc; a.acc = 0; if (d < 60) g.updateMatrixWorld(true); return d < 45;
     }
     F.pose = pose;
@@ -283,7 +285,7 @@
     // ============================================================ THE ENGINE AND ITS THREE
     const FD = { legs: 0x23272d, torso: 0x23272d, collar: 0x23272d, arms: 0x23272d, shoes: 0x15130f, cap: 0x17181a, capKind: "firehat", belt: 0x7a5a2a };
     const truckG = (function () { const R = 0x8b1d18, L = [K.box(2.1, 0.3, 6.2, 0, 0.78, 0, 0x1d1e20), K.box(2.0, 1.0, 1.5, 0, 1.45, 2.3, R), K.box(1.9, 0.7, 1.3, 0, 2.2, 1.0, 0x1a2126), K.box(2.0, 0.08, 1.5, 0, 2.6, 1.0, R), K.box(2.1, 0.95, 3.4, 0, 1.4, -1.4, R), K.box(1.7, 0.1, 3.2, 0, 1.92, -1.4, 0x6a4d30), K.box(2.2, 0.08, 0.5, 0, 0.62, -3.2, 0x8a8f88), K.box(1.2, 0.6, 0.14, 0, 1.2, 3.1, 0x9a9da0), K.cyl(0.16, 0.16, 0.12, 0, 2.0, 3.0, 0xc9a24a, "z", 12)]; for (const x of [-0.95, 0.95]) for (const z of [-2.0, 2.1]) L.push(K.cyl(0.52, 0.52, 0.34, x, 0.52, z, 0x131415, "x", 16), K.cyl(0.24, 0.24, 0.36, x, 0.52, z, 0x8b1d18, "x", 10)); for (const x of [-0.75, 0.75]) L.push(K.box(0.07, 0.1, 5.4, x, 2.5, -0.6, 0xb8955a)); for (let i = 0; i < 11; i++) L.push(K.box(1.5, 0.05, 0.06, 0, 2.5, -3.1 + i * 0.5, 0xb8955a)); L.push(K.cyl(0.3, 0.3, 0.5, 1.12, 1.25, -1.6, 0x9a9da0, "x", 14), K.box(0.1, 0.5, 0.5, 1.08, 1.25, -0.6, 0xc9a24a)); return K.merge(L); })();
-    const HN = 26, hoseIM = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.05, 1, 7).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x9a8a68 }), HN); hoseIM.count = 0; hoseIM.frustumCulled = false; CBZ.scene.add(hoseIM);
+    const HN = 26, hoseIM = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.05, 1, 7).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x6e6044 }), HN); hoseIM.count = 0; hoseIM.frustumCulled = false; CBZ.scene.add(hoseIM);
     const nozG = K.merge([K.cyl(0.02, 0.055, 0.5, 0, 0, 0.25, 0xc9a24a, "z", 10), K.cyl(0.07, 0.07, 0.1, 0, 0, 0, 0x8a6a2a, "z", 10)]);
     function engine() {
       const g = C.guns[0] || { x: 0, z: 0 }, x = G.NAV.xs[1] || 0, z = G.NAV.zs[G.NAV.zs.length - 2] || 0; const root = new THREE.Group(); CBZ.scene.add(root); mesh(truckG, root); const E = F.fire = { root: root, x: x, z: z, yaw: 0, v: 0, path: null, men: [], state: "wait", t: 0, target: null, water: 0, noz: mesh(nozG), up: true }; E.noz.visible = false;

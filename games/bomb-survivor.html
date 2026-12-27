@@ -329,13 +329,19 @@ function dayBetween() {
   phase = "between"; pt = 0; say("THE NEXT NIGHT"); black.style.opacity = "1";
   const at = air.landedAt; let from = null;
   steps = [air.stop, G.city.nightfall, G.folk.spawn, function () {
-    G.ground = true;
+    G.ground = true; if (CBZ.studio.touchDevice && CBZ.sun) CBZ.sun.castShadow = false;      // (by moonlight, on a phone, nobody misses them)
     if (at && at.city) { const p = roadPointFor(at); if (!G.city.blocked(p.x, p.z)) from = { x: p.x, z: p.z, yaw: 0 }; }      // you came down in it
     gr.begin(from);
   }];
 }
+// what is lit: the town at dusk, until it hears you; nothing at all the next night
+let dark = false; const PANES = CBZ.glassNight = { lit: true, sky: 0.7 };
+function lamps() {
+  dark = phase !== "title" && !(phase === "air" && air.t < 17) || !G.city.power();
+  PANES.sky = CBZ.nightAmount = phase === "title" ? 0.7 : G.nightK; PANES.lit = !dark; CBZ.litAmount = dark ? 0 : 1;
+}
 function frame(dt) {
-  pt += dt; G.snd.step(dt); G.snd.tick(dt);
+  pt += dt; lamps(); G.snd.step(dt); G.snd.tick(dt);
   if (phase === "title") title(dt);
   else if (phase === "air") {
     G.ctlFly.step(dt); air.step(dt); if (pt < 1.2) black.style.opacity = String(clamp(1.2 - pt, 0, 1));

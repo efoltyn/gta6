@@ -84,7 +84,7 @@
       g.position.set(x, gy, z); g.rotation.y = Math.atan2(n.nx, n.nz); CBZ.scene.add(g);
       const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.3), new THREE.MeshBasicMaterial({ color: 0xffc977, fog: false, toneMapped: false })); pane.position.set(0, 1.75, 0.02); g.add(pane);
       const W = 0x3a2a1c, fr = new THREE.Mesh(K.merge([K.box(1.3, 0.09, 0.09, 0, 2.44, 0.03, W), K.box(1.36, 0.1, 0.16, 0, 1.06, 0.05, W), K.box(0.09, 1.4, 0.09, -0.6, 1.75, 0.03, W), K.box(0.09, 1.4, 0.09, 0.6, 1.75, 0.03, W), K.box(0.04, 1.3, 0.05, 0, 1.75, 0.04, W), K.box(1.1, 0.04, 0.05, 0, 1.9, 0.04, W)]), new THREE.MeshLambertMaterial({ vertexColors: true })); g.add(fr);
-      const cur = new THREE.Mesh(new THREE.PlaneGeometry(1.12, 1.32).translate(-0.56, 0, 0), new THREE.MeshLambertMaterial({ color: 0x1c1b1e })); cur.position.set(0.56, 1.75, 0.035); cur.scale.x = 0.06; g.add(cur);
+      const cur = new THREE.Mesh(new THREE.PlaneGeometry(1.12, 1.32).translate(-0.56, 0, 0), new THREE.MeshLambertMaterial({ color: 0x0c0b0d })); cur.position.set(0.56, 1.75, 0.035); cur.scale.x = 0.06; g.add(cur);
       const sp = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 4.4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5a3f1c, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false })); sp.position.set(0, 0.06, 2.5); g.add(sp);
       R.lit = { L: best, on: true, x: x + n.nx * 0.95, z: z + n.nz * 0.95, wx: x, wz: z, y: gy, root: g, cur: cur, sp: sp, pane: pane, k: 0 };
     }

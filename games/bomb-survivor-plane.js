@@ -63,6 +63,8 @@
     function strip(g) { g = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(g.attributes)) if (k !== "position" && k !== "normal") g.deleteAttribute(k); if (!g.attributes.normal) g.computeVertexNormals(); return g; }
     const _c = new THREE.Color(), _d = new THREE.Color();
     // paint: one flat colour, or the night camouflage (earth and green over black)
+    // a hex is written the way it looks; the lamps work on what it reflects, which is a good deal less
+    function seen(c) { c.r = Math.pow(c.r, 1.6); c.g = Math.pow(c.g, 1.6); c.b = Math.pow(c.b, 1.6); return c; }
     function paint(g, hex, camo) {
       g = strip(g);
       const p = g.attributes.position, n = g.attributes.normal, C = new Float32Array(p.count * 3);
@@ -73,7 +75,8 @@
           _c.setHex(ny > -0.1 ? (v > 0.25 ? 0x4e5138 : 0x5f4f3a) : 0x1b1c1e);
           if (Math.abs(ny) <= 0.35 && ny > -0.1) _c.lerp(_d.setHex(0x1b1c1e), clamp((0.35 - ny) * 1.6, 0, 0.8));
           _c.multiplyScalar(0.92 + 0.12 * CBZ.hash01("hv" + (Math.floor(x * 1.4)) + "," + Math.floor(z * 1.4)));
-        } else _c.setHex(hex);
+          seen(_c);
+        } else if (!i) seen(_c.setHex(hex));
         C[i * 3] = _c.r; C[i * 3 + 1] = _c.g; C[i * 3 + 2] = _c.b;
       }
       g.setAttribute("color", new THREE.BufferAttribute(C, 3));
@@ -205,7 +208,7 @@
 
       const MAT = {
         hull: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.12, emissive: 0x000000 }),
-        cabin: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.05, emissive: 0x2a1408, emissiveIntensity: 0.55 }),
+        cabin: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.05, emissive: 0x2a1408, emissiveIntensity: 0.4 }),
         dials: new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }),
         glass: new THREE.MeshStandardMaterial({ color: 0xa9c2cc, roughness: 0.12, metalness: 0.2, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }),
         disc: new THREE.MeshBasicMaterial({ color: 0xb8bcc0, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide }),

@@ -64,7 +64,7 @@
     // ------------------------------------------------------------ home: a strip, its flares, three lights leaning together over it
     const strip = (function () {
       const g = new THREE.Group(); CBZ.scene.add(g); const L = [], W = HOME.maxX - HOME.minX, D = HOME.maxZ - HOME.minZ, cx = (HOME.minX + HOME.maxX) / 2;
-      const gr = new THREE.Mesh(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x3a4230 })); gr.position.set(cx, 0.04, HZ); gr.receiveShadow = true; g.add(gr);
+      const gr = new THREE.Mesh(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x20261a })); gr.position.set(cx, 0.04, HZ); gr.receiveShadow = true; g.add(gr);
       L.push(K.box(HX1 - HX0 + 80, 0.04, 46, cx, 0.07, HZ, 0x3a3c3f)); for (let x = HX0; x < HX1; x += 60) L.push(K.box(18, 0.02, 0.8, x, 0.1, HZ, 0x9a978c));
       for (let i = 0; i < 3; i++) { const x = cx - 40 + i * 46, h = new THREE.CylinderGeometry(5, 5, 20, 14, 1, false, 0, Math.PI); h.rotateZ(Math.PI / 2); h.rotateY(Math.PI / 2); h.rotateX(0); const q = K.paint(h, 0x4b5148); q.translate(x, 0.05, HOME.minZ + 24); L.push(q); }
       L.push(K.box(9, 7.5, 9, cx + 120, 3.75, HOME.minZ + 22, 0x7a7566), K.box(5.4, 3, 5.4, cx + 120, 9, HOME.minZ + 22, 0x5a6b70), K.box(6.2, 0.3, 6.2, cx + 120, 10.6, HOME.minZ + 22, 0x4b5148));

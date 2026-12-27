@@ -141,7 +141,7 @@
     const craterGeo = (function () {
       const P = [], Q = [], I = [], N = 22, RR = [[0, 0.02, 0x0b0a09], [0.42, 0.03, 0x12100e], [0.72, 0.05, 0x1d1915], [0.88, 0.24, 0x3b342c], [1.0, 0.34, 0x4d463d], [1.16, 0.14, 0x4a443c], [1.42, 0.015, 0x33302c]];
       const c = new THREE.Color();
-      RR.forEach(function (r, j) { for (let i = 0; i < N; i++) { const a = i / N * Math.PI * 2, k = 1 + (j > 2 ? 0.26 : 0.08) * (CBZ.hash01("cr" + j + "," + (i % N)) - 0.5) * 2; P.push(Math.cos(a) * r[0] * k, r[1] * (0.6 + 0.8 * CBZ.hash01("ch" + j + i)), Math.sin(a) * r[0] * k); c.setHex(r[2]).multiplyScalar(0.75 + 0.5 * CBZ.hash01("cc" + j + i)); Q.push(c.r, c.g, c.b); } });
+      RR.forEach(function (r, j) { for (let i = 0; i < N; i++) { const a = i / N * Math.PI * 2, k = 1 + (j > 2 ? 0.26 : 0.08) * (CBZ.hash01("cr" + j + "," + (i % N)) - 0.5) * 2; P.push(Math.cos(a) * r[0] * k, r[1] * (0.6 + 0.8 * CBZ.hash01("ch" + j + i)), Math.sin(a) * r[0] * k); c.setHex(r[2]).multiplyScalar(j < 3 ? 0.4 : 0.55).multiplyScalar(0.75 + 0.5 * CBZ.hash01("cc" + j + i)); Q.push(c.r, c.g, c.b); } });
       for (let j = 0; j + 1 < RR.length; j++) for (let i = 0; i < N; i++) { const a = j * N + i, b = j * N + (i + 1) % N; I.push(a, b, a + N, b, b + N, a + N); }
       const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(Q, 3)); g.setIndex(I); g.computeVertexNormals();
       const L = [paint(g.toNonIndexed(), 0)]; L[0].setAttribute("color", g.toNonIndexed().attributes.color);
@@ -402,7 +402,7 @@
     function wreckGun(g, by) {
       if (!g.ok) return; g.ok = false; g.by = by; if (by === "you") C.log.you.guns++;
       const M = g.M; M.yaw.rotation.z = 0.34; M.yaw.position.y -= 0.35; M.pitch.rotation.x = 0.42;
-      const dead = new THREE.MeshLambertMaterial({ color: 0x1b1917 }); M.yaw.traverse(function (o) { if (o.isMesh) o.material = dead; });
+      const dead = new THREE.MeshLambertMaterial({ color: 0x0c0b0a }); M.yaw.traverse(function (o) { if (o.isMesh) o.material = dead; });
       fireAt(g.x, 1.5, g.z, 0.45, { fuel: 24 }); for (const f of HEAR4) f(g, by);
     }
     const HEAR4 = []; C.onGun = function (fn) { HEAR4.push(fn); };

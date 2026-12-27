@@ -1567,6 +1567,8 @@
     const skyBot = du && du.bottomColor ? du.bottomColor.value : new THREE.Color();
     skyTop.setHex(G.skyTop);
     skyBot.setHex(G.skyBot);
+    // it goes where you go: a heavy a long way out would see past the far edge of a sky nailed to the town
+    if (du) { dome.material.vertexShader = dome.material.vertexShader.replace("vW=w.xyz", "vW=position"); dome.material.needsUpdate = true; }
     const skyExp = du && du.exponent ? du.exponent : { value: 0.7 };
     const haze = skyBot.clone().lerp(skyTop, 0.14);
     if (scene.fog) {
@@ -1695,6 +1697,7 @@
       const cam = CBZ.camera || camera;
       sea.follow(cam);
       if (cam) {
+        if (du) dome.position.set(cam.position.x, 0, cam.position.z);
         sunV.copy(sunDir).transformDirection(cam.matrixWorldInverse);
         fx.uniforms.uSunV.value.copy(sunV);
       }
