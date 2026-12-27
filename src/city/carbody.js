@@ -146,7 +146,7 @@
     const end = (E) => {
       if (!E) return null;
       const f = mono(E.prof), p = E.p || 2.4, bow = E.bow || 0;
-      return (x, y) => bow * Math.pow(Math.min(1.05, x / W2), p) + f(y);
+      return (x, y) => bow * Math.pow(Math.min(1.05, Math.abs(x) / W2), p) + f(y);
     };
     const N = end(S.ends.n), T = end(S.ends.t), zN = S.L / 2, zT = -zN;
     return function (x, z, y) {

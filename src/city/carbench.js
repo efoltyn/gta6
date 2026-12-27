@@ -101,7 +101,7 @@
      the skin, along stations and points of the section; the edges either side of it
      are turned, so it catches a thread of light. */
   function seam(B, S, sec, M, C, s, path) {
-    const at = (q) => { const p = sec(q[0]).pts, i = Math.floor(q[1]), t = q[1] - i, a = p[i], b = p[Math.min(P.RC, i + 1)], x = lerp(a[0], b[0], t); return V(s * x, lerp(a[1], b[1], t), q[0] + (S.sweep ? S.sweep(x, q[0]) : 0)); };
+    const at = (q) => { const p = sec(q[0]).pts, i = Math.floor(q[1]), t = q[1] - i, a = p[i], b = p[Math.min(P.RC, i + 1)], x = lerp(a[0], b[0], t), y = lerp(a[1], b[1], t); return V(s * x, y, q[0] + (S.sweep ? S.sweep(x, q[0], y) : 0)); };
     const out = (q) => { const e = 0.012, a = at(q), b = at([q[0] + e, q[1]]), i = Math.floor(q[1]), c = at([q[0], q[1] - i > 0.5 ? q[1] - 0.2 : q[1] + 0.2]), n = unit(cross(sub(b, a), sub(c, a))), o = [a[0], a[1] - 0.45, 0]; return dot(n, o) < 0 ? [-n[0], -n[1], -n[2]] : n; };
     for (let k = 0; k + 1 < path.length; k++) { const A = path[k], E = path[k + 1], n = Math.max(1, Math.ceil(Math.abs(E[0] - A[0]) / (PHONE ? 0.16 : 0.09) + Math.abs(E[1] - A[1]) * (PHONE ? 0.8 : 1))); for (let j = 0; j < n; j++) { const f = (t) => [lerp(A[0], E[0], t), lerp(A[1], E[1], t)], a = f(j / n), b = f((j + 1) / n), m = out(f((j + 0.5) / n)), pa = at(a), pb = at(b), d = unit(sub(pb, pa)), w = cross(d, m); B.ribbon(C.deep, add(pa, m, 0.0022), add(pb, m, 0.0022), 0.0055, m); if (!PHONE) for (const g of [1, -1]) B.quad(M.paint, add(add(pa, m, 0.0024), w, g * 0.0027), add(add(pb, m, 0.0024), w, g * 0.0027), add(add(pb, m, 0.0003), w, g * 0.0075), add(add(pa, m, 0.0003), w, g * 0.0075), add(m, w, g * 0.8)); } }
   }
@@ -111,7 +111,7 @@
      blade along the sill. w across, h proud. A point may say how high it lies instead,
      [z, null, y]: then the strip keeps that height over whatever the skin does between. */
   function strip(B, mat, S, sec, s, path, w, h) {
-    const at = (q) => { const p = sec(q[0]).pts, i = Math.min(P.RC - 1, Math.floor(q[1])), t = q[1] - i, a = p[i], b = p[i + 1], x = lerp(a[0], b[0], t); return V(s * x, lerp(a[1], b[1], t), q[0] + (S.sweep ? S.sweep(x, q[0]) : 0)); };
+    const at = (q) => { const p = sec(q[0]).pts, i = Math.min(P.RC - 1, Math.floor(q[1])), t = q[1] - i, a = p[i], b = p[i + 1], x = lerp(a[0], b[0], t), y = lerp(a[1], b[1], t); return V(s * x, y, q[0] + (S.sweep ? S.sweep(x, q[0], y) : 0)); };
     const out = (q) => { const a = at(q), b = at([q[0] + 0.012, q[1]]), c = at([q[0], q[1] % 1 > 0.5 ? q[1] - 0.2 : q[1] + 0.2]), n = unit(cross(sub(b, a), sub(c, a))); return dot(n, [a[0], a[1] - 0.45, 0]) < 0 ? [-n[0], -n[1], -n[2]] : n; };
     for (let k = 0; k + 1 < path.length; k++) { const A = path[k], E = path[k + 1], n = Math.max(1, Math.ceil(Math.abs(E[0] - A[0]) / (PHONE ? 0.34 : 0.14) + (A[2] != null ? 0 : Math.abs(E[1] - A[1]) * (PHONE ? 0.7 : 1.5)))); for (let j = 0; j < n; j++) { const f = (t) => { const z = lerp(A[0], E[0], t); return [z, A[2] != null && E[2] != null ? atY(sec, z, lerp(A[2], E[2], t)) : lerp(A[1], E[1], t)]; }, a = f(j / n), b = f((j + 1) / n), na = out(a), nb = out(b), pa = at(a), pb = at(b), d = unit(sub(pb, pa)), wa = unit(cross(d, na)), q = (o, m, v, y) => add(add(o, wa, v * w / 2), m, y);
       // three faces, the outer one rounded by its normals
@@ -125,7 +125,7 @@
      Gives back at(u, v, h): u along it toward the nose, v across it toward the middle of
      the car, h out of its floor; c its middle, out its way out. */
   function pocket(B, S, sec, s, H, deep, C) {
-    const q = (z, i) => { const p = sec(z).pts, k = Math.min(P.RC - 1, Math.floor(i)), t = i - k, x = lerp(p[k][0], p[k + 1][0], t); return V(s * x, lerp(p[k][1], p[k + 1][1], t), z + (S.sweep ? S.sweep(x, z) : 0)); }, b0 = H.b0, b1 = H.b1 + 1, zs = [H.z0, (H.z0 + H.z1) / 2, H.z1], edge = [], oval = [];
+    const q = (z, i) => { const p = sec(z).pts, k = Math.min(P.RC - 1, Math.floor(i)), t = i - k, x = lerp(p[k][0], p[k + 1][0], t), y = lerp(p[k][1], p[k + 1][1], t); return V(s * x, y, z + (S.sweep ? S.sweep(x, z, y) : 0)); }, b0 = H.b0, b1 = H.b1 + 1, zs = [H.z0, (H.z0 + H.z1) / 2, H.z1], edge = [], oval = [];
     /* H.oval: the hole in the shell has corners; what one sees is an egg cut into the paint (C.paint; C.face(z, t): which way it looks there), blunt
        toward the tail. The skin round it is laid where the shell's was, and shaded as it was. */
     if (H.oval) { const n = PHONE ? 12 : 28, zc = zs[1], hz = (H.z1 - H.z0) / 2, ic = (b0 + b1) / 2, hi = (b1 - b0) / 2, nn = C.face || ((z, i) => { const a = q(z, Math.min(b1 - 0.02, i)), u = q(z + 0.01, Math.min(b1 - 0.02, i)), v = q(z, Math.min(b1, i + 0.2)), m = unit(cross(sub(u, a), sub(v, a))); return dot(m, [s * 0.4, 1, 0.4]) < 0 ? [-m[0], -m[1], -m[2]] : m; }), R = []; for (let k = 0; k < n; k++) { const t = k / n * 6.28319, c = Math.cos(t), d = Math.sin(t), m = 1 / Math.max(Math.abs(c), Math.abs(d)), w = 0.94 - 0.10 * Math.max(0, c); oval.push([zc + c * hz * 0.95, ic + d * hi * w]); R.push([zc + c * m * hz, ic + d * m * hi]); }

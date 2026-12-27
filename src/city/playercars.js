@@ -2665,41 +2665,11 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
     m.userData.noSeal = true;
     return m;
   }
-  /* WING MIRRORS, at the foot of the A-pillar: a strut out of the belt and a
-     housing drawn through six rings, blunt ahead, square behind where the glass
-     lies a finger deep in its rim. The upper shell in the car's paint, the lower
-     and the rim black, an indicator across its front. */
-  const mirrorKit = new Map();
-  function mirrorGeos(side) {
-    let K = mirrorKit.get(side); if (K) return K;
-    const RINGS = [[0.074, 0.030, 0.018, -0.012], [0.066, 0.070, 0.040, -0.005], [0.040, 0.100, 0.058, 0], [0.000, 0.112, 0.066, 0], [-0.034, 0.112, 0.067, 0], [-0.042, 0.106, 0.061, 0], [-0.030, 0.100, 0.055, 0]], N = 16, paintP = [], darkP = [], glassP = [];
-    // (x: outboard +; the outer end is the taller and falls back a little)
-    const pt = (r, i) => { const a = i / N * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), e = 0.62, x = Math.sign(c) * Math.pow(Math.abs(c), e) * r[1], y = Math.sign(s) * Math.pow(Math.abs(s), e) * r[2] * (1 + 0.14 * x / 0.11); return [side * (x + r[3]), y, r[0] - 0.10 * Math.max(0, x) * (r[0] > -0.02 ? 1 : 0.35)]; };
-    const put = (L, a, b, c) => { if (side < 0) L.push(...a, ...c, ...b); else L.push(...a, ...b, ...c); };
-    for (let k = 0; k + 1 < RINGS.length; k++) for (let i = 0; i < N; i++) {
-      const a = pt(RINGS[k], i), b = pt(RINGS[k], i + 1), c = pt(RINGS[k + 1], i + 1), d = pt(RINGS[k + 1], i), L = k >= 4 || (i >= N / 2 + 1 && i < N - 1) ? darkP : paintP;
-      put(L, a, c, b); put(L, a, d, c);
-    }
-    const f = [side * RINGS[0][3], 0, RINGS[0][0] + 0.004], g = [0, 0, -0.030];
-    for (let i = 0; i < N; i++) { put(paintP, f, pt(RINGS[0], i), pt(RINGS[0], i + 1)); put(glassP, g, pt(RINGS[6], i + 1), pt(RINGS[6], i)); }
-    const mk = (L) => {                                    // (smooth across the triangles of one heap)
-      let q = new THREE.BufferGeometry(); q.setAttribute("position", new THREE.Float32BufferAttribute(L, 3)); const n = new Map(), p = q.attributes.position, key = (i) => Math.round(p.getX(i) * 1e4) + "|" + Math.round(p.getY(i) * 1e4) + "|" + Math.round(p.getZ(i) * 1e4);
-      q.computeVertexNormals(); const nn = q.attributes.normal; for (let i = 0; i < p.count; i++) { const v = n.get(key(i)) || [0, 0, 0]; v[0] += nn.getX(i); v[1] += nn.getY(i); v[2] += nn.getZ(i); n.set(key(i), v); }
-      for (let i = 0; i < p.count; i++) { const v = n.get(key(i)), l = Math.hypot(v[0], v[1], v[2]) || 1; nn.setXYZ(i, v[0] / l, v[1] / l, v[2] / l); } q._shared = true; return q; };
-    K = { paint: mk(paintP), dark: mk(darkP), glass: mk(glassP) }; mirrorKit.set(side, K); return K;
-  }
+  // the pair of door mirrors of a car without a file of its own: the coachbuilders' (city/caratelier.js), k times as large
   function addMirrors(root, sec, zM, paint, trim, k, face) {
-    k = k || 1;
-    const s = sec(zM), P = CBZ.carBody.P;
-    const xg = s.pts[P.G0][0], xs = s.pts[P.S][0], y0 = s.pts[P.G0][1];
-    [1, -1].forEach(function (side) {
-      const cx = side * (xs + 0.052 + 0.112 * k), cy = y0 + 0.088 * k, G = mirrorGeos(side);
-      const arm = addShaped(root, 0.10, 0.028, 0.055, side * (xs + 0.018), y0 + 0.034, zM + 0.002, trim, { noseDrop: 0.010 }); arm.rotation.z = side * 0.42;
-      const foot = addShaped(root, 0.05, 0.022, 0.095, side * ((xg + xs) / 2 - 0.004), y0 + 0.010, zM, trim, { noseDrop: 0.008, tailDrop: 0.008 }); foot.rotation.z = side * -0.35;
-      [[G.paint, paint], [G.dark, trim], [G.glass, face || chromeMat()]].forEach(function (q) {
-        const m = new THREE.Mesh(q[0], q[1]); m.position.set(cx, cy, zM - 0.005); m.scale.setScalar(k); m.rotation.y = side * -0.10; m.castShadow = false; m.userData.noSeal = true; root.add(m);
-      });
-    });
+    const A = CBZ.carAtelier, P = CBZ.carBody.P, g = sec(zM).pts, xg = g[P.G0][0], xs = g[P.S][0], y0 = g[P.G0][1], B = new CBZ.carBench.Bench(), n0 = root.children.length; k = k || 1; if (!A) return;
+    for (const s of [1, -1]) A.mirror(B, { shell: paint, arm: trim, glass: face || chromeMat(), edge: trim }, { s: s, foot: [s * (xg - 0.010), y0 + 0.004, zM + 0.035], at: [s * (xs + 0.052 + 0.112 * k), y0 + 0.096 * k, zM - 0.046 * k], w: 0.112 * k, h: 0.066 * k, d: 0.112 * k, e: 0.62, taper: -0.10, yaw: -0.08, arm: 0.060 });
+    B.hang(root); for (const m of root.children.slice(n0)) { m.castShadow = false; m.userData.noSeal = true; }
   }
 
   function* roadCarSteps(style) {
