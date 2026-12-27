@@ -171,6 +171,17 @@
       return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(v), seg, r, rs, false);
     });
   }
+  // a section [x, y] run along Z, its two ends broken by a small bevel (a toolbox's sheet body and lid)
+  function tbxSlab(THREE, pts, len, bevel) {
+    const s = new THREE.Shape(); pts.forEach(function (p, i) { if (i) s.lineTo(p[0], p[1]); else s.moveTo(p[0], p[1]); }); s.closePath();
+    const q = new THREE.ExtrudeGeometry(s, { depth: len - 2 * bevel, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 1 });
+    q.translate(0, 0, -(len - 2 * bevel) / 2); return q;
+  }
+  function tbxLid(THREE, w, h, len, bevel) {
+    const x = w / 2 + 0.001;
+    return tbxSlab(THREE, bevel ? [[-x, 0.001], [x, 0.001], [x, 0.022], [x - 0.004, 0.026], [0.050, h - 0.004], [0.044, h], [-0.044, h], [-0.050, h - 0.004], [-x + 0.004, 0.026], [-x, 0.022]]
+      : [[-x, 0], [x, 0], [x, 0.024], [0.046, h], [-0.046, h], [-x, 0.024]], len, bevel);
+  }
   function tb(g, mat, key, pts, r, seg) { return put(g, gTube(key, pts, r, seg), mat, 0, 0, 0); }
   // A FLAT OUTLINE lying on XZ, base at y=0, extruded h up: [x, z] pairs. The
   // one shape a toothed blade or a SIM card's clipped corner needs.
@@ -2941,21 +2952,55 @@
         bx(g, foot, 0.040, 0.012, 0.170, s * 0.280, 0.006, 0.010);
       }
     },
-    // A TOOLBOX: the red steel cantilever box, the black handle, two chrome
-    // latches, the lid line. 41 cm along Z.
+    // A TOOLBOX: pressed red steel, 41 cm along Z, 19 wide: a body with a step
+    // rolled round it, a lid with a flat ridge and two pressed panels, a long
+    // hinge at the back, two over-centre latches in front, a bar handle.
     toolbox: function (g) {
       const red = S(0xc0281e), redD = S(0x8a1a14), black = S(0x1c1d20), chrome = S(0xc9ced4);
-      const W = 0.190, H = 0.180, L = 0.410;
-      bx(g, red, W, H - 0.050, L, 0, (H - 0.050) / 2, 0);
-      bx(g, red, W - 0.006, 0.050, L - 0.006, 0, H - 0.025, 0);                    // the lid
-      bx(g, redD, W + 0.002, 0.006, L + 0.002, 0, H - 0.052, 0);                   // the lid line
-      for (const s of [-1, 1]) {
-        bx(g, chrome, 0.004, 0.040, 0.030, s * (W / 2 + 0.002), H - 0.060, 0.150);
-        bx(g, chrome, 0.004, 0.040, 0.030, s * (W / 2 + 0.002), H - 0.060, -0.150);
-        bx(g, black, 0.016, 0.040, 0.016, 0, H + 0.016, s * 0.110);               // the handle posts
+      const W = 0.190, H = 0.180, L = 0.410, B = H - 0.062;
+      if (PHONE) {
+        bx(g, red, W, B, L, 0, B / 2, 0);
+        bx(g, redD, W + 0.004, 0.006, L + 0.004, 0, B, 0);
+        put(g, G("tbxLid0", function () { return tbxLid(THREE, W, H - B, L, 0); }), red, 0, B, 0);
+        for (const s of [-1, 1]) { bx(g, chrome, 0.006, 0.040, 0.030, W / 2 + 0.002, B, s * 0.125); bx(g, black, 0.012, 0.030, 0.012, 0, H + 0.008, s * 0.080); }
+        bx(g, black, 0.024, 0.018, 0.172, 0, H + 0.026, 0);
+        return;
       }
-      bx(g, black, 0.026, 0.020, 0.250, 0, H + 0.040, 0);
-      bx(g, redD, W + 0.002, 0.004, L + 0.002, 0, 0.004, 0);
+      const rubber = S(0x26272a), edge = S(0xd8443a);
+      put(g, G("tbxBody", function () { return tbxSlab(THREE, [[-W / 2 + 0.006, 0.004], [W / 2 - 0.006, 0.004], [W / 2, 0.012], [W / 2, B - 0.030], [W / 2 - 0.004, B - 0.026], [W / 2 - 0.004, B], [-W / 2 + 0.004, B], [-W / 2 + 0.004, B - 0.026], [-W / 2, B - 0.030], [-W / 2, 0.012]], L, 0.0030); }), red);
+      put(g, G("tbxLid1", function () { return tbxLid(THREE, W, H - B, L, 0.0030); }), red, 0, B, 0);
+      bx(g, redD, W - 0.004, 0.0030, L - 0.004, 0, B, 0);                                   // the dark gap under the lid
+      // a rolled bead round the foot, four rubber feet
+      put(g, G("tbxFoot", function () { return tbxSlab(THREE, [[-W / 2 - 0.0015, 0.010], [W / 2 + 0.0015, 0.010], [W / 2 + 0.0015, 0.016], [-W / 2 - 0.0015, 0.016]], L + 0.003, 0.0012); }), redD);
+      for (const x of [-1, 1]) for (const z of [-1, 1]) cy(g, rubber, 0.010, 0.011, 0.006, x * (W / 2 - 0.022), 0.003, z * (L / 2 - 0.024));
+      for (const s of [-1, 1]) {
+        // panels pressed into the long sides and the ends, spot welds up each corner
+        put(g, G("tbxPanel", function () { return tbxSlab(THREE, [[-0.0012, 0.026], [0.0012, 0.026], [0.0012, B - 0.040], [-0.0012, B - 0.040]], L - 0.060, 0.0010); }), edge, s * (W / 2 + 0.0002), 0, 0);
+        bx(g, edge, W - 0.050, B - 0.070, 0.0020, 0, B / 2 - 0.004, s * (L / 2 + 0.0002));
+        for (const y of [0.030, 0.058, 0.086]) for (const x of [-1, 1]) cy(g, redD, 0.0026, 0.0026, 0.0010, x * (W / 2 - 0.012), y, s * (L / 2 + 0.0004), Math.PI / 2, 0, 0, 8);
+        // LATCH: a plate riveted to the body, the lever folded down over it, the wire loop hooked on the lid's catch
+        const z = s * 0.125, X = W / 2;
+        bx(g, chrome, 0.0020, 0.030, 0.034, X + 0.0008, B - 0.026, z);
+        bx(g, chrome, 0.0060, 0.034, 0.022, X + 0.0052, B - 0.020, z, 0, 0, -0.10);
+        bx(g, chrome, 0.0040, 0.006, 0.026, X + 0.0088, B - 0.037, z, 0, 0, 0.50);
+        for (const e of [-1, 1]) { bx(g, chrome, 0.0022, 0.024, 0.0022, X + 0.0034, B + 0.004, z + e * 0.0120); cy(g, redD, 0.0022, 0.0022, 0.0012, X + 0.0022, B - 0.038, z + e * 0.0135, 0, 0, Math.PI / 2, 8); }
+        bx(g, chrome, 0.0060, 0.0030, 0.0262, X + 0.0034, B + 0.0160, z);
+        bx(g, chrome, 0.0050, 0.0080, 0.0180, X + 0.0012, B + 0.0120, z);
+        // HANDLE: a folded bracket under two screws at each end
+        put(g, G("tbxBracket", function () { return tbxSlab(THREE, [[-0.013, 0], [0.013, 0], [0.009, 0.030], [0.004, 0.037], [-0.004, 0.037], [-0.009, 0.030]], 0.0030, 0.0006); }), chrome, 0, H - 0.001, s * 0.082);
+        bx(g, chrome, 0.030, 0.0022, 0.024, 0, H + 0.0008, s * 0.092);
+        for (const x of [-1, 1]) cy(g, redD, 0.0030, 0.0034, 0.0018, x * 0.010, H + 0.0026, s * 0.095, 0, 0, 0, 8);
+      }
+      cy(g, chrome, 0.0050, 0.0050, 0.176, 0, H + 0.0270, 0, Math.PI / 2, 0, 0, 10);
+      put(g, G("tbxGrip", function () {
+        const v = [[0.0060, -0.070], [0.0118, -0.068]]; for (let i = 0; i < 7; i++) { const y = -0.058 + i * 0.0175; v.push([0.0128, y], [0.0128, y + 0.0110], [0.0112, y + 0.0128], [0.0112, y + 0.0157]); } v.push([0.0118, 0.068], [0.0060, 0.070]);
+        const q = new THREE.LatheGeometry(v.map(function (p) { return new THREE.Vector2(p[0], p[1]); }), 14); q.rotateX(Math.PI / 2); return q;
+      }), black, 0, H + 0.0270, 0);
+      // HINGE down the back: the pin and its knuckles
+      cy(g, chrome, 0.0020, 0.0020, L - 0.030, -W / 2 - 0.0016, B, 0, Math.PI / 2, 0, 0, 8);
+      for (let i = 0; i < 9; i++) cy(g, i % 2 ? red : redD, 0.0038, 0.0038, 0.038, -W / 2 - 0.0016, B, -0.168 + i * 0.042, Math.PI / 2, 0, 0, 10);
+      // the maker's plate, its two rivets
+      bx(g, black, 0.0016, 0.024, 0.076, W / 2 + 0.0016, B * 0.46, 0); bx(g, chrome, 0.0018, 0.0040, 0.058, W / 2 + 0.0018, B * 0.46 + 0.0040, 0); bx(g, chrome, 0.0018, 0.0018, 0.040, W / 2 + 0.0018, B * 0.46 - 0.0040, 0);
     },
     // A CAMERA: a DSLR body, the grip, the pentaprism hump, the mode dial,
     // the lens with its rings and glass, facing +Z.
