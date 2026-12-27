@@ -4,12 +4,13 @@
    lab.html?kit=venue&kind=cinema[&w=26&d=19&storeys=1&door=1&floors=0,1&shell=0]
      floors  which storeys are fitted out (default 0)
      shell   0 hides the shell, so the rooms are seen from outside
-     cut     metres: nothing above this height is drawn (a look down into it) */
+     cut     metres: nothing above this height is drawn (a look down into it)
+     sheet   1 stands the venue's painted sign sheets in a row at x = 100 */
 CBZ.lab.kit("venue", {
   about: "a venue (cinema, hotel, church, ...) with its rooms; probe counts its draws and triangles",
   uses: ["street"],
   files: ["src/city/facade_openings.js", "src/city/buildings.js", "src/city/facade_kit.js", "src/city/furniture.js", "src/city/fitout.js",
-    "src/city/civic_rooms.js", "src/city/civic_upper.js", "src/city/downtown_rooms.js", "src/city/venues.js", "src/city/venue_*.js"],
+    "src/city/economy.js", "src/city/itemicons.js", "src/city/itemassets.js", "src/city/storegoods.js", "src/city/civic_rooms.js", "src/city/civic_upper.js", "src/city/downtown_rooms.js", "src/city/venues.js", "src/city/venue_*.js"],
   params: { kind: "cinema" },
   duration: 0.3,
   setup: function (W, P) {
@@ -24,6 +25,10 @@ CBZ.lab.kit("venue", {
     W._rooms = [];
     const b = r.value && r.value.b;
     if (b && CBZ.fitoutBuildNow) for (const k of String(P.floors || "0").split(",")) { const l = CBZ.fitoutBuildNow(b, +k); if (l && l.group) W._rooms.push(l.group); }
+    // the stock on its shelves (city/storegoods.js), as the city stands it when you come near
+    const shim = r.value && r.value.lot.building.goodsShim;
+    if (shim && CBZ.storeGoodsMount) { const m = CBZ.storeGoodsMount(shim); if (m && CBZ.storeGoodsBuildNow) CBZ.storeGoodsBuildNow(m.plan); }
+    if (P.sheet) { let x = 100; for (const k in V.sheets) { const q = V.sheets[k], h = 8 * q.H / q.W, m = new THREE.Mesh(new THREE.PlaneGeometry(8, h), new THREE.MeshBasicMaterial({ map: q.tex, side: THREE.DoubleSide })); m.position.set(x, h / 2, 0); x += 8.4; CBZ.scene.add(m); } }
     if (P.shell === "0" && b && b.group) for (const o of b.group.children) if (W._rooms.indexOf(o) < 0) o.visible = false;
     if (+P.cut) { const pl = [new THREE.Plane(new THREE.Vector3(0, -1, 0), +P.cut)]; root.traverse(function (o) { if (o.isMesh) o.material = [].concat(o.material).map(function (m) { const c = m.clone(); c.clippingPlanes = pl; return c; })[0]; }); if (CBZ.renderer) CBZ.renderer.localClippingEnabled = true; }
   },

@@ -28,9 +28,11 @@
       c.fillStyle = "#2a7f86"; c.fillRect(0, 128, 340, 128); V.words(c, "OPEN TILL 2", 10, 134, 320, 56, "#fff3d6", "Arial"); V.words(c, "BOWL  EAT  DRINK", 10, 194, 320, 50, "#ffe07a", "Arial");
       c.fillStyle = "#f4efe2"; c.fillRect(344, 128, 340, 128); V.words(c, "SHOES + 10 FRAMES  $18", 352, 134, 324, 44, "#b03a24", "Arial"); V.words(c, "Soda 3   Fries 5   Burger 8", 352, 178, 324, 34, "#22464c", "Arial", { weight: "normal" }); V.words(c, "Socks are not optional", 352, 214, 324, 30, "#22464c", "Georgia", { weight: "italic" });
       // the masking units over the pins: a sunburst that runs from lane to lane
-      const g = c.createLinearGradient(700, 0, 1024, 0); g.addColorStop(0, "#153c44"); g.addColorStop(1, "#1d5b62"); c.fillStyle = g; c.fillRect(700, 0, 324, 256);
-      for (let i = 0; i < 13; i++) { c.fillStyle = ["#e2603f", "#f0b83a", "#f1ede2"][i % 3]; c.beginPath(); c.moveTo(862, 256); const a = Math.PI * (1 + i / 13), a2 = a + 0.13; c.lineTo(862 + Math.cos(a) * 400, 256 + Math.sin(a) * 400); c.lineTo(862 + Math.cos(a2) * 400, 256 + Math.sin(a2) * 400); c.fill(); }
-      c.fillStyle = "#f1ede2"; c.beginPath(); c.arc(862, 256, 62, Math.PI, 0); c.fill();
+      V.cell(c, 700, 0, 324, 256, function () {
+        const g = c.createLinearGradient(700, 0, 1024, 0); g.addColorStop(0, "#153c44"); g.addColorStop(1, "#1d5b62"); c.fillStyle = g; c.fillRect(700, 0, 324, 256);
+        for (let i = 0; i < 13; i++) { c.fillStyle = ["#e2603f", "#f0b83a", "#f1ede2"][i % 3]; c.beginPath(); c.moveTo(862, 256); const a = Math.PI * (1 + i / 13), a2 = a + 0.13; c.lineTo(862 + Math.cos(a) * 400, 256 + Math.sin(a) * 400); c.lineTo(862 + Math.cos(a2) * 400, 256 + Math.sin(a2) * 400); c.fill(); }
+        c.fillStyle = "#f1ede2"; c.beginPath(); c.arc(862, 256, 62, Math.PI, 0); c.fill();
+      });
     }, { lit: true });
   }
   // a tenpin, 38 cm: the profile of the real one turned on its axis (scale s)
@@ -174,7 +176,7 @@
     const balls = []; for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(BALLR, 18, 12), shared(new THREE.MeshLambertMaterial({ color: [0x2438a0, 0xb3342e, 0x1f6a4a][i] }))); m.visible = false; balls.push(m); B.own(m); }
     pins.frustumCulled = neck.frustumCulled = false; pins.castShadow = false; B.own(pins); B.own(neck);
     const cv = typeof document !== "undefined" ? document.createElement("canvas") : null; let mon = null;
-    if (cv) { cv.width = 512; cv.height = 128; const tex = new THREE.CanvasTexture(cv); mon = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.62), new THREE.MeshBasicMaterial({ map: tex })); mon.userData.cv = cv; mon.userData.tex = tex; B.own(mon); }
+    if (cv) { cv.width = 512; cv.height = 128; const tex = new THREE.CanvasTexture(cv); mon = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.62), V.over(new THREE.MeshBasicMaterial({ map: tex }))); mon.userData.cv = cv; mon.userData.tex = tex; B.own(mon); }
     for (let i = 0; i < LANES; i++) { const a = Q.lane[i]; P.box(a, FOUL + 0.4, 2.55, 1.24, 0.66, 0.08, 0x23262c); P.box(a, FOUL + 0.4, 3.2, 0.05, P.H - 3.2, 0.05, C.grey); P.box(a, FOUL + 0.356, 2.62, 1.12, 0.52, 0.006, i % 2 ? 0x1d5b62 : 0x234a6a, { glow: true }); for (let k = 0; k < 10; k++) P.box(a + (k - 4.5) * 0.106, FOUL + 0.35, 2.78, 0.09, 0.2, 0.004, 0xe9e4d4, { glow: true }); }
     const lanes = []; for (let i = 0; i < LANES; i++) lanes.push({ i: i, pins: fresh(), ball: null, live: 0, t: 0, dirty: true });
     const rec = { P: P, Q: Q, F: F, B: B, pins: pins, neck: neck, balls: balls, mon: mon, lanes: lanes, next: 4, x: B.ox, z: B.oz };

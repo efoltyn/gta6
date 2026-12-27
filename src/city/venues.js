@@ -155,6 +155,12 @@
   /* ---- SIGNS: ONE ATLAS A VENUE. draw(c, W, H) paints the sheet once; every
      board is a quad that shows a part of it, all of them one mesh. ------- */
   const SHEETS = Object.create(null);
+  /* Every finish of a fitted room is pulled a slope's worth toward the eye
+     (city/fitout.js texMat): a board that is not goes under its own backing
+     when it is seen aslant. The same slope, a few steps more. */
+  function over(m) { m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -8; return m; }
+  // one cell of a sheet: what draw() paints cannot run into the next one
+  function cell(c, x, y, w, h, draw) { c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); draw(c); c.restore(); }
   function sheet(id, W, H, draw, o) {
     if (SHEETS[id]) return SHEETS[id];
     if (typeof document === "undefined") return null;
@@ -165,7 +171,7 @@
     const lit = !!(o && o.lit), m = lit ? new THREE.MeshBasicMaterial({ map: t }) : new THREE.MeshLambertMaterial({ map: t });
     if (o && o.cut) { m.alphaTest = 0.5; m.transparent = false; }
     if (o && o.both) m.side = THREE.DoubleSide;
-    m._shared = true;
+    over(m)._shared = true;
     return (SHEETS[id] = { mat: m, tex: t, W: W, H: H });
   }
   /* boards [{ px: [x, y, w, h] on the sheet, x, y, z (centre, in parent space),
@@ -196,7 +202,7 @@
   const PANES = [];
   function daylit(sh) {
     if (!sh) return null;
-    const mk = function () { const m = new THREE.MeshBasicMaterial({ map: sh.tex, alphaTest: 0.5 }); m._shared = true; return { mat: m, tex: sh.tex, W: sh.W, H: sh.H }; };
+    const mk = function () { const m = over(new THREE.MeshBasicMaterial({ map: sh.tex, alphaTest: 0.5 })); m._shared = true; return { mat: m, tex: sh.tex, W: sh.W, H: sh.H }; };
     const o = { inside: mk(), outside: mk() }; PANES.push(o); return o;
   }
   let paneAt = 0;
@@ -251,6 +257,25 @@
     m.name = (o && o.name) || "venue-parts"; m.castShadow = !(o && (o.glow || o.shadow === false)); m.receiveShadow = !(o && o.glow); m._cbzExterior = true;
     if (parent) parent.add(m);
     return m;
+  }
+  // the city's own articles standing about (on a belt, on a till's shelf), one mesh: [name, x, y, z, yaw], each on its base
+  function wares(list, name) {
+    const pos = [], nor = [], col = [];
+    for (const q of list) {
+      let m = null; try { m = CBZ.itemAssetBaked && CBZ.itemAssetBaked(null, q[0], null, { lod: 0.5 }); } catch (e) { m = null; }
+      const g0 = m && m.geometry; if (!g0 || !g0.attributes.position) continue;
+      const g = g0.index ? g0.toNonIndexed() : g0, P = g.attributes.position, N = g.attributes.normal, K = g.attributes.color, c = Math.cos(q[4] || 0), s = Math.sin(q[4] || 0);
+      if (!g0.boundingBox) g0.computeBoundingBox(); const b = g0.boundingBox, mx = (b.min.x + b.max.x) / 2, mz = (b.min.z + b.max.z) / 2;
+      for (let i = 0; i < P.count; i++) {
+        const x = P.getX(i) - mx, z = P.getZ(i) - mz, nx = N ? N.getX(i) : 0, nz = N ? N.getZ(i) : 0;
+        pos.push(q[1] + x * c + z * s, q[2] + P.getY(i) - b.min.y, q[3] - x * s + z * c); nor.push(nx * c + nz * s, N ? N.getY(i) : 1, -nx * s + nz * c);
+        if (K) col.push(K.getX(i), K.getY(i), K.getZ(i)); else col.push(1, 1, 1);
+      }
+    }
+    if (!pos.length) return null;
+    const G = new THREE.BufferGeometry();
+    G.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); G.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); G.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    const m = new THREE.Mesh(G, paint()); m.name = name || "venue-wares"; m.castShadow = false; return m;
   }
   // round limbs for a figure: a tapered bar between two points, a stretched ball
   const UPV = new THREE.Vector3(0, 1, 0);
@@ -347,7 +372,7 @@
 
   CBZ.cityVenues = {
     kinds: KINDS, add: add, raise: raise, shell: shellOf, shopOf: shopOf, lots: LOTS, file: file, wire: wire, door: doorPoint, side: HSIDE,
-    sheet: sheet, daylit: daylit, boards: boards, boardOn: boardOn, faceOf: faceOf, words: words, boxes: boxes, limb: limb, orb: orb, statue: statue, paint: paint, solid: solid, deck: deck, lamps: lamps, floorAt: floorAt,
+    sheet: sheet, sheets: SHEETS, over: over, cell: cell, daylit: daylit, boards: boards, boardOn: boardOn, faceOf: faceOf, words: words, boxes: boxes, wares: wares, limb: limb, orb: orb, statue: statue, paint: paint, solid: solid, deck: deck, lamps: lamps, floorAt: floorAt,
     pay: pay, say: say, zone: zone, pile: pile, prize: prize,
     lotOf: function (kind) { for (const l of LOTS) if (l.building && l.building.venue === kind && !l.demolished) return l; return null; },
   };
