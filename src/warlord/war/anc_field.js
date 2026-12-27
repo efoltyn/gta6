@@ -76,7 +76,7 @@
     for (let i = 0; i < 2600; i++) { const x = rnd() * 256, y = rnd() * 256, a = rnd(), l = 3 + rnd() * 9; q.strokeStyle = a < 0.5 ? "rgba(90,84,50,.28)" : "rgba(255,250,215,.30)"; q.lineWidth = 0.6 + rnd(); for (const ox of [0, -256, 256]) { q.beginPath(); q.moveTo(x + ox, y); q.lineTo(x + ox + (rnd() - 0.5) * 5, y - l); q.stroke(); } }
     for (let i = 0; i < 240; i++) { q.fillStyle = rnd() < 0.5 ? "rgba(80,66,48,.32)" : "rgba(250,240,215,.4)"; q.beginPath(); q.arc(rnd() * 256, rnd() * 256, 0.6 + rnd() * 1.7, 0, TAU); q.fill(); }
     const tex = keep(new THREE.CanvasTexture(cv)); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = 4;
-    const gm = keep(new THREE.MeshLambertMaterial({ vertexColors: true, map: tex })); const ground = new THREE.Mesh(g, gm); ground.receiveShadow = true; ground.name = "field-ground"; root.add(ground);
+    const look = (m) => keep(CBZ.lookMat ? CBZ.lookMat(m) : m), gm = look(new THREE.MeshLambertMaterial({ vertexColors: true, map: tex })); const ground = new THREE.Mesh(g, gm); ground.receiveShadow = true; ground.name = "field-ground"; root.add(ground);
 
     const at = new THREE.Matrix4(), qr = new THREE.Quaternion(), eu = new THREE.Euler(), sc = new THREE.Vector3(), pt = new THREE.Vector3();
     const inst = function (geo, mat, list, name) { if (!list.length) return null; const m = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((t, i) => { eu.set(t.rx || 0, t.ry, t.rz || 0); qr.setFromEuler(eu); pt.set(t.x, t.y, t.z); sc.set(t.s * (t.w || 1), t.s, t.s * (t.w || 1)); at.compose(pt, qr, sc); m.setMatrixAt(i, at); if (t.c) m.setColorAt(i, t.c); }); m.name = name; m.userData.dynamic = true; m.frustumCulled = false; root.add(m); own.push(m); return m; };
@@ -85,12 +85,12 @@
     // ---- tufts
     const bl = []; for (let i = 0; i < 7; i++) { const a = i / 7 * TAU, d = 0.05 + 0.05 * (i % 3), H = 0.20 + 0.09 * (i % 4), lx = Math.sin(a) * 0.12, lz = Math.cos(a) * 0.12, px = Math.cos(a) * 0.016, pz = -Math.sin(a) * 0.016; bl.push(Math.sin(a) * d - px, 0, Math.cos(a) * d - pz, Math.sin(a) * d + px, 0, Math.cos(a) * d + pz, Math.sin(a) * d + lx, H, Math.cos(a) * d + lz); }
     const bg = keep(new THREE.BufferGeometry()); bg.setAttribute("position", new THREE.Float32BufferAttribute(bl, 3)); bg.setAttribute("normal", new THREE.Float32BufferAttribute(bl.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-    const bm = keep(new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide })), tufts = [], NT = Math.round((PHONE ? 1300 : 5200) * K.tuft);
+    const bm = look(new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide })), tufts = [], NT = Math.round((PHONE ? 1300 : 5200) * K.tuft);
     for (let i = 0; i < NT; i++) { const d = Math.pow(rnd(), 0.7) * 105, a = rnd() * TAU, x = Math.sin(a) * d, z = Math.cos(a) * d; if (o.river && Math.abs(z - rAt(x)) < 1.8) continue; const cc = new THREE.Color(rnd() < 0.6 ? K.a : K.b).multiplyScalar(0.78 + rnd() * 0.4); tufts.push({ x, z, y: h(x, z) - 0.02, ry: rnd() * TAU, s: 0.7 + rnd() * 1.1, c: cc }); }
     inst(bg, bm, tufts, "field-grass");
 
     // ---- olives and cypresses round the edges (nobody has to fight inside one)
-    const vm = keep(new THREE.MeshLambertMaterial({ vertexColors: true, color: 0xffffff, side: THREE.DoubleSide }));
+    const vm = look(new THREE.MeshLambertMaterial({ vertexColors: true, color: 0xffffff, side: THREE.DoubleSide }));
     const lump = function (r, sx, sy, sz, k) { const g0 = new THREE.IcosahedronGeometry(r, 1), P = g0.attributes.position; for (let i = 0; i < P.count; i++) { const f = 1 + 0.22 * Math.sin(P.getX(i) * 7 + k) * Math.sin(P.getY(i) * 9 + k * 2) ; P.setXYZ(i, P.getX(i) * sx * f, P.getY(i) * sy * f, P.getZ(i) * sz * f); } g0.computeVertexNormals(); return g0; };
     const shadeY = (y0, y1) => (x, y) => 0.62 + 0.5 * sm(y0, y1, y);
     const ol = new M(); ol.add(new THREE.CylinderGeometry(0.14, 0.27, 1.5, 7), 0x6d5a45, m4(0, 0.7, 0, 0.1, 0, 0.12)); ol.add(new THREE.CylinderGeometry(0.07, 0.13, 1.3, 5), 0x6d5a45, m4(0.42, 1.75, 0.1, 0, 0, -0.75)); ol.add(new THREE.CylinderGeometry(0.07, 0.13, 1.3, 5), 0x6d5a45, m4(-0.36, 1.8, -0.1, 0.3, 0, 0.6));

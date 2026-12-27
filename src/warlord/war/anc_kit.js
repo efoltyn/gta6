@@ -180,7 +180,7 @@
   const CLS = { helmet: 1, crest: 2, cloak: 4, plume: 5, oval: 113, round: 114, mail: 115, sword: 116, spear: 117, javelin: 118, pike: 119, dress: 120 };
   const S_SHIRT = 1, S_FIXED = 6, S_GEAR = 8;
   let matV = null, matP = null;
-  const mats = () => { if (!matV) { matV = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide }); matP = new THREE.MeshLambertMaterial({ color: 0x9a2a20, side: THREE.DoubleSide }); matV._shared = matP._shared = true; } };
+  const mats = () => { if (!matV) { matV = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide }); matP = new THREE.MeshLambertMaterial({ color: 0x9a2a20, side: THREE.DoubleSide }); matV._shared = matP._shared = true; if (CBZ.lookMat) { CBZ.lookMat(matV); CBZ.lookMat(matP); } } };
   K.vmat = () => { mats(); return matV; };
   const _bx = new THREE.Box3(), _m1 = new THREE.Matrix4(), _m2 = new THREE.Matrix4();
   // paint: colours for a live rig ({shield, tunic}); a baked one takes them from the instance
@@ -189,7 +189,7 @@
     mats();
     const H = (ch._anc = { parts: {}, rh: new THREE.Group(), lh: new THREE.Group() });
     H.rh.name = "anc-right"; H.lh.name = "anc-left"; ch.group.add(H.rh, H.lh);
-    const own = paint ? { shield: new THREE.MeshLambertMaterial({ color: paint.shield, side: THREE.DoubleSide }), tunic: new THREE.MeshLambertMaterial({ color: paint.tunic, side: THREE.DoubleSide }) } : null;
+    const own = paint ? { shield: new THREE.MeshLambertMaterial({ color: paint.shield, side: THREE.DoubleSide }), tunic: new THREE.MeshLambertMaterial({ color: paint.tunic, side: THREE.DoubleSide }) } : null; if (own && CBZ.lookMat) { CBZ.lookMat(own.shield); CBZ.lookMat(own.tunic); }          // the one colour curve every body in the game goes through
     const put = function (cls, geo, parent, slot) {
       const m = new THREE.Mesh(geo, slot === S_FIXED ? matV : own ? (slot === S_SHIRT ? own.tunic : own.shield) : matP);
       m.name = "anc-" + cls; m.userData.cgGear = CLS[cls]; m.userData.cgSlot = slot; m.castShadow = !!paint;
