@@ -129,9 +129,7 @@ if(uv.y>0.667)transformed.xz*=smoothstep(0.10,0.42,lookDown);
   const whole=sh=>{sh.fragmentShader=sh.fragmentShader.replace("#include <normal_fragment_begin>",THREE.ShaderChunk.normal_fragment_begin.replace(/gl_FrontFacing\s*\?\s*1\.0\s*:\s*-\s*1\.0/,"1.0"));};
   /* EVERY TREE STANDS FROM THE START. A tree over three metres is drawn twice: whole within SWAP of the eye, and from there on,
      to the end of the air, in sixteen triangles, the same trees in the same places, many hundreds to a draw; they pass into
-     each other as the wood on the range does. Before, a wood was drawn whole or not at all: a town's stood once one was near and
-     slow enough for the streamer (core/citystream.js: from an aircraft never), and the groves came out of clear air at fifteen
-     hundred metres. far: false, the far ones are there already (F.farWoodsSteps). */
+     each other as the wood on the range does. far: false, the far ones are there already (F.farWoodsSteps). */
   /* FROM THE AIR EVERY TREE IS THE FAR ONE. The two pass into each other by the distance over the ground, and right under a
      plane that is nothing: there the far ones had given way to near ones nobody draws from up there, and a bare patch flew
      along below ("when flying b2 trees disappear"). So the circle of whole trees draws in as the eye rises: all of it to forty

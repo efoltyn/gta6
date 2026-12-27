@@ -467,7 +467,7 @@
   const plain=(p,r)=>p<0||r<0||p>=PX||r>=PZ||!C.mtnCarve||F.range().high(RX+(p+.5)*PARCEL,RZ+(r+.5)*PARCEL,PARCEL/2+45)<.3;
   // (kept from one visit to the next with the range it was made of: core/bakecache.js)
   let kept=0;const keep=()=>{
-    const R=F.range();if(!R||!R.key)return;
+    const R=F.range();if(!R)return;if(!R.key){kept=3;return;}      // (no bake cache here: nothing to keep it in)
     if(!kept){kept=1;const q=[R.key];for(const i of F.skiTowns||[]){const S=F.skiRun(i);q.push(C.bakeHash([S.pts,S.y,S.half]));}R.fine=q.join("|");
       const got=C.bakeGet("frontier-survey",R.fine);if(got&&got.h&&got.h.length===NX*NZ&&got.done.length===DONE.length){kept=2;for(const k of ["h","snow","scree","flow"])G5[k]=got[k];DONE.set(got.done);}}
     else if(kept===1&&DONE.every(v=>v)){kept=2;C.bakePut("frontier-survey",R.fine,{h:G5.h,snow:G5.snow,scree:G5.scree,flow:G5.flow,done:DONE});}

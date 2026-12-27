@@ -474,10 +474,8 @@
         im.setMatrixAt(i, dummy.matrix);
         // SOLIDITY (opt-in per caller, `opts.solidMin` = the smallest radius
         // worth colliding). This file is the ONE rock factory in the game —
-        // terrain.js, terrain_overhaul.js x2, mountain_detail.js and
-        // biome_desert.js all come through here — and it had never pushed a
-        // single collider, so every boulder in every mountain range was
-        // silhouette. One AABB per rock, and only for rocks big enough that
+        // terrain.js, terrain_overhaul.js x2 and biome_desert.js all come
+        // through here. One AABB per rock, and only for rocks big enough that
         // walking through one is noticeable; the pebbles stay free.
         // The AABB is the BURIED body's real footprint: xzS is the horizontal
         // scale actually written into the matrix above, so it can never drift

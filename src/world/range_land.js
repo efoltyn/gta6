@@ -113,7 +113,7 @@
           const dx=cos(q*PI/4),dz=sin(q*PI/4);let t=0;for(const d of far){const v=(low(Math.round(i+dx*d),Math.round(j+dz*d))-y)/(d*20);if(v>t)t=v;}
           const a=atan2(t,1);(q<4?D:E)[o+q%4]=a/(PI/2)*255;sky+=cos(a)*cos(a)/8;
         }
-          const hem=host.hem?host.hem(G.x0+i*20,G.z0+j*20):0;K[o+3]=hem>0?127.5+127.5*hem:127.5*sky;
+        const hem=host.hem?host.hem(G.x0+i*20,G.z0+j*20):0;K[o+3]=hem>0?127.5+127.5*hem:127.5*sky;
       }
       if(!(j&7))yield;
     }
