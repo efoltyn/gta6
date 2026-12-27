@@ -31,7 +31,7 @@
      ch.seatLean          extra forward lean (the push of getting up)
      ch.kneelB      0..1  one-knee kneel blend
    entities/character.js's sit / lie / kneel branches read those, and the
-   leg geometry both sides use is ONE function here (seatLegs / kneelLegs),
+   leg geometry both sides use is ONE function here (seatLegs; kneelLegs is in moves.js),
    so the hip the sequencer tracks is the hip the rig draws.
 
    THE BEATS
@@ -162,25 +162,6 @@
   // sole depth below the hip pivot with the legs folded a fraction b
   function footDrop(L, b) {
     return L.thigh * Math.cos(L.th * b) + L.shin * shinAt(L, b) * Math.cos((L.th - L.fold) * b);
-  }
-
-  /* ONE KNEE DOWN. The left knee on the floor with the shin laid back along
-     it; the right foot planted ahead with the thigh near level. Solved from
-     THIS rig's own segments so the knee lands on the floor and the forward
-     sole on the floor, not a pose typed for one body. */
-  function kneelLegs(ch, out) {
-    out = out || {};
-    const hs = hsOf(ch), pf = ch && ch.profile;
-    const THIGH = (pf ? pf.legUp : 0.46) * hs;
-    const SHIN = (pf ? pf.legLo + 0.03 : 0.50) * hs;
-    const ak = 0.10;                                   // kneeling thigh, a hair forward of vertical
-    const kk = ak + 1.48;                              // shin laid back along the floor
-    const hip = THIGH * Math.cos(ak) + 0.045 * hs;     // knee cap + thigh
-    const af = 1.40;                                   // the planted leg's thigh, near level
-    const s = Math.acos(clamp((hip - 0.03 * hs - THIGH * Math.cos(af)) / SHIN, -1, 1));
-    out.hip = hip; out.hipStand = hipStandOf(ch); out.sink = hip - out.hipStand;
-    out.ak = ak; out.kk = kk; out.af = af; out.kf = af + s;
-    return out;
   }
 
   /* ---- WHERE A BODY LIES (moved from city/propuse.js, unchanged) ------------
@@ -1088,7 +1069,7 @@
     if (R.state === "kneel") return true;
     if (R.state !== "stand" && R.state !== "crouch") return false;
     readPose(R);
-    R.kneel = kneelLegs(ch, {}); R.kd = R.kneel; R.spot = opts.at || null;
+    R.kneel = MV.kneelLegs(ch, {}); R.kd = R.kneel; R.spot = opts.at || null;
     R.legsHip = R.kneel.hipStand;
     R.onDone = opts.onDone || null; R.onAbort = opts.onAbort || null;
     ch.crouch = false;
@@ -1662,7 +1643,6 @@
   MV.footFwd = footFwd;
   MV.footDrop = footDrop;
   MV.shinAt = shinAt;
-  MV.kneelLegs = kneelLegs;
   MV.liePlace = liePlace;
   MV.postureTick = tick;          // exposed for the node sim
   MV._postureLive = live;

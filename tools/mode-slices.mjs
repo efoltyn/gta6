@@ -145,6 +145,7 @@ const PRISON_ONLY = [
 const CITY_SHARED_CORE = new Set([
   'src/city/itemicons.js',
   'src/city/itemassets.js',
+  'src/city/carryitems.js',
   'src/city/weapon_thumbnails.js',
   'src/city/propuse.js',
   'src/city/economy.js',

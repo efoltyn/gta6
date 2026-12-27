@@ -169,7 +169,13 @@
   const COOL = 0.0025, JOLT_FADE = 0.0016;     // anger lost a second when there is less to be angry about; a provocation forgotten a second
   // gait phase per metre (rad/m), replaced by the real rig's measured stride
   // once the crowd is baked (crowdgpu clip radPerM)
-  const GAIT = { walk: 4.4, run: 2.3, cough: 3.6, read: false };
+  const GAIT = { walk: 4.4, run: 2.3, cough: 3.6, held: 4.4, read: false };
+  // the walk of this one (entities/crowdgpu.js walkOf); with a sign, a flag or a torch over it they all go as the thing lets them
+  const HIS = { index: 1, radPerM: 4.4, like: "easy" };
+  function walkOf(i) {
+    const r = arole[i], G = CBZ.crowdGPU, w = r !== ROLE.sign && r !== ROLE.flag && r !== ROLE.torch && alook[i] >= 0 && G && G.walkOf ? G.walkOf(alook[i]) : null;
+    if (w) return w; HIS.index = r === ROLE.sign ? "signWalk" : r === ROLE.flag || r === ROLE.torch ? "flagWalk" : "walk"; HIS.radPerM = r === ROLE.sign || r === ROLE.flag || r === ROLE.torch ? GAIT.held : GAIT.walk; return HIS;
+  }
 
   // ---------------------------------------------------------------- helpers
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
@@ -354,8 +360,7 @@
   }
 
   // ---------------------------------------------------------------- dress
-  const SKINS = [0xf1c9a5, 0xe0a878, 0xc68642, 0x8d5524, 0xeec09a, 0xa66a3c, 0x6b4226];
-  const HAIRS = [0x2a1d16, 0x3a2a1f, 0x5c4430, 0x86694a, 0x1a1a1a, 0xa8a196, 0x6b3f28];
+  const FOLK = (u, v) => (CBZ.townFolk ? CBZ.townFolk(u, v) : { skin: 0xba8b6f, hair: 0x2a2018 });       // (entities/heritage.js)
   const PANTS = [0x2a3446, 0x3b3f47, 0x1f2226, 0x4a4036, 0x5a6270, 0x2d3a52, 0x334463, 0x6d6654, 0x23262c, 0x3a4a63, 0x514a42, 0x1b1d22];
   /* WHAT PEOPLE REALLY HAVE ON IN THE STREET: dark and washed out, grey, navy, black, olive, brown, now and then something
      light, seldom a colour. Eight plain ones with a pure red, a blue and a mustard among them made a crowd of toys. */
@@ -384,8 +389,7 @@
     for (let j = 0; j < G.length; j++) { acc += Math.max(0.01, +G[j].share || 1) / tot; if (r <= acc) { gi = j; break; } gi = j; }
     const grp = G[gi];
     const col = hexOf(grp.color, hexOf(mob.color, 0x6e2b33));
-    askin[i] = SKINS[(h01(k, mob.seed, 12) * SKINS.length) | 0];
-    ahair[i] = HAIRS[(h01(k, mob.seed, 13) * HAIRS.length) | 0];
+    const who = FOLK(h01(k, mob.seed, 12), h01(k, mob.seed, 13)); askin[i] = who.skin; ahair[i] = who.hair;
     apants[i] = PANTS[(h01(k, mob.seed, 14) * PANTS.length) | 0];
     const w = h01(k, mob.seed, 15);
     // (their colour in three washes: nobody bought them all in one shop)
@@ -409,7 +413,7 @@
     return gi;
   }
   function dressOfficer(i, kind) {
-    askin[i] = SKINS[(h01(i, 7, 21) * SKINS.length) | 0];
+    askin[i] = FOLK(h01(i, 7, 21), 0.5).skin;
     if (kind === "army" || kind === "guard") { ashirt[i] = 0x4b5236; apants[i] = 0x434a31; ahair[i] = 0x3b4229; }
     else { ashirt[i] = 0x1b2436; apants[i] = 0x161c28; ahair[i] = 0x10141c; }
     ahat[i] = 0; S.gear[i] = 0; S.scale[i] = 0.97 + 0.06 * h01(i, 7, 38); S.girth[i] = 1.04; abody[i] = 0; ashoes[i] = 0x141414; asleeve[i] = ashirt[i];
@@ -2038,7 +2042,7 @@
       else if ((aact[i] === ACT.wait || aact[i] === ACT.cover) && (S.panicT[i] > 0 || m.fleeFrom || m.alarm > 0)) { const f = S.panicT[i] > 0 ? { x: S.fleeX[i], z: S.fleeZ[i] } : m.fleeFrom || { x: m.alarmX, z: m.alarmZ }; ahd[i] += (((Math.atan2(f.x - ax[i], f.z - az[i]) - ahd[i] + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, ddt * (3 + 3 * h01(i, 9, 118))); }
       else if (m.stage === "rally" || m.hold || (m.bar && m.stage === "confront")) { const want = faceOf(i, m); ahd[i] += (((want - ahd[i] + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, ddt * 2); }
       else if (L && aside[i] === 0) ahd[i] = Math.atan2(-L.nx, -L.nz);
-      aph[i] += ddt * (sp > 0.15 ? sp * (sp > RUN_AT ? GAIT.run : aact[i] === ACT.flee && GAS.length && S.panicT[i] <= 0 ? GAIT.cough : GAIT.walk) : 0);     // the baked stride: feet do not skate
+      aph[i] += ddt * (sp > 0.15 ? sp * (sp > RUN_AT ? GAIT.run : aact[i] === ACT.flee && GAS.length && S.panicT[i] <= 0 ? GAIT.cough : walkOf(i).radPerM) : 0);     // the baked stride: feet do not skate
       S.posT[i] = ST.clock();
       if (aclimb[i] > 0 && (arole[i] !== ROLE.climber || !L || (m.bar && m.give > 0.15) || (m.clash && m.clash.on))) aclimb[i] = Math.max(0, aclimb[i] - ddt * 1.2);
       if (aact[i] === ACT.climb && !(aclimb[i] > 0)) aact[i] = 0;
@@ -2277,6 +2281,7 @@
           // and in step: the stride carries on from the crowd's gait phase
           const wc = G.clip("walk");
           if (wc) ped.char.phase = wc.phase0 + aph[i];
+          if (CBZ.walkStyle && !cop) { ped.char._wsWho = ped; CBZ.walkStyle.know(ped.char, { style: walkOf(i).like, seed: i }); }
         }
       }
     } catch (e) { ped = null; }
@@ -3433,7 +3438,7 @@
     const w = CBZ.crowdGPU.clip("walk"), r = CBZ.crowdGPU.clip("run");
     if (w && w.radPerM > 0) GAIT.walk = w.radPerM;
     if (r && r.radPerM > 0) GAIT.run = r.radPerM;
-    { const c = CBZ.crowdGPU.clip("coughWalk"); GAIT.cough = c && c.radPerM > 0 ? c.radPerM : GAIT.walk; }
+    { const c = CBZ.crowdGPU.clip("coughWalk"), h = CBZ.crowdGPU.clip("signWalk"); GAIT.cough = c && c.radPerM > 0 ? c.radPerM : GAIT.walk; GAIT.held = h && h.radPerM > 0 ? h.radPerM : GAIT.walk; }
     GAIT.read = true;
   }
   // THE SAME PLACARD THE RIGS HOLD (president_public.js placardGeo: stick +
@@ -3569,10 +3574,11 @@
       const run = (sp > RUN_AT && act !== ACT.wait) || act === ACT.flee;
       // (out of the gas with an arm over his mouth; from shots bent double, for as long as he thinks they are meant for him)
       const gas = act === ACT.flee && S.panicT[i] <= 0 && GAS.length > 0, bent = run && !gas && S.panicT[i] > 5 && h01(i, 4, 115) < 0.3;
-      _clip = gas ? "coughWalk" : bent ? "duckRun" : run ? "run" : (r === ROLE.sign ? "signWalk" : r === ROLE.flag || r === ROLE.torch ? "flagWalk" : "walk");
+      const w = walkOf(i);
+      _clip = gas ? "coughWalk" : bent ? "duckRun" : run ? "run" : w.index;
       // the agent's own gait phase, as of now, and its stride rate: the GPU
       // keeps the legs going between the store's cuts
-      _phase = aph[i] / TAU; _rate = Math.max(0.3, sp) * (gas ? GAIT.cough : run ? GAIT.run : GAIT.walk) / TAU; _now = 1;
+      _phase = aph[i] / TAU; _rate = Math.max(0.3, sp) * (gas ? GAIT.cough : run ? GAIT.run : w.radPerM) / TAU; _now = 1;
       return;
     }
     _now = 0;
@@ -3690,7 +3696,7 @@
         if (g && H.horn.count < H.horn.instanceMatrix.count) { putBox(H.horn, H.horn.count++, x, y, z, g.x, g.y + 0.075, g.z + 0.13, 0, 0, 1, 1, 1); }
       } else if (cl === CL.film) {
         const g = gripOf("film", abody[i]);
-        if (g && H.phone.count < H.phone.instanceMatrix.count) { putBox(H.phone, H.phone.count++, x, y, z, g.x, g.y + 0.05, g.z + 0.02, 0, 0, 0.072, 0.145, 0.012); }
+        if (g && H.phone.count < H.phone.instanceMatrix.count) { putBox(H.phone, H.phone.count++, x, y, z, g.x, g.y, g.z, 0.17, 0, 0.074, 0.150, 0.012); }
       }
      }
      if (H) flushSet(H);

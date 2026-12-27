@@ -110,7 +110,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       if (r.frames && r.frames.length) {
         const dir = arg("--out", path.join(os.homedir(), "harness/out/gta6/lab", kit + "-" + Date.now().toString(36)));
         mkdirSync(dir, { recursive: true });
-        r.files = r.frames.filter((f) => f.url).map((f) => { const p = path.join(dir, `t${String(f.t).replace(".", "_")}-${f.cam.replace(/[^\w]+/g, "_")}.jpg`); writeFileSync(p, Buffer.from(f.url.split(",")[1], "base64")); return p; });
+        r.files = r.frames.filter((f) => f.url).map((f) => { const p = path.join(dir, `t${String(f.t).replace(".", "_")}-${f.cam.replace(/[^\w-]+/g, "_")}.jpg`); writeFileSync(p, Buffer.from(f.url.split(",")[1], "base64")); return p; });
         r.frames = r.frames.map((f) => ({ t: f.t, cam: f.cam, error: f.error }));
         r.dir = dir;
       }

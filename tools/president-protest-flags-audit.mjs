@@ -75,7 +75,7 @@ function auditRigsAndCrowds() {
   for (const f of [
     "src/vendor/three.r187.js", "src/config.js", "src/core/matrixskip.js",
     "src/world/materials.js", "src/systems/fphands.js", "src/entities/tattoo.js",
-    "src/entities/footwear.js", "src/entities/character.js", "src/entities/headwear.js",
+    "src/entities/footwear.js", "src/entities/facedata.js", "src/entities/faces.js", "src/entities/character.js", "src/entities/headwear.js",
     "src/entities/heritage.js", "src/entities/moves.js", "src/entities/gait.js",
     "src/entities/poses.js", "src/entities/soldier.js", "src/entities/moves_posture.js",
     "src/entities/eyewear.js", "src/warlord/camo.js", "src/systems/armour.js",

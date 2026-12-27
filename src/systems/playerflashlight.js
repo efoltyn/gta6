@@ -725,40 +725,20 @@
     if (R.world) R.world.visible = false;
     if (R.fp) R.fp.visible = false;
     releaseBodyHand(CBZ.playerChar);
-    phoneDown();
     R.holder = "none";
   }
   function hideAll() { lampsOff(); handsOff(); }
 
-  /* ---- THE PHONE, HELD UP. The body already knows how a phone is held out in
-     front of the eyes (entities/character.js phoneHold "film"), which is
-     exactly how a man lights his way with one. A gun, a charge or the phone
-     being read has the hand: then the light is out, or (reading) it simply
-     shines from where the handset is. */
-  let phoneProp = null, phoneUp = false;
-  function phoneDown() {
-    if (phoneProp) phoneProp.visible = false;
-    if (!phoneUp) return;
-    phoneUp = false;
-    const PH = CBZ.human && CBZ.human.phoneHold, ch = CBZ.playerChar;
-    if (PH && ch && ch._phoneHold === "film") { try { PH.release(ch, "r"); } catch (e) {} }
-  }
+  /* ---- THE PHONE, HELD OUT (entities/carry.js `lamp`: his for as long as it
+     is asked for). A gun, a charge or the phone being read has the hand: then
+     the light is out, or (reading) it simply shines from where the handset is. */
   function phoneFree() {
     if (CBZ.fpsArmed ? CBZ.fpsArmed() : (CBZ.tpHandWeapon && CBZ.tpHandWeapon())) return false;
     return !itemInRight();
   }
   function reading() { try { return !!(CBZ.phoneIsOpen && CBZ.phoneIsOpen()); } catch (e) { return false; } }
-  function phoneHoldTp(ch) {
-    const H = CBZ.human;
-    if (!ch || !H || !H.phoneHold || !H.phoneSeat || reading() || armBusy(ch)) { phoneDown(); return false; }
-    if (!phoneProp) { try { phoneProp = CBZ.phoneBuildProp(); } catch (e) { phoneProp = null; } if (phoneProp) phoneProp.userData.dynamic = true; }
-    if (!phoneProp) return false;
-    if (H.phoneHold(ch, "film", { arm: "r" }) == null) { phoneDown(); return false; }
-    phoneUp = true;
-    H.phoneSeat(ch, phoneProp, { arm: "r" });
-    phoneProp.visible = true;
-    return true;
-  }
+  let phoneAt = null;
+  function phoneOut(ch) { phoneAt = ch && CBZ.carry && !reading() && !armBusy(ch) ? CBZ.carry.phone(ch, "lamp") : null; return !!phoneAt; }
 
   /* ---- THE CAR YOU DRIVE. city/carlamps.js says whether its lamps burn
      (`_lampsOn`: a driven car, after dark). The lights go to its nose, along
@@ -857,15 +837,13 @@
     if (fp) {
       if (R.world) R.world.visible = false;
       releaseBodyHand(ch);
-      phoneDown();
       if (what === "torch" && fpSeen && R.fp && R.fp.visible) { src = R.fp; R.holder = R.fpHand ? (R.fpHand === (R.fpView && R.fpView.handR) ? "right-hand" : "off-hand") : "rail"; }
       else R.holder = "none";
     } else if (what === "phone") {
       if (R.world) R.world.visible = false;
       releaseBodyHand(ch);
-      R.holder = phoneHoldTp(ch) ? "phone" : "none";
+      R.holder = phoneOut(ch) ? "phone" : "none";
     } else {
-      phoneDown();
       src = holdThirdPerson(ch, P, dt);
       if (!src) { if (R.world) R.world.visible = false; releaseBodyHand(ch); R.holder = "none"; }
     }
@@ -899,8 +877,8 @@
       _fwd.subVectors(_aimP, _org).normalize();
     } else if (R.holder === "phone") {
       // the camera island on the handset's back, a hand's breadth ahead of it
-      phoneProp.updateWorldMatrix(true, false);
-      _org.set(0, 0.05, -0.01).applyMatrix4(phoneProp.matrixWorld);
+      phoneAt.updateWorldMatrix(true, false);
+      _org.set(0.0075, 0.064, -0.010).applyMatrix4(phoneAt.matrixWorld);           // the little light beside its lenses
       _fwd.subVectors(_aimP, _org).normalize();
       _org.addScaledVector(_fwd, 0.12);
     } else {

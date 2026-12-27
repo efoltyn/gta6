@@ -36,7 +36,7 @@ function stepFists(m, tgt, dist, sdt) {
   }
   if (mob) return;
   const mr = meleeReach(m, tgt);
-  if (!(dist < mr * 1.9 && CBZ.combatIQ && CBZ.combatIQ.melee)) return;
+  if (!(dist < (m._vfS && m._vfS.inRing ? 5.2 : mr * 1.9) && CBZ.combatIQ && CBZ.combatIQ.melee)) return;      // (one of a crowd round a man may be standing off: systems/melee.js)
   // `incoming` is how a brawler reads the other man's windup and gets his
   // guard up — without it two NPCs never block each other
   // quit: a beaten fighter gives up (hands up) or runs (systems/melee.js judge)
@@ -58,6 +58,7 @@ function stepFists(m, tgt, dist, sdt) {
      bodymass.js meets a hide with it: a hide is a threshold the force has to
      clear, so a jab off an elephant's flank is nothing at all. */
   const lb = CBZ.combatIQ.lastBlow ? CBZ.combatIQ.lastBlow(m) : null;
+  if (lb && lb.target && lb.target.team != null) tgt = lb.target;      // (set on by several he hits the one in front of him)
   const mk = CBZ.meleeScale ? CBZ.meleeScale(m, tgt, lb && lb.force > 0 ? lb.force : 1) : 1;
   const zm = lb && isFinite(lb.dmgMul) ? lb.dmgMul : 1;
   hurtMan(tgt, m.punch * (0.85 + lcg() * 0.4) * mk * zm, { by: m });

@@ -173,6 +173,15 @@
   function tb(g, mat, key, pts, r, seg) { return put(g, gTube(key, pts, r, seg), mat, 0, 0, 0); }
   // WEBBING: a flat band w wide and t thick along the same kind of path. `across`
   // is the direction its width runs in, or `out` the way its flat side faces.
+  // every part of a thing moved by one rule, in the thing's own frame
+  function warp(g, fn) {
+    g.updateMatrixWorld(true); const M = new THREE.Matrix4(), I = new THREE.Matrix4(), root = new THREE.Matrix4().copy(g.matrixWorld).invert(), p = new THREE.Vector3();
+    g.traverse(function (o) {
+      if (!o.isMesh) return; const q = o.geometry = o.geometry.clone(), P = q.attributes.position; q._shared = false; M.multiplyMatrices(root, o.matrixWorld); I.copy(M).invert();
+      for (let i = 0; i < P.count; i++) { p.fromBufferAttribute(P, i).applyMatrix4(M); fn(p); p.applyMatrix4(I); P.setXYZ(i, p.x, p.y, p.z); }
+      q.computeVertexNormals(); q.computeBoundingBox(); q.computeBoundingSphere();
+    });
+  }
   function wb(g, mat, key, pts, w, t, across, out, seg) {
     seg = sg(seg || 18, 8);
     return put(g, G("w" + key + "," + w + "," + seg, function () {
@@ -452,6 +461,7 @@
     t.anisotropy = 4;
     if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
     t._shared = true;
+    t.userData.sheet = { u: WHITE_U, v: WHITE_V, material: atlasVcMat };
     ATLAS = t;
     return t;
   }
@@ -1602,25 +1612,14 @@
       }
       if (n <= 3) { looseBill(g, 0.110, 0, 0.060, 0.8); looseBill(g, -0.100, 0, -0.080, -0.4); }
     },
-    // MOVED here out of city/inventory.js's makeBriefcase (opts.small keeps the
-    // corpse-container's two sizes).
-    briefcase: function (g, C, name, row, opts) {
-      const k = opts && opts.small ? 0.72 : 1;
-      const cse = M(0x3a2719), trim = M(0x17191d), metal = M(0xb5a56a);
-      bx(g, cse, 0.82 * k, 0.38 * k, 0.22 * k, 0, 0.22 * k, 0);
-      bx(g, trim, 0.84 * k, 0.045 * k, 0.24 * k, 0, 0.22 * k, 0);
-      bx(g, trim, 0.24 * k, 0.05 * k, 0.07 * k, 0, 0.46 * k, 0);
-      bx(g, trim, 0.05 * k, 0.16 * k, 0.06 * k, -0.12 * k, 0.42 * k, 0);
-      bx(g, trim, 0.05 * k, 0.16 * k, 0.06 * k, 0.12 * k, 0.42 * k, 0);
-      bx(g, metal, 0.07 * k, 0.08 * k, 0.025 * k, -0.18 * k, 0.23 * k, -0.125 * k);
-      bx(g, metal, 0.07 * k, 0.08 * k, 0.025 * k, 0.18 * k, 0.23 * k, -0.125 * k);
-    },
     // THE MONEY BAG: a canvas holdall, 73 cm long, and how much is in it shows.
     // opts.fill 0..1 (canvas slumps and creases when it is empty, stands and
     // strains when it is full), opts.open (the zip run back, the lips parted, a
     // dark inside you look down into), opts.bare (open, but the money in it is
     // drawn by whoever is filling it: CBZ.moneyBagSlot), opts.folded (empty,
-    // rolled up to be carried in). The old opts.state still reads.
+    // rolled up to be carried in), opts.worn (shut: "hung", both handles in one
+    // fist; "slung", its strap on a shoulder: entities/carry.js draws that).
+    // The old opts.state still reads.
     moneybag: function (g, C, name, row, opts) {
       const o = opts || {};
       const dyed = !!o.dyed;
@@ -1643,15 +1642,16 @@
         tb(g, strap, "duf_roll_h", [[0.02, 0.10, -0.07], [0.035, 0.135, -0.02], [0.03, 0.135, 0.03], [0.01, 0.10, 0.075]], 0.009, 12);
         return;
       }
-      const open = o.open != null ? !!o.open : o.state !== "closed";
+      const hung = o.worn === "hung", open = o.open != null ? !!o.open : o.state !== "closed" && !o.worn;
       const fill = o.fill != null ? Math.max(0, Math.min(1, +o.fill)) : o.state === "empty" ? 0 : 0.82;
       const S0 = CBZ.moneyBagShape(fill, open), key = fill.toFixed(2) + (open ? "o" : "z") + (dyed ? "d" : "");
       put(g, bagHull(S0, key, dyed), canvas, 0, 0, 0);
+      g.userData.hold = { kg: 2 + 9 * fill, how: "sling", grip: [0, S0.H + (hung ? 0.125 : 0.105), 0], r: hung ? 0.0185 : 0.0155, up: [0, 1, 0], long: [0, 0, 1], box: [S0.W * 2, S0.H, 0.73], mid: [0, S0.H / 2, 0], soft: 1, rings: 0.75 };
       if (open) put(g, bagInside(S0, key), M(0x1f211f), 0, 0, 0);
 
-      // the base: two skid rails and four studs
-      bx(g, trim, 0.22, 0.010, 0.56, 0, 0.005, 0);
-      for (const sx of [-0.082, 0.082]) {
+      // the base: two skid rails and four studs (nobody sees it lie on them when he has it on him)
+      if (!o.worn) bx(g, trim, 0.22, 0.010, 0.56, 0, 0.005, 0);
+      if (!o.worn) for (const sx of [-0.082, 0.082]) {
         bx(g, strap, 0.022, 0.011, 0.52, sx, 0.0055, 0);
         for (const sz of [-0.21, 0.21]) cy(g, brass, 0.011, 0.013, 0.008, sx, 0.004, sz, 0, 0, 0, 8);
       }
@@ -1685,10 +1685,10 @@
           gx = p.x + sd * 0.028; gy = y1;
           pts = [[x0, y0, -0.122], [p.x + sd * 0.018, (y0 + y1) / 2 + 0.03, -0.105], [gx, y1 + 0.012, -0.055], [gx, y1, 0], [gx, y1 + 0.012, 0.055], [p.x + sd * 0.018, (y0 + y1) / 2 + 0.03, 0.105], [x0, y0, 0.122]];
         } else {
-          gx = sd * 0.030; gy = H + 0.105;
-          pts = [[x0, y0, -0.122], [x0 * 1.0, y0 + 0.055, -0.108], [sd * 0.052, gy - 0.028, -0.062], [gx, gy, 0], [sd * 0.052, gy - 0.028, 0.062], [x0 * 1.0, y0 + 0.055, 0.108], [x0, y0, 0.122]];
+          const w = hung ? 0.016 : 0.052, x1 = x0 * (hung ? 0.72 : 1); gx = sd * (hung ? 0.0085 : 0.030); gy = H + (hung ? 0.125 : 0.105);
+          pts = [[x0, y0, -0.122], [x1, y0 + 0.055, -0.108], [sd * w, gy - 0.028, -0.062], [gx, gy, 0], [sd * w, gy - 0.028, 0.062], [x1, y0 + 0.055, 0.108], [x0, y0, 0.122]];
         }
-        wb(g, strap, "duf_h_" + key + sd, pts, 0.030, 0.007, null, [sd, S0.open ? 0.35 : 0.15, 0], 20);
+        wb(g, strap, "duf_h_" + key + (hung ? "h" : "") + sd, pts, 0.030, 0.007, null, [sd, S0.open ? 0.35 : 0.15, 0], 20);
         cy(g, leather, 0.0150, 0.0150, 0.105, gx, gy, 0, Math.PI / 2, 0, 0, 10);
         for (const rz of [-0.046, 0.046]) cy(g, brass, 0.0155, 0.0155, 0.005, gx, gy, rz, Math.PI / 2, 0, 0, 10);
       }
@@ -1701,11 +1701,17 @@
         bx(g, steel, 0.012, 0.022, 0.016, 0.020, yr, sz * 0.376, 0, 0, 0.4);
       }
       const wide = S0.W * 1.03;
-      wb(g, strap, "duf_sh_" + key, [
-        [0.024, yr, -0.376], [wide * 0.72, yr * 0.62, -0.352], [wide + 0.022, 0.016, -0.215], [wide + 0.058, 0.006, -0.05],
-        [wide + 0.040, 0.008, 0.110], [wide * 0.86, 0.022, 0.318], [wide * 0.42, yr * 0.7, 0.372], [0.024, yr, 0.376],
-      ], 0.038, 0.005, null, [0.12, 1, 0], 26);
-      bx(g, leather, 0.056, 0.016, 0.165, wide + 0.056, 0.012, 0.010, 0, 0.08, 0);
+      if (hung) wb(g, strap, "duf_sh_" + key + "h", [
+        [0.024, yr, -0.376], [wide * 0.62, yr * 0.50, -0.362], [wide + 0.012, yr * 0.05, -0.235], [wide + 0.018, -0.062, -0.050],
+        [wide + 0.018, -0.066, 0.060], [wide + 0.012, yr * 0.05, 0.240], [wide * 0.62, yr * 0.50, 0.362], [0.024, yr, 0.376],
+      ], 0.038, 0.005, null, [1, 0.12, 0], 26);
+      else if (o.worn !== "slung") {
+        wb(g, strap, "duf_sh_" + key, [
+          [0.024, yr, -0.376], [wide * 0.72, yr * 0.62, -0.352], [wide + 0.022, 0.016, -0.215], [wide + 0.058, 0.006, -0.05],
+          [wide + 0.040, 0.008, 0.110], [wide * 0.86, 0.022, 0.318], [wide * 0.42, yr * 0.7, 0.372], [0.024, yr, 0.376],
+        ], 0.038, 0.005, null, [0.12, 1, 0], 26);
+        bx(g, leather, 0.056, 0.016, 0.165, wide + 0.056, 0.012, 0.010, 0, 0.08, 0);
+      }
       // the side pocket and the bank's tag
       {
         const p = bagPoint(S0, 0.03, Math.PI * 2 - 1.62), ph = Math.min(0.135, S0.H * 0.48), py = Math.max(ph / 2 + 0.02, S0.H * 0.46), lean = -0.06 - 0.25 * (1 - fill);
@@ -1748,6 +1754,11 @@
             billStack(st, 0, 0, 0, 0, 100, 1, dyed ? BILL_DYED : null);
           }
         }
+      }
+      // by its handles: canvas with nothing in it hangs down at both its ends
+      if (hung) {
+        const drop = 0.018 + 0.165 * Math.pow(1 - fill, 1.5);
+        warp(g, function (p) { const u = Math.max(0, Math.abs(p.z) - 0.10) / 0.265, d = drop * Math.pow(u, 1.5); p.y -= d; p.z -= Math.sign(p.z) * d * u * 0.42; });
       }
     },
     // TIED CANVAS BANK CASH SACK (~0.34 m wide, 0.44 m tall) — heavy unbleached
@@ -1899,16 +1910,6 @@
       bx(tag, M(0x3a3e44), 0.034, 0.004, 0.004, 0, 0.004, 0);
       bx(tag, M(0x3a3e44), 0.026, 0.004, 0.004, -0.004, -0.008, 0);
     },
-    // MOVED here out of city/inventory.js's makeBackpack — the container a
-    // corpse's belongings still spill into.
-    backpack: function (g) {
-      const cloth = M(0x354553), cloth2 = M(0x1f2b35), leather = M(0x241a14);
-      bx(g, cloth, 0.56, 0.66, 0.28, 0, 0.36, 0);
-      bx(g, cloth2, 0.50, 0.23, 0.06, 0, 0.58, -0.17, -0.18, 0, 0);
-      bx(g, cloth2, 0.38, 0.22, 0.09, 0, 0.22, -0.19);
-      bx(g, leather, 0.07, 0.54, 0.05, -0.20, 0.37, 0.17, 0, 0, -0.10);
-      bx(g, leather, 0.07, 0.54, 0.05, 0.20, 0.37, 0.17, 0, 0, 0.10);
-    },
     // A SAFE (the home safe; city/office_kit.js's office safe passes its
     // size): the one safe model above, door shut. opts { w, h, d, grade }.
     safe: function (g, C, name, row, opts) {
@@ -1917,36 +1918,6 @@
       const P = buildSafeParts(w, h, d, o.grade || "floor");
       g.add(P.body);
       const pv = new THREE.Group(); pv.position.set(-w / 2, 0, d / 2); pv.add(P.door); g.add(pv);
-    },
-    // A HARD CASE (the black waterproof kind people keep guns and money in),
-    // long axis along Z, latches and carry handle on the +X face. opts.open
-    // swings the lid back on its rear hinge and shows the empty foam: that
-    // is what a stash looks like after somebody got to it first.
-    stashcase: function (g, C, name, row, opts) {
-      const o = opts || {};
-      const shellHex = o.shell != null ? o.shell : 0x1d1f22;
-      const shell = M(shellHex), seam = M(dk(shellHex, 0.6)), rib = M(lt(shellHex, 0.08));
-      const latch = M(0x4b5057), foam = M(0x34363a), cut = M(0x121315);
-      const W = 0.36, L = 0.56, HB = 0.150, HL = 0.070, F = 0.012;
-      for (const fx of [-0.14, 0.14]) for (const fz of [-0.22, 0.22]) bx(g, seam, 0.05, F, 0.05, fx, F / 2, fz);
-      bx(g, shell, W, HB, L, 0, F + HB / 2, 0);
-      bx(g, seam, W + 0.008, 0.012, L + 0.008, 0, F + HB - 0.006, 0);   // the parting-line flange
-      for (const lz of [-0.15, 0.15]) bx(g, latch, 0.016, 0.060, 0.070, W / 2 + 0.008, F + HB - 0.008, lz);
-      bx(g, latch, 0.022, 0.020, 0.150, W / 2 + 0.020, F + HB - 0.040, 0);   // carry handle
-      bx(g, latch, 0.020, 0.030, 0.014, W / 2 + 0.010, F + HB - 0.040, 0.068);
-      bx(g, latch, 0.020, 0.030, 0.014, W / 2 + 0.010, F + HB - 0.040, -0.068);
-      const lid = new THREE.Group();
-      lid.position.set(-W / 2, F + HB, 0);                              // hinged along the rear (-X) edge
-      g.add(lid);
-      bx(lid, shell, W, HL, L, W / 2, HL / 2, 0);
-      for (const rz of [-0.14, 0.14]) bx(lid, rib, W - 0.06, 0.012, 0.040, W / 2, HL + 0.006, rz);
-      if (o.open) {
-        lid.rotation.z = 1.95;                                          // swung back past vertical
-        bx(lid, foam, W - 0.03, 0.006, L - 0.03, W / 2, -0.003, 0);      // lid-side egg-crate foam
-        bx(g, foam, W - 0.03, 0.006, L - 0.03, 0, F + HB - 0.004, 0);    // pick-and-pluck foam, plucked empty
-        bx(g, cut, 0.14, 0.004, 0.22, -0.06, F + HB - 0.001, -0.10);
-        bx(g, cut, 0.10, 0.004, 0.16, 0.08, F + HB - 0.001, 0.12);
-      }
     },
     // THE INGOT. A 4-segment cylinder is a square prism and a tapered one is the
     // trapezoid every gold bar has. The square is squared by thetaStart (pi/4),
@@ -1972,21 +1943,6 @@
       cy(g, C.mS, 0.026, 0.044, 0.048, 0, 0.108, 0);          // gathered neck
       to(g, C.mD, 0.029, 0.0075, 0, 0.104, 0, LZ, 0, 0);      // drawstring
       cy(g, C.mD, 0.0035, 0.0035, 0.050, 0.036, 0.112, 0.012, 0, 0, 1.1);
-    },
-    // A SMARTPHONE face up, 71.5 x 147 x 7.8 mm: the rounded graphite frame,
-    // the glass with its lit lock screen, the island at the top, the side keys.
-    phone: function (g) {
-      const frame = S(0x3a3d44), glass = S(0x0b0d10), wall = S(0x23406e), wallL = S(0x5a7fb8), key = S(0x2a2d33), clock = S(0xe8eef6);
-      const W = 0.0715, L = 0.147, T = 0.0078;
-      put(g, gRRect(W, L, 0.010, T), frame, 0, 0, 0);
-      put(g, gRRect(W - 0.0026, L - 0.0026, 0.009, 0.0006), glass, 0, T, 0);
-      put(g, gRRect(W - 0.0066, L - 0.0066, 0.007, 0.0004), wall, 0, T + 0.0003, 0);
-      const glow = cy(g, wallL, 0.030, 0.030, 0.0003, 0.008, T + 0.0008, 0.020, 0, 0, 0, 18); glow.scale.set(1, 1, 1.8);
-      bx(g, clock, 0.026, 0.0003, 0.010, 0, T + 0.0009, -0.040);                // the time
-      bx(g, clock, 0.016, 0.0003, 0.0025, 0, T + 0.0009, -0.030);               // the date
-      put(g, gRRect(0.018, 0.005, 0.0024, 0.0004), glass, 0, T + 0.0009, -0.0655);   // the island
-      bx(g, key, 0.0012, 0.0035, 0.020, W / 2 + 0.0004, T / 2, -0.030);          // power
-      for (const z of [-0.045, -0.026]) bx(g, key, 0.0012, 0.0035, 0.012, -W / 2 - 0.0004, T / 2, z);
     },
     // A LAPTOP, 30 x 21 cm, open: the aluminium deck, the keyboard well and
     // its keys, the trackpad, the lid back past upright with the lit panel.
@@ -3000,22 +2956,6 @@
         sh(g, dome, 0.012, x, 0.200, 0.106, 1, 1, 0.5);
       }
     },
-    // A DESIGNER BAG: the structured tote, the front flap with its gold
-    // turn-lock, two rolled handles arching over it.
-    handbag: function (g) {
-      const leather = S(0x8a4f2a), leatherD = S(0x5e3218), gold = S(0xd8b04a), stitch = S(0xe8d8b8);
-      const W = 0.300, H = 0.210, D = 0.130;
-      const b = put(g, gCyl(0.42, 0.5, 1, 4, Math.PI / 4), leather, 0, H / 2, 0);   // a tapered box: narrower at the top
-      b.scale.set(W * 1.414, H, D * 1.414);
-      bx(g, leatherD, W * 0.84, 0.090, 0.006, 0, H - 0.045, D / 2 - 0.001);        // the flap
-      bx(g, stitch, W * 0.80, 0.002, 0.007, 0, H - 0.088, D / 2 - 0.0005);
-      bx(g, gold, 0.030, 0.022, 0.008, 0, H - 0.086, D / 2 + 0.003);               // the turn-lock
-      for (const z of [-0.035, 0.035]) {
-        const h = put(g, gTorArc(0.075, 0.0065, Math.PI, 12), leatherD, 0, H, z);
-        h.scale.set(1, 0.9, 1);
-      }
-      for (const s of [-1, 1]) for (const z of [-0.035, 0.035]) bx(g, gold, 0.012, 0.010, 0.008, s * 0.075, H + 0.004, z);
-    },
     // A POWER DRILL standing on its battery: the yellow motor housing along
     // Z, the black grip, the trigger, the chuck and the bit.
     drill: function (g) {
@@ -3031,14 +2971,6 @@
       cy(g, chrome, 0.004, 0.004, 0.070, 0, 0.215, 0.145, LZ, 0, 0, 6);             // the bit
     },
 
-    // The last resort, and still a real object: a wrapped, twined parcel.
-    parcel: function (g, C) {
-      bx(g, C.mA, 0.140, 0.100, 0.112, 0, 0.050, 0);
-      bx(g, C.mD, 0.144, 0.104, 0.012, 0, 0.050, 0);          // twine
-      bx(g, C.mD, 0.012, 0.104, 0.116, 0, 0.050, 0);
-      bx(g, C.mL, 0.056, 0.003, 0.040, 0.030, 0.102, 0.028, 0, 0.16, 0);     // label
-      bx(g, C.mS, 0.142, 0.006, 0.114, 0, 0.098, 0);          // fold flap
-    },
   };
 
   // ============================================================
@@ -3096,17 +3028,19 @@
     root.updateMatrixWorld(true);
     _bi.copy(root.matrixWorld).invert();
     const pos = [], nrm = [], col = [], uvs = [];
-    // a group with money in it bakes the atlas uv too (every other part
-    // samples the atlas's white half, so its vertex colour is its colour)
-    let paper = false;
-    if (ATLAS) root.traverse(function (o) { if (o.isMesh && o.material && o.material.map === ATLAS) paper = true; });
+    // a group with something printed in it (money, a label, a lit phone) bakes
+    // that sheet's uv too: every other part samples the white of the sheet, so
+    // its vertex colour is its colour (texture.userData.sheet { u, v, material })
+    let map = null;
+    root.traverse(function (o) { if (!map && o.isMesh && o.material && o.material.map && o.material.map.userData.sheet) map = o.material.map; });
+    const paper = map ? map.userData.sheet : null;
     root.traverse(function (o) {
       if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
       for (let p = o; p && p !== root; p = p.parent) if (!p.visible) return;
       const src = o.geometry, geo = src.index ? src.toNonIndexed() : src;
       if (!geo.attributes.normal) geo.computeVertexNormals();
       const P = geo.attributes.position, N = geo.attributes.normal, VC = geo.attributes.color;
-      const UVA = paper && o.material && o.material.map === ATLAS ? geo.attributes.uv : null;
+      const UVA = paper && o.material && o.material.map === map ? geo.attributes.uv : null;
       _bm.multiplyMatrices(_bi, o.matrixWorld);
       _bn.getNormalMatrix(_bm);
       const mirrored = _bm.determinant() < 0;
@@ -3134,7 +3068,7 @@
           nrm.push(_bw.x, _bw.y, _bw.z);
           if (VC) col.push(Math.min(1, c.r * VC.getX(i)), Math.min(1, c.g * VC.getY(i)), Math.min(1, c.b * VC.getZ(i)));
           else col.push(c.r, c.g, c.b);
-          if (paper) { if (UVA) uvs.push(UVA.getX(i), UVA.getY(i)); else uvs.push(WHITE_U, WHITE_V); }
+          if (paper) { if (UVA) uvs.push(UVA.getX(i), UVA.getY(i)); else uvs.push(paper.u, paper.v); }
         }
       }
       if (geo !== src) geo.dispose();
@@ -3144,12 +3078,14 @@
     out.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     out.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
     out.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-    if (paper) { out.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2)); out.userData.paper = true; }
+    if (paper) { out.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2)); out.userData.paper = paper.material; }
     out.computeBoundingBox(); out.computeBoundingSphere();
     out._shared = true;
     return out;
   }
   const BAKED = new Map();
+  // how a body holds it (city/carryitems.js): what its builder said, else what its kind is known for, else its size
+  function holdOf(grp, geo) { const h = grp.userData.hold; return h || (CBZ.itemHold ? CBZ.itemHold(grp.userData.itemAsset, geo.boundingBox) : null); }
   function bakeKey(name, opts) {
     let k = String(name == null ? "" : name) + "|";
     if (opts) { try { k += JSON.stringify(opts); } catch (e) { k += "?"; } }
@@ -3166,7 +3102,7 @@
     const at = function (f) { const lod0 = LOD; LOD = lod; try { return f(); } finally { LOD = lod0; } };
     const grp = at(function () { return CBZ.itemAsset(name, null, opts); }); if (!grp) return; yield;
     const geo = BAKED.has(k) ? null : at(function () { return bakeGroup(grp); });
-    if (geo) BAKED.set(k, { geo: geo, kind: grp.userData.itemAsset, name: grp.userData.itemName });
+    if (geo) BAKED.set(k, { geo: geo, kind: grp.userData.itemAsset, name: grp.userData.itemName, hold: holdOf(grp, geo) });
   };
   CBZ.itemAssetBaked = function (key, name, row, opts) {
     const k = key || bakeKey(name, opts);
@@ -3178,13 +3114,14 @@
       try { grp = CBZ.itemAsset(name, row, opts); geo = grp ? bakeGroup(grp) : null; } finally { LOD = lod0; }
       if (!grp) return null;
       if (!geo) return null;
-      e = { geo: geo, kind: grp.userData.itemAsset, name: grp.userData.itemName };
+      e = { geo: geo, kind: grp.userData.itemAsset, name: grp.userData.itemName, hold: holdOf(grp, geo) };
       BAKED.set(k, e);
     }
-    const m = new THREE.Mesh(e.geo, e.geo.userData.paper ? atlasVcMat() : vcMat());
+    const m = new THREE.Mesh(e.geo, e.geo.userData.paper ? e.geo.userData.paper() : vcMat());
     m.castShadow = true; m.receiveShadow = true;
     m.userData.itemAsset = e.kind;
     m.userData.itemName = e.name;
+    m.userData.hold = e.hold;
     return m;
   };
   // for callers that author their own group (systems/resources.js's scrap pile)
@@ -3206,7 +3143,7 @@
   // except the NO_SCALE world furniture (a gun is the model every armed NPC
   // carries; a chest/case/duffel/safe is the same object on a shelf).
   const PICK_MIN = 0.06, PICK_MIN_K = 1.6, PICK_MAX = 1.05;
-  const NO_SCALE = { gun: 1, chest: 1, briefcase: 1, backpack: 1, moneybag: 1, banksack: 1, safe: 1, stashcase: 1 };
+  const NO_SCALE = { gun: 1, chest: 1, briefcase: 1, backpack: 1, moneybag: 1, banksack: 1, safe: 1, stashcase: 1, duffel: 1, fishrod: 1 };
   CBZ.itemAssetPickup = function (name, row, opts) {
     // everything but a gun is BAKED: one draw call, one shared geometry per
     // variant, however many of them are lying around. (A gun stays a live
@@ -3232,7 +3169,15 @@
     w.add(o);
     w.userData.itemAsset = o.userData.itemAsset;
     w.userData.itemName = o.userData.itemName;
+    w.userData.hold = o.userData.hold;
     return w;
+  };
+
+  // the workshop, for the files that build more kinds with it (city/carryitems.js)
+  CBZ.itemAssetKit = {
+    G: G, S: S, M: M, sg: sg, dk: dk, lt: lt, put: put, bx: bx, cy: cy, wg: wg, bd: bd, sh: sh, shl: shl, cn: cn, to: to, oc: oc, tb: tb, la: la, pw: pw,
+    gCyl: gCyl, gRRect: gRRect, gFlat: gFlat, gTorArc: gTorArc,
+    build: function (kind, make) { BUILD[kind] = make; },
   };
 
   // ============================================================

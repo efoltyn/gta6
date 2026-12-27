@@ -70,6 +70,16 @@ function nearestEnemy(m, range) {
    positions and yaw: the seeded replay stays identical. */
 const SPOT = { range: 0, fovHalf: 1.75, touch: 10, occlude: false };   // range set per call
 const _cand = [];
+/* A MAN EACH, while there are enough to go round: one that somebody of ours is already hitting is worth
+   a few steps more to one who is free. (Everybody took the nearest: two gangs fought in a single heap.) */
+const ONHIM = { t: -9, n: new Map(), step: 2.6 };
+function onHim() {
+  if (Math.abs(simT - ONHIM.t) > 0.25) {
+    ONHIM.t = simT; ONHIM.n.clear();
+    for (let i = 0; i < men.length; i++) { const q = men[i]; if (q.fists && !q.dead && !q.routed && q.tgt) ONHIM.n.set(q.tgt, (ONHIM.n.get(q.tgt) || 0) + 1); }
+  }
+  return ONHIM.n;
+}
 function pickTarget(m, range) {
   SPOT.range = range;
   const cx = Math.floor(m.pos.x / GRID_CELL), cz = Math.floor(m.pos.z / GRID_CELL);
@@ -98,6 +108,10 @@ function pickTarget(m, range) {
   // this side is hostile to him): pushed as (mark, d2) pairs like the rest
   if (HOST.targets && _cand.length < 24) HOST.targets(m, range, _cand, SPOT);
   if (!_cand.length) return null;
+  if (m.fists && !m.beast) {
+    const on = onHim();
+    for (let i = 0; i < _cand.length; i += 2) { const n = _cand[i].beast ? 0 : on.get(_cand[i]) || 0; if (n) { const d = Math.sqrt(_cand[i + 1]) + ONHIM.step * n; _cand[i + 1] = d * d; } }
+  }
   // nearest first, then the first four get asked whether they can be seen
   let bestO = null, bestD = 1e18;
   for (let i = 0; i < _cand.length; i += 2) if (_cand[i + 1] < bestD) { bestD = _cand[i + 1]; bestO = _cand[i]; }
@@ -113,7 +127,7 @@ function pickTarget(m, range) {
     if (!o) break;
     _cand[oi] = null;
     tries++;
-    if (eyeLos(m, o)) return o;
+    if (eyeLos(m, o)) { if (m.fists) ONHIM.n.set(o, (ONHIM.n.get(o) || 0) + 1); return o; }
   }
   return bestO;               // nobody visible: take the nearest and go to him
 }
@@ -489,13 +503,17 @@ const NAV = { cell: 4, x0: 0, z0: 0, w: 0, h: 0, block: null, on: false,
   dist: { red: null, blue: null }, at: { red: -9, blue: -9 }, solves: 0, blocked: 0 };
 /* The map is laid by the walls, each onto the squares it covers, and not by the squares: 25,600 of them
    asked the town one after the other what stood there, 28 ms of one step whenever the fighting had moved
-   on (2026-12-23). The same squares as blockedAt says. */
+   on (2026-12-23). The same squares as blockedAt says.
+   A WALL THINNER THAN A SQUARE shuts it too: each square keeps which eighths of its width and of its
+   depth something stands in, and with none of the eight left clear nobody walks across it. (Asked at
+   its middle alone, three walls in four fell between two squares: two men either side of a hangar
+   were both sent straight through it, for as long as the battle lasted.) */
 const _navCols = [];
 function navBuild(cx, cz, radius) {
   const C = NAV.cell;
   const w = Math.max(8, Math.ceil(radius * 2 / C));
   NAV.x0 = cx - radius; NAV.z0 = cz - radius; NAV.w = w; NAV.h = w;
-  const block = new Uint8Array(w * w);
+  const block = new Uint8Array(w * w), fx = new Uint8Array(w * w), fz = new Uint8Array(w * w), E = C / 8, G = 0.25;
   let blocked = 0;
   const H = HOST || CBZ.micro, cols = H.queryColliders(cx, cz, w * C / 2 + 2, _navCols), P = 0.55, X0 = NAV.x0, Z0 = NAV.z0;
   for (let c = 0; c < cols.length; c++) {
@@ -508,7 +526,26 @@ function navBuild(cx, cz, radius) {
       const k = iz * w + ix;
       if (!block[k] && H.colliderContains(b, X0 + (ix + 0.5) * C, Z0 + (iz + 0.5) * C, P)) { block[k] = 1; blocked++; }
     }
+    const a0 = Math.max(0, Math.floor((b.minX - G - X0) / C)), a1 = Math.min(w - 1, Math.floor((b.maxX + G - X0) / C));
+    const c0 = Math.max(0, Math.floor((b.minZ - G - Z0) / C)), c1 = Math.min(w - 1, Math.floor((b.maxZ + G - Z0) / C));
+    for (let iz = c0; iz <= c1; iz++) for (let ix = a0; ix <= a1; ix++) {
+      const k = iz * w + ix, qx = X0 + ix * C, qz = Z0 + iz * C;
+      if (block[k]) continue;
+      let u = 0, v = 0;
+      if (b.yaw) {
+        for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) if (H.colliderContains(b, qx + (i + 0.5) * E, qz + (j + 0.5) * E, G)) { u |= 1 << i; v |= 1 << j; }
+      } else {
+        for (let i = 0; i < 8; i++) {
+          const x = qx + (i + 0.5) * E, z = qz + (i + 0.5) * E;
+          if (x > b.minX - G && x < b.maxX + G) u |= 1 << i;
+          if (z > b.minZ - G && z < b.maxZ + G) v |= 1 << i;
+        }
+        if (!u || !v) continue;
+      }
+      fx[k] |= u; fz[k] |= v;
+    }
   }
+  for (let k = 0; k < block.length; k++) if (!block[k] && (fx[k] === 255 || fz[k] === 255)) { block[k] = 1; blocked++; }
   _navCols.length = 0;
   NAV.block = block; NAV.blocked = blocked;
   // NOTHING IN THE WAY MEANS NO FIELD. On open sand a gradient is a worse
@@ -550,12 +587,25 @@ function navSolve(team) {
    rather than one because a single-cell goal is 4 m away and makes a column
    walk in stair steps; three is far enough to read as a direction and near
    enough that the next think re-asks. */
+function navWalled(m, k) {
+  const x = NAV.x0 + ((k % NAV.w) + 0.5) * NAV.cell, z = NAV.z0 + (((k / NAV.w) | 0) + 0.5) * NAV.cell;
+  return HOST.segmentBlocked(m.pos.x, m.pos.y + 1.1, m.pos.z, x, HOST.groundAt(x, z) + 1.1, z);
+}
 function navStep(m, out) {
   if (!NAV.on) return false;
   const w = NAV.w, C = NAV.cell, d = NAV.dist[m.team];
   if (!d) return false;
   const ix = ((m.pos.x - NAV.x0) / C) | 0, iz = ((m.pos.z - NAV.z0) / C) | 0;
-  const k = CBZ.battleFlow.step(d, w, w, ix, iz, 3);
+  let k = -1;
+  if (ix < 1 || iz < 1 || ix >= w - 1 || iz >= w - 1) return false;
+  if (d[iz * w + ix] !== 65535) {
+    // (not so far ahead that the straight line to it cuts the corner)
+    for (let a = 3; a > 0; a--) { k = CBZ.battleFlow.step(d, w, w, ix, iz, a); if (k < 0 || a === 1 || !navWalled(m, k)) break; }
+  } else {
+    // against a wall, in the square it shuts: the best open one beside him, on his own side of it
+    let best = 65535;
+    for (let j = iz - 1; j <= iz + 1; j++) for (let i = ix - 1; i <= ix + 1; i++) { const q = j * w + i; if (d[q] < best && !navWalled(m, q)) { best = d[q]; k = q; } }
+  }
   if (k < 0) return false;
   out.set(NAV.x0 + ((k % w) + 0.5) * C, 0, NAV.z0 + (((k / w) | 0) + 0.5) * C);
   return true;
@@ -954,9 +1004,10 @@ function blastBodies(x, y, z, R, power, opts) {
     if (dh > 1e-3) { ux = dx / dh; uz = dz / dh; }
     else { const a = ((b.i || 0) * 37 % 360) * Math.PI / 180; ux = Math.cos(a); uz = Math.sin(a); }
     const dmg = BLAST_DMG * power * (0.55 / Z) * (0.55 / Z) * taper;
-    hurtMan(b, dmg, { by: by, byTeam: (by && by.team) || opts.team || null, cause: "bomb", fromX: x, fromZ: z,
+    hurtMan(b, dmg, { by: by, byTeam: (by && by.team) || opts.team || null, cause: "bomb", fromX: x, fromZ: z, fromY: y || 0, blastR: R,
       J: dv * kg, dvx: ux * dv * 0.9, dvz: uz * dv * 0.9, dvy: dv * 0.45 });
     if (!b.dead && dv > 0.3) addKnock(b, ux * dv * 0.9, uz * dv * 0.9, by, { vy: dv * 0.45 });
+    if (!b.dead && b.char && !b.beast && CBZ.blastMarks) { try { CBZ.blastMarks(b, { x: x, y: (y || 0) + 0.12, z: z, q: d * 6 / Math.max(3, R) }); } catch (e) { console.error("[gore]", e); } }
     n++;
   }
   // what is already lying there is kicked; what the ground throws up is

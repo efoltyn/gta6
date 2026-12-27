@@ -40,7 +40,7 @@ function step(dt) {
     p.pos.x += (x - p.pos.x) * k; p.pos.z += (z - p.pos.z) * k; if (d > 0.05) p.group.rotation.y = Math.atan2(x - p.pos.x, z - p.pos.z);
   }
   for (const p of C.cityPeds) if (!p.dead && p._cbzBag && !C.crewBags.tick(p, p._cbzBag, dt)) { p._cbzBag = null; p.state = "idle"; }
-  for (const u of C.updaters) if (u.order === 37.42 || u.order === 38.45 || u.order === 38.7 || u.order === 40.05 || u.order === 58.2 || u.order === 91.45 || u.order === 91.7) u.fn(dt);
+  for (const u of C.updaters) if (u.order === 37.42 || u.order === 38.45 || u.order === 38.7 || u.order === 40.05 || u.order === 58.2 || u.order === 91.45 || u.order === 91.5 || u.order === 91.7) u.fn(dt);
 }
 const DBG = process.argv.includes("-v");
 const out = [];
@@ -52,7 +52,7 @@ for (const [tier, amount, seen, shots] of [["branch", 640000, true, [null, 5.2, 
   for (const p of men) { p.v = W.v; p._cbzBag = { job: "seek", to: W.car, lot: W.lot }; }
   const sum = () => W.S.left + bags.list().reduce((n, b) => n + b.amount, 0) + C.moneyWork.held() + g.cash, what = tier + (seen ? "" : " unseen") + (shot ? " shot at " + shot : "");
   let t = 0, hit = null;
-  for (; t < 400 && (men.some(p => !p.dead && p._cbzBag) || C.verbs.works.length); t += 0.05) {
+  for (; t < 400 && (men.some(p => !p.dead && (p._cbzBag || p._cbzTaking)) || C.verbs.works.length); t += 0.05) {
     if (shot && !hit && t >= shot) { hit = men.find(p => p._cbzHeldBag || p._cbzTaking || C.verbs.workOf(p)) || men[0]; hit.dead = true; hit.hp = 0; }
     if (DBG) for (const p of men) { const J = C.verbs.workOf(p), k = [J && J.key, p._cbzBag && p._cbzBag.goal && p._cbzBag.goal.kind, p._cbzHeldBag && "bag"].join("/"); if (k !== p.k) { p.k = k; G.print(t.toFixed(2), men.indexOf(p), k, (p.pos.x - X).toFixed(2), p.pos.z.toFixed(2)); } }
     step(0.05);

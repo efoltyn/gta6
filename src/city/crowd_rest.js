@@ -219,7 +219,7 @@
       const r = H.h01(i, 5, 408), k = 0.85 + H.h01(i, 6, 409) * 0.3; let x, z, yaw = e.h[i], c = cl.idle, rate = k / c.period, vx = 0, vz = 0;
       if (s > 0) {
         const q = along(e, i, s), to = e.go[i], sp = (e.run ? RUN : WALK) * (0.85 + H.h01(i, 3, 407) * 0.35); x = q.x + e.ux[i]; z = q.z + e.uz[i]; vx = q.dx * to * sp; vz = q.dz * to * sp; yaw = Math.atan2(vx, vz);
-        c = sp > 2.6 ? cl.run : cl.walk; rate = c.radPerM ? sp * c.radPerM / 6.2832 : 1 / c.period;
+        c = sp > 2.6 ? cl.run : GP.walkOf(e.look[i]); rate = c.radPerM ? sp * c.radPerM / 6.2832 : 1 / c.period;
       } else {
         const d = Math.min(e.adv, e.dep[i]) - back; x = e.x[i] + e.fx * d + e.ux[i]; z = e.z[i] + e.fz * d + e.uz[i];
         let far = 0;
@@ -228,7 +228,7 @@
           if (far <= 0.05 && (x - B.x) * B.ux + (z - B.z) * B.uz > B.at - 22) yaw = Math.atan2(B.ux, B.uz) + (H.h01(i, 12, 415) - 0.5) * 0.5;      // (those near the line look across it)
           else if (far > 0.05) { const sp = WALK * (0.85 + H.h01(i, 3, 407) * 0.5); vx = -B.ux * sp; vz = -B.uz * sp; }
         } else if ((e.ux[i] || e.uz[i]) && Math.hypot(e.ux[i], e.uz[i]) > 0.05) { far = Math.hypot(e.ux[i], e.uz[i]); const sp = WALK * (0.85 + H.h01(i, 3, 407) * 0.5); vx = -e.ux[i] / far * sp; vz = -e.uz[i] / far * sp; }
-        if (far > 0.05) { yaw = Math.atan2(vx, vz); c = cl.walk; rate = Math.hypot(vx, vz) * c.radPerM / 6.2832; } else
+        if (far > 0.05) { yaw = Math.atan2(vx, vz); c = GP.walkOf(e.look[i]); rate = Math.hypot(vx, vz) * c.radPerM / 6.2832; } else
         if (r > 0.45 && r < 0.59 && m.slogans) { c = cl.sign; rate = k / c.period; } else if (r < e.heat * 0.72 * 0.45 || r > 0.59 && r < 0.59 + e.heat * 0.3) { c = cl.fist; rate = k / c.period; } else if (r > 1 - e.heat * 0.18) { c = cl.cheer; rate = k / c.period; } else { c = cl.stand[(H.h01(i, 7, 413) * cl.stand.length) | 0]; rate = k / c.period; }
       }
       const friend = e.partner[i];
@@ -281,7 +281,7 @@
         x += e.shiftX[i]; z += e.shiftZ[i];
         if (travel > 0.01) {
           e.react = true;
-          if (!s && c !== cl.sign) { c = cl.walk; rate = Math.min(1.7, travel / CUT) * c.radPerM / 6.2832; }
+          if (!s && c !== cl.sign) { c = GP.walkOf(e.look[i]); rate = Math.min(1.7, travel / CUT) * c.radPerM / 6.2832; }
         }
       }
       const li = Q.add(x, e.y[i], z, yaw, e.look[i], c.index, H.h01(i, 4, 412), rate, scale, vx, vz, e.gear[i], 0, i, 0, girth);

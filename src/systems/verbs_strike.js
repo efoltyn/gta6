@@ -198,6 +198,17 @@
     if (ts && ts.lunge.D > 0.03) pend += ts.lunge.D * (1 - ts.lunge.last) * (ts.lunge.dx * ux + ts.lunge.dz * uz);
     return pend;
   }
+  /* HOW FAR HIS HEAD IS OUT TOWARD YOU, metres past where a man in his stance
+     carries it: doubled over or covering up it is half a metre nearer than
+     his feet are. Negative: he is standing square, or leaning away. */
+  function leanTo(tch, tp, from) {
+    if (!tch || !tch.head) return 0;
+    const dx = from.x - tp.x, dz = from.z - tp.z, d = Math.hypot(dx, dz) || 1;
+    tch.head.getWorldPosition(_ln);
+    return Math.max(-0.20, Math.min(0.55, ((_ln.x - tp.x) * dx + (_ln.z - tp.z) * dz) / d - 0.13 * (scaleOf(tch) / 0.7)));
+  }
+  const _ln = new THREE.Vector3();
+  V.leanTo = function (t, from) { const B = bod(t); return B && B.ch && B.pos ? leanTo(B.ch, B.pos, from) : 0; };
   const _pk0 = { Ba: null, kind: null, att: null };
   const ZONE_MUL = { jaw: 1.3, head: 1.0, liver: 1.25, body: 0.8, legs: 0.6 };
   const FIST_R = 0.05;                      // m: the striking surface (knuckles, elbow point, shin)
@@ -221,6 +232,9 @@
     katana:  { len: 0.92, force: 1.50, r: 0.035, blade: true, sever: true },
     rifle:   { len: 0.30, force: 1.4, r: 0.06 },
   };
+  // a short blade: something to put in a man, not to swing at him
+  function isShiv(w) { return !!w && (w.kind === "knife" || w.kind === "shank" || (!!w.blade && !WEAPON[w.kind])); }
+  V.isShiv = isShiv;
   function weaponRow(w) {
     if (!w) return null;
     const row = WEAPON[w.kind] || null;
@@ -378,7 +392,7 @@
     opts = opts || EMPTY;
     const MP = MPf();
     let kind = kindOf(opts.kind || "jab");
-    if (kind === "shove" && typeof V.shove === "function" && tgt) return V.shove(att, tgt, opts);
+    if (kind === "shove" && !opts.light && typeof V.shove === "function" && tgt) return V.shove(att, tgt, opts);      // (light: both hands in his chest and out again, no hold)
     const Ba = bod(att);
     if (!Ba || !MP || Ba.dead() || Ba.down()) return null;
     const ch = Ba.ch;
@@ -410,7 +424,7 @@
       if (tp0 && want0 > 0) {
         const dx0 = tp0.x - ap0.x, dz0 = tp0.z - ap0.z, d0 = Math.hypot(dx0, dz0) || 1e-4;
         // (measured to where he will be: see closing)
-        const back = want0 - (d0 + closing(aim0, dx0 / d0, dz0 / d0));
+        const back = want0 - (d0 + closing(aim0, dx0 / d0, dz0 / d0) - (long || !Bt0 || !Bt0.pos ? 0 : Math.max(0, leanTo(Bt0.ch, Bt0.pos, ap0))));
         if (back > (long ? 0.08 : 0)) {
           const cap = long ? 0.55 : 0.30, y0 = (ap0.y || 0) + 0.6, far = Math.min(back, cap) + 0.4;
           const shut = walled(ap0.x, y0, ap0.z, ap0.x - dx0 / d0 * far, y0, ap0.z - dz0 / d0 * far);
@@ -426,9 +440,12 @@
     S.heavy = !!opts.heavy; S.weapon = opts.weapon || null; S.opts = opts;
     S.wrow = weaponRow(S.weapon);
     S.level = MP.levelOf(kind);
-    S.arm = opts.arm || (ch ? (kick ? MP.legFor(ch, kind) : MP.armFor(ch, kind)) : "r");
+    // (what is held is in the right hand, whichever way round he stands)
+    S.arm = opts.arm || (ch ? (kick ? MP.legFor(ch, kind) : S.weapon ? "r" : MP.armFor(ch, kind)) : "r");
     const gas = ch ? clamp01(ch.winded || 0) : 0;
-    S.dur = MP.durOf(kind, S.heavy) * (1 + 0.25 * gas) * (opts.speed ? 1 / opts.speed : 1);
+    // (no two alike: a tenth faster or slower, by the count of what he has thrown)
+    const vary = Math.sin(((ch && ch._mSwingN) || 0) * 2.399 + ((ch && ch.phase) || 0) * 5.1);
+    S.dur = MP.durOf(kind, S.heavy) * (1 + 0.25 * gas + 0.09 * vary) * (opts.speed ? 1 / opts.speed : 1);
     S.power = clamp01((opts.power != null ? opts.power : (POWER[kind] || 0.6) + (S.heavy ? 0.18 : 0)) * (1 - 0.35 * gas));
     S.t = 0; S.p = 0; S.landed = false; S.whiffed = false; S.aimLocked = false; S.hasAim = false; S.beat = false;
     S.lastPT = -1; S.stall = 0; S.walled = false; S.turn = 0; S.faceYaw = null; S.pvOk = false; S._hd = 0; S._hOn = false;
@@ -459,7 +476,8 @@
         ch.punchKind = kind; ch.punchArm = S.arm; ch.punchDur = S.dur; ch.punchT = S.dur;
         ch.punchLandP = -1; ch.punchAim = null; ch.punchLevel = S.level;
       }
-      if (typeof ch.setHandPose === "function" && !kick) ch.setHandPose(kind === "shove" ? "both" : S.arm, kind === "shove" ? "open" : "fist");
+      if (typeof ch.setHandPose === "function" && !kick) ch.setHandPose(kind === "shove" ? "both" : S.arm, kind === "shove" ? "open" : S.weapon ? "grip" : "fist");
+      if (!kick) { ch.knifeOut = isShiv(S.weapon) ? 1 : 0; ch.armedR = S.weapon ? 1 : 0; }
     }
     // ---- square up, and step in if he is out of reach ----
     const T = S.aimT;
@@ -489,9 +507,7 @@
           let chin = 0;
           const tch0 = Bt.ch;
           if (tch0 && tch0.parts && S.level !== "legs" && !kick) {   // (a kick goes to the body: his chin is not its range)
-            const Z = zonesOf(tch0);
-            const fwd = -((Z.jaw.c.x - tp.x) * dx + (Z.jaw.c.z - tp.z) * dz) / d;
-            chin = Math.max(0, 0.20 * (scaleOf(tch0) / 0.7) - fwd);
+            chin = -leanTo(tch0, tp, ap);
           }
           /* A KICK IS THROWN OFF A FOOT THAT IS ON THE FLOOR. The step and
              the kick used to start on the same frame: the standing foot was
@@ -620,6 +636,7 @@
     const F = forceOf(S, c, Bt, dx, dz);
     res.force = F;
     const tc = condOf(c);
+    if (Bt.ch) Bt.ch._mCond = tc;                                 // (his rig shows it: meleeposes.js ROCKED)
     if (blocked) {
       // THE GUARD: raised in the last beat before the blow it is a PARRY (the
       // blow is turned aside and the thrower is left open); held, it takes it
@@ -659,12 +676,13 @@
     else if (o.onLand) o.onLand(res);
     applyReaction(S, c, Bt);
   }
+  V.landOn = resolveOn;
   function applyReaction(S, c, Bt) {
     if (!S.Ba || !Bt) return;   // the strike was torn down in onLand (attacker gone mid-swing)
     const res = S.res, tch = Bt.ch;
     const bothP = S.Ba.isPlayer || Bt.isPlayer;
-    const stop = res.blocked ? 0.035 : 0.045 + 0.065 * res.power;
-    V.hitstop(S.att, c, stop, bothP);
+    const stop = res.blocked ? 0.035 : 0.045 + 0.065 * res.power, hold = !!S.opts.hold;      // (hold: he has him by the collar, and goes on: systems/wrestle.js V.knife)
+    if (!hold) V.hitstop(S.att, c, stop, bothP);
     if (bothP && CBZ.shake) CBZ.shake(res.blocked ? 0.15 : 0.16 + 0.42 * res.power);
     if (S.Ba.isPlayer && CBZ.fpsPunchLanded) CBZ.fpsPunchLanded(S.kind, S.heavy || res.power > 0.8);
     const r = res.reaction;
@@ -696,7 +714,7 @@
     } else {
       // a liver shot he takes standing folds him like any body shot; only
       // the one that drops him is the liver reaction
-      V.react(c, { zone: res.zone === "liver" && r !== "liver" ? "body" : res.zone, kind: S.kind, arm: S.arm, dir: res.dir, power: res.power, stagger: res.stagger || r === "stagger", reaction: r, legSide: _legSide, mass: mass, heavy: S.heavy });
+      V.react(c, { zone: res.zone === "liver" && r !== "liver" ? "body" : res.zone, kind: S.kind, arm: S.arm, dir: res.dir, power: res.power, stagger: res.stagger || r === "stagger", reaction: r, legSide: _legSide, mass: mass, heavy: S.heavy, still: hold });
     }
     if (!res.blocked) {
       // the ledger (island modes) and the blade
@@ -709,7 +727,9 @@
       if (S.weapon && S.weapon.blade && CBZ.bodyWound) {
         // at the point the blade went in (no fromX: that bias drags a real
         // contact point 45 cm toward the attacker and scatters it)
-        try { CBZ.bodyWound(c, res.point, { melee: "blade", cal: 0.7, dir: { x: res.dir.x, y: 0, z: res.dir.z } }); } catch (e) { /* wounds off */ }
+        const trunk = res.zone === "body" || res.zone === "liver" || res.zone === "chest" ? trunkAt(tch, res.point) : null;
+        if (trunk) noteHole(tch, "torso", res.point);
+        try { CBZ.bodyWound(c, res.point, { melee: "blade", cal: 0.7, part: trunk, dir: { x: res.dir.x, y: 0, z: res.dir.z } }); } catch (e) { /* wounds off */ }
       }
       // the blood a landed blow throws (gore.js goreBlow: what was already
       // wet on him there, and off the fist or blade that swung)
@@ -719,6 +739,20 @@
       if (his) finish(his, true);
       if (tch && (r !== "block")) { tch.punchT = 0; tch.kickT = 0; }
     }
+  }
+  // which mesh of his trunk a point is on (bent double, his thighs are nearer to it than his belly)
+  const _ta = new THREE.Vector3();
+  function trunkAt(ch, P) {
+    const S = ch && ch.skinSlots, L = S && S.torso;
+    let best = null, bd = 1e9;
+    for (let i = L ? L.length : -1; i >= 0; i--) {
+      const m = i < L.length ? L[i] : S.pelvis && S.pelvis[0];
+      if (!m || !m.isMesh || !m.geometry || m.visible === false) continue;
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      const d = m.geometry.boundingBox.distanceToPoint(m.worldToLocal(_ta.copy(P)));
+      if (d < bd) { bd = d; best = m; }
+    }
+    return best;
   }
   /* ============================================================
      CONDITION — what the fight has done to a body so far, and what a blow
@@ -863,7 +897,24 @@
     const Bt = T ? bod(T) : null;
     res.target = T || null;
     res.slipped = !!(Bt && Bt.ch && Bt.ch.dodgeT > 0);
+    offBalance(S);
     if (S.opts.onWhiff) S.opts.onWhiff(res);
+  }
+  /* A BIG ONE THAT MEETS NOTHING TAKES HIM WITH IT: past where the man was, onto
+     the far foot, wide open until he has his feet under him again. A jab costs
+     nothing; what the other man did about it (slipped it) costs a little more. */
+  const WILD = { cross: 0.7, hook: 0.85, overhand: 1, upper: 0.55, bodyStraight: 0.55, body: 0.7, bat: 1, butt: 0.7, slash: 0.4, elbow: 0.45 };
+  function offBalance(S) {
+    const ch = S.Ba && S.Ba.ch, wild = WILD[S.kind];
+    if (!ch || !wild || S.kick || S.level === "ground" || S.opts.lunge === false) return;
+    const gas = clamp01(ch.winded || 0), k = Math.min(1.25, wild * (0.7 + 0.35 * gas) * (S.heavy ? 1.2 : 1) * (S.res.slipped ? 1.15 : 0.9));
+    const ob = ch.offBal || (ch.offBal = { on: false, t: 0, dur: 0.6, k: 0, side: 1 });
+    ob.on = true; ob.t = 0; ob.dur = 0.42 + 0.30 * k; ob.k = k; ob.side = S.arm === "l" ? 1 : -1;
+    const oc = condOf(S.att);
+    oc.openT = Math.max(oc.openT, 0.22 + 0.25 * k);
+    if (k < 0.5 || (ch.footStep && ch.footStep.on)) return;
+    const yaw = S.Ba.yaw(), side = ob.side * 0.45, dx = Math.sin(yaw) - Math.cos(yaw) * side, dz = Math.cos(yaw) + Math.sin(yaw) * side;
+    stepAlong(S.att, S.Ba, ch, dx, dz, 0.10 + 0.16 * k, 0.36);
   }
 
   /* ============================================================
@@ -877,13 +928,14 @@
   function update(dt) {
     frameN++;
     clock += dt;
-    if (!conds.length && !shotQ.length && !live.length && !moves.length && !falls.length && !reels.length && !mounts.length) return;
+    if (!conds.length && !shotQ.length && !live.length && !moves.length && !falls.length && !reels.length && !mounts.length && !sways.length) return;
     decayConds(dt);
     const MP = MPf();
     if (!MP) return;
     for (let i = 0; i < shotQ.length; i++) resolveShot(shotQ[i], MP);
     shotQ.length = 0;
     stepReels();
+    if (sways.length) stepSways(dt);
     stepMounts(dt);
     for (let i = live.length - 1; i >= 0; i--) {
       const S = live[i];
@@ -1016,7 +1068,7 @@
       if (tch && (!Bt.dead() || S.level === "floor")) {
         if (!S.aimLocked) {
           const Z = zonesOf(tch);
-          aimPoint(Z, S.level, S.kind, S.arm, Ba.pos, S.aim);
+          if (S.opts.aimV) S.aim.copy(S.opts.aimV); else aimPoint(Z, S.level, S.kind, S.arm, Ba.pos, S.aim);
           // an untrained hand does not go exactly where it was sent
           if (S.ex || S.ey) {
             const lx = S.aim.x - Ba.pos.x, lz = S.aim.z - Ba.pos.z, ll = Math.hypot(lx, lz) || 1;
@@ -1024,7 +1076,7 @@
           }
           S.hasAim = true;
           // a punch commits when it launches: whatever the head does after this, the fist goes where it was
-          if (p >= (S.kick ? 0.20 : 0.12)) S.aimLocked = true;
+          if (p >= (S.kick ? 0.20 : 0.12) && !S.opts.aimV) S.aimLocked = true;
         }
         if (S.kick) ch.kickAim = S.kind === "knee" ? null : S.aim; else ch.punchAim = S.aim;
       }
@@ -1226,6 +1278,13 @@
     ch.blockT = Math.max(ch.blockT || 0, dur == null ? 0.5 : dur);
     return true;
   };
+  // covered up: the forearms round the skull, bent double (a guard that is past guarding)
+  V.cover = function (a, dur) {
+    const B = bod(a), ch = B && B.ch;
+    if (!ch || B.down()) return false;
+    ch.coverT = Math.max(ch.coverT || 0, dur == null ? 0.8 : dur);
+    return V.block(a, ch.coverT, true);
+  };
   V.slip = function (a, dir, kind) {
     const B = bod(a), ch = B && B.ch;
     if (!ch || B.down()) return false;
@@ -1319,8 +1378,10 @@
      with it, match after match (tools/probes/disaster-leak.mjs: falls[49],
      moves[95] by the seventh match). */
   function gone(ch) { const g = ch && ch.group; return !g || !g.parent; }
+  // (behind his gun on one knee, or flat: nobody is knocked along on that)
+  function onKnee(ch) { return !!ch && (ch._sKn > 0.3 || ch._proneB > 0.4); }
   function reel(a, B, ch, dx, dz, n, D, dur) {
-    if (!(n > 0) || !B || !B.pos) return;
+    if (!(n > 0) || !B || !B.pos || onKnee(ch)) return;
     const l = Math.hypot(dx, dz) || 1;
     dx /= l; dz /= l;
     for (let i = 0; i < reels.length; i++) {
@@ -1369,7 +1430,8 @@
     const yaw = B.yaw(), c = Math.cos(yaw), s = Math.sin(yaw);
     const dx = dir ? dir.x : -Math.sin(yaw), dz = dir ? dir.z : -Math.cos(yaw);
     hr.lx = dx * c - dz * s; hr.lz = dx * s + dz * c;
-    hr.t = 0; hr.on = true; hr.amt = 0.5 + 0.7 * power;
+    const was = hr.on ? hr.kind : null, wasT = hr.t;
+    hr.t = 0; hr.on = true; hr.amt = (0.5 + 0.7 * power) * (o.still ? 0.4 : 1);
     const k = kindOf(o.kind);
     if (o.reaction === "stagger" && zone !== "head" && zone !== "jaw") { hr.kind = "stagger"; hr.dur = 0.7; }
     else if (zone === "jaw" || zone === "head") {
@@ -1382,6 +1444,13 @@
     else if (zone === "legs") { hr.kind = "buckle"; hr.dur = 0.7; hr.side = o.legSide === "R" ? "R" : "L"; }
     else { hr.kind = "stagger"; hr.dur = 0.7; }
     hr.shot = false; hr.tw = 0;
+    if (was === "fold" && hr.kind === "fold") hr.t = Math.min(wasT, 0.06);      // (already bent over the last one: he does not stand up to be bent again)
+    if (o.still) return true;
+    // he holds it after, if his hands are not up for a fight
+    if (!ch.fightStance && !(ch._mHold > 0) && power > 0.3 && (hr.kind === "snap" || hr.kind === "fold")) {
+      ch.clutchZ = hr.kind === "snap" ? "face" : zone === "body" && Math.abs(hr.lx) > 0.5 ? (hr.lx > 0 ? "r" : "l") : "gut";
+      ch.clutchS = hr.lx > 0 ? -1 : 1; ch.clutchT = 0.9 + 1.5 * power; ch.clutchW = 0;
+    }
     // a real step to catch the weight: the foot on the side it is thrown to.
     // The heavier the man behind the blow, the further it carries; a heavy
     // shot that staggers him keeps him going for a second step.
@@ -1447,10 +1516,12 @@
     const variant = o.variant || (lz > 0.35 ? "face" : "back");
     const bl = variant === "back" && !o.variant && MP.blowFall ? MP.blowFall(ch) : null;
     const side = o.side || (bl ? bl.side : lx >= 0 ? 1 : -1);
-    MP.startFall(ch, { variant, side, ko: o.ko !== false, dur, style: bl ? bl.style : "" });
+    const knee = ch.fall && ch.fall.on && (ch.fall.phase === "getup" || ch.fall.variant === "kneel" || ch.fall.variant === "liver");
+    const style = bl ? bl.style : knee && variant === "back" ? "tip" : "";
+    MP.startFall(ch, { variant, side, ko: o.ko !== false, dur, style });
     if (CBZ.bodyFall && CBZ.bodyFall.mindStep) CBZ.bodyFall.mindStep(B.isPlayer ? CBZ.player : t, ch, dx * 0.6, dz * 0.6);      // (on a stair he does not lie on the air)
     dropReel(t);
-    const times = MP.fallTimes(variant, bl ? bl.style : "");
+    const times = MP.fallTimes(variant, style);
     // noKo: a mode whose brain reads a.ko as something else (gun game: a KO
     // is a kill; warlord and survival have no ko brain) — the rig's own fall
     // clock holds him down instead
@@ -1600,6 +1671,7 @@
     // the caller's blood reads this back (o is the caller's own record)
     if (o !== EMPTY && typeof o === "object") o.exit = V.roundExits({ cal: o.cal, wkey: o.wkey, pellets: o.share > 0 && o.share < 1 ? 2 : 1, head: o.head, zone, dist: o.dist, spent: o.spent });
     const R = shotRec(ch);
+    if (zone !== "head") noteHole(ch, zone, o.point);
     R.e += e; R.dx += dx * e; R.dz += dz * e; R[zone] += e;
     // the twist it puts in the trunk: (r x F).y in his frame, r = the hit
     // point off his centre line, F = the round's push
@@ -1613,6 +1685,58 @@
     if (!R.queued) { R.queued = true; R.a = t; R.B = B; shotQ.push(R); }
     return true;
   };
+  /* WHERE IT WENT IN, in the frame of the part it is in (rig units): his hands go there
+     (entities/meleeposes.js ch.hole). Nobody knows the point: somewhere on the front of him. */
+  const _nh = new THREE.Vector3();
+  function noteHole(ch, zone, P) {
+    const H = ch.hole || (ch.hole = { arm: 0, leg: 0, low: false, x: 0, y: 0, z: 0, nx: 0, n: 0 }), D = MPf().dims(ch);
+    H.n++; H.low = false; H.x = 0;
+    H.arm = zone === "armL" ? 1 : zone === "armR" ? -1 : 0;
+    H.leg = zone === "legL" ? 1 : zone === "legR" ? -1 : 0;
+    const part = H.arm ? (H.arm > 0 ? ch.parts.la : ch.parts.ra) : H.leg ? (H.leg > 0 ? ch.parts.rl : ch.parts.ll) : ch.body, known = !!P && P.x === P.x && P.x != null, lim = (v, a, b) => v < a ? a : v > b ? b : v;
+    if (known) { part.updateWorldMatrix(true, false); part.worldToLocal(_nh.set(P.x, P.y, P.z)); }
+    if (H.arm) {
+      const lo = part.userData && part.userData.low;
+      H.low = known && !!lo && _nh.y < -D.l1;
+      if (H.low) { lo.updateWorldMatrix(true, false); lo.worldToLocal(_nh.set(P.x, P.y, P.z)); H.y = lim(_nh.y, D.fy * 0.8, -0.05); }
+      else H.y = known ? lim(_nh.y, -D.l1 * 0.85, -0.12) : -D.l1 * 0.6;
+    } else if (H.leg) {
+      H.low = known && _nh.y < -D.g1 * 1.05;
+      H.y = known ? lim(_nh.y, -D.g1 * 0.72, -D.g1 * 0.34) : -D.g1 * 0.55;
+    } else {
+      H.x = known ? lim(_nh.x, -D.torsoW * 0.46, D.torsoW * 0.46) : (H.n * 7 % 5 - 2) * 0.05;
+      H.y = known ? lim(_nh.y, D.hipY + 0.04, D.shY - 0.06) : D.hipY + 0.20 + (H.n * 3 % 4) * 0.12;
+      // (how far out his front is there, in whatever he has on, and which way it faces)
+      const f = CBZ.charArmTo && CBZ.charArmTo.bodyFront, z = f ? f(ch, H.x, H.y) : null, l = f ? f(ch, H.x - 0.07, H.y) : null, r = f ? f(ch, H.x + 0.07, H.y) : null;
+      H.z = z != null ? z : D.torsoD * 0.5;
+      H.nx = l != null && r != null ? lim((l - r) / 0.14, -1.2, 1.2) : 0;
+    }
+  }
+  V.noteHole = function (t, zone, P) { const B = bod(t); if (B && B.ch && MPf()) noteHole(B.ch, zone, P); };
+  // he holds it (s), and for that long his feet are not sure of the floor (dx dz: the way it drove him)
+  function holdsIt(t, B, ch, z, secs, w, dx, dz) {
+    ch.clutchZ = z; ch.clutchT = Math.max(ch.clutchT || 0, secs); ch.clutchW = w;
+    if (B.isPlayer) return;
+    for (let i = 0; i < sways.length; i++) if (sways[i].a === t) { sways[i].on = Math.max(sways[i].on, secs); sways[i].dx = dx; sways[i].dz = dz; return; }
+    if (sways.length < 24) sways.push({ a: t, B, ch, on: secs, next: 0.75 + 0.4 * swayRand(ch), n: 0, dx, dz });
+  }
+  function lxOf(B, dx, dz) { const y = B.yaw(); return dx * Math.cos(y) - dz * Math.sin(y); }
+  const sways = [];
+  function swayRand(ch) { const x = Math.sin((ch.phase || 0) * 12.9898 + (ch.hole ? ch.hole.n : 0) * 4.1 + clock * 7.7) * 43758.5453; return x - Math.floor(x); }
+  function stepSways(dt) {
+    for (let i = sways.length - 1; i >= 0; i--) {
+      const w = sways[i], ch = w.ch;
+      w.on -= dt; w.next -= dt;
+      if (w.on <= 0 || gone(ch) || w.B.dead() || w.B.down()) { sways.splice(i, 1); continue; }
+      if (w.next > 0 || onKnee(ch)) continue;
+      const r = swayRand(ch), q = swayRand(w), G = ch._gv;
+      w.next = 0.55 + 0.75 * r; w.n++;
+      if ((ch.footStep && ch.footStep.on) || ch.punchT > 0 || ch.kickT > 0 || (ch._abSpd || 0) > 0.3 || (G && Math.hypot(G.vx || 0, G.vz || 0) > 0.4) || (V.holdOf && V.holdOf(w.a)) || strikeOf(w.a)) continue;
+      // on the way it drove him, and now and then one forward to catch it
+      const a = Math.atan2(w.dx, w.dz) + (q - 0.5) * 0.5, l = q > 0.78 ? -0.08 : 0.10 + 0.14 * r;
+      stepAlong(w.a, w.B, ch, Math.sin(a) * Math.sign(l), Math.cos(a) * Math.sign(l), Math.abs(l), 0.30);
+    }
+  }
   // the reaction on the rig: a bigger hit takes it over, a smaller one feeds
   // it, the same kind again holds it at its peak and grows it
   function shotReact(ch, B, kind, px, pz, amt, dur, side, tw) {
@@ -1697,10 +1821,11 @@
       if (zone === "head") shotReact(ch, B, "snap", dx, dz, 0.6 + 0.5 * k, 0.5 + 0.2 * Math.min(1, k), null, 0);
       else if (zone === "armL" || zone === "armR") shotReact(ch, B, "arm", dx, dz, 0.6 + 0.4 * k, 0.9 + 0.3 * k, zone === "armL" ? "L" : "R", tw);
       else if (legHit) shotReact(ch, B, "buckle", dx, dz, 0.6 + 0.4 * k, 0.5 + 0.25 * k, zone === "legL" ? "L" : "R", 0);
-      else shotReact(ch, B, "fold", dx, dz, 0.35 + 0.4 * k, 0.5 + 0.3 * k, null, tw);
+      else shotReact(ch, B, "shot", dx, dz, 0.35 + 0.4 * k, 0.5 + 0.3 * k, null, tw);
+      if (!legHit && zone !== "head") holdsIt(t, B, ch, "hole", 0.7 + 0.5 * k, 0.6, dx, dz);
       return;
     }
-    if (R.load >= SHOT_KD || (legHit && (E >= SHOT_LEG_DOWN || mv > 0.5))) {
+    if (R.load >= SHOT_KD || (legHit && (E >= SHOT_LEG_DOWN || mv > 0.5)) || (E >= 1.1 && ch._sKn > 0.3)) {
       R.load = 0;
       V.knockdown(t, { dir: { x: px, z: pz }, power: Math.min(1, 0.45 + 0.3 * E), ko: false, dur: 1.2, noKo });
       return;
@@ -1713,9 +1838,11 @@
     if (zone === "head") {
       shotReact(ch, B, "snap", dx, dz, 0.6 + 0.5 * k, 0.55 + 0.2 * Math.min(1, k), null, 0);
       if (E > 1) reel(t, B, ch, px, pz, 1, 0.12 + 0.08 * k, 0.28);
+      ch.clutchS = lxOf(B, dx, dz) > 0 ? -1 : 1; holdsIt(t, B, ch, "face", 1.2 + k, 0.8, dx, dz);
     } else if (zone === "armL" || zone === "armR") {
       shotReact(ch, B, "arm", dx, dz, 0.6 + 0.4 * k, 0.9 + 0.35 * k, zone === "armL" ? "L" : "R", tw);
       reel(t, B, ch, px, pz, 1, 0.08 + 0.08 * k, 0.26);
+      holdsIt(t, B, ch, "hole", 3 + 2.5 * k, 0.9, dx, dz);
       // the gun hand: the city's own drop (the pickup a cuffed man's gun becomes)
       if (zone === "armR" && t.armed && t.weapon && t.kind !== "cop" && CBZ.cityDropWeapon &&
           CBZ.game && CBZ.game.mode === "city" && Math.random() < Math.min(0.85, 0.3 + 0.35 * E)) {
@@ -1730,12 +1857,14 @@
       // hit at a run: he pitches forward along it and stumbles on
       shotReact(ch, B, "stagger", px, pz, 0.6 + 0.4 * k, 0.45 + 0.2 * k, null, tw);
       reel(t, B, ch, px, pz, 1, 0.22 + 0.12 * k, 0.26);
+      holdsIt(t, B, ch, "hole", 2 + 2 * k, 0.9, dx, dz);
     } else {
-      // the torso: folds over it and reels back along the line, 1-3 steps;
-      // the fold lasts as long as the round was big
-      shotReact(ch, B, "fold", dx, dz, 0.35 + 0.4 * k, 0.55 + 0.35 * Math.min(1.2, k), null, tw);
+      // the torso: jerks, curls over it and reels back along the line, 1-3 steps;
+      // it lasts as long as the round was big, and then he is holding it
+      shotReact(ch, B, "shot", dx, dz, 0.45 + 0.45 * k, 0.75 + 0.45 * Math.min(1.2, k), null, tw);
       const n = E < 0.9 ? 1 : E < 1.45 ? 2 : 3;
       reel(t, B, ch, dx, dz, n, Math.min(0.38, 0.14 + 0.12 * E), 0.28);
+      holdsIt(t, B, ch, "hole", 2.4 + 2.6 * k, 0.9, dx, dz);
     }
   }
 
@@ -1940,6 +2069,14 @@
     _fkM.t = null;
     // a body with nothing holding it up is moved by it
     const tch = Bt.ch, f = tch && tch.fall;
+    if (f && f.on && !f.ko && !Bt.dead() && S.res) {
+      if (f.variant === "kneel" || f.variant === "liver" || f.phase === "getup") V.knockdown(tgt, { variant: "back", dir: S.res.dir, ko: false, power: 0.6, travel: 0.35, dur: 1.2 });      // off his knee, or half way up, and over
+      else {
+        const yaw = Bt.yaw(), lx = S.res.dir.x * Math.cos(yaw) - S.res.dir.z * Math.sin(yaw);
+        if (MP.curl) MP.curl(tch, 1.5, lx >= 0 ? -1 : 1);                                        // (he turns his front from the boot and draws his knees up)
+        if (!Bt.isPlayer && tgt.ko > 0 && CBZ.melee && CBZ.melee.attackersOn(tgt) > 2) tgt.ko = Math.max(tgt.ko, MP.fallTimes(f.variant).getup + 0.8);
+      }
+    }
     if (f && f.on && f.ko && MP.limpKick && S.res) {
       const yaw = Bt.yaw(), lx = S.res.dir.x * Math.cos(yaw) - S.res.dir.z * Math.sin(yaw);
       MP.limpKick(tch, "core", lx >= 0 ? 1 : -1, 0.5 + 0.6 * S.res.power, S.kind === "stomp" ? 0 : 0.6, 0);

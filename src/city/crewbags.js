@@ -21,8 +21,7 @@
      fill  the bag he is filling, out  he is on his way out with it} */
 (function () {
   "use strict";
-  const CBZ = window.CBZ = window.CBZ || {}, THREE = window.THREE;
-  if (!THREE) return;
+  const CBZ = window.CBZ = window.CBZ || {};
   const CB = CBZ.crewBags = CBZ.crewBags || {};
   const TALLY = CB.tally = { carried: 0, stowed: 0, fell: 0 };
   const hyp = function (ax, az, bx, bz) { return Math.hypot(ax - bx, az - bz); };
@@ -236,7 +235,6 @@
     if (!J) { let_go(p); B().free(bag); CBZ.vehicleHoldPut(hold, bag); stowed(p, job); }
     return true;
   }
-  const UP = new THREE.Vector3(0, 1, 0);
   function stowed(p, job) {
     TALLY.stowed++;
     job.out = job.leave ? true : false; job.goal = null;
@@ -267,20 +265,19 @@
     bag._cbzBy = p; p._cbzTaking = bag;
     const clear = function () { if (p._cbzTaking === bag) p._cbzTaking = null; };
     const leave = function () { clear(); if (bag._cbzBy === p) bag._cbzBy = null; bag.carried = false; };
-    const up = function (cut) {
+    const up = function () {
       clear();
       if (bag.dead) return;
-      if (cut || p.dead) { TALLY.fell++; C.fall(bag, 0, 0, 0); return; }
-      if (!C.hang(bag, p.char)) bag.mesh.visible = false;                // (nobody is drawing him)
+      if (p.dead) { TALLY.fell++; C.fall(bag, 0, 0, 0); return; }
+      if (!CBZ.carry.who(bag.mesh) && !C.mount(bag, p.char)) bag.mesh.visible = false;                // (nobody is drawing him)
       p._cbzHeldBag = bag; if (on.indexOf(p) < 0) on.push(p);
       TALLY.carried++;
     };
     const lift = function () {
       if (bag.dead || p.dead) { leave(); return; }
       bag.carried = true; bag.held = true; bag.air = false;
-      if (MW && MW.heave && MW.heave(p, bag, { mount: function (m) { return C.hang(bag, p.char) ? m.parent : null; }, up: up, lost: leave })) return;
-      if (CBZ.verbs && CBZ.verbs.pickup && CBZ.verbs.pickup(p, bag.mesh, { pose: "grip", keep: true, onDone: function () { up(null); } })) return;
-      up(null);
+      if (p.char && CBZ.verbs && CBZ.verbs.pickup) CBZ.verbs.pickup(p, bag.mesh, { carry: C.hold(bag, p.char), onDone: up });
+      else up();
     };
     if (bag.open && MW && MW.shut) MW.shut(p, bag, function (b, cut) { if (cut || b.dead) leave(); else lift(); });
     else lift();
@@ -288,19 +285,16 @@
   };
   // it is no longer on him, wherever it is now
   function let_go(p) {
-    const bag = p._cbzHeldBag, m = bag && bag.mesh, at = m && m.parent;
     p._cbzHeldBag = null;
     const i = on.indexOf(p); if (i >= 0) on.splice(i, 1);
-    if (m) { B().off(bag); if (at) at.add(m); }            // (his pose and his arms are his own again; the bag is where it was)
   }
   // down beside him, by hand
   function down(p, bag) {
-    const at = B().spot(p.pos.x, p.pos.y || 0, p.pos.z, p.group ? p.group.rotation.y : 0), rot = at.yaw + 1.45, size = bag.mesh.userData._bagScale || 1;
-    const lay = function (b) { B().lay(b, at.x, at.y, at.z, rot); };
-    const J = CBZ.moneyWork.setDown(p, bag, { stand: { x: p.pos.x, z: p.pos.z, yaw: at.yaw }, at: function (q, r) { q.set(at.x, at.y, at.z); r.setFromAxisAngle(UP, rot); return size; }, take: lay },
-      { off: function () { let_go(p); } });
-    if (!J) { let_go(p); lay(bag); }
-    return bag;
+    const C = B(), yaw = p.group ? p.group.rotation.y : 0;
+    if (C.down(bag, p, p.pos.x, p.pos.y || 0, p.pos.z, yaw, { onPlaced: function () { let_go(p); }, onDone: function () { if (p._cbzTaking === bag) p._cbzTaking = null; } })) { p._cbzTaking = bag; return bag; }
+    const at = C.spot(p.pos.x, p.pos.y || 0, p.pos.z, yaw);
+    let_go(p);
+    return C.lay(bag, at.x, at.y, at.z, at.yaw + 1.45);
   }
   CB.drop = function (p, hard) {
     const bag = p && p._cbzHeldBag;
@@ -329,12 +323,12 @@
 
   /* A man who goes down lets go of it, there and then. */
   CBZ.onUpdate && CBZ.onUpdate(40.05, function () {
+    const C = B();
     for (let i = on.length - 1; i >= 0; i--) {
       const p = on[i], bag = p._cbzHeldBag;
       if (!bag || bag.dead) { on.splice(i, 1); p._cbzHeldBag = null; continue; }
       if (p.dead || p.ko > 0 || p.restraint || p.surrender || p._phys) { CB.drop(p, true); continue; }
-      const ch = p.char, host = ch && (ch.body || ch.group);
-      if (bag.mesh && host && bag.mesh.parent !== host && !workOf(p)) B().hang(bag, ch);          // (his body was lent out and he has another)
+      if (bag.mesh && p.char && CBZ.carry.who(bag.mesh) !== p.char && !workOf(p) && !p._cbzTaking) C.mount(bag, p.char, true);          // (his body was lent out and he has another)
       bag.x = p.pos.x; bag.y = p.pos.y || 0; bag.z = p.pos.z;
     }
   });
