@@ -5011,7 +5011,8 @@
       (x - last.cx) * (x - last.cx) + (z - last.cz) * (z - last.cz) < 1.5 * 1.5 ? last.v : 0;
     let e = last && last.on && glLive(last) && (corpseActor || glWet(last)) ? last : null;
     if (e) {
-      const dx = x - e.cx, dz = z - e.cz, R = e.r * e.k + (corpseActor ? 0.5 : 0.03);
+      // (a pool that has only begun is left behind by a body still sliding: his blood gathers where he comes to lie)
+      const dx = x - e.cx, dz = z - e.cz, R = e.r * e.k + (corpseActor ? Math.min(0.5, 0.08 + e.v * 0.0014) : 0.03);
       if (dx * dx + dz * dz > R * R) e = null;
     }
     if (!e) e = glFind(x, fy, z, 0.03, corpseActor);
