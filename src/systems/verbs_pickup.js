@@ -779,6 +779,12 @@
       const u = P.put ? 1 - clamp01((t - T.lower) / T.reach) : clamp01((t - tl) / (T.lift * 0.86));
       K.H.k = P.put ? clamp01(u * 1.06) : u; K.H.bent = P.lean * bodyWeight(P);
       if (K.H.live) C.again(ch);
+      // (carried in one hand: the other one helps it up and lets go, or comes to help it down)
+      if (R) for (const key of ["la", "ra"]) if (R[key] && !K.H.on[key]) {
+        const side = key === "la" ? "l" : "r", O = K.O && K.O[key], g = P.put ? smooth((t - T.lower) / T.reach / 0.92) : 1 - smooth((t - tl) / (T.lift * 0.5)); if (g < 0.001) continue;
+        setHand(ch, side, P.put ? (t < tc - T.close ? "open" : R[key].pose) : t < tl ? R[key].pose : "relaxed");
+        C.poseArm(ch, side, O ? between(R[key], O, P.put ? 1 - smooth((t - tc) / (T.reach * 0.30) + 1) : smooth((t - tl) / (T.lift * 0.25))) : R[key], g);
+      }
       return;
     }
     if (!R) return;

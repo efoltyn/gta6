@@ -911,7 +911,7 @@
     const W0 = H.round && H.k < 1 && key === keyOf(H.side) && H.from ? H.round : null, side = key === "la" ? "l" : "r";
     const pose = W0 ? (W0.off ? (H.k > 0.34 ? A.pose : W0.was) : H.k < 0.36 ? W0.pose : A.pose) : H.pose || A.pose;
     if (cap && cap.userData.handPose !== pose && !cap.userData._planted && !(H.k < 1 && H.glue && H.glue[key])) CBZ.charSetHandPose(ch, side, pose);
-    if (A.free) return;
+    if (A.free) { const F = H.own && H.k < 1 && H.from && H.from[key]; if (F) carry.poseArm(ch, side, F, 1 - sm(cl(H.k * 1.15, 0, 1))); return; }      // (his own arm, but on its way from where the thing lies, or to it)
     if (A.until) { if (!W0) { H.on[key] = null; return; } A.q.copy(part.quaternion); A.e = low.rotation.x; A.pz = part.position.z; }
     const writes = H.pen && cap === H.pen.parent && speed < 0.3;
     let e = A.e, pz = A.pz;
