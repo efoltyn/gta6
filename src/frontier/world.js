@@ -267,8 +267,19 @@
     return min(dist,max(abs(x+3160)-260,abs(z+2350)-270));
   }
   F.clearance=clearance;
-  function elevation(x,z) {
-    const h=country(x,z);let q=F.pisteAt?F.pisteAt(x,z):null;                 // (a ski run cut into it: towns.js; a road: estate_south.js F.cutRoad)
+  // how far a point is from anything built: worked out once at every point of the survey, and between them from the four round it
+  const HI=360,HJ=246,HW=2*HI+1,FARS=new Float32Array(HW*(2*HJ+1)).fill(NaN);
+  function farAt(i,j){
+    if(i<-HI||i>HI||j<-HJ||j>HJ)return clearance(i*step,j*step);
+    const k=(j+HJ)*HW+i+HI;if(FARS[k]!==FARS[k])FARS[k]=clearance(i*step,j*step);return FARS[k];
+  }
+  function farOff(x,z){
+    x/=step;z/=step;const i=floor(x),j=floor(z),u=x-i,v=z-j;if(!u&&!v)return farAt(i,j);
+    return mix(mix(farAt(i,j),farAt(i+1,j),u),mix(farAt(i,j+1),farAt(i+1,j+1),u),v);
+  }
+  const elevation=(x,z)=>cutInto(x,z,country(x,z));
+  function cutInto(x,z,h){
+    let q=F.pisteAt?F.pisteAt(x,z):null;                 // (a ski run cut into it: towns.js; a road: estate_south.js F.cutRoad)
     if(!q&&F.cuts)for(let k=0;k<F.cuts.length&&!q;k++)q=F.cuts[k](x,z);return q?mix(h,q.y,q.k):h;
   }
   F.country=(x,z)=>country(x,z);
@@ -282,24 +293,44 @@
     const edge=coast(x,z);
     if(edge<0)return -.48-seaDepth(-edge);
     if(abs(x)>3850)return 0;
-    const reach=clearance(x,z);
+    return low(x,z,edge)+rise(x,z,edge);
+  }
+  // the country without its range: meadows, dunes, a town's own hill
+  function low(x,z,edge){
+    const reach=farOff(x,z);
     const k=smooth((reach-35)/160)*smooth(edge/100),hill=(F.knollAt?F.knollAt(x,z)*smooth((reach-38)/75):0)+(F.rennerRim?F.rennerRim(x,z):0)+(F.vaneRock?F.vaneRock(x,z):0);
     if(!k)return hill;
-    const ridges=C.mtnRidgeMF?C.mtnRidgeMF(x,z,{cell:560,oct:4,warp:175,sharp:1.45,salt:113}):1-abs(2*noise(x,z,460)-1);
-    const line=z+2380+310*sin(x/770)+180*cos(x/350);
-    const range=smooth(1-abs(line)/1120)*smooth((x+3170)/1200)*smooth((2780-x)/1220);
-    const rock=range*(85+422*ridges+136*noise(x,z,240)+62*noise(x,z,80)+39*noise(x,z,40));
-    // THE PASS (the highway goes north through the range at x=0): the summits stood four hundred metres from the kerb and fell to it
-    // like a cut loaf. They step down to it over a kilometre now, the crests as spurs, the gullies further back. Not the north side:
-    // Pinecrest's ski run comes down there, from (-628, -2502) to (-206, -2688)
-    const px=x-F.way(1).off(z),pass=abs(px)<1400?mix(1,smooth((abs(px)-40+300*(ridges-.45))/960),smooth((z-(px>0?-2720:min(-2440,-2440-.44*(px+628))))/120)):1;
     const dune=4+19*Math.pow(.5+.5*cos(x/47+z/95+2*noise(x,z,190)),2)+14*noise(x,z,320);
     const hills=4+30*noise(x,z,480)+5*noise(x,z,110);
-    // (a valley town's walls stand up behind its last houses: towns.js)
-    const h=hill+k*(smooth((reach-25)*(F.valleyAt?F.valleyAt(x,z):1)/430)*pass*rock+mix(hills,dune,smooth((F.climate(x,z).e-1050)/600)));
-    // (over the tree line it is no hill any more: aretes, and gullies between them that run together at the summits. Under 230 m
-    //  nothing moves: no road, piste, lot or wood)
-    return h>230&&C.mtnRidgeMF?h+smooth((h-230)/190)*(-50+150*C.mtnRidgeMF(x,z,{cell:290,oct:3,warp:120,sharp:1.05,gain:.46,salt:131})):h;
+    return hill+k*mix(hills,dune,smooth((F.climate(x,z).e-1050)/600));
+  }
+  /* THE FROSTBACK RANGE. It was noise times a hump, a point every 20 m: lumps with creases, no crest that joins two summits, no
+     valley that leads out. It is carved now (world/mountain_carve.js) out of a block that rises along the range's line and is
+     held down at every road, town, lot and shore: those are the mouths of its valleys. What is said here is where it rises and
+     where its rock is hard; crests, gullies, bowls and scree follow from that.
+       HORNS   [x, z, how much, how wide]  the summits: harder rock, lifted faster
+       F.rangeSteps()  works it out (a builder of its own, before the ground); whoever asks sooner has it done at once
+       F.range()       the range: .at(x, z, out) -> out.h, .rock, .scree, .flow                                             */
+  const RX=-3600,RZ=-4000,RW=6800,RD=3200,HORNS=[[-1500,-1830,1,330],[-1090,-2060,.75,260],[-655,-2255,.95,300],[-700,-1690,.8,280],[-1990,-2330,.7,280],[-1850,-1560,.5,240],
+    [520,-2300,.8,260],[900,-1990,.9,300],[1480,-2130,.8,280],[1960,-2290,.85,300],[720,-3330,.5,240],[1330,-3380,.55,240],[1760,-3420,.4,220]];
+  const horn=(x,z)=>{let m=0;for(const [a,b,s,r] of HORNS){const d=((x-a)*(x-a)+(z-b)*(z-b))/(r*r);if(d<2.5){const v=s*Math.exp(-d*1.6);m+=v-m*v;}}return m;};
+  const beds=(x,z)=>x*.21-z*.12+40*C.mtnGrain(x,z,300,9);
+  let RANGE=null;
+  F.rangeSteps=function*(){
+    if(RANGE||!C.mtnCarve)return RANGE;
+    const r=yield* C.mtnCarve({x0:RX,z0:RZ,w:RW,d:RD,salt:31,tilt:beds,lift(x,z,o){
+      const line=z+2380+310*sin(x/770)+180*cos(x/350),env=smooth((1-abs(line)/1150)*1.6)*smooth((x+3170)/700)*smooth((2780-x)/700);
+      const reach=env>0&&coast(x,z)>60?farOff(x,z):0,near=smooth((reach-45)*(F.valleyAt&&reach>45?F.valleyAt(x,z):1)/420),q=horn(x,z);
+      o.up=reach>45?env*(.06+.94*near)*(.5+C.mtnGrain(x,z,520,5))*(.95+1.5*q):0;if(o.up<.004)o.up=0;
+      o.hard=(.80+.5*C.mtnGrain(x,z,120,7))*(.88+.5*q);o.near=near;o.bed=beds(x,z);
+    }});
+    return RANGE||(RANGE=r);
+  };
+  F.range=()=>{if(!RANGE){const it=F.rangeSteps();let r=it.next();while(!r.done)r=it.next();}return RANGE;};
+  const RO={h:0,rock:0,scree:0,flow:0};
+  function rise(x,z,edge){
+    if(x<=RX||z<=RZ||x>=RX+RW||z>=RZ+RD||!C.mtnCarve)return 0;
+    const reach=farOff(x,z);if(reach<=35)return 0;return F.range().at(x,z,RO).h*smooth((reach-35)/60)*smooth(edge/100);
   }
   /* THE LAND COVER, ONE function for the ground mesh (below) and the full map
      (systems/fullmap.js reads A.mapTerrain.colorAt).
@@ -405,16 +436,49 @@
   };
   // (a survey point is worked out once. They were kept in a Map: a quarter of a
   //  million entries, 12 MB of a phone's memory for 1.4 MB of heights)
-  const HI=360,HJ=246,HW=2*HI+1,grid=new Float32Array(HW*(2*HJ+1)).fill(NaN);
+  const grid=new Float32Array(HW*(2*HJ+1)).fill(NaN);
   function vertex(i,j){
     if(i<-HI||i>HI||j<-HJ||j>HJ)return elevation(i*step,j*step);
     const k=(j+HJ)*HW+i+HI;
-    if(grid[k]!==grid[k])grid[k]=elevation(i*step,j*step);
+    if(grid[k]!==grid[k]){
+      const T=fine(floor((i*step-RX)/PARCEL),floor((j*step-RZ)/PARCEL));
+      grid[k]=T?T[(j*step-RZ)%PARCEL/FINE*(FN+1)+(i*step-RX)%PARCEL/FINE]:elevation(i*step,j*step);
+    }
     return grid[k];
   }
+  /* THE MOUNTAIN IS SURVEYED EVERY FIVE METRES. Twenty cannot hold an arete or a gully. Where the range stands, each parcel of 400 m
+     has heights of its own, 81 by 81: what one stands on and what is drawn near by (range_land.js) are these same points. */
+  const PARCEL=400,FINE=5,FN=PARCEL/FINE,PX=RW/PARCEL,PZ=RD/PARCEL,PARCELS=new Array(PX*PZ);
+  function fine(a,b){
+    if(a<0||b<0||a>=PX||b>=PZ||!C.mtnCarve)return null;const n=b*PX+a;return PARCELS[n]!==undefined?PARCELS[n]:(PARCELS[n]=survey(a,b));
+  }
+  function survey(a,b){
+    const R=F.range(),x0=RX+a*PARCEL,z0=RZ+b*PARCEL;if(R.high(x0+PARCEL/2,z0+PARCEL/2,PARCEL/2+45)<.3)return null;
+    const W=FN+1,H=new Float32Array(W*W),n=PARCEL/step,q=step/FINE,i0=x0/step,j0=z0/step,L=new Float32Array((n+1)*(n+1)),K=new Float32Array((n+1)*(n+1));let cut=false;
+    for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
+      const x=x0+i*step,z=z0+j*step,edge=coast(x,z),k=j*(n+1)+i;if(edge<0){L[k]=-.48-seaDepth(-edge);K[k]=0;continue;}
+      L[k]=low(x,z,edge);K[k]=smooth((farAt(i0+i,j0+j)-35)/60)*smooth(edge/100);
+      if(!cut)cut=!!(F.pisteAt&&F.pisteAt(x,z))||!!(F.cuts&&F.cuts.some(c=>c(x,z)));
+    }
+    for(let j=0;j<W;j++)for(let i=0;i<W;i++){
+      const u=i/q,v=j/q,c=min(n-1,floor(u)),d=min(n-1,floor(v)),f=u-c,g=v-d,k=d*(n+1)+c,m=k+n+1,x=x0+i*FINE,z=z0+j*FINE;
+      let h=mix(mix(L[k],L[k+1],f),mix(L[m],L[m+1],f),g);const t=mix(mix(K[k],K[k+1],f),mix(K[m],K[m+1],f),g);if(t>0)h+=t*R.at(x,z,RO).h;
+      if(F.mesaGround)h=F.mesaGround(x,z,h);if(cut)h=cutInto(x,z,h);H[j*W+i]=h;
+    }
+    return H;
+  }
+  F.fineParcel=(x,z)=>fine(floor((x-RX)/PARCEL),floor((z-RZ)/PARCEL));
+  F.rangeBox={x0:RX,z0:RZ,w:RW,d:RD,parcel:PARCEL,fine:FINE};
   F.height=function(x,z){
     if(abs(x)>7000||abs(z)>4800)return 0;
     const top=F.mesaHeight?F.mesaHeight(x,z):0;
+    if(x>=RX&&z>=RZ&&x<RX+RW&&z<RZ+RD){
+      const p=floor((x-RX)/PARCEL),r=floor((z-RZ)/PARCEL),T=fine(p,r);
+      if(T){
+        const X=(x-RX-p*PARCEL)/FINE,Z=(z-RZ-r*PARCEL)/FINE,i=min(FN-1,floor(X)),j=min(FN-1,floor(Z)),u=X-i,v=Z-j,k=j*(FN+1)+i,a=T[k],b=T[k+1],c=T[k+FN+1],d=T[k+FN+2];
+        return max(0,top,u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v));
+      }
+    }
     x/=step;z/=step;
     const i=floor(x),j=floor(z),u=x-i,v=z-j,a=vertex(i,j),b=vertex(i+1,j),c=vertex(i,j+1),d=vertex(i+1,j+1);
     return max(0,top,u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v));
@@ -541,6 +605,7 @@
         add(b.bootKey.slice(3),b.fn);
     }
     reuse(["roadrules.js","waterfield.js","highways.js"]);
+    add("range",C.steps(F.rangeSteps));                                                               // (carved before anything is laid on it)
     add("ground",ground);
     if(F.lands)add("lands",C.steps(F.lands.steps));                                                     // (whose ground it is, once there is ground: lands.js)
     if(level>=1)add("roads",F.roads);
