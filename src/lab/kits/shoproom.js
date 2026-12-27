@@ -58,7 +58,7 @@
       if (kind === "bank" && CBZ.cityBankDress) CBZ.cityBankDress(lot);
       const club = kind === "bar" && /VELVET/i.test(name), chop = kind === "chop";
       if (club) CBZ.game.state = "playing";
-      if (club) lot.building.club = { name: name, door: { x: ox, z: d / 2 - 1.2, nx: 0, nz: -1 }, insideSpot: { x: ox, z: d / 2 - 3.2 }, ropePost: { x: ox, z: d / 2 + 2 }, queue: [], tangent: { x: 1, z: 0 }, normal: { x: 0, z: 1 } };
+      if (club) lot.building.club = { name: name, door: { x: ox, z: d / 2 - 1.2, nx: 0, nz: -1 }, bouncerSpot: { x: ox + 1.4, z: d / 2 + 2, face: 0 }, insideSpot: { x: ox, z: d / 2 - 3.2 }, ropePost: { x: ox, z: d / 2 + 2 }, queue: [], tangent: { x: 1, z: 0 }, normal: { x: 0, z: 1 } };
       if ((RP && kind !== "security") || kind === "bank" || kind === "casino" || club || chop) {
         CBZ.city = CBZ.city || {}; CBZ.city.arena = { root: root, lots: [lot], shopLots: [lot], homeLots: [], clubLot: club ? lot : null, chopShop: chop ? lot : null }; lot.town = "Lab";
         CBZ.player = CBZ.player || {}; CBZ.player.pos = Object.assign(CBZ.player.pos || {}, { x: ox, y: 0.2, z: d / 2 - 2 }); CBZ.cityArenaLive = function () { return true; }; CBZ.now = (CBZ.now || 0) + 5000;
