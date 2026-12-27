@@ -2115,7 +2115,7 @@
       };
       // gas station / diner: a drifter + a mechanic
       ped(GAS_X - 4, HWY_Z + 12, { name: "Drifter", wealth: 0.15 });
-      ped(GAS_X + 26, HWY_Z + 16, { name: "Mechanic", job: "construction", wealth: 0.3 });
+      ped(GAS_X + 26, HWY_Z + 16, { name: "Mechanic", job: "mechanic", wealth: 0.3 });
       // motel: a biker hanging by the sign + a loner
       ped(MOTEL_X - 28, HWY_Z + 16, { name: "Biker", archetype: "mobster", wealth: 0.4, aggr: 0.6 });
       ped(MOTEL_X + 24, HWY_Z + 16, { name: "Loner", wealth: 0.2 });

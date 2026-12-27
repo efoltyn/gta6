@@ -451,7 +451,7 @@
   /* A JOB IS NOT A NAME. Whoever is put into the world under the word for what he does ("Gate Sentry", "Hiker", "Bouncer") has
      that job and a name of his own like everybody else. It comes off the place he stands on: one more draw from the stream he
      was made with would deal everybody after him another hand. */
-  const JOBNAME = /\b(guard|sentry|security|soldier|trooper|clerk|bouncer|doorman|ranger|hiker|hunter|farmhand|rancher|farmer|mechanic|drifter|biker|loner|prospector|wanderer|reinforcement|agent|officer|deputy|marshal|bartender|cook|waiter|vendor|driver|pilot|worker|attendant|lifeguard|medic|nurse|janitor|fisherman|docker|miner|skier|tourist|local|resident)( \d+)?$/i;
+  const JOBNAME = /^(?:the )?(?:(?:gate|desk|door|city|border|tower|base|club|bank|park|farm|port|night|store|shop|private|police|front) )?(guard|sentry|security|soldier|trooper|clerk|bouncer|doorman|ranger|hiker|hunter|farmhand|rancher|farmer|mechanic|drifter|biker|loner|prospector|wanderer|reinforcement|agent|officer|deputy|marshal|bartender|cook|waiter|vendor|driver|pilot|worker|attendant|lifeguard|medic|nurse|janitor|fisherman|docker|miner|skier|tourist|local|resident)( \d+)?$/i;
   function name(r, gender) {
     const pool = gender === "f" ? FIRST_F : gender === "m" ? FIRST_M : FIRST;
     return CBZ.cityNamePair(pick(pool, r()), SURNAMES, (r() * SURNAMES.length) | 0);

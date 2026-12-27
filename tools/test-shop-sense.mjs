@@ -85,7 +85,7 @@ const WORDS = [
   [/\bspa\b/i, "Goods/Health/Toiletries Goods/Things/Outdoors/Beach Food/Drink/Cold"],
   [/apothecary|pharmac|dispensary|drugs$|farmacia/i, "Goods/Health Goods/Hardware/Supplies/Light Goods/Things Food/Drink/Cold Food/Eat/Snacks Wear/Extras/Glasses"],
   [/hospital|clinic|infirmary/i, "Goods/Health Goods/Things/Kiosk Food/Drink"],
-  [/blasting|dynamite|powder house/i, "Arms/Guns/Big guns/Explosives Goods/Hardware Goods/Health/Medicine Arms/Guns"],
+  [/blasting|dynamite|powder house/i, "Arms/Guns/Explosives Goods/Hardware Goods/Health/Medicine"],
 ];
 // ---- and what a plain shop of its kind may have when its sign has none of them ("THE BLUE DOOR")
 const PLAIN = {
@@ -108,9 +108,8 @@ for (const s of SIGNS.values()) {
   if (!KINDS.has(s.kind)) continue;
   const lot = lotOf(s), L = E.stockFor(s.kind, lot), t = C.shopTrade(lot), at = "\"" + s.name + "\" (" + s.kind + ", " + s.file + ")";
   if (t) trades.add(t.id);
-  const words = WORDS.filter((w) => w[0].test(s.name)), ok = (words.length ? words.map((w) => w[1]).join(" ") : PLAIN[s.kind] || "").split(" ").filter(Boolean).map((p) => p.replace(/_/g, " "));
-  // ("Big guns" is one step of the path: join what the split took apart)
-  const may = (n) => { const p = PATH[n] || ""; return ok.some((q) => q && (p === q || p.startsWith(q + "/") || p.startsWith(q))); };
+  const words = WORDS.filter((w) => w[0].test(s.name)), ok = (words.length ? words.map((w) => w[1]).join(" ") : PLAIN[s.kind] || "").split(" ").filter(Boolean);
+  const may = (n) => { const p = PATH[n] || ""; return ok.some((q) => q && (p === q || p.startsWith(q + "/"))); };
   const wrong = L.filter((n) => { used.add(n); return !may(n) || (I[n] && (I[n].gun || I[n].armor || I[n].throwable || I[n].ordnance) && !ARMS_OK.test(s.kind)); });
   if (wrong.length) fail(at + " sells " + wrong.map((n) => n + " [" + (PATH[n] || "no place") + "]").join(", "));
   if (process.argv.includes("--list")) G.print(at + " -> " + (t ? t.id : "plain") + ": " + L.join(", "));
