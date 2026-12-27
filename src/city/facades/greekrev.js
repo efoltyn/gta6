@@ -113,7 +113,9 @@
         H.fb(df, t0, t1, base - 0.06, base - 0.03, 0.02, po - cr - 0.12, HP.mix(0xb8c6c8, white, 0.5));            // the ceiling
         // the pediment's horizontal cornice
         H.fb(df, t0 - 0.3, t1 + 0.3, base - 0.03, base + 0.12, dep - 0.2, dep + 0.36, white);
-        if (ctx.lamp) { H.lamp(df, 0, base - entH - 0.5, dep * 0.45, 0.13, 0xffdca6); H.fb(df, -0.015, 0.015, base - entH - 0.4, base - 0.05, dep * 0.45 - 0.015, dep * 0.45 + 0.015, 0x2a2a28); }      // (on its rod)
+        const drop = Math.max(0, entH - 0.35);                                                     // (its glass hangs below the entablature)
+        H.fb(df, -0.0065, 0.0065, base - 0.06 - drop, base - 0.06, dep * 0.45 - 0.0065, dep * 0.45 + 0.0065, 0x1f2124);
+        H.fix(df, "pendant", 0, base - 0.06 - drop, dep * 0.45);
       }
 
       // ---- THE ROOF: the pediment is its gable --------------------------------------------------

@@ -181,69 +181,13 @@
   // =====================================================================
   //  2. ROOF PLANT PROTOTYPES (local frame: y = 0 on the membrane, +x long)
   // =====================================================================
-  const CAB = 0xc6c3b8, CAB_D = 0xaeaba1, COIL = 0x4f5254, LOUV = 0x9b988f, GRILLE = 0x26292c;
-  const GALV = 0x8f9498, FLASH = 0x4a4843, GAS = 0xcfa52a, CONDUIT = 0x7b7f83;
-  const ALU = 0xb3b7b9, ALU_D = 0x8e9294, IRON = 0x232426, STEEL = 0x4d5054, STEEL_D = 0x3b3d40;
+  const GALV = 0x8f9498, FLASH = 0x4a4843;
+  const IRON = 0x232426, STEEL = 0x4d5054, STEEL_D = 0x3b3d40;
 
   function torus(p, r, tube, color, x, y, z, seg) {
     p.add(new THREE.TorusGeometry(r, tube, 3, seg || 16), color, x, y, z, Math.PI / 2, 0, 0);
   }
 
-  // a 5-ton packaged rooftop unit: 2.3 x 1.2 cabinet on a 0.34 m curb
-  function rtuProto() {
-    const p = DK.proto();
-    p.box(2.24, 0.1, 1.16, FLASH, 0, 0.05, 0);                    // membrane turned up the curb
-    p.box(2.14, 0.34, 1.06, GALV, 0, 0.17, 0);                    // roof curb
-    p.box(2.3, 1.05, 1.2, CAB, 0, 0.865, 0);                      // cabinet
-    p.box(2.34, 0.04, 1.24, CAB_D, 0, 1.41, 0);                   // top panel lip
-    // CONDENSER SECTION (x 0.2..1.15): coil behind louvres on three sides
-    for (const s of [-1, 1]) p.box(0.9, 0.78, 0.012, COIL, 0.67, 0.86, s * 0.606);
-    p.box(0.012, 0.78, 1.0, COIL, 1.156, 0.86, 0);
-    for (let i = 0; i < 5; i++) {
-      const y = 0.54 + i * 0.15;
-      for (const s of [-1, 1]) p.box(0.9, 0.022, 0.035, LOUV, 0.67, y, s * 0.62, s * 0.5, 0, 0);
-      p.box(0.035, 0.022, 1.0, LOUV, 1.17, y, 0, 0, 0, -0.5);
-    }
-    // condenser fan in the top panel: shroud, dark grille, hub, finger guard
-    p.cyl(0.40, 0.40, 0.1, 14, CAB_D, 0.67, 1.46, 0);
-    p.cyl(0.37, 0.37, 0.012, 14, GRILLE, 0.67, 1.514, 0);
-    p.cyl(0.07, 0.07, 0.03, 10, 0x3a3d40, 0.67, 1.53, 0);
-    for (const a of [Math.PI / 4, -Math.PI / 4]) p.box(0.74, 0.014, 0.022, 0x6d7074, 0.67, 1.53, 0, 0, a, 0);
-    torus(p, 0.25, 0.009, 0x6d7074, 0.67, 1.53, 0, 14);
-    // SUPPLY/RETURN SECTION (x -1.15..0.2): screwed service panels + handles
-    for (const s of [-1, 1]) {
-      for (const x of [-0.5, 0.2]) p.box(0.016, 0.92, 0.008, CAB_D, x, 0.86, s * 0.604);
-      p.box(0.12, 0.03, 0.02, 0x55585b, -0.85, 0.9, s * 0.61);
-    }
-    // outside-air intake under a sloped rain hood on the -x end
-    p.box(0.012, 0.36, 0.86, COIL, -1.156, 0.98, 0);
-    p.box(0.34, 0.03, 0.96, CAB_D, -1.29, 1.2, 0, 0, 0, 0.62);
-    for (const s of [-1, 1]) p.box(0.3, 0.3, 0.02, CAB_D, -1.27, 1.03, s * 0.47);
-    // fused disconnect on the +z face with its conduit down to the deck
-    p.box(0.26, 0.34, 0.12, 0x8a8e91, -0.95, 0.72, 0.66);
-    p.cyl(0.022, 0.022, 0.56, 6, CONDUIT, -0.95, 0.3, 0.68);            // down to the deck
-    // yellow GAS LINE: out of the -z face, down, along a pipe stand, into a boot
-    p.cyl(0.024, 0.024, 0.36, 6, GAS, -0.5, 0.7, -0.78, Math.PI / 2, 0, 0);
-    p.cyl(0.024, 0.024, 0.52, 6, GAS, -0.5, 0.45, -0.96);
-    p.cyl(0.024, 0.024, 1.12, 6, GAS, -1.06, 0.2, -0.96, 0, 0, Math.PI / 2);
-    p.box(0.1, 0.176, 0.2, 0x2b2b2b, -1.2, 0.088, -0.96);           // rubber pipe block
-    p.cyl(0.024, 0.024, 0.2, 6, GAS, -1.62, 0.1, -0.96);
-    p.cyl(0.05, 0.08, 0.1, 8, FLASH, -1.62, 0.05, -0.96);          // penetration boot
-    return p.done();
-  }
-  // upblast exhaust fan (kitchen / toilet extract) on its own curb
-  function fanProto() {
-    const p = DK.proto();
-    p.box(0.72, 0.08, 0.72, FLASH, 0, 0.04, 0);
-    p.box(0.62, 0.3, 0.62, GALV, 0, 0.15, 0);
-    p.box(0.7, 0.03, 0.7, ALU_D, 0, 0.315, 0);                      // curb cap
-    p.cyl(0.27, 0.31, 0.14, 16, ALU, 0, 0.4, 0);                   // windband
-    p.cyl(0.2, 0.2, 0.2, 16, ALU, 0, 0.57, 0);                     // motor housing
-    p.cyl(0.46, 0.46, 0.03, 18, ALU_D, 0, 0.66, 0);                // hood rim
-    p.cyl(0.12, 0.46, 0.2, 18, ALU, 0, 0.77, 0);                   // spun hood
-    p.cyl(0.09, 0.12, 0.05, 12, ALU_D, 0, 0.895, 0);               // cap
-    return p.done();
-  }
   // one plumbing vent stack through a flashing boot (instanced in clusters)
   function ventProto() {
     const p = DK.proto();
@@ -423,9 +367,6 @@
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) tank.box(0.17, 2.24, 0.17, STEEL, sx * 0.9, 1.12, sz * 0.9);
       tank.box(2.5, 0.14, 2.5, STEEL_D, 0, 2.3, 0); tank.cyl(1.25, 1.25, 2.62, 12, 0x73604c, 0, 3.67, 0); tank.cone(1.34, 0.82, 12, 0x4b4038, 0, 5.39, 0); for (const s of [-1, 1]) tank.box(3.0, 0.24, 0.22, STEEL, 0, 0.12, s * 0.9);
       plainL = {
-        rtu: { err: 0.06, reach: 1.2, r: 1.9, y: 0.8, parts: [{ box: [2.31, 1.09, 1.21], at: [0, 0.885, 0], hex: 0xc4c1b6 }, { box: [2.18, 0.34, 1.1], at: [0, 0.17, 0], hex: 0x85898b }, { box: [0.98, 0.78, 1.25], at: [0.7, 0.86, 0], hex: 0x65686a, min: 0.3 },
-          { tube: [0.4, 0.11], at: [0.67, 1.465, 0], hex: 0x55585a, min: 0.3 }, { box: [0.34, 0.33, 0.96], at: [-1.28, 1.05, 0], hex: 0xa6a399, min: 0.25 }, { box: [0.26, 0.34, 0.12], at: [-0.95, 0.72, 0.66], hex: 0x8a8e91, min: 0.2 }] },
-        fan: { err: 0.06, reach: 0.7, r: 0.8, y: 0.45, parts: [{ box: [0.7, 0.33, 0.7], at: [0, 0.165, 0], hex: 0x86898c }, { tube: [0.29, 0.15], at: [0, 0.4, 0], hex: 0xb3b7b9 }, { tube: [0.2, 0.2], at: [0, 0.57, 0], hex: 0xb3b7b9 }, { tube: [0.45, 0.06], at: [0, 0.675, 0], hex: 0xa6aaac }, { tube: [0.34, 0.08], at: [0, 0.74, 0], hex: 0xb3b7b9, min: 0.08 }, { tube: [0.18, 0.13], at: [0, 0.835, 0], hex: 0xb3b7b9, min: 0.1 }] },
         vent: { err: 0.04, reach: 0.12, r: 0.4, y: 0.3, parts: [{ tube: [0.057, 0.56], at: [0, 0.28, 0], hex: 0x26272a }, { tube: [0.11, 0.11], at: [0, 0.055, 0], hex: 0x4a4843, min: 0.12 }] },
         drain: { err: 0.04, reach: 0.7, r: 0.5, above: 1, parts: [{ box: [0.72, 0.018, 0.72], at: [0, 0.009, 0], hex: 0x3b3a37, flat: 0.72 }, { tube: [0.2, 0.08], at: [0, 0.05, 0], hex: 0x232424, flat: 0.4 }] },
         skylight: { err: 0.08, reach: 1.1, r: 1, y: 0.3, parts: [{ box: [1.16, 0.3, 1.16], at: [0, 0.15, 0], hex: 0x84898c }, { box: [1.18, 0.05, 1.18], at: [0, 0.325, 0], hex: 0xd3d6d6 }, { tube: [0.46, 0.17], at: [0, 0.43, 0], hex: 0x9aaeb6 }] },
@@ -436,7 +377,7 @@
         dish: { err: 0.1, reach: 0.8, r: 1, y: 0.6, parts: [{ box: [1, 0.3, 0.95], at: [0, 0.15, 0], hex: 0x5a5956 }, { tube: [0.04, 0.9], at: [0, 0.55, 0], hex: GALV, min: 0.08 }, { tube: [0.433, 0.13], at: [0, 0.84, -0.42], turn: [-Math.PI / 2 - 0.6, 0, 0], hex: 0xd2d2ce }] },
       };
     }
-    return plainL[name];
+    return plainL[name] || (CBZ.wallFix && CBZ.wallFix.far(name));
   }
 
   // =====================================================================
@@ -446,7 +387,7 @@
   function getProtos() {
     if (protos) return protos;
     protos = {
-      rtu: rtuProto(), fan: fanProto(), vent: ventProto(), drain: drainProto(),
+      rtu: CBZ.wallFix && CBZ.wallFix.proto("rtu"), fan: CBZ.wallFix && CBZ.wallFix.proto("fan"), vent: ventProto(), drain: drainProto(),
       sky: skylightProto(), hatch: hatchProto(), tank: tankProto(),
       mast: mastProto(), dish: dishProto(),
     };
@@ -485,6 +426,8 @@
       const c = b.roofCrown;
       rect.push({ x0: b.ox + c.x0 - 1.0, x1: b.ox + c.x1 + 1.0, z0: b.oz + c.z0 - 1.0, z1: b.oz + c.z1 + 1.0 });
     }
+    // what the shell's own dressing stands on its roof: a workshop's glazed monitor, a dealer's units, a flue
+    for (const q of b.crownBoxes || []) if (q[3] > b.h + 0.25 && q[2] < b.h + 0.6) rect.push({ x0: b.ox + q[0] - 0.7, x1: b.ox + q[1] + 0.7, z0: b.oz + q[4] - 0.7, z1: b.oz + q[5] + 0.7 });
     const st = CBZ.cityRoofStashes ? CBZ.cityRoofStashes() : null;
     if (st) for (const s of st) if (s && s.b === b) circ.push({ x: s.x, z: s.z, r: 1.7 });
     const ads = CBZ.cityAdBoards || [];

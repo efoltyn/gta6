@@ -47,24 +47,16 @@
   // behind it: a shut door is flat, which is exactly what it is); the sheet behind its slats is what a far eye sees.
   function shutter(ctx, F, f, t, W, H) {
     const SH = 0x969ca2, HOOD = 0x70767c;
-    F.box(ctx, f, t, H / 2 + 0.05, W, H - 0.1, 0.05, SH);
-    F.fix(ctx, "shutter", f, t, 0, 0.05, { w: W + 0.02, h: H, tint: SH });
+    F.box(ctx, f, t, H / 2 + 0.05, W, H - 0.1, 0.1, SH);                     // (in front of the wall's ribs and its grime line)
+    F.fix(ctx, "shutter", f, t, 0, 0.1, { w: W + 0.02, h: H, tint: SH });
     F.fix(ctx, "rollBox", f, t, H, 0, { w: W + 0.4, tint: HOOD, out: 0.4 });
     for (const sg of [-1, 1]) F.fix(ctx, "bollard", f, t + sg * (W / 2 + 0.45), 0, 0.34, { out: 0.43 });
   }
 
-  // a packaged rooftop unit on its curb: casing, condenser fan grilles
-  function rtu(ctx, F, x, z, y, alongX, col) {
-    const L = 2.4, Wd = 1.3, H = 1.1;
-    const lx = alongX ? L : Wd, lz = alongX ? Wd : L;
-    ctx.dbox(x, y + 0.15, z, lx + 0.2, 0.3, lz + 0.2, 0x5a5e63);             // curb
-    ctx.dbox(x, y + 0.3 + H / 2, z, lx, H, lz, col);                          // casing
-    for (const s of [-0.5, 0.5]) {
-      const fx = alongX ? x + s * L * 0.45 : x, fz = alongX ? z : z + s * L * 0.45;
-      ctx.dbox(fx, y + 0.3 + H + 0.04, fz, 0.8, 0.08, 0.8, 0x2b2e33);        // fan grille
-    }
-    ctx.dbox(alongX ? x : x + Wd / 2 + 0.02, y + 0.3 + H * 0.45, alongX ? z + Wd / 2 + 0.02 : z,
-      alongX ? L * 0.7 : 0.04, H * 0.5, alongX ? 0.04 : L * 0.7, 0x7d8288);   // louvre panel
+  // a packaged rooftop unit (world/wallfix.js "rtu"), 2.3 m along its length; the box inside it is what stops a body and what a far eye sees
+  function rtu(ctx, x, z, y, alongX) {
+    ctx.dbox(x, y + 0.7, z, alongX ? 2.2 : 1.1, 1.36, alongX ? 1.1 : 2.2, 0xbdb9ae);
+    if (ctx.fix) ctx.fix("rtu", x, y, z, alongX ? 0 : 1, alongX ? 1 : 0);
   }
 
   // where plant may stand on the roof: the back half of the slab, clear of
@@ -172,7 +164,7 @@
       for (const f of F.flanks(ctx)) F.box(ctx, f, 0, (rTop + parTop) / 2, f.span + 0.24, parTop - rTop, 0.3, PANEL, -0.15);
       for (const f of F.faces(ctx)) F.box(ctx, f, 0, parTop + 0.05, f.span + 0.4, 0.1, 0.46, ALU, -0.2);
       if (!ctx.openRoof) {
-        for (const p of roofSpots(ctx)) rtu(ctx, F, p.x, p.z, rTop, p.alongX, 0xb9bcbf);
+        for (const p of roofSpots(ctx)) rtu(ctx, p.x, p.z, rTop, p.alongX);
       }
       // the corners finished in a dark aluminium angle, grade to coping
       F.corners(ctx, (parTop + BASEH) / 2, parTop - BASEH, 0.18, 0.1, DARK);
@@ -331,16 +323,11 @@
         else ctx.dbox(mx, top + 0.2, mz, lx + 0.1, 0.2, lz + 0.1, 0x5a5e63);
         // the fan and the stack, off the monitor's ends
         const ex = alongX ? mx + ML / 2 + 1.8 : mx + MW / 2 + 1.6, ez = alongX ? mz + MW / 2 + 1.2 : mz + ML / 2 + 1.8;
-        ctx.dbox(ex, y0 + 0.25, ez, 1.3, 0.5, 1.3, 0x5a5e63);                                          // fan curb
-        ctx.dbox(ex, y0 + 0.78, ez, 0.95, 0.55, 0.95, 0x7d8288);                                       // fan housing
-        ctx.dbox(ex, y0 + 0.78, ez, 0.7, 0.57, 1.0, 0x7d8288);
-        ctx.dbox(ex, y0 + 0.78, ez, 1.0, 0.57, 0.7, 0x7d8288);
-        ctx.dbox(ex, y0 + 1.1, ez, 1.15, 0.08, 1.15, 0x45484c);                                        // the windband / cap
+        ctx.dbox(ex, y0 + 0.31, ez, 0.4, 0.6, 0.4, 0x6d7074);
+        if (ctx.fix) ctx.fix("fan", ex, y0, ez, 0, 1);
         const sx = alongX ? mx - ML / 2 - 1.6 : mx - MW / 2 - 1.4, sz = alongX ? mz - MW / 2 - 0.9 : mz - ML / 2 - 1.6;
-        ctx.dbox(sx, y0 + 0.15, sz, 0.8, 0.3, 0.8, 0x5a5e63);
-        ctx.dbox(sx, y0 + 1.75, sz, 0.36, 2.9, 0.36, 0x6d7176);                                       // the stack
-        ctx.dbox(sx, y0 + 3.35, sz, 0.6, 0.08, 0.6, 0x45484c);                                         // its rain cap
-        for (let i = 0; i < 3; i++) ctx.dbox(sx, y0 + 3.25 - i * 0.04, sz, 0.05, 0.12, 0.05, 0x45484c);
+        ctx.dbox(sx, y0 + 0.4, sz, 0.24, 0.8, 0.24, 0x8a9095);
+        if (ctx.fix) ctx.fix("flue", sx, y0, sz, 0, 1);
       }
     },
   });

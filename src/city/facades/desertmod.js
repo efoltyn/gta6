@@ -137,7 +137,7 @@
         H.fb(df, -cw / 2, cw / 2, cy, cy + 0.2, 0, cd, white);
         H.fb(df, -cw / 2 + 0.25, -cw / 2 + 0.33, H.DECK, cy, cd - 0.3, cd - 0.22, STEEL);
         H.solidF(df, -cw / 2 + 0.25, -cw / 2 + 0.33, H.DECK, cy, cd - 0.3, cd - 0.22);
-        H.lamp(df, 0, cy - 0.06, cd * 0.5, 0.07, 0xfff0d0);
+        H.fix(df, "downlight", 0, cy, cd * 0.5);
         H.fb(df, -cw / 2, cw / 2, -0.3, H.DECK, 0, cd, 0xb8b2a4);
         H.platF(df, -cw / 2, cw / 2, 0, cd, H.DECK);
         // a low planter wall off the canopy, with something green in it
