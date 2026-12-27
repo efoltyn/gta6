@@ -165,23 +165,19 @@
      console like a fighter's, a row of switches and the start under a red guard.
      Measured off the cabin (cabinInfo), there while somebody is near. */
   function cockpit(B, I, C) {
-    const W = I.wheel, fz = I.dashFaceZ, yd = I.dashTopY, me = [0, 0, -1], up = [0, 1, 0], hw = I.w / 2 - 0.10, hexa = (x, y, z, rx, ry) => [[1, 0], [0.55, 1], [-0.55, 1], [-1, 0], [-0.55, -1], [0.55, -1]].map((q) => V(x + q[0] * rx, y + q[1] * ry, z));
+    const fz = I.dashFaceZ, yd = I.dashTopY, me = [0, 0, -1], up = [0, 1, 0], hw = I.w / 2 - 0.10, hexa = (x, y, z, rx, ry) => [[1, 0], [0.55, 1], [-0.55, 1], [-1, 0], [-0.55, -1], [0.55, -1]].map((q) => V(x + q[0] * rx, y + q[1] * ry, z));
     const loop = (mat, L, w, h, n) => { for (let i = 0; i < L.length; i++) B.bar(mat, L[i], L[(i + 1) % L.length], w, h, n); };
     // the hood over the dials
     const D = I.cluster.dials, cx = (D[0].x + D[1].x) / 2, cy = D[0].y, cz = D[0].z, a = hexa(cx, cy, cz - 0.012, 0.185, 0.062), b = hexa(cx, cy + 0.006, cz - 0.075, 0.200, 0.072); for (let i = 0; i < 6; i++) { const j = (i + 1) % 6; if (i >= 3 && i !== 3 && i !== 5) continue; B.quad(C.carbon, a[i], a[j], b[j], b[i], sub(mixV(a[i], a[j], 0.5), V(cx, cy, cz - 0.03))); B.quad(C.deep, a[i], a[j], b[j], b[i], sub(V(cx, cy, cz - 0.03), mixV(a[i], a[j], 0.5))); } for (const i of [0, 1, 2, 3, 5]) B.bar(C.warm, b[i], b[(i + 1) % 6], 0.006, 0.006, me);
     // a blade of carbon across the dash, vents in it
     for (const [x0, x1] of [[hw, cx + 0.20], [cx - 0.20, 0.16], [-0.20, -hw]]) B.bar(C.carbon, V(x0, yd - 0.075, fz - 0.012), V(x1, yd - 0.075, fz - 0.012), 0.012, 0.085, up);
     for (const x of [hw - 0.07, -0.30, -0.44, -hw + 0.07]) { const L = hexa(x, yd - 0.072, fz - 0.030, 0.052, 0.036); loop(C.steel, L, 0.010, 0.016, me); comb(B, C.rib, L.map((q) => [q[0], q[1]]), 0.013, 0.003, (q) => V(q[0], q[1], fz - 0.022), 0, me); loop(C.warm, hexa(x, yd - 0.072, fz - 0.040, 0.057, 0.041), 0.003, 0.003, me); }
-    // paddles, on the column behind the wheel
-    const tilt = W.rake; for (const s of [1, -1]) { const p = (u, v, d) => V(W.x + s * u, W.y + v * Math.cos(tilt) + d * Math.sin(tilt), W.z - v * -Math.sin(tilt) + d * Math.cos(tilt)); B.bar(C.steel, p(0.085, 0.015, 0.045), p(0.128, 0.085, 0.040), 0.040, 0.005, me); B.bar(C.steel, p(0.128, 0.085, 0.040), p(0.120, 0.120, 0.040), 0.026, 0.005, me); }
     // the console: a ridge from the dash down between the seats
     const R = [[fz - 0.01, yd - 0.17, 0.135], [fz - 0.16, yd - 0.27, 0.120], [fz - 0.46, yd - 0.41, 0.105], [fz - 0.80, yd - 0.44, 0.100]]; for (let i = 0; i < 3; i++) { const P0 = R[i], P1 = R[i + 1], q = (o, s, d) => V(s * o[2], o[1] - d, o[0]); B.quad(C.carbon, q(P0, 1, 0), q(P0, -1, 0), q(P1, -1, 0), q(P1, 1, 0), [0, 1, -0.4]); for (const s of [1, -1]) { B.quad(C.dark, q(P0, s, 0), q(P1, s, 0), q(P1, s, 0.20), q(P0, s, 0.20), [s, 0, 0]); B.bar(C.warm, q(P0, s, -0.002), q(P1, s, -0.002), 0.005, 0.004, up); } }
     const on = (t, x, h) => { const i = t < 1 ? 0 : t < 2 ? 1 : 2, k = t - i; return V(x, lerp(R[i][1], R[i + 1][1], k) + h, lerp(R[i][0], R[i + 1][0], k)); };
     for (let i = 0; i < 6; i++) { const x = -0.083 + i * 0.0332, a0 = on(0.42, x, 0.004); B.bar(C.steel, a0, add(a0, [0, 0.026, -0.006]), 0.007, 0.007, [1, 0, 0]); B.bar(C.rib, on(0.34, x + 0.0166, 0.0), on(0.50, x + 0.0166, 0.030), 0.004, 0.012, up); }
     { const o = on(1.25, 0, 0.012); B.disc(C.red, o, [0, 1, -0.35], 0.026, 6, 0.006); const L = hexa(0, 0, 0, 0.040, 0.038).map((q) => add(o, [q[0], q[1] * 0.33 + 0.002, q[1]])); loop(C.steel, L, 0.006, 0.008, up); const h = add(o, [0, 0.040, 0.046]); B.quad(C.red, add(L[1], [0, 0.002, 0]), add(L[2], [0, 0.002, 0]), add(h, [-0.026, 0.024, -0.010]), add(h, [0.026, 0.024, -0.010]), [0, 0.3, -1]); B.quad(C.red, add(L[1], [0, 0.002, 0]), add(L[2], [0, 0.002, 0]), add(h, [-0.026, 0.024, -0.010]), add(h, [0.026, 0.024, -0.010]), [0, -0.3, 1]); }
     for (let i = 0; i < 3; i++) { const o = on(2.15, (i - 1) * 0.052, 0.010); B.bar(C.steel, add(o, [-0.020, 0, 0]), add(o, [0.020, 0, 0]), 0.030, 0.010, up); }
-    // piping down the seats, and straps
-    for (const S of I.seatLayout.seats) for (const s of [1, -1]) { B.bar(C.warm, V(S.x + s * 0.125, S.cushionY + 0.145, S.z - 0.175), V(S.x + s * 0.105, S.cushionY + 0.52, S.z - 0.285), 0.010, 0.010, me); B.bar(C.warm, V(S.x + s * 0.125, S.cushionY + 0.030, S.z + 0.20), V(S.x + s * 0.125, S.cushionY + 0.040, S.z - 0.13), 0.010, 0.010, up); }
   }
   const DECK = { z0: -2.06, z1: -1.10 };
   const LAMP = { b0: 7, b1: 9, z0: 1.82, z1: 2.20 }, DUCT = { b0: 5, b1: 6, z0: -0.985, z1: -0.53 };
@@ -191,7 +187,8 @@
     engine: { kind: "mid12", fit: function (m, z) { m.scale.setScalar(Math.min(1, 0.45 / z.h, 0.86 / z.w, 0.95 / z.l)); m.position.set(0, 0.405, -1.60); m.rotation.y = Math.PI; } },
     voice: "v12",
     // black hide, sewn in the car's own orange
-    cabin: { tone: { struct: [0.36, 0.36, 0.38], door: [0.34, 0.34, 0.36], dash: [0.30, 0.30, 0.32], carpet: [0.34, 0.33, 0.34], head: [0.62, 0.61, 0.60], leather: [0.24, 0.235, 0.235], trim: [1.15, 1.15, 1.2] }, seat: [0.40, 0.39, 0.40], insert: [1.55, 0.42, 0.20], seam: [2.0, 0.72, 0.14], badge: { tone: [1.9, 1.35, 0.4], sides: 6 } },
+    cabin: { chair: "shell", fill: "quilt", hide: [0x1d1c1e, "hide"], insert: [0x262527, "hide"], back: [0x1a1b1d, "carbon"], thread: [0xe06a1c, "thread"], pipe: [0xd9560f, "hide"], top: [0x1c1b1d, "hide"], low: [0x212023, "hide"], band: [0x202226, "carbon"],
+      gauge: "quiet", vent: "none", mid: "bare", con: "bridge", wheel: "sport", rim: [0x1a191b, "cloth"], rimTop: [0x202226, "carbon"], door: [0x212023, "hide"], doorTop: [0x1c1b1d, "hide"], doorMid: [0xc2500f, "hide"], carpet: [0x1a191b, "cloth"], head: [0x211f22, "cloth"], belt: [0xc2500f, "cloth"], harness: [0xc2500f, "cloth"], badge: { sides: 6, tone: [0xe2b43a, "gloss"] } },
     spec: function (S, b) {
       S.sculpt = sculpt; S.crisp = true; S.fenderPeak = 0.028; S.hoodCrown = 0.03; S.deckCrown = 0.03; S.rcNose = 0.16; S.rcTail = 0.10; S.sideIntake = false; S.trackHalf = 0.985 - 0.02 - b.WW / 2;
       for (const d of S.doors) d.up = { y: 0.60, z: -0.10, a: 1.18 };                          // they go up, about a pivot behind the front wheel

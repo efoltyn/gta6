@@ -142,21 +142,18 @@
   }
 
   /* ---- THE COCKPIT. The dash is a wing: carbon, one piece, nothing under it but air and
-     the knees. A hood over the dials, two rings of gold; the console a bridge of alloy
+     the knees. A hood over the dials, two rings of gold; the console a bridge of the same hide
      with the start under a flap; hide the colour of a saddle with a stripe down it. */
   function cockpit(B, I, C) {
-    const W = I.wheel, fz = I.dashFaceZ, yd = I.dashTopY, hw = I.w / 2 - 0.10, me = [0, 0, -1], up = [0, 1, 0], D = I.cluster.dials;
+    const fz = I.dashFaceZ, yd = I.dashTopY, hw = I.w / 2 - 0.10, me = [0, 0, -1], up = [0, 1, 0], D = I.cluster.dials;
     B.skin(C.carbon, [[yd - 0.020, 0.030], [yd - 0.045, -0.030], [yd - 0.085, -0.040], [yd - 0.112, 0.020]].map(([y, d]) => [-hw, -0.42, -0.14, 0.14, 0.42, hw].map((x) => V(x, y + 0.018 * Math.pow(x / hw, 2), fz + d - 0.03 * (1 - Math.pow(x / hw, 2))))), () => me);
     for (const [y, d] of [[yd - 0.066, -0.040]]) for (const s of [1, -1]) B.bar(C.accent, V(s * 0.15, y + 0.001, fz + d - 0.031), V(s * hw, y + 0.019, fz + d - 0.002), 0.004, 0.004, me);
     for (const d of D) B.lathe(C.gold, V(d.x, d.y, d.z - 0.004), me, [[d.r * 1.16, 0], [d.r * 1.12, 0.020], [d.r * 1.03, 0.012]], K.phone ? 14 : 22);
     { const cx = (D[0].x + D[1].x) / 2, y = D[0].y, z = D[0].z, a = [], b = []; for (let i = 0; i <= 8; i++) { const t = Math.PI * i / 8, x = Math.cos(t), h = Math.pow(Math.sin(t), 0.7); a.push(V(cx + x * 0.180, y + 0.010 + h * 0.062, z - 0.006)); b.push(V(cx + x * 0.195, y + 0.014 + h * 0.070, z - 0.085)); } B.skin(C.hide, [a, b], (q) => sub(q, V(cx, y, q[2]))); B.skin(C.dark, [a, b].map((L) => L.map((q) => V(lerp(cx, q[0], 0.985), q[1] - 0.003, q[2]))), (q) => sub(V(cx, y, q[2]), q)); }
     for (const x of [hw - 0.075, -0.29, -hw + 0.075]) { const o = V(x, yd - 0.062 + 0.016 * Math.pow(x / hw, 2), fz - 0.052); B.lathe(C.steel, o, me, [[0.038, -0.02], [0.038, 0.008], [0.030, 0.010]], 14); B.disc(C.deep, add(o, me, 0.001), me, 0.031, 12); for (let i = 0; i < 3; i++) { const t = i * 1.0472; B.bar(C.steel, add(o, [Math.cos(t) * -0.029, Math.sin(t) * -0.029, -0.006]), add(o, [Math.cos(t) * 0.029, Math.sin(t) * 0.029, -0.006]), 0.003, 0.006, me); } }
-    for (const s of [1, -1]) { const t = W.rake, q = (u, v, d) => V(W.x + s * u, W.y + v * Math.cos(t) + d * Math.sin(t), W.z + v * Math.sin(t) + d * Math.cos(t)); B.bar(C.carbon, q(0.088, 0.010, 0.042), q(0.132, 0.100, 0.038), 0.040, 0.005, me); }
     // the bridge between the seats
-    const R = [[fz - 0.02, yd - 0.17], [fz - 0.20, yd - 0.29], [fz - 0.48, yd - 0.40], [fz - 0.82, yd - 0.43]], x = 0.088; for (let i = 0; i < 3; i++) { const q = (o, s, d) => V(s * x, o[1] - d, o[0]); B.quad(C.steel, q(R[i], 1, 0), q(R[i], -1, 0), q(R[i + 1], -1, 0), q(R[i + 1], 1, 0), [0, 1, -0.4]); for (const s of [1, -1]) { B.quad(C.carbon, q(R[i], s, 0), q(R[i + 1], s, 0), q(R[i + 1], s, 0.045), q(R[i], s, 0.045), [s, 0, 0]); B.bar(C.accent, add(q(R[i], s, 0.022), [s * 0.002, 0, 0]), add(q(R[i + 1], s, 0.022), [s * 0.002, 0, 0]), 0.003, 0.003, [s, 0, 0]); } }
+    const R = [[fz - 0.02, yd - 0.17], [fz - 0.20, yd - 0.29], [fz - 0.48, yd - 0.40], [fz - 0.82, yd - 0.43]], x = 0.088; for (let i = 0; i < 3; i++) { const q = (o, s, d) => V(s * x, o[1] - d, o[0]); B.quad(C.hide, q(R[i], 1, 0), q(R[i], -1, 0), q(R[i + 1], -1, 0), q(R[i + 1], 1, 0), [0, 1, -0.4]); for (const s of [1, -1]) { B.quad(C.carbon, q(R[i], s, 0), q(R[i + 1], s, 0), q(R[i + 1], s, 0.045), q(R[i], s, 0.045), [s, 0, 0]); B.bar(C.accent, add(q(R[i], s, 0.022), [s * 0.002, 0, 0]), add(q(R[i + 1], s, 0.022), [s * 0.002, 0, 0]), 0.003, 0.003, [s, 0, 0]); } }
     const on = (t, X, h) => { const i = Math.min(2, Math.floor(t)), k = t - i; return V(X, lerp(R[i][1], R[i + 1][1], k) + h, lerp(R[i][0], R[i + 1][0], k)); }; for (let i = 0; i < 4; i++) { const a = on(0.55, -0.057 + i * 0.038, 0.002); B.bar(C.gold, a, add(a, [0, 0.028, -0.008]), 0.008, 0.008, [1, 0, 0]); } { const o = on(1.30, 0, 0.004), n = [0, 1, -0.36]; B.lathe(C.gold, o, n, [[0.034, -0.01], [0.034, 0.006], [0.028, 0.008]], 16); B.disc(C.accent, add(o, unit(n), 0.006), n, 0.027, 14, 0.004); } for (let i = 0; i < 3; i++) { const o = on(2.0, (i - 1) * 0.050, 0.003); B.bar(C.dark, add(o, [-0.018, 0, 0]), add(o, [0.018, 0, 0]), 0.032, 0.008, up); }
-    // the seats: a stripe down each, straps of red at the doors to pull them shut by
-    for (const q of I.seatLayout.seats) { const T = 0.2, a = (y, d, u) => V(q.x + u, q.cushionY + y * Math.cos(T) - (d) * Math.sin(-T), q.z - 0.22 - y * Math.sin(T) + d * Math.cos(T)); for (const u of [-0.028, 0.028]) { B.bar(C.accent, a(0.06, 0.066, u), a(0.56, 0.064, u), 0.022, 0.004, [0, 0.2, 1]); B.bar(C.accent, V(q.x + u, q.cushionY + 0.022, q.z - 0.15), V(q.x + u, q.cushionY + 0.020, q.z + 0.21), 0.022, 0.004, up); } const s = q.side || Math.sign(q.x); B.bar(C.accent, V(s * (hw - 0.010), I.beltY - 0.10, q.z + 0.16), V(s * (hw - 0.026), I.beltY - 0.17, q.z + 0.02), 0.030, 0.005, [-s, 0, 0]); }
   }
 
   /* ON A PHONE it is drawn in as few pieces as a Millenne: the dark things in the body's own
@@ -172,7 +169,8 @@
     well: "saetta_well", voice: "hyper", plateY: 0.345,
     engine: { kind: "mid12g", fit: function (m, z) { m.scale.setScalar(Math.min(1, 0.44 / z.h, 0.80 / z.w, 0.98 / z.l)); m.position.set(0, 0.405, -1.52); m.rotation.y = Math.PI; } },
     // saddle hide over a black tub, sewn in gold
-    cabin: { tone: { struct: [0.34, 0.34, 0.36], door: [0.62, 0.36, 0.19], dash: [0.28, 0.28, 0.30], carpet: [0.30, 0.29, 0.30], head: [0.55, 0.54, 0.53], leather: [0.24, 0.235, 0.235], trim: [1.25, 1.15, 0.95] }, radio: true, seat: [1.32, 0.72, 0.36], insert: [1.10, 0.58, 0.28], seam: [1.9, 1.35, 0.5], badge: { tone: [1.9, 1.35, 0.4], sides: 3 } },
+    cabin: { chair: "shell", fill: "rib", hide: [0xa86a34, "hide"], insert: [0x9a5d2b, "hide"], back: [0x1c1c1f, "carbon"], thread: [0xe0b65a, "thread"], top: [0x1e1d1f, "hide"], low: [0x1f1f22, "hide"], band: [0x9a5d2b, "hide"],
+      gauge: "quiet", vent: "none", mid: "bare", con: "bridge", wheel: "sport", rim: [0x1c1b1d, "hide"], door: [0x85501f, "hide"], doorTop: [0x1e1d1f, "hide"], doorMid: [0x202226, "carbon"], carpet: [0x1c1b1d, "cloth"], head: [0x2a292b, "cloth"], belt: [0x1c1b1d, "cloth"], metal: [0xcbb88e, "metal"], harness: [0x8d2a1c, "cloth"], badge: { sides: 3, tone: [0xe2b43a, "gloss"] } },
     spec: function (S, b) {
       S.sculpt = sculpt; S.sweep = sweep; S.soft = true; S.openNose = S.openTail2 = true; S.hoodXk = 0.60; S.hoodLip = 0.62; S.engineLip = 0.35; S.trackHalf = 0.985 - 0.02 - b.WW / 2;
       S.hoodKeys = [[1.29, 0.822], [1.70, 0.672], [2.10, 0.470]]; S.beltKeys = [[0.30, 0.752], [-0.50, 0.785], [-1.30, 0.812]]; S.deckKeys = [];
@@ -199,31 +197,22 @@
   const versions = {
     kestrel: {
       voice: "v12", plateY: 0.455,
-      cabin: {
-        seat: [1.64, 0.94, 0.56], insert: [1.92, 1.46, 0.99], wood: [1.08, 0.53, 0.26],
-        tone: { door: [1.23, 0.77, 0.52], dash: [0.49, 0.34, 0.24], head: [2.05, 1.86, 1.52] },
-        seam: [2.01, 1.64, 1.04], badge: { sides: 8, tone: [1.87, 1.51, 0.88] },
-      },
+      cabin: { chair: "sport", fill: "pleat", hide: [0x9c5f38, "hide"], insert: [0xdcc09a, "hide"], back: [0x6d3f22, "hide"], thread: [0xefdcb2, "thread"], pipe: [0xe6d2ac, "hide"], top: [0x4a2e1f, "hide"], low: [0xb88155, "hide"], band: [0x8a4d25, "wood"],
+        gauge: "quiet", vent: "round", mid: "bare", con: "tunnel", wheel: "wood", rim: [0x8a4d25, "wood"], spokes: [0xd3d6da, "metal"], door: [0xb27b50, "hide"], doorTop: [0x4a2e1f, "hide"], doorMid: [0x8a4d25, "wood"], carpet: [0x4a2e1f, "cloth"], head: [0xe0d2b4, "cloth"], belt: [0x4a2e1f, "cloth"], badge: { sides: 8, tone: [0xd8b878, "gloss"] } },
       lamp: { z0: 1.93, z1: 2.28, b0: 7, b1: 9, oval: true },
       vent: { z0: 0.58, z1: 0.94, b0: 6, b1: 6 },
     },
     vortice: {
       voice: "sports", plateY: 0.44,
-      cabin: {
-        radio: true, seat: [0.41, 0.42, 0.43], insert: [0.74, 0.77, 0.79], seam: [1.6, 1.92, 0.31],
-        tone: { door: [0.52, 0.56, 0.55], dash: [0.34, 0.36, 0.38], head: [0.62, 0.65, 0.66] },
-        badge: { sides: 3, tone: [1.6, 1.92, 0.31] },
-      },
+      cabin: { chair: "shell", fill: "rib", hide: [0x2f3134, "cloth"], insert: [0x5a5e62, "cloth"], back: [0x1c1d20, "carbon"], thread: [0xb6da2c, "thread"], pipe: [0xb6da2c, "cloth"], top: [0x26282b, "cloth"], low: [0x2e3134, "plastic"], band: [0x202226, "carbon"],
+        gauge: "quiet", vent: "round", mid: "stack", con: "bridge", wheel: "sport", rim: [0x1d1e20, "cloth"], rimTop: [0xb6da2c, "cloth"], door: [0x33373a, "plastic"], doorTop: [0x26282b, "cloth"], doorMid: [0x202226, "carbon"], carpet: [0x1c1d1f, "cloth"], head: [0x34373a, "cloth"], belt: [0xb6da2c, "cloth"], harness: [0xb6da2c, "cloth"], badge: { sides: 3, tone: [0xb6da2c, "gloss"] } },
       lamp: { z0: 1.82, z1: 2.12, b0: 7, b1: 9 },
       vent: { z0: -0.87, z1: -0.51, b0: 5, b1: 6 },
     },
     aurore: {
       voice: "hyper", plateY: 0.414,
-      cabin: {
-        seat: [1.93, 1.88, 1.74], insert: [0.32, 1.21, 1.23], seam: [0.43, 1.82, 1.81],
-        tone: { door: [0.49, 1.04, 1.04], dash: [0.38, 0.49, 0.55], head: [1.82, 1.86, 1.85] },
-        badge: { sides: 4, tone: [0.38, 1.89, 1.88] },
-      },
+      cabin: { chair: "shell", fill: "plain", hide: [0xe6e3da, "hide"], insert: [0x2f9ea2, "cloth"], back: [0xd6d4cd, "gloss"], thread: [0x2f9ea2, "thread"], top: [0x26323a, "hide"], low: [0xdad8d1, "hide"], band: [0xe9ecef, "gloss"],
+        gauge: "quiet", vent: "none", mid: "stack", con: "tray", wheel: "two", rim: [0x26323a, "hide"], rimTop: [0xe6e3da, "hide"], door: [0x3b8488, "hide"], doorTop: [0x26323a, "hide"], doorMid: [0xe9ecef, "gloss"], carpet: [0x26323a, "cloth"], head: [0xdddfdd, "cloth"], belt: [0x2f9ea2, "cloth"], badge: { sides: 4, tone: [0x37c6c6, "gloss"] } },
       lamp: { z0: 2.03, z1: 2.31, b0: 7, b1: 9 },
       vent: { z0: -0.815, z1: -0.375, b0: 5, b1: 6, oval: true },
     },
@@ -431,13 +420,8 @@
       B.lathe(accent, V(d.x, d.y, d.z - 0.004), rear, [[d.r * 1.1, 0], [d.r * 1.04, 0.01]], phone ? 12 : 24);
     }
     if (track) {
-      for (const seat of I.seatLayout.seats) for (const sign of [-1, 1]) {
-        const shoulder = V(seat.x + sign * 0.115, seat.cushionY + 0.478, seat.z - 0.22);
-        const buckle = V(seat.x + sign * 0.031, seat.cushionY + 0.07, seat.z - 0.11);
-        B.bar(accent, shoulder, buckle, 0.041, 0.008, front);
-      }
       for (let j = -2; j <= 2; j++) {
-        const x = j * 0.037;
+        const x = j * 0.037 - 0.30;                     // (beside the screen)
         B.bar(ink, V(x, y, z + 0.016), V(x, y + 0.024, z - 0.012), 0.027, 0.014, up);
         B.bar(accent, V(x - 0.01, y + 0.023, z - 0.02), V(x + 0.01, y + 0.023, z - 0.02), 0.008, 0.007, up);
       }

@@ -716,7 +716,7 @@
     const g = new THREE.Group();
     g.name = "door_" + o.id;
     g.position.set(hx, 0, hz);
-    const xc = -side * t / 2, paint = o.paint, dark = o.dark || M.dark();
+    const xc = -side * t / 2, paint = o.paint;
     // window: [wz0, wz1] metres back from the hinge, [wy0, wy1] in height
     const wz0 = o.wz0 != null ? o.wz0 : 0.07, wz1 = o.wz1 != null ? o.wz1 : len - 0.07;
     const wy0 = o.wy0 != null ? o.wy0 : o.belt, wy1 = o.wy1 != null ? o.wy1 : o.y1 - 0.07;
@@ -727,7 +727,7 @@
     if (len - wz1 > 0.01) P(wy0, wy1, wz1, len - 0.004);               // rear post
     put(g, boxGeo(0.012, wy1 - wy0, wz1 - wz0), o.glass || M.glass(), xc, (wy0 + wy1) / 2, -(wz0 + wz1) / 2);
     // the door card inside, and the handle outside, aft
-    put(g, boxGeo(0.02, wy0 - o.y0 - 0.06, len - 0.12), dark, -side * (t + 0.01), (o.y0 + wy0) / 2, -len / 2);
+    g.add(kit().plateCard({ side: side, row: o.row, xi: o.x - t, z0: o.z0 + 0.03, z1: o.z1 - 0.03, y0: o.y0 + 0.02, y1: wy0 - 0.012, hx: hx, hz: hz }));
     const hy = o.handleY != null ? o.handleY : wy0 - 0.14;
     put(g, rbGeo(0.03, 0.045, 0.2, 0.012), o.handleMat || M.chrome(), side * 0.012, hy, -len + 0.16);
     if (o.decal) o.decal(g, len, xc, side);
@@ -836,7 +836,7 @@
       zTR: cabBack + 0.04, zTF: zRoofF, roofW: (midCab.xG0 * S.tumble - 0.05) * 2,
       beltY: midCab.yEdge, roofY: yRoof - roofC - 0.03,
       floorY: S.floorY, rows: 1, seatLayout: "cab2",
-      doorSpans: S.doors.filter((d) => d.side > 0).map((d) => [d.z0, d.z1]),
+      doorSpans: S.doors.filter((d) => d.side > 0).map((d) => [d.z0, d.z1]), hull: K.hullOf(S, B.section, S.doors.filter((d) => d.side > 0).map((d) => [d.z0, d.z1]), cabBack),
       doors: S.doors.map((d) => ({ id: d.id, side: d.side, row: d.row, z0: d.z0, z1: d.z1 })),
     });
     K.addMirrors(root, B.section, lead - 0.1, trim, trim, 1.45);
@@ -1296,7 +1296,7 @@
     RB(root, paint, -hw, hw, wsB - 0.08, wsB, zWsB - 0.10, zWsB + 0.06, 0.02);               // the cowl
     put(root, rbGeo(A.W, A.top - wsT, 0.16, 0.03), paint, 0, (wsT + A.top) / 2, zWsT - 0.04, 0, 0, 0);   // the brow
     RB(root, paint, -hw, hw, A.top - 0.07, A.top, A.cabB, zWsT, 0.03);                        // cab roof
-    RB(root, paint, -hw + t, hw - t, A.bot, 1.15, A.cabB, A.hoodB, 0.01);                    // cab floor pan
+    RB(root, dark, -hw + t, hw - t, A.bot, 1.12, A.cabB, A.hoodB, 0.01);                     // cab floor pan (under the room's own floor, which ends at 1.15)
     const doors = [];
     sides(function (s) {
       doors.push(boxDoor(root, {
@@ -1411,7 +1411,7 @@
     root.userData.loftBody = true;
     const doors = B.doors.map(function (Dd) { return K.loftDoor(root, Dd, paint, glass, K.cabinMat()); }), mid = B.section((zCowl + cabBack) / 2);
     K.dressCabin(root, { cabW: mid.xG0 * 2, zR: cabBack + 0.02, zF: zCowl - 0.02, zTR: cabBack + 0.04, zTF: zRoofF, roofW: (mid.xG0 * S.tumble - 0.05) * 2, beltY: mid.yEdge, roofY: yRoof - roofC - 0.03, floorY: S.floorY, rows: 1, seatLayout: "cab2",
-      doorSpans: S.doors.filter((d) => d.side > 0).map((d) => [d.z0, d.z1]), doors: S.doors.map((d) => ({ id: d.id, side: d.side, row: d.row, z0: d.z0, z1: d.z1 })) });
+      hull: K.hullOf(S, B.section, S.doors.filter((d) => d.side > 0).map((d) => [d.z0, d.z1]), cabBack), doorSpans: S.doors.filter((d) => d.side > 0).map((d) => [d.z0, d.z1]), doors: S.doors.map((d) => ({ id: d.id, side: d.side, row: d.row, z0: d.z0, z1: d.z1 })) });
     K.addMirrors(root, B.section, lead - 0.1, trim, trim, 1.45);
     // the cab's back wall, its window, the headboard that keeps a load out of it
     RB(root, paint, -0.95, 0.95, 0.66, 2.02, zc - 0.03, zc + 0.02, 0.04); RB(root, M.tint(), -0.55, 0.55, 1.45, 1.86, zc - 0.038, zc - 0.03, 0.02);
