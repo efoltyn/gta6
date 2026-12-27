@@ -1679,8 +1679,11 @@
     if (!G || !G.shot) return;
     const on = !(fps.reloading > 0) && (sinceShot < 0.6 || (triggerHeld && fps.rounds[fps.weapon] > 0));
     trigK = clampTo(trigK + (on ? dt / 0.06 : -dt / 0.2), on && sinceShot < 0.1 ? 0.67 : 0, 1);
-    const P = FPH.trigPoses(G);
-    fire.userData.pose0 = P[Math.round(trigK * (P.length - 1))];
+    const P = FPH.trigPoses(G), u = fire.userData;
+    u.pose0 = P[Math.round(trigK * (P.length - 1))];
+    // (made ahead, one every few frames: a near hand is some 8 ms, and the first shot would ask for three of them)
+    if (u.trigFor !== G || u.trigKind !== u.kind) { u.trigFor = G; u.trigKind = u.kind; u.trigN = -12; }
+    if (!on && !trigK && u.trigN < P.length * 4 && ++u.trigN > 0 && u.trigN % 4 === 0) FPH.handGeometry(u.side, P[u.trigN / 4 - 1], u.kind);
   }
   // every frame from the hold: the hands are placed, not accumulated
   function homeHands(fire, sup) {

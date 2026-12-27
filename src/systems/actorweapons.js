@@ -941,6 +941,18 @@
       else if (asked.ch && p.x === asked.x && p.y === asked.y && p.z === asked.z) shot(asked.ch, asked.id);
       asked.ch = null;
     }
+    // the pump after it (the player's own stroke, CBZ.gunReload.rackAt), and the hand on it goes along
+    const PUMP_AT = 120, PUMP_TIME = 300, _puW = new THREE.Vector3(), _puD = new THREE.Vector3();
+    function pump(ch, prop) {
+      const node = prop.userData.pump;
+      if (!node || ch === CBZ.playerChar || !CBZ.gunReload) return;
+      const dz = CBZ.gunReload.rackAt((since(ch) - PUMP_AT) / PUMP_TIME);
+      if (node.position.z !== prop.userData.pumpBaseZ + dz) node.position.z = prop.userData.pumpBaseZ + dz;
+      if (!(dz > 1e-3)) return;
+      prop.updateWorldMatrix(true, false);
+      CBZ.charArmTo.crease(ch, "l", _puW);
+      moveHand(ch, "l", _puW.sub(_puD.setFromMatrixPosition(prop.matrixWorld)).add(_puD.set(0, 0, dz).applyMatrix4(prop.matrixWorld)));
+    }
     const _kQ = new THREE.Quaternion();
     // (after a hold is written: everything it moves is written whole again next time)
     function kick(ch, prop, hr, two) {
@@ -1125,6 +1137,7 @@
       if (k) seatBlended(ch, hr, prop, A, B, k, true);
       if (d > 0) { ch.body.rotation.z += (blade - ch.body.rotation.z) * d; levelGun(ch, prop, d, A.hasSupport && (!k || B.hasSupport)); }
       kick(ch, prop, hr, A.hasSupport);
+      if (A.hasSupport) pump(ch, prop);
     }
     /* TWO LEVELS, TWO ELBOWS. The AK at 29 and at 31 degrees up are two good holds of the same grip with the firing
        elbow in two places; an arm half way between two such arms ends nowhere near either fist, and the rifle went 19 cm

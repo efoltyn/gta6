@@ -11,6 +11,8 @@
            pitch  the aim up or down, radians
            shoot  a round every so many seconds, the first at 0.5 s
            lod    the hands' level of detail (0 near, 1, 2 far)
+           pose   a finger pose (open, relaxed, fist, ...): the right forearm is held up to show it,
+                  the palm to his left (+X), the back of the hand to his right
            gap    metres between bodies (default 1.4)
    cams:   from the hand's own box, e.g. --cam orbit:-90:5,orbit:90:5 (a person faces +Z,
            his right hand is at -X)
@@ -18,7 +20,7 @@
 CBZ.lab.kit("hands", {
   about: "hands on every gun, bare and gloved, on men, women, old people and children",
   files: ["src/entities/character.js", "src/entities/heritage.js", "src/systems/fphands.js", "src/entities/footwear.js", "src/entities/dutykit.js",
-    "src/city/clothes.js", "src/city/outfits.js", "src/weapons/weapon-data.js", "src/weapons/weapon-scale.js", "src/weapons/appearances/*.js", "src/systems/actorweapons.js", "src/systems/gunfx.js"],
+    "src/city/clothes.js", "src/city/outfits.js", "src/weapons/weapon-data.js", "src/weapons/weapon-scale.js", "src/weapons/appearances/*.js", "src/systems/actorweapons.js", "src/systems/gunhands.js", "src/systems/gunfx.js"],
   symbols: ["human", "animChar", "actorReadyPose", "gunHold"],
   params: { guns: "carbine", who: "m", fit: "tee", on: "body", gap: 1.4 },
   duration: 0.7,
@@ -43,6 +45,10 @@ CBZ.lab.kit("hands", {
       if (now) next += +P.shoot;
       for (const p of W.people) {
         CBZ.animChar(p.ch, 0, dt);
+        if (P.pose) {
+          const ra = p.ch.parts.ra; ra.rotation.set(-0.35, 0, -0.12); ra.userData.low.rotation.set(-2.15, 0, 0);
+          p.ch.setHandPose("r", P.pose);
+        }
         if (p.gun !== "none") {
           CBZ.actorReadyPose(p.actor);
           if (+P.pitch && CBZ.gunHold && CBZ.gunHold.pitchNpc) CBZ.gunHold.pitchNpc(p.ch, p.actor._weaponProp, +P.pitch);
@@ -66,6 +72,8 @@ CBZ.lab.kit("hands", {
   probe: function (W) {
     const p = W.people[0], cap = p.ch.parts.ra.userData.cap, g = cap.geometry, C = p.actor._weaponProp && p.actor._weaponProp.userData._ready;
     const tris = (g.index ? g.index.count : g.attributes.position.count) / 3;
-    return { ok: true, summary: W.people.length + " people; a hand is " + Math.round(tris) + " triangles" + (C ? "; support palm " + ((C.supGap || 0) * 1000).toFixed(0) + " mm off" : "") };
+    // (where to point an at: cam to see each of them)
+    const at = W.P && W.P.pose ? W.people.map(function (q) { return q.ch.parts.ra.userData.cap.localToWorld(new THREE.Vector3(0, 0, -0.09)).toArray().map(function (v) { return +v.toFixed(2); }).join(","); }).join(" ") : "";
+    return { ok: true, summary: (at ? "hands at " + at + "; " : "") + W.people.length + " people; a hand is " + Math.round(tris) + " triangles" + (C ? "; support palm " + ((C.supGap || 0) * 1000).toFixed(0) + " mm off" : "") };
   },
 });
