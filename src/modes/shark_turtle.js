@@ -14,7 +14,7 @@
      and size. What a bull shark breaks its teeth on, a grown white shark
      cracks at the second bite and a megalodon does not notice.
 
-   It is wired in by one hook: city/wildlife.js cityWildlifeHit asks a.guard
+   It is wired in by one hook: city/wildlife.js cityWildlifeHit asks a.turnsBite
    before it takes anything off anybody, so a wild shark's teeth slide off the
    same as yours. Only this file ever sets one.
 ============================================================ */
@@ -34,7 +34,7 @@
   const fresh = () => ({ on: false, t: 0, idle: 0, k: 0, h: 0, roll: 0, vx: 0, vy: 0, vz: 0, yv: 0, by: null, wind: 1, shell: 1, alert: 0, latch: 0, look: R() * 0.1, x: 0, y: 0, z: 0, u: 0, s: 0, skids: 0 });
   function scan() {
     herd.length = 0; const L = CBZ.cityWildlife || [];
-    for (let i = 0; i < L.length; i++) { const a = L[i]; if (!a || a.dead || !a.species || a.species.id !== "sea_turtle") continue; if (!a._shell) { a._shell = fresh(); a.guard = guard; } herd.push(a); }
+    for (let i = 0; i < L.length; i++) { const a = L[i]; if (!a || a.dead || !a.species || a.species.id !== "sea_turtle") continue; if (!a._shell) { a._shell = fresh(); a.turnsBite = guard; } herd.push(a); }
   }
   // where the attacker's snout is, seen from the middle of the turtle: how far, along it, to its side, above it
   const _n = { x: 0, y: 0, z: 0 }, _d = { d: 0, f: 0, s: 0, u: 0, x: 0, y: 0, z: 0 };
@@ -136,7 +136,7 @@
   }
 
   function clear() {
-    for (const a of CBZ.cityWildlife || []) if (a && a._shell) { end(a, a._shell); a._shell = null; a.guard = null; }
+    for (const a of CBZ.cityWildlife || []) if (a && a._shell) { end(a, a._shell); a._shell = null; a.turnsBite = null; }
     herd.length = 0; scanT = 0;
   }
   let match = -1;
