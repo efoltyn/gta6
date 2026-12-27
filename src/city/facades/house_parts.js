@@ -951,7 +951,8 @@
     /* A CROSS GABLE: a gable whose ridge runs OUT through face f, its
        gable end standing in that face's plane (o.coreProj proud). tc, wg: its
        centre and width along the face; it runs `back` metres into the house
-       (where the main roof swallows it). Same options as H.roof. */
+       (where the main roof swallows it), and o.out metres before the wall (a
+       portico's). Same options as H.roof. */
     H.crossGable = function (f, tc, wg, back, o) {
       if (H.ctx && H.ctx.openRoof) {
         const base = (o && o.base != null) ? o.base : H.rTop;
@@ -959,7 +960,7 @@
       }
       const put = function (u0, u1, v0, v1, y0, y1, col) { H.fb(f, v0, v1, y0, y1, u0, u1, col); };
       put.at = function (u, v, y) { return H.at(f, v, y, u); };
-      return stack(put, { u0: -back, u1: 0, v0: tc - wg / 2, v1: tc + wg / 2 }, Object.assign({ kind: "gable", oneEnd: true }, o));
+      return stack(put, { u0: -back, u1: (o && o.out) || 0, v0: tc - wg / 2, v1: tc + wg / 2 }, Object.assign({ kind: "gable", oneEnd: true }, o));
     };
     // a flat roof's edge: a deep fascia slab oversailing the walls by `ov`,
     // `h` thick, its top at y (desert modern, the tech house, a porch deck)
@@ -1249,6 +1250,44 @@
         }
       }
     };
+    /* EARTH WALLS (H.free only): laid as mud is, SK thick to a coping about parTop.
+       o.rise: how much higher that stands over the street door. */
+    H.mudWalls = function (holes, SK, parTop, earth, o) {
+      o = o || {};
+      const earthD = shade(earth, 0.88), earthL = shade(earth, 1.06);
+      // one skin of mud from the ground to the coping, its corners a hand's curve, swelling at the foot
+      const RC = 0.38, ext = SK - RC, bh = 0.84, bo = 0.13;
+      for (const f of H.faces) H.skin(f, -0.3, parTop - 0.25, holes, earth, SK, { mat: "adobe", ext: ext, eave: false, foot: false });
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const X = sx * (H.W / 2 + ext), Z = sz * (H.D / 2 + ext), n = 5, a0 = sx > 0 ? (sz > 0 ? 0 : -Math.PI / 2) : (sz > 0 ? Math.PI / 2 : Math.PI);
+        const P = function (i, r, y) { const a = a0 + Math.PI / 2 * i / n; return [X + Math.cos(a) * r, y, Z + Math.sin(a) * r]; };
+        for (let i = 0; i < n; i++) {
+          const m = a0 + Math.PI / 2 * (i + 0.5) / n, nn = [Math.cos(m), 0, Math.sin(m)];
+          H.cover([P(i, RC + bo, -0.02), P(i + 1, RC + bo, -0.02), P(i + 1, RC + 0.004, bh), P(i, RC + 0.004, bh)], [nn[0], 0.15, nn[2]], "adobe", earthD);
+          H.cover([P(i, RC, bh), P(i + 1, RC, bh), P(i + 1, RC, parTop + 0.24), P(i, RC, parTop + 0.24)], nn, "adobe", earth);
+          mesh.poly([P(i, RC, parTop + 0.24), P(i + 1, RC, parTop + 0.24), P(i + 1, RC - 0.12, parTop + 0.36), P(i, RC - 0.12, parTop + 0.36)], [nn[0], 1, nn[2]], earthL);
+        }
+        const cap = []; for (let i = 0; i <= n; i++) cap.push(P(i, RC - 0.12, parTop + 0.36)); cap.push([X, parTop + 0.37, Z]);
+        mesh.poly(cap, [0, 1, 0], earthL);
+      }
+      for (const f of H.faces) {
+        const e = f.span / 2 + ext, nn = H.nrm(f), cuts = holes.filter(function (h) { return h.s === f.s && h.y0 < bh; }).map(function (h) { return [h.t0 - 0.02, h.t1 + 0.02]; });
+        for (const r of spans(-e, e, cuts)) {
+          H.cover([H.at(f, r[0], -0.02, SK + bo), H.at(f, r[1], -0.02, SK + bo), H.at(f, r[1], bh, SK + 0.004), H.at(f, r[0], bh, SK + 0.004)], [nn[0], 0.15, nn[2]], "adobe", earthD);
+          for (const q of [0, 1]) if (Math.abs(Math.abs(r[q]) - e) > 0.05) mesh.poly([H.at(f, r[q], -0.02, SK + bo), H.at(f, r[q], bh, SK + 0.004), H.at(f, r[q], -0.02, SK - 0.01)], f.horiz ? [q ? 1 : -1, 0, 0] : [0, 0, q ? 1 : -1], earthD);
+        }
+        // the coping: no two feet of it level, rising to the corners and over the door, rounded over by hand
+        const N = Math.max(8, Math.round(f.span / 0.8)), yb = parTop - 0.25;
+        const yt = function (i) { const t = -e + 2 * e * i / N, u = Math.min(t + e, e - t); return parTop + 0.24 * Math.exp(-u * u * 1.3) + (f.s === H.doorSide && o.rise || 0.16) * Math.exp(-t * t * (f.s === H.doorSide && o.rise ? 0.42 : 1.1)) + (i > 0 && i < N ? 0.09 * (H.hash(0xad40 + f.s * 31 + i) - 0.5) : 0); };
+        for (let i = 0; i < N; i++) {
+          const a = -e + 2 * e * i / N, b = -e + 2 * e * (i + 1) / N, ya = yt(i), y2 = yt(i + 1);
+          H.cover([H.at(f, a, yb, SK), H.at(f, b, yb, SK), H.at(f, b, y2, SK), H.at(f, a, ya, SK)], nn, "adobe", earth, { at: [0, 0, 0] });
+          mesh.poly([H.at(f, a, ya, SK), H.at(f, b, y2, SK), H.at(f, b, y2 + 0.11, SK - 0.12), H.at(f, a, ya + 0.11, SK - 0.12)], [nn[0], 0.8, nn[2]], earth, 1.03);
+          mesh.poly([H.at(f, a, ya + 0.11, SK - 0.12), H.at(f, b, y2 + 0.11, SK - 0.12), H.at(f, b, y2 + 0.07, -0.16), H.at(f, a, ya + 0.07, -0.16)], [0, 1, 0], earthL);
+          mesh.poly([H.at(f, a, ya + 0.07, -0.16), H.at(f, b, y2 + 0.07, -0.16), H.at(f, b, yb - 0.2, -0.2), H.at(f, a, yb - 0.2, -0.2)], [-nn[0], 0.2, -nn[2]], earth, 0.9);
+        }
+      }
+    };
     // the frieze: a board under the soffit, a bed mould in the angle over it
     H.frieze = function (y1, h, sk, col, faces) {
       H.belt(y1 - h, y1 - 0.045, [], sk + 0.022, col, { faces: faces });
@@ -1465,6 +1504,8 @@
       const f = H.df, sk = o.skin || 0.04, col = o.col, cw = o.w || 0.16;
       const hw = H.doorW / 2 + 0.015, top = H.doorH + 0.02;
       const oA = sk - 0.012;
+      // where the digits go: on this wall's own face, clear of the casing
+      ctx.__number = { t: hw + (kind === "none" ? 0.2 : cw) + 0.24, n: Math.max(0.12, sk + 0.02) };
       if (kind === "casing" || kind === "pilaster" || kind === "ped" || kind === "fan") {
         const pp = kind === "casing" ? 0.035 : 0.09;
         for (const sg of [-1, 1]) {
