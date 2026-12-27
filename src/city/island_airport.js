@@ -2962,6 +2962,7 @@
           const fw = new THREE.Mesh(new THREE.PlaneGeometry(OPEN_X1 - OPEN_X0, WALL_Z - A_MAXZ), fwMat);
           fw.rotation.x = -Math.PI / 2; fw.position.set((OPEN_X0 + OPEN_X1) / 2, 0.05, (A_MAXZ + WALL_Z) / 2);
           fw.receiveShadow = true; fw.matrixAutoUpdate = false; fw.updateMatrix();
+          if (CBZ.registerDrawnGround) CBZ.registerDrawnGround([{ x0: OPEN_X0, x1: OPEN_X1, z0: A_MAXZ, z1: WALL_Z, y: 0.05 }], { name: "airport frontage walk" });
           fw.userData.terrain = true; fw.userData.worldSurface = true;
           root.add(fw);
         }

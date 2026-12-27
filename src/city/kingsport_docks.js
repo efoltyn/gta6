@@ -78,6 +78,14 @@
         const g = new THREE.BoxGeometry(w, h, d);
         if (rot) g.rotateY(rot);
         g.translate(x, y, z); H.put(col, g);
+        // a slab or a step on the ground is stood on, not in
+        const top = y + h / 2;
+        if (y - h / 2 <= 0.05 && top > 0.02 && top <= 0.46 && Math.min(w, d) >= 0.5 && Math.max(w, d) >= 0.8 && CBZ.platforms) {
+          const c = Math.cos(rot || 0), s = -Math.sin(rot || 0), ex = (Math.abs(c) * w + Math.abs(s) * d) / 2, ez = (Math.abs(s) * w + Math.abs(c) * d) / 2;
+          const p = { minX: x - ex, maxX: x + ex, minZ: z - ez, maxZ: z + ez, top: top };
+          if (Math.abs(c) > 1e-3 && Math.abs(s) > 1e-3) p.obb = { cx: x, cz: z, ux: c, uz: s, hl: w / 2, hw: d / 2 };
+          CBZ.platforms.push(p);
+        }
       },
       // quads [[x,y,z] x4] round their edge, each wound to face (hx, hy, hz)
       sheet: function (col, quads, hx, hy, hz) {
@@ -136,6 +144,7 @@
       H.box(QCOL.fender, (a.x + b.x) / 2 + sea.x * 0.15, -0.2, (a.z + b.z) / 2 + sea.z * 0.15, L - 1, 0.6, 0.3, -ang);
     }
     H.sheet(QCOL.deck, top, 0, 1, 0); H.sheet(QCOL.face, face, sea.x, 0, sea.z);
+    if (segs.length && CBZ.registerDrawnGround) CBZ.registerDrawnGround(top.map(function (q) { return { p: [q[0][0], q[0][2], q[1][0], q[1][2], q[2][0], q[2][2], q[3][0], q[3][2]], y: QUAY_Y }; }), { name: "quay " + Math.round(line[0].x) + "," + Math.round(line[0].z) });
     // (o.liteBare: on a phone the cope and the bollards are left out, so a
     // quay that had neither costs it nothing more)
     if (H.lite && o.liteBare) return segs;

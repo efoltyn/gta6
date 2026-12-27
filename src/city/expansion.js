@@ -785,7 +785,9 @@
     const kbP = [], kbN = [], kbU = [], kbC = [];      // concrete sidewalk footway (+ vertex colors)
     const krP = [], krN = [], krU = [], krC = [];      // raised 3D granite curbs along street edges
     const dashAll = [], dashNrm = [], dashCol = [];    // every centre dash, one mesh
+    const laid = [];                                   // the same pieces, for whoever walks and drives on them
     function surfQuad(P, N, U, x0, x1, z0, z1, y, C, L, vertical, centerCoord, halfW) {
+      laid.push({ x0: x0, x1: x1, z0: z0, z1: z1, y: y });
       const u0 = x0 / SURF_UV, u1 = x1 / SURF_UV, v0 = -z1 / SURF_UV, v1 = -z0 / SURF_UV;
       P.push(x0, y, z0, x0, y, z1, x1, y, z1, x0, y, z0, x1, y, z1, x1, y, z0);
       for (let i = 0; i < 6; i++) N.push(0, 1, 0);
@@ -1007,6 +1009,7 @@
     }
 
     // THE FOUR ISLAND SURFACE MESHES. Asphalt + concrete footway + granite kerb + paint.
+    if (CBZ.registerDrawnGround) CBZ.registerDrawnGround(laid, { name: "annex streets" });
     surfMesh(kbP, kbN, kbU, kerbMat, "annex-street-shoulder", kbC);
     surfMesh(krP, krN, krU, graniteKerbMat, "annex-street-kerb", krC);
     surfMesh(rdP, rdN, rdU, roadMat, "annex-street-surface", null, rdL);

@@ -1995,6 +1995,7 @@
         trkMat.polygonOffset = true; trkMat.polygonOffsetFactor = -2; trkMat.polygonOffsetUnits = -2;
         const trkMesh = new THREE.Mesh(trkGeo, trkMat);
         trkMesh.name = "desert-mine-track";
+        if (CBZ.registerCityGroundHeight) CBZ.registerCityGroundHeight(function (x, z) { return (CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(x, z) : 0) + 0.08; }, { name: "mine track", minX: ox - 2.75, maxX: ox + 2.75, minZ: tz0, maxZ: tz1 });
         trkMesh.receiveShadow = true;
         root.add(trkMesh);
         if (city && city.roads) {

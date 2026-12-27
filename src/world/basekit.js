@@ -1070,6 +1070,11 @@
     B.flush(g, "base-fuel");
     K.root.add(g);
     const walls = (b.tanks || []).map(function (t) { return host.solid(b.x + t[0], b.z + t[1], r * 1.6, r * 1.6, 0, h + 1.2, "fuel"); });
+    // the ring footing is a step all round the tank
+    if (CBZ.platforms) for (const c of walls) if (c) for (let i = 0, R = r + 0.6; i < 7; i++) {
+      const X = (c.minX + c.maxX) / 2, Z = (c.minZ + c.maxZ) / 2, a = -R + 2 * R * i / 7, e = a + 2 * R / 7, k = Math.sqrt(R * R - (a + e) * (a + e) / 4);
+      CBZ.platforms.push({ minX: X + a, maxX: X + e, minZ: Z - k, maxZ: Z + k, top: y + 0.245 });
+    }
     if (host.stores) host.stores({ kind: "fuel", group: g, x: b.x, z: b.z, r: r, h: h, tanks: b.tanks || [], live: live, solids: walls });
     host.solid(b.x, b.z + hd, b.w, 0.4, 0, 1.2, "bund");
     host.solid(b.x - hw, b.z, 0.4, b.d, 0, 1.2, "bund");

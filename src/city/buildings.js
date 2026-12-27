@@ -6160,6 +6160,12 @@
       if (CBZ.facadeOpenings && decoList.length) { yield* paced(CBZ.facadeOpenings.resolveCoplanarSteps(decoList, fixed || null, undefined, late), pace); if (late()) { yield; pace(true); } }
       const decoGeos = new Map();
       for (const r of decoList) {
+        // (a broad low piece at the foot of a wall is a step or a landing: feet go on it, not in it)
+        const top = r[1] + r[4] / 2;
+        if (top > 0.03 && top <= 0.46 && r[1] - r[4] / 2 < 0.05 && Math.min(r[3], r[5]) >= 0.4 && Math.max(r[3], r[5]) >= 0.8) {
+          const p = { minX: ox + r[0] - r[3] / 2, maxX: ox + r[0] + r[3] / 2, minZ: oz + r[2] - r[5] / 2, maxZ: oz + r[2] + r[5] / 2, top: top };
+          CBZ.platforms.push(p); plats.push(p);
+        }
         let arr = decoGeos.get(r[6]);
         if (!arr) { arr = []; decoGeos.set(r[6], arr); }
         arr.push(r[0], r[1], r[2], r[3], r[4], r[5]);
@@ -10425,7 +10431,7 @@
         const sp = DP.spots[i], lx = DP.lx(sp.u, sp.v), lz = DP.lz(sp.u, sp.v);
         if (b.clearFloorPoint && !b.clearFloorPoint(lx, lz, 1.8)) continue;
         b.lbox(lx, Y + 0.16, lz, 3.6, 0.04, 3.6, PADC, { cast: false });
-        b.lbox(lx, Y + 0.185, lz, 3.7, 0.015, 3.7, 0x6a7078, { cast: false });
+        b.lbox(lx, Y + 0.185, lz, 3.7, 0.015, 3.7, 0x6a7078, { cast: false, plat: true });
         const use = (!placed && featured) || (stock && stock.length ? stock[idx % stock.length] : null) || pickCarModel(0xe88a3c);
         const rec = queueIndoorCar(b, { kind: kind, model: use, color: use && use.color, lx: lx, ly: Y + 0.18, lz: lz, ang: DP.front + sp.a, floorY: Y });
         if (rec && b.group) { let L = SHOWCARS.get(b.group); if (!L) SHOWCARS.set(b.group, L = []); L.push(rec); }
@@ -10442,7 +10448,7 @@
         if (b.clearFloorPoint && !b.clearFloorPoint(lx, lz, groundFloor ? 1.8 : 1.4)) continue;   // skip stair/door aisle
         // Flush low-profile turntable pad (4 cm) so real drivable tyres roll smoothly off it
         b.lbox(lx, Y + 0.16, lz, 3.6, 0.04, 3.6, PADC, { cast: false });
-        b.lbox(lx, Y + 0.185, lz, 3.7, 0.015, 3.7, 0x6a7078, { cast: false });   // subtle chrome rim
+        b.lbox(lx, Y + 0.185, lz, 3.7, 0.015, 3.7, 0x6a7078, { cast: false, plat: true });   // subtle chrome rim
         // Alternate angle gently (~20 deg) so every nose aims cleanly toward the bay/glass
         const model = cars ? cars[idx % cars.length] : pickCarModel(kind === "chop" ? 0x8a1f24 : 0xe88a3c);
         const ang = yaw + ((r + c) & 1 ? 0.34 : -0.34);
@@ -11082,6 +11088,8 @@
           apron.matrixAutoUpdate=false; apron.updateMatrix();
           apron.name="outskirts-forecourt";
           city.root.add(apron);
+          {const aw=(onx?apronLen:apronSpan)/2,ad=(onx?apronSpan:apronLen)/2,ap=apron.position;
+            CBZ.registerDrawnGround?.([{x0:ap.x-aw,x1:ap.x+aw,z0:ap.z-ad,z1:ap.z+ad,y:yA+0.045}],{name:"forecourt "+Math.round(ap.x)+","+Math.round(ap.z)});}
         }
         // Banks (city/bank.js) and casinos (city/casino.js) build their own
         // teller line / cashier cage in front of their strongroom / BOH band;

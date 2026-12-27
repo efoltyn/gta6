@@ -4770,7 +4770,7 @@
       if (spec.paint) { try { spec.paint(PA, L, ap); } catch (e) { console.error("[airfield] paint", ap.id, e); } }
       yield* rest(); const pg = yield* PA.laid(); yield* rest();
       const m = new THREE.Mesh(pg, P.surfaceMaterial({ rwy: [-H0, H0, 0, RW / 2], panel: 5, tdz: P.runwayRules.aimingPoint(H0 * 2).at + 50 }));
-      m.position.set(ap.x, 0.03, ap.z); m.rotation.y = yaw; m.renderOrder = -20;
+      m.position.set(ap.x, 0.012, ap.z); m.rotation.y = yaw; m.renderOrder = -20;
       // (turned: continent.js must not carve its bounding box out of the country, and no relief comes up through it)
       if (own) { m.userData.nonRectSurface = true; if (CBZ.terrainFlattenUnder) CBZ.terrainFlattenUnder({ name: "airfield " + ap.id, minX: B.minX, maxX: B.maxX, minZ: B.minZ, maxZ: B.maxZ }); }
       m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix();
@@ -5355,7 +5355,7 @@
         const len = Lg.vertical ? Math.abs(Lg.z1 - Lg.z0) : Math.abs(Lg.x1 - Lg.x0);
         const w = Lg.vertical ? HW * 2 : len, d = Lg.vertical ? len : HW * 2;
         const g = new THREE.PlaneGeometry(w, d);
-        g.rotateX(-Math.PI / 2); g.translate(midX, 0.06, midZ);
+        g.rotateX(-Math.PI / 2); g.translate(midX, 0.018, midZ);
         const lm = cmat(0x3c3f46).clone();
         lm.polygonOffset = true; lm.polygonOffsetFactor = -2; lm.polygonOffsetUnits = -4;
         if (CBZ.asphaltDetail) { try { CBZ.asphaltDetail(lm); } catch (e) {} }
