@@ -55,10 +55,10 @@
   // by their own files)
   const TOWN_FIT = { food: 1, bar: 1, gym: 1, hardware: 1, store: 1, electronics: 1, barber: 1, eyewear: 1, transit: 1, liquor: 1, casino: 1, security: 1, carlot: 1 };
   // the trades whose town shop is the downtown flagship's room (CBZ.shopRoomPlan),
-  // and the security trade's front office: a firm that sells its kit, a
-  // sheriff's office with its cells, an authority's office (city/shopplans.js)
+  // and the security trade's front office: a firm that sells its kit or an
+  // authority's office (city/shopplans.js)
   const PLANNED_TRADES = { guns: 1, pawn: 1, clothing: 1, jewelry: 1, security: 1 };
-  function secVariant(name) { const n = String(name || ""); return (CBZ.LAW_SIGN || /sheriff|marshal|police|constable/i).test(n) ? "sheriff" : /security/i.test(n) ? "firm" : "office"; }
+  function secVariant(name) { return /security/i.test(String(name || "")) ? "firm" : "office"; }
   const CBZ = window.CBZ;
   if (!CBZ || !window.THREE) return;
   const THREE = window.THREE;
@@ -1107,7 +1107,7 @@
          beside it, which one saw through the porch's posts, goes. */
       const pList0 = [], plate = b && b._namePlate;
       if (plate && plate.parent === grp && !yaw) {
-        const pw = plate.geometry.parameters.width, ph = plate.geometry.parameters.height, W1 = Math.min(W, pw + 0.24), y = CANOPY_TOP + 0.06 + ph / 2;
+        const pw = plate.userData.cutTo(Math.min(W - 0.24, plate.userData.textWidth + 0.7)), ph = 0.61, W1 = Math.min(W, pw + 0.24), y = CANOPY_TOP + 0.06 + ph / 2;
         if (W1 > pw) {
           frontBox(pList0, f.x + f.nx * (D - 0.09) - gx, y - gy, f.z + f.nz * (D - 0.09) - gz, f.alongZ ? 0.1 : W1, ph + 0.12, f.alongZ ? W1 : 0.1);
           plate.position.set(f.x + f.nx * (D - 0.015) - gx, y - gy, f.z + f.nz * (D - 0.015) - gz);
@@ -1236,13 +1236,15 @@
           ? Object.assign({}, baseOpts0, { dress: townStyle })
           : BLOCK && baseOpts0.dress === undefined && CBZ.facadeDef && CBZ.facadeDef("brick")
             ? Object.assign({}, baseOpts0, { dress: { style: "brick" } }) : baseOpts0;
+        // a law office stands by itself on its ground (city/lawoffice.js)
+        const LAW = !!(isShop && baseOpts.dress && baseOpts.dress.style === "lawoffice");
         // its shell is painted in what that grammar builds this lot of (the
         // shop front's piers are the shell's own wall); the trade's colour
         // stays on the sign
         // (a drawn town has dealt its fronts already, sizes, colours and all: src/frontier/towns.js fronts())
         const FRONT = isShop && lt.front && baseOpts.dress === lt.front.dress ? lt.front : null;
         const shellColor = FRONT ? FRONT.wall : baseOpts.dress && baseOpts.dress.style === "mainstreet" && CBZ.mainstreetWall
-          ? CBZ.mainstreetWall(lt.cx, lt.cz, shopFlavor) : color;
+          ? CBZ.mainstreetWall(lt.cx, lt.cz, shopFlavor) : LAW && baseOpts.dress && baseOpts.dress.body != null ? baseOpts.dress.body : color;
         /* THE SHELL FITS ITS FACADE ON ITS OWN LOT. A town lot is its parcel
            (the footway runs round the block outside it, the next lot abuts
            it), and the shell used to be the lot less 0.75 m a side whatever
@@ -1288,7 +1290,7 @@
            shop's wall is 30 cm away: a street front, not boxes with alleys
            between them. Its depth is still fitted to its facade (the front
            and back setbacks its own grammar needs). */
-        const ROW = isShop && lt.role === "shop";
+        const ROW = isShop && lt.role === "shop" && !LAW;
         const fit = FRONT || (!HLOT && CBZ.cityFitShell ? CBZ.cityFitShell(lt.cx, lt.cz, lt.w, lt.d, 0.75, storeys,
           typeof sideArg === "number" ? sideArg : null, baseOpts) : null);
         let w = HLOT ? HLOT.w : Math.max(8, fit ? fit.w : lt.w - 1.5), d = HLOT ? HLOT.d : Math.max(8, fit ? fit.d : lt.d - 1.5);
@@ -1503,8 +1505,11 @@
           // commercial.js); the automatic pick cannot tell them from a fuel depot
           const tradeDress = isShop && storeys < 2 && shellOpts && shellOpts.showroom && !shellOpts.dress && (sk === "carlot" || sk === "chop")
             ? Object.assign({}, shellOpts, { dress: { style: sk === "chop" ? "garage" : "showroom", accent: color } }) : shellOpts;
+          // a way out the back where the shop's floor leads to one (city/shopplans.js); a law office has its own
+          const rear = V2 && isShop && !LAW && !pick.civic && (TOWN_FIT[sk] || PLANNED_TRADES[sk]) && CBZ.shopPlans && shellOpts.backDoor === undefined
+            ? { backDoor: function (q) { return CBZ.shopPlans.rear(sk, q, true); } } : null;
           // (what the shell is told of its neighbours, and that its name goes over its door)
-          try { b = yield* mkSteps(root, bx, bz, w, d, storeys, shellColor, sideArg, Object.assign({}, tradeDress, { nameOver: !!(isShop && pick.name && !pick.civic), watched: isShop && !!CBZ.cctvGuards && CBZ.cctvGuards(sk), wallAir: CBZ.cityWallAir ? CBZ.cityWallAir(lots, lt, bx, bz, w, d) : undefined })); } catch (e) { b = null; }
+          try { b = yield* mkSteps(root, bx, bz, w, d, storeys, shellColor, sideArg, Object.assign({}, tradeDress, rear, { nameOver: !!(isShop && pick.name && !pick.civic), watched: isShop && !!CBZ.cctvGuards && CBZ.cctvGuards(sk), wallAir: CBZ.cityWallAir ? CBZ.cityWallAir(lots, lt, bx, bz, w, d) : undefined })); } catch (e) { b = null; }
           if (!b) return;
           // the shell's record under the data decided above (which wins, as the
           // object spread used to make it).
@@ -1535,6 +1540,8 @@
               if (desk) { bb.vendorSpot = desk; lodged = true; }
             }
           }
+          // a law office's rooms are its own (city/lawoffice.js), not a shop's
+          if (LAW && CBZ.lawOffice) { try { lodged = CBZ.lawOffice.install(b, bb, lotRec, pick.name); } catch (e) { if (window.console) console.warn("[law office]", e); } }
           if (isShop && !lodged) {
             // V2 — NO HOLLOW SHELLS: a real sales counter just inside the back
             // wall (buildings.js's mainland counter math, slid clear of the stair
@@ -1559,7 +1566,8 @@
               let roomPlan = null;
               // (a hatter's or a bootmaker's goods are not the outfitter's racks: city/trades.js `shelved`)
               const trade = CBZ.shopTradeOf ? CBZ.shopTradeOf(sk, pick.name) : null;
-              if (PLANNED_TRADES[sk] && !(trade && trade.shelved) && CBZ.shopRoomPlan && CBZ.shopPlans) {
+              const sellsNothing = !!(trade && trade.stock && !trade.stock.length);      // (a bail bondsman is an office, not a pawn shop)
+              if (PLANNED_TRADES[sk] && !(trade && (trade.shelved || sellsNothing)) && CBZ.shopRoomPlan && CBZ.shopPlans) {
                 b.townShop = true;
                 if (sk === "security") { b.secVariant = secVariant(pick.name); bb.secVariant = b.secVariant; }
                 try { roomPlan = CBZ.shopRoomPlan(b, sk); } catch (e) { roomPlan = null; }
@@ -1608,8 +1616,8 @@
               if (CBZ.cityStoreSafeBehindCounter) { try { CBZ.cityStoreSafeBehindCounter(b, lotRec, sk, { nx: inx, nz: inz }, ccx, ccz, cw, cdp2); } catch (e) {} }
               // the jeweller's, the pawnbroker's and the security firm's safe: in
               // the back room, in the corner away from its door, facing the room
-              // (the gun shop stands its own; a sheriff's back room is his cells)
-              if (roomPlan && (sk === "jewelry" || sk === "pawn" || (sk === "security" && b.secVariant !== "sheriff")) && CBZ.cityStoreSafeSite && b.group) {
+              // (the gun shop stands its own)
+              if (roomPlan && (sk === "jewelry" || sk === "pawn" || sk === "security") && CBZ.cityStoreSafeSite && b.group) {
                 const sU = roomPlan.ua + 0.5, sV = roomPlan.SD + roomPlan.T + roomPlan.BD - 0.55;
                 const gy0 = (Array.isArray(b.floorTops) && b.floorTops[0] != null) ? b.floorTops[0] : 0.14;
                 try { CBZ.cityStoreSafeSite(lotRec, { parent: b.group, lx: roomPlan.lx(sU, sV), ly: gy0 + 0.06, lz: roomPlan.lz(sU, sV), yaw: roomPlan.yaw(1, 0), grade: "office" }); } catch (e) {}
@@ -1621,7 +1629,7 @@
               // ceiling finished, the stockroom, and for the everyday trades
               // their working rooms (city/fitout_trades.js). Town shops were a
               // brown box on a bare slab under a raw ceiling without it.
-              if ((TOWN_FIT[sk] || roomPlan) && CBZ.fitoutDeclare && b.localDoor) {
+              if ((TOWN_FIT[sk] || roomPlan || (trade && (trade.shelved || sellsNothing))) && CBZ.fitoutDeclare && b.localDoor) {
                 try {
                   CBZ.fitoutDeclare(b, 0, "shop", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, 0) : null,
                     { kind: sk, name: pick.name, town: true, counter: { x: ccx, z: ccz, w: cw, d: cdp2 }, door: b.localDoor, flags: { retail: true } });
@@ -1665,7 +1673,7 @@
           // fascia, no canvas awning on a parliament)
           yield;
           if (isShop && pick.name && CBZ.cityShopFront && !pick.civic) CBZ.cityShopFront(b, sideArg, w, d, color, pick.name, sk);
-          if (isShop && !pick.civic) shopCanopy(lt, w, d, sk, b);
+          if (isShop && !pick.civic && !LAW) shopCanopy(lt, w, d, sk, b);
           // a late parcel's canopy is merged with it (the town's merge ran long
           // ago). A shop's shelves are planned when its shell stands
           // (city/storegoods.js): a late one, and one that stood after the

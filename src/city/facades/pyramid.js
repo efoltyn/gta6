@@ -46,6 +46,7 @@
     label: "Tapered Spire",
     // WHAT IT IS MADE OF (city/collapse.js MATERIALS) — a tapered spire is a reinforced concrete core.
     structure: "concrete",
+    skin: { field: "ashlar", trim: "stone" },
     crownsRoof: true,
     minStoreys: 16,
     window: "deep",

@@ -1602,7 +1602,13 @@
 
     // ---- THE STOCKROOM: a back corner beside the counter ----
     const extraRooms = [];
-    if (STOCK_KINDS[kind] && !backWalled && !planned && K) {
+    // (a shell with a back door keeps that corner for it: city/shopplans.js rear)
+    const rear = b.backDoor && b.backDoor.room;
+    if (rear && STOCK_KINDS[kind] && !planned && K) {
+      const lo = Math.min(rear.s * rear.li, rear.s * Ti), hiL = Math.max(rear.s * rear.li, rear.s * Ti);
+      buildStockroom(B, F, rear.s, rear.s * rear.li, Ti, Bi, rear.deep, cIn, hIn, extraRooms, latOf(b.backDoor.x, b.backDoor.z));
+      occ.add(F.rect(lo - 0.1, Bi - rear.deep - T - 0.8, hiL + 0.1, Bi));
+    } else if (STOCK_KINDS[kind] && !backWalled && !planned && K) {
       const SRd = 2.2 + 0.8 * B.h(3, 7, 0x5c);
       const pref = kind === "drugs" || kind === "gym" ? [-1, 1] : kind === "hospital" ? [1, -1]
         : (B.h(2, 2, 0x5d) < 0.5 ? [-1, 1] : [1, -1]);
@@ -1967,7 +1973,8 @@
     B.light(Fs.x(ia + RW / 2, RD / 2), Fs.z(ia + RW / 2, RD / 2), { kind: "dome", r: 2.4, i: 0.6, rect: R, color: 0xf6f8ff });
   }
 
-  function buildStockroom(B, F, s, Li, Ti, Bi, SRd, cIn, hIn, rooms) {
+  // rearLat: where the shell's back door opens into it (null: none)
+  function buildStockroom(B, F, s, Li, Ti, Bi, SRd, cIn, hIn, rooms, rearLat) {
     const y = B.fy;
     const vFront = Bi - SRd;                                  // the front wall's room face
     const wo = { tint: 0xe6e2d8 };
@@ -1983,15 +1990,19 @@
     const W = hi - lo;
     // shelving across the back wall (faces the room: forward = -n)
     const backYaw = F.yaw(0, -1);
-    const bl = Math.min(W - 0.2, 2.2);
-    const bc = s > 0 ? hi - 0.1 - bl / 2 : lo + 0.1 + bl / 2;
-    shelfUnit(B, F.x(bc, Bi - 0.24), F.z(bc, Bi - 0.24), backYaw, bl, 0x51);
-    B.loot(F.x(bc, Bi - 0.5), F.z(bc, Bi - 0.5), "stockroom");
+    // (beside the back door only when there is a unit's length left)
+    const bl = Math.min((rearLat == null ? W : Math.abs(s * Ti - rearLat) - 0.95) - 0.2, 2.2);
+    const bc = s > 0 ? hi - 0.1 - bl / 2 : lo + 0.1 + bl / 2, shelved = bl >= 0.7;
+    if (shelved) {
+      shelfUnit(B, F.x(bc, Bi - 0.24), F.z(bc, Bi - 0.24), backYaw, bl, 0x51);
+      B.loot(F.x(bc, Bi - 0.5), F.z(bc, Bi - 0.5), "stockroom");
+    }
     // a second unit down the outer side wall when the room is deep enough
     if (SRd >= 2.4) {
       const sl = Math.min(SRd - 0.55 - 0.15, 1.6);
       const sideYaw = F.yaw(-s, 0);
-      const sv = Bi - 0.5 - sl / 2 - 0.02;
+      const sv = Bi - (shelved ? 0.5 : 0.1) - sl / 2 - 0.02;
+      if (!shelved) B.loot(F.x(s * (Ti - 0.5), sv), F.z(s * (Ti - 0.5), sv), "stockroom");
       shelfUnit(B, F.x(s * (Ti - 0.24), sv), F.z(s * (Ti - 0.24), sv), sideYaw, sl, 0x52);
     }
     // a small desk against the front wall, facing it, where there is width

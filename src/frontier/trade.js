@@ -53,8 +53,8 @@
   let first=null,arena=null;
   F.tradeShops=i=>{const t=F.towns&&F.towns[i];if(t&&t.shops&&t.shops.length)return t.shops;const A=C.city&&C.city.arena,p=F.places[i];if(i||!A||!A.lots)return[];if(!first||arena!==A){arena=A;first=A.lots.filter(l=>l&&l.kind&&l.building&&l.building.door&&Math.hypot(l.cx-p[1],l.cz-p[2])<420);if(!first.length)first=null;}return first||[];};
   // what town i uses: whatever is sold in one of its shops and not made there
-  const shopsOf=i=>{const L=F.layoutOf&&F.layoutOf(i);if(L)return L.lots.map(l=>l.pick&&l.pick.shopKind).filter(Boolean);const T=F.tradeShops(i);return T.length?T.map(l=>l.kind):["food","store","gas","guns","hardware","pawn","clothing","bar","pharmacy","electronics","carlot"];};
-  const USES=[];F.tradeUses=i=>USES[i]||(USES[i]=(k=>IDS.filter(g=>G[g].from!==i&&G[g].eats.some(e=>k.includes(e))))(shopsOf(i)));
+  const shopsOf=i=>{const L=F.layoutOf&&F.layoutOf(i);if(L)return L.lots.filter(l=>l.pick&&l.pick.shopKind).map(l=>({kind:l.pick.shopKind,building:{name:l.pick.name}}));const T=F.tradeShops(i);return T.length?T:["food","store","gas","guns","hardware","pawn","clothing","bar","pharmacy","electronics","carlot"].map(k=>({kind:k}));};
+  const USES=[];F.tradeUses=i=>USES[i]||(USES[i]=(S=>IDS.filter(g=>G[g].from!==i&&S.some(l=>G[g].eats.includes(l.kind)&&sells(l,G[g].wares))))(shopsOf(i)));
   const make=(i,d)=>9+Math.floor(H(i,d,0xd11)*7);
   /* A NIGHT: each town eats, and in one night of two a lorry has been there. Every town for itself, so what one brings to
      Red Bluff on Monday is gone on Thursday whether he looks or not.                                                      */

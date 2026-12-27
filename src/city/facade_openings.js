@@ -430,6 +430,41 @@
     else if (o.light !== false) r = Math.max(r, 0.17);   // the wall lantern
     return r;
   };
+  /* A clipped box hedge, l x h x d metres about its middle, along x (or z): a dark body and `n` leaves set in its skin, each
+     turned a little its own way and lit as the hedge is where it grows. Returns [body, leaves, leaves]. */
+  function hedge(l, h, d, n, seed, alongX) {
+    const T = window.THREE, R = function (i, k) { return CBZ.hash01(i + 0.5, seed, 0x5b0 + k); };
+    const a = l / 2, b = h / 2, c = d / 2, out = [];
+    // on the skin of the rounded box, out from the middle along v: the point and the normal
+    const skin = function (v) {
+      const x = v[0] / a, y = v[1] / b, z = v[2] / c, s = Math.pow(x * x * x * x + y * y * y * y + z * z * z * z, -0.25);
+      const N = [x * x * x / a, y * y * y / b, z * z * z / c], m = 1 / Math.hypot(N[0], N[1], N[2]);
+      return [[v[0] * s, v[1] * s, v[2] * s], [N[0] * m, N[1] * m, N[2] * m]];
+    };
+    const body = new T.IcosahedronGeometry(1, 2), P = body.attributes.position, Q = body.attributes.normal;
+    for (let i = 0; i < P.count; i++) { const q = skin([P.getX(i) * a, P.getY(i) * b, P.getZ(i) * c]); P.setXYZ(i, q[0][0] * 0.94, q[0][1] * 0.94, q[0][2] * 0.94); Q.setXYZ(i, q[1][0], q[1][1], q[1][2]); }
+    out.push(body);
+    for (let half = 0; half < 2; half++) {
+      const pos = [], nor = [], idx = [];
+      for (let i = half; i < n; i += 2) {
+        const up = R(i, 0) * 1.7 - 0.7, th = R(i, 1) * Math.PI * 2, r = Math.sqrt(Math.max(0, 1 - up * up));
+        const q = skin([Math.cos(th) * r * a, up * b, Math.sin(th) * r * c]), N = q[1], sz = 0.032 + 0.020 * R(i, 2);
+        const F = new T.Vector3(N[0] + (R(i, 3) - 0.5) * 1.1, N[1] + (R(i, 4) - 0.2) * 0.9, N[2] + (R(i, 5) - 0.5) * 1.1).normalize();
+        const U = new T.Vector3(R(i, 6) - 0.5, R(i, 7) - 0.5, R(i, 8) - 0.5).cross(F).normalize(), V = F.clone().cross(U), o = pos.length / 3, lift = R(i, 9) * 0.02;
+        for (const e of [[-1, 0], [0, -0.55], [1, 0], [0, 0.55]]) {
+          for (let k = 0; k < 3; k++) pos.push(q[0][k] + N[k] * lift + (U.getComponent(k) * e[0] + V.getComponent(k) * e[1]) * sz);
+          nor.push(N[0], N[1], N[2]);
+        }
+        idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+      }
+      const g = new T.BufferGeometry();
+      g.setAttribute("position", new T.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute("normal", new T.BufferAttribute(new Float32Array(nor), 3));
+      g.setAttribute("uv", new T.BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.setIndex(idx);
+      out.push(g);
+    }
+    if (!alongX) for (const g of out) g.rotateY(Math.PI / 2);
+    return out;
+  }
   FO.door = function (E, f, dr, kind, o) {
     o = o || {};
     const W = dr.w || FO.DOOR.W;
@@ -513,16 +548,20 @@
       const CW = W + 1.4, CD = kind === "shop" ? FO.DOOR.CANOPY_SHOP : FO.DOOR.CANOPY;
       const cy = Math.max(top + 0.12, yb + 2.45);
       const CC = o.canopyCol != null ? o.canopyCol : 0x33373c;
-      // a real canopy: a thin deck, a deeper fascia at its outer edge (where
-      // the name goes and the rain drips off), a lighter soffit you see from
-      // the step, and two hanger rods back to the wall above it
-      emitBox(E, f, t - CW / 2, t + CW / 2, cy + 0.02, cy + 0.14, 0, CD - 0.06, CC);
-      emitBox(E, f, t - CW / 2 - 0.04, t + CW / 2 + 0.04, cy - 0.12, cy + 0.2, CD - 0.06, CD, shadeHex(CC, 1.15));
-      emitBox(E, f, t - CW / 2 + 0.04, t + CW / 2 - 0.04, cy, cy + 0.02, 0.02, CD - 0.08, shadeHex(CC, 1.6));
+      /* A steel marquee: a channel round three sides, a sheet let into it on cross ribs, a boarded soffit with the lamps in it, a
+         gutter lip in front, and two tie rods from plates on the wall down to the front corners, which is what holds it up. */
+      const CD1 = shadeHex(CC, 0.7), CL = shadeHex(CC, 1.25), a = t - CW / 2, b = t + CW / 2;
+      emitBox(E, f, a, b, cy - 0.06, cy + 0.14, CD - 0.07, CD, CC);                                       // the channel, its two flanges
+      for (const y of [cy - 0.06, cy + 0.12]) emitBox(E, f, a - 0.012, b + 0.012, y, y + 0.02, CD - 0.07, CD + 0.018, CL);
+      for (const x of [a, b - 0.06]) emitBox(E, f, x, x + 0.06, cy - 0.06, cy + 0.14, 0, CD - 0.07, CC);
+      emitBox(E, f, a + 0.06, b - 0.06, cy + 0.05, cy + 0.075, 0, CD - 0.07, CD1);                      // the sheet, on its ribs
+      for (let i = 1; i < 4; i++) { const x = a + CW * i / 4; emitBox(E, f, x - 0.022, x + 0.022, cy + 0.075, cy + 0.115, 0.02, CD - 0.08, CC); }
+      emitBox(E, f, a + 0.06, b - 0.06, cy - 0.012, cy + 0.008, 0.01, CD - 0.07, shadeHex(CC, 1.7));      // the soffit
       for (const sg of [-1, 1]) {
-        const ht = t + sg * (CW / 2 - 0.18);
-        emitBox(E, f, ht - 0.025, ht + 0.025, cy + 0.14, cy + 0.95, 0, 0.05, shadeHex(CC, 0.85));
-        emitBox(E, f, ht - 0.025, ht + 0.025, cy + 0.14, cy + 0.2, 0.05, CD - 0.1, shadeHex(CC, 0.85));
+        const x = t + sg * (CW / 2 - 0.03), hi = cy + 1.02;
+        emitBox(E, f, x - 0.07, x + 0.07, hi - 0.09, hi + 0.09, 0, 0.022, CD1);
+        emitBox(E, f, x - 0.018, x + 0.018, cy + 0.14, cy + 0.21, CD - 0.10, CD - 0.02, CD1);
+        if (E.rod) E.rod(FO.at(f, x, hi, 0.03, 0, 0, 0), FO.at(f, x, cy + 0.18, CD - 0.06, 0, 0, 0), 0.026, CD1);
       }
       out.push("canopy");
       if (E.lamp && o.light !== false) {
@@ -545,6 +584,25 @@
       const b = FO.at(f, lt, ly, 0.03 + 0.07, 0.13, 0.22, 0.14);
       E.lamp(b[0], b[1], b[2], b[3], b[4], b[5], o.lampCol != null ? o.lampCol : 0xffd79a);
       out.push("light");
+    }
+    // two troughs of clipped box either side of a big building's door (o.planters: how far from its middle, the host found the room)
+    if (o.planters && E.put && E.solid) {
+      const L = 1.1, D0 = 0.34, D1 = 0.86, H = 0.60, n = (D0 + D1) / 2, G = o.planterCol != null ? o.planterCol : 0x4a4c4e;
+      const at = function (x, y, z) { const q = FO.at(f, x, y, z, 0, 0, 0); return [q[0], q[1], q[2]]; };
+      for (const sg of [-1, 1]) {
+        const c = t + sg * o.planters, ring = function (y, k) { return [at(c - L / 2 + k, y, D0 + k), at(c + L / 2 - k, y, D0 + k), at(c + L / 2 - k, y, D1 - k), at(c - L / 2 + k, y, D1 - k)]; };
+        E.loft(ring(0.04, 0.07), ring(H - 0.09, 0.02), G);
+        for (const s2 of [-1, 1]) {
+          emitBox(E, f, c - L / 2, c + L / 2, H - 0.09, H, s2 < 0 ? D0 : D1 - 0.06, s2 < 0 ? D0 + 0.06 : D1, shadeHex(G, 1.12));
+          emitBox(E, f, s2 < 0 ? c - L / 2 : c + L / 2 - 0.06, s2 < 0 ? c - L / 2 + 0.06 : c + L / 2, H - 0.09, H, D0 + 0.06, D1 - 0.06, shadeHex(G, 1.12));
+        }
+        emitBox(E, f, c - L / 2 + 0.05, c + L / 2 - 0.05, H - 0.10, H - 0.045, D0 + 0.05, D1 - 0.05, 0x2a211a);
+        const p = at(c, H + 0.10, n), LEAF = [0x1b2b16, 0x2a4420, 0x3a5729];
+        hedge(L - 0.16, 0.44, D1 - D0 - 0.13, CBZ.deviceClass === "phone" ? 160 : 460, sg, f.horiz).forEach(function (g, i) { E.put(g, LEAF[i], p[0], p[1], p[2]); });
+        const m = at(c, 0, n), hx = f.horiz ? L / 2 : (D1 - D0) / 2, hz = f.horiz ? (D1 - D0) / 2 : L / 2;
+        E.solid(m[0] - hx, m[0] + hx, m[2] - hz, m[2] + hz, 0, H + 0.34);
+      }
+      out.push("planters");
     }
     numberAt();
     return out;

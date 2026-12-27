@@ -46,39 +46,7 @@
   const HP = CBZ.HOUSE_PARTS, shade = HP.shade, TP = CBZ.TOWN_PARTS = {};
   const DARK = 0x3a2c20, IRON = 0x2f3236, SNOW = 0xe9eef2;
 
-  // ---- the name, painted on boards ------------------------------------------
-  const FACES = { serif: "700 %px Georgia, 'Times New Roman', serif", slab: "900 %px Rockwell, 'Courier New', Georgia, serif",
-    plain: "700 %px 'Helvetica Neue', Helvetica, Arial, sans-serif", thin: "300 %px 'Helvetica Neue', Helvetica, Arial, sans-serif", script: "italic 700 %px Georgia, 'Times New Roman', serif" };
-  const css = function (n) { return "#" + ("000000" + (n >>> 0).toString(16)).slice(-6); };
-  const signs = new Map();
-  /* One small picture a shop, in the town's own lettering. Lit a little by
-     itself: the board has to be read at night without a lamp of its own. */
-  CBZ.paintedSignMat = function (name, P, aspect) {
-    const text = String(name || "").toUpperCase(), a = Math.max(2, Math.min(12, Math.round(aspect * 2) / 2)), key = text + "|" + P.bg + "|" + P.fg + "|" + P.face + "|" + a;
-    let m = signs.get(key);
-    if (m) return m;
-    const THREE = window.THREE, phone = CBZ.deviceClass === "phone", W = phone ? 256 : 512, h = Math.max(32, Math.round(W / a / 4) * 4);
-    const paint = function (x) {
-      x.fillStyle = css(P.bg); x.fillRect(0, 0, W, h);
-      x.globalAlpha = 0.07; x.fillStyle = "#000";                                     // the joints of the boards, and years of rain
-      for (let y = 1; y < 4; y++) x.fillRect(0, h * y / 4, W, Math.max(1, h / 60));
-      let s = text.length * 7919 + 13; const r = function () { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
-      for (let i = 0; i < 26; i++) x.fillRect(r() * W, r() * h * 0.5, 1 + r() * W * 0.006, h * (0.2 + r() * 0.6));
-      x.globalAlpha = 1; x.strokeStyle = css(P.fg); x.lineWidth = Math.max(1.5, h * 0.03);
-      if (P.face !== "thin") x.strokeRect(h * 0.07, h * 0.07, W - h * 0.14, h * 0.86);
-      let q = h * 0.66; const f = FACES[P.face] || FACES.serif;
-      do { x.font = f.replace("%", Math.round(q)); q -= 2; } while (x.measureText(text).width > W - h * 0.5 && q > 8);
-      x.textAlign = "center"; x.textBaseline = "middle"; x.fillStyle = css(P.fg); x.fillText(text, W / 2, h * 0.53);
-    };
-    let t;
-    if (CBZ.lazyCanvasTexture) t = CBZ.lazyCanvasTexture(W, h, paint, { name: "town-sign" });
-    else { const c = document.createElement("canvas"); c.width = W; c.height = h; paint(c.getContext("2d")); t = new THREE.CanvasTexture(c); }
-    if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
-    m = new THREE.MeshLambertMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.3, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-    m.name = "town-sign"; signs.set(key, m);
-    return m;
-  };
+  // ---- the name's board: the letters on it are city/shop_signs.js's (buildings.js signAwning) ----
   /* o: y0 y1 w (width) at (out from the wall, the board's back) paint {bg,fg,face}
      awn (false: the shop hangs no canvas) posts (carried on two legs from y) */
   TP.sign = function (H, o) {

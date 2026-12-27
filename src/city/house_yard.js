@@ -178,7 +178,6 @@
               (default: by tier and position)
        pal    { body, trim, roof } (default: the house grammar's, published
               by city/facades/house_parts.js, else neutral)
-       ownGarage  the house grammar drew its own garage door (the ranch)
        lot    the lot record: its building learns where its car stands
      Returns { mesh, colliders, garageRect, stand }. */
   /* ---- WHAT MOVES ON A LOT: THE GATE, THE GARAGE DOOR, THE CAR ON THE DRIVE --------
@@ -577,8 +576,7 @@
     const hs = h01(p.cx, p.cz, 0x7d1);
     const driveHalf = p.driveHalf != null ? p.driveHalf : HL.DRIVE / 2;
     const dC = p.driveAt || 0;                                     // the drive's centre along the street
-    const ownGarage = !!(p.ownGarage || pal.ownGarage);
-    const G = p.garage && !ownGarage ? p.garage : null;
+    const G = p.garage || null;
 
     // ---- THE ISLAND'S YARD KIT, laying at this lot's level -------------------------
     // (its clearance tests know this house and its garage, nothing else)
@@ -815,8 +813,8 @@
       }
       // its outside is the house's own carpentry: the same boards on the same foundation, a gable whose end faces the street
       const HP = CBZ.HOUSE_PARTS, F = CBZ.FACADE_F;
-      let dressed = false;
-      if (HP && F) {
+      let dressed = !!p.estate;      // (an estate's garage walls and roof are the house's: city/estates.js grounds)
+      if (HP && F && !dressed) {
         const C = W(G.t, (gFront + gBack) / 2), last = [], grade = CBZ.cityGradeHex || function (h) { return h; };
         const side = alongX ? (nz > 0 ? 1 : 0) : (nx > 0 ? 3 : 2), sg = side === 1 || side === 2 ? 1 : -1;          // sg: which way a face's own t runs against the lot's
         const gctx = {
@@ -873,7 +871,7 @@
       solid(g0, g0 + wl, y0, y0 + gh, gBack + wl, gFront, "garage");
       solid(g1 - wl, g1, y0, y0 + gh, gBack + wl, gFront, "garage");
       garageRect = (function () { const a = W(g0, gBack), b = W(g1, gFront); return { minX: Math.min(a[0], b[0]), maxX: Math.max(a[0], b[0]), minZ: Math.min(a[1], b[1]), maxZ: Math.max(a[1], b[1]) }; })();
-    } else if (!ownGarage && (p.carport != null ? p.carport : (tier === "poor" && h01(p.cx, p.cz, 0x7e2) < 0.55)) && Math.abs(dC) > 0.5) {
+    } else if ((p.carport != null ? p.carport : (tier === "poor" && h01(p.cx, p.cz, 0x7e2) < 0.55)) && Math.abs(dC) > 0.5) {
       // a carport: four posts and a tin roof over the head of the drive
       const c0t = dC - driveHalf + 0.1, c1t = dC + driveHalf - 0.1, ca0 = hA1 - 0.2, ca1 = hA1 + 4.4;
       for (const tt of [c0t, c1t]) for (const aa of [ca0 + 0.1, ca1 - 0.1]) { const q = W(tt, aa); K.cylY(A.paint, q[0], y0, q[1], 0.05, 0.05, 2.3, 6, COL.galv, { ao: y0 }); solid(tt - 0.06, tt + 0.06, y0, y0 + 2.3, aa - 0.06, aa + 0.06, "post"); }
@@ -960,14 +958,14 @@
           const t = dC + sd*(driveHalf-.12);
           bx(A.mason,t-.08,t+.08,y0+.045,y0+.055,gFront+.05,halfA-.1,COL.capstone,{ drop:59 });
           const treeT = doorT + sd*Math.min(7,p.hw*.37);
-          if (p.front >= 6 && p.hw >= 13 && Math.abs(treeT)<halfT-1.25 && Math.abs(treeT-dC)>driveHalf+1.2) {
+          if (!p.estate && p.front >= 6 && p.hw >= 13 && Math.abs(treeT)<halfT-1.25 && Math.abs(treeT-dC)>driveHalf+1.2) {
             const a = (halfA+hA1+3)/2;
             bx(A.soil,treeT-1.03,treeT+1.03,y0-.02,y0+.035,a-.88,a+.88,COL.mulch,{});
             cypress(treeT,a,3.45+hs*.8);
           }
         }
       } else if (h01(p.cx, p.cz, 0x7d6) < 0.6 && Math.abs(doorT - dEdge) > 1.2) walk(doorT + Math.sign(dEdge - doorT) * 0.62, hA1 + 1.0, dEdge, hA1 + 1.0, 1.0, COL.concrete);
-      if (tier === "rich") {
+      if (tier === "rich" && !p.estate) {
         // low lanterns either side of the walk
         for (const aa of [hA1 + 1.4, (hA1 + halfA) / 2, halfA - 1.2]) for (const sd of [-1, 1]) {
           put("pathLamp", null, doorT + sd * 1.0, aa, y0, 0, 1);
@@ -977,7 +975,7 @@
 
     // ---- UNDER THE WINDOWS: a planted bed along the house front ----------------------
     {
-      const bands = [[hT0 + 0.3, doorT - 1.25], [doorT + 1.25, hT1 - 0.3]];
+      const bands = p.estate ? [] : [[hT0 + 0.3, doorT - 1.25], [doorT + 1.25, hT1 - 0.3]];      // (an estate's own garden: city/estates.js grounds)
       let bi = 0;
       for (const bd of bands) {
         bi++;

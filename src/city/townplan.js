@@ -884,6 +884,13 @@
         passage(lt);
         return lt;
       }
+      // (a place with its own floor plan names the least frontage it fits: p.front)
+      const wide = function (l) { return l.door && l.door.nx ? l.d : l.w; };
+      if (p.front && free.length) {
+        let bi = free.findIndex(function (l) { return wide(l) >= p.front; });
+        if (bi < 0) bi = free.reduce(function (b, l, k) { return wide(l) > wide(free[b]) ? k : b; }, 0);
+        return free.splice(bi, 1)[0];
+      }
       if (free.length) return free.shift();
       return spill.length ? spill.shift() : null;
     };

@@ -35,7 +35,7 @@
         as an undressed one.
 
    This file is that contract, made pluggable, and NOTHING ELSE. It does not
-   call bldMasonryDress, bldCivicOrder, bldGhostSign or bldRoofClutter, and it
+   call bldMasonryDress, bldCivicOrder or bldRoofClutter, and it
    never will — per the owner those passes are out of scope for this kit.
 
    ------------------------------------------------------------------
@@ -139,6 +139,8 @@
       // `ownDoor` tells the kit this grammar draws its own entrance, so the
       // automatic door surround is skipped rather than stacked on top of it.
       ownDoor: !!def.ownDoor,
+      // `canopy: false`: its portal is the shelter; the host hangs no steel one through it
+      canopy: def.canopy !== false,
       portal: def.portal || null,
       // WHAT IS IT MADE OF. A key into city/collapse.js's MATERIALS table
       // ("masonry" | "brick" | "adobe" | "stone" | "concrete" | "steel" |
@@ -151,13 +153,19 @@
       // Omitted → collapse.js infers from storeys/plan/masonry, which is a
       // defensible default and a worse answer than yours.
       structure: def.structure || null,
+      // what its walls and its trim are faced with, where that is not what it stands on (buildings.js surfacesOf)
+      skin: def.skin || null,
       // WHICH WINDOW the host glazes this grammar's openings with: a key of
       // city/facade_openings.js FO.STYLES ("sash", "loft", "deco", "civic",
       // "lancet", "deep", "curtain", "ribbon", "steel", ...) or a function
       // (storeys) -> key. Omitted -> picked from `structure` as before. The
       // author knows a 1905 loft wears a Chicago window and a 1930 tower a
       // steel casement; a table of materials does not.
-      window: def.window || null });
+      window: def.window || null,
+      // the entrance it is drawn round (a facade_openings FO.door kind), and
+      // the real door it wants in its back wall: (w, d, wt, doorSide, ox, oz)
+      // -> buildings.js opts.backDoor, or null
+      door: def.door || null, backDoor: def.backDoor || null });
   };
   CBZ.facadeList = function () { return Array.from(REG.values()).map((f) => ({ id: f.id, label: f.label })); };
   CBZ.facadeDef = function (id) { return REG.get(id) || null; };
@@ -291,6 +299,118 @@
     }
   };
 
+  /* ---- SLANTED STONE (a host with ctx.loft; any other gets the straight boxes it always had) ----
+     plate   a convex polygon [[t, y], ..] of face f, `proj` proud of the wall
+     mould   a course whose face leans from p0 at y0 to p1 at y1, mitred at the corners: a cyma, a cavetto, a wash
+     taper   a block w0 x d0 at y0 drawn in to w1 x d1 at y1, about (x, z): a spire, a hipped roof, a pinnacle */
+  const put = function (f, t, y, o) { const n = f.out * (f.halfN + o); return f.horiz ? [t, y, n] : [n, y, t]; };
+  F.plate = function (ctx, f, pts, proj, col, inset, what) {
+    if (!ctx.loft || !(proj > 0)) return false;
+    const i = inset || 0;
+    ctx.loft(pts.map((p) => put(f, p[0], p[1], i)), pts.map((p) => put(f, p[0], p[1], i + proj)), col, what);
+    return true;
+  };
+  F.mould = function (ctx, f, y0, y1, p0, p1, col, inset, over) {
+    const i = inset || 0, S = f.span / 2 + i;
+    if (!ctx.loft) { F.band(ctx, f, (y0 + y1) / 2, y1 - y0, Math.max(p0, p1), col, over != null ? over : 2 * Math.max(p0, p1), i); return; }
+    const loop = function (y, p) { return [put(f, -S - p, y, i + p), put(f, S + p, y, i + p), put(f, S, y, i), put(f, -S, y, i)]; };
+    ctx.loft(loop(y0, p0), loop(y1, p1), col, { base: true });
+  };
+  F.taper = function (ctx, x, z, y0, w0, d0, y1, w1, d1, col, kind) {
+    if (!ctx.loft) return false;
+    const loop = function (y, w, d) { return [[x - w / 2, y, z - d / 2], [x + w / 2, y, z - d / 2], [x + w / 2, y, z + d / 2], [x - w / 2, y, z + d / 2]]; };
+    ctx.loft(loop(y0, w0, d0), loop(y1, w1, d1), col, { kind: kind, base: true });
+    return true;
+  };
+  // a run of points over an opening `wid` wide, from one springing to the other, `rise` high
+  F.curve = function (kind, wid, rise, n) {
+    const out = [], hw = wid / 2;
+    if (kind === "pointed") {
+      // lower than half its width it is a Tudor arch: quick shoulders, nearly straight to the point
+      if (rise < hw * 1.02) {
+        const h = Math.ceil(n / 2);
+        for (let i = 0; i <= h; i++) { const u = i / h, v = 1 - u; out.push([-hw * v * v - 1.68 * hw * u * v, 1.72 * rise * u * v + rise * u * u]); }
+        for (let i = h - 1; i >= 0; i--) out.push([-out[i][0], out[i][1]]);
+        return out;
+      }
+      // two arcs struck from the springing line, each centre c beyond the middle
+      const c = (rise * rise - hw * hw) / (2 * hw), R = hw + c, a = Math.atan2(rise, c), h = Math.ceil(n / 2);
+      for (let i = 0; i <= h; i++) { const q = a * i / h; out.push([c - R * Math.cos(q), R * Math.sin(q)]); }
+      for (let i = h - 1; i >= 0; i--) out.push([-out[i][0], out[i][1]]);
+      return out;
+    }
+    if (kind === "horseshoe") { for (let i = 0; i <= n; i++) { const q = Math.PI * (1.12 - 1.24 * i / n); out.push([hw * 1.04 * Math.cos(q), rise * 0.36 + rise * 0.64 * Math.sin(q)]); } return out; }
+    if (kind === "segmental") {
+      const R = (hw * hw + rise * rise) / (2 * rise), a = Math.asin(Math.min(1, hw / R));
+      for (let i = 0; i <= n; i++) { const q = -a + 2 * a * i / n; out.push([R * Math.sin(q), R * Math.cos(q) - R + rise]); }
+      return out;
+    }
+    for (let i = 0; i <= n; i++) { const q = Math.PI * (1 - i / n); out.push([hw * Math.cos(q), rise * Math.sin(q)]); }
+    return out;
+  };
+  // the stones of an arch, `thick` deep, over that curve; and what fills it
+  F.voussoirs = function (ctx, f, t, y, wid, rise, thick, proj, col, kind, inset, count) {
+    if (!ctx.loft) return false;
+    const lite = ctx.lite, n = count || (kind === "pointed" ? (lite ? 4 : 8) : lite ? 5 : 9);
+    const a = F.curve(kind, wid, rise, n), b = F.curve(kind, wid + 2 * thick, rise + thick, n), at = (p) => [t + p[0], y + p[1]];
+    for (let i = 0; i < a.length - 1; i++) F.plate(ctx, f, [at(a[i]), at(a[i + 1]), at(b[i + 1]), at(b[i])], proj, i % 2 ? col : F.shade(col, 0.95), inset, { kind: "render", sides: 2 });
+    return true;
+  };
+  F.lunette = function (ctx, f, t, y, wid, rise, proj, col, kind, inset) {
+    return F.plate(ctx, f, F.curve(kind, wid, rise, ctx.lite ? 6 : 12).map((p) => [t + p[0], y + p[1]]), proj, col, inset, { sides: 0 });
+  };
+  // the wall over an arch: from its curve up to `top`, and out to `half` either side
+  F.spandrel = function (ctx, f, t, y, wid, rise, top, half, proj, col, kind, inset) {
+    if (!ctx.loft) return false;
+    const c = F.curve(kind, wid, rise, ctx.lite ? 6 : 10), i = inset || 0;
+    for (let k = 0; k < c.length - 1; k++) F.plate(ctx, f, [[t + c[k][0], y + c[k][1]], [t + c[k + 1][0], y + c[k + 1][1]], [t + c[k + 1][0], top], [t + c[k][0], top]], proj, col, i, { sides: 2, kind: "render" });
+    if (half - wid / 2 > 0.02) for (const sg of [-1, 1]) F.box(ctx, f, t + sg * (half + wid / 2) / 2, (y + top) / 2, half - wid / 2, top - y, proj, col, i);
+    return true;
+  };
+  // THE OPAQUE BAND OF A CURTAIN WALL at a floor: a sheet held back between two transom caps, a dark gasket along each
+  F.sheetBand = function (ctx, f, y0, y1, col, cap) {
+    if (!(y1 - y0 > 0.05)) return;
+    F.band(ctx, f, (y0 + y1) / 2, y1 - y0, 0.05, col, 0.05);
+    if (ctx.lite || ctx.grid || y1 - y0 < 0.4) return;
+    for (const s of [-1, 1]) {
+      const y = s < 0 ? y0 + 0.03 : y1 - 0.03;
+      F.band(ctx, f, y, 0.06, 0.088, cap, 0.088);
+      F.band(ctx, f, y - s * 0.042, 0.024, 0.058, 0x0d0e10, 0.058);
+    }
+  };
+  /* What a colour of this front is faced with, where it is neither the field nor the trim (buildings.js surfacesOf): a granite
+     podium under a steel tower. word: brick ashlar concrete stone metal render. Gives the colour back. */
+  F.faced = function (ctx, col, word) { (ctx.__faced || (ctx.__faced = {}))[col] = word; return col; };
+  // a round: a disc, or with `thick` the ring of stones about it
+  F.round = function (ctx, f, t, y, R, thick, proj, col, inset) {
+    if (!ctx.loft) return false;
+    const n = ctx.lite ? 8 : 16, at = function (i, r) { const q = Math.PI * 2 * i / n; return [t + r * Math.cos(q), y + r * Math.sin(q)]; };
+    if (!thick) { const P = []; for (let i = 0; i < n; i++) P.push(at(i, R)); return F.plate(ctx, f, P, proj, col, inset, { kind: "render", sides: 0 }); }
+    for (let i = 0; i < n; i++) F.plate(ctx, f, [at(i, R), at(i + 1, R), at(i + 1, R + thick), at(i, R + thick)], proj, i % 2 ? col : F.shade(col, 0.95), inset, { kind: "render", sides: 2 });
+    return true;
+  };
+  // the sloped top of a buttress stage: p0 out at y0, drawn in to p1 at y1
+  F.weather = function (ctx, f, t, y0, y1, wid, p0, p1, col) {
+    if (!ctx.loft) { F.box(ctx, f, t, (y0 + y1) / 2, wid, y1 - y0, (p0 + p1) / 2, col); return; }
+    const loop = function (y, p) { return [put(f, t - wid / 2, y, 0), put(f, t + wid / 2, y, 0), put(f, t + wid / 2, y, p), put(f, t - wid / 2, y, p)]; };
+    ctx.loft(loop(y0, p0), loop(y1, p1), col, { base: true });
+  };
+  // a gable over a door or a buttress: the triangle, its two raking copings (`lap` proud of it), and what stands on its point
+  F.gable = function (ctx, f, t, y, wid, h, proj, col, cope, finial, lap) {
+    if (!ctx.loft) return false;
+    const w = wid / 2, L = Math.hypot(w, h), c = Math.min(0.2, L * 0.12), ex = c * L / h, ey = c * L / w;
+    F.plate(ctx, f, [[t - w, y], [t + w, y], [t, y + h]], proj, col);
+    for (const s of [-1, 1]) F.plate(ctx, f, [[t + s * w, y], [t + s * (w + ex), y], [t, y + h + ey], [t, y + h]], proj + (lap || 0.08), cope);
+    if (finial) F.spike(ctx, f, t, y + h + ey - 0.05, 0.16, finial, proj + (lap || 0.08) - 0.02, cope);
+    return true;
+  };
+  // a pinnacle on face f: a square die, and a point over it
+  F.spike = function (ctx, f, t, y, wid, h, proj, col) {
+    if (!ctx.loft) return false;
+    const m = proj - wid / 2, q = put(f, t, 0, m);
+    return F.taper(ctx, q[0], q[2], y, wid, wid, y + h, wid * 0.12, wid * 0.12, col);
+  };
+
   // ---- bays ---------------------------------------------------
   // Divide a face into N bays and hand back the CENTRE of each. This is how a
   // facade gets its rhythm from the building instead of from a constant.
@@ -324,6 +444,12 @@
   // axis-aligned merged boxes. `kind`: "round" | "pointed" | "horseshoe" |
   // "segmental". Reads as an arch at any gameplay distance and costs nothing.
   F.arch = function (ctx, f, t, y, wid, rise, thick, proj, col, kind) {
+    if (ctx.loft) {
+      F.voussoirs(ctx, f, t, y, wid, rise, thick, proj, col, kind || "round");
+      F.lunette(ctx, f, t, y, wid, rise, proj * 0.55, F.shade(col, 0.88), kind || "round");
+      for (const sg of [-1, 1]) F.box(ctx, f, t + sg * (wid / 2 + thick * 0.5), y - 0.08, thick * 1.6, 0.16, proj + 0.03, col);
+      return;
+    }
     const steps = 5;
     for (let i = 0; i < steps; i++) {
       const u = (i + 0.5) / steps;                 // 0..1 up the rise
@@ -340,7 +466,9 @@
   };
   // A STEPPED PYRAMID / ziggurat — spires, setback crowns, tiled roofs.
   // Returns the height reached, so the caller can stand a finial on it.
-  F.ziggurat = function (ctx, cx, cz, y, wid, dep, h, steps, col, taper, shadeStep) {
+  F.ziggurat = function (ctx, cx, cz, y, wid, dep, h, steps, col, taper, shadeStep, kind) {
+    const k = Math.pow(taper || 0.74, steps);
+    if (F.taper(ctx, cx, cz, y, wid, dep, y + h, wid * k, dep * k, col, kind || "metal")) return y + h;
     let sy = y, sw = wid, sd = dep;
     const sh = h / steps;
     for (let i = 0; i < steps; i++) {
@@ -597,9 +725,11 @@
       bx(tc, y1 + hh * 0.8 + 0.05, span + 0.16, 0.1, cp + (head === "cornice" ? 0.12 : 0.07), o.shelfCol != null ? o.shelfCol : hc);
     } else if (head === "pediment") {
       bx(tc, y1 + hh * 0.4, span, hh * 0.8, cp, hc);
-      // a stepped triangle: four courses, each narrower
-      const rise = Math.min(0.55, W * 0.28);
-      for (let i = 0; i < 4; i++) {
+      const rise = Math.min(0.55, W * 0.28), yb = y1 + hh * 0.8;
+      if (ctx.loft) {                              // the shelf, the tympanum set back, two raking mouldings
+        bx(tc, yb + 0.045, span + 0.2, 0.09, cp + 0.09, hc);
+        F.gable(ctx, f, tc, yb + 0.09, span + 0.06, rise * 0.86, cp + 0.012, F.shade(hc, 0.9), hc, 0, 0.075);
+      } else for (let i = 0; i < 4; i++) {         // (a host with boxes only: four courses, each narrower)
         const u = (i + 0.5) / 4;
         bx(tc, y1 + hh * 0.8 + u * rise, (span + 0.16) * (1 - u * 0.9), rise / 4 + 0.01, cp + 0.06, hc);
       }
@@ -641,7 +771,8 @@
     if (fr > 0.02) { lay(yy + fr / 2, fr, o.friezeProj != null ? o.friezeProj : Math.max(0.04, P * 0.08), o.friezeCol != null ? o.friezeCol : col, 0.1); yy += fr; }
     // bed moulding
     const bed = rest * 0.16;
-    lay(yy + bed / 2, bed, P * 0.28, col, 0.2); yy += bed;
+    const lean = function (y0, y1, p0, p1, c, over) { for (const f of faces) F.mould(ctx, f, y0, y1, p0, p1, c, ins, over); };
+    lean(yy, yy + bed, P * 0.14, P * 0.30, col, 0.2); yy += bed;
     // the teeth
     const th = rest * 0.26;
     if (o.teeth) {
@@ -661,7 +792,7 @@
     lay(yy + cor / 2, cor, P, col, 0.3 + P); yy += cor;
     // cymatium
     const cym = rest - bed - th - cor;
-    lay(yy + cym / 2, cym, P * 1.04, lip, 0.32 + P); yy += cym;
+    lean(yy, yy + cym, P * 0.86, P * 1.04, lip, 0.32 + P); yy += cym;
     return yy;
   };
 
@@ -976,6 +1107,19 @@
                 the top stop so it has something to stand on.
        roofBuried  true when the crown fills the host roof round the shaft, so
                 a lift stop AT rTop would open onto the inside of the crown. */
+  // a slanted stone as the boxes the kit reckons with: one, or four up a spire
+  function loftBoxes(a, b) {
+    const N = Math.abs(b[0][1] - a[0][1]) > 0.5 ? 4 : 1, out = [];
+    for (let k = 0; k < N; k++) {
+      const q = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9];
+      for (let i = 0; i < a.length; i++) for (const u of [k / N, (k + 1) / N]) for (let j = 0; j < 3; j++) {
+        const v = a[i][j] + (b[i][j] - a[i][j]) * (j === 1 || N === 1 ? u : (k + 0.5) / N);
+        if (v < q[j * 2]) q[j * 2] = v; if (v > q[j * 2 + 1]) q[j * 2 + 1] = v;
+      }
+      out.push(q);
+    }
+    return out;
+  }
   CBZ.facadeCrownProbe = function (ctx) {
     const r = resolve(ctx.dress, ctx.hash, ctx.storeys);
     if (!r) return [];
@@ -1007,7 +1151,8 @@
     const bx = function (x, y, z, w, h, d) { recBox(x - w / 2, x + w / 2, y - h / 2, y + h / 2, z - d / 2, z + d / 2); };
     const dry = Object.assign({}, ctx, {
       keepClear: null, doorTint: null, crown: null,
-      dbox: bx, lbox: bx, plat: nop, lamp: nop, disc: nop, plaque: nop, seal: nop, wallAd: nop, fix: nop,
+      dbox: bx, lbox: bx, plat: nop, lamp: nop, disc: nop, plaque: nop, seal: nop, wallAd: nop, fix: nop, beam: nop,
+      loft: function (a, b) { for (const q of loftBoxes(a, b)) recRound(q[0], q[1], q[2], q[3], q[4], q[5]); },
       ball: function (x, y, z, rr) { recRound(x - rr, x + rr, y - rr, y + rr, z - rr, z + rr); },
       column: function (x, y, z, rr, h) { recRound(x - rr, x + rr, y, y + h, z - rr, z + rr); },
       cone: function (x, y, z, rr, h) { recRound(x - rr, x + rr, y, y + h, z - rr, z + rr); },
@@ -1074,6 +1219,7 @@
       doorTint: null, crown: null, __kitDoor: false, __glass: null, publishOrder: nop,
       dbox: bx, lbox: bx, solid: nop, flag: nop, disc: nop, lamp: rnd, ball: rnd, dome: rnd,
       column: rnd, cone: rnd,
+      loft: function (a, b) { for (const q of loftBoxes(a, b)) rec(q[0], q[1], q[4], q[5]); },
       plat: function (x0, x1, z0, z1) { rec(x0, x1, z0, z1); },
       plaque: onFace(0.38), seal: onFace(0.62),
       fix: function (kind, x, y, z, nx, nz, o) { const r = o && o.out || 0.25, a = x + nx * r, c = z + nz * r; rec(a, a, c, c); },
@@ -1275,6 +1421,14 @@
       const hang = roundWraps.fix = ctx.fix;
       ctx.fix = function (kind, x, y, z) { if (!hitsClear(keep, x - 0.2, x + 0.2, y - 0.2, y + 0.2, z - 0.2, z + 0.2)) hang.apply(this, arguments); };
     }
+    // (a slanted stone goes whole or not at all: across a clear volume, or before the doorway it is no part of)
+    const origLoft = ctx.loft;
+    if (typeof origLoft === "function") ctx.loft = function (a, b, col, what) {
+      const Q = loftBoxes(a, b);
+      if (Q.some((q) => orf && hitsOpenRoof(orf, q[0], q[1], q[2], q[3], q[4], q[5]) || keep && hitsClear(keep, q[0], q[1], q[2], q[3], q[4], q[5]))) return;
+      for (const q of Q) if (q[3] > yRec) crown.boxes.push(q);
+      return origLoft.call(ctx, a, b, col, what);
+    };
     ctx.dbox = carving(origDbox);
     if (origLbox) ctx.lbox = carving(origLbox);
     /* A BEAM THROUGH A KEEP-CLEAR VOLUME is cut, not boxed around. The box
@@ -1420,6 +1574,7 @@
     ctx.dbox = origDbox;
     if (origLbox) ctx.lbox = origLbox;
     if (origBeam) ctx.beam = origBeam;
+    if (origLoft) ctx.loft = origLoft;
     for (const k in roundWraps) ctx[k] = roundWraps[k];
 
     const doorProj = Math.max(0.30, Math.min(6.5, deepest + 0.16));
