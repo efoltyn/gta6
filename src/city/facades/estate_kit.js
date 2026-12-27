@@ -24,6 +24,7 @@
   if (!C || !THREE) return;
   const EK = C.greatHouse = {};
   const PHONE = C.deviceClass === "phone", SMALL = !!C.isMobileDevice;
+  const ARCH = PHONE ? 5 : 10;      // steps of an arched head: the hole, the sash and the surround share them
   EK.lite = PHONE;
 
   /* ---- THE LAYERS: name -> [index, metres across, metres up] ----------------- */
@@ -247,7 +248,7 @@
   /* ---- PROFILES: [[p, q], ...] walked from the bottom of the member to its top.
      p is out of the wall, q up from the member's own foot. ------------------- */
   EK.prof = {
-    cornice: (h, p) => PHONE ? [[0, 0], [p * 0.3, h * 0.33], [p * 0.8, h * 0.4], [p, h * 0.9], [p, h], [0, h + 0.05]] : [[0, 0], [p * 0.12, h * 0.02], [p * 0.30, h * 0.30], [p * 0.30, h * 0.36], [p * 0.80, h * 0.40], [p * 0.80, h * 0.66], [p, h * 0.92], [p, h], [0, h + 0.05]],
+    cornice: (h, p) => PHONE ? [[0, 0], [p * 0.3, h * 0.33], [p, h * 0.55], [p, h], [0, h + 0.05]] : [[0, 0], [p * 0.12, h * 0.02], [p * 0.30, h * 0.30], [p * 0.30, h * 0.36], [p * 0.80, h * 0.40], [p * 0.80, h * 0.66], [p, h * 0.92], [p, h], [0, h + 0.05]],
     string: (h, p) => [[0, 0], [p * 0.55, h * 0.12], [p * 0.6, h * 0.30], [p, h * 0.42], [p, h * 0.86], [0, h]],
     base: (h, p) => [[p, 0], [p, h * 0.72], [p * 0.72, h * 0.82], [p * 0.4, h * 0.9], [0, h]],
     cap: (h, p) => [[0, 0], [p * 0.4, h * 0.2], [p, h * 0.5], [p, h * 0.9], [0, h]],
@@ -452,7 +453,7 @@
       q([[t0, y0, c], [t0, y0, d], [t0, sp, d], [t0, sp, c]], 0.9); q([[t1, y0, c], [t1, sp, c], [t1, sp, d], [t1, y0, d]], 0.9);
       if (h.y0 > b0 + 0.02) q([[t0, y0 + e, c], [t1, y0 + e, c], [t1, y0 + e, d], [t0, y0 + e, d]]);
       if (!ar) { q([[t0, sp, c], [t0, sp, d], [t1, sp, d], [t1, sp, c]], 0.7); continue; }
-      const m = (h.t0 + h.t1) / 2, R = (h.t1 - h.t0) / 2, A = EK.arc(m, sp, R, Math.PI, 0, PHONE ? 6 : 10, ar - 0.02);
+      const m = (h.t0 + h.t1) / 2, R = (h.t1 - h.t0) / 2, A = EK.arc(m, sp, R, Math.PI, 0, ARCH, ar - 0.02);
       for (let i = 0; i + 1 < A.length; i++) {
         const p = A[i], n = A[i + 1];
         this.poly([[p[0], p[1], c], [n[0], n[1], c], [n[0], h.y1, c], [p[0], h.y1, c]], lay, col, o.rot ? { rot: true } : null);
@@ -464,7 +465,7 @@
   };
   // dressed stones up a corner of the building at plan point (a, c), turning it: long and short by turns
   SP.quoins = function (a, c, da, dc, y0, y1, h, len, proj, lay, col) {
-    const n = Math.max(1, Math.round((y1 - y0) / h)), H = (y1 - y0) / n;
+    const n = Math.max(1, Math.round((y1 - y0) / (PHONE ? h * 1.35 : h))), H = (y1 - y0) / n;
     for (let i = 0; i < n; i++) {
       const l1 = i & 1 ? len : len * 0.62, l2 = i & 1 ? len * 0.62 : len, yb = y0 + i * H + 0.008, yt = y0 + (i + 1) * H - 0.008, k = EK.shade(col, 0.95 + 0.1 * hash(i, a * 10, c * 10));
       const A = [a + da * proj, a - da * l1].sort((p, q) => p - q), B = [c + dc * proj, c - dc * l2].sort((p, q) => p - q);
@@ -653,7 +654,7 @@
   };
   // an iron rail along a plan path: standards, a hand rail, thin bars (o.belly: bowed balcony bars)
   SP.railing = function (path, y, h, col, o) {
-    o = o || {}; const n = path.length, bar = o.bar || 0.016, step = (o.step || 0.125) * (PHONE ? 2 : this.low ? 1.5 : 1);
+    o = o || {}; const n = path.length, bar = o.bar || 0.016, step = (o.step || 0.125) * (PHONE ? 2.4 : this.low ? 1.5 : 1);
     this.sweep(path, y + h - 0.05, [[-0.025, 0], [0.025, 0], [0.025, 0.035], [0, 0.05], [-0.025, 0.035]], "plain", col, { closed: o.closed, loop: true }); this.sweep(path, y + 0.07, [[-0.014, 0], [0.014, 0], [0.014, 0.028], [-0.014, 0.028]], "plain", col, { closed: o.closed, loop: true });
     if (o.scroll && !this.low) this.sweep(path, y + h - 0.2, [[-0.01, 0], [0.01, 0], [0.01, 0.02], [-0.01, 0.02]], "plain", col, { closed: o.closed, loop: true });
     for (let i = 0; i < (o.closed ? n : n - 1); i++) {
@@ -694,7 +695,7 @@
      host's) paints the room behind it. o: frame, nx, ny lights, arch, sill, deep, glassCol */
   SP.sash = function (a0, a1, b0, b1, c, o) {
     o = o || {}; const fc = o.frame != null ? o.frame : 0xf0ede4, fw = o.fw || 0.07, d = o.deep != null ? o.deep : 0.10, ar = o.arch || 0, sp = b1 - ar, am = (a0 + a1) / 2, R = (a1 - a0) / 2;
-    const head = ar ? EK.arc(am, sp, R, 0, Math.PI, PHONE ? 6 : 10, ar) : [[a1, b1], [a0, b1]], P = [[a0, b0], [a1, b0]].concat(head);
+    const head = ar ? EK.arc(am, sp, R, 0, Math.PI, ARCH, ar) : [[a1, b1], [a0, b1]], P = [[a0, b0], [a1, b0]].concat(head);
     this.glass(P, c - d, o.pane);
     this.rake([[a0, b0], [a0, sp]].concat(ar ? head.slice().reverse().slice(1, -1) : [[a0, b1], [a1, b1]].slice(ar ? 9 : 0), [[a1, sp], [a1, b0]]).filter((p, i, A) => !i || Math.hypot(p[0] - A[i - 1][0], p[1] - A[i - 1][1]) > 1e-3), c - d, [[-fw, 0], [-fw, 0.05], [0.0, 0.06], [0, 0]], "plain", fc, { closed: true });
     const nx = o.nx || Math.max(1, Math.round((a1 - a0) / 0.5)), ny = o.ny || Math.max(1, Math.round((b1 - b0) / 0.5)), mb = 0.022;
@@ -707,7 +708,7 @@
   // an architrave round an opening (its round head: arch), a keystone; hood "flat" | "gable" | "arch" over it on consoles
   SP.surround = function (h, c, w, d, col, o) {
     o = o || {}; const lay = o.lay || "plain", ar = h.arch || 0, sp = h.y1 - ar, am = (h.t0 + h.t1) / 2, R = (h.t1 - h.t0) / 2, foot = o.foot != null ? o.foot : h.y0;
-    const path = [[h.t0, foot]].concat(ar ? EK.arc(am, sp, R, Math.PI, 0, PHONE ? 6 : 10, ar - 0.02) : [[h.t0, h.y1], [h.t1, h.y1]], [[h.t1, foot]]);
+    const path = [[h.t0, foot]].concat(ar ? EK.arc(am, sp, R, Math.PI, 0, ARCH, ar - 0.02) : [[h.t0, h.y1], [h.t1, h.y1]], [[h.t1, foot]]);
     this.rake(path, c, EK.prof.archi(w, d), lay, col);
     if (o.key) { const kh = w * 1.7, kb = w * 0.34, kt = w * 0.56, y = h.y1 - 0.02; const K = [[am - kb, y], [am + kb, y], [am + kt, y + kh], [am - kt, y + kh]]; this.panel(K, c + d + 0.05, lay, col); for (let i = 0; i < 4; i++) { const p = K[i], q = K[(i + 1) % 4]; this.poly([[q[0], q[1], c + d + 0.05], [p[0], p[1], c + d + 0.05], [p[0], p[1], c], [q[0], q[1], c]], lay, col); } }
     if (o.sill) { this.box(h.t0 - w - 0.05, h.t1 + w + 0.05, h.y0 - 0.12, h.y0 + 0.006, c - 0.02, c + d + 0.09, lay, col, "k"); if (o.sill === "corbel") for (const s of [h.t0 - w * 0.4, h.t1 + w * 0.4]) this.console(s, h.y0 - 0.12, 0.05, 0.22, d + 0.05, col); }
