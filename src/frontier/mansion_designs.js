@@ -19,7 +19,7 @@
   L.push({
     id: "antler", name: "Broken Antler Ranch", address: "Broken Antler Road, Marigold", price: 18600000, beds: 4, baths: 4, sqft: 7200,
     blurb: "A log and fieldstone great house with a hall 6 m high, gun room, 4 baths, barn, six loose boxes, corral, stock pond and four bays under the hay loft.",
-    x: 2470, z: 968, q: 1, land: [-50, 50, -50, 50], main: { x: 0, z: 8, w: 16, d: 14, st: 1, fh: 6.6, door: "F", wall: ["logs", 0x9a6a40] },
+    x: 2470, z: 968, q: 1, land: [-50, 50, -50, 50], gate: [8, -49, 6], main: { x: 0, z: 8, w: 16, d: 14, st: 1, fh: 6.6, door: "F", wall: ["logs", 0x9a6a40] },
     *build(E) {
       const LG = ["logs", 0x9a6a40], RB = ["rubble", 0x9a8d78], BT = 0x6a4628, DK = 0x3a2a1c, RF = 0x6e5a46, GN = 0x3f5a42, GV = 0xb99c70, MIX = [[1.1, "rubble", 0x9a8d78], [99, "logs", 0x9a6a40]];
       E.set = { main: this.main, west: { x: -14, z: 8, w: 12, d: 12, st: 2, fh: 3.2 }, east: { x: 14.5, z: 7, w: 13, d: 12, fh: 3.4 } };
@@ -51,7 +51,7 @@
       yield;
       // out of doors: the ranch gate, the yard, the working buildings
       E.ground("lawn", 0x8a8a4a, -50, 50, -50, 50); E.strip("gravel", GV, [[8, -60], [8, -34], [0, -20], [0, -6]], 2.8); E.round("gravel", GV, 0, -15, 11); E.round("lawn", 0x8a8a4a, 0, -16, 4.4, 0.075); E.boulder(0, -16, 1.3, 0x8d7f6a); E.g.lathe("paint", 0x7c5230, 1.6, -16.6, [[0.14, 0], [0.12, 6.4]], 7); if (!E.far) E.g.box("paint", 0xb03a2e, 1.7, 3.6, 5.2, 6.3, -16.62, -16.58, { skip: "" });
-      E.bounds(-49, 49, -49, 49, { kind: "ranch", col: 0x7c5a3a, h: 1.35, gate: { x: 8, w: 6 } }); E.gate(8, -49, 6, { key: "rubble", col: RB[1], h: 1.6, pw: 1.2, ph: 1.7, cap: 0x7d735f, style: "ranch", leaf: 0x7c5a3a, top: "none" });
+      E.bounds(-49, 49, -49, 49, { kind: "ranch", col: 0x7c5a3a, h: 1.35, gate: { x: 8, w: 6 } }); E.gate(...this.gate, { key: "rubble", col: RB[1], h: 1.6, pw: 1.2, ph: 1.7, cap: 0x7d735f, style: "ranch", leaf: 0x7c5a3a, top: "none" });
       for (const s of [-1, 1]) { E.g.lathe("paint", 0x7c5230, 8 + s * 4.6, -49, [[0.24, 0], [0.2, 5.6]], 9); E.solid(8 + s * 4.6 - 0.22, 8 + s * 4.6 + 0.22, -49.22, -48.78, 0, 5.6); } E.g.bar("paint", 0x7c5230, [2.6, 5.2, -49], [13.4, 5.2, -49], 0.36, 0.36); E.at("boards", 0x5a3f28, 8, 4.4, -49, 4.2, 0.9, 0.1, { skip: "" }); if (!E.far) for (const s of [-1, 1]) { E.at("paint", 0x2a2522, 8 + s * 1.6, 5, -49, 0.03, 0.4, 0.03); for (const [a, b] of [[[0.1, 0.05], [0.9, 0.5]], [[0.9, 0.5], [1.1, 1.1]], [[0.55, 0.3], [0.6, 0.85]]]) E.g.bar("paint", 0xd9cba8, [8 + s * a[0], 5.4 + a[1], -49], [8 + s * b[0], 5.4 + b[1], -49], 0.08, 0.08); }
       { const g = E.garage({ x: 34, z: -24, f: "L", n: 4, bay: 3.8, d: 8, h: 3.4, wall: LG, doorCol: GN, lintel: BT, frame: DK, inner: 0xa9814f }); roof({ axis: "z", x0: g.x0, x1: g.x1, z0: g.z0, z1: g.z1, y: 3.4, pitch: 0.9, ov: 0.8 }); E.ground("gravel", GV, 16, 30, -32.4, -15.6); E.strip("gravel", GV, [[8, -20], [18, -22]], 2.6); }
       { const g = E.stables({ x: -40, z: -22, n: 6, f: "R", d: 5, wall: ["boards", 0x8f3f30], doorCol: 0xe6ddc8 }); E.gable({ axis: "z", x0: g.x0, x1: g.x1, z0: g.z0, z1: g.z1, y: 3, ov: 0.6, rake: 0.7, th: 0.22, key: "shake", col: RF, edge: 0xe6ddc8, wall: ["boards", 0x8f3f30], sect: [[-43.2, 2.7], [-42.2, 4.6], [-40, 5.9], [-37.8, 4.6], [-36.8, 2.7]] }); E.fence(-36.6, -34, -18, -34, { kind: "ranch", col: 0x7c5a3a, h: 1.35 }); E.fence(-18, -34, -18, -10, { kind: "ranch", col: 0x7c5a3a, h: 1.35 }); E.fence(-36.6, -10, -22, -10, { kind: "ranch", col: 0x7c5a3a, h: 1.35 }); E.ground("gravel", 0xb39468, -37.4, -18, -34, -10); E.at("boards", 0x7a5a3a, -24, 0.35, -30, 2.4, 0.6, 0.8); E.solid(-25.2, -22.8, -30.4, -29.6, 0, 0.65); }
@@ -73,7 +73,7 @@
   L.push({
     id: "hochwald", name: "Hochwald Lodge", address: "Upper Pinecrest Road", price: 26500000, beds: 4, baths: 4, sqft: 9000,
     blurb: "A mountain lodge under one great roof: a hall 7 m high with a hearth and a glass gable, library, two stairs, 4 baths, sauna house with a plunge pool, ski barn with four bays and a helipad.",
-    x: -360, z: -2832, q: 0, land: [-48, 48, -46, 46], main: { x: 0, z: 9, w: 12, d: 16, st: 1, fh: 7, door: "F", wall: [[3.4, "rubble", 0x8f8a80], [99, "boards", 0x7a4a2a]] },
+    x: -360, z: -2832, q: 0, land: [-48, 48, -46, 46], gate: [0, -45, 5.4], main: { x: 0, z: 9, w: 12, d: 16, st: 1, fh: 7, door: "F", wall: [[3.4, "rubble", 0x8f8a80], [99, "boards", 0x7a4a2a]] },
     *build(E) {
       const RB = ["rubble", 0x8f8a80], TB = ["boards", 0x7a4a2a], MIX = [[3.4, "rubble", 0x8f8a80], [99, "boards", 0x7a4a2a]], BT = 0x5a3420, LT = 0xc08a55, RF = 0x55504a, RD = 0xa8382e, GV = 0x9d9a92, tr = { surround: [0.13, 0.06, LT], sill: [0.09, 0.1, LT] };
       E.set = { main: this.main, left: { x: -11, z: 9, w: 10, d: 16, st: 2, fh: 3.5 }, right: { x: 11, z: 9, w: 10, d: 16, st: 2, fh: 3.5 } };
@@ -104,7 +104,7 @@
       E.terrace(-4, 4, -3, 0.94, 0.14, "pave", 0x8f8a80); E.lamp(0, 2.9, -0.2, 0.4, 0.6, { cap: 0x23272a }); for (const s of [-1, 1]) { E.column(s * 3.4, -2.4, 0, 3.4, 0.2, BT, { square: true, trim: false }); E.woodpile(s * 7.9, 0.45, 0, 2.6, 0); } E.gable({ axis: "z", x0: -3.4, x1: 3.4, z0: -2.6, z1: 0.96, y: 3.4, pitch: 0.44, ov: 0.6, rake: [0.6, 0], th: 0.24, key: "shake", col: RF, edge: LT, under: 0x9a6b42, wall: TB, barge: BT, ends: [1, 0], gutter: false });
       yield;
       E.ground("lawn", 0xdfe5ea, -48, 48, -46, 46); E.ground("gravel", GV, -11, 11, -14, -2.9, 0.06); E.strip("gravel", GV, [[0, -58], [0, -12]], 2.8, 0.06); E.strip("gravel", GV, [[8, -12], [20, -16]], 2.6, 0.06); E.ground("gravel", GV, 18, 28, -28, -10, 0.055);
-      E.bounds(-47, 47, -45, 45, { key: "rubble", col: RB[1], h: 1.2, cap: 0x6f6b62, step: 8, gate: { x: 0, w: 5.4 }, side: { kind: "ranch", col: 0x6a4a32, h: 1.3 } }); E.gate(0, -45, 5.4, { key: "rubble", col: RB[1], h: 2, pw: 1.4, ph: 2.6, cap: 0x6f6b62, style: "timber", leaf: 0x6a4a32 });
+      E.bounds(-47, 47, -45, 45, { key: "rubble", col: RB[1], h: 1.2, cap: 0x6f6b62, step: 8, gate: { x: 0, w: 5.4 }, side: { kind: "ranch", col: 0x6a4a32, h: 1.3 } }); E.gate(...this.gate, { key: "rubble", col: RB[1], h: 2, pw: 1.4, ph: 2.6, cap: 0x6f6b62, style: "timber", leaf: 0x6a4a32 });
       const chalet = (g, o) => E.gable(Object.assign({ axis: "z", x0: g.x0, x1: g.x1, z0: g.z0, z1: g.z1, y: g.h, pitch: 0.46, ov: 0.9, rake: 0.9, th: 0.28, key: "shake", col: RF, edge: LT, under: 0x9a6b42, wall: TB, barge: BT, gutter: false }, o));
       { const g = E.cottage({ x: -8.8, z: -39.4, w: 6, d: 5.4, h: 2.8, f: "R", desk: true, wall: RB, frame: LT }); chalet(g, { axis: "x" }); }
       { const g = E.garage({ x: 32, z: -19, f: "L", n: 4, d: 7.6, h: 3.2, wall: RB, doorCol: RD, lintel: BT, frame: LT, inner: 0xb08a5c }); chalet(g, { pitch: 0.7 }); if (!E.far) for (let i = 0; i < 8; i++) E.g.bar("paint", [0xc0392e, 0x2f6a9a, 0xd9a23a, 0x3f7a4a][i % 4], [g.x0 - 0.3, 0.1, g.z1 - 0.12 - i * 0.12], [g.x0 - 0.1, 2.1, g.z1 - 0.12 - i * 0.12], 0.03, 0.09); }
@@ -123,7 +123,7 @@
   L.push({
     id: "ocotillo", name: "Ocotillo House", address: "Milepost 14, Salt Flats Road", price: 18200000, beds: 4, baths: 3, sqft: 7300,
     blurb: "Rammed-earth walls, a shaded patio, a library tower with a star deck, 3 baths, wine room, a dark-bottomed pool on the open desert, guest casita and a four-bay motor barn.",
-    x: 2332, z: -1440, q: 3, land: [-48, 48, -46, 46], main: { x: 0, z: 4, w: 14, d: 14, st: 1, fh: 4.2, door: "F", wall: ["earth", 0xb9794f] },
+    x: 2332, z: -1440, q: 3, land: [-48, 48, -46, 46], gate: [10, -45, 6], main: { x: 0, z: 4, w: 14, d: 14, st: 1, fh: 4.2, door: "F", wall: ["earth", 0xb9794f] },
     *build(E) {
       const W = ["earth", 0xb9794f], W2 = ["earth", 0xa86a45], CT = 0x6b4a38, DK = 0x2a2420, TK = 0x9a6b42, SD = 0xc9a878, PV = 0xc2ab90, none = { surround: null, sill: null };
       E.set = { main: this.main, beds: { x: -20, z: 8, w: 26, d: 8, fh: 3.2 }, kitchen: { x: 14, z: 1, w: 14, d: 8, fh: 3.2 }, tower: { x: 17, z: 10, w: 8, d: 10, st: 2, fh: 3.2 } };
@@ -159,7 +159,7 @@
       E.terrace(-33, 7, 12.06, 17, 0.13, "pave", PV, { plain: true }); E.terrace(-7, 7, 11.06, 12.06, 0.13, "pave", PV, { plain: true }); E.dining(-3.4, 14.4, 5, "x", 0.13, TK, 0x4a3a30); E.sofa(4.4, 16, 0, -1, 2.4, 0xc9704a, 0.13, 0x7a4a2a); E.table(4.4, 14.4, 1.2, 0.7, 0.4, 0.13, "boards", TK); for (const x of [-27.2, -25.6, -19, -12.6]) E.lounger(x, 15, 0, 1, 0.13, 0xe9dcc4);
       E.pool(-6, 25, 26, 5, { deck: [2.4, 3, 2.6, 2.4], col: PV, y: 0.12 }); E.firepit(16, 24, 1.2, W[1], "earth"); for (const [x, z, a, b] of [[16, 27, 0, -1], [13, 24, 1, 0], [19, 24, -1, 0]]) E.sofa(x, z, a, b, 2.6, 0xe0cdaa, 0.06, CT);
       E.ground("court", SD, -48, 48, -46, 46, 0.035); E.strip("gravel", 0xb08e64, [[10, -58], [10, -32], [0, -18], [0, -8]], 2.8); E.ground("gravel", 0xb08e64, -6, 24, -26, -10);
-      { const f = { key: "earth", col: W2[1], h: 1.9, cap: CT, piers: false, t: 0.5 }; E.fence(-47, -45, 6.3, -45, f); E.fence(13.7, -45, 47, -45, f); for (const s of [-1, 1]) E.fence(s * 47, -45, s * 47, -8, f); } E.gate(10, -45, 6, { key: "earth", col: W[1], h: 1.9, pw: 1.4, ph: 2.6, cap: CT, style: "steel", leaf: 0x7a3f26, top: "none" });
+      { const f = { key: "earth", col: W2[1], h: 1.9, cap: CT, piers: false, t: 0.5 }; E.fence(-47, -45, 6.3, -45, f); E.fence(13.7, -45, 47, -45, f); for (const s of [-1, 1]) E.fence(s * 47, -45, s * 47, -8, f); } E.gate(...this.gate, { key: "earth", col: W[1], h: 1.9, pw: 1.4, ph: 2.6, cap: CT, style: "steel", leaf: 0x7a3f26, top: "none" });
       { const g = E.cottage({ x: 21, z: -39.6, w: 6, d: 5, h: 2.7, f: "L", desk: true, wall: W, frame: DK, glass: "pane" }); roof(g.x0, g.x1, g.z0, g.z1, 2.7, [1.6, 0.4, 0.4, 0.4]); }
       { const g = E.garage({ x: 32, z: -18, f: "L", n: 4, d: 7.6, h: 3, wall: W, doorCol: 0x7a3f26, lintel: CT, frame: DK, inner: 0xd0a27a }); roof(g.x0, g.x1, g.z0, g.z1, 3, [2.2, 0.5, 0.5, 0.5]); }
       { const g = E.poolhouse({ x: -30, z: 25, w: 5, d: 9, h: 2.8, f: "R", wall: W2, cloth: 0xc9704a, wood: TK, post: { r: 0.06, seg: 10, col: DK } }); roof(g.x0, g.x1, g.z0, g.z1, 2.8, [0.4, 1.6, 0.6, 0.6]); }
@@ -178,7 +178,7 @@
   L.push({
     id: "sanysidro", name: "Hacienda San Ysidro", address: "Camino Real, Mesa Verde", price: 21400000, beds: 4, baths: 4, sqft: 9500,
     blurb: "A courtyard hacienda with an arcade on four sides, a great sala, library, 4 baths, bell wall, agave garden, horse ring with four boxes, tiled pool and a coach house for four.",
-    x: 2760, z: 1832, q: 2, land: [-48, 48, -46, 46], main: { x: 0, z: -7, w: 18, d: 8, st: 2, fh: 3.7, door: "F", wall: ["stucco", 0xf0e4cc] },
+    x: 2760, z: 1832, q: 2, land: [-48, 48, -46, 46], gate: [0, -45, 5], main: { x: 0, z: -7, w: 18, d: 8, st: 2, fh: 3.7, door: "F", wall: ["stucco", 0xf0e4cc] },
     *build(E) {
       const W = ["stucco", 0xf0e4cc], OC = 0xc98a4a, CL = 0xb5623e, BT = 0x5a3a24, BL = 0x2f5f86, ST = 0xd9c49a, TR = { surround: [0.14, 0.04, OC], sill: [0.1, 0.1, ST] }, tile = (o) => E.gable(Object.assign({ pitch: 0.42, ov: 0.6, rake: 0.3, th: 0.18, key: "clay", col: CL, edge: BT, under: 0x8a5e3a, wall: W, gutter: false, cap: 0xa85838, capKey: "clay" }, o));
       E.set = { main: this.main, west: { x: -13, z: 3, w: 8, d: 28, fh: 3.9 }, east: { x: 13, z: 3, w: 8, d: 28, fh: 3.9 }, sala: { x: 0, z: 13, w: 18, d: 8, fh: 4.6 } };
@@ -213,7 +213,7 @@
       E.fountain(0, 3, 1.5, ST); for (const [x, z] of [[-5.2, 0.7], [5.2, 0.7], [-5.2, 5.4], [5.2, 5.4]]) E.pot(x, z, 0.75, 0xb4683f, "ball"); E.sofa(-7.9, 3.4, 1, 0, 2.2, OC, 0.13, BT); for (const x of [-3.9, 3.9]) E.lamp(x, 2.7, 7.6, 0.24, 0.34, { cap: 0x23272a, dark: x > 0 }); E.lamp(0, 2.7, -1.6, 0.24, 0.34, { cap: 0x23272a });
       // before the gate
       E.terrace(-3, 3, -13.6, -11.06, 0.14, "quarry", 0xb98560); E.ground("court", 0xb8a068, -48, 48, -46, 46, 0.035); E.strip("gravel", 0xc4a274, [[0, -58], [0, -30]], 2.9); E.round("gravel", 0xc4a274, 0, -24, 11); E.ground("gravel", 0xc4a274, -9, 9, -18, -11.4); E.round("lawn", 0x8f9a5a, 0, -24, 4.6, 0.08); E.g.lathe("stucco", W[1], 0, -24, [[1.3, 0], [1.3, 0.85], [1.05, 0.85], [1.05, 0.2]], 16, { keep: true }); for (const s of [-1, 1]) E.column(s * 1.15, -24, 0, 2.6, 0.09, BT, { square: true, trim: false }); tile({ axis: "x", x0: -1.4, x1: 1.4, z0: -24.8, z1: -23.2, y: 2.6, ov: 0.3, wall: null }); E.solid(-1.2, 1.2, -25.2, -22.8, 0, 0.85);
-      E.bounds(-47, 47, -45, 45, { key: "stucco", col: W[1], h: 2.2, tile: CL, plinth: OC, step: 8, gate: { x: 0, w: 5 } }); E.gate(0, -45, 5, { key: "stucco", col: W[1], h: 2.8, pw: 1.4, ph: 3.8, cap: CL, style: "timber", leaf: 0x5a3a24, top: "ball" });
+      E.bounds(-47, 47, -45, 45, { key: "stucco", col: W[1], h: 2.2, tile: CL, plinth: OC, step: 8, gate: { x: 0, w: 5 } }); E.gate(...this.gate, { key: "stucco", col: W[1], h: 2.8, pw: 1.4, ph: 3.8, cap: CL, style: "timber", leaf: 0x5a3a24, top: "ball" });
       { const g = E.cottage({ x: -9.4, z: -39.4, w: 6, d: 5.6, h: 2.8, f: "R", desk: true, wall: W, frame: BT }); tile({ axis: "z", x0: g.x0, x1: g.x1, z0: g.z0, z1: g.z1, y: 2.8, ov: 0.4 }); }
       { const g = E.garage({ x: 34, z: -24, f: "L", n: 4, bay: 3.9, d: 7.8, h: 3.3, wall: W, doorCol: 0x5a3a24, lintel: BT, frame: BT }); tile({ axis: "z", x0: g.x0, x1: g.x1, z0: g.z0, z1: g.z1, y: 3.3 }); E.ground("gravel", 0xc4a274, 9, 30.2, -32.4, -15.6); }
       // the horses
@@ -234,7 +234,7 @@
   L.push({
     id: "lanternpoint", name: "Lantern Point Light", address: "1 Lighthouse Lane, Lantern Key", price: 34500000, beds: 4, baths: 4, sqft: 6100,
     blurb: "The old lighthouse and its keeper's house, two storeys of veranda on the water, a chart library under the tower, a sun roof, 4 baths, pool, boathouse, a dock and four garage bays.",
-    x: 4700, z: 2010, q: 0, land: [-39, 39, -39, 39], lane: [-16, 36, -80, -41], main: { x: -6, z: 3, w: 14, d: 10, st: 2, fh: 3.3, door: "F", wall: ["boards", 0xf3f1ea] },
+    x: 4700, z: 2010, q: 0, land: [-39, 39, -39, 39], gate: [-10, -38, 5.2], lane: [-16, 36, -80, -41], main: { x: -6, z: 3, w: 14, d: 10, st: 2, fh: 3.3, door: "F", wall: ["boards", 0xf3f1ea] },
     *build(E) {
       const W = ["boards", 0xf3f1ea], WT = 0xfafaf6, TL = 0x3f7f7c, RF = 0xa9b4b8, SH = 0xe6dcc0, DK = 0x9a8a74, RD = 0xb8342c, tr = { surround: [0.12, 0.04, WT], sill: [0.09, 0.08, WT], shut: TL };
       E.set = { main: this.main, ell: { x: -6, z: 12, w: 11, d: 8, st: 2, fh: 3.3 }, gallery: { x: 5, z: 2.4, w: 8, d: 3.4, fh: 3 }, base: { x: 13.5, z: 2.4, w: 9, d: 9, fh: 3.8 } };
@@ -277,7 +277,7 @@
       }
       yield;
       E.ground("lawn", 0x7f9a4c, -39, 39, -39, 39); E.strip("gravel", SH, [[37.2, -70.3], [16, -76], [-10, -73], [-10, -28], [-6, -18], [-6, -6]], 2.6); E.round("gravel", SH, -6, -16, 9.4); E.round("lawn", 0x7f9a4c, -6, -16, 3.8, 0.075); E.fountain(-6, -16, 1.7, 0xe9e6dc);
-      E.fence(-38, -38, -13.6, -38, { kind: "picket", col: WT, h: 1.15 }); E.fence(-6.4, -38, 38, -38, { kind: "picket", col: WT, h: 1.15 }); for (const s of [-1, 1]) E.fence(s * 38, -38, s * 38, 30, { kind: "picket", col: WT, h: 1.15 }); E.gate(-10, -38, 5.2, { key: "rubble", col: 0xe9e6dc, h: 1.4, pw: 1, ph: 2.1, cap: WT, style: "timber", leaf: TL });
+      E.fence(-38, -38, -13.6, -38, { kind: "picket", col: WT, h: 1.15 }); E.fence(-6.4, -38, 38, -38, { kind: "picket", col: WT, h: 1.15 }); for (const s of [-1, 1]) E.fence(s * 38, -38, s * 38, 30, { kind: "picket", col: WT, h: 1.15 }); E.gate(...this.gate, { key: "rubble", col: 0xe9e6dc, h: 1.4, pw: 1, ph: 2.1, cap: WT, style: "timber", leaf: TL });
       { const g = E.garage({ x: 27, z: -21, f: "L", n: 4, bay: 3.6, d: 7, h: 3, wall: W, doorCol: TL, lintel: WT, frame: WT }); tin({ axis: "z", x0: g.x0, x1: g.x1, z0: g.z0, z1: g.z1, y: 3 }); E.dormer({ x: g.x0 + 0.7, z: -21, f: "L", y: 3.6, w: 1.8, h: 1.3, len: 2.2, wall: W, key: "seam", col: RF, frame: WT, pitch: 0.8 }); E.ground("gravel", SH, 0, 23.4, -28.6, -13.4); }
       { const g = E.cottage({ x: -27, z: -22, w: 7, d: 9, h: 2.8, f: "R", wall: W, frame: WT, quilt: TL }); tin({ axis: "z", x0: g.x0, x1: g.x1, z0: g.z0, z1: g.z1, y: 2.8 }); E.strip("gravel", SH, [[-23, -22], [-14, -19]], 0.8); }
       { const g = E.cottage({ x: -18.4, z: -34, w: 4.8, d: 4.6, h: 2.6, f: "R", desk: true, wall: W, frame: WT }); E.hip({ x0: g.x0, x1: g.x1, z0: g.z0, z1: g.z1, y: 2.6, pitch: 0.7, ov: 0.35, key: "seam", col: RF, edge: WT }); }
@@ -300,7 +300,7 @@
   L.push({
     id: "whitlock", name: "Whitlock Hall", address: "1 Discovery Avenue, Salt Flats", price: 72000000, beds: 4, baths: 4, sqft: 10800,
     blurb: "An oil baron's palace in white stone under a gold dome: ballroom, dining for sixteen, library, 4 baths, colonnades to a guest house and a motor stable for five, tennis, pool temple and the first derrick, still standing.",
-    x: 2000, z: -772, q: 2, land: [-50, 50, -50, 50], main: { x: 0, z: 9, w: 24, d: 14, st: 2, fh: 4.4, door: "F", wall: ["ashlar", 0xf2eee2] },
+    x: 2000, z: -772, q: 2, land: [-50, 50, -50, 50], gate: [0, -49, 6], main: { x: 0, z: 9, w: 24, d: 14, st: 2, fh: 4.4, door: "F", wall: ["ashlar", 0xf2eee2] },
     *build(E) {
       const W = ["ashlar", 0xf2eee2], ST = 0xfaf7ee, FR = 0xf4f1e8, GD = 0xc9a24a, LD = 0x8d979c, GV = 0xd9cdb2, LAWN = 0x86903f, BOX = 0x3d5a32;
       E.set = { main: this.main, ball: { x: -20, z: 9, w: 16, d: 11, fh: 5.4 }, east: { x: 19, z: 9, w: 14, d: 11, fh: 4.4 } };
@@ -329,7 +329,7 @@
       // the colonnades, curving forward to the two pavilions
       for (const s of [-1, 1]) { const n = 9, p = (t) => { const a = t * Math.PI / 2; return [s * (s < 0 ? 28 : 26) + s * (8.4 * Math.sin(a)) * (s < 0 ? 0.72 : 1), 5.2 - 15.4 * (1 - Math.cos(a))]; }; for (let i = 0; i <= n; i++) { const a = p(i / n), b = p(Math.min(1, (i + 1) / n)); E.column(a[0], a[1], 0, 3.4, 0.2, ST, { seg: 10 }); if (i < n) { E.g.bar("paint", ST, [a[0], 3.62, a[1]], [b[0], 3.62, b[1]], 1.6, 0.44); E.g.bar("seam", LD, [a[0], 3.9, a[1]], [b[0], 3.9, b[1]], 1.9, 0.12); } } }
       E.ground("lawn", LAWN, -50, 50, -50, 50); E.strip("gravel", GV, [[0, -62], [0, -28]], 3); E.round("gravel", GV, 0, -19, 13); E.round("lawn", LAWN, 0, -19, 5.6, 0.075); E.fountain(0, -19, 3, ST); E.ground("gravel", GV, -10, 10, -9, -3.4);
-      E.bounds(-49, 49, -49, 49, { kind: "rail", key: "ashlar", col: W[1], h: 2.2, cap: ST, step: 5, gate: { x: 0, w: 6 }, side: { kind: "hedge", col: BOX, h: 2.2, t: 1 } }); E.gate(0, -49, 6, { key: "ashlar", col: W[1], h: 3, pw: 1.5, ph: 3.9, cap: ST, style: "iron", leaf: 0x1e2224, top: "ball" }); E.avenue("oak", 0, -45, -37, 7.6, 6.8, 10);
+      E.bounds(-49, 49, -49, 49, { kind: "rail", key: "ashlar", col: W[1], h: 2.2, cap: ST, step: 5, gate: { x: 0, w: 6 }, side: { kind: "hedge", col: BOX, h: 2.2, t: 1 } }); E.gate(...this.gate, { key: "ashlar", col: W[1], h: 3, pw: 1.5, ph: 3.9, cap: ST, style: "iron", leaf: 0x1e2224, top: "ball" }); E.avenue("oak", 0, -45, -37, 7.6, 6.8, 10);
       const temple = (g, f) => { E.box("paint", ST, g.x0 - 0.3, g.x1 + 0.3, g.h, g.h + 0.34, g.z0 - 0.3, g.z1 + 0.3, { skip: "" }); E.gable({ axis: f === "L" || f === "R" ? "x" : "z", x0: g.x0, x1: g.x1, z0: g.z0, z1: g.z1, y: g.h + 0.34, pitch: 0.42, ov: 0.4, rake: 0.4, th: 0.2, key: "seam", col: LD, edge: ST, wall: ["ashlar", ST], barge: ST, gutter: false, cap: LD }); };
       { const g = E.cottage({ x: -34, z: -15, w: 9, d: 8, h: 3.3, f: "R", wall: W, frame: FR, quilt: 0x8a2f34 }); temple(g, "R"); for (const s of [-1, 1]) E.column(g.x1 + 0.9, -15 + s * 1.6, 0, 3.3, 0.2, ST, { seg: 10 }); E.box("paint", ST, g.x1, g.x1 + 1.3, 3.3, 3.64, -17.2, -12.8, { skip: "" }); }
       { const g = E.garage({ x: 35, z: -20, f: "L", n: 5, bay: 3.8, d: 8, h: 3.5, wall: W, doorCol: 0x3a4a42, lintel: ST, frame: FR }); temple(g, "F"); E.ground("gravel", GV, 12, 31, -29, -11); E.g.lathe("paint", ST, 35, -20, [[1, g.h + 1.6], [1, g.h + 3], [1.2, g.h + 3.1]], 8, { keep: true }); E.g.lathe("paint", GD, 35, -20, [[1.1, g.h + 3.1], [0.7, g.h + 3.9], [0.05, g.h + 4.6]], 10, { keep: true }); }
@@ -349,7 +349,7 @@
   L.push({
     id: "marchetti", name: "Tenuta Marchetti", address: "Vineyard Lane, Orchard Row", price: 24800000, beds: 4, baths: 3, sqft: 9800,
     blurb: "A working vineyard with a stone farmhouse, a loggia of seven arches, a three-storey tower with a reading room, barrel hall, tasting room, 3 baths, vines, olives, pool and a cart shed for four cars.",
-    x: -1574, z: 672, q: 0, land: [-50, 50, -50, 50], main: { x: 0, z: 2, w: 24, d: 9, st: 2, fh: 3.4, door: "F", wall: ["rubble", 0xc9b48c] },
+    x: -1574, z: 672, q: 0, land: [-50, 50, -50, 50], gate: [-6, -49, 5.4], main: { x: 0, z: 2, w: 24, d: 9, st: 2, fh: 3.4, door: "F", wall: ["rubble", 0xc9b48c] },
     *build(E) {
       const W = ["rubble", 0xc9b48c], CL = 0xb0643e, BT = 0x5f452e, GN = 0x55694a, ST = 0xd8c8a4, GV = 0xcdb68c, tr = { surround: [0.15, 0.04, ST], sill: [0.1, 0.1, ST], head: "flat", shut: GN }, bare = { trim: { surround: [0.15, 0.04, ST], sill: [0.1, 0.1, ST], shut: null } };
       const clay = (o) => E.gable(Object.assign({ pitch: 0.36, ov: 0.6, rake: 0.35, th: 0.16, key: "clay", col: CL, edge: BT, under: 0x8a6a48, wall: W, cap: 0xa35a38, capKey: "clay" }, o));
@@ -379,7 +379,7 @@
       }
       yield;
       E.ground("lawn", 0x9a9a52, -50, 50, -50, 50); E.strip("gravel", GV, [[-6, -62], [-6, -34], [0, -22], [0, -6]], 2.6); E.ground("gravel", GV, -12, 24, -26, -5.7); E.round("lawn", 0x9a9a52, 0, -16, 4, 0.08); E.g.lathe("rubble", W[1], 0, -16, [[1.2, 0], [1.2, 0.8], [0.95, 0.8], [0.95, 0.1]], 16, { keep: true }); E.water(0, 0.5, -16, 1.9, 1.9, 0.4, true); E.solid(-1.1, 1.1, -17.1, -14.9, 0, 0.8); for (const s of [-1, 1]) E.column(s * 1.05, -16, 0, 2.4, 0.08, BT, { square: true, trim: false }); E.g.bar("paint", BT, [-1.2, 2.45, -16], [1.2, 2.45, -16], 0.16, 0.16);
-      E.bounds(-49, 49, -49, 49, { key: "rubble", col: W[1], h: 1.3, cap: ST, step: 7, gate: { x: -6, w: 5.4 }, side: { key: "rubble", col: W[1], h: 0.9, cap: ST, piers: false } }); E.gate(-6, -49, 5.4, { key: "rubble", col: W[1], h: 2.2, pw: 1.3, ph: 3, cap: ST, style: "iron", leaf: 0x2a2c2e, top: "ball" });
+      E.bounds(-49, 49, -49, 49, { key: "rubble", col: W[1], h: 1.3, cap: ST, step: 7, gate: { x: -6, w: 5.4 }, side: { key: "rubble", col: W[1], h: 0.9, cap: ST, piers: false } }); E.gate(...this.gate, { key: "rubble", col: W[1], h: 2.2, pw: 1.3, ph: 3, cap: ST, style: "iron", leaf: 0x2a2c2e, top: "ball" });
       for (let z = -44; z <= -28; z += 5.4) for (const s of [-1, 1]) E.tree("cypress", -6 + s * 4.6, z, 8);
       // the vines, in their rows, both sides of the drive and behind
       const h01 = (a, b) => (C.hash01 ? C.hash01(a, b, 5) : 0.5), rows = (x0, x1, z0, z1) => { for (let z = z0; z <= z1; z += 2.5) { if (E.far) { E.g.box("hedge", 0x6f8a3c, x0, x1, 0.3, 1.5, z - 0.25, z + 0.25); continue; } E.g.box("hedge", 0x6f8a3c, x0, x1, 0.75, 1.5, z - 0.16, z + 0.16, { skip: "" }); for (let x = x0; x <= x1 + 0.01; x += 3.2) { E.g.box("paint", 0x6d5a44, x - 0.04, x + 0.04, 0, 1.75, z - 0.04, z + 0.04); E.at("hedge", h01(z, x) > 0.5 ? 0x7f9a46 : 0x5f7a34, x + 1.3, 1.3, z, 1.5, 0.6, 0.6, { skip: "", ry: x }); E.g.box("paint", 0x5a4632, x + 1.4, x + 1.52, 0, 0.8, z - 0.05, z + 0.05); if (h01(x, z) > 0.4) E.at("paint", 0x4a2a4e, x + 0.8, 0.82, z + 0.2, 0.16, 0.26, 0.16); } E.solid(x0, x1, z - 0.1, z + 0.1, 0, 1.4); } };
@@ -401,7 +401,7 @@
   L.push({
     id: "harkness", name: "Harkness House", address: "100 Assay Street, Iron Pass Road", price: 28900000, beds: 4, baths: 4, sqft: 9100,
     blurb: "A mining magnate's house under a curved mansard: tower, panelled hall, card room, glasshouse, dining for sixteen, 4 baths, a carriage house with four bays, tennis lawn, pool and the first ore cart on its rails.",
-    x: 1020, z: -2830, q: 0, land: [-49, 49, -49, 49], main: { x: 0, z: 8, w: 18, d: 14, st: 2, fh: 3.9, door: "F", wall: ["brick", 0x7a3f34] },
+    x: 1020, z: -2830, q: 0, land: [-49, 49, -49, 49], gate: [0, -48, 5.4], main: { x: 0, z: 8, w: 18, d: 14, st: 2, fh: 3.9, door: "F", wall: ["brick", 0x7a3f34] },
     *build(E) {
       const W = ["brick", 0x7a3f34], ST = 0xd9cdb2, SL = 0x4a4f5c, SL2 = 0x7a4a48, FR = 0xe9e2d0, IR = 0x1c2022, GN = 0x33483c, GV = 0xb9ae98, tr = { surround: [0.17, 0.07, ST], sill: [0.12, 0.13, ST], arch: true, keystone: true }, up = { trim: { surround: [0.15, 0.06, ST], sill: [0.12, 0.12, ST], head: "cornice" } };
       E.set = { main: this.main, tower: { x: -11.5, z: 3.5, w: 5, d: 5, st: 2, fh: 3.9 }, glass: { x: -13.5, z: 11, w: 9, d: 8, fh: 4 }, wing: { x: 14.5, z: 9, w: 11, d: 10, st: 2, fh: 3.9 } };
@@ -440,7 +440,7 @@
         for (const [a, b] of [[-8.7, -1.9], [1.9, 19.8]]) E.rail(a, -2.4, b, -2.4, 0.14, { kind: "timber", col: ST, h: 0.9 }); E.rail(19.8, -2.4, 19.8, 3.9, 0.14, { kind: "timber", col: ST, h: 0.9 }); E.lamp(0, 2.9, -0.8, 0.34, 0.5, { cap: IR }); for (const x of [5, 6.6, 14]) E.chair(x, -0.6, 0, -1, 0.14, ST, GN); }
       yield;
       E.ground("lawn", 0x7a8a48, -49, 49, -49, 49); E.strip("gravel", GV, [[0, -60], [0, -22]], 2.8); E.round("gravel", GV, 0, -14, 10.6); E.round("lawn", 0x7a8a48, 0, -14, 4.6, 0.075); E.fountain(0, -14, 2.2, 0x3d5148); E.strip("gravel", GV, [[8, -16], [24, -20]], 2.6);
-      E.bounds(-48, 48, -48, 48, { kind: "rail", key: "brick", col: W[1], cap: ST, h: 2, iron: IR, step: 5, gate: { x: 0, w: 5.4 }, side: { key: "brick", col: W[1], h: 1.9, cap: ST, step: 8 } }); E.gate(0, -48, 5.4, { key: "brick", col: W[1], h: 2.9, pw: 1.2, ph: 3.4, cap: ST, style: "iron", leaf: IR });
+      E.bounds(-48, 48, -48, 48, { kind: "rail", key: "brick", col: W[1], cap: ST, h: 2, iron: IR, step: 5, gate: { x: 0, w: 5.4 }, side: { key: "brick", col: W[1], h: 1.9, cap: ST, step: 8 } }); E.gate(...this.gate, { key: "brick", col: W[1], h: 2.9, pw: 1.2, ph: 3.4, cap: ST, style: "iron", leaf: IR });
       { const g = E.garage({ x: 34, z: -20, f: "L", n: 4, bay: 3.8, d: 8, h: 3.4, wall: W, doorCol: GN, lintel: ST, frame: FR }); roof(g.x0, g.x1, g.z0, g.z1, 3.3, 2.5, 1); for (const z of [-24, -20, -16]) E.dormer({ x: g.x0 + 0.25, z: z, f: "L", y: 3.8, w: 1.2, h: 1.3, len: 1.3, wall: ["paint", ST], key: "slate", col: SL, frame: ST, round: true }); E.ground("gravel", GV, 18, 30, -28.4, -11.6); }
       { const g = E.cottage({ x: -8.6, z: -42.4, w: 5.4, d: 5.4, h: 2.9, f: "R", desk: true, wall: W, frame: FR }); roof(g.x0, g.x1, g.z0, g.z1, 2.9, 2, 0.8); } { const g = E.cottage({ x: 38, z: 8, w: 8, d: 9.6, h: 3, f: "L", wall: W, frame: FR, quilt: GN }); roof(g.x0, g.x1, g.z0, g.z1, 3, 2.2, 0.9); }
       E.terrace(-8.9, 8.9, 15.06, 21, 0.14, "pave", 0xb9ab90); E.dining(3.6, 18, 5, "x", 0.14, 0x33483c, 0x33483c); E.sofa(-4.4, 19.6, 0, -1, 2.4, 0x7a3f34, 0.14, GN); E.table(-4.4, 18, 1.1, 0.7, 0.42, 0.14, "paint", GN); for (const x of [-8.2, 8.2]) E.pot(x, 20.4, 0.8, 0x3d5148, "cone");
@@ -458,7 +458,7 @@
   L.push({
     id: "gull", name: "Gull Cottage", address: "88 Ocean Avenue, Cape Harbor", price: 38500000, beds: 4, baths: 3, sqft: 9200,
     blurb: "A shingle cottage of nineteen rooms, as its first owner put it: living hall with an inglenook, a great room 16 m long, billiard room, corner tower, 3 baths, porches, grass tennis, pool and a carriage barn for four.",
-    x: 72, z: 2632, q: 1, land: [-50, 50, -50, 50], main: { x: 0, z: 8, w: 18, d: 12, st: 2, fh: 3.3, door: "F", wall: ["shake", 0x9a8f80] },
+    x: 72, z: 2632, q: 1, land: [-50, 50, -50, 50], gate: [12, -49, 5.4], main: { x: 0, z: 8, w: 18, d: 12, st: 2, fh: 3.3, door: "F", wall: ["shake", 0x9a8f80] },
     *build(E) {
       const W = ["shake", 0x9a8f80], WT = 0xf4f1e8, RF = 0x77706a, FD = 0x7d7666, GN = 0x2f5247, GV = 0xd8cdb4, FS = 0x8f887a, LAWN = 0x74913f, tr = { surround: [0.13, 0.05, WT], sill: [0.09, 0.09, WT] };
       E.set = { main: this.main, west: { x: -14, z: 8, w: 10, d: 17, st: 2, fh: 3.3 }, east: { x: 13.5, z: 9.5, w: 9, d: 9, fh: 3.1 } };
@@ -494,7 +494,7 @@
         for (const [a, b] of [[-8.3, -1.9], [1.9, 8.3]]) E.rail(a, -1.4, b, -1.4, 0.14, { kind: "timber", col: WT, h: 0.88 }); E.rail(20.4, 2.5, 20.4, 13.8, 0.14, { kind: "timber", col: WT, h: 0.88 }); for (const x of [-7.4, -6, 4.4]) E.chair(x, 0.4, 0, -1, 0.14, WT, GN); E.sofa(18.9, 12.4, 1, 0, 2.4, GN, 0.14, WT); E.lamp(0, 2.6, 0.2, 0.3, 0.4, { cap: 0x23272a }); }
       yield;
       E.ground("lawn", LAWN, -50, 50, -50, 50); E.strip("gravel", GV, [[12, -62], [12, -36], [4, -22], [0, -14]], 2.7); E.round("gravel", GV, 0, -12, 9.6); E.round("lawn", LAWN, 0, -12.6, 3.8, 0.075); E.tree("apple", 0, -12.6, 5); E.strip("gravel", GV, [[8, -16], [24, -20]], 2.6);
-      E.bounds(-49, 49, -49, 49, { kind: "hedge", col: 0x44602f, h: 2.1, t: 1.1, gate: { x: 12, w: 6.4 } }); E.gate(12, -49, 5.4, { key: "rubble", col: FS, h: 1.6, pw: 1.2, ph: 2.4, cap: 0xb9b2a2, style: "timber", leaf: WT });
+      E.bounds(-49, 49, -49, 49, { kind: "hedge", col: 0x44602f, h: 2.1, t: 1.1, gate: { x: 12, w: 6.4 } }); E.gate(...this.gate, { key: "rubble", col: FS, h: 1.6, pw: 1.2, ph: 2.4, cap: 0xb9b2a2, style: "timber", leaf: WT });
       { const g = E.garage({ x: 34, z: -20, f: "L", n: 4, bay: 3.8, d: 8, h: 3.3, wall: W, doorCol: GN, lintel: WT, frame: WT }), x = 34; E.gable({ axis: "z", x0: g.x0, x1: g.x1, z0: g.z0, z1: g.z1, y: 3.3, rake: 0.5, th: 0.2, key: "shake", col: RF, edge: WT, wall: W, barge: WT, cap: 0x625c56, sect: [[x - 4.6, 3], [x - 2.9, 5.7], [x, 7.1], [x + 2.9, 5.7], [x + 4.6, 3]] }); E.dormer({ x: g.x0 + 0.5, z: -20, f: "L", y: 4, w: 2.4, h: 1.5, len: 2.4, wall: W, key: "shake", col: RF, frame: WT, pitch: 0.7 }); E.g.box("paint", WT, 33.3, 34.7, 6.8, 8.1, -20.7, -19.3); E.g.lathe("paint", 0x6f9086, 34, -20, [[1.15, 8.1], [0.7, 8.7], [0.04, 9.4]], 8, { keep: true }); E.ground("gravel", GV, 18, 30, -28.4, -11.6); }
       { const g = E.cottage({ x: 20.4, z: -43, w: 5.6, d: 5.4, h: 2.8, f: "L", desk: true, wall: W, frame: WT }); roof({ axis: "x", x0: g.x0, x1: g.x1, z0: g.z0, z1: g.z1, y: 2.8, ov: 0.4 }); } { const g = E.cottage({ x: 40, z: 12, w: 8, d: 10, h: 2.9, f: "L", wall: W, frame: WT, quilt: 0x3f6a8a }); roof({ axis: "z", x0: g.x0, x1: g.x1, z0: g.z0, z1: g.z1, y: 2.9, ov: 0.45 }); }
       E.terrace(-19, 9, 16.56, 21.4, 0.14, "rubble", 0xa9a294, { plain: true }); E.terrace(-8.95, 9, 14.06, 16.56, 0.14, "rubble", 0xa9a294, { plain: true }); E.dining(3.6, 17.6, 5, "x", 0.14, 0xb9a184, WT); for (const x of [-15.4, -11.4]) E.sofa(x, 20.4, 0, -1, 2.4, 0x3f6a8a, 0.14, WT); E.table(-13.4, 18.8, 1.3, 0.7, 0.42, 0.14, "boards", 0xb9a184); E.firepit(-5, 19, 0.8, FS);

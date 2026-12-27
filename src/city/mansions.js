@@ -1309,7 +1309,8 @@
   C.onUpdate(41.95, (dt) => {
     const p = C.player && C.player.pos; if (!p || !M.built.size) return;
     M.built.forEach((E) => {
-      if (Math.abs(p.x - E.X) > 160 || Math.abs(p.z - E.Z) > 160 || !E.group.parent) return;
+      if (!!E.rec.lot.demolished !== !!E.down) M.fall(E, !E.down);
+      if (E.down || Math.abs(p.x - E.X) > 160 || Math.abs(p.z - E.Z) > 160 || !E.group.parent) return;
       for (const L of E.leaves) {
         let want = (p.x - L.p[0]) ** 2 + (p.z - L.p[1]) ** 2 < 121 && Math.abs(p.y) < 3 ? 1 : 0;
         if (L.a === want) continue;
@@ -1321,7 +1322,7 @@
   });
 
   /* ==================== THE LIST OF THEM ====================
-     A design: { id, name, address, price, beds, baths, sqft, blurb, x, z, q (quarter turns), land: [x0, x1, z0, z1], main: { ... of its
+     A design: { id, name, address, price, beds, baths, sqft, blurb, x, z, q (quarter turns), land: [x0, x1, z0, z1], gate: [x, z, w], main: { ... of its
      main block }, build: function* (E) }. `x, z` is the middle of the main block in the world; everything else is in its frame. */
   const drain = (it) => { let r; while (!(r = it.next()).done); return r.value; };
   function* farSteps(rec) {
@@ -1334,11 +1335,13 @@
   function* farStand(rec) {
     const o = yield* farSteps(rec), S = C.farStand.open("mansion:" + rec.id), root = rec.A.root, E = rec.farE;
     for (const k in o) { const mat = k === "glow" ? FAR_LIT() : FAR_WALL(); if (k === "glow") { PANES.push(mat); litK = -1; } const m = new T.Mesh(o[k], S.wear(mat, "far")); m.position.set(E.X, 0, E.Z); m.rotation.y = E.ry; m.name = "mansion-far-" + rec.id; m.updateMatrixWorld(true); m.matrixAutoUpdate = false; root.add(S.add(m)); }
-    S.real(() => up(rec)); yield;
+    S.real(() => up(rec) || fallen(rec)); yield;
     if (C.FRONTIER) return;
     const L = []; for (const [kind, x, z, h0, tint] of E.trees) { const W = WOOD[kind]; if (!W || W[0] === "palm" || W[0] === "cypress") continue; const h = (h0 || W[2]) * (0.82 + 0.36 * h01(x, z, 61)), c = crownOf(W[0], h), p = E.w(x, z); L.push({ x: p[0], y: 0, z: p[1], h: c.y0, r: c.r, top: c.y1, bole: h / 45, conifer: W[0] === "fir", hex: tint || W[1], ry: h01(x, z, 62) * 6.28 }); }
     if (L.length) { const Q = C.farStand.trees("mansion-trees:" + rec.id, root, L); if (Q) Q.real(() => up(rec)); }
   }
+  // is there a ruin to be seen on it (a house whose days are over while its town is away stands again from afar)
+  const fallen = (rec) => { const D = C.cityDemolition; return D && D.ruined ? D.ruined(rec.lot) : !!rec.lot.demolished; };
   function up(rec) { const E = M.built.get(rec.id); let o = E && E.group, n = 0; while (o && n++ < 8) { if (o === C.scene) return true; o = o.parent; } return false; }
   C.onUpdate(41.96, () => { const k = Math.round(clamp(C.litAmount || 0, 0, 1) * 20) / 20; if (k === litK) return; litK = k; for (const m of PANES) m.color.setRGB(0.15 + 0.95 * k, 0.2 + 0.58 * k, 0.23 + 0.22 * k).multiplyScalar(LOUD); });
 
@@ -1363,18 +1366,19 @@
       const rec = { id: D.id, name: D.name, x: D.x, z: D.z, q: D.q || 0, A: A, D: D }, E0 = new Estate(rec, true), B = D.main, [lx0, lx1, lz0, lz1] = D.land, a = E0.w(lx0, lz0), b = E0.w(lx1, lz1), odd = E0.q % 2;
       const R = { minX: Math.min(a[0], b[0]), maxX: Math.max(a[0], b[0]), minZ: Math.min(a[1], b[1]), maxZ: Math.max(a[1], b[1]) }, f = B.door || "F", nf = NORM[f], out = E0.dir(nf[0], nf[1]);
       const on = M.taken(A, R); if (on) { console.warn("[mansion] " + D.name + " is not raised: its ground is taken by " + on); continue; }
-      const dp = E0.w((B.x || 0) + nf[0] * (B.w / 2 - 1.6), (B.z || 0) + nf[1] * (B.d / 2 - 1.6)), mid = E0.w(B.x || 0, B.z || 0), door = { x: dp[0], z: dp[1], nx: -out[0], nz: -out[1] }, sg = D.sign || [lx0 + 6, lz0 - 1.6], sp = E0.w(sg[0], sg[1]);
+      const dp = E0.w((B.x || 0) + nf[0] * (B.w / 2 - 1.6), (B.z || 0) + nf[1] * (B.d / 2 - 1.6)), mid = E0.w(B.x || 0, B.z || 0), door = { x: dp[0], z: dp[1], nx: -out[0], nz: -out[1] }, [gx, gz, gw] = D.gate;
+      // the agency's board and the address post stand by the gate, one either side of the drive (city/plots.js)
+      const by = (x, z) => { const p = E0.w(x, z); return { x: p[0], z: p[1], yaw: E0.yaw(0, -1) }; };
       const home = { id: "mansion_" + D.id, name: D.name, price: D.price, tier: 5, listed: true, owned: false, door: door, floorY: 0, beds: D.beds, baths: D.baths, sqft: D.sqft, blurb: D.blurb };
       const bd = { name: D.name, ownFar: true, mansion: D.id, x: mid[0], z: mid[1], ox: mid[0], oz: mid[1], w: odd ? B.d : B.w, d: odd ? B.w : B.d, h: B.st * B.fh, storeys: B.st, side: E0.side(f).s, sign: B.wall ? (Array.isArray(B.wall[0]) ? B.wall[0][2] : B.wall[1]) : 0xe0d8c8, door: door, home: home, isHouse: true };
       const own = Object.keys(bd);
-      const lot = rec.lot = { cx: (R.minX + R.maxX) / 2, cz: (R.minZ + R.maxZ) / 2, w: R.maxX - R.minX, d: R.maxZ - R.minZ, i: 600 + n, j: 100, kind: "home", district: 0, outskirtsId: home.id, streetAddress: D.address, wealth: 1, signAt: { x: sp[0], z: sp[1], yaw: E0.yaw(0, -1) }, building: bd };
+      const lot = rec.lot = { cx: (R.minX + R.maxX) / 2, cz: (R.minZ + R.maxZ) / 2, w: R.maxX - R.minX, d: R.maxZ - R.minZ, i: 600 + n, j: 100, kind: "home", district: 0, outskirtsId: home.id, streetAddress: D.address, wealth: 1, signAt: by(gx - gw / 2 - 3.6, gz - 1.5), postAt: by(gx + gw / 2 + 1.2, gz + 2.4), building: bd };
       // what it looks like in the property app: the far form, whole
       bd.view = { x: lot.cx, z: lot.cz, w: Math.min(lot.w, 62), d: Math.min(lot.d, 62), h: B.st * B.fh + 5 };
       { const c = E0.w((B.x || 0) + (D.view ? D.view[0] : 0), (B.z || 0) + (D.view ? D.view[1] : 0)); bd.view.x = c[0]; bd.view.z = c[1]; if (D.view && D.view[2]) bd.view.w = bd.view.d = D.view[2]; }
       Object.defineProperty(bd, "portrait", { enumerable: false, value: () => { const o = drain(farSteps(rec)), g = new T.Group(); for (const k in o) { const m = new T.Mesh(o[k], k === "glow" ? FAR_LIT() : FAR_WALL()); m.position.set(E0.X, 0, E0.Z); m.rotation.y = E0.ry; g.add(m); } return g; } });
       A.lots.push(lot); A.homeLots.push(lot); if (C.FRONTIER && C.frontier && C.frontier.homes) C.frontier.homes.push(lot);
       const stand = function* () {
-        if (C.isBuildingDown && C.isBuildingDown(lot, bd)) return;
         const E = new Estate(rec, false);
         yield* D.build(E);
         const S = yield* finish(E), m = E.blocks.main, b1 = m && m.b; if (!b1) return;
@@ -1384,7 +1388,7 @@
         if (S.length) bd.garage = { x: S[0].x, z: S[0].z, heading: S[0].heading, stands: S, spots: [], house: true, bays: S.length };
         M.built.set(rec.id, E); yield;
         if (C.cityHouse && C.cityHouse.furnish) C.cityHouse.furnish(bd, lot);
-        home.beds = D.beds;
+        home.beds = D.beds; if (lot.demolished) M.fall(E, true, true);
       };
       if (C.sliceAt) C.sliceAt(R, () => { drain(stand()); }, { name: "shell mansion " + D.id, gen: stand }); else drain(stand());
       if (C.farStand && C.farStand.wanted()) C.farStand.when(R, farStand(rec));
@@ -1397,11 +1401,26 @@
     const go = function* () { yield* farSteps(rec); const by = {}, E = rec.farE; for (const [kind, x, z, h0] of E.trees) { const k = FRONT[kind]; if (!k || kind === "cypress") continue; const p = E.w(x, z), h = (h0 || (WOOD[kind] || [0, 0, 6])[2]) * (0.82 + 0.36 * h01(x, z, 61)); (by[k] || (by[k] = [])).push({ x: p[0], y: 0, z: p[1], h: h }); } for (const k in by) { yield; F.grow(rec.A.root, k, by[k]); } };
     drain(go());
   }
-  if (C.onBuildingDown) C.onBuildingDown((lot, b) => {
-    const rec = M.list.find((r) => r.lot === lot || b && r.lot.building === b); if (!rec) return;
-    const E = M.built.get(rec.id); if (E) { E.group.visible = false; if (C.losWallsDrop) C.losWallsDrop(E.group); if (C.colliderRemoveMany) C.colliderRemoveMany(new Set(E.K.cols)); M.built.delete(rec.id); }
-    const S = C.farStand && C.farStand.get("mansion:" + rec.id); if (S) { S.real(null); for (const m of S.far) if (m.parent) m.parent.remove(m); S.far.length = 0; }
-  });
+  /* KNOCKED DOWN, AND PUT UP AGAIN. The main block is a lot's building like another: city/demolition.js takes it out and on its day
+     gives it back. The rest of the place (wings, facings, garden, garages) goes and comes by what its lot says, asked every frame above:
+     `gone` is what was in the world's lists and goes back in them. `raw`: a main block raised on a lot still in ruins, which is taken
+     out here and which demolition gives back.                                                                                   */
+  M.fall = function (E, down, raw) {
+    const G = E.gone || (E.gone = { cols: [], plats: [] }), wings = (E.lots || []).filter((q) => q[0] !== E.rec.lot), all = down && raw ? E.lots : wings; E.down = down;
+    const show = (g) => { const f = down ? C.batchHideGroup : C.batchShowGroup; if (f) f(g); g.visible = !down; };
+    const take = (cols, plats, keep) => { const P = new Set(plats); if (keep) G.plats.push(...C.platforms.filter((p) => P.has(p))); C.colliderRemoveMany(new Set(cols), keep && G.cols); C.platformRemoveMany(P); };
+    show(E.group); if (down) { take(E.K.cols, E.K.plats, true); C.losWallsDrop(E.group); }
+    for (const [lot, b] of all) {
+      show(b.group); (down ? C.hideBuildingWorldPools : C.showBuildingWorldPools)(b); if (lot !== E.rec.lot) (down ? C.markBuildingDown : C.clearBuildingDown)(lot, b);
+      const cols = b.colliders.slice();
+      for (const p of b.windows || []) { if (!!p.shattered === down) continue; p.shattered = down; p.cracked = false; if (p.mesh) p.mesh.visible = !down; else if (C._paneShow) C._paneShow(p, !down); if (p.col) cols.push(p.col); }
+      for (const q of b.doors || []) { q.demolished = down; if (down && q.colIn) { cols.push(q.col); q.colIn = false; } else if (!down && !q.colIn) { q.open = false; q.hold = q.t = 0; q.pivot.rotation.y = 0; q.colIn = true; } }
+      if (down) { take(cols, b.platforms || [], lot !== E.rec.lot); C.losRemoveMany(b.losMeshes || []); C.losWallsDrop(b.group); } else { for (const m of b.losMeshes || []) C.losAdd(m); C.losWalls(b.group, b.colliders); }
+    }
+    if (down) return;
+    // (a door demolition has already hung again is not hung twice)
+    const have = new Set(C.colliders); C.colliderAddMany(G.cols.filter((c) => !have.has(c))); C.platformAddMany(G.plats); C.losWalls(E.group, E.K.cols); E.gone = null;
+  };
   // one of them by itself, for looking at (tools/lab): near, or its far form
   M.show = function (D, far) {
     const root = new T.Group(); root.userData = {}; const A = { root: root, lots: [], homeLots: [] }, rec = { id: D.id, name: D.name, x: 0, z: 0, q: 0, A: A, D: D, lot: { cx: 0, cz: 0, w: 100, d: 100, i: 1, j: 1, wealth: 1, outskirtsId: "mansion_" + D.id } };
