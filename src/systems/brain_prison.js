@@ -418,7 +418,7 @@
   function freeScrew(gd) {
     // the warden never runs the ladder himself: he orders an officer to (prisonwarden.js)
     return !!(gd && gd.group && gd.kind !== "warden" && !gd.dead && !(gd.ko > 0) && !gd.asleep && !(gd.bribed > 0) && !gd.tied &&
-      !gd._escort && gd.intimidMode !== "scared" && !(gd.hunt > 0) && !gd._yardCase && !gd._shift && !(gd._job && !gd._job.soft) && !(gd.pause > 0));
+      !gd._escort && gd.intimidMode !== "scared" && !(gd.hunt > 0) && !gd._yardCase && !(gd._job && !gd._job.soft) && !(gd.pause > 0));
   }
   // begin a case: officer -> inmate. The authority record lives on gd._brain.case.
   function beginCase(gd, n, reason) {

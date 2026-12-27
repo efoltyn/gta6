@@ -210,7 +210,7 @@
     const f = s.split(/\s+/)[0];
     return f.charAt(0).toUpperCase() + f.slice(1);
   }
-  const CONTRA = /shiv|shank|knuckle|razor|burner|phone|pills|powder|hooch|painkiller|lockpick|handcuff key|hacksaw|contraband map|rope|revolver|pistol|shotgun|gun/i;
+  const CONTRA = /shiv|shank|knuckle|razor|burner|phone|pills|powder|hooch|painkiller|lockpick|handcuff key|block keys|hacksaw|contraband map|rope|revolver|pistol|shotgun|gun/i;
 
   /* ---- CARS (systems/prisoncars.js): six racial cars keyed by heritage.
      Every man, the player included, has one. A man whose car turned on him
@@ -630,10 +630,12 @@
     for (let i = 0; i < it.length; i++) if (CONTRA.test(it[i])) return true;
     return false;
   }
-  function strip(n) {
+  // (yours: true when the hands are the player's own)
+  function strip(n, yours) {
     const it = n && n.loadout && n.loadout.items;
     const took = [];
     if (it) for (let i = it.length - 1; i >= 0; i--) if (CONTRA.test(it[i])) took.push(it.splice(i, 1)[0]);
+    if (!yours && CBZ.prisonShift && took.some((x) => /^block keys$/i.test(x))) CBZ.prisonShift.keysFound();
     if (n) { n._shankOut = false; if (n.data && n.data.offer && CONTRA.test(n.data.offer.item || "")) n.data.offer = null; }
     return took;
   }
@@ -1039,7 +1041,7 @@
     close: close,
     protect: protect,
     search: search,
-    holds: holds, strip: strip,
+    holds: holds, strip: strip, contra: CONTRA,
     seen: function (x, z) { return playerSees(x, z); },
     protectionOffered: function () {
       let hunted = false;

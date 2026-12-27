@@ -4480,7 +4480,7 @@
     // on Ctrl (or C) instead, which also matches standard PC controls.
     const escape = CBZ.game.mode === "escape";
     const sneakHeld = !!(keys["control"] || keys["c"]);
-    player.crouch = !overview && !mapOpen && escape && !stunned && sneakHeld;
+    player.crouch = !overview && !mapOpen && escape && !stunned && (sneakHeld || !!player._kneel);   // (_kneel: down to look under something, entities/officerbody.js)
     // Jail has no stamina drain/regeneration loop, so a zero carried over from
     // city/survival (or written by the hunger system) must never turn Shift
     // back into a 2m/s walk. Stamina remains authoritative in modes that own it.

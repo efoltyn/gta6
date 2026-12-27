@@ -34,10 +34,14 @@
                                     until you throw the lever
      CBZ.prisonShift.permits(cell)  prisondoorwatch.js: the cell you may open
                                     on the count, because nobody answered in it
-     CBZ.prisonShift.guardStep(g,dt) entities/guards.js: an officer (g._shift)
-                                    on one of this file's errands
+     CBZ.prisonShift.tossing()      celltoss.js: a cell is yours to search, or
+                                    about to be: nobody else starts one
+     CBZ.prisonShift.keysFound()    prisonsnitch.js: another officer took your
+                                    keys off the man who had them
      CBZ.prisonShift.good/bad(n, why, line)   the record
-   Hands: systems/officerkit.js. Props: world/shiftroom.js.
+   An officer on one of this file's errands has it the way he has any other
+   job, on g._job (systems/officers.js): errand() gives it, job() names it.
+   Hands: entities/officerbody.js. Props: world/shiftroom.js.
 ============================================================ */
 (function () {
   "use strict";
@@ -56,7 +60,7 @@
   const pick = (L) => L[(Math.random() * L.length) | 0];
   function on() { const g = G(); return g.mode === "escape" && g.role === "cop" && g.state === "playing"; }
   function room() { return CBZ.shiftRoom || null; }
-  function kit() { return CBZ.officerKit || null; }
+  function kit() { return CBZ.officerBody || null; }
   function sched() { return CBZ.prisonSchedule || null; }
   function hour() { return CBZ.clock ? CBZ.clock.hour() : 12; }
   function sfx(n, v) { if (CBZ.sfx) CBZ.sfx(n, { volume: v == null ? 0.6 : v }); }
@@ -107,9 +111,9 @@
     return true;
   }
   function radioOut(line, fn) {
-    const K = kit();
-    if (!K) { me(line); if (fn) fn(); return; }
-    K.act(P(), "radio", { secs: Math.max(1.1, 0.5 + String(line).length * 0.045), onWork: function () { me(line, 2); }, onDone: function () { sfx("click", 0.4); if (fn) fn(); } });
+    const K = kit(); let said = false;
+    const speak = function () { if (!said) { said = true; me(line, 2); } }, over = function () { speak(); if (fn) fn(); };
+    if (!K || !K.start(P(), "mic", { secs: Math.max(0.9, 0.3 + String(line).length * 0.045), onKey: speak, onEnd: over })) over();
   }
   // lines said in turn: [who, line, secs, fn]
   function script(L) { for (let i = 0; i < L.length; i++) S.q.push(L[i]); }
@@ -130,10 +134,19 @@
   }
   // the radio's own button: it answers whatever else you are standing at
   function radioPill(fn, label, sub) { pill("radio", fn, label, null, { key: "Y", always: true, dock: true, group: "ps-radio", row: 9, sub: sub || undefined }); }
-  function free() {
-    const p = P(), K = kit(), V = CBZ.verbs;
+  /* YOUR HANDS do one thing at a time. A board under your arm is not in the way
+     of the next thing, nor is what you are holding up for him to see; and one
+     hand under a mattress leaves you the other (`up`). */
+  function idle(p, up) {
+    const K = kit(); if (!K) return true;
+    const b = K.on(p, "board"), c = K.on(p, "clicker"); if ((b && b.mode !== "carry") || (c && c.tk > 0)) return false;
+    const by = function (s) { const k = K.arm(p, s); return !k || k === "board" || k === "clicker" || k === "show" || (up && k === "hands"); };
+    return by("l") && by("r");
+  }
+  function free(up) {
+    const p = P(), V = CBZ.verbs;
     if (!p || p.dead || (p.stun || 0) > 0 || (p.captureState && p.captureState !== "normal")) return false;
-    if (K && K.busy(p)) return false;
+    if (!idle(p, up === true)) return false;
     if (V && V.pickupOf && V.pickupOf(p)) return false;
     const C = V && V.touchOf ? V.touchOf(p) : null; if (C && !C.sustain) return false;      // (a hand resting on a wall is not a job)
     return !(V && V.busy && V.busy(p));
@@ -193,12 +206,24 @@
   }
   function put(gd, q, k) {
     if (!gd || !q) return;
-    gd._shift = { k: k, x: q.x, z: q.z, ry: q.ry }; gd._duty = null; gd.investigate = null; gd._returning = false; gd.hunt = 0;
+    errand(gd, k, { x: q.x, z: q.z, ry: q.ry }); gd._returning = false;
     gd.group.position.set(q.x, 0, q.z); gd.group.rotation.y = q.ry;
     if (CBZ.bodyTeleported) CBZ.bodyTeleported(gd);
     if (CBZ.moves && CBZ.moves.motor) CBZ.moves.reset(CBZ.moves.motor(gd), gd.group.position);
   }
-  function release(gd) { if (gd && gd._shift) { gd._shift = null; gd._returning = true; } }
+  /* AN ERRAND is a job like any other (g._job, systems/officers.js): whatever he
+     was on is put down first, and he goes back to his round when it is over. */
+  const HURRY = { sweep: 1, backup: 1, partner: 1, take: 1 };          // (control has the doors open ahead of these)
+  function errand(gd, kind, o) {
+    const F = CBZ.officers; if (!gd) return;
+    if (F) { F.dropJob(gd); F.endPost(gd); }
+    gd._duty = null; gd.investigate = null; gd.hunt = 0;
+    gd._job = Object.assign({ kind: kind, t: 0, run: !!HURRY[kind], step: guardStep, end: function (g2) { g2._returning = true; if (kind === "take" && !this.two) later(2.5, gone2); } }, o);
+  }
+  function job(gd) { const J = gd && gd._job; return J && J.step === guardStep ? J.kind : null; }
+  function release(gd) { if (job(gd)) { if (CBZ.officers) CBZ.officers.dropJob(gd); else gd._job = null; } }
+  // somebody who could be sent: not the sergeant, not a man with a prisoner or a case of his own
+  function spare(x) { return x !== S.sgt && !x._yardCase && !x._escort && !(x.hunt > 0) && !(x._job && !x._job.soft); }
   function duties(gd) { const w = (gd.waypoints && gd.waypoints[0]) || gd.start || gd.group.position; const x = w.x != null ? w.x : w[0], z = w.z != null ? w.z : w[1]; const s = zone(x, z); return s === "the tier" ? "upper tier" : s === "the yard" ? "yard" : s === "the wing" ? "wing door" : s; }
 
   /* WHAT KIND OF DAY IT IS. The first morning always has a man who will not
@@ -273,7 +298,7 @@
     if (S.roll || !alive(S.sgt)) return;
     const K = kit(), sg = S.sgt, L = [], H = S.hist;
     S.roll = 1;
-    if (K) K.act(sg, "read", { secs: 11 });
+    if (K) K.start(sg, "board", { mode: "read", secs: 11 });
     const late = hour() > 5.02 && hour() < 12;
     if (late) L.push([sg, "You're late.", 1.6]);
     S.men.forEach(function (m) { if (alive(m)) L.push([sg, last(m) + ", " + duties(m) + ".", 1.5]); });
@@ -356,10 +381,20 @@
     return b;
   }
   let HERE = null;
+  /* THE SHEET comes out at the first cell and stays under your arm between
+     them; with a torch in your hand it is the thumb counter. Draw your weapon
+     and it is put away. */
+  const drawn = () => !!(CBZ.playerArmed && CBZ.playerArmed());
+  function sheet() {
+    const K = kit(), F = CBZ.playerFlashlight, dark = !!(F && F.on() && F.kind() !== "phone"), k = dark ? "clicker" : "board"; if (!K) return null;
+    const o = dark ? "board" : "clicker"; if (K.on(P(), o)) K.stop(P(), o);
+    return K.on(P(), k) || K.start(P(), k, { keep: function () { return !drawn(); } });
+  }
+  function away() { const K = kit(); if (K) { K.stop(P(), "board"); K.stop(P(), "clicker"); } }
   CBZ.psCount = function () {
-    const C = S.count, c = HERE, K = kit(); if (!C || !c || !free()) return;
-    const tick = function () { C.n.set(c, (C.n.get(c) || 0) + 1); C.tally++; };
-    if (K) K.act(P(), "write", { secs: 0.45, onWork: tick }); else tick();
+    const C = S.count, c = HERE; if (!C || !c || !free()) return;
+    C.n.set(c, (C.n.get(c) || 0) + 1); C.tally++;
+    const s = sheet(); if (s) s.tick();
   };
   CBZ.psUncount = function () { const C = S.count, c = HERE; if (!C || !c || !(C.n.get(c) > 0)) return; C.n.set(c, C.n.get(c) - 1); C.tally--; sfx("paper", 0.4); };
   /* KNUCKLES ON THE BARS. A sleeper stirs and swears and gets up. A man who is
@@ -429,9 +464,9 @@
       bad(2, "count", "I'll send somebody who can count."); if (gone) D.passed = true; cleared(); return;
     }
     radioIn("Book says " + word(S.book) + ". Count again.");
-    C.n.clear(); C.tally = 0;
+    C.n.clear(); C.tally = 0; away();                      // (a clean sheet)
   }
-  function cleared() { S.count = null; S.phase = "rack"; S.panelT = 0; }
+  function cleared() { away(); S.count = null; S.phase = "rack"; S.panelT = 0; }
 
   /* ONE OUT. The siren, everybody behind his door, two officers to the yard,
      and whoever finds him first. */
@@ -442,9 +477,9 @@
     if (CBZ.sfx) CBZ.sfx("siren");
     if (CBZ.lockdown) CBZ.lockdown.begin("count", { hunt: false, max: 160 });
     if (mine) good(3, "dummy");
-    if (S.count) S.count.held = true;
-    const H = hides().slice(), L = officers().filter(function (x) { return !x._shift && !x._duty && x !== S.sgt; }).sort(function (a, b) { return dist(a, 0, 20) - dist(b, 0, 20); }).slice(0, 2);
-    L.forEach(function (m, i) { m._shift = { k: "sweep", pts: H.filter(function (_, j) { return j % 2 === i; }), i: 0, t: 0 }; });
+    if (S.count) { S.count.held = true; away(); }
+    const H = hides().slice(), L = officers().filter(function (x) { return spare(x) && !x._duty; }).sort(function (a, b) { return dist(a, 0, 20) - dist(b, 0, 20); }).slice(0, 2);
+    L.forEach(function (m, i) { errand(m, "sweep", { pts: H.filter(function (_, j) { return j % 2 === i; }), i: 0 }); });
     later(3.5, function () { radioIn("He's not in the wing. Try the yard."); });
   }
   /* YOU FOUND THE MAN BEFORE ANYBODY MISSED HIM. */
@@ -460,7 +495,7 @@
     const got = n.cuffed || n.ko > 0 || n.dead;
     if (!got && A.t < 150) return;
     S.alarm = null;
-    officers().forEach(function (m) { if (m._shift && m._shift.k === "sweep") release(m); });
+    officers().forEach(function (m) { if (job(m) === "sweep") release(m); });
     if (CBZ.lockdown) CBZ.lockdown.end();
     n._shiftGone = false;
     if (S.dummy) S.dummy.done = true;
@@ -519,59 +554,53 @@
     radioIn("Control to ground tier. Answer me.", 2.8);
   }
 
-  /* ---- SHAKE A CELL DOWN. Four places a man puts a thing, and it is really
-     in one of them if he really has one. */
-  const SPOTS = ["mattress", "toilet", "shelf", "pillow"];
-  const CONTRA = /shiv|shank|knuckle|razor|burner|phone|pills|powder|hooch|painkiller|lockpick|handcuff key|block keys|hacksaw|contraband map|rope|revolver|pistol|shotgun|gun/i;
-  function carried(n) { const E = CBZ.econ, L = E && E.rollDrops ? E.rollDrops(n, { peek: true }) : null; return L ? L.items.filter(function (x) { return CONTRA.test(x); }) : []; }
+  /* ---- SHAKE A CELL DOWN. The bed, the shelf, the places a man uses and the
+     hands that go through them are the ones every officer's search has
+     (systems/celltoss.js). This is the order for it, and what becomes of what
+     you find. */
+  const CT = () => CBZ.cellToss || null;
+  function carried(n) {
+    const E = CBZ.econ, C = CBZ.prisonSnitch && CBZ.prisonSnitch.contra, L = C && E && E.rollDrops ? E.rollDrops(n, { peek: true }) : null;
+    return L ? L.items.filter(function (x) { return C.test(x); }) : [];
+  }
+  function tossing() { return on() && S.on && !!(S.tossed || (S.call && S.call.toss)); }
   function orderToss() {
-    const R = room(); if (!R || S.tossed) return;
-    let L = groundCells().filter(function (c) { return alive(c.owner) && c.owner.group; });
-    const dirty = L.filter(function (c) { return carried(c.owner).length; });
+    const X = CT(); if (!X || S.tossed) return;
+    let L = groundCells().filter(function (c) { return c.bunk && !c._tossed && alive(c.owner); });
+    const dirty = L.filter(function (c) { return carried(c.owner).length && X.keeps(c.owner); });
     if (dirty.length && Math.random() < 0.75) L = dirty;
     const c = pick(L); if (!c) return;
-    const has = carried(c.owner);
-    const T = { cell: c, n: c.owner, item: has[0] || null, key: SPOTS[(Math.random() * 4) | 0], done: {}, t: 0 };
-    ring({ line: "Shake down " + tagOf(c) + ".", copy: function () { S.tossed = T; S.open = c; }, miss: null }) || (S.events.push({ h: hour() + 0.4, fn: orderToss }), 0);
+    const T = { cell: c, n: c.owner, t: 0, j: null };
+    // (somebody else is in the middle of one, or the radio is busy: later)
+    if (X.live() || !ring({ line: "Shake down " + tagOf(c) + ".", toss: true, copy: function () { S.tossed = T; S.open = c; } })) S.events.push({ h: hour() + 0.3, fn: orderToss });
   }
-  let SPOT = null;
-  CBZ.psCheck = function () {
-    const T = S.tossed, k = SPOT, R = room(); if (!T || !k || !free()) return;
-    const p = R.stash(T.cell, k);
-    const feel = function () {
-      if (T.done[k]) return;
-      sfx(k === "toilet" ? "metal_hit" : "cloth", 0.6); T.done[k] = true;
-      if (k === T.key && T.item) reveal(T, p); else if (SPOTS.every(function (s) { return T.done[s]; })) T.clean = true;
-    };
-    hand({ point: { x: p.x, y: p.y, z: p.z }, normal: { x: p.nx, y: 0, z: p.nz }, hold: 0.8, key: "ps-toss" + k + (S.t | 0) }, feel);
-    // he does not like it, if he is there to see it
-    const n = T.n; if (alive(n) && dist(n, T.cell.x, T.cell.z) < 9) { if (CBZ.npcStare) CBZ.npcStare(n, 3, P().pos); if (!T.said) { T.said = true; later(0.8, function () { say(n, T.item ? "There's nothing in there." : "You know I'm clean, man.", 2); }); } }
-  };
-  function reveal(T, p) {
-    let m = null;
-    try { m = CBZ.itemAssetPickup ? CBZ.itemAssetPickup(T.item, { item: T.item }, {}) : null; } catch (e) { m = null; }
-    if (m) {
-      const B = new THREE.Box3().setFromObject(m), s = new THREE.Vector3(); B.getSize(s);
-      const g2 = new THREE.Group(), c = new THREE.Vector3(); B.getCenter(c); m.position.sub(c); g2.add(m);
-      g2.scale.setScalar(Math.min(1, 0.24 / (Math.max(s.x, s.y, s.z) || 0.1)));
-      g2.position.set(p.x + p.nx * 0.08, p.y + 0.02, p.z + p.nz * 0.08); g2.userData.mover = true;
-      (CBZ.prisonRoot || CBZ.scene).add(g2); m = g2;
+  function dropToss() { const T = S.tossed; S.tossed = null; S.open = null; if (T && T.j && !T.j.over) CT().end(T.j); }
+  function tossTick(dt) {
+    const T = S.tossed, X = CT(); if (!T) return;
+    if ((T.t += dt) > 130) { dropToss(); bad(1, "search", tagOf(T.cell) + ". I asked you this morning."); return; }
+    if ((!T.j || T.j.over) && dist({ pos: P().pos }, T.cell.x, T.cell.z) < 4.2) T.j = X.byHand(T.cell, { say: me });
+  }
+  CBZ.psToss = function () {
+    const T = S.tossed, X = CT(), V = CBZ.verbs, a = T && T.j ? X.ask(T.j) : null; if (!a || !free(true)) return;
+    const J = T.j, n = T.n;
+    if (a.id !== "take") {
+      if (!X.go(J, a.id) || a.id === "man") return;
+      // he does not like it, if he is there to see it
+      if (!T.said && alive(n) && dist(n, T.cell.x, T.cell.z) < 9) { T.said = true; if (CBZ.npcStare) CBZ.npcStare(n, 3, P().pos); later(0.8, function () { if (alive(n)) say(n, X.keeps(n) ? "There's nothing in there." : "You know I'm clean, man.", 2); }); }
+      return;
     }
-    T.mesh = m; T.at = { x: p.x + p.nx * 0.08, y: p.y + 0.05, z: p.z + p.nz * 0.08 }; T.out = true;
-  }
-  CBZ.psTakeStash = function () {
-    const T = S.tossed, V = CBZ.verbs; if (!T || !T.out || !free()) return;
-    const got = function () { if (T.mesh && T.mesh.parent) T.mesh.parent.remove(T.mesh); T.mesh = null; seize(T.n, T.item); T.took = true; T.out = false; };
-    if (V && V.pickup && T.mesh) V.pickup(P(), T.mesh, { pose: "card", onTaken: got }); else got();
+    const got = function () { const it = X.took(J); if (!it) return; if (/^block keys$/i.test(it)) CBZ.prisonShiftMen.gotKeys(n); else seize(n, it); };
+    if (V && V.pickup && J.thing) V.pickup(P(), J.thing, { pose: "card", onTaken: got }); else got();
   };
   CBZ.psTossDone = function () {
-    const T = S.tossed; if (!T || !free()) return;
+    const T = S.tossed, J = T && T.j; if (!J || !free()) return;
+    const L = J.found.slice(), left = !!(J.got && J.got.length);
     S.tossed = null; S.open = null;
-    radioOut(T.took ? tagOf(T.cell) + ". One " + short(T.item) + "." : tagOf(T.cell) + "'s clean.", function () {
-      if (!T.took && T.out) return later(1, function () { bad(1, "left it"); });       // he saw it and walked away from it
-      good(T.took ? 2 : 1, "search"); later(0.8, function () { radioIn(T.took ? "Good. Box it." : "Copy, clean.", 2.2); });
+    radioOut(tagOf(T.cell) + (L.length ? ". " + Cap(L.map(function (it) { const w = short(it); return (/s$/.test(w) ? "" : "one ") + w; }).join(", ")) + "." : "'s clean."), function () {
+      if (!J.over) CT().end(J);
+      if (!L.length && left) return later(1, function () { bad(1, "left it"); });       // he saw it and walked away from it
+      good(L.length ? 2 : 1, "search"); later(0.8, function () { radioIn(L.length ? "Good. Box it." : "Copy, clean.", 2.2); });
     });
-    if (T.mesh && T.mesh.parent) T.mesh.parent.remove(T.mesh);
   };
   function short(item) { const s = String(item || "").toLowerCase(); return /shiv|shank|razor/.test(s) ? "blade" : /phone/.test(s) ? "phone" : /pill|powder|painkiller/.test(s) ? "bag of pills" : /hooch/.test(s) ? "bottle" : /block keys/.test(s) ? "keys" : s; }
   // off him (or out of his cell) and into your pocket: evidence, until it is in the box
@@ -627,7 +656,7 @@
   /* ---- HELP. The button is there when it is needed, and somebody comes. ---- */
   function trouble() {
     const L = CBZ.npcs || [], q = P().pos; let b = null, bd = 12;
-    for (let i = 0; i < L.length; i++) { const n = L[i]; if (!alive(n) || n.cuffed || (n._sm && n._sm.k === "sprayed")) continue; if (!((n.huntPlayer || 0) > 0 || n._shankOut || (n.aiState === "fight" && n.foe))) continue; const d = dist(n, q.x, q.z); if (d < bd && Math.abs((n.group.position.y || 0) - (q.y || 0)) < 2) { bd = d; b = n; } }
+    for (let i = 0; i < L.length; i++) { const n = L[i]; if (!alive(n) || n.cuffed || n._ocT > 0) continue; if (!((n.huntPlayer || 0) > 0 || n._shankOut || (n.aiState === "fight" && n.foe))) continue; const d = dist(n, q.x, q.z); if (d < bd && Math.abs((n.group.position.y || 0) - (q.y || 0)) < 2) { bd = d; b = n; } }
     return b;
   }
   CBZ.psHelp = function () {
@@ -635,56 +664,56 @@
     const q = P().pos, z = zone(q.x, q.z);
     S.helpT = S.t + 26;
     radioOut("Officer needs help, " + z + ".", function () {
-      const L = officers().filter(function (x) { return x !== S.sgt && !x._yardCase && !(x.hunt > 0) && !x._escort; }).sort(function (a, b) { return dist(a, q.x, q.z) - dist(b, q.x, q.z); }).slice(0, 3);
-      L.forEach(function (m) { m._duty = null; m._shift = { k: "backup", t: 0, x: q.x, z: q.z }; if (!(m._sayT > S.t)) { m._sayT = S.t + 10; } });
+      const L = officers().filter(function (x) { return spare(x) || job(x) === "partner"; }).sort(function (a, b) { return dist(a, q.x, q.z) - dist(b, q.x, q.z); }).slice(0, 3);
+      L.forEach(function (m) { errand(m, "backup", { x: q.x, z: q.z }); });
       if (L[0]) later(0.7, function () { radioIn(last(L[0]) + "'s coming. Hold on.", 2.4); });
     });
   };
 
   /* ==========================================================
-     OFFICERS ON THIS FILE'S ERRANDS (entities/guards.js, every frame)
+     OFFICERS ON THIS FILE'S ERRANDS (officers.js jobStep, every frame he is
+     on one; false and it is over)
      ========================================================== */
   function guardStep(gd, dt) {
-    const J = gd._shift; if (!J) return false;
-    if (!on() || !S.on) { gd._shift = null; return false; }
+    const J = gd._job; if (!J || !on() || !S.on) return false;
     const W = CBZ.guardWalkTo, F = CBZ.guardFaceTo, ST = CBZ.guardStand, p = gd.group.position, q = P().pos;
-    J.t = (J.t || 0) + dt;
-    if (J.k === "muster" || J.k === "desk") {
+    J.t += dt;
+    if (J.kind === "muster" || J.kind === "desk") {
       const d = Math.hypot(J.x - p.x, J.z - p.z);
       if (d > 0.5) { W(gd, J.x, J.z, gd.speed || 2.4, dt, 0.3); return true; }
       ST(gd, dt);
       const dp = Math.hypot(q.x - p.x, q.z - p.z);
-      if (J.k === "desk" && dp < 4.5 && S.roll !== 1) F(gd, q.x, q.z, 0.001, dt);
+      if (J.kind === "desk" && dp < 4.5 && S.roll !== 1) F(gd, q.x, q.z, 0.001, dt);
       else F(gd, p.x + Math.sin(J.ry), p.z + Math.cos(J.ry), 0.001, dt);
       if (CBZ.guardLookAt && dp < 7) CBZ.guardLookAt(gd, q.x, q.z);
       return true;
     }
-    if (J.k === "sweep") {
+    if (J.kind === "sweep") {
       const n = S.alarm && S.alarm.n;
-      if (!n || J.t > 170) { release(gd); return false; }
+      if (!n || J.t > 170) return false;
       const d = Math.hypot(n.group.position.x - p.x, n.group.position.z - p.z);
       if (n._sm && n._sm.k === "spent" && d < 16 && CBZ.prisonBrain) { release(gd); CBZ.prisonBrain.beginCase(gd, n, "escape"); return true; }
       if (n._sm && n._sm.k === "run" && d < 22) { W(gd, n.group.position.x, n.group.position.z, (gd.speed || 2.4) * 1.9, dt, 0.9); return true; }
-      const w = J.pts[J.i % Math.max(1, J.pts.length)]; if (!w) { release(gd); return false; }
+      const w = J.pts[J.i % Math.max(1, J.pts.length)]; if (!w) return false;
       if (Math.hypot(w.x - p.x, w.z - p.z) < 1.7 || (J.wt = (J.wt || 0) + dt) > 14) { J.look = (J.look || 0) + dt; ST(gd, dt); if (J.look > 1.6) { J.look = 0; J.wt = 0; J.i++; } return true; }
       gd.torchForce = true;
       W(gd, w.x, w.z, (gd.speed || 2.4) * 1.25, dt, 1.2);
       return true;
     }
-    if (J.k === "backup") {
+    if (J.kind === "backup") {
       const n = trouble(), tx = n ? n.group.position.x : J.x, tz = n ? n.group.position.z : J.z, d = Math.hypot(tx - p.x, tz - p.z);
-      if (J.t > 30) { release(gd); return false; }
+      if (J.t > 30) return false;
       if (d > 4) { W(gd, tx, tz, (gd.speed || 2.4) * 2.1, dt, 1.4); return true; }
       release(gd);
       if (n && CBZ.prisonBrain && CBZ.prisonBrain.beginCase) { say(gd, pick(["Get down!", "On the ground!", "Back off him!"]), 1.8); n.huntPlayer = Math.min(n.huntPlayer || 0, 1); CBZ.prisonBrain.beginCase(gd, n, "assault"); }
       return true;
     }
-    if (J.k === "partner") {
+    if (J.kind === "partner") {
       // at your shoulder: he keeps your pace, looks where you are not looking,
       // and is in it before you ask when it starts
-      if (S.phase !== "day" || J.t > J.max || gd.ko > 0) { if (S.phase === "day") say(gd, pick(["I gotta get back to my post.", "You're good. I'm heading back."]), 2); release(gd); return false; }
+      if (S.phase !== "day" || J.t > J.max || gd.ko > 0) { if (S.phase === "day") say(gd, pick(["I gotta get back to my post.", "You're good. I'm heading back."]), 2); return false; }
       const n = trouble();
-      if (n) { gd._shift = { k: "backup", t: 0, x: q.x, z: q.z }; return true; }
+      if (n) { errand(gd, "backup", { x: q.x, z: q.z }); return true; }
       const yaw = CBZ.playerChar ? CBZ.playerChar.group.rotation.y : 0, sx = Math.sin(yaw), sz = Math.cos(yaw);
       const tx = q.x - sx * 0.95 + sz * 0.95, tz = q.z - sz * 0.95 - sx * 0.95, d = Math.hypot(tx - p.x, tz - p.z), dq = Math.hypot(q.x - p.x, q.z - p.z);
       if (d > 0.9 && dq > 1.5) { const sp = gd.speed || 2.4; W(gd, tx, tz, d > 6 ? sp * 2 : d > 2.2 ? sp * 1.45 : sp, dt, 0.5, false, q.y); return true; }
@@ -693,7 +722,7 @@
       F(gd, p.x + Math.sin(J.a || yaw), p.z + Math.cos(J.a || yaw), 0.001, dt);
       return true;
     }
-    if (J.k === "take") {
+    if (J.kind === "take") {
       const d = Math.hypot(q.x - p.x, q.z - p.z), sp = gd.speed || 2.4;
       if (J.two) { if (d > 2.7) W(gd, q.x, q.z, sp * 1.6, dt, 2.3, false, q.y); else { ST(gd, dt); F(gd, q.x, q.z, 0.001, dt); } return true; }
       if (J.hold) { if (J.t - J.t0 > 11) gone2(); return true; }         // his hands are on you: the cuffing walks him
@@ -706,9 +735,9 @@
       if (!s) { sfx("reload", 0.6); later(1.1, gone2); }
       return true;
     }
-    if (J.k === "relief") {
+    if (J.kind === "handover") {                             // he has come for the block
       const d = Math.hypot(q.x - p.x, q.z - p.z);
-      if (J.said) { J.after = (J.after || 0) + dt; ST(gd, dt); F(gd, q.x, q.z, 0.001, dt); if (J.after > 4) release(gd); return true; }
+      if (J.said) { J.after = (J.after || 0) + dt; ST(gd, dt); F(gd, q.x, q.z, 0.001, dt); return J.after < 4; }
       if (d > 2.3 && J.t < 80) { W(gd, q.x, q.z, (gd.speed || 2.4) * 1.15, dt, 1.7, false, q.y); return true; }
       J.said = true; ST(gd, dt); say(gd, pick(["I got it. Go home.", "Go home. I got them.", "You're off. I have it."]), 2.6);
       S.phase = "off";
@@ -719,11 +748,11 @@
 
   /* "WITH ME." One of them walks with you for a while, if he thinks you are
      worth being seen with. Men do not start things in front of two uniforms. */
-  function partner() { const L = CBZ.guards || []; for (let i = 0; i < L.length; i++) if (L[i]._shift && L[i]._shift.k === "partner" && alive(L[i])) return L[i]; return null; }
+  function partner() { const L = CBZ.guards || []; for (let i = 0; i < L.length; i++) if (job(L[i]) === "partner" && alive(L[i])) return L[i]; return null; }
   function askAlong(gd) {
     if (!free() || S.phase !== "day" || partner() || !order(2)) return;
     me("Walk with me.", 1.4);
-    const busyMan = gd._duty || gd._yardCase || gd._escort || gd.hunt > 0 || gd._shift;
+    const busyMan = gd._duty || gd._yardCase || gd._escort || gd.hunt > 0 || gd._job;
     later(0.9, function () {
       if (!alive(gd) || S.phase !== "day") return;
       if (busyMan) return say(gd, "I'm in the middle of something.", 2);
@@ -731,13 +760,13 @@
       if ((gd._psWalk || 0) > S.t) return say(gd, "I just did that.", 1.8);
       gd._psWalk = S.t + 170;
       say(gd, pick(["Sure.", "Yeah, all right.", "Lead the way."]), 1.6);
-      gd._duty = null; gd.investigate = null; gd._shift = { k: "partner", t: 0, max: 80 + Math.random() * 30 };
+      errand(gd, "partner", { max: 80 + Math.random() * 30 });
     });
   }
   // one word at a time: a thing you said gets its answer before you say the next
   let ORDT = -9;
   function order(secs) { if (S.t < ORDT && ORDT - S.t < 5) return false; ORDT = S.t + (secs || 1.5); return true; }
-  function sendBack(gd) { if (!gd._shift || gd._shift.k !== "partner") return; me("I'm good. Go ahead.", 1.6); release(gd); }
+  function sendBack(gd) { if (job(gd) !== "partner") return; me("I'm good. Go ahead.", 1.6); release(gd); }
   /* NO KEYS: the man at the board in control can see you standing at a door,
      and after he has looked at you for a while he opens it. */
   function boardTick() {
@@ -761,11 +790,18 @@
      THE END OF IT
      ========================================================== */
   function relief() {
-    S.phase = "relief"; S.call = null; S.answer = null; S.open = null;
-    if (S.tossed) { if (S.tossed.mesh && S.tossed.mesh.parent) S.tossed.mesh.parent.remove(S.tossed.mesh); S.tossed = null; }
-    const q = P().pos, L = officers().filter(function (x) { return x !== S.sgt && !x._shift && !x._duty && !x._yardCase && !(x.hunt > 0); }).sort(function (a, b) { return dist(a, q.x, q.z) - dist(b, q.x, q.z); });
-    if (L[0]) L[0]._shift = { k: "relief", t: 0 }; else { S.phase = "off"; radioIn("You're off. Bring my keys back."); }
+    S.phase = "relief"; S.call = null; S.answer = null; dropToss();
+    const q = P().pos, L = officers().filter(function (x) { return spare(x) && !x._duty; }).sort(function (a, b) { return dist(a, q.x, q.z) - dist(b, q.x, q.z); });
+    if (L[0]) errand(L[0], "handover"); else { S.phase = "off"; radioIn("You're off. Bring my keys back."); }
     S.reliefT = S.t;
+  }
+  // another officer took them off him: they are back on the hook, and it was not you who got them there
+  function keysFound() {
+    if (!S.on || !S.stolen) return;
+    const R = room(), q = P().pos; S.stolen = null;
+    if (R) { R.mesh.keys.visible = true; if (S.radioGone) R.mesh.radio.visible = true; } S.radioGone = false;
+    const m = officers().filter(function (x) { return x !== S.sgt; }).sort(function (a, b) { return dist(a, q.x, q.z) - dist(b, q.x, q.z); })[0];
+    later(2.5, function () { if (m && dist(m, P().pos.x, P().pos.z) < 40) say(m, "Your keys are back on the hook. You're welcome.", 3); });
   }
   // you are back and there is nothing on your belt
   function noKeys() {
@@ -810,7 +846,7 @@
     if (!alive(gd) || gd.towerPost) gd = L[0];
     if (!gd) { later(2.5, gone2); return; }
     const two = L.filter(function (x) { return x !== gd && dist(x, q.x, q.z) < 45; })[0];
-    [gd, two].forEach(function (m, i) { if (m) { m._duty = null; m.investigate = null; m._returning = false; m._shift = { k: "take", t: 0, two: i === 1, wait: line ? 3.6 : 1.3 }; } });
+    [gd, two].forEach(function (m, i) { if (m) { errand(m, "take", { two: i === 1, wait: line ? 3.6 : 1.3 }); m._returning = false; } });
     if (line) say(gd, line, 2.2);
     later(line ? 2.3 : 0, function () { say(gd, "Turn around. Hands behind you.", 2.8); });
   }
@@ -851,7 +887,8 @@
     if (M && M.reset) M.reset(true);
     if (CBZ.lockdown && CBZ.lockdown.end) CBZ.lockdown.end();
     (CBZ.npcs || []).forEach(function (n) { n._sleepIn = false; n._shiftGone = false; });
-    officers().forEach(function (g2) { g2._shift = null; });
+    // (yesterday's jobs, posts, litter and loose beds go with yesterday)
+    if (CBZ.officers) CBZ.officers.reset(); if (CT()) CT().reset();
     if (CBZ.DAY_SECONDS) CBZ.DAY_SECONDS.escape = HOUR_MORNING * 24;
     CBZ.dayJump(START);
     if (R) { for (const k in R.mesh) if (R.mesh[k]) R.mesh[k].visible = true; R.dummy.hide(); R.lever(0); }
@@ -861,13 +898,12 @@
   }
   function stopAll() {
     const R = room();
-    if (kit()) kit().clear();
+    if (kit()) kit().clear(P());
     if (R) { R.dummy.hide(); R.lever(0); for (const k in R.mesh) if (R.mesh[k]) R.mesh[k].visible = true; }
-    (CBZ.guards || []).forEach(function (g2) { g2._shift = null; });
-    if (S.tossed && S.tossed.mesh && S.tossed.mesh.parent) S.tossed.mesh.parent.remove(S.tossed.mesh);
+    S.on = false; (CBZ.guards || []).forEach(release); dropToss();
     (CBZ.npcs || []).forEach(function (n) { n._sleepIn = false; n._shiftGone = false; });
     if (CBZ.prisonShiftMen && CBZ.prisonShiftMen.reset) CBZ.prisonShiftMen.reset(false);
-    LATER.length = 0; S.on = false; S.phase = "off"; S.hold = false; S.racking = null; S.punching = false; S.fade = null; S.tossed = null; S.call = null; S.answer = null; S.alarm = null; S.q.length = 0;
+    LATER.length = 0; S.on = false; S.phase = "off"; S.hold = false; S.racking = null; S.punching = false; S.fade = null; S.call = null; S.answer = null; S.alarm = null; S.q.length = 0;
     if (FADE) FADE.style.opacity = "0";
     if (CBZ.DAY_SECONDS) CBZ.DAY_SECONDS.escape = DAY_WAS;
   }
@@ -922,7 +958,7 @@
       for (let i = 0; i < S.events.length; i++) if (h >= S.events[i].h && h < S.events[i].h + 3) { if (S.call || S.tossed || S.walk) break; const e = S.events.splice(i, 1)[0]; if (e.fn) e.fn(); break; }
       if (S.dummy && S.dummy.passed && !S.dummy.done && h > 6.6) gone();
       if (S.dummy && S.dummy.left && !S.dummy.told && h > 11.6) toldShort();
-      if (S.tossed && (S.tossed.t += dt) > 130) { const T = S.tossed; S.tossed = null; S.open = null; if (T.mesh && T.mesh.parent) T.mesh.parent.remove(T.mesh); bad(1, "search", tagOf(T.cell) + ". I asked you this morning."); }
+      tossTick(dt);
       if (h > RELIEF && h < 22) relief();
     }
     if (S.phase === "relief" && S.t - S.reliefT > 95) S.phase = "off";
@@ -936,6 +972,7 @@
   });
   function countTick(dt) {
     const C = S.count; C.t += dt;
+    if (P().pos.z < -46) away();                           // (off the tier: it goes back in the pocket)
     if (C.wait) return;
     const t = C.t;
     if (t > 95 && C.said < 1) { C.said = 1; radioIn("Ground tier, where's my count?"); }
@@ -957,7 +994,7 @@
   /* ---- what is under your hand right now ---- */
   function prompts() {
     const R = room(), A = R.at, M = CBZ.prisonShiftMen, D = S.dummy, C = S.count;
-    HERE = null; SPOT = null;
+    HERE = null;
     if (!P() || P().dead || S.fade) return;
     // the radio comes first: it is on your shoulder wherever you are
     if (S.has.radio) {
@@ -966,15 +1003,15 @@
       else if (inTrouble) radioPill("psHelp", "Call for help");
       else if (D && D.found && !D.called) radioPill("psCallIt", "Call it in");
       else if (C && C.tally > 0 && !C.wait && !C.held) radioPill("psCallIt", "Call it in", String(C.tally));
-      else if (S.tossed && (S.tossed.clean || S.tossed.took || S.tossed.out)) radioPill("psTossDone", "Call it in");
+      else if (S.tossed && S.tossed.j && !S.tossed.j.ph && (S.tossed.j.found.length || S.tossed.j.got || CT().gone(S.tossed.j))) radioPill("psTossDone", "Call it in");
     }
     if (P().pos.z < -48) {
       const inn = S.phase === "in" || S.phase === "count" || S.phase === "rack" || S.phase === "day", out = S.phase === "off";
       const reach = 1.45;
       if (!S.clocked && !out) { if (near(A.card, reach)) pill("card", "psClockIn", "Clock in", A.card); }
       else if (out && S.wordSaid && !S.q.length) { if (near(A.card, reach)) pill("card", "psClockOut", "Clock out", A.card); }
-      if (near(A.keys, reach)) { if (!S.has.keys && inn) pill("keys", "psTakeKeys", "Take keys", A.keys); else if (S.has.keys && out) pill("keys", "psHangKeys", "Hang up keys", A.keys); }
-      if (near(A.radio, reach)) { if (!S.has.radio && inn) pill("set", "psTakeRadio", "Take radio", A.radio); else if (S.has.radio && out) pill("set", "psHangRadio", "Rack radio", A.radio); }
+      if (near(A.keys, reach)) { if (R.mesh.keys.visible && inn) pill("keys", "psTakeKeys", "Take keys", A.keys); else if (S.has.keys && out) pill("keys", "psHangKeys", "Hang up keys", A.keys); }
+      if (near(A.radio, reach)) { if (R.mesh.radio.visible && inn) pill("set", "psTakeRadio", "Take radio", A.radio); else if (S.has.radio && out) pill("set", "psHangRadio", "Rack radio", A.radio); }
       if (near(A.spray, reach)) { if (R.mesh.spray.visible && inn) pill("can", "psTakeSpray", "Take spray", A.spray); else if (!R.mesh.spray.visible && out) pill("can", "psHangSpray", "Rack spray", A.spray); }
       const L = near(A.drop, reach + 0.2) ? held() : null;
       if (L && L.length) pill("drop", "psDrop", "Drop it in", A.drop, { sub: L[0].item });
@@ -982,20 +1019,13 @@
     }
     if (S.phase === "rack" && !S.racking && S.has.keys && near(A.panel, 1.7)) { pill("rack", "psRack", "Rack the doors", A.panel); return; }
     if (D && D.cell && !D.found && !D.left) { const p = R.dummy.at(), q = P().pos; if (p && !D.cell.locked && Math.hypot(p.x - q.x, p.z - q.z) < 1.5) { pill("pull", "psPull", "Pull the blanket", p, { d2: 0.0003 }); return; } }
-    const T = S.tossed;
-    if (T && !T.clean && !T.took) {
-      if (T.out) { if (near(T.at, 1.7)) { pill("stash", "psTakeStash", "Take", T.at, { sub: T.item, d2: 0.0003 }); return; } }
-      else {
-        let b = null, bd = 1.55;
-        const q = P().pos;
-        for (let i = 0; i < 4; i++) { const k = SPOTS[i]; if (T.done[k]) continue; const p = R.stash(T.cell, k), d = Math.hypot(p.x - q.x, p.z - q.z) * (facing(p, 0.5) ? 0.7 : 1.3); if (d < bd) { bd = d; b = k; T._at = p; } }
-        if (b && Math.hypot(P().pos.x - T.cell.x, P().pos.z - T.cell.z) < 3.2) { SPOT = b; pill("spot", "psCheck", b === "mattress" ? "Lift the mattress" : b === "toilet" ? "Behind the toilet" : b === "shelf" ? "Check the shelf" : "Under the pillow", { x: T._at.x, y: T._at.y, z: T._at.z }, { d2: 0.0004 }); return; }
-      }
-    }
+    const J = S.tossed && S.tossed.j, a = J ? CT().ask(J) : null;
+    if (a) { pill("spot", "psToss", a.label, { x: a.x, y: a.y, z: a.z }, { sub: a.sub || undefined, d2: 0.0004 }); return; }
     // at a cell front on the count
     if (C && S.has.keys && !C.wait) {
       const c = HERE = cellHere();
       if (c) {
+        if (!C.held && !drawn()) sheet();
         const p = { x: c.doorX + c.dx * 0.1, y: (c.fy || 0) + 1.42, z: c.doorZ + c.dz * 0.1 }, o = { group: "ps-cell", d2: 0.0002, side: true };
         const n = C.n.get(c) || 0; let r = 0;
         const row = function (id, fn, label, key, sub) { pill(id, fn, label, p, Object.assign({}, o, { key: key, row: r++, sub: sub || undefined })); };
@@ -1011,10 +1041,10 @@
   CBZ.prisonShift = {
     state: S, on: function () { return on() && S.on; },
     hasKeys: hasKeys, hunting: function () { return !!(S.on && S.alarm); }, order: order, partner: partner, askAlong: askAlong, sendBack: sendBack,
-    takesCount: takesCount, holdDoors: holdDoors, guardStep: guardStep,
+    takesCount: takesCount, holdDoors: holdDoors, tossing: tossing, keysFound: keysFound, errand: errand, job: job, release: release,
     permits: function (c) { return !!(S.on && c && (S.open === c || (S.dummy && S.dummy.found && S.dummy.cell === c) || S.racking || (S.phase === "day" && c._keyed))); },
     good: good, bad: bad, later: later, say: say, me: me, radioIn: radioIn, radioOut: radioOut, ring: ring, script: script,
-    takeYou: takeYou, seize: seize, carried: carried, contra: CONTRA, short: short, name: nameOf, zone: zone, officers: officers, free: free, trouble: trouble, held: held, hides: hides,
+    takeYou: takeYou, seize: seize, carried: carried, short: short, name: nameOf, zone: zone, officers: officers, free: free, trouble: trouble, held: held, hides: hides,
     // for a check: everything off the wall, or a named hour of the day
     draw: function () { if (!S.has) return false; S.has.keys = S.has.radio = S.ever = true; S.has.spray = 5; const R = room(); if (R) ["keys", "radio", "spray"].forEach(function (k) { R.mesh[k].visible = false; }); return true; },
     audit: function () {
