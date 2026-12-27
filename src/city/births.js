@@ -244,16 +244,13 @@
     const gender = rng() < 0.5 ? "f" : "m";
     // W12 DYNASTY NAMING: mint a gendered first name off the exact same
     // rng contract makePed's internal name(r,gender) uses (peds.js exports
-    // it as CBZ.cityMintName), then graft on a parent's surname instead of
-    // the fresh random one it came with — a kid carries the family name.
-    // Falls back to the minted name untouched if neither parent's ledger
-    // name has a surname token to borrow (surnameOf guards single-token
-    // names defensively).
+    // it as CBZ.cityMintName), with a parent's surname and a first name of
+    // the same people (entities/heritage.js kinName). Any name at all if
+    // neither parent's ledger name has a surname to borrow.
     let kidName = null;
     if (CBZ.cityMintName) {
-      const minted = CBZ.cityMintName(rng, gender);
-      const surname = surnameOf(nameOf(c.a)) || surnameOf(nameOf(c.b));
-      kidName = surname ? (minted.split(" ")[0] + " " + surname) : minted;
+      const of = [nameOf(c.a), nameOf(c.b)].find(surnameOf);
+      kidName = of && CBZ.kinName ? CBZ.kinName(rng, gender === "f", of) : CBZ.cityMintName(rng, gender);
     }
     let kid = null;
     try {
