@@ -43,31 +43,20 @@
   const CBZ = window.CBZ;
   if (!CBZ || !CBZ.registerFacade) return;
 
-  // a closed roller shutter on face f centred at t: curtain, slats, guides,
-  // hood box, two yellow bollards. Drawn standing on the wall (the wall is
-  // solid behind it: a shut door is flat, which is exactly what it is).
+  // a closed roller shutter on face f centred at t, between two bollards. Drawn standing on the wall (the wall is solid
+  // behind it: a shut door is flat, which is exactly what it is); the sheet behind its slats is what a far eye sees.
   function shutter(ctx, F, f, t, W, H) {
-    const SH = 0x8a9097, SL = 0x6c727a, HOOD = 0x5c6168;
-    F.box(ctx, f, t, H / 2 + 0.05, W, H - 0.1, 0.06, SH);
-    const n = Math.max(6, Math.round(H / 0.24));
-    for (let i = 1; i < n; i++) F.box(ctx, f, t, 0.05 + (H - 0.1) * i / n, W - 0.04, 0.025, 0.08, SL);
-    for (const sg of [-1, 1]) F.box(ctx, f, t + sg * (W / 2 + 0.06), H / 2, 0.12, H, 0.12, HOOD);
-    F.box(ctx, f, t, H + 0.22, W + 0.4, 0.44, 0.4, HOOD);
-    for (const sg of [-1, 1]) F.box(ctx, f, t + sg * (W / 2 + 0.45), 0.5, 0.18, 1.0, 0.18, 0xe0b81e, 0.25);
+    const SH = 0x969ca2, HOOD = 0x70767c;
+    F.box(ctx, f, t, H / 2 + 0.05, W, H - 0.1, 0.1, SH);                     // (in front of the wall's ribs and its grime line)
+    F.fix(ctx, "shutter", f, t, 0, 0.1, { w: W + 0.02, h: H, tint: SH });
+    F.fix(ctx, "rollBox", f, t, H, 0, { w: W + 0.4, tint: HOOD, out: 0.4 });
+    for (const sg of [-1, 1]) F.fix(ctx, "bollard", f, t + sg * (W / 2 + 0.45), 0, 0.34, { out: 0.43 });
   }
 
-  // a packaged rooftop unit on its curb: casing, condenser fan grilles
-  function rtu(ctx, F, x, z, y, alongX, col) {
-    const L = 2.4, Wd = 1.3, H = 1.1;
-    const lx = alongX ? L : Wd, lz = alongX ? Wd : L;
-    ctx.dbox(x, y + 0.15, z, lx + 0.2, 0.3, lz + 0.2, 0x5a5e63);             // curb
-    ctx.dbox(x, y + 0.3 + H / 2, z, lx, H, lz, col);                          // casing
-    for (const s of [-0.5, 0.5]) {
-      const fx = alongX ? x + s * L * 0.45 : x, fz = alongX ? z : z + s * L * 0.45;
-      ctx.dbox(fx, y + 0.3 + H + 0.04, fz, 0.8, 0.08, 0.8, 0x2b2e33);        // fan grille
-    }
-    ctx.dbox(alongX ? x : x + Wd / 2 + 0.02, y + 0.3 + H * 0.45, alongX ? z + Wd / 2 + 0.02 : z,
-      alongX ? L * 0.7 : 0.04, H * 0.5, alongX ? 0.04 : L * 0.7, 0x7d8288);   // louvre panel
+  // a packaged rooftop unit (world/wallfix.js "rtu"), 2.3 m along its length; the box inside it is what stops a body and what a far eye sees
+  function rtu(ctx, x, z, y, alongX) {
+    ctx.dbox(x, y + 0.7, z, alongX ? 2.2 : 1.1, 1.36, alongX ? 1.1 : 2.2, 0xbdb9ae);
+    if (ctx.fix) ctx.fix("rtu", x, y, z, alongX ? 0 : 1, alongX ? 1 : 0);
   }
 
   // where plant may stand on the roof: the back half of the slab, clear of
@@ -175,7 +164,7 @@
       for (const f of F.flanks(ctx)) F.box(ctx, f, 0, (rTop + parTop) / 2, f.span + 0.24, parTop - rTop, 0.3, PANEL, -0.15);
       for (const f of F.faces(ctx)) F.box(ctx, f, 0, parTop + 0.05, f.span + 0.4, 0.1, 0.46, ALU, -0.2);
       if (!ctx.openRoof) {
-        for (const p of roofSpots(ctx)) rtu(ctx, F, p.x, p.z, rTop, p.alongX, 0xb9bcbf);
+        for (const p of roofSpots(ctx)) rtu(ctx, p.x, p.z, rTop, p.alongX);
       }
       // the corners finished in a dark aluminium angle, grade to coping
       F.corners(ctx, (parTop + BASEH) / 2, parTop - BASEH, 0.18, 0.1, DARK);
@@ -221,12 +210,13 @@
         const holes = [];
         // the service door: the second bay from the front on a side flank, a
         // personnel door on the back (the roller takes the other end)
-        const doorT = back ? f.span * 0.24 : (bays[1] || bays[0]).t;
+        const bayAt = (t) => bays.reduce((a, b) => (Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a));
+        const doorT = back ? bayAt(f.span * 0.24).t : (bays[1] || bays[0]).t, roll = back && f.span > 8 ? bayAt(-f.span * 0.2) : null;
         for (let k = 0; k < ST; k++) {
           const S0 = k * FH + Math.max(1.6, FH * 0.5), S1 = k * FH + FH - 0.46;
           if (S1 - S0 < 0.5) continue;
           for (const bb of bays) {
-            if (back && Math.abs(bb.t - (-f.span * 0.2)) < bb.w * 0.6) continue;   // over the roller
+            if (roll && bb === roll) continue;   // over the roller
             const half = Math.max(0.6, (bb.w - PIER_W) / 2 - 0.3);
             if (k === 0 && Math.abs(bb.t - doorT) < 0.01) {
               // over the door the band steps up: a short light either side
@@ -249,17 +239,15 @@
           F.rib(ctx, f, t, 0, parTop - 0.05, PIER_W, PIER_P, PIER);
           F.box(ctx, f, t, rTop - 0.1, PIER_W + 0.1, 0.2, PIER_P + 0.05, F.shade(block, 0.85));
         }
-        // the steel service door: frame, leaf, kick plate, a hood and a lamp
+        // the steel service door: frame, leaf, kick plate, a lamp over it
         {
           const DW = 1.0, DH = 2.15;
           F.box(ctx, f, doorT, DH / 2 + 0.05, DW + 0.16, DH + 0.1, SKIN + 0.04, 0x2e3236);      // frame
           F.box(ctx, f, doorT, DH / 2 + 0.04, DW - 0.04, DH - 0.02, SKIN + 0.055, 0x56606a);    // leaf
           F.box(ctx, f, doorT, 0.2, DW - 0.1, 0.25, SKIN + 0.065, 0x8a9097);                   // kick plate
           F.box(ctx, f, doorT + DW * 0.36, 1.05, 0.05, 0.22, SKIN + 0.09, 0xb8bcc0);             // handle
-          F.box(ctx, f, doorT, DH + 0.24, DW + 0.5, 0.08, 0.5, 0x3a3d40);                       // hood
           F.box(ctx, f, doorT, 0.06, DW + 0.5, 0.12, 0.55, F.shade(block, 0.8));                // the step
-          F.box(ctx, f, doorT, DH + 0.45, 0.3, 0.18, 0.2, 0x2e3236);                         // the lamp
-          F.box(ctx, f, doorT, DH + 0.38, 0.22, 0.04, 0.18, 0xfff0c8);
+          F.fix(ctx, "wallpack", f, doorT, DH + 0.36, SKIN, { out: 0.5 });
         }
         // coursing: a bed joint every 0.4 m between the piers (block reads as block)
         for (let y = 0.4; !ctx.lite && y < parTop - 0.15; y += 0.4) {
@@ -268,7 +256,7 @@
           for (const c of cuts) { if (c[0] - a > 0.1) F.box(ctx, f, (a + c[0]) / 2, y, c[0] - a, 0.02, SKIN + 0.008, JOINT); a = c[1]; }
           if (f.span / 2 - a > 0.1) F.box(ctx, f, (a + f.span / 2) / 2, y, f.span / 2 - a, 0.02, SKIN + 0.008, JOINT);
         }
-        if (back && f.span > 8) shutter(ctx, F, f, -f.span * 0.2, Math.min(3.6, f.span * 0.3), Math.min(FH - 0.3, 3.2));
+        if (roll) shutter(ctx, F, f, roll.t, Math.min(3.6, roll.w - PIER_W - 1.1), Math.min(FH - 0.3, 3.2));
         // the painted name band along the top of a side flank, between
         // the end piers, white lined, in the trade's colour
         if (signed(f)) {
@@ -300,9 +288,8 @@
       for (const f of F.faces(ctx)) F.box(ctx, f, 0, parTop + 0.05, f.span + 0.3, 0.1, 0.36, F.shade(block, 0.78), -0.18);
       for (const f of F.flanks(ctx)) {
         for (const sg of [-1, 1]) {
-          const t = sg * (f.span / 2 - 0.35);
-          F.rib(ctx, f, t, 0.1, rTop + 0.2, 0.11, SKIN + 0.12, 0x5d6266);
-          F.box(ctx, f, t, rTop + 0.28, 0.32, 0.22, SKIN + 0.3, 0x5d6266);     // the hopper head
+          const t = sg * (f.span / 2 - 1.02);              // in the corner beside the end pier
+          F.fix(ctx, "pipe", f, t, 0, SKIN + 0.01, { y1: rTop + 0.02, tint: 0x7d8286, out: 0.35 });
         }
       }
       // ---- 4. THE ROOF: a roof light down the middle, a fan, the stack ------
@@ -336,16 +323,11 @@
         else ctx.dbox(mx, top + 0.2, mz, lx + 0.1, 0.2, lz + 0.1, 0x5a5e63);
         // the fan and the stack, off the monitor's ends
         const ex = alongX ? mx + ML / 2 + 1.8 : mx + MW / 2 + 1.6, ez = alongX ? mz + MW / 2 + 1.2 : mz + ML / 2 + 1.8;
-        ctx.dbox(ex, y0 + 0.25, ez, 1.3, 0.5, 1.3, 0x5a5e63);                                          // fan curb
-        ctx.dbox(ex, y0 + 0.78, ez, 0.95, 0.55, 0.95, 0x7d8288);                                       // fan housing
-        ctx.dbox(ex, y0 + 0.78, ez, 0.7, 0.57, 1.0, 0x7d8288);
-        ctx.dbox(ex, y0 + 0.78, ez, 1.0, 0.57, 0.7, 0x7d8288);
-        ctx.dbox(ex, y0 + 1.1, ez, 1.15, 0.08, 1.15, 0x45484c);                                        // the windband / cap
+        ctx.dbox(ex, y0 + 0.31, ez, 0.4, 0.6, 0.4, 0x6d7074);
+        if (ctx.fix) ctx.fix("fan", ex, y0, ez, 0, 1);
         const sx = alongX ? mx - ML / 2 - 1.6 : mx - MW / 2 - 1.4, sz = alongX ? mz - MW / 2 - 0.9 : mz - ML / 2 - 1.6;
-        ctx.dbox(sx, y0 + 0.15, sz, 0.8, 0.3, 0.8, 0x5a5e63);
-        ctx.dbox(sx, y0 + 1.75, sz, 0.36, 2.9, 0.36, 0x6d7176);                                       // the stack
-        ctx.dbox(sx, y0 + 3.35, sz, 0.6, 0.08, 0.6, 0x45484c);                                         // its rain cap
-        for (let i = 0; i < 3; i++) ctx.dbox(sx, y0 + 3.25 - i * 0.04, sz, 0.05, 0.12, 0.05, 0x45484c);
+        ctx.dbox(sx, y0 + 0.4, sz, 0.24, 0.8, 0.24, 0x8a9095);
+        if (ctx.fix) ctx.fix("flue", sx, y0, sz, 0, 1);
       }
     },
   });

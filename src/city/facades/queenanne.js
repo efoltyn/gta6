@@ -46,11 +46,11 @@
       const H = HP.begin(ctx, F);
       const FH = H.FH, ST = H.ST, rTop = H.rTop, df = H.df, S = df.span;
       const set = H.pick(0x9a01, SETS);
-      const body = H.tint(set[0], 0.06), trim = set[1], shin = H.tint(set[2], 0.04), door = set[3], roof = set[4];
+      const body = H.aged(H.tint(set[0], 0.06)), trim = H.aged(set[1], 0.8), shin = H.aged(H.tint(set[2], 0.04)), door = set[3], roof = set[4];
       const bodyD = HP.shade(body, 0.84), shinD = HP.shade(shin, 0.86), trimD = HP.shade(trim, 0.9);
       const SK = 0.05;
 
-      H.publish({ body: body, trim: trim, roof: roof, flat: false });
+      H.publish({ body: body, trim: trim, roof: roof, flat: false, mat: "lap", wear: H.wear });
 
       // ---- THE PARTI: which corner gets the tower, which half the bay -------
       let sT = H.sign(0x9a02);
@@ -96,19 +96,18 @@
         }
       }
 
+      H.hang(holes);
       // ---- THE WALLS: clapboard below the belt, fish-scale shingle above -------
       const yBelt = belt > 0 ? belt : base;
-      H.skinAll(0.3, yBelt, holes, body, SK);
-      for (const f of H.faces) H.courses(f, 0.3, yBelt, holes, 0.24, 0.03, SK + 0.018, bodyD);
+      H.skinAll(0.52, yBelt, holes, body, SK, { mat: "lap", foot: true, eave: belt < 0 });
       if (belt > 0) {
-        H.skinAll(yBelt, base - 0.02, holes, shin, SK);
-        for (const f of H.faces) H.courses(f, yBelt + 0.1, base - 0.2, holes, 0.2, 0.05, SK + 0.02, shinD, { alt: HP.shade(shin, 1.08) });
+        H.skinAll(yBelt, base - 0.02, holes, shin, SK, { mat: "shake", foot: false, eave: true });
         H.belt(yBelt - 0.1, yBelt + 0.12, holes, SK + 0.05, trim);
         H.belt(yBelt - 0.2, yBelt - 0.1, holes, SK + 0.03, trimD);
       }
-      H.belt(-0.3, 0.32, holes, SK + 0.05, HP.mix(0x8a5a46, body, 0.2));    // a brick foundation
-      H.belt(0.3, 0.42, holes, SK + 0.06, trim);                          // the water table
-      H.cornerBoards(0.42, base - 0.02, 0.15, SK + 0.03, trim);
+      H.foundation(holes, { top: 0.4, proj: SK + 0.05, skin: SK, col: HP.mix(0x8a5a46, body, 0.15), mat: "brick" });
+      H.belt(0.4, 0.52, holes, SK + 0.075, trim);                          // the water table
+      H.cornerBoards(0.52, base - 0.3, 0.15, SK + 0.03, trim);
       // the frieze board under the eave, on all four faces
       H.belt(base - 0.3, base - 0.03, [], SK + 0.04, trim);
 
@@ -121,7 +120,7 @@
 
       // ---- THE ROOF: a steep hip broken by cross gables --------------------------
       const roofO = { pitch: pitch, step: 0.14, eave: eave, rake: 0.32, roof: roof, roof2: HP.shade(roof, 0.88),
-        soffit: trimD, fascia: trim, gutter: null, ridge: HP.shade(roof, 0.78), rakeBoard: true };
+        soffit: trimD, fascia: trim, gutter: trimD, ridge: HP.shade(roof, 0.78), rakeBoard: true, mat: H.hash(0x9a10) < 0.5 ? "slate" : "asphalt" };
       const r = H.roof(Object.assign({ kind: "hip", axis: df.horiz ? "x" : "z", base: base, hipCaps: true }, roofO));
       // the front cross gable over the bay, shingled in its gable
       const gables = [];
@@ -130,7 +129,7 @@
       const oppF = H.face(oppS);
       gables.push({ f: oppF, tc: oppF.span * 0.12 * H.sign(0x9a03), w: HP.clamp(oppF.span * 0.42, 3.0, 5.5) });
       for (const g of gables) {
-        const cg = H.crossGable(g.f, g.tc, g.w, g.f.halfN * 0.85, Object.assign({ base: base, core: shin, coreAlt: HP.shade(shin, 1.1), coreProj: 0.11 }, roofO, { pitch: 1.1 }));
+        const cg = H.crossGable(g.f, g.tc, g.w, g.f.halfN * 0.85, Object.assign({ base: base, core: shin, coreAlt: HP.shade(shin, 1.1), coreMat: "shake", coreProj: 0.11 }, roofO, { pitch: 1.1, gutter: null }));
         // louvered attic vent and the collar band across its foot
         const yA = base + 0.55, hA = Math.min(1.1, (g.w / 2) * 1.1 - 1.0);
         if (hA > 0.5) {
@@ -164,7 +163,12 @@
         ctx.column(tp.x, base - .36, tp.z, rT*1.07, .16, trimD, 12);
         ctx.column(tp.x, tTop - 0.32, tp.z, rT * 1.09, 0.36, trim, 12);
         ctx.column(tp.x, tTop + 0.04, tp.z, rT * 1.16, 0.12, trimD, 12);
+        // it hangs from the corner on a corbel, is shingled round like the storey it grows from, and slated to its point
+        H.drum(tp.x, tp.z, base - 1.35, base - 0.36, 0.3, rT * 1.03, "shake", shin, 12);
+        H.drum(tp.x, tp.z, base - 1.55, base - 1.35, 0.02, 0.3, null, HP.shade(trim, 0.78), 12);
+        H.drum(tp.x, tp.z, base - 0.2, tTop - 0.32, rT + 0.012, rT + 0.012, "shake", shin, 12);
         if (ctx.cone) ctx.cone(tp.x, tTop + 0.16, tp.z, rT * 1.18, rT * 2.7, roof);
+        H.drum(tp.x, tp.z, tTop + 0.16, tTop + 0.16 + rT * 2.7 * 0.99, rT * 1.2, 0.02, roofO.mat, roof, 12);
         if (ctx.ball) ctx.ball(tp.x, tTop + 0.16 + rT * 2.7 + 0.12, tp.z, 0.14, 0x3a3a38);
 
       }
@@ -176,11 +180,15 @@
         const t0 = Math.min(a, b), t1 = Math.max(a, b);
         if (t1 - t0 >= H.doorW + 1.0) {
           const dep = HP.clamp(H.unit * 0.17, 1.6, 2.3);
-          const p = H.porch(df, t0, t1, dep, { deckCol: HP.mix(0x8a7a62, body, 0.2), postCol: trim, beamCol: trim, post: 0.15,
+          const p = H.porch(df, t0, t1, dep, { boards: true, deckCol: HP.mix(0x8a7a62, body, 0.2), postCol: trim, beamCol: trim, post: 0.15,
             bay: 2.2, beamB: Math.min(FH - 0.42, 2.72), beamH: 0.22, railCol: trim, ceilCol: HP.mix(0x8fb0b4, trim, 0.4),
             brackets: trim, frieze: trim, skirtCol: HP.shade(body, 0.55) });
           H.porchHip(df, t0, t1, dep, p.top, { pitch: 0.38, step: 0.12, eave: 0.25, roof: roof, roof2: HP.shade(roof, 0.88),
-            soffit: trimD, fascia: trim, ridge: HP.shade(roof, 0.78) });
+            soffit: trimD, fascia: trim, ridge: HP.shade(roof, 0.78), mat: roofO.mat });
+          // somebody sits out here
+          const c0 = sT > 0 ? t1 - 0.75 : t0 + 0.75;
+          if (Math.abs(c0) > H.doorW / 2 + 0.75) { const col = H.pick(0x9a11, [0xe8e2d2, 0x6b4a33, 0x3e5a4a]); H.chair(df, c0, SK + 0.12, H.DECK, col); if (t1 - t0 > 5.5) H.chair(df, c0 - Math.sign(c0) * 0.95, SK + 0.12, H.DECK, col); }
+          H.doorstep(SK, { side: -sT, clear: 0.28, potClear: 0.42 });
         }
       }
 
@@ -192,6 +200,9 @@
       const cp = H.pt(oppF, oppF.span * 0.18 * -H.sign(0x9a03), -Math.min(2.2, oppF.halfN * 0.5));
       H.chimney({ x: cp.x, z: cp.z, w: 0.95, dp: 0.62, top: r.top + 0.7, brick: HP.mix(0x8a4a36, body, 0.08),
         cap: HP.mix(0x8a4a36, 0x000000, 0.25), pots: 2 });
+      H.downpipes(SK);
+      H.utilities(SK, { ac: 0.12 });
+      H.roofBits({ aerial: 0.2 });
     },
   });
 })();

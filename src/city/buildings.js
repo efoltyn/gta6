@@ -4869,7 +4869,8 @@
       if (pendingGlass.length) buildGlassPools();
       else if (pendingTrim.length) buildTrimPools();
       else if (pendingMasonry.length) buildMasonryPools();
-      else if (CBZ.facadeNumbersFlush) CBZ.facadeNumbersFlush();
+      else if (CBZ.houseSkin && CBZ.houseSkin.pending()) CBZ.houseSkin.flush();
+      else { if (CBZ.facadeNumbersFlush) CBZ.facadeNumbersFlush(); if (CBZ.wallFix) CBZ.wallFix.flush(); }
     } else CBZ.cityFlushPools();
     if (CBZ.game.mode !== "city") {
       if (glassNightOn) CBZ.cityGlassNight(false, true);
@@ -5093,6 +5094,7 @@
     return rec;
   }
 
+  CBZ.cityMakeDoor = makeDoorPanel;               // (a street door for a structure of its own: city/venue_grounds.js)
   function doorNearActor(dr, x, z, radius) {
     const ax = x - dr.wx, az = z - dr.wz;
     const across = ax * dr.inx + az * dr.inz;            // + = inside the building
@@ -5763,7 +5765,7 @@
     opts = opts || {};
     const dress = shellDress(ox, oz, storeys, opts), def = dress && dress.style && CBZ.facadeDef ? CBZ.facadeDef(dress.style) : null;
     if (!def || typeof CBZ.dressFacade !== "function") return null;
-    const FH = (opts.fh > 2.4 && opts.fh < 8) ? +opts.fh : FH_STD;
+    const FH = (opts.fh > 2.4 && opts.fh < 12) ? +opts.fh : FH_STD;
     const st = Math.min(storeys, Math.max(def.minStoreys || 1, 12)), cw = shellColorway(ox, oz, color, opts), wall = cw.color;
     const acc = [new Map(), new Map(), new Map(), new Map()];
     const box = function (x, y, z, bw, bh, bd, col) { skinNote(acc, w, d, x, y, z, bw, bh, bd, col); };
@@ -5775,7 +5777,7 @@
       pal: cw.mpal || { wall: wall, stone: shadeHex(wall, 0.72), dirt: 0x2a2420, kind: "brick", id: null },
       color: wall, TRIM: shadeHex(wall, 0.72), BASE: shadeHex(wall, 0.55), PIL: shadeHex(wall, 0.85), MULL: 0x262b31,
       hash: function (salt) { return CBZ.hash01 ? CBZ.hash01(ox, oz, salt) : 0.42; }, doorW: 1.6, doorH: 2.6,
-      dbox: box, lbox: box, beam: nop, solid: nop, flag: nop, plat: nop, ball: nop, column: nop, cone: nop, disc: nop, lamp: nop,
+      dbox: box, lbox: box, beam: nop, solid: nop, flag: nop, plat: nop, ball: nop, column: nop, cone: nop, disc: nop, lamp: nop, fix: nop,
       dome: nop, plaque: nop, seal: nop, frustum: nop, publishOrder: nop,
     };
     try { CBZ.dressFacade(ctx); } catch (e) { return null; }
@@ -5794,7 +5796,8 @@
       const hz = doorSide === 0 || doorSide === 1;
       const span = hz ? w : d, half = (hz ? d : w) / 2;
       const sgn = (doorSide === 0 || doorSide === 2) ? -1 : 1;
-      const n0 = sgn > 0 ? half - 0.05 : -half - 40, n1 = sgn > 0 ? half + 40 : -half + 0.05;
+      const out = opts.dress && opts.dress.front ? 0.12 : 40;      // (a town front stands its own walk and board there and leaves the glass and the door open: facades/townfronts.js)
+      const n0 = sgn > 0 ? half - 0.05 : -half - out, n1 = sgn > 0 ? half + out : -half + 0.05;
       const t0 = -span / 2 + 0.7, t1 = span / 2 - 0.7;
       kc.push(hz ? { x0: t0, x1: t1, y0: -1, y1: FH - 0.02, z0: n0, z1: n1 }
                  : { x0: n0, x1: n1, y0: -1, y1: FH - 0.02, z0: t0, z1: t1 });
@@ -5865,7 +5868,7 @@
     const res = { w: lotW - 2 * s, d: lotD - 2 * s, setback: s, need: 0 };
     const dress = shellDress(cx, cz, storeys, opts);
     const dressDef = dress && dress.style && CBZ.facadeDef ? CBZ.facadeDef(dress.style) : null;
-    const FH = (opts.fh > 2.4 && opts.fh < 8) ? +opts.fh : FH_STD;
+    const FH = (opts.fh > 2.4 && opts.fh < 12) ? +opts.fh : FH_STD;
     const sMax = Math.max(s, Math.min((lotW - Math.max(8, lotW * FIT_MIN_FRAC)) / 2, (lotD - Math.max(8, lotD * FIT_MIN_FRAC)) / 2));
     const sides = doorSide == null ? [0, 1, 2, 3] : [doorSide];
     const hash = function (salt) { return CBZ.hash01 ? CBZ.hash01(cx, cz, salt) : 0.42; };
@@ -5990,7 +5993,7 @@
     // Shadowing FH here moves every derived dimension of this one shell with
     // it, and the record carries it out as `FH`, which occupy.js, the stair
     // core, the fitout, structural.js and the interior programs already read.
-    const FH = (opts && opts.fh > 2.4 && opts.fh < 8) ? +opts.fh : FH_STD;
+    const FH = (opts && opts.fh > 2.4 && opts.fh < 12) ? +opts.fh : FH_STD;
     opts = opts || {};
     // THE FACES THIS SHELL SHARES WITH A NEIGHBOUR (opts.party: face indices,
     // cityBuildings' party walls): no openings on them, no dressing past them
@@ -6061,7 +6064,7 @@
     // structural.js / collapse.js ask facadePick the same question and get
     // the same answer.
     const DRESS = shellDress(ox, oz, storeys, opts);
-    const openRoof = shellOpenRoof(storeys, DRESS, opts);
+    const openRoof = shellOpenRoof(storeys, DRESS, opts), OWNFRONT = !!(DRESS && DRESS.front);      // (its belts, corners and shop board are the grammar's: facades/townfronts.js)
     const facadeTakesRoof = !!(CBZ.facadeCrownsRoof && CBZ.facadeCrownsRoof(DRESS,
       function (salt) { return CBZ.hash01 ? CBZ.hash01(ox, oz, salt) : 0.42; }, storeys));
     const MPAL = CW.mpal;
@@ -6145,6 +6148,12 @@
       if (CBZ.facadeOpenings && decoList.length) { yield* paced(CBZ.facadeOpenings.resolveCoplanarSteps(decoList, fixed || null, undefined, late), pace); if (late()) { yield; pace(true); } }
       const decoGeos = new Map();
       for (const r of decoList) {
+        // (a broad low piece at the foot of a wall is a step or a landing: feet go on it, not in it)
+        const top = r[1] + r[4] / 2;
+        if (top > 0.03 && top <= 0.46 && r[1] - r[4] / 2 < 0.05 && Math.min(r[3], r[5]) >= 0.4 && Math.max(r[3], r[5]) >= 0.8) {
+          const p = { minX: ox + r[0] - r[3] / 2, maxX: ox + r[0] + r[3] / 2, minZ: oz + r[2] - r[5] / 2, maxZ: oz + r[2] + r[5] / 2, top: top };
+          CBZ.platforms.push(p); plats.push(p);
+        }
         let arr = decoGeos.get(r[6]);
         if (!arr) { arr = []; decoGeos.set(r[6], arr); }
         arr.push(r[0], r[1], r[2], r[3], r[4], r[5]);
@@ -6280,19 +6289,21 @@
     }
     const structBoxes = [];                       // [x0,x1,y0,y1,z0,z1] of every structural box
     const roundRecs = [];                         // the caps of round primitives (columns, cones), as thin boxes
+    const fixRecs = [];                           // what world/wallfix.js hangs here: in the way of a number or a camera, and of nothing else
+    const fix = function (kind, lx, ly, lz, nx, nz, o) { if (CBZ.wallFix) CBZ.wallFix.fit(bgroup, kind, ox + lx, ly, oz + lz, nx, nz, o, fixRecs, ox, oz); };
     /* THE HOUSE NUMBER LIES ON WHAT COVERS THE WALL. It was hung 12 cm out from
        every wall, before the front was dressed: on a bare wall a sheet of paper
        in the air, on a ranch or a trailer buried behind the siding, on a tower's
        recessed shop front in the open. Asked for by the door (facadeOpenings),
-       it is placed when the whole front stands: beside the door where it was
+       it (and the lantern on the door's other side) is placed when the whole front stands: beside the door where it was
        meant to be, or as much further along as it takes to find a flat piece of
        wall its own size. 3 cm proud. Nowhere flat: no number. */
     const numWant = [];
     function hangNumbers() {
-      const LISTS = [structBoxes, veneerRecs, roundRecs, trimLocal, decoFixed];
+      const LISTS = [structBoxes, veneerRecs, roundRecs, trimLocal, decoFixed, fixRecs];
       for (const q of numWant) {
         const nrm = q[3], alongX = Math.abs(nrm.z) > 0.5, s = alongX ? nrm.z : nrm.x, y = q[1], wall = (alongX ? q[2] : q[0]) - s * 0.12, t0 = alongX ? q[0] : q[2];
-        const hw = q[4].length * q[5] * 0.34 + 0.01, hh = q[5] / 2 + 0.01, away = Math.sign(t0 - (alongX ? localDoor.x : localDoor.z)) || 1;
+        const lamp = q[6], hw = lamp ? 0.06 : q[4].length * q[5] * 0.34 + 0.01, hh = q[5] / 2 + 0.01, away = Math.sign(t0 - (alongX ? localDoor.x : localDoor.z)) || 1;
         const near = [];            // [t0, t1, y0, y1, inner, outer] of every box about there
         const take = function (r) {
           if (r[2] > y + hh || r[3] < y - hh) return;
@@ -6318,8 +6329,9 @@
         for (let k = 0; k <= 12 && !put; k++) {
           const t = t0 + away * k * 0.1, f = face(t, y); if (f < -0.9) continue;
           if (near.some(function (b) { return b[5] > f + 0.026 && b[0] < t + hw && b[1] > t - hw && b[2] < y + hh && b[3] > y - hh; })) continue;      // (a lantern, a pilaster's edge: something in front of part of it)
-          if ([[-hw, -hh], [hw, -hh], [-hw, hh], [hw, hh], [-hw, 0], [hw, 0]].every(function (e) { return Math.abs(face(t + e[0], y + e[1]) - f) < 0.026; })) put = [t, wall + s * (f + 0.03)];
+          if ([[-hw, -hh], [hw, -hh], [-hw, hh], [hw, hh], [-hw, 0], [hw, 0]].every(function (e) { return Math.abs(face(t + e[0], y + e[1]) - f) < 0.026; })) put = [t, wall + s * (f + (lamp ? 0 : 0.03))];
         }
+        if (lamp) { const p = put || [t0, wall + s * 0.1]; fix(q[4], alongX ? p[0] : p[1], y, alongX ? p[1] : p[0], nrm.x, nrm.z, lamp); continue; }
         if (put && CBZ.facadeNumber) CBZ.facadeNumber(bgroup, ox + (alongX ? put[0] : put[1]), y, oz + (alongX ? put[1] : put[0]), nrm, q[4], q[5]);
       }
       numWant.length = 0;
@@ -6447,13 +6459,14 @@
 
     // ---- 1. THE FACADE, RECORDED -------------------------------------------
     const kitRecs = [];                           // [x, y, z, w, h, d, col] building-local
+    const kitLate = [];
     let kitTint = null;                           // the door colour the facade chose
     function kitRec(x, y, z, bw, bh, bd, col) {
       if (!(bw > 0) || !(bh > 0) || !(bd > 0) || !Number.isFinite(x + y + z + bw + bh + bd)) return;
       kitRecs.push([x, y, z, bw, bh, bd, col]);
     }
     const veneerRecs = [];                        // the masonry veneer tiles, fixed planes for the resolver
-    let kitDressedDef = null, kitDoorDrawn = false, kitGlass = null;
+    let kitDressedDef = null, kitDoorDrawn = false, kitGlass = null, kitBlind = null;
     // the grammar's own window decisions (facade_kit F.windowStyle / F.windowFrame)
     let kitWinStyle = null, kitWinFrame = null;
     // where the grammar built the trade's sign panel (F.signPanel): the shop's
@@ -6514,6 +6527,7 @@
         hash: bhash,
         dbox: kitRec,
         lbox: kitRec,
+        late: kitLate,                               // f(holes), called once every opening is known: what a grammar lays on a wall round them
         beam: beam,
         // the shell's real doorway, so the kit's door carve cuts the hole the
         // door module frames (a transom door is taller)
@@ -6578,6 +6592,7 @@
           addMesh(new THREE.SphereGeometry(r, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), col, lx, ly, lz);
         },
         lamp: function (lx, ly, lz, r, col) { addMesh(new THREE.SphereGeometry(r, 8, 6), col, lx, ly, lz, true); },
+        fix: fix,
         // a sculpted architectural clock face on one side of a clock stage:
         // solid ivory backing (visible at all LOD distances), 3D bronze outer
         // torus bezel, antique brass inner fillet ring, crisp Roman-numeral
@@ -6706,6 +6721,7 @@
           const fr0 = ctxC.frustum;
           ctxC.frustum = function (x, y, z, rTop, rBot) { if (inside(x, z, Math.max(rTop || 0, rBot || 0))) return fr0.apply(this, arguments); };
         }
+        ctxC.fix = function (kind, x, y, z, nx, nz, o) { const r = o && o.out || 0.25; if (inside(x, z, 0) && inside(x + nx * r, z + nz * r, 0)) fix.apply(null, arguments); };
         const plat0 = ctxC.plat;
         ctxC.plat = function (x0, x1, z0, z1, top, ramp) {
           const a0 = Math.max(-LXn, x0), a1 = Math.min(LXp, x1), b0 = Math.max(-LZn, z0), b1 = Math.min(LZp, z1);
@@ -6760,6 +6776,7 @@
       // the kit's own door reveal brings a threshold of its own
       kitDoorDrawn = !!(dressed && ctxC.__kitDoor);
       kitGlass = ctxC.__glass || null;
+      kitBlind = ctxC.__blind || null;
       kitWinStyle = ctxC.__winStyle || null;
       kitWinFrame = ctxC.__winFrame != null ? ctxC.__winFrame : null;
       kitSign = ctxC.__sign || null;
@@ -6948,6 +6965,8 @@
     // shell shares with its neighbour, or the scan forced onto it, is not an
     // opening (the wall above a lower neighbour stands blank, as party walls do)
     if (PARTY) for (let i = openings.length - 1; i >= 0; i--) if (PARTY[openings[i].s]) openings.splice(i, 1);
+    // nor has a face its grammar calls blind (a cinema's flanks, a cold store: ctx.__blind = { face: 1 })
+    if (kitBlind) for (let i = openings.length - 1; i >= 0; i--) if (kitBlind[openings[i].s]) openings.splice(i, 1);
 
     // Banks, hospitals and other service trades keep their own bay and
     // sill pattern. Stop their ground-floor glass below the shop sign
@@ -7284,6 +7303,7 @@
         if (CBZ.cityInteriorGlow) CBZ.cityInteriorGlow(bgroup, ox + x, y, oz + z, ww, hh, nrm, o);
       },
       lamp: function (x, y, z, bw, bh, bd, col) { lbox(x, y, z, bw, bh, bd, col, { mat: doorLampMat(col, 1.25), cast: false }); },
+      fix: function (kind, x, y, z, nx, nz, o) { if (o && o.flat) numWant.push([x, y, z, { x: nx, z: nz }, kind, 0.2, o]); else fix(kind, x, y, z, nx, nz, o); },
       number: function (x, y, z, nrm, text, hh) { numWant.push([x, y, z, nrm, String(text), hh || 0.18]); },      // (hung when the front is finished: hangNumbers)
       plat: function (x0, x1, z0, z1, top) {
         const p = { minX: ox + x0, maxX: ox + x1, minZ: oz + z0, maxZ: oz + z1, top: top };
@@ -7428,17 +7448,15 @@
       // the shutter: a closed curtain of slats in the reveal, its guides, a
       // hood box over it, a floodlight and two bollards on the apron
       const f = FACES[roller.s], t0 = roller.t0, t1 = roller.t1, RH = roller.y1;
-      const SH = 0x7b8086, SDK = 0x5d6268;
+      const SH = 0x8b9096, SDK = 0x6d7278;
       // a shutter in its reveal sits back in the hole; a face-fixed one on the wall
       const oS0 = roller.face ? 0.0 : -0.26, oS1 = roller.face ? 0.06 : -0.2;
-      FO.box(E, f, t0, t1, 0.15, RH, oS0, oS1, SH);      // from the slab's top: never in its face
-      const nS = Math.max(6, Math.round(RH / 0.22));
-      for (let i = 1; i < nS; i++) { const y = RH * i / nS; FO.box(E, f, t0 + 0.02, t1 - 0.02, y - 0.012, y + 0.012, oS1, oS1 + 0.025, SDK); }
-      FO.box(E, f, t0, t0 + 0.1, 0.15, RH, oS1, roller.face ? 0.14 : -0.04, SDK);
-      FO.box(E, f, t1 - 0.1, t1, 0.15, RH, oS1, roller.face ? 0.14 : -0.04, SDK);
-      FO.box(E, f, t0 - 0.2, t1 + 0.2, RH, RH + 0.42, 0, 0.36, SDK);
-      for (const tb of [t0 - 0.45, t1 + 0.45]) FO.box(E, f, tb - 0.09, tb + 0.09, 0, 1.0, 0.25, 0.43, 0xe0b81e);
-      { const bl = FO.at(f, (t0 + t1) / 2, RH + 0.62, 0.2, 0.5, 0.12, 0.2); E.lamp(bl[0], bl[1], bl[2], bl[3], bl[4], bl[5], 0xfff0c8); }
+      FO.box(E, f, t0, t1, 0.15, RH, oS0, oS1 - 0.02, SH);      // from the slab's top: never in its face
+      const put = function (kind, t, y, n, o) { const q = FO.at(f, t, y, n, 0, 0, 0); E.fix(kind, q[0], q[1], q[2], f.horiz ? 0 : f.out, f.horiz ? f.out : 0, o); };
+      put("shutter", (t0 + t1) / 2, 0.15, oS1 - 0.02, { w: t1 - t0, h: RH - 0.15, tint: SH });
+      put("rollBox", (t0 + t1) / 2, RH, 0, { w: t1 - t0 + 0.4, tint: SDK });
+      for (const tb of [t0 - 0.45, t1 + 0.45]) put("bollard", tb, 0, 0.34);
+      put("wallpack", (t0 + t1) / 2, RH + 0.62, 0);
       if (roller.face) continue;                  // the wall behind it is the body
       const c0 = FO.at(f, (t0 + t1) / 2, RH / 2, (oS0 + oS1) / 2, t1 - t0, RH, 0.3);
       const c = { minX: ox + c0[0] - c0[3] / 2, maxX: ox + c0[0] + c0[3] / 2, minZ: oz + c0[2] - c0[5] / 2, maxZ: oz + c0[2] + c0[5] / 2, y0: 0, y1: RH, ref: null, noBreach: true };
@@ -7495,12 +7513,17 @@
     lbox(w / 2 - WT / 2, rTop + pp / 2, slabCz, WT, pp, slabD, PARC, { los: true });
     lbox(0, rTop + pp / 2, -d / 2 + WT / 2, w, pp, WT, PARC, { los: true });
     lbox(-w / 2 + WT / 2, rTop + pp / 2, slabCz, WT, pp, slabD, PARC, { los: true });
+    // a house that wears its own grammar has its own foot, corners and eaves (and, pitched, no parapet to cope or flash)
+    const HOMELY = !!(dressedId && (HOUSE_STYLES[dressedId] || (TOWNHOUSE_STYLES[dressedId] && storeys <= 4)));
+    const PITCHED = HOMELY && roofCrowned && !openRoof && !/^(adobe|desertmod|techhouse|terracevilla)$/.test(dressedId);
+    if (!PITCHED) {
     dbox(0, rTop + pp + 0.05, d / 2 - WT / 2, w + 0.16, 0.1, WT + 0.16, TRIM);
     dbox(w / 2 - WT / 2, rTop + pp + 0.05, slabCz, WT + 0.16, 0.1, slabD + 0.1, TRIM);
     dbox(0, rTop + pp + 0.05, -d / 2 + WT / 2, w + 0.16, 0.1, WT + 0.16, TRIM);
     dbox(-w / 2 + WT / 2, rTop + pp + 0.05, slabCz, WT + 0.16, 0.1, slabD + 0.1, TRIM);
+    }
     // base flashing + termination bar on the four inner faces that meet the membrane
-    {
+    if (!PITCHED) {
       const FH_UP = 0.3, T = 0.025;
       const iz = d / 2 - WT - T / 2, ix = w / 2 - WT - T / 2;
       for (const e of [1, -1]) {
@@ -7549,7 +7572,7 @@
     // (MASONRY skips this band: its base is a real grade plinth + water table +
     // the textured veneer, all emitted by bldMasonryDress/veneerBand, and a flat
     // painted plinth on top of them would just z-fight the brick.)
-    if (!opts.garageGround && !(MASONRY && CBZ.bldMasonryDress)) {
+    if (!opts.garageGround && !HOMELY && !(MASONRY && CBZ.bldMasonryDress)) {
       for (const f of FACES) {
         if (f.s === doorSide) continue;
         if (rollers.some(function (ro) { return ro.s === f.s; })) continue;
@@ -7568,10 +7591,12 @@
       // corner PILASTERS tying the floors to the parapet line (masonry only)
       for (const sxp of [-1, 1]) for (const szp of [-1, 1])
         dbox(sxp * (w / 2 - 0.02), (rTop + pp) / 2, szp * (d / 2 - 0.02), 0.5, rTop + pp, 0.5, PIL);
+    } else if (OWNFRONT) {
+      // a town front turns its own corners
     } else if (MASONRY) {
       // masonry corners are QUOINED (alternating long/short corner stones) by
       // bldMasonryDress — neither a fat pilaster nor a glass-tower hairline.
-    } else {
+    } else if (!HOMELY) {
       // glass tower: a HAIRLINE corner reveal (a thin pinstripe, not a cage
       // post) so the curtain-wall edge still catches light without framing the
       // building. 0.1×0.1 vs the old 0.5×0.5 — ~96% less corner geometry volume.
@@ -7601,7 +7626,7 @@
       };
       const belt = (y, proj, th, c) => beltAt(0, 0, w, d, y, proj, th, c);
       // ---- BASE: a two-step belt cornice capping the podium (storeys >= 3) ----
-      if (storeys >= 3) {
+      if (storeys >= 3 && !OWNFRONT && !HOMELY) {
         const baseFloors = storeys >= 8 ? 2 : 1;
         const by = baseFloors * FH;
         belt(by - 0.03, 0.16, 0.30, BASE);        // deep lower course
@@ -7614,7 +7639,7 @@
         for (let L = startF + every; L < storeys; L += every) belt(L * FH - 0.02, 0.09, 0.16, TRIM);
       }
       // ---- MAIN ROOFLINE: a two-step projecting cornice under the parapet ----
-      if (storeys >= 2) {
+      if (storeys >= 2 && !OWNFRONT && !HOMELY) {
         belt(rTop - 0.06, 0.14, 0.22, TRIM);
         belt(rTop + 0.12, 0.22, 0.14, shadeHex(color, 0.80));
       }
@@ -7731,6 +7756,7 @@
       // the back door is walked through: a water table or plinth the grammar
       // ran across it goes as well (reach)
       if (backDoor) holes.push({ s: backDoor.s, t0: backDoor.t - DOORW / 2, t1: backDoor.t + DOORW / 2, y0: -1, y1: DOORH, reach: 0.6 });
+      for (const f of kitLate) f(holes);
       if (kitRecs.length) yield* paced(FO.cutRecsSteps(kitRecs, holes, { w: w, d: d, wt: WT, isGlass: kitIsGlass }, late), pace);
       /* A HOUSE'S PAINTED PANES. What stands proud of the wall (a bay, a turret, a
          dormer, a gable's attic window) is a box in the glass colour with nothing
@@ -7881,7 +7907,8 @@
        lbox's 21 MB). Their one reader, flushDeco, ran above; fixedPlanes
        holds its own copy when it was asked for. */
     if (numWant.length) hangNumbers();
-    structBoxes.length = 0; veneerRecs.length = 0; roundRecs.length = 0; trimLocal.length = 0; decoFixed.length = 0;
+    if (opts.watched && CBZ.cctvSeats) built.camSeats = CBZ.cctvSeats({ lists: [structBoxes, veneerRecs, roundRecs, trimLocal, decoFixed, fixRecs], w: w, d: d, top: storeys * FH + pp, shared: opts.party, door: doorSide, fascia: !!opts.nameOver && !kitSign });
+    structBoxes.length = 0; veneerRecs.length = 0; roundRecs.length = 0; trimLocal.length = 0; decoFixed.length = 0; fixRecs.length = 0;
     return built;
   }
   // The connected island district reuses the exact same enterable shell and
@@ -10377,12 +10404,13 @@
   }
   function showroomFloorBody(b, kind, door, baseY, startIdx) {
     const cars = (CBZ.cityEcon && Array.isArray(CBZ.cityEcon.CARS) && CBZ.cityEcon.CARS.length) ? CBZ.cityEcon.CARS : null;
-    // The center pad at Premium Autos in Gang City. Claim one exotic per
-    // dealer, including cars already queued before the world is populated.
-    // Westhaven has its own lineup out front (frontier/carlots.js).
-    const featured = cars && kind === "carlot" && !CBZ.FRONTIER && !baseY && !startIdx &&
-      cars.find(m => m.single && m.body === "coupe" && m.value >= 1000000 &&
-        CBZ.cityEcon.free(m) && !indoorCarQueue.some(r => r && r.model === m));
+    // LIMITED EDITIONS on a dealer's ground floor in Gang City (Westhaven has its
+    // own lineup out front, frontier/carlots.js). Nobody stands on two floors: one
+    // that is queued already counts as sold. The first pad: the next coupe from a
+    // million up. The second: the dearest one left. The third, where there is room
+    // for more than three: the newest one under a million.
+    const left = cars && kind === "carlot" && !CBZ.FRONTIER && !baseY && !startIdx ? (ok) => cars.filter((m) => m.single && ok(m) && CBZ.cityEcon.free(m) && !indoorCarQueue.some((r) => r && r.model === m)) : null;
+    const limited = (pad) => !left ? null : pad === 0 ? left((m) => m.body === "coupe" && m.value >= 1e6)[0] : pad === 1 ? left((m) => m.value >= 1e6).sort((a, b) => b.value - a.value)[0] : pad === 2 && MAXPF > 3 ? left((m) => m.value < 1e6).pop() : null;
     const W = b.w, D = b.d, Y = baseY || 0;
     const inx = door.nx, inz = door.nz;
     const yaw = Math.atan2(-inx, -inz);             // "face the glass front" base yaw
@@ -10423,8 +10451,8 @@
         const sp = DP.spots[i], lx = DP.lx(sp.u, sp.v), lz = DP.lz(sp.u, sp.v);
         if (b.clearFloorPoint && !b.clearFloorPoint(lx, lz, 1.8)) continue;
         b.lbox(lx, Y + 0.16, lz, 3.6, 0.04, 3.6, PADC, { cast: false });
-        b.lbox(lx, Y + 0.185, lz, 3.7, 0.015, 3.7, 0x6a7078, { cast: false });
-        const use = (!placed && featured) || (stock && stock.length ? stock[idx % stock.length] : null) || pickCarModel(0xe88a3c);
+        b.lbox(lx, Y + 0.185, lz, 3.7, 0.015, 3.7, 0x6a7078, { cast: false, plat: true });
+        const use = limited(placed) || (stock && stock.length ? stock[idx % stock.length] : null) || pickCarModel(0xe88a3c);
         const rec = queueIndoorCar(b, { kind: kind, model: use, color: use && use.color, lx: lx, ly: Y + 0.18, lz: lz, ang: DP.front + sp.a, floorY: Y });
         if (rec && b.group) { let L = SHOWCARS.get(b.group); if (!L) SHOWCARS.set(b.group, L = []); L.push(rec); }
         idx++; placed++;
@@ -10440,11 +10468,11 @@
         if (b.clearFloorPoint && !b.clearFloorPoint(lx, lz, groundFloor ? 1.8 : 1.4)) continue;   // skip stair/door aisle
         // Flush low-profile turntable pad (4 cm) so real drivable tyres roll smoothly off it
         b.lbox(lx, Y + 0.16, lz, 3.6, 0.04, 3.6, PADC, { cast: false });
-        b.lbox(lx, Y + 0.185, lz, 3.7, 0.015, 3.7, 0x6a7078, { cast: false });   // subtle chrome rim
+        b.lbox(lx, Y + 0.185, lz, 3.7, 0.015, 3.7, 0x6a7078, { cast: false, plat: true });   // subtle chrome rim
         // Alternate angle gently (~20 deg) so every nose aims cleanly toward the bay/glass
         const model = cars ? cars[idx % cars.length] : pickCarModel(kind === "chop" ? 0x8a1f24 : 0xe88a3c);
         const ang = yaw + ((r + c) & 1 ? 0.34 : -0.34);
-        const use = (!placed && featured) || model || pickCarModel(0xe88a3c);
+        const use = limited(placed) || model || pickCarModel(0xe88a3c);
         // Queue a REAL drivable vehicle (materialized by vehicles.js into CBZ.cityCars)
         // instead of baking static un-takable scenery geometry into the shell.
         const rec = queueIndoorCar(b, {
@@ -10784,7 +10812,9 @@
     if (pendingGlass.length) buildGlassPools();
     if (pendingTrim.length) buildTrimPools();
     if (pendingMasonry.length) buildMasonryPools();
+    if (CBZ.houseSkin) CBZ.houseSkin.flush();
     if (CBZ.facadeNumbersFlush) CBZ.facadeNumbersFlush();
+    if (CBZ.wallFix) CBZ.wallFix.flush();
   };
   // the module lists a streamed job writes to (freed with it)
   if (CBZ.streamBus) {
@@ -11080,6 +11110,8 @@
           apron.matrixAutoUpdate=false; apron.updateMatrix();
           apron.name="outskirts-forecourt";
           city.root.add(apron);
+          {const aw=(onx?apronLen:apronSpan)/2,ad=(onx?apronSpan:apronLen)/2,ap=apron.position;
+            CBZ.registerDrawnGround?.([{x0:ap.x-aw,x1:ap.x+aw,z0:ap.z-ad,z1:ap.z+ad,y:yA+0.045}],{name:"forecourt "+Math.round(ap.x)+","+Math.round(ap.z)});}
         }
         // Banks (city/bank.js) and casinos (city/casino.js) build their own
         // teller line / cashier cage in front of their strongroom / BOH band;
@@ -11447,7 +11479,7 @@
       else if (!isLux && !forcedTier) {
         // the plan's trade (flats and the motel find no trade of that name
         // and fall through to the residences)
-        shop = shopOfKind(use);
+        shop = shopOfKind(use) || (CBZ.cityVenues ? CBZ.cityVenues.shopOf(use) : null);
       }
 
       if (shop) {
@@ -11460,6 +11492,12 @@
         // two dense district kinds. Interior stamps gate through
         // clearFloorPoint, which keeps them off the stair core.
         const dk = districtKind(lot);
+        if (shop.venue) {                                  // (city/venues.js; it holds a residence's parcel: one draw, as that made)
+          rng();
+          yield* CBZ.cityVenues.raise({ root: root, city: city, lots: null, district: lot.district }, { kind: shop.venue, lot: lot, x: lot.cx, z: lot.cz, w: w, d: d, side: side, storeys: P && P.storeys > 0 ? P.storeys : 0, reach: setback, houseNumber: addrNum });
+          placed.push(lot);
+          continue;
+        }
         if (dk === "core" || dk === "commercial") rng();   // the old height roll (RNG order preserved)
         const driveIn = !!(shop.gas || shop.carlot || shop.chop || shop.showroom);
         let baseShopSt = (driveIn && dk !== "core" && dk !== "commercial") ? shop.storeys
@@ -11508,7 +11546,7 @@
           apparatus: engines ? { w: 3.7, h: 4.2 } : null, fh: engines ? 4.6 : undefined,
           retail: !!shop.retail, facade: specialFacade, district: dk,
           civic: civicSpec, dress: shopDress,
-          storefront: !porticoLive, nameOver: !porticoLive, houseNumber: addrNum, wallAir: CBZ.cityWallAir(city.lots, lot, lot.cx, lot.cz, w, d),
+          storefront: !porticoLive, nameOver: !porticoLive, watched: !!CBZ.cctvGuards && CBZ.cctvGuards(shop.kind), houseNumber: addrNum, wallAir: CBZ.cityWallAir(city.lots, lot, lot.cx, lot.cz, w, d),
         };
         standBack(shopStoreys, shopOpts);
         shopOpts.reach = setback;
@@ -12326,7 +12364,10 @@
     // per-kind storefront variety: the awning band picks up the trade accent and
     // the neon trim glows that accent so each storefront reads differently.
     const accent = kindAccent(kind);
-    const awnCol = (kind === "bank" || kind === "cityhall" || kind === "hospital") ? color : accent;
+    // (a grammar that paints its own board has its canvas from the same tins: the darker of the two)
+    const paint = b.kitSign && b.kitSign.paint, lum = (c) => (c >> 16) * 0.3 + (c >> 8 & 255) * 0.59 + (c & 255) * 0.11;
+    const awnCol = paint ? (lum(paint.bg) < lum(paint.fg) ? paint.bg : paint.fg)
+      : (kind === "bank" || kind === "cityhall" || kind === "hospital") ? color : accent;
     // CANOPY awning over the door (angled colour band, kind-tinted). The pitch
     // rotates about the FACADE-TANGENT axis (x for a ±z door, z for a ±x door —
     // the old axes were swapped, rolling the band sideways instead of pitching
@@ -12365,7 +12406,7 @@
     // a bank, a clinic or a public office does not hang striped canvas over
     // its windows: its front is the stone and the lettering
     const formal = { bank: 1, hospital: 1, cityhall: 1, courthouse: 1, federal: 1, dmv: 1, postoffice: 1, transit: 1, security: 1 };
-    if (!driveIn && !formal[kind]) {
+    if (!driveIn && !formal[kind] && !(b.kitSign && b.kitSign.awn === false)) {
       const tx = along ? 0 : 1, tz = along ? 1 : 0;           // the front's tangent (local)
       let bays = (b.shopBays && b.shopBays.length) ? b.shopBays.map(function (q) { return [q[0], q[1]]; }) : null;
       if (!bays) {
@@ -12458,8 +12499,8 @@
     }
     const KS = b.kitSign;
     if (KS && KS.s === side) {
-      const ksH = Math.max(0.55, KS.h - 0.08), ksW = Math.min(KS.w, ksH * 5.6);
-      const ksMat = new THREE.MeshBasicMaterial({
+      const ksH = KS.paint ? KS.h - 0.08 : Math.max(0.55, KS.h - 0.08), ksW = KS.paint ? KS.w : Math.min(KS.w, ksH * 5.6);
+      const ksMat = KS.paint && CBZ.paintedSignMat ? CBZ.paintedSignMat(name, KS.paint, ksW / ksH) : new THREE.MeshBasicMaterial({
         map: signFaceTex(name, color),
         polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
       });
@@ -12504,13 +12545,14 @@
       const bOut = fasDepth + 0.62;
       const bx = di.x + onx * bOut + tx * bOff, bz = di.z + onz * bOut + tz * bOff;
       const bladeW = 1.05, bladeH = 0.56, bladeT = 0.09;
-      // Steel mounting bracket back to the fascia
-      const brk = new THREE.Mesh(new THREE.BoxGeometry(...fx(0.06, 0.08, 0.64)), mat(0x20242b));
-      brk.position.set(di.x + onx * (fasDepth + 0.31) + tx * bOff, fasC, di.z + onz * (fasDepth + 0.31) + tz * bOff);
-      b.group.add(brk);
+      if (CBZ.wallFix) {               // it hangs from an iron arm on the wall, over the fascia's cap
+        const arm = new THREE.Mesh(CBZ.wallFix.proto("bladeArm"), CBZ.wallFix.material());
+        arm.position.set(di.x + tx * bOff, fasC + bladeH / 2 + 0.17, di.z + tz * bOff); arm.rotation.y = Math.atan2(onx, onz);
+        arm.castShadow = false; arm.receiveShadow = true; b.group.add(arm); b._nameBlade.push(arm);
+      }
       const cab = new THREE.Mesh(new THREE.BoxGeometry(...fx(bladeT, bladeH + 0.06, bladeW + 0.06)), mat(0x1b2028));
       cab.position.set(bx, fasC, bz);
-      b.group.add(cab); b._nameBlade.push(brk, cab);
+      b.group.add(cab); b._nameBlade.push(cab);
       const bMat = new THREE.MeshBasicMaterial({
         map: signFaceTex(name, color, { compact: true }),
         polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,

@@ -2276,7 +2276,7 @@
      as one vertex-coloured mesh; the door is a real street door (it swings
      for whoever comes at it, its collider pulled while it is open). */
   const HUT = { coping: 0x8b9095, deck: 0x3d4043, soffit: 0x8f9499, upstand: 0x2d3033, frame: 0x30363b,
-    sill: 0x9ea3a8, canopy: 0x9aa0a6, lamp: 0x2b2f33, louvre: 0x2a2d30, stack: 0x6d7378 };
+    sill: 0x9ea3a8, louvre: 0x2a2d30, stack: 0x6d7378 };
   function stairHut(b, P, runs, H) {
     const BGU = THREE.BufferGeometryUtils;
     if (!BGU || !BGU.mergeBufferGeometries || !runs.length) return;
@@ -2349,16 +2349,17 @@
     hb(DF - 0.025, DF, LA, LM - lat(DO + 0.1), y0, y0 + 0.3, HUT.upstand);
     hb(DF - 0.025, DF, LM + lat(DO + 0.1), LB, y0, y0 + 0.3, HUT.upstand);
     hb(DF, DB, LA - lat(0.025), LA, y0, y0 + 0.3, HUT.upstand);
-    // the door: a steel frame proud of the wall, a threshold plate, a drip
-    // canopy on two brackets and a bulkhead light over it
+    // the door: a steel frame proud of the wall, a threshold plate, a hood
+    // and a bulkhead light over it (world/wallfix.js)
     hb(DF - 0.06, DF + 0.02, LM - lat(DO + 0.09), LM - lat(DO - 0.01), y0, y0 + CORE_DOORH + 0.07, HUT.frame);
     hb(DF - 0.06, DF + 0.02, LM + lat(DO - 0.01), LM + lat(DO + 0.09), y0, y0 + CORE_DOORH + 0.07, HUT.frame);
     hb(DF - 0.06, DF + 0.02, LM - lat(DO + 0.09), LM + lat(DO + 0.09), y0 + CORE_DOORH - 0.02, y0 + CORE_DOORH + 0.07, HUT.frame);
     hb(DF - 0.12, DF + 0.2, LM - lat(DO), LM + lat(DO), y0, y0 + 0.02, HUT.sill);
-    hb(DF - 0.72, DF, LM - lat(DO + 0.32), LM + lat(DO + 0.32), y0 + CORE_DOORH + 0.22, y0 + CORE_DOORH + 0.27, HUT.canopy);
-    hb(DF - 0.72, DF - 0.66, LM - lat(DO + 0.32), LM + lat(DO + 0.32), y0 + CORE_DOORH + 0.16, y0 + CORE_DOORH + 0.27, HUT.canopy);
-    for (const e of [-1, 1]) hb(DF - 0.62, DF, LM + lat(e * (DO + 0.26)) - 0.015, LM + lat(e * (DO + 0.26)) + 0.015, y0 + CORE_DOORH + 0.12, y0 + CORE_DOORH + 0.22, HUT.frame);
-    hb(DF - 0.15, DF, LM - lat(0.13), LM + lat(0.13), y0 + CORE_DOORH + 0.32, y0 + CORE_DOORH + 0.5, HUT.lamp);
+    if (CBZ.wallFix) {
+      const c = P.pt(DF, LM), gy = b.group.position.y || 0;            // (the plan's normal runs into the building)
+      CBZ.wallFix.fit(b.group, "hood", b.ox + c.x, gy + y0 + CORE_DOORH + 0.2, b.oz + c.z, -P.nx, -P.nz, { w: 2 * DO + 0.6, d: 0.95, tint: 0x5a5f64 });
+      CBZ.wallFix.fit(b.group, "bulkhead", b.ox + c.x, gy + y0 + CORE_DOORH + 0.52, b.oz + c.z, -P.nx, -P.nz);
+    }
     // a louvre for the stair's air on the side face that looks over the roof
     {
       const dv0 = DF + 0.6, dv1 = Math.min(DB - 0.5, dv0 + 0.9);
@@ -2391,14 +2392,6 @@
       b.group.add(fm);
       if (CBZ.losBlockers) CBZ.losBlockers.push(fm);
       if (b.losMeshes) b.losMeshes.push(fm);
-    }
-    // the bulkhead light's lens
-    {
-      const q = P.rect2(DF - 0.16, DF - 0.15, LM - lat(0.1), LM + lat(0.1));
-      const lens = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.01, q.x1 - q.x0), 0.1, Math.max(0.01, q.z1 - q.z0)),
-        cmat(0xfff0cc, { emissive: 0xffe2a8, ei: 0.7 }));
-      lens.position.set((q.x0 + q.x1) / 2, y0 + CORE_DOORH + 0.41, (q.z0 + q.z1) / 2);
-      b.group.add(lens);
     }
     // the door itself: a steel leaf on its hinges, swung by whoever comes at it
     if (CBZ.cityDoorPanel) {

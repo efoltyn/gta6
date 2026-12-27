@@ -103,7 +103,7 @@
   // supercars at the curb — the richest entries in economy.js's CARS.
   const SUPERCARS = ["Bugatti Veyron", "Ferrari 488", "Ferrari Enzo", "Lamborghini Aventador", "Porsche 911 Turbo"];
 
-  const ONE_OF = ["Falcone Saetta", "Falcone Lido", "Albion Obelisk", "Adler Massiv", "Falcone Vortice", "Vitesse Aurore", "Albion Kestrel"];          // and one in seven is a car there is one of
+  const ONE_OF = ["Falcone Saetta", "Falcone Lido", "Albion Obelisk", "Adler Massiv", "Falcone Vortice", "Vitesse Aurore", "Albion Kestrel", "Albion Menhir", "Vitesse Couronne", "Falcone Artiglio", "Albion Halcyon"];          // and one in seven is a car there is one of
 
   const TARGET_TYCOONS = 9;     // how many to keep walking the rich blocks
   const TARGET_CARS = 4;        // parked supercars

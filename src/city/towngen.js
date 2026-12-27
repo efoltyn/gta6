@@ -58,7 +58,7 @@
   // and the security trade's front office: a firm that sells its kit, a
   // sheriff's office with its cells, an authority's office (city/shopplans.js)
   const PLANNED_TRADES = { guns: 1, pawn: 1, clothing: 1, jewelry: 1, security: 1 };
-  function secVariant(name) { const n = String(name || ""); return /sheriff|marshal|police|constable/i.test(n) ? "sheriff" : /security/i.test(n) ? "firm" : "office"; }
+  function secVariant(name) { const n = String(name || ""); return (CBZ.LAW_SIGN || /sheriff|marshal|police|constable/i).test(n) ? "sheriff" : /security/i.test(n) ? "firm" : "office"; }
   const CBZ = window.CBZ;
   if (!CBZ || !window.THREE) return;
   const THREE = window.THREE;
@@ -95,6 +95,8 @@
      overlap. A private clone, never the shared cmat: that material is used
      by walls and props of the same colour. Paint (PY 0.075) sits one step
      beyond the road. core/batch.js never merges a polygonOffset material. */
+  // (a village's worn earth is skins on the land one walks on: at 4, 5 and 6 cm everybody stood in it. layerMat orders them in depth)
+  const SHEET = [0.006, 0.010, 0.014];
   const _layerMats = new Map();
   function layerMat(hex, step) {
     const k = hex + "|" + step;
@@ -581,7 +583,7 @@
     // footway 0.18, lot pad 0.125), else the dirt floor
     function gy(x, z) {
       if (kit) { const y = kit.heightAt(x, z); if (y != null) return y; }
-      return 0.03;
+      return 0;
     }
     let LOT_Y = HAS_KIT && CBZ.streetKit && CBZ.streetKit.profile ? CBZ.streetKit.profile.yLot : 0.03;
     const townDriveways = [];
@@ -965,7 +967,7 @@
       ["dry goods", "clothing"], ["apothecary", "hospital"], ["clinic", "hospital"], ["hospital", "hospital"],
       ["gym", "gym"], ["spa", "gym"], ["hardware", "hardware"], ["feed", "hardware"], ["seed", "hardware"],
       ["chandler", "pawn"], ["assay", "bank"], ["general", "hardware"], ["store", "hardware"],
-      ["market", "food"], ["grocer", "food"], ["diner", "food"], ["seafood", "food"], ["food", "food"],
+      ["market", "store"], ["grocer", "store"], ["diner", "food"], ["seafood", "food"], ["food", "food"],
       ["car", "carlot"], ["motors", "carlot"], ["chop", "chop"], ["fuel", "gas"], ["gas", "gas"],
       ["security", "security"], ["sheriff", "security"], ["customs", "bank"], ["realty", "realtor"], ["realtor", "realtor"],
     ];
@@ -1185,7 +1187,7 @@
         // Decide the program before construction. Integrated skyline lots are
         // still the same shop/home records; only their final shell height differs.
         const isShop = (pick.lotKind || (lt.zone === "residential" ? "home" : "shop")) === "shop";
-        const storeysBase = storeysFor(pick.storeys, lt.ring, lt, isShop); // one shell, final height
+        const storeysBase = lt.front ? lt.front.st : storeysFor(pick.storeys, lt.ring, lt, isShop); // one shell, final height
         /* WHO LIVES ON THIS STREET (city/house_plan.js wealth: the town's own
            level, nudged by what the home rents for). A street with money
            builds two storeys where a poor one builds a bungalow, and each
@@ -1220,7 +1222,7 @@
         const shopFlavor = comp ? comp.flavor : (CBZ.settlementFlavorOf ? CBZ.settlementFlavorOf(cfg) : "generic");
         const townStyle = cfg.shopDress && storeysBase <= 4 ? { style: cfg.shopDress }
           : storeys <= 2 && !baseOpts0.showroom && !baseOpts0.garageGround && CBZ.facadeDef && CBZ.facadeDef("mainstreet")
-            ? { style: "mainstreet", flavor: shopFlavor, material: (pick.walls || (LAY && LAY.def && LAY.def.walls)) || undefined } : null;
+            ? { style: "mainstreet", flavor: shopFlavor } : null;
         /* A BLOCK OF FLATS IS NOT A HOUSE. Every home went through the house
            lot below, and the hotels on the resort's front, the tenements and
            the flats at Rivergate's gate, four to seven storeys on lots of
@@ -1237,8 +1239,10 @@
         // its shell is painted in what that grammar builds this lot of (the
         // shop front's piers are the shell's own wall); the trade's colour
         // stays on the sign
-        const shellColor = baseOpts.dress && baseOpts.dress.style === "mainstreet" && CBZ.mainstreetWall
-          ? CBZ.mainstreetWall(lt.cx, lt.cz, shopFlavor, pick.walls || (LAY && LAY.def && LAY.def.walls)) : color;
+        // (a drawn town has dealt its fronts already, sizes, colours and all: src/frontier/towns.js fronts())
+        const FRONT = isShop && lt.front && baseOpts.dress === lt.front.dress ? lt.front : null;
+        const shellColor = FRONT ? FRONT.wall : baseOpts.dress && baseOpts.dress.style === "mainstreet" && CBZ.mainstreetWall
+          ? CBZ.mainstreetWall(lt.cx, lt.cz, shopFlavor) : color;
         /* THE SHELL FITS ITS FACADE ON ITS OWN LOT. A town lot is its parcel
            (the footway runs round the block outside it, the next lot abuts
            it), and the shell used to be the lot less 0.75 m a side whatever
@@ -1265,7 +1269,7 @@
           // a poor street mostly parks on a bare drive; one with money builds a
           // double garage and keeps a garden behind the house
           garage: !SHACK && !TRAILER && storeys <= 3 && (hTier !== "poor" || (CBZ.hash01 ? CBZ.hash01(lt.cx, lt.cz, 0x9a8) : 0) < 0.4),
-          garageW: hTier === "rich" ? CBZ.houseLot.GARAGE2 : undefined,
+          garageW: hTier === "rich" ? CBZ.houseLot.GARAGE2 : undefined, tier: hTier,
           rear: hTier === "rich" && (lt.door.nx ? lt.w : lt.d) >= 24 ? 6.5 : undefined,
         }) : null;
         // a house (not a block that happens to stand on a house lot): its own
@@ -1285,15 +1289,15 @@
            between them. Its depth is still fitted to its facade (the front
            and back setbacks its own grammar needs). */
         const ROW = isShop && lt.role === "shop";
-        const fit = !HLOT && CBZ.cityFitShell ? CBZ.cityFitShell(lt.cx, lt.cz, lt.w, lt.d, 0.75, storeys,
-          typeof sideArg === "number" ? sideArg : null, baseOpts) : null;
+        const fit = FRONT || (!HLOT && CBZ.cityFitShell ? CBZ.cityFitShell(lt.cx, lt.cz, lt.w, lt.d, 0.75, storeys,
+          typeof sideArg === "number" ? sideArg : null, baseOpts) : null);
         let w = HLOT ? HLOT.w : Math.max(8, fit ? fit.w : lt.w - 1.5), d = HLOT ? HLOT.d : Math.max(8, fit ? fit.d : lt.d - 1.5);
         if (ROW) { if (lt.door.nz) w = lt.w - 0.3; else d = lt.d - 0.3; }
         const bx = HLOT ? HLOT.x : lt.cx, bz = HLOT ? HLOT.z : lt.cz;
         // the lot fence: a house's yards are its own margins (the plan keeps
         // them clear), so only a shell filling its parcel is fenced (a row
         // shop: by its front and back)
-        const lotReach = HLOT ? -1 : ROW ? (lt.door.nz ? lt.d - d : lt.w - w) / 2 : Math.min(lt.w - w, lt.d - d) / 2;
+        const lotReach = HLOT ? -1 : FRONT ? FRONT.reach : ROW ? (lt.door.nz ? lt.d - d : lt.w - w) / 2 : Math.min(lt.w - w, lt.d - d) / 2;
         // (a boarding house's stair is its plan's, beside its corridor, as a
         //  house's is: no service core, whose slab hole the plan would not use)
         const lodgingPick = isShop && (pick.shopKind || inferShopKind(pick.name)) === "lodging";
@@ -1315,7 +1319,7 @@
           const rawCol = cw ? cw.color : shellColor;
           return { storeys: storeys, color: CBZ.cityGradeHex ? CBZ.cityGradeHex(rawCol) : rawCol,
             facade: cw ? cw.facade : "office", masonry: !!(cw && cw.masonry), isHouse: !!isHouse,
-            roof: isHouse ? (hStyle === "adobe" || hStyle === "desertmod" || hStyle === "techhouse" || hStyle === "terracevilla" ? "flat" : (hStyle === "ranch" || hStyle === "manor" || hStyle === "spanish" || hStyle === "plantation" ? "hip" : "gable")) : "flat",
+            roof: isHouse ? (hStyle === "adobe" || hStyle === "desertmod" || hStyle === "techhouse" || hStyle === "terracevilla" ? "flat" : (hStyle === "ranch" || hStyle === "manor" || hStyle === "spanish" || hStyle === "plantation" ? "hip" : "gable")) : FRONT ? FRONT.roof : "flat",
             style: hStyle || null, fh: (shellOpts && shellOpts.fh > 2.4 && shellOpts.fh < 8) ? +shellOpts.fh : 3.2,
             look: CBZ.cityShellSkin ? function () { return CBZ.cityShellSkin(bx, bz, w, d, storeys, typeof sideArg === "number" ? sideArg : lt.doorSide, shellColor, shellOpts); } : null };
         };
@@ -1446,6 +1450,8 @@
           const ins = (lt.door.nx ? w : d) / 2 - 1.6;
           bb.vendorSpot = { x: lt.cx - lt.door.nx * ins, z: lt.cz - lt.door.nz * ins, face: Math.atan2(lt.door.nx, lt.door.nz) };
           bb.shop = { kind: sk, name: pick.name || "Shop", sign: color };
+          // (nobody buys a sheriff's office or the port authority: city/zillow.js)
+          const office = CBZ.shopTradeOf && CBZ.shopTradeOf(sk, pick.name); if (office && office.desk) lotRec.private = true;
           // trade-specific flags shops.js / careers feature-detect on the building
           if (sk === "gas") bb.gas = true;
           if (sk === "carlot") bb.carlot = true;
@@ -1498,7 +1504,7 @@
           const tradeDress = isShop && storeys < 2 && shellOpts && shellOpts.showroom && !shellOpts.dress && (sk === "carlot" || sk === "chop")
             ? Object.assign({}, shellOpts, { dress: { style: sk === "chop" ? "garage" : "showroom", accent: color } }) : shellOpts;
           // (what the shell is told of its neighbours, and that its name goes over its door)
-          try { b = yield* mkSteps(root, bx, bz, w, d, storeys, shellColor, sideArg, Object.assign({}, tradeDress, { nameOver: !!(isShop && pick.name && !pick.civic), wallAir: CBZ.cityWallAir ? CBZ.cityWallAir(lots, lt, bx, bz, w, d) : undefined })); } catch (e) { b = null; }
+          try { b = yield* mkSteps(root, bx, bz, w, d, storeys, shellColor, sideArg, Object.assign({}, tradeDress, { nameOver: !!(isShop && pick.name && !pick.civic), watched: isShop && !!CBZ.cctvGuards && CBZ.cctvGuards(sk), wallAir: CBZ.cityWallAir ? CBZ.cityWallAir(lots, lt, bx, bz, w, d) : undefined })); } catch (e) { b = null; }
           if (!b) return;
           // the shell's record under the data decided above (which wins, as the
           // object spread used to make it).
@@ -1551,7 +1557,9 @@
                  store for every lot of the trade). A shell too small for the
                  room keeps the plain counter. */
               let roomPlan = null;
-              if (PLANNED_TRADES[sk] && CBZ.shopRoomPlan && CBZ.shopPlans) {
+              // (a hatter's or a bootmaker's goods are not the outfitter's racks: city/trades.js `shelved`)
+              const trade = CBZ.shopTradeOf ? CBZ.shopTradeOf(sk, pick.name) : null;
+              if (PLANNED_TRADES[sk] && !(trade && trade.shelved) && CBZ.shopRoomPlan && CBZ.shopPlans) {
                 b.townShop = true;
                 if (sk === "security") { b.secVariant = secVariant(pick.name); bb.secVariant = b.secVariant; }
                 try { roomPlan = CBZ.shopRoomPlan(b, sk); } catch (e) { roomPlan = null; }
@@ -1770,6 +1778,7 @@
           sharedMaterial: true, driveways: townDriveways,
         });
       } catch (e) { try { console.error("[towngen] street kit", cfg.name, e); } catch (e2) {} kit = null; }
+      if (kit && CBZ.roadJoins) CBZ.roadJoins.late();          // (built long after the highways, on a phone: they meet it now)
     }
     if (!kit && !PLAN) {
       const LITE = CBZ.facadeLite ? CBZ.facadeLite() : false, STEP = LITE ? 5 : 2.5;
@@ -1777,13 +1786,13 @@
       const trackG = [], fringeG = [];
       if (LAY && LAY.ground) { /* its own (cfg.layout.ground: src/frontier/land.js townGround) */ }
       else if (VP) for (const L of VP.lanes) {
-        trackG.push(polyTrackGeo(L.pts, L.half, 0.05, 0x71a));
-        fringeG.push(polyTrackGeo(L.pts, L.half + 1.3, 0.04, 0x71b));
+        trackG.push(polyTrackGeo(L.pts, L.half, SHEET[1], 0x71a));
+        fringeG.push(polyTrackGeo(L.pts, L.half + 1.3, SHEET[0], 0x71b));
       }
       else for (const s of townRoads) {
         const half = Math.min(s.w / 2, 3.75);
-        trackG.push(trackGeo(s, half, 0.05, 0x71a, STEP));
-        fringeG.push(trackGeo(s, half + 1.3, 0.04, 0x71b, STEP));
+        trackG.push(trackGeo(s, half, SHEET[1], 0x71a, STEP));
+        fringeG.push(trackGeo(s, half + 1.3, SHEET[0], 0x71b, STEP));
       }
       mergeAdd(root, fringeG, layerMat(pal.edge != null ? pal.edge : mixHex(DIRT, 0x3d4622, 0.55), 1), { receive: true });
       mergeAdd(root, trackG, layerMat(DIRT, 2), { receive: true });
@@ -1844,10 +1853,10 @@
       // footway, painted as a small park (lawn quarters, gravel paths, a paved
       // round at the landmark) by city/cityground.js; a dirt village keeps a
       // swept plaza sheet.
-      const Y0 = kit ? LOT_Y : 0.06;
+      const Y0 = kit ? LOT_Y : SHEET[2];
       const inW = kit ? sw - SQI : sw - 3, inD = kit ? sd - SQI : sd - 3;
       // (a village's: beaten earth, its edge worn round, not a ruled sheet)
-      if (!kit) mergeAdd(root, [blobGeo(sx, sz, inW / 2 + 1, inD / 2 + 1, 0.06, 0x71c, 22)], layerMat(mixHex(pal.plaza != null ? pal.plaza : SIDEWALK, 0, 0.4), 3), { receive: true });
+      if (!kit) mergeAdd(root, [blobGeo(sx, sz, inW / 2 + 1, inD / 2 + 1, SHEET[2], 0x71c, 22)], layerMat(mixHex(pal.plaza != null ? pal.plaza : SIDEWALK, 0, 0.4), 3), { receive: true });
       reserveRect({ minX: sx - sw / 2, maxX: sx + sw / 2, minZ: sz - sd / 2, maxZ: sz + sd / 2 });
       // central landmark — a stone WELL (cylinder base + low ring) by default,
       // or a flagpole if the recipe asks. Decor with a thin collider.
@@ -1953,7 +1962,7 @@
       const n = (CBZ.facadeLite && CBZ.facadeLite()) ? 10 : 16;
       for (const lt of lots) {
         if (!lt._rec && !lt._yard) continue;
-        yardG.push(blobGeo(lt.cx, lt.cz, lt.w / 2 - 0.3, lt.d / 2 - 0.3, 0.035, 0x71d, n));
+        yardG.push(blobGeo(lt.cx, lt.cz, lt.w / 2 - 0.3, lt.d / 2 - 0.3, SHEET[0], 0x71d, n));
         const dr = lt.door;
         if (!dr) continue;
         if (lt.laneTarget) {
@@ -1964,16 +1973,16 @@
           const ex = lt.laneTarget.x + ux * 0.8, ez = lt.laneTarget.z + uz * 0.8;
           const hw = 0.7, px = -uz * hw, pz = ux * hw;
           yardG.push(flatGeo([
-            sx - px, 0.035, sz - pz,
-            sx + px, 0.035, sz + pz,
-            ex - px, 0.035, ez - pz,
-            ex + px, 0.035, ez + pz,
+            sx - px, SHEET[0], sz - pz,
+            sx + px, SHEET[0], sz + pz,
+            ex - px, SHEET[0], ez - pz,
+            ex + px, SHEET[0], ez + pz,
           ], [0, 1, 2, 1, 3, 2]));
         } else {
           // the lane's worn band starts (ROAD/2 - 3.75) past the plot line
           // (to the track: a village compound knows how far its track is)
           const run = (lt.laneGap != null ? lt.laneGap : Math.max(1, ROAD / 2 - 3.75)) + 1.6, mx = dr.x + dr.nx * (run / 2 - 0.8), mz = dr.z + dr.nz * (run / 2 - 0.8);
-          yardG.push(planeGeo(mx, mz, dr.nx ? run : 1.4, dr.nx ? 1.4 : run, 0.035));
+          yardG.push(planeGeo(mx, mz, dr.nx ? run : 1.4, dr.nx ? 1.4 : run, SHEET[0]));
         }
       }
       if (yardG.length) mergeAdd(root, yardG, layerMat(mixHex(GROUND, 0, 0.4), 1), { receive: true });
@@ -2187,7 +2196,7 @@
     // farm town, not to a finance district's glass towers or a casino strip.
     const FRONTIER = { desert: 1, farmland: 1, forest: 1, village: 1, snow: 1 };
     const frontier = !comp || !comp.flavor || FRONTIER[comp.flavor] === 1;
-    const railN = frontier ? Math.min(8, lots.length) : 0;
+    const railN = frontier && !LAY ? Math.min(8, lots.length) : 0;      // (a drawn town's kerb: src/frontier/kerbside.js)
     if (railN > 0) {
       const railIM = new THREE.InstancedMesh(new THREE.BoxGeometry(3.2, 0.18, 0.18), cmat(WOOD), railN);
       const postIM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.18, 1.1, 0.18), cmat(WOOD), railN * 2);
@@ -2268,9 +2277,9 @@
         const len = vertical ? Math.abs(st.z1 - st.z0) : Math.abs(st.x1 - st.x0);
         if (!(len > 6)) continue;
         const seg = { x: (st.x0 + st.x1) / 2, z: (st.z0 + st.z1) / 2, vertical: vertical, len: len };
-        laneV.push(drape(trackGeo(seg, st.w / 2 + 0.9, 0.04, 0x72b, 2.5)));
-        laneG.push(drape(trackGeo(seg, st.w / 2 - 0.6, 0.05, 0x72a, 2.5)));
-        laneC.push(drape(trackGeo(Object.assign({}, seg, { len: len - 3 }), 0.45, 0.06, 0x72c, 2.0)));
+        laneV.push(drape(trackGeo(seg, st.w / 2 + 0.9, SHEET[0], 0x72b, 2.5)));
+        laneG.push(drape(trackGeo(seg, st.w / 2 - 0.6, SHEET[1], 0x72a, 2.5)));
+        laneC.push(drape(trackGeo(Object.assign({}, seg, { len: len - 3 }), 0.45, SHEET[2], 0x72c, 2.0)));
         // (track: the country's ground lays no gravel bed along it; that bed
         // was the pale slab the lane read as from the air)
         if (cfg.pushCityRoads !== false && A && A.roads) {
@@ -2289,7 +2298,7 @@
         const n = dr.lt.door, tx = -n.nz, tz = n.nx;
         const reach = dr.lt.onRoad ? (TP.VERGE + 1.4) : (TP.VERGE + 1.0), len = reach + dr.front + (dr.garage ? 0.5 : 2.5);
         const mx = n.x + tx * dr.at + n.nx * (reach - len / 2), mz = n.z + tz * dr.at + n.nz * (reach - len / 2);
-        driveG.push(drape(planeGeo(mx, mz, n.nx ? len : dr.half * 2, n.nx ? dr.half * 2 : len, 0.045)));
+        driveG.push(drape(planeGeo(mx, mz, n.nx ? len : dr.half * 2, n.nx ? dr.half * 2 : len, SHEET[0])));
       }
       // (a drive is gravel laid on the earth: a shade lighter than the lane)
       if (driveG.length) mergeAdd(root, driveG, layerMat(DESERT ? 0x3d3528 : 0x322e28, 1), { receive: true });

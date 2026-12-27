@@ -300,7 +300,7 @@
           [cx - ux * hl + vx * b[0], cz - uz * hl + vz * b[0], b[1]],
         ];
         for (const i of [0, 2, 1, 0, 3, 2]) {
-          trailPos.push(P[i][0], 0.05, P[i][1]);
+          trailPos.push(P[i][0], 0.03, P[i][1]);
           trailCol.push(P[i][2].r, P[i][2].g, P[i][2].b);
         }
       }

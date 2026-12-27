@@ -129,7 +129,7 @@
     [7, 3, "eyewear",    "S", HS, { st: 6, safe: true }],
     // the south side of Main Street
     [0, 4, "apts",       "N", WE, { st: 4 }],
-    [1, 4, "apts",       "N", WE, { st: 5 }],
+    [1, 4, "hotel",      "N", WE, { st: 7 }],          // the Halcyon (city/venue_hotel.js)
     [2, 4, "postoffice", "N", MT, { st: 3 }],
     [3, 4, "dmv",        "N", MT, { st: 3 }],
     [4, 4, "realtor",    "N", HS, { st: 3 }],

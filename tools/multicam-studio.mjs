@@ -14,12 +14,18 @@
 
    Options:
      --target vehicles|homes|all|spec   What to shoot (default: all)
+     --game city|frontier|both          Whose homes (default: both, one after
+                                        the other). What to photograph is the
+                                        game's own list, CBZ.homePhoto.wanted()
+                                        (src/city/homephoto.js), filed by place:
+                                        homes/city-<x>-<z>.jpg, homes/front-...
      --spec path/to/cameras.json        Arbitrary multi-camera batch spec
      --angles front34[,side,rear34,top] Angle(s) to render (default: front34)
                                         Multiple angles render ONE composite
                                         tiled split-screen frame via WebGL
                                         setViewport + setScissor!
-     --size WxH                         Output/tile dimensions (default: 320x200)
+     --size WxH                         Output/tile dimensions (default: 320x200,
+                                        homes 480x300: they hang in a window)
      --out dir                          Output directory (default: assets/catalog)
      --contact-sheet                    Also write contact-sheet-*.png grids
      --seed N                           World seed (default: 90210)
@@ -49,7 +55,8 @@
    Examples:
      node tools/multicam-studio.mjs --target all --contact-sheet
      node tools/multicam-studio.mjs --target vehicles --angles front34,side,rear34,top --size 320x200 --out /tmp/car-quads
-     node tools/multicam-studio.mjs --target homes --size 320x200 --out assets/catalog --contact-sheet
+     node tools/multicam-studio.mjs --target homes            every listed home of both games
+     node tools/multicam-studio.mjs --target homes --game frontier --contact-sheet
      node tools/multicam-studio.mjs --target spec --spec my-cams.json --out /tmp/spec-shots
 ============================================================ */
 
@@ -108,6 +115,9 @@ const ANGLES = getOpt("--angles", "front34")
 if (!ANGLES.length) ANGLES.push("front34");
 
 const SIZE = parseSize(getOpt("--size", "320x200"), 320, 200);
+const HOME_SIZE = parseSize(getOpt("--size", "480x300"), 480, 300);
+const GAMES = { city: ["city"], frontier: ["frontier"] }[getOpt("--game", "both").toLowerCase()] || ["city", "frontier"];
+const PREFIX = { city: "city-", frontier: "front-" };        // homephoto.js key()
 const OUT_RAW = getOpt("--out", "assets/catalog");
 const OUT_DIR = path.isAbsolute(OUT_RAW) ? OUT_RAW : path.resolve(ROOT, OUT_RAW);
 const WANT_SHEET = hasFlag("--contact-sheet");
@@ -319,7 +329,7 @@ async function launchChrome(useSwiftShader) {
 }
 
 // ---------- In-Page Multi-Camera Studio Rig (injected once after Gang City boots) ----------
-const IN_PAGE_STUDIO = String.raw`(function () {
+export const IN_PAGE_STUDIO = String.raw`(function () {
   if (window.__multicam) return "ready";
   const CBZ = window.CBZ;
   const THREE = window.THREE;
@@ -1045,35 +1055,18 @@ const IN_PAGE_STUDIO = String.raw`(function () {
     }
   };
 
-  // Collect union of all unique Zillow listings across all tabs so every visible card has a real photo
+  // What this game wants photographed, by the name each picture is filed under
   M.getZillowCatalog = function () {
-    if (!CBZ.phoneApps || !CBZ.phoneApps.zillowList) return [];
-    const tabs = ["all", "hangars", "land", "homes", "biz"];
-    const seen = Object.create(null);
-    const list = [];
-    for (let t = 0; t < tabs.length; t++) {
-      const arr = CBZ.phoneApps.zillowList(tabs[t]) || [];
-      for (let i = 0; i < arr.length; i++) {
-        const it = arr[i];
-        if (!it || seen[it.id]) continue;
-        seen[it.id] = true;
-        list.push({
-          id: it.id,
-          slug: catalogSlug(it.id),
-          source: it.source,
-          name: it.name,
-          badge: it.badge,
-          category: it.category,
-          price: it.price | 0,
-          x: it.x || 0,
-          z: it.z || 0,
-          cleared: !!it.cleared,
-          storeys: it.storeys || 1,
-          propId: it.prop ? it.prop.id : null,
-        });
-      }
+    const list = CBZ.homePhoto && CBZ.homePhoto.wanted ? CBZ.homePhoto.wanted() : [], seen = Object.create(null), out = [];
+    for (const w of list) {
+      if (seen[w.key]) continue;
+      seen[w.key] = true;
+      out.push({ id: w.id, slug: w.key, name: w.address ? w.name + ", " + w.address : w.name, badge: w.badge,
+        category: w.badge === "BIZ" ? "biz" : w.badge === "LAND" ? "land" : w.badge === "HOME" ? "homes" : "storage",
+        source: w.id.startsWith("st:") ? "storage" : w.id.startsWith("spire:") ? "spire" : "zillow",
+        x: w.x || 0, z: w.z || 0, propId: w.id.startsWith("st:") ? w.id.slice(3) : null });
     }
-    return list;
+    return out;
   };
 
   function floorYAt(x, z) {
@@ -1224,14 +1217,11 @@ const IN_PAGE_STUDIO = String.raw`(function () {
     }
   }
 
-  // Find live item object from phoneApps by id
-  function findLiveZillowItem(id) {
-    const tabs = ["all", "hangars", "land", "homes", "biz"];
-    for (let t = 0; t < tabs.length; t++) {
-      const arr = CBZ.phoneApps.zillowList(tabs[t]) || [];
-      for (let i = 0; i < arr.length; i++) if (arr[i] && arr[i].id === id) return arr[i];
-    }
-    return null;
+  // the lot behind a listing's id ("zl:<registry id>")
+  function lotOf(id) {
+    const Z = CBZ.cityZillow; if (!Z || !id.startsWith("zl:")) return null;
+    const rec = (Z.listings() || []).find(function (r) { return "zl:" + r.id === id; });
+    return rec ? rec.lot : null;
   }
 
   // Shoot a single Zillow listing (house, tower, storefront, land parcel, garage, hangar, Spire deck)
@@ -1242,15 +1232,15 @@ const IN_PAGE_STUDIO = String.raw`(function () {
     const h = opts.height || 200;
     const quality = opts.quality != null ? opts.quality : 0.84;
 
-    const live = findLiveZillowItem(meta.id);
-    let cx = live ? live.x : meta.x;
-    let cz = live ? live.z : meta.z;
+    const lotNow = lotOf(meta.id);
+    let cx = meta.x;
+    let cz = meta.z;
     await streamAndFocusAt(cx, cz, meta.source === "storage" ? meta.propId : null);
 
     // Re-read coordinates after streaming/resolution (storage units & metro houses resolve exact sites!)
     let bw = 20, bd = 20, bh = 10, gy = floorYAt(cx, cz);
     let nx = 0, nz = 1;
-    let isLand = meta.badge === "LAND" || meta.cleared;
+    let isLand = meta.badge === "LAND";
     let isHangar = meta.badge === "HANGAR";
     let isSpireDeck = meta.source === "spire";
     let targetY = gy + 4;
@@ -1308,15 +1298,15 @@ const IN_PAGE_STUDIO = String.raw`(function () {
           targetY = gy + bh * 0.45;
         }
       }
-    } else if (live && live.rec && live.rec.lot) {
-      const lot = live.rec.lot;
+    } else if (lotNow) {
+      const lot = lotNow;
       const b = lot.building || {};
       cx = b.ox != null ? b.ox : (lot.cx != null ? lot.cx : cx);
       cz = b.oz != null ? b.oz : (lot.cz != null ? lot.cz : cz);
       gy = floorYAt(cx, cz);
       bw = b.w || lot.w || 20;
       bd = b.d || lot.d || 20;
-      bh = b.h || (isLand ? 2 : Math.max(4.5, (b.storeys || live.storeys || 2) * 3.6));
+      bh = b.h || (isLand ? 2 : Math.max(4.5, (b.storeys || 2) * 3.6));
       if (!isLand && b.group) {
         try {
           const gb = new THREE.Box3().setFromObject(b.group);
@@ -1374,6 +1364,24 @@ const IN_PAGE_STUDIO = String.raw`(function () {
         : [relDeg, relDeg + 15, relDeg - 15];
       const distScales = [1.0, 0.82, 1.18];
       let chosen = null;
+
+      /* A HOUSE FILLS ITS PICTURE. homephoto.js says where the photographer
+         stands for a house (from the street, a third of the way round, just
+         above head height, the whole place in frame); he walks round it until
+         nothing stands between, and only then goes up. */
+      if (!isLand && !isSpireDeck && lotNow && angName === "front34" && CBZ.homePhoto) {
+        for (const rise of [null, 0.3, 0.5, 0.8]) {
+          for (const turn of [0.6, -0.6, 0.35, -0.35, 0.9, -0.9, 0.08]) {
+            const V = CBZ.homePhoto.view(lotNow, w / h, rise == null ? { turn: turn } : { turn: turn, rise: rise });
+            if (V.cam[1] < floorYAt(V.cam[0], V.cam[2]) + 1.2) continue;
+            const c = V.cam, l = V.look;
+            // the middle and both ends of the front: a tree across half a house is not a clear view
+            const rx = (c[2] - l[2]) / V.dist, rz = -(c[0] - l[0]) / V.dist, half = Math.min(V.box.w, V.box.d) * 0.36;
+            if (![0, -half, half].every(function (o) { return sightlineClear(c[0], c[1], c[2], l[0] + rx * o, l[1], l[2] + rz * o, ownBox); })) continue;
+            return { id: angName, label: preset.label, cam: c, target: l, fov: V.fov, near: 0.3, far: Math.max(2500, V.dist * 6) };
+          }
+        }
+      }
 
       if (!isLand && !isSpireDeck && angName !== "top") {
         outer:
@@ -1608,7 +1616,7 @@ async function loadExistingManifest(manifestPath) {
 }
 
 // ---------- Boot Gang City ONCE ----------
-async function bootCityOnce(baseUrl) {
+async function bootCityOnce(baseUrl, frontier) {
   const tryModes = GPU_MODE === "swiftshader"
     ? [true]
     : GPU_MODE === "hw"
@@ -1622,7 +1630,7 @@ async function bootCityOnce(baseUrl) {
       log(`launching headless Chrome (${useSwiftShader ? "SwiftShader" : "hardware GPU"})`);
       ch = await launchChrome(useSwiftShader);
       const sep = baseUrl.includes("?") ? "&" : "?";
-      const url = baseUrl + sep + "mode=city&seed=" + encodeURIComponent(SEED);
+      const url = baseUrl + sep + "mode=city&seed=" + encodeURIComponent(SEED) + (frontier ? "&frontier=1" : "");
       log(`navigating to ${url}`);
       await ch.send("Page.navigate", { url }, ch.sessionId);
 
@@ -1733,7 +1741,7 @@ export async function main() {
     spec: Object.assign({}, prevManifest.spec || {}),
   };
 
-  chrome = await bootCityOnce(baseUrl);
+  chrome = await bootCityOnce(baseUrl, TARGET === "homes" && GAMES[0] === "frontier");
 
   const summary = { cars: 0, homes: 0, spec: 0, sheets: [], bytes: 0 };
 
@@ -1833,6 +1841,9 @@ export async function main() {
   if (TARGET === "homes" || TARGET === "all") {
     const homesDir = path.join(OUT_DIR, "homes");
     await fsp.mkdir(homesDir, { recursive: true });
+    for (let gi = 0; gi < GAMES.length; gi++) {
+    const game = GAMES[gi];
+    if (gi) { chrome.close(); chrome = await bootCityOnce(baseUrl, game === "frontier"); }
     await chrome.evaluate(`__multicam.prepareWorldForHomes(${DAY_PHASE})`);
 
     let catalog = await chrome.evaluate("__multicam.getZillowCatalog()");
@@ -1843,9 +1854,14 @@ export async function main() {
     }
     if (LIMIT > 0) catalog = catalog.slice(0, LIMIT);
 
-    log(`shooting ${catalog.length} Zillow properties (${SIZE.w}x${SIZE.h}, angles=${ANGLES.join(",")})...`);
+    log(`${game}: shooting ${catalog.length} properties (${HOME_SIZE.w}x${HOME_SIZE.h}, angles=${ANGLES.join(",")})...`);
     const sheetEntries = [];
     const fallbackBufs = Object.create(null);
+    // a full run is the whole truth about this game: its earlier entries are not carried over
+    if (!ONLY_FILTER && !LIMIT && catalog.length) {
+      const other = PREFIX[game === "city" ? "frontier" : "city"];
+      manifest.homes = Object.fromEntries(Object.entries(manifest.homes).filter(([k]) => k.startsWith(other)));
+    }
 
     try {
       for (let i = 0; i < catalog.length; i++) {
@@ -1853,8 +1869,8 @@ export async function main() {
         const r = await chrome.evaluate(
           `__multicam.shootHome(${JSON.stringify(it)}, ${JSON.stringify({
             angles: ANGLES,
-            width: SIZE.w,
-            height: SIZE.h,
+            width: HOME_SIZE.w,
+            height: HOME_SIZE.h,
             quality: QUALITY,
           })})`,
           90000
@@ -1866,7 +1882,7 @@ export async function main() {
         const filePath = path.join(homesDir, `${it.slug}.jpg`);
         const bytes = await saveDataUrl(r.dataUrl, filePath);
         const rel = relFromRoot(filePath);
-        manifest.homes[it.id] = rel;
+        manifest.homes[it.slug] = rel;
         summary.homes++;
         summary.bytes += bytes;
 
@@ -1880,7 +1896,7 @@ export async function main() {
         if (!fallbackBufs[catFb]) fallbackBufs[catFb] = r.dataUrl;
 
         if (WANT_SHEET) {
-          sheetEntries.push({ id: it.id, name: it.name, sub: `${it.badge} · $${it.price.toLocaleString()}`, url: "/" + rel });
+          sheetEntries.push({ id: it.slug, name: it.name, sub: it.badge, url: "/" + rel });
         }
         if ((i + 1) % 10 === 0 || i + 1 === catalog.length) {
           log(`  homes ${i + 1}/${catalog.length} (${it.name}, ${(bytes / 1024).toFixed(1)} KB)`);
@@ -1890,8 +1906,8 @@ export async function main() {
       await chrome.evaluate("__multicam.restoreWorldAfterHomes(); true").catch(() => {});
     }
 
-    // Write physical fallback JPEGs (fallback-home.jpg, fallback-biz.jpg, fallback-land.jpg, fallback-hangar.jpg, etc.)
-    for (const [fbName, dataUrl] of Object.entries(fallbackBufs)) {
+    // Write physical fallback JPEGs (fallback-home.jpg, fallback-biz.jpg, fallback-land.jpg, fallback-hangar.jpg, etc.), Gang City's
+    if (game === "city") for (const [fbName, dataUrl] of Object.entries(fallbackBufs)) {
       const fbPath = path.join(homesDir, `${fbName}.jpg`);
       await saveDataUrl(dataUrl, fbPath);
       manifest.homeFallbacks[fbName] = relFromRoot(fbPath);
@@ -1901,18 +1917,22 @@ export async function main() {
     await fsp.writeFile(manifestPath, JSON.stringify(manifest, null, 2) + "\n", "utf8");
 
     if (WANT_SHEET && sheetEntries.length) {
-      log(`composing contact-sheet-homes.png (${sheetEntries.length} tiles)...`);
+      log(`composing contact-sheet-homes-${game}.png (${sheetEntries.length} tiles)...`);
       const sh = await chrome.evaluate(
-        `__multicam.buildContactSheet(${JSON.stringify(`Zillow Catalog (${sheetEntries.length} properties · seed ${SEED})`)}, ${JSON.stringify(sheetEntries)}, ${JSON.stringify({ aspect: SIZE.h / SIZE.w })})`,
+        `__multicam.buildContactSheet(${JSON.stringify(`Homes, ${game} (${sheetEntries.length} properties · seed ${SEED})`)}, ${JSON.stringify(sheetEntries)}, ${JSON.stringify({ aspect: HOME_SIZE.h / HOME_SIZE.w })})`,
         240000
       );
       if (sh && sh.dataUrl) {
-        const sheetPath = path.join(OUT_DIR, "contact-sheet-homes.png");
+        const sheetPath = path.join(OUT_DIR, `contact-sheet-homes-${game}.png`);
         await saveDataUrl(sh.dataUrl, sheetPath);
         summary.sheets.push(relFromRoot(sheetPath));
         log(`wrote ${relFromRoot(sheetPath)} (${sh.width}x${sh.height})`);
       }
     }
+    }
+    const listed = new Set(Object.values(manifest.homes).map((f) => path.basename(f)));
+    const stale = (await fsp.readdir(homesDir)).filter((f) => f.endsWith(".jpg") && !f.startsWith("fallback-") && !listed.has(f));
+    if (stale.length) log(`${stale.length} pictures in ${relFromRoot(homesDir)} are of nothing listed any more: ${stale.slice(0, 4).join(", ")}${stale.length > 4 ? ", ..." : ""}`);
   }
 
   // ==================================================================

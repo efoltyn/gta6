@@ -1,0 +1,39 @@
+/* lab kit "venue": one of city/venues.js's places on the lab floor, its
+   ground floor fitted out.
+
+   lab.html?kit=venue&kind=cinema[&w=26&d=19&storeys=1&door=1&floors=0,1&shell=0]
+     floors  which storeys are fitted out (default 0)
+     shell   0 hides the shell, so the rooms are seen from outside
+     cut     metres: nothing above this height is drawn (a look down into it) */
+CBZ.lab.kit("venue", {
+  about: "a venue (cinema, hotel, church, ...) with its rooms; probe counts its draws and triangles",
+  uses: ["street"],
+  files: ["src/city/facade_openings.js", "src/city/buildings.js", "src/city/facade_kit.js", "src/city/furniture.js", "src/city/fitout.js",
+    "src/city/civic_rooms.js", "src/city/civic_upper.js", "src/city/downtown_rooms.js", "src/city/venues.js", "src/city/venue_*.js"],
+  params: { kind: "cinema" },
+  duration: 0.3,
+  setup: function (W, P) {
+    const THREE = window.THREE, V = CBZ.cityVenues, D = V.kinds[P.kind];
+    if (!D) throw new Error("no venue '" + P.kind + "'; known: " + Object.keys(V.kinds).join(", "));
+    const root = new THREE.Group(); root.name = "venue"; CBZ.scene.add(root);
+    const lots = [], env = { root: root, city: { shopLots: [], lots: lots }, lots: lots, district: "island" };
+    const it = V.raise(env, { kind: P.kind, x: 0, z: 0, w: +P.w || 0, d: +P.d || 0, storeys: +P.storeys || 0, side: P.door != null ? +P.door : 1, reach: P.reach != null ? +P.reach : null });
+    let r = it.next(); while (!r.done) r = it.next();
+    W._venue = r.value; W._root = root;
+    if (CBZ.cityFlushPools) CBZ.cityFlushPools();
+    W._rooms = [];
+    const b = r.value && r.value.b;
+    if (b && CBZ.fitoutBuildNow) for (const k of String(P.floors || "0").split(",")) { const l = CBZ.fitoutBuildNow(b, +k); if (l && l.group) W._rooms.push(l.group); }
+    if (P.shell === "0" && b && b.group) for (const o of b.group.children) if (W._rooms.indexOf(o) < 0) o.visible = false;
+    if (+P.cut) { const pl = [new THREE.Plane(new THREE.Vector3(0, -1, 0), +P.cut)]; root.traverse(function (o) { if (o.isMesh) o.material = [].concat(o.material).map(function (m) { const c = m.clone(); c.clippingPlanes = pl; return c; })[0]; }); if (CBZ.renderer) CBZ.renderer.localClippingEnabled = true; }
+  },
+  frame: function (W) { return [W._root]; },
+  probe: function (W) {
+    let draws = 0, tris = 0;
+    W._root.traverse(function (o) { if (o.isMesh && o.geometry && o.geometry.attributes.position) { draws++; const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); } });
+    const v = W._venue, b = v && v.b;
+    const plan = v && v.lot.building._civicRoom;
+    return { ok: !!v, summary: (v ? v.lot.building.name : "nothing raised") + ": " + draws + " draws, " + Math.round(tris) + " tris, rooms " + W._rooms.length + (plan ? "" : ", NO PLAN") + (b && b.colliders ? ", " + b.colliders.length + " colliders" : ""),
+      data: { draws: draws, tris: Math.round(tris), h: b && b.h, vendor: v && v.lot.building.vendorSpot } };
+  },
+});

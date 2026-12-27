@@ -697,6 +697,7 @@
     const cols = [];
     const pieces = [];     // {tag, x, z, w, d} footprint ledger for planners
     const people = [];     // bodies this floor puts in its furniture (see B.person)
+    const extra = [];
     const screens = [];    // the glass of the televisions (B.tv), added at finish
     const ox = b.ox || 0, oz = b.oz || 0;
     // THE FLOOR'S GROUP exists from the first box, not from finish(): a LOOSE
@@ -1268,7 +1269,10 @@
     const B = {
       site: site, b: b, floor: floor, lot: site.lot, k: floor.k, y0: y0, fy: fy, ceil: ceil, FH: FH,
       ox: ox, oz: oz, rect: floor.rect, info: floor.info || {},
-      box: box, beam: beam, plane: plane, wall: wall, skin: skin, light: light, lamp: lamp, furn: furn, solid: solid, loose: loose,
+      box: box, beam: beam, plane: plane, wall: wall, skin: skin,
+      // a mesh the caller made (a venue's painted boards), freed with the floor; a screen of any size (S.big: metres it is watched from)
+      own: function (m) { if (m) { FG.add(m); extra.push(m); } return m; },
+      screen: function (S) { screens.push(S); }, light: light, lamp: lamp, furn: furn, solid: solid, loose: loose,
       unitDoor: function (rec) {
         const D = CBZ.cityUnitDoors;
         if (!D || !D.add || !rec) return null;
@@ -1470,7 +1474,7 @@
       if (screens.length && CBZ.tv) {
         for (let i = 0; i < screens.length; i++) {
           const S = screens[i];
-          const m = CBZ.tv.screen(S.w, S.h, { kind: site.b && site.b.kind || "", ch: S.ch });
+          const m = CBZ.tv.screen(S.w, S.h, { kind: site.b && site.b.kind || "", ch: S.ch, big: S.big });
           if (!m) break;
           m.position.set(S.x, S.y, S.z);
           m.rotation.y = S.yaw;
@@ -1493,6 +1497,7 @@
       }
       // the loose pieces' colliders went live when they were placed: the
       // floor's ledger carries them so freeFloor takes them too
+      for (let i = 0; i < extra.length; i++) meshes.push(extra[i]);
       const out = { group: g, meshes: meshes, cols: looseCols.length ? cols.concat(looseCols) : cols, owner: OWNER,
         unitDoors: unitDoors, lights: lights.length, pieces: pieces.length, live: true, people: people.length };
       if (CBZ.losWalls && cols.length) CBZ.losWalls(out, cols);          // (whoever is in the next room is behind a wall: core/losgrid.js)

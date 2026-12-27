@@ -444,13 +444,13 @@
                    { name: N + " SAVINGS", storeys: 2, color: 0xb0a07c, shopKind: "bank", opts: { retail: true, facade: "office" }, lotKind: "shop" }],
     }[T.reason] || base.prefabs.civic;
     const commercial = OWN ? OWN.commercial : {
-      crossroads: [{ name: "VALLEY GROCER", storeys: 1, color: 0xae8a55, shopKind: "food", opts: R, lotKind: "shop", w: 2 },
+      crossroads: [{ name: "VALLEY GROCER", storeys: 1, color: 0xae8a55, shopKind: "store", opts: R, lotKind: "shop", w: 2 },
                    { name: "FEED & SEED", storeys: 1, color: 0x9c7b4e, shopKind: "hardware", opts: R, lotKind: "shop", w: 2 },
                    { name: "DRY GOODS", storeys: 1, color: 0x8a7a4a, shopKind: "clothing", opts: R, lotKind: "shop", w: 1 }],
       elevator:   [{ name: "IMPLEMENT DEALER", storeys: 1, color: 0x9c7b4e, shopKind: "hardware", opts: R, lotKind: "shop", w: 2 },
                    { name: "DEPOT CAFE", storeys: 1, color: 0xc06a3a, shopKind: "food", opts: R, lotKind: "shop", w: 1 },
                    { name: "MERCANTILE", storeys: 1, color: 0x8a7a4a, shopKind: "clothing", opts: R, lotKind: "shop", w: 1 }],
-      river:      [{ name: "MILL STORE", storeys: 1, color: 0xae8a55, shopKind: "food", opts: R, lotKind: "shop", w: 2 },
+      river:      [{ name: "MILL STORE", storeys: 1, color: 0xae8a55, shopKind: "store", opts: R, lotKind: "shop", w: 2 },
                    { name: "BAIT & TACKLE", storeys: 1, color: 0x7f8a6a, shopKind: "hardware", opts: R, lotKind: "shop", w: 1 },
                    { name: "PAWN & LOAN", storeys: 1, color: 0x8a7a4a, shopKind: "pawn", opts: R, lotKind: "shop", w: 1 }],
     }[T.reason] || base.prefabs.commercial;
@@ -535,6 +535,7 @@
     };
     const L = U1 - U0, um = (U0 + U1) / 2;
     box(geo.ballast, um, 0.12, V, L, 0.24, 3.4);
+    if (CBZ.platforms) { const a = F.w(U0, V - 1.7), b = F.w(U1, V + 1.7); CBZ.platforms.push({ minX: Math.min(a.x, b.x), maxX: Math.max(a.x, b.x), minZ: Math.min(a.z, b.z), maxZ: Math.max(a.z, b.z), top: 0.24 }); }   // (the bed is walked on, not in)
     for (let u = U0 + 0.4; u < U1; u += 0.65) box(geo.tie, u, 0.28, V, 0.24, 0.1, 2.5);
     for (const s of [-0.72, 0.72]) box(geo.rail, um, 0.4, V + s, L, 0.14, 0.08);
     // the hoppers: five three-bay covered hoppers (city/railstock.js: slab

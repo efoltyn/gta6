@@ -169,6 +169,18 @@
       return { b, lot };
     }
 
+    // a cinema, a church, a market with its car park (city/venues.js)
+    function venue(h) {
+      const V = CBZ.cityVenues, o = h.opt || {}, P = o.park;
+      addPlaced(cx + h.x, cz + h.z, h.w, h.d);
+      if (h.apron) addPlaced(cx + h.apron.x, cz + h.apron.z, h.apron.w, h.apron.d);
+      return V.raise({ root: root, city: city, lots: lots, district: "island" }, Object.assign({}, o, {
+        kind: h.venue, x: cx + h.x, z: cz + h.z, w: h.w, d: h.d, storeys: h.s, side: h.side, cars: carSpots,
+        park: P ? { x0: cx + P.x0, x1: cx + P.x1, z0: cz + P.z0, z1: cz + P.z1 } : null,
+        drives: (h.drive || []).map(function (q) { const S = streetNamed(q[0]), k = S.v ? cx : cz, e = S.v ? cz : cx, a = k + S.at + q[1] * HWR, b = k + S.at + q[1] * (HWR + (S.walk || WALK)); return { v: S.v, a0: Math.min(a, b), a1: Math.max(a, b), b0: e + q[2], b1: e + q[3] }; }),
+      }));
+    }
+
     // ---- island and the bridge from the original city's east-wall gate ----
     // The world owns one coast-to-horizon ocean mesh. The old island-local flat
     // disk sat above its waves and produced a visibly different second kind of
@@ -340,7 +352,7 @@
     function deckPlane(d, hex, fallbackColor, y, step, kind) {
       const z0 = cz - d / 2, z1 = cz + d / 2;
       const g = new THREE.BufferGeometry();
-      const uvScale = kind === "foot" ? 6 : 4;
+      const uvScale = kind === "foot" ? 6 : 4, vS = kind === "foot" ? 1.5 : 4;
       let mtl = null;
       const P = [], U = [], Ln = [], Cc = [];
       const road = kind === "road" && _kit && _kit.sharedAsphalt;
@@ -353,13 +365,13 @@
         for (const bd of bands) {
           const za = bd[0], zb = bd[1];
           P.push(xa, ya, za, xa, ya, zb, xb, yb, zb, xa, ya, za, xb, yb, zb, xb, yb, za);
-          U.push(xa / uvScale, za / uvScale, xa / uvScale, zb / uvScale, xb / uvScale, zb / uvScale,
-            xa / uvScale, za / uvScale, xb / uvScale, zb / uvScale, xb / uvScale, za / uvScale);
+          U.push(xa / uvScale, za / vS, xa / uvScale, zb / vS, xb / uvScale, zb / vS,
+            xa / uvScale, za / vS, xb / uvScale, zb / vS, xb / uvScale, za / vS);
           if (road) {
             const hw = d / 2, la = Math.abs(bd[2]) > 0 ? 0 : hw, lb = Math.abs(bd[3]) > 0 ? 0 : hw;
-            // lane attr: (x, y, 1) where y is metres to the kerb at this vertex
+            // lane attr: (u, metres to the kerb, -1: the deck runs along x)
             const oa = bd[2], ob = bd[3];
-            Ln.push(oa, la, 1, ob, lb, 1, ob, lb, 1, oa, la, 1, ob, lb, 1, oa, la, 1);
+            Ln.push(oa, la, -1, ob, lb, -1, ob, lb, -1, oa, la, -1, ob, lb, -1, oa, la, -1);
           }
           for (let k = 0; k < 6; k++) Cc.push(1, 1, 1);
         }
@@ -569,49 +581,54 @@
       // on North Street, beside the Mercy causeway's landing
       { x: 72, z: -80 + SB + 7, w: 14, d: 14, s: 7, c: 0x5e7d86, name: "NORTHEAST TOWER", side: 0 },
     ];
+    // (venue: a place of its own out of city/venue_*.js on that row's lot; the
+    // rows keep their count and order, their numbers are the houses' ids.
+    // apron: paved ground it needs clear; drive: where its cars cross the
+    // footway, [street, side of it, from, to])
     const PLAN_HOUSES = [
       // north-west block: Bridge Street frontage, Annex Street side
       { x: -80.6, z: -SBH - 7, w: 18, d: 14, s: 4, side: 1 },
       { x: -58.4, z: -SBH - 7, w: 20, d: 14, s: 3, side: 1 },
-      { x: -42 - SB - 7, z: -45, w: 14, d: 16, s: 3, side: 3 },
+      { x: -68, z: -44, w: 36, d: 20, s: 1, side: 2, venue: "bowling", apron: { x: -88, z: -44, w: 4.2, d: 20 } },
       // south-west block: Bridge Street frontage, Quay Road side (the
       // service station holds its South Street frontage)
       { x: -80.6, z: SBH + 7, w: 18, d: 14, s: 3, side: 0 },
-      { x: -57.9, z: SBH + 7, w: 16, d: 14, s: 2, side: 0 },
+      { x: -57.9, z: SBH + 7, w: 16, d: 14, s: 3, side: 0, venue: "laundry" },
       { x: -96 + SB + 7, z: 40, w: 14, d: 18, s: 3, side: 2 },
       // North Street row, between the towers' block and the street
       { x: -25.1, z: -80 + SB + 7, w: 18, d: 14, s: 4, side: 0 },
       { x: -2, z: -80 + SB + 7, w: 16, d: 14, s: 3, side: 0 },
       { x: 21, z: -80 + SB + 7, w: 18, d: 14, s: 4, side: 0 },
-      { x: 43, z: -80 + SB + 7, w: 16, d: 14, s: 3, side: 0 },
+      { x: 47, z: -80 + SB + 7.5, w: 26, d: 15, s: 1, side: 0, venue: "brewery", opt: { silo: -1 }, apron: { x: 62.2, z: -66.6, w: 3.4, d: 3.4 } },
       // the towers' block, east of the showroom
       { x: 64, z: -SBH - 7, w: 18, d: 14, s: 4, side: 1 },
       // south-middle block: Bridge Street frontage, the square behind,
       // one on South Street
-      { x: -25.1, z: SBH + 7, w: 18, d: 14, s: 4, side: 0 },
-      { x: -3, z: SBH + 7, w: 18, d: 14, s: 3, side: 0 },
+      { x: -22, z: SBH + 9.5, w: 24, d: 19, s: 1, side: 0, venue: "cinema" },
+      { x: -1, z: SBH + 7, w: 14, d: 14, s: 3, side: 0 },
       { x: 16.1, z: SBH + 7, w: 14, d: 14, s: 3, side: 0 },
       { x: -10, z: 80 - SB - 7, w: 16, d: 14, s: 3, side: 1 },
       // south-east block
       { x: 47, z: SBH + 7, w: 18, d: 14, s: 3, side: 0 },
-      { x: 62, z: 80 - SB - 7, w: 18, d: 14, s: 3, side: 1 },
-      // the waterfront: two houses between Quay Road and the promenade lawn
-      { x: -96 - SB - 7, z: -58, w: 14, d: 18, s: 2, side: 3 },
-      { x: -96 - SB - 7, z: 58, w: 14, d: 18, s: 2, side: 3 },
+      { x: 92 - SB - 7, z: 80 - SB - 7, w: 14, d: 14, s: 3, side: 1 },
+      // the waterfront, between Quay Road and the promenade lawn
+      { x: -113.5, z: -58, w: 17, d: 30, s: 1, side: 3, venue: "museum" },
+      { x: -110, z: 58, w: 16, d: 28, s: 1, side: 3, venue: "palmhouse" },
       // the rest of the street fronts: North Street beside the north-west
       // tower, Quay Road below the service station's corner, the backs of
       // the North Street row on Tower Lane, both sides of Mill Lane, South
       // Street, East Street
       { x: -62, z: -80 + SB + 7, w: 18, d: 14, s: 3, side: 0 },
-      { x: -96 + SB + 7, z: 64, w: 14, d: 18, s: 2, side: 2 },
+      { x: -96 + SB + 7, z: 62.5, w: 14, d: 23, s: 1, side: 1, venue: "carwash", drive: [["South Street", -1, -81.6, -76.8], ["Quay Road", 1, 51.3, 57.4]] },
       { x: -20, z: -40 - SB - 6, w: 14, d: 12, s: 2, side: 1 },
       { x: 50, z: -40 - SB - 6, w: 14, d: 12, s: 2, side: 1 },
-      { x: 30 - SB - 7, z: 40, w: 14, d: 16, s: 3, side: 3 },
-      { x: 12, z: 80 - SB - 7, w: 16, d: 14, s: 2, side: 1 },
+      { x: 30 - SB - 7, z: 34, w: 14, d: 16, s: 3, side: 3 },
+      { x: 12, z: 58.8, w: 15, d: 28, s: 1, side: 1, venue: "church" },
       { x: -29, z: 80 - SB - 7, w: 12, d: 14, s: 3, side: 1 },
-      { x: 30 + SB + 7, z: 42, w: 14, d: 16, s: 3, side: 2 },
+      { x: 54, z: 36, w: 32, d: 20, s: 1, side: 1, venue: "market", opt: { park: { x0: 38, x1: 70, z0: 47, z1: 74 } }, apron: { x: 54, z: 60, w: 32, d: 28 }, drive: [["South Street", -1, 38, 43.2], ["South Street", -1, 64.8, 70]] },
       { x: 92 - SB - 7, z: 45, w: 14, d: 16, s: 4, side: 3 },
     ];
+    const DRIVES = PLAN_HOUSES.reduce(function (L, h) { return h.drive ? L.concat(h.drive) : L; }, []);
     const SHOWROOM_AT = { x: 40, z: -SBH - 6.5, side: 1 };         // on Bridge Street, beside the twin towers
     const GAS_AT = { x: -60, z: 80 - SB - 13, rot: Math.PI };      // its forecourt on South Street
     // the square behind the south-middle block's Bridge Street row
@@ -643,7 +660,10 @@
       };
       for (const t of PLAN_TOWERS) put(cx + t.x, cz + t.z, t.w, t.d, t.s, t.c, null, t.side);
       put(cx + SHOWROOM_AT.x, cz + SHOWROOM_AT.z, SHOWROOM_W, SHOWROOM_D, 1, 0x8c9096, showroomOpts(), SHOWROOM_AT.side);
-      for (let i = 0; i < PLAN_HOUSES.length; i++) { const h = PLAN_HOUSES[i]; put(cx + h.x, cz + h.z, h.w, h.d, h.s, houseColor(i), null, h.side); }
+      for (let i = 0; i < PLAN_HOUSES.length; i++) {
+        const h = PLAN_HOUSES[i], V = h.venue && CBZ.cityVenues ? CBZ.cityVenues.shell(h.venue, h) : null;
+        if (!V || !V.lone) put(cx + h.x, cz + h.z, h.w, h.d, h.s, V ? V.color : houseColor(i), V ? V.opts : null, h.side);
+      }
       return out;
     };
 
@@ -785,8 +805,11 @@
     const kbP = [], kbN = [], kbU = [], kbC = [];      // concrete sidewalk footway (+ vertex colors)
     const krP = [], krN = [], krU = [], krC = [];      // raised 3D granite curbs along street edges
     const dashAll = [], dashNrm = [], dashCol = [];    // every centre dash, one mesh
+    const laid = [];                                   // the same pieces, for whoever walks and drives on them
     function surfQuad(P, N, U, x0, x1, z0, z1, y, C, L, vertical, centerCoord, halfW) {
-      const u0 = x0 / SURF_UV, u1 = x1 / SURF_UV, v0 = -z1 / SURF_UV, v1 = -z0 / SURF_UV;
+      laid.push({ x0: x0, x1: x1, z0: z0, z1: z1, y: y });
+      const VS = C ? 1.5 : SURF_UV;          // (a footway slab is 1.5 m each way)
+      const u0 = x0 / SURF_UV, u1 = x1 / SURF_UV, v0 = -z1 / VS, v1 = -z0 / VS;
       P.push(x0, y, z0, x0, y, z1, x1, y, z1, x0, y, z0, x1, y, z1, x1, y, z0);
       for (let i = 0; i < 6; i++) N.push(0, 1, 0);
       U.push(u0, v1, u0, v0, u1, v0, u0, v1, u1, v0, u1, v1);
@@ -796,7 +819,7 @@
         for (let i = 0; i < 6; i++) {
           const u = vertical ? (pts[i][0] - centerCoord) : (pts[i][1] - centerCoord);
           const e = Math.max(0, halfW - Math.abs(u));
-          L.push(u, e, 1);
+          L.push(u, e, vertical ? 1 : -1);
         }
       }
     }
@@ -974,12 +997,13 @@
         const a = cutPts[si] + (si === 0 && !L.aJ ? 0.5 : KB_CLR);
         const b = cutPts[si + 1] - (si + 1 === cutPts.length - 1 && !L.bJ ? 0.5 : KB_CLR);
         if (b - a < 2.0) continue;
-        if (vertical) {
-          kerbStrip(fixed - HWR - KW, fixed - HWR, base + a, base + b, KY0, KY1, true, 1);
-          kerbStrip(fixed + HWR, fixed + HWR + KW, base + a, base + b, KY0, KY1, true, -1);
-        } else {
-          kerbStrip(base + a, base + b, fixed - HWR - KW, fixed - HWR, KY0, KY1, false, 1);
-          kerbStrip(base + a, base + b, fixed + HWR, fixed + HWR + KW, KY0, KY1, false, -1);
+        for (const sg of [-1, 1]) {
+          // (the kerb is dropped where a car park or a yard opens on the street)
+          const e0 = sg < 0 ? fixed - HWR - KW : fixed + HWR, runs = [], open = DRIVES.filter(function (q) { return q[0] === S.name && q[1] === sg && q[3] > a && q[2] < b; }).sort(function (p, q) { return p[2] - q[2]; });
+          let at = a;
+          for (const q of open) { if (q[2] - at > 0.4) runs.push([at, q[2]]); at = Math.max(at, q[3]); }
+          if (b - at > 0.4) runs.push([at, b]);
+          for (const q of runs) { if (vertical) kerbStrip(e0, e0 + KW, base + q[0], base + q[1], KY0, KY1, true, -sg); else kerbStrip(base + q[0], base + q[1], e0, e0 + KW, KY0, KY1, false, -sg); }
         }
       }
       const dashes = Math.max(1, Math.floor(len / 6));
@@ -1007,6 +1031,7 @@
     }
 
     // THE FOUR ISLAND SURFACE MESHES. Asphalt + concrete footway + granite kerb + paint.
+    if (CBZ.registerDrawnGround) CBZ.registerDrawnGround(laid, { name: "annex streets" });
     surfMesh(kbP, kbN, kbU, kerbMat, "annex-street-shoulder", kbC);
     surfMesh(krP, krN, krU, graniteKerbMat, "annex-street-kerb", krC);
     surfMesh(rdP, rdN, rdU, roadMat, "annex-street-surface", null, rdL);
@@ -1107,7 +1132,7 @@
       const lots0 = lots.length, placed0 = placed.length, hsh = CBZ.hash01 || function () { return 0.5; };
       const stand = function (x, z, w, d, side) { placed.push({ x: x, z: z, w: w, d: d }); if (side != null) lots.push({ building: { door: doorOf(x, z, w, d, side) } }); };
       for (const t of PLAN_TOWERS) stand(cx + t.x, cz + t.z, t.w, t.d, t.side);
-      for (const h of PLAN_HOUSES) stand(cx + h.x, cz + h.z, h.w, h.d, h.side);
+      for (const h of PLAN_HOUSES) { stand(cx + h.x, cz + h.z, h.w, h.d, h.side); if (h.apron) stand(cx + h.apron.x, cz + h.apron.z, h.apron.w, h.apron.d, null); }
       stand(cx + SHOWROOM_AT.x, cz + SHOWROOM_AT.z, SHOWROOM_W, SHOWROOM_D, SHOWROOM_AT.side);
       { const SZ = CBZ.FUEL_STATION_SIZE || { frontage: 24, depth: 26 }; stand(cx + GAS_AT.x, cz + GAS_AT.z, SZ.frontage, SZ.depth, null); }
       const trees = [];
@@ -1190,6 +1215,7 @@
             const off = side * (HWR - 1.1);                  // the kerb-side tyres in the gutter
             const x = S.v ? cx + S.at + off : cx + along, z = S.v ? cz + along : cz + S.at + off;
             if (nearDoor(x, z, 3.2)) continue;
+            if (DRIVES.some(function (q) { return q[0] === S.name && q[1] === side && along > q[2] - 5 && along < q[3] + 5; })) continue;
             if (Math.abs(x - (cx + GAS_AT.x)) < 15 && Math.abs(z - (cz + GAS_AT.z)) < 18) continue;
             if (Math.abs(x - (cx + SHOWROOM_AT.x)) < 11 && Math.abs(z - (cz + SHOWROOM_AT.z)) < 12) continue;
             const flow = CBZ.roadLaneSideAxis ? CBZ.roadLaneSideAxis(!!S.v, side) : side;
@@ -1264,7 +1290,7 @@
     part("showroom", function () { showroom(cx + SHOWROOM_AT.x, cz + SHOWROOM_AT.z, SHOWROOM_AT.side); });
     for (let i = 0; i < PLAN_HOUSES.length; i++) {
       const h = PLAN_HOUSES[i];
-      part("house " + i, function () { return registerBuilding(cx + h.x, cz + h.z, h.w, h.d, h.s, houseColor(i), "Island Apartments", "tower", h.side); });
+      part((h.venue || "house") + " " + i, function () { return h.venue && CBZ.cityVenues ? venue(h) : registerBuilding(cx + h.x, cz + h.z, h.w, h.d, h.s, houseColor(i), "Island Apartments", "tower", h.side); });
     }
     part("trees", islandTrees);
     part("parking", function () {

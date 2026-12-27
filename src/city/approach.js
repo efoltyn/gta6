@@ -300,7 +300,8 @@
             c.setHex(0x57544f).multiplyScalar(g);
             const fade = out ? 0 : Math.abs(u) === 1 ? 0.55 : 1;
             if (CBZ.groundLinear) CBZ.groundLinear(c, c);
-            pos.push(x, out ? 0.012 : 0.105 - 0.05 * mouth, z); col.push(c.r, c.g, c.b, fade);
+            // (it lies where one walks: 10 cm over that, everybody on a drive stood in it to the ankles)
+            pos.push(x, city.groundHeightAt(x, z) + 0.006, z); col.push(c.r, c.g, c.b, fade);
             if (i < n && k + 1 < COLS.length) { const q = at0 + i * COLS.length + k, r = q + COLS.length; idx.push(q, q + 1, r, q + 1, r + 1, r); }
           }
         }
@@ -309,7 +310,7 @@
       g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx); g.computeVertexNormals();
       const nr = g.attributes.normal; if (nr.count && nr.getY(0) < 0) { for (let i = 0; i < idx.length; i += 3) { const q = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = q; } g.setIndex(idx); g.computeVertexNormals(); }
       const mat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), mesh = new THREE.Mesh(g, mat);
-      mesh.name = "worn drives"; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); root.add(mesh);
+      mesh.name = "worn drives"; mesh.renderOrder = 0.5; /* over a yard's worn earth, under a street */ mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); root.add(mesh);
     }
 
     const seen = new Set();

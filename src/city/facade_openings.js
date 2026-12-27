@@ -27,6 +27,8 @@
      E.glass(x, y, z, w, h, d, o)         one breakable pane (o: {tint, kind, role, win: the opening, face})
      E.glow(x, y, z, w, h, nrm, o)        the lit room behind a window (optional)
      E.lamp(x, y, z, w, h, d, col)        a self-lit fitting (optional)
+     E.fix(kind, x, y, z, nx, nz, o)      a fitting of world/wallfix.js (optional); o.flat: this far off the wall's plane,
+                                          and the host finds the surface that is really there
      E.number(x, y, z, nrm, text, h)      a house number (optional)
      E.plat(x0, x1, z0, z1, top)          a walk surface (optional)
 
@@ -69,6 +71,12 @@
     (E.trim || E.dbox)(b[0], b[1], b[2], b[3], b[4], b[5], col);
   }
   FO.box = emitBox;
+  // what is drawn to be stepped on is stepped on: every door's step was walked through at the ankles
+  function underfoot(E, f, t0, t1, o0, o1, top) {
+    if (!E.plat) return;
+    const b = FO.at(f, (t0 + t1) / 2, top, (o0 + o1) / 2, t1 - t0, 0, o1 - o0);
+    E.plat(b[0] - b[3] / 2, b[0] + b[3] / 2, b[2] - b[5] / 2, b[2] + b[5] / 2, top);
+  }
 
   // ---- THE SOLID PART OF A WALL ---------------------------------------------
   /* [a0,a1] x [y0,y1] minus every hole {a0, a1, y0, y1}: a grid over the hole
@@ -482,6 +490,7 @@
         const topY = yb - 0.012;
         emitBox(E, f, t - SW / 2, t + SW / 2, -0.3, topY, 0, land, STONE);
         emitBox(E, f, t - SW / 2, t + SW / 2, -0.3, topY * 0.5, land, land + tread, STONE);
+        underfoot(E, f, t - SW / 2, t + SW / 2, 0, land, topY); underfoot(E, f, t - SW / 2, t + SW / 2, land, land + tread, topY * 0.5);
         const cheekH = 0.72, cheekT = 0.24, run = land + tread;
         for (const sg of [-1, 1]) {
           const cx = t + sg * (SW / 2 + cheekT / 2);
@@ -493,6 +502,7 @@
         const SW = (kind === "lobby" || kind === "office") ? W + 1.6 : W + 0.5;
         const SD = (kind === "lobby" || kind === "office") ? FO.DOOR.STEP_LOBBY : FO.DOOR.STEP;
         emitBox(E, f, t - SW / 2, t + SW / 2, -0.3, yb - 0.012, 0, SD, STONE);
+        underfoot(E, f, t - SW / 2, t + SW / 2, 0, SD, yb - 0.012);
         out.push("step");
       }
     }
@@ -522,10 +532,15 @@
         }
         out.push("light");
       }
-    } else if (E.lamp && o.light !== false) {
-      // a wall lantern beside the door: a backplate and a lit glass box
+    } else if ((E.fix || E.lamp) && o.light !== false) {
+      // a wall lantern beside the door: a plain cylinder where the door is an office's or a shop's
       const lt = t + (W / 2 + 0.34) * (o.lampSide || 1);
       const ly = Math.min(top + 0.12, yb + 2.0);
+      if (E.fix) {
+        const q = FO.at(f, lt, ly, 0.12, 0, 0, 0);
+        E.fix(kind === "shop" || kind === "office" || kind === "service" ? "sconce" : "lantern", q[0], q[1], q[2], f.horiz ? 0 : f.out, f.horiz ? f.out : 0, { flat: 0.12 });
+        out.push("light"); numberAt(); return out;
+      }
       emitBox(E, f, lt - 0.07, lt + 0.07, ly - 0.15, ly + 0.15, 0, 0.03, 0x24272b);
       const b = FO.at(f, lt, ly, 0.03 + 0.07, 0.13, 0.22, 0.14);
       E.lamp(b[0], b[1], b[2], b[3], b[4], b[5], o.lampCol != null ? o.lampCol : 0xffd79a);

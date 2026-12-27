@@ -60,6 +60,9 @@
     salon4: { rows: ["LR", "LR"], minPitch: 0.70, pitch: 1.06 },    // two chairs behind, and room to cross one's legs
     state4: { rows: ["LR", "LR"], minPitch: 0.70, pitch: 1.34 },    // and stretch them (the Obelisk)
     rover4: { rows: ["LR", "LR"], minPitch: 0.70, pitch: 0.95 },    // four chairs in a box (the Massiv)
+    yacht4: { rows: ["LR", "LR"], coupe: true, minPitch: 0.70, pitch: 0.92, wheelR: 0.195, out: 0.02 },   // four chairs on a deck, one long door a side (the Spinnaker)
+    sport2: { rows: ["LR"], coupe: true, minPitch: 0.66, wheelR: 0.208, out: 0.05 },                       // a wheel one steers with both arms (the Schwinge)
+    lounge4: { rows: ["LR", "LR"], minPitch: 0.70, pitch: 1.20 },                               // (the Menhir)
     suv6:   { rows: ["LR", "LR", "LR"], minPitch: 0.56 },
     suv7:   { rows: ["LR", "LCR", "LR"], minPitch: 0.56 },
     pickup6: { rows: ["LCR", "LCR"], bench: true, minPitch: 0.62 },
@@ -73,6 +76,8 @@
   const KIND_BY_STYLE = {
     kestrel: "coupe2", vortice: "coupe2", aurore: "coupe2",
     saetta: "coupe2", lido: "coupe2", obelisk: "state4", massiv: "rover4",
+    spinnaker: "yacht4", schwinge: "sport2", menhir: "lounge4",
+    couronne: "coupe2", artiglio: "coupe2", halcyon: "coupe2",
     ferrari: "coupe2", enzo: "coupe2", aventador: "coupe2", veyron: "coupe2",
     porsche: "coupe4", muscle: "coupe4", lowrider: "coupe4",
     "tesla-s": "sedan5", kanzler: "salon4", vista: "sedan5", "tesla-3": "sedan5", "tesla-y": "sedan5", hatch: "sedan5",
@@ -118,14 +123,14 @@
     //      rig sits in and the seat the upholstery is built around are one) --
     const dashTopY = beltY + gh * 0.05;
     const dashD = 0.32, dashZ = zF - 0.14, dashFaceZ = dashZ - dashD * 0.5;
-    const wheelZ = dashFaceZ - 0.13;
+    const wheelZ = dashFaceZ - 0.13 - (K.out || 0);          // (out: a big wheel stands further off the dash, or its rim is in it)
     const cushionY = floorY + Math.max(0.10, wallH * 0.17);
     const eyeY = Math.max(beltY + 0.06,
       Math.min(beltY + Math.max(0.14, Math.min(gh * 0.45, 0.30)), roofY - 0.17));
     // THE HIP POINT BY CLASS. A bench cab and an SUV sit you UPRIGHT (knees
     // down, a short reach), a coupe lays you back: the eye stays the cabin's,
     // the seat slides.
-    const reach = kind === "coupe2" ? 0.62 : (K.bench || /^suv|^van/.test(kind)) ? 0.54 : 0.58;
+    const reach = kind === "coupe2" || kind === "sport2" ? 0.62 : (K.bench || /^suv|^van/.test(kind)) ? 0.54 : 0.58;
     const seatZ0 = Math.max(zR + 0.34, wheelZ - reach);
 
     // the roof line over a point (the raked backlight lowers the rear rows)
@@ -203,7 +208,7 @@
         floorY: floorY, wallH: wallH, dashTopY: dashTopY, dashD: dashD,
         dashZ: dashZ, dashFaceZ: dashFaceZ, wheelZ: wheelZ,
         wheelX: drv.x, wheelY: Math.max(cushionY + 0.28, dashTopY - 0.11),
-        wheelR: Math.min(0.185, cabW * 0.108),
+        wheelR: K.wheelR || Math.min(0.185, cabW * 0.108),
         cushionY: cushionY, eyeY: eyeY, seatZ: seatZ0, seatX: Math.abs(drv.x),
       },
     };
