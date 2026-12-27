@@ -27,7 +27,7 @@
   const pool = [];
   const spotOf = new Map();          // "gang|colour|name|x,z" -> the wall spot worked out for it (or null: no solid wall)
   const texes = Object.create(null);
-  let dirty = true, t = 0, lastX = 1e9, lastZ = 1e9, lastRoot = null;
+  let dirty = true, t = 0, lastX = 1e9, lastZ = 1e9, lastRoot = null, look = null;       // (look: the wall being looked over now)
 
   function hex6(n) { return "#" + ("000000" + (n >>> 0).toString(16)).slice(-6); }
   function gangOf(id) {
@@ -94,6 +94,11 @@
   }
 
   const _tagNoop = function () {};
+  /* THE LOOK FOR A PLACE IS TAKEN IN PIECES (core/loop.js CBZ.inPieces). It was one wall a refresh and each wall whole:
+     a merged tile of downtown cut out and up to 135 rays, and the game stood for 135 to 190 ms every time the host
+     came round a corner onto somebody's block. Nobody waits for a tag: it is on the wall a moment later. */
+  let _pt = 0;
+  function enough() { return performance.now() - _pt > 1; }
   const _tagRc = new THREE.Raycaster();
   const _tagO = new THREE.Vector3(), _tagD = new THREE.Vector3();
   const _tagN = new THREE.Vector3(), _tagM3 = new THREE.Matrix3();
@@ -109,17 +114,17 @@
     return !!(CBZ.debris && CBZ.debris.kindOf && CBZ.debris.kindOf(m) === "glass");
   }
 
-  const _tagSph = new THREE.Sphere(), _tagPt = new THREE.Vector3(), _tagIM = new THREE.Matrix4(), _tagWM = new THREE.Matrix4();
+  const _tagSph = new THREE.Sphere(), _tagIM = new THREE.Matrix4(), _tagWM = new THREE.Matrix4();
 
   // Gather visible rendered solid meshes under arena root (including instanced &
   // batched dressed pilasters, storefront surrounds, and masonry cladding) whose
   // bounds can overlap this building's front face.
-  function gatherFacadeMeshes(root, f, b) {
+  function offWall(q) { const c = q.center, x = Math.max(_fb.x0 - c.x, 0, c.x - _fb.x1), y = Math.max(_fb.y0 - c.y, 0, c.y - _fb.y1), z = Math.max(_fb.z0 - c.z, 0, c.z - _fb.z1); return x * x + y * y + z * z > q.radius * q.radius; }
+  function* gatherFacadeMeshes(root, f, b) {
     const out = [];
     if (!root) return out;
     const rad = f.half + 3.0;
     const bGrp = b && b.group;
-    _tagPt.set(f.mx, 2.0, f.mz);
     // Walk only relevant candidates near this building's front face: skip terrain,
     // vegetation/scenery, crowd, cars, glassPool, and unrelated buildings.
     const kids = root.children, sph = CBZ.subtreeSphere;
@@ -134,6 +139,7 @@
       const s = sph ? sph(k) : null;
       if (s && !s.dyn && (!s.loose || k !== bGrp) && s.r < 1e6 && Math.hypot(s.x - f.mx, s.z - f.mz) > s.r + rad + 1) continue;
       k.traverse(visit);
+      if (enough()) { yield; _pt = performance.now(); }
     }
     return out;
     function visit(o) {
@@ -149,12 +155,12 @@
       if (o.isInstancedMesh) {
         const nm = o.name || "";
         if (!(u && (u.masonryPool || u.localInst)) && nm.indexOf("masonryPool") !== 0 && nm.indexOf("localinst") !== 0) return;
-        if (o.boundingSphere && o.boundingSphere.center.distanceTo(_tagPt) > o.boundingSphere.radius + rad) return;
+        if (o.boundingSphere && offWall(o.boundingSphere)) return;
       } else {
         if (!geo.boundingSphere) geo.computeBoundingSphere();
         if (geo.boundingSphere) {
           _tagSph.copy(geo.boundingSphere).applyMatrix4(o.matrixWorld);
-          if (_tagSph.center.distanceTo(_tagPt) > _tagSph.radius + rad) return;
+          if (offWall(_tagSph)) return;
         }
       }
       out.push(o);
@@ -176,16 +182,19 @@
   const _fb = { x0: 0, x1: 0, y0: 0, y1: 0, z0: 0, z1: 0 };
   const _fa = new THREE.Vector3(), _fbv = new THREE.Vector3(), _fc = new THREE.Vector3(), _fp = new THREE.Vector3();
   const _fm = new THREE.Matrix4();
+  const _fl = new THREE.Box3(), _fi = new THREE.Matrix4();
   function groupOf(groups, i) {
     for (let k = 0; k < groups.length; k++) { const G = groups[k]; if (i >= G.start && i < G.start + G.count) return G.materialIndex || 0; }
     return 0;
   }
-  function facadeTris(root, f, b) {
-    const ex = Math.abs(f.tx) * (f.half + 3) + Math.abs(f.ox) * 3.2;
-    const ez = Math.abs(f.tz) * (f.half + 3) + Math.abs(f.oz) * 3.2;
-    _fb.x0 = f.mx - ex; _fb.x1 = f.mx + ex; _fb.z0 = f.mz - ez; _fb.z1 = f.mz + ez; _fb.y0 = -3; _fb.y1 = 10;
+  function* facadeTris(root, f, b) {
+    // (as far as a ray of probeWallSpot can come, and no further: 1.45 m before the wall to 1.25 m behind it, half a tag
+    // over and under a middle that is 1.35 to 2.55 m up. With metres to spare it was 78,000 triangles a wall)
+    const ex = Math.abs(f.tx) * (f.half + 0.3) + Math.abs(f.ox) * 1.6;
+    const ez = Math.abs(f.tz) * (f.half + 0.3) + Math.abs(f.oz) * 1.6;
+    _fb.x0 = f.mx - ex; _fb.x1 = f.mx + ex; _fb.z0 = f.mz - ez; _fb.z1 = f.mz + ez; _fb.y0 = 1.3 - H / 2; _fb.y1 = 2.6 + H / 2;
     const T = { p: [], o: [], mi: [], side: [] };
-    const meshes = gatherFacadeMeshes(root, f, b);
+    const meshes = yield* gatherFacadeMeshes(root, f, b);
     for (let mi = 0; mi < meshes.length; mi++) {
       const o = meshes[mi], g = o.geometry, pos = g.attributes.position, idx = g.index;
       try {
@@ -200,6 +209,7 @@
         if (o.isInstancedMesh && !g.boundingSphere) g.computeBoundingSphere();
         const protoR = o.isInstancedMesh && g.boundingSphere ? g.boundingSphere.radius + 8 : 16;
         for (let k = 0; k < reps; k++) {
+          if ((k & 127) === 127 && enough()) { yield; _pt = performance.now(); }
           if (o.isInstancedMesh) {
             if (imArr && wme) {
               const q = k * 16;
@@ -214,8 +224,19 @@
             }
           } else _fm.copy(o.matrixWorld);
           const flip = _fm.determinant() < 0;
+          // (the wall's box as the mesh has it, wide enough whichever way it is turned: nearly every corner is thrown out by it, as a plain number)
+          const raw = !pos.isInterleavedBufferAttribute && !pos.normalized && pos.itemSize === 3 && Math.abs(_fm.determinant()) > 1e-9 ? pos.array : null;
+          if (raw) _fl.set(_fa.set(_fb.x0, _fb.y0, _fb.z0), _fbv.set(_fb.x1, _fb.y1, _fb.z1)).applyMatrix4(_fi.copy(_fm).invert()).expandByScalar(1e-3 * (1 + _fl.max.length()));
+          const lx0 = _fl.min.x, lx1 = _fl.max.x, ly0 = _fl.min.y, ly1 = _fl.max.y, lz0 = _fl.min.z, lz1 = _fl.max.z, I = idx ? idx.array : null;
           for (let t = 0; t + 2 < n; t += 3) {
-            const a = idx ? idx.getX(t) : t, b = idx ? idx.getX(t + 1) : t + 1, c = idx ? idx.getX(t + 2) : t + 2;
+            if (t % 1536 === 0 && enough()) { yield; _pt = performance.now(); }
+            const a = I ? I[t] : t, b = I ? I[t + 1] : t + 1, c = I ? I[t + 2] : t + 2;
+            if (raw) {
+              const i = a * 3, j = b * 3, q = c * 3;
+              if (raw[i] < lx0 && raw[j] < lx0 && raw[q] < lx0 || raw[i] > lx1 && raw[j] > lx1 && raw[q] > lx1 ||
+                raw[i + 2] < lz0 && raw[j + 2] < lz0 && raw[q + 2] < lz0 || raw[i + 2] > lz1 && raw[j + 2] > lz1 && raw[q + 2] > lz1 ||
+                raw[i + 1] < ly0 && raw[j + 1] < ly0 && raw[q + 1] < ly0 || raw[i + 1] > ly1 && raw[j + 1] > ly1 && raw[q + 1] > ly1) continue;
+            }
             _fa.fromBufferAttribute(pos, a).applyMatrix4(_fm);
             _fbv.fromBufferAttribute(pos, b).applyMatrix4(_fm);
             _fc.fromBufferAttribute(pos, c).applyMatrix4(_fm);
@@ -237,8 +258,9 @@
   const _tHit = { distance: 0, point: new THREE.Vector3(), object: null, face: { materialIndex: 0, normal: new THREE.Vector3() } };
   function facadeHit(T, ray, near, far) {
     let best = -1, bd = Infinity;
-    const P = T.p;
+    const P = T.p, y = ray.origin.y;                 // (it goes level: a triangle all over or all under it is not hit)
     for (let i = 0, j = 0; j < P.length; i++, j += 9) {
+      if (P[j + 1] > y && P[j + 4] > y && P[j + 7] > y || P[j + 1] < y && P[j + 4] < y && P[j + 7] < y) continue;
       _fa.set(P[j], P[j + 1], P[j + 2]); _fbv.set(P[j + 3], P[j + 4], P[j + 5]); _fc.set(P[j + 6], P[j + 7], P[j + 8]);
       const s = T.side[i];
       const hit = s === 1 ? ray.intersectTriangle(_fc, _fbv, _fa, true, _fp) : ray.intersectTriangle(_fa, _fbv, _fc, s === 0, _fp);
@@ -314,9 +336,10 @@
     return { x: cx + ox * shift, y: cy, z: cz + oz * shift };
   }
 
-  function findSolidSpot(root, b, f, key) {
+  function* findSolidSpot(root, b, f, key) {
+    _pt = performance.now();
     if (b && b.tagSpot) return { x: b.tagSpot.x, y: b.tagSpot.y, z: b.tagSpot.z, scale: 1 };   // (a wall made for it: a crew's boarded window, src/frontier/yards.js)
-    const tris = CBZ.deviceClass === "phone" ? null : facadeTris(root, f, b);
+    const tris = CBZ.deviceClass === "phone" ? null : yield* facadeTris(root, f, b);
     const side = (hash(key) & 1) ? 1 : -1;
     const scales = [1.0, 0.74, 0.56];
     const door = b && b.door;
@@ -336,6 +359,7 @@
       for (let ai = 0; ai < alongs.length; ai++) {
         const a = alongs[ai];
         if (Math.abs(a) > lim + 0.01) continue;
+        if (enough()) { yield; _pt = performance.now(); }
         const cx = f.mx + f.tx * a, cz = f.mz + f.tz * a;
         // Stay clear of recessed entrance doorway openings
         if (door && Math.hypot(cx - door.x, cz - door.z) < 1.35) continue;
@@ -377,12 +401,9 @@
   function refresh() {
     const A = CBZ.city && CBZ.city.arena, P = CBZ.player;
     if (!A || !A.root || !P || !P.pos || !CBZ.cityLotFront) return;
-    if (A.root !== lastRoot) { lastRoot = A.root; spotOf.clear(); for (const k in texes) { try { texes[k].dispose(); } catch (e) {} delete texes[k]; } }
-    let budget = 1;
+    if (A.root !== lastRoot) { lastRoot = A.root; if (look) { look.drop(); look = null; } spotOf.clear(); for (const k in texes) { try { texes[k].dispose(); } catch (e) {} delete texes[k]; } }
     ensurePool(A.root);
     const hasLos = !!(CBZ.losRaycast && CBZ.losBlockers && CBZ.losBlockers.length);
-    const isPhone = CBZ.deviceClass === "phone";
-    const t0 = isPhone ? performance.now() : 0;
     const cands = [];
     for (const lot of allLots(A)) {
       const b = lot.building;
@@ -406,14 +427,15 @@
         let spot = null;
         const known = spotOf.get(key), nowMs = performance.now();
         if (known !== undefined && !(known && known.retryAt && nowMs > known.retryAt)) spot = known && known.retryAt ? null : known;
-        else if (!hasLos || budget <= 0 || (isPhone && nowMs - t0 > 3)) {
+        else {
+          // (one wall at a time, the nearest first; when it is known everybody is looked at again)
           s.mesh.visible = false; s.lot = null; s.key = ""; s.hasSpot = false;
-          dirty = true;
+          if (!hasLos) dirty = true;
+          else if (!look || look.done) look = CBZ.inPieces((function* () {
+            let at = null; try { at = yield* findSolidSpot(A.root, b, f, key); } catch (e) { console.error("[a tag on a wall]", e); }
+            spotOf.set(key, at || { retryAt: performance.now() + 20000 }); dirty = true;
+          })(), { name: "a tag on a wall" });
           continue;
-        } else {
-          budget--;
-          spot = findSolidSpot(A.root, b, f, key);
-          spotOf.set(key, spot || { retryAt: nowMs + 20000 });
         }
         if (!spot) {
           // Pure glass/open facade or breached wall: never float graffiti in mid-air

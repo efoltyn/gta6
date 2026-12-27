@@ -284,15 +284,20 @@
      as soon as anybody else has had a turn.) */
   let listNames = null, listNamesAt = -1e9, whole = false;
   const breath = function () { whole = false; };
-  function busList(quiet) {
-    const out = [], now = performance.now();
-    if (!whole && (!quiet || !listNames || now - listNamesAt > 1000)) {
-      const _guestBus = !CBZ.cardUp && !!(CBZ.net && CBZ.net.guest && CBZ.net.guest());
-      if (!(_guestBus && listNames && now - listNamesAt < 1000)) {
-        listNames = []; listNamesAt = now;
-        for (const k of Object.keys(CBZ)) if (Array.isArray(CBZ[k]) && !OWN_BUSES[k]) listNames.push(k);
-      }
-    }
+  /* (AND IN PLAY A PIECE OF A JOB DOES NOT ASK FOR THE NAMES AT ALL. To list them is half a millisecond on a fast machine, to look
+     which of them hold a list now a tenth. Twice a piece, a piece a frame: of the four milliseconds a frame the town is built in,
+     one and a half went here. The names are asked for where a job begins and where it ends, and once a second between: in play
+     nobody makes a new one. What a known name holds is looked at every time.) */
+  let allNames = null, allNamesAt = -1e9;
+  function listsNow(part) {
+    const now = performance.now();
+    if (!part || CBZ.cardUp || !allNames || now - allNamesAt > 1000) { allNames = Object.keys(CBZ); allNamesAt = now; }
+    const out = []; for (const k of allNames) if (Array.isArray(CBZ[k]) && !OWN_BUSES[k]) out.push(k);
+    listNamesAt = now; return out;
+  }
+  function busList(quiet, part) {
+    const out = [];
+    if (!whole && (!quiet || !listNames || performance.now() - listNamesAt > 1000)) listNames = listsNow(part);
     const had = new Set();
     const add = function (arr, name) { if (Array.isArray(arr) && !had.has(arr) && Object.isExtensible(arr)) had.add(arr), out.push({ arr: arr, name: name, n: arr.length }); };
     for (const k of listNames) add(CBZ[k], k);
@@ -334,7 +339,7 @@
     const cEnd = C.slice(-64), pEnd = F.slice(-64);
     // the broadphase grid was current before the job: index only what it appends
     const gridWas = !!(CBZ.colliderGridInSync && CBZ.colliderGridInSync()), lastCol = c0 ? CBZ.colliders[c0 - 1] : null;
-    const buses = busList(opt && opt.quiet), was = listNames;
+    const buses = busList(opt && opt.quiet, opt && opt.noPre), was = listNames;
     const marks = busHooks.map(function (h) { try { return h.mark(); } catch (e) { return null; } });
     const t0 = performance.now();
     // (core/texfree.js stamps every canvas / data texture born meanwhile as this job's)
@@ -346,8 +351,8 @@
     const R = { ms: performance.now() - t0, bus: [], data: [], hooks: [], objs: [], cols: null, plats: null };
     busHooks.forEach(function (h, i) { if (marks[i] == null) return; try { const items = h.since(marks[i]); if (items && items.length) R.hooks.push({ h: h, items: items }); } catch (e) {} });
     // (a list that was made by this very job is not among them: a country's first filling station made CBZ.fuelStations, and stayed on it)
-    if (!(opt && opt.quiet)) { const known = new Set(buses.map(function (b) { return b.arr; })); const names = [], old = new Set(was); for (const k of Object.keys(CBZ)) { const v = CBZ[k]; if (!Array.isArray(v) || OWN_BUSES[k]) continue; names.push(k); if (v.length && !old.has(k) && !known.has(v) && Object.isExtensible(v)) buses.push({ arr: v, name: k, n: 0 }); }
-      listNames = names; listNamesAt = performance.now(); if (!whole) { whole = true; queueMicrotask(breath); } }
+    if (!(opt && opt.quiet)) { const known = new Set(buses.map(function (b) { return b.arr; })); const names = listsNow(opt && opt.noPost), old = new Set(was); for (const k of names) { const v = CBZ[k]; if (v.length && !old.has(k) && !known.has(v) && Object.isExtensible(v)) buses.push({ arr: v, name: k, n: 0 }); }
+      listNames = names; if (!whole) { whole = true; queueMicrotask(breath); } }
     for (const b of buses) {
       if (b.arr.length <= b.n) continue;
       const items = b.arr.slice(b.n);

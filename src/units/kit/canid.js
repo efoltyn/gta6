@@ -1936,9 +1936,8 @@
   /* rig(id, o) -> the body.
        o.seed, o.sex ("m"|"f"|null = rolled), o.coat, o.shape (mutt cross),
        o.scale (mesh scale, e.g. 1 / the bestiary row's scale), o.collar */
-  function makeRig(id, o) {
-    o = o || {};
-    const THREE = W.THREE;
+  // who a seed is: his build and his coat (r: the rest of his dice)
+  function whoIs(id, o) {
     const seed = Math.abs((o.seed | 0) || 1);
     const r = mkRng(seed * 2654435761 + 17);
     let R0 = ROWS[id] || ROWS.mutt;
@@ -1948,7 +1947,17 @@
     const D = dims(R0, { sex: sex, shape: shape });
     tailSetup(D); legBind(D);
     const R = D.row;
-    const coat = o.coat && R.coats[o.coat] ? o.coat : pickCoat(R, r);
+    return { seed, r, sex, D, R, coat: o.coat && R.coats[o.coat] ? o.coat : pickCoat(R, r) };
+  }
+  /* HIS BODY, BEFORE HE IS THERE (for CBZ.inPieces): the first dog of a build is cut from nothing, and whoever came
+     round the corner of a yard stood still for it, seventy milliseconds. Same id and o as rig(). */
+  function* ahead(id, o, collarHex) {
+    const w = whoIs(id, o || {}); yield* shapeSteps(w.D, 0); yield;
+    geoOf(w.D, 0, w.coat, null); if (collarHex != null) { yield; geoOf(w.D, 0, w.coat, collarHex); }
+  }
+  function makeRig(id, o) {
+    o = o || {};
+    const THREE = W.THREE, { seed, r, sex, D, R, coat } = whoIs(id, o);
     const geo = geoOf(D, 0, coat, null);
     const sk = makeSkeleton(D, "canid");
     const mat = CBZ.loftKit.furMaterial("canid-fur");
@@ -3533,7 +3542,7 @@
   }
 
   Object.assign(API, {
-    BN: BN, LEGB: LEGB, NB: NB, PARENT: PARENT, rig: makeRig, pose: function (rig, dt, c) { const s = pose(rig, dt, c); scratchPose(rig, rig.st); return s; },
+    BN: BN, LEGB: LEGB, NB: NB, PARENT: PARENT, rig: makeRig, ahead: ahead, pose: function (rig, dt, c) { const s = pose(rig, dt, c); scratchPose(rig, rig.st); return s; },
     collar: collar, mouthWorld: mouthWorld, boneWorld: boneWorld, jawRadius: jawRadius, biteId: biteId, bite: bite, gripPoint: gripPoint, contactOn: contactOn, jawLocal: jawLocal,
     wildBuild: wildBuild, animateActor: animateActor, deathProxy: deathProxy, kitReady: kitReady,
     _shapeOf: shapeOf, _geoOf: geoOf, _coatFn: coatFn, _tailSetup: tailSetup, _legBind: legBind, _postures: postures,

@@ -1037,9 +1037,10 @@
   };
   // the last thing of all: what hangs, hangs; what is on its way, comes
   const HC_L = 0.24, HC_G = 9.8, HC_DAMP = 15, HC_DRIVE = 0.45;
-  carry.frame = function (ch, dt) {
+  // (between: only a picture more between two of his steps, entities/gait.js borrow: nobody asks in it for what he has out)
+  carry.frame = function (ch, dt, between) {
     if (ch._wield) wielded(ch, ch._wield);
-    if (ch._phone) rings(ch, ch._phone); if (ch._brolly) rings(ch, ch._brolly);
+    if (!between) { if (ch._phone) rings(ch, ch._phone); if (ch._brolly) rings(ch, ch._brolly); }
     const L = ch._carry || NONE;
     for (let i = 0; i < L.length; i++) {
       const H = L[i]; if (H.obj.parent !== H.par) { off(H, ch); i--; if (!ch._carry) return; continue; }        // (somebody took it off him)

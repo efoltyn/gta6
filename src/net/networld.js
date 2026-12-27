@@ -5,11 +5,12 @@
    and broadcasts:
      - meta  (reliable, on join + as entities appear): who each
        ped IS — name, outfit colors, cop-ness; which car model
-     - world (10Hz): positions/heading/speed/hp/flags for every
+     - world (10Hz, and at once when somebody near a guest does
+       other than he was doing): positions/heading/speed/hp/flags for every
        ped, cop and car — on servers with the targeted relay
        (feat "to") each guest gets only the world NEAR them
        (180u in / 210u out + grace), FiveM-style scoping
-   Guests never simulate: they render interpolated PUPPETS that
+   Guests never simulate: they render predicted PUPPETS (net.js track) that
    are still real hitscan targets — a guest's shot is routed to
    the host ("hit" event) and applied to the authoritative ped.
    Cars use ownership transfer: a guest who enters a car asks the
@@ -29,7 +30,7 @@
   // ============================ HOST SIDE ==================================
   let nextNid = 1;
   let metaSentTo = new Set(); // player ids that have full meta
-  let snapAcc = 0, metaAcc = 0;
+  let snapAcc = 0, quickAcc = 0;
   const knownGone = [];
 
   function tagNew(list, isCop, freshPeds, freshCars) {
@@ -93,30 +94,36 @@
   const _rowPool = new Map(); // nid -> reusable row array (zero per-tick array alloc)
   const _ents = new Map(); // nid -> live entity this tick (meta on scope-enter)
 
+  const cm = function (v) { return Math.round(v * 100) / 100; };
+  // (its height too, when it is not on the flat)
+  function rowUp(row, len, y) { if (Math.abs(y) > 0.015) row[len] = Math.round(y * 50) / 50; else if (row.length !== len) row.length = len; return row; }
+  /* Whoever is stepped only every few pictures is said to be where he has got to since, not where he was
+     last set down: told as he stands, he stood and leapt, and everybody who heard it saw him do it. */
+  let _px = 0, _pz = 0;
+  function placeOf(p) {
+    _px = p.pos.x; _pz = p.pos.z; const M = p._mv, age = M && M.gs > 0.2 && !p.dead && !(p.ko > 0) ? CBZ.now - p._stepT : 0;
+    if (age > 1 && age < 500) { const k = age / 1000 * Math.min(1, M.gs / (M.speed || M.gs)); _px += M.vx * k; _pz += M.vz * k; }
+  }
+  function rowPed(p) {
+    let fl = 0, row = _rowPool.get(p.nid);
+    if (p.dead) fl |= 1;
+    if (p.char && p.char.handsUp) fl |= 2;
+    if (p.ko > 0) fl |= 4;
+    if (p.armed && !p._holstered && !p.dead) fl |= 8;
+    if (!row) { row = [p.nid, 0, 0, 0, 0, 0, 0]; _rowPool.set(p.nid, row); }
+    placeOf(p); row[1] = cm(_px); row[2] = cm(_pz); row[3] = cm(p.group.rotation.y || 0); row[4] = Math.round((p.speed || 0) * 10) / 10; row[5] = fl; row[6] = Math.round(p.hp || 0);
+    return rowUp(row, 7, p.group.position.y || 0);
+  }
+  function rowCar(c) {
+    let row = _rowPool.get(c.nid);
+    if (!row) { row = [c.nid, 0, 0, 0, 0]; _rowPool.set(c.nid, row); }
+    row[1] = cm(c.pos.x); row[2] = cm(c.pos.z); row[3] = cm(c.heading || 0); row[4] = Math.round((c.v || 0) * 10) / 10;
+    return rowUp(row, 5, c.group ? c.group.position.y || 0 : 0);
+  }
   function packInto(list, rows) {
     for (const p of list || []) {
       if (!p.nid || !p.group) continue;
-      let fl = 0;
-      if (p.dead) fl |= 1;
-      if (p.char && p.char.handsUp) fl |= 2;
-      if (p.ko > 0) fl |= 4;
-      if (p.armed && !p._holstered && !p.dead) fl |= 8;
-      const x = Math.round(p.pos.x * 10) / 10;
-      const z = Math.round(p.pos.z * 10) / 10;
-      const h = Math.round((p.group.rotation.y || 0) * 100) / 100;
-      const sp = Math.round((p.speed || 0) * 10) / 10;
-      const hp = Math.round(p.hp || 0);
-      let row = _rowPool.get(p.nid);
-      if (!row) { row = [p.nid, x, z, h, sp, fl, hp]; _rowPool.set(p.nid, row); }
-      else { row[0] = p.nid; row[1] = x; row[2] = z; row[3] = h; row[4] = sp; row[5] = fl; row[6] = hp; }
-      const y = p.group.position.y || 0;
-      if (Math.abs(y) > 0.04) {
-        const ry = Math.round(y * 20) / 20;
-        if (row.length === 8) row[7] = ry; else row.push(ry);
-      } else if (row.length !== 7) {
-        row.length = 7;
-      }
-      rows.set(p.nid, row);
+      rows.set(p.nid, rowPed(p));
       _ents.set(p.nid, p);
       if (p.char && p._netDress !== undefined && p.char._dressN !== p._netDress) { p._netDress = p.char._dressN; changed.push(p); }
     }
@@ -125,23 +132,8 @@
 
   function packCarsInto(rows) {
     for (const c of CBZ.cityCars || []) {
-      if (!c.nid || c.dead) continue;
-      if (c.player) continue; // the host's own driven car rides its state stream
-      const x = Math.round(c.pos.x * 10) / 10;
-      const z = Math.round(c.pos.z * 10) / 10;
-      const h = Math.round((c.heading || 0) * 100) / 100;
-      const v = Math.round((c.v || 0) * 10) / 10;
-      let row = _rowPool.get(c.nid);
-      if (!row) { row = [c.nid, x, z, h, v]; _rowPool.set(c.nid, row); }
-      else { row[0] = c.nid; row[1] = x; row[2] = z; row[3] = h; row[4] = v; }
-      const y = c.group ? c.group.position.y || 0 : 0;
-      if (Math.abs(y) > 0.04) {
-        const ry = Math.round(y * 20) / 20;
-        if (row.length === 6) row[5] = ry; else row.push(ry);
-      } else if (row.length !== 5) {
-        row.length = 5;
-      }
-      rows.set(c.nid, row);
+      if (!c.nid || c.dead || c.player) continue;                  // (the host's own driven car rides its state stream)
+      rows.set(c.nid, rowCar(c));
       _ents.set(c.nid, c);
     }
   }
@@ -176,10 +168,12 @@
     for (let i = 1; i < len; i++) if (v[i] !== r[i]) return true;
     return false;
   }
-  function copyRow(prev, r) {
-    const len = r.length;
+  // (and the pace the guest takes from this row and the one before it, as net.track does)
+  function copyRow(prev, r, now) {
+    const len = r.length, v = prev.v;
+    let ms = prev.len ? now - prev.n : 0; if (ms > 260) ms = 100;
+    prev.vx = ms > 0 ? (r[1] - v[1]) / ms : 0; prev.vz = ms > 0 ? (r[2] - v[2]) / ms : 0; prev.n = now;
     prev.len = len;
-    const v = prev.v;
     for (let i = 0; i < len; i++) v[i] = r[i];
   }
   // Hundreds of parked cars used to refresh together, briefly blocking
@@ -196,17 +190,19 @@
       const r = rows[j], nid = r[0], s = sm.get(nid);
       // (what has changed is said for 170 ms longer: 2 redundant sends at 10 Hz on the quick line)
       if (!s) {
-        const ns = { len: 0, v: new Array(r.length), heal: firstHeal(nid, now), c: now };
-        copyRow(ns, r);
+        const ns = { len: 0, v: new Array(r.length), heal: firstHeal(nid, now), c: now, n: now, vx: 0, vz: 0 };
+        copyRow(ns, r, now);
         sm.set(nid, ns);
         out.push(r);
       } else if (rowDiff(s, r)) {
-        copyRow(s, r);
+        copyRow(s, r, now);
         s.heal = firstHeal(nid, now); s.c = now;
         out.push(r);
       } else if (now - s.c < RESEND_MS) {
+        copyRow(s, r, now);
         out.push(r);
       } else if (now >= s.heal) {
+        copyRow(s, r, now);
         s.heal = now + HEAL_MS;
         out.push(r);
       }
@@ -264,6 +260,31 @@
     }
   }
 
+  /* BETWEEN TWO SNAPSHOTS: whoever near a guest is no longer where the last two rows put him
+     (he bolts, turns, stops, is hit, throws his hands up) is told of at once. The guest
+     carries everybody on by himself, so there is nothing to say of the rest. */
+  const QUICK_D2 = 70 * 70;
+  function quickRows(now) {
+    const n = Math.round(now);
+    for (const [gid] of net.players) {
+      const R = CBZ.netRemoteActor ? CBZ.netRemoteActor(gid) : null, sm = SENT.get(gid), ents = scope.get(gid), at = R && (R.driving && R.carWay.last() || R.way.last());
+      if (!at || !sm || !ents || R.fly) continue;
+      let m = null;
+      for (const [nid, s] of sm) {
+        const v = s.v, gx = v[1] - at.x, gz = v[2] - at.z; if (gx * gx + gz * gz > QUICK_D2 || ents.get(nid) !== 0) continue;
+        const e = _ents.get(nid); if (!e || e.player || !e.group) continue;
+        const car = _rowsCar.has(nid), ms = now - s.n, k = car ? 0.08 : 0.025;
+        placeOf(e); const dx = _px - v[1] - s.vx * ms, dz = _pz - v[2] - s.vz * ms;
+        if (dx * dx + dz * dz < k * k && (car || (!!e.dead === !!(v[5] & 1) && !!(e.ko > 0) === !!(v[5] & 4) && !!(e.char && e.char.handsUp) === !!(v[5] & 2) && Math.round(e.hp || 0) === v[6]))) continue;
+        const row = car ? rowCar(e) : rowPed(e); if (!rowDiff(s, row)) continue;
+        copyRow(s, row, now); s.c = now; s.heal = firstHeal(nid, now);
+        if (!m) m = { t: "world", n, pd: [], cp: [], cr: [], w: g.wanted | 0 };
+        (car ? m.cr : _rowsCop.has(nid) ? m.cp : m.pd).push(row);
+      }
+      if (m) net.sendTo(gid, m);
+    }
+  }
+
   const _remotes = [];
   function scopedSnapshots(now) {
     worldBeat++;
@@ -318,9 +339,14 @@
     // 24 fps and even 60 fps can miss the sixth frame by a floating point ulp.
     // A long stall sends one fresh world, never a burst of overdue snapshots.
     const interval = 1 / (net.tune ? net.tune.world : SNAP_HZ);
-    if (snapAcc + 1e-8 < interval) return;
     const relay = net.ws && net.ws._relay;
     const compact = relay && relay.compactRoom && relay.compactRoom();
+    if (snapAcc + 1e-8 < interval) {
+      quickAcc += wdt;
+      if (compact && quickAcc > 0.03 && net.hasFeat("to") && CBZ.netDelta !== false && net.tune.quickRows !== 0) { quickAcc = 0; quickRows(net.frameTime()); }
+      return;
+    }
+    quickAcc = 0;
     if (!compact && snapAcc < interval) return;
     snapAcc = !compact || wdt >= interval ? 0 : Math.min(interval * 0.5, Math.max(0, snapAcc - interval));
     hookFracture();
@@ -342,7 +368,7 @@
 
     if (net.hasFeat("to")) {
       // per-guest scoped snapshots; scope-exit gone lists replace knownGone
-      scopedSnapshots(performance.now());
+      scopedSnapshots(net.frameTime());                 // (they stand where this picture has them, whenever in it the word goes out)
       knownGone.length = 0;
     } else {
       // legacy server: full broadcast, incremental meta for fresh entities
@@ -357,7 +383,7 @@
           gone: knownGone.splice(0),
         });
       }
-      net.send({ t: "world", n: Math.round(performance.now()), pd: vals(_rowsPed), cp: vals(_rowsCop), cr: vals(_rowsCar), w: g.wanted | 0 });
+      net.send({ t: "world", n: Math.round(net.frameTime()), pd: vals(_rowsPed), cp: vals(_rowsCop), cr: vals(_rowsCar), w: g.wanted | 0 });
     }
 
     hostRemoteInteractions();
@@ -618,23 +644,35 @@
   const pedInfo = new Map(); // nid -> meta {nm,o,s,c,sw}
   const carInfo = new Map(); // nid -> {m: model, p: paint, d: dents}
 
-  function dress(ch, look) {
+  function* dressSteps(ch, look) {
     if (!look || !CBZ.cityRecolorRig) return;
     const fit = !look.f ? null : typeof look.f === "object" ? look.f : CBZ.cityOutfitCatalog ? CBZ.cityOutfitCatalog()[look.f] : null, c = fit && fit.colors || look.c;
-    if (c) try { CBZ.cityRecolorRig(ch, c, fit); } catch (e) { console.error("[net] clothes", e); }
+    if (c) try { if (CBZ.cityDressSteps) yield* CBZ.cityDressSteps(ch, c, fit); else CBZ.cityRecolorRig(ch, c, fit); } catch (e) { console.error("[net] clothes", e); }
   }
-  function makePedPuppet(nid) {
-    const info = pedInfo.get(nid) || { nm: "Someone", o: 0x555a66, s: 0xba8b6f, c: 0 };
+  const whole = function (it) { let q; do q = it.next(); while (!q.done); return q.value; };
+  function dress(ch, look) { whole(dressSteps(ch, look)); }
+  const same = function (a, b) { return a === b || JSON.stringify(a) === JSON.stringify(b); };
+  const NOBODY = { nm: "Someone", o: 0x555a66, s: 0xba8b6f, c: 0 };
+  /* HIS BODY, IN PIECES. The first of a face, of a cut of hair or of a coat is made from nothing. Each was made whole in the
+     picture he came into, so every new street a guest came to stood still for 40 to 190 ms a person, one person a picture. */
+  function* bodySteps(info) {
     const cop = !!info.c, look = info.l;
     const torso = cop ? (info.sw ? 0x18181f : 0x1d2e55) : info.o;
     const legs = cop ? 0x16213d : 0x2a2e38;
     const plain = { legs, torso, collar: torso, arms: torso, skin: info.s, hair: 0x222222, shoes: 0x2b2b2b };
-    const ch = look && look.l && CBZ.cityRigOf ? CBZ.cityRigOf(look.l, look.s) : CBZ.makeCharacter(plain);
-    dress(ch, look);
+    const own = look && look.l && CBZ.cityRigSteps, ch = own ? yield* CBZ.cityRigSteps(look.l, look.s) : CBZ.makeCharacter(plain);
+    yield; yield* dressSteps(ch, look);
+    if (CBZ.gait && CBZ.gait.expect) CBZ.gait.expect(ch);
+    return ch;
+  }
+  // (two and a half thousandths of a second at a time: most of its pauses come after nothing at all, all of it made before)
+  function* parcels(it) { let t = performance.now(); for (;;) { const q = it.next(); if (q.done) return q.value; if (performance.now() - t > 2.5) { yield; t = performance.now(); } } }
+  function makePedPuppet(nid, info, ch) {
+    const cop = !!info.c;
     const P = {
       nid, netKind: cop ? "cop" : "ped", kind: cop ? "cop" : "civilian", swat: !!(cop && info.sw),
       name: info.nm, char: ch, ch, group: ch.group, pos: ch.group.position,
-      hp: 100, dead: false, ko: 0, way: net.track(), _deadPosed: false, weapon: info.g || null, armed: false,
+      hp: 100, dead: false, ko: 0, way: net.track("body"), _deadPosed: false, weapon: info.g || null, armed: false,
     };
     const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
     if (root) root.add(ch.group);
@@ -653,7 +691,7 @@
     const C = {
       nid, group: vis, pos: vis.position, heading: 0, v: 0,
       _proxy: false, _proxyRec: null,
-      way: net.track(), lastSeen: performance.now(),
+      way: net.track("car"), lastSeen: performance.now(),
     };
     pup.cars.set(nid, C);
     return C;
@@ -670,7 +708,7 @@
       const dx = c.pos.x - r[1], dz = c.pos.z - r[2];
       if (dx * dx + dz * dz > 2.2 || name && c.model && c.model.name !== name) continue;
       c._netNid = nid;
-      const C = { nid, group: c.group, car: c, way: net.track(), lastSeen: performance.now() };
+      const C = { nid, group: c.group, car: c, way: net.track("car"), lastSeen: performance.now() };
       pup.cars.set(nid, C);
       return C;
     }
@@ -700,7 +738,7 @@
   function clearAllPuppets() {
     for (const nid of [...pup.peds.keys()]) dropPedPuppet(nid);
     for (const nid of [...pup.cars.keys()]) dropCarPuppet(nid);
-    pedInfo.clear(); carInfo.clear(); waiting.clear();
+    pedInfo.clear(); carInfo.clear(); waiting.clear(); if (making) { making.job.drop(); making = null; }
     lastReap = 0;
   }
   net.on("_clearPuppets", clearAllPuppets);
@@ -709,9 +747,8 @@
   net.onEv("meta", function (m) {
     if (!net.guest()) return;
     for (const p of m.peds || []) {
-      pedInfo.set(p.i, p);
-      const P = pup.peds.get(p.i);
-      if (P) { if (!P.dead) dress(P.ch, p.l); P.weapon = p.g || null; }        // (he has changed his clothes)
+      const was = pedInfo.get(p.i), P = pup.peds.get(p.i); pedInfo.set(p.i, p);
+      if (P) { if (!P.dead && !(was && same(was.l, p.l))) dress(P.ch, p.l); P.weapon = p.g || null; }        // (he has changed his clothes)
     }
     for (const c of m.cars || []) carInfo.set(c.i, c);
     for (const nid of m.gone || []) { waiting.delete(nid); dropPedPuppet(nid); dropCarPuppet(nid); }
@@ -802,7 +839,10 @@
     else if (P.lies && !P.ko && !P.dead) { P.lies = false; P._fallTried = false; P.deadT = 0; if (CBZ.bodyFall) CBZ.bodyFall.getUp(P); P.rises = true; }
   }
   /* A BODY IS SOME MILLISECONDS OF WORK, and a street of them comes in one word. Behind the
-     loading card they are made as fast as it goes, in play one a picture, the nearest first. */
+     loading card they are made as fast as it goes; in play one after the other, the nearest first,
+     in pieces between two pictures (core/loop.js CBZ.inPieces). He is in the street when he is
+     whole and dressed, not before, and where the host's last word has him. */
+  let making = null;                          // { nid, info, job }
   const waiting = new Map();                  // nid -> his latest row
   const SPAWN_MAX_D2 = 125 * 125;
   const PUP_HIDE_D2 = 121 * 121, PUP_SHOW_D2 = 103 * 103;
@@ -810,22 +850,37 @@
   const CAR_HIDE_D2 = 220 * 220, CAR_SHOW_D2 = 200 * 200;
   const _camFwd = new THREE.Vector3();
   let _puppetFrame = 0, lastReap = 0;
+  function nearestWaiting() {
+    const P0 = CBZ.player.pos; let near = null, nd = 1e18;
+    for (const r of waiting.values()) {
+      const dx = r[1] - P0.x, dz = r[2] - P0.z, d = dx * dx + dz * dz;
+      if (d < nd) { nd = d; near = r; }
+    }
+    return near && (CBZ.cardUp || nd <= SPAWN_MAX_D2) ? near : null;
+  }
+  function comesIn(r, info, ch) {
+    waiting.delete(r[0]); if (!ch) return;
+    const now = pedInfo.get(r[0]) || info, P = makePedPuppet(r[0], now, ch);
+    if (!same(now.l, info.l)) dress(ch, now.l);                          // (he has changed his clothes meanwhile)
+    P.group.position.set(r[1], r[7] || 0, r[2]); P.group.rotation.y = r[3] || 0; P._lastSeen = performance.now();
+    tell(P, r, r.n);
+  }
   function bringPeople() {
+    if (making) {
+      const M = making, r = waiting.get(M.nid), w = (pedInfo.get(M.nid) || NOBODY).l || 0, was = M.info.l || 0;
+      // (gone before he came; or who he is was told only now: begun again)
+      if (!r || !same(w.l, was.l) || w.s !== was.s) { M.job.drop(); making = null; }
+      else if (CBZ.cardUp || M.job.done) { making = null; comesIn(r, M.info, CBZ.cardUp ? M.job.finish() : M.job.value); }
+      else return;
+    }
     if (!waiting.size || !CBZ.makeCharacter) return;
-    const cardUp = !!CBZ.cardUp;
-    const P0 = CBZ.player.pos, t0 = performance.now();
+    const t0 = performance.now();
     do {
-      let near = null, nd = 1e18;
-      for (const r of waiting.values()) {
-        const dx = r[1] - P0.x, dz = r[2] - P0.z, d = dx * dx + dz * dz;
-        if (d < nd) { nd = d; near = r; }
-      }
-      if (!near || (!cardUp && nd > SPAWN_MAX_D2)) break;
-      waiting.delete(near[0]);
-      const P = makePedPuppet(near[0]);
-      P.group.position.set(near[1], near[7] || 0, near[2]); P.group.rotation.y = near[3] || 0; P._lastSeen = t0;
-      tell(P, near, near.n);
-    } while (waiting.size && cardUp && performance.now() - t0 < 1500);
+      const r = nearestWaiting(); if (!r) return;
+      const info = pedInfo.get(r[0]) || NOBODY;
+      if (CBZ.cardUp || !CBZ.inPieces) comesIn(r, info, whole(bodySteps(info)));
+      else { making = { nid: r[0], info: info, job: CBZ.inPieces(parcels(bodySteps(info)), { name: "somebody of the host's", soon: true }) }; return; }
+    } while (waiting.size && CBZ.cardUp && performance.now() - t0 < 1500);
   }
 
   function eatWorldRows(rows, n, now) {
@@ -842,7 +897,7 @@
   net.on("world", function (m) {
     if (!net.guest() || g.mode !== "city") return;
     const now = performance.now();
-    if (!worldClock || worldOf !== net.hostId) { worldClock = net.clock(0.45); worldOf = net.hostId; }      // (another host, another clock)
+    if (!worldClock || worldOf !== net.hostId) { worldClock = net.clock(); worldOf = net.hostId; }      // (another host, another clock)
     worldClock.heard(m.n);
     eatWorldRows(m.pd, m.n, now);
     eatWorldRows(m.cp, m.n, now);
@@ -876,7 +931,7 @@
   // where the host's people and cars are drawn (net.js clock and track)
   if (CBZ.onAlways) CBZ.onAlways(46.3, function (dt) {
     if (!net.guest() || g.mode !== "city" || !worldClock) return;
-    const t = worldClock.time();
+    const t = worldClock.time(), H = CBZ.netRemoteActor && CBZ.netRemoteActor(net.hostId), trip = H ? H.clock.trip() : 0;
     bringPeople();
     const cam = CBZ.camera;
     const pp = CBZ.player && CBZ.player.pos;
@@ -891,10 +946,9 @@
     }
     const now = performance.now();
     const pf = _puppetFrame++;
-    const idleSlot = (pf & 3);
     const shareGait = CBZ.gait && CBZ.gait.share;
-    const poseT0 = now;
-    let fallStarts = 0, posedFar = 0;
+    const wdt = CBZ.wallDt == null ? dt : Math.min(0.1, CBZ.wallDt);        // (a hit-stop here is none where they walk)
+    let fallStarts = 0;
     for (const P of pup.peds.values()) {
       // ragdoll physics owns this body now, for as long as it has a place for it (a phone has three: whoever lost his
       // falls the plain way from there, or he stood frozen half way down)
@@ -925,7 +979,7 @@
         P.rises = false;
         if (P.dead) { if (!P.deadT) P.deadT = 5; continue; }
       }
-      const s = P.way.at(t, dt);
+      const s = P.way.at(t, wdt, trip);
       if (!s) continue;
       P.group.position.set(s.x, s.y, s.z);
       const dx = s.x - cx, dz = s.z - cz, d2 = dx * dx + dz * dz;
@@ -938,18 +992,19 @@
           const dot = dx * cfx + dz * cfz;
           const behind = hasFwd && !firing && d2 > PUP_BACK_D2 && dot < 0 && dot * dot > 0.3025 * d2;
           const koSettled = P.ko > 0 && d2 > PUP_KO_SETTLED_D2;
-          const farCapped = !firing && d2 > PUP_SHARE_D2 && posedFar >= 16 && (performance.now() - poseT0) > 3.5;
-          if (!outCulled && !behind && !koSettled && !farCapped) {
-            const spd = s.s || 0;
+          // His legs keep to the ground he covers on this screen, not to the pace he had when
+          // the host last spoke of him: a foot on the ground stays where it was put.
+          P.pace = P.pace === undefined ? s.go : P.pace + (s.go - P.pace) * (1 - Math.exp(-14 * wdt));
+          if (!outCulled && !behind && !koSettled) {
+            const spd = s.s < 0.05 && P.pace < 0.25 ? 0 : P.pace;
             // Give back a shared stride even on the first stopped frame,
             // before idle animation starts skipping frames.
             if (spd > 0.05 || P._borrowedStride) {
               P._idleDt = 0;
               P._idleX = s.x; P._idleZ = s.z; P._idleH = s.h;
               const far = d2 > PUP_SHARE_D2;
-              if (far) posedFar++;
-              if (shareGait) P._borrowedStride = shareGait(P.ch, spd, dt, far && !firing);
-              else if (CBZ.animChar) CBZ.animChar(P.ch, spd, dt);
+              if (shareGait) P._borrowedStride = shareGait(P.ch, spd, wdt, far && !firing);
+              else if (CBZ.animChar) CBZ.animChar(P.ch, spd, wdt);
             } else {
               const hu = !!(P.ch && P.ch.handsUp);
               const moved = P._idleX === undefined ||
@@ -960,13 +1015,13 @@
               if (moved || firing) {
                 P._idleDt = 0;
                 P._idleX = s.x; P._idleZ = s.z; P._idleH = s.h; P._idleHU = hu;
-                if (CBZ.animChar) { if (d2 > PUP_SHARE_D2) posedFar++; CBZ.animChar(P.ch, spd, dt); }
+                if (CBZ.animChar) CBZ.animChar(P.ch, spd, dt);
               } else {
                 P._idleDt = (P._idleDt || 0) + dt;
-                if ((d2 > 576 ? ((pf + P.nid) & 7) === 0 : (P.nid & 3) === idleSlot) && CBZ.animChar) {
+                // (he only breathes: near you in every picture, across the street in every second, further off in every fourth)
+                if (CBZ.animChar && ((pf + P.nid) & (d2 < 14 * 14 ? 0 : d2 < 26 * 26 ? 1 : 3)) === 0) {
                   const banked = Math.min(0.25, P._idleDt);
                   P._idleDt = 0;
-                  if (d2 > PUP_SHARE_D2) posedFar++;
                   CBZ.animChar(P.ch, 0, banked);
                 }
               }
@@ -985,7 +1040,7 @@
         const qdx = q.x - cx, qdz = q.z - cz;
         if (qdx * qdx + qdz * qdz >= CAR_SHOW_D2) continue;
       }
-      const s = C.way.at(t, dt);
+      const s = C.way.at(t, wdt, trip);
       if (!s) continue;
       if (C.car) {                       // (it stands here as it stands there: only when somebody drives it off does it move)
         if (C.car.player) continue;

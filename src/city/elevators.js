@@ -2261,7 +2261,7 @@
     };
     for (const c of (b.colliders || []).slice()) {
       if (!inside(c)) continue;
-      for (const L of [CBZ.colliders, b.colliders]) { const i = L.indexOf(c); if (i >= 0) L.splice(i, 1); }
+      CBZ.colliderRemove(c); { const i = b.colliders.indexOf(c); if (i >= 0) b.colliders.splice(i, 1); }
       hide(c.ref); n++;
     }
     // ...and what a fit-out registered only in the city's list (the
@@ -2270,7 +2270,7 @@
     for (let i = CBZ.colliders.length - 1; i >= 0; i--) {
       const c = CBZ.colliders[i];
       if (!inside(c) || c.y0 == null || c.y0 < groundTop + 0.3 || c.y0 > yTop) continue;
-      CBZ.colliders.splice(i, 1);
+      CBZ.colliderRemove(c, i);
       hide(c.ref); n++;
     }
     for (const p of (b.platforms || []).slice()) {
@@ -2278,7 +2278,7 @@
       for (const L of [CBZ.platforms, b.platforms]) { const i = L.indexOf(p); if (i >= 0) L.splice(i, 1); }
       hide(p.ref); n++;
     }
-    if (n) { if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty(); }
+    if (n && CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
     return n;
   }
 
@@ -2298,7 +2298,7 @@
       if (c.maxX > x1) parts.push({ minX: x1, maxX: c.maxX, minZ: c.minZ, maxZ: c.maxZ });
       if (c.minZ < z0) parts.push({ minX: mx0, maxX: mx1, minZ: c.minZ, maxZ: z0 });
       if (c.maxZ > z1) parts.push({ minX: mx0, maxX: mx1, minZ: z1, maxZ: c.maxZ });
-      for (const L of [CBZ.colliders, b.colliders]) { const i = L.indexOf(c); if (i >= 0) L.splice(i, 1); }
+      CBZ.colliderRemove(c); { const i = b.colliders.indexOf(c); if (i >= 0) b.colliders.splice(i, 1); }
       for (const q of parts) {
         if (q.maxX - q.minX < 0.05 || q.maxZ - q.minZ < 0.05) continue;
         const k = Object.assign({}, c, q);
@@ -2306,7 +2306,6 @@
       }
       n++;
     }
-    if (n && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     b._crownOpened = (b._crownOpened || 0) + n;
     return n;
   }
@@ -2326,7 +2325,7 @@
     for (const c of (b.colliders || []).slice()) {
       if (!inside(c) || c.y0 == null || c.y0 < y - 0.3 || c.y0 > y + 2.4) continue;
       if (c.y1 != null && c.y1 - c.y0 > 3.5) continue; // never drop full building walls
-      for (const L of [CBZ.colliders, b.colliders]) { const i = L.indexOf(c); if (i >= 0) L.splice(i, 1); }
+      CBZ.colliderRemove(c); { const i = b.colliders.indexOf(c); if (i >= 0) b.colliders.splice(i, 1); }
       hide(c.ref); n++;
     }
     for (const p of (b.platforms || []).slice()) {
@@ -2334,7 +2333,7 @@
       for (const L of [CBZ.platforms, b.platforms]) { const i = L.indexOf(p); if (i >= 0) L.splice(i, 1); }
       hide(p.ref); n++;
     }
-    if (n) { if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty(); }
+    if (n && CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
     return n;
   }
 
@@ -2832,7 +2831,6 @@
         });
       }
     }
-    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
 
     // ---- THE AI LINKS: one per storey, stair door to stair door ------------

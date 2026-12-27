@@ -17,7 +17,7 @@ C.camera.position.set(0, 1.7, 0);
 const peds = C.updaters.find(x => x.order === 34 && x.fn.toString().includes("_pendingVisReveal")).fn;
 const clock = C.updaters.find(x => x.order === 0.04 && x.fn.toString().includes("clock +=")).fn;
 const dt = device === "phone" ? 1/30 : 1/60;
-let lowest = Infinity, hipRatio = Infinity, frames = 0, far = 0;
+let lowest = Infinity, hipRatio = Infinity, frames = 0, lent = 0;
 
 function check(ch) {
   assert.equal(ch.group.position.y, 0);
@@ -40,6 +40,19 @@ function check(ch) {
   frames++;
 }
 
+// Behind the loading card the third of a build has the paces of a street walked for all of them, on the spot.
+{
+  const make = (n) => C.cityMakePed(40 + n * 4, 40, () => .51, {job:"tourist", armed:false, allowVisibleSpawn:true});
+  const full = () => [...C.gait.shareWalks.values()].filter(t => t.full).length;
+  C.cardUp = 1; const t0 = performance.now();
+  const three = [make(0), make(1)]; assert.equal(full(), 0, "two of a build are no town");
+  three.push(make(2)); assert.equal(full(), 10, "the walks of a street were not made behind the card");
+  C.cardUp = 0; print("three people and ten walks behind the card, ms", Math.round(performance.now() - t0));
+  const ch = three[0].char; for (let i = 0; i < 3; i++) { C.now += dt*1000; C.gait.share(ch, 1.4, dt, false); }
+  assert.equal(C.gait.share(ch, 1.4, dt, true), true, "his first far stride was not lent");
+  for (const p of three) { const i = C.cityPeds.indexOf(p); if (i >= 0) C.cityPeds.splice(i, 1); p.group.removeFromParent(); }
+}
+
 for (const online of [false, true]) {
   C.net.active = online;
   const p = C.cityMakePed(0, -6, () => .51, {job:"tourist", armed:false, allowVisibleSpawn:true});
@@ -50,19 +63,21 @@ for (const online of [false, true]) {
   p.target.set(0, 0, -160);
   p.char.crouch = true;
   p.char.pose = "coverHead";
-  const before = far;
-  for (let i=0; i < (online ? 9 : 17)/dt; i++) {
+  const before = lent;
+  for (let i=0; i < 17/dt; i++) {
     C.now += dt*1000;
     clock(dt);
     peds(dt);
+    C.gait.practiseStep(3);                      // (core/loop.js does it after the step: CBZ.inPieces)
     assert.equal(p.state, "flee");
     assert.equal(p.char.crouch, false);
     assert.notEqual(p.char.pose, "coverHead");
     check(p.char);
-    if (p.char._gv.far && !p.char._gv.w || p.char._walk?.on) far++;
+    if (p.char._walk?.on) lent++;
   }
-  assert.ok(-p.pos.z > (online ? 35 : 65));
-  assert.ok(far > before, "exercised a far stride: unplanted, or lent");
+  assert.ok(-p.pos.z > 65);
+  // whoever plays with somebody else sees the same legs: a planted stride, borrowed, out to where nobody is drawn
+  assert.ok((lent - before)*dt > 5, "ran on a borrowed stride for " + ((lent - before)*dt).toFixed(1) + " s");
   C.cityPeds.splice(C.cityPeds.indexOf(p), 1);
   root.remove(p.group);
 }
@@ -86,11 +101,11 @@ function advance(rig, distance, small) {
 ch.crouch = true;
 for (let i=0; i<220; i++) assert.equal(advance(ch, 8, false), false);
 assert.ok(ch._cb > .95);
-assert.equal(ch._walk.T.at.filter(Boolean).length, 0, "a crouch filled the upright stride cache");
+assert.equal(C.gait.lendable(ch, speed), false, "a crouch asks for no upright stride");
 C.camera.position.set(800, 2, 800);
 C.gait.practise(runner());
-while (C.gait.practiseStep(160)) {}
-assert.ok(ch._walk.T.at.every(Boolean), "offscreen practice needs planted feet");
+for (let i=0; i<4000 && C.gait.practiseStep(160); i++) C.now += 16;
+assert.ok(C.gait.shareWalks.get(ch._walk.key + Math.round(speed/.3)).full, "offscreen practice needs planted feet");
 for (let i=0; i<25; i++) assert.equal(advance(ch, 35, true), false, "crouched runner borrowed an upright stride");
 const upright = runner();
 let borrowed = 0;
@@ -100,4 +115,4 @@ for (let i=0; i<160; i++) {
   check(upright);
 }
 assert.ok(borrowed > 55, "tested the cached stride and return");
-print({frontier, device, frames, far, borrowed, lowest, hipRatio});
+print({frontier, device, frames, lent, borrowed, lowest, hipRatio});

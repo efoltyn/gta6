@@ -93,7 +93,7 @@
       // borrow the portrait context; stand up our own only if there isn't one
       let rend = CBZ.cityPortraitRenderer ? try_(function () { return CBZ.cityPortraitRenderer(); }, null) : null;
       let owned = false;
-      if (!rend) { rend = new THREE.WebGLRenderer({ antialias: true, alpha: true }); rend.outputColorSpace = THREE.LinearSRGBColorSpace; owned = true; if (rend.debug) rend.debug.checkShaderErrors = false; }   // r128's default (linear) output, as it always rendered
+      if (!rend) { rend = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); rend.outputColorSpace = THREE.LinearSRGBColorSpace; owned = true; if (rend.debug) rend.debug.checkShaderErrors = false; }   // r128's default (linear) output, as it always rendered
       rend.setPixelRatio(1);
       rend.setClearColor(0x000000, 0);
       const scene = new THREE.Scene();
@@ -281,7 +281,7 @@
     const cc = canvas.getContext("2d", { willReadFrequently: true });     // (whoever lays it down paints on the processor: city/television.js pen)
     if (!cc) return null;
     if (!clear) backdrop(cc, w, h);
-    cc.drawImage(im, 0, 0, w, h);
+    cc.drawImage(im, 0, 0, w, h, 0, 0, w, h);
     return canvas;
   }
 
@@ -341,14 +341,28 @@
     };
     stand(); const cv = yield* taken(B, O, stand); H.dispose(); B.rig = null; return cv;
   }
+  /* (one sheet for every size of picture: each is drawn in its top left corner. Cut anew for each, the card gave all its buffers back
+     and made others, and the page stood till it had) */
+  function draw(B, O) {
+    const c = B.rend.domElement, w = B.w = Math.max(B.w || 0, O.w), h = B.h = Math.max(B.h || 0, O.h);
+    if (c.width !== w || c.height !== h) B.rend.setSize(w, h, false);
+    B.rend.setViewport(0, h - O.h, O.w, O.h); B.rend.render(B.scene, B.cam); renders++;
+  }
   function* taken(B, O, stand) {
-    stand(); B.rend.setSize(O.w, O.h, false); B.rend.render(B.scene, B.cam); renders++;
+    stand(); draw(B, O);
     // (the picture is fetched when the card has drawn it, not waited for)
-    let im = B.rend.domElement;
+    /* ..AND THAT IT HAS, ITS OWN FENCE SAYS. The bitmap asked for at once had the page stand till the card had come to it,
+       behind whatever else it had been told: 25 ms a face in play, and seconds for the first one after somebody had joined. */
+    let im = B.rend.domElement; const gl = B.owned && B.rend.getContext();
+    if (gl && gl.fenceSync) {
+      const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), t = clock(); gl.flush();
+      do yield; while (gl.clientWaitSync(f, 0, 0) === gl.TIMEOUT_EXPIRED && clock() - t < 5000);
+      gl.deleteSync(f);
+    }
     if (typeof createImageBitmap === "function") {
-      let got; const t = clock(); createImageBitmap(im).then(function (b) { got = b; }, function () { got = null; }); yield;
+      let got; const t = clock(); createImageBitmap(im, 0, 0, O.w, O.h).then(function (b) { got = b; }, function () { got = null; }); yield;
       while (got === undefined && clock() - t < 2000) yield;
-      im = got; if (!im) { stand(); B.rend.setSize(O.w, O.h, false); B.rend.render(B.scene, B.cam); im = B.rend.domElement; }
+      im = got; if (!im) { stand(); draw(B, O); im = B.rend.domElement; }
     }
     const cv = card(im, O.w, O.h, O.clear); if (im.close) im.close();
     return cv;

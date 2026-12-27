@@ -1269,5 +1269,5 @@ jabot: { tint: true, build(M, B) { const m = B.m, C = clothOf(B); if (!C.ok) ret
 
   // STOOP: the one number for a bent back and the coat that hangs from it
   const bent = (kind) => (KINDS[kind] && KINDS[kind].bent) || 0;
-  CBZ.wornKit = { KINDS, LEG, bent, cuffs, legs, wear, seat, strip, follow, geometry, material, sling };
+  CBZ.wornKit = { KINDS, LEG, bent, cuffs, legs, wear, bear, seat, strip, follow, geometry, material, sling };
 })();

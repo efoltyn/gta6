@@ -959,7 +959,7 @@
         let J = mergeJobs.get(ck);
         if (!J) {
           if (mergeJobs.size > 40) mergeJobs.forEach(function (j, k) { if (j.done) mergeJobs.delete(k); });
-          mergeJobs.set(ck, J = CBZ.inPieces(mergedCarGeo(items, withColors, withSurf), { name: "far car" }));
+          mergeJobs.set(ck, J = CBZ.inPieces(mergedCarGeo(items, withColors, withSurf), { name: "far car", later: true }));
         }
         if (!J.done) return undefined;
         mergeJobs.delete(ck); geo = J.value || null;

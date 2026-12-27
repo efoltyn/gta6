@@ -3588,8 +3588,8 @@
     if (!_bodyTpl.has(key)) _bodyTpl.set(key, tpl);
     return true;
   }
-  function lookReady(model) {
-    if (CBZ.deviceClass !== "phone" || !CBZ.inPieces || !CBZ.cityBuildPlayerCarVisual || !CBZ.cityInferCarStyle) return true;
+  function lookReady(model, any) {               // (any: on every machine, not only where the catalogue is never warmed)
+    if (!any && CBZ.deviceClass !== "phone" || !CBZ.inPieces || !CBZ.cityBuildPlayerCarVisual || !CBZ.cityInferCarStyle) return true;
     const style = CBZ.cityInferCarStyle(model) || "tesla-3", key = lookKey(style, model);
     if (_bodyTpl.has(key)) { lookJobs.delete(key); return true; }
     let J = lookJobs.get(key);
@@ -4311,7 +4311,9 @@
   function spawnIndoorCars() {
     const Q = CBZ._indoorCarQueue;
     if (!Q || !Q.length || !CBZ.cityAddParkedCar || !CBZ.city || !CBZ.city.arena) return 0;
-    const root = vehicleRoot();
+    const root = vehicleRoot(), econ = CBZ.cityEcon;
+    // (in play one a step, and only when its look is made: a showroom was all its cars in one step, 70 ms and more for each first of a look)
+    const play = !CBZ.cardUp && g.state === "playing"; _inCarWait = false;
     let count = 0;
     for (let i = Q.length - 1; i >= 0; i--) {
       const sp = Q[i];
@@ -4321,6 +4323,10 @@
         continue;
       }
       if (sp.spawned && sp.car && !sp.car.dead && sp.car._arenaRoot === root) continue;
+      if (play) {
+        const m = sp.model && econ && econ.carByName ? econ.carByName(sp.model.name) : null;
+        if (count || m && !lookReady(m, true)) { _inCarWait = true; continue; }
+      }
       sp.group.updateMatrixWorld(true);
       _inV3.set(sp.lx || 0, sp.ly != null ? sp.ly : 0.18, sp.lz || 0);
       sp.group.localToWorld(_inV3);
@@ -4351,11 +4357,11 @@
     return count;
   }
   CBZ.citySpawnIndoorCars = spawnIndoorCars;
-  let _inCarScanT = 0;
+  let _inCarScanT = 0, _inCarWait = false;
   CBZ.onUpdate(55.4, function (dt) {
     if (g.mode !== "city") return;
     _inCarScanT += dt || 0;
-    if (_inCarScanT < 0.8) return;
+    if (_inCarScanT < (_inCarWait ? 0.05 : 0.8)) return;
     _inCarScanT = 0;
     const Q = CBZ._indoorCarQueue;
     if (Q && Q.length) {

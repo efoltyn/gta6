@@ -944,7 +944,7 @@
   }
   // every tenth picture: whose clothes are near, and one of them that is not yet on the near page
   function nearClothes() {
-    if (_driving || !_stagger || CBZ.CONFIG.PED_NEAR_CLOTH === false || !(CBZ.isMobileDevice || CBZ.deviceClass === "phone")) return;
+    if (_driving || !_here || CBZ.CONFIG.PED_NEAR_CLOTH === false || !(CBZ.isMobileDevice || CBZ.deviceClass === "phone")) return;
     let one = null; const slow = Math.abs(_px - _nearX) + Math.abs(_pz - _nearZ) < 0.4; _nearX = _px; _nearZ = _pz;
     rigs.forEach(function (r) {
       const g = r.group.position, dx = g.x - _px, dz = g.z - _pz;
@@ -2092,24 +2092,11 @@
   function dropRig(r) { emptyRig(r); rigs.delete(r.group); }
 
   let _lastParent = null;
-  /* FAR-RIG SYNC STAGGER — the full rig walk (updateMatrix + matrixWorld
-     compose + setMatrixAt per part) is this file's whole per-frame cost, and
-     it was being paid for every body in the 95m band every frame. A ped 40m+
-     away re-posing at 20Hz instead of 60Hz is not a visible difference, so
-     far rigs only walk on their phase frame (group.id spreads the phases so
-     the load is flat, not spiky). Everything that must stay same-frame DOES:
-     the culled/parent/visibility park gates above run every frame, a rig
-     leaving the list still drops the same frame via the sweep, and a skipped
-     rig's instances simply keep last frame's pose — sweepRig leaves them
-     alone instead of mis-reading the skip as "part went missing" and parking
-     the body. ?cfg_PED_SYNC_STAGGER=0 reverts to every-frame walks. */
-  // Only slow, calm walkers past 64 m ever skip a limb-pose frame (at most
-  // every 2nd frame, SYNC_K = 2 — NEVER 1-in-8 freeze-teleporting!). Running,
-  // fleeing, fighting, turning, or close (<64 m) people ALWAYS walk every frame,
-  // and even skipped calm walkers translate their GPU slots smoothly by (dx,dy,dz).
-  const FAR_SYNC_D2 = 64 * 64, SYNC_K = 2;
+  /* WHOEVER IS IN THE PICTURE IS DRAWN AS HE STANDS NOW, every picture. The limbs of a calm walker past 64 m
+     (past 40 m whenever two people played together) used to be written every second picture only. What he costs
+     is kept down by quickWalk (seventeen joints, not fifty nodes), not by showing him less often. */
   const NEW_RIG_BUDGET_MS = CBZ.isMobileDevice ? 2.5 : 4.0;
-  let _px = 0, _pz = 0, _stagger = false, _own = 0, _newBindMs = 0, _newBinds = 0, _driving = false, _occOn = false, _shPass = true;
+  let _px = 0, _pz = 0, _here = false, _own = 0, _newBindMs = 0, _newBinds = 0, _driving = false, _occOn = false, _shPass = true;
   function shiftRig(r, dx, dy, dz) {
     const recs = r.recs;
     for (let i = 0; i < recs.length; i++) {
@@ -2198,10 +2185,6 @@
         }
         r._czX = gx; r._czY = gy; r._czZ = gz; r._czR = gry;
       }
-      /* A BODY RIDING SOMETHING NEVER HOLDS A POSE. Running, fleeing, fighting,
-         ragdolling, or turning bodies also walk every single frame so distant
-         runners NEVER freeze-teleport. Calm distant walkers (>64 m) skip at most
-         every other limb-pose frame while translating their GPU slots smoothly. */
       /* POSE HELD (entities/survivorbot.js poseStride): his mover says no
          joint was written this frame, only his place. A move is a shift of the
          slots he has; a turn is not, so a turning body is walked. */
@@ -2226,26 +2209,6 @@
         r.skipStamp = r.shown = stamp;
         if (_own) g._cbzMatrixOwnedFrame = _own;
         continue;
-      }
-      if (_stagger && !a.dead && lean === r._lwL && !r.parked && !isFresh && !a._npcAttached && !a._ragActive && !a.player && a.netId == null && r._tierN === tierN) {
-        const dx = g.position.x - _px, dz = g.position.z - _pz;
-        const syncD2 = (CBZ.deviceClass === "phone" && _driving) ? (28 * 28) : (CBZ.net && CBZ.net.active && !CBZ.isMobileDevice) ? (40 * 40) : FAR_SYNC_D2;
-        if (dx * dx + dz * dz > syncD2 && ((stamp + g.id) & 1) !== 0) {
-          const spd = a._mv ? (a._mv.gs || a._mv.speed || 0) : (a.speed || 0);
-          const fastOrActive = spd > 1.75 || a.state === "flee" || a.state === "fight" || a.state === "chase" || a.rage || a.armed;
-          const dyaw = r._lwR != null ? Math.abs(g.rotation.y - r._lwR) : 1;
-          if (!fastOrActive && dyaw < 0.08 && r._lwX != null) {
-            const mx = g.position.x - r._lwX, my = g.position.y - r._lwY, mz = g.position.z - r._lwZ;
-            if (mx * mx + my * my + mz * mz > 1e-6) {
-              shiftRig(r, mx, my, mz);
-              r._lwX = g.position.x; r._lwY = g.position.y; r._lwZ = g.position.z;
-            }
-            if (g._cbzInstancedAll === true && (r._allQAt !== r.qAt || r._allArmed !== !!a.armed)) { syncInstancedAll(r); r._allArmed = !!a.armed; }
-            r.skipStamp = r.shown = stamp;
-            if (_own) g._cbzMatrixOwnedFrame = _own;
-            continue;
-          }
-        }
       }
       // Ancestors first. Rigs overwhelmingly share ONE parent (the arena
       // root), so cache it and pay the walk-to-scene once per frame.
@@ -2581,9 +2544,9 @@
     _fallbackTexs.clear();
     const defBefore = pageDeferred;
     _pageNew = 0; _pageMs = 0; _newBindMs = 0; _newBinds = 0;
-    _stagger = !!(P && P.pos) && CBZ.CONFIG.PED_SYNC_STAGGER !== false;
+    _here = !!(P && P.pos);
     _driving = !!(P && P.driving);
-    if (_stagger) { _px = P.pos.x; _pz = P.pos.z; }
+    if (_here) { _px = P.pos.x; _pz = P.pos.z; }
     const _sun = CBZ.sun;
     const _shOn = !!(_sun && _sun.castShadow);
     const _sm = CBZ.renderer && CBZ.renderer.shadowMap;
