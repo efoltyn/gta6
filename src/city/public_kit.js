@@ -7,6 +7,7 @@
 
      nights out   djbooth (the DJ works at -z), pastack, headyoke / headlamp
                   (a moving light's two turning halves, hung from their pivots),
+                  mirrorball (a geometry), banquette, servicetable, hightop,
                   jukebox, dartboard (y its bull's eye)
      the optician examchair, lenshead, slitlamp, refractor, eyechart, lensbench,
                   fittingtable
@@ -90,13 +91,45 @@
   const headyoke = kitOf(function (o) { return "headyoke" + (o.h || 0.175); }, function (k, o) {
     const h = o.h || 0.175, B = 0x1b1d21, m = few(), sg = m ? 12 : 22;
     k.lathe(0, 0, 0, [[0.075, 0.0], [0.085, -0.008], [0.085, -0.022], [0.07, -0.03]].reverse(), B, "gloss", sg); k.pill(0, -0.034, 0, 0.27, 0.09, 0.024, B, "gloss", -PI / 2, 5, 0.04);
-    for (const s of [-1, 1]) { k.pill(s * 0.125, -h / 2 - 0.022, 0, 0.09, h + 0.07, 0.024, B, "gloss", 0, 5, 0.04, PI / 2, 0, m ? 0 : 0.004); k.cyl(s * 0.139, -h, 0, 0.026, 0.026, 0.006, 0x3a3e44, "metal", 0, 0, PI / 2, sg); }
+    for (const s of [-1, 1]) { k.pill(s * 0.125, -h / 2 - 0.022, 0, 0.09, h + 0.07, 0.024, B, "gloss", 0, 5, 0.04, PI / 2, 0, m ? 0 : 0.004); k.cyl(s * 0.139, -h, 0, 0.026, 0.026, 0.006, 0x3a3e44, "gloss", 0, 0, PI / 2, sg); }
   });
   const headlamp = kitOf(function (o) { return "headlamp" + (o.h || 0.24); }, function (k, o) {
     const h = o.h || 0.24, B = 0x1b1d21, m = few(), sg = m ? 12 : 24;
     k.lathe(0, 0, 0, [[0, h * 0.5], [0.05, h * 0.49], [0.075, h * 0.42], [0.086, h * 0.2], [0.09, -h * 0.3], [0.094, -h * 0.34], [0.094, -h * 0.5], [0.08, -h * 0.5], [0.07, -h * 0.44]].reverse(), B, "gloss", sg);
-    for (let i = 0; i < (m ? 2 : 4); i++) k.lathe(0, h * (0.34 - i * 0.07), 0, [[0.08, 0], [0.0885, 0.002], [0.0885, 0.006], [0.08, 0.008]].reverse(), 0x0a0b0c, "gloss", sg); k.box(0, h * 0.02, 0.0885, 0.05, 0.03, 0.004, 0x8a9098, "metal");
+    for (let i = 0; i < (m ? 2 : 4); i++) k.lathe(0, h * (0.34 - i * 0.07), 0, [[0.08, 0], [0.0885, 0.002], [0.0885, 0.006], [0.08, 0.008]].reverse(), 0x0a0b0c, "gloss", sg); k.box(0, h * 0.02, 0.0885, 0.05, 0.03, 0.004, 0x8a9098, "gloss");
   });
+
+  // 1.9 m of velvet, its back in channels, brass along the top: the seat 0.44 high
+  const banquette = kitOf("banquette", function (k) {
+    const m = few(), V = 0x6a1622, B = 0x1c1418, n = m ? 7 : 13, e = m ? 0 : 0.018;
+    k.pill(0, 0.07, 0.0, 1.84, 0.54, 0.14, B, "gloss", -PI / 2, 2, 0.03); k.pill(0, 0.23, 0.0, 1.9, 0.62, 0.19, V, "solid", -PI / 2, 3, 0.05, 0, 0, e); k.pill(0, 0.38, 0.045, 1.76, 0.54, 0.12, 0x7a1c2a, "solid", -PI / 2, 4, 0.05, 0, 0, m ? 0 : 0.03); k.box(0, 0.375, 0.02, 0.006, 0.124, 0.5, 0x4a0e18);
+    k.pill(0, 0.68, -0.27, 1.9, 0.76, 0.09, V, "solid", 0, 3, 0.05, 0, 0, e); for (let i = 0; i < n; i++) k.pill(-0.86 + (i + 0.5) * 1.72 / n, 0.735, -0.215, 1.72 / n - 0.002, 0.58, 0.1, 0x7a1c2a, "solid", 0, 3, 0.86 / n - 0.004, 0, 0, m ? 0 : 0.03);
+    for (const s of [-1, 1]) k.pill(s * 0.915, 0.42, -0.0, 0.62, 0.42, 0.09, V, "solid", 0, 5, 0.12, PI / 2, 0, e); k.tube([[-0.95, 1.07, -0.27], [0.95, 1.07, -0.27]], 0.014, BR, "metal", 1, m ? 6 : 12); for (const s of [-1, 1]) k.sphere(s * 0.95, 1.07, -0.27, 0.02, BR, "metal");
+  });
+  // the low round table before it: a bottle on ice, two flutes, a lamp
+  const servicetable = kitOf("servicetable", function (k) {
+    const m = few(), sg = m ? 14 : 30; k.lathe(0, 0, 0, [[0.23, 0], [0.23, 0.012], [0.12, 0.022], [0.034, 0.05], [0.028, 0.12], [0.028, 0.5], [0.06, 0.565], [0.12, 0.572]], BR, "metal", sg); k.cyl(0, 0.586, 0, 0.36, 0.36, 0.024, 0x121214, "gloss", 0, 0, 0, sg); k.torus(0, 0.586, 0, 0.36, 0.0125, BR, "metal", PI / 2, 0, 0, null, sg);
+    k.lathe(0.09, 0.598, -0.04, [[0.062, 0], [0.068, 0.01], [0.092, 0.17], [0.098, 0.175], [0.094, 0.18], [0.086, 0.168], [0.066, 0.02], [0, 0.02]], CH, "metal", sg); for (const s of [-1, 1]) k.torus(0.09 + s * 0.097, 0.74, -0.04, 0.02, 0.004, CH, "metal", 0, 0, 0, null, m ? 8 : 14);
+    for (let i = 0; i < (m ? 5 : 12); i++) { const a = i * 2.4, r = 0.03 + (i % 3) * 0.018; k.box(0.09 + Math.cos(a) * r, 0.762 + (i % 2) * 0.008, -0.04 + Math.sin(a) * r, 0.026, 0.026, 0.026, 0xdcecf2, "glass", a, a * 0.7, 0); }
+    k.lathe(0.1, 0.63, -0.04, [[0.04, 0], [0.042, 0.02], [0.042, 0.17], [0.034, 0.215], [0.016, 0.25], [0.0145, 0.31], [0.0175, 0.312], [0.0175, 0.33], [0, 0.332]], 0x173a22, "gloss", m ? 10 : 18, 0.16, 0, -0.14); k.lathe(0.1, 0.63, -0.04, [[0.0205, 0.236], [0.0165, 0.255], [0.0155, 0.306], [0.0185, 0.311], [0.0185, 0.331], [0, 0.333]], 0xd8b04a, "metal", m ? 10 : 18, 0.16, 0, -0.14);
+    for (const q of [[-0.13, 0.07], [-0.2, -0.05]]) { k.lathe(q[0], 0.598, q[1], [[0.03, 0], [0.03, 0.002], [0.005, 0.008], [0.0035, 0.09], [0.014, 0.11], [0.024, 0.15], [0.025, 0.19], [0.02, 0.225]], 0xdcecf2, "glass", m ? 8 : 16); k.lathe(q[0], 0.598, q[1], [[0.0, 0.1], [0.012, 0.112], [0.022, 0.15], [0.0235, 0.18], [0, 0.18]], 0xe8c86a, "gloss", m ? 8 : 16); }
+    k.lathe(-0.02, 0.598, 0.17, [[0.034, 0], [0.036, 0.05], [0.032, 0.066], [0, 0.06]], lamp(0xffb45a), "glow", m ? 10 : 18); k.torus(-0.02, 0.605, 0.17, 0.037, 0.005, BR, "metal", PI / 2, 0, 0, null, m ? 10 : 18);
+  });
+  // a standing table, 1.07 m
+  const hightop = kitOf("hightop", function (k) {
+    const m = few(), sg = m ? 14 : 28; k.lathe(0, 0, 0, [[0.25, 0], [0.25, 0.012], [0.14, 0.024], [0.036, 0.055], [0.03, 0.12], [0.03, 0.98], [0.07, 1.04], [0.12, 1.045]], 0xb9bec4, "metal", sg); k.cyl(0, 1.056, 0, 0.32, 0.32, 0.022, 0x121214, "gloss", 0, 0, 0, sg); k.torus(0, 1.056, 0, 0.32, 0.0115, 0xb9bec4, "metal", PI / 2, 0, 0, null, sg);
+    for (const q of [[0.1, 0.05, 0xd8823a], [-0.08, -0.1, 0xb8283a]]) { k.lathe(q[0], 1.067, q[1], [[0.026, 0], [0.034, 0.1], [0.032, 0.1], [0.0245, 0.008]], 0xdcecf2, "glass", m ? 8 : 16); k.lathe(q[0], 1.067, q[1], [[0, 0.008], [0.024, 0.008], [0.0305, 0.075], [0, 0.075]], q[2], "gloss", m ? 8 : 16); k.tube([[q[0] - 0.01, 1.08, q[1]], [q[0] + 0.03, 1.2, q[1] + 0.012]], 0.0025, 0x15171a, "gloss", 1, 5); }
+  });
+  /* A mirror ball `r` across its middle: square tiles in rows on a dark core, each its own flat face.
+     Vertex colours (white glass, black core) for the caller's own flat-shaded, turning material. */
+  function mirrorball(r) {
+    const P = [], N = [], C = [], rows = few() ? 11 : 17, q = PI / rows, s = r * q * 0.46; let n = 0;
+    const core = new THREE.IcosahedronGeometry(r * 0.985, few() ? 1 : 3), cp = core.attributes.position; for (let i = 0; i < cp.count; i++) { P.push(cp.getX(i), cp.getY(i), cp.getZ(i)); N.push(cp.getX(i) / r, cp.getY(i) / r, cp.getZ(i) / r); C.push(0.05, 0.05, 0.07); }
+    for (let i = 0; i < rows; i++) { const la = -PI / 2 + (i + 0.5) * q, m = Math.max(3, Math.round(2 * PI * Math.cos(la) / q)); for (let j = 0; j < m; j++, n++) {
+      const lo = (j + (i & 1) * 0.5) / m * 2 * PI, cl = Math.cos(la), x = cl * Math.sin(lo), y = Math.sin(la), z = cl * Math.cos(lo), ux = Math.cos(lo), uz = -Math.sin(lo), vx = -y * Math.sin(lo), vy = cl, vz = -y * Math.cos(lo), t = 0.72 + 0.28 * ((n * 0.618) % 1);
+      const pt = function (a, b) { P.push(x * r + (ux * a + vx * b) * s, y * r + vy * b * s, z * r + (uz * a + vz * b) * s); N.push(x, y, z); C.push(t, t, t * 1.04); }; pt(-1, -1); pt(1, -1); pt(1, 1); pt(-1, -1); pt(1, 1); pt(-1, 1); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); return g;
+  }
 
   const jukebox = kitOf("jukebox", function (k) {
     const m = few(), WD = 0x5a2c1a, sg = m ? 8 : 16, e = m ? 0 : 0.008, HW = 0.41, SP = 1.06;
@@ -270,7 +303,7 @@
     let sd = 91 + ((o.seed || 0) & 1) * 57; const r = function () { sd = (sd * 16807) % 2147483647; return sd / 2147483647; }; r(); for (let i = 0; i < 12; i++) { const b = i % 3 === 0, w = b ? 0.2 : 0.16; k.box(-0.24 + r() * 0.48, 0.785 + i * 0.004, -0.14 + r() * 0.28, w, b ? 0.09 : 0.008, w * 0.7, b ? 0xb58a5a : r() < 0.5 ? 0xf2efe6 : 0xd9c08a, "solid", (r() - 0.5) * 0.5, r() * 3, (r() - 0.5) * 0.5); }
   }, [[0, 0, 0, 0.84, 0.8, 0.6]]);
 
-  Object.assign(O, { djbooth: djbooth, pastack: pastack, headyoke: headyoke, headlamp: headlamp, jukebox: jukebox, dartboard: dartboard,
+  Object.assign(O, { djbooth: djbooth, pastack: pastack, headyoke: headyoke, headlamp: headlamp, mirrorball: mirrorball, banquette: banquette, servicetable: servicetable, hightop: hightop, jukebox: jukebox, dartboard: dartboard,
     examchair: examchair, lenshead: lenshead, slitlamp: slitlamp, refractor: refractor, eyechart: eyechart, fittingtable: fittingtable, lensbench: lensbench,
     trophycase: trophycase, slicks: slicks, circuit: circuit, tote: tote, routemap: routemap, newsrack: newsrack,
     breathingsets: breathingsets, coatstand: coatstand, hamper: hamper });
