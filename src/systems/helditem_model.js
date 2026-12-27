@@ -29,7 +29,8 @@
   const GRENADE_ITEM = "Grenade";
   // the brick as modelled (weapons/appearances/c4.js): thin axis is local +Y
   const BRICK = { len: 0.279, thick: 0.076, wide: 0.102 };   // four M112 blocks, two by two
-  const REACH = 1.7;          // metres an arm and half a step carry the hand: it is really there
+  const REACH = 1.7;          // metres a step and an arm carry the hand: it is really there
+  const STEP = 0.8;           // metres of that are the step
   const PLACE_HOLD = 0.5;     // seconds the use input is held to press it on
   const MAX_OUT = 5;          // the receiver tracks five charges
 
@@ -187,7 +188,7 @@
   }
 
   const api = {
-    C4_ITEM: C4_ITEM, MINE_ITEM: MINE_ITEM, GRENADE_ITEM: GRENADE_ITEM, BRICK: BRICK, REACH: REACH,
+    C4_ITEM: C4_ITEM, MINE_ITEM: MINE_ITEM, GRENADE_ITEM: GRENADE_ITEM, BRICK: BRICK, REACH: REACH, STEP: STEP,
     PLACE_HOLD: PLACE_HOLD, MAX_OUT: MAX_OUT,
     heldKindOf: heldKindOf, cells: cells, resolveHeld: resolveHeld,
     pickSurface: pickSurface, placement: placement, throwPower: throwPower,

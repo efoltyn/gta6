@@ -192,6 +192,7 @@
     c.position.copy(o.position); c.quaternion.copy(o.quaternion); c.scale.copy(o.scale);
     c.visible = o.visible;
     c.castShadow = false; c.receiveShadow = false;
+    if (o.userData.hangs) c.userData.hangs = o.userData.hangs;
     for (let i = 0; i < o.children.length; i++) {
       const k = copyNode(o.children[i]);
       if (k) c.add(k);
@@ -349,9 +350,12 @@
   }
   function start(actor, item, opts, put) {
     opts = opts || {};
-    const doneNow = function () {
-      if (put) { const o = item && (item.isObject3D ? item : item.obj); if (o && o.isObject3D) o.visible = true; fire(opts.onPlaced); fire(opts.onDone); return null; }
-      return instant(item, opts);
+    // nothing can play it: it is on him, or down where it belongs, all the same
+    const doneNow = function (B) {
+      const it = item && (item.isObject3D ? item : item.obj), o = it && it.isObject3D ? it : null, C = opts.carry && o ? CBZ.carry : null, s = opts.spot;
+      if (put) { if (C && s && s.x != null) C.put(o, s.root || CBZ.scene, +s.x || 0, +s.y || 0, +s.z || 0, s.yaw || 0); else if (o) o.visible = true; fire(opts.onPlaced); fire(opts.onDone); return null; }
+      const on = C && B && B.ch && !actorDead(actor, B) && C(B.ch, o, Object.assign({ now: true }, opts.carry === true ? null : opts.carry));
+      return instant(item, on ? Object.assign({}, opts, { leave: true }) : opts);
     };
     if (!item) { if (put) { fire(opts.onPlaced); fire(opts.onDone); } else { fire(opts.onTaken); fire(opts.onDone); } return null; }
     actor = actor || CBZ.player;
@@ -365,7 +369,7 @@
     const lens = player && !fpActive() && lensWanted(opts) && !!CBZ.fpHands;
     const fp = player && (fpActive() || lens);
     if (!B || opts.instant || actorDead(actor, B) || (player && playerBusy()) || (!fp && !(B.ch && B.ch.parts && B.ch.body))) {
-      return doneNow();
+      return doneNow(B);
     }
     // one take per actor: a new one finishes the old one first (its onTaken fires)
     for (let i = active.length - 1; i >= 0; i--) if (sameActor(active[i], B)) finish(active[i], true);
@@ -378,7 +382,9 @@
     P.moving = player && !fp && !put && !!(CBZ.player && (CBZ.player.speed || 0) > MOVING);
     measureItem(P);
     if (put && opts.spot && opts.spot.x != null) P.point.set(+opts.spot.x || 0, +opts.spot.y || 0, +opts.spot.z || 0);
-    P.hand = opts.hand === "l" || opts.hand === "r" ? opts.hand : (P.armed && !fp ? "l" : "r");
+    // (the hand that is free: not the one round his gun, or round a handle)
+    const full = function (k) { return !!(CBZ.carry && B.ch && CBZ.carry.busy(B.ch, k)); };
+    P.hand = opts.hand === "l" || opts.hand === "r" ? opts.hand : (P.armed && !fp) || (full("r") && !full("l")) ? "l" : "r";
     P.side = P.hand === "l" ? -1 : 1;
     P.pose = opts.pose === "open" ? "grip" : (opts.pose || (P.thin || P.size < 0.1 ? "card" : "grip"));
     if (opts.carry) carryPlan(P);
@@ -594,12 +600,19 @@
       if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);
     }
   }
-  // whoever reaches something low (low 0 .. 1: how far down), w of the way; w 0: up again
+  /* UP TO A PLACE AND DOWN TO IT, for a thing that is put on there by hand (systems/helditems.js): at, a point in
+     the world, w of the way; w 0: up again. Before the arm is put to it. */
   let ST = null;
-  V.stoop = function (ch, low, w) {
-    if (!ST || ST.ch !== ch) { if (w <= 0) return; ST = { ch, C: { two: false }, hand: "r", side: 1, drop: 0, lean: 0, wroteModel: false }; }
-    if (w > 0) { ST.drop = 0.30 * low; ST.lean = 0.15 + 0.62 * low; }
-    if (w > 0 || ST.wroteModel) bend(ST, w); if (w <= 0) ST = null;
+  V.stoop = function (actor, at, w) {
+    if (!(w > 0) || !at) { if (ST && ST.wroteModel) bend(ST, 0); ST = null; return; }
+    if (!ST || ST.actor !== actor || Math.hypot(ST.point.x - at.x, ST.point.y - at.y, ST.point.z - at.z) > 0.25) {
+      const B = bodyOf(actor), was = ST; if (!B || !B.ch || !B.pos) return;
+      ST = { actor, B, ch: B.ch, C: { two: false, G: { kg: 2, deep: 0.1 } }, hand: "r", side: -1, opts: {}, moving: (actor.speed || 0) > MOVING, point: new THREE.Vector3(at.x, at.y, at.z), step: new THREE.Vector3(), stepFrom: new THREE.Vector3(), stepLen: 0, yaw0: 0, yawT: 0, drop: 0, lean: 0, u: was ? 1 : 0, wroteModel: !!was && was.wroteModel };
+      planBody(ST);
+    }
+    const u = smooth(Math.min(1, w / 0.85)), g = ST.ch.group, p = ST.B.pos;
+    if (u > ST.u) { const d = u - ST.u; p.x += ST.step.x * d; p.z += ST.step.z * d; if (g.position !== p) { g.position.x += ST.step.x * d; g.position.z += ST.step.z * d; } g.rotation.y += angDiff(ST.yaw0, ST.yawT) * d; ST.u = u; }
+    bend(ST, w); ST.ch.group.updateMatrixWorld(true);
   };
   // write the body, then the arm onto its target
   function poseBody(P, reassert) {
@@ -709,8 +722,12 @@
     if (P.put) {
       const q = o.spot || pos, root = q.root || null;
       if (has) { spec.how = has.how; spec.side = has.side; spec.hold = has.h; }
-      _m4.compose(_hx.set(+q.x || 0, +q.y || 0, +q.z || 0), _hr.setFromAxisAngle(_up, q.yaw || 0), _hs.set(1, 1, 1));
-      if (root) { root.updateWorldMatrix(true, false); _m4.premultiply(root.matrixWorld); }
+      const lay = () => { _m4.compose(_hx.set(+q.x || 0, +q.y || 0, +q.z || 0), _hr.setFromAxisAngle(_up, P.setYaw), _hs.set(1, 1, 1)); if (root) _m4.premultiply(root.matrixWorld); };
+      P.setYaw = q.yaw || 0; if (root) root.updateWorldMatrix(true, false); lay();
+      if (has && has.h.plain) {                               // such a thing is the same the other way round: whichever is less of a turn in his hands
+        obj.getWorldQuaternion(_hr); _hd.set(0, 0, 1).applyQuaternion(_hr); let at = Math.atan2(_hd.x, _hd.z) - ch.group.rotation.y; _m4.decompose(_hx, _hr, _hs); at += Math.atan2(_hx.x - pos.x, _hx.z - pos.z); _hd.set(0, 0, 1).applyQuaternion(_hr);
+        if (_hd.x * Math.sin(at) + _hd.z * Math.cos(at) < 0) { P.setYaw += Math.PI; lay(); }
+      }
     } else { obj.updateWorldMatrix(true, false); _m4.copy(obj.matrixWorld); }
     P.itemMat.copy(_m4); _m4.decompose(_hx, _hr, _hs);
     _hd.set(_hx.x - pos.x, 0, _hx.z - pos.z);
@@ -744,11 +761,17 @@
     bend(P, 1);
     g.updateMatrixWorld(true);
     P.C.R = CBZ.carry.aim(ch, P.obj, P.C.G);
+    if (P.C.two) {                                                      // his hands just clear of its two sides: they come there first, and leave that way
+      const G = P.C.G, O = Object.assign({}, G); for (const key of ["la", "ra"]) O[key] = Object.assign({}, G[key], { p: G[key].p.clone().addScaledVector(G[key].n, 0.075), pose: "open" });
+      P.C.O = CBZ.carry.aim(ch, P.obj, O);
+    }
     g.position.x = was[0]; g.position.z = was[1]; g.rotation.y = was[2]; if (m) { m.position.y = was[3]; m.position.z = was[4]; } b.position.set(was[5], was[6], was[7]); b.rotation.set(was[8], was[9], was[10]);
     ch._hipCompX = was[11]; ch._hipCompY = was[12]; ch._hipCompZ = was[13]; if (ch.neck) ch.neck.rotation.x = was[14];
     L.ll.rotation.x = was[15]; L.ll.rotation.z = was[16]; L.rl.rotation.x = was[17]; L.rl.rotation.z = was[18]; J.ll.rotation.x = was[19]; J.rl.rotation.x = was[20];
     P.wroteModel = false; g.updateMatrixWorld(true);
   }
+  const MID = { q: new THREE.Quaternion(), h: new THREE.Quaternion(), e: 0, pz: 0 };
+  function between(a, b, u) { MID.q.copy(a.q).slerp(b.q, u); MID.h.copy(a.h).slerp(b.h, u); MID.e = a.e + (b.e - a.e) * u; MID.pz = a.pz + (b.pz - a.pz) * u; return MID; }
   // the hands, this step: on their way to it, on it, on their way home
   function carryArms(P) {
     const C = CBZ.carry, ch = P.ch, K = P.C, T = P.T, t = P.t, tc = T.lower + T.reach, tl = tc + T.close, te = tl + T.lift, R = K.R;
@@ -756,14 +779,20 @@
       const u = P.put ? 1 - clamp01((t - T.lower) / T.reach) : clamp01((t - tl) / (T.lift * 0.86));
       K.H.k = P.put ? clamp01(u * 1.06) : u; K.H.bent = P.lean * bodyWeight(P);
       if (K.H.live) C.again(ch);
+      // (carried in one hand: the other one helps it up and lets go, or comes to help it down)
+      if (R) for (const key of ["la", "ra"]) if (R[key] && !K.H.on[key]) {
+        const side = key === "la" ? "l" : "r", O = K.O && K.O[key], g = P.put ? smooth((t - T.lower) / T.reach / 0.92) : 1 - smooth((t - tl) / (T.lift * 0.5)); if (g < 0.001) continue;
+        setHand(ch, side, P.put ? (t < tc - T.close ? "open" : R[key].pose) : t < tl ? R[key].pose : "relaxed");
+        C.poseArm(ch, side, O ? between(R[key], O, P.put ? 1 - smooth((t - tc) / (T.reach * 0.30) + 1) : smooth((t - tl) / (T.lift * 0.25))) : R[key], g);
+      }
       return;
     }
     if (!R) return;
-    const k = P.put ? 1 - smooth((t - tl) / (te - tl) / 0.7) : t < tc ? smooth((t - T.lower) / T.reach / 0.92) : 1;
+    const O = K.O, v = (t - tl) / (te - tl), w = !O ? 0 : P.put ? smooth((t - tc) / (T.close + T.lift * 0.22)) : 1 - smooth((t - tc) / (T.reach * 0.30) + 1), k = P.put ? 1 - smooth((O ? v - 0.04 : v) / 0.56) : t < tc ? smooth((t - T.lower) / T.reach / 0.92) : 1;
     for (const key of ["la", "ra"]) if (R[key]) {
       const side = key === "la" ? "l" : "r";
-      if (k > 0.001) C.poseArm(ch, side, R[key], k);
-      setHand(ch, side, P.put ? (t < tl ? "open" : "relaxed") : t < tc - T.close ? "open" : R[key].pose);
+      setHand(ch, side, P.put ? (t >= tl ? "relaxed" : O ? R[key].pose : "open") : t < tc - T.close ? "open" : R[key].pose);      // (first: new fingers put the wrist straight)
+      if (k > 0.001) C.poseArm(ch, side, w > 0 && O[key] ? between(R[key], O[key], w) : R[key], k);
     }
   }
   function carryGrab(P) {
@@ -774,8 +803,8 @@
   }
   function carryPlace(P) {
     const s = P.opts.spot || P.B.pos, K = P.C; P.grabbed = true; if (K.H) K.H.own = false; K.H = null;
-    CBZ.carry.put(P.obj, s.root || CBZ.scene, +s.x || 0, +s.y || 0, +s.z || 0, s.yaw || 0);
-    P.proxyGone = true; if (!P.taken) { P.taken = true; fire(P.opts.onPlaced, P); }
+    CBZ.carry.put(P.obj, s.root || CBZ.scene, +s.x || 0, +s.y || 0, +s.z || 0, P.setYaw);
+    if (K.R && !P.fp) carryArms(P); P.proxyGone = true; if (!P.taken) { P.taken = true; fire(P.opts.onPlaced, P); }
   }
 
   /* ============================================================
@@ -849,6 +878,7 @@
     const tl = P.T.lower + P.T.reach;
     const u = smooth((P.t - tl) / (P.T.close * (P.moving ? 3.5 : 1.6)));
     c.position.copy(P.seatFrom).addScaledVector(P.seatDelta, u);
+    dangle(P, smooth((P.t - tl - P.T.close) / 0.22));
   }
 
   /* ============================================================
@@ -877,6 +907,13 @@
     P.fpReady = false;
   }
   const _rp = new THREE.Vector3(), _rq = new THREE.Quaternion(), _rs = new THREE.Vector3();
+  /* What of it hangs loose (a card's lanyard: userData.hangs is the way it runs from where it is tied, in its own
+     frame) hangs down from it as it comes up off the table. */
+  const _dn = new THREE.Vector3(), _hw = new THREE.Quaternion();
+  function dangle(P, k) {
+    const c = P.proxy; if (!c || !P.grabbed) return;
+    for (const o of c.children) { const a = o.userData.hangs; if (!a) continue; c.updateWorldMatrix(true, false); c.getWorldQuaternion(_hw).invert(); _dn.set(0, -1, 0).applyQuaternion(_hw); _hw.setFromUnitVectors(_v.fromArray(a), _dn); o.quaternion.identity().slerp(_hw, clamp01(k)); }
+  }
   function seatPutTP(P) {
     const c = P.proxy;
     if (!c || !P.put || P.fp || P.grabbed || !c.parent) return;
@@ -1098,6 +1135,7 @@
       _M0.makeTranslation(P.fpSeat.x * us2, P.fpSeat.y * us2, P.fpSeat.z * us2).multiply(P.fpRel);
       _M0.premultiply(_Hf);
       _M0.decompose(P.proxy.position, P.proxy.quaternion, P.proxy.scale);
+      dangle(P, smooth((t - tl) / 0.16));
       // into the pocket, under the frame: gone (the moment it leaves the frame)
       if (t >= tl) {
         P.proxy.updateMatrixWorld(true);

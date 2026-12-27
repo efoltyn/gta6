@@ -2034,7 +2034,7 @@
     if (!P || !L || !L.ll || !L.rl || !L.la || !L.ra || !ch.body) return null;
     if (!_walkIds.has(gk)) _walkIds.set(gk, ++_walkId);
     // (the neck is not in it: who he looks at is his own, systems/facial.js)
-    const form = (ch.headForm || "m") + "|", arms = "|" + Math.round((ch.armOutZ || 0) * 50) + "|" + Math.round((ch.armWear || 0) * 50) + "|";
+    const form = (ch.headForm || "m") + (ch._wornLoad ? "~" + ch._wornLoad.id : "") + "|", arms = "|" + Math.round((ch.armOutZ || 0) * 50) + "|" + Math.round((ch.armWear || 0) * 50) + "|";
     return (ch._walk = { nodes: [ch.body, P.la, P.ra, P.ll, P.rl, L.la, L.ra, L.ll, L.rl, P.ll.userData.foot, P.rl.userData.foot].filter(Boolean),
       key: form + _walkIds.get(gk) + arms, plain: gk.plain ? form + _walkIds.get(gk.plain) + arms : null, was: new Array(PLAIN.length), gait: ch.gait,
       ok: false, on: false, run: 0, from: null, left: 0, sp: -1, T: null, P: null, of: null });

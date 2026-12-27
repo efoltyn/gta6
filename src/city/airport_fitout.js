@@ -166,23 +166,22 @@
     pen.box("screen", w - 0.04, w * 0.6 - 0.04, 0.006, 0, 0.14 + w * 0.3, 0.017);
     pen.pop();
   }
-  // a wheeled suitcase standing on its wheels (front = +z), or lying on its back
+  // a wheeled suitcase standing on its wheels (front = +z), or lying on its back: the one people pull (city/carryitems.js), its
+  // triangles by what they are made of, the shell in this bucket's colour. The big one has its handle up as it stands
+  const CASES = {};
+  function caseOf(big, up) {
+    const k = (big ? "b" : "s") + (up ? "u" : ""); if (CASES[k]) return CASES[k]; const q = CBZ.itemAssetBaked && CBZ.itemAssetBaked(null, null, null, { kind: "suitcase", hex: 0xffffff, h: big ? 0.72 : 0.55, up: up ? 1 : 0, lod: LITE ? 0.2 : 0.35 }); if (!q) return null;
+    const A = q.geometry.attributes, P3 = A.position.array, N = A.normal.array, C = A.color.array, to = { shell: [[], []], rubber: [[], []], steel: [[], []] };
+    for (let i = 0; i < P3.length; i += 9) { const l = Math.min(C[i], C[i + 1], C[i + 2]), t = to[l > 0.72 ? "shell" : l > 0.22 ? "steel" : "rubber"]; for (let j = i; j < i + 9; j++) { t[0].push(P3[j]); t[1].push(N[j]); } }
+    q.geometry.computeBoundingBox(); const B = q.geometry.boundingBox, out = { h: big ? 0.72 : 0.55, d: B.max.x - B.min.x, parts: {} };
+    for (const m in to) if (to[m][0].length) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(to[m][0], 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(to[m][1], 3)); g.rotateY(-Math.PI / 2); out.parts[m] = g; }
+    return (CASES[k] = out);
+  }
   function suitcase(pen, key, x, y, z, ry, lying, s) {
-    s = s || 1;
-    const w = 0.44 * s, h = 0.64 * s, d = 0.26 * s;
-    pen.push(x, y, z, ry, lying ? -Math.PI / 2 : 0, 0);
-    if (lying) pen.push(0, -(h / 2 + 0.05), d / 2); else pen.push(0, 0, 0);
-    pen.box(key, w, h, d, 0, h / 2 + 0.05, 0);
-    pen.box(key, w - 0.06, h - 0.06, d + 0.03, 0, h / 2 + 0.05, 0);          // the shell's raised panel
-    pen.box("frame", w + 0.012, 0.03, d + 0.012, 0, h * 0.5 + 0.05, 0);      // zip line
-    for (const sx of [-1, 1]) {
-      pen.box("rubber", 0.03, 0.05, 0.05, sx * (w / 2 - 0.05), 0.026, -d / 2 + 0.04);
-      pen.box("rubber", 0.03, 0.05, 0.05, sx * (w / 2 - 0.05), 0.026, d / 2 - 0.04);
-      pen.box("steel", 0.014, 0.16, 0.014, sx * 0.1, h + 0.12, -d / 2 + 0.03);
-    }
-    pen.box("frame", 0.24, 0.025, 0.03, 0, h + 0.2, -d / 2 + 0.03);          // pull handle
-    pen.box("frame", 0.14, 0.02, 0.03, 0, h + 0.065, 0);                     // carry handle
-    pen.pop(); pen.pop();
+    s = s || 1; const big = s >= 1, c = caseOf(big, !lying && ((x * 13 + z * 7) | 0) % 2 === 0); if (!c) return;
+    pen.push(x, y, z, ry, lying ? -Math.PI / 2 : 0, 0); if (lying) pen.push(0, -c.h / 2, c.d / 2);
+    for (const m in c.parts) pen.add(m === "shell" ? key : m, c.parts[m].clone());
+    if (lying) pen.pop(); pen.pop();
   }
   const BAGS = ["bagA", "bagB", "bagC", "bagD"];
   function tray(pen, x, y, z, ry) {
