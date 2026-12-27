@@ -2264,6 +2264,7 @@
     return ROUND[b.kind] ? { style: "spun", side: b.arm === "l" ? 1 : -1 } : { style: "stiff", side: b.arm === "l" ? -1 : 1 };
   };
   MP.startFall = function (ch, o) {
+    if (ch._carry && CBZ.carry) CBZ.carry.spill(ch);
     // A second knockdown reuses the fall object. Discard the old request to rise.
     if (ch._searchTake) ch._searchTake.rise = null;
     o = o || {};

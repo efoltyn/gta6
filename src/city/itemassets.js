@@ -1458,10 +1458,10 @@
     },
     // A KEYCARD: a CR80 card (85.6 x 54 mm, rounded corners) face-up, the
     // issuer's colour stripe across the top, a head-and-shoulders PHOTO, two
-    // printed lines, the gold contact chip — clipped to a badge reel and a
-    // lanyard lying in a loose loop. Every one of those is a thing a real
-    // access card has; together they are what make it read as "somebody's
-    // pass" and not "a white tile".
+    // printed lines, the gold contact chip — clipped to a badge reel with a
+    // short wrist cord. Every one of those is a thing a real access card has;
+    // together they are what make it read as "somebody's pass" and not "a
+    // white tile".
     keycard: function (g, C) {
       const white = M(0xf1f1ec), stripe = C.mD, stripeD = C.mF;
       const skin = M(0xc49a74), hair = M(0x2e241e), shirt = M(0x3d4a5c), photoBg = M(0xb9c4cf);
@@ -1480,11 +1480,11 @@
       bx(g, chipD, 0.0110, 0.0002, 0.0008, 0.0125, T + 0.0005, -0.0110);
       bx(g, chipD, 0.0008, 0.0002, 0.0090, 0.0125, T + 0.0005, -0.0110);
       bx(g, M(0x6b7078), 0.010, 0.0004, 0.0025, 0, T + 0.0002, 0.0395);   // the slot punched for the clip
-      // badge-reel strap + clip, then the lanyard in a loose loop on the ground
+      // badge-reel strap + clip, and the cord that goes round a wrist
       bx(g, M(0x8e969e), 0.007, 0.0012, 0.018, 0, 0.0006, 0.0500);
       bx(g, M(STEEL), 0.012, 0.0030, 0.014, 0, 0.0015, 0.0620);
-      const loop = to(g, stripeD, 0.034, 0.0022, 0, 0.0022, 0.100, LZ, 0, 0);
-      loop.scale.set(1, 1.35, 1);                                          // an oval, the way a dropped lanyard lies
+      const loop = to(g, stripeD, 0.0095, 0.0014, 0, 0.0014, 0.0850, LZ, 0, 0);
+      loop.scale.set(1, 2.0, 1);
     },
     // MOVED here out of city/inventory.js's buildChestMesh — SAME dimensions
     // and SAME palette, so a placed chest is byte-identical to the one that

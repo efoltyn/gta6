@@ -192,6 +192,7 @@
     c.position.copy(o.position); c.quaternion.copy(o.quaternion); c.scale.copy(o.scale);
     c.visible = o.visible;
     c.castShadow = false; c.receiveShadow = false;
+    if (o.userData.hangs) c.userData.hangs = o.userData.hangs;
     for (let i = 0; i < o.children.length; i++) {
       const k = copyNode(o.children[i]);
       if (k) c.add(k);
@@ -349,9 +350,12 @@
   }
   function start(actor, item, opts, put) {
     opts = opts || {};
-    const doneNow = function () {
-      if (put) { const o = item && (item.isObject3D ? item : item.obj); if (o && o.isObject3D) o.visible = true; fire(opts.onPlaced); fire(opts.onDone); return null; }
-      return instant(item, opts);
+    // nothing can play it: it is on him, or down where it belongs, all the same
+    const doneNow = function (B) {
+      const it = item && (item.isObject3D ? item : item.obj), o = it && it.isObject3D ? it : null, C = opts.carry && o ? CBZ.carry : null, s = opts.spot;
+      if (put) { if (C && s && s.x != null) C.put(o, s.root || CBZ.scene, +s.x || 0, +s.y || 0, +s.z || 0, s.yaw || 0); else if (o) o.visible = true; fire(opts.onPlaced); fire(opts.onDone); return null; }
+      const on = C && B && B.ch && !actorDead(actor, B) && C(B.ch, o, Object.assign({ now: true }, opts.carry === true ? null : opts.carry));
+      return instant(item, on ? Object.assign({}, opts, { leave: true }) : opts);
     };
     if (!item) { if (put) { fire(opts.onPlaced); fire(opts.onDone); } else { fire(opts.onTaken); fire(opts.onDone); } return null; }
     actor = actor || CBZ.player;
@@ -365,7 +369,7 @@
     const lens = player && !fpActive() && lensWanted(opts) && !!CBZ.fpHands;
     const fp = player && (fpActive() || lens);
     if (!B || opts.instant || actorDead(actor, B) || (player && playerBusy()) || (!fp && !(B.ch && B.ch.parts && B.ch.body))) {
-      return doneNow();
+      return doneNow(B);
     }
     // one take per actor: a new one finishes the old one first (its onTaken fires)
     for (let i = active.length - 1; i >= 0; i--) if (sameActor(active[i], B)) finish(active[i], true);
@@ -378,7 +382,9 @@
     P.moving = player && !fp && !put && !!(CBZ.player && (CBZ.player.speed || 0) > MOVING);
     measureItem(P);
     if (put && opts.spot && opts.spot.x != null) P.point.set(+opts.spot.x || 0, +opts.spot.y || 0, +opts.spot.z || 0);
-    P.hand = opts.hand === "l" || opts.hand === "r" ? opts.hand : (P.armed && !fp ? "l" : "r");
+    // (the hand that is free: not the one round his gun, or round a handle)
+    const full = function (k) { return !!(CBZ.carry && B.ch && CBZ.carry.busy(B.ch, k)); };
+    P.hand = opts.hand === "l" || opts.hand === "r" ? opts.hand : (P.armed && !fp) || (full("r") && !full("l")) ? "l" : "r";
     P.side = P.hand === "l" ? -1 : 1;
     P.pose = opts.pose === "open" ? "grip" : (opts.pose || (P.thin || P.size < 0.1 ? "card" : "grip"));
     if (opts.carry) carryPlan(P);
@@ -849,6 +855,7 @@
     const tl = P.T.lower + P.T.reach;
     const u = smooth((P.t - tl) / (P.T.close * (P.moving ? 3.5 : 1.6)));
     c.position.copy(P.seatFrom).addScaledVector(P.seatDelta, u);
+    dangle(P, smooth((P.t - tl - P.T.close) / 0.22));
   }
 
   /* ============================================================
@@ -877,6 +884,13 @@
     P.fpReady = false;
   }
   const _rp = new THREE.Vector3(), _rq = new THREE.Quaternion(), _rs = new THREE.Vector3();
+  /* What of it hangs loose (a card's lanyard: userData.hangs is the way it runs from where it is tied, in its own
+     frame) hangs down from it as it comes up off the table. */
+  const _dn = new THREE.Vector3(), _hw = new THREE.Quaternion();
+  function dangle(P, k) {
+    const c = P.proxy; if (!c || !P.grabbed) return;
+    for (const o of c.children) { const a = o.userData.hangs; if (!a) continue; c.updateWorldMatrix(true, false); c.getWorldQuaternion(_hw).invert(); _dn.set(0, -1, 0).applyQuaternion(_hw); _hw.setFromUnitVectors(_v.fromArray(a), _dn); o.quaternion.identity().slerp(_hw, clamp01(k)); }
+  }
   function seatPutTP(P) {
     const c = P.proxy;
     if (!c || !P.put || P.fp || P.grabbed || !c.parent) return;
@@ -1098,6 +1112,7 @@
       _M0.makeTranslation(P.fpSeat.x * us2, P.fpSeat.y * us2, P.fpSeat.z * us2).multiply(P.fpRel);
       _M0.premultiply(_Hf);
       _M0.decompose(P.proxy.position, P.proxy.quaternion, P.proxy.scale);
+      dangle(P, smooth((t - tl) / 0.16));
       // into the pocket, under the frame: gone (the moment it leaves the frame)
       if (t >= tl) {
         P.proxy.updateMatrixWorld(true);

@@ -3066,6 +3066,7 @@
     const pr = ped._pubProp, sh = ped._mobShield;
     if (!pr && !sh) return false;
     ped._pubProp = null; ped._mobShield = null;
+    if (pr && ped.char && CBZ.carry) CBZ.carry.drop(ped.char, pr);      // (out of his hand, where it is)
     if (ped.char) {
       ped.char._pubProp = null;
       if (!ped.dead && CBZ.setCharPose) { try { CBZ.setCharPose(ped.char, "stand"); } catch (e) {} }
@@ -3313,7 +3314,7 @@
   let SH_ = null;
   function shared() {
     if (SH_) return SH_;
-    const hg = new THREE.CylinderGeometry(0.105, 0.045, 0.28, 8); hg.rotateX(Math.PI / 2);
+    const horn = CBZ.itemAssetBaked(null, null, null, { kind: "bullhorn", lod: 0.35 });
     // a flag's cloth: hoist at x = 0, fly toward -X (0.44 x 0.25 x 0.012),
     // matching giveFlag; the two printed faces (+z/-z, slot 0) and four edges (slot 1)
     const fg = new THREE.BoxGeometry(0.44, 0.25, 0.012);
@@ -3323,10 +3324,10 @@
     for (let i = 0; i < 24; i++) idx.push(fi[i]);
     fg.setIndex(idx); fg.clearGroups(); fg.addGroup(0, 12, 0); fg.addGroup(12, 24, 1);
     SH_ = {
-      box: new THREE.BoxGeometry(1, 1, 1), horn: hg, flag: fg,
+      box: new THREE.BoxGeometry(1, 1, 1), horn: horn.geometry, flag: fg,
       shield: new THREE.MeshLambertMaterial({ color: 0xc8d6e2, transparent: true, opacity: 0.55, depthWrite: false }),
       stick: new THREE.MeshLambertMaterial({ color: 0x8a6a44 }),
-      hornM: new THREE.MeshLambertMaterial({ color: 0xe6e1d3 }), phoneM: new THREE.MeshLambertMaterial({ color: 0x15171a }),
+      hornM: horn.material, phoneM: new THREE.MeshLambertMaterial({ color: 0x15171a }),
       signMats: Object.create(null), flagMats: Object.create(null),
     };
     for (const k in SH_) if (SH_[k] && SH_[k].isMaterial) SH_[k]._shared = true;
@@ -3693,7 +3694,7 @@
         }
       } else if (cl === CL.bullhorn) {
         const g = gripOf("bullhorn", abody[i]);
-        if (g && H.horn.count < H.horn.instanceMatrix.count) { putBox(H.horn, H.horn.count++, x, y, z, g.x, g.y + 0.075, g.z + 0.13, 0, 0, 1, 1, 1); }
+        if (g && H.horn.count < H.horn.instanceMatrix.count) { putBox(H.horn, H.horn.count++, x, y, z, g.x, g.y, g.z, 0, 0, 1, 1, 1); }
       } else if (cl === CL.film) {
         const g = gripOf("film", abody[i]);
         if (g && H.phone.count < H.phone.instanceMatrix.count) { putBox(H.phone, H.phone.count++, x, y, z, g.x, g.y, g.z, 0.17, 0, 0.074, 0.150, 0.012); }
@@ -3713,8 +3714,8 @@
       const f = FALLEN[k];
       const dx = f.x - cx, dz = f.z - cz;
       if (dx * dx + dz * dz > NEAR2) continue;
-      // a bullhorn lies on its side, the mouth along where he was facing
-      if (f.k === "horn") { base(f.h, 0); if (R_.horn && R_.horn.count < R_.horn.instanceMatrix.count) putBox(R_.horn, R_.horn.count++, f.x, f.y + 0.1, f.z, 0, 0, 0, 0, 0, 1, 1, 1); continue; }
+      // a bullhorn stands on its bell, as it is put down
+      if (f.k === "horn") { base(f.h, Math.PI / 2); if (R_.horn && R_.horn.count < R_.horn.instanceMatrix.count) putBox(R_.horn, R_.horn.count++, f.x, f.y + 0.251, f.z, 0, 0, 0, 0, 0, 1, 1, 1); continue; }
       base(f.h, -Math.PI / 2);
       if (f.k === "shield") { if (P.shield.count < P.shield.instanceMatrix.count) { putBox(P.shield, P.shield.count++, f.x, f.y, f.z, 0.3, 0.5, 0.03, 0, 0, 0.6, 1.0, 0.04); } continue; }
       if (f.k === "sign") {

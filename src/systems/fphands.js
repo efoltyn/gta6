@@ -149,8 +149,8 @@
     pistol:  { flex: [[0.62, 0.62, 0.30], [0.50, 1.40, 0.90], [0.52, 1.42, 0.90], [0.55, 1.45, 0.92]], thumb: T_ALONG, cup: 0.005 },
     support: { wrap: 0.030, along: true, cup: 0.006 },
     cupover: { wrap: 0.040, along: true, cup: 0.006 },
-    wheel:   { wrap: 0.016, cup: 0.005 },
-    grip:    { wrap: 0.019, cup: 0.006 },          // a knife / bar / riser
+    wheel:   { wrap: 0.016, cup: 0.005, stub: 0 },
+    grip:    { wrap: 0.019, cup: 0.006, stub: 0 }, // a knife / bar / riser
     card:    { flex: [[0.55, 0.55, 0.20], [0.70, 0.95, 0.45], [0.85, 1.10, 0.55], [0.95, 1.20, 0.60]], thumb: T_PINCH, cup: 0.004, stub: 0 },
     /* A PALM PLANTED ON A SURFACE (a vault, a mantle, a hand on a door): the
        fingers lie flat and spread with just enough flexion that their pads

@@ -6153,7 +6153,7 @@
     this.slidePose = this.sockets = this.stanceZ = this.standSide = this.standWay = this.stature = this.stoop = this.surrender = this.sway =
     this.torsoBackZ = this.torsoFrontZ = this.torsoShape = this.traversePose = this.typing = this.winded = this._armTuck = this._bpId = this._ffOf =
     this._ffQ = this._ragDim = this._lookWear = this._lookWR = this.working = this._ease = this._tellK = this.driveSteer = this._say = this._slingAt =
-    this._temper = this._adsNeck = this._armorArmBase = this._bandana = this._cig = this._cigA = this._clothesIso = this._drag = this._gDip =
+    this._temper = this._adsNeck = this._armorArmBase = this._bandana = this._cig = this._clothesIso = this._drag = this._gDip =
     this._gunPoseK = this._gunRestY = this._hat = this._hg = this._hgK = this._hgS = this._hoodMesh = this._huHands = this._huNeck = this._huT =
     this._ikPose = this._inkFam = this._inkFrom = this._inkSeed = this._inkSeed2 = this._jew = this._jewKey = this._jewLocked = this._kneelSol =
     this._lieAim = this._lnK = this._lnN = this._lnPose = this._lnV = this._mHand = this._mHold = this._mKLandE = this._mLandD = this._mountGo =
@@ -9037,7 +9037,7 @@
     if (CBZ.gait) CBZ.gait.post(ch, dt);
     // a held pose that closed a hand ON something (poses.js gripPole: the
     // flag) lets go the frame the pose stops driving IK
-    if ((ch._cig || ch._cigA) && (ch.pose !== "smoke" || ch.handsUp || ch.cuffed || ch._ab !== "locomotion") && CBZ.cigOut) CBZ.cigOut(ch);
+    if (ch._cig && (ch.pose !== "smoke" || ch.handsUp || ch.cuffed || ch._ab !== "locomotion") && CBZ.cigOut) CBZ.cigOut(ch);
     if (ch._ikPose && !ch._ikUsed) { charArmTo.contactRelease(ch, "both"); ch._ikPose = null; }
     else if (ch._ikPose && ch._ikPose !== ch.pose) {
       const pf = ch.pose && CBZ.charPoses && CBZ.charPoses[ch.pose];

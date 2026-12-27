@@ -4538,6 +4538,7 @@
     // A HELD SIGN, FLAG OR SHIELD LEAVES THE HANDS NOW (city/mob.js): it falls
     // as a real loose body, never hangs in the air over a falling man
     if (CBZ.dropHeldProp) { try { CBZ.dropHeldProp(ped, imp); } catch (e) {} }
+    if (ped.char && ped.char._carry && CBZ.carry) CBZ.carry.spill(ped.char);
     if (CBZ.cityDeathDrop) CBZ.cityDeathDrop(ped);
     else {
       if (ped.armed && ped.weapon) dropWeapon(ped.pos.x, ped.pos.z, ped.weapon, ped.ammo, { y: ped.pos.y, body: ped });

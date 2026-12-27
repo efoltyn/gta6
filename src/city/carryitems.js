@@ -557,7 +557,7 @@
     coffeecup: { kg: 0.4, how: "cup", grip: [0, 0.060, 0], r: 0.040, box: [0.093, 0.131, 0.093], top: 0.131 },
     sodacan: { kg: 0.35, how: "cup", grip: [0, 0.060, 0], r: 0.033, box: [0.066, 0.123, 0.066], top: 0.122 }, energycan: { kg: 0.3, how: "cup", grip: [0, 0.080, 0], r: 0.027, box: [0.054, 0.165, 0.054], top: 0.165 },
     drill: { kg: 1.6, how: "hang", grip: [0, 0.125, -0.020], r: 0.023, up: [0, 0, 1], long: [0, 1, 0], box: [0.08, 0.25, 0.22] },
-    flashlight: { kg: 0.4, how: "torch" }, keycard: { kg: 0.01, how: "card" }, key: { kg: 0.05, how: "card" }, newspaper: { kg: 0.2, how: "under" },
+    flashlight: { kg: 0.4, how: "torch" }, keycard: { kg: 0.01, how: "card", grip: [0, 0.0006, 0.034], box: [0.054, 0.003, 0.086], away: 1 }, key: { kg: 0.05, how: "card" }, newspaper: { kg: 0.2, how: "under" },
   };
   CBZ.itemHold = function (kind, box) {
     const k = HELD[kind]; if (k && k.box) return k; if (!box) return k || null;

@@ -2,7 +2,8 @@
 
    things  a comma list of the ids below (a person holding it), worn_<kind> (on him), m_<model> for a thing on its own
    act     stand | walk | run (the bodies really move) | take: it lies before him (away, yaw, on = how high), he
-           takes it up at `up` and sets it down at `down` s
+           takes it up at `up` and sets it down at `down` s | fall, hit, draw: at `up` s he goes over (going at `speed`),
+           is struck, takes aim
    from, till   when he has the telephone out (phoneear, phoneread, phonefilm, phonewide, phonelamp)
    eyes    with take: the first of them is the player, in first person (W.eyes(i, pitch) looks out of a man's head)
    gap     metres between them; phys, sex, outfit: whose hands
@@ -31,6 +32,8 @@
     // (asked for on every step: a telephone; a pose with a thing in it)
     phoneear: { o: "street", s: "f", ask: ["ear"] }, phonecall: { o: "exec_navy", ask: ["ear"] }, phoneread: { o: "street", ask: ["read"] }, phonefilm: { o: "denim_jacket", ask: ["film"] }, phonewide: { o: "blouse", s: "f", ask: ["film", { both: true }] }, phonelamp: { o: "street", ask: ["lamp"] },
     smoke: { o: "denim_jacket", pose: "smoke" },
+    // (a protest's: city/president_public.js makes them, the pose seats them)
+    placard: { o: "street", s: "f", pose: "pubPlacard", prop: "sign" }, flag: { o: "street", pose: "pubFlag", prop: "flag" }, flaglow: { o: "street", pose: "pubFlagCarry", prop: "flag" }, horn: { o: "denim_jacket", pose: "pubBullhorn", prop: "bullhorn" },
     // (what the player holds to use: act=use, he uses it at `up` and lets go at `down`)
     frag: { o: "hoodie", use: "grenade" }, smokecan: { o: "hoodie", use: "smoke" }, c4: { o: "hoodie", use: "c4" }, mine: { o: "hoodie", use: "mine" }, detonator: { o: "hoodie", use: "detonator" }, gauze: { o: "hoodie", use: "bandage" },
   };
@@ -38,6 +41,11 @@
   const ink = (h) => (CBZ.cmat ? CBZ.cmat(h) : new THREE.MeshLambertMaterial({ color: h }));
   const block = (L) => { const G = new THREE.Group(); for (const [w, h, d, c, x, y, z] of L) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), ink(c)); m.position.set(x || 0, y || 0, z || 0); G.add(m); } return G; };
   const disc = (L) => { const G = new THREE.Group(); for (const [r, h, c, y] of L) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 24), ink(c)); m.position.y = y || 0; G.add(m); } return G; };
+  const PROP = {
+    sign: () => { const G = block([[0.03, 1.35, 0.018, 0xc7a067, 0, 0.425, 0], [0.72, 0.50, 0.012, 0xf2ead8, 0, 0.84, 0.026]]); G.position.set(0, 1.23, 0.34); return G; },
+    flag: () => { const G = new THREE.Group(), s = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 2.3, 6), ink(0x3a3a3a)), c = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 0.95), new THREE.MeshLambertMaterial({ color: 0x6e2b33, side: THREE.DoubleSide })); s.position.y = 0.75; c.position.set(-0.71, 1.4, 0); G.add(s, c); return G; },
+    bullhorn: null,
+  };
   const MADE = {
     part: ["coveralls", () => { const G = disc([[0.32, 0.21, 0x17181a], [0.205, 0.215, 0x9aa0a6]]), U = new THREE.Group(); G.rotation.z = Math.PI / 2; U.add(G); return U; }, "arms", { kg: 19, box: [0.21, 0.64, 0.64], mid: [0, 0, 0], disc: 1 }],
     door: ["coveralls", () => block([[0.10, 0.62, 1.06, 0x7a2f2f, 0, -0.2], [0.05, 0.44, 0.05, 0x7a2f2f, 0, 0.33, -0.5], [0.05, 0.05, 0.86, 0x7a2f2f, 0, 0.54, -0.1], [0.012, 0.42, 0.84, 0x8fa3ad, 0, 0.32, -0.1]]), "sheet", { kg: 22, box: [0.10, 1.08, 1.06], mid: [0, 0.03, 0] }],
@@ -78,8 +86,8 @@
   CBZ.lab.kit("carry", {
     about: "a person holding each thing anybody in the game can hold, and the things themselves",
     files: ["src/entities/character.js", "src/entities/gait.js", "src/entities/heritage.js", "src/systems/fphands.js", "src/entities/poses.js", "src/entities/carry.js", "src/entities/footwear.js", "src/entities/headwear.js", "src/entities/eyewear.js",
-      "src/entities/dutykit.js", "src/entities/wornkit.js", "src/city/clothes.js", "src/city/outfits.js", "src/city/itemicons.js", "src/city/itemassets.js", "src/city/carryitems.js", "src/systems/verbs_pickup.js", "src/weapons/munitions.js", "src/weapons/appearances/c4.js", "src/weapons/appearances/grenade.js", "src/systems/helditem_model.js", "src/systems/helditems.js"],
-    symbols: ["human", "animChar", "carry", "cityOutfitCatalog", "cityApplyClothes", "charPoses", "charArmTo", "itemAssetBaked", "wornKit", "fpHands", "verbs"],
+      "src/entities/dutykit.js", "src/entities/wornkit.js", "src/city/clothes.js", "src/city/outfits.js", "src/city/itemicons.js", "src/city/itemassets.js", "src/city/carryitems.js", "src/entities/meleeposes.js", "src/systems/verbs_strike.js", "src/systems/verbs_pickup.js", "src/weapons/munitions.js", "src/weapons/appearances/c4.js", "src/weapons/appearances/grenade.js", "src/systems/helditem_model.js", "src/systems/helditems.js"],
+    symbols: ["human", "animChar", "carry", "cityOutfitCatalog", "cityApplyClothes", "charPoses", "charArmTo", "itemAssetBaked", "wornKit", "fpHands", "verbs", "debris", "meleePoses"],
     params: { things: "m_briefcase", act: "stand", gap: 3 },
     duration: 1.2,
     setup: function (W, P) {
@@ -97,7 +105,7 @@
         let obj = null, err = null, H = null;
         try {
           if (t.use) { if (P.act === "use") use(W, ch, t.use, P); else { obj = CBZ.heldItem.thing(t.use === "smoke" ? "smoke:red" : t.use); H = CBZ.carry(ch, obj, { side: "r", keep: true, now: true }); if (!H) err = "not held"; } }
-          else if (t.pose) { ch._pubPh = 0; CBZ.setCharPose(ch, t.pose); } else if (t.ask) { /* (below) */ }
+          else if (t.pose) { ch._pubPh = 0; if (t.prop) { if (PROP[t.prop]) { obj = PROP[t.prop](); ch.group.add(obj); } else CBZ.carry(ch, obj = CBZ.carry.model(t.prop), { side: "r", now: true }); ch._pubProp = obj; ch._pubPropKind = t.prop; ch._pubPh = 1.3; } CBZ.setCharPose(ch, t.pose); } else if (t.ask) { /* (below) */ }
           else if (t.worn) CBZ.wornKit.wear(ch, t.worn, t.worn === "handbag" ? 0x5a2f2a : 0x38424e);
           else { obj = t.make ? t.make() : CBZ.itemAssetBaked(null, null, null, Object.assign({ kind: t.kind }, t.opts)); const t0 = performance.now(), o = { how: P.how || t.how || undefined, side: P.side || t.side || undefined, hold: t.hold, now: P.now !== 0 };
             if (P.act === "take") { const b = new THREE.Box3().setFromObject(obj), y = (+P.on || 0) - b.min.y; obj.position.set(x + (+P.dx || 0), y, P.away != null ? +P.away : 0.85); obj.rotation.y = P.yaw != null ? +P.yaw : 0.35; W.scene.add(obj); W.takes.push({ r: W.rigs.length, ch, obj, o, y: +P.on || 0 }); if (+P.on > 0.1) { const m = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.05, 0.6), new THREE.MeshLambertMaterial({ color: 0x6b5a48 })); m.position.set(x, +P.on - 0.025, obj.position.z + 0.10); W.scene.add(m); } }
@@ -105,12 +113,13 @@
         } catch (e) { err = String(e && e.stack || e); }
         W.rigs.push({ id, ch, obj, H, err, ask: t.ask || null });
       });
-      const v = P.act === "walk" ? 1.35 : P.act === "run" ? 4.4 : 0; W.speed = v;
+      const v = P.speed != null ? +P.speed : P.act === "walk" ? 1.35 : P.act === "run" ? 4.4 : 0; W.speed = v; const falls = { fall: 1, hit: 1, draw: 1 }[P.act];
       W.eyes = (i, pitch) => eyes(W.rigs[i], pitch || 0); W.eyesOff = (i) => eyesOff(W.rigs[i]);
       const V = CBZ.verbs, t1 = +P.up || 0.2, t2 = +P.down || 2.4; let t = 0;
       W.every((dt) => {
         t += dt;
-        for (const r of W.rigs) if (r.ch) { const s = v * CBZ.gait.loadMul(r.ch), q = r.ask; if (q && t >= (+P.from || 0) && !(t >= +P.till)) { r.obj = CBZ.carry.phone(r.ch, P.how || q[0], Object.assign({ side: P.side }, q[1])); r.H = r.ch._phone && r.ch._phone.H; if (!r.obj) r.err = "no phone"; } r.ch.group.position.z += s * dt; CBZ.animChar(r.ch, s, dt); }
+        for (const r of W.rigs) if (r.ch) { const s = (W.gone && P.act === "fall" ? 0 : v) * CBZ.gait.loadMul(r.ch), q = r.ask; if (q && t >= (+P.from || 0) && !(t >= +P.till)) { r.obj = CBZ.carry.phone(r.ch, P.how || q[0], Object.assign({ side: P.side }, q[1])); r.H = r.ch._phone && r.ch._phone.H; if (!r.obj) r.err = "no phone"; } r.ch.group.position.z += s * dt; CBZ.animChar(r.ch, s, dt); }
+        if (falls && !W.gone && t >= t1) { W.gone = 1; for (const r of W.rigs) if (r.ch) { if (P.act === "draw") r.ch.aimingPose = true; else if (P.act === "hit") V.react({ ch: r.ch, pos: r.ch.group.position, group: r.ch.group }, { zone: "head", kind: "hook", power: 0.8, stagger: true, dir: { x: 0.3, z: -1 } }); else CBZ.meleePoses.startFall(r.ch, { variant: P.variant || "back", ko: true, hold: true }); } }
         if (W.use) { const u = W.use, a = +P.up || 0.5, b = +P.down || 1.1; if (u.n === 0 && t >= a) { u.n = 1; CBZ.heldItem.use(true); } if (u.n === 1 && t >= b) { u.n = 2; CBZ.heldItem.use(false); }
           const p = u.ch.group.position, look = CBZ.camera, was = [look.position.clone(), look.quaternion.clone()]; look.position.set(p.x - 0.12, 1.62, p.z); look.lookAt(p.x - 0.12, +P.at || 1.35, +P.wall || 1); look.updateMatrixWorld(true); u.tick(dt); look.position.copy(was[0]); look.quaternion.copy(was[1]); look.updateMatrixWorld(true); }
         if (!W.takes.length) return;
