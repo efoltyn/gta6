@@ -67,7 +67,9 @@ void cbzSand( inout vec3 alb, inout vec3 dN, vec3 wp, vec3 wn, float eye, float 
     } else {
       float k = ( 1.0 - 2.0 * slip ) * ( 1.0 - 0.9 * stony ); vec2 q = vec2( dot( wp.xz, ${W2} ) + broad * 26.0, dot( wp.xz, ${X2} ) );
       vec4 a = texture2D( uSandT, vec2( q.x + q.y * 0.07, q.y ) / 15.7 + 0.37 ); c *= 1.0 + ( a.b - 0.5 ) * 0.30 * stony * ( 1.0 - smoothstep( 45.0, 95.0, eye ) ); vec2 r = ( a.rg - 0.5 ) * 0.20 * ( 1.0 - smoothstep( 45.0, 95.0, eye ) );
-      if ( eye < 40.0 ) { vec4 b = texture2D( uSandT, q / ${TILE.toFixed(1)} ); r += ( b.rg - 0.5 ) * 0.38 * ( 0.55 + 0.45 * a.b ) * ( 1.0 - smoothstep( 14.0, 40.0, eye ) ); c *= 1.0 + ( b.a - 0.5 ) * mix( 0.16, 0.7, stony ) * ( 1.0 - smoothstep( 3.0, 12.0, eye ) ); }
+      if ( eye < 40.0 ) { vec4 b = texture2D( uSandT, q / ${TILE.toFixed(1)} ); float rk = ( 0.55 + 0.45 * a.b ) * ( 1.0 - smoothstep( 14.0, 40.0, eye ) ); r += ( b.rg - 0.5 ) * 0.38 * rk;
+        c *= 1.0 + ( b.r - 0.5 ) * 0.17 * rk * k;      // (coarse pale grain on the ripple's back, fine dark dust in its lee: seen without a sun too)
+        c *= 1.0 + ( b.a - 0.5 ) * mix( 0.16, 0.7, stony ) * ( 1.0 - smoothstep( 3.0, 12.0, eye ) ); }
       g = ( ${W2} * r.x + ${X2} * r.y ) * k;
     }
   }
@@ -94,7 +96,7 @@ vec4 cbzAirMix( float eye, float amount ) { return vec4( 1.0 - amount * uSandAir
       if (slip > 0.5) { const l = max(Math.hypot(n[0], n[2]), 0.01), ax = -n[2] / l, az = n[0] / l, t = S(0, (z * WIND.x - x * WIND.z) / 31, y / 44) - 0.5, k = (slip - 0.5) * 2 * (1 - sm(40, 95, eye)) * mip(0.8) * S(2, (z * WIND.x - x * WIND.z) / 31, y / 44); g = [ax * t * 0.30 * k, az * t * 0.30 * k]; m += t * 0.10 * k; }
       else {
         const k = (1 - 2 * slip) * (1 - 0.9 * stony), p = x * WIND.x + z * WIND.z + broad * 26, q = -x * WIND.z + z * WIND.x, u = (p + q * 0.07) / 15.7 + 0.37, v = q / 15.7 + 0.37, f = 0.20 * (1 - sm(45, 95, eye)) * mip(0.39); m += (S(2, u, v) - 0.5) * 0.30 * stony * (1 - sm(45, 95, eye)); let r0 = (S(0, u, v) - 0.5) * f, r1 = (S(1, u, v) - 0.5) * f;
-        if (eye < 40) { const f2 = 0.38 * (0.55 + 0.45 * S(2, u, v)) * (1 - sm(14, 40, eye)) * mip(0.12); r0 += (S(0, p / TILE, q / TILE) - 0.5) * f2; r1 += (S(1, p / TILE, q / TILE) - 0.5) * f2; m += (S(3, p / TILE, q / TILE) - 0.5) * mix(0.16, 0.7, stony) * (1 - sm(3, 12, eye)) * mip(0.03); }
+        if (eye < 40) { const f2 = 0.38 * (0.55 + 0.45 * S(2, u, v)) * (1 - sm(14, 40, eye)) * mip(0.12), w0 = S(0, p / TILE, q / TILE) - 0.5; r0 += w0 * f2; m += w0 * f2 * 0.45 * k; r1 += (S(1, p / TILE, q / TILE) - 0.5) * f2; m += (S(3, p / TILE, q / TILE) - 0.5) * mix(0.16, 0.7, stony) * (1 - sm(3, 12, eye)) * mip(0.03); }
         g = [(WIND.x * r0 - WIND.z * r1) * k, (WIND.z * r0 + WIND.x * r1) * k];
       }
     }
@@ -123,7 +125,7 @@ vec4 cbzAirMix( float eye, float amount ) { return vec4( 1.0 - amount * uSandAir
   // the land's own long shadow, in the sun's light alone (the first of the lights): a lamp shines on it all the same
   const shaded = (fs, hor) => fs.replace("#include <lights_fragment_begin>", () => THREE.ShaderChunk.lights_fragment_begin.replace("getDirectionalLightInfo( directionalLight, directLight );", "getDirectionalLightInfo( directionalLight, directLight );\n#if UNROLLED_LOOP_INDEX == 0\ndirectLight.color *= cbzDuneShade( " + hor + ".xy, inverseTransformDirection( directLight.direction, viewMatrix ) );\n#endif"));
   C.sandLook = {
-    key: "sand1", decl, soft, bytes, dress, shaded, WIND, colours: { PALE, RED, GRAVEL }, uniforms,
+    key: "sand2", decl, soft, bytes, dress, shaded, WIND, colours: { PALE, RED, GRAVEL }, uniforms,
     // (asked for by a material when it is made: the picture is ready by then)
     get ready() { uniforms.uSandT.value = tex(); return true; },
     // once a frame, by whoever draws a desert: the dry air is as clear as the device can show, and where the haze itself has closed in (under water, in a cloud of dust) it is that haze

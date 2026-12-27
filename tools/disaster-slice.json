@@ -4040,6 +4040,8 @@
   "src/city/airport_capeharbor.js",
   "src/world/basekit.js",
   "src/city/island_military.js",
+  "src/world/dunes.js",
+  "src/world/sand_look.js",
   "src/city/biome_desert.js",
   "src/city/biome_forest.js",
   "src/city/biome_farmland.js",

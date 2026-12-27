@@ -303,7 +303,8 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${FOGC()},smoothstep(uLim-450.0,uLim-50.0,
       // (outside the belt whatever stands there, a dune or a mesa, is haze at that distance)
       let mid=1e9;for(let i=1;i<a.length;i+=3)mid=Math.min(mid,axis(a[i-1],a[i+1]));
       if(mid>=BELT){
-        if(m.name==="Frontier land"){const k=Math.floor((s.center.x+8000)/1200)+","+Math.floor((s.center.z+8000)/1200)+","+m.material.uuid;LB.has(k)?LB.get(k).push(o):LB.set(k,[o]);}
+        if(m.name==="Frontier land"){// (the sand is cut fine, a phone has to turn every point of a block it sees a corner of: four tiles to a block, where the plain takes nine)
+          const W=m.material.defines&&"CBZ_DUNE" in m.material.defines?800:1200,k=Math.floor((s.center.x+8000)/W)+","+Math.floor((s.center.z+8000)/W)+","+m.material.uuid;LB.has(k)?LB.get(k).push(o):LB.set(k,[o]);}
         else low.push(o);
         continue;
       }
