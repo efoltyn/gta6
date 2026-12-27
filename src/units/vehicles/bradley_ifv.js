@@ -910,6 +910,7 @@
         writeShoe(ta, s * n + i, x, y, z, tz, ty);
         sv += pitch;
       }
+      if (this.trackOff && (this.trackOff > 0) === (s === 0)) ta.fill(0, s * n * 16, (s + 1) * n * 16);      // thrown: it lies on the ground behind (battle/hulls.js)
     }
     ims.wheel.instanceMatrix.needsUpdate = ims.idler.instanceMatrix.needsUpdate = ims.roller.instanceMatrix.needsUpdate = true;
     ims.sprocket.instanceMatrix.needsUpdate = ims.shoe.instanceMatrix.needsUpdate = true;
@@ -1046,6 +1047,7 @@
           const lx = GEAR.xs[s] * 1.05, lz = v >= 0 ? -3.0 : 3.0, ly = 0.15;
           const x = e[0] * lx + e[8] * lz + e[12], y = e[1] * lx + e[9] * lz + e[13] + ly, z = e[2] * lx + e[10] * lz + e[14];
           const back = v >= 0 ? -1 : 1;
+          if (CBZ.npcwar && CBZ.npcwar.sky && CBZ.npcwar.sky.wet) { F.smoke.emit(x, y, z, e[8] * back * (1.5 + sp * 0.3) + (Math.random() - 0.5), 1.4 + Math.random() * 1.2, e[10] * back * (1.5 + sp * 0.3) + (Math.random() - 0.5), 0.25, 1.5, 0.3, 0.45 + Math.random() * 0.25, 0.4, 0.37, 0.32, 0.6, -2); continue; }      // (in the rain it is water and mud)
           F.smoke.emit(x, y, z, e[8] * back * 1.5 + (Math.random() - 0.5) * 1.2, 0.5 + Math.random() * 0.6, e[10] * back * 1.5 + (Math.random() - 0.5) * 1.2,
             0.8, 3.6 + Math.random() * 1.8, clamp(sp / 14, 0.10, 0.34), 2.5 + Math.random() * 1.8, 0.74, 0.66, 0.52, 0.8, 0.12);
         }
@@ -1062,7 +1064,7 @@
     this.smokeT = 0.06;
     this.root.updateMatrixWorld(true);
     const p = _m.v3.set(lx, ly, lz).applyMatrix4(this.body.matrixWorld);
-    for (let i = 0; i < 2; i++) F.fire.emit(p.x + (Math.random() - 0.5) * 0.6 * k, p.y, p.z + (Math.random() - 0.5) * 0.6 * k, 0, 1.6 + Math.random() * 1.6, 0,
+    if (!this.flamed) for (let i = 0; i < 2; i++) F.fire.emit(p.x + (Math.random() - 0.5) * 0.6 * k, p.y, p.z + (Math.random() - 0.5) * 0.6 * k, 0, 1.6 + Math.random() * 1.6, 0,
       0.5 * k, 1.3 * k, 0.65, 0.5 + Math.random() * 0.5, 1.0, 0.45 + Math.random() * 0.2, 0.12, 0.6, 1.5);
     if (Math.random() < 0.35) F.smoke.emit(p.x, p.y + 0.6, p.z, (Math.random() - 0.5) * 0.6, 2.2, (Math.random() - 0.5) * 0.6,
       0.9 * k, 6 * k, 0.55, 5 + Math.random() * 3, 0.07, 0.07, 0.07, 0.25, 0.3);
@@ -1154,8 +1156,9 @@
   Rig.prototype.damage = function (vs, res) {
     if (!res) return;
     if (res.firepower) this.gunDroop = 0.14;
-    if (res.mobility && this.stopSide < 0) this.stopSide = Math.random() < 0.5 ? 0 : 1;
+    if (res.mobility && this.stopSide < 0) this.stopSide = res.gear ? (res.gear > 0 ? 0 : 1) : Math.random() < 0.5 ? 0 : 1;
     if (res.burning) this.burnT = 40;
+    if (this.trackOff) this.gearDirty = 2;
   };
   Rig.prototype.ramp = function () { /* the ramp is drawn shut; a lowered ramp waits on the runtime telling us */ };
   Rig.prototype.setNation = function (id) { applyNation(this.root, this.P.flagMesh, id); };
@@ -1187,7 +1190,13 @@
     this.cmd.visible = false; this.drv.visible = false;
     this.cmdLid.rotation.x = -2.0; this.drvLid.rotation.x = -1.9;
     this.burnT = catastrophic ? 90 : 25;
-    if (catastrophic) {
+    if (catastrophic) this.blow(); else this.gun.rotation.x = 0.12;
+  };
+  // what is stowed goes: with the knockout, or when the fire has got to it (battle/hulls.js)
+  Rig.prototype.blow = function () {
+    if (!this.wrecked) { this.wreck(true); return; }
+    this.cat = true; this.burnT = Math.max(this.burnT, (now() - this.wreckT) / 1000 + 90);
+    if (!this.toss) {
       // the stowed 25 mm and TOW rounds cook off: the turret lifts off its ring
       const s = Math.random() < 0.5 ? 1 : -1;
       this.toss = { vx: s * (1.6 + Math.random() * 1.6), vy: 6.5 + Math.random() * 2.5, vz: (Math.random() - 0.5) * 2,
@@ -1199,7 +1208,7 @@
         const p = _m.v3.set(TUR.x, H.roof + 0.5, TUR.z).applyMatrix4(this.root.matrixWorld);
         for (let k = 0; k < 30; k++) F.fire.emit(p.x, p.y, p.z, (Math.random() - 0.5) * 8, 2 + Math.random() * 9, (Math.random() - 0.5) * 8, 0.8, 2.6, 0.9, 0.5 + Math.random() * 0.6, 1, 0.55, 0.2, 2, 0.5);
       }
-    } else this.gun.rotation.x = 0.12;
+    }
   };
   Rig.prototype.wreckStep = function () {
     const t = now(), age = (t - this.wreckT) / 1000;

@@ -6,7 +6,7 @@
    CBZ.npcwar.onBoot(), in file order, once the armoury is in. */
 
 /* set in onBoot below (they need THREE / the raised world) */
-let mapsEl, gFeat, gMain, gDet, gMore, moreIds, muEl, callBtns, streak;
+let mapsEl, gFeat, gMain, gDet, gMore, moreIds, muEl;
 
 CBZ.npcwar.onBoot(function () {
   /* ============================================================ MENU
@@ -436,10 +436,6 @@ function sumUp() {
   });
 }
 CBZ.npcwar.onBoot(function () {
-  // the record of calls made on the end card (scoring.js) is kept; the war room no longer asks for one
-  streak = (function () {
-    try { return JSON.parse(localStorage.getItem("cbz-npcwar-streak") || "null"); } catch (e) { return null; }
-  })();
   sumUp();
 });
 
@@ -453,7 +449,7 @@ function readMenu() {
       map: SET.map, redN: SET.redN, blueN: SET.blueN,
       redU: SET.redU, blueU: SET.blueU,
       redW: SET.redW, blueW: SET.blueW, redT: SET.redT, blueT: SET.blueT,
-      redS: SET.redS, blueS: SET.blueS, call: SET.call,
+      redS: SET.redS, blueS: SET.blueS, light: SET.light,
       nationA: SET.nationA, nationB: SET.nationB, bo: SET.bo,
     }));
   } catch (e) {}
@@ -477,7 +473,7 @@ function packsFor() {
   // milModels.bomber (the B-52H unit) returns a {group, footprint} record,
   // and airbase.js is the layer that hands back a seated THREE.Group — the
   // exact reason studio.model asks it first.
-  if (SET.redS !== "none" || SET.blueS !== "none") p.push("military", "airbase", "air", "ordnance");
+  if (/bomber|nuke/.test(SET.redS + SET.blueS)) p.push("military", "airbase", "air", "ordnance");
   if (SET.redS === "nuke" || SET.blueS === "nuke") p.push("nukefx");
   /* EVERY WAR BLEEDS. The blood (systems/gore.js) used to load for animals only
      and a rifle war's dead lay on clean ground; now a man who is shot stains it
@@ -510,6 +506,17 @@ CBZ.npcwar.onBoot(function () {
       SET[k] = el(k).value;
       CBZ.studio.prefetch(packsFor());
     });
+  });
+  // the hour and the weather it is fought in (src/battle/conditions.js)
+  LIGHTS.forEach(function (l) {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = l.label; b.dataset.light = l.id;
+    b.className = l.id === SET.light ? "on" : "";
+    b.addEventListener("click", function () {
+      SET.light = l.id;
+      el("hours").querySelectorAll("button").forEach(function (x) { x.classList.toggle("on", x === b); });
+      if (l.id === "storm") CBZ.studio.prefetch(["weather"]);
+    });
+    el("hours").appendChild(b);
   });
   el("start").addEventListener("click", function () {
     readMenu();

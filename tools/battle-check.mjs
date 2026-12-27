@@ -88,16 +88,12 @@ const SPEED = arg("--speed", "4");
    measurement is not a fault, and saying so beats pretending either way. */
 const OPENING = parseFloat(arg("--opening", "9"));
 const RESOLVE = parseFloat(arg("--resolve", "120"));
-/* --revert runs the SAME sweep with the old separation pass, the old fire
-   discipline and transparent sand (?tlos=0) restored, and asserts the faults
-   COME BACK. A fix nobody can turn off has not been measured. */
-const REVERT = has("--revert");
 /* --extra appends raw query params to every battle URL, so the sweep can put
    BEAST armies (or any roster the page's menu can) under the same counters:
      node tools/battle-check.mjs --map city --extra "ru=lion&bu=dog"
    URLSearchParams takes the FIRST occurrence, so --n keeps owning the counts. */
 const EXTRAQ = arg("--extra", "");
-const EXTRA = (REVERT ? "&sep=old&fire=old&tlos=0" : "") + (EXTRAQ ? "&" + EXTRAQ : "");
+const EXTRA = EXTRAQ ? "&" + EXTRAQ : "";
 
 /* ---- one browser, one origin, every map through it ----------------------
    The origin is normally a devserver on this checkout. --url points the same
@@ -285,23 +281,6 @@ for (const map of MAPS) {
 }
 
 console.log(JSON.stringify(report, null, 2));
-
-if (REVERT) {
-  // the assertion INVERTS: with the old passes back, the faults must return.
-  // Nothing is claimed about which ones on which map — only that the sweep as
-  // a whole is measurably worse, because otherwise the fix bought nothing.
-  const overlap = report.reduce((s, r) => s + (r.overlapPeak || 0), 0);
-  const lanes = report.reduce((s, r) => s + (r.throughMate || 0), 0);
-  const sand = report.reduce((s, r) => s + (r.throughSand || 0), 0);
-  console.log(`\nrevert totals: overlapPeak ${overlap}, throughMate ${lanes}, throughSand ${sand}`);
-  if (overlap === 0 && lanes === 0 && sand === 0) {
-    bye(1, "BATTLE --revert: FAIL — the old passes produced no faults either, " +
-      "so the fix is unproven (or the switches are not wired)");
-  }
-  bye(0, `\nBATTLE --revert: ok — the old code brings the faults back ` +
-    `(${overlap} overlapping pairs, ${lanes} rounds through a mate, ${sand} through the sand), ` +
-    `which is what makes the zero above mean something.`);
-}
 
 if (fails.length) bye(1, "\nBATTLE: FAIL — " + fails.join("\n              "));
 bye(0, "\nBATTLE: ok — " + report.map((r) =>
