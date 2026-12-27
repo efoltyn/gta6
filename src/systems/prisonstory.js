@@ -51,9 +51,9 @@
      cell, so a browser under automation goes straight there unless it asks:
      ?cfg_PRISON_INTAKE=2 plays it always, =0 never. */
   S.staged = function () {
-    const v = CFG.PRISON_INTAKE;
+    const v = CFG.PRISON_INTAKE;                       // (off the address bar a number is text)
     if (v === 0 || v === false || !CBZ.prisonIntake || !CBZ.prisonIntake.bus) return false;
-    return v === 2 || !(window.navigator && navigator.webdriver);
+    return +v === 2 || !(window.navigator && navigator.webdriver);
   };
   S.newRec = function () {
     return { day0: CBZ.dayCount ? CBZ.dayCount() : 0, t0: g.elapsed || 0, writeups: [], seg: 0, visits: 0, letter: false, denied: 0,

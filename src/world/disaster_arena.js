@@ -2374,6 +2374,7 @@
         sc.set(s * (0.8 + rng2() * 0.6), s * (0.42 + rng2() * 0.45), s * (0.8 + rng2() * 0.6));
         ee.set(rng2() * 3.1, rng2() * 6.28, rng2() * 3.1);
         qq.setFromEuler(ee);
+        if (y > OCEAN_Y - 0.4) sc.set(0, 0, 0);          // (a rock of the sea bed: the quay and the piers are ground too, and seven stood on the quay)
         pv.set(x, y + sc.y * 0.24, z);
         m4.compose(pv, qq, sc);
         rocks.setMatrixAt(i, m4);
@@ -6635,7 +6636,7 @@
        lens. Every piece is placed off the plan's numbers: nothing here is a
        coordinate. */
     yield 0;   // (a seam: a streamed build may hand the frame back here)
-    const harbourOut = { boats: [], lens: null, points: [], jetties: [], bridges: [] };
+    const harbourOut = { boats: [], lens: null, points: [], jetties: [], bridges: [], lamp: { out: false } };
     /* THE BRIDGES. Every street that crosses the ghaut does it on a beam
        bridge at the plain's own level: a concrete deck slab 0.8 m deep with
        its fascia, the carriageway and both sidewalks ON it (the street kit
@@ -7037,7 +7038,8 @@
         let lastK = -1;
         if (CBZ.onUpdate) CBZ.onUpdate(48.4, function () {
           if (!CBZ.game || !CBZ.islandModeOn || !CBZ.islandModeOn(CBZ.game.mode)) return;
-          const n = CBZ.lightsOnAmount ? CBZ.lightsOnAmount() : (CBZ.nightAmount || 0);
+          // (a light nobody has lit stays dark: world/isles_harbor.js, the keeper)
+          const n = harbourOut.lamp.out ? 0 : CBZ.lightsOnAmount ? CBZ.lightsOnAmount() : (CBZ.nightAmount || 0);
           // a flash every 6 s once it is dark enough to need one
           const t = (CBZ.now || 0) / 1000;
           // (each of the Isles has a light of its own, world/isles_lights.js: the lens burns when its beam comes round)
@@ -8036,7 +8038,7 @@
         // the harbour as named fields
         harbour: P ? Object.assign(harbourOut.points.slice(), { quay: P.harbour.quay, face: P.harbour.face, basin: P.harbour.basin,
           breakwater: P.harbour.breakwater, piers: P.harbour.piers, jetties: harbourOut.jetties, lighthouse: P.harbour.light,
-          berths: P.harbour.berths, points: harbourOut.points }) : [],
+          berths: P.harbour.berths, points: harbourOut.points, lamp: harbourOut.lamp }) : [],
         boats: harbourOut.boats,
         volcano: { x: VOL.x, z: VOL.z, r: VOL.r, peak: VOL.peak, rim: VOL.rim, bowl: VOL.bowl, breach: VOL.breach,
           craterY: VOL.peak - VOL.bowl },

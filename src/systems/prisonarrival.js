@@ -352,7 +352,7 @@
   }
   function firstTime() { try { return !localStorage.getItem(SEEN); } catch (e) { return false; } }
   S.opening = function (moved) {
-    if (moved || !S.staged() || !(firstTime() || CBZ.CONFIG.PRISON_INTAKE === 2)) return false;
+    if (moved || !S.staged() || !(firstTime() || +CBZ.CONFIG.PRISON_INTAKE === 2)) return false;
     try { localStorage.setItem(SEEN, "1"); } catch (e) {}
     return S.play("arrival", arrival(), { skip: arrived });
   };

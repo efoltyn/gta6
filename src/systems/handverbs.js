@@ -154,10 +154,14 @@
   }
   /* WHAT A BODY IN YOUR HANDS DOES TO YOUR LEGS (systems/physics.js reads it
      into the walk speed). A man dragged by the collar is a slow walk and no
-     run; a man over your shoulder is a heavy walk. Nothing in hand: 1. */
+     run; a man over your shoulder is a heavy walk. Nothing in hand: 1.
+     A crate on the isles weighs what it weighs (world/isles_life.js sets
+     CBZ.playerLoad; it is 1, or not there at all, in every other game). */
   function loadScale() {
     const h = game(), own = h && h.load ? h.load() : 1;          // (a game's own weight on you: somebody's arm over your shoulder)
     if (own < 1) return own;
+    const w = CBZ.playerLoad;
+    if (w != null && w < 1) return w;
     const v = VB(), pa = me();
     if (!v || !pa || !v.holding(pa)) return 1;
     const S = v.sessionOf(pa);

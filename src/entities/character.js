@@ -11632,6 +11632,10 @@
     // layer on purpose (CBZ.meleePoses.react, entities/meleeposes.js), so
     // nothing above pulls a man who is going down back upright.
     if (CBZ.meleePoses) CBZ.meleePoses.react(ch, dt, moving, J);
+    // a held pose that has the whole of him, not his arms alone (over a rail,
+    // a crate up off the ground: world/isles_goods.js trunk): his back and his
+    // hips written after everything above that would stand him up again
+    if (posing && poseFn.whole && !(ch.fall && ch.fall.on)) poseFn.whole(ch, dt, speed);
     // LAST inside the base animator: KO, stagger, punch and surrender all get
     // their final Euler before the shared socket is solved.
     lockCharacterHips(ch);
