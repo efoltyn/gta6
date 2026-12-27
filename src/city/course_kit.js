@@ -602,7 +602,7 @@
           onLife: r => { const q = this.rows.find(o => o.r === r); if (q) q.r = -1; }, onYield: () => { const G = this.crowdG, n = G ? G.count() : 0; this.crowdG = null; this.fill = 0; this.rows = []; this.U.fans.value = 0; this.noRoom = this.t + 30; G?.dispose(); return n; } });
         if (!this.crowdG) { this.noRoom = this.t + 5; return; }
         // standing people first, then seats in clumps spread over the whole stand
-        const S = this.seats, clump = Math.ceil(S.length / 5), step = coprime(clump), L = this.standing.map(p => [p, false]); for (let k = 0; k < clump; k++) for (let j = 0; j < 5; j++) { const p = S[(k * step % clump) * 5 + j]; if (p) L.push([p, true]); }
+        const S = this.seats, clump = Math.ceil(S.length / 5), step = coprime(clump), L = this.standing.map(p => [p, p[5] === "sit"]); for (let k = 0; k < clump; k++) for (let j = 0; j < 5; j++) { const p = S[(k * step % clump) * 5 + j]; if (p) L.push([p, true]); }
         this.queue = L.slice(0, room); this.fill = 0;
       }
       const G = this.crowdG, n = Math.min(this.queue.length, this.fill + (PHONE ? 8 : 40));
@@ -610,7 +610,7 @@
         for (; this.fill < n; this.fill++) {
           const [p, sits] = this.queue[this.fill], i = this.fill, w = this.site.w(p[0], p[2]), ph = hash(i, 21), look = this.looks[(hash(i, 22) * this.looks.length) | 0], c = sits ? "sit" : p[5] === "talk" ? "talk" : IDLE[(ph * IDLE.length) | 0];
           const r = G.add(w[0], p[1], w[1], this.site.yaw(p[3], p[4]) + (hash(i, 23) - 0.5) * (sits ? 0.2 : 0.7), look.id, c, ph, 0.18 + ph * 0.13, { scale: 0.95 + hash(i, 24) * 0.1 });
-          if (r >= 0) { if (look.gear && CS.S.gear) CS.S.gear[r] = look.gear; this.rows.push({ r, sits, ph, up: false, base: c, still: !!p[5] }); }
+          if (r >= 0) { if (look.gear && CS.S.gear) CS.S.gear[r] = look.gear; this.rows.push({ r, sits, ph, up: false, base: c, still: p[5] === "talk" }); }
         }
         G.markDirty(); this.U.fans.value = Math.max(this.U.fans.value, clamp(this.fill / this.queue.length, 0, 1));
       }
