@@ -17,7 +17,7 @@ function dealers(W, frontier) {
   C.steps = C.stepped = f => f;
   C.onUpdateSorted = () => {};
   if (frontier) {
-    for (const f of ["world", "land", "towns", "carlots"]) W.load("src/frontier/" + f + ".js");
+    for (const f of ["world/land_skin", "frontier/world", "frontier/land", "frontier/towns", "frontier/carlots"]) W.load("src/" + f + ".js");
     const F = C.frontier, west = F.places.findIndex(p => p[0] === "Westhaven"), lay = F.layoutOf(west);
     const stock = [];
     F.forecourts({ root: C.scene }, {}, lay, stock);
