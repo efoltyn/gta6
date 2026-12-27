@@ -30,7 +30,8 @@
   // ------------------------------------------------------------------ places
   const SITES = {
     gang: { horse: { x: 750, z: -1790, q: 1 }, dog: { x: -1600, z: 880, q: 2, road: [-1614, 776] } },
-    frontier: { horse: { x: 660, z: -490, q: 2, way: [576, -700, 576, -680] }, dog: { x: 1660, z: -800, q: 0, way: [1674, -738, 1674, -700], grass: [1.32, 1.12, 1.4] } },
+    // (Frontier's horses ran across the highway from the White House: they run west of Westhaven now)
+    frontier: { horse: { x: -3200, z: -490, q: 2, way: [-3284, -700, -3284, -680] }, dog: { x: 1660, z: -800, q: 0, way: [1674, -738, 1674, -700], grass: [1.32, 1.12, 1.4] } },
   };
   const COS = [1, 0, -1, 0], SIN = [0, 1, 0, -1];
 
@@ -67,7 +68,7 @@
       c.ref = "course-" + this.id; Object.assign(c, more); CBZ.colliders.push(c); this.cols.push(c); return c;
     }
     plat(x0, x1, z0, z1, top, more) {
-      const p = Object.assign(this.rect(x0, x1, z0, z1), { top, ref: "course-" + this.id }, more);
+      const p = Object.assign(this.rect(x0, x1, z0, z1), { top: more && more.thick ? top : laid(top), ref: "course-" + this.id }, more);
       CBZ.platforms.push(p); this.plats.push(p); return p;
     }
     settle() { CBZ.markCollidersDirty?.(); CBZ.markPlatformsDirty?.(); }
@@ -127,6 +128,8 @@
   const Q = {};
 
   // ------------------------------------------------------------------ one mesh of many shapes
+  // what is laid on the ground lies on it: paving, lines and stains stood up to 4 cm over the feet. Their order is kept (and skins() pulls each forward)
+  const laid = y => y > 0.05 && y <= 0.095 ? 0.05 + (y - 0.05) * 0.25 : y;
   const LIT = { dark: 0, flood: 128, half: 64, room: 178, dim: 164, lamp: 216, low: 208, on: 246 };
   class Bag {
     constructor(uv) { this.n = 0; this.cap = 2048; this.uv = !!uv; this.P = new Float32Array(6144); this.N = new Int8Array(8192); this.K = new Uint8Array(8192); if (uv) this.U = new Float32Array(4096); this.I = []; this.lit = LIT.flood; this.tx = 0; this.ty = 0; this.tz = 0; this.tc = 1; this.ts = 0; }
@@ -238,6 +241,7 @@
     }
     mesh(mat, name, o) {
       if (!this.n) return null;
+      if (o && o.laid) for (let i = 1; i < this.n * 3; i += 3) this.P[i] = laid(this.P[i]);
       const g = new THREE.BufferGeometry(), n = this.n, A = THREE.BufferAttribute;
       g.setAttribute("position", new A(this.P.slice(0, n * 3), 3)); g.setAttribute("normal", new A(this.N.slice(0, n * 4), 4, true)); g.setAttribute("color", new A(this.K.slice(0, n * 4), 4, true));
       if (this.U) g.setAttribute("uv", new A(this.U.slice(0, n * 2), 2));
@@ -525,7 +529,7 @@
       this.pave = new Bag(); this.brick = new Bag(); this.marks = new Bag();                  // what lies flat on the ground, a mesh each for the whole venue: paving, pavers, and what is on top of those (lines, stains, patches)
       yield* S.far(this, this.far); this.site.settle(); yield;
       if (S.glow) { for (const b of [this.pave, this.brick, this.marks]) b.glow(S.glow); }
-      for (const [k, mat] of [["pave", "pave"], ["brick", "brick"], ["marks", "marks"]]) { const m = this[k].mesh(this.M[mat], "course-" + this.id + "-" + k, { cast: false }); if (m) { m.userData.terrain = true; this.far.add(m); m.updateMatrixWorld(true); } this[k] = new Bag(); } yield;
+      for (const [k, mat] of [["pave", "pave"], ["brick", "brick"], ["marks", "marks"]]) { const m = this[k].mesh(this.M[mat], "course-" + this.id + "-" + k, { cast: false, laid: true }); if (m) { m.userData.terrain = true; this.far.add(m); m.updateMatrixWorld(true); } this[k] = new Bag(); } yield;
       yield* this.plant(); this.lampsUp(); this.farOn = true;
     }
     // trees in two draws: stems and crowns

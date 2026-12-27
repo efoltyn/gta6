@@ -24,17 +24,17 @@
   const F=C&&C.frontier;if(!F||!F.places)return;
   // from: the town. cost: a crate where it is made. worth: elsewhere. eats: whose shelf. wares: what is missing there without it. kg; how: the look of it
   const G=F.GOODS={
-    apples:  {n:"apples",       one:"a crate of apples",        from:13,cost:8,  worth:25, kg:18,eats:["food"],              wares:["Apple","Orange","Banana"],how:"apples"},
-    fish:    {n:"fish",         one:"a box of fish",            from:4, cost:18, worth:40, kg:22,eats:["food","bar"],        wares:[],how:"fish",spoil:14},
-    planks:  {n:"planks",       one:"a bundle of planks",       from:15,cost:20, worth:46, kg:34,eats:["hardware"],          wares:["Hatchet","Pickaxe","Bat"],how:"planks",burn:1},
-    honey:   {n:"honey",        one:"a crate of honey",         from:10,cost:26, worth:56, kg:20,eats:["food","pharmacy"],   wares:["Candy Bar"],how:"jars",tone:0xd9962e},
-    cheese:  {n:"cheese",       one:"a crate of cheese",        from:2, cost:30, worth:64, kg:24,eats:["food"],              wares:["Pizza Slice"],how:"rounds",spoil:40},
-    boots:   {n:"prison boots", one:"a case of prison boots",   from:8, cost:34, worth:70, kg:16,eats:["clothing"],          wares:["Sneakers","Jordans"],how:"case",tone:0x4a3a2c},
+    apples:  {n:"apples",       one:"a crate of apples",        from:13,cost:8,  worth:25, kg:18,eats:["food","store"],      wares:["Apple","Orange","Banana"],how:"apples"},
+    fish:    {n:"fish",         one:"a box of fish",            from:4, cost:18, worth:40, kg:22,eats:["food","bar","store"],wares:["Fresh Fish","Prawns","Crab","Fried Fish"],how:"fish",spoil:14},
+    planks:  {n:"planks",       one:"a bundle of planks",       from:15,cost:20, worth:46, kg:34,eats:["hardware"],          wares:["Hatchet","Pickaxe","Shovel","Ladder"],how:"planks",burn:1},
+    honey:   {n:"honey",        one:"a crate of honey",         from:10,cost:26, worth:56, kg:20,eats:["food","store","pharmacy"],wares:["Honey"],how:"jars",tone:0xd9962e},
+    cheese:  {n:"cheese",       one:"a crate of cheese",        from:2, cost:30, worth:64, kg:24,eats:["food","store"],      wares:["Cheese","Fondue","Pizza Slice"],how:"rounds",spoil:40},
+    boots:   {n:"prison boots", one:"a case of prison boots",   from:8, cost:34, worth:70, kg:16,eats:["clothing"],          wares:["Work boots, square toe","Sneakers","Jordans"],how:"case",tone:0x4a3a2c},
     copper:  {n:"scrap copper", one:"a tub of scrap copper",    from:11,cost:40, worth:80, kg:40,eats:["pawn","electronics"],wares:["Batteries","Phone Charger"],how:"scrap"},
     fuel:    {n:"fuel",         one:"a drum of fuel",           from:7, cost:52, worth:92, kg:46,eats:["gas"],               wares:["Gas Can","Motor Oil"],how:"drum",burn:2},
     parts:   {n:"car parts",    one:"a case of car parts",      from:3, cost:68, worth:112,kg:36,eats:["chop","gas"],        wares:["Toolbox"],how:"case",tone:0x3d5566},
     army:    {n:"army goods",   one:"a chest of army goods",    from:6, cost:80, worth:128,kg:28,eats:["clothing","guns"],   wares:["Beanie","Cargo Pants","Body Armor"],how:"chest"},
-    tequila: {n:"tequila",      one:"a crate without stamps",   from:1, cost:94, worth:150,kg:22,eats:["bar"],               wares:[],how:"bottles",burn:1},
+    tequila: {n:"tequila",      one:"a crate without stamps",   from:1, cost:94, worth:150,kg:22,eats:["bar","store"],       wares:["Whiskey","Vodka","Rum"],how:"bottles",burn:1},
     powder:  {n:"powder",       one:"a keg of powder",          from:9, cost:112, worth:172,kg:26,eats:["guns","hardware"],   wares:["Ammo Box","Grenade"],how:"keg",burn:3},
     radios:  {n:"radios",       one:"a case of radios",         from:12,cost:150, worth:220,kg:14,eats:["electronics","pawn"],wares:["Speakers","Boombox","Camera"],how:"case",tone:0x9a7a52},
     medicine:{n:"medicine",     one:"a case of medicine",       from:14,cost:168, worth:240,kg:10,eats:["pharmacy","hospital"],wares:["Painkillers","Bandage","First Aid Kit","Medkit"],how:"case",tone:0xd8d6cc}
@@ -53,7 +53,7 @@
   let first=null,arena=null;
   F.tradeShops=i=>{const t=F.towns&&F.towns[i];if(t&&t.shops&&t.shops.length)return t.shops;const A=C.city&&C.city.arena,p=F.places[i];if(i||!A||!A.lots)return[];if(!first||arena!==A){arena=A;first=A.lots.filter(l=>l&&l.kind&&l.building&&l.building.door&&Math.hypot(l.cx-p[1],l.cz-p[2])<420);if(!first.length)first=null;}return first||[];};
   // what town i uses: whatever is sold in one of its shops and not made there
-  const shopsOf=i=>{const L=F.layoutOf&&F.layoutOf(i);if(L)return L.lots.map(l=>l.pick&&l.pick.shopKind).filter(Boolean);const T=F.tradeShops(i);return T.length?T.map(l=>l.kind):["food","gas","guns","hardware","pawn","clothing","bar","pharmacy","electronics","carlot"];};
+  const shopsOf=i=>{const L=F.layoutOf&&F.layoutOf(i);if(L)return L.lots.map(l=>l.pick&&l.pick.shopKind).filter(Boolean);const T=F.tradeShops(i);return T.length?T.map(l=>l.kind):["food","store","gas","guns","hardware","pawn","clothing","bar","pharmacy","electronics","carlot"];};
   const USES=[];F.tradeUses=i=>USES[i]||(USES[i]=(k=>IDS.filter(g=>G[g].from!==i&&G[g].eats.some(e=>k.includes(e))))(shopsOf(i)));
   const make=(i,d)=>9+Math.floor(H(i,d,0xd11)*7);
   /* A NIGHT: each town eats, and in one night of two a lorry has been there. Every town for itself, so what one brings to
@@ -72,6 +72,8 @@
   const WAR={medicine:1.5,fuel:1.45,powder:1.6},RISE=240;let want=0,wantAt=null;
   F.warWant=()=>{const t=(C.now||0)/1000,on=!!(C.polwar&&C.polwar.activeWarFor&&(()=>{try{return C.polwar.activeWarFor("republic");}catch(e){return null;}})()),d=wantAt==null?0:Math.max(0,Math.min(60,t-wantAt));wantAt=t;return want=Math.max(0,Math.min(1,want+(on?d:-d)/RISE));};
   const wants=id=>WAR[id]?1+(WAR[id]-1)*F.warWant():1;
+  // (a bookshop is a "store" and wants no fish: a shop with a trade of its own takes what it sells, city/trades.js)
+  const sells=(lot,wares)=>{const t=C.shopTrade&&C.shopTrade(lot);if(!t||!C.cityEcon)return true;const L=C.cityEcon.stockFor(lot.kind,lot);return wares.some(w=>L.includes(w));};
   const T=F.trade={
     book,uses:F.tradeUses,
     have:(i,id)=>book().have[i][id]||0,
@@ -93,7 +95,7 @@
     // the town this shop is in
     townOf(lot){if(!lot)return -1;if(lot._tradeTown!=null)return lot._tradeTown;let i=-1;for(let k=0;k<F.places.length;k++)if(F.tradeShops(k).includes(lot)){i=k;break;}if(i>=0)lot._tradeTown=i;return i;},
     // what this shop buys
-    buys(lot){const i=T.townOf(lot);return i<0?[]:F.tradeUses(i).filter(id=>G[id].eats.includes(lot.kind));},
+    buys(lot){const i=T.townOf(lot);return i<0?[]:F.tradeUses(i).filter(id=>G[id].eats.includes(lot.kind)&&sells(lot,G[id].wares));},
     near(x,z){let b=-1,bd=1e9;F.places.forEach((p,i)=>{const d=Math.hypot(p[1]-x,p[2]-z);if(d<bd){bd=d;b=i;}});return b;}
   };
   /* What he says when one asks what he needs: the one he has not got, and what he would give. Never more than two. */

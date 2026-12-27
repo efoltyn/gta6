@@ -54,7 +54,7 @@
   function clear(all){
     const p=C.player.pos,away=(o,n)=>all||!o||hyp(o.x-p.x,o.z-p.z)>n&&unseen(o.x,o.z);let left=0;
     S.men=S.men.filter(m=>{if(!m||m._gone||m.dead)return false;if(away(m.pos,60)){gone(m);return false;}left++;return true;});
-    for(const k of ["truck","decoy"]){const c=S[k];if(!c)continue;if(c.player||c.owned||c.stolen||c.dead){S[k]=null;continue;}if(away(c.pos,130)){for(const b of L.inCar(c))L.gone(b);if(C.cityScrapCar)C.cityScrapCar(c);S[k]=null;}else left++;}
+    for(const k of ["truck","decoy"]){const c=S[k];if(!c)continue;if(c.player||c.owned||c.stolen||c.dead){S[k]=null;continue;}if(all||away(c.pos,130)&&F.vehicleHidden(c)){for(const b of L.inCar(c))L.gone(b);if(C.cityScrapCar)C.cityScrapCar(c);S[k]=null;}else left++;}
     if(!left)S.mode="";
   }
 
@@ -129,7 +129,7 @@
     if(S.mode==="board"){board(dt);return;}
     if(S.mode==="off"){
       const d=c?hyp(c.pos.x-p.x,c.pos.z-p.z):0,m=c&&c.npcDriver;if(!c||c.dead||c.player||!m||m.dead||m.ko>0||m.inCar!==c&&S.t>2){for(const q of L0){if(q.inCar)q.inCar=null;}end("stopped them");return;}
-      if((S.tick-=dt)<=0){S.tick=1.2;if(!c._routeDrive)drive(c,S.goal,17);}if(d>460&&unseen(c.pos.x,c.pos.z)||S.t>240){for(const b of L.inCar(c))L.gone(b);const kept=S.got;end("away with it");if(kept&&C.city.note)C.city.note("They are gone, and "+(kept>1?kept+" crates":"a crate")+" with them.",3);}return;
+      if((S.tick-=dt)<=0){S.tick=1.2;if(!c._routeDrive)drive(c,S.goal,17);}if((d>460||S.t>240)&&F.vehicleHidden(c)){for(const b of L.inCar(c))L.gone(b);const kept=S.got;end("away with it");if(kept&&C.city.note)C.city.note("They are gone, and "+(kept>1?kept+" crates":"a crate")+" with them.",3);}return;
     }
     if(S.mode==="fight"){if(!L0.length)end("all of them");else if(S.t>40||Math.min(...L0.map(m=>near(m.pos,p)))>110)end("he got away");return;}
     if(S.mode==="left"&&S.t>3)clear(P.dead);
@@ -144,7 +144,7 @@
       const h=R.h+(side>0?Math.PI:0),e=R.at(side>0?-1600:1900),i=F.trade.near(e.x,e.z),w=F.trade.want(i).filter(x=>x.have<=5)[0];if(!w)return;const k=make(q.x,q.z,h,V.n%3===1?"Bison Hauler":"Bison Rampart",[0xb9b8b0,0x7a2f2a,0x3f6b57,0xc9a23a][V.n%4]);if(!k)return;V.n++;
       const n=5+Math.floor(H(V.n,day(),0xf03)*4);for(let j=0;j<n;j++){const b=L.put(q.x,.6,q.z,{id:w.id,of:"haul"});if(!b)break;if(!L.hand(b,k,L.place(k),0)){L.gone(b);break;}}V.car=k;V.t=0;V.to=i;V.goal={x:F.places[i][1],z:F.places[i][2]};drive(k,V.goal,14);V.wait=150;return;}
     V.t+=dt;if(c.dead||c.player||c.stolen||!c._crewIn&&V.t>5&&!c.npcDriver&&!c._routeDrive){V.car=null;V.wait=260;return;}
-    const d=hyp(c.pos.x-p.x,c.pos.z-p.z),there=hyp(c.pos.x-F.places[V.to][1],c.pos.z-F.places[V.to][2])<150;if(d>150&&unseen(c.pos.x,c.pos.z)&&(d>430||there||V.t>200)){const B=L.inCar(c);if(B.length&&B[0].goods.id&&B[0].goods.of==="haul")F.trade.sold(V.to,B[0].goods.id,B.length);for(const b of B)L.gone(b);if(C.cityScrapCar)C.cityScrapCar(c);V.car=null;V.wait=170;}
+    const d=hyp(c.pos.x-p.x,c.pos.z-p.z),there=hyp(c.pos.x-F.places[V.to][1],c.pos.z-F.places[V.to][2])<150;if(d>150&&(d>430||there||V.t>200)&&F.vehicleHidden(c)){const B=L.inCar(c);if(B.length&&B[0].goods.id&&B[0].goods.of==="haul")F.trade.sold(V.to,B[0].goods.id,B.length);for(const b of B)L.gone(b);if(C.cityScrapCar)C.cityScrapCar(c);V.car=null;V.wait=170;}
   }
 
   // ---------------------------------------------------------------- the word on the man at your door, and the clock

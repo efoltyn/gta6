@@ -745,7 +745,7 @@
         ? CBZ.groundSkin({ name: "farmland-ground", far: 420, sandY: [-9, -8], extra: fmP })
         : new THREE.MeshLambertMaterial(fmP);
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(W, D), fm);
-      mesh.rotation.x = -Math.PI / 2; mesh.position.set(CX, 0.04, CZ);
+      mesh.rotation.x = -Math.PI / 2; mesh.position.set(CX, 0.012, CZ);
       mesh.receiveShadow = true;
       mesh.userData.terrain = true; mesh.userData.worldSurface = true;
       // not a filled rectangle any more: continent.js must not carve the
@@ -1215,9 +1215,9 @@
       // behind the counter, facing the road (atan2 of the door normal)
       const vendorSpot = standRec ? { x: standRec.vendor.x, z: standRec.vendor.z, face: Math.atan2(-1, 0) } : { x: standX - standW / 2 - 0.9, z: standZ, face: Math.PI / 2 };
       const standLot = {
-        cx: standX, cz: standZ, w: standW, d: standD, kind: "food", district: "farmland",
+        cx: standX, cz: standZ, w: standW, d: standD, kind: "store", district: "farmland",
         building: {
-          name: "Farm Stand", sign: 0xa33327, shop: { kind: "food", name: "Farm Stand", sign: 0xa33327 },
+          name: "Farm Stand", sign: 0xa33327, shop: { kind: "store", name: "Farm Stand", sign: 0xa33327 },
           door: standDoor, vendorSpot,
           owner: { type: "business", id: null, name: "Farmer Dale", buyable: true, _acct: { cash: 700 } },
         },

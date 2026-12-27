@@ -1977,7 +1977,7 @@
       const k = 0.15;
       S.box("concrete", x1 - x0, 0.16, k, (x0 + x1) / 2, 0.08, z0 + k / 2); S.box("concrete", x1 - x0, 0.16, k, (x0 + x1) / 2, 0.08, z1 - k / 2);
       S.box("concrete", k, 0.16, z1 - z0 - 2 * k, x0 + k / 2, 0.08, (z0 + z1) / 2); S.box("concrete", k, 0.16, z1 - z0 - 2 * k, x1 - k / 2, 0.08, (z0 + z1) / 2);
-      S.add(flatGeo(x0 + k, x1 - k, z0 + k, z1 - k), "mulch", 0, 0.11, 0);
+      S.add(flatGeo(x0 + k, x1 - k, z0 + k, z1 - k), "mulch", 0, 0.15, 0);
       for (const s of shrubs || []) {
         const g = new THREE.SphereGeometry(s[2], 10, 7); g.scale(1, s[3] || 0.8, 1);
         S.add(g, "hedge", s[0], 0.1 + s[2] * (s[3] || 0.8) * 0.8, s[1]);
@@ -2025,7 +2025,7 @@
       if (tired()) { yield; tired(true); }
       const pXa = 4.3;                                            // where the planting starts, right of the driveway
       // a poured strip across the driveway at the lot line
-      S.box("concrete", pXa - (fB + WALK + 1.0), 0.08, 0.8, (pXa + fB + WALK + 1.0) / 2, 0.0, site.hd - 0.4);
+      S.box("concrete", pXa - (fB + WALK + 1.0), 0.08, 0.8, (pXa + fB + WALK + 1.0) / 2, -0.025, site.hd - 0.4);
       // the court: bays nose-in to wing A's walk, two along wing B's, three facing the planting
       const kA = fA + WALK, kB = fB + WALK;
       const nSt = Math.floor((hw - 0.4 - (kB + 2.7)) / 2.7), st0 = hw - 0.4 - nSt * 2.7;
@@ -2055,7 +2055,15 @@
       // utility vent and electric meters on the side-street wall (laundry is entered from the breezeway)
       const sdz = -hd + 5.2;
       S.box("grille", 0.03, 0.4, 0.6, -hw - 0.012, SL + 2.1, sdz + 2.0);
-      for (let k = 0; k < 3; k++) { S.rbox("galv", 0.12, 0.3, 0.22, 0.02, -hw - 0.06, SL + 1.3, sdz - 2.0 - k * 0.32); S.add(new THREE.CylinderGeometry(0.08, 0.08, 0.05, 10).rotateZ(Math.PI / 2), "glass", -hw - 0.13, SL + 1.36, sdz - 2.0 - k * 0.32); }
+      // (three sockets on nipples under a wire trough, its riser going up the wall to the eave; a meter is a glass jar on a steel ring over a dial)
+      S.rbox("galv", 0.11, 0.15, 1.0, 0.01, -hw - 0.055, SL + 1.86, sdz - 2.32);
+      S.add(new THREE.CylinderGeometry(0.03, 0.03, H - 2.15, 10), "galv", -hw - 0.045, SL + 1.93 + (H - 2.15) / 2, sdz - 2.0);
+      for (let k = 0; k < 3; k++) {
+        const mz = sdz - 2.0 - k * 0.32, my = SL + 1.42, turn = (r, l, n) => new THREE.CylinderGeometry(r, r, l, n).rotateZ(Math.PI / 2);
+        S.rbox("galv", 0.11, 0.42, 0.22, 0.012, -hw - 0.055, SL + 1.36, mz); S.add(new THREE.CylinderGeometry(0.024, 0.024, 0.24, 10), "galv", -hw - 0.055, SL + 1.68, mz);
+        S.add(turn(0.09, 0.025, 20), "galv", -hw - 0.122, my, mz); S.add(turn(0.062, 0.03, 18), "soffit", -hw - 0.145, my, mz);
+        S.add(new THREE.CylinderGeometry(0.07, 0.078, 0.075, 20).rotateZ(Math.PI / 2), "glass", -hw - 0.17, my, mz);
+      }
       M.frontage = { x0: -2.7, x1: 2.7 };
       // where the city's FOR SALE board and an owner's address post stand (city/plots.js): off the walk, at the lot line
       M.mouth = WL((kB + pXa) / 2 + 0.4, site.hd + 1.6);          // where one comes in off the road, on foot too

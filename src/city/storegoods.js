@@ -140,9 +140,14 @@
   // counter's hot case, the coffee station; everything else on the boards.
   // (Hot food and a poured coffee with no warmer / station to stand in are
   // not shelf goods: they stay on the counter's menu.)
-  const COLD = { "Fresh Meat": 1, Soda: 1, "Energy Drink": 1, Water: 1, Milk: 1, Sandwich: 1 };
-  const HOT = { Burger: 1, Hotdog: 1, "Pizza Slice": 1, Fries: 1 };
+  const COLD = { "Fresh Meat": 1, Steak: 1, Sausages: 1, "Fresh Fish": 1, Prawns: 1, Crab: 1, Soda: 1, "Energy Drink": 1, Water: 1, Milk: 1, Sandwich: 1,
+    Beer: 1, "Six-Pack": 1, Eggs: 1, Cheese: 1 };
+  const HOT = { Burger: 1, Hotdog: 1, "Pizza Slice": 1, Fries: 1, Taco: 1, Burrito: 1, "Fried Fish": 1 };
   const BREW = { Coffee: 1 };
+  // made when you ask for it, in a bowl or on a plate: never stood on a shelf, only handed over the counter
+  const MADE = { "Noodle Soup": 1, Chowder: 1, Fondue: 1, Milkshake: 1, Gelato: 1, Pancakes: 1, Supper: 1, Tea: 1 };
+  // printed things stand with their front to you, as on a rack
+  const FACE_OUT = { Magazine: 1, "Comic Book": 1, "Road Map": 1, Postcard: 1, "Seed Packet": 1, Paperback: 1, Hardcover: 1 };
   /* ---- FIXTURE DIMENSIONS (metres, above the finished floor) --------------- */
   const BAY = 1.25;                                     // one shelf section
   const WALL = { deep: 0.47, h: 2.2, top: 2.46, levels: [0.14, 0.56, 0.96, 1.50, 1.90] };
@@ -242,6 +247,7 @@
     const bb = src.boundingBox;
     if (!isFinite(bb.min.x) || !isFinite(bb.max.x)) return null;
     const geo = src.clone();
+    if (FACE_OUT[name]) { geo.rotateX(1.38); geo.computeBoundingBox(); bb.copy(geo.boundingBox); }      // (modelled lying on its back, its head at -Z)
     geo.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2);
     geo.computeBoundingBox(); geo.computeBoundingSphere();
     geo._shared = true;
@@ -508,6 +514,7 @@
     const e = econ(), b = lot && lot.building;
     if (!e || !b) return null;
     if (b.gunstore || b.jewelry) return null;                    // flagship walk-ins
+    if (b.venue && !b.goodsShim) return null;                    // (city/venues.js: a cinema's sweets are behind its counter)
     const kind = (b.shop && b.shop.kind) || lot.kind || "";
     // (a TOWN's gun shop, pawn shop, outfitter or jeweller is a small shell with
     //  no flagship file standing its floor: its stock goes on shelves like any
@@ -519,7 +526,7 @@
     //  front office sells over its desk, it has no gondolas through its walls)
     if (b.shopPlan && b.shopPlan.kind === kind) return null;
     // (an island trade names its own: the chandlery's torches and first aid)
-    const stock = (b.stock || e.stockFor(kind) || []).filter(function (n) { return !!e.ITEMS[n]; });
+    const stock = (e.stockFor(kind, lot) || []).filter(function (n) { return !!e.ITEMS[n] && !MADE[n]; });
     if (!stock.length) return null;
     // (a FIXED floor, b.fixedPlan, is laid out by the shell that owns it: a
     //  filling station's store, CBZ.storeGoodsStation below)
@@ -527,8 +534,9 @@
     if (!FX && typeof b.clearFloorPoint !== "function") return null;
     const F = frameOf(b);
     if (!F || (!FX && F.Ti < 3.2)) return null;
-    const RM = CBZ.fitoutRooms;                                   // (a corner store and a cafe are both "food": the room's own form shelves it)
-    const prof = (RM && RM.goodsProfile && RM.goodsProfile(lot, kind)) || PROFILE[kind] || DEFAULT_PROFILE;
+    const trade = CBZ.shopTrade ? CBZ.shopTrade(lot) : null, room = trade && trade.room, RM = CBZ.fitoutRooms;
+    // (the fit-out's room for this trade says first what floor it leaves the shelves)
+    const prof = (RM && RM.goodsProfile && RM.goodsProfile(lot, kind)) || (typeof room === "object" && room) || PROFILE[room || kind] || DEFAULT_PROFILE;
     const K = counterOf(b, F);
     const FY = ((b.floorTops && b.floorTops[0] != null) ? b.floorTops[0] : 0.14) + 0.06;
 
@@ -692,7 +700,8 @@
      Blocks of one product are faced up side by side (a block of six waters,
      not one), each block with its price ticket on the board's channel. */
   const GAP = 0.006;                         // between facings
-  const LOOSE = { Banana: 1, Orange: 1, Apple: 1, Newspaper: 1 };   // laid out, never stacked
+  const LOOSE = { Banana: 1, Orange: 1, Apple: 1, Newspaper: 1, Tomato: 1, Carrot: 1, Corn: 1, Croissant: 1, Doughnut: 1, Taco: 1, Burrito: 1, Steak: 1, Sausages: 1,
+    "Fresh Fish": 1, "Fried Fish": 1, Prawns: 1, Crab: 1, Comb: 1, "Safety Razor": 1, Compass: 1, "Work Gloves": 1, "Leather belt": 1, "Tooled belt, silver buckle": 1 };   // laid out, never stacked
   function newSlot(plan, name, bo, units) {
     const sl = { plan: plan, lot: plan.lot, name: name, units: units, left: units.length, held: 0, day: -1,
       clr: bo ? bo.clr : 0.3, x: 0, y: 0, z: 0 };
@@ -954,7 +963,7 @@
   const LATE = []; let lateJ = null;
   function stockOf(lot) {
     const b = lot && lot.building, e = econ(); if (!b || !e) return [];
-    return (b.stock || e.stockFor((b.shop && b.shop.kind) || lot.kind || "") || []).filter(function (n) { return !!e.ITEMS[n] && PROTO[n] === undefined; });
+    return (e.stockFor((b.shop && b.shop.kind) || lot.kind || "", lot) || []).filter(function (n) { return !!e.ITEMS[n] && !MADE[n] && PROTO[n] === undefined; });
   }
   function* lateSteps() {
     try {

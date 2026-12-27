@@ -14,11 +14,22 @@
   "use strict";
   const F=C&&C.frontier;if(!F||!F.layoutOf)return;
   const H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,g=C.game||{},hyp=Math.hypot;
-  const blank=wait=>({phase:"",t:0,wait,n:0,car:null,man:null,two:null,job:null,trip:0,stack:[]}),WANTS={food:1,bar:1,hardware:1,clothing:1,electronics:1,pharmacy:1,pawn:1,jewelry:1},CALLS=Object.assign({bank:1,barber:1,eyewear:1,gym:1,hospital:1},WANTS);
+  const blank=wait=>({phase:"",t:0,wait,n:0,car:null,man:null,two:null,job:null,trip:0,stack:[]}),WANTS={food:1,store:1,bar:1,hardware:1,clothing:1,electronics:1,pharmacy:1,pawn:1,jewelry:1},CALLS=Object.assign({bank:1,barber:1,eyewear:1,gym:1,hospital:1},WANTS);
   const hour=()=>C.cityHour?C.cityHour():12,safe=(x,z,d)=>!C.npcMintSafe||C.npcMintSafe(x,z,d),unseen=p=>!C.leave||!C.leave.unseen||C.leave.unseen(p);
   // the town he stands in, or none
   const townAt=(x,z)=>{for(const T of C.walkTowns||[]){const R=T.rect;if(R&&x>R.minX-40&&x<R.maxX+40&&z>R.minZ-40&&z<R.maxZ+40)return T.id;}return -1;};
   F.townHere=townAt;
+  // A pedestrian can be hidden behind the van, or beyond the crowd's draw
+  // distance, while the whole van is still in view. Test it as a vehicle.
+  const away=p=>hyp(p.x-C.player.pos.x,p.z-C.player.pos.z)>45;
+  F.vehicleHidden=c=>{
+    const q=c.pos,eye=C.camera&&C.camera.position;
+    return away(q)&&(!eye||hyp(q.x-eye.x,q.z-eye.z)>45)&&
+      !(C.sightCanSee&&C.sightCanSee(q.x,(q.y||0)+1.2,q.z,5))&&unseen(q);
+  };
+  // Boarding uses _cbzArc. The door on the way OUT is driven by moves.
+  const crossing=m=>m&&(m._cbzArc||m._boardOwn||C.moves?.carBeat?.(m));
+  F.kerbAfoot=m=>!m||!crossing(m)&&!m._cbzSeat&&!m._npcAttached;
   /* where a van stands for a door: at the kerb on the door's side, facing the way that side drives, its back doors at the shop */
   function stand(lay,l){
     const s=lay.lanes.find(q=>q.name===l.street);if(!s||s.half<3.9)return null;let bd=1e9,q=null;
@@ -68,7 +79,7 @@
     // (it never stands where it is made, a street corner with traffic: it drives from its first moment. Far off nobody
     // needs a man at the wheel, a phone has no cabin for him there; crew() puts him in when there is one)
     const old=V.stack.splice(0);if(F.keepBoxes&&!VISIT)F.keepBoxes(old);else for(const b of old)if(b.parent)b.parent.remove(b);c._crewIn=true;      /* (what is in them, and at whose door they stay: city/nightgoods.js) */
-    Object.assign(V,{car:c,man:null,two:null,pair:VISIT&&H(V.n*5.1+j.z,j.x,0xa7)<.55,buys:VISIT&&/food|hardware|clothing|electronics|pharmacy|pawn/.test(j.lot.pick.shopKind)&&H(V.n*7.3+j.x,j.z,0xa8)<.6,job:j,town:i,phase:"go",why:"",t:0,trip:0,last:j.name,still:0,warned:false,ask:1.2,px:c.pos.x,pz:c.pos.z,trips:2+((H(j.x,V.n,0xa4)*3)|0)});F.streetDrive(c,V.town,{x:j.x,z:j.z,via:j.via},10,1.6);
+    Object.assign(V,{car:c,man:null,two:null,pair:VISIT&&H(V.n*5.1+j.z,j.x,0xa7)<.55,buys:VISIT&&/food|store|hardware|clothing|electronics|pharmacy|pawn/.test(j.lot.pick.shopKind)&&H(V.n*7.3+j.x,j.z,0xa8)<.6,job:j,town:i,phase:"go",why:"",t:0,trip:0,last:j.name,still:0,warned:false,ask:1.2,px:c.pos.x,pz:c.pos.z,trips:2+((H(j.x,V.n,0xa4)*3)|0)});F.streetDrive(c,V.town,{x:j.x,z:j.z,via:j.via},10,1.6);
   }
   const hire=(x,z)=>{const m=C.cityPostNpc(x,z,VISIT?{src:"a visitor",archetype:"resident",kind:"civilian",aggr:.15,wealth:.35+.4*H(V.n,x,0xa9)}:{src:"the van",job:"delivery driver",archetype:"laborer",kind:"civilian",outfit:"coveralls",aggr:.25,wealth:.3});if(m)m.controlled=true;return m;};
   // the man in the painted driver's place, once there is a cabin; or, if the van stopped where nobody sees it, beside it
@@ -92,7 +103,7 @@
     if(V.phase==="in2"){
       if(seated()){wheel();{const q=corner(V.town,j,p,90,400)||{x:j.x+j.fx*160,z:j.z+j.fz*160};V.away=q;F.streetDrive(c,V.town,q,11,6);V.phase="away";}V.t=0;V.still=0;V.px=c.pos.x;V.pz=c.pos.z;V.ask=1.2;}
       // (with nobody looking he needs no door: a phone's car further off than sixty metres has no body to get into, and he stood beside it till he was given up. It drives off as it came)
-      else if(V.t>3&&C.cityUnpostNpc&&unseen(m.pos)&&unseen(c.pos)&&(!V.two||unseen(V.two.pos))){for(const q of [m,V.two])if(q){if(C.boarding.alight&&q._cbzArc)C.boarding.alight(q);C.cityUnpostNpc(q);}V.man=V.two=null;leave("off again");}
+      else if(V.t>3&&C.cityUnpostNpc&&F.vehicleHidden(c)&&unseen(m.pos)&&(!V.two||unseen(V.two.pos))){for(const q of [m,V.two])if(q){if(C.boarding.alight&&q._cbzArc)C.boarding.alight(q);C.cityUnpostNpc(q);}V.man=V.two=null;leave("off again");}
       else if((V.again=(V.again||0)-dt)<=0){V.again=2;board();}if(V.t>30)end("he cannot get in");return;
     }
     if(V.phase==="go"||V.phase==="away"){
@@ -106,10 +117,15 @@
       if(!crew(true)){if(V.t>9)leave("nobody got out");return;}const q=V.man;V.phase="out";V.t=0;if(q._occCar===c&&C.carOccupantStepOut)C.carOccupantStepOut(c,q,{stumble:false,leaveOpen:false});if(V.two&&V.two._occCar===c&&C.carOccupantStepOut)C.carOccupantStepOut(c,V.two,{stumble:false,leaveOpen:false});return;
     }
     const back={x:c.pos.x-Math.sin(c.heading||0)*3.5,z:c.pos.z-Math.cos(c.heading||0)*3.5};
-    const afoot=q=>!q||!q._cbzArc&&!q._cbzSeat&&!q._npcAttached&&!q._boardOwn;
-    if(V.phase==="out"&&VISIT){if(afoot(m)&&afoot(V.two)&&V.t>.6){m.inCar=null;if(V.two)V.two.inCar=null;V.phase="visit";V.leg=0;V.t=0;V.at=0;}else if(V.t>14)end("they will not get out");return;}
+    if(V.phase==="out"){
+      if(F.kerbAfoot(m)&&F.kerbAfoot(V.two)&&V.t>.6){
+        c._crewIn=false;m.inCar=null;if(V.two)V.two.inCar=null;
+        V.phase=VISIT?"visit":"carry";V.leg=0;V.t=V.at=0;
+        if(!VISIT)go(m,back.x,back.z);
+      }else if(V.t>(VISIT?14:12))end(VISIT?"they will not get out":"he will not get out");
+      return;
+    }
     if(V.phase==="visit"){visit(dt,c,m,j);return;}
-    if(V.phase==="out"){if(!m._cbzArc&&!m._cbzSeat&&!m._npcAttached&&!m._boardOwn&&V.t>.6){m.inCar=null;V.phase="carry";V.leg=0;V.t=0;go(m,back.x,back.z);}else if(V.t>12)end("he will not get out");return;}
     if(V.phase==="carry"){
       const to=V.leg?j.drop||j.door:back;go(m,to.x,to.z);const d=hyp(m.pos.x-to.x,m.pos.z-to.z);
       if(!V.warned&&V.leg&&hyp(m.pos.x-p.x,m.pos.z-p.z)<2){V.warned=true;say(m,"Mind your back.");}
@@ -130,7 +146,19 @@
     if(V.leg===3){if(V.box)put(V.box.userData.who);V.phase="last";V.shop=null;}else V.leg++;
   }
   // what is left behind goes when nobody looks: the man on foot and the van that nobody took
-  function clear(){const L=V.left;if(!L)return;if(L.two){if(L.two.dead)L.two=null;else if(C.cityUnpostNpc&&unseen(L.two.pos)){C.cityUnpostNpc(L.two);L.two=null;}}if(L.man&&!L.man.dead&&C.cityUnpostNpc&&unseen(L.man.pos))C.cityUnpostNpc(L.man),L.man=null;else if(L.man&&L.man.dead)L.man=null;if(L.car&&(L.car.player||L.car.stolen||L.car.dead||!L.mine))L.car=null;if(L.car&&C.cityScrapCar&&unseen(L.car.pos))C.cityScrapCar(L.car),L.car=null;if(!L.man&&!L.car&&!L.two)V.left=null;}
+  function clear(){
+    const L=V.left;if(!L)return;
+    const c=L.car;
+    if(c&&(!L.mine||c.player||c.owned||c.stolen||c.dead||c._scrapped))L.car=null;
+    if(crossing(L.man)||crossing(L.two)||L.car&&!F.vehicleHidden(c))return;
+    for(const k of ["man","two"]){
+      const m=L[k];if(!m)continue;
+      if(m.dead||m._gone)L[k]=null;
+      else if(C.cityUnpostNpc&&away(m.pos)&&unseen(m.pos)){C.cityUnpostNpc(m);L[k]=null;}
+    }
+    if(L.car&&C.cityScrapCar){C.cityScrapCar(c);L.car=null;}
+    if(!L.man&&!L.car&&!L.two)V.left=null;
+  }
   const drop=()=>{for(const b of V.stack)if(b.parent)b.parent.remove(b);V.stack.length=0;};
   // once a tick, and once a second
   return{V,tick(t,p){if(V.phase)step(t,p);},second(i,p){

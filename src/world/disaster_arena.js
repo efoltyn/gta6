@@ -1124,6 +1124,7 @@
         if (inFence(lx - r, lx + r, lz - r, lz + r)) addMesh(new THREE.SphereGeometry(r, isMob ? 14 : 20, isMob ? 7 : 10, 0, Math.PI * 2, 0, Math.PI / 2), col, lx, ly, lz);
       },
       lamp: function (lx, ly, lz, r, col) { if (inFence(lx - r, lx + r, lz - r, lz + r)) addMesh(new THREE.SphereGeometry(r, 8, 6), col, lx, ly, lz, true); },
+      fix: function (kind, lx, ly, lz, nx, nz, q) { const r = q && q.out || 0.25; if (CBZ.wallFix && inFence(lx + nx * r, lx + nx * r, lz + nz * r, lz + nz * r)) CBZ.wallFix.fit(group, kind, ox + lx, gy + ly, oz + lz, nx, nz, q); },
       disc: function () {},                 // clock faces: civic only, not here
       plaque: function () {}, seal: function () {},
     });

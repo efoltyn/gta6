@@ -816,7 +816,7 @@
         const e = inw(a), f = inw(b);
         if (floorY < e[1] - 0.02) quadDir(acc.under, e, f, [f[0], floorY, f[2]], [e[0], floorY, e[2]], [side, 0, 0]);
         const c = V(s0, P.G1, side), dd = V(s1, P.G1, side);
-        if (!S.open) quadToward(J1, c, dd, inw(dd), inw(c), [c[0], c[1] - 1, c[2]]);
+        if (!S.open && !(S.gull && zs[s0] < zRoofF - 1e-6)) quadToward(J1, c, dd, inw(dd), inw(c), [c[0], c[1] - 1, c[2]]);      // (a gullwing takes the roof along: there is no header)
       }
       // BACKING behind the vertical shut lines: a black flange at the jamb's
       // depth, 3 cm into the opening, so looking straight into the gap finds
@@ -1055,7 +1055,7 @@
       const n = [side, -xy, -xz], l = Math.hypot(n[0], n[1], n[2]);
       return { p: [side * x, y, z], n: [n[0] / l, n[1] / l, n[2] / l] };
     }
-    const facePt = (x, y, z, dz) => ({ p: [x, y, z], n: [0, 0, dz] });
+    const facePt = (x, y, z, dz) => ({ p: [x, y, z + (S.sweep ? S.sweep(Math.abs(x), dz > 0 ? zN : zT) : 0)], n: [0, 0, dz] });      // (on the bow of the end, if it has one)
     // a thin strip along a path of surface samples, lifted OFF along the normal
     function strip(path, w, closed) {
       path = path.filter(Boolean);

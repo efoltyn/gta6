@@ -229,6 +229,14 @@
     if (f.horiz) ctx.dbox(t, cy, f.out * n, len, h, proj, col);
     else ctx.dbox(f.out * n, cy, t, proj, h, len, col);
   };
+  /* A FITTING OF world/wallfix.js on face f: t along it, y up, n out from the wall's plane to the surface it is bolted to.
+     o as wallFix.fit takes it, and o.out: how far past the wall's plane it comes (default n + 0.25): a front's reach and
+     the party line go by it. */
+  F.fix = function (ctx, kind, f, t, y, n, o) {
+    if (!ctx.fix) return;
+    const q = f.out * (f.halfN + n), p = Object.assign({}, o); p.out = (p.out == null ? n + 0.25 : p.out) - n;
+    if (f.horiz) ctx.fix(kind, t, y, q, 0, f.out, p); else ctx.fix(kind, q, y, t, f.out, 0, p);
+  };
   // F.box's collider twin: the SAME placement args (t, cy, len, h, proj,
   // inset), registered as a y-banded solid through ctx.solid (buildings.js)
   // instead of drawn. Pass the numbers you drew with, so the body cannot
@@ -999,7 +1007,7 @@
     const bx = function (x, y, z, w, h, d) { recBox(x - w / 2, x + w / 2, y - h / 2, y + h / 2, z - d / 2, z + d / 2); };
     const dry = Object.assign({}, ctx, {
       keepClear: null, doorTint: null, crown: null,
-      dbox: bx, lbox: bx, plat: nop, lamp: nop, disc: nop, plaque: nop, seal: nop, wallAd: nop,
+      dbox: bx, lbox: bx, plat: nop, lamp: nop, disc: nop, plaque: nop, seal: nop, wallAd: nop, fix: nop,
       ball: function (x, y, z, rr) { recRound(x - rr, x + rr, y - rr, y + rr, z - rr, z + rr); },
       column: function (x, y, z, rr, h) { recRound(x - rr, x + rr, y, y + h, z - rr, z + rr); },
       cone: function (x, y, z, rr, h) { recRound(x - rr, x + rr, y, y + h, z - rr, z + rr); },
@@ -1068,6 +1076,7 @@
       column: rnd, cone: rnd,
       plat: function (x0, x1, z0, z1) { rec(x0, x1, z0, z1); },
       plaque: onFace(0.38), seal: onFace(0.62),
+      fix: function (kind, x, y, z, nx, nz, o) { const r = o && o.out || 0.25, a = x + nx * r, c = z + nz * r; rec(a, a, c, c); },
     });
     if (Array.isArray(ctx.keepClear)) dry.keepClear = ctx.keepClear.slice();
     try { CBZ.dressFacade(dry); } catch (e) { /* the real pass reports it */ }
@@ -1183,7 +1192,7 @@
      what it emitted, and inside the replay (RECORD, THEN REPLAY below); its
      return value is the def. A ctx with emitters whose answers a grammar
      reads (solid, flag: city/buildings.js) is dressed in one go there too. */
-  const REPLAY = ["dbox", "lbox", "plat", "ball", "column", "cone", "dome", "lamp", "disc", "plaque", "seal"];
+  const REPLAY = ["dbox", "lbox", "plat", "ball", "column", "cone", "dome", "lamp", "disc", "plaque", "seal", "fix"];
   CBZ.dressFacade = function (ctx) {
     const it = dressSteps(ctx, false);
     let r = it.next();
@@ -1262,6 +1271,10 @@
     roundGuard("cone", function (x, y, z, r, h) { return [x - r, x + r, y, y + h, z - r, z + r]; });
     roundGuard("dome", function (x, y, z, r) { return [x - r, x + r, y, y + r, z - r, z + r]; });
     roundGuard("lamp", function (x, y, z, r) { return [x - r, x + r, y - r, y + r, z - r, z + r]; });
+    if (keep && ctx.fix) {
+      const hang = roundWraps.fix = ctx.fix;
+      ctx.fix = function (kind, x, y, z) { if (!hitsClear(keep, x - 0.2, x + 0.2, y - 0.2, y + 0.2, z - 0.2, z + 0.2)) hang.apply(this, arguments); };
+    }
     ctx.dbox = carving(origDbox);
     if (origLbox) ctx.lbox = carving(origLbox);
     /* A BEAM THROUGH A KEEP-CLEAR VOLUME is cut, not boxed around. The box

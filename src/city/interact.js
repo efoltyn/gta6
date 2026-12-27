@@ -1431,7 +1431,7 @@
     };
   });
 
-  // THE DOCK — the bulk verb, and the sale board when the place is not yours.
+  // THE DOCK — the bulk verb, and the buying of it, at the yard's own sign, while the place is not yours.
   I.registerZone({
     id: "zone-freeport", thumb: true, near: 3.4, kind: "freeport", prio: 8, driving: false,
     find: function (px, pz) {
@@ -1458,8 +1458,8 @@
   I.describe("freeport", function (t) {
     const CS = CBZ.cashStore;
     if (t.sale) {
-      return { label: "Freeport Compound, for sale",
-               note: "$" + CS.remaining().toLocaleString("en-US") + " outstanding · duffels accepted at the board" };
+      return { label: "Freeport Compound",
+               note: "$" + CS.remaining().toLocaleString("en-US") + " to close, duffels taken" };
     }
     const s = CS.stored();
     return { label: "Freeport loading dock", note: "Racks " + s.bags + "/" + s.cap + " · back a load up and unload it" };
@@ -1754,7 +1754,7 @@
   // trade fills three keys (Fence, Haggle, Ask about work), had Threaten on
   // the fourth and Rob only on the wheel. A desk with no register (a bank
   // teller, the realtor, a civic counter) keeps it after everything else.
-  const tillTrade = (lot) => !!(lot && CBZ.cityTillTrade && CBZ.cityTillTrade(lot.kind));
+  const tillTrade = (lot) => !!(lot && CBZ.cityTillTrade && CBZ.cityTillTrade(lot.kind, lot));
   // (no unarmed "Rob" on a clerk: robbing the man behind the counter takes a
   //  drawn gun, and that menu is city/racket.js's ped:vendor:gp rows)
   I.register("ped:vendor", { id: "vendor-rob-desk", slot: "i", bad: true, canShow: (v) => !isKo(v) && !!v.vendor && !v.vendor.demolished && !tillTrade(v.vendor), label: "Rob", onSelect: (v) => robRegister(v) });

@@ -169,8 +169,7 @@
   }
   /* A UNIFORM HAS A NAME ON IT: rank and surname, "Officer Walsh", "Deputy Ruiz", "Sergeant Doyle".
      Whoever wears one is called that everywhere (over his head, on the verb card, in the kill feed, in the obituaries),
-     and the surname stays his. What a man guards is not his name: a hundred and twenty-seven men in the two games were
-     called "Sentinel Guard", and every deputy in Cape Harbor was "Harbour guard". */
+     and the surname stays his. What a man guards is not his name. */
   const COP_NAMES = ["Ruiz", "Doyle", "Okafor", "Brennan", "Castillo", "Haines", "Novak", "Pryor", "Delgado", "Walsh", "Kimura", "Ferreira", "Lund", "Abara", "Mercer", "Szabo",
     "Tate", "Holloway", "Nguyen", "Pruitt", "Salcedo", "Brandt", "McCabe", "Ortega", "Whitlock", "Dunne", "Farrow", "Bishop", "Costa", "Keller", "Moreno", "Sandoval", "Griggs", "Teague", "Yates", "Vance", "Lomax", "Quintero", "Hobbs", "Rourke", "Barlow"];
   let copSeq = 0;
@@ -201,12 +200,6 @@
     return rank ? rank + " " + badgeSurname(p) : "";
   }
   CBZ.cityBadgeName = badge;
-  const KEEPER = {
-    bank: "Teller", pawn: "Pawnbroker", guns: "Gun dealer", jewelry: "Jeweler", bar: "Bartender",
-    barber: "Barber", hospital: "Nurse", food: "Cook", gas: "Clerk", drugs: "Dealer", hardware: "Clerk",
-    electronics: "Clerk", pharmacy: "Pharmacist", clothing: "Clerk", carlot: "Car dealer", chop: "Chop shop", gym: "Trainer",
-    casino: "Cashier", realtor: "Realtor", security: "Security desk", lodging: "Desk clerk", motel: "Desk clerk",
-  };
   const GUARD = { "soldier": "Soldier" };
   /* WHOEVER HAS A PART IS CALLED WHAT YOU WOULD CALL HIM. A name you do not know yet left only his trade, and that is dealt
      out at random: "Construction worker" stood over a woman of sixty with her hand in plaster who asks whether you can drive.
@@ -231,10 +224,8 @@
     if (p._congress || p._presOffice) return String(p.name || "");
     if (p.kind === "cop") return badge(p);
     if (p.vendor) {
-      // (the man at a sheriff's desk is the law's)
-      if (CBZ.cityLawOffice && CBZ.cityLawOffice(p.vendor)) return CBZ.cityLawOffice(p.vendor).rank + " " + badgeSurname(p);
-      const T = CBZ.shopTrade && CBZ.shopTrade(p.vendor);
-      return (T && T.keeper) || KEEPER[(p.vendor && p.vendor.kind) || ""] || "Store owner";
+      // (behind a sheriff's desk, or a security firm's, he has a badge on; anybody else is what he does there)
+      return badge(p) || (CBZ.shopKeeper ? CBZ.shopKeeper(p.vendor) : "Store owner");
     }
     const seat = seatOf(p);
     if (seat && CBZ.officialdom.titleOf) {

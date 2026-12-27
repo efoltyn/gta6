@@ -40,7 +40,7 @@
       if (!HP) return;
       const H = HP.begin(ctx, F);
       const FH = H.FH, ST = H.ST, rTop = H.rTop, df = H.df, S = df.span;
-      const white = H.pick(0xde01, WHITE), whiteD = HP.shade(white, 0.86);
+      const white = H.aged(H.pick(0xde01, WHITE), 0.8), whiteD = HP.shade(white, 0.86);
       const stone = H.pick(0xde02, STONE);
       const accent = spec && spec.accent != null ? spec.accent : H.pick(0xde03, ACCENT);
       const butterfly = spec && spec.roof ? spec.roof === "butterfly" : H.hash(0xde04) < 0.4;
@@ -49,7 +49,7 @@
       const stoneT0 = sS > 0 ? H.DOOR_CLEAR - 0.2 : -S / 2 - SK, stoneT1 = sS > 0 ? S / 2 + SK : -H.DOOR_CLEAR + 0.2;
       const screenOn = !ctx.grid && !H.noDoor && S >= 9;
 
-      H.publish({ body: white, trim: white, roof: white, flat: true });
+      H.publish({ body: white, trim: white, roof: white, flat: true, wear: H.wear, mat: "stucco" });
 
       // ---- THE OPENINGS: glass walls to the street (on the non-stone side), clerestories elsewhere
       const holes = [];
@@ -70,35 +70,46 @@
       }
       // the stone feature wall's own clerestory, so the face still has its glass
       holes.push(H.win(df, 0, (stoneT0 + stoneT1) / 2, Math.max(0.8, (stoneT1 - stoneT0) - 1.4), 2.1, 2.72));
+      H.hang(holes);
 
       // ---- THE WALLS ----------------------------------------------------------------------------
       const roofY = rTop + H.PP + 0.3;                         // the fascia's top
       const fT = 0.36;                                          // the fascia's depth
-      H.skinAll(0.12, roofY - fT, holes, white, SK);
+      H.skinAll(0.12, roofY - fT, holes, white, SK, { mat: "stucco", foot: true, eave: true });
       H.belt(-0.3, 0.12, holes, SK + 0.02, 0xbab4a6);
-      // stacked stone on part of the street face: coursed in three tones
-      {
-        const cuts = holes.filter(function (h) { return h.s === df.s; });
-        let i = 0;
-        for (let y = 0.12; y < roofY - fT - 0.05; y += 0.14, i++) {
-          const yc = Math.min(y + 0.14, roofY - fT);
-          const cc = cuts.filter(function (h) { return yc > h.y0 && y < h.y1; }).map(function (h) { return [h.t0 - 0.02, h.t1 + 0.02]; });
-          const col = [stone, HP.shade(stone, 0.88), HP.shade(stone, 1.1)][i % 3];
-          for (const rr of HP.spans(stoneT0, stoneT1, cc)) H.fb(df, rr[0], rr[1], y + 0.01, yc - 0.01, SK, SK + 0.07 + (i % 2) * 0.02, col);
-        }
-      }
+      // split-faced stone on part of the street face, out from the render by its own thickness, a cap where it stops
+      H.skin(df, -0.05, roofY - fT - 0.01, holes, stone, SK + 0.08, { t0: stoneT0, t1: stoneT1, mat: "stone", o0: SK, foot: true, eave: true });
 
-      // ---- WINDOWS: no trim, just a steel sill; the frames are the host's slim ones -----------
+      // ---- WINDOWS: a slim steel reveal and a sill; the frames are the host's ------------------
       for (const op of holes) {
         if (op.door) continue;
-        H.fb(op.f, op.t0 - 0.02, op.t1 + 0.02, op.y0 - 0.05, op.y0 - 0.015, SK - 0.01, SK + 0.04, STEEL);
+        const o = op.s === df.s && op.t1 > stoneT0 && op.t0 < stoneT1 ? SK + 0.08 : SK;
+        H.fb(op.f, op.t0 - 0.04, op.t1 + 0.04, op.y0 - 0.055, op.y0 - 0.012, SK - 0.01, o + 0.05, STEEL);
+        H.mb(op.f, op.t0 - 0.025, op.t0, op.y0 - 0.012, op.y1 + 0.025, o - 0.02, o + 0.018, STEEL);
+        H.mb(op.f, op.t1, op.t1 + 0.025, op.y0 - 0.012, op.y1 + 0.025, o - 0.02, o + 0.018, STEEL);
+        H.mb(op.f, op.t0, op.t1, op.y1, op.y1 + 0.025, o - 0.02, o + 0.018, STEEL);
+        // an eyebrow over a window the roof does not shade
+        if (op.k < ST - 1 && op.f.s !== (df.s ^ 1) && op.t1 - op.t0 > 1.2) H.mb(op.f, op.t0 - 0.2, op.t1 + 0.2, op.y1 + 0.12, op.y1 + 0.2, SK, SK + 0.5, white);
       }
 
       // ---- THE ROOF: a thin cantilevered plate, or a butterfly ------------------------------------
       const ov = HP.clamp(H.unit * 0.075, 0.7, 1.1);
       if (!butterfly) {
         H.slab(roofY, fT, ov, white, null, whiteD);
-        H.ab(-H.W / 2 - ov + 0.05, H.W / 2 + ov - 0.05, roofY, roofY + 0.04, -H.D / 2 - ov + 0.05, H.D / 2 + ov - 0.05, 0xcdc8bd);
+        H.ab(-H.W / 2 - ov + 0.05, H.W / 2 + ov - 0.05, roofY, roofY + 0.04, -H.D / 2 - ov + 0.05, H.D / 2 + ov - 0.05, 0xb9b3a6);
+        // the metal edge that holds the gravel, a drip under it; what stands on a flat roof in the desert
+        for (const f of H.faces) {
+          const e = f.span / 2 + ov;
+          H.mb(f, -e, e, roofY - 0.05, roofY + 0.09, ov, ov + 0.022, STEEL);
+          H.mb(f, -e, e, roofY - fT - 0.02, roofY - fT + 0.03, ov - 0.05, ov + 0.012, whiteD);
+        }
+        if (H.free && !ctx.lite) {
+          const u = H.sign(0xde06) * H.W * 0.2, z = -df.out * H.D * 0.18, g = 0xbdb8a8;
+          H.mesh.box(u - 0.55, u + 0.55, roofY + 0.14, roofY + 0.95, z - 0.5, z + 0.5, g, "y-");
+          H.mesh.box(u - 0.6, u + 0.6, roofY + 0.04, roofY + 0.14, z - 0.55, z + 0.55, 0x6b665c, "y-");
+          for (let i = 0; i < 5; i++) H.mesh.box(u - 0.48, u + 0.48, roofY + 0.24 + i * 0.13, roofY + 0.3 + i * 0.13, z - 0.51, z + 0.51, HP.shade(g, 0.55), "y-y+x-x+");
+          H.mesh.tube([-u, roofY, z], [-u, roofY + 0.5, z], 0.055, 0.055, 0xb9b7ae, 6, 0.4);
+        }
       } else {
         // two sheds falling to a valley over the centre line, ridge parallel to the street
         const axis = df.horiz ? "x" : "z";
@@ -107,7 +118,7 @@
           const rect = axis === "x" ? { x0: -H.W / 2, x1: H.W / 2, z0: sg < 0 ? -C : 0, z1: sg < 0 ? 0 : C }
                                     : { x0: sg < 0 ? -C : 0, x1: sg < 0 ? 0 : C, z0: -H.D / 2, z1: H.D / 2 };
           H.roof({ kind: "shed", axis: axis, rect: rect, base: roofY - fT, pitch: 0.12, step: 0.08, eave: 0.0, rake: ov * 0.6, back: ov,
-            roof: white, roof2: HP.shade(white, 0.95), soffit: null, fascia: null, flipShed: sg > 0 });
+            roof: white, roof2: HP.shade(white, 0.95), soffit: null, fascia: null, flipShed: sg > 0, mat: "seam" });
           // the soffit under the high, oversailing edge
           const so = axis === "x" ? { x0: -H.W / 2 - ov * 0.6, x1: H.W / 2 + ov * 0.6, z0: sg < 0 ? -C - ov : C, z1: sg < 0 ? -C : C + ov } : { x0: sg < 0 ? -C - ov : C, x1: sg < 0 ? -C : C + ov, z0: -H.D / 2 - ov * 0.6, z1: H.D / 2 + ov * 0.6 };
           H.ab(so.x0, so.x1, roofY - fT - 0.03, roofY - fT, so.z0, so.z1, whiteD);
@@ -127,6 +138,7 @@
           for (let t = a; t <= b + 0.001; t += cell) H.fb(df, t - 0.03, t + 0.03, 0.1, y1, o0, o1, white);
           for (let y = 0.1 + cell; y <= y1 + 0.001; y += cell) H.fb(df, a - 0.03, b + 0.03, y - 0.03, y + 0.03, o0, o1, white);
           H.solidF(df, a, b, 0.1, y1, o0, o1);
+          H.fb(df, a - 0.06, b + 0.06, y1 + 0.03, y1 + 0.09, o0 - 0.04, o1 + 0.04, whiteD);
         }
       }
 
@@ -137,13 +149,23 @@
         H.fb(df, -cw / 2, cw / 2, cy, cy + 0.2, 0, cd, white);
         H.fb(df, -cw / 2 + 0.25, -cw / 2 + 0.33, H.DECK, cy, cd - 0.3, cd - 0.22, STEEL);
         H.solidF(df, -cw / 2 + 0.25, -cw / 2 + 0.33, H.DECK, cy, cd - 0.3, cd - 0.22);
-        H.lamp(df, 0, cy - 0.06, cd * 0.5, 0.07, 0xfff0d0);
+        H.fix(df, "downlight", 0, cy, cd * 0.5);
         H.fb(df, -cw / 2, cw / 2, -0.3, H.DECK, 0, cd, 0xb8b2a4);
         H.platF(df, -cw / 2, cw / 2, 0, cd, H.DECK);
         // a low planter wall off the canopy, with something green in it
         H.fb(df, cw / 2 + 0.2, cw / 2 + 2.4, -0.3, 0.55, 1.4, 1.75, stone);
-        H.fb(df, cw / 2 + 0.3, cw / 2 + 2.3, 0.55, 0.85, 1.45, 1.7, 0x5d6b3a);
+        if (H.free) {
+          H.mb(df, cw / 2 + 0.24, cw / 2 + 2.36, 0.55, 0.56, 1.44, 1.71, 0x9a8a6c);
+          // agaves: a star of blades
+          for (let i = 0; i < 3; i++) {
+            const t = cw / 2 + 0.62 + i * 0.68, g = i % 2 ? 0x6f8a6a : 0x5d7a4a;
+            for (let k = 0; k < 7; k++) { const a = k * 0.8976 + i, l = 0.26 + 0.08 * ((k + i) % 3); H.mesh.tube(H.at(df, t, 0.55, 1.575), H.at(df, t + Math.cos(a) * l, 0.72 + 0.16 * ((k * 3 + i) % 4) / 2, 1.575 + Math.sin(a) * l * 0.8), 0.045, 0.004, HP.shade(g, 0.85 + 0.07 * (k % 4)), 4); }
+          }
+        } else H.fb(df, cw / 2 + 0.3, cw / 2 + 2.3, 0.55, 0.85, 1.45, 1.7, 0x5d6b3a);
+        H.busy.push({ s: df.s, t0: cw / 2 + 0.2, t1: cw / 2 + 2.4, y0: 0, y1: 1 });
+        H.doorstep(SK, { side: -sS, clear: 0.3, y: H.DECK, potClear: 0.55 });
       }
+      H.utilities(SK);
     },
   });
 })();

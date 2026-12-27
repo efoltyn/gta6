@@ -114,7 +114,7 @@
   // one after another, the driver last. -> true: they stand
   function out(R,each){
     const c=R.car,inside=c?R.men.filter(m=>!m.dead&&sits(m,c)):[];if(inside.length){if(R.at>.55){R.at=0;const m=inside[inside.length-1];if(C.carOccupantStepOut)C.carOccupantStepOut(c,m,{state:"idle",stumble:false});m.inCar=null;m.controlled=true;if(m._holstered&&C.actorHolster)C.actorHolster(m,false);}return false;}
-    let all=true;for(const m of R.men){if(m.dead||m._cbzArc&&R.at<6){all=all&&!!m.dead;continue;}if(each&&!m._met){m._met=true;each(m);}}return all;
+    let all=true;for(const m of R.men){if(m.dead||!F.kerbAfoot(m)&&R.at<6){all=all&&!!m.dead;continue;}if(each&&!m._met){m._met=true;each(m);}}return all;
   }
   /* He has them on the road. The truck rolls out if there is nobody left at the wheel; who can, gets out and fights him there. */
   function meet(R,why){const c=R.car;R.phase="meet";R.at=0;R.t0=R.t;R.why=why;R.away=0;for(const m of R.men)m._met=false;if(c&&!c.dead){const d=c.npcDriver,v=Math.abs(c.v||0);if(C.cityClearRouteDrive)C.cityClearRouteDrive(c,false);c._routeDrive=null;c.ai=false;c._crewIn=false;if(d&&!up(d)||v>1){c.npcDriver=null;c._runaway=v>1;c.wreckT=v>1?4:0;}else F.roadmen.stop(c);}}
@@ -139,7 +139,7 @@
       if(c.dead||c.player){if(R.men.length)meet(R,"car");else{if(c.dead)missing(R);finish("stopped");}return;}
       if(R.men.length&&(!up(R.men[0])||R.men.some(m=>!m.dead&&!m._walks&&!sits(m,c)))){meet(R,"shot");return;}
       if(c._routeDrive&&R.phase==="road")R.s=c._routeDrive.s||R.s;if(d<75)man_(R);
-      if(d>540&&unseen(c.pos.x,c.pos.z)){if(C.cityScrapCar)C.cityScrapCar(c);R.car=null;const M=R.men;R.men=[];R.tried=false;if(M.length&&C.cityGangRelease){R.n=Math.max(1,M.filter(m=>!m.dead).length);C.cityGangRelease(M);}if(R.phase==="street")R.s=R.len;R.phase="far";R.at=0;return;}
+      if(d>540&&F.vehicleHidden(c)){if(C.cityScrapCar)C.cityScrapCar(c);R.car=null;const M=R.men;R.men=[];R.tried=false;if(M.length&&C.cityGangRelease){R.n=Math.max(1,M.filter(m=>!m.dead).length);C.cityGangRelease(M);}if(R.phase==="street")R.s=R.len;R.phase="far";R.at=0;return;}
       if(R.phase==="road"&&!R.by&&R.len-R.s<26&&F.streetDrive){R.phase="street";R.at=0;const b=L.building,q=b&&b.door||L.door||{x:L.cx,z:L.cz};c._routeDrive=null;F.streetDrive(c,R.town,{x:q.x+(q.nx||0)*7,z:q.z+(q.nz||0)*7},11,12);return;}
       const there=R.phase==="road"?R.len-R.s<3&&v<1:hyp(c.pos.x-L.cx,c.pos.z-L.cz)<32&&v<.8||R.at>70;if(there){F.roadmen.stop(c);R.phase="out";R.at=0;man_(R);if(!R.men.length&&!R.tried)R.phase="wait";return;}
       // something is across the road. If it is he, they get out; if not, they get round it, or it is as if they had walked the rest
@@ -162,7 +162,7 @@
     if(R.phase==="fight"&&R.at>260)finish("held");
   }
   // what stands about afterwards goes when nobody looks: a truck he has taken is his
-  function sweep(){const p=C.player.pos;LEFT=LEFT.filter(c=>{if(!c||c.player||c.owned||c.stolen||c._scrapped)return false;if(hyp(c.pos.x-p.x,c.pos.z-p.z)>150&&unseen(c.pos.x,c.pos.z)){if(C.cityScrapCar)C.cityScrapCar(c);return false;}return true;});}
+  function sweep(){const p=C.player.pos;LEFT=LEFT.filter(c=>{if(!c||c.player||c.owned||c.stolen||c._scrapped)return false;if(hyp(c.pos.x-p.x,c.pos.z-p.z)>150&&F.vehicleHidden(c)){if(C.cityScrapCar)C.cityScrapCar(c);return false;}return true;});}
   K.step=dt=>{if(LEFT.length)sweep();if(K.on)step(K.on,dt);};
   /* What is said of it in the morning: in the town they came for, and in the one they came from (locals.js tells each line twice) */
   const NEWS=F.localNews||null;let SAYS=[];
