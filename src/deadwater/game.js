@@ -44,7 +44,7 @@ DW.def(function () {
   function fresh(save) {
     const s = save || { cash: 0, sold: {}, known: { reef: NAMES.reef }, current: "reef", day: 1, kit: {}, best: 0, boat: { hull: 1, top: 0, max: 420, chum: 0 }, trust: 0.6 };
     G.cash = shown = s.cash; G.sold = Object.assign({}, s.sold); G.known = Object.assign({}, s.known); G.current = s.current; G.day = s.day; G.best = s.best || 0; G.t = 0; G.ended = false; G.told = {};
-    DW.puffClear(); DW.bubbleClear(); DW.siltClear(); DW.weatherReset(); B.reset(); M.reset(); M.trust = s.trust == null ? 0.6 : s.trust; me.top = s.boat.top; B.hull = s.boat.hull; B.winch.max = s.boat.max; B.chum = s.boat.chum; me.reset(s.kit); DW.jobs.reset(G.sold); DW.life.reset(); DW.dock.reset(); DW.verbs.use = DW.verbs.body = null;
+    DW.puffClear(); DW.bubbleClear(); DW.siltClear(); DW.weatherReset(); B.reset(); M.reset(); M.trust = s.trust == null ? 0.6 : s.trust; me.top = s.boat.top; B.hull = s.boat.hull; B.winch.max = s.boat.max; B.chum = s.boat.chum; me.reset(s.kit); DW.jobs.reset(G.sold, s.cargo); DW.life.reset(); DW.dock.reset(); DW.verbs.use = DW.verbs.body = null;
     if (save) { CBZ.dayPhase(0.05); DW.dock.wake(); DW.jobs.restock(s.cargo); } else { const q = DW.SITES[0]; B.lieTo(q.x + 3.5, q.z + 4); B.dropShot(); B.shot.w = B.shot.y; B.shot.fall = null; me.yaw = B.rec.heading + 1.9; me.pitch = -0.1; }
     B.group.updateMatrixWorld(true);
   }
