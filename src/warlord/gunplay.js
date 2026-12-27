@@ -141,6 +141,8 @@
     "systems/gunhands.js",   // the off hand actually holds the gun, and reloads it
     "systems/lockon.js",     // soft aim-lock while ADS + missile lock
     "systems/sights.js",     // aiming down the sights: the gun to the eye, real glass
+    "systems/verbs_pickup.js", // a hand that goes to the thing: a rifle off the sand,
+                             // a palm on a man's wound
   ];
 
   let loading = null, loaded = false;

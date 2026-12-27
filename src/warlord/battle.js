@@ -1783,11 +1783,10 @@
          second copy in `corpses`. And the `u.fall ||` below is the degrade
          path — deaths.js absent, or a man with no rig — because an unmarked
          man is pushed into corpses on all 120 iterations of this loop. */
-      const Dt = DTH();
       for (let i = 0; i < men.length; i++) {
         const u = men[i];
         if (u.dead && !u.isYou && !u.retired && !u.fall && !u.ragdoll) {
-          if (Dt) Dt.fell(u, null);
+          layDown(u, null);
           u.fall = u.fall || { done: true };
           corpses.push(u);
         }
@@ -1827,9 +1826,13 @@
      with the leash on the point instead of on the old anchor. The enemy
      commander does not use either; he has no thumb. */
   const ORDERS = ["charge", "hold", "flank", "fallback", "follow", "move"];
-  function orderOf(side) {
-    return (Q && Q.get("orders") === "old") ? "hold" : side.order;
+  // u: a section. It does what it has HEARD (warlord/line.js carries the word
+  // from mouth to mouth); without one, what has been said
+  function orderOf(side, u) {
+    if (Q && Q.get("orders") === "old") return "hold";
+    return u && u.heard != null ? u.heard : side.order;
   }
+  const LN = function () { return W.line || null; }, CV = function () { return W.cavalry || null; };
   function setOrder(o, sideKey) {
     const s = SIDES[sideKey || "mine"];
     if (!s || ORDERS.indexOf(o) < 0) return;
@@ -1841,6 +1844,7 @@
        formed up two minutes ago. Without this, HOLD after a CHARGE drags the
        whole army backwards to the start line, which reads as a bug. */
     s.anchorX = s.comX; s.anchorZ = s.comZ;
+    if (LN()) LN().order(s);
     /* NO "ORDER: FLANK" LINE. paintOrders() lights the button you just pressed
        and #wbOrd already carries the label — the feed line was the same fact,
        written a third time, in a box competing with the casualties. The button
@@ -1858,7 +1862,7 @@
     if (s.morale < 0.45) o = "fallback";
     else if (s.powerNow > foe.powerNow * 1.25 || s.alive > foe.alive * 1.4) o = "charge";
     else if (simT > 24 && s.alive > 6 && foe.alive > 3) o = "flank";
-    if (o !== s.order) { s.order = o; s.anchorX = s.comX; s.anchorZ = s.comZ; }
+    if (o !== s.order) { s.order = o; s.anchorX = s.comX; s.anchorZ = s.comZ; if (LN()) LN().order(s); }
   }
 
   /* ============================================================ THINK */
@@ -2184,7 +2188,7 @@
                     enemyNear(u.key, u.x, u.z, u.reach + CONTACT_PAD);
     pHit("squadThink");
     setFormed(u, !contact && !broke);
-    u.form = formFor(orderOf(u.side));
+    u.form = formFor(orderOf(u.side, u));
   }
 
   function setFormed(u, on) {
@@ -2193,6 +2197,7 @@
     const M = u.men;
     for (let i = 0; i < M.length; i++) {
       const m = M[i];
+      if (m.own) { m.formed = false; continue; }
       m.formed = on && !m.dead && !m.fled;
       if (on) {
         /* AND HE DROPS HIS MARK WHEN HE FORMS UP. Without this, a man who had
@@ -2227,7 +2232,7 @@
   function squadGoal(u) {
     const s = u.side;
     const foe = SIDES[u.key === "mine" ? "them" : "mine"];
-    const ord = orderOf(s);
+    const ord = orderOf(s, u);
     if (ord === "fallback") { _sg.x = s.anchorX + s.dir * 60; _sg.z = s.anchorZ; return _sg; }
     if (ord === "move") { _sg.x = s.anchorX; _sg.z = s.anchorZ; return _sg; }
     if (ord === "follow" && YOU && !YOU.dead) {
@@ -2331,7 +2336,7 @@
     const g = squadGoal(u);
     const dx = g.x - u.x, dz = g.z - u.z;
     const d = Math.hypot(dx, dz);
-    const ord = orderOf(u.side);
+    const ord = orderOf(u.side, u);
     /* THE MARCHING SPEED IS stepMan's OWN LADDER for the slot this formation
        is in, so a section under CHARGE crosses the sand at exactly the speed
        ten charging men crossed it at. Not a second movement model. */
@@ -2432,7 +2437,7 @@
     let worst = 0;
     for (let i = 0; i < M.length; i++) {
       const m = M[i];
-      if (m.dead || m.fled) { m.formed = false; continue; }
+      if (m.dead || m.fled || m.own) { m.formed = false; continue; }
       m.formed = true;
       const s = slotOf(u.form, m.sqSlot);
       // squad frame -> world: +u is the heading, +v is 90 degrees to its left
@@ -2489,7 +2494,7 @@
     if (m.stepAsideT > 0 && m.tgt && !m.tgt.dead) { m.stepAsideT -= thinkDt; return; }
     if (!m.tgt || m.tgt.dead || m.tgt.fled) { m.tgt = pickTarget(m, SIGHT); m.losBadT = 0; }
 
-    const ord = orderOf(m.side);
+    const ord = orderOf(m.side, m.unit);
     const foe = SIDES[m.team === "mine" ? "them" : "mine"];
     const tgt = m.tgt;
 
@@ -2733,6 +2738,7 @@
      measured as, DPS_CAP and all. */
   function hurtMan(m, dmg, imp) {
     if (!m || m.dead || !(dmg > 0) || over) return;
+    if (m.ride && CV()) dmg = CV().absorb(m, dmg, imp);        // some of it met the horse
     const scaled = (imp && imp.raw) ? dmg : dmg * (m.isYou ? 1 : ARMY_MUL);
     const after = hurtOne(m, scaled);      // ONE soak formula — see hurtOne
     if (CBZ.combatIQ && CBZ.combatIQ.suppress && !m.isYou) CBZ.combatIQ.suppress(m, 0.9);
@@ -2820,7 +2826,13 @@
       return;
     }
     m.side.deadN++;
-    if (m.s) report.deadOf[m.team].push(m.s);
+    /* NOT EVERY MAN WHO GOES DOWN IS DEAD. line.js takes some of them: they
+       lie, crawl, bleed, and may be fetched. He is out of the fight either
+       way (dead is what every loop here reads), but he is not on the list of
+       the dead until he is. */
+    const lives = !!(LN() && LN().down(m, imp));
+    if (lives) m.fall = { done: true, posed: true, tier: 0 };
+    else if (m.s) report.deadOf[m.team].push(m.s);
     shoutNear(m, "down", false);
     /* HOW HE FALLS IS warlord/deaths.js's, ALL OF IT. This block used to be
        three lines — deathPose on frame zero, a coin-flip direction, and a
@@ -2830,8 +2842,26 @@
        loop this page does not run, and the pose landed before the fall). What
        is left here is what a BATTLE owns: that he died, who gets the credit,
        and that his rifle is now on the sand. */
-    const D = DTH();
-    if (D) D.fell(m, imp);
+    if (!lives) layDown(m, imp);
+    dropGunOf(m);
+    m.armed = false;
+    if (!lives) bury(m);
+    /* THE NAME IS NOT PRINTED ANY MORE. `feed(name + " DOWN")` said a word for
+       a thing that should be a picture, and the word was the wrong one: you
+       have not learned Hakim's name yet — the aftermath screen is where a name
+       has time to be read — and the sentence never carried the one fact you
+       would act on, which is WHERE your line is dying. deaths.js puts a red
+       tick on the screen rim at his bearing instead. */
+  }
+  // dead: out of the saddle, or out of whatever line.js had him doing, or off
+  // his own two feet
+  function layDown(m, imp) {
+    if (CV() && CV().unhorse(m, imp)) return;
+    if (LN() && LN().died(m)) return;
+    const D = DTH(); if (D) D.fell(m, imp);
+  }
+  function bury(m) { corpses.push(m); if (corpses.length > CORPSE_MAX) retireOldestCorpse(); }
+  function dropGunOf(m) {
     // the rifle leaves his hands and lands like hardware — and it is the same
     // gun the aftermath will put in your cart
     const prop = m._weaponProp;
@@ -2858,15 +2888,6 @@
         }
       });
     }
-    m.armed = false;
-    corpses.push(m);
-    if (corpses.length > CORPSE_MAX) retireOldestCorpse();
-    /* THE NAME IS NOT PRINTED ANY MORE. `feed(name + " DOWN")` said a word for
-       a thing that should be a picture, and the word was the wrong one: you
-       have not learned Hakim's name yet — the aftermath screen is where a name
-       has time to be read — and the sentence never carried the one fact you
-       would act on, which is WHERE your line is dying. deaths.js puts a red
-       tick on the screen rim at his bearing instead. */
   }
   const SINK_NEAR2 = 45 * 45;
   function retireOldestCorpse() {
@@ -2883,7 +2904,7 @@
     if (CBZ.ragdollDrop) safe(function () { CBZ.ragdollDrop(old); });
     const D = DTH(); if (D) D.forget(old);   // stop stepping a fall we are sinking
     if (old.ragdoll) { old.ragdoll = false; deadSolving = Math.max(0, deadSolving - 1); }
-    old.retired = true;
+    old.retired = true; old.own = null;
     sinking.push({ g: old.group, t: 0 });
   }
   function stepSinking(dt) {
@@ -3065,6 +3086,7 @@
     if (!r) { m.cool = 0.5; return; }
     m.cool = r.cd;
     if (!r.fire) return;
+    if (tgt.ride && W.mounts) r.hit *= 1 - W.mounts.battle.evade(tgt, dist) * Math.min(1, (tgt.speed || 0) / 11);   // he is crossing at the gallop
     /* AND THE SAME SIGHT PAYS THE HIT BACK. combat_iq.shot() already rolled
        hitChance with the class's own linear range falloff; the optic refunds
        the part of that falloff the glass removes. Applied HERE rather than
@@ -3080,6 +3102,36 @@
     if (m.mag <= 0) {
       m.reloadT = (w && (w.reloadTime || w.reload)) || 1.6;
     }
+  }
+
+  // a shot from somebody who is not standing in the line (a rider): the same
+  // trigger, the same round. mul: what his saddle costs him
+  function shootAt(m, tgt, dist, sdt, mul) {
+    const w = CBZ.weaponById(m.wid), r = CBZ.combatIQ && CBZ.combatIQ.shot ? CBZ.combatIQ.shot(m, tgt, dist, sdt, w ? w.damage : 14) : null;
+    if (!r) { m.cool = 0.5; return; }
+    m.cool = r.cd; if (!r.fire) return;
+    r.hit *= mul; fireShot(m, tgt, r);
+  }
+  /* WHAT line.js AND cavalry.js MAY ASK OF A BATTLE. Doors, not state. */
+  function fieldApi() {
+    return {
+      men: function () { return men; }, units: function () { return units; }, sides: SIDES, you: function () { return YOU; }, scene: scene, coarse: !!ctx.coarse,
+      now: function () { return simT; }, rnd: lcg, ground: function (x, z) { return MAP.groundAt(x, z); }, camDist2: camDist2, quiet: function () { return !!lull; },
+      push: function (p, rad) { micro.resolveCircle(p, rad, p.y, 1.8); }, blocked: function (ax, ay, az, bx, by, bz) { return micro.segmentBlocked(ax, ay, az, bx, by, bz) || !!(MAP.terrainLos && terrainBlocked(ax, ay, az, bx, by, bz)); },
+      hurt: hurtMan, pick: pickTarget, los: eyeLos, fire: shootAt, rout: stepRout, inSight: runnerInSight, cx: function () { return MAP.cx; }, cz: function () { return MAP.cz; }, R: function () { return FIELD_R; },
+      left: function (m) { m.fled = true; if (m.s) report.fledOf[m.team].push(m.s); if (m.group) m.group.visible = false; },
+      seat: function (m, dt) { m.seatX = null; seatMan(m, dt); },
+      // he died after all. If the count was already taken (the field is won and
+      // you are walking it), he comes off the list of the living
+      lost: function (m) {
+        if (m.s) report.deadOf[m.team].push(m.s); bury(m);
+        if (!lull || !endR || !m.s) return;
+        const mine = m.team === "mine", from = mine ? endR.yourSurvivors : endR.theirSurvivors, k = from.indexOf(m.s);
+        if (k >= 0) { from.splice(k, 1); (mine ? endR.yourDead : endR.theirDead).push(m.s); if (m.s.wid && m.s.wid !== "fists") endR.loot[m.s.wid] = (endR.loot[m.s.wid] || 0) + 1; }
+      },
+      taken: function (m) { m.fall = { done: true, posed: true, tier: 0 }; },
+      dropGun: function (m) { dropGunOf(m); m.armed = false; },
+    };
   }
 
   /* ============================================================ THE WARLORD
@@ -3137,7 +3189,7 @@ const cmd = { x: 0, z: 0, dist: 62, yaw: 0.9, pitch: 0.32, auto: true };
     return {
       THREE: THREE, micro: micro, ctx: ctx, coarse: !!ctx.coarse,
       setCam: setCam,
-      live: function () { return live && !over; },
+      live: function () { return live && (!over || !!lull); },
       you: YOU,
       youRig: youRig,
       men: function () { return men; },
@@ -3179,7 +3231,7 @@ const cmd = { x: 0, z: 0, dist: 62, yaw: 0.9, pitch: 0.32, auto: true };
       kill: function (m, head) {
         if (m && !m.dead && !over) killMan(m, { by: YOU, headshot: !!head });
       },
-      shot: function (n) { SIDES.mine.shots += (n || 1); },
+      shot: function (n) { SIDES.mine.shots += (n || 1); if (CV() && !over) { const w = CBZ.weaponById(YOU.wid); CV().youShot(w ? w.damage : 30); } },
       hitCount: function () { SIDES.mine.hits++; },
       // the legacy controller's own damage call — one funnel, still
       legacyHurt: function (m, dmg) { hurtMan(m, dmg, { by: YOU, raw: true }); },
@@ -3406,7 +3458,7 @@ const cmd = { x: 0, z: 0, dist: 62, yaw: 0.9, pitch: 0.32, auto: true };
      the radius on the frame it spawns and swallow the whole toss. That is
      systems/prisondrops.js's `d.rest` guard, arrived at the same way. */
   function nearestDrop() {
-    if (!YOU || YOU.dead || over) return null;
+    if (!YOU || YOU.dead || over && !lull) return null;
     const px = YOU.pos.x, py = YOU.pos.y, pz = YOU.pos.z;
     let best = null, bd = PICK_R2;
     for (let i = 0; i < dropGuns.length; i++) {
@@ -3446,7 +3498,7 @@ const cmd = { x: 0, z: 0, dist: 62, yaw: 0.9, pitch: 0.32, auto: true };
     /* HIS ROW LOSES THE RIFLE. See the header: the aftermath cart is built off
        the dead men's own wid fields, and this gun is no longer on the body. */
     const from = g.userData.wlFrom;
-    if (from && from.wid === id) from.wid = "fists";
+    if (from && from.wid === id) { from.wid = "fists"; if (endR && endR.loot[id] > 0 && (endR.yourDead.indexOf(from) >= 0 || endR.theirDead.indexOf(from) >= 0)) endR.loot[id]--; }
     if (CBZ.weaponPhysics && CBZ.weaponPhysics.release) safe(function () { CBZ.weaponPhysics.release(g); });
     if (g.parent) g.parent.remove(g);
     const at = dropGuns.indexOf(g);
@@ -3477,20 +3529,24 @@ const cmd = { x: 0, z: 0, dist: 62, yaw: 0.9, pitch: 0.32, auto: true };
     /* THE COMMAND SEAT HAS NO HANDS. You are looking down at your army from
        sixty metres up; the warlord's body is standing still wherever you left
        it and a reach prompt there would be a button that acts at a distance. */
-    const g = camMode === "cmd" ? null : nearestDrop();
+    /* A MAN OF YOURS ON THE GROUND COMES BEFORE A RIFLE. Your hand goes on the
+       wound and stays there while you do; walk off and he goes on bleeding. */
+    const hurt = camMode === "cmd" || YOU.dead || !LN() ? null : LN().near(YOU.pos);
+    const g = camMode === "cmd" || hurt ? null : nearestDrop();
     pickTgt = g;
 
     const el = document.getElementById("wbPick");
-    const lbl = g ? pickLabelFor(g) : "";
+    const lbl = hurt ? (hurt.downed.by ? "" : "STOP THE BLEEDING") : g ? pickLabelFor(g) : "";
     if (el && lbl !== pickLbl) {
       pickLbl = lbl;
       el.innerHTML = lbl ? ('<b class="k">E</b>' + lbl) : "";
       el.classList.toggle("on", !!lbl);
     }
     const gp = GP();
-    if (gp && gp.showPick) gp.showPick(!!g, lbl);
+    if (gp && gp.showPick) gp.showPick(!!lbl, lbl);
 
-    if (edge && g) takeByHand(g);
+    if (edge && hurt) LN().tend(hurt);
+    else if (edge && g) takeByHand(g);
   }
 
   /* THE HAND TAKES IT (systems/verbs_pickup.js). The warlord bends to the
@@ -3510,7 +3566,7 @@ const cmd = { x: 0, z: 0, dist: 62, yaw: 0.9, pitch: 0.32, auto: true };
     if (CBZ.weaponPhysics && CBZ.weaponPhysics.release) safe(function () { CBZ.weaponPhysics.release(g); });
     const took = function () {
       g.userData._taking = false;
-      if (g.parent && !over) takeDrop(g);
+      if (g.parent && (!over || lull)) takeDrop(g);
     };
     if (CBZ.verbs && CBZ.verbs.pickup) CBZ.verbs.pickup(CBZ.player, g, { pose: "grip", keep: true, onTaken: took });
     else took();
@@ -3590,7 +3646,7 @@ const cmd = { x: 0, z: 0, dist: 62, yaw: 0.9, pitch: 0.32, auto: true };
 
     syncOrderRail();
     document.getElementById("wbRetreat").addEventListener("click", function (e) {
-      e.stopPropagation(); endBattle("retreat", "YOU BREAK OFF");
+      e.stopPropagation(); if (lull) leaveField(); else endBattle("retreat", "YOU BREAK OFF");
     });
 
     /* Rebuilt whenever the size of your command changes — which in this game
@@ -3684,6 +3740,9 @@ const cmd = { x: 0, z: 0, dist: 62, yaw: 0.9, pitch: 0.32, auto: true };
   }
 
   /* ============================================================ START */
+  let horsesIn = false;
+  // the mounted ones last, so that their places are not holes in the sections on foot
+  function footFirst(list) { return list.filter(function (s) { return !s.mount; }).concat(list.filter(function (s) { return s.mount; })); }
   function start(opts) {
     if (live) return;
     opts = opts || {};
@@ -3701,6 +3760,8 @@ const cmd = { x: 0, z: 0, dist: 62, yaw: 0.9, pitch: 0.32, auto: true };
     }
     startOpts = opts;
     band = opts.band || W.makeBand({ size: 20 });
+    // and for the horses, the first time somebody brings one
+    if (CV() && !horsesIn && (CV().has(W.state.army) || CV().has(band.men))) { opts.band = band; CV().ready().catch(function () {}).then(function () { horsesIn = true; start(opts); }); return; }
     THREE = G.THREE;
     scene = CBZ.scene; micro = CBZ.micro;
     _v = V(); _v2 = V(); _muz = V();
@@ -3832,8 +3893,8 @@ const cmd = { x: 0, z: 0, dist: 62, yaw: 0.9, pitch: 0.32, auto: true };
        are the reserve, untouched, and come home whatever happens. checkEnd
        already knows what an empty men0 means (only your death or theirs). */
     const solo = !!opts.solo;
-    const mine = solo ? [] : W.state.army.slice(0, cap);
-    const theirs = band.men.slice(0, cap);
+    const mine = solo ? [] : footFirst(W.state.army.slice(0, cap));
+    const theirs = footFirst(band.men.slice(0, cap));
     capped.mine = solo ? 0 : W.state.army.length - mine.length;
     capped.them = band.men.length - theirs.length;
 
@@ -3872,6 +3933,8 @@ const cmd = { x: 0, z: 0, dist: 62, yaw: 0.9, pitch: 0.32, auto: true };
     SIDES.mine.moraleMalus = opts.surprised ? 0.2 : (opts.chased ? 0.1 : 0);
 
     updateCOM();
+    if (LN()) LN().begin(fieldApi());
+    if (CV()) safe(function () { CV().begin(fieldApi()); });
     updateMorale();
 
     // shadows pay twice; a big battle buys frames with the sun (battle.html's
@@ -3965,6 +4028,7 @@ const cmd = { x: 0, z: 0, dist: 62, yaw: 0.9, pitch: 0.32, auto: true };
     if (!s) return null;
     s.order = "move";
     s.anchorX = x; s.anchorZ = z;
+    if (LN()) LN().order(s);
     /* A MARKER STAKE, NOT A HOLOGRAM. The order used to paint a glowing
        orange ring on the sand, a strategy-game cursor standing in a war (the
        campaign threw its own out for the same reason). A line told to go
@@ -4166,7 +4230,7 @@ const cmd = { x: 0, z: 0, dist: 62, yaw: 0.9, pitch: 0.32, auto: true };
     fxBudget = 0;
 
     if (PROF.on) PROF.frames++;
-    if (!over) {
+    if (!over || lull) {
       const sub = Math.min(tScale > 1 ? 12 : 6, Math.max(1, Math.ceil(dt / 0.055)));
       const sdt = Math.min(0.055, dt / sub);
       for (let s = 0; s < sub; s++) {
@@ -4178,14 +4242,16 @@ const cmd = { x: 0, z: 0, dist: 62, yaw: 0.9, pitch: 0.32, auto: true };
         pAdd("grid", _p);
         _p = pNow();
         if (simT - comAt > 0.6) { updateCOM(); comAt = simT; }
-        if (simT - moraleAt > 0.5) { updateMorale(); moraleAt = simT; }
-        if (simT - cmdAt > 6) { enemyCommand(); cmdAt = simT; }
+        if (!over && simT - moraleAt > 0.5) { updateMorale(); moraleAt = simT; }
+        if (!over && simT - cmdAt > 6) { enemyCommand(); cmdAt = simT; }
         pAdd("morale", _p);
         _p = pNow();
-        if (squadsOn) for (let i = 0; i < units.length; i++) stepSquad(units[i], sdt);
+        if (squadsOn && !over) for (let i = 0; i < units.length; i++) stepSquad(units[i], sdt);
         pAdd("squads", _p);
         _p = pNow();
-        for (let i = 0; i < men.length; i++) { const m = men[i]; if (!m.formed) stepMan(m, sdt); }
+        for (let i = 0; i < men.length; i++) { const m = men[i]; if (m.own) { if (!m.fled) m.own.step(m, sdt); } else if (!m.formed && (!over || m.dead || m.routed)) stepMan(m, sdt); }
+        if (LN()) LN().step(sdt);
+        if (CV()) CV().step(sdt);
         pAdd("men", _p);
         /* THE WARLORD IS NOT STEPPED HERE. gunplay.js drives him from
            CBZ.onAlways(51.5) — immediately before systems/fpsmode.js's own
@@ -4207,7 +4273,10 @@ const cmd = { x: 0, z: 0, dist: 62, yaw: 0.9, pitch: 0.32, auto: true };
     if (sinking.length) stepSinking(dt);
 
     // ---- render-side: gait, aim pose, camera
+    if (CV()) CV().draw(dt);
     posePass(dt, false);
+    if (lull && (lull -= dt) <= 0) leaveField();
+    if (!live) return;
     const _pc = pNow();
     if (camMode === "cmd") stepCommand(dt);
     stepCamera(dt);
@@ -4255,7 +4324,7 @@ const cmd = { x: 0, z: 0, dist: 62, yaw: 0.9, pitch: 0.32, auto: true };
     for (let i = 0; i < men.length; i++) {
       const m = men[i];
       if (m.fled || m.retired) continue;
-      if (m.dead && !m.isYou) continue;
+      if (m.dead && !m.isYou && !m.own) continue;
       /* THE WARLORD IS POSED BY warlord/gunplay.js, at onAlways(51.5), which
          is BEFORE systems/fpsmode.js locks his barrel onto the reticle. Posing
          him here — a frame hook, i.e. after every always-hook — moved the hand
@@ -4301,6 +4370,7 @@ const cmd = { x: 0, z: 0, dist: 62, yaw: 0.9, pitch: 0.32, auto: true };
          dt goes with it, so the stride covers the same ground either way — the
          only thing that changes is how often it is resampled. */
       const every = force ? 1 : d2 < 30 * 30 ? 1 : d2 < 90 * 90 ? 2 : d2 < 180 * 180 ? 4 : 8;
+      if (m.own && (m.animF % every) !== 0) continue;
       if ((m.animF % every) === 0 && CBZ.animChar && m.char) {
         // A MAN IN COVER GETS SMALL — the rig's own flag, which nothing on
         // battle.html set until it was noticed that combat_iq could send a man
@@ -4311,6 +4381,7 @@ const cmd = { x: 0, z: 0, dist: 62, yaw: 0.9, pitch: 0.32, auto: true };
         // on screen — the worse half of the same bug).
         m.char.crouch = m.stance === "crouch" || m.slot === "cover" || m.slot === "peek";
         const adt = m.animT; m.animT = 0;
+        if (m.own) { safe(function () { m.own.pose(m, adt, d2, force); }); continue; }
         const _pa = pNow();
         safe(function () { CBZ.animChar(m.char, m.speed, adt); });
         pAdd("gait", _pa); pHit("gait");
@@ -4423,6 +4494,16 @@ const cmd = { x: 0, z: 0, dist: 62, yaw: 0.9, pitch: 0.32, auto: true };
       if (m.team === "mine") { r.yourSurvivors.push(m.s); if (m.routed) stood[m.s.id] = 0; else stood[m.s.id] = 1; }
       else r.theirSurvivors.push(m.s);
     }
+    // the ones who went down and are not dead, and the ones who gave up
+    if (LN() && ctxR === report && !ctxR.headless) {
+      const a = LN().count("mine"), b = LN().count("them"), hurt = function (x) { x.hp = Math.max(1, Math.round((x.hp || 60) * 0.15)); x.wounded = true; return x; };
+      const mineHeld = outcome === "won";                 // whoever holds the field gathers what lies on it
+      a.saved.concat(mineHeld ? a.open : []).forEach(function (x) { if (outcome === "lost") r.yourDead.push(x); else r.yourSurvivors.push(hurt(x)); });
+      if (!mineHeld) a.open.forEach(function (x) { r.yourDead.push(x); });
+      a.taken.forEach(function (x) { if (mineHeld) r.yourSurvivors.push(x); else r.yourDead.push(x); });
+      b.saved.concat(b.open).forEach(function (x) { r.theirSurvivors.push(hurt(x)); });
+      b.taken.forEach(function (x) { r.theirSurvivors.push(x); });
+    }
     // the reserve never fought and is unhurt
     for (let i = 0; i < ctxR.reserveOf.mine.length; i++) r.yourSurvivors.push(ctxR.reserveOf.mine[i]);
     for (let i = 0; i < ctxR.reserveOf.them.length; i++) r.theirSurvivors.push(ctxR.reserveOf.them[i]);
@@ -4502,12 +4583,26 @@ const cmd = { x: 0, z: 0, dist: 62, yaw: 0.9, pitch: 0.32, auto: true };
        war layer's zoom-in) gets the report instead of the old campaign's
        aftermath screen. */
     const onEnd = startOpts && typeof startOpts.onEnd === "function" ? startOpts.onEnd : null;
-    setTimeout(function () {
+    handOver = function () {
       if (onEnd) { onEnd(r); return; }
       if (W.army && W.army.aftermath) W.army.aftermath(r);
       else W.setPhase("campaign");
-    }, outcome === "won" ? 1400 : 1100);
+    };
+    /* A FIELD YOU HOLD DOES NOT VANISH WITH THE LAST SHOT. The prisoners kneel
+       and are watched, your hurt are fetched, horses are caught, the rest sit
+       down (line.js, cavalry.js), and you walk about in it until you have had
+       enough. Lost or left, there is nothing to stay for. */
+    if (outcome === "won" && LN() && men.length > 3 && !(Q && Q.get("after") === "0")) {
+      lull = 34; endR = r; LN().after(true);
+      const b = document.getElementById("wbRetreat"); if (b) b.textContent = "LEAVE THE FIELD";
+      const o = document.getElementById("wbOrd"); if (o) o.style.display = "none";
+      return;
+    }
+    setTimeout(leaveField, outcome === "won" ? 1400 : 1100);
   }
+  // seconds left on a field that has been won, 0 at any other time
+  let lull = 0, handOver = null, endR = null;
+  function leaveField() { lull = 0; const f = handOver; handOver = null; if (f) f(); }
 
   /* ============================================================ TEARDOWN
      EVERYTHING THIS FILE ADDED TO THE SCENE COMES OUT. A leaked battle is the
@@ -4518,7 +4613,9 @@ const cmd = { x: 0, z: 0, dist: 62, yaw: 0.9, pitch: 0.32, auto: true };
   function teardown() {
     enemyLocked = false;
     if (!live) return;
-    live = false; over = true; started = false;
+    live = false; over = true; started = false; lull = 0; handOver = null; endR = null;
+    if (LN()) safe(function () { LN().end(); });
+    if (CV()) safe(function () { CV().end(); });
     if (frameFn) { micro.offFrame(frameFn); frameFn = null; }
     document.removeEventListener("pointerdown", onWorldPointer);
     document.removeEventListener("pointerup", onWorldRelease);
@@ -4720,7 +4817,7 @@ const cmd = { x: 0, z: 0, dist: 62, yaw: 0.9, pitch: 0.32, auto: true };
       return out;
     },
     camera: setCam,
-    retreat: function () { endBattle("retreat", "YOU BREAK OFF"); },
+    retreat: function () { if (lull) leaveField(); else endBattle("retreat", "YOU BREAK OFF"); },
 
     /* ---- THE STUDIO SEAM, for tools/visual-presets/warlord-battle.mjs ------
        freeze() stops the rAF clock; advance(s) runs exactly s seconds of THIS

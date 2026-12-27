@@ -659,39 +659,6 @@
 
   const B = M.battle = {};
 
-  /* A DEAD MOUNT DRAWS NOTHING, and there is no instance to delete: the
-     instanced column is rebuilt from zero every frame out of whoever is still
-     mounted, so "hide it" is a flag on the record and not scene surgery. It
-     is a named function anyway because dismount() and detach() both mean the
-     same thing by it, and a bare `m.mount.hidden = true` in two places is how
-     they stop meaning the same thing. */
-  function hideMountInstance(m) {
-    if (m && m.mount) m.mount.hidden = true;
-  }
-
-  /* THE COMBAT PACES. Battle speeds are game units, not the campaign's
-     metres-per-day — combat_iq's men run 4.6 to 7.6. So a mount's battle
-     speed is expressed as a RATIO against a running man and applied to
-     whatever number battle.js already decided, which means retuning the
-     infantry over there cannot leave cavalry behind. */
-  B.speedMul = function (m) {
-    const k = mountOf(m);
-    if (!k) return 1;
-    let mul = k.dash / FOOT_DASH;
-    // a charging rider is at the gallop; a rider holding a line is not
-    if (!(m && (m.slot === "push" || m.slot === "march" || m.slot === "flank"))) {
-      mul = 1 + (mul - 1) * 0.45;
-    }
-    return mul * B.terrainMul(m);
-  };
-  /* THE SPEED battle.js SHOULD USE ON A CHARGE, absolute, so a CHARGE order
-     does not have to know the ratio: hand it the man, get metres per second. */
-  B.chargeSpeed = function (m) {
-    const k = mountOf(m);
-    if (!k) return 0;
-    return k.dash * B.terrainMul(m);
-  };
-
   function mountOf(m) {
     if (NO_CAVALRY || !m) return null;
     if (m.mount && m.mount.dead) return null;
@@ -699,7 +666,6 @@
     return (id && BY_ID[id]) || null;
   }
   B.mountOf = mountOf;
-  B.isMounted = function (m) { return !!mountOf(m); };
 
   /* CLOSE TERRAIN KILLS CAVALRY, and this is measured off the world rather
      than a per-map flag: the same collider query combat_iq uses for cover.
@@ -750,34 +716,6 @@
     return raw * (k.id === "technical" ? 0.55 : 1);
   };
 
-  /* THE ROUNDS THAT HIT THE HORSE. A man on a horse presents a horse: it is
-     the bigger half of the silhouette and it is the half that is not wearing
-     a plate rig. So some fraction of what lands lands on the animal, and the
-     animal has its own hp. This is where dismounting comes from, and it is
-     also why cavalry is not free — you are riding a 120 hp target that dies
-     and drops you in front of the line you were charging.
-
-     Returns the damage that should reach the MAN. battle.js's hurtMan calls
-     this before applying soak. */
-  B.absorb = function (m, dmg, imp) {
-    const mo = m && m.mount;
-    const k = mountOf(m);
-    if (!k || !mo || !(dmg > 0)) return dmg;
-    /* THE SPLIT IS THE SILHOUETTE, not a die roll per shot: a horse and rider
-       from the front is roughly 60/40 animal, and the animal is lower, which
-       is where a panicked rifleman's rounds go anyway. An explosive catches
-       both and is not split at all. */
-    if (imp && imp.explosive) { mo.hp -= dmg * 0.8; if (mo.hp <= 0) B.dismount(m, imp); return dmg; }
-    const onMount = W.chance(0.6) ? dmg : 0;
-    if (onMount > 0) {
-      mo.hp -= onMount;
-      if (mo.hp <= 0) B.dismount(m, imp);
-      // the rider still feels it — a horse going down under you is not free
-      return dmg * 0.12;
-    }
-    return dmg;
-  };
-
   /* THE HORSE DIES, THE MAN DOES NOT. He hits the sand, he is slow and
      shaken for a moment, and then he is infantry. Nothing about his roster
      record changes except that the mount is gone — which is what makes
@@ -788,25 +726,17 @@
     if (!mo || mo.dead) return;
     mo.dead = true;
     mo.hp = 0;
-    mo.fellAt = mo.t || 0;
     if (m.s) { mo.wasFor = m.s.id; m.s.mount = null; }
     else if (m.isYou) S.you.mount = null;
-    // he is on the ground: the eye line drops back to a standing man's
-    if (m.eyeH != null) { m.eyeH = 1.52; m.losY = 1.35; m.aimY = 1.28; m.headY = 1.62; }
     m.rad = 0.45;
-    /* HE DOES NOT GET BACK ON. There is no loose-horse system and there is not
-       going to be one: a rider who can remount turns "the horse died" into a
-       delay, and the whole reason a $155 animal is a decision is that losing
-       it is permanent. A beat on the ground, then he is infantry. */
-    m.shakenT = 1.4;
-    hideMountInstance(m);
+    /* THAT animal is gone for good and that is the price of it. A horse whose
+       rider was shot off it is another matter: it runs loose, and a man who
+       has lost his own may catch it (cavalry.js). */
     W.emit("mounts:lost", { man: m, kind: mo.kind, by: imp && imp.by ? imp.by.id : null });
     if (m.team === "mine" && m.s && W.log) W.log(m.s.name + "'s " + mo.kind + " went down under him.", "bad");
   };
 
-  /* THE CHARGE. What battle.js should call for every mounted man on a CHARGE
-     order, once per step. It closes on the mark at gallop speed and, when it
-     ARRIVES, does the thing a charge does.
+  /* THE CHARGE, WHEN IT ARRIVES.
 
      SHOCK IS MOMENTUM AND NOTHING ELSE. p = m·v against a 78 kg man, scaled
      so a horse at the gallop takes a levy off his feet and most of the way to
@@ -816,13 +746,7 @@
      lands ~68: it kills a levy outright about half the time, staggers a
      soldier, and a veteran in plate gets up. That is the right shape — a
      charge should break a levy line and merely hurt a real one.
-
-     AND THE RIDER DOES NOT STOP. The first draft had the charge resolve as a
-     melee: rider and victim stood in a heap trading. That is not a charge,
-     it is a traffic accident. He rides THROUGH — the target is knocked
-     aside, the rider keeps his goal, and the next man is fifteen metres on.
-     That is what makes a charge look like one from the camera. */
-  B.CHARGE_COOLDOWN = 1.1;
+ */
   B.impact = function (rider, victim) {
     const k = mountOf(rider);
     if (!k || !victim || victim.dead) return 0;
@@ -840,100 +764,16 @@
     const shock = Math.min(190, (k.mass * v) / (78 * FOOT_DASH) * 3.7);
     return Math.round(shock);
   };
-  /* WHAT BATTLE.JS CALLS. Give it the rider, the list of men, and a
-     hit-tester, and it resolves one step of a charge: returns the victims it
-     rode down, having already asked hurt() for each. Written this way — a
-     callback rather than reaching into battle.js's hurtMan — so this file
-     never needs to know how that file spells damage. */
-  B.chargeStep = function (rider, foes, hurt, dt) {
-    const k = mountOf(rider);
-    if (!k || !rider.pos || !foes) return null;
-    rider.chargeCool = Math.max(0, (rider.chargeCool || 0) - dt);
-    if (rider.chargeCool > 0) return null;
-    if ((rider.speed || 0) < k.dash * 0.35) return null;   // walking into somebody is not a charge
-    const reach = 1.5 + k.mass / 900;
-    let hitAny = null;
-    for (let i = 0; i < foes.length; i++) {
-      const f = foes[i];
-      if (!f || f.dead || f.fled || f.team === rider.team || !f.pos) continue;
-      const dx = f.pos.x - rider.pos.x, dz = f.pos.z - rider.pos.z;
-      if (dx * dx + dz * dz > reach * reach) continue;
-      const dmg = B.impact(rider, f);
-      if (dmg <= 0) continue;
-      /* A MOUNTED MAN IS NOT RIDDEN DOWN BY ANOTHER MOUNTED MAN the same way
-         — two horses colliding is a mess for both, so the shock is halved
-         and the CHARGER takes a share of it too. Cavalry on cavalry should
-         be a thing you avoid, not a free trade. */
-      const theirs = mountOf(f);
-      if (theirs) {
-        hurt(f, dmg * 0.5, { by: rider, charge: true, raw: true });
-        hurt(rider, dmg * 0.28, { by: f, charge: true, raw: true });
-      } else {
-        hurt(f, dmg, { by: rider, charge: true, raw: true });
-        // KNOCKED ASIDE, not stopped: he is off his feet and out of the
-        // firing line for a beat, which is the half of a charge that a
-        // damage number cannot express.
-        f.knockT = Math.max(f.knockT || 0, 1.15);
-        f.slot = "knocked";
-        const d = Math.hypot(dx, dz) || 1;
-        f.pos.x += (dx / d) * 1.3;
-        f.pos.z += (dz / d) * 1.3;
-      }
-      rider.chargeCool = B.CHARGE_COOLDOWN;
-      hitAny = f;
-      W.emit("mounts:charge", { rider: rider, victim: f, dmg: dmg });
-      break;                                          // one man per pass — he rode through
-    }
-    return hitAny;
-  };
-
-  /* ATTACH / DETACH. battle.js calls attach() right after makeMan, and gets
-     back the mount record or null. Everything a mounted man needs to be a
-     different kind of target — a taller eye line, a wider body, a mount with
-     its own hp — is set here so that file never has to branch on it. */
+  /* THE RECORD OF WHAT HE SITS ON. The horse itself (where it is, how fast,
+     how frightened, whether it still has a rider) is warlord/cavalry.js's. */
   B.attach = function (m) {
     if (NO_CAVALRY || !m) return null;
     const id = (m.s && m.s.mount) || (m.isYou && S.you.mount) || null;
     const k = id && BY_ID[id];
     if (!k) return null;
-    m.mount = { kind: k.id, hp: k.hp, maxHp: k.hp, dead: false, phase: W.hash01(m.i + 3, 9, 4) * 6.28, t: 0 };
-    /* THE WHOLE MAN GOES UP. combat_iq reads eyeH for line of sight, losY for
-       whether he can see over cover, aimY for where his round leaves and
-       headY for a headshot. Move one and not the others and you get a rider
-       who shoots from his boots. Every one is an offset from the ASSEMBLED
-       height of the real baked body — animal plus man, measured — rather than
-       from the seat plus a guess at how tall a man is: the rig runs at
-       CBZ.HUMAN_SCALE and that is not 1. */
-    const H = bodyHeight(k.id);
-    m.eyeH = H - 0.30; m.losY = H - 0.45; m.aimY = H - 0.52; m.headY = H - 0.16;
+    m.mount = { kind: k.id, hp: k.hp, maxHp: k.hp, dead: false };
     m.rad = k.id === "technical" ? 1.5 : 0.85;
     return m.mount;
-  };
-  B.detach = function (m) {
-    if (!m || !m.mount) return;
-    hideMountInstance(m);
-    m.mount = null;
-  };
-
-  /* THE PER-FRAME HALF. battle.js can call step(m, dt) per man or stepAll
-     once with the roster; both do the same work. Everything visual lives
-     behind the instanced column below, so a battle that never renders mounts
-     (the flag off, the look failing to bake) still gets all the numbers. */
-  B.step = function (m, dt) {
-    const mo = m && m.mount;
-    if (!mo) return;
-    mo.t = (mo.t || 0) + dt;
-    if (mo.dead) return;
-    const k = BY_ID[mo.kind];
-    // gait phase advances with DISTANCE, not time: legs that move with the
-    // clock instead of the ground are the single most obvious animation bug
-    // there is, and a still frame shows it.
-    mo.phase += (m.speed || 0) * dt / Math.max(0.4, k.mass / 380);
-    if (m.shakenT > 0) m.shakenT -= dt;
-  };
-  B.stepAll = function (men, dt) {
-    if (!men) return;
-    for (let i = 0; i < men.length; i++) B.step(men[i], dt);
   };
 
   /* ============================================================ THE LOOK
@@ -2513,8 +2353,10 @@
      man is sitting on the back the widest flat top is his thighs. Pass two is
      the assembled rider, so that a man on his OWN feet gets his legs
      discovered and swung by exactly the machinery that swings a horse's. */
-  function bake(kindId) {
-    if (baked[kindId]) return baked[kindId];
+  // bare: the animal (or the truck) saddled, with nobody on it (warlord/cavalry.js seats a live man there)
+  function bake(kindId, bare) {
+    const key = bare ? kindId + "!" : kindId;
+    if (baked[key]) return baked[key];
     const src = buildSource(kindId);
     src.updateMatrixWorld(true);
 
@@ -2529,7 +2371,7 @@
     }
 
     const stand = !!seat.stand;
-    const rider = (kindId === "__foot" || stand) ? buildWalker(stand ? 0 : 1.4) : buildRider(seat.w, true);
+    const rider = bare ? null : (kindId === "__foot" || stand) ? buildWalker(stand ? 0 : 1.4) : buildRider(seat.w, true);
     if (rider) {
       /* mounted-riders.mjs's formula, verbatim, and it is the whole reason a
          rider is not floating: the hips go ON the saddle, so the group origin
@@ -2598,7 +2440,7 @@
        animal and rider both. Two piles, not four: a separate rider buffer
        bought nothing once the coat was split out, and cost a draw call. */
     out.riderBase = null;
-    baked[kindId] = out;
+    baked[key] = out;
     return out;
   }
 
@@ -2656,8 +2498,8 @@
      appear to push the ground; a sin(t) gait skates, and a single still frame
      of a skating horse looks fine, which is exactly why it survives so long
      in so many games. The before/after strip below is the check. */
-  function Column(kindId, cap) {
-    const b = bake(kindId);
+  function Column(kindId, cap, bare) {
+    const b = bake(kindId, bare);
     this.kind = kindId;
     this.cap = cap || 160;
     this.b = b;
@@ -3039,7 +2881,7 @@
             f.down = true;
             const d = Math.hypot(dx, dz) || 1;
             f.x += (dx / d) * 1.3; f.z += (dz / d) * 1.3;
-            r.cool = B.CHARGE_COOLDOWN;
+            r.cool = 1.1;
             break;
           }
         }
@@ -3293,17 +3135,8 @@
        (mounts self-draws the column if this handshake never happens, and
         stands down the instant beginFrame() is called from outside.)
 
-     battle.js
-       after makeMan(...):     W.mounts.battle.attach(m)
-       in stepMan's speed:     spd *= W.mounts.battle.speedMul(m)
-       on the CHARGE order:    spd = W.mounts.battle.chargeSpeed(m) || spd
-                               W.mounts.battle.chargeStep(m, men, hurtMan, sdt)
-       in hurtMan, first line: dmg = W.mounts.battle.absorb(m, dmg, imp)
-       for a ranged hit:       if (W.rnd() < W.mounts.battle.evade(m, dist)) miss
-       once per step:          W.mounts.battle.stepAll(men, sdt)
-       on teardown:            W.mounts.battle.detach(m)
-       (a mounted man's eyeH/losY/aimY/headY/rad are already raised by
-        attach(), so combat_iq sees him at the right height with no branch.)
+     cavalry.js (the horses in a battle)
+       W.mounts.battle.attach / dismount / impact / evade / terrainMul
 
      outpost.js
        W.mounts.stockFor(outpost.id, S.day) -> [{id,label,n,price,upkeep,note}]

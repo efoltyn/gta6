@@ -4848,6 +4848,8 @@
         acc.hitSomething = true;
         const force = (w.pellets ? 5.2 : 4.4) * (0.65 + 0.42 * cal) * (w.knock || 1);
         const corpseOpts = { cal, head: hit.head, by: CBZ.player, wkey: w.key, part: hit.part || null, exact: !!hit.part, pellets: w.pellets || 0 };
+        // down but not dead, or kneeling with his hands up (warlord/line.js)
+        if (hit.corpse.onShot && !w.nonlethal) hit.corpse.onShot(hit.point, shotDir, corpseOpts);
         const took = CBZ.corpseHit ? CBZ.corpseHit(hit.corpse, hit.point, shotDir, force, corpseOpts) : false;
         if (!took && !w.nonlethal) {
           if (CBZ.bodyWound) CBZ.bodyWound(hit.corpse, hit.point, { head: hit.head, cal, dir: shotDir, wkey: w.key, part: hit.part || null, exact: !!hit.part });
