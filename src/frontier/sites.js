@@ -45,7 +45,7 @@
     tile(x,W,h){const n=4,b=W/n;for(let j=0;j<n;j++)for(let i=0;i<n;i++){const v=((i+j)%2?238:168)+8*H(i,j,81);x.fillStyle="rgb("+v+","+v+","+v+")";x.fillRect(i*b,j*b,b,b);g(x,-.22);x.fillRect(i*b,j*b,b,1);x.fillRect(i*b,j*b,1,b);}},
     glazed(x,W,h){x.fillStyle="#b9bdb9";x.fillRect(0,0,W,h);const n=8,m=4,e=h/n,b=W/m;for(let j=0;j<n;j++)for(let i=-1;i<m;i++){const v=238+14*H((i+m)%m+(j%2)*5,j,101),X=(i+(j%2)*.5)*b+1;x.fillStyle="rgb("+v+","+v+","+v+")";x.fillRect(X,j*e+1,b-2,e-2);g(x,.5);x.fillRect(X+1,j*e+2,b-4,1.5);}},
     mosaic(x,W,h){x.fillStyle="#b4b8b5";x.fillRect(0,0,W,h);const n=12,b=W/n;for(let j=0;j<n;j++)for(let i=0;i<n;i++){const v=((i*5+j*7)%12?232:196)+16*H(i,j,102);x.fillStyle="rgb("+v+","+v+","+v+")";x.fillRect(i*b+.8,j*b+.8,b-1.6,b-1.6);}},
-    adobe(x,W,h){x.fillStyle="#ececec";x.fillRect(0,0,W,h);for(let k=0;k<260;k++){const X=H(k,1,91)*W,Y=H(k,2,92)*h,r=5+26*H(k,3,93);for(const o of [0,-W,W])for(const p of [0,-h,h]){if(X+o<-r||X+o>W+r||Y+p<-r||Y+p>h+r)continue;const q=x.createRadialGradient(X+o,Y+p,0,X+o,Y+p,r),c=H(k,4,94)>.5?"255,255,255":"0,0,0";q.addColorStop(0,"rgba("+c+",.03)");q.addColorStop(1,"rgba("+c+",0)");x.fillStyle=q;x.fillRect(X+o-r,Y+p-r,r*2,r*2);}}},
+    adobe(x,W,h){x.fillStyle="#ececec";x.fillRect(0,0,W,h);for(let k=0;k<260;k++){const X=H(k,1,91)*W,Y=H(k,2,92)*h,r=5+26*H(k,3,93);for(const o of [0,-W,W])for(const p of [0,-h,h]){if(X+o<-r||X+o>W+r||Y+p<-r||Y+p>h+r)continue;const q=x.createRadialGradient(X+o,Y+p,0,X+o,Y+p,r),c=H(k,4,94)>.5?"255,255,255":"0,0,0";q.addColorStop(0,"rgba("+c+",.009)");q.addColorStop(1,"rgba("+c+",0)");x.fillStyle=q;x.fillRect(X+o-r,Y+p-r,r*2,r*2);}}},
     rug(x,W,h){x.fillStyle="#dcdcdc";x.fillRect(0,0,W,h);for(let k=0;k<2600;k++){g(x,H(k,1,96)>.5?.13:-.13);x.fillRect(H(k,2,97)*W,H(k,3,98)*h,1.6,1.6);}},
     log(x,W,h){const n=6,e=h/n;for(let j=0;j<h;j++){const t=(j%e)/e,v=120+120*Math.sin(Math.PI*Math.min(1,t*1.05));x.fillStyle="rgb("+v+","+v*.98+","+v*.94+")";x.fillRect(0,j,W,1);}for(let k=0;k<70;k++){g(x,H(k,1,99)>.5?.07:-.1);x.fillRect(H(k,2,95)*W,H(k,3,94)*h,40+90*H(k,4,93),1);}for(let j=0;j<n;j++){g(x,.3);x.fillRect(0,j*e,W,2);}}
   };
@@ -60,6 +60,8 @@
   const clip=(P,ax,v,s)=>{const o=[];for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length],da=(a[ax]-v)*s,db=(b[ax]-v)*s;if(da>=0)o.push(a);if(da>=0!==db>=0){const t=da/(da-db);o.push([0,1,2].map(k=>a[k]+(b[k]-a[k])*t));}}return o;},
     size=P=>{let a=0;for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length];a+=p[0]*q[2]-q[0]*p[2];}return Math.abs(a)/2;},
     less=(P,R)=>{let L=[P];for(const [x0,x1,z0,z1] of R)L=L.flatMap(q=>{const m=clip(clip(q,0,x0,1),0,x1,-1);return[clip(q,0,x0,-1),clip(q,0,x1,1),clip(m,2,z0,-1),clip(m,2,z1,1)].filter(w=>w.length>2&&size(w)>.002);});return L;};
+  // inside out: a shape seen from its other side
+  const turned=G=>{const I=G.index,N=G.attributes.normal;for(let i=0;i<I.count;i+=3){const a=I.getX(i);I.setX(i,I.getX(i+2));I.setX(i+2,a);}for(let i=0;i<N.count;i++)N.setXYZ(i,-N.getX(i),-N.getY(i),-N.getZ(i));return G;};
   class Hand{
     constructor(A,o){const O=C.outskirts;this.A=A;this.o=o;this.L=O.mats();this.oy=o.y||0;this.K=new O.Frame(A.root,o.x,this.oy,o.z,(o.q||0)*PI/2);this.m={};this.flat={};this.B=null;this.rooms=[];}
     w(x,z){return turn(this.o,x,z);}
@@ -75,6 +77,33 @@
       const G=new THREE.IcosahedronGeometry(1,2),P=G.attributes.position,n=seed||0,v=new THREE.Vector3(),cut=[];for(let i=0;i<5;i++){const a=H(i,n,111)*6.283,e=.15+.8*H(i,n,112);cut.push([Math.cos(a)*Math.cos(e),Math.sin(e),Math.sin(a)*Math.cos(e),.62+.24*H(i,n,113)]);}
       for(let i=0;i<P.count;i++){v.fromBufferAttribute(P,i);const w=.1*Math.sin(v.x*3.1+n)+.08*Math.sin(v.z*4.3+n*2)+.06*Math.sin(v.y*5+n*3);v.multiplyScalar(1+w);for(const [a,b,c,d] of cut){const o=v.x*a+v.y*b+v.z*c-d;if(o>0){v.x-=a*o*.86;v.y-=b*o*.86;v.z-=c*o*.86;}}P.setXYZ(i,v.x*r*(1.1+.35*H(n,1,114)),v.y*r*(.5+.2*H(n,2,114)),v.z*r);}
       G.computeVertexNormals();G.rotateY(H(n,3,114)*6.283);G.translate(x,r*.12,z);this.K.put(k,G);this.K.solid(x-r*.85,x+r*.85,z-r*.8,z+r*.8,0,r*.5);
+    }
+    /* A SURFACE from a function of (u, v), nu by nv pieces, smooth over its edges. shut: u goes round and meets itself (a sleeve, a neck),
+       and it looks outwards; otherwise it looks up */
+    sheet(k,fn,nu,nv,shut){
+      const P=[],U=[],I=[],n=nu+1,far=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);let lu=0,lv=0;for(let i=0;i<nu;i++)lu+=far(fn(i/nu,.5),fn((i+1)/nu,.5));for(let j=0;j<nv;j++)lv+=far(fn(.5,j/nv),fn(.5,(j+1)/nv));
+      for(let j=0;j<=nv;j++)for(let i=0;i<=nu;i++){P.push(...fn(shut&&i===nu?0:i/nu,j/nv));U.push(i/nu*lu,j/nv*lv);if(i<nu&&j<nv){const a=j*n+i;I.push(a,a+1,a+n+1,a,a+n+1,a+n);}}
+      const G=new THREE.BufferGeometry();G.setAttribute("position",new THREE.Float32BufferAttribute(P,3));G.setAttribute("uv",new THREE.Float32BufferAttribute(U,2));G.setIndex(I);G.computeVertexNormals();
+      const N=G.attributes.normal;let way=0;for(let j=0;j<=nv;j++){const c=[0,0,0];for(let i=0;i<nu;i++)for(let q=0;q<3;q++)c[q]+=P[(j*n+i)*3+q]/nu;if(shut){const a=j*n,b=a+nu,m=[0,1,2].map(q=>N.array[a*3+q]+N.array[b*3+q]),l=Math.hypot(...m)||1;for(const e of [a,b])N.setXYZ(e,m[0]/l,m[1]/l,m[2]/l);}for(let i=0;i<nu;i++){const e=(j*n+i)*3;way+=shut?N.array[e]*(P[e]-c[0])+N.array[e+1]*(P[e+1]-c[1])+N.array[e+2]*(P[e+2]-c[2]):N.array[e+1];}}
+      if(way<0)turned(G);this.K.put(k,G);
+    }
+    // a bell hung mouth down, its lip at y: r there, h high. A skin outside and one inside, as thick as bronze is
+    bell(k,x,y,z,r,h){for(const P of [[[.95,0],[1,.02],[.75,.25],[.62,.55],[.56,.86],[.4,.98],[.02,1]],[[.02,.93],[.48,.84],[.55,.55],[.67,.25],[.95,0]]]){const G=new THREE.LatheGeometry(P.map(p=>new THREE.Vector2(p[0]*r,p[1]*h)),24);G.translate(x,y,z);this.K.put(k,G);}}
+    /* A coat on its peg at (x,y,z), the wall behind it (yaw: the way it looks): shoulders, sleeves that hang, a hem that swings out. l long */
+    coat(k,x,y,z,yaw,l,seed){
+      const c=Math.cos(yaw),s=Math.sin(yaw),at=(a,h,b)=>[x+a*c+b*s,y+h,z-a*s+b*c],n=seed||0,L=l||.95,R=[[.05,.035,0],[.09,.05,-.03],[.215,.06,-.13],[.215,.075,-.3],[.2,.08,-L*.55],[.235,.095,-L]];
+      this.sheet(k,(u,v)=>{const j=Math.min(R.length-2,Math.floor(v*(R.length-1))),t=v*(R.length-1)-j,e=R[j].map((q,i)=>q+(R[j+1][i]-q)*t),a=u*2*PI,w=1+.12*v*Math.sin(a*4+n*2)*Math.max(0,Math.sin(a)+.2);return at(Math.cos(a)*e[0]*w,e[2],.1+Math.sin(a)*e[1]*w);},14,10,true);
+      for(const q of [-1,1]){const sw=.03*Math.sin(n*3+q);this.K.rod(k,...at(q*.19,-.14,.1),...at(q*.262,-.42,.11+sw),.055,7);this.K.rod(k,...at(q*.262,-.42,.11+sw),...at(q*.255,-.7,.15+sw),.048,7);}
+      this.K.bar("iron",...at(0,.02,-.01),...at(0,.03,.09),.022);
+    }
+    /* A ROUND ARCH in a wall of `k`, from the springing at y up to `top`, between u0 and u1 along x (X) or z, `at` its middle, d thick;
+       a ring of cut stones (`stone`) in it, each a wedge against the next */
+    arch(o){
+      const {X,u0,u1,at,y,top,d,k,stone}=o,r=(u1-u0)/2,m=(u0+u1)/2,n=o.n||11,w=o.ring||.24,V=(a,q,e)=>{const u=m+Math.cos(a)*q,h=y+Math.sin(a)*q;return X?[u,h,at+e]:[at+e,h,u];},O=e=>X?[0,0,e]:[e,0,0],W=(u,h,e)=>X?[u,h,at+e]:[at+e,h,u],wall=(a)=>[m+Math.cos(a)*(r+w-.03),y+Math.sin(a)*(r+w-.03)];
+      const lim=u=>Math.max(u0,Math.min(u1,u));
+      for(const e of [-1,1]){const E=e*d/2;for(let i=0;i<n*2;i++){const a=wall(PI*i/n/2),b=wall(PI*(i+1)/n/2),p=lim(a[0]),q=lim(b[0]);if(p-q<.002)continue;this.face(k,[W(p,Math.min(top,a[1]),E),W(q,Math.min(top,b[1]),E),W(q,top,E),W(p,top,E)],O(e));}}
+      for(let i=0;i<n;i++){const j=.004,a=PI*i/n+j,b=PI*(i+1)/n-j,key=i===(n-1)/2?.07:0,R=r+w+key,E=d/2+.035+key*.4,c=(a+b)/2;for(const e of [-1,1])this.face(stone,[V(a,r-key*.3,E*e),V(b,r-key*.3,E*e),V(b,R,E*e),V(a,R,E*e)],O(e));
+        const dir=(q,g)=>{const u=Math.cos(q)*g,h=Math.sin(q)*g;return X?[u,h,0]:[0,h,u];};this.face(stone,[V(a,r-key*.3,-E),V(b,r-key*.3,-E),V(b,r-key*.3,E),V(a,r-key*.3,E)],dir(c,-1));this.face(stone,[V(a,R,-E),V(b,R,-E),V(b,R,E),V(a,R,E)],dir(c,1));for(const [q,g] of [[a,PI/2],[b,-PI/2]])this.face(stone,[V(q,r-key*.3,-E),V(q,R,-E),V(q,R,E),V(q,r-key*.3,E)],dir(q-g,1));}
     }
     post(k,x,z,y0,y1,s,on){this.b(k,x-s/2,x+s/2,y0,y1,z-s/2,z+s/2,on);}
     // a flat piece with corners P (3 or 4, [x,y,z]), its picture in metres along the first edge; faces up, or `out` ([x,y,z] it looks towards); N: a normal of its own for every corner
@@ -117,23 +146,37 @@
       for(const q of four)if(q)this.slab(o.k,same&&q.length===4?q.slice(0,3):q,t,u,o.but);
     }
     /* A WALL WITH OPENINGS, from (x0,z0) to (x1,z1) along one axis, t thick to the inside (s: +1 or -1, which side of the line that is).
-       holes: {c middle along the wall, w, y0, y1, is: "win" (panes: [across, up]) | "door" | "pair" | "open" | "slit", hex, label} */
+       holes: {c middle along the wall, w, y0, y1, is: "win" (panes: [across, up]) | "door" | "pair" | "open" | "slit", hex, label;
+       blind: 1, a window with its blind down and the room's wall run on behind it, where something stands against that wall}
+       dado: [[paint, y0, y1, rail paint], ...], the inside in another colour between those heights with a rail along its top */
     wall(o){
       const X=Math.abs(o.x1-o.x0)>Math.abs(o.z1-o.z0),a=X?Math.min(o.x0,o.x1):Math.min(o.z0,o.z1),b=X?Math.max(o.x0,o.x1):Math.max(o.z0,o.z1),at=X?o.z0:o.x0,t=o.t||.2,s=o.s,y0=o.y0||0,y1=o.y1,T=o.trim||"trim",K=this.K;
       const lo=Math.min(at,at+s*t),hi=Math.max(at,at+s*t),ia=at+s*t,ib=at+s*(t+.018),box=(k,u0,u1,h0,h1,v0,v1)=>{if(u1-u0<.004||h1-h0<.004)return;const p=Math.min(v0,v1),q=Math.max(v0,v1);X?this.b(k,u0,u1,h0,h1,p,q):this.b(k,p,q,h0,h1,u0,u1);};
-      const part=(u0,u1,h0,h1)=>{if(u1-u0<.004||h1-h0<.004)return;box(o.k,u0,u1,h0,h1,lo,hi);if(o.in)box(o.in,Math.max(u0,a+(o.pad||0)),Math.min(u1,b-(o.pad||0)),h0,h1,ia,ib);if(o.soft)return;X?K.solid(u0,u1,lo,hi,h0,h1):K.solid(lo,hi,u0,u1,h0,h1);};
-      const L=(o.holes||[]).map(h=>Object.assign({},h,{a:h.c-h.w/2,b:h.c+h.w/2})).sort((p,q)=>p.a-q.a),cols=[...new Set([a,b,...L.flatMap(h=>[h.a,h.b])])].sort((p,q)=>p-q);
-      for(let i=1;i<cols.length;i++){const u=(cols[i-1]+cols[i])/2,mine=L.filter(h=>u>h.a&&u<h.b).sort((p,q)=>p.y0-q.y0);let y=y0;for(const h of mine){part(cols[i-1],cols[i],y,h.y0);y=Math.max(y,h.y1);}part(cols[i-1],cols[i],y,y1);}
-      const out=-s,c=o.case==null?.11:o.case;
+      const L=(o.holes||[]).map(h=>Object.assign({},h,{a:h.c-h.w/2,b:h.c+h.w/2})).sort((p,q)=>p.a-q.a),pad=o.pad||0,lap=.003;
+      // a wall is two skins, each with one grain, their pieces lapping by a hair; no piece has ends of its own (edge on, those show as threads at the joins)
+      const skin=(k,p,q,h0,h1,v,e)=>{if(q-p<.002||h1-h0<.002)return;const C4=(p,q,h0,h1)=>X?[[p,h0,v],[q,h0,v],[q,h1,v],[p,h1,v]]:[[v,h0,p],[v,h0,q],[v,h1,q],[v,h1,p]];this.face(k,C4(p,q,h0,h1),X?[0,0,e]:[e,0,0],null,C4(a,b,y0,y1));};
+      const line=(k,u0,u1,h0,h1,v,e)=>{
+        const p=Math.max(u0-lap,a+pad),q=Math.min(u1+lap,b-pad),cut=(u,y)=>L.some(h=>!h.blind&&h.y0<y&&h.y1>y&&(Math.abs(u-h.a)<.001||Math.abs(u-h.b)<.001))?(o.case==null?.11:o.case):0;let y=h0;
+        for(const [dk,d0,d1,rk] of o.dado||[]){if(d1<=h0||d0>=h1)continue;if(d0>y)skin(k,p,q,Math.max(y-lap,y0),d0,v,e);skin(dk,p,q,Math.max(h0-lap,d0),Math.min(h1,d1),v,e);if(rk&&d1<h1)box(rk,p+cut(u0,d1),q-cut(u1,d1),d1-.035,d1+.035,v,v+e*.026);y=Math.min(h1,d1);}
+        if(y<h1)skin(k,p,q,Math.max(y-(y===h0?lap:0),y0),Math.min(h1+lap,y1),v,e);};
+      const hull=(u0,u1,h0,h1,v,e)=>skin(o.k,Math.max(u0-lap,a),Math.min(u1+lap,b),Math.max(h0-lap,y0),Math.min(h1+lap,y1),v,e);
+      const part=(u0,u1,h0,h1)=>{if(u1-u0<.004||h1-h0<.004)return;if(o.dado&&o.k===o.in)line(o.k,u0,u1,h0,h1,at,-s);else hull(u0,u1,h0,h1,at,-s);o.in?line(o.in,u0,u1,h0,h1,ib,s):hull(u0,u1,h0,h1,ia,s);if(o.soft)return;X?K.solid(u0,u1,lo,hi,h0,h1):K.solid(lo,hi,u0,u1,h0,h1);};
+      const back=(u0,u1,h)=>{const m=at+s*t/2;box("shade",u0,u1,h.y0,h.y1,m+s*.035,m+s*.05);if(!this.m.shade)this.paint("shade",0xcfc6ae);if(o.in)line(o.in,u0,u1,h.y0,h.y1,ib,s);if(!o.soft)X?K.solid(u0,u1,lo,hi,h.y0,h.y1):K.solid(lo,hi,u0,u1,h.y0,h.y1);};
+      const cols=[...new Set([a,b,...L.flatMap(h=>[h.a,h.b])])].sort((p,q)=>p-q);
+      for(let i=1;i<cols.length;i++){const u=(cols[i-1]+cols[i])/2,mine=L.filter(h=>u>h.a&&u<h.b).sort((p,q)=>p.y0-q.y0);let y=y0;for(const h of mine){part(cols[i-1],cols[i],y,h.y0);if(h.blind)back(cols[i-1],cols[i],h);y=Math.max(y,h.y1);}part(cols[i-1],cols[i],y,y1);}
+      const out=-s,c=o.case==null?.11:o.case,W=(u,y,v)=>X?[u,y,v]:[v,y,u],D=e=>X?[e,0,0]:[0,0,e],thick=o.in?ib:ia;
+      if(o.ends!==0)for(const [u,e] of [[a,-1],[b,1]])this.face(o.k,[W(u,y0,at),W(u,y0,ia),W(u,y1,ia),W(u,y1,at)],D(e));
+      for(const [y,e] of [[y0,-1],[y1,1]]){let u=a;for(const h of [...L.filter(h=>e<0?h.y0<=y0+.01:h.y1>=y1-.01),null]){const v=h?h.a:b;if(v-u>.01)this.face(o.k,[W(u,y,at),W(v,y,at),W(v,y,thick),W(u,y,thick)],[0,e,0]);if(h)u=h.b;}}
       for(const h of L){
         const f=at+out*.025,d=.05,door=h.is==="door"||h.is==="pair"||h.is==="open"||h.is==="roll",sill=door?h.y0:h.y0-.05;
         if(h.is!=="slit"){
           // the reveal, and the casing outside and in
-          box(T,h.a-.001,h.a+.035,h.y0,h.y1,lo-.01,hi+.01);box(T,h.b-.035,h.b+.001,h.y0,h.y1,lo-.01,hi+.01);box(T,h.a,h.b,h.y1-.035,h.y1+.001,lo-.01,hi+.01);
-          for(const [v,e] of [[at,out],[ib,s]]){if(e===s&&!o.in)continue;const p=v,q=v+e*(e===s?.022:d);box(T,h.a-c,h.a,sill,h.y1+c,p,q);box(T,h.b,h.b+c,sill,h.y1+c,p,q);box(T,h.a,h.b,h.y1,h.y1+c,p,q);}
+          const ro=at+out*.01,ri=h.blind?at+s*t/2:at+s*(t+.02);box(T,h.a-.001,h.a+.035,h.y0,h.y1,ro,ri);box(T,h.b-.035,h.b+.001,h.y0,h.y1,ro,ri);box(T,h.a,h.b,h.y1-.035,h.y1+.001,ro,ri);
+          for(const [v,e] of [[at,out],[ib,s]]){if(e===s&&(!o.in||h.blind))continue;const p=v,q=v+e*(e===s?.022:d);box(T,h.a-c,h.a,sill,h.y1+c,p,q);box(T,h.b,h.b+c,sill,h.y1+c,p,q);box(T,h.a,h.b,h.y1,h.y1+c,p,q);}
           if(h.hood)box(T,h.a-c-.08,h.b+c+.08,h.y1+c,h.y1+c+.09,at,at+out*.16);
-          if(!door){box(T,h.a-c-.05,h.b+c+.05,h.y0-.06,h.y0,at-s*0,at+out*.12);if(o.in)box(T,h.a-c,h.b+c,h.y0-.04,h.y0,ib,ib+s*.06);box(T,h.a,h.b,h.y0,h.y0+.035,lo-.01,hi+.01);}
+          if(!door){box(T,h.a-c-.05,h.b+c+.05,h.y0-.06,h.y0,at-s*0,at+out*.12);if(o.in&&!h.blind)box(T,h.a-c,h.b+c,h.y0-.04,h.y0,ib,ib+s*.06);box(T,h.a,h.b,h.y0,h.y0+.035,ro,ri);}
         }
+        else{for(const [u,e] of [[h.a,1],[h.b,-1]])this.face(o.k,[W(u,h.y0,at),W(u,h.y0,thick),W(u,h.y1,thick),W(u,h.y1,at)],D(e));for(const [y,e] of [[h.y0,1],[h.y1,-1]])this.face(o.k,[W(h.a,y,at),W(h.b,y,at),W(h.b,y,thick),W(h.a,y,thick)],[0,e,0]);}
         const m=(lo+hi)/2,cx=(h.a+h.b)/2;
         if(h.is==="win"||h.is==="slit"||!h.is){
           const [n,r]=h.panes||[1,2],cy=(h.y0+h.y1)/2,gk=o.glass||"glass";
@@ -151,8 +194,8 @@
     }
     /* A HOUSE'S FOUR WALLS: f front, b back, l and r its sides (holes as in wall); inside lining, skirting, floor. */
     walls(o){
-      const {x0,x1,z0,z1,y0,y1}=o,t=o.t||.2,q=(p,h)=>this.wall(Object.assign({k:o.k,in:o.in,t,y0,y1,trim:o.trim,glass:o.glass,case:o.case,soft:o.soft,holes:h},p));
-      if(o.f!==null)q({x0,x1,z0,z1:z0,s:1,pad:t},o.f);if(o.b!==null)q({x0,x1,z0:z1,z1,s:-1,pad:t},o.b);if(o.l!==null)q({x0,x1:x0,z0:z0+t,z1:z1-t,s:1},o.l);if(o.r!==null)q({x0:x1,x1,z0:z0+t,z1:z1-t,s:-1},o.r);
+      const {x0,x1,z0,z1,y0,y1}=o,t=o.t||.2,q=(p,h)=>this.wall(Object.assign({k:o.k,in:o.in,t,y0,y1,trim:o.trim,glass:o.glass,case:o.case,soft:o.soft,dado:o.dado,holes:h},p));
+      if(o.f!==null)q({x0,x1,z0,z1:z0,s:1,pad:t},o.f);if(o.b!==null)q({x0,x1,z0:z1,z1,s:-1,pad:t},o.b);if(o.l!==null)q({x0,x1:x0,z0:z0+t,z1:z1-t,s:1,ends:0},o.l);if(o.r!==null)q({x0:x1,x1,z0:z0+t,z1:z1-t,s:-1,ends:0},o.r);
       if(o.corner)for(const x of [x0,x1])for(const z of [z0,z1])this.b(o.corner,x-(x===x0?.03:.12),x+(x===x0?.12:.03),y0,y1,z-(z===z0?.03:.12),z+(z===z0?.12:.03));
       if(o.skirt!==false&&o.in){const k=o.skirt||"trim",e=t+.018,run=(X,at,s,H)=>{const D=(H||[]).filter(h=>h.is==="door"||h.is==="pair"||h.is==="open"||h.is==="roll").sort((a,b)=>a.c-b.c);let u=(X?x0:z0)+e;const end=(X?x1:z1)-e;for(const h of [...D,null]){const v=h?h.c-h.w/2-.11:end;if(v-u>.05)X?this.b(k,u,v,y0,y0+.12,Math.min(at,at+s*.02),Math.max(at,at+s*.02)):this.b(k,Math.min(at,at+s*.02),Math.max(at,at+s*.02),y0,y0+.12,u,v);if(h)u=h.c+h.w/2+.11;}};
         if(o.f!==null)run(1,z0+e,1,o.f);if(o.b!==null)run(1,z1-e,-1,o.b);if(o.l!==null)run(0,x0+e,1,o.l);if(o.r!==null)run(0,x1-e,-1,o.r);}
@@ -266,11 +309,11 @@
       for(let i=0;i<n;i++){const j=I?I.getX(i):i,r=n+(i-i%3)+2-i%3;for(const [o,s] of [[i,1],[r,-1]]){P[o*3]=q.getX(j);P[o*3+1]=q.getY(j);P[o*3+2]=q.getZ(j);M[o*3]=N.getX(j)*s;M[o*3+1]=N.getY(j)*s;M[o*3+2]=N.getZ(j)*s;t[o*3]=c.getX(j);t[o*3+1]=c.getY(j);t[o*3+2]=c.getZ(j);}}
       const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.BufferAttribute(P,3));g.setAttribute("normal",new THREE.BufferAttribute(M,3));if(ry)g.rotateY(ry);g.translate(x,y,z);g.userData.tint=t;if(!this.m.asIs)this.paint("asIs",0xffffff);this.K.put("asIs",g);
     }
-    // one small thing many times over: parts [[geometry, 0xhex], ...] made one, set down at every [x, z, yaw, size, y]
-    scatter(parts,list,name){
-      const P=[],N=[],K=[],col=new THREE.Color(),K0=this.K;for(const [G,hex] of parts){const g=G.index?G.toNonIndexed():G,p=g.attributes.position,n=g.attributes.normal;col.set(hex);for(let i=0;i<p.count;i++){P.push(p.getX(i),p.getY(i),p.getZ(i));N.push(n.getX(i),n.getY(i),n.getZ(i));const v=.86+.28*H(Math.round(p.getX(i)*40),Math.round(p.getY(i)*40),Math.round(p.getZ(i)*40));K.push(col.r*v,col.g*v,col.b*v);}}
-      const G=new THREE.BufferGeometry();G.setAttribute("position",new THREE.Float32BufferAttribute(P,3));G.setAttribute("normal",new THREE.Float32BufferAttribute(N,3));G.setAttribute("color",new THREE.Float32BufferAttribute(K,3));
-      const m=new THREE.InstancedMesh(G,MANY||(MANY=Object.assign(new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,name:"site-many"}),{_shared:true})),list.length),d=new THREE.Object3D();
+    // one small thing many times over: parts [[geometry, 0xhex], ...] made one, set down at every [x, z, yaw, size, y]; card: a cut-out picture on it (the parts' own uv)
+    scatter(parts,list,name,card){
+      const P=[],N=[],K=[],U=[],col=new THREE.Color(),K0=this.K;for(const [G,hex] of parts){const g=G.index?G.toNonIndexed():G,p=g.attributes.position,n=g.attributes.normal;col.set(hex);for(let i=0;i<p.count;i++){P.push(p.getX(i),p.getY(i),p.getZ(i));N.push(n.getX(i),n.getY(i),n.getZ(i));if(card)U.push(g.attributes.uv.getX(i),g.attributes.uv.getY(i));const v=.86+.28*H(Math.round(p.getX(i)*40),Math.round(p.getY(i)*40),Math.round(p.getZ(i)*40));K.push(col.r*v,col.g*v,col.b*v);}}
+      const G=new THREE.BufferGeometry();G.setAttribute("position",new THREE.Float32BufferAttribute(P,3));G.setAttribute("normal",new THREE.Float32BufferAttribute(N,3));G.setAttribute("color",new THREE.Float32BufferAttribute(K,3));if(card)G.setAttribute("uv",new THREE.Float32BufferAttribute(U,2));
+      const m=new THREE.InstancedMesh(G,card||MANY||(MANY=Object.assign(new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,name:"site-many"}),{_shared:true})),list.length),d=new THREE.Object3D();
       list.forEach(([x,z,yaw,size,y],i)=>{const p=this.w(x,z);d.position.set(p[0],this.oy+(y||0),p[1]);d.rotation.set(0,(yaw||0)+K0.ry,0);d.scale.setScalar(size||1);d.updateMatrix();m.setMatrixAt(i,d.matrix);});
       m.name=name||"many";m.castShadow=!PHONE;m.receiveShadow=true;m.matrixAutoUpdate=false;m.computeBoundingSphere&&m.computeBoundingSphere();this.A.root.add(m);return m;
     }
