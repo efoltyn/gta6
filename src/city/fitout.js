@@ -411,9 +411,9 @@
     terrazzo: function (x, n) {                      // lobby / bank floor, zinc divider strips
       x.fillStyle = "#d8d3c8"; x.fillRect(0, 0, n, n);
       const r = rnd(91);
-      for (let i = 0; i < 9000; i++) {
-        const s = 1 + r() * 4, v = r();
-        x.fillStyle = v < 0.4 ? "#8f877a" : v < 0.7 ? "#f3efe6" : v < 0.85 ? "#6f6a62" : "#b39a74";
+      for (let i = 0; i < 15000; i++) {                // (marble chips of 4 to 11 mm)
+        const s = 1 + r() * 1.8, v = r();
+        x.fillStyle = v < 0.4 ? "#aca395" : v < 0.75 ? "#f1ede4" : v < 0.87 ? "#8d867b" : "#c4ae8c";
         x.fillRect(r() * n, r() * n, s, s);
       }
       x.fillStyle = "rgba(120,114,100,0.55)"; x.fillRect(0, 0, n, 1.5); x.fillRect(0, 0, 1.5, n);

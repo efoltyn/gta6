@@ -163,6 +163,11 @@
     pawn: { floor: ["vinyl", 0xcfc2aa], ceil: ["tbar", 0xe8e0cc], wall: { tint: 0xd2c6a8, dado: { h: 1.1, mat: "veneer", tint: 0x9a7650, cap: 0x4a3626 }, skirt: 0x3a2c22, casing: 0x5a4430 }, lamp: { kind: "strip", module: 2.6, r: 5.0, i: 0.42, len: 1.5 } },
     carlot: { floor: ["tile", 0xe6e8ea], ceil: ["plaster", 0xf4f5f5, 0xffffff], wall: { tint: 0xe6e8e8, skirt: 0x3a3e42, casing: 0x3a3e42 }, lamp: { kind: "can", module: 2.0, r: 5.4, i: 0.5, color: 0xfbfcff } },
     casino: { floor: ["carpet", 0x9a3a3e], ceil: ["plaster", 0x4a2a2c, 0xb8954a], wall: { tint: 0x7a2e30, dado: { h: 1.05, mat: "veneer", tint: 0x5a3a26, cap: BRASS }, skirt: 0x2a1a12, casing: BRASS, crown: BRASS }, lamp: { kind: "dome", module: 4.2, r: 4.5, i: 0.28, color: 0xffd9b0 } },
+    bank: [
+      { floor: ["terrazzo", 0xf2ebdc], ceil: ["plaster", 0xf4eedf, 0xf4eedf], wall: { tint: 0xe2d8c0, dado: { h: 1.08, mat: "marble", tint: 0xb9ad94, cap: 0x4a3a28 }, skirt: 0x2a221a, casing: 0x4a2e1c, crown: 0xf2ead8 }, lamp: { kind: "globe", module: 3.4, r: 5.4, i: 0.5, color: 0xfff0d4, drop: 0.5 } },
+      { floor: ["marble", 0xe4dccc], ceil: ["plaster", 0xf6f3ea, 0xf6f3ea], wall: { tint: 0xdfdacb, dado: { h: 1.08, mat: "veneer", tint: 0x7a4e30, cap: BRASS }, skirt: 0x2e1c12, casing: 0x5a3822, crown: 0xf4f0e4 }, lamp: { kind: "can", module: 2.0, r: 5.2, i: 0.48, color: 0xfff4de } }],
+    // the rooms behind a planned shop, or a bank's counter: painted block, lay-in tile, a tube
+    backroom: { floor: null, ceil: ["tbar", 0xeeebe2], wall: { tint: 0xd9d5c8, dado: { h: 1.2, mat: "flat", tint: 0xa9ada4, cap: 0x8a8d86 }, skirt: 0x4a4a46, casing: 0x6a6e73 }, lamp: { kind: "panel", module: 3.0, r: 5.0, i: 0.42 } },
     realtor: { floor: ["wood", 0xffffff], ceil: ["plaster", 0xf6f5f1, 0xffffff], wall: { tint: 0xe8e6de, skirt: 0xf4f2ec, casing: 0xf0eee8 }, lamp: { kind: "can", module: 1.8, r: 4.4, i: 0.42, color: 0xfff6e6 } },
     // ---- bars
     pub: { floor: ["wood", 0x9a6c46], ceil: ["tin", 0x7a4a34, 0x6a3e2c], wall: { tint: 0x3f5a48, dado: { h: 1.2, mat: "veneer", tint: 0x6a4228, cap: 0x3a2214 }, skirt: 0x2e1c12, casing: 0x4a2e1c },
@@ -179,7 +184,7 @@
     hall: { floor: ["wood", 0xc09468], ceil: ["bead", 0xe2dcc8, 0x8a6a48], wall: { tint: 0xdccfae, dado: { h: 1.2, mat: "bead", tint: 0x8a6a48, cap: 0x5a4028 }, skirt: 0x4a3422, casing: 0x5a4028 },
       lamp: { kind: "globe", module: 3.0, r: 4.8, i: 0.42, color: 0xffe0b0 }, cnt: { style: "bead", body: 0x8a6a48, trim: 0x5a4028, top: 0x7a5434, topMat: "wood" }, seat: { cloth: 0x4a5a3a, clothD: 0x37432b, wood: 0x9a7248, metal: STD, top: 0xb08a5a, shade: 0x4a5a3a } },
   };
-  function look(form, h) { let L = LOOKS[form]; if (typeof L === "string") L = LOOKS[L]; if (Array.isArray(L)) L = L[Math.min(L.length - 1, Math.floor((h || 0) * L.length))]; return L || null; }
+  function look(form, h) { let L = LOOKS[form]; if (typeof L === "string") L = LOOKS[L]; if (Array.isArray(L)) L = L[Math.min(L.length - 1, Math.floor((h || 0) * L.length))]; return L || CIVIC[form] || null; }
 
   /* ----------------------------------------------------- THE CEILING, AND WHAT IS IN IT */
   function grid(R, m, skip, fn) {
@@ -1069,7 +1074,7 @@
     dmv: { wall: { tint: 0xd8dcd8, dado: { h: 1.0, mat: "flat", tint: 0x8fa3a6, cap: 0xb8beb8 }, skirt: 0x3e484c, casing: 0x8a949a }, ceil: ["tbar", 0xffffff], lamp: TROFF },
     hospital: { wall: { tint: 0xe2e8e4, dado: { h: 0.96, mat: "flat", tint: 0x9dbcc2, cap: 0xc6a878 }, skirt: 0x5e7076, casing: 0xc0a274 }, ceil: ["tbar", 0xffffff], lamp: TROFF },
     firestation: { wall: { tint: 0xe6e0d0, dado: { h: 1.2, mat: "subway", tint: 0xa8322c, cap: 0x7a2420 }, skirt: 0x2a2c30, casing: 0x7a2420 }, ceil: ["open", 0xe2e0da], lamp: { kind: "fluoro", module: 3.0, r: 5.6, i: 0.55, len: 1.5 } },
-    transit: { wall: { tint: 0xe2e2da, dado: { h: 1.5, mat: "subway", tint: 0xe8ece8, cap: 0x2a5a7a }, skirt: 0x3a4248, casing: 0x5a6268 }, ceil: ["open", 0xd8dadb], lamp: { kind: "strip", module: 3.0, r: 5.4, i: 0.5, len: 1.5 } },
+    transit: { wall: { tint: 0xe2e2da, dado: { h: 1.5, mat: "subway", tint: 0xe8ece8, cap: 0x2a5a7a }, skirt: 0x3a4248, casing: 0x5a6268 }, ceil: ["tbar", 0xf4f6f6], lamp: { kind: "strip", module: 3.0, r: 5.4, i: 0.5, len: 1.5 } },
     raceway: { wall: { tint: 0xe2dccb, dado: { h: 1.05, mat: "flat", tint: 0x2f5a3a, cap: 0xc8a23a }, skirt: 0x24302a, casing: 0x4a4e50 }, ceil: ["open", 0xd8d6ce], lamp: { kind: "cone", module: 3.0, r: 5.2, i: 0.5, color: 0xffeccc, shade: 0x2f5a3a, drop: 0.5 } },
     eyewear: { wall: { tint: 0xe8ebe8, skirt: 0xf4f4f0, casing: 0xc09a68 }, ceil: ["plaster", 0xf8f8f5, 0xffffff], lamp: { kind: "can", module: 1.9, r: 4.6, i: 0.44, color: 0xfffaf0 } },
   };

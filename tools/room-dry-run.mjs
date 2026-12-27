@@ -37,7 +37,7 @@ for (const r of rooms) {
   const w = { scene: C.CBZ.scene, _room: null }, n0 = errs.length, t = Date.now(); let p;
   try { C.__w = w; C.__r = r; vm.runInContext("CBZ.lab.registry.kits.shoproom.setup(__w, { rooms: __r })", C, { timeout: 6000 }); p = C.CBZ.lab.registry.kits.shoproom.probe(w); } catch (e) { p = { ok: false, summary: r + " THREW " + e.stack.split("\n").slice(0, 4).join(" | ") }; }
   if (DIR && w._room) { const q = r.split(":"), [W0, D0] = (q[2] || "16x14").split("x").map(Number), id = (q[0] + "_" + q[1]).replace(/\W+/g, "_").toLowerCase();
-    const V = q[4] ? [q.slice(4).join(":").split(",").map(Number)] : [[Math.min(1.2, W0 / 2 - 1), 1.7, D0 / 2 - 1.0, -W0 * 0.12, 1.15, -D0 * 0.3], [-(W0 / 2 - 1.6), 1.7, D0 / 2 - 1.4, W0 * 0.25, 1.15, -D0 * 0.35], [W0 / 2 - 1.2, 1.7, -D0 * 0.12, -W0 * 0.3, 1.15, D0 * 0.45]];
+    const V = q[5] ? [q[5].split(",").map(Number)] : [[Math.min(1.2, W0 / 2 - 1), 1.7, D0 / 2 - 1.0, -W0 * 0.12, 1.15, -D0 * 0.3], [-(W0 / 2 - 1.6), 1.7, D0 / 2 - 1.4, W0 * 0.25, 1.15, -D0 * 0.35], [W0 / 2 - 1.2, 1.7, -D0 * 0.12, -W0 * 0.3, 1.15, D0 * 0.45]];
     V.forEach((v, i) => shoot(C.THREE, C.CBZ.scene, v.slice(0, 3), v.slice(3), DIR + "/" + id + "_" + i + ".png")); }
   if (w._room) C.CBZ.scene.remove(w._room);
   const mine = errs.slice(n0); if (!p.ok || mine.length) bad++;

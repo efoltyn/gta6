@@ -1424,31 +1424,68 @@
 
   /* THE WALLS OF A SHOP: the shell lined in the trade's finish round its windows and doors, the partitions of its back
      rooms faced to match where they look on the floor, and those rooms' own shell walls plain painted. */
-  function shopFinishes(B, S, LK, rooms, backWalled) {
+  /* THE PARTITIONS SOMEBODY ELSE STOOD, as B.runs records, and the rooms they shut off: a planned shop's (city/gunstore.js
+     CBZ.shopRoomPlan; city/shopplans.js and gunstore.js draw them) and a bank's (city/bank.js CBZ.bankPlan). The public room's walls,
+     ceiling and lamps then stop where the public room does.
+       main   the public room;  rooms  the others, none overlapping: look "back" | "shop" | null (its own file finished the walls) */
+  function builtRooms(B, F, kind, wt, Ti, Bi) {
+    const b = B.b, runs = [], rooms = [], alongX = Math.abs(F.ax) > 0.5, top = B.y0 + 99;
+    const runU = function (v, u0, u1, t, gaps) { const p = alongX ? F.x(u0, v) : F.z(u0, v), q = alongX ? F.x(u1, v) : F.z(u1, v); runs.push({ axis: alongX ? "x" : "z", at: alongX ? F.z(0, v) : F.x(0, v), t: t, lo: Math.min(p, q), hi: Math.max(p, q), top: top, gaps: (gaps || []).map(function (g) { return { c: alongX ? F.x(g.c, v) : F.z(g.c, v), w: g.w, h: g.h }; }) }); };
+    const runV = function (u, v0, v1, t, gaps) { const p = alongX ? F.z(u, v0) : F.x(u, v0), q = alongX ? F.z(u, v1) : F.x(u, v1); runs.push({ axis: alongX ? "z" : "x", at: alongX ? F.x(u, 0) : F.z(u, 0), t: t, lo: Math.min(p, q), hi: Math.max(p, q), top: top, gaps: (gaps || []).map(function (g) { return { c: alongX ? F.z(u, g.c) : F.x(u, g.c), w: g.w, h: g.h }; }) }); };
+    const room = function (u0, v0, u1, v1, look) { if (Math.abs(u1 - u0) > 0.4 && v1 - v0 > 0.4) rooms.push(Object.assign(F.rect(u0, v0, u1, v1), { look: look })); };
+    const P = b.shopPlan && b.shopPlan.kind === kind && b.shopPlan.SD ? b.shopPlan : null;
+    if (P) {
+      const t = P.T, u0 = P.ua - (P.wallA ? t : 0), u1 = P.ub + (P.wallB ? t : 0), door = function (d) { return d ? [{ c: d.v, w: d.w, h: 2.1 }] : null; };
+      room(P.ua, P.SD + t, P.ub, P.SD + t + P.BD, kind === "jewelry" ? null : "back");                        // (a jeweller's strongroom is plate: shopplans.js)
+      if (P.wallA) room(-Ti, wt, P.ua - t, Bi, "back"); if (P.wallB) room(P.ub + t, wt, Ti, Bi, "back"); if (P.backWall) room(u0, P.vEnd, u1, Bi, "back");
+      runU(P.SD + t / 2, u0, u1, t, [{ c: P.gateU, w: P.gateW, h: 2.12 }]); if (P.backWall) runU(P.SD + t + P.BD + t / 2, u0, u1, t);
+      if (P.wallA) runV(P.ua - t / 2, wt, P.vEnd, t, door(P.staffDoorA)); if (P.wallB) runV(P.ub + t / 2, wt, P.vEnd, t, door(P.staffDoor));
+      return { runs: runs, rooms: rooms, main: F.rect(P.ua, wt, P.ub, P.SD) };
+    }
+    const Q = kind === "bank" && CBZ.bankPlan ? CBZ.bankPlan(b) : null;
+    if (Q && (Q.full || Q.mid)) {
+      const t = 0.2, L = Q.L, hT = Q.hT, W = function (g) { return { c: L((g.u0 + g.u1) / 2), w: g.u1 - g.u0, h: 9 }; }, D = function (c) { return { c: c, w: 1.0, h: 2.15 }; }, back = Q.D - Q.wt;
+      const line = [D(L(Q.staffDoorU)), W({ u0: Q.lineU0, u1: Q.lineU1 })]; if (Q.fx) line.push(W(Q.fx));
+      runU(Q.cD, -hT, hT, t, line);
+      if (Q.mid) { room(L(-hT), Q.cD + t / 2, L(Q.uL - t / 2), Bi, null); room(L(Q.uL + t / 2), Q.cD + t / 2, L(hT), Bi, "back"); runV(L(Q.uL), Q.cD + t / 2, Q.pD, t, [D(Q.lobbyDoor.d)]); }
+      else {
+        const ld = Q.lobbyDoor, md = D(L(Q.mgrDoorU));
+        room(L(-hT), Q.w2 + t / 2, L(Q.u4 - t / 2), Bi, "shop"); room(L(Q.u4 + t / 2), Q.w2 + t / 2, L(Q.u3 - t / 2), Bi, null); room(-hT, Q.cD + t / 2, hT, Q.w2 - t / 2, "back"); room(L(Q.u3 + t / 2), Q.w2 - t / 2, L(hT), Bi, "back");
+        runU(Q.w2, L(-hT), L(Q.u3 + t / 2), t, ld.on === "front" ? [md, D(L(ld.u))] : [md]); runV(L(Q.u3), Q.w2 - t / 2, back, t, ld.on === "side" ? [D(ld.d)] : null); runV(L(Q.u4), Q.lobby0, Q.pD, t);
+      }
+      return { runs: runs, rooms: rooms, main: F.rect(-hT, wt, hT, Q.cD - t / 2) };
+    }
+    return null;
+  }
+
+  /* THE WALLS. The shell's plaster from inside, and both faces of every partition: the shop's finish on whatever faces the shop, the
+     back rooms' plain paint on whatever faces them. */
+  function shopFinishes(B, S, LK, rooms) {
     if (!B.lining) return;
-    const W = LK.wall, PLAIN = { tint: 0xdedace, skirt: 0x6a665e };
-    const grown = rooms.map(function (r) { return grow(r, 0.02); });
-    B.lining(Object.assign({ skip: grown }, W));
-    for (const r of rooms) {                                       // (behind the door: paint, no joinery)
+    const RM = CBZ.fitoutRooms, W = LK.wall, PLAIN = { tint: 0xdedace, skirt: 0x6a665e }, BACK = RM && RM.look("backroom") ? RM.look("backroom").wall : PLAIN;
+    const wallOf = function (r) { return !r ? W : r.look === undefined ? PLAIN : r.look === "shop" ? W : r.look === "back" ? BACK : null; };
+    const at = function (x, z) { for (const r of rooms) if (inRect(r, x, z, r.look === undefined ? -T - 0.02 : 0)) return r; return null; };
+    B.lining(Object.assign({ skip: rooms.map(function (r) { return grow(r, 0.02); }) }, W));
+    for (let i = 0; i < rooms.length; i++) {
+      const r = rooms[i], fin = wallOf(r); if (!fin) continue;
       for (const f of [["0", S.z0, "z0", "x"], ["1", S.z1, "z1", "x"], ["2", S.x0, "x0", "z"], ["3", S.x1, "x1", "z"]]) {
         if (Math.abs(r[f[2]] - f[1]) > 0.15) continue;
         const skip = f[3] === "x" ? [{ x0: -999, x1: r.x0 - 0.001, z0: -999, z1: 999 }, { x0: r.x1 + 0.001, x1: 999, z0: -999, z1: 999 }] : [{ z0: -999, z1: r.z0 - 0.001, x0: -999, x1: 999 }, { z0: r.z1 + 0.001, z1: 999, x0: -999, x1: 999 }];
-        B.lining(Object.assign({ sides: f[0], skip: skip }, PLAIN));
+        B.lining(Object.assign({ sides: f[0], skip: skip }, fin));
       }
     }
-    // a partition's face belongs to the shop where a point just off it is in no back room and inside the shell
+    // a partition's face belongs to the room a point just off it stands in
     for (const q of B.runs) for (const side of [1, -1]) {
       const c = q.at + side * (q.t / 2 + 0.2), pts = [q.lo, q.hi];
       if (q.axis === "x" ? (c < S.z0 || c > S.z1) : (c < S.x0 || c > S.x1)) continue;
       for (const r of rooms) for (const e of q.axis === "x" ? [r.x0, r.x1] : [r.z0, r.z1]) for (const k of [e, e - T, e + T]) if (k > q.lo + 0.02 && k < q.hi - 0.02) pts.push(k);
       pts.sort(function (a, d) { return a - d; });
-      let from = null;
+      let from = null, cur = null;
       for (let i = 0; i + 1 < pts.length; i++) {
-        const m = (pts[i] + pts[i + 1]) / 2, px = q.axis === "x" ? m : c, pz = q.axis === "x" ? c : m;
-        const out = !inAny(rooms, px, pz, T + 0.02);
-        if (out && from == null) from = pts[i];
-        if (from != null && (!out || i + 2 === pts.length)) { B.lining.run(q, side, from, out ? pts[i + 1] : pts[i], W); from = null; }
+        const m = (pts[i] + pts[i + 1]) / 2, r = q.axis === "x" ? at(m, c) : at(c, m), fin = r && r.look === undefined ? null : wallOf(r);      // (a stockroom's partition was painted when it was stood)
+        if (fin !== cur) { if (cur) B.lining.run(q, side, from, pts[i], cur); from = pts[i]; cur = fin; }
       }
+      if (cur) B.lining.run(q, side, from, q.hi, cur);
     }
   }
 
@@ -1574,8 +1611,12 @@
     const f = (LK && LK.floor) || FLOOR[kind] || ["vinyl", 0xffffff];
     const SR = { x0: S.x0, x1: S.x1, z0: S.z0, z1: S.z1 };
     if (!NO_FLOOR[kind]) floorPlane(B, SR, f[0], f[1]);
-    if (LK) shopFinishes(B, S, LK, extraRooms, backWalled);
-    if (LK) RM.ceiling(B, SR, LK, extraRooms, false);
+    if (LK) {
+      const BR = builtRooms(B, F, kind, wt, Ti, Bi), zones = BR ? BR.rooms : []; if (BR) for (const q of BR.runs) B.runs.push(q);
+      shopFinishes(B, S, LK, zones.concat(extraRooms));
+      RM.ceiling(B, BR ? BR.main : SR, LK, extraRooms, false);
+      for (const z of zones) RM.ceiling(B, z, z.look === "shop" ? LK : RM.look("backroom"), extraRooms, false);
+    }
     else if (!NO_CEILING[kind]) floorPlane(B, SR, "ceiling", kind === "drugs" ? 0xc4bca9 : 0xffffff, 0, true);   // nicotine-yellowed in the trap house
     const pend = [];
     if (K && (kind === "bar" || kind === "casino")) {
