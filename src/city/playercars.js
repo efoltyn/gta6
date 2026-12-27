@@ -2633,9 +2633,11 @@
       cabFront = z;
       if (CBZ.carBody.upperY(sc, sc.xG0 * 0.55) > dashTop + 0.01) break;
     }
+    // (under an upright tailgate the lining of the last pillar stands in from the glass)
+    const lined = Math.max(0, 0.10 - (S.zRoofR - S.zDeck) * 0.2);
     dressCabin(root, {
-      cabW: xG0 * 2, zR: cabRear, zF: cabFront,
-      zTR: S.zRoofR, zTF: S.zRoofF, roofW: (xRail - 0.05) * 2,
+      cabW: xG0 * 2, zR: cabRear + lined, zF: cabFront,
+      zTR: S.zRoofR + lined, zTF: S.zRoofF, roofW: (xRail - 0.05) * 2,
       beltY: midCab.yEdge, roofY: S.open ? midCab.yEdge + 0.52 : S.yRoof - S.roofCrown - 0.02,      // (an open car: the sky is where a head needs it)
       floorY: S.floorY, rows: b.rows, doorSpans: spans, seatLayout: b.seats || undefined,
       doors: S.doors.map((d) => ({ id: d.id, side: d.side, row: d.row, z0: d.z0, z1: d.z1 })),
@@ -3324,14 +3326,14 @@
     yield;
     const grid = {};
     grid.fz = yield* CBZ.carBody.faceGridSteps(B, 1, 25, 19); yield;
-    grid.rz = yield* CBZ.carBody.faceGridSteps(B, -1, 25, 19); yield;
+    grid.rz = null;                                        // (a doorway in a frame: flat)
     grid.lines = CBZ.carBody.lines(B, 32); yield;
     const ctx = loftCtx("van", S, B, Object.assign({ W: v.W, L: v.L }, v), paint, grid);
     // the tail lamps wrap the rear posts, outside the tailgate and as far aft as it
     // stands; the plate rides the bumper step — never the leaf, which swings away
     ctx.tailPost = { x0: holdHalf + 0.002, x1: tail.hwLow + 0.018, z0: zT - 0.05, z1: zT + 0.055, y0: floorTop + 0.10, y1: floorTop + 0.72 };
     ctx.rearPlateY = (floorTop - wallT + v.yB) / 2;
-    ctx.rearFlat = true;
+    ctx.rearZ = zT - 0.04;                                 // (the step's face)
     root.userData.partCtx = ctx;
     if (vanHold) {
       root.userData.holdSpec = {

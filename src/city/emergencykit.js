@@ -986,7 +986,6 @@
     ctx.tailX = (hw + dX) / 2; ctx.tailW = hw - dX - 0.10;
     ctx.tailY = 1.30; ctx.tailTopY = 1.95;
     ctx.rearPlateY = 0.80;
-    ctx.rearFlat = true;
     root.userData.partCtx = ctx;
     return root;
   }
@@ -1443,7 +1442,7 @@
     sides(function (s) { RB(bar, M.dimA(), s * 0.09, s * 0.59, 2.13, 2.205, zc - 0.215, zc - 0.065, 0.02); }); root.add(bar);
     const rim = parts() ? parts().rimStyleFor("ambulance") : "steel"; wheelsAt(root, A.R, A.WW, S.trackHalf, zF, rim, 0.56, 0); wheelsAt(root, A.R, A.WW, S.trackHalf, zR, rim, 0.56, A.WW + 0.02);
     root.userData.vehicleDims = { width: A.bedW + 0.04, length: A.L, height: 2.2, wheelbase: A.WB };
-    const ctx = K.loftCtx("towtruck", S, B, Object.assign({ W: A.W, L: A.L }, A), paint); ctx.rz = null; ctx.rearZ = zT + 0.68; ctx.tailX = 0.86; ctx.tailW = 0.10; ctx.tailY = 0.62; ctx.tailTopY = 0.68; ctx.rearPlateY = 0.52; ctx.rearFlat = true; root.userData.partCtx = ctx;
+    const ctx = K.loftCtx("towtruck", S, B, Object.assign({ W: A.W, L: A.L }, A), paint); ctx.rz = null; ctx.rearZ = zT + 0.68; ctx.tailX = 0.86; ctx.tailW = 0.10; ctx.tailY = 0.62; ctx.tailTopY = 0.68; ctx.rearPlateY = 0.52; root.userData.partCtx = ctx;
     return root;
   }
   /* The bed `s` metres back on its rails and tipped by `a`: it turns on the end of the frame (0, bedY, pivotZ). */
