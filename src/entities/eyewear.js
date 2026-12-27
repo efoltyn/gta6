@@ -144,6 +144,8 @@
     // BALLISTIC EYE PROTECTION (entities/combatkit.js): a soldier's wraparound
     // shooting glasses, a light grey polycarbonate lens in a matte frame
     eyepro: { shape: "wrap", frame: "matte", lens: "eyepro" },
+    // and the goggles a breacher pulls down over a hood
+    breach: { shape: "snow", frame: "matte", lens: "smoke" },
   };
   // A finish and cut are independent. The same die fits many pairs.
   const catalog = [

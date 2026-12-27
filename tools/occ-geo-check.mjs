@@ -46,7 +46,7 @@ function world(cfg) {
   ctx.addEventListener = () => {};
   ctx.CBZ = { CONFIG: Object.assign({}, cfg), onUpdate() {}, onAlways() {}, game: { mode: "city" } };
   vm.runInContext(read("src/vendor/three.r187.js"), ctx, { filename: "three.r187.js" });
-  for (const f of ["src/entities/facedata.js", "src/entities/faces.js", "src/entities/character.js", "src/entities/headwear.js"]) vm.runInContext(read(f), ctx, { filename: f });
+  for (const f of ["src/world/materials.js", "src/systems/fphands.js", "src/entities/facedata.js", "src/entities/faces.js", "src/entities/character.js", "src/entities/headwear.js", "src/entities/eyewear.js"]) vm.runInContext(read(f), ctx, { filename: f });
   vm.runInContext("(function () { const CBZ = window.CBZ;\n" + BLOCK +
     "\nwindow.OCC = { geo: occGeo, cache: OCC_GEOS, civ: OCC_CIV_PROFILES, svc: OCC_SVC_PROFILES }; })();", ctx, { filename: "city/vehicles.js (occupants)" });
   return ctx;
@@ -72,7 +72,7 @@ const t0 = performance.now();
 // ONE world: the flag is read each time a body is built, so the old layout is
 // built first (flag off), kept, the cache emptied, and the flag put back
 const on = world({}), off = on;
-ok(!!(on.CBZ.human && on.CBZ.human.geometry && on.CBZ.human.geometry.head && on.CBZ.headwear && on.CBZ.headwear.geometry), "the real head, hair and headwear geometry are loaded (entities/character.js, headwear.js)");
+ok(!!(on.CBZ.human && on.CBZ.human.geometry && on.CBZ.human.geometry.head && on.CBZ.headwear && on.CBZ.headwear.geometry && on.CBZ.fpHands && on.CBZ.eyewear), "the real head, hair, hats, hands and glasses are loaded (entities/character.js, headwear.js, eyewear.js, systems/fphands.js)");
 
 const bodies = everyBody(on);
 on.CBZ.CONFIG.OCC_GEO_INDEXED = false;

@@ -2820,6 +2820,12 @@
     },
     setHidden, setLod, faceDress, lodReady, worn, build, kindFor, parseKind, canon,
     geometry, compressHair, fitHair,
+    // his far hat on the crowd's head `id`, as shapes and the colours to paint them, for whoever writes a person into one mesh
+    // (city/vehicles.js occGeo): { cover, parts: [{ geo, hex }] }, `cover` what compressHair presses hair under
+    plain: function (kind, form, variant, o, id) {
+      const e = geometry(kind, form, variant, 1), R = { faceRest: { id: id, v2: true, near: true, mid: true } }; if (!e) return null; o = o || {};
+      return { cover: e.cover, parts: drawList(e, 1).map((d) => ({ geo: onFace(R, e, d, baked(e, d, o, 1), 1), hex: SEE_THROUGH[d.role] || d.role === "accent2" ? 0x151a22 : d.how === "both" ? 0xffffff : roleHex(e.kind, d.how === "own" ? "main" : d.role, o) })) };
+    },
     // for tools/headwear-check.mjs
     _fit: { HC, skull: skullOf, body: bodyMap },
   };
