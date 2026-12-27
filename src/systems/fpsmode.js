@@ -1862,7 +1862,7 @@
      way the hold wants its forearm (`foreLocal`). It eases from frame to frame
      (dt), so it never jumps. Out of reach the arm is straight and the hand still
      on the gun. Leaves wrist _aW, hand _aQ, elbow _aE, shoulder _aS (vm space). */
-  const REACH_MAX = 0.97, ELBOW_OWN = [0.10, 0.06], ELBOW_UNDER = 0.08, ELBOW_DOWN = 0.16, LENS_LOW = 0.80;
+  const REACH_MAX = 0.97, LEAN = 0.16, ELBOW_OWN = [0.10, 0.06], ELBOW_UNDER = 0.08, ELBOW_DOWN = 0.16, LENS_LOW = 0.80;
   const _aF = new THREE.Vector3(), _cW = new THREE.Vector3(), _cE = new THREE.Vector3(), _cQ = new THREE.Quaternion();
   const _swU = new THREE.Vector3(), _swA = new THREE.Vector3(), _swB = new THREE.Vector3(), _swC = new THREE.Vector3(), _swD = new THREE.Vector3();
   const elbowTh = [0, 0], elbowOf = [null, null];
@@ -1886,8 +1886,10 @@
     _cQ.multiplyQuaternions(vm.quaternion, _aQ);
     _aS.copy(_stand[i]);
     _swU.subVectors(_cW, _aS);
-    const D = _swU.length() || 1e-6, d = clampTo(D, Math.abs(L1 - L2) + 1e-3, L1 + L2), a = (L1 * L1 - L2 * L2 + d * d) / (2 * d);
-    _swU.multiplyScalar(1 / D);
+    // (past his reach he leans after it: the shoulder goes along, the bones keep their length)
+    const D0 = _swU.length() || 1e-6, lean = clampTo(D0 - 0.99 * (L1 + L2), 0, LEAN), D = D0 - lean;
+    _swU.multiplyScalar(1 / D0); _aS.addScaledVector(_swU, lean);
+    const d = clampTo(D, Math.abs(L1 - L2) + 1e-3, L1 + L2), a = (L1 * L1 - L2 * L2 + d * d) / (2 * d);
     _swSide = i === 0 ? 1 : -1; _swI = i; _swLim = hand.userData.wristLim || null;
     _aF.set(0, 0, 1); if (fl) _aF.copy(fl).normalize(); _aF.applyQuaternion(_cQ);
     _swR = Math.sqrt(Math.max(0, L1 * L1 - a * a));
@@ -1905,7 +1907,7 @@
       }
     }
     elbowCost(th);
-    _aReach = D / (L1 + L2);
+    _aReach = D0 / (L1 + L2);
     _aE.copy(_cE).multiplyScalar(k).applyMatrix4(_vmInv);
     _aS.multiplyScalar(k).applyMatrix4(_vmInv);
     return k;

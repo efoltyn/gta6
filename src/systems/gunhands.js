@@ -234,7 +234,7 @@
         [0.94, 1.00, "bolt", "grip", 0.03],
       ],
       grab: 0.45, seat: 0.78, bolt: [0.08, 0.13, 0.13, 0.20, 0.86, 0.91, 0.91, 0.94], carry: "r", fresh: "clip",
-      at: [-0.08, 1.46, 0.84], work: [0.25, -0.25, 0.93], fp: ["port", 0.06, -0.17, -0.40, 0.10, 0.06, -0.16],
+      at: [-0.08, 1.46, 0.78], work: [0.25, -0.25, 0.93], fp: ["port", 0.06, -0.17, -0.40, 0.10, 0.06, -0.16],
     },
   };
   // between shots (CBZ.fpsBoltCycle, 0..1): up, back, forward, down
@@ -1069,6 +1069,23 @@
      exactly where the fist had it — the support hand has it — and the fresh
      magazine / shell / speedloader / round is put in the hand carrying it. */
   const _gw = new THREE.Matrix4(), _gl = new THREE.Matrix4(), _gs = new THREE.Vector3();
+  const _wq = new THREE.Quaternion(), _wa = new THREE.Quaternion(), _wb = new THREE.Quaternion(), _wd = new THREE.Vector3(), _we = new THREE.Vector3(), _ws = new THREE.Vector3();
+  // the firing hand to a place on its own gun, the elbow out and down: swung across the chest, the shoulder stops it short
+  function workHand(ch, at, w) {
+    const part = ch.parts.ra, low = part.userData.low, sock = ch.sockets.rightHand;
+    _wa.copy(part.quaternion); _wb.copy(low.quaternion);
+    CBZ.charArmTo.rest(ch, "r", 0);
+    _wd.set(-0.45, -0.60, -0.55).applyQuaternion(ch.body.getWorldQuaternion(_wq));
+    CBZ.charArmTo.crease(ch, "r", _we);
+    for (let n = 0; n < 8; n++) {
+      sock.updateWorldMatrix(true, false);
+      _ws.subVectors(at, sock.getWorldPosition(_ws));
+      if (n && _ws.lengthSq() < 4e-6) break;
+      _we.addScaledVector(_ws, 0.65);                     // (the hand swings with the forearm: a full step overshoots)
+      CBZ.charArmTo.wrist(ch, _we, "r", _wd, 1);
+    }
+    if (w < 1) { part.quaternion.copy(_wa.slerp(part.quaternion, w)); low.quaternion.copy(_wb.slerp(low.quaternion, w)); }
+  }
   let partsProp = null;
   function reloadParts(dt) {
     const ch = CBZ.playerChar;
@@ -1108,9 +1125,8 @@
       ch.sockets.rightHand.updateWorldMatrix(true, false);
       ch.sockets.rightHand.getWorldPosition(_hm);          // the fist on the grip: this hand's home
       const s = pathWorld(ch, prop, gripsOf(prop), rows, reloading ? R.p : cyc, _hm, _t, -1);
-      CBZ.charArmTo.rest(ch, "r", 0);
-      CBZ.charArmTo(ch, _t, "r", reloading ? armWeight() : 1);
       if (ch.setHandPose) ch.setHandPose("r", s.dwell ? "grip" : "relaxed");
+      workHand(ch, _t, reloading ? armWeight() : 1);
       // the gun does not follow the hand off its grip: it stays where it was
       if (prop.parent) {
         prop.parent.updateWorldMatrix(true, false);
