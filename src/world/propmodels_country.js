@@ -69,9 +69,11 @@
     if (o.mark) b.text(o.mark, Math.min(0.10, h * 0.22), 0x2c241a, 0, h * 0.5, d / 2 + 0.006, 0, 0, 0, { fit: w - 0.2 });
   };
   /* a cask r at the belly and h high: staves, a head let in at each end, four hoops driven on towards the belly. For all that is
-     coopered: the powder keg, the barrel by a shop's wall, a brewery's rows of them. */
-  const cask = function (b, r, h, OAK, S, n) {
+     coopered: the powder keg, the barrel by a shop's wall. few: one of a cellar full, its hoops painted bands of the one skin. */
+  const cask = function (b, r, h, OAK, S, n, few) {
     const e = r * 0.80, st = function (x, y, z) { return dim(OAK, 0.80 + 0.36 * R(Math.floor((Math.atan2(x, z) + PI) / TAU * S * 1.0001), n)); }, head = function (x, y, z) { return Math.hypot(x, z) < e * 0.93 ? dim(mix(OAK, 0x9a7a54, 0.4), 0.80 + 0.30 * R(Math.floor(x / e * 3.5), n + 4)) : st(x, y, z); }, d = Math.min(0.03, h * 0.05), q = e - Math.min(0.022, r * 0.066);
+    if (few) return b.lathe(CBZ.deviceClass === "phone" ? [[0, 0], [e, 0], [r * 0.85, h * 0.07], [r * 0.98, h * 0.5], [r * 0.85, h * 0.93], [e, h], [0, h]] : [[0, 0], [e, 0], [r * 0.85, h * 0.07], [r * 0.945, h * 0.26], [r * 0.97, h * 0.32], [r * 0.97, h * 0.68], [r * 0.945, h * 0.74], [r * 0.85, h * 0.93], [e, h], [0, h]], S,
+      function (x, y, z) { const u = Math.abs(y / h - 0.5); return u < 0.499 && (u > 0.43 || u > 0.18 && u < 0.24) ? 0x35312e : head(x, y, z); }, 0, 0, 0, 0, 0, 0, { g: G.wood, hard: true });
     b.lathe([[0, d], [q, d], [q, 0], [e, 0], [r * 0.912, h * 0.19], [r * 0.989, h * 0.394], [r, h * 0.503], [r * 0.989, h * 0.611], [r * 0.912, h * 0.815], [e, h], [q, h], [q, h - d], [0, h - d]], S, head, 0, 0, 0, 0, 0, 0, { g: G.wood, hard: true });
     const at = function (y) { const P = [[0, 0.80], [0.19, 0.912], [0.394, 0.989], [0.503, 1], [0.611, 0.989], [0.815, 0.912], [1, 0.80]]; for (let i = 1; i < 7; i++) if (y <= P[i][0]) return r * (P[i - 1][1] + (P[i][1] - P[i - 1][1]) * (y - P[i - 1][0]) / (P[i][0] - P[i - 1][0])); return e; };
     for (const y of [0.055, 0.26, 0.665, 0.87]) { const w = Math.max(0.028, h * 0.045) / h, a = at(y), c = at(y + w); b.lathe([[a - 0.003, 0], [a + 0.0045, 0.0005], [c + 0.0045, w * h - 0.0005], [c - 0.003, w * h]], S, 0x35312e, 0, y * h, 0, 0, 0, 0, { g: G.cast, clean: true }); }
@@ -82,7 +84,7 @@
       b.lathe([[r * 0.8, 0], [r * 0.96, h * 0.27], [r, h * 0.5], [r * 0.96, h * 0.73], [r * 0.8, h], [r * 0.74, h], [r * 0.74, h - 0.03], [0, h - 0.03]], S, f, 0, 0, 0, 0, 0, 0, { g: G.wood, hard: true });
       for (const [y, q] of [[0.06, 0.855], [0.25, 0.965], [0.7, 0.985], [0.89, 0.875]]) b.lathe([[r * q, 0], [r * q, 0.036]], S, 0x35312e, 0, y * h, 0, 0, 0, 0, { g: G.cast, clean: true }); return;
     }
-    cask(b, o.r || 0.30, o.h || 0.88, o.hex || 0x6d5237, o.staves || 16, o.n || 1); };
+    cask(b, o.r || 0.30, o.h || 0.88, o.hex || 0x6d5237, o.staves || 16, o.n || 1, o.stock); };
   // an ammunition box, 1.1 by 0.44 by 0.36: the crate's boards, rope at its ends, two hasps
   X.ammoBox = function (b, o) {
     X.crate(b, { w: 1.08, h: 0.342, d: 0.405, hex: o.hex || 0x5e5a3c, n: 2, mark: o.mark || "7.62 X 39" }); for (const s of [-1, 1]) { b.tube([[s * 0.545, 0.24, -0.09], [s * 0.575, 0.17, -0.07], [s * 0.580, 0.155, 0], [s * 0.575, 0.17, 0.07], [s * 0.545, 0.24, 0.09]], 0.011, 6, 0xb59a64, CL); b.box(0.045, 0.11, 0.008, 0x3d3f3a, s * 0.30, 0.30, 0.215, 0, 0, 0, GV); }
