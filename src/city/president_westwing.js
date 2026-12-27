@@ -193,6 +193,7 @@
     A.seat0 = R.seat[A.j.key]; if (!A.seat0) return;
     while (true) {
       yield 1 + rnd(); A.tired = tiredOf(A); A.pace = A.tired > 0.75 ? 1.35 : 1.65;
+      if (A.gone && A.desk && CC.unseen(A.seat0)) clear(A);
       if (A.gone && TEAM[A.j.key] !== A) return;
       if (A.gone || A.lent) { if (A.lent && (A.lentT = (A.lentT || 0) + 1.5) > 110) A.lent = false; continue; }
       if (!CC.live(A)) { A.st = "off"; clear(A); if (hours(A) && CC.near(A.seat0, 46, 9)) yield* arrive(A); else yield 3; continue; }
@@ -206,7 +207,7 @@
       if (A.st !== "sit") { CC.drop(A.p); if (!(yield* CC.sitS(A, A.seat0, { table: topY(A.seat0) }))) yield 4; else dress(A); continue; }
       // at his work, and now and then not
       const p = pick(A.j.pose); CC.pose(A, A.tired > 0.8 && rnd() < 0.5 ? "presChin" : p); yield 5 + rnd() * 9;
-      if (A.busy || !CC.quiet() || !CC.near(A.p.pos, 40, 9)) continue;
+      if (!CC.fit(A) || A.busy || !CC.quiet() || !CC.near(A.p.pos, 40, 9)) continue;
       const r = rnd();
       if (r < 0.10) yield* sip(A);
       else if (r < 0.20 && A.j.key !== "front") yield* errand(A);
@@ -310,7 +311,7 @@
   function* pack(A) {
     A.leaving = true; A.busy = "pack"; const s = A.seat0, F = { x: Math.sin(s.face), z: Math.cos(s.face) }; yield* CC.standS(A);
     let q = null; for (const k of [[1.5, 0], [1.45, 0.45], [1.45, -0.45], [0.15, 0.95], [0.15, -0.95]]) { const x = s.x + F.x * k[0] + F.z * k[1], z = s.z + F.z * k[0] - F.x * k[1]; if (PO().standableAt(x, z, s.y, 0.28)) { q = { x: x, y: s.y, z: z }; break; } }
-    if (q) yield* CC.walkS(A, q); if (!CC.fit(A)) return; CC.turn(A, { x: s.x + F.x * 0.7, z: s.z + F.z * 0.7 }); yield 0.6;
+    if (q) yield* CC.walkS(A, q); if (!CC.fit(A)) return; CC.turn(A, { x: s.x + F.x * 0.7, z: s.z + F.z * 0.7 }); yield 0.6; if (!CC.fit(A)) return;
     // (the box on the part of the desk he can reach from where he stands)
     const dx = s.x + F.x * 0.7 - A.p.pos.x, dz = s.z + F.z * 0.7 - A.p.pos.z, dl = Math.hypot(dx, dz) || 1, dk = Math.min(dl, 0.60) / dl, bx = { x: A.p.pos.x + dx * dk, y: topY(s), z: A.p.pos.z + dz * dk }, box = CC.put("box", bx, s.face), f = CC.fwd(A.p);
     for (let i = 0; i < 3; i++) {                    // the picture, the mug, the last drawer
@@ -358,7 +359,7 @@
     team(); if ((wT -= 1) <= 0) { wT = 4; weigh(); }
     for (const k in TEAM) {
       const A = TEAM[k];
-      if (A.gone && !CC.live(A) && today() >= A.back) { TEAM[k] = fresh(A.j, (A.n | 0) + 1); if (RUN[k] && !RUN[k].done) RUN[k].stop("replaced"); RUN[k] = null; }
+      if (A.gone && !CC.live(A) && today() >= A.back) { clear(A); TEAM[k] = fresh(A.j, (A.n | 0) + 1); if (RUN[k] && !RUN[k].done) RUN[k].stop("replaced"); RUN[k] = null; }
       if (!RUN[k] || RUN[k].done) { const B = TEAM[k]; if (CC.near(R.oval, 60, 12) || CC.live(B)) RUN[k] = CC.run(function* () { yield* life(B); yield 5; }, { name: "life:" + k, off: function () { B.busy = null; } }); }
     }
     // nothing waits for ever on somebody's arm

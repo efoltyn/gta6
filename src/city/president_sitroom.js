@@ -93,8 +93,8 @@
   function at(k) { return C ? C.all.find(function (A) { return A.j.key === k && CC.fit(A); }) || null : null; }
   const grey = function () { return C ? Math.min(1, (W().day - C.day) / 160 + (hour() < 6 ? 0.4 : 0)) : 0; };
   function* watch() {
-    const R = room(), c = C; if (!R || !R.lead || !R.desks.length) return; const sh = shift();
-    for (const j of JOBS) { const A = CC.hire({ key: "watch:" + sh + ":" + j.key + ":" + (PG.key || ""), title: j.title, job: "military officer", archetype: "military", wealth: 0.6 }); A.j = j; A.chair = j.desk != null ? R.desks[j.desk] : null; if (j.desk != null && !A.chair) continue; c.all.push(A); report(A, c); }
+    const R = room(), c = C; if (!R || !R.lead || !R.desks.length) return; const sh = shift(), rn = c.run = (c.run | 0) + 1;
+    for (const j of JOBS) { const A = CC.hire({ key: "watch:" + sh + ":" + j.key + ":" + (PG.key || ""), title: j.title, job: "military officer", archetype: "military", wealth: 0.6 }); A.j = j; A.chair = j.desk != null ? R.desks[j.desk] : null; if (j.desk != null && !A.chair) continue; c.all.push(A); report(A, c, rn); }
     let inn = false, talk = 6;
     while (c === C) {
       yield 0.4; const now = inside();
@@ -105,13 +105,13 @@
       if ((talk -= 0.4) <= 0) { talk = 7 + rnd() * 9; yield* busywork(c); }
     }
   }
-  function report(A, c) {
+  function report(A, c, rn) {
     const R = room(), i = c.all.length; CC.run(function* () {
       yield i * 0.8; const spot = A.chair ? { x: A.chair.x, y: R.y, z: A.chair.z, face: A.chair.face } : A.j.key === "lead" ? R.lead : R.post, here = CC.unseen(R.c) && CC.unseen(spot); let n = 0;
       while (!CC.come(A, here ? [spot].concat(R.from) : R.from) && n++ < 60) yield 0.8; if (!CC.live(A)) return;
       if (!here && A.chair) CC.carry(A.p, "folder:manila"); else if (!here) CC.carry(A.p, A.j.key === "lead" ? "folder" : "mug");
       if (A.chair) { if (yield* CC.sitS(A, A.chair, { table: R.top, instant: here && CC.unseen(spot) })) { CC.drop(A.p); lay(A, c); } } else { yield* CC.walkS(A, spot, { speed: 2.0 }); if (A.j.key === "legs") CC.drop(A.p); if (spot.face != null) CC.turn(A, spot.face); }
-    }, { name: "watch:" + A.j.key, keep: function () { return c === C && CC.quiet(); } });
+    }, { name: "watch:" + A.j.key, keep: function () { return c === C && c.run === rn && CC.quiet(); } });
   }
   const front = function (s, d, l) { const F = { x: Math.sin(s.face), z: Math.cos(s.face) }; return { x: s.x + F.x * d + F.z * (l || 0), y: room().top, z: s.z + F.z * d - F.x * (l || 0) }; };
   // her place at the table: the open file, the telephone
@@ -201,6 +201,7 @@
   }
   // however it ends: the table is cleared where nobody sees it, or with them
   function closed(c) {
+    c.run = (c.run | 0) + 1;
     for (const A of c.all) { if (!A.p) continue; hangUp(A); if (A.st === "sit") CC.stand(A); A.pace = CC.quiet() ? null : 2.7; CC.go(A, "watch"); } if (c.asking && UI() && UI().clearDialogue) { try { UI().clearDialogue(); } catch (e) {} } c.asking = false;
     const L = c.left.splice(0); c.n = 0; c.all = []; for (const m of L) CC.free(m);
   }

@@ -260,7 +260,7 @@
   const REACH = [];
   const _pt = new THREE.Vector3(), _n = new THREE.Vector3(), _f = new THREE.Vector3();
   function touch(p, o) {
-    const ch = chOf(p); if (!ch || !CBZ.charArmTo || !CBZ.charArmTo.plant) { if (o.touch) o.touch(); if (o.end) o.end(); return null; }
+    const ch = chOf(p);                              // (nobody there any more: what it was for still happens) if (!ch || !CBZ.charArmTo || !CBZ.charArmTo.plant) { if (o.touch) o.touch(); if (o.end) o.end(); return null; }
     for (let i = REACH.length - 1; i >= 0; i--) if (REACH[i].ch === ch && REACH[i].arm === (o.arm || "r")) finish(REACH[i], i);
     const R = { p: p, ch: ch, arm: o.arm || "r", o: o, t: 0, into: o.into || 0.42, hold: o.hold == null ? 0.12 : o.hold, out: o.out || 0.42, hit: false, err: null };
     REACH.push(R); return R;
@@ -287,7 +287,7 @@
       if (!R.hit && R.t >= R.into) { R.hit = true; if (o.touch) { try { o.touch(R); } catch (e) { console.warn("[presBody]", e); } } }
     }
   }
-  const fwd = function (p) { const a = p.group ? p.group.rotation.y : 0; return { x: Math.sin(a), y: 0, z: Math.cos(a) }; };
+  const fwd = function (p) { const a = p && p.group ? p.group.rotation.y : 0; return { x: Math.sin(a), y: 0, z: Math.cos(a) }; };
 
   /* A FOLDER LAID ON A DESK: out of the arm, over, down flat, the hand on its near
      edge until it lies, and off it. at: its middle, on the top; ry: how it lies. */
@@ -350,7 +350,7 @@
   }
   // from one to another: both hands on it a moment, and it is the other's
   function give(p, q, o) {
-    o = o || {}; const C = chOf(p) && chOf(p)._ph; if (!C) { if (o.end) o.end(); return null; }
+    o = o || {}; const C = chOf(p) && chOf(p)._ph; if (!C || !q || !q.pos) { if (o.end) o.end(); return null; }
     const kind = C.base + (C.look ? ":" + C.look : "");
     const mid = { x: (p.pos.x + q.pos.x) / 2, y: ((p.pos.y || 0) + (q.pos.y || 0)) / 2 + 1.10, z: (p.pos.z + q.pos.z) / 2 };
     const A = fwd(p), B = fwd(q);
@@ -374,7 +374,7 @@
      and down, and let go. Yours too, if one of them is you. */
   const CLASP = 1.02;
   function shake(p, q, o) {
-    o = o || {}; let n = 0; const end = function () { if (++n === 2 && o.end) o.end(); };
+    o = o || {}; let n = 0; const end = function () { if (++n === 2 && o.end) o.end(); }; if (!p || !q || !p.pos || !q.pos) { if (o.end) o.end(); return; }
     const hand = function (a, b) {
       const dir = function (out) { const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, l = Math.hypot(dx, dz) || 1; return out.set(dx / l, 0.12, dz / l); };
       return touch(a, { arm: "r", into: 0.42, hold: 0.95, out: 0.45, f: dir, n: function (out) { dir(out); return out.set(-out.z, 0.05, out.x); },
@@ -549,7 +549,7 @@
   // the free, reachable chairs in a box of one storey
   function seats(x0, x1, z0, z1, y) { const L = CBZ.propSeats || [], out = []; for (const s of L) if (s && s.x > x0 && s.x < x1 && s.z > z0 && s.z < z1 && Math.abs(s.y - y) < 0.8 && !s.tipped) out.push(s); return out; }
   const me = function () { return CBZ.player && CBZ.player.pos; };
-  function near(q, r, dy) { const P = me(); return !!P && Math.hypot(P.x - q.x, P.z - q.z) < r && Math.abs((P.y || 0) - (q.y || 0)) < (dy || 2.2); }
+  function near(q, r, dy) { const P = me(); return !!P && !!q && Math.hypot(P.x - q.x, P.z - q.z) < r && Math.abs((P.y || 0) - (q.y || 0)) < (dy || 2.2); }
   const seated = function () { const Pz = CBZ.presidency; try { return !!(Pz && Pz.seat && Pz.seat()); } catch (e) { return false; } };
   const playing = function () { return g.mode === "city" && g.state === "playing"; };
   // the house is at work: he holds the chair, nobody is storming it, no alarm

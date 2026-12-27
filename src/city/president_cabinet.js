@@ -161,7 +161,7 @@
   const LOOKS = ["folder", "folder:manila", "folder:red"];
 
   function* meeting() {
-    const R = room(), all = [];
+    const R = room(), all = [], mine = M;
     // they come in as people do: not together, two of them already talking
     for (let i = 0; i < POSTS.length; i++) {
       const A = summon(POSTS[i], i); if (!A) continue; A.look = LOOKS[i % 3]; M.at[A.P.key] = A; all.push(A);
@@ -178,7 +178,7 @@
           if (PO().standableAt(q.x, q.z, R.y, 0.3) && (yield* CC.walkS(A, q))) { yield 0.6; if (A.P.key === "treasury") CC.say(A, "Did you see the number this morning?"); else { yield 2.6; CC.say(A, "I saw it. Say nothing yet."); } yield 3.4; }
         }
         if (M && CC.fit(A)) A.in = yield* settleIn(A); else A.in = false;
-      }, { name: "seat:" + A.P.key, keep: function () { return !!M && M.st !== "over"; } });
+      }, { name: "seat:" + A.P.key, keep: function () { return M === mine; } });
     }
     // you come down, or you do not
     const T0 = 150; let t = 0, rose = false, here = false;
