@@ -465,26 +465,22 @@
     // the spine behind the booking room (the rear corridor and the fire door are behind it)
     wallRun(0, WALL_H / 2, -14, 8, WALL_H, T);
 
-    /* ---- THE PLAN (2026-12-05) -------------------------------------------
-       The station was ONE 32 x 30 m hall. From the street door you looked
-       across the detectives' desks at the evidence cage; the "cell" was a
-       4 m screen of bars with both ends open; the interrogation "room" had
-       no fourth wall; the bail clerk stood at a counter in the open with a
-       beam hanging in the air over her. Now it is rooms:
+    /* ---- THE PLAN --------------------------------------------------------
          PUBLIC   the lobby across the front (the desk, the bail window in its
-                  booth, the visitors' benches and the wanted board in the
-                  east alcove), shut off by a wall behind the sergeant and a
-                  rail with a gate between the two counters
-         STAFF    through the gate: the booking room (prints, the mugshot
-                  wall, property lockers, the bench with the cuff rail)
-         WEST     through the door in its wall: the detectives' room, the
-                  break corner, records, and the evidence cage at the back,
-                  out of sight of everybody who is not police
-         EAST     the cell corridor off the booking room: two barred cells
-                  with sliding doors, and at its end the interrogation room,
-                  now a box with a door, watched through the glass from the
-                  rear corridor
-       Every post, aisle and prop the heist runs on is where it was. */
+                  booth, the benches, the wanted board in the east alcove),
+                  shut off by a wall behind the sergeant and a rail with a
+                  gate between the two counters
+         STAFF    through the gate: the booking room (its counter, prints and
+                  photographs in their bay, the property lockers, the bench
+                  with the cuff rail, two desks to write it up at)
+         WEST     the detectives' room: the lieutenant's glazed office, the
+                  briefing table, the break corner, records, and the evidence
+                  cage at the back, out of sight of whoever is not police
+         EAST     the cell corridor: two barred cells, at its end the
+                  interview room, watched through the glass from the rear
+                  corridor, and the room it is recorded in
+         BACK     lockers and stores along the rear corridor, the armory
+       What stands in them: furnish(). Every post, aisle and prop the heist runs on is where it was. */
     // a partition between two points on one axis, with cased doorways
     const partition = (x0, z0, x1, z1, gaps, col) => {
       const alongX = Math.abs(x1 - x0) > Math.abs(z1 - z0);
@@ -1346,10 +1342,10 @@
       k.box(0.02, top + 0.075, 0.1, 0.1, 0.02, 0.08, 0x4a3224); k.torus(0.2, top + 0.07, 0.14, 0.03, 0.004, 0xd8b84a, "metal", Math.PI / 2, 0, 0); k.box(0.12, top + 0.072, 0.2, 0.07, 0.01, 0.13, 0x16181b, "gloss");
       k.box(1.35, top + 0.01, 0.05, 0.22, 0.012, 0.3, PAPER); k.box(1.35, top + 0.02, 0.05, 0.2, 0.008, 0.28, 0xe8d8a0, "solid", 0, 0.1); k.box(-1.3, top + 0.035, -0.05, 0.2, 0.06, 0.18, DARK, "gloss");
       ctx.solid(4.0, -1.95, 7.5, -1.12, 0, 1.2);
-      k.frame(4.35, 0, -3.15, -Math.PI / 2); KF.dressCounter(k, 2.5, 0.72, 1.1, 0, dress);
+      k.frame(4.35, 0, -2.9, -Math.PI / 2); KF.dressCounter(k, 2.0, 0.72, 1.1, 0, dress);
       k.box(-0.7, top + 0.1, -0.05, 0.3, 0.2, 0.28, 0x2a2d33, "gloss"); k.box(-0.7, top + 0.21, 0.0, 0.18, 0.004, 0.14, 0x58e0a0, "glow");      // a second print scanner
       for (let i = 0; i < 3; i++) k.box(0.45 + i * 0.02, top + 0.02 + i * 0.03, -0.02, 0.32, 0.028, 0.24, [0xd8b870, 0xe8d8a0, 0xc8a860][i], "solid", 0, 0.05 * i);
-      ctx.solid(3.98, -4.42, 4.74, -1.9, 0, 1.2);
+      ctx.solid(3.98, -3.92, 4.74, -1.9, 0, 1.2);
       officeChair(k, 5.3, -2.55, 0, 0); officeChair(k, 6.6, -2.6, 0.3, 0);
       box(6.95, FLOOR + 0.36, -3.95, 0.5, 0.72, 0.62, 0x7b828a, { solid: true }); for (let i = 0; i < 2; i++) box(6.95, FLOOR + 0.2 + i * 0.34, -3.63, 0.44, 0.3, 0.012, STEEL);   // files, behind them
       for (const e of [-0.75, 0.75]) W(5.75 + e, 3.45, -1.45, 0.02, 0.7, 0.02, STEEL, "metal");
