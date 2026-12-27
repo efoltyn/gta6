@@ -159,7 +159,7 @@
     const RBX = SH.RBX, CYLX = SH.CYLX, rod = SH.rod, bar = SH.bar, arc = SH.arc, put = SH.put;
     const root = new THREE.Group();
     const paint = K.paintMat("armored", 0x3a3f45, { metalness: 0.32, roughness: 0.5, envMapIntensity: 0.6 });
-    const plate = K.sharedMat("cit-plate", 0x6b737b);      // (not the "plastic" role: that is one black whatever colour it is asked for)
+    const plate = K.sharedMat("cit-plate", 0x474d53);      // (not the "plastic" role: that is one black whatever colour it is asked for)
     const dark = K.roleMat("cit-dark", "plastic", 0x17191c);
     const rubber = K.roleMat("cit-rubber", "plastic", 0x111214);
     const gold = K.sharedMat("cit-gold", 0xd9a520, { emissive: 0x3a2a05, ei: 0.4 });
