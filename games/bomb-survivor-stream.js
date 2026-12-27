@@ -71,13 +71,29 @@
     const chGeo = T.canopyGeo = (function () { const c = new THREE.SphereGeometry(3.4, 18, 6, 0, Math.PI * 2, 0, Math.PI * 0.42); c.scale(1, 0.82, 1); c.translate(0, 4.6, 0); const L = [K.paint(c, 0xd9d6cc)]; const q = L[0].attributes.color; for (let i = 0; i < q.count; i++) { const k = (Math.floor(i / 3) % 2) ? 0.88 : 1; q.setXYZ(i, q.getX(i) * k, q.getY(i) * k, q.getZ(i) * k); } for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; const r = new THREE.BoxGeometry(0.025, 5.0, 0.025); r.translate(0, 2.5, 0); r.rotateZ(-0.62); r.rotateY(a); r.translate(0, 1.4, 0); L.push(K.paint(r, 0xb8b4a8)); } return K.merge(L); })();
     const chMat = T.canopyMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), manGeo = K.merge([K.box(0.42, 0.62, 0.26, 0, 1.15, 0, 0x4a3323), K.box(0.26, 0.28, 0.26, 0, 1.62, 0, 0x3a281a), K.box(0.17, 0.85, 0.2, -0.11, 0.42, 0.04, 0x3b4250, 0.15), K.box(0.17, 0.85, 0.2, 0.11, 0.42, 0, 0x3b4250, -0.1), K.box(0.12, 0.6, 0.12, -0.3, 1.7, 0, 0x4a3323, 0, 0, 0.35), K.box(0.12, 0.6, 0.12, 0.3, 1.7, 0, 0x4a3323, 0, 0, -0.35)]);
     const CH = [];
-    T.chute = function (pos, vel) { if (CH.length > 14) return null; const g = new THREE.Group(), c = new THREE.Mesh(chGeo, chMat), b = new THREE.Mesh(manGeo, chMat); g.add(c, b); c.position.y = 1.4; c.scale.set(0.05, 0.3, 0.05); CBZ.scene.add(g); g.position.set(pos.x, pos.y - 3, pos.z); const o = { g: g, c: c, v: vel.clone().multiplyScalar(0.7), t: 0, ph: rnd() * 6 }; CH.push(o); return o; };
+    /* They fall clear, open, and swing down on the wind. onLand(x, z, yaw) is
+       asked at the end of it whether somebody will take the man from here. */
+    T.onLand = null;
+    T.chute = function (pos, vel) {
+      if (CH.length > 14) return null;
+      const g = new THREE.Group(), c = new THREE.Mesh(chGeo, chMat), b = new THREE.Mesh(manGeo, chMat); g.add(c, b); c.position.y = 1.4; c.scale.set(0.05, 0.3, 0.05); CBZ.scene.add(g); g.position.set(pos.x, pos.y - 3, pos.z);
+      const o = { g: g, c: c, b: b, v: vel.clone().multiplyScalar(0.7), t: 0, ph: rnd() * 6, yaw: Math.atan2(C.wind.x, C.wind.z) + (rnd() - 0.5) * 0.8, down: -1 }; CH.push(o); return o;
+    };
+    // what is under him: the sea, the street, or somebody's roof
+    function under(x, z) { const L = G.lotAt(x, z, 0); return L && !C.isDown(L) ? L.h + 0.1 : Math.max(G.SEA_Y, G.groundAt(x, z)); }
     T.stepChutes = function (dt) {
       for (let i = CH.length - 1; i >= 0; i--) {
-        const o = CH[i], p = o.g.position; o.t += dt; const open = clamp((o.t - 1.6) / 0.9, 0, 1), vt = open > 0 ? -6.2 : -46;
+        const o = CH[i], p = o.g.position; o.t += dt;
+        if (o.down >= 0) {      // it spills, goes over downwind and settles
+          o.down += dt; const k = clamp(o.down / 1.7, 0, 1), e = k * k * (3 - 2 * k), f = Math.sin(k * Math.PI); o.c.rotation.x = 1.45 * e; o.c.position.y = 1.4 - 1.2 * e; o.c.scale.set(1 + 0.22 * f, 1 - 0.68 * e + 0.05 * Math.sin(o.down * 13) * f, 1); if (k >= 1) CH.splice(i, 1); continue;
+        }
+        const open = clamp((o.t - 1.6) / 0.9, 0, 1), vt = open > 0 ? -6.2 : -46, sw = open * 0.14;
         o.v.y += (vt - o.v.y) * Math.min(1, dt * (open > 0 ? 2.4 : 0.35)); o.v.x += (C.wind.x - o.v.x) * dt * (0.3 + open * 1.6); o.v.z += (C.wind.z - o.v.z) * dt * (0.3 + open * 1.6); p.addScaledVector(o.v, dt);
-        const e = 0.05 + 0.95 * open + Math.sin(clamp((o.t - 2.2) / 0.7, 0, 1) * Math.PI) * 0.16; o.c.scale.set(e, 0.3 + 0.7 * open, e); const sw = open * 0.14; o.g.rotation.set(Math.sin(o.t * 1.3 + o.ph) * sw + (1 - open) * 1.2, o.ph, Math.cos(o.t * 1.1 + o.ph) * sw);
-        const gy = Math.max(G.SEA_Y, G.groundAt(p.x, p.z)); if (p.y < gy) { if (gy > G.SEA_Y) { p.y = gy; o.g.rotation.set(0, o.ph, 0); o.g.children[1].visible = false; o.c.rotation.x = 1.45; o.c.position.y = 0.2; o.c.scale.set(1, 0.35, 1); } else CBZ.scene.remove(o.g); CH.splice(i, 1); }
+        const e = 0.05 + 0.95 * open + Math.sin(clamp((o.t - 2.2) / 0.7, 0, 1) * Math.PI) * 0.16; o.c.scale.set(e, 0.3 + 0.7 * open, e);
+        const gy = under(p.x, p.z), near = clamp((p.y - gy) / 12, 0, 1); o.g.rotation.set((Math.sin(o.t * 1.3 + o.ph) * sw + (1 - open) * 1.2) * near, o.yaw, Math.cos(o.t * 1.1 + o.ph) * sw * near);      // (he hangs straight for the last of it)
+        if (p.y > gy) continue;
+        if (gy <= G.SEA_Y + 0.01) { CBZ.scene.remove(o.g); CH.splice(i, 1); continue; }
+        p.y = gy; o.g.rotation.set(0, o.yaw, 0); o.down = 0; o.b.visible = false; S.thud(cam.position.distanceTo(p)); if (T.onLand) T.onLand(p.x, p.z, o.yaw + Math.PI);
       }
     };
     return T;

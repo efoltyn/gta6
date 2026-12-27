@@ -88,7 +88,7 @@
       const L = [box(13, 11, 34, 0, 5.5, 0, BRICK), box(13.5, 0.5, 34.5, 0, 11, 0, 0x8d857a), box(13.2, 0.7, 34.2, 0, 0.35, 0, 0x55504a)];
       const w2 = []; windows(w2, 13, 34, 2.4, 8.6, 3, 8); L.push.apply(L, w2); L.push.apply(L, sawRoof(13, 34, 11.2, 3));
       // the yard: transformers behind a fence
-      for (let k = 0; k < 3; k++) L.push(box(2.2, 2.4, 2, -0.5 + 0 * k, 1.2, 20.5 + k * 3, STEEL), cyl(0.12, 0.16, 1.1, -1.1, 2.9, 20.5 + k * 3, 0x7a4a35), cyl(0.12, 0.16, 1.1, 0.1, 2.9, 20.5 + k * 3, 0x7a4a35));
+      for (let k = 0; k < 3; k++) L.push(box(2.2, 2.4, 2, -0.5, 1.2, 20.5 + k * 3, STEEL), cyl(0.12, 0.16, 1.1, -1.1, 2.9, 20.5 + k * 3, 0x7a4a35), cyl(0.12, 0.16, 1.1, 0.1, 2.9, 20.5 + k * 3, 0x7a4a35));
       const hall = mesh(merge(L), matV, root);
       const st = []; for (const z of [-9, 5]) { const g = new THREE.Group(); g.position.set(0, 11, z); root.add(g); mesh(merge([cyl(1.05, 1.7, 26, 0, 13, 0, BRICK2, null, 14), cyl(1.2, 1.2, 0.8, 0, 25.6, 0, 0x8d857a, null, 14), cyl(0.95, 0.95, 0.1, 0, 26.05, 0, 0x0c0b0a, null, 14)]), matV, g); st.push(g); }
       return { hall: hall, stacks: st };

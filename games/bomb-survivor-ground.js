@@ -134,7 +134,7 @@
       for (const a of F.civs) {
         if (a.dead || a.hidden) continue;
         if (a.state === "down") see("carry", a, a.pos.x, a.pos.z, 2.0, THEM.CARRY[a.f ? 1 : 0]);
-        else if (a.state === "frozen" || a.state === "cower") see("come", a, a.pos.x, a.pos.z, 2.1, "COME ON");
+        else if (a.state === "frozen" || a.state === "cower" || a.state === "wait") see("come", a, a.pos.x, a.pos.z, 2.1, "COME ON");
       }
       for (const g of C.guns) if (g.ok && manned(g)) see("gun", g, g.x, g.z, 4.6, "GUN");
       const l = R.lit; if (l && l.on) see("light", l, l.x, l.z, 2.0, "LIGHT OUT");

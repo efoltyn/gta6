@@ -412,7 +412,7 @@
       return pl;
     }
 
-    return { GEAR: GEAR, ENGINES: ENGINES, RACK: RACK, BAY: BAY, heavy: heavy, fighter: fighter, bombGeo: bombGeo, hullMat: function () { return heavyParts().MAT.hull; },
+    return { FLYING: FLYING, GEAR: GEAR, ENGINES: ENGINES, RACK: RACK, BAY: BAY, heavy: heavy, fighter: fighter, bombGeo: bombGeo, hullMat: function () { return heavyParts().MAT.hull; },
       // a searchlight full on the aeroplane fills the cockpit
       cabinLit: function (k) { const m = heavyParts().MAT.cabin; m.emissive.setRGB(0.165 + k * 0.62, 0.08 + k * 0.74, 0.03 + k * 0.84); }, man: man, paint: paint, merge: merge, box: box, cyl: cyl, loft: loft, ring: ring };
   };

@@ -61,7 +61,9 @@
       if (mv < a.want * dt * 0.2) { a.stuck = (a.stuck || 0) + dt; if (a.stuck > 1.6) { a.stuck = 0; if (a.path.length > 1) a.path.shift(); else { a.path = null; return true; } } } else a.stuck = 0;
       return false;
     }
-    F.go = go; F.walk = walk;
+    F.go = go;
+    // keep to a spot that moves (at somebody's heel, behind the man on the hose)
+    function heel(a, x, z, speed) { const w = a.heel || (a.heel = { p: { x: 0, z: 0 }, path: [] }); w.p.x = x; w.p.z = z; if (!w.path.length) w.path.push(w.p); a.path = w.path; a.want = speed; }
     function parts(g) { const L = []; g.traverse(function (o) { if (o.isMesh && o.castShadow) L.push(o); }); return L; }
     // move the skeleton: every frame up close, every few far off, never out of sight
     function pose(a, dt) {
@@ -132,7 +134,17 @@
       if (cel.dark > 0) { cel.dark -= dt; const f = cel.dark < 0.9 && Math.sin(cel.dark * 41) > 0.2 ? 0.7 : 0.06; for (const l of cel.lamps) l.b.material.color.setRGB(f, 0.82 * f, 0.54 * f); dim = f; }
       cel.m.color.setScalar(dim < 0.2 ? 0.16 : dim < 1 ? 0.5 : 0.94 + 0.06 * Math.sin(F.t * 9));
       const H = F.under, shut = H.shut; cel.fall.visible = shut; if (shut) cel.fall.scale.set(1.15, Math.max(0.2, 1.7 * (1 - H.dig * 0.85)), 0.9);
-      H.inside.forEach(function (a, i) { a.t += dt; const j = cel.jolt; a.sp = 0; if (a.lying) { a.group.updateMatrixWorld(true); return; } if (i < 2 && (shut || a.upd)) { digger(a, i, H, dt); return; } a.group.rotation.y = a.yaw; try { CBZ.animChar(a.char, 0, dt); } catch (e) {} a.duck = (a.duck || 0) + ((j > 0.12 ? 1 : 0) - (a.duck || 0)) * Math.min(1, dt * (j > 0.12 ? 9 : 1.1)); const ch = a.char; if (a.duck > 0.02) { ch.body.rotation.x += 0.55 * a.duck; if (ch.neck) ch.neck.rotation.x += 0.35 * a.duck; a.group.updateMatrixWorld(true); local(a, -0.16, 1.02 - 0.16 * a.duck, 0.3, _w); hand(a, "l", _w.x, _w.y, _w.z, a.duck); local(a, 0.16, 1.02 - 0.16 * a.duck, 0.3, _w); hand(a, "r", _w.x, _w.y, _w.z, a.duck); } else { if (ch.neck) { ch.neck.rotation.x += -0.12 + 0.1 * Math.sin(a.t * 0.5 + a.ph * 9); ch.neck.rotation.y += 0.3 * Math.sin(a.t * 0.33 + a.ph * 7); } } });
+      let Z = null; for (const a of H.inside) if (a.foe && !a.lying) Z = a;
+      H.inside.forEach(function (a, i) { a.t += dt; const j = cel.jolt; a.sp = 0; if (a.lying) { a.group.updateMatrixWorld(true); return; } if (a.upd || (shut && i < 2)) { afoot(a, i, H, dt); return; } a.group.rotation.y = a.yaw; try { CBZ.animChar(a.char, 0, dt); } catch (e) {} a.duck = (a.duck || 0) + ((j > 0.12 ? 1 : 0) - (a.duck || 0)) * Math.min(1, dt * (j > 0.12 ? 9 : 1.1)); const ch = a.char; if (a.duck > 0.02) { ch.body.rotation.x += 0.55 * a.duck; if (ch.neck) ch.neck.rotation.x += 0.35 * a.duck; a.group.updateMatrixWorld(true); local(a, -0.16, 1.02 - 0.16 * a.duck, 0.3, _w); hand(a, "l", _w.x, _w.y, _w.z, a.duck); local(a, 0.16, 1.02 - 0.16 * a.duck, 0.3, _w); hand(a, "r", _w.x, _w.y, _w.z, a.duck); } else { if (ch.neck) { ch.neck.rotation.x += -0.12 + 0.1 * Math.sin(a.t * 0.5 + a.ph * 9); ch.neck.rotation.y += stare(a, Z) + (Z ? 0 : 0.3 * Math.sin(a.t * 0.33 + a.ph * 7)); } } });
+      if (Z) amongThem(Z, H, dt);
+    }
+
+    // ---- one of theirs comes down the steps
+    // every head turns, and stays turned until somebody has said something
+    function stare(a, Z) { if (!Z || Z === a) return 0; const k = clamp(1 - ((Z.among || 0) - 11) / 5, 0, 1); return clamp(wrap(Math.atan2(Z.pos.x - a.pos.x, Z.pos.z - a.pos.z) - a.yaw), -1.15, 1.15) * k; }
+    const COLD = [[2.2, 0, "That's one of them."], [5.4, 1, "He's shaking. Let him sit."], [8.6, -1, "Thank you."]];
+    function amongThem(Z, H, dt) {
+      const t0 = Z.among || 0; Z.among = t0 + dt; for (const l of COLD) if (t0 < l[0] && Z.among >= l[0]) { let n = l[1], who = n < 0 ? Z : null; if (!who) for (const b of H.inside) if (!b.foe && !b.lying) { who = b; if (n-- <= 0) break; } if (who) speak(who, l[2], { force: true }); }
     }
 
     // ---- the stairs buried
@@ -151,10 +163,10 @@
         H.shut = false; H.heap.visible = false; fx.dust(H.mouth.x, 1, H.mouth.z, { size: 2.2 }); const a = H.inside.find(function (b) { return !b.lying; }); if (a) speak(a, "Air! I can feel the air!", { force: true, ear: 26 });
       }
     }
-    // one of the two who get up off the bench for it, and sit down again after
-    function digger(a, i, H, dt) {
-      const ch = a.char, shut = H.shut, n = i % 2 ? 1 : -1, tx = shut ? STAIR.x + n * 0.62 : CEL.x + n * (CEL.w / 2 - 0.42), tz = shut ? STAIR.z - 1.15 : CEL.z + benchZ(i); if (!a.upd) { a.upd = true; a.char.sitting = false; a.char.seatRef = null; a.pos.x -= n * 0.35; a.kd = 0; }
-      const dx = tx - a.pos.x, dz = tz - a.pos.z, d = Math.hypot(dx, dz), at = d < 0.12;
+    // on his feet down there: in off the stair and along to a place on the bench, or up from it (the first two) to dig
+    function afoot(a, i, H, dt) {
+      const ch = a.char, shut = H.shut && i < 2, n = i % 2 ? 1 : -1, tx = shut ? STAIR.x + n * 0.62 : CEL.x + n * (CEL.w / 2 - 0.42), tz = shut ? STAIR.z - 1.15 : CEL.z + benchZ(i); if (!a.upd) { a.upd = true; ch.sitting = false; ch.seatRef = null; a.kd = 0; }
+      const far = Math.abs(tz - a.pos.z) > 0.6, dx = (far ? CEL.x + n * 0.3 : tx) - a.pos.x, dz = far ? Math.sign(tz - a.pos.z) : tz - a.pos.z, d = Math.hypot(dx, dz), at = !far && d < 0.12;      // (down the middle, not over the knees)
       if (!at) { const s = Math.min(d, 1.5 * dt); a.pos.x += dx / d * s; a.pos.z += dz / d * s; a.sp = 1.5; } else if (!shut) { a.upd = false; ch.kneelB = 0; seatDown(a, i); return; }
       const h = at ? Math.atan2(STAIR.x - a.pos.x, STAIR.z - a.pos.z) : Math.atan2(dx, dz); a.yaw += clamp(wrap(h - a.yaw), -dt * 6, dt * 6); a.group.rotation.y = a.yaw;
       a.kd = clamp(a.kd + (at ? dt * 2.6 : -dt * 4), 0, 1); ch.kneelB = a.kd; try { CBZ.animChar(ch, a.sp, dt); } catch (e) {} a.group.updateMatrixWorld(true);
@@ -180,6 +192,22 @@
         const c = COATS[i % COATS.length], a = person("civilian", { variant: 40 + i, build: p.f ? "f" : "m", uniform: { torso: c, collar: c, arms: c, legs: p.f ? 0x3b3a3e : 0x2d2c30, cap: !p.f && i % 3 === 0 ? 0x3a352f : null, capKind: "flatcap" } }, x, z, { f: p.f, rec: p, temper: ["steady", "stayer", "quick", "helper", "stayer", "steady", "back", "frozen", "stayer", "helper", "quick", "stayer", "watcher"][i % 13], wake: 0.6 + h01("wk" + i) * 4.2 });
         if (!a) continue; a.state = "evening"; a.wait = i < 5 && i !== 2 ? 7 + rnd() * 5 : rnd() * 5; if (i < 5) { const m = [1, 0, 2, 4, 3][i]; a.face0 = m; } if (p.state === "hurt") { a.hp = 60; a.char.legHurt = { t: 999, sev: 0.55, side: i % 2 ? 1 : -1 }; } F.civs.push(a);
       }
+    }
+    /* ONE OF THEIRS. Whoever got out of a burning raider and comes down in the
+       streets he was sent to burn is on his knees in his harness, and then he is
+       standing there with his hands up. The warden goes and gets him; so can you. */
+    const SPARE = [];
+    function airmen() {
+      for (let i = 0; i < (PHONE ? 1 : 2); i++) { const a = person("pilot", { variant: 120 + i, uniform: K.FLYING, beard: false }, CEL.x, CEL.z, { foe: true, temper: "steady", rec: { i: 90 + i, state: "well", home: G.LOTS[0] }, wake: 0 }); if (!a) return; a.hidden = true; a.group.visible = false; SPARE.push(a); }
+      G.stream.onLand = function (x, z, yaw) { if (!G.ground || !G.inTown(x, z) || G.lotAt(x, z, 0.5)) return; const a = SPARE.pop(); if (!a) return; a.pos.set(x, G.groundAt(x, z), z); a.yaw = yaw; a.t = 0; a.hu = 0; a.state = "harness"; a.hidden = false; a.group.visible = true; F.civs.push(a); };
+    }
+    // the nearest person he has to be afraid of
+    function captor(a) { const w = F.warden, m = G.me; if (m && !m.dead && !m.under && D2(m.pos, a.pos.x, a.pos.z) < 13) return m; return w && !w.dead && D2(w.pos, a.pos.x, a.pos.z) < 13 ? w : null; }
+    function waiting(a, dt) {
+      const c = captor(a); let q = c && c.pos; if (!q) { let bs = 0; for (const f of C.fires) if (f.size > bs) { bs = f.size; q = f; } } a.sp = 0; a.hu = clamp(a.hu + (c ? dt * 2.2 : -dt), 0, 1);
+      if (q) a.yaw += clamp(wrap(Math.atan2(q.x - a.pos.x, q.z - a.pos.z) - a.yaw), -dt * 2.2, dt * 2.2);
+      if (c && !a.gaveUp) { a.gaveUp = true; speak(a, "Don't shoot!", { force: true }); } else if (!c && !a.saw && a.t > 3) { a.saw = true; speak(a, "Look at it all."); }
+      if (a.t > 45 && F.alarm) toShelter(a, 2.6);      // (nobody came: the next stick is no friend of his either)
     }
     // two people with something to say to each other stand and say it
     function facing(a, dt) { const b = a.face0 != null && F.civs[a.face0]; if (!b || b === a || b.dead || b.state !== "evening") return; const d = D2(a.pos, b.pos.x, b.pos.z); if (d > 2.6) return; const h = Math.atan2(b.pos.x - a.pos.x, b.pos.z - a.pos.z); a.yaw += clamp(wrap(h - a.yaw), -dt * 2.4, dt * 2.4); if (a.say <= 0 && b.say <= 0 && eye(a.pos) < 20 && rnd() < dt * 0.3) speak(a, EVENING[(rnd() * EVENING.length) | 0]); }
@@ -210,8 +238,11 @@
         case "watch": a.sp = 0; up = true; { const q = F.sky(a.pos); if (q) { const h = Math.atan2(q.x - a.pos.x, q.z - a.pos.z); a.yaw += clamp(wrap(h - a.yaw), -dt * 1.6, dt * 1.6); } } if ((a.wait -= dt) <= 0 || F.shaken(a, 70)) toShelter(a, 4.4); break;
         case "back": if (walk(a, dt)) { a.state = "indoors"; a.wait = a.temper === "stayer" ? 1e9 : 4; a.group.visible = false; a.hidden = true; } break;
         case "indoors": if ((a.wait -= dt) <= 0) { a.group.visible = true; a.hidden = false; if (C.isDown(a.rec.home)) { trap(a, a.rec.home); } else toShelter(a, 4.5); } else if (C.isDown(a.rec.home)) trap(a, a.rec.home); else if (a.rec.home.burnt > 0.45) outOf(a, "Fire! It's on fire!"); break;
+        case "harness": a.sp = 0; ch.kneelB = clamp(Math.min(a.t / 0.35, (4.4 - a.t) / 0.5), 0, 1); if (a.t > 4.4) { ch.kneelB = 0; a.state = "wait"; a.t = 0; } break;
+        case "wait": waiting(a, dt); break;
+        case "led": a.hu = Math.min(1, a.hu + dt * 2.2); if (walk(a, dt) && a.H) { if (a.H.dig >= 1 && D2(a.pos, a.H.mouth.x, a.H.mouth.z) < 2.2) { a.state = "enter"; a.path = null; a.k = 0; } else { toShelter(a, 1.5); if (a.H) a.state = "led"; } } break;
         case "frozen": a.sp = 0; ch.pose = "coverHead"; if (a.t > 3 && a.say <= 0 && eye(a.pos) < 26 && rnd() < dt * 0.14) speak(a, ["I can't. I can't.", "Make it stop.", "My legs won't go."][(rnd() * 3) | 0]); { const h = F.civs.find(function (b) { return b !== a && !b.dead && b.temper === "helper" && b.state === "run" && D2(b.pos, a.pos.x, a.pos.z) < 4; }); if (h) { speak(h, "Come on. With me."); ch.pose = null; toShelter(a, 3.2); } } break;
-        case "follow": ch.pose = null; { const p = G.me.pos, d = D2(a.pos, p.x, p.z); if (d > 1.7) { a.path = [{ x: p.x, z: p.z }]; a.want = Math.min(4.8, 1.2 + d); walk(a, dt); } else a.sp = 0; const H = F.shelterNear(a.pos.x, a.pos.z); if (H && D2(a.pos, H.mouth.x, H.mouth.z) < 6) { toShelter(a, 3.4); F.saved++; } } break;
+        case "follow": ch.pose = null; { const p = G.me.pos, d = D2(a.pos, p.x, p.z); if (d > 1.7) { heel(a, p.x, p.z, Math.min(4.8, 1.2 + d)); walk(a, dt); } else a.sp = 0; const H = F.shelterNear(a.pos.x, a.pos.z); if (H && D2(a.pos, H.mouth.x, H.mouth.z) < 6) { toShelter(a, 3.4); F.saved++; } } break;
         case "cower": a.sp = 0; ch.pose = "coverHead"; break;
         case "stunned": a.sp = 0; ch.pose = "coverHead"; if (a.t > 2.6) { ch.pose = null; toShelter(a, 4.8); } break;
         case "run": {
@@ -221,7 +252,7 @@
         case "toHurt": { const w = a.helping; if (!w || w.dead || w.state !== "down") { a.helping = null; toShelter(a, 3.6); break; } if (walk(a, dt) || D2(a.pos, w.pos.x, w.pos.z) < 1.1) { a.sp = 0; a.path = null; a.state = "tend"; a.k = 0; speak(a, "Hold still. Hold still."); } break; }
         case "tend": { const w = a.helping; a.sp = 0; a.k += dt; if (!w || w.dead || w.state !== "down") { ch.kneelB = 0; a.helping = null; toShelter(a, 3.6); break; } a.yaw = Math.atan2(w.pos.x - a.pos.x, w.pos.z - a.pos.z); ch.kneelB = clamp(a.k / 0.5, 0, 1); w.bleed = Math.max(0, w.bleed - dt * 1.5); if (a.k > 9) { ch.kneelB = 0; a.helping = null; w.helper = null; w.state = "limp"; w.char.sitting = false; w.char.seatRef = null; w.char.legHurt = { t: 999, sev: 0.7, side: 1 }; w.H = F.shelterNear(w.pos.x, w.pos.z); if (w.H) go(w, w.H.mouth.x, w.H.mouth.z, 1.5); a.state = "escort"; a.ward = w; } break; }
         case "limp": if (walk(a, dt)) { if (a.H && a.H.dig >= 1 && D2(a.pos, a.H.mouth.x, a.H.mouth.z) < 2.2) { a.state = "enter"; a.k = 0; } else toShelter(a, 1.5); } break;
-        case "escort": { const w = a.ward; if (!w || w.dead || w.state === "in" || w.state === "enter") { toShelter(a, 3); break; } local(w, 0.62, 0, -0.1, _w); a.path = [{ x: _w.x, z: _w.z }]; a.want = 2.4; walk(a, dt); if (D2(a.pos, _w.x, _w.z) < 0.6) a.yaw += clamp(wrap(w.yaw - a.yaw), -dt * 4, dt * 4); a.arm = w; break; }
+        case "escort": { const w = a.ward; if (!w || w.dead || w.state === "in" || w.state === "enter") { toShelter(a, 3); break; } local(w, 0.62, 0, -0.1, _w); heel(a, _w.x, _w.z, 2.4); walk(a, dt); if (D2(a.pos, _w.x, _w.z) < 0.6) a.yaw += clamp(wrap(w.yaw - a.yaw), -dt * 4, dt * 4); a.arm = w; break; }
         case "enter": {      // down the stair: he goes under the hood a step at a time
           const H = a.H; a.k += dt; const dx = H.down.x - a.pos.x, dz = H.down.z - a.pos.z, d = Math.hypot(dx, dz); a.yaw += clamp(wrap(Math.atan2(dx, dz) - a.yaw), -dt * 7, dt * 7); a.sp = a.temper === "quick" ? 2.6 : 1.7; if (d > 0.1) { const s = Math.min(d, a.sp * dt); a.pos.x += dx / d * s; a.pos.z += dz / d * s; } a.pos.y = G.groundAt(a.pos.x, a.pos.z) - clamp((1.9 - d) * 0.75, 0, 1.4); if (d < 0.25 || a.k > 3) shelterIn(a, H); break; }
         case "down": {       // he sits where he fell, both hands on it
@@ -231,14 +262,16 @@
       }
       if (pose(a, dt)) {
         if (up && ch.neck) { ch.neck.rotation.x -= 0.42; }
-        if (a.state === "down") { local(a, 0.1, 0.24, 0.42, _w); hand(a, "r", _w.x, _w.y, _w.z, 1); local(a, 0.02, 0.24, 0.52, _w); hand(a, "l", _w.x, _w.y, _w.z, 1); ch.body.rotation.x += 0.14 + 0.05 * Math.sin(a.t * 3.1); }
+        if (a.state === "harness") { const q = Math.sin(a.t * 9) * 0.05, k = ch.kneelB; for (const r of REACH) { local(a, r[2] * (0.1 + q * r[2]), 0.92 - 0.1 * k + q, 0.24, _w); hand(a, r[0], _w.x, _w.y, _w.z, k); } }
+        else if (a.hu > 0.02 && (a.state === "wait" || a.state === "led")) { const on = a.state === "led" ? 1 : 0; a.onHead = (a.onHead || 0) + (on - (a.onHead || 0)) * Math.min(1, dt * 5); for (const r of REACH) { local(a, r[2] * (0.36 - 0.2 * a.onHead), 1.74, 0.16 - 0.16 * a.onHead, _w); hand(a, r[0], _w.x, _w.y, _w.z, a.hu); } }
+        else if (a.state === "down") { local(a, 0.1, 0.24, 0.42, _w); hand(a, "r", _w.x, _w.y, _w.z, 1); local(a, 0.02, 0.24, 0.52, _w); hand(a, "l", _w.x, _w.y, _w.z, 1); ch.body.rotation.x += 0.14 + 0.05 * Math.sin(a.t * 3.1); }
         else if (a.state === "tend") { const w = a.helping; if (w) { const q = Math.sin(a.t * 4) * 0.04; hand(a, "l", w.pos.x + Math.sin(w.yaw) * 0.45, w.pos.y + 0.24 + q, w.pos.z + Math.cos(w.yaw) * 0.45, 1); hand(a, "r", w.pos.x + Math.sin(w.yaw) * 0.55, w.pos.y + 0.24 - q, w.pos.z + Math.cos(w.yaw) * 0.55, 1); } }
         else if (a.state === "escort" && a.ward && D2(a.pos, a.ward.pos.x, a.ward.pos.z) < 1.0) { const w = a.ward; hand(a, "l", w.pos.x - Math.sin(w.yaw) * 0.16, w.pos.y + 1.02, w.pos.z - Math.cos(w.yaw) * 0.16, 0.9); }
       }
     }
     // out of a house that has been hit or is alight, with dust on him and no hat
     function outOf(a, what) { const d = a.rec.home.door; a.hidden = false; a.group.visible = true; a.pos.set(d.x + d.nx * 0.6, 0, d.z + d.nz * 0.6); a.pos.y = G.groundAt(a.pos.x, a.pos.z); a.yaw = Math.atan2(d.nx, d.nz); a.temper = "quick"; a.t = 0; fx.dust(a.pos.x, 1.2, a.pos.z, { size: 2.5 }); toShelter(a, 4.4); speak(a, what, { force: true }); }
-    function shelterIn(a, H) { a.state = "in"; a.hidden = true; a.group.visible = false; a.path = null; a.char.pose = null; a.char.legHurt = null; H.inside.push(a); if (F.under === H) seatDown(a, H.inside.length - 1); }
+    function shelterIn(a, H) { if (a.state === "in") return; a.state = "in"; a.hidden = true; a.group.visible = false; a.path = null; a.char.pose = null; a.char.legHurt = null; H.inside.push(a); if (F.under !== H) return; if (a.lying) { seatDown(a, H.inside.length - 1); return; } a.hidden = false; a.group.visible = true; a.char.sitting = false; a.char.seatRef = null; a.pos.set(STAIR.x, CEL.y, STAIR.z - 0.5); a.yaw = Math.PI; a.kd = 0; a.upd = true; }
     F.shelterIn = shelterIn;
     // who is about to be hit: a bomb that will land near him within the time it takes to go down
     F.danger = function (x, z) { let k = 0; for (const b of C.falling) { if (!b.on || !b.land) continue; const left = b.land.t - b.t; if (left > 1.5) continue; const d = Math.hypot(b.land.x - x, b.land.z - z); if (d < 42) k = Math.max(k, 1 - d / 42); } return k; };
@@ -253,6 +286,7 @@
     F.hurt = function (a, dmg, at) {
       if (a.dead || a.hidden) return; const cover = a.flat > 0 ? 0.45 : 1; dmg *= cover; a.hp -= dmg; const dx = a.pos.x - at.x, dz = a.pos.z - at.z, d = Math.hypot(dx, dz) || 1;
       if (a.hp <= 0) { die(a, at); return; }
+      if (a.helping) { a.helping.helper = null; a.helping = null; } a.char.kneelB = 0;      // (whoever he was kneeling by is somebody else's now)
       if (a.state === "down" || a.state === "trapped" || a.crew) return;
       if (a.hp <= 45) { a.bleed = 0; a.path = null; a.state = "down"; a.char.pronePose = false; a.flat = 0; a.char.seatRef = null; }
       if (dmg > 14 && a.flat <= 0) { const v = clamp(dmg / 14, 1.5, 6); a.char.sitting = false; let ok = false; try { ok = CBZ.ragdollThrow && CBZ.ragdollThrow(a, { vx: dx / d * v, vy: 1.4 + v * 0.45, vz: dz / d * v }, { x: a.pos.x, y: a.pos.y + 0.8, z: a.pos.z }); } catch (e) {} if (ok) a.air = true; }
@@ -333,10 +367,16 @@
     }
     function stepWarden(a, dt) {
       a.t += dt; a.say = Math.max(0, a.say - dt); if (a.dead) return; if (a.air) { if (!a._ragActive) { a.air = false; } return; } const Q = a.siren, ch = a.char, flat = F.danger(a.pos.x, a.pos.z) > 0.1; a.flat = flat ? 1.2 : Math.max(0, a.flat - dt); ch.pronePose = a.flat > 0; if (a.flat > 0) { a.sp = 0; pose(a, dt); return; }
+      if (a.state === "wave" || a.state === "round" || (a.state === "crank" && Q.w < 0.3 && F.alarm)) for (const b of F.civs) if (b.foe && b.state === "wait" && !b.dead && D2(b.pos, a.pos.x, a.pos.z) < 180) { a.hold = b; a.state = "fetch"; go(a, b.pos.x, b.pos.z, 3.8); break; }
       if (a.state === "crank") { const turn = (F.alarm && F.alarmT < 24) || F.clear; Q.w += ((turn ? 8.4 : 0) - Q.w) * Math.min(1, dt * (turn ? 0.7 : 1.2)); Q.a += Q.w * dt; Q.crank.rotation.x = Q.a; a.sp = 0; const hx = Q.x, hz = Q.z; a.yaw = Math.atan2(hx - a.pos.x, hz - a.pos.z) + 0.3; const ok = pose(a, dt); if (ok) { const y = 1.08 + Math.cos(Q.a) * 0.22, f = Math.sin(Q.a) * 0.22; ch.body.rotation.x += 0.2 + Math.sin(Q.a) * 0.09 * Math.min(1, Q.w / 4); a.group.updateMatrixWorld(true); hand(a, "r", hx + 0.31, G.groundAt(hx, hz) + y, hz + f, 1); hand(a, "l", hx + 0.05, G.groundAt(hx, hz) + 1.3, hz, Q.w > 0.6 || turn ? 1 : 0); }
         if (F.alarm && !F.clear && F.alarmT > 24) { a.state = "round"; } }
       else if (a.state === "round") { if (walk(a, dt)) { const H = F.shelterNear(a.pos.x, a.pos.z); if (!H) { a.state = "crank"; } else if (D2(a.pos, H.mouth.x, H.mouth.z) > 4) { go(a, H.mouth.x + Math.sin(H.yaw) * 0.6 + Math.cos(H.yaw) * 1.5, H.mouth.z + Math.cos(H.yaw) * 0.6 - Math.sin(H.yaw) * 1.5, 3.2); } else { a.state = "wave"; a.H = H; } } pose(a, dt); }
       else if (a.state === "wave") { a.sp = 0; const c = F.civs.find(function (b) { return !b.dead && (b.state === "run" || b.state === "follow" || b.state === "limp") && D2(b.pos, a.pos.x, a.pos.z) < 45; }), tgt = c ? c.pos : G.me && D2(G.me.pos, a.pos.x, a.pos.z) < 26 ? G.me.pos : null; if (tgt) a.yaw += clamp(wrap(Math.atan2(tgt.x - a.pos.x, tgt.z - a.pos.z) - a.yaw), -dt * 3, dt * 3); a.wv = clamp((a.wv || 0) + (tgt ? dt * 2 : -dt * 2), 0, 1); const ok = pose(a, dt); if (ok && a.wv > 0.02) { const w = Math.sin(a.t * 5.2); local(a, 0.34, 1.5 + w * 0.2, 0.34 - w * 0.16, _w); hand(a, "r", _w.x, _w.y, _w.z, a.wv); } if (tgt && a.say <= 0) speak(a, ["This way! Inside!", "Down the steps!", "Move! Move!"][(rnd() * 3) | 0], { ear: 30 }); if (F.clear) { a.state = "round2"; go(a, Q.x + 0.42, Q.z - 0.52, 1.6); } }
+      else if (a.state === "fetch") { const Z = a.hold; if (Z.dead || Z.state !== "wait") a.state = "round"; else if (walk(a, dt) || D2(a.pos, Z.pos.x, Z.pos.z) < 2.2) { a.sp = 0; a.path = null; speak(a, "Hands on your head. Walk.", { force: true }); toShelter(Z, 1.5); if (Z.H) Z.state = "led"; a.state = "march"; } pose(a, dt); }
+      else if (a.state === "march") {      // a pace behind him with a hand on his shoulder
+        const Z = a.hold; if (Z.dead || Z.state !== "led") { a.state = "round"; a.path = null; pose(a, dt); return; } local(Z, 0.3, 0, -0.72, _w); const d = D2(a.pos, _w.x, _w.z); if (d > 0.25) heel(a, _w.x, _w.z, d > 2 ? 3 : 1.9); else a.path = null; walk(a, dt); if (d < 0.6) a.yaw += clamp(wrap(Z.yaw - a.yaw), -dt * 5, dt * 5);
+        if (pose(a, dt) && d < 0.7) { local(Z, 0.2, 1.42, -0.06, _w); hand(a, "r", _w.x, _w.y, _w.z, clamp(1.5 - d * 2, 0, 1)); } if (a.say <= 0 && rnd() < dt * 0.12) speak(a, "Keep walking.");
+      }
       else if (a.state === "round2") { if (walk(a, dt)) a.state = "crank"; pose(a, dt); }
     }
 
@@ -363,9 +403,9 @@
         if (E.v > 0 || E.cx !== E.x) { E.cx = E.x; micro.removeCollider(E.col); E.col = micro.addBoxCollider(E.x, 1.2, E.z, 2.2, 2.4, 6.2, { yaw: E.yaw }); } E.men.forEach(function (a, i) { if (a.dead || a.air) return; seat(E, a.slot, a.pos); a.pos.y += G.groundAt(E.x, E.z); a.yaw = E.yaw; a.sp = 0; if (pose(a, dt)) { const s = Math.sin(E.yaw), c = Math.cos(E.yaw), sx = a.slot === 2 ? -0.4 : (a.slot ? 0.86 : -0.86); for (const q of [["l", 0.3], ["r", -0.2]]) { const lz = a.slot === 2 ? -3.05 : -1.2 + q[1], lx = a.slot === 2 ? (q[0] === "l" ? 0.3 : -0.3) : sx; hand(a, q[0], E.x + lx * c + s * lz, a.pos.y + 1.35, E.z - lx * s + c * lz, 1); } } });
       } else {
         const f = E.target, alive = f && C.fires.indexOf(f) >= 0 && f.size > 0.12, A0 = men[0], A1 = men[1], A2 = men[2]; const sp = function (r, t) { const dx = E.x - f.x, dz = E.z - f.z, d = Math.hypot(dx, dz) || 1; return { x: f.x + dx / d * r - dz / d * t, z: f.z + dz / d * r + dx / d * t }; };
-        if (E.state === "run") { if (!alive || !A0) { pack(E); } else { const st = E.stand || (E.stand = sp(Math.min(15, Math.max(9, Math.hypot(E.x - f.x, E.z - f.z) - 4)), 0)); if (A0.state === "off") { A0.state = "hose"; A0.path = [st]; A0.want = 4.6; } const there = walk(A0, dt) || D2(A0.pos, st.x, st.z) < 0.7; if (A1) { if (A1.state === "off") A1.state = "hose"; local(A0, 0.1, 0, -1.5, _w); A1.path = [{ x: _w.x, z: _w.z }]; A1.want = 4.4; walk(A1, dt); } if (A2) { const s = Math.sin(E.yaw), c = Math.cos(E.yaw); A2.path = D2(A2.pos, E.x + 1.75 * c - s * 1.6, E.z - 1.75 * s - c * 1.6) > 0.5 ? [{ x: E.x + 1.75 * c - s * 1.6, z: E.z - 1.75 * s - c * 1.6 }] : null; A2.want = 2.4; if (!A2.path) A2.yaw = E.yaw - Math.PI / 2; walk(A2, dt); } if (there) { E.state = "spray"; E.wt = 0; if (A0) speak(A0, "Water on!"); } } }
+        if (E.state === "run") { if (!alive || !A0) { pack(E); } else { const st = E.stand || (E.stand = sp(Math.min(15, Math.max(9, Math.hypot(E.x - f.x, E.z - f.z) - 4)), 0)); if (A0.state === "off") { A0.state = "hose"; A0.path = [st]; A0.want = 4.6; } const there = walk(A0, dt) || D2(A0.pos, st.x, st.z) < 0.7; if (A1) { if (A1.state === "off") A1.state = "hose"; local(A0, 0.1, 0, -1.5, _w); heel(A1, _w.x, _w.z, 4.4); walk(A1, dt); } if (A2) { const s = Math.sin(E.yaw), c = Math.cos(E.yaw); A2.path = D2(A2.pos, E.x + 1.75 * c - s * 1.6, E.z - 1.75 * s - c * 1.6) > 0.5 ? [{ x: E.x + 1.75 * c - s * 1.6, z: E.z - 1.75 * s - c * 1.6 }] : null; A2.want = 2.4; if (!A2.path) A2.yaw = E.yaw - Math.PI / 2; walk(A2, dt); } if (there) { E.state = "spray"; E.wt = 0; if (A0) speak(A0, "Water on!"); } } }
         if (E.state === "spray") {
-          E.wt += dt; if (!A0) { pack(E); return; } A0.sp = 0; A0.yaw += clamp(wrap(Math.atan2(f ? f.x - A0.pos.x : 0, f ? f.z - A0.pos.z : 1) - A0.yaw), -dt * 2, dt * 2); if (A1) { local(A0, 0.12, 0, -0.95, _w); A1.path = D2(A1.pos, _w.x, _w.z) > 0.4 ? [{ x: _w.x, z: _w.z }] : null; A1.want = 1.5; walk(A1, dt); A1.yaw = A0.yaw; }
+          E.wt += dt; if (!A0) { pack(E); return; } A0.sp = 0; A0.yaw += clamp(wrap(Math.atan2(f ? f.x - A0.pos.x : 0, f ? f.z - A0.pos.z : 1) - A0.yaw), -dt * 2, dt * 2); if (A1) { local(A0, 0.12, 0, -0.95, _w); if (D2(A1.pos, _w.x, _w.z) > 0.4) heel(A1, _w.x, _w.z, 1.5); else A1.path = null; walk(A1, dt); A1.yaw = A0.yaw; }
           const has = C.water(); E.water += ((has && E.wt > 1.4 ? 1 : 0) - E.water) * Math.min(1, dt * 1.3);
           if (!has && E.wt > 1.6) { if (!E.dry) { E.dry = true; speak(A0, "Nothing! The main's dry!"); } if (E.wt < 3) fx.bit(E.noz.position.x, E.noz.position.y, E.noz.position.z, Math.sin(A0.yaw) * 2, 0.4, Math.cos(A0.yaw) * 2, { life: 0.8, s0: 0.1, s1: 0.4, color: 0xaebac2, a: 0.4, drag: 0.4, fall: 12 }); if (E.wt > 5) { E.noWater = true; pack(E); return; } }
           if (E.water > 0.4 && alive) { jet(E, A0, f, dt); C.hose(f, dt * E.water); } if (!alive) { if (!E.done) { E.done = 1; speak(A0, "That's got it."); } E.doneT = (E.doneT || 0) + dt; if (E.doneT > 2.2) pack(E); }
@@ -386,7 +426,7 @@
 
     // ============================================================ THE NIGHT
     F.spawn = function () {
-      shelters(); civs(); for (const g of C.guns) if (g.ok) gunCrew(g); warden(); engine(); cellar();
+      shelters(); civs(); for (const g of C.guns) if (g.ok) gunCrew(g); warden(); engine(); cellar(); airmen();
       // the ropes round the ones that have not gone off
       for (const d of C.duds) if (d.live) { const L = []; for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2, b = (i + 1) / 5 * Math.PI * 2, r = 4.2; L.push(K.cyl(0.03, 0.03, 1.0, Math.cos(a) * r, 0.5, Math.sin(a) * r, 0xb8b0a0, null, 6)); const mx = (Math.cos(a) + Math.cos(b)) * r / 2, mz = (Math.sin(a) + Math.sin(b)) * r / 2, l = 2 * r * Math.sin(Math.PI / 5); L.push(K.box(0.02, 0.02, l, mx, 0.86, mz, 0xd8d0bc, 0, -(a + b) / 2, 0), K.box(0.03, 0.2, 0.28, mx, 0.74, mz, 0xa3201a, 0, -(a + b) / 2, 0)); } d.rope = mesh(K.merge(L), null, d.x, G.groundAt(d.x, d.z), d.z); }
       // somebody was missed this morning
@@ -408,7 +448,7 @@
     };
     // (too far off for the solver: he still goes down like a man and not like a gate)
     function lie(a, dt) { if (a.fallT == null || a.fallT > 1) return; a.fallT += dt / 0.7; const k = Math.min(1, a.fallT * a.fallT); a.group.rotation.set(-k * Math.PI / 2, a.yaw, 0, "YXZ"); a.group.position.y = G.groundAt(a.pos.x, a.pos.z) + 0.12 * k; try { CBZ.animChar(a.char, 0, dt); } catch (e) {} }
-    F.allOut = function () { F.clear = true; F.alarm = false; for (const a of F.trapped) if (a.air0 > 60 && a.dig < 0.6) { a.dead = true; a.fallT = 2; a.group.visible = false; if (a.rec) a.rec.state = "dead"; } F.trapped = F.trapped.filter(function (a) { return !a.dead; }); for (const H of F.shelters) { if (H.shut) { H.shut = false; H.dig = 1; H.heap.visible = false; } H.inside.forEach(function (a, i) { if (a.lying) return; a.upd = false; a.char.kneelB = 0; a.hidden = false; a.group.visible = true; a.char.sitting = false; a.char.seatRef = null; const s = Math.sin(H.yaw), c = Math.cos(H.yaw), r = 2.4 + (i % 4) * 1.3, o = ((i * 7) % 5 - 2) * 1.1; a.pos.set(H.x + s * r + c * o, 0, H.z + c * r - s * o); a.pos.y = G.groundAt(a.pos.x, a.pos.z); a.group.rotation.set(0, H.yaw, 0); a.yaw = H.yaw; a.state = "out"; const L = a.rec && a.rec.home; if (L && L.door) go(a, L.door.x + L.door.nx * 4, L.door.z + L.door.nz * 4, 1.2); }); H.inside = H.inside.filter(function (a) { return a.lying; }); } for (const a of F.civs) if (!a.dead && (a.state === "cower" || a.state === "frozen" || a.state === "run")) { a.char.pose = null; a.state = "out"; } };
+    F.allOut = function () { F.clear = true; F.alarm = false; for (const a of F.trapped) if (a.air0 > 60 && a.dig < 0.6) { a.dead = true; a.fallT = 2; a.group.visible = false; if (a.rec) a.rec.state = "dead"; } F.trapped = F.trapped.filter(function (a) { return !a.dead; }); for (const H of F.shelters) { if (H.shut) { H.shut = false; H.dig = 1; H.heap.visible = false; } H.inside.forEach(function (a, i) { if (a.lying) return; a.upd = false; a.char.kneelB = 0; a.hidden = false; a.group.visible = true; a.char.sitting = false; a.char.seatRef = null; const s = Math.sin(H.yaw), c = Math.cos(H.yaw), r = 2.4 + (i % 4) * 1.3, o = ((i * 7) % 5 - 2) * 1.1; a.pos.set(H.x + s * r + c * o, 0, H.z + c * r - s * o); a.pos.y = G.groundAt(a.pos.x, a.pos.z); a.group.rotation.set(0, H.yaw, 0); a.yaw = H.yaw; a.state = "out"; const L = a.rec && a.rec.home; if (a.foe && F.warden) go(a, F.warden.siren.x + 2.2, F.warden.siren.z + 1.4, 1.2); else if (L && L.door) go(a, L.door.x + L.door.nx * 4, L.door.z + L.door.nz * 4, 1.2); }); H.inside = H.inside.filter(function (a) { return a.lying; }); } for (const a of F.civs) if (!a.dead && (a.state === "cower" || a.state === "frozen" || a.state === "run")) { a.char.pose = null; a.state = "out"; } };
     F.actors = function (out) { if (!G.ground) return out; for (const a of F.all) if (!a.dead && !a.hidden) out.push(a); return out; };
     return F;
   };

@@ -66,7 +66,7 @@
       const g = new THREE.Group(); CBZ.scene.add(g); const L = [], W = HOME.maxX - HOME.minX, D = HOME.maxZ - HOME.minZ, cx = (HOME.minX + HOME.maxX) / 2;
       const gr = new THREE.Mesh(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x20261a })); gr.position.set(cx, 0.04, HZ); gr.receiveShadow = true; g.add(gr);
       L.push(K.box(HX1 - HX0 + 80, 0.04, 46, cx, 0.07, HZ, 0x3a3c3f)); for (let x = HX0; x < HX1; x += 60) L.push(K.box(18, 0.02, 0.8, x, 0.1, HZ, 0x9a978c));
-      for (let i = 0; i < 3; i++) { const x = cx - 40 + i * 46, h = new THREE.CylinderGeometry(5, 5, 20, 14, 1, false, 0, Math.PI); h.rotateZ(Math.PI / 2); h.rotateY(Math.PI / 2); h.rotateX(0); const q = K.paint(h, 0x4b5148); q.translate(x, 0.05, HOME.minZ + 24); L.push(q); }
+      for (let i = 0; i < 3; i++) { const x = cx - 40 + i * 46, h = new THREE.CylinderGeometry(5, 5, 20, 14, 1, false, 0, Math.PI); h.rotateZ(Math.PI / 2); h.rotateY(Math.PI / 2); const q = K.paint(h, 0x4b5148); q.translate(x, 0.05, HOME.minZ + 24); L.push(q); }
       L.push(K.box(9, 7.5, 9, cx + 120, 3.75, HOME.minZ + 22, 0x7a7566), K.box(5.4, 3, 5.4, cx + 120, 9, HOME.minZ + 22, 0x5a6b70), K.box(6.2, 0.3, 6.2, cx + 120, 10.6, HOME.minZ + 22, 0x4b5148));
       const mm = new THREE.Mesh(K.merge(L), new THREE.MeshLambertMaterial({ vertexColors: true })); mm.receiveShadow = true; g.add(mm);
       const n = Math.floor((HX1 - HX0) / 70) + 1, F = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.5, 0), new THREE.MeshBasicMaterial({ color: 0xffb545, fog: false, toneMapped: false }), n * 2 + 8); F.frustumCulled = false; g.add(F);
@@ -99,7 +99,7 @@
       af.launch(5350, 470, 100, Math.PI / 2, 104);
       // a loaded heavy, not the jet the preset was cut for: flat out she does a hundred and thirty
       Object.assign(af.spec, { maxThrust: 5.4, dragK: 5.4 / (134 * 134), maxSpeed: 200 });
-      me = A.me = { team: "raid", up: true, me: true, af: af, plane: plane, pos: af.pos, vel: af.vel, hdg: Math.PI / 2, alt: 480, turn: 0, parts: PARTS.map(function (p) { return Object.assign({}, p, { hp0: p.hp, dead: false }); }), eng: [0, 1, 2, 3].map(function () { return { ok: true, rough: 0, fire: 0, trail: null }; }), rpm: [1, 1, 1, 1], lines: 1, hyd: true, wing: 0, lit: 0, litBy: 0, jolt: new THREE.Vector3(), jr: 0, view: "chase", stick: null, sticks: 3, tgt: null, passed: 0, gearWant: 0, legs: [0, 0], leg: [true, true], state: "in", hits: 0, near: 0, lift: 0, straight: 0, bleed: 0, stickT: 0, watch: 0, cruise: 112 };
+      me = A.me = { team: "raid", up: true, me: true, af: af, plane: plane, pos: af.pos, vel: af.vel, hdg: Math.PI / 2, alt: 480, turn: 0, parts: PARTS.map(function (p) { return Object.assign({}, p, { hp0: p.hp, dead: false }); }), eng: [0, 1, 2, 3].map(function () { return { ok: true, rough: 0, fire: 0, trail: null }; }), rpm: [1, 1, 1, 1], lines: 1, hyd: true, wing: 0, lit: 0, litBy: 0, jolt: new THREE.Vector3(), jr: 0, view: "chase", stick: null, sticks: 3, tgt: null, passed: 0, gearWant: 0, legs: [0, 0], leg: [true, true], state: "in", hits: 0, near: 0, lift: 0, straight: 0, bleed: 0, stickT: 0, watch: 0, asym: 0 };
       af.throttle = 0.7; me.thrust = af.spec.maxThrust; me.drag = af.spec.dragK;
       me.hit = hurt;
       G.targets.push(me); A.wing = SLOT.map(function (s, i) { const w = wingman(i); G.targets.push(w); return w; });
@@ -132,14 +132,15 @@
       say(crew.engineer.hurt ? "pilot" : "engineer", "Fire in number " + NUM[p.n] + "!", 5);
     }
     function trailOf(i) { const E = { x: K.ENGINES[i].x, y: K.ENGINES[i].y + 0.3, z: K.ENGINES[i].z + 2.4 }, v = new THREE.Vector3(); return function () { return me && plane.group.visible ? plane.at(E, v) : null; }; }
-    function wingFire(p) { me.wing = 0.01; me.wingN = p.n; const e = me.eng[p.n]; if (e.trail) e.trail.stop && e.trail.stop(); e.trail = fx.smokeTrail(trailOf(p.n), { life: 8, size: 2.4, fire: true }); say("engineer", "The wing's burning! Dive! Blow it out!", 6); }
+    function wingFire(p) { me.wing = 0.01; me.wingN = p.n; me.blow = 0; const e = me.eng[p.n]; if (e.trail) e.trail.stop && e.trail.stop(); e.trail = fx.smokeTrail(trailOf(p.n), { life: 8, size: 2.4, fire: true }); say("engineer", "The wing's burning! Dive! Blow it out!", 6); }
     function stepDamage(dt) {
       let live = 0; const sp = me.af.speed;
       for (let i = 0; i < 4; i++) {
         const e = me.eng[i], want = e.ok ? (e.rough ? 0.8 + 0.2 * Math.sin(A.t * 13 + i) * Math.sin(A.t * 3.7) : 1) : 0; me.rpm[i] += (want - me.rpm[i]) * Math.min(1, dt * (e.ok ? 3 : 0.5)); live += me.rpm[i]; plane.rpm[i] = me.rpm[i]; plane.feather[i] += ((e.ok ? 0 : 1) - plane.feather[i]) * dt * 0.7;
+        if (e.smokeT > 0 && (e.smokeT -= dt) <= 0 && !(me.wing > 0 && me.wingN === i)) e.trail.stop();      // (a dead one smokes a while; not if the wing behind it has caught since)
         if (e.fire > 0) {
           e.fire += dt; const quick = !(crew.engineer.hurt > 0) && !crew.engineer.gone;
-          if (e.fire > (quick ? 4.2 : 11) || (sp > 140 && e.fire > 1.5)) { e.fire = 0; if (e.trail) e.trail.stop(); e.trail = fx.smokeTrail(trailOf(i), { life: 4, size: 0.6, fire: false }); setTimeout(function () { if (e.trail) e.trail.stop(); }, 9000); say("engineer", "It's out. Feathered.", 4); }
+          if (e.fire > (quick ? 4.2 : 11) || (sp > 140 && e.fire > 1.5)) { e.fire = 0; if (e.trail) e.trail.stop(); e.trail = fx.smokeTrail(trailOf(i), { life: 4, size: 0.6, fire: false }); e.smokeT = 9; say("engineer", "It's out. Feathered.", 4); }
           else if (e.fire > 9 && me.wing <= 0) wingFire(me.parts[i]);
         }
       }
@@ -149,7 +150,7 @@
         else if (me.wing > 26 && !said.jump) { say("engineer", "She won't hold! Get out!", 7, "jump"); }
         else if (me.wing > 44) { doom(); return; }
       }
-      const yaw = (me.rpm[0] * 2 + me.rpm[1] - me.rpm[2] - me.rpm[3] * 2) / 3; me.asym += (yaw - me.asym) * dt || 0; if (!(me.asym === me.asym)) me.asym = 0;
+      const yaw = (me.rpm[0] * 2 + me.rpm[1] - me.rpm[2] - me.rpm[3] * 2) / 3; me.asym += (yaw - me.asym) * dt;
       me.live = live; if (live < 2.6 && plane.rack > 0 && me.state === "in" && me.up) say("engineer", "She can't carry it. Dump the load!", 5, "dump"); me.af.spec.maxThrust = me.thrust * (0.24 + 0.76 * live / 4); me.af.spec.dragK = me.drag * (1 + plane.doors * 0.35 + (me.legs[0] + me.legs[1]) * 0.5 + (4 - live) * 0.06);
       // a man who is hit does not have all night
       for (const k in crew) { const m = crew[k]; if (m.hurt > 0 && !m.dead && !m.gone) { m.bleed += dt * (m.dressed ? 0.25 : 1); if (m.bleed > 125) { m.dead = true; say(k === "engineer" ? "aimer" : "engineer", { engineer: "Dex is gone.", aimer: "Wim's gone.", top: "Cole's gone.", tail: "Bates is gone." }[k], 5); } } }
@@ -188,16 +189,16 @@
     function release() {
       if (me.stickT > 0 || plane.rack <= 0 || plane.doors < 0.9) return; me.stickT = 6 * 0.16; me.stickN = 6; me.dropAlong = me.along; me.dropAt = A.t; plane.thumb = 1; me.watch = 0.01; me.first = null;
     }
+    let rn = 0;
     function stepStick(dt) {
       if (!(me.stickN > 0)) { plane.thumb = Math.max(0, (plane.thumb || 0) - dt * 3); return; }
       me.stickT -= dt; const due = Math.ceil(Math.max(0, me.stickT) / 0.16);
       while (me.stickN > due) {
-        const i = plane.rack - 1; plane.rack--; me.stickN--; const row = (i / 3) | 0, col = i % 3; const n = RACKN(); const b = C.bomb({ pos: plane.at({ x: -0.46 + col * 0.46, y: -1.5, z: -2.75 + row * 0.98 }, _w), vel: me.vel, by: "you", dud: n % 7 === 4 }); if (b && !me.first) me.first = b; me.last = b;
+        const i = plane.rack - 1; plane.rack--; me.stickN--; const row = (i / 3) | 0, col = i % 3; const b = C.bomb({ pos: plane.at({ x: -0.46 + col * 0.46, y: -1.5, z: -2.75 + row * 0.98 }, _w), vel: me.vel, by: "you", dud: rn++ % 7 === 4 }); if (b && !me.first) me.first = b; me.last = b;
         me.lift += 1.5; S.clink(1); CBZ.micro.shake && CBZ.micro.shake(0.05);
       }
       if (me.stickN <= 0) { me.stickT = 0; me.sticks--; me.alt += 9; if (plane.rack <= 0) { say("aimer", "Bombs gone. Take us home.", 4); me.state = "out"; me.tgt = null; me.doorsWant = 0; } else say("aimer", "Bombs gone.", 3); }
     }
-    let rn = 0; function RACKN() { return rn++; }
     // what his bombs did, said by the man who can see it
     C.on(function (x, y, z, W, by, h) { if (!me || by !== "you" || A.over || !h || !h.L || h.sea) return; if (!said.houses && !C.works.some(function (w) { return Math.hypot(w.x - x, w.z - z) < 45; })) { if (say("tail", "Those were houses.", 2)) said.houses = 1; } });
     C.onWork(function (w) { if (me && !A.over && w.by === "you") say("tail", { power: "The lights are going out down there.", pump: "That's the waterworks gone.", fuel: "Look at it burn." }[w.id], 4); });
@@ -322,7 +323,6 @@
     let out = null;
     function bale() {
       if (out || me.ground || !me.up) return; S.bell(2); S.bell(4); me.up = false; me.state = "out"; out = { t: 0, left: ["tail", "top", "aimer", "engineer"].filter(function (k) { return !crew[k].dead; }), n: 0, saved: 0, phase: "crew" }; say("pilot", "Everybody out! Jump!", 8);
-      if (me.nurse) { /* the man with him clips his line on first */ }
     }
     function stepOut(dt) {
       out.t += dt; me.af.throttle = 0.4;
@@ -333,7 +333,7 @@
         }
       } else {
         const p = out.g.position, fall = out.phase === "fall"; out.pt = (out.pt || 0) + dt; out.sky.t += dt;
-        const gy = Math.max(G.SEA_Y, G.groundAt(p.x, p.z)), top = platform(p); if (fall && (p.y - top < 230 || out.pt > 5)) { if (p.y - top > 260) p.y -= 0; out.phase = "canopy"; out.ct = 0; out.sky.phase = "opening"; out.sky.opening = 0; canopy.visible = true; S.crack(2); S.thud(3); }
+        const gy = Math.max(G.SEA_Y, G.groundAt(p.x, p.z)), top = platform(p); if (fall && (p.y - top < 230 || out.pt > 5)) { out.phase = "canopy"; out.ct = 0; out.sky.phase = "opening"; out.sky.opening = 0; canopy.visible = true; S.crack(2); S.thud(3); }
         if (!fall) { out.ct += dt; const o = clamp(out.ct / 1.1, 0, 1); out.sky.opening = o; if (o >= 1) out.sky.phase = "canopy"; out.yaw -= ctl.move.x * dt * 0.9; const s = 5.5 + Math.max(0, ctl.move.y) * 3; const tx = C.wind.x * 0.5 + Math.sin(out.yaw) * s, tz = C.wind.z * 0.5 + Math.cos(out.yaw) * s; out.v.x += (tx - out.v.x) * dt * 1.4; out.v.z += (tz - out.v.z) * dt * 1.4; const fast = p.y - top > 150 ? -26 : -8.5; out.v.y += (fast - out.v.y) * Math.min(1, dt * 2.2); out.sky.flare = clamp(1 - (p.y - top) / 9, 0, 1); const e = 0.08 + 0.92 * o + Math.sin(clamp((out.ct - 0.7) / 0.8, 0, 1) * Math.PI) * 0.14; canopy.scale.set(e, 0.3 + 0.7 * o, e); canopy.position.set(p.x, p.y + 1.35, p.z); canopy.rotation.set(Math.sin(out.ct * 1.2) * 0.07, out.yaw, Math.cos(out.ct * 0.9) * 0.07); }
         else out.v.y += (-52 - out.v.y) * dt * 0.4;
         p.addScaledVector(out.v, dt); out.g.rotation.y = out.yaw; try { CBZ.animChar(out.ch, 0, dt); } catch (e) {}
@@ -405,7 +405,7 @@
     let promptNow = "";
     function ask(label, fn, key) { if (label === promptNow) return; promptNow = label; G.hud.prompt(label || null, fn, key); }
     A.begin = function () {
-      A.t = 0; mount(); S.start(); ctl.show(true); G.scene3.mood("dusk", "dusk", 1); G.nightK = 0.6; for (const l of C.lights) l.on = false; me.asym = 0;
+      A.t = 0; mount(); S.start(); ctl.show(true); G.scene3.mood("dusk", "dusk", 1); G.nightK = 0.6; for (const l of C.lights) l.on = false;
       say("aimer", "Coast ahead.", 1);
     };
     A.step = function (dt) {
