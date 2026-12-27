@@ -155,28 +155,76 @@
     return t0 < t1 ? t0 : 2;
   }
   function inside(q, m, x, z) { return Math.abs(x - q.x) < q.w / 2 + m && Math.abs(z - q.z) < q.d / 2 + m; }
-  C.cornerOf = function (x, z, tx, tz, out) {
-    out.x = tx; out.z = tz;
-    const L = (C.arena() && C.arena().fragile) || [];
-    let best = 2, B = null;
+  /* THE WAY ROUND. The corners of the houses, a stride out from the wall, and
+     which of them can see each other (worked out the first time somebody asks,
+     and again when a house has come down). A way is the shortest string of them;
+     in or out of a house it goes through that house's own front door. */
+  let NET = null;
+  const houses = () => (C.arena() && C.arena().fragile) || [];
+  function sees(ax, az, bx, bz) {
+    const L = houses(), x0 = Math.min(ax, bx) - 1, x1 = Math.max(ax, bx) + 1, z0 = Math.min(az, bz) - 1, z1 = Math.max(az, bz) + 1;
     for (let i = 0; i < L.length; i++) {
-      const q = L[i];
-      if (q.fallen || Math.abs(q.x - x) > 60 || Math.abs(q.z - z) > 60) continue;
-      if (inside(q, 0.7, tx, tz) || inside(q, 0.35, x, z)) continue;      // he is in it, or going into it
-      const t = cuts(q, 0.6, x, z, tx, tz);
-      if (t < best) { best = t; B = q; }
+      const q = L[i], hw = q.w / 2, hd = q.d / 2;
+      if (q.fallen || q.x + hw < x0 || q.x - hw > x1 || q.z + hd < z0 || q.z - hd > z1) continue;
+      if (inside(q, 0, ax, az) && inside(q, 0, bx, bz)) continue;                 // the same room, more or less
+      const m = inside(q, 0.6, ax, az) || inside(q, 0.6, bx, bz) ? 0.02 : 0.6;     // (somebody up against a wall is still outdoors)
+      if (cuts(q, m, ax, az, bx, bz) < 2) return false;
     }
-    if (!B) return out;
-    let bd = 1e9;
-    for (let k = 0; k < 4; k++) {
-      const cx = B.x + (k & 1 ? 1 : -1) * (B.w / 2 + 1.1), cz = B.z + (k & 2 ? 1 : -1) * (B.d / 2 + 1.1);
-      if (cuts(B, 0.35, x, z, cx, cz) < 2) continue;                       // the far corner: not in one line
-      const d0 = Math.hypot(cx - x, cz - z);
-      if (d0 < 0.9) continue;
-      const d = d0 + Math.hypot(tx - cx, tz - cz);
-      if (d < bd) { bd = d; out.x = cx; out.z = cz; }
+    return true;
+  }
+  C.sees = sees;
+  function net() {
+    const A = C.arena(), L = houses(); let down = 0; for (let i = 0; i < L.length; i++) if (L[i].fallen) down++;
+    if (NET && NET.A === A && NET.down === down && NET.n === L.length) return NET;
+    const P = [], floor = (A.oceanY == null ? -0.8 : A.oceanY) + 0.7;
+    for (const q of L) {
+      if (q.fallen) continue;
+      for (let k = 0; k < 4; k++) {
+        const x = q.x + (k & 1 ? 1 : -1) * (q.w / 2 + 1.05), z = q.z + (k & 2 ? 1 : -1) * (q.d / 2 + 1.05);
+        if (C.inHouse(x, z, 0.6) || C.ground(x, z) < floor) continue;
+        P.push({ x, z, to: null, g: 0, f: 0, st: 0, from: null });
+      }
     }
-    return out;
+    return (NET = { A, P, down, n: L.length });
+  }
+  let warm = 0;                                                      // (a few corners a frame while nobody is asking)
+  function links(p) {
+    if (p.to) return p.to;
+    p.to = [];
+    for (const q of NET.P) if (q !== p) { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < 95 && sees(p.x, p.z, q.x, q.z)) p.to.push(q, d); }
+    return p.to;
+  }
+  // out of (or into) a house: just inside its front door, and a stride outside it
+  function door(q, out) {
+    const y = q.rotY || 0, d = (q.ld || q.d) / 2, cx = q.ox != null ? q.ox : q.x, cz = q.oz != null ? q.oz : q.z, s = Math.sin(y), c = Math.cos(y);
+    const a = { x: cx - s * (d - 0.9), z: cz - c * (d - 0.9) }, b = { x: cx - s * (d + 1.1), z: cz - c * (d + 1.1) };
+    return out ? [a, b] : [b, a];
+  }
+  C.route = function (x, z, tx, tz) {
+    const end = { x: tx, z: tz }, h0 = C.inHouse(x, z, -0.05), h1 = C.inHouse(tx, tz, -0.05);
+    if (h0 && h0 === h1) return [end];
+    const head = h0 ? door(h0, true) : [], tail = h1 ? door(h1, false) : []; tail.push(end);
+    const a = h0 ? head[1] : { x, z }, b = tail[0];
+    if (sees(a.x, a.z, b.x, b.z)) return head.concat(tail);
+    const P = net().P, open = [], H = (p) => Math.hypot(p.x - b.x, p.z - b.z);
+    for (const p of P) {
+      p.st = 0; p.from = null;
+      if (sees(a.x, a.z, p.x, p.z)) { p.g = Math.hypot(p.x - a.x, p.z - a.z); p.f = p.g + H(p); p.st = 1; open.push(p); }
+    }
+    let last = null, best = 1e9;
+    while (open.length) {
+      let k = 0; for (let i = 1; i < open.length; i++) if (open[i].f < open[k].f) k = i;
+      const p = open[k]; open[k] = open[open.length - 1]; open.pop(); p.st = 2;
+      if (p.f >= best) break;
+      if (sees(p.x, p.z, b.x, b.z)) { if (p.f < best) { best = p.f; last = p; } continue; }
+      const L = links(p);
+      for (let i = 0; i < L.length; i += 2) {
+        const q = L[i], g2 = p.g + L[i + 1]; if (q.st && g2 >= q.g - 1e-6) continue;
+        q.g = g2; q.f = g2 + H(q); q.from = p; if (q.st !== 1) { q.st = 1; open.push(q); }
+      }
+    }
+    const mid = []; for (let p = last; p; p = p.from) mid.unshift({ x: p.x, z: p.z });
+    return head.concat(mid, tail);
   };
   // is there a house between these two points (one of them may stand against `skip`) / is this point in one
   C.blocked = function (ax, az, bx, bz, skip) {
@@ -189,9 +237,10 @@
     for (let i = 0; i < L.length; i++) if (!L[i].fallen && inside(L[i], m || 0, x, z)) return L[i];
     return null;
   };
-  const _w = { x: 0, z: 0 };
   function errands(dt) {
     const L = CBZ.bots;
+    let asks = 2;                                                    // (ways worked out in one frame, everybody together)
+    { const N = net(); if (N !== errands.N) { errands.N = N; warm = 0; } for (let k = 0; k < 2 && warm < N.P.length; k++) links(N.P[warm++]); }
     for (let i = 0; i < L.length; i++) {
       const b = L[i], E = b._errand;
       if (!E) continue;
@@ -204,7 +253,7 @@
       // held on something that is not a house (a parked car, a fence): a step round it
       if (far > 1.6 && Math.hypot(b.pos.x - E.sx, b.pos.z - E.sz) < 0.16) {
         if (++E.st >= 3) {
-          E.st = 0; E.side = E.side > 0 ? -1 : 1;
+          E.st = 0; E.side = E.side > 0 ? -1 : 1; E.R = null;
           const dx = (E.wx - b.pos.x), dz = (E.wz - b.pos.z), m = Math.hypot(dx, dz) || 1;
           E.wx = b.pos.x - dz / m * 2.6 * E.side + dx / m * 0.6; E.wz = b.pos.z + dx / m * 2.6 * E.side + dz / m * 0.6;
           E.dodge = 1.0; E.sx = b.pos.x; E.sz = b.pos.z;
@@ -212,8 +261,13 @@
         }
       } else E.st = 0;
       E.sx = b.pos.x; E.sz = b.pos.z;
-      C.cornerOf(b.pos.x, b.pos.z, E.x, E.z, _w);
-      E.wx = _w.x; E.wz = _w.z;
+      if (!E.R || Math.hypot(E.rx - E.x, E.rz - E.z) > 2) {
+        if (asks-- <= 0) { E.ck = 0.02; continue; }
+        E.R = C.route(b.pos.x, b.pos.z, E.x, E.z); E.i = 0; E.rx = E.x; E.rz = E.z;
+      }
+      const R = E.R;
+      while (E.i < R.length - 1 && (Math.hypot(R[E.i].x - b.pos.x, R[E.i].z - b.pos.z) < 0.7 || sees(b.pos.x, b.pos.z, R[E.i + 1].x, R[E.i + 1].z))) E.i++;
+      if (E.i >= R.length - 1) { E.wx = E.x; E.wz = E.z; } else { E.wx = R[E.i].x; E.wz = R[E.i].z; }
     }
   }
 
@@ -424,16 +478,36 @@
     }
     return best;
   }
-  function people(T, off) {
+  // who is in front of her: metres to him. Whoever can walk gets out of the road, to the side he is nearer
+  function people(T) {
     let best = 99;
-    const h = T.car.group.rotation.y, fx = Math.sin(h), fz = Math.cos(h), me = T.car.pos, L = CBZ.bots;
-    const one = (p) => {
-      const dx = p.x - me.x, dz = p.z - me.z, f = dx * fx + dz * fz, l = Math.abs(dx * fz - dz * fx);
-      if (f > T.hl - 0.4 && f < T.hl + 14 && l < T.hw + 0.55) best = Math.min(best, f - T.hl);
-    };
-    for (let i = 0; i < L.length; i++) if (!L[i].dead && !L[i]._ride) one(L[i].pos);
-    if (CBZ.player && !CBZ.player.dead) one(CBZ.player.pos);
+    const h = T.car.group.rotation.y, fx = Math.sin(h), fz = Math.cos(h), rx = -fz, rz = fx, me = T.car.pos, L = CBZ.bots;
+    for (let i = -1; i < L.length; i++) {
+      const b = i < 0 ? CBZ.player : L[i]; if (!b || b.dead || b._ride) continue;
+      const dx = b.pos.x - me.x, dz = b.pos.z - me.z, f = dx * fx + dz * fz; if (f < T.hl - 0.4 || f > T.hl + 20) continue;
+      const l = dx * rx + dz * rz, w = Math.abs(l); if (w > T.hw + 1.2) continue;
+      if (w < T.hw + 0.55 && f < T.hl + 14) best = Math.min(best, f - T.hl);
+      if (i < 0 || T.v < 0.1 && f - T.hl > 6 || !C.idle(b)) continue;
+      const sd = l < 0 ? -1 : 1, x = b.pos.x + rx * sd * (5.4 - w), z = b.pos.z + rz * sd * (5.4 - w);
+      if (C.wet(x, z) > 0.4 || !C.claim(b, "aside")) continue;
+      b._asideT = 3.5; C.go(b, x, z, { speed: 3.8, face: Math.atan2(-rx * sd, -rz * sd) });
+    }
     return best;
+  }
+  // what is in the lane to her side of that offset and is not going to walk: a body, somebody being seen to
+  function bodies(T, off, reach) {
+    let best = 99;
+    const q = CBZ.roadGraph.pathAt(T.P, Math.min(T.P.len, T.s + reach * 0.5)), rx = -Math.cos(q.h), rz = Math.sin(q.h), fx = Math.sin(q.h), fz = Math.cos(q.h), me = T.car.pos, L = CBZ.bots;
+    for (let i = -1; i < L.length; i++) {
+      const b = i < 0 ? CBZ.player : L[i]; if (!b || b._ride || (i >= 0 && !b.dead && !b._inj && C.up(b))) continue;
+      const dx = b.pos.x - me.x, dz = b.pos.z - me.z, f = dx * fx + dz * fz; if (f < T.hl - 0.4 || f > reach + T.hl) continue;
+      if (Math.abs((b.pos.x - q.x + rx * off) * rx + (b.pos.z - q.z + rz * off) * rz) < T.hw + 0.8) best = Math.min(best, f - T.hl);
+    }
+    return best;
+  }
+  function asides(dt) {
+    const L = CBZ.bots;
+    for (let i = 0; i < L.length; i++) { const b = L[i]; if (b._svc === "aside" && ((b._asideT -= dt) <= 0 || !b._errand || !C.up(b))) C.free(b); }
   }
   function truckTick(T, dt) {
     const K = CBZ.emergencyKit, car = T.car;
@@ -451,8 +525,9 @@
     if (T.look <= 0) {
       T.look = 0.2;
       const reach = 9 + T.v * 1.1;
-      let pick = 0, room = ahead(T, 0, reach);
-      if (room < 90) for (const o of [1.1, 2.2, 3.4, 4.6]) { const r2 = ahead(T, o, reach); if (r2 > room + 0.5) { room = r2; pick = o; if (r2 > 90) break; } }
+      const see = (o) => Math.min(ahead(T, o, reach), bodies(T, o, reach));
+      let pick = 0, room = see(0);
+      if (room < 90) for (const o of [1.1, 2.2, 3.4, 4.6]) { const r2 = see(o); if (r2 > room + 0.5) { room = r2; pick = o; if (r2 > 90) break; } }
       T.wantOff = pick; T.room = room;
     }
     T.off += clamp(T.wantOff - T.off, -1.9 * dt, 1.9 * dt) * Math.min(1, T.v / 3 + 0.15);
@@ -460,7 +535,8 @@
     if (T.caps && RG.capAt) cap = Math.min(cap, RG.capAt(T.P, T.s, T.caps) || cap);
     cap = Math.min(cap, Math.sqrt(2 * 4.2 * Math.max(0, T.P.len - T.s)) + 0.15);
     if (T.room < 90) cap = Math.min(cap, Math.sqrt(2 * 5 * Math.max(0, T.room)));
-    const ppl = people(T, T.off);
+    const ppl = people(T);
+    if (ppl < 9 && T.v < 1.2 && (T.honk = (T.honk || 0) - dt) <= 0) { T.honk = 1.6; if (CBZ.sfxAt) CBZ.sfxAt("horn", car.pos.x, car.pos.z, { volume: 0.9, pitch: T.model === "firetruck" ? 0.7 : 0.95 }); }
     if (ppl < 90) cap = Math.min(cap, Math.sqrt(2 * 6 * Math.max(0, ppl - 0.8)));
     T.v += clamp(cap - T.v, -7.5 * dt, 3.4 * dt);
     if (T.v < 0.05 && cap < 0.1) T.v = 0;
@@ -627,6 +703,7 @@
   });
   CBZ.onUpdate(23.6, function (dt) {
     if (!C.on()) return;
+    asides(dt);
     for (let i = trucks.length - 1; i >= 0; i--) truckTick(trucks[i], dt);
     for (let i = climbs.length - 1; i >= 0; i--) if (climbTick(climbs[i], dt)) climbs.splice(i, 1);
     riders(dt);
