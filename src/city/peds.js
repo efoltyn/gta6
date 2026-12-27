@@ -4367,9 +4367,20 @@
         return !!a.dead;
       },
       crawlTo: crawlTo,
+      // an officer who was shot down and wrapped lies where he was put while the
+      // others are still at it round him; then he gets up, and he is off duty
+      rise: function (a) {
+        const V = CBZ.vitals, bad = a.kind === "cop" && V.wasDown(a), L = CBZ.cityCops;
+        if (!bad || bad.kind !== "bullet" || !L) return false;
+        for (let i = 0; i < L.length; i++) {
+          const o = L[i]; if (o === a || o.dead || o.ko > 0 || !o.armed || !(o.npcTarget || o.curTarget) || Math.hypot(o.pos.x - a.pos.x, o.pos.z - a.pos.z) > 35) continue;
+          V.of(a).riseT = 3; a.ko = Math.max(a.ko || 0, 4.5); return true;
+        }
+        a.giveUp = true; return false;
+      },
       safe: function (p) {
         // (somebody is at his side already: he leaves the wrapping to them)
-        if (p._aidBy && !p._aidBy.dead && p._aidBy._aidTo === p && Math.hypot(p._aidBy.pos.x - p.pos.x, p._aidBy.pos.z - p.pos.z) < 5) return false;
+        if (helped(p) && Math.hypot(p._aidBy.pos.x - p.pos.x, p._aidBy.pos.z - p.pos.z) < 5) return false;
         if (p.alarmed > 3 || p.restraint || p.surrender) return false;
         if (p.kind === "cop") return !(p.curTarget || p.npcTarget || p.rage);   // an officer on a suspect finishes that first
         const V = CBZ.vitals, st = V ? V.state(p) : "ok";
@@ -4394,26 +4405,54 @@
     const s = leanSpot(ped); return s && !(gun && (s.x - x) * (gun.x - x) + (s.z - z) * (gun.z - z) > 0) ? { x: s.x, z: s.z } : null;
   }
   /* OUT OF THE ROAD FIRST. Whoever comes to a man who lies bleeding in the open
-     takes him by the collar and drags him to the nearest wall (CBZ.verbs' drag,
-     the one you use), and kneels to the wound there. Once for each time he is
-     down; a hand on him already, or no wall near, and he is helped where he lies. */
+     takes him by the collar and drags him to the nearest wall, or to `spot`
+     ({ x, z, via: a corner to go round first, v: how fast }), and kneels to the
+     wound there (CBZ.verbs' drag, the one you use). Once for each time he is
+     down; a hand on him already, or nowhere to go, and he is helped where he lies. */
   const HAULS = [], KNEEL = [];
+  function helped(pt) { const h = pt._aidBy; return !!(h && !h.dead && !(h.ko > 0) && h._aidTo === pt); }
   // down on one knee beside him, both hands at the wound, until it is wrapped or something drives him off
   function kneelBy(ped, pt) {
     const ch = ped.char, MV = CBZ.moves; if (!ch || !MV || !MV.kneel) return;
     if (KNEEL.indexOf(ped) < 0) { KNEEL.push(ped); ped._kneelTo = pt; }
     if (!(ch.kneelB > 0)) { try { MV.kneel(ped, { look: { x: pt.pos.x, z: pt.pos.z } }); } catch (e) {} } else if (ch.kneelB > 0.9 && !ch.pose) ch.pose = "tend";
   }
-  function startHaul(ped, pt) {
+  function startHaul(ped, pt, spot) {
     const V = CBZ.verbs, now = CBZ.now || 0; if (!V || !V.drag || !V.walk || now < (pt._hauledAt || -1e9) + 60000 || pt.restraint || V.held(pt)) return false;
     pt._hauledAt = now;
-    const s = leanSpot(pt); if (!s || Math.hypot(s.x - pt.pos.x, s.z - pt.pos.z) < 1.5) return false;
+    const s = spot || leanSpot(pt); if (!s || Math.hypot(s.x - pt.pos.x, s.z - pt.pos.z) < 1.5) return false;
     let S = null; try { S = V.drag(ped, pt, { far: true }); } catch (e) { S = null; }
     if (!S) return false;
     ped.controlled = true; ped.path = null; ped.moveOrder = null; ped.finalGoal = null;
-    HAULS.push({ S, ped, pt, x: s.x, z: s.z, t: 0, d: 1e9, stuck: 0 });
+    HAULS.push({ S, ped, pt, x: s.x, z: s.z, via: s.via || null, v: s.v || 0.95, t: 0, d: 1e9, stuck: 0 });
     return true;
   }
+  /* AT A HURT MAN'S SIDE, asked again and again by whoever was sent to him:
+     "go" = he is not there yet, "busy" = his hands are on him, "" = it is over
+     (wrapped, dead, or he has something else to do). where(ped, pt) = the place
+     to pull him to, null = he lies well where he is. */
+  function tend(ped, pt, where) {
+    const V = CBZ.vitals;
+    if (ped.controlled && HAULS.some(function (H) { return H.ped === ped; })) return "busy";
+    let r = "";
+    if (V && !pt.dead && pt._aidBy === ped && pt._vt && V.bleedRate(pt) > 0.0006 && !ped.restraint && !ped.inCar && !ped.controlled && V.state(ped) === "ok") {
+      if (Math.hypot(pt.pos.x - ped.pos.x, pt.pos.z - ped.pos.z) >= 1.2) r = "go";
+      else if (V.bandaging(ped) >= 0) { kneelBy(ped, pt); r = "busy"; }
+      else {
+        const s = where ? where(ped, pt) : undefined;
+        if ((s !== null && startHaul(ped, pt, s)) || V.bandage(ped, pt, { roll: !!ped.medic || ped.kind === "cop" })) r = "busy";
+      }
+    }
+    if (!r) letBe(ped);
+    return r;
+  }
+  function letBe(ped) {
+    const pt = ped._aidTo, V = CBZ.vitals;
+    if (V && V.bandaging(ped) >= 0) V.cancelBandage(ped);
+    if (pt && pt._aidBy === ped) pt._aidBy = null;
+    ped._aidTo = null;
+  }
+  CBZ.cityAid = { tend: tend, helped: helped };
   /* DEAF FROM A BLAST (crashfx.js blastLiving). On his feet again he has both
      hands on his ears and his head down, whichever way he is running; now and
      then he shouts that he cannot hear. A gun in the hand is not let go of. */
@@ -4445,10 +4484,11 @@
       const able = !p.dead && !(p.ko > 0) && !p.rage && (p.alarmed || 0) <= 4 && !H.pt.dead && CBZ.vitals && CBZ.vitals.state(p) === "ok";
       let there = false;
       if (able && !S.done && S.phase !== "approach") {
-        const d = Math.hypot(H.x - p.pos.x, H.z - p.pos.z); there = d < 0.45;
-        if (d < H.d - 0.02) { H.d = d; H.stuck = 0; } else H.stuck += dt;
-        if (!there) { try { V.walk(S, S, H.x, H.z, 0.95, dt); } catch (e) { H.stuck = 9; } }
-        p.target.set(p.pos.x, 0, p.pos.z);
+        const to = H.via || H, d = Math.hypot(to.x - p.pos.x, to.z - p.pos.z); there = d < 0.45;
+        if (there && H.via) { H.via = null; H.d = 1e9; there = false; }
+        else if (d < H.d - 0.02) { H.d = d; H.stuck = 0; } else H.stuck += dt;
+        if (!there) { try { V.walk(S, S, to.x, to.z, H.v, dt); } catch (e) { H.stuck = 9; } }
+        if (p.target) p.target.set(p.pos.x, 0, p.pos.z);
       }
       if (able && !S.done && !there && H.stuck < 2.5 && H.t < 20 && !(S.phase === "approach" && H.t > 5)) continue;
       if (!S.done) { try { V.release(S); } catch (e) {} }
@@ -4469,7 +4509,7 @@
     const H = CBZ.cityHospital, V = CBZ.vitals, now = CBZ.now || 0, P = CBZ.player;
     if (!H || !H.admit || now < (p._hospAsk || 0) || !(CBZ.leave && CBZ.leave.unseen)) return false;
     p._hospAsk = now + 2000;
-    if (p.vendor || p.staffPost || p.child || V.bleedRate(p) >= 0.004 || R.band || (p._aidBy && p._aidBy._aidTo === p)) return false;
+    if (p.vendor || p.staffPost || p.child || V.bleedRate(p) >= 0.004 || R.band || helped(p)) return false;
     if (CBZ.verbs && CBZ.verbs.held && CBZ.verbs.held(p) || !mayLeave(p) || !CBZ.leave.unseen(p.pos, { minDistance: 22 })) return false;
     const b = R.bad, by = b.by; let took = false;
     try { took = H.admit(p, { byPlayer: isPlayerish(by), by: by, cause: b.kind === "bullet" ? "shot" : b.kind === "blast" ? "explosion" : b.kind === "stab" || b.kind === "slash" ? "stabbed" : b.kind, zone: b.zone, at: { x: p.pos.x, y: p.pos.y || 0, z: p.pos.z } }) === true; } catch (e) { took = false; }
@@ -4489,7 +4529,7 @@
       if (R.bad && toHospital(pt, R)) { V.reset(pt); continue; }
       if (!(R.critical || R.collapsed)) continue;
       if (!(V.bleedRate(pt) > 0.0006)) continue;
-      if (pt._aidBy && !pt._aidBy.dead && pt._aidBy._aidTo === pt) continue;
+      if (helped(pt)) continue;
       // (a blast empties the street round him: they come back for him from further off, sooner)
       const boom = !!(R.bad && R.bad.kind === "blast"); let best = null, bd = boom ? 48 * 48 : 16 * 16;
       for (let j = 0; j < peds.length; j++) {
@@ -5164,6 +5204,15 @@
     if (a.gang || b.gang) return !!a.gang && a.gang === b.gang;
     if (a.faction && a.faction === b.faction) return true;
     return stateMan(a) && (stateMan(b) || !!b._presGuest);
+  }
+  // his mark is on the floor: the nearest of that side who is up and in the fight (an officer always is)
+  function nextMark(ped, down) {
+    const cop = down.kind === "cop", L = cop ? CBZ.cityCops : CBZ.cityPeds; let best = null, bd = 34 * 34;
+    for (let i = 0; L && i < L.length; i++) {
+      const o = L[i]; if (!o || o === down || o === ped || o.dead || o.ko > 0 || o.inCar || !o.pos || !(cop || (o.armed && o.rage && sameSide(down, o)))) continue;
+      const dx = o.pos.x - ped.pos.x, dz = o.pos.z - ped.pos.z, dd = dx * dx + dz * dz; if (dd < bd) { bd = dd; best = o; }
+    }
+    return best;
   }
   /* NO GUN FOR A FIST. An officer hit by somebody in a crowd answers in the same
      frame, with what is in his hand (struck(), then this tick), before his own
@@ -7135,6 +7184,7 @@
 
     // ---- if currently raging at someone, keep engaging until they're gone ----
     if (ped.rage) {
+      if (ped.armed && !ped.rage.isPlayer && !ped._order && CBZ.vitals && CBZ.vitals.cuffable(ped.rage)) ped.rage = nextMark(ped, ped.rage) || ped.rage;
       if (ped.rage.dead || (ped.rage.isPlayer && P.dead)) { ped.rage = null; }
       // NOBODY WITHOUT A GUN WALKS AT A GUN (city/brain_city.js gunGate ->
       // CBZ.brain.threat): whatever set him raging, the brain decides whether
@@ -7348,29 +7398,18 @@
     //      Assigned by the aid scan below; everything urgent above already
     //      returned, so a man only goes to help once his own street is quiet.
     if (ped._aidTo) {
-      const pt = ped._aidTo, V = CBZ.vitals;
-      if (!V || pt.dead || !pt._vt || !(V.bleedRate(pt) > 0.0006) || ped.rage || ped.restraint || ped.inCar || ped.controlled ||
-          ped.state === "flee" || ped.state === "fight" || V.state(ped) !== "ok") {
-        if (V && V.bandaging(ped) >= 0) V.cancelBandage(ped);
-        if (pt._aidBy === ped) pt._aidBy = null;
-        ped._aidTo = null;
-      } else {
-        const d = Math.hypot(pt.pos.x - ped.pos.x, pt.pos.z - ped.pos.z);
-        if (d < 1.2) {
-          ped.path = null; ped.finalGoal = null; ped.speed = 0; ped.state = "idle"; ped.pause = Math.max(ped.pause, 0.6);
-          if (V.bandaging(ped) >= 0) { kneelBy(ped, pt); return; }
-          faceTo(ped, pt.pos.x, pt.pos.z, 0.6);
-          if (V.bandaging(ped) < 0 && startHaul(ped, pt)) return;            // not here, in the open
-          if (V.bandaging(ped) < 0 && !V.bandage(ped, pt, { roll: !!ped.medic })) {
-            if (pt._aidBy === ped) pt._aidBy = null;
-            ped._aidTo = null;
-          }
-          return;
-        }
+      const pt = ped._aidTo, r = ped.rage || ped.state === "flee" || ped.state === "fight" ? "" : tend(ped, pt);
+      if (r === "go") {
         ped.path = null; ped.finalGoal = { x: pt.pos.x, z: pt.pos.z };
         ped.target.set(pt.pos.x, 0, pt.pos.z); ped.state = "walk"; ped.pause = 0;
         return;
       }
+      if (r) {
+        ped.path = null; ped.finalGoal = null; ped.speed = 0; ped.state = "idle"; ped.pause = Math.max(ped.pause, 0.6);
+        if (!ped.controlled) faceTo(ped, pt.pos.x, pt.pos.z, 0.6);
+        return;
+      }
+      letBe(ped);
     }
 
     // ---- tweakers: cheap but visible behavioral variety ----
