@@ -226,7 +226,7 @@
     q.here = g; CBZ.guardStand(g, dt); CBZ.guardFaceTo(g, p.x + fx * 4, p.z + fz * 4, 0.0005, dt); return true;
   }
   function next(t, ph) {
-    if (t.you) { t.did[t.ph] = true; if (t.ph === "feel") t.did.pillow = t.did.blanket = t.did.lift = true; ph = null; t.s = null; t.loose = false; }
+    if (t.you) { if (t.undone) t.undone = false; else t.did[t.ph] = true; if (t.ph === "feel") t.did.pillow = t.did.blanket = t.did.lift = true; ph = null; t.s = null; t.loose = false; }
     t.ph = ph; t.pt = 0; t.k = 0; t.q = null;
   }
   // (what is still to be gone through after each place)
@@ -307,7 +307,7 @@
         if (t.k === 2) { const up = smooth((u - 0.35) / 0.5), thr = smooth((u - 1.55) / 0.22); S1.pillow.position.set(b.x + rs * (0.20 * up + 0.30 * thr), b.top + 0.06 + 0.40 * up + 0.05 * thr, b.z - 1.0 + 0.45 * thr); S1.pillow.rotation.set(0, 0, -rs * 0.45 * up); }
         if (u > 1.77) { t.k = 3; t.fall = [{ o: S1.pillow, vx: rs * 1.5, vy: 0.7, vz: 1.7, rest: 0.08, rz: -rs * 2.2 }]; }
       }
-      if (u > 1.2 && !t.felt) { t.felt = true; look(t, "pillow", b.x + rs * 0.10, b.top + 0.02, b.z - 0.92); }                  // (it drops out of the slip)
+      if (u > 1.2) slip(t);
       if (u > 2.05) { B.stop(g, "hands"); next(t, t.got ? "bag" : "blanket"); }
     } else if (t.ph === "blanket") {                              // both hands in it, and off
       if (!spot(t, g, dt, 0.86, b.z + 0.15)) return true;
@@ -381,6 +381,8 @@
     } else return false;
     return true;
   }
+  // what he had in the pillow drops out of the slip, where the pillow was
+  function slip(t) { const b = t.bed; if (!t.felt) { t.felt = true; look(t, "pillow", b.x + t.rs * 0.10, b.top + 0.02, b.z - 0.92); } }
   // everything on the shelf, along it and off the end
   function sweep(t, g, dt, b) {
     const c = t.c, s = c.shelf, B = OB(), n = c.dz !== 0, ax = n ? 1 : 0, az = n ? 0 : 1, half = 0.33;
@@ -419,6 +421,8 @@
   }
   // is there anything in it: what other files hid there, and what the man keeps there. It lies at x, y, z
   function look(t, place, x, y, z) {
+    // (let fall on it before you had it: it is still under there)
+    if (t.under && place === "bed") { t.got = t.under; t.under = null; t.lies = { x: x, y: y, z: z }; t.was = place; lie(t); return; }
     let got = []; t.his = null;
     for (const h of hooks) { try { const r = h(t.c, t.a, place); if (r && r.length) got = got.concat(r); } catch (e) {} }
     // (an easy officer pats and lets it lie as often as not)
@@ -600,8 +604,12 @@
   function stopWork(t) {
     const B = OB(), S = SET; t.push = 0;
     if (t.ph === "shelf") return;                                 // (the arm is already along it)
-    if (t.ph === "lift") { if (t.th > 0) { t.holding = false; t.loose = true; t.k = Math.max(t.k, 3); t.pt = Math.max(t.pt, 3.56); return; } }
-    else if (t.ph === "pillow" && t.k === 2) { t.did.pillow = true; t.fall = [{ o: S.pillow, vx: t.rs * 0.9, vy: 0, vz: 0.4, rest: 0.08, rz: -t.rs * 1.6 }]; }
+    if (t.ph === "lift") {
+      if (t.th > 0) {
+        if (t.k < 2 || t.got) t.undone = true; if (t.got) { t.under = t.got; t.got = null; unlie(t); }
+        t.holding = false; t.loose = true; t.k = 3; t.pt = Math.max(t.pt, 3.56); return;
+      }
+    } else if (t.ph === "pillow" && t.k === 2) { slip(t); t.did.pillow = true; t.fall = [{ o: S.pillow, vx: t.rs * 0.9, vy: 0, vz: 0.4, rest: 0.08, rz: -t.rs * 1.6 }]; }
     else if (t.ph === "blanket" && t.k === 2) { t.did.blanket = true; heap(t); }
     B.stop(CBZ.player, "hands"); t.ph = null; t.k = 0; t.q = null; t.s = null;
   }
@@ -622,7 +630,7 @@
   }
   // done with it, or taken off it: what you left lying he has back
   function leave(t) {
-    const B = OB(); if (B) B.stop(CBZ.player, "hands"); unlie(t);
+    const B = OB(); if (B) B.stop(CBZ.player, "hands"); unlie(t); t.got = t.got || t.under;
     if (t.got && t.his && t.own && t.own.loadout && t.own.loadout.items) for (const it of t.got) if (t.his.indexOf(it) >= 0) t.own.loadout.items.push(it);
     t.got = null;
   }

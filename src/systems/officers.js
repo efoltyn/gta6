@@ -501,6 +501,7 @@
     const J = g._job; if (!J) return false;
     if (J.soft && ((g.investigate && g.investigate.t > 0) || g.alert > 0.6)) { dropJob(g); return false; }
     J.tick = CBZ.now;
+    if (g._ocT > 0) { CBZ.guardStand(g, dt); return true; }                                                  // (spray in his eyes: it waits till he can see)
     let on = false; try { on = !!J.step(g, dt); } catch (e) { on = false; if (window.console) console.error("officer job " + J.kind, e); }
     if (!on) dropJob(g);
     return on;

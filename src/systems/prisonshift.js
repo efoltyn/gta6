@@ -598,7 +598,7 @@
   };
   CBZ.psTossDone = function () {
     const T = S.tossed, J = T && T.j; if (!J || !free()) return;
-    const L = J.found.slice(), left = !!(J.got && J.got.length);
+    const L = J.found.slice(), left = !!(J.got || J.under);
     S.tossed = null; S.open = null;
     radioOut(tagOf(T.cell) + (L.length ? ". " + Cap(L.map(function (it) { const w = short(it); return (/s$/.test(w) ? "" : "one ") + w; }).join(", ")) + "." : "'s clean."), function () {
       if (!J.over) CT().end(J);
