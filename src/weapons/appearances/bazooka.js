@@ -193,12 +193,12 @@
     // the guard: a pressed steel loop from the housing's nose round the
     // trigger to the grip's front strap, a real hole for the finger
     K.prof(g, "rpg.guard2", [
-      [0.040, -0.030], [0.170, -0.030], [0.150, -0.100], [0.128, -0.136], [0.024, -0.136], [0.020, -0.118], [0.034, -0.080],
+      [0.040, -0.030], [0.170, -0.030], [0.156, -0.076], [0.138, -0.093], [0.036, -0.093], [0.032, -0.082], [0.038, -0.060],
     ], 0.016, M.steel, { bevel: 0.003,
-      holes: [[[0.060, -0.036], [0.152, -0.036], [0.136, -0.098], [0.118, -0.122], [0.040, -0.122], [0.040, -0.090]]] });
+      holes: [[[0.060, -0.035], [0.154, -0.035], [0.143, -0.070], [0.130, -0.081], [0.050, -0.081], [0.046, -0.066]]] });
     // the trigger: a curved blade hung from the housing
     K.prof(g, "rpg.trigger", [
-      [0.074, -0.034], [0.088, -0.034], [0.091, -0.060], [0.085, -0.090], [0.073, -0.100], [0.078, -0.086], [0.080, -0.060],
+      [0.074, -0.033], [0.088, -0.033], [0.091, -0.050], [0.087, -0.069], [0.077, -0.078], [0.080, -0.066], [0.081, -0.050],
     ], 0.010, M.edge, { bevel: 0.002 });
 
     // ---- the second (rear) grip under the rear heat shield ---------------
@@ -268,7 +268,7 @@
 
     // ---- the firing hand on the pistol grip -------------------------------
     // top centre of the grip: front strap at z=-0.050, back at +0.050
-    K.hand(g, { long: true, at: [tubeBot - 0.032, 0.000], rake: R, gripW: 0.066, gripD: 0.100, trigger: [tubeBot - 0.068, -0.082] });
+    K.hand(g, { long: true, at: [tubeBot - 0.032, 0.000], rake: R, gripW: 0.066, gripD: 0.100, trigger: [tubeBot - 0.056, -0.083] });
 
     // The projectile leaves from the fuze tip — the round that flies IS the
     // round that was seated.
@@ -316,7 +316,7 @@
     K.anchors(g, {
       k: S,
       grip: { pos: gAt(0.090), rake: R },
-      trigger: [0, tubeBot - 0.068, -0.087],
+      trigger: [0, tubeBot - 0.056, -0.090],
       support: { pos: [0, BY - WOOD_R, woodMidZ], kind: "tube", len: WOOD_F[1] - WOOD_F[0] },
       mag: { pos: [0, BY, MUZZLE_Z - 0.160 * S], well: [0, BY, MUZZLE_Z],
         quat: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)) },

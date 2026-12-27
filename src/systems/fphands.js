@@ -1756,11 +1756,18 @@
       });
       if (!sol.length) sol = null;
     }
-    const F = { s: s, X: X, Y: Y, Z: Z, p: new THREE.Vector3(), prism: P, sol: sol };
+    const F = { s: s, X: X, Y: Y, Z: Z, p: new THREE.Vector3(), prism: P, sol: sol, grip: spec.kind === "fire" || spec.kind === "vgrip" };
     F.raw = function (x, y, z, cap) {                                   // caller's space
       let d = sol ? solidsSdf(sol, x, y, z, cap) : prismSdf(P, x, y, z);
       if (caps) for (let i = 0; i < caps.length; i++) d = Math.min(d, capDist(caps[i], x, y, z));
       return d;
+    };
+    // how far off the held part itself, whatever else is near
+    F.off = function (x, y, z) {
+      const a = X.x * x + Y.x * y + Z.x * z + F.p.x, b = X.y * x + Y.y * y + Z.y * z + F.p.y, c = X.z * x + Y.z * y + Z.z * z + F.p.z;
+      let d = prismSdf(P, a, b, c);
+      if (caps) for (let i = 0; i < caps.length; i++) d = Math.min(d, capDist(caps[i], a, b, c));
+      return d / s;
     };
     F.d = function (x, y, z, cap) {                                     // the hand's own millimetres
       return F.raw(X.x * x + Y.x * y + Z.x * z + F.p.x, X.y * x + Y.y * y + Z.y * z + F.p.y, X.z * x + Y.z * y + Z.z * z + F.p.z, cap == null ? undefined : cap * s) / s;
@@ -1851,12 +1858,15 @@
   // the soft side of a finger: [segment, how far along it, how thick from the bone (a 9.4 mm finger), how much it wants to touch]
   const PADS = [[0, 0.42, 11.0, 0.08], [0, 0.75, 9.8, 0.45], [1, 0.02, 8.7, 0.35], [1, 0.5, 9.3, 1], [1, 0.95, 8.0, 0.4], [2, 0.45, 8.7, 1.1], [2, 0.9, 8.3, 1.2]];
   const DEEP = 1.1;                                                      // mm a pad sinks before it minds
-  function padCost(F, own, C, k, pads, w) {
+  function padCost(F, own, C, k, pads, w, held) {
     let c = 0;
     for (let i = 0; i < pads.length; i++) {
       const a = pads[i], o = a[0] * 3, t = a[1], x = C[o] + (C[o + 3] - C[o]) * t, y = C[o + 1] + (C[o + 4] - C[o + 1]) * t, z = C[o + 2] + (C[o + 5] - C[o + 2]) * t, r = a[2] * k;
-      const g = F.d(x, y, z, 24) - r + DEEP;
-      c += g > 0 ? a[3] * w * Math.min(g, 13) * Math.min(g, 13) : 7 * g * g;
+      let g = F.d(x, y, z, 24) - r + DEEP;
+      if (g <= 0) c += 7 * g * g;
+      // (a finger that has come up against another part of the gun has still to find the grip)
+      if (held) g = Math.max(g, F.off(x, y, z) - r - 5);
+      if (g > 0) c += a[3] * w * Math.min(g, 13) * Math.min(g, 13);
       for (let j = 0; j < own.length; j++) { const e = capDist(own[j], x, y, z) - r + 2.5; if (e < 0) c += 5 * e * e; }
     }
     return c;
@@ -1889,9 +1899,11 @@
     const cost = function (x) {
       a[0] = x[0]; a[1] = x[1]; a[2] = x[2];
       curl(i, a, x[3], C);
-      let c = padCost(F, own, C, k, PADS, 1);
+      let c = padCost(F, own, C, k, PADS, 1, true);
       const p0 = past(x[0], -0.25, 1.55), p1 = past(x[1], 0.02, 1.88), p2 = past(x[2], 0, 1.2), b = x[2] - 0.18 - 0.5 * x[1];
       c += 900 * (p0 * p0 + p1 * p1 + p2 * p2) + 26 * b * b + 130 * (x[3] - lean) * (x[3] - lean) - CLOSE * (x[0] + x[1]);
+      // (round a grip a finger bends at its knuckle first)
+      if (F.grip && x[0] < 0.8) c += 200 * (0.8 - x[0]) * (0.8 - x[0]);
       if (like) c += 14 * ((x[0] - like[0]) * (x[0] - like[0]) + (x[1] - like[1]) * (x[1] - like[1]));
       return c;
     };
@@ -1905,15 +1917,17 @@
     return { C: Array.from(C), x: best };
   }
   const INDEX_ALONG = [[0, 0.8, 9.6, 0], [1, 0.05, 8.7, 0.1], [1, 0.55, 9.2, 0.35], [2, 0.3, 8.6, 0.7], [2, 0.85, 8.2, 1]];
-  // the index finger straight along the frame: beside it, level with the bore
-  function indexAlong(F, own, bore, up) {
+  // the index finger straight along the frame: beside it, its tip over the trigger guard (T the blade; with none, level with the bore)
+  const INDEX_OVER = 13;
+  function indexAlong(F, own, up, T) {
     const C = new Float64Array(12), a = [0, 0, 0];
     const cost = function (x) {
       a[0] = x[0]; a[1] = x[1]; a[2] = x[2];
       curl(0, a, x[3], C);
       const dx = C[9] - C[0], dy = C[10] - C[1], dz = C[11] - C[2], l = Math.hypot(dx, dy, dz) || 1, rise = (dx * up[0] + dy * up[1] + dz * up[2]) / l;
       const p1 = past(x[1], 0.05, 0.9), p2 = past(x[2], 0.02, 0.6);
-      return padCost(F, own, C, 1, INDEX_ALONG, 1) + 260 * (rise + 0.03) * (rise + 0.03) + 30 * (x[1] - 0.16) * (x[1] - 0.16) + 40 * (x[2] - 0.12) * (x[2] - 0.12) +
+      const over = T ? (C[9] - T[0]) * up[0] + (C[10] - T[1]) * up[1] + (C[11] - T[2]) * up[2] - INDEX_OVER : 0;
+      return padCost(F, own, C, 1, INDEX_ALONG, 1) + (T ? 0.5 * over * over : 260 * (rise + 0.03) * (rise + 0.03)) + 30 * (x[1] - 0.16) * (x[1] - 0.16) + 40 * (x[2] - 0.12) * (x[2] - 0.12) +
         900 * (p1 * p1 + p2 * p2) + 60 * past(x[3], -0.35, 0.40) + 500 * past(x[0], -0.35, 1.0);
     };
     let best = null, bc = Infinity;
@@ -2015,11 +2029,9 @@
     let pull = null;
     if (first) {
       const b = dirH(spec.bore), up = dirH(_gv.set(0, 1, 0).clone());
-      fing[0] = indexAlong(F, own, b, up);
-      if (spec.trigger) {
-        const t = spec.trigger.clone().sub(F.p).applyQuaternion(qi).multiplyScalar(1000 / k);
-        pull = indexPull(F, own, [side * t.x, t.y, t.z], b);
-      }
+      const t = spec.trigger ? spec.trigger.clone().sub(F.p).applyQuaternion(qi).multiplyScalar(1000 / k) : null, T = t ? [side * t.x, t.y, t.z] : null;
+      fing[0] = indexAlong(F, own, up, T);
+      if (T) pull = indexPull(F, own, T, b);
     }
     // the thumb's pad faces what it lies on
     const tip = [th[6] + (th[9] - th[6]) * 0.7, th[7] + (th[10] - th[7]) * 0.7, th[8] + (th[11] - th[8]) * 0.7], g = gradAt(F, tip[0], tip[1], tip[2]);
@@ -2080,29 +2092,41 @@
        firing hand on a pistol. null = no off hand. */
   // how far the back of the hand is turned to the rear, how far the knuckles are over the wrist, the most a grip may slope across the palm
   // (a long gun's grip hangs under the shoulder and the forearm climbs to it: the hand goes up with it as far as the grip lets it)
-  const FIRE_YAW = 0.36, FIRE_RISE = 0.05, GRIP_SLOPE = 0.50, LONG_YAW = 0.50, LONG_RISE = 0.38, LONG_SLOPE = 0.72, STOCK_YAW = 0.02;
-  const WEB = [-36, -9, -54], INDEX_KNUCKLE = [-29, 0, -94], MID_KNUCKLE = [0, 0, -97], FINGER_PAD = [4, -13.5, -84], PALM_MID = [2, -13, -60];
+  const FIRE_YAW = 0.36, FIRE_RISE = -0.06, GRIP_SLOPE = 0.50, LONG_YAW = 0, LONG_RISE = 0.20, LONG_SLOPE = 0.80, STOCK_YAW = -0.25;
+  const WEB = [-36, -9, -54], MID_CROSS = [-9, -12, -120], INDEX_KNUCKLE = [-29, 0, -94], MID_KNUCKLE = [0, 0, -97], FINGER_PAD = [4, -13.5, -84], PALM_MID = [2, -13, -60];
   const V3 = function (x, y, z) { return new THREE.Vector3(x, y, z); };
   function lay(side, axis, rise, yaw) {
     const heading = V3(side * Math.sin(yaw) * Math.cos(rise), Math.sin(rise), -Math.cos(yaw) * Math.cos(rise)), n = V3().crossVectors(heading, axis).multiplyScalar(side).normalize();
     return { heading: heading, n: n };
   }
-  function fireGraspSpec(h, k) {
+  // how far down the grip's front the trigger guard comes, from the grip's top (gun units; null: nothing is there)
+  function guardUnder(h, solids, s) {
+    if (!solids || !h.trigger) return null;
+    const R = h.rake || 0, c = Math.cos(R), off = h.gripD * 0.5 / c + 5 * s, z = h.at[1] - off;
+    for (let y = h.at[0] - 95 * s, i = 0; i < 60 && y < h.trigger[0]; i++) {
+      const d = solidsSdf(solids, 0, y, z);
+      if (d < 0.4 * s) return (h.at[0] - y) * c - off * Math.sin(R);
+      y += Math.max(d, 0.4 * s);
+    }
+    return null;
+  }
+  function fireGraspSpec(h, k, solids) {
     const long = !!h.long, R = h.rake || 0, s = k / 1000, axis = V3(0, Math.cos(R), -Math.sin(R)), u = V3(1, 0, 0), fwd = V3().crossVectors(axis, u);
-    const top = V3(0, h.at[0], h.at[1]), hw = h.gripW * 0.5, hh = h.gripD * 0.5, up = V3(0, 1, 0);
+    const top = V3(0, h.at[0], h.at[1]), hw = h.gripW * 0.5, hh = h.gripD * 0.5, under = guardUnder(h, solids, s);
     // (nor so high that the straight index passes too far over the blade to come down on it)
     const web = top.clone().addScaledVector(axis, -12 * s).addScaledVector(fwd, 7 * s - hh);
     const reach = h.trigger ? Math.atan2(h.trigger[0] + 26 * s - web.y, web.z - h.trigger[1]) : 1;
     const L = lay(1, axis, long ? Math.min(LONG_RISE, LONG_SLOPE - R, reach) : Math.min(FIRE_RISE, GRIP_SLOPE - R), h.stock ? STOCK_YAW : long ? LONG_YAW : FIRE_YAW);
     return {
-      side: 1, k: k, name: "fire:" + [h.at, R.toFixed(3), h.gripW, h.gripD, h.trigger, k.toFixed(3), +long, +!!h.stock].join("/"), kind: "fire",
+      side: 1, k: k, name: "fire:" + [h.at, R.toFixed(3), h.gripW, h.gripD, h.trigger, k.toFixed(3), +long, +!!h.stock].join("/"), kind: "fire", solids: solids || null, under: under == null ? null : under / s,
       prism: { o: top, axis: axis, u: u, hw: hw, hh: hh, rc: Math.min(h.gripW, h.gripD) * 0.22 },
       n: L.n, heading: L.heading, at: top.clone().addScaledVector(axis, -0.040 * k), bore: V3(0, 0, -1), thumb: h.stock ? "over" : "along", from: V3(16, 0, 32),
       // (the pad presses the front of the blade)
       trigger: h.trigger ? V3(0, h.trigger[0], h.trigger[1] - 0.007) : null,
       pins: [
         [WEB, top.clone().addScaledVector(fwd, (h.stock ? -2 : 7) * s - hh), fwd, 1],
-        [INDEX_KNUCKLE, h.trigger ? V3(0, h.trigger[0] + 14 * s, h.trigger[1] + 34 * s) : top, axis, 0.8],
+        under != null && !h.stock ? [MID_CROSS, top.clone().addScaledVector(axis, -under - 14 * s), axis, 0.8]
+          : [INDEX_KNUCKLE, h.trigger ? V3(0, h.trigger[0] + 14 * s, h.trigger[1] + 34 * s) : top, axis, 0.8],
         [FINGER_PAD, V3(hw - 5 * s, 0, 0), u, 1],
       ],
     };

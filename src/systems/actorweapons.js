@@ -197,6 +197,7 @@
   const GH = (function () {
     const WEB = 0.040;                // m (hand): the middle of the fist below the top of a grip
     const PAST = 0.04;                // rad a hold may ask of a wrist beyond its range before another is looked for
+    const LANDED = 0.006;             // world metres between a support hand and its place on the gun that are none
     const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
     /* ---- the grips of one weapon, in its own model space ----------------
@@ -238,6 +239,9 @@
         else z.sc.set(0, s.y, s.z + (s.slide == null ? 0.03 : s.slide));
         z.sQ = S.q; z.sPose = S.pose; S.toH(z.sc, z.sH);
       }
+      // (where the grip's middle is in each hand: fphands gripCentre, contactOf)
+      const P = CBZ.fpHands.POSES, mid = function (pose, h, sx) { if (P[pose]) P[pose].centre = [h.x * sx, h.y, h.z]; };
+      mid(z.fPose, z.fH, 1); if (z.fShot) mid(z.fShot, z.fH, 1); if (s) mid(z.sPose, z.sH, -1);
       spec._k = k; spec._z = z;
       return z;
     }
@@ -250,8 +254,9 @@
       let R = GRASPS.get(key);
       if (R) return R;
       // (the fire grip is solved in its owner's own space: the taser builds it in a 0.82 group)
-      const gs = f ? H.fireGraspSpec(g.h, kk / g.sc) : H.supportGraspSpec(g.hold, kk);
-      gs.solids = H.solidsOf(g.prop, f ? g.owner : g.prop);
+      const solids = H.solidsOf(g.prop, f ? g.owner : g.prop);
+      const gs = f ? H.fireGraspSpec(g.h, kk / g.sc, solids) : H.supportGraspSpec(g.hold, kk);
+      gs.solids = solids;
       const G = H.grasp(gs), q = G.q.clone(), p = G.p.clone();
       let ks = G.k;
       if (M) {
@@ -674,7 +679,7 @@
           fire(ch, prop, true, 0);
         }
         fireBend = last.fireBend;
-        return supportLand(ch, prop, 1, 0.03, 4, null);
+        return supportLand(ch, prop, 1, LANDED, 6, null);
       };
       /* THE BEST HOLD THIS BODY CAN MAKE, AS WORN. The first attempt is the
          textbook one (the butt in the pocket / a handgun at arm's length);
@@ -694,7 +699,7 @@
       // any amount of arm in the body); then the least arm/gun inside the
       // body; then the textbook placement
       const score = function (g, pen, fwd, inb, prot, lift) {
-        return (g != null && spec.sup && g > 0.02 ? 10 + g * 20 : 0) + Math.max(0, fireBend - PAST) * 8 + (spec.sup ? Math.max(0, last.supBend - PAST) * 4 : 0) +
+        return (g != null && spec.sup && g > 0.012 ? 10 + g * 20 : 0) + Math.max(0, fireBend - PAST) * 8 + (spec.sup ? Math.max(0, last.supBend - PAST) * 4 : 0) +
           pen * 12 + Math.abs(fwd) * 0.08 + Math.abs(inb - inb0) * 0.05 + prot * 0.10 + Math.abs(lift) * 0.06 +
           // a carried long gun's butt stays on the body: a spot that stands it off costs
           (low0 && long ? standOut * 1.5 : 0);
@@ -721,7 +726,7 @@
           ["fwd", [0, 0.02, 0.04, 0.07]],
           // (a carry starts further out: it comes inboard in small steps, through the pocket)
           ["inb", inb0 < POCKET_IN ? [inb0, (inb0 + POCKET_IN) / 2, POCKET_IN, POCKET_IN + 0.08, POCKET_IN + 0.16, POCKET_IN + 0.24]
-            : [POCKET_IN, POCKET_IN + 0.08, POCKET_IN + 0.16, POCKET_IN + 0.24]],
+            : [POCKET_IN, 0.07, 0, -0.07, POCKET_IN + 0.08, POCKET_IN + 0.16, POCKET_IN + 0.24]],
         ] : [
           ["fwd", [0, -0.03, -0.06, 0.02]],
           ["inb", [0.10, 0.04, 0.16, 0.22, 0]],
@@ -1342,7 +1347,7 @@
     }
     return {
       prepare, prepared: function () { dummy = null; },
-      fire, ready, pitchNpc, lowReady, carry, free, isLong, gunInBody, readyDecay, support, supportLand, supportOrient, supportPoint, moveHand, specOf, sized, stockZ, last,
+      fire, ready, pitchNpc, lowReady, carry, free, isLong, gunInBody, readyDecay, support, supportLand, supportOrient, supportPoint, moveHand, LANDED, specOf, sized, stockZ, last,
       BLADE, BLADE_NECK,
     };
   })();

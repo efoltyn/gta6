@@ -3034,7 +3034,7 @@
     elTwist: 1.60,      // the elbow group's own twist (pronation is the forearm loft's)
     wrFlex: 1.40,       // ~80 deg toward the palm
     wrExt: 1.40,        // ~80 deg back of the hand
-    wrDev: 0.70,        // ~40 deg radial / ulnar
+    wrDev: 0.88,        // ~50 deg radial / ulnar
   });
   const _alQ = new THREE.Quaternion(), _alS = new THREE.Quaternion(), _alT = new THREE.Quaternion();
   const _alD = new THREE.Vector3(), _alA = new THREE.Vector3(), _alB = new THREE.Vector3();
@@ -6650,7 +6650,7 @@
         // (held: a hand shut round a gun. What a wrist does without noticing is free, more of it toward the little finger; the elbow would rather hang)
         if (strict.held) {
           const u = arm === "l" ? dv : -dv, a = Math.max(0, u - 0.30, -u - 0.14), b = Math.max(0, -fl - 0.50), c = Math.max(0, fl - 0.30), e = Math.max(0, _awU.y + 0.45);
-          return pen + 1.6 * a * a + 0.9 * b * b + 1.1 * c * c + 2.2 * e * e + 0.25 * (1 - Math.cos(th));
+          return pen + pn * 26 + 1.6 * a * a + 0.9 * b * b + 1.1 * c * c + 2.2 * e * e + 8 * Math.max(0, _awU.y + 0.1) + 0.25 * (1 - Math.cos(th));
         }
         return pen + 0.06 * dv * dv + 0.015 * fl * fl + 0.03 * (1 - Math.cos(th));
       };

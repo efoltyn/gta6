@@ -70,9 +70,9 @@
     K.tag(K.prof(g, "saw.rsLeaf", [[0.020, 0.113], [0.054, 0.113], [0.056, 0.118], [0.024, 0.121]], 0.030, mat.black, { bevel: 0.001 }), "part_cover");
     cyl(g, 0.007, 0.010, mat.black, 0.024, 0.109, -0.030, 0, 0, Math.PI / 2);   // windage knob
     // TRIGGER GUARD + trigger, pistol grip
-    K.prof(g, "saw.guard", [[0.076, -0.050], [0.192, -0.050], [0.192, -0.066], [0.176, -0.122], [0.092, -0.122], [0.078, -0.070]],
-      0.044, steel, { bevel: 0.003, holes: [[[0.172, -0.064], [0.165, -0.110], [0.100, -0.110], [0.092, -0.066]]] });
-    K.prof(g, "saw.trig", triggerBlade(0.122, -0.084, -0.052), 0.010, mat.black, { bevel: 0.001 });
+    K.prof(g, "saw.guard", [[0.076, -0.050], [0.192, -0.050], [0.192, -0.066], [0.178, -0.100], [0.092, -0.100], [0.078, -0.070]],
+      0.044, steel, { bevel: 0.003, holes: [[[0.176, -0.057], [0.168, -0.089], [0.100, -0.089], [0.090, -0.057]]] });
+    K.prof(g, "saw.trig", triggerBlade(0.122, -0.064, -0.050), 0.010, mat.black, { bevel: 0.001 });
     const R = 20 * Math.PI / 180;
     K.prof(g, "saw.grip", K.grip(0.092, -0.050, 0.080, 0.176, R, { swellF: 0.008, swellB: 0.004 }), 0.056, poly, { bevel: 0.005 });
 
@@ -236,7 +236,7 @@
       0.072, K.fin("rubber"), { bevel: 0.003 });
 
     // the firing hand on the grip
-    K.hand(g, { long: true, at: [-0.052, -0.052], rake: R, gripW: 0.056, gripD: 0.080, trigger: [-0.084, -0.121] });
+    K.hand(g, { long: true, at: [-0.052, -0.052], rake: R, gripW: 0.056, gripD: 0.080, trigger: [-0.070, -0.121] });
 
     g.userData.muzzle = new THREE.Vector3(0, BORE, -1.204);
     // WHERE THE HANDS GO — see systems/gunhands.js. A belt gun is reloaded
@@ -254,7 +254,7 @@
     K.anchors(g, {
       k: 1.58,
       grip: { pos: gripCentre(0.092, -0.050, 0.080, R, 0.072), rake: R },
-      trigger: [0, -0.084, -0.123],
+      trigger: [0, -0.070, -0.123],
       support: { pos: [0, -0.033, -0.520], kind: "guard", len: 0.23 },
       mag: { pos: [-0.012, -0.150, -0.286], well: [-0.043, 0.066, -0.235] },
       stock: [0, -0.034, 0.438],

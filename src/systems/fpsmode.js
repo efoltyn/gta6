@@ -611,9 +611,7 @@
     if (grip) {
       let ps = 1;
       for (let p = fire.parent; p && p !== model; p = p.parent) ps *= p.scale.x || 1;
-      const spec = FPH.fireGraspSpec(grip, (model.userData.unitsPerMetre || 2) / ps * hk);
-      spec.solids = FPH.solidsOf(model, fire.parent);
-      FPH.closeHand(fire, spec);
+      FPH.closeHand(fire, FPH.fireGraspSpec(grip, (model.userData.unitsPerMetre || 2) / ps * hk, FPH.solidsOf(model, fire.parent)));
       fire.userData.handK = hk;
       fire.userData.foreLocal = new THREE.Vector3(0, 0, 1);              // a straight wrist
       clearFiringFore(model, fire);
@@ -1775,7 +1773,7 @@
      the head has come over the stock and forward, so both shoulders lie further
      left and back of the eye. Down a handgun's sights the shoulders roll
      forward, or the head does, until the arms are nearly straight. */
-  const HEAD_OVER = [0.10, -0.03, 0.08], BLADE = [0.25, 0.80], REACH_LONG = 0.90, REACH_SIGHTS = 0.955;
+  const HEAD_OVER = [0.10, -0.03, 0.08], BLADE = [0.25, 0.80], REACH_LONG = 0.90, REACH_SIGHTS = 0.97;
   const _stand = [new THREE.Vector3(), new THREE.Vector3()], _sw = new THREE.Vector3(), _boneK = [0.30, 0.265];
   const clampTo = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
   function bonesOf(i) { return FPH.bodyArmLens ? FPH.bodyArmLens(1, undefined, i === 0 ? 1 : -1, _boneK) : ARM_BODY; }
@@ -1803,7 +1801,7 @@
      way the hold wants its forearm (`foreLocal`). It eases from frame to frame
      (dt), so it never jumps. Out of reach the arm is straight and the hand still
      on the gun. Leaves wrist _aW, hand _aQ, elbow _aE, shoulder _aS (vm space). */
-  const REACH_MAX = 0.97, ELBOW_OWN = [0.15, 0.06], ELBOW_UNDER = 0.08, ELBOW_DOWN = 0.16, LENS_LOW = 0.80;
+  const REACH_MAX = 0.97, ELBOW_OWN = [0.10, 0.06], ELBOW_UNDER = 0.08, ELBOW_DOWN = 0.16, LENS_LOW = 0.80;
   const _aF = new THREE.Vector3(), _cW = new THREE.Vector3(), _cE = new THREE.Vector3(), _cQ = new THREE.Quaternion();
   const _swU = new THREE.Vector3(), _swA = new THREE.Vector3(), _swB = new THREE.Vector3(), _swC = new THREE.Vector3(), _swD = new THREE.Vector3();
   const elbowTh = [0, 0], elbowOf = [null, null];
@@ -1816,7 +1814,8 @@
     c += 0.4 * (1 - _swD.dot(_aF)) + 0.12 * (1 - Math.cos(th));
     const seen = _cE.z < -0.02 ? Math.max(0, _cE.y - _cE.z * LENS_LOW) : 0;           // (over the bottom edge of the frame)
     _aSeen = seen;
-    return c + 20 * (Math.max(0, _cE.y - _cW.y + ELBOW_UNDER) + Math.max(0, _cE.y - _aS.y) + Math.max(0, _cE.y + ELBOW_DOWN) + seen)
+    const low = 20 * clampTo(-_cE.z / 0.10, 0.1, 1);                                  // (behind the eye it is only a shoulder's height that holds it)
+    return c + low * (Math.max(0, _cE.y - _cW.y + ELBOW_UNDER) + Math.max(0, _cE.y + ELBOW_DOWN)) + 20 * (Math.max(0, _cE.y - _aS.y - 0.06) + seen)
       + 30 * Math.max(0, ELBOW_OWN[_swI] - _swSide * _cE.x);
   }
   function armSolve(i, hand, dt) {
@@ -6950,7 +6949,7 @@
     for (let i = 0; i < carriedModels.length; i++) { const m = carriedModels[i]; if (m) m.visible = i === fps.weapon; }
     // THE RACK: one stroke (CBZ.gunReload.rack), on the viewmodel and the carried gun
     const RLk = CBZ.gunReload;
-    const rackDz = RLk ? RLk.rackAt(pumpT) : Math.sin(pumpT * Math.PI) * 0.22;
+    const rackDz = RLk ? RLk.rackAt(pumpT) : 0;
     const sg = weaponModels[1];
     if (sg && sg.userData.pump) sg.userData.pump.position.z = sg.userData.pumpBaseZ + rackDz;
     const carriedSg = carriedModels[1];

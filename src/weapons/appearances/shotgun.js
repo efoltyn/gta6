@@ -3,16 +3,16 @@
 
    Reads as a pump gun because of: TWO tubes up front (the barrel over the
    magazine tube, tied by the barrel lug at the mag cap), the vent rib
-   down the barrel with a mid-bead and a brass front bead, the grooved walnut
-   fore-end riding the mag tube with its action bars running back into the
-   receiver, a long flat-sided receiver with the ejection port on the right,
-   a straight walnut stock
-   with a wrist (no pistol grip) and a rubber recoil pad, and a side saddle
-   of red shells on the receiver's left flank.
+   down the barrel with a mid-bead and a brass front bead, the long grooved
+   walnut fore-end riding the mag tube with its action bars running back into
+   the receiver, a long flat-sided receiver with the ejection port on the
+   right, a walnut stock with a full wrist behind the guard, a thumb's hollow
+   over it and a rubber recoil pad, and a side saddle of red shells on the
+   receiver's left flank.
 
-   Contract: fpsmode.js slides userData.pump along +z by pumpBaseZ +
-   sin(t)*0.22 to rack it, so the fore-end and its action bars are one
-   group, parked far enough forward that the rack stops at the receiver.
+   Contract: CBZ.gunReload.rackAt slides userData.pump back along +z from
+   pumpBaseZ to rack it, so the fore-end and its action bars are one group;
+   at the end of the stroke its cheeks lie over the receiver's front.
    Built on CBZ.gunKit (sidearm.js).
 ============================================================ */
 (function () {
@@ -44,14 +44,11 @@
     // bead gun's sight line (the eye lays the bead in its rear end)
     K.prof(g, "870.groove", [[0.030, 0.1215], [0.322, 0.1215], [0.322, 0.1245], [0.030, 0.1245]],
       0.010, mat.black, { bevel: 0 });
-    // trigger plate + guard with its hole, trigger blade
-    // (the bow's rear stands nearly upright where it meets the plate: the
-    // middle finger lies against it; it used to slope back under the wrist
-    // and the finger went through it)
+    // trigger plate + guard with its hole (the bow's rear stands nearly
+    // upright: the middle finger lies against it), trigger blade in its rear
+    // half, within reach of a hand on the wrist
     K.tag(K.prof(g, "870.guard", [[-0.012, -0.020], [0.150, -0.020], [0.150, -0.040], [0.134, -0.100], [0.020, -0.100], [0.004, -0.056]],
       0.040, parker, { bevel: 0.003, holes: [[[0.126, -0.040], [0.120, -0.088], [0.034, -0.088], [0.018, -0.046]]] }), "part_guard");
-    // the blade hangs in the rear half of the bow, as on the real gun (it was
-    // 1 cm further forward, past the reach of a hand on the wrist)
     box(g, 0.010, 0.044, 0.010, mat.black, 0, -0.058, -0.054, -0.25);
 
     // BARREL over the MAGAZINE TUBE; cap + barrel lug tie them together
@@ -89,12 +86,12 @@
     // the PUMP: grooved walnut fore-end + action bars, racked as one group
     const pump = new THREE.Group();
     pump.name = "870:pump";
-    pump.position.set(0, 0, -0.660);
+    pump.position.set(0, 0, -0.595);
     g.add(pump);
-    K.prof(pump, "870.pump", [[-0.135, 0.064], [0.135, 0.064], [0.142, 0.040], [0.142, 0.000], [0.128, -0.014],
-      [-0.128, -0.014], [-0.142, 0.000], [-0.142, 0.040]], 0.066, wood, { bevel: 0.009 });
-    box(pump, 0.078, 0.006, 0.250, mat.black, 0, 0.018, 0);              // grip grooves
-    box(pump, 0.078, 0.006, 0.250, mat.black, 0, 0.040, 0);
+    K.prof(pump, "870.pump", [[-0.158, 0.064], [0.158, 0.064], [0.165, 0.040], [0.165, 0.000], [0.151, -0.014],
+      [-0.151, -0.014], [-0.165, 0.000], [-0.165, 0.040]], 0.072, wood, { bevel: 0.009 });
+    box(pump, 0.0735, 0.005, 0.280, mat.black, 0, 0.018, 0);             // grip grooves
+    box(pump, 0.0735, 0.005, 0.280, mat.black, 0, 0.040, 0);
     box(pump, 0.054, 0.010, 0.230, parker, 0, TUBE, 0.235);              // action bars
 
     // SIDE SADDLE on the left of the receiver (where the real ones go, and
@@ -125,19 +122,16 @@
     // the PUMP (it is what racks the gun), and shells go in one at a time
     // through the loading port under the receiver.
     g.userData.grips = {
-      support: new THREE.Vector3(0, -0.040, -0.660),
-      // the part the first-person off hand closes on (fpsmode.js fitOffHand)
-      hold: { kind: "guard", y: 0.025, z: -0.660, w: 0.066, h: 0.078, rc: 0.022, len: 0.284, slide: 0.10 },   // the pump (the hand rides it), held on its rear half: a real arm reaches it there
+      support: new THREE.Vector3(0, -0.040, -0.595),
+      // the part the off hand closes on: the pump (the hand rides it), held on its rear half
+      hold: { kind: "guard", y: 0.025, z: -0.595, w: 0.072, h: 0.078, rc: 0.022, len: 0.330, slide: 0.10 },
       mag: new THREE.Vector3(0, -0.050, -0.170),
-      charge: new THREE.Vector3(0, -0.040, -0.660),    // racking IS the pump
+      charge: new THREE.Vector3(0, -0.040, -0.595),    // racking IS the pump
       style: "shell",
     };
     /* THE ANCHORS (contract: sidearm.js). 1.576 model units over the real
        978 mm: k 1.61. The pump points are its REST position in model space;
-       `node` names the pump group they ride with when it racks. The wrist is
-       a straight stock's (52 deg), but the fist on it closes canted (the
-       fingers run diagonally, K.hand's heading), so the grip frame carries
-       the hand's own axis, 26 deg back from vertical. */
+       `node` names the pump group they ride with when it racks. */
     const PZ = pump.position.z;
     const MAG = [0, TUBE, -0.625], WELL = [0, -0.032, -0.230];
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0),
@@ -153,7 +147,7 @@
       k: 1.61,
       grip: { pos: [0, -0.033, 0.066], rake: R },
       trigger: [0, -0.060, -0.058],
-      support: { pos: [0, -0.016, PZ], kind: "pump", len: 0.284, node: "870:pump" },
+      support: { pos: [0, -0.016, PZ], kind: "pump", len: 0.330, node: "870:pump" },
       // shells go up through the loading port (receiver belly, ahead of the
       // guard) and forward into the tube under the barrel
       mag: { pos: MAG, well: WELL, quat: q },

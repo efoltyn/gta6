@@ -9,7 +9,8 @@
    in the front bay with ribbed release tabs and a black blast-door face
    with its two stacked probe doors (the upper and lower probe) — the
    ambidextrous SAFETY switch at the top rear, the CID display on the back
-   face, and the black battery pack (DPM) forming the base of the grip.
+   face, and the black extended battery pack (XDPM) forming the base of the
+   grip, long enough for the whole hand.
    Drawn one-handed: the other hand stays free for cuffs and radio.
 
    Authored in real millimetres (185 mm long with the cartridge, 33 mm wide;
@@ -45,16 +46,16 @@
     // bay, the long closed trigger guard (a real hole) and the swept grip
     K.prof(g, "x26.body", PS([
       [6, 0], [143, 0], [143, -33], [178, -33], [180, -37], [179, -45], [172, -49], [140, -50], [132, -58],
-      [124, -65], [116, -67], [58, -67], [46, -64], [40, -60], [36, -68], [35, -71], [-2, -56], [8, -30],
+      [122, -60], [114, -61], [58, -61], [47, -59], [41, -56], [36, -68], [35, -71], [-2, -56], [8, -30],
       [6, -24], [0, -14], [0, -6],
     ]), 33 * S, yellow, { bevel: 2.5 * S, holes: [
-      PS([[58, -38], [118, -38], [126, -46], [120, -58], [112, -61], [62, -61], [53, -57], [50, -46]]),
+      PS([[58, -36], [118, -36], [124, -43], [118, -52], [110, -55], [62, -55], [54, -51], [50, -43]]),
     ] });
     // grip panels (rubberised, both sides) and the battery pack at the base
     K.prof(g, "x26.panel", PS([[44, -38], [37.5, -62], [20, -60], [4, -52], [8, -33]]), 34.2 * S, rubber, { bevel: 0 });
-    K.prof(g, "x26.dpm", PS([[36, -69.5], [-3, -54], [-7.5, -65], [-4, -68.5], [29, -82], [33, -81]]), 34 * S, rubber, { bevel: 1.5 * S });
+    K.prof(g, "x26.dpm", PS([[36, -69.5], [-3, -54], [-12.7, -78], [-9.2, -81.5], [23.8, -95], [27.8, -94]]), 34 * S, rubber, { bevel: 1.5 * S });
     // TRIGGER, its face forward
-    K.prof(g, "x26.trig", PS([[74, -37], [80, -37], [79, -46], [76, -53], [72, -57], [73, -51], [74.5, -45]]), 7 * S, black, { bevel: 0.6 * S });
+    K.prof(g, "x26.trig", PS([[74, -35], [80, -35], [79, -43], [76, -49], [72, -52], [73, -47], [74.5, -42]]), 7 * S, black, { bevel: 0.6 * S });
     // ambidextrous SAFETY switch, top rear, proud of both flanks
     K.prof(g, "x26.safety", PS([[20, -6], [34, -6], [35, -11], [21, -12]]), 35.4 * S, black, { bevel: 0.4 * S });
     // SIGHTS (the X26 has fixed ones moulded on top: a square-notch rear
@@ -81,7 +82,7 @@
       0.8 * S, grey, { axis: "z", bevel: 0, y: Y0, z: Z(186.2) }), "part_mag");
 
     // the firing hand closed on the swept grip
-    const R = 0.384, gTop = P(28, -34), trig = P(79.4, -44);
+    const R = 0.384, gTop = P(28, -34), trig = P(79.4, -42);
     K.hand(g, { at: [gTop[1], -gTop[0]], rake: R, gripW: 33 * S, gripD: 40 * S, trigger: [trig[1], -trig[0]] });
 
     const muzzle = [0, Yb(-18), Z(186.6)];
