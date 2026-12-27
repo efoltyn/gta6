@@ -151,7 +151,7 @@
   const WOOD=host.wood||{from:[12,26,30,60],line:236};
   function woodOf(x,z,y,sl,cold,flow,scree){
     const line=WOOD.line-52*cold+90*(S(0,x/470+.3,z/470)-.5)-30*sm(.4,.8,flow),stand=sm(.30,.46,S(0,x/57+.13,z/57+.13)*.42+S(0,(x+z*.4)/211,(z-x*.4)/211)*.58);
-    return sm(WOOD.from[0],WOOD.from[1],y)*sm(WOOD.from[2],WOOD.from[3],y+(S(0,x/57+.13,z/57+.13)-.5)*(WOOD.from[3]-14))*(1-sm(line-60,line+50,y))*(1-sm(.72,1.15,sl))*(1-.9*sm(.42,.72,flow)*sm(.35,.6,sl))*(1-scree)*mix(stand,1,.35*sm(.2,.5,sl))*(host.grows?host.grows(x,z,cold):1);
+    const w=sm(WOOD.from[0],WOOD.from[1],y)*sm(WOOD.from[2],WOOD.from[3],y+(S(0,x/57+.13,z/57+.13)-.5)*(WOOD.from[3]-14))*(1-sm(line-60,line+50,y))*(1-sm(.72,1.15,sl))*(1-.9*sm(.42,.72,flow)*sm(.35,.6,sl))*(1-scree)*mix(stand,1,.35*sm(.2,.5,sl));return w>.02&&host.grows?w*host.grows(x,z,cold):w;
   }
   const woodAt=(x,z)=>{
     const u=(x-G.x0)/10,v=(z-G.z0)/10,w=PIC.wood;if(!w||u<0||v<0||u>=W10-1||v>=D10-1)return null;
@@ -305,7 +305,7 @@ void rockAt(vec3 p,float bed,float s,vec2 o,float wx,float up,float k,inout vec3
     else{g.setIndex(INDEX);if(!all)g.setDrawRange(q*2400,2400);}
     const u=all?have||[0,1,2,3]:[q],b=new THREE.Box3();for(const e of u){b.expandByPoint(TMP.set(x+(e&1?w:0),o.lo[e]-3,z+(e&2?w:0)));b.expandByPoint(TMP.set(x+(e&1?2*w:w),o.hi[e]+3,z+(e&2?2*w:w)));}
     g.boundingBox=b;g.boundingSphere=b.getBoundingSphere(new THREE.Sphere());
-    const m=new THREE.Mesh(g,MAT);m.name=host.name;m.receiveShadow=true;m.visible=false;m.matrixAutoUpdate=false;m.userData.terrain=m.userData.block=true;GROUP.add(m);return o.part[q]=m;
+    const m=new THREE.Mesh(g,MAT);m.name=host.name;m.receiveShadow=true;m.visible=false;m.matrixAutoUpdate=false;m.userData.terrain=m.userData.block=true;GROUP.add(m);m.matrixWorld.copy(GROUP.matrixWorld);return o.part[q]=m;      // (made while one looks: the country may stand shifted, frontier/jail.js)
   }
   const TMP=new THREE.Vector3(),SHOWN=[],EYE={x:1e9,y:0,z:0};
   function show(m){if(m.userData.at!==stamp){m.userData.at=stamp;m.visible=true;SHOWN.push(m);}}

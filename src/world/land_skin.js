@@ -10,6 +10,7 @@
        .run(R)              the uniforms of a groomed run
        .ask(sh, o)          what such a shader asks the card for: where the pixel lies, the sun, the tiles, snow and sand.
                             o.run a run's uniforms; o.uniforms, o.decl the caller's own; o.still the world does not shift under it;
+                            o.blades how small its grass is, 1 a lawn's;
                             o.sun the shader has the sun already (uCbzHazeSun); o.sand there is desert in it
        .key                 what of all this is in a program's key
 
@@ -105,6 +106,10 @@
     vec3 soil=mix(vec3(0.200,0.160,0.102),vec3(0.158,0.140,0.108),min(1.0,landSnow*1.6))*(0.8+0.4*t1.b)*clamp(0.20+5.5*dot(diffuseColor.rgb,vec3(0.3,0.6,0.1)),0.0,1.0);
     diffuseColor.rgb=mix(diffuseColor.rgb,soil,grass*gap*(0.42*close+0.16*mid)*(0.5+bare));
     diffuseColor.rgb*=mix(vec3(1.0),mix(vec3(1.20,1.12,0.86),vec3(0.66,0.76,0.62),tuft),grass*(0.75*close+0.12*mid));
+#ifdef LAND_BLADES
+    // its blades: the one painted sward every lawn has (textures_surface.js), grown long out here, and thin straw where the earth is dry
+    if(eye<150.0)diffuseColor.rgb*=mix(vec3(1.0),grassGrainTint(grassGrain(lp.xz*LAND_BLADES,eye*LAND_BLADES)),(1.0-white)*(0.35+0.65*grass*(1.0-0.5*gap))*(1.0-smoothstep(70.0,150.0,eye)));
+#endif
     }
     // brush: metre-wide near, then the stands of it. Thick where the big patches are dark
     float thick=smoothstep(0.62,0.30,m2.r*0.6+m1.r*0.4)*(1.0-0.55*sand);
@@ -168,15 +173,15 @@ void landRun(inout vec3 alb,inout vec3 dN,vec3 p,vec3 n,float eye){
 }
 `;
   function ask(sh,o){
-    o=o||{};const U=C.aerialHazeUniforms,snow=C.snowLook,sand=o.sand&&C.sandLook&&C.sandLook.ready?C.sandLook:null;
-    Object.assign(sh.uniforms,{uLandN:{value:noise()}},snow&&snow.uniforms,sand&&sand.uniforms,o.run||run(),o.uniforms);
+    o=o||{};const U=C.aerialHazeUniforms,snow=C.snowLook,sand=o.sand&&C.sandLook&&C.sandLook.ready?C.sandLook:null,blades=C.grassGrain&&C.GRASS_GRAIN_GLSL;
+    Object.assign(sh.uniforms,{uLandN:{value:noise()}},blades&&{uGrassGrain:{value:C.grassGrain()}},snow&&snow.uniforms,sand&&sand.uniforms,o.run||run(),o.uniforms);
     if(!o.sun&&!sh.uniforms.uCbzHazeSun)sh.uniforms.uCbzHazeSun=U?U.uCbzHazeSun:{value:new THREE.Vector3(0,.96,-.28)};
     const shift=o.still?"const vec3 uShift=vec3(0.0);\n":"uniform vec3 uShift;\n",put=(text,at,more)=>text.replace(at,()=>at+more);
     sh.vertexShader=put(put(sh.vertexShader,"#include <common>","\n"+(o.still?shift:"")+"varying vec3 vLandW;\nvarying vec3 vLandN;"),
       "#include <project_vertex>","\nvLandW=(modelMatrix*vec4(transformed,1.0)).xyz-uShift;\nvLandN=mat3(modelMatrix)*objectNormal;");
     sh.fragmentShader=put(sh.fragmentShader,"#include <common>","\n"+(sand?"#define LAND_SAND\n":"")+"float landShade=1.0, landRim=0.0, cbzSandA=0.0, cbzDry=0.0, cbzSnowA=0.0, cbzForm=1.0; vec3 cbzDN=vec3(0.0);\n"+(o.decl||"")+shift+"uniform sampler2D uLandN;\n"+(o.sun?"":"uniform vec3 uCbzHazeSun;\n")+"varying vec3 vLandW;\nvarying vec3 vLandN;\n"+(snow?snow.decl:"")+(sand?sand.decl:"")
-      +"// (a side is looked at from the way it faces: both ways only in between)\nvec4 landTwo(vec2 a,vec2 b,float w){return w<0.02?texture2D(uLandN,a):w>0.98?texture2D(uLandN,b):mix(texture2D(uLandN,a),texture2D(uLandN,b),w);}\n"+HOLE_AT+RUN_SNOW);
+      +(blades?"#define LAND_BLADES "+(o.blades||.6).toFixed(2)+"\n"+blades+"\n":"")+"// (a side is looked at from the way it faces: both ways only in between)\nvec4 landTwo(vec2 a,vec2 b,float w){return w<0.02?texture2D(uLandN,a):w>0.98?texture2D(uLandN,b):mix(texture2D(uLandN,a),texture2D(uLandN,b),w);}\n"+HOLE_AT+RUN_SNOW);
   }
   const noise=()=>TEX||(TEX=dataTex(bytes(),N,N,false));
-  C.landSkin={sample:S,noise,tex:dataTex,run,ask,LAY,LIGHT,get GROUND(){return ground();},get key(){return"|land2"+(C.snowLook?"|"+C.snowLook.key:"")+(C.sandLook?"|"+C.sandLook.key:"");}};
+  C.landSkin={sample:S,noise,tex:dataTex,run,ask,LAY,LIGHT,get GROUND(){return ground();},get key(){return"|land3"+(C.snowLook?"|"+C.snowLook.key:"")+(C.sandLook?"|"+C.sandLook.key:"");}};
 })(window.CBZ);

@@ -174,8 +174,9 @@
       layout.reserveCircle("snow:lake", 180 + DX, -1380 + DZ, 104, { pad: 2 });
       layout.reserve("snow:lodge", { minX: 344 + DX, maxX: 376 + DX, minZ: -1264 + DZ, maxZ: -1236 + DZ }, { pad: 8 });
       layout.reserve("snow:cabin", { minX: MERCY.cabin.x - 10 + DX, maxX: MERCY.cabin.x + 10 + DX, minZ: MERCY.cabin.z - 10 + DZ, maxZ: MERCY.cabin.z + 10 + DZ }, { pad: 8 });
-      layout.reserve("snow:ski-run", { minX: 448 + DX, maxX: 492 + DX, minZ: -1735 + DZ, maxZ: -1285 + DZ }, { pad: 5 });
-      layout.reserve("snow:lift", { minX: 226 + DX, maxX: 484 + DX, minZ: -1734 + DZ, maxZ: -1166 + DZ }, { pad: 5 });
+      // ("massif": boxes for everybody else. The range's own wood asks past them: it knows the run and the cable to the metre)
+      layout.reserve("snow:ski-run", { minX: 448 + DX, maxX: 492 + DX, minZ: -1735 + DZ, maxZ: -1285 + DZ }, { pad: 5, kind: "massif" });
+      layout.reserve("snow:lift", { minX: 226 + DX, maxX: 484 + DX, minZ: -1734 + DZ, maxZ: -1166 + DZ }, { pad: 5, kind: "massif" });
       // north end = the snow shore (rides the dial); south end stays butted
       // on the speedway leg — the deck STRETCHES as the island moves away.
       layout.reserve("snow:causeway", { minX: CW_CX - CW_HW, maxX: CW_CX + CW_HW, minZ: MAXZ, maxZ: CAUSEWAY_MAXZ }, { pad: 3 });
@@ -188,7 +189,6 @@
       });
     }
     function claimNature(x, z, r) { return !layout || layout.claimNature(x, z, r, { pad: 0.35 }); }
-    function openNature(x, z, r) { return !layout || layout.canPlaceNature(x, z, r, { pad: 0.2 }); }
 
     // the ground, for everybody who asks the city for a height (world/city floor, physics, traffic, wildlife)
     const within = function (b, x, z) { return x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ; };
@@ -226,7 +226,7 @@
     const noTrees = function (x, z) {
       if (Math.hypot(x - MERCY.lake.x, z - MERCY.lake.z) < 104 || inTown(x, z)) return true;
       if (Math.abs(x - CW_CX) < 26 && z > MAXZ - 120) return true;
-      return !openNature(x, z, 1.4);
+      return !!layout && !layout.canPlaceNature(x, z, 1.4, { pad: 0.2, but: "massif" });
     };
     layRange = function* () { yield* MERCY.lay(root); yield* MERCY.wood(root, noTrees); };
     MERCY.ice(root);

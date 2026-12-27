@@ -98,6 +98,11 @@
     const wide = 1 - sm(40, 200, off + 100 * (N(x, z, 90, 93) - 0.5) + 44 * (N(x, z, 31, 94) - 0.5) - 60 * flow), n = 26 * (N(x, z, 44, 97) - 0.5) + 12 * (N(x, z, 14, 92) - 0.5), beside = exp(-Math.pow(max(0, off - 14) / 26, 2));
     return min(wide, max(sm(-2, 27, h + n + 14 * flow), 0.9 * beside)) * sm(0.3, mix(4.5, 1.2, beside), h);
   }
+  // the wood stands in groves with bays and glades between them, wider apart the higher it climbs, and on the ski hill
+  function stands(X, Z) {
+    const x = X - DX, z = Z - DZ, h = relief(X, Z), wide = 0.10 * sm(60, 150, h) + 0.03 * sm(0.25, 0.7, hill(x, z, h, 0));
+    return sm(0.39, 0.50, 0.6 * N(x, z, 170, 101) + 0.28 * N(x, z, 64, 102) + 0.12 * N(x, z, 23, 103) - wide);
+  }
   // how much snow a place is given, however steep it is
   function given(x, z, h, gx, gz, flow, cold) {
     const on = hill(x, z, h, flow), line = mix(360, 45, cold) + 110 * (N(x, z, 190, 61) - 0.5) - 80 * flow; if (h < line - 120) return on;
@@ -173,7 +178,7 @@
 
   // ---- the picture --------------------------------------------------------------
   // what grows on it is the country's own turf (world/textures_surface.js), so that one cannot see where the plate ends and it begins
-  const TURF = C.GROUND_TURF_GLSL && C.GRASS_GRAIN_GLSL ? "diffuseColor.rgb*=mix(vec3(1.0),groundTurf(lp.xz,eye,1.0)*grassGrainTint(grassGrain(lp.xz,eye)),smoothstep(0.88,1.22,diffuseColor.g/max(diffuseColor.r,1e-4)));" : "";
+  const TURF = C.GROUND_TURF_GLSL ? "diffuseColor.rgb*=mix(vec3(1.0),groundTurf(lp.xz,eye,1.0),smoothstep(0.88,1.22,diffuseColor.g/max(diffuseColor.r,1e-4)));" : "";
   let LAND = null;
   const snowAt = (x, z) => { const i = Math.round((x - G.x0) / FINE), j = Math.round((z - G.z0) / FINE); return G.snow && i >= 0 && j >= 0 && i < NX && j < NZ ? G.snow[j * NX + i] / 255 : 0; };
   function* lay(root) {
@@ -183,10 +188,10 @@
     const PISTE = { pts, cum, half: RUN.half + 1 }, run = L.run(PISTE), here = (x, z) => relief(x, z); if (C.snowLook) C.snowLook.groom("mercy", PISTE);
     LAND = C.rangeLand({ name: "Mercy Range", field: G, height: (x, z) => plate(x, z) + read(REL, x, z), level: here, wood: { from: [1.5, 8, 5, 24], line: 165 },
       coldAt: (x, z) => coldAt(x - DX, z - DZ), snowGiven: (x, z, h, gx, gz, flow, cold) => given(x - DX, z - DZ, here(x, z), gx, gz, flow, cold), cold: `(0.86+0.10*smoothstep(${(1650 - DZ).toFixed(1)},${(3300 - DZ).toFixed(1)},-lp.z))`,
-      hem: (x, z) => 1 - sm(2, 18, here(x, z)), turf: TURF,
-      ask: (sh) => L.ask(sh, { run, still: true, sun: !!C.aerialHaze, uniforms: Object.assign({ uGrassGrain: { value: C.grassGrain ? C.grassGrain() : null } }, LAND.shade.uniforms), decl: LAND.shade.glsl + (C.GROUND_TURF_GLSL || "") + "\n" + (C.GRASS_GRAIN_GLSL || "") + "\n" }),
+      hem: (x, z) => 1 - sm(2, 18, here(x, z)), turf: TURF, grows: stands,
+      ask: (sh) => L.ask(sh, { run, still: true, sun: !!C.aerialHaze, blades: 1, uniforms: LAND.shade.uniforms, decl: LAND.shade.glsl + (C.GROUND_TURF_GLSL || "") + "\n" }),
       air(m, own) {
-        m.onBeforeCompile = own; m.customProgramCacheKey = () => "mercy-range-3" + L.key; if (C.terrainFogScale) C.terrainFogScale(m, 0.08); return m;            // (the plate's own air: city/continent.js)
+        m.onBeforeCompile = own; m.customProgramCacheKey = () => "mercy-range-4" + L.key; if (C.terrainFogScale) C.terrainFogScale(m, 0.08); return m;            // (the plate's own air: city/continent.js)
       } });
     // its colour: the country's at the foot, drier and browner the higher it lies
     const high = [new THREE.Color(0x6d6c4a), new THREE.Color(0x6b665a)], low = new THREE.Color(0x5b6b43), t = new THREE.Color();
@@ -229,7 +234,7 @@
      None on the run, under the lift's cable, and where clear(x, z) says so. */
   function* wood(root, clear) {
     if (!LAND) return 0;
-    const step = (C.deviceClass === "phone" ? 17 : 13) / Math.sqrt(max(0.1, C.forestLook && C.forestLook.density ? C.forestLook.density("mountain") : 1)), list = [], lx = LIFT.tx - LIFT.bx, lz = LIFT.tz - LIFT.bz, ll = hypot(lx, lz);
+    const step = (C.deviceClass === "phone" ? 14 : 10.5) / Math.sqrt(max(0.1, C.forestLook && C.forestLook.density ? C.forestLook.density("mountain") : 1)), list = [], lx = LIFT.tx - LIFT.bx, lz = LIFT.tz - LIFT.bz, ll = hypot(lx, lz);
     for (let j = 0, nz = floor(G.d / step); j < nz; j++) {
       for (let i = 0, nx = floor(G.w / step); i < nx; i++) {
         const x = G.x0 + (i + 0.5 + 0.9 * (H(i, j, 0x71) - 0.5)) * step, z = G.z0 + (j + 0.5 + 0.9 * (H(i, j, 0x72) - 0.5)) * step, w = LAND.woodAt(x, z); if (!w || w < 0.42 + 0.4 * H(i, j, 0x73)) continue;

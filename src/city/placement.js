@@ -184,9 +184,11 @@
   /* ---- isFree -------------------------------------------------- */
   // two stackables may share space; with opts.zoneOnly only rects of the
   // same zone conflict; the Y test treats a missing band as full height
-  // (F5: every pre-F5 XZ-only caller sees exactly what it always saw)
+  // (F5: every pre-F5 XZ-only caller sees exactly what it always saw).
+  // opts.but: a kind of footprint that does not count for the one who asks
   P.isFree = function (rect, opts) {
     var stackable = !!rect.stackable;
+    var but = (opts && opts.but) || null;
     var zoneOnly = !!(opts && opts.zoneOnly);
     var rz = rect.zone || null;
     var zone = rz != null ? zoneIx.get(rz) : 0;
@@ -203,7 +205,8 @@
         if (zoneOnly && rz != null && ZN[id] !== 0 && ZN[id] !== zone) continue;
         var o = id * 6;
         if (aMinX < R[o + 1] && aMaxX > R[o] && aMinZ < R[o + 3] && aMaxZ > R[o + 2] &&
-            aMinY < R[o + 5] && aMaxY > R[o + 4]) return false;   // CONFLICT
+            aMinY < R[o + 5] && aMaxY > R[o + 4] &&
+            !(but && EXTRA.has(id) && EXTRA.get(id).kind === but)) return false;   // CONFLICT
       }
     }
     return true;
@@ -593,7 +596,7 @@
   }
 
   L.canPlaceNature = function (x, z, radius, opts) {
-    return P.isFree(naturalRect(x, z, radius, opts));
+    return P.isFree(naturalRect(x, z, radius, opts), opts);
   };
 
   L.claimNature = function (x, z, radius, opts) {

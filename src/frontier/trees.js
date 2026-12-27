@@ -72,7 +72,7 @@
   const FL=F.flora||{},KIND={palm,sage,dead,bloom};for(const k in FL)KIND[k]=()=>FL[k].geo();
   const own={};
   // what stands in the mountain's shadow, by its foot (range_land.js)
-  const shaded=sh=>{
+  const shaded=F.inHillShade=sh=>{
     const S=F.rangeShade;if(!S||sh.vertexShader.indexOf("#include <project_vertex>")<0||sh.fragmentShader.indexOf("#include <aomap_fragment>")<0)return;Object.assign(sh.uniforms,S.uniforms);
     sh.vertexShader="varying float vHillSun;\n"+S.glsl+sh.vertexShader.replace("#include <project_vertex>",`#include <project_vertex>
 vHillSun=1.0;
@@ -86,7 +86,10 @@ vHillSun=1.0;
   const round=sh=>{sh.vertexShader=sh.vertexShader.replace("#include <beginnormal_vertex>",`#include <beginnormal_vertex>
 #if defined(USE_INSTANCING) && defined(USE_MAP)
 vec3 toEye=cameraPosition-(modelMatrix*vec4(instanceMatrix[3].xyz,1.0)).xyz; toEye.y-=0.6*instanceMatrix[1].y; float lookDown=abs(toEye.y)/(length(toEye)+0.001);
-if(uv.y<=0.667)objectNormal=normalize(objectNormal+0.55*normalize(vec3(toEye.x,0.001,toEye.z)*mat3(instanceMatrix)));
+if(uv.y<=0.667)objectNormal+=0.55*normalize(vec3(toEye.x,0.001,toEye.z)*mat3(instanceMatrix));
+#endif`).replace("#include <normal_vertex>",`#include <normal_vertex>
+#if defined(USE_INSTANCING) && defined(USE_MAP)
+vNormal=transformedNormal;                          // (made one long in the picture, not here: at the stem two cards would differ, a line down the crown)
 #endif`).replace("#include <begin_vertex>",`#include <begin_vertex>
 #if defined(USE_INSTANCING) && defined(USE_MAP)
 if(uv.y>0.667)transformed.xz*=smoothstep(0.10,0.42,lookDown);
