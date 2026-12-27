@@ -202,12 +202,15 @@
   function stepUp() {
     const L = S.army.filter(function (s) { const a = K.actorOf(s); return !s.captain && !s.wounded && a && a.role !== "watch"; }).sort(function (a, b) { return score(b) - score(a) || a.id - b.id; });
     if (L.length < 2) return false;
-    let b = L[1];
-    for (let i = 1; i < Math.min(5, L.length); i++) if (temperOf(L[i]) !== temperOf(L[0])) { b = L[i]; break; }
+    // two different kinds of man, and neither a kind you have already got if it can be helped
+    const have = {}; rows().forEach(function (c) { have[c.t] = 1; });
+    const fresh = L.slice(0, 9).findIndex(function (s) { return !have[temperOf(s)]; }); if (fresh > 0) L.unshift(L.splice(fresh, 1)[0]);
+    let b = L[1], bs = -1;
+    for (let i = 1; i < Math.min(9, L.length); i++) { const t = temperOf(L[i]), k = (t !== temperOf(L[0]) ? 20 : 0) + (have[t] ? 0 : 10) - i; if (k > bs) { bs = k; b = L[i]; } }
     const two = [K.actorOf(L[0]), K.actorOf(b)];
     scene(two); F().step = S.day;
     gather(two, function () {
-      X.talk([[two[0], "The men want somebody to answer to."], [two[1], "He means one of us."], [two[0], PITCH[temperOf(L[0])], "talk"], [two[1], PITCH[temperOf(b)], "talk"]], function () {
+      X.talk([[two[0], rows().length ? "There are too many now for " + first(soldier(rows()[0].id)) + " to shout at." : "The men want somebody to answer to."], [two[1], rows().length ? "They could use another. One of us." : "He means one of us."], [two[0], PITCH[temperOf(L[0])], "talk"], [two[1], PITCH[temperOf(b)], "talk"]], function () {
         if (!sc) return;
         const choose = function (s, o) {
           return { label: s.name.toUpperCase(), kind: "hot", note: W.tier(s.tier).label.toLowerCase() + ", " + KNOWN[temperOf(s)], on: function () {
@@ -279,6 +282,8 @@
         { label: "SEND A RIDER", note: "$" + p, kind: "hot", off: S.gold < p, on: function () { if (!W.pay(p)) return; up(9); for (let i = 0; i < S.army.length; i++) if (S.army[i].wounded) { S.army[i].tended = S.day; S.army[i].med = 1; } X.snd("coins", a.x, a.z); say(a, "He'll be back before light.", "pay"); } },
         { label: "MAKE DO", kind: "bad", on: function () { up(-6); say(a, "Boiled shirts it is."); } },
       ];
+    } else if (c.t === "proud" && c.van) {
+      return false;
     } else if (c.t === "proud") {
       say0 = [[a, "I walk in your dust. Every day, in your dust."], [a, "Put me in front. Let them see who's coming.", "point"]];
       opts = [
@@ -789,8 +794,8 @@
     if (L.length < wanted() && f.step !== S.day && stepUp()) { Q._c++; return; }
     if (Q._c >= 2) return;
     if (quarrel()) { Q._c++; return; }
-    const q = L.filter(function (c) { return !c.p && S.day - c.ask >= 2 && c.l < 88; }).sort(function (a, b) { return a.ask - b.ask || a.l - b.l; })[0];
-    if (q && ask(q)) Q._c++;
+    const q = L.filter(function (c) { return !c.p && S.day - c.ask >= 2 && c.l < 88; }).sort(function (a, b) { return a.ask - b.ask || a.l - b.l; });
+    for (let i = 0; i < q.length; i++) if (ask(q[i])) { Q._c++; break; }
   }
 
   let statWas = null;

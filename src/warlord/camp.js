@@ -622,29 +622,50 @@
   }
 
   /* ============================================================ WHAT THEY SAY
-     Every line is a thing that is true tonight. */
+     Every line is a thing that is true tonight, and a man beside him may have
+     an answer. Nobody says what was said in the last hour. */
+  const heard = [];
   function gossip(a) {
-    const f = S.flags, ev = f.ev || {}, L = [], s = a.s, loy = W.events && W.events.loyalty ? W.events.loyalty() : 60, st = S.stats || {};
-    if (a.act === "sitEat") L.push("More salt.", "It's goat. I think it's goat.", "Hot, at least.");
-    if (W.payroll && S.gold < W.payroll()) L.push("Is there pay tomorrow? Somebody said no.", "I have seen the chest. It is mostly chest.");
-    else if (loy > 70) L.push("I have served worse men.", "He eats what we eat. I noticed that.");
-    if (loy < 34) L.push("My brother walked home from here once. It can be done.", "Keep your voice down.", "How long do you give him?");
-    if (K.tired() > 18) L.push("I could sleep on a camel. I did sleep on a camel.");
-    if (f.march && f.march.lost && f.march.lost.some(function (r) { return !r.dead; })) { const r = f.march.lost.find(function (q) { return !q.dead; }); L.push("We left " + r.s.name.split(" ")[0] + " out there.", "Do you think he found water?"); }
-    if (st.battles > 0 && s.kills > 0) L.push("I counted " + (s.kills === 1 ? "one" : s.kills) + ". I stopped looking at faces.");
-    if (st.lost > 0) L.push("There were more of us round this fire.");
-    if (st.battles > 2 && st.won >= st.battles - 1) L.push("They tell it bigger every village we pass.");
-    if (ev.wea === "heat") L.push("Tomorrow we march before the sun or not at all.");
-    if (S.prisoners && S.prisoners.length > 3) L.push("Who is feeding the prisoners?");
-    if (W.tierIndex(s.tier) === 0) L.push("At home they'd be bringing the goats in.", "Does the rifle always pull left?");
-    if (W.tierIndex(s.tier) === 3) L.push("Sleep when you can. Eat when you can.", "I had a captain once who talked at night. Had.");
-    if (W.march && f.march && f.march.camels > 2) L.push("That grey camel bites.");
-    L.push("Look at all those. You never see them in town.");
-    return pick(L);
+    const f = S.flags, ev = f.ev || {}, L = [], s = a.s, loy = W.events && W.events.loyalty ? W.events.loyalty() : 60, st = S.stats || {}, m = f.march, cap = f.cap;
+    const put = function (q, r) { if (heard.indexOf(q) < 0) L.push([q, r]); };
+    if (a.act === "sitEat") { put("More salt.", "You had the salt."); put("It's goat. I think it's goat.", "Don't ask it."); put("Hot, at least."); put("Who cooked this?", "Nobody is saying."); }
+    if (W.payroll && S.gold < W.payroll()) { put("Is there pay tomorrow?", "Somebody said no."); put("I have seen the chest. It is mostly chest."); }
+    else if (loy > 70) { put("I have served worse men.", "You have served four men. I knew two."); put("He eats what we eat. I noticed that."); }
+    if (loy < 34) { put("My brother walked home from here once.", "Did he get there?"); put("Keep your voice down."); put("How long do you give him?", "A week. Less if it's hot."); }
+    if (K.tired() > 18) { put("I could sleep on a camel. I did sleep on a camel."); put("If I take these boots off, they stay off.", "Then please don't."); }
+    const gone = m && m.lost && m.lost.find(function (q) { return !q.dead; });
+    if (gone) { put("We left " + gone.s.name.split(" ")[0] + " out there.", "I know."); put("Do you think he found water?", "Eat your food."); }
+    if (st.battles > 0 && s.kills > 0) put("I counted " + (s.kills === 1 ? "one" : s.kills) + ". I stopped looking at faces.");
+    if (st.lost > 0) put("There were more of us round this fire.", "There were two more fires.");
+    if (st.battles > 2 && st.won >= st.battles - 1) put("They tell it bigger every place we stop.", "Good. Let them.");
+    if (ev.wea === "heat") put("Tomorrow we march before the sun or not at all.");
+    if (S.prisoners && S.prisoners.length > 3) put("Who is feeding the prisoners?", "Who is feeding me?");
+    if (cap && cap.list && cap.list.length && !s.captain) {
+      const q = cap.list[s.id % cap.list.length], c = S.army.find(function (w) { return w.id === q.id; });
+      if (c) { const n = c.name.split(" ")[0]; put({ hard: n + " wants us up before the birds.", careful: n + " counted my cartridges. Twice.", greedy: n + " says there's a share coming.", proud: n + " polished his buttons again.", kind: n + " carried my pack from noon." }[q.t], { hard: "There are no birds.", careful: "How many did you have?", greedy: "He says that.", proud: "Somebody should. Look at yours.", kind: "He carried mine yesterday." }[q.t]); if (q.foe) put(n + " won't sit at that fire.", "Would you?"); }
+    }
+    if (cap && cap.graves && cap.graves.length) put("They got a deep one. I helped dig it.");
+    const t = s.captain ? -1 : W.tierIndex(s.tier);
+    if (t === 0) { put("At home they'd be bringing the goats in."); put("Does the rifle always pull left?", "No. You do."); put("What do you do, when it starts?", "Get behind something. Then do your job."); }
+    if (t === 1) { put("I had a shop, you know.", "Selling what?"); put("Is that a jackal?", "It's Ferro."); }
+    if (t === 3) { put("Sleep when you can. Eat when you can."); put("I had a captain once who talked at night. Had."); put("Clean it before you eat, not after."); }
+    if (m && m.camels > 2) put("That grey camel bites.", "It only bites you.");
+    if (cp && cp.water) put("Fish in there, do you think?", "In that?");
+    put("Look at all those. You never see them in town.", "Town has roofs."); put("Move your feet, you're on my blanket."); put("That one doesn't move. You steer by it.", "And when it's cloudy?"); put("My hands smell of camel.", "It's not your hands.");
+    if (!L.length) { heard.length = 0; return ["Pass the pot."]; }
+    const q = pick(L); heard.push(q[0]); if (heard.length > 14) heard.shift();
+    return q;
   }
   K.gossip = gossip;
   // the same seat, the same job, other hands
   function swap(a, act) { if (a.st) a.st.act = act; X.act(a, act); }
+  function reply(a, text) {
+    let b = null, bd = 6;
+    for (let i = 0; i < cp.men.length; i++) { const q = cp.men[i]; if (q === a || q.out || q.hold || q.to || q.act === "lie") continue; const d = Math.hypot(q.x - a.x, q.z - a.z); if (d < bd) { bd = d; b = q; } }
+    if (!b) return;
+    sayT += 2.4;
+    M.after(1.5 + Math.random(), function () { if (!cp || b.out || b.hold || cp.song) return; if (b.act === "sit" || b.act === "sitWarm") swap(b, "sitTalk"); X.say(b, text, { ear: 80, force: false }); });
+  }
   let sayT = 6, singT = 0, singN = 0;
   function evenings(dt) {
     sayT -= dt;
@@ -652,7 +673,7 @@
       sayT = 5 + Math.random() * 6;
       let best = null, bs = 1e9;
       for (let i = 0; i < cp.men.length; i++) { const a = cp.men[i]; if (a.out || a.hold || a.to || a.act === "lie" || a.act === "stand") continue; const d = Math.hypot(a.x - S.you.x, a.z - S.you.z) + Math.random() * 9; if (d < bs) { bs = d; best = a; } }
-      if (best && bs < 34 && !cp.song) { if (best.act === "sit" || best.act === "sitWarm") swap(best, "sitTalk"); X.say(best, gossip(best), { ear: 80, force: false }); }
+      if (best && bs < 34 && !cp.song) { if (best.act === "sit" || best.act === "sitWarm") swap(best, "sitTalk"); const g = gossip(best); X.say(best, g[0], { ear: 80, force: false }); if (g[1]) reply(best, g[1]); }
     }
     // the song: one fire, one voice, the rest answering, a man on his feet if it is that kind of night
     if (!cp.sang && S.hour > 20.4 && S.hour < 22 && cp.men.length > 6 && (W.events && W.events.loyalty ? W.events.loyalty() : 60) >= 46 && !cp.alarm) {
