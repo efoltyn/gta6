@@ -559,7 +559,13 @@
      that would meet an outer wall at a window moves to the pier beside it. */
   function layRooms(E, B, R, plan, X) {
     const F = plan.F, h = X.PW / 2, L = (x, z) => { const u = x - B.x, v = z - B.z, a = u * E.c + v * E.s, b = -u * E.s + v * E.c; return [F.dOf(a, b), F.tOf(a, b)]; };
-    const edge = (v, lo, hi) => (v < lo + 0.6 ? lo : v > hi - 0.6 ? hi : v);
+    const edge = (v, lo, hi) => (v < lo + 0.6 ? lo : v > hi - 0.6 ? hi : v), S = plan.st > 1 && R.stair;
+    let ST = null;
+    if (S) {
+      const a = L(S.x0, S.z0), b = L(S.x1, S.z1), wl = L(S.wall[0], S.wall[1]);        // (a point on the side of the wall it runs along)
+      const ex = (v) => (v < F.tLo + 0.35 ? F.tLo : v > F.tHi - 0.35 ? F.tHi : v), t0 = Math.min(a[1], b[1]), t1 = Math.max(a[1], b[1]), dT = Math.max(a[0], b[0]), rise = plan.tops[1] - plan.tops[0], n = Math.max(3, Math.round(rise / 0.172)), g = clamp((dT - Math.min(a[0], b[0])) / (n - 1), 0.25, 0.31);
+      ST = { lane: [ex(t0), ex(t1)], open: wl[1] < (t0 + t1) / 2 ? 1 : -1, dS: dT - (n - 1) * g, dT: dT, g: g, n: n };
+    }
     plan.g = { hLo: -1, hHi: 1, fD: F.D };
     plan.floors.forEach((fl, k) => { const c = R.ceil && (R.ceil[k] || R.ceil[R.ceil.length - 1]); if (c) { fl.ceilH = Math.min(c, plan.tops[k + 1] - 0.2 - plan.tops[k] - 0.06); fl.ceil = fl.y + fl.ceilH; } });
     for (const fl of plan.floors) {
@@ -573,8 +579,15 @@
           const id = Math.round(v * 50), walls = seen.get(id) || new Set(); if (r[p + "0"] < q[0] + 0.01) walls.add(w0); if (r[p + "1"] > q[1] - 0.01) walls.add(w1); seen.set(id, walls);
         }
         for (const [id, walls] of seen) {
-          if (!walls.size) continue; const v = id / 50, s = X.snap(plan.wins, [...walls], v, v - 1.1, v + 1.1, [k]);
-          for (const r of rs) for (const e of [key + "0", key + "1"]) if (Math.round(r[e] * 50) === id) r[e] = s;
+          if (!walls.size) continue;
+          // (half a metre at the most, not onto the stair or its head, and no way through the house narrower than 1.2 m)
+          const v = id / 50, mine = rs.filter((r) => Math.round(r[key + "0"] * 50) === id || Math.round(r[key + "1"] * 50) === id), over = ST && mine.some((r) => r[p + "0"] < (p === "t" ? ST.lane[1] : ST.dT) && r[p + "1"] > (p === "t" ? ST.lane[0] : ST.dS));
+          const beside = over && key === "t" && Math.min(Math.abs(v - ST.lane[0]), Math.abs(v - ST.lane[1])) < 0.35;
+          const fits = (s) => !beside && !(over && (key === "t" ? s > ST.lane[0] - h && s < ST.lane[1] + h : s > ST.dS - 0.95 && s < ST.dT + 0.95 + h)) && mine.every((r) => { const q0 = r[key + "0"], q1 = r[key + "1"], w = q1 - q0; return (Math.round(q0 * 50) === id ? q1 - s : s - q0) >= Math.min(1.2 + X.PW, w); });
+          const clear = (s) => !plan.wins.some((q) => walls.has(q.wall) && q.k === k && s + h + 0.07 > q.a0 && s - h - 0.07 < q.a1);
+          let s = v; for (let i = 0; i < 10 && !clear(s); i++) { const q = [v - i * 0.05, v + i * 0.05].find((u) => clear(u) && fits(u)); if (q != null) s = q; }
+          if (!clear(s)) { const q = plan.wins.find((q) => walls.has(q.wall) && q.k === k && s + h + 0.07 > q.a0 && s - h - 0.07 < q.a1), at = (e) => { const c = key === "d" ? F.P(e, 0) : F.P(0, e), z = key === "d" === (B.o.door === "L" || B.o.door === "R"); return (z ? B.x + c.x * E.c - c.z * E.s : B.z + c.x * E.s + c.z * E.c).toFixed(2); }; console.warn("[mansions] " + E.rec.id + "/" + B.id + ": a partition ends in a window, storey " + k + (key === "d" === (B.o.door === "L" || B.o.door === "R") ? " x " : " z ") + at(v) + ", the window " + q.wall + " " + at(q.a0) + " to " + at(q.a1)); continue; }
+          for (const r of mine) for (const e of [key + "0", key + "1"]) if (Math.round(r[e] * 50) === id) r[e] = s;
         }
       };
       snap("d", 0, F.D, "lo", "hi", "t", [F.tLo, F.tHi]); snap("t", F.tLo, F.tHi, "front", "back", "d", [0, F.D]);
@@ -601,7 +614,7 @@
       for (const q of R.d || []) {
         if (q[0] !== k) continue;
         const p = L(q[1], q[2]), o = q[5] || {}; let best = null, bd = 1.3;
-        for (const s of segs) { const off = Math.abs((s.across ? p[0] : p[1]) - s.at), c = s.across ? p[1] : p[0]; if (off < bd && c > s.from + 0.3 && c < s.to - 0.3) { bd = off; best = s; } }
+        for (const s of segs) { const off = Math.abs((s.across ? p[0] : p[1]) - s.at), c = s.across ? p[1] : p[0]; if (off < bd && c > s.from - 0.1 && c < s.to + 0.1) { bd = off; best = s; } }
         if (!best) { if (window.console) console.warn("[mansions] " + E.rec.id + "/" + B.id + ": no wall for a door at", q[1], q[2], "storey", k); continue; }
         const s = best, w = q[3] || X.DOOR_W, leaf = !o.open && w < 1.3, c = clamp(s.across ? p[1] : p[0], s.from + w / 2 + h + 0.06, s.to - w / 2 - h - 0.06);
         const sides = [-1, 1].map((e) => rs.find((r) => (s.across ? Math.abs((e < 0 ? r.d1 : r.d0) - s.at) < 0.02 && r.t0 < c && r.t1 > c : Math.abs((e < 0 ? r.t1 : r.t0) - s.at) < 0.02 && r.d0 < c && r.d1 > c)));
@@ -616,16 +629,13 @@
       const ways = plan.wins.filter((q) => q.out && q.k === k).concat(k === 0 ? [{ wall: "front", a0: -0.8, a1: 0.8 }] : []);
       for (const q of ways) for (const r of rs) {
         const c = (q.a0 + q.a1) / 2, on = q.wall === "front" ? r.d0 < 0.01 : q.wall === "back" ? r.d1 > F.D - 0.01 : q.wall === "lo" ? r.t0 < F.tLo + 0.01 : r.t1 > F.tHi - 0.01, a = q.wall === "front" || q.wall === "back" ? [r.t0, r.t1] : [r.d0, r.d1];
-        if (on && c > a[0] && c < a[1]) r.room.doors.push({ wall: q.wall, a: c, w: q.a1 - q.a0, leaf: true });
+        if (on && c > a[0] && c < a[1]) r.room.doors.push({ wall: q.wall, a: c, w: q.a1 - q.a0, leaf: q.a1 - q.a0 < 1.3 });
       }
     }
-    const S = R.stair;
-    if (S && plan.st > 1) {
-      const a = L(S.x0, S.z0), b = L(S.x1, S.z1), wl = L(S.wall[0], S.wall[1]);        // (a point on the side of the wall it runs along)
-      const lane = [Math.min(a[1], b[1]), Math.max(a[1], b[1])], dT = Math.max(a[0], b[0]), rise = plan.tops[1] - plan.tops[0], n = Math.max(3, Math.round(rise / 0.172)), room = dT - Math.min(a[0], b[0]), g = clamp(room / (n - 1), 0.25, 0.31), dS = dT - (n - 1) * g, open = wl[1] < (lane[0] + lane[1]) / 2 ? 1 : -1;
-      const ex = (v) => (v < F.tLo + 0.35 ? F.tLo : v > F.tHi - 0.35 ? F.tHi : v); lane[0] = ex(lane[0]); lane[1] = ex(lane[1]);
-      plan.s = open; plan.stair = { lane: lane, inner: open > 0 ? lane[1] : lane[0], wall: open > 0 ? lane[0] : lane[1], open: open, dS: dS, dT: dT, g: g, n: n, flights: [] };
-      for (let k = 0; k < plan.st - 1; k++) plan.stair.flights.push({ k: k, y0: plan.tops[k], y1: plan.tops[k + 1], rise: (plan.tops[k + 1] - plan.tops[k]) / n });
+    if (ST) {
+      const lane = ST.lane, open = ST.open, dS = ST.dS, dT = ST.dT;
+      plan.s = open; plan.stair = { lane: lane, inner: open > 0 ? lane[1] : lane[0], wall: open > 0 ? lane[0] : lane[1], open: open, dS: dS, dT: dT, g: ST.g, n: ST.n, flights: [] };
+      for (let k = 0; k < plan.st - 1; k++) plan.stair.flights.push({ k: k, y0: plan.tops[k], y1: plan.tops[k + 1], rise: (plan.tops[k + 1] - plan.tops[k]) / ST.n });
       Object.assign(plan.g, { lane: lane, dS: dS, dT: dT });
       for (const fl of plan.floors) for (const r of fl.rooms) if (/^(hall|landing)$/.test(r.type) && r.t0 < lane[1] && r.t1 > lane[0]) { r._stairs = true; if (fl.k === 0) Object.assign(plan.g, { hLo: r.t0, hHi: r.t1 }); }
     }
