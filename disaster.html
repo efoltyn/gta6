@@ -474,19 +474,16 @@ document.body.appendChild(b);}}catch(e){}})();
      Must load right after terrain.js and before city/world.js.
      Revert: CBZ.CONFIG.TERRAIN_SOLID = false. -->
 <!-- Geology kit: shared Quilez erosion / ridged multifractal / drainage / strata /
-     snow-cover / adaptive-mesh helpers, used by city/biome_snow (the real walkable
-     mountains), world/terrain_overhaul (the backdrop range) and city/continent
-     (backcountry). Also a landmass builder (order 98.4) that finally puts
-     rockscliffs.js's fractured boulders on the mountains you can actually walk on.
-     MUST load AFTER terrain_overhaul.js (reads CBZ.terrainFogScale) and BEFORE
-     city/biome_snow.js, which reads CBZ.mtn* at PARSE time. -->
-<!-- mountains carved by water, ice and rockfall (Frontier's Frostback Range) -->
+     snow-cover / adaptive-mesh helpers, used by world/terrain_overhaul (the backdrop
+     range) and city/continent (backcountry). Also a landmass builder (order 98.4)
+     that puts rockscliffs.js's fractured boulders on the mountains one can walk on.
+     MUST load AFTER terrain_overhaul.js (reads CBZ.terrainFogScale). -->
+<!-- mountains carved by water, ice and rockfall, their skin and their drawing: Frontier's Frostback Range and Gang City's Mercy Range -->
 <script src="src/world/mountain_carve.js?v=mtn1227"></script>
 <script src="src/world/land_skin.js?v=mtn1227"></script>
 <script src="src/world/range_land.js?v=mtn1227"></script>
-<!-- The massif SKIN: per-pixel snow/rock/forest shading on a lit Standard material.
-     Reads CBZ.gfxRegisterPbr lazily; city/biome_snow.js calls CBZ.alpineSkin at build time. -->
-<script src="src/world/alpine_skin.js?v=wreal0929"></script>
+<!-- Gang City's own: Mount Mercy and the high range behind it (city/biome_snow.js builds the resort on them) -->
+<script src="src/city/snow_range.js?v=mtn1227"></script>
 
 <!-- ============================================================
      Game modules — loaded in dependency order. Each is a tiny
