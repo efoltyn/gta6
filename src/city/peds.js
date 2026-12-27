@@ -9550,7 +9550,7 @@
     }
     const camY0 = CBZ.camera ? CBZ.camera.position.y : 0;
     const inPlane = !!(CBZ.player && CBZ.player._aircraft);
-    const highAir = !!(CBZ.sight && CBZ.sight().airborne && camY0 > (inPlane ? 95 : 220));
+    const highAir = !!(CBZ.sight && CBZ.sight().airborne && !CBZ.sight().onHill && camY0 > (inPlane ? 95 : 220));
     const airHideY = inPlane ? 95 : 220;
     if (highAir) {
       // High-altitude aircraft cruise: ground pedestrians 220+ m below are <2 px.

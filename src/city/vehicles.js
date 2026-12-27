@@ -8671,7 +8671,7 @@
     // attitude belongs to the jump.
     let terrY = 0;
     if (!marine && !(noWater && onWater)) terrY = terrainSeat(car, true, dt);
-    else { car._terrY = 0; car._terrPitch = 0; car._terrRoll = 0; }
+    else { terrY = car._terrY = marine ? 0 : Math.min(0, car._terrY || 0); car._terrPitch = 0; car._terrRoll = 0; }      // (off a beach he goes in as deep as the sand took him, not up a step first)
     // A bad landing may have ejected the player. Do not seat or hide
     // the player a second time after throwYou has released the driver.
     if (!P.driving || P._vehicle !== car || P.dead) return;
