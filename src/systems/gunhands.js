@@ -1154,7 +1154,6 @@
      be, and everything below is about when that is and is not reachable. */
   let blend = 0, drove = false;
   const seen = { pass: 0, drive: 0, why: "never ran" };
-  const LANDED = 0.03;                     // 3 cm — a fist's worth of slop
   const _sh = new THREE.Vector3(), _fwd = new THREE.Vector3();
   const _rt = new THREE.Vector3(), _ext = new THREE.Vector3(), _sp = new THREE.Vector3();
   function release(ch) {
@@ -1261,14 +1260,10 @@
          hand re-lands below because the gun has moved. */
       const lift = ch._gunRestY || 0;
       if (lift > 1e-4) {
-        // straight up at the wrist, the forearm kept on its own line (not a
-        // fresh fist solve: that re-seats the whole hold and, switched on and
-        // off at a threshold, walked the gun 3 cm every few frames)
+        // straight up, the hand as it lies
         CBZ.charArmTo.crease(ch, "r", _a);
         _a.y += lift;
-        ch.parts.ra.userData.low.getWorldQuaternion(_eq);
-        _t.set(0, 1, 0).applyQuaternion(_eq);
-        CBZ.charArmTo.wrist(ch, _a, "r", _t, 1);
+        GH.moveHand(ch, "r", _a);
       }
       // presenting, exactly onto the crosshair: the last half-degree the
       // pitch table leaves, turned into the gun and the fist together
@@ -1291,7 +1286,7 @@
         GH.supportPoint(ch, prop, _sp);
         const floorY = floorUnder(_sp);
         const gap = GH.support(ch, prop, 1, 0, 3, floorY);
-        if (gap != null && gap > LANDED) { GH.supportLand(ch, prop, 1, LANDED, 4, floorY); seen.slid = 1; }
+        if (gap != null && gap > GH.LANDED) { GH.supportLand(ch, prop, 1, GH.LANDED, 6, floorY); seen.slid = 1; }
       }
       seen.residual = GH.last.supGap; seen.placed = aimed ? 2 : 3;
       easeArms(ch, blend);
@@ -1335,9 +1330,9 @@
        and the off arm goes back to the walk. (The old answer, tucking a
        hanging pistol inboard for the other hand, parked the gun and both
        forearms inside the belly — tools/gun-hold-check.mjs.) */
-    if (!ch.aimingPose && gap != null && gap > LANDED) {
-      if (blend > 0.9) { gap = GH.supportLand(ch, prop, blend, LANDED, 4, floorY); seen.slid = 1; }
-      if (gap > LANDED) {
+    if (!ch.aimingPose && gap != null && gap > GH.LANDED) {
+      if (blend > 0.9) { gap = GH.supportLand(ch, prop, blend, GH.LANDED, 6, floorY); seen.slid = 1; }
+      if (gap > GH.LANDED) {
         snapRestoreArm("l");
         release(ch);
         seen.why = "carry: support grip out of reach — off hand at rest";
@@ -1419,8 +1414,8 @@
        the weapon FURTHER BACK rather than floating off the end of it: walk the
        grip along the gun toward the receiver until the hand lands (bisection
        on the MEASURED gap, so it needs no notion of reach at all). */
-    if (blend > 0.9 && gap != null && gap > LANDED) {
-      gap = GH.supportLand(ch, prop, blend, LANDED, 4, floorY);
+    if (blend > 0.9 && gap != null && gap > GH.LANDED) {
+      gap = GH.supportLand(ch, prop, blend, GH.LANDED, 6, floorY);
       seen.slid = 1;
     }
     seen.residual = gap;
