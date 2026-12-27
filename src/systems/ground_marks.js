@@ -468,7 +468,7 @@ void main() {
     const c = CBZ.camera && CBZ.camera.position; if (c && who !== 0) { const dx = x - c.x, dz = z - c.z; if (dx * dx + dz * dz > 8100) return false; }
     // (most steps in a town are on stone: asked first)
     if (memo && memo._mkK !== undefined && abs(x - memo._mkX) < 4 && abs(z - memo._mkZ) < 4 && !(CBZ.weather && CBZ.weather.snowCover > .1) && (memo._mkK === "asphalt" || memo._mkK === "setts" || memo._mkK === "grass")) return false;
-    const g0 = H(x, z); if (y === y && (y - g0 > 0.14 || y - g0 < -0.35)) return false;
+    const g0 = H(x, z); if (y === y && (y - g0 > 0.07 || y - g0 < -0.35)) return false;
     const base = y === y ? max(y, g0 - 0.02) : g0, fx = sin(yaw), fz = cos(yaw);
     const e = max(0.12, size * 0.5), a = H(x + fx * e, z + fz * e) - H(x - fx * e, z - fz * e), b = H(x + fz * e, z - fx * e) - H(x - fz * e, z + fx * e);
     if (abs(a) > 0.65 || abs(b) > 0.65) return false;

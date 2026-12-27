@@ -1613,7 +1613,17 @@
     Q.w.multiply(Q.t);
     foot.quaternion.copy(Q.p.invert().multiply(Q.w));
   }
+  /* WHAT THE FOOT LEAVES IN THE GROUND (systems/ground_marks.js), at the very
+     place it came down: x, y, z the middle of the sole. ch keeps what ground he
+     walks on, so a street full of people asks it once every four metres each. */
+  function mark(ch, g, i, x, y, z, yaw, v) {
+    const M = CBZ.marks, foot = (i ? ch.parts.rl : ch.parts.ll).userData.foot;
+    if (!M || y < -100) return;                                    // (the bodies walks are practised on stand far below)
+    M.print(foot && foot.userData.style === "bare" ? "bare" : "shoe", x, y, z, yaw, (g.hb + g.tf) * g.s,
+      1 + 0.3 * clamp01((v - 3) / 3), ch === CBZ.playerChar ? 0 : 1, -SIDE[i], ch);
+  }
   function touchdown(ch, G, g, F, i) {
+    const step = !F.idle || G.moving;                              // (else he only sorts his feet out)
     // the swing's own last target is the contact (no pop)
     F.sw = false; F.u = 0; F.idle = false; F.over = false;
     if (F.bp) { F.bp = false; if (CBZ.bodyParts) CBZ.bodyParts.count("feet"); }
@@ -1624,6 +1634,8 @@
     const gy = G.tread ? null : groundY(F.x, F.z, ry + 0.6);
     if (gy != null && Math.abs(gy - ry) < 0.7 && (!F.tyOk || gy > F.y)) F.y = gy;
     F.py0 = ry;
+    if (step) { G.steps = (G.steps | 0) + 1; G.stepSide = SIDE[i]; }
+    if (!G.tread) { const c = (g.tf - g.hb) / 2 * g.s; mark(ch, g, i, F.x + Math.sin(F.yaw) * c, F.y, F.z + Math.cos(F.yaw) * c, F.yaw, G.v); }
   }
   // the foot pitch for ankleSolve: { psi (world, + toes down), w } or null
   const _fp = { psi: 0, w: 0 };
@@ -1701,6 +1713,11 @@
       const phase = (ch.phase || 0) + T.fc * TAU * dt * speed / (sp * DV), c = frac(phase / TAU) * PH, i = Math.floor(c) % PH, A = T.at[i], B = T.at[(i + 1) % PH];
       if (A && B && A.length === B.length) {
         if (!W.on) { W.from = keep(ch, W, ch._gv || W); W.left = TAKE_T; reset(ch); W.on = true; }
+        const was = frac((ch.phase || 0) / TAU), is = frac(phase / TAU), g = ch.group && ch._gG;
+        if (g) for (let k = 0; k < 2; k++) if (is >= was ? was < TD[k] && is >= TD[k] : was < TD[k] || is >= TD[k]) {      // (his feet are lent, what they leave is his)
+          const p = ch.group.position, yaw = ch.group.rotation.y, sx = Math.sin(yaw), cx = Math.cos(yaw), o = SIDE[k] * 0.10, f = 0.24 * g.s / 0.7;
+          mark(ch, g, k, p.x + sx * f + cx * o, p.y, p.z + cx * f - sx * o, yaw, speed);
+        }
         ch.phase = phase; ch.breath += dt; ch._animAt = CBZ.now;
         if (!ch._lodExt && ch._autoLod) ch._autoLod();
         W.left = Math.max(0, W.left - dt);
