@@ -138,7 +138,8 @@
   const F_SHOP = 1, F_DOOR = 2, F_BLANK = 4, F_OFFICE = 8, F_GARAGE = 16, F_ARCH = 32, F_DOCK = 64, F_SPEC = 128;
   // F_DOCK on M_PLAIN = floodlit at night (tower crowns); F_SPEC on M_PLAIN = awning stripes;
   // F_SPEC on M_ROW = painted clapboard; on M_HOUSE = shutters; on M_BRICK = the clock face;
-  // F_SPEC on M_METALROOF = glazed crown band (the rail hall).
+  // F_SPEC on M_METALROOF = glazed crown band (the rail hall);
+  // F_GARAGE with F_DOOR = the street door is shut behind a grille, for good.
 
   const STYLE = {
     glass: [M_GLASS, 1.5], deco: [M_DECO, 1.8], stone: [M_STONE, 2.6], brick: [M_BRICK, 2.8],
@@ -583,8 +584,16 @@
     "      mfEmit += col * vec3( 1.0, 0.82, 0.55 ) * lpool * 0.9 * uMfNight * ( 1.0 - vVac );",
     "    }",
     "  }",
-    // ---- a garage door: the whole face ----
-    "  if ( fGAR > 0.5 ) {",
+    // ---- a street door that is shut for good: slats, a hood over them, a bottom rail, a dark line of guides ----
+    "  if ( fGAR > 0.5 && fDOOR > 0.5 ) {",
+    "    if ( ground > 0.5 && abs( colI - doorBay ) < 0.1 ) {",
+    "      float gw = min( 0.95 / bw, 0.47 ), gx = ( cu - 0.5 ) / gw;",
+    "      float gr = mfBox( vec2( cu, v ), vec2( 0.5 - gw, 0.0 ), vec2( 0.5 + gw, 2.55 ), vec2( fwu, fwv ) );",
+    "      vec3 gc = vec3( 0.42, 0.44, 0.45 ) * ( 1.0 - 0.45 * mfLine( v, 0.09, 0.022, fwv ) * mfFade( fwv, 0.09 ) );",
+    "      gc = mix( gc, vec3( 0.2, 0.21, 0.22 ), max( max( step( 2.27, v ), step( v, 0.1 ) ), step( 0.93, abs( gx ) ) ) );",
+    "      col = mix( col, gc, gr ); wm *= 1.0 - gr;",
+    "    }",
+    "  } else if ( fGAR > 0.5 ) {",
     "    float gd = mfBox( vec2( cu, v ), vec2( 0.07, 0.0 ), vec2( 0.93, 2.3 ), vec2( fwu, fwv ) );",
     // the roller door hangs 25 cm back in its opening
     "    vec2 gq = vec2( cu, v ) - vec2( mfOff.x / bw, mfOff.y ) * 0.25;",
@@ -1944,7 +1953,7 @@
       const first = k === 0;
       walls(t.x, t.z, t.w / 2, t.d / 2, y0, y1 + par, function (f) {
         bFl = F_OFFICE | (first && b.shop ? F_SHOP : 0);
-        if (first && f === dk) { bFl |= F_DOOR; bDoor = DOOR_MID; }
+        if (first && f === dk) { bFl |= doorBits(b); bDoor = DOOR_MID; }
       });
       parapet(t.x, t.z, t.w / 2, t.d / 2, y1, y1 + par - 0.1, 0.35, b.wall, deck);
       aabb(t.x - t.w / 2, t.x + t.w / 2, t.z - t.d / 2, t.z + t.d / 2, first ? 0 : y0, y1 + par);
@@ -2012,7 +2021,7 @@
     facade(b.wall, b.glass, mode, fh, bay, b.h); bSeed = seed;
     walls(b.x, b.z, hw, hd, FOOT, y1 + par, function (k, len) {
       bFl = (office ? F_OFFICE : 0) | (b.shop && (mask & (1 << k)) ? F_SHOP : 0);
-      if (k === doorFace) { bFl |= F_DOOR; bDoor = DOOR_MID; }
+      if (k === doorFace) { bFl |= doorBits(b); bDoor = DOOR_MID; }
       if (b.v && b.v.sides && !(bSide = b.v.sides[k])) bFl |= F_BLANK;
     });
     VOFF = GY;
@@ -2083,7 +2092,7 @@
       const r = Math.min(t.w, t.d) / 2, seg = Math.max(16, Math.min(40, Math.round(2 * Math.PI * r / 1.6)));
       const y0 = k === 0 ? FOOT : GY + t.y0, y1 = GY + t.y1, par = last ? 2.0 : 0.8;
       facade(b.wall, b.glass, M_GLASS, fh, 2 * Math.PI * r / seg, t.y1); bSeed = seed; bBays = seg;
-      bFl = F_OFFICE | (k === 0 && b.shop ? F_SHOP : 0) | (k === 0 ? F_DOOR : 0);   // the lobby door, in the first bay
+      bFl = F_OFFICE | (k === 0 && b.shop ? F_SHOP : 0) | (k === 0 ? doorBits(b) : 0);   // the lobby door, in the first bay
       if (k === 0) bDoor = 0;
       cylinder(t.x, t.z, r, y0, y1 + par, seg);
       plain(deck, M_DECK);
@@ -3026,6 +3035,9 @@
     }
     return k0 >= 0 ? k0 : sides === 10 ? 1 : 0;
   }
+  // the door bits of a street front: a tower too tall for this device to raise has a locked one (city/metro_walkin.js)
+  function sealed(b) { const W = CBZ.metroWalkin; return !!(W && W.sealed && !b.real && W.sealed(b)); }
+  function doorBits(b) { return sealed(b) ? F_DOOR | F_GARAGE : F_DOOR; }
   const BLOCKS = new WeakMap();
   function blockGrid(P) {
     let grid = BLOCKS.get(P); if (grid) return grid;
@@ -3592,6 +3604,14 @@
       const n0 = out > 0 ? half : -half - p1, n1 = out > 0 ? half + p1 : -half;
       if (horiz) kitBox(pt, t0, t1, a, b, n0, n1, -1, -1); else kitBox(pt, n0, n1, a, b, t0, t1, -1, -1);
     };
+    if (sealed(b)) {                                         // let down and padlocked: guides, hood, slats, bottom rail
+      kitBrush(0x33363a, seed, pt.fh);
+      for (const g of [-1, 1]) put(g > 0 ? W : -W - 0.12, g > 0 ? W + 0.12 : -W, y0 - 0.03, y1 + 0.02, 0.13);
+      put(-W - 0.12, W + 0.12, y1 + 0.02, y1 + 0.32, 0.24); put(-W, W, y0, y0 + 0.09, 0.09);
+      kitBrush(0x6d7274, seed, pt.fh); put(-W, W, y0, y1 + 0.02, 0.05);
+      if (lod < 2) for (let y = y0 + 0.22, k = lod < 1 && !CBZ.isMobileDevice ? 0.13 : 0.3; y < y1 - 0.05; y += k) put(-W, W, y, y + k * 0.45, 0.07);
+      return;
+    }
     const near = lod < 1 && !CBZ.isMobileDevice, leaves = shop ? [[-W, W]] : [[-W, 0], [0, W]];
     kitBrush(shade(pt.wall, 0.42), seed, pt.fh);
     for (const g of [-1, 1]) put(g > 0 ? W : -W - 0.09, g > 0 ? W + 0.09 : -W, y0 - 0.03, y1 + 0.09, 0.14);        // the frame
