@@ -301,7 +301,7 @@
     return !!(gd && gd.group && !gd.dead && !(gd.ko > 0) && !gd.asleep && !gd.tied && gd.kind !== "warden");
   }
   function free(gd) {
-    return able(gd) && !gd._escort && !gd._wardenEscort && !gd._wardenCall && !gd._shakedown && !gd._dayRoute && !gd._duty &&
+    return able(gd) && !gd._escort && !gd._wardenEscort && !gd._wardenCall && !gd._shakedown && !gd._dayRoute && !gd._duty && !gd._job &&
       !gd._snitchTask && !gd._pcEscort && !gd._yardCase && !(gd.pause > 0) && !(gd.hunt > 0) && gd.intimidMode !== "scared";
   }
   function inv() { return g.inventory || {}; }
@@ -384,28 +384,32 @@
     return true;
   }
 
-  /* ---- THE SHAKEDOWN. One officer comes for you (hands on the wall, pockets
-     out); two more toss your cell. What he finds is taken, and it is an
+  /* ---- THE SHAKEDOWN. One officer comes for you: his order, his hands down
+     you (CBZ.verbs.frisk), and he stands with you while two more go through
+     your cell (systems/celltoss.js). What either finds is taken, and it is an
      offense with LAW's ledger. ---- */
   function orderShakedown(why) {
     if (S.shake || g.role === "cop") return false;
     S.lastShake = S.now;
     S.log.shakedowns++;
-    S.shake = { t: 0, why: why, gd: null, phase: "go", hold: 0 };
+    S.shake = { t: 0, why: why, gd: null, phase: "go", hold: 0, still: 0, tries: 0, tossAt: 0, toss: null, tossed: false };
     paSay(LINE.paShakedown);
-    // the cell: two free officers walk to it and look
-    const c = CBZ.cellblock && CBZ.cellblock.playerCell;
-    if (c && isFinite(+c.x) && isFinite(+c.z)) {
-      let sent = 0;
-      const list = CBZ.guards || [];
-      for (let i = 0; i < list.length && sent < 2; i++) {
-        const gd = list[i];
-        if (!free(gd) || !inRect(INDOORS, gd.group.position.x, gd.group.position.z)) continue;
-        gd.investigate = { x: +c.x, z: +c.z, t: 14 };
-        sent++;
-      }
-    }
     return true;
+  }
+  // the cell: two men who are free, now or as soon as there are two
+  function sendToss(sh) {
+    const c = CBZ.cellblock && CBZ.cellblock.playerCell, C = CBZ.cellToss;
+    if (!c || !C || !C.run) { sh.tossed = true; return; }
+    if (sh.toss || sh.tossed || sh.t < sh.tossAt) return;
+    sh.tossAt = sh.t + 2; if (sh.t > 24) { sh.tossed = true; return; }
+    sh.toss = C.run(c, { n: "player", why: "warden", not: sh.gd, done: function (found) {
+      sh.tossed = true; const by = sh.toss && sh.toss.a;
+      if (found && found.length && S.shake === sh) {
+        S.log.found++;
+        incident("contraband", { player: true, found: true, seenBy: by || sh.gd, at: { x: c.x, z: c.z } });
+        offense("contraband", { by: by || sh.gd, seenBy: by || sh.gd, severity: Math.min(3, 1 + found.length), at: { x: c.x, z: c.z }, items: found });
+      }
+    } });
   }
   function pickNear(x, z, maxD, filter) {
     let best = null, bd = maxD * maxD;
@@ -438,7 +442,8 @@
     if (!sh) return;
     sh.t += dt;
     const p = P();
-    if (sh.t > 50 || lockdownOn()) { endShakedown(); return; }
+    if (sh.t > (sh.phase === "keep" ? 110 : 60) || lockdownOn()) { endShakedown(); return; }
+    sendToss(sh);
     if (!p || !playerFree()) return;                  // cuffed or down: the search waits
     if (!sh.gd || !able(sh.gd) || sh.gd.hunt > 0) {
       if (sh.gd) { sh.gd._shakedown = false; if (boost()) boost().restore("wardenshake", sh.gd); sh.gd = null; }
@@ -459,7 +464,7 @@
         const CMD = CBZ.command;
         if (CMD && CMD.toPlayer) {
           CMD.toPlayer(gd, "search", {
-            complied: function () { return !S.shake || sh.hold >= 1.4; }, maxDist: 7, patience: [3, 2.5, 2],
+            complied: function () { return !S.shake || sh.phase !== "search" || !!sh.pat; }, maxDist: 7, patience: [3, 2.5, 2],
             lines: LINE.hands,
             onForce: function () { S.log.ignored++; sendFor("search", 1); endShakedown(); },
           });
@@ -467,18 +472,39 @@
       }
       return;
     }
-    // hands on the wall: he stands over you for a beat, then turns the pockets
+    if (sh.phase === "keep") {
+      // he stays with you until they are out of your cell; walk off and he lets you go, he has what he came for
+      const near = Math.hypot(gp.x - p.x, gp.z - p.z);
+      if (sh.tossed || near > 9) { if (near < 6 && !sh.took) say(gd, pick(["Go on, then.", "You're done. Clean it up."]), 1.5); endShakedown(); return; }
+      if (!sh.told && near > 3.4) { sh.told = true; say(gd, "Stay with me. They're in your cell.", 2); }
+      if (gd.waypoints && gd.waypoints[0]) { const k = near > 2.1 ? 1.7 / near : 0; if (k) { gd.waypoints[0].set(p.x + (gp.x - p.x) * k, 0, p.z + (gp.z - p.z) * k); gd.wi = 0; } else gd.waypoints[0].set(gp.x, 0, gp.z); }
+      if (CBZ.guardLookAt) CBZ.guardLookAt(gd, p.x, p.z);
+      return;
+    }
+    // stand for it and his hands go down you, ribs to ankles; what they come to, he takes
     gd.alert = Math.max(gd.alert || 0, 0.3);
-    if (d < 2.8) sh.hold += dt;
-    if (sh.hold < 1.4) return;
-    const took = contrabandTake();
+    if (sh.pat) { if (!sh.patDone && sh.t - sh.patAt > 9) sh.patDone = true; if (!sh.patDone) return; }
+    else {
+      const px = sh.lx == null ? p.x : sh.lx, pz = sh.lz == null ? p.z : sh.lz, sp = Math.hypot(p.x - px, p.z - pz) / Math.max(dt, 1e-3);
+      sh.lx = p.x; sh.lz = p.z; sh.still = sp < 0.6 ? sh.still + dt : 0;
+      if (d < 2.8) sh.hold += dt;
+      if (sh.still < 0.7 || d > 2.6 || (sh.next || 0) > sh.t) return;
+      const V = CBZ.verbs, you = V && V.playerActor && V.playerActor();
+      sh.next = sh.t + 0.7; sh.tries++;
+      const F = V && V.frisk && you ? V.frisk(gd, you, { far: true, onOutcome: function () { sh.patDone = true; }, onEnd: function () { if (!sh.patDone) { sh.pat = null; sh.still = 0; } } }) : null;
+      if (F) { sh.pat = F; sh.patAt = sh.t; return; }
+      if (sh.tries < 5 || sh.hold < 2.5) return;                 // (no room to get behind you: he turns your pockets out from where he is)
+    }
+    const took = contrabandTake(); sh.took = took.length > 0;
     if (took.length) {
       S.log.found++;
+      if (CBZ.officers) CBZ.officers.later(0.5, function () { if (able(gd)) CBZ.officerBody.start(gd, "bag", {}); });
       // his incident first (found = the summons), then the screws' record,
       // whose own report to him lands inside the dedupe window
       incident("contraband", { player: true, found: true, seenBy: gd, at: { x: p.x, z: p.z } });
       offense("contraband", { by: gd, seenBy: gd, severity: Math.min(3, 1 + took.length), at: { x: p.x, z: p.z }, items: took });
     } else say(gd, pick(LINE.clean), 1.6);
+    if (sh.toss && !sh.tossed) { sh.phase = "keep"; return; }
     endShakedown();
   }
 

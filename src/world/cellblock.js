@@ -1512,6 +1512,7 @@
     const bx = north ? c.x - (c.hx - 0.70) : c.x - c.dx * (c.hx - 0.70);
     const bz = north ? c.z - c.dz * (c.hz - 1.55) : c.z - (c.hz - 1.40);
     c.bunk = bunkRig(c, bx, bz, "z", true, blanket, north ? 1 : c.dx);   // the rail goes on the ROOM side (east-row bunks had it against the wall)
+    c.bunk.blanket = blanket;
     // THE BUNK IS A BED — BOTH RACKS. Each returns its own mattress top (0.79
     // and UP_TOP) as the declared cushion, so an anchor can never drift off the
     // mesh it belongs to. `c` + "bed"/"bunkTop" is where the records land once
@@ -1537,6 +1538,8 @@
     const wx = north ? tx : tx + inx * BACK_IN, wz = north ? tz + inz * BACK_IN : tz;
     const shx = wx - inx * 0.20, shz = wz - inz * 0.20;               // shelf centre, back edge on the wall
     shelf(shx, 1.62, shz, north ? 0.78 : 0.40, north ? 0.40 : 0.78, inx, inz);
+    // (what a search sweeps off it: systems/celltoss.js)
+    c.shelf = { x: shx, y: 1.635 + LIFT, z: shz, nx: -inx, nz: -inz, mug: h01(c.x, c.z, 5505) < 0.50, books: h01(c.x, c.z, 5506) < 0.42 };
     // the mirror: a polished steel plate (prisons never hang glass) bolted flat
     // to the wall in a dark frame
     addBox(wx - inx * 0.008, 2.08, wz - inz * 0.008, north ? 0.46 : 0.016, 0.54, north ? 0.016 : 0.46, 0x4a5058, { cast: false }); // frame

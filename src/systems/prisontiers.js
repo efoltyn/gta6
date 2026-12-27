@@ -317,7 +317,7 @@
     const list = CBZ.guards || [];
     for (let i = 0; i < list.length; i++) {
       const gd = list[i];
-      if (!gd || gd._reinf) continue;               // heat reinforcements are not a post
+      if (!gd) continue;
       if (!gd._tierBase) gd._tierBase = { viewDist: gd.viewDist, half: gd.half, speed: gd.speed };
       const b = gd._tierBase;
       gd.viewDist = b.viewDist * t.viewMul;
@@ -837,7 +837,6 @@
     let reached = 0, owed = 0, torches = 0;
     for (let i = 0; i < guards.length; i++) {
       const gd = guards[i];
-      if (gd._reinf) continue;
       owed++;
       if (gd._tierLevel === lv) reached++;
       if (gd.flashlightPatrol) torches++;
