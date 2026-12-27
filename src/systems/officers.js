@@ -425,6 +425,33 @@
     const P = pairs(); for (const q of P) relieve(q[0], q[1]);
   }
 
+  // ================================================================ BRING HIM HOME
+  /* A man the count did not find: the nearest free officer walks up to him,
+     sends him to his cell (world/cellblock.js sendHome) and goes with him. */
+  function fetch(n, cell, by) {
+    const CB = CBZ.cellblock; if (!n || !n.group || n._fetchBy || !CB || !CB.sendHome) return false;
+    const p = n.group.position, g = nearest(p.x, p.z, 90, (q) => q !== by && free(q)) || (by && able(by) && !by._job ? by : null);
+    if (!g) return false;
+    endPost(g); n._fetchBy = g;
+    let ph = 0, t = 0, still = 0, lx = 0, lz = 0, told = 0;
+    const tell = () => { told++; say(g, told > 1 ? "Keep walking." : "Count. Back to your cell.", 1.7); CB.sendHome(n); };
+    g._job = { kind: "fetch", soft: true, end: function () { n._fetchBy = null; }, step: function (g, dt) {
+      t += dt; if (n.dead || n.escaped || n.cuffed || n.ko > 0 || t > 90) return false;
+      const a = g.group.position, b = n.group.position, d = Math.hypot(b.x - a.x, b.z - a.z);
+      if (ph === 0) {
+        if (d > 1.7) { CBZ.guardWalkTo(g, b.x, b.z, (g.speed || 2.4) * 1.15, dt, 1.4); return true; }
+        ph = 1; t = 0; lx = b.x; lz = b.z; tell();
+      }
+      const home = Math.abs(b.x - cell.x) < cell.hx + 0.2 && Math.abs(b.z - cell.z) < cell.hz + 0.2;
+      if (home) { if (ph === 1) { ph = 2; t = 0; if (toYou(g) < 60) call(g, cell.tag + " is in.", { secs: 1.1 }); } CBZ.guardStand(g, dt); CBZ.guardFaceTo(g, b.x, b.z, 0.002, dt); return t < 2; }
+      if (t < 0.9 || d < 1.5) { CBZ.guardStand(g, dt); CBZ.guardFaceTo(g, b.x, b.z, 0.002, dt); }
+      else CBZ.guardWalkTo(g, b.x, b.z, Math.min(2.6, (g.speed || 2.4) * 1.05), dt, 1.45);
+      if (Math.hypot(b.x - lx, b.z - lz) > 0.6) { lx = b.x; lz = b.z; still = 0; } else if ((still += dt) > 5) { still = 0; if (told > 3) return false; if (d < 4) tell(); }
+      return true;
+    } };
+    return true;
+  }
+
   // ================================================================ JOBS
   function dropJob(g) { const J = g && g._job; if (!J) return; g._job = null; if (J.end) { try { J.end(g); } catch (e) {} } }
   function jobStep(g, dt) {
@@ -501,5 +528,5 @@
   if (CBZ.onPrisonDown) CBZ.onPrisonDown(reset);
 
   CBZ.officers = { temper: temper, able: able, free: free, nearest: nearest, call: call, answers: answers, later: later, say: say, postStep: postStep, jobStep: jobStep, dropJob: dropJob, endPost: endPost,
-    relieve: relieve, drop: drop, atDoor: atDoor, begin: begin, reset: reset, DESK: DESK, MEN: MEN };
+    relieve: relieve, fetch: fetch, drop: drop, atDoor: atDoor, begin: begin, reset: reset, DESK: DESK, MEN: MEN };
 })();

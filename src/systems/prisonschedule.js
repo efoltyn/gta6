@@ -1107,7 +1107,6 @@
     return playerHome() || inCustody();
   }
   // the aisle point in front of a cell's door
-  function mouthOf(c) { return { x: c.doorX + c.dx * 1.3, z: c.doorZ + c.dz * 1.3 }; }
   // the sally port between the wing wall (z -8) and the out door (z -3.75)
   const OUT_DOOR_Z = -3.75;
   function vestibule(x, z) { return Math.abs(x) < 2.6 && z < OUT_DOOR_Z + 0.4 && z > -8.6; }
@@ -1361,81 +1360,165 @@
   }
 
   /* ==========================================================
-     9. THE COUNT. One or two officers walk the galleries, the north row
-        and the hall; the one who passes YOUR door stops and looks in. In
-        there (or in the hole, or in custody): they walk on. Not: the count
-        is short (10). The morning count is taken in locked cells and the
-        doors rack only once it clears (`morningHold`).
+     9. THE COUNT. Two officers (one, if that is all there is) walk the
+        fronts of the cells and stop at every one with a man in it. Each
+        turns to the bars, leans in, finds the man with his eyes (with his
+        torch, in the dark) and only then puts a mark on the board, or a
+        click on the counter when it is too dark to write. How long he looks
+        is who he is (systems/officers.js): a strict one looks twice at an
+        empty bunk, an easy one is already walking.
+        A cell with nobody in it is a missed mark. At the end of the row he
+        walks back to it; still nobody, and he calls it in. The wing learns
+        of it when that call is OUT, not before: put him down with his hand
+        on the mic and it is ten seconds before anybody asks where the count
+        is. Yours: the count is short (10). Another man's: an officer goes
+        and brings him home.
+        The morning count is taken in locked cells and the doors rack only
+        once it clears (`morningHold`).
      ========================================================== */
   const COUNT_WALKS = [
-    [[-1.0, -11.8], [-10.3, -11.8], [-10.3, -36.2], [0, -36.2], [0, -12.6]],   // west gallery, the north row, the hall
-    [[1.0, -11.8], [10.3, -11.8], [10.3, -36.2], [1.4, -36.2]],               // east gallery
+    [[-1.0, -11.8], [-10.3, -11.8], [-10.3, -36.2], [-1.0, -36.2], [-1.0, -12.6]],   // west gallery, the north row's west end, the hall
+    [[1.0, -11.8], [10.3, -11.8], [10.3, -36.2], [1.0, -36.2], [1.0, -12.6]],       // east
   ];
-  const COUNT_MAX = 55;
+  const COUNT_MAX = 115, COUNT_STAND = 0.92, COUNT_LATE = 10;
+  const EASY = { look: 0.5, twice: false, name: "old" };
   let count = null, countDue = null, countDueT = 0, morningHold = false, lastCount = null;
-  function walkPts(base) {
-    const pts = [];
-    for (let i = 0; i < base.length; i++) pts.push({ x: base[i][0], z: base[i][1], look: null });
-    return pts;
+  const temperOf = (gd) => (CBZ.officers ? CBZ.officers.temper(gd) : EASY);
+  // the man this cell is counted for
+  function dweller(c) {
+    if (c.player || c.owner === "player") return inmatePlayer() ? "player" : null;
+    const n = c.owner;
+    return n && n.group && !n.dead && !n.escaped && !n._transferred ? n : null;
   }
-  function segD(px, pz, ax, az, bx, bz) {
-    const vx = bx - ax, vz = bz - az, L = vx * vx + vz * vz;
-    let u = L > 0 ? ((px - ax) * vx + (pz - az) * vz) / L : 0;
-    u = u < 0 ? 0 : u > 1 ? 1 : u;
-    return Math.hypot(px - (ax + vx * u), pz - (az + vz * u));
+  // is he in there. A man in cuffs, on an officer's arm or carried to the infirmary is on somebody else's sheet
+  function inCell(c) {
+    const n = dweller(c); if (!n) return true;
+    if (n === "player") return accounted() || !!(take && take.kind === "cell");
+    if (n.cuffed || n._lawBy || n._haul || n.ko > 0 || !n.group.visible) return true;
+    const p = n.group.position;
+    return p.x > c.x - c.hx - 0.3 && p.x < c.x + c.hx + 0.3 && p.z > c.z - c.hz - 0.3 && p.z < c.z + c.hz + 0.3 && Math.abs((p.y || 0) - (c.fy || 0)) < 1.9;
   }
-  // his door goes into whichever walk passes nearest it, as a stop to look in
-  function addLook(routes, c) {
-    if (!c || c.fy) return;                       // an upper cell is counted from the floor below
-    const m = mouthOf(c);
-    let best = null, bi = -1, bd = Infinity;
-    for (let r = 0; r < routes.length; r++) {
-      const pts = routes[r];
-      for (let i = 0; i < pts.length - 1; i++) {
-        const d = segD(m.x, m.z, pts[i].x, pts[i].z, pts[i + 1].x, pts[i + 1].z);
-        if (d < bd) { bd = d; best = pts; bi = i; }
+  // every front on the ground floor, dealt to the walk that passes nearest it and in the order he comes to them
+  function countRoutes(two) {
+    const list = cells() || [], R = COUNT_WALKS.map(function (w) { return w.map(function (q, i) { return { x: q[0], z: q[1], at: i, cell: null }; }); });
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i]; if (c.fy || !dweller(c)) continue;          // (the tier is counted from the floor below)
+      const x = c.doorX + c.dx * COUNT_STAND, z = c.doorZ + c.dz * COUNT_STAND;
+      let br = 0, bu = 0, bd = Infinity;
+      for (let r = 0; r < COUNT_WALKS.length; r++) for (let s = 0; s < COUNT_WALKS[r].length - 1; s++) {
+        const a = COUNT_WALKS[r][s], b = COUNT_WALKS[r][s + 1], vx = b[0] - a[0], vz = b[1] - a[1], L = vx * vx + vz * vz || 1;
+        const u = Math.max(0, Math.min(1, ((x - a[0]) * vx + (z - a[1]) * vz) / L)), d = Math.hypot(x - a[0] - vx * u, z - a[1] - vz * u);
+        if (d < bd - 0.01) { bd = d; br = r; bu = s + u * 0.98 + 0.01; }
       }
+      R[br].push({ x: x, z: z, at: bu, cell: c });
     }
-    if (best) best.splice(bi + 1, 0, { x: m.x, z: m.z, look: { x: c.x, z: c.z } });
+    for (const r of R) {
+      r.sort(function (a, b) { return a.at - b.at; });
+      while (r.length && !r[r.length - 1].cell) r.pop();             // (the row done, he is done)
+    }
+    return two ? R.filter(function (r) { return r.length; }) : [R[0].concat(R[1])];
   }
   function startCount(kind) {
     if (count || search || lockdownOn() || !(CBZ.cellblock && CBZ.cellblock.v2)) return false;
     const a = nearestGuard(-10, -24, 90, freeGuard);
     if (!a) return false;
-    a._duty = { kind: "count", torch: true, pts: null, i: 0, look: 0, best: Infinity, stall: 0 };   // spoken for
+    a._duty = { kind: "count" };                                      // spoken for
     const b = nearestGuard(10, -24, 90, freeGuard);
-    const men = b ? [a, b] : [a];
-    const routes = b ? [walkPts(COUNT_WALKS[0]), walkPts(COUNT_WALKS[1])]
-      : [walkPts(COUNT_WALKS[0]).concat(walkPts(COUNT_WALKS[1]))];
-    const c = pcell();
-    addLook(routes, c);
-    count = { kind: kind, t: 0, men: men, checked: !inmatePlayer() || !c, present: true, by: null };
+    const routes = countRoutes(!!b), men = routes.length > 1 ? [a, b] : [a];
+    const dark = isCurfew(live()) || !(CBZ.prisonLights && CBZ.prisonLights.level) || CBZ.prisonLights.level(0, -24) < 0.42;
+    count = { kind: kind, t: 0, men: men, n: 0, of: 0, checked: !inmatePlayer() || !pcell() || !!pcell().fy, present: true, by: null, short: false, late: 0 };
+    a._duty = null;
     for (let k = 0; k < men.length; k++) {
-      const gd = men[k];
-      gd._duty = { kind: "count", torch: true, pts: routes[k], i: 0, look: 0, best: Infinity, stall: 0 };
+      const gd = men[k], pts = routes[k] || [];
+      for (const q of pts) if (q.cell) count.of++;
+      gd._duty = { kind: "count", torch: dark, dark: dark, pts: pts, i: 0, ph: "walk", t: 0, best: Infinity, stall: 0, missed: [], again: false, at: new THREE.Vector3() };
       gd.investigate = null; gd._returning = false;
+      if (CBZ.officers) CBZ.officers.endPost(gd);
     }
     return true;
   }
+  const NUM = ["None", "One", "Two", "Three", "Four", "Five", "Six"];
+  function shortLine(missed) {
+    const t = missed.map(function (q) { return q.cell.tag; });
+    return t.length === 1 ? "Count's short. " + t[0] + " is empty." : "Count's short. " + (NUM[t.length] || t.length) + " out. " + t.slice(0, 3).join(", ") + ".";
+  }
+  // on the radio: what he found, and the wing knows once it is out
+  function callCount(gd, D, missed) {
+    D.ph = "call"; D.t = 0; D.sent = missed;
+    const mine = count, out = function (how) {
+      if (count !== mine || !mine) return;
+      if (how !== "out") { D.ph = "gone"; return; }
+      D.ph = "end"; D.missed = [];
+      for (const q of missed) {
+        const n = dweller(q.cell);
+        if (n === "player") { if (!inCell(q.cell)) { mine.short = true; mine.by = gd; } else mine.present = true; }
+        else if (n && !inCell(q.cell) && CBZ.officers && CBZ.officers.fetch) CBZ.officers.fetch(n, q.cell, gd);
+      }
+    };
+    if (CBZ.officers) CBZ.officers.call(gd, shortLine(missed), { secs: 2.1, done: out }); else { say(gd, shortLine(missed), 2.2); out("out"); }
+  }
   function stepCount(gd, D, dt) {
-    const W = CBZ.guardWalkTo, ST = CBZ.guardStand, F = CBZ.guardFaceTo;
-    if (!D.pts || D.i >= D.pts.length || !W || !ST || !F) return false;
+    const W = CBZ.guardWalkTo, ST = CBZ.guardStand, F = CBZ.guardFaceTo, OB = CBZ.officerBody, T = temperOf(gd), gp = gd.group.position;
+    if (!count || !D.pts || !W || !ST || !F) return false;
+    D.t += dt;
+    let S = OB && OB.on(gd, D.dark ? "clicker" : "board");
+    if (OB && !S && D.ph !== "end" && D.ph !== "gone") S = OB.start(gd, D.dark ? "clicker" : "board", { keep: function (a) { return a._duty === D && D.ph !== "end"; } });
+    if (D.ph === "call") { ST(gd, dt); return true; }
+    if (D.ph === "end" || D.ph === "gone") { ST(gd, dt); return D.t < 1.2 && D.ph === "end"; }
     const w = D.pts[D.i];
-    if (D.look > 0) {
-      // at the bars, looking in
-      D.look -= dt;
-      ST(gd, dt);
-      F(gd, w.look.x, w.look.z, 0.0001, dt);
-      if (D.look <= 0) { D.i++; D.best = Infinity; D.stall = 0; }
+    if (!w) {
+      if (S) S.peek = false;
+      if (!D.missed.length) { D.ph = "end"; D.t = 0; return true; }
+      if (!D.again) {                                                  // the row is short: back to the ones with no mark
+        D.again = true; D.pts = D.missed.reverse(); D.missed = []; D.i = 0; D.best = Infinity; D.stall = 0; return true;
+      }
+      callCount(gd, D, D.missed); return true;
+    }
+    const c = w.cell;
+    if (D.ph === "walk") {
+      const d = W(gd, w.x, w.z, (gd.speed || 2.4) * (D.again ? 1 : 0.85), dt, c ? 0.12 : 0.4, !c);
+      if (S) S.peek = false;
+      if (D.dark && OB) OB.stop(gd, "torch");
+      if (d < D.best - 0.15) { D.best = d; D.stall = 0; } else D.stall += dt;
+      if (c && d < 1.6) CBZ.guardLookAt && CBZ.guardLookAt(gd, c.x, c.z);
+      if (d < (c ? 0.28 : 0.8) || D.stall > 3.5) {
+        if (c && d < 2.2) { D.ph = "look"; D.t = 0; D.second = false; D.seen = false; } else { D.i++; }
+        D.best = Infinity; D.stall = 0;
+      }
       return true;
     }
-    const d = W(gd, w.x, w.z, (gd.speed || 2.4) * 0.85, dt, 0.4);
-    if (d < D.best - 0.2) { D.best = d; D.stall = 0; } else D.stall += dt;
-    if (d < 0.8 || D.stall > 4) {
-      if (w.look && d < 2.5) D.look = 1.3;
-      else { D.i++; D.best = Infinity; D.stall = 0; }
+    // at the bars
+    ST(gd, dt); F(gd, gp.x - c.dx * 4, gp.z - c.dz * 4, 0.0001, dt);
+    const n = dweller(c), here = inCell(c), bed = c.bunk || c, who = here && n ? (n === "player" ? P() : n.group.position) : bed;
+    D.at.set(who.x, (c.fy || 0) + (here ? 0.9 : 0.6), who.z);
+    if (D.ph === "look") {
+      const L = 0.42 + T.look + (D.second ? 0.9 : 0);
+      if (S) S.peek = D.t > 0.3;
+      if (D.dark && OB && D.t > 0.2) OB.start(gd, "torch", { at: D.at, keep: function (a) { return a._duty === D && D.ph !== "walk"; } });
+      // his eyes: on the man; or bunk, corner, bunk
+      const sw = here ? 0 : Math.sin(D.t * 4) * 1.1;
+      CBZ.guardLookAt && CBZ.guardLookAt(gd, D.at.x + c.dz * sw, D.at.z + c.dx * sw);
+      if (D.t < L) return true;
+      if (!here && T.twice && !D.second) { D.second = true; D.t = 0.3; say(gd, n === "player" ? "On your feet." : "Let me see you.", 1.4); return true; }
+      if (n === "player") { count.checked = true; count.present = here; count.by = gd; }
+      if (here) {
+        count.n++; D.ph = "mark"; D.t = 0; if (S && S.tick) S.tick();
+        if (D.again && n) say(gd, "There you are.", 1.2);
+      } else {
+        D.missed.push(w);
+        // a strict man does not finish the row first, if it is you
+        if (n === "player" && T.name === "strict" && !D.again) { callCount(gd, D, [w]); return true; }
+        if (!D.again) say(gd, n === "player" ? "Where is he?" : "This one's empty.", 1.6);
+        D.ph = "walk"; D.i++;
+      }
+      return true;
     }
-    return true;
+    if (D.ph === "mark") {
+      if (S) S.peek = false;
+      if (D.t > (D.dark ? 0.3 : T.name === "easy" ? 0.35 : 0.85)) { D.ph = "walk"; D.i++; D.best = Infinity; D.stall = 0; }
+      return true;
+    }
+    return false;
   }
   function endCount() {
     const C = count;
@@ -1463,32 +1546,29 @@
     if (!C) return;
     C.t += step;
     if (lockdownOn()) { endCount(); return; }
-    const c = pcell();
-    let walking = 0;
+    if (C.short) { const k = C.kind, by = C.by; endCount(); startSearch(k, by); return; }
+    let walking = 0, last = null;
     for (let k = 0; k < C.men.length; k++) {
-      const gd = C.men[k];
-      const D = gd && gd._duty;
-      if (!D || D.kind !== "count" || !ableGuard(gd)) continue;
-      if (D.pts && D.i < D.pts.length) walking++;
-      if (!C.checked && c) {
-        const gp = gd.group.position;
-        if ((gp.y || 0) < 1.5 && Math.hypot(gp.x - c.doorX, gp.z - c.doorZ) < 3.4) {
-          C.checked = true; C.by = gd; C.present = accounted();
-          if (!C.present && !(take && take.kind === "cell")) say(gd, "This one's empty.", 1.8);
-        }
-      }
+      const gd = C.men[k], D = gd && gd._duty;
+      if (!ableGuard(gd)) continue;
+      if (D && D.kind === "count" && D.ph !== "end" && D.ph !== "gone") walking++;
+      if (D && D.kind === "count" || freeGuard(gd)) last = gd;
     }
-    const over = walking === 0 || C.t > COUNT_MAX;
-    if (!C.checked && over) { C.checked = true; C.present = accounted(); }
-    if (C.checked && !C.present && accounted()) C.present = true;     // he got home before it was called
-    if (C.checked && !C.present) {
+    if (walking && C.t <= COUNT_MAX) return;
+    if (!C.checked) { C.checked = true; C.present = accounted(); }
+    if (!C.present && accounted()) C.present = true;                    // he got home before it was called
+    if (!C.present) {
       if (take && take.kind === "cell") return;                       // an officer is walking him home: wait
-      const k = C.kind, by = C.by;
-      endCount();
-      startSearch(k, by);
+      // nobody called it: the man who knew is on the floor. The desk misses his count before long.
+      C.late += step;
+      if (C.late > COUNT_LATE) { const k = C.kind; endCount(); startSearch(k, null); }
       return;
     }
-    if (over) { const k = C.kind; endCount(); countClear(k, false); }
+    if (C.said) return;
+    C.said = true;
+    const k = C.kind, done = function () { if (count === C) { endCount(); countClear(k, false); } };
+    if (last && CBZ.officers && C.n > 1 && C.n >= C.of) CBZ.officers.call(last, "Count's good. All " + C.n + " in.", { secs: 1.6, done: done });
+    else done();
   }
 
   /* ==========================================================
