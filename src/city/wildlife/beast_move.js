@@ -113,7 +113,7 @@
       q.top = fr ? p[0] : null; q.max = q.A.l + q.Bn.l + q.C.l;
       L.push(q);
     });
-    D.K = D.withers / .62; D.feet = [0, 1, 2, 3].map(function (i) { return { x: L[i].px, z: L[i].z, front: i < 2 }; });
+    D.K = D.withers / .62; if (typeof D.feet === "string") D.sole = D.feet; D.feet = [0, 1, 2, 3].map(function (i) { return { x: L[i].px, z: L[i].z, front: i < 2 }; });
     // the neck: from its root to the poll, and the head
     const n = [B.n0, B.n1, B.n2, B.head].map(function (b) { return j[b]; });
     D.neck = [0, 1, 2].map(function (i) { return { l: hypot(n[i + 1][0] - n[i][0], n[i + 1][1] - n[i][1]), a: atan2(n[i + 1][1] - n[i][1], n[i + 1][0] - n[i][0]) }; });
@@ -242,6 +242,13 @@
   // what he hears under his own feet: a road rings, turf does not
   const GROUND = function (x, z) { const G = CBZ.ground; if (!CBZ.game || CBZ.game.mode !== "city") return "dirt"; for (const k in CBZ.courses || {}) { const C = CBZ.courses[k], b = C.box; if (b && x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ) return C.surface === "sand" ? "sand" : "track"; } return (G && G.at && G.at(x, z)) || "dirt"; };
   const _g = {}; let gFn = null, gS = 1, gY = 0;
+  // what kind of foot it is, and how long, by its weight (systems/ground_marks.js)
+  const PRINT = { hoof: ["hoof", .13, 500], cloven: ["cloven", .115, 600], column: ["pad", .44, 5000], paw: ["paw", .125, 150], bear: ["paw", .19, 200], hare: ["paw", .045, 4], hand: ["bare", .28, 160] };
+  function tread(G, D, sc, c) {
+    const P = PRINT[D.sole], K = G.mark || (G.mark = { kind: "", size: 0, sc: 1, who: 1 }); if (!P) return; if (c.wet && c.wet.d > .08 || c.dead) { K.kind = ""; return; }
+    K.kind = D.gait === "giraffe" ? "cloven" : P[0]; K.size = P[1] * Math.pow((D.kg || P[2]) / P[2], .33); K.sc = sc;
+    const R = CBZ.player; K.who = R && R._mountedAnimal && hypot(R.pos.x - c.x, R.pos.z - c.z) < 1.5 ? 0 : 1;                                          // (his own horse's trail lasts as long as his own)
+  }
   _g.f = function (x, z) { const y = gFn(x * gS, z * gS); return y == null || !isFinite(y) ? null : y / gS; };
 
   // ================================================================ THE POSE
@@ -266,7 +273,7 @@
     for (let i = 0; i < 4; i++) G.D === D && (D.feet[i].z = D.legs[i].z * (1 - single));
     if (lk < .04) {
       if (st.lay) { st.lay = false; CBZ.quadGait.reset(G, gx, gz, h, c.ground ? _g.f : null, c.y / sc); }
-      CBZ.quadGait.step(G, dt, vm * .5 + v * .5, st.turn, gx, gz, h, c.ground ? _g.f : null, c.y / sc);
+      tread(G, D, sc, c); CBZ.quadGait.step(G, dt, vm * .5 + v * .5, st.turn, gx, gz, h, c.ground ? _g.f : null, c.y / sc);
     } else st.lay = true;
     if ((CBZ.horseSound || CBZ.hoofDirt) && D.kg > 25 && (D.gait === "horse" || D.gait === "greyhound" || D.gait === "cow" || D.gait === "deer")) { const w = st.wasUp || (st.wasUp = [0, 0, 0, 0]); for (let i = 0; i < 4; i++) { const q = G.feet[i].sw ? 1 : 0; if (c.wet && c.wet.d > .08) { if (w[i] !== q && c.wet.k < .9 && av * sc > 1 && !dead && CBZ.waterSplashAt && CBZ.camera && hypot(CBZ.camera.position.x - gx * sc, CBZ.camera.position.z - gz * sc) < 60) { const F = G.feet[i], ch = cos(h), sh = sin(h); CBZ.waterSplashAt((gx + F.lx * ch - F.lz * sh) * sc, c.wet.sea, (gz + F.lx * sh + F.lz * ch) * sc, .22 + min(.5, av * sc * .05)); } } else if (!w[i] && q && av * sc > 3.5 && CBZ.hoofDirt && !dead) { const F = G.feet[i], ch = cos(h), sh = sin(h); CBZ.hoofDirt.off((gx + F.lx * ch - F.lz * sh) * sc, c.y, (gz + F.lx * sh + F.lz * ch) * sc, h, av * sc, D.kg, st.on, i > 1); } if (w[i] && !q && av > .3 && CBZ.horseSound && !c.wet) CBZ.horseSound.step(gx * sc, gz * sc, av * sc, D.kg, st.hard); w[i] = q; } st.hardT = (st.hardT || 0) - dt; if (st.hardT < 0) { st.hardT = .4; st.on = GROUND(gx * sc, gz * sc); st.hard = st.on === "asphalt" || st.on === "setts"; if (D.gait === "horse" && !dead && CBZ.horseSound) { st.blown = clamp((st.blown || 0) + (av * sc > 9 ? .03 : -.02), 0, 1); if (st.rnd() < (c.alert > .5 ? .035 : .0025)) CBZ.horseSound.voice("neigh", gx * sc, gz * sc); else if (st.rnd() < .006 + (av * sc < 3 ? st.blown * .5 : 0)) CBZ.horseSound.voice(st.rnd() < .5 ? "snort" : "blow", gx * sc, gz * sc); } } }
     const M = G.mix, f = M.f || 1, ph = G.phase, walk = M.w[0], fast = G.gait != null ? 1 - walk : 0;
@@ -587,7 +594,7 @@
     // a way off he is posed every second or third step
     const far = u.far || 0; u.bank += dt; if (far > 1 && !(LG && LG.on) && ((u.n = (u.n | 0) + 1) % far)) { audit(a, u, 0); return true; } dt = min(.2, u.bank); u.bank = 0;
     const c = u.c, s = a.state, p = g.position;
-    c.x = p.x; c.y = p.y; c.z = p.z; c.heading = a.faceH == null ? a.heading : a.faceH; c.ground = a._wade ? CBZ.wade.foot(a) : CBZ.floorAt || null; c.wet = a._wade;
+    c.x = p.x; c.y = p.y; c.z = p.z; c.heading = a.faceH == null ? a.heading : a.faceH; c.ground = a._wade ? CBZ.wade.foot(a) : CBZ.groundAt || CBZ.floorAt || null; c.wet = a._wade;
     if (s === "stalk" && a._crouchY == null) c.y = c.ground ? c.ground(p.x, p.z) || p.y : p.y;
     const hp = a.maxHp ? clamp(a.hp / a.maxHp, 0, 1) : 1, scared = s === "flee", hot = s === "charge", mv = st.mv || 0;
     c.flinch = false;

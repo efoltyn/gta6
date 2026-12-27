@@ -90,8 +90,8 @@ print("\nTHE SIGHT");
   ok(!!M.sees(eye, mid, { range: 130 }), "by day the lookout sees a man in the middle of the camp, " + Math.round(Math.hypot(look.x - c.x, look.z - c.z)) + " m off");
   const far = man(c.road.x, c.road.z, 0), gate = man(p.posts.gate[0].x, p.posts.gate[0].z, p.face);
   ok(!M.sees(gate, far, { range: 900 }), "the gate does not see a man on the road (the dunes)");
-  // a car on the crest past the hollow, along the track or beside it
-  let crest = null; for (let r = 90; r < 240 && !crest; r += 6) for (let a = -8; a <= 8; a++) { const t = p.face + a * 0.09, x = c.x + Math.sin(t) * r, z = c.z + Math.cos(t) * r; if (!M._t.duneBetween(gate.pos.x, gate.pos.y + 1.6, gate.pos.z, x, H(x, z) + 1.2, z) && !M.onRoad(x, z) && r > 96) { crest = [x, z, r]; break; } }
+  // a car on the crest, 200 m out along the track or beside it
+  let crest = null; for (let r = 90; r < 240 && !crest; r += 6) for (let a = -8; a <= 8; a++) { const t = p.face + a * 0.09, x = c.x + Math.sin(t) * r, z = c.z + Math.cos(t) * r; if (!M._t.duneBetween(gate.pos.x, gate.pos.y + 1.6, gate.pos.z, x, H(x, z) + 1.2, z) && !M.onRoad(x, z) && r > 130) { crest = [x, z, r]; break; } }
   if (crest) {
     const P = CBZ.player, car = { pos: new THREE.Vector3(crest[0], H(crest[0], crest[1]), crest[1]), v: 4, _lampsOn: false }, you = CBZ.city.playerActor || P;
     P.pos.copy(car.pos); if (you.pos !== P.pos && you.pos) you.pos.copy(car.pos); P.driving = true; P._vehicle = car;

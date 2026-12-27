@@ -25,6 +25,8 @@
          the body's world placement (nose = (cos h, sin h)), ground(x,z)->y|null,
          gy the body's own ground y. Writes each foot's LOCAL target
          G.feet[i].{lx, ly, lz}, swing flag .sw and swing progress .u.
+     G.mark = { kind, size, sc, who }   set by whoever poses it: each foot that comes down leaves its print
+         (systems/ground_marks.js; size its length in metres, sc metres to one unit here)
      CBZ.quadGait.reset(G, gx, gz, h, ground, gy)   re-plant under the body
      CBZ.quadGait.mix(v, K, legLen, out, table?)    the blended gait at speed v:
          out.{w[], duty, off[], f (cycles/s), S (stride), lift} plus each
@@ -185,6 +187,10 @@
     const gyw = ground ? ground(_w.x, _w.z) : null;
     F.wy = (gyw == null || !isFinite(gyw)) ? gy : gyw;
   }
+  function leave(G, F, h, v) {
+    const K = G.mark, M = CBZ.marks; if (!K || !M) return;
+    M.print(K.kind, F.cx * K.sc, F.wy * K.sc, F.cz * K.sc, PI / 2 - h, K.size, 1 + 0.35 * Math.min(1, Math.abs(v) * K.sc / 9), K.who == null ? 1 : K.who, 0);
+  }
   // one gait at a time: the weights walk over to the picked one
   function picked(G, dt, v) {
     const T = G.T, gs = T.gaits, M = G.mix, n = gs.length, nf = G.feet.length, i0 = T.pick(G, v), D = G.D, av = Math.abs(v);
@@ -222,7 +228,7 @@
         // under it (a change of gait, a sudden stop): no foot is anywhere else in one frame
         const stance = ph < M.duty && !(F.sw && F.u < 0.97);
         if (stance) {
-          if (F.sw) { F.sw = false; F.u = 0; plantAt(F, F.lx, F.lz, gx, gz, h, ground, gy); F.stanceT = 0; }
+          if (F.sw) { F.sw = false; F.u = 0; plantAt(F, F.lx, F.lz, gx, gz, h, ground, gy); F.stanceT = 0; leave(G, F, h, v); }
           toLocal(F.cx, F.cz, gx, gz, h, _l);
           F.lx = _l.x; F.lz = _l.z; F.ly = clamp(F.wy - gy, -0.25, 0.25); F.stanceT += dt;
         } else {
@@ -249,7 +255,7 @@
           const e = ease(F.u);
           F.lx = lerp(F.sx, F.tx, e); F.lz = lerp(F.sz, F.tz, e);
           F.ly = lerp(F.sy || 0, 0, e) + T.restLift * D.K * Math.sin(PI * F.u);
-          if (F.u >= 1) { F.sw = false; plantAt(F, F.lx, F.lz, gx, gz, h, ground, gy); }
+          if (F.u >= 1) { F.sw = false; plantAt(F, F.lx, F.lz, gx, gz, h, ground, gy); leave(G, F, h, 0); }
           else swinging++;
         } else {
           toLocal(F.cx, F.cz, gx, gz, h, _l);

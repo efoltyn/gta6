@@ -988,6 +988,11 @@
   // being steered by the downtown's grid lines and clamped to its edge).
   // Returns {road, dir, sx, sz, along} or null.
   const _emgNear = [];
+  // the stretch of a record its asphalt covers, from its middle: past the start of a bend it runs on over grass
+  function deckSpan(r, pad) {
+    const m = r.vertical ? r.z : r.x, h = r.len / 2;
+    return [Math.max(-h, r.deckLo != null ? r.deckLo - m : -h) + pad, Math.min(h, r.deckHi != null ? r.deckHi - m : h) - pad];
+  }
   function roadApproach(A, tx, tz) {
     if (!CBZ.roadsNear) return null;
     const list = CBZ.roadsNear(tx, tz, 140, _emgNear);
@@ -997,18 +1002,18 @@
       if (!r || r.elevated || !Number.isFinite(r.len) || r.len < 60) continue;
       if (CBZ.roadOpen && !CBZ.roadOpen(r)) continue;
       const along = r.vertical ? tz - r.z : tx - r.x, perp = Math.abs(r.vertical ? tx - r.x : tz - r.z);
-      if (Math.abs(along) > r.len / 2 - 6) continue;
+      const s = deckSpan(r, 6); if (along < s[0] || along > s[1]) continue;
       if (perp < bd) { bd = perp; best = r; }
     }
     if (!best || bd > 140) return null;
-    const r = best, ta = r.vertical ? tz - r.z : tx - r.x, lim = r.len / 2 - 4;
+    const r = best, ta = r.vertical ? tz - r.z : tx - r.x, span = deckSpan(r, 4), on = function (a) { return Math.max(span[0], Math.min(span[1], a)); };
     // start 150 m back on whichever side has the road for it (the longer side)
-    let sa = Math.max(-lim, Math.min(lim, ta + (ta > 0 ? -150 : 150)));
+    let sa = on(ta + (ta > 0 ? -150 : 150));
     // never materialise in plain view of the player: take the other side
     const cam = CBZ.camera && CBZ.camera.position;
     if (cam && CBZ.roadInView) {
       const px = r.vertical ? r.x : r.x + sa, pz = r.vertical ? r.z + sa : r.z;
-      if (Math.hypot(px - cam.x, pz - cam.z) < 140 && CBZ.roadInView(px, pz)) sa = Math.max(-lim, Math.min(lim, ta + (ta > 0 ? 150 : -150)));
+      if (Math.hypot(px - cam.x, pz - cam.z) < 140 && CBZ.roadInView(px, pz)) sa = on(ta + (ta > 0 ? 150 : -150));
     }
     const dir = ta >= sa ? 1 : -1;
     const lane = laneOffset(r, dir, 0);
@@ -1419,15 +1424,15 @@
       const via = !!(e.route && e.routeI < e.route.length - 1);
       // ROAD-BOUND: keep the lane of its own record and run to the point on it
       // abreast of the target (the kerb there); past the record's end, stop.
-      const rr = e.road, lane = laneOffset(rr, e.roadDir, 0), lim = rr.len / 2 - 3;
-      const ta = via ? legGoal(e, tx, tz) : Math.max(-lim, Math.min(lim, rr.vertical ? tz - rr.z : tx - rr.x));
+      const rr = e.road, lane = laneOffset(rr, e.roadDir, 0), sp = deckSpan(rr, 3), on = (a) => Math.max(sp[0], Math.min(sp[1], a));
+      const ta = via ? legGoal(e, tx, tz) : on(rr.vertical ? tz - rr.z : tx - rr.x);
       cx = rr.vertical ? rr.x + lane : rr.x + ta; cz = rr.vertical ? rr.z + ta : rr.z + lane;
       // (a junction on the way is not the kerb it parks at)
       e.cx = via ? null : cx; e.cz = via ? null : cz;
       e._legX = cx; e._legZ = cz;
       // aim a few metres ahead along the lane (steady heading), or at the kerb once close
       const pa = rr.vertical ? e.pos.z - rr.z : e.pos.x - rr.x;
-      const ahead = Math.max(-lim, Math.min(lim, pa + e.roadDir * 12));
+      const ahead = on(pa + e.roadDir * 12);
       const useCurb = (ta - pa) * e.roadDir < 12;
       aimX = useCurb ? cx : (rr.vertical ? rr.x + lane : rr.x + ahead);
       aimZ = useCurb ? cz : (rr.vertical ? rr.z + ahead : rr.z + lane);
@@ -1766,7 +1771,7 @@
           // gone only where the camera cannot see it (core/sight.js), not at 175 m
           const far = Math.hypot(e.pos.x - cam.x, e.pos.z - cam.z) > 175 && !(CBZ.sightCanSee && CBZ.sightCanSee(e.pos.x, (e.pos.y || 0) + 1.5, e.pos.z, 5));
           const pa = rr.vertical ? e.pos.z - rr.z : e.pos.x - rr.x;
-          const atEnd = pa * e.roadDir > rr.len / 2 - 8;
+          const sp = deckSpan(rr, 8), atEnd = e.roadDir > 0 ? pa > sp[1] : pa < sp[0];
           if (far || ((atEnd || e.stuckT > 3 || e.t > 20) && !(CBZ.roadInView && CBZ.roadInView(e.pos.x, e.pos.z)))) {
             if (e.target) e.target._emgClaimed = false; despawnEmergency(e); emg.splice(i, 1); continue;
           }

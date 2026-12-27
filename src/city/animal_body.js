@@ -65,7 +65,8 @@
   const JUMP_PROBE = 0.1;       // s between obstacle probes per animal
   const LEDGE = 0.6;            // ground falling away more than this = a fall
 
-  function groundY(x, z) { return (CBZ.floorAt ? CBZ.floorAt(x, z) : 0) || 0; }
+  // (with the slabs and steps laid on it, as a person's feet find it)
+  function groundY(x, z) { return (CBZ.groundAt ? CBZ.groundAt(x, z) : CBZ.floorAt ? CBZ.floorAt(x, z) : 0) || 0; }
 
   // ============================================================
   //  THE FIT

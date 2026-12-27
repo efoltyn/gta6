@@ -500,6 +500,17 @@
     };
   };
 
+  /* The colour of the plate at a place (linear albedo), as its triangles have it: what rises out of the plate wears it at its foot
+     (city/snow_range.js, which lets go of it: it holds the plate's colours). */
+  function toneOf(rgb, x0, z0, sx, sz, seg) {
+    return function (x, z, out) {
+      const u = (x - x0) * sx, v = (z - z0) * sz; if (!(u >= 0 && v >= 0 && u < seg && v < seg)) return null;
+      const i = u | 0, j = v | 0, a = u - i, b = v - j, k = (j * (seg + 1) + i) * 3, d = (seg + 1) * 3, low = a + b <= 1;
+      const at = (c) => (low ? rgb[k + c] * (1 - a - b) + rgb[k + 3 + c] * a + rgb[k + d + c] * b : rgb[k + d + 3 + c] * (a + b - 1) + rgb[k + d + c] * (1 - a) + rgb[k + 3 + c] * (1 - b)) / 255;
+      return out.setRGB(at(0), at(1), at(2));
+    };
+  }
+
   CBZ.addLandmass(CBZ.steps(function* (city) {                                  // (a build that can stop: config.js)
     if (CFG.CITY_CONTINENT === false) return;
     const T_BUILD0 = (typeof performance !== "undefined" && performance.now) ? performance.now() : 0;
@@ -1839,9 +1850,8 @@
         //  plate3: the cut is CBZ.plateCarve's, and each footprint in `asb`
         //  carries whether it may cut, so a pad that streams and the same pad
         //  built at boot are different plates; plate4: the coast is cut by the
-        //  pixel, and the record says how far each corner is from it; plate5:
-        //  the desert's sand is the erg's)
-        PLATE_SIG = CBZ.bakeSig("plate5|" + PLAN.signature() + "|" + CBZ.bakeHash({ W: W, D: D, SEG: SEG, cx0: cx0, cz0: cz0, COAST: COAST, HARBOR: HARBOR,
+        //  pixel, and the record says how far each corner is from it)
+        PLATE_SIG = CBZ.bakeSig("plate4|" + PLAN.signature() + "|" + CBZ.bakeHash({ W: W, D: D, SEG: SEG, cx0: cx0, cz0: cz0, COAST: COAST, HARBOR: HARBOR,
           regs: regs, water: waterBodies, blends: CBZ._biomeBlendSpecs || null, asb: authoredSurfaceBounds, gr: gradedRegs.slice(0, gradedN),
           annex: city.annex ? { cx: city.annex.cx, cz: city.annex.cz, r: city.annex.radius } : null, cfg: CFG }) + "|" + CBZ.bakeHashArr(dgHas) + CBZ.bakeHashArr(dgBox));
         CBZ._plateSig = PLATE_SIG;            // the backdrop's inputs start here
@@ -2119,6 +2129,8 @@
         }
         geo.setAttribute("color", new THREE.BufferAttribute(cU8, 3, true));
       }
+      const packed = geo.attributes.color && geo.attributes.color.array;
+      CBZ.countryToneAt = packed instanceof Uint8Array ? toneOf(packed, RMINX, RMINZ, RINVDX, RINVDZ, SEG) : null;
       if (geo.attributes.uv) geo.deleteAttribute("uv");
       // (gpuOnlyAttrs runs right after the 6x6 spatial tile index split below
       //  so the split reads CPU index/position before dropping GPU-only buffers.)
@@ -2163,20 +2175,19 @@
     const plateMat = air(skin());
     // the cells the coast runs through, in a program that knows where it runs
     const coastMat = COAST && CBZ.shoreLand ? air(CBZ.shoreLand(skin(), { sand: CBZ.SEA_SAND })) : plateMat;
-    // the cells with the desert's sand on them, in a program that lays it (city/biome_desert.js)
-    const DS = CBZ.desertPlateSkin && (CBZ._biomeBlendSpecs || []).find(function (b) { return b.owner === "desert"; }), sandMat = DS ? air(CBZ.desertPlateSkin(skin())) : plateMat;
-    const isSand = function (i, C) {
-      const x = pos.getX(i) + cx0, z = pos.getZ(i) + cz0;
-      return Math.abs(x - DS.cx) < DS.hx + 400 && Math.abs(z - DS.cz) < DS.hz + 400 && C.getY(i) < C.getX(i) && CBZ.biomeBlendWeightAt(DS, x, z) > 0.01;
-    };
-    const plateY = COAST ? 0 : -0.06;
+    // Drawn a finger under where one stands: at the six centimetres its vertices keep, feet
+    // hung over the grass. Whatever lies on it wins by the plate's own push back in depth.
+    // (the shore fades back to its old height: at the water a raised bed would come up through the swell)
+    const plateY = 0;
+    { const p = geo.attributes.position, up = -0.01 - GROUND_Y;
+      for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > SUBMERGED_Y) p.setY(i, y + up * Math.min(1, (y - SUBMERGED_Y) / (GROUND_Y - SUBMERGED_Y))); } }
     // TIER-1 CHUNKED TERRAIN: split the single 457k-tri continent-underlay into
     // a 6x6 spatial tile grid of index-only sub-meshes SHARING the exact same
     // vertex buffers (position/normal/color — ZERO extra vertex VRAM, ZERO seams).
     // At street level walking/driving, ~75-85% of behind-camera & out-of-frustum
     // continent triangles cull immediately instead of rasterizing 458k tris/frame.
-    const plate = new THREE.Group(), shore = new THREE.Group(), dunes = new THREE.Group();
-    plate.position.set(cx0, plateY, cz0); shore.position.copy(plate.position); dunes.position.copy(plate.position);
+    const plate = new THREE.Group(), shore = new THREE.Group();
+    plate.position.set(cx0, plateY, cz0); shore.position.copy(plate.position);
     const tileIndexGeos = [];
     const underlayMesh = function (g, m, name, to) {
       const tm = new THREE.Mesh(g, m);
@@ -2196,9 +2207,7 @@
         const GRID = 6;
         const spanX = Math.max(1, maxX - minX), spanZ = Math.max(1, maxZ - minZ);
         const invCellX = GRID / spanX, invCellZ = GRID / spanZ;
-        const NTILE = GRID * GRID, NCELL = NTILE * 3;            // the country's tiles, the coast's, the desert's
-        const sandy = DS && cAttrS ? new Uint8Array(pAttr.count) : null;
-        if (sandy) for (let i = 0; i < sandy.length; i++) if (isSand(i, cAttrS)) sandy[i] = 1;
+        const NTILE = GRID * GRID, NCELL = NTILE * 2;            // the country's tiles, then the coast's
         const counts = new Int32Array(NCELL);
         const triCell = new Uint8Array(srcIdx.length / 3);
         for (let t = 0, i = 0; i < srcIdx.length; t++, i += 3) {
@@ -2209,7 +2218,6 @@
             if (Math.max(sa, sb, sc) < -60) { triCell[t] = 255; continue; }        // all of it open water
             if (Math.min(sa, sb, sc) < 64) sea = NTILE;
           }
-          if (!sea && sandy && sandy[ia] + sandy[ib] + sandy[ic]) sea = NTILE * 2;
           const mx = (pAttr.getX(ia) + pAttr.getX(ib) + pAttr.getX(ic)) * (1 / 3) + cx0;
           const mz = (pAttr.getZ(ia) + pAttr.getZ(ib) + pAttr.getZ(ic)) * (1 / 3) + cz0;
           let gx = Math.floor((mx - minX) * invCellX); if (gx < 0) gx = 0; else if (gx >= GRID) gx = GRID - 1;
@@ -2254,8 +2262,7 @@
           tg.boundingSphere = new THREE.Sphere();
           tg.boundingBox.getBoundingSphere(tg.boundingSphere);
           if (c < NTILE) underlayMesh(tg, plateMat, "continent-underlay-t" + c, plate);
-          else if (c < NTILE * 2) underlayMesh(tg, coastMat, "continent-coast-t" + (c - NTILE), shore);
-          else underlayMesh(tg, sandMat, "continent-desert-t" + (c - NTILE * 2), dunes);
+          else underlayMesh(tg, coastMat, "continent-coast-t" + (c - NTILE), shore);
           tileIndexGeos.push(tg);
         }
         geo.setIndex(null);
@@ -2332,9 +2339,9 @@
     plate.userData.authoredSurfaceBounds = authoredSurfaceBounds.map(function (b) {
       return { name: b.name, geometry: b.geometry, minX: b.minX, maxX: b.maxX, minZ: b.minZ, maxZ: b.maxZ, carve: b.carve };
     });
-    shore.name = "continent-coast"; dunes.name = "continent-desert";
-    shore.userData.terrain = shore.userData.underlay = dunes.userData.terrain = dunes.userData.underlay = true;
-    city.root.add(plate, shore, dunes);
+    shore.name = "continent-coast";
+    shore.userData.terrain = shore.userData.underlay = true;
+    city.root.add(plate, shore);
 
     /* ==================================================================
        CBZ.groundMatchAudit() — DOES THE GROUND YOU SEE EXIST TO PHYSICS?
@@ -2393,7 +2400,7 @@
         if (COAST && shoreField(wx, wz) < 14) continue;   // the strip's, and the sea's
         const my = plateYAt(wx, wz);
         if (my == null) continue;
-        const e = Math.abs((my - GROUND_Y) - reliefAt(wx, wz));
+        const e = Math.abs(my - reliefAt(wx, wz));
         samples++; sum += e;
         if (e > maxErr) { maxErr = e; worstAt = { x: Math.round(wx), z: Math.round(wz), mesh: +my.toFixed(2), physics: +reliefAt(wx, wz).toFixed(2) }; }
       }

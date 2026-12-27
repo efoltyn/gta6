@@ -72,6 +72,7 @@
 
     const root = new THREE.Group();
     CBZ.scene.add(root);
+    if (CBZ.slice && CBZ.slice.stream) CBZ.slice.root = root;      // (what a parcel stands during this build: core/citystream.js, bootTops)
 
     /* THE STREETS AND PARCELS COME FROM THE PLAN (city/downtown_plan.js).
        This was a loop: N+1 lines every 52 m both ways, one 30 m parcel in the
@@ -1129,7 +1130,7 @@
         if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
         Object.defineProperty(o.userData, "packReach", { enumerable: true, get: function () { const c = CBZ.camera; return c && (c.position.y > SEA_Y + 1.6 || !seaWet(c.position.x, c.position.z)) ? 360 : 1e9; } });
       });
-      if (CBZ.landPick) try { root.traverse(function (o) { if (o.isGroup && /^continent-(underlay|coast|desert)$/.test(o.name) && !o.userData.packOne) { o.userData.packOne = true; CBZ.landPick(o); } }); } catch (e) { console.error("[land pick]", e); }
+      if (CBZ.landPick) try { root.traverse(function (o) { if (o.isGroup && /^continent-(underlay|coast)$/.test(o.name) && !o.userData.packOne) { o.userData.packOne = true; CBZ.landPick(o); } }); } catch (e) { console.error("[land pick]", e); }
       root.add(sea);
       CBZ.citySea = sea;
       CBZ.citySeaMaterial = seaMat2;
