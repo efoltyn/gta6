@@ -166,7 +166,7 @@
       for(let i=1;i<cols.length;i++){const u=(cols[i-1]+cols[i])/2,mine=L.filter(h=>u>h.a&&u<h.b).sort((p,q)=>p.y0-q.y0);let y=y0;for(const h of mine){part(cols[i-1],cols[i],y,h.y0);if(h.blind)back(cols[i-1],cols[i],h);y=Math.max(y,h.y1);}part(cols[i-1],cols[i],y,y1);}
       const out=-s,rk=o.in||o.k,c=o.case==null?.11:o.case,W=(u,y,v)=>X?[u,y,v]:[v,y,u],D=e=>X?[e,0,0]:[0,0,e],thick=o.in?ib:ia;
       if(o.ends!==0)for(const [u,e] of [[a,-1],[b,1]])this.face(o.k,[W(u,y0,at),W(u,y0,ia),W(u,y1,ia),W(u,y1,at)],D(e));
-      for(const [y,e] of [[y0,-1],[y1,1]]){let u=a;for(const h of [...L.filter(h=>e<0?h.y0<=y0+.01:h.y1>=y1-.01),null]){const v=h?h.a:b;if(v-u>.01)this.face(o.k,[W(u,y,at),W(v,y,at),W(v,y,thick),W(u,y,thick)],[0,e,0]);if(h)u=h.b;}}
+      for(const [y,e] of [[y0,-1],[y1,1]]){let u=a;for(const h of [...L.filter(h=>e<0?h.y0<=y0+.01:h.y1>=y1-.01),null]){const v=h?h.a:b;if(v-u>.01)this.face(e<0?rk:o.k,[W(u,y,at),W(v,y,at),W(v,y,thick),W(u,y,thick)],[0,e,0]);if(h)u=h.b;}}
       for(const h of L){
         const f=at+out*.025,d=.05,door=h.is==="door"||h.is==="pair"||h.is==="open"||h.is==="roll",sill=door?h.y0:h.y0-.05;
         if(h.is!=="slit"){
