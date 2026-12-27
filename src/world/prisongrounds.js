@@ -265,14 +265,16 @@
   (function segCages() {
     const z0 = -11.5, z1 = -4.25;                   // the unit's wall is at z=-4 (T 0.5)
     for (let i = 0; i < 8; i++) {
-      const cx = 62 + i * 6.2, x0 = cx - 2.5, x1 = cx + 2.5;
+      // (each pen runs to the next one's west side: the north fence used to stop
+      // short of it and leave a metre of open air between every two cages)
+      const cx = 62 + i * 6.2, x0 = cx - 2.5, x1 = i === 7 ? cx + 2.5 : x0 + 6.2;
       fence({ x0: x0, z0: z0, x1: x1, z1: z0, h: 3.4, razor: false, gates: [{ at: 2.5, w: 1.1, open: false }] });
       fence({ x0: x0, z0: z1, x1: x0, z1: z0, h: 3.4, razor: false });
       if (i === 7) fence({ x0: x1, z0: z1, x1: x1, z1: z0, h: 3.4, razor: false });
       const lid = new THREE.PlaneGeometry(x1 - x0, z1 - z0);
       lid.rotateX(-Math.PI / 2);
-      stat(lid, K.skin("chainlink", 0xb9c0c7), cx, 3.4, (z0 + z1) / 2, { uv: 2, cast: false });
-      ground(cx, (z0 + z1) / 2, x1 - x0, z1 - z0, "concrete", { y: 0.03 });
+      stat(lid, K.skin("chainlink", 0xb9c0c7), (x0 + x1) / 2, 3.4, (z0 + z1) / 2, { uv: 2, cast: false });
+      ground((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, "concrete", { y: 0.03 });
     }
     K.program("seg-cages", 59.5, 107.9, z0, z1);
   })();

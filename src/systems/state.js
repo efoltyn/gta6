@@ -388,7 +388,7 @@
     // straight back into the open city as an ESCAPED CONVICT (3 star floor, harder
     // cops: wanted.js/mode.js read g.escapedConvict).
     ensureStreetsBtn(g.mode === "escape" && !!g.cityWorld);
-    if (CBZ.recordWin) CBZ.recordWin();
+    if (CBZ.recordWin && reason !== "parole") CBZ.recordWin();        // (let out is not an escape: no time to beat)
   }
 
   // lazily create (once) the "BACK TO THE STREETS" button on the prison's end

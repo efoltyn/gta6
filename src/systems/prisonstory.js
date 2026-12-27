@@ -73,17 +73,18 @@
   }
   Actor.prototype = {
     place: function (x, z, yaw, y) {
+      if (this.src && !this.home) this.home = this.pos.clone();
       this.pos.set(x, y || 0, z); this.y = y || 0; this.group.position.copy(this.pos); this.group.rotation.set(0, yaw || 0, 0);
       this.path.length = 0; this.want = yaw || 0; this.gs = 0;
       CBZ.moves.reset(this.motor(), this.pos); this.m.yaw = yaw || 0;
       return this;
     },
     // an officer opens the doors in front of him with his own keys (systems/bodydoors.js); a prisoner follows
-    motor: function () { return this.m || (this.m = CBZ.moves.motor(this.kind === "guard" ? this : null)); },
+    motor: function () { return this.m || (this.m = CBZ.moves.motor(this.src || (this.kind === "guard" ? this : null))); },
     go: function (pts, sp, yaw) { this.path = pts.slice(); if (sp) this.sp = sp; this.want = yaw != null ? yaw : null; if (this.m) this.m.arrived = false; return this; },
     turn: function (yaw) { this.want = yaw; return this; },
     face: function (o) { const q = o.pos || o; this.want = Math.atan2(q.x - this.pos.x, q.z - this.pos.z); return this; },
-    at: function () { return !this.path.length && (this.want == null || Math.abs(wrap(this.want - this.group.rotation.y)) < 0.12); },
+    at: function () { return this.gone || !this.path.length && (this.want == null || Math.abs(wrap(this.want - this.group.rotation.y)) < 0.12); },
     sit: function (spot, now) {
       this.path.length = 0; if (this.isMe) S.me.free(true);
       CBZ.moves.sit(this.isMe ? player : this, spot, { instant: !!now }); this.seated = true;
@@ -113,13 +114,32 @@
     A.pose = A.look = A.hold = A.ride = A.floorAt = null; A.y = 0; A.nk = 0; A.seated = false; A.path.length = 0;
     if (o.name) A.data.name = o.name;
     const ch = A.ch; ch.crouch = false; ch.pose = null; ch.sitPose = null;
-    if (CBZ.prisonDressChar) CBZ.prisonDressChar(ch, o.wear || (A.kind ? "corrections" : "inmate"));
+    if (CBZ.prisonDressChar && o.wear !== false) CBZ.prisonDressChar(ch, o.wear || (A.kind ? "corrections" : "inmate"));
     if (o.at) A.place(o.at[0], o.at[1], o.at[2] || 0, o.at[3]);
     return A;
   };
+  /* ONE OF THE PRISON'S OWN OFFICERS, for as long as the scene needs him: the
+     man whose post this is, not a double of him. His brain stands down
+     (gd._escort, the flag every arrest uses) and he goes back to it from where
+     he is left. null when he cannot be spared; if he goes down in the middle
+     of it the scene loses him (A.gone) and carries on without. */
+  S.adopt = function (gd) {
+    if (!S.spare(gd) || !gd.char || CBZ.moves.posture(gd) !== "stand") return null;
+    const A = new Actor("g", gd.char); A.src = gd; A.data = { name: S.nameOf(gd) }; A.kind = "guard"; A.y = gd.group.position.y || 0; A.want = gd.group.rotation.y;
+    gd._escort = true; gd.char.crouch = false; live.push(A);
+    return A;
+  };
+  S.nameOf = function (a) { return a ? a.data && a.data.name || a.name || "" : ""; };
   S.drop = function (A) {
     const i = live.indexOf(A); if (i < 0) return;
     live.splice(i, 1);
+    if (A.src) {
+      A.gone = true; A.src._escort = false; A.hold = null; A.ch.pose = null; A.ch.crouch = false;
+      if (A.seated) { CBZ.moves.stand(A, { instant: true }); A.seated = false; }
+      // (brought across the prison on a cut: he goes back the same way)
+      if (A.home && Math.hypot(A.home.x - A.pos.x, A.home.z - A.pos.z) > 12) { A.pos.copy(A.home); CBZ.moves.reset(A.motor(), A.pos); }
+      return;
+    }
     if (CBZ.custodyIrons) CBZ.custodyIrons.off(A.ch);
     if (A.seated) { CBZ.moves.stand(A, { instant: true }); A.seated = false; }
     A.hold = null; A.ch.crouch = false; A.ch.pose = null; A.ch.sitPose = null;
@@ -154,6 +174,7 @@
   function body(A, dt) {
     const ch = A.ch, G = A.group, MV = CBZ.moves, who = A.isMe ? player : A;
     if (!ch || A.isMe && !A.mine) { A.gs = 0; return; }
+    if (A.src && (A.src.dead || A.src.ko > 0 || A.src.tied || !A.src._escort)) { S.drop(A); return; }
     const st = MV.posture(who);
     if (st === "transition") { A.was = true; return; }                 // (the posture sequence walks and animates him itself)
     if (A.isMe) own();
@@ -224,6 +245,12 @@
   // is he in somebody's custody this minute (nobody else in the prison takes him up on anything)
   S.custody = function () { return !!(sc && sc.custody); };
   S.setCustody = function (v) { if (sc) { sc.custody = !!v; if (!v) uncustody(); } };
+  /* HIS CELL IN SEGREGATION. While he is inside the box he is where the prison
+     put him: counted, sent nowhere, nobody's to arrest (systems/capture.js
+     playerCellSealed). Outside it he is a man out of segregation. */
+  let box = null;
+  S.hold = function (b) { box = b || null; };
+  S.held = function () { const p = player.pos; return !!(box && p.x > box.x0 && p.x < box.x1 && p.z > box.z0 && p.z < box.z1); };
   function uncustody() { if (player.captureState === "custody") { player.captureState = "normal"; player.captureT = 0; } }
   S.play = function (name, gen, o) {
     if (sc || !CBZ.moves) return false;
@@ -239,7 +266,7 @@
     else { if (i < 0) sc.doors.push(d); d.setOpen(true); }
   };
   function end() {
-    const s = sc; if (!s) return; sc = null;
+    const s = sc; if (!s) return; sc = null; box = null;
     for (const f of s.clean) { try { f(); } catch (e) { console.error("[prisonstory] cleanup", e); } }
     while (live.length) S.drop(live[live.length - 1]);
     for (const d of s.doors) d.setOpen(false);
@@ -307,7 +334,7 @@
     if (a) for (let i = 0; i < a.list.length; i++) {
       const q = a.list[i], at = typeof q.at === "function" ? q.at() : q.at;
       if (!at || q.near && Math.hypot(player.pos.x - at.x, player.pos.z - at.z) > q.near) continue;
-      up = CBZ.prisonPrompt("story-" + i, "@prisonStoryAct" + i, q.verb, { at: at, key: KEYS[i], bind: true, sub: q.sub, group: "story", row: i, d2: 0.3, noReach: true, quote: a.list.length > 1 }) || up;
+      up = CBZ.prisonPrompt("story-" + i, "@prisonStoryAct" + i, q.verb, { at: at, key: q.key || KEYS[i], bind: true, sub: q.sub, group: "story", row: i, d2: 0.3, noReach: true, quote: q.verb.charAt(0) === '"' }) || up;
     }
     if (sc.skip && !sc.skipping && sc.t > 0.6) {
       _glass.left = Math.round(window.innerWidth / 2 - 44); _glass.bottom = 46;
@@ -319,7 +346,8 @@
   const fade = { k: 0, want: 0, r: 2 };
   function paint() { if (fadeEl) fadeEl.style.opacity = fade.k <= 0 ? "0" : fade.k.toFixed(2); }
   S.fade = function (v, secs) { fade.want = v; if (!(secs > 0)) { fade.k = v; paint(); } else fade.r = 1 / secs; };
-  S.black = function () { return Math.abs(fade.k - fade.want) < 0.01; };
+  S.black = function () { return Math.abs(fade.k - fade.want) < 0.01; };      // (the fade is done, whichever way it was going)
+  S.dark = function () { return fade.k > 0.98; };
 
   /* THE LENS. Where there is no room behind him (a bench on a bus) it is his
      own eyes, on his own head, looking where he looks: CBZ.cineCam's rigid
@@ -411,9 +439,9 @@
   S.fact = function (only) {
     const told = S.rec.told || (S.rec.told = {}), out = [], G = CBZ.guards || [], inv = g.inventory || {};
     const add = function (k, line) { if (line && !told[k] && (!only || only.indexOf(k) >= 0)) out.push([k, line]); };
-    const post = function (p) { for (const gd of G) if (gd && gd.post === p && !gd.dead && gd.name) return gd; return null; };
-    const gate = post("gate"); if (gate && !inv["Gate Key"]) add("gate", gate.name + " works the gate. The gate key is on his belt, nobody else's.");
-    for (const gd of G) if (gd && gd.corrupt && !gd.dead && gd.name) { add("money", gd.name + " takes money. Ask him nicely, with smokes in your hand."); break; }
+    const post = function (p) { for (const gd of G) if (gd && gd.post === p && !gd.dead && S.nameOf(gd)) return gd; return null; };
+    const gate = post("gate"); if (gate && !inv["Gate Key"]) add("gate", S.nameOf(gate) + " works the gate. The gate key is on his belt, nobody else's.");
+    for (const gd of G) if (gd && gd.corrupt && !gd.dead && S.nameOf(gd)) { add("money", S.nameOf(gd) + " takes money. Ask him nicely, with smokes in your hand."); break; }
     add("lights", "Lights go at " + S.hourWord(S.block("night", 22)) + " and come back at " + S.hourWord(S.block("wake", 5)) + ". That's your quiet.");
     if (post("segregation") && !inv["Cell Key"]) add("cells", "The officer on the seg range carries cell keys. Same ring opens yours.");
     if (post("corridor") && !inv["Corridor Key"]) add("grilles", "One corridor key opens every grille in this place. The corridor officers carry it.");
@@ -423,6 +451,63 @@
     const f = out[Math.floor(Math.random() * out.length)]; told[f[0]] = 1;
     return f[1];
   };
+
+  /* THE CALENDAR. Hours since the world began, counted from six in the morning
+     as core/daynight.js counts its days, so a sentence can be served across a
+     midnight; and what the prison calls the day. */
+  S.hours = function () { const h = CBZ.prisonSchedule ? CBZ.prisonSchedule.hour() : 12; return (CBZ.dayCount ? CBZ.dayCount() | 0 : 0) * 24 + ((h - 6) % 24 + 24) % 24; };
+  S.at = function (day, hour) { return day * 24 + hour - 6; };                   // that hour of that day
+  S.next = function (hour, from) { const t = from == null ? S.hours() : from, b = Math.floor(t / 24) * 24 + ((hour - 6) % 24 + 24) % 24; return b > t + 1e-3 ? b : b + 24; };
+  const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  S.weekday = function (t) { return DAYS[((Math.floor((t + 6) / 24) % 7) + 7) % 7]; };
+  S.clock = function (t) { const h = Math.floor((t + 6) % 24); return S.hourWord(h) + (h === 0 || h === 12 ? "" : h < 12 ? " in the morning" : h < 18 ? " in the afternoon" : " at night"); };
+  // the clock on to that hour (nobody sees it go: he is asleep, or it is dark)
+  S.skipTo = function (t) { if (t - S.hours() > 0.03 && CBZ.dayJump) CBZ.dayJump((t + 6) % 24); };
+
+  /* SOMEBODY WALKING HIM. shadow: an officer a pace and a half behind his
+     shoulder. walkTo: he walks there himself; if he stands about or wanders off
+     (area(x, z) is where he may be) the officer has a word, and in the end
+     takes him the rest of the way. also(dt) = whatever else goes on meanwhile. */
+  S.shadow = function (o, back, side) {
+    const p = player.pos, y = CBZ.playerChar.group.rotation.y, x = p.x - Math.sin(y) * back + Math.cos(y) * side, z = p.z - Math.cos(y) * back - Math.sin(y) * side;
+    if (Math.hypot(o.pos.x - x, o.pos.z - z) > 0.7) o.go([[x, z]], 1.9); else if (!o.path.length) o.face(player);
+    o.look = player;
+  };
+  S.walkTo = function* (spot, r, o1, words, area, also) {
+    let t = 0, said = 0, out = 0;
+    me.free();
+    yield function (dt) {
+      t += dt;
+      if (also) also(dt);
+      S.shadow(o1, 1.7, 0.7);
+      const moving = player.speed > 0.4, there = S.near(spot[0], spot[1], r);
+      if (area && !area(player.pos.x, player.pos.z)) out += dt; else out = Math.max(0, out - dt * 2);
+      if (!there && said < 3 && (t > 7 + said * 6 && !moving || out > 0.8 + said * 1.2)) { o1.say(words[Math.min(said, words.length - 1)]); said++; }
+      return there || t > 34 || out > 4.5;
+    };
+    if (S.near(spot[0], spot[1], r)) return;
+    o1.say("Come on. This way."); me.take().go([spot], 1.5);
+    yield [function (dt) { if (also) also(dt); return me.at(); }, 14];
+  };
+
+  // both hands, top to bottom (secs), and him back on his feet after it
+  S.standUp = function (o) { o.ch.crouch = false; o.ch._custPat = null; o.pose = null; };
+  S.pat = function* (o, ch, on, secs) {
+    const P = o.ch._custPat = { who: ch, k: 0 }; o.pose = "custPat"; let rub = 0;
+    yield function (dt) {
+      P.k = Math.min(1, P.k + dt / (secs || 4.6)); if ((rub -= dt) <= 0) { rub = 0.55; S.sfx("cloth", o.pos, { ref: 3, volume: 0.35, gap: 0.3 }); }
+      if (on) on(P.k); return P.k >= 1 || o.gone;
+    };
+  };
+  // to the mouth of his own cell, on the walkway outside it: out = metres off
+  // the door, side = metres along the walkway. { x, z, yaw } looking in
+  S.mouth = function (out, side) {
+    const cb = CBZ.cellblock, c = cb && cb.playerCell; if (!c) return null;
+    const dx = c.dx || 0, dz = c.dz || 0;
+    return { x: c.doorX + dx * out - dz * (side || 0), z: c.doorZ + dz * out + dx * (side || 0), y: c.fy || 0, yaw: Math.atan2(-dx, -dz), cell: c };
+  };
+  // what "Skip" does from here on (null: there is nothing to skip to)
+  S.skipping = function (fn) { if (sc) { sc.skip = fn || null; if (!fn && CBZ.prisonPromptClear) CBZ.prisonPromptClear("story-skip"); } };
 
   // his walk in chains, before physics takes his step; the scene and the cast after it
   CBZ.onUpdate(9.6, function () {
@@ -435,7 +520,7 @@
     if (dt > 0.1) dt = 0.1;
     run(dt); if (!sc) return;
     if (CBZ.prisonIntake) CBZ.prisonIntake.bus.tick(dt, g.elapsed || 0);
-    for (let i = 0; i < live.length; i++) body(live[i], dt);
+    for (let i = live.length - 1; i >= 0; i--) body(live[i], dt);
     body(me, dt); aiming(dt);
   });
   // what they carry goes last, after every hand is where it will be drawn

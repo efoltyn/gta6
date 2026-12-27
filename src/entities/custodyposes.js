@@ -18,6 +18,9 @@
      custTable     seated: forearms on the table
      custWrite     seated: writing on it
      custPipe      down by the pipe, one hand on the wall, listening
+     custEat       seated: a tray on the knees, hand to mouth
+     custPhone     seated: a handset at the ear, a hand on the counter
+     custSlot      both hands out through the slot in his own door
      custSalute    a hand up: he has seen you (a visitor, a man at a window)
 
    THE CHAINS are drawn here too: CBZ.custodyIrons.on(ch) puts a belly chain,
@@ -160,7 +163,7 @@
     const m = dims(ch), T = ch._custTrayAt;
     if (T) {
       const g = ch.group, yaw = g.rotation.y, fx = sin(yaw), fz = Math.cos(yaw);
-      lean(ch, dt, 0.26, 0.3);
+      lean(ch, dt, 0.26, ch._custLook ? -0.06 : 0.46);                  // (his eyes on the man, or on what he is doing)
       for (const a of ["l", "r"]) { const s = sideOf(ch, a); handTo(ch, a, T.x + fz * s * 0.13, T.y, T.z - fx * s * 0.13, fz * s, 0.15, -fx * s, fx, 0, fz, 9, dt); }
     } else for (const a of ["l", "r"]) { const s = sideOf(ch, a); handBody(ch, a, s * 0.20, m.hip + 0.44, m.D * 0.5 + 0.30, s, 0.1, 0, 0, 0, 1, 11, dt); }
   });
@@ -182,6 +185,32 @@
   }
   own("custTable", ["twist"], function (ch, dt) { tableHands(ch, dt, false); });
   own("custWrite", ["twist"], function (ch, dt) { tableHands(ch, dt, true); });
+  // where his mouth and his right ear are, in the body frame
+  const _mo = new THREE.Vector3();
+  function headAt(ch, x, y, z) { ch.neck.updateMatrix(); return _mo.set(x, y, z).applyMatrix4(ch.neck.matrix); }
+  /* EATING OFF HIS KNEES. Down to the tray, a moment there, up to the mouth,
+     and the head comes to meet it: nobody sits up straight over a tray. */
+  own("custEat", ["twist"], function (ch, dt) {
+    const m = dims(ch), t = clock(ch, dt), R = ch.faceRest, l = sideOf(ch, "l"), r = sideOf(ch, "r"); if (!R || !ch.neck) return;
+    const u = (t * 0.46) % 1, e = u < 0.30 ? 0 : u < 0.52 ? (u - 0.30) / 0.22 : u < 0.68 ? 1 : 1 - (u - 0.68) / 0.32, k = e * e * (3 - 2 * e);
+    handBody(ch, "l", l * 0.24, m.hip + 0.26, m.D * 0.5 + 0.46, l, 0.1, 0, 0, 0, 1, 10, dt);
+    const M = headAt(ch, 0, R.mouthY, R.lipZ + 0.07), sc = u < 0.30 ? sin(u * 42) * 0.018 : 0;
+    handBody(ch, "r", r * 0.10 * (1 - k) + (M.x + r * 0.03) * k + sc, (m.hip + 0.34) * (1 - k) + (M.y - 0.02) * k, (m.D * 0.5 + 0.46) * (1 - k) + M.z * k, r * 0.7, 0.5, 0.3, -r * 0.7, 0.1 + 0.4 * k, 0.5 * (1 - k) - 0.3 * k, 13, dt);
+    lean(ch, dt, 0.20, 0.34 - 0.10 * k);
+  });
+  own("custPhone", ["twist"], function (ch, dt) {
+    const m = dims(ch), t = clock(ch, dt), R = ch.faceRest, r = sideOf(ch, "r"), C = ch._custAt; if (!R || !ch.neck) return;
+    const E = headAt(ch, r * 0.21 * (ch.profile && ch.profile.headSize || 0.6) / 0.6 * 1.45, R.mouthY + 0.13, 0.04);
+    handBody(ch, "r", E.x + r * 0.03, E.y - 0.05 + sin(t * 0.8) * 0.004, E.z + 0.03, r, 0.05, 0, 0, 0.95, 0.3, 11, dt);
+    if (C) handTo(ch, "l", C.x + C.fz * 0.14 + C.fx * 0.05, C.y + 0.014, C.z - C.fx * 0.14 + C.fz * 0.05, 0, 1, 0, C.fx * 0.8, 0, C.fz * 0.8, 8, dt, "plant");
+    if (ch.neck) { ch.neck.rotation.x = damp(ch.neck.rotation.x || 0, 0.05 + (ch._custHead || 0), 4, dt); }
+  });
+  // ch._custAt = the slot's sill and the way out through it; ch._custOut 0..1 how far his hands have gone
+  own("custSlot", ["twist"], function (ch, dt) {
+    const C = ch._custAt; if (!C) return; const rx = -C.fz, rz = C.fx, o = -0.10 + 0.20 * (ch._custOut == null ? 1 : ch._custOut);
+    lean(ch, dt, 0.22, 0.3);
+    for (const a of ["l", "r"]) { const s = a === "r" ? 1 : -1; handTo(ch, a, C.x + rx * s * 0.075 + C.fx * o, C.y + 0.03, C.z + rz * s * 0.075 + C.fz * o, rx * s, 0.1, rz * s, C.fx, 0, C.fz, 10, dt); }
+  });
   own("custPipe", ["twist"], function (ch, dt) {
     const W = ch._custWall, t = clock(ch, dt); if (!W) return;
     lean(ch, dt, 0.34, 0.1 + sin(t * 0.7) * 0.02, 0.25);

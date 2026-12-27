@@ -64,33 +64,6 @@
     const side = bus.world(0, 0, -4.6, {}), step = bus.world(1.0, 0, -4.6, {}), out = bus.world(2.3, 0, -4.6, {}), mid = { x: bus.x, z: A.pos.z };
     return [[mid.x, mid.z], [side.x, side.z], [step.x, step.z], [out.x, out.z]];
   }
-  // someone in uniform a pace and a half behind him, wherever he goes
-  function shadow(o, back, side) {
-    const p = player.pos, y = CBZ.playerChar.group.rotation.y, x = p.x - Math.sin(y) * back + Math.cos(y) * side, z = p.z - Math.cos(y) * back - Math.sin(y) * side;
-    if (Math.hypot(o.pos.x - x, o.pos.z - z) > 0.7) o.go([[x, z]], 1.9); else if (!o.path.length) o.face(player);
-    o.look = player;
-  }
-  /* WALK THERE YOURSELF. True when he is there; an officer has a word if he
-     stands about or wanders off, and walks him the rest of the way if he will
-     not be told. area(x, z) = where he may be on the way; also = what else goes on
-     meanwhile. */
-  function* walkTo(spot, r, o1, words, area, also) {
-    let t = 0, said = 0, out = 0;
-    S.me.free();
-    yield function (dt) {
-      t += dt;
-      if (also) also(dt);
-      shadow(o1, 1.7, 0.7);
-      const moving = player.speed > 0.4, there = S.near(spot[0], spot[1], r);
-      if (area && !area(player.pos.x, player.pos.z)) out += dt; else out = Math.max(0, out - dt * 2);
-      if (!there && said < 3 && (t > 7 + said * 6 && !moving || out > 0.8 + said * 1.2)) { o1.say(words[Math.min(said, words.length - 1)]); said++; }
-      return there || t > 34 || out > 4.5;
-    };
-    if (S.near(spot[0], spot[1], r)) return;
-    o1.say("Come on. This way."); S.me.take().go([spot], 1.5);
-    yield [function (dt) { if (also) also(dt); return S.me.at(); }, 14];
-  }
-
   /* what comes out of his pockets, on the steel */
   let things = null;
   function pocket() {
@@ -169,7 +142,7 @@
     // ---- the man across the aisle
     tate.look = player; tate.ch._custHead = -0.02; tate.say("First time?", 3);
     const his = function () { return { x: tate.pos.x, y: tate.pos.y + 1.28, z: tate.pos.z + 0.1 }; };
-    const a = S.ask([{ verb: "Yeah. What do I need to know?", at: his }, { verb: "Leave me alone.", at: his }]);
+    const a = S.ask([{ verb: '"Yeah. What do I need to know?"', at: his }, { verb: '"Leave me alone."', at: his }]);
     let answered = false;
     const reply = function () {
       if (answered || a.pick < 0) return; answered = true;
@@ -226,7 +199,7 @@
       else if (c3.pos.x < 88.4 && o2.pos.x < 88.4 && player.pos.x < 88.4 && o1.pos.x < 88.4) S.prop(port.man, false);
       wallOn(c1); wallOn(tate); wallOn(c3);
     };
-    yield* walkTo([F[1].x, F[1].z + 0.5], 1.15, o1, ["Stay in line.", "Inside. Now.", "Last time I say it."], between, last);
+    yield* S.walkTo([F[1].x, F[1].z + 0.5], 1.15, o1, ["Stay in line.", "Inside. Now.", "Last time I say it."], between, last);
     // ---- hands on the wall
     const wall = S.ask({ verb: "Hands on the wall", at: { x: F[1].x, y: 1.5, z: R.wallZ }, near: 2.6 });
     o1.say("Feet on the feet. Hands on the wall.", 3);
@@ -238,12 +211,12 @@
     o2.go([[91.0, R.inZ], [83.2, R.inZ], [80.4, -106.4], [F[1].x, F[1].z + 0.62]], 1.9, PI);
     o1.go([[F[3].x + 0.1, F[3].z + 1.4]], 1.3, PI);
     yield [function () { last(); return o2.at(); }, 12];
-    yield* pat(o2, me.ch, function (k) { if (k > 0.3 && !o2._q) { o2._q = 1; o2.say("Anything that's going to stick me?"); } });
+    yield* S.pat(o2, me.ch, function (k) { if (k > 0.3 && !o2._q) { o2._q = 1; o2.say("Anything that's going to stick me?"); } });
     o2._q = 0;
     // ---- the irons come off where he crouched
     o2.ch._custPat = { who: me.ch, k: 0.97 }; o2.pose = "custPat"; yield 0.7; S.sfx("reload", player.pos, { ref: 5, volume: 0.8 });
     S.chain(false); me.pose = "custWall"; yield 0.5;
-    standUp(o2); o2.go([[F[1].x + 0.5, F[1].z + 1.7]], 1.1); o2.want = PI;
+    S.standUp(o2); o2.go([[F[1].x + 0.5, F[1].z + 1.7]], 1.1); o2.want = PI;
     o2.say("Hands down. Property, that way.", 3); yield 0.4;
     me.pose = null; me.turn(0); yield [me.at, 2];
     // ---- (the others get theirs while you go on)
@@ -253,7 +226,7 @@
     desk.pose = null; desk.look = player; desk.say("Step up. Pockets, on the counter.", 3);
     me.free(); S.aim(Math.atan2(top.x - player.pos.x, top.z - 0.6 - player.pos.z) + PI, 0.22);
     const pockets = S.ask({ verb: "Empty your pockets", at: { x: top.x, y: top.y + 0.06, z: top.z - 0.1 }, near: 2.6 });
-    yield [function (dt) { search(dt); shadow(o2, 2.2, 1.0); return pockets(); }, 26];
+    yield [function (dt) { search(dt); S.shadow(o2, 2.2, 1.0); return pockets(); }, 26];
     S.unask();
     me.take().go([[top.x, C.z - 0.66]], 1.3, 0); yield [function (dt) { search(dt); return me.at(); }, 12];
     me.ch._custAt = { x: top.x, y: top.y + 0.006, z: C.z - 0.14, fx: 0, fz: 1 }; me.ch._custSign = null; me.pose = "custCounter";
@@ -306,15 +279,6 @@
     if (A.pose === "custWall" || !A.at() || A.busy() || Math.abs(A.pos.z - intake().R.feet[0].z) > 0.3) return;
     A.ch._custWall = { x: A.pos.x, z: intake().R.wallZ, nx: 0, nz: 1 }; A.ch._custIn = 0; A.pose = "custWall";
   }
-  function standUp(o) { o.ch.crouch = false; o.ch._custPat = null; o.pose = null; }
-  // both hands, top to bottom, five seconds
-  function* pat(o, ch, on) {
-    const P = o.ch._custPat = { who: ch, k: 0 }; o.pose = "custPat"; let rub = 0;
-    yield function (dt) {
-      P.k = Math.min(1, P.k + dt / 4.6); if ((rub -= dt) <= 0) { rub = 0.55; S.sfx("cloth", o.pos, { ref: 3, volume: 0.35, gap: 0.3 }); }
-      if (on) on(P.k); return P.k >= 1;
-    };
-  }
   // the other officer works down the line behind you, at his own pace
   function searcher(o, line) {
     let i = 0, st = 0, P = null;
@@ -323,7 +287,7 @@
       if (m.pose !== "custWall") { wallOn(m); if (m.pose !== "custWall") return; }
       if (st === 0) { o.go([[m.pos.x + 0.3, m.pos.z + 1.0], [m.pos.x, m.pos.z + 0.62]], 1.1, PI); st = 1; }
       else if (st === 1 && o.at()) { P = o.ch._custPat = { who: m.ch, k: 0 }; o.pose = "custPat"; st = 2; }
-      else if (st === 2 && (P.k += dt / 6) >= 1) { standUp(o); st = 0; i++; }
+      else if (st === 2 && (P.k += dt / 6) >= 1) { S.standUp(o); st = 0; i++; }
     };
   }
   // the name on the form, at the counter he is already leaning on
@@ -408,7 +372,7 @@
     S.fade(0, 0.8);
     o1.look = player; o1.say("They want you somewhere with a bigger wall. Get on.", 3.4);
     const get = S.ask({ verb: "Get on", at: { x: bus.x + 1.3, y: 1.7, z: door.z }, near: 2.6 });
-    yield [function () { shadow(o1, 1.5, 0.6); return get(); }, 14]; S.unask();
+    yield [function () { S.shadow(o1, 1.5, 0.6); return get(); }, 14]; S.unask();
     me.take(); me.floorAt = bus.tread;
     const seat = bench(bus, 1, 1), step = bus.world(1.0, 0, -4.6, {}), aisle = bus.world(0, 0, -4.6, {});
     me.go([[door.x, door.z], [step.x, step.z], [aisle.x, aisle.z]], 0.95); yield [function () { return player.pos.y > 0.3 || me.at(); }, 9];
@@ -446,7 +410,7 @@
     yield [desk.at, 4]; desk.hold = null; desk.pose = null; lay(I.bag, top.x + 0.42, top.y, C.z + 0.12, PI); desk.look = player;
     desk.say("Here's you. Step up and count it.", 3);
     const own = S.ask({ verb: "Look in the bag", at: { x: top.x + 0.42, y: top.y + 0.38, z: C.z + 0.1 }, near: 2.6 });
-    yield [function () { shadow(o1, 2.0, 0.9); return own(); }, 26]; S.unask();
+    yield [function () { S.shadow(o1, 2.0, 0.9); return own(); }, 26]; S.unask();
     me.take().go([[top.x, C.z - 0.66]], 1.3, 0); yield [me.at, 10];
     me.ch._custAt = { x: top.x, y: top.y + 0.006, z: C.z - 0.14, fx: 0, fz: 1 }; me.pose = "custCounter"; yield 0.5;
     lay(pocket(), top.x, top.y + 0.002, C.z + 0.1, 0); S.sfx("key", top, { ref: 4, volume: 0.8 });
