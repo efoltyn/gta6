@@ -2710,10 +2710,9 @@
       // ONLY WHAT THROWS A BODY GETS THE LIMP VERLET ONE (a car, a blast: the
       // callers that pass a fling). A shot officer collapses in the one fall
       // (systems/bodyfall.js via the knockdown below), legs first, no spin.
-      // (a round carries a fling too, for the old tumble; only a point-blank
-      // shotgun blast counts as a launch among shots)
+      // (a round carries a fling too, for the old tumble)
       const copShot = !!(imp && (imp.wkey || imp.shot || imp.cal || imp.point));
-      const copLaunch = !!(imp && imp.fling != null && imp.fling > 0 && (!copShot || imp.fling >= 6));
+      const copLaunch = !!(imp && imp.fling != null && imp.fling > 0 && !copShot);
       if (CBZ.cityRagdoll && imp && copLaunch) {
         let rx, ry, rz;
         if (imp.dir) { rx = imp.dir.x || 0; ry = imp.dir.y || 0; rz = imp.dir.z || 0; }

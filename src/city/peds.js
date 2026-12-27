@@ -1108,7 +1108,7 @@
       this._farDraw = this._compoundCrew = this._ccId = this._ccRole = this._ccHp = this._ccWalk = this._ccWork = this._ccTask = this._ccSlot =
       this._ccTake = this._ccPatrol = this._ccRaid = this._ccR = this._ccArc = this._sceneRole = this._sceneArmed0 = this._sceneWeapon0 =
       this._sceneWeaponSaved = this._sceneAggr0 = this._sceneRestore = this._stepBackAt = this._beltGun = this._downEl = this._tsg =
-      this._lateWrite = this._lateStamp = this._corpsePool = this._severedKeys = this._decapped = this._lostLimb = this._goreML = this._biteT =
+      this._lateWrite = this._lateStamp = this._corpsePool = this._severedKeys = this._decapped = this._goreML = this._biteT =
       this._chunkT = this._cbzKillCloud = this._vHelpT = this._vHelpSeen = this._flank = this._coverT = this._coverDir = this._doorGoal =
       this._doorCD = this._tacIdx = this._tacCoverCD = this._npcLifeDestroyed = this._aircraftCabin = this._aircraftCabinSpawned =
       this._aircraftSeat = undefined;
@@ -4565,26 +4565,14 @@
     // whoever is driving has him dead beside him (a crash and a blast have their own answer)
     if (seatedCorpse && ped._occCar && CBZ.carDriverShock && !/crash|explo/.test(String(cause || ""))) CBZ.carDriverShock(ped._occCar, ped, imp && imp.fromX != null ? { x: imp.fromX, z: imp.fromZ } : null);
     let ragged = false;
-    /* WHO GETS THE LIMP VERLET BODY: only what really throws a body, a blast
-       or a car (city/ragdoll.js flops it through the air and down stairs).
-       A man who is SHOT, stabbed or beaten collapses (systems/bodyfall.js
-       via the knockdown below): the legs give first and he goes down along
-       the round and his own run, no spin. The verlet body used to take every
-       near kill, and a limp stick figure hit by a pistol is a plank levered
-       over its planted feet. */
-    const launches = cause === "explosion" || cause === "run over" || cause === "killed in the crash" ||
-      !!(imp && imp.wkey === "shotgun" && (imp.dist || 99) < 7);   // a point-blank 12-gauge really does throw a man
+    /* THROWN, only by what really throws a body: a blast or a car. Whoever is shot, stabbed or beaten goes down
+       where he stood (the knockdown below, systems/bodyfall.js dies). */
+    const launches = cause === "explosion" || cause === "run over" || cause === "killed in the crash";
     if (launches && CBZ.cityRagdoll && ped.char && ped.char.parts && !ped.inCar && !seatedCorpse) {
       let mag;
       const f0 = (imp && imp.force) || 0;
       if (cause === "explosion") mag = 20 + Math.min(14, (f0 || 10) * 0.8);
-      else if (cause === "run over" || cause === "killed in the crash") mag = Math.min(22, (f0 || 8) * 1.1);
-      else if (cause === "headshot" || cause === "shot" || cause === "shot by police") {
-        mag = 6 * ((imp && imp.cal) || 1);
-        if (imp && imp.wkey === "shotgun" && (imp.dist || 99) < 10) mag = 16;   // point-blank 12-gauge HURLS
-      } else if (cause === "stabbed" || cause === "beaten" || cause === "executed" || cause === "finished off") mag = 5 + (f0 || 6) * 0.25;
-      else if (cause === "bled out") mag = 2.5;
-      else mag = f0 || 6;
+      else mag = Math.min(22, (f0 || 8) * 1.1);
       if (imp && imp.dir) {
         _ragD.x = imp.dir.x || 0; _ragD.y = imp.dir.y || 0; _ragD.z = imp.dir.z || 0;
         const rl = Math.hypot(_ragD.x, _ragD.y, _ragD.z) || 1;

@@ -4862,14 +4862,8 @@
           // Completely drained body: dry cloth/flesh puff instead of infinite red spray
           CBZ.bulletImpact(hit.point, { x: -shotDir.x, y: 0.35, z: -shotDir.z }, { kind: "dust", color: 0x6b5a52, power: 0.35 });
         }
-        // Only a muzzle-close shotgun headshot can sever even post-mortem
-        // (gore.js's decap read), guarded so one head only severs once. Live kills
-        // route this through cityKillPed's killCtx; a corpse has no kill ctx, so we
-        // drive the public sever directly. Non-heavy guns never reach here.
-        if (CBZ.game.mode === "city" && hit.head && !w.nonlethal && !hit.corpse._decapped
-            && CBZ.goreSever && w.key === "shotgun" && hit.dist <= 5.5) {
-          if (CBZ.goreSever(hit.corpse, "head", { dir: shotDir })) hit.corpse._decapped = true;
-        }
+        // what this gun does to a head it does to a dead man's too (gore.js)
+        if (hit.head && !w.nonlethal && CBZ.goreHead) CBZ.goreHead(hit.corpse, { dir: shotDir, point: hit.point, wkey: w.key, dist: hit.dist });
       } else if (hit.crowdRow != null) {
         // a person in a crowd (crowdstore.js): the round lands, the people round them run
         acc.hitSomething = true;
