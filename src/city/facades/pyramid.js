@@ -50,6 +50,7 @@
     crownsRoof: true,
     minStoreys: 16,
     window: "deep",
+    canopy: false,                      // (a slab across the two legs at its door)
     build: function (ctx, F, spec) {
       const FH = ctx.FH, H = ctx.rTop, ST = Math.max(1, ctx.storeys | 0);
       const faces = F.faces(ctx);

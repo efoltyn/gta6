@@ -1,42 +1,23 @@
 /* ============================================================
-   city/escalators.js — MOVING ESCALATORS for big PUBLIC interiors.
+   city/escalators.js — escalators that carry you.
 
-   WHY: the owner loves the elevator/escalator READ — a public
-   space (airport concourse, a grand bank/office lobby) only feels
-   civic when there's a slow, lit, criss-crossing escalator bank
-   carrying people between levels. You step on and it CARRIES you;
-   stand still and you still rise. That felt, in-world motion is the
-   point — not a stat, not a menu.
+   Z-ALIGNED (a ramp record in CBZ.platforms rises along one axis). One lane:
 
-   CHEAP BY DESIGN (this engine is DRAW-CALL bound, see MEMORY): an
-   escalator is NOT moving geometry. It is:
-     • ONE inclined ramp mesh wearing a TILING ribbed/diagonal
-       "moving steps" canvas texture, animated purely by scrolling
-       mat.map.offset.y each frame — reads as moving steps with ZERO
-       moving parts.
-     • a second thin sloped HANDRAIL band scrolling slightly faster.
-     • two side balustrades (one shared glass-ish material), a top +
-       bottom landing plate, and entry/exit comb plates.
-   All meshes share a single UNIT box geometry + the city's cached
-   shared materials (CBZ.cmat) + exactly TWO CanvasTextures (steps,
-   rail) shared across every escalator in the world. A full
-   criss-cross bank of 4 escalators is only a couple dozen meshes,
-   all tiny, no per-frame geometry churn.
+     the machine   everything that does not move is one section, or a few,
+                   swept along the path of the steps by the store fixture kit
+                   (one mesh a finish): the skirt beside the steps, the deck
+                   over the truss, the cladding down its side, the soffit, and
+                   the handrail, which turns round the newels and goes home
+                   under the deck. The glass is CBZ.addBreakableGlass.
+     the steps     one InstancedMesh a lane. They come out from under the comb
+                   plate level with the floor, rise into stairs, flatten and go
+                   under the other comb. They are only moved while somebody is
+                   near enough to see it.
+     the ride      a CBZ.stairs flight under the feet, the balustrades as
+                   walls, and the player carried at the speed of the steps.
 
-   RIDE: the sloped step band is registered as a CBZ.platforms RAMP
-   record so groundAt() gives the correct height as you climb (the
-   engine ramp interpolates height along Z ONLY — so every escalator
-   here is Z-ALIGNED). A CBZ.onUpdate hook then CARRIES the player:
-   while their feet sit inside an escalator footprint AABB and near
-   its ramp surface, we nudge pos.z along the escalator direction on
-   top of their own input, clamped to the footprint so it can never
-   shove them through a wall. Applied gently, after movement.
-
-   PLACEMENT (self-contained, deferred until the city exists):
-     • the AIRPORT terminal concourse (region biome==='airport').
-     • a flagship criss-cross bank in the downtown core.
-   Guarded everywhere; only builds once, only in city mode; no-op
-   outside it. Touches nothing else.
+   u is metres along the travel, from the foot of the incline (0) to its head
+   (run); each landing's level steps lie FLAT metres beyond that.
 ============================================================ */
 (function () {
   "use strict";
@@ -45,388 +26,247 @@
   const THREE = window.THREE;
   const g = CBZ.game;
 
-  // ---- shared building blocks (draw-call bound: ONE geo, cached mats) ----
-  const UNIT = new THREE.BoxGeometry(1, 1, 1);
-  const cmat = (CBZ.cmat || CBZ.mat || function (c) { return new THREE.MeshLambertMaterial({ color: c }); });
+  const FLAT = 0.8, BLEND = 0.45, NEWEL = 1.35, R = 0.37;   // level steps, the bend's half length, the newel's centre beyond the incline, its radius
+  const SPEED = 1.0;                                        // metres a second along the floor, steps and rider alike
+  const NEAR2 = 55 * 55;
+  const STEEL = 0xb4bac0, DARK = 0x5d646c, RUBBER = 0x121315, PLATE = 0x8d9399, YEL = 0xd8b02a;
 
-  // colours (all routed through the shared cmat cache → draw-call neutral)
-  const STEEL = 0x3a424d, TRIM = 0x9aa2ad, DECK = 0x4b525c, COMB = 0xb8a23a;
-  const CLAD = 0xb4bac0, CLAD_D = 0x8c939a, SKIRT = 0x6d747c, PLATE = 0x9da3a8;
-  // the newel's handrail drum: a cylinder lying along X (shared, like UNIT)
-  const DRUM = new THREE.CylinderGeometry(0.5, 0.5, 1, 16, 1, false, -Math.PI / 2, Math.PI);   // the +z half: the turn
-  DRUM.rotateZ(Math.PI / 2);
-  // balustrade glass: THE glass (world/materials.js) when present
-  let GLASS_MAT = null;
-  function glassMat() {
-    if (GLASS_MAT) return GLASS_MAT;
-    GLASS_MAT = CBZ.glass ? CBZ.glass({ opacity: 0.32, side: THREE.DoubleSide })
-      : new THREE.MeshLambertMaterial({ color: 0xbfd8dc, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false });
-    return GLASS_MAT;
-  }
-
-  function box(parent, x, y, z, w, h, d, hex, o) {
-    o = o || {};
-    const m = new THREE.Mesh(UNIT, o.mat || cmat(hex, o.emissive ? { emissive: o.emissive, ei: o.ei || 0.6 } : null));
-    m.scale.set(Math.max(1e-3, w), Math.max(1e-3, h), Math.max(1e-3, d));
-    m.position.set(x, y, z);
-    m.castShadow = !!o.cast; m.receiveShadow = o.receive !== false;
-    if (o.rotX) m.rotation.x = o.rotX;
-    m.matrixAutoUpdate = false; m.updateMatrix();
-    parent.add(m);
-    return m;
-  }
-
-  // ONE MESH PER MATERIAL. The balustrades, cladding, landings and newels are
-  // ~50 static unit boxes a lane; drawn one by one that is 4x the old bank's
-  // calls. Every static box of a lane is baked into one geometry per material
-  // (the scrolling step band and handrails, which animate their texture, and
-  // the newel drums stay live).
-  function mergeStatic(grp) {
-    const U = THREE.BufferGeometryUtils;
-    if (!U || !U.mergeBufferGeometries) return;
-    const by = new Map();
-    for (const m of grp.children.slice()) {
-      if (!m.isMesh || m.geometry !== UNIT || (m.userData && m.userData.scroll != null)) continue;
-      m.updateMatrix();
-      let e = by.get(m.material.uuid);
-      if (!e) { e = { mat: m.material, list: [] }; by.set(m.material.uuid, e); }
-      e.list.push(m);
-    }
-    by.forEach(function (e) {
-      if (e.list.length < 2) return;
-      const geos = e.list.map(function (m) { const g = UNIT.clone(); g.applyMatrix4(m.matrix); return g; });
-      const merged = U.mergeBufferGeometries(geos, false);
-      geos.forEach(function (g) { g.dispose(); });
-      if (!merged) return;
-      const mm = new THREE.Mesh(merged, e.mat);
-      mm.receiveShadow = true; mm.matrixAutoUpdate = false; mm.updateMatrix();
-      e.list.forEach(function (m) { grp.remove(m); });
-      grp.add(mm);
-    });
-  }
-
-  // ---- the TWO shared scrolling textures (built once, reused everywhere) --
-  let STEP_TEX = null, RAIL_TEX = null, STEP_MAT = null, RAIL_MAT = null;
-  function buildTextures() {
-    if (STEP_TEX) return;
-    // STEP BAND: horizontal cleat ribs (the classic escalator tread look) on a
-    // dark metal field, with a bright nose line per step. Tiles vertically.
-    {
-      const c = document.createElement("canvas"); c.width = 64; c.height = 64;
-      const x = c.getContext("2d");
-      x.fillStyle = "#2b323b"; x.fillRect(0, 0, 64, 64);
-      // four treads in the tile
-      for (let i = 0; i < 4; i++) {
-        const y = i * 16;
-        // tread face (slightly lighter), thin grooves, bright leading nose
-        x.fillStyle = "#39414c"; x.fillRect(0, y + 2, 64, 12);
-        x.fillStyle = "#222831";
-        for (let gx = 2; gx < 64; gx += 4) x.fillRect(gx, y + 3, 1, 10); // vertical cleats
-        x.fillStyle = "#c9cdd3"; x.fillRect(0, y, 64, 2);                 // bright nose line
-        x.fillStyle = "#171b21"; x.fillRect(0, y + 14, 64, 2);           // shadow riser
-      }
-      const t = new THREE.CanvasTexture(c);
-      t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.magFilter = THREE.NearestFilter; t.minFilter = THREE.LinearMipMapLinearFilter;
-      STEP_TEX = t;
-      STEP_MAT = new THREE.MeshLambertMaterial({ map: t });
-      STEP_MAT._shared = true; // never dispose
-    }
-    // HANDRAIL: a dark rubber band with periodic light flecks so motion reads.
-    {
-      const c = document.createElement("canvas"); c.width = 32; c.height = 32;
-      const x = c.getContext("2d");
-      x.fillStyle = "#15181d"; x.fillRect(0, 0, 32, 32);
-      x.fillStyle = "#2a2f37";
-      for (let i = 0; i < 4; i++) x.fillRect(0, i * 8 + 3, 32, 2);
-      x.fillStyle = "#454b55"; for (let i = 0; i < 4; i++) x.fillRect(0, i * 8, 32, 1);
-      const t = new THREE.CanvasTexture(c);
-      t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      RAIL_TEX = t;
-      RAIL_MAT = new THREE.MeshLambertMaterial({ map: t });
-      RAIL_MAT._shared = true;
-    }
-  }
-
-  // every built escalator's ride record (footprint AABB + ramp + direction)
   const escalators = [];
 
+  // ---- ONE STEP: a cleated tread, its yellow edges, the riser under its nose ----
+  let STEP = null;
+  function step(width) {
+    if (!STEP) {
+      const c = document.createElement("canvas"); c.width = 256; c.height = 64;
+      const x = c.getContext("2d");
+      x.fillStyle = "#8b9197"; x.fillRect(0, 0, 256, 64);
+      for (let i = 0; i < 256; i += 4) { x.fillStyle = "#34393f"; x.fillRect(i, 0, 2, 64); x.fillStyle = "#b3b9bf"; x.fillRect(i + 2, 0, 1, 64); }
+      const t = new THREE.CanvasTexture(c);
+      t.anisotropy = 4; if ("colorSpace" in t) t.colorSpace = THREE.SRGBColorSpace;
+      const m = new THREE.MeshPhongMaterial({ map: t, vertexColors: true, specular: 0x30343a, shininess: 30 });
+      m._shared = true;
+      STEP = { mat: m, geo: {} };
+    }
+    const key = width.toFixed(2);
+    if (STEP.geo[key]) return STEP;
+    // side outline from the back of the tread to its nose and down the riser: [z, y, shade]
+    const P = [], N = [], U = [], C = [], hw = width / 2, D = 0.4, side = [[D, 0], [0.012, 0], [0, -0.012]];
+    for (let i = 1; i <= 3; i++) side.push([0.02 * i * i / 9, -0.012 - i * 0.09]);
+    const quad = function (a, b, x0, x1, u0, u1, col, lift) {
+      const dz = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dz, dy) || 1, ny = -dz / L, nz = dy / L;     // outward: up over the tread, out of the riser
+      const v = [[x0, a, u0], [x1, a, u1], [x1, b, u1], [x0, a, u0], [x1, b, u1], [x0, b, u0]];
+      for (const q of v) { P.push(q[0], q[1][1] + ny * lift, q[1][0] + nz * lift); N.push(0, ny, nz); U.push(q[2], 0.5); C.push(col[0], col[1], col[2]); }
+    };
+    const grey = [1, 1, 1], low = [0.62, 0.63, 0.65], yel = [1.75, 1.4, 0.3];
+    quad([D, 0], [D - 0.035, 0], -hw, hw, 0.0137, 0.0137, yel, 0.001);
+    for (let i = 0; i + 1 < side.length; i++) quad(side[i], side[i + 1], -hw, hw, 0, 1, i ? low : grey, 0);
+    for (const s of [-1, 1]) quad([D, 0], [0.012, 0], s < 0 ? -hw : hw - 0.045, s < 0 ? -hw + 0.045 : hw, 0.0137, 0.0137, yel, 0.0015);
+    const G = new THREE.BufferGeometry();
+    G.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); G.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
+    G.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); G.setAttribute("color", new THREE.Float32BufferAttribute(C, 3));
+    G._shared = true;
+    STEP.geo[key] = G;
+    return STEP;
+  }
+
+  /* A section [[x, n], ...] swept along a path [[z, y], ...]: x across, n square
+     to the path (up, for a level one). `shut` joins the section's ends. The
+     normals are the section's own, so a level run and its bend shade as one. */
+  function sweep(k, path, sec, color, kind, shut) {
+    const n = path.length, P = [], N = [];
+    const T = path.map(function (p, i) { const a = path[Math.max(0, i - 1)], b = path[Math.min(n - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; });
+    const fwd = path[n - 1][0] >= path[0][0] ? 1 : -1;     // (n points up whichever way along z the path was written)
+    const at = function (i, s) { const t = T[i], h = typeof s[1] === "function" ? s[1](i) : s[1]; return [s[0], path[i][1] + fwd * t[0] * h, path[i][0] - fwd * t[1] * h]; };
+    const m = sec.length;
+    for (let j = 0; j < (shut ? m : m - 1); j++) for (let i = 0; i + 1 < n; i++) {
+      const A = sec[j], B = sec[(j + 1) % m], a = at(i, A), b = at(i, B), c = at(i + 1, B), d = at(i + 1, A);
+      const nrm = function (q, r, s) { const u = [r[0] - q[0], r[1] - q[1], r[2] - q[2]], v = [s[0] - q[0], s[1] - q[1], s[2] - q[2]], w = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], L = Math.hypot(w[0], w[1], w[2]) || 1; return [w[0] / L, w[1] / L, w[2] / L]; };
+      const f = fwd > 0 ? [a, d, c, a, c, b] : [a, c, d, a, b, c], w = nrm(f[0], f[1], f[2]);
+      for (const v of f) { P.push(v[0], v[1], v[2]); N.push(w[0], w[1], w[2]); }
+    }
+    const G = new THREE.BufferGeometry();
+    G.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); G.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
+    k.push(G, color, kind, 0, 0, 0);
+  }
+
   // -------------------------------------------------------------------------
-  // makeEscalator: build ONE Z-aligned escalator.
-  //   cx, cz   — centre of the run (world space)
-  //   run      — horizontal Z length (positive)
-  //   width    — X width of the step band
-  //   y0       — floor height at the LOW landing
-  //   riseY    — vertical rise to the HIGH landing
-  //   up       — true: travels toward +Z-high (carry pushes you UP the slope);
-  //              false: a DOWN escalator (carry pushes you down the slope).
-  //   dirZ     — +1 or -1: which Z end is HIGH (the high landing is at cz+dirZ*run/2)
-  //   root     — parent group to add meshes to
-  // returns { group, footprint:{minX,maxX,minZ,maxZ}, ramp }
+  // makeEscalator({ root, cx, cz, run, width, y0, riseY, up, dirZ })
+  //   cx, cz   centre of the incline       run     its length along z
+  //   width    the step's width            y0      the lower floor
+  //   riseY    to the upper floor          dirZ    which z end is high
+  //   up       which way it runs
   // -------------------------------------------------------------------------
   function makeEscalator(opts) {
-    buildTextures();
     const root = opts.root, cx = opts.cx, cz = opts.cz;
-    const run = Math.max(2, opts.run), width = opts.width || 2.0;
-    const y0 = opts.y0 || 0, riseY = Math.max(0.5, opts.riseY || 4.0);
-    const dirZ = (opts.dirZ < 0 ? -1 : 1);
-    const up = opts.up !== false; // carry direction along the slope
-
-    const grp = new THREE.Group();
-    grp.matrixAutoUpdate = false;
-    root.add(grp);
-
-    const zLow = cz - dirZ * run / 2;     // Z of the LOW landing
-    const zHigh = cz + dirZ * run / 2;    // Z of the HIGH landing
-    const yLow = y0, yHigh = y0 + riseY;
-    const slope = riseY / run;            // rise per Z
-    const slopeAng = Math.atan2(riseY, run);
-    const minX = cx - width / 2 - 0.18, maxX = cx + width / 2 + 0.18;
-    const minZ = Math.min(zLow, zHigh), maxZ = Math.max(zLow, zHigh);
-
-    // ---- STEP BAND: one inclined plate down the middle of the run ----------
-    {
-      const len = Math.hypot(run, riseY) + 0.06;
-      const m = new THREE.Mesh(UNIT, STEP_MAT);
-      m.scale.set(width, 0.16, len);
-      m.position.set(cx, (yLow + yHigh) / 2 + 0.02, (zLow + zHigh) / 2);
-      m.rotation.x = -dirZ * slopeAng; // tilt so the plate follows the slope
-      m.receiveShadow = true;
-      m.matrixAutoUpdate = false; m.updateMatrix();
-      grp.add(m);
-      // remember the scroll direction so the texture appears to move with travel
-      m.userData.scroll = (up ? 1 : -1) * dirZ;
-      grp.userData.stepMesh = m;
-    }
-
-    // ---- THE TRUSS, CLAD: an escalator is a steel truss under the steps,
-    // and from the floor you see its stainless side cladding as a long
-    // parallelogram from landing to landing, with the soffit under it. (The
-    // old band was a 16 cm plate floating on nothing.)
-    const len = Math.hypot(run, riseY);
-    const midY = (yLow + yHigh) / 2, midZ = (zLow + zHigh) / 2, tilt = -dirZ * slopeAng;
-    const TD = 1.05;                          // truss depth, measured square to the slope
-    const offY = -Math.cos(slopeAng) * (TD / 2 + 0.06), offZ = dirZ * Math.sin(slopeAng) * (TD / 2 + 0.06);
-    for (const sx of [-1, 1]) {
-      box(grp, cx + sx * (width / 2 + 0.16), midY + offY, midZ + offZ, 0.02, TD, len, CLAD, { rotX: tilt, receive: false });
-      // the cladding's panel joints, every 1.2 m along the run
-      const nj = Math.max(1, Math.floor(len / 1.2));
-      for (let j = 1; j < nj; j++) {
-        const t = j / nj - 0.5;
-        box(grp, cx + sx * (width / 2 + 0.172), midY + offY + t * riseY, midZ + offZ + t * (zHigh - zLow), 0.004, TD, 0.01, CLAD_D, { rotX: tilt, receive: false });
-      }
-    }
-    box(grp, cx, midY + offY * 2 + 0.03, midZ + offZ * 2, width + 0.34, 0.02, len, CLAD_D, { rotX: tilt, receive: false });   // soffit
-
-    // ---- BALUSTRADES: the skirt panel beside the steps, the inner and
-    // outer decking, the GLASS, and the moving handrail on its guide ----------
-    const len2 = len + 0.1;
-    const rails = [];
-    // a balustrade run (slope or flat newel), drawn from its centre/length/tilt
-    const balustrade = function (bx, sx, y, z, L, rx) {
-      box(grp, bx - sx * 0.05, y + 0.12, z, 0.02, 0.2, L, SKIRT, { rotX: rx, receive: false });          // skirt panel
-      box(grp, bx, y + 0.22, z, 0.14, 0.03, L, CLAD, { rotX: rx });                                       // inner decking
-      box(grp, bx + sx * 0.06, y + 0.12, z, 0.06, 0.24, L, CLAD, { rotX: rx, receive: false });          // outer decking
-      if (CBZ.addBreakableGlass && Math.abs(rx) < 0.01) {
-        CBZ.addBreakableGlass(grp, {
-          world: true, x: bx, y: y + 0.64, z: z, w: 0.03, h: 0.82, d: L,
-          solid: false, view: true, maxBayW: 2.2,
-        });
-      } else if (CBZ.addBreakableGlass) {
-        // Sloped escalator balustrade glass: subdivide along the run into real
-        // breakable glass segments so bullets/blasts shatter escalator panels!
-        const nP = Math.max(2, Math.round(L / 1.8));
-        const segL = L / nP;
-        const cR = Math.cos(rx), sR = Math.sin(rx);
-        for (let pi = 0; pi < nP; pi++) {
-          const off = (pi + 0.5) * segL - L * 0.5;
-          CBZ.addBreakableGlass(grp, {
-            world: true, x: bx, y: y + 0.64 - off * sR, z: z + off * cR,
-            w: 0.03, h: 0.82, d: segL - 0.02, localRx: rx, solid: false, view: true,
-          });
-        }
-      } else {
-        box(grp, bx, y + 0.64, z, 0.016, 0.82, L, 0, { rotX: rx, receive: false, mat: glassMat() });        // glass
-      }
-      box(grp, bx, y + 1.06, z, 0.05, 0.03, L, TRIM, { rotX: rx });                                        // handrail guide
+    const run = Math.max(2, opts.run), width = opts.width || 1.0;
+    const yLow = opts.y0 || 0, riseY = Math.max(0.5, opts.riseY || 4.0), yHigh = yLow + riseY;
+    const dirZ = opts.dirZ < 0 ? -1 : 1, up = opts.up !== false, few = !!CBZ.isMobileDevice;
+    const zLow = cz - dirZ * run / 2, zHigh = cz + dirZ * run / 2, slope = riseY / run, ang = Math.atan(slope);
+    const Z = function (u) { return zLow + dirZ * u; };
+    const H = function (u) {                                // the height of the steps over the lower floor
+      const e = function (q) { return q <= -BLEND ? 0 : q >= BLEND ? q : (q + BLEND) * (q + BLEND) / (4 * BLEND); };
+      return slope * (e(u) - e(u - run));
     };
-    for (const sx of [-1, 1]) {
-      const bx = cx + sx * (width / 2 + 0.07);
-      balustrade(bx, sx, midY, midZ, len2, tilt);
-      // FLAT NEWEL RUNS at both landings: a real escalator's balustrade goes
-      // level for a metre before the handrail turns round its drum
-      balustrade(bx, sx, yLow, zLow - dirZ * 0.55, 1.1, 0);
-      balustrade(bx, sx, yHigh, zHigh + dirZ * 0.55, 1.1, 0);
-      // moving HANDRAIL — the black rubber C-section riding the guide
-      const r = new THREE.Mesh(UNIT, RAIL_MAT);
-      r.scale.set(0.09, 0.05, len2);
-      r.position.set(bx, midY + 1.1, midZ);
-      r.rotation.x = tilt;
-      r.matrixAutoUpdate = false; r.updateMatrix();
-      grp.add(r);
-      r.userData.scroll = (up ? 1 : -1) * dirZ;
-      rails.push(r);
-      for (const e of [-1, 1]) {
-        const yE = e < 0 ? yLow : yHigh, zE = e < 0 ? zLow - dirZ * 0.55 : zHigh + dirZ * 0.55;
-        box(grp, bx, yE + 1.1, zE, 0.09, 0.05, 1.1, 0x15181d);                                           // flat handrail
-        // the NEWEL DRUM the handrail turns round, at the run's far end
-        const dz = zE + (e < 0 ? -dirZ : dirZ) * 0.55;
-        const drum = new THREE.Mesh(DRUM, cmat(0x15181d));
-        drum.scale.set(0.09, 0.3, 0.3);
-        drum.rotation.y = (e < 0 ? -dirZ : dirZ) > 0 ? 0 : Math.PI;
-        drum.position.set(bx, yE + 0.97, dz);
-        drum.matrixAutoUpdate = false; drum.updateMatrix();
-        grp.add(drum);
-        box(grp, bx, yE + 0.5, dz, 0.14, 0.95, 0.08, CLAD, {});                                          // newel end cladding
+    const grp = new THREE.Group(); grp.matrixAutoUpdate = false; root.add(grp);
+
+    const KIT = CBZ.storeFixtureKit, k = KIT && KIT.create();
+    const xi = width / 2 + 0.006, xg = width / 2 + 0.1, xo = width / 2 + 0.27, top = [];
+    const us = [-NEWEL], bend = few ? 3 : 6;
+    for (const c of [0, run]) for (let i = 0; i <= bend; i++) us.push(c - BLEND + i / bend * 2 * BLEND);
+    us.push(run + NEWEL, 0.8 / Math.sin(ang), run - 1.9, run - 0.9); us.sort(function (a, b) { return a - b; });
+    const path = us.map(function (u) { return [Z(u), yLow + H(u)]; });
+    // how far under the steps the truss reaches: never below the lower floor, and its head no deeper than the upper one
+    const deep = function (u) { return -Math.max(0.004, Math.min(0.8 - 0.44 * Math.max(0, Math.min(1, (u - run + 1.9) / 1.9)), H(u) * Math.cos(ang) - 0.004)); };
+    const foot = function (i) { return deep(us[i]); };
+    if (k) {
+      k.frame(cx, 0, 0, 0);
+      // the truss in one skin: skirt, deck, cladding, soffit, and the same up the other side
+      for (const s of [-1, 1]) {
+        const S = function (pts) { const q = pts.map(function (p) { return [p[0] * s, p[1]]; }); return s < 0 ? q : q.reverse(); };
+        sweep(k, path, S([[xi, -0.24], [xi, 0.15]]).reverse(), DARK, "metal");
+        sweep(k, path, S([[xi, 0.15], [xi + 0.035, 0.185], [xg - 0.02, 0.185], [xg - 0.02, 0.2], [xg + 0.02, 0.2], [xg + 0.02, 0.185], [xo - 0.012, 0.185], [xo, 0.173]]).reverse(), STEEL, "metal");
+        sweep(k, path, S([[xo, 0.173], [xo, foot]]).reverse(), 0xa7adb3, "metal");
+        // the cladding's joints
+        for (let i = 1, nj = Math.max(2, Math.round(run / 1.4)); i < nj; i++) { const u = i / nj * run, h = 0.17 - deep(u); if (h > 0.25) k.box(s * (xo + 0.0005), yLow + H(u) + (0.17 - h / 2) * Math.cos(ang), Z(u) - dirZ * (0.17 - h / 2) * Math.sin(ang), 0.003, h, 0.008, 0x767d84, "metal", -dirZ * ang); }
+        // the brush along the skirt, the deck's rounded ends
+        sweep(k, path, S([[xi - 0.014, 0.055], [xi - 0.002, 0.07]]).reverse(), 0x1a1b1d, "solid");
+        for (const e of [0, 1]) {
+          const u = e ? run + NEWEL : -NEWEL, y = yLow + H(u), d = e ? dirZ : -dirZ;
+          k.push(new THREE.CylinderGeometry((xo - xi) / 2, (xo - xi) / 2, 0.187, few ? 8 : 16, 1, false, -Math.PI / 2, Math.PI), STEEL, "metal", s * (xi + xo) / 2, y + 0.0935, Z(u), 0, d > 0 ? 0 : Math.PI, 0);
+          // the glass goes round with the handrail: a half disc of it
+          const half = new THREE.CircleGeometry(R - 0.012, few ? 8 : 16, -Math.PI / 2, Math.PI);
+          for (const f of [1, -1]) { const q = half.clone(); q.rotateY(-Math.PI / 2 * f); if (f * d < 0) q.rotateY(Math.PI); k.push(q, 0xdcecf2, "glass", s * xg + f * 0.005 * (f * d < 0 ? -1 : 1), y + 0.2 + R, Z(u)); }
+          half.dispose();
+          // which way it runs, at the nose
+          const go = (e === 0) === up;
+          k.cyl(s * (xi + xo) / 2, y + 0.115, Z(u) + d * ((xo - xi) / 2 + 0.002), 0.026, 0.026, 0.008, CBZ.screens ? CBZ.screens.lamp(go ? 0x2fd070 : 0xe03028) : go ? 0x2fd070 : 0xe03028, "glow", Math.PI / 2, 0, 0, 14);
+        }
+        // the handrail: over the glass, round each newel and in under itself
+        const rail = [], a = few ? 5 : 10, P = function (u, h) { const du = 0.01, s2 = (H(u + du) - H(u - du)) / (2 * du), L = Math.hypot(1, s2); return [Z(u) - dirZ * s2 / L * h, yLow + H(u) + h / L]; };
+        for (let i = 0; i <= a; i++) { const t = -Math.PI / 2 - i / a * Math.PI; rail.push([Z(-NEWEL) + dirZ * Math.cos(t) * R, yLow + 0.2 + R + Math.sin(t) * R]); }
+        for (const u of us) if (u > -NEWEL && u < run + NEWEL) rail.push(P(u, 0.2 + 2 * R));
+        for (let i = 0; i <= a; i++) { const t = Math.PI / 2 - i / a * Math.PI; rail.push([Z(run + NEWEL) + dirZ * Math.cos(t) * R, yHigh + 0.2 + R + Math.sin(t) * R]); }
+        const sec = few ? [[-0.036, -0.008], [-0.03, 0.02], [0.03, 0.02], [0.036, -0.008], [0.02, -0.016], [-0.02, -0.016]]
+          : [[-0.026, -0.018], [-0.039, -0.008], [-0.041, 0.004], [-0.034, 0.017], [-0.018, 0.023], [0.018, 0.023], [0.034, 0.017], [0.041, 0.004], [0.039, -0.008], [0.026, -0.018]];
+        hoop(k, rail, sec, s * xg, RUBBER);
+        // fixed glass in the two bends (the breakable panes are flat)
+        for (const c of [0, run]) { const q = path.filter(function (p, i) { return Math.abs(us[i] - c) <= BLEND + 1e-6; }); for (const f of [-1, 1]) sweep(k, q, f > 0 ? [[s * xg + 0.005, 0.2], [s * xg + 0.005, 0.19 + 2 * R]] : [[s * xg - 0.005, 0.19 + 2 * R], [s * xg - 0.005, 0.2]], 0xdcecf2, "glass"); }
       }
-    }
-    grp.userData.rails = rails;
-
-    // ---- LANDING PLATES + COMB PLATES at both ends -------------------------
-    // a landing is a FLOOR PLATE: a chequered access cover with its frame,
-    // the yellow-lit comb where the steps disappear, and the yellow edge
-    const landD = 1.6;
-    for (const e of [-1, 1]) {
-      const yE = e < 0 ? yLow : yHigh, zE = e < 0 ? zLow : zHigh, out = e < 0 ? -dirZ : dirZ;
-      box(grp, cx, yE + 0.04, zE + out * (landD / 2 - 0.1), width + 0.5, 0.16, landD, DECK);
-      box(grp, cx, yE + 0.125, zE + out * (landD / 2 - 0.1), width + 0.1, 0.01, landD - 0.3, PLATE);      // the floor plate
-      for (let k = 0; k < 5; k++) box(grp, cx, yE + 0.132, zE + out * (0.35 + k * 0.24), width + 0.08, 0.004, 0.02, CLAD_D);   // its ribs
-      box(grp, cx, yE + 0.10, zE + out * 0.06, width + 0.2, 0.05, 0.16, COMB, { emissive: 0x6a5d12, ei: 0.4 });   // comb
-      for (let k = 0; k < 14; k++) box(grp, cx - width / 2 + (k + 0.5) * width / 14, yE + 0.128, zE - out * 0.02, 0.02, 0.01, 0.08, COMB);   // comb teeth
+      sweep(k, path, [[xo, foot], [-xo, foot]], 0x868d94, "metal");
+      // floor plates flush with the floor, the comb's teeth in the cleats, a yellow line before them
+      for (const e of [0, 1]) {
+        const y = (e ? yHigh : yLow), o = e ? dirZ : -dirZ, z0 = Z(e ? run + FLAT : -FLAT);
+        k.box(0, y + 0.011, z0 + o * 0.72, width + 0.02, 0.018, 1.36, PLATE, "metal");
+        for (let i = 0; i < (few ? 6 : 13); i++) k.box(0, y + 0.0212, z0 + o * (0.26 + i * (few ? 0.18 : 0.085)), width - 0.04, 0.0024, 0.03, 0x6d747b, "metal");
+        k.box(0, y + 0.022, z0 + o * 0.12, width, 0.02, 0.16, 0xa7adb2, "metal"); k.box(0, y + 0.0325, z0 + o * 0.13, width, 0.002, 0.07, YEL, "gloss");
+        const n = Math.round(width / (few ? 0.1 : 0.032)); for (let i = 0; i < n; i++) k.box(-width / 2 + (i + 0.5) * width / n, y + 0.018, z0 + o * 0.015, 0.012, 0.014, 0.07, 0xa7adb2, "metal", 0, 0, 0);
+      }
+      k.build(grp);
     }
 
-    mergeStatic(grp);
+    // ---- the balustrades' flat panes, which can be shot out ------------------
+    if (CBZ.addBreakableGlass) for (const s of [-1, 1]) {
+      const x = cx + s * xg, hG = 2 * R - 0.012, mid = 0.2 + hG / 2;
+      const L = Math.hypot(run - 2 * BLEND, (run - 2 * BLEND) * slope), n = Math.max(2, Math.round(L / 1.7)), rx = -dirZ * ang;
+      for (let i = 0; i < n; i++) {
+        const u = BLEND + (i + 0.5) / n * (run - 2 * BLEND);
+        CBZ.addBreakableGlass(grp, { world: true, x: x, y: yLow + H(u) + mid * Math.cos(ang), z: Z(u) - dirZ * mid * Math.sin(ang), w: 0.012, h: hG, d: L / n - 0.012, localRx: rx, solid: false, view: true });
+      }
+      for (const e of [0, 1]) CBZ.addBreakableGlass(grp, { world: true, x: x, y: (e ? yHigh : yLow) + mid, z: Z(e ? run + (NEWEL + BLEND) / 2 : -(NEWEL + BLEND) / 2), w: 0.012, h: hG, d: NEWEL - BLEND - 0.012, solid: false, view: true });
+    }
 
-    // ---- RIDE: register the sloped surface as a CBZ.platforms RAMP ---------
-    // groundAt interpolates top = y0 + t*(y1-y0), t along (z-z0)/(z1-z0).
-    // Now a CBZ.stairs flight: the same record, plus an AI link (either lane
-    // is walkable both ways; the carry below is only the player's bonus), plus
-    // the solid truss UNDER the band so nobody walks through the space under
-    // it. The balustrades are walls to a rider (stepped bands along each side,
-    // each topped 1.1 m over the band) — the old ride had none, so a rider
-    // stepped off the side of a 4.6 m run and fell.
+    // ---- the steps ----------------------------------------------------------
+    const S = step(width), span = run + 2 * FLAT + 0.8, N = Math.round(span / 0.4), pitch = span / N;
+    const steps = new THREE.InstancedMesh(S.geo[width.toFixed(2)], S.mat, N);
+    const m4 = new THREE.Matrix4(); if (dirZ < 0) m4.makeRotationY(Math.PI);
+    for (let i = 0; i < N; i++) steps.setMatrixAt(i, m4);
+    steps.receiveShadow = true; steps.matrixAutoUpdate = false; steps.frustumCulled = true;
+    steps.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, (yLow + yHigh) / 2, cz), Math.hypot(span / 2, riseY / 2, width) + 0.3);
+    if (THREE.DynamicDrawUsage) steps.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    grp.add(steps);
+
+    // ---- the ride: a flight with its solid truss, the balustrades as walls ----
     let ramp = null;
     if (CBZ.stairs) {
       const f = CBZ.stairs.flight({
-        bottom: { x: cx, y: yLow + 0.16, z: zLow }, top: { x: cx, y: yHigh + 0.16, z: zHigh },
+        bottom: { x: cx, y: yLow + 0.01, z: zLow }, top: { x: cx, y: yHigh, z: zHigh },
         width: width, overlap: 0.2, underside: true, kind: "escalator", owner: grp,
       });
       ramp = f && f.plat;
-      const SEG = 1.0, nSeg = Math.max(1, Math.ceil(run / SEG));
-      for (const sx of [-1, 1]) {
-        const bx = cx + sx * (width / 2 + 0.07);
-        for (let i = 0; i < nSeg; i++) {
-          const za = zLow + dirZ * run * i / nSeg, zb = zLow + dirZ * run * (i + 1) / nSeg;
-          const ya = yLow + riseY * i / nSeg, yb = yLow + riseY * (i + 1) / nSeg;
-          const c = { minX: bx - 0.05, maxX: bx + 0.05, minZ: Math.min(za, zb), maxZ: Math.max(za, zb),
-                      y0: ya - 0.2, y1: yb + 1.3 };
-          CBZ.colliders.push(c);
-          if (f && f.cols) f.cols.push(c);
+      const wall = function (u0, u1, y0, y1) {
+        for (const s of [-1, 1]) {
+          const c = { minX: cx + s * xg - 0.05, maxX: cx + s * xg + 0.05, minZ: Math.min(Z(u0), Z(u1)), maxZ: Math.max(Z(u0), Z(u1)), y0: y0, y1: y1, noStep: true };
+          CBZ.colliders.push(c); if (f && f.cols) f.cols.push(c);
         }
-      }
+      };
+      for (let i = 0, n = Math.max(1, Math.ceil(run)); i < n; i++) wall(run * i / n, run * (i + 1) / n, yLow + riseY * i / n - 0.2, yLow + riseY * (i + 1) / n + 1.0);
+      wall(-NEWEL - R, 0, yLow - 0.05, yLow + 0.94); wall(run, run + NEWEL + R, yHigh - 0.05, yHigh + 0.94);
     }
 
-    // ride direction in +Z: positive means "standing still carries you toward +Z"
-    // up-escalator carries toward the HIGH end (dirZ); down toward the LOW end.
-    const carryZ = (up ? dirZ : -dirZ);
-
     const rec = {
-      group: grp,
-      footprint: { minX, maxX, minZ, maxZ },
-      ramp,
-      carryZ,                  // sign of Z carry
-      yLow, yHigh, slope, zLow, zHigh, dirZ, up,
-      width,
+      group: grp, ramp, width, yLow, yHigh, slope, zLow, zHigh, dirZ, up,
+      footprint: { minX: cx - width / 2 - 0.18, maxX: cx + width / 2 + 0.18, minZ: Math.min(zLow, zHigh), maxZ: Math.max(zLow, zHigh) },
+      carryZ: up ? dirZ : -dirZ,          // which way along z a rider standing still goes
+      cx: cx, cz: cz, steps: steps, H: H, n: N, pitch: pitch, at: 0,
     };
+    move(rec, 0);
     escalators.push(rec);
     return rec;
   }
 
-  // a criss-cross PAIR: one UP and one DOWN side by side (classic mall read).
-  // bankX/bankZ = centre between the two lanes; gap = lane separation in X.
-  function makeBank(opts) {
-    const root = opts.root, bankX = opts.bankX, bankZ = opts.bankZ;
-    const run = opts.run || 9, riseY = opts.riseY || 4.6, y0 = opts.y0 || 0;
-    const width = opts.width || 1.9, gap = opts.gap || (width + 1.0);
-    const dirZ = (opts.dirZ < 0 ? -1 : 1);
-    // UP lane carries you toward the HIGH (dirZ) end; DOWN lane the other way.
-    const a = makeEscalator({ root, cx: bankX - gap / 2, cz: bankZ, run, width, y0, riseY, dirZ, up: true });
-    const b = makeEscalator({ root, cx: bankX + gap / 2, cz: bankZ, run, width, y0, riseY, dirZ, up: false });
-    // THE TOP. Standalone outdoor banks build a railed upper deck; banks landing
-    // on a real interior mezzanine (opts.openTop, e.g. Halloran Terminal) flush
-    // straight onto the existing slab without blocking the exit with a rail cage.
-    const zHigh = bankZ + dirZ * run / 2, top = y0 + riseY + 0.16;
-    const x0 = bankX - gap / 2 - width / 2 - 0.35, x1 = bankX + gap / 2 + width / 2 + 0.35;
-    if (opts.openTop) {
-      // Short flush threshold bridge connecting both escalator heads to the mezzanine slab
-      const DD = 0.85;
-      const zA = Math.min(zHigh, zHigh + dirZ * DD), zB = Math.max(zHigh, zHigh + dirZ * DD);
-      const deck = new THREE.Group(); deck.matrixAutoUpdate = false; root.add(deck);
-      box(deck, (x0 + x1) / 2, top - 0.14, (zA + zB) / 2, x1 - x0, 0.24, zB - zA, DECK);
-      CBZ.platforms.push({ minX: x0, maxX: x1, minZ: zA, maxZ: zB, top: top });
-      if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
-    } else {
-      const DD = 3.2;
-      const zA = Math.min(zHigh, zHigh + dirZ * DD), zB = Math.max(zHigh, zHigh + dirZ * DD);
-      const deck = new THREE.Group(); deck.matrixAutoUpdate = false; root.add(deck);
-      box(deck, (x0 + x1) / 2, top - 0.15, (zA + zB) / 2, x1 - x0, 0.3, zB - zA, DECK);
-      CBZ.platforms.push({ minX: x0, maxX: x1, minZ: zA, maxZ: zB, top: top });
-      if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
-      const zFar = zHigh + dirZ * DD;
-      const rail = function (ax, az, bx2, bz2) {
-        const mx = (ax + bx2) / 2, mz = (az + bz2) / 2, lx = Math.abs(bx2 - ax), lz = Math.abs(bz2 - az);
-        box(deck, mx, top + 1.05, mz, Math.max(0.08, lx), 0.08, Math.max(0.08, lz), TRIM);
-        box(deck, mx, top + 0.52, mz, Math.max(0.03, lx), 1.0, Math.max(0.03, lz), STEEL, { receive: false });
-        CBZ.colliders.push({ minX: Math.min(ax, bx2) - 0.06, maxX: Math.max(ax, bx2) + 0.06,
-                             minZ: Math.min(az, bz2) - 0.06, maxZ: Math.max(az, bz2) + 0.06,
-                             y0: top - 0.3, y1: top + 1.1 });
-      };
-      rail(x0, zFar, x1, zFar);                         // far edge
-      rail(x0, zHigh, x0, zFar);                        // both sides
-      rail(x1, zHigh, x1, zFar);
-      // the head edge between the two lanes (their balustrades sit at +-w/2+0.07)
-      rail(bankX - gap / 2 + width / 2 + 0.07, zHigh, bankX + gap / 2 - width / 2 - 0.07, zHigh);
-      rail(x0, zHigh, bankX - gap / 2 - width / 2 - 0.07, zHigh);
-      rail(bankX + gap / 2 + width / 2 + 0.07, zHigh, x1, zHigh);
+  // the handrail's rubber: a small section carried round a path that doubles back on itself
+  function hoop(k, path, sec, x, color) {
+    const n = path.length, m = sec.length, P = [], N = [], T = [];
+    for (let i = 0; i < n; i++) { const a = path[Math.max(0, i - 1)], b = path[Math.min(n - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; T.push([(b[0] - a[0]) / L, (b[1] - a[1]) / L]); }
+    const flip = T[n >> 1][0] < 0 ? -1 : 1;                 // out of the loop, whichever way it runs
+    const at = function (i, s) { return [x + s[0], path[i][1] + T[i][0] * flip * s[1], path[i][0] - T[i][1] * flip * s[1]]; };
+    const no = sec.map(function (s, j) { const a = sec[(j + m - 1) % m], b = sec[(j + 1) % m], L = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(a[1] - b[1]) / L, (b[0] - a[0]) / L]; });
+    const nr = function (i, j) { return [no[j][0], T[i][0] * flip * no[j][1], -T[i][1] * flip * no[j][1]]; };
+    for (let i = 0; i + 1 < n; i++) for (let j = 0; j < m; j++) {
+      const J = (j + 1) % m, q = [[i, j], [i, J], [i + 1, J], [i, j], [i + 1, J], [i + 1, j]];
+      if (flip > 0) q.reverse();
+      for (const e of q) { P.push.apply(P, at(e[0], sec[e[1]])); N.push.apply(N, nr(e[0], e[1])); }
     }
-    return [a, b];
+    const G = new THREE.BufferGeometry();
+    G.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); G.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
+    k.push(G, color, "gloss", 0, 0, 0);
   }
 
-  // -------------------------------------------------------------------------
-  // PLACEMENT — deferred until the city exists, runs once, city mode only.
-  // -------------------------------------------------------------------------
+  function move(e, d) {
+    const span = e.n * e.pitch, a = e.steps.instanceMatrix.array;
+    e.at = (e.at + d * (e.up ? 1 : -1)) % span; if (e.at < 0) e.at += span;
+    for (let i = 0; i < e.n; i++) {
+      let u = i * e.pitch + e.at; if (u >= span) u -= span;
+      u -= FLAT + 0.4;
+      a[i * 16 + 12] = e.cx; a[i * 16 + 13] = e.yLow + e.H(u + 0.2) + 0.012; a[i * 16 + 14] = e.zLow + e.dirZ * u;
+    }
+    e.steps.instanceMatrix.needsUpdate = true;
+  }
+
+  // an UP and a DOWN lane side by side, `gap` between their centres, landing on the floor at y0 + riseY
+  function makeBank(opts) {
+    const w = opts.width || 1.0, gap = opts.gap || w + 0.8, o = { root: opts.root, cz: opts.bankZ, run: opts.run || 9, width: w, y0: opts.y0 || 0, riseY: opts.riseY || 4.6, dirZ: opts.dirZ };
+    return [-1, 1].map(function (s) { return makeEscalator(Object.assign({}, o, { cx: opts.bankX + s * gap / 2, up: s < 0 })); });
+  }
+
+  // the airport terminal publishes where its bank goes (city/island_airport.js)
   let built = false;
   function placeAll(A) {
-    if (built) return;
-    if (!A || !A.root) return;
+    if (built || !A || !A.root) return;
     built = true;
-    const root = A.root;
-
+    const e = A.airportTerminal && A.airportTerminal.escalator;
+    if (!e) return;
     try {
-      // ---- AIRPORT TERMINAL: the bank between the check-in hall and the
-      // gate floor. The terminal (city/airport_kit.js) publishes where it
-      // goes and how high the gate floor is, so the bank lands ON the floor
-      // it serves instead of a literal spot guessed from the region.
-      const esc = A.airportTerminal && A.airportTerminal.escalator;
-      if (esc) {
-        makeBank({
-          root, bankX: esc.x, bankZ: esc.z, run: esc.run, riseY: esc.riseY,
-          y0: 0, width: esc.width, dirZ: esc.dirZ, openTop: esc.openTop !== false,
-        });
-      }
-
+      makeBank({ root: A.root, bankX: e.x, bankZ: e.z, run: e.run, riseY: e.riseY, width: e.width, gap: e.gap, dirZ: e.dirZ });
+      // the sill between the head of the incline and the gate floor's own edge
+      const zh = e.z + (e.dirZ < 0 ? -1 : 1) * e.run / 2, zb = zh + (e.dirZ < 0 ? -1 : 1) * 0.85, hw = (e.gap || e.width + 0.8) / 2 + e.width / 2 + 0.35;
+      CBZ.platforms.push({ minX: e.x - hw, maxX: e.x + hw, minZ: Math.min(zh, zb), maxZ: Math.max(zh, zb), top: e.riseY });
+      if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
       if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
-    } catch (e) {
-      if (window.console) console.error("[escalators] placement", e);
+    } catch (err) {
+      if (window.console) console.error("[escalators] placement", err);
     }
   }
-
-  // -------------------------------------------------------------------------
-  // PER-FRAME: scroll the textures (always, cheap) + CARRY the player.
-  // -------------------------------------------------------------------------
-  const STEP_SCROLL = 0.85;   // texture units / sec (reads as ~step speed)
-  const RAIL_SCROLL = 1.05;   // handrail slightly faster (real escalators do)
-  const CARRY_SPEED = 1.5;    // world m/s along the slope the player is carried
 
   CBZ.onUpdate(36.7, function (dt) {
     if (!g || g.mode !== "city") return;
@@ -436,56 +276,28 @@
       if (!built) return;
     }
     if (!escalators.length) return;
-    if (dt > 0.1) dt = 0.1; // clamp huge frames so carry/scroll never jumps
-
-    // scroll the shared textures ONCE (all step bands share STEP_TEX). The two
-    // lanes of a criss-cross travel opposite ways, but a single shared texture
-    // can only scroll one way — so we drive each MESH's apparent direction by
-    // flipping its UV via repeat sign is not possible on a shared map; instead
-    // we keep ONE forward-scrolling map and rely on the per-lane geometry tilt
-    // + carry direction to read correctly (both lanes' steps visibly move,
-    // which is the goal). This keeps us at exactly 2 textures total.
-    if (STEP_TEX) { STEP_TEX.offset.y = (STEP_TEX.offset.y - STEP_SCROLL * dt) % 1; }
-    if (RAIL_TEX) { RAIL_TEX.offset.y = (RAIL_TEX.offset.y - RAIL_SCROLL * dt) % 1; }
-
+    if (dt > 0.1) dt = 0.1;
     const P = CBZ.player;
-    if (!P || P.dead || P.driving || !P.pos) return;
+    if (!P || !P.pos) return;
     const px = P.pos.x, pz = P.pos.z, py = P.pos.y;
-
+    let riding = P.dead || P.driving;
     for (let i = 0; i < escalators.length; i++) {
-      const e = escalators[i], fp = e.footprint;
-      if (px < fp.minX || px > fp.maxX || pz < fp.minZ || pz > fp.maxZ) continue;
-      // are the player's feet near the ramp surface? (within ~1.0m above it)
-      let t = (pz - e.zLow) / (e.zHigh - e.zLow);
-      if (t < 0) t = 0; else if (t > 1) t = 1;
-      const surfY = e.yLow + t * (e.yHigh - e.yLow) + 0.16;
-      if (py < surfY - 0.6 || py > surfY + 1.6) continue;
-
-      // CARRY: nudge along Z, on top of the player's own movement. Apply after
-      // movement, gently. Clamp the result so it can never push the player out
-      // through the footprint ends (and thus never through a wall behind them).
-      const carry = e.carryZ * CARRY_SPEED * dt;
-      let nz = pz + carry;
-      // keep inside the run band (let them step OFF at the landings, but don't
-      // shove them past the footprint edge)
-      const lo = fp.minZ + 0.05, hi = fp.maxZ - 0.05;
-      if (nz < lo) nz = lo; else if (nz > hi) nz = hi;
-      P.pos.z = nz;
-      // re-seat to the ramp height so the carry never sinks/floats the player
-      // (groundAt resolves this too, but seat it here for a clean feel)
-      let nt = (P.pos.z - e.zLow) / (e.zHigh - e.zLow);
-      if (nt < 0) nt = 0; else if (nt > 1) nt = 1;
-      const ny = e.yLow + nt * (e.yHigh - e.yLow) + 0.16;
-      if (P.pos.y < ny) P.pos.y = ny;
-      break; // only one escalator can carry you at a time
+      const e = escalators[i], fp = e.footprint, dx = px - e.cx, dz = pz - e.cz;
+      if (dx * dx + dz * dz > NEAR2) continue;
+      move(e, SPEED * dt);
+      if (riding || px < fp.minX || px > fp.maxX || pz < fp.minZ || pz > fp.maxZ) continue;
+      const h = function (z) { const t = (z - e.zLow) / (e.zHigh - e.zLow); return e.yLow + Math.max(0, Math.min(1, t)) * (e.yHigh - e.yLow); };
+      const y = h(pz);
+      if (py < y - 0.6 || py > y + 1.6) continue;
+      // carried on top of the player's own walking, never past the ends
+      P.pos.z = Math.max(fp.minZ + 0.05, Math.min(fp.maxZ - 0.05, pz + e.carryZ * SPEED * dt));
+      P.pos.y = Math.max(P.pos.y, h(P.pos.z));
+      riding = true;
     }
   });
 
-  // PUBLIC: built escalators (minimap markers / missions could target them)
   CBZ.cityEscalators = function () { return escalators; };
   if (CBZ.streamBus) CBZ.streamBus(escalators, "escalators");     // (a freed district's go with it)
-  // the lab turntable builds one bank on the floor (the asset kit); nothing in the game calls it
-  CBZ.escalatorBank = makeBank;
-  CBZ.makeEscalator = makeEscalator;   // exposed for future hand-placement
-  CBZ.makeEscalatorBank = makeBank;
+  CBZ.escalatorBank = CBZ.makeEscalatorBank = makeBank;           // the lab turntable
+  CBZ.makeEscalator = makeEscalator;
 })();

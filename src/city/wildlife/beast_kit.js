@@ -253,8 +253,54 @@
       const nx = lerp(v.nx, q[3], w), ny = lerp(v.ny, q[4], w), nz = lerp(v.nz, q[5], w), l = Math.hypot(nx, ny, nz) || 1;
       if (q[1] > (v.lift || 0) || q[1] < 0) { v.lift = q[1]; v.x = v.o[0] + nx / l * q[1]; v.y = v.o[1] + ny / l * q[1]; v.z = v.o[2] + nz / l * q[1]; }
       if (w > v.h) { v.h = w; v.on = q[8]; v.wn = [q[3], q[4], q[5]]; v.wts = mixW(v.r.wts, q[6], w * (J === JA ? share : 1)); }
+      v.k = Math.max(v.k || 0, k);
       if (q[7] < -0.75 * k) v.in = true;
     }
+  }
+  // points by the cell of a grid r wide; near(x, y, z, fn(point, share 0..1))
+  function grid(pts, r) {
+    const G = new Map(), key = function (a, b, c) { return (a + 512) * 1048576 + (b + 512) * 1024 + c + 512; };
+    for (const v of pts) { const q = key(Math.floor(v.x / r), Math.floor(v.y / r), Math.floor(v.z / r)), g = G.get(q); if (g) g.push(v); else G.set(q, [v]); }
+    return function (x, y, z, fn) {
+      const a = Math.floor(x / r), b = Math.floor(y / r), c = Math.floor(z / r);
+      for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (let m = -1; m < 2; m++) {
+        const g = G.get(key(a + i, b + j, c + m)); if (!g) continue;
+        for (const o of g) { const d = ((o.x - x) * (o.x - x) + (o.y - y) * (o.y - y) + (o.z - z) * (o.z - z)) / (r * r); if (d < 1) fn(o, (1 - d) * (1 - d)); }
+      }
+    };
+  }
+  /* settle(lists): round a weld both skins take one normal and one lie of the
+     hair, the mean of all the skin near by: no line where they cross.
+     lists of points with x y z, nx ny nz, optionally fx fy fz (the hair) */
+  function settle(lists) {
+    let r = 0; const pts = [], out = [];
+    for (const V of lists) for (const v of V) if (!v.in) { pts.push(v); if (v.k > r && v.h > 0) r = v.k; }
+    if (!r) return;
+    const near = grid(pts, r * 1.25);
+    for (const v of pts) if (v.h > 0) {
+      const q = [0, 0, 0, 0, 0, 0, 0];
+      near(v.x, v.y, v.z, function (o, w) {
+        if (o.nx * v.nx + o.ny * v.ny + o.nz * v.nz < -0.1) return;
+        q[0] += o.nx * w; q[1] += o.ny * w; q[2] += o.nz * w; q[6] += w;
+        if (o.fx != null) { q[3] += o.fx * w; q[4] += o.fy * w; q[5] += o.fz * w; }
+      });
+      out.push([v, q]);
+    }
+    for (const o of out) {
+      const v = o[0], q = o[1], f = smooth(0, 0.3, v.h), l = Math.hypot(q[0], q[1], q[2]) || 1;
+      const nx = lerp(v.nx, q[0] / l, f), ny = lerp(v.ny, q[1] / l, f), nz = lerp(v.nz, q[2] / l, f), m = Math.hypot(nx, ny, nz) || 1;
+      v.nx = nx / m; v.ny = ny / m; v.nz = nz / m;
+      if (v.fx != null) { v.fx = lerp(v.fx, q[3] / q[6], f); v.fy = lerp(v.fy, q[4] / q[6], f); v.fz = lerp(v.fz, q[5] / q[6], f); }
+    }
+  }
+  // the same for a coat of vertex colours C: pts {x y z, i, h} of the skins that meet
+  function soak(pts, C, r) {
+    const near = grid(pts, r), out = [];
+    for (const v of pts) if (v.h > 0) {
+      let a = 0, b = 0, c = 0, s = 0; near(v.x, v.y, v.z, function (o, w) { a += C[o.i * 3] * w; b += C[o.i * 3 + 1] * w; c += C[o.i * 3 + 2] * w; s += w; });
+      out.push(v, a / s, b / s, c / s);
+    }
+    for (let k = 0; k < out.length; k += 4) { const i = out[k].i * 3, f = smooth(0, 0.3, out[k].h); C[i] = lerp(C[i], out[k + 1], f); C[i + 1] = lerp(C[i + 1], out[k + 2], f); C[i + 2] = lerp(C[i + 2], out[k + 3], f); }
   }
   function normals(L) {
     const V = L.V, I = L.I;
@@ -275,29 +321,42 @@
        paint(name, v) -> seen colour (v: x y z ca sa r{t,u,tag})
        fur(name, v) -> [strength, strand width m, sign, down]
        pattern  { name, fn } a 256 x 256 coat painted from the skin itself     */
+  // near a weld each skin wears some of the other's coat (all of it, where the other is a drawing)
+  function both(spec, k, v, pat) {
+    const c = spec.paint(k, v), o = v.on, n = o && o[0].p.id;
+    if (!n || !(v.h > 0.02) || v.r.tag && LEAVE[v.r.tag]) return c;
+    return mix(c, spec.paint(n, { x: v.x, y: v.y, z: v.z, ca: o[1], sa: o[2], r: { t: o[3], tag: n === "tail" ? "tail" : "" } }), pat && pat[n] ? Math.min(1, v.h * 2) : v.h);
+  }
+  const PAD = 3 / 256;          // each run's rectangle keeps a rim of its own colour, so no neighbour bleeds in
+  const LEAVE = { hoof: 1, paw: 1, toe: 1 };
   function skin(spec, lod) {
     const L = {}, names = [];
-    for (const k in spec.runs) { const p = spec.runs[k]; if (!p || (lod && p.o.lod === 0)) continue; L[k] = lay(p, lod); names.push(k); normals(L[k]); }
+    for (const k in spec.runs) { const p = spec.runs[k]; if (!p || (lod && p.o.lod === 0)) continue; p.id = k; L[k] = lay(p, lod); names.push(k); normals(L[k]); }
     if (spec.bump) for (const k of names) for (const v of L[k].V) { const h = spec.bump(k, v, lod); if (h) { v.x += v.nx * h; v.y += v.ny * h; v.z += v.nz * h; } }
     for (const w of spec.welds || []) if (L[w[0]] && L[w[1]]) weld(L[w[0]], L[w[1]], w[2], w[3] == null ? 1 : w[3]);
     const P = [], N = [], C = [], SI = [], SW = [], F = [], UV = [], ix = [];
     const pat = spec.pattern && spec.pattern.on;
     for (const k of names) {
       const A = L[k]; normals(A);
-      const at0 = P.length / 3, seamed = pat && pat[k];
       for (const v of A.V) {
         if (v.h > 0) { const w = v.h; let nx = lerp(v.nx, v.wn[0], w), ny = lerp(v.ny, v.wn[1], w), nz = lerp(v.nz, v.wn[2], w); const l = Math.hypot(nx, ny, nz) || 1; v.nx = nx / l; v.ny = ny / l; v.nz = nz / l; }
-        P.push(v.x, Math.max(0, v.y), v.z); N.push(v.nx, v.ny, v.nz);
-        const c = seamed ? 0xffffff : Math.floor(spec.paint(k, v)); C.push(lin((c >> 16) & 255), lin((c >> 8) & 255), lin(c & 255));
-        for (let j = 0; j < 4; j++) { SI.push(j * 2 < v.wts.length ? v.wts[j * 2] : 0); SW.push(j * 2 < v.wts.length ? v.wts[j * 2 + 1] : 0); }
-        const f = spec.fur ? spec.fur(k, v) : null;
+        const f = spec.fur ? spec.fur(k, v) : null; v.fx = v.fy = v.fz = 0; v.fw = f && f[1] || 0.004;
         if (f && f[0] > 0) {
           const T = v.r.T, s = f[2] == null ? -1 : f[2]; let dx = T[0] * s, dy = T[1] * s - (f[3] || 0), dz = T[2] * s;
-          const d = dx * v.nx + dy * v.ny + dz * v.nz; dx -= v.nx * d; dy -= v.ny * d; dz -= v.nz * d; const l = Math.hypot(dx, dy, dz) || 1;
-          F.push(dx / l * f[0], dy / l * f[0], dz / l * f[0], f[1]);
-        } else F.push(0, 0, 0, 0.004);
+          const d = dx * v.nx + dy * v.ny + dz * v.nz; dx -= v.nx * d; dy -= v.ny * d; dz -= v.nz * d; const l = (Math.hypot(dx, dy, dz) || 1) / f[0];
+          v.fx = dx / l; v.fy = dy / l; v.fz = dz / l;
+        }
+      }
+    }
+    settle(names.map(function (k) { return L[k].V; }));
+    for (const k of names) {
+      const A = L[k], at0 = P.length / 3, seamed = pat && pat[k];
+      for (const v of A.V) {
+        P.push(v.x, Math.max(0, v.y), v.z); N.push(v.nx, v.ny, v.nz); F.push(v.fx, v.fy, v.fz, v.fw);
+        const c = seamed ? 0xffffff : Math.floor(both(spec, k, v, pat)); C.push(lin((c >> 16) & 255), lin((c >> 8) & 255), lin(c & 255));
+        for (let j = 0; j < 4; j++) { SI.push(j * 2 < v.wts.length ? v.wts[j * 2] : 0); SW.push(j * 2 < v.wts.length ? v.wts[j * 2 + 1] : 0); }
         // mirrored left and right: 0 on the spine, 1 under the belly (no seam)
-        if (pat) { if (seamed) { const a = Math.acos(clamp(v.ca, -1, 1)) / PI; UV.push(seamed[0] + (seamed[2] - seamed[0]) * clamp(v.r.t, 0, 1), seamed[1] + (seamed[3] - seamed[1]) * (v.ca === 0 && v.sa === 0 ? 0.5 : a)); } else UV.push(0.998, 0.998); }
+        if (pat) { if (seamed) { const a = Math.acos(clamp(v.ca, -1, 1)) / PI; UV.push(seamed[0] + PAD + (seamed[2] - seamed[0] - 2 * PAD) * clamp(v.r.t, 0, 1), seamed[1] + PAD + (seamed[3] - seamed[1] - 2 * PAD) * (v.ca === 0 && v.sa === 0 ? 0.5 : a)); } else UV.push(0.998, 0.998); }
       }
       for (let t = 0; t < A.I.length; t += 3) {
         const a = A.V[A.I[t]], b = A.V[A.I[t + 1]], c = A.V[A.I[t + 2]];
@@ -316,11 +375,11 @@
           const nb = A.V[Math.min(A.V.length - 1, i + 1)], f = q ? rnd() * 0.8 + 0.1 : 0;
           const bx = lerp(v.x, nb.x, f), by = lerp(v.y, nb.y, f), bz = lerp(v.z, nb.z, f);
           if (q && Math.hypot(nb.x - v.x, nb.y - v.y, nb.z - v.z) > H.len * 3) continue;
-          let dx = H.dir[0] + v.nx * (H.out || 0.4) + (rnd() - 0.5) * 0.35, dy = H.dir[1] + v.ny * (H.out || 0.4) + (rnd() - 0.5) * 0.25, dz = v.nz * (H.out || 0.4) + (rnd() - 0.5) * 0.35;
+          const lift = (H.out || 0.4) * 0.5; let dx = H.dir[0] + v.nx * lift + (rnd() - 0.5) * 0.25, dy = H.dir[1] + v.ny * lift + (rnd() - 0.5) * 0.2, dz = v.nz * lift + (rnd() - 0.5) * 0.25;
           const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
-          const len = H.len * k * (0.7 + 0.6 * rnd()), w = H.w * (0.8 + 0.4 * rnd());
+          const len = H.len * k * (0.9 + 0.7 * rnd()), w = H.w * (0.65 + 0.3 * rnd());
           const e1 = unit(cross([dx, dy, dz], [v.nx, v.ny, v.nz + 1e-3])), e2 = cross([dx, dy, dz], e1), s0 = P.length / 3;
-          const base = Math.floor(H.col ? H.col(v, 0) : spec.paint(H.on, v)), tip = Math.floor(H.col ? H.col(v, 1) : shade(base, 1.12));
+          const base = Math.floor(H.col ? H.col(v, 0) : both(spec, H.on, v, null)), tip = Math.floor(H.col ? H.col(v, 1) : shade(base, 1.12));
           for (let j = 0; j < 4; j++) {
             const a = TAU * j / 3, t = j === 3;
             P.push(t ? bx + dx * len : bx - v.nx * w * 0.6 + (e1[0] * Math.cos(a) + e2[0] * Math.sin(a)) * w, Math.max(0.002, t ? by + dy * len : by - v.ny * w * 0.6 + (e1[1] * Math.cos(a) + e2[1] * Math.sin(a)) * w), t ? bz + dz * len : bz - v.nz * w * 0.6 + (e1[2] * Math.cos(a) + e2[2] * Math.sin(a)) * w);
@@ -358,12 +417,12 @@
     const n = 256, D = new Uint8Array(n * n * 4).fill(255), on = spec.pattern.on, q = [0, 0, 0], v = { x: 0, y: 0, z: 0, ca: 0, sa: 0, r: null }, A = {}, cols = [];
     for (const k in on) { const b = on[k]; A[k] = lay(spec.runs[k], 0).R; for (let x = Math.floor(b[0] * n), e = Math.ceil(b[2] * n); x < e; x++) cols.push([k, x]); }
     const column = function (c, step) {
-      const k = c[0], x = c[1], R = A[k], b = on[k], y0 = Math.floor(b[1] * n), y1 = Math.ceil(b[3] * n), t = clamp((x + 0.5 - b[0] * n) / ((b[2] - b[0]) * n), 0, 1);
+      const k = c[0], x = c[1], R = A[k], b = on[k], y0 = Math.floor(b[1] * n), y1 = Math.ceil(b[3] * n), t = clamp((x + 0.5 - (b[0] + PAD) * n) / ((b[2] - b[0] - 2 * PAD) * n), 0, 1);
       let i = 0; while (i < R.length - 2 && R[i + 1].t < t) i++;
       const r0 = R[i], r1 = R[i + 1], f = clamp((t - r0.t) / (r1.t - r0.t || 1), 0, 1), m = function (p, s) { return [lerp(p[0], s[0], f), lerp(p[1], s[1], f), lerp(p[2], s[2], f)]; };
       const r = v.r = { c: m(r0.c, r1.c), U: m(r0.U, r1.U), Sd: r0.Sd, ru: lerp(r0.ru, r1.ru, f), rd: lerp(r0.rd, r1.rd, f), w: lerp(r0.w, r1.w, f), sq: lerp(r0.sq, r1.sq, f), sk: lerp(r0.sk, r1.sk, f), t: t, u: lerp(r0.u, r1.u, f), T: r0.T, tag: r0.tag };
       for (let y = y0; y < y1; y += step) {
-        const a = clamp((y + step / 2 - b[1] * n) / ((b[3] - b[1]) * n), 0, 1) * PI; v.ca = Math.cos(a); v.sa = Math.sin(a);
+        const a = clamp((y + step / 2 - (b[1] + PAD) * n) / ((b[3] - b[1] - 2 * PAD) * n), 0, 1) * PI; v.ca = Math.cos(a); v.sa = Math.sin(a);
         ringPoint(r, v.ca, v.sa, q); v.x = q[0]; v.y = q[1]; v.z = q[2];
         const h = Math.floor(spec.paint(k, v)); for (let g = 0; g < step; g++) for (let e = 0; e < step; e++) { if (x + g >= n || y + e >= n || x + g >= Math.ceil(b[2] * n) || y + e >= y1) continue; const o = ((y + e) * n + x + g) * 4; D[o] = h >> 16 & 255; D[o + 1] = h >> 8 & 255; D[o + 2] = h & 255; }
       }
@@ -529,5 +588,5 @@
 
   CBZ.beastKit = { poseMouth, dentition, oralColors, BONE: BONE, NB: NB, NBT: NBT, run: run, make: make, far: far, body: body, piece: piece, HEAD: HEAD, coatMat: coatMat, furMat: furMat,
     mix: mix, shade: shade, smooth: smooth, grain: grain, noise: noise, hash: hash, lerp: lerp, clamp: clamp, mixW: mixW, unit: unit, cross: cross, sub: sub,
-    ready: function () { return !!(CBZ.loftKit && CBZ.loftKit.furMaterial && CBZ.quadGait && CBZ.beastMove); }, templates: TPL, Bone: Bone, weld: weld, normals: normals, skin: skin, coatOf: coatOf, painted: function () { while (JOBS.length) { JOBS[0].run(1e9); JOBS.shift(); } } };
+    ready: function () { return !!(CBZ.loftKit && CBZ.loftKit.furMaterial && CBZ.quadGait && CBZ.beastMove); }, templates: TPL, Bone: Bone, weld: weld, settle: settle, soak: soak, normals: normals, skin: skin, coatOf: coatOf, painted: function () { while (JOBS.length) { JOBS[0].run(1e9); JOBS.shift(); } } };
 })();

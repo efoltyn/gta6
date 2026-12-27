@@ -31,17 +31,6 @@
     }
     return ctx.mat[key];
   }
-  // a curved trigger blade whose FRONT face sits at forward fFace, height y
-  function triggerBlade(fFace, y, top) {
-    return [[fFace - 0.009, top], [fFace - 0.001, top], [fFace, y + 0.010], [fFace + 0.001, y],
-      [fFace + 0.004, y - 0.012], [fFace + 0.010, y - 0.020], [fFace + 0.006, y - 0.023],
-      [fFace - 0.004, y - 0.013], [fFace - 0.008, y], [fFace - 0.010, y + 0.012]];
-  }
-  // the firing hand's centre, `t` down the kit grip outline's axis, mid-depth
-  function gripCentre(ff, fy, depth, rake, t) {
-    const s = Math.sin(rake), c = Math.cos(rake);
-    return [0, fy + s * depth / 2 - c * t, -(ff - c * depth / 2 - s * t)];
-  }
 
   CBZ.weaponAppearance.smg = function (ctx) {
     const { THREE, box, cyl, mat } = ctx;
@@ -146,14 +135,15 @@
       mf.push([cx + nx * D / 2, cy + ny * D / 2]);
       mb.push([cx - nx * D / 2, cy - ny * D / 2]);
     }
-    K.tag(K.prof(g, "mp5.mag", mf.concat(mb.reverse()), 0.040, mat.dark, { bevel: 0.003 }), "part_mag");
+    const ribbed = K.fine ? [[K.strips(mf, mb, [[0.20, 0.32], [0.62, 0.74]], 1, 7), 0.0428, 0.0010]] : null;
+    K.tag(K.prof(g, "mp5.mag", mf.concat(mb.reverse()), 0.040, mat.dark, { bevel: 0.003, plus: ribbed }), "part_mag");
 
     // POLYMER TRIGGER GROUP: housing + the big wrap-around guard + grip
     K.prof(g, "mp5.tgroup", [
       [-0.020, 0.030], [0.236, 0.030], [0.240, -0.020], [0.226, -0.030], [0.214, -0.108],
       [0.196, -0.118], [0.104, -0.118], [0.080, -0.040], [-0.020, -0.030],
     ], 0.058, poly, { bevel: 0.004, holes: [[[0.200, -0.036], [0.188, -0.104], [0.114, -0.104], [0.100, -0.040]]] });
-    K.prof(g, "mp5.trig", triggerBlade(0.141, -0.058, -0.030), 0.010, mat.black, { bevel: 0.001 });
+    K.prof(g, "mp5.trig", K.trigger(0.141, -0.058, -0.030), 0.010, mat.black, { bevel: 0.001 });
     const R = 16 * Math.PI / 180;
     K.prof(g, "mp5.grip", K.grip(0.090, -0.034, 0.076, 0.170, R, { grooves: 3, swellB: 0.004 }), 0.054, poly, { bevel: 0.005 });
 
@@ -165,6 +155,22 @@
     K.prof(g, "mp5.pad", [[-0.310, 0.074], [-0.328, 0.072], [-0.332, 0.062], [-0.332, -0.094], [-0.326, -0.102], [-0.310, -0.098]],
       0.060, K.fin("rubber"), { bevel: 0.003 });
 
+    if (K.fine) {
+      // the long guide pressed down each side of the receiver; the port and the bright bolt in it on the right
+      K.prof(g, "mp5.press", [[-0.016, 0.0560], [0.356, 0.0560], [0.362, 0.0600], [0.356, 0.0640], [-0.016, 0.0640]], 0.0756, steel, { bevel: 0.0016 });
+      K.prof(g, "mp5.port", [[0.150, 0.0670], [0.262, 0.0670], [0.262, 0.0860], [0.156, 0.0860], [0.150, 0.0800]], 0.0060, mat.black, { bevel: 0, x: 0.0310 });
+      K.prof(g, "mp5.bolt", [[0.168, 0.0700], [0.256, 0.0700], [0.256, 0.0820], [0.168, 0.0820]], 0.0060, K.fin("edge"), { bevel: 0.0010, x: 0.0318 });
+      // the selector and its marks (safe white, fire red), the housing's two pins, the paddle behind the magazine
+      K.prof(g, "mp5.selector", [[0.036, -0.012], [0.046, -0.020], [0.058, -0.014], [0.096, -0.002], [0.094, 0.006], [0.056, 0.004], [0.044, 0.006], [0.036, -0.002]], 0.0640, mat.black, { bevel: 0.0014 });
+      K.heads(g, "mp5", [[0.004, 0.016, 0.0064, 0.0290], [0.222, 0.012, 0.0064, 0.0290], [0.306, 0.012, 0.0056, 0.0270]], blued);
+      K.heads(g, "mp5.w", [[0.108, 0.016, 0.0034, 0.0286]], K.fin("whiteDot"));
+      K.heads(g, "mp5.r", [[0.118, -0.002, 0.0034, 0.0286], [0.110, -0.016, 0.0034, 0.0286]], K.fin("redInsert"));
+      K.prof(g, "mp5.paddle", [[0.244, -0.028], [0.256, -0.040], [0.250, -0.072], [0.242, -0.078], [0.238, -0.050]], 0.0260, mat.black, { bevel: 0.0014 });
+      const ribs = []; for (let i = 0; i < 7; i++) { const f = 0.434 + i * 0.024; ribs.push([[f, 0.010], [f + 0.010, 0.010], [f + 0.010, 0.052], [f, 0.052]]); }
+      K.prof(g, "mp5.hgRibs", ribs, 0.0722, poly, { bevel: 0.0012 });
+      K.prof(g, "mp5.panel", K.panel(K.grip(0.090, -0.034, 0.076, 0.170, R, { grooves: 3, swellB: 0.004 }), 1, 7, 0.16, 0.84), 0.0552, K.fin("checkered"), { bevel: 0.0008 });
+      K.prof(g, "mp5.stockRibs", [[[-0.060, 0.0700], [-0.296, 0.0660], [-0.296, 0.0600], [-0.060, 0.0640]], [[-0.150, 0.0040], [-0.296, -0.0800], [-0.296, -0.0720], [-0.160, 0.0060]]], 0.0580, poly, { bevel: 0.0014 });
+    }
     // the firing hand on the grip
     K.hand(g, { at: [-0.040, -0.050], rake: R, gripW: 0.054, gripD: 0.076, trigger: [-0.058, -0.140] });
 
@@ -183,7 +189,7 @@
     const ma = Math.atan2(mf[5][0] - mf[3][0], -(mf[5][1] - mf[3][1]));   // the curve's lean at mid-body
     K.anchors(g, {
       k: 1.64,
-      grip: { pos: gripCentre(0.090, -0.034, 0.076, R, 0.070), rake: R },
+      grip: { pos: K.gripCentre(0.090, -0.034, 0.076, R, 0.070), rake: R },
       trigger: [0, -0.058, -0.142],
       support: { pos: [0, 0.025, -0.510], kind: "guard", len: 0.20 },
       mag: { pos: [0, mm[1], -mm[0]], well: [0, -0.040, -0.312], rake: -ma },

@@ -529,9 +529,19 @@
     return out;
   }
 
+  /* SAND AND SNOW GIVE. The floor a foot is asked down to is the ground less what he goes into it where he is (city/groundgrip.js
+     sink: a finger's breadth on a packed dune, five or six on a fresh slip face and in powder): the shoe is cut by the ground, the
+     hips come down with it, and the print lies round it. One number a body, asked every half metre he goes and eased. */
+  let _sink = 0;
+  function sinkOf(ch, G, dt) {
+    const p = ch.group.position, R = CBZ.ground, g = CBZ.game; if (!R || !R.sink || !g || g.mode !== "city" || G.tread) return (G.sunk = 0);
+    if (!(abs2(p.x - G.skx, p.z - G.skz) < 0.25)) { G.skx = p.x; G.skz = p.z; G.sinkTo = R.sink(p.x, p.z, p.y); }
+    return (G.sunk = damp(G.sunk || 0, G.sinkTo || 0, 9, dt));
+  }
+  function abs2(a, b) { return a * a + b * b; }
   function groundY(x, z, fromY) {
     const M = CBZ.moves;
-    if (M && M.ground) { const y = M.ground(x, z, fromY); if (y != null) return y; }
+    if (M && M.ground) { const y = M.ground(x, z, fromY); if (y != null) return y - _sink; }
     return null;
   }
 
@@ -1031,7 +1041,7 @@
     if (CBZ.game?.mode !== "city") return;
     const g = geo(ch);
     if (!g) return;
-    const rootY = ch.group.position.y;
+    const rootY = ch.group.position.y; _sink = 0;
     for (let li = 0; li < 2; li++) {
       const leg = li ? ch.parts.rl : ch.parts.ll, low = leg.userData.low, foot = leg.userData.foot;
       if (!low || !foot) continue;
@@ -1167,6 +1177,7 @@
     const mel = ch.kickT > 0 || (ch.footStep && ch.footStep.on) || ch._mountK > 0 || (ch._mStep && ch._mStep.on);
     if (mel) G.adopt = true;
     else if (G.adopt) { G.adopt = false; G.init = false; }
+    _sink = sinkOf(ch, G, dt);
     if (!G.init) plantInit(ch, G, g);
     const M = G.M, yaw = grp.rotation.y;
     const c = frac((ch.phase || 0) / TAU);
@@ -1403,7 +1414,7 @@
       const leg = i ? ch.parts.rl : ch.parts.ll;
       _hip[i].x = leg.position.x + shW; _hip[i].y = leg.position.y; _hip[i].z = leg.position.z;
     }
-    let low0 = (G.tread || G.carried ? (G.ry = null, 0) : risen(G, grp.position.y, dt)) / g.s * W0;
+    let low0 = ((G.tread || G.carried ? (G.ry = null, 0) : risen(G, grp.position.y, dt)) + _sink) / g.s * W0;
     if (ch._gDip > 0 || G.dip > 0) {                 // (a blow has his knees give: systems/reactions.js kneesGive)
       const d = ch._gDip > 0 ? (g.T + g.S) * (1 - Math.cos(0.5 * Math.min(1.6, ch._gDip + 0.15))) : 0;
       G.dip = damp(G.dip || 0, d, d > (G.dip || 0) ? 26 : 14, dt); if (!d && G.dip < 0.001) G.dip = 0;
@@ -1653,7 +1664,16 @@
     Q.w.multiply(Q.t);
     foot.quaternion.copy(Q.p.invert().multiply(Q.w));
   }
+  /* WHAT THE FOOT LEAVES IN THE GROUND (systems/ground_marks.js), at the very
+     place it came down: x, y, z the middle of the sole. */
+  function mark(ch, g, i, x, y, z, yaw, v) {
+    const M = CBZ.marks, foot = (i ? ch.parts.rl : ch.parts.ll).userData.foot;
+    if (!M || y < -100) return;                                    // (the bodies walks are practised on stand far below)
+    M.print(foot && foot.userData.style === "bare" ? "bare" : "shoe", x, y, z, yaw, 0.95 * g.D * g.s,
+      1 + 0.3 * clamp01((v - 3) / 3), ch === CBZ.playerChar ? 0 : 1, -SIDE[i]);
+  }
   function touchdown(ch, G, g, F, i) {
+    const step = !F.idle || G.moving;                              // (else he only sorts his feet out)
     // the swing's own last target is the contact (no pop)
     F.sw = false; F.u = 0; F.idle = false; F.over = false;
     if (F.bp) { F.bp = false; if (CBZ.bodyParts) CBZ.bodyParts.count("feet"); }
@@ -1664,6 +1684,8 @@
     const gy = G.tread ? null : groundY(F.x, F.z, ry + 0.6);
     if (gy != null && Math.abs(gy - ry) < 0.7 && (!F.tyOk || gy > F.y)) F.y = gy;
     F.py0 = ry;
+    if (step) { G.steps = (G.steps | 0) + 1; G.stepSide = SIDE[i]; }
+    if (!G.tread) { const c = (g.tf - g.hb) / 2 * g.s; mark(ch, g, i, F.x + Math.sin(F.yaw) * c, F.y, F.z + Math.cos(F.yaw) * c, F.yaw, G.v); }
   }
   // the foot pitch for ankleSolve: { psi (world, + toes down), w } or null
   const _fp = { psi: 0, w: 0 };
@@ -1742,6 +1764,11 @@
       const phase = (ch.phase || 0) + T.fc * TAU * dt * speed / (sp * DV), c = frac(phase / TAU) * PH, i = Math.floor(c) % PH, A = T.at[i], B = T.at[(i + 1) % PH];
       if (A && B && A.length === B.length) {
         if (!W.on) { W.from = keep(ch, W, ch._gv || W); W.left = TAKE_T; reset(ch); W.on = true; }
+        const was = frac((ch.phase || 0) / TAU), is = frac(phase / TAU), g = ch.group && ch._gG;
+        if (g) for (let k = 0; k < 2; k++) if (is >= was ? was < TD[k] && is >= TD[k] : was < TD[k] || is >= TD[k]) {      // (his feet are lent, what they leave is his)
+          const p = ch.group.position, yaw = ch.group.rotation.y, sx = Math.sin(yaw), cx = Math.cos(yaw), o = SIDE[k] * 0.10, f = 0.24 * g.s / 0.7;
+          mark(ch, g, k, p.x + sx * f + cx * o, p.y, p.z + cx * f - sx * o, yaw, speed);
+        }
         ch.phase = phase; ch.breath += dt; ch._animAt = CBZ.now;
         if (!ch._lodExt && ch._autoLod) ch._autoLod();
         W.left = Math.max(0, W.left - dt);

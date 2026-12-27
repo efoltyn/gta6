@@ -143,11 +143,24 @@
   }
   // a wheel-well liner: an open half drum over the tyre, inside the body side
   function wellLiner(root, x, y, z, r, depth) {
-    put(root, cylGeo(r, r, depth, 18, true, -Math.PI / 2, Math.PI), M.well(), x, y, z, 0, 0, Math.PI / 2);
+    put(root, cylGeo(r, r, depth, 18, true, 0, Math.PI), M.well(), x, y, z, 0, 0, Math.PI / 2);
   }
   // a fender crown: half a torus hugging the well opening on the skin
-  function fenderCrown(root, mat, x, y, z, R, tube) {
-    put(root, torusGeo(R, tube, Math.PI), mat, x, y, z, 0, Math.PI / 2, 0);
+  function fenderCrown(root, mat, x, y, z, R, tube, yLow) {
+    const a = yLow == null ? 0 : Math.asin((yLow - y) / R);            // (yLow: where the panel it is bolted to ends)
+    put(root, torusGeo(R, tube, Math.PI - 2 * a), mat, x, y, z, 0, Math.PI / 2, a);
+  }
+  // a box body's opening over a wheel: the skin's own arch in the gap between two skirts, and its crown
+  function boxArch(root, paint, metal, s, hw, w, z) {      // w: { r wheel centre height, R arch, half the gap, y0 y1 the skirt }
+    const g = cached("arch|" + k3([w.r, w.R, w.half, w.y0, w.y1]), function () {
+      const a = Math.asin((w.y0 - w.r) / w.R), sh = new THREE.Shape(), c = Math.min(w.half, w.R * Math.cos(a));
+      sh.moveTo(-w.half, w.y1); sh.lineTo(-w.half, w.y0); if (c < w.half - 1e-4) sh.lineTo(-c, w.y0);
+      for (let i = 1; i < 24; i++) { const t = Math.PI - a - (Math.PI - 2 * a) * i / 24; sh.lineTo(Math.max(-w.half, Math.min(w.half, w.R * Math.cos(t))), w.r + w.R * Math.sin(t)); }
+      if (c < w.half - 1e-4) sh.lineTo(c, w.y0); sh.lineTo(w.half, w.y0); sh.lineTo(w.half, w.y1);
+      return new THREE.ShapeGeometry(sh);
+    });
+    put(root, g, paint, s * hw, 0, z, 0, s * Math.PI / 2, 0);
+    fenderCrown(root, metal, s * (hw + 0.004), w.r, z, w.R, 0.022, w.y0);
   }
 
   function mergeGeos(items) {
@@ -716,7 +729,7 @@
     const g = new THREE.Group();
     g.name = "door_" + o.id;
     g.position.set(hx, 0, hz);
-    const xc = -side * t / 2, paint = o.paint, dark = o.dark || M.dark();
+    const xc = -side * t / 2, paint = o.paint;
     // window: [wz0, wz1] metres back from the hinge, [wy0, wy1] in height
     const wz0 = o.wz0 != null ? o.wz0 : 0.07, wz1 = o.wz1 != null ? o.wz1 : len - 0.07;
     const wy0 = o.wy0 != null ? o.wy0 : o.belt, wy1 = o.wy1 != null ? o.wy1 : o.y1 - 0.07;
@@ -727,7 +740,7 @@
     if (len - wz1 > 0.01) P(wy0, wy1, wz1, len - 0.004);               // rear post
     put(g, boxGeo(0.012, wy1 - wy0, wz1 - wz0), o.glass || M.glass(), xc, (wy0 + wy1) / 2, -(wz0 + wz1) / 2);
     // the door card inside, and the handle outside, aft
-    put(g, boxGeo(0.02, wy0 - o.y0 - 0.06, len - 0.12), dark, -side * (t + 0.01), (o.y0 + wy0) / 2, -len / 2);
+    g.add(kit().plateCard({ side: side, row: o.row, xi: o.x - t, z0: o.z0 + 0.03, z1: o.z1 - 0.03, y0: o.y0 + 0.02, y1: wy0 - 0.012, hx: hx, hz: hz }));
     const hy = o.handleY != null ? o.handleY : wy0 - 0.14;
     put(g, rbGeo(0.03, 0.045, 0.2, 0.012), o.handleMat || M.chrome(), side * 0.012, hy, -len + 0.16);
     if (o.decal) o.decal(g, len, xc, side);
@@ -836,7 +849,7 @@
       zTR: cabBack + 0.04, zTF: zRoofF, roofW: (midCab.xG0 * S.tumble - 0.05) * 2,
       beltY: midCab.yEdge, roofY: yRoof - roofC - 0.03,
       floorY: S.floorY, rows: 1, seatLayout: "cab2",
-      doorSpans: S.doors.filter((d) => d.side > 0).map((d) => [d.z0, d.z1]),
+      doorSpans: S.doors.filter((d) => d.side > 0).map((d) => [d.z0, d.z1]), hull: K.hullOf(S, B.section, S.doors.filter((d) => d.side > 0).map((d) => [d.z0, d.z1]), cabBack),
       doors: S.doors.map((d) => ({ id: d.id, side: d.side, row: d.row, z0: d.z0, z1: d.z1 })),
     });
     K.addMirrors(root, B.section, lead - 0.1, trim, trim, 1.45);
@@ -848,8 +861,8 @@
     RB(root, paint, -hw, hw, A.mBot, A.mFloor, wf, mf, 0.03);
     RB(root, paint, -hw, hw, A.mBot, A.mFloor, mb, wb, 0.03);
     sides(function (s) {
-      BX(root, M.well(), s * (hw - 0.30), s * hw, wTop - 0.02, wTop, wb, wf);          // well ceiling liner
-      fenderCrown(root, M.alu(), s * (hw + 0.004), A.R, zR, 0.66, 0.03);
+      BX(root, M.well(), s * (hw - 0.30), s * (hw - 0.01), wTop - 0.02, wTop, wb, wf);          // well ceiling liner
+      boxArch(root, paint, M.alu(), s, hw, { r: A.R, R: 0.545, half: 0.645, y0: A.mBot, y1: A.mFloor - 0.018 }, zR);
     });
     // floor slab, side walls, roof, front wall
     BX(root, M.vinyl(), -hw + t, hw - t, A.mFloor - 0.04, A.mFloor, mb + t, mf - t);
@@ -986,7 +999,6 @@
     ctx.tailX = (hw + dX) / 2; ctx.tailW = hw - dX - 0.10;
     ctx.tailY = 1.30; ctx.tailTopY = 1.95;
     ctx.rearPlateY = 0.80;
-    ctx.rearFlat = true;
     root.userData.partCtx = ctx;
     return root;
   }
@@ -1138,12 +1150,12 @@
       root.add(g);
     })();
     sides(function (s) {
-      BX(root, M.well(), s * (hw - 0.40), s * hw, wTop - 0.02, wTop + 0.001, wb, wf);
-      fenderCrown(root, chrome, s * (hw + 0.004), F.R, zR, 0.68, 0.03);
+      BX(root, M.well(), s * (hw - 0.40), s * (hw - 0.01), wTop - 0.02, wTop + 0.001, wb, wf);
+      boxArch(root, paint, chrome, s, hw, { r: F.R, R: 0.655, half: 0.665, y0: F.bodyBot, y1: wTop }, zR);
       // hose-bed walls up to the top line
       RB(root, paint, s * (hw - 0.05), s * hw, F.bodyTop - 0.02, F.bodyTop + 0.20, F.bodyB, F.bodyF, 0.012);
       // the chrome rub rail and the reflective stripe
-      BX(root, chrome, s * hw, s * (hw + 0.022), 0.56, 0.61, F.bodyB + 0.02, F.bodyF - 0.02);
+      [[F.bodyB + 0.02, wb], [wf, F.bodyF - 0.02]].forEach((q) => BX(root, chrome, s * hw, s * (hw + 0.022), 0.56, 0.61, q[0], q[1]));      // (it stops at the wheel)
       flatDecal(root, D.fireStripe(), F.bodyF - F.bodyB - 0.04, stripeY1 - stripeY0, s * (hw + 0.026), (stripeY0 + stripeY1) / 2, (F.bodyF + F.bodyB) / 2, s > 0 ? "+x" : "-x");
       // THE PUMP PANEL (both sides): stainless, gauges, discharges, the intake
       const pz0 = 0.75, pz1 = F.bodyF - 0.02, pzm = (pz0 + pz1) / 2;
@@ -1296,7 +1308,7 @@
     RB(root, paint, -hw, hw, wsB - 0.08, wsB, zWsB - 0.10, zWsB + 0.06, 0.02);               // the cowl
     put(root, rbGeo(A.W, A.top - wsT, 0.16, 0.03), paint, 0, (wsT + A.top) / 2, zWsT - 0.04, 0, 0, 0);   // the brow
     RB(root, paint, -hw, hw, A.top - 0.07, A.top, A.cabB, zWsT, 0.03);                        // cab roof
-    RB(root, paint, -hw + t, hw - t, A.bot, 1.15, A.cabB, A.hoodB, 0.01);                    // cab floor pan
+    RB(root, dark, -hw + t, hw - t, A.bot, 1.12, A.cabB, A.hoodB, 0.01);                     // cab floor pan (under the room's own floor, which ends at 1.15)
     const doors = [];
     sides(function (s) {
       doors.push(boxDoor(root, {
@@ -1411,7 +1423,7 @@
     root.userData.loftBody = true;
     const doors = B.doors.map(function (Dd) { return K.loftDoor(root, Dd, paint, glass, K.cabinMat()); }), mid = B.section((zCowl + cabBack) / 2);
     K.dressCabin(root, { cabW: mid.xG0 * 2, zR: cabBack + 0.02, zF: zCowl - 0.02, zTR: cabBack + 0.04, zTF: zRoofF, roofW: (mid.xG0 * S.tumble - 0.05) * 2, beltY: mid.yEdge, roofY: yRoof - roofC - 0.03, floorY: S.floorY, rows: 1, seatLayout: "cab2",
-      doorSpans: S.doors.filter((d) => d.side > 0).map((d) => [d.z0, d.z1]), doors: S.doors.map((d) => ({ id: d.id, side: d.side, row: d.row, z0: d.z0, z1: d.z1 })) });
+      hull: K.hullOf(S, B.section, S.doors.filter((d) => d.side > 0).map((d) => [d.z0, d.z1]), cabBack), doorSpans: S.doors.filter((d) => d.side > 0).map((d) => [d.z0, d.z1]), doors: S.doors.map((d) => ({ id: d.id, side: d.side, row: d.row, z0: d.z0, z1: d.z1 })) });
     K.addMirrors(root, B.section, lead - 0.1, trim, trim, 1.45);
     // the cab's back wall, its window, the headboard that keeps a load out of it
     RB(root, paint, -0.95, 0.95, 0.66, 2.02, zc - 0.03, zc + 0.02, 0.04); RB(root, M.tint(), -0.55, 0.55, 1.45, 1.86, zc - 0.038, zc - 0.03, 0.02);
@@ -1443,7 +1455,7 @@
     sides(function (s) { RB(bar, M.dimA(), s * 0.09, s * 0.59, 2.13, 2.205, zc - 0.215, zc - 0.065, 0.02); }); root.add(bar);
     const rim = parts() ? parts().rimStyleFor("ambulance") : "steel"; wheelsAt(root, A.R, A.WW, S.trackHalf, zF, rim, 0.56, 0); wheelsAt(root, A.R, A.WW, S.trackHalf, zR, rim, 0.56, A.WW + 0.02);
     root.userData.vehicleDims = { width: A.bedW + 0.04, length: A.L, height: 2.2, wheelbase: A.WB };
-    const ctx = K.loftCtx("towtruck", S, B, Object.assign({ W: A.W, L: A.L }, A), paint); ctx.rz = null; ctx.rearZ = zT + 0.68; ctx.tailX = 0.86; ctx.tailW = 0.10; ctx.tailY = 0.62; ctx.tailTopY = 0.68; ctx.rearPlateY = 0.52; ctx.rearFlat = true; root.userData.partCtx = ctx;
+    const ctx = K.loftCtx("towtruck", S, B, Object.assign({ W: A.W, L: A.L }, A), paint); ctx.rz = null; ctx.rearZ = zT + 0.68; ctx.tailX = 0.86; ctx.tailW = 0.10; ctx.tailY = 0.62; ctx.tailTopY = 0.68; ctx.rearPlateY = 0.52; root.userData.partCtx = ctx;
     return root;
   }
   /* The bed `s` metres back on its rails and tipped by `a`: it turns on the end of the frame (0, bedY, pivotZ). */

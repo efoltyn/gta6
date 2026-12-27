@@ -141,11 +141,11 @@
     if (!phone) return set; if (!slim) slim = Object.assign({}, set, { lens: null, gold: set.bright, steel: set.bright, heat: set.bright, mirror: set.bright, fire: set.enamel }); if (trim) slim.deep = slim.rib = slim.dark = slim.rubber = trim; return slim;
   }
   // blue cloth, black crackle, bare aluminium: nothing that weighs
-  const room = A.room({ chair: "shell", short: 0.52, fill: "pleat", hide: [0x2c4468, "cloth"], insert: [0x34507a, "cloth"], back: [0xa9adb2, "metal"], thread: [0x8fa3bf, "thread"], pipe: [0x14161a, "hide"], top: [0x16171a, "plastic"], low: [0x1c1e22, "plastic"], band: [0x24262a, "plastic"],
+  const room = { chair: "shell", short: 0.52, fill: "pleat", hide: [0x2c4468, "cloth"], insert: [0x34507a, "cloth"], back: [0xa9adb2, "metal"], thread: [0x8fa3bf, "thread"], pipe: [0x14161a, "hide"], top: [0x16171a, "plastic"], low: [0x1c1e22, "plastic"], band: [0x24262a, "plastic"],
     gauge: "sport", lip: [0x16171a, "plastic"], vent: "none", mid: "bare", con: "manual", gate: true, harness: true, wheel: "wood", rim: [0x6e3a18, "wood"], spokes: [0xc4c8cc, "metal"], door: [0x9da2a7, "metal"], doorTop: [0x16171a, "hide"], doorMid: [0x9da2a7, "metal"],
-    carpet: [0x191a1d, "cloth"], head: [0x2a2c30, "cloth"], belt: [0x2c4468, "cloth"], metal: [0xc4c8cc, "metal"], badge: { sides: 16, tone: [0xd9b23c, "gloss"] } });
+    carpet: [0x191a1d, "cloth"], head: [0x2a2c30, "cloth"], belt: [0x2c4468, "cloth"], metal: [0xc4c8cc, "metal"], badge: { sides: 16, tone: [0xd9b23c, "gloss"] } };
   CBZ.carHero.maratona = {
-    wheel: wheel, motor: { kind: "v12c" }, pit: (I) => pit(I, mats()), voice: "spyder", plateY: 0.415, handles: true, get cabin() { return room(); },
+    wheel: wheel, motor: { kind: "v12c" }, pit: (I) => pit(I, mats()), voice: "spyder", plateY: 0.415, handles: true, cabin: room,
     spec: function (S, b) {
       S.sculpt = sculpt; S.sweep = sweep; S.soft = S.round = true; S.openNose = true; S.hoodXk = 0.86; S.hoodLip = 0.40; S.lidCut = { y: 0.470, x: 0.300 }; S.trackHalf = 0.844 - 0.022 - b.WW / 2; S.wipers = false; S.sillPaint = true; S.even = -0.770;
       S.hoodKeys = [[1.31, 0.768], [1.75, 0.688], [2.05, 0.572]]; S.beltKeys = [[-0.20, 0.800], [-0.70, 0.822], [-1.19, 0.838]]; S.deckKeys = [[-2.10, 0.752]];
@@ -153,7 +153,7 @@
     },
     dress: function (root, S, loft, M) {
       const C = mats(M.trim), B = new Bench(), sec = loft.section; A.twoTone(root, (x, y, z) => z - 2.100 + 0.42 * x * x, C.cream);
-      nose(B, S, sec, M, C); hood(B, S, sec, M, C); for (const s of [1, -1]) { lamp(B, S, sec, M, C, s); side(B, S, sec, M, C, s); } tail(B, S, sec, M, C); A.bulkhead(B, S, sec, C.dark); A.wipers(B, S, sec, C.dark); B.hang(root);
+      nose(B, S, sec, M, C); hood(B, S, sec, M, C); for (const s of [1, -1]) { lamp(B, S, sec, M, C, s); side(B, S, sec, M, C, s); } tail(B, S, sec, M, C); A.wipers(B, S, sec, C.dark); B.hang(root);
       for (const D of loft.doors) { const g = root.children.find((o) => o.name === "door_" + D.spec.id); if (!g) continue; const L = new Bench(); leaf(L, S, sec, M, C, D.spec, D.handle); L.hang(g, null, [g.position.x, 0, g.position.z]); }
     },
   };

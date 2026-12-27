@@ -19,7 +19,7 @@
      CBZ.PROP_MODELS       name => (b, o) laying that thing into b, foot on y 0, front to +z, metres
      CBZ.propModel(name, o)   its geometry, made once
      CBZ.propKind(name, o)    the same with its roles: { whole, parts: [{ geo, role, kind }], plain }
-     CBZ.propStand(root, name, o, [[x, y, z, turn, scale] ...], { cast })   so many of it, one pool
+     CBZ.propPool(root, name, o, [[x, y, z, turn, scale] ...], { cast })   so many of it, one pool
 ============================================================ */
 (function () {
   "use strict";
@@ -235,10 +235,25 @@
     const p = MAKE[name].plain; if (p) q.plain = typeof p === "function" ? p(o || {}) : p; KINDS.set(k, q); return q;
   };
   // so many of one thing at [[x, y, z, turn, scale], ...]: one pool
-  CBZ.propStand = function (root, name, o, at, opt) {
+  CBZ.propPool = function (root, name, o, at, opt) {
     const g = CBZ.propModel(name, o); if (!g || !at.length) return null; const im = new THREE.InstancedMesh(g, CBZ.propMaterial(), at.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     at.forEach(function (p, i) { im.setMatrixAt(i, m.compose(v.set(p[0], p[1], p[2]), q.setFromAxisAngle(up, p[3] || 0), s.setScalar(p[4] || 1))); });
     im.name = name; im.castShadow = !!(opt && opt.cast); im.receiveShadow = true; im.instanceMatrix.needsUpdate = true; root.add(im); return im;
+  };
+  /* What stands about a place, laid down for good: L [[geometry, Matrix4], ...]. Five or more of one kind are a pool, the rest are one mesh. */
+  CBZ.propBatch = function (root, name, L) {
+    const kinds = new Map(), some = [], mat = CBZ.propMaterial(); for (const q of L) if (kinds.has(q[0])) kinds.get(q[0]).push(q[1]); else kinds.set(q[0], [q[1]]);
+    for (const [g, at] of kinds) { if (at.length < 5) { for (const m of at) some.push([g, m]); continue; }
+      const im = new THREE.InstancedMesh(g, mat, at.length); at.forEach(function (m, i) { im.setMatrixAt(i, m); }); im.name = name + " " + g.name; im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); root.add(im); }
+    if (!some.length) return; const n = some.reduce(function (t, q) { return t + q[0].attributes.position.array.length; }, 0), A3 = [new Float32Array(n), new Float32Array(n), new Float32Array(n)]; let k = 0;
+    for (const q of some) { const g = q[0].clone().applyMatrix4(q[1]); ["position", "normal", "color"].forEach(function (a, i) { A3[i].set(g.attributes[a].array, k); }); k += g.attributes.position.array.length; g.dispose(); }
+    const G = new THREE.BufferGeometry(); ["position", "normal", "color"].forEach(function (a, i) { G.setAttribute(a, new THREE.BufferAttribute(A3[i], 3)); }); const m = new THREE.Mesh(G, mat); m.name = name; m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix(); root.add(m);
+  };
+  // a big thing seen from far off: the model near, the same with o.far from `away` metres (half that on a phone)
+  CBZ.propLOD = function (root, name, o, x, y, z, turn, away) {
+    const L = new THREE.LOD(); L.name = name; L.position.set(x, y, z); L.rotation.y = turn || 0; const far = away || 260;
+    [o, Object.assign({}, o, { far: 1 })].forEach(function (q, i) { const m = new THREE.Mesh(CBZ.propModel(name, q), CBZ.propMaterial()); m.name = name; m.castShadow = !i; m.receiveShadow = true; L.addLevel(m, i ? (CBZ.deviceClass === "phone" ? far / 2 : far) : 0); });
+    root.add(L); L.updateMatrixWorld(true); return L;
   };
   CBZ.propMaterial = function (two) { return CBZ.streetHW && CBZ.streetHW.hardwareMaterial ? CBZ.streetHW.hardwareMaterial(!!two) : new THREE.MeshLambertMaterial({ vertexColors: true, side: two ? THREE.DoubleSide : THREE.FrontSide }); };
 })();

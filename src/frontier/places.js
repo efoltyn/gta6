@@ -210,18 +210,18 @@
       if(C.sliceAt)C.sliceAt({minX:c.x-18,maxX:c.x+18,minZ:c.z-18,maxZ:c.z+18},raise,{name:"crew house "+c.name});else raise();
     }
   };
+  // each in the manner of its country: the design (city/facades), what grows in front of it (seats.js F.greenery)
+  F.houseSites=[[-850,-667,"Maple Farm",{style:"chalet",design:"farm"},"apple"],[1170,-732,"Meadow House",{style:"manor",walls:"brick"},"box"],[2432,135,"Dry Creek",{style:"hacienda",design:"pueblo"},"agave"],
+      [-2368,-1680,"Alder Lodge",{style:"chalet",design:"lodge"},"fir"],[34,-3430,"Winter Cabin",{style:"chalet",design:"chalet"},"fir"],[4100,1000,"Glass Key",{style:"terracevilla",design:"pavilion"},"palm"],[4600,2700,"Heron Point",{style:"plantation",climate:"island",body:0xd9e2dc},"palm"],
+      [-4400,1500,"West Sound",{style:"terracevilla",design:"terraces"},"hydrangea"],[5470,-1040,"Dawn Palace",{style:"romanvilla",design:"palladian"},"cypress"],[5500,300,"Sail House",{style:"grandvictorian",design:"shingle"},"hydrangea"],[-4900,500,"Plover Cottage",{style:"grandvictorian",design:"queenanne",body:0xa9b7a4,upCol:0x7d5a50},"hydrangea"]];
   F.estates=C.steps(function*(A){
-    const sites=[[-850,-667,"Maple Farm"],[1170,-732,"Meadow House"],[2432,135,"Dry Creek"],
-      [-2368,-1680,"Alder Lodge"],[34,-3430,"Winter Cabin"],[4100,1000,"Glass Key"],[4600,2700,"Heron Point"],
-      [-4400,1500,"West Sound"],[5470,-1040,"Dawn Palace"],[5500,300,"Sail House"],[-4900,500,"Plover Cottage"]];
-    for(const [i,[x,z,title]] of sites.entries()){
+    for(const [i,[x,z,title,dress,plant]] of F.houseSites.entries()){
       yield;
       const rich=[1,5,7,8].includes(i),w=rich?22:13,d=rich?18:11,st=rich?2:1;
       const side=z===-667?0:z===-732?1:(x>0?2:3);
-      const style=({1:"manor",5:"terracevilla",7:"terracevilla",8:"romanvilla"})[i];
       const backDoor=rich && C.cityHouse?.backDoor?.(w,d,st,side,x,z,null,{cx:x,cz:z,wealth:1});
       const b=C.cityMakeBuilding(A.root,x,z,w,d,st,rich?0xe9e3d6:0xb57650,side,
-        {facade:"office",house:true,stairs:false,backDoor,dress:style?{style}:undefined});
+        {facade:"office",house:true,stairs:false,backDoor,fh:rich?3.6:3.4,dress});
       const nx=[0,0,1,-1][side],nz=[1,-1,0,0][side];
       const lot={cx:x,cz:z,i:500+i,j:0,w:w+10,d:d+10,wealth:rich?1:.4,building:b,kind:"home",outskirtsId:"frontier-house-"+i};
       b.name=title;b.side=side;b.door={x:x-nx*(w/2-1.6),z:z-nz*(d/2-1.6),nx,nz};
@@ -229,12 +229,15 @@
         door:b.door,floorY:0,beds:rich?5:2,sqft:Math.round(w*d*st*10.76),blurb:rich?"Private estate":"Country home"};
       A.homeLots.push(lot);A.lots.push(lot);F.homes.push(lot);
       C.cityHouse?.furnish(b,lot);
-      if(style==="terracevilla")C.cityEstate?.dress(b,"mansion");
+      const fx=-nx,fz=-nz,hf=(fx?w:d)/2,hs=(fx?d:w)/2,s={x:x+fx*(hf+1),z:z+fz*(hf+1),nx:fx,nz:fz,ry:Math.atan2(fx,fz)},z0=rich?4.4:2.9,back=-hf*2-7;      // (the front wall is one behind it)
+      F.greenery?.(A,s,plant,{b0:rich?5.7:2.9,b1:rich?hs-.4:hs+.2,z0,z1:z0+(rich?1.9:1.3),trees:[-1,1].flatMap(e=>(rich?[-18,-8,3]:[-11,1]).map(q=>[e*(hs+4.5),q])).concat([[-hs*.5,back],[hs*.4,back-1]]),
+        solid:(a0,a1,c0,c1,y0,y1)=>{const p=[a0,a1].flatMap(a=>[c0,c1].map(q=>[s.x+a*fz+q*fx,s.z-a*fx+q*fz])),X=p.map(v=>v[0]),Z=p.map(v=>v[1]);C.colliders?.push({minX:Math.min(...X),maxX:Math.max(...X),minZ:Math.min(...Z),maxZ:Math.max(...Z),y0,y1});}});
     }
     yield;F.firstStop?.(A,sign);                                                        // (first_hour.js)
     yield;F.capital?.(A,sign);                                                          // (capital.js)
     yield;F.westEstate?.(A);                                                           // (estate_west.js)
     yield;F.southEstate?.(A);yield;F.sitesStand?.(A);                                                          // (estate_south.js)
+    if(C.mansions&&C.mansions.frontier)yield* C.mansions.place(A,C.mansions.frontier); // (mansion_designs.js)
   });
   // Sample separate stretches of each habitat so a lucky valley cannot
   // claim the whole population. One shared herd per band, solitary bears.

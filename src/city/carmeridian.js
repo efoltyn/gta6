@@ -158,11 +158,11 @@
     if (!set) set = { deep: K.matte(0x040506), rib: K.matte(0x17191d), dark: K.matte(0x0c0d0f), rubber: K.matte(0x101113), hide: K.matte(0x6f4526), tan: K.matte(0x7a4e2c), shelf: K.matte(0x0f1d17), bag: K.dye(0x6e3b17), strap: K.dye(0x2a160b), champ: K.metal(0xa38c5c), brushed: K.metal(0x6a6458), bright: K.metal(0xcfd4d8), mirror: K.metal(0x9fb0bf), heat: K.metal(0x7d746c), enamel: K.lacquer(0x0c1f3a), red: K.lacquer(0x9c0f0d), dial: K.dye(0x08090b), white: K.dye(0xefe9da), carbon: K.lacquer(0x0f1013), lens: K.lens() };
     if (!phone) return set; if (!slim) slim = Object.assign({}, set, { lens: null, tan: set.hide, shelf: set.hide, brushed: set.champ, bright: set.champ, heat: set.champ, red: set.enamel }); if (trim) slim.deep = slim.rib = slim.dark = slim.rubber = slim.carbon = trim; return slim;
   }
-  const room = A.room({ chair: "sport", fill: "quilt", hide: [0x9a6534, "hide"], insert: [0x8a5528, "hide"], back: [0x173a2c, "hide"], thread: [0xe2cda2, "thread"], pipe: [0xcfc3a4, "metal"], top: [0x14271f, "hide"], low: [0x8a5528, "hide"], band: [0xcfc3a4, "metal"],
+  const room = { chair: "sport", fill: "quilt", hide: [0x9a6534, "hide"], insert: [0x8a5528, "hide"], back: [0x173a2c, "hide"], thread: [0xe2cda2, "thread"], pipe: [0xcfc3a4, "metal"], top: [0x14271f, "hide"], low: [0x8a5528, "hide"], band: [0xcfc3a4, "metal"],
     gauge: "twin", lip: [0xcfc3a4, "metal"], vent: "round", mid: "bare", con: "bridge", gate: false, wheel: "three", rim: [0x14271f, "hide"], spokes: [0xcfc3a4, "metal"], door: [0x8a5528, "hide"], doorTop: [0x14271f, "hide"], doorMid: [0x9a6534, "quilt"],
-    carpet: [0x15261f, "cloth"], head: [0x8a5528, "hide"], belt: [0x6b4322, "cloth"], metal: [0xcfc3a4, "metal"], badge: { sides: 24, tone: [0x0c1f3a, "gloss"] } });
+    carpet: [0x15261f, "cloth"], head: [0x8a5528, "hide"], belt: [0x6b4322, "cloth"], metal: [0xcfc3a4, "metal"], badge: { sides: 24, tone: [0x0c1f3a, "gloss"] } };
   CBZ.carHero.meridian = {
-    wheel: wheel, motor: { kind: "v12" }, pit: (I) => pit(I, mats()), voice: "v12", plateY: 0.505, caliper: 0xa88a4a, handles: true, get cabin() { return room(); }, mine: weather, near: (p, car, body) => weather(car, body),
+    wheel: wheel, motor: { kind: "v12" }, pit: (I) => pit(I, mats()), voice: "v12", plateY: 0.505, caliper: 0xa88a4a, handles: true, cabin: room, mine: weather, near: (p, car, body) => weather(car, body),
     spec: function (S, b) {
       S.open = true; S.sculpt = sculpt; S.sweep = sweep; S.soft = S.round = true; S.openNose = true; S.hoodXk = 0.86; S.hoodLip = 0.44; S.lidCut = { y: 0.575, x: 0.560 }; S.trackHalf = 0.972 - 0.022 - b.WW / 2; S.wipers = false; S.sillPaint = true;
       S.hoodKeys = [[1.48, 0.822], [1.95, 0.752], [2.24, 0.688]]; S.beltKeys = [[-0.05, 0.892], [-0.60, 0.900], [-1.42, 0.930]]; S.deckKeys = [[-2.20, 0.895]];
@@ -170,7 +170,7 @@
     },
     dress: function (root, S, loft, M) {
       const C = mats(M.trim), B = new Bench(), sec = loft.section;
-      nose(B, S, sec, M, C); for (const s of [1, -1]) { lamp(B, S, sec, M, C, s); side(B, S, sec, M, C, s); } roof(B, S, sec, M, C); tail(B, S, sec, M, C); A.bulkhead(B, S, sec, C.dark); A.wipers(B, S, sec, C.dark); B.hang(root); kit = lid(S, sec, M, C);
+      nose(B, S, sec, M, C); for (const s of [1, -1]) { lamp(B, S, sec, M, C, s); side(B, S, sec, M, C, s); } roof(B, S, sec, M, C); tail(B, S, sec, M, C); A.wipers(B, S, sec, C.dark); B.hang(root); kit = lid(S, sec, M, C);
       for (const D of loft.doors) { const g = root.children.find((o) => o.name === "door_" + D.spec.id); if (!g) continue; const L = new Bench(); leaf(L, S, sec, M, C, D.spec, D.handle); L.hang(g, null, [g.position.x, 0, g.position.z]); }
     },
   };

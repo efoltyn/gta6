@@ -1581,7 +1581,7 @@
         K.addMerged(root, skirt, K.deckMat(0xb09a82), {});
         K.addMerged(root, rail, K.steelMat(0xc8ccd0), { cast: true });
         K.addMerged(root, glassG, K.glassMat(0.3), {});
-        CBZ.propStand(root, "bistroTable", null, tables, { cast: true }); CBZ.propStand(root, "bistroChair", null, chairs, { cast: true }); CBZ.propStand(root, "parasol", { hex: 0xd8cfb8 }, tables, { cast: true });
+        CBZ.propPool(root, "bistroTable", null, tables, { cast: true }); CBZ.propPool(root, "bistroChair", null, chairs, { cast: true }); CBZ.propPool(root, "parasol", { hex: 0xd8cfb8 }, tables, { cast: true });
       }
       plat(tx - TW / 2, tx + TW / 2, tz - TD / 2, tz + TD / 2, TT);
     }

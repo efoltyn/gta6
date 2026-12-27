@@ -148,17 +148,10 @@
   /* ---- THE ROOM. Hide the colour of cognac, sewn in diamonds; metal one can see the wheel of the
      polisher in. The spine goes on inside: over the dash, down between the seats. */
   function cockpit(B, I, C) {
-    const W = I.wheel, fz = I.dashFaceZ, yd = I.dashTopY, hw = I.w / 2 - 0.09, me = [0, 0, -1], up = [0, 1, 0], D = I.cluster.dials, xs = phone ? [-1, -0.5, 0, 0.5, 1] : [-1, -0.8, -0.6, -0.4, -0.2, 0, 0.2, 0.4, 0.6, 0.8, 1];
-    const face = (x, y, d) => V(x * hw, y, fz + d - 0.040 * (1 - x * x));
-    B.skin(C.cognac, [[yd + 0.004, 0.100], [yd + 0.010, 0.020], [yd - 0.012, -0.030], [yd - 0.050, -0.036]].map(([y, d]) => xs.map((x) => face(x, y, d))), () => [0, 1, -0.6]);
-    B.skin(C.brown, [[yd - 0.050, -0.036], [yd - 0.095, -0.044], [yd - 0.140, -0.022], [yd - 0.175, 0.045]].map(([y, d]) => xs.map((x) => face(x, y, d))), () => [0, -0.3, -1]);
-    for (const [y, d, w] of [[yd - 0.050, -0.040, 0.010], [yd - 0.140, -0.026, 0.006]]) A.rod(B, C.polish, xs.map((x) => face(x, y, d)), w, { raw: true, k: 6 });
-    // a stitch along the brow
-    if (!phone) for (let i = 0; i < 46; i++) { const x = lerp(-0.97, 0.97, i / 45); if (Math.abs(x) < 0.05) continue; B.ribbon(C.thread, face(x - 0.007, yd + 0.0085, 0.010), face(x + 0.007, yd + 0.0085, 0.010), 0.002, up); }
-    for (const d of D) { B.lathe(C.polish, V(d.x, d.y, d.z - 0.003), me, [[d.r * 1.18, 0], [d.r * 1.15, 0.022], [d.r * 1.03, 0.014]], phone ? 14 : 30); }
-    { const cx = (D[0].x + D[1].x) / 2, y = D[0].y, z = D[0].z, a = [], b = [], n = phone ? 8 : 16; for (let i = 0; i <= n; i++) { const t = Math.PI * i / n, x = Math.cos(t), h = Math.pow(Math.sin(t), 0.7); a.push(V(cx + x * 0.180, y + 0.010 + h * 0.060, z - 0.004)); b.push(V(cx + x * 0.196, y + 0.014 + h * 0.069, z - 0.080)); } B.skin(C.cognac, [a, b], (q) => sub(q, V(cx, y, q[2]))); B.skin(C.brown, [a, b].map((L) => L.map((q) => V(lerp(cx, q[0], 0.985), q[1] - 0.003, q[2]))), (q) => sub(V(cx, y, q[2]), q)); A.rod(B, C.polish, b, 0.006, { raw: true, k: 5 }); }
-    // round vents of turned metal, one for each knee and two for the middle
-    for (const x of [0.93, -0.93, -0.62]) { const c = face(x, yd - 0.096, -0.050); B.lathe(C.polish, c, me, [[0.036, -0.02], [0.037, 0.010], [0.029, 0.013], [0.028, 0.002]], phone ? 12 : 24); B.disc(C.deep, add(c, me, 0.002), me, 0.029, 14); for (let i = 0; i < 4; i++) B.bar(C.polish, add(c, [-0.026 + 0.006 * Math.abs(i - 1.5), -0.018 + i * 0.012, -0.008]), add(c, [0.026 - 0.006 * Math.abs(i - 1.5), -0.018 + i * 0.012, -0.008]), 0.0025, 0.007, me); }
+    const fz = I.dashFaceZ, yd = I.dashTopY, hw = I.w / 2 - 0.06, me = [0, 0, -1], D = I.cluster.dials, at0 = (x, y, d) => V(x * hw, y, fz + d + 0.045 * Math.pow(Math.abs(x), 5));
+    for (const d of D) B.lathe(C.polish, V(d.x, d.y, d.z - 0.002), me, [[d.r * 1.16, 0], [d.r * 1.13, 0.012], [d.r * 1.03, 0.006]], phone ? 14 : 30);
+    // round vents of turned metal, two at the doors and one for who sits beside
+    for (const x of [0.86, -0.86, -0.36]) { const c = at0(x, yd - 0.094, -0.004); B.lathe(C.polish, c, me, [[0.036, -0.02], [0.037, 0.016], [0.029, 0.019], [0.028, 0.006]], phone ? 12 : 24); B.disc(C.deep, add(c, me, 0.007), me, 0.029, 14); for (let i = 0; i < 4; i++) B.bar(C.polish, add(c, [-0.026 + 0.006 * Math.abs(i - 1.5), -0.018 + i * 0.012, -0.012]), add(c, [0.026 - 0.006 * Math.abs(i - 1.5), -0.018 + i * 0.012, -0.012]), 0.0025, 0.007, me); }
     /* the spine: a blade of polished metal out of the dash, in one bend to the tunnel, up again between the seats.
        On it five small dials one under the other, and the lever */
     const R = [[fz + 0.06, yd + 0.018], [fz - 0.045, yd + 0.006], [fz - 0.090, yd - 0.075], [fz - 0.125, yd - 0.190], [fz - 0.230, yd - 0.290], [fz - 0.42, yd - 0.340], [fz - 0.62, yd - 0.350], [fz - 0.80, yd - 0.300], [fz - 0.90, yd - 0.150]], curve = A.line(R, phone ? 14 : 34), nrm = (i) => { const a = curve[Math.max(0, i - 1)], b = curve[Math.min(curve.length - 1, i + 1)], d = unit([0, b[1] - a[1], b[0] - a[0]]); return [0, -d[2], d[1]]; };
@@ -167,13 +160,6 @@
     { const T = [], S0 = []; for (let i = 0; i <= N; i++) { const t = i / N; if (t < 0.40) continue; const w = half(t) + 0.004; T.push([at(t, -w, -0.004), at(t, -w - 0.030, -0.018), at(t, -w - 0.034, -0.12)]); S0.push([at(t, w, -0.004), at(t, w + 0.030, -0.018), at(t, w + 0.034, -0.12)]); } B.skin(C.cognac, T, () => [-1, 0.6, 0]); B.skin(C.cognac, S0, () => [1, 0.6, 0]); }
     const slot = [0.215, 0.268, 0.321, 0.374]; for (const t of slot) { const c = at(t, 0, 0.001), n = nrm(Math.round(t * N)); B.lathe(C.polish, c, n, [[0.0245, -0.004], [0.025, 0.007], [0.0205, 0.009]], phone ? 10 : 22); B.disc(C.dial, add(c, n, 0.0045), n, 0.0205, phone ? 10 : 22); const u = unit(sub(at(t - 0.02, 0, 0), at(t + 0.02, 0, 0))); if (!phone) for (let i = 0; i < 9; i++) { const a = -2.2 + i * 0.55, d = add([Math.sin(a), 0, 0], u, Math.cos(a)); B.ribbon(C.ivory, add(add(c, n, 0.0055), d, 0.0145), add(add(c, n, 0.0055), d, 0.0185), 0.0014, n); } { const a = -1.2 + slot.indexOf(t) * 0.7, d = add([Math.sin(a), 0, 0], u, Math.cos(a)); B.ribbon(C.needle, add(add(c, n, 0.0062), d, -0.004), add(add(c, n, 0.0062), d, 0.0160), 0.0018, n); } }
     { const o = at(0.56, 0, 0), n = nrm(Math.round(0.56 * N)); B.lathe(C.polish, o, n, [[0.030, 0], [0.028, 0.008], [0.012, 0.012], [0.009, 0.050], [0.0155, 0.062], [0.0185, 0.078], [0.0150, 0.093], [0, 0.098]], phone ? 10 : 22); const p = at(0.66, 0, 0.001); B.lathe(C.polish, p, nrm(Math.round(0.66 * N)), [[0.022, 0], [0.022, 0.008], [0.017, 0.010]], 16); B.disc(C.enamel, add(p, nrm(Math.round(0.66 * N)), 0.008), nrm(Math.round(0.66 * N)), 0.0172, 16, 0.002); }
-    // the chairs: diamonds in the middle of each, a stitched edge, a thread of metal round the shoulders
-    for (const q of I.seatLayout.seats) {
-      const T = 0.2, a = (y, d, u) => V(q.x + u, q.cushionY + y * Math.cos(T) + d * Math.sin(T), q.z - 0.22 - y * Math.sin(T) + d * Math.cos(T)), nb = [0, Math.sin(T), Math.cos(T)], c = 0.052, nu = 5, nv = phone ? 4 : 8;
-      A.quilt(B, C.cognac, C.thread, (u, v) => a(0.105 + v * c, 0.070 + 0.010 * Math.pow((u - nu / 2) / (nu / 2), 2), (u - nu / 2) * c), nb, nu, nv, 0.011); A.quilt(B, C.cognac, C.thread, (u, v) => V(q.x + (u - nu / 2) * c, q.cushionY + 0.026 + 0.008 * Math.pow((u - nu / 2) / (nu / 2), 2), q.z - 0.125 + v * c), up, nu, 6, 0.011);
-      const s = q.side || Math.sign(q.x), dx = s * (hw + 0.012), nd = [-s, 0, 0]; if (!phone) A.quilt(B, C.cognac, C.thread, (u, v) => V(dx, I.beltY - 0.265 + v * 0.052, q.z - 0.02 + u * 0.052), nd, 9, 2, 0.008);
-    }
-    void W;
   }
 
   /* ---- SIXTEEN CYLINDERS IN A W: two narrow blocks at ninety degrees, a trunk of polished metal over each,
@@ -206,7 +192,7 @@
 
   let set = null, slim = null;
   function mats(trim, glass) {
-    if (!set) set = { deep: K.matte(0x040506), rib: K.matte(0x1d2024), dark: K.matte(0x0c0e11), carbon: K.lacquer(0x101216), second: K.lacquer(0x0b111b), bright: K.metal(0xd2d6da), mirror: K.metal(0x9fb0bf), polish: K.metal(0xd6d8d9), steel: K.metal(0x8f9499), heat: K.metal(0xa37b4c), enamel: K.lacquer(0x16356f), cognac: K.dye(0x5f2c10), brown: K.dye(0x4b2712), thread: K.dye(0xb8966a), dial: K.dye(0x101114), ivory: K.dye(0xe8e2d2), needle: K.dye(0xd2401c), lens: K.lens(), glint: K.glint() };
+    if (!set) set = { deep: K.matte(0x040506), rib: K.matte(0x1d2024), dark: K.matte(0x0c0e11), carbon: K.lacquer(0x101216), second: K.lacquer(0x0b111b), bright: K.metal(0xd2d6da), mirror: K.metal(0x9fb0bf), polish: K.metal(0xd6d8d9), steel: K.metal(0x8f9499), heat: K.metal(0xa37b4c), enamel: K.lacquer(0x16356f), cognac: K.dye(0x935126), dial: K.dye(0x101114), ivory: K.dye(0xe8e2d2), needle: K.dye(0xd2401c), lens: K.lens(), glint: K.glint() };
     if (!phone) return set; if (!slim) slim = Object.assign({}, set, { lens: null, glint: null }); if (trim) slim.deep = slim.rib = slim.dark = trim; void glass; return slim;
   }
   let room = null;
@@ -215,7 +201,10 @@
     wheel: WHEEL, motor: MOTOR, pit: function (I) { const B = new Bench(), g = new THREE.Group(); cockpit(B, I, inside()); B.hang(g); return g; },
     well: "couronne_well", voice: "w16", plateY: 0.535, caliper: 0x0f3a70, spokes: 2,
     engine: { kind: "mid16w", fit: function (m, z) { m.scale.setScalar(Math.min(1, 0.52 / z.h, 0.98 / z.w)); m.position.set(0, 0.405, -1.385); } },
-    cabin: { tone: { struct: [0.52, 0.42, 0.34], door: [1.46, 0.80, 0.36], frame: [0.4, 0.4, 0.42], dash: [0.50, 0.30, 0.20], carpet: [0.36, 0.26, 0.20], belt: [1.30, 0.72, 0.34], head: [1.10, 0.74, 0.46], leather: [0.78, 0.42, 0.20], trim: [1.9, 1.9, 1.88], chrome: [2, 2, 2] }, seat: [1.52, 0.82, 0.36], insert: [1.52, 0.82, 0.36], seam: [2.0, 1.72, 1.32], badge: { tone: [0.3, 0.55, 1.3], sides: 8 }, low: true },
+    // cognac sewn in diamonds, brown over it, everything that is metal polished
+    cabin: { chair: "shell", fill: "quilt", hide: [0xa05a2a, "hide"], insert: [0xa9612e, "hide"], back: [0x4b2a16, "hide"], thread: [0xe6c79c, "thread"], pipe: [0xc9ccce, "metal"], top: [0x4a2a17, "hide"], low: [0x935126, "hide"], band: [0xc6c9cb, "metal"],
+      gauge: "quiet", lip: [0xd6d8d9, "metal"], vent: "none", mid: "bare", con: "bridge", conTop: 0.145, gate: true, wheel: "sport", rim: [0x4a2a17, "hide"], rimTop: [0xc6c9cb, "metal"], door: [0x99552a, "hide"], doorTop: [0x4a2a17, "hide"], doorMid: [0xa9612e, "quilt"],
+      carpet: [0x3a2417, "cloth"], head: [0x7d4a28, "hide"], belt: [0x7d4522, "cloth"], metal: [0xd0d3d5, "metal"], badge: { sides: 8, tone: [0x16356f, "gloss"] } },
     // it comes out of the deck from ninety and meets the brakes standing up; what it does is seen, so it moves slowly
     sway: function (pit, car, dt) {
       const F = car._hero, w = F && (F.wing === undefined || F.wingOf !== F.root ? (F.wingOf = F.root, F.wing = F.root.getObjectByName("couronne_blade") || null) : F.wing); if (!w) return;
@@ -230,7 +219,7 @@
     dress: function (root, S, loft, M) {
       const C = mats(M.trim, M.glass), B = new Bench(), sec = loft.section, poly = LINE.map(([z, t]) => { const q = A.skinAt(S, sec, 1).at(z, t); return [q[2], q[1]]; }).reverse().concat([[1.02, 0.96], [3, 0.96], [3, -0.2], [0.99, -0.2]]), far = A.outside(poly);
       A.twoTone(root, (x, y, z) => (z > 1.0 ? -1 : far(z, y)), C.second);
-      nose(B, S, sec, M, C); for (const s of [1, -1]) { lamp(B, S, sec, M, C, s); side(B, S, sec, M, C, s); } spine(B, S, sec, M, C); deck(B, S, sec, M, C); tail(B, S, sec, M, C); seams(B, S, sec, M, C); A.bulkhead(B, S, sec, C.dark); A.wipers(B, S, sec, C.dark); B.hang(root); root.add(blade(S, sec, C));
+      nose(B, S, sec, M, C); for (const s of [1, -1]) { lamp(B, S, sec, M, C, s); side(B, S, sec, M, C, s); } spine(B, S, sec, M, C); deck(B, S, sec, M, C); tail(B, S, sec, M, C); seams(B, S, sec, M, C); A.wipers(B, S, sec, C.dark); B.hang(root); root.add(blade(S, sec, C));
       const W = new Bench(), g = new THREE.Group(); g.name = "couronne_well"; g.userData.engineBay = true; well(W, S, sec, C); W.hang(g); root.add(g);
     },
   };

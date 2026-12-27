@@ -61,7 +61,8 @@ function makeCtx(deviceClass) {
     colliders: [], platforms: [], losBlockers: [],
     game: { mode: "city", state: "playing" },
     mat: cmat, cmat, hash01: (x, z, s) => ((Math.sin(x * 12.9 + z * 78.2 + (s || 0)) * 43758.5) % 1 + 1) % 1,
-    onUpdate() {}, onAlways() {}, addLandmass() {},
+    onUpdate() {}, onAlways() {}, addLandmass() {}, atStart() {},
+    steps: (gen) => { const all = function () { const it = gen.apply(this, arguments); let q; do q = it.next(); while (!q.done); return q.value; }; all.steps = gen; return all; },
     renderer: { capabilities: { getMaxAnisotropy: () => 4 }, properties: new WeakMap() },
     terrainFogScale() {},
   };

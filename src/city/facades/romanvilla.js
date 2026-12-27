@@ -55,12 +55,14 @@
           S.box(-w2 - 0.06, w2 + 0.06, -0.25, 0.12, 0, pd + 0.06, "flags", 0xc6b896, "bk"); H.plat(-w2, w2, 0, pd + 0.06, 0.12); H.steps(-w2 - 0.2, w2 + 0.2, pd + 0.05, -0.18, 0.12, "slab", stone, {});
           S.box(-w2 - 0.03, w2 + 0.03, FH - 0.14, y0, 0, pd + 0.03, "flags", 0xc6b896, "bk"); S.poly([[-w2, FH - 0.16, 0], [w2, FH - 0.16, 0], [w2, FH - 0.16, pd], [-w2, FH - 0.16, pd]], "plain", sh(stone, 0.9)); H.plat(-w2, w2, 0, pd, y0); S.sweep([[-w2, 0], [-w2, pd], [w2, pd], [w2, 0]], FH - 0.2, P.string(0.32, 0.14), "plain", stone, { open: true });
           const xs = [0, 1, 2, 3].map((i) => -w2 + 0.52 + (cw - 1.04) * i / 3); for (const x of xs) { S.box(x - 0.5, x + 0.5, y0, y0 + 0.92, pd - 0.98, pd - 0.02, "plain", stone, "b"); S.sweep([[x - 0.5, pd - 0.98], [x - 0.5, pd - 0.02], [x + 0.5, pd - 0.02], [x + 0.5, pd - 0.98]], y0 + 0.86, P.cap(0.12, 0.05), "plain", stone, { open: true }); S.column(x, pd - 0.5, y0 + 0.92, ph - y0 - 0.92, r, stone, { order: "corinthian" }); H.solid(x - 0.5, x + 0.5, y0, ph, pd - 0.98, pd); }
-          for (let i = 0; i < 3; i++) S.balustrade([[xs[i] + 0.5, pd - 0.5], [xs[i + 1] - 0.5, pd - 0.5]], y0, 0.92, stone, { pier: 0.02, bay: 9 }); H.solid(-w2, w2, y0, y0 + 0.92, pd - 0.6, pd - 0.4);
+          for (let i = 0; i < 3; i++) S.balustrade([[xs[i] + 0.5, pd - 0.5], [xs[i + 1] - 0.5, pd - 0.5]], y0, 0.92, stone, { pier: 0.02, bay: 9 }); for (const s of [-1, 1]) S.balustrade(s < 0 ? [[-w2 + 0.52, SK], [-w2 + 0.52, pd - 0.98]] : [[w2 - 0.52, pd - 0.98], [w2 - 0.52, SK]], y0, 0.92, stone, { pier: 0.02, bay: 9 }); H.fence([[-w2 + 0.52, 0], [-w2 + 0.52, pd - 0.5], [w2 - 0.52, pd - 0.5], [w2 - 0.52, 0]], y0, y0 + 0.92, 0.2);
           const eh = 0.72, E = [[-w2, 0], [-w2, pd], [w2, pd], [w2, 0]]; S.box(-w2, w2, ph, ph + eh * 0.86, 0, pd, "plain", stone, "kt"); S.sweep(E, ph + eh * 0.3, P.string(0.07, 0.04), "plain", stone, { open: true }); S.sweep(E, ph + eh * 0.86, P.cornice(0.34, 0.42), "plain", stone, { open: true }); S.eaves(E, false, ph + eh * 0.86 + 0.14, 0.05, { dentils: stone, soffit: stone, fasciaH: 0.02 });
-          const ty = ph + eh * 0.86 + 0.34, hw = w2 + 0.42, rs = hw * 0.44, R = 0.5, oy = ty + rs * 0.38; S.panel([[-hw + 0.15, ty], [hw - 0.15, ty], [0, ty + rs - 0.08]], pd - 0.02, "stucco", body); S.rake([[-hw, ty], [0, ty + rs], [hw, ty]], pd - 0.05, [[0, 0], [0, 0.1], [0.07, 0.34], [0.16, 0.38], [0.24, 0.47], [0.28, 0.47], [0.28, 0]], "plain", stone);
+          const ty = ph + eh * 0.86 + 0.34, hw = w2 + 0.42, rs = hw * 0.44, R = 0.5, oy = ty + rs * 0.38; S.panel([[-hw, ty - 0.01], [hw, ty - 0.01], [0, ty + rs + 0.03]], pd - 0.02, "stucco", body); S.rake([[-hw, ty], [0, ty + rs], [hw, ty]], pd - 0.05, [[0, 0], [0, 0.1], [0.07, 0.34], [0.16, 0.38], [0.24, 0.47], [0.28, 0.47], [0.28, 0]], "plain", stone);
           S.sash(-R, R, oy - R, oy + R, pd + 0.02, { arch: R, nx: 2, ny: 2, sill: false, frame: 0xe6dfce, room: false, deep: 0.02 }); S.rake(EK.arc(0, oy, R, Math.PI, -Math.PI, 18).slice(0, -1), pd - 0.02, P.archi(0.16, 0.12), "plain", stone, { closed: true });
-          for (const s of [-1, 1]) { const v = [[s * hw, ty + 0.26, pd + 0.1], [0, ty + rs + 0.27, pd + 0.1], [0, ty + rs + 0.27, -5.5], [s * hw, ty + 0.26, -5.5]]; S.poly(s < 0 ? v.reverse() : v, "tile", tile); } S.cap([0, ty + rs + 0.27, -5.5], [0, ty + rs + 0.27, pd + 0.1], 0.13, tile, "tile");
-          const ry = H.hip(plate + 0.35, [[-0.43, 0.04], [D * 0.5, D * 0.5 * 0.42]], "tile", tile, Object.assign({ eave: false }, tiles));
+          const rp = (D * 0.21 - 0.04) / (D / 2 + 0.43), cy = (y) => SK + 0.43 - (y - plate - 0.31) / rp;      // (back to where the great roof is as high)
+          for (const s of [-1, 1]) { const v = [[s * hw, ty + 0.26, pd + 0.1], [0, ty + rs + 0.27, pd + 0.1], [0, ty + rs + 0.27, cy(ty + rs + 0.27)], [s * hw, ty + 0.26, cy(ty + 0.26)]]; S.poly(s < 0 ? v : v.reverse(), "tile", tile); S.box(s < 0 ? -hw : hw - 0.4, s < 0 ? -hw + 0.4 : hw, ty - 0.02, ty + 0.25, cy(ty + 0.26), pd - 0.02, "plain", stone, "tb"); } S.cap([0, ty + rs + 0.27, cy(ty + rs + 0.27)], [0, ty + rs + 0.27, pd + 0.1], 0.13, tile, "tile");
+          S.sweep([[-W / 2 - SK, SK], [W / 2 + SK, SK], [W / 2 + SK, -D - SK], [-W / 2 - SK, -D - SK]], plate + 0.27, [[0.33, 0], [0.44, 0], [0.48, 0.09], [0.44, 0.09], [0.42, 0.04], [0.33, 0.04]], "plain", 0x7d6a55, { closed: true });      // (the gutter on the cornice; the tiles run into it)
+          const ry = H.hip(plate + 0.27, [[-0.43, 0.04], [D * 0.5, D * 0.5 * 0.42]], "tile", tile, Object.assign({ eave: false }, tiles));
           for (const x of [-hw + 0.2, 0, hw - 0.2]) { const yb = x ? ty + 0.3 : ty + rs + 0.3; statue(S, x, pd - 0.25, yb, 1.5, stone); }
           for (const s of [-1, 1]) { S.chimney(s * W * 0.3, -D * 0.62, plate + 1, ry + 0.7, 1.1, 0.75, "stucco", body, { cap: stone, pots: 2 }); }
           H.lamp(0, 2.75, pd * 0.4, 0.09);
@@ -70,8 +72,8 @@
       }
 
       // ---- the Tuscan villa
-      const side = spec.towerSide || (ctx.hash(0x7a05) < 0.5 ? -1 : 1), tower = grand && spec.tower !== false, tw = 4.6, tp = 1.5, ta = side * (W / 2 - tw / 2 + 0.35), ld = grand ? 2.9 : 0, lw = grand ? Math.min(W - (tower ? 2 * tw - 0.4 : 4), 9.6) : 0;
-      H.set({ low: !grand, reach: { f: Math.max(grand ? ld + 0.9 : 1.2, eave), r: Math.max(eave, 0.9), l: Math.max(eave, 0.9), b: eave }, rise: 3 });
+      const side = spec.towerSide || (ctx.hash(0x7a05) < 0.5 ? -1 : 1), tower = grand && spec.tower !== false, tw = 4.6, tp = 1.5, ta = side * (W / 2 - tw / 2 + 0.35), log = grand && spec.loggia !== false, ld = log ? 2.9 : 0, lw = log ? Math.min(W - (tower ? 2 * tw - 0.4 : 4), 9.6) : 0;
+      H.set({ low: !grand, reach: { f: Math.max(log ? ld + 0.9 : 1.2, eave), r: eave + 0.26, l: eave + 0.26, b: eave + 0.22 }, rise: 3 });
       const inT = (a) => tower && Math.abs(a - ta) < tw / 2 + 0.7;
       for (let k = 0; k < st; k++) {
         const m = k === 0 ? { arch: 0.5 } : k === st - 1 && st > 2 ? { arch: 0.5 } : null, q = { w: k ? 1.05 : 1.15, sill: k ? 0.72 : 0.5, head: Math.min(FH - 0.45, k ? 2.55 : 2.72), margin: 1.35, m: m };
@@ -91,16 +93,16 @@
           S.poly([[a0, y1 - 0.02, c0], [a1, y1 - 0.02, c0], [a1, y1 - 0.02, tp], [a0, y1 - 0.02, tp]], "boards", 0x8a6a4a); S.hip(a0, a1, c0, tp, y1 + 0.12, [[-0.75, 0], [tw / 2, (tw / 2 + 0.75) * 0.46]], "tile", tile, Object.assign({ brackets: 0x7a5a3e, pair: false, bracketStep: 0.72, bracketH: 0.24 }, tiles)); S.finial((a0 + a1) / 2, (tp + c0) / 2, y1 + 0.1 + (tw / 2 + 0.75) * 0.46, 0.8, stone);
           H.mass(a0, a1, plate, y1 + 1, c0, tp); H.lamp((a0 + a1) / 2, y1 - 0.4, (tp + c0) / 2, 0.1);
         }
-        if (grand) {
+        if (log) {
           // the loggia, its terrace over it
           const a = tower ? -side * 0 : 0, y1 = FH - 0.05, L0 = a - lw / 2, L1 = a + lw / 2, n = lw > 8 ? 5 : 3;
           H.arcade(L0, L1, 0.12, y1, ld - 0.42, ld, n, { pier: 0.42, spring: 2.02, rise: 0.72, lay: "stucco", col: body, cap: stone, columns: 0.17 });
           for (const s of [-1, 1]) S.turn(s < 0 ? L0 : L1, (ld - 0.42) / 2, s < 0 ? Math.PI / 2 : -Math.PI / 2, function () { const h = (ld - 0.42) / 2; H.arcade(-h, h, 0.12, y1, -0.42, 0, 1, { pier: 0.5, spring: 2.02, rise: 0.72, lay: "stucco", col: body, cap: stone }); });
           S.box(L0 - 0.05, L1 + 0.05, -0.25, 0.12, 0, ld + 0.05, "flags", 0xc0a985, "bk"); H.plat(L0, L1, 0, ld + 0.05, 0.12); H.steps(-1.9, 1.9, ld + 0.05, -0.05, 0.12, "slab", stone, {});
           S.box(L0, L1, y1, y1 + 0.16, 0, ld, "flags", 0xb98a66, "bk"); S.poly([[L0, y1 - 0.02, 0], [L1, y1 - 0.02, 0], [L1, y1 - 0.02, ld], [L0, y1 - 0.02, ld]], "boards", 0x8a6a4a); H.plat(L0, L1, 0, ld, y1 + 0.16); S.sweep([[L0, 0], [L0, ld], [L1, ld], [L1, 0]], y1 - 0.12, P.cornice(0.3, 0.2), "plain", stone, { open: true });
-          S.balustrade([[L0 + 0.12, 0], [L0 + 0.12, ld - 0.12], [L1 - 0.12, ld - 0.12], [L1 - 0.12, 0]], y1 + 0.18, 0.88, stone, { ends: false, bay: lw / n, urns: true, urnH: 0.55 }); H.solid(L0, L1, y1 + 0.16, y1 + 1.0, ld - 0.25, ld);
+          S.balustrade([[L0 + 0.12, 0], [L0 + 0.12, ld - 0.12], [L1 - 0.12, ld - 0.12], [L1 - 0.12, 0]], y1 + 0.18, 0.88, stone, { ends: false, bay: lw / n, urns: true, urnH: 0.55 }); H.fence([[L0 + 0.12, 0], [L0 + 0.12, ld - 0.12], [L1 - 0.12, ld - 0.12], [L1 - 0.12, 0]], y1 + 0.16, y1 + 1.06, 0.24);
           H.lamp(0, 2.5, ld * 0.5, 0.09);
-        } else { H.steps(-1.2, 1.2, SK, -0.05, 0.12, "slab", stone, {}); H.on("f", function () { S.railing([[-1.25, SK], [-1.25, SK + 0.75], [1.25, SK + 0.75], [1.25, SK]], FH + 0.08, 0.95, 0x24262a); S.box(-1.35, 1.35, FH - 0.08, FH + 0.08, 0, SK + 0.85, "plain", stone, "k"); for (const x of [-1.05, 1.05]) S.console(x, FH - 0.08, 0.07, 0.36, 0.66, stone); }); }
+        } else { H.steps(-1.2, 1.2, SK, -0.05, 0.12, "slab", stone, {}); if (st > 1) H.on("f", function () { S.railing([[-1.25, SK], [-1.25, SK + 0.75], [1.25, SK + 0.75], [1.25, SK]], FH + 0.08, 0.95, 0x24262a); S.box(-1.35, 1.35, FH - 0.08, FH + 0.08, 0, SK + 0.85, "plain", stone, "k"); for (const x of [-1.05, 1.05]) S.console(x, FH - 0.08, 0.07, 0.36, 0.66, stone); }); }
         for (const s of grand ? [-1, 1] : [1]) S.chimney(s * W * 0.22, -D * 0.6, plate + 0.5, ry + 0.75, 0.95, 0.62, "stucco", body, { cap: stone, pots: 0, band: false }), S.hip(s * W * 0.22 - 0.52, s * W * 0.22 + 0.52, -D * 0.6 - 0.36, -D * 0.6 + 0.36, ry + 1.05, [[-0.14, 0], [0.36, 0.26]], "tile", tile, { eave: false }), S.box(s * W * 0.22 - 0.4, s * W * 0.22 + 0.4, ry + 0.7, ry + 1.06, -D * 0.6 - 0.26, -D * 0.6 + 0.26, "plain", 0x4a4036, "bt");
       });
       H.doorcase({ kind: "stone", col: stone, rise: 0.6, tymp: 0x4a3424, lamps: !grand });

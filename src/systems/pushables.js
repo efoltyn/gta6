@@ -374,6 +374,32 @@
       z0 = Math.min(z0, z - d / 2); z1 = Math.max(z1, z + d / 2);
       y1 = Math.max(y1, y + h / 2);
     };
+    // a round bar bent through points [[x, y, z], ...]: a hoop back, a tubular frame, a splayed leg. r: one radius, or one a point
+    box.tube = function (P, r, hex, seg) {
+      const n = seg || 6, b0 = pos.length / 3, m = P.length, V = function (i) { return new THREE.Vector3(P[i][0], P[i][1], P[i][2]); };
+      C.setHex(hex >>> 0); let side = null;
+      for (let k = 0; k < m; k++) {
+        const c = V(k), t = V(Math.min(m - 1, k + 1)).sub(V(Math.max(0, k - 1))).normalize(), rr = r.length ? r[k] : r;
+        side = side || new THREE.Vector3(Math.abs(t.x) > 0.8 ? 0 : 1, 0, Math.abs(t.x) > 0.8 ? 1 : 0); side.addScaledVector(t, -side.dot(t)).normalize();
+        const up = t.clone().cross(side);
+        for (let i = 0; i < n; i++) {
+          const a = i / n * 2 * Math.PI, nx = side.x * Math.cos(a) + up.x * Math.sin(a), ny = side.y * Math.cos(a) + up.y * Math.sin(a), nz = side.z * Math.cos(a) + up.z * Math.sin(a);
+          const x = c.x + nx * rr, y = c.y + ny * rr, z = c.z + nz * rr;
+          pos.push(x, y, z); nor.push(nx, ny, nz); col.push(C.r, C.g, C.b);
+          x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); y1 = Math.max(y1, y);
+        }
+      }
+      for (let k = 0; k + 1 < m; k++) for (let i = 0; i < n; i++) { const a = b0 + k * n + i, b = b0 + k * n + (i + 1) % n; idx.push(a, b, b + n, a, b + n, a + n); }
+    };
+    // a finished mesh (a fixture kit's piece), its own colours and place kept
+    box.mesh = function (m) {
+      m.updateMatrix(); const g = m.geometry, a = g.attributes, b0 = pos.length / 3, v = new THREE.Vector3(), n3 = new THREE.Matrix3().getNormalMatrix(m.matrix), c = m.material.color || C.setHex(0xffffff);
+      for (let i = 0; i < a.position.count; i++) {
+        v.fromBufferAttribute(a.position, i).applyMatrix4(m.matrix); pos.push(v.x, v.y, v.z); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); z0 = Math.min(z0, v.z); z1 = Math.max(z1, v.z); y1 = Math.max(y1, v.y);
+        v.fromBufferAttribute(a.normal, i).applyMatrix3(n3).normalize(); nor.push(v.x, v.y, v.z); if (a.color) col.push(a.color.getX(i) * c.r, a.color.getY(i) * c.g, a.color.getZ(i) * c.b); else col.push(c.r, c.g, c.b);
+      }
+      if (g.index) for (let i = 0; i < g.index.count; i++) idx.push(b0 + g.index.getX(i)); else for (let i = 0; i < a.position.count; i++) idx.push(b0 + i);
+    };
     try { build(box); } catch (e) { if (window.console) console.warn("[pushables] piece " + key + " build failed", e); }
     if (!pos.length) { GEO.set(key, null); return null; }
     if (bent) { const p = [0, 0, 0]; for (let i = 0; i < pos.length; i += 3) { p[0] = pos[i]; p[1] = pos[i + 1]; p[2] = pos[i + 2]; bent(p); pos[i] = p[0]; pos[i + 1] = p[1]; pos[i + 2] = p[2]; } }

@@ -1288,7 +1288,8 @@
     if (!trunk) return;
     // the stem, down to where it broke: the wall of it stands up in splinters there
     const S = trunk.m.scale.x, h = (1.35 + Math.random() * 1.0), g = trunk.m.geometry.index ? trunk.m.geometry.toNonIndexed() : trunk.m.geometry.clone(), P = g.attributes.position, jag = (a) => h - 0.28 + 0.34 * Math.abs(Math.sin(a * 2.5 + b.x) * Math.cos(a * 4 + b.z)) + 0.1 * Math.sin(a * 7);
-    for (let i = 0; i < P.count; i++) if (P.getY(i) > h - 0.3) P.setY(i, Math.min(P.getY(i), jag(Math.atan2(P.getZ(i), P.getX(i)))));
+    for (let i = 0; i < P.count; i++) if (P.getY(i) > h - 0.3) { const r = Math.hypot(P.getX(i), P.getZ(i)); if (r > 0.12) { P.setX(i, P.getX(i) * 0.11 / r); P.setZ(i, P.getZ(i) * 0.11 / r); }      // (the limbs above the break go with the crown)
+      P.setY(i, Math.min(P.getY(i), jag(Math.atan2(P.getZ(i), P.getX(i))))); }
     g.computeVertexNormals(); g.computeBoundingSphere();
     const st = new THREE.Group(); st.name = "torn-tree"; st.position.set(b.x, y, b.z); const stem = new THREE.Mesh(g, wood); stem.rotation.y = trunk.m.rotation.y; stem.scale.setScalar(S); stem.castShadow = true; stem.receiveShadow = true; st.add(stem);
     const raw = CBZ.propBake(); for (let k = 0; k < 9; k++) { const a = k * 0.7 + Math.random(), r = 0.03 + Math.random() * 0.045, l = 0.12 + Math.random() * 0.2; raw.put(new THREE.ConeGeometry(0.02 + Math.random() * 0.022, l, 4), Math.random() < 0.6 ? 0xc9a878 : 0x9a7a52, Math.cos(a) * r, h - 0.2 + l / 2, Math.sin(a) * r, (Math.random() - 0.5) * 0.5, a, (Math.random() - 0.5) * 0.5, 1, 1, 1, { clean: true }); }
