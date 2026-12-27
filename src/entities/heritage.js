@@ -267,7 +267,7 @@
       skin: pick(d.skins, r()),
       hair: pick(d.hair, r()),
       hairStyle: (cut = (r() * 4294967296) | 0, null),
-      bald: r() < d.bald && man && !(age < 24),
+      bald: r() < d.bald && man && !(age != null && age < 24),
       beard: null, ink: "", tank: false,
     };
     // facial hair: one style at most, odds independent per style, first hit wins
@@ -286,7 +286,7 @@
     const gr = r(), gs = r(), grey = age == null ? (d.grey || 0) : age < 38 ? 0 : Math.min(0.9, (age - 36) / (fem ? 60 : 32));
     if (gr < grey) { look.hair = greyOf(look.hair, gs); if (age == null) look.years = gs < 0.4 ? 1 : 2; }
     if (beard === "full" && (gs * 7) % 1 < 0.55) beard = "boxed";      // (half of them keep it short)
-    if (man && !(age < 20)) look.beard = beard;
+    if (man && !(age != null && age < 20)) look.beard = beard;
     if (kid) look.ink = "";
     look.hairStyle = cutOf(id, cut, { fem: fem, age: age != null ? age : look.years ? 30 + 15 * look.years : null, yard: man });
     return look;
