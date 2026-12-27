@@ -181,6 +181,7 @@
       if (car.hand.t > 0) { car.hand.t -= dt; if (car.hand.t <= 0) car.hand.kind = ""; }
 
       if (car.out) return park(d, car, dt, v, fr, headErr, A);
+      if (d.state === "parked") { d.state = "race"; car.stopped = false; m.outT = m.waved = 0; m.pit = { t: 0, go: 1 }; }      // they have put her right: out he goes
       // ---- a spin: race_ai's way out of it, but he knows who to thank
       if (d.state === "race") {
         const gone = Math.abs(headErr) > 1.25 || v < -1 || (v > 12 && headErr > .52 && car.u < 0 && car.yawRate > .62);

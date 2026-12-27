@@ -284,7 +284,13 @@
       for (const e of entries) {
         const c = e.car;
         e.stillT = Math.abs(c.speed) < 0.6 && Math.abs(c.latSpeed) < 0.6 ? e.stillT + dt : Math.min(e.stillT, 14) * (Math.abs(c.speed) > 5 ? 0 : 1);
-        if (e.player && !e.driver || e.finishT || e.stillT < 14 || c.u < core.DIMS.INNER - 2.6) continue;
+        if (e.player && !e.driver || e.finishT || e.stillT < 14) continue;
+        if (c.out && c.u < PIT.wallU && c.u > PIT.u - PIT.w) {                // died on pit road: his crew pushes it into its own stall, out of everybody's way
+          const sd = core.ds(0, c.s), to = PIT.boxS(c.id % PIT.boxes) - sd, up = PIT.boxU - c.u;
+          if (sd > PIT.s0 - 14 && sd < PIT.s1 + 14 && Math.abs(to) + Math.abs(up) > 0.5) { const f = core.frame(c.s, _rf), a = clamp(to, -1.6, 1.6) * dt, b = clamp(up, -1, 1) * dt; c.pos.x += f.tx * a + f.nx * b; c.pos.z += f.tz * a + f.nz * b; }
+          continue;
+        }
+        if (c.u < core.DIMS.INNER - 2.6) continue;
         if (!c.out && e.stillT > 26) c.out = "crash";                      // his night is over: race_men.js parks him
         const f = core.frame(c.s, _rf), k = Math.min(2.2, (e.stillT - 14) * 0.6) * dt;
         c.pos.x -= f.nx * k; c.pos.z -= f.nz * k;

@@ -1003,7 +1003,7 @@
     const M = car.motor; if (!M) return;                                   // the gauges a real one has to watch
     const f1 = Math.round(M.water * 1.8 + 32), hot = M.water > 124, warm = M.water > 114, blink = hot && ((Date.now() / 160) | 0) % 2 === 0, laps = car.fuelLaps ? car.fuelLaps() : 9;
     if (car.wheels) for (let i = 0; i < 4; i++) {                                                         // the four of them: how much is left, and how hot
-      const w = car.wheels[i], x = i & 1 ? 171 : 74, y = i < 2 ? 66 : 94, dT = (w.temp || 80) - (i & 1 ? 94 : 70), h = 22 * clamp(1 - (w.wear || 0), 0.06, 1);
+      const w = car.wheels[i], x = i & 1 ? 161 : 74, y = i < 2 ? 66 : 94, dT = (w.temp || 80) - (i & 1 ? 94 : 70), h = 22 * clamp(1 - (w.wear || 0), 0.06, 1);
       ctx.fillStyle = "#24272b"; ctx.fillRect(x, y, 11, 22);
       ctx.fillStyle = w.flat ? (((Date.now() / 160) | 0) % 2 ? "#ff2a1a" : "#24272b") : dT < -24 ? "#4aa3ff" : dT < 16 ? "#27d34a" : dT < 30 ? "#ffb21a" : "#ff2a1a"; ctx.fillRect(x, w.flat ? y : y + 22 - h, 11, w.flat ? 22 : h);
     }

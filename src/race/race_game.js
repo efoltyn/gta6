@@ -306,7 +306,7 @@
     const c = me.car, order = SES.standings();
     for (const e of entries) {
       const a = AT[e.i] || (AT[e.i] = {});
-      a.x = e.car.pos.x; a.z = e.car.pos.z; a.heading = Math.PI / 2 - e.car.yaw; a.place = e.place;
+      a.x = e.car.pos.x; a.z = e.car.pos.z; a.heading = Math.PI / 2 - e.car.yaw; a.place = e.place; a.out = !!e.car.out;
     }
     const gap = (e) => (e ? SES.interval(me, e) : null);
     HUD.update({ time: SES.raceT, lap: c.lap + 1, place: me.place, last: c.lastLap, best: c.bestLap, racers: AT,
@@ -352,7 +352,7 @@
   function results() {
     S.phase = "results";
     S.board = SES.board();
-    HUD.finish({ place: me.place, time: me.finishT, rows: rows(), hold: 0 });
+    HUD.finish({ place: me.place, time: me.finishT || "OUT", rows: rows(), hold: 0 });
     $("board").classList.add("show");
     document.body.classList.remove("racing");
   }
