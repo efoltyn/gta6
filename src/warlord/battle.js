@@ -95,15 +95,7 @@
                    so it has to be revertible on its own.
      ?battle=1     debug: drop straight into a test battle at boot
      ?gunplay=0    no player gunplay at all (watch the AI war)
-     ?deaths=old   warlord/deaths.js's revert: a man dies exactly the way this
-                   file used to kill him — deathPose on frame zero, a coin-flip
-                   direction, a one-axis plank at 2.4/s, no blood, no hit-stop
-                   and no rim. THE A/B for the death sequence. The old code is
-                   in deaths.js, not here, so the game has one death path.
      ?blood=0      do not fetch the studio "blood" pack (systems/gore.js)
-     ?rim=old      no rim marks at all. The kill feed is DELETED, not hidden,
-                   so this is a bare revert of the picture — it is what the
-                   A/B needs to prove the rim is the thing carrying the news.
 ============================================================ */
 (function () {
   "use strict";
@@ -297,7 +289,6 @@
   let deadSolving = 0;
   let fxBudget = 0;
   let injectDt = 0;                 // the probe's clock — see __warlordBattle
-  let _shot = null;                 // the man the death studio last executed
   const SIDES = {};
   const V = function () { return new THREE.Vector3(); };
   let _v = null, _v2 = null, _muz = null;
@@ -3268,8 +3259,7 @@ const cmd = { x: 0, z: 0, dist: 62, yaw: 0.9, pitch: 0.32, auto: true };
      page's NEED list is games/warlord.html's and battle.js cannot edit it, and
      a campaign that never reaches a fight should not pay for the fight's
      files. deaths.js owns the whole death path (the beats, the tier budget,
-     the blood, the hit-stop clock and the rim) — including the OLD one, under
-     ?deaths=old, so this file carries exactly one way for a man to die.
+     the blood, the hit-stop clock and the rim), so the game has exactly one way for a man to die.
 
      Every call site below is `const D = DTH(); if (D) …`. If the file never
      arrives the battle still runs: nobody falls over, which is a visible
@@ -3771,7 +3761,6 @@ const cmd = { x: 0, z: 0, dist: 62, yaw: 0.9, pitch: 0.32, auto: true };
        `.clear()` rather than `.length = 0` — the two waves that met here were
        resetting two different data structures. */
     _claim.clear(); deadSolving = 0;
-    _shot = null;                     // the death studio's last execution
     units = [];
     /* ?squads=old — the formation/relevance layer off. Read once, here, rather
        than per frame: a query flag that is re-parsed inside the hot loop is a
@@ -4672,7 +4661,7 @@ const cmd = { x: 0, z: 0, dist: 62, yaw: 0.9, pitch: 0.32, auto: true };
     // the sections go with the men, and so does the height field — both hold
     // references to a battlefield that no longer exists
     units = []; fld = null; fldSrc = null;
-    deadSolving = 0; _shot = null; YOU = null; youRig = null; MAP = null; band = null; report = null;
+    deadSolving = 0; YOU = null; youRig = null; MAP = null; band = null; report = null;
     if (W.deaths) W.deaths.disarm();   // the rim comes down, the hit-stop clock resets
     CBZ.groundAt = null;
   }
@@ -4982,100 +4971,6 @@ const cmd = { x: 0, z: 0, dist: 62, yaw: 0.9, pitch: 0.32, auto: true };
           rig: !!CBZ.makeCharacter, guns: !!(CBZ.weaponAppearance && CBZ.weaponAppearance.ak47),
           ragdoll: !!CBZ.cityRagdoll, gunPhysics: !!CBZ.weaponPhysics,
         },
-      };
-    },
-    /* ---- THE DEATH STUDIO, for tools/visual-presets/warlord-death.mjs -----
-       A death is the one event in this game that a storyboard cannot stage by
-       waiting for it. It lasts under a second, it happens to a man the tool
-       has no name for, and on the frame it happens the lens is looking
-       somewhere else. So execute() names a man by WHERE HE IS STANDING, seats
-       the camera on him, and pulls the trigger, in one call — which is what
-       makes an A/B controlled: both builds kill the same man at the same
-       simulated second from the same seat, and every pixel of difference
-       after that is the flag.
-
-       He is killed with `by: YOU`, which is true (the tool is standing in for
-       the trigger) and which is also the tier-2 case in deaths.js — the death
-       that is ABOUT you. That is deliberate: the budget's top tier is the one
-       worth photographing, and the volley subject photographs the rest.
-
-       DRIVE-ONLY. Nothing in the game calls this. */
-    execute: function (o) {
-      if (!live || over || !YOU) return null;
-      o = o || {};
-      const team = o.team || "them";
-      const fx = o.x != null ? o.x : YOU.pos.x, fz = o.z != null ? o.z : YOU.pos.z;
-      let best = null, bd = 1e9;
-      for (let i = 0; i < men.length; i++) {
-        const m = men[i];
-        if (m.dead || m.fled || m.isYou || m.team !== team) continue;
-        const d = Math.hypot(m.pos.x - fx, m.pos.z - fz);
-        if (d < bd) { bd = d; best = m; }
-      }
-      if (!best) return null;
-      /* THE SEAT IS 3/4 OFF THE SHOT LINE. A man falling straight away from
-         the lens is a man getting shorter — the whole subject of these
-         pictures is WHICH WAY he goes down, and a fall directly along the
-         view axis is the one angle that cannot show it. */
-      const sh = Math.atan2(best.pos.x - YOU.pos.x, best.pos.z - YOU.pos.z);
-      /* setCam, NOT `camMode = "cmd"`. THIS COST AN AFTERNOON AND IT IS THE
-         SAME TRAP look() sits in: this file's camMode and warlord/gunplay.js's
-         camMode are two variables, and gunplay re-places the lens from ITS one
-         at onAlways(51.5) EVERY FRAME. Writing only this file's leaves gunplay
-         still in first person, so the seat this call chose survived exactly
-         until the next advance() — and then the camera snapped back to the
-         warlord's eyes, 139 m away. MEASURED, and the symptom was not "the
-         camera moved": it was systems/gore.js drawing nothing, because its
-         70 m gate is measured from wherever the camera actually is. setCam
-         tells both. */
-      /* `cam: false` KILLS HIM WITHOUT MOVING THE LENS. Not every death is
-         photographed as a close-up: the screen-rim casualty mark that replaced
-         the kill feed is only legible in a WIDE frame, beside the men it is
-         reporting on, and pointing the camera at the man defeats the point of
-         a mark that tells you where he is. */
-      if (o.cam !== false) {
-        setCam("cmd");
-        cmd.init = 1; cmd.auto = false;
-        cmd.x = best.pos.x; cmd.z = best.pos.z;
-        cmd.dist = o.dist == null ? 9 : o.dist;
-        cmd.yaw = sh + (o.off == null ? 1.15 : o.off);
-        cmd.pitch = o.pitch == null ? 0.12 : o.pitch;
-        stepCamera(0.016);
-      }
-      _shot = { m: best, t0: simT,
-                sx: Math.sin(sh), sz: Math.cos(sh),         // the round's own heading
-                x: best.pos.x, y: best.pos.y, z: best.pos.z };
-      killMan(best, { by: YOU, headshot: !!o.head });
-      return { i: best.i, x: _shot.x, y: _shot.y, z: _shot.z,
-               range: Math.round(bd * 10) / 10, cam: { x: cmd.x, z: cmd.z, yaw: cmd.yaw, dist: cmd.dist } };
-    },
-    /* WHAT IS HAPPENING TO HIM RIGHT NOW, in numbers a picture can be checked
-       against. Everything here is read off the rig's actual world transform
-       rather than off the bookkeeping that produced it, so a fall that is
-       recorded but not DRAWN reads as zero. */
-    shotAudit: function () {
-      if (!_shot || !_shot.m || !_shot.m.group) return null;
-      const m = _shot.m, g = m.group;
-      /* HIS OWN UP AXIS, IN THE WORLD. A standing man's is (0,1,0); a man flat
-         on the sand has it horizontal. So the angle off vertical IS how far
-         over he is, in degrees, and the horizontal part of it is the compass
-         bearing his head travelled — which is the thing the old coin flip got
-         wrong. `alongShot` is the cosine between that bearing and the round's:
-         +1 is a man knocked down by the bullet that killed him, 0 is
-         sideways, -1 is a man who fell INTO the shot. */
-      _v.set(0, 1, 0).applyQuaternion(g.quaternion);
-      const hl = Math.hypot(_v.x, _v.z);
-      const along = hl < 0.02 ? 0 : (_v.x / hl) * _shot.sx + (_v.z / hl) * _shot.sz;
-      const f = m.fall || null;
-      return {
-        t: Math.round((simT - _shot.t0) * 1000) / 1000,
-        tiltDeg: Math.round(Math.acos(clamp(_v.y, -1, 1)) * 180 / Math.PI * 10) / 10,
-        alongShot: Math.round(along * 100) / 100,
-        /* POSED is the whole show-don't-tell claim in one bit: was he already
-           snapped into his final dead sprawl on the frame the round arrived?
-           The old path answered YES on frame zero, every time. */
-        posed: !!(f && f.posed), ragdoll: !!m.ragdoll, settled: !!(f && f.done),
-        y: Math.round(g.position.y * 1000) / 1000,
       };
     },
     // where the bodies are, so a camera can be pointed at the fight

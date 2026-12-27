@@ -128,9 +128,7 @@
    The eight toasts those three used to fire are gone from the game and kept
    behind ?shown=off — a thing that is shown does not also need to be narrated,
    and the A/B has to be able to measure the sentence it replaced rather than
-   measure a deletion. Same reason warlord/deaths.js keeps the old plank
-   behind ?deaths=old instead of leaving it behind in battle.js: one path in
-   the game, one switch between the two answers.
+   measure a deletion.
 ============================================================ */
 (function () {
   "use strict";
