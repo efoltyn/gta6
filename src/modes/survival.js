@@ -624,6 +624,7 @@
       flat(s.torso, c.torso); flat(s.collar, c.collar != null ? c.collar : c.torso);
       flat(s.arms, c.arms != null ? c.arms : c.torso); flat(s.armsLower, ch.skinTone);
       flat(s.legs, c.legs); flat(s.legsLower, c.legs); flat(s.pelvis, c.legs); flat(s.shoes, c.shoes);
+      if (CBZ.humanDressed) CBZ.humanDressed(ch);
     }
     // the convict's own kit comes off with the jumpsuit: the stripes, the role's cap
     if (s.stripes) for (let i = 0; i < s.stripes.length; i++) if (s.stripes[i]) s.stripes[i].visible = false;

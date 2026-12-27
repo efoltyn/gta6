@@ -406,8 +406,9 @@
      Normals are the loft SURFACE's own (central differences on the whole
      segment), so two pieces cut from one arm meet with one shading, and the
      muscles shade at more than the mesh's own resolution. */
-  function limbCanon(kind, variant, lod, aq, cut, side) {
-    const key = "C|" + kind + "|" + variant + "|" + lod + "|" + aq + (cut ? "|" + cut.join(",") : "") + (side ? "|" + side : "");
+  // skin: bare skin or cloth, for the light on it (world/materials.js); a grown limb's shape says the same, a child's need not
+  function limbCanon(kind, variant, lod, aq, cut, side, skin) {
+    const key = "C|" + kind + "|" + variant + "|" + lod + "|" + aq + (cut ? "|" + cut.join(",") : "") + (side ? "|" + side : "") + (skin ? "|skin" : "");
     let g = LIMB_GEO[key];
     if (g) return g;
     const sh = limbShape(kind, variant);
@@ -505,31 +506,36 @@
       // the surface record. The loft's own frame is a unit one, so the crease
       // comes off the muscles' relief (a groove is where it dips), not off the
       // squashed mesh; t is how far down the segment, al the angle round it
-      const cloth = !/^bare/.test(variant), sd = side, D = new Uint8Array(nv * 4), by = (v) => Math.round(255 * (v < 0 ? 0 : v > 1 ? 1 : v));
+      const cloth = !skin, sd = side, fur = skin && /^bareM/.test(variant), D = new Uint8Array(nv * 4), by = (v) => Math.round(255 * (v < 0 ? 0 : v > 1 ? 1 : v));
       for (let i = 0; i < nv; i++) {
         const p = ps[(i / RV) | 0], t = p < 0 ? 0 : p > 1 ? 1 : p, al = Math.atan2(P[i * 3], P[i * 3 + 2]), back = Math.cos(al), side = Math.abs(Math.sin(al));
         const m = lod >= 2 ? 0 : sh.mus(t, al, sd), avg = lod >= 2 ? 0 : (sh.mus(t, al - 0.5, sd) + sh.mus(t, al + 0.5, sd) + sh.mus(Math.max(0, t - 0.09), al, sd) + sh.mus(Math.min(1, t + 0.09), al, sd)) / 4;
-        let occ = Math.max(0, avg - m) * (cloth ? 5 : sh.grown ? 7 : 9), red = 0, fold = 0;
+        let occ = Math.max(0, avg - m) * (cloth ? 5 : sh.grown ? 7 : 9), red = 0, fold = 0, dry = 0, hair = 0;      // (dry: the lines over an elbow and a knee; hair: a man's forearms and shins)
         if (kind === "armUp") {
           if (!sh.grown) occ += 0.30 * gss(t - 0.22, 0.16) * side * (P[i * 3] !== 0 ? 0.5 : 0);           // toward the ribs
           else if (sd) occ += 0.16 * gss(t - 0.30, 0.17) * Math.max(0, -sd * Math.sin(al));
           occ = lerpN(occ, 0.05 * sm01(back), gss(t - 1, 0.10));
           red = cloth ? 0 : 0.16 * gss(t - 1, 0.10) * sm01(-back);
+          dry = 0.55 * gss(t - 0.985, 0.05) * sm01(-1.6 * back - 0.2);
           fold = cloth ? 0.40 * gss(t - 0.95, 0.20) + 0.35 * gss(t - 0.14, 0.14) + 0.03 : 0;
         } else if (kind === "armLo") {
           occ = lerpN(occ, 0.05 * sm01(back), gss(t, 0.12));
           red = cloth ? 0 : 0.16 * gss(t, 0.12) * sm01(-back) + 0.06 * sm01((t - 0.9) / 0.1);
+          dry = 0.55 * gss(t, 0.05) * sm01(-1.6 * back - 0.2) + 0.30 * gss(t - 0.985, 0.02); hair = 0.17 * sm01((t - 0.14) / 0.2) * sm01((0.96 - t) / 0.12) * (0.45 + 0.55 * sm01(0.5 - back));
           fold = cloth ? 0.42 * gss(t - 0.04, 0.20) + 0.40 * gss(t - 0.92, 0.09) + 0.03 : 0;
         } else if (kind === "legUp") {
           occ = lerpN(occ + (sh.grown ? 0 : 0.22) * gss(t - 0.06, 0.10), 0.07 * sm01(-back), gss(t - 1, 0.08));
           red = cloth ? 0 : 0.13 * gss(t - 1, 0.09) * sm01(back);
+          dry = 0.40 * gss(t - 0.96, 0.05) * sm01(1.6 * back - 0.4); hair = 0.09 * sm01((t - 0.45) / 0.3) * sm01((0.88 - t) / 0.1);
           fold = cloth ? (/horts/.test(variant) ? 0.15 : 0.26) * gss(t - 0.98, 0.17) + (sh.grown ? 0 : 0.22) * gss(t - 0.02, 0.10) + 0.03 : 0;
         } else {
           occ = lerpN(occ, 0.07 * sm01(-back), gss(t, 0.08));
           red = cloth ? 0 : 0.13 * gss(t, 0.09) * sm01(back) + 0.06 * sm01((t - 0.88) / 0.1);
+          dry = 0.40 * gss(t - 0.01, 0.05) * sm01(1.6 * back - 0.4); hair = 0.19 * sm01((t - 0.10) / 0.15) * sm01((0.93 - t) / 0.1);
           fold = cloth ? 0.26 * gss(t - 0.03, 0.17) + 0.60 * gss(t - 0.93, 0.13) + 0.03 : 0;
         }
         if (open && p > 1.4) occ = 0.7;
+        if (skin) { D.set(CBZ.skinRec(Math.min(0.7, occ), red - (fur ? hair : 0), sh.grown ? -dry : 0), i * 4); continue; }
         D[i * 4] = by(Math.min(0.7, occ)); D[i * 4 + 1] = by(red); D[i * 4 + 2] = by(fold); D[i * 4 + 3] = 128;
       }
       g.setAttribute("bodyFx", new THREE.BufferAttribute(D, 4, true));
@@ -639,11 +645,12 @@
     let shp = spec.shape ? (lod >= 2 ? spec.shape.replace(/\+\d/, "") : spec.shape) : spec.variant;
     if (paint) shp = shp.replace(paint.short ? /^shorts/ : /^(shorts|tee)/, "cloth");
     const side = lod < 2 && spec.side && /^bare/.test(shp) ? spec.side : 0;      // (cloth, and anything far, is the same on either side)
+    const skin = !paint && !!spec.skin;
     const key = "B|" + spec.kind + "|" + shp + "|" + lod + "|" + aq + "|" +
-      [spec.w, spec.d, spec.len, spec.y0, spec.boxH].map((x) => x.toFixed(4)).join(",") + "|" + (paint ? paint.key : "-") + (cut ? "|" + cut.join(",") : "") + (side ? "|" + side : "");
+      [spec.w, spec.d, spec.len, spec.y0, spec.boxH].map((x) => x.toFixed(4)).join(",") + "|" + (paint ? paint.key : "-") + (cut ? "|" + cut.join(",") : "") + (side ? "|" + side : "") + (skin ? "|skin" : "");
     let g = LIMB_GEO[key];
     if (g) return g;
-    const C = limbCanon(spec.kind, shp, lod, aq, cut, side);
+    const C = limbCanon(spec.kind, shp, lod, aq, cut, side, skin);
     const sx = spec.w / 2, sy = spec.len, sz = spec.d / 2, y0 = spec.y0;
     const cp = C.attributes.position.array, cn = C.attributes.normal.array, nv = cp.length / 3;
     const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3);
@@ -686,7 +693,7 @@
     g.userData.limb = { rows: C.userData.limbShape.rows, shape: C.userData.limbShape, sx, sy, sz, y0 };
     g.name = "limb~" + spec.kind + "~" + spec.variant + "~" + lod;
     g._shared = true;
-    if (lod >= 2) kin(g, spec.kind + (cut ? " cut" : "") + (paint ? "|" + paint.key : ""));
+    if (lod >= 2) kin(g, spec.kind + (cut ? " cut" : "") + (skin ? " skin" : "") + (paint ? "|" + paint.key : ""));
     return (LIMB_GEO[key] = g);
   }
   // Real half-extents of a limb geometry at mesh-local height y: {hx, hz, cz}
@@ -740,11 +747,12 @@
      its outer side lies (x). The boxes these replaced are still the spec
      (w x upperH, 0.9w x lowerH+0.06). */
   function limb(kind, w, upperH, lowerH, d, color, lowerColor, vUp, vLo, lowK, P, side) {
-    const grp = new THREE.Group(), arm = kind === "arm", lv = "+" + limbDef(P), sex = P.child ? "" : P.fem ? "F" : "M";
-    const cut = vUp === "cloth" && vLo === "bare";            // a short sleeve, a pair of shorts
-    const upName = sex ? (vUp === "bare" ? "bare" : cut ? (arm ? "tee" : "shorts") : "cloth") + sex + (arm || vUp === "bare" ? lv : "")
-      : arm || vUp === "bare" ? vUp + lv : cut ? "shorts" : undefined;
-    const upper = limbMesh({ kind: kind + "Up", variant: vUp, shape: upName, side: sex ? side : 0, w, d, len: upperH - LIMB_TUCK, y0: upperH / 2, boxH: upperH }, color);
+    const grp = new THREE.Group(), arm = kind === "arm", sex = P.child ? "" : P.fem ? "F" : "M", lv = "+" + limbDef(P);
+    const bu = vUp === "bare", bl = vLo === "bare", kid = { up: arm || bu ? vUp + lv : bl ? "shorts" : undefined, lo: vLo + (bl ? lv : "") };
+    const N = sex ? limbNames(arm, sex, lv, bu, bl) : kid;
+    const us = { kind: kind + "Up", variant: vUp, shape: N.up, skin: bu, side: sex ? side : 0, w, d, len: upperH - LIMB_TUCK, y0: upperH / 2, boxH: upperH };
+    if (sex) Object.assign(us, { sex, lv, cut: N.cut || undefined }); else if (arm) us.cut = [0, KID_SLEEVE_T, 1];
+    const upper = limbMesh(us, color);
     upper.position.y = -upperH / 2;
     grp.add(upper);
     grp.userData.main = upper;
@@ -756,55 +764,86 @@
 
     const lw = w * (lowK || 0.9), ld = d * (lowK || 0.9);     // (lowK: a slimmer shin, P.shinK)
     const fitK = sex ? 100 : Math.round(90 / (lowK || 0.9));  // (a child's tables are authored at 0.9)
-    const lower = limbMesh({ kind: kind + "Lo", variant: vLo, shape: vLo + sex + (vLo === "bare" ? lv : "") + (fitK !== 100 ? "@" + fitK : ""), side: sex ? side : 0, w: lw, d: ld, len: lowerH, y0: (lowerH - LIMB_OVERLAP) / 2, boxH: lowerH + LIMB_OVERLAP },
+    const lower = limbMesh({ kind: kind + "Lo", variant: vLo, shape: N.lo + (fitK !== 100 ? "@" + fitK : ""), skin: bl, side: sex ? side : 0, w: lw, d: ld, len: lowerH, y0: (lowerH - LIMB_OVERLAP) / 2, boxH: lowerH + LIMB_OVERLAP },
       lowerColor != null ? lowerColor : color);
     lower.position.y = (LIMB_OVERLAP - lowerH) / 2;
     low.add(lower);
     grp.userData.lower = lower;
-    if (arm) below(upper, lower, sex ? SLEEVE_T : KID_SLEEVE_T);
-    else if (sex && cut) below(upper, lower, SHORTS_T);
+    if (us.cut) below(upper, lower);
     return grp;
   }
-  /* THE SHORT SLEEVE ENDS MID-UPPER-ARM. A flat-coloured arm is one colour per
-     segment (the crowd instancer tints each pooled part by ONE instance
-     colour), so a tee used to end at the elbow: shirt upper arm, skin forearm.
-     Now a flat upper arm bakes only its top SLEEVE_T (the sleeve), and a bare
-     piece hangs below it in the same pivot wearing the FOREARM's material —
-     read live, so every writer that paints a forearm (skin for a tee, shirt
-     for a long sleeve) paints this too, with no new slot to keep in step. A
-     long sleeve is the same colour top to bottom; a tee shows skin from mid-
-     bicep. Painted (clothes.js atlas on the upper arm), the whole segment
-     bakes and this piece hides: the atlas draws its own hem. The piece pools
-     like any flat limb (canonical loft, instance colour). */
+  // the tables a grown limb's two segments are cut from, by which of them is bare; cut: a short sleeve, a pair of shorts
   const KID_SLEEVE_T = 0.45, SLEEVE_T = 0.50, SHORTS_T = 0.84;
-  function below(upper, lower, T) {
-    const us = upper.userData.limb;
-    us.cut = [0, T, 1];
-    upper.geometry = limbBake(us, us.lod, null);
-    // (skin under skin is ONE arm: the two pieces share the section they are
-    // cut at and its shading, so nothing marks where they meet)
-    const ps = Object.assign({}, us, { cut: us.variant === "bare" ? [T, 1, 1] : [T - 0.04, 1, 0.985] });
-    // below a short sleeve the arm is an ARM: the bare loft (the sleeve's own
-    // smooth section ran on down to the elbow in skin colour)
-    const ls = lower.userData.limb;
-    if (ls && ls.variant === "bare" && us.variant !== "bare") { ps.variant = "bare"; ps.shape = ls.shape; ps.cut = [T - (us.side ? 0.10 : 0.04), 1, 1]; }
-    const bare = new THREE.Mesh(limbBake(ps, 1, null), lower.material);
-    bare.name = "armBare";
+  function limbNames(arm, sex, lv, up, lo) {
+    const short = !up && lo;
+    return { up: (up ? "bare" : short ? (arm ? "tee" : "shorts") : "cloth") + sex + (arm || up ? lv : ""), lo: (lo ? "bare" : "cloth") + sex + (lo ? lv : ""), cut: short ? [0, arm ? SLEEVE_T : SHORTS_T, 1] : null };
+  }
+  /* A SHORT SLEEVE ENDS MID-UPPER-ARM, SHORTS OVER THE KNEE. A flat-coloured limb is one
+     colour per segment (the crowd instancer tints each pooled part by ONE instance
+     colour), so the upper segment bakes only what is covered (spec.cut) and a bare
+     piece hangs below it in the same pivot wearing the LOWER segment's material, read
+     live. Painted (clothes.js atlas), the whole segment bakes and the piece hides: the
+     atlas draws its own hem. The piece pools like any flat limb. */
+  function below(upper, lower) {
+    const us = upper.userData.limb, ls = lower.userData.limb, T = us.cut[1], arm = us.kind === "armUp";
+    // (under a child's long sleeve it is the sleeve's other half; under a short one, the arm)
+    const ps = Object.assign({}, us, us.sex || (ls.variant === "bare" && us.variant !== "bare") ? { variant: "bare", shape: ls.shape, cut: [T - (us.sex ? 0.10 : 0.04), 1, 1] } : { cut: us.variant === "bare" ? [T, 1, 1] : [T - 0.04, 1, 0.985] });
+    ps.skin = ls.skin;
+    const bare = new THREE.Mesh(limbBake(ps, us.lod || 1, null), lower.material);
+    bare.name = arm ? "armBare" : "legBare";
     bare.position.copy(upper.position);
     bare.castShadow = bare.receiveShadow = true;
-    bare.userData.limbPiece = true;                   // (overlap-audit: this IS the upper arm; no back-ref — Object3D.copy JSON-clones userData)
-    let shown = true, gLod = 1, g = bare.geometry;
+    bare.userData.limbPiece = true;                   // (overlap-audit: this IS the upper limb; no back-ref: Object3D.copy JSON-clones userData)
+    let shown = true, gLod = us.lod || 1, g = bare.geometry;
     Object.defineProperty(bare, "material", { get() { return lower.material; }, set() {}, configurable: true });
-    Object.defineProperty(bare, "geometry", {                  // follows the upper arm's LOD (setLimbLod)
-      get() { if (us.lod !== gLod) { gLod = us.lod; g = limbBake(ps, gLod, null); } return g; }, set() {}, configurable: true,
+    Object.defineProperty(bare, "geometry", {                  // follows the upper segment's LOD (setLimbLod), and what the lower one is in
+      get() { if (us.lod !== gLod || ps.skin !== ls.skin) { gLod = us.lod; ps.skin = ls.skin; g = limbBake(ps, gLod, null); } return g; }, set() {}, configurable: true,
     });
     Object.defineProperty(bare, "visible", {
-      get() { return shown && upper.visible !== false && (!upper.userData.limbPaint || !!upper.userData.limbPaint.short) && !!(upper.geometry && upper.geometry.userData && upper.geometry.userData.limb); },
+      get() { return shown && !!us.cut && upper.visible !== false && (!upper.userData.limbPaint || !!upper.userData.limbPaint.short) && !!(upper.geometry && upper.geometry.userData && upper.geometry.userData.limb); },
       set(v) { shown = v !== false; }, configurable: true,
     });
     upper.parent.add(bare);
     upper.userData.bare = bare;
   }
+  // in the wearer's own skin colour (or his skin with ink on it), and not under a painter
+  const inSkin = (m, skin) => { const M = !m.userData.limbPaint && m.material; return !!(M && M.color && (M.userData && M.userData.cbzInkSkin != null || !M.map && M.color.getHex() === skin)); };
+  /* SOMEBODY HAS BEEN DRESSED. Whether a segment is bare or in cloth is read off the colours
+     it now has (as a chest's is, bareSpec): built in a tee and put in a suit, a man wore a
+     sleeve in the shape and the light of his bare forearm. A grown limb takes the shape
+     of what it is in; a child's keeps its own, only the light on it changes. */
+  function dressed(ch) {
+    const p = ch && ch.parts, s = ch && ch.skinSlots; if (!p || !s) return;
+    const skin = CBZ.tattoo && CBZ.tattoo.rigSkin ? CBZ.tattoo.rigSkin(ch) : ch.skinTone;
+    if (skin == null) return;
+    for (const k of ["la", "ra", "ll", "rl"]) {
+      const grp = p[k], up = grp && grp.userData.main, lo = grp && grp.userData.lower, us = up && up.userData.limb, ls = lo && lo.userData.limb;
+      if (!us || !ls) continue;
+      const bu = inSkin(up, skin), bl = inSkin(lo, skin);
+      if (bu === !!us.skin && bl === !!ls.skin) continue;
+      const turned = us.sex && bl !== !!ls.skin;
+      us.skin = bu; ls.skin = bl;
+      if (us.sex) {
+        const N = limbNames(us.kind === "armUp", us.sex, us.lv, bu, bl);
+        us.variant = bu ? "bare" : "cloth"; us.shape = N.up; us.cut = N.cut || undefined;
+        ls.variant = bl ? "bare" : "cloth"; ls.shape = N.lo + (bl ? "" : ls.hem || "");
+        if (us.cut && !up.userData.bare) below(up, lo);
+      }
+      for (const m of [up, lo]) {
+        const flat = m.userData._cbzFlat, sp = m.userData.limb;
+        if (flat && flat.g && flat.g.userData && flat.g.userData.limb) flat.g = limbBake(sp, sp.lod, null);
+        if (m.geometry && m.geometry.userData && m.geometry.userData.limb) m.geometry = limbGeometry(m);
+      }
+      if (turned && us.kind === "legUp" && CBZ.footwear) CBZ.footwear.shin(grp);      // (a bare shin ends at the ankle, a trouser on the shoe)
+    }
+    for (const m of (s.torso || []).concat(s.collar || [])) {
+      const sp = m && m.userData.torsoPart;
+      if (!sp || sp.skin == null) continue;
+      sp.skin = skin;
+      if (!m.userData.limbPaint && m.geometry && m.geometry.userData && m.geometry.userData.torso) m.geometry = partGeometry(m);
+    }
+  }
+  CBZ.humanDressed = dressed;
   CBZ.humanLimbGeometry = partGeometry;      // limbs AND torso parts (TORSO block)
   CBZ.humanLimbHalfAt = limbHalfAt;
 
@@ -4935,13 +4974,18 @@
         else if (cloth) out[2] = Math.min(1, 0.75 * gss(k - 0.20, 0.12) * (0.35 + 0.65 * sm01(ax / S.W)) + 0.60 * gss(Math.hypot(ax - (S.AX - 0.7 * R), Y - (S.shoulderY - 1.0 * R)), 0.85 * R) + 0.02) * (S.bust > 0.5 ? 0.7 : 1);
       });
     }
+    if (!paint && (spec.skinny || (part === "collar" && spec.bare))) {
+      // (the fillet under the neck starts as the neck itself)
+      const D = g.attributes.bodyFx.array, C = part === "collar";
+      for (let i = 0; i < nUsed; i++) { const q = i * 4; D.set(CBZ.skinRec(C ? 0.35 * D[q] / 255 : Math.min(0.7, D[q] / 255), D[q + 1] / 255, 0), q); }
+    }
     g.computeBoundingBox(); g.computeBoundingSphere();
     g.parameters = { width: box.w, height: box.h, depth: box.d };   // the box this part replaced
     if (lining.length) g.setIndex(ixOf(idx));
     g.userData.torso = { part, box, origin: oy, face: Fc.slice(0, nUsed), u: Uq.slice(0, nUsed), v: Vq.slice(0, nUsed), rings: rings.length, nq };
     g.name = "torso~" + part + "~" + lod;
     g._shared = true;
-    if (lod >= 2) kin(g, part + (paint ? "|" + paint.key : ""), KIN_TOL * 1.2);
+    if (lod >= 2) kin(g, part + (!paint && (spec.skinny || spec.bare) ? " skin" : "") + (paint ? "|" + paint.key : ""), KIN_TOL * 1.2);
     if (TORSO_GEO[key]) return TORSO_GEO[key];                     // (somebody could not wait for it)
     return (TORSO_GEO[key] = g);
   }
