@@ -30,7 +30,7 @@
   function slab(k, out, holes, y, h, color, kind, ease) {
     const S = new THREE.Shape(out.map(function (p) { return new THREE.Vector2(p[0], p[1]); })), e = few() ? 0 : ease || 0;
     for (const q of holes || []) S.holes.push(new THREE.Path(q.map(function (p) { return new THREE.Vector2(p[0], p[1]); })));
-    const g = new THREE.ExtrudeGeometry(S, { depth: h - 2 * e, bevelEnabled: e > 0, bevelThickness: e, bevelSize: e, bevelOffset: -e, bevelSegments: 2, steps: 1 });
+    const g = new THREE.ExtrudeGeometry(S, { depth: h - 2 * e, bevelEnabled: e > 0, bevelThickness: e, bevelSize: e, bevelOffset: -e, bevelSegments: few() ? 1 : 2, steps: 1 });
     g.translate(0, 0, e); g.rotateX(PI / 2);
     k.push(g, color, kind || "solid", 0, y, 0);
   }
@@ -58,13 +58,13 @@
   const BALL = [0xe3b21c, 0x1f4fae, 0xc42a22, 0x55267f, 0xe0701a, 0x1c6e42, 0x7c1b1b, 0x101113];
   function ball(k, x, y, z, n, sg) {
     const r = 0.0286, w = 0xf5f1e4, c = BALL[(n - 1) % 8], S = THREE.SphereGeometry, a = n * 1.7, b = n * 2.3;
-    if (n < 9) k.push(new S(r, sg, Math.round(sg * 0.7)), n ? c : w, "gloss", x, y + r, z);
-    else for (const q of [[0, 1.0, w, 3], [1.0, PI - 2, c, 4], [PI - 1.0, 1.0, w, 3]]) k.push(new S(r, sg, q[3], 0, PI * 2, q[0], q[1]), q[2], "gloss", x, y + r, z, a, 0, b);
-    if (n) for (const e of [0, PI]) k.push(new S(r * 1.03, 8, 2, 0, PI * 2, 0, 0.42), w, "gloss", x, y + r, z, a + PI / 2 + e, 0, b);
+    if (n < 9) k.push(new S(r, sg, sg >> 1, 0, PI * 2, 0, 2.3), n ? c : w, "gloss", x, y + r, z);      // (nobody sees what it stands on)
+    else for (const q of [[0, 1.0, w], [1.0, PI - 2, c], [PI - 1.0, 1.0, w]]) k.push(new S(r, sg, sg > 9 ? 2 : 1, 0, PI * 2, q[0], q[1]), q[2], "gloss", x, y + r, z, a, 0, b);
+    if (n && sg > 9) for (const e of [0, PI]) k.push(new S(r * 1.03, 7, 1, 0, PI * 2, 0, 0.42), w, "gloss", x, y + r, z, a + PI / 2 + e, 0, b);
   }
   function cue(k, x0, y0, z0, x1, y1, z1, wood) {        // butt to tip
     const d = new THREE.Vector3(x1 - x0, y1 - y0, z1 - z0), L = d.length(), e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().multiplyScalar(1 / L)));
-    const part = function (a, b, ra, rb, c) { const g = new THREE.CylinderGeometry(rb, ra, (b - a) * L, 8); g.translate(0, (a + b) / 2 * L, 0); k.push(g, c, "gloss", x0, y0, z0, e.x, e.y, e.z); };
+    const part = function (a, b, ra, rb, c) { const g = new THREE.CylinderGeometry(rb, ra, (b - a) * L, few() ? 5 : 7, 1, a > 0 && b < 1); g.translate(0, (a + b) / 2 * L, 0); k.push(g, c, "gloss", x0, y0, z0, e.x, e.y, e.z); };
     part(0, 0.02, 0.0135, 0.0145, 0x0d0d0e); part(0.02, 0.2, 0.0145, 0.0135, wood || 0x4a2416); part(0.2, 0.21, 0.0136, 0.0134, 0xe9e4d2); part(0.21, 0.42, 0.0132, 0.0118, 0x17181a); part(0.42, 0.43, 0.0122, 0.012, 0xc9ced2);
     part(0.43, 0.985, 0.0114, 0.0066, 0xd9b67c); part(0.985, 0.995, 0.0066, 0.0065, 0xf2efe4); part(0.995, 1, 0.0063, 0.0058, 0x2f6fae);
   }
@@ -72,11 +72,12 @@
     o = o || {};
     const L = o.len || 2.54, W = o.wide || 1.4, CL = o.cloth == null ? 0x1f6b4a : o.cloth, WD = o.wood == null ? 0x4a2a1a : o.wood;
     return !!stand(box, ["pooltable", L, W, CL, WD].join("|"), function (k) {
-      const m = few(), sg = m ? 12 : 24, n = m ? 5 : 11, hx = L / 2 - 0.16, hz = W / 2 - 0.16, BED = 0.79, TOP = 0.842, BR = 0xb99a56, DK = 0x070708;
+      const m = few(), sg = m ? 6 : 12, n = m ? 3 : 6, hx = L / 2 - 0.16, hz = W / 2 - 0.16, BED = 0.79, TOP = 0.842, BR = 0xb99a56, DK = 0x070708;
       // six turned legs on brass feet, a cabinet that draws in under the rails, its moulding
       for (const a of L > 2.6 ? [-1, 0, 1] : [-1, 1]) for (const c of [-1, 1]) {
         const lx = a * (L / 2 - 0.27), lz = c * (W / 2 - 0.25);
-        k.lathe(lx, 0, lz, [[0.034, 0], [0.036, 0.03], [0.045, 0.034], [0.05, 0.06], [0.036, 0.085], [0.05, 0.13], [0.074, 0.26], [0.08, 0.36], [0.07, 0.43], [0.052, 0.455], [0.075, 0.47], [0.075, 0.5], [0.09, 0.51], [0.09, 0.56]], WD, "gloss", sg); k.cyl(lx, 0.012, lz, 0.037, 0.04, 0.024, BR, "metal", 0, 0, 0, sg);
+        k.lathe(lx, 0.024, lz, m ? [[0.045, 0], [0.036, 0.06], [0.078, 0.31], [0.054, 0.43], [0.086, 0.5]] : [[0.046, 0], [0.05, 0.036], [0.036, 0.061], [0.05, 0.106], [0.078, 0.29], [0.07, 0.406], [0.052, 0.431], [0.078, 0.456], [0.09, 0.5]], WD, "gloss", sg);
+        k.lathe(lx, 0, lz, [[0.04, 0], [0.037, 0.026]], BR, "metal", sg);
       }
       const side = [[-(W / 2 - 0.15), 0.52], [W / 2 - 0.15, 0.52], [W / 2 - 0.05, 0.75], [-(W / 2 - 0.05), 0.75]]; k.prof(side, -(L / 2 - 0.07), L / 2 - 0.07, WD, "gloss", m ? 0 : 0.004);
       k.box(0, 0.745, 0, L - 0.06, 0.022, W - 0.06, 0x2c1810, "gloss"); k.box(0, 0.525, 0, L - 0.12, 0.018, W - 0.28, 0x2c1810, "gloss");
@@ -84,22 +85,25 @@
       // slate and cloth, the rails cut to the pockets, the cushions between them
       k.box(0, BED - 0.018, 0, L - 0.2, 0.036, W - 0.2, CL);
       const wood = pocketed(hx + 0.05, hz + 0.05, 0.064, 0.058, n);
-      slab(k, roundRect(L / 2, W / 2, 0.09, m ? 4 : 9), [wood.slice().reverse()], TOP, 0.082, WD, "gloss", 0.007);
+      slab(k, roundRect(L / 2, W / 2, 0.09, m ? 2 : 6), [wood.slice().reverse()], TOP, 0.082, WD, "gloss", 0.007);
       const nose = function (x0, z0, x1, z1, nx, nz) {      // a cushion's plan: long against the wood, mitred to the pockets
         const tx = Math.sign(x1 - x0), tz = Math.sign(z1 - z0), q = [[x0, z0], [x1, z1], [x1 - tx * 0.045 + nx * 0.052, z1 - tz * 0.045 + nz * 0.052], [x0 + tx * 0.045 + nx * 0.052, z0 + tz * 0.045 + nz * 0.052]];
-        slab(k, q, null, TOP - 0.004, 0.022, CL, "solid", 0.004); const f = function (p) { return [p[0] - nx * 0.014, p[1] - nz * 0.014]; }; slab(k, [q[0], q[1], f(q[2]), f(q[3])], null, TOP - 0.02, 0.034, CL);
+        slab(k, q, null, TOP - 0.004, m ? 0.048 : 0.022, CL, "solid"); if (m) return; const f = function (p) { return [p[0] - nx * 0.014, p[1] - nz * 0.014]; }; slab(k, [q[0], q[1], f(q[2]), f(q[3])], null, TOP - 0.02, 0.034, CL);
       };
       const cx = hx + 0.052, cz = hz + 0.052;
       for (const s of [-1, 1]) { nose(-hx + 0.03, s * cz, -0.06, s * cz, 0, -s); nose(0.06, s * cz, hx - 0.03, s * cz, 0, -s); nose(s * cx, -hz + 0.03, s * cx, hz - 0.03, -s, 0); }
       const P = []; for (const c of [-1, 1]) { for (const a of [-1, 1]) P.push([a * (hx + 0.062), c * (hz + 0.062), 0.0625, 0]); P.push([0, c * (hz + 0.074), 0.0565, 1]); }
       for (const p of P) {
-        k.cyl(p[0], BED + 0.0015, p[1], p[2], p[2], 0.004, DK, "solid", 0, 0, 0, sg); k.torus(p[0], TOP - 0.03, p[1], p[2] - 0.002, 0.006, 0x24140d, "gloss", PI / 2, 0, 0, null, m ? 10 : 18);
-        const out = Math.atan2(p[1], p[0]) , arc = p[3] ? PI * 0.95 : PI * 1.35, g = new THREE.TorusGeometry(p[2] + 0.004, 0.006, 6, m ? 8 : 18, arc); g.rotateZ(-arc / 2); g.rotateX(PI / 2);
+        // the hole, its leather, the brass casting round the wood
+        k.push(new THREE.CircleGeometry(p[2], sg).rotateX(-PI / 2), DK, "solid", p[0], BED + 0.0035, p[1]);
+        k.lathe(p[0], BED + 0.004, p[1], [[p[2], 0], [p[2] - 0.006, 0.02], [p[2] - 0.001, 0.034]].reverse(), 0x24140d, "gloss", sg);
+        const arc = p[3] ? PI * 0.95 : PI * 1.35, g = new THREE.TorusGeometry(p[2] + 0.004, 0.006, m ? 3 : 4, m ? 6 : 12, arc); g.rotateZ(-arc / 2); g.rotateX(PI / 2);
         k.push(g, BR, "metal", p[0], TOP - 0.001, p[1], 0, -(p[3] ? Math.sign(p[1]) * PI / 2 : Math.sign(p[1]) * (p[0] > 0 ? PI / 4 : PI * 0.75)), 0);
       }
+      const sight = function (a, b, along) { k.push(new THREE.CircleGeometry(0.0085, 4).rotateX(-PI / 2), 0xeee6cc, "gloss", a, TOP + 0.0012, b, 0, 0, 0, along ? 1 : 0.6, 1, along ? 0.6 : 1); };
       // the sights, a triangle's worth of balls on the foot spot, the cue ball, two cues, chalk
-      for (const c of [-1, 1]) { for (let i = -3; i <= 3; i++) if (i) k.cyl(i * hx / 4, TOP + 0.0008, c * (W / 2 - 0.055), 0.006, 0.006, 0.002, 0xeee6cc, "gloss", 0, 0, 0, 8); for (let i = -1; i <= 1; i++) k.cyl(c * (L / 2 - 0.055), TOP + 0.0008, i * hz / 2, 0.006, 0.006, 0.002, 0xeee6cc, "gloss", 0, 0, 0, 8); }
-      const ORD = [1, 9, 2, 10, 8, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15], bs = m ? 8 : 14; let i = 0;
+      for (const c of [-1, 1]) { for (let i = -3; i <= 3; i++) if (i) sight(i * hx / 4, c * (W / 2 - 0.055), 1); for (let i = -1; i <= 1; i++) sight(c * (L / 2 - 0.055), i * hz / 2, 0); }
+      const ORD = [1, 9, 2, 10, 8, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15], bs = m ? 7 : 11; let i = 0;
       for (let r = 0; r < 5; r++) for (let q = 0; q <= r; q++) ball(k, hx / 2 + r * 0.0497, BED, (q - r / 2) * 0.0574, ORD[i++], bs);
       ball(k, -hx / 2, BED, 0.06, 0, bs);
       cue(k, -L / 2 + 0.2, TOP + 0.014, -W / 2 + 0.09, L / 2 - 0.92, BED + 0.008, 0.12); k.box(L * 0.21, TOP + 0.011, W / 2 - 0.05, 0.022, 0.022, 0.022, 0x2f6fae); k.box(L * 0.21, TOP + 0.0225, W / 2 - 0.05, 0.017, 0.002, 0.017, 0x1f4f80);
