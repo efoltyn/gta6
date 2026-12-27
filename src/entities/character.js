@@ -860,7 +860,8 @@
     const co = s.collar && s.collar[0], ch0 = s.torso && s.torso[0], ts = ch0 && ch0.userData.torsoPart, bareNeck = !!(co && inSkin(co, skin));
     if (ts && !ts.S.kid) {
       recut(co, { bare: bareNeck });
-      recut(ch0, { crew: bareNeck && co.visible !== false, close: !!(p.la && inSkin(p.la.userData.main, skin) && !inSkin(ch0, skin)), crop: !!(s.torso[1] && inSkin(s.torso[1], skin) && !inSkin(ch0, skin)) });
+      const close = !!(p.la && inSkin(p.la.userData.main, skin) && !inSkin(ch0, skin)); if (s.torso[1]) recut(s.torso[1], { close: close && !inSkin(s.torso[1], skin) });
+      recut(ch0, { crew: bareNeck && co.visible !== false, close, crop: !!(s.torso[1] && inSkin(s.torso[1], skin) && !inSkin(ch0, skin)) });
     }
     for (const m of (s.torso || []).concat(s.collar || [])) {
       const sp = m && m.userData.torsoPart;
@@ -4258,6 +4259,7 @@
       bust, bustK: bk, belly: Math.max(0, fat), scap: ph.scap, spine: ph.spine, elder, Mf, Mb, seat, paunch, cmY: Y, navel: Y(fem ? 16.8 : 18.9), xiph: Y(fem ? 30 : 35), kx, slope, sheets: Object.create(null),
     };
     // how far the seat stands out of the hips' section at y; the hips' own surface: how far out at |x| = ax, how wide
+    S.hipRelief = (ax, y, side) => { const v = Math.min(y, pTop), q = S.pel(v), x = Math.min(ax, q.a); return hipZ(S, x, v, side) - section(q.a, side > 0 ? q.zf : q.zb, q.n, x); };
     S.gluteBack = (y) => Math.max(0, hipZ(S, seat[0], Math.min(y, pTop), -1) - S.pel(Math.min(y, pTop)).zb);
     S.hipZ = (ax, y, side) => hipZ(S, ax, y, side); S.hipA = (y) => hipA(S, y);
     // how high his shirt lies over the shoulder at (x, z)

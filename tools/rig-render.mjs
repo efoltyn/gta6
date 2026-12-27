@@ -103,7 +103,7 @@ export function dress(CBZ, ch, fit) {
   if (!rec) throw new Error("no outfit " + fit);
   CBZ.cityRecolorRig(ch, rec.colors, rec);
 }
-export function pose(ch, name, CBZ) { posed(ch, name, CBZ); if (CBZ && CBZ.humanFlesh) CBZ.humanFlesh(ch); }
+export function pose(ch, name, CBZ) { posed(ch, name, CBZ); if (CBZ && CBZ.humanFlesh) CBZ.humanFlesh(ch); if (CBZ && CBZ.skirtFollow) for (let i = 0; i < 40; i++) CBZ.skirtFollow(ch, 1 / 60); }
 function posed(ch, name, CBZ) {
   // the game's own standing, walking and running: idle | gait:<m/s>:<how long he has been at it, s>
   if (name === "idle" || /^gait:/.test(name)) { const [, v, t] = name.split(":"); for (let i = 0, n = Math.round((+t || 2) * 60); i < n; i++) CBZ.animChar(ch, +v || 0, 1 / 60); return; }

@@ -2870,37 +2870,27 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     return parts;
   };
 
-  // DRESS — an A-line dress: fitted bodice, FLARED hem painted onto the LEG row
-  // (the skirt sweeps out at the bottom). color via key/torso → many colors.
+  // DRESS: a fitted bodice, and a skirt that is a real one (`hem`). color via key/torso → many colors.
   PAINT.dress = function (P, c) {
     const body = (c && c.torso != null) ? c.torso : 0x8a2050, bc = hx(body);
-    const T = P.T, L = P.L, hi = tone(body, 0.036), lo = tone(body, -0.2);
+    const T = P.T, L = P.L, seam = tone(body, -0.09), lo = tone(body, -0.2);
     T.fill(bc);
-    // a scoop deep enough to show BELOW the collar band (which wears its tone
-    // round the neck), so the neckline reads instead of hiding under the band
-    T.poly("front", [[0.33, 0], [0.5, 0.24], [0.67, 0]], lo);
     // WAIST SEAM ON THE WAIST. It sat at 0.66 because that is where the
     // female rig's waist BOX began — a mesh split, not anatomy: on the shaped
     // body 0.66 is the lower ribcage, and the narrowest ring is ~0.79. The
     // seam goes all the way round, just above the tuck, and the pelvis below
     // it wears the top of the skirt (hips), so bodice meets skirt at the waist.
-    // (The old "skirt begins flaring" sweep at 0.86-1.0 was inside the pelvis.)
-    hemBand(T, lo, TORSO_ROW.waist, 0.03);
+    hemBand(T, seam, TORSO_ROW.waist, 0.012);
     // two princess seams from the bust down to the waist: a fitted bodice
-    T.poly("front", [[0.3, 0.3], [0.32, 0.3], [0.37, TORSO_ROW.waist], [0.35, TORSO_ROW.waist]], lo);
-    T.poly("front", [[0.7, 0.3], [0.68, 0.3], [0.63, TORSO_ROW.waist], [0.65, TORSO_ROW.waist]], lo);
+    T.poly("front", [[0.3, 0.3], [0.308, 0.3], [0.358, TORSO_ROW.waist], [0.35, TORSO_ROW.waist]], seam);
+    T.poly("front", [[0.7, 0.3], [0.692, 0.3], [0.642, TORSO_ROW.waist], [0.65, TORSO_ROW.waist]], seam);
     T.shade();
     // SLEEVELESS. The arm row was the dress colour to the wrist with a "cap
     // sleeve cuff" two-thirds down the upper arm, i.e. a long sleeve with a
     // stripe. The bare arm is the wearer's own skin, which the shared atlas
     // cannot know, so the arms stay flat in it (applyClothes, `sleeves`).
-    // the LEG row carries the A-line skirt: flared (wider light wedge low),
-    // hem sweep, so the legs read as a skirt, not trousers.
     L.fill(bc);
-    for (const col of ["front", "back", "side"]) {
-      L.poly(col, [[0.3, 0], [0.7, 0], [1, 1], [0, 1]], hi);       // flare outward to the hem
-      L.rect(col, 0, 0.92, 1, 0.06, lo);                          // hem band
-    }
+    for (const col of ["front", "back", "side"]) L.rect(col, 0, 0.955, 1, 0.008, seam);        // (the hem, stitched)
     L.shade();
     return { torso: 1, legs: 1, hips: 1, sleeves: "none", hem: { len: 0.9, flare: 1.64, folds: 9, surface: "dress" } };
   };
@@ -2939,7 +2929,6 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     const trim = tone(body, -0.22);
     T.fill(bc);
     if (ctx) patternRow(T, ctx, body, "gingham", accent);
-    T.poly("front", [[0.34, 0], [0.5, 0.22], [0.66, 0]], tone(body, -0.2)); // neckline, deep enough to clear the collar band
     // the tie sits ON THE WAIST (~0.77-0.79 on the shaped body), right above
     // the tuck where the skirt (the pelvis, `hips`) takes over. It was at
     // 0.66, the old waist BOX seam — which the shaped body puts on the ribs.
@@ -4449,71 +4438,66 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
      Hidden on any other garment; one-line revert: CBZ.CONFIG.CITY_SKIRT_MESH = false. */
   const cl01s = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
   const SKIRT_GEO = Object.create(null), SKIRT_MAT = Object.create(null);
-  function skirtGeometry(S, hem) {
-    const key = S.key + "|" + hem.len + "|" + hem.flare + "|" + (hem.folds | 0) + "|" + (hem.pleat ? 1 : 0) + (hem.under ? "|u" : "");      // (under: a jacket hangs over its top, so that stays low and close)
-    if (SKIRT_GEO[key]) return SKIRT_GEO[key];
-    const N = 40, rings = 15;
-    const pk = S.pk || 1;
-    const yTop = S.pTop + (hem.under ? -0.020 : 0.030) * pk, yHip = S.hipY + 0.05 * pk;
-    const yHem = S.hipY - hem.len * (S.hipY - 0.05);
+  // its rings, a child's: ys the heights (the last the turned-up hem), at(r, th, j): [x, z, how deep in a fold]; loose, down: by row, how free of the hips and how far down it is
+  function kidRings(S, hem) {
+    const N = 40, rings = 15, pk = S.pk || 1, yTop = S.pTop + (hem.under ? -0.020 : 0.030) * pk, yHip = S.hipY + 0.05 * pk, yHem = S.hipY - hem.len * (S.hipY - 0.05);
     // (a seat is as deep as it is: the outline of the hips alone left it standing out through the cloth)
     const seatAt = (y) => (S.gluteBack ? S.gluteBack(y) * 1.06 + 0.006 : 0), w0 = Object.assign({}, S.pel(yHip)); w0.zb = Math.max(w0.zb + seatAt(yHip), S.pel(S.hipY + 0.012 * pk).zb + seatAt(S.hipY + 0.012 * pk));
-    const pos = [], idx = [], uv = [];
-    const ys = [];
-    for (let i = 0; i <= rings; i++) {
-      const t = i / rings;
-      ys.push(i <= 3 ? [yTop, S.pTop - 0.036 * pk, (S.pTop - 0.036 * pk + yHip) / 2, yHip][i] : yHip + (yHem - yHip) * ((i - 3) / (rings - 3)));
-    }
-    ys.push(yHem + 0.012);                               // the turned-up hem, inside
-    for (let r = 0; r < ys.length; r++) {
-      const y = ys[r], inner = r === ys.length - 1;
-      let a, zf, zb, n, u;
+    const ys = []; for (let i = 0; i <= rings; i++) ys.push(i <= 3 ? [yTop, S.pTop - 0.036 * pk, (S.pTop - 0.036 * pk + yHip) / 2, yHip][i] : yHip + (yHem - yHip) * ((i - 3) / (rings - 3)));
+    ys.push(yHem + 0.012);
+    const at = (r, th, j) => {
+      const y = ys[r]; let a, zf, zb, n, u;
       if (y >= yHip) { const over = y > S.pTop, q = over ? S.at(y) : S.pel(y); a = q.a; zf = q.zf + (over ? 0.006 : 0); zb = lerpN2(q.zb + (over ? 0 : seatAt(y)), w0.zb, cl01s((yTop - y) / Math.max(0.01, yTop - yHip)) * 0.5); n = q.n || 2.6; u = 0; }
-      else {
-        u = (yHip - y) / Math.max(0.05, yHip - yHem);
-        const f = 1 + (hem.flare - 1) * Math.pow(u, 1.15);
-        a = w0.a * (1 + (f - 1) * 0.4 * u); zf = w0.zf * f; zb = w0.zb * (1 + (f - 1) * 0.9); n = 2.6 - 0.4 * u;
-      }
+      else { u = (yHip - y) / Math.max(0.05, yHip - yHem); const f = 1 + (hem.flare - 1) * Math.pow(u, 1.15); a = w0.a * (1 + (f - 1) * 0.4 * u); zf = w0.zf * f; zb = w0.zb * (1 + (f - 1) * 0.9); n = 2.6 - 0.4 * u; }
       // (its waist is on her: standing two fingers off all round, it was a hoop she stood in)
-      const off = (hem.under ? 0.004 + 0.018 * cl01s((yHip + 0.02 - y) / 0.05) : 0.009 + 0.013 * cl01s((S.pTop - 0.034 * pk - y) / (0.045 * pk))) + 0.006 * u;      // (and a belt goes round over it)
-      const k = inner ? 0.965 : 1;
-      for (let j = 0; j < N; j++) {
-        const th = j / N * Math.PI * 2, sn = Math.sin(th), cs = Math.cos(th);
-        const ex = 2 / n;
-        // (the seat is broad: its corners stand further out than a round's)
-        const bx = cs < 0 && y < S.pTop - 0.02 ? 1 + (hem.under && y > yHip - 0.02 ? 0 : 0.062) * Math.pow(Math.sin(2 * th), 2) * (1 - u) : 1;
-        let x = Math.sign(sn) * Math.pow(Math.abs(sn), ex) * (a + off) * bx;
-        let z = Math.sign(cs) * Math.pow(Math.abs(cs), ex) * ((cs > 0 ? zf : zb) + off) * bx;
-        // folds: soft waves (or knife pleats) that grow toward the hem
-        const fk = hem.folds || 10;
-        // A soft fold wanders from hip to hem and merges into its neighbours.
-        // Pressed pleats keep their crease straight.
-        const phase = th * fk + 0.55 * u * Math.sin(3 * th + 1.8 * u);
-        const wv = hem.pleat ? (Math.abs(((j * fk / N) % 1) - 0.5) * 2 - 0.5)
-          : 0.76 * Math.sin(phase) + 0.24 * Math.sin((fk - 3) * th - 1.4 * u);
-        const amp = (hem.pleat ? 0.095 : 0.078) * Math.pow(u, 1.15);
-        x *= (1 + amp * wv) * k; z *= (1 + amp * wv) * k;
-        pos.push(x, y, z);
-        // Wrap one full fabric panel on each side. Mirror at the side seams
-        // so a shared ring never interpolates across another atlas column.
-        const f = 0.5 + Math.asin(sn) / Math.PI;
-        const length = inner ? 0.96 : (yTop - y) / (yTop - yHem);
-        uv.push((ROWS.leg[2] + 2.5 + (COLS.front[1]-5)*f)/W,
-          1 - (ROWS.leg[0] + 2.5 + length * (ROWS.leg[1]-ROWS.leg[0]-5))/H);
-      }
+      const off = (hem.under ? 0.004 + 0.018 * cl01s((yHip + 0.02 - y) / 0.05) : 0.009 + 0.013 * cl01s((S.pTop - 0.034 * pk - y) / (0.045 * pk))) + 0.006 * u, sn = Math.sin(th), cs = Math.cos(th), ex = 2 / n;
+      const bx = cs < 0 && y < S.pTop - 0.02 ? 1 + (hem.under && y > yHip - 0.02 ? 0 : 0.062) * Math.pow(Math.sin(2 * th), 2) * (1 - u) : 1, fk = hem.folds || 10;
+      const wv = hem.pleat ? (Math.abs(((j * fk / N) % 1) - 0.5) * 2 - 0.5) : 0.76 * Math.sin(th * fk + 0.55 * u * Math.sin(3 * th + 1.8 * u)) + 0.24 * Math.sin((fk - 3) * th - 1.4 * u), k = 1 + (hem.pleat ? 0.095 : 0.078) * Math.pow(u, 1.15) * wv;
+      return [Math.sign(sn) * Math.pow(Math.abs(sn), ex) * (a + off) * bx * k, Math.sign(cs) * Math.pow(Math.abs(cs), ex) * ((cs > 0 ? zf : zb) + off) * bx * k, 0];
+    };
+    return { N, ys, at, loose: ys.map((y, r) => min(1, (r - 1 + 0.15) / 3)), down: ys.map((y, r) => (r - 1) / (ys.length - 1)) };
+  }
+  // a grown woman's. It lies on her from the waist and hangs from the widest she is; what the hem has more than the hips falls in folds, and they begin under the hip
+  function grownRings(S, hem) {
+    const N = 48, pk = S.pk || 1, one = hem.hex == null && !hem.under, yTop = S.pTop + (hem.under ? -0.020 : one ? 0.012 : 0.024) * pk, yA = S.pTop - 0.036 * pk, yHip = S.hipY + 0.05 * pk, yHem = S.hipY - hem.len * (S.hipY - 0.05), low = S.hipY - 0.10 * pk;
+    const ys = [0, 0.10, 0.24, 0.40, 0.57, 0.75, 1].map((t) => lerpN2(yTop, yHip - 0.02 * pk, t)); for (let i = 1; i <= 12; i++) ys.push(lerpN2(yHip - 0.02 * pk, yHem, i / 12)); ys.push(yHem + 0.012);
+    // (the widest she has been from the waist to here)
+    const K = 40, step = (yTop - low) / K, A = [], F = [], B = []; let a = 0, f = 0, b = 0;
+    for (let i = 0; i <= K; i++) { const y = yTop - i * step, over = y > S.pTop, q = over ? S.at(y) : S.pel(y); a = max(a, q.a); f = max(f, q.zf); b = max(b, q.zb + (over || !S.gluteBack ? 0 : S.gluteBack(y) * 1.06)); A.push(a); F.push(f); B.push(b); }
+    const of = (L, y) => { const t = max(0, min(K, (yTop - y) / step)), i = min(K - 1, t | 0); return lerpN2(L[i], L[i + 1], t - i); }, amp = hem.pleat ? 0.095 : 0.045 + 0.085 * min(1, max(0, hem.flare - 1) / 0.6), fk = hem.folds || 10;
+    const at = (r, th, j) => {
+      const y = ys[r], u = max(0, (yHip - y) / max(0.05, yHip - yHem)), g = 1 + (hem.flare - 1) * Math.pow(u, 1.15), sn = Math.sin(th), cs = Math.cos(th), hip = cl01s((yTop - y) / (0.11 * pk)), ex = 2 / (lerpN2((S.at(max(y, S.pTop)).n || 2.6), 2.6, hip) - 0.4 * u);
+      const off = (one ? 0.003 : hem.under ? 0.004 : 0.006) + 0.011 * hip + 0.006 * u, bx = cs < 0 ? 1 + 0.055 * hip * Math.pow(Math.sin(2 * th), 2) * (1 - u) : 1;
+      const wv = hem.pleat ? Math.abs(((j * fk / N) % 1) - 0.5) * 2 - 0.5 : (0.76 * Math.sin(th * fk + 0.55 * u * Math.sin(3 * th + 1.8 * u)) + 0.24 * Math.sin((fk - 3) * th - 1.4 * u)) * (0.85 + 0.30 * Math.sin(2 * th + 0.9)), v = amp * Math.pow(u, 0.95) * wv, k = 1 + v, sd = cs > 0 ? 1 : -1, ax = Math.pow(abs(sn), ex) * (of(A, y) * (1 + (g - 1) * 0.5 * u) + off) * bx * k;
+      // (at the waist it goes into the small of her back and over her belly)
+      return [Math.sign(sn) * ax, sd * (Math.pow(abs(cs), ex) * (cs > 0 ? of(F, y) * g + off : of(B, y) * (1 + (g - 1) * 0.9) + off) * bx * k + (hip < 1 && S.hipRelief ? S.hipRelief(ax, y, sd) * (1 - hip) * cl01s((1 - abs(sn)) / 0.10) : 0)), max(0, -v) * 3];
+    };
+    return { N, ys, at, loose: ys.map((y) => (y > yA ? 0.05 : y > yHip ? 0.05 + 0.667 * (yA - y) / (yA - yHip) : min(1, 0.717 + (yHip - y) * 3.1))), down: ys.map((y) => max(0, min(1, (yA - y) / (yA - yHem)))) };
+  }
+  function skirtGeometry(S, hem) {
+    const key = S.key + "|" + hem.len + "|" + hem.flare + "|" + (hem.folds | 0) + "|" + (hem.pleat ? 1 : 0) + (hem.under ? "|u" : "") + (S.kid ? "" : hem.hex == null ? "|g1" : "|g");      // (under: a jacket hangs over its top, so that stays low and close)
+    if (SKIRT_GEO[key]) return SKIRT_GEO[key];
+    const K = (S.kid ? kidRings : grownRings)(S, hem), N = K.N, ys = K.ys, inner = ys.length - 1, yTop = ys[0], yHem = ys[inner - 1], pos = [], idx = [], uv = [], fx = [];
+    for (let r = 0; r <= inner; r++) for (let j = 0; j < N; j++) {
+      const th = j / N * Math.PI * 2, q = K.at(r, th, j), k = r === inner ? 0.965 : 1; pos.push(q[0] * k, ys[r], q[1] * k); fx.push(Math.round(255 * (r === inner ? 0.5 : min(0.4, q[2]))), 0, 40, 128);
+      // Wrap one full fabric panel on each side. Mirror at the side seams
+      // so a shared ring never interpolates across another atlas column.
+      const f = 0.5 + Math.asin(Math.sin(th)) / Math.PI, length = r === inner ? 0.96 : (yTop - ys[r]) / (yTop - yHem);
+      uv.push((ROWS.leg[2] + 2.5 + (COLS.front[1]-5)*f)/W, 1 - (ROWS.leg[0] + 2.5 + length * (ROWS.leg[1]-ROWS.leg[0]-5))/H);
     }
-    for (let r = 0; r < ys.length - 1; r++) for (let j = 0; j < N; j++) {
+    for (let r = 0; r < inner; r++) for (let j = 0; j < N; j++) {
       const a0 = r * N + j, a1 = r * N + (j + 1) % N, b0 = a0 + N, b1 = a1 + N;
       idx.push(a0, b0, a1, a1, b0, b1);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    if (!S.kid) g.setAttribute("bodyFx", new THREE.BufferAttribute(new Uint8Array(fx), 4, true));
     g.setIndex(idx);
     g.computeVertexNormals();
     g.computeBoundingSphere();
     g._shared = true;
-    g.userData.skirt = { N, rows: ys.length, from: 1, inner: ys.length - 1 };        // (the first row is the waistband)
+    g.userData.skirt = { N, rows: ys.length, from: 1, inner, loose: K.loose, down: K.down };        // (the first row is the waistband)
     SKIRT_GEO[key] = g;
     return g;
   }
@@ -4548,7 +4532,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
       }
     }
     const g = new THREE.BufferGeometry();
-    g.setAttribute("uv",base.attributes.uv);
+    g.setAttribute("uv",base.attributes.uv); if (base.attributes.bodyFx) g.setAttribute("bodyFx", base.attributes.bodyFx);
     g.setAttribute("position", new THREE.BufferAttribute(p, 3)); g.setIndex(new THREE.BufferAttribute(base.index.array, 1)); g.computeVertexNormals(); g.computeBoundingSphere(); g._shared = true; g.userData.lapOf = base;
     return (L[k] = g);
   }
@@ -4586,13 +4570,13 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
       _sk.set(0, low.position.y, 0).applyQuaternion(_slq); o.kx = o.hx + _sk.x; o.ky = o.hy + _sk.y; o.kz = o.hz + _sk.z;
       o.flex = _sk.z / max(0.05, abs(low.position.y));
       _sk.set(0, foot ? foot.position.y : low.position.y, 0).applyQuaternion(_slq.multiply(low.quaternion)); o.ay = o.ky + _sk.y; o.bx = o.kx + _sk.x; o.by = o.ay; o.bz = o.kz + _sk.z;
-      { const l = sqrt(_sk.x * _sk.x + _sk.z * _sk.z), k = min(1, 0.7 * max(0.05, -_sk.y) / (l || 1)); o.ax = o.kx + _sk.x * k; o.az = o.kz + _sk.z * k; }      // (a heel kicked up behind leaves the hem hanging from the calf)
+      { const l = sqrt(_sk.x * _sk.x + _sk.z * _sk.z), k = min(1, 1.1 * max(0.05, -_sk.y) / (l || 1)); o.ax = o.kx + _sk.x * k; o.az = o.kz + _sk.z * k; }      // (a heel kicked up behind leaves the hem hanging from the calf)
     }
     let S = own;
     if (!S || S.base !== base) {
       const g = new THREE.BufferGeometry(), n = base.attributes.position.count;
       g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(base.attributes.position.array), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(base.attributes.normal.array), 3));
-      g.setAttribute("uv",base.attributes.uv);
+      g.setAttribute("uv",base.attributes.uv); if (base.attributes.bodyFx) g.setAttribute("bodyFx", base.attributes.bodyFx);
       g.setIndex(new THREE.BufferAttribute(base.index.array, 1)); g.boundingSphere = base.boundingSphere.clone(); g.boundingSphere.radius += 0.45;
       if (S) S.g.dispose();
       S = sm.userData.own = { g, base, out: new Float32Array(n), turn: ch.group ? ch.group.id % 3 : 0, dt: 0 };
@@ -4622,10 +4606,10 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
         else { t = max(0, min(1, (o.ky - y) / max(0.05, o.ky - o.ay))); x = o.kx + (o.ax - o.kx) * t; z = o.kz + (o.az - o.kz) * t; q = w * (0.82 - 0.22 * t); }
         if (i) { bx = x; bz = z; } else { ax = x; az = z; } if (q > rad) rad = q;
       }
-      const loose = min(1, (r - K.from + 0.15) / 3); rad += 0.036 * loose + (0.002 + 0.036 * min(0.45, max(0, -_sh[0].flex, -_sh[1].flex))) * (1 - loose); const soft = 0.0009 * loose;      // (snug on the hips)
+      const loose = K.loose[r]; rad += 0.036 * loose + (0.002 + 0.036 * min(0.45, max(0, -_sh[0].flex, -_sh[1].flex))) * (1 - loose); const soft = 0.0009 * loose;      // (snug on the hips)
       let ex = bx - ax, ez = bz - az; const len = sqrt(ex * ex + ez * ez) || 1e-6; ex /= len; ez /= len;
       const s0 = max(0, min(len, -(ax * ex + az * ez))), ox = ax + ex * s0, oz = az + ez * s0;        // (inside both the legs' round and the skirt's)
-      const drawn = 1 - min(0.22, max(0, len - 0.30) * 0.5) * (r - K.from) / (K.rows - K.from);
+      const drawn = 1 - min(0.22, max(0, len - 0.30) * 0.5) * K.down[r];
       for (let j = 0; j < N; j++) {
         const k = r * N + j, c = k * 3; let dx = p0[c] - ox, dz = p0[c + 2] - oz + trail * p0[c] / .32; const R0 = sqrt(dx * dx + dz * dz) || 1e-6; dx /= R0; dz /= R0;
         const ds = dx * ex + dz * ez, dq = abs(dz * ex - dx * ez);
