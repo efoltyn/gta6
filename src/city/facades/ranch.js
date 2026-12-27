@@ -51,12 +51,12 @@
       // the brick: a wainscot, the whole ground storey, or none (the boards run down to the foundation)
       const bq = H.hash(0x7a0a), FT = 0.26;
 
-      H.publish({ body: body, trim: trim, roof: roof, flat: false, ownGarage: true, mat: mat, wear: H.wear });
-
       // ---- THE PARTI: garage at one end, picture window beside the door ------
       const gS = H.sign(0x7a08);
       const garW = S >= 15 ? 4.9 : 2.75;
-      const garOn = !H.noDoor && !H.driveIn && !ctx.grid && S >= 11;
+      // on a planned lot the garage is a real one in the yard's wing (city/house_yard.js); this one is for a house with no lot
+      const garOn = !H.noDoor && !H.driveIn && !ctx.grid && S >= 11 && !H.plan;
+      H.publish({ body: body, trim: trim, roof: roof, flat: false, ownGarage: garOn, mat: mat, wear: H.wear });
       const garT = gS * (S / 2 - 0.55 - garW / 2);
       const picOn = !H.noDoor && S >= 8;
       const picW = HP.clamp(S * 0.17, 1.8, 2.6);

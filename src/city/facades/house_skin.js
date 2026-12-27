@@ -1,6 +1,7 @@
 /* ============================================================
    city/facades/house_skin.js — WHAT A HOUSE IS COVERED IN: clapboard, shingle,
-   brick, render, clay tile, standing seam, corrugated sheet, block.
+   brick, render, clay tile, standing seam, corrugated sheet, block; and what
+   its yard is: poured concrete, the leaves of a hedge.
 
    Every covered surface of a house is laid as flat triangles, instances of
    one right triangle in ONE pool a 320 m cell (the lifecycle of the window
@@ -16,8 +17,9 @@
      .quad(g, P, U, V, mat, hex, o)       the parallelogram P, P+U, P+U+V, P+V; U x V points out, V up the surface
         g: the house's group (whose it is). o.wear 0..3; o.at [x, y, z]: a point a course starts at (default the
         surface's lowest corner); o.zone (quad): "eave" darkens to its top, "foot" is splashed at its bottom,
-        "sill" is streaked down from its top
+        "sill" is streaked down from its top. "leaf" is no wall: its wear is what flowers in it (1 white, 2 red, 3 yellow)
      .flush()                             the pools (CBZ.cityFlushPools calls it)
+     .clear(x0, x1, z0, z1)               what covered a thing that stood on this ground and is gone
 
    A matrix has one number nothing reads: its third column's w (the unit
    triangle lies in z = 0). It carries covering, wear, zone and where the
@@ -29,9 +31,9 @@
   if (!CBZ || !THREE) return;
 
   const MAT = { paint: 0, brick: 1, lap: 2, shake: 3, asphalt: 4, slate: 5, tile: 6, seam: 7, corrugated: 8, stucco: 9,
-    batten: 10, ribbed: 11, stone: 12, block: 13, adobe: 14, plank: 15 };
+    batten: 10, ribbed: 11, stone: 12, block: 13, adobe: 14, plank: 15, leaf: 16, concrete: 17 };
   // how tall a course of each is, in metres (the shader has the same list: hskH)
-  const COURSE = [1, 0.15, 0.15, 0.16, 0.145, 0.22, 0.36, 4, 2.4, 1, 2.44, 1, 0.44, 0.2, 1, 0.19];
+  const COURSE = [1, 0.15, 0.15, 0.16, 0.145, 0.22, 0.36, 4, 2.4, 1, 2.44, 1, 0.44, 0.2, 1, 0.19, 1, 1];
   const ZONE = { none: 0, eave: 1, foot: 3, sill: 5 };
 
   const GLSL = [
@@ -82,7 +84,7 @@
     "  else if ( id < 9.5 || id > 13.5 && id < 14.5 ) {",                           // RENDER, MUD PLASTER
     "    float mud = step( 10.0, id ), n1 = hskN( p * 2.3 ), n2 = hskN( p * 13.0 );",
     "    k = 1.0 + ( 0.06 + 0.06 * mud ) * ( big - 0.5 ) + ( 0.05 + 0.05 * mud ) * ( n1 - 0.5 ) + mid * 0.05 * ( n2 - 0.5 ) + near * 0.13 * ( hskN( p * 190.0 ) - 0.5 );",
-    "    if ( mud > 0.5 ) b = mid * 0.5 * vec2( hskN( p * 3.1 + vec2( 0.2, 0.0 ) ) - hskN( p * 3.1 - vec2( 0.2, 0.0 ) ), hskN( p * 3.1 + vec2( 0.0, 0.2 ) ) - hskN( p * 3.1 - vec2( 0.0, 0.2 ) ) );",
+    "    if ( mud > 0.5 ) b = mid * 0.16 * vec2( hskN( p * 3.1 + vec2( 0.2, 0.0 ) ) - hskN( p * 3.1 - vec2( 0.2, 0.0 ) ), hskN( p * 3.1 + vec2( 0.0, 0.2 ) ) - hskN( p * 3.1 - vec2( 0.0, 0.2 ) ) );",
     "    float cr = abs( hskN( p * vec2( 1.3, 2.1 ) + 0.35 * n1 ) - 0.5 ); k -= wear * 0.13 * mid * ( 1.0 - smoothstep( 0.0, 0.006 + 0.4 * s, cr ) );",
     "    k -= wear * 0.05 * smoothstep( 0.4, 0.9, hskN( p * vec2( 3.0, 0.35 ) ) ); }",
     "  else if ( id < 10.5 ) {",                                                    // BOARD AND BATTEN
@@ -94,10 +96,22 @@
     "    float r = floor( p.y / 0.22 ), P = 0.34 + 0.22 * hsk1( vec2( r, 5.0 ) ), o = hsk1( vec2( r, 8.0 ) ), c = floor( p.x / P + o ), h = hskC( vec2( c, r ), 0.3, s ), h2 = hskC( vec2( r, c + 9.0 ), 0.3, s );",
     "    float j = max( hskL( p.y + 0.006 * hskN( p * 9.0 ), 0.22, 0.020, s ), hskL( p.x + o * P + 0.008 * hskN( p * 9.0 ), P, 0.020, s ) );",
     "    vec3 st = col * ( 1.0 + 0.42 * ( h - 0.5 ) ); st = mix( st, st.bgr, 0.25 * h2 ); st *= 1.0 + mid * 0.18 * ( hskN( p * 16.0 ) - 0.5 );",
-    "    b = mid * 0.55 * vec2( hskN( p * 5.0 + vec2( 0.3, 0.0 ) ) - hskN( p * 5.0 - vec2( 0.3, 0.0 ) ), hskN( p * 5.0 + vec2( 0.0, 0.3 ) ) - hskN( p * 5.0 - vec2( 0.0, 0.3 ) ) );",
-    "    col = mix( st, mix( vec3( 0.58, 0.56, 0.51 ), col, 0.35 ) * 0.86, j * 0.9 ); }",
+    "    b = mid * 0.26 * vec2( hskN( p * 5.0 + vec2( 0.3, 0.0 ) ) - hskN( p * 5.0 - vec2( 0.3, 0.0 ) ), hskN( p * 5.0 + vec2( 0.0, 0.3 ) ) - hskN( p * 5.0 - vec2( 0.0, 0.3 ) ) );",
+    "    col = mix( st, mix( vec3( 0.36, 0.34, 0.30 ), col, 0.25 ) * 0.62, j * 0.92 ); }",
     "  else if ( id < 13.5 ) {",                                                    // BLOCK, PARGED
     "    float r = floor( p.y / 0.2 ), o = mod( r, 2.0 ) * 0.2; k = 1.0 + 0.10 * ( hskC( vec2( floor( ( p.x + o ) / 0.4 ), r ), 0.3, s ) - 0.5 ) - 0.20 * max( hskL( p.y, 0.2, 0.010, s ), hskL( p.x + o, 0.4, 0.010, s ) ) + 0.12 * ( big - 0.5 ) + near * 0.14 * ( hskN( p * 150.0 ) - 0.5 ); }",
+    "  else if ( id > 16.5 ) {",                                                    // POURED CONCRETE, flat: it has no direction
+    "    float n2 = hskN( p * 5.0 ), cr = abs( hskN( p * 0.62 + 0.10 * n2 ) - 0.5 );",
+    "    k = 1.0 + 0.18 * ( hskN( p * 0.9 ) - 0.5 ) + mid * 0.12 * ( n2 - 0.5 ) + near * ( 0.20 * ( hskN( p * 170.0 ) - 0.5 ) + 0.14 * ( hsk1( floor( p * 260.0 ) ) - 0.5 ) );",
+    "    k -= ( 0.07 + 0.08 * wear ) * smoothstep( 0.55, 0.9, hskN( p * 1.7 + 11.0 ) ) + ( wear > 0.5 ? 0.5 * mid * ( 1.0 - smoothstep( 0.0, 0.003 + 0.5 * s, cr ) ) : 0.0 ); }",
+    "  else if ( id > 15.5 ) {",                                                    // LEAVES: three layers of them, dark between
+    "    float a = 1.0 - smoothstep( 0.010, 0.05, s ); vec3 lf = col * 0.16, fl = wear < 1.5 ? vec3( 0.72, 0.70, 0.64 ) : wear < 2.5 ? vec3( 0.62, 0.12, 0.16 ) : vec3( 0.72, 0.54, 0.10 ); vec2 tl = vec2( 0.0 );",
+    "    for ( int i = 0; i < 3; i ++ ) {",
+    "      float fi = float( i ); vec2 q = p * ( 17.0 - 2.5 * fi ) + vec2( 3.7, 8.1 ) * fi, c = floor( q ); q -= c + 0.5;",
+    "      float h = hsk1( c + 19.0 * fi ), h2 = hsk1( c.yx + 7.0 + 31.0 * fi ), t = 6.2832 * h, e = wear > 0.5 && fi > 1.5 && h2 > 0.84 ? 1.0 : 0.0; q = vec2( cos( t ) * q.x - sin( t ) * q.y, sin( t ) * q.x + cos( t ) * q.y );",
+    "      float d = mix( abs( q.y ) - 0.31 * ( 1.0 - 4.0 * q.x * q.x ), length( q ) - 0.36, e ), hit = 1.0 - smoothstep( -0.02, 0.02 + 8.0 * s, d );",
+    "      lf = mix( lf, mix( col * ( 0.22 + 0.07 * fi ) * ( 0.62 + 0.86 * h2 ) * ( 1.0 + 0.30 * ( 1.0 - smoothstep( 0.0, 0.05, abs( q.y ) ) ) ), fl * ( 0.6 + 1.4 * length( q ) ), e ), hit ); tl = mix( tl, vec2( h2 - 0.5, h - 0.5 ) * 1.3, hit ); }",
+    "    col = mix( mix( col * 0.24, fl, wear > 0.5 ? 0.06 : 0.0 ), lf, a ) * ( 1.0 + 0.3 * ( hskN( p * 2.1 ) - 0.5 ) ); b = tl * a; }",
     "  else {",                                                                     // BOARDS, ROUGH
     "    float r = floor( p.y / 0.19 ), h = hskC( vec2( r, floor( p.x / 2.9 + hsk1( vec2( r, 4.0 ) ) ) ), 0.19, s ); k = 1.0 + 0.24 * ( h - 0.5 ) - 0.62 * hskL( p.y + 0.012, 0.19, 0.012, s ) - 0.45 * mid * hskL( p.x + 2.9 * hsk1( vec2( r, 4.0 ) ), 2.9, 0.007, s ) + mid * 0.16 * ( hskN( vec2( p.x * 2.4, p.y * 62.0 ) ) - 0.5 ); }",
     "  col *= k;",
@@ -119,7 +133,7 @@
     "{ mat3 hM = mat3( modelMatrix ); vec3 hU = hM * instanceMatrix[ 0 ].xyz, hV = hM * instanceMatrix[ 1 ].xyz, hN = normalize( cross( hU, hV ) );",
     "  vec3 hT = abs( hN.y ) > 0.999 ? vec3( 1.0, 0.0, 0.0 ) : normalize( vec3( hN.z, 0.0, -hN.x ) ), hB = cross( hN, hT );",
     "  vec3 hP = ( modelMatrix * vec4( ( instanceMatrix * vec4( transformed, 1.0 ) ).xyz, 1.0 ) ).xyz;",
-    "  float q = instanceMatrix[ 2 ][ 3 ], i = floor( q ), z = floor( i / 64.0 ); i -= z * 64.0; float w = floor( i / 16.0 ), m = i - w * 16.0;",
+    "  float q = instanceMatrix[ 2 ][ 3 ], i = floor( q ), z = floor( i / 80.0 ); i -= z * 80.0; float w = floor( i / 20.0 ), m = i - w * 20.0;",
     "  vHp = vec2( dot( hP, hT ), dot( hP, hB ) - ( q - floor( q ) ) * hskH( m ) );",
     // (an odd zone's twin is the quad's other half, turned round: its height runs the other way)
     "  float tw = z > 0.5 ? 1.0 - mod( z, 2.0 ) : 0.0;",
@@ -139,7 +153,7 @@
       sh.fragmentShader = sh.fragmentShader.replace("void main() {", GLSL + "\nvoid main() {")
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n\thouseSkin( diffuseColor.rgb, normal );");
     };
-    m.customProgramCacheKey = function () { return "house-skin-1"; };
+    m.customProgramCacheKey = function () { return "house-skin-2"; };
     return (MATERIAL = CBZ.softEdge ? (CBZ.softEdge(m), m) : m);
   }
 
@@ -155,7 +169,7 @@
     const bx = n[1] * tz, by = n[2] * tx - n[0] * tz, bz = -n[1] * tx, H = COURSE[mat];
     let ph = (at[0] * bx + at[1] * by + at[2] * bz) / H; ph -= Math.floor(ph); if (ph > 0.9999) ph = 0;
     ph = Math.round(ph * 8192) / 8192; if (ph >= 1) ph = 0;
-    pending.push({ m: [U[0], U[1], U[2], 0, V[0], V[1], V[2], 0, n[0] * 0.02, n[1] * 0.02, n[2] * 0.02, mat + 16 * wear + 64 * zone + ph, P[0], P[1], P[2], 1],
+    pending.push({ m: [U[0], U[1], U[2], 0, V[0], V[1], V[2], 0, n[0] * 0.02, n[1] * 0.02, n[2] * 0.02, mat + 20 * wear + 80 * zone + ph, P[0], P[1], P[2], 1],
       c: hex, g: g, _grp: g, _own: own() });
   }
   const add = function (a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; };
@@ -211,5 +225,24 @@
   }
   if (CBZ.streamBus) CBZ.streamBus(pools, "houseSkinPools");
 
-  CBZ.houseSkin = { MAT: MAT, COURSE: COURSE, tri: tri, quad: quad, flush: flush, pending: function () { return pending.length; }, material: material };
+  const _p = new THREE.Vector3();
+  function clear(x0, x1, z0, z1) {
+    for (const im of pools) {
+      if (!im || !im.instanceMatrix) continue;
+      const S = im._cbzCellSphere;
+      im.updateWorldMatrix(true, false);
+      if (S) { _p.copy(S.center).applyMatrix4(im.matrixWorld); if (_p.x + S.radius < x0 || _p.x - S.radius > x1 || _p.z + S.radius < z0 || _p.z - S.radius > z1) continue; }
+      const A = im.instanceMatrix.array; let hit = false;
+      for (let i = 0; i < im.count; i++) {
+        const o = i * 16;
+        _p.set(A[o + 12], A[o + 13], A[o + 14]).applyMatrix4(im.matrixWorld);
+        if (_p.x < x0 || _p.x > x1 || _p.z < z0 || _p.z > z1) continue;
+        for (let k = 0; k < 11; k++) A[o + k] = 0;
+        hit = true;
+      }
+      if (hit) im.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  CBZ.houseSkin = { MAT: MAT, COURSE: COURSE, tri: tri, quad: quad, flush: flush, clear: clear, pending: function () { return pending.length; }, material: material };
 })();

@@ -49,7 +49,7 @@ CBZ.lab.kit("houses", {
       const yr = P.yard === "0" ? null : HL.dress(holder, Object.assign({}, p, { y: S.kit.profile.yLot + 0.024, storeys: st, tier: tier, wealth: tier === "poor" ? 0.2 : tier === "rich" ? 0.85 : 0.5, lot: { building: b } }));
       if (CBZ.cityFlushPools) CBZ.cityFlushPools();
       const all = this.count(holder);
-      holder.position.x = -dx;
+      root.position.x = -dx;
       rows.push({ style: style, worn: b.dressStyle, storeys: st, tier: tier, w: +p.w.toFixed(1), d: +p.d.toFixed(1), garage: !!p.garage, draws: all[0], tris: all[1], shellDraws: shell[0], shellTris: shell[1], yard: !!yr });
     }
     this.S = S;

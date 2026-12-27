@@ -56,6 +56,7 @@
       const HP = CBZ.HOUSE_PARTS, worn = !!(spec && spec.worn);
       if (!HP) return;
       const H = HP.begin(ctx, F);
+      if (worn) H.wear = Math.max(2, H.wear);
       const df = H.df, S = df.span;
       const body = H.pick(0x7101, worn ? FADED : BODY), bodyD = HP.shade(body, 0.86);
       const stripe = H.pick(0x7102, STRIPE), skirt = H.pick(0x7103, SKIRT), skirtD = HP.shade(skirt, 0.8);
@@ -63,7 +64,7 @@
       const ribbed = H.hash(0x7106) < (worn ? 0.8 : 0.45);              // old metal siding, else vinyl lap
       const SK = 0.04, FLOOR = 0.62;                      // the skirting runs to the floor line
 
-      H.publish({ body: body, trim: TRIM, roof: roof, flat: false });
+      H.publish({ body: body, trim: TRIM, roof: roof, flat: false, mat: ribbed ? "ribbed" : "lap", wear: H.wear });
 
       // ---- THE OPENINGS: the door, small high windows on every face ----------------
       const holes = [];
@@ -74,6 +75,7 @@
         const row = H.row(f, 0, { per: front ? 2.5 : 3.1, w: front ? 1.05 : 0.95, sill: 1.05, head: 1.95, margin: 1.0 });
         for (const op of row) holes.push(op);
       }
+      H.hang(holes);
 
       // ---- THE ROOF: low, the ridge down the long axis, a drip edge, no eave to speak of
       const ridgeX = H.W >= H.D;
@@ -81,38 +83,20 @@
       const base = H.eaveBase(pitch, eave);
 
       // ---- THE SKIRTING: panels from the ground to the floor line, vents in them -----
-      H.skinAll(-0.3, FLOOR, holes, skirt, SK + 0.05);
-      for (const f of H.faces) {
-        const ext = f.horiz ? SK + 0.05 : 0;
-        for (let t = -f.span / 2 - ext + 0.6; t < f.span / 2 + ext - 0.3; t += 0.61) {
-          if (f.s === df.s && Math.abs(t) < H.doorW / 2 + 0.1) continue;
-          H.fb(f, t - 0.012, t + 0.012, 0.02, FLOOR - 0.04, SK + 0.05, SK + 0.065, skirtD);
-        }
-        // a vent grille every few panels
-        for (let t = -f.span / 2 + 1.6; t < f.span / 2 - 1.0; t += 3.7) {
-          if (f.s === df.s && Math.abs(t) < H.doorW / 2 + 0.8) continue;
-          H.fb(f, t - 0.2, t + 0.2, 0.2, 0.38, SK + 0.05, SK + 0.075, 0x4a4844);
-          for (let y = 0.23; y < 0.36; y += 0.045) H.fb(f, t - 0.18, t + 0.18, y, y + 0.012, SK + 0.075, SK + 0.085, skirtD);
-        }
+      H.skinAll(-0.3, FLOOR, holes, skirt, SK + 0.05, { mat: "ribbed", foot: true });
+      for (const f of H.faces) for (let t = -f.span / 2 + 1.6; t < f.span / 2 - 1.0; t += 3.7) {
+        // a vent every few panels
+        if (f.s === df.s && Math.abs(t) < H.doorW / 2 + 0.8) continue;
+        H.mb(f, t - 0.22, t + 0.22, 0.18, 0.4, SK + 0.05, SK + 0.066, HP.shade(skirt, 1.05));
+        H.mb(f, t - 0.18, t + 0.18, 0.22, 0.36, SK + 0.066, SK + 0.07, 0x2c2b29);
+        for (let y = 0.24; y < 0.36; y += 0.045) H.mb(f, t - 0.18, t + 0.18, y, y + 0.014, SK + 0.07, SK + 0.082, skirtD);
       }
       H.belt(FLOOR, FLOOR + 0.06, holes, SK + 0.07, ALU);                               // the floor-line trim
 
       // ---- THE SIDING, the two-tone stripe ---------------------------------------------
-      H.skinAll(FLOOR + 0.06, base - 0.02, holes, body, SK);
-      for (const f of H.faces) {
-        if (ribbed) {
-          const ext = f.horiz ? SK : 0;
-          for (let t = -f.span / 2 - ext + 0.15; t < f.span / 2 + ext - 0.05; t += 0.3) {
-            const cuts = [];
-            for (const h of holes) if (h.s === f.s && t + 0.03 > h.t0 - 0.03 && t - 0.03 < h.t1 + 0.03) cuts.push([h.y0 - 0.05, h.y1 + 0.05]);
-            for (const r of HP.spans(FLOOR + 0.06, base - 0.05, cuts)) H.fb(f, t - 0.02, t + 0.02, r[0], r[1], SK - 0.005, SK + 0.02, bodyD);
-          }
-        } else {
-          H.courses(f, FLOOR + 0.06, base - 0.05, holes, 0.2, 0.025, SK + 0.016, bodyD);
-        }
-      }
+      H.skinAll(FLOOR + 0.06, base - 0.02, holes, body, SK, { mat: ribbed ? "ribbed" : "lap", eave: true, foot: false });
       H.belt(0.8, 0.98, holes, SK + 0.025, stripe);
-      H.cornerBoards(FLOOR, base - 0.02, 0.1, SK + 0.03, TRIM);
+      H.cornerBoards(FLOOR + 0.06, base - 0.02, 0.09, SK + 0.032, TRIM);
 
       // ---- NOBODY HAS PAINTED IT: rust down from every edge that holds water, a patch ---
       if (worn) {
@@ -162,11 +146,11 @@
 
       // ---- THE ROOF ----------------------------------------------------------------------
       const r = H.roof({ kind: "gable", axis: ridgeX ? "x" : "z", base: base, pitch: pitch, step: 0.09, eave: eave, rake: 0.14,
-        roof: roof, roof2: HP.shade(roof, 0.93), core: body, soffit: TRIM, fascia: ALU, fasciaH: 0.12, gutter: ALU,
+        roof: roof, roof2: HP.shade(roof, 0.93), core: body, coreMat: ribbed ? "ribbed" : "lap", mat: ribbed ? "seam" : "asphalt", soffit: TRIM, fascia: ALU, fasciaH: 0.12, gutter: ALU,
         ridge: HP.shade(roof, 0.82), rakeBoard: true });
-      // a roof vent and a plumbing stack
-      const rv = H.pt(H.face(ridgeX ? 1 : 3), 0, -H.unit * 0.25);
-      H.ab(rv.x - 0.22, rv.x + 0.22, base + 0.2, base + 0.5, rv.z - 0.22, rv.z + 0.22, ALU);
+      H.downpipes(SK);
+      H.utilities(SK);
+      H.roofBits({ aerial: 0.6 });
       void r;
 
       // ---- THE DOOR, ITS DECK, STEPS AND AWNING ---------------------------------------------
@@ -179,6 +163,8 @@
           roof: { kind: "flat", roof: ALU, h: 0.05, fascia: stripe } });
       }
 
+      if (!H.noDoor && !H.driveIn) H.doorstep(SK, { side: H.sign(0x7108), clear: 0.16, y: H.DECK, potClear: 0.75 });
+
       // ---- A WINDOW AIR-CONDITIONER on an end wall, a PROPANE TANK by the other ------------
       const ends = H.faces.filter(function (f) { return f.s !== df.s && f.s !== (df.s ^ 1); });
       if (ends.length === 2) {
@@ -187,6 +173,15 @@
         H.fb(e0, -0.35, 0.35, 1.15, 1.6, SK, SK + 0.55, 0xc9c6bb);
         H.fb(e0, -0.3, 0.3, 1.2, 1.55, SK + 0.55, SK + 0.57, 0x6a6a66);
         H.fb(e0, -0.32, 0.32, 1.06, 1.12, SK, SK + 0.5, ALU);
+        // it came on wheels: the drawbar it was towed by, still under one end, on a block
+        if (H.free && H.hash(0x710a) < 0.7) {
+          const c = 0x4a4642, y = 0.42, o0 = SK + 0.04, o1 = 1.25;
+          for (const sg of [-1, 1]) H.tubeF(e0, [sg * 0.62, y, o0], [0, y, o1], 0.05, c, 4);
+          H.mb(e0, -0.09, 0.09, y - 0.05, y + 0.08, o1 - 0.06, o1 + 0.16, 0x35322f);
+          H.tubeF(e0, [0, 0.02, o1 - 0.12], [0, y + 0.3, o1 - 0.12], 0.032, 0x6a6660, 5);
+          H.mb(e0, -0.2, 0.2, -0.02, 0.1, o1 - 0.28, o1 + 0.06, 0x9b978d);
+          H.solidF(e0, -0.3, 0.3, 0, 0.5, o0, o1 + 0.1);
+        }
         // two propane cylinders on a slab, their valve caps, the pipe to the wall
         const gap = HP.spans(-e1.span/2+.08, e1.span/2-.08, holes
           .filter(h => h.s === e1.s).map(h => [h.t0-.06,h.t1+.06]))

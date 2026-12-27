@@ -49,9 +49,9 @@
       const brick = H.tint(H.pick(0xb101, BRICK), 0.06);
       const brickD = HP.shade(brick, 0.84);
       const rubbed = HP.mix(brick, 0xc98a6a, 0.35);       // rubbed-brick arches
-      const trim = H.pick(0xb102, TRIM);
+      const trim = H.aged(H.pick(0xb102, TRIM), 0.8);
       const stone = HP.mix(0xd6cfbf, H.base, 0.08);
-      const door = H.pick(0xb103, DOOR);
+      const door = H.aged(H.pick(0xb103, DOOR), 0.6);
       const slate = H.pick(0xb104, SLATE);
       const shutCol = H.hash(0xb105) < 0.5 ? 0x22302a : 0x24262a;
       const hasShut = H.hash(0xb106) < 0.5;
@@ -60,7 +60,7 @@
       const hipped = H.hash(0xb109) < 0.3;
       const SK = 0.05;                                   // the brick skin's depth
 
-      H.publish({ body: brick, trim: trim, roof: slate, flat: false });
+      H.publish({ body: brick, trim: trim, roof: slate, flat: false, mat: "brick", wear: H.wear });
 
       // ---- THE OPENINGS ------------------------------------------------------
       const holes = [];
@@ -77,6 +77,7 @@
           for (const op of row) holes.push(op);
         }
       }
+      H.hang(holes);
 
       // ---- THE ROOF (solved first: the walls run up to its eave) -------------
       const pitch = hipped ? 0.5 : 0.62 + H.hash(0xb10a) * 0.08;
@@ -85,10 +86,9 @@
       const ridgeX = H.df.horiz;                         // the ridge parallels the street
 
       // ---- THE WALLS -----------------------------------------------------------
-      H.skinAll(0.52, base - 0.02, holes, brick, SK);
+      H.skinAll(0.54, base - 0.02, holes, brick, SK, { mat: "brick", foot: true, eave: !hipped });
       // the water table: a dark brick plinth with a stone chamfer cap
-      H.belt(-0.3, 0.46, holes, SK + 0.06, brickD);
-      H.belt(0.46, 0.54, holes, SK + 0.09, stone);
+      H.foundation(holes, { top: 0.48, proj: SK + 0.06, skin: SK, col: H.hash(0xb110) < 0.5 ? brickD : stone, mat: H.hash(0xb110) < 0.5 ? "brick" : "stone", ledge: stone });
       // a stone belt course at every floor line
       for (let k = 1; k < ST; k++) H.belt(k * FH - 0.02, k * FH + 0.15, holes, SK + 0.05, stone);
       if (hasQuoin) H.quoins(0.54, base - 0.36, 0.62, 0.3, SK + 0.04, stone, HP.shade(stone, 0.95));
@@ -98,7 +98,8 @@
         if (op.door) continue;
         H.trim(op, { skin: SK, cw: 0, col: stone, head: stoneHead ? "cap" : "jack", headCol: stoneHead ? stone : rubbed,
           key: stoneHead ? null : stone, archH: 0.26, sill: { h: 0.08, proj: 0.08, over: 0.07, col: stone },
-          shut: hasShut ? { col: shutCol, w: 0.5, louvre: true } : null });
+          shut: hasShut ? { col: shutCol, w: 0.5, louvre: true } : null,
+          shutClip: H.wear > 2 && H.hash(0xb120 + Math.round(op.t * 7) + op.k) < 0.3 ? function (a) { return a > op.t; } : null });
       }
 
       // ---- THE DOORCASE: pilasters, entablature, a pediment on a wide front ----
@@ -115,7 +116,7 @@
         const n = Math.max(4, Math.round(f.span / 0.45));
         for (let i = 0; i <= n; i++) {
           const t = -f.span / 2 + 0.1 + (f.span - 0.2) * i / n;
-          H.fb(f, t - 0.05, t + 0.05, base - 0.2, base - 0.12, SK + 0.1, SK + 0.27, trim);
+          H.mb(f, t - 0.05, t + 0.05, base - 0.2, base - 0.12, SK + 0.1, SK + 0.27, trim, "y+");
         }
       }
       if (!hipped) {
@@ -138,8 +139,8 @@
       if (ctx.grid) return;
       if (ctx.openRoof) { F.parapet(ctx, 0.75, 0.3, brick, stone); return; }
       const r = H.roof({ kind: hipped ? "hip" : "gable", axis: ridgeX ? "x" : "z", base: base, pitch: pitch, step: 0.14,
-        eave: eave, rake: 0.18, roof: slate, roof2: HP.shade(slate, 0.9), core: brick,
-        soffit: trim, fascia: trim, gutter: null, ridge: HP.shade(slate, 0.8), rakeBoard: true, hipCaps: true });
+        eave: eave, rake: 0.18, roof: slate, roof2: HP.shade(slate, 0.9), core: brick, coreMat: "brick",
+        soffit: trim, fascia: trim, gutter: H.hash(0xb111) < 0.4 ? 0x6f7f74 : HP.shade(trim, 0.9), ridge: HP.shade(slate, 0.8), rakeBoard: true, hipCaps: true });
 
       // ---- CHIMNEYS AT BOTH ENDS -----------------------------------------------------
       const A = (ridgeX ? H.W : H.D) / 2;
@@ -161,6 +162,12 @@
             { pitch: pitch, set: 0.45, dPitch: 0.9 });
         }
       }
+      // a round or a square light in the gable's peak
+      if (!hipped) for (const f of H.faces) if (f.horiz !== ridgeX) H.gableVent(f, base + (r.top - base) * 0.62, 0.55, 0.6, stone, 0x23272b, 0.112);
+      H.downpipes(SK);
+      H.utilities(SK, { ac: 0.12 });
+      H.roofBits({ aerial: 0.25 });
+      H.doorstep(SK, { side: -H.sign(0xb10b), clear: 0.42, y: H.DECK, matO: 0.02, potClear: 0.75 });
     },
   });
 })();

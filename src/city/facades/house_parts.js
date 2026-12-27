@@ -241,6 +241,7 @@
     H.sign = function (salt) { return H.hash(salt) < 0.5 ? -1 : 1; };
     H.face = function (s) { return H.faces[s]; };
     // the wall colour this street is painted in, for a light mix-in only
+    H.plan = CBZ.houseLot && CBZ.houseLot.plannedAt ? CBZ.houseLot.plannedAt(ctx.ox || 0, ctx.oz || 0) : null;       // its lot's, where it has one: { garage: the face a wing is built on }
     H.base = (ctx.pal && ctx.pal.wall) || ctx.color || 0x9a948a;
     H.tint = function (hex, t) { return mix(hex, H.base, t == null ? 0.08 : t); };
     H.publish = function (p) {
@@ -286,7 +287,7 @@
         }
       }
       if (!host) return;
-      const W = function (p) { return [p[0] + ox, p[1], p[2] + oz]; }, MAT = SK.MAT;
+      const oy = ctx.oy || 0, W = function (p) { return [p[0] + ox, p[1] + oy, p[2] + oz]; }, MAT = SK.MAT;
       for (const c of covers) {
         let pts = c.pts, nx = 0, ny = 0, nz = 0;
         for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]); }
@@ -302,8 +303,8 @@
           if (t1 - t0 < 0.02 || y1 - y0 < 0.02) return;
           // U runs so that U x up points out of the wall
           const fwd = f.horiz ? f.out > 0 : f.out < 0, a = fwd ? t0 : t1, d = fwd ? t1 - t0 : t0 - t1;
-          const P = f.horiz ? [a + ox, y0, o + oz] : [o + ox, y0, a + oz];
-          SK.quad(host, P, f.horiz ? [d, 0, 0] : [0, 0, d], [0, y1 - y0, 0], MAT[w.mat] | 0, hex, { wear: w.wear, zone: zone, at: [0, w.at, 0] });
+          const P = f.horiz ? [a + ox, y0 + oy, o + oz] : [o + ox, y0 + oy, a + oz];
+          SK.quad(host, P, f.horiz ? [d, 0, 0] : [0, 0, d], [0, y1 - y0, 0], MAT[w.mat] | 0, hex, { wear: w.wear, zone: zone, at: [0, w.at + oy, 0] });
         };
         // under every sill the rain has run
         const runs = [];
@@ -348,6 +349,7 @@
     // a small box on a face, into the free mesh, its back left out
     H.mb = function (f, t0, t1, y0, y1, o0, o1, col, skip) {
       if (!H.free) { H.fb(f, t0, t1, y0, y1, o0, o1, col); return; }
+      if (skip === "side") skip = f.horiz ? "x-x+" : "z-z+";                    // (its ends run into something)
       const n0 = f.out * (f.halfN + o0), n1 = f.out * (f.halfN + o1), back = (f.horiz ? "z" : "x") + (f.out > 0 ? "-" : "+");
       if (f.horiz) mesh.box(t0, t1, y0, y1, Math.min(n0, n1), Math.max(n0, n1), col, back + (skip || ""));
       else mesh.box(Math.min(n0, n1), Math.max(n0, n1), y0, y1, t0, t1, col, back + (skip || ""));
@@ -524,62 +526,98 @@
     H.trim = function (op, o) {
       const f = op.f || H.faces[op.s];
       const sk = o.skin || 0.04, cw = o.cw != null ? o.cw : 0.11, cp = o.cp != null ? o.cp : 0.03;
-      const col = o.col, oA = sk - 0.012, oB = sk + cp;
-      const t0 = op.t0 - 0.015, t1 = op.t1 + 0.015, y0 = op.y0, y1 = op.y1;
+      const col = o.col, oA = sk - 0.012, oB = sk + cp, B = H.free ? H.mb : H.fb;
+      const t0 = op.t0 - 0.015, t1 = op.t1 + 0.015, y0 = op.y0, y1 = op.y1, tm = (t0 + t1) / 2;
       if (cw > 0) {
-        H.fb(f, t0 - cw, t0, y0, y1, oA, oB, col);
-        H.fb(f, t1, t1 + cw, y0, y1, oA, oB, col);
+        B(f, t0 - cw, t0, y0, y1, oA, oB, col);
+        B(f, t1, t1 + cw, y0, y1, oA, oB, col);
       }
       const head = o.head || "flat";
       const hc = o.headCol != null ? o.headCol : col;
       if (head === "flat" && cw > 0) {
-        H.fb(f, t0 - cw, t1 + cw, y1 + 0.015, y1 + 0.015 + cw, oA, oB, col);
+        B(f, t0 - cw, t1 + cw, y1 + 0.015, y1 + 0.015 + cw, oA, oB, col);
+        if (H.free) B(f, t0 - cw - 0.025, t1 + cw + 0.025, y1 + 0.015 + cw, y1 + 0.033 + cw, oA, oB + 0.03, col);       // the drip cap
       } else if (head === "cap") {
-        H.fb(f, t0 - cw, t1 + cw, y1 + 0.015, y1 + 0.015 + cw * 1.3, oA, oB, col);
-        H.fb(f, t0 - cw - 0.06, t1 + cw + 0.06, y1 + 0.015 + cw * 1.3, y1 + 0.075 + cw * 1.3, oA, oB + 0.06, hc);
-        H.fb(f, t0 - cw - 0.03, t1 + cw + 0.03, y1 + 0.075 + cw * 1.3, y1 + 0.115 + cw * 1.3, oA, oB + 0.035, hc);
+        B(f, t0 - cw, t1 + cw, y1 + 0.015, y1 + 0.015 + cw * 1.3, oA, oB, col);
+        B(f, t0 - cw - 0.06, t1 + cw + 0.06, y1 + 0.015 + cw * 1.3, y1 + 0.075 + cw * 1.3, oA, oB + 0.06, hc);
+        B(f, t0 - cw - 0.03, t1 + cw + 0.03, y1 + 0.075 + cw * 1.3, y1 + 0.115 + cw * 1.3, oA, oB + 0.035, hc);
       } else if (head === "ped") {
-        // a low triangular pediment: courses stepping in
-        H.fb(f, t0 - cw, t1 + cw, y1 + 0.015, y1 + 0.015 + cw, oA, oB, col);
-        const span = t1 - t0 + 2 * cw + 0.16, rise = clamp(span * 0.22, 0.18, 0.42), n = 4;
-        for (let i = 0; i < n; i++) {
-          const half = span / 2 * (1 - i / n);
-          H.fb(f, (t0 + t1) / 2 - half, (t0 + t1) / 2 + half, y1 + 0.015 + cw + i * rise / n, y1 + 0.015 + cw + (i + 1) * rise / n, oA, oB + 0.05, hc);
-        }
+        B(f, t0 - cw, t1 + cw, y1 + 0.015, y1 + 0.015 + cw, oA, oB, col);
+        H.pediment(f, tm, t1 - t0 + 2 * cw + 0.16, y1 + 0.015 + cw, oA, oB + 0.05, hc);
       } else if (head === "seg" || head === "jack") {
         // brick voussoirs over the head: a jack (flat, splayed) or a
         // segmental arch, with a keystone in the trim colour
-        const n = 5, vw = (t1 - t0 + 0.2) / n, hh = o.archH || 0.24;
-        for (let v = 0; v < n; v++) {
-          const rise = head === "seg" ? 0.08 * (2 - Math.abs(v - 2)) : 0;
-          const ta = t0 - 0.1 + v * vw;
-          H.fb(f, ta + 0.008, ta + vw - 0.008, y1 + 0.012, y1 + hh + rise, oA, sk + 0.022, hc);
+        const hh = o.archH || 0.24, hw = (t1 - t0) / 2 + 0.03, seg = head === "seg" ? 0.1 : 0;
+        if (H.free) {
+          const n = Math.max(5, Math.round(hw * 2 / 0.115)) | 1, nn = H.nrm(f), o1 = sk + 0.02, sp = 0.09, dark = mix(hc, 0xcfc8ba, 0.35);
+          const lo = function (u) { return y1 + 0.012 + seg * (1 - u * u) * 0.2; }, hi = function (u) { return y1 + hh + seg * (1 - u * u); };
+          const P = function (u, top, d) { return H.at(f, tm + u * (hw + (top ? sp : 0)), top ? hi(u) : lo(u), d); };
+          for (let v = 0; v < n; v++) {
+            const a = -1 + 2 * v / n + 0.008 / hw, b = -1 + 2 * (v + 1) / n - 0.008 / hw;
+            mesh.poly([P(a, 0, o1), P(b, 0, o1), P(b, 1, o1), P(a, 1, o1)], nn, hc, 0.9 + 0.2 * H.hash(0x3f01 + v * 7 + Math.round(op.t * 9)));
+          }
+          mesh.poly([P(-1, 0, o1 - 0.008), P(0, 0, o1 - 0.008), P(1, 0, o1 - 0.008), P(1, 1, o1 - 0.008), P(0, 1, o1 - 0.008), P(-1, 1, o1 - 0.008)], nn, dark);
+          for (const sg of [-1, 1]) mesh.poly([P(sg, 0, o1), P(sg, 1, o1), P(sg, 1, oA), P(sg, 0, oA)], f.horiz ? [sg, 0, 0] : [0, 0, sg], hc, 0.9);
+          mesh.poly([P(-1, 1, o1), P(1, 1, o1), P(1, 1, oA), P(-1, 1, oA)], [0, 1, 0], hc);
+        } else {
+          const n = 5, vw = (t1 - t0 + 0.2) / n;
+          for (let v = 0; v < n; v++) { const ta = t0 - 0.1 + v * vw, rise = seg ? 0.08 * (2 - Math.abs(v - 2)) : 0; H.fb(f, ta + 0.008, ta + vw - 0.008, y1 + 0.012, y1 + hh + rise, oA, sk + 0.022, hc); }
         }
-        if (o.key != null) H.fb(f, (t0 + t1) / 2 - 0.09, (t0 + t1) / 2 + 0.09, y1 + 0.012, y1 + hh + 0.12, oA, sk + 0.05, o.key);
+        if (o.key != null) B(f, tm - 0.08, tm + 0.08, y1 + 0.012, y1 + hh + seg + 0.05, oA, sk + 0.05, o.key);
       }
       if (o.sill) {
-        const S = o.sill;
-        H.fb(f, t0 - cw - (S.over || 0.05), t1 + cw + (S.over || 0.05), y0 - 0.045 - (S.h || 0.07), y0 - 0.045, oA, sk + (S.proj || 0.07), S.col != null ? S.col : col);
+        const S = o.sill, h = S.h || 0.07, x = S.over || 0.05, p = sk + (S.proj || 0.07), sc = S.col != null ? S.col : col;
+        B(f, t0 - cw - x, t1 + cw + x, y0 - 0.045 - h, y0 - 0.045, oA, p, sc);
+        // washed: it falls away from the sash, so the rain does
+        if (H.free) mesh.poly([H.at(f, t0 - cw - x, y0 - 0.045, p), H.at(f, t1 + cw + x, y0 - 0.045, p), H.at(f, t1 + cw + x, y0 - 0.012, sk - 0.005), H.at(f, t0 - cw - x, y0 - 0.012, sk - 0.005)], [H.nrm(f)[0], 1, H.nrm(f)[2]], sc, 1.05);
       }
-      if (o.apron) H.fb(f, t0, t1, y0 - 0.42, y0 - 0.14, oA, sk + 0.018, col);
+      if (o.apron) B(f, t0, t1, y0 - 0.42, y0 - 0.14, oA, sk + 0.018, col);
       if (o.shut) {
         const S = o.shut, sw = clamp((op.t1 - op.t0) * (S.w || 0.5), 0.3, 0.7);
-        const so0 = sk + 0.005, so1 = sk + 0.045;
+        const so0 = sk + 0.005, so1 = sk + 0.045, rc = S.rail != null ? S.rail : shade(S.col, 1.22), ym = (y0 + y1) / 2;
         for (const sg of [-1, 1]) {
           const ta = sg < 0 ? t0 - cw - 0.02 - sw : t1 + cw + 0.02, tb = ta + sw;
           if (o.shutClip && !o.shutClip(ta, tb)) continue;
-          H.fb(f, ta, tb, y0 + 0.02, y1 - 0.02, so0, so1, S.col);
-          // two panels / louvre banks: the rails catch light
-          const rc = S.rail != null ? S.rail : shade(S.col, 1.22);
-          const ym = (y0 + y1) / 2;
-          H.fb(f, ta + 0.04, tb - 0.04, ym - 0.03, ym + 0.03, so1 - 0.005, so1 + 0.012, rc);
-          if (S.louvre) {
-            for (let y = y0 + 0.2; y < y1 - 0.15; y += 0.38) {
-              if (Math.abs(y - ym) < 0.12) continue;
-              H.fb(f, ta + 0.05, tb - 0.05, y, y + 0.04, so1 - 0.004, so1 + 0.01, rc);
-            }
+          if (!H.free) {
+            H.fb(f, ta, tb, y0 + 0.02, y1 - 0.02, so0, so1, S.col);
+            H.fb(f, ta + 0.04, tb - 0.04, ym - 0.03, ym + 0.03, so1 - 0.005, so1 + 0.012, rc);
+            continue;
+          }
+          // stiles and rails, and between them a bank of slats or a fielded panel
+          const a = y0 + 0.02, b = y1 - 0.02, w = 0.05, nn = H.nrm(f), dk = shade(S.col, 0.72);
+          mesh.poly([H.at(f, ta, a, so1 - 0.018), H.at(f, tb, a, so1 - 0.018), H.at(f, tb, b, so1 - 0.018), H.at(f, ta, b, so1 - 0.018)], nn, dk);
+          for (const e of [[ta, ta + w], [tb - w, tb]]) B(f, e[0], e[1], a, b, so0, so1, S.col);
+          for (const e of [[a, a + 0.09], [ym - 0.04, ym + 0.04], [b - 0.07, b]]) B(f, ta + w, tb - w, e[0], e[1], so1 - 0.02, so1, S.col, "side");
+          for (const e of [[a + 0.09, ym - 0.04], [ym + 0.04, b - 0.07]]) {
+            if (S.louvre) { const n = Math.max(3, Math.round((e[1] - e[0]) / 0.075)); for (let i = 0; i < n; i++) { const y = e[0] + (e[1] - e[0]) * (i + 0.5) / n; mesh.poly([H.at(f, ta + w, y - 0.022, so1 - 0.004), H.at(f, tb - w, y - 0.022, so1 - 0.004), H.at(f, tb - w, y + 0.022, so1 - 0.017), H.at(f, ta + w, y + 0.022, so1 - 0.017)], [nn[0], 0.7, nn[2]], S.col, 1.08); } }
+            else mesh.poly([H.at(f, ta + w + 0.025, e[0] + 0.025, so1 - 0.006), H.at(f, tb - w - 0.025, e[0] + 0.025, so1 - 0.006), H.at(f, tb - w - 0.025, e[1] - 0.025, so1 - 0.006), H.at(f, ta + w + 0.025, e[1] - 0.025, so1 - 0.006)], nn, S.col, 1.04);
           }
         }
+      }
+    };
+    // half a ring standing on the wall, springing from y: a fanlight's or a door's arch
+    H.archBand = function (f, tc, y, r0, r1, oA, oB, col) {
+      const n = 10, nn = H.nrm(f), P = function (a, r, o) { return H.at(f, tc + Math.cos(a) * r, y + Math.sin(a) * r, o); };
+      for (let i = 0; i < n; i++) {
+        const a = Math.PI * i / n, b = Math.PI * (i + 1) / n, m = (a + b) / 2, c = Math.cos(m), u = Math.sin(m), out = f.horiz ? [c, u, 0] : [0, u, c];
+        mesh.poly([P(a, r0, oB), P(b, r0, oB), P(b, r1, oB), P(a, r1, oB)], nn, col, i % 2 ? 0.97 : 1.02);
+        mesh.poly([P(a, r1, oA), P(b, r1, oA), P(b, r1, oB), P(a, r1, oB)], out, col);
+        mesh.poly([P(a, r0, oA), P(b, r0, oA), P(b, r0, oB), P(a, r0, oB)], [-out[0], -out[1], -out[2]], col, 0.8);
+      }
+    };
+    // a low gable over an opening: the tympanum set back in its raking mould
+    H.pediment = function (f, tc, span, y, oA, oB, col, k) {
+      const rise = clamp(span * (k || 0.22), 0.18, 0.62), h = span / 2;
+      if (!H.free) { const n = 4; for (let i = 0; i < n; i++) { const hh = h * (1 - i / n); H.fb(f, tc - hh, tc + hh, y + i * rise / n, y + (i + 1) * rise / n, oA, oB, col); } return; }
+      const n = H.nrm(f), b = clamp(rise * 0.28, 0.05, 0.1), od = oB - Math.min(0.05, (oB - oA) * 0.6), s = b * h / rise;
+      const P = function (u, v, o) { return H.at(f, tc + u, y + v, o); };
+      mesh.poly([P(-h + s, b * 0.8, od), P(h - s, b * 0.8, od), P(0, rise - b, od)], n, col, 0.92);
+      mesh.poly([P(-h, 0, oB), P(h, 0, oB), P(h - s * 0.2, b * 0.8, oB), P(-h + s * 0.2, b * 0.8, oB)], n, col);
+      mesh.poly([P(-h, 0, oA), P(h, 0, oA), P(h, 0, oB), P(-h, 0, oB)], [0, -1, 0], col, 0.7);
+      for (const sg of [-1, 1]) {
+        mesh.poly([P(sg * h, 0, oB), P(0, rise, oB), P(0, rise - b, oB), P(sg * (h - s), 0, oB)], n, col, 1.03);
+        mesh.poly([P(sg * h, 0, oA), P(sg * h, 0, oB + 0.02), P(0, rise, oB + 0.02), P(0, rise, oA)], f.horiz ? [sg * 0.3, 1, 0] : [0, 1, sg * 0.3], col, 1.05);
+        mesh.poly([P(sg * h, 0, oB + 0.02), P(0, rise, oB + 0.02), P(0, rise - b * 0.45, oB + 0.02), P(sg * (h - s * 0.45), 0, oB + 0.02)], n, col, 1.05);
       }
     };
 
@@ -1068,6 +1106,7 @@
       H.fb(f, t0, t1, -0.3, deck - 0.03, 0, dep, o.skirtCol != null ? o.skirtCol : shade(dc, 0.7));
       H.fb(f, t0 - 0.03, t1 + 0.03, deck - 0.03, deck, 0, dep + 0.03, dc);
       H.platF(f, t0, t1, 0, dep, deck);
+      if (o.boards) { H.cover([H.at(f, t0 - 0.03, deck + 0.006, 0.02), H.at(f, t1 + 0.03, deck + 0.006, 0.02), H.at(f, t1 + 0.03, deck + 0.006, dep + 0.03), H.at(f, t0 - 0.03, deck + 0.006, dep + 0.03)], [0, 1, 0], "plank", dc, { bare: true }); }
       // posts: at the corners and every ~bay, never in the doorway
       const pw = o.post || 0.16;
       const span = t1 - t0, nb = Math.max(1, Math.round(span / (o.bay || 2.4)));
@@ -1089,7 +1128,13 @@
           H.fb(f, t - pw / 2, t + pw / 2, deck, beamB, po - pw / 2, po + pw / 2, pc);
           H.fb(f, t - pw / 2 - 0.04, t + pw / 2 + 0.04, deck, deck + 0.22, po - pw / 2 - 0.04, po + pw / 2 + 0.04, pc);
           H.fb(f, t - pw / 2 - 0.03, t + pw / 2 + 0.03, beamB - 0.12, beamB - 0.02, po - pw / 2 - 0.03, po + pw / 2 + 0.03, pc);
-          if (o.brackets) for (const sg of [-1, 1]) {
+          if (o.brackets && H.free) for (const sg of [-1, 1]) {
+            // sawn out of a board: a quarter curve from the post to the beam
+            const a = 0.34, c = [H.at(f, t + sg * pw / 2, beamB, 0)], n = 5, nn = H.nrm(f), P = function (i, d) { const g = Math.PI / 2 * i / n; return H.at(f, t + sg * (pw / 2 + a * (1 - Math.cos(g))), beamB - a * (1 - Math.sin(g)) - 0.03, d); };
+            for (const d of [po + 0.022, po - 0.022]) for (let i = 0; i < n; i++) mesh.poly([H.at(f, t + sg * pw / 2, beamB, d), P(i, d), P(i + 1, d)], d > po ? nn : [-nn[0], 0, -nn[2]], o.brackets);
+            for (let i = 0; i < n; i++) mesh.poly([P(i, po - 0.022), P(i + 1, po - 0.022), P(i + 1, po + 0.022), P(i, po + 0.022)], f.horiz ? [sg, -1, 0] : [0, -1, sg], o.brackets, 0.85);
+            void c;
+          } else if (o.brackets) for (const sg of [-1, 1]) {
             H.fb(f, t + sg * pw / 2 + (sg > 0 ? 0 : -0.22), t + sg * pw / 2 + (sg > 0 ? 0.22 : 0), beamB - 0.1, beamB, po - 0.03, po + 0.03, o.brackets);
             H.fb(f, t + sg * pw / 2 + (sg > 0 ? 0 : -0.1), t + sg * pw / 2 + (sg > 0 ? 0.1 : 0), beamB - 0.28, beamB - 0.1, po - 0.03, po + 0.03, o.brackets);
           }
@@ -1101,7 +1146,8 @@
         H.fb(f, t0 + 0.05, t1 - 0.05, beamB - 0.32, beamB - 0.27, po - 0.025, po + 0.025, o.frieze);
         for (let t = t0 + 0.2; t < t1 - 0.15; t += 0.2) {
           if (f.s === H.doorSide && !H.noDoor && Math.abs(t) < H.doorW / 2 + 0.2) continue;
-          H.fb(f, t - 0.018, t + 0.018, beamB - 0.27, beamB, po - 0.018, po + 0.018, o.frieze);
+          if (H.free) { H.mb(f, t - 0.013, t + 0.013, beamB - 0.27, beamB, po - 0.013, po + 0.013, o.frieze, "y-"); H.mb(f, t - 0.024, t + 0.024, beamB - 0.165, beamB - 0.115, po - 0.024, po + 0.024, o.frieze); }
+          else H.fb(f, t - 0.018, t + 0.018, beamB - 0.27, beamB, po - 0.018, po + 0.018, o.frieze);
         }
       }
       // the beam (fascia of the porch), and the ceiling boards
@@ -1195,9 +1241,10 @@
        straps, the shoe that kicks it off the foundation. At a house let go
        one has lost its foot, and the wall under it shows where the water
        went. Laid when the openings are known, clear of them and the porch. */
-    H.downpipes = function (sk) {
+    H.downpipes = function (sk, o) {
       H.late(function (holes) {
-        const R = H._main;
+        // o { y, col }: no gutter to be seen, it lies behind the cornice: the pipe comes out under it
+        const R = o ? { kind: "hip", base: o.y, gutter: o.col } : H._main;
         if (!R || R.gutter == null) return;
         const fs = H.faces.filter(function (f) { return R.kind !== "gable" || (R.axis === "x") === f.horiz; });
         const clear = function (f, t) {
@@ -1209,15 +1256,16 @@
         let n = 0;
         for (const f of fs) {
           if (n >= 2) break;
+          if (H.plan && H.plan.garage === f.s) continue;
           const sg = n ? -s0 : s0;
           let t = null;
           for (const q of [sg, -sg]) { const c = q * (f.span / 2 - 0.24); if (clear(f, c)) { t = c; break; } }
           if (t == null) continue;
           n++;
-          const y = R.base - 0.07, o1 = sk + 0.065, o0 = R.eave + 0.085, ye = y - Math.max(0.16, (o0 - o1) * 0.7);
+          const y = R.base - 0.07, o1 = sk + 0.065, o0 = o ? o1 : R.eave + 0.085, ye = y - Math.max(0.16, (o0 - o1) * 0.7);
           const broken = H.wear > 2 && n === 2, foot = broken ? 1.15 : 0.17;
-          H.tubeF(f, [t, y + 0.02, o0], [t, y - 0.05, o0], r, col, 6);
-          H.tubeF(f, [t, y - 0.045, o0], [t, ye, o1], r, col, 6);
+          if (o) H.mb(f, t - 0.13, t + 0.13, ye - 0.02, R.base - 0.02, sk, o1 + 0.09, col);          // the rainwater head
+          else { H.tubeF(f, [t, y + 0.02, o0], [t, y - 0.05, o0], r, col, 6); H.tubeF(f, [t, y - 0.045, o0], [t, ye, o1], r, col, 6); }
           H.tubeF(f, [t, ye + 0.01, o1], [t, foot, o1], r, col, 6);
           if (!broken) H.tubeF(f, [t, foot + 0.015, o1], [t, 0.08, o1 + 0.2], r, col, 6, 0.3);
           for (const yy of [ye - 0.25, (ye + foot) / 2, foot + 0.3]) H.mb(f, t - 0.062, t + 0.062, yy - 0.016, yy + 0.016, sk + 0.005, o1 + r + 0.006, shade(col, 0.86));
@@ -1231,6 +1279,7 @@
        side or the back. busy: stretches of wall that are taken. */
     H.busy = [];
     H.bare = function (holes, f, wid, y0, y1, t0) {
+      if (H.plan && H.plan.garage === f.s) return null;               // (inside the garage)
       const e = f.span / 2 - 0.45 - wid / 2, dir = t0 < 0 ? 1 : -1;
       for (let i = 0; i < 40; i++) {
         const t = clamp(t0, -e, e) + dir * i * 0.25;
@@ -1247,7 +1296,7 @@
       H.late(function (holes) {
         if (H.noDoor) return;
         const back = H.faces.filter(function (f) { return f.horiz === H.df.horiz && f.s !== H.doorSide; })[0], sides = H.faces.filter(function (f) { return f.horiz !== H.df.horiz; });
-        const s0 = sides[H.hash(0x3eb0) < 0.5 ? 0 : 1], s1 = s0 === sides[0] ? sides[1] : sides[0], lite = ctx.lite;
+        const s0 = sides[H.plan && H.plan.garage >= 0 ? (H.plan.garage === sides[0].s ? 1 : 0) : H.hash(0x3eb0) < 0.5 ? 0 : 1], s1 = s0 === sides[0] ? sides[1] : sides[0], lite = ctx.lite;
         const front = function (f) { return H.df.out * (f.span / 2 - 1.1); };          // the end of a side wall by the street
         let t = H.bare(holes, s0, 0.45, 0.9, 2.3, front(s0) * 0.72);
         if (t != null) {
@@ -1367,6 +1416,16 @@
       H.mb(f, t - w, t + w, y + 0.33, y + 0.4, o + 0.53, o + 0.56, c2);
       for (let i = 0; i < 5; i++) { const a = t - w + (2 * w) * i / 5 + 0.012, b = a + 2 * w / 5 - 0.024, h = y + 1.0 + (i === 2 ? 0.07 : i % 2 ? 0.045 : 0); mesh.poly([H.at(f, a, y + 0.36, o + 0.12), H.at(f, b, y + 0.36, o + 0.12), H.at(f, b, h, o - 0.04), H.at(f, a, h, o - 0.04)], [n[0], 0.2, n[2]], col, i % 2 ? 0.94 : 1.03); mesh.poly([H.at(f, a, y + 0.36, o + 0.10), H.at(f, b, y + 0.36, o + 0.10), H.at(f, b, h, o - 0.06), H.at(f, a, h, o - 0.06)], [-n[0], 0, -n[2]], c2); }
     };
+    /* a round part, covered: from radius r0 at y0 to r1 at y1 about (x, z) */
+    H.drum = function (x, z, y0, y1, r0, r1, mat, col, seg) {
+      if (!H.free) return;
+      const n = seg || 12, P = function (i, r, y) { const a = i / n * 6.2832; return [x + Math.cos(a) * r, y, z + Math.sin(a) * r]; };
+      for (let i = 0; i < n; i++) {
+        const m = (i + 0.5) / n * 6.2832, nn = [Math.cos(m), (r0 - r1) / Math.max(0.01, y1 - y0), Math.sin(m)];
+        const pts = r1 < 0.03 ? [P(i, r0, y0), P(i + 1, r0, y0), [x, y1, z]] : r0 < 0.03 ? [[x, y0, z], P(i + 1, r1, y1), P(i, r1, y1)] : [P(i, r0, y0), P(i + 1, r0, y0), P(i + 1, r1, y1), P(i, r1, y1)];
+        if (mat) H.cover(pts, nn, mat, col, { at: [x, y0, z] }); else mesh.poly(pts, nn, col);
+      }
+    };
     // paint that has faded: what a colour has come to at this house
     H.aged = function (col, k) { const w = H.wear * (k != null ? k : 1); return w ? mix(shade(col, 1 - 0.035 * w), 0xa39d8f, 0.055 * w) : col; };
     // the house's openings, for what is hung on them later
@@ -1396,16 +1455,22 @@
         if (kind !== "casing") {
           H.fb(f, -hw - cw - 0.08, hw + cw + 0.08, top + 0.3, top + 0.4, oA, sk + pp + 0.1, o.cap != null ? o.cap : col);
         }
-        if (kind === "ped") {
-          const span = 2 * (hw + cw + 0.08), rise = span * 0.2, n = 5;
-          for (let i = 0; i < n; i++) {
-            const half = span / 2 * (1 - (i + 0.5) / n);
-            H.fb(f, -half, half, top + 0.4 + i * rise / n, top + 0.4 + (i + 1) * rise / n, oA, sk + pp + 0.08, o.cap != null ? o.cap : col);
-          }
+        if (kind === "ped") H.pediment(f, 0, 2 * (hw + cw + 0.08), top + 0.4, oA, sk + pp + 0.08, o.cap != null ? o.cap : col, 0.24);
+        if (H.free && kind !== "casing") for (const sg of [-1, 1]) for (const u of [0.28, 0.5, 0.72]) {
+          // fluted
+          const t = sg * hw + sg * cw * u; H.mb(f, t - 0.012, t + 0.012, 0.32, top - 0.22, sk + pp, sk + pp + 0.0025, shade(col, 0.74), "side");
         }
         if (kind === "fan") {
           // a semicircular fanlight head over the door (stepped), with radiating bars
-          const R = hw + cw, n = 5;
+          const R = hw + cw, n = H.free ? 0 : 5;
+          if (H.free) {
+            const nn = H.nrm(f), pts = [], g = 0x232b31;
+            for (let i = 0; i <= 10; i++) pts.push(H.at(f, Math.cos(Math.PI * i / 10) * (R - 0.1), top + 0.4 + Math.sin(Math.PI * i / 10) * (R - 0.1), sk + 0.012));
+            mesh.poly(pts, nn, g);
+            H.archBand(f, 0, top + 0.4, R - 0.12, R + 0.04, oA, sk + pp, col);
+            H.archBand(f, 0, top + 0.4, 0.14, 0.2, oA, sk + pp - 0.02, col);
+            for (let i = 1; i < 6; i++) { const a = Math.PI * i / 6, c = Math.cos(a), u = Math.sin(a), w = 0.014, q = function (r, e) { return H.at(f, c * r - u * e, top + 0.4 + u * r + c * e, sk + 0.04); }; mesh.poly([q(0.19, -w), q(R - 0.11, -w), q(R - 0.11, w), q(0.19, w)], nn, col); }
+          }
           for (let i = 0; i < n; i++) {
             const u = (i + 0.5) / n, half = R * Math.sqrt(1 - u * u);
             H.fb(f, -half - 0.04, -half + 0.12, top + 0.4 + i * R / n, top + 0.4 + (i + 1) * R / n, oA, sk + pp, col);
@@ -1416,7 +1481,8 @@
       } else if (kind === "arch") {
         const R = hw + 0.02;
         for (const sg of [-1, 1]) H.fb(f, sg < 0 ? -hw - cw : hw, sg < 0 ? -hw : hw + cw, 0.02, top, oA, sk + 0.06, col);
-        const n = 6;
+        const n = H.free ? 0 : 6;
+        if (H.free) { const nn = H.nrm(f); H.archBand(f, 0, top, R, R + cw, oA, sk + 0.06, col); for (const sg of [-1, 1]) { const c = []; c.push(H.at(f, sg * (R + cw), top + R + cw, sk + 0.03)); for (let i = 0; i <= 5; i++) { const a = Math.PI / 2 * i / 5; const q = H.at(f, sg * Math.cos(a) * (R + cw * 0.5), top + Math.sin(a) * (R + cw * 0.5), sk + 0.03); if (i) mesh.poly([c[0], c[1], q], nn, col, 0.95); c[1] = q; } } }
         for (let i = 0; i < n; i++) {
           const u = (i + 0.5) / n, half = R * Math.sqrt(1 - u * u);
           H.fb(f, -R - cw, -half, top + i * R / n, top + (i + 1) * R / n, oA, sk + 0.06, col);
