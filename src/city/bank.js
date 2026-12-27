@@ -3081,6 +3081,20 @@
       }
     }
 
+    // what stands in the room is solid: the rack across the back, the cart, and
+    // the deposit boxes up both sides (lat, deep: the room's own axes)
+    if (v.trays && CBZ.colliders) {
+      const solid = function (l0, l1, d0, d1, top) {
+        const r = { minX: 1e9, maxX: -1e9, minZ: 1e9, maxZ: -1e9, y0: v.y, y1: v.y + top };
+        for (const l of [l0, l1]) for (const d of [d0, d1]) { const w = W(v.plx + inx * d - inz * l, v.plz + inz * d + inx * l); r.minX = Math.min(r.minX, w.x); r.maxX = Math.max(r.maxX, w.x); r.minZ = Math.min(r.minZ, w.z); r.maxZ = Math.max(r.maxZ, w.z); }
+        CBZ.colliders.push(r); (v.jambCols || (v.jambCols = [])).push(r);
+      };
+      const half = v.rw / 2 - 0.15, len = v.rd - 1.55, mid = (v.rd - 0.15) / 2;
+      solid(-(v.rw - 0.7) / 2, (v.rw - 0.7) / 2, v.rd - 0.77, v.rd - 0.2, 2.3);
+      solid(v.cart.lat - 0.45, v.cart.lat + 0.45, v.cart.deep - 0.3, v.cart.deep + 0.3, 1.25);
+      if (len > 1.2) for (const sd of [-1, 1]) solid(Math.min(sd * half, sd * (half - 0.5)), Math.max(sd * half, sd * (half - 0.5)), mid - len / 2, mid + len / 2, 2.0);
+    }
+
     lot._vaultRoom = v;
     VAULTS.push(v);
     if (v.trays && v.trays.length) {
@@ -3212,36 +3226,92 @@
     const n = Math.min(v.trays.length, Math.max(1, Math.min(v.bays + 1, Math.ceil(amount / 80000)),
       Math.ceil(amount / CBZ.cashBags.BAG_FILL)));
     const cash = v.trays.map((t, i) => i < n ? Math.floor(amount / n) + (i < amount % n ? 1 : 0) : 0);
-    v.stock = vaultRecords(v)[v.id] = { cash, breached: v.breached, until: cycle ? TL.now() + cycle : 0 };
+    v.stock = vaultRecords(v)[v.id] = { cash, of: cash.slice(), breached: v.breached, until: cycle ? TL.now() + cycle : 0 };
     renderCash(v);
   }
+  /* A TRAY OF STRAPS. The biggest note that still fills the tray, in columns
+     as high as the day's money makes them, front and back; taken from one end,
+     column by column, so what is left stands where it stood. */
+  function strapOf(of) { return of >= 400000 ? 10000 : of >= 200000 ? 5000 : 2000; }
+  const STRAP_NOTE = { 10000: 0, 2000: 1, 5000: 2 };
+  function trayPlan(t) {
+    const v = t.v, of = (v.stock.of && v.stock.of[t.id]) || v.stock.cash[t.id] || 0;
+    if (t._of !== of) {
+      t._of = of; t.unit = strapOf(of);
+      const all = Math.ceil(of / t.unit);
+      t.high = Math.max(1, Math.ceil(all / (2 * t.cols)));
+      t.wide = Math.ceil(all / (2 * t.high));
+    }
+    return t;
+  }
+  function trayLeft(t) { return Math.ceil((t.v.stock ? t.v.stock.cash[t.id] : 0) / trayPlan(t).unit); }
+  const _tq = new THREE.Quaternion(), _te = new THREE.Euler(), _tp = new THREE.Vector3(), _ts = new THREE.Vector3(1, 1, 1);
+  function traySlot(t, j, out) {                    // in the doorway group's frame
+    const c = Math.floor(j / t.high), col = c >> 1, k = t.id * 57 + j, h = CBZ.hash01 ? CBZ.hash01(k * 0.37, t.id, "strap") : 0.5;
+    _tp.set(t.lat + (col - (t.wide - 1) / 2) * 0.073 + (h - 0.5) * 0.004, t.y + 0.018 + (j % t.high) * 0.0126, -t.deep + (c & 1 ? -0.086 : 0.086) + ((h * 7.3) % 1 - 0.5) * 0.010);
+    return out.compose(_tp, _tq.setFromEuler(_te.set(0, ((h * 13.7) % 1 - 0.5) * 0.09, 0)), _ts);
+  }
+  const _tm = new THREE.Matrix4();
   function renderCash(v) {
-    // One draw for all the printed bands, even at the reserve. The shared
-    // atlas and baked geometry belong to itemassets, only instances are ours.
+    // One draw for all of it, even at the reserve (city/itemassets.js's bundles).
     if (!v.cashMesh) {
-      const stack = CBZ.itemAssetBaked("vault-strap", null, null, { kind: "cashstack", n: 1 });
-      const mesh = v.cashMesh = new THREE.InstancedMesh(stack.geometry, stack.material, v.trays.length * 200);
+      let cap = 0;
+      for (const t of v.trays) cap += Math.max(100, 2 * t.cols * 13);
+      const mesh = v.cashMesh = CBZ.moneyBundles(cap);
       mesh.name = "vault-currency";
-      mesh.userData.dynamic = true;
+      mesh.receiveShadow = true;
       v.group.add(mesh);
     }
-    const m = new THREE.Matrix4(), mesh = v.cashMesh;
+    const mesh = v.cashMesh;
     let n = 0;
     for (const t of v.trays) {
-      const amount = v.stock.cash[t.id];
-      const count = Math.min(t.cols * 20, Math.ceil(amount / (amount > 100000 ? 10000 : 1000)));
-      const height = Math.max(1, Math.ceil(count / (2 * t.cols)));
-      for (let j = 0; j < count; j++) {
-        const col = Math.floor(j / height);
-        const rowCols = Math.min(t.cols, count);
-        mesh.setMatrixAt(n++, m.makeTranslation(t.lat + (col % t.cols - (rowCols - 1) / 2) * 0.073,
-          t.y + 0.018 + (j % height) * 0.0126, -t.deep + (col < t.cols ? 0.087 : -0.087)));
-      }
+      const left = trayLeft(t), note = STRAP_NOTE[t.unit];
+      for (let j = 0; j < left && n < mesh.instanceMatrix.count; j++) { mesh.setMatrixAt(n, traySlot(t, j, _tm)); mesh.setNote(n++, note); }
     }
     v.bricks = mesh.count = n;
     mesh.visible = n > 0;
     mesh.instanceMatrix.needsUpdate = true;
     mesh.boundingSphere = null;
+  }
+  /* The same tray to a pair of hands (city/moneywork.js). `from` is where the
+     man stands: a cart can be worked from either side of it. */
+  function trayStore(t, from) {
+    const v = t.v, G = v.group;
+    trayPlan(t);
+    G.updateWorldMatrix(true, false);
+    const e = G.matrixWorld.elements;                // its +Z looks out of the room
+    let s = -1;                                      // a rack is worked facing in
+    if (t.cart && from && (from.x - t.x) * e[8] + (from.z - t.z) * e[10] < 0) s = 1;
+    return {
+      tray: t, x: t.x, y: t.ay - 0.04, z: t.z, fx: e[8] * s, fz: e[10] * s, edge: t.cart ? 0.30 : 0.22, low: 0,
+      name: v.name, src: v.id, flash: 0x5b8bff,
+      n: function () { return trayLeft(t); }, unit: function () { return t.unit; }, note: function () { return STRAP_NOTE[t.unit]; },
+      slot: function (j, out) { return traySlot(t, j, out).premultiply(G.matrixWorld); },
+      // whole columns come away together
+      block: function (left, want) { const h = 2 * t.high, r = left % h || h; return r + h * Math.max(0, Math.round((want - r) / h)); },
+      take: function (k) { return trayTake(t, Math.max(0, v.stock.cash[t.id] - (trayLeft(t) - k) * t.unit)); },
+      onBag: function (bag) { vaultBag(v, bag); },
+      landed: function (n) { VTALLY.bagged += n; },
+      mark: function (bag, n) { CBZ.cityStickup?.bagged(bag, n, true); },
+      ok: function () { return !!v.stock && v.trays && v.trays[t.id] === t && v.lot._vaultRoom === v; },
+    };
+  }
+  // dollars off a tray, off the one ledger
+  function trayTake(t, want) {
+    const v = t.v, src = v.till.src, point = v.till.point || "vault";
+    // rob:true would clear the whole ledger even for a partial withdrawal.
+    const amount = CBZ.cityTill.take(src, { max: Math.min(want, v.stock.cash[t.id]), point, by: "player" }).taken;
+    v.stock.cash[t.id] = amount ? v.stock.cash[t.id] - amount : 0;
+    renderCash(v);
+    if (!amount) return 0;
+    CBZ.cityStickup?.took(src, amount, point);
+    if (!(CBZ.now - v._crimeT < 9000)) { v._crimeT = CBZ.now || 0; CBZ.cityCrime?.(180, { type: "armed-robbery", x: t.x, z: t.z }); }
+    return amount;
+  }
+  function vaultBag(v, bag) {
+    bag._vaultCash = true;
+    v.bags.push(bag); v.bagsOut = true;
+    VTALLY.bags++;
   }
   function inVault(v) {
     const P = CBZ.player;
@@ -3259,25 +3329,52 @@
     // Stacked trays share a footprint. Only offer the next one there.
     return !v.trays.some(p => p.id < t.id && p.lat === t.lat && p.deep === t.deep && v.stock.cash[p.id]);
   }
+  /* "Bag $128,000": he goes to work on that tray (city/moneywork.js). With no
+     body to do it, the arithmetic alone: the tray is in a bag, in his hand. */
   CBZ.cityVaultPack = function (t) {
     const B = CBZ.cashBags, P = CBZ.player;
     if (!t || !available(t) || !inVault(t.v) || B.full() || !B.canSpawn() ||
         Math.hypot(P.pos.x - t.x, P.pos.z - t.z) > 1.65) return false;
-    const v = t.v, src = v.till.src, point = v.till.point || "vault";
-    // rob:true would clear the whole ledger even for a partial withdrawal.
-    const amount = CBZ.cityTill.take(src, { max: v.stock.cash[t.id], point, by: "player" }).taken;
-    v.stock.cash[t.id] = 0;
-    renderCash(v);
+    if (packTray(P, t)) return true;
+    const v = t.v, amount = trayTake(t, v.stock.cash[t.id]);
     if (!amount) return false;
-    CBZ.cityStickup?.took(src, amount, point);
     const bag = B.spawn(t.x, t.ay, t.z, amount, { src: v.id, srcName: v.name, flash: 0x5b8bff });
-    bag._vaultCash = true;
-    v.bags.push(bag); v.bagsOut = true;
-    VTALLY.bags++; VTALLY.bagged += amount;
+    vaultBag(v, bag); VTALLY.bagged += amount;
     B.pickup(bag);
-    CBZ.cityCrime?.(180, { type: "armed-robbery", x: t.x, z: t.z });
     return true;
   };
+  // the next tray for somebody at (x, z): the nearest that nobody else is at
+  function nextTray(v, x, z, reach, who) {
+    let best = null, bd = reach;
+    if (v.stock) for (const t of v.trays) {
+      if (!available(t) || t.by && t.by !== who && !t.by.dead) continue;
+      let d = Math.hypot(t.x - x, t.z - z);
+      if (v.trays.some(function (o) { return o !== t && o.by && o.by !== who && Math.hypot(o.x - t.x, o.z - t.z) < 0.95; })) d += 3;       // not shoulder to shoulder with him
+      if (d < bd) { bd = d; best = t; }
+    }
+    return best;
+  }
+  /* One man, one tray after another, into one bag, until the bag is full, the
+     room is bare, or something stops him. */
+  function packTray(actor, t, bag, then) {
+    const MW = CBZ.moneyWork, v = t.v, pl = actor === CBZ.player;
+    if (!MW || !MW.load) return null;
+    const J = MW.load(actor, trayStore(t, actor.pos), {
+      bag: bag, floorY: v.y + (v.framed ? 0 : floorFinish()),
+      done: function (b, cut, M) {
+        if (t.by === actor) t.by = null;
+        if (cut || !b || b.dead) { if (then) then(b, cut); return; }
+        const full = CBZ.cashBags.fill(b) >= 1, nx = full ? null : nextTray(v, M.sx, M.sz, pl ? 0.8 : 9, actor);
+        if (nx && (pl || Math.hypot(nx.x - M.sx, nx.z - M.sz) < 2.4)) { if (packTray(actor, nx, b, then)) return; }
+        if (then) then(b, null);
+        else if (full || !v.stock.cash.some(Boolean)) MW.haul(actor, b);
+      },
+    });
+    if (J) t.by = actor;
+    return J;
+  }
+  CBZ.cityVaultTray = function (v, x, z, reach, who) { return v && v.open && v.swing > 1 ? nextTray(v, x, z, reach == null ? 99 : reach, who) : null; };
+  CBZ.cityVaultPackBy = packTray;
 
   /* THE MOMENT THE DOOR COMES OFF. Every consequence in here is a call to a
      system that already exists — the alarm, the panic field, the crime report,

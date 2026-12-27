@@ -6258,6 +6258,8 @@
     return { id: slot, first: false, count };
   };
   CBZ.fpsActive = function () { return fps.active; };
+  // the lens' pitch, up positive; given one, it goes there (systems/verbs_work.js looks down at the work)
+  CBZ.fpsPitch = function (v) { if (v != null) fps.fp = Math.max(-1.3, Math.min(1.3, v)); return fps.fp; };
   CBZ.fpsSetActive = codeSetView;                     // programmatic FP enter/exit (holds until the hands change)
   // ---- gamepad + weapon-mod hooks ----
   // let a controller (systems/gamepad.js) drive ADS the same as holding RMB.

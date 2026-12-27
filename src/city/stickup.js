@@ -262,17 +262,29 @@
     bagSum = Math.min(bagSum, total);
     const inPocket = Math.max(0, Math.min(total - bagSum, (g.cash || 0) - cash0));
     J.bagged += bagSum; J.pocketed += inPocket; J.notes += inPocket;
-    if (bank) {
-      if (!J.dye) J.dye = { t: DYE_SECS, frac: DYE_FRAC[0] + Math.random() * (DYE_FRAC[1] - DYE_FRAC[0]), notes: 0, done: false };
-      J.dye.notes += inPocket;
-      if (!J.warned) {
-        J.warned = true;
-        const m = nearMan(14);
-        if (!(m && say(m, pick(["There's a dye pack in that money. Don't let them see us with it.", "Bank money. There's a dye pack in it. Stay out of their sight."]), 3.4))) {
-          note("Bank money has a dye pack in it. Stay out of their sight.", 3.2);
-        }
-      }
+    if (bank) dyeIn(inPocket);
+  }
+  function dyeIn(notes) {
+    if (!J.dye) J.dye = { t: DYE_SECS, frac: DYE_FRAC[0] + Math.random() * (DYE_FRAC[1] - DYE_FRAC[0]), notes: 0, done: false };
+    J.dye.notes += notes;
+    if (J.warned) return;
+    J.warned = true;
+    const m = nearMan(14);
+    if (!(m && say(m, pick(["There's a dye pack in that money. Don't let them see us with it.", "Bank money. There's a dye pack in it. Stay out of their sight."]), 3.4))) {
+      note("Bank money has a dye pack in it. Stay out of their sight.", 3.2);
     }
+  }
+  /* A bag that was there before the money was, filled a handful at a time
+     (city/moneywork.js): what goes into it is the job's like any other. `from`
+     is the heap on the floor it came off, if it had been dropped. */
+  function bagged(b, amount, bank, from) {
+    if (!J || !b || !(amount > 0)) return;
+    if (from && from._hotAmt > 0) { const n = Math.min(amount, from._hotAmt); from._hotAmt -= n; J.bagged -= n; }
+    seenBags.add(b.id);
+    b._hot = true; b._hotBank = b._hotBank || !!bank; b._hotAmt = (b._hotAmt || 0) + amount;
+    if (J.bags.indexOf(b) < 0) J.bags.push(b);
+    J.bagged += amount;
+    if (bank) dyeIn(0);
   }
   function nearMan(r) {
     const P = Pl(), men = squad(r);
@@ -1013,7 +1025,7 @@
 
   /* ---- PUBLIC ------------------------------------------------------------- */
   CBZ.cityStickup = {
-    took: took,
+    took: took, bagged: bagged,
     // how many times money has left this place by your hand (a job to rob it reads the count)
     hits: function (lot) { return HITS.get(lot) || 0; },
     // how many of yours have a gun on this room right now
