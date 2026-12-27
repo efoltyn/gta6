@@ -849,8 +849,8 @@
     if (g) return g;
     const V = (a, b) => new THREE.Vector2(a, b);
     const prof = inner
-      ? [V(r * 0.8, -0.062), V(0.0001, -0.062)]
-      : [V(r, -0.16), V(r, -0.012), V(r * 0.985, -0.003), V(r * 0.92, 0), V(r * 0.84, -0.004), V(r * 0.8, -0.014), V(r * 0.8, -0.066)];
+      ? [V(r * 0.81, -0.012), V(r * 0.77, -0.075), V(0.0001, -0.075)]          // (sooty from the lip in)
+      : [V(r, -0.16), V(r, -0.012), V(r * 0.985, -0.003), V(r * 0.92, 0), V(r * 0.84, -0.004), V(r * 0.8, -0.016)];
     g = new THREE.LatheGeometry(prof, 16);
     g.computeVertexNormals();
     g._shared = true;
@@ -1081,9 +1081,9 @@
         bars: van ? [] : truck ? [0.36, 0.64] : [0.5], barT: big ? 0.045 : 0.034 });
       const lh = big ? (van ? 0.15 : 0.18) : 0.12;
       [1, -1].forEach(function (s) {
-        headLamp(root, ctx, { side: s, xi: gW / 2 + 0.035, xo: cornerX(ctx, 1, hy, 0.02), y: hy, hi: lh, ho: lh * 0.94, round: 0.15, chrome: van,
+        headLamp(root, ctx, { side: s, xi: gW / 2 + 0.035, xo: cornerX(ctx, 1, hy, 0.02), y: hy, hi: lh, ho: lh * 0.94, round: 0.15,
           proj: van ? [0.36] : suv ? [0.30, 0.62] : [0.36, 0.68], projR: van ? 0.42 : 0.32, vanes: van ? [0.62] : [], halo: suv,
-          drl: suv ? [[[0.06, 0.38], [0.95, 0.38], [0.95, -0.36]]] : van ? [] : [[[0.62, 0.38], [0.06, 0.38], [0.06, -0.38], [0.62, -0.38]]], drlT: big ? 0.018 : 0.014,
+          drl: suv ? [[[0.06, 0.38], [0.95, 0.38], [0.95, -0.36]]] : van ? [[[0.06, -0.36], [0.70, -0.36]]] : [[[0.62, 0.38], [0.06, 0.38], [0.06, -0.38], [0.62, -0.38]]], drlT: big ? 0.018 : 0.014,
           amber: van ? [0.80, 0.94, -0.26, 0.26] : [0.74, 0.88, -0.40, -0.30] });
       });
       if (truck) {                                                    // a pressed steel bumper, chromed, on the cladding
@@ -1100,15 +1100,14 @@
         if (suv) bumperBar(root, ctx, 1, by - 0.01, 0.06, w * 0.27, railM(), 0.02);      // the skid plate's edge
         plate(root, ctx, 1, by + 0.085, 0.03);
       }
-      // vertical stacked tails on the corners (the van's ride its rear posts)
+      // vertical stacked tails on the corners
       const tH = clampN((ctx.tailTopY || ty + 0.2) - by - 0.12, 0.2, truck ? 0.44 : 0.42);
-      // a posted tail (the van) sits where the body says; otherwise the lamp
-      // is laid inward from the usable corner so it keeps its full width
+      // where the body says (emergencykit.js), or laid inward from the usable corner, so it keeps its full width
       const tw = ctx.tailW || (truck ? 0.17 : big ? 0.16 : 0.15);
       const tx = ctx.tailX != null ? ctx.tailX : safeX(ctx, -1, ty - tH / 2, ty + tH / 2, 0.012) - tw / 2;
       [1, -1].forEach(function (s) {
-        const lit = van ? [[[0.12, 0.36], [0.88, 0.36]], [[0.12, 0.22], [0.88, 0.22]], [[0.12, 0.08], [0.88, 0.08]]]
-          : truck ? [[[0.16, 0.06], [0.16, 0.42], [0.84, 0.42], [0.84, 0.06], [0.16, 0.06]], [[0.38, 0.24], [0.62, 0.24]]]
+        if (ctx.tailPost) return postLamp(root, s, ctx.tailPost);
+        const lit = truck ? [[[0.16, 0.06], [0.16, 0.42], [0.84, 0.42], [0.84, 0.06], [0.16, 0.06]], [[0.38, 0.24], [0.62, 0.24]]]
           : [[[0.86, 0.43], [0.18, 0.43], [0.18, -0.10]], [[0.44, 0.26], [0.86, 0.26]], [[0.44, 0.10], [0.86, 0.10]]];
         tailLamp(root, ctx, { side: s, xi: tx - tw / 2, xo: tx + tw / 2, y: ty, hi: tH, ho: tH * 0.95, round: 0.12,
           lit: lit, t: 0.018, amber: [0.14, 0.86, -0.24, -0.14], rev: [0.14, 0.86, -0.42, -0.28] });
@@ -1199,7 +1198,7 @@
       opening(root, ctx, 1, { x: 0, y: ctx.noseTopY - hsH / 2 - 0.02, w: 0.24, h: hsH, map: horseshoe, chrome: true, depth: 0.045, bezel: 0.022,
         fill: [{ k: "diamond", p: 0.026, t: 0.005, d: 0.5 }] });
       [1, -1].forEach(function (s) {
-        headLamp(root, ctx, { side: s, xi: w * 0.2, xo: cornerX(ctx, 1, hy, 0.02), y: hy, slant: 0.015, hi: 0.058, ho: 0.078, round: 0.8, chrome: true,
+        headLamp(root, ctx, { side: s, xi: w * 0.2, xo: cornerX(ctx, 1, hy, 0.02), y: hy, slant: 0.015, hi: 0.058, ho: 0.078, round: 0.8,
           leds: [0.3, 0.45, 0.6, 0.75], ledG: -0.08, ledW: 0.03, ledH: 0.022,
           drl: [[[0.08, 0.34], [0.94, 0.34]]], drlT: 0.009 });
         opening(root, ctx, 1, { x: s * w * 0.33, y: by + 0.12, w: w * 0.22, h: 0.13, ho: 0.16, slant: 0.01, round: 0.35, depth: 0.042,
@@ -1269,6 +1268,7 @@
     if (!parts) {
       const tmp = new THREE.Group();
       face(tmp, ctx);
+      const S = shellOf(ctx); if (S && S.roofLip) roofLamp(tmp, S);
       parts = bakeFace(tmp);
       per.set(brandKey, parts);
     }
@@ -1341,6 +1341,14 @@
     [0, xs.length - 1].forEach((i) => addGeo(root, sheetGeo(T[i].map((p, k) => [p, U[i][Math.min(k, U[i].length - 1)]]), [i ? 1 : -1, 0, 0]), mat));
   }
   const across = (w, n) => { const o = []; for (let i = 0; i <= n; i++) o.push(-w + 2 * w * i / n); return o; };
+  // the tail lamp of a van: a tall stack that wraps the corner post, a dark tray behind it
+  function postLamp(root, s, p) {
+    const x = s * (p.x0 + p.x1) / 2, w = p.x1 - p.x0, z = (p.z0 + p.z1) / 2, d = p.z1 - p.z0, H = p.y1 - p.y0;
+    const put1 = (f0, f1, mat, g) => { const m = add(root, w + g, H * (f1 - f0), d + g, x, p.y0 + H * (f0 + f1) / 2, z, mat); m.userData.noSeal = true; m.castShadow = false; };
+    put1(0, 1, blackM(), -0.006);
+    put1(0.03, 0.30, tailLens(), 0); put1(0.32, 0.44, reverseM(), 0); put1(0.46, 0.60, amber(), 0); put1(0.62, 0.97, tailLens(), 0);
+    [0.10, 0.22, 0.70, 0.80, 0.90].forEach((f) => put1(f - 0.028, f + 0.028, tail(), 0.004));
+  }
   // a lip on the trailing edge of the deck, rising `h` over it
   function deckLip(root, S, mat, o) {
     o = o || {}; const K = shellTop(S), zT = -S.L / 2, w = K.sec(zT + 0.02).xG0 * (o.w || 0.90), h = o.h || 0.035, d = o.d || 0.17;
@@ -1349,13 +1357,23 @@
       (x) => [[d, -0.004], [d * 0.55, -0.004], [d * 0.2, -0.004], [0.004, -0.004]].map((q) => { const p = K.at(x, zT + q[0]); return [p[0], p[1] + q[1], p[2] + 0.006]; }));
   }
   // the brow of a hatchback: the roof runs on over the backlight, the third brake lamp in its edge
-  function roofLip(root, S, mat, o) {
-    o = o || {}; const K = shellTop(S), z0 = S.zRoofR, w = K.sec(z0).pts[K.P.R1][0] * 0.95, d = o.d || 0.17, e = (x) => 1 - Math.pow(Math.abs(x) / w, 4) * 0.35;
-    const y0 = (x) => K.at(x, z0 + 0.045)[1], fall = (K.at(0, z0 + 0.045)[1] - K.at(0, z0 + 0.3)[1]) / 0.255;
-    const T = (x) => [[0.045, 0.002], [0, 0.010], [-d * 0.5 * e(x), 0.013], [-d * e(x), 0.006]].map((q) => [x, y0(x) + (0.045 - q[0]) * Math.min(0, fall) * 0.7 + q[1], z0 + q[0]]);
-    const U = (x) => [[0.045, -0.006], [0, -0.012], [-d * 0.5 * e(x), -0.022], [-d * e(x), -0.020]].map((q) => [x, y0(x) + (0.045 - q[0]) * Math.min(0, fall) * 0.7 + q[1], z0 + q[0] + (q[0] < -0.1 ? 0.010 : 0)]);
-    blade(root, mat, mat, across(w, 8), T, U);
-    const xs = across(0.17, 4); addGeo(root, sheetGeo(xs.map((x) => { const a = T(x)[3], b = U(x)[3]; return [[x, a[1] - 0.006, a[2] - 0.0025], [x, b[1] + 0.006, b[2] - 0.0025]]; }), [0, 0, -1]), tail());
+  function lipSheets(S) {
+    const o = S.roofLip, K = shellTop(S), z0 = S.zRoofR, w = K.sec(z0).pts[K.P.R1][0] * o.w, d = o.d, e = (x) => 1 - Math.pow(Math.abs(x) / w, 4) * 0.35;
+    const y0 = (x) => K.at(x, z0 + 0.045)[1], fall = Math.min(0, (K.at(0, z0 + 0.045)[1] - K.at(0, z0 + 0.3)[1]) / 0.255) * 0.7;
+    // (its two ends come down and close on the pillars)
+    const end = (x, q) => { const u = clampN((Math.abs(x) / w - 0.72) / 0.28, 0, 1), z = z0 + q[0]; return u && q[0] < 0 ? u * u * Math.max(-0.10, Math.min(0, K.at(x, z)[1] - y0(x))) : 0; };
+    const row = (x, L, k) => L.map((q) => [x, y0(x) + end(x, q) + (0.045 - q[0]) * fall + q[1], z0 + q[0] + (q[0] < -0.1 ? k : 0)]);
+    return { w: w,
+      top: (x) => row(x, [[0.045, 0.002], [0, 0.010], [-d * 0.5 * e(x), 0.013], [-d * e(x), 0.006]], 0),
+      under: (x) => row(x, [[0.045, -0.006], [0, -0.012], [-d * 0.5 * e(x), -0.022], [-d * e(x), -0.020]], 0.010) };
+  }
+  function roofLip(root, S, mat) {
+    const L = lipSheets(S); blade(root, mat, mat, [-1, -0.93, -0.84, -0.7, -0.35, 0, 0.35, 0.7, 0.84, 0.93, 1].map((f) => f * L.w), L.top, L.under);
+  }
+  // (the lamp in its edge is laid with the face: one mesh with the other tail lamps)
+  function roofLamp(root, S) {
+    const L = lipSheets(S), y = (x) => { const a = L.top(x)[3], b = L.under(x)[3]; return [[x, a[1] - 0.006, a[2] - 0.0025], [x, b[1] + 0.006, b[2] - 0.0025]]; };
+    addGeo(root, sheetGeo(across(0.17, 4).map(y), [0, 0, -1]), tail());
   }
   // a wing: an aerofoil that bows with the tail, on two feet, with ends turned down
   function rearWing(root, S, mat, foot, o) {

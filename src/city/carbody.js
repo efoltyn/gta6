@@ -1219,7 +1219,7 @@
         [za, zb].forEach((z) => { const x = edge(z), dz = (za + zb) / 2 > z ? 0.012 : -0.012; strip(range(-x, x, 0.14).map((v) => at(z + dz, v)), W); });
       };
       if (S.zCowl - S.zRoofF > 0.2) pane(S.zRoofF, S.zCowl);
-      if (S.open || S.bed && S.bed.sails) return;
+      if (S.open || S.openTail || S.bed && S.bed.sails) return;
       const zb = S.backGlassR != null ? S.backGlassR : S.zDeck;
       if (S.zRoofR - zb > 0.2 && !(lidOut && lidOut.kind === "gate")) pane(zb, S.zRoofR);
     }

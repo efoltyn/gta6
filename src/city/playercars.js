@@ -2099,7 +2099,7 @@
                    hoodC: 0.05, roofC: 0.05, deckC: 0.03, winF: 0.22, winR: 0.32, eTN: 0.05, eTT: 0.045, roll: 0.045, hoodBow: 0.03, fp: 0.012,
                    shIn: 0.062, shD: 0.045, cl: 0.004, cy: 0.72, lid: "boot", ant: false, fuel: false, seats: "salon4" },
     // -- compact hatch (Golf: 4.28 L, 2.64 WB, 1.46 H) --
-    hatch:       { L: 4.20, W: 1.79, FO: 0.84, WB: 2.62, R: 0.315, WW: 0.215, gap: 0.04, yB: 0.16, nL: 0.08, tL: 0.10,
+    hatch:       { lip: { d: 0.17, w: 0.99 }, L: 4.20, W: 1.79, FO: 0.84, WB: 2.62, R: 0.315, WW: 0.215, gap: 0.04, yB: 0.16, nL: 0.08, tL: 0.10,
                    cowl: -0.50, rf: -1.34, rr: -2.66, deck: -3.26, yN: 0.72, yC: 0.99, yD: 1.02, yT: 1.00, roof: 1.47,
                    tum: 0.84, rcN: 0.26, rcT: 0.18, bulge: 0.018, tuck: 0.01, doors: 2, bp: -1.32, sgR: -2.78, rows: 2,
                    hoodC: 0.045, roofC: 0.045, winF: 0.25, winR: 0.2, eTN: 0.05, eTT: 0.02, roll: 0.05, fp: 0.012,
@@ -2113,17 +2113,17 @@
                    ends: { n: { bow: 0.17, p: 2.3, prof: [[0.26, 0.07], [0.40, 0.015], [0.54, 0], [0.67, 0.012], [0.78, 0.05], [0.86, 0.13]] }, t: { bow: 0.10, p: 2.6, prof: [[0.30, 0.09], [0.42, 0.02], [0.56, 0], [0.70, 0.02], [0.80, 0.05], [0.96, 0.06], [1.05, 0.045], [1.12, 0.07]] } },
                    lid: "gate", ant: true },
     "tesla-x":   { L: 5.04, W: 2.00, FO: 0.98, WB: 2.97, R: 0.375, WW: 0.265, gap: 0.045, yB: 0.24, nL: 0.08, tL: 0.10,
-                   cowl: -0.56, rf: -1.58, rr: -2.95, deck: -3.78, yN: 0.82, yC: 1.09, yD: 1.14, yT: 1.10, roof: 1.68,
-                   tum: 0.82, rcN: 0.32, rcT: 0.24, bulge: 0.022, tuck: 0.01, doors: 2, bp: -1.62, sgR: -3.20, rows: 3,
-                   hoodC: 0.04, roofC: 0.05, winF: 0.25, winR: 0.7, eTN: 0.05, eTT: 0.03, archTrim: true, roll: 0.05, fp: 0.018,
+                   cowl: -0.56, rf: -1.58, rr: -3.22, deck: -3.86, yN: 0.82, yC: 1.09, yD: 1.14, yT: 1.10, roof: 1.68,
+                   tum: 0.82, rcN: 0.32, rcT: 0.24, bulge: 0.022, tuck: 0.01, doors: 2, bp: -1.62, sgR: -3.44, rows: 3,
+                   hoodC: 0.04, roofC: 0.05, winF: 0.25, winR: 0.6, eTN: 0.05, eTT: 0.03, archTrim: true, roll: 0.05, fp: 0.018,
                    ends: { n: { bow: 0.18, p: 2.3, prof: [[0.27, 0.07], [0.41, 0.015], [0.55, 0], [0.68, 0.012], [0.79, 0.05], [0.87, 0.13]] }, t: { bow: 0.10, p: 2.6, prof: [[0.32, 0.09], [0.44, 0.02], [0.58, 0], [0.72, 0.02], [0.82, 0.05], [0.98, 0.06], [1.07, 0.045], [1.16, 0.07]] } },
                    lid: "gate", ant: true },
     // -- full-size SUV (Tahoe 5.35 / Range Rover 5.05 L, WB 3.0-3.07, H 1.87):
     //    a LONG front overhang under a tall, square, nearly flat hood, an
     //    upright screen, the roof carried to a near-vertical tailgate --
-    suv:         { L: 5.20, W: 2.04, FO: 1.00, WB: 3.05, R: 0.405, WW: 0.275, gap: 0.06, yB: 0.30, nL: 0.10, tL: 0.10,
+    suv:         { lip: { d: 0.10, w: 0.99 }, L: 5.20, W: 2.04, FO: 1.00, WB: 3.05, R: 0.405, WW: 0.275, gap: 0.06, yB: 0.30, nL: 0.10, tL: 0.10,
                    cowl: -0.60, rf: -1.25, rr: -4.00, deck: -4.10, yN: 1.17, yC: 1.22, yD: 1.20, yT: 1.19, roof: 1.88,
-                   tum: 0.89, rcN: 0.14, rcT: 0.12, bulge: 0.03, tuck: 0.008, doors: 2, bp: -1.66, sgR: -4.08, dp: [-2.84], rows: 3,
+                   tum: 0.89, rcN: 0.14, rcT: 0.12, bulge: 0.03, tuck: 0.008, doors: 2, bp: -1.66, sgR: -3.76, dp: [-2.84], rows: 3,
                    hoodC: 0.025, roofC: 0.03, winF: 0.12, winR: 0.05, eTN: 0.025, eTT: 0.01, archTrim: true, roll: 0.012, hoodBow: 0.004,
                    ends: { n: { bow: 0.12, p: 3.0, prof: [[0.38, 0.09], [0.50, 0.015], [0.62, 0], [0.74, 0.010], [0.80, 0.045], [1.06, 0.060], [1.15, 0.075], [1.21, 0.13]] }, t: { bow: 0.05, p: 3.2, prof: [[0.38, 0.07], [0.50, 0.012], [0.62, 0], [0.74, 0.012], [0.80, 0.05], [1.05, 0.065], [1.24, 0.085]] } },
                    lid: "gate", ant: true, shIn: 0.045, shD: 0.03 },
@@ -2244,7 +2244,7 @@
        wide, 58.4 in (1.48 m) high, 120.2 in (3.05 m) wheelbase, 225/60R18;
        a long low hood, a short boot, four doors. Livery, bar, push bumper,
        spotlight and antennas: city/emergencykit.js (model.livery "police"). */
-    interceptor: { L: 5.05, W: 2.00, FO: 0.93, WB: 3.025, R: 0.38, WW: 0.255, gap: 0.05, yB: 0.25, nL: 0.08, tL: 0.10,
+    interceptor: { lip: { d: 0.10, w: 0.99 }, L: 5.05, W: 2.00, FO: 0.93, WB: 3.025, R: 0.38, WW: 0.255, gap: 0.05, yB: 0.25, nL: 0.08, tL: 0.10,
                    cowl: -0.60, rf: -1.46, rr: -3.55, deck: -4.02, yN: 0.96, yC: 1.10, yD: 1.12, yT: 1.09, roof: 1.76,
                    tum: 0.86, rcN: 0.24, rcT: 0.18, bulge: 0.025, tuck: 0.008, doors: 2, bp: -1.66, sgR: -3.60, dp: [-2.95], rows: 2,
                    hoodC: 0.03, roofC: 0.035, winF: 0.15, winR: 0.35, eTN: 0.04, eTT: 0.02, archTrim: true, roll: 0.03, fp: 0.012, hoodBow: 0.01,
@@ -2292,7 +2292,7 @@
     const H = CBZ.carHero && CBZ.carHero[style];
     if (!(H && H.spec)) {
       S.street = true; S.sillPaint = !b.archTrim && !b.flat; S.ends = b.ends || null;
-      S.dish = b.dish; S.sillH = b.sillH; S.sillOut = b.sillOut; S.dome = b.dome;
+      S.dish = b.dish; S.sillH = b.sillH; S.sillOut = b.sillOut; S.dome = b.dome; S.roofLip = b.lip || null;
     }
     // hood bows up between the leading edge and the cowl; the belt kicks
     // up a touch toward the tail (a real car's wedge)
@@ -2501,7 +2501,7 @@
     if (!lidG) return 0;
     const L = lidG.userData.carLid;
     const zTail = root.userData.partCtx && root.userData.partCtx.rearZ != null ? root.userData.partCtx.rearZ : -9;
-    const faceTest = function (c) { return c.z < zTail + 0.15 && c.y > L.cutY && Math.abs(c.x) <= L.halfX; };
+    const faceTest = function (c) { return (c.z < zTail + 0.15 || c.z < L.hz && c.y > L.hy - 0.15) && c.y > L.cutY && Math.abs(c.x) <= L.halfX; };
     let n = 0;
     const kids = root.children.slice();
     for (let i = 0; i < kids.length; i++) {
@@ -2571,7 +2571,7 @@
       for (let i = 0; i < p.count; i++) { const v = n.get(key(i)), l = Math.hypot(v[0], v[1], v[2]) || 1; nn.setXYZ(i, v[0] / l, v[1] / l, v[2] / l); } q._shared = true; return q; };
     K = { paint: mk(paintP), dark: mk(darkP), glass: mk(glassP) }; mirrorKit.set(side, K); return K;
   }
-  function addMirrors(root, sec, zM, paint, trim, k) {
+  function addMirrors(root, sec, zM, paint, trim, k, face) {
     k = k || 1;
     const s = sec(zM), P = CBZ.carBody.P;
     const xg = s.pts[P.G0][0], xs = s.pts[P.S][0], y0 = s.pts[P.G0][1];
@@ -2579,7 +2579,7 @@
       const cx = side * (xs + 0.052 + 0.112 * k), cy = y0 + 0.088 * k, G = mirrorGeos(side);
       const arm = addShaped(root, 0.10, 0.028, 0.055, side * (xs + 0.018), y0 + 0.034, zM + 0.002, trim, { noseDrop: 0.010 }); arm.rotation.z = side * 0.42;
       const foot = addShaped(root, 0.05, 0.022, 0.095, side * ((xg + xs) / 2 - 0.004), y0 + 0.010, zM, trim, { noseDrop: 0.008, tailDrop: 0.008 }); foot.rotation.z = side * -0.35;
-      [[G.paint, paint], [G.dark, trim], [G.glass, chromeMat()]].forEach(function (q) {
+      [[G.paint, paint], [G.dark, trim], [G.glass, face || chromeMat()]].forEach(function (q) {
         const m = new THREE.Mesh(q[0], q[1]); m.position.set(cx, cy, zM - 0.005); m.scale.setScalar(k); m.rotation.y = side * -0.10; m.castShadow = false; m.userData.noSeal = true; root.add(m);
       });
     });
@@ -2647,7 +2647,8 @@
     // mirrors at the A-pillar base, plates/lamps/grilles come with the brand face
     // on the front door, just behind its leading edge (the A-pillar base)
     const fd = S.doors.filter((d) => d.row === 0)[0];
-    if (!(CBZ.carHero && CBZ.carHero[style] && CBZ.carHero[style].dress)) addMirrors(root, B.section, fd ? fd.z1 - 0.1 : S.zCowl - 0.12, paint, trim);
+    if (!(CBZ.carHero && CBZ.carHero[style] && CBZ.carHero[style].dress)) addMirrors(root, B.section, fd ? fd.z1 - 0.1 : S.zCowl - 0.12, paint, trim, 1,
+      style === "cybertruck" ? sharedMat("mirror-face", 0x4a5660) : null);      // (the one car with no other chrome on it: a colour, no draw of its own)
     // per-model accents that ride the shell
     const top = (z) => B.section(z).pts[P.RC][1];
     const CP = CBZ.carParts;
@@ -2657,7 +2658,7 @@
       if (style === "muscle") CP.deckLip(root, S, paint, { h: 0.045, d: 0.20, w: 0.94 });
       if (style === "ferrari") CP.deckLip(root, S, paint, { h: 0.022, d: 0.14, w: 0.88 });
       if (style === "tesla-x") CP.deckLip(root, S, paint, { h: 0.030, d: 0.13, w: 0.90 });
-      if (style === "hatch" || style === "suv" || style === "interceptor") CP.roofLip(root, S, paint, { d: style === "hatch" ? 0.17 : 0.08 });
+      if (S.roofLip) CP.roofLip(root, S, paint);
       if (style === "suv" || style === "tesla-x") CP.roofRails(root, S, CP.railMat());
     }
     if (style === "muscle") {
@@ -2925,7 +2926,7 @@
     // the white body it is meant to contrast with.
     const deck = roleMat("semi-deck", "plastic", 0x41474f);
     const head = lightFrontMat(), tail = lightTailMat();
-    const marker = sharedMat("semi-marker", 0xffb347, { emissive: 0xffa028, ei: 0.7 });
+    const marker = sharedMat("semi-marker", 0x7a2c02, { emissive: 0xb83000, ei: 0.9 });
     const tapeR = sharedMat("semi-tapeR", 0xc4202a, { emissive: 0x4a080c, ei: 0.6 });
     const tapeW = sharedMat("semi-tapeW", 0xe9edf0, { emissive: 0x2a2e32, ei: 0.5 });
     const airR = sharedMat("semi-airR", 0xb0222a), airB = sharedMat("semi-airB", 0x2448a8), airY = sharedMat("semi-airY", 0xd8b020);
@@ -3222,7 +3223,8 @@
       tumble: 0.975, beltIn: 0.012, shoulderIn: 0.012, shoulderDrop: 0.02,
       rcNose: 0.26, rcTail: 0.02, endTaperN: 0.04, endTaperT: 0,
       bulge: 0.018, tuck: 0.004, winF: 0.1, winR: 0,
-      sideGlassR: holdFront + 0.1, archTrim: true, valance: 0.3,
+      sideGlassR: holdFront + 0.1, archTrim: true, street: true, charY: 0.80, dish: 0.006,
+      ends: { n: { bow: 0.14, p: 2.6, prof: [[0.33, 0.06], [0.46, 0.012], [0.58, 0], [0.70, 0.015], [0.82, 0.05], [0.94, 0.10], [1.02, 0.16]] }, t: { bow: 0, prof: [[0.3, 0], [1.9, 0]] } },      // (its tail is a doorway: flat)
       openTail: vanHold, floorY: v.yB + 0.15,
     };
     const sh0 = CBZ.carBody.makeShape(Object.assign({}, S, { trackHalf: 1 }));
@@ -3308,7 +3310,7 @@
     [sd0, sd1].forEach(function (z) { addShaped(root, 0.01, yHi - yLo, 0.012, fx, (yLo + yHi) / 2, z, trim); });
     addShaped(root, 0.012, 0.03, sd0 - sd1 + 0.4, fx - 0.004, flank.pts[P.S][1] - 0.05, (sd0 + sd1) / 2 - 0.2, trim);
     // three amber clearance markers on the cab roof's leading edge
-    const marker = sharedMat("van-marker", 0xffb347, { emissive: 0xffa028, ei: 0.7 });
+    const marker = sharedMat("van-marker", 0x7a2c02, { emissive: 0xb83000, ei: 0.9 });
     [-0.3, 0, 0.3].forEach(function (f) { addShaped(root, 0.10, 0.04, 0.06, f * v.W, yRoof + 0.005, zRoofF - 0.12, marker); });
     const vanLeaf = Math.min(1.5, roofY - floorTop + 0.06);
     if (vanHold) {
@@ -3326,11 +3328,9 @@
     grid.rz = yield* CBZ.carBody.faceGridSteps(B, -1, 25, 19); yield;
     grid.lines = CBZ.carBody.lines(B, 32); yield;
     const ctx = loftCtx("van", S, B, Object.assign({ W: v.W, L: v.L }, v), paint, grid);
-    // the tail lamps ride the rear posts, the plate the bumper step — never
-    // the tailgate, which swings away with anything glued to it
-    ctx.tailX = (tail.hwLow + holdHalf - wallT) / 2;
-    ctx.tailW = Math.max(0.06, tail.hwLow - holdHalf + wallT - 0.02);
-    ctx.tailY = floorTop + 0.35;
+    // the tail lamps wrap the rear posts, outside the tailgate and as far aft as it
+    // stands; the plate rides the bumper step — never the leaf, which swings away
+    ctx.tailPost = { x0: holdHalf + 0.002, x1: tail.hwLow + 0.018, z0: zT - 0.05, z1: zT + 0.055, y0: floorTop + 0.10, y1: floorTop + 0.72 };
     ctx.rearPlateY = (floorTop - wallT + v.yB) / 2;
     ctx.rearFlat = true;
     root.userData.partCtx = ctx;
@@ -3581,7 +3581,7 @@
     addArc(root, black, R + 0.03, 0.20, 0.01, 0.95, 2.0, 0, AY, RZ, 12);      // hugger
     barBetween(root, black, [0, 0.82, -0.78], [0, 0.62, -0.92], 0.05, 0.02, 0.006);   // plate hanger
     putMesh(root, boxGeo(0.17, 0.10, 0.008), plateMat(), 0, 0.60, -0.93, 0.25, 0, 0);
-    [1, -1].forEach(function (s) { RBX(root, sharedMat("semi-marker", 0xffb347, { emissive: 0xffa028, ei: 0.7 }), s * 0.10, s * 0.14, 0.63, 0.66, -0.92, -0.88, 0.01); });
+    [1, -1].forEach(function (s) { RBX(root, sharedMat("semi-marker", 0x7a2c02, { emissive: 0xb83000, ei: 0.9 }), s * 0.10, s * 0.14, 0.63, 0.66, -0.92, -0.88, 0.01); });
 
     /* ---- CONTROLS ---- */
     [1, -1].forEach(function (s) {
