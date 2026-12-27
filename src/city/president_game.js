@@ -29,7 +29,8 @@
                            desk (president/papers.js pages), boxes on the page
                            are orders
      what happened         the TV in the office (NEWS ONE, president_office
-                           news())
+                           news()), and the phone in his pocket: the leaders
+                           in Calls, Holler, the texts (president/phone.js)
      the men with guns     city/president_storm.js: a coup or an attempt on
                            your life is soldiers and gunmen in the building
    Gang City's own falls (its 7-day term, impeachment) are switched off for
@@ -74,7 +75,7 @@
 
   const A = { phase: "loading", started: false, t: 0, acc: 0, lastN: 0, seenM: {}, ver: 0, newsDay: -1, newsSeen: {}, ended: false, net: null, pending: [], why: null };
   let S = null, ME = -1;
-  const UI = { me: -1, sel: null };
+  const UI = { me: -1, sel: null, note: null };
 
   // ---- the world's scripts: only this game pays for them
   function srcRoot() {
@@ -94,8 +95,9 @@
       });
     }, Promise.resolve());
   }
-  const FILES = ["president/earth.js", "president/nations.js", "president/states.js", "president/scenarios.js", "president/world.js", "president/ai.js",
-    "president/holler.js", "president/mapdraw.js", "president/papers.js"];
+  const FILES = ["president/earth.js", "president/nations.js", "president/states.js", "president/scenarios.js", "president/world.js",
+    "president/shocks.js", "president/war.js", "president/talks.js", "president/home.js", "president/doors.js", "president/ai.js",
+    "president/holler.js", "president/mapdraw.js", "president/papers.js", "president/phone.js"];
   if (ROOM) FILES.push("net/rooms.js", "president/net.js");
   const ready = loadSeq(FILES).then(function () { A.phase = "booting"; });
 
@@ -158,13 +160,11 @@
   // ---- the matters: who brings each one, and how
   const ROLE = { general: "general", treasury: "treasury", security: "bureau", bank: "bank", trade: "trade" };
   function personFor(m) {
-    const H = CBZ.presHoller;
-    if (CBZ.presPapers.isCall(m)) {
-      const id = +m.from.split(":")[1];
-      return { name: H.leader(S, id) + ", " + H.cname(S, id), role: "foreign" };
-    }
-    const who = c().cab[m.from];
-    return { name: who ? who.name : "An aide", role: ROLE[m.from] || "aide" };
+    const who = CBZ.presPapers.caller(S, ME, m);
+    if (who.role !== "aide" || c().cab[m.from]) return who;
+    // the house, the court, the campaign: his Chief of Staff brings those, while he has one
+    let ch = null; try { const P = CBZ.presidency, C = P && P.cabinet ? P.cabinet() : null; ch = C && C.chief; } catch (e) { ch = null; }
+    return ch && ch.name && !ch.dead ? { name: String(ch.name), role: "chief" } : who;
   }
   function noIndex(m) {
     for (let i = 1; i < m.opts.length; i++) if (m.opts[i].act && m.opts[i].act.type === "noop") return i;
@@ -177,40 +177,21 @@
       if (CBZ.presStorm) return CBZ.presStorm.start(m, { state: function () { return S; }, me: ME, submit: submit, personFor: personFor });
       return false;
     }
-    const line = CBZ.presHoller.line(S, ME, m);
-    const ni = noIndex(m);
+    const K = CBZ.presPapers.carry(S, ME, m), ni = noIndex(m);
     const yes = m.opts[0], no = ni >= 0 ? m.opts[ni] : null;
     const days = Math.max(1, m.expires - S.day);
     const base = {
-      id: "pw:" + m.id, topic: m.kind, who: personFor(m), line: line,
-      expires: Math.max(40, days * DAY_SECS),
-      urgent: !!m.critical || m.kind === "callToArms",
-      yes: { label: yes.label, run: function () { submit({ type: "answer", m: m.id, o: 0 }); }, reply: replyFor(m, true) },
-      no: no ? { label: no.label, run: function () { submit({ type: "answer", m: m.id, o: ni }); }, reply: replyFor(m, false) } : { label: "Reject" },
+      id: "pw:" + m.id, topic: m.kind, who: personFor(m), line: K.line, via: K.via, kind: K.kind,
+      expires: Math.max(40, days * DAY_SECS), urgent: K.urgent, wait: K.wait,
+      yes: { label: yes.label, run: function () { submit({ type: "answer", m: m.id, o: 0 }); }, reply: K.yes },
+      no: no ? { label: no.label, run: function () { submit({ type: "answer", m: m.id, o: ni }); }, reply: K.no } : { label: "Reject" },
     };
     if (m.kind === "bill") {
-      const b = m.data;
-      base.via = "folder"; base.kind = "people";
-      base.memo = { dept: "Congress", subject: b.name, body: billLines(b), rec: "Sign" };
+      const b = m.data, house = String(b.house || PW().house(S, c())).replace(/^the /, "");
+      base.memo = { dept: house.charAt(0).toUpperCase() + house.slice(1), subject: b.name, body: billLines(b), rec: "Sign" };
       base.noVerb = "Veto";
-    } else if (CBZ.presPapers.isCall(m)) {
-      base.via = "phone"; base.kind = "people";
-    } else {
-      base.via = m.critical || m.kind === "callToArms" || m.kind === "opening" || m.kind === "target" ? "aide" : "any";
-      base.kind = /yields|rates|tariffed|bailout/.test(m.kind) ? "economy" : /opening|target|callToArms|warning|unrest|polls/.test(m.kind) ? "security" : "people";
-    }
+    } else if (K.memo) base.memo = K.memo;
     return !!P.offer(base);
-  }
-  function replyFor(m, yes) {
-    const R = {
-      opening: ["We move at dawn.", "As you wish."], target: ["Wheels up.", "We'll hold them."], unrest: ["We'll clear the square.", "We'll watch."],
-      yields: ["I'll tell the markets.", "Then I'll find the money elsewhere."], rates: ["Thank you, sir.", "Noted, sir."], callToArms: ["We'll stand with them.", "They won't forget this."],
-      warning: ["Done.", "I hope you're right, sir."], polls: ["It's done.", "Then we campaign."], tariffed: ["They'll feel it.", "Understood."],
-      bailoutAsk: ["Thank you. We won't forget it.", "I understand."], bill: ["", ""],
-      surrender: ["Then it is yours.", "We keep our flag, then."], demand: ["", "Then we fight."],
-    };
-    const r = R[m.kind];
-    return r ? (yes ? r[0] : r[1]) || null : null;
   }
   function billLines(b) {
     const out = ["It passed " + b.yes + " to " + b.no + "."];
@@ -218,6 +199,7 @@
     for (const k in b.fx) {
       const d = b.fx[k];
       if (k === "tax") out.push("Taxes " + (d > 0 ? "up " : "down ") + Math.abs(d) + " points.");
+      else if (k === "scandal") out.push("Every gift over fifty dollars goes on a public list.");
       else if (k === "freedom") out.push(d > 0 ? "Press and assembly protected in law." : "Detention without charge for thirty days.");
       else { const nm = (B.find(function (q) { return q.id === k; }) || { name: k }).name; out.push(nm + (d > 0 ? " up " : " down ") + Math.abs(d) + "% of GDP."); }
       if (out.length >= 3) break;
@@ -229,7 +211,7 @@
   function afterStep() {
     const me = c(); if (!me) return;
     A.ver++;
-    if (A.out) { for (const e of S.log) if (e.n > A.lastN) { A.lastN = e.n; if (e.k === "strike" && e.t === ME) warComesHome(e); } if (S.day !== A.newsDay) { A.newsDay = S.day; tvNews(); } return; }       // (he sees it on the news like everybody)
+    if (A.out) { for (const e of S.log) if (e.n > A.lastN) { A.lastN = e.n; if (e.t === ME && (e.k === "strike" || e.k === "nuke")) warComesHome(e); } if (S.day !== A.newsDay) { A.newsDay = S.day; tvNews(); } return; }       // (he sees it on the news like everybody)
     for (const m of me.matters) {
       if (A.seenM[m.id]) continue;
       if (deliver(m)) A.seenM[m.id] = 1;
@@ -240,7 +222,7 @@
       A.lastN = e.n;
       if (e.c === ME && e.k === "refused") refused(e);
       if (e.c === ME && e.k === "fall") end(e.why);
-      if (e.k === "strike" && e.t === ME) warComesHome(e);
+      if (e.t === ME && (e.k === "strike" || e.k === "nuke")) warComesHome(e);
     }
     streetTemper(me);
     if (S.day !== A.newsDay) { A.newsDay = S.day; tvNews(); }
@@ -258,31 +240,37 @@
   }
   // two headlines a day at most, the biggest first
   function tvNews() {
-    const feed = CBZ.presHoller.feed(S, ME, 10).filter(function (f) { return f.kind === "press" && S.day - f.d <= 1; });
+    if (CBZ.presPhone && !A.out) CBZ.presPhone.day(S, ME);
     let n = 0;
-    for (const f of feed) {
-      const k = f.d + ":" + f.text;
-      if (A.newsSeen[k]) continue;
-      A.newsSeen[k] = 1;
-      news(f.text, { cat: "WORLD" });
+    for (const f of CBZ.presHoller.headlines(S, ME, 8, 2)) {
+      if (A.newsSeen[f.n]) continue;
+      A.newsSeen[f.n] = 1;
+      news(f.text, { cat: f.home ? c().short.toUpperCase() : "WORLD", kind: f.w >= 9 ? "breaking" : undefined });
       if (++n >= 2) break;
     }
+    if (S.day % 60 === 0) for (const k in A.newsSeen) if (+k < A.lastN - 900) delete A.newsSeen[k];
   }
   /* THE WORLD COMES TO THE DOOR. What the world model says happened to this
      country is something he hears and sees from the Mansion, not a number:
        an enemy strike on the capital: jets over the city, bombs landing a few
          hundred metres out (systems/impactbus.js, the real blast), sirens, the
          detail getting him down
+       a warhead for the capital: the sirens, twenty seconds, and then the sky
        the street boiling over (unrest): a crowd at the gate with signs
          (president_public.js's own protest, the pen across from the gate) */
   let raidAt = -999;
   function warComesHome(e) {
     const P = CBZ.player, me = c();
     if (!P || !P.pos || !CBZ.detonate || !me) return;
+    if (e.k === "nuke" && e.p !== me.cap) return;                      // (another city: he sees it on the news like everybody)
     if (e.p !== me.cap && !(S.p[e.p] && S.p[e.p].pop > 6)) return;     // the capital, or a big city near enough to hear
     if (S.day - raidAt < 6) return;
     raidAt = S.day;
-    const n = e.p === me.cap ? 3 : 1;
+    const n = e.k === "nuke" ? 0 : e.p === me.cap ? 3 : 1;
+    if (e.k === "nuke" && !e.stopped) {
+      const a = ((S.day * 41) % 360) * Math.PI / 180, x = P.pos.x + Math.sin(a) * 1500, z = P.pos.z + Math.cos(a) * 1500;
+      setTimeout(function () { try { CBZ.detonate(x, null, z, "nuke", { byPlayer: false }); } catch (er) {} }, 20000);
+    }
     for (let i = 0; i < n; i++) {
       const a = ((S.day * 7 + i * 131) % 360) * Math.PI / 180, d = 210 + ((S.day * 13 + i * 57) % 140);
       const x = P.pos.x + Math.sin(a) * d, z = P.pos.z + Math.cos(a) * d;
@@ -290,7 +278,7 @@
     }
     if (CBZ.sfxAt) { try { CBZ.sfxAt("siren", P.pos.x, P.pos.z, { volume: 0.45 }); } catch (er) {} }
     const PR = CBZ.protection;
-    if (PR && PR.alarm) { try { PR.alarm(P.pos.x, P.pos.z, "air strike"); } catch (er) {} }
+    if (PR && PR.alarm) { try { PR.alarm(P.pos.x, P.pos.z, e.k === "nuke" ? "missile" : "air strike"); } catch (er) {} }
   }
   let protestDay = -999;
   function streetTemper(me) {
@@ -315,10 +303,11 @@
     return {
       pages: function () { return CBZ.presPapers.order(); },
       paint: function (ctx, id) { return CBZ.presPapers.paint(ctx, id, S, ME, UI); },
-      press: function (hit, x, y) {
+      press: function (hit, x, y, page) {
         if (hit.act) {
           const a = JSON.parse(JSON.stringify(hit.act));
           const r = submit(a);
+          UI.note = r && (!r.ok || r.pending || r.counter || r.queued) ? { id: page, text: CBZ.presPapers.outcome(r), day: S.day } : null;
           // firing a cabinet member who has a body: he is dismissed in the building too
           if (a.type === "fire" && ROLE[a.role] && CBZ.presidentStaff && CBZ.presidentStaff.dismiss) {
             try { CBZ.presidentStaff.dismiss(ROLE[a.role], { quiet: true }); } catch (e) {}
@@ -335,7 +324,7 @@
 
   // ---- the end: when you are out, or the last one standing
   const LINE = { won: "It is all yours.", election: "Voted out.", coup: "Overthrown.", assassinated: "Assassinated.", revolution: "Driven out by the street.",
-    mob: "Killed in your own house by the crowd.", capitulated: "Your country surrendered.", resigned: "You signed it.", annexed: "Your country is gone.", shot: "Shot dead.", exile: "You got out. The country did not." };
+    mob: "Killed in your own house by the crowd.", capitulated: "Your country surrendered.", resigned: "You signed it.", confidence: "Your own side voted you out.", impeached: "Tried, and removed.", ousted: "Your own guards walked you out.", annexed: "Your country is gone.", shot: "Shot dead.", exile: "You got out. The country did not." };
   function end(why) {
     if (A.ended) return;
     A.ended = true; A.why = why;
