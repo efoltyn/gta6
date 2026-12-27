@@ -500,6 +500,17 @@
     };
   };
 
+  /* The colour of the plate at a place (linear albedo), as its triangles have it: what rises out of the plate wears it at its foot
+     (city/snow_range.js, which lets go of it: it holds the plate's colours). */
+  function toneOf(rgb, x0, z0, sx, sz, seg) {
+    return function (x, z, out) {
+      const u = (x - x0) * sx, v = (z - z0) * sz; if (!(u >= 0 && v >= 0 && u < seg && v < seg)) return null;
+      const i = u | 0, j = v | 0, a = u - i, b = v - j, k = (j * (seg + 1) + i) * 3, d = (seg + 1) * 3, low = a + b <= 1;
+      const at = (c) => (low ? rgb[k + c] * (1 - a - b) + rgb[k + 3 + c] * a + rgb[k + d + c] * b : rgb[k + d + 3 + c] * (a + b - 1) + rgb[k + d + c] * (1 - a) + rgb[k + 3 + c] * (1 - b)) / 255;
+      return out.setRGB(at(0), at(1), at(2));
+    };
+  }
+
   CBZ.addLandmass(CBZ.steps(function* (city) {                                  // (a build that can stop: config.js)
     if (CFG.CITY_CONTINENT === false) return;
     const T_BUILD0 = (typeof performance !== "undefined" && performance.now) ? performance.now() : 0;
@@ -2118,6 +2129,8 @@
         }
         geo.setAttribute("color", new THREE.BufferAttribute(cU8, 3, true));
       }
+      const packed = geo.attributes.color && geo.attributes.color.array;
+      CBZ.countryToneAt = packed instanceof Uint8Array ? toneOf(packed, RMINX, RMINZ, RINVDX, RINVDZ, SEG) : null;
       if (geo.attributes.uv) geo.deleteAttribute("uv");
       // (gpuOnlyAttrs runs right after the 6x6 spatial tile index split below
       //  so the split reads CPU index/position before dropping GPU-only buffers.)
@@ -2162,7 +2175,12 @@
     const plateMat = air(skin());
     // the cells the coast runs through, in a program that knows where it runs
     const coastMat = COAST && CBZ.shoreLand ? air(CBZ.shoreLand(skin(), { sand: CBZ.SEA_SAND })) : plateMat;
-    const plateY = COAST ? 0 : -0.06;
+    // Drawn a finger under where one stands: at the six centimetres its vertices keep, feet
+    // hung over the grass. Whatever lies on it wins by the plate's own push back in depth.
+    // (the shore fades back to its old height: at the water a raised bed would come up through the swell)
+    const plateY = 0;
+    { const p = geo.attributes.position, up = -0.01 - GROUND_Y;
+      for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > SUBMERGED_Y) p.setY(i, y + up * Math.min(1, (y - SUBMERGED_Y) / (GROUND_Y - SUBMERGED_Y))); } }
     // TIER-1 CHUNKED TERRAIN: split the single 457k-tri continent-underlay into
     // a 6x6 spatial tile grid of index-only sub-meshes SHARING the exact same
     // vertex buffers (position/normal/color — ZERO extra vertex VRAM, ZERO seams).
@@ -2382,7 +2400,7 @@
         if (COAST && shoreField(wx, wz) < 14) continue;   // the strip's, and the sea's
         const my = plateYAt(wx, wz);
         if (my == null) continue;
-        const e = Math.abs((my - GROUND_Y) - reliefAt(wx, wz));
+        const e = Math.abs(my - reliefAt(wx, wz));
         samples++; sum += e;
         if (e > maxErr) { maxErr = e; worstAt = { x: Math.round(wx), z: Math.round(wz), mesh: +my.toFixed(2), physics: +reliefAt(wx, wz).toFixed(2) }; }
       }

@@ -321,7 +321,7 @@
     stand();
     if (B.rend.compileAsync) {
       let linked = false; const ok = function () { linked = true; }; B.rend.compileAsync(B.scene, B.cam).then(ok, ok); yield;
-      for (const t = clock(); !linked && clock() - t < 4000;) yield;
+      for (const t = clock(); !linked && clock() - t < 30000;) yield;
     }
     return yield* taken(B, O, stand);
   }

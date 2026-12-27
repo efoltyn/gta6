@@ -1977,7 +1977,7 @@
       const k = 0.15;
       S.box("concrete", x1 - x0, 0.16, k, (x0 + x1) / 2, 0.08, z0 + k / 2); S.box("concrete", x1 - x0, 0.16, k, (x0 + x1) / 2, 0.08, z1 - k / 2);
       S.box("concrete", k, 0.16, z1 - z0 - 2 * k, x0 + k / 2, 0.08, (z0 + z1) / 2); S.box("concrete", k, 0.16, z1 - z0 - 2 * k, x1 - k / 2, 0.08, (z0 + z1) / 2);
-      S.add(flatGeo(x0 + k, x1 - k, z0 + k, z1 - k), "mulch", 0, 0.11, 0);
+      S.add(flatGeo(x0 + k, x1 - k, z0 + k, z1 - k), "mulch", 0, 0.15, 0);
       for (const s of shrubs || []) {
         const g = new THREE.SphereGeometry(s[2], 10, 7); g.scale(1, s[3] || 0.8, 1);
         S.add(g, "hedge", s[0], 0.1 + s[2] * (s[3] || 0.8) * 0.8, s[1]);
@@ -2025,7 +2025,7 @@
       if (tired()) { yield; tired(true); }
       const pXa = 4.3;                                            // where the planting starts, right of the driveway
       // a poured strip across the driveway at the lot line
-      S.box("concrete", pXa - (fB + WALK + 1.0), 0.08, 0.8, (pXa + fB + WALK + 1.0) / 2, 0.0, site.hd - 0.4);
+      S.box("concrete", pXa - (fB + WALK + 1.0), 0.08, 0.8, (pXa + fB + WALK + 1.0) / 2, -0.025, site.hd - 0.4);
       // the court: bays nose-in to wing A's walk, two along wing B's, three facing the planting
       const kA = fA + WALK, kB = fB + WALK;
       const nSt = Math.floor((hw - 0.4 - (kB + 2.7)) / 2.7), st0 = hw - 0.4 - nSt * 2.7;

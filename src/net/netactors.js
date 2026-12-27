@@ -138,6 +138,7 @@
   }
 
   function dropRig(R) {
+    if (R.board) CBZ.snowboardNet.off(R);
     if (R.armorForm) dressRemoteArmor(R, []);
     if (R.group && R.group.parent) R.group.parent.remove(R.group);
     R.ch = R.char = null; R.group = null; R._mass = 0;
@@ -321,7 +322,7 @@
       dropRig(R);
       R._deadPosed = false;
     }
-    R.dead = !!m.dead; R.crouch = !!m.cr; R.quiet = !!m.q;
+    R.dead = !!m.dead; R.crouch = !!m.cr; R.quiet = !!m.q; R.sb = Array.isArray(m.sb) && m.sb.length === 5 && m.sb.every(Number.isFinite) && !m.dead ? m.sb : null;
     const wasDriving = R.driving;
     R.driving = !!(m.car || m.fly);
     if (!m.fly && R.fly) { R.fly = null; dropCar(R); R.carWay.clear(); }
@@ -653,8 +654,10 @@
         R.group.visible = !R.loading;
         if (R.netRag) { R.at = R.group.position; continue; }          // (his body is falling: city/ragdoll.js has it)
         if (R.lies && CBZ.bodyFall.active(R)) { CBZ.bodyFall.tick(R, dt); R.at = R.group.position; continue; }
+        const rides = R.sb && !R.dead && !R.loading && CBZ.snowboardNet; if (!rides && R.board) CBZ.snowboardNet.off(R);
         R.group.position.set(s.x, s.y || 0, s.z);
         R.at = R.group.position;
+        if (rides) { rides.ride(R, s, R.sb, dt); continue; }
         R.group.rotation.y = s.h;
         if (R.loading) continue;
         if (R.dead) {
@@ -664,7 +667,10 @@
         } else if (CBZ.animChar || (CBZ.gait && CBZ.gait.share)) {
           const cam = CBZ.camera && CBZ.camera.position || (CBZ.player && CBZ.player.pos);
           const dx = cam ? s.x - cam.x : 0, dz = cam ? s.z - cam.z : 0;
-          if (dx * dx + dz * dz > 400 && CBZ.gait && CBZ.gait.share) CBZ.gait.share(R.ch, s.s || 0, dt, true);
+          R.ch.crouch = R.crouch;
+          // Crossing back inside 20 m must give the borrowed stride back.
+          // share(false) blends from that pose and replants both feet here.
+          if (CBZ.gait && CBZ.gait.share) CBZ.gait.share(R.ch, s.s || 0, dt, dx * dx + dz * dz > 400);
           else if (CBZ.animChar) CBZ.animChar(R.ch, s.s || 0, dt);
         }
         // (a gun in his hand is held up, as anybody's is who means to use it)
@@ -680,6 +686,7 @@
         continue;
       }
       if (R.group) R.group.visible = false;
+      if (R.board) CBZ.snowboardNet.off(R);
       if (R.fly) { flies(R, t, dt); continue; }
       // --- driving: hide rig, show their car ---
       const c = R.carWay.at(t, dt);

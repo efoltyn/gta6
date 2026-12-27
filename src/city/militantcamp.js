@@ -417,7 +417,7 @@
       const b0 = pos.length / 3;
       for (let i = 0; i < P.length; i++) {
         const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], L = Math.hypot(b.x - a.x, b.z - a.z) || 1, o = s * 0.78 + (e - 1) * 0.31 + 0.06 * Math.sin(i * 1.7 + s) + old * (1.6 + 1.5 * Math.sin(i * 0.31)) * Math.min(1, i / 9), x = P[i].x + (b.z - a.z) / L * o, z = P[i].z - (b.x - a.x) / L * o;
-        pos.push(x, drawn(x, z) + 0.045, z); rgba(0x6a502d, e === 1 ? (faint ? 0.30 + 0.16 * Math.sin(i * 0.23) : old ? 0.36 : 0.74) * Math.min(1, (P.length - i) / 5 + 0.3) : 0);
+        pos.push(x, drawn(x, z) + 0.014, z); rgba(0x6a502d, e === 1 ? (faint ? 0.30 + 0.16 * Math.sin(i * 0.23) : old ? 0.36 : 0.74) * Math.min(1, (P.length - i) / 5 + 0.3) : 0);
         if (i && e) { const q = b0 + i, w = P.length; idx.push(q - 1 - w, q - w, q - 1, q - 1, q - w, q); }
       }
     }
@@ -425,7 +425,7 @@
       const b0 = pos.length / 3, nu = r > 8 ? 40 : 16, nv = r > 8 ? 9 : 3;
       for (let j = 0; j <= nv; j++) for (let i = 0; i < nu; i++) {
         const t = i / nu * 2 * PI, v = j / nv, R = r * v * (1 + 0.13 * Math.sin(t * 3 + x) + 0.08 * Math.sin(t * 7 + z)), px = x + Math.sin(t) * R, pz = z + Math.cos(t) * R;
-        pos.push(px, drawn(px, pz) + 0.02 + (r < 8 ? 0.012 : 0), pz); rgba(hex, v > 0.999 ? 0 : a0 * (core ? Math.pow(1 - v, 0.8) : (1 - v * v * v)) * (0.78 + 0.44 * h01(i + b0, j)));
+        pos.push(px, drawn(px, pz) + 0.006 + (r < 8 ? 0.004 : 0), pz); rgba(hex, v > 0.999 ? 0 : a0 * (core ? Math.pow(1 - v, 0.8) : (1 - v * v * v)) * (0.78 + 0.44 * h01(i + b0, j)));
         if (j) { const q = b0 + j * nu + i, w = b0 + j * nu + (i + 1) % nu; idx.push(q - nu, q, w - nu, q, w, w - nu); }
       }
     };

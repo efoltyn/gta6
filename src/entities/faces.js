@@ -83,15 +83,32 @@
     if (!all) { const u = r(), s = 0.10 + 0.30 * r(); w[u < 0.4 ? "oval" : u < 0.7 ? "round" : "square"] = s * soft; }
     for (const L of [H[2], SEX[f]]) for (const k in L) w[k] = (w[k] || 0) + L[k] * (L === H[2] ? soft : 1);
     if (fem && w.square > 0) w.square *= 0.5;
-    if (p.years) { const y = p.years > 1 ? 0.92 : 0.40; add(P, fem ? "oldF" : "oldM", y); w.lipUp = (w.lipUp || 0) - 0.35 * y; w.eyeOpen = (w.eyeOpen || 0) - 0.2 * y; }
+    if (p.years) { const y = p.years > 1 ? 0.92 : 0.40; add(P, fem ? "oldF" : "oldM", y); w.lipUp = (w.lipUp || 0) - 0.35 * y; if (fem) w.lipLow = (w.lipLow || 0) - 0.30 * y; w.eyeOpen = (w.eyeOpen || 0) - 0.2 * y; }
     for (const k in w) { const v = Math.max(-1, Math.min(1, w[k])), nm = k + (v > 0 ? "+" : "-"); if (D.shape[nm]) add(P, nm, Math.abs(v)); }
     if (p.weight) add(P, p.weight > 0 ? "fat" : "thin", p.weight > 0 ? p.weight * 0.55 : -p.weight * 0.5);
     const eye = [P[N * 3], P[N * 3 + 1], P[N * 3 + 2], P[N * 3 + 3]];
+    if (p.years) sag(P, (p.years > 1 ? 1 : 0.35) * (fem ? 1 : 0.45));
     seatBall(P, eye, f); ease(P, (fem ? 2.7 : kid ? 1.7 : 1.5) + (p.years > 1 ? 1.9 : p.years ? 0.8 : 0) + (all ? 0 : 0.7 * n())); closeLips(P);
     // no face is the same on both sides: the nose and the chin off the middle, one eye, one brow, one corner of the mouth higher
     const q = all ? 0 : 1, off = [n() * 1.0 * q, n() * 1.3 * q, n() * 0.6 * q, n() * 0.9 * q, n() * 1.0 * q];
     K = { id, P, eye, off, form: f, fem, kid, U: D.unit[f], seed: p.seed, years: p.years, weight: p.weight, paint: p.paint, her: HID[p.her] };
     if (_who.size > 400) _who.clear(); _who.set(id, K); return K;
+  }
+  /* THE YEARS, where the measured old faces are too kind (theirs are of sixty, rested; hers least of all show it): the cheek comes
+     down over the fold from the wing of the nose past the mouth, a second runs on to the jaw, and the jaw's line breaks before the
+     chin. foldAt(x, y): how far a place is from the two lines, + on the cheek's side, and how much of the line is there. */
+  const FOLD = [[18.5, 80], [26, 66], [33, 50], [36, 38]], MARIO = [[29.5, 40], [32.5, 30], [34, 18]];
+  function foldAt(L, x, y) {
+    let best = 1e9, d = 0, w = 0, n = L.length - 1;
+    for (let i = 0; i < n; i++) { const [ax, ay] = L[i], dx = L[i + 1][0] - ax, dy = L[i + 1][1] - ay, l = Math.hypot(dx, dy), t = ((x - ax) * dx + (y - ay) * dy) / (l * l), c = cl(t), q = Math.hypot(x - ax - c * dx, y - ay - c * dy); if (q < best) { best = q; d = ((x - ax) * -dy + (y - ay) * dx) / l > 0 ? q : -q; const s = (i + c) / n; w = sm(s / 0.14) * sm((1 - s) / 0.30); } }
+    return [d, w];
+  }
+  function sag(P, k) {
+    for (let v = 0; v < N; v++) {
+      const x = M0[v * 3], y = M0[v * 3 + 1], z = M0[v * 3 + 2], o = v * 3; if (KIND[v] || z < 25 || y > 110 || y < -12) continue;
+      const [a, wa] = foldAt(FOLD, x, y), [b, wb] = foldAt(MARIO, x, y), over = a > 0 ? gs(a - 6.5, 5) * wa : 0, in1 = gs(a, 2.4) * wa, in2 = gs(b, 2.4) * wb, jowl = Math.exp(-((x - 45) / 13) * ((x - 45) / 13) - ((y - 14) / 13) * ((y - 14) / 13)), hollow = Math.exp(-((x - 52) / 14) * ((x - 52) / 14) - ((y - 62) / 16) * ((y - 62) / 16));
+      P[o + 2] += k * (1.5 * over - 1.5 * in1 - 1.1 * in2 + 1.2 * jowl - 1.0 * hollow); P[o] += k * (0.5 * over + 2.2 * jowl - 1.4 * hollow) * (x > 6 ? 1 : 0); P[o + 1] += k * (-1.3 * over - 3.2 * jowl);
+    }
   }
   // the ball as big as this eye's lids want it, and as deep behind them as it lies in the form's own head
   function seatBall(P, eye, f) {
@@ -290,7 +307,7 @@
       const x = M0[v * 3], y = M0[v * 3 + 1], z = M0[v * 3 + 2], k = KIND[v], front = z > 40 ? sm((z - 40) / 25) : 0, s = SHUT[v] / 255;
       o.shut[v] = k === 1 ? 1 : k === 2 ? s * 0.8 : Math.min(1, 0.94 * Math.pow(s, 0.92)); o.eyeD[v] = z > 55 ? Math.hypot((x - ex) / 1.35, y - ey + 1) : 99;
       o.lip[v] = front && k === 0 && y > 14 && y < 80 && z > 80 ? cl(0.5 + lipAt(x, y) / 9) : k === 1 ? 0.62 : 0;
-      o.blood[v] = k === 3 ? 0.24 : front * (0.30 * g2(x, y, 50, 78, 21, 17) + 0.40 * g2(x, y, 0, 80, 15, 13) * sm((z - 108) / 14) + 0.20 * g2(x, y, 17, 76, 9, 9) + 0.16 * g2(x, y, 0, 12, 18, 13) + 0.12 * g2(x, y, ex, ey + 9, 17, 6) + 0.16 * g2(x, y, ex, ey - 12, 17, 7) + 0.32 * g2(x, y, 14, ey - 2, 5, 5) + 0.10 * g2(x, y, 0, 45, 34, 20));
+      o.blood[v] = k === 3 ? 0.24 : front * (0.25 * g2(x, y, 45, 90, 20, 13) + 0.07 * g2(x, y, 50, 72, 26, 20) + 0.40 * g2(x, y, 0, 80, 15, 13) * sm((z - 108) / 14) + 0.20 * g2(x, y, 17, 76, 9, 9) + 0.16 * g2(x, y, 0, 12, 18, 13) + 0.12 * g2(x, y, ex, ey + 9, 17, 6) + 0.16 * g2(x, y, ex, ey - 12, 17, 7) + 0.32 * g2(x, y, 14, ey - 2, 5, 5) + 0.10 * g2(x, y, 0, 45, 34, 20));
       o.shine[v] = front * (0.75 * g2(x, y, 0, 100, 7, 24) + 0.55 * g2(x, y, 0, 82, 9, 8) + 0.38 * g2(x, y, 0, 172, 34, 22) + 0.42 * g2(x, y, 47, 98, 17, 11) + 0.30 * g2(x, y, 0, 14, 12, 9) + 0.22 * g2(x, y, ex, ey + 8, 14, 5));
     }
     { const ez = M0[N * 3 + 2], r = M0[N * 3 + 3]; for (let v = 0; v < N; v++) { if (KIND[v] || M0[v * 3 + 2] < 70) continue; const h = Math.hypot(M0[v * 3] - ex, M0[v * 3 + 1] - ey, M0[v * 3 + 2] - ez) - r; if (h < 1.6) o.edge[v] = 1 - sm((h - 0.4) / 1.2); } }
@@ -317,10 +334,11 @@
       if (K.fem && e < 17) { const q = (1 - sm((e - 6.5) / 5)) * sm((y - ey + 2) / 4), rim = B.edge[v] * (y > ey - 1 ? 1 : 0.5); shut = Math.max(shut, (K.paint ? 0.30 : 0.14) * q, (K.paint ? 0.92 : 0.66) * rim); blood = lerp(blood, 0.10, Math.max(q, rim)); }          // (the line of her lashes, what is drawn along it, and a breath of shade on the lid)
       if (!k) shut *= 1 - 0.85 * g2(x, y, 31.5, 44.5, 6, 5);                // (the corner of a mouth is a dimple, not a slit running on into the cheek)
       if (lined) { dry += lined * front * (0.95 * sm((y - 148) / 14) * (1 - sm((y - 196) / 14)) + 0.9 * g2(x, y, ex + 24, ey - 1, 11, 13) + 0.8 * g2(x, y, ex, ey - 17, 19, 9) + 0.35 * g2(x, y, 40, 60, 24, 26)) + (y < 0 ? lined * 0.7 * front : 0); blood *= 1 + 0.35 * lined; }
+      if (K.years && front && !k) { const [a, wa] = foldAt(FOLD, x, y), [b, wb] = foldAt(MARIO, x, y), q = K.years > 1 ? (K.fem ? 1 : 0.7) : 0.35, bag = gs(y - (ey - 15 - 0.010 * (x - ex) * (x - ex)), 2.0) * gs(x - ex + 3, 15); shut += q * (0.40 * gs(a, 2.0) * wa + 0.30 * gs(b, 1.8) * wb + 0.26 * bag); }
       if (hard) { const n = 0.5 + 0.5 * Math.sin(x * 0.05 + 1.4 * Math.sin(y * 0.032 + 1.7)) * Math.sin(y * 0.052 + 1.2 * Math.sin(x * 0.037 + 0.6)); shut += front * (0.42 * g2(x, y, ex, ey - 9, 20, 13) + 0.24 * g2(x, y, 52, 58, 15, 22) + 0.30 * sm((n - 0.5) / 0.26) * (g2(x, y, 0, 185, 60, 24) + 0.8 * g2(x, y, 52, 86, 19, 19) + 0.5 * g2(x, y, 0, 20, 17, 12))) + 0.06; blood *= 1.55; dry += 0.3 * front; }
       if (hood) shut += 0.62 * sm((y - 66) / 48) * front + 0.12;
       if (scar && side > 0) { const t = cl((ey + 40 - y) / (ey - 22)), on = sm((ey + 43 - y) / 5) * sm((y - 60) / 6) * front, w = gs(x - (ex - 4 + 24 * t), 4.2) * on; blood += 0.55 * w; shine += 0.6 * w; shut += 0.16 * gs(x - (ex + 2 + 24 * t), 3.4) * on; }
-      if (lip > 0.42 && k !== 1) blood = K.fem && K.paint > 1 ? 0.55 + 0.35 * (K.paint - 2) : K.fem ? 0.34 : K.kid ? 0.20 : 0.05;
+      if (lip > 0.42 && k !== 1) blood = K.fem && K.paint > 1 ? 0.55 + 0.35 * (K.paint - 2) : K.fem ? 0.34 - 0.12 * K.years : K.kid ? 0.20 : 0.05;
       if (lip > 0.30 && k !== 1) { const q = (1 - sm(seamAway(v) / 3.0)) * (1 - sm((x - 20) / 7)); shut = Math.max(shut, 0.92 * q); shine = lerp(shine, -0.8, q); }      // (where they meet the upper lip shades the lower: a wet line shone there)
       hair = cl(hair); const o = i * 4; R[o] = by(cl(shut)); R[o + 1] = by(0.5 + 0.5 * cl(blood) * (1 - hair) - 0.5 * hair); R[o + 2] = by(k === 1 ? 0.62 : Math.max(lip, 0.30 * (1 - spots * front * (g2(x, y, 0, 98, 46, 26) + 0.45 * g2(x, y, 0, 175, 52, 30))) + (hair > 0.01 ? tone : 0))); R[o + 3] = by(0.13 + 0.105 * Math.max(-1, Math.min(1, dry > 0.02 ? -cl(dry) : shine)));
     }

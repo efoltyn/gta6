@@ -44,7 +44,7 @@
     J.rubble.count=0;P.ports.forEach((x,i)=>F.portDoor(J,i,false));let nw=0,ng=0;
     S.forEach(s=>{
       m4.makeRotationY(s.ax?0:Math.PI/2).setPosition(X+s.x,0,Z+s.z);s.k=s.gate?ng++:nw++;(s.gate?J.gate:J.wall).setMatrixAt(s.k,m4);if(!s.gate)J.body.setMatrixAt(s.k,m4);s.up=true;
-      s.col={minX:X+s.x-(s.ax?len/2:.42),maxX:X+s.x+(s.ax?len/2:.42),minZ:Z+s.z-(s.ax?.42:len/2),maxZ:Z+s.z+(s.ax?.42:len/2),y0:0,y1:W,ref:null,veh:s.gate?J.gate:J.wall};if(C.colliderAdd)C.colliderAdd(s.col);else C.colliders.push(s.col);
+      s.col={minX:X+s.x-(s.ax?len/2:.42),maxX:X+s.x+(s.ax?len/2:.42),minZ:Z+s.z-(s.ax?.42:len/2),maxZ:Z+s.z+(s.ax?.42:len/2),y0:0,y1:s.gate?W:W+.36,ref:null,veh:s.gate?J.gate:J.wall};if(C.colliderAdd)C.colliderAdd(s.col);else C.colliders.push(s.col);
     });
     for(const q of [J.wall,J.body,J.gate,J.doors]){q.computeBoundingSphere();q.frustumCulled=true;}
     // ---- the towers: a shaft set back off the wall, a deck over it, a cabin of glass, a light on its roof
@@ -55,8 +55,8 @@
       // where it looks, in turn: two places in the yard, two before the wall
       J.beams.push({b,arm,pool,x:X+ox,z:Z+oz,k:H(x,z,4)*20,way:[[x*.7,z*.6],[x*1.02+Math.sign(x)*15,z*.8],[x*.4,z*.72],[x*.8,z+Math.sign(z)*21]].map(q=>[X+q[0],Z+q[1]])});F.lightAt?.(A,X+x+(Math.abs(x)>=P.w?Math.sign(x)*4:0),9,Z+z+Math.sign(z)*4,0);}
     // ---- the roofs behind the wall, and the three ports that stand through its south side
-    for(const [a,b,c,e,h] of P.roofs){const x=(a+b)/2,z=(c+e)/2+P.o,w=b-a,q=e-c;panel(x,h/2,z,w,h,q);K.box("concB",x,h+.15,z,w+.5,.3,q+.5);K.box("snow",x,h+.33,z,w,.06,q);K.box("steel",x+w*.2,h+.8,z-q*.15,2.2,1.1,1.6);K.solid(x-w/2,x+w/2,z-q/2,z+q/2,0,h);}
-    P.ports.forEach((x,i)=>{panel(x,3.5,P.d,10.4,7,14);K.box("concB",x,7.1,P.d,10.8,.24,14.4);K.box("night",x,1.18,P.d+7.015,1.42,2.3,.03);K.box("steel",x,2.42,P.d+7.05,1.7,.12,.1);for(const s of [-1,1])K.box("steel",x+s*.8,1.2,P.d+7.05,.12,2.4,.1);K.box("lamp",x,2.75,P.d+7.08,1,.14,.14);if(x)K.solid(x-5.2,x+5.2,P.d-7,P.d+7,0,7);else{K.solid(-5.2,-.75,P.d-7,P.d+7,0,7);K.solid(.75,5.2,P.d-7,P.d+7,0,7);K.solid(-.75,.75,P.d-7,P.d+5,0,7);K.solid(-.75,.75,P.d+5,P.d+7,2.4,7);}F.lightAt?.(A,X+x,3.4,Z+P.d+9,0);});
+    for(const [a,b,c,e,h] of P.roofs){const x=(a+b)/2,z=(c+e)/2+P.o,w=b-a,q=e-c;panel(x,h/2,z,w,h,q);K.box("concB",x,h+.15,z,w+.5,.3,q+.5);K.box("snow",x,h+.33,z,w,.06,q);K.box("steel",x+w*.2,h+.8,z-q*.15,2.2,1.1,1.6);K.solid(x-w/2,x+w/2,z-q/2,z+q/2,0,h+.36);}
+    P.ports.forEach((x,i)=>{panel(x,3.5,P.d,10.4,7,14);K.box("concB",x,7.1,P.d,10.8,.24,14.4);K.box("night",x,1.18,P.d+7.015,1.42,2.3,.03);K.box("steel",x,2.42,P.d+7.05,1.7,.12,.1);for(const s of [-1,1])K.box("steel",x+s*.8,1.2,P.d+7.05,.12,2.4,.1);K.box("lamp",x,2.75,P.d+7.08,1,.14,.14);if(x)K.solid(x-5.2,x+5.2,P.d-7,P.d+7,0,7.22);else{K.solid(-5.2,-.75,P.d-7,P.d+7,0,7.22);K.solid(.75,5.2,P.d-7,P.d+7,0,7.22);K.solid(-.75,.75,P.d-7,P.d+5,0,7.22);K.solid(-.75,.75,P.d+5,P.d+7,2.4,7.22);}F.lightAt?.(A,X+x,3.4,Z+P.d+9,0);});
     // ---- before it: the officers' hut, two bollards, the name on the wall, the ground between it and the road
     F.hut(out,{x:24,z:P.d+10,w:6.4,d:5,h:3.4,face:"z+",at:0,dw:1,dh:2.2,wall:"conc",leaf:"dark",iron:"dark",floor:"conc",windows:[["front",-1.7,1.6,1.16,2.36],["front",1.7,1.6,1.16,2.36]]});out.box("dark",24,3.5,P.d+10,7,.24,5.6);out.box("snow",24,3.7,P.d+10,6.8,.18,5.4);out.box("lamp",24,2.9,P.d+12.62,1.4,.12,.12);F.lightAt?.(A,X+24,3.4,Z+P.d+14,0);
     for(const s of [-1,1]){out.box("yellow",s*3.2,.5,P.d+9,.4,1,.4);out.solid(s*3.2-.3,s*3.2+.3,P.d+8.7,P.d+9.3,0,1);}

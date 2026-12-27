@@ -95,6 +95,8 @@
      overlap. A private clone, never the shared cmat: that material is used
      by walls and props of the same colour. Paint (PY 0.075) sits one step
      beyond the road. core/batch.js never merges a polygonOffset material. */
+  // (a village's worn earth is skins on the land one walks on: at 4, 5 and 6 cm everybody stood in it. layerMat orders them in depth)
+  const SHEET = [0.006, 0.010, 0.014];
   const _layerMats = new Map();
   function layerMat(hex, step) {
     const k = hex + "|" + step;
@@ -581,7 +583,7 @@
     // footway 0.18, lot pad 0.125), else the dirt floor
     function gy(x, z) {
       if (kit) { const y = kit.heightAt(x, z); if (y != null) return y; }
-      return 0.03;
+      return 0;
     }
     let LOT_Y = HAS_KIT && CBZ.streetKit && CBZ.streetKit.profile ? CBZ.streetKit.profile.yLot : 0.03;
     const townDriveways = [];
@@ -1770,6 +1772,7 @@
           sharedMaterial: true, driveways: townDriveways,
         });
       } catch (e) { try { console.error("[towngen] street kit", cfg.name, e); } catch (e2) {} kit = null; }
+      if (kit && CBZ.roadJoins) CBZ.roadJoins.late();          // (built long after the highways, on a phone: they meet it now)
     }
     if (!kit && !PLAN) {
       const LITE = CBZ.facadeLite ? CBZ.facadeLite() : false, STEP = LITE ? 5 : 2.5;
@@ -1777,13 +1780,13 @@
       const trackG = [], fringeG = [];
       if (LAY && LAY.ground) { /* its own (cfg.layout.ground: src/frontier/land.js townGround) */ }
       else if (VP) for (const L of VP.lanes) {
-        trackG.push(polyTrackGeo(L.pts, L.half, 0.05, 0x71a));
-        fringeG.push(polyTrackGeo(L.pts, L.half + 1.3, 0.04, 0x71b));
+        trackG.push(polyTrackGeo(L.pts, L.half, SHEET[1], 0x71a));
+        fringeG.push(polyTrackGeo(L.pts, L.half + 1.3, SHEET[0], 0x71b));
       }
       else for (const s of townRoads) {
         const half = Math.min(s.w / 2, 3.75);
-        trackG.push(trackGeo(s, half, 0.05, 0x71a, STEP));
-        fringeG.push(trackGeo(s, half + 1.3, 0.04, 0x71b, STEP));
+        trackG.push(trackGeo(s, half, SHEET[1], 0x71a, STEP));
+        fringeG.push(trackGeo(s, half + 1.3, SHEET[0], 0x71b, STEP));
       }
       mergeAdd(root, fringeG, layerMat(pal.edge != null ? pal.edge : mixHex(DIRT, 0x3d4622, 0.55), 1), { receive: true });
       mergeAdd(root, trackG, layerMat(DIRT, 2), { receive: true });
@@ -1844,10 +1847,10 @@
       // footway, painted as a small park (lawn quarters, gravel paths, a paved
       // round at the landmark) by city/cityground.js; a dirt village keeps a
       // swept plaza sheet.
-      const Y0 = kit ? LOT_Y : 0.06;
+      const Y0 = kit ? LOT_Y : SHEET[2];
       const inW = kit ? sw - SQI : sw - 3, inD = kit ? sd - SQI : sd - 3;
       // (a village's: beaten earth, its edge worn round, not a ruled sheet)
-      if (!kit) mergeAdd(root, [blobGeo(sx, sz, inW / 2 + 1, inD / 2 + 1, 0.06, 0x71c, 22)], layerMat(mixHex(pal.plaza != null ? pal.plaza : SIDEWALK, 0, 0.4), 3), { receive: true });
+      if (!kit) mergeAdd(root, [blobGeo(sx, sz, inW / 2 + 1, inD / 2 + 1, SHEET[2], 0x71c, 22)], layerMat(mixHex(pal.plaza != null ? pal.plaza : SIDEWALK, 0, 0.4), 3), { receive: true });
       reserveRect({ minX: sx - sw / 2, maxX: sx + sw / 2, minZ: sz - sd / 2, maxZ: sz + sd / 2 });
       // central landmark — a stone WELL (cylinder base + low ring) by default,
       // or a flagpole if the recipe asks. Decor with a thin collider.
@@ -1953,7 +1956,7 @@
       const n = (CBZ.facadeLite && CBZ.facadeLite()) ? 10 : 16;
       for (const lt of lots) {
         if (!lt._rec && !lt._yard) continue;
-        yardG.push(blobGeo(lt.cx, lt.cz, lt.w / 2 - 0.3, lt.d / 2 - 0.3, 0.035, 0x71d, n));
+        yardG.push(blobGeo(lt.cx, lt.cz, lt.w / 2 - 0.3, lt.d / 2 - 0.3, SHEET[0], 0x71d, n));
         const dr = lt.door;
         if (!dr) continue;
         if (lt.laneTarget) {
@@ -1964,16 +1967,16 @@
           const ex = lt.laneTarget.x + ux * 0.8, ez = lt.laneTarget.z + uz * 0.8;
           const hw = 0.7, px = -uz * hw, pz = ux * hw;
           yardG.push(flatGeo([
-            sx - px, 0.035, sz - pz,
-            sx + px, 0.035, sz + pz,
-            ex - px, 0.035, ez - pz,
-            ex + px, 0.035, ez + pz,
+            sx - px, SHEET[0], sz - pz,
+            sx + px, SHEET[0], sz + pz,
+            ex - px, SHEET[0], ez - pz,
+            ex + px, SHEET[0], ez + pz,
           ], [0, 1, 2, 1, 3, 2]));
         } else {
           // the lane's worn band starts (ROAD/2 - 3.75) past the plot line
           // (to the track: a village compound knows how far its track is)
           const run = (lt.laneGap != null ? lt.laneGap : Math.max(1, ROAD / 2 - 3.75)) + 1.6, mx = dr.x + dr.nx * (run / 2 - 0.8), mz = dr.z + dr.nz * (run / 2 - 0.8);
-          yardG.push(planeGeo(mx, mz, dr.nx ? run : 1.4, dr.nx ? 1.4 : run, 0.035));
+          yardG.push(planeGeo(mx, mz, dr.nx ? run : 1.4, dr.nx ? 1.4 : run, SHEET[0]));
         }
       }
       if (yardG.length) mergeAdd(root, yardG, layerMat(mixHex(GROUND, 0, 0.4), 1), { receive: true });
@@ -2226,6 +2229,7 @@
         // ONE AABB for the whole rail (not one per post): it is a single
         // waist-high fence, and y1 = 1.09 is the bar's real top.
         solid(rx, rz, yaw90 ? 0.36 : 3.2, yaw90 ? 3.2 : 0.36, ry + 1.09);
+        (CBZ.townRails || (CBZ.townRails = new Map())).set(Math.round(rx) + "," + Math.round(rz), { x0: rx - (yaw90 ? 0.3 : 1.7), x1: rx + (yaw90 ? 0.3 : 1.7), z0: rz - (yaw90 ? 1.7 : 0.3), z1: rz + (yaw90 ? 1.7 : 0.3) });      // (frontier/dress.js sets nothing down on it)
       }
       railIM.count = placed;
       railIM.instanceMatrix.needsUpdate = true; railIM.matrixAutoUpdate = false; railIM.castShadow = true; root.add(railIM);
@@ -2268,9 +2272,9 @@
         const len = vertical ? Math.abs(st.z1 - st.z0) : Math.abs(st.x1 - st.x0);
         if (!(len > 6)) continue;
         const seg = { x: (st.x0 + st.x1) / 2, z: (st.z0 + st.z1) / 2, vertical: vertical, len: len };
-        laneV.push(drape(trackGeo(seg, st.w / 2 + 0.9, 0.04, 0x72b, 2.5)));
-        laneG.push(drape(trackGeo(seg, st.w / 2 - 0.6, 0.05, 0x72a, 2.5)));
-        laneC.push(drape(trackGeo(Object.assign({}, seg, { len: len - 3 }), 0.45, 0.06, 0x72c, 2.0)));
+        laneV.push(drape(trackGeo(seg, st.w / 2 + 0.9, SHEET[0], 0x72b, 2.5)));
+        laneG.push(drape(trackGeo(seg, st.w / 2 - 0.6, SHEET[1], 0x72a, 2.5)));
+        laneC.push(drape(trackGeo(Object.assign({}, seg, { len: len - 3 }), 0.45, SHEET[2], 0x72c, 2.0)));
         // (track: the country's ground lays no gravel bed along it; that bed
         // was the pale slab the lane read as from the air)
         if (cfg.pushCityRoads !== false && A && A.roads) {
@@ -2289,7 +2293,7 @@
         const n = dr.lt.door, tx = -n.nz, tz = n.nx;
         const reach = dr.lt.onRoad ? (TP.VERGE + 1.4) : (TP.VERGE + 1.0), len = reach + dr.front + (dr.garage ? 0.5 : 2.5);
         const mx = n.x + tx * dr.at + n.nx * (reach - len / 2), mz = n.z + tz * dr.at + n.nz * (reach - len / 2);
-        driveG.push(drape(planeGeo(mx, mz, n.nx ? len : dr.half * 2, n.nx ? dr.half * 2 : len, 0.045)));
+        driveG.push(drape(planeGeo(mx, mz, n.nx ? len : dr.half * 2, n.nx ? dr.half * 2 : len, SHEET[0])));
       }
       // (a drive is gravel laid on the earth: a shade lighter than the lane)
       if (driveG.length) mergeAdd(root, driveG, layerMat(DESERT ? 0x3d3528 : 0x322e28, 1), { receive: true });
