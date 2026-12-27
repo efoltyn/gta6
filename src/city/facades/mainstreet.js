@@ -462,13 +462,14 @@
          the glass. */
       function ownFront() {
         const paint = Object.assign({ bg: 0x2a2f2c, fg: 0xe8dcc0, face: "serif" }, S0.sign), T = TRIM === WD ? WD : TRIM;
+        const iron = S0.iron != null && !walk && (S0.lay == null || S0.lay === "bays" || S0.lay === "trio");      // (its columns and beam stand where an awning would hang)
         let W = null;
         if (walk) W = TP.walk(HB, Object.assign({ y: 2.7, kind: "shed", post: kind === "timber" ? 0.15 : 0.17, bay: 3, trim: walk.kind === "arcade" ? WALL : T, roof: walk.kind === "arcade" ? TRIM : S0.roof != null ? S0.roof : 0x7a7f82, deck: walk.kind === "arcade" ? 0xa9a396 : 0x7f6f5a, mat: "seam", rail: walk.kind === "gallery" || walk.kind === "flat" ? (S0.rail != null ? S0.rail : T) : null }, walk));
         const y0 = (W ? Math.max(W.top + 0.1, Yb + 0.1) : Yb + 0.3), y1 = (Hc ? Yc : Ytop) - 0.14, room = y1 - y0;
-        if (ST === 1 && room > 0.55) { const h = Math.min(0.95, room); TP.sign(HB, { y0: y0 + (room - h) / 2 + 0.02, y1: y0 + (room + h) / 2 - 0.02, w: Math.min(span * 0.72, h * 9), at: PSK + 0.03, paint: paint, awn: W ? false : S0.awn }); }
+        if (ST === 1 && room > 0.55) { const h = Math.min(0.95, room); TP.sign(HB, { y0: y0 + (room - h) / 2 + 0.02, y1: y0 + (room + h) / 2 - 0.02, w: Math.min(span * 0.72, h * 9), at: PSK + 0.03, paint: paint, awn: W || iron ? false : S0.awn }); }
         else if (W) TP.walkSign(HB, W, { w: Math.min(5.2, span * 0.6), paint: paint, hang: H(0x3b61) < 0.5 });
-        else TP.sign(HB, { y0: FH - 0.74, y1: FH - 0.18, w: Math.min(6.4, span * 0.62), at: 0.13, paint: paint, awn: S0.awn });
-        if (S0.iron != null && !walk && (S0.lay == null || S0.lay === "bays" || S0.lay === "trio")) {
+        else TP.sign(HB, { y0: FH - 0.74, y1: FH - 0.18, w: Math.min(6.4, span * 0.62), at: 0.13, paint: paint, awn: iron ? false : S0.awn });
+        if (iron) {
           // cast-iron: a slim column each side of the door and at the ends of the glass, a beam on them
           const I = S0.iron, yb = FH - 0.98;
           for (const t of [-half + 0.86, -1.32, 1.32, half - 0.86]) { B(df, t - 0.06, t + 0.06, 0.3, yb, 0.12, 0.24, I); B(df, t - 0.11, t + 0.11, 0, 0.32, 0.12, 0.29, I); B(df, t - 0.11, t + 0.11, yb - 0.2, yb, 0.12, 0.29, I); }

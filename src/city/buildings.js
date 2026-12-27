@@ -7463,7 +7463,7 @@
        looked through the whole front of a street into bare shells that filled up as one came. */
     function shopRoom(f, t0, t1, y0, y1) {
       const half = (f.horiz ? w : d) / 2 - WT, t = (t0 + t1) / 2, right = f.horiz ? f.out : -f.out;       // (the pane's own right hand, along the face)
-      return { sill: y0 - 0.14, over: FH - 0.24 - y1, deep: Math.max(4, Math.min(11, (f.horiz ? d : w) * 0.62)), left: half + right * t, right: half - right * t, look: opts.vacant ? 9 : h01b(0x9d2) * 9 };
+      return { sill: y0 - 0.14, over: FH - 0.24 - y1, deep: Math.max(4, Math.min(11, (f.horiz ? d : w) * 0.62)), left: half + right * t, right: half - right * t, look: opts.vacant ? 9 : Math.floor(h01b(0x9d2) * 9) };
     }
     const residential = punched || doorKind === "townhouse" || doorKind === "house" || doorKind === "lobby";
     for (const op of openings) {
@@ -12551,8 +12551,9 @@
     // rail at 2.5 + shallow pitch + 15 cm valance: valance lip clears ~2.1 m
     // (was 1.8 m at 2.28/0.26/20 cm: a hem at forehead height on every shop)
     // (no deeper than 0.75: its front edge stood across the lower edge of the name plate for anybody within two metres of the wall)
-    const AD = Math.max(0.6, Math.min(0.75, reach - 0.2)), PITCH = 0.18;
-    const railY = 2.42, drop = Math.sin(PITCH) * AD;
+    // (a front with a painted board: the rail at the head of its own glass, the canvas deeper and as steep as leaves two metres under a scalloped hem)
+    const own = !!(b.kitSign && b.kitSign.paint), AD = own ? Math.max(0.6, Math.min(0.95, reach - 0.1)) : Math.max(0.6, Math.min(0.75, reach - 0.2));
+    const railY = own && b.shopBays ? Math.max(2.42, b.shopBays[0][3] + 0.07) : 2.42, PITCH = own ? Math.asin(Math.max(0.13, Math.min(0.42, railY - 2.18)) / AD) : 0.18, drop = Math.sin(PITCH) * AD;
     /* ONE AWNING PER WINDOW BAY. It was one 25 m strip from pier to pier,
        its stripes stretched to 1.6 m, so from across the street it read as a
        painted band. A shop hangs an awning over each window between its
@@ -12588,7 +12589,12 @@
         const cg = new THREE.BoxGeometry(...fx(AW, 0.025, AD));
         if (along) cg.rotateZ(tilt); else cg.rotateX(tilt);
         place(canvasG, cg, tc, cY, cOff);
-        place(valG, new THREE.BoxGeometry(...fx(AW, 0.16, 0.018)), tc, railY - drop - 0.08, vOff);
+        place(valG, new THREE.BoxGeometry(...fx(AW, own ? 0.08 : 0.16, 0.018)), tc, railY - drop - (own ? 0.04 : 0.08), vOff);
+        if (own) {
+          const m = Math.max(2, Math.round(AW / 0.24)), r = AW / m / 2, v = [], y = railY - drop - 0.08, at = function (i, a) { const t = t0 + r * (2 * i + 1) - Math.cos(a) * r; return [di.x + onx * vOff + tx * t, y - Math.sin(a) * 0.09, di.z + onz * vOff + tz * t]; };
+          for (let i = 0; i < m; i++) for (let k = 1; k < 4; k++) { const p = at(i, 0), q1 = at(i, k * Math.PI / 4), q2 = at(i, (k + 1) * Math.PI / 4); v.push(...p, ...q1, ...q2, ...p, ...q2, ...q1); }
+          const g2 = new THREE.BufferGeometry(); g2.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); g2.computeVertexNormals(); g2.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(v.length / 3 * 2), 2)); valG.push(g2);
+        }
         // the cheeks: a triangle of canvas at each end, wall to front edge
         for (const te of [t0 + 0.012, t1 - 0.012]) {
           const ch = new THREE.BufferGeometry();

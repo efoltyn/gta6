@@ -462,7 +462,7 @@
       if (W) for (const s of [-1, 1]) { const t = s * (half - 0.5); if (ctx.column) { const q = H.pt(df, t, dC - 0.3); ctx.column(q.x, 0, q.z, 0.09, yc, 0xd8d6d0, 10); H.solidF(df, t - 0.09, t + 0.09, 0, yc, dC - 0.39, dC - 0.21); } }
       const paint = paintOf(ctx, spec, [[0xf4f2ec, 0x22282e, "thin"], [0x22282e, 0xf4f2ec, "thin"], [acc, 0xffffff, "plain"]]);
       paint.edge = paint.bg;
-      TP.sign(H, { y0: yc + 0.22, y1: yc + 0.78, w: Math.min(5.4, half * 1.2), at: dC - 0.16, paint: paint, awn: false });
+      TP.sign(H, { y0: yc + 0.2, y1: yc + 0.62, w: Math.min(5.4, half * 1.2), at: dC - 0.16, paint: paint, awn: false });
       // on the roof: the plant behind a louvred screen, or a shade of slats
       const u = H.hash(0x656), cx = (u - 0.5) * H.W * 0.3, cz = -df.out * (df.horiz ? H.D * 0.12 : 0);
       if (u < 0.5) { H.ab(cx - 1.6, cx + 1.6, yr + 0.34, yr + 1.75, cz - 1.2, cz + 1.2, 0xb8b6b0); if (!lite) for (let y = yr + 0.5; y < yr + 1.6; y += 0.22) H.ab(cx - 1.65, cx + 1.65, y, y + 0.07, cz - 1.25, cz + 1.25, 0x8a8884); }
