@@ -331,7 +331,7 @@
           if (CBZ.body && (opts.knockback || opts.fling)) {
             CBZ.body.hit(a, { fromX: x, fromZ: z, force: (opts.knockback || 7) * near, fling: (opts.fling || 0) * near });
           }
-          surv.hurt(a, opts.instakill ? 1e6 : dmg, { fromX: x, fromZ: z, fromY: opts.y, fling: (opts.fling || 0) * near, cause: opts.cause });
+          surv.hurt(a, opts.instakill ? 1e6 : dmg, { fromX: x, fromZ: z, fromY: opts.y != null ? opts.y : opts.fromY, blastR: opts.blastR, fling: (opts.fling || 0) * near, cause: opts.cause });
         }
       });
     },
@@ -512,7 +512,7 @@
       grade.b += ((real ? e.gB || 0 : 0) - grade.b) * k; grade.s += ((real ? e.gS || 0 : 0) - grade.s) * k;
       CBZ.setGrade(grade.r, grade.g, grade.b, grade.s);
     }
-    if (!isSurv) { if (CBZ.sunTarget) CBZ.sunTarget.position.set(0, 0, 18); return; }
+    if (!isSurv) return;                 // (the sun and its target are core/daynight.js's; the water reads them after this)
     const A = surv.arena; if (!A) return;
     const e = CBZ.survEnv;
     const arch = g.mode === "archipelago";
@@ -624,6 +624,7 @@
       flat(s.torso, c.torso); flat(s.collar, c.collar != null ? c.collar : c.torso);
       flat(s.arms, c.arms != null ? c.arms : c.torso); flat(s.armsLower, ch.skinTone);
       flat(s.legs, c.legs); flat(s.legsLower, c.legs); flat(s.pelvis, c.legs); flat(s.shoes, c.shoes);
+      if (CBZ.humanDressed) CBZ.humanDressed(ch);
     }
     // the convict's own kit comes off with the jumpsuit: the stripes, the role's cap
     if (s.stripes) for (let i = 0; i < s.stripes.length; i++) if (s.stripes[i]) s.stripes[i].visible = false;

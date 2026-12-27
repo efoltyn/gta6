@@ -28,7 +28,7 @@ function run(deviceClass, full, limit) {
     deviceClass, CONFIG:{ CROWD_REST_MAX:limit },
     camera: {position:player}, wallBetween: () => wall,
     crowdGPU: {
-      ok: () => true, clip: index => ({index,period:1,radPerM:3}),
+      ok: () => true, clip: index => ({index,period:1,radPerM:3}), walkOf: () => ({index:1,period:1,radPerM:3}),
       layer(opts) { assert(opts.near > 1); return layer; },
     },
   };

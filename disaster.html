@@ -480,6 +480,10 @@ document.body.appendChild(b);}}catch(e){}})();
      rockscliffs.js's fractured boulders on the mountains you can actually walk on.
      MUST load AFTER terrain_overhaul.js (reads CBZ.terrainFogScale) and BEFORE
      city/biome_snow.js, which reads CBZ.mtn* at PARSE time. -->
+<!-- mountains carved by water, ice and rockfall (Frontier's Frostback Range) -->
+<script src="src/world/mountain_carve.js?v=mtn1227"></script>
+<script src="src/world/land_skin.js?v=mtn1227"></script>
+<script src="src/world/range_land.js?v=mtn1227"></script>
 <!-- The massif SKIN: per-pixel snow/rock/forest shading on a lit Standard material.
      Reads CBZ.gfxRegisterPbr lazily; city/biome_snow.js calls CBZ.alpineSkin at build time. -->
 <script src="src/world/alpine_skin.js?v=wreal0929"></script>
@@ -713,6 +717,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE FEET PLANT (entities/gait.js): cadence, stride and the planted-foot
      leg solve every human walks with; animChar calls it (after moves.js). -->
 <script src="src/entities/gait.js?v=war1226a+floors1209+motion1226"></script>
+<script src="src/entities/jostle.js?v=war1226a+floors1209+motion1226"></script>
 <!-- CBZ.bodyDoors: PEOPLE OPEN DOORS, every game. A body walking a route
      through a shut door opens it if cleared (the city door kit, the prison
      door registry), is refused if not, and it shuts behind them. Asked by
@@ -1222,6 +1227,7 @@ document.body.appendChild(b);}}catch(e){}})();
      shared water shading chunks. MUST load before city/world.js (its buildSea
      reads this) and before city/waterfield.js (its surfaceY delegates here). -->
 <script src="src/world/water_spec.js?v=sea1+fl2302+nat1206+city1213+airhz1220+real786ff5+sea1224e+tsn1"></script>
+<script src="src/world/water_shore.js?v=shore1"></script>
 <!-- the tsunami kit shared by the island and the city: the run-up (the flood on the land as a shallow-water flow), the entrained debris, the flood hitting buildings, the drawdown seabed and the aftermath mud -->
 <script src="src/world/tsunami_runup.js?v=sea1+tsn4"></script>
 <!-- where the water is brown: the silt the run-up scoured off the land, carried out to sea by the backwash, spread and settled (the sea shader's turbidity mask), and CBZ.waterTurbidAt, the one turbidity + current query the underwater medium and the swimmer read -->

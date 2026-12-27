@@ -379,7 +379,6 @@ function stageVault(input) {
         // BACK of a door. Two-thirds open still says "this moved" and leaves
         // the room readable, which is what the subject is for.
         if (vault.pivot) vault.pivot.rotation.y = -vault.hingeSign * 1.15;
-        if (vault.lugs) for (let i = 0; i < vault.lugs.length; i++) vault.lugs[i].scale.x = 0.3;
         // ...and the money on the floor, from the REAL bag asset.
         // ON THE STRONGROOM FLOOR, not in the lobby. `vault.rz` is the room's
         // own world centre (the builder publishes it precisely so a caller
@@ -464,7 +463,6 @@ function stageVault(input) {
       info.setDressing = true;
     } else {
       if (vault.pivot) vault.pivot.rotation.y = -vault.hingeSign * 1.15;
-      if (vault.lugs) for (let i = 0; i < vault.lugs.length; i++) vault.lugs[i].scale.x = 0.3;
       for (let i = 0; i < 5; i++) {
         const a = (i / 5) * Math.PI * 2 + 0.9;
         spawnBagMesh(vault.rx + Math.cos(a) * 0.85, 0, vault.rz + Math.sin(a) * 0.7, a, false);

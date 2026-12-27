@@ -179,7 +179,7 @@
   button.addEventListener("click",()=>{
     if(g.mode!=="city" || g.state!=="title") return;
     const choices=C.playerLookChoices(), female=C.getPlayerBuild()==="f";
-    const initial=C.readPlayerLook() || [female?1:0,2,female?9:0,1,0,1,0,1,0];
+    const initial=C.readPlayerLook() || [female?1:0,2,female?9:0,1,0,1,0,0,0];
     // (a save from before there were faces: the one his skin gives him, by name)
     const FIRST=3, roots=C.faces?C.faces.HER:[];
     if(initial[6]<FIRST && roots.length) initial[6]=FIRST+Math.max(0,roots.indexOf(C.playerLookOptions(initial).heritage));

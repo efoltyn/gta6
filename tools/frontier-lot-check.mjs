@@ -70,7 +70,7 @@ const C = Object.assign(ctx.CBZ || (ctx.CBZ = {}), { steps, stepped,
   cityEcon: { carByName: () => null }, cityMakeCar: () => null,
   govComplexes: [{ cx: -640, cz: -895, def: { name: "Capitol" } }],
 });
-for (const f of ["src/city/estates.js", "src/city/development.js", "src/frontier/world.js", "src/frontier/places.js", "src/frontier/life.js"]) vm.runInContext(src(f), ctx, { filename: f });
+for (const f of ["src/city/estates.js", "src/city/development.js", "src/world/mountain_carve.js", "src/frontier/world.js", "src/frontier/places.js", "src/frontier/life.js"]) vm.runInContext(src(f), ctx, { filename: f });
 const F = C.frontier;
 ok(!!F && F.plots.length >= 10, "Frontier loads with its survey (" + (F && F.plots.length) + " lots)");
 

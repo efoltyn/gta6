@@ -939,6 +939,7 @@
     if (rec && rec.composite && CBZ.cityApplyComposite) {
       CBZ.cityApplyComposite(ch, rec.composite);
       if (rec.western) paint(s.shoes, c.shoes); if (CBZ.chaps && ch._chaps) CBZ.chaps.wear(ch, null);
+      if (CBZ.humanDressed) CBZ.humanDressed(ch);
       sheen(s.shoes, !!c.gloss);
       // a composite is never a gang fit → make sure no stale bandana lingers
       if (ch._bandana && CBZ.cityAttachBandana) CBZ.cityAttachBandana(ch, null);
@@ -947,7 +948,7 @@
       // (what he put together in his closet has a collar, a tie and lapels like anybody's: a President's own suit was the only one without)
       sewOn(ch, fixOf(ch._compRec, ch), null, {}, null);
       if (CBZ.combatKit && ch._combatKit) CBZ.combatKit.strip(ch);
-      paintGloves(ch, null);
+      if (CBZ.charGloves) CBZ.charGloves(ch, null);
       if (CBZ.tattoo) CBZ.tattoo.refresh(ch);
       return true;
     }
@@ -1016,6 +1017,7 @@
       }
       paint(s.collar, yokeHex);
     }
+    if (CBZ.humanDressed) CBZ.humanDressed(ch);               // (arms, legs and chest: bare or in cloth, entities/character.js)
     paint(s.shoes, c.shoes != null ? c.shoes : 0x2b2b2b);
     sheen(s.shoes, !!c.gloss);
     if (CBZ.footwear && CBZ.footwear.eachFoot) CBZ.footwear.eachFoot(ch);      // (one boot, and something else)
@@ -1029,7 +1031,7 @@
     }
     // the protective detail's sunglasses + earpiece; any other fit strips them
     detailKit(ch, rec && rec.kit);
-    paintGloves(ch, c.gloves);
+    if (CBZ.charGloves) CBZ.charGloves(ch, c.gloves);
     // Role headwear is still the rig's existing cap slot: cheap silhouette,
     // no parallel prop system. Every following outfit explicitly clears it.
     if (rec) {
@@ -1183,29 +1185,6 @@
       } catch (e) { console.error("[rehearsal] " + c.archetype, e); }
     }
   };
-
-  // ---- GLOVES: a gloved uniform (SWAT, soldier, all-black tactical) paints
-  //      the hand caps its `gloves` colour. Only a rig that WAS gloved is
-  //      walked back to skin — painting every bare hand on every re-dress would
-  //      clone the shared cmat hand material off thousands of civilians and
-  //      split the ped instancer's batches for nothing.
-  //      The hands are character.js's real (fphands) hand meshes; a glove is
-  //      the SHARED cmat of its colour, not a clone, so a squad of gloved
-  //      SWAT still pools into one instanced batch per glove colour.
-  function paintGloves(ch, hex) {
-    const hands = ch && ch.skinSlots && ch.skinSlots.hands;
-    if (!hands || !hands.length) return;
-    const wear = function (h) {
-      for (let i = 0; i < hands.length; i++) {
-        const m = hands[i];
-        if (!m || !m.material) continue;
-        if (CBZ.cmat) m.material = (CBZ.bodyMat || CBZ.cmat)(h);
-        else paint([m], h);
-      }
-    };
-    if (hex != null) { wear(hex); ch._gloved = hex; return; }
-    if (ch._gloved != null) { wear(ch.skinTone != null ? ch.skinTone : 0xcf9a72); ch._gloved = null; }
-  }
 
   // ---- THE DETAIL KIT: wraparound shades + a coiled earpiece -------------
   //      THE SHADES are entities/eyewear.js's "agent" pair (CBZ.eyewear): a

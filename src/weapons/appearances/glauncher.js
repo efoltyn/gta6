@@ -80,10 +80,10 @@
     K.prof(g, "mgl.latch", PS([[120, -38], [146, -38], [146, -44], [124, -48]]), 12 * S, park, { bevel: 1 * S });
 
     // RECEIVER with the trigger guard (a real hole), trigger, pistol grip
-    K.prof(g, "mgl.recv", PS([[255, 4], [268, 26], [333, 26], [333, -80], [335, -86], [333, -118], [326, -124],
-      [282, -124], [276, -116], [272, -80], [262, -62], [255, -38]]), 50 * S, park,
-    { bevel: 2 * S, holes: [PS([[328, -88], [328, -113], [322, -118], [292, -118], [286, -108], [288, -88]])] });
-    K.prof(g, "mgl.trig", PS([[310, -80], [316, -80], [315, -92], [312, -103], [307, -108], [308, -101], [310.5, -92]]),
+    K.prof(g, "mgl.recv", PS([[255, 4], [268, 26], [333, 26], [333, -80], [335, -84], [333, -100], [327, -106],
+      [288, -106], [281, -99], [274, -80], [262, -62], [255, -38]]), 50 * S, park,
+    { bevel: 2 * S, holes: [PS([[328, -75], [328, -95], [322, -99], [295, -99], [289, -92], [288, -75]])] });
+    K.prof(g, "mgl.trig", PS([[302, -73], [308, -73], [307, -82], [304.5, -91], [300, -96], [301, -89], [302.5, -82]]),
       7 * S, K.fin("blued"), { bevel: 0.8 * S });
     const R = 20 * Math.PI / 180, gd = 48 * S, gl = 105 * S, gf = P(290, -80);
     const gp = K.grip(gf[0], gf[1], gd, gl, R, { grooves: 3, swellB: 3 * S });
@@ -128,8 +128,8 @@
 
     // VERTICAL FOREGRIP: rail clamp + a finger-grooved grip, raked like a
     // pistol grip (top forward)
-    const VR = 0.10, vTop = [640, -46];
-    K.prof(g, "mgl.vClamp", PS([[622, -37], [658, -37], [658, -47], [622, -47]]), 30 * S, park, { bevel: 1 * S });
+    const VR = 0.10, vTop = [572, -46];
+    K.prof(g, "mgl.vClamp", PS([[554, -37], [590, -37], [590, -47], [554, -47]]), 30 * S, park, { bevel: 1 * S });
     // (a side profile with chamfered edges: its section is the rounded
     // square the off hand's grasp closes on, finger grooves up the front)
     const VD = 36, VB = 5, vn = [Math.cos(VR), -Math.sin(VR)];
@@ -148,8 +148,8 @@
     // the hand on the fire grip (top centre a few mm down the grip)
     const ax = [-Math.sin(R), -Math.cos(R)], nr = [Math.cos(R), -Math.sin(R)];
     const at = (t, u) => [gf[0] + ax[0] * gl * t - nr[0] * gd * u, gf[1] + ax[1] * gl * t - nr[1] * gd * u];
-    const top = at(0.04, 0.5), trig = P(315, -90);
-    K.hand(g, { at: [top[1], -top[0]], rake: R, gripW: 32 * S, gripD: gd, trigger: [trig[1], -trig[0]] });
+    const top = at(0.04, 0.5), trig = P(307, -84);
+    K.hand(g, { long: true, at: [top[1], -top[0]], rake: R, gripW: 32 * S, gripD: gd, trigger: [trig[1], -trig[0]] });
 
     const muzzle = [0, Y0, Z(778)];
     g.userData.muzzle = new THREE.Vector3(muzzle[0], muzzle[1], muzzle[2]);

@@ -267,8 +267,19 @@
     return min(dist,max(abs(x+3160)-260,abs(z+2350)-270));
   }
   F.clearance=clearance;
-  function elevation(x,z) {
-    const h=country(x,z);let q=F.pisteAt?F.pisteAt(x,z):null;                 // (a ski run cut into it: towns.js; a road: estate_south.js F.cutRoad)
+  // how far a point is from anything built: worked out once at every point of the survey, and between them from the four round it
+  const HI=360,HJ=246,HW=2*HI+1,FARS=new Float32Array(HW*(2*HJ+1)).fill(NaN);
+  function farAt(i,j){
+    if(i<-HI||i>HI||j<-HJ||j>HJ)return clearance(i*step,j*step);
+    const k=(j+HJ)*HW+i+HI;if(FARS[k]!==FARS[k])FARS[k]=clearance(i*step,j*step);return FARS[k];
+  }
+  function farOff(x,z){
+    x/=step;z/=step;const i=floor(x),j=floor(z),u=x-i,v=z-j;if(!u&&!v)return farAt(i,j);
+    return mix(mix(farAt(i,j),farAt(i+1,j),u),mix(farAt(i,j+1),farAt(i+1,j+1),u),v);
+  }
+  const elevation=(x,z)=>cutInto(x,z,country(x,z));
+  function cutInto(x,z,h){
+    let q=F.pisteAt?F.pisteAt(x,z):null;                 // (a ski run cut into it: towns.js; a road: estate_south.js F.cutRoad)
     if(!q&&F.cuts)for(let k=0;k<F.cuts.length&&!q;k++)q=F.cuts[k](x,z);return q?mix(h,q.y,q.k):h;
   }
   F.country=(x,z)=>country(x,z);
@@ -282,52 +293,80 @@
     const edge=coast(x,z);
     if(edge<0)return -.48-seaDepth(-edge);
     if(abs(x)>3850)return 0;
-    const reach=clearance(x,z);
+    return low(x,z,edge)+rise(x,z,edge);
+  }
+  // the country without its range: meadows, dunes, a town's own hill
+  function low(x,z,edge){
+    const reach=farOff(x,z);
     const k=smooth((reach-35)/160)*smooth(edge/100),hill=(F.knollAt?F.knollAt(x,z)*smooth((reach-38)/75):0)+(F.rennerRim?F.rennerRim(x,z):0)+(F.vaneRock?F.vaneRock(x,z):0);
     if(!k)return hill;
-    const ridges=C.mtnRidgeMF?C.mtnRidgeMF(x,z,{cell:560,oct:4,warp:175,sharp:1.45,salt:113}):1-abs(2*noise(x,z,460)-1);
-    const line=z+2380+310*sin(x/770)+180*cos(x/350);
-    const range=smooth(1-abs(line)/1120)*smooth((x+3170)/1200)*smooth((2780-x)/1220);
-    const rock=range*(85+422*ridges+136*noise(x,z,240)+62*noise(x,z,80)+39*noise(x,z,40));
-    // THE PASS (the highway goes north through the range at x=0): the summits stood four hundred metres from the kerb and fell to it
-    // like a cut loaf. They step down to it over a kilometre now, the crests as spurs, the gullies further back. Not the north side:
-    // Pinecrest's ski run comes down there, from (-628, -2502) to (-206, -2688)
-    const px=x-F.way(1).off(z),pass=abs(px)<1400?mix(1,smooth((abs(px)-40+300*(ridges-.45))/960),smooth((z-(px>0?-2720:min(-2440,-2440-.44*(px+628))))/120)):1;
     const dune=4+19*Math.pow(.5+.5*cos(x/47+z/95+2*noise(x,z,190)),2)+14*noise(x,z,320);
     const hills=4+30*noise(x,z,480)+5*noise(x,z,110);
-    // (a valley town's walls stand up behind its last houses: towns.js)
-    const h=hill+k*(smooth((reach-25)*(F.valleyAt?F.valleyAt(x,z):1)/430)*pass*rock+mix(hills,dune,smooth((F.climate(x,z).e-1050)/600)));
-    // (over the tree line it is no hill any more: aretes, and gullies between them that run together at the summits. Under 230 m
-    //  nothing moves: no road, piste, lot or wood)
-    return h>230&&C.mtnRidgeMF?h+smooth((h-230)/190)*(-50+150*C.mtnRidgeMF(x,z,{cell:290,oct:3,warp:120,sharp:1.05,gain:.46,salt:131})):h;
+    return hill+k*mix(hills,dune,smooth((F.climate(x,z).e-1050)/600));
   }
-  /* THE LAND COVER, ONE function for the ground mesh (below) and the full map
-     (systems/fullmap.js reads A.mapTerrain.colorAt).
-
-     OWNER 2026-12-21: "the mountains look dumb from far away; the mountains
-     in the real game have much more realistic colors". They were a white
-     blanket: everything north of Juniper lerped to snow, rock was a flat
-     blue-grey from 80 m up and full snow from ~280 m, and the strata call
-     handed back its rock colour IN PLACE OF the ground (its return value, how
-     much rock shows, was dropped), so forest, rock and snow were one mush.
-     The palette was neon besides: lime grass, orange dunes.
-
-     Now Gang City's own grammar (city/biome_snow.js, the Greater Mercy Range;
-     city/continent.js for the lowland), on the survey's relief:
-       lowland   olive meadow mottled with dark forest, dry grass east, the
-                 Amber dunes, and in the north a winter floor: open ground
-                 under snow, the conifer stands dark through it
+  /* THE FROSTBACK RANGE, carved (world/mountain_carve.js) out of a block that rises along the range's line and is held down at
+     every road, town, lot and shore: those are the mouths of its valleys. What is said here is where it rises and where its rock
+     is hard; crests, gullies, bowls and scree follow from that.
+       HORNS   [x, z, how much, how wide]  the summits: harder rock, lifted faster
+       F.rangeSteps()  works it out (a builder of its own, before the ground); whoever asks sooner has it done at once
+       F.range()       the range: .at(x, z, out) -> out.h, .rock, .scree, .flow                                             */
+  const RX=-3600,RZ=-4000,RW=6800,RD=3200,HORNS=[[-1500,-1830,1,330],[-1090,-2060,.75,260],[-655,-2255,.95,300],[-700,-1690,.8,280],[-1990,-2330,.7,280],[-1850,-1560,.5,240],
+    [520,-2300,.8,260],[900,-1990,.9,300],[1480,-2130,.8,280],[1960,-2290,.85,300],[720,-3330,.5,240],[1330,-3380,.55,240],[1760,-3420,.4,220]];
+  const horn=(x,z)=>{let m=0;for(const [a,b,s,r] of HORNS){const d=((x-a)*(x-a)+(z-b)*(z-b))/(r*r);if(d<2.5){const v=s*Math.exp(-d*1.6);m+=v-m*v;}}return m;};
+  const beds=(x,z)=>x*.21-z*.12+40*C.mtnGrain(x,z,300,9);
+  // where the rock is broken: straight lines across the range, some of them through a crest. Water finds them, and they are its gullies
+  function broken(x,z){
+    let m=0;const w=70*(C.mtnGrain(x,z,260,51)-.5);
+    for(const [a,b,gap,s] of [[.966,.259,170,52],[.891,-.454,240,53]]){
+      const u=x*a+z*b+w,v=z*a-x*b,i=floor(u/gap),j=floor(v/900+C.mtnGrain(i*7.3,0,1,s)),r=C.mtnGrain(i,j,1,s+4);if(r<.34)continue;
+      const d=abs(u-(i+.24+.52*C.mtnGrain(i,j,1,s+8))*gap);m=max(m,r*(1-smooth(d/(14+26*r))));
+    }
+    return m;
+  }
+  let RANGE=null;
+  F.rangeSteps=function*(){
+    if(RANGE||!C.mtnCarve)return RANGE;
+    const r=yield* C.mtnCarve({x0:RX,z0:RZ,w:RW,d:RD,salt:31,bake:"frontier-range",of:/\/frontier\/(world|towns|places|mesas|estate_\w+)\.js/,tilt:beds,snow:snowLies,lift(x,z,o){
+      const line=z+2380+310*sin(x/770)+180*cos(x/350),env=smooth((1-abs(line)/1150)*1.6)*smooth((x+3170)/700)*smooth((2780-x)/700);
+      const reach=env>0&&coast(x,z)>60?farOff(x,z):0,wall=F.valleyAt&&reach>45?F.valleyAt(x,z)-1:0,near=smooth((reach-45)*(1+2*wall)/420),q=horn(x,z);
+      o.up=reach>45?env*(.06+.94*near)*(.5+C.mtnGrain(x,z,520,5))*(1.0+1.7*q+wall):0;if(o.up<.004)o.up=0;
+      o.hard=(.56+.52*C.mtnGrain(x,z,120,7)+.50*C.mtnGrain(x,z,330,8))*(.90+.36*q)*(1-.5*broken(x,z));o.near=near;o.bed=beds(x,z);
+      o.line=190*(C.mtnGrain(x,z,410,6)-.42)-260*wall;                                                       // (behind a valley town the rock begins at its back doors)
+    }});
+    return RANGE||(RANGE=r);
+  };
+  F.range=()=>{if(!RANGE){const it=F.rangeSteps();let r=it.next();while(!r.done)r=it.next();}return RANGE;};
+  /* WHERE SNOW LIES, 0 none to 1 deep: from a height on that the sun and the winter move, in the gullies lower down and in the lee
+     of a crest (the wind goes the way the drifts of the lowland run, land.js), and nowhere that is too steep to hold it. What is
+     under deep snow is smooth: the carver lets its ribs and steps go there. COLD: how far north the point is by the climate, 0..1. */
+  const LEE=[.94,.34];let COLD=0;
+  const northOf=F.coldAt=(x,z)=>smooth((-F.climate(x,z).s-1615)/590);
+  // what the place is given, however steep it is
+  F.snowGiven=(x,z,h,gx,gz,flow,cold)=>{
+    const line=mix(330,-50,cold)+110*(C.mtnGrain(x,z,190,61)-.5)-70*flow;if(h<line-120)return 0;
+    const l=Math.hypot(gx,gz)+1e-4,sun=max(0,-gz/l),lee=-(gx*LEE[0]+gz*LEE[1])/l;return smooth((h-line-60*sun*(1-cold*.6)+45*lee+70)/140);
+  };
+  function snowLies(x,z,h,gx,gz,flow){
+    const g=F.snowGiven(x,z,h,gx,gz,flow,COLD);if(!g)return 0;const l=Math.hypot(gx,gz)+1e-4;
+    return g*(1-smooth((l-.74-.26*flow+.14*(gx*LEE[0]+gz*LEE[1])/l)/.55));
+  }
+  const RO={h:0,rock:0,scree:0,flow:0,snow:0};
+  function rise(x,z,edge){
+    if(x<=RX||z<=RZ||x>=RX+RW||z>=RZ+RD||!C.mtnCarve)return 0;
+    const reach=farOff(x,z);if(reach<=35)return 0;const R=F.range();if(!R.high(x,z,12))return 0;
+    COLD=northOf(x,z);return R.at(x,z,RO).h*smooth((reach-35)/60)*smooth(edge/100);
+  }
+  /* THE LAND COVER, one function for the ground mesh (below) and the full map (systems/fullmap.js reads A.mapTerrain.colorAt).
+       lowland   olive meadow mottled with dark forest, dry grass east, the Amber dunes, and in the north a winter floor: open
+                 ground under snow, the conifer stands dark through it
        flanks    forest to a treeline (~150-260 m), bare alpine ground above
        rock      granite strata where the slope is steep enough to scour
-       snow      a real cover: the line drops in the gullies and rises on sunlit
-                 faces, steep ground and the convex ribs shed it, so a summit
-                 reads as white couloirs between dark rock, not a plaster cap
-     paint() takes the relief terms (slope, concavity, landform slope, sun
-     on the face); the mesh reads them off its own vertex grid, the map off
-     F.height. Both colours are display sRGB values. */
+       snow      the line drops in the gullies and rises on sunlit faces; steep ground and the ribs shed it
+     It takes the relief terms (slope, concavity, landform slope, sun on the face): the mesh reads them off its own grid, the map
+     off F.height. The colours are display sRGB values. (The range's own mesh has rock and snow per pixel: range_land.js.) */
   let PAL=null;
   const SUN=(()=>{const l=Math.hypot(-.36,.83,.43);return [-.36/l,.83/l,.43/l];})();
-  const _bare={v:0};
+  const _bare={v:0};let WHITE=0;
   function paint(col,x,z,y,n,slope,conc,hold,face,raw){       // raw: no rock and no snow line, the land skin (land.js) puts those on per pixel
     const P=PAL||(PAL={forest:new THREE.Color(0x3a4930),meadow:new THREE.Color(0x60703e),dry:new THREE.Color(0x8b7b53),
       dune:new THREE.Color(0xc8a874),beach:new THREE.Color(0xc4b08a),conifer:new THREE.Color(0x26332a),
@@ -341,15 +380,17 @@
     const sand=1-F.greenIsle(x,z);                                              // (Port Dawn lies off the desert, and rain falls on it)
     col.lerp(P.dry,smooth((east-1150+240*n)/460)*.85*sand);
     col.lerp(P.dune,smooth((east-1650)/380)*(.55+.45*n)*sand);
-    // the winter floor: snow on the open ground, the stands dark through it
+    // the winter floor: snow on the open ground, the stands dark through it. (raw: it is put on per pixel, land.js; what is painted is
+    // the ground under it, and WHITE says how much of it lies there)
+    WHITE=0;
     if(north>0){
       const stand=smooth((.58-n)/.34);
-      P.sc.copy(P.winter).lerp(P.winterShade,.35-.35*n).lerp(P.conifer,stand*.72);
-      col.lerp(P.sc,north);
+      if(raw){WHITE=north*(1-.45*stand);col.lerp(P.sc.copy(P.dry).lerp(P.conifer,.45+.5*stand),.62*north);}
+      else{P.sc.copy(P.winter).lerp(P.winterShade,.35-.35*n).lerp(P.conifer,stand*.72);col.lerp(P.sc,north);}
     }
     // the ground a town has worn round itself (towns.js `earth`: slag, trodden snow)
     const own=F.earthAt?F.earthAt(x,z):null;
-    if(own)col.lerp(P.sc.setHex(own.hex).multiplyScalar(.9+.22*n),own.k*(.82+.3*n));
+    if(own){const k=own.k*(.82+.3*n);col.lerp(P.sc.setHex(own.hex).multiplyScalar(.9+.22*n),k);WHITE*=1-min(1,k);}
     // the mountain: flank, treeline, rock, snow
     const m=smooth((y-18)/50);
     if(m>0){
@@ -357,7 +398,7 @@
       // forested flanks (the north's carry snow in their clearings) up to a
       // ragged treeline, bare alpine ground above it
       P.sc.copy(P.conifer).lerp(P.forest,smooth((n-.35)/.4)*(1-north*.6));
-      P.sc.lerp(P.winter,north*(raw?.35+.5*smooth((n-.38)/.3):smooth((n-.62)/.2)*.55));
+      if(!raw)P.sc.lerp(P.winter,north*smooth((n-.62)/.2)*.55);
       P.sc.lerp(P.alpine,smooth((y-150-110*n)/110));
       col.lerp(P.sc,m);
       if(!raw){
@@ -405,16 +446,59 @@
   };
   // (a survey point is worked out once. They were kept in a Map: a quarter of a
   //  million entries, 12 MB of a phone's memory for 1.4 MB of heights)
-  const HI=360,HJ=246,HW=2*HI+1,grid=new Float32Array(HW*(2*HJ+1)).fill(NaN);
+  const grid=new Float32Array(HW*(2*HJ+1)).fill(NaN);
   function vertex(i,j){
     if(i<-HI||i>HI||j<-HJ||j>HJ)return elevation(i*step,j*step);
     const k=(j+HJ)*HW+i+HI;
-    if(grid[k]!==grid[k])grid[k]=elevation(i*step,j*step);
+    if(grid[k]!==grid[k]){
+      const x=i*step-RX,z=j*step-RZ;
+      grid[k]=x>=0&&z>=0&&x<=RW&&z<=RD&&rugged(min(PX-1,floor(x/PARCEL)),min(PZ-1,floor(z/PARCEL)))?G5.h[z/FINE*NX+x/FINE]:elevation(i*step,j*step);
+    }
     return grid[k];
+  }
+  /* THE MOUNTAIN IS SURVEYED EVERY FIVE METRES. Twenty cannot hold an arete or a gully. Where the range stands, in parcels of 400 m,
+     there is a field of its own: what one stands on and what is drawn near by (range_land.js) are these same points.
+       F.rangeField   { x0, z0, w, d, parcel, fine, nx, nz     the ground it covers, its points
+                        h, snow                                a height and the snow lying there (0..255), every point
+                        scree, flow                            loose stone, the water that comes down (0..255), every second one
+                        rugged(p, r) }                         is parcel p, r a mountain? (surveys it if nobody has)            */
+  const PARCEL=400,FINE=5,FN=PARCEL/FINE,PX=RW/PARCEL,PZ=RD/PARCEL,NX=PX*FN+1,NZ=PZ*FN+1,HX=NX+1>>1,HZ=NZ+1>>1,DONE=new Uint8Array(PX*PZ);
+  const G5=F.rangeField={x0:RX,z0:RZ,w:RW,d:RD,parcel:PARCEL,fine:FINE,nx:NX,nz:NZ,hx:HX,hz:HZ,px:PX,pz:PZ,h:null,snow:null,scree:null,flow:null,rugged};
+  const plain=(p,r)=>p<0||r<0||p>=PX||r>=PZ||!C.mtnCarve||F.range().high(RX+(p+.5)*PARCEL,RZ+(r+.5)*PARCEL,PARCEL/2+45)<.3;
+  // (kept from one visit to the next with the range it was made of: core/bakecache.js)
+  let kept=0;const keep=()=>{
+    const R=F.range();if(!R||!R.key)return;
+    if(!kept){kept=1;const q=[R.key];for(const i of F.skiTowns||[]){const S=F.skiRun(i);q.push(C.bakeHash([S.pts,S.y,S.half]));}R.fine=q.join("|");
+      const got=C.bakeGet("frontier-survey",R.fine);if(got&&got.h&&got.h.length===NX*NZ&&got.done.length===DONE.length){kept=2;for(const k of ["h","snow","scree","flow"])G5[k]=got[k];DONE.set(got.done);}}
+    else if(kept===1&&DONE.every(v=>v)){kept=2;C.bakePut("frontier-survey",R.fine,{h:G5.h,snow:G5.snow,scree:G5.scree,flow:G5.flow,done:DONE});}
+  };
+  function rugged(p,r){const n=r*PX+p;if(!kept&&C.mtnCarve)keep();if(!DONE[n])DONE[n]=plain(p,r)?1:(survey(p,r),2);return DONE[n]===2;}
+  function survey(p,r){
+    if(!G5.h){G5.h=new Float32Array(NX*NZ);G5.snow=new Uint8Array(NX*NZ);G5.scree=new Uint8Array(HX*HZ);G5.flow=new Uint8Array(HX*HZ);}
+    const R=F.range(),x0=RX+p*PARCEL,z0=RZ+r*PARCEL,n=PARCEL/step,q=step/FINE,m=n+1,L=new Float32Array(m*m),K=new Float32Array(m*m),N=new Float32Array(m*m),H=G5.h;let cut=false;
+    for(let j=-1;j<=m;j++)for(let i=-1;i<=m;i++){                                                             // (a point past its edges: two parcels must agree on a cut that touches one of them)
+      const x=x0+i*step,z=z0+j*step;if(!cut)cut=!!(F.pisteAt&&F.pisteAt(x,z))||!!(F.cuts&&F.cuts.some(c=>c(x,z)));
+      if(i<0||j<0||i>n||j>n)continue;const edge=coast(x,z),k=j*m+i;if(edge<0){L[k]=-.48-seaDepth(-edge);continue;}
+      L[k]=low(x,z,edge);K[k]=smooth((farAt(x/step,z/step)-35)/60)*smooth(edge/100);N[k]=northOf(x,z);
+    }
+    const k0=r*FN*NX+p*FN,side=[plain(p-1,r),plain(p+1,r),plain(p,r-1),plain(p,r+1)];
+    for(let j=0;j<=FN;j++)for(let i=0;i<=FN;i++){
+      const u=i/q,v=j/q,c=min(n-1,floor(u)),d=min(n-1,floor(v)),f=u-c,g=v-d,k=d*m+c,o=k0+j*NX+i,x=x0+i*FINE,z=z0+j*FINE,at=A=>mix(mix(A[k],A[k+1],f),mix(A[k+m],A[k+m+1],f),g);
+      let h=at(L);const t=at(K);RO.h=RO.scree=RO.flow=RO.snow=0;if(t>0){COLD=at(N);h+=t*R.at(x,z,RO).h;}
+      if(F.mesaGround)h=F.mesaGround(x,z,h);if(cut)h=cutInto(x,z,h);
+      H[o]=h;G5.snow[o]=255*RO.snow*t;if(!((i|j)&1)){const e=(r*FN+j>>1)*HX+(p*FN+i>>1);G5.scree[e]=255*RO.scree*t;G5.flow[e]=255*RO.flow*t;}
+    }
+    // (beside a parcel that has no mountain the edge is as straight as its neighbour's)
+    const even=(a,by)=>{for(let c=0;c<FN;c+=q)for(let e=1;e<q;e++)H[a+(c+e)*by]=mix(H[a+c*by],H[a+(c+q)*by],e/q);};
+    if(side[0])even(k0,NX);if(side[1])even(k0+FN,NX);if(side[2])even(k0,1);if(side[3])even(k0+FN*NX,1);
   }
   F.height=function(x,z){
     if(abs(x)>7000||abs(z)>4800)return 0;
     const top=F.mesaHeight?F.mesaHeight(x,z):0;
+    if(x>=RX&&z>=RZ&&x<RX+RW&&z<RZ+RD&&rugged(floor((x-RX)/PARCEL),floor((z-RZ)/PARCEL))){
+      const X=(x-RX)/FINE,Z=(z-RZ)/FINE,i=min(NX-2,floor(X)),j=min(NZ-2,floor(Z)),u=X-i,v=Z-j,H=G5.h,k=j*NX+i,a=H[k],b=H[k+1],c=H[k+NX],d=H[k+NX+1];
+      return max(0,top,u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v));
+    }
     x/=step;z/=step;
     const i=floor(x),j=floor(z),u=x-i,v=z-j,a=vertex(i,j),b=vertex(i+1,j),c=vertex(i,j+1),d=vertex(i+1,j+1);
     return max(0,top,u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v));
@@ -470,10 +554,12 @@
     const col=new THREE.Color();
     const ix=[],wet=C.waterCausticMaterial?C.waterCausticMaterial(mat):mat,have=new Set();                  // (wet: the same ground with the sun's moving light on it under water)
     for(let i=0;i<20;i++)for(let j=0;j<20;j++){const a=21*j+i;ix.push(a,a+21,a+1,a+1,a+21,a+22);}
+    const drawn=!!(F.rangeLand&&C.renderer);
     for(let bx=-280;bx<340;bx+=20){yield;for(let bz=-220;bz<180;bz+=20){
       if(coast(bx*step+200,bz*step+200)<-480)continue;
       yield;have.add(bx/20+","+bz/20);let under=false;
-      const pos=[], colors=[],uv=[];
+      if(drawn&&bx*step>=RX&&bz*step>=RZ&&bx*step<RX+RW&&bz*step<RZ+RD&&rugged((bx*step-RX)/PARCEL,(bz*step-RZ)/PARCEL))continue;                 // (range_land.js)
+      const pos=[],colors=new Uint16Array(1764),uv=[];
       for(let j=0;j<=20;j++)for(let i=0;i<=20;i++){
         const u=bx+i,v=bz+j,x=u*step,z=v*step,y=vertex(u,v);
         const n=noise(x,z,185)*.62+noise(x,z,54)*.28+seed(u,v)*.1;
@@ -499,16 +585,22 @@
         // range rendered pastel. Gang City's ground and the alpine skin decode
         // through the same CBZ.groundLinear; the old paint here darkened by
         // hand instead (x0.45-0.73, x0.55-1.2) and the hues stayed neon.
-        if(y<-1){under=true;bedPaint(col,x,z,y);}
+        if(y<-1){under=true;WHITE=0;bedPaint(col,x,z,y);}
         if(C.groundLinear)C.groundLinear(col,col);
-        pos.push(x,y-.045,z);colors.push(col.r,col.g,col.b);uv.push(x/12,z/12);
+        pos.push(x,y-.045,z);colors.set([65535*min(1,col.r),65535*min(1,col.g),65535*min(1,col.b),65535*(1-WHITE)],(j*21+i)*4);uv.push(x/12,z/12);        // (a fourth: how bare it is of snow)
       }
       const g=new THREE.BufferGeometry();
-      for(const [k,p,n] of [["position",pos,3],["color",colors,3],["uv",uv,2]])g.setAttribute(k,new THREE.Float32BufferAttribute(p,n));
+      for(const [k,p,n] of [["position",pos,3],["uv",uv,2]])g.setAttribute(k,new THREE.Float32BufferAttribute(p,n));g.setAttribute("color",new THREE.BufferAttribute(colors,4,true));
       g.setIndex(ix);g.computeVertexNormals();
       const mesh=new THREE.Mesh(g,under?wet:mat);mesh.receiveShadow=true;mesh.userData.terrain=true;mesh.name="Frontier land";A.root.add(mesh);
     }}
-    yield;deep(A,wet,have);
+    yield;deep(A,wet,have);if(drawn){for(let r=0;r<PZ;r++)for(let p=0;p<PX;p++)rugged(p,r);keep();}
+    // (the ground of the range between its trees and under its snow: the lowland's own at the foot, then grass, heath, stony ground)
+    if(drawn)yield* F.rangeLand(A,{map:tex},(c,x,z,y)=>{
+      const n=noise(x,z,185)*.62+noise(x,z,54)*.28+seed(floor(x/step),floor(z/step))*.1;paint(c,x,z,min(y,18),n,0,0,0,.8,true);
+      const k=smooth((y-16)/46),lies=WHITE*(1-smooth((y-20)/50));if(k>0){PAL.hill||=[0x5d683b,0x6d6547,0x7a7261].map(h=>new THREE.Color(h));c.lerp(PAL.sc.copy(PAL.hill[0]).lerp(PAL.hill[1],smooth((y-95-100*n)/110)).lerp(PAL.hill[2],smooth((y-215-90*n)/130)).lerp(PAL.dry,.35*northOf(x,z)),k);}
+      c.multiplyScalar(.9+.16*n);return lies;
+    });
     yield;
     // (the ground's own colour under them, so the sand runs up into the rock without a line)
     F.mesas?.(A,{map:tex},(c,x,z,y)=>{const n=noise(x,z,185)*.62+noise(x,z,54)*.28+seed(floor(x/step),floor(z/step))*.1;paint(c,x,z,y,n,0,0,0,.8,true);c.multiplyScalar(.9+.16*n);if(C.groundLinear)C.groundLinear(c,c);});
@@ -541,6 +633,7 @@
         add(b.bootKey.slice(3),b.fn);
     }
     reuse(["roadrules.js","waterfield.js","highways.js"]);
+    add("range",C.steps(F.rangeSteps));                                                               // (carved before anything is laid on it)
     add("ground",ground);
     if(F.lands)add("lands",C.steps(F.lands.steps));                                                     // (whose ground it is, once there is ground: lands.js)
     if(level>=1)add("roads",F.roads);

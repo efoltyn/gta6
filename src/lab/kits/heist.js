@@ -1,0 +1,269 @@
+/* lab kit "heist": money and locks, handled by a body.
+
+   A little branch, built by the game's own calls: the strongroom
+   (CBZ.cityVaultRoom on a 14 x 14 m hall), a safe (CBZ.citySafe), a teller's
+   drawer on a counter (CBZ.cityBankDrawerDeclare), a shop till. The player
+   does it, or one of his crew, or a member of staff with a gun on him.
+
+   params: beat   vault     the door is opened with the key, then the cart is bagged
+                  blast     a charge on the door
+                  load      the door already open: bag the cart (and what is next)
+                  safe      a safe opened (how=) and emptied
+                  drawer    a teller made to empty his drawer (who=player: your
+                            own hands in it, from his side; over=1: from the hall)
+                  till      a shop till, the same way
+                  room      a gun levelled over the counter with customers in the
+                            hall: how each of them takes it (off= s: put away; turn= s:
+                            the gunman turns his back; n= how many)
+                  crew      the crew empties the room
+                  bags      one bag at every fill, open and zipped, in a row
+                  safes     every grade of safe, shut and open
+           who    player | man      who works the door / the safe
+           grade  box|wall|floor|office|strong
+           how    insider | key | ear | pry | drill | hand | blast   (the safe)
+           stop   s: he breaks off then
+           tier   branch | reserve
+           fp     1: through the player's own eyes
+           front  1 | 0: the bag in front of him, or beside him
+           liftAt s: he shuts the bag and shoulders it then (load, vault)
+   probe:  the ledger (what the room held, what is in bags, hands, on the
+           floor, in the wallet): ok while the sum has not moved by a dollar. */
+CBZ.lab.kit("heist", {
+  about: "vault door, safe, teller drawer, bags being loaded: by the player or a crewman; the probe counts every dollar",
+  uses: ["person", "player", "gun"],
+  files: ["src/city/economy.js", "src/city/shops.js", "src/city/bank.js", "src/city/bank_fitout.js", "src/city/boltwork.js", "src/city/tillwork.js", "src/city/inventory.js",
+    "src/city/itemassets.js", "src/city/keepers.js", "src/city/keys.js", "src/city/stickup.js", "src/systems/interactions.js", "src/city/interactions.js",
+    "src/systems/fphands.js", "src/systems/verbs.js", "src/systems/verbs_pickup.js", "src/systems/verbs_work.js", "src/city/moneywork.js", "src/city/heldroom.js", "src/city/shopfloor.js", "src/city/gunstore.js", "src/entities/poses.js", "src/entities/npclife.js", "src/entities/footwear.js",
+    "src/systems/volfx.js", "src/systems/breach.js", "src/systems/fpsmode.js", "src/systems/camera.js"],
+  mode: "city",
+  depth: 0,
+  params: { beat: "vault", who: "player", grade: "floor", tier: "branch" },
+  duration: 14,
+  setup: function (W, P) {
+    const THREE = window.THREE, g = CBZ.game;
+    const city = CBZ.city || (CBZ.city = {});
+    city.playerActor = city.playerActor || {
+      isPlayer: true,
+      get pos() { return CBZ.player.pos; },
+      get group() { return CBZ.playerChar ? CBZ.playerChar.group : null; },
+      get char() { return CBZ.playerChar; },
+      get hp() { return CBZ.player.hp; }, set hp(v) { CBZ.player.hp = v; },
+      get dead() { return !!CBZ.player.dead; },
+    };
+    const root = W.root || (W.root = new THREE.Group());
+    if (!root.parent) W.scene.add(root);
+    city.arena = city.arena || { root: root, roads: [], lots: [], shopLots: [], lab: true };
+    city.addCash = function (n) { g.cash = (g.cash || 0) + n; };
+    ["big", "note", "addRespect"].forEach(function (k) { if (typeof city[k] !== "function") city[k] = function () {}; });
+    CBZ.cityPeds = CBZ.cityPeds || []; CBZ.cityCops = CBZ.cityCops || []; CBZ.cityCars = CBZ.cityCars || [];
+    g.cash = 0;
+    const beat = P.beat || "vault";
+
+    // the hall: 14 x 14, its street door on -z
+    const HW = 14, FH = 3.4;
+    const hall = new THREE.Group(); root.add(hall);
+    const box = function (x, y, z, w, h, d, c, o) {
+      o = o || {};
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), CBZ.cmat ? CBZ.cmat(c, o.emissive != null ? { emissive: o.emissive, ei: o.ei || 1 } : undefined) : new THREE.MeshLambertMaterial({ color: c }));
+      m.position.set(x, y, z); m.receiveShadow = true;
+      hall.add(m);
+      if (o.solid) CBZ.colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, y0: y - h / 2, y1: y + h / 2 });
+      return m;
+    };
+    W.box = box;
+    const counter = beat === "drawer" || beat === "till" || beat === "room";
+    const bankish = beat === "drawer" || beat === "room";
+    const lot = W.lot = { kind: /^(vault|blast|load|crew)$/.test(beat) ? "bank" : beat === "till" ? "store" : "office", cx: 0, cz: 0, building: { w: HW, d: HW, wt: 0.3, FH: FH, ox: 0, oz: 0, name: "Harbour Trust", group: hall, floorTops: [0], door: { x: 0, z: -HW / 2, nx: 0, nz: 1 }, lbox: box } };
+    city.arena.lots.push(lot); city.arena.shopLots.push(lot);
+    box(0, -0.047, 0, HW, 0.1, HW, 0x8d877c);
+    if (beat !== "bags" && beat !== "safes") {
+      box(0, FH / 2, HW / 2, HW, FH, 0.3, 0xb9b2a4, { solid: true });
+      for (const s of [-1, 1]) box(s * HW / 2, FH / 2, 0, 0.3, FH, HW, 0xb9b2a4, { solid: true });
+    }
+    W.sum0 = +P.amount || (P.tier === "reserve" ? 4200000 : 640000);
+    W.ledger = W.sum0;
+    const vaultBeat = /^(vault|blast|load|crew)$/.test(beat);
+    if (vaultBeat) {
+      CBZ.cityTill.declare(lot, { kind: "bank", point: "vault", name: "Harbour Trust", amount: function () { return W.ledger; }, drain: function (n) { W.ledger -= n; } });
+      W.vault = CBZ.cityVaultRoom(lot, { kind: "bank", tier: P.tier || "branch", name: "Harbour Trust" });
+      if (!W.vault) throw new Error("no strongroom");
+    }
+    if (beat === "safe") {
+      const sg = W.safeAt = { x: 0, z: 3.2 };
+      box(0, 1.2, 4.0, 5, 2.4, 0.2, 0xa9a294);
+      W.safe = CBZ.citySafe({ parent: root, lx: sg.x, ly: P.grade === "wall" ? 1.05 : P.grade === "box" ? 0.76 : 0, lz: sg.z, yaw: Math.PI, grade: P.grade || "floor", of: +P.amount || 46000, refillDays: 1e9, name: "Office safe", id: "labsafe" });
+      if (P.grade === "box") box(0, 0.38, 3.2, 1.2, 0.76, 0.6, 0x6a4a30, { solid: true });
+      W.sum0 = CBZ.cityTill.holds(W.safe, {}).amount;
+    }
+    if (counter) {
+      // the counter across the hall, its customers on -z
+      const zc = 1.6, D = 0.7, L = 4.2, top = bankish ? 1.155 : 1.02, K = CBZ.storeFixtureKit;
+      CBZ.colliders.push({ minX: -L / 2, maxX: L / 2, minZ: zc - D / 2, maxZ: zc + D / 2, y0: 0, y1: top });
+      if (bankish) {
+        const c = CBZ.bankFixture("teller", { len: L, d: D, windows: 3 }); c.position.set(0, 0, zc); c.rotation.y = Math.PI; root.add(c);
+        const dr = CBZ.cityBankDrawerDeclare(lot, 0, 0, zc - D / 2 - 0.4, +P.amount || 9400);
+        dr.y = 0; dr.lot = lot; dr.drawerPos = { x: 0, y: 0.70, z: zc + D / 2 + 0.01, outX: 0, outZ: 1 }; dr.spotAt = { x: 0, y: 1.163, z: zc - 0.12 };
+        W.till = dr; W.site = CBZ.cityRegisters.forBankDrawer(dr); W.holds = function () { return CBZ.cityTill.holds(dr, {}).amount; };
+      } else {
+        const k = K.create(); k.frame(0, 0, zc, Math.PI);
+        k.box(0, top / 2 - 0.02, 0, L, top - 0.04, D, 0x5a4a3a); k.box(0, top - 0.02, 0.02, L + 0.06, 0.04, D + 0.06, 0xd9d4ca, "gloss");
+        K.till(k, -0.1, top, D); const c = new THREE.Group(); k.build(c); root.add(c);
+        W.site = CBZ.cityRegisters.forLot(lot); W.holds = function () { return CBZ.cityTill.holds(lot, { point: "register" }).amount; };
+      }
+      if (!W.site) throw new Error("no drawer");
+      CBZ.tillWork.show(W.site, root);
+      W.sum0 = W.holds();
+      CBZ.cityHasGun = function () { return P.who === "man"; };
+    }
+    const at = beat === "safe" ? [0.1, 1.9] : beat === "room" ? [0.2, -0.35] : counter ? [W.site.x, P.who === "man" || +P.over ? 0.55 : 2.55] : vaultBeat ? [0.2, beat === "load" || beat === "crew" ? W.vault.z + 1.0 : W.vault.z - 1.6] : [0, 1.0];
+    W.add("player", { name: "player", at: counter ? [at[0] + (P.who === "man" ? 0.35 : 0), at[1] - (P.who === "man" ? 0.25 : 0)] : P.who === "man" ? [at[0] - 2.4, at[1] - 1.4] : at, yaw: counter && beat !== "room" && P.who !== "man" && !+P.over ? 180 : 0 });
+    CBZ.player.floorY = 0; CBZ.player.grounded = true;
+    if (CBZ.cam) { CBZ.cam.yaw = (counter && beat !== "room" && P.who !== "man" && !+P.over ? 0 : Math.PI) + (+P.yaw || 0); CBZ.cam.pitch = P.pitch != null ? +P.pitch : 0.35; }      // behind him, looking the way he stands
+    if (+P.fp && CBZ.setFPS) CBZ.setFPS(true);
+    if (P.who === "man" || beat === "crew") {
+      const n = beat === "crew" ? 2 : 1;
+      for (let i = 0; i < n; i++) {
+        const m = W.add("person", { name: "man" + (i || ""), at: counter ? [at[0], 2.42] : [at[0] + (i ? 1.0 : 0), at[1]], yaw: counter ? 180 : 0, role: beat === "drawer" ? "exec" : counter ? "worker" : "crew", brain: false, cityPed: true, weapon: "none" });
+        if (counter) { m.actor.sid = +P.sid || 5; m.actor.nerve = 0.4; if (beat === "till") { lot.building.vendor = m.actor; m.actor.vendor = lot; } else { m.actor._venueStaff = "bank"; m.actor.job = "bank teller"; } }
+        m.actor.kind = "civ"; m.actor.hp = 100; m.actor.name = i ? "Dee" : "Marcus";
+        CBZ.cityPeds.push(m.actor);
+      }
+    }
+    if (beat === "room") {
+      W.add("gun", { name: "pistol", holder: "player", weapon: P.weapon || "Pistol" });
+      if (CBZ.unlockWeapon) { try { CBZ.unlockWeapon("sidearm", { select: true }); g.cityHolstered = g.prisonHolstered = false; } catch (e) {} }
+      CBZ.cityHasGun = function () { return !W.put; };
+      const spots = [[0, 2.42, 180], [-1.9, 0.35, 10], [2.3, 0.15, -20], [-3.6, -1.9, 60], [3.7, -1.5, -70], [1.5, -2.7, 0], [-1.3, -3.2, 20], [0.7, -5.4, 0], [-5.0, 0.4, 90], [5.1, 0.7, -100], [-2.7, -4.6, 40], [3.0, -4.3, -30]];
+      const roles = ["exec", "civilian", "worker", "civilian", "exec", "civilian", "civilian", "worker", "civilian", "civilian", "exec", "civilian"];
+      W.people = spots.slice(0, 1 + (+P.n || 9)).map(function (q, i) {
+        const m = W.add("person", { name: i ? "customer" + i : "teller", at: [q[0], q[1]], yaw: q[2], role: roles[i], brain: false, cityPed: true, weapon: "none", seed: 11 + i * 7 + (+P.sid || 0) });
+        const a = m.actor; a.kind = "civilian"; a.hp = 100; a.sid = i * 13 + (+P.sid || 0); a.nerve = CBZ.hash01(q[0], q[1], 5 + (+P.sid || 0)) * 0.9;
+        if (!i) { a._venueStaff = "bank"; a.job = "bank teller"; }
+        CBZ.cityPeds.push(a);
+        return a;
+      });
+    }
+    if (beat === "bags") {
+      const A = [0, 8000, 40000, 120000, 260000, 500000];
+      W.row = A.map(function (a, i) {
+        const x = (i - (A.length - 1) / 2) * 0.95;
+        for (const zipped of [0, 1]) {
+          const m = CBZ.cashBags.mesh ? CBZ.cashBags.mesh(a, { zipped: !!zipped }) : CBZ.itemAssetBaked(null, null, null, { kind: "moneybag" });
+          m.position.set(x, 0, zipped ? 0.62 : 0); m.rotation.y = Math.PI / 2 + 0.08 * (i % 3 - 1);
+          root.add(m);
+        }
+        return x;
+      });
+    }
+    if (beat === "safes") {
+      W.safes = ["box", "wall", "floor", "office", "strong"].map(function (gr, i) {
+        const sf = CBZ.citySafe({ parent: root, lx: (i - 2) * 1.7, ly: gr === "wall" ? 0.9 : gr === "box" ? 0.7 : 0, lz: 0, yaw: 0, grade: gr, of: [2400, 12000, 46000, 140000, 420000][i], refillDays: 1e9, name: gr + " safe", id: "lab" + gr });
+        return sf;
+      });
+    }
+    // the option a person would press, by id, on this very thing
+    W.press = function (kind, target, id) {
+      const rows = CBZ.interactions.listOf({ t: target, d: 0.6, layers: [kind], kind: kind });
+      const r = rows.find(function (q) { return q.opt.id === id; });
+      W.event("player", "presses " + id + (r ? "" : " (NOT OFFERED: " + rows.map(function (q) { return q.opt.id; }).join(",") + ")"));
+      return r ? r.opt.onSelect(target) : null;
+    };
+    if (P.front != null && CBZ.moneyWork) { const load = CBZ.moneyWork.load; CBZ.moneyWork.load = function (a, S, o) { return load(a, S, Object.assign({ front: !!+P.front }, o)); }; }
+    // who is at what, and what broke it off
+    if (CBZ.verbs && CBZ.verbs.work && !W._worked) {
+      W._worked = true;
+      const work = CBZ.verbs.work;
+      CBZ.verbs.work = function (a, sp) {
+        const who = !a || a === CBZ.player || a.isPlayer ? "player" : (a.name || "man"), end = sp.end;
+        const J = work(a, Object.assign({}, sp, { end: function (J, cut) { W.event(who, sp.key + (cut ? " broken off: " + cut : " done")); if (end) end(J, cut); } }));
+        W.event(who, sp.key + (J ? "" : " NOT STARTED"));
+        return J;
+      };
+    }
+    W.faceTo = function (x, z) { const pp = CBZ.player.pos; CBZ.playerChar.group.rotation.y = Math.atan2(x - pp.x, z - pp.z); };
+  },
+  script: function (W, P) {
+    const beat = P.beat || "vault", v = W.vault, s = [];
+    // (city/peds.js is not in the lab: its people breathe, stand and run by this)
+    if (!CBZ._heistPeds) {
+      CBZ._heistPeds = true;
+      CBZ.onUpdate(34, function (dt) {
+        for (const p of CBZ.cityPeds) {
+          if (!p.char || p.dead || (CBZ.moves && CBZ.moves.busy && CBZ.moves.busy(p))) continue;
+          let v = 0;
+          if (p.state === "flee") { const tx = 0 - p.pos.x, tz = -9 - p.pos.z, d = Math.hypot(tx, tz); if (d > 0.5) { v = 3.6; p.pos.x += tx / d * v * dt; p.pos.z += tz / d * v * dt; p.group.rotation.y += Math.atan2(Math.sin(Math.atan2(tx, tz) - p.group.rotation.y), Math.cos(Math.atan2(tx, tz) - p.group.rotation.y)) * Math.min(1, dt * 8); } }
+          else if (CBZ.now - (p.char._verbWalk || -1e9) < 120) v = 0.9;
+          CBZ.animChar(p.char, v, dt);
+        }
+      });
+    }
+    if (beat === "room" && !CBZ.cityFleeFrom) CBZ.cityFleeFrom = function (p) { p.state = "flee"; W.event(p.name || "customer", "gets out of there"); };
+    const stand = function (t) { return function () { const n = v.inz; CBZ.player.pos.set(t.x, v.y, t.z - n * 0.72); W.faceTo(t.x, t.z); }; };
+    const nextTray = function () { return (v.trays || []).find(function (t) { return v.stock && v.stock.cash[t.id] > 0 && !v.trays.some(function (p) { return p.id < t.id && p.lat === t.lat && p.deep === t.deep && v.stock.cash[p.id]; }); }); };
+    if (beat === "vault" || beat === "load" || beat === "crew") {
+      if (P.who !== "man") s.push([0.1, function () { CBZ.cityKeys.grant(v.id, "Vault Key"); }, "the key is in his pocket"]);
+      s.push([beat === "vault" ? 0.4 : 0.12, function () {
+        if (beat === "vault" && P.who === "man") { CBZ.boltwork.vault(W.get("man").actor, v, { how: "dial", open: function () { CBZ.boltwork.vault = function () { return null; }; CBZ.cityKeys.grant(v.id, "Vault Key"); CBZ.cityVaultTry(v); } }); return; }
+        const by = CBZ.boltwork && CBZ.boltwork.vault;
+        if (by && beat !== "vault") CBZ.boltwork.vault = function () { return null; };      // (open already, as far as this beat goes)
+        CBZ.cityVaultTry(v); if (by) CBZ.boltwork.vault = by;
+      }, "the vault door"]);
+    }
+    if (P.stop) s.push([+P.stop, function () { const J = CBZ.verbs.workOf(P.who === "man" ? W.get("man").actor : CBZ.player); if (J) J.stop("moved"); }, "breaks off"]);
+    if (beat === "blast") s.push([0.5, function () { CBZ.cityExplosion ? CBZ.cityExplosion(v.x, v.z - 0.6, { power: 4, byPlayer: true, y: 1.2 }) : v._breachReg.defeat(); if (!v.open) v._breachReg.defeat(); }, "the charge"]);
+    if (beat === "vault" || beat === "load") {
+      const t0 = +P.loadAt || (beat === "vault" ? 11 : 5);
+      s.push([t0 - 0.2, function () { W.tray = nextTray(); if (W.tray) stand(W.tray)(); }, "steps up to the cart"]);
+      s.push([t0, function () { if (W.tray) W.press("vault-cash", W.tray, "vault-pack"); }, "bags it"]);
+      if (P.liftAt) s.push([+P.liftAt, function () { const b = CBZ.cashBags.list()[0]; if (b) CBZ.cashBags.pickup(b); }, "takes the bag"]);
+    }
+    if (beat === "drawer" || beat === "till") {
+      s.push([0.4, function () {
+        if (P.who === "man") { const m = W.get("man").actor; m.surrender = m.poseHandsUp = true; m.surrenderT = 9; m.char.surrender = m.char.handsUp = true; if (beat === "drawer") CBZ.cityKeeper.emptyDrawer(m, W.till); else CBZ.cityKeeper.handOver(m, W.site); }
+        else CBZ.cityRegisters.grab(W.site);
+      }, P.who === "man" ? "he is told to empty it" : "his own hands in it"]);
+      if (P.sweepAt) s.push([+P.sweepAt, function () { const b = CBZ.cashBags.list().find(function (q) { return q.style === "loose" && !!q.on; }); if (b) CBZ.cashBags.pickup(b); }, "sweeps it off the counter"]);
+    }
+    if (beat === "room") {
+      const off = +P.off || 9, T = W.people[0], pp = CBZ.player.pos;
+      s.push([0.5, function () { W.get("pistol").aimAt(W.get("teller")); }, "levels it at the teller"]);
+      for (let t = 0.5; t < off; t += 0.25) s.push([t, function () {
+        T._covered = true; T.surrender = T.poseHandsUp = true; T.surrenderT = 0.6; T.state = "surrender"; T.char.handsUp = true;
+        if (CBZ.heldRoom) W.people.forEach(function (p) { CBZ.heldRoom.hear(p, { x: pp.x, z: pp.z, door: { x: 0, z: -7 } }, 0.9); });
+        else W.people.forEach(function (p, i) { if (i) { p.surrender = p.poseHandsUp = true; p.char.handsUp = true; } });
+      }, null]);
+      if (P.turn) s.push([+P.turn, function () { CBZ.cam.yaw += Math.PI; W.get("pistol").lower(); }, "turns his back on them"]);
+      s.push([off, function () { W.put = true; W.get("pistol").lower(); T._covered = false; T.surrender = T.poseHandsUp = false; T.surrenderT = 0; T.state = "idle"; T.char.handsUp = false; }, "puts it away"]);
+    }
+    if (beat === "crew") s.push([5, function () { if (CBZ.moneyWork && CBZ.moneyWork.crewLoad) W.handles.filter(function (h) { return /^man/.test(h.name); }).forEach(function (h) { CBZ.moneyWork.crewLoad(h.actor, v); }); }, "the crew goes to work"]);
+    if (beat === "safe") {
+      const how = P.how || (P.grade === "box" ? "hand" : "key");
+      s.push([0.4, function () {
+        const who = P.who === "man" ? W.get("man").actor : CBZ.player;
+        if (how === "blast") CBZ.contactBreach ? CBZ.contactBreach(W.safe.x, W.safe.y + W.safe.h * 0.6, W.safe.z - 0.4, { lb: 5, contact: true, byPlayer: true }) : W.safe._breachReg.defeat();
+        else if (CBZ.citySafeWork) CBZ.citySafeWork(who, W.safe, how, function (cut) { if (!cut) CBZ.citySafeEmpty(W.safe, who); });
+        else CBZ.citySafeOpen(W.safe, how);
+        if (how === "blast" && !W.safe.open) W.safe._breachReg.defeat();
+      }, "the safe: " + how]);
+      if (how === "blast") s.push([4.5, function () { CBZ.citySafeEmpty(W.safe, P.who === "man" ? W.get("man").actor : null); }, "takes what is in it"]);
+    }
+    if (beat === "safes") s.push([0.3, function () { W.safes.forEach(function (sf) { if (CBZ.boltwork) { CBZ.citySafeOpen(sf, "key"); } else { if (sf.pivot) sf.pivot.rotation.y = -1.9; sf.open = true; } }); }, "every door open"]);
+    return s;
+  },
+  frame: function (W) { return W.subjects(); },
+  probe: function (W) {
+    const B = CBZ.cashBags, L = B && B.list ? B.list() : [];
+    const inBags = L.reduce(function (n, b) { return n + (b.amount || 0); }, 0);
+    const hands = CBZ.moneyWork && CBZ.moneyWork.held ? CBZ.moneyWork.held() : 0;
+    const still = W.holds ? W.holds() : W.safe ? CBZ.cityTill.holds(W.safe, {}).amount : W.vault ? W.ledger : W.sum0;
+    const sum = still + inBags + hands + (CBZ.game.cash || 0);
+    const st = W.vault && W.vault.stock ? W.vault.stock.cash.reduce(function (a, b) { return a + b; }, 0) : null;
+    return {
+      ok: sum === W.sum0 && (st == null || st === W.ledger),
+      summary: "$" + W.sum0 + " at the start; now $" + still + " where it was, $" + inBags + " in " + L.length + " bag(s), $" + hands + " in hands, $" + (CBZ.game.cash || 0) + " in the wallet: " + (sum === W.sum0 ? "every dollar" : "OFF BY " + (sum - W.sum0)) + (st == null ? "" : "; shelves say $" + st),
+      data: { bags: L.map(function (b) { return { amount: b.amount, state: b.state || null, x: +b.x.toFixed(2), z: +b.z.toFixed(2) }; }), door: W.vault ? { open: W.vault.open, swing: W.vault.swing, x: W.vault.x, z: W.vault.z, inz: W.vault.inz, dw: W.vault.dw, dh: W.vault.dh } : null,
+        trays: W.vault ? (W.vault.trays || []).map(function (t) { return [t.id, +t.x.toFixed(2), +t.ay.toFixed(2), +t.z.toFixed(2), t.cart ? "cart" : "shelf", t.cols]; }) : null,
+        at: [+CBZ.player.pos.x.toFixed(2), +CBZ.player.pos.z.toFixed(2)] },
+    };
+  },
+});

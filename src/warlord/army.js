@@ -1142,11 +1142,9 @@
 
   function buildRank() {
     if (rank) return rank;
-    const G = CBZ.crowdGPU;
     // one group of the one crowd store (entities/crowdstore.js), rebuilt every
     // frame; the men's lives are the roster's, the store only draws them
-    rank = { layer: CBZ.crowds ? CBZ.crowds.group({ name: "warlord-rank", frame: true, life: false, parent: scene, cap: RANK_CAP, maxDraw: 900 }) : null, men: [], shown: 0, gaitW: 0 };
-    if (G) { const w = G.clip("walk"); rank.gaitW = (w && w.radPerM) || 4.4; }
+    rank = { layer: CBZ.crowds ? CBZ.crowds.group({ name: "warlord-rank", frame: true, life: false, parent: scene, cap: RANK_CAP, maxDraw: 900 }) : null, men: [], shown: 0 };
     return rank;
   }
   function shadeHex(hex, k) {
@@ -1223,7 +1221,8 @@
         L.put(m.x, m.y, m.z, m.yaw, m.look, prog > 0.5 ? "down" : "idle", ph, 0);
       } else if (m.walk && m.walk.t > m.walk.delay && m.walk.t < m.walk.delay + m.walk.dur) {
         const w = m.walk, sp = Math.hypot(w.x1 - w.x0, w.z1 - w.z0) / Math.max(0.1, w.dur);
-        L.put(m.x, m.y, m.z, m.yaw, m.look, "walk", ph, sp * rank.gaitW / (Math.PI * 2));
+        const g = CBZ.crowdGPU.walkOf(m.look, "march");
+        L.put(m.x, m.y, m.z, m.yaw, m.look, g.index, ph, sp * g.radPerM / (Math.PI * 2));
       } else L.put(m.x, m.y, m.z, m.yaw, m.look, "idle", ph, 0.25);
     }
     if (L) L.end();

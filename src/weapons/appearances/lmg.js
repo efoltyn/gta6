@@ -70,16 +70,16 @@
     K.tag(K.prof(g, "saw.rsLeaf", [[0.020, 0.113], [0.054, 0.113], [0.056, 0.118], [0.024, 0.121]], 0.030, mat.black, { bevel: 0.001 }), "part_cover");
     cyl(g, 0.007, 0.010, mat.black, 0.024, 0.109, -0.030, 0, 0, Math.PI / 2);   // windage knob
     // TRIGGER GUARD + trigger, pistol grip
-    K.prof(g, "saw.guard", [[0.090, -0.050], [0.250, -0.050], [0.250, -0.066], [0.232, -0.122], [0.112, -0.122], [0.094, -0.070]],
-      0.044, steel, { bevel: 0.003, holes: [[[0.224, -0.064], [0.218, -0.110], [0.124, -0.110], [0.108, -0.066]]] });
-    K.prof(g, "saw.trig", triggerBlade(0.157, -0.084, -0.052), 0.010, mat.black, { bevel: 0.001 });
+    K.prof(g, "saw.guard", [[0.076, -0.050], [0.192, -0.050], [0.192, -0.066], [0.178, -0.100], [0.092, -0.100], [0.078, -0.070]],
+      0.044, steel, { bevel: 0.003, holes: [[[0.176, -0.057], [0.168, -0.089], [0.100, -0.089], [0.090, -0.057]]] });
+    K.prof(g, "saw.trig", triggerBlade(0.122, -0.064, -0.050), 0.010, mat.black, { bevel: 0.001 });
     const R = 20 * Math.PI / 180;
     K.prof(g, "saw.grip", K.grip(0.092, -0.050, 0.080, 0.176, R, { swellF: 0.008, swellB: 0.004 }), 0.056, poly, { bevel: 0.005 });
 
     // AMMO BOX under the receiver + the brass BELT up the left side
-    K.tag(K.prof(g, "saw.box", [[0.140, -0.058], [0.340, -0.058], [0.346, -0.230], [0.330, -0.244], [0.150, -0.244], [0.134, -0.230]],
+    K.tag(K.prof(g, "saw.box", [[0.186, -0.058], [0.386, -0.058], [0.392, -0.230], [0.376, -0.244], [0.196, -0.244], [0.180, -0.230]],
       0.110, poly, { bevel: 0.006, x: -0.012 }), "part_box");
-    K.tag(K.prof(g, "saw.lid", [[0.140, -0.058], [0.340, -0.058], [0.342, -0.072], [0.138, -0.072]], 0.116, mat.black,
+    K.tag(K.prof(g, "saw.lid", [[0.186, -0.058], [0.386, -0.058], [0.388, -0.072], [0.184, -0.072]], 0.116, mat.black,
       { bevel: 0.002, x: -0.012 }), "part_box");                                      // the lid's lip
     const rounds = [];
     for (let i = 0; i < 7; i++) {
@@ -236,7 +236,7 @@
       0.072, K.fin("rubber"), { bevel: 0.003 });
 
     // the firing hand on the grip
-    K.hand(g, { at: [-0.052, -0.052], rake: R, gripW: 0.056, gripD: 0.080, trigger: [-0.084, -0.156] });
+    K.hand(g, { long: true, at: [-0.052, -0.052], rake: R, gripW: 0.056, gripD: 0.080, trigger: [-0.070, -0.121] });
 
     g.userData.muzzle = new THREE.Vector3(0, BORE, -1.204);
     // WHERE THE HANDS GO — see systems/gunhands.js. A belt gun is reloaded
@@ -245,7 +245,7 @@
       support: new THREE.Vector3(0, -0.090, -0.520),   // under the ribbed handguard
       // the part the first-person off hand closes on (fpsmode.js fitOffHand)
       hold: { kind: "guard", y: -0.033, z: -0.520, w: 0.080, h: 0.074, rc: 0.020, len: 0.23 },
-      mag: new THREE.Vector3(-0.012, -0.070, -0.240),  // ammo-box lid
+      mag: new THREE.Vector3(-0.012, -0.070, -0.286),  // ammo-box lid
       charge: new THREE.Vector3(0, 0.112, -0.030),     // feed-tray cover latch
       style: "belt",
     };
@@ -254,9 +254,9 @@
     K.anchors(g, {
       k: 1.58,
       grip: { pos: gripCentre(0.092, -0.050, 0.080, R, 0.072), rake: R },
-      trigger: [0, -0.084, -0.158],
+      trigger: [0, -0.070, -0.123],
       support: { pos: [0, -0.033, -0.520], kind: "guard", len: 0.23 },
-      mag: { pos: [-0.012, -0.150, -0.240], well: [-0.043, 0.066, -0.235] },
+      mag: { pos: [-0.012, -0.150, -0.286], well: [-0.043, 0.066, -0.235] },
       stock: [0, -0.034, 0.438],
       bolt: null,
       charge: [0.066, 0.004, -0.350],

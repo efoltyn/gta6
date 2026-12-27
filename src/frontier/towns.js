@@ -771,7 +771,7 @@
      from the top station down (metres from the town), half its groomed width. It
      follows the mountain, smoothed, always falling and never steeper than 31
      degrees; the mountain is left as it is from 46 m to either side. */
-  const SKI = Object.keys(TOWNS).filter((i) => TOWNS[i].ski), runs = {};
+  const SKI = (F.skiTowns = Object.keys(TOWNS).filter((i) => TOWNS[i].ski)), runs = {};
   F.skiRun = (i) => {
     if (runs[i]) return runs[i]; const S = TOWNS[i].ski, [, cx, cz] = F.places[i], pts = smooth(S.run.map((p) => [p[0] + cx, p[1] + cz])), cum = [0];
     for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1])); const len = cum[cum.length - 1];

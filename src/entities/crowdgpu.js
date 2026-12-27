@@ -152,7 +152,7 @@
     { id: "coverHead", gait: false, pose: "coverHead", period: 4.0, n: 8 },
     // A SOLDIER IN A FIGHT IS NOT STANDING (NPC War's infantry core: every row
     // has a posture). Kneeling on the mark, and flat on it behind the rifle.
-    { id: "rifleKneel", gait: false, period: 4.0, n: 6, soldier: { carry: "high", stance: "crouch" } },
+    { id: "rifleKneel", gait: false, period: 4.0, n: 6, soldier: { carry: "high", stance: "crouch", arms: true } },
     { id: "rifleProne", gait: false, period: 4.0, n: 6, soldier: { carry: "low", stance: "prone" } },
     // THE VELVET CLUB (city/club.js): two 128 BPM dance loops (2 beats = 0.9375 s
     // so left/right sway wraps cleanly across the loop boundary).
@@ -174,13 +174,23 @@
     { id: "coughWalk", gait: true, speed: 1.9, overlay: "pubCough", n: 20 },
     { id: "dragWalk", gait: true, speed: 0.9, overlay: "pubDrag", n: 20 },
     { id: "duckRun", gait: true, speed: 3.4, overlay: "pubDuck", n: 20 },
+    // NO TWO WALK ALIKE: `walk` is the easy one, these the others (entities/gait.js walkStyle), [the man's, the woman's],
+    // each at its own pace. Whose is whose: walkOf
+    { id: "walk2", gait: true, like: ["brisk", "brisk"], n: 24 },
+    { id: "walk3", gait: true, like: ["loose", "heels"], n: 24 },
+    { id: "walk4", gait: true, like: ["tough", "prim"], n: 24 },
+    { id: "walk5", gait: true, like: ["heavy", "heavy"], n: 24 },
+    { id: "walk6", gait: true, like: ["tired", "tired"], n: 24 },
+    { id: "walk7", gait: true, like: ["old", "old"], n: 24 },
+    // his eyes on the phone in his hand, and slower for it
+    { id: "readWalk", gait: true, speed: 1.05, overlay: "readWalk", like: ["amble", "amble"], n: 24 },
   ];
   const CLIP_IX = Object.create(null);
   let ROWS = 0;
   for (let i = 0; i < CLIPS.length; i++) {
     const c = CLIPS[i];
     c.index = i; c.row0 = ROWS; ROWS += c.n;
-    c.radPerM = 0; c.phase0 = 0;
+    c.radPerM = 0; c.phase0 = 0; c.rpm = [0, 0];
     CLIP_IX[c.id] = c;
   }
   /* A GAME'S OWN CLIP. addClip({ id, n, period, once, pose(ch, t) }):
@@ -196,7 +206,7 @@
     if (BAKE || GPU.ok) return false;
     const n = Math.max(2, o.n | 0);
     if ((ROWS + n) * BODIES.length > 4096 || CLIPS.length > 254) return false;
-    const c = { id: o.id, gait: false, n: n, period: o.period > 0 ? +o.period : 1, once: !!o.once, make: o.pose, index: CLIPS.length, row0: ROWS, radPerM: 0, phase0: 0 };
+    const c = { id: o.id, gait: false, n: n, period: o.period > 0 ? +o.period : 1, once: !!o.once, make: o.pose, index: CLIPS.length, row0: ROWS, radPerM: 0, phase0: 0, rpm: [0, 0] };
     ROWS += n; CLIPS.push(c); CLIP_IX[c.id] = c;
     return true;
   }
@@ -267,6 +277,26 @@
     return id;
   }
 
+  /* WHICH WALK IS HIS: walkOf(look, like) -> { index, radPerM, like }, the same record every time. `like` is a walk of
+     entities/gait.js if somebody knows how he goes (his trade, his company, the real body he had a moment ago); without it his
+     look says: the years by his hair, the rest by himself. radPerM is that body's own: a man's stride is longer than a
+     woman's, and with one number for both one of them skates. */
+  const WALKS = [], NEAREST = { amble: ["easy", "easy"], elder: ["tired", "tired"], march: ["brisk", "brisk"], boots: ["tough", "easy"], drunk: ["tired", "tired"], loose: ["loose", "brisk"], tough: ["tough", "prim"], heels: ["easy", "heels"], prim: ["brisk", "prim"] };
+  const DEAL = [["easy", "brisk", "easy", "loose", "heavy", "tired", "easy", "tough", "brisk", "easy"], ["easy", "brisk", "heels", "easy", "prim", "tired", "easy", "heels", "brisk", "heavy"]];
+  function greyed(hex) { const r = (hex >> 16) & 255, g = (hex >> 8) & 255, b = hex & 255, hi = Math.max(r, g, b); return hi < 78 || hi - Math.min(r, g, b) > hi * 0.16 ? "" : hi > 135 ? "old" : "elder"; }
+  function walkOf(id, like) {
+    const lk = LOOKS[id] || LOOKS[0]; if (!lk) return null;
+    if (!like) like = lk.like || (lk.like = greyed(lk.hair) || DEAL[lk.body][((Math.imul(lk.shirt ^ lk.hair, 2654435761) ^ Math.imul(lk.pants ^ lk.skin ^ lk.shoes, 1597334677)) >>> 9) % 10]);
+    if (!WALKS.length) {
+      if (!BAKE) bake();
+      for (let b = 0; b < BODIES.length; b++) {
+        const of = WALKS[b] = Object.create(null);
+        for (let i = 0; i < CLIPS.length; i++) { const c = CLIPS[i], l = c.id === "walk" ? "easy" : !c.overlay && c.like && c.like[b]; if (l) of[l] = { index: c.index, radPerM: c.rpm[b] || 4.4, like: l }; }
+      }
+    }
+    const of = WALKS[lk.body]; return of[like] || of[(NEAREST[like] || NEAREST.amble)[lk.body]] || of.easy;
+  }
+
   // ---------------------------------------------------------------- the bake (pure: runs headless)
   let BAKE = null, BAKE_WHY = "";
   /* GEAR. gear(fn) registers fn(ch, body) to run on each bake rig right after
@@ -294,6 +324,7 @@
   function slotOf(mesh, region) {
     const nm = mesh.name || "";
     if (nm === "armBare") return S_SLEEVE;
+    if (nm === "legBare") return S_PANTS;
     switch (region) {
       case "head": case "hands": return S_SKIN;
       case "hair": return S_HAIR;
@@ -404,7 +435,7 @@
     for (let i = 0; i < M.index.length; i += 3) { const v = M.index[i], A = at[M.part[v * 2]], k = M.part[v * 2 + 1]; let T = A.get(k); if (!T) A.set(k, T = []); T.push(v, M.index[i + 1], M.index[i + 2]); }
     const seen = {}; let small = 0;
     for (let b = 0; b < bones.length; b++) for (const [had, T] of at[b]) {
-      const m = bones[b]; let slot = had; const cls = Math.floor(slot / 16 + 0.001), bare = m.name === "armBare", r = m.name === "shoe_sole" ? "sole" : m.name === "farEyes" ? "eyes" : cls && cls !== 3 && cls < HAIR ? "gear" : bare ? "armsLower" : regionOf.get(m) || "";
+      const m = bones[b]; let slot = had; const cls = Math.floor(slot / 16 + 0.001), bare = m.name === "armBare", r = m.name === "shoe_sole" ? "sole" : m.name === "farEyes" ? "eyes" : cls && cls !== 3 && cls < HAIR ? "gear" : bare ? "armsLower" : m.name === "legBare" ? "legsLower" : regionOf.get(m) || "";
       if (tiny && cls >= HAIR) { const k = cutOf(slot); if (B.tiny[k] !== k) continue; B.tiny.forEach(function (as, j) { if (as === k && j !== k) slot += 16 * (1 << j); }); }
       const S = new THREE.Vector3(); m.matrixWorld.decompose(t, q, S); const sc = [S.x || 1, S.y || 1, S.z || 1], P = function (v, k) { return M.position[v * 3 + k] * sc[k]; };
       const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < T.length; i++) for (let k = 0; k < 3; k++) { const x = P(T[i], k); if (x < lo[k]) lo[k] = x; if (x > hi[k]) hi[k] = x; }
@@ -680,6 +711,7 @@
           continue;
         }
         // reset the rig to a clean stand each clip
+        if (ch._phoneHold) CBZ.human.phoneHold.release(ch, "r");
         if (CBZ.gait && CBZ.gait.reset) CBZ.gait.reset(ch);
         ch.sitting = !!C.sit; ch.seatRef = C.sit ? { cushion: SEAT.cushion, floorBelow: SEAT.floorBelow, kind: "seat" } : null;
         ch.pose = (!C.gait && C.pose && !C.sit) ? C.pose : null;
@@ -687,7 +719,9 @@
         if (!C.soldier) { ch.crouch = false; ch.pronePose = false; }
         ch.standWay = C.stand || null; ch.standSide = -1; if (CBZ.stands) CBZ.stands.clear(ch, C.stand ? -1 : 0);
         ch.phase = 0; ch._pubT = 0;
-        const speed = C.gait ? C.speed : 0;
+        const like = C.like ? C.like[b] : "easy", WS = CBZ.walkStyle;
+        if (WS) { ch._wsR = 0.2; WS.know(ch, { style: like }); }
+        const speed = C.gait ? (C.speed || (WS ? WS.list[like].pace : 1.3)) : 0;
         const dt0 = 1 / 60;
         for (let w = 0; w < 60; w++) {         // 1 s: every damp (rate >= 9) settles into the cycle
           CBZ.animChar(ch, speed, dt0);
@@ -701,7 +735,7 @@
           const dPh = Math.max(1e-4, ch.phase - p0);
           const dtF = (TAU / C.n) / dPh * dt0;
           C.period = dtF * C.n;
-          C.radPerM = TAU / (C.period * speed);
+          C.radPerM = C.rpm[b] = TAU / (C.period * speed);
           ch.phase = 0;
           for (let w = 0; w < C.n; w++) { CBZ.animChar(ch, speed, dtF); if (C.overlay) snapPose(ch, C.overlay, ch._pubT + dtF, speed); }   // re-settle at the bake step
           // start the record where the phase wraps (within half a frame of 0
@@ -732,6 +766,7 @@
           }
         }
       }
+      if (ch._phoneHold) CBZ.human.phoneHold.release(ch, "r");
       ch.sitting = false; ch.seatRef = null; ch.pose = null; ch.standWay = null; if (CBZ.stands) CBZ.stands.clear(ch, 0);
       ch.soldier = null; ch.crouch = false; ch.pronePose = false;
     }
@@ -1369,9 +1404,9 @@
       const c = typeof id === "number" ? CLIPS[id] : CLIP_IX[id];
       if (!c) return null;
       if (c.gait && !c.radPerM && !BAKE) bake();
-      return { id: c.id, index: c.index, n: c.n, period: c.period, radPerM: c.radPerM, phase0: c.phase0, speed: c.speed || 0, grip: c.gripAt || null, once: !!c.once };
+      return { id: c.id, index: c.index, n: c.n, period: c.period, radPerM: c.radPerM, rpm: c.rpm, phase0: c.phase0, speed: c.speed || 0, grip: c.gripAt || null, once: !!c.once };
     },
-    look: look,
+    look: look, walkOf: walkOf, greyed: greyed,
     lookOf: function (id) { const l = LOOKS[id]; return l ? { build: BODIES[l.body].build, skin: l.skin, shirt: l.shirt, pants: l.pants, hair: l.hair, shoes: l.shoes, sleeve: l.sleeve, hairStyle: l.style, heritage: l.heritage } : null; },
     layer: layer,
     rigOpts: rigOpts,

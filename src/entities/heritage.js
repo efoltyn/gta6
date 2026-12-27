@@ -329,11 +329,12 @@
     return "mixed";
   }
   /* somebody of the town, of two numbers 0..1: {heritage, skin, hair}. tone: his
-     skin off the one ramp (a far crowd has a palette of 256 colours for all). */
-  let townW = 0; for (const id of IDS) townW += TOWN[id];
+     skin off the one ramp (a far crowd has a palette of 256 colours for all).
+     yard: one of a prison's, by a prison's weights. */
+  const YARD = {}; let townW = 0, yardW = 0; for (const id of IDS) { townW += TOWN[id]; yardW += YARD[id] = H[id].weight; }
   const toneOf = (hex) => { const l = lum(hex); let b = SKIN_TONES[0], d = 9; for (const t of SKIN_TONES) { const e = Math.abs(lum(t) - l); if (e < d) { d = e; b = t; } } return b; };
-  function townLook(u, v, tone) {
-    let x = u * townW, id = "white"; for (const k of IDS) { if (x < TOWN[k]) { id = k; x /= TOWN[k]; break; } x -= TOWN[k]; }
+  function townLook(u, v, tone, yard) {
+    const W = yard ? YARD : TOWN; let x = u * (yard ? yardW : townW), id = "white"; for (const k of IDS) { if (x < W[k]) { id = k; x /= W[k]; break; } x -= W[k]; }
     return heritageLook(id, x, v, tone);
   }
   // one of a heritage, of two numbers 0..1

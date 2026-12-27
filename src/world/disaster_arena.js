@@ -61,7 +61,7 @@
   let arena_meanY = function () { return -0.8; };
   // SURV_BEACH_V2's live wet-line rig ({attr, base, h, th, wet, n}) + the
   // static shore numbers the before/after tool reads (CBZ.survShoreAudit).
-  let shoreRig = null, shoreFacts = null;
+  let shoreFacts = null;
   // The kelp field's sway rig ({attr, base, lean, ph, n}) — see the seabed
   // dressing in buildDisasterArena. Only ever touched while the eye is under
   // water, which is the only place kelp is visible from.
@@ -156,43 +156,6 @@
   // The shore's static facts (band width, dry sand, wade band, live wet line)
   // — what tools/visual-presets/beach-shores.mjs prints as its measurements.
   CBZ.survShoreAudit = function () { return shoreFacts; };
-
-  /* ---- THE WATERLINE MOVES (SURV_BEACH_V2) --------------------------------
-     Same law the city beach's swash apron enforces: the dark wet line and the
-     sea's edge must be ONE thing. Every vertex of the shore ring below the
-     LIVE mean sea (plus a small alongshore swash so the line breathes instead
-     of ruling a circle) wets INSTANTLY; dry-out is slow (0.10/s ≈ 10 s), so a
-     tsunami drawdown strands a great ring of wet sand and a flood's retreat
-     leaves its own high-water mark. ~2k vertices, one colour write per frame,
-     survival mode only. 47.95: right after the ocean mesh itself has taken
-     this frame's surge at 47.9 — sand and sea read the same number. */
-  const WET_DRY_RATE = 0.10;
-  let _wetT = 0;
-  if (CBZ.onUpdate) CBZ.onUpdate(47.95, function (dt) {
-    const S = shoreRig;
-    if (!S || !arena || !CBZ.game || !CBZ.islandModeOn(CBZ.game.mode)) return;
-    _wetT += dt || 0;
-    const t = CBZ.waterClock ? CBZ.waterClock() : _wetT;
-    const sea = arena_meanY();
-    const dry = Math.min(1, Math.max(0, dt) * WET_DRY_RATE);
-    const cols = S.attr.array, base = S.base;
-    let dirty = false;
-    for (let i = 0; i < S.n; i++) {
-      // ±0.3 m of breathing swash, phased along the shore (θ·43 ≈ 21 m waves)
-      const swash = 0.19 * Math.sin(t * 0.9 + S.th[i] * 43.0) + 0.11 * Math.sin(t * 0.53 - S.th[i] * 23.0);
-      const lip = S.h[i] - (sea - (S.x ? frontDrop(S.x[i], S.z[i]) : 0) + swash);   // m above the breathing waterline
-      const target = lip <= 0 ? 1 : (lip >= 0.5 ? 0 : 1 - (lip / 0.5) * (lip / 0.5) * (3 - 2 * (lip / 0.5)));
-      let w = S.wet[i];
-      if (target > w) w = target;                  // soaks instantly
-      else w += (target - w) * dry;                // dries slowly behind the sea
-      if (Math.abs(w - S.wet[i]) < 0.004) continue;
-      S.wet[i] = w;
-      const q = i * 3, dk = 1 - 0.45 * w;          // wet sand: darker, same hue
-      cols[q] = base[q] * dk; cols[q + 1] = base[q + 1] * dk; cols[q + 2] = base[q + 2] * dk;
-      dirty = true;
-    }
-    if (dirty) S.attr.needsUpdate = true;
-  });
 
   /* ---- THE KELP MOVES, BUT ONLY WHEN ANYONE CAN SEE IT --------------------
      A static weed field reads as plastic, and a per-frame vertex rewrite of a
@@ -1310,7 +1273,7 @@
     // this island's own descriptor and live rigs (CBZ.islandActivate publishes
     // them to the module-level names the shared queries and ticks read)
     let arena = null;
-    let shoreRig = null, shoreFacts = null, kelpRig = null;
+    let shoreFacts = null, kelpRig = null;
     let arena_meanY = function () { return -0.8; };
 
     const root = new THREE.Group();
@@ -1444,6 +1407,7 @@
        fringe where the grass gives out onto the beach. */
     const GR_LUSH = [0.040, 0.085, 0.020], GR_OLIVE = [0.062, 0.085, 0.024], GR_DRY = [0.120, 0.108, 0.045];
     const GR_SANDY = [0.150, 0.125, 0.070];
+    const SAND_LIN = [0.43, 0.36, 0.26];       // dry beach sand
     function grassColorAt(x, z, out) {
       const olive = fbm2(x, z, 38, 0x6a01);
       const dry = Math.max(0, Math.min(1, (fbm2(x + 71, z - 13, 29, 0x6a02) - 0.58) * 4.2));
@@ -1977,11 +1941,15 @@
        distance), a slice per frame while the sea is driven, so it never lands
        on the load path. Covers the island and its shelf; past that the sea is
        open water, which is what it is. */
-    if (!SHARED && sharedWater && CBZ.waterBakeField && CBZ.waterSetField) {
-      CBZ.waterSetField(ocean, CBZ.waterBakeField({
-        cx: cx, cz: cz, half: R + 700, size: 512, seaY: OCEAN_Y,
+    // (beachAt: the bed with nothing built on it, which is what the surf runs in on; solidAt: what it breaks against)
+    const bakeShore = function (size) {
+      return CBZ.waterBakeField({ cx: cx, cz: cz, half: R + 700, size: size, seaY: OCEAN_Y,
         groundAt: function (x, z) { return groundHeightAt(x, z); },
-      }));
+        beachAt: function (x, z) { return CD(x, z) < R ? 1 : seabedAt(x, z); },
+        solidAt: PLAN ? function (x, z) { return PLAN.madeAt(x, z) > OCEAN_Y - 0.4; } : null });
+    };
+    if (!SHARED && sharedWater && CBZ.waterBakeField && CBZ.waterSetField) {
+      CBZ.waterSetField(ocean, bakeShore(512));
     }
     // (a shared sea is driven by its owner, for whichever island is in force)
     if (!SHARED && CBZ.onUpdate) CBZ.onUpdate(47.9, function () {
@@ -2150,6 +2118,7 @@
         color: 0xffffff, vertexColors: true, side: THREE.DoubleSide,
       });
       bedMat.name = "survival-seabed";   // never water/ocean/sea (test contract)
+      CBZ.shoreGround(bedMat, { tread: 0, ripple: 1, wrack: 0 });
       const seabed = new THREE.Mesh(geo, bedMat);
       seabed.rotation.x = -Math.PI / 2; seabed.position.set(cx, 0, cz);
       seabed.receiveShadow = true;
@@ -2224,6 +2193,7 @@
       geo.computeBoundingSphere();
       const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide });
       mat.name = "survival-islets";      // never water/ocean/sea (test contract)
+      CBZ.shoreGround(mat, { tread: 0.15, sand: SAND_LIN, grass: GR_OLIVE });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.position.set(cx, 0, cz);
       mesh.receiveShadow = true;
@@ -2326,11 +2296,11 @@
       for (let s = 0; s < CLUMPS * 8 && placed < CLUMPS; s++) {
         if ((++__dn & 3) === 0) yield 0;
         const a = rng2() * Math.PI * 2;
-        const rr = COUT(SHORE_R + 2 + rng2() * 34, a);
+        const rr = COUT(SHORE_R + 8 + rng2() * 34, a);
         const hx = cx + Math.cos(a) * rr, hz = cz + Math.sin(a) * rr;
         const hy = bedY(hx, hz);
         const column = OCEAN_Y - hy;
-        if (column < 2.2 || column > 16) continue;   // kelp is a shallow-shelf plant
+        if (column < 5 || column > 18) continue;     // below the surf, or its blades stand in the breakers like sticks
         placed++;
         const phase = rng2() * 6.28;
         for (let bl = 0; bl < BLADES; bl++) {
@@ -2341,7 +2311,7 @@
           const y = bedY(x, z);
           // never taller than the water it stands in, or a blade pokes through
           // the surface and reads as a stick floating in the sea
-          const H = Math.min(column * 0.86, 2.4 + rng2() * 4.6);
+          const H = Math.min(column * 0.62, 2.4 + rng2() * 4.6);
           const w0 = 0.09 + rng2() * 0.10;
           const lean = rng2() * 6.28, leanR = 0.24 + rng2() * 0.42;
           const twist = a + rng2() * 3.1;
@@ -2394,13 +2364,9 @@
     })();
 
     yield 0;   // (a seam: a streamed build may hand the frame back here)
-    // the island disc (grass) with a sandy beach ring. Flag off: the old flat
-    // 8 m stripe. Flag on: the ring is DRAPED over coastHeightAt — the berm,
-    // the foreshore, the walk into the water — with vertex colours that carry
-    // the read (mottled dry sand, a damp band, dark wet sand) and a LIVE
-    // waterline: the tick at 47.95 below wets every vertex the sea currently
-    // reaches and dries it slowly after, so a tsunami drawdown strands a huge
-    // ring of visibly WET sand — the dread beat, on the beach itself.
+    // the beach: a ring draped over coastHeightAt from under the grass to the
+    // seabed's own rim. Its material (world/water_shore.js) is the sand, the
+    // swash that runs over it and the wet band that leaves.
     if (!BEACH2) {
       const beach = new THREE.Mesh(new THREE.CircleGeometry(SHORE_R, 64),
         new THREE.MeshLambertMaterial({ color: 0xe6d49a }));
@@ -2416,16 +2382,8 @@
          and world radius is hypot(local x, local y). */
       const shoreGeo = new THREE.RingGeometry(R - 3, SHORE_R - 1, Math.max(96, Math.round(R * 1.1)), 20);
       const sp = shoreGeo.attributes.position, sa = sp.array, vn = sp.count;
-      const cols = new Float32Array(vn * 3);   // live colour (base × wetness)
-      const base = new Float32Array(vn * 3);   // authored colour, never mutated
-      const vh = new Float32Array(vn);         // vertex height (the profile)
-      const vth = new Float32Array(vn);        // vertex theta (alongshore phase)
-      const vwx = new Float32Array(vn), vwz = new Float32Array(vn);
-      // DRY is the sand's real linear albedo (the normalised sand map adds
-      // ripples and grain on top); BED stays the seabed mesh's own tone so
-      // the shared outer rim is seamless in colour.
-      const DRY = new THREE.Color().setRGB(0.40, 0.325, 0.205), BED = new THREE.Color(0xcdbb8f);
-      const c = new THREE.Color();
+      const cols = new Float32Array(vn * 3);
+      const c = new THREE.Color(), sand = SAND_LIN, bed = new THREE.Color(0x5d5038);
       for (let i = 0; i < vn; i++) {
         if ((i & 15) === 15 && late()) yield 0;
         let lx = sa[i * 3], ly = sa[i * 3 + 1];
@@ -2434,46 +2392,28 @@
         // (the ring is authored in coast units: out to the coast's own radius)
         { const out = COUT(dist, Math.atan2(-ly, lx)) / Math.max(1e-6, dist); lx *= out; ly *= out; sa[i * 3] = lx; sa[i * 3 + 1] = ly; }
         sa[i * 3 + 2] = h;
-        vh[i] = h; vth[i] = Math.atan2(ly, lx);
-        vwx[i] = cx + lx; vwz[i] = cz - ly;     // world XZ (ring authored in XY, rotated -PI/2 about X)
-        // dry sand, mottled: per-vertex grain (position hash — no rng draw,
-        // the island build stream stays byte-identical) over a broad warm/cool
-        // drift, blending into the seabed's own tone at the outer rim so the
-        // shared edge is invisible in colour as well as in position.
+        // a broad drift of tone, the grass edge at the top (the shader frays
+        // it), the seabed's own tone at the rim it shares
         const wx = cx + lx, wz = cz - ly;
-        const grain = 1 + ((CBZ.hash01 ? CBZ.hash01(wx * 1.7, wz * 1.7, 0xb31c) : 0.5) - 0.5) * 0.11;
-        const drift = 1 + 0.05 * Math.sin(vth[i] * 7 + dist * 0.31) + (fbm2(wx, wz, 14, 0xb31d) - 0.5) * 0.22;
-        // the damp band: sand the swash reached recently stays darker for a
-        // metre above the live waterline (the live tick darkens the rest)
-        const damp = 1 - 0.25 * (1 - ss(OCEAN_Y + 0.1, OCEAN_Y + 0.6, h));
-        c.copy(DRY).multiplyScalar(damp).lerp(BED, ss(SHORE_R - 5, SHORE_R - 1, dist)).multiplyScalar(grain * drift);
-        base[i * 3] = c.r; base[i * 3 + 1] = c.g; base[i * 3 + 2] = c.b;
+        c.setRGB(sand[0], sand[1], sand[2]).multiplyScalar(1 + (fbm2(wx, wz, 14, 0xb31d) - 0.5) * 0.16);
+        c.lerp(bed, ss(SHORE_R - 5, SHORE_R - 1, dist));
+        const g = 1 - ss(R - 0.5, R + 5.5, dist);
+        cols[i * 3] = c.r + (GR_OLIVE[0] - c.r) * g; cols[i * 3 + 1] = c.g + (GR_OLIVE[1] - c.g) * g; cols[i * 3 + 2] = c.b + (GR_OLIVE[2] - c.b) * g;
       }
       function ss(e0, e1, x2) { let t = (x2 - e0) / (e1 - e0); t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
       sp.needsUpdate = true;
       shoreGeo.setAttribute("color", new THREE.BufferAttribute(cols, 3));
       yield* vertexNormalsSteps(shoreGeo);
       yield* sphereSteps(shoreGeo);
-      yield* worldUVSteps(shoreGeo, 2.6, cx, cz, function (pp, i, w) { w.x = pp.getX(i); w.z = -pp.getY(i); });
-      const shoreMat = CBZ.groundSkin
-        ? CBZ.groundSkin({ name: "survival-beach-shore", tile: { sand: 2.6 }, chroma: 1, mottle: 0.5, far: 300, sandY: [1.2, 2.4] })
-        : skinMat("sand");
+      const shoreMat = new THREE.MeshLambertMaterial({ vertexColors: true });
       shoreMat.name = "survival-beach-shore";     // no water/ocean/sea in the name (test contract)
+      CBZ.shoreGround(shoreMat, { sand: sand, grass: GR_OLIVE });
       const shore = new THREE.Mesh(shoreGeo, shoreMat);
       shore.rotation.x = -Math.PI / 2; shore.position.set(cx, 0, cz);
       shore.receiveShadow = true;
       shore.userData.coat = true;                 // it is the ground; blizzards coat it
-      shore.userData.dynamic = true;              // never batch-merge a mesh we repaint
+      if (CBZ.waterCausticsApply) CBZ.waterCausticsApply(shore);
       root.add(shore);
-      shoreRig = { attr: shoreGeo.getAttribute("color"), base, h: vh, th: vth, x: vwx, z: vwz, wet: new Float32Array(vn), n: vn };
-      // start honest: everything the sea covers right now is wet
-      for (let i = 0; i < vn; i++) {
-        const w = vh[i] < OCEAN_Y + 0.12 ? 1 : 0;
-        shoreRig.wet[i] = w;
-        const q = i * 3, dk = 1 - 0.45 * w;
-        cols[q] = base[q] * dk; cols[q + 1] = base[q + 1] * dk; cols[q + 2] = base[q + 2] * dk;
-      }
-      shoreRig.attr.needsUpdate = true;
     })();
     // the shore numbers the before/after tool reads — measured off the SAME
     // functions the physics uses, at rest sea level, so they cannot lie
@@ -2488,7 +2428,7 @@
         beachBandM: +(BEACH_W).toFixed(2),
         drySandM: +(water < 0 ? BEACH_W : water).toFixed(2),
         wadeM: +((swim > 0 && water >= 0) ? swim - water : 0).toFixed(2),
-        wetLive: shoreRig ? 1 : 0,
+        wetLive: CBZ.shoreGround ? 1 : 0,
       };
     })();
     yield 0;   // (a seam: a streamed build may hand the frame back here)
@@ -7030,11 +6970,9 @@
       // shares (null: its own), its dry disc, the runway, its live rigs (what
       // CBZ.islandActivate publishes), and a shore field baker for a shared sea
       id: ISL.id || null, sharedSea: SHARED, dryR: dryR, airstrip: PLAN ? PLAN.airstrip : null,
-      _rigs: { shore: shoreRig, facts: shoreFacts, kelp: kelpRig, meanY: arena_meanY },
+      _rigs: { facts: shoreFacts, kelp: kelpRig, meanY: arena_meanY },
       bakeShoreField: function () {
-        const fSize = CBZ.deviceClass === "phone" ? 256 : 512;
-        return CBZ.waterBakeField ? CBZ.waterBakeField({ cx: cx, cz: cz, half: R + 700, size: fSize, seaY: OCEAN_Y,
-          groundAt: function (x, z) { return groundHeightAt(x, z); } }) : null;
+        return CBZ.waterBakeField ? bakeShore(CBZ.deviceClass === "phone" ? 256 : 512) : null;
       },
       // the far coast's WATERLINE radius — where the sea visibly ends in
       // sand. water_survival.js reads it for its flood backstop (seaR + 150,
@@ -8323,9 +8261,9 @@
   CBZ.islandActivate = function (A, groundFn) {
     arena = A || null;
     groundOverride = typeof groundFn === "function" ? groundFn : null;
-    if (!A) { shoreRig = null; kelpRig = null; return; }
+    if (!A) { kelpRig = null; return; }
     const r = A._rigs || {};
-    shoreRig = r.shore || null; shoreFacts = r.facts || null; kelpRig = r.kelp || null;
+    shoreFacts = r.facts || null; kelpRig = r.kelp || null;
     if (r.meanY) arena_meanY = r.meanY;
     const G = A._globals || {};
     for (const k of OWN_GLOBALS) if (Object.prototype.hasOwnProperty.call(G, k)) CBZ[k] = G[k];
@@ -8341,7 +8279,7 @@
   CBZ.islandActivateSea = function (S0, groundFn) {
     arena = S0 || null;
     groundOverride = typeof groundFn === "function" ? groundFn : null;
-    shoreRig = null; kelpRig = null; shoreFacts = null;
+    kelpRig = null; shoreFacts = null;
     const r = (S0 && S0._rigs) || {};
     if (r.meanY) arena_meanY = r.meanY;
     for (const k of OWN_GLOBALS) CBZ[k] = undefined;

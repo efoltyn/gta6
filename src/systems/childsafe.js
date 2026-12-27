@@ -440,6 +440,8 @@
         CBZ.bodyWound(actor, wp, opts)      systems/wounds.js
         CBZ.bodyBite(actor, wp, opts)       systems/wounds.js
         CBZ.goreSever(actor, key, opts)     systems/gore.js  (dismemberment)
+        CBZ.goreHead(actor, opts), CBZ.goreBlast(actor, imp, dir)  systems/gore.js
+        CBZ.blastMarks(actor, o)            systems/wounds.js
         CBZ.cityRagdoll(target, …)          city/ragdoll.js  (death physics)
         CBZ.cityCorpseHit(target, …)        city/ragdoll.js  (shooting a body)
         CBZ.ragdollPin(target, opts)        city/ragdoll.js  (held in jaws)
@@ -462,6 +464,9 @@
     ok = firstArgVeto("bodyWound") && ok;
     ok = firstArgVeto("bodyBite") && ok;
     ok = firstArgVeto("goreSever") && ok;
+    ok = firstArgVeto("goreHead") && ok;
+    ok = firstArgVeto("goreBlast") && ok;
+    ok = firstArgVeto("blastMarks") && ok;
     ok = firstArgVeto("cityRagdoll") && ok;
     ok = firstArgVeto("cityCorpseHit") && ok;
     ok = firstArgVeto("ragdollPin") && ok;

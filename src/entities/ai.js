@@ -3397,7 +3397,6 @@
     if (steel > 1) {
       // THE POINT GOES IN: a bleed where it went in; out of hp he goes down
       // bleeding, and he dies only of what it hit or of the blood
-      if (CBZ.bodyWound) { try { CBZ.bodyWound(f, res.point, { melee: "blade", cal: 0.7, fromX: n.group.position.x, fromZ: n.group.position.z }); } catch (e) {} }
       const W = VT.wound(f, { kind: "stab", zone: res.zone, point: res.point, by: n,
         dirX: res.dir.x, dirZ: res.dir.z, fromX: n.group.position.x, fromZ: n.group.position.z, critical: f.hp <= 0 });
       if (f.hp <= 0) f.hp = 1;
@@ -3969,12 +3968,19 @@
         if (winded) return 0;
         // inside a step of him the fighter owns the feet (it steps in, out and
         // round); the mover only closes the gap
-        const fd = dist(n, f);
-        if (fd < 2.6) boxTick(n, f, dt);
+        const fd = dist(n, f), bx = n._boxF, ring = bx && bx.inRing && bx.inRing.m.length > 1;
+        if (fd < (ring ? 5.2 : 2.6)) boxTick(n, f, dt);
         // break off when badly hurt — how readily depends on temperament
         if (n.hp < (n.maxHp || 100) * 0.3 && rng() < behaviorOf(n).fleeHurt * 0.06) {
           n.aiState = "flee"; n.fleeT = 2.5; n.foe = null; emote(n, "");
           cutSwing(n); if (n.char) n.char.fightStance = false;
+        }
+        // several of them on one man: each has his own place round him, near or standing off
+        if (ring && bx.goal.on && fd < 5.2) {
+          const gp = n.group.position, gd = Math.hypot(bx.goal.x - gp.x, bx.goal.z - gp.z);
+          if (gd < 1.3) return 0;
+          n.target.set(bx.goal.x, 0, bx.goal.z);
+          return n.baseSpeed * 1.2;
         }
         return fd < 1.6 ? 0 : n.baseSpeed * 1.45;
       }

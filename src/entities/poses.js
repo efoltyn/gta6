@@ -402,11 +402,18 @@
     phone(ch, dt) {
       crowdArms(ch, dt, -0.05, 0.08, -0.55, -0.42, -0.15, -2.35);
     },
-    // walking on the phone: the right hand stays at the ear, the left swings
+    // walking on the phone: the right hand stays at the ear, the left swings (readWalk: before his chest, his eyes on it)
     phoneWalk(ch, dt) {
-      const ra = ch.parts && ch.parts.ra, J = ch.low || {};
+      const ra = ch.parts && ch.parts.ra, J = ch.low || {}, hold = CBZ.human && CBZ.human.phoneHold;
+      if (hold && hold(ch, "ear") != null) return;
       if (ra) { ra.rotation.x = damp(ra.rotation.x, -0.55, 12, dt); ra.rotation.z = damp(ra.rotation.z, -0.42, 12, dt); }
       elbow(J.ra, -2.35, dt, 12);
+    },
+    readWalk(ch, dt) {
+      const ra = ch.parts && ch.parts.ra, J = ch.low || {}, hold = CBZ.human && CBZ.human.phoneHold;
+      if (hold && hold(ch, "read") != null) return;
+      if (ra) { ra.rotation.x = damp(ra.rotation.x, -0.5, 12, dt); ra.rotation.z = damp(ra.rotation.z, 0.1, 12, dt); }
+      elbow(J.ra, -1.75, dt, 12);
     },
     // DEAF: something went off beside him. Both hands flat on the ears, elbows
     // out, walking or standing (city/peds.js cityDeafen)
@@ -549,6 +556,7 @@
   POSES.foldarms.twist = true;           // owns shoulder twist (animChar leaves rotation.y to it)
   POSES.pubPlacard.twist = true;
   POSES.ears.carry = true; POSES.gasp.carry = true;
+  for (const p of [POSES.talkWalk, POSES.phoneWalk, POSES.readWalk]) { p.carry = true; p.oneArm = "r"; }
   POSES.pubPlacard.carry = true;
   POSES.pubFlag.twist = true;
   POSES.pubFlag.carry = true;
