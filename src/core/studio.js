@@ -823,6 +823,14 @@
       files: ["systems/fx.js", "systems/debris.js"],
       publishes: ["fx", "debris"],
     },
+    weather: {
+      gives: "rain and snow that fall round the lens, the ground wet or white " +
+             "under it, lightning and the thunder after. Ask for it once the " +
+             "page's camera is up; CBZ.weatherDrive says what falls",
+      needs: ["look"],
+      files: ["systems/weather.js"],
+      publishes: ["weatherDrive"],
+    },
     blood: {
       gives: "what a body does when something opens it: the directional spray, " +
              "the atomised mist, the ground pool, the wall splat and the drip " +

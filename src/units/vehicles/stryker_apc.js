@@ -970,7 +970,7 @@
     if (ctx && ctx.dead) {
       if (!this.wrecked) {
         const vs = veh.vs || {};
-        this.wreck(!!(vs.wreck && vs.burning) || (vs.hp < -(veh.maxHp || 460) * 0.3));
+        this.wreck(veh.goes != null ? veh.goes : !!(vs.wreck && vs.burning) || (vs.hp < -(veh.maxHp || 460) * 0.3));
       }
       this.wreckStep(dt);
       return;
@@ -1098,6 +1098,7 @@
           const lx = (s ? -WH.x : WH.x) * 1.05, lz = v >= 0 ? WH.z[3] - 0.5 : WH.z[0] + 0.5, ly = 0.25;
           const x = e[0] * lx + e[8] * lz + e[12], y = e[1] * lx + e[9] * lz + e[13] + ly, z = e[2] * lx + e[10] * lz + e[14];
           const back = v >= 0 ? -1 : 1;
+          if (CBZ.npcwar && CBZ.npcwar.sky && CBZ.npcwar.sky.wet) { F.smoke.emit(x, y, z, e[8] * back * (1.5 + sp * 0.3) + (Math.random() - 0.5), 1.4 + Math.random() * 1.2, e[10] * back * (1.5 + sp * 0.3) + (Math.random() - 0.5), 0.25, 1.6, 0.3, 0.45 + Math.random() * 0.25, 0.4, 0.37, 0.32, 0.6, -2); continue; }      // (in the rain it is water and mud)
           F.smoke.emit(x, y, z, e[8] * back * 1.8 + (Math.random() - 0.5) * 1.4, 0.6 + Math.random() * 0.8, e[10] * back * 1.8 + (Math.random() - 0.5) * 1.4,
             0.9, 4.2 + Math.random() * 2.2, a0, 2.6 + Math.random() * 2, col[0], col[1], col[2], 0.8, 0.12);
         }
@@ -1113,7 +1114,7 @@
     this.smokeT = 0.06;
     this.root.updateMatrixWorld(true);
     const p = _m.v3.set(lx, ly, lz).applyMatrix4(this.body.matrixWorld);
-    for (let i = 0; i < 2; i++) F.fire.emit(p.x + (Math.random() - 0.5) * 0.6 * k, p.y, p.z + (Math.random() - 0.5) * 0.6 * k, 0, 1.6 + Math.random() * 1.6, 0,
+    if (!this.flamed) for (let i = 0; i < 2; i++) F.fire.emit(p.x + (Math.random() - 0.5) * 0.6 * k, p.y, p.z + (Math.random() - 0.5) * 0.6 * k, 0, 1.6 + Math.random() * 1.6, 0,
       0.5 * k, 1.3 * k, 0.65, 0.5 + Math.random() * 0.5, 1.0, 0.45 + Math.random() * 0.2, 0.12, 0.6, 1.5);
     if (Math.random() < 0.35) F.smoke.emit(p.x, p.y + 0.6, p.z, (Math.random() - 0.5) * 0.6, 2.2, (Math.random() - 0.5) * 0.6,
       0.9 * k, 6 * k, 0.55, 5 + Math.random() * 3, 0.07, 0.07, 0.07, 0.25, 0.3);
@@ -1233,7 +1234,13 @@
     this.burnT = catastrophic ? 120 : 50;
     this.tyreBurn = 0;
     this.gun.rotation.x = 0.25;
-    if (catastrophic) {
+    if (catastrophic) this.blow();
+  };
+  // what is stowed goes: with the knockout, or when the fire has got to it (battle/hulls.js)
+  Rig.prototype.blow = function () {
+    if (!this.wrecked) { this.wreck(true); return; }
+    this.cat = true; this.burnT = Math.max(this.burnT, this.wreckAge + 90);
+    if (!this.toss) {
       // the stowed ammunition goes: the RWS is thrown off its ring, the ramp blown down
       const s = Math.random() < 0.5 ? 1 : -1;
       this.toss = { vx: s * (1.5 + Math.random() * 2), vy: 7 + Math.random() * 3, vz: (Math.random() - 0.5) * 2,
