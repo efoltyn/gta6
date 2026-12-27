@@ -401,7 +401,6 @@
   const ONE_COPY = /^(island-shell$|island-interior-|island-fit-|island-office|island-cityhall|island-dressing-|island-breakwater|island-harbour-|island-door$|island-police|island-flat-door|island-airstrip$|island-moored|island-hotel-room|island-hotel-door|island-desk|survival-(land|roads|junctions|sidewalks|road-paint|street-furniture|seabed|volcano|beach-shore)$)/;
   const NOT_ONE = /glass|lit|sign/;
   const ONE_ATTRS = ["normal", "color"];
-  const ONE_NORM = ["normal"];
   function* oneCopySteps(root) {
     if (!root || !CBZ.gpuOnlyAttrs) return;
     const late = CBZ.sliceLate || function () { return false; };
