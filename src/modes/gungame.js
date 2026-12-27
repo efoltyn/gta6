@@ -112,7 +112,7 @@
     // THE DOCKS is the one built for this game (modes/gungame_docks.js)
     docks: {
       id: "docks", label: "The Docks",
-      phase: 0.435, cliffs: "low", zone: null,
+      phase: 0.435, cliffs: "low", tight: true, zone: null,
       ensure() { const D = CBZ.ggDocks; if (!D || !D.ensure()) return false; this.zone = D.zone; return true; },
       root() { return CBZ.ggDocks ? CBZ.ggDocks.root() : null; },
       floorAt(x, z) { return CBZ.ggDocks.floorAt(x, z); },
@@ -248,12 +248,18 @@
     const cityOn = g.mode === "city";
     const prisonOn = !CBZ.prisonRoot || CBZ.prisonRoot.visible !== false;
     const cols = [];
+    // which cells a wall takes. As a rule every one it touches; on a map drawn
+    // with real door widths ("tight") the ones whose middle a body cannot stand
+    // in, so a 1.2 m door is a way through. (0.1 of slack either side of the
+    // middle: with it no wall, however thin, slips between two middles)
+    const lo = map.tight ? (v) => Math.ceil(v / CS - 0.6) : (v) => Math.floor(v / CS);
+    const hi = map.tight ? (v) => Math.floor(v / CS - 0.4) : (v) => Math.floor(v / CS);
     for (const c of CBZ.colliders || []) {
       if (!c || c.ggDoor || (c._city && !cityOn) || (c._prison && !prisonOn)) continue;
       if (c.maxX < bb.minX - 2 || c.minX > bb.maxX + 2 || c.maxZ < bb.minZ - 2 || c.minZ > bb.maxZ + 2) continue;
       cols.push(c);
-      const i0 = Math.max(0, Math.floor((c.minX - BODY_R - x0) / CS)), i1 = Math.min(w - 1, Math.floor((c.maxX + BODY_R - x0) / CS));
-      const j0 = Math.max(0, Math.floor((c.minZ - BODY_R - z0) / CS)), j1 = Math.min(h - 1, Math.floor((c.maxZ + BODY_R - z0) / CS));
+      const i0 = Math.max(0, lo(c.minX - BODY_R - x0)), i1 = Math.min(w - 1, hi(c.maxX + BODY_R - x0));
+      const j0 = Math.max(0, lo(c.minZ - BODY_R - z0)), j1 = Math.min(h - 1, hi(c.maxZ + BODY_R - z0));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
         const k = j * w + i;
         if (c.y0 != null && c.y1 != null) {
@@ -298,7 +304,7 @@
     const open = [];
     for (let k = 0; k < N; k++) if (walk[k] && clear[k] >= 2) open.push(k);
     return {
-      x0, z0, w, h, walk, clear, floor, cols, open, cells: bestN,
+      x0, z0, w, h, walk, clear, floor, cols, open, cells: bestN, tight: !!map.tight,
       base: walk.slice(), expo: new Float32Array(N).fill(-1), look: new Float32Array(N),
       g: new Float32Array(N), from: new Int32Array(N), stamp: new Uint32Array(N), closed: new Uint32Array(N), gen: 0,
       heap: new Int32Array(N), hf: new Float32Array(N),
@@ -344,6 +350,8 @@
     for (let s = 0; s <= steps; s++) {
       const t = s / steps, k = cellOf(N, ax + dx * t, az + dz * t);
       if (k < 0 || !N.walk[k]) return false;
+      // (beside a wall on a tight grid only the middle of the cell is known to be free)
+      if (N.tight && N.clear[k] <= 1 && Math.abs((cellX(N, k) - ax) * dz - (cellZ(N, k) - az) * dx) > 0.24 * L) return false;
     }
     return true;
   }
@@ -929,6 +937,12 @@
   }
   function nameOf(kRec) { return kRec === "player" ? "You" : (kRec ? kRec.name : ""); }
 
+  // the last man down, who did it, and what each had in his hand (for the picture of it: modes/gungame_match.js)
+  function fell(who, by) {
+    const gun = (w) => { if (!w) return null; if (w !== "player") return w.armed && w.weapon || null; const r = rungAt(gg.playerRung); return r.melee ? null : r.id; };
+    gg.lastFall = { who, by, gun: gun(who), byGun: gun(by) };
+  }
+
   // ---- deaths (bots) ------------------------------------------------------------------
   // cause "melee" = a humiliation: the victim drops a rung (gun game's knife rule).
   function botDeath(b, killer, cause, headshot) {
@@ -937,6 +951,7 @@
     troubleAt(b.pos.x, b.pos.z);
     b.respawnT = Math.max(1, +CBZ.CONFIG.GUNGAME_RESPAWN_SEC || 3);
     const kRec = resolveKiller(killer);
+    fell(b, kRec);
     const melee = cause === "melee" || cause === "fists";
     const humiliate = melee;
     let label = cause || (kRec ? killerWeaponName(kRec) : "crossfire");
@@ -981,6 +996,7 @@
     if (CBZ.player.dead) return;
     CBZ.player.dead = true;
     CBZ.player.hp = 0;
+    fell("player", byBot || null);
     gg.playerDeaths++;
     gg.respawnT = Math.max(1, +CBZ.CONFIG.GUNGAME_RESPAWN_SEC || 3);
     const melee = cause === "melee" || cause === "fists";
@@ -2090,7 +2106,7 @@
     BR.perception.setOcclusion(ggOcclusion);
     gg.spawnPool = gg.nav ? gg.nav.open.map((k) => ({ x: cellX(gg.nav, k), z: cellZ(gg.nav, k) })) : [];
     gg.playerRung = 0; gg.playerRungKills = 0; gg.playerKills = 0; gg.playerDeaths = 0;
-    gg.respawnT = 0; gg.winner = null; gg.killer = null; gg.leader = null; lastLeader = null;
+    gg.respawnT = 0; gg.winner = null; gg.killer = null; gg.leader = null; lastLeader = null; gg.lastFall = null;
     gg.match = { t: 0, over: false };
     trouble.length = 0;
     gg.matchesPlayed++;

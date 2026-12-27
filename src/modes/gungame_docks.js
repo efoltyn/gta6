@@ -69,11 +69,11 @@
     { x0: 11.8, x1: 14.2, z0: 16.2, z1: 19.2, ax: "z", a: DECK, b: 0 },             // plate down from car two
     { x0: -24, x1: -16.5, z0: 0, z1: 10, y: OFF },                                  // the office
     { x0: -20.3, x1: -18.7, z0: -4.2, z1: 0, ax: "z", a: DECK, b: OFF },            // its stair, inside
-    { x0: -26, x1: -24.1, z0: -2.4, z1: 3.4, ax: "z", a: 0, b: OFF },               // its stair, outside
-    { x0: -26, x1: -24, z0: 3.4, z1: 5.6, y: OFF },                                 // the landing
+    { x0: -26.2, x1: -24.1, z0: -2.4, z1: 3.4, ax: "z", a: 0, b: OFF },               // its stair, outside
+    { x0: -26.2, x1: -24, z0: 3.4, z1: 5.6, y: OFF },                                 // the landing
     { x0: 29.9, x1: 42.1, z0: -2.5, z1: 2.5, y: TOP },                              // the stack
-    { x0: 33, x1: 34.8, z0: -6.4, z1: -2.5, ax: "z", a: 0, b: TOP },                // up from the quay
-    { x0: 38, x1: 39.8, z0: 2.5, z1: 6.4, ax: "z", a: TOP, b: 0 },                  // up from the siding
+    { x0: 33.6, x1: 35.4, z0: -6.4, z1: -2.5, ax: "z", a: 0, b: TOP },                // up from the quay
+    { x0: 37.6, x1: 39.4, z0: 2.5, z1: 6.4, ax: "z", a: TOP, b: 0 },                  // up from the siding
     { x0: -15.6, x1: -9.4, z0: 23.8, z1: 26.2, y: 0.15 },                           // the empty container's floor
   ];
   function localFloor(x, z) {
@@ -430,9 +430,9 @@
       for (const x of railX) rail(x, f.z0, x, f.z1, f.a, { y1: f.b, mat: yel });
     };
     flight(FLOOR[13], 0, [-20.3, -18.7]); rampSolid(Object.assign({}, FLOOR[13]), "steel");
-    slab(blk, -26, -24.1, 0, OFF - 0.04, 3.4, 5.6); solid(-26, -24.05, 3.4, 5.6, 0, OFF - 0.06, "block");
-    { const f = FLOOR[14]; rampSkin(blk, { x0: f.x0, x1: f.x1, z0: f.z0, z1: f.z1, ax: "z", a: f.a - 0.02, b: f.b - 0.2 }); flight(f, 0, [-26]); rampSolid(f, "block"); }
-    rail(-26, 3.4, -26, 5.6, OFF, { mat: yel }); rail(-26, 5.6, -24.1, 5.6, OFF, { mat: yel });
+    slab(blk, -26.2, -24.1, 0, OFF - 0.04, 3.4, 5.6); solid(-26.2, -24.05, 3.4, 5.6, 0, OFF - 0.06, "block");
+    { const f = FLOOR[14]; rampSkin(blk, { x0: f.x0, x1: f.x1, z0: f.z0, z1: f.z1, ax: "z", a: f.a - 0.02, b: f.b - 0.2 }); flight(f, 0, [-26.2]); rampSolid(f, "block"); }
+    rail(-26.2, 3.4, -26.2, 5.6, OFF, { mat: yel }); rail(-26.2, 5.6, -24.1, 5.6, OFF, { mat: yel });
     // inside: two desks under the glass, a bench, the files. Each stops what it would
     const P = paint(true);
     const desk = function (x, z, w, d) { slab(P, x - w / 2, x + w / 2, OFF + 0.7, OFF + 0.74, z - d / 2, z + d / 2, { hex: 0x8a6f4d }); for (const sx of [-1, 1]) slab(P, x + sx * (w / 2 - 0.22) - 0.2, x + sx * (w / 2 - 0.22) + 0.2, OFF, OFF + 0.7, z - d / 2 + 0.05, z + d / 2 - 0.05, { hex: 0x5c6468 }); solid(x - w / 2, x + w / 2, z - d / 2, z + d / 2, OFF, OFF + 0.74, "wood", 0.04, { noStep: true }); };
@@ -560,7 +560,7 @@
       rampSolid(f, "steel");
     }
     // rails on the stack's edges, open where the stairs land and at the shed end for the shot
-    rail(30, -2.42, 33, -2.42, TOP); rail(34.8, -2.42, 42, -2.42, TOP); rail(42, -2.42, 42, 2.42, TOP); rail(30, 2.42, 38, 2.42, TOP); rail(39.8, 2.42, 42, 2.42, TOP);
+    rail(30, -2.42, 33.6, -2.42, TOP); rail(35.4, -2.42, 42, -2.42, TOP); rail(42, -2.42, 42, 2.42, TOP); rail(30, 2.42, 37.6, 2.42, TOP); rail(39.4, 2.42, 42, 2.42, TOP);
     // the empty twenty by the siding: both ends open, a short cut with 2 mm walls
     { const X0 = -15.53, X1 = -9.47, Z0 = 23.78, Z1 = 26.22, m = skin("corrugated", 0x8a3b22), d = skin("steel", 0x24272a), w = skin("wood", 0x7a6248);
       slab(d, X0, X1, 0, 0.13, Z0, Z1); slab(w, X0, X1, 0.13, 0.15, Z0 + 0.04, Z1 - 0.04, { cast: false });
@@ -707,7 +707,7 @@
     D.doors.push({ piv, leaf, c, ax, x, z, w, h, y, ang: 0, vel: 0, want: 0, shut: true, hold: 0 });
   }
   function doorSet(d, shut) {
-    if (d.shut === shut) return; d.shut = shut;
+    d.shut = shut; if (!!d.inWorld === shut) return; d.inWorld = shut;
     if (shut) { if (CBZ.colliderAddMany) CBZ.colliderAddMany([d.c]); else CBZ.colliders.push(d.c); CBZ.losBlockers.push(d.c.ref); }
     else { if (CBZ.colliderRemoveMany) CBZ.colliderRemoveMany([d.c]); const i = CBZ.losBlockers.indexOf(d.c.ref); if (i >= 0) CBZ.losBlockers.splice(i, 1); }
     if (CBZ.losGridDirty) CBZ.losGridDirty();
@@ -727,7 +727,7 @@
         const kick = sp > 3.6; d.want = (side > 0 ? 1 : -1) * (d.ax === "x" ? -1 : 1) * 1.75; d.vel = Math.sign(d.want) * (kick ? 13 : 2.6); d.kicked = kick;
         doorSet(d, false); d.hold = 3.2;
         sound(kick ? "crash" : "door_open", mx, d.y + 1, mz, { volume: kick ? 0.9 : 0.6 });
-        if (kick) { sound("thump", mx, d.y + 1, mz, { volume: 1 }); const G = CBZ.gungame; if (G && G.noise) G.noise(who || G.playerTarget, O.x + mx, O.z + mz, 24); near(mx, mz, 3, 0.18); }
+        if (kick) { sound("thud", mx, d.y + 1, mz, { volume: 1 }); const G = CBZ.gungame; if (G && G.noise) G.noise(who || G.playerTarget, O.x + mx, O.z + mz, 24); near(mx, mz, 3, 0.18); }
       }
       if (!d.shut) {
         if (inWay) d.hold = Math.max(d.hold, 1.6);
@@ -779,15 +779,20 @@
     const house = skin("steel", 0x2a2f33), n = LAMP_AT.length + 2, list = LAMP_AT.map((p) => [p[0], 6.5, p[1], DECK]).concat([[-20.2, 6.58, 3.4, OFF], [-20.2, 6.58, 7.6, OFF]]);
     const lens = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.27, 0.27, 0.05, 16), new THREE.MeshBasicMaterial({ color: 0xffffff }), n); lens.name = "gg-docks-lamps";
     const cv = document.createElement("canvas"); cv.width = cv.height = 64; const c2 = cv.getContext("2d"), gr = c2.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, "rgba(255,232,190,.5)"); gr.addColorStop(0.45, "rgba(255,226,176,.2)"); gr.addColorStop(1, "rgba(255,220,170,0)"); c2.fillStyle = gr; c2.fillRect(0, 0, 64, 64);
-    const pg = new THREE.PlaneGeometry(1, 1); pg.rotateX(-Math.PI / 2);
-    const pool = new THREE.InstancedMesh(pg, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }), n); pool.name = "gg-docks-pools";
+    const pp = [], pn = [], pu = [], pi = [];
     list.forEach(function (p, i) {
       cyl(house, p[0], p[1] + 0.16, p[2], 0.3, 0.28, { r1: 0.12, seg: 14, cast: false }); if (p[3] === DECK) bar(house, [p[0], p[1] + 0.3, p[2]], [p[0], 8.0, p[2]], 0.012, { cast: false });
       const r = p[3] === DECK ? 7.6 : 3.4;
+      const W = p[3] === DECK ? [-23.9, 19.9, -7.9, 9.9] : [-23.9, -16.6, 0.1, 9.9];   // its light stops at the walls
+      const x0 = Math.max(W[0], p[0] - r), x1 = Math.min(W[1], p[0] + r), z0 = Math.max(W[2], p[2] - r), z1 = Math.min(W[3], p[2] + r), o = i * 4;
+      for (const q of [[x0, z0], [x0, z1], [x1, z1], [x1, z0]]) { pp.push(q[0], p[3] + 0.02, q[1]); pn.push(0, 1, 0); pu.push(0.5 + (q[0] - p[0]) / (2 * r), 0.5 + (q[1] - p[2]) / (2 * r)); }
+      pi.push(o, o + 1, o + 2, o, o + 2, o + 3);
       const L = { i, x: p[0], y: p[1], z: p[2], r, fl: p[3], lit: true, k: 1, flick: 0, kind: "lamp", rad: 0.31 };
       D.lamps.push(L); D.props.push(L);
     });
-    lens.frustumCulled = pool.frustumCulled = false; stage.add(lens); stage.add(pool); D.lens = lens; D.pool = pool;
+    const pg = new THREE.BufferGeometry(); pg.setAttribute("position", new THREE.Float32BufferAttribute(pp, 3)); pg.setAttribute("normal", new THREE.Float32BufferAttribute(pn, 3)); pg.setAttribute("uv", new THREE.Float32BufferAttribute(pu, 2)); pg.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(n * 12), 3)); pg.setIndex(pi);
+    const pool = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 })); pool.name = "gg-docks-pools";
+    lens.frustumCulled = false; stage.add(lens); stage.add(pool); D.lens = lens; D.pool = pool;
     // the breaker panel, by the west side door
     slab(inside("steel", 0x6d7a72, 0.3), -23.88, -23.72, DECK + 1.0, DECK + 1.95, -3.7, -3.0); for (let i = 0; i < 6; i++) slab(paint(true), -23.72, -23.69, DECK + 1.15 + i * 0.12, DECK + 1.21 + i * 0.12, -3.5, -3.2, { hex: 0x16181a, cast: false }); bar(inside("steel", 0x9aa3a6, 0.3), [-23.8, DECK + 1.95, -3.35], [-23.8, 7.4, -3.35], 0.03, { cast: false });
     D.panel = { kind: "panel", x: -23.78, y: DECK + 1.48, z: -3.35, rad: 0.44, ok: true }; D.props.push(D.panel);
@@ -808,11 +813,14 @@
     if (!lampsDirty && !amber) return; lampsDirty = Math.abs(glowNow - want) > 0.004;
     const br = amber ? 0.62 + 0.38 * Math.sin(CBZ.now * 0.0052) : 1;
     for (const m of insideMats) m.emissiveIntensity = m.userData.ggGlow * (0.12 + 0.88 * glowNow * br);
+    const pc = D.pool.geometry.attributes.color;
     for (const L of D.lamps) {
-      D.lens.setMatrixAt(L.i, _m4.compose(_p3.set(L.x, L.y, L.z), _q0, _s3.set(1, 1, 1))); D.lens.setColorAt(L.i, amber ? _c.setRGB(0.09 + 0.91 * L.k * br, 0.07 + 0.48 * L.k * br, 0.05 + 0.06 * L.k * br) : _c.setRGB(0.09 + 0.91 * L.k, 0.09 + 0.85 * L.k, 0.1 + 0.68 * L.k));
-      D.pool.setMatrixAt(L.i, _m4.compose(_p3.set(L.x, L.fl + 0.02, L.z), _q0, _s3.set(L.k ? L.r * 2 : 0.001, 1, L.k ? L.r * 2 : 0.001)));
+      D.lens.setMatrixAt(L.i, _m4.compose(_p3.set(L.x, L.y, L.z), _q0, _s3.set(1, 1, 1)));
+      const k = L.k * br, G = amber ? 0.52 : 1, B = amber ? 0.12 : 1;
+      D.lens.setColorAt(L.i, _c.setRGB(0.09 + 0.91 * k, 0.08 + 0.86 * k * G, 0.07 + 0.71 * k * B));
+      for (let v = 0; v < 4; v++) pc.setXYZ(L.i * 4 + v, k, k * G, k * B);
     }
-    D.lens.instanceMatrix.needsUpdate = D.pool.instanceMatrix.needsUpdate = true; D.lens.instanceColor.needsUpdate = true;
+    pc.needsUpdate = D.lens.instanceMatrix.needsUpdate = true; D.lens.instanceColor.needsUpdate = true;
   }
 
   // =============================================================================
@@ -876,7 +884,7 @@
   function panelOut() {
     if (!D.panel.ok) return; D.panel.ok = false;
     for (const L of D.lamps) L.flick = 0.25 + Math.random() * 0.75;                 // they stagger out
-    D.power = false; sound("crack", D.panel.x, D.panel.y, D.panel.z, { volume: 1 }); sound("switch", D.panel.x, D.panel.y, D.panel.z, { volume: 1 });
+    D.power = false; sound("tase", D.panel.x, D.panel.y, D.panel.z, { volume: 1, pitch: 0.7 }); sound("switch", D.panel.x, D.panel.y, D.panel.z, { volume: 1 });
     if (CBZ.volfx && CBZ.volfx.sparks) try { CBZ.volfx.sparks(O.x + D.panel.x + 0.15, D.panel.y, O.z + D.panel.z, 22, { floorY: DECK }); } catch (e) { /* only sparks */ }
   }
   /* A ROUND THROUGH THE PLACE. o + d*t for t < limit (world). Every prop it
@@ -930,7 +938,7 @@
     root.visible = D.shown;
     if (on) { CBZ.scene.add(root); if (CBZ.colliderAddMany) CBZ.colliderAddMany(cols); else for (const c of cols) CBZ.colliders.push(c); for (const m of los) CBZ.losBlockers.push(m); }
     else {
-      craneReset(); for (const d of D.doors.concat(D.rolls)) { d.shut = true; doorSet(d, false); } for (const p of drums) propSolid(p, false); glassOut();
+      craneReset(); for (const d of D.doors.concat(D.rolls)) doorSet(d, false); for (const p of drums) propSolid(p, false); glassOut();
       if (root.parent) root.parent.remove(root); if (CBZ.colliderRemoveMany) CBZ.colliderRemoveMany(cols);
       const S = new Set(los); let w = 0; const B = CBZ.losBlockers; for (let i = 0; i < B.length; i++) if (!S.has(B[i])) B[w++] = B[i]; B.length = w;
     }
@@ -941,8 +949,8 @@
     if (!D.shown) return;
     D.power = true; D.panel.ok = true; for (const L of D.lamps) { L.lit = true; L.flick = 0; } lampsDirty = true;
     for (const p of drums.concat(bottles)) { p.gone = false; p.fuse = 0; p.by = null; placeProp(p); propSolid(p, true); }
-    for (const d of D.doors) { d.ang = d.vel = d.hold = 0; d.leaf.rotation.y = 0; if (d.shut) { d.shut = false; } doorSet(d, true); }
-    for (const d of D.rolls) { d.k = 0; d.hold = 0; d.cur.scale.y = 1; d.foot.position.y = -d.h + 0.04; if (d.shut) d.shut = false; doorSet(d, true); }
+    for (const d of D.doors) { d.ang = d.vel = d.hold = 0; d.leaf.rotation.y = 0; doorSet(d, true); }
+    for (const d of D.rolls) { d.k = 0; d.hold = 0; d.cur.scale.y = 1; d.foot.position.y = -d.h + 0.04; doorSet(d, true); }
     glassIn(); craneReset();
   };
   CBZ.onUpdate(23.15, function (dt) {
