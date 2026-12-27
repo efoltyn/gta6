@@ -1063,7 +1063,12 @@
 
   // ================================================================ spawning
   const act = { e: [], s: [], cum: new Float64Array(0), n: 0, total: 0 };
-  let liveRows = 0, target = 0, spawnedOnce = false;
+  let liveRows = 0, target = 0, spawnedOnce = false, ease = 1, _pic = 1 / 40;
+  function easeTick(dt) {
+    if (!CBZ.isMobileDevice || !(dt > 0) || dt > 0.25) return;
+    _pic += (dt - _pic) * Math.min(1, dt * 0.5);
+    if (_pic > 1 / 26) ease = Math.max(0.6, ease - dt * 0.04); else if (_pic < 1 / 29) ease = Math.min(1, ease + dt * 0.02);
+  }
   function refreshActive() {
     act.e.length = 0; act.s.length = 0;
     let tot = 0;
@@ -1103,7 +1108,9 @@
     let on = 0;
     for (const site of SITES) if (site && site.on) for (const s of site.on) if (eyeD(s.x, s.z) < R) on += s.now.n;
     // the machine carries so many whole people: where a crowd stands (city/mob.js) the street is down to a quarter at most
-    const all = Math.min(BUD.rows * places, BUD.most), crowd = CBZ.mob ? CBZ.mob.bodies() : 0;
+    // (..and how many it carries it says itself: below twenty-six pictures a second the street empties, a few at a time and
+    // out of sight, to six in ten; above twenty-nine it fills up again)
+    const all = Math.min(BUD.rows * places, BUD.most) * ease, crowd = CBZ.mob ? CBZ.mob.bodies() : 0;
     target = Math.round(Math.min(Math.max(all * 0.25, all - crowd), tot + on) * alive);
   }
   const _seen = new Set();
@@ -2453,6 +2460,11 @@
     ped.nid = 0;                                   // (somebody else, on the other players' machines too: net/networld.js)
     ent.row = r; ent.g = g; ent.gs = g >= 0 ? gSer[g] : 0;
     mRig[r] = POOL.indexOf(ent);
+    /* AS HE IS. Nobody has seen this passer-by yet, and the free body is dressed already, for this town and this time of day:
+       so the passer-by is him. (Driving, a body was undressed and made up again for every person who came into the street,
+       several a second, behind the houses.) One of the town, whom you may know, is always dressed as himself: he gets the
+       body he had the last time, if nobody has it (freeEntry), and that one is dressed too. */
+    const O = ent.on, asIs = !!O && O.who === (mRes[r] || null) && ped.char && O.n === ped.char._dressN && (O.who ? O.look === S.look[r] : O.site === gSite[g] && Math.abs(O.h - HOUR) < 2) && !(ped.hp < ped.maxHp);
     ped._parked = false; ped.dead = false; ped.deadT = 0; ped.ko = 0; ped.culled = false; ped.collected = false; ped.needsPickup = false;
     if (ped.maxHp) ped.hp = ped.maxHp;
     if (CBZ.vitals && CBZ.vitals.reset) { try { CBZ.vitals.reset(ped); } catch (e) {} }
@@ -2472,7 +2484,7 @@
     if (CBZ.moves && CBZ.moves.motor) {
       try { const mv = CBZ.moves.motor(ped); CBZ.moves.reset(mv, ped.pos); mv.vx = S.vx[r]; mv.vz = S.vz[r]; mv.speed = sp; mv.gs = sp; mv.yaw = S.yaw[r]; } catch (e) {}
     }
-    paintRig(ped, S.look[r]);
+    if (asIs) S.look[r] = O.look; else { paintRig(ped, S.look[r]); ent.on = ped.char ? { who: mRes[r] || null, look: S.look[r], n: ped.char._dressN, site: gSite[g], h: HOUR } : null; }
     // (who he is, for every file that asks it of where he was born: the pool is all born on one spot)
     ped._roleSeedX = r + seedOf(r) * 100; ped._roleSeedZ = (S.look[r] | 0) * 1.7;
     if (ped.char) { ped._way = ped.char.standWay = waitOf(r); ped.char.standSide = -1; if (CBZ.stands) CBZ.stands.clear(ped.char, sp > 0.25 ? 0 : -1); }
@@ -2636,8 +2648,8 @@
   }
   // the free body nearest to him in height
   function freeEntry(build, r) {
-    const k = S.scale[r] || 1; let best = null, bd = 9;
-    for (const e of POOL) if (e.ped && e.row < 0 && e.build === build) { const d = Math.abs((e.ped._streetK || 1) - k); if (d < bd) { bd = d; best = e; } }
+    const k = S.scale[r] || 1, who = mRes[r] || null; let best = null, bd = 9;
+    for (const e of POOL) if (e.ped && e.row < 0 && e.build === build) { if (who && e.on && e.on.who === who) return e; const d = Math.abs((e.ped._streetK || 1) - k) + (e.on && e.on.who === who ? 0 : 0.02); if (d < bd) { bd = d; best = e; } }
     return best;
   }
   // a detached rig hands back to the street: a solo walker on the nearest pavement
@@ -2806,9 +2818,11 @@
     for (let r = 0; r < mRes.length; r++) if (mRes[r]) notHim(r);
     liveRows = 0;
   }
+  const _off = [], gFar = [], byFar = function (a, b) { return gFar[b] - gFar[a]; };
   function frame(dt) {
     /* ON THE CROWD'S BEAT (crowdgpu.js): about ten times a second, the frame the store cuts them, on the time
        that has passed. The card walks and turns them in between, every frame. */
+    easeTick(dt);
     const CG = CBZ.crowdGPU;
     if (CG && CG.time) { if (!CG.beat()) return; dt = Math.min(0.5, Math.max(0, CG.time() - lastT)); lastT = CG.time(); }
     else dt = Math.min(0.1, Math.max(0, dt || 0));
@@ -2842,7 +2856,7 @@
     if (!didMaint && popT > popGap && !(spawnedOnce && didSite)) {
       popT = 0; didMaint = true;
       refreshActive();
-      let n = 0, far = -1, farD = 0, st = 0;
+      let n = 0, st = 0; _off.length = 0;
       for (let g = 0; g < gHi; g++) {
         if (!gUsed[g]) continue;
         const d = eyeD(gX[g], gZ[g]);
@@ -2853,13 +2867,17 @@
         n += gN[g]; if (gMode[g] === MODE.STAND) st += gN[g];
         // (the hour has come for one of them: not at the next corner he happens to be going to)
         if (gMode[g] === MODE.WALK && !SHELTER && ((g + (CLOCK * 2 | 0)) & 3) === 0 && !toOwn(g)) goHome(g);
-        if (d > farD && d > 45) { farD = d; far = g; }
+        if (d > 45) { _off.push(g); gFar[g] = d; }
       }
       // (whoever took fright and goes his own way is still one of them)
       for (const e of POOL) if (e && e.ped && e.row >= 0 && mG[e.row] < 0) n++;
       liveRows = n; standShare = n ? st / n : 0.2;
-      // too many for the hour or the place: the farthest unseen group goes home
-      if (liveRows > target * 1.12 + 4 && far >= 0 && hidden(gX[far], gZ[far])) { liveRows -= gN[far]; removeGroup(far); }
+      // too many for the hour, the place or the machine: the farthest groups nobody sees go home, three at a time (it was the
+      // farthest of all or nobody, and he was as a rule in plain view down the street)
+      if (liveRows > target * 1.12 + 4) {
+        _off.sort(byFar);
+        for (let k = 0, gone = 0; k < _off.length && k < 16 && gone < 3 && liveRows > target; k++) { const g = _off[k]; if (hidden(gX[g], gZ[g])) { liveRows -= gN[g]; removeGroup(g); gone++; } }
+      }
       // the first fill (behind the loading card) may place anyone anywhere;
       // a thin street after that refills fast, but still only out of sight
       liveRows += fillOn(!spawnedOnce);
@@ -3011,7 +3029,7 @@
     let edges = 0, cross = 0;
     for (const s of SITES) if (s) { edges += s.nE; cross += s.crossings; }
     return {
-      device: DEVICE, budget: Object.assign({}, BUD), hour: +HOUR.toFixed(2), target: target, rows: rows, groups: gCount,
+      device: DEVICE, budget: Object.assign({}, BUD), hour: +HOUR.toFixed(2), target: target, ease: +ease.toFixed(2), rows: rows, groups: gCount,
       grouped: rows ? +(grouped / rows).toFixed(3) : 0, solo: rows ? +(solo / rows).toFixed(3) : 0, kinds: kinds,
       standing: standing, waiting: waiting, crossing: crossing, fleeing: fleeing, kids: kids, rigs: rigs,
       pool: POOL.filter(function (e) { return e.ped; }).length, sites: SITES.filter(Boolean).length, edges: edges, crossings: cross,

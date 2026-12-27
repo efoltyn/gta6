@@ -9572,8 +9572,14 @@
   // hundreds of off-screen peds 150-800 m away)
   const _nearList = [];
   const _pedRemotes = [];
-  /* THE OTHERS' EYES. How seldom may he be stepped, for whoever else plays with us: every second picture within
-     forty-five metres of one of them, every fourth as far as they see him at all, 0 where none of them does. Whom
+  /* HOW LONG BETWEEN TWO OF HIS STEPS IS A TIME, NOT A NUMBER OF PICTURES. Counted in pictures, sixty of them a second had
+     somebody a street away think, look and be pushed out of walls thirty times a second (his body and his legs move in
+     every picture all the same: between, legsOn). `least`: never oftener than that, however slow the pictures come. */
+  let _picS = 1 / 30;
+  const TURNS = [1, 2, 3, 4, 4, 6, 6, 8, 8, 8, 10, 10, 12];
+  function turns(sec, least) { const n = Math.round(sec / _picS); return Math.max(least, TURNS[n > 12 ? 12 : n]); }
+  /* THE OTHERS' EYES. How seldom may he be stepped, for whoever else plays with us: every tenth of a second within
+     forty-five metres of one of them, every sixth of one as far as they see him at all, 0 where none of them does. Whom
      we do not see ourselves used to be stepped as if nobody did: once in nineteen pictures, across the street from a friend. */
   function othersSee(p) {
     let d2 = Infinity;
@@ -9581,7 +9587,7 @@
       const q = _pedRemotes[i], a = q && (q.pos || (q.group && q.group.position)); if (!a) continue;
       const x = p.pos.x - a.x, z = p.pos.z - a.z, e = x * x + z * z; if (e < d2) d2 = e;
     }
-    return d2 < 45 * 45 ? 2 : d2 < 120 * 120 ? 4 : 0;
+    return d2 < 45 * 45 ? turns(0.1, 2) : d2 < 120 * 120 ? turns(0.17, 4) : 0;
   }
   let _nearFrame = -1;
   CBZ.cityPedsNear = function () {
@@ -9736,7 +9742,7 @@
     // desktop so no ped near the player can ever sleep through an off-screen reveal.
     const leanOn = !!CBZ.CONFIG.PED_BRAIN_STAGGER && CBZ.CONFIG.PHONE_PED_LEAN !== false;
     const leanClk0 = _leanClock;
-    _leanClock += dtFrame; _dtPic = dtFrame; _ownWalks = 0;
+    _leanClock += dtFrame; _dtPic = dtFrame; _ownWalks = 0; if (dtFrame > 0) _picS += (Math.min(0.1, dtFrame) - _picS) * 0.04;
     if (leanOn) {
       if (_leanTill.length < peds.length) { const t = new Int32Array(peds.length + 128); t.set(_leanTill); _leanTill = t; }
       while (_leanWho.length < peds.length) _leanWho.push(null);
@@ -10029,7 +10035,8 @@
       // nothing that involves the player (a gang raid across town, a scripted
       // detail on its rounds, an alarm he heard): he thinks and walks one frame
       // in two (four past 160 m) on the time he banked.
-      const farHot = !quiet && d2 > Math.max(farHotD2, hideD2) && p.group.visible === false && !p.reportState &&
+      // (on a phone also nearer, whoever has been out of sight for a while: behind the houses, or past the edge of the picture)
+      const farHot = !quiet && (d2 > Math.max(farHotD2, hideD2) && p.group.visible === false || MOBILE_STAGGER && p._outN > 8 && d2 > 60 * 60 && !p.controlled) && !p.reportState &&
         !isPlayerish(p.rage) && !isPlayerish(p.mem) && !isPlayerish(p.npcTarget);
       const _plS = CBZ.player;
       const _alarmNearD2 = (_plS && _plS.driving) ? 20 * 20 : 26 * 26;
@@ -10044,8 +10051,8 @@
       // (`_quietT`: a house full of people who fight and search in rooms he is not in, city/president_storm.js: one
       // picture in three, on the time banked. The stamp runs out by itself.)
       const muted = p._quietT > (CBZ.now || 0) && !isPlayerish(p.rage);
-      // (the street's own, on a phone: past twenty-six metres every second or third picture, behind your back every fourth)
-      const strFar = MOBILE_STAGGER && p._street && d2 > 26 * 26 && (quiet || farHot);
+      // (the street's own, on a phone: past twenty-six metres every tenth of a second or so, out of sight every quarter)
+      const strFar = MOBILE_STAGGER && (d2 > 26 * 26 || p._outN > 8 && d2 > 12 * 12) && (quiet || farHot) && (p._street || !p.armed && !p.companion && !p.recruited && !p._phys && !p.npcTarget && !p._traversal && p.state !== "fight" && p.state !== "flee");
       // (one of a crowd round you: whoever is not at somebody's throat takes his turn from four metres off, every
       // second picture, every third past eight, every fourth behind your back. There are a hundred of them.)
       const mobIn = MOBILE_STAGGER && p._mob && !p._stormer && p.kind !== "cop" && !p.rage && !p.controlled && !p.reportState && !(p.ko > 0) && !p._ragActive && p.state !== "flee" && d2 > 4 * 4;
@@ -10054,7 +10061,7 @@
       const back = (strFar || mobIn) && (p.pos.x - camx) * _cfx + (p.pos.z - camz) * _cfz < 0;
       if (CBZ.CONFIG.PED_BRAIN_STAGGER && !inGlass && ((strFar || mobIn || d2 > stagMinD2 && (quiet || farHot)) || phoneAlarmStag || muted) && mayStride(p)) {
         const farD2 = (CBZ.deviceClass === "phone" && _plS && _plS.driving) ? 80 * 80 : FAR_STAGGER_D2;
-        let every = muted ? 3 : mobIn && d2 < 55 * 55 ? (mobStill ? (back || d2 > 20 * 20 ? 8 : d2 > 8 * 8 ? 5 : 2) : back || d2 > 20 * 20 ? 5 : d2 > 8 * 8 ? 4 : 2) : phoneAlarmStag ? (d2 > 55 * 55 ? 6 : 3) : (farHot ? (d2 > farD2 ? 4 : 2) : (d2 > leanMinD2 ? (p.group.visible !== false ? 5 : 8) : back ? 4 : strFar && d2 < 55 * 55 ? 2 : 3)); if (seen) every = Math.min(every, seen);
+        let every = muted ? 3 : mobIn && d2 < 55 * 55 ? (mobStill ? (back || d2 > 20 * 20 ? turns(0.2, 8) : d2 > 8 * 8 ? turns(0.13, 5) : 2) : back || d2 > 20 * 20 ? turns(0.16, 5) : d2 > 8 * 8 ? turns(0.1, 4) : 2) : phoneAlarmStag ? (d2 > 55 * 55 ? 6 : 3) : (farHot ? (d2 > farD2 ? 4 : 2) : (d2 > leanMinD2 ? (p.group.visible !== false ? 5 : 8) : strFar && p._outN > 8 ? turns(0.25, 5) : back ? turns(0.2, 4) : strFar && d2 < 55 * 55 ? turns(0.08, 2) : turns(0.13, 3))); if (seen) every = Math.min(every, seen);
         // (whoever is drawn is drawn between his steps: he was set down where he stood for three to six
         // frames and then put a stride further, and at a distance everybody walked in jerks)
         if (p.group.visible !== false) between(p, every);
