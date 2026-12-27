@@ -71,22 +71,34 @@
       }
     }
     // (a pool in the way is filled in: it, or the horses)
-    if (best) { const s = best.q % 2, f = best.q === 0 || best.q === 1 ? -1 : 1, a = PORCH + best.run + 1, X = s ? [best.x + f * a, best.x - f * D] : [best.x - best.L / 2, best.x + best.L / 2], Z = s ? [best.z - best.L / 2, best.z + best.L / 2] : [best.z + f * a, best.z - f * D]; best.pools = G.pools(Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z)); }
+    if (best) { const s = best.q % 2, f = best.q === 0 || best.q === 1 ? -1 : 1, a = PORCH + best.run + .2, X = s ? [best.x + f * a, best.x - f * D] : [best.x - best.L / 2, best.x + best.L / 2], Z = s ? [best.z - best.L / 2, best.z + best.L / 2] : [best.z + f * a, best.z - f * D]; best.pools = G.pools(Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z)); }
     return best;
   }
 
-  // what grew where it stands: those triangles of the garden folded to nothing, given back when it goes
+  // the separate things in a garden's mesh (corners in one place belong together): of every triangle, the box of the thing it is a part of
+  function things(Y, n) {
+    const up = [], at = new Map(), root = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, T = [], ids = [];
+    for (let i = 0; i < n; i++) { Y.at(Y.I ? Y.I.array[i] : i); const k = Math.round(_v.x * 200) + "," + Math.round(_v.y * 200) + "," + Math.round(_v.z * 200); let a = at.get(k); if (a == null) { a = up.length; up.push(a); at.set(k, a); T.push({ x0: _v.x, x1: _v.x, z0: _v.z, z1: _v.z, y1: _v.y }); } ids.push(a); if (i % 3) up[root(a)] = root(ids[i - 1]); }
+    T.forEach((t, a) => { const r = T[root(a)]; r.x0 = Math.min(r.x0, t.x0); r.x1 = Math.max(r.x1, t.x1); r.z0 = Math.min(r.z0, t.z0); r.z1 = Math.max(r.z1, t.z1); r.y1 = Math.max(r.y1, t.y1); });
+    return (i) => T[root(ids[i])];
+  }
+  // what grew where it stands is folded to nothing, and given back when it goes: a tree or a bed whole, of a wall or a long path what is in the way
   function weed(H) {
     const m = H.lot._yard && H.lot._yard.mesh; if (!m || H.weeded === m) return; H.weeded = m; H.dug = []; H.moved = null;
-    const L = H.at.L / 2 + .3, z0 = -PORCH - H.at.run - .4, F = H.F, y = H.at.y + .012, wet = (H.at.pools || []).map((p) => { p.mesh.getWorldPosition(_v); return [_v.x, _v.z, p.a + .55, p.b + .55, p]; }), inside = (x, z) => { if (wet.some((q) => Math.abs(x - q[0]) < q[2] && Math.abs(z - q[1]) < q[3])) return true; const dx = x - F.ox, dz = z - F.oz, a = dx * F.c - dz * F.s, b = dx * F.s + dz * F.c; return a > -L && a < L && b > z0 && b < D + .2; };
+    const L = H.at.L / 2 + .3, F = H.F, y = H.at.y + .012, a = F.w(-L, -PORCH - H.at.run - .4), b = F.w(L, D + .2), R = [[Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[1], b[1])]];
+    for (const p of H.at.pools || []) { p.mesh.visible = false; p.mesh.getWorldPosition(_v); R.push([_v.x - p.a - .55, _v.x + p.a + .55, _v.z - p.b - .55, _v.z + p.b + .55]); }
+    const inside = (x, z) => R.some((r) => x > r[0] && x < r[1] && z > r[2] && z < r[3]), of = (t) => { const w = Math.max(.02, t.x1 - t.x0), d = Math.max(.02, t.z1 - t.z0); return Math.max(...R.map((r) => Math.max(0, Math.min(t.x1, r[1]) - Math.max(t.x0, r[0])) * Math.max(0, Math.min(t.z1, r[3]) - Math.max(t.z0, r[2])))) / w / d; };
     const Y = garden(H.lot, true); if (Y) {
-      const { P, I } = Y, n = I ? I.count : P.count, p = [0, 0, 0], q = P.itemSize;
-      for (let i = 0; i + 2 < n; i += 3) { let hi = -1e9, x = 0, z = 0; for (let j = 0; j < 3; j++) { Y.at(p[j] = I ? I.array[i + j] : i + j); hi = Math.max(hi, _v.y); x += _v.x / 3; z += _v.z / 3; } if (hi < y || !inside(x, z)) continue;
-        if (I) { H.dug.push([i, I.array.slice(i, i + 3)]); I.array[i + 1] = I.array[i + 2] = I.array[i]; } else { H.dug.push([i * q, P.array.slice(i * q, (i + 3) * q)]); for (let j = q; j < 3 * q; j++) P.array[i * q + j] = P.array[i * q + j % q]; } }
+      const { P, I } = Y, n = I ? I.count : P.count, q = P.itemSize, T = things(Y, n), trees = [];
+      for (let i = 0; i < n; i += 3) { const t = T(i); if (t.gone == null) { const f = of(t); t.gone = f > .4 || f > .02 && t.y1 > y + .35 && Math.max(t.x1 - t.x0, t.z1 - t.z0) < 3.6; if (t.gone && t.y1 > y + 1.6) trees.push(t); } }
+      for (let i = 0; i < n; i += 3) {
+        const t = T(i), X = (t.x0 + t.x1) / 2, Z = (t.z0 + t.z1) / 2; let go = t.gone || trees.some((k) => X > k.x0 && X < k.x1 && Z > k.z0 && Z < k.z1 && t.x1 - t.x0 < 1);        // (its trunk goes with a tree)
+        if (!go) { let hi = -1e9, x = 0, z = 0; for (let j = 0; j < 3; j++) { Y.at(I ? I.array[i + j] : i + j); hi = Math.max(hi, _v.y); x += _v.x / 3; z += _v.z / 3; } go = hi >= y && inside(x, z); } if (!go) continue;
+        if (I) { H.dug.push([i, I.array.slice(i, i + 3)]); I.array[i + 1] = I.array[i + 2] = I.array[i]; } else { H.dug.push([i * q, P.array.slice(i * q, (i + 3) * q)]); for (let j = q; j < 3 * q; j++) P.array[i * q + j] = P.array[i * q + j % q]; }
+      }
       if (H.dug.length) (I || P).needsUpdate = true;
     }
-    for (const q of wet) q[4].mesh.visible = false;
-    const C = CBZ.colliders || []; H.moved = C.filter((c) => SOFT[c.dressing] && inside((c.minX + c.maxX) / 2, (c.minZ + c.maxZ) / 2)); if (H.moved.length) { const s = new Set(H.moved); for (let i = C.length - 1; i >= 0; i--) if (s.has(C[i])) C.splice(i, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+    const C = CBZ.colliders || []; H.moved = C.filter((c) => SOFT[c.dressing] && of({ x0: c.minX, x1: c.maxX, z0: c.minZ, z1: c.maxZ }) > .1); if (H.moved.length) { const s = new Set(H.moved); for (let i = C.length - 1; i >= 0; i--) if (s.has(C[i])) C.splice(i, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
   }
   function regrow(H) {
     for (const p of H.at.pools || []) p.mesh.visible = true;

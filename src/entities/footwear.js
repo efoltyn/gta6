@@ -345,6 +345,10 @@
   bootOf("boot_star", { shaft: 0x1f3357, rows: [0xf0ece0, 0xa32a2a, 0xf0ece0], inlay: "star", ink: 0xf0ece0, bug: 0xf0ece0 });
   bootOf("boot_croc", { shaft: 0x3a2214, rows: [0xb9893c, 0x6d4a2a, 0xb9893c], croc: 1 });
   bootOf("boot_silver", { shaft: 0x100e0d, rows: [0x9aa0a8, 0x9aa0a8, 0x9aa0a8], inlay: "rose", ink: 0xb6bac1, croc: 1, toe: 0xb6bac1, metal: 1, heel: 0xb6bac1 });
+  /* Under chaps that close behind, a tall boot is its foot and no more: the shaft is stiff and turns with
+     the ankle, and in a stirrup it came out through the leather behind his calf. */
+  for (const k of Object.keys(STYLES)) if (STYLES[k].shaft && STYLES[k].shaft[0] > 1.6 && !STYLES[k].crumple) STYLES[k + "_under"] = Object.assign({}, STYLES[k], { shaft: [1.12, 0.45, 0.33], scallop: 0, tabs: false, hem: 0.90 }, STYLES[k].art ? { art: Object.assign({}, STYLES[k].art, { rows: [], inlay: undefined }) } : null);
+  const under = (style, rec) => (rec && rec.chaps && CBZ.chaps && CBZ.chaps.closed(rec.chaps) && STYLES[style + "_under"] ? style + "_under" : style);
   for (const k in STYLES) STYLES[k].id = k;
   /* A FOOT OF EACH KIND: who has one boot, and who found the other in a bin.
      [right, left], each a style and the colour it has instead of the outfit's
@@ -793,7 +797,7 @@
   function restyle(rig, rec, colors) {
     if (!rig || !rig.parts || !rig._fw) return false;
     const c = colors || (rec && rec.colors) || {};
-    const style = styleFor(c, rec, rig);
+    const style = under(styleFor(c, rec, rig), rec);
     if (style === rig._fw.style) return false;
     rig._fw.style = style;
     for (const leg of [rig.parts.ll, rig.parts.rl]) {
@@ -829,6 +833,6 @@
     version: 1,
     STYLES, ANKLE_Y, ANKLE_Z,
     geometry, fit, dress, restyle, eachFoot, ODD, styleFor, lod: setLod,
-    styles: function () { return Object.keys(STYLES); },
+    styles: function () { return Object.keys(STYLES).filter((k) => !/_under$/.test(k)); },
   };
 })();

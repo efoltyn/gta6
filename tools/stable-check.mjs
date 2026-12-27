@@ -44,7 +44,7 @@ const A = HT.open({ id: "county", name: "County", kind: "adopt", deals: [{ breed
 const seen = new Set(), asks = []; for (let i = 0; i < 40; i++) { for (const e of HT.stock(D)) { seen.add(e.rec.name); asks.push(e.ask); } day++; } asks.sort((x, y) => x - y);
 ok(seen.size > 25 && asks[0] <= 500 && asks[asks.length - 1] > 100000, `forty days at the yard: ${seen.size} horses, $${asks[0]} .. $${asks[asks.length - 1]}`);
 const first = JSON.stringify(HT.stock(D).map((e) => [e.key, e.ask])); ok(first === JSON.stringify(HT.stock(D).map((e) => [e.key, e.ask])), "the same horses twice in a day");
-const e0 = HT.stock(D).sort((x, y) => x.ask - y.ask)[0]; game.cash = e0.ask; game.cityBank = 0; const p = HT.buy(D, e0.key, "Biscuit");
+day = 0; const e0 = HT.stock(D).sort((x, y) => x.ask - y.ask)[0]; game.cash = e0.ask; game.cityBank = 0; const p = HT.buy(D, e0.key, "Biscuit");
 ok(p && game.cash === 0 && p.name === "Biscuit" && !HT.stock(D).some((e) => e.key === e0.key), "bought Biscuit for $" + e0.ask + ", the pen is empty"); ok(!HT.buy(D, HT.stock(D)[0].key, "x"), "no money, no horse");
 const sold = HT.offer(p, D); ok(sold > 0 && HT.sell(D, p.id) === sold && game.cash === sold, "sold back for $" + sold);
 game.cash = 200; const w0 = HT.stock(A)[0], fee0 = w0.ask, c0 = game.cash, ad = HT.buy(A, w0.key); ok(ad && [125, 75, 25].includes(fee0) && game.cash === c0 - fee0 && ad.wild > .7 && !/^No/.test(ad.name) && ad.how === "adopted", `adopted ${ad && ad.name} for $${fee0}, half wild`);
