@@ -423,6 +423,10 @@
       b.both = 1; b.arms = 0.97; b.twist = at ? -this.m * TURN : null; b.lean = in_ ? 0.3 : at ? this.tuck.lean - 0.04 : 0.2; b.leanMax = in_ ? 1.1 : this.tuck.lean + 0.08;
     }
 
+    // (standing at a shelf, he goes down to the bag to open it, and up again)
+    else if (!this.kneel && (this.ph === "throw" && u > 0.2 || this.ph === "unzip" && u < 0.94)) { b.kneel = b.both = 1; b.lean = 0.3; b.arms = 0.97; }
+    else if (!this.kneel) { b.both = 0; b.arms = 0.86; }
+
     if (this.ph === "come") {                              // to his place; the rolled-up bag comes out from behind his belt
       look.set(S.x, S.y, S.z);
       J.L.off();
@@ -565,16 +569,24 @@
   };
   // his open bag from the last shelf comes along the floor by its end strap
   Mover.prototype.dragBag = function (J, dt) {
-    const b = this.bag, dx = this.bx - b.x, dz = this.bz - b.z, d = Math.hypot(dx, dz);
+    const b = this.bag, P = J.B.pos, dx = this.bx - b.x, dz = this.bz - b.z, d = Math.hypot(dx, dz);
     this.bagThere = d < 0.03;
+    J.at.x = this.sx; J.at.z = this.sz;
     if (this.bagThere) return;
+    // the loop at the end of it: first he goes there and takes it, then it comes along
+    const rs = Math.sin(b.rot || 0), rc = Math.cos(b.rot || 0), hx = b.x - rs * 0.36, hz = b.z - rc * 0.36;
+    J.L.to(hx, b.y + 0.2, hz, this.lx, 0.6, this.lz, 0, -1, 0, "grip");
+    J.body.drop = this.kneel ? 0.2 : 0.34; J.body.leanMax = 1.35; J.body.arms = 0.97; J.body.look = b.mesh ? b.mesh.position : null;
+    if (J.near && !this.has) {
+      const ex = P.x - hx, ez = P.z - hz, e = Math.hypot(ex, ez) || 1;
+      this.late2 = (this.late2 || 0) + dt;
+      if (J.L.miss < 0.08 && J.L.w > 0.9 || this.late2 > 1.8) this.has = 1;
+      else { J.at.x = hx + ex / e * Math.min(e, 0.42); J.at.z = hz + ez / e * Math.min(e, 0.42); return; }
+    }
     const v = Math.min(1.6 * dt, d);
     b.x += dx / d * v; b.z += dz / d * v; b.y = this.floor;
     b.rot = (b.rot || 0) + Math.atan2(Math.sin(this.byaw - b.rot), Math.cos(this.byaw - b.rot)) * Math.min(1, dt * 6);
     if (b.mesh) { b.mesh.position.set(b.x, b.y, b.z); b.mesh.rotation.y = b.rot; }
-    const rs = Math.sin(b.rot), rc = Math.cos(b.rot);
-    J.L.to(b.x - rs * 0.36, b.y + 0.2, b.z - rc * 0.36, this.lx, 0.6, this.lz, 0, -1, 0, "grip");
-    J.body.drop = 0.16;
   };
   Mover.prototype.end = function (J, cut) {
     const i = movers.indexOf(this); if (i >= 0) movers.splice(i, 1);

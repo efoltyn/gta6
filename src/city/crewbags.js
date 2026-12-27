@@ -40,6 +40,7 @@
     if (!q || q === p || q.dead) return false;
     return !!(q === CBZ.player ? bag.open && hyp(bag.x, bag.z, q.pos.x, q.pos.z) < 2.6 : q._cbzBag && q._cbzBag.fill === bag);
   }
+  const noRoom = function (b) { return (b._noRoomT || 0) > (CBZ.now || 0); };       // (nothing would take it a moment ago)
   const lies = function (b) { return !(b.dead || b.carried || b.air || b._cbzBy || b.car || b.goods); };
 
   // he could not get at it: not again for a while, and not for ever
@@ -82,7 +83,7 @@
     let best = null, bd = RANGE;
     for (let i = 0; i < L.length; i++) {
       const b = L[i];
-      if (b.style === "loose" || !lies(b) || !(b.amount > 0) || skipped(job, b) || claimed(b, p) || filledBy(b, p)) continue;
+      if (b.style === "loose" || !lies(b) || !(b.amount > 0) || noRoom(b) || skipped(job, b) || claimed(b, p) || filledBy(b, p)) continue;
       const d = Math.min(hyp(b.x, b.z, p.pos.x, p.pos.z), hyp(b.x, b.z, P.x, P.z) + 6);
       if (d < bd) { bd = d; best = b; }
     }
@@ -112,7 +113,7 @@
     const v = room(lot);
     if (v) for (const t of v.trays) if (v.stock.cash[t.id] > 0 && !t.dry) n++;
     heaps(p, job, function () { n++; });
-    for (const b of B().list()) if (b.style !== "loose" && lies(b) && b.amount > 0 && !filledBy(b, p) && hyp(b.x, b.z, p.pos.x, p.pos.z) < 20) n++;
+    for (const b of B().list()) if (b.style !== "loose" && lies(b) && b.amount > 0 && !noRoom(b) && !filledBy(b, p) && hyp(b.x, b.z, p.pos.x, p.pos.z) < 20) n++;
     return n;
   };
 
@@ -219,7 +220,9 @@
   function withHim(p, job, veh) {
     job.job = "riding";
     if (CBZ.followerOrder && CBZ.followerOrder(p, "board", { veh: veh })) return true;
-    return !!down(p, p._cbzHeldBag) && false;
+    p._cbzHeldBag._noRoomT = (CBZ.now || 0) + 30000;
+    down(p, p._cbzHeldBag);
+    return false;
   }
   // a van's hold, from the foot of its ramp: he slings it in
   function into(p, job, bag, hold, dt) {

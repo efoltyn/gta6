@@ -52,10 +52,12 @@ for (const [tier, amount, seen, shots] of [["branch", 640000, true, [null, 5.2, 
   for (const p of men) { p.v = W.v; p._cbzBag = { job: "seek", to: W.car, lot: W.lot }; }
   const sum = () => W.S.left + bags.list().reduce((n, b) => n + b.amount, 0) + C.moneyWork.held() + g.cash, what = tier + (seen ? "" : " unseen") + (shot ? " shot at " + shot : "");
   let t = 0, hit = null;
-  for (; t < 400 && (men.some(p => !p.dead && (p._cbzBag || p._cbzTaking)) || C.verbs.works.length); t += 0.05) {
+  for (; t < 400 && (men.some(p => !p.dead && (p._cbzBag || p._cbzTaking)) || C.verbs.works.length || hit && bags.list().some(b => b.air)); t += 0.05) {
     if (shot && !hit && t >= shot) { hit = men.find(p => p._cbzHeldBag || p._cbzTaking || C.verbs.workOf(p)) || men[0]; hit.dead = true; hit.hp = 0; }
     if (DBG) for (const p of men) { const J = C.verbs.workOf(p), k = [J && J.key, p._cbzBag && p._cbzBag.goal && p._cbzBag.goal.kind, p._cbzHeldBag && "bag"].join("/"); if (k !== p.k) { p.k = k; G.print(t.toFixed(2), men.indexOf(p), k, (p.pos.x - X).toFixed(2), p.pos.z.toFixed(2)); } }
     step(0.05);
+    // (one more lying there because its man fell: whoever is left is told again, as city/stickup.js does)
+    if (hit && bags.berth({ mesh: null }, W.car, "trunk") !== "full") for (const p of men) if (!p.dead && !p._cbzBag && !p._cbzTaking && C.crewBags.left(W.lot, p) > 0) p._cbzBag = { job: "seek", to: W.car, lot: W.lot };
     assert.equal(sum(), amount, what + ": a dollar went missing at " + t.toFixed(2) + " s");
     if (hit && t > shot + 0.3) assert.ok(!hit._cbzHeldBag && !bags.list().some(b => b._cbzBy === hit), what + ": a dead man holds on to nothing");
   }
