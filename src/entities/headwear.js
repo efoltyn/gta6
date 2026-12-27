@@ -2194,7 +2194,7 @@
     slab(P, NG, false, 0.008, () => [0, 1, 0], { top: "main", bottom: "main", edge: "metal" });
     yield;
     // the cheek guards: wide at the hinge, scooped for the eye and the mouth, to the point of the jaw
-    const cut = lod ? [[0.375, 1.02, 0.29], [0.20, 1.02, 0.28], [0.065, 0.84, 0.22]] : [[0.375, 1.02, 0.29], [0.30, 1.05, 0.29], [0.225, 0.98, 0.34], [0.16, 1.00, 0.29], [0.105, 0.90, 0.31], [0.060, 0.80, 0.20]];
+    const cut = lod ? [[0.445, 1.12, 0.27], [0.20, 1.04, 0.28], [0.065, 0.84, 0.22]] : [[0.445, 1.12, 0.27], [0.375, 1.08, 0.29], [0.30, 1.07, 0.29], [0.225, 0.98, 0.34], [0.16, 1.00, 0.29], [0.105, 0.90, 0.31], [0.060, 0.80, 0.20]];
     for (const s of [-1, 1]) {
       const M = cut.map(([y, c, h]) => { const r = []; for (let i = 0; i < 5; i++) { const a = s * (c + h * (i / 2 - 1)); r.push(Hs.project([Math.sin(a) * 0.34, y, Math.cos(a) * 0.34], 0.016).p); } return r; });
       slab(P, M, false, 0.007, (i, j, p) => [p[0], 0, p[2]], { top: "main", bottom: "trim", edge: "metal" });

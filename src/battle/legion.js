@@ -386,7 +386,9 @@
       const x = v[0] + (S.sk === 3 ? 0 : 0.08 * hit), y = v[1] + 0.03 * push, z = v[2] + 0.15 * push - 0.09 * jolt;
       E0.set(v[4] - 0.12 * jolt + 0.05 * push, v[3], 0); Q0.setFromEuler(E0);
       P0.set(0, 0, -0.03).applyQuaternion(Q0); K.loc(ch, x + P0.x, y + P0.y, z + P0.z, P1);
-      const roof = clamp((y - 1.3) * 2, 0, 1); K.touch(m, true, P1, "grip", 1, lerp(0.75, 1.0, roof), lerp(-0.6, -0.2, roof), lerp(-0.2, 0.3, roof));
+      const roof = clamp((y - 1.3) * 2, 0, 1); // (his elbow keeps behind the boards: out to the side when it is before him, back when he has it at his side)
+      const off = clamp((v[3] - 0.1) * 1.4, 0, 1);
+      K.touch(m, true, P1, "grip", 1, lerp(lerp(0.75, 0.05, off), 1.0, roof), lerp(-0.6, -0.2, roof), lerp(lerp(-0.2, -0.9, off), 0.3, roof));
       palm(ch, true, P1); L.sh.position.set(P1.x - P0.x, P1.y - P0.y, P1.z - P0.z); L.sh.quaternion.copy(Q0);
     }
     // ---- the right hand: a spear, or the sword; out of the scabbard and back into it
