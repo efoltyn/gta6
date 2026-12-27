@@ -425,6 +425,8 @@
     if (turn) for (const t of turn) { mp.push(attr(t[0], 3)); mn.push(attr(t[1], 3)); }
     g.morphTargetsRelative = true; g.morphAttributes.position = mp; g.morphAttributes.normal = mn; return g;
   }
+  // the neck's three: how far each point under the chin goes with a nod, a tilt, a lift; its base stays in the body. on(i): it is the neck's
+  function nods(P, on) { const n = P.length / 3; return [0, 1, 2].map((a) => { const d = new Float32Array(n * 3); for (let i = 0; i < n; i++) if (!on || on(i)) d[i * 3 + a] = Math.max(0, -0.30 - P[i * 3 + 1]); return d; }); }
   /* A NECK TWISTS. Its foot is seated in the collar, behind the axis the head turns on: a neck that turned whole swung out through
      the shirt by three centimetres. From the hairline and the under side of the jaw down to the neckline each point is turned back by
      more of the head's turn: these two, worth cos - 1 and sin of it (character.js neckWeights). (w * w on the first: halfway round, the
@@ -443,10 +445,8 @@
   function head(id, tier, shade, look) {
     const g = GRADE[tier], L = layout(g);
     if (!g) {
-      const m = moves(id), K = m.K, c = (w) => corners(w[0], w[1], L, K.U), rest = c(m.rest), G = geometry(rest[0], rest[1], L.uv.slice(), L.idx.slice(), record(K, L, shade | 0)), n = L.src.length, neck = [];
-      // the neck's three: how far each point under the chin goes with a nod, a tilt, a lift; its base stays in the body
-      for (let a = 0; a < 3; a++) { const d = new Float32Array(n * 3); for (let i = 0; i < n; i++) if (KIND[L.half[L.src[i]]] === 2) d[i * 3 + a] = Math.max(0, -0.30 - rest[0][i * 3 + 1]); neck.push(attr(d, 3)); }
-      moving(G, rest, m.does.map(c), neck, twist(rest[0], rest[1], K.U)); return boxed(G);
+      const m = moves(id), K = m.K, c = (w) => corners(w[0], w[1], L, K.U), rest = c(m.rest), G = geometry(rest[0], rest[1], L.uv.slice(), L.idx.slice(), record(K, L, shade | 0));
+      moving(G, rest, m.does.map(c), nods(rest[0], (i) => KIND[L.half[L.src[i]]] === 2).map((d) => attr(d, 3)), twist(rest[0], rest[1], K.U)); return boxed(G);
     }
     const K = solve(id), P = K.P.slice(), [a0, b0] = look & 1 ? [0, 0] : lidRest(K); for (const [k, w] of [["shut", look & 1 ? 1 : 0], ["half", Math.min(1, a0 * 2)], ["squint", b0], ["jaw", look & 2 ? 0.55 : 0], ["fear", look & 2 ? 0.6 : 0]]) if (w) { const W = wayOf(K, k); for (let j = 0; j < W.idx.length; j++) { const v = W.idx[j]; if (v < N) for (let a = 0; a < 3; a++) P[v * 3 + a] += W.d[j * 3 + a] * w; } }
     const F = whole(P, L, K.off), Nr = normals(F, L.tri, L.nf), [p, q] = corners(F, Nr, L, K.U), R = record(K, L, shade | 0, g === 2), X = [[], [], [], [], []], o = [], U = K.U;
@@ -602,5 +602,5 @@
   // the jaw open by w (1 all the way): what hangs on it, as a matrix in the head's units
   function jawTurn(m, K, w) { const [y0, z0, a0] = D.jaw, a = a0 * w, c = Math.cos(a), s = Math.sin(a), Uy = K.U[1], Uz = K.U[2], dy = y0 / Uy - 0.30, dz = z0 / Uz; m.set(1, 0, 0, 0, 0, c, -s * Uz / Uy, dy - c * dy + s * Uz / Uy * dz, 0, s * Uy / Uz, c, dz - s * Uy / Uz * dy - c * dz, 0, 0, 0, 1); return m; }
 
-  CBZ.faces = { lidRest, DOWN, widest, carry, CARRY, crowdEyes, eyesAt, teethZ, painted, solid, level, record, hooks, head, brows, lashes, hairs, eyeball, ballAt, eyeCanvas, teeth, jawTurn, moves, pins, onPin, lidEdge, EYE_MAP, IRIS, D, N, COUNT, KIND, FORM, HER: HID, idOf, partsOf, midOf, farOf, solve, layout, whole, normals, corners, lidWays, wayOf, change, DO, AT, under, bytes, M0, SHUT, MID, dice, gs, sm, cl, lerp };
+  CBZ.faces = { lidRest, DOWN, widest, carry, CARRY, nods, twist, crowdEyes, eyesAt, teethZ, painted, solid, level, record, hooks, head, brows, lashes, hairs, eyeball, ballAt, eyeCanvas, teeth, jawTurn, moves, pins, onPin, lidEdge, EYE_MAP, IRIS, D, N, COUNT, KIND, FORM, HER: HID, idOf, partsOf, midOf, farOf, solve, layout, whole, normals, corners, lidWays, wayOf, change, DO, AT, under, bytes, M0, SHUT, MID, dice, gs, sm, cl, lerp };
 })();

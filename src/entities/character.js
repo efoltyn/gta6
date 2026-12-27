@@ -2089,7 +2089,7 @@
     W[AT.jaw] = open / JAW_OPEN; W[AT.pucker] = E[AT.pucker] += (cl01(p.round || 0) - E[AT.pucker]) * k;
     for (const m of [rig.head, f.brow, f.lashes]) { const I = m && m.morphTargetInfluences; if (I && I.length >= NDO + 3) for (let i = 3; i < NDO + 3; i++) I[i] = W[i]; }
     const bd = rig.skinSlots && rig.skinSlots.beard && rig.skinSlots.beard[0], B = bd && bd.morphTargetInfluences; if (B && B.length === FC.CARRY.length) for (let i = 0; i < B.length; i++) B[i] = W[CARRY0 + i];
-    if (rig.faceHang) for (const m of rig.faceHang) { const I = m.morphTargetInfluences; if (I) for (let i = 0; i < I.length; i++) I[i] = W[CARRY0 + i]; }      // (a mask, a chin strap: headwear.js)
+    if (rig.faceHang) for (const m of rig.faceHang) { const I = m.morphTargetInfluences; if (I) for (let i = 0; i < FC.CARRY.length; i++) I[i] = W[CARRY0 + i]; }      // (a mask, a chin strap: headwear.js)
     if (M) {
       const jaw = W[AT.jaw], up = jaw > 0.03 || W[AT.snarl] > 0.12 || W[AT.grimace] > 0.12 || W[AT.fear] > 0.2 || W[AT.smile] > 0.45, low = jaw > 0.03 || W[AT.snarl] > 0.3 || W[AT.grimace] > 0.12 || W[AT.fear] > 0.3;
       if (M.teethUp.visible !== up || M.teethLow.visible !== low) { M.teethUp.visible = up; M.teethLow.visible = low; rig._tierN = (rig._tierN | 0) + 1; }      // (pedinstance.js: walk him, his parts changed)
@@ -3659,8 +3659,10 @@
     weights[1] = 1 - reach * m[5] / s.y;
     weights[2] = -reach * m[9] * s.y / (s.z * s.z);
     // and how far the head is turned about its own upright, which the last two take out of the neck again (faces.js twist)
-    const n = weights.length, a = m[0] / s.x + m[10] / s.z, b = m[8] / s.z - m[2] / s.x, h = Math.hypot(a, b); if (n < 5 || h < 1e-6) return;
-    weights[n - 2] = a / h - 1; weights[n - 1] = b / h;
+    const n = weights.length, a = m[0] / s.x + m[10] / s.z, b = m[8] / s.z - m[2] / s.x, h = Math.hypot(a, b), turn = n >= 5 && h > 1e-6;
+    if (turn) { weights[n - 2] = a / h - 1; weights[n - 1] = b / h; }
+    // (cloth on that neck has the same five, last: headwear.js onNeck)
+    if (neck._cloth) for (const c of neck._cloth) { const I = c.morphTargetInfluences, k = I.length - 5; for (let i = 0; i < 3; i++) I[k + i] = weights[i]; if (turn) for (let i = 0; i < 2; i++) I[k + 3 + i] = weights[n - 2 + i]; }
   }
   // the drawn neck: Object3D.updateMatrix with the angles held to the range
   // (userData.tiltX / tiltZ: a DRAWN-only nod/tilt a holder lays over whatever

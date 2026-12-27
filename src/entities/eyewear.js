@@ -342,7 +342,8 @@
     const free = (L) => L.every(([y, z]) => { for (let d = -hh - 0.5; d <= hh + 0.5; d += 1) { const u = y + d * Math.cos(drop), w = z - d * Math.sin(drop); if (shut(u, w) || shut(u, w + 1.2)) return false; } return true; });
     let zb = -6; if (!plain) for (; zb > -34; zb -= 1) if (free(run(zb))) break;
     const seat = [inner(ye, 2) + t, ye, 2], P = [];
-    for (let i = 0; i <= 9; i++) { const s = 1 - Math.pow(1 - i / 9, 1.4), z = lerp(h[2], 2, s), y = lerp(h[1], ye, sm(s * 1.15)), x = lerp(h[0], seat[0], s); P.push([z > 78 ? (i ? past(x, y, z) : x) : Math.max(z > 40 ? past(x, y, z) : x, inner(y, z) + t + 0.5 * (1 - s)), y, z]); }
+    // (in front of the ear it goes over close-cut hair, not through it)
+    for (let i = 0; i <= 9; i++) { const s = 1 - Math.pow(1 - i / 9, 1.4), z = lerp(h[2], 2, s), y = lerp(h[1], ye, sm(s * 1.15)), x = lerp(h[0], seat[0], s); P.push([z > 78 ? (i ? past(x, y, z) : x) : Math.max(z > 40 ? past(x, y, z) : x, inner(y, z) + t + 2.6 * sm((z - 1) / 10)), y, z]); }
     for (let k = 0; k < 3; k++) for (let i = 2; i < 9; i++) P[i][0] = Math.max(P[i][0], (P[i - 1][0] + P[i + 1][0]) / 2);
     const mid = lerp(2, zb, 0.5); P.push([inner(ye, mid) + t, ye, mid]);
     for (const [y, z] of run(zb)) P.push([inner(y, z) + t, y, z]);
