@@ -946,6 +946,15 @@ function massEvents(E, n) {
       const m = STORE.ref[a];
       if (m && m.puppet) { m.fled = true; m.group.visible = false; }
       if (CBZ.massDraw) CBZ.massDraw.gone(a);
+    } else if (ty === EV.gun) {
+      // the gunner is down and his mate has the gun: his own rifle stays where the gun was
+      const ua = C.unit[a]; C.unit[a] = C.unit[b]; C.unit[b] = ua;
+      const m = STORE.ref[a], o = STORE.ref[b];
+      if (o && o._dropped) { const k = dropGuns.indexOf(o._dropped); if (k >= 0) dropGuns.splice(k, 1); if (o._dropped.parent) o._dropped.parent.remove(o._dropped); o._dropped = null; }
+      if (m && m.puppet && !m.dead) { if (CBZ.warActing) CBZ.warActing.clear(m); if (m.group.visible && m._weaponProp) dropRifle(m, null); }
+      if (m) massArm(m, a);
+      const g = MASS.ghosts.get(a), u = MASS.unitOf[C.unit[a]];
+      if (g && u) { g.wid = u.wid; g.weapon = GUN_NAME[u.wid]; }
     } else if (ty === EV.rout) {
       const m = STORE.ref[a];
       if (m && m.puppet) m.routed = true;
@@ -1716,10 +1725,20 @@ function massAbandon(q) {
     if (m && m._massWait && C.tier[r] !== 0) { massPark(r, m); STORE.ref[r] = null; }
   }
 }
+/* THE GUN THE ROW HAS NOW. A man is built with the one he was issued; if he has
+   picked up another since (EV.gun), that is what is in his hands. */
+function massArm(m, r) {
+  const u = MASS.unitOf[STORE.cols.unit[r]], w = u && u.wid && u.wid !== m.wid && CBZ.weaponById ? CBZ.weaponById(u.wid) : null;
+  if (!w) return;
+  m.wid = u.wid; m.weapon = GUN_NAME[u.wid]; m.weaponLook = lookOf(m.team, u.wid);
+  m.mag = m.magSize = w.magSize || w.mag || 30;
+  if (m._weaponProp) { if (m._weaponProp.parent) m._weaponProp.parent.remove(m._weaponProp); m._weaponProp = null; m._weaponPropId = null; }
+  if (m.armed && CBZ.syncActorWeapon) CBZ.syncActorWeapon(m);
+}
 function massMakeObj(r) {
   const C = STORE.cols, team = C.side[r] ? "blue" : "red", i = C.spawnI[r];
   const kept = massUnpark(r);
-  if (kept) { MASS.cost.parkedBack++; return kept; }
+  if (kept) { MASS.cost.parkedBack++; massArm(kept, r); return kept; }
   const m = makeMan(team, i);
   MASS.cost.built++;
   if (!m) return null;
@@ -1727,6 +1746,7 @@ function massMakeObj(r) {
   const L = squads[team] && squads[team][m.sq];
   if (L) { const k = L.indexOf(m); if (k >= 0) L.splice(k, 1); }
   m.puppet = true;
+  massArm(m, r);
   return m;
 }
 function massPromote(q) {

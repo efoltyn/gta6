@@ -44,21 +44,21 @@
   const W = typeof window !== "undefined" ? window : (typeof self !== "undefined" ? self : globalThis);
   const CBZ = W.CBZ || (W.CBZ = {});
   const ACT = { none: 0, tq: 1, frozen: 2, rouse: 3, lift: 4, carry: 5, set: 6, carried: 7, yield: 8, kneel: 9, marched: 10, seated: 11,
-    cover: 12, search: 13, guard: 14, sign: 15, jam: 16, take: 17, give: 18, check: 19, rest: 20, drink: 21, stare: 22, count: 23, prop: 24, walk: 25, sweep: 26 };
+    cover: 12, search: 13, guard: 14, sign: 15, jam: 16, take: 17, give: 18, check: 19, rest: 20, drink: 21, stare: 22, count: 23, prop: 24, walk: 25, sweep: 26, feed: 27 };
   // what an arm says (actV of ACT.sign)
   const SIGN = { go: 1, down: 2, left: 3, right: 4, back: 5, there: 6 };
   // his hands are not on his rifle
   const BUSY = new Uint8Array(32);
-  ["tq", "frozen", "rouse", "lift", "carry", "set", "carried", "yield", "kneel", "marched", "seated", "search", "sign", "jam", "take", "give", "check", "rest", "drink", "stare", "count", "prop", "walk"].forEach(function (k) { BUSY[ACT[k]] = 1; });
+  ["tq", "frozen", "rouse", "lift", "carry", "set", "carried", "yield", "kneel", "marched", "seated", "search", "sign", "jam", "take", "give", "check", "rest", "drink", "stare", "count", "prop", "walk", "feed"].forEach(function (k) { BUSY[ACT[k]] = 1; });
 
   function attach(K) {
     const I = K.I, S = K.S, SQ = K.SQ, POST = K.POST, MOVE = K.MOVE, LIFE = K.LIFE, TASK = K.TASK, SPOT = K.SPOT, EXT = K.EXT, EV = K.EV;
     const trait = K.trait, ev = K.ev, alive = K.alive, fighting = K.fighting, D_ = K.D, T_ = K.T, setPost = K.setPost, leaveSpot = K.leaveSpot, disc = K.disc, sideMid = K.sideMid;
     const F = Float32Array, U8 = Uint8Array, I32 = Int32Array;
     S.col("act", U8); S.col("actT", F); S.col("actE", F); S.col("actO", I32, -1); S.col("actV", U8);
-    S.col("legW", F); S.col("armW", F); S.col("tied", U8); S.col("frz", F); S.col("jamN", I32); S.col("askT", F);
+    S.col("legW", F); S.col("armW", F); S.col("tied", U8); S.col("frz", F); S.col("jamN", I32); S.col("askT", F); S.col("fedT", F, -99); S.col("belts", U8);
     let G = K.G(), H = null;
-    function bind() { G = K.G(); const c = S.cols; H = { act: c.act, t: c.actT, e: c.actE, o: c.actO, v: c.actV, leg: c.legW, arm: c.armW, tied: c.tied, frz: c.frz, jam: c.jamN, ask: c.askT }; }
+    function bind() { G = K.G(); const c = S.cols; H = { act: c.act, t: c.actT, e: c.actE, o: c.actO, v: c.actV, leg: c.legW, arm: c.armW, tied: c.tied, frz: c.frz, jam: c.jamN, ask: c.askT, fed: c.fedT, belts: c.belts }; }
     bind();
     const HU = { ACT: ACT, SIGN: SIGN, bind: bind };
     const led = I.led;
@@ -80,7 +80,7 @@
       end(r);
     };
     HU.fresh = function (r) {
-      H.act[r] = 0; H.t[r] = 0; H.e[r] = 0; H.o[r] = -1; H.v[r] = 0; H.leg[r] = 0; H.arm[r] = 0; H.tied[r] = 0; H.frz[r] = 0; H.ask[r] = 0;
+      H.act[r] = 0; H.t[r] = 0; H.e[r] = 0; H.o[r] = -1; H.v[r] = 0; H.leg[r] = 0; H.arm[r] = 0; H.tied[r] = 0; H.frz[r] = 0; H.ask[r] = 0; H.fed[r] = -99; H.belts[r] = 3;
       const t = I.types[G.typ[r]];
       H.jam[r] = t && t.armed ? stoppageAfter(r, 0) : 0;
     };
@@ -146,8 +146,9 @@
       return Math.min(sp, w > 0.6 ? 0.7 : 4.4 - 5.2 * w);
     };
     // the aim: one hand short of a hold
-    HU.shake = function (r) { return 1 + H.arm[r] * 1.6 + H.leg[r] * 0.35; };
-    HU.fumble = function (r) { return 1 + H.arm[r] * 1.1; };
+    HU.shake = function (r) { return (1 + H.arm[r] * 1.6 + H.leg[r] * 0.35) * (manned(r) ? 0.85 : 1); };       // (somebody beside him calls where they fall)
+    HU.fumble = function (r) { return (1 + H.arm[r] * 1.1) * (manned(r) ? 0.55 : 1); };
+    function manned(r) { return I.simT - H.fed[r] < 1.2; }
     HU.canThrow = function (r) { return H.arm[r] < 0.3; };
     // nobody works a rifle at two hundred metres with one arm; close in he does what he can
     HU.canAim = function (r, d) { return H.arm[r] < 0.75 || d < 45; };
@@ -228,6 +229,67 @@
     }
     // (infantry.js cqb: the dry man whose mate is right beside him; the hands, for whoever is looking)
     HU.pass = function (r, m, secs) { if (!H.act[r]) begin(r, ACT.take, m, Math.min(3, secs), 3); if (fighting(m) && !H.act[m] && G.reloadT[m] <= 0) begin(m, ACT.give, r, 1.9); };
+
+    /* ------------------------------------------------------------ THE MACHINE GUN HAS TWO MEN
+       A gunner who has stopped and is firing gets the nearest rifleman of his
+       squad down beside him, on the side the belt goes in. While he is there
+       the gun is loaded in half the time, its stoppages cleared in half the
+       time, and somebody is watching where the rounds go; and his three belts
+       are the gun's. It costs the squad his rifle. When the gun moves he is a
+       rifleman again; when the gunner is hit he takes the gun. */
+    function isGun(r) { const g = T_(r).g; return !!g && g.cls === "lmg"; }
+    function firing(o, secs) { return fighting(o) && isGun(o) && (!H.act[o] || H.act[o] === ACT.jam) && G.aidOn[o] < 0 && (G.mv[o] === MOVE.hold || G.mv[o] === MOVE.step) && (G.post[o] !== POST.stand || G.cvk[o]) && I.simT - Math.max(G.flashT[o], G.contactT[o] - 2) < secs; }
+    function crew(sq) {
+      let o = -1;
+      for (let j = 0; j < 10 && o < 0; j++) { const r = SQ.mem[sq * 10 + j]; if (r >= 0 && firing(r, 5) && !manned(r)) { o = r; for (let k = 0; k < 10; k++) { const p = SQ.mem[sq * 10 + k]; if (p >= 0 && H.act[p] === ACT.feed && H.o[p] === r) o = -1; } } }
+      if (o < 0) return;
+      let best = -1, bd = 13;
+      for (let j = 0; j < 10; j++) {
+        const r = SQ.mem[sq * 10 + j];
+        if (r < 0 || r === o || !fighting(r) || H.act[r] || SQ.lead[sq] === r || HU.isMedic(r) || isGun(r) || !T_(r).armed || T_(r).g.cls === "sniper" || G.aidOn[r] >= 0 || G.vlt[r] > 0) continue;
+        if (G.mv[r] === MOVE.rush || G.mv[r] === MOVE.glide || H.arm[r] > 0.3 || H.leg[r] > 0.6 || G.supp[r] > D_(r).pinAt * 0.6 || (G.tgt[r] >= 0 && D2(r, G.tgt[r]) < 40)) continue;
+        const d = D2(r, o) + (H.belts[r] ? 0 : 6);
+        if (d < bd) { bd = d; best = r; }
+      }
+      if (best >= 0) { G.burst[best] = 0; G.aimT[best] = 0; begin(best, ACT.feed, o, 0); tally("crews"); }
+    }
+    function feedStep(r, D) {
+      const o = H.o[r];
+      if (o < 0 || G.supp[r] > D.pinAt * 1.3 || G.sqd[o] !== G.sqd[r]) { end(r); return false; }
+      if (H.v[r] === 9) {                                    // (he is getting the gun out from under him)
+        stopHere(r);
+        if (I.simT < H.e[r]) return true;
+        if (isGun(o) && !fighting(o)) {
+          const ty = G.typ[r], mg = G.mag[r], am = G.ammo[r];
+          G.typ[r] = G.typ[o]; G.mag[r] = G.mag[o]; G.ammo[r] = G.ammo[o] + H.belts[r] * T_(o).magSize; H.belts[r] = 0; H.jam[r] = stoppageAfter(r, 7);
+          G.typ[o] = ty; G.mag[o] = mg; G.ammo[o] = am;
+          ev(EV.gun, r, o, 0); tally("gunTaken");
+        }
+        end(r);
+        return false;
+      }
+      if (!fighting(o)) {
+        if (H.e[r] > 0 && isGun(o) && D2(r, o) < 2 && G.mag[o] + G.ammo[o] > 0) { H.v[r] = 9; H.t[r] = I.simT; H.e[r] = I.simT + 1.8 * HU.fumble(r); return true; }
+        end(r); return false;
+      }
+      if (!firing(o, 14)) { end(r); return false; }
+      const h = G.heading[o], lx = Math.cos(h), lz = -Math.sin(h);
+      if (H.e[r] <= 0) {
+        if (I.simT - H.t[r] > 12) { end(r); H.ask[r] = I.simT + 6; return false; }
+        if (!go(r, G.x[o] + lx * 0.8 + Math.sin(h) * 0.05, G.z[o] + lz * 0.8 + Math.cos(h) * 0.05, 0.35)) return true;
+        H.t[r] = I.simT; H.e[r] = I.simT + 600;
+      }
+      // (the gunner has shifted along: so does he)
+      if (D2(r, o) > 1.6) { H.e[r] = 0; H.t[r] = I.simT; return true; }
+      stopHere(r);
+      G.face[r] = h - 0.35;
+      const p = G.post[o] === POST.prone ? POST.prone : POST.kneel;
+      if (G.post[r] !== p && G.postT[r] <= 0) setPost(r, p, true);
+      H.fed[o] = I.simT;
+      const t = T_(o);
+      if (H.belts[r] && G.ammo[o] < t.magSize) { H.belts[r]--; G.ammo[o] += t.magSize; tally("belts"); }
+      return true;
+    }
 
     /* ------------------------------------------------------------ HIS OWN WOUND
        Tied off as soon as nobody is on him: a strap round the limb and the
@@ -691,6 +753,7 @@
           case ACT.search: return searchStep(r, D);
           case ACT.guard: return guardStep(r, D);
           case ACT.sweep: return sweepStep(r, D);
+          case ACT.feed: return feedStep(r, D);
           case ACT.take: if (H.v[r] === 3) { if (I.simT >= H.e[r]) end(r); stopHere(r); return true; } if (G.supp[r] > D.pinAt) { end(r); return false; } return takeStep(r, D);
           case ACT.give: if (I.simT >= H.e[r]) { end(r); return false; } stopHere(r); if (H.o[r] >= 0) G.face[r] = Math.atan2(G.x[H.o[r]] - G.x[r], G.z[H.o[r]] - G.z[r]); return true;
           case ACT.sign: case ACT.jam: if (I.simT >= H.e[r]) end(r); return a === ACT.jam && G.mv[r] === MOVE.hold;
@@ -772,6 +835,7 @@
     const saidT = new Map();
     HU.squad = function (sq, was) {
       const r = SQ.lead[sq], now = SQ.task[sq];
+      if (now !== TASK.breakc && now !== TASK.assault && now !== TASK.gone) crew(sq);
       if (r < 0 || !fighting(r) || H.act[r] || G.aidOn[r] >= 0) return;
       const D = D_(r);
       if (G.supp[r] < D.pinAt * 0.9 && G.mv[r] !== MOVE.rush && now !== TASK.gone && D.press > 0.05) {

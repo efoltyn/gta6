@@ -90,7 +90,7 @@
   //  throw: a = who let his spear go; shield: a's shield took a spear and he let it fall)
   const EV = { kill: 1, down: 2, hit: 3, fled: 4, rout: 5, rally: 6, shot: 7, aid: 8, post: 9, crack: 10, strike: 11, throw: 12, shield: 13,
     vault: 14, dive: 15, drag: 16, swing: 17,
-    yield: 18, search: 19, lift: 20, rouse: 21 };            // (core/human.js: a gives himself up to b; a searches b; b lifts a onto his shoulders, v = 1 sets him down; a gets b moving)           // (vault: a goes over a low wall v metres high; dive: a ends his rush on his chest; drag: b pulls a)
+    yield: 18, search: 19, lift: 20, rouse: 21, gun: 22 };            // (core/human.js: a gives himself up to b; a searches b; b lifts a onto his shoulders, v = 1 sets him down; a gets b moving; a has b's gun now and b his)           // (vault: a goes over a low wall v metres high; dive: a ends his rush on his chest; drag: b pulls a)
   // a row the host owns (its own body, synced into the store each step): what it is
   const EXT = { none: 0, man: 1, beast: 2, vehicle: 3 };
   // a round for the renderer: shooter, origin, unit direction, where it stopped

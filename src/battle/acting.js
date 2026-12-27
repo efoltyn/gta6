@@ -151,6 +151,7 @@
     const g = new THREE.Group(), add = function (w, h, d, c, x, y, z) { const b = new THREE.Mesh(CBZ.boxGeom(w, h, d), CBZ.cmat(c)); b.position.set(x || 0, y || 0, z || 0); g.add(b); };
     if (kind === "water") { add(0.085, 0.17, 0.055, 0x4d5238); add(0.035, 0.035, 0.035, 0x20221b, 0, 0.1, 0); }
     else if (kind === "mag") { add(0.026, 0.11, 0.062, 0x24262a); add(0.026, 0.06, 0.056, 0x24262a, 0, -0.075, 0.012); }
+    else if (kind === "belt") for (let i = 0; i < 9; i++) { const l = new THREE.Mesh(CBZ.boxGeom(0.052, 0.014, 0.020), CBZ.cmat(i % 5 === 4 ? 0x8a4a2c : 0xa98a45)); g.add(l); }      // (one link in five is tracer)
     else add(0.09, 0.05, 0.07, 0xd9d3c4);                    // (a dressing)
     g.name = "npcwar-" + kind; g.visible = false;
     return g;
@@ -630,6 +631,89 @@
     A2.lerp(A1, out); touch(m, true, A2, "grip");
     inHand(m, true, "mag", u > 0.08 && u <= 0.42);
   };
+  /* ------------------------------------------------------------ THE GUNNER'S MATE
+     Down on the side the belt goes in, holding it up level with the tray so
+     it runs, looking out over the gun for where they fall. The gun runs dry:
+     he has the next belt out of his pouch and laid across, and slaps the
+     gunner on the shoulder: it is loaded. The gunner is hit: he rolls him
+     off it and gets his own hands on it. */
+  const FAR = ["fifty", "one hundred", "one fifty", "two hundred", "two fifty", "three hundred", "three fifty", "four hundred", "four fifty", "five hundred"];
+  POSE[ACT.feed] = function (m, ch, R, r, t, T, o, C) {
+    const A = m._act, p = C.actO[r], flat = m.stance === "prone", now = MS.t(), oc = o && o.char;
+    if (p < 0) return;
+    if (m.armed) stow(m, "back");
+    if (!flat) kneel(ch, R, 0.42, -0.2);
+    // the left side of the gun, a hand ahead of the grip
+    up(ch);
+    if (oc && oc.sockets && oc.sockets.rightHand && !o.dead && !o.downed) { joint(oc.sockets.rightHand, A4); off(oc, A4, 0.07, 0.06, 0.13); }
+    else { const h = C.heading[p], q = C.post[p] === 2, d = q ? 1.05 : 0.45; A4.set(C.x[p] + Math.sin(h) * d, C.y[p] + (q ? 0.26 : 0.85), C.z[p] + Math.cos(h) * d); }
+    if (A.v === 9) {
+      // it is his now: both hands on it, and it comes out from under the man
+      const u = clamp(t / (T || 1.8), 0, 1), pull = ss(0.35, 0.85, u), get = ss(0, 0.25, u);
+      A4.y = MS.ground(A4.x, A4.z) + 0.16 + 0.12 * pull;
+      ch.neck.rotation.set(flat ? -0.25 : 0.35, -0.5 * (1 - pull), 0); up(ch);
+      if (flat) { joint(ch.neck, A3); off(ch, A3, 0, 0, 0.36); A3.y = MS.ground(A3.x, A3.z) + 0.17; } else loc(ch, 0, 0.62, 0.38, A3);
+      A4.lerp(A3, pull * 0.8);
+      if (!flat) ground(m, A4);
+      A1.copy(A4); off(ch, A1, 0.17, 0.02, 0.08); off(ch, A4, -0.08, 0, -0.10);
+      if (A.hL) { A1.lerpVectors(A.hL, P1.copy(A1), get); A4.lerpVectors(A.hR, P1.copy(A4), get); }      // (from the belt he was holding)
+      touch(m, true, A1, "grip", 1, 0.7, -0.6, 0.1); touch(m, false, A4, "grip", 1, 0.5, -0.5, 0.2);
+      if (beat(A, 1, u, 0.12)) say(m, ["Gunner's hit! I've got the gun!", "I'm on the gun!"], 0.4);
+      if (beat(A, 2, u, 0.7)) snd(m, "rack", 0.8);
+      if (A.p_belt) A.p_belt.visible = false;
+      return;
+    }
+    // loading: reloadT is what the gunner has left to wait
+    const wait = C.reloadT[p]; if (wait > 0) { if (!(A.rl > 0) || wait > A.rl) A.rT = wait; A.rl = wait; A.up = now; } else { if (A.rl > 0) { A.rl = 0; A.up = now; } }
+    const u = wait > 0 ? 1 - wait / Math.max(0.5, A.rT) : 1, dry = wait > 0, slap = !dry && A.rT > 0 ? ss(0, 0.12, now - A.up) * (1 - ss(0.24, 0.5, now - A.up)) : 0;
+    const shot = now - C.flashT[p], run = shot < 0.5 ? 1 : 0, look = dry ? 1 : 0.5 + 0.5 * Math.sin(now * 0.5 + r) > 0.62 ? 1 : 0;
+    A.lk = A.lk == null ? look : A.lk + (look - A.lk) * Math.min(1, STEP * 7);
+    ch.neck.rotation.set(flat ? lerp(-0.52, -0.16, A.lk) : lerp(-0.18, 0.26, A.lk), lerp(0.28, -0.42, A.lk), 0);
+    up(ch);
+    // (his own pouch, then the tray)
+    on(ch, "waistL", A2); if (flat) off(ch, A2, 0.10, 0.02, 0.12);
+    const over = dry ? ss(0.45, 0.72, u) : 1, bag = dry ? 1 - ss(0.20, 0.45, u) : 0;
+    A.bag = A.bag == null ? bag : A.bag + (bag - A.bag) * Math.min(1, STEP * 9);
+    const out = 1 - A.bag;
+    A1.copy(A4); off(ch, A1, 0.21, -0.04 + 0.012 * run * Math.sin(now * 70), 0.02); A3.copy(A2).lerp(A1, out);
+    if (!flat) ground(m, A4, 0.34, 0.55);
+    touch(m, true, A3, "grip", 1, 0.7, -0.7, 0.1);
+    if (!A.hL) { A.hL = new V3(); A.hR = new V3(); }
+    A.hL.copy(A3);
+    // his right: under the belt by the tray; closes the cover on it; then the man's shoulder
+    A1.copy(A4); off(ch, A1, 0.045, dry ? 0.07 * (1 - ss(0.72, 0.86, u)) : -0.035, 0.01);
+    if (slap > 0 && oc && on(oc, "shoulderTopL", P1)) { P1.y += 0.03; A1.lerp(P1, slap); }
+    A.hR.copy(A1);
+    touch(m, false, A1, slap > 0.3 ? "open" : "grip", 1, 0.5, -0.5, 0.2);
+    belt(m, ch, dry ? u > 0.2 : true, over);
+    if (dry && beat(A, 3, u, 0.05)) { say(m, ["Belt! Belt!", "Loading!"], 1.2); snd(m, "empty", 0.4); }
+    if (dry && beat(A, 4, u, 0.45)) snd(m, "cloth", 0.5);
+    if (dry && beat(A, 5, u, 0.84)) snd(m, "click", 0.8);
+    if (!dry && A.beats & 32 && slap > 0.8) { A.beats &= ~(8 | 16 | 32); say(m, ["Loaded!", "You're up!", "Loaded! Go!"], 0.5); }
+    // what he sees, called to the man who has his eye on the sight
+    const tg = C.tgt[p];
+    if (!dry && run && tg >= 0 && now > (A.call || 0)) {
+      A.call = now + 9 + 8 * hash(r, (now * 3) | 0);
+      const d = Math.hypot(C.x[tg] - C.x[p], C.z[tg] - C.z[p]), i = Math.round(d / 50) - 1;
+      if (i >= 0 && i < FAR.length) { const w = FAR[i].charAt(0).toUpperCase() + FAR[i].slice(1); say(m, C.spd[tg] > 1.5 ? [w + "! They're moving!", w + "! Running!"] : [w + "! Keep it on them!", w + "! Low! Stay low!"], 2.6); }
+    }
+  };
+  /* the belt between his left hand and the tray, hanging by its own weight */
+  function belt(m, ch, yes, over) {
+    const A = m._act; let b = A.p_belt;
+    if (!yes || !A.near) { if (b) b.visible = false; return; }
+    if (!b) { b = A.p_belt = prop("belt"); ch.group.add(b); A.props.push(b); }
+    b.visible = true;
+    const s = ch.sockets && ch.sockets.leftHand; if (!s) return;
+    // from his palm to the gun (over: how much of the way it has been laid; what has not been hangs off his hand), in his own group's metres
+    P1.copy(A4); ch.group.worldToLocal(P1); joint(s, A2); ch.group.worldToLocal(A2); A2.y -= 0.02;
+    const n = b.children.length, dx = P1.x - A2.x, dy = P1.y - A2.y, dz = P1.z - A2.z;
+    for (let i = 0; i < n; i++) {
+      const l = b.children[i], q = i / (n - 1), a = q * over;
+      l.position.set(A2.x + dx * a, A2.y + dy * a - 0.20 * q * (1 - over) - 0.16 * q * (1 - q) * over, A2.z + dz * a);
+      l.rotation.set(0, Math.PI / 2, 1.3 * (1 - over) + 0.5 * (q - 0.5) * over);
+    }
+  }
   /* ------------------------------------------------------------ AFTER: a hand on a neck, on a shoulder */
   POSE[ACT.check] = function (m, ch, R, r, t, T, o, C) {
     const u = t / (T || 4.2), p = C.actO[r], in_ = ss(0.05, 0.25, u) * (1 - ss(0.62, 0.78, u)), no = ss(0.66, 0.72, u) * (1 - ss(0.92, 1, u));
@@ -666,7 +750,7 @@
   const MS = { t: function () { return 0; }, C: null, ref: null, ghost: null, ground: function () { return 0; }, kit: function () { return "pro"; } };
   const LIVE = [], FIRST = [], THEN = [], LAST = [];
   const set_ = function (L) { const o = {}; L.forEach(function (k) { o[k] = 1; }); return o; };
-  const THERE = set_([ACT.rouse, ACT.search, ACT.check, ACT.count, ACT.take]);      // (only once he has got to where it is done)
+  const THERE = set_([ACT.rouse, ACT.search, ACT.check, ACT.count, ACT.take, ACT.feed]);      // (only once he has got to where it is done)
   // on his back, or his seat: which way round he lies is ours to say
   const SUP = set_([PATIENT, DRAGGED, SUPINE, HURT, ACT.prop, ACT.tq]);
   // his posture is not the one tick.js lieOnGround lays along the ground
@@ -674,7 +758,7 @@
   // sat or knelt on it: his seat and his knees follow the slope, his back does not
   const SEAT = set_([ACT.tq, ACT.prop, ACT.rest, ACT.drink, ACT.stare, ACT.seated, ACT.kneel, ACT.rouse, ACT.check, AIDER]);
   // both his hands are at something else: no rifle in them
-  const HANDS = set_([ACT.tq, ACT.rest, ACT.drink, ACT.stare, ACT.search, ACT.walk, ACT.lift, ACT.carry, ACT.set, AIDER]);
+  const HANDS = set_([ACT.tq, ACT.rest, ACT.drink, ACT.stare, ACT.search, ACT.walk, ACT.lift, ACT.carry, ACT.set, AIDER, ACT.feed]);
   // off the ground he gets by way of one knee
   const LOW = set_([PATIENT, SUPINE, HURT, AIDER, ACT.kneel, ACT.tq, ACT.prop, ACT.rest, ACT.drink, ACT.stare, ACT.seated]), FEET = set_([ACT.walk, ACT.yield, ACT.marched, ACT.count, ACT.cover, ACT.guard]);
   // posed before whoever has his hands on them
@@ -906,7 +990,7 @@
     A.f = Math.min(1, A.f + dt / A.T0);
     const w = A.f * A.f * (3 - 2 * A.f);
     // the shuffle in, and out again when there is nobody there
-    if (!SEAT[k] && k !== ACT.take && k !== ACT.search && k !== ACT.count || k === ACT.prop || k === ACT.tq) { const d = Math.max(0, 1 - dt * 4); A.sx *= d; A.sz *= d; if (Math.abs(A.sx) + Math.abs(A.sz) < 0.002) A.sx = A.sz = 0; }
+    if (!SEAT[k] && k !== ACT.take && k !== ACT.search && k !== ACT.count && k !== ACT.feed || k === ACT.prop || k === ACT.tq) { const d = Math.max(0, 1 - dt * 4); A.sx *= d; A.sz *= d; if (Math.abs(A.sx) + Math.abs(A.sz) < 0.002) A.sx = A.sz = 0; }
     A.dx = A.sx; A.dz = A.sz;
     if (A.dx || A.dz) { const y0 = MS.ground(g.position.x, g.position.z); g.position.x += A.dx; g.position.z += A.dz; g.position.y += clamp(MS.ground(g.position.x, g.position.z) - y0, -0.3, 0.3); }
     if (k !== ACT.carried) {
