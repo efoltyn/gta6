@@ -76,14 +76,19 @@
   // front left open (a control room's racks are on show) with its two
   // mounting rails, and the equipment in it: servers of 1U and 2U with pale
   // drive caddies and status lights, a patch panel with its cables, blanking
-  // plates where a unit was pulled. o.solid draws the side panels solid.
+  // plates where a unit was pulled. o.solid: it stands in the way.
   function serverRack(box, x, y, z, fx, fz, o) {
-    o = o || {};
+    o = o || {}; const W = o.w || 0.6, D = o.d || 1.0, H = o.h || 2.0;
+    return !!stand(box, ["rack", W, D, H, o.seed].join("|"), function (k) {
+      rackParts(function (px, py, pz, w, h, d, c, q) { k.box(px, py, pz, w, h, d, q && q.emissive ? glowOf(c) : c, q && q.emissive ? "glow" : "gloss"); return null; }, 0, 0, 0, 0, 1, o);
+    }, x, y, z, face(fx, fz), o.solid ? [[0, 0, 0, W, H, D]] : null);
+  }
+  function rackParts(box, x, y, z, fx, fz, o) {
     const F = frame(box, x, y, z, fx, fz);
     const W = o.w || 0.6, D = o.d || 1.0, H = o.h || 2.0;
     const hw = W / 2, hd = D / 2;
     const s = o.seed != null ? o.seed : 0.37;
-    const lo = { cast: false }, so = { cast: false, solid: !!o.solid };
+    const lo = { cast: false };
     // plinth and four feet
     for (const a of [-1, 1]) for (const e of [-1, 1]) F.b(a * (hw - 0.05), e * (hd - 0.06), 0, 0.05, 0.03, 0.05, K.rail, lo);
     F.b(0, 0, 0.03, W - 0.02, 0.07, D - 0.04, K.rackSteel, lo);
@@ -93,7 +98,7 @@
     F.b(0, 0, H - 0.04, W, 0.04, D, K.rackSteel, lo);
     F.b(0, -hd + 0.16, H, 0.3, 0.012, 0.12, K.blank, lo);
     // side panels, recessed between the posts, and the rear panel
-    for (const a of [-1, 1]) F.b(a * (hw - 0.012), 0, 0.1, 0.012, H - 0.14, D - 0.08, K.rackSide, so);
+    for (const a of [-1, 1]) F.b(a * (hw - 0.012), 0, 0.1, 0.012, H - 0.14, D - 0.08, K.rackSide, lo);
     F.b(0, -hd + 0.012, 0.1, W - 0.08, H - 0.14, 0.012, K.rackSide, lo);
     // the two front mounting rails, 19 inch apart, a little behind the front
     const railV = hd - 0.09;

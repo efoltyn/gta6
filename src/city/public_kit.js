@@ -11,9 +11,9 @@
      the optician examchair, lenshead, slitlamp, refractor, eyechart, lensbench,
                   fittingtable
      race day     trophycase, slicks, circuit, tote (y its foot)
-     the station  departures (y its foot), routemap, newsrack
-     the firehouse turnoutgear, hoserack, breathingsets
-     offices      coatstand, bookstack, hamper, plant
+     the station  routemap, newsrack
+     the firehouse breathingsets
+     offices      coatstand, hamper
 ============================================================ */
 (function () {
   "use strict";
@@ -150,7 +150,7 @@
     for (const s of [-1, 1]) {
       const x = R + s * 0.075;
       k.lathe(x, 1.27, -0.025, [[0.086, 0], [0.09, 0.008], [0.09, 0.044], [0.084, 0.052], [0.02, 0.052], [0.018, 0.046]], D, "gloss", sg, PI / 2); k.lathe(x + s * 0.045, 1.33, -0.02, [[0.062, 0], [0.066, 0.006], [0.066, 0.036], [0.06, 0.042], [0, 0.042]], D, "gloss", sg, PI / 2);
-      k.lathe(x, 1.27, -0.028, [[0.026, -0.012], [0.026, 0.0]], 0x0a0b0c, "gloss", sg, PI / 2); k.push(new THREE.CircleGeometry(0.018, 16), 0x8fc4d8, "gloss", x, 1.27, 0.023); k.torus(x, 1.27, 0.028, 0.02, 0.0035, CH, "metal", 0, 0, 0, null, sg);
+      k.push(new THREE.CircleGeometry(0.086, sg), D, "gloss", x, 1.27, -0.025, 0, PI); k.push(new THREE.CircleGeometry(0.062, sg), D, "gloss", x + s * 0.045, 1.33, -0.02, 0, PI); k.lathe(x, 1.27, -0.026, [[0.024, 0], [0.024, 0.012], [0.017, 0.012], [0.013, 0.002], [0, 0.002]].reverse(), 0x0a0b0c, "gloss", 16, -PI / 2); k.push(new THREE.CircleGeometry(0.018, 16), 0x8fc4d8, "gloss", x, 1.27, 0.023); k.torus(x, 1.27, 0.028, 0.02, 0.0035, CH, "metal", 0, 0, 0, null, sg);
       k.cyl(x + s * 0.1, 1.31, 0.0, 0.026, 0.026, 0.03, 0x3a3e44, "gloss", 0, 0, PI / 2, sg); k.cyl(x + s * 0.045, 1.345, 0.028, 0.02, 0.02, 0.014, 0x3a3e44, "gloss", PI / 2, 0, 0, sg); for (let i = 0; i < (m ? 0 : 12); i++) { const a = i * PI / 6; k.box(x + Math.cos(a) * 0.074, 1.27 + Math.sin(a) * 0.074, 0.0282, 0.003, 0.009, 0.001, 0xe8eaec, "solid", 0, 0, a + PI / 2); }
       k.tube([[x, 1.19, 0.02], [x + s * 0.02, 1.155, 0.03], [x + s * 0.02, 1.135, 0.03]], 0.004, CH, "metal", 6, 6); k.torus(x + s * 0.02, 1.115, 0.03, 0.02, 0.003, CH, "metal", 0, 0, 0, null, 16);
     }
@@ -222,12 +222,11 @@
   // pictures on a wall in a plain frame, y their foot: a circuit map, the runners, the lines out of town
   const framed = function (name, pic, glow, bezel) { return kitOf(function (o) { return [name, o.w || 2, o.h || 1].join("|"); }, function (k, o) { const w = o.w || 2, h = o.h || 1, e = few() ? 0 : 0.006; k.pill(0, h / 2, 0.022, w, h, 0.044, 0x1a1c20, "gloss", 0, 3, bezel, 0, 0, e); k.box(0, h / 2, 0.045, w - bezel * 2.4, h - bezel * 2.4, 0.004, pic, glow ? "screen" : "print"); }); };
   const circuit = framed("circuit", "circuit", false, 0.02);
-  // a row of displays along a rail: len across, each 16:10. y the foot
-  const display = function (name, pic, hung) { return kitOf(function (o) { return [name, o.len || 4, o.h || 0.75].join("|"); }, function (k, o) {
-    const L = o.len || 4, h = o.h || 0.75, n = Math.max(1, Math.round(L / (h * 1.6))), w = L / n, e = few() ? 0 : 0.005;
-    k.box(0, h + 0.03, hung ? 0 : -0.03, L, 0.05, 0.06, 0x3a3e44, "metal"); for (let i = 0; i < n; i++) { const u = -L / 2 + (i + 0.5) * w; k.pill(u, h / 2, 0, w - 0.02, h, 0.05, 0x101215, "gloss", 0, 2, 0.012, 0, 0, e); k.box(u, h / 2 + 0.004, 0.0265, w - 0.05, h - 0.036, 0.003, pic, "screen"); if (hung) for (const s of [-1, 1]) k.box(u + s * w * 0.3, h * 0.6, -0.03, 0.05, h * 0.8, 0.016, 0x3a3e44, "metal"); }
-  }); };
-  const tote = display("tote", "tote", false), departures = display("departures", "depart", true);
+  // the runners' board: a row of displays under a rail, o.len across, o.h high, y its foot
+  const tote = kitOf(function (o) { return ["tote", o.len || 4, o.h || 0.75].join("|"); }, function (k, o) {
+    const L = o.len || 4, h = o.h || 0.75, n = Math.max(1, Math.round(L / (h * 1.6))), w = L / n, e = few() ? 0 : 0.005; k.box(0, h + 0.03, -0.03, L, 0.05, 0.06, 0x3a3e44, "metal");
+    for (let i = 0; i < n; i++) { const u = -L / 2 + (i + 0.5) * w; k.pill(u, h / 2, 0, w - 0.02, h, 0.05, 0x101215, "gloss", 0, 2, 0.012, 0, 0, e); k.box(u, h / 2 + 0.004, 0.0265, w - 0.05, h - 0.036, 0.003, "tote", "screen"); }
+  });
 
   // ---- THE STATION ------------------------------------------------------------
   const routemap = kitOf("routemap", function (k) {
@@ -241,42 +240,6 @@
   }, [[0, 0.08, 0, 0.88, 1.3, 0.4]]);
 
   // ---- THE FIREHOUSE ------------------------------------------------------------
-  function helmet(k, x, y, z, c, sg) {
-    k.push(new THREE.SphereGeometry(0.125, sg, sg >> 1, 0, PI * 2, 0, PI / 2), c, "gloss", x, y + 0.03, z, 0, 0, 0, 0.94, 1.0, 1.16); for (let i = 0; i < 3; i++) k.push(new THREE.TorusGeometry(0.125, 0.006, 4, sg, PI), c, "gloss", x, y + 0.032, z, 0, i * PI / 3 + PI / 2, 0, i ? 1.02 : 1.17, 1.02, 1);
-    const b = new THREE.RingGeometry(0.115, 0.18, sg, 1); b.rotateX(-PI / 2); const p = b.attributes.position; for (let i = 0; i < p.count; i++) { const r = Math.hypot(p.getX(i), p.getZ(i)), q = r > 0.15 ? 1 : 0; p.setXYZ(i, p.getX(i) * 0.95, q * (p.getZ(i) < 0 ? -0.03 : -0.012), p.getZ(i) * (p.getZ(i) < 0 ? 1.45 : 1.1)); } b.computeVertexNormals(); k.push(b, c, "gloss", x, y + 0.034, z); const u = b.clone(); u.index.array.reverse(); k.push(u, 0x15171a, "gloss", x, y + 0.031, z);
-    k.prof([[0, 0], [0.012, 0], [0.004, 0.11], [-0.01, 0.1]], x - 0.045, x + 0.045, c === 0x1c1d20 ? 0xc22a22 : 0x1c1d20, "gloss"); 
-  }
-  function boot(k, x, y, z, m) {
-    k.prof([[-0.12, 0], [0.16, 0], [0.175, 0.02], [-0.125, 0.02]], x - 0.048, x + 0.048, 0x26282b, "solid"); k.push(new THREE.CylinderGeometry(0.062, 0.05, 0.3, m ? 8 : 14, 1, true), 0x1a1b1d, "gloss", x, y + 0.19, z - 0.06, 0, 0, 0, 0.86, 1, 1.15); k.push(new THREE.SphereGeometry(0.06, m ? 8 : 14, 6, 0, PI * 2, 0, PI / 2), 0x1a1b1d, "gloss", x, y + 0.02, z + 0.06, 0, 0, 0, 0.84, 1.15, 1.85); k.torus(x, y + 0.34, z - 0.06, 0.06, 0.007, 0xd8b02a, "gloss", PI / 2, 0, 0, null, m ? 8 : 14);
-  }
-  // n bays of a gear rack: the helmet on its shelf, the coat on a hanger, the trousers round the boots so a man steps straight in
-  const turnoutgear = kitOf(function (o) { return "turnout" + (o.n || 4) + "|" + ((o.seed || 0) % 3); }, function (k, o) {
-    const n = o.n || 4, W = n * 0.62, m = few(), sg = m ? 10 : 20, S = 0xc33a2e, TAN = 0xb99a5e, REF = 0xe6ead2, YEL = 0xd6d23a;
-    for (let i = 0; i <= n; i++) { const x = -W / 2 + i * 0.62; for (const t of [0.03, 0.49]) k.box(x, 1.05, t, 0.035, 2.1, 0.035, S, "gloss"); for (const y of [0.1, 1.0, 1.78, 2.08]) k.box(x, y, 0.26, 0.02, 0.02, 0.46, S, "gloss"); for (let j = 0; j < (m ? 3 : 7); j++) k.cyl(x, 0.25 + j * (m ? 0.6 : 0.24), 0.26, 0.004, 0.004, 0.46, S, "gloss", PI / 2, 0, 0, 5); }
-    for (const t of [0.03, 0.49]) { k.box(0, 2.08, t, W, 0.03, 0.03, S, "gloss"); k.box(0, 1.78, t, W, 0.03, 0.03, S, "gloss"); } for (let j = 0; j < 7; j++) k.box(0, 1.79, 0.08 + j * 0.06, W, 0.006, 0.006, S, "gloss"); k.box(0, 1.66, 0.26, W, 0.025, 0.025, S, "gloss"); k.box(0, 0.08, 0.26, W, 0.012, 0.44, 0x3a3e44, "metal");
-    const cloth = function (x, rings, c) {              // a hung garment: ovals down a slack line, [y, half width, half depth, z]
-      const Pp = [], ix = [], q = m ? 10 : 18; rings.forEach(function (r, i) { for (let j = 0; j <= q; j++) { const a = j / q * PI * 2, f = 1 + 0.07 * Math.sin(a * 5 + i * 0.6) * (i / rings.length); Pp.push(x + Math.cos(a) * r[1] * f, r[0], r[3] + Math.sin(a) * r[2] * f); } }); for (let i = 0; i + 1 < rings.length; i++) for (let j = 0; j < q; j++) { const a = i * (q + 1) + j, b = a + q + 1; ix.push(a, a + 1, b, b, a + 1, b + 1); }
-      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(Pp, 3)); g.setIndex(ix); g.computeVertexNormals(); k.push(g, c, "solid"); };
-    for (let i = 0; i < n; i++) {
-      const x = -W / 2 + (i + 0.5) * 0.62, H = (i + (o.seed || 0)) % 3 ? 0x1c1d20 : 0xd8b02a; helmet(k, x, 1.8, 0.27, H, sg);
-      k.tube([[x, 1.655, 0.26], [x + 0.012, 1.68, 0.26], [x + 0.02, 1.64, 0.26], [x, 1.6, 0.26]], 0.004, CH, "metal", 8, 5); const z = 0.27;
-      cloth(x, [[1.6, 0.06, 0.05, z], [1.575, 0.12, 0.075, z], [1.53, 0.215, 0.1, z], [1.42, 0.23, 0.115, z], [1.1, 0.225, 0.12, z], [0.84, 0.25, 0.13, z]], TAN); k.torus(x, 1.595, z, 0.06, 0.02, 0x4a3a26, "solid", PI / 2, 0, 0, null, sg);
-      for (const h of [1.36, 0.92]) { const r = h > 1 ? [0.2335, 0.1185] : [0.246, 0.1305]; for (const q of [[0.03, YEL, 0], [0.016, REF, 0.002]]) { const g = new THREE.CylinderGeometry(1, 1, q[0] * 1.8, m ? 10 : 18, 1, true); k.push(g, q[1], "solid", x, h, z, 0, 0, 0, r[0] + 0.004 + q[2], 1, r[1] + 0.004 + q[2]); } }
-      for (const s of [-1, 1]) { k.tube([[x + s * 0.07, 1.555, z], [x + s * 0.17, 1.515, z], [x + s * 0.222, 1.43, z + 0.005], [x + s * 0.25, 1.2, z + 0.01], [x + s * 0.262, 0.9, z + 0.02]], 0.062, TAN, "solid", m ? 8 : 16, m ? 7 : 12); for (const h of [1.0, 0.915]) k.push(new THREE.CylinderGeometry(0.065, 0.065, 0.03, m ? 8 : 14), h > 0.95 ? YEL : 0x4a3a26, "solid", x + s * (h > 0.95 ? 0.258 : 0.261), h, z + 0.018, 0, 0, s * 0.05); }
-      k.box(x, 1.24, z + 0.1285, 0.05, 0.62, 0.006, 0x8f7544); for (let j = 0; j < (m ? 0 : 4); j++) k.box(x, 1.5 - j * 0.15, z + 0.133, 0.045, 0.02, 0.006, CH, "metal"); for (const s of [-1, 1]) k.box(x + s * 0.12, 0.98, z + 0.123, 0.13, 0.15, 0.012, 0xa88a50);
-      for (const s of [-1, 1]) boot(k, x + s * 0.085, 0.088, 0.3, m); cloth(x, [[0.47, 0.17, 0.12, 0.28], [0.42, 0.19, 0.14, 0.28], [0.36, 0.18, 0.13, 0.28], [0.3, 0.2, 0.15, 0.28], [0.24, 0.185, 0.14, 0.28]], TAN); k.push(new THREE.CylinderGeometry(1, 1, 0.035, m ? 10 : 18, 1, true), YEL, "solid", x, 0.33, 0.28, 0, 0, 0, 0.2, 1, 0.147);
-    }
-  }, function (o) { return [[0, 0.26, 0, (o.n || 4) * 0.62, 2.1, 0.52]]; });
-  const hoserack = kitOf(function (o) { return "hoserack" + Math.max(2, Math.floor((o.len || 2.4) / 0.62)); }, function (k, o) {
-    const n = Math.max(2, Math.floor((o.len || 2.4) / 0.62)), W = n * 0.62, m = few(), S = 0x8a9098;
-    for (const s of [-1, 1]) for (const t of [0.03, 0.43]) k.box(s * (W / 2 - 0.02), 0.65, t, 0.04, 1.3, 0.04, S, "metal"); for (const y of [0.1, 0.72]) for (const t of [0.1, 0.36]) k.cyl(0, y, t, 0.016, 0.016, W, S, "metal", 0, 0, PI / 2, 8); for (const s of [-1, 1]) k.box(s * (W / 2 - 0.02), 1.28, 0.23, 0.03, 0.03, 0.42, S, "metal");
-    // each length rolled flat from its middle: a spiral, both couplings at the outside
-    for (let j = 0; j < 2; j++) for (let i = 0; i < n; i++) {
-      const x = -W / 2 + (i + 0.5) * 0.62, y = 0.355 + j * 0.62, c = (i + j) % 2 ? 0xc0402e : 0xe2dcc6, R = 0.245, w = 0.075; k.lathe(x, y, 0.23 - w / 2, [[0.03, w], [0.03, 0], [R, 0], [R + 0.004, 0.006], [R + 0.004, w - 0.006], [R, w], [0.03, w]], c, "solid", m ? 18 : 34, PI / 2);
-      for (let q = 0; q < (m ? 4 : 9); q++) { const a = 0.05 + q * (m ? 0.05 : 0.0225); k.push(new THREE.RingGeometry(a, a + 0.004, m ? 14 : 28), 0x5a3a30, "solid", x, y, 0.23 + w / 2 + 0.0015); }
-      for (const s of [0, 1]) { const a = 0.9 + s * 0.42; k.cyl(x + Math.cos(a) * (R + 0.035), y + Math.sin(a) * (R + 0.02), 0.23, 0.034, 0.034, 0.07, 0xc9a24a, "metal", 0, 0, a, m ? 10 : 18); if (!m) for (const q of [-1, 1]) k.box(x + Math.cos(a) * (R + 0.035), y + Math.sin(a) * (R + 0.02), 0.23 + q * 0.036, 0.018, 0.02, 0.012, 0xc9a24a, "metal", 0, 0, a); }
-    }
-  }, function (o) { return [[0, 0.23, 0, Math.max(2, Math.floor((o.len || 2.4) / 0.62)) * 0.62, 1.3, 0.46]]; });
   const breathingsets = kitOf(function (o) { return "scba" + (o.n || 4); }, function (k, o) {
     const n = o.n || 4, W = n * 0.5, m = few(), sg = m ? 12 : 24, S = 0x5a6068; for (const s of [-1, 1]) { k.box(s * (W / 2 + 0.01), 0.62, 0.05, 0.04, 1.24, 0.04, S, "gloss"); k.box(s * (W / 2 + 0.01), 0.02, 0.2, 0.04, 0.04, 0.36, S, "gloss"); } for (const y of [0.32, 1.02]) k.box(0, y, 0.04, W, 0.06, 0.03, S, "gloss"); k.box(0, 0.12, 0.2, W, 0.016, 0.3, S, "metal"); k.box(0, 0.14, 0.35, W, 0.05, 0.012, S, "metal");
     for (let i = 0; i < n; i++) { const x = -W / 2 + (i + 0.5) * 0.5;
@@ -298,17 +261,6 @@
     }
     if (o.hat) { k.lathe(-0.135, 1.72, 0.135, [[0.15, 0.012], [0.155, 0], [0.1, 0.0], [0.092, 0.01], [0.086, 0.09], [0.07, 0.11], [0, 0.095]], 0x1d1e22, "solid", m ? 14 : 26); k.lathe(-0.135, 1.72, 0.135, [[0.094, 0.012], [0.091, 0.035]], 0x0d0e10, "gloss", m ? 14 : 26); }
   }, [[0, 0, 0, 0.36, 1.7, 0.36]]);
-  // a bay of library shelving, back at z = 0, books on every shelf
-  const bookstack = kitOf(function (o) { return ["bookstack", o.len || 1.8, (o.seed || 0) & 3].join("|"); }, function (k, o) {
-    const L = o.len || 1.8, H = 2.1, D = 0.3, WD = 0x4a2e1c, m = few(), e = m ? 0 : 0.004; let sd = ((o.seed || 0) & 3) * 7919 + 13; const r = function () { sd = (sd * 16807 + 11) % 2147483647; return sd / 2147483647; }; for (let i = 0; i < 4; i++) r();
-    for (const s of [-1, 1]) k.pill(s * (L / 2 - 0.014), H / 2, D / 2, 0.028, H, D, WD, "gloss", 0, 1, 0.004, 0, 0, 0); k.box(0, H / 2, 0.006, L - 0.04, H - 0.04, 0.01, 0x36210f); k.box(0, 0.05, D / 2 - 0.01, L - 0.05, 0.1, D - 0.03, 0x2a180c, "gloss"); k.prof([[0, H], [D + 0.02, H], [D + 0.03, H + 0.02], [D + 0.02, H + 0.05], [0, H + 0.05]], -L / 2 - 0.02, L / 2 + 0.02, WD, "gloss", e);
-    const C = [0x6b1f24, 0x1f3a2a, 0x1b2a44, 0x4a2e22, 0x8a6a2a, 0x2a2d33, 0x7a4a2a, 0x3a4a52, 0x8c2f24]; const bays = Math.max(1, Math.round(L / 0.95));
-    for (let i = 1; i < bays; i++) k.box(-L / 2 + i * L / bays, H / 2 + 0.04, D / 2, 0.02, H - 0.1, D - 0.01, WD, "gloss");
-    for (let i = 0; i < 6; i++) { const y = 0.1 + i * 0.335; k.box(0, y + 0.009, D / 2, L - 0.05, 0.018, D - 0.01, WD, "gloss"); if (y > 1.95) continue;
-      for (let b = 0; b < bays; b++) { let u = -L / 2 + b * L / bays + 0.024; const end = -L / 2 + (b + 1) * L / bays - 0.024 - (r() < 0.4 ? 0.06 + r() * 0.16 : 0); let run = 0, c = 0, h = 0.24, d = 0.2, lean = 0;
-        while (u < end - 0.02) { if (run-- <= 0) { run = 2 + (r() * 7) | 0; c = C[(r() * C.length) | 0]; h = 0.2 + r() * 0.09; d = 0.16 + r() * 0.07; } const w = m ? 0.09 : 0.032 + r() * 0.034; if (u + w > end) break; const hh = h - (m ? 0 : r() * 0.008); k.box(u + w / 2, y + 0.018 + hh / 2, 0.03 + d / 2, w - 0.0025, hh, d, c, "solid"); if (w > 0.046) k.box(u + w / 2, y + 0.018 + hh * 0.78, 0.0305 + d, w - 0.008, 0.012, 0.001, BR, "metal"); u += w; }
-        if (end + 0.05 < -L / 2 + (b + 1) * L / bays - 0.05 && !m) k.box(u + 0.035, y + 0.018 + 0.108, 0.12, 0.026, 0.22, 0.16, C[(r() * C.length) | 0], "solid", 0, 0, 0.24); } }
-  }, function (o) { return [[0, 0.15, 0, o.len || 1.8, 2.12, 0.3]]; });
   // a canvas basket on a tube frame, post in it
   const hamper = kitOf(function (o) { return "hamper" + ((o.seed || 0) & 1); }, function (k, o) {
     const m = few(), S = 0x8a9098, CV = 0xb9b08e; castors(k, 0.34, 0.24, 0.04); for (const y of [0.13, 0.78]) k.tube([[-0.4, y, -0.29], [0.4, y, -0.29], [0.4, y, 0.29], [-0.4, y, 0.29], [-0.4, y, -0.29]].reduce(function (a, p, i, q) { if (i) { const b = q[i - 1]; for (let j = 1; j <= 6; j++) a.push([b[0] + (p[0] - b[0]) * j / 6, y, b[2] + (p[2] - b[2]) * j / 6]); } return a; }, [[-0.4, y, -0.29]]), 0.012, S, "metal", 48, 6);
@@ -320,6 +272,6 @@
 
   Object.assign(O, { djbooth: djbooth, pastack: pastack, headyoke: headyoke, headlamp: headlamp, jukebox: jukebox, dartboard: dartboard,
     examchair: examchair, lenshead: lenshead, slitlamp: slitlamp, refractor: refractor, eyechart: eyechart, fittingtable: fittingtable, lensbench: lensbench,
-    trophycase: trophycase, slicks: slicks, circuit: circuit, tote: tote, departures: departures, routemap: routemap, newsrack: newsrack,
-    turnoutgear: turnoutgear, hoserack: hoserack, breathingsets: breathingsets, coatstand: coatstand, bookstack: bookstack, hamper: hamper });
+    trophycase: trophycase, slicks: slicks, circuit: circuit, tote: tote, routemap: routemap, newsrack: newsrack,
+    breathingsets: breathingsets, coatstand: coatstand, hamper: hamper });
 })();
