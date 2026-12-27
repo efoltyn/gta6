@@ -43,8 +43,8 @@
   const g = CBZ.game || (CBZ.game = {}), CFG = CBZ.CONFIG || (CBZ.CONFIG = {});
   if (CFG.SHOP_NIGHT == null) CFG.SHOP_NIGHT = true;
   // whose door is locked after hours. (A trap, a casino, an arena, a filling station keep their own.)
-  const KEEP = { food: 1, bar: 1, store: 1, pharmacy: 1, hardware: 1, clothing: 1, electronics: 1, jewelry: 1, guns: 1, security: 1, pawn: 1, barber: 1, eyewear: 1, gym: 1, chop: 1, carlot: 1, bank: 1, realtor: 1 };
-  const ALARM = { bank: 1, jewelry: 1, guns: 1, security: 1, electronics: 1, pharmacy: 1, carlot: 1, pawn: 1 };
+  const KEEP = { food: 1, bar: 1, store: 1, pharmacy: 1, hardware: 1, clothing: 1, electronics: 1, jewelry: 1, guns: 1, security: 1, pawn: 1, barber: 1, eyewear: 1, gym: 1, chop: 1, carlot: 1, bank: 1, realtor: 1, cinema: 1, bowling: 1, brewery: 1, museum: 1 };
+  const ALARM = { bank: 1, museum: 1, jewelry: 1, guns: 1, security: 1, electronics: 1, pharmacy: 1, carlot: 1, pawn: 1 };
   const NEAR = 80, FAR = 125, BELL = 42;                          // m; m; s it rings
   const R = new Map();                                            // lot -> its record, for the shops about you
   let T = 0, acc = 0, scanT = 0, world = null;

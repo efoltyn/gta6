@@ -611,15 +611,15 @@
       // south-east block
       { x: 47, z: SBH + 7, w: 18, d: 14, s: 3, side: 0 },
       { x: 92 - SB - 7, z: 80 - SB - 7, w: 14, d: 14, s: 3, side: 1 },
-      // the waterfront: two houses between Quay Road and the promenade lawn
+      // the waterfront, between Quay Road and the promenade lawn
       { x: -113.5, z: -58, w: 17, d: 30, s: 1, side: 3, venue: "museum" },
-      { x: -96 - SB - 7, z: 58, w: 14, d: 18, s: 2, side: 3 },
+      { x: -110, z: 58, w: 16, d: 28, s: 1, side: 3, venue: "palmhouse" },
       // the rest of the street fronts: North Street beside the north-west
       // tower, Quay Road below the service station's corner, the backs of
       // the North Street row on Tower Lane, both sides of Mill Lane, South
       // Street, East Street
       { x: -62, z: -80 + SB + 7, w: 18, d: 14, s: 3, side: 0 },
-      { x: -96 + SB + 7, z: 64, w: 14, d: 18, s: 2, side: 2 },
+      { x: -96 + SB + 7, z: 62.5, w: 14, d: 23, s: 1, side: 1, venue: "carwash", drive: [["South Street", -1, -81.6, -76.8], ["Quay Road", 1, 51.3, 57.4]] },
       { x: -20, z: -40 - SB - 6, w: 14, d: 12, s: 2, side: 1 },
       { x: 50, z: -40 - SB - 6, w: 14, d: 12, s: 2, side: 1 },
       { x: 30 - SB - 7, z: 34, w: 14, d: 16, s: 3, side: 3 },
