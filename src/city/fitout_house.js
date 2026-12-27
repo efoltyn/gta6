@@ -954,36 +954,80 @@
       if (!CL) return; const step = len / n; for (const e of side ? [-side] : [-1, 1]) for (let i = 0; i < n; i++) { const g = f.at(-len / 2 + step * (i + 0.5), e * (deep / 2 - 0.19), e > 0 ? Math.PI : 0); TH.place(g, 0, 0, 0, CL === 2); }
     };
 
-    const R_study = function (r) {
-      const outer = outerOf(r);
-      // the desk at the back window, looking out
-      const dk = put(r, "back", outer === "hi" ? r.t1 - 1.3 : r.t0 + 1.3, 1.5, 0.72, 0.95, { chair: true }) || put(r, outer, (r.d0 + r.d1) / 2, 1.5, 0.72, 0.95, { chair: true });
-      if (dk) {
-        const p = F.P(dk.d, dk.t), yaw = F.yaw(-dk.dd, -dk.dt), f = FP.pen(B, p.x, p.z, yaw + Math.PI, { y: fy + 0.74 });
-        B.furn("desk", p.x, p.z, yaw, { len: 1.5, deep: 0.7, style: "home", tone: TC });
-        const lp = f.P(0.55, -0.16); FP.tableLamp(B, lp.x, lp.z, fy + 0.74, { rect: loc(r), shade: CL === 2 ? 0x1f5a3c : look.shade });
-        const q = f.P(0, 0); FP.drawLaptop(B, q.x, q.z, fy + 0.74, yaw + Math.PI); TH.books(f, -0.52, 0, -0.1, salt); TH.mug(f, 0.32, 0, 0.12, salt); f.stand({ lathe: "mug", seg: 8 }, -0.28, 0, -0.2, 0.075, 0.1, 0.075, 0x33312e); for (let i = 0; i < 3; i++) f.tube([[-0.28, 0.03, -0.2], [-0.3 + i * 0.02, 0.17, -0.21 + i * 0.01]], 0.0035, [0xd9a441, 0x2f4a6b, 0x23211f][i], { seg: 4 });
+    // a pedestal desk (f: its middle on the floor, +z the visitor's side): drawers to the worker, panels to the room, a leather top at 0.74
+    const pedestalDesk = function (f, L, wood) {
+      const FK = CBZ.forms, G = { mat: "grain" }, g = f.at(0, 0, Math.PI), pw = 0.42, px = L / 2 - 0.25, dk = shade(wood, 0.72);
+      for (const e of [-1, 1]) {
+        f.put({ round: 0.004 }, e * px, 0.385, 0, pw, 0.63, 0.7, wood, G); f(e * px, 0.035, 0, pw - 0.04, 0.07, 0.66, dk, G);
+        for (let i = 0; i < 3; i++) FP.front(g, e * px, [0.2, 0.405, 0.6][i], 0.35, pw - 0.03, [0.23, 0.17, 0.17][i], wood, { style: CL === 2 ? "raised" : "slab", pull: "knob", metal: 0xb08d4e, mat: "grain" });
+        f.form(FK.panel(pw - 0.02, 0.6, 0.016, { rail: 0.06, deep: 0.01, bev: 0.012, raise: true }), e * px, 0.385, 0.35, wood, G);
       }
-      const bh = Math.min(CL === 2 ? 2.4 : 2.05, ceil - fy - 0.28);
-      for (const q of CL === 2 ? [[outer, r.d0 + 0.9], [innerOf(r), null], ["front", null], [outer, r.d1 - 0.8]] : CL ? [[outer, r.d0 + 0.9], [innerOf(r), null]] : [[outer, r.d0 + 0.9]]) { const b1 = put(r, q[0], q[1], 1.1, 0.36, 0.5, { noWin: true }); bookcase(r, b1, 1.1, bh); }
-      const ac = put(r, "front", outer === "hi" ? r.t1 - 0.9 : r.t0 + 0.9, 0.95, 0.92, 0.5);
-      if (ac) { kit("armchair", ac, { style: "wing", tone: Object.assign({}, TC, { cloth: look.second }) }); const lp = at(r, "front", ac.a + (outer === "hi" ? -0.75 : 0.75), 0.3); floorLamp(r, lp.d, lp.t, { r: 2.8, i: 0.45 }); }
-      const d = (r.d0+r.d1)/2, t = (r.t0+r.t1)/2;
-      if (estate && r.d1-r.d0 >= 6.4 && r.t1-r.t0 >= 6.4 && island(r,d,t,3.5,3.5)) {
+      f.form(FK.panel(L - 0.94, 0.5, 0.02, { rail: 0.07, deep: 0.01, bev: 0.012, raise: true }), 0, 0.44, 0.24, wood, G);
+      FP.front(g, 0, 0.64, 0.33, L - 0.96, 0.1, wood, { style: "slab", pull: "knob", metal: 0xb08d4e, mat: "grain" });
+      f.put({ round: 0.01 }, 0, 0.72, 0, L, 0.04, 0.8, wood, G); f.put({ round: 0.001 }, 0, 0.7405, -0.02, L - 0.3, 0.003, 0.52, CL === 2 ? 0x2c4a3c : 0x5a3026, { mat: "uph" });
+      f.solid(-L / 2, L / 2, -0.4, 0.4, 0.74);
+    };
+    const R_study = function (r) {
+      const outer = outerOf(r), inn = innerOf(r), dw = r.d1 - r.d0, tw = r.t1 - r.t0, d = (r.d0 + r.d1) / 2, t = (r.t0 + r.t1) / 2, S = outer === "hi" ? 1 : -1, salon = estate && dw >= 6.4 && tw >= 6.4;
+      // what lies on a desk (f on its top, +z away from the worker)
+      const dress = function (f, w) {
+        const lp = f.P(w * 0.36, 0.12), q = f.P(0, -0.04); FP.tableLamp(B, lp.x, lp.z, f.fy, { rect: loc(r), shade: CL === 2 ? 0x1f5a3c : look.shade }); FP.drawLaptop(B, q.x, q.z, f.fy, f.yaw + Math.PI);
+        TH.books(f, -w * 0.35, 0, 0.1, salt); TH.mug(f, w * 0.22, 0, -0.12, salt); f.stand({ lathe: "mug", seg: 8 }, -w * 0.19, 0, 0.2, 0.075, 0.1, 0.075, 0x33312e); for (let i = 0; i < 3; i++) f.tube([[-w * 0.19, 0.03, 0.2], [-w * 0.19 - 0.02 + i * 0.02, 0.17, 0.21 - i * 0.01]], 0.0035, [0xd9a441, 0x2f4a6b, 0x23211f][i], { seg: 4 });
+        if (w > 1.6) { TH.photo(f, w * 0.2, 0, 0.24, salt + 3); f.put({ round: 0.001 }, -w * 0.22, 0.004, -0.14, 0.21, 0.005, 0.29, 0xf2eee2, { turn: 0.16 }); }
+      };
+      // a room with the floor for it: a pedestal desk out on the rug, whoever works there with the outer wall behind him and the door before him.
+      // Else a writing table at the back window, looking out
+      let own = false;
+      if (CL && !salon && dw >= 3.7 && tw >= 3.7) {
+        const L = CL === 2 ? 1.8 : 1.55, two = tw >= 4.6, st = two ? 2.3 : 1.75, c = t + S * (two ? 0 : 0.1);
+        if (island(r, d, c, L + 0.1, st)) {
+          own = true; const dt = c + S * (two ? 0 : -0.35), f = fp(d, dt, 0, -S), ch = F.P(d, dt + S * 0.68);
+          rug(d, c, Math.min(dw - 0.9, L + 1.3), Math.min(tw - 0.9, st + 0.7), look.rug, CL === 2 ? "persian" : null); pedestalDesk(f, L, look.wood); dress(fp(d, dt, 0, -S, fy + 0.742), L);
+          B.furn("taskChair", ch.x, ch.z, F.yaw(0, -S), { tone: Object.assign({}, TC, { cloth: CL === 2 ? 0x4a2a20 : look.second }) });
+          if (two) for (const e of CL === 2 ? [-1, 1] : [0.6]) { const v = F.P(d + e * 0.45, dt - S * 0.84); B.furn("chair", v.x, v.z, F.yaw(-e * 0.18, S), { style: "uph", tone: Object.assign({}, TC, { cloth: look.second }) }); }
+          const wb = f.P(-L / 2 - 0.02, -0.62); TH.basket(FP.pen(B, wb.x, wb.z, 0, { y: fy }), 0, 0, 0, 0.26, 0.3);
+        }
+      }
+      if (!own) {
+        const dk = put(r, "back", outer === "hi" ? r.t1 - 1.3 : r.t0 + 1.3, 1.5, 0.72, 0.95, { chair: true }) || put(r, outer, d, 1.5, 0.72, 0.95, { chair: true });
+        if (dk) { const p = F.P(dk.d, dk.t); B.furn("desk", p.x, p.z, F.yaw(-dk.dd, -dk.dt), { len: 1.5, deep: 0.7, style: "home", tone: TC }); dress(fp(dk.d, dk.t, -dk.dd, -dk.dt, fy + 0.74), 1.5); }
+      }
+      // books on every wall that has the length for them
+      const bh = Math.min(CL === 2 ? 2.4 : 2.05, ceil - fy - 0.28); let cases = CL === 2 ? 5 : CL && !CBZ.forms.low ? 3 : CL ? 2 : 1;
+      for (const q of [[outer, r.d0 + 0.9], [outer, r.d1 - 0.8], [inn, null], ["front", null], ["back", null]]) { if (!cases) break; const b1 = put(r, q[0], q[1], 1.1, 0.36, 0.5, { noWin: true }); if (b1) { bookcase(r, b1, 1.1, bh); cases--; } }
+      const ac = put(r, "front", outer === "hi" ? r.t1 - 0.9 : r.t0 + 0.9, 0.95, 0.92, 0.5) || CL && put(r, "back", outer === "hi" ? r.t1 - 0.9 : r.t0 + 0.9, 0.95, 0.92, 0.5);
+      if (ac) {
+        kit("armchair", ac, { style: "wing", tone: Object.assign({}, TC, { cloth: look.second }) }); const lp = at(r, ac.wall, ac.a + (outer === "hi" ? -0.75 : 0.75), 0.3); floorLamp(r, lp.d, lp.t, { r: 2.8, i: 0.45 });
+        const o = at(r, ac.wall, ac.a, 1.34), Q = { d0: o.d - 0.3, d1: o.d + 0.3, t0: o.t - 0.3, t1: o.t + 0.3 }; if (CL && free(r, Q)) { r._keep.push(Q); FP.ottoman(fp(o.d, o.t, ac.dd, ac.dt), 0.56, look.second, look.wood); }
+      }
+      // a low cabinet: the printer and the post on it, a picture over it; a globe; a plant
+      if (CL) for (const w of [inn, "front", "back", outer]) {
+        const c = put(r, w, null, 1.2, 0.42, 0.5, { noWin: true }); if (!c) continue;
+        kit("credenza", c, { len: 1.2, h: 0.78, deep: 0.4, n: 2, tone: TC }); const f = pp(c, fy + 0.78);
+        f.put({ round: 0.02 }, -0.28, 0.08, 0, 0.42, 0.16, 0.32, 0xe4e3df); f.put({ round: 0.003 }, -0.28, 0.163, -0.02, 0.36, 0.008, 0.24, 0x2a2c30); f.put({ round: 0.002 }, -0.28, 0.045, 0.19, 0.24, 0.008, 0.1, 0xf6f4ee); f.put({ round: 0.002 }, -0.13, 0.13, 0.161, 0.07, 0.03, 0.004, 0x22303a);
+        TH.vase(f, 0.36, 0, -0.02, salt + 4); TH.mags(f, 0.12, 0, 0.02, salt); art(r, w, c.a, fy + 1.6, 0.8, 0.6, 31); break;
+      }
+      if (CL) for (const w of ["back", "front"]) { if (plantAt(r, w, S > 0 ? r.t1 - 0.45 : r.t0 + 0.45, true, 9) || plantAt(r, w, S > 0 ? r.t0 + 0.45 : r.t1 - 0.45, true, 9)) break; }
+      if (CL === 2) for (const w of ["front", "back"]) {
+        const c = at(r, w, S > 0 ? r.t0 + 0.5 : r.t1 - 0.5, 0.42), Q = { d0: c.d - 0.28, d1: c.d + 0.28, t0: c.t - 0.28, t1: c.t + 0.28 }; if (!free(r, Q)) continue; r._keep.push(Q);
+        const f = fp(c.d, c.t, 0, -S), ring = []; for (let i = 0; i <= 10; i++) { const a = -1.1 + i * 0.334; ring.push([Math.sin(a) * 0.21, 0.88 - Math.cos(a) * 0.21, 0]); }
+        f.stand({ lathe: "stick", seg: 12 }, 0, 0, 0, 0.36, 0.68, 0.36, look.wood, { mat: "grain" }); f.put({ lathe: "orb", seg: 14 }, 0, 0.88, 0, 0.38, 0.38, 0.38, 0x6e93a4); f.tube(ring, 0.008, 0xb08d4e, { seg: 5 }); f.solid(-0.18, 0.18, -0.18, 0.18, 1.05); break;
+      }
+      if (salon && island(r,d,t,3.5,3.5)) {
         const c = F.P(d,t);
         rug(d,t,3.82,4.44,look.rug);
         if (H(plan.ox,plan.oz,0x570) < .48) {
           estate.grandPiano(B,c.x,c.z,F.yaw(-1,0));
         } else {
           estate.poolTable(B,c.x,c.z,F.yaw(1,0),pick([0x246658,0x324c69,0x7a3c35],17));
-          const rack = put(r,innerOf(r),d,.9,.2,.55,{ noWin:true });
+          const rack = put(r,inn,d,.9,.2,.55,{ noWin:true });
           if (rack) {
             const q = F.P(rack.a,inFrom(r,rack.wall,.025));
             estate.cueRack(B,q.x,q.z,rack.yaw);
           }
         }
-      } else rug(d,t,Math.min(2.4, r.d1 - r.d0 - 1.2), Math.min(2.0, r.t1 - r.t0 - 1.2), look.rug);
-      for (const w of [innerOf(r), "front", outer, "back"]) { const W = wallOf(r, w); if (art(r, w, (W.lo + W.hi) / 2, fy + 1.64, 0.8, 0.6, 31)) break; }
+      } else if (!own) rug(d,t,Math.min(2.4, dw - 1.2), Math.min(2.0, tw - 1.2), look.rug);
+      for (const w of [inn, "front", outer, "back"]) { const W = wallOf(r, w); if (art(r, w, (W.lo + W.hi) / 2, fy + 1.64, 0.8, 0.6, 31)) break; }
       warm(r); lightAt(r,d,t,{ kind: CL === 2 ? "chandelier" : "dome" });
     };
     const R_bed = function (r, idx) {
@@ -1427,6 +1471,7 @@
         const n = clamp(nums.length, 6, 16), cols = Math.ceil(n / 2), BW = Math.max(0.9, cols * 0.15 + 0.12), q = put(r, "back", O.sd > 0 ? r.t0 + 1.5 : r.t1 - 1.5, BW + 0.1, 0.34, 0.6, { noWin: true }) || put(r, "front", null, BW + 0.1, 0.34, 0.6, { noWin: true });
         if (q) B.whole(function () {
           const f = wp(r, q.wall).at(q.a, 0.012), dk = shade(look.wood, 0.55); hung(r, q.wall, q.a, BW + 0.1);
+          FP.wallClock(f, 0, 2.29, 0.28, 0x3a3430);
           f.form(CBZ.forms.panel(BW, 0.74, 0.03, { rail: 0.045, deep: 0.014, bev: 0.005 }), 0, 1.72, 0, look.wood, { mat: "grain" });
           for (let i = 0; i < n; i++) {
             const x = -BW / 2 + 0.06 + (i % cols + 0.5) * (BW - 0.12) / cols, y = 1.95 - Math.floor(i / cols) * 0.31;
@@ -1445,10 +1490,19 @@
       if (dk) { B.furn("desk", dk.x, dk.z, F.yaw(-dk.dd, -dk.dt), { len: 1.2, deep: 0.6, style: "home", tone: TC }); FP.tableLamp(B, F.P(dk.d, dk.t).x, F.P(dk.d, dk.t).z, fy + 0.745, { rect: loc(r) }); }
       const fc = put(r, "back", O.sd > 0 ? r.t1 - 0.4 : r.t0 + 0.4, 0.48, 0.62, 0.5);
       if (fc) { const f = pp(fc); f.put({ round: 0.006 }, 0, 0.67, -0.01, 0.46, 1.3, 0.58, 0x7d8288); for (let q = 0; q < 4; q++) { f.put({ round: 0.005 }, 0, 0.19 + q * 0.32, 0.286, 0.43, 0.3, 0.016, 0x8a9096); f.put({ round: 0.004 }, 0, 0.27 + q * 0.32, 0.3, 0.11, 0.018, 0.014, 0xc6cbce); f(0, 0.22 + q * 0.32, 0.2955, 0.08, 0.035, 0.002, 0xf2eee2); } }
-      // his chair for the slow hours, the day's papers by it, the town in a frame, a rug on the boards
+      if (dk) { const f = pp(dk, fy + 0.74); TH.books(f, 0.42, 0, -0.1, salt, { n: 3 }); TH.mug(f, 0.12, 0, 0.12, salt); f.put({ round: 0.001 }, -0.14, 0.004, 0.06, 0.3, 0.005, 0.22, 0xf2eee2, { turn: 0.12 }); const wb = pp(dk).at(0.76, 0); TH.basket(wb, 0, 0, 0, 0.24, 0.28); }
+      // a safe on its plinth, a post rack over it, last week's notices
+      const sf = put(r, "front", O.sd > 0 ? r.t1 - 0.45 : r.t0 + 0.45, 0.56, 0.52, 0.5, { noWin: true });
+      if (sf) {
+        const f = pp(sf); f(0, 0.04, 0, 0.54, 0.08, 0.48, 0x2a2c2e); f.put({ round: 0.012 }, 0, 0.44, 0, 0.52, 0.72, 0.46, 0x3d4a45); f.put({ round: 0.006 }, 0, 0.44, 0.236, 0.44, 0.62, 0.02, 0x47564f); f.disc(-0.02, 0.52, 0.262, 0.1, 0.03, 0xb9bec0); f.disc(-0.02, 0.52, 0.283, 0.05, 0.014, 0x2a2c2e);
+        for (let i = 0; i < 3; i++) { const a = i * 2.094 + 0.4; f.tube([[0.12, 0.4, 0.262], [0.12 + Math.cos(a) * 0.055, 0.4 + Math.sin(a) * 0.055, 0.268]], 0.006, 0xb9bec0, { seg: 5 }); } f.solid(-0.27, 0.27, -0.24, 0.24, 0.8);
+        const g = wp(r, "front").at(sf.a, 0.012), n = 5; g.put({ round: 0.004 }, 0, 1.45, 0.01, 0.7, 0.52, 0.02, shade(look.wood, 0.8), { mat: "grain" }); for (const e of [-1, 1]) g.put({ round: 0.003 }, e * 0.34, 1.45, 0.08, 0.02, 0.52, 0.14, look.wood, { mat: "grain" });
+        for (let i = 0; i < n; i++) { g.put({ round: 0.002 }, 0, 1.2 + i * 0.125, 0.08, 0.66, 0.012, 0.13, look.wood, { mat: "grain" }); if (i < n - 1) for (let q = 0; q < 4; q++) if (H(salt, i * 5 + q, 0xB1C) < 0.6) g.put({ round: 0.001 }, -0.24 + q * 0.16, 1.212 + i * 0.125 + 0.018, 0.09, 0.12, 0.024, 0.1, [0xf2eee2, 0xe8dcc0, 0xd9d2c0][(i + q) % 3]); }
+      }
+      if (r.d1 - r.d0 > 2.2 && r.t1 - r.t0 > 2.4) rug((r.d0 + r.d1) / 2, (r.t0 + r.t1) / 2 + O.sd * 0.3, Math.min(1.8, r.d1 - r.d0 - 1), Math.min(1.2, r.t1 - r.t0 - 1.4), look.rug);
+      // his chair for the slow hours, the town in a frame
       { const ac = put(r, "front", null, 0.8, 0.82, 0.6) || put(r, O.outer, null, 0.8, 0.82, 0.6); if (ac) kit("armchair", ac, { tone: Object.assign({}, TC, { cloth: look.second }) }); }
       for (const w of ["front", "back", O.outer]) { const W2 = wallOf(r, w); if (art(r, w, (W2.lo + W2.hi) / 2, fy + 1.62, 0.8, 0.56, 4)) break; }
-      if ((r.d1 - r.d0) > 2.6 && (r.t1 - r.t0) > 3.6) rug((r.d0 + r.d1) / 2, (r.t0 + r.t1) / 2 + O.sd * 0.4, 1.5, 2.2, look.rug, "bordered");
       lightAt(r, (r.d0 + r.d1) / 2, (r.t0 + r.t1) / 2, { kind: "dome", r: 4.2, i: 0.6 });
     };
     /* WHAT ELSE A ROOM THAT IS LET HAS, on whatever wall is bare once the bed, the set and the wardrobe stand: a desk and its
@@ -1779,7 +1833,7 @@
           // balusters: two to a tread (one in a poor house)
           for (let j = 1; j < S.n; j++) for (const q of CL ? [0.27, 0.77] : [0.5]) { const dc = S.dS + (j - 1 + q) * S.g, y = yN(dc) + 0.06, h = yN(dc) + 0.875 - y; balus(dc, y, inner, h); }
           // a runner up the middle, held by a rod at each riser
-          if (CL && !(CBZ.deviceClass === "phone")) { const cw = lw * 0.62, cc = FP.mixHex(look.second, 0x2a2624, 0.12), rm = { mat: "rug" }; for (let j = 1; j < S.n; j++) { const top = ft.y0 + j * ft.rise - fy, d0 = S.dS + (j - 1) * S.g; sp(d0 + S.g / 2 - 0.006, top + 0.009, tc, S.g + 0.036, 0.01, cw, cc, { mat: "rug", free: true, faces: 63 }); sp(d0 - 0.029, top - ft.rise / 2 + 0.004, tc, 0.01, ft.rise + 0.006, cw, cc, { mat: "rug", free: true, faces: 63 }); if (CL === 2) sp.put({ form: CBZ.forms.pose(CBZ.forms.shape({ cyl: 1, seg: 6 }, 0.012, cw + 0.06, 0.012), Math.PI / 2, 0, 0) }, d0 - 0.036, top - ft.rise + 0.02, tc, 1, 1, 1, 0xb8924a, { free: true }); } void rm; }
+          if (CL) { const cw = lw * 0.62, cc = FP.mixHex(look.second, 0x2a2624, 0.12); for (let j = 1; j < S.n; j++) { const top = ft.y0 + j * ft.rise - fy, d0 = S.dS + (j - 1) * S.g; sp(d0 + S.g / 2 - 0.006, top + 0.009, tc, S.g + 0.036, 0.01, cw, cc, { mat: "rug", free: true, faces: CBZ.forms.low ? 6 : 63 }); sp(d0 - 0.029, top - ft.rise / 2 + 0.004, tc, 0.01, ft.rise + 0.006, cw, cc, { mat: "rug", free: true, faces: CBZ.forms.low ? 2 : 63 }); if (CL === 2) sp.put({ form: CBZ.forms.pose(CBZ.forms.shape({ cyl: 1, seg: 6 }, 0.012, cw + 0.06, 0.012), Math.PI / 2, 0, 0) }, d0 - 0.036, top - ft.rise + 0.02, tc, 1, 1, 1, 0xb8924a, { free: true }); } }
           // the pictures climb with it
           for (let i = 0; i < 4; i++) { const d = S.dS + (S.dT - S.dS) * (0.16 + i * 0.22), y = yN(d) + 1.42; if (y + 0.35 > ft.y1 + (k + 1 < plan.st ? 0.9 : -0.3) || winsOn({ t0: S.lane[0], t1: S.lane[1] }, sg > 0 ? "lo" : "hi", true).some(function (q) { return q.a1 > d - 0.35 && q.a0 < d + 0.35; })) continue; const q = FP.penAt(B, F, 0, S.wall + sg * 0.013, 0, sg, 1, 0), h = [0.5, 0.36, 0.46, 0.34][i], w = [0.38, 0.46, 0.34, 0.44][i]; FP.picture(q, d, y - fy, w, h, { cell: pick(PICS[CL], 50 + i), frame: i % 2 && look.frame !== "gilt" ? "wood" : look.frame, mount: true }); }
           if (k === 0) {
@@ -1799,13 +1853,10 @@
           }
           // the well's edge, lined from this ceiling up to the floor above
           {
-            const yb = ceil - 0.02, yt = ft.y1 + 0.01, ym = (yb + yt) / 2, hh = yt - yb;
-            if (hh > 0.05) {
-              hb((S.dS + S.dT) / 2, ym, S.inner + sg * 0.015, S.dT - S.dS + 0.06, hh, 0.03, 0xf6f4f0, FREE);
-              hb((S.dS + S.dT) / 2, ym, S.wall - sg * 0.015, S.dT - S.dS + 0.06, hh, 0.03, 0xf6f4f0, FREE);
-              hb(S.dS + 0.03, ym, tc, 0.03, hh, lw + 0.04, 0xf6f4f0, FREE);
-              hb(S.dT + 0.015, ym, tc, 0.03, hh, lw + 0.04, 0xf6f4f0, FREE);
-            }
+            // (a centimetre proud of the slab's own edge; by the wall up behind the next floor's skirting, by the balustrade as a lip)
+            const yb = ceil - 0.02, edge = function (d, t, yt, dd, tt) { if (yt - yb > 0.05) hb(d, (yb + yt) / 2, t, dd, yt - yb, tt, 0xf6f4f0, FREE); }, mid = (S.dS + S.dT) / 2, run = S.dT - S.dS + 0.06, lip = ft.y1 + 0.026;
+            edge(mid, S.inner + sg * 0.02, lip, run, 0.044); edge(mid, S.wall - sg * 0.02, ft.y1 + 0.04, run, 0.044);
+            edge(S.dS + 0.033, tc, lip, 0.044, lw + 0.04); edge(S.dT + 0.012, tc, ft.y1 + 0.01, 0.044, lw + 0.04);
           }
           const lp = F.P((S.dS + S.dT) / 2, tc + sg * 0.6);
           B.light(lp.x, lp.z, { kind: "dome", r: 4.4, i: 0.5 });

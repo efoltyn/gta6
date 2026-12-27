@@ -451,14 +451,20 @@
       const q = U(u, v), y = K.nightstand(B, { P: function () { return q; }, yaw: function () { return Y(du, dv); } }, 0, 0, WALNUT);
       K.tableLamp(B, q.x, q.z, y, { rect: rr(name) }); K.things.books(PEN(B, q.x, q.z, Y(du, dv)), -0.13, 0.521, 0.09, u + v, { n: 2 });
     };
+    // linen at both ends of a wall of glass and the rail it runs on: the wall from (ua, va) to (ub, vb), its room the way (du, dv)
+    const drapes = function (ua, va, ub, vb, du, dv, col) {
+      const m = U((ua + ub) / 2, (va + vb) / 2), len = Math.abs(ub - ua) + Math.abs(vb - va), f = K.pen(B, m.x, m.z, Y(du, dv), { y: fy, free: true }), h = Math.min(2.72, B.ceil - fy - 0.2), w = Math.min(0.75, len * 0.14);
+      f.tube([[-len / 2 + 0.06, h + 0.05, 0.13], [len / 2 - 0.06, h + 0.05, 0.13]], 0.013, BRASS, { seg: 6 });
+      for (const e of [-1, 1]) f.put({ form: CBZ.forms.pleat(w, h, 0.13, { v: e + 1 }) }, e * (len / 2 - 0.1 - w / 2), 0.02 + h / 2, 0.13, w, h, 0.13, col, { mat: "uph" });
+    };
     // paint: every partition face, by the room it faces
     const PAINT = { foyer: 0xe9e3d6, cloak: 0xdfe3df, study: 0x3f4a44, gallery: 0xefeae0, games: 0x2f3a36, guestBath: 0xe6e8e6,
       guest: 0xe4ddd0, dressing: 0xe9e2d4, bath: 0xe8e6e0, master: 0xe6dfd2, kitchen: 0xeeeae2, great: 0xeeeae2,
       hall: 0xefeae0, stairHall: 0xe9e3d6 };
-    const FLOOR = { foyer: ["marble", 0xd8d2c6], cloak: ["tile", 0xcdc8bc], study: ["parquet", 0xffffff], gallery: ["parquet", 0xffffff],
-      games: ["wood", 0xc9b8a0], guestBath: ["tile", 0xd2cec4], guest: ["parquet", 0xf2ead8], dressing: ["parquet", 0xf2ead8],
-      bath: ["marble", 0xcfc9bc], master: ["parquet", 0xf2ead8], kitchen: ["marble", 0xd2ccc0], great: ["parquet", 0xffffff],
-      hall: ["parquet", 0xffffff], stairHall: ["marble", 0xd8d2c6] };
+    const FLOOR = { foyer: ["marble", 0xb9b0a0], cloak: ["tile", 0xb4aea0], study: ["parquet", 0xffffff], gallery: ["parquet", 0xffffff],
+      games: ["wood", 0xc9b8a0], guestBath: ["tile", 0xb9b4a8], guest: ["parquet", 0xf2ead8], dressing: ["parquet", 0xf2ead8],
+      bath: ["marble", 0xaba597], master: ["parquet", 0xf2ead8], kitchen: ["marble", 0xb0a898], great: ["parquet", 0xffffff],
+      hall: ["parquet", 0xffffff], stairHall: ["marble", 0xb9b0a0] };
     // where two rooms meet with no wall between them, and under every doorway,
     // the floor and the ceiling carry across (each room's own stop at the wall line)
     const seam = function (ua, ub, va, vb, mat, tint, lid) {
@@ -567,6 +573,7 @@
       { const q = U(uM - PW / 2 - 0.26, bv + 1.6); B.furn("credenza", q.x, q.z, Y(-1, 0), { len: 2.2 });
         if (B.tv) B.tv(U(uM - PW / 2, bv + 1.6).x, U(uM - PW / 2, bv + 1.6).z, Y(-1, 0), { w: 1.5, mount: "wall", atWall: true, y: fy + 1.55 }); }
       plant(u0 + 0.6, vB + 0.9, true, 7);
+      drapes(u0, V, uM - PW / 2, V, 0, -1, 0xbdb09a); drapes(u0, vB + PW / 2, u0, V, 1, 0, 0xbdb09a);
       art(bu, vB + PW / 2, 0, 1, 1.6, 0.7, 5);
       lite(bu, bv + 1.5, "master", { kind: "pendant", drop: 0.45, r: 6, i: 0.55 });
       lite(u0 + 2.2, V - 2.3, "master", { kind: "can", r: 4, i: 0.4 }); }
@@ -583,8 +590,8 @@
       for (const e of [-1, 1]) bedside(uM + PW / 2 + 0.3, gv + e * 1.15, 1, 0, "guest");
       rug(uM + 2.4, gv, 2.6, 3.0, 0x9a8a6a);
       { const q = U(uG - PW / 2 - 0.31, V - 2.2); B.furn("wardrobe", q.x, q.z, Y(-1, 0), { len: 1.8, h: 2.2 }); }
-      { const q = U(gu + 0.6, V - 0.55); B.furn("desk", q.x, q.z, Y(0, 1), { len: 1.3, deep: 0.6 }); }
-      art(uM + PW / 2, gv, 1, 0, 1.2, 0.6, 2);
+      { const q = U(gu + 0.6, V - 0.55); B.furn("desk", q.x, q.z, Y(0, 1), { len: 1.3, deep: 0.6, style: "home", tone: { wood: WALNUT } }); const g = PEN(B, q.x, q.z, Y(0, 1), { y: fy + 0.74 }), p = g.P(0.46, 0.08); K.tableLamp(B, p.x, p.z, fy + 0.74, { rect: rr("guest") }); K.things.books(g, -0.45, 0, 0.05, 5); K.things.vase(g, -0.15, 0, 0.12, 3, { h: 0.16 }); }
+      art(uM + PW / 2, gv, 1, 0, 1.2, 0.6, 2); drapes(uM + PW / 2, V, uG - PW / 2, V, 0, -1, 0x9aa28e);
       lite(gu, gv, "guest", { kind: "dome", r: 5.5, i: 0.6 }); }
     // ---- KITCHEN: the tall wall on the study side, the island, stools, breakfast at the glass
     { const kv = v1 / 2 + 0.1, ku = uS + PW / 2;
@@ -595,6 +602,7 @@
       // breakfast: a round table by the glass
       { const bu2 = Math.min(u1 - 2.6, uS + 8.2), q = U(bu2, 2.6); roundRug(B, q.x, q.z, 3.0, 0x9aa892);
         B.furn("table", q.x, q.z, Y(1, 0), { len: 1.2, deep: 1.2, seats: 4 });
+        { const g = PEN(B, q.x, q.z, Y(1, 0), { y: fy + 0.74 }), T = K.things; T.bowl(g, 0.05, 0, 0, 7); T.vase(g, -0.3, 0, 0.12, 4, { h: 0.18 }); T.mug(g, 0.36, 0, 0.28, 2); T.mug(g, -0.2, 0, -0.38, 5); T.mags(g, 0.34, 0, -0.26, 3); }
         lite(bu2, 2.6, "kitchen", { kind: "pendant", drop: 0.7, r: 4.5, i: 0.55 }); }
       for (const e of [0.3, 0.7]) lite(uS + (u1 - uS) * e, kv, "kitchen", { kind: "can", r: 5, i: 0.5 }); }
     // ---- GREAT ROOM (with a stair hall it runs from the hall's wall `ga` to
@@ -604,8 +612,9 @@
       // dining: a table for ten, the sideboard on the wall behind it
       { const du = ga + gW * 0.52, dv = v2 + 2.9;
         rug(du, dv, 5.2, 3.4, 0x5a4a44);
-        furn("table", du, dv, 0, 1, { len: 3.4, deep: 1.15, seats: 10 });
-        { const p = U(du, dv); pendantRow(B, p.x, p.z, Y(0, 1), 2.4, 3); }
+        furn("table", du, dv, 0, 1, { len: 3.4, deep: 1.15, seats: 10 }); drapes(u1, 0, u1, gb - (HL ? PW / 2 : 0), -1, 0, 0xc6bba6);
+        { const p = U(du, dv), g = PEN(B, p.x, p.z, Y(0, 1), { y: fy + 0.74 }), T = K.things; pendantRow(B, p.x, p.z, Y(0, 1), 2.4, 3);
+          g.put({ round: 0.002 }, 0, 0.004, 0, 2.5, 0.008, 0.32, 0xd9cfb8, { mat: "uph" }); T.vase(g, 0, 0.008, 0, 9, { h: 0.24 }); for (const e of [-1, 1]) { T.candle(g, e * 0.42, 0.008, 0, 0.32); T.bowl(g, e * 0.95, 0.008, 0, 3 + e, { d: 0.24, empty: e > 0 }); for (let i = 0; i < 5; i++) T.place(g.at(-1.7 + 0.68 * (i + 0.5), e * 0.385, e > 0 ? PI : 0), 0, 0, 0, true); } }
         { const q = U(ga + PW / 2 + 0.26, v2 + 2.2); B.furn("credenza", q.x, q.z, Y(1, 0), { len: 2.4 }); art(ga + PW / 2, v2 + 2.2, 1, 0, 1.6, 0.9, 1); } }
       // the bar on the same wall, three stools at its counter
       { const bv = Math.min(P.vG1 - 0.2, v2 + 6.4);

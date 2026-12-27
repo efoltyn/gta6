@@ -452,15 +452,7 @@
           floorY: B.y0, col, runX: ax, w: 1.12, h: 2.15, kit: true,
           hex: 0x6a4834, hinge: -1, side: ax ? U.inZ : U.inX });
       }
-      const bed = U.plan && U.plan.bed;
-      if (bed) {
-        const r = B.furn("bed", bed.x, bed.z, bed.yaw, { len: bed.len, wide: bed.wide,
-          tone: bed.tone, two: !U.hotel && U.plan.tenant !== "vacant" && CBZ.residents && CBZ.residents.unit(B.ox, B.oz, U).n > 1 });
-        U.bedRecs = r && r.beds || [];
-        U.bedRec = U.bedRecs[0];
-      }
-      const kitchen = U.plan && U.plan.kitchen;
-      if (kitchen) B.loot(kitchen.x, kitchen.z, "kitchen");
+      CBZ.fitoutUnitBeds(B, U);
     }
     return CBZ.fitoutPlanOf("residential")(B);
   });

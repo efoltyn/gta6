@@ -416,7 +416,7 @@
     g.setIndex(idx); if (bent) g.computeVertexNormals();
     g.computeBoundingSphere();
     const KIT = LIGHT && !bent && CBZ.storeFixtureKit;
-    if (KIT && KIT.coarse && idx.length > 660) for (const cell of [0.036, 0.05, 0.065]) { const it = KIT.coarse(new THREE.Mesh(g), cell, 150); let q = it.next(); while (!q.done) q = it.next(); if (q.value) { g.dispose(); g = q.value.geometry; break; } }
+    if (KIT && KIT.coarse && idx.length > 1020) for (const cell of [0.036, 0.05, 0.065]) { const it = KIT.coarse(new THREE.Mesh(g), cell, 150); let q = it.next(); while (!q.done) q = it.next(); if (q.value) { g.dispose(); g = q.value.geometry; break; } }
     g._shared = true;                   // survives any host teardown traversal
     const G = { geo: g, x0: x0, x1: x1, z0: z0, z1: z1, h: y1, boxes: pos.length / 24 };
     GEO.set(key, G);
