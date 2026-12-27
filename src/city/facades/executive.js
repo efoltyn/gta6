@@ -137,19 +137,20 @@
         // ---- the garden front's bow: six columns on a half round, the cornice carried over them, a balcony within
         if (q.bow) H.on("b", function () {
           const R = q.bow, n = 6, base = 0.24, A = (rr, m) => EK.arc(0, 0, rr, Math.PI, 0, m || 24), hold = (rr, y0, y2, c0) => { const m = 18; for (let i = 0; i < m; i++) { const p = [Math.cos(i / m * Math.PI) * rr, Math.sin(i / m * Math.PI) * rr], g = [Math.cos((i + 1) / m * Math.PI) * rr, Math.sin((i + 1) / m * Math.PI) * rr]; H.solid(Math.min(p[0], g[0]) - 0.05, Math.max(p[0], g[0]) + 0.05, y0, y2, Math.min(p[1], g[1]) - 0.05, Math.max(p[1], g[1]) + 0.05); } };
-          const plats = (rr, t, m) => { for (let j = 0; j < m; j++) { const c0 = j * rr / m, c1 = (j + 1) * rr / m, x = Math.sqrt(Math.max(0, rr * rr - c1 * c1)); if (x > 0.3) H.plat(-x, x, c0, c1, t); } };
+          // slabs that cover every point more than k inside the rim and never stand out past it
+          const plats = (rr, t, k) => { const q = rr - k, m = Math.ceil(q / k); for (let j = 0; j < m; j++) { const c0 = j * q / m, x = Math.sqrt(q * q - c0 * c0); H.plat(-x, x, c0, (j + 1) * q / m, t); } };
           const disc = (rr, y, lay, c, down) => S.floor(A(rr, 24), y, lay, c, down ? { down: true } : null);
           // the stylobate, one step up from the terrace
-          disc(R + 1.25, base, "flags", 0xcfc7b4); S.sweep(A(R + 1.25), 0, [[-0.02, 0], [0, 0], [0, base - 0.05], [0.03, base - 0.05], [0.03, base]], "plain", EK.shade(white, 0.92), { open: true }); plats(R + 1.25, base, 6);
+          disc(R + 1.25, base, "flags", 0xcfc7b4); S.sweep(A(R + 1.25), 0, [[-0.02, 0], [0, 0], [0, base - 0.05], [0.03, base - 0.05], [0.03, base]], "plain", EK.shade(white, 0.92), { open: true }); plats(R + 1.25, base, 0.35);
           for (let i = 0; i < n; i++) { const th = (i + 0.5) / n * Math.PI, a = R * Math.cos(th), c = R * Math.sin(th); S.turn(a, c, th - Math.PI / 2, () => S.column(0, 0, base, y1 - base, r * 0.94, white, { order: "ionic", flutes: false })); H.solid(a - r, a + r, base, y1, c - r, c + r); }
           const o = R + r * 1.0, i0 = R - r * 1.0;
           S.sweep(A(o, 28), y1, [[-0.05, 0], [0, 0], [0, eh * 0.13], [0.03, eh * 0.14], [0.03, eh * 0.27], [0.08, eh * 0.30], [0.08, eh * 0.33], [-0.02, eh * 0.35], [-0.02, eh * 0.62]], "plain", white, { open: true }); S.dentils(A(o - 0.02, 28), y1 + eh * 0.62 + 0.02, 0.07, white); S.sweep(A(o - 0.02, 28), y1 + eh * 0.62, P.cornice(eh * 0.38, eh * 0.42), "plain", white, { open: true });
           { const p = A(o, 28), g = A(i0, 28); for (let i = 0; i + 1 < p.length; i++) { S.poly([[p[i][0], y1, p[i][1]], [g[i][0], y1, g[i][1]], [g[i + 1][0], y1, g[i + 1][1]], [p[i + 1][0], y1, p[i + 1][1]]], "plain", EK.shade(white, 0.9)); S.poly([[g[i][0], y1, g[i][1]], [g[i][0], y1 + 0.5, g[i][1]], [g[i + 1][0], y1 + 0.5, g[i + 1][1]], [g[i + 1][0], y1, g[i + 1][1]]], "plain", white); } }
           disc(i0 + 0.05, y1 + 0.46, "plain", EK.shade(white, 0.88), true); disc(o + 0.3, plate + 0.02, "seam", 0x80868a);
-          S.balustrade(A(o - 0.1, 12), plate, 1.0, white, { bay: 9, pier: 0.4 }); hold(o - 0.1, top, top + 1.1); plats(o - 0.3, top + 0.06, 5);
+          S.balustrade(A(o - 0.1, 12), plate, 1.0, white, { bay: 9, pier: 0.4 }); hold(o - 0.1, top, top + 1.1); plats(o, top + 0.06, 0.5);
           // the balcony on the family floor: a stone deck on its brackets, an iron rail
           const br = i0 - 0.3, by = FH + 0.15; disc(br, by, "slab", 0xd3ccbd); disc(br, by - 0.26, "plain", EK.shade(white, 0.86), true); S.sweep(A(br), by - 0.26, [[-0.02, 0], [0, 0.02], [0, 0.12], [0.06, 0.16], [0.06, 0.26], [-0.04, 0.262]], "plain", white, { open: true });
-          S.railing(A(br - 0.12, 18), by, 1.0, 0x24272a, { scroll: true }); hold(br - 0.12, by, by + 1.0); plats(br - 0.2, by, 5);
+          S.railing(A(br - 0.12, 18), by, 1.0, 0x24272a, { scroll: true }); hold(br - 0.12, by, by + 1.0); plats(br, by, 0.5);
           for (let i = 1; i < 6; i++) { const t = i / 6 * Math.PI; S.turn(0, 0, t - Math.PI / 2, () => S.box(-0.09, 0.09, by - 0.5, by - 0.26, SK, br - 0.1, "plain", white, "kt")); }
         });
       });

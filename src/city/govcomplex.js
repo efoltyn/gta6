@@ -511,7 +511,7 @@
 
   // A STRAIGHT RUN of solid wall, split around an optional gate gap, as one
   // merged-friendly box per piece plus a matching collider per piece.
-  function wallRun(root, ax, az, bx, bz, h, thick, hex, gapC, gapW) {
+  function wallRun(root, ax, az, bx, bz, h, thick, hex, gapC, gapW, runs) {
     const horiz = Math.abs(bx - ax) > Math.abs(bz - az);
     const a = horiz ? Math.min(ax, bx) : Math.min(az, bz);
     const b = horiz ? Math.max(ax, bx) : Math.max(az, bz);
@@ -527,11 +527,33 @@
       const c = (p[0] + p[1]) / 2;
       const x = horiz ? c : fixed, z = horiz ? fixed : c;
       const w = horiz ? len : thick, d = horiz ? thick : len;
+      col(x, z, w, d, 0, h + 0.2);
+      if (runs) { runs.push({ x: x, z: z, along: horiz, len: len, gate0: p[0] > a + 0.01, gate1: p[1] < b - 0.01 }); continue; }
       box(root, x, h / 2, z, w, h, d, hex);
       // a coping course, so the wall has a top and not just a cut edge
       box(root, x, h + 0.09, z, w + 0.24, 0.18, d + 0.24, hex === M.stone ? M.stoneD : M.concreteD, { cast: false });
-      col(x, z, w, d, 0, h + 0.2);
     }
+  }
+  /* A WALL SOMEBODY PAID FOR (city/facades/estate_kit.js): brick under a stone coping between piers, or stucco under clay tile.
+     q: { lay: "brick" | "stucco", col, foot, cap, tile }; the gate's piers stand a head taller, a ball or a lamp's worth of stone on each */
+  function laidWall(root, runs, h, t, q) {
+    kitWork(root, "estate-wall", function (S) {
+      const foot = q.foot, cap = q.cap;
+      for (const w of runs) S.at(w.x, 0, w.z, w.along ? 1 : 0, w.along ? 0 : 1, w.along ? 0 : -1, w.along ? 1 : 0, function () {
+        const L = w.len / 2;
+        S.box(-L, L, -0.1, h, -t / 2, t / 2, q.lay, q.col, "btlr"); S.box(-L, L, -0.1, 0.55, -t / 2 - 0.05, t / 2 + 0.05, q.lay === "brick" ? "ashlar" : q.lay, foot, "blr");
+        if (q.tile != null) { for (const e of [0, 1]) S.turn(0, 0, e * Math.PI, function () { const o = t / 2 + 0.2; S.poly([[-L, h, o], [L, h, o], [L, h + 0.3, 0], [-L, h + 0.3, 0]], "tile", q.tile); S.poly([[-L, h - 0.05, t / 2], [L, h - 0.05, t / 2], [L, h, o], [-L, h, o]], "plain", cap); }); S.cap([-L, h + 0.28, 0], [L, h + 0.28, 0], 0.1, q.tile, "tile"); }
+        else { S.box(-L, L, h, h + 0.13, -t / 2 - 0.1, t / 2 + 0.1, "plain", cap, "lr"); S.box(-L, L, h + 0.13, h + 0.2, -t / 2 + 0.06, t / 2 - 0.06, "plain", cap, "blr"); }
+        const n = Math.max(1, Math.round(w.len / 8.5));
+        for (let i = 0; i <= n; i++) {
+          const G = i === 0 && w.gate0 || i === n && w.gate1; if (q.tile != null && i > 0 && i < n) continue;
+          const p = G ? 0.55 : 0.42, x = i === 0 && w.gate0 ? -L + p : i === n && w.gate1 ? L - p : -L + w.len * i / n, y = h + (G ? 0.85 : 0.22);
+          S.box(x - p, x + p, -0.1, y, -t / 2 - 0.13, t / 2 + 0.13, q.lay, q.col, "bt"); S.box(x - p - 0.05, x + p + 0.05, -0.1, 0.6, -t / 2 - 0.18, t / 2 + 0.18, q.lay === "brick" ? "ashlar" : q.lay, foot, "b");
+          S.box(x - p - 0.09, x + p + 0.09, y, y + 0.14, -t / 2 - 0.22, t / 2 + 0.22, "plain", cap); S.box(x - p + 0.02, x + p - 0.02, y + 0.14, y + 0.24, -t / 2 - 0.08, t / 2 + 0.08, "plain", cap, "b");
+          if (G) S.lathe(x, 0, y + 0.24, [[0.14, 0], [0.08, 0.06], [0.24, 0.26], [0.26, 0.4], [0.17, 0.56], [0, 0.62]], 12, "plain", cap);
+        }
+      });
+    });
   }
 
   // PERIMETER. `style:"wall"` is masonry; `style:"fence"` is chain link —
@@ -575,11 +597,13 @@
       if (gw > 0 && o.leaves !== false) gateLeaves(root, rect, gs, gw, 0.08, h, cx, cz);
       return;
     }
+    const runs = o.laid && CBZ.greatHouse ? [] : null;
     for (const e of edges) {
       const horiz = e[4] < 2;
       const gapC = horiz ? cx : cz;
-      wallRun(root, e[0], e[1], e[2], e[3], h, thick, hex, gapC, e[4] === gs ? gw : 0);
+      wallRun(root, e[0], e[1], e[2], e[3], h, thick, hex, gapC, e[4] === gs ? gw : 0, runs);
     }
+    if (runs) laidWall(root, runs, h, thick, o.laid);
     if (gw > 0 && o.leaves !== false) gateLeaves(root, rect, gs, gw, thick, h, cx, cz);
   }
   // THE GATE THAT WAS NEVER HUNG. Every walled complex left a 16-24 m hole
@@ -5502,8 +5526,8 @@
         const R = c.rect, root = c.root, cx = c.cx, cz = c.cz;
         civicGround(c);
         pad(root, R, M.gravel, "compound", "gravel");
-        perimeter(root, R, { style: "wall", h: 3.6, thick: 0.6, hex: M.brick, gate: 2, gateW: 16 });
-        gatehouse(root, R.minX + 6, cz, false, M.brick, { gateHalf: 8 });
+        perimeter(root, R, { style: "wall", h: 3.6, thick: 0.6, hex: M.brick, gate: 2, gateW: 16, laid: { lay: "brick", col: 0xa5604a, foot: 0xb9b1a0, cap: 0xd6cfbf } });
+        gatehouse(root, R.minX + 6, cz, false, M.stone, { gateHalf: 8 });
         const F = estateFrame(c, 1); F.eg = _curEG;
         // THE HOUSE: a brick Tudor pile behind a wall, bought with cash and kept like a bishop's; a court to turn the cars in before it
         const main = yield* civic(root, cx + 14, cz - 28, 34, 24, 2, M.brick, 1, null, "The House",
@@ -5561,7 +5585,7 @@
         const R = c.rect, root = c.root, cx = c.cx, cz = c.cz;
         civicGround(c);
         pad(root, R, M.dirt, "finca", "dirt");
-        perimeter(root, R, { style: "wall", h: 3.0, thick: 0.55, hex: M.adobe, gate: 2, gateW: 16 });
+        perimeter(root, R, { style: "wall", h: 3.0, thick: 0.55, hex: M.adobe, gate: 2, gateW: 16, laid: { lay: "stucco", col: 0xe0d1b4, foot: 0xa9573a, cap: 0xcdb894, tile: M.tileRoof } });
         gatehouse(root, R.minX + 6, cz, false, M.adobe, { gateHalf: 8 });
         yield;
         const F = estateFrame(c, 1); F.eg = _curEG;
