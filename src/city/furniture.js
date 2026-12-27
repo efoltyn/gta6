@@ -511,6 +511,9 @@
     // opinion keeps the charcoal frame every office and cell chair has.
     const fc = opts && opts.frameCol != null ? opts.frameCol : P.chair;
     const pad = p.col("cloth"), st = opts && opts.style || "slat", D = shapesOn();
+    // (few: a small screen's chair, every bar of it there but straight, under the 340 triangles where systems/pushables.js merges corners
+    // three centimetres apart: that ate the posts and left the rails in the air)
+    const few = D && FK.low, bar = function (a, b) { return few ? [a, b] : null; };
     let top;
     if (!D) {
       for (let a = -1; a <= 1; a += 2) for (let b = -1; b <= 1; b += 2) p.put(a * 0.205, 0, b * 0.205, 0.05, 0.37, 0.05, fc);
@@ -528,30 +531,31 @@
       return p.done(0.52, 0.6, 1.0, top);
     }
     if (st === "spindle") {
-      const leg = function (a, b) { return FK.tube("chW" + a + b, [[a * 0.215, 0, b * 0.22, 0.011], [a * 0.195, 0.16, b * 0.195, 0.017], [a * 0.165, 0.42, b * 0.155, 0.013]], 0.014, { seg: 6 }); };
+      const leg = function (a, b) { return FK.tube("chW" + a + b, few ? [[a * 0.215, 0, b * 0.22, 0.012], [a * 0.165, 0.42, b * 0.155, 0.015]] : [[a * 0.215, 0, b * 0.22, 0.011], [a * 0.195, 0.16, b * 0.195, 0.017], [a * 0.165, 0.42, b * 0.155, 0.013]], 0.014, { seg: 6 }); };
       for (let a = -1; a <= 1; a += 2) for (let b = -1; b <= 1; b += 2) p.geo(0, 0, 0, leg(a, b), fc, wd());
-      for (let a = -1; a <= 1; a += 2) p.geo(0, 0, 0, FK.tube("chWs" + a, [[a * 0.2, 0.15, -0.2, 0.007], [a * 0.2, 0.15, 0, 0.012], [a * 0.2, 0.15, 0.2, 0.007]], 0.01, { seg: 5 }), fc, wd());
-      p.geo(0, 0, 0, FK.tube("chWx", [[-0.2, 0.15, 0, 0.007], [0, 0.15, 0, 0.012], [0.2, 0.15, 0, 0.007]], 0.01, { seg: 5 }), fc, wd());
+      for (let a = -1; a <= 1; a += 2) p.geo(0, 0, 0, FK.tube("chWs" + a, bar([a * 0.2, 0.15, -0.2, 0.007], [a * 0.2, 0.15, 0.2, 0.007]) || [[a * 0.2, 0.15, -0.2, 0.007], [a * 0.2, 0.15, 0, 0.012], [a * 0.2, 0.15, 0.2, 0.007]], 0.01, { seg: 5 }), fc, wd());
+      p.geo(0, 0, 0, FK.tube("chWx", bar([-0.2, 0.15, 0, 0.007], [0.2, 0.15, 0, 0.007]) || [[-0.2, 0.15, 0, 0.007], [0, 0.15, 0, 0.012], [0.2, 0.15, 0, 0.007]], 0.01, { seg: 5 }), fc, wd());
       top = p.put(0, 0.405, 0, 0.46, 0.045, 0.44, fc, wd({ solid: true, band: seatBand(0.45), soft: 0.018, crown: 0.003 }));
-      for (let i = -3; i <= 3; i++) p.geo(0, 0, 0, FK.tube("chWp" + i, [[i * 0.05, 0.43, -0.175 - 0.01 * Math.abs(i) * -0.6, 0.007], [i * 0.056, 0.68, -0.225 + Math.abs(i) * 0.008, 0.009], [i * 0.062, 0.91, -0.28 + Math.abs(i) * 0.012, 0.006]], 0.008, { seg: 5 }), fc, wd());
+      for (let i = -3; i <= 3; i += few ? 1.5 : 1) p.geo(0, 0, 0, FK.tube("chWp" + i, bar([i * 0.05, 0.43, -0.175, 0.007], [i * 0.062, 0.91, -0.275, 0.007]) || [[i * 0.05, 0.43, -0.175 - 0.01 * Math.abs(i) * -0.6, 0.007], [i * 0.056, 0.68, -0.225 + Math.abs(i) * 0.008, 0.009], [i * 0.062, 0.91, -0.28 + Math.abs(i) * 0.012, 0.006]], 0.008, { seg: 5 }), fc, wd());
       p.geo(0, 0.93, -0.245, FK.plank(0.46, 0.075, 0.022, 0.04), fc, wd({ solid: true, band: [0, 0.95] }));
       p.seat(0, 0, yaw, "chair", 0.45, top);
       return p.done(0.50, 0.58, 0.97, top);
     }
     for (let a = -1; a <= 1; a += 2) {
       p.put(a * 0.2, 0, 0.2, 0.042, 0.39, 0.042, fc, wd({ lathe: "taper" }));
-      p.geo(0, 0, 0, FK.loft("chBk" + a, [[0, 0, 0, { x: a * 0.2, z: -0.235 }], [0, 0.028, 0.034, { x: a * 0.2, z: -0.235, sharp: 1 }], [0.36, 0.034, 0.042, { x: a * 0.2, z: -0.205 }], [0.48, 0.034, 0.042, { x: a * 0.2, z: -0.206 }], [0.72, 0.03, 0.034, { x: a * 0.2, z: -0.232 }], [0.93, 0.024, 0.026, { x: a * 0.2, z: -0.272 }], [0.94, 0, 0, { x: a * 0.2, z: -0.274 }]], { e: 5, seg: 8, turn: 0.3927 }), fc, wd());
+      p.geo(0, 0, 0, FK.loft("chBk" + a, few ? [[0, 0.03, 0.036, { x: a * 0.2, z: -0.235 }], [0.4, 0.034, 0.042, { x: a * 0.2, z: -0.204 }], [0.93, 0.024, 0.026, { x: a * 0.2, z: -0.272 }], [0.932, 0, 0, { x: a * 0.2, z: -0.272 }]] : [[0, 0, 0, { x: a * 0.2, z: -0.235 }], [0, 0.028, 0.034, { x: a * 0.2, z: -0.235, sharp: 1 }], [0.36, 0.034, 0.042, { x: a * 0.2, z: -0.205 }], [0.48, 0.034, 0.042, { x: a * 0.2, z: -0.206 }], [0.72, 0.03, 0.034, { x: a * 0.2, z: -0.232 }], [0.93, 0.024, 0.026, { x: a * 0.2, z: -0.272 }], [0.94, 0, 0, { x: a * 0.2, z: -0.274 }]], few ? { e: 9, seg: 4, turn: 0.7854 } : { e: 5, seg: 8, turn: 0.3927 }), fc, wd());
       p.put(a * 0.2, 0.15, -0.01, 0.02, 0.026, 0.39, fc, wd({ round: 0.007 }));
-      p.put(a * 0.2, 0.345, -0.01, 0.022, 0.055, 0.38, fc, wd({ round: 0.004 }));                       // side rails of the seat
+      if (!few) p.put(a * 0.2, 0.345, -0.01, 0.022, 0.055, 0.38, fc, wd({ round: 0.004 }));                       // side rails of the seat
     }
     p.put(0, 0.15, 0.02, 0.38, 0.024, 0.02, fc, wd({ round: 0.007 }));
-    for (let b = -1; b <= 1; b += 2) p.put(0, 0.345, b * 0.2, 0.37, 0.055, 0.022, fc, wd({ round: 0.004 }));
+    if (few) p.put(0, 0.345, -0.005, 0.42, 0.055, 0.42, fc, wd({ round: 0.004 }));
+    else for (let b = -1; b <= 1; b += 2) p.put(0, 0.345, b * 0.2, 0.37, 0.055, 0.022, fc, wd({ round: 0.004 }));
     top = p.put(0, 0.395, 0.005, 0.45, 0.055, 0.44, pad, cl({ solid: true, band: seatBand(0.45), soft: 0.02, crown: 0.012 }));
     p.geo(0, 0.88, -0.262, FK.plank(0.39, 0.085, 0.022, 0.03), fc, wd({ solid: true, band: [0, 0.92] }));
     if (st === "ladder") { p.geo(0, 0.73, -0.234, FK.plank(0.38, 0.055, 0.018, 0.024), fc, wd()); p.geo(0, 0.59, -0.217, FK.plank(0.38, 0.055, 0.018, 0.02), fc, wd()); }
     else {
       p.geo(0, 0.56, -0.213, FK.plank(0.38, 0.035, 0.018, 0.015), fc, wd());
-      for (let i = -1; i <= 1; i++) p.geo(0, 0, 0, FK.loft("chSl" + i, [[0.57, 0.036, 0.011, { x: i * 0.088, z: -0.224 }], [0.72, 0.042, 0.011, { x: i * 0.088, z: -0.258 }], [0.845, 0.036, 0.011, { x: i * 0.088, z: -0.279 }]], { e: 6, seg: 8, turn: 0.3927 }), fc, wd());
+      for (let i = -1; i <= 1; i++) p.geo(0, 0, 0, FK.loft("chSl" + i, [[0.57, 0.036, 0.011, { x: i * 0.088, z: -0.224 }], [0.72, 0.042, 0.011, { x: i * 0.088, z: -0.258 }], [0.845, 0.036, 0.011, { x: i * 0.088, z: -0.279 }]].filter(function (q, j) { return !few || j !== 1; }), few ? { e: 9, seg: 4, turn: 0.7854 } : { e: 6, seg: 8, turn: 0.3927 }), fc, wd());
     }
     p.seat(0, 0, yaw, "chair", 0.45, top);
     return p.done(0.50, 0.55, 0.94, top);
@@ -565,18 +569,18 @@
     const pad = p.col("cloth"), frame = P.bezel, D = shapesOn();
     if (D) for (let i = 0; i < 5; i++) {
       const a = i * 1.2566 + 0.3, c = Math.cos(a), s = Math.sin(a);
-      p.geo(0, 0, 0, FK.tube("tcs" + i, [[c * 0.03, 0.085, s * 0.03, 0.022], [c * 0.16, 0.075, s * 0.16, 0.018], [c * 0.29, 0.056, s * 0.29, 0.013]], 0.018, { seg: 5 }), frame);
+      p.geo(0, 0, 0, FK.tube("tcs" + i, [[c * 0.03, 0.085, s * 0.03, 0.022], [c * 0.16, 0.075, s * 0.16, 0.018], [c * 0.29, 0.056, s * 0.29, 0.013]].filter(function (q, j) { return !FK.low || j !== 1; }), 0.018, { seg: 5, open: FK.low }), frame);
       p.put(c * 0.285, 0, s * 0.285, 0.048, 0.05, 0.048, 0x0c0e11, { round: 0.02 });
     } else { p.put(0, 0.03, 0, 0.62, 0.03, 0.06, frame); p.put(0, 0.03, 0, 0.06, 0.03, 0.62, frame); }
     p.put(0, 0.07, 0, 0.05, 0.27, 0.05, P.shelf, D ? { cyl: 1 } : null);       // gas lift
-    if (D) p.put(0, 0.08, 0, 0.066, 0.14, 0.066, frame, { cyl: 0.85 });
+    if (D && !FK.low) p.put(0, 0.08, 0, 0.066, 0.14, 0.066, frame, { cyl: 0.85 });
     p.put(0, 0.335, 0, 0.3, 0.035, 0.3, frame, D ? { round: 0.012 } : null);   // the plate under the seat
     const top = p.put(0, 0.365, 0.01, 0.5, 0.085, 0.49, pad, cl({ solid: true, band: seatBand(0.45), soft: 0.035, crown: 0.014 }));
     if (D) {
-      p.geo(0, 0, 0, FK.tube("tcst", [[0, 0.35, -0.12], [0, 0.35, -0.25], [0, 0.42, -0.3], [0, 0.72, -0.305]], 0.017, { seg: 6 }), frame);
+      p.geo(0, 0, 0, FK.tube("tcst", [[0, 0.35, -0.12], [0, 0.35, -0.25], [0, 0.42, -0.3], [0, 0.72, -0.305]].slice(FK.low ? 1 : 0), 0.017, { seg: 6, open: FK.low }), frame);
       p.geo(0, 0.56, -0.262, FK.pose(FK.shape({ soft: 0.026, crown: 0.012 }, 0.45, 0.44, 0.07), -0.1, 0, 0), pad, cl({ solid: true, band: [0, 1.0] }));
       for (let a = -1; a <= 1; a += 2) {
-        p.geo(0, 0, 0, FK.tube("tca" + a, [[a * 0.16, 0.35, -0.03], [a * 0.265, 0.37, -0.03], [a * 0.275, 0.6, -0.02]], 0.012, { seg: 6 }), frame);
+        p.geo(0, 0, 0, FK.tube("tca" + a, [[a * 0.16, 0.35, -0.03], [a * 0.265, 0.37, -0.03], [a * 0.275, 0.6, -0.02]], 0.012, { seg: 6, open: FK.low }), frame);
         p.put(a * 0.275, 0.6, 0.0, 0.065, 0.03, 0.26, frame, { round: 0.013 });
       }
     } else p.put(0, 0.5, -0.27, 0.46, 0.46, 0.06, pad, { solid: true, band: [0, 0.96] });
@@ -710,7 +714,7 @@ const hi = function (fwd, w, up) { return [fwd, w, up - lh, { x: (up + lh) / 2 -
     } else {
       p.put(0, 0, 0, 0.42, 0.028, 0.42, P.chair, D ? { lathe: "disc", seg: 20 } : null);
       p.put(0, 0.025, 0, 0.05, 0.56, 0.05, P.shelf, D ? { cyl: 1 } : null);
-      if (D) p.geo(0, 0.24, 0, FK.tube("stR", function () { const o = []; for (let i = 0; i <= 16; i++) o.push([Math.cos(i * 0.3927) * 0.17, 0, Math.sin(i * 0.3927) * 0.17]); return o; }, 0.011, { seg: 6, open: true }), P.shelf); else p.put(0, 0.24, 0, 0.36, 0.022, 0.36, P.chair);
+      if (D) p.geo(0, 0.24, 0, FK.tube("stR", function () { const o = []; for (let i = 0; i <= 16; i += FK.low ? 2 : 1) o.push([Math.cos(i * 0.3927) * 0.17, 0, Math.sin(i * 0.3927) * 0.17]); return o; }, 0.011, { seg: 6, open: true }), P.shelf); else p.put(0, 0.24, 0, 0.36, 0.022, 0.36, P.chair);
       if (D) for (let a = 0; a < 2; a++) p.put(0, 0.232, 0, a ? 0.34 : 0.014, 0.014, a ? 0.014 : 0.34, P.shelf);
       p.put(0, 0.56, 0, 0.3, 0.035, 0.3, P.chair, D ? { cyl: 1.25 } : null);
       top = p.put(0, 0.59, 0, 0.4, 0.09, 0.4, p.col("cloth"), cl({ solid: true, band: [0, 0.68], lathe: D ? "cushion" : null }));

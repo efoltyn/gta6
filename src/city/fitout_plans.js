@@ -178,6 +178,11 @@
         plan.living.d1 = edge - 0.55;
       }
     }
+    // A WIDE, SHALLOW ROOM (what a small storey's stair leaves: seven metres of window, three deep) has no depth for a hall and a run
+    // of kitchen down the party wall. The run goes along the wall the door is in, the table to the window, the bed to the far end.
+    if (!U.hotel && !plan.bath && !plan.kitchen && plan.bed && (wK >= 1.7 ? wB >= 2 : wB >= 2.9)) {
+      const k = wK >= 1.7; plan.wide = { s: k ? sK : sB, end: !k, d0: HALL + 0.06, d1: HALL + Math.min(2.6, k ? wK - 0.06 : Math.max(wB - 2.3, Math.min(1.95, wB - 1.1))) }; plan.living.d1 = plan.living.d0;      // (end: the door is at one end, and all of it lies to one side)
+    }
     // a vacant unit is between tenants: the bed frame stays (the landlord's),
     // nothing else does.
     if (plan.kitchen) {
@@ -411,6 +416,22 @@
           if (B.h(rc, salt, 0xc45) < 0.65) { q.put({ round: 0.03 }, 0, 0.64, 0.3, 0.56, 0.24, 0.36, 0x354454); q.put({ round: 0.002 }, 0, 0.64, 0.3, 0.563, 0.008, 0.363, 0xb7ae95); for (const e of [-1, 1]) q.put({ round: 0.004 }, e * 0.19, 0.64, 0.483, 0.03, 0.05, 0.01, 0xb8924a); q.tube([[-0.09, 0.64, 0.482], [-0.08, 0.66, 0.52], [0.08, 0.66, 0.52], [0.09, 0.64, 0.482]], 0.009, 0x25262b, { seg: 5 }); }
           q.solid(-0.29, 0.29, 0.1, 0.5, 0.52);
         }
+      }
+    }
+
+    if (plan.wide) {
+      // (the kitchen has a frame of its own here: its run goes with t, its back is the door's wall)
+      const w = plan.wide, s = w.s, Q = { P: function (d, t) { return F.P(t, s * d); }, yaw: function (dd, dt) { return F.yaw(dt, s * dd); }, wx: function (sd, st) { return F.wx(st, sd); }, wz: function (sd, st) { return F.wz(st, sd); } };
+      FP.kitchen(B, U, Q, Object.assign({}, plan, { sK: -1, sB: 1, kitchen: { d0: w.d0, d1: w.d1, tEdge: 0, tFront: 0.62 } }), salt, vacant);
+      if (!vacant && !cleared) {
+        // (along the wall: the run, then the set and the wardrobe on the bed's side; along the window: the table, a chair to sit in, the bed)
+        const kR = Math.abs(plan.edgeK), bR = Math.abs(plan.edgeB), tT = w.end && bR < 4.8 ? sK * Math.min(kR - 0.95, 1.1) : s * (w.end ? 1.5 : Math.min(kR - (kR > 3.3 ? 1.75 : 1.05), 2.1)), p = F.P(D - 0.56, tT), g = L.pen(D - 0.56, tT, 0, 1).at(0, 0, 0, 0.74), aT = w.end ? sB * (bR - 2.95) : plan.edgeK - sK * 0.5, tvT = w.end ? w.d1 + 0.6 : 1.32, wl = Math.min(1.2, bR - tvT - 0.62);
+        B.furn("table", p.x, p.z, F.yaw(0, 1), { len: 0.9, deep: 0.75, seats: 2, tone: { wood: wood, cloth: plan.sofa } }); if (L.id === "elder" || L.id === "tidy") T.vase(g, 0, 0, 0, salt, { h: 0.17 }); else T.bowl(g, 0, 0, 0, salt); T.mug(g, 0.26, 0, 0.2, salt);
+        light(D - 0.56, tT, { kind: "pendant", drop: 0.85, r: 2.8, i: 0.42, style: "cone", shade: plan.accent });
+        if (Math.abs(aT - tT) > 1.35 && Math.abs(aT) > 1.2) { const q = F.P(D - 0.52, aT), c = B.furn("armchair", q.x, q.z, F.yaw(-1, 0), { tone: { cloth: plan.sofa, pillow: plan.accent } }); if (c && c.seats && c.seats[0] && c.seats[0].rec) U._sofaSeats = c.seats.slice(); }
+        if (bR - tvT > 0.7) { const tv = F.P(0.22, sB * tvT); FP.drawTV(B, tv.x, tv.z, F.yaw(1, 0), 1.0, { wood: wood }); }
+        if (wl > 0.6) { const q = F.P(0.31, plan.edgeB - sB * (wl / 2 + 0.04)); if (B.furn("wardrobe", q.x, q.z, F.yaw(1, 0), { len: wl, h: 2.05, deep: 0.56, tone: { wood: wood } })) B.loot(q.x, q.z, "closet"); }
+        L.rugAt(1.36, sB * (bR - 2.4), 0.95, 1.7); if (!glass["main" + kitSide] && !w.end) FP.frameArt(B, F, U, D * 0.6, fy + 1.6, plan.edgeK, 0.62, 0.8, false, -sK, salt);
       }
     }
 
@@ -847,6 +868,15 @@
     [[i.t0, h.t0 - T], [h.t1 + T, i.t1]].forEach(function (q, n) { if (q[1] - q[0] > 2.3 && h.d1 - T - i.d0 > 2.6) unit({ d0: i.d0, d1: h.d1 - T, t0: q[0], t1: q[1] }, h.d1 - T, (q[0] + q[1]) / 2, -1, 2 + n); });
     return out;
   }
+  // what is slept in and what is worth searching in a flat, before the rest of it is drawn
+  CBZ.fitoutUnitBeds = function (B, U) {
+    const P = U.plan, bed = P && P.bed; if (!P) return;
+    if (bed) {
+      const r = B.furn("bed", bed.x, bed.z, bed.yaw, { len: bed.len, wide: bed.wide, tone: bed.tone, two: !U.hotel && P.tenant !== "vacant" && CBZ.residents && CBZ.residents.unit(B.ox, B.oz, U).n > 1 });
+      U.bedRecs = r && r.beds || []; U.bedRec = U.bedRecs[0];
+    }
+    const q = P.kitchen || P.wide && P.F.P(0.5, P.wide.s * (P.wide.d0 + P.wide.d1) / 2); if (q) B.loot(q.x, q.z, "kitchen");
+  };
   CBZ.fitoutPlan("flat", function (B) {
     B.home(3);
     const I = CBZ.interiorShellRect(B.b), info = B.info || {}, fy = B.fy; if (!I || !B.rect) return;
@@ -873,7 +903,7 @@
       if (U.n > 1) { const t = U.n === 2 ? R.t1 + 0.08 : R.t0 - 0.08, p = F.P(R.d0, t), q = F.P(R.d1 + 0.16, t); B.wall(ax ? "z" : "x", ax ? p.x : p.z, ax ? p.z : p.x, ax ? q.z : q.x, W); }
       const g = F.P(s > 0 ? R.d0 : R.d1, 0); FP.lining(FP.pen(B, ax ? c : g.x, ax ? g.z : c, Math.atan2(U.inX, U.inZ)).at(0, -0.08), -0.57, 0.57, B.y0 + 2.16 - fy, 0.16, H3.trim);
       U.plan = CBZ.fitoutUnitPlan(U, 0); if (!U.plan) return; if (info.vacant) U.plan.tenant = "vacant";
-      drawUnit(B, U);
+      CBZ.fitoutUnitBeds(B, U); drawUnit(B, U);
     });
   });
 

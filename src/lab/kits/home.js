@@ -7,7 +7,7 @@
      hour     day | night: night puts the sky out and the rooms' own light up
      plan     shack | cabin ... a hand-drawn plan is the caller's: `ownPlan` as JS (expr)
      rooms    bookroom,cellar,gym ...: the biggest rooms made these instead (CBZ.houseRooms: a mansion's, the Frontier's)
-     what     house | penthouse (w=52 d=34: city/penthouse.js, its rooms by its own names) | storey (w=8 d=12: the
+     what     house | penthouse (w=27 d=27, the tower's plate: city/penthouse.js, its rooms by its own names) | storey (w=8 d=12: the
               flats of a small block's first floor, rooms flat and flat#1)
 
    cams  kit:<room type>[#n][:corner]   stands in that corner (0..3) of the room at 1.62 m and looks across it
@@ -30,7 +30,8 @@ CBZ.lab.kit("home", {
     if (P.style && !(CBZ.facadeDef && CBZ.facadeDef(P.style))) throw new Error("no facade '" + P.style + "'; known: " + list.join(", "));
     if (P.what === "penthouse" || P.what === "storey") {
       const pent = P.what === "penthouse", y = pent ? 6.4 : 3.2, b = CBZ.cityMakeBuilding(root, at[0], at[1], w, d, 3, 0xcfc4b0, 1, { facade: "office", dress: P.style === "brickhouse" ? false : { style: P.style }, stairs: pent ? false : undefined }), rooms = []; let F;
-      if (pent) { const Q = CBZ.cityPenthouse.furnish(b, y); F = { P: function (v, u) { return Q.F.pt(u, v); } }; for (const n in Q.rooms) { const q = Q.rooms[n]; if (q) rooms.push({ type: n, d0: q[2], d1: q[3], t0: q[0], t1: q[1] }); } }
+      if (pent) { if (!CBZ.cityLiftPick) CBZ.cityLiftPick = function (q) { return { f: { nx: -1, nz: 0, px: -q.w / 2, pz: 0, tx: 0, tz: 1, span: q.d }, lat: -7 }; };      // (city/elevators.js stands the tower's lift off its middle)
+        const Q = CBZ.cityPenthouse.furnish(b, y); F = { P: function (v, u) { return Q.F.pt(u, v); } }; for (const n in Q.rooms) { const q = Q.rooms[n]; if (q) rooms.push({ type: n, d0: q[2], d1: q[3], t0: q[0], t1: q[1] }); } }
       else { CBZ.cityFurnishApartment(b, y, 1); F = { P: function (x, z) { return { x: x, z: z }; } }; const s = CBZ.fitoutSiteOf(b).floors[1]; s.info.vacant = false; (b._small && b._small[1] ? b._small[1].units : s.info.units || []).forEach(function (U) { rooms.push({ type: "flat", d0: U.x0, d1: U.x1, t0: U.z0, t1: U.z1 }); }); const q = b._small && b._small[1] && b._small[1].box(b._small[1].hall); if (q) rooms.push({ type: "hall", d0: q.x0, d1: q.x1, t0: q.z0, t1: q.z1 }); }
       W._home = { b: b, root: root, pick: pent ? 2 : 1, plan: { F: F, floors: [{ y: y, rooms: rooms }] } };
     }
