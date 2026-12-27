@@ -132,7 +132,8 @@
     for(const t of [p.t0-.05,p.t1+.05])S.box(t-.03,t+.03,y0,y1,c-.05,c+.045,"plain",METAL,"kbt");
     S.box(p.t0-.05,p.t1+.05,p.y0-.03,p.y0+.02,c-.05,c+.03,"plain",METAL,"k");
   }
-  const RAIL=r=>[[r[0]+.08,r[2]],[r[0]+.08,r[3]-.08],[r[1]-.08,r[3]-.08],[r[1]-.08,r[2]]];
+  // round a deck; where it runs out past the corner of the house (L either way) the rail comes back along it to the wall
+  const RAIL=(r,L)=>{const b=r[2]+.08,P=[[r[0]+.08,r[2]],[r[0]+.08,r[3]-.08],[r[1]-.08,r[3]-.08],[r[1]-.08,r[2]]];if(r[0]<-L-.4){P[0][1]=b;P.unshift([-L,b]);}if(r[1]>L+.4){P[P.length-1][1]=b;P.push([L,b]);}return P;};
   // what a flat roof carries: a skylight, the cooling plant behind a louvred screen, vents. y the roof
   function plant(H,S,y,s){
     const {W,D}=H,k=W>=15?1:.7,x=-s*W*.2,z=-D*.66,g=0x9aa1a4,w=1.5*k,e=.95*k;
@@ -179,7 +180,7 @@
         H.ring(-.25,[[.02,0],[.02,.36]],"plain",0x4a4f52,{});
         for(let k=1;k<st;k++){
           const y=k*FH+.02,y1=k===st-1?top+.42:(k+1)*FH-.16,r=[-L-.5,L+.5,0,d];
-          slab(H,S,r,y,.4,white,{under:wood,lip:sh(white,1.03),rail:k===st-1?[[r[0]+.5,d-.1],[r[1]-.5,d-.1]]:RAIL(r)});
+          slab(H,S,r,y,.4,white,{under:wood,lip:sh(white,1.03),rail:k===st-1?[[r[0]+.5,d-.1],[r[1]-.5,d-.1]]:RAIL(r,L)});
           if(k===st-1){S.box(r[0],r[0]+.42,y,y1,0,d,"stucco",white,"bt");S.box(r[1]-.42,r[1],y,y1,0,d,"stucco",white,"bt");H.solid(r[0],r[0]+.42,y,y1,0,d);H.solid(r[1]-.42,r[1],y,y1,0,d);}
         }
         slab(H,S,[-L-.5,L+.5,0,d+.35],top+.6,.36,white,{under:wood,lip:0x3a4043,roof:true});
@@ -209,7 +210,7 @@
         H.wall(-.25,top+.45,"stucco",white,{rev:METAL});H.each(p=>glazed(H,S,p));H.ring(-.25,[[.02,0],[.02,.36]],"plain",0x4a4f52,{});
         for(let k=1;k<=st;k++){
           const roof=k===st,y=roof?top+.55:k*FH+.02,slide=(k%2?1:-1)*s*(big?1.5:.7)*(roof?.4:1),d=roof?d0*.86:k%2?d0:d0*.7,r=[-L-.4+Math.min(0,slide),L+.4+Math.max(0,slide),0,d];if(s>0)r[1]=Math.min(r[1],ta-tw/2);else r[0]=Math.max(r[0],ta+tw/2);
-          slab(H,S,r,y,roof?.3:.42,white,{under:wood,lip:roof?METAL:sh(white,1.03),roof:roof,rail:roof?null:RAIL(r)});
+          slab(H,S,r,y,roof?.3:.42,white,{under:wood,lip:roof?METAL:sh(white,1.03),roof:roof,rail:roof?null:RAIL(r,L)});
           if(!roof){ // a planter built into the edge, its plants over it
             const p0=s>0?r[0]+.3:r[1]-(big?5:2.8),p1=p0+(big?4.7:2.5);S.box(p0,p1,y,y+.42,d-.78,d-.2,"plain",sh(white,.95),"b");S.box(p0+.05,p1-.05,y+.4,y+.43,d-.73,d-.25,"plain",0x3c3026);if(!EK.lite)spill(S,p0+.1,p1-.1,d-.4,y+.52,k*31);}
           else for(const a of [r[0]+.7,(r[0]+r[1])/2,r[1]-.7]){S.rod([a,(st-1)*FH+.04,d-.55],[a,y-.3,d-.55],.05,10,"plain",0xd0d2d0);}
