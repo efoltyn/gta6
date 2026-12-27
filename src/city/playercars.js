@@ -1411,9 +1411,9 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
     A.box(X1 - X0 - 0.03, Math.max(0.03, foot - floorY + 0.02), 0.42, xc, (foot + floorY) / 2 + 0.005, z - 0.01, stuff(0x18191b));
     for (const e of [X0, X1]) A.box(0.006, 0.10, 0.47, e + (e < xc ? 0.004 : -0.004), cy - 0.075, z - 0.01, R.hide, 0, 0, 0, 0.7);
     // the back: [height / bh, forward, is it leant on, sewn]
-    const lean = leanOf(room, bh), M4 = mtx(0, cy, z - 0.22, lean.r * 0.8, 0, 0), bk = cut(A.pick([[-0.06, 0.045, 1], [0.45, 0.064, 1], [0.92, 0.044, 1], [1.0, 0.0, 0]], [[-0.06, 0.045, 1], [0.18, 0.064, 1], [0.55, 0.062, 1], [0.86, 0.052, 1], [0.97, 0.034, 0], [1.0, 0.0, 0]], [[-0.06, 0.045, 1], [0.12, 0.062, 1], [0.35, 0.068, 1], [0.6, 0.060, 1], [0.82, 0.053, 1], [0.92, 0.046, 0], [0.98, 0.028, 0], [1.0, 0.0, 0]]), 0.12, 0.78, A.pick(3, 4, 6)).concat([[0.985, -0.045 * lean.k, 0], [0.9, -0.065 * lean.k, 0], [-0.06, -0.07 * lean.k, 0]]);
-    A.grid(nc, bk.length - 1, (i, j) => { const c = cols[i], q = bk[j], fr = q[1] > 0; return [c[0], q[0] * bh, q[1] + (fr ? c[1] * (q[2] ? 1.1 : 0.4) - (q[3] && c[3] !== "h" ? 0.007 : 0) : 0), fr ? (q[3] && c[3] !== "h" ? 0.45 : c[2]) : 0.7]; }, (i, j) => (j >= bk.length - 3 ? R.back : bk[j + 1][2] ? M[cols[i][3]] : R.hide), { M: M4, mid: () => [xc, bh * 0.4, -0.02] });
-    for (const e of [X0, X1]) A.put(boxGeo(0.006, bh, 0.10), R.hide, M4.clone().multiply(mtx(e + (e < xc ? 0.004 : -0.004), bh * 0.46, 0)), 0.8);
+    const lean = leanOf(room, bh), M4 = mtx(0, cy, z - 0.22, lean.r * 0.8, 0, 0), bk = cut(A.pick([[-0.06, 0.045, 1], [0.45, 0.064, 1], [0.92, 0.044, 1], [1.0, 0.0, 0]], [[-0.06, 0.045, 1], [0.18, 0.064, 1], [0.55, 0.062, 1], [0.86, 0.052, 1], [0.97, 0.034, 0], [1.0, 0.0, 0]], [[-0.06, 0.045, 1], [0.12, 0.062, 1], [0.35, 0.068, 1], [0.6, 0.060, 1], [0.82, 0.053, 1], [0.92, 0.046, 0], [0.98, 0.028, 0], [1.0, 0.0, 0]]), 0.12, 0.78, A.pick(3, 4, 6)).concat([[0.985, -0.045 * lean.k, 0], [0.9, -0.065 * lean.k, 0], [0.62, -0.067 * lean.k, 0], [0.48, -0.068 * lean.k, 0], [-0.06, -0.07 * lean.k, 0]]);      // (the two rows in the middle: below them it gives way to the wheel's house, dressCabin)
+    A.grid(nc, bk.length - 1, (i, j) => { const c = cols[i], q = bk[j], fr = q[1] > 0; return [c[0], q[0] * bh, q[1] + (fr ? c[1] * (q[2] ? 1.1 : 0.4) - (q[3] && c[3] !== "h" ? 0.007 : 0) : 0), fr ? (q[3] && c[3] !== "h" ? 0.45 : c[2]) : 0.7]; }, (i, j) => (j >= bk.length - 5 ? R.back : bk[j + 1][2] ? M[cols[i][3]] : R.hide), { M: M4, mid: () => [xc, bh * 0.4, -0.02] });
+    for (const e of [X0, X1]) for (const k of [0.23, 0.71]) A.put(boxGeo(0.006, bh * (k < 0.5 ? 0.54 : 0.42), 0.10), R.hide, M4.clone().multiply(mtx(e + (e < xc ? 0.004 : -0.004), bh * k, 0)), 0.8);
     for (const s of rs) { if (R.short) break; const mid = s.side === 0; A.pillow(Math.min(0.26, s.w * 0.5), mid ? 0.10 : 0.155, 0.09, 0.52, R.hide, M4.clone().multiply(mtx(s.x, bh + (mid ? 0.075 : 0.11), -0.006, 0.08))); if (A.q) for (const e of [-0.05, 0.05]) A.tube([[s.x + e, bh - 0.02, -0.02], [s.x + e, bh + (mid ? 0.05 : 0.07), -0.014]], 0.0055, R.metal, { M: M4, n: 5, cap: null }); }
     if (rs.length === 3 && A.q > 1) { const c = rs.find((s) => s.side === 0); A.pillow(0.19, 0.30, 0.05, 0.3, R.hide, M4.clone().multiply(mtx(c.x, bh * 0.52, 0.055))); A.put(boxGeo(0.05, 0.006, 0.006), R.metal, M4.clone().multiply(mtx(c.x, bh * 0.52 + 0.142, 0.082))); }
   }
@@ -1671,6 +1671,8 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
        pan      [z, x]: how far out the floor runs, to the sill
        z0 back  the same at the back edge of the doors: [x, y] from the sill to the belt
        edge     [z, x, y]: the foot of the glass, from the back wall to the back edge of the doors
+       wells    [x, y, radius, z, z]: the two wheel houses: nothing of the room stands further out than x in them
+       skin     every dz from z0 on: [x, y] of the glass and the roof from the belt up, half of it
        arch     [x, y, z]: the rear wheel's house, how far in, how high, how far forward, where it stands in the room */
   function hullOf(S, sec, spans, zR) {
     const P = CBZ.carBody.P, r = (v) => Math.round(v * 1e3) / 1e3, J = (S.jamb || 0.09) - 0.012; if (!spans.length) return null;
@@ -1678,7 +1680,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
     for (let i = P.R; i <= P.RC; i++) ring.push([r(Math.max(0, p[i][0] - (i < P.R1 ? dk : 0))), r(p[i][1] - (i < P.G0 ? 0 : 0.014))]); for (let i = P.R; i <= P.G0; i++) back.push([r(q[i][0] - J), r(q[i][1] - (i < P.G0 ? 0 : 0.012))]);
     for (let i = 0; i < 5; i++) { const t = lerpN(z0, z, i / 4); pan.push([r(t), r(sec(t).pts[P.R][0] - J)]); }
     const edge = []; for (let i = 0; i < 5; i++) { const t = lerpN(zR, z0, i / 4), g = sec(t).pts[P.G0]; edge.push([r(t), r(g[0] - 0.010), r(g[1] - 0.030)]); }
-    const R = S.wheelR + (S.archGap || 0.05), H = { z: r(z), ring: ring, z0: r(z0), back: back, pan: pan, edge: edge, arch: [r(S.trackHalf - S.wheelW / 2 - 0.062), r(S.wheelR + R + 0.022), r(S.axles[1] + R + 0.012)] };
+    const R = S.wheelR + (S.archGap || 0.05), H = { z: r(z), ring: ring, z0: r(z0), back: back, pan: pan, edge: edge, arch: [r(S.trackHalf - S.wheelW / 2 - 0.062), r(S.wheelR + R + 0.022), r(S.axles[1] + R + 0.012)], wells: [r(S.trackHalf - S.wheelW / 2 - 0.054), S.wheelR, R, S.axles[0], S.axles[1]], skin: S.open ? null : { z0: r(zR), dz: (S.zCowl - zR) / 12, at: Array.from({ length: 13 }, (_, i) => sec(lerpN(zR, S.zCowl, i / 12)).pts.slice(P.G0, P.RC + 1).map((g) => [r(g[0]), r(g[1])])) } };
     if (!(H.arch[2] > zR + 0.08)) H.arch = null; return H;
   }
   // where the dials are and which cell shows them, from the room's own numbers alone (the needles stand on them)
@@ -1759,13 +1761,13 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
       /* (where the wheel's house comes into the room the wall stands before it, up to its top: a ledge to lay an arm on. The tyre
          goes before the hip: a seat wider than the room between the wheels disappears into the wall) */
       for (const g of segs) {
-        const ar = o.hull && o.hull.arch, xw = halfW - 0.055, xa = ar && g[0] < ar[2] - 0.04 ? Math.min(xw, ar[0] + 0.040, Math.max(ar[0], ...seats.filter((t) => t.side === s && t.z + 0.27 > g[0] && t.z - 0.38 < g[1]).map((t) => Math.abs(t.x) + t.w / 2 + 0.012))) : xw, in_ = xa < xw - 0.015, zf = in_ ? Math.min(g[1], ar[2]) : 0, yt = beltY - 0.012;
+        const ar = o.hull && o.hull.arch, xw = halfW - 0.055, xa = ar && g[0] < ar[2] - 0.04 ? Math.min(xw, ar[0] + 0.040, Math.max(ar[0], ...seats.filter((t) => t.side === s && t.z + 0.27 > g[0] && t.z - 0.38 < g[1]).map((t) => Math.abs(t.x) + t.w / 2 + 0.012))) : xw, in_ = xa < xw - 0.015, zf = in_ ? (g[1] - ar[2] < 0.3 ? 9 : ar[2]) : 0, yt = beltY - 0.012;
         cardOf(A, R, s, g[0], g[1], floorY, yt, in_ ? (z, y) => (y < ar[1] ? lerpN(xw, xa, Math.max(0, Math.min(1, (zf - z) / 0.04))) : xw) : () => xw, { bare: g[1] - g[0] < 0.5, rest: in_ ? 0.010 : 0.046, a0: 0.12, a1: 0.7, row: 1 });
         if (o.hull && g[0] < o.hull.z0) { const E = o.hull.edge; A.grid(1, E.length - 1, (i, j) => { const e = E[j]; return [s * (i ? Math.max(xw - 0.024, e[1]) : xw - 0.024), i ? Math.min(yt - 0.004, e[2]) : yt, Math.max(g[0], Math.min(g[1], e[0])), i ? 0.6 : 1]; }, R.doorTop, { face: [0, 1, 0] }); }      // from the top of it out to the skin
       }
       if (q) for (const d of spans) A.box(0.060, 0.010, d[1] - d[0] - 0.05, s * (halfW - 0.085), floorY + 0.008, (d[0] + d[1]) / 2, R.metal);       // the sill one steps over
       // the post a door shuts on, and its rubber: without it daylight stood in the gap
-      for (const d of spans) for (const e of [-1, 1]) { const z = (e < 0 ? d[0] : d[1]) + e * 0.010; if (z > zR + 0.05 && z < zF - 0.05) A.box(0.012, beltY - floorY + 0.01, 0.092, s * (halfW - 0.080), (beltY + floorY) / 2, z, R.doorTop); }
+      for (const d of spans) for (const e of [-1, 1]) { const H = o.hull, z = (e < 0 ? d[0] : d[1]) + e * 0.010, a = z - 0.046, b = H ? Math.min(z + 0.046, H.z) : z + 0.046, y0 = H && H.arch && a < H.arch[2] && halfW - 0.080 > H.arch[0] ? Math.max(floorY, H.arch[1]) : floorY; if (z > zR + 0.05 && z < zF - 0.05 && b - a > 0.01 && beltY - y0 > 0.02) A.box(0.012, beltY - y0 + 0.01, b - a, s * (halfW - 0.080), (beltY + y0) / 2, (a + b) / 2, R.doorTop); }      // (a door cut round a wheel: no post stands in the wheel's house)
     }
     const fwH = Math.max(0.12, T - 0.05 - floorY); A.box(cabW - 0.12, fwH, 0.07, 0, floorY + fwH / 2, zF - 0.05, R.carpet);
     if (o.hull) {      // the room ends where the skin stands: floor out to the sill, a wall before the wheel, one behind the door
@@ -1784,12 +1786,12 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
       const hx = R.spine ? R.spine / 2 : roofW / 2 - 0.045, z0 = zTR + 0.01, z1 = zTF - 0.01, nx = A.pick(4, 6, 10); A.grid(nx, A.pick(1, 3, 5), (i, j) => { const u = i / nx * 2 - 1, v = j / A.pick(1, 3, 5), e = Math.pow(Math.abs(u), 4); return [u * hx, roofY - 0.016 - 0.036 * e - 0.012 * Math.pow(Math.abs(v * 2 - 1), 4), lerpN(z0, z1, v)]; }, R.head, { face: [0, -1, 0] });
       for (const s of [1, -1]) {
         const xb = s * (halfW - 0.095), xt = s * (roofW / 2 - 0.066), bp = bPost, post = [[-0.045, -0.016], [0.045, -0.016], [0.036, 0.014], [-0.036, 0.014]];
-        A.sweep([[xb, beltY - 0.03, zR + 0.05], [(xb + xt) / 2 + s * 0.012, beltY + gh * 0.5, (zR + zTR) / 2 + 0.01], [xt, roofY - 0.06, zTR + 0.01]], post, R.head, { side: [0, 0, 1], cap: null });
+        A.sweep([[xb, beltY - 0.03, zR + 0.075], [(xb + xt) / 2 + s * 0.012, beltY + gh * 0.5, (zR + zTR) / 2 + 0.05], [xt, roofY - 0.06, zTR + 0.05]], post, R.head, { side: [0, 0, 1], cap: null });
         if (bp != null) A.sweep([[xb, beltY - 0.04, bp], [(xb + xt) / 2 + s * 0.010, beltY + gh * 0.5, bp], [xt, roofY - 0.05, bp]], [[-bpW, -0.014], [bpW, -0.014], [bpW - 0.010, 0.012], [0.010 - bpW, 0.012]], R.head, { side: [0, 0, 1] });
         if (R.spine) continue;
         // a sun visor folded up, its mirror's edge, its hinge
         A.pillow(roofW * 0.33, 0.020, 0.160, 0.28, R.head, mtx(s * roofW * 0.235, roofY - 0.056, zTF - 0.07, -0.12), A.pick(6, 12, 18), A.pick(2, 4, 4)); if (q > 1) { A.tube([[s * roofW * 0.07, roofY - 0.050, zTF - 0.004], [s * roofW * 0.40, roofY - 0.056, zTF - 0.004]], 0.0045, RUBBER, { n: 5 }); }
-        if (q) for (const st of seats) if (st.side === s && !st.isDriver && st.row < 2) { const x = s * (roofW / 2 - 0.085), y = roofY - 0.062; A.tube([[x + s * 0.012, y + 0.010, st.z - 0.04], [x, y - 0.014, st.z - 0.015], [x, y - 0.016, st.z + 0.075], [x + s * 0.012, y + 0.010, st.z + 0.10]], 0.0085, stuff(0x2a2b2e), { n: 6 }); }
+        if (q) for (const st of seats) if (st.side === s && !st.isDriver && st.row < 2 && st.z - 0.06 > zTR) { const x = s * (roofW / 2 - 0.085), y = roofY - 0.062; A.tube([[x + s * 0.012, y + 0.010, st.z - 0.04], [x, y - 0.014, st.z - 0.015], [x, y - 0.016, st.z + 0.075], [x + s * 0.012, y + 0.010, st.z + 0.10]], 0.0085, stuff(0x2a2b2e), { n: 6 }); }
       }
       // the mirror, the lamps over it
       A.pillow(0.235, 0.066, 0.032, 0.42, stuff(0x141517, GLOSS), mtx(0, roofY - 0.100, zTF - 0.028, 0.10), A.pick(8, 14, 20), A.pick(3, 4, 6)); if (q) { A.disc(0.108, 0.026, stuff(0x9aa6b2, METAL), mtx(0, roofY - 0.1005, zTF - 0.0455, -0.10, Math.PI, 0), 16, 4); A.tube([[0, roofY - 0.090, zTF - 0.015], [0, roofY - 0.040, zTF + 0.008]], 0.010, RUBBER, { n: 6 }); }
@@ -1863,6 +1865,20 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
     if (q) { const pz = zF - 0.11, ped = (x, y, w, h) => { A.rbox(w, h, 0.014, 0.005, wheelX + x, floorY + y, pz, R.metal, 0.30); if (q > 1) for (let k = -1; k <= 1; k++) A.box(w - 0.010, 0.006, 0.004, wheelX + x, floorY + y + k * h * 0.27, pz - 0.008 - k * h * 0.08, RUBBER, 0.30); A.tube([[wheelX + x, floorY + y + h * 0.4, pz + 0.012], [wheelX + x, floorY + y + 0.15, pz + 0.035]], 0.007, RUBBER, { n: 5 }); }; ped(-0.055, 0.125, 0.074, 0.058); ped(0.055 * -1 - 0.10, 0.105, 0.046, 0.125); if (R.con === "manual") ped(0.055, 0.125, 0.056, 0.058); A.rbox(0.062, 0.15, 0.020, 0.008, wheelX + 0.15, floorY + 0.085, pz + 0.01, RUBBER, 0.45); }
     if (!q) { A.base = colF; steeringWheel(A, R, wheelR); A.base = null; }      // (the light room's wheel is a part of it, and stands straight)
     yield;
+    // (a wide dash on a narrow nose, a chair between the wheels: what would stand out of the car lies flat against it)
+    if (o.hull) {
+      const w = o.hull.wells, K = o.hull.skin, p = A.P;
+      const wide = (L, y) => { if (y < L[0][1] - 0.012) return 9; for (let k = 1; k < L.length; k++) if (y <= L[k][1]) return lerpN(L[k - 1][0], L[k][0], Math.max(0, (y - L[k - 1][1]) / Math.max(1e-4, L[k][1] - L[k - 1][1]))); return 9; };
+      const high = (L, x) => { for (let k = 1; k < L.length; k++) if (x >= L[k][0]) return lerpN(L[k][1], L[k - 1][1], Math.min(1, (x - L[k][0]) / Math.max(1e-4, L[k - 1][0] - L[k][0]))); return 9; };
+      for (let i = 0; i < p.length; i += 3) {
+        const x = Math.abs(p[i]), y = p[i + 1], z = p[i + 2]; let m = x;
+        if (x > w[0]) for (const a of [w[3], w[4]]) { const e = Math.max(0, y - w[1] - 0.09); if ((z - a) * (z - a) + e * e < w[2] * w[2]) m = Math.min(m, w[0]); }
+        const t = K ? (z - K.z0) / K.dz : -1;
+        if (t > 0 && t < 12 && x > 0.3) { const k = Math.floor(t), a = wide(K.at[k], y), b = wide(K.at[k + 1], y), e = lerpN(a, b, t - k) - 0.014; if (a < 9 && b < 9 && e < m && e > m - 0.15) m = e;
+          const h = lerpN(high(K.at[k], m), high(K.at[k + 1], m), t - k) - 0.003; if (y > h && y < h + 0.08) p[i + 1] = h; }
+        if (m < x) p[i] = p[i] < 0 ? -m : m;
+      }
+    }
     const room = bakeCabin(A); room._cbzFar = q ? { up: 1 } : { up: 1, lite: true }; yield;
     if (q) {
       if (pic.length) { E.screens = pictures(pic); E.screens._cbzFar = { up: 1 }; } yield;
