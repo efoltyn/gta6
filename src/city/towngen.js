@@ -1319,7 +1319,7 @@
           const rawCol = cw ? cw.color : shellColor;
           return { storeys: storeys, color: CBZ.cityGradeHex ? CBZ.cityGradeHex(rawCol) : rawCol,
             facade: cw ? cw.facade : "office", masonry: !!(cw && cw.masonry), isHouse: !!isHouse,
-            roof: isHouse ? (HK.roofOf ? HK.roofOf(hStyle) : "gable") : FRONT ? FRONT.roof : "flat",
+            roof: isHouse ? (HK.roofOf ? HK.roofOf(hStyle, bx, bz) : "gable") : FRONT ? FRONT.roof : "flat",
             style: hStyle || null, fh: (shellOpts && shellOpts.fh > 2.4 && shellOpts.fh < 8) ? +shellOpts.fh : 3.2,
             look: CBZ.cityShellSkin ? function () { return CBZ.cityShellSkin(bx, bz, w, d, storeys, typeof sideArg === "number" ? sideArg : lt.doorSide, shellColor, shellOpts); } : null };
         };

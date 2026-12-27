@@ -7810,7 +7810,7 @@
       // lives on skin.hex and is forwarded to metro.js BUILT HLOD separately).
       wallColor: gradeHex(color), masonry: MASONRY ? (MPAL ? MPAL.id : true) : null,
       isHouse: !!(opts.house || (dressedId && HOUSE_STYLES[dressedId])),
-      roofKind: dressedId && HOUSE_STYLES[dressedId] ? (dressedId === "adobe" || dressedId === "desertmod" || dressedId === "techhouse" || dressedId === "terracevilla" ? "flat" : (dressedId === "ranch" || dressedId === "manor" || dressedId === "spanish" || dressedId === "plantation" ? "hip" : "gable")) : (dressedId === "victorian" ? "mansard" : "flat"),
+      roofKind: dressedId && (opts.house || HOUSE_STYLES[dressedId]) && CBZ.cityHouse ? CBZ.cityHouse.roofOf(dressedId, ox, oz) : (dressedId === "victorian" ? "mansard" : "flat"),
       skin,                                          // the visible wall skin per face (CBZ.citySkin)   // the FINAL wall colour/colourway (masonry overrides the caller's), so exterior dressers match the shell
       boarded: !!opts.boarded, office: !!opts.office, parapetH: pp, roofCrown: crownRect, roofCrowned, openRoof, crownBoxes: crownBoxesOut, colliders: cols, platforms: plats, windows, losMeshes, doors: doorRecs,
       // interiors furnish through this: their swatches are their own (o.raw), not the shell's grade

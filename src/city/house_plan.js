@@ -131,9 +131,10 @@
   };
   // the least a grammar needs to be itself: storeys, metres of front
   const NEEDS = { victorian: [2, 8], manor: [2, 10], greekrev: [1, 10], romanvilla: [1, 10.5], spanish: [1, 10], techhouse: [1, 9] };
-  // the roof it raises, for its far copy (city/metro.js)
-  const ROOF_OF = { adobe: "flat", desertmod: "flat", techhouse: "flat", terracevilla: "flat", ranch: "hip", manor: "hip", spanish: "hip", plantation: "hip", queenanne: "hip" };
-  function roofOf(style) { return ROOF_OF[style] || "gable"; }
+  // the roof it raises, for its far copy (city/metro.js); a number pair is the grammar's own draw for a hip: [salt, share], at the house's centre
+  const ROOF_OF = { adobe: "flat", desertmod: "flat", techhouse: "flat", terracevilla: "flat", plantation: "hip", queenanne: "hip", victorian: "hip",
+    ranch: [0x7a07, 0.35], brickhouse: [0xb109, 0.3], spanish: [0x5a04, 0.4], romanvilla: [0x4e06, 0.6] };
+  function roofOf(style, x, z) { const r = ROOF_OF[style] || "gable"; return Array.isArray(r) ? (h01(x || 0, z || 0, r[0]) < r[1] ? "hip" : "gable") : r; }
   // lot { cx, cz, town, district, and of a planned one: nx, nz (the way its door looks), d (its depth), hw (its house's front) }
   function styleFor(lot, storeys, wealth) {
     if (!CBZ.facadeDef) return null;

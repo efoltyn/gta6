@@ -127,11 +127,25 @@
       const tyH = (S / 2) * pitch;
       if (porOn && tyH > 1.0) {
         const oy = base + tyH * 0.38, orad = Math.min(0.45, tyH * 0.25);
+        if (H.free) {
+          // a round light: the pane, its moulded ring, a cross of glazing bars
+          const N = 24, o0 = dep + 0.111, o1 = dep + 0.17, n = H.nrm(df), q = function (r, i, o) { const a = i / N * Math.PI * 2; return H.at(df, Math.cos(a) * r, oy + Math.sin(a) * r, o); };
+          const disc = []; for (let i = 0; i < N; i++) disc.push(q(orad, i, o0 + 0.01));
+          H.mesh.poly(disc, n, 0x39444d, 1);
+          for (let i = 0; i < N; i++) {
+            const c = Math.cos((i + 0.5) / N * Math.PI * 2), s = Math.sin((i + 0.5) / N * Math.PI * 2), O = H.at(df, 0, 0, 0), T = H.at(df, 1, 0, 0), side = [(T[0] - O[0]) * c, s, (T[2] - O[2]) * c];
+            H.mesh.poly([q(orad, i, o1), q(orad, i + 1, o1), q(orad + 0.13, i + 1, o1), q(orad + 0.13, i, o1)], n, white, 1);
+            H.mesh.poly([q(orad + 0.13, i, o0), q(orad + 0.13, i + 1, o0), q(orad + 0.13, i + 1, o1), q(orad + 0.13, i, o1)], side, white, 0.94);
+            H.mesh.poly([q(orad, i, o0), q(orad, i + 1, o0), q(orad, i + 1, o1), q(orad, i, o1)], side.map(function (v) { return -v; }), whiteD, 0.9);
+          }
+          H.mb(df, -0.02, 0.02, oy - orad, oy + orad, o0 + 0.01, o0 + 0.035, white); H.mb(df, -orad, orad, oy - 0.02, oy + 0.02, o0 + 0.01, o0 + 0.037, white);
+        } else {
         H.fb(df, -orad, orad, oy - orad, oy + orad, dep + 0.11, dep + 0.15, F.glass(ctx, 0x1c242c));
         H.fb(df, -orad - 0.1, orad + 0.1, oy + orad, oy + orad + 0.1, dep + 0.11, dep + 0.19, whiteD);
         H.fb(df, -orad - 0.1, orad + 0.1, oy - orad - 0.1, oy - orad, dep + 0.11, dep + 0.19, whiteD);
         H.fb(df, -orad - 0.1, -orad, oy - orad, oy + orad, dep + 0.11, dep + 0.19, whiteD);
         H.fb(df, orad, orad + 0.1, oy - orad, oy + orad, dep + 0.11, dep + 0.19, whiteD);
+        }
       }
       // two chimneys on the ridge
       const A = (axis === "x" ? H.W : H.D) / 2;

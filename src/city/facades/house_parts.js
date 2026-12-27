@@ -258,7 +258,7 @@
     // (money keeps a house painted, and on a poor street one in seven still is)
     H.wear = (function (h) {
       const t = H.plan && H.plan.tier;
-      h = H.W * H.D > 240 || t === "rich" ? h * 0.74 : t === "poor" ? 0.22 + 0.78 * h : h;
+      h = H.W * H.D > 240 || t === "rich" ? h * 0.6 : t === "poor" ? 0.22 + 0.78 * h : h;
       return h < 0.34 ? 0 : h < 0.70 ? 1 : h < 0.90 ? 2 : 3;
     })(H.hash(0x3ea7));
     const covers = [], last = [];
