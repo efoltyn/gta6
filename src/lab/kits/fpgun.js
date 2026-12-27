@@ -32,6 +32,8 @@ CBZ.lab.kit("fpgun", {
     if (P.glove && CBZ.charGloves) CBZ.charGloves(ch, parseInt(P.glove, 16));
     CBZ.game.state = "playing";
     W.guns = P.gun === "none" ? [] : String(P.gun).split(",");
+    // (some guns are sold in the city only)
+    if (W.guns.some(function (id) { const w = CBZ.weaponById(id); return w && w.cityOnly; })) CBZ.game.mode = "city";
     if (W.guns.length && CBZ.unlockWeapon) CBZ.unlockWeapon(W.guns[0], { select: true });
     CBZ.game.cityHolstered = CBZ.game.prisonHolstered = P.gun === "none";
     if (CBZ.setFPS) CBZ.setFPS(true);

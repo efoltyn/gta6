@@ -135,7 +135,7 @@ function note(key, r) {
   m.n++; m.hollow = Math.max(m.hollow, r.hollow); m.step = Math.max(m.step, r.step); m.hue = Math.max(m.hue, r.hue); m.light = Math.max(m.light, r.light); m.thin = Math.min(m.thin, r.thin); table.set(key, m);
 }
 // what a wrist may show: at rest, and cocked (where the skin folds); a sleeve ends in a hem, of another colour
-const MAY = { bare: { step: 0.0016, hue: 0.08, light: 36 }, bent: { step: 0.0030, hue: 0.12, light: 60 }, sleeve: { step: 0.014 } };
+const MAY = { bare: { step: 0.0012, hue: 0.07, light: 16 }, bent: { step: 0.0030, hue: 0.10, light: 55 }, sleeve: { step: 0.014 } };
 const ALL = [];
 function judge(key, tag, r, lim) {
   note(key, r); if (verbose) ALL.push([key, tag, r]);

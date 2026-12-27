@@ -396,11 +396,11 @@
      creases; nail: 0 = none (a glove); shine: oily (over 0) or dry and lined; hem: mm a
      glove's end stands off the wrist. */
   const KINDS = {
-    man: { w: 1, d: 1, bone: 1, cord: 1, line: 1, nail: 1, free: 0.9, shine: -0.08 },
-    woman: { w: 0.925, d: 0.94, bone: 0.55, cord: 0.35, line: 0.7, nail: 0.95, free: 2.4, shine: 0.08 },
-    child: { w: 1.03, d: 1.06, bone: 0, cord: 0, line: 0.6, nail: 0.92, free: 0.4, shine: 0.06 },
-    old: { w: 0.96, d: 0.90, bone: 1.7, cord: 2.0, line: 1.6, nail: 1, free: 1.0, shine: -0.75 },
-    glove: { w: 1.09, d: 1.10, bone: 0.45, cord: 0, line: 0.5, nail: 0, free: 0, shine: 0, hem: 2.2 },
+    man: { w: 1, d: 1, bone: 1, cord: 1, line: 1, vein: 0.7, nail: 1, free: 0.9, shine: -0.08 },
+    woman: { w: 0.925, d: 0.94, bone: 0.55, cord: 0.35, line: 0.7, vein: 0.2, nail: 0.95, free: 2.4, shine: 0.08 },
+    child: { w: 1.03, d: 1.06, bone: 0, cord: 0, line: 0.6, vein: 0, nail: 0.92, free: 0.4, shine: 0.06 },
+    old: { w: 0.96, d: 0.90, bone: 1.7, cord: 2.0, line: 1.6, vein: 1, nail: 1, free: 1.0, shine: -0.6 },
+    glove: { w: 1.09, d: 1.10, bone: 0.45, cord: 0, line: 0.5, vein: 0, nail: 0, free: 0, shine: 0, hem: 2.2 },
   };
   // the palm, wrist crease (0) to knuckles (1): half width, back, palm side
   const PALM_ROWS = through([[0, 32.0, 23.4, 23.4], [0.10, 32.6, 21.5, 22.4], [0.24, 35.2, 18.7, 19.8], [0.42, 39.2, 16.6, 16.0], [0.62, 41.6, 15.3, 13.6], [0.82, 42.3, 14.4, 13.4], [1, 41.8, 13.6, 14.0]]);
@@ -487,7 +487,7 @@
         y += K.cord * run * (1.15 * (own > 0.99 ? 1 : 0) - 0.55 * (1 - mid));
         // the knuckle under the skin
         a = [K.bone * (1.7 * mid - 1.7 * (1 - mid)) * bell(u - 1.0, 0.10), 0.5 * K.line * mid * bell(u - 1.0, 0.05)];
-        crease = 0.12 * (1 - mid) * smooth(0.7, 1, u) + 0.10 * K.cord * run * (1 - mid); blush = 0.20 * mid * bell(u - 1, 0.09);
+        crease = 0.12 * (1 - mid) * smooth(0.7, 1, u) + 0.10 * K.cord * run * (1 - mid); blush = 0.32 * mid * bell(u - 1, 0.09) - 0.1 * K.vein * smooth(0.02, 0.16, u) * (1 - smooth(0.76, 0.92, u)) * Math.min(1, own * 1.5);
       } else {
         y = -(PALM_ROWS(u, 3) * mix(1, K.d, u) + hem) * prof;
         y -= 5.6 * K.d * bell(x - 26, 13) * bell(u - 0.40, 0.28) * prof;                              // the little finger's pad
@@ -496,12 +496,12 @@
         y -= 1.7 * bell(u - 0.95, 0.12) * (0.4 + 0.6 * (1 - own));                                       // the pads under the fingers' gaps
         y = smin(y, ballY(x, z), 4);
         a = [-3.2 * bell(u - 0.90, 0.20), 0, q.i * 3];
-        pad = 0.8 * smooth(0, 0.16, u); blush = 0.16 * bell(x - 25, 12) * bell(u - 0.35, 0.25) + 0.16 * bell(u - 0.93, 0.10);
-        crease = 0.04 + 0.08 * bell(x - 2, 12) * bell(u - 0.6, 0.25) + 0.17 * K.line * palmLine(x, z);
+        pad = 0.8 * smooth(0, 0.22, u); blush = 0.26 * bell(x - 25, 12) * bell(u - 0.35, 0.25) + 0.26 * bell(u - 0.93, 0.10);
+        crease = 0.04 + 0.08 * bell(x - 2, 12) * bell(u - 0.6, 0.25) + 0.05 * K.line * palmLine(x, z);
       }
       const p = [x, y, z], tw = u > 0.04 ? thumbShare(p) : 0, t = -z + f.o[2];
       const bend = q.back || side ? smooth(-13, 11, t) : smooth(-7, 17, t);
-      return { p: p, I: tw > 0.02 ? [[12, tw, 1]] : [[q.i * 3, bend, 1]], a: a, fx: [crease, blush, side ? 0.32 * smooth(0, 0.16, u) : pad] };
+      return { p: p, I: tw > 0.02 ? [[12, tw, 1]] : [[q.i * 3, bend, 1]], a: a, fx: [crease, blush, side ? 0.32 * smooth(0, 0.22, u) : pad] };
     };
     const rings = [], uOf = [], soft = [];
     const stub = add([0, 0, WRIST.dome * 1000], [[0, 0, 1]], null, null, { stub: 9 });
@@ -550,8 +550,8 @@
     const fingerLook = function (i, t, th) {
       const L = FN[i].L, a = L[0], b = L[0] + L[1], s = Math.sin(th), back = Math.max(0, s), pal = Math.max(0, -s), mid = Math.pow(back, 2);
       const pip = t - a, dip = t - b;
-      const crease = K.line * (0.42 * pal * (bell(pip, 2.6) + bell(dip, 2.4)) + 0.10 * mid * (bell(pip, 5) + 0.6 * bell(dip, 3)));
-      const blush = 0.24 * mid * bell(pip, 6) + 0.12 * mid * bell(dip, 5) + 0.16 * smooth(12, 20, dip) * (0.35 + 0.65 * pal);
+      const crease = K.line * (0.15 * pal * (bell(pip, 4) + bell(dip, 3.6)) + 0.10 * mid * (bell(pip, 5) + 0.6 * bell(dip, 3)));
+      const blush = 0.38 * mid * bell(pip, 6) + 0.20 * mid * bell(dip, 5) + 0.28 * smooth(12, 20, dip) * (0.35 + 0.65 * pal) - 0.1 * Math.min(1, K.line) * smooth(0.25, 0.7, pal) * (Math.abs(pip) < 1 || Math.abs(dip) < 1 ? 1 : 0);
       const palm = 0.8 * smooth(0.10, -0.55, s) + 0.25 * smooth(14, 22, dip) * (1 - smooth(0.10, -0.55, s));
       return { fx: [crease, blush, Math.min(0.8, palm)], a: [K.bone * mid * 0.9 * bell(pip, 5) - pal * (3.0 * bell(t - a * 0.52, 12) + 1.2 * bell(pip - 13, 7) + 1.0 * bell(dip - 11, 7)), K.line * mid * (Math.abs(pip) < 1 ? 0.55 : -0.25) * bell(pip, 5)] };
     };
@@ -834,6 +834,13 @@
     }
     pressFingers(T, P, G);
     normalsOf(P, T.tris, N);
+    // where it meets the arm, the skin is lit as the arm is: the slope of the palm's heel stops short of the crease
+    for (let o = 0; o < nv * 3; o += 3) {
+      const z = P[o + 2];
+      if (z < -16 || z > 1 || T.FI[o / 3] >= 0) continue;
+      const nz = N[o + 2] * (1 - smooth(-16, -1, z)), k = Math.sqrt((1 - nz * nz) / Math.max(1e-6, 1 - N[o + 2] * N[o + 2]));
+      N[o] *= k; N[o + 1] *= k; N[o + 2] = nz;
+    }
     return { P: P, N: N, G: G };
   }
   /* FINGERS SIDE BY SIDE TOUCH. Where two neighbours' flesh would overlap, or
@@ -896,7 +903,7 @@
   function buildSkin(side, pose, lod, kind) {
     const T = drawSkin(lod, kind), p = resolvePose(pose), B = bendSkin(T, p), dark = shadeSkin(T, B, p._joints), glove = kind === "glove";
     const X = T.X, shine = T.K.shine;
-    return handGeo(side, lod, T, B.P, B.N, function (v, q) { const o = v * 3, z = X[o + 2], arm = 1 - smooth(-8, 5, B.P[o + 2]); q[0] = (X[o] + dark[v] * 0.62) * arm; q[1] = X[o + 1]; q[2] = z; q[3] = z > 0.85 ? 0.35 : shine * (1 - z); }, glove);
+    return handGeo(side, lod, T, B.P, B.N, function (v, q) { const o = v * 3, z = X[o + 2], arm = 1 - smooth(-8, 5, B.P[o + 2]); q[0] = (X[o] + dark[v] * 0.62) * arm; q[1] = X[o + 1]; q[2] = z; q[3] = z > 0.95 ? 0.1 : z > 0.85 ? 0.35 : z > 0.5 ? side * 0.5 : shine * (1 - z); }, glove);
   }
   /* corners in mm (right hand), their normals and their look [how shut in,
      blood, palm or nail, shine] -> the mesh's geometry. A glove is cloth to the

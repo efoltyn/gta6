@@ -352,15 +352,17 @@
     // eases back to it: a shin drawn narrower than its box (P.shinK) still
     // starts at the width the thigh ends at. "@84", a woman's forearm: it
     // starts at her slim elbow and is itself by the belly of the muscle)
-    // ("#115": a trouser leg cut wider, or closer, below the knee: that much % at its hem)
-    const cutAt = name.split("#"), hemK = cutAt[1] ? cutAt[1] / 100 : 1, at = cutAt[0].split("@"), fit = at[1] ? at[1] / 100 : 1, q = at[0].split("+"), T = LIMB_SHAPES[kind][q[0]], lv = q[1] ? +q[1] : 0, r = T.rows;
+    // ("#115": a trouser leg cut wider, or closer, below the knee: that much % at its hem. "#98,92": a forearm that ends in
+    // the wrist of its hand, that much % of its table's thickness and width; one that must grow grows over its lower half)
+    const cutAt = name.split("#"), hems = cutAt[1] ? cutAt[1].split(",") : null, hemK = hems ? hems[0] / 100 : 1, hemW = hems && hems[1] ? hems[1] / 100 : hemK, at = cutAt[0].split("@"), fit = at[1] ? at[1] / 100 : 1, q = at[0].split("+"), T = LIMB_SHAPES[kind][q[0]], lv = q[1] ? +q[1] : 0, r = T.rows;
     const cloth = !/^bare/.test(q[0]), shorts = /horts/.test(q[0]), tee = /^tee/.test(q[0]);
     const ts = r.map((x) => x[0]), f = [1, 2, 3, 4].map((k) => pchip(ts, r.map((x) => (k === 4 ? x[4] || 2 : x[k]))));
     const M = (T.mus || []).map((m) => [m[0], m[1], m[2], m[3] * Math.PI / 180, m[4], (m[5] + LIMB_DEF[lv] * m[6]) * (T.musK || 1), m[7] || 0]);
     const PI = Math.PI, lobe = (d, s) => { if (d > PI) d -= 2 * PI; else if (d < -PI) d += 2 * PI; d /= s; return d > 2.6 || d < -2.6 ? 0 : _exp(-d * d); };
     S = _limbSh[id] = {
       top: T.top, bot: T.bot, rows: r, smooth: !M.length, grown: !!T.grown, open: !!T.open, ts: T.grown ? GROWN_TS[kind + (cloth ? "Cloth" : "")] : null,
-      at: function (t) { const w = (fit === 1 ? 1 : lerpN(fit, 1, sm01(t / (fit < 1 ? 0.32 : 0.45)))) * (hemK === 1 ? 1 : lerpN(1, hemK, sm01(t / 0.8))); return [f[0](t) * w, f[1](t) * w, f[2](t), f[3](t)]; },
+      at: function (t) { const w = (fit === 1 ? 1 : lerpN(fit, 1, sm01(t / (fit < 1 ? 0.32 : 0.45)))), grow = (k) => k === 1 ? 1 : lerpN(1, k, sm01(kind === "armLo" && k > 1 ? (t - 0.5) / 0.5 : t / 0.8));
+        return [f[0](t) * w * grow(hemK), f[1](t) * w * grow(hemW), f[2](t), f[3](t)]; },
       // (side: which way the outer side of the limb lies, 1 or -1; unsaid, both halves are the mean of the two)
       mus: function (t, a, side) {
         let v = !cloth ? 0 : T.grown ? drape(kind, shorts, tee, t, a) : clothRelief(kind, shorts, t, a);
@@ -638,7 +640,11 @@
     // a FLAT upper arm is only the sleeve (spec.cut); the bare arm below it is
     // its own piece wearing the forearm's colour (limb()). Painted, the atlas
     // draws the sleeve hem itself, so the whole segment bakes.
-    if (spec.end && lod < 2) spec = Object.assign({}, spec, { shape: (spec.shape || spec.variant) + "#" + spec.end });      // (wristFit)
+    if (spec.wrist && lod < 2) {      // (wristFit: skin ends on the hand's own outline, a sleeve only closes on it)
+      const nm = spec.shape || spec.variant, R = limbShape(spec.kind, nm).at(1), k = spec.wrist * 101.5, part = Math.min(100, Math.round(90 * HAND_ARM * spec.wrist / (HAND_LIFE * spec.w)));
+      const end = /^bare/.test(nm) ? Math.round(k * 0.0234 / (R[0] * spec.w / 2)) + "," + Math.round(k * 0.0320 / (R[1] * spec.d / 2)) : part < 100 ? String(part) : "";
+      if (end) spec = Object.assign({}, spec, { shape: nm + "#" + end });
+    }
     const cut = paint && !paint.short ? null : (spec.cut || null);      // (paint.short: a sleeve of a printed cloth, the arm under it his own)
     // (spec.shape: a table of its own for the same variant — the trained arm)
     // (far, every definition is one shape: one crowd pool per segment)
@@ -953,8 +959,8 @@
   let _footWarned = false;
   // the forearm ends in the wrist its hand was cut for, whatever is on it
   function wristFit(arm, fit) {
-    const m = arm.userData.lower, ls = m && m.userData.limb, end = ls ? Math.min(100, Math.round(90 * HAND_ARM * fit.s / (HAND_LIFE * ls.w))) : 100;
-    if (end !== 100) { ls.end = end; m.geometry = limbGeometry(m); }
+    const m = arm.userData.lower, ls = m && m.userData.limb;
+    if (ls) { ls.wrist = fit.s; m.geometry = limbGeometry(m); }
   }
   function bodyHandFit(P) {
     // (a child's forearm is thick for its hand: never smaller than the wrist it hangs from)
