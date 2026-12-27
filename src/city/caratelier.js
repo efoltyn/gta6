@@ -1,18 +1,20 @@
 /* ============================================================
    city/caratelier.js — WHAT A COACHBUILDER HAS ON TOP OF THE BENCH.
 
-   city/carbench.js makes bars, turned parts and strips that lie on a section. The
-   cars that cost more than a street (city/carcouronne.js, carartiglio.js,
-   carhalcyon.js) want edges that curve: a panel with a hole of any shape in a skin of
+   city/carbench.js makes bars, turned parts and strips that lie on a section. A car
+   with a file of its own (city/carcouronne.js, carkanzler.js, carlido.js ...) wants
+   edges that curve: a panel with a hole of any shape in a skin of
    any shape, a rod bent along a line, a blade, a pillow. All of it goes into a Bench.
 
      panel   a flat drawing (ring, holes) laid on a surface at(u, v), cut fine enough
              that it bends with it, and shaded as the surface is
+     port    a hole of any shape in the body's side: a lamp, a mouth for air
      rod     a round, oval or half-round bar bent along points
      rail    the same along the body: points are [z, point of the section]
-     end     the nose or the tail as one curved skin; mouth: an opening in it; lip: the blade under it
+     end     the nose or the tail as one curved skin; mouth: an opening in it; lip: the blade under it; skirt: the one along the sill
      foil    a wing out of profiles
      twoTone a second colour on the shell, behind a line drawn on its side
+     mirror, cup, tip, arm   a door mirror; the bowl of a lamp; the end of a pipe; a wheel's spoke, its nut;  jamb: rubber in a door's gap
      fix     the corners of a mesh get the places of a small picture (carbon, turned steel)
 
    Metres; +z nose, y from the road, +x left.
@@ -38,11 +40,11 @@
     for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length], fp = p[k] - c, fq = q[k] - c; if (fp >= 0) a.push(p); if (fp <= 0) b.push(p); if (fp * fq < 0) { const t = fp / (fp - fq), m = [lerp(p[0], q[0], t), lerp(p[1], q[1], t)]; m[k] = c; a.push(m); b.push(m); } }
     return [a, b];
   }
-  function panel(B, mat, ring, holes, at, out, step) {
+  function panel(B, mat, ring, holes, at, out, step, nrm) {
     if (!mat) return;
     const v2 = (L) => L.map((q) => new THREE.Vector2(q[0], q[1])), T = THREE.ShapeUtils.triangulateShape(v2(ring), (holes || []).map(v2)), all = ring.concat(...(holes || []));
     const s = (Array.isArray(step) ? step : [step, step]).map((q) => q * (thin ? 3.2 : 1.3)), e = [s[0] * 0.05, s[1] * 0.05], memo = new Map();
-    const place = (q) => { const key = Math.round(q[0] * 2e4) + "," + Math.round(q[1] * 2e4); let r = memo.get(key); if (!r) { const p = at(q), a = sub(at([q[0] + e[0], q[1]]), at([q[0] - e[0], q[1]])), b = sub(at([q[0], q[1] + e[1]]), at([q[0], q[1] - e[1]])), o = typeof out === "function" ? out(q, p) : out; let n = unit(cross(a, b)); if (dot(n, o) < 0) n = [-n[0], -n[1], -n[2]]; memo.set(key, r = { p: p, n: n, o: o }); } return r; };
+    const place = (q) => { const key = Math.round(q[0] * 2e4) + "," + Math.round(q[1] * 2e4); let r = memo.get(key); if (!r) { const p = at(q), a = sub(at([q[0] + e[0], q[1]]), at([q[0] - e[0], q[1]])), b = sub(at([q[0], q[1] + e[1]]), at([q[0], q[1] - e[1]])), o = typeof out === "function" ? out(q, p) : out; let n = nrm ? nrm(q) : unit(cross(a, b)); if (dot(n, o) < 0) n = [-n[0], -n[1], -n[2]]; memo.set(key, r = { p: p, n: n, o: o }); } return r; };
     for (const t of T) {
       let L = [[all[t[0]], all[t[1]], all[t[2]]]];
       for (const k of [0, 1]) { const next = []; for (let poly of L) { let lo = 1e9, hi = -1e9; for (const q of poly) { lo = Math.min(lo, q[k]); hi = Math.max(hi, q[k]); } for (let c = Math.floor(lo / s[k]) + 1; c * s[k] < hi - 1e-6; c++) { const r = split(poly, k, c * s[k]); if (r[1].length > 2) next.push(r[1]); poly = r[0]; if (poly.length < 3) break; } if (poly.length > 2) next.push(poly); } L = next; }
@@ -111,13 +113,34 @@
     if (o.rim) rod(B, o.rim, edge, o.w || 0.014, { closed: true, raw: true, k: o.k || 8, up: [0, 0, dir] });
     return { edge: edge, c: c };
   }
+  /* PORT: a hole of any shape in the body. H: the cells S.holes left out there (b0..b1, z0..z1); ring: its edge, [z, v], v from 0 to 1
+     across those cells as a tape measure would lie. What of the cells is outside the ring is skin again; its walls go `deep` in to a
+     floor a little smaller. Gives back on(z, v, d): the place d over the skin there (less than nothing: in the hole), out, edge */
+  function port(B, S, sec, s, H, ring, paint, m, deep) {
+    const W = skinAt(S, sec, s), t0 = H.b0, t1 = H.b1 + 1, tv = (z, v) => { const p = sec(z).pts, l = [0]; for (let i = t0; i < t1; i++) l.push(l[l.length - 1] + Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1])); const want = clamp(v, 0, 1) * l[l.length - 1]; for (let i = 0; i + 1 < l.length; i++) if (want <= l[i + 1] + 1e-9) return t0 + i + (want - l[i]) / Math.max(1e-9, l[i + 1] - l[i]); return t1; };
+    let R = []; const pts = ring.map((q) => [q[0], tv(q[0], q[1])]); pts.forEach((a, i) => { const b = pts[(i + 1) % pts.length], up = b[1] > a[1], C = []; R.push(a); for (let k = t0 + 1; k < t1; k++) { const u = (k - a[1]) / (b[1] - a[1]); if (Math.abs(b[1] - a[1]) > 1e-9 && u > 0.02 && u < 0.98) C.push([lerp(a[0], b[0], u), k]); } if (!up) C.reverse(); R.push(...C); });
+    const zc = (H.z0 + H.z1) / 2, out = W.out(zc, tv(zc, 0.5)), box = [[H.z0, t0], [H.z1, t0], [H.z1, t1], [H.z0, t1]];
+    panel(B, paint, box, [R], (q) => W.at(q[0], q[1]), out, [0.055, 1 / (thin ? 3.2 : 1.3)], (q) => W.out(q[0], q[1]));
+    const edge = R.map((q) => W.at(q[0], q[1])); let c = [0, 0, 0]; for (const e of edge) c = add(c, e, 1 / edge.length); const low = edge.map((e) => add(mixV(e, c, 0.10), out, -deep)), f = low.reduce((a, q) => add(a, q, 1 / low.length), [0, 0, 0]);
+    B.wall(m.wall, edge, low, add(c, out, -deep / 2)); for (let i = 0; i < low.length; i++) B.tri(m.floor, f, low[i], low[(i + 1) % low.length], out);
+    if (m.lens) panel(B, m.lens, R, null, (q) => W.at(q[0], q[1]), out, [0.07, 1 / 1.3], (q) => W.out(q[0], q[1])); if (m.rim) rod(B, m.rim, edge, m.w || 0.008, { closed: true, raw: true, k: 5, up: out });
+    return { out: out, c: c, edge: edge, on: (z, v, d) => add(W.at(z, tv(z, v)), out, d || 0) };
+  }
   /* THE LIP: a blade under the whole nose from arch to arch, a hand deep in the middle, a thread of another stuff
      in its edge. mid, side: how far it stands out there; wide: at the arch; up: how far its ends turn up */
   function lip(B, S, sec, mat, edge, o) {
-    const zN = S.L / 2, zA = S.axles[0] + S.wheelR + S.archGap + 0.05, L = [], X = sec(zN).pts[P.Lip][0]; for (const k of [0, 0.25, 0.5, 0.75, 0.94]) { const x = X * k; L.push([x, zN + S.sweep(x, zN), S.yB + S.noseLift, lerp(o.mid, o.side, k), k * 0.40]); }
-    for (let i = 0; i < 6; i++) { const t = i / 5, z = lerp(zN, zA, t), p = sec(z).pts, x = p[P.Lip][0] + 0.02; L.push([x, z + S.sweep(x, z), p[P.C0][1] + (o.up || 0) * t * t, lerp(o.side, o.wide, t), 0.70 + 0.55 * t]); }
+    const zN = S.L / 2, zA = S.axles[0] + S.wheelR + S.archGap + 0.05, L = [], X = sec(zN).pts[P.Lip][0]; for (const k of thin ? [0, 0.55, 0.94] : [0, 0.25, 0.5, 0.75, 0.94]) { const x = X * k; L.push([x, zN + S.sweep(x, zN), S.yB + S.noseLift, lerp(o.mid, o.side, k), k * 0.40]); }
+    for (let i = 0; i < 6; i += thin ? 2.5 : 1) { const t = i / 5, z = lerp(zN, zA, t), p = sec(z).pts, x = p[P.Lip][0] + 0.02; L.push([x, z + S.sweep(x, z), p[P.C0][1] + (o.up || 0) * t * t, lerp(o.side, o.wide, t), 0.70 + 0.55 * t]); }
     const all = L.slice(1).reverse().map((q) => [-q[0], q[1], q[2], q[3], -q[4]]).concat(L), R = all.map((q) => { const n = [Math.sin(q[4]), 0, Math.cos(q[4])], c = V(q[0], q[2] - 0.004, q[1]), e = q[3], t = o.thick || 0.013; return [add(c, n, -0.09), add(add(c, n, e - 0.004), [0, 0.001, 0]), add(add(c, n, e), [0, -t / 2, 0]), add(add(c, n, e - 0.004), [0, -t, 0]), add(add(c, n, -0.09), [0, -t, 0])]; });
-    for (const [a, b, d] of [[0, 1, 1], [1, 3, 0], [3, 4, -1]]) B.skin(mat, R.map((r) => r.slice(a, b + 1)), (q) => [d ? 0 : q[0], d, d ? 0 : 1]); rod(B, edge, R.slice(2, -2).map((r) => add(mixV(r[0], r[1], 0.93), [0, 0.003, 0])), 0.0045, { n: thin ? 12 : 30, k: 4 });
+    for (const [a, b, d] of [[0, 1, 1], [1, 3, 0], [3, 4, -1]]) if (d >= 0 || !thin) B.skin(mat, R.map((r) => r.slice(a, b + 1)), (q) => [d ? 0 : q[0], d, d ? 0 : 1]); if (!thin) rod(B, edge, R.slice(2, -2).map((r) => add(mixV(r[0], r[1], 0.93), [0, 0.003, 0])), 0.0045, { n: 30, k: 4 });
+  }
+
+  /* THE SKIRT between the wheels: a shelf that comes out toward the rear one, from a to b metres, its last foot turned
+     up by o.up; o.at: the point of the section it hangs from; o.edge: a thread of another stuff along it */
+  function skirt(B, S, sec, s, mat, a, b, o) {
+    o = o || {}; const z0 = S.axles[0] - S.wheelR - 0.060, z1 = S.axles[1] + S.wheelR + 0.060, i = o.at == null ? P.Lip : o.at, n = thin ? 3 : 10, R = [];
+    for (let k = 0; k <= n; k++) { const t = k / n, z = lerp(z0, z1, t), p = sec(z).pts, x = p[i][0], y = p[P.C0][1] + 0.004, w = lerp(a, b, t * t * (3 - 2 * t)), u = (o.up || 0) * Math.pow(Math.max(0, (t - 0.80) / 0.20), 2); R.push([V(s * (x - 0.05), y, z), V(s * (x + w - 0.005), y + u, z), V(s * (x + w), y + u + 0.008, z), V(s * (x + w - 0.007), y + u + 0.017, z), V(s * (x - 0.002), y + 0.046, z)]); }
+    B.skin(mat, R, (q) => [s * 0.6, q[1] > sec(q[2]).pts[P.C0][1] + 0.012 ? 1 : -1, 0]); if (o.edge && !thin) rod(B, o.edge, R.map((r) => r[2]), 0.0060, { raw: true, k: 5 });
   }
 
   /* FOIL: a wing. secs: [{ o: its leading edge, c: how deep it is, t: how thick, a: how it is tilted (radians, tail up), up }] from
@@ -184,5 +207,44 @@
     }
   }
 
-  CBZ.carAtelier = { wipers: wipers, through: through, line: line, panel: panel, grid: grid, rod: rod, rail: rail, skinAt: skinAt, tOf: tOf, end: end, mouth: mouth, lip: lip, foil: foil, twoTone: twoTone, arches: arches, outside: outside, carbon: carbon, turned: turned, fix: fix, picture: picture };
+  /* A DOOR MIRROR: a shell, an arm it stands on, a glass set back in a dark edge. o: { s side, foot where the arm leaves the
+     body, at the middle of the glass, w h d half as wide, half as high, how deep, e how boxy (1 an egg, 0.5 a box), taper how
+     much lower its outer end is, yaw how far that end stands forward }; m: { shell arm glass edge lamp } */
+  function mirror(B, m, o) {
+    const s = o.s, k = thin ? 8 : 18, e = o.e || 0.7, c = o.at, D = thin ? [[0, 0.95], [0.30, 1], [0.78, 0.68], [1, 0.05]] : [[0, 0.95], [0.05, 0.992], [0.24, 0.985], [0.48, 0.91], [0.70, 0.76], [0.86, 0.55], [0.945, 0.36], [0.988, 0.17], [1, 0.02]];
+    const at = (j, d, q) => { const a = j / k * 6.28319, x = Math.cos(a), y = Math.sin(a), X = Math.sign(x) * Math.pow(Math.abs(x), e), Y = Math.sign(y) * Math.pow(Math.abs(y), e); return V(c[0] + s * (X * o.w * q - d * o.d * 0.10), c[1] + Y * o.h * q * (1 - (o.taper || 0) * X) + X * o.h * (o.rise || 0), c[2] + d * o.d + X * o.w * (o.yaw || 0)); }, R = D.map(([d, q]) => { const L = []; for (let j = 0; j < k; j++) L.push(at(j, d, q)); return L; });
+    grid(B, m.shell, R, true, (i) => V(c[0], c[1], c[2] + Math.min(0.72, D[i][0]) * o.d));
+    const edge = R[0], lip = edge.map((q, j) => add(at(j, 0, 0.86), [0, 0, 0.007])), mid = V(c[0], c[1], c[2] + 0.007); for (let j = 0; j < k; j++) { const n = (j + 1) % k; if (!thin) B.quad(m.edge, edge[j], edge[n], lip[n], lip[j], [0, 0, -1]); const a = thin ? edge : lip; B.tri(m.glass, mid, a[j], a[n], [0, 0, -1]); }
+    const f = o.foot, i = V(c[0] - s * o.w * 0.62, c[1] - o.h * 0.72, c[2] + o.d * 0.42); rod(B, m.arm, [f, add(mixV(f, i, 0.5), [s * 0.012, -0.010, 0]), i, add(i, [s * 0.05, 0.012, 0])], (t) => [lerp(o.arm || 0.060, (o.arm || 0.060) * 0.66, t), 0.016], { n: 9, k: 8, square: 3 });
+    if (m.lamp && !thin) { const L = []; for (let i = 1; i < 6; i++) L.push(at(k - 0.9, D[i][0], D[i][1])); rod(B, m.lamp, L, [0.0065, 0.0045], { n: 12, k: 5, up: (t) => [s * (1 - t * 0.7), 0, t], caps: false }); }
+  }
+  /* A WHEEL'S SPOKE for a car's own wheel.draw(k): bent through points [r, angle, y, width], with a ridge down its face.
+     o: { t how thick, ridge, face, side: [colour, channel], back } */
+  function arm(k, L, o) {
+    if (thin && L.length > 2) L = [L[0], L[L.length - 1]]; const c = L.map((q) => [q[0] * Math.cos(q[1]), q[0] * Math.sin(q[1])]), h = thin ? 0 : o.ridge || 0;
+    const R = L.map((q, i) => { const a = c[Math.max(0, i - 1)], b = c[Math.min(L.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [-(b[1] - a[1]) / l * q[3] / 2, (b[0] - a[0]) / l * q[3] / 2], p = (u, y) => [c[i][0] + n[0] * u, y, c[i][1] + n[1] * u]; return { n: n, p: [p(-1, q[2] - o.t), p(-1, q[2]), p(0, q[2] + h), p(1, q[2]), p(1, q[2] - o.t)] }; }), f = o.face, s = o.side || f;
+    for (let i = 0; i + 1 < R.length; i++) { const a = R[i].p, b = R[i + 1].p, n = R[i].n, l = Math.hypot(n[0], n[1]) || 1, m = [n[0] / l, 0, n[1] / l], w = [-m[0], 0, -m[2]], q = (j, e, to, z) => k.acc.quadFlat(a[j], b[j], b[e], a[e], to, z[0], z[1]); q(0, 1, w, s); if (h) { q(1, 2, [w[0] * 0.3, 1, w[2] * 0.3], f); q(2, 3, [m[0] * 0.3, 1, m[2] * 0.3], f); } else q(1, 3, [0, 1, 0], f); q(3, 4, m, s); if (o.back) q(0, 4, [0, -1, 0], s); }
+  }
+  // one nut in the middle of a wheel: six flats, a hollow in it, a ring under it
+  function nut(k, col) { const { acc, rHub: r, yH: y, lathe, pt, COL, CH } = k; if (!thin) lathe(acc, [pt(r * 0.80, y + 0.004, COL.face, CH.face), pt(r * 0.78, y + 0.012, COL.face, CH.face), pt(r * 0.66, y + 0.012, COL.face, CH.face, true)], 24); lathe(acc, [pt(r * 0.62, y + 0.004, col, CH.gloss), pt(r * 0.60, y + 0.034, col, CH.gloss, true), pt(r * 0.42, y + 0.039, col, CH.gloss, true), pt(r * 0.36, y + 0.024, COL.pocket, CH.pocket, true), pt(0, y + 0.024, COL.pocket, CH.pocket)], 6, { smooth: false }); }
+  /* A LAMP'S CUP: a ring, a stepped bowl turned out of one piece, a ball of glass at the bottom that gives the light.
+     o its mouth, look where it shines, r, deep; m: { bright dark lit } */
+  function cup(B, m, o, look, r, deep, k) {
+    k = thin ? 8 : k || 24; const d = deep; if (thin) { B.lathe(m.bright, o, look, [[r * 1.10, -0.010], [r * 1.04, 0.003], [r * 0.66, -d * 0.5]], k); B.disc(m.lit, add(o, unit(look), -d * 0.5), look, r * 0.70, k, d * 0.42); return; }
+    B.lathe(m.bright, o, look, [[r * 1.11, -0.014], [r * 1.10, 0.001], [r * 1.05, 0.0045], [r * 0.99, 0.001], [r * 0.94, -d * 0.34]], k); B.lathe(m.dark, o, look, [[r * 0.94, -d * 0.34], [r * 0.86, -d * 0.36]], k); B.lathe(m.bright, o, look, [[r * 0.86, -d * 0.36], [r * 0.72, -d * 0.86], [r * 0.60, -d]], k);
+    B.lathe(m.lit, o, look, [[r * 0.60, -d], [r * 0.565, -d * 0.72], [r * 0.44, -d * 0.44], [r * 0.24, -d * 0.29], [0, -d * 0.24]], k);
+  }
+  /* A PIPE'S END: rolled over at the lip, a wall one can see, dark a way in. rx, ry; e as for the mirror; o its mouth, out the way it points */
+  function tip(B, m, o, out, rx, ry, len, e, k) {
+    k = thin ? 8 : k || 24; e = e || 1; const n = unit(out), sd = unit(cross(Math.abs(n[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], n)), up = cross(n, sd), t = Math.min(0.0085, rx * 0.16), ring = (q, d) => { const L = []; for (let j = 0; j < k; j++) { const a = j / k * 6.28319, x = Math.cos(a), y = Math.sin(a); L.push(add(add(add(o, sd, Math.sign(x) * Math.pow(Math.abs(x), e) * (rx - q)), up, Math.sign(y) * Math.pow(Math.abs(y), e) * (ry - q)), n, d)); } return L; };
+    const P2 = thin ? [[0, -len], [0, 0], [t * 1.8, -len * 0.5]] : [[0, -len], [0, -0.006], [t * 0.15, -0.0015], [t * 0.5, 0], [t * 0.85, -0.0015], [t, -0.006], [t * 1.5, -len * 0.7]], half = ring(t * 0.5, 0); grid(B, m.bright, P2.map((q) => ring(q[0], q[1])), true, (i, j) => add(half[j], n, Math.min(-0.006, P2[i][1])));
+    const d = P2[P2.length - 1], L = ring(d[0] - 0.001, d[1] + 0.001), c = add(o, n, d[1] + 0.001); for (let j = 0; j < k; j++) B.tri(m.deep, c, L[j], L[(j + 1) % k], n);
+  }
+  // a thread of dark rubber in the gap of a door at z: without it the crack has the colour of the room
+  function jamb(B, S, sec, s, z, mat, t0, t1) {
+    t0 = t0 == null ? P.R : t0; t1 = t1 == null ? P.G0 : t1; const A = skinAt(S, sec, s), n = Math.max(1, Math.round((t1 - t0) * (thin ? 1 : 2))), L = []; for (let i = 0; i <= n; i++) { const t = lerp(t0, t1, i / n), o = A.out(z, t); L.push([add(A.at(z - 0.0042, t), o, 0.0022), add(A.at(z + 0.0042, t), o, 0.0022), o]); }
+    for (let i = 0; i < n; i++) B.quad(mat, L[i][0], L[i][1], L[i + 1][1], L[i + 1][0], L[i][2]);
+  }
+
+  CBZ.carAtelier = { wipers: wipers, mirror: mirror, arm: arm, nut: nut, cup: cup, tip: tip, jamb: jamb, through: through, line: line, panel: panel, grid: grid, rod: rod, rail: rail, port: port, skinAt: skinAt, tOf: tOf, end: end, mouth: mouth, lip: lip, skirt: skirt, foil: foil, twoTone: twoTone, arches: arches, outside: outside, carbon: carbon, turned: turned, fix: fix, picture: picture };
 })();
