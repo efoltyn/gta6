@@ -19,7 +19,7 @@ const BENCH = {
   knife: { p: "red=1&blue=1&rw=knife&bhp=260&seed=2&track=all", t: [1.4, 2.6, 3.0, 3.4, 3.8, 4.2], cam: ["side:1.6:1.0"], size: [440, 560] },
   "crowd-on-one": { p: "red=6&blue=1&bhp=420&seed=4&track=b0&mercy=5", t: [1.4, 3.0, 4.2, 5.4, 7.0, 9.8], cam: ["orbit:35:20:1.25"], size: [620, 480], cols: 3 },
   "two-gangs": { p: "red=5&blue=5&seed=3&rw=fists/bat/fists/knife/fists&bw=fists/crowbar/fists/machete/fists&hp=180&track=all", t: [1.0, 2.2, 3.4, 5.0, 7.0, 8.6], cam: ["orbit:35:20:1.35"], size: [760, 480], cols: 3 },
-  "police-terrorists": { p: "red=4&blue=4&rw=AR-15/Shotgun/AR-15/AR-15&bw=AK-47&rl=police&rt=swat&bl=hoodie&map=street&gap=15&seed=5&rhp=300&bhp=300", t: [1.0, 2.6, 4.2, 5.8, 7.4, 9.0], cam: ["orbit:-108:9:0.62"], size: [760, 440], cols: 3 },
+  "police-terrorists": { p: "red=4&blue=4&rw=Carbine/Shotgun/Carbine/Pistol&bw=AK-47&rl=police&rt=swat&bl=hoodie&map=street&gap=14&seed=5&rhp=300&bhp=300&track=all", t: [1.0, 2.6, 4.2, 5.8, 7.4, 9.0], cam: ["orbit:-112:10:4"], size: [760, 440], cols: 3 },
   shot: { p: "red=1&blue=1&gap=6&track=b0&do=0.3:b0:shot-gut:1", t: [0.36, 0.6, 0.84, 1.08, 1.32, 1.56], cam: ["orbit:-65:8:0.75"], size: [440, 560] },
   bat: { p: "red=1&blue=1&rw=bat&gap=1.45&seed=3&track=all&hp=900&do=0.5:r0:guard,0.5:b0:guard,1.2:r0:bat", t: [0.35, 1.1, 1.34, 1.42, 1.5, 1.78], cam: ["side:0.85:1.12", "orbit:-160:8:0.95"], size: [440, 500] },
   machete: { p: "red=1&blue=1&rw=machete&gap=1.3&seed=3&track=all&hp=900&do=0.5:r0:guard,0.5:b0:guard,1.2:r0:slash", t: [0.35, 1.1, 1.32, 1.4, 1.46, 1.6], cam: ["side:0.85:1.12", "orbit:-160:8:0.95"], size: [440, 500] },
