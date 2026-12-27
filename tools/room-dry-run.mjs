@@ -3,6 +3,8 @@
 // does it cost in triangles and draws, is the walk from the street door to the till clear.
 //   node tools/room-dry-run.mjs                     every trade at 16x14, the civic halls at 26x24
 //   node tools/room-dry-run.mjs gym:IRON:20x18 "food:DOCKSIDE CHOWDER:16x14:1"
+//   ... --table SIGNS.json                         [[kind, sign], ...]: the room and the goods each sign gets
+//   ... --meshes                                  what each mesh of the room weighs
 //   ... --phone                                   as a phone builds it
 //   ... --shot DIR                                a rough PNG of each from inside the door, a front corner and the counter
 //                                                 (tools/room-raster.mjs: flat texture, baked light; the real look is tools/lab/run.mjs --kit shoproom)
@@ -33,7 +35,15 @@ Array.from(new Set(res.files.concat(["src/systems/pushables.js", "src/city/fitou
 const boot = Date.now() - t0;
 const ALL = "food:SUNSET DINER;food:DOCKSIDE CHOWDER::1;food:LUCKY NOODLE HOUSE;food:MARIO PIZZA;food:TACO LOCO;food:CORNER CAFE;food:LE PETIT BISTRO;food:GELATO ROMA;food:THE BAKERY;food:DELI;food:PRIME BUTCHER;food:FISH MARKET;store:CORNER STORE;store:LIQUOR;store:SECOND STORY BOOKS;store:GENERAL STORE;hardware:HAMMER AND NAIL HARDWARE;hardware:AUTO PARTS;electronics:CELL PHONES;electronics:ISLAND OPTICS;electronics:CAMERA SHOP;electronics:VOLT ELECTRONICS;bar:THE ANCHOR PUB::1;bar:SILVER SPUR SALOON::1;bar:HARBOR LIGHT::1;bar:SUMMIT LODGE::1;bar:GRANGE HALL::1;barber:FRESH CUTS;pharmacy:CROWNHILL PHARMACY;hospital:CITY HOSPITAL:22x20;gym:IRON TEMPLE:20x18;gas:LAST FUEL::1;security:SHERIFF;eyewear:CLEAR VIEW;clothing:THREADS;guns:AMMO;jewelry:CARAT;pawn:LAST CHANCE PAWN;carlot:PRESTIGE AUTO:24x20;casino:LUCKY 7:26x22;chop:CHOP SHOP:18x16;drugs:THE HOUSE;bank:FIRST NATIONAL:22x20;cityhall:CITY HALL:24x22;courthouse:COURTHOUSE:26x24;postoffice:POST OFFICE:24x22;library:LIBRARY:26x24;firestation:ENGINE CO 7:24x24;dmv:DMV:24x22;federal:FEDERAL BUILDING:26x24;cityannex:CITY ANNEX:24x22;transit:TERMINAL:26x22;raceway:RACEWAY:26x22;lodging:HARBOR INN:18x16;realtor:REALTY:16x14";
 const si = process.argv.indexOf("--shot"), DIR = si > 0 ? process.argv[si + 1] : null;
-const args = process.argv.slice(2).filter((a, i) => a !== "-v" && a !== "--phone" && (si < 0 || (i + 2 !== si && i + 2 !== si + 1))), rooms = (args.length ? args.join(";") : ALL).split(";");
+const args = process.argv.slice(2).filter((a, i) => a !== "-v" && a !== "--phone" && a !== "--meshes" && (si < 0 || (i + 2 !== si && i + 2 !== si + 1))), rooms = (args.length ? args.join(";") : ALL).split(";");
+// every sign against what the trades book sells under it, no room built: kind | sign | room | trade | goods
+const ti = process.argv.indexOf("--table");
+if (ti > 0) {
+  C.__S = JSON.parse(readFileSync(process.argv[ti + 1], "utf8"));
+  console.log(vm.runInContext(`__S.map(function (q) { const lot = { kind: q[0], name: q[1], building: { name: q[1], shop: { kind: q[0], name: q[1] } } }, t = CBZ.shopTrade(lot);
+    return [q[0], q[1], CBZ.fitoutRooms.formOf(lot, q[0], q[1]), t ? t.id : "-", CBZ.cityEcon.stockFor(q[0], lot).slice(0, 5).join(",")].join(" | "); }).join("\\n")`, C));
+  process.exit(0);
+}
 let bad = 0;
 for (const r of rooms) {
   const w = { scene: C.CBZ.scene, _room: null }, n0 = errs.length, t = Date.now(); let p;
@@ -42,6 +52,9 @@ for (const r of rooms) {
     const V = q[5] ? [q[5].split(",").map(Number)] : [[Math.min(1.2, W0 / 2 - 1), 1.7, D0 / 2 - 1.0, -W0 * 0.12, 1.15, -D0 * 0.3], [-(W0 / 2 - 1.6), 1.7, D0 / 2 - 1.4, W0 * 0.25, 1.15, -D0 * 0.35], [W0 / 2 - 1.2, 1.7, -D0 * 0.12, -W0 * 0.3, 1.15, D0 * 0.45]];
     V.forEach((v, i) => shoot(C.THREE, C.CBZ.scene, v.slice(0, 3), v.slice(3), DIR + "/" + id + "_" + i + ".png")); }
   if (w._room) C.CBZ.scene.remove(w._room);
+  if (process.argv.includes("--meshes") && w._rooms && w._rooms[0].live) { const M = {}; w._rooms[0].live.group.traverse((o) => { if (!o.isMesh || !o.geometry) return; const g = o.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1);
+    let k = o.name || "", q = o; while (!k && q.parent) { q = q.parent; k = q.name || (q.userData && q.userData.kind) || ""; } k = (o.isInstancedMesh ? "x" + o.count + " " : "") + k + "/" + ((o.material && o.material.name) || "?"); (M[k] || (M[k] = [0, 0]))[0] += n; M[k][1]++; });
+    console.log(Object.entries(M).sort((a, b) => b[1][0] - a[1][0]).slice(0, 24).map((e) => "    " + Math.round(e[1][0]) + " tris " + e[1][1] + " draws  " + e[0]).join("\n")); }
   const mine = errs.slice(n0); if (!p.ok || mine.length) bad++;
   console.log((p.ok && !mine.length ? "ok   " : "BAD  ") + p.summary + "  " + (Date.now() - t) + " ms" + (mine.length ? "\n       " + mine.slice(0, 3).join("\n       ") : ""));
 }

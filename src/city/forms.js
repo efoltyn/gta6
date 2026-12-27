@@ -274,7 +274,7 @@
           return L.map(function (q) { return [q[0] * T / 2, A * q[1], Z * q[1], { e: 3.2 + 2.6 * q[1], ao: ax === "y" && q[0] < 0 ? 0.72 : 1 }]; });
         }
         const c = s.crown == null ? T * 0.22 : Math.min(s.crown, T * 0.45), lo = ax === "y" ? c * 0.3 : c,        // (what lies has hardly any belly under it)
-          b = Math.min(s.soft, (T - lo - c) / 2, A * 0.45, Z * 0.45), k = LOW || big < 0.45 ? 2 : 3, R = [];
+          b = Math.min(s.soft, (T - lo - c) / 2, A * 0.45, Z * 0.45), k = PHONE ? 1 : LOW || big < 0.45 ? 2 : 3, R = [];
         const ring = function (y, inset, shade) { R.push([y, Math.max(0, A - 2 * inset), Math.max(0, Z - 2 * inset), { e: 7, ao: shade }]); };
         ring(-T / 2, Math.max(A, Z), 0.6);
         const half = Math.min(A, Z) / 2, inn = b + (half - b) * 0.42;      // (inside the rounding, however small the piece)

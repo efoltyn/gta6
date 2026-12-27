@@ -221,14 +221,14 @@
     } else if (kind === "open") {
       const dark = ((tint >> 16) & 255) < 110, st = dark ? 0x2c2d2f : 0xc4c4be, dp = Math.min(0.3, B.ceil - B.fy - 2.55);
       if (dp > 0.12) {
-        const n = Math.max(2, Math.round(span / 1.7)), pit = phone() ? 0.9 : 0.55, y1 = y - 0.012, y0 = y1 - dp;
+        const n = Math.max(2, Math.round(span / 1.7)), pit = phone() ? 1.7 : 0.85, y1 = y - 0.012, y0 = y1 - dp;
         for (let i = 1; i < n; i++) {
           const p = lo + span * i / n;
           across(p, 0.05, function (a, b) {
-            for (const q of [-0.028, 0.028]) { bar(p + q, a, b, y1 - 0.05, 0.05, 0.036, st, { faces: 1 | 2 | 8 }); bar(p + q, a, b, y0, 0.044, 0.036, st); }
+            for (const q of phone() ? [0] : [-0.028, 0.028]) { bar(p + q, a, b, y1 - 0.05, 0.05, 0.036, st, { faces: 1 | 2 | 8 }); bar(p + q, a, b, y0, 0.044, 0.036, st); }
             const k = Math.max(2, Math.round((b - a) / pit)); let up = true;
             for (let j = 0; j < k; j++) { const s0 = a + (b - a) * j / k, s1 = a + (b - a) * (j + 1) / k, ya = up ? y1 - 0.05 : y0 + 0.03, yb = up ? y0 + 0.03 : y1 - 0.05; up = !up;
-              if (alongX) B.beam(p, ya, s0, p, yb, s1, 0.02, 0.02, st); else B.beam(s0, ya, p, s1, yb, p, 0.02, 0.02, st); }
+              if (alongX) B.beam(p, ya, s0, p, yb, s1, 0.02, 0.02, st, { noEnds: true }); else B.beam(s0, ya, p, s1, yb, p, 0.02, 0.02, st, { noEnds: true }); }
           });
         }
         under = dp;
@@ -457,10 +457,11 @@
      (city/storegoods.js stands the goods you can take). */
   const pick = function (B, a, i, k) { return a[Math.floor(B.h(i * 3.1, k * 1.7, 0x51c) * a.length) % a.length]; };
   function bottle(P, x, y, z, h, r, col, lab, cap) {
-    const lo = phone(), q = { seg: lo ? 5 : 7, faces: 3 };
-    P.cyl(x, y, z, r, h * 0.6, col, q); P.cyl(x, y + h * 0.6, z, r * 0.42, h * 0.13, col, { seg: lo ? 5 : 7, faces: 3, taper: 2.38 });
+    if (phone()) { P.cyl(x, y, z, r, h * 0.62, col, { seg: 4, faces: 3 }); P.cyl(x, y + h * 0.62, z, r * 0.36, h * 0.38, cap, { seg: 4, faces: 3, taper: 2.4 }); return; }
+    const q = { seg: 7, faces: 3 };
+    P.cyl(x, y, z, r, h * 0.6, col, q); P.cyl(x, y + h * 0.6, z, r * 0.42, h * 0.13, col, { seg: 7, faces: 3, taper: 2.38 });
     P.cyl(x, y + h * 0.73, z, r * 0.38, h * 0.21, col, { seg: 5, faces: 3 }); P.cyl(x, y + h * 0.93, z, r * 0.44, h * 0.07, cap, { seg: 5, faces: 7 });
-    if (!lo) P.cyl(x, y + h * 0.17, z, r * 1.03, h * 0.28, lab, { seg: 7, faces: 3 });
+    P.cyl(x, y + h * 0.17, z, r * 1.03, h * 0.28, lab, { seg: 7, faces: 3 });
   }
   const GLASSES = [[0x5a3212, 0xe6d6ac, 0x1a1a1a], [0x24361e, 0xf0ead8, 0x7a1f1f], [0xd8e0e0, 0x2f5a8a, 0xc9ccd0], [0x8a5a1a, 0x1f1a16, 0xb8954a], [0x2a1420, 0xe8dcc4, 0x3a1a2a], [0xc8d6d8, 0xa02a24, 0xe8e8e4], [0x6a3a12, 0xf0e2b8, 0x1a1a1a], [0x1f3a2a, 0xd8c078, 0xb8954a], [0xb87a2a, 0xf4ecd6, 0x5a1a14]];
   // a board of bottles: brands three to five wide, a gap where somebody bought one
@@ -500,7 +501,28 @@
         else { P.box(x, yb, q, 0.07, 0.055, 0.1, 0x6a3a20); P.box(x, yb + 0.055, q, 0.07, 0.012, 0.1, 0xf2e6d0); } }
       k++; x += 0.02; P.box(x - 0.02, y + 0.012, z + D / 2 - 0.006, 0.003, 0.05, 0.004, 0xffffff); }
   }
+  /* A SHELF OF BOOKS, PRINTED: eight metre-long rows of spines on one page, 0.35 m tall with the dark over them. What a phone's
+     shelves are, and on any machine the boards nobody's eye is level with. */
+  function spines() {
+    if (CBZ.fitoutDecalTex("spines")) return true; if (!window.THREE || !window.document) return false;
+    const S = phone() ? 512 : 1024, cv = document.createElement("canvas"); cv.width = cv.height = S; const x = cv.getContext("2d"); if (!x) return false; x.scale(S / 1024, S / 1024);
+    const C = ["#7a2a24", "#24405a", "#2f5a3a", "#c8a860", "#e6dcc4", "#4a2a4a", "#26282d", "#b8602a", "#5a7a8a", "#8a8070", "#d8d0b8", "#6a4a2a"]; let s = 91; const r = function () { s = (s * 16807) % 2147483647; return s / 2147483647; };
+    x.fillStyle = "#1d140d"; x.fillRect(0, 0, 1024, 1024);
+    for (let q = 0; q < 8; q++) { const base = (q + 1) * 128; let X = 0, set = 0, c = C[0], w = 0, h = 0;
+      while (X < 1024) { if (set-- <= 0) { set = r() < 0.25 ? 3 + (r() * 5 | 0) : 0; c = C[r() * C.length | 0]; w = 20 + r() * 26; h = 68 + r() * 40; }
+        const g = x.createLinearGradient(X, 0, X + w, 0); g.addColorStop(0, "rgba(0,0,0,0.42)"); g.addColorStop(0.22, "rgba(255,255,255,0.10)"); g.addColorStop(0.7, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,0.38)");
+        x.fillStyle = c; x.fillRect(X, base - h, w, h); x.fillStyle = r() < 0.5 ? "rgba(236,214,150,0.8)" : "rgba(244,238,220,0.75)"; x.fillRect(X + 3, base - h * 0.84, w - 6, 3); if (w > 28) x.fillRect(X + 6, base - h * 0.76, w - 12, h * 0.16); x.fillRect(X + 3, base - h * 0.16, w - 6, 3);
+        x.fillStyle = g; x.fillRect(X, base - h, w, h); X += w; if (r() < 0.04) { X += 20 + r() * 40; set = 0; } } }
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t); CBZ.fitoutDecalTex("spines", t); return true;
+  }
+  // put(x, y, w, h, uv): a sheet of the caller's, x along the board from its middle
+  function printedBooks(L, y, clear, salt, put) {
+    if (!spines()) return false; const n = Math.max(1, Math.ceil(L / 1.0)), w = L / n, h = Math.min(clear, 0.35);
+    for (let i = 0; i < n; i++) { const q = Math.abs(Math.floor(salt * 3 + i * 5)) % 8, u = Math.max(0, 1 - w) * (((salt * 0.37 + i * 0.61) % 1 + 1) % 1); put(-L / 2 + (i + 0.5) * w, y + h / 2, w, h, [u, 1 - (q + 1) / 8 + 0.001, u + Math.min(1, w), 1 - (q + 1) / 8 + 0.125 * h / 0.35 - 0.001]); }
+    return true;
+  }
   function books(P, B, L, y, z, clear, salt) {
+    if ((phone() || y > 1.72 || y < 0.3) && printedBooks(L - 0.02, y, clear, salt, function (x, ym, w, h, uv) { P.sheet(x, ym, z + 0.085, w, h, "spines", uv); })) return;
     const C = [0x7a2a24, 0x24405a, 0x2f5a3a, 0xc8a860, 0xe6dcc4, 0x4a2a4a, 0x1f2226, 0xb8602a, 0x5a7a8a, 0x8a8070, 0xd8d0b8, 0x6a4a2a];
     let x = -L / 2 + 0.01, i = 0;
     while (x < L / 2 - 0.05) { const h0 = B.h(i * 1.3, salt, 0x52b), t = phone() ? 0.05 + h0 * 0.04 : 0.02 + h0 * 0.032, h = Math.min(clear - 0.03, 0.19 + 0.1 * B.h(i, salt * 3, 0x52c)), d = 0.14 + 0.05 * h0, c = C[Math.floor(B.h(i * 2.7, salt, 0x52d) * C.length) % C.length];
@@ -1129,7 +1151,7 @@
 
   /* --------------------------------------------- GAS, THE OPTICIAN, THE SHERIFF, THE TRAP HOUSE */
   BACK.frames = { w: 2.0, d: 0.2, draw: function (B, F, P, w) { const H = 2.1; P.box(0, 0.5, 0.02, w, H - 0.5, 0.03, 0xf6f7f5); P.box(0, 0, 0.09, w, 0.5, 0.18, 0xc8a878, { mat: "wood" }); for (const e of [-1, 1]) P.box(e * (w / 2 - 0.015), 0.5, 0.07, 0.03, H - 0.5, 0.12, 0xc8a878, { mat: "wood" }); P.box(0, H, 0.08, w + 0.03, 0.05, 0.16, 0xc8a878, { mat: "wood" }); P.box(0, H - 0.014, 0.12, w - 0.1, 0.012, 0.03, 0xfff6e6, { glow: true }); P.solid(-w / 2, w / 2, 0, 0.18, 0.5);
-    const cl = [0x1a1a1c, 0x5a3418, 0xb8954a, 0x8a2a2a, 0x24405a, 0xc8ccd0, 0x3a5a3a]; for (let r = 0; r < 7; r++) { const y = 0.66 + r * 0.2; P.box(0, y - 0.03, 0.07, w - 0.08, 0.01, 0.07, 0xdfeaec, { glass: true }); for (let i = 0; i < Math.floor((w - 0.1) / 0.19); i++) { const x = -w / 2 + 0.15 + i * 0.19, c = cl[(i * 2 + r * 3) % 7], sun = (i + r) % 3 === 0; if (B.h(x, r, 0x5d0) < 0.08) continue; for (const e of [-1, 1]) { P.box(x + e * 0.036, y, 0.1, 0.058, 0.044, 0.005, c); P.box(x + e * 0.036, y + 0.006, 0.1032, 0.046, 0.032, 0.002, sun ? 0x2a2a30 : 0xcfe0e4); P.bar(x + e * 0.066, y + 0.034, 0.1, x + e * 0.066, y + 0.034, 0.04, 0.005, c); } P.box(x, y + 0.026, 0.101, 0.02, 0.006, 0.005, c); } } } };
+    const cl = [0x1a1a1c, 0x5a3418, 0xb8954a, 0x8a2a2a, 0x24405a, 0xc8ccd0, 0x3a5a3a]; for (let r = 0; r < 7; r++) { const y = 0.66 + r * 0.2; P.box(0, y - 0.03, 0.07, w - 0.08, 0.01, 0.07, 0xdfeaec, { glass: true }); for (let i = 0; i < Math.floor((w - 0.1) / 0.19); i++) { const x = -w / 2 + 0.15 + i * 0.19, c = cl[(i * 2 + r * 3) % 7], sun = (i + r) % 3 === 0; if (B.h(x, r, 0x5d0) < 0.08) continue; if (phone()) { for (const e of [-1, 1]) { P.box(x + e * 0.036, y, 0.1, 0.058, 0.044, 0.005, c, { faces: 16 }); P.box(x + e * 0.036, y + 0.006, 0.1032, 0.046, 0.032, 0.002, sun ? 0x2a2a30 : 0xcfe0e4, { faces: 16 }); } continue; } for (const e of [-1, 1]) { P.box(x + e * 0.036, y, 0.1, 0.058, 0.044, 0.005, c); P.box(x + e * 0.036, y + 0.006, 0.1032, 0.046, 0.032, 0.002, sun ? 0x2a2a30 : 0xcfe0e4); P.bar(x + e * 0.066, y + 0.034, 0.1, x + e * 0.066, y + 0.034, 0.04, 0.005, c); } P.box(x, y + 0.026, 0.101, 0.02, 0.006, 0.005, c); } } } };
   ROOMS.optician = ROOMS.eyewear = function (B, F, ctx) {
     const C = Object.assign({}, ctx.look.cnt, { mat: "paint" }), seats = []; if (ctx.K) backLine(B, F, ctx, ["frames", "frames"], C); sideShelves(B, F, ctx, "frames", C, 4);
     wallPiece(B, F, ctx, 1.9, 2.6, function (P, s) {                       // the test chair, the lens head on its arm, the chart across from it
@@ -1277,5 +1299,5 @@ if (hallPage()) { P.box(-0.62, 1.18, 0.012, 0.56, 0.84, 0.02, 0x8d9398); P.sheet
   const RETAIL = { corner: 1, grocer: 1, liquor: 1, news: 1, dutyfree: 1, produce: 1, butcher: 1, fishmonger: 1, bakery: 1, deli: 1, books: 1, outfitter: 1, blasting: 1 };       // no kitchen pass, a stockroom beside the counter
 
   CBZ.fitoutRooms = { formOf: formOf, look: look, ceiling: ceiling, counter: counter, LOOKS: LOOKS, room: function (f) { return ROOMS[f] || null; }, nameOf: nameOf,
-    goodsProfile: function (lot, kind) { return GOODS[formOf(lot, kind)] || null; }, retail: function (f) { return !!RETAIL[f]; }, civic: function (k) { return CIVIC[k] || null; }, civicCeiling: civicCeiling, civicWalls: civicWalls, notices: notices, parts: function (f) { return PARTS[f] || null; }, chairOf: function (f) { return CHAIR[f] || null; }, walls: walls, arts: arts, ART: ART, page: page, UVR: UVR, hallPage: hallPage, signUV: signUV, HUV: HUV, books: books };
+    goodsProfile: function (lot, kind) { return GOODS[formOf(lot, kind)] || null; }, retail: function (f) { return !!RETAIL[f]; }, civic: function (k) { return CIVIC[k] || null; }, civicCeiling: civicCeiling, civicWalls: civicWalls, notices: notices, parts: function (f) { return PARTS[f] || null; }, chairOf: function (f) { return CHAIR[f] || null; }, walls: walls, arts: arts, ART: ART, page: page, UVR: UVR, hallPage: hallPage, signUV: signUV, HUV: HUV, books: books, printedBooks: printedBooks };
 })();

@@ -47,7 +47,7 @@
       const X = p.x + ox * c + oz * s, Z = p.z - ox * s + oz * c, Y = fy + y + (mid ? 0 : G.cy), r = Math.max(G.x1 - G.x0, G.z1 - G.z0) / 2;
       if (!free && !q.free && B.inCore && B.inCore(X - r, X + r, Z - r, Z + r)) return null;
       const key = q.glow ? "glow" : q.glass ? "glass" : wood(q.mat, col) || "flat", bk = B.bucket(key), C = rgb(col);
-      B.later.push(function () { FK.emit(bk, G, X, Y, Z, yaw + T, C, SCALE[key] || 1, q); });
+      const fn = function () { FK.emit(bk, G, X, Y, Z, yaw + T, C, SCALE[key] || 1, q); }, a = G.x1 - G.x0, e = G.y1 - G.y0, g = G.z1 - G.z0; fn.w = G.idx.length / 3; fn.s = Math.max(a * e, a * g, e * g); B.later.push(fn);      // (city/fitout.js lighten)
       return true;
     };
     f.P = P; f.yaw = yaw; f.fy = fy; f.B = B; f.m = m;
