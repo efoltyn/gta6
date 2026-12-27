@@ -1429,7 +1429,7 @@
       if (D.look <= 0) { D.i++; D.best = Infinity; D.stall = 0; }
       return true;
     }
-    const d = W(gd, w.x, w.z, (gd.speed || 2.4) * 0.85, dt, 0.4);
+    const d = W(gd, w.x, w.z, CBZ.guardPace ? CBZ.guardPace(gd, 1.2) : (gd.speed || 2.4) * 0.85, dt, 0.4);
     if (d < D.best - 0.2) { D.best = d; D.stall = 0; } else D.stall += dt;
     if (d < 0.8 || D.stall > 4) {
       if (w.look && d < 2.5) D.look = 1.3;
