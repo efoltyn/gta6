@@ -94,6 +94,8 @@
     for (const s of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) if (Math.abs(C.ground(x + ax * s[0], z + az * s[1]) - gy) > 0.10) return false;
     const L = (C.arena() && C.arena().fragile) || [];
     for (const q of L) if (q !== own && Math.abs(q.x - x) < q.w / 2 + 1.4 && Math.abs(q.z - z) < q.d / 2 + 1.4) return false;
+    const beds = CBZ.islandDressing && CBZ.islandDressing.current && CBZ.islandDressing.current.beds || [];      // (nor in the flowers under the windows)
+    for (const q of beds) if (Math.abs(q[0] - x) < q[2] + ax + 0.15 && Math.abs(q[1] - z) < q[3] + az + 0.15) return false;
     const cols = CBZ.queryCollidersNear ? CBZ.queryCollidersNear(x, z, 1.4, _near) : [];
     for (const c of cols) {
       if (!c || (c.y0 != null && (c.y0 > gy + 1.3 || c.y1 < gy + 0.04))) continue;
@@ -111,7 +113,9 @@
       const q = TRY[i ^ first]; if (Math.abs(q[0]) > lw / 2 + off + 0.01 || (Math.abs(q[2]) === Math.PI && Math.abs(q[0]) + W / 2 > lw / 2 - 0.1)) continue;
       const x = cx + q[0] * c + q[1] * s, z = cz - q[0] * s + q[1] * c, h = yaw + q[2], along = Math.abs(Math.cos(h)) > 0.7;
       if (Math.abs(Math.sin(2 * h)) > 0.2) continue;          // (a house at an odd angle: its box would not stand against the wall)
-      if (clearSpot(x, z, along ? W / 2 : D / 2, along ? D / 2 : W / 2, y, b)) return { x, z, h, y: C.ground(x, z), along };
+      // (and room to stand in front of it, not a hedge or the garden wall)
+      const fx = x + Math.sin(h) * 0.72, fz = z + Math.cos(h) * 0.72;
+      if (clearSpot(x, z, along ? W / 2 : D / 2, along ? D / 2 : W / 2, y, b) && clearSpot(fx, fz, 0.36, 0.36, y, b)) return { x, z, h, y: C.ground(x, z), along };
     }
     return null;
   }
@@ -233,7 +237,7 @@
     if (!act || (CBZ.fps && CBZ.fps.active)) return;
     const ch = CBZ.playerChar, p = P(), q = act.q; if (!ch) return;
     const yaw = ch.group.rotation.y, u = act.t / act.dur, fx = Math.sin(q.h), fz = Math.cos(q.h), low = Math.sin(Math.PI * clamp(act.kind === "lid" ? u : act.t / 0.8, 0, 1));
-    ch.body.rotation.x += 0.52 * low; ch.group.updateMatrixWorld(true);
+    ch.body.rotation.x += 0.52 * low; if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch); ch.group.updateMatrixWorld(true);
     if (act.kind === "lid") {                                              // the front edge of it, and up with it
       const a = smooth(q.open) * 1.62, r = D + 0.03, k = Math.min(1, act.t / 0.2) * (1 - smooth((u - 0.8) / 0.2));
       const l = Math.cos(a) * r - D / 2, y = q.y + H + 0.03 + Math.sin(a) * r;
@@ -325,7 +329,7 @@
       tick(ch, o, H, dt, seen) {
         const k = smooth(clamp(H.aim = clamp((H.aim || 0) + (spray.on || spray.k > 0.02 ? dt * 4.5 : -dt * 3.2), 0, 1), 0, 1)); o.userData.horn.visible = k > 0.3; o.userData.hose.visible = !(k > 0.3);
         if (k <= 0) { if (H.near) CBZ.carry.toward(ch, o, null); return; }
-        const j = spray.k * 0.004 * Math.sin(performance.now() * 0.05), pull = on.pin ? Math.sin(clamp(spray.pin / 0.42, 0, 1) * Math.PI) : 0, W = before(ch, -0.185, 1.03 + j, 0.33, -0.10);
+        const j = spray.k * 0.004 * Math.sin(performance.now() * 0.05), pull = on.pin ? Math.sin(clamp(spray.pin / 0.42, 0, 1) * Math.PI) : 0, W = before(ch, -0.180, 1.03 + j, 0.25, -0.10);
         CBZ.carry.toward(ch, o, { how: "hang", side: "r", x: W.x, q: W.q,
           ra: on2(W, [0, 0.012, 0.0], [-0.42, 0.86, 0.28], [0.62, -0.34, 0.70], [-0.30, 0.10, -0.95], hook(0.013), 1.0),
           la: on2(W, pull > 0.02 ? [0.05 * pull, 0.03, 0.03] : [0.169, 0.004, 0.32], [0.30, -0.78, 0.55], [-0.90, 0.10, 0.42], [0.62, -0.30, -0.72], wrap(0.015), 1.1) }, k, !seen);

@@ -389,7 +389,7 @@
       ch.neck.rotation.y = 0.05 * Math.sin(t * 0.23) + (gl - gr) * 0.06;
       ch.neck.rotation.z = 0.025 * Math.sin(t * 0.17 + 1);
     }
-    if (ch.body) ch.body.rotation.x += 0.035 * (L + Rr);
+    if (ch.body) { ch.body.rotation.x += 0.035 * (L + Rr); if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch); }
   }
   function step(rec, dt, t, talking) {
     const ch = rec.ch;

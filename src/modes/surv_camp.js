@@ -344,7 +344,7 @@
       } else if (p.kind === "vigil" && p.spot2 && p.spot2.b.char) {
         // his hand in both of hers
         C.point(p.spot2.b, "forearmL", _h); _h.y += 0.03;
-        ch.body.rotation.x += (0.34 - ch.body.rotation.x) * Math.min(1, p.t);
+        ch.body.rotation.x += (0.34 - ch.body.rotation.x) * Math.min(1, p.t); if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);
         ch.group.updateMatrixWorld(true);
         C.reach(ch, _h, "l", 1); _h.y += 0.03; C.reach(ch, _h, "r", 1);
       }

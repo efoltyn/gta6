@@ -152,7 +152,7 @@
     pose(m, dt, d2, force) {
       const h = m.ride, ch = m.char; if (!ch || !h) return; m.group.rotation.set(h.pitch * 0.5, h.yaw, h.roll * 0.6, "YXZ");
       if (h.kind === "technical") { ch.riding = null; CBZ.animChar(ch, 0, dt); aimFrom(m, h, dt, PI); return; }
-      const R = ch.riding && !ch.riding.own ? ch.riding : (ch.riding = { width: 0.62, moving: false, phase: 0, airborne: false }); R.moving = h.v > 1; R.phase = (h._ph || 0) * TAU; R.airborne = h.st === "rear"; CBZ.animChar(ch, h.v, dt); if (ch.body) { ch.body.rotation.x += h.v > 8.5 ? 0.22 : h.st === "rear" ? 0.45 : 0; ch.body.position.y += h.v > 2.5 ? 0.02 * Math.sin((h._ph || 0) * TAU * 2) : 0; } aimFrom(m, h, dt, 1.75);
+      const R = ch.riding && !ch.riding.own ? ch.riding : (ch.riding = { width: 0.62, moving: false, phase: 0, airborne: false }); R.moving = h.v > 1; R.phase = (h._ph || 0) * TAU; R.airborne = h.st === "rear"; CBZ.animChar(ch, h.v, dt); if (ch.body) { ch.body.rotation.x += h.v > 8.5 ? 0.22 : h.st === "rear" ? 0.45 : 0; CBZ.lockCharacterHips(ch); ch.body.position.y += h.v > 2.5 ? 0.02 * Math.sin((h._ph || 0) * TAU * 2) : 0; } aimFrom(m, h, dt, 1.75);
     },
   };
   const simThink = (m) => { if (A.now() < (m.thinkAt || 0)) return false; m.lastThink = A.now(); m.thinkAt = A.now() + 0.3 + A.rnd() * 0.15; return true; };

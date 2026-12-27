@@ -1149,6 +1149,11 @@
     const B = measure(ch), h = H.h, s = H.side === "l" ? 1 : -1, key = keyOf(H.side), how = H.kind, sh = CBZ.fpHands.bodyShoulder && CBZ.fpHands.bodyShoulder(1, ch), ey = B.sh - (sh ? sh[1] : -0.27), ez = sh ? sh[2] : 0.09;
     if (how === "pull" || how === "sling" || how === "back" || how === "lap" || TEL[how]) return null;
     const own = (o, x, q) => { for (const k of ["la", "ra"]) if (o[k]) o[k] = onIt(o[k], x, q); return o; };
+    if (how === "neck" && h.grip && h.r) {
+      // a bottle: up in the picture he has it round the body, not hanging by its neck
+      const p = [s * 0.165, -0.215, 0.43], q = turn(X, 0.16), x = new V3().fromArray(p).sub(_a.fromArray(h.grip).applyQuaternion(q));
+      return own({ c: eyeAt(p[0], p[1], p[2]), ref: h.grip, q, [key]: { p, n: [s * 0.90, 0.10, -0.42], f: [-s * 0.40, 0.06, 0.91], pose: CBZ.fpHands.holdPose("hold", h.r / B.hand), give: 0.7 } }, x, q);
+    }
     if (H.live) {
       // it hangs from the fist held out over it, the knuckles up, turned with the hand
       const p = [s * 0.225, -0.205, 0.45], n = [s * 0.06, 0.94, 0.33], f = [-s * 0.52, -0.36, 0.77], a = new V3().fromArray(n).cross(new V3().fromArray(f).negate()); if (a.z < 0) a.negate();
