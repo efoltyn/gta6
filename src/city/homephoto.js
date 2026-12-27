@@ -66,7 +66,7 @@
   function outward(lot) {
     const b = lot.building || {}, d = b.door || {};
     // (a filling station is its pumps: the way its shop's door looks, from the forecourt)
-    if ((lot.metroHome || b.view || b.fuelStation || b.stationRec) && (d.nx || d.nz)) { const l = Math.hypot(d.nx, d.nz) * (lot.metroHome ? 1 : -1); return { x: d.nx / l, z: d.nz / l }; }
+    if ((lot.metroHome || b.view || b.fuelStation || b.stationRec) && (d.nx || d.nz)) { const l = Math.hypot(d.nx, d.nz) * (lot.metroHome || b.fuelStation || b.stationRec ? 1 : -1); return { x: d.nx / l, z: d.nz / l }; }
     const x = b.ox != null ? b.ox : lot.cx, z = b.oz != null ? b.oz : lot.cz, dx = (d.x != null ? d.x : x) - x, dz = (d.z != null ? d.z : z - 1) - z;
     if (Math.abs(dx) / (b.w || 1) > Math.abs(dz) / (b.d || 1)) return { x: dx < 0 ? -1 : 1, z: 0 };
     return { x: 0, z: dz < 0 ? -1 : 1 };

@@ -585,9 +585,9 @@ export const IN_PAGE_STUDIO = String.raw`(function () {
       }
     } else {
       const gr = g.createRadialGradient(256, 256, 24, 256, 256, 256);
-      gr.addColorStop(0.0, "#c8cdd4");
-      gr.addColorStop(0.60, "#b4bbc4");
-      gr.addColorStop(1.0, "#c6cfd8");
+      gr.addColorStop(0.0, "#8a8f95");
+      gr.addColorStop(0.60, "#7c8289");
+      gr.addColorStop(1.0, "#888f96");
       g.fillStyle = gr;
       g.fillRect(0, 0, 512, 512);
       // Subtle concrete expansion joints for natural scale perception
@@ -613,6 +613,7 @@ export const IN_PAGE_STUDIO = String.raw`(function () {
     sc.fog = new THREE.Fog(0xd8e6f3, 180, 950);
     if (CBZ.scene && CBZ.scene.environment) sc.environment = CBZ.scene.environment;
     else if (CBZ.ENV) sc.environment = CBZ.ENV;
+    sc.environmentIntensity = 0.75;
 
     const skyDome = new THREE.Mesh(
       new THREE.SphereGeometry(900, 32, 20),
@@ -620,10 +621,10 @@ export const IN_PAGE_STUDIO = String.raw`(function () {
     );
     sc.add(skyDome);
 
-    const hemi = new THREE.HemisphereLight(0xeef6ff, 0x7b8591, 0.95);
+    const hemi = new THREE.HemisphereLight(0xe6eef8, 0x5d656e, 0.42)      // (0.95 under a key of 1.45 burnt every bonnet to white);
     sc.add(hemi);
 
-    const key = new THREE.DirectionalLight(0xfff4e0, 1.45);
+    const key = new THREE.DirectionalLight(0xfff4e0, 0.8);
     key.position.set(22, 34, 24);
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
@@ -632,11 +633,11 @@ export const IN_PAGE_STUDIO = String.raw`(function () {
     sc.add(key);
     sc.add(key.target);
 
-    const rim = new THREE.DirectionalLight(0xc2dcff, 0.48);
+    const rim = new THREE.DirectionalLight(0xc2dcff, 0.34);
     rim.position.set(-24, 14, -22);
     sc.add(rim);
 
-    const fill = new THREE.DirectionalLight(0xfff1dc, 0.25);
+    const fill = new THREE.DirectionalLight(0xfff1dc, 0.14);
     fill.position.set(-14, 10, 18);
     sc.add(fill);
 
@@ -648,8 +649,8 @@ export const IN_PAGE_STUDIO = String.raw`(function () {
     const waterMat = new THREE.MeshStandardMaterial({
       map: makeApronTexture(true),
       color: 0x3ba6cc,
-      roughness: 0.22,
-      metalness: 0.28,
+      roughness: 0.55,
+      metalness: 0.1,
     });
     const floor = new THREE.Mesh(new THREE.CircleGeometry(650, 64), tarmacMat);
     floor.rotation.x = -Math.PI / 2;
@@ -967,7 +968,7 @@ export const IN_PAGE_STUDIO = String.raw`(function () {
       let elDeg = p.el;
       if (angName === "front34" && (item.kind === "air" || item.kind === "boat")) elDeg = 19;
       if (angName === "front34" && (item.detailStyle === "motorcycle" || item.body === "motorcycle")) elDeg = 12;
-      const framed = frameBoxCamera(box, (p.az * Math.PI) / 180, (elDeg * Math.PI) / 180, fov, w / h, 0.84);
+      const framed = frameBoxCamera(box, (p.az * Math.PI) / 180, (elDeg * Math.PI) / 180, fov, w / h, item.kind === "car" || item.kind === "pro" ? 1.12 : 0.92);
       framed.label = p.label;
       framed.id = angName;
       return framed;
@@ -1199,6 +1200,7 @@ export const IN_PAGE_STUDIO = String.raw`(function () {
       try { CBZ.streamTick(true); } catch (_) {}
     }
     M.setRenderHold(false); await M.waitFrames(2); M.setRenderHold(true);      // one drawn: what fades, sorts and files itself in the draw does so
+    await M.waitFrames(14);      // (a near form fades in over half a second of the game's time once it stands)
 
     // Re-hide any newly streamed cars/peds that spawned nearby
     const cars = CBZ.cityCars || [];
@@ -1355,7 +1357,7 @@ export const IN_PAGE_STUDIO = String.raw`(function () {
       // Offset angle relative to the building's true outward street normal
       const relDeg = angName === "front34" ? 24 : preset.az;
       const prefEl = isLand
-        ? (angName === "top" ? 76 : 34)
+        ? (angName === "top" ? 76 : 13)      // (land with its horizon: from higher up it was a square of grass)
         : isHangar
           ? (angName === "top" ? 74 : 16)
           : (angName === "top" ? 74 : (bh > 32 ? 12 : bh < 9 ? 18 : 15));
@@ -1426,7 +1428,10 @@ export const IN_PAGE_STUDIO = String.raw`(function () {
       return shots.length === 1 ? M.renderShot(CBZ.scene, Object.assign({}, shots[0], { width: w, height: h, quality: quality }))
         : M.renderTiledMultiCam(CBZ.scene, shots, { cellW: w, cellH: h, quality: quality, labels: true, divider: true });
     };
+    // near and far forms hand over by distance from the eye (core/sight.js): for the picture the eye is half way to the house, so neither its windows nor the tree beside the lens is half of each
+    const eye = CBZ.sightU && CBZ.sightU.cbzSightEye && CBZ.sightU.cbzSightEye.value, was = eye && eye.clone(); if (eye) eye.set((cx + shots[0].cam[0]) / 2, gy + 2, (cz + shots[0].cam[2]) / 2);
     const res = lotNow && CBZ.homePhoto ? CBZ.homePhoto.still(lotNow, shoot) : shoot();      // (its doors shut, nobody on the step)
+    if (eye) eye.copy(was);
 
     return {
       ok: true,
