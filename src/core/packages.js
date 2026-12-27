@@ -769,7 +769,7 @@
       CBZ.onUpdate(CBZ.PRIO.after(CBZ.PRIO.GAMEPLAY, 50), function (dt) {
         if (CBZ.game && CBZ.game.mode === "escape") return;
         const P = CBZ.player;
-        const flying = !!(P && P._aircraft && P.pos && P.pos.y > 40);
+        const flying = !!(CBZ.aloft && CBZ.aloft(40));
         CBZ.games._ticks++;
         animT += dt;
         if (!flying || (CBZ.games._ticks & 3) === 0) {

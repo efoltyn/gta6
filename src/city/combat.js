@@ -578,7 +578,7 @@
           if (CBZ.cityStruck) CBZ.cityStruck(pa, t, res.reaction === "knockdown");
           else if (CBZ.citySizeUpHit) CBZ.citySizeUpHit(t, pa);
         }
-      }
+      } else if (CBZ.ownBlow) CBZ.ownBlow(t);
     }
     if (out === "ko" && t.kind !== "cop" && !t.dead) knockedOut(t);
     if (CBZ.sfx) CBZ.sfx("punch");
@@ -658,6 +658,7 @@
     if (CBZ.sfx) CBZ.sfx(heavy ? "hit" : "punch");
     if (CBZ.fpsHitMarker) CBZ.fpsHitMarker(!!t.dead, false);
     if (t.kind !== "cop" && CBZ.cityCrime) CBZ.cityCrime(50, { x: t.pos.x, z: t.pos.z, type: "assault" });
+    if (CBZ.ownBlow) CBZ.ownBlow(t, { blade: blade, down: true });
     lastTarget = t.dead ? null : t;
   }
 

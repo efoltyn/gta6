@@ -18,7 +18,7 @@ function harness(world) {
   const walker={way:{last:()=>({x:0,y:0,z:0})}};
   const C={cityPeds:[],cityCops:[],cityCars:[],game:{mode:"city",state:"playing",wanted:3},
     netRemoteActor:id=>id===2?pilot:id===3?walker:null,onAlways:(i,f)=>ticks[i]=f};
-  vm.runInNewContext(net+"\n"+world,{window:{CBZ:C},THREE:{Vector3:class{}},performance:{now:()=>now},addEventListener(){},setTimeout(){}});
+  vm.runInNewContext(net+"\n"+world,{window:{CBZ:C},THREE:{Vector3:class{},Matrix4:class{},Frustum:class{}},performance:{now:()=>now},addEventListener(){},setTimeout(){}});
   Object.assign(C.net,{active:true,id:1,hostId:1,feat:["to"],sendTo:(id,m)=>{
     if(id===3){if(m.t==="world")out.walker=structuredClone(m);return;}
     assert.equal(id,2);

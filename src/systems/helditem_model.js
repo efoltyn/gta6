@@ -64,6 +64,7 @@
     s = s || {};
     // the gauze roll stays in your hand while you have one (or are mid-wrap)
     if (held === "bandage") return (s.bandages | 0) > 0 || s.wrapping ? "bandage" : null;
+    if (held === "board") return (s.boards | 0) > 0 ? "board" : null;
     if (held === "c4" && !((s.c4 | 0) > 0)) return (s.planted | 0) > 0 ? "detonator" : null;
     if (held === "mine" && !((s.mines | 0) > 0)) return null;
     if (held === "detonator" && !((s.planted | 0) > 0)) return null;

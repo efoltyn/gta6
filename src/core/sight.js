@@ -170,6 +170,14 @@
      same step, the same eye in the same place with the same lens and the same settings,
      the answer stands. */
   let _st = -1, _fov = 0, _asp = 0, _fog = 0, _cull = 0, _view = 0, _lx = NaN, _ly = NaN, _lz = NaN, _py = NaN, _lm = 0;
+  /* IS HE UP IN THE AIR, over `y` metres: in an aircraft, falling out of one, or under a canopy. Whatever is not
+     worth building for somebody up there asks THIS, not "is he in an aircraft": he was no longer in one the moment
+     he jumped, at 900 m, and fifteen things at once took him for a man standing in the street (rooms, shop fittings,
+     the near streets, the people's ways) on top of everything he saw from up there: a phone does not hold both. */
+  CBZ.aloft = function (y) {
+    const P = CBZ.player, p = P && P.pos;
+    return !!(p && (p.y || 0) > (y || 24) && (P._aircraft || CBZ.sight().airborne));
+  };
   CBZ.sight = function () {
     const cam = CBZ.camera, P = CBZ.player, pos = P && P.pos;
     const ex = cam ? cam.position.x : (pos ? pos.x : 0);

@@ -1766,6 +1766,24 @@
       if (runStand) { if (far) root.add(runStand.add(m)); else runStand.real(m); }
       return m;
     }
+    /* WHERE THE SNOW IS DRAWN, for whoever stands on it (city/groundgrip.js): the painter's own cover, 0..1, at the vertices of
+       the massif and of the range; nought on the green country round them. Null until a mountain stands. */
+    const COVERS = [];
+    function keepCover(xs, zs, cx, cz, mats, lies) {
+      if (!xs || !mats) return;
+      const v = new Uint8Array(xs.length * zs.length); for (let i = 0; i < v.length; i++) v[i] = lies(i) ? Math.round(clamp01(mats[i * 4]) * 255) : 0;
+      COVERS.push({ x: Float64Array.from(xs, (q) => q + cx), z: Float64Array.from(zs, (q) => q + cz), v: v });
+    }
+    function cellOf(a, q) { let lo = 0, hi = a.length - 1; if (!(q >= a[0] && q <= a[hi])) return -1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (a[m] <= q) lo = m; else hi = m; } return lo; }
+    CBZ.snowCoverAt = function (x, z) {
+      if (!COVERS.length) return null; let most = 0;
+      for (const G of COVERS) {
+        const i = cellOf(G.x, x), j = cellOf(G.z, z); if (i < 0 || j < 0) continue;
+        const n = G.x.length, a = j * n + i, s = (x - G.x[i]) / (G.x[i + 1] - G.x[i]), t = (z - G.z[j]) / (G.z[j + 1] - G.z[j]);
+        most = Math.max(most, ((G.v[a] * (1 - s) + G.v[a + 1] * s) * (1 - t) + (G.v[a + n] * (1 - s) + G.v[a + n + 1] * s) * t) / 255);
+      }
+      return most;
+    };
     function* buildMercyGround(far) {
       if (CFGS.SNOW_TERRAIN_V2 === false) {
         const legacy = new THREE.Mesh(new THREE.PlaneGeometry(HX * 2 + 40, HZ * 2 + 40),
@@ -2046,6 +2064,7 @@
           if (kept.length % 24576 === 0) yield;
         }
         yield;
+        if (!far) keepCover(xs, zs, CX, CZ, mats, (v) => MKEEP[v]);
         geo.setIndex(pa.count > 65535 ? new THREE.BufferAttribute(new Uint32Array(kept), 1) : new THREE.BufferAttribute(new Uint16Array(kept), 1));
       }
       yield; geo.computeBoundingSphere(); yield;
@@ -2331,6 +2350,7 @@
           if (kept.length % 24576 === 0) yield;
         }
         yield;
+        if (!far) keepCover(gxs, gzs, gcx, gcz, mats, (v) => REL[v] >= 0.8);
         geo.setIndex(kept);
       }
       yield* smoothNormals(geo);
@@ -2428,18 +2448,19 @@
       yield* k();
     }
 
-    const lift = { chairIM: null, baseX: LIFT_A.bx + DX, baseZ: LIFT_A.bz + DZ, topX: LIFT_A.tx + DX, topZ: LIFT_A.tz + DZ, towerTopY: 16, chairY: 10, n: 8, t: 0 };
+    const lift = { chairIM: null, baseX: LIFT_A.bx + DX, baseZ: LIFT_A.bz + DZ, topX: LIFT_A.tx + DX, topZ: LIFT_A.tz + DZ, towerTopY: 16, chairY: 10, n: 14, t: 0 };
+    const LIFT_UP = new THREE.Vector3(0, 1, 0), LIFT_V = 8;            // m/s
     function placeChairs(t) {
       if (!lift.chairIM) return;
       const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(1, 1, 1);
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(lift.ux, lift.uz));
       for (let i = 0; i < lift.n; i++) {
-        // loop fraction 0..1 along the up strand (down strand offset by half)
-        let f = ((i / lift.n) + t) % 1;
-        const off = (i % 2 === 0) ? 1.4 : -1.4;        // alternate strands
+        // round the loop: up one strand, round the wheel, down the other
+        const u = ((i / lift.n) + t) % 1, f = u < .5 ? u * 2 : 2 - u * 2, off = u < .5 ? 1.4 : -1.4;
         const x = lift.baseX + (lift.topX - lift.baseX) * f + lift.uz * off;
-        const y = lift.cableY0 + (lift.cableY1 - lift.cableY0) * f - 1.2;
+        const y = lift.cableAt(f) - 1.2;
         const z = lift.baseZ + (lift.topZ - lift.baseZ) * f - lift.ux * off;
+        q.setFromAxisAngle(LIFT_UP, Math.atan2(lift.ux, lift.uz) + (u < .5 ? 0 : Math.PI));
         v.set(x, y, z); m4.compose(v, q, s); lift.chairIM.setMatrixAt(i, m4);
       }
       lift.chairIM.instanceMatrix.needsUpdate = true;
@@ -3200,13 +3221,20 @@
       lift.cableY0 = cableY0; lift.cableY1 = cableY1;
       // Towers start on the same sampled mountain surface used by player
       // physics and reach the cable above it.
+      // The cable comes down to the platforms at both ends, low enough to sit down in a chair, and nowhere drags one through the snow.
+      const grade = function (f) { return mountainHeightAt(lift.baseX + dx * f, lift.baseZ + dz * f); };
+      const low = function (m) { const k = Math.min(1, m / 46); return 1 - k * k * (3 - 2 * k); };
+      lift.cableAt = function (f) {
+        const y = cableY0 + (cableY1 - cableY0) * f, a = f * span;
+        return Math.max(grade(f) + 1.95, y - (LIFT_A.baseY - 1.95) * low(a) - (LIFT_A.topY - 1.95) * low(span - a));
+      };
       const towers = 5;
       for (let i = 0; i <= towers; i++) {
         const t = i / towers;
         const x = lift.baseX + dx * t, z = lift.baseZ + dz * t;
         const groundY = mountainHeightAt(x, z);
-        const cableY = cableY0 + (cableY1 - cableY0) * t;
-        const h = Math.max(7, cableY - groundY);
+        const cableY = lift.cableAt(t) + (i === 0 || i === towers ? 1.4 : 0);
+        const h = Math.max(2, cableY - groundY);
         box(x, groundY + h / 2, z, 0.8, h, 0.8, mSteel, true);
         box(x, cableY, z, 4, 0.4, 0.4, mSteel, false);
       }
@@ -3214,10 +3242,8 @@
       // CABLE: a thin tube from base-top to top-top (two strands = up/down)
       const cableMat = new THREE.MeshLambertMaterial({ color: COL.cable });
       for (const off of [-1.4, 1.4]) {
-        const path = new THREE.LineCurve3(
-          new THREE.Vector3(lift.baseX + uz * off, cableY0, lift.baseZ - ux * off),
-          new THREE.Vector3(lift.topX + uz * off, cableY1, lift.topZ - ux * off));
-        const tube = new THREE.Mesh(new THREE.TubeGeometry(path, 1, 0.08, 4, false), cableMat);
+        const pts = []; for (let k = 0; k <= 72; k++) { const f = k / 72; pts.push(new THREE.Vector3(lift.baseX + dx * f + uz * off, lift.cableAt(f) + 0.1, lift.baseZ + dz * f - ux * off)); }
+        const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 144, 0.08, 4, false), cableMat);
         root.add(tube);
       }
       // instanced CHAIRS (one draw call) — real hanger arm + seat + backrest + armrests
@@ -3566,9 +3592,38 @@
     CBZ.onUpdate(37.8, function (dt) {
       if (CBZ.game && CBZ.game.mode !== "city") return;
       if (!lift.chairIM) return;
-      lift.t = (lift.t + dt * 0.012) % 1;     // very slow loop
+      lift.t = (lift.t + dt * LIFT_V / (2 * lift.span)) % 1;
       placeChairs(lift.t);
     });
+
+    // ---- YOU RIDE IT: the next chair up from the bottom platform, off it at the top of the run (jump, and you are off it sooner)
+    let seat = -1, waits = false, held = false;
+    const chairAt = function (i) { return ((i / lift.n) + lift.t) % 1; };
+    const sits = function (on) { if (CBZ.playerChar) CBZ.playerChar.sitting = on; };
+    const leave = function (P) { seat = -1; waits = false; P._onLift = null; sits(false); };
+    CBZ.onUpdate(10.6, function () {
+      const P = CBZ.player, p = P && P.pos; if (!p || (seat < 0 && !waits)) return;
+      if (CBZ.game.mode !== "city" || P.dead || P.driving) { leave(P); return; }
+      if (waits) {
+        if (Math.hypot(p.x - lift.baseX, p.z - lift.baseZ) > 8) { waits = false; return; }
+        for (let i = 0; i < lift.n; i++) { const m = chairAt(i) * 2 * lift.span; if (m > .5 && m < 2.6) { seat = i; waits = false; P._onLift = lift; sits(true); break; } }
+        if (seat < 0) return;
+      }
+      const f = chairAt(seat) * 2, jump = !!(CBZ.keys && CBZ.keys[" "]);
+      if (f > 1 - 1.6 / lift.span) {                                       // the top: a step off, onto the run
+        const x = lift.topX + lift.ux * 7, z = lift.topZ + lift.uz * 7; leave(P); p.set(x, CBZ.floorAt ? CBZ.floorAt(x, z) : mountainHeightAt(x, z), z); P.vy = 0; P.grounded = true; return;
+      }
+      if (jump && !held && f * lift.span > 6) { leave(P); P.vy = 1.5; P.grounded = false; return; }
+      held = jump;
+      p.set(lift.baseX + (lift.topX - lift.baseX) * f + lift.uz * 1.4, lift.cableAt(f) - 1.2 - .42, lift.baseZ + (lift.topZ - lift.baseZ) * f - lift.ux * 1.4);
+      P.vy = 0; P.grounded = true; if (P._phys) { P._phys.fl = 0; P._phys.air = false; }
+      const G = CBZ.playerChar && CBZ.playerChar.group; if (G) { G.position.copy(p); G.rotation.y = Math.atan2(lift.ux, lift.uz); } sits(true);
+    });
+    if (CBZ.interactions && CBZ.interactions.registerFixtures) CBZ.interactions.registerFixtures({ id: "mercy-lift", kind: "mercylift", prio: 8, thumb: true,
+      list: function (ctx, x, z) { return seat < 0 && !waits && !(CBZ.player && CBZ.player._snowboard) && Math.hypot(x - lift.baseX, z - lift.baseZ) < 6 ? [{ x: lift.baseX, y: mountainHeightAt(lift.baseX, lift.baseZ), z: lift.baseZ }] : null; },
+      reach: function () { return 5.5; }, dot: function () { return -1; }, name: function () { return "Chairlift"; },
+      verbs: [{ id: "mercy-up", slot: "e", prio: 9, label: function () { return "Ride up"; }, onSelect: function () { waits = true; } }] });
+    CBZ.mercyLift = lift;
 
     // ============================================================
     //  WORK-ANCHOR — the ski instructor's day: the lift base, the slope, the

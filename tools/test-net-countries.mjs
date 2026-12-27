@@ -36,7 +36,7 @@ for (const frontier of [false,true]) {
       C.countrySetup.start("president");
     }
     edit(local);
-    env.THREE={Vector3:class{}};
+    env.THREE={Vector3:class{},Matrix4:class{},Frustum:class{}};
     for (const file of ["net","networld"]) vm.runInContext(script(file),env,{filename:file});
     const net=C.net;
     net.connect({name});net.ws.onopen();flush();

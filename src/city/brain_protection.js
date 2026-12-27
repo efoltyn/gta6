@@ -758,6 +758,7 @@
         const t = D.threat, armed = !!(t && (t.armed || isPlayer(t)));
         let line;
         if (D.phase === "alert") line = armed ? "Gun! Show me your hands!" : "Hands! Let me see your hands!";
+        else if (t && !armed) line = "Hands off! Get him back!";      // (fists: nobody shouts "gun")
         else if (armed || D.hostile) line = "Gun! Gun! Get down!";
         else line = "Shots fired! Cover!";
         A.say(sp, line);
@@ -789,7 +790,7 @@
         if (!verb && principal && !isPlayer(principal)) EXEC.posture(principal, "cower");
       } else if (principal && !isPlayer(principal)) A.verb("escort", D.cp, principal, { to: env.safe || null });
       const line = isPlayer(principal)
-        ? (D.phase === "evac" ? "Sir, with me. Inside, now." : "Down! Stay down, sir!")
+        ? (D.phase === "evac" ? "Sir, with me. Inside, now." : D.threat && !threatArmed(D) ? "Behind me, sir!" : "Down! Stay down, sir!")
         : (D.phase === "evac" ? "Moving! Moving! Get him out!" : "I've got him! Stay down!");
       A.say(D.cp, line, { force: true });
     }

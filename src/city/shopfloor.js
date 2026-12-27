@@ -676,7 +676,7 @@
   }
   const FAR = (CBZ.roomVeil && CBZ.roomVeil.far) || 34;
   function range(S) {
-    const b = S.lot && S.lot.building, P = CBZ.player, fly = P && P._aircraft && P.pos.y > 25;
+    const b = S.lot && S.lot.building, P = CBZ.player, fly = !!(CBZ.aloft && CBZ.aloft(25));
     const shell = !S.island && S.kind !== "island" && b && b.w > 0 && b.ox != null;
     S.off = CBZ.houseOff ? CBZ.houseOff(shell ? b : null, shell ? b.ox : S.cx, shell ? b.oz : S.cz) : 0;
     return S.off < FAR + 2 ? 2 : S.off < FAR + 8 + (CBZ.roomLead ? CBZ.roomLead() : 0) && !fly ? 1 : 0;

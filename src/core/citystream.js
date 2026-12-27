@@ -159,7 +159,7 @@
         // metro HLOD already draws every building silhouette cleanly — don't
         // stall flight building 75+ street-level interior/shop jobs per second.
         // As soon as the pilot slows/descends to land, street detail streams in.
-        if (P && P._aircraft && (alt > 260 || (SG.speed || 0) > 38)) return 0;
+        if (P && CBZ.aloft(24) && (alt > 260 || (SG.speed || 0) > 38)) return 0;
         const airR = CBZ.isMobileDevice ? 480 : 620;
         if (alt >= airR) return 0;
         return Math.round(Math.sqrt(airR * airR - alt * alt));
@@ -2408,7 +2408,7 @@
     const t0 = performance.now();
     if (holds.length) holdsTick(dt || 1 / 60);
     const P0 = CBZ.player;
-    const inAir = !!(P0 && P0._aircraft && P0.pos && P0.pos.y > 80);
+    const inAir = CBZ.aloft(80);
     const maxShare = !CBZ.cardUp ? Math.min(FRAME_MAX_MS, 4.5) : FRAME_MAX_MS;
     const isGuestPlaying = !CBZ.cardUp && !!(CBZ.net && CBZ.net.guest && CBZ.net.guest());
     const guestHeavy = isGuestPlaying && CBZ.frameWorkMs > 12;
@@ -2526,7 +2526,7 @@
     ticking = true;
     CBZ.onUpdate(0.05, function (dt) {
       if (!CBZ.slice || !CBZ.slice.stream || !CBZ.game || CBZ.game.mode !== "city") return;
-      const _inAirP = !!(CBZ.player && CBZ.player._aircraft && CBZ.player.pos && CBZ.player.pos.y > 100);
+      const _inAirP = CBZ.aloft(100);
       const _isGuestP = !CBZ.cardUp && !!(CBZ.net && CBZ.net.guest && CBZ.net.guest());
       playFrames++;
       acc += dt || 0;

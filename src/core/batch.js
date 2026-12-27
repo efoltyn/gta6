@@ -2153,7 +2153,7 @@
   // in an aircraft with the eye over the roofs: no room can be seen into
   function planeHigh() {
     const pl = CBZ.player, cam = CBZ.camera;
-    return !!(pl && pl._aircraft && (cam ? cam.position.y : (pl.pos ? pl.pos.y || 0 : 0)) > 45);
+    return !!(pl && (cam ? cam.position.y : (pl.pos ? pl.pos.y || 0 : 0)) > 45 && (pl._aircraft || CBZ.aloft(45)));
   }
   let _intT = 0;
   function interiorTick(dt) {
@@ -2602,7 +2602,7 @@
     const gm = CBZ.game;
     if (!gm || gm.mode !== "city") return;
     const P0 = CBZ.player;
-    if (P0 && (P0._aircraft || P0.driving && Math.abs(P0.speed || 0) > 18)) return;       // (at the wheel too, it goes in pieces: he pulled up before an empty shop)
+    if (P0 && (P0._aircraft || CBZ.aloft(45) || P0.driving && Math.abs(P0.speed || 0) > 18)) return;       // (at the wheel too, it goes in pieces: he pulled up before an empty shop)
     lazyT += dt || 0.016;
     if (lazyT < 0.15) return;
     lazyT = 0;

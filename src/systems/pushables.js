@@ -1165,7 +1165,7 @@
       const cam = CBZ.camera && CBZ.camera.position;
       if (!cam) return;
       const cx = cam.x, cy = cam.y, cz = cam.z;
-      const highAir = !!(CBZ.player && CBZ.player._aircraft && cy > 45);
+      const highAir = cy > 45 && CBZ.aloft(24);
       const maxR = CBZ.roomVeil ? CBZ.roomVeil.far : 40;      // (while the window is still a painting: city/interiorlight.js)
       const breaches = CBZ.cityBreaches;
       const hasBreaches = !!(breaches && breaches.length);
