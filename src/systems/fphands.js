@@ -846,17 +846,19 @@
       const g = c > 0 ? f + 1 : f - 1;
       if (g < 0 || g > 3) continue;
       const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
-      let bd = Infinity, bx = 0, by = 0, bz = 0, br = 0, bt = 0;
+      let bd = Infinity, bx = 0, by = 0, bz = 0, bk = 0, bt = 0;
       for (let k = 0; k < 3; k++) {
-        const o = (g * 4 + k) * 3, ax = E[o + 3] - E[o], ay = E[o + 4] - E[o + 1], az = E[o + 5] - E[o + 2], L2 = ax * ax + ay * ay + az * az;
-        const t = Math.max(0, Math.min(1, ((x - E[o]) * ax + (y - E[o + 1]) * ay + (z - E[o + 2]) * az) / L2)), px = E[o] + ax * t, py = E[o + 1] + ay * t, pz = E[o + 2] + az * t, d = Math.hypot(px - x, py - y, pz - z);
-        if (d < bd) { bd = d; bx = px; by = py; bz = pz; br = half[k] * T.FN[g].k * T.K.w; bt = k + t; }
+        const o = (g * 4 + k) * 3, ex = E[o], ey = E[o + 1], ez = E[o + 2], ax = E[o + 3] - ex, ay = E[o + 4] - ey, az = E[o + 5] - ez;
+        let t = ((x - ex) * ax + (y - ey) * ay + (z - ez) * az) / (ax * ax + ay * ay + az * az); t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const px = ex + ax * t - x, py = ey + ay * t - y, pz = ez + az * t - z, d = px * px + py * py + pz * pz;
+        if (d < bd) { bd = d; bx = px; by = py; bz = pz; bk = k; bt = k + t; }
       }
       if (bt > 2.9 || bd < 1) continue;
-      const gap = bd - br;
+      bd = Math.sqrt(bd);
+      const gap = bd - half[bk] * T.FN[g].k * T.K.w;
       if (gap > 4.2) continue;
       const m = 0.5 * gap * (gap > 0 ? 1 - smooth(2.4, 4.2, gap) : 1) * Math.pow(Math.abs(c), 1.5) / bd;
-      P[i * 3] = x + (bx - x) * m; P[i * 3 + 1] = y + (by - y) * m; P[i * 3 + 2] = z + (bz - z) * m;
+      P[i * 3] = x + bx * m; P[i * 3 + 1] = y + by * m; P[i * 3 + 2] = z + bz * m;
     }
   }
   function normalsOf(P, F, N) {
@@ -867,46 +869,50 @@
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
       N[a] += nx; N[a + 1] += ny; N[a + 2] += nz; N[b] += nx; N[b + 1] += ny; N[b + 2] += nz; N[c] += nx; N[c + 1] += ny; N[c + 2] += nz;
     }
-    for (let i = 0; i < N.length; i += 3) { const l = Math.hypot(N[i], N[i + 1], N[i + 2]) || 1; N[i] /= l; N[i + 1] /= l; N[i + 2] /= l; }
+    for (let i = 0; i < N.length; i += 3) { const x = N[i], y = N[i + 1], z = N[i + 2], l = 1 / (Math.sqrt(x * x + y * y + z * z) || 1); N[i] = x * l; N[i + 1] = y * l; N[i + 2] = z * l; }
   }
   /* where skin lies against skin it is dark: how near the other bones' flesh is
      to a point 4 mm off each corner */
   function shadeSkin(T, B, joints) {
-    const nv = T.n, P = B.P, N = B.N, dark = new Float32Array(nv), segs = [], R = [9.4, 9.0, 8.2];
-    joints.fingers.forEach(function (c, i) { for (let k = 0; k < 3; k++) segs.push([c[k][0] * 1000, c[k][1] * 1000, c[k][2] * 1000, c[k + 1][0] * 1000, c[k + 1][1] * 1000, c[k + 1][2] * 1000, R[k] * T.FN[i].k, i * 3 + k]); });
-    joints.thumb.forEach(function (p, k, c) { if (k < 3) segs.push([p[0] * 1000, p[1] * 1000, p[2] * 1000, c[k + 1][0] * 1000, c[k + 1][1] * 1000, c[k + 1][2] * 1000, [13, 11, 10][k], 12 + k]); });
+    const nv = T.n, P = B.P, N = B.N, dark = new Float32Array(nv), S = new Float64Array(15 * 8), R = [9.4, 9.0, 8.2], TR = [13, 11, 10];
+    const seg = function (j, a, b, r) { const x = (b[0] - a[0]) * 1000, y = (b[1] - a[1]) * 1000, z = (b[2] - a[2]) * 1000; S.set([a[0] * 1000, a[1] * 1000, a[2] * 1000, x, y, z, 1 / (x * x + y * y + z * z), r], j * 8); };
+    for (let k = 0; k < 3; k++) { joints.fingers.forEach(function (c, i) { seg(i * 3 + k, c[k], c[k + 1], R[k] * T.FN[i].k); }); seg(12 + k, joints.thumb[k], joints.thumb[k + 1], TR[k]); }
     for (let i = 0; i < T.body; i++) {
       if (T.ST[i]) continue;
       const x = P[i * 3] + N[i * 3] * 4, y = P[i * 3 + 1] + N[i * 3 + 1] * 4, z = P[i * 3 + 2] + N[i * 3 + 2] * 4;
       let o = 0;
-      for (let s = 0; s < segs.length; s++) {
-        const S = segs[s], ax = S[3] - S[0], ay = S[4] - S[1], az = S[5] - S[2], t = Math.max(0, Math.min(1, ((x - S[0]) * ax + (y - S[1]) * ay + (z - S[2]) * az) / (ax * ax + ay * ay + az * az)));
-        const d = Math.hypot(x - S[0] - ax * t, y - S[1] - ay * t, z - S[2] - az * t) - S[6];
-        if (d < 3.2) o += Math.min(1, (3.2 - d) / 5);
+      for (let s = 0; s < 120; s += 8) {
+        const vx = x - S[s], vy = y - S[s + 1], vz = z - S[s + 2], ax = S[s + 3], ay = S[s + 4], az = S[s + 5], r = S[s + 7];
+        let t = (vx * ax + vy * ay + vz * az) * S[s + 6]; t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const dx = vx - ax * t, dy = vy - ay * t, dz = vz - az * t, d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < (r + 3.2) * (r + 3.2)) o += Math.min(1, (3.2 + r - Math.sqrt(d2)) / 5);
       }
-      if (T.J[i * 2] % 3 || T.J[i * 2] === 12) { const d = -14 - y; if (d < 3.2 && d > -16 && Math.abs(x) < 38 && z < -6 && z > -92 && T.J[i * 2] < 12) o += Math.min(1, (3.2 - d) / 5); }
+      const j = T.J[i * 2];
+      if (j % 3 || j === 12) { const d = -14 - y; if (d < 3.2 && d > -16 && Math.abs(x) < 38 && z < -6 && z > -92 && j < 12) o += Math.min(1, (3.2 - d) / 5); }
       dark[i] = Math.min(1, o);
     }
     return dark;
   }
   function buildSkin(side, pose, lod, kind) {
     const T = drawSkin(lod, kind), p = resolvePose(pose), B = bendSkin(T, p), dark = shadeSkin(T, B, p._joints), glove = kind === "glove";
-    return handGeo(side, lod, T, B.P, B.N, function (v, q) { q[0] = T.X[v * 3] + dark[v] * 0.62; q[1] = T.X[v * 3 + 1]; q[2] = T.X[v * 3 + 2]; q[3] = q[2] > 0.85 ? 0.35 : T.K.shine * (1 - q[2]); }, glove);
+    const X = T.X, shine = T.K.shine;
+    return handGeo(side, lod, T, B.P, B.N, function (v, q) { const o = v * 3, z = X[o + 2]; q[0] = X[o] + dark[v] * 0.62; q[1] = X[o + 1]; q[2] = z; q[3] = z > 0.85 ? 0.35 : shine * (1 - z); }, glove);
   }
   /* corners in mm (right hand), their normals and their look [how shut in,
      blood, palm or nail, shine] -> the mesh's geometry. A glove is cloth to the
      shader (world/materials.js), a hand is skin. */
   const _fx = [0, 0, 0, 0];
   function handGeo(side, lod, cut, P, N, look, glove) {
-    const n = cut.src.length, sx = side < 0 ? -0.001 : 0.001, sn = side < 0 ? -1 : 1, q = new Float32Array(n * 3), m = new Float32Array(n * 3), F = new Uint8Array(n * 4);
-    const by = function (v) { return Math.round(255 * (v < 0 ? 0 : v > 1 ? 1 : v)); };
+    const src = cut.src, n = src.length, sx = side < 0 ? -0.001 : 0.001, sn = side < 0 ? -1 : 1, q = new Float32Array(n * 3), m = new Float32Array(n * 3), F = new Uint8Array(n * 4), rec = glove ? null : CBZ.handRec;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let i = 0; i < n; i++) {
-      const v = cut.src[i], a = v * 3, o = i * 3;
-      q[o] = P[a] * sx; q[o + 1] = P[a + 1] * 0.001; q[o + 2] = P[a + 2] * 0.001;
+      const v = src[i], a = v * 3, o = i * 3, x = P[a] * sx, y = P[a + 1] * 0.001, z = P[a + 2] * 0.001;
+      q[o] = x; q[o + 1] = y; q[o + 2] = z;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
       m[o] = N[a] * sn; m[o + 1] = N[a + 1]; m[o + 2] = N[a + 2];
       look(v, _fx);
-      if (glove || !CBZ.handRec) { F[i * 4] = by(_fx[0]); F[i * 4 + 3] = 128; }
-      else CBZ.handRec(_fx[0], _fx[1], _fx[2], _fx[3], F, i * 4);
+      if (rec) rec(_fx[0], _fx[1], _fx[2], _fx[3], F, i * 4);
+      else { F[i * 4] = _fx[0] >= 1 ? 255 : (255 * _fx[0] + 0.5) | 0; F[i * 4 + 3] = 128; }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(q, 3));
@@ -914,7 +920,10 @@
     g.setAttribute("uv", cut.uv[side]);
     g.setAttribute("bodyFx", new THREE.BufferAttribute(F, 4, true));
     g.setIndex(cut.index[side]);
-    g.computeBoundingSphere();
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2;
+    let r = 0;
+    for (let o = 0; o < n * 3; o += 3) { const x = q[o] - cx, y = q[o + 1] - cy, z = q[o + 2] - cz, d = x * x + y * y + z * z; if (d > r) r = d; }
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), Math.sqrt(r));
     g._shared = true; g.userData._shared = true; g.userData.handLod = lod;
     return g;
   }
@@ -1478,7 +1487,7 @@
     const m = cap && cap.material;
     return m && !Array.isArray(m) ? bodyTwin(m, like) : null;
   }
-  const _bM = new THREE.Matrix4(), _bL = new THREE.Matrix4(), _bQ0 = new THREE.Quaternion();
+  const _bM = new THREE.Matrix4(), _bL = new THREE.Matrix4(), _bQ0 = new THREE.Quaternion(), _bQ = new THREE.Quaternion();
   const _bE = new THREE.Vector3(), _bX = new THREE.Vector3(), _bY = new THREE.Vector3(), _bZ = new THREE.Vector3();
   const _bT = new THREE.Vector3();
   // the mesh's matrix relative to its pivot; the forearm loft's own twist is
@@ -1491,6 +1500,54 @@
       out.premultiply(_bL);
     }
     return out;
+  }
+  /* THE WRIST CLOSES. Seen along the forearm the hand's wrist ball shows an outline
+     that changes with every bend; the forearm's last centimetres widen to it, on a
+     copy of its loft, so whichever way the hand is cocked there is one skin. */
+  const CLOSE_M = 0.045, HULL = 24, HULL_DIR = [], WRIST_PTS = {}, _hull = new Float32Array(HULL), _wq = new THREE.Quaternion();
+  for (let j = 0; j < HULL; j++) HULL_DIR.push(Math.cos(j * 2 * Math.PI / HULL), Math.sin(j * 2 * Math.PI / HULL));
+  function wristPoints(side, kind) {
+    const key = side + "|" + kind;
+    if (WRIST_PTS[key]) return WRIST_PTS[key];
+    const P = bodyHandGeometry(side, "open", 0, kind).attributes.position, L = [];
+    for (let i = 0; i < P.count; i++) if (P.getZ(i) > -0.001 && P.getZ(i) < WRIST.dome - 0.001) L.push(P.getX(i), P.getY(i), P.getZ(i));
+    return (WRIST_PTS[key] = new Float32Array(L));
+  }
+  function closeWrist(B, px, geo, src, side, handQ, k) {
+    if (!geo.userData.limb || !geo.attributes.normal) return;
+    const ty = px.matrix.elements[13] + src.L2, m = src.mpr;          // (loft -> above the crease; its matrix is a shift)
+    let W = B.wrist;
+    if (!W || W.src !== geo || W.ty !== ty) {
+      if (W) W.geo.dispose();
+      const g = new THREE.BufferGeometry(), P = geo.attributes.position.array, N = geo.attributes.normal.array, at = [];
+      for (const n in geo.attributes) g.setAttribute(n, n === "position" || n === "normal" ? geo.attributes[n].clone() : geo.attributes[n]);
+      g.setIndex(geo.index); g.userData = geo.userData;
+      for (let i = 0; i < P.length; i += 3) {
+        const d = (P[i + 1] + ty) * m, r = Math.hypot(P[i], P[i + 2]);
+        if (d > -0.0005 && d < CLOSE_M && r > 1e-4) at.push(i, 1 - smooth(0, CLOSE_M, d), r, P[i] / r, P[i + 2] / r, N[i], N[i + 1], N[i + 2]);
+      }
+      W = B.wrist = { src: geo, geo: g, ty: ty, at: new Float32Array(at) };
+    }
+    px.geometry = W.geo;
+    // the ball's outline in the forearm's frame: how far it reaches each way
+    const pts = wristPoints(side, src.cap.userData.handKind || "man"), q = _wq.copy(B.lo.quaternion).invert().multiply(handQ), f = k / B.lo.scale.x;
+    const x = q.x, y = q.y, z = q.z, w = q.w;
+    const a0 = (1 - 2 * (y * y + z * z)) * f, a1 = 2 * (x * y - w * z) * f, a2 = 2 * (x * z + w * y) * f, c0 = 2 * (x * z - w * y) * f, c1 = 2 * (y * z + w * x) * f, c2 = (1 - 2 * (x * x + y * y)) * f;
+    _hull.fill(0);
+    for (let i = 0; i < pts.length; i += 3) {
+      const u = a0 * pts[i] + a1 * pts[i + 1] + a2 * pts[i + 2], v = c0 * pts[i] + c1 * pts[i + 1] + c2 * pts[i + 2];
+      for (let j = 0; j < HULL; j++) { const s = u * HULL_DIR[2 * j] + v * HULL_DIR[2 * j + 1]; if (s > _hull[j]) _hull[j] = s; }
+    }
+    const P = W.geo.attributes.position, N = W.geo.attributes.normal, A = W.at, skin = 0.0003 / m;
+    for (let i = 0; i < A.length; i += 8) {
+      const at = A[i], w1 = A[i + 1], ux = A[i + 3], uz = A[i + 4];
+      let r = 1e9;
+      for (let j = 0; j < HULL; j++) { const c = ux * HULL_DIR[2 * j] + uz * HULL_DIR[2 * j + 1]; if (c > 0.3 && _hull[j] < r * c) r = _hull[j] / c; }
+      const R = A[i + 2] + w1 * Math.max(0, r + skin - A[i + 2]), ny = A[i + 6] * (1 - w1), l = Math.sqrt(A[i + 5] * A[i + 5] + ny * ny + A[i + 7] * A[i + 7]) || 1;
+      P.array[at] = ux * R; P.array[at + 2] = uz * R;
+      N.array[at] = A[i + 5] / l; N.array[at + 1] = ny / l; N.array[at + 2] = A[i + 7] / l;
+    }
+    P.needsUpdate = true; N.needsUpdate = true;
   }
   function mirrorInto(B, node, pivot, target, src, ro, stamp) {
     const ch = node.children;
@@ -1529,6 +1586,7 @@
       // a new body: drop every piece of the old one
       B.map.forEach(function (px) { if (px.parent) px.parent.remove(px); });
       B.map.clear();
+      if (B.wrist) { B.wrist.geo.dispose(); B.wrist = null; }
       B.rig = src.part;
     }
     const s = k * src.mpr, L2 = src.L2 * s, L1 = src.L1 * s;
@@ -1537,11 +1595,10 @@
     if (_bY.lengthSq() < 1e-12) _bY.set(0, -1, 0);
     _bY.normalize();
     _bE.copy(wrist).addScaledVector(_bY, L2);
-    // its front (+Z, the thumb side) follows the hand's thumb
-    _bT.set(side > 0 ? -1 : 1, 0, 0).applyQuaternion(handQ);
-    _bZ.copy(_bT).addScaledVector(_bY, -_bT.dot(_bY));
-    if (_bZ.lengthSq() < 1e-8) { _bZ.set(0, 0, 1).applyQuaternion(handQ); _bZ.addScaledVector(_bY, -_bZ.dot(_bY)); }
-    _bZ.normalize();
+    // a wrist bends and does not twist: its front (+Z, the thumb side) is the
+    // hand's own thumb side, swung over with the hand's axis onto the forearm's
+    _bQ.setFromUnitVectors(_bT.set(0, 0, 1).applyQuaternion(handQ), _bY).multiply(handQ);
+    _bZ.set(side > 0 ? -1 : 1, 0, 0).applyQuaternion(_bQ);
     _bX.crossVectors(_bY, _bZ);
     _bM.makeBasis(_bX, _bY, _bZ);
     B.lo.quaternion.setFromRotationMatrix(_bM);
@@ -1567,9 +1624,11 @@
     } else B.sh.visible = false;
     // the pieces: everything the body's arm wears, this frame
     const stamp = ++B.frame;
-    const ro = arm.renderOrder || 0;
+    const ro = arm.userData.parts.fore.renderOrder;     // (a Group's own order would order its whole subtree)
     mirrorInto(B, src.part, src.part, B.sh, src, ro, stamp);
     mirrorInto(B, src.low, src.low, B.lo, src, ro, stamp);
+    const fore = B.map.get(src.lower);
+    if (fore && fore.visible) closeWrist(B, fore, src.lower.geometry, src, side, handQ, k);
     B.map.forEach(function (px, o) {
       if (px.userData.seen === stamp) return;
       px.visible = false;
@@ -1607,14 +1666,20 @@
      baked from), expressed in `space` (an ancestor of the hand; usually the gun
      model). Anything else is left out rather than guessed as its bounding box. */
   const _sM = new THREE.Matrix4(), _sS = new THREE.Matrix4(), _sV = new THREE.Vector3(), _sP = new THREE.Matrix4();
+  const _sT = new THREE.Matrix4(), LAID = new THREE.Matrix4().makeRotationX(-Math.PI / 2);
   function solidOf(g, M) {
     const pr = g.parameters || {};
     if (!g.boundingBox) g.computeBoundingBox();
     const bb = g.boundingBox, c = bb.getCenter(new THREE.Vector3()), h = bb.getSize(new THREE.Vector3()).multiplyScalar(0.5);
     let s = null;
     if (g.userData && g.userData.profile) s = { kind: 2, pf: g.userData.profile };
-    // a lathe: its profile (radius, height) closed on itself, turned round Y
-    else if (g.type === "LatheGeometry" && pr.points && pr.points.length > 2) s = { kind: 3, pts: pr.points.map(function (v) { return [v.x, v.y]; }) };
+    // a lathe: its profile (radius, height) closed on itself, turned round Y;
+    // the gun kit's lie along the bore, the quarter turn in their geometry
+    else if (g.type === "LatheGeometry" && pr.points && pr.points.length > 2) {
+      s = { kind: 3, pts: pr.points.map(function (v) { return [v.x, v.y]; }) };
+      let y1 = -Infinity; pr.points.forEach(function (v) { y1 = Math.max(y1, v.y); });
+      if (Math.abs(bb.max.y - y1) > 1e-4 && Math.abs(bb.min.z + y1) < 1e-4) M = _sT.copy(M).multiply(LAID);
+    }
     // a box (its geometry may have been turned by quarter turns: its bounds are still its shape)
     else if (g.type === "BoxGeometry") s = { kind: 0, c: c, hx: h.x, hy: h.y, hz: h.z };
     else if (g.type === "CylinderGeometry") {
@@ -2069,6 +2134,26 @@
     return G;
   }
   const LIE_SKIN = {};
+  /* the index's way from along the frame onto the trigger: the same hold in
+     TRIG_STEPS + 1 poses, every bone its own length in all of them */
+  const TRIG_STEPS = 3;
+  function trigPoses(G) {
+    if (G.trig) return G.trig;
+    const out = G.trig = [G.pose];
+    if (!G.shot) return out;
+    const a = G.pose.joints.fingers[0], b = G.shot.joints.fingers[0];
+    for (let s = 1; s < TRIG_STEPS; s++) {
+      const u = s / TRIG_STEPS, c = [a[0].map(function (v, i) { return v + (b[0][i] - v) * u; })];
+      for (let j = 1; j < 4; j++) {
+        const da = a[j].map(function (v, i) { return v - a[j - 1][i]; }), d = da.map(function (v, i) { return v + (b[j][i] - b[j - 1][i] - v) * u; });
+        const m = Math.hypot(da[0], da[1], da[2]) / (Math.hypot(d[0], d[1], d[2]) || 1);
+        c.push(c[j - 1].map(function (v, i) { return v + d[i] * m; }));
+      }
+      out.push(Object.assign({}, G.shot, { name: G.pose.name + "~" + s, joints: Object.assign({}, G.shot.joints, { fingers: [c].concat(G.shot.joints.fingers.slice(1)) }) }));
+    }
+    out.push(G.shot);
+    return out;
+  }
   /* a table hold: the hand closed round a bar of radius pose.wrap that runs
      straight across it. centre: where that bar's axis is in the hand */
   function wrapBar(pose, o) {
@@ -2313,7 +2398,7 @@
     fallback = fallback || {};
     const s = (ch && ch.skinSlots) || null;
     const arm = (CBZ.cityArmColors && CBZ.cityArmColors(ch)) || null;
-    const skin = (ch && ch.skinTone != null) ? ch.skinTone : (arm && arm.skin != null ? arm.skin : (fallback.skin != null ? fallback.skin : 0xd6a57e));
+    const skin = (ch && ch.skinTone != null) ? ch.skinTone : (arm && arm.skin != null ? arm.skin : (fallback.skin != null ? fallback.skin : 0xd2a68c));
     const hand = (arm && arm.skin != null) ? arm.skin : (readHex(s && s.hands) != null ? readHex(s && s.hands) : skin);
     let fore = arm && arm.sleeve != null ? arm.sleeve : readHex(s && s.armsLower);
     if (fore == null) fore = fallback.sleeve != null ? fallback.sleeve : skin;
@@ -2329,7 +2414,7 @@
   CBZ.fpHands = {
     version: 2,
     POSES, PALM, FINGERS, THUMB, PLANT_CONTACT, CARD_PINCH,
-    handGeometry, bodyHandGeometry, makeHand, setPose, attachGrip, placeGrip, gripCentre, contactOf,
+    handGeometry, bodyHandGeometry, makeHand, setPose, trigPoses, attachGrip, placeGrip, gripCentre, contactOf,
     orientGrip, orientAlong, makeArm, poseArm, dressOf, resolvePose,
     bodyArmLens, bodyHandK, bodyTwin, bodyHandMaterial, bodyArmSource, bodyShoulder,
     grasp, graspHand, closeHand, fireGraspSpec, supportGraspSpec, registerPose,

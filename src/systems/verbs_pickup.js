@@ -1207,7 +1207,7 @@
     if (LENS.vm || !H || !cam) return !!LENS.vm;
     // skin and cloth show as authored, like the body's (world/materials.js)
     const lookMat = CBZ.lookMat || function (m) { return m; };
-    const skin = lookMat(new THREE.MeshLambertMaterial({ color: 0xd6a57e }));
+    const skin = lookMat(new THREE.MeshLambertMaterial({ color: 0xd2a68c }));
     const fore = lookMat(new THREE.MeshLambertMaterial({ color: 0x3a4048 }));
     const upper = lookMat(new THREE.MeshLambertMaterial({ color: 0x3a4048 }));
     LENS.mats = { skin: skin, fore: fore, upper: upper };

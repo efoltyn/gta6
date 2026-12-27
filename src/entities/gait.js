@@ -1385,7 +1385,7 @@
     } else G.restT = 0;
 
     // ---- where each ankle is this frame (world) ----
-    const lift = Math.max(M.lift, 0.035 * g.Lw / 0.665);
+    const lift = Math.max(M.lift, 0.035 * g.Lw / 0.665, (ch.wade || 0) * 0.34 * g.Lw);      // (each foot up out of the water and over)
     for (let i = 0; i < 2; i++) {
       const F = G.feet[i];
       if (F.sw) {

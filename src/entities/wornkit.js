@@ -325,14 +325,8 @@
     const xe = n / 2 * W * 1.06 + 0.02 * m, zr = zAt(xe * 0.95, y);
     bar(M, [-xe - 0.012 * m, y + 0.09 * m, zr - 0.012], [-xe - 0.012 * m, y - 0.05 * m, zr - 0.012], 0.050 * m, 0.034 * m, 0x1d1f1d); bar(M, [-xe - 0.026 * m, y + 0.21 * m, zr - 0.02], [-xe - 0.022 * m, y + 0.09 * m, zr - 0.012], 0.008 * m, 0.008 * m, 0x111211);   // the radio and its aerial
     if (bare) return;
-    for (const s of [-1, 1]) {                                    // over the shoulders, down the back to the strap
-      const xs = s * 0.56 * S.AX, top = S.shoulderY + 0.055 * m, pts = [[s * xe * 0.8, y + 0.07 * m, zAt(s * xe * 0.8, y + 0.07 * m)]];
-      for (let i = 1; i <= 4; i++) { const t = i / 5, yy = lerp(y + 0.07 * m, top - 0.03 * m, t), x = lerp(s * xe * 0.8, xs, t); pts.push([x, yy, front(x, yy) + 0.020 + (off || 0) * m]); }
-      pts.push([xs, top + 0.006 * m, 0.02], [xs * 0.98, top - 0.010 * m, -0.11]);
-      for (let i = 1; i <= 4; i++) { const t = i / 4, yy = lerp(top - 0.06 * m, y, t), x = lerp(xs, -xs * 0.45, t), q = B.reach(yy, Math.PI - x * 0.8); pts.push([x, yy, -Math.sqrt(Math.max(0.01, q * q - x * x)) - 0.020]); }
-      strap(M, pts, 0.020 * m, dk);
-    }
-    const back = []; for (let k = 0; k <= 14; k++) { const th = lerp(0.62, TAU - 0.62, k / 14); back.push(B.out(y - 0.02 * m, th, 0.016 + (off || 0) * m)); } strap(M, back, 0.017 * m, dk);
+    for (const s of [-1, 1]) packStrap(M, B, s, B.out(y, Math.PI + s * 0.28, 0.018 + (off || 0) * m), 0.56 * S.AX, xe * 0.8, y + 0.07 * m, 0.020 * m, 0.014 + (off || 0) * m, dk);
+    const C = clothOf(B), back = []; for (let k = 0; k <= 14; k++) { const th = lerp(0.62, TAU - 0.62, k / 14), h = C.over ? C.ray(y - 0.02 * m, th) : -1, q = (h > 0 ? h : B.reach(y - 0.02 * m, th)) + 0.016 + (off || 0) * m; back.push([Math.sin(th) * q, y - 0.02 * m, Math.cos(th) * q]); } strap(M, back, 0.017 * m, dk);
   }
   // a flat strap along pts, hw its half width: it lies flat to the body's middle
   function strap(M, pts, hw, hex) {
@@ -603,29 +597,44 @@
       if (lines[0] && lines[1]) M.sheet(lines.map((L) => L.map((p) => [p[0], p[1], p[2], 0xffffff, 0, 0])), false);
     }
   }
+  /* THE STRAP OF A THING CARRIED ON THE BACK, over the shoulder s: from `from` on the thing up the back, over the
+     shoulder at x0, down the front to (x1, y1). Each edge of it is its own line on what he has on, and it is pulled
+     tight: over a hollow it goes straight. Its two edges, as many points each: six up the back, the top, nine down the front. */
+  function strapEdges(B, s, from, x0, x1, y1, hw, off) {
+    const S = B.S, C = clothOf(B); if (!C.ok) return null;
+    const tight = (q, f) => { for (let k = 0; k < 60; k++) for (let i = 1; i < q.length - 1; i++) { const z = (q[i - 1][2] + q[i + 1][2]) / 2; if (f * (z - q[i][2]) > 0) q[i][2] = z; } return q; };
+    const lines = [-1, 1].map((e) => {
+      const X = x0 + e * hw, top = [];
+      for (const g of [0.62, 0.85, 1.08, 1.32, 1.57, 1.85, 2.12, 2.40]) {
+        let last = null; for (let k = 1; k < 48; k++) { const q = C.at(s * g, k * 0.008, off, true); if (last && Math.abs(q[0]) >= X) { const t = cl01((X - Math.abs(last[0])) / Math.max(1e-5, Math.abs(q[0]) - Math.abs(last[0]))); top.push([s * X, lerp(last[1], q[1], t), lerp(last[2], q[2], t)]); break; } last = q; }
+      }
+      if (top.length < 3) return null;
+      const A = top[0], Z = top[top.length - 1], front = [A], hind = [Z];
+      for (let i = 1; i <= 9; i++) { const t = i / 9, y = lerp(A[1], y1, t), x = s * (lerp(x0, x1, t) + e * hw), lim = S.at(Math.min(y, S.shoulderY)).a * 0.92; front.push([x, y, Math.max(C.front(s * Math.min(Math.abs(x), lim), y, true), y > S.shoulderY - 0.045 ? C.face(x, y) : -9) + off]); }
+      for (let i = 1; i <= 5; i++) { const t = i / 6, y = lerp(Z[1], from[1], t), x = lerp(Z[0], from[0] + s * e * hw, t); hind.push([x, y, C.back(x, y) - off]); }
+      tight(front, 1); tight(hind.concat([[from[0] + s * e * hw, from[1], from[2]]]), -1);
+      return [[from[0] + s * e * hw, from[1], from[2]], ...hind.reverse().slice(0, -1), ...top.reverse(), ...front.slice(1)];
+    });
+    if (!lines[0] || !lines[1]) return null;
+    const n = Math.min(lines[0].length, lines[1].length), cut = (L) => L.slice(0, 6).concat(L.slice(6, L.length - 9).slice(0, n - 15), L.slice(-9));
+    return [cut(lines[0]), cut(lines[1])];
+  }
+  // flat webbing. Returns the middle of its front, top to bottom
+  function packStrap(M, B, s, from, x0, x1, y1, hw, off, hex) {
+    const E = strapEdges(B, s, from, x0, x1, y1, hw, off); if (!E) return null; const [a, b] = E;
+    M.sheet([a.map((p) => [p[0], p[1], p[2], hex, 0, 0]), b.map((p) => [p[0], p[1], p[2], hex, 0, 0])], false);
+    return a.map((p, i) => mid3(p, b[i], 0.5)).slice(-9);
+  }
   // how far out he is there in what he wears
   const reachOver = (B, y, th) => { const C = clothOf(B); return Math.max(B.reach(y, th), C.over ? C.ray(y, th) : 0); };
-  /* THE TWO STRAPS OF A PACK: from the top of it over each shoulder where the cloth of that is, down the chest to the ribs,
-     padded, its two edges each on a line of its own; there a buckle, and webbing back under the arm to the foot of it.
+  /* THE TWO STRAPS OF A PACK, padded, down to the ribs; there a buckle, and webbing back under the arm to the foot of it.
      top(s), foot(s): where they are sewn on (s: 1 his left); hw, webw: half widths, pad: how thick, metres. */
   function packStraps(M, B, o) {
-    const S = B.S, m = B.m, C = clothOf(B); if (!C.ok) return; const lift = C.over ? 0.012 : 0.005, y1 = S.pTop + (o.down || 0.12) * m, X1 = S.at(y1).a, was = M.cloth; M.cloth = false;
+    const S = B.S, m = B.m, C = clothOf(B), y1 = S.pTop + (o.down || 0.12) * m, was = M.cloth; M.cloth = false;
     for (const s of [-1, 1]) {
-      const xs = s * (o.at || 0.52) * S.AX, T = o.top(s), F = o.foot(s), hw = o.hw * m, x1 = s * X1 * 0.80;
-      const edge = [-1, 1].map((e) => {
-        const xe = Math.abs(xs) + e * hw, ridge = [];
-        for (const g of [0.62, 0.92, 1.24, 1.57, 1.90, 2.22, 2.50]) { let last = null, hit = -1; for (let k = 1; k < 44 && hit < 0; k++) { const q = C.at(s * g, k * 0.008, 0), ax = Math.abs(q[0]); if (last != null && ax >= xe) hit = (k - 1 + cl01((xe - last) / Math.max(1e-5, ax - last))) * 0.008; last = ax; } if (hit < 0) continue; const q = C.at(s * g, hit, lift, true); if (q[1] > S.shoulderY + 0.030 * m) ridge.push([s * xe, q[1], q[2]]); }
-        if (ridge.length < 3) return null;
-        const A = ridge[0], N = 9, run = []; for (let i = 0; i < N; i++) { const t = 1 - i / N, y = lerp(A[1], y1 - e * 0.35 * hw, t), x = s * (xe + (Math.abs(x1) - Math.abs(xs)) * Math.pow(t, 1.7)), cx = Math.sign(x) * Math.min(Math.abs(x), S.at(Math.min(y, S.shoulderY)).a * 0.93); let z = C.front(cx, y, true); if (y > S.shoulderY - 0.045) z = Math.max(z, C.face(cx, y) + (C.over ? 0.02 : 0)); run.push([x, y, z + lift]); }
-        // (drawn tight: straight over a hollow)
-        const q = run.concat([A]); for (let k = 0; k < 40; k++) for (let i = 1; i < N; i++) { const z = (q[i - 1][2] + q[i + 1][2]) / 2; if (z > q[i][2]) q[i][2] = z; }
-        const Z = ridge[ridge.length - 1]; return run.concat(ridge, [[lerp(Z[0], T[0] + s * e * hw, 0.55), lerp(Z[1], T[1], 0.45), Math.min(lerp(Z[2], T[2], 0.5), C.back(lerp(Z[0], T[0], 0.5), Math.min(lerp(Z[1], T[1], 0.5), S.shoulderY - 0.01)) - lift)], [T[0] + s * e * hw, T[1], T[2]]]);
-      });
-      if (!edge[0] || !edge[1]) continue;
-      // both edges as many points: the shorter ridge is drawn over again at its end
-      while (edge[0].length !== edge[1].length) { const q = edge[0].length < edge[1].length ? edge[0] : edge[1]; q.splice(q.length - 3, 0, mid3(q[q.length - 4], q[q.length - 3], 0.5)); }
-      const n = edge[0].length, rows = [[], [], [], [], []], dk = dim(o.hex, 0.72), sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], mids = edge[0].map((q, i) => mid3(q, edge[1][i], 0.5)), out = [];
-      for (let i = 0; i < n; i++) { const t = sub(mids[Math.min(n - 1, i + 1)], mids[Math.max(0, i - 1)]), w = sub(edge[1][i], edge[0][i]); let v = [t[1] * w[2] - t[2] * w[1], t[2] * w[0] - t[0] * w[2], t[0] * w[1] - t[1] * w[0]]; const l = Math.hypot(v[0], v[1], v[2]) || 1, up = v[1] * Math.max(0, mids[i][1] - S.shoulderY + 0.05) * 8 + v[2] * mids[i][2] >= 0 ? 1 : -1; out.push(v.map((q) => q / l * up)); }
+      const F = o.foot(s), E2 = strapEdges(B, s, o.top(s), (o.at || 0.52) * S.AX, S.at(y1).a * 0.80, y1, o.hw * m, C.over ? 0.012 : 0.005); if (!E2) continue;
+      const edge = E2.map((L) => L.slice().reverse()), n = edge[0].length, rows = [[], [], [], [], []], dk = dim(o.hex, 0.72), sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], mids = edge[0].map((q, i) => mid3(q, edge[1][i], 0.5)), out = [];
+      for (let i = 0; i < n; i++) { const t = sub(mids[Math.min(n - 1, i + 1)], mids[Math.max(0, i - 1)]), w = sub(edge[1][i], edge[0][i]), v = [t[1] * w[2] - t[2] * w[1], t[2] * w[0] - t[0] * w[2], t[0] * w[1] - t[1] * w[0]], l = Math.hypot(v[0], v[1], v[2]) || 1, up = v[1] * Math.max(0, mids[i][1] - S.shoulderY + 0.05) * 8 + v[2] * mids[i][2] >= 0 ? 1 : -1; out.push(v.map((q) => q / l * up)); }
       const pad = o.pad * m; for (let i = 0; i < n; i++) { const a = edge[0][i], b = edge[1][i], v = out[i], P = (t, h, hex) => [lerp(a[0], b[0], t) + v[0] * h, lerp(a[1], b[1], t) + v[1] * h, lerp(a[2], b[2], t) + v[2] * h, hex, 0, 0], end = i === 0 ? 0.3 : 1; rows[0].push(P(0, 0, dk)); rows[1].push(P(0.10, pad * 0.80 * end, o.hex)); rows[2].push(P(0.5, pad * end, o.hex)); rows[3].push(P(0.90, pad * 0.80 * end, o.hex)); rows[4].push(P(1, 0, dk)); }
       M.sheet(rows, false); M.sheet([rows.map((r) => [r[0][0], r[0][1], r[0][2], dk, 0, 0]), rows.map(() => [mids[0][0], mids[0][1], mids[0][2], dk, 0, 0])], false);
       if (o.pad > 0.006) { const L = []; for (let i = 1; i < n - 1; i++) L.push([0.30, 0.70].map((t) => { const a = edge[0][i], b = edge[1][i], h = pad * 1.12; return [lerp(a[0], b[0], t) + out[i][0] * h, lerp(a[1], b[1], t) + out[i][1] * h, lerp(a[2], b[2], t) + out[i][2] * h, o.web, 0, 0]; })); M.sheet(L, false); }
@@ -633,7 +642,7 @@
       const E = mids[0], a0 = Math.atan2(E[0], E[2]), a1 = Math.atan2(F[0], F[2]), W = [mid3(mids[1], mids[0], 0.4).map((v, k) => v + out[1][k] * pad * 0.4), [E[0] + out[0][0] * 0.004, E[1], E[2] + out[0][2] * 0.004]];
       for (let i = 1; i < 6; i++) { const t = i / 6, th = lerp(a0, a1, t), y = lerp(E[1] - 0.010 * m, F[1], Math.pow(t, 1.15)), q = reachOver(B, y, th) + 0.008, r = t > 0.7 ? Math.max(q, lerp(q, Math.hypot(F[0], F[2]), (t - 0.7) / 0.3)) : q; W.push([Math.sin(th) * r, y, Math.cos(th) * r]); } W.push(F);
       strap(M, W, o.webw * m, o.web);
-      if (o.buckle !== false) { const p = W[2], d = [Math.sin(lerp(a0, a1, 1 / 6)), 0, Math.cos(lerp(a0, a1, 1 / 6))]; strap(M, [mid3(W[1], p, 0.35), mid3(W[1], p, 1.0)].map((q) => [q[0] + d[0] * 0.006, q[1], q[2] + d[2] * 0.006]), o.webw * 1.5 * m, 0x15161a); }
+      const p = W[2], d = [Math.sin(lerp(a0, a1, 1 / 6)), 0, Math.cos(lerp(a0, a1, 1 / 6))]; strap(M, [mid3(W[1], p, 0.35), mid3(W[1], p, 1.0)].map((q) => [q[0] + d[0] * 0.006, q[1], q[2] + d[2] * 0.006]), o.webw * 1.5 * m, 0x15161a);
     }
     M.cloth = was;
   }
@@ -958,11 +967,11 @@ workfront: { tint: true, build(M, B) {
       { const c = at(-0.80, 0.045, 0.004); M.cord([[c[0] + 0.030 * m, c[1], c[2] + 0.035 * m], [c[0] - 0.022 * m, c[1] - 0.006 * m, c[2] + 0.045 * m]], 0.011 * m, A, 8); }
       const F = (x, y) => (B.ch.torsoFrontZ ? B.ch.torsoFrontZ(x, y) : B.reach(y, 0)) + 0.020;
       for (const s of [-1, 1]) {
-        const x = s * 0.56 * S.AX, top = S.shoulderY + 0.056 * m, p = [[x * 0.62, S.shoulderY - 0.015 * m, zb(S.shoulderY) - 0.035 * m], [x * 0.94, top - 0.006 * m, -0.085], [x, top + 0.004 * m, 0.01]], yl = S.pTop + 0.015 * m; for (let i = 0; i <= 7; i++) { const t = i / 7, y = lerp(S.shoulderY - 0.005 * m, yl, t), xx = lerp(x, s * S.at(yl).a * 0.80, t * t); p.push([xx, y, F(xx * 0.95, y)]); }
-        strap(M, p, 0.023 * m, D); strap(M, p.slice(0, 6).map((q) => [q[0], q[1] + (q[2] < 0.05 ? 0.006 : 0.001) * m, q[2] + (q[2] > 0.05 ? 0.007 : -0.002) * m]), 0.031 * m, dim(K, 1.18));                 // the riser cover
+        const yl = S.pTop + 0.015 * m, from = [s * 0.35 * S.AX, S.shoulderY - 0.015 * m, zb(S.shoulderY) - 0.035 * m], p = packStrap(M, B, s, from, 0.56 * S.AX, S.at(yl).a * 0.80, yl, 0.023 * m, 0.014, D); if (!p) continue;
+        packStrap(M, B, s, from, 0.56 * S.AX, 0.60 * S.AX, S.shoulderY - 0.09 * m, 0.031 * m, 0.027, dim(K, 1.18));                 // the riser cover
         const h = p[p.length - 1]; strap(M, [h, [s * (S.at(yl).a + 0.026), yl - 0.012 * m, 0.0], [s * half(0.05) * 0.96, y0 + 0.02 * m, lean(y0) + 0.004]], 0.022 * m, D); M.cord(Array.from({ length: 10 }, (_, k) => [h[0] + Math.cos(k / 10 * TAU) * 0.022 * m, h[1] + Math.sin(k / 10 * TAU) * 0.022 * m, h[2] + 0.006 * m]), 0.0036 * m, G, 5, true);
         // red to let it go, the ring of the reserve on the other side
-        const q = p[7], z = q[2] + 0.014 * m; if (s < 0) bar(M, [q[0], q[1] + 0.036 * m, z], [q[0], q[1] - 0.036 * m, z], 0.042 * m, 0.022 * m, 0xc8261c); else { M.cord(Array.from({ length: 12 }, (_, k) => [q[0] + Math.cos(k / 12 * TAU) * 0.026 * m, q[1] + Math.sin(k / 12 * TAU) * 0.036 * m, z]), 0.0046 * m, G, 5, true); }
+        const q = p[4], z = q[2] + 0.010 * m; if (s < 0) bar(M, [q[0], q[1] + 0.036 * m, z], [q[0], q[1] - 0.036 * m, z], 0.042 * m, 0.022 * m, 0xc8261c); else { M.cord(Array.from({ length: 12 }, (_, k) => [q[0] + Math.cos(k / 12 * TAU) * 0.026 * m, q[1] + Math.sin(k / 12 * TAU) * 0.036 * m, z]), 0.0046 * m, G, 5, true); }
       }
       { const y = S.shoulderY - 0.120 * m, xe = 0.60 * S.AX, r = []; for (let i = 0; i <= 8; i++) { const x = lerp(-xe, xe, i / 8); r.push([x, y, F(x, y) + 0.004]); } strap(M, r, 0.013 * m, D); bar(M, [0.05 * m, y + 0.017 * m, F(0.05 * m, y) + 0.010], [0.05 * m, y - 0.017 * m, F(0.05 * m, y) + 0.010], 0.024 * m, 0.006 * m, G); }
     } },
@@ -978,7 +987,7 @@ workfront: { tint: true, build(M, B) {
       const S = B.S, m = B.m, z = -B.reach(S.shoulderY - 0.12 * m, Math.PI) - 0.075 * m, rows = [], N = 12;
       for (const [y, r] of [[S.pTop + 0.02 * m, 0.03], [S.pTop + 0.045 * m, 0.066], [S.shoulderY - 0.10 * m, 0.068], [S.shoulderY - 0.055 * m, 0.05], [S.shoulderY - 0.035 * m, 0.022], [S.shoulderY + 0.005 * m, 0.020]]) rows.push(Array.from({ length: N }, (_, k) => [Math.sin(k / N * TAU) * r * m, y, z + Math.cos(k / N * TAU) * r * m, r < 0.03 ? 0x9aa0a6 : dim(0xd8b414, 0.88 + 0.12 * Math.cos(k / N * TAU)), 0, 0]));
       M.sheet(rows, true); bar(M, [0, S.shoulderY - 0.13 * m, z + 0.045 * m], [0, S.pTop + 0.03 * m, z + 0.045 * m], 0.24 * m, 0.02 * m, 0x1b1c1e);
-      for (const s of [-1, 1]) { const x = s * 0.56 * S.AX, F = (y) => (B.ch.torsoFrontZ ? B.ch.torsoFrontZ(x * 0.9, y) : B.reach(y, 0)) + 0.030, p = [[x * 0.8, S.shoulderY - 0.13 * m, z + 0.06 * m], [x, S.shoulderY + 0.055 * m, -0.09], [x, S.shoulderY + 0.062 * m, 0.03]]; for (let i = 0; i <= 5; i++) { const y = lerp(S.shoulderY - 0.02 * m, S.pTop + 0.05 * m, i / 5); p.push([x * (1 + 0.10 * i / 5), y, F(y)]); } strap(M, p, 0.022 * m, 0x1b1c1e); strap(M, [[p[4][0], p[4][1] - 0.02 * m, p[4][2] + 0.006], [p[4][0], p[4][1] - 0.045 * m, p[4][2] + 0.006]], 0.024 * m, 0xd8dcd2); }
+      for (const s of [-1, 1]) { const p = packStrap(M, B, s, [s * 0.090 * m, S.shoulderY - 0.13 * m, z + 0.05 * m], 0.56 * S.AX, 0.62 * S.AX, S.pTop + 0.02 * m, 0.022 * m, 0.012, 0x1b1c1e); if (p) strap(M, [mid3(p[3], p[4], 0.3), mid3(p[3], p[4], 0.9)].map((q) => [q[0], q[1], q[2] + 0.008]), 0.0235 * m, 0xd8dcd2); }
       beltOf(M, B, 0x1b1c1e, 0.022);
       const h = [[0.02 * m, S.shoulderY - 0.02 * m, z], [0.42 * S.AX, S.shoulderY + 0.085 * m, -0.06], [0.50 * S.AX, S.shoulderY + 0.06 * m, 0.08]]; for (let i = 0; i <= 4; i++) { const y = lerp(S.shoulderY - 0.05 * m, S.shoulderY - 0.24 * m, i / 4), x = lerp(0.46, 0.20, i / 4) * S.AX; h.push([x, y, (B.ch.torsoFrontZ ? B.ch.torsoFrontZ(x, y) : B.reach(y, 0)) + 0.042]); } M.cord(h, 0.012 * m, 0x26282b, 6);       // the hose, to the regulator on his chest
       const e = h[h.length - 1]; bar(M, [e[0], e[1] + 0.02 * m, e[2]], [e[0], e[1] - 0.05 * m, e[2]], 0.06 * m, 0.04 * m, 0x2b2d30);

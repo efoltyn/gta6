@@ -360,8 +360,7 @@
   }
 
   // ---------------------------------------------------------------- dress
-  const SKINS = [0xf1c9a5, 0xe0a878, 0xc68642, 0x8d5524, 0xeec09a, 0xa66a3c, 0x6b4226];
-  const HAIRS = [0x2a1d16, 0x3a2a1f, 0x5c4430, 0x86694a, 0x1a1a1a, 0xa8a196, 0x6b3f28];
+  const FOLK = (u, v) => (CBZ.townFolk ? CBZ.townFolk(u, v) : { skin: 0xba8b6f, hair: 0x2a2018 });       // (entities/heritage.js)
   const PANTS = [0x2a3446, 0x3b3f47, 0x1f2226, 0x4a4036, 0x5a6270, 0x2d3a52, 0x334463, 0x6d6654, 0x23262c, 0x3a4a63, 0x514a42, 0x1b1d22];
   /* WHAT PEOPLE REALLY HAVE ON IN THE STREET: dark and washed out, grey, navy, black, olive, brown, now and then something
      light, seldom a colour. Eight plain ones with a pure red, a blue and a mustard among them made a crowd of toys. */
@@ -390,8 +389,7 @@
     for (let j = 0; j < G.length; j++) { acc += Math.max(0.01, +G[j].share || 1) / tot; if (r <= acc) { gi = j; break; } gi = j; }
     const grp = G[gi];
     const col = hexOf(grp.color, hexOf(mob.color, 0x6e2b33));
-    askin[i] = SKINS[(h01(k, mob.seed, 12) * SKINS.length) | 0];
-    ahair[i] = HAIRS[(h01(k, mob.seed, 13) * HAIRS.length) | 0];
+    const who = FOLK(h01(k, mob.seed, 12), h01(k, mob.seed, 13)); askin[i] = who.skin; ahair[i] = who.hair;
     apants[i] = PANTS[(h01(k, mob.seed, 14) * PANTS.length) | 0];
     const w = h01(k, mob.seed, 15);
     // (their colour in three washes: nobody bought them all in one shop)
@@ -415,7 +413,7 @@
     return gi;
   }
   function dressOfficer(i, kind) {
-    askin[i] = SKINS[(h01(i, 7, 21) * SKINS.length) | 0];
+    askin[i] = FOLK(h01(i, 7, 21), 0.5).skin;
     if (kind === "army" || kind === "guard") { ashirt[i] = 0x4b5236; apants[i] = 0x434a31; ahair[i] = 0x3b4229; }
     else { ashirt[i] = 0x1b2436; apants[i] = 0x161c28; ahair[i] = 0x10141c; }
     ahat[i] = 0; S.gear[i] = 0; S.scale[i] = 0.97 + 0.06 * h01(i, 7, 38); S.girth[i] = 1.04; abody[i] = 0; ashoes[i] = 0x141414; asleeve[i] = ashirt[i];

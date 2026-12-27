@@ -909,19 +909,20 @@
   }
   Cop.prototype = Object.prototype;
   function copRecord(o) { const c = new Cop(); for (const k in o) c[k] = o[k]; return c; }
+  /* WHO SERVES (entities/heritage.js somebody). One skin and one hair were typed in here, and the whole force was one man. */
+  let served = 0;
+  const recruit = (swat) => CBZ.somebody ? CBZ.somebody("officer|" + (CBZ.WORLD_SEED | 0) + "|" + served++, { fem: swat ? 4 : 22, age: swat ? [24, 44] : [22, 57], duty: true }) : { skin: 0xba8b6f, hair: 0x2a2018 };
   function makeCop(x, z, swat, ambient) {
     // SWAT silhouette (city-swat-redesign): dark-OLIVE carrier over graphite
     // fatigues — distinct from police navy at a glance, and consistent with
     // clothes.js PAINT.swat + the outfits.js catalog (the redress sweep paints
     // the same two-tone over these flat colors within a beat).
-    const look = swat && swatRedesign() ? {
-      legs: 0x2e332b, torso: 0x3a4034, collar: 0x22261f, arms: 0x33382e,
-      skin: 0xe8b58c, hair: 0x121315, shoes: 0x101216,
+    const who = recruit(swat), look = Object.assign(swat && swatRedesign() ? {
+      legs: 0x2e332b, torso: 0x3a4034, collar: 0x22261f, arms: 0x33382e, shoes: 0x101216,
     } : {
       legs: swat ? 0x23262c : 0x1b2a44, torso: swat ? 0x2b2f36 : 0x24407a,
-      collar: swat ? 0x14161a : 0x16264a, arms: swat ? 0x2b2f36 : 0x24407a,
-      skin: 0xe8b58c, hair: 0x121315, shoes: 0x101216,
-    }, ch = makeCharacter(look);
+      collar: swat ? 0x14161a : 0x16264a, arms: swat ? 0x2b2f36 : 0x24407a, shoes: 0x101216,
+    }, who), ch = makeCharacter(look);
     ch.group.position.set(x, 0, z);
     // Uniforms identify officers. The dossier carries exact identity/level;
     // there is never a world-space board hovering over a person's head.
@@ -940,6 +941,7 @@
       npcTarget: null, patrolGoal: null, retarget: 0, armed: true, weapon: isSwatSniper ? "Sniper" : (swat ? "SMG" : "Pistol"),
     });
     cop._made = { look: look, seed: null };          // (the same officer on another player's machine: net/networld.js)
+    cop.gender = who.build || "m"; cop.skin = who.skin;
     // THE STRIPES. One line, off the roster slot — see §THE DEPARTMENT IS AN
     // ORG WITH RUNGS. A SWAT operator gets a rung too (a tactical team has
     // NCOs); his TITLE still reads "SWAT", because that is the louder read on

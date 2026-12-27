@@ -51,7 +51,7 @@
      CBZ.cityBeachLoot()/LootReset()— the rifle-able coolers and bags
      CBZ.cityBeachPalms()           — the takeable-palm kit (tsunami.js)
      CBZ.cityBeachSeats()           — usable loungers/chairs/towels count
-     CBZ.beachSwimwear(r, skin, h)  — Shark Sim's beach dresser
+     CBZ.beachSwimwear(r, who)     — Shark Sim's beach dresser
 ============================================================ */
 (function () {
   "use strict";
@@ -1614,19 +1614,18 @@
   const CAPS = [0xc8322f, 0x1f3a68, 0xf2f0ea, 0x13161c, 0x1fa7a8, 0xf28c28];
   const pk = (a, u) => a[(u * a.length) | 0];
 
-  CBZ.beachSwimwear = function (r, skin, hairs) {
+  // (who: entities/heritage.js somebody, the woman or the man whose name it is)
+  CBZ.beachSwimwear = function (r, who) {
     if (!(CBZ.game && CBZ.game.mode === "sharksim")) return null;
-    const fem = r() < 0.5;
+    const fem = who.build === "f", skin = who.skin;
     const look = r();
     const suit = pk(SWIM, r());
     const alt = r() < 0.35 ? pk(SWIM, r()) : suit;
     const hatU = r(), hatC = r();
-    const c = {
-      build: fem ? "f" : "m", skin: skin, hair: pk(hairs, r()),
-      longHair: fem && hatC < 0.6,
+    const c = Object.assign({}, who, {
       arms: skin, collar: skin, torso: skin, waist: skin,
       legs: skin, pelvis: skin, shins: skin, shoes: skin,
-    };
+    });
     let wear;
     if (!fem) {
       c.pelvis = c.legs = suit;

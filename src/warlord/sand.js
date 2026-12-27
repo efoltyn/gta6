@@ -471,6 +471,7 @@
       const yb = a[(jj * vnn + kk + 1) * 3 + 1];
       const yc = a[((jj + 1) * vnn + kk) * 3 + 1];
       const yd = a[((jj + 1) * vnn + kk + 1) * 3 + 1];
+      if (W.desert.quadCut(ya, yb, yc, yd)) return u > v ? ya + (yb - ya) * u + (yd - yb) * v : ya + (yc - ya) * v + (yd - yc) * u;
       return u + v <= 1 ? ya + (yb - ya) * u + (yc - ya) * v
                         : yd + (yc - yd) * (1 - u) + (yb - yd) * (1 - v);
     }
@@ -503,8 +504,9 @@
         if (!col) break;
         const kk = Math.round((x - ox) / c) + lv.ring, jj = Math.round((z - oz) / c) + lv.ring;
         if (kk < 0 || jj < 0 || kk >= lv.vn || jj >= lv.vn) continue;
-        const o = (jj * lv.vn + kk) * 3, a = col.array;
-        _tone[0] = a[o]; _tone[1] = a[o + 1]; _tone[2] = a[o + 2];
+        const t = jj * lv.vn + kk, o = t * 3, a = col.array, sw = lv.mesh.geometry.attributes.sandW, C = W.desert.SAND;
+        const w = sw && C ? sw.array[t * 2] : 0, k = w * (sw ? sw.array[t * 2 + 1] : 1);
+        for (let i = 0; i < 3; i++) _tone[i] = a[o + i] * (1 - w) + (C ? C[i] : 0) * k;
         return _tone;
       }
     }
