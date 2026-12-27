@@ -467,6 +467,9 @@
                   for (const ux of [-0.45, 0, 0.45]) for (const uz of [-0.45, 0, 0.45]) {
                     if (!CBZ.metroPointOpen(m, tx + ux * sp.w, tz + uz * sp.d, 2)) { open = false; break; }
                   }
+                  // (a shop's car park, a park, a square and a school's field are open ground, but not for sale)
+                  for (const k of ["parking", "parks", "plazas"]) for (const g of (m.plan && m.plan[k]) || [])
+                    if (g.x0 < tx + sp.w / 2 && g.x1 > tx - sp.w / 2 && g.z0 < tz + sp.d / 2 && g.z1 > tz - sp.d / 2) open = false;
                   if (!open) break;
                 }
                 if (!open) continue;

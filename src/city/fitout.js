@@ -1295,6 +1295,11 @@
       }
       return out;
     }
+    // the carpet's picture is a mid grey already: a deep tint on top of it came out black. Its own hue, no darker than this
+    function pile(t) {
+      const r = t >> 16 & 255, g = t >> 8 & 255, b = t & 255, k = 176 / Math.max(r, g, b, 1);
+      return k <= 1 ? t : Math.round(r * k) << 16 | Math.round(g * k) << 8 | Math.round(b * k);
+    }
     function plane(x0, z0, x1, z1, y, matKey, tint, o) {
       o = o || {};
       const down = !!o.down;
@@ -1310,7 +1315,7 @@
       const cl = (o.cell || 1) * (LIGHT ? 1.8 : 1); part(function () { planeNow(bk, x0, z0, x1, z1, y, matKey, tint, o); }, 2 * Math.ceil((x1 - x0) / cl) * Math.ceil((z1 - z0) / cl), 9, 9, 0);
     }
     function planeNow(bk, x0, z0, x1, z1, y, matKey, tint, o) {
-      const c = paint(tint == null ? 0xffffff : tint);
+      const c = paint(tint == null ? 0xffffff : matKey === "carpet" ? pile(tint) : tint);
       const cell = (o.cell || 1.0) * (LIGHT ? 1.8 : 1);
       const nxc = Math.max(1, Math.ceil((x1 - x0) / cell)), nzc = Math.max(1, Math.ceil((z1 - z0) / cell));
       const dx = (x1 - x0) / nxc, dz = (z1 - z0) / nzc;

@@ -1832,10 +1832,10 @@
     const P = CBZ.shopRoomPlan ? CBZ.shopRoomPlan(B.b, kind || "guns") : null;
     if (!P) return;
     const T = P.T;
-    // the gun shop's sales floor: charcoal carpet tile; its back room keeps the slab
+    // the gun shop's sales floor: warm grey carpet tile (it was charcoal: a black hole in the picture); its back room keeps the slab
     if (P.kind === "guns") {
       const SR = F.rect(P.ua, P.wt, P.ub, P.SD);
-      B.plane(SR.x0, SR.z0, SR.x1, SR.z1, y + 0.003, "carpet", 0x5a5f58, { cell: 1.0 });
+      B.plane(SR.x0, SR.z0, SR.x1, SR.z1, y + 0.003, "carpet", 0xb0ae9e, { cell: 1.0 });
     }
     if (CBZ.shopPlans && CBZ.shopPlans.fit) {
       try { CBZ.shopPlans.fit(B, F, P, null); } catch (e) { if (window.console) console.warn("[shop plan fit]", e); }
@@ -1868,7 +1868,7 @@
       const doorU = st.s > 0 ? st.u0 + 0.6 : st.u1 - 0.6;
       F.wallU(B, vW, st.u0, st.u1, [{ c: doorU, w: 0.85, h: 2.1, leaf: { hinge: st.s > 0 ? -1 : 1, side: 1 } }], { tint: 0xe6e2d8, t: T });
       const OR = F.rect(st.u0, P.wt, st.u1, P.wt + OD);
-      B.plane(OR.x0, OR.z0, OR.x1, OR.z1, y + 0.004, "carpet", 0x6a6458, { cell: 1.0 });
+      B.plane(OR.x0, OR.z0, OR.x1, OR.z1, y + 0.004, "carpet", 0xa89f8c, { cell: 1.0 });
       // the desk against the shell's side wall, its chair, a screen with the cameras on it
       const du = st.s > 0 ? st.u1 - 0.45 : st.u0 + 0.45, dv = P.wt + OD / 2 + 0.2;
       const dyaw = F.yaw(-st.s, 0);

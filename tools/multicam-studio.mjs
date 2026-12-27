@@ -1600,7 +1600,9 @@ async function saveDataUrl(dataUrl, filePath) {
 
 function relFromRoot(absPath) {
   const rel = path.relative(ROOT, absPath).split(path.sep).join("/");
-  return rel.startsWith("..") ? absPath : rel;
+  if (!rel.startsWith("..")) return rel;
+  const p = absPath.split(path.sep).join("/"), i = p.lastIndexOf("/assets/");      // another checkout's catalogue: the page asks for assets/.. there too
+  return i >= 0 ? p.slice(i + 1) : p;
 }
 
 async function loadExistingManifest(manifestPath) {
