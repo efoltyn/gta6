@@ -2098,6 +2098,16 @@
       rowYard(b, rf, hw, hd, st, fh, seed);
       YARD_RUN.push(ni, COLS ? COLS.length : 0);
     }
+    // a chimney stack on the party line, near the front and near the back of a deep one
+    if (hq(b.x, b.z, 341) < 0.62) {
+      const px = (hq(b.x, b.z, 342) < 0.5 ? -1 : 1) * (hw - 0.4), z0 = (hq(b.x, b.z, 343) - 0.2) * hd * 0.6, y1 = top + (mansard ? 0.9 : 1.2), brick = shade(b.v && b.v.painted ? 0x8a4a3a : b.wall, 0.8);
+      for (const pz of hd > 5 ? [z0, z0 - hd * 0.8] : [z0]) {
+        plain(brick, M_BRICK, F_BLANK); box(px, pz, 0.3, 0.55, deckY - 0.2, y1);
+        if (FAR) continue;
+        plain(0x9a958a); box(px, pz, 0.36, 0.61, y1, y1 + 0.1);
+        plain(0xa0563c); for (const q of [-0.32, 0, 0.32]) box(px, pz + q, 0.09, 0.09, y1 + 0.1, y1 + 0.46);
+      }
+    }
     if (FAR) { frame(0, 0, 0); rowCollider(b, rf, top); return top; }
     // cornice along the front (skip if the facade kit draws its own cornice)
     const kg = kitGrammar(P, b);
@@ -2136,12 +2146,6 @@
       }
     } else {
       awning(0, 0, 0, hw, hd, GY + 2.95, AWNINGS[(hq(b.x, b.z, 813) * AWNINGS.length) | 0]);
-    }
-    // a chimney stack on the party line
-    if (hq(b.x, b.z, 341) < 0.4) {
-      plain(shade(b.wall, 0.8));
-      const px = (hq(b.x, b.z, 342) < 0.5 ? -1 : 1) * (hw - 0.45), pz = (hq(b.x, b.z, 343) - 0.5) * hd;
-      box(px, pz, 0.35, 0.7, top - 0.6, top + 1.2);
     }
     frame(0, 0, 0);
     rowCollider(b, rf, top);
@@ -2192,8 +2196,12 @@
       topQuad(wx, wz, ww / 2, wingD / 2, wTop + 0.35);
       col(wx - ww / 2, wx + ww / 2, zB - wingD, zB, wTop + 0.35);
     }
-    if (FAR) return;
-    const brickWall = hq(b.x, b.z, 912) < 0.4;
+    const brickWall = hq(b.x, b.z, 912) < 0.4, garage = rf.Wd >= 4.8 && hq(b.x, b.z, 914) < 0.33, gD = 5.6, gH = 2.75;
+    if (FAR) {
+      // (its garage on the alley is seen over the roofs: one body and its felt)
+      if (garage) { plain(brickWall ? shade(b.wall, 0.82) : 0x8d8578, M_BRICK, F_BLANK); walls(0, zA + gD / 2, hw - 0.03, gD / 2, FOOT, GY + gH + 0.12); plain(0x3a3836, M_DECK); topQuad(0, zA + gD / 2, hw - 0.03, gD / 2, GY + gH + 0.12); }
+      return;
+    }
     const fenceHex = brickWall ? shade(b.wall, 0.78) : [0x6e5a44, 0x7c7468, 0x5a4a3a][(hq(b.x, b.z, 913) * 3) | 0];
     const fH = brickWall ? 1.65 : 1.8, fT = brickWall ? 0.11 : 0.04;
     const fenceBrush = function () { if (brickWall) plain(fenceHex, M_BRICK, F_BLANK); else plain(fenceHex, M_BARN); };
@@ -2201,8 +2209,6 @@
       if (brickWall) { plain(0x9a958a); box((x0 + x1) / 2, (z0 + z1) / 2, Math.abs(x1 - x0) / 2 + 0.03, Math.abs(z1 - z0) / 2 + 0.03, GY + fH, GY + fH + 0.07); }
     };
     // garage or gate on the alley
-    const garage = rf.Wd >= 4.8 && hq(b.x, b.z, 914) < 0.33;
-    const gD = 5.6, gH = 2.75;
     let zFenceEnd = zA;
     if (garage) {
       const gw = hw - 0.03, t = 0.22, dW = Math.min(2.6, rf.Wd - 1.4), dH = 2.2, gz0 = zA, gz1 = zA + gD;
@@ -2335,24 +2341,27 @@
         pitch: HOUSE_PITCH_G, eave: 0.35, doors: HP.gW > 5 ? (hq(b.x, b.z, 0x7d2) < 0.5 ? 1 : 2) : 1 };
     }
     const chim = hq(b.x, b.z, 591) < 0.45 ? { x: bx + (hq(b.x, b.z, 592) < 0.5 ? -1 : 1) * (bhw - 0.7), z: -hd * 0.25, hw: 0.5, y0: base - 1.0, y1: ridge + 0.9 } : null;
+    // some of the boarded and the brick ones have a porch, half their front or all of it, for a hood
+    const pq = hq(b.x, b.z, 594), porch = mode !== "stucco" && bhw > 2.4 && pq < 0.42 ? { w: Math.max(3.8, Math.min(2 * bhw - 0.4, pq < 0.2 ? 2 * bhw : bhw * 1.1)), d: 1.9, y: 2.86, porch: true } : null;
     s = {
       x: b.x, z: b.z, rot: rot, w: b.w, d: b.d, st: st, fh: HOUSE_FH, mode: mode, seed: seed,
       wall: wall, trim: trim, roof: b.roofCol || 0x444040, glass: b.glass || 0x2b3238, door: door, shutters: shutters ? shut : null, arch: mode === "stucco",
       body: { cx: bx, hw: bhw, hd: hd }, px: px, pz: pz, pp: pp, rTop: rTop,
       kind: kind, pitch: pitch, eave: eave, rake: 0.3, base: base, ridge: ridge, alongX: alongX,
       bays: [front, side, front, side], win: { lo: lo[1], hi: hi[1], hx: hx, paired: vW === 3 },
-      doorW: 1.1, doorH: 2.25, hood: { w: 2.4, d: 1.3, y: 2.6 },
+      doorW: 1.1, doorH: 2.25, hood: porch || { w: 2.4, d: 1.3, y: 2.6 },
       chimney: chim, garage: garage, gs: HP.gs, driveOff: HP.driveOff, driveW: HP.driveW,
     };
+    if (porch) s.posts = porch.w > 6 ? [-porch.w / 2 + 0.11, -1.35, 1.35, porch.w / 2 - 0.11] : [-porch.w / 2 + 0.11, porch.w / 2 - 0.11];
     SPEC.set(b, s);
     return s;
   }
   function houseSpec(P, i) { const b = P && P.bldgs && P.bldgs[i]; return b && b.type === "house" ? houseSpecOf(P, vbOf(P, i)) : null; }
   /* THE SOLIDS A REAL SHELL IS KNOWN BY (b.over: tools/lib/far-over.mjs says how one is written), over a body already drawn. */
-  function overs(b) {
+  function overs(b, list, wall, roof) {
     frame(b.x, b.z, 0);
-    for (const s of b.over) {
-      plain(s[0]);
+    for (const s of list || b.over) {
+      plain(s[0] === -1 ? wall : s[0] === -2 ? roof : s[0]);
       if (s.length === 8) {
         const n = 8, x = s[1], z = s[2], r = s[3], R = s[5], y0 = s[4], y1 = s[6];
         for (let i = 0; i < n; i++) {
@@ -2373,14 +2382,31 @@
     frame(0, 0, 0);
   }
   function house(P, b) {
-    try { return houseDraw(P, b); } finally { VOFF = GY; }
+    try { const top = houseDraw(P, b); townLot(b, houseSpecOf(P, b)); return top; } finally { VOFF = GY; }
+  }
+  /* A town house's lot: its garage, drive, street line and trees stand beside its copy as they stand beside it (city/house_yard.js HL.far;
+     nothing for a house that no town laid out). The roof is the biggest slope that is written down for the house, or the rule's. */
+  function townLot(b, S) {
+    const HL = CBZ.houseLot; if (!b.uniform || !HL || !HL.far) return;
+    let roof = S.roof, wall = S.wall, big = 18, sloped = !b.over;
+    if (b.paint) { wall = b.paint[0]; sloped = b.paint[1] >= 0; roof = b.paint[1]; }
+    else for (const s of b.over || []) if (s.length > 8 && s[6] - s[5] > 0.8) {      // (a slope may be written as a leaf: a foot of no depth)
+      const a = (Math.max(s[2], s[8]) - Math.min(s[1], s[7])) * (Math.max(s[4], s[10]) - Math.min(s[3], s[9]));
+      if (a > big) { big = a; roof = s[0]; sloped = true; }
+    }
+    const L = HL.far(b.x, b.z, !sloped); if (!L) return;
+    VOFF = GY; overs(b, L, wall, roof);
   }
   // the copy of a real house: its body to the top of its walls, then what stands out of it
   function houseOver(b, S) {
     const mode = S.mode === "stucco" ? M_STUCCO : S.mode === "brick" ? M_BRICK : M_HOUSE, top = b.h + b.v.par, flX = S.arch ? F_ARCH : (S.shutters != null ? F_SPEC : 0);
     frame(b.x, b.z, 0); VOFF = 0;
-    facade(S.wall, S.glass, mode, b.fh || S.fh, HOUSE_BAY, b.h); bSeed = S.seed; bFl = flX;
-    walls(0, 0, b.w / 2, b.d / 2, FOOT, top, function (k) { bFl = flX; if (k === 0) { bFl |= F_DOOR; bDoor = DOOR_MID; } });
+    // (b.paint: the facade's own colours, one above the other: tools/lib/far-over.mjs)
+    for (let q = b.paint || [0, 0, S.wall, top], i = 2, y0 = FOOT; i < q.length; i += 2) {
+      facade(q[i], S.glass, mode, b.fh || S.fh, HOUSE_BAY, b.h); bSeed = S.seed; bFl = flX;
+      walls(0, 0, b.w / 2, b.d / 2, y0, q[i + 1], function (k) { bFl = flX; if (k === 0) { bFl |= F_DOOR; bDoor = DOOR_MID; } });
+      y0 = q[i + 1];
+    }
     plain(S.roof, M_DECK); topQuad(0, 0, b.w / 2, b.d / 2, top);
     VOFF = GY; overs(b);
     let y = top; for (const s of b.over) y = Math.max(y, s[6]);
@@ -2422,18 +2448,24 @@
       else gable(G.cx, gzc, G.hw, ghd, gy, G.pitch, G.eave, false, roofHex, trim, function () { plain(S.wall, M_KIT); });
     }
     VOFF = GY;
-    if (FAR) { frame(0, 0, 0); oriented(b.x, b.z, Wd / 2, Dp / 2, rot, 0, ridge); return ridge; }
-    // a door hood over the front door (the middle bay)
-    const dx = bx, H = S.hood, hw2 = H.w / 2;
-    plain(roofHex, M_SHINGLE);
-    quad(dx - hw2, H.y + 0.15, hd, dx + hw2, H.y + 0.15, hd, dx + hw2, H.y - 0.15, hd + H.d, dx - hw2, H.y - 0.15, hd + H.d, 0, 1, 0.2, 0, 0, H.w, 1.33);
-    plain(trim);
-    quad(dx - hw2, H.y, hd, dx + hw2, H.y, hd, dx + hw2, H.y - 0.3, hd + H.d, dx - hw2, H.y - 0.3, hd + H.d, 0, -1, 0, 0, 0, H.w, 1.3);
-    quad(dx - hw2, H.y - 0.3, hd + H.d, dx + hw2, H.y - 0.3, hd + H.d, dx + hw2, H.y - 0.15, hd + H.d, dx - hw2, H.y - 0.15, hd + H.d, 0, 0, 1, 0, 0, H.w, 0.15);
     if (S.chimney) {
       plain(0x7a4a3a);
       box(S.chimney.x, S.chimney.z, S.chimney.hw, S.chimney.hw, S.chimney.y0, S.chimney.y1);
     }
+    // a door hood over the front door (the middle bay), or a porch: the porch from afar too
+    const dx = bx, H = S.hood, hw2 = H.w / 2, hy = H.y + 0.15 - H.d * 0.23;      // (hy: the eave of it)
+    if (!FAR || H.porch) {
+      plain(roofHex, M_SHINGLE);
+      quad(dx - hw2, H.y + 0.15, hd, dx + hw2, H.y + 0.15, hd, dx + hw2, hy, hd + H.d, dx - hw2, hy, hd + H.d, 0, 1, 0.2, 0, 0, H.w, H.d + 0.03);
+      plain(trim);
+      quad(dx - hw2, hy - 0.15, hd, dx + hw2, hy - 0.15, hd, dx + hw2, hy - 0.15, hd + H.d, dx - hw2, hy - 0.15, hd + H.d, 0, -1, 0, 0, 0, H.w, H.d);
+      quad(dx - hw2, hy - 0.15, hd + H.d, dx + hw2, hy - 0.15, hd + H.d, dx + hw2, hy, hd + H.d, dx - hw2, hy, hd + H.d, 0, 0, 1, 0, 0, H.w, 0.15);
+    }
+    if (H.porch) {
+      plain(0x8f8c84); box(dx, hd + H.d / 2, hw2, H.d / 2, FOOT, GY + 0.15);
+      if (!FAR) { plain(trim); for (const t of S.posts) box(dx + t, hd + H.d - 0.14, 0.07, 0.07, GY + 0.15, hy - 0.1); }
+    }
+    if (FAR) { frame(0, 0, 0); oriented(b.x, b.z, Wd / 2, Dp / 2, rot, 0, ridge); return ridge; }
     // THE LOT, far: its fence lines, walk and carport (city/house_metro.js
     // reads the lot off the ground and gives them in this frame)
     const MH = CBZ.metroHomes;

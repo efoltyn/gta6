@@ -1691,13 +1691,13 @@
   /* A PLAN KNOWS THE PAINT ITS CALLER ASKED FOR, NOT WHAT THE STREET PUTS OVER IT: `r.look()` (city/buildings.js cityShellSkin)
      says so, half a millisecond a building, and is asked when the copy is drawn, not when the world is made. */
   /* WHAT MAKES ONE KNOW IT FROM AFAR: its gable, its false front, its tower, its porch, measured off the real one once
-     (tools/far-roofs.mjs, tools/far-downtown.mjs). [wide, deep, high, parapet, solids]; a building that has changed since is not that one. */
+     (tools/far-roofs.mjs, tools/far-downtown.mjs). [wide, deep, high, parapet, solids, paint]; a building that has changed since is not that one. */
   function roofOf(f) {
     const T = CBZ.farRoofs, X = Math.round(f.x), Z = Math.round(f.z);
     if (T) for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {       // (half a metre rounds either way)
       const q = T[(X + a) + "," + (Z + b)];
       if (!q || Math.abs(q[0] - f.w) > 0.3 || Math.abs(q[1] - f.d) > 0.3 || Math.abs(q[2] - f.h) > 0.3) continue;
-      f.over = q[4]; f.v.par = q[3]; return;
+      f.over = q[4]; f.v.par = q[3]; f.paint = q[5] || null; return;
     }
   }
   /* A ROOF OF ITS OWN AND NO LINE FOR IT is said, once a house: City Hall stood a plain block from two hundred metres on, its dome gone, and

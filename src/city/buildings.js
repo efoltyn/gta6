@@ -5936,7 +5936,7 @@
     const ctx = {
       ox: ox, oz: oz, w: w, d: d, storeys: st, FH: FH, WT: 0.4, rTop: st * FH, pp: 0.8, doorSide: doorSide || 0,
       slabCx: 0, slabCz: 0, slabW: w - 0.8, slabD: d - 0.8, garageGround: !!opts.garageGround, showroom: !!opts.showroom,
-      civic: null, dress: dress, openRoof: true, keepClear: shellKeepClear(w, d, doorSide || 0, FH, opts),
+      civic: null, dress: dress, openRoof: true, dry: true, keepClear: shellKeepClear(w, d, doorSide || 0, FH, opts),
       pal: cw.mpal || { wall: wall, stone: shadeHex(wall, 0.72), dirt: 0x2a2420, kind: "brick", id: null },
       color: wall, TRIM: shadeHex(wall, 0.72), BASE: shadeHex(wall, 0.55), PIL: shadeHex(wall, 0.85), MULL: 0x262b31,
       hash: function (salt) { return CBZ.hash01 ? CBZ.hash01(ox, oz, salt) : 0.42; }, doorW: 1.6, doorH: 2.6,
@@ -11202,7 +11202,7 @@
             return {cx,cz,w,d,bw,bd,side,y:yLot,nx,nz,verge,streetFront:true};
           }
           const yard=CBZ.houseLot.plan({cx,cz,w,d,nx,nz,want:{w:width,d:depth},
-            minW:width,minD:depth,front:10,rear:8,garageW:6});
+            minW:width,minD:depth,front:10,rear:8,garageW:6,tier:"rich",estate:true});
           return {cx,cz,w,d,yard,side,y:yLot};
         }
       }

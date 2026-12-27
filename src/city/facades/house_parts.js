@@ -226,6 +226,18 @@
   const PAL = new Map();
   const palKey = function (x, z) { return Math.round(x * 4) + "," + Math.round(z * 4); };
   HP.palAt = function (x, z) { return PAL.get(palKey(x, z)) || null; };
+  /* An estate's paint (p.own: city/facades/estate_house.js) goes to the lights as it is written, this kit's through cityGradeHex: the same
+     paint for a wing built with this kit, and the kit's names for the estate's coverings. */
+  const COVER = { stucco: "stucco", clap: "lap", ashlar: "stone", rubble: "stone", brick: "brick", tile: "tile", slate: "slate", seam: "seam", shingle: "shake" };
+  function ungrade(hex) {
+    const G = CBZ.cityGradeHex; if (!G) return hex;
+    const ch = function (h) { return [h >> 16 & 255, h >> 8 & 255, h & 255]; }, want = ch(hex), c = want.slice(), put = function () { return (Math.round(c[0]) << 16) | (Math.round(c[1]) << 8) | Math.round(c[2]); };
+    for (let i = 0; i < 14; i++) { const got = ch(G(put())); for (let k = 0; k < 3; k++) c[k] = Math.max(0, Math.min(255, c[k] + (want[k] - got[k]) * 0.7)); }
+    return put();
+  }
+  HP.asOwn = function (p) {
+    return p.own ? Object.assign({}, p, { body: ungrade(p.body), trim: ungrade(p.trim), roof: ungrade(p.roof), mat: COVER[p.own.lay] || "stucco", roofMat: COVER[p.own.rl] }) : p;
+  };
 
   /* ---- THE BUILDER -----------------------------------------------------------
      H = HP.begin(ctx, F): the house's own numbers and the part emitters,
@@ -256,8 +268,9 @@
     H.tint = function (hex, t) { return mix(hex, H.base, t == null ? 0.08 : t); };
     H.publish = function (p) {
       if (ctx.grid || !isFinite(ctx.ox) || !isFinite(ctx.oz)) return;
+      if (ctx.dry && PAL.has(palKey(ctx.ox, ctx.oz))) return;      // (somebody asks what it would look like: what it is stays)
       if (PAL.size > 20000) PAL.clear();
-      p.roofs = H.roofs;
+      p.roofs = H.roofs; p.bands = H.bands;
       p.floors = H.floors;                                      // (filled as they are built; city/house_yard.js keeps its beds and its carport off them)
       PAL.set(palKey(ctx.ox, ctx.oz), p);
     };
@@ -510,7 +523,8 @@
         wear: o.wear != null ? o.wear : H.wear, foot: o.foot != null ? o.foot : y0 < 0.45, eave: o.eave != null ? o.eave : y1 > H.rTop - 0.05 });
     };
     // the same skin on every face
-    H.skinAll = function (y0, y1, holes, col, proj, o) { for (const f of H.faces) H.skin(f, y0, y1, holes, col, proj, o); };
+    H.skinAll = function (y0, y1, holes, col, proj, o) { H.bands.push([col, y0, y1]); for (const f of H.faces) H.skin(f, y0, y1, holes, col, proj, o); };
+    H.bands = [];                                               // (which paint from where to where: its far copy's too)
     /* COURSES: horizontal relief laid on a skin — a clapboard drip, a brick
        string, a shingle butt line. h tall, standing `proj` off the wall, every
        `pitch` metres, cut round the holes (with a 2 cm margin so a casing

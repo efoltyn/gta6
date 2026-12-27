@@ -165,9 +165,78 @@
     const a = lotA / 2 - front - hd / 2;                        // the house face is `front` behind the lot line
     const x = o.cx + tx * t + nx * a, z = o.cz + tz * t + nz * a;
     const w = Math.abs(nx) > 0.5 ? hd : hw, d = Math.abs(nx) > 0.5 ? hw : hd;
-    PLANS.set(planKey(x, z), { garage: garage ? (Math.abs(nx) > 0.5 ? (tz * (garage.t - t) > 0 ? 1 : 0) : (tx * (garage.t - t) > 0 ? 3 : 2)) : -1, tier: o.tier || null });
-    return { x: x, z: z, w: w, d: d, hw: hw, hd: hd, t: t, a: a, front: front, garage: garage, gs: gs, driveAt: driveAt, driveHalf: driveHalf,
+    const out = { x: x, z: z, w: w, d: d, hw: hw, hd: hd, t: t, a: a, front: front, garage: garage, gs: gs, driveAt: driveAt, driveHalf: driveHalf,
       tx: tx, tz: tz, nx: nx, nz: nz, lotT: lotT, lotA: lotA, cx: o.cx, cz: o.cz };
+    if (o.estate) out.estate = true;                              // (its garden is its own: city/estates.js)
+    PLANS.set(planKey(x, z), { plan: out, garage: garage ? (Math.abs(nx) > 0.5 ? (tz * (garage.t - t) > 0 ? 1 : 0) : (tx * (garage.t - t) > 0 ? 3 : 2)) : -1, tier: o.tier || null });
+    return out;
+  };
+
+  /* THE STREET LINE of a lot, by who lives there: chain | picket | hedge | wall | open */
+  const lineOf = function (p, tier) {
+    const hs = h01(p.cx, p.cz, 0x7d1);
+    return p.style || (tier === "poor" ? (hs < 0.55 ? "chain" : "open") : tier === "rich" ? (hs < 0.6 ? "wall" : "hedge") : (hs < 0.5 ? "picket" : hs < 0.8 ? "hedge" : "open"));
+  };
+  // a garage's roof and its doors: dress() builds them, far() paints them
+  const garageRoof = function (p) { return p.garage.kind || (h01(p.cx, p.cz, 0x7d4) < 0.6 ? "gable" : "hip"); };
+  const garageDoorsOf = function (p) { const G = p.garage; return G.doors != null ? G.doors : G.w > 5 ? (h01(p.cx, p.cz, 0x7d2) < 0.5 ? 1 : 2) : 1; };
+  // where two cypresses stand on a rich lot's lawn, along the street from the lot's middle, and how far out
+  const cypressesOf = function (p, doorT) {
+    const dC = p.driveAt || 0, dH = p.driveHalf != null ? p.driveHalf : HL.DRIVE / 2, out = [];
+    if (p.estate || p.front < 6 || p.hw < 13) return out;
+    for (const sd of [-1, 1]) { const t = doorT + sd * Math.min(7, p.hw * 0.37); if (Math.abs(t) < p.lotT / 2 - 1.25 && Math.abs(t - dC) > dH + 1.2) out.push([t, (p.lotA / 2 + p.a + p.hd / 2 + 3) / 2, 3.45 + h01(p.cx, p.cz, 0x7d1) * 0.8]); }
+    return out;
+  };
+  /* A LOT FROM AFAR (city/metro_fabric.js draws it beside the house's own far copy): the garage, its roof and doors, the drive, the
+     line along the street, the cypresses, off the rolls dress() makes. Solids about the house at (x, z), its floor at 0:
+     [colour, x0, x1, z0, z1, y0, y1(, top x0, x1, z0, z1)] or, round, [colour, x, z, r, y0, r at the top, y1, 8];
+     WALL and ROOF for the house's own two colours. flat: its roof is. */
+  HL.WALL = -1; HL.ROOF = -2;
+  HL.far = function (x, z, flat) {
+    const q = HL.plannedAt(x, z), p = q && q.plan;
+    if (!p || p.lotT == null) return null;
+    const tier = q.tier === "poor" || q.tier === "rich" ? q.tier : "mid", out = [], few = CBZ.deviceClass === "phone";
+    const ox = p.cx - x, oz = p.cz - z, X = function (t, a) { return ox + p.tx * t + p.nx * a; }, Z = function (t, a) { return oz + p.tz * t + p.nz * a; };
+    const put = function (col, t0, t1, a0, a1, y0, y1, T0, T1, A0, A1) {
+      if (t1 - t0 < 0.02 || a1 - a0 < 0.02) return;
+      const m = Math.min, M = Math.max, r = function (t0, t1, a0, a1) { const u = X(t0, a0), v = X(t1, a1), w = Z(t0, a0), k = Z(t1, a1); return [m(u, v), M(u, v), m(w, k), M(w, k)]; };
+      out.push([col].concat(r(t0, t1, a0, a1), [y0, y1], T0 != null ? r(T0, T1, A0, A1) : []));
+    };
+    const G = p.garage, hA1 = p.a + p.hd / 2, halfT = p.lotT / 2, halfA = p.lotA / 2, dC = p.driveAt || 0, dH = p.driveHalf, doorT = p.t, hs = h01(p.cx, p.cz, 0x7d1);
+    const gFront = G ? hA1 - HL.GARAGE_SET : hA1;
+    if (G) {
+      const g0 = G.t - G.w / 2, g1 = G.t + G.w / 2, gB = gFront - G.d, gh = 2.6, lo = p.t < G.t, e = 0.16, k = 0.55, nD = garageDoorsOf(p), dw = nD === 1 ? G.w - 0.9 : (G.w - 1.2) / 2;
+      put(HL.WALL, g0, g1, gB, gFront, 0, flat ? gh + 0.4 : gh);
+      const e0 = lo ? g0 : g0 - e, e1 = lo ? g1 + e : g1;                 // (on its own side the roof stops at the house's wall)
+      if (!flat && garageRoof(p) === "gable") {
+        put(HL.WALL, g0, g1, gB, gFront, gh, gh + (G.w / 2) * k, G.t, G.t, gB, gFront);
+        put(HL.ROOF, e0, e1, gB - 0.25, gFront + 0.25, gh, gh + 0.09 + (G.w / 2 + e) * k, G.t, G.t, gB - 0.25, gFront + 0.25);
+      } else if (!flat) {
+        const r = Math.min(G.w, G.d) / 2 + e, u = G.w / 2 + e - r, v = G.d / 2 + e - r, am = (gB + gFront) / 2;
+        put(HL.ROOF, e0, e1, gB - e, gFront + e, gh, gh + 0.09 + r * k, G.t - u, G.t + u, am - v, am + v);
+      }
+      for (let i = 0; i < nD; i++) { const c = nD === 1 ? G.t : G.t + (i ? 1 : -1) * (dw / 2 + 0.15); put(0xd6d2c8, c - dw / 2, c + dw / 2, gFront, gFront + 0.05, 0, 2.2); }
+    }
+    put(tier === "poor" ? 0x5f5c56 : 0x7c7870, dC - dH, dC + dH, gFront + 0.06, halfA, -0.2, 0.05);
+    if (few || p.estate) return out;
+    const style = lineOf(p, tier), L = style === "wall" ? [0x8f8069, 0.1, 0.85] : style === "hedge" ? [0x2c4a22, 0.3, tier === "rich" ? 1.3 : 0.95] : style === "picket" ? [0xa9a69c, 0.03, 0.95] : null;
+    if (L) {
+      const fa = halfA - 0.35, gw = tier === "rich" ? 0.75 : 0.55, cut = [[dC - dH - 0.65, dC + dH + 0.65]], walk = Math.abs(doorT - dC) >= dH + 0.6;
+      if (walk) cut.push([doorT - gw, doorT + gw]);
+      cut.sort(function (a, b) { return a[0] - b[0]; });
+      let u = -halfT + 0.3;
+      for (const c of cut.concat([[halfT - 0.3, 1e9]])) { if (c[0] - u > 0.5) put(L[0], u, c[0], fa - L[1], fa + L[1], -0.1, L[2]); u = Math.max(u, c[1]); }
+      const st = -Math.sign(dC || p.gs) * (halfT - 0.3);
+      if (hA1 + 0.4 < fa - 0.5) put(L[0], st - L[1], st + L[1], hA1 + 0.4, fa - 0.35, -0.1, L[2]);
+    }
+    if (tier === "rich") for (const c of cypressesOf(p, doorT)) out.push([0x24401f, X(c[0], c[1]), Z(c[0], c[1]), 0.34, 0.3, 0.52, c[2] * 0.34, 8], [0x24401f, X(c[0], c[1]), Z(c[0], c[1]), 0.52, c[2] * 0.34, 0.05, c[2], 8]);
+    if (tier !== "poor") {
+      // the garden's far fence, and the one down its side
+      const H = tier === "rich" ? [0x8f8069, 0.11, 1.9] : [0x564a3c, 0.04, 1.8], sT = halfT - 0.05, bA = -halfA + 0.05;
+      put(H[0], sT - H[1], sT + H[1], bA, p.a - p.hd / 2 + Math.min(1, p.hd * 0.2), -0.1, H[2]);
+      if (p.nx + p.nz > 0) put(H[0], -sT, sT, bA - H[1], bA + H[1], -0.1, H[2]);
+    }
+    return out;
   };
 
   /* ---- THE DRESSING ------------------------------------------------------------
@@ -812,7 +881,7 @@
       bx(A.paint, g1 - wl, g1, y0, y0 + gh, gBack + wl, gFront, body, wallO);
       bx(A.paint, g0 + wl, g1 - wl, y0 + gh - 0.1, y0 + gh, gBack + wl, gFront - wl, K.shade(body, 0.8), {});
       bx(A.mason, g0 - 0.03, g1 + 0.03, y0 - 0.25, y0 + 0.2, gBack - 0.03, gBack + 0.02, lin(shadeHex(pal.body, 0.75)), {});
-      const nD = G.doors != null ? G.doors : G.w > 5 ? (h01(p.cx, p.cz, 0x7d2) < 0.5 ? 1 : 2) : 1;
+      const nD = garageDoorsOf(p);
       const dw = nD === 1 ? G.w - 0.9 : (G.w - 1.2) / 2;
       const dCol = lin(shadeHex(pal.trim, 0.97));
       const ops = [];
@@ -882,32 +951,32 @@
         };
         gctx.dbox = gctx.lbox;
         try {
-          const H = HP.begin(gctx, F), df = H.df, wm = pal.mat || "lap", SK = 0.035, stone = pal.mat === "brick" || pal.mat === "adobe";
-          if (pal.wear != null) H.wear = pal.wear;
+          const gp = HP.asOwn(pal), H = HP.begin(gctx, F), df = H.df, wm = gp.mat || "lap", SK = 0.035, stone = gp.mat === "brick" || gp.mat === "adobe";
+          if (gp.wear != null) H.wear = gp.wear;
           const holes = ops.map(function (op) { const a = sg * -(op[0] - G.t), b = sg * -(op[1] - G.t); return { s: df.s, k: 0, door: true, t0: Math.min(a, b), t1: Math.max(a, b), y0: -0.3, y1: dh + 0.04 }; });
-          const flat = pal.flat, kind = G.kind || (h01(p.cx, p.cz, 0x7d4) < 0.6 ? "gable" : "hip"), pitch = G.pitch || 0.55, top = flat ? gh + 0.34 : kind === "hip" ? gh - 0.02 : gh + 0.004;
+          const flat = gp.flat, kind = garageRoof(p), pitch = G.pitch || 0.55, top = flat ? gh + 0.34 : kind === "hip" ? gh - 0.02 : gh + 0.004;
           H.foundation(holes, { top: 0.22, proj: SK + 0.04, skin: SK, col: 0x9c998f, mat: "block", vents: false });
-          H.skinAll(0.22, top, holes, pal.body, SK, { mat: wm, foot: true, eave: kind === "hip" && !flat });
-          if (!stone && wm !== "stucco") H.cornerBoards(0.22, gh - 0.14, 0.11, SK + 0.026, pal.trim);
+          H.skinAll(0.22, top, holes, gp.body, SK, { mat: wm, foot: true, eave: kind === "hip" && !flat });
+          if (!stone && wm !== "stucco") H.cornerBoards(0.22, gh - 0.14, 0.11, SK + 0.026, gp.trim);
           for (const h of holes) {
             // the opening is cased, with a drip cap; weatherstrip down its jambs
-            for (const e of [[h.t0 - 0.13, h.t0], [h.t1, h.t1 + 0.13]]) H.mb(df, e[0], e[1], 0, dh + 0.17, SK, SK + 0.035, pal.trim);
-            H.mb(df, h.t0, h.t1, dh + 0.04, dh + 0.17, SK, SK + 0.035, pal.trim);
-            H.mb(df, h.t0 - 0.16, h.t1 + 0.16, dh + 0.17, dh + 0.2, SK, SK + 0.07, pal.trim);
+            for (const e of [[h.t0 - 0.13, h.t0], [h.t1, h.t1 + 0.13]]) H.mb(df, e[0], e[1], 0, dh + 0.17, SK, SK + 0.035, gp.trim);
+            H.mb(df, h.t0, h.t1, dh + 0.04, dh + 0.17, SK, SK + 0.035, gp.trim);
+            H.mb(df, h.t0 - 0.16, h.t1 + 0.16, dh + 0.17, dh + 0.2, SK, SK + 0.07, gp.trim);
           }
           // a lantern on the pier away from the house (the front door has its own)
           { const e = sg * att, t = e * (Math.max.apply(null, holes.map(function (h) { return e * (e > 0 ? h.t1 : h.t0); })) + 0.28); if (Math.abs(t) < G.w / 2 - 0.09) H.fix(df, "lantern", t, 1.9, SK); }
           if (flat) {
-            for (const f of H.faces) { const e = f.span / 2 + (f.horiz ? SK + 0.03 : 0); H.fb(f, -e, e, top, top + 0.06, -0.2, SK + 0.03, stone ? pal.body : pal.trim); }
+            for (const f of H.faces) { const e = f.span / 2 + (f.horiz ? SK + 0.03 : 0); H.fb(f, -e, e, top, top + 0.06, -0.2, SK + 0.03, stone ? gp.body : gp.trim); }
             H.ab(-H.W / 2 + 0.1, H.W / 2 - 0.1, gh, gh + 0.06, -H.D / 2 + 0.1, H.D / 2 - 0.1, 0x6f6c66);
           } else {
             const hx = tx * att, hz = tz * att, houseF = alongX ? (hx > 0 ? 3 : 2) : (hz > 0 ? 1 : 0), wallV = (hx + hz > 0 ? 1 : -1) * G.w / 2;
-            H.frieze(gh - 0.02, 0.14, SK, pal.trim, H.faces.filter(function (f) { return f.s !== houseF && (kind === "hip" || f.horiz !== df.horiz); }));
+            H.frieze(gh - 0.02, 0.14, SK, gp.trim, H.faces.filter(function (f) { return f.s !== houseF && (kind === "hip" || f.horiz !== df.horiz); }));
             // the roof stops at the house's wall on that side; on the other its eave is close, a neighbour's garage may stand there
             const eave = G.eave != null ? G.eave : 0.16, yHit = gh + 0.07 + eave * pitch;
             const r = H.roof({ kind: kind, axis: alongX ? "z" : "x", base: gh, pitch: pitch, step: 0.2, eave: eave, rake: 0.25, v0clip: wallV < 0 ? wallV : null, v1clip: wallV > 0 ? wallV : null,
-              roof: roofHex, roof2: shadeHex(roofHex, 0.9), core: pal.body, coreMat: wm, coreProj: SK, soffit: pal.trim, fascia: pal.trim, gutter: shadeHex(pal.trim, 0.92), ridge: shadeHex(roofHex, 0.8), rakeBoard: true, hipCaps: true });
-            if (kind !== "hip" && r.top - gh > 1) H.gableVent(df, gh + (r.top - gh) * 0.42, 0.5, 0.36, pal.trim);
+              roof: gp.roof, mat: gp.roofMat, roof2: shadeHex(gp.roof, 0.9), core: gp.body, coreMat: wm, coreProj: SK, soffit: gp.trim, fascia: gp.trim, gutter: shadeHex(gp.trim, 0.92), ridge: shadeHex(gp.roof, 0.8), rakeBoard: true, hipCaps: true });
+            if (kind !== "hip" && r.top - gh > 1) H.gableVent(df, gh + (r.top - gh) * 0.42, 0.5, 0.36, gp.trim);
             // lead where that slope runs in under the house's boards
             if (H.free) {
               const s = Math.sign(wallV), v0 = wallV - s * 0.2, v1 = wallV - s * 0.1, e = G.d / 2 + (kind === "hip" ? -0.1 : 0.2), Y0 = yHit + 0.2 * pitch + 0.012, Y1 = yHit + 0.1 * pitch + 0.16;
@@ -1015,12 +1084,10 @@
         for (const sd of [-1,1]) {
           const t = dC + sd*(driveHalf-.12);
           bx(A.mason,t-.08,t+.08,y0+.045,y0+.055,gFront+.05,halfA-.1,COL.capstone,{ drop:59 });
-          const treeT = doorT + sd*Math.min(7,p.hw*.37);
-          if (!p.estate && p.front >= 6 && p.hw >= 13 && Math.abs(treeT)<halfT-1.25 && Math.abs(treeT-dC)>driveHalf+1.2) {
-            const a = (halfA+hA1+3)/2;
-            bx(A.soil,treeT-1.03,treeT+1.03,y0-.02,y0+.035,a-.88,a+.88,COL.mulch,{});
-            cypress(treeT,a,3.45+hs*.8);
-          }
+        }
+        for (const [treeT,a,h] of cypressesOf(p,doorT)) {
+          bx(A.soil,treeT-1.03,treeT+1.03,y0-.02,y0+.035,a-.88,a+.88,COL.mulch,{});
+          cypress(treeT,a,h);
         }
       } else {
         // (outside the beds, and past the porch)
@@ -1090,9 +1157,7 @@
     }
 
     // ---- THE STREET LINE: a fence with a gate on the walk, a gap for the drive ---------
-    const style = p.style || (tier === "poor" ? (hs < 0.55 ? "chain" : "open")
-      : tier === "rich" ? (hs < 0.6 ? "wall" : "hedge")
-      : (hs < 0.5 ? "picket" : hs < 0.8 ? "hedge" : "open"));
+    const style = lineOf(p, tier);
     const fa = halfA - 0.35;                                      // just inside the lot line
     const gateW = tier === "rich" ? 1.5 : 1.1;
     // the mailbox stands at the kerb beside the drive, in the drive's own opening: the fence stops a metre short of it
