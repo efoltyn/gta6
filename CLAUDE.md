@@ -1,6 +1,9 @@
 Build what I ask for. You may also do extra work you decide is worth doing;
-do both. When it is all done, put it on main, or ask me first if you are
-unsure, or leave it off main if it obviously should not go there.
+do both. When it is all done, merge it into the newest main and publish the live
+site from main. Never ask me whether to: finished work goes live. Never
+force-push. (Build: `node tools/build-web-release.mjs --source <clean worktree of
+origin/main> --out <empty dir> --portal`, committed on top of `gh-pages`;
+`release-manifest.json` says which commit is live.)
 
 ## this codebase is not a bible
 
