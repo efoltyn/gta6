@@ -34,6 +34,15 @@
       exits:[[d.x,d.z,d.nx,d.nz],...[-1,1].map(s=>{const w=(d.nx?l.d:l.w)/2;return[l.cx+tx*s*w,l.cz+tz*s*w,tx*s,tz*s];}),[l.cx-d.nx*l.w/2,l.cz-d.nz*l.d/2,-d.nx,-d.nz]]
         .map((q,k)=>({x:q[0],z:q[1],nx:q[2],nz:q[3],rear:k===3})).filter((q,k)=>{const x=q.x+q.nx*1.8,z=q.z+q.nz*1.8;return!k||!solid.some(o=>o!==l&&Math.abs(o.cx-x)<o.w/2+1&&Math.abs(o.cz-z)<o.d/2+1);}).filter((q,k,L)=>!q.rear||L.length<3),car};     // (from behind the house only when no side is free: nobody finds his way round two corners)
   };
+  // its place at the kerb is marked out for it: three lines and a sign on the pavement (K: the town's own kit, at x0, z0)
+  F.lawBay=(K,A,i,x0,z0)=>{
+    const p=F.lawPlan(i),q=p&&p.car;if(!q)return;const d=p.lot.door,s=Math.sin(q.face),c=Math.cos(q.face),o=(d.nx*c-d.nz*s)<0?-1:1,at=(a,b)=>[q.x+s*a+c*o*b,q.z+c*a-s*o*b];      // (a along the kerb, b out into the street)
+    const paved=F.layoutOf(i).lanes.some(l=>l.name===p.lot.street);
+    if(paved){const line=(a,b,w,l)=>{const [x,z]=at(a,b);K.box("clA",x-x0,.076,z-z0,w,.012,l,q.face);};line(0,1.22,.1,6.1);line(3,.02,2.5,.1);line(-3,.02,2.5,.1);}
+    const far=a=>{const [x,z]=at(a,-1.75);return Math.hypot(x-d.x,z-d.z);},[x,z]=at(far(3.3)>far(-3.3)?3.3:-3.3,-1.75),t=/POLICE/i.test(p.name)?"POLICE":"SHERIFF",f=Math.atan2(c*o,-s*o);
+    K.cyl("steel",x-x0,1.15,z-z0,.03,.03,2.3,8);K.solid(x-x0-.05,x-x0+.05,z-z0-.05,z-z0+.05,0,2.3);
+    F.board&&F.board(A,t+" ONLY",.62,.3,x+c*o*.04,2.08,z-s*o*.04,f,"#f2f0ea","#1d3a7a");
+  };
   F.lawAt=(x,z)=>{
     // whose ground it is, his police: nobody comes over a border for it (lands.js)
     if(F.lands){const i=F.lands.at(x,z);if(i===0||i===F.lands.KESH)return null;const p=i>0?F.lawPlan(i):null;if(i>0)return p;}

@@ -22,6 +22,9 @@
    walk-up point is on the footway where the party line meets the street, the
    place you stand to look up at it. All the steel of every board is ONE
    merged vertex-coloured mesh; each face is one plane wearing its creative.
+
+   Where the clear part of a brick wall is too small for a bulletin, some
+   carry what was there before them: a name painted on the brick (one plane).
 ============================================================ */
 (function () {
   "use strict";
@@ -48,6 +51,23 @@
     });
   }
   hookDown();
+
+  const OLD_NAMES = ["Union Cigar Co", "Kingstead Flour", "Star Steam Laundry", "Hotel Alden", "Coal & Ice", "Merchant Overalls", "Pearl Soap", "Royal Mattress"];
+  const PAINTS = [[0x5c584c, 0x1b1a18], [0x1c2826, 0x625d50], [0x37170f, 0x665f4f], [0x5e5847, 0x37170f]];       // field, letters
+  const BRICK = { brick: 1, mainstreet: 1, brickhouse: 1, victorian: 1 };
+  function painted(city, S, b, side, alongX, n, lineC, a0, a1, y0, y1) {
+    const H = Math.min(3.4, y1 - y0), W = Math.min(a1 - a0 - 2, H * 3.2);
+    if (!CBZ.shopSign || !CBZ.hash01 || !BRICK[b.dressStyle] || H < 1.7 || W < 4 || CBZ.hash01(b.ox, b.oz, 0x9e05 + side) > 0.6) return;
+    const P = PAINTS[(CBZ.hash01(b.ox, b.oz, 0x9e06) * PAINTS.length) | 0], text = OLD_NAMES[(CBZ.hash01(b.ox, b.oz, 0x9e07) * OLD_NAMES.length) | 0];
+    const m = CBZ.shopSign.mesh({ text: text, style: "ghost", w: W, h: H, letter: H * (H > 2.4 ? 0.28 : 0.42), lines: H > 2.4 ? 2 : 1, maxText: W - 0.9, panel: P[0], face: P[1], trim: P[1] });
+    const at = lineC + (n[0] + n[1]) * 0.012, mid = (a0 + a1) / 2, y = (y0 + y1) / 2;
+    m.position.set(alongX ? mid : at, y, alongX ? at : mid); m.rotation.y = Math.atan2(n[0], n[1]);
+    m.name = "wall-paint"; m.matrixAutoUpdate = false; m.updateMatrix();
+    let list = hostBoards.get(b); if (!list) hostBoards.set(b, list = []);
+    list.push(m); (b._roofExtras = b._roofExtras || []).push(m);
+    if (b._tornDown || CBZ.isBuildingDown && CBZ.isBuildingDown(S.lot, b)) m.visible = false;
+    city.root.add(m);
+  }
 
   /* api (city/props.js, the billboard section): { adBoards, nightAds,
      pickAd(x, z, opts) -> {ad}, adMatFor(ad) -> material,
@@ -94,12 +114,11 @@
         const bottom = nb.h + (nb.parapetH != null ? nb.parapetH : 0.8) + 0.9;   // clear of its parapet, with the catwalk
         const top = b.h - 0.5;
         const avail = top - bottom;
-        if (avail < 3.2) continue;
         const L = a1 - a0;
         // 2:1, the creative's own proportion (props.js adTextureFor paints
         // 512 x 256), up to a 10 x 5 m face, inside the wall's clear height
         const W = Math.min(L - 5, Math.min(5.0, avail - 0.3) * 2), H = W / 2;
-        if (W < 6) continue;
+        if (avail < 3.2 || W < 6) { painted(city, S, b, side, alongX, n, lineC, a0, a1, bottom - 0.6, top); continue; }
         // at the wall's street end and as high as it goes: in its middle the neighbour's roof hid it from every pavement
         let walk = null, wAt = 0;
         for (const e of [a0, a1]) {

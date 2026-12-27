@@ -684,17 +684,18 @@
         }
       }
 
-      // ---- the back: a service door, downpipes, small barred windows -----
+      // ---- the back: downpipes, small barred windows, and round the shell's
+      // own rear door (ctx.backDoor) a casing and a hood. No door in the shell,
+      // none drawn. -----
       function backWall() {
         const f = bf, S0 = f.span, hb = S0 / 2;
         const pipes = S0 >= 9 ? [-hb + 0.42, hb - 0.42] : [hb - 0.42];
-        const dSide = H(0x3b41) < 0.5 ? -1 : 1;
-        const td = dSide * Math.min(S0 * 0.24, hb - 2.0);
-        const DW = 1.0, DH = 2.18, ST0 = 0.16;
+        const door = ctx.backDoor && ctx.backDoor.s === f.s ? ctx.backDoor : null;
+        const td = door ? door.t : 0, DW = door ? door.w : 0, DH = door ? door.h : 0;
         // the windows: as few and as small as the host allows, clear of the
         // door, its hood and lamp, and the downpipes
         const holes = [], wins = [];
-        const segs = [[-hb + 1.0, td - 1.45], [td + 1.45, hb - 1.0]].filter(function (s) { return s[1] - s[0] > 1.3; });
+        const segs = (door ? [[-hb + 1.0, td - DW / 2 - 0.85], [td + DW / 2 + 0.85, hb - 1.0]] : [[-hb + 1.0, hb - 1.0]]).filter(function (s) { return s[1] - s[0] > 1.3; });
         for (let k = 0; k < ST; k++) {
           const S = F.storey(ctx, k);
           const y0 = k === 0 ? 1.5 : S.sill, y1 = k === 0 ? Math.min(FH - 0.75, 2.42) : S.head - 0.08;
@@ -732,40 +733,25 @@
           });
           if (k === 0) F.windowStyle(ctx, f.s, 0, "security");
         }
-        // the door's opening in the skin: the leaf sits back behind the skin
-        holes.push({ t0: td - DW / 2, t1: td + DW / 2, y0: ST0, y1: DH });
+        if (door) holes.push({ t0: td - DW / 2, t1: td + DW / 2, y0: 0, y1: DH });
         F.cladAround(ctx, f, 0, rTop, holes, PSK, WALL, { over: 0 });
-        B(f, -hb, td - DW / 2 - 0.12, 0, 0.7, 0, PSK + 0.06, BASEC);
-        B(f, td + DW / 2 + 0.12, hb, 0, 0.7, 0, PSK + 0.06, BASEC);
+        if (door) {
+          B(f, -hb, td - DW / 2 - 0.1, 0, 0.7, 0, PSK + 0.06, BASEC);
+          B(f, td + DW / 2 + 0.1, hb, 0, 0.7, 0, PSK + 0.06, BASEC);
+        } else B(f, -hb, hb, 0, 0.7, 0, PSK + 0.06, BASEC);
         if (ST >= 2) {
           B(f, -hb, hb, rTop - 0.24, rTop + 0.24, 0, 0.27, BANDC);
           if (ST >= 3) B(f, -hb, hb, FH - 0.2, FH + 0.18, 0, 0.19, TRIM);
         }
         for (const w of wins) dressWindow(f, w.t0, w.t1, w.y0, w.y1, false);
 
-        // ---- the service door ----
-        const LEAF = pick(0x3b42, [0x6c7176, 0x2f4a3a, 0x6a2e24, 0x4b5866, 0x7a6a4a]);
-        B(f, td - DW / 2, td + DW / 2, ST0, DH, 0, 0.05, LEAF);                          // the leaf, back in the reveal
-        B(f, td - DW / 2 - 0.1, td - DW / 2, ST0, DH + 0.1, 0, PSK + 0.05, IRON);        // the frame, proud
-        B(f, td + DW / 2, td + DW / 2 + 0.1, ST0, DH + 0.1, 0, PSK + 0.05, IRON);
-        B(f, td - DW / 2 - 0.1, td + DW / 2 + 0.1, DH, DH + 0.12, 0, PSK + 0.05, IRON);
-        if (!lite) {
-          B(f, td - DW / 2 + 0.05, td + DW / 2 - 0.05, ST0 + 0.04, ST0 + 0.3, 0.05, 0.065, STEEL);   // kick plate
-          const lv = td - dSide * (DW / 2 - 0.14);
-          B(f, lv - 0.06, lv + 0.06, 1.0, 1.06, 0.05, 0.12, STEEL);                       // the lever
-          B(f, td - 0.2, td + 0.2, DH - 0.12, DH - 0.04, 0.05, 0.12, IRON);                // the closer
+        if (door) {
+          for (const sg of [-1, 1]) B(f, td + sg * (DW / 2 + 0.05) - 0.05, td + sg * (DW / 2 + 0.05) + 0.05, 0.12, DH + 0.1, 0, PSK + 0.05, IRON);
+          B(f, td - DW / 2, td + DW / 2, DH, DH + 0.1, 0, PSK + 0.05, IRON);
+          // a sheet-metal hood on two brackets, shallow (the back is an alley about 1.5 m wide with a door opposite), and a lamp by it
+          F.fix(ctx, "hood", f, td, DH + 0.2, PSK, { w: DW + 0.64, d: 0.61, tint: pick(0x3b43, [0x4b5a50, 0x5a5f64, 0x6b4a3c]), out: 0.48 });
+          F.fix(ctx, "wallpack", f, td + (td > 0 ? -1 : 1) * (DW / 2 + 0.66), 2.28, PSK, { out: 0.3 });
         }
-        // the step, a real one to stand on; it and the hood stay shallow,
-        // because the back is an alley about 1.5 m wide with a door opposite
-        B(f, td - DW / 2 - 0.3, td + DW / 2 + 0.3, 0, ST0, 0, PSK + 0.28, 0xa8a49a);
-        if (ctx.plat) {
-          const p0 = at(f, td - DW / 2 - 0.3, 0), p1 = at(f, td + DW / 2 + 0.3, PSK + 0.28);
-          ctx.plat(Math.min(p0.x, p1.x), Math.max(p0.x, p1.x), Math.min(p0.z, p1.z), Math.max(p0.z, p1.z), ST0);
-        }
-        // the hood: a sheet-metal canopy on two brackets
-        const HY = DH + 0.2, HOOD = pick(0x3b43, [0x4b5a50, 0x5a5f64, 0x6b4a3c]);
-        F.fix(ctx, "hood", f, td, HY, PSK, { w: DW + 0.64, d: 0.61, tint: HOOD, out: 0.48 });
-        F.fix(ctx, "wallpack", f, td + dSide * (DW / 2 + 0.66), 2.28, PSK, { out: 0.3 });
 
         // ---- the roof's water: scupper, hopper head, downpipe, shoe ----
         const PIPE = pick(0x3b44, [0x8d9296, 0x5c6a60, 0x6a4c38, 0x4a4e52]), PN = ST >= 2 ? 0.27 : PSK + 0.06;      // (clear of the band under the parapet, or of the plinth)

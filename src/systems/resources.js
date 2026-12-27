@@ -45,13 +45,6 @@
     if (CBZ.mat) return CBZ.mat(hex, opts);
     return new THREE.MeshLambertMaterial({ color: hex });
   }
-  // a colour attribute from fn(y, i) -> [r, g, b] (linear: colour management is off)
-  function paintGeo(g, fn) {
-    const p = g.attributes.position, a = new Float32Array(p.count * 3);
-    for (let i = 0; i < p.count; i++) { const c = fn(p.getY(i), i); a[i * 3] = c[0]; a[i * 3 + 1] = c[1]; a[i * 3 + 2] = c[2]; }
-    g.setAttribute("color", new THREE.BufferAttribute(a, 3));
-  }
-
   // ============================================================
   //  ASSET DEFS — one instanceable single-mesh species per kind so
   //  poolAcquire/poolRelease (the fast, addressable path) is always
@@ -59,194 +52,31 @@
   //  rest of city/assets.js's registry even though this file only ever
   //  goes through the pool path.
   // ============================================================
-  // TREES_V2 (config.js): the old harvest tree's canopy base sat at EXACTLY
-  // the trunk top (both at y=1.6 — a zero-margin knife-edge). V2 sinks the
-  // canopy 0.25 onto the trunk and the trunk base 0.05 under the ground
-  // plane, and stacks a small second tier into the same merged geo (still
-  // ONE pooled InstancedMesh — zero draw-call change). Nodes register with
-  // world/treeaudit.js through an alive() gate so a chopped tree never
-  // reads as "missing parts".
-  const TREES2 = !!(CBZ.CONFIG && CBZ.CONFIG.TREES_V2 !== false && CBZ.treeRegisterTree);
-  // ONE TREE GRAMMAR / ROOTS (world/treeaudit.js §2)
-  const GRAM = !!(CBZ.CONFIG && CBZ.CONFIG.TREES_ONE_GRAMMAR !== false);
-  const ROOTS = !!(CBZ.CONFIG && CBZ.CONFIG.TREES_ROOTS !== false);
-  const HARVEST_Y0 = (ROOTS && CBZ.treeTrunkGeo) ? -0.12 : -0.05;   // the geo's real floor, roots included
-  if (A && !A.has("harvest-tree")) {
-    A.define("harvest-tree", {
-      footprint: { hx: 0.6, hz: 0.6 }, clearance: 0.6, y1: 6, zone: "nature",
-      instanceable: true,
-      geom: function () {
-        const merge = THREE.BufferGeometryUtils && THREE.BufferGeometryUtils.mergeBufferGeometries;
-        if (TREES2) {
-          // ONE TREE GRAMMAR + ROOTS (world/treeaudit.js §2). A harvest node
-          // is UNIFORMLY scaled, so the flare is authored in metres. Roots
-          // matter more here than anywhere else in the game: this is a tree
-          // the player walks up to and swings an axe at, i.e. the one you
-          // actually look at the bottom of.
-          const trunk = (ROOTS && CBZ.treeTrunkGeo)
-            ? CBZ.treeTrunkGeo({ rTop: 0.18, rBase: 0.26, h: 1.65, y0: -0.05, seg: 6,
-                roots: 4, rise: 0.24, dip: 0.07, spread: 2.2, flare: 1.5, site: "harvest" })
-            : (function () { const t = new THREE.CylinderGeometry(0.18, 0.26, 1.65, 6); t.translate(0, 0.775, 0); return t; })();
-          if (GRAM && CBZ.treeCrownGeo) {
-            // same envelope as the authored pair below: [1.35 .. 4.00],
-            // widest radius 1.0, tip radius 0.62 — solved, not re-typed.
-            const crown = CBZ.treeCrownGeo({ tiers: 2, r: 1.0, h: 2.65, y0: 1.35, seg: 7, taper: 0.62, site: "harvest" });
-            /* ONE MESH, TWO MATERIALS' WORTH OF COLOUR. The pair used to be
-               merged and drawn in one flat leaf green, trunk and all: a green
-               stick under a green cone. Each part now carries its own colour
-               in the vertices (bark brown on the trunk, keeping the factory's
-               bark ramp as its shade; the crown darker underneath and lighter
-               at the top, where the sun is), and the pool draws them with a
-               vertex-coloured material: still one instanced draw. */
-            const ramp = trunk.attributes.color;
-            paintGeo(trunk, function (y, i) {
-              const k = ramp ? (ramp.getX(i) + ramp.getY(i) + ramp.getZ(i)) / 3 : 0.85;
-              return [0.42 * k, 0.31 * k, 0.21 * k];
-            });
-            let cy0 = 1e9, cy1 = -1e9;
-            const cp = crown.attributes.position;
-            for (let i = 0; i < cp.count; i++) { const y = cp.getY(i); if (y < cy0) cy0 = y; if (y > cy1) cy1 = y; }
-            paintGeo(crown, function (y) {
-              const t = Math.max(0, Math.min(1, (y - cy0) / Math.max(0.01, cy1 - cy0)));
-              return [0.17 + 0.13 * t, 0.33 + 0.2 * t, 0.15 + 0.08 * t];
-            });
-            for (const g of [trunk, crown]) if (g.attributes.uv && !(trunk.attributes.uv && crown.attributes.uv)) g.deleteAttribute("uv");
-            if (merge) { const m = merge([trunk.index ? trunk.toNonIndexed() : trunk, crown.index ? crown.toNonIndexed() : crown], false); if (m) return m; }
-            return crown;
-          }
-          const canopy = new THREE.ConeGeometry(1.0, 2.2, 7); canopy.translate(0, 2.45, 0);              // [1.35 .. 3.55] — trunk top buried 0.25
-          const tip = new THREE.ConeGeometry(0.62, 1.3, 7); tip.translate(0, 3.35, 0);                   // [2.70 .. 4.00] — second tier, overlaps 0.85
-          if (merge) { const m = merge([trunk, canopy, tip], false); if (m) return m; }
-          return canopy;
-        }
-        const trunk = new THREE.CylinderGeometry(0.18, 0.26, 1.6, 6); trunk.translate(0, 0.8, 0);
-        const canopy = new THREE.ConeGeometry(1.0, 2.2, 7); canopy.translate(0, 2.7, 0);
-        if (merge) { const m = merge([trunk, canopy], false); if (m) return m; }
-        return canopy;                          // fallback: a bare canopy still reads as "a tree"
-      },
-      material: function () {
-        // the grammar tree carries its colours in its vertices (see geom)
-        if (TREES2 && GRAM && CBZ.treeCrownGeo) { const m = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }); m._shared = true; return m; }
-        return cmat(0x3f7a3f);
-      },
-      build: function (ctx) {
-        const s = ctx.scale || 1;
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * s, 0.26 * s, 1.6 * s, 6), cmat(0x5a3d22));
-        trunk.position.y = 0.8 * s; ctx.group.add(trunk);
-        const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.0 * s, 2.2 * s, 7), cmat(0x3f7a3f));
-        canopy.position.y = TREES2 ? 2.45 * s : 2.7 * s;   // V2: base 1.35s — the trunk top (1.6s) is buried 0.25s
-        ctx.group.add(canopy);
-      },
-    });
+  // the young street tree (world/vegetation.js planted), three quarters grown: 4.1 m, its crown 1.2 m out
+  const GROWN = 0.74;
+  const tree = function () { return CBZ.vegetationKit && CBZ.vegetationKit.planted ? CBZ.vegetationKit.planted("street") : null; };
+  const standsAs = function (geo, mat, y) { return function (ctx) { const m = new THREE.Mesh(geo(), mat()); m.scale.setScalar(ctx.scale || 1); m.position.y = (y || 0) * (ctx.scale || 1); ctx.group.add(m); return m; }; };
+  let _wood = null; const woodGeo = function () { return _wood || (_wood = tree().wood.clone().scale(GROWN, GROWN, GROWN)); }, woodMat = function () { return CBZ.vegetationKit.material("wood", tree().bark); };
+  if (A && !A.has("harvest-tree") && tree()) {
+    A.define("harvest-tree", { footprint: { hx: 0.6, hz: 0.6 }, clearance: 0.6, y1: 6, zone: "nature", instanceable: true, geom: woodGeo, material: woodMat, build: standsAs(woodGeo, woodMat) });
   }
+  // its leaves: a second draw at the same places (the wood's own matrices)
+  function crownOf(wood) {
+    const V = CBZ.vegetationKit, t = tree(), L = V.leaves(t.crown, t.hex[1]), m = new THREE.InstancedMesh(L.geometry.clone().translate(0, t.seat, 0).scale(GROWN, GROWN, GROWN), L.material, 1);
+    m.instanceMatrix = wood.instanceMatrix; Object.defineProperty(m, "count", { get: function () { return wood.count; }, set: function () {} });
+    m.name = "harvest-tree-leaves"; m.castShadow = true; m.frustumCulled = false; m.matrixAutoUpdate = false; m.customDepthMaterial = V.depthMaterial("foliage"); return m;
+  }
+  const rockGeo = function () { return CBZ.makeRock(0.7, 0x2E5716, 1, { scrapes: 9, depthMin: 0.06, depthMax: 0.34 }); }, rockMat = function () { const m = cmat(0x7c7a73); m.flatShading = true; return m; };
   if (A && !A.has("harvest-rock")) {
     A.define("harvest-rock", {
       footprint: { hx: 0.7, hz: 0.7 }, clearance: 0.4, y1: 1.2, zone: "nature",
       instanceable: true,
-      // A HARVEST ROCK IS STILL A ROCK, IT JUST STOPS BEING A SOLID. This was
-      // a bare IcosahedronGeometry — the smooth 20-faced potato that
-      // world/rockscliffs.js exists to replace, and the same "little gray
-      // geometric thing" the owner asked us to stop scattering. Same radius,
-      // same footprint, same y1, same one instanced draw call: only the
-      // vertices change, through the ONE rock factory (its scrape algorithm
-      // chips real planar fracture facets). Size is deliberately NOT touched
-      // — this one you walk up to and swing a pickaxe at.
-      geom: function () {
-        return CBZ.makeRock ? CBZ.makeRock(0.7, 0x2E5716, 1, { scrapes: 9, depthMin: 0.06, depthMax: 0.34 })
-          : new THREE.IcosahedronGeometry(0.7, 0);
-      },
-      material: function () { const m = cmat(0x7c7a73); m.flatShading = true; return m; },
-      build: function (ctx) {
-        const s = ctx.scale || 1;
-        const rg = CBZ.makeRock ? CBZ.makeRock(0.7 * s, 0x2E5716, 1, { scrapes: 9, depthMin: 0.06, depthMax: 0.34 })
-          : new THREE.IcosahedronGeometry(0.7 * s, 0);
-        const m = new THREE.Mesh(rg, cmat(0x7c7a73));
-        m.position.y = 0.35 * s; ctx.group.add(m);
-      },
+      geom: rockGeo, material: rockMat, build: standsAs(rockGeo, rockMat, 0.35),
     });
   }
-  // the scrap pile, authored in metres, footprint inside the def's 0.6 x 0.5
-  // half-extents, base on y = 0. Built and baked once.
-  let _scrapGeo;
-  function scrapPileGeo() {
-    if (_scrapGeo !== undefined) return _scrapGeo;
-    _scrapGeo = null;
-    if (!CBZ.itemAssetBakeGroup || !CBZ.itemAssetVCMat) return null;
-    try {
-      const grp = new THREE.Group();
-      const part = function (geo, hex, x, y, z, rx, ry, rz, sx, sy, sz) {
-        const m = new THREE.Mesh(geo, cmat(hex));
-        m.position.set(x, y, z); m.rotation.set(rx || 0, ry || 0, rz || 0);
-        if (sx) m.scale.set(sx, sy || sx, sz || sx);
-        grp.add(m); return m;
-      };
-      const B = function (w, h, d) { return new THREE.BoxGeometry(w, h, d); };
-      const Cy = function (r, h, seg) { return new THREE.CylinderGeometry(r, r, h, seg || 10); };
-      // a steel drum lying on its side, dented (squashed), faded paint + rims
-      part(Cy(0.21, 0.56, 14), 0x3f5c74, 0.18, 0.19, -0.14, 0, 0.35, Math.PI / 2, 1, 1, 0.86);
-      part(Cy(0.215, 0.03, 14), 0x2c3a44, 0.18 - Math.cos(0.35) * 0.20, 0.19, -0.14 + Math.sin(0.35) * 0.20, 0, 0.35, Math.PI / 2, 1, 1, 0.86);
-      part(Cy(0.215, 0.03, 14), 0x2c3a44, 0.18 + Math.cos(0.35) * 0.20, 0.19, -0.14 - Math.sin(0.35) * 0.20, 0, 0.35, Math.PI / 2, 1, 1, 0.86);
-      // a rusted corrugated sheet slumped over it, ridges along its length
-      const sheet = new THREE.Group();
-      sheet.position.set(0.02, 0.24, 0.02); sheet.rotation.set(0.10, -0.12, 0.30); grp.add(sheet);
-      const sm = function (geo, hex, x, y, z) { const m = new THREE.Mesh(geo, cmat(hex)); m.position.set(x, y, z); sheet.add(m); };
-      sm(B(0.96, 0.012, 0.62), 0x7b4a2c, 0, 0, 0);
-      for (let i = 0; i < 6; i++) sm(B(0.96, 0.022, 0.04), i % 2 ? 0x6a3f26 : 0x8a5634, 0, 0.012, -0.26 + i * 0.104);
-      // an old tyre lying flat, and its rim well
-      part(new THREE.TorusGeometry(0.25, 0.085, 8, 18), 0x1d1e20, -0.30, 0.085, 0.20, Math.PI / 2, 0, 0);
-      part(Cy(0.17, 0.02, 14), 0x2a2b2e, -0.30, 0.02, 0.20);
-      // pipe and angle iron
-      part(Cy(0.028, 1.02, 8), 0x6d7174, -0.05, 0.03, 0.34, 0, 0.18, Math.PI / 2);
-      part(Cy(0.022, 0.84, 8), 0x7e5a3e, 0.10, 0.07, 0.30, 0.1, -0.30, Math.PI / 2 - 0.08);
-      part(B(0.9, 0.04, 0.004), 0x5f5850, 0.05, 0.02, -0.38, 0, 0.08, 0);
-      part(B(0.9, 0.004, 0.04), 0x5f5850, 0.05, 0.002, -0.36, 0, 0.08, 0);
-      // a broken pallet leaning into the back of the pile
-      const pal = new THREE.Group();
-      pal.position.set(-0.36, 0.22, -0.20); pal.rotation.set(0, 0.4, 0.95); grp.add(pal);
-      const pm = function (geo, hex, x, y, z) { const m = new THREE.Mesh(geo, cmat(hex)); m.position.set(x, y, z); pal.add(m); };
-      for (let i = 0; i < 4; i++) if (i !== 2) pm(B(0.09, 0.018, 0.62), i % 2 ? 0x8b7556 : 0x9a8462, -0.15 + i * 0.1, 0, 0);
-      pm(B(0.40, 0.06, 0.06), 0x7a6548, 0, -0.04, -0.24);
-      pm(B(0.40, 0.06, 0.06), 0x7a6548, 0, -0.04, 0.24);
-      _scrapGeo = CBZ.itemAssetBakeGroup(grp);
-      // the loose parts were only scaffolding for the bake
-      grp.traverse(function (o) { if (o.isMesh && o.geometry) o.geometry.dispose(); });
-      if (_scrapGeo) {
-        _scrapGeo.computeBoundingBox();
-        const lo = _scrapGeo.boundingBox.min.y;
-        _scrapGeo.translate(0, -lo - 0.01, 0);                   // sit on the ground, a hair bedded in
-        _scrapGeo.computeBoundingBox(); _scrapGeo.computeBoundingSphere();
-      }
-    } catch (e) { _scrapGeo = null; }
-    return _scrapGeo;
-  }
+  const scrapGeo = function () { return CBZ.propModel("scrapPile"); }, scrapMat = function () { return CBZ.propMaterial(); };
   if (A && !A.has("harvest-scrap")) {
-    A.define("harvest-scrap", {
-      footprint: { hx: 0.6, hz: 0.5 }, clearance: 0.3, y1: 0.7, zone: "nature",
-      instanceable: true,
-      // A SCRAP PILE IS SCRAP. It was one 1.1 x 0.55 x 0.8 brown box — thirty
-      // identical cardboard-coloured cubes along the city's sidewalks with a
-      // "hit it for Scrap" verb on them. Now it is the thing a scrapper picks
-      // through: a rusted corrugated sheet slumped over a lying drum, an old
-      // tyre, lengths of pipe and angle iron, a broken pallet. Still ONE
-      // instanced draw call: the parts are baked into a single vertex-coloured
-      // geometry by city/itemassets.js's bake (the box stays as the degrade).
-      geom: function () {
-        const baked = scrapPileGeo();
-        if (baked) return baked;
-        const bg = new THREE.BoxGeometry(1.1, 0.55, 0.8); bg.translate(0, 0.275, 0); return bg;
-      },
-      material: function () {
-        return (scrapPileGeo() && CBZ.itemAssetVCMat) ? CBZ.itemAssetVCMat() : cmat(0x6b5a4a);
-      },
-      build: function (ctx) {
-        const s = ctx.scale || 1;
-        const geo = scrapPileGeo();
-        const m = geo ? new THREE.Mesh(geo, CBZ.itemAssetVCMat()) : new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.55, 0.8), cmat(0x6b5a4a));
-        if (!geo) m.position.y = 0.275;
-        m.scale.setScalar(s); if (!geo) m.position.y *= s;
-        ctx.group.add(m);
-      },
-    });
+    A.define("harvest-scrap", { footprint: { hx: 0.6, hz: 0.5 }, clearance: 0.3, y1: 0.7, zone: "nature", instanceable: true, geom: scrapGeo, material: scrapMat, build: standsAs(scrapGeo, scrapMat) });
   }
 
   // ============================================================
@@ -357,7 +187,7 @@
   function build() {
     built = true;                       // never retry every frame even if something below bails
     if (!A || !CBZ.placement || !CBZ.CITY) return;
-    if (TREES2 && CBZ.treeAuditResetSite) CBZ.treeAuditResetSite("harvest");
+    if (CBZ.treeAuditResetSite) CBZ.treeAuditResetSite("harvest");
     const AR = CBZ.city && CBZ.city.arena;
     if (!AR || !AR.root) return;
     // THE POOLS ARE IN THE WORLD. Each species is one instanced draw; they
@@ -367,7 +197,7 @@
       if (pool && pool.mesh) {
         pool.mesh.castShadow = true; pool.mesh.receiveShadow = true;
         pool.mesh.name = POOLKEY[kind];
-        if (pool.mesh.parent !== AR.root) AR.root.add(pool.mesh);
+        if (pool.mesh.parent !== AR.root) { AR.root.add(pool.mesh); if (kind === "tree") AR.root.add(crownOf(pool.mesh)); }
       }
     }
     // what already stands in these places: their own trees, benches, the cars
@@ -426,19 +256,9 @@
       node.col = { minX: x - cr, maxX: x + cr, minZ: z - cr, maxZ: z + cr, ref: null, noCam: true, noBreach: true,
         y0: node.y, y1: node.y + (kind === "tree" ? 3.5 : kind === "rock" ? 0.85 * scale : 0.55 * scale) };
       setCollider(node, true);
-      if (TREES2 && kind === "tree") {
-        // register with the connection-law audit. The V2 merged geo is one
-        // rigid part (tiers overlap by authored construction: see geom()
-        // above: trunk [-0.05..1.6], canopy [1.35..3.55], tip [2.7..4.0]),
-        // so the audit applies the seat law; alive() skips chopped trees.
-        // HARVEST_Y0 tracks the geo's REAL floor: the root spurs sink to
-        // -0.12, and a registered box that stopped at -0.05 would be
-        // claiming less tree than is drawn.
-        const parts = [];
-        CBZ.treeAabbPush(parts, _m4, -1.0, HARVEST_Y0, -1.0, 1.0, 4.0, 1.0);   // _m4 still holds this node's matrix
-        CBZ.treeRegisterTree("harvest", node.y, parts, (function (nd) {
-          return function () { return !nd.depleted && nd.slot >= 0; };
-        })(node));
+      if (kind === "tree" && CBZ.treeRegisterTree) {
+        const parts = []; CBZ.treeAabbPush(parts, _m4, -1.2, -0.06, -1.2, 1.2, 4.1, 1.2);      // (_m4 still holds this node's matrix; a felled one is not asked about)
+        CBZ.treeRegisterTree("harvest", node.y, parts, (function (nd) { return function () { return !nd.depleted && nd.slot >= 0; }; })(node));
       }
       CBZ.placement.reserve(rect);
       placed.push(node);

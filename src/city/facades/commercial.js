@@ -174,6 +174,7 @@
   CBZ.registerFacade("garage", {
     label: "Service Garage",
     structure: "masonry",
+    skin: { field: "render", trim: "metal" },
     crownsRoof: true,
     maxStoreys: 2,
     window: "industrial",
@@ -194,8 +195,9 @@
          the main road the chop shop's long side read as a blank brown box.
          A real body shop's flank is block (or brick) PIERS every bay carrying
          the roof beams, a band of STEEL FACTORY SASH high in every bay (it
-         lights the floor and nobody sees in from the pavement), a service
-         door, and its name painted big along the top for the passing trade. */
+         lights the floor and nobody sees in from the pavement), and its name
+         painted big along the top for the passing trade. No side door: the
+         shell has none. */
       const PIER = F.shade(block, 1.12), PIER_P = 0.2, PIER_W = 0.55;
       const flanks = F.flanks(ctx);
       // a side flank faces a street (a corner lot): it carries the name too
@@ -208,22 +210,14 @@
         const n = Math.max(2, Math.round((f.span - 1.2) / 5.2));
         const margin = 0.6, lines = F.bayLines(f, n, margin), bays = F.bays(f, n, margin);
         const holes = [];
-        // the service door: the second bay from the front on a side flank, a
-        // personnel door on the back (the roller takes the other end)
-        const bayAt = (t) => bays.reduce((a, b) => (Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a));
-        const doorT = back ? bayAt(f.span * 0.24).t : (bays[1] || bays[0]).t, roll = back && f.span > 8 ? bayAt(-f.span * 0.2) : null;
+        // the roller stands in the bay left of the middle of the back (the real back door takes the other end)
+        const roll = back && f.span > 8 ? bays.reduce((a, b) => (Math.abs(b.t + f.span * 0.2) < Math.abs(a.t + f.span * 0.2) ? b : a)) : null;
         for (let k = 0; k < ST; k++) {
           const S0 = k * FH + Math.max(1.6, FH * 0.5), S1 = k * FH + FH - 0.46;
           if (S1 - S0 < 0.5) continue;
           for (const bb of bays) {
             if (roll && bb === roll) continue;   // over the roller
             const half = Math.max(0.6, (bb.w - PIER_W) / 2 - 0.3);
-            if (k === 0 && Math.abs(bb.t - doorT) < 0.01) {
-              // over the door the band steps up: a short light either side
-              holes.push({ t0: bb.t - half, t1: bb.t - 0.75, y0: S0 + 0.45, y1: S1 });
-              holes.push({ t0: bb.t + 0.75, t1: bb.t + half, y0: S0 + 0.45, y1: S1 });
-              continue;
-            }
             holes.push({ t0: bb.t - half, t1: bb.t + half, y0: S0, y1: S1 });
           }
         }
@@ -238,16 +232,6 @@
         for (const t of lines) {
           F.rib(ctx, f, t, 0, parTop - 0.05, PIER_W, PIER_P, PIER);
           F.box(ctx, f, t, rTop - 0.1, PIER_W + 0.1, 0.2, PIER_P + 0.05, F.shade(block, 0.85));
-        }
-        // the steel service door: frame, leaf, kick plate, a lamp over it
-        {
-          const DW = 1.0, DH = 2.15;
-          F.box(ctx, f, doorT, DH / 2 + 0.05, DW + 0.16, DH + 0.1, SKIN + 0.04, 0x2e3236);      // frame
-          F.box(ctx, f, doorT, DH / 2 + 0.04, DW - 0.04, DH - 0.02, SKIN + 0.055, 0x56606a);    // leaf
-          F.box(ctx, f, doorT, 0.2, DW - 0.1, 0.25, SKIN + 0.065, 0x8a9097);                   // kick plate
-          F.box(ctx, f, doorT + DW * 0.36, 1.05, 0.05, 0.22, SKIN + 0.09, 0xb8bcc0);             // handle
-          F.box(ctx, f, doorT, 0.06, DW + 0.5, 0.12, 0.55, F.shade(block, 0.8));                // the step
-          F.fix(ctx, "wallpack", f, doorT, DH + 0.36, SKIN, { out: 0.5 });
         }
         // coursing: a bed joint every 0.4 m between the piers (block reads as block)
         for (let y = 0.4; !ctx.lite && y < parTop - 0.15; y += 0.4) {

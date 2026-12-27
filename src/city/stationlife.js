@@ -1,7 +1,7 @@
 /* ============================================================
    city/stationlife.js — A POLICE STATION THAT IS OPEN: the man at the counter reads his papers and looks up when somebody comes
    in, the radio on his desk talks to itself, and on the bench sit those who wait. The house itself is not built here: downtown
-   it is games/police.js (Precinct 13), in Frontier's towns the sheriff's room of city/shopplans.js.
+   it is games/police.js (Precinct 13), in Frontier's towns the law office of city/lawoffice.js.
 
    One station at a time, the one he is near; far from it nothing is kept: no body, no sound, no clock.
      CBZ.stationLife.here()   the station he is near { room, set, counters } or null      .waiting()   who sits there
@@ -18,14 +18,17 @@
   function sheriff(p) {
     const F = C.frontier, i = safe(function () { let b = -1, bd = 90; for (let k = 0; k < F.places.length; k++) { if (Math.abs(F.places[k][1] - p.x) > 700 || Math.abs(F.places[k][2] - p.z) > 700) continue; const q = F.lawPlan(k), d = q ? hyp(q.x - p.x, q.z - p.z) : 1e9; if (d < bd) { bd = d; b = k; } } return b; }, -1); if (i < 0) return null;
     const plan = F.lawPlan(i), A = C.city && C.city.arena; let l = LOTS.get(i); if (!l || l.A !== A || !l.lot.building) { const lot = (A && A.lots || []).find(function (q) { return q && q.building && Math.abs(q.cx - plan.lot.cx) < 3 && Math.abs(q.cz - plan.lot.cz) < 3; }); if (!lot) return null; LOTS.set(i, l = { A: A, lot: lot }); }
-    const b = l.lot.building, S = b.shopPlan; if (l.lot.demolished || !S) return null; const w = S.w, a = w(S.ua, S.wt), c = w(S.ub, S.SD), s = w((S.cu0 + S.cu1) / 2, S.cv + 0.4);
-    return { id: "s" + i, x: plan.x, z: plan.z, set: s, room: { minX: Math.min(a.x, c.x), maxX: Math.max(a.x, c.x), minZ: Math.min(a.z, c.z), maxZ: Math.max(a.z, c.z) }, counters: b.vendor && !b.vendor.dead ? [b.vendor] : [], town: i, S: S, brings: ways(S, w, plan) };
+    const b = l.lot.building, S = b.shopPlan; if (l.lot.demolished || !S || !S.law) return null; const R = S.lobby, a = S.w(R[0], R[1]), c = S.w(R[2], R[3]), s = S.w(S.desk[0], S.desk[1] + 0.4);
+    return { id: "s" + i, x: plan.x, z: plan.z, set: s, room: { minX: Math.min(a.x, c.x), maxX: Math.max(a.x, c.x), minZ: Math.min(a.z, c.z), maxZ: Math.max(a.z, c.z) }, counters: b.vendor && !b.vendor.dead ? [b.vendor] : [], town: i, S: S, b: b, brings: ways(b, S, plan) };
   }
-  // in Frontier: off the street, in at the door, up to the desk, round its end, through the steel door, into the last cell of the row
-  function ways(S, w, plan) {
-    const D = Math.min(2.7, S.BD - 1.4), n = Math.max(0, Math.min(3, Math.floor((S.gateU - S.gateW / 2 - 1.1 - S.ua) / 2.4))); if (D < 1.9 || !n) return null; const vf = S.SD + S.T + S.BD - D, u0 = S.ua + (n - 1) * 2.4, um = u0 + 1.2, dn = plan.lot.door, cd = w(um + 0.35, vf), s = w(u0 + 0.46, vf + D / 2 + 0.2), yaw = S.yaw ? S.yaw(1, 0) : 0;
-    const door = function (shut) { const U = C.cityUnitDoors; if (!U) return; const d = U.all().find(function (q) { return /^sheriff-cell/.test(q.id) && hyp(q.x - cd.x, q.z - cd.z) < 0.5; }); if (d && !!d.open === !!shut) U.setOpen(d, !shut, "body", null); };
-    const p0 = w(S.doorU, S.wt - 1.6), side = [Math.sign(dn.nz) || 0, -(Math.sign(dn.nx) || 0)]; return { from: { x: p0.x + dn.nx * 1.5, z: p0.z + dn.nz * 1.5 }, along: side, way: [p0, w(S.doorU, S.wt + 1.4), w((S.cu0 + S.cu1) / 2 + 0.9, S.cv - 1.35), w(S.gateU, S.cv - 1.1), w(S.gateU, S.SD - 0.9), w(S.gateU, S.SD + S.T + 0.75), w(um + 0.35, S.SD + S.T + 0.7), w(um + 0.35, vf + 0.75)], stop: 2, seat: { x: s.x, y: 0.14, z: s.z, face: yaw, cushion: 0.39 }, door: door, uniform: "sheriff" };
+  // in Frontier the way is the office's own plan (city/lawoffice.js `bring`): in at the door, up to the counter, through the gate, past the desks, along the bars to the last cell
+  function ways(b, S, plan) {
+    const B = S.law.bring, dn = plan.lot.door, P = function (q) { return S.w(q[0], q[1]); }, cell = P([B.cell.door, S.law.vB]), s = P(B.seat), p0 = P(B.out), ours = [];
+    const doors = function () { const U = C.cityUnitDoors; return U ? U.on(b, null) : []; };
+    const door = function (shut) { const d = doors().find(function (q) { return /^sheriff-cell/.test(q.id) && hyp(q.x - cell.x, q.z - cell.z) < 0.6; }); if (d && !!d.open === !!shut) C.cityUnitDoors.setOpen(d, !shut, "body", null); };
+    // the gate and the two steel doors on the way: open before him, shut behind the last of them
+    const pass = function (who) { for (const d of doors()) { if (/^sheriff-cell|^law-cage/.test(d.id)) continue; const near = Math.min.apply(null, who.map(function (m) { return m && !m.dead ? hyp(m.pos.x - d.x, m.pos.z - d.z) : 99; })), k = ours.indexOf(d); if (!d.open && near < 1.5) { C.cityUnitDoors.setOpen(d, true, "body", null); if (k < 0) ours.push(d); } else if (d.open && k >= 0 && near > 1.9) { C.cityUnitDoors.setOpen(d, false, "body", null); ours.splice(k, 1); } } };
+    return { from: { x: p0.x + dn.nx * 1.5, z: p0.z + dn.nz * 1.5 }, along: [Math.sign(dn.nz) || 0, -(Math.sign(dn.nx) || 0)], way: [p0].concat(B.way.map(P)), stop: B.stop, seat: { x: s.x, y: 0.14, z: s.z, face: S.yaw(1, 0), cushion: 0.39 }, door: door, pass: pass, uniform: "sheriff" };
   }
   function find() {
     const p = C.player && C.player.pos; if (!p || g.mode !== "city") return null; if (C.frontier && C.frontier.lawPlan) { const s = sheriff(p); if (s) return s; }
@@ -62,7 +65,7 @@
       const k = Math.floor((C.dayCount ? C.dayCount() : 0) * 11 + inn++), o = C.cityPostNpc(at.x, at.z, { src: "station:officer", kind: "staff", archetype: "laborer", controlled: true, aggr: 0.3, armed: false }), m = C.cityPostNpc(at.x + T0[0] * 0.7, at.z + T0[1] * 0.7, { src: "station:brought", kind: "civilian", archetype: H(k, 1, 0x4c1) < 0.6 ? "laborer" : "resident", controlled: true, aggr: 0.2, wealth: 0.15, armed: false }); if (!o || !m) { gone(o); gone(m); return; }
       dress(o, b.uniform); o.job = "police officer"; if (o.group) o.group.rotation.y = Math.atan2(b.from.x - at.x, b.from.z - at.z); { const quiet = C.sfx; C.sfx = null; try { C.cityRestrain.cuff(m, { by: "police", seize: true }); } finally { C.sfx = quiet; } } C.cityRestrain.escort(m, o);      /* (tied already, out there: no ratchet in his ear) */ IN = { o: o, m: m, b: b, i: 0, t: 0, ph: "walk", k: k, way: [b.from].concat(b.way), old: 0 }; inAt = 150 + H(k, 2, 0x4c2) * 160; if (b.door) b.door(false); return;
     }
-    const q = IN, o = q.o, m = q.m; q.t += dt; q.old += dt;
+    const q = IN, o = q.o, m = q.m; q.t += dt; q.old += dt; if (q.b.pass && q.ph !== "sits") q.b.pass(q.ph === "out" ? [o] : [o, m]);
     if (q.ph !== "sits" && (!fit(o) || !m || m.dead)) { if (m && !m.dead && o) { m.controlled = false; } IN = null; return; }
     if (q.ph === "walk") {
       if (m.restraint && m.restraint.state === "cuffed") C.cityRestrain.escort(m, o); const p1 = q.way[q.i]; if (q.i === q.way.length - 2 && b.door) b.door(false);
@@ -88,7 +91,7 @@
   let WR = null;
   function writer() {
     if (now.S && !WR && C.propSeatsIn && C.cityPostNpc && C.propSit && !inside(now.room, C.player.pos, 1)) {
-      const S = now.S, q = S.w(S.ua + 1.2, S.cv + 0.05), L = C.propSeatsIn(q.x - 0.7, q.x + 0.7, q.z - 0.7, q.z + 0.7, null, []), s = L.find(function (r) { return !r.occupant; }); if (!s || C.leave && C.leave.unseen && !C.leave.unseen({ x: s.x, y: 1, z: s.z })) return; const m = C.cityPostNpc(s.x, s.z, { src: "station:officer", kind: "staff", archetype: "laborer", controlled: true, aggr: 0.3, armed: false }); if (!m) return; dress(m, "sheriff"); if (!C.propSit(m, s, { instant: true })) { gone(m); return; } WR = m;
+      const S = now.S, P = S.law, q = S.w(P.aI + 0.6, (P.vF + P.vR) / 2), L = C.propSeatsIn(q.x - 2.6, q.x + 2.6, q.z - 2.6, q.z + 2.6, null, []).filter(function (r) { return !r.occupant && !inside(now.room, r, 0); }), s = L.sort(function (a, b) { return hyp(a.x - q.x, a.z - q.z) - hyp(b.x - q.x, b.z - q.z); })[0]; if (!s || C.leave && C.leave.unseen && !C.leave.unseen({ x: s.x, y: 1, z: s.z })) return; const m = C.cityPostNpc(s.x, s.z, { src: "station:officer", kind: "staff", archetype: "laborer", controlled: true, aggr: 0.3, armed: false }); if (!m) return; dress(m, "sheriff"); if (!C.propSit(m, s, { instant: true })) { gone(m); return; } WR = m;
     }
     if (WR && (WR.dead || WR.culled || WR.rage || WR.state === "flee")) WR = null;
   }

@@ -459,15 +459,6 @@
       bend(p, [[F[0], F[1] - 0.02, F[2]], at(0.01, -rim - 0.06, 0.2), at(0.012, -rim - 0.05, 0.02), [0.035, 0.6, 0.02], [0.036, 0.1, 0.02], [0.2, 0.02, 0.06]], 0.0045, 4, 14, RUBBER);
       return p.done();
     },
-    // the same for a shop's lit blade 1.1 m long, its middle 1.04 m from the wall: the arm runs over the fascia, two straps take the case's top
-    bladeArm: function () {
-      const p = DKp();
-      p.cbox(0.09, 0.22, 0.012, 0.004, BLACK, 0, 0.02, 0.006); for (const s of [-1, 1]) for (const y of [-0.06, 0.1]) p.cyl(0.01, 0.01, 0.009, 6, STEEL_D, s * 0.028, y, 0.016, Math.PI / 2, 0, 0);
-      p.rod(0, 0, 0.01, 0, 0, 1.6, 0.0212, 10, BLACK); p.sphere(0.032, 8, 6, BLACK, 0, 0, 1.615);
-      p.cbox(0.06, 0.1, 0.01, 0.003, BLACK, 0, 0.5, 0.005); p.rod(0, 0.5, 0.012, 0, 0.016, 1.3, 0.008, 6, BLACK);
-      for (const z of [0.74, 1.34]) { p.cyl(0.029, 0.029, 0.034, 10, BLACK, 0, 0, z, Math.PI / 2, 0, 0); p.box(0.008, 0.15, 0.03, BLACK, 0, -0.08, z); p.box(0.07, 0.008, 0.05, BLACK, 0, -0.142, z); }
-      return p.done();
-    },
   };
 
   // from the street (a phone: core/drawpack.js plainForms): the fitting's own bulk

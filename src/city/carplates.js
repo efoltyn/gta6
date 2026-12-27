@@ -179,11 +179,20 @@
     g.setAttribute("position", new THREE.BufferAttribute(p, 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(this.n), 3)); g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(this.c), 3)); g.computeBoundingSphere(); g._shared = false;
     const m = new THREE.Mesh(g, steelMat()); m.userData.engineBay = true; m.castShadow = true; return m;
   };
-  // how far out the car's own door stands at this height (its metal is curved: the plate is bent to it)
+  /* How far out the car's own door stands at this height (its metal is curved: the plate is
+     bent to it). Asked of the section the body is lofted from, and not of the leaf's meshes:
+     a mirror hangs on that leaf, and a plate bent round a mirror stands a hand off the car.
+     Only a cab built of plates has no section; there the leaf itself is measured, behind
+     where a mirror could be. */
   function doorSkin(car, d) {
+    const B = CBZ.carBody, u = car.group && car.group.userData, h = B && B.hoods && u && B.hoods.get(u.carStyle);
+    if (h) {
+      const SH = B.makeShape(h.S), P = B.P, L = [0.1, 0.37, 0.63, 0.9].map((t) => SH.section(d.z0 + (d.z1 - d.z0) * t).pts);
+      return (y) => { let m = 0; for (const p of L) for (let i = P.R; i < P.R1; i++) { const a = p[i], b = p[i + 1], lo = Math.min(a[1], b[1]), hi = Math.max(a[1], b[1]); if (y < lo || y > hi) continue; const t = hi - lo < 1e-5 ? 0 : (y - a[1]) / (b[1] - a[1]); m = Math.max(m, a[0] + (b[0] - a[0]) * t); } return m || null; };
+    }
     const leaf = CBZ.carDoorGroup ? CBZ.carDoorGroup(bodyOf(car), d.id) : null, L = []; if (!leaf) return null;
     const M = new THREE.Matrix4(); leaf.children.forEach((o) => o.updateMatrix());
-    leaf.traverse((o) => { if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return; let q = o; M.identity(); while (q && q !== leaf) { M.premultiply(q.matrix); q = q.parent; } const A = o.geometry.attributes.position, z0 = d.z0 - d.hz + 0.12, z1 = d.z1 - d.hz - 0.12; for (let i = 0; i < A.count; i++) { _v.fromBufferAttribute(A, i).applyMatrix4(M); if (_v.z > z0 && _v.z < z1) L.push([_v.y + leaf.position.y, Math.abs(_v.x + leaf.position.x)]); } });
+    leaf.traverse((o) => { if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return; let q = o; M.identity(); while (q && q !== leaf) { M.premultiply(q.matrix); q = q.parent; } const A = o.geometry.attributes.position, z0 = d.z0 - d.hz + 0.12, z1 = d.z1 - d.hz - (d.row === 0 ? 0.38 : 0.12); for (let i = 0; i < A.count; i++) { _v.fromBufferAttribute(A, i).applyMatrix4(M); if (_v.z > z0 && _v.z < z1) L.push([_v.y + leaf.position.y, Math.abs(_v.x + leaf.position.x)]); } });
     return L.length > 8 ? (y) => { let m = 0; for (const q of L) if (Math.abs(q[0] - y) < 0.09 && q[1] > m) m = q[1]; return m || null; } : null;
   }
   // an upright plate that follows the side of the car: pts [y, x] from the bottom up

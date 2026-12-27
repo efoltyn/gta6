@@ -547,23 +547,6 @@
         }, spots);
         world.stats.parkTrees = spots.length;
         world.stats.treeSource = (wood || crown) ? "vegetationKit" : "none";
-      } else {
-        const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.55, 0.8, 6, 5), cm(0x5a4630), spots.length);
-        const leaves = new THREE.InstancedMesh(new THREE.SphereGeometry(4.4, 7, 6), cm(0x3f7a34), spots.length);
-        leaves.castShadow = true;
-        const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
-        for (let i = 0; i < spots.length; i++) {
-          const it = spots[i];
-          s.set(it.s, it.s, it.s);
-          mtx.compose(v.set(it.x, 3 * it.s, it.z), q, s); trunks.setMatrixAt(i, mtx);
-          mtx.compose(v.set(it.x, 6 * it.s + 3, it.z), q, s); leaves.setMatrixAt(i, mtx);
-        }
-        trunks.instanceMatrix.needsUpdate = true;
-        leaves.instanceMatrix.needsUpdate = true;
-        trunks.frustumCulled = false; leaves.frustumCulled = false;
-        root.add(trunks); root.add(leaves);
-        world.stats.parkTrees = spots.length;
-        world.stats.treeSource = "primitive";
       }
 
       // bandstand at the centre — the park's one built thing, and a roof
@@ -640,11 +623,10 @@
     // the wrecks of everything that tried to cross it. All instanced.
     if (C.DESERTCITY_PROPS) (function desert() {
       const N_ROCK = 260, N_SCRUB = 420;
-      const rockG = new THREE.DodecahedronGeometry(1, 0);
-      const rocks = new THREE.InstancedMesh(rockG, cm(0x8b7f6c), N_ROCK);
+      const rocks = new THREE.InstancedMesh(CBZ.makeRock(1, 0x4d3c11, 1), new THREE.MeshLambertMaterial({ color: 0xa3937c, vertexColors: true }), N_ROCK);
       rocks.castShadow = true;
-      const scrubG = new THREE.ConeGeometry(1, 2, 5);
-      const scrub = new THREE.InstancedMesh(scrubG, cm(0x6d7346), N_SCRUB);
+      const leaf = CBZ.vegetationKit.leaves(CBZ.vegetationKit.shrub("scrub").geometry, 0x8f8763);
+      const scrub = new THREE.InstancedMesh(leaf.geometry, leaf.material, N_SCRUB);
       const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
       const up = new THREE.Vector3(0, 1, 0);
 
@@ -664,7 +646,7 @@
         const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
         const sc = 1 + rng() * 2.4;
         q.setFromAxisAngle(up, rng() * Math.PI * 2);
-        mtx.compose(v.set(x, heightAt(x, z) + sc, z), q, s.set(sc, sc, sc));
+        mtx.compose(v.set(x, heightAt(x, z) - 0.03, z), q, s.set(sc, sc * 0.85, sc));
         scrub.setMatrixAt(i, mtx);
       }
       rocks.instanceMatrix.needsUpdate = true;

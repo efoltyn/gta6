@@ -79,13 +79,14 @@
       const METAL = tint(P0.metal), METAL_L = tint(P0.metalL), SPAND = tint(P0.spand);
       const STONE = tint(P0.stone), STONE_D = tint(P0.stoneD), LOUVRE = tint(P0.louvre);
       F.windowFrame(ctx, P0.frame);
+      F.faced(ctx, STONE, "ashlar"); F.faced(ctx, STONE_D, "ashlar");
       const faces = F.faces(ctx);
 
       // ---- the module -------------------------------------------------
       const PITCH = 1.45 + (ctx.hash(0x1e02) - 0.5) * 0.08;
       const MARG = 0.72;                     // corner column zone, per face
       const WEB = 0.06, FLANGE = 0.16, MPROJ = 0.21;
-      const SP_DN = 0.45, SP_UP = 0.62, SP_PROJ = 0.05;
+      const SP_DN = 0.45, SP_UP = 0.62;
       const pod = ST >= 12 ? 2 : 1, yPod = pod * FH;
       const mechK = ST >= 14 ? ST - 2 : -1;
       function lines(f) {
@@ -128,7 +129,7 @@
         for (let k = pod + 1; k <= ST; k++) {
           const y = k * FH;
           const y0 = y - SP_DN, y1 = Math.min(y + SP_UP, H);
-          if (y1 - y0 > 0.05) F.band(ctx, f, (y0 + y1) / 2, y1 - y0, SP_PROJ, SPAND, SP_PROJ);
+          F.sheetBand(ctx, f, y0, y1, SPAND, METAL_L);
         }
         // the louvred mechanical storey: blades over the whole band, deep
         // enough that the host stamps no window behind them (skip on ctx.grid:

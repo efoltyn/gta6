@@ -178,7 +178,6 @@
               (default: by tier and position)
        pal    { body, trim, roof } (default: the house grammar's, published
               by city/facades/house_parts.js, else neutral)
-       ownGarage  the house grammar drew its own garage door (the ranch)
        lot    the lot record: its building learns where its car stands
      Returns { mesh, colliders, garageRect, stand }. */
   /* ---- WHAT MOVES ON A LOT: THE GATE, THE GARAGE DOOR, THE CAR ON THE DRIVE --------
@@ -577,8 +576,7 @@
     const hs = h01(p.cx, p.cz, 0x7d1);
     const driveHalf = p.driveHalf != null ? p.driveHalf : HL.DRIVE / 2;
     const dC = p.driveAt || 0;                                     // the drive's centre along the street
-    const ownGarage = !!(p.ownGarage || pal.ownGarage);
-    const G = p.garage && !ownGarage ? p.garage : null;
+    const G = p.garage || null;
 
     // ---- THE ISLAND'S YARD KIT, laying at this lot's level -------------------------
     // (its clearance tests know this house and its garage, nothing else)
@@ -614,6 +612,16 @@
     const solid = function (t0, t1, ya, yb, a0, a1, tag) {
       const P = W(t0, a0), Q = W(t1, a1);
       return K.addCol(Math.min(P[0], Q[0]), Math.max(P[0], Q[0]), Math.min(P[1], Q[1]), Math.max(P[1], Q[1]), ya, yb, tag || "yard");
+    };
+    // a finished thing (world/propmodels_yard.js) laid in, at (t, a), its front toward (dt, da)
+    const put = function (name, o, t, a, y, dt, da, sc) {
+      const g = CBZ.propModel && CBZ.propModel(name, o); if (!g) return;
+      const q = W(t, a), e = W(t + dt, a + da), l = Math.hypot(e[0] - q[0], e[1] - q[1]) || 1, s = (e[0] - q[0]) / l, c = (e[1] - q[1]) / l, k = sc || 1;
+      const P = g.attributes.position.array, N = g.attributes.normal.array, C = g.attributes.color.array, acc = A.paint;
+      for (let i = 0; i < P.length; i += 3) {
+        acc.p.push(q[0] + (P[i] * c + P[i + 2] * s) * k, y + P[i + 1] * k, q[1] + (P[i + 2] * c - P[i] * s) * k);
+        acc.n.push(N[i] * c + N[i + 2] * s, N[i + 1], N[i + 2] * c - N[i] * s); acc.c.push(C[i], C[i + 1], C[i + 2]);
+      }
     };
     // a straight run of the island's fence along the street (constant a) or
     // back from it (constant t), with gaps given in the lot's frame
@@ -787,8 +795,10 @@
         const n = Math.max(2, Math.round(L / 0.15));
         for (let i = 0; i < n; i++) {
           const u = sg[0] + L * (i + 0.5) / n;
-          if (along) leaf2(A.wood, u - 0.037, fix + 0.02, u + 0.037, fix + 0.02, y0 + 0.07, y0 + 0.95, WH);
-          else leaf2(A.wood, fix + 0.02, u - 0.037, fix + 0.02, u + 0.037, y0 + 0.07, y0 + 0.95, WH);
+          if (along) leaf2(A.wood, u - 0.037, fix + 0.02, u + 0.037, fix + 0.02, y0 + 0.07, y0 + 0.94, WH);
+          else leaf2(A.wood, fix + 0.02, u - 0.037, fix + 0.02, u + 0.037, y0 + 0.07, y0 + 0.94, WH);
+          const v = function (du, h) { const q = along ? W(u + du, fix + 0.02) : W(fix + 0.02, u + du); return new K.V3(q[0], y0 + h, q[1]); }, l = v(-0.037, 0.94), r = v(0.037, 0.94), m = v(0, 0.99);
+          K.tri(A.wood, l, r, m, WH, {}); K.tri(A.wood, r, l, m, WH, {});
         }
         if (along) solid(sg[0], sg[1], y0, y0 + 0.95, fix - 0.06, fix + 0.06, "fence"); else solid(fix - 0.06, fix + 0.06, y0, y0 + 0.95, sg[0], sg[1], "fence");
       }
@@ -883,8 +893,8 @@
       }
       // its outside is the house's own carpentry: the same boards on the same foundation, a gable whose end faces the street
       const HP = CBZ.HOUSE_PARTS, F = CBZ.FACADE_F;
-      let dressed = false;
-      if (HP && F) {
+      let dressed = !!p.estate;      // (an estate's garage walls and roof are the house's: city/estates.js grounds)
+      if (HP && F && !dressed) {
         const C = W(G.t, (gFront + gBack) / 2), last = [], grade = CBZ.cityGradeHex || function (h) { return h; };
         const side = alongX ? (nz > 0 ? 1 : 0) : (nx > 0 ? 3 : 2), sg = side === 1 || side === 2 ? 1 : -1;          // sg: which way a face's own t runs against the lot's
         const gctx = {
@@ -941,7 +951,7 @@
       solid(g0, g0 + wl, y0, y0 + gh, gBack + wl, gFront, "garage");
       solid(g1 - wl, g1, y0, y0 + gh, gBack + wl, gFront, "garage");
       garageRect = (function () { const a = W(g0, gBack), b = W(g1, gFront); return { minX: Math.min(a[0], b[0]), maxX: Math.max(a[0], b[0]), minZ: Math.min(a[1], b[1]), maxZ: Math.max(a[1], b[1]) }; })();
-    } else if (!ownGarage && (p.carport != null ? p.carport : (tier === "poor" && h01(p.cx, p.cz, 0x7e2) < 0.55)) && Math.abs(dC) > 0.5) {
+    } else if ((p.carport != null ? p.carport : (tier === "poor" && h01(p.cx, p.cz, 0x7e2) < 0.55)) && Math.abs(dC) > 0.5) {
       // a carport: four posts and a tin roof over the head of the drive
       const c0t = dC - driveHalf + 0.1, c1t = dC + driveHalf - 0.1, ca0 = hA1 - 0.2, ca1 = hA1 + 4.4;
       for (const tt of [c0t, c1t]) for (const aa of [ca0 + 0.1, ca1 - 0.1]) { const q = W(tt, aa); K.cylY(A.paint, q[0], y0, q[1], 0.05, 0.05, 2.3, 6, COL.galv, { ao: y0 }); solid(tt - 0.06, tt + 0.06, y0, y0 + 2.3, aa - 0.06, aa + 0.06, "post"); }
@@ -1028,27 +1038,24 @@
           const t = dC + sd*(driveHalf-.12);
           bx(A.mason,t-.08,t+.08,y0+.045,y0+.055,gFront+.05,halfA-.1,COL.capstone,{ drop:59 });
           const treeT = doorT + sd*Math.min(7,p.hw*.37);
-          if (p.front >= 6 && p.hw >= 13 && Math.abs(treeT)<halfT-1.25 && Math.abs(treeT-dC)>driveHalf+1.2) {
+          if (!p.estate && p.front >= 6 && p.hw >= 13 && Math.abs(treeT)<halfT-1.25 && Math.abs(treeT-dC)>driveHalf+1.2) {
             const a = (halfA+hA1+3)/2;
             bx(A.soil,treeT-1.03,treeT+1.03,y0-.02,y0+.035,a-.88,a+.88,COL.mulch,{});
             cypress(treeT,a,3.45+hs*.8);
           }
         }
       } else if (h01(p.cx, p.cz, 0x7d6) < 0.6 && Math.abs(doorT - dEdge) > 1.2) walk(doorT + Math.sign(dEdge - doorT) * 0.62, hA1 + 1.0, dEdge, hA1 + 1.0, 1.0, COL.concrete);
-      if (tier === "rich") {
+      if (tier === "rich" && !p.estate) {
         // low lanterns either side of the walk
         for (const aa of [hA1 + 1.4, (hA1 + halfA) / 2, halfA - 1.2]) for (const sd of [-1, 1]) {
-          const q = W(doorT + sd * 1.0, aa);
-          K.cylY(A.paint, q[0], y0, q[1], 0.035, 0.035, 0.55, 6, COL.steelDark, { ao: y0 });
-          K.box(A.lens, q[0], y0 + 0.62, q[1], 0.12, 0.14, 0.12, 0, [0.9, 0.82, 0.6], {});
-          K.box(A.paint, q[0], y0 + 0.7, q[1], 0.16, 0.03, 0.16, 0, COL.steelDark, {});
+          put("pathLamp", null, doorT + sd * 1.0, aa, y0, 0, 1);
         }
       }
     }
 
     // ---- UNDER THE WINDOWS: a planted bed along the house front ----------------------
     {
-      const bands = [[hT0 + 0.3, doorT - 1.25], [doorT + 1.25, hT1 - 0.3]];
+      const bands = p.estate ? [] : [[hT0 + 0.3, doorT - 1.25], [doorT + 1.25, hT1 - 0.3]];      // (an estate's own garden: city/estates.js grounds)
       let bi = 0;
       for (const bd of bands) {
         bi++;
@@ -1152,15 +1159,11 @@
       // what lives in the front yard: an old sofa against the house, a tyre in the grass
       const st2 = doorT + side * Math.min(2.8, Math.max(1.9, (hT1 - hT0) / 2 - 1.6)), sa = hA1 + 0.62;
       if (Math.abs(st2 - dC) > driveHalf + 1.2 && Math.abs(st2) < halfT - 1.2 && fa - hA1 > 2.2) {
-        const SF = [[0.33, 0.2, 0.16], [0.2, 0.25, 0.2], [0.35, 0.32, 0.3]][(hs * 3) | 0];
-        bx(A.paint, st2 - 0.9, st2 + 0.9, y0 + 0.02, y0 + 0.42, sa - 0.4, sa + 0.4, SF, { ao: y0 });
-        bx(A.paint, st2 - 0.9, st2 + 0.9, y0 + 0.42, y0 + 0.82, sa - 0.4, sa - 0.2, K.shade(SF, 0.9), {});
-        for (const e of [-1, 1]) bx(A.paint, st2 + e * 0.9 - 0.1, st2 + e * 0.9 + 0.1, y0 + 0.02, y0 + 0.6, sa - 0.4, sa + 0.4, K.shade(SF, 0.85), {});
+        put("oldSofa", { hex: [0x6f4c40, 0x4f5c4d, 0x7b7268][(hs * 3) | 0] }, st2, sa, y0 + 0.01, 0, 1);
         solid(st2 - 1.0, st2 + 1.0, y0, y0 + 0.8, sa - 0.4, sa + 0.4, "sofa");
       }
       if (Math.abs(doorT - side * 2.4 - dC) > driveHalf + 0.6 && Math.abs(doorT - side * 2.4) < halfT - 0.6) {
-        const ty = W(doorT - side * 2.4, ya + 0.6);
-        K.cylY(A.paint, ty[0], y0, ty[1], 0.3, 0.3, 0.2, 10, [0.03, 0.03, 0.035], {});
+        put("oneTyre", null, doorT - side * 2.4, ya + 0.6, y0, 0, 1);
       }
     }
     // the front yard's side line on the far side from the drive, low, in the street's style
@@ -1245,14 +1248,11 @@
         for (let i = 0; i < n; i++) for (let j = 0; j < m; j++)
           bx(A.mason, mid - pw / 2 + pw * i / n + 0.01, mid - pw / 2 + pw * (i + 1) / n - 0.01, y0 - 0.04, y0 + 0.03, ta - pd / 2 + pd * j / m + 0.01, ta - pd / 2 + pd * (j + 1) / m - 0.01, K.vary(COL.pavers, h01(p.cx + i, p.cz + j, 0x7f1), 0.1), {drop:59});
         if (pd >= 1.9) {
-          const wood = lin(pool ? 0x985f39 : 0x5a4632);
-          bx(A.wood, tt - 0.6, tt + 0.6, y0 + 0.72, y0 + 0.78, ta - 0.4, ta + 0.4, wood, {});
+          const wood = pool ? 0x985f39 : 0x7d6146;
+          put("yardTable", { hex: wood }, tt, ta, y0 + 0.03, 0, 1);
           for (const e of [-1, 1]) {
-            for (const f of [-1, 1]) bx(A.wood, tt + e * 0.52 - 0.03, tt + e * 0.52 + 0.03, y0 + 0.03, y0 + 0.72, ta + f * 0.32 - 0.03, ta + f * 0.32 + 0.03, wood, { ao: y0 });
-            const t = tt + e * 0.97, post = t + e * 0.21;
-            bx(A.wood, t - 0.23, t + 0.23, y0 + 0.42, y0 + 0.48, ta - 0.24, ta + 0.24, pool ? COL.paintCream : wood, {});
-            bx(A.wood, post - 0.03, post + 0.03, y0 + 0.03, y0 + 0.96, ta - 0.23, ta + 0.23, wood, { ao: y0 });
-            for (const f of [-1, 1]) bx(A.wood, t - e * 0.18 - 0.025, t - e * 0.18 + 0.025, y0 + 0.03, y0 + 0.42, ta + f * 0.19 - 0.025, ta + f * 0.19 + 0.025, wood, { ao: y0 });
+            const t = tt + e * 0.97;
+            put("yardChair", pool ? { hex: wood, pad: 0xc9c0a8 } : { hex: wood }, t, ta, y0 + 0.03, -e, 0);
             seat(t, ta, -e, "chair", 0.03, 0.45);
           }
           // One obstacle for the tabletop. The chairs still have room to pull out.
@@ -1319,16 +1319,11 @@
           }
         }
         // Two upholstered deck chairs face the water across a clear aisle.
-        const t = -end * (half+2.6), cloth = lin(hs < .5 ? 0x2e7076 : 0xbd673e);
+        const t = -end * (half+2.6);
         bx(A.wood,t-1.42,t+1.42,y0-.04,y0+.05,ac-1.47,ac+1.47,lin(0x916042),{});
         for (const e of [-1,1]) {
           const a=ac+e*.73;
-          const block = (dt,w,d,h0,h1,color) => bx(A.wood,t+end*dt-w/2,t+end*dt+w/2,y0+h0,y0+h1,a-d/2,a+d/2,color,{});
-          for (const f of [-1,1]) block(f*.27,.065,.65,.05,.35,COL.steelDark);
-          block(0,.72,.68,.35,.43,COL.paintCream);
-          block(-.33,.11,.67,.43,.75,cloth);
-          block(-.41,.11,.67,.73,1.01,cloth);
-          block(-.36,.12,.5,.84,.96,COL.paintCream);
+          put("poolChair",{hex:hs<.5?0x2e7076:0xbd673e},t,a,y0+.05,end,0);
           seat(t,a,end,"deck",.05,.38);
         }
         bx(A.wood,t-.15,t+.15,y0+.05,y0+.45,ac-.15,ac+.15,COL.steelDark,{});
@@ -1346,30 +1341,25 @@
         const w0 = shed && shedT < 0 ? shedT+1.25 : -halfT+1.6;
         const w1 = Math.min(w0+4.8, hT0+3, tier==="mid" && diningA-wa<1.45 ? mid-2.25 : halfT-.5);
         if (w1 - w0 > 2.2) {
-          const P = W(w0, wa), Q = W(w1, wa);
-          for (const q of [P, Q]) { K.cylY(A.paint, q[0], y0 - 0.1, q[1], 0.03, 0.03, 1.95, 6, COL.galv, { ao: y0 }); K.addCol(q[0] - 0.05, q[0] + 0.05, q[1] - 0.05, q[1] + 0.05, y0, y0 + 1.85, "post"); }
-          for (const off of [-0.18, 0.18]) { const o2 = W(0, off), z0 = W(0, 0); K.rod(A.paint, P[0] + o2[0] - z0[0], y0 + 1.8, P[1] + o2[1] - z0[1], Q[0] + o2[0] - z0[0], y0 + 1.8, Q[1] + o2[1] - z0[1], 0.006, 4, [0.6, 0.6, 0.58], {}); }
-          const CL = [[0.5, 0.5, 0.48], [0.1, 0.2, 0.42], [0.45, 0.08, 0.08], [0.55, 0.5, 0.2]];
-          for (let i = 0; i < 4; i++) { const u = w0 + (w1 - w0) * (0.16 + i * 0.22); bx(A.paint, u - 0.26, u + 0.26, y0 + 1.15 + (i & 1) * 0.12, y0 + 1.8, wa - 0.185, wa - 0.175, CL[(i + ((hs * 4) | 0)) % 4], {}); }
+          const lw = Math.floor((w1 - w0) * 2.5) / 2.5;
+          put("washing", { w: lw, pipe: 1, n: (hs * 4) | 0 }, w0 + lw / 2, wa, y0, 0, 1);
+          for (const u of [w0, w0 + lw]) { const q = W(u, wa); K.addCol(q[0] - 0.05, q[0] + 0.05, q[1] - 0.05, q[1] + 0.05, y0, y0 + 2.06, "post"); }
         }
       }
       if (shed) {
         // a shed in the back corner on the drive's side
         const s0 = shedT, sa = yd0 + 0.9;
-        const SW = lin(0x6a5a44);
-        bx(A.wood, s0 - 0.95, s0 + 0.95, y0, y0 + 1.9, sa - 0.75, sa + 0.75, SW, { ao: y0, aoK: 0.3 });
-        bx(A.paint, s0 - 1.1, s0 + 1.1, y0 + 1.9, y0 + 2.0, sa - 0.9, sa + 0.9, COL.roofTin, {});
-        bx(A.wood, s0 - 0.35, s0 + 0.35, y0 + 0.05, y0 + 1.7, sa + 0.75, sa + 0.78, K.shade(SW, 0.8), {});
+        put("shed", { hex: [0x7a6448, 0x5f6b58, 0x6b5a50, 0x7d7a70][(h01(p.cx, p.cz, 0x7f3) * 4) | 0], n: (hs * 3) | 0 }, s0, sa, y0, 0, 1);
         solid(s0 - 0.95, s0 + 0.95, y0, y0 + 2.0, sa - 0.75, sa + 0.75, "shed");
       }
       if (tier === "poor" && depth >= 1.6) {
         // what got left out the back: a stack of tyres, a rusted drum, a pallet
         const jt = (dC > 0 ? -1 : 1) * (halfT - 2.2), ja = yd0 + 0.8;
         const q = W(jt, ja);
-        for (let i = 0; i < 3; i++) K.cylY(A.paint, q[0] + (i === 2 ? 0.5 : 0), y0 + (i === 2 ? 0 : i * 0.2), q[1] + (i === 2 ? 0.3 : 0), 0.3, 0.3, 0.2, 10, [0.03, 0.03, 0.035], {});
+        put("fewTyres", null, jt, ja, y0, 0, 1);
         const r = W(jt + 1.3, ja + 0.2);
-        K.cylY(A.paint, r[0], y0, r[1], 0.29, 0.29, 0.86, 10, [0.3, 0.13, 0.06], { ao: y0 });
-        bx(A.wood, jt - 1.7, jt - 0.7, y0, y0 + 0.14, ja - 0.4, ja + 0.4, K.shade(COL.timberGrey, 1.4), {});
+        put("drum", { hex: 0x6d4630, rust: 0.9, n: (hs * 3) | 0 }, jt + 1.3, ja + 0.2, y0, 0, 1);
+        put("pallet", { n: (hs * 3) | 0 }, jt - 1.2, ja, y0, 1, 0.1);
         K.addCol(q[0] - 0.35, q[0] + 0.35, q[1] - 0.35, q[1] + 0.35, y0, y0 + 0.4, "junk");
         K.addCol(r[0] - 0.3, r[0] + 0.3, r[1] - 0.3, r[1] + 0.3, y0, y0 + 0.86, "junk");
         // bare earth where the grass gave up
@@ -1382,12 +1372,18 @@
       let mt = dC - p.gs * (driveHalf + 0.55);
       if (Math.abs(mt) > halfT - 0.4) mt = dC + p.gs * (driveHalf + 0.55);
       const q = W(mt, halfA - 0.25);
-      K.mailbox(q[0], q[1], Math.atan2(nx, nz));
+      put("houseBox", { hex: [0x2b2f33, 0xb4b2aa, 0x3a4b5c, 0x5a2a26][(h01(q[0], q[1], 0xb31) * 4) | 0], no: String(100 + ((h01(p.cx, p.cz, 0xb32) * 40) | 0) * 2) }, mt, halfA - 0.25, y0, 0, 1);
       K.addCol(q[0] - 0.14, q[0] + 0.14, q[1] - 0.14, q[1] + 0.14, y0, y0 + 1.25, "mailbox");
       // the wheelie bin: against the house's side wall, on the drive's side
       const bt = dC > p.t ? hT1 + 0.5 : hT0 - 0.5;
-      if (Math.abs(bt) < halfT - 0.6 && !(G && Math.abs(bt - G.t) < G.w / 2 + 0.4)) { const r = W(bt, hA1 - 1.3); K.wheelieBin(r[0], r[1], Math.atan2(tx, tz) * (bt > p.t ? 1 : -1), 0x7e5); }
-      else { const r = W(dC + Math.sign(dC - p.t || 1) * (driveHalf + 0.5), gFront + 0.5); if (Math.abs(dC + Math.sign(dC - p.t || 1) * (driveHalf + 0.5)) < halfT - 0.5) K.wheelieBin(r[0], r[1], 0, 0x7e5); }
+      // its handle against the wall, its number to whoever wheels it out
+      const bin = function (t, a, dt, da) {
+        const q = W(t, a), k = h01(q[0], q[1], 0x7e5);
+        put("wheelieBin", { hex: k < 0.55 ? 0x2f4a38 : 0x4a4e52, lid: [0x2f4a38, 0x4a4e52, 0x2a5a92, 0xb08a24][(h01(q[0], q[1], 0x7e6) * 4) | 0], no: String(1 + ((k * 48) | 0)) }, t, a, y0, dt, da);
+        K.addCol(q[0] - 0.36, q[0] + 0.36, q[1] - 0.36, q[1] + 0.36, y0, y0 + 1.06, "bin");
+      };
+      if (Math.abs(bt) < halfT - 0.6 && !(G && Math.abs(bt - G.t) < G.w / 2 + 0.4)) bin(bt, hA1 - 1.3, bt > p.t ? 1 : -1, 0);
+      else { const at = dC + Math.sign(dC - p.t || 1) * (driveHalf + 0.5); if (Math.abs(at) < halfT - 0.5) bin(at, gFront + 0.5, 0, 1); }
     }
 
     // ---- WHERE A CAR STANDS ON THIS LOT (city/realestate.js keeps the owner's there) ----

@@ -26,45 +26,21 @@
   /* ---------------------------------------------------------------- WHAT IT LOOKS LIKE. One sort, one draw, however many lie about.
      The foot of it is 0; 56 wide, 40 deep, 37 high.                                                                              */
   const col=new THREE.Color(),W=.56,D=.40,TALL=.37;
-  function shape(draw){
-    const Q=[],N=[],K=[],put=(g,c)=>{g=g.index?g.toNonIndexed():g;const a=g.attributes.position.array,n=g.attributes.normal.array;col.setHex(c);for(let i=0;i<a.length;i++){Q.push(a[i]);N.push(n[i]);}for(let i=0;i<a.length/3;i++)K.push(col.r,col.g,col.b);g.dispose();};
-    const T={box(c,x,y,z,w,h,d,ry,rz,rx){const q=new THREE.BoxGeometry(w,h,d);if(rx)q.rotateX(rx);if(rz)q.rotateZ(rz);if(ry)q.rotateY(ry);q.translate(x,y,z);put(q,c);},
-      can(c,x,y,z,r,h,n,r2,lie,hollow){const q=new THREE.CylinderGeometry(r2==null?r:r2,r,h,n||10,1,!!hollow);if(lie)q.rotateZ(Math.PI/2);q.translate(x,y,z);put(q,c);},
-      ball(c,x,y,z,r){const q=new THREE.IcosahedronGeometry(r,0);q.translate(x,y,z);put(q,c);},
-      // an open crate of slats
-      slats(a,b,h){for(const s of [-1,1]){for(let i=0;i<3;i++)T.box(i%2?a:b,0,.06+i*(h-.06)/2.4,s*(D/2-.012),W,.085,.02);for(let i=0;i<3;i++)T.box(i%2?b:a,s*(W/2-.012),.06+i*(h-.06)/2.4,0,.02,.085,D-.04);for(const q of [-1,1])T.box(b,s*(W/2-.03),h/2,q*(D/2-.03),.045,h,.045);}T.box(b,0,.02,0,W-.03,.025,D-.03);}};
-    draw(T);const o=new THREE.BufferGeometry();o.setAttribute("position",new THREE.Float32BufferAttribute(Q,3));o.setAttribute("normal",new THREE.Float32BufferAttribute(N,3));o.setAttribute("color",new THREE.Float32BufferAttribute(K,3));o.computeBoundingSphere();return o;
-  }
-  const PLA=0xb08a58,PLB=0x94714a,LOOKS={
-    apples(T){T.slats(PLA,PLB,.29);for(let i=0;i<18;i++){const a=i%6,b=(i/6)|0;T.ball(H(a,b,3)<.24?0x8fa63c:H(a,b,5)<.5?0xb3352a:0x9c2620,-.215+a*.086+(b%2)*.02,.285+H(a,b,7)*.03,-.12+b*.12,.052);}},
-    fish(T){T.box(0x8fa9b4,0,.12,0,W,.24,D);T.box(0xe8f0f2,0,.242,0,W-.05,.02,D-.05);for(let i=0;i<7;i++){const x=-.21+i*.07,q=H(i,2,9)*.5-.25;T.box(i%2?0x9aa7ab:0x7e8f96,x,.262,0,.05,.03,.27,q);T.box(0x5d6e76,x+Math.sin(q)*.15,.262,Math.cos(q)*.15,.055,.012,.05,q);}},
-    planks(T){for(let y=0;y<5;y++)for(let i=0;i<3;i++)T.box((i+y)%3?0xc7a067:0xb18a52,0,.036+y*.071,-.125+i*.125,W+.02+H(i,y,4)*.02,.064,.118);for(const x of [-.17,.17])T.box(0x2c2e30,x,.182,0,.03,.372,.384);},
-    jars(T){T.slats(PLA,PLB,.2);for(let i=0;i<4;i++)for(let j=0;j<3;j++){const x=-.19+i*.127,z=-.115+j*.115;T.can(0xd08a1e,x,.16,z,.047,.2,7,null,0,1);T.can(0xc9c2ae,x,.272,z,.046,.03,7);}},
-    rounds(T){T.slats(PLA,PLB,.13);for(let i=0;i<2;i++)for(let j=0;j<3;j++)T.can((i+j)%2?0xe0b04a:0xd59c36,-.135+i*.27,.055+j*.108,0,.128,.1,16);},
-    // (white: it takes its colour from what is in it)
-    case(T){T.box(0xffffff,0,TALL/2,0,W,TALL,D);for(const y of [.03,TALL-.03])T.box(0xb8b8b8,0,y,0,W+.012,.045,D+.012);for(const s of [-1,1]){T.box(0xb8b8b8,s*(W/2-.02),TALL/2,0,.05,TALL,D+.012);T.box(0x3a3a3a,s*(W/2+.008),TALL*.62,0,.014,.05,.13);}T.box(0xe9e4d4,.08,TALL*.52,D/2+.007,.2,.13,.004);},
-    scrap(T){T.box(0x4c5356,0,.12,0,W,.24,D);T.box(0x33383a,0,.232,0,W+.02,.025,D+.02);for(let i=0;i<13;i++){const c=[0xb06a38,0xc67b45,0x8a4f2a,0x5f9078][i%4];T.can(c,(H(i,1,2)-.5)*.42,.26+H(i,3,4)*.05,(H(i,5,6)-.5)*.28,.016,.2+H(i,7,8)*.14,6,null,i%2);T.box(c,(H(i,9,2)-.5)*.4,.25,(H(i,8,6)-.5)*.27,.08,.05,.07,i);}},
-    drum(T){T.can(0x2f5a8c,0,TALL/2,0,.195,TALL-.01,16);for(const y of [.02,.13,.24,TALL-.015])T.can(0x244669,0,y,0,.203,.022,16);T.can(0x1b1e22,.09,TALL+.003,.05,.028,.02,8);T.box(0xd8a42c,0,.185,.196,.13,.1,.012);},
-    chest(T){T.box(0x4a5236,0,.17,0,W,.34,D);T.box(0x3b422a,0,.345,0,W+.02,.05,D+.02);for(const x of [-.18,.18])T.box(0x2a2d25,x,.18,0,.04,.37,D+.026);for(const s of [-1,1])T.box(0x9a8a62,s*(W/2+.012),.2,0,.02,.04,.15);T.box(0xcfc7a4,0,.2,D/2+.012,.17,.07,.006);},
-    bottles(T){T.slats(PLA,PLB,.25);T.box(0xb79a5c,0,.12,0,W-.06,.16,D-.06);for(let i=0;i<5;i++)for(let j=0;j<3;j++){const x=-.2+i*.1,z=-.11+j*.11;T.can(i%2===j%2?0x9b7a22:0x6d5a1c,x,.24,z,.034,.14,6,.026,0,1);T.can(0x7c6a2a,x,.335,z,.018,.07,5,.012);}},
-    keg(T){T.can(0x6d4a2c,0,.09,0,.15,.18,14,.185);T.can(0x6d4a2c,0,.275,0,.185,.18,14,.15);for(const [y,r] of [[.03,.158],[.12,.183],[.25,.183],[.34,.158]])T.can(0x26282a,0,y,0,r,.03,14);T.box(0xb3352a,0,.185,.185,.12,.11,.014);T.can(0x3a2a1c,0,.368,0,.13,.01,14);},
-    carton(T){T.box(0xa98358,0,.17,0,.5,.34,.36);T.box(0xc9b48a,0,.17,0,.504,.344,.06);T.box(0xe9e4d4,.13,.2,.182,.14,.1,.004);},
-    // any of them from twenty-five metres off: a box, in the colour of the most of it
-    far(T){T.box(0xffffff,0,.17,0,W-.02,.34,D-.02);},
-    // the end of a fuse, burning
-    spark(T){for(let i=0;i<7;i++)T.box(i%2?0xffd27a:0xff8a2a,(H(i,1,3)-.5)*.13,TALL+.05+H(i,2,3)*.16,(H(i,3,3)-.5)*.13,.022,.022,.05,H(i,4,3)*6,0,H(i,5,3)*3);T.box(0xfff2c8,0,TALL+.03,0,.03,.06,.03);},
-    // the strap over whatever stands in an open bed
-    strap(T){for(const x of [-.15,.15]){T.box(0xd8851f,x,TALL+.008,0,.045,.012,D+.03);for(const s of [-1,1])T.box(0xd8851f,x,TALL/2,s*(D/2+.012),.045,TALL+.02,.012);}T.box(0x33363a,.15,TALL*.55,D/2+.024,.06,.09,.02);}
+  // (what each is: world/propmodels_country.js "load ..."; from thirty metres off any of them is a box in the colour of the most of it; the end of a fuse, burning)
+  const shape=how=>{
+    if(how!=="far"&&how!=="spark")return C.propModel(C.PROP_MODELS["load "+how]?"load "+how:"load case");const b=C.propBake(),K={clean:true};
+    if(how==="far")b.box(W-.02,.34,D-.02,0xffffff,0,.17,0,0,0,0,K);else{for(let i=0;i<7;i++)b.box(.022,.022,.05,i%2?0xffd27a:0xff8a2a,(H(i,1,3)-.5)*.13,TALL+.05+H(i,2,3)*.16,(H(i,3,3)-.5)*.13,H(i,5,3)*3,H(i,4,3)*6,0,K);b.box(.03,.06,.03,0xfff2c8,0,TALL+.03,0,0,0,0,K);}
+    return b.geo({ao:false});
   };
   const IM={},q0=new THREE.Quaternion(),one=new THREE.Vector3(1,1,1),v0=new THREE.Vector3(),m0=new THREE.Matrix4(),m1=new THREE.Matrix4(),UP=new THREE.Vector3(0,1,0),thin=new THREE.Vector3(.35,1,1);let MAT=null;
   function im(how){
-    let q=IM[how];const A=C.city&&C.city.arena,root=A&&A.root||C.scene;if(!q){MAT=MAT||new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true});q=IM[how]={g:shape(LOOKS[how]||LOOKS.case),m:null,n:0,cap:0};}
+    let q=IM[how];const A=C.city&&C.city.arena,root=A&&A.root||C.scene;if(!q){MAT=MAT||C.propMaterial();q=IM[how]={g:shape(how),m:null,n:0,cap:0};}
     if(!q.m||q.m.parent!==root){if(q.m&&q.m.parent)q.m.parent.remove(q.m);const cap=Math.max(80,q.cap);q.m=new THREE.InstancedMesh(q.g,MAT,cap);q.cap=cap;q.m.name="crates: "+how;q.m.count=0;q.m.visible=false;q.m.frustumCulled=false;q.m.userData.dynamic=true;q.m.userData.transient=true;q.m.castShadow=false;q.m.receiveShadow=!phone;q.m.setColorAt(0,col.setHex(0xffffff));root.add(q.m);}
     return q;
   }
   const put=(how,m,tone)=>{const q=im(how);if(q.n>=q.cap)return;q.m.setMatrixAt(q.n,m);q.m.setColorAt(q.n++,tone);};
-  const toneOf=(gd,k)=>{const t=gd.tone||(gd.id&&G[gd.id].tone)||0xffffff,h=.93+.09*H(k,3,0xe1);return col.setHex(t).multiplyScalar(gd.burnt?.25:h);};
-  const FAR={apples:0xa66a40,fish:0xa9bcc4,planks:0xb8925b,jars:0xb8843c,rounds:0xc49a50,scrap:0x6f5646,drum:0x2b527d,chest:0x454c32,bottles:0x9d8048,keg:0x5a4030,carton:0xa98358,case:0},FARD=phone?25:45,farTone=(gd,how)=>{const c=gd.id&&G[gd.id].tone||FAR[how]||0xb0a890;return col.setHex(c).multiplyScalar(gd.burnt?.25:1);};
+  const toneOf=(gd,k)=>{const t=gd.tone||(gd.id&&howOf(gd)==="case"&&G[gd.id].tone)||0xffffff,h=.93+.09*H(k,3,0xe1);return col.setHex(t).multiplyScalar(gd.burnt?.25:h);};
+  const FAR={apples:0xa66a40,fish:0xa9bcc4,planks:0xb8925b,jars:0xb8843c,rounds:0xc49a50,scrap:0x6f5646,drum:0x2b527d,chest:0x454c32,bottles:0x9d8048,keg:0x5a4030,carton:0xa98358,case:0},FARD=phone?16:30,farTone=(gd,how)=>{const c=gd.id&&G[gd.id].tone||FAR[how]||0xb0a890;return col.setHex(c).multiplyScalar(gd.burnt?.25:1);};
   const howOf=gd=>gd.how||(gd.id&&G[gd.id].how)||"carton",shown=o=>{for(let q=o;q;q=q.parent)if(q.visible===false)return false;return true;};
   // where crate k stands on a stand's two pallets: two by two on each, then the next four
   const pile=(S,k,o)=>{const l=(k/8)|0,i=k%8,x=(i<4?-.7:.7)+((i%2)-.5)*.6,z=(((i%4)/2|0)-.5)*.44,j=(H(k,S.i,0xe2)-.5)*.09,c=Math.cos(S.ry),s=Math.sin(S.ry);o.x=S.x+x*c+z*s;o.z=S.z-x*s+z*c;o.y=S.y+.13+l*L.H;o.rot=S.ry+j;return o;};
