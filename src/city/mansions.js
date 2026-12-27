@@ -645,6 +645,8 @@
   };
   /* o: { axis, x0, x1, z0, z1 (the walls), y, pitch, ov (eaves; [this side, that side]: none where it stands against a wall), rake (the same), th, key, col, edge, under, wall: [key, col], ends: [bool, bool], cap, off }
      or `sect`: [[across, y] ...] eave to eave, for a roof of another section */
+  // still water: a pool, a pond, a basin
+  P.water = function (x, y, z, w, d, deep, round) { this.pools.push([x, y, z, w, d, deep, !!round]); };
   P.gable = function (o) {
     const G = this.g, X = o.axis === "x", c0 = X ? o.z0 : o.x0, c1 = X ? o.z1 : o.x1, a0 = X ? o.x0 : o.z0, a1 = X ? o.x1 : o.z1, cm = (c0 + c1) / 2 + (o.off || 0), p = o.pitch || 0.6, [ov, ow] = Array.isArray(o.ov) ? o.ov : [o.ov != null ? o.ov : 0.5, o.ov != null ? o.ov : 0.5], rk = o.rake != null ? o.rake : 0.35, th = o.th || 0.2;
     const at = (a, c, y) => (X ? [a, y, c] : [c, y, a]), edge = o.edge != null ? o.edge : 0xe8e2d4, under = o.under != null ? o.under : shade(edge, 0.8), key = o.key || "slate", col = o.col;
@@ -796,7 +798,7 @@
     const L = S.map((p, i) => { const a = S[Math.max(0, i - 1)], b = S[Math.min(S.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [[p[0] - dz / l * half, Y, p[1] + dx / l * half], [p[0] + dz / l * half, Y, p[1] - dx / l * half]]; });
     for (let i = 0; i + 1 < L.length; i++) G.face(key, col, L[i][0], L[i][1], L[i + 1][1], L[i + 1][0], 0, 1, 0);
   };
-  /* what stands round the land: o.kind "wall" (key, col, cap, piers), "rail" (a dwarf wall and iron), "hedge", "ranch", "slat" */
+  /* what stands round the land: o.kind "wall" (key, col, cap, piers), "rail" (a dwarf wall and iron), "hedge", "ranch", "picket", "slat" */
   P.fence = function (x0, z0, x1, z1, o) {
     const X = Math.abs(x1 - x0) > Math.abs(z1 - z0), L = X ? Math.abs(x1 - x0) : Math.abs(z1 - z0), G = this.g, h = o.h || 2.1, t = o.t || 0.36, a = X ? Math.min(x0, x1) : Math.min(z0, z1), at = X ? z0 : x0;
     if (L < 0.3) return;
@@ -816,6 +818,11 @@
         for (const yy of [y + 0.16, h - 0.2]) b("paint", c, a, a + L, yy - 0.02, yy + 0.02, 0.04, { skip: "" });
         for (let i = 0; i < m; i++) { const u = a + (i + 0.5) * L / m; b("paint", c, u - 0.011, u + 0.011, y + 0.08, h, 0.022, { skip: "tb" }); }
       }
+    } else if (o.kind === "picket") {
+      const m = Math.max(1, Math.round(L / (PHONE ? 0.32 : 0.16)));
+      if (this.far) b("paint", o.col, a, a + L, 0, h, 0.45); else for (let i = 0; i < m; i++) { const u = a + (i + 0.5) * L / m; b("paint", o.col, u - 0.045, u + 0.045, 0.08, h - 0.06 * (i % 2), 0.025, { skip: "b" }); }
+      for (const y of [0.35, h - 0.3]) b("paint", shade(o.col, 0.94), a, a + L, y - 0.04, y + 0.04, 0.08, { skip: "" });
+      const q = Math.max(1, Math.round(L / 2.6)); for (let i = 0; i <= q; i++) { const u = a + i * L / q; b("paint", o.col, u - 0.07, u + 0.07, 0, h + 0.08, 0.14); }
     } else if (o.kind === "slat") {
       if (this.far) b("boards", o.col, a, a + L, 0, h, 0.45);
       const m = Math.round(h / 0.2); for (let i = 0; i < m; i++) b("boards", o.col, a, a + L, 0.12 + i * 0.2, 0.28 + i * 0.2, 0.05, { skip: "" });
@@ -937,7 +944,7 @@
   P.spa = function (x, z, r, col) { this.g.lathe("paint", col, x, z, [[r + 0.35, 0], [r + 0.35, 0.5], [r, 0.5], [r, 0.2]], 20, { keep: true }); this.solid(x - r * 0.75, x + r * 0.75, z - r * 0.75, z + r * 0.75, 0, 0.46); this.pools.push([x, 0.43, z, r * 2, r * 2, 0.9, true]); };
   P.tennis = function (x, z, o) {
     o = o || {}; const G = this.g, X = o.axis === "x", W = 17, L = 34, a = X ? L / 2 : W / 2, b = X ? W / 2 : L / 2, y = 0.06;
-    this.ground("court", o.out || 0x3c6b4e, x - a, x + a, z - b, z + b, y - 0.03); const ca = X ? 11.9 : 5.5, cb = X ? 5.5 : 11.9; this.ground("court", o.col || 0x3a5f86, x - ca, x + ca, z - cb, z + cb, y - 0.012);
+    this.ground("court", o.out || 0x3c6b4e, x - a, x + a, z - b, z + b, y - 0.013); const ca = X ? 11.9 : 5.5, cb = X ? 5.5 : 11.9; this.ground("court", o.col || 0x3a5f86, x - ca, x + ca, z - cb, z + cb, y - 0.004);
     if (this.far) return;
     const ln = (u0, u1, v0, v1) => (X ? G.box("paint", 0xf1f0ea, x + v0, x + v1, y - 0.03, y + 0.008, z + u0, z + u1) : G.box("paint", 0xf1f0ea, x + u0, x + u1, y - 0.03, y + 0.008, z + v0, z + v1)), w = 0.05;
     for (const s of [-1, 1]) { ln(s * 5.485 - w, s * 5.485 + w, -11.835, 11.835); ln(s * 4.115 - w, s * 4.115 + w, -11.835, 11.835); ln(-5.535, 5.535, s * 11.885 - w, s * 11.885 + w); ln(-4.065, 4.065, s * 6.4 - w, s * 6.4 + w); } ln(-w, w, -6.35, 6.35);
