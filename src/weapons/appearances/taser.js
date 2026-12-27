@@ -54,7 +54,7 @@
     K.prof(g, "x26.panel", PS([[44, -38], [37.5, -62], [20, -60], [4, -52], [8, -33]]), 34.2 * S, rubber, { bevel: 0 });
     K.prof(g, "x26.dpm", PS([[36, -69.5], [-3, -54], [-7.5, -65], [-4, -68.5], [29, -82], [33, -81]]), 34 * S, rubber, { bevel: 1.5 * S });
     // TRIGGER, its face forward
-    K.prof(g, "x26.trig", PS([[88, -37], [94, -37], [93, -46], [90, -53], [86, -57], [87, -51], [88.5, -45]]), 7 * S, black, { bevel: 0.6 * S });
+    K.prof(g, "x26.trig", PS([[74, -37], [80, -37], [79, -46], [76, -53], [72, -57], [73, -51], [74.5, -45]]), 7 * S, black, { bevel: 0.6 * S });
     // ambidextrous SAFETY switch, top rear, proud of both flanks
     K.prof(g, "x26.safety", PS([[20, -6], [34, -6], [35, -11], [21, -12]]), 35.4 * S, black, { bevel: 0.4 * S });
     // SIGHTS (the X26 has fixed ones moulded on top: a square-notch rear
@@ -81,7 +81,7 @@
       0.8 * S, grey, { axis: "z", bevel: 0, y: Y0, z: Z(186.2) }), "part_mag");
 
     // the firing hand closed on the swept grip
-    const R = 0.384, gTop = P(28, -34), trig = P(93.4, -44);
+    const R = 0.384, gTop = P(28, -34), trig = P(79.4, -44);
     K.hand(g, { at: [gTop[1], -gTop[0]], rake: R, gripW: 33 * S, gripD: 40 * S, trigger: [trig[1], -trig[0]] });
 
     const muzzle = [0, Yb(-18), Z(186.6)];

@@ -54,8 +54,8 @@
     // hinged floorplate running into the trigger guard
     K.prof(g, "m24.guard", [[0.250, -0.036], [0.250, -0.054], [0.140, -0.056], [0.128, -0.102], [0.034, -0.102], [0.016, -0.060], [0.016, -0.036]],
       0.042, steel, { bevel: 0.003, holes: [[[0.120, -0.058], [0.112, -0.092], [0.044, -0.092], [0.030, -0.058]]] });
-    K.prof(g, "m24.trig", [[0.066, -0.034], [0.074, -0.034], [0.075, -0.058], [0.076, -0.068], [0.079, -0.080],
-      [0.085, -0.088], [0.081, -0.091], [0.071, -0.081], [0.067, -0.068], [0.065, -0.056]], 0.010, mat.black, { bevel: 0.001 });
+    K.prof(g, "m24.trig", [[0.050, -0.034], [0.058, -0.034], [0.059, -0.058], [0.060, -0.068], [0.063, -0.080],
+      [0.069, -0.088], [0.065, -0.091], [0.055, -0.081], [0.051, -0.068], [0.049, -0.056]], 0.010, mat.black, { bevel: 0.001 });
 
     // THE SCOPE: a Leupold Ultra M3A 10x42 (30 mm tube, 318 mm long) on two
     // rings and a one-piece base across the action. weapons/optics.js draws
@@ -88,7 +88,7 @@
 
     // the firing hand on the grip, the web up in the cut behind it
     const R = 14 * Math.PI / 180;
-    K.hand(g, { at: [-0.040, 0.017], rake: R, gripW: 0.074, gripD: 0.080, trigger: [-0.074, -0.074] });
+    K.hand(g, { at: [-0.040, 0.017], rake: R, gripW: 0.074, gripD: 0.080, trigger: [-0.074, -0.058] });
 
     g.userData.muzzle = new THREE.Vector3(0, BORE, -1.323);
     // WHERE THE HANDS GO — see systems/gunhands.js.
@@ -105,7 +105,7 @@
     K.anchors(g, {
       k: 1.66,
       grip: { pos: [0, -0.105, 0.030], rake: R },
-      trigger: [0, -0.074, -0.0775],
+      trigger: [0, -0.074, -0.0615],
       support: { pos: [0, 0.000, -0.520], kind: "guard", len: 0.40 },
       mag: { pos: [0, -0.015, -0.170], well: [0, 0.030, -0.170] },
       stock: [0, -0.033, 0.490],

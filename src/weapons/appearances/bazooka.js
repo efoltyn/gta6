@@ -198,7 +198,7 @@
       holes: [[[0.060, -0.036], [0.152, -0.036], [0.136, -0.098], [0.118, -0.122], [0.040, -0.122], [0.040, -0.090]]] });
     // the trigger: a curved blade hung from the housing
     K.prof(g, "rpg.trigger", [
-      [0.084, -0.034], [0.098, -0.034], [0.101, -0.060], [0.095, -0.090], [0.083, -0.100], [0.088, -0.086], [0.090, -0.060],
+      [0.074, -0.034], [0.088, -0.034], [0.091, -0.060], [0.085, -0.090], [0.073, -0.100], [0.078, -0.086], [0.080, -0.060],
     ], 0.010, M.edge, { bevel: 0.002 });
 
     // ---- the second (rear) grip under the rear heat shield ---------------
@@ -268,7 +268,7 @@
 
     // ---- the firing hand on the pistol grip -------------------------------
     // top centre of the grip: front strap at z=-0.050, back at +0.050
-    K.hand(g, { at: [tubeBot - 0.032, 0.000], rake: R, gripW: 0.066, gripD: 0.100, trigger: [tubeBot - 0.068, -0.092] });
+    K.hand(g, { at: [tubeBot - 0.032, 0.000], rake: R, gripW: 0.066, gripD: 0.100, trigger: [tubeBot - 0.068, -0.082] });
 
     // The projectile leaves from the fuze tip — the round that flies IS the
     // round that was seated.
@@ -316,7 +316,7 @@
     K.anchors(g, {
       k: S,
       grip: { pos: gAt(0.090), rake: R },
-      trigger: [0, tubeBot - 0.068, -0.097],
+      trigger: [0, tubeBot - 0.068, -0.087],
       support: { pos: [0, BY - WOOD_R, woodMidZ], kind: "tube", len: WOOD_F[1] - WOOD_F[0] },
       mag: { pos: [0, BY, MUZZLE_Z - 0.160 * S], well: [0, BY, MUZZLE_Z],
         quat: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)) },

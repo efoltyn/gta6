@@ -83,7 +83,7 @@
     K.prof(g, "mgl.recv", PS([[255, 4], [268, 26], [333, 26], [333, -80], [335, -86], [333, -118], [326, -124],
       [282, -124], [276, -116], [272, -80], [262, -62], [255, -38]]), 50 * S, park,
     { bevel: 2 * S, holes: [PS([[328, -88], [328, -113], [322, -118], [292, -118], [286, -108], [288, -88]])] });
-    K.prof(g, "mgl.trig", PS([[310, -80], [316, -80], [315, -92], [312, -103], [307, -108], [308, -101], [310.5, -92]]),
+    K.prof(g, "mgl.trig", PS([[302, -80], [308, -80], [307, -92], [304, -103], [299, -108], [300, -101], [302.5, -92]]),
       7 * S, K.fin("blued"), { bevel: 0.8 * S });
     const R = 20 * Math.PI / 180, gd = 48 * S, gl = 105 * S, gf = P(290, -80);
     const gp = K.grip(gf[0], gf[1], gd, gl, R, { grooves: 3, swellB: 3 * S });
@@ -148,7 +148,7 @@
     // the hand on the fire grip (top centre a few mm down the grip)
     const ax = [-Math.sin(R), -Math.cos(R)], nr = [Math.cos(R), -Math.sin(R)];
     const at = (t, u) => [gf[0] + ax[0] * gl * t - nr[0] * gd * u, gf[1] + ax[1] * gl * t - nr[1] * gd * u];
-    const top = at(0.04, 0.5), trig = P(315, -90);
+    const top = at(0.04, 0.5), trig = P(307, -90);
     K.hand(g, { at: [top[1], -top[0]], rake: R, gripW: 32 * S, gripD: gd, trigger: [trig[1], -trig[0]] });
 
     const muzzle = [0, Y0, Z(778)];
