@@ -335,7 +335,7 @@
     const s = b.snd;
     s.x = h.x + Math.sin(a) * e; s.z = h.z + Math.cos(a) * e; s.t = h.t; s.d = h.d; s.kind = h.kind;
     // whatever he decides to do about it, his head goes round, and close to he brings the gun up
-    if (!b.foeSeen && h.d < 45 && clock > (b.earNext || 0)) { b.earLook = clock + 0.7 + rand() * 0.6; b.earNext = clock + 2.5 + rand() * 3; if (h.d < 18) b.alertT = 1.6; }
+    if (!b.foeSeen && h.d < 45 && clock > (b.earNext || 0)) { b.earLook = clock + 0.7 + rand() * 0.6; b.earNext = clock + 2.5 + rand() * 3; if (h.d < 18) b.alertT = 1.6; else if (!small && h.d < 40 && rand() < 0.4 + 0.5 * b.sty.look) b.alertT = 1.2; }
     if (h.source && h.source === b.foe && !b.foeSeen && b.lostT < 9) { b.lk.x = s.x; b.lk.z = s.z; b.lk.vx = b.lk.vz = 0; b.lk.t = h.t; }
   }
   function noise(src, x, z, r, kind) { BR.perception.noise(x, z, r, kind, src); if (kind === "gunshot") heatAt(x, z); }
@@ -781,7 +781,7 @@
       return;
     }
     // ---- nothing: go and find it
-    if (b.earLook > clock && S.pace < 0.9 && b.alertT > 0) { b.gun = "up"; b.lx = s.x; b.lz = s.z; b.pace = b.pace === "sprint" ? "run" : b.pace; return; }
+    if (b.earLook > clock && (S.pace < 0.9 || s.d < 24) && b.alertT > 0) { b.gun = "up"; b.lx = s.x; b.lz = s.z; b.pace = b.pace === "sprint" ? "run" : b.pace; return; }
     b.gun = "low";
     b.roamT = (b.roamT || 0) - 0.1;
     if (b.gx != null && b.plan === "roam" && b.roamT > 0 && !at(b, b.gx, b.gz, 1.5)) { b.pace = roamPace(b); return; }
@@ -864,6 +864,7 @@
     }
     A.lwy = wy; A.lwp = wp;
     if (!on) { const k = Math.exp(-dt / 0.07); A.vy *= k; A.vp *= k; } else { const tr = 0.72 + 0.23 * sh - 0.12 * (S.hand - 1); A.yaw = wrap(A.yaw + A.vy * tr * dt); A.pitch += A.vp * tr * dt; }
+    const got = 1 - 0.34 * smooth((b.track - 0.4) / 2.2);          // the longer he has been on the same man the better he has him
     // AND JUMPS the rest: quick, a bit short or a bit long, then again
     if (A.st < A.sd) {
       const u0 = A.st / A.sd; A.st = Math.min(A.sd, A.st + dt); const k = mj(A.st / A.sd) - mj(u0);
@@ -871,7 +872,7 @@
     } else if ((A.wait -= dt) <= 0) {
       const e = wrap(wy - A.yaw), ep = wp - A.pitch, mag = Math.hypot(e, ep);
       if (mag > Math.max(0.0025, half * 0.3)) {
-        const er = S.hand * (1.5 - 0.85 * sh) * (b.track < 0.4 ? 1.25 : 1) * (1 + 0.5 * b.rattle * (1 - S.nerve));
+        const er = S.hand * (1.5 - 0.85 * sh) * got * (b.track < 0.4 ? 1.25 : 1) * (1 + 0.5 * b.rattle * (1 - S.nerve));
         const gain = 0.96 + gauss() * 0.13 * er;
         A.ay = e * gain + ep * gauss() * 0.08 * er + gauss() * 0.0035 * er; A.ap = ep * (0.96 + gauss() * 0.1 * er) + e * gauss() * 0.05 * er + gauss() * 0.003 * er;
         A.st = 0; A.sd = clamp(0.1 + 0.05 * Math.log2(1 + mag / 0.025), 0.1, 0.46) * (b.w && b.w.hold ? 1 + 0.25 * (b.w.hold.heavy || 0) : 1);
@@ -879,7 +880,7 @@
       } else A.wait = 0.05;
     }
     // the shake: a heartbeat's worth standing, more on the move, more hit, less on one knee
-    const sg = 0.0058 * S.hand * (1.35 - 0.6 * sh) * (1 + 0.55 * b.speed / 2.7 + (b.hurtT < 1.5 ? 0.8 * (1 - S.nerve) : 0) + b.rattle * (1 - S.nerve)) * (b.stance === "crouch" && b.speed < 0.4 ? 0.65 : 1) * (b.hop ? 2.4 : 1);
+    const sg = 0.0058 * S.hand * got * (1.35 - 0.6 * sh) * (1 + 0.55 * b.speed / 2.7 + (b.hurtT < 1.5 ? 0.8 * (1 - S.nerve) : 0) + b.rattle * (1 - S.nerve)) * (b.stance === "crouch" && b.speed < 0.4 ? 0.65 : 1) * (b.hop ? 2.4 : 1);
     const q = sg * Math.sqrt(2 * dt / 0.24), dk = 1 - dt / 0.24;
     A.ty = A.ty * dk + q * gauss(); A.tp = A.tp * dk + q * gauss() * 0.8;
     // the gun comes back down after each kick, and the jolt of a hit dies away
@@ -1035,7 +1036,7 @@
     for (let i = 0; i < hitN; i++) {
       const h = HITS[i], e = h.e, by = h.by, w = h.w;
       if (e.dead) continue;
-      let dmg = h.dmg * (e.isPlayer ? 0.5 : 0.46); if (!e.isPlayer) dmg = Math.min(dmg, h.zone === "head" ? 95 : 70);
+      let dmg = h.dmg * (e.isPlayer ? 0.56 : 0.46); if (!e.isPlayer) dmg = Math.min(dmg, h.zone === "head" ? 95 : 70);
       _imp.by = by; _imp.cause = (by.weapon || "gunfire").toLowerCase(); _imp.head = h.zone === "head"; _imp.zone = h.zone; _imp.point = h.p; _imp.dir = h.dir; _imp.cal = CAL[w.id] || 1; _imp.wkey = w.id; _imp.dist = h.dist;
       const near = CBZ.camera && Math.abs(h.p.x - CBZ.camera.position.x) + Math.abs(h.p.z - CBZ.camera.position.z) < 60;
       if (near && !e.isPlayer) {
