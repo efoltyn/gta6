@@ -309,9 +309,17 @@
     }
     kicks.push({ a, p, r: radiusOf(a), vx, vz });
   }
+  // During a door sequence the two roots intentionally pass closer than
+  // standing capsules allow. Separating them here fights the grip pose,
+  // then the next frame reads the correction as a fresh collision.
+  function inDoorMove(a) {
+    const q = (isPlayer(a) ? CBZ.player : a)?._pz?.seq;
+    return q && (q.kind === "board" || q.kind === "alight");
+  }
   function stepKicks(dt) {
     for (let i = kicks.length - 1; i >= 0; i--) {
       const k = kicks[i];
+      if (inDoorMove(k.a)) { kicks.splice(i, 1); continue; }
       // THE ONE MOVER (systems/bodymove.js): swept and slid along the wall;
       // what the wall takes comes off the push
       if (CBZ.bodyMove) {
@@ -2288,6 +2296,7 @@
     for (let p = 0; p < pairN; p++) {
       let A = pairA[p], B = pairB[p];
       pairA[p] = pairB[p] = null;
+      if (inDoorMove(A) || inDoorMove(B)) continue;
       /* WHO IS ON THE FLOOR IS ASKED HERE. It was read off `_bcDown`, which
          the contact pass writes only on the bodies in the list it is handed,
          and the prison hands it the STANDING cast: a knocked-out man never
@@ -2836,7 +2845,7 @@
     const roster = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds || [];
     for (let i = 0; i < roster.length; i++) {
       const p = roster[i];
-      if (!p || p._spawnHidden || p._parked) continue;
+      if (!p || p._spawnHidden || p._parked || inDoorMove(p)) continue;
       // Between regular sweeps only resolve the few rows within reach.
       if (between || p._mob) {
         const close = p.pos && plPos && Math.abs(p.pos.x - plPos.x) < 2.5 && Math.abs(p.pos.z - plPos.z) < 2.5;
@@ -2850,7 +2859,7 @@
     const cops = CBZ.cityCops || [];
     for (let i = 0; i < cops.length; i++) {
       const c = cops[i];
-      if (!c || c.dead || c._traversal || (CBZ.body && CBZ.body.busy(c))) continue;
+      if (!c || c.dead || c._traversal || inDoorMove(c) || (CBZ.body && CBZ.body.busy(c))) continue;
       if (between && plPos && c.pos && (Math.abs(c.pos.x-plPos.x)>2.5 || Math.abs(c.pos.z-plPos.z)>2.5)) continue;
       if (noSim && plPos && c.pos) { const dx = c.pos.x - plPos.x, dz = c.pos.z - plPos.z; if (dx * dx + dz * dz > 100) continue; }
       cityList.push(c);
@@ -2863,7 +2872,7 @@
         if (a && !a.dead && a.pos && cityList.indexOf(a) < 0) cityList.push(a);
       }
     }
-    if (!CBZ.player.dead && !CBZ.player._traversal) {
+    if (!CBZ.player.dead && !CBZ.player._traversal && !inDoorMove(cityPlayer)) {
       cityPlayer.pos = CBZ.player.pos; cityPlayer.r = CBZ.player.radius || 0.55; cityList.push(cityPlayer);
     }
     if (CBZ.net && CBZ.net.active && CBZ.netRemoteList) {

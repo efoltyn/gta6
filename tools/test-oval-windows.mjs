@@ -110,10 +110,107 @@ for(const w of panes) {
   assert(count > 0, "Blocked pane at "+[w.x,w.y,w.z]);
   clear+=count;
 }
-const pane = panes[0];
-CBZ.cityShatterRay(pane.x-0.55,pane.y,pane.z,1,0,0,1,true);
-assert(pane.shattered && !CBZ.colliders.includes(pane.col));
-console.log(frontier?"Frontier":"Gang City","clear sightlines",clear,"of",panes.length*5);
+// Use the actual movement and traversal code. A ray looking through a
+// frame alone cannot detect dropping into an unsupported wall cavity.
+const player = { pos: new V(), radius: 0.48, speed: 6, grounded: true, vy: 0 };
+const rig = { metric: { height: 1.82 }, group: new THREE.Group(), model: new THREE.Group() };
+Object.assign(CBZ, {
+  TUNE: { walkSpeed: 6.4, crouchSpeed: 2.4, jumpVel: 8.2, gravity: 22 },
+  player, playerChar: rig, keys: {}, cam: { yaw: Math.PI }, cityCars: [],
+  floorAt: () => 0, islandModeOn: () => false, animChar() {},
+  lerpAngle: (a,b,t) => a + (b-a)*t, damp: (a,b,r,dt) => a + (b-a)*(1-Math.exp(-r*dt)),
+});
+load("src/systems/physics.js");
+CBZ.markCollidersDirty();
+const base = b.ox + b.w / 2, fy = room.floorY, cz = b.oz;
+const tr = CBZ.characterTraversal;
+
+// Flood the walkable floor around the desk with a 96 cm wide body.
+// Every takeoff and every return must be connected to the main room.
+const local = CBZ.colliders.filter(c => c.minX < base && c.maxX > base-8 && c.minZ < cz+6 && c.maxZ > cz-6 &&
+  c.y0 < fy+1.7 && c.y1 > fy+0.42);
+const reachable = new Set(), visited = new Set(), stack = [[Math.round((center.x-base)*10), Math.round((center.z-cz)*10)]];
+const grid = (x,z) => Math.round((x-base)*10)*1000 + Math.round((z-cz)*10);
+while (stack.length) {
+  const [i,j] = stack.pop(), key = i*1000+j;
+  if (visited.has(key) || i>0 || i<-70 || j>50 || j<-56) continue;
+  visited.add(key);
+  const x = base + i/10, z = cz + j/10;
+  if (local.some(c => Math.hypot(Math.max(c.minX-x,x-c.maxX,0),Math.max(c.minZ-z,z-c.maxZ,0)) < player.radius)) continue;
+  reachable.add(key);
+  stack.push([i-1,j],[i+1,j],[i,j-1],[i,j+1]);
+}
+const crossing = { speed: 6, sprinting: true, cars: false };
+let passes = 0;
+for (const pane of panes.filter(w => w.hh > 0.5)) {
+  const paths = [];
+  for (const d of [-1,1]) for (const slope of [0,-0.25,0.25]) {
+    const x = d > 0 ? base-1.23 : base+0.70;
+    const z = pane.z + slope*(x-pane.x);
+    if (d > 0 && !reachable.has(grid(x,z))) continue;
+    if (CBZ.solidNear(x,fy+1,z,player.radius,0.6)) continue;
+    player.pos.set(x,fy,z);
+    assert(!tr.probe(player,rig,d,slope*d,crossing), "intact glass cannot be crossed");
+    paths.push({d, slope, x, z});
+  }
+  CBZ.cityShatterRay(pane.x-0.55,pane.y,pane.z,1,0,0,1,true);
+  assert(pane.shattered && !CBZ.colliders.includes(pane.col));
+  for (const direction of [-1,1]) {
+    const route = paths.find(({d,slope,x,z}) => {
+      if (d !== direction) return false;
+      player.pos.set(x,fy,z);
+      const p = tr.probe(player,rig,d,slope*d,crossing);
+      return p && p.kind === "through" && (d > 0 || reachable.has(grid(p.endX,p.endZ)));
+    });
+    assert(route, "no connected crossing at " + [pane.z-cz,direction]);
+    const { d, slope, x, z } = route;
+    player.pos.set(x,fy,z); player.grounded = true; player.vy = 0;
+    assert(tr.start(player,rig,d,slope*d,crossing));
+    for (let t=0; player._traversal && t<100; t++) tr.step(player,rig,1/60,false);
+    assert(!player._traversal && (player.pos.x-pane.x)*d>player.radius, "the body clears the actual window");
+    if (d > 0) assert(!player.grounded, "a second-floor exit is a fall");
+    passes++;
+  }
+  CBZ.cityGlassReset();
+}
+assert.equal(passes,12);
+
+// The mansion cladding and Capitol stair galleries must leave every
+// opening in the front ground-floor wall clear after the glass breaks.
+let exits = 0;
+player.radius = 0.38;
+for (const [site,width,count] of [["execmansion",56,22],["capitol",92,38]]) {
+  const h = CBZ.govShells().find(s => s.site === site && s.b?.w === width).b;
+  const front = h.windows.filter(w => w.win && Math.abs(w.z-h.oz-h.localDoor.z)<0.3 && w.y<h.FH && w.hh>0.4);
+  assert.equal(front.length,count);
+  for (const w of front) {
+    CBZ.cityBreakPane(w,{mass:true});
+    player.pos.set(w.x,w.win.fy0||0,w.z-1.22);
+    player.grounded = true; player.vy = 0;
+    const p = tr.probe(player,rig,0,1,{speed:7,running:true,allowTop:true,cars:false});
+    assert(p && p.endZ-w.z > player.radius, site + " blocked at " + (w.x-h.ox));
+    exits++;
+  }
+  if (site === "capitol") for (const d of [-1,1]) {
+    const z = h.oz+h.d/2+1.45;
+    assert(!CBZ.sweepCircle({x:h.ox+d*25,z},{x:h.ox+d*10,z},player.radius,0.6,1.8,{}), "gallery joins arcade");
+  }
+  CBZ.cityGlassReset();
+}
+
+// The pedestrian checkpoint's posts and panels remain solid while
+// its three windows break independently.
+const gate = CBZ.govComplexes.find(c => c.id === "execmansion").gate;
+const kiosk = CBZ.cityGlassRecs.filter(w => w.y === 1.55 && Math.hypot(w.x-gate.x-11,w.z-gate.z+5.6) < 1);
+assert.equal(kiosk.length,3);
+for (const w of kiosk) {
+  const dx = w.hw < w.hd ? 0.3 : 0, dz = dx ? 0 : 0.3;
+  const sweep = (y,r) => CBZ.sweepCircle({x:w.x-dx,z:w.z-dz},{x:w.x+dx,z:w.z+dz},r,y,y+0.4,{});
+  assert(sweep(1.50,0.16));
+  CBZ.cityBreakPane(w,{mass:true});
+  assert(!sweep(1.50,0.16) && sweep(0.45,0.16), "only the opening clears");
+}
+console.log(frontier?"Frontier":"Gang City","clear sightlines",clear,"of",panes.length*5,"crossings",passes,"ground exits",exits,"kiosk windows",kiosk.length);
 }
 check(false);
 check(true);

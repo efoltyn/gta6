@@ -663,6 +663,12 @@
     // put it back so the stride is ours alone (no double-speed feet)
     if (R.ph != null && ch.phase !== R.ph) ch.phase = R.ph;
     try { CBZ.animChar(ch, R.spd || 0, dt); } catch (e) {}
+    // Root stays on the pavement. Pitch about the planted hips, leaving
+    // the wrist solver free to track the moving shoulder at the door.
+    if (R.reachLean && ch.body) {
+      ch.body.rotation.x = R.reachLean;
+      CBZ.lockCharacterHips?.(ch);
+    }
     R.ph = ch.phase;
   }
 
@@ -705,7 +711,10 @@
       if (g && g.scale && R.scale != null) g.scale.setScalar(1);
       R.scale = null; R.V = null;
       if (ch) { rigStand(ch); ch.crouch = false; }
-      handBack(R);
+      // The driver may already have chosen a route away from the thief.
+      // Reset the motor at the kerb without erasing that destination.
+      if (a !== CBZ.player) { a._feetT = 0; a._feetY = null; }
+      handBack(R, a.state === "flee");
       untrack(R);
       R.spot = null;
       if (cbDone) { try { cbDone(a, spot); } catch (e) {} }
@@ -729,13 +738,13 @@
     if (cbDone) { try { cbDone(a, spot); } catch (e) {} }
   }
   // the body's own mover takes over from rest, where it now stands
-  function handBack(R) {
+  function handBack(R, keepTarget) {
     const a = R.actor, g = groupOf(a);
     if (!g) return;
     if (a._mv) MV.reset(a._mv, g.position);
     if (a._mv) a._mv.yaw = g.rotation.y;
     if (a._vx != null) { a._vx = 0; a._vz = 0; }
-    if (a.target && a.target.set && a !== CBZ.player) a.target.set(g.position.x, a.target.y || 0, g.position.z);
+    if (!keepTarget && a.target && a.target.set && a !== CBZ.player) a.target.set(g.position.x, a.target.y || 0, g.position.z);
     if (a === CBZ.player) { a.stun = 0; }
   }
   // something bigger took the body (death, KO, a car, a mode change, a stall)
@@ -745,7 +754,7 @@
     R.seq = null; R.onDone = null; R.onAbort = null;
     freePlayer(a);
     R.state = "stand"; R.b = null; R.sink = null; R.lean = 0; R.kb = 0;
-    const fallOwns = !!(keepTransform || (a._bf && a._bf.on) || (ch && ch.fall && ch.fall.on) || a.ragdoll);
+    const fallOwns = !!(keepTransform || (a._bf && a._bf.on) || (ch && ch.fall && ch.fall.on) || a.ragdoll || a._ragActive);
     if (ch) { rigStand(ch); ch.crouch = false; }
     if (g && !fallOwns) { g.rotation.z = 0; g.rotation.x = 0; }
     if (g && g.scale && R.scale != null) g.scale.setScalar(1);
@@ -768,7 +777,8 @@
   }
   function claimedAway(R) {
     const a = R.actor;
-    if (stale(a) || (a.ko | 0) > 0 || a.driving) return true;
+    if (stale(a) || a.ko > 0 || a.driving) return true;
+    if (R.seq?.kind === "alight" && (a.ragdoll || a._ragActive || a._bf?.on || charOf(a).fall?.on)) return true;
     const g = CBZ.game;
     if (g && R.mode != null && g.mode !== R.mode) return true;
     if (a === CBZ.player) {
@@ -797,7 +807,7 @@
       if (Q) {
         const f = PH[Q.names[Q.i]];
         let done = !f;
-        R.hipOwn = false;
+        R.hipOwn = false; R.reachLean = 0;
         // a skipped car beat plays out fast instead of snapping (MV.skip)
         const qdt = dt * (Q.ff || 1);
         if (f) {
@@ -1224,18 +1234,25 @@
   };
   Object.assign(PH, {
     cwalk(R, Q, dt) {
-      const V = R.V;
-      const w = cw(V, V.H.x, 0, V.H.z, _c0);
+      const V = R.V, corner = V.via && V.via[Q.nextCorner];
+      const aim = corner || V.H;
+      const w = cw(V, aim.x, 0, aim.z, _c0);
       const d = walkTo(R, Q, w.x, w.z, dt, Q.wo);
       R.y = Q.gy;
-      beatOf(R, "walk", d);
-      if (Q.m.arrived || d < 0.12) { R.spd = 0; return true; }
-      if (Q.t > Q.wcap) { if (d > 1.6) Q.abandon = true; R.spd = 0; return true; }
+      beatOf(R, "walk", corner ? Infinity : d);
+      if (corner && d < 0.19) {
+        Q.nextCorner++;
+        MV.reset(Q.m, R); Q.m.yaw = R.yaw;
+        return false;
+      }
+      if (!corner && (d < 0.12 || (!V.theft && Q.m.arrived))) { R.spd = 0; return true; }
+      if (Q.t > Q.wcap) { if (corner || d > (V.theft ? 0.28 : 1.6)) Q.abandon = true; R.spd = 0; return true; }
       return false;
     },
     cpull(R, Q, dt) {
       const V = R.V;
-      const u = Math.min(1, Q.t / 0.30), e = smooth(u / 0.6);
+      const u = Math.min(1, (Q.t + dt) / (V.theft ? 0.36 : 0.30)), e = smooth(u / 0.6);
+      if (V.theft) R.reachLean = 0.14 * Math.sin(PI * u);
       const w = cw(V, V.H.x, 0, V.H.z, _c0);
       glide(R, mix(Q.sx, w.x, e), mix(Q.sz, w.z, e), dt);
       R.y = Q.gy;
@@ -1250,7 +1267,35 @@
     // somebody is coming out of this door: stand back off the free edge
     cwait(R, Q, dt) {
       const V = R.V;
-      const u = Math.min(1, Q.t / 0.25);
+      const u = Math.min(1, (Q.t + dt) / 0.25);
+      if (V.pull) {
+        // Use the driver's clock. Brace at the glass, reach across the sill,
+        // then rock back and step aft, leaving a lane for the driver to pass.
+        const job = V.pull, t = job.t, phase = job.phase;
+        if (phase === "after" && !job.victims.length) {
+          // The seat cleared before contact. Continue from the handle.
+          R.spd = 0;
+          beatOf(R, "wait", u);
+          if (Q.t > V.waitMax) Q.abandon = true;
+          return t >= 0.26 && V.clear();
+        }
+        const strike = phase === "smash" ? t / CBZ.pullOut.K.SMASH : 0;
+        const hit = smooth((strike - 0.37) / 0.23) * (1 - smooth((strike - 0.60) / 0.26));
+        const reach = phase === "smash" ? 0 : phase === "grab" ? smooth(t / 0.39) : 1;
+        const back = phase === "drag" ? smooth((t - 0.035) / 0.46) : phase === "after" ? 1 : 0;
+        const x = mix(mix(V.H.x, V.A.x - V.side * 0.035, reach), V.H.x + V.side * 0.38, back);
+        const z = mix(mix(V.H.z, V.A.z - 0.20, reach), V.H.z - 0.50, back);
+        const w = cw(V, x, 0, z, _c0);
+        glide(R, w.x, w.z, dt);
+        R.y = Q.gy;
+        const release = phase === "after" ? 1 : smooth((t - 0.52) / 0.32);
+        R.reachLean = 0.26 * hit + 0.54 * reach * (1 - back) - 0.12 * back * (1 - release);
+        R.yaw = MV.turnToward(R.yaw, V.yaw() + V.yawH + V.side * (0.91 * back + 0.12 * hit), TURN * dt);
+        beatOf(R, "wait", u);
+        if (V.clear()) return true;
+        if (Q.t > V.waitMax) Q.abandon = true;
+        return false;
+      }
       const w = cw(V, V.H.x + V.side * 0.10, 0, V.H.z - 0.30, _c0);
       glide(R, mix(Q.sx, w.x, smooth(u)), mix(Q.sz, w.z, smooth(u)), dt);
       R.y = Q.gy;
@@ -1262,7 +1307,7 @@
     },
     cswing(R, Q, dt) {
       const V = R.V;
-      const u = Math.min(1, Q.t / 0.30), e = smooth(u);
+      const u = Math.min(1, (Q.t + dt) / (V.pull ? 0.46 : 0.30)), e = smooth(u);
       const a = cw(V, V.A.x, 0, V.A.z, _c0);
       glide(R, mix(Q.sx, a.x, e), mix(Q.sz, a.z, e), dt);
       R.y = Q.gy;
@@ -1272,7 +1317,7 @@
     },
     cin(R, Q, dt) {
       const V = R.V, ch = charOf(R.actor);
-      const u = Math.min(1, Q.t / 0.62);
+      const u = Math.min(1, (Q.t + dt) / 0.62);
       const hb = smooth((u - 0.12) / 0.72), ty = smooth((u - 0.20) / 0.70);
       const a = cw(V, V.A.x, 0, V.A.z, _c0), sw = cw(V, V.S.x, V.S.y, V.S.z, _c1);
       R.x = mix(a.x, sw.x, hb); R.z = mix(a.z, sw.z, hb); R.y = mix(Q.gy, sw.y, hb);
@@ -1285,9 +1330,11 @@
       beatOf(R, "in", u);
       return u >= 1;
     },
+    // The previous phase already painted t=0 of the next one. Sample
+    // the end of this tick so the body doesn't pause at each handover.
     aopen(R, Q, dt) {
       const V = R.V, ch = charOf(R.actor);
-      const u = Math.min(1, Q.t / 0.30);
+      const u = Math.min(1, (Q.t + dt) / 0.27);
       const sw = cw(V, V.S.x, V.S.y, V.S.z, _c1);
       R.x = sw.x; R.y = sw.y; R.z = sw.z; R.yaw = V.yaw() + (V.yawS || 0);
       R.scale = V.fit; R.lean = 0; R.spd = 0;
@@ -1297,13 +1344,17 @@
     },
     aout(R, Q, dt) {
       const V = R.V, ch = charOf(R.actor);
-      const u = Math.min(1, Q.t / 0.64);
-      const hb = 1 - smooth((u - 0.16) / 0.70), ty = smooth((u - 0.04) / 0.66);
+      const u = Math.min(1, (Q.t + dt) / (V.victim ? 0.54 : 0.64));
+      // The pull leads at the shoulders. Slide out while still tucked
+      // beneath the roof, then stand on the outside foot over the sill.
+      const hb = V.victim ? 1 - smooth((u - 0.29) / 0.69) : 1 - smooth((u - 0.16) / 0.70);
+      const slide = V.victim ? 1 - smooth((u - 0.03) / 0.91) : hb;
+      const ty = V.victim ? smooth(u / 0.74) : smooth((u - 0.04) / 0.66);
       const a = cw(V, V.A.x, 0, V.A.z, _c0), sw = cw(V, V.S.x, V.S.y, V.S.z, _c1);
-      R.x = mix(a.x, sw.x, hb); R.z = mix(a.z, sw.z, hb); R.y = mix(Q.gy, sw.y, hb);
+      R.x = mix(a.x, sw.x, slide); R.z = mix(a.z, sw.z, slide); R.y = mix(Q.gy, sw.y, hb);
       R.scale = mix(1, V.fit, hb);
       R.yaw = V.yaw() + yawMix(V.yawS || 0, V.yawOut, ty);
-      R.lean = 0.5 * Math.sin(PI * clamp((u - 0.08) / 0.90, 0, 1));
+      R.lean = V.victim ? 0.63 * Math.sin(PI * u) : 0.5 * Math.sin(PI * clamp((u - 0.08) / 0.90, 0, 1));
       R.spd = 0;
       if (u < 1) { carSeated(R, Q, ch, hb); carFeet(R, Q, u, false); }
       else { rigStand(ch); R.b = null; R.sink = null; R.lean = 0; R.feet = null; R.scale = 1; }
@@ -1312,16 +1363,29 @@
     },
     astep(R, Q, dt) {
       const V = R.V;
-      const u = Math.min(1, Q.t / 0.36), e = smooth(u);
-      const c = cw(V, V.C.x, 0, V.C.z, _c0);
+      const u = Math.min(1, (Q.t + dt) / (V.victim ? 0.48 : 0.36)), e = smooth(u);
+      let c = Q.exit;
+      if (!c) {
+        c = cw(V, V.C.x, 0, V.C.z, _c0);
+        if (V.victim) {
+          // Once both feet are outside, momentum belongs to the person,
+          // not the car. Stop short of a wall or a second parked vehicle.
+          const from = { x: Q.sx, z: Q.sz }, hit = {};
+          if (CBZ.sweepCircle && CBZ.sweepCircle(from, c, 0.29, Q.gy, Q.gy + 1.7, hit, { cars: true, skipCar: V.veh })) c = hit;
+          const gy = MV.ground(c.x, c.z, Q.gy);
+          Q.exit = c = { x: c.x, z: c.z, y: gy != null && Math.abs(gy - Q.gy) <= 0.45 ? gy : Q.gy,
+            yaw: V.yaw() + Math.atan2(V.C.x - V.A.x, V.C.z - V.A.z) };
+        }
+      }
       glide(R, mix(Q.sx, c.x, e), mix(Q.sz, c.z, e), dt);
-      R.y = Q.gy;
-      R.yaw = yawMix(Q.syaw, V.yaw() + V.yawShut, e);
+      R.y = V.victim ? mix(Q.gy, c.y, e) : Q.gy;
+      R.yaw = yawMix(Q.syaw, V.victim ? c.yaw : V.yaw() + V.yawShut, e);
+      if (V.victim) R.roll = -V.side * 0.075 * Math.sin(PI * u);
       beatOf(R, "step", u);
       return u >= 1;
     },
     ashut(R, Q, dt) {
-      const u = Math.min(1, Q.t / 0.30);
+      const u = Math.min(1, (Q.t + dt) / 0.30);
       R.spd = 0;
       beatOf(R, "shut", u);
       return u >= 1;
@@ -1398,8 +1462,19 @@
       legs: seatLegs(ch, V.ref, postOf(V.ref), {}),
       wo: (V.run || dH > 5) ? CAR_JOG : CAR_WALK, wcap: 1.0 + dH / 1.5, ff: 1,
     };
+    if (V.via && V.via.length) {
+      Q.nextCorner = 0;
+      Q.wo = CAR_JOG;
+      let x = R.x, z = R.z, length = 0;
+      for (const point of [...V.via, V.H]) {
+        const w = cw(V, point.x, 0, point.z, _c0);
+        length += Math.hypot(w.x - x, w.z - z);
+        x = w.x; z = w.z;
+      }
+      Q.wcap = 1.5 + length / 1.8;
+    }
     const names = [];
-    if (dH > 0.15) names.push("cwalk");
+    if (dH > 0.15 || V.via) names.push("cwalk");
     names.push("cpull");
     if (V.jack) names.push("cwait");
     // PULL-OUT ONLY (city/pullout.js): walk to the door, pull it, drag
@@ -1416,7 +1491,7 @@
     if (!a || !V || !ch || !groupOf(a) || stale(a) || a.driving) return false;
     const R = recOf(a);
     if (R.seq) abort(R);
-    const ff = V.speed > 0 ? V.speed : (V.fast ? 1.22 : 1);
+    const ff = V.speed > 0 ? V.speed : (V.fast && !V.victim ? 1.22 : 1);
     const Q = { V: V, legs: seatLegs(ch, V.ref, postOf(V.ref), {}), ff: ff };
     R.V = V; R.spot = null; R.feet = null;
     R.onDone = opts.onDone || null; R.onAbort = opts.onAbort || null;
@@ -1427,7 +1502,14 @@
     Q.gy = V.groundY != null ? V.groundY : sw.y - V.S.y;
     R.state = "stand";
     carSeated(R, Q, ch, 1);
-    const phases = (V.fast || V.leaveOpen) ? ["aopen", "aout", "astep"] : ["aopen", "aout", "astep", "ashut"];
+    // The thief has already opened this door. A pulled rider starts moving
+    // on contact and keeps facing out, never reaching back for the handle.
+    if (V.victim && a !== CBZ.player) {
+      a._spawnHidden = false; a._hidT = 0;
+      groupOf(a).visible = true;
+    }
+    const phases = V.victim ? ["aout", "astep"] :
+      (V.fast || V.leaveOpen) ? ["aopen", "aout", "astep"] : ["aopen", "aout", "astep", "ashut"];
     begin(R, "alight", phases, Q);
     apply(R);
     return true;
@@ -1438,6 +1520,7 @@
   MV.skip = function (a, k) {
     const R = a && a._pz, Q = R && R.seq;
     if (!Q || (Q.kind !== "board" && Q.kind !== "alight")) return false;
+    if (R.V?.victim || (Q.kind === "board" && R.V?.theft)) return false;
     if (Q.names[Q.i] === "cwalk") { carEndNow(R); return true; }
     Q.ff = Math.max(Q.ff || 1, k || 4);
     return true;
@@ -1554,6 +1637,8 @@
       if (ch) { rigStand(ch); ch.crouch = false; }
       const g = groupOf(R.actor);
       if (g) { g.rotation.z = 0; g.rotation.x = 0; }
+      if (R.scale != null && g?.scale) g.scale.setScalar(1);
+      R.scale = null; R.feet = null; R.V = null;
       R.state = "stand"; R.spot = null; R.sd = R.ld = R.kd = null; R.seat = R.lie = R.kneel = null;
       R.onDone = R.onAbort = null;
     }
@@ -1615,6 +1700,9 @@
       const ch = charOf(P); if (ch) { ch.sitting = false; ch.seatBlend = null; setLying(P); }
       R.sink = null; apply(R);
       const cb = R.onDone; R.onDone = null; if (cb) { try { cb(P, spot); } catch (e) {} }
+    } else if ((kind === "board" && R.V?.theft) || (kind === "alight" && R.V?.victim)) {
+      // A pause freezes both participants. Leaving play cancels the job.
+      if (g?.state !== "paused") abort(R);
     } else if (kind === "board" || kind === "alight") carEndNow(R);
     else instantStand(R);
   });

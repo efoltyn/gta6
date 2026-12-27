@@ -1809,28 +1809,29 @@
   // ---- CARS (the old F key, surfaced): tap E gets in, HOLD E jacks a driver ----
   // _cineLocked: an authored scene car (city/cinematics.js) — its seats are the
   // scene's own labeled choices, never a boost/get-in target.
-  // IS ANYBODY IN IT? `car.npcDriver` used to be the whole answer, and it was
-  // only ever set by a carjacking NPC — so ordinary traffic, which has always
-  // had a visible driver behind the glass, offered "Boost it" as though the
-  // car were parked and empty. vehicles.js's CAR_OCCUPANCY_REAL publishes the
-  // real answer over the whole crew; degrade-safe to the old field.
-  const occupied = (car) => (CBZ.carOccupied ? CBZ.carOccupied(car) : !!car.npcDriver);
+  // The person at the wheel determines the verb. A passenger alone is
+  // never a reason to yank someone out of the driver's door.
+  const occupied = (car) => CBZ.pullOut ? !!CBZ.pullOut.occupantOf(car, "driver") : !!car.npcDriver;
+  const available = (car) => !car._cineLocked && !CBZ.boarding?.playerCar?.() &&
+    (!car.pos || Math.abs(car.pos.y - CBZ.player.pos.y) <= 2.35) &&
+    (!CBZ.pullOut || (!CBZ.pullOut.busy(car) && CBZ.pullOut.speedOf(car) <= CBZ.pullOut.MAX_V));
+  const takeWheel = (car) => CBZ.cityEnterVehicle(car, { seat: "driver" });
   const aboard = (car) => (CBZ.carOccupantCount ? CBZ.carOccupantCount(car) : (car.npcDriver ? 1 : 0));
   I.register("vehicle", {
-    id: "car-get-in", slot: "e", ride: true, canShow: (car) => !occupied(car) && !car._cineLocked && (car.owned || car.stolen),
+    id: "car-get-in", slot: "e", ride: true, canShow: (car) => !occupied(car) && available(car) && (car.owned || car.stolen),
     label: "Get in", onSelect: (car) => CBZ.cityEnterVehicle(car),
   });
   I.register("vehicle", {
-    id: "car-boost", slot: "e", ride: true, bad: true, canShow: (car) => !occupied(car) && !car._cineLocked && !car.owned && !car.stolen,
-    label: "Steal it", onSelect: (car) => CBZ.cityEnterVehicle(car),
+    id: "car-boost", slot: "e", ride: true, bad: true, canShow: (car) => !occupied(car) && available(car) && !car.owned && !car.stolen,
+    label: "Steal it", onSelect: takeWheel,
   });
   // someone's behind the wheel: the pull-out verb (city/pullout.js) opens the
   // door, drags them out, and you get in
   I.register("vehicle", {
-    id: "car-jack", slot: "e", ride: true, bad: true, canShow: (car) => occupied(car) && !car._cineLocked,
+    id: "car-jack", slot: "e", ride: true, bad: true, canShow: (car) => occupied(car) && available(car),
     // one verb for everyone (city/pullout.js): the same words the door pin says
     label: "Pull out",
-    onSelect: (car) => CBZ.cityEnterVehicle(car),
+    onSelect: takeWheel,
   });
   // Trunk verb on the vehicle's Q-wheel / touch menu when standing at the rear
   // (wheel:true so desktop keeps the pinned [E] trunk pill with no duplicate card).

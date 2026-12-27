@@ -415,6 +415,64 @@ function clearOfFrame(p) {
   check("pull-out: jack fires once", pj === 1);
   check("pull-out: ends standing, full size, not seated", a.group.scale.x === 1 && !a.char.sitting && !M.busy(a));
   check("pull-out: never a teleport", st6.maxJump <= 0.12, `max ${f3(st6.maxJump)}`);
+
+  function pulled(side) {
+    const p = actor(0, 0, 0), g = p.group;
+    g.visible = false; p._spawnHidden = true; p.state = "flee"; p.target.set(40, 0, 22);
+    g.scale = { x: 1, setScalar(v) { this.x = v; } };
+    const V = carSpec({
+      victim: true, fast: true, side, veh: {}, yawOut: side * 1.20, doorX: side * 0.92,
+      S: { x: side * 0.40, y: 0.30, z: -0.15 }, A: { x: side * 1.18, z: -0.10 },
+      C: { x: side * 2.42, z: -0.32 },
+    });
+    M.alight(p, V);
+    return { p, g, V };
+  }
+  for (const fps of [15, 30, 60, 120]) for (const side of [-1, 1]) {
+    const { p, g, V } = pulled(side);
+    const label = `victim: ${fps} fps, side ${side}`;
+    const from = V.toWorld(V.S.x, V.S.y, V.S.z, {}), to = V.toWorld(V.C.x, 0, V.C.z, {});
+    const seated = g.visible && !p._spawnHidden && g.scale.x === V.fit &&
+      Math.hypot(g.position.x - from.x, g.position.y - from.y, g.position.z - from.z) < 0.001;
+    let count = 0, maxSpeed = 0, back = false, fold = 0;
+    while (M.carBeat(p) && count < fps * 2) {
+      const { x, y, z } = g.position;
+      M.postureTick(1 / fps); count++;
+      const dx = g.position.x - x, dy = g.position.y - y, dz = g.position.z - z;
+      maxSpeed = Math.max(maxSpeed, fps * Math.hypot(dx, dy, dz));
+      if ((dx * Math.cos(HD) - dz * Math.sin(HD)) * side < -0.00001) back = true;
+      fold = Math.max(fold, p.char.seatLean || 0);
+    }
+    const yaw = HD + Math.atan2(V.C.x - V.A.x, V.C.z - V.A.z);
+    const clear = Math.hypot(g.position.x - to.x, g.position.z - to.z) < 0.001 &&
+      Math.abs(wrap(g.rotation.y - yaw)) < 0.001 && Math.abs(g.rotation.z) < 0.001;
+    check(label + " visible in seat, bends, clears the door facing away", seated && clear && fold > 0.55 &&
+      V.beats.join(",") === "out,step" && g.scale.x === 1 && !p.char.sitting && !M.busy(p));
+    check(label + " continuous one-way path, original escape goal", !back && maxSpeed < 4.1 && count / fps < 1.2 &&
+      p.target.x === 40 && p.target.z === 22, `${f3(count / fps)} s, peak ${f3(maxSpeed)} m/s`);
+  }
+
+  let sweeps = 0, clip, ignored;
+  CBZ.sweepCircle = (a, b, r, y0, y1, out, opt) => {
+    sweeps++; ignored = opt.skipCar;
+    clip = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+    Object.assign(out, clip);
+    return true;
+  };
+  CBZ.walkGroundAt = () => 0.18;
+  const blocked = pulled(1);
+  run(blocked.p, 2, () => !M.carBeat(blocked.p));
+  const stop = blocked.g.position;
+  check("victim: one sweep ignores own car, stops at obstruction on raised kerb",
+    sweeps === 1 && ignored === blocked.V.veh && Math.hypot(stop.x - clip.x, stop.z - clip.z, stop.y - 0.18) < 0.001);
+  delete CBZ.sweepCircle; delete CBZ.walkGroundAt;
+
+  const cut = pulled(-1);
+  M.postureTick(0.08);
+  cut.p._bf = { on: true }; cut.g.rotation.z = 0.52; cut.p.ko = 0.25;
+  M.postureTick(DT);
+  check("victim: interruption restores full size and yields to the fall pose",
+    !M.busy(cut.p) && !cut.p.char.sitting && cut.g.scale.x === 1 && cut.g.rotation.z === 0.52);
 }
 
 console.log(fails ? `\n${fails} FAILED` : "\nall posture scenarios pass");

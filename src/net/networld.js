@@ -524,7 +524,9 @@
     const cars = CBZ.cityCars || [];
     let car = null;
     for (const c of cars) if (c.nid === m.nid) { car = c; break; }
-    if (!car || car.player || car.npcDriver || car.dead) {
+    // The driver can be outside while the new driver is still stepping in.
+    // Do not send the car to a different client between those two frames.
+    if (!car || car.player || car.npcDriver || car.dead || CBZ.boarding?.playerCar?.() === car || CBZ.pullOut?.busy?.(car)) {
       net.sendEv({ e: "carDeny", to: m.id, nid: m.nid });
       return;
     }
@@ -1038,25 +1040,35 @@
 
   addEventListener("keydown", function (e) {
     if (!net.guest() || g.mode !== "city" || g.state !== "playing") return;
-    if (e.key.toLowerCase() !== "f" || e.repeat || CBZ.player.driving || pendingCar) return;
+    if (e.key.toLowerCase() !== "f" || e.repeat || CBZ.player.driving || CBZ.player._doorArc || pendingCar) return;
     const C = nearestPuppetCar(CBZ.player.pos.x, CBZ.player.pos.z, 4.0);
     if (!C) return;
-    pendingCar = C.nid;
+    const request = pendingCar = { nid: C.nid };
     net.sendEv({ e: "carReq", to: net.hostId, nid: C.nid });
-    setTimeout(function () { pendingCar = 0; }, 1500);
+    setTimeout(function () { if (pendingCar === request) pendingCar = 0; }, 1500);
   });
 
   net.onEv("carGrant", function (m) {
-    pendingCar = 0;
-    if (!net.guest() || !CBZ.cityMakeCar) return;
+    if (!net.guest()) return;
+    const other = pendingCar && pendingCar.nid !== m.nid;
+    if (!other) pendingCar = 0;
     dropCarPuppet(m.nid);
+    const P = CBZ.player;
+    if (other || !CBZ.cityMakeCar || !P || P._doorArc || P.driving || P.dead || P._pulledOut ||
+        g.mode !== "city" || Math.hypot(P.pos.x - m.x, P.pos.z - m.z) > 6) {
+      // A late grant already removed this car from the host's street.
+      // Return it through the normal exit protocol instead of taking the player.
+      net.sendEv({ e: "carRel", to: net.hostId, m: m.m, p: m.p, x: m.x, z: m.z, h: m.h || 0 });
+      return;
+    }
     try {
       const car = CBZ.cityMakeCar(m.x, m.z, m.h || 0, false, modelOf(m.m), 0, m.p);
       car.ai = false; car._netOwned = true; car.stolen = true;
-      if (CBZ.cityEnterVehicle) CBZ.cityEnterVehicle(car);
+      CBZ.cityEnterVehicle?.(car, { seat: "driver" });
     } catch (e) { console.error("[net] carGrant", e); }
   });
   net.onEv("carDeny", function (m) {
+    if (pendingCar && pendingCar.nid !== m.nid) return;
     pendingCar = 0;
     if(m.disabled)return;
     if (CBZ.city && CBZ.city.note) CBZ.city.note("Someone beat you to that car", 1.4);

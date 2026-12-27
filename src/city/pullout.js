@@ -209,7 +209,7 @@
      door arc does) with job.hooks in its car spec. PO.start does both. */
   PO.prepare = function (actor, car, opts) {
     opts = opts || {};
-    if (!actor || !car || car.dead) return null;
+    if (!actor || !car || car.dead || PO.busy(car) || PO.jobOf(actor)) return null;
     const seat = opts.seat || seatOfPed(car, opts.victim);
     const job = {
       actor: actor, car: car, seat: seat,
@@ -251,7 +251,7 @@
     if (PO.jobOf(actor)) return "already";
     if (!isPlayerA(actor) && (actor._cbzArc || actor._cbzSeat || actor._boardOwn || actor._arresting || actor._seizing ||
         actor.inCar || actor.restraint)) return "actor";
-    if (isPlayerA(actor) && (P().driving || P()._aircraft)) return "actor";
+    if (isPlayerA(actor) && (P().driving || P()._aircraft || P()._pulledOut)) return "actor";
     if (PO.speedOf(car) > K.MAX_V) return "moving";
     if (!PO.occupantOf(car, seat || "driver")) return "empty";
     const ap = posOf(actor);
@@ -269,6 +269,8 @@
     if (!job) return null;
     const V = B.pullSpec(car, seat, actor, job.hooks);
     if (!V) { end(job, "nospec"); return null; }
+    const occupant = PO.occupantOf(car, seat);
+    if (occupant && !occupant.dead) { V.pull = job; job.spec = V; }
     let ok = false;
     try { ok = !!M.board(actor, V, { pullOnly: !job.take, walkMax: K.REACH + 2 }); } catch (e) { ok = false; }
     if (!ok) { end(job, "nostart"); return null; }
@@ -303,7 +305,13 @@
   /* ---- the handle has been pulled ---- */
   function onJack(job) {
     if (job.done) return;
-    if (!PO.occupantOf(job.car, job.seat)) { job.phase = "after"; job.t = 0; return; }   // he got out on his own
+    const c = job.car, occ = PO.occupantOf(c, job.seat);
+    if (!occ) { job.phase = "after"; job.t = 0; return; }   // he got out on his own
+    // Give a distant traffic driver's full rig the reach and grab beats to
+    // finish dressing, before the seated stand-in has to disappear.
+    if (occ === "ambient" && c.ai && !c.player && !c.npcDriver && CBZ.carOccupantsReal) {
+      try { CBZ.carOccupantsReal(c, job.seat); } catch (e) {}   // occJack can still promote it on contact
+    }
     if (job.locked && !job.car._pullSmashed) { job.phase = "smash"; job.t = 0; job.smashed = false; return; }
     job.phase = "grab"; job.t = 0;
   }
@@ -335,7 +343,7 @@
       job.victimPlayer = true;
       p._pulledOut = true;
       try { if (CBZ.cityExitVehicle) CBZ.cityExitVehicle(); } catch (e) {}
-      p._pulledOut = false;
+      if (p.driving) { p._pulledOut = false; end(job, "blocked"); return; }
       c.locked = false;
       job.victims.push(p);
       return;
@@ -344,14 +352,17 @@
       // THE PLAYER'S CARJACK: the whole car answers the man at the door
       // (vehicles.js occJack: fight / flee / beg / freeze, the crime filed,
       // what each of them remembers of you). The seat commit skips its own.
-      const before = c.npcDriver;
-      if (CBZ.cityJackNow) { try { CBZ.cityJackNow(c, CBZ.city && CBZ.city.playerActor); } catch (e) {} }
-      if (before && !before.dead) job.victims.push(before);
+      const before = (occ && typeof occ === "object") ? occ : c.npcDriver;
+      // occJack may materialize the driver only now. Follow that exact body
+      // until it clears the aperture, even if the seat had no actor at grab.
+      if (CBZ.cityJackNow) { try { CBZ.cityJackNow(c, CBZ.city && CBZ.city.playerActor, job.victims); } catch (e) {} }
+      job.jacked = !!c._jackDone;
+      if (before && !before.dead && job.victims.indexOf(before) < 0) job.victims.push(before);
       return;
     }
     const out = CBZ.cityPullOccupant ? CBZ.cityPullOccupant(c, job.seat, a, { all: job.take, cop: job.cop }) : [];
     for (let i = 0; i < out.length; i++) if (out[i] && job.victims.indexOf(out[i]) < 0) job.victims.push(out[i]);
-    if (job.take) c._jackDone = true;
+    if (job.take) job.jacked = c._jackDone = true;
   }
 
   /* ---- the victims are out of the door: how they land ---- */
@@ -361,8 +372,9 @@
     if (!V) return;
     for (let i = 0; i < job.victims.length; i++) {
       const v = job.victims[i];
-      if (!v || v.dead) continue;
+      if (!v || v.dead || v.ko > 0 || v.ragdoll || v._ragActive || v._bf?.on || v.char?.fall?.on) continue;
       const pl = isPlayerA(v);
+      if (pl && (CBZ.playerChar?.fall?.on || v._phys?.down > 0)) continue;
       const how = PO.fall({ cop: job.cop, player: pl, react: pl ? null : v._occLastReact });
       if (!how) continue;
       const vp = posOf(v); if (!vp) continue;
@@ -415,8 +427,16 @@
     job.done = true; job.outcome = outcome; job.phase = "done";
     const i = jobs.indexOf(job); if (i >= 0) jobs.splice(i, 1);
     const c = job.car;
-    if (c) { c._pullHoldT = 0; }
+    if (c) {
+      c._pullHoldT = 0;
+      // The one-time exemption is consumed by a successful seat commit.
+      // A cancelled arc must not grant the next thief a free pass.
+      if (job.jacked) c._jackDone = false;
+    }
+    if (job.victimPlayer && job.victims[0]) job.victims[0]._pulledOut = false;
     const M = MV();
+    if (job.spec?.grip) { job.spec.grip.release?.(); job.spec.grip = null; }
+    job.spec = null;
     if (outcome !== "done" && outcome !== "closed" && M && M.carBeat && M.carBeat(job.actor) && M.carAbort) {
       try { M.carAbort(job.actor); } catch (e) {}
     }
@@ -430,7 +450,7 @@
   function invalid(job) {
     const a = job.actor, c = job.car;
     if (!c || c.dead || (c.group && !c.group.parent)) return true;
-    if (!a || a.dead) return true;
+    if (!a || a.dead || a.ko > 0 || a._ragActive || a._bf?.on) return true;
     // (the player's own carjack ends with him driving: that is its commit)
     if (isPlayerA(a)) { const p = P(); if (!p || p.dead || (p.driving && !job.take)) return true; }
     return false;
@@ -450,7 +470,9 @@
       const job = jobs[i];
       if (!job || job.done) continue;
       if (invalid(job)) { end(job, "invalid"); continue; }
-      job.T += dt; job.t += dt;
+      // The posture clock caps hitches at 100 ms. The same cap keeps a
+      // dropped frame from releasing or knocking down a half-seated rider.
+      job.T += Math.min(dt, 0.1); job.t += Math.min(dt, 0.1);
       const a = job.actor, c = job.car;
       const beat = M && M.carBeat ? M.carBeat(a) : null;
       if (beat) job.mvSeen = true;
@@ -465,7 +487,7 @@
 
       // the actor's beats ended (done, skipped, or taken from him)
       if (job.mvSeen && !beat && job.phase !== "close") {
-        if (job.phase === "walk" || job.phase === "smash" || job.phase === "grab") { end(job, "cut"); continue; }
+        if (job.phase === "walk" || job.phase === "smash" || job.phase === "grab" || job.phase === "drag") { end(job, "cut"); continue; }
         if (!job.landed) land(job);
         afterPull(job);
         if (job.take) {
@@ -509,8 +531,12 @@
         if (!job.smashed && job.t >= K.SMASH * 0.6) {
           job.smashed = true;
           TALLY.smashed++;
-          if (CBZ.cityCarFrost) { try { CBZ.cityCarFrost(c); } catch (e) {} }
-          if (CBZ.sfx) { try { CBZ.sfx("glass"); } catch (e) {} }
+          // Hit only the window above the handle, using the same pane ID
+          // as vehicle damage. A rear rider can share a coupe's front door.
+          const seat = CBZ.boarding?.seatById?.(c, job.seat);
+          const pane = seat?.doorId && "door_" + seat.doorId;
+          const hit = pane && CBZ.carGlass?.hit?.(c, { pane, forceShatter: true, silent: true });
+          if (!hit?.alreadyBroken && CBZ.sfx) { try { CBZ.sfx("glass"); } catch (e) {} }
         }
         if (job.t >= K.SMASH) { c._pullSmashed = true; c.locked = false; job.locked = false; job.phase = "grab"; job.t = 0; }
         continue;
@@ -520,6 +546,7 @@
         if (job.t >= hold) {
           if (!PO.occupantOf(c, job.seat)) { job.phase = "after"; job.t = 0; continue; }
           extract(job);
+          if (job.done) continue;
           job.phase = "drag"; job.t = 0;
         }
         continue;
@@ -528,7 +555,7 @@
         let still = false;
         for (let k = 0; k < job.victims.length; k++) {
           const v = job.victims[k];
-          if (v && !isPlayerA(v) && M && M.carBeat && M.carBeat(v)) still = true;
+          if (v && M?.carBeat?.(v)) still = true;
         }
         if (!still || job.t > K.DRAG_MAX) { land(job); job.phase = "after"; job.t = 0; }
         continue;

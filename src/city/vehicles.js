@@ -4256,7 +4256,7 @@
     this.reckless = this.spin = this.parked = this.turning = this.crumple = this.laneIdx = this.seatOcc = this.destX = this.destZ = this.style =
     this.occ = this._routeDrive = this._smoking = this._terrY = this._rrDrive = this._parkX = this._terrPitch = this._terrRoll = this._parkZ =
     this._parkH = this._occOwnsDriver = this._drivebyInRange = this._driveby = this._smkT = this._mustTurn = this._occRigged = this._parts =
-    this._crewIn = this._roll = this._tankHp = this._hullSpec = this._backT = this._playerCarFeel = this._offGround = this._berthId = this._thread =
+    this._crewIn = this._roll = this._trafficStep = this._tankHp = this._hullSpec = this._backT = this._playerCarFeel = this._offGround = this._berthId = this._thread =
     this._runaway = this._fluid = this._playerLeft = this._fuel = this._isFuelTanker = this._afterBuild = this._intActive = this._tankLeaks =
     this._deckTried = this._tankExploded = this._cruiser = this._sweepX = this._crash = this._sweepZ = this._terrVy = this._waveHeave =
     this._deckRig = this._terrGZ = this._stopJ = this._proxyRetry = this._susp = this._seatModel = this._sweepF = this._fencePushAt =
@@ -5464,13 +5464,45 @@
     }
     return out;
   }
+  // Sample the same road, deck or ramp as the player leaving this car.
+  function doorGround(c, x, z) {
+    const y = +c.pos.y || 0;
+    const ground = CBZ.groundAt ? +CBZ.groundAt(x, z, y + 1) : (CBZ.floorAt ? +CBZ.floorAt(x, z) : y);
+    return Number.isFinite(ground) ? ground : y;
+  }
+  // cityScare chose a direction from inside the cabin, with the thief outside.
+  // Once the rider lands on the other side of the thief, that same heading can
+  // send him straight back across the bonnet. Keep valid escapes. Otherwise
+  // try outwards first, then along either side of the street if boxed in.
+  function fleeFromDoor(p, c) {
+    if (!p || p.dead || p.inCar || p.state !== "flee" || !p.target || !p.pos || !c?.pos) return;
+    const a = p.pos, h = c.heading || 0, fx = Math.sin(h), fz = Math.cos(h);
+    const side = (a.x - c.pos.x) * fz - (a.z - c.pos.z) * fx < 0 ? -1 : 1;
+    const nx = fz * side, nz = -fx * side;
+    const dx = p.target.x - a.x, dz = p.target.z - a.z;
+    if (dx * nx + dz * nz >= 0 && Math.hypot(dx, dz) > 1.2) return;
+    const along = dx * fx + dz * fz < 0 ? -1 : 1;
+    const end = {}, hit = {}, opts = { cars: true, skipCar: c };
+    let best = -1, bx = a.x, bz = a.z;
+    for (const turn of [0, along, -along]) {
+      end.x = a.x + 10 * (turn ? turn * fx : nx);
+      end.z = a.z + 10 * (turn ? turn * fz : nz);
+      const blocked = CBZ.sweepCircle?.(a, end, 0.32, a.y, a.y + 1.7, hit, opts);
+      const q = blocked ? hit : end, d = Math.hypot(q.x - a.x, q.z - a.z);
+      if (d > best) { best = d; bx = q.x; bz = q.z; }
+      if (d >= 6) break;
+    }
+    p.path = null; p.finalGoal = null;
+    p.target.set(bx, 0, bz);
+    p._fleeTill = Math.max(p._fleeTill || 0, (CBZ.now || 0) + 1800);
+  }
   // put ONE body on the pavement beside its own door. Returns the ped.
   function occStepOut(c, seat, opts) {
     opts = opts || {};
     const p = seat.ped; if (!p) return null;
     const slot = opts.via || seat.slot, spot = occDoorSpot(c, seat.side, seat.row, null, slot);
     if (SEATS()) SEATS().release(c, seat.slot);
-    const gy = CBZ.floorAt ? CBZ.floorAt(spot.x, spot.z) : 0;
+    const gy = doorGround(c, spot.x, spot.z);
     // (a bolter was already detached by cityScare, but he was IN this seat)
     const wasSeated = !!(p.group && (p._npcAttached || p._occCar === c));
     const exitAt = { x: spot.x, z: spot.z, y: gy };
@@ -5501,9 +5533,12 @@
        door in one frame; a seated body the camera can see instead climbs
        out through that door on the shared car beats (boarding.js ->
        CBZ.moves.alight), ending on the same kerb spot. */
+    let animated = false;
     if (wasSeated && !p.dead && !opts.crawl && CBZ.boardingAlight) {                        // (nobody steps down from a car on its roof)
       try {
-        CBZ.boardingAlight(p, c, slot, {
+        if (opts.victim && p._spawnHidden) p._tailorJ?.finish?.();
+        animated = CBZ.boardingAlight(p, c, slot, {
+          onDone: opts.keepTarget ? fleeFromDoor : null,
           fast: !!opts.fast,
           victim: !!opts.victim,
           leaveOpen: opts.leaveOpen !== false,
@@ -5511,6 +5546,7 @@
         });
       } catch (e) {}
     }
+    if (!animated && opts.keepTarget) fleeFromDoor(p, c);
     return p;
   }
 
@@ -5599,8 +5635,7 @@
       p.aggr = Math.max(p.aggr || 0, 0.75);
       if (CBZ.cityTraitShift) CBZ.cityTraitShift(p, "nerve", +0.03);
     } else if (kind === "flee") {
-      // cityScare's bolt branch has already unseated + aimed him; step-out only
-      // moves him to his own door and must not touch the flee target.
+      // Keep cityScare's route until his feet are down and his exit side is known.
       occStepOut(c, seat, { state: "flee", keepTarget: true, victim: isDriver, fast: isDriver });
       p.fear = Math.max(p.fear || 0, 9);
       p.alarmed = Math.max(p.alarmed || 0, 7);
@@ -5673,7 +5708,10 @@
     }
     return true;
   }
-  function occJack(c, by) {
+  function notePulledDriver(victims, ped) {
+    if (Array.isArray(victims) && ped && !ped.dead && !victims.includes(ped)) victims.push(ped);
+  }
+  function occJack(c, by, victims) {
     if (!c) return 0;
     // a corpse at the wheel of a dead car: drag it out, nobody else reacts
     if (!occWanted(c) && !c.npcDriver && c.occ && occCorpseIn(c)) {
@@ -5690,7 +5728,10 @@
     // and it is the same query the glass reads, so the two cannot disagree.
     if (!occWanted(c) && !c.npcDriver) return 0;
     if (!occOn() || !c.occ || CBZ.CONFIG.JACK_REACTIONS === false) {
-      if (c.npcDriver) legacyEject(c);
+      if (c.npcDriver) {
+        notePulledDriver(victims, c.npcDriver);
+        ejectNpcDriver(c, true);
+      }
       return 0;
     }
     // WHAT YOU SAW IS WHAT GETS OUT. Force every decided seat to a real body
@@ -5702,6 +5743,9 @@
     for (let i = 0; i < seats.length; i++) {
       if (seats[i].slot !== "driver" || !seats[i].ped) continue;
       if (seats[i].ped.dead) { occDragCorpse(c, seats[i]); continue; }
+      // A painted driver may have become a person only in occPromote above.
+      // Report him before occApply releases the seat. Passengers react on their own.
+      notePulledDriver(victims, seats[i].ped);
       driverKind = occReact(c, seats[i], by, null);
       occApply(c, seats[i], driverKind, by); n++;
     }
@@ -5712,7 +5756,7 @@
       occApply(c, st, k, by); n++;
     }
     // a driver nobody decided for (a carjacker's own body, a scripted rider)
-    if (c.npcDriver) legacyEject(c);
+    if (c.npcDriver) legacyEject(c, true, victims);
     if (n) {
       c.occ.jacked = true; occStat.jacks++;
       c._occJackX = c.pos.x; c._occJackZ = c.pos.z;
@@ -5770,34 +5814,41 @@
     return ran;
   }
 
-  function legacyEject(car) {
+  function legacyEject(car, pulled, victims) {
     const ped = car.npcDriver; if (!ped) return;
+    notePulledDriver(victims, ped);
+    CBZ.carSeats?.releaseRef?.(car, ped);
     car.npcDriver = null; car._occOwnsDriver = false;
     if (ped._njCarjack) { ped._njCarjack = false; npcDrivers = Math.max(0, npcDrivers - 1); }
     ped.inCar = null; ped.controlled = false;
     const spot = occDoorSpot(car, 1, 0, null, "driver");
-    const gy = CBZ.floorAt ? CBZ.floorAt(spot.x, spot.z) : 0;
-    if (ped._npcAttached && CBZ.cityUnseat) {
+    const gy = doorGround(car, spot.x, spot.z), attached = !!ped._npcAttached;
+    if (attached && CBZ.cityUnseat) {
       try { CBZ.cityUnseat(ped, { x: spot.x, z: spot.z, y: gy, state: ped.dead ? "dead" : "walk" }); } catch (e) {}
-      if (!ped.dead && CBZ.boardingAlight) {
-        try { CBZ.boardingAlight(ped, car, "driver", { fast: true, victim: true, leaveOpen: true, exit: { x: spot.x, z: spot.z, y: gy } }); } catch (e) {}
-      }
     } else {
-      if (ped.group) ped.group.visible = !ped._spawnHidden;
       ped.pos.set(spot.x, gy, spot.z);
+      if (ped.group) { ped.group.position.copy(ped.pos); ped.group.visible = !ped._spawnHidden; }
       if (ped.target && ped.target.copy) ped.target.copy(ped.pos);
+    }
+    // An NPC thief owns a seat but hides his street rig instead of attaching it.
+    // Let that same person come out of the cabin when someone takes it back.
+    if ((attached || pulled) && !ped.dead && CBZ.boardingAlight) {
+      try {
+        if (ped._spawnHidden) ped._tailorJ?.finish?.();
+        CBZ.boardingAlight(ped, car, "driver", { fast: true, victim: true, leaveOpen: true, exit: { x: spot.x, z: spot.z, y: gy } });
+      } catch (e) {}
     }
     if (!ped.dead) ped.pause = Math.max(ped.pause || 0, 0.4);
   }
-  function ejectNpcDriver(car) {
+  function ejectNpcDriver(car, pulled) {
     // a seated occupant leaves through the seat record so the fact stays true
     if (car.occ && car._occOwnsDriver && car.npcDriver) {
       const seats = car.occ.seats;
       for (let i = 0; i < seats.length; i++) {
-        if (seats[i].ped === car.npcDriver) { occStepOut(car, seats[i], {}); return; }
+        if (seats[i].ped === car.npcDriver) { occStepOut(car, seats[i], { victim: !!pulled, fast: !!pulled }); return; }
       }
     }
-    legacyEject(car);
+    legacyEject(car, pulled);
   }
 
   // a man who took a car (cityNpcTakeCar) gets out of it: city/chase.js, a thief dumping his
@@ -7343,11 +7394,12 @@
     // (a door arc that already dragged them out at the pull did the jack)
     const jacked = car._jackDone ? 0 : occJack(car, (CBZ.city && CBZ.city.playerActor) || null);
     car._jackDone = false;
-    if (car.npcDriver) ejectNpcDriver(car);
+    if (car.npcDriver) ejectNpcDriver(car, true);
+    stopTrafficDriver(car);
+    car.abandoned = false; car._playerLeft = false;
     const P = CBZ.player;
     P.driving = true; P._vehicle = car;
-    car.player = true; car.ai = false; car.pullover = 0; car._beltT = 0;
-    car.roadRageTarget = null; car.roadRageT = 0; car._routeDrive = null; car._rrDrive = null;
+    car.player = true; car._beltT = 0;
     // THE WHEEL IS YOURS in the one seat map; anybody the jack left aboard
     // (a frozen passenger) keeps his own seat
     if (CBZ.carSeats) {
@@ -7377,7 +7429,6 @@
         if (CBZ.city && CBZ.city.note) CBZ.city.note("Showroom Grand Theft Auto! Smash out or hit the bay!", 2.4);
       }
     }
-    car.v = 0;
     // A car with a cabin SEATS the rig (CAR_DRIVER_VISIBLE, seatDriver on the
     // next tick); hiding it here blinked the body out for the frame between
     // the door beat landing him in the seat and the seat taking him.
@@ -7401,15 +7452,29 @@
       : "Driving" + worth + "   [F] out  [C] car style" + seatHint, 1.8);
     return true;
   };
+  // Relinquish the lane at the driver's departure, even if the thief aborts.
+  // The car keeps its last displayed position. A pending offscreen correction
+  // must never rewind it under the two people standing at its door.
+  function stopTrafficDriver(car) {
+    car.ai = false; car.pullover = 0; car.turning = null;
+    car.roadRageTarget = null; car.roadRageT = 0; car._routeDrive = null; car._rrDrive = null;
+    car._trafficStep = null; car._acc = 0;
+    car.v = car.vx = car.vz = 0;
+    car._pullHoldT = car._pullFleeT = 0;
+    setBrake(car, false);
+    showBoardingCar(car);
+  }
   /* THE JACK, AT THE DOOR. A carjack is not "sit down, then they leave":
      the door is pulled, the people in the car answer and get out through it,
      and only THEN do you get in. boarding.js calls this at the end of its
      pull beat; the seat commit (cityEnterVehicle) then skips its own jack. */
-  CBZ.cityJackNow = function (car, by) {
+  CBZ.cityJackNow = function (car, by, victims) {
     if (!car || car.dead || car.player) return 0;
     wakeCar(car);
-    const n = occJack(car, by || (CBZ.city && CBZ.city.playerActor) || null);
-    if (car.npcDriver) ejectNpcDriver(car);
+    const n = occJack(car, by || (CBZ.city && CBZ.city.playerActor) || null, victims);
+    if (car.npcDriver) ejectNpcDriver(car, true);
+    car.abandoned = true;
+    stopTrafficDriver(car);
     car._jackDone = true;
     return n;
   };
@@ -7455,7 +7520,8 @@
         st.react = kind === "out" ? "freeze" : kind;
         p._occLastReact = st.react;
         if (st.slot === "driver") driverOut = true;
-        occStepOut(car, st, { state: kind === "flee" ? "flee" : "walk", keepTarget: kind === "flee", stumble: true });
+        const pulled = st.slot === slot;
+        occStepOut(car, st, { state: kind === "flee" ? "flee" : "walk", keepTarget: kind === "flee", stumble: true, victim: pulled, fast: pulled });
         if (kind === "fight" && by) {
           occDraw(p);
           p.rage = by; p.alarmed = Math.max(p.alarmed || 0, 8); p.aggr = Math.max(p.aggr || 0, 0.75);
@@ -7471,15 +7537,14 @@
     }
     if ((all || slot === "driver") && car.npcDriver) {
       const p = car.npcDriver;
-      ejectNpcDriver(car);
+      ejectNpcDriver(car, slot === "driver");
       driverOut = true;
       if (p && out.indexOf(p) < 0) out.push(p);
     }
     if (driverOut) {
       // nobody at the wheel: the car is where it stopped, door open
-      car.abandoned = true; car.ai = false; car.v = 0; car.vx = 0; car.vz = 0;
-      car._pullHoldT = 0; car._pullFleeT = 0;
-      setBrake(car, false);
+      car.abandoned = true;
+      stopTrafficDriver(car);
     }
     return out;
   };
@@ -7517,10 +7582,7 @@
       // stands on 24 degrees of banking: the door side is up to 0.7 m off the
       // car's own height; a car on a ramp or a deck is not at sea level)
       const ex = car.pos.x + lx * Math.cos(h) + lz * Math.sin(h), ez = car.pos.z - lx * Math.sin(h) + lz * Math.cos(h);
-      const cy = +car.pos.y || 0;
-      let ey = CBZ.groundAt ? +CBZ.groundAt(ex, ez, cy + 1.0) : (CBZ.floorAt ? +CBZ.floorAt(ex, ez) : cy);
-      if (!Number.isFinite(ey)) ey = cy;
-      P.pos.set(ex, ey, ez);
+      P.pos.set(ex, doorGround(car, ex, ez), ez);
       P.grounded = true; P.vy = 0;
       CBZ.playerChar.group.position.copy(P.pos);
     }
@@ -11099,13 +11161,15 @@
      the height is added here. */
   /* BETWEEN TWO STEPS A FAR CAR ROLLS ON, by the way it took in the last one and what its speed was doing:
      a place and a heading, nothing asked and nothing decided. rollFrom notes where it stands before a step,
-     rollOn carries it, takeBack undoes that before the next step (what pushed it meanwhile stays pushed). */
+     rollOn carries it, takeBack undoes that before the next step (what pushed it meanwhile stays pushed).
+     Keep this buffer separate from _roll, the chassis angle. Feeding an object to the wheel
+     controller on takeover made the entire car's rotation matrix non-finite. */
   function rollFrom(c, T) {
-    const q = c._roll || (c._roll = { on: false, seen: false, t: 0, T: 0, x: 0, y: 0, z: 0, h: 0, v: 0, ux: 0, uy: 0, uz: 0, sp: 0, a: 0, w: 0, dx: 0, dy: 0, dz: 0, dh: 0, px: 0, pz: 0 });
+    const q = c._trafficStep || (c._trafficStep = { on: false, seen: false, t: 0, T: 0, x: 0, y: 0, z: 0, h: 0, v: 0, ux: 0, uy: 0, uz: 0, sp: 0, a: 0, w: 0, dx: 0, dy: 0, dz: 0, dh: 0, px: 0, pz: 0 });
     q.T = T; q.x = c.pos.x; q.y = c.pos.y; q.z = c.pos.z; q.h = c.heading; q.v = c.v || 0; q.t = 0; q.seen = false;
   }
   function rollOn(c, dt) {
-    const q = c._roll; if (!q || !(q.T > 0) || !c.group || !carShown(c) || (c._proxyRec && c._proxyRec.inView === false)) return false;
+    const q = c._trafficStep; if (!q || !(q.T > 0) || !c.group || !carShown(c) || (c._proxyRec && c._proxyRec.inView === false)) return false;
     if (!q.seen) {                                    // the first frame after a step: what did it do?
       q.seen = true; const x = c.pos.x - q.x, z = c.pos.z - q.z, l = Math.hypot(x, z), v = Math.abs(c.v || 0);
       if (l < 0.02 || v < 0.15 || l > 60 * q.T + 1) q.sp = 0;
@@ -11116,7 +11180,7 @@
     q.dx = q.ux * s; q.dy = q.uy * s; q.dz = q.uz * s; q.dh = q.w * u; q.on = true;
     c.pos.x += q.dx; c.pos.y += q.dy; c.pos.z += q.dz; c.heading += q.dh; c.group.rotation.y = c.heading; q.px = c.pos.x; q.pz = c.pos.z; return true;
   }
-  function takeBack(c) { const q = c._roll; q.on = false; if (Math.abs(c.pos.x - q.px) > 1.5 || Math.abs(c.pos.z - q.pz) > 1.5) return;          // (somebody has put it elsewhere)
+  function takeBack(c) { const q = c._trafficStep; q.on = false; if (Math.abs(c.pos.x - q.px) > 1.5 || Math.abs(c.pos.z - q.pz) > 1.5) return;          // (somebody has put it elsewhere)
     c.pos.x -= q.dx; c.pos.y -= q.dy; c.pos.z -= q.dz; c.heading -= q.dh; }
   /* A PHONE DRAWS A CAR'S BODY WHILE THE CAR IS TWENTY-FOUR POINTS LONG. Its simplified body is still ten thousand triangles,
      and it was drawn so out to the fog: 100,000 triangles and eighty draws of far traffic in one street (looks/r94). Its far
@@ -11247,6 +11311,17 @@
     if (c._deferred && !c._clearing) materializeCar(c);
     if (c._sleep && c._shed && !c._clearing) materializeCar(c);
     leaveSleep(c);
+  }
+  // A moving car can have lost its body to distance culling without ever
+  // sleeping. Once it stops at the door moverVis no longer runs to restore it.
+  function showBoardingCar(c) {
+    if (!c || c.dead || c._clearing || !c.group) return;
+    if (c._proxy || c._deferred || c._sleep) wakeCar(c);
+    if (c._proxy || c._deferred || c._shed) return;
+    c._farBody = false; c._parkFarHold = false;
+    c.group.visible = true;
+    if (CBZ._matrixOwnStamp != null && c.group._cbzMatrixOwnedFrame === CBZ._matrixOwnStamp) c.group._cbzMatrixOwnedFrame = -1;
+    if (c._lodTrack?.on) CBZ.carLodRestore?.(c);
   }
   function leaveSleep(c) {
     if (!c._sleep) return;
@@ -11669,6 +11744,7 @@
     }
     return builds;
   }
+  let _wakeLast = 0;
   function wakeSlice(camx, camz, dt) {
     let builds = pumpPhoneDeferred(camx, camz, dt) || 0, late = false;
     for (let k = Math.min(6, lookWait.length); k > 0 && builds < 1; k--) {      // (one a step, whichever has its look, or is close)
@@ -11677,7 +11753,10 @@
       if (lookReady(c.model) || dx * dx + dz * dz < 28 * 28) { materializeCar(c); builds++; } else lookWait.push(c);
     }
     sleepRing();                        // the fog can change with the quality tier / weather
-    const maxBuilds = (dt > 0.035 || CBZ.frameWorkMs > 22) ? 0 : 1;
+    // (a heavy frame puts a parked car off, never for good: on a machine whose every frame is heavy none came back)
+    const heavy = dt > 0.035 || CBZ.frameWorkMs > 22, nowS = performance.now() / 1000;
+    if (!heavy) _wakeLast = nowS;
+    const maxBuilds = heavy && nowS - _wakeLast < 0.35 ? 0 : 1;
     const n = Math.min(WAKE_SLICE, sleepers.length);
     const P = CBZ.player;
     const highIndoorPhone = CBZ.deviceClass === "phone" && P && P.pos && P.pos.y > 25 && !P._aircraft &&
@@ -11697,7 +11776,7 @@
       if (c.dead || !sleepable(c) || (near3 < wakeAt2(c) && near3 < bodyD2(c) * 0.8 && !(highIndoorPhone && c._shed && Math.abs((c.pos.y || 0) - P.pos.y) > 25))) {
         if ((c._shed || c._deferred) && !c.dead && c !== (P && P._vehicle)) {
           if (builds >= maxBuilds || (!lookReady(c.model) && dx * dx + dz * dz > 28 * 28)) { _wakeCursor++; continue; }
-          builds++;
+          builds++; _wakeLast = nowS;
         }
         wakeCar(c);   // swap-remove: this index now holds another sleeper
       }
@@ -11940,6 +12019,8 @@
       CBZ.netRemoteList(_vRemotes);
       _remN = _vRemotes.length;
     }
+    const boardingCar = CBZ.boarding?.playerCar?.();
+    if (boardingCar) showBoardingCar(boardingCar);
     const carsList = activeCars();
     if (!carsList.length && !cityWorld) return;
     let guestFast = false;
@@ -12022,7 +12103,7 @@
       // a Bullring race car is posed by its own race (city/speedway_race.js), parked or racing
       if (c._raceCar) continue;
       dt = baseDt;     // reset each car (a strided far car overrides this below)
-      if (c._roll && c._roll.on) takeBack(c);          // (the piece it rolled on by itself since its last step: the step does it exactly)
+      if (c._trafficStep && c._trafficStep.on) takeBack(c);          // (the piece it rolled on by itself since its last step: the step does it exactly)
       /* A CHAINED-DOWN LOAD HAS NO GROUND UNDER IT. This pass runs at 37 and
          vehicle_hold.js writes strapped freight at 12.7, so anything this loop
          does to a latched car is the LAST word — and what it does to a car with

@@ -2490,27 +2490,59 @@
     if (p && p.cabinet) { try { const c = p.cabinet(); if (c && c.chief) return { name: c.chief.display || c.chief.name, role: c.chief.role || "Chief of Staff" }; } catch (e) {} }
     return { name: "Chief of Staff", role: "Chief of Staff" };
   }
+  // A yes marks the next place the President needs to reach on foot.
+  // Boarding and starting the event still belong to the diary and the car.
+  function markAppearance(it) {
+    const s = stateOf(it), map = CBZ.fullMap;
+    if (!playerPres() || !map?.setWaypoint || map.picking?.() || map.launcherContext?.() ||
+        !["pending", "prep", "live"].includes(s.phase) || CBZ.motorcade?.active?.()) return;
+    const home = site(), place = it.place;
+    let point, name;
+    if (it.kind === "speech" && place.stage === "balcony") {
+      point = B.inside || place;
+      name = "Balcony door upstairs";
+    } else if (it.kind === "speech") {
+      point = place;
+      name = "Rally at " + place.name;
+    } else {
+      point = CBZ.motorcade?.car?.()?.pos || (home && { x: home.cx, z: home.cz - 4.5 });
+      name = "Motorcade to " + place.name;
+    }
+    if (point) s.pin = map.setWaypoint(point.x, point.z, name, { exact: true });
+  }
+  function clearAppearancePin(s) {
+    const map = CBZ.fullMap;
+    if (s.pin && map?.waypoint?.() === s.pin) map.clearWaypoint();
+    s.pin = null;
+  }
   function remind(it) {
     const O = CBZ.presidentOffice;
     if (!O || typeof O.offer !== "function") return;
-    const pl = it.place && it.place.name ? it.place.name : "the city";
-    let line;
-    if (it.kind === "speech" && it.place.stage === "balcony") line = "Sir, the crowd is on the lawn. You're on the balcony in a few minutes. The door is upstairs, at the front of the residence.";
-    else if (it.kind === "speech") line = "Sir, the rally at " + pl + " is about to start. The cars are waiting in the motor court.";
-    else if (it.kind === "visit") line = "Sir, you're expected at " + pl + ". The motorcade is waiting in the motor court.";
-    else line = "Sir, the motorcade leaves for " + pl + " shortly. The car is in the motor court.";
+    const pl = it.place.name || "the city";
+    const balcony = it.kind === "speech" && it.place.stage === "balcony";
+    // The speech bubble may be gone by the time the player answers.
+    // Both actions must make sense on their own, including on a narrow phone.
+    const action = balcony ? "Give balcony speech" : it.kind === "speech" ? "Speak at " + pl :
+      it.kind === "visit" ? "Visit " + pl : "Ride to " + pl;
+    const cancel = balcony ? "Cancel speech" : it.kind === "speech" ? "Cancel rally" :
+      it.kind === "visit" ? "Cancel visit" : "Cancel trip";
+    const line = balcony ? "Sir, the crowd is on the lawn. Your speech is on the balcony upstairs." :
+      it.kind === "speech" ? "Sir, they're ready for your speech at " + pl + "." :
+      "Sir, the motorcade is ready to leave for " + pl + ".";
     try {
       O.offer({
         id: "pub:" + it.id, via: "aide", urgent: true, topic: "schedule", who: cabinetChief(), expires: 40,
         line: line,
-        yes: { label: "Go", reply: "They're ready for you." },
-        no: { label: "Cancel", reply: "I'll tell them.", run: function () { cancelItem(it, "cancelled"); } },
+        yes: { label: action, run: function () { markAppearance(it); },
+          reply: balcony ? "The balcony door is upstairs." : it.kind === "speech" ? "The crowd is waiting at " + pl + "." : "Your car is in the motor court." },
+        no: { label: cancel, reply: "I'll tell them.", run: function () { cancelItem(it, "cancelled"); } },
       });
     } catch (e) {}
   }
   function cancelItem(it, why) {
     const s = stateOf(it);
     if (s.phase === "done" || s.phase === "cancelled" || s.phase === "skipped") return;
+    clearAppearancePin(s);
     const wasLive = s.phase === "live";
     s.phase = "cancelled";
     if (wasLive && APP.live && APP.live.item.id === it.id) endLive("cancel");
@@ -2639,6 +2671,7 @@
     APP.live = null;
     const it = L.item;
     const s = stateOf(it);
+    clearAppearancePin(s);
     if (s.phase === "live") s.phase = "done";
     if (L.sp && L.sp.awaiting && CBZ.campaignUI && CBZ.campaignUI.clearDialogue) { try { CBZ.campaignUI.clearDialogue(); } catch (e) {} }
     if (it.kind === "speech") {
@@ -2826,6 +2859,7 @@
       if ((s.phase === "pending" || s.phase === "prep") && isCancelled(it)) { cancelItem(it, lockdown().active ? "lockdown" : "vacant"); continue; }
       if (s.phase === "live") continue;
       if (T >= it.t1) {
+        clearAppearancePin(s);
         s.phase = "missed";
         if (CROWD.stage && CROWD.stage.itemId === it.id) { if (CROWD.stage.kind === "rally") dropRally(); crowdRelease(true); }
         continue;
@@ -4384,6 +4418,7 @@
     for (let i = 0; i < CONS.items.length; i++) dropItem(CONS.items[i], true);
     CONS.items.length = 0;
     dropRally();
+    for (const s of Object.values(APP.state)) if (s.pin) clearAppearancePin(s);
     APP.state = {}; APP.extra = []; APP.live = null;
     NPCP.away = false; NPCP.ped = null;
   }

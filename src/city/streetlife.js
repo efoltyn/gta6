@@ -2519,7 +2519,7 @@
         if (CBZ.setCharPose && ped.char) CBZ.setCharPose(ped.char, "stand");
         };
         // (the crowd's form of him comes in over his body before that goes: entities/crowdgpu.js)
-        if (keepRow && S.life[r] === ST.ALIVE && ST.comeBack) { ent.away = true; ST.comeBack(r, park); } else park();
+        if (keepRow && S.life[r] === ST.ALIVE && ST.comeBack) { ent.away = true; ST.comeBack(r, park, ped); } else park();
       } else if (ped) {
         // a body is the world's (the corpse law): the slot gets a new rig later
         ent.ped = null; poolReady = false;
@@ -2528,12 +2528,18 @@
     if (S.life[r] === ST.ALIVE) S.hide[r] = 0;
     if (g >= 0) clique(g);
   }
+  /* THE FORM HE LEFT GOES WITH HIM: it thins out for half a second after he has become real, wherever he goes in it, with his
+     group or running for his life. (Whoever took fright just then ran out of a second self that walked on.) */
+  function follow(r, ped) {
+    const mv = ped._mv;
+    S.x[r] = ped.pos.x; S.z[r] = ped.pos.z; S.y[r] = ped.pos.y || S.y[r];
+    S.yaw[r] = ped.group.rotation.y; S.turn[r] = 0; S.vx[r] = mv ? mv.vx || 0 : 0; S.vz[r] = mv ? mv.vz || 0 : 0; S.posT[r] = stamp();
+  }
   // a promoted member: the rig walks to the row's slot (CBZ.moves through peds.js)
   function rigFollow(r, g, dt) {
     const ent = POOL[mRig[r]], ped = ent && ent.ped;
     if (!ped) { mRig[r] = -1; S.hide[r] = 0; return; }
-    S.x[r] = ped.pos.x; S.z[r] = ped.pos.z; S.y[r] = ped.pos.y || S.y[r];
-    S.yaw[r] = ped.group.rotation.y; S.turn[r] = 0; S.vx[r] = 0; S.vz[r] = 0; S.posT[r] = stamp();
+    follow(r, ped);
     if (busy(ped)) { detach(r); return; }
     const standing = gMode[g] === MODE.STAND || gMode[g] === MODE.HELP || gMode[g] === MODE.WAIT || gMode[g] === MODE.GAZE;
     const dx = mTX[r] - ped.pos.x, dz = mTZ[r] - ped.pos.z, d = Math.hypot(dx, dz);
@@ -2924,6 +2930,7 @@
     // the near ring: real bodies
     promoT += dt;
     if (promoT > 0.25) { promoT = 0; promoteTick(); }
+    for (let k = 0; k < POOL.length; k++) { const e = POOL[k]; if (e && e.row >= 0 && e.ped && !e.ped.dead) follow(e.row, e.ped); }
     // the hurt who crawled off and the dead the store keeps: out of our count;
     // a hurt body far off and unseen is taken away
     cleanT += dt;
