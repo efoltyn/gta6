@@ -8651,7 +8651,7 @@
         if (car._waterT > GRACE + BAIL) {
           // driver bails: the car is a drowned wreck for good
           car.dead = true;
-          car.group.position.set(car.pos.x, sinkY, car.pos.z);
+          car.group.position.set(car.pos.x, sinkY + Math.min(0, car._terrY || 0), car.pos.z);
           CBZ.cityExitVehicle();
           CBZ.city && CBZ.city.note("The car went under, swim!", 2.0);
           return;
