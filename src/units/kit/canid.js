@@ -2140,6 +2140,7 @@
     if (postK < 0.08) {
       if (st.wasPost) { CBZ.quadGait.reset(G, gx / sc, gz / sc, h, ground, gy / sc); st.wasPost = false; }
       G.vl = st.vl;
+      const mk = G.mark || (G.mark = { kind: "paw", size: 0, sc: 1, who: 1 }); mk.sc = sc; mk.size = 0.085 * Math.pow((D.mass || 30) / 35, 0.3) * (D.mass ? 1 : sc);
       CBZ.quadGait.step(G, dt, st.v, st.turn, gx / sc, gz / sc, h, ground, gy / sc);
     } else st.wasPost = true;
     const moveK = clamp(av / (0.4 * sqrt(K)), 0, 1) * (1 - postK);

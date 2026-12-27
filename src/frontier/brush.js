@@ -19,7 +19,8 @@
   const S=F.landSample,H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,sm=(a,b,v)=>{v=max(0,min(1,(v-a)/(b-a)));return v*v*(3-2*v);};
   F.brushReach=REACH;
   F.brushAt=(x,z)=>{
-    const thick=1-sm(.30,.62,S(0,(x+z*.4)/211,(z-x*.4)/211)*.6+S(0,x/57+.13,z/57+.13)*.4),sand=sm(1500,1900,F.climate(x,z).e),th=.66-.13*thick*(1-.55*sand);
+    const dry=F.climate(x,z).e;if(dry>1820)return 0;                                            // (nothing on the sand. LAND_GLSL lets its dots go from 1650 to 1950)
+    const thick=1-sm(.30,.62,S(0,(x+z*.4)/211,(z-x*.4)/211)*.6+S(0,x/57+.13,z/57+.13)*.4),sand=sm(1500,1900,dry),th=.66-.13*thick*(1-.55*sand);
     const b=S(2,(x*.6-z*.8)/143,(z*.6+x*.8)/143)*.5+S(2,(x*.92+z*.39)/107+.3,(z*.92-x*.39)/107+.3)*.5;return b>th?b-th+.01:0;
   };
   /* a bush: five cards through one another, and on each the side of a shrub: stems fanning from the root, some three hundred small
@@ -60,13 +61,19 @@ transformed*=1.0-smoothstep(${(REACH*.5).toFixed(1)},${REACH.toFixed(1)},distanc
      mat.userData.cbzInstanceBounded=true;
       const m=new THREE.InstancedMesh(g,mat,MOST);m.count=0;m.frustumCulled=false;m.castShadow=false;m.receiveShadow=true;m.name="Frontier brush";m.userData.dynamic=m.userData.noBatch=true;m.raycast=()=>{};m.setColorAt(0,col.setRGB(1,1,1));m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);m.instanceColor.setUsage(THREE.DynamicDrawUsage);root.add(m);return m;});
   }
+  // on something a town was given to stand there (street.js F.putDown): a bush grew through the basin of Rivergate's fountain
+  const put=(x,z,pad)=>{for(const k in F.putDown||{})for(const q of F.putDown[k]){const a=q.x-x,b=q.z-z,r=q.r+pad;if(a<r&&a>-r&&a*a+b*b<r*r)return true;}return false;};
+  // and a town is given its things after the country round it has its brush: the pieces they stand on are worked out again
+  F.brushAgain=L=>{for(const q of L)for(const a of [-1,1])for(const b of [-1,1]){const key=floor((q.x+a*q.r)/CHUNK)*4096+floor((q.z+b*q.r)/CHUNK),at=kept.get(key);if(!at)continue;clear(at);kept.delete(key);next=0;}};
   function chunk(i,j){
-    const L=[],x0=i*CHUNK,z0=j*CHUNK;
+    const L=[],x0=i*CHUNK,z0=j*CHUNK,h=CHUNK/2;
+    // (nor in anybody's garden: F.clearance knows the house, not what is fenced in round it. Two stood in a villa's swimming pool)
+    const G=(C.city.arena.lots||[]).filter(l=>l.parcel&&l.parcel.w&&abs(l.cx-x0-h)<h+l.parcel.w/2+2&&abs(l.cz-z0-h)<h+l.parcel.d/2+2);
     for(let a=0;a<CHUNK;a+=STEP)for(let b=0;b<CHUNK;b+=STEP){
       const x=x0+a+STEP*.5,z=z0+b+STEP*.5,k=F.brushAt(x,z);if(!k)continue;
       const u=H(x,z,0x7b1),v=H(z,x,0x7b2),X=x+(u-.5)*1.5,Z=z+(v-.5)*1.5;
       if(F.coast(X,Z)<30||F.roadGap(X,Z)<19||F.clearance(X,Z)<8)continue;const y=F.height(X,Z);if(y>90||abs(F.height(X+3,Z)-y)>1.9||abs(F.height(X,Z+3)-y)>1.9)continue;
-      if(F.reservedAt&&F.reservedAt(X,Z,3)||(F.cuts||[]).some(c=>c(X,Z)))continue;
+      if(F.reservedAt&&F.reservedAt(X,Z,3)||(F.cuts||[]).some(c=>c(X,Z))||put(X,Z,.9)||G.some(l=>abs(X-l.cx)<l.parcel.w/2+1&&abs(Z-l.cz)<l.parcel.d/2+1))continue;
       const cl=F.climate(X,Z),sand=sm(1350,1750,cl.e+(u-.5)*300),cold=1-sm(-2150,-1750,cl.s),kind=u*7%1<sand*.86?1:v*5%1<.26+.4*cold?2:0;
       L.push([X,y,Z,(.55+min(1,k*9)*.55+.4*v)*(kind===2?.8:1),kind,.78+.42*(u*13%1),u*6.28]);
     }

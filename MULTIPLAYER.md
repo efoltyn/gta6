@@ -426,8 +426,8 @@ is whole and dressed, and then he stands where the host's last word has him. The
 come from `CBZ.charParts` (`src/entities/character.js`): it runs the dressing, stops at the
 first part that is missing, has that cut a few rings at a time, and starts over.
 
-`CBZ.inPieces` (`src/core/loop.js`) has three ranks. `soon` is for work somebody waits for
-and that is short: a body, a coat. Then the rest: the shop in front of you, a wall's tag.
+`CBZ.inPieces` (`src/core/loop.js`) has ranks. `soon` is for work somebody waits for
+and that is short: a body, a coat. `near` is what you walk up to: a shop. Then the rest: a wall's tag.
 `later` is for what only makes a far thing cheaper to draw. Give a job the right one: a few
 hundred far cars ahead of a shop kept its shelves empty for twenty seconds.
 

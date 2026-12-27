@@ -1383,7 +1383,7 @@
     }
     if (!work) for (let i = 0; i < near.length; i++) {
       const p = near[i][1]; if (p.built) continue;
-      if (CBZ.inPieces) work = { plan: p, J: CBZ.inPieces(planSteps(p), { name: "shelves", ms: function () { const l = CBZ.stepLoad ? CBZ.stepLoad() : 0; return p.off < 7 ? 6 : l > 1 ? 1.2 : l ? 2 : 3.5; } }) };
+      if (CBZ.inPieces) work = { plan: p, J: CBZ.inPieces(planSteps(p), { name: "shelves", near: true, ms: function () { const l = CBZ.stepLoad ? CBZ.stepLoad() : 0; return p.off < 7 ? 6 : l > 1 ? 1.2 : l ? 2 : 3.5; } }) };
       else buildPlan(p);
       break;
     }

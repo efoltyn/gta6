@@ -44,16 +44,16 @@
          the middle         oak: groves in the hollows, one by itself on open pasture
          the warm south     oak and cypress by the shore, palms along the last hundred metres
          the dry edge       juniper, wide apart, the oaks among them gone to straw
-         the desert         no trees. A saguaro here and there on stony ground, a dead one now and then
+         the desert         nothing. (Saguaros stood on it by the hundred: a sand sea is bare, and that is what is beautiful in it)
 
        Groves have edges where the ground does (two sizes of noise), not where a square ends. */
-    const S=F.landSample,H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,sm=(a,b,v)=>{v=(v-a)/(b-a);v=v<0?0:v>1?1:v;return v*v*(3-2*v);},woods={fir:[],firSnow:[],oak:[],oakGold:[],juniper:[],cypress:[],palm:[],saguaro:[],dead:[]},phone=C.deviceClass==="phone",step=phone?27:21;
+    const S=F.landSample,H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,sm=(a,b,v)=>{v=(v-a)/(b-a);v=v<0?0:v>1?1:v;return v*v*(3-2*v);},woods={fir:[],firSnow:[],oak:[],oakGold:[],juniper:[],cypress:[],palm:[]},phone=C.deviceClass==="phone",step=phone?27:21;
     if(S)for(let gx=-3820;gx<3820;gx+=step)for(let gz=-4080;gz<3200;gz+=step){
       const a=H(gx,gz,0x91),b=H(gz,gx,0x92),x=gx+(a-.5)*step*1.7,z=gz+(b-.5)*step*1.7,r=H(x,z,0x93),q=H(z,x,0x94);
       const c=F.climate(x,z),e=c.e,n=c.s,grove=S(0,x/690+.21,z/690+.63)*.55+S(0,x/213+.4,z/213)*.45;let kind="",want=0,h=0;
       const dry=sm(1050,1550,e+260*(q-.5)),desert=sm(1500,1800,e+160*(q-.5)),cold=-n+150*(q-.5);
       if(cold>1930){kind="firSnow";want=sm(.47,.58,grove)*.85+.02;want*=1-.75*desert;want*=1-.8*sm(3050,3700,cold);h=(7+9*r)*(1-.45*sm(3000,3700,cold));}
-      else if(desert>.5){if(q<.035){kind="dead";want=.10;h=3.5+3*r;}else{kind="saguaro";want=.055*sm(.42,.66,grove);h=3.2+4.6*r;}}
+      else if(e>1620)continue;
       else if(dry>.5){kind=q<.16?"oakGold":"juniper";want=.05+.22*sm(.44,.66,grove);h=kind==="juniper"?2.6+2.6*r:5+3.5*r;}
       else{
         const west=1-sm(-2600,-900,x+500*(grove-.5)),south=sm(1500,2300,z+500*(grove-.5)),up=cold>1500;kind=q<(up?.75:west*.55+.03)?"fir":"oak";

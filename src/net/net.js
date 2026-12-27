@@ -446,7 +446,7 @@
     if (a.h !== b.h || a.s !== b.s || a.hp !== b.hp || a.w !== b.w ||
         a.dead !== b.dead || a.cr !== b.cr || a.q !== b.q || a.ld !== b.ld || a.aim !== b.aim ||
         a.p[0] !== b.p[0] || a.p[1] !== b.p[1] || a.p[2] !== b.p[2] ||
-        !sameArr(a.car, b.car) || !sameArr(a.fly, b.fly)) return false;
+        !sameArr(a.car, b.car) || !sameArr(a.fly, b.fly) || !sameArr(a.sb, b.sb)) return false;
     if (a.car) {
       if (a.cp !== b.cp) return false;
       if (a.cm !== b.cm) {
@@ -471,6 +471,7 @@
     };
     if (P.dead) m.dead = 1;
     if (P.crouch) m.cr = 1;
+    const sb = P._snowboard && CBZ.snowboardNet && CBZ.snowboardNet.said(); if (sb) { m.sb = sb; m.h = r100(CBZ.snowboardNet.facing()); }      // (tilted with the hill, his rig has no heading of its own to read)
     if (net.cannotHear()) m.q = 1;      // (his sound is off: who talks near him writes it down for him, networds.js)
     if (CBZ.cardUp) m.ld = 1;           // (behind his loading card: where he will be, not yet there)
     // holding a gun (host turns this into NPC gunpoint reactions near you)
