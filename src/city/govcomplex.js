@@ -2746,7 +2746,7 @@
   }
   function siteTreeSize(x, z) { return 0.92 + h01(x, z, 0x7e5) * 0.22; }
   function farSiteTrees(city, site, def) {
-    if (!CBZ.farStand || !CBZ.farStand.wanted() || !city.root) return;
+    if (!CBZ.farStand || !CBZ.farStand.wanted() || !city.root || !CBZ.vegetationKit) return;
     const spec = def.id === "execmansion" ? MANSION_ESTATE : def.id === "governor" ? GOVERNOR_ESTATE : def.estate || null;
     const c = { rect: site.rect, cx: site.cx, cz: site.cz, root: city.root };
     let pts = null, F = estateFrame(c, 1);
@@ -2757,8 +2757,8 @@
       pts = estateTrees(spec, v1 == null ? Object.assign(T, { allee: false }) : T, v1, F.hv, spec.driveW || 11);
     }
     const far = [], put = function (x, z, y, big) {
-      const sc = siteTreeSize(x, z);
-      far.push({ x: x, y: y, z: z, h: (big ? 3.6 : 2.7) * sc, top: (big ? 9.2 : 6.9) * sc, r: (big ? 2.9 : 2.1) * sc, bole: (big ? 0.22 : 0.2) * sc, conifer: true, hex: 0x5a8a45, ry: h01(x, z, 0x7e6) * 6.283 });
+      const sc = siteTreeSize(x, z), PT = CBZ.vegetationKit.planted(big ? "big" : "street");
+      far.push({ x: x, y: y, z: z, h: PT.seat * sc, top: (PT.seat + PT.h) * sc, r: PT.r * sc, bole: PT.bole * sc, conifer: false, hex: PT.hex[0], ry: h01(x, z, 0x7e6) * 6.283 });
     };
     for (const p of pts || []) { const q = F.p(p[0], p[1]); put(q.x, q.z, YP, true); }
     if (def.id === "defence") for (const sx of [-1, 1]) for (const sz of [-1, 1]) put(c.cx + sx * COURT, c.cz + sz * COURT, YP, false);
@@ -2769,19 +2769,11 @@
   // TREES from the shared vegetation kit (leaf-card crowns, painted bark) —
   // the same trees the streets use, instanced, each with a trunk collider.
   function trees(F, pts, big, opts) {
-    if (!pts.length || !CBZ.treeTrunkGeo || !CBZ.treeCrownGeo) return 0;
-    opts = opts || {};
     const VK = CBZ.vegetationKit;
-    let trunk = null, crown = null;
-    try {
-      trunk = CBZ.treeTrunkGeo({ rTop: 0.14, rBase: 0.24, h: big ? 4.2 : 3.2, seg: 8, roots: 5, rise: 0.2, dip: 0.04, spread: 1.8, flare: 1.4, uvRepeat: 3, site: "estate" });
-      crown = CBZ.treeCrownGeo({ tiers: 3, r: big ? 2.9 : 2.1, h: big ? 5.6 : 4.2, seg: 8, taper: 0.72, site: "estate", leaf: !!VK, cards: 18 });
-    } catch (e) { return 0; }
-    if (!trunk || !crown) return 0;
-    const tm = VK ? VK.material("wood", 0x8c6a48) : cm(EST.bark);
-    const leaf = VK && VK.leaves ? VK.leaves(crown, 0x5a8a45) : null; if (leaf) crown = leaf.geometry;
-    const crm = leaf ? leaf.material : VK ? VK.material("foliage", 0x5a8a45) : cm(0x3f6e38);
-    const ti = [], ci = [], feet = [], base = big ? 3.6 : 2.7, baseY = opts.y != null ? opts.y : YP;
+    if (!pts.length || !VK || !VK.planted) return 0;
+    opts = opts || {};
+    const PT = VK.planted(big ? "big" : "street"), trunk = PT.wood, tm = VK.material("wood", PT.bark), leaf = VK.leaves(PT.crown, PT.hex[0]), crown = leaf.geometry, crm = leaf.material;
+    const ti = [], ci = [], feet = [], base = PT.seat, baseY = opts.y != null ? opts.y : YP;
     for (const p of pts) {
       const q = F.p(p[0], p[1]);
       const sc = siteTreeSize(q.x, q.z), ry = h01(q.x, q.z, 0x7e6) * 6.283;

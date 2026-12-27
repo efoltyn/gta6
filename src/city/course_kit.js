@@ -530,16 +530,13 @@
     }
     // trees in two draws: stems and crowns
     *plant() {
-      const T = this.trees; if (!T.length || !CBZ.treeTrunkGeo || !CBZ.treeCrownGeo || !CBZ.vegetationKit) return;
-      const V = CBZ.vegetationKit, ramp = (geo, low) => { geo.computeBoundingBox(); const p = geo.attributes.position, y0 = geo.boundingBox.min.y, h = geo.boundingBox.max.y - y0 || 1, c = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = low + (1 - low) * Math.sqrt((p.getY(i) - y0) / h); geo.setAttribute("color", new THREE.BufferAttribute(c, 3)); return geo; };
-      const G = K.keep("trees", () => ({ stem: ramp(CBZ.treeTrunkGeo({ rTop: 0.1, rBase: 0.24, h: 1, seg: 8, roots: 4, spread: 2.1, flare: 1.4, site: "island", uvRepeat: 1.4 }).clone(), 0.6),
-        crowns: [0, 1].map(v => { const c = CBZ.treeCrownGeo({ tiers: 3, r: [2.5, 2.2][v], h: [3.4, 4][v], n: 5, cards: 14, site: "island", leaf: true, seed: 5 + v * 9 }).clone(); c.computeBoundingBox(); c.translate(0, -(c.boundingBox.min.y + c.boundingBox.max.y) / 2, 0); return c.attributes.color ? c : ramp(c, 0.6); }) }));
-      yield;
-      const at = T.map(([x, z, h, tint], i) => { const w = this.site.w(x, z); return { x: w[0], z: w[1], y: 0, h: h || 8, ry: hash(i, 3) * 6.28, v: i & 1, tint: tint || 0x9db96a }; });
+      const T = this.trees, V = CBZ.vegetationKit; if (!T.length || !V || !V.planted) return;
+      const G = ["big", "street"].map(k => V.planted(k)); yield;
+      const at = T.map(([x, z, h, tint], i) => { const w = this.site.w(x, z), v = i & 1; return { x: w[0], z: w[1], ry: hash(i, 3) * 6.28, v, s: (h || 8) / (G[v].seat + G[v].h), tint: tint || G[v].hex[0] }; });
       const own = o => Object.assign({ owner: "course", frustumCulled: true, castShadow: !HAND, name: "course-trees" }, o);
       const add = (o, L) => { const m = V.instanceLayer(this.site.root, own(o), L); if (m) { m.computeBoundingSphere?.(); m.userData.dynamic = true; (this.wood || (this.wood = [])).push(m); } };
-      add({ geometry: G.stem, material: V.material("wood"), color: c => c.set(0x8d7a66), transform: (d, t) => { d.position.set(t.x, t.y, t.z); d.rotation.set(0, t.ry, 0); d.scale.set(t.h / 6, t.h * 0.62, t.h / 6); } }, at);
-      for (const v of [0, 1]) add({ geometry: G.crowns[v], material: V.material("foliage"), color: (c, t) => c.set(t.tint), transform: (d, t) => { d.position.set(t.x, t.h * 0.68, t.z); d.rotation.set(0, t.ry, 0); d.scale.set(t.h / 7.4, t.h / 6.2, t.h / 7.4); } }, at.filter(t => t.v === v));
+      add({ geometry: G[1].wood, material: V.material("wood"), color: c => c.set(G[1].bark), transform: (d, t) => { d.position.set(t.x, 0, t.z); d.rotation.set(0, t.ry, 0); d.scale.setScalar(t.s * G[t.v].grown); } }, at);
+      for (const v of [0, 1]) add({ geometry: G[v].crown, material: V.material("foliage"), color: (c, t) => c.set(t.tint), transform: (d, t) => { d.position.set(t.x, G[v].seat * t.s, t.z); d.rotation.set(0, t.ry, 0); d.scale.setScalar(t.s); } }, at.filter(t => t.v === v));
       for (const t of at) { const c = { minX: t.x - 0.25, maxX: t.x + 0.25, minZ: t.z - 0.25, maxZ: t.z + 0.25, y0: 0, y1: 4, ref: "course-" + this.id }; CBZ.colliders.push(c); this.site.cols.push(c); }
     }
     // the poles' lamps are lamps of the world's own (city/shopglow.js) and points of light to the horizon

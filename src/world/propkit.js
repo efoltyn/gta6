@@ -33,9 +33,9 @@
   const rgb = function (hex) { return [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255]; };
   function Bake() { this.P = []; this.N = []; this.C = []; this.F = null; this.stack = []; this.roles = []; }
   const D = Bake.prototype;
-  // the frame the next parts are laid in; frames nest until back()
+  // the frame the next parts are laid in (s: one scale or three); frames nest until back()
   D.at = function (x, y, z, rx, ry, rz, s) {
-    const m = new THREE.Matrix4().compose(V.set(x || 0, y || 0, z || 0), Q.setFromEuler(E.set(rx || 0, ry || 0, rz || 0)), S.set(s || 1, s || 1, s || 1));
+    const m = new THREE.Matrix4().compose(V.set(x || 0, y || 0, z || 0), Q.setFromEuler(E.set(rx || 0, ry || 0, rz || 0)), Array.isArray(s) ? S.set(s[0], s[1], s[2]) : S.set(s || 1, s || 1, s || 1));
     if (this.F) m.premultiply(this.F); this.stack.push(this.F); this.F = m; return this;
   };
   D.back = function () { this.F = this.stack.pop() || null; return this; };
@@ -73,7 +73,7 @@
     const H = [w / 2, h / 2, d / 2], b = PHONE ? 0 : Math.min((o && o.b) || 0, H[0] * 0.9, H[1] * 0.9, H[2] * 0.9), T = o && o.top; BP.length = BN.length = 0;
     const c = function (s, a) { const v = [0, 0, 0]; for (let k = 0; k < 3; k++) v[k] = s[k] * (H[k] - (k === a ? 0 : b)); if (T) { const t = (v[1] + H[1]) / h; v[0] *= 1 + (T[0] - 1) * t; v[2] *= 1 + (T[1] - 1) * t; } return v; };
     const tri = function (P, Nn) { const u = [P[1][0] - P[0][0], P[1][1] - P[0][1], P[1][2] - P[0][2]], v = [P[2][0] - P[0][0], P[2][1] - P[0][1], P[2][2] - P[0][2]], f = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], q = Nn[0].map(function (k, i) { return k + Nn[1][i] + Nn[2][i]; }), ord = f[0] * q[0] + f[1] * q[1] + f[2] * q[2] < 0 ? [0, 2, 1] : [0, 1, 2]; for (const i of ord) { BP.push(P[i][0], P[i][1], P[i][2]); BN.push(Nn[i][0], Nn[i][1], Nn[i][2]); } };
-    const nrm = function (s, a) { const v = [0, 0, 0]; v[a] = s[a]; return v; }, quad = function (p, n) { tri([p[0], p[1], p[2]], [n[0], n[1], n[2]]); tri([p[0], p[2], p[3]], [n[0], n[2], n[3]]); };
+    const nrm = function (s, a) { const v = [0, 0, 0]; v[a] = s[a]; if (T && a !== 1) { const l = H[a] * (1 - T[a ? 1 : 0]) / h, q = Math.hypot(1, l); v[a] /= q; v[1] = l / q; } return v; }, quad = function (p, n) { tri([p[0], p[1], p[2]], [n[0], n[1], n[2]]); tri([p[0], p[2], p[3]], [n[0], n[2], n[3]]); };
     for (let k = 0; k < 3; k++) for (const s of [-1, 1]) {
       const a = BOX[k][0], u = BOX[k][1], v = BOX[k][2]; if (o && o.open && a === 1 && s > 0) continue;
       const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function (e) { const t = [0, 0, 0]; t[a] = s; t[u] = e[0]; t[v] = e[1]; return t; }); quad(q.map(function (t) { return c(t, a); }), q.map(function (t) { return nrm(t, a); }));
@@ -155,11 +155,12 @@
     if (!C2) return this.lay(P, Nn, M.identity(), hex, o);
     const at = this.C.length, m = this.lay(P, Nn, M.identity(), 0xffffff, o); for (let i = 0; i < cols.length; i++) { const h = rgb(hex(cols[i][0], cols[i][1])); for (let e = 0; e < 3; e++) this.C[at + i * 3 + e] *= h[e]; } return m;
   };
-  /* A lump: a ball pushed about. f(x, y, z) on the unit ball => its radius there, or a point. */
+  /* A lump: a ball pushed about. f(x, y, z) on the unit ball => its radius there, or a point. o.facet: broken, not worn. */
   D.blob = function (ws, hs, f, hex, x, y, z, rx, ry, rz, o) {
     const g = new THREE.SphereGeometry(1, sides(ws), PHONE ? Math.max(4, Math.ceil(hs * 0.7)) : hs), p = g.attributes.position;
     for (let i = 0; i < p.count; i++) { const a = p.getX(i), b = p.getY(i), c = p.getZ(i), r = f(a, b, c); if (typeof r === "number") p.setXYZ(i, a * r, b * r, c * r); else p.setXYZ(i, r[0], r[1], r[2]); }
     // (the seam of the ball is two rows of corners: they share a normal, or it shows)
+    if (o && o.facet) { const q = g.toNonIndexed(); g.dispose(); q.computeVertexNormals(); return this.put(q, hex, x, y, z, rx, ry, rz, 1, 1, 1, o); }
     g.computeVertexNormals(); const n = g.attributes.normal, w = sides(ws) + 1; for (let i = 0; i + w <= p.count + 1 && i + w - 1 < p.count; i += w) { const j = i + w - 1; A.set(n.getX(i) + n.getX(j), n.getY(i) + n.getY(j), n.getZ(i) + n.getZ(j)).normalize(); n.setXYZ(i, A.x, A.y, A.z); n.setXYZ(j, A.x, A.y, A.z); }
     return this.put(g, hex, x, y, z, rx, ry, rz, 1, 1, 1, o);
   };

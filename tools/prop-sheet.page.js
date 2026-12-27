@@ -67,7 +67,7 @@ window.__propSheet = (function () {
     const hold = new T.Group(); sc.add(hold); return (S = { sc, cam, hold, fl });
   }
   function draw(ctx, px, py, W, H, bx, yaw, pitch, zoom) {
-    const R = C.renderer, s = studio(); if (R.domElement.height < H) R.setSize(Math.max(R.domElement.width, W), H, false); c = bx.getCenter(new T.Vector3()), r = Math.max(0.12, bx.getSize(v).length() / 2), d = r / Math.sin(16 * Math.PI / 180) / (zoom || 1);
+    const R = C.renderer, s = studio(); if (R.domElement.height < H) R.setSize(Math.max(R.domElement.width, W), H, false); const c = bx.getCenter(new T.Vector3()), r = Math.max(0.12, bx.getSize(v).length() / 2), d = r / Math.sin(16 * Math.PI / 180) / (zoom || 1);
     s.cam.aspect = W / H; s.cam.near = d * 0.02; s.cam.far = d + 60; s.cam.position.set(c.x + Math.sin(yaw) * Math.cos(pitch) * d, Math.max(0.05, c.y + Math.sin(pitch) * d), c.z + Math.cos(yaw) * Math.cos(pitch) * d); s.cam.lookAt(c); s.cam.updateProjectionMatrix();
     const old = new T.Vector4(), so = new T.Vector4(); R.getViewport(old); R.getScissor(so); const st = R.getScissorTest(), pr = R.getPixelRatio(), sh = R.shadowMap.autoUpdate; R.shadowMap.autoUpdate = false; R.setRenderTarget(null);
     const cw = W / pr, ch = H / pr; R.setViewport(0, 0, cw, ch); R.setScissor(0, 0, cw, ch); R.setScissorTest(true); const ac = R.autoClear; R.autoClear = true; R.render(s.sc, s.cam);
@@ -82,8 +82,10 @@ window.__propSheet = (function () {
     });
     while (s.hold.children.length) s.hold.remove(s.hold.children[0]); return cv.toDataURL("image/jpeg", 0.86);
   }
+  // a material that fades itself by distance or place would hide a prop standing alone in a studio: draw it without its hook
+  const bareOf = new Map(), bare = (m) => { if (Array.isArray(m)) return m.map(bare); if (!m || m.isShaderMaterial || !Object.prototype.hasOwnProperty.call(m, "onBeforeCompile")) return m; let c = bareOf.get(m); if (!c) { c = m.clone(); delete c.onBeforeCompile; delete c.customProgramCacheKey; bareOf.set(m, c); } return c; };
   function sheet(keys, o) {
-    return paint(keys.map((k) => { const e = U.get(k); return { name: e ? e.name : "gone", id: o && o.ids ? o.ids[k] : null, box: e && e.box, note: e ? e.tris + " tris  " + e.draws + (e.draws > 1 ? " meshes" : " mesh") + "  " + e.size.join(" x ") + " m  stands " + e.n : "", fill: (h) => { for (const p of e.parts) { const q = new T.InstancedMesh(p.geo, p.mat, 1); q.setMatrixAt(0, p.m); if (p.c) q.setColorAt(0, new T.Color(p.c[0], p.c[1], p.c[2])); q.frustumCulled = false; h.add(q); } } }; }), o);
+    return paint(keys.map((k) => { const e = U.get(k); return { name: e ? e.name : "gone", id: o && o.ids ? o.ids[k] : null, box: e && e.box, note: e ? e.tris + " tris  " + e.draws + (e.draws > 1 ? " meshes" : " mesh") + "  " + e.size.join(" x ") + " m  stands " + e.n : "", fill: (h) => { for (const p of e.parts) { const q = new T.InstancedMesh(p.geo, bare(p.mat), 1); q.setMatrixAt(0, p.m); if (p.c) q.setColorAt(0, new T.Color(p.c[0], p.c[1], p.c[2])); q.frustumCulled = false; h.add(q); } } }; }), o);
   }
   function builders(list, o) {
     return paint(list.map(([name, fn, note]) => ({ name, fill: (h) => { const r = fn(h); if (r && r.isObject3D && r !== h) h.add(r); const it = [0, 0]; h.traverse((q) => { if (q.isMesh) { it[0] += tris(q.geometry) * (q.isInstancedMesh ? q.count : 1); it[1]++; } }); list.note = it; }, get note() { const b = list.note || [0, 0]; return b[0] + " tris  " + b[1] + " meshes" + (note ? "  " + note : ""); } })), o);

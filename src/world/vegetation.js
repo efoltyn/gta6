@@ -157,18 +157,18 @@
           // a leaf every step, alternate sides, bigger toward the tip
           for (let q = 0; q < 2; q++) {
             const la = a + (q ? 1 : -1) * (0.7 + rnd() * 0.5);
-            leaves.push([nx, ny, la, S * (0.050 + 0.020 * (k / seg) + rnd() * 0.022), 0.5 + 0.5 * rnd(), 0.70 + rnd() * 0.28]);
+            leaves.push([nx, ny, la, S * (0.050 + 0.020 * (k / seg) + rnd() * 0.022), 0.5 + 0.5 * rnd(), 0.80 + rnd() * 0.24]);
           }
           x = nx; y = ny; a += (rnd() - 0.5) * 0.35 - side * 0.05;
         }
-        leaves.push([x, y, a, S * (0.075 + rnd() * 0.02), 0.6 + 0.4 * rnd(), 0.72 + rnd() * 0.26]);   // terminal leaf
+        leaves.push([x, y, a, S * (0.075 + rnd() * 0.02), 0.6 + 0.4 * rnd(), 0.82 + rnd() * 0.22]);   // terminal leaf
       }
       const tipP = stem(1);
       leaves.push([tipP[0], tipP[1], -Math.PI / 2, S * 0.08, 0.9, 0.8]);
       // inner fill leaves so the spray is a mass, not a skeleton
       for (let i = 0; i < 150; i++) {
         const a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * S * 0.36;
-        leaves.push([cx + Math.cos(a) * rr, cy - S * 0.04 + Math.sin(a) * rr, rnd() * Math.PI * 2, S * (0.045 + rnd() * 0.03), 0.25 + 0.5 * rnd(), 0.70 + rnd() * 0.26]);
+        leaves.push([cx + Math.cos(a) * rr, cy - S * 0.04 + Math.sin(a) * rr, rnd() * Math.PI * 2, S * (0.045 + rnd() * 0.03), 0.25 + 0.5 * rnd(), 0.80 + rnd() * 0.22]);
       }
       // THE FAR-MIP BODY follows the spray (fat strokes along every twig,
       // painted opaque on a scratch canvas and laid down at ONE alpha under
@@ -176,7 +176,7 @@
       const body = makeCanvas(S, S);
       if (body) {
         const b = body.getContext("2d");
-        b.lineCap = "round"; b.strokeStyle = "rgb(140,175,92)"; b.fillStyle = "rgb(140,175,92)";
+        b.lineCap = "round"; b.strokeStyle = "rgb(140,165,104)"; b.fillStyle = "rgb(140,165,104)";
         for (const w of twigs) { b.lineWidth = S * 0.13; b.beginPath(); b.moveTo(w[0] - ox, w[1] - oy); b.lineTo(w[2] - ox, w[3] - oy); b.stroke(); }
         b.beginPath(); b.arc(cx - ox, cy - oy - S * 0.04, S * 0.26, 0, Math.PI * 2); b.fill();
         ctx.globalAlpha = 0.42; ctx.drawImage(body, ox, oy); ctx.globalAlpha = 1;
@@ -196,10 +196,10 @@
         ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -len * 0.18); ctx.stroke();
         ctx.translate(0, -len * 0.18 - len / 2);
         const gr = ctx.createLinearGradient(-wid / 2, 0, wid / 2, 0);
-        gr.addColorStop(0, rgb(L * 1.08, warm, 1, 0.52));
-        gr.addColorStop(0.5, rgb(L, warm, 1, 0.50));
-        gr.addColorStop(0.52, rgb(L * 0.80, warm * 0.96, 1, 0.52));
-        gr.addColorStop(1, rgb(L * 0.70, warm * 0.94, 1, 0.56));
+        gr.addColorStop(0, rgb(L * 1.02, warm, 1, 0.64));
+        gr.addColorStop(0.5, rgb(L * 0.95, warm, 1, 0.62));
+        gr.addColorStop(0.52, rgb(L * 0.77, warm * 0.97, 1, 0.64));
+        gr.addColorStop(1, rgb(L * 0.68, warm * 0.95, 1, 0.68));
         ctx.fillStyle = gr;
         ctx.beginPath();
         if (pointed) {
@@ -296,54 +296,34 @@
     return finishTexture(cv, false);
   }
 
-  // BARK — vertical grain, dark fissures, pale lenticel flecks. Tiles both
+  // BARK — long plates that part and close again, dark in the furrows between them, the grain running up each. Tiles both
   // ways: every mark is drawn again one period over in x and y.
   function paintBark() {
-    const W = 512, H = 1024, cv = makeCanvas(W, H);
+    const W = 512, H = 512, cv = makeCanvas(W, H);
     if (!cv) return null;
     const ctx = cv.getContext("2d");
     const rnd = vrng(0xba2c);
-    ctx.fillStyle = "rgb(168,158,146)"; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "rgb(112,104,95)"; ctx.fillRect(0, 0, W, H);
     ctx.lineCap = "round";
-    function tiled(fn) {
-      for (let dx = -W; dx <= W; dx += W) for (let dy = -H; dy <= H; dy += H) fn(dx, dy);
+    const tiled = function (fn) { for (let dx = -W; dx <= W; dx += W) for (let dy = -H; dy <= H; dy += H) { ctx.save(); ctx.translate(dx, dy); fn(); ctx.restore(); } };
+    const tone = function (l, a) { return "rgba(" + Math.round(l) + "," + Math.round(l * 0.95) + "," + Math.round(l * 0.885) + "," + (a == null ? 1 : a) + ")"; };
+    const N = 13, cw = W / N;
+    for (let c = 0; c < N; c++) {
+      let y = rnd() * 60, end = y + H; const list = [];
+      while (y < end - 40) { const h = Math.min(90 + rnd() * 130, end - y); list.push([y, h]); y += h * 0.93; }
+      for (const q of list) {
+        const x = (c + 0.5) * cw + (rnd() - 0.5) * cw * 0.35, w = cw * (0.78 + rnd() * 0.30), h = q[1], L = 150 + rnd() * 38, k = (rnd() - 0.5) * cw * 0.5, side = [], n = 7;
+        for (const e of [-1, 1]) for (let i = 0; i <= n; i++) { const t = i / n, f = Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, t * 0.94 + 0.03))), 0.42); side.push([e * w / 2 * f + k * Math.sin(t * 3.1) + (rnd() - 0.5) * 3.4, e < 0 ? t * h : (1 - t) * h]); }
+        const grain = []; for (let i = 0; i < 9; i++) grain.push([(rnd() - 0.5) * w * 0.7, rnd() * h * 0.7, h * (0.12 + rnd() * 0.3), rnd()]);
+        tiled(function () {
+          ctx.translate(x, q[0]); const path = function (g) { ctx.beginPath(); side.forEach(function (p, i) { const a = p[0] * g, b = h / 2 + (p[1] - h / 2) * (g > 1 ? 1.02 : 0.97); if (i) ctx.lineTo(a, b); else ctx.moveTo(a, b); }); ctx.closePath(); };
+          path(1.05); ctx.fillStyle = tone(L * 0.80); ctx.fill(); path(0.80); ctx.fillStyle = tone(L * 0.94); ctx.fill(); path(0.45); ctx.fillStyle = tone(L * 1.05, 0.8); ctx.fill();
+          for (const g of grain) { ctx.strokeStyle = g[3] < 0.62 ? tone(84, 0.42) : tone(205, 0.35); ctx.lineWidth = 1 + g[3] * 1.3; ctx.beginPath(); ctx.moveTo(g[0], g[1]); ctx.lineTo(g[0] + (g[3] - 0.5) * 6, g[1] + g[2]); ctx.stroke(); }
+        });
+      }
     }
-    for (let i = 0; i < 1100; i++) {
-      const x = rnd() * W, w = 3 + rnd() * 14, y = rnd() * H, h = H * (0.10 + rnd() * 0.40);
-      const L = 0.45 + rnd() * 0.72, j1 = (rnd() - 0.5) * 16, j2 = (rnd() - 0.5) * 16;
-      ctx.fillStyle = "rgba(" + Math.round(255 * Math.min(1, L)) + "," + Math.round(255 * Math.min(1, L * 0.94)) + "," +
-        Math.round(255 * Math.min(1, L * 0.86)) + ",0.55)";
-      tiled(function (dx, dy) {
-        ctx.beginPath();
-        ctx.moveTo(x + dx, y + dy); ctx.lineTo(x + w + dx, y + dy);
-        ctx.lineTo(x + w + j1 + dx, y + h + dy); ctx.lineTo(x + j2 + dx, y + h + dy);
-        ctx.closePath(); ctx.fill();
-      });
-    }
-    for (let i = 0; i < 110; i++) {
-      const x0 = rnd() * W, y0 = rnd() * H, len = H * (0.20 + rnd() * 0.70), segs = 8;
-      const wid = 2 + rnd() * 6, dark = 0.16 + rnd() * 0.14;
-      const pts = [];
-      let x = x0;
-      for (let s = 0; s <= segs; s++) { pts.push([x, y0 + len * s / segs]); x += (rnd() - 0.5) * 34; }
-      ctx.strokeStyle = "rgba(" + Math.round(255 * dark * 1.1) + "," + Math.round(255 * dark * 0.9) + "," +
-        Math.round(255 * dark * 0.7) + ",0.78)";
-      ctx.lineWidth = wid;
-      tiled(function (dx, dy) {
-        ctx.beginPath();
-        for (let s = 0; s < pts.length; s++) {
-          if (s) ctx.lineTo(pts[s][0] + dx, pts[s][1] + dy); else ctx.moveTo(pts[s][0] + dx, pts[s][1] + dy);
-        }
-        ctx.stroke();
-      });
-    }
-    for (let i = 0; i < 260; i++) {
-      const x = rnd() * W, y = rnd() * H, len = 6 + rnd() * 20;
-      ctx.strokeStyle = "rgba(236,230,218,0.55)"; ctx.lineWidth = 2 + rnd() * 2.5;
-      tiled(function (dx, dy) {
-        ctx.beginPath(); ctx.moveTo(x + dx, y + dy); ctx.lineTo(x + len + dx, y + dy + (rnd() - 0.5) * 2); ctx.stroke();
-      });
-    }
+    // a bloom of lichen here and there
+    for (let i = 0; i < 26; i++) { const x = rnd() * W, y = rnd() * H, r = 5 + rnd() * 20, a = 0.06 + rnd() * 0.10; tiled(function () { ctx.fillStyle = "rgba(176,184,160," + a.toFixed(3) + ")"; ctx.beginPath(); ctx.ellipse(x, y, r, r * 1.5, 0, 0, 6.3); ctx.fill(); }); }
     return finishTexture(cv, true);
   }
 
@@ -606,6 +586,37 @@
     return g;
   }
 
+  /* A TREE SOMEBODY PLANTED: raised in a nursery with one straight clean stem, forking at head height into limbs that go up into
+     the crown. Drawn whole, in metres; `reach` is how far out the limbs get by `top`. */
+  function plantedWood(o) {
+    const rnd = vrng(0x9a17 ^ (o.seed | 0)), parts = [], f = o.fork, r = o.r, R1 = r * 0.72;
+    const pts = [0, 0.10, 0.45, f * 0.6, f, o.top].map(function (y) { const t = y / o.top; return new THREE.Vector3(0.035 * Math.sin(t * 5), y - (y ? 0 : 0.06), 0.03 * Math.sin(t * 4 + 1) * t); });
+    parts.push(tube(pts, [r * 1.42, r * 1.12, r, r * 0.86, R1, r * 0.16], o.sides || 8, o.around || 1, o.metres || 0.9));
+    const n = o.limbs || 5; let az = rnd() * 6.283;
+    for (let i = 0; i < n; i++) {
+      az += GOLDEN + (rnd() - 0.5) * 0.4; const t = i / Math.max(1, n - 1), y0 = f * (0.96 + 0.20 * t) + 0.02, y1 = o.top - (o.top - f) * (0.10 + 0.30 * t * (1 - t)), out = o.reach * (0.72 + 0.4 * rnd()) * (1 - 0.35 * t), c = Math.cos(az), z = Math.sin(az);
+      const L = arc(new THREE.Vector3(0, y0, 0), new THREE.Vector3(c * out * 0.75, y0 + (y1 - y0) * 0.35, z * out * 0.75), new THREE.Vector3(c * out, y1, z * out), 3), r0 = R1 * (0.62 - 0.16 * t);
+      parts.push(tube(L, [r0, r0 * 0.72, r0 * 0.46, r0 * 0.18], o.limbSides || 4, 1, o.metres || 0.9));
+    }
+    const g = merged(parts, parts[0]); g.computeBoundingBox();
+    const p = g.attributes.position, col = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const y = p.getY(i), v = (0.72 + 0.28 * Math.min(1, Math.max(0, y) / 0.7)) * (1 - 0.38 * Math.max(0, Math.min(1, (y - f) / 1.2))); col[i * 3] = v; col[i * 3 + 1] = v * 0.99; col[i * 3 + 2] = v * 0.97; }
+    g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.computeBoundingSphere(); return g;
+  }
+  /* THE TREES A TOWN PLANTS, one record a kind for every street, yard and park: where the crown is seated, how wide and how high it
+     is, its stem, and the greens it comes in. planted(kind) => { seat, r, h, bole, wood, crown, hex: [..], bark, grown } */
+  const PLANTED = {
+    street: { seat: 2.15, r: 1.62, h: 3.5, bole: 0.10, crown: { n: 6, cards: 10, shape: "ellipsoid", even: true, floor: 0.50, pow: 0.7, seed: 3 }, stem: { fork: 2.3, top: 4.5, reach: 0.80, limbs: 5 } },
+    big: { seat: 2.9, r: 2.7, h: 5.2, bole: 0.135, grown: 1.35, crown: { n: 8, cards: 11, shape: "dome", even: true, floor: 0.48, pow: 0.68, seed: 11 } },
+    fir: { seat: 1.0, r: 1.35, h: 5.4, bole: 0.11, crown: { spire: true, floor: 0.55, pow: 0.7, seed: 5 }, stem: { fork: 3.6, top: 6.2, reach: 0.15, limbs: 1 } },
+  }, LEAF = [0x6f8a4e, 0x7f975a], NEEDLE = [0x5c6a50, 0x687459], BARK = 0x85796b, PUT = Object.create(null);
+  function planted(kind) {
+    if (PUT[kind]) return PUT[kind]; const d = PLANTED[kind] || PLANTED.street;
+    // (a grown one is the street's own stem, so many times as large: who draws both kinds draws one stem)
+    const wood = d.grown ? planted("street").wood.clone().scale(d.grown, d.grown, d.grown) : plantedWood(Object.assign({ r: d.bole }, d.stem));
+    wood.name = "cbz-planted-stem"; wood.userData.vegetationArchetype = "planted-wood";
+    return (PUT[kind] = { grown: d.grown || 1, seat: d.seat, r: d.r, h: d.h, bole: d.bole, conifer: !!d.crown.spire, bark: BARK, hex: d.crown.spire ? NEEDLE : LEAF, wood: wood, crown: customCrown(Object.assign({ r: d.r, h: d.h }, d.crown)) });
+  }
+
   /* ======================================================================
      THE LEAF CARD SET — one non-indexed buffer of quads, each written in
      both windings, with authored lighting normals and atlas uvs.
@@ -711,7 +722,7 @@
     "landscape-crown": { r: 8.1,  h: 11.4, n: 4, cards: 11, shape: "dome",      floor: 0.42, pow: 0.64, salt: 0x1a7 },
     subcanopy:         { r: 4.8,  h: 5.9,  n: 3, cards: 9,  shape: "ellipsoid", floor: 0.40, pow: 0.68, salt: 0x1ab },
     "canopy-patch":    { r: 7.8,  h: 5.6,  n: 4, cards: 9,  shape: "flat",      floor: 0.36, pow: 0.58, salt: 0x1af },
-    thicket:           { r: 4.0,  h: 4.3,  n: 4, cards: 8,  shape: "irregular", floor: 0.34, pow: 0.75, salt: 0x1b3, sink: 0.3 },
+    thicket:           { r: 4.0,  h: 4.3,  n: 5, cards: 8,  shape: "dome", even: true, floor: 0.34, pow: 0.75, salt: 0x1b3, sink: 0.3 },
     krummholz:         { r: 2.15, h: 1.24, n: 3, cards: 6,  shape: "flat",      floor: 0.36, pow: 0.80, salt: 0x1b7 },
     "conifer-spire":   { spire: true, r: 3.15, h: 23, floor: 0.52, pow: 0.7, salt: 0x1bb },
   };
@@ -744,6 +755,12 @@
     const bias = rnd() * Math.PI * 2;
     const asym = 0.16 + rnd() * 0.30;
     const lobes = [];
+    // (what stands in the open, or is clipped, is full on every side)
+    if (spec.even) {
+      lobes.push({ x: 0, y: H * 0.44, z: 0, rx: R * 0.66, ry: H * 0.40, rz: R * 0.66 }); let a = rnd() * Math.PI * 2;
+      for (let i = 1; i < n; i++) { a += GOLDEN + (rnd() - 0.5) * 0.3; const t = 0.24 + (i - 1) / Math.max(1, n - 2) * 0.52, e = envelope(spec.shape, t), lr = R * e * (0.54 + rnd() * 0.10), off = R * e * (0.40 + rnd() * 0.08); lobes.push({ x: Math.cos(a) * off, y: H * t, z: Math.sin(a) * off, rx: lr, ry: H * (0.24 + rnd() * 0.05), rz: lr }); }
+      return lobes;
+    }
     const coreT = 0.30 + rnd() * 0.14;
     const coreR = R * envelope(spec.shape, coreT) * (0.62 + rnd() * 0.12);
     lobes.push({ x: 0, y: H * coreT, z: 0, rx: coreR, ry: H * (0.30 + rnd() * 0.12), rz: coreR * (0.90 + rnd() * 0.18) });
@@ -980,10 +997,10 @@
   // treeCrownGeo routes here with leaf:true. Cached by its numbers.
   function customCrown(o) {
     const spire = !!o.spire;
-    const key = "custom#" + (spire ? "s" : "b") + "#" + o.r + "#" + o.h + "#" + (o.n || 0) + "#" + (o.cards || 0) + "#" + (o.seed | 0);
+    const key = "custom#" + (spire ? "s" : "b") + "#" + o.r + "#" + o.h + "#" + (o.n || 0) + "#" + (o.cards || 0) + "#" + (o.seed | 0) + (o.shape || "") + (o.even ? "even" : "");
     if (cache[key]) return cache[key];
     const spec = {
-      spire: spire, r: o.r, h: o.h, n: o.n || 3, cards: o.cards || 9, shape: o.shape || "dome",
+      spire: spire, r: o.r, h: o.h, n: o.n || 3, cards: o.cards || 9, shape: o.shape || "dome", even: !!o.even,
       floor: o.floor == null ? 0.42 : o.floor, pow: o.pow == null ? 0.66 : o.pow,
     };
     const g = cardCrown(spec, (o.seed | 0) ^ 0x5eed);
@@ -1375,6 +1392,7 @@
     midOf: midOf,
     thin: thin, thinMaterial: thinMaterial, leaves: leaves,
     customCrown: customCrown,
+    planted: planted,
     material: material,
     depthMaterial: depthMaterial,
     leafTexture: leafTexture,

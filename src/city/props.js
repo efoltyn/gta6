@@ -3684,19 +3684,12 @@
       // ---- street trees: grate (kerb kit) + the vegetation kit's bole and
       // crown, all instanced; on a break the pieces materialise as meshes.
       const VKIT = CBZ.vegetationKit;
-      const GRAM = !!(CBZ.treeCrownGeo && CBZ.treeTrunkGeo);
-      const trunkM = VKIT ? VKIT.material("wood", 0x8c6a48) : smat(0x6e4a2c);
-      const CROWN = [0x5f9a4c, 0x76a856]; let crownMs = VKIT ? [VKIT.material("foliage", CROWN[0]), VKIT.material("foliage", CROWN[1])] : [smat(0x3f7d3a), smat(0x4f9942)];
-      const trunkGeo = GRAM ? geo("streetTreeTrunk", () => {
-        const tg = CBZ.treeTrunkGeo({ rTop: 0.09, rBase: 0.15, h: 2.9, seg: 7,
-          roots: 4, rise: 0.18, dip: 0.04, spread: 1.6, flare: 1.4, uvRepeat: 3, site: "street" });
-        return CBZ.streetPropKit ? CBZ.streetPropKit.barkShade(tg) : tg;   // else the bark draws black
-      }) : null;
-      let crownGeo = GRAM ? geo("streetTreeCrown", () => CBZ.treeCrownGeo({ tiers: 2, r: 1.25, h: 2.7, seg: 7, taper: 0.66,
-        site: "street", leaf: !!VKIT, cards: 12 })) : null;
-      // (each leaf card once, not once a side; and from down the street every other card, grown: world/vegetation.js)
-      let crownFar = null; { const one = crownGeo && VKIT && VKIT.thin(crownGeo), half = one && VKIT.midOf(crownGeo); if (one) { crownFar = half && VKIT.thin(half); crownGeo = one; crownMs = [VKIT.thinMaterial(CROWN[0]), VKIT.thinMaterial(CROWN[1])]; } }
-      const CROWN_Y = 2.3;
+      const GRAM = !!(VKIT && VKIT.planted), PT = GRAM ? VKIT.planted("street") : null;
+      const trunkM = GRAM ? VKIT.material("wood", PT.bark) : null, CROWN = GRAM ? PT.hex : [], crownMs = CROWN.map((c) => VKIT.thinMaterial(c));
+      // (its own copies: these give their corners up once they are on the card. Each leaf card once, not once a side; and from
+      // down the street every other card, grown: world/vegetation.js)
+      const trunkGeo = GRAM ? geo("streetTreeTrunk", () => PT.wood.clone()) : null, crownGeo = GRAM ? geo("streetTreeCrown", () => VKIT.thin(PT.crown).clone()) : null;
+      const crownFar = GRAM ? VKIT.thin(VKIT.midOf(PT.crown)) : null, CROWN_Y = GRAM ? PT.seat : 2.3;
       const trunkItems = [], crownItems = [[], []], treeFeet = [];
       function tree(x, z, yAt) {
         if (!GRAM) return;
@@ -3706,7 +3699,7 @@
         inst("grate", x, y, z, 0);
         const ti = trunkItems.length; trunkItems.push({ x: x, y: y, z: z, ry: ry, sx: sc, sy: sc, sz: sc });
         const cj = crownItems[ci].length; crownItems[ci].push({ x: x, y: y + CROWN_Y * sc, z: z, ry: ry, sx: sc, sy: sc, sz: sc });
-        treeFeet.push(x, y, z, 1.15 * sc, 0);       // the grate is its pit; the footway round it lies in its shade (0.85 m to the kerb: kept off the road)
+        treeFeet.push(x, y, z, 1.25 * sc, 0);       // the grate is its pit; the footway round it lies in its shade (0.85 m to the kerb: kept off the road)
         const col = solidCollider(x, z, 0.2, null);
         const g = new THREE.Group(); g.position.set(x, y, z);
         const b = breakable(g, "tree", x, z, { cols: [col] });
@@ -3997,13 +3990,13 @@
       if (GRAM && trunkItems.length) {
         if (CBZ.gpuOnlyAttrs) { CBZ.gpuOnlyAttrs(trunkGeo, ["normal", "color"]); CBZ.gpuOnlyAttrs(crownGeo, ["normal", "color"]); }
         KERB_SETS._trunk = HW.chunked("kerb-tree-trunk", trunkGeo, trunkM, trunkItems, { cast: true, maxDist: "sight",
-          plain: VKIT ? { err: 0.05, reach: 0.6, r: 1.6, y: 1.4, parts: [{ tube: [0.12, 2.9], at: [0, 1.45, 0], rgb: [0.0945, 0.0462, 0.0173] }] } : null }).addTo(root);
+          plain: VKIT ? { err: 0.05, reach: 0.6, r: 1.6, y: 1.4, parts: [{ tube: [0.10, 2.9], at: [0, 1.45, 0], rgb: [0.102, 0.083, 0.0625] }] } : null }).addTo(root);
         KERB_STATS.drawSets += KERB_SETS._trunk.meshes.length;
         for (let c = 0; c < 2; c++) {
           if (!crownItems[c].length) continue;
           const dm = VKIT && VKIT.depthMaterial && crownGeo.userData && crownGeo.userData.leafCards ? VKIT.depthMaterial("foliage") : null;
           KERB_SETS["_crown" + c] = HW.chunked("kerb-tree-crown" + c, crownGeo, crownMs[c], crownItems[c], { cast: true, maxDist: "sight",
-            plain: crownFar ? { err: 0.12, reach: 1e6, r: 2.2, y: 1.2, parts: [{ geo: crownFar, mat: VKIT.thinMaterial(), key: "crown", hex: CROWN[c], srgb: true }] } : null,
+            plain: crownFar ? { err: 0.12, reach: 1e6, r: 2.6, y: 1.7, parts: [{ geo: crownFar, mat: VKIT.thinMaterial(), key: "crown", hex: CROWN[c], srgb: true }] } : null,
             perMesh: function (im) { if (dm) im.customDepthMaterial = dm; } }).addTo(root);
           KERB_STATS.drawSets += KERB_SETS["_crown" + c].meshes.length;
         }
