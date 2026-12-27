@@ -782,11 +782,14 @@
     return { t: t, td: td, g: 0.003, proud: 0.003 };
   }
   // -> { body: Group, door: Group (hinge frame), t, td, zc (the interior's z centre) }
-  function buildSafeParts(w, h, d, grade) {
+  /* `split`: what a hand works (the dial, the handle, the bolts) is left off the
+     door and comes back on its own, with where it goes (city/boltwork.js). */
+  function buildSafeParts(w, h, d, grade, split) {
     const D0 = safeDims(w, h, d), t = D0.t, td = D0.td, g = D0.g, proud = D0.proud;
     const C = SAFE_C, mob = !!CBZ.isMobileDevice;
     const body = new THREE.Group(), door = new THREE.Group();
     const small = grade === "box";
+    const bolts = split ? new THREE.Group() : door, works = { x0: 0, w: 0, h: 0, cy: h / 2, face: proud, back: proud - td, ext: t * 0.65, dial: null, handle: null, pad: null, key: null };
     // ---- the carcass
     put(body, gSafeShell(w, h, d, t, Math.min(0.025, w * 0.05)), M(C.body), 0, 0, 0);
     bx(body, M(C.body), w - 2 * t + 0.001, h - 2 * t + 0.001, t, 0, h / 2, -d / 2 + t / 2);       // back plate
@@ -820,6 +823,7 @@
     bx(door, M(C.door), LW, LH, td, cx, cyy, proud - td / 2);
     bx(door, M(C.cover), LW - 0.03, LH - 0.03, 0.004, cx, cyy, proud - td - 0.002);                 // the cover plate inside
     let PF = proud;
+    works.x0 = lx0; works.w = LW; works.h = LH;
     if (!small) {
       const m = Math.max(0.015, Math.min(0.05, LW * 0.06));
       put(door, gSafePanel(LW - 2 * m, LH - 2 * m, 0.01), M(C.panel), cx, cyy, proud);
@@ -830,19 +834,22 @@
     const nb = small ? 0 : Math.max(2, Math.min(5, Math.round(LH / 0.22)));
     for (let i = 0; i < nb; i++) {
       const by = cyy + (nb === 1 ? 0 : (i / (nb - 1) - 0.5) * LH * 0.7);
-      cy(door, M(C.chrome), rb, rb, ext + 0.006, lx0 + LW + ext / 2 - 0.003, by, proud - td / 2, 0, 0, LZ, 12);
+      cy(bolts, M(C.chrome), rb, rb, ext + 0.006 + (split ? 0.03 : 0), lx0 + LW + ext / 2 - 0.003 - (split ? 0.015 : 0), by, proud - td / 2, 0, 0, LZ, 12);
     }
     if (grade === "strong") for (const sy of [-1, 1]) for (const fx of [-0.25, 0.25]) {
       cy(door, M(C.chrome), rb, rb, ext + 0.006, cx + fx * LW, cyy + sy * (LH / 2 + ext / 2 - 0.003), proud - td / 2, 0, 0, 0, 12);
     }
     // ---- the hardware on the face
+    works.face = PF;
     const keyLock = function (kx, ky, z) {
+      works.key = { x: kx, y: ky, z: z + 0.008 };
       cy(door, M(C.chrome), 0.013, 0.0145, 0.006, kx, ky, z + 0.003, LZ, 0, 0, 16);
       bx(door, M(C.black), 0.0028, 0.011, 0.002, kx, ky, z + 0.0065);
     };
     if (small) {
       keyLock(cx + LW * 0.3, cyy, PF);
       bx(door, M(C.chromeD), Math.min(0.07, LW * 0.3), 0.012, 0.008, cx - LW * 0.15, cyy, PF + 0.004);   // the pull
+      works.pull = { x: cx - LW * 0.15, y: cyy, z: PF + 0.012 };
     } else if (grade === "wall") {
       // a keypad: plate, display, twelve keys; a lever below it
       const kx = cx, ky = cyy + LH * 0.14;
@@ -851,9 +858,12 @@
       for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) bx(door, M(C.keys), 0.015, 0.011, 0.004, kx + (c - 1) * 0.021, ky + 0.01 - r * 0.0165, PF + 0.013);
       const hx = cx - 0.03, hy = cyy - LH * 0.2;
       cy(door, M(C.chromeD), 0.026, 0.028, 0.006, hx, hy, PF + 0.003, LZ, 0, 0, 18);
-      cy(door, M(C.chrome), 0.016, 0.018, 0.026, hx, hy, PF + 0.016, LZ, 0, 0, 14);
-      bx(door, M(C.chrome), 0.09, 0.016, 0.014, hx + 0.045, hy, PF + 0.028);
-      shl(door, M(C.chrome), 0.011, hx + 0.09, hy, PF + 0.028);
+      const H = split ? new THREE.Group() : door, ox = split ? 0 : hx, oy = split ? 0 : hy, oz = split ? 0 : PF;
+      cy(H, M(C.chrome), 0.016, 0.018, 0.026, ox, oy, oz + 0.016, LZ, 0, 0, 14);
+      bx(H, M(C.chrome), 0.09, 0.016, 0.014, ox + 0.045, oy, oz + 0.028);
+      shl(H, M(C.chrome), 0.011, ox + 0.09, oy, oz + 0.028);
+      works.pad = { x: kx, y: ky + 0.01, z: PF + 0.016, px: 0.021, py: 0.0165 };
+      works.handle = { x: hx, y: hy, z: PF, L: 0.075, n: 1, a0: 0, turn: -1.05, g: split ? H : null };
     } else {
       // THE COMBINATION DIAL: a bevelled chrome ring with its index mark, the
       // black dial with its graduations, the knurled knob
@@ -861,30 +871,35 @@
       const dx = cx, dy = cyy + LH * 0.16;
       cy(door, M(C.chrome), R * 1.3, R * 1.44, 0.008, dx, dy, PF + 0.004, LZ, 0, 0, 32);
       bx(door, M(C.tick), 0.003, 0.012, 0.002, dx, dy + R * 1.37, PF + 0.0085);
-      cy(door, M(C.black), R, R * 1.04, 0.014, dx, dy, PF + 0.015, LZ, 0, 0, 32);
-      const nT = mob ? 25 : 50;
+      works.dial = { x: dx, y: dy, z: PF + 0.008, r: R };
+      if (!split) cy(door, M(C.black), R, R * 1.04, 0.014, dx, dy, PF + 0.015, LZ, 0, 0, 32);
+      const nT = split ? 0 : mob ? 25 : 50;
       for (let i = 0; i < nT; i++) {
         const a = i / nT * TAU, long = i % 5 === 0, len = long ? R * 0.2 : R * 0.11;
         const rr = R - 0.002 - len / 2;
         bx(door, M(C.tick), 0.0016, len, 0.001, dx + Math.sin(a) * rr, dy + Math.cos(a) * rr, PF + 0.0225, 0, 0, -a);
       }
-      cy(door, M(C.black), R * 0.46, R * 0.52, 0.022, dx, dy, PF + 0.033, LZ, 0, 0, 20);
-      cy(door, M(0x101114), R * 0.5, R * 0.5, 0.014, dx, dy, PF + 0.03, LZ, 0, 0, 10);     // the knurl's flats
-      cy(door, M(C.chrome), R * 0.16, R * 0.16, 0.002, dx, dy, PF + 0.0445, LZ, 0, 0, 12);
+      if (!split) {
+        cy(door, M(C.black), R * 0.46, R * 0.52, 0.022, dx, dy, PF + 0.033, LZ, 0, 0, 20);
+        cy(door, M(0x101114), R * 0.5, R * 0.5, 0.014, dx, dy, PF + 0.03, LZ, 0, 0, 10);     // the knurl's flats
+        cy(door, M(C.chrome), R * 0.16, R * 0.16, 0.002, dx, dy, PF + 0.0445, LZ, 0, 0, 12);
+      }
       // THE HANDLE: a boss plate, a hub, three spokes (five on a strongbox)
       // with ball ends, right of the dial and below it
       const hx = cx + Math.min(LW * 0.26, 0.2), hy = dy - Math.max(0.1, LH * 0.15);
       const Ls = Math.max(0.06, Math.min(0.11, LW * 0.14)), nS = grade === "strong" ? 5 : 3;
       cy(door, M(C.chromeD), 0.034, 0.037, 0.006, hx, hy, PF + 0.003, LZ, 0, 0, 20);
-      cy(door, M(C.chrome), 0.021, 0.024, 0.032, hx, hy, PF + 0.016, LZ, 0, 0, 16);
+      const H = split ? new THREE.Group() : door, ox = split ? 0 : hx, oy = split ? 0 : hy, oz = split ? 0 : PF;
+      cy(H, M(C.chrome), 0.021, 0.024, 0.032, ox, oy, oz + 0.016, LZ, 0, 0, 16);
       for (let i = 0; i < nS; i++) {
         const a = -Math.PI / 2 + i * TAU / nS;
-        cy(door, M(C.chrome), 0.0065, 0.0065, Ls, hx + Math.cos(a) * Ls / 2, hy + Math.sin(a) * Ls / 2, PF + 0.03, 0, 0, a - Math.PI / 2, 10);
-        shl(door, M(C.chrome), 0.013, hx + Math.cos(a) * Ls, hy + Math.sin(a) * Ls, PF + 0.03);
+        cy(H, M(C.chrome), 0.0065, 0.0065, Ls, ox + Math.cos(a) * Ls / 2, oy + Math.sin(a) * Ls / 2, oz + 0.03, 0, 0, a - Math.PI / 2, 10);
+        shl(H, M(C.chrome), 0.013, ox + Math.cos(a) * Ls, oy + Math.sin(a) * Ls, oz + 0.03);
       }
+      works.handle = { x: hx, y: hy, z: PF, L: Ls, n: nS, a0: -Math.PI / 2 + TAU / nS, turn: -1.25, g: split ? H : null };
       if (grade !== "floor" || LW > 0.4) keyLock(cx - Math.min(LW * 0.26, 0.2), hy, PF);
     }
-    return { body: body, door: door, t: t, td: td, zc: zc };
+    return { body: body, door: door, bolts: split && nb ? bolts : null, works: works, t: t, td: td, zc: zc };
   }
   // BAKED for the callers that place safes by the hundred (CBZ.citySafe):
   // the body and the door, one vertex-coloured geometry each, cached per size.
@@ -892,15 +907,17 @@
   CBZ.safeParts = function (spec) {
     spec = spec || {};
     const w = spec.w || 0.62, h = spec.h || 0.8, d = spec.d || 0.62, grade = spec.grade || "floor";
-    const key = w + "," + h + "," + d + "," + grade + (CBZ.isMobileDevice ? "m" : "");
+    const key = w + "," + h + "," + d + "," + grade + (CBZ.isMobileDevice ? "m" : "") + (spec.split ? "s" : "");
     let e = SAFE_BAKED.get(key);
     if (!e) {
-      const P = buildSafeParts(w, h, d, grade);
-      e = { body: bakeGroup(P.body), door: bakeGroup(P.door), t: P.t, td: P.td, zc: P.zc };
-      if (!e.body || !e.door) return null;
+      const P = buildSafeParts(w, h, d, grade, !!spec.split), H = P.works.handle;
+      e = { body: spec.split ? null : bakeGroup(P.body), door: bakeGroup(P.door), t: P.t, td: P.td, zc: P.zc, works: P.works,
+        bolts: P.bolts ? bakeGroup(P.bolts) : null, handle: H && H.g ? bakeGroup(H.g) : null };
+      if (H) H.g = null;
+      if (!e.door || !e.body && !spec.split) return null;
       SAFE_BAKED.set(key, e);
     }
-    return { body: e.body, door: e.door, mat: vcMat(), t: e.t, td: e.td, zc: e.zc };
+    return { body: e.body, door: e.door, bolts: e.bolts, handle: e.handle, works: e.works, mat: vcMat(), t: e.t, td: e.td, zc: e.zc };
   };
 
   // ============================================================

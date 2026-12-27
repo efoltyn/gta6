@@ -1911,8 +1911,7 @@
           label: function (v) { return CBZ.cityVaultLabel ? CBZ.cityVaultLabel(v) : "Try"; },
           canShow: function (v) { return !v.open; },
           onSelect: function (v) {
-            const opened = CBZ.cityVaultTry && CBZ.cityVaultTry(v);
-            if (opened && v._venue) v._venue.alarm("vault");
+            if (CBZ.cityVaultTry) CBZ.cityVaultTry(v, function () { if (v._venue) v._venue.alarm("vault"); });
           } },
       ],
     });

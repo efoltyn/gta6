@@ -12,18 +12,20 @@
        spec.tick(J, dt)   sets J.body, J.l, J.r; returns true when it is done.
                           Runs whether or not anybody sees him.
        spec.end(J, cut)   once, however it ends; cut = why it was broken off
-                          ("moved" | "gun" | "hurt" | "down" | "stopped") or null
+                          ("moved" | "gun" | "hurt" | "down" | "far" | "stopped") or null
        spec.keep          true: his feet may take him away (carrying as he goes)
        spec.broken(J)     a reason of the caller's own to stop, or null
-     J.body   {kneel 0..1, drop m, lean rad, leanMax rad, twist rad | null, roll rad, look Vector3 | null}
+     J.body   {kneel 0..1, drop m, stride rad (how far his feet are apart, one ahead), lean rad, leanMax rad, twist rad | null, roll rad, look Vector3 | null}
               lean is the least he bends; he bends further if a hand does not reach
+              (arms: how much of his reach he is content to use, 0.86)
      J.l, J.r a hand: .to(x, y, z, bx, by, bz, fx, fy, fz, pose), the back of the
               hand facing b and the fingers pointing along f (world); .knee(); .off()
      J.near   nobody has to be shown him when this is false
      J.focus  Vector3: what he is working on, for the player's lens. In first
               person his eyes go there; in third the boom comes in, looks down,
               and swings to the side with the most room. One touch of the mouse
-              and the aim is the player's again.
+              and the aim is the player's again. spec.lens {pitch, boom, up, x, z}:
+              another framing than looking down on a bench; x, z a side to prefer.
      J.stop(why)
 
      CBZ.verbs.workOf(actor) -> J | null
@@ -104,7 +106,7 @@
     if (!ch || !CA || !CA.palmSpan) return lo;
     const Lt = (B.shoulderY || 1.29) - (B.hipY || 0.665), hipY = (B.hipY || 0.665) - drop + sink;
     const yaw = ch.group.rotation.y + J.c.twist, sy = Math.sin(yaw), cy = Math.cos(yaw), px = B.pos.x, py = B.pos.y || 0, pz = B.pos.z;
-    const R = CA.palmSpan(ch, "r") * 0.86;
+    const R = CA.palmSpan(ch, "r") * (b.arms || 0.86);
     let best = lo, worst = 1e9;
     for (let th = lo; th <= hi + 1e-6; th += 0.08) {
       const fx = Lt * Math.sin(th), hy = hipY + Lt * Math.cos(th);
@@ -138,11 +140,11 @@
       J.knelt = ch.kneelB > 0;
       const drop = c.drop.x * w * (1 - c.kneel);
       if (!J.knelt && (drop > 0.002 || J.sunk)) {
-        const lk = legSolve(ch, Math.max(0, drop)), a = w;
+        const a = w, st = (J.body.stride || 0.12) * Math.min(1, drop / 0.12);
         for (let i = 0; i < 2; i++) {
           const leg = i ? ch.parts.rl : ch.parts.ll, kn = i ? low.rl : low.ll;
           if (!leg) continue;
-          const fwd = (i ? 0.13 : -0.10) * Math.min(1, drop / 0.12);         // one foot a little ahead
+          const fwd = i ? st : -st * 0.8, lk = legSolve(ch, Math.max(0, drop), fwd);         // one foot ahead of the other
           leg.rotation.x = lerp(leg.rotation.x, -lk[0] - fwd, a);
           leg.rotation.z = lerp(leg.rotation.z, i ? -0.07 : 0.07, a * 0.7);
           if (kn) kn.rotation.x = lerp(kn.rotation.x, lk[1], a);
@@ -169,10 +171,10 @@
       else if (h.posed) { h.posed = false; h.miss = null; CA.contactRelease(ch, h.side, "relaxed"); }
     }
   }
-  function legSolve(ch, dropW) {
+  function legSolve(ch, dropW, fwd) {
     const P = ch.profile || {}, s = (ch.group.userData && ch.group.userData.humanScale) || 0.7;
     const U = P.legUp || 0.46, L = P.legLo || 0.49, hip = ch.hipY || (U + L);
-    const D = clamp(hip - dropW / s, 0.35 * (U + L), U + L - 1e-4);
+    const D = clamp((hip - dropW / s) / Math.cos(fwd || 0), 0.35 * (U + L), U + L - 1e-4);
     _leg[0] = Math.acos(clamp((U * U + D * D - L * L) / (2 * U * D), -1, 1));
     _leg[1] = Math.PI - Math.acos(clamp((U * U + L * L - D * D) / (2 * U * L), -1, 1));
     return _leg;
@@ -210,6 +212,7 @@
   }
 
   /* ---- his place ---- */
+  const _g = new THREE.Vector3();
   function glide(J, dt) {
     const at = J.at, B = J.B, p = B.pos, ch = B.ch;
     if (!at || !p) { J.there = true; return; }
@@ -217,7 +220,15 @@
     J.there = d < 0.05;
     if (d > 0.004) {
       const v = Math.min(at.speed || (J.isP ? GLIDE_PLAYER : GLIDE), d * 7 + 0.15), k = Math.min(1, v * dt / d);
-      p.x += dx * k; p.z += dz * k;
+      _g.set(p.x + dx * k, p.y, p.z + dz * k);
+      if (d > 0.12 && CBZ.collideSlide) {                    // what stands in the way stands in his way
+        const y = p.y || 0;
+        CBZ.collideSlide(_g, 0.24, y + 0.45, y + 1.5);
+        const left = Math.hypot(at.x - _g.x, at.z - _g.z);
+        J.stuck = left > d - v * dt * 0.3 ? J.stuck + dt : 0;
+        if (J.stuck > 0.5) { if (left < 0.45) J.there = true; else { finish(J, "far"); return; } }
+      }
+      p.x = _g.x; p.z = _g.z;
       if (ch && ch.group && ch.group.position !== p) { ch.group.position.x = p.x; ch.group.position.z = p.z; }
       if (ch && v > 0.4) ch._verbWalk = CBZ.now || 0;
     }
@@ -266,8 +277,8 @@
     }
     const J = {
       actor: pl ? CBZ.player : actor, isP: pl, B: B, spec: spec, key: spec.key || "work", t: 0, w: 0, done: false, leaving: false,
-      at: spec.at || null, there: !spec.at, near: true, focus: spec.focus || null, side: null, lensOff: false, lensY: null, lensP: 0, lensF: false, hp: pl ? CBZ.player.hp : actor.hp, hadCtl: null, knelt: false, sunk: false, quick: 0,
-      body: { kneel: 0, drop: 0, lean: 0.05, leanMax: 1.15, twist: null, roll: 0, look: null },
+      at: spec.at || null, there: !spec.at, near: true, focus: spec.focus || null, side: null, lensOff: false, lensY: null, lensP: 0, lensF: false, hp: pl ? CBZ.player.hp : actor.hp, hadCtl: null, knelt: false, sunk: false, quick: 0, stuck: 0,
+      body: { kneel: 0, drop: 0, stride: 0, lean: 0.05, leanMax: 1.15, twist: null, roll: 0, look: null },
       c: { kneel: 0, drop: S(), lean: S(), tw: S(), roll: S(), nx: S(), ny: S(), twist: 0, sink: 0 },
       l: null, r: null, stop: null, seed: 0,
     };
@@ -307,8 +318,8 @@
         if (w) finish(J, w);
         else {
           glide(J, dt);
-          let over = false;
-          try { over = J.spec.tick(J, dt) === true; } catch (e) { console.error("[work " + J.key + "]", e); over = true; }
+          let over = J.done;
+          if (!over) try { over = J.spec.tick(J, dt) === true; } catch (e) { console.error("[work " + J.key + "]", e); over = true; }
           if (over) finish(J, null);
         }
       }
@@ -385,12 +396,13 @@
   }
   // from behind his shoulder or his side, wherever the boom fits, and as little of a turn as that takes
   function bestSide(J) {
-    const at = J.at || J.B.pos, y = (J.B.pos.y || 0) + 1.02, F = Math.atan2(J.focus.x - at.x, J.focus.z - at.z), now = CBZ.cam.yaw, c = Math.cos(0.52) * 2.5, up = Math.sin(0.52) * 2.5;
+    const L = J.spec.lens || {}, R = L.boom || 2.5, pt = L.pitch == null ? 0.52 : L.pitch;
+    const at = J.at || J.B.pos, y = (J.B.pos.y || 0) + (L.up || 1.02), F = Math.atan2(J.focus.x - at.x, J.focus.z - at.z), now = CBZ.cam.yaw, c = Math.cos(pt) * R, up = Math.sin(pt) * R;
     let best = now, bs = -1e9;
     for (let i = -7; i <= 7; i++) {
       const off = i * 0.26, a = F + Math.PI + off, x = at.x + Math.sin(a) * c, z = at.z + Math.cos(a) * c;
-      const free = CBZ.camClearDist ? Math.min(2.5, CBZ.camClearDist(at.x, y, at.z, x, y + up, z, 0.26)) : 2.5;
-      const s = free / 2.5 * 1.6 + 0.55 * Math.sin(Math.min(1, Math.abs(off) / 0.95) * Math.PI / 2) - 0.35 * Math.max(0, Math.abs(off) - 1.2) - 0.14 * Math.abs(turn(now, a));
+      const free = CBZ.camClearDist ? Math.min(R, CBZ.camClearDist(at.x, y, at.z, x, y + up, z, 0.26)) : R;
+      const s = (L.x || L.z ? 0.9 * (Math.sin(a) * (L.x || 0) + Math.cos(a) * (L.z || 0)) : 0) + free / R * 1.6 + 0.55 * Math.sin(Math.min(1, Math.abs(off) / 0.95) * Math.PI / 2) - 0.35 * Math.max(0, Math.abs(off) - 1.2) - 0.14 * Math.abs(turn(now, a));
       if (s > bs) { bs = s; best = a; }
     }
     return best;
@@ -399,6 +411,7 @@
   function boom(J, dt) {
     const cam = CBZ.cam; if (!cam) return;
     const to = J && !J.done && J.focus && !(CBZ.fpsActive && CBZ.fpsActive()) ? 1 : 0, w = cam.work || 0;
+    if (to) { const L = J.spec.lens; cam.workPitch = L && L.pitch != null ? L.pitch : null; cam.workBoom = L && L.boom || 0; cam.workUp = L && L.up || 0; }
     if (w === to) return;
     cam.work = Math.abs(to - w) < 0.004 ? to : w + (to - w) * (1 - Math.exp(-(to ? 4.2 : 3.4) * dt));
   }

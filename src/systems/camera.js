@@ -1978,7 +1978,7 @@
     // (cam.work 0..1: his hands are at something, and the boom comes in and looks down on it, systems/verbs_work.js)
     const workK = driving || chuteState ? 0 : cam.work || 0;
     const flown = TP ? cam.pitch + (((TP.PITCH != null) ? TP.PITCH : cam.pitch) - cam.pitch) * fixedK : cam.pitch;
-    const rigPitch = flown + (0.52 - flown) * workK;
+    const rigPitch = flown + ((cam.workPitch == null ? 0.52 : cam.workPitch) - flown) * workK;
     _rigPitch = rigPitch;        // camAudit reads it; nothing in the sim does
 
     // ease the zoom distance toward its target. Normal third person is
@@ -2018,7 +2018,7 @@
       ? senseRoom(player.pos.x, player.pos.y + roomProbeH(), player.pos.z, fdt)
       : (encK = 0);
     // (cam.close: what he is having done to himself is looked at from near by, city/barber.js. In, never out)
-    const wantDist = Math.min(cam.close > 0 ? cam.close : 1e9, workK > 0.5 ? 2.5 : 1e9, roomK > 0 && !(workK > 0.5)
+    const wantDist = Math.min(cam.close > 0 ? cam.close : 1e9, workK > 0.5 ? cam.workBoom || 2.5 : 1e9, roomK > 0 && !(workK > 0.5)
       ? Math.min(desiredZoom, desiredZoom + (roomBoom() - desiredZoom) * roomK)
       : desiredZoom);
     camDist += (wantDist - camDist) * (1 - Math.pow(0.0015, fdt));
@@ -2045,7 +2045,7 @@
     const roomHeight = (roomK > 0 && !player.crouch && !flat && !chuteState)
       ? baseHeight - INT_HEIGHT_DROP * roomK : baseHeight;
     const bodyScale = !inBed && !driving && !chuteState && CBZ.game.mode === "city" && CBZ.playerChar?.stature || 1;
-    height = smoothDamp(height, (roomHeight + (1.02 - roomHeight) * workK) * bodyScale, heightV, 0.18, fdt);
+    height = smoothDamp(height, (roomHeight + ((cam.workUp || 1.02) - roomHeight) * workK) * bodyScale, heightV, 0.18, fdt);
     const _sunk = player._mountedAnimal && player._mountedAnimal._wade ? player.pos.y - player._mountedAnimal._wade.y : 0;      // (his horse is swimming: the lens goes down with them)
     const tx = player.pos.x, ty = player.pos.y - _sunk + height, tz = player.pos.z;
     // city: the rig yaw lazily chases the input yaw (frame-rate independent),

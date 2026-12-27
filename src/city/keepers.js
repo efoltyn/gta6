@@ -323,48 +323,63 @@
       p.moveOrder = { x: w.x, z: w.z, speed: (p.baseSpeed || 1.3) * 0.85, stop: 0.3, t: CBZ.now || 0 };
       return;
     }
-    // AT THE DOOR: hands down onto the wheel, his back to you
+    // AT THE DOOR: his own hands on the dial and the wheel, his back to you
+    // (city/boltwork.js; his own brain is quiet while he does it)
+    if (!k.tried) {
+      k.tried = true; p.moveOrder = null; p._keepBusy = true;
+      p.surrender = false; p.surrenderT = 0; p.poseHandsUp = false; p.state = "idle"; p.poseCower = 0;
+      if (p.char) p.char.handsUp = false;
+      const sf = k.safe, BW = CBZ.boltwork;
+      say(p, sf ? "Left... right... it sticks. Hold on." : "Code... and the wheel. It takes a second.", 2.2);
+      const let_go = function (J) {                       // you stopped watching him: he stops
+        if (onHim(p)) k.lastCovered = now();
+        return now() - k.lastCovered > 4 || !playerArmed() ? "left" : null;
+      };
+      const done = function (cut) {
+        if (p.dead || p.ko > 0) return;
+        if (v.open) { opened(p, k, sf, v); return; }
+        k.tried = false;
+        if (cut === "left") { k.demand = false; alarm(p, k); bolt(p, k, sf ? "Help! Robbery! Somebody call it in!" : "Help! He's robbing the bank!"); }
+      };
+      if (sf ? CBZ.citySafeWork && BW && BW.safe && workable(p) && CBZ.citySafeWork(p, sf, "insider", done, let_go)
+             : BW && BW.vault && workable(p) && BW.vault(p, v, { how: "dial", open: function () { if (CBZ.cityVaultOpenBy) CBZ.cityVaultOpenBy(v, p); }, done: done, broken: let_go })) return;
+    }
+    if (CBZ.verbs && CBZ.verbs.workOf && CBZ.verbs.workOf(p)) return;
     p.moveOrder = null;
     p._keepBusy = true;
     p.surrender = false; p.surrenderT = 0; p.poseHandsUp = false; p.state = "idle";
     if (p.char) p.char.handsUp = false;
     if (CBZ.cityPedFaceTo) CBZ.cityPedFaceTo(p, v.x, v.z, 0.5);
     k.openT += dt;
-    if (k.safe) {
-      // AT THE SAFE: down on one knee at the dial (the pose is the cower's crouch)
-      p.poseCower = Math.max(p.poseCower || 0, 0.3);
-      if (k.openT > 0.8 && once(k, "dial", 30)) say(p, "Left... right... it sticks. Hold on.", 2.2);
-      if (k.openT >= 3.2) {
-        const sf = k.safe;
-        const ok = CBZ.citySafeOpen ? CBZ.citySafeOpen(sf, "insider") : false;
-        endEscort(p, k);
-        p.surrender = true; p.surrenderT = 3; p.state = "surrender"; p.poseHandsUp = true;
-        if (ok) say(p, "It's open. That's all of it. Take it.", 2.4);
-        // up and a step aside from its door, away from you, hands up
-        const nx = sf.fx - sf.x, nz = sf.fz - sf.z, nl = Math.hypot(nx, nz) || 1;
-        const tx = -nz / nl, tz = nx / nl;
-        const sd = (Pl.pos.x - sf.fx) * tx + (Pl.pos.z - sf.fz) * tz >= 0 ? -1 : 1;
-        k.mode = "aside"; k.asideT = 0;
-        k.aside = { x: sf.fx + tx * sd * 0.9, z: sf.fz + tz * sd * 0.9 };
-      }
-      return;
-    }
-    if (k.openT > 1.2 && once(k, "lock", 30)) say(p, "Code... and the wheel. It takes a second.", 2.2);
-    if (k.openT >= 4.0) {
-      const ok = CBZ.cityVaultOpenBy ? CBZ.cityVaultOpenBy(v, p) : false;
-      endEscort(p, k);
-      if (ok) {
-        // he did it; now he wants to be anywhere else. First out of the
-        // doorway (a man with his hands up in it is a door still shut): he
-        // backs along the wall beside it, away from you, and stays there.
-        p.surrender = true; p.surrenderT = 3; p.state = "surrender"; p.poseHandsUp = true;
-        say(p, "It's open. Take it. Just take it.", 2.4);
-        const tx = -v.inz, tz = v.inx;
-        const ax = v.x - v.inx * 0.45, az = v.z - v.inz * 0.45;
-        const sd = (Pl.pos.x - ax) * tx + (Pl.pos.z - az) * tz >= 0 ? -1 : 1;
-        k.mode = "aside"; k.asideT = 0;
-        k.aside = { x: ax + tx * sd * 1.45, z: az + tz * sd * 1.45 };
-      }
+    // (nobody to see him do it: the time it takes)
+    if (k.openT < (k.safe ? 3.2 : 4.0)) return;
+    if (k.safe ? CBZ.citySafeOpen && CBZ.citySafeOpen(k.safe, "insider") : CBZ.cityVaultOpenBy && CBZ.cityVaultOpenBy(v, p)) opened(p, k, k.safe, v);
+    else endEscort(p, k);
+  }
+  // a gun on him (the sweep that says so does not look at a man at a job)
+  function onHim(p) {
+    if (crewCovered(p)) return true;
+    const Pl = P(); if (!playerArmed()) return false;
+    const dx = p.pos.x - Pl.pos.x, dz = p.pos.z - Pl.pos.z, d = Math.hypot(dx, dz), y = CBZ.cam ? CBZ.cam.yaw : 0;
+    return d < 1.8 || d < 14 && (-dx * Math.sin(y) - dz * Math.cos(y)) / d > 0.35;
+  }
+  function workable(p) { return !!(p.char && p.char.parts); }
+  /* He did it; now he wants to be anywhere else: a step aside, away from you,
+     with his hands up. Clear of a vault's leaf, which hangs open on one side. */
+  function opened(p, k, sf, v) {
+    const Pl = P();
+    endEscort(p, k);
+    p.surrender = true; p.surrenderT = 3; p.state = "surrender"; p.poseHandsUp = true;
+    say(p, sf ? "It's open. That's all of it. Take it." : "It's open. Take it. Just take it.", 2.4);
+    k.mode = "aside"; k.asideT = 0;
+    if (sf) {
+      const nx = sf.fx - sf.x, nz = sf.fz - sf.z, nl = Math.hypot(nx, nz) || 1, tx = -nz / nl, tz = nx / nl;
+      const sd = (Pl.pos.x - sf.fx) * tx + (Pl.pos.z - sf.fz) * tz >= 0 ? -1 : 1;
+      k.aside = { x: sf.fx + tx * sd * 0.9, z: sf.fz + tz * sd * 0.9 };
+    } else {
+      const far = (v.dw || 2.2) / 2 + 0.75, e = v.group && v.group.matrixWorld.elements, s = v.hingeSign || 1;
+      const ux = e ? e[0] * s : -v.inz, uz = e ? e[2] * s : v.inx;
+      k.aside = { x: v.x - v.inx * 0.55 + ux * far, z: v.z - v.inz * 0.55 + uz * far };
     }
   }
   // stepping clear of the vault's doorway, hands still up
@@ -387,7 +402,7 @@
     p.moveOrder = { x: a.x, z: a.z, speed: (p.baseSpeed || 1.3) * 0.9, stop: 0.3, t: CBZ.now || 0 };
   }
   function endEscort(p, k) {
-    k.mode = "loose"; k.demand = false; k.way = null; k.openT = 0; k.safe = null;
+    k.mode = "loose"; k.demand = false; k.way = null; k.openT = 0; k.safe = null; k.tried = false;
     p._keepBusy = false; p._keepThrough = false; p.moveOrder = null;
   }
 

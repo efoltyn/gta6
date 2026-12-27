@@ -13,6 +13,8 @@
      CBZ.moneyWork.unload(actor, bag, store, opts) -> job | null
      CBZ.moneyWork.zip(actor, bag, done)       press it down, close it
      CBZ.moneyWork.gather(actor, pile)         loose money off the floor
+     CBZ.moneyWork.pocket(actor, store)        a pocketful of it, by hand
+     CBZ.moneyWork.empty(actor, store)         whichever of those it is worth
      CBZ.moneyWork.spill(x, y, z, dollars, o)  a heap of loose bundles there (a real one)
      CBZ.moneyWork.notes(x, y, z, n, o)        loose notes in the air (paper, not money)
      CBZ.moneyWork.held(actor?)                dollars between a store and a bag now
@@ -46,6 +48,7 @@
   };
   const bags = function () { return CBZ.cashBags; };
   const root = function () { const B = bags(); return (B && B.root && B.root()) || CBZ.scene; };
+  MW.root = root;
   const UNIT = 2000;                                      // a strap of twenties: what a bag is counted in when nobody says
 
   const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler();
@@ -247,26 +250,42 @@
     const id = actor && actor.sid != null ? actor.sid : actor && actor.pos ? Math.round(actor.pos.x * 31 + actor.pos.z * 17) : 1;
     this.id = id; this.pace = (o.pace || 1) * (0.94 + 0.16 * hash(id, 2));
     // the frame he works in: F toward the store, L to his left
-    this.fx = S.fx; this.fz = S.fz; this.lx = S.fz; this.lz = -S.fx; this.yaw = Math.atan2(S.fx, S.fz);
+    const m = this.m = S.side === -1 ? -1 : 1;               // (-1: mirrored, the bag to his right, where a safe's door is not)
+    this.fx = S.fx; this.fz = S.fz; this.lx = S.fz * m; this.lz = -S.fx * m; this.yaw = Math.atan2(S.fx, S.fz);
     this.floor = o.floorY;
     this.h = S.y - this.floor;
     // the bag lies between him and the shelf and he stoops over it, or (at a low
     // shelf) beside him, and he is on one knee
-    this.front = this.h > 0.6 && (o.front != null ? o.front : !actor || actor.isPlayer || actor === CBZ.player || hash(id, 7) < 0.6);
+    const under = S.roof != null && S.roof - this.floor < 1.5;             // (something he would have to put his head into)
+    this.front = this.h > 0.6 && !under && (o.front != null ? o.front : !actor || actor.isPlayer || actor === CBZ.player || hash(id, 7) < 0.6);
     this.kneel = !this.front && this.h < 0.92 ? 1 : 0;
-    this.reachX = S.edge + (this.front ? 0.60 : 0.40);
+    this.tuck = this.kneel && S.roof != null ? tuck(this.h, S.edge, S.roof - this.floor) : null;
+    this.reachX = S.edge + (this.front ? 0.60 : this.tuck ? this.tuck.x : 0.40);
     this.sx = S.x - S.fx * this.reachX; this.sz = S.z - S.fz * this.reachX;
     const xb = this.front ? 0.03 : SIDE + 0.08, zb = this.front ? 0.35 : -0.04, wob = (hash(id, 5) - 0.5) * 0.2;
     this.bx = this.sx + this.lx * xb + this.fx * zb; this.bz = this.sz + this.lz * xb + this.fz * zb;
-    this.byaw = this.yaw + wob - (this.front ? Math.PI / 2 : 0);
+    this.byaw = this.yaw + wob - (this.front ? m * Math.PI / 2 : 0);
     this.nx = this.front ? -this.fx : -this.lx; this.nz = this.front ? -this.fz : -this.lz;      // from the bag to him
     this.D.set(0, 0, 0);
     this.focus = new V3((S.x + this.bx) / 2, S.y - 0.1, (S.z + this.bz) / 2);
+  }
+  /* On one knee at something with a top on it: how far off he kneels and how far
+     he bends so that his hand gets to the money and his head stays outside. */
+  function tuck(h, edge, roof) {
+    const HIP = 0.44, LT = 0.62, R = 0.58;
+    for (let th = 0.15; th < 1.15; th += 0.05) {
+      const s = Math.sin(th), c = Math.cos(th), dy = HIP + LT * c - h - 0.03, r2 = R * R - dy * dy;
+      if (r2 <= 0) continue;
+      const far = LT * s - edge + Math.sqrt(r2), hy = HIP + (LT + 0.27) * c, near = Math.max(0.34, hy - 0.14 < roof ? (LT + 0.27) * s + 0.15 : 0);
+      if (near <= far) return { x: Math.min(far, near + 0.05), lean: th };
+    }
+    return { x: 0.66, lean: 1.1 };
   }
   // where this armful goes in: up and down the length of the mouth, so the heap comes up even
   Mover.prototype.aim = function () {
     const b = this.bag, s = Math.sin(b.rot || 0), c = Math.cos(b.rot || 0), z = this.front ? (hash(this.trips, 8) - 0.5) * 0.22 : 0.10 + 0.06 * hash(this.trips, 8), d = this.front ? 1 : Math.sign(s * this.fx + c * this.fz) || 1;
     this.D.set(b.x + s * z * d, this.mouth() + 0.10 + this.k / 3 * 0.0063 + (this.kneel ? 0 : clamp((this.S.y - this.mouth()) * 0.35, 0, 0.16)), b.z + c * z * d);
+    if (this.tuck) { this.D.y = Math.max(this.D.y, this.floor + 0.46); this.D.x -= this.lx * 0.06; this.D.z -= this.lz * 0.06; }        // (tossed in, from where he is)
   };
   Mover.prototype.go = function (ph, d) { this.ph = ph; this.u = 0; this.d = d; };
   Mover.prototype.mouth = function () {
@@ -310,18 +329,24 @@
   // the two palms on the sides of what is held, hw from its middle
   Mover.prototype.hands = function (J, hw, y, open, pose) {
     const C = this.C, w = hw + (open || 0), fl = this.kneel ? 0.35 : 0.5;
-    J.l.to(C.x + this.lx * w, y, C.z + this.lz * w, this.lx, 0.12, this.lz, this.fx - this.lx * 0.18, -fl, this.fz - this.lz * 0.18, pose);
-    J.r.to(C.x - this.lx * w, y, C.z - this.lz * w, -this.lx, 0.12, -this.lz, this.fx + this.lx * 0.18, -fl, this.fz + this.lz * 0.18, pose);
+    J.L.to(C.x + this.lx * w, y, C.z + this.lz * w, this.lx, 0.12, this.lz, this.fx - this.lx * 0.18, -fl, this.fz - this.lz * 0.18, pose);
+    J.R.to(C.x - this.lx * w, y, C.z - this.lz * w, -this.lx, 0.12, -this.lz, this.fx + this.lx * 0.18, -fl, this.fz + this.lz * 0.18, pose);
   };
   // one hand on the stack's right side, the other holding the bag's near lip up and out
   Mover.prototype.oneHand = function (J, w, y, pose, hold) {
-    const C = this.C;
-    J.r.to(C.x - this.lx * w, y, C.z - this.lz * w, -this.lx, 0.35, -this.lz, this.fx + this.lx * 0.25, -0.55, this.fz + this.lz * 0.25, pose);
-    if (!hold) { J.l.off(); return; }
+    const C = this.C, br = this.S.brace;
+    if (this.tuck) {                                       // (the hand by the bag does it all; he leans on the other)
+      J.L.to(C.x + this.lx * w - this.fx * 0.055, y + 0.012, C.z + this.lz * w - this.fz * 0.055, this.lx, 0.35, this.lz, this.fx - this.lx * 0.25, -0.35, this.fz - this.lz * 0.25, pose); J.L.rate = 55;
+      if (br) J.R.to(br.x, br.y, br.z, 0, 1, 0, this.fx + this.lx * 0.2, 0, this.fz + this.lz * 0.2, "plant"); else J.R.knee();
+      return;
+    }
+    J.R.rate = pose === "clasp" ? 55 : 26;
+    J.R.to(C.x - this.lx * w - this.fx * 0.05, y + 0.02, C.z - this.lz * w - this.fz * 0.05, -this.lx, 0.35, -this.lz, this.fx + this.lx * 0.25, -0.55, this.fz + this.lz * 0.25, pose);
+    if (!hold) { J.L.off(); return; }
     const b = this.bag, s = Math.sin(b.rot || 0), c = Math.cos(b.rot || 0), nx = this.nx, nz = this.nz, sd = nx * c - nz * s >= 0 ? 1 : -1;
     const z = this.front ? -0.16 : -0.10;                   // (his left end of it)
     _p.set(b.x + c * sd * 0.128 + s * z, this.mouth() + 0.02, b.z - s * sd * 0.128 + c * z);
-    J.l.to(_p.x, _p.y, _p.z, nx * 0.7, 0.75, nz * 0.7, -nx * 0.5, -0.8, -nz * 0.5, "card");
+    J.L.to(_p.x, _p.y, _p.z, nx * 0.7, 0.75, nz * 0.7, -nx * 0.5, -0.8, -nz * 0.5, "card");
   };
   Mover.prototype.done = function () { return (this.dir > 0 ? this.S.n() : bagCount(this.bag)) <= 0; };
 
@@ -336,31 +361,36 @@
     this.u += dt / (this.d * this.pace);
     const u = Math.min(1, this.u), e = smooth(u);
     b.look = look; b.twist = null;
-    b.kneel = this.kneel && J.there ? 1 : 0; b.drop = 0; b.lean = this.kneel ? 0.18 : 0.10; b.leanMax = 1.2;
+    b.kneel = this.kneel && (J.there || this.trips || this.ph !== "come") ? 1 : 0; b.drop = 0; b.lean = this.kneel ? 0.18 : 0.10; b.leanMax = 1.2;
+    if (this.tuck) {                                       // (he sees to the bag a little way off, then moves in)
+      const in_ = this.ph === "come" && !(this.bag && this.bag.open) || this.ph === "throw" || this.ph === "unzip" ? 0.26 : 0;
+      J.at.x = this.sx - this.fx * in_; J.at.z = this.sz - this.fz * in_; J.at.speed = this.ph === "come" ? 1.7 : 0.9;
+      b.lean = in_ ? 0.3 : 0.2; b.arms = 0.97; b.leanMax = in_ ? 1.1 : this.tuck.lean + 0.12;
+    }
 
     if (this.ph === "come") {                              // to his place; the rolled-up bag comes out from behind his belt
       look.set(S.x, S.y, S.z);
-      J.l.off();
+      J.L.off();
       if (this.bag) {
-        this.dragBag(J, dt); J.r.off();
+        this.dragBag(J, dt); J.R.off();
         if (J.there && J.t > 0.12 && this.bagThere) { if (this.bag.open) this.reach(); else this.go("unzip", 0.34); }
         return false;
       }
       const o = smooth((J.t - 0.16) / 0.24), y = (P.y || 0) + (J.B.hipY || 0.9) + (J.c.sink || 0) + 0.16, out = 0.16 + 0.16 * o, bk = -0.20 + 0.30 * o;
-      J.r.off();
-      J.l.to(P.x + this.lx * out + this.fx * bk, y + 0.16 * o, P.z + this.lz * out + this.fz * bk, this.lx, 0.25, this.lz, this.fx, -0.5, this.fz, "grip");
+      J.R.off();
+      J.L.to(P.x + this.lx * out + this.fx * bk, y + 0.16 * o, P.z + this.lz * out + this.fz * bk, this.lx, 0.25, this.lz, this.fx, -0.5, this.fz, "grip");
       if (J.t > 0.18) this.showRoll(J);
-      if (J.there && J.t > 0.42) { this.go("throw", 0.30); this.C0.copy(J.l.p); sfx("whoosh", P.x, P.z, 0.4); }
+      if (J.there && J.t > 0.42) { this.go("throw", 0.30); this.C0.copy(J.L.p); sfx("whoosh", P.x, P.z, 0.4); }
       return false;
     }
     if (this.ph === "throw") {                             // down it goes, and falls open along the shelf
       look.set(this.bx, this.floor + 0.1, this.bz);
       const o = u < 0.45 ? u / 0.45 : 1;
-      J.l.to(lerp(this.C0.x, this.bx, 0.5 * o), lerp(this.C0.y, this.floor + 0.52, o), lerp(this.C0.z, this.bz, 0.5 * o), this.lx, 0.6, this.lz, this.fx, -0.7, this.fz, u < 0.42 ? "grip" : "scoop");
+      J.L.to(lerp(this.C0.x, this.bx, 0.5 * o), lerp(this.C0.y, this.floor + 0.52, o), lerp(this.C0.z, this.bz, 0.5 * o), this.lx, 0.6, this.lz, this.fx, -0.7, this.fz, u < 0.42 ? "grip" : "scoop");
       if (u < 0.42) this.showRoll(J);
       else if (!this.bag) {
         if (this.roll) { this.roll.parent && this.roll.parent.remove(this.roll); this.roll = null; }
-        const h = J.l.q, nb = B && B.spawn(this.bx, this.floor, this.bz, 0, { empty: true, rot: this.byaw, src: S.src || null, srcName: S.name || "money", unit: S.unit(), note: S.note ? S.note() : 1, flash: S.flash, tone: S.tone });
+        const h = J.L.q, nb = B && B.spawn(this.bx, this.floor, this.bz, 0, { empty: true, rot: this.byaw, src: S.src || null, srcName: S.name || "money", unit: S.unit(), note: S.note ? S.note() : 1, flash: S.flash, tone: S.tone });
         if (!nb) return true;
         this.bag = nb; nb._by = J.actor;
         if (S.onBag) S.onBag(nb, J.actor);
@@ -377,8 +407,8 @@
     if (this.ph === "unzip") {                             // one hand on the end of it, the other runs the slider back
       const bag = this.bag, bs = Math.sin(this.byaw), bc = Math.cos(this.byaw), y = this.mouth() + 0.012, z = lerp(-0.25, 0.26, smooth((u - 0.12) / 0.76));
       look.set(bag.x + bs * z, y, bag.z + bc * z);
-      J.l.to(bag.x - bs * 0.29, y, bag.z - bc * 0.29, this.lx * 0.4, 1, this.lz * 0.4, bs * 0.7 - this.lx * 0.5, -0.5, bc * 0.7 - this.lz * 0.5, "card");
-      J.r.to(bag.x + bs * z, y + 0.01, bag.z + bc * z, -this.lx * 0.6, 0.9, -this.lz * 0.6, bs * 0.6 + this.lx * 0.6, -0.45, bc * 0.6 + this.lz * 0.6, "card");
+      J.L.to(bag.x - bs * 0.29, y, bag.z - bc * 0.29, this.lx * 0.4, 1, this.lz * 0.4, bs * 0.7 - this.lx * 0.5, -0.5, bc * 0.7 - this.lz * 0.5, "card");
+      J.R.to(bag.x + bs * z, y + 0.01, bag.z + bc * z, -this.lx * 0.6, 0.9, -this.lz * 0.6, bs * 0.6 + this.lx * 0.6, -0.45, bc * 0.6 + this.lz * 0.6, "card");
       if (u > 0.2 && !this.zs) { this.zs = 1; sfx("cloth", bag.x, bag.z, 0.8); }
       if (u > 0.62 && !bag.open) { B.open(bag, true); if (open.indexOf(bag) < 0) open.push(bag); }
       if (u >= 1) this.reach();
@@ -438,7 +468,7 @@
   // the next armful: which bundles, and where his hands start from
   Mover.prototype.reach = function () {
     const total = this.dir > 0 ? this.S.n() : bagCount(this.bag);
-    if (this.all == null) { this.all = total; this.one = this.dir > 0 && (this.S.one || total <= 12); }
+    if (this.all == null) { this.all = total; this.one = this.dir > 0 && (this.S.one || !!this.tuck || total <= 12); }
     this.k0 = this.want(total, this.all);
     if (this.dir > 0) {                                     // (only what still fits)
       const room = bags().BAG_FILL - this.bag.amount;
@@ -494,7 +524,7 @@
     if (!J.near) return;
     if (!this.roll && CBZ.itemAssetBaked) { this.roll = CBZ.itemAssetBaked(null, null, null, { kind: "moneybag", folded: true, canvas: this.S.tone != null ? this.S.tone : 0x2f3a2c }); const r = root(); if (this.roll && r) r.add(this.roll); }
     if (!this.roll) return;
-    const q = J.l.q;
+    const q = J.L.q;
     this.roll.position.set(q.x, q.y - 0.055, q.z);
     this.roll.rotation.set(0, this.yaw + 0.15, 0.1);
   };
@@ -508,7 +538,7 @@
     b.rot = (b.rot || 0) + Math.atan2(Math.sin(this.byaw - b.rot), Math.cos(this.byaw - b.rot)) * Math.min(1, dt * 6);
     if (b.mesh) { b.mesh.position.set(b.x, b.y, b.z); b.mesh.rotation.y = b.rot; }
     const rs = Math.sin(b.rot), rc = Math.cos(b.rot);
-    J.l.to(b.x - rs * 0.36, b.y + 0.2, b.z - rc * 0.36, this.lx, 0.6, this.lz, 0, -1, 0, "grip");
+    J.L.to(b.x - rs * 0.36, b.y + 0.2, b.z - rc * 0.36, this.lx, 0.6, this.lz, 0, -1, 0, "grip");
     J.body.drop = 0.16;
   };
   Mover.prototype.end = function (J, cut) {
@@ -537,6 +567,7 @@
       tick: function (J, dt) { return M.tick(J, dt); }, end: function (J, cut) { M.end(J, cut); },
     });
     if (!J) return null;
+    J.L = M.m > 0 ? J.l : J.r; J.R = M.m > 0 ? J.r : J.l;      // the hand on the bag's side, and the other
     J.mover = M; M.J = J;
     movers.push(M);
     return J;
@@ -593,45 +624,85 @@
     if (!rec || rec.dead) return null;
     const S = MW.pile(rec, pos), by = MW.bagBy(actor, pos.x, pos.z, 2.6, pos.y || 0);
     if (by || rec.amount >= (B.BAG_MIN || 25000) || !pl) return MW.load(actor, S, Object.assign({ bag: by }, o || {}));
-    return pocket(actor, S, rec);
+    return MW.pocket(actor, S, o);
   };
-  // both hands round it, and into the jacket
-  function pocket(actor, S, rec) {
-    const V = CBZ.verbs; if (!V || !V.work) return null;
-    let got = 0, ph = 0, u = 0, k = 0;
-    const mats = []; for (let i = 0; i < 16; i++) mats.push(new THREE.Matrix4());
+  /* A store emptied by whoever it is: into the bag open beside him, or his
+     jacket if it is a pocketful, or a bag he shakes out for it; and when that
+     was all there was, up onto his shoulder with it. */
+  MW.empty = function (actor, S, o) {
+    o = o || {};
+    const pl = !actor || actor.isPlayer || actor === CBZ.player, pos = pl ? CBZ.player.pos : actor.pos, B = bags();
+    const by = MW.bagBy(actor, pos.x, pos.z, 2.6, pos.y || 0);
+    if (pl && !by && S.n() * S.unit() < (B.BAG_MIN || 25000)) return MW.pocket(actor, S, o);
+    return MW.load(actor, S, Object.assign({}, o, { bag: by, done: function (bag, cut, M) {
+      if (o.done) o.done(bag, cut, M);
+      else if (!cut && bag && !bag.dead) MW.haul(actor, bag);
+    } }));
+  };
+  /* A pocketful: one hand (or both, for a heap) closes on it, and it goes
+     inside his jacket. */
+  MW.pocket = function (actor, S, o) {
+    const V = CBZ.verbs; if (!V || !V.work || !CBZ.moneyBundles || !S.n()) return null;
+    o = o || {};
+    const pos = CBZ.player.pos, floor = pos.y || 0, two = !!S.pile, h = S.y - floor, low = h < 0.72;
+    let got = 0, ph = 0, u = 0;
+    const mats = [], src = []; for (let i = 0; i < 9; i++) { mats.push(new THREE.Matrix4()); src.push(new THREE.Matrix4()); }
     const M = { k: 0, mat: mats, note: S.note(), seen: true, dollars: 0, J: null, S: S };
-    const C = new V3(), look = new V3(rec.x, rec.y, rec.z), yaw = Math.atan2(S.fx, S.fz), lx = S.fz, lz = -S.fx;
+    const C = new V3(S.x, S.y, S.z), A = new V3(S.x, S.y, S.z), from = new V3(), look = new V3(S.x, S.y, S.z), yaw = Math.atan2(S.fx, S.fz), lx = S.fz, lz = -S.fx, rx = -lx, rz = -lz;
+    const off = two ? 0.42 : S.edge + (low ? 0.42 : 0.40), sh = two ? 0 : 0.12;                      // (his right shoulder on it)
+    const spot = function () {                                 // the next handful
+      const n = S.n(), k = Math.min(n, two ? 9 : 4); A.set(0, 0, 0);
+      for (let i = 0; i < k; i++) { S.slot(n - k + i, src[i]); _p.setFromMatrixPosition(src[i]); A.add(_p); }
+      A.multiplyScalar(1 / k); return k;
+    };
+    let k = spot();
     const J = V.work(actor, {
-      key: "gather", focus: look, at: { x: S.x - S.fx * 0.42, z: S.z - S.fz * 0.42, yaw: yaw }, calm: true,
+      key: "gather", focus: look, at: { x: A.x - S.fx * off - rx * sh, z: A.z - S.fz * off - rz * sh, yaw: yaw }, calm: true, broken: o.broken, lens: two || low ? null : { pitch: 0.34, boom: 2.3, up: 1.12 },
       tick: function (J, dt) {
-        const b = J.body, P = J.B.pos; b.kneel = 1; b.look = look; b.leanMax = 1.2; M.seen = J.near;
+        const b = J.body, P = J.B.pos; b.kneel = low ? 1 : 0; b.look = look; b.leanMax = low ? 1.2 : 0.95; b.lean = low ? 0.16 : 0.08; M.seen = J.near;
+        if (S.ok && !S.ok()) return true;
         if (ph === 0) {
-          if (rec.dead) return true;
-          if (!J.there || J.t < 0.3) return false;
-          u += dt / 0.3; C.set(rec.x, rec.y + 0.05, rec.z);
-          both(J, C, lx, lz, S.fx, S.fz, 0.13 - 0.05 * smooth(u), "open");
+          if (u <= 0) { k = spot(); from.copy(C); M.note = S.note(); }
+          look.copy(A);
+          if (!J.there || J.t < (low ? 0.3 : 0.16)) { if (!two) { J.r.to(P.x + S.fx * 0.3 + rx * 0.2, floor + (low ? 0.6 : 1.0), P.z + S.fz * 0.3 + rz * 0.2, rx, 0.5, rz, S.fx, -0.3, S.fz, "scoop"); C.copy(J.r.p); from.copy(C); } return false; }
+          u += dt / (two ? 0.30 : 0.26);
+          const e = smooth(u), lift = 0.05 * Math.sin(Math.PI * e);
+          if (two) { C.set(A.x, A.y + 0.03, A.z); both(J, C, lx, lz, S.fx, S.fz, 0.13 - 0.05 * e, "scoop"); }
+          else { C.copy(from).lerp(A, e); C.y += lift; single(J, C, rx, rz, "scoop", 0.045 * (1 - e) + 0.036); rest(J, low, P); }
           if (u >= 1) {
-            k = Math.min(9, S.n()); got = S.take(Math.max(1, Math.min(S.n(), 9))) | 0; M.dollars = got; M.k = got ? Math.max(1, k) : 0; ph = 1; u = 0; sfx("paper", C.x, C.z);
+            got = S.take(k, J.actor) | 0; M.dollars = got; M.k = got > 0 ? k : 0; ph = 1; u = 0; sfx("paper", C.x, C.z);
+            if (!M.k) return true;
+            C.copy(A); from.copy(A);
           }
           return false;
         }
-        u += dt / 0.42;
-        const e = smooth(u), ax = P.x + S.fx * 0.12, az = P.z + S.fz * 0.12, ay = (P.y || 0) + 0.62;
-        C.set(lerp(rec.x, ax, e), lerp((rec.y || 0) + 0.05, ay, e) + 0.06 * Math.sin(Math.PI * e), lerp(rec.z, az, e));
-        both(J, C, lx, lz, S.fx, S.fz, 0.075, "clasp"); b.look = u < 0.7 ? look : null;
-        for (let i = 0; i < M.k; i++) { const cols = M.k > 4 ? 2 : 1, c = i % cols, l = Math.floor(i / cols); mats[i].compose(_p.set(C.x + lx * (c - (cols - 1) / 2) * 0.067, C.y - 0.02 + l * 0.0126, C.z + lz * (c - (cols - 1) / 2) * 0.067), _q.setFromEuler(_e.set(0, yaw, 0)), _s.set(1, 1, 1)); }
-        if (u >= 1) { purse(got); got = 0; M.dollars = 0; M.k = 0; if (rec.dead) return true; ph = 0; u = 0; }
+        u += dt / 0.40;
+        const e = smooth(u / 0.82), ax = P.x + S.fx * 0.14 + lx * 0.05, az = P.z + S.fz * 0.14 + lz * 0.05, ay = floor + (low ? 0.66 : 1.10);
+        C.set(lerp(from.x, ax, e), lerp(from.y, ay, e) + 0.07 * Math.sin(Math.PI * e), lerp(from.z, az, e));
+        if (two) both(J, C, lx, lz, S.fx, S.fz, 0.075, "clasp"); else { single(J, C, rx, rz, "clasp", 0.036); rest(J, low, P); }
+        b.look = u < 0.7 ? C : null;
+        const cols = M.k > 4 ? 2 : 1, q = smooth(u / 0.4);
+        for (let i = 0; i < M.k; i++) {
+          const c = i % cols, l = Math.floor(i / cols);
+          _t.set(C.x + lx * (c - (cols - 1) / 2) * 0.067, C.y - 0.02 + l * 0.0126, C.z + lz * (c - (cols - 1) / 2) * 0.067);
+          src[i].decompose(_p, _q2, _u); _p.add(C).sub(from);
+          mats[i].compose(_p.lerp(_t, q), _q2.slerp(_q.setFromEuler(_e.set(0, yaw, 0)), q), _s.set(1, 1, 1));
+        }
+        if (u >= 0.9 && got > 0) { purse(got); got = 0; M.dollars = 0; M.k = 0; }
+        if (u >= 1) { if (S.n() <= 0 || S.ok && !S.ok()) return true; ph = 0; u = 0; }
         return false;
       },
-      end: function () {
+      end: function (J, cut) {
         const i = movers.indexOf(M); if (i >= 0) movers.splice(i, 1);
-        if (got > 0) { MW.spill(C.x, C.y, C.z, got, { note: M.note, src: rec.src, srcName: rec.srcName }); got = 0; }
+        if (got > 0) { const d = got; got = 0; M.dollars = 0; MW.spill(C.x, C.y, C.z, d, { mats: mats.slice(0, M.k), note: M.note, unit: S.unit(), src: S.src || null, srcName: S.name, by: "player" }); }
+        if (o.done) o.done(null, cut, M);
       },
     });
     if (J) { M.J = J; movers.push(M); }
     return J;
-  }
+    function single(J, C, rx, rz, pose, w) { J.r.rate = 45; J.r.to(C.x + rx * w - S.fx * 0.05, C.y + 0.018, C.z + rz * w - S.fz * 0.05, rx, 0.35, rz, S.fx - rx * 0.25, -0.5, S.fz - rz * 0.25, pose); }
+    function rest(J, low, P) { if (low) J.l.knee(); else J.l.off(); }
+  };
   function purse(n) { if (n > 0) { if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(n); else g.cash = (g.cash || 0) + n; sfx("cloth", CBZ.player.pos.x, CBZ.player.pos.z); } }
   function both(J, C, lx, lz, fx, fz, w, pose) {
     J.l.to(C.x + lx * w, C.y, C.z + lz * w, lx, 0.15, lz, fx - lx * 0.2, -0.4, fz - lz * 0.2, pose);

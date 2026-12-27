@@ -19,20 +19,14 @@ function bank(x) {
   lots.push(lot);
   return lot;
 }
-function swing() {
-  for (let i=0; i<60; i++) {
-    C.now += 50;
-    for (const u of C.updaters) if (u.order === 38.45) u.fn(0.05);
-  }
-}
-// what the job layer and the money in the air run on (systems/verbs_work.js, city/moneywork.js)
+// what the leaf, the job layer and the money in the air run on (city/bank.js, systems/verbs_work.js, city/moneywork.js)
 function work(until, max = 60) {
   for (let t = 0; t < max; t += 0.05) {
     C.now += 50;
-    for (const u of C.updaters) if (u.order === 91.45 || u.order === 91.7) u.fn(0.05);
+    for (const u of C.updaters) if (u.order === 38.45 || u.order === 91.45 || u.order === 91.7) u.fn(0.05);
     const inBags = bags.list().reduce((n, b) => n + b.amount, 0);
     assert.equal(ledger + inBags + C.moneyWork.held() + g.cash - 900, before, "a dollar went missing at " + t.toFixed(2) + " s");
-    assert.equal(v.stock.cash.reduce((n, b) => n + b, 0), ledger, "the shelves and the ledger disagree");
+    if (v.stock) assert.equal(v.stock.cash.reduce((n, b) => n + b, 0), ledger, "the shelves and the ledger disagree");
     if (until()) return t;
   }
   assert.fail("the job never ended");
@@ -50,11 +44,24 @@ P.pos.set(cart.x, v.y, cart.z - 0.58);
 assert.equal(C.cityVaultPack(cart),false);
 assert.equal(C.cityVaultTry(v), false);
 C.cityKeys.grant(v.id, "Vault Key · Test Trust");
+// it takes a man at the lock and the wheel to open it, and the leaf its time to come round
+P.pos.set(v.x - v.inx * 1.3, v.y, v.z - v.inz * 1.3);
 assert.ok(C.cityVaultTry(v));
+assert.ok(!v.open && C.verbs.workOf(P));
+work(() => v.draw > 0.4);
+C.verbs.workOf(P).stop("moved");
+work(() => !C.verbs.works.length);
+assert.ok(!v.open && v.draw > 0.4 && C.colliders.includes(v.col), "broken off, it stays shut, its bolts as he left them");
+assert.ok(C.cityVaultTry(v));
+work(() => v.open);
+assert.equal(v.draw, 1);
 assert.equal(C.cityVaultState(lot).holds,before);
 assert.equal(bags.count(),0);
+P.pos.set(cart.x, v.y, cart.z - 0.58);
 assert.equal(C.cityVaultPack(cart), false);
-swing();
+P.pos.set(v.x - v.inx * 1.3, v.y, v.z - v.inz * 1.3);
+work(() => !v.opening && !C.verbs.works.length);
+P.pos.set(cart.x, v.y, cart.z - 0.58);
 assert.ok(v.swing > 1 && !C.colliders.includes(v.col));
 assert.equal(calls.length + alarms + g.wanted, 0);
 assert.equal(v.stock.cash.reduce((n,b) => n+b,0),before);

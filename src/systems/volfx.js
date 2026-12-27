@@ -59,7 +59,7 @@
                                    -> true when a volume was spawned
      CBZ.volfx.fire(x, y, z, o)    o: { size, dur, soot, smoke: 0 none of its own }  -> handle | null
                                    handle: { alive, flicker, x, y, z, size }
-     CBZ.volfx.sparks(x, y, z, n, o)  o: { speed, nrm, ember, floorY, life }
+     CBZ.volfx.sparks(x, y, z, n, o)  o: { speed, nrm, ember, floorY, life, r (how far out they start) }
      CBZ.volfx.reset() / audit()
      CBZ.volNoise                  { done, tex, z, step(ms), finish(), arm(), onReady(fn) }
    ============================================================ */
@@ -1388,6 +1388,7 @@
       sparkGeo.setIndex(new THREE.BufferAttribute(idx, 1));
       sparkGeo.setDrawRange(0, 0);
       const mat = new THREE.ShaderMaterial({
+        side: THREE.DoubleSide,                                // (a ribbon turned to the screen has no back)
         uniforms: { uRes: { value: new THREE.Vector2(1280, 720) }, uWidth: { value: 2.2 } },
         vertexShader: [
           "uniform vec2 uRes; uniform float uWidth;",
@@ -1436,7 +1437,7 @@
     o = o || {};
     if (!buildSparks()) return 0;
     if (!sparkMesh.parent) scene.add(sparkMesh);
-    const speed = o.speed || 14, ember = !!o.ember;
+    const speed = o.speed || 14, ember = !!o.ember, r0 = o.r == null ? 0.15 : o.r;
     const gy = o.floorY != null ? o.floorY : floorAt(x, z, y + 0.5);
     const n0 = o.nrm || null;
     let made = 0;
@@ -1450,7 +1451,7 @@
       if (n0) { const d = dx * n0.x + dy * n0.y + dz * n0.z; if (d < 0) { dx -= 2 * d * n0.x; dy -= 2 * d * n0.y; dz -= 2 * d * n0.z; } }
       if (!ember && dy < -0.2 && y - gy < 0.6) dy = -dy;
       const v = ember ? (0.4 + rng() * 1.2) : speed * (0.4 + rng() * 0.8);
-      sp.x[i] = x + dx * 0.15; sp.y[i] = y + dy * 0.15; sp.z[i] = z + dz * 0.15;
+      sp.x[i] = x + dx * r0; sp.y[i] = y + dy * r0; sp.z[i] = z + dz * r0;
       sp.vx[i] = dx * v; sp.vy[i] = dy * v + (ember ? 1.2 + rng() * 1.4 : 1.5); sp.vz[i] = dz * v;
       sp.age[i] = 0; sp.life[i] = ember ? 1.4 + rng() * 1.6 : (o.life || 0.45) * (0.6 + rng() * 0.9);
       sp.fl[i] = gy; sp.ember[i] = ember ? 1 : 0; sp.heat[i] = 0.75 + rng() * 0.25;
@@ -1562,6 +1563,7 @@
       clodGeo.setIndex(new THREE.BufferAttribute(idx, 1));
       clodGeo.setDrawRange(0, 0);
       const mat = new THREE.ShaderMaterial({
+        side: THREE.DoubleSide,
         uniforms: { uRes: { value: new THREE.Vector2(640, 360) } },
         vertexShader: [
           "uniform vec2 uRes;",
