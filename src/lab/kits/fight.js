@@ -15,6 +15,7 @@
                        on the city's gun brain (systems/combat_iq.js), its gun
                        discipline and arms (systems/actorweapons.js) and shows
                        it with his body (entities/soldier.js)
+           (rw=bat/fists/knife: the first a bat, the second his fists, ...)
            map         what stands between them, "x:z:w:d:h" boxes split by "/"
                        or a named set: street, yard
            show        no fight: red stands in these states, left to right:
@@ -93,7 +94,7 @@ CBZ.lab.kit("fight", {
         ch.phase = rnd() * 6; ch.breath = rnd() * 6;
         const hp = +(P[k + "hp"] || P.hp || 100);
         const a = { char: ch, group: ch.group, pos: ch.group.position, target: ch.group.position.clone(), hp: hp, maxHp: hp, name: side + i, dead: false, speed: 0, team: side, faction: side, ko: 0, aggr: +(P[k + "a"] || 0.7) };
-        const w = P[k + "w"] && P[k + "w"] !== "fists" ? P[k + "w"] : null;
+        const wl = String(P[k + "w"] || "fists").split("/"), w = wl[i % wl.length] !== "fists" ? wl[i % wl.length] : null;
         a.weaponSpec = w ? WEAPON[w] || null : null;
         a.gun = !!w && !a.weaponSpec;
         if (w) { a.armed = true; a.weapon = a.weaponSpec ? w[0].toUpperCase() + w.slice(1) : w; CBZ.syncActorWeapon(a); }
@@ -297,7 +298,7 @@ CBZ.lab.kit("fight", {
         if (what === "block") return V.block(m, +arg || 1);
         if (what === "slip" || what === "duck" || what === "pull") return V.slip(m, +arg || 1, what);
         if (what === "cover") return V.cover ? V.cover(m, +arg || 1) : V.block(m, +arg || 1, true);
-        if (what === "guard") { if (m.weaponSpec) V.armed(m.char, m.weaponSpec); return V.guard(m, arg !== "off"); }
+        if (what === "guard") { if (m.weaponSpec && V.armed) V.armed(m.char, m.weaponSpec); return V.guard(m, arg !== "off"); }
         if (what === "cond") { const c = V.condition(m); c.wind = +arg; c.gst = 0.5 * arg; return 0; }
         if (q[0] === "shot") {
           // shot-<head|chest|gut|armL|armR|legL|legR>[:calibre], from the other man
