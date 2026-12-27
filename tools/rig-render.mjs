@@ -102,8 +102,8 @@ export function dress(CBZ, ch, fit) {
   // (anything a shop's keeper may wear: trade:<cut>:<top>:<trousers>:<what else, by dots: denim.short.collar=f0ebe0>)
   if (fit.startsWith("trade:")) {
     const [, cut, top, leg, more] = fit.split(":"), t = parseInt(top, 16), c = { cut, tr: 1, torso: t, collar: t, arms: t, legs: parseInt(leg, 16), shoes: 0x2b2b2b };
-    for (const k of (more || "").split(".")) { const [n, v] = k.split("="); if (n) c[n] = v == null ? 1 : /^[0-9a-f]{6}$/i.test(v) ? parseInt(v, 16) : +v; }
-    CBZ.cityRecolorRig(ch, c, { id: "trade", colors: c }); return;
+    for (const k of (more || "").split(".")) { const [n, v] = k.split("="); if (n) c[n] = v == null ? 1 : /^[0-9a-f]{6}$/i.test(v) ? parseInt(v, 16) : isNaN(+v) ? v : +v; }
+    const worn = c.worn; delete c.worn; CBZ.cityRecolorRig(ch, c, { id: "trade", colors: c, worn }); return;
   }
   if (fit === "street") { const c = { legs: 0x39414f, torso: 0xf2f2f2, collar: 0xf2f2f2, arms: 0xf2f2f2, shoes: 0x2b2b2b }; CBZ.cityRecolorRig(ch, c, { id: "civvies", colors: c, composite: { shirt: 0xf2f2f2, legs: 0x39414f, items: [] } }); return; }
   const rec = CBZ.cityOutfitCatalog()[fit];
@@ -118,6 +118,10 @@ function posed(ch, name, CBZ) {
   if (name === "aim") { L.rotation.set(-1.45, 0, -0.35); lo(L, -0.25); R.rotation.set(-1.35, 0, 0.18); lo(R, -0.35); }
   // (a long gun at the shoulder: both arms forward and their pivots with them, as actorweapons.js holds one)
   else if (name === "gun") { L.rotation.set(-1.30, 0, -0.52); L.position.z = 0.24; lo(L, -0.30); R.rotation.set(-0.85, 0, 0.10); R.position.z = 0.14; lo(R, -1.05); }
+  else if (name === "push") { for (const [a, s] of [[L, -1], [R, 1]]) { a.rotation.set(-1.30, 0, s * 0.10); lo(a, -0.55); } p.ll.rotation.x = -0.35; lo(p.ll, 0.30); p.rl.rotation.x = 0.28; lo(p.rl, 0.10); }
+  // (one arm at an angle: f45 forward, s90 to the side, x across him)
+  else if (/^[fs]\d+$/.test(name)) { const k = +name.slice(1) * Math.PI / 180; if (name[0] === "f") L.rotation.set(-k, 0, 0); else L.rotation.set(0, 0, k); lo(L, -0.12); }
+  else if (name === "x") { L.rotation.set(-1.25, 0, -0.85); lo(L, -0.9); }
   else if (name === "up") { L.rotation.set(-2.9, 0, 0.25); R.rotation.set(-2.9, 0, -0.25); lo(L, -0.2); lo(R, -0.2); }
   else if (name === "run") { L.rotation.x = 0.85; lo(L, -1.5); R.rotation.x = -0.75; lo(R, -1.6); p.ll.rotation.x = -0.9; lo(p.ll, 1.1); p.rl.rotation.x = 0.45; lo(p.rl, 0.5); }
   else if (name === "walk") { L.rotation.x = 0.34; lo(L, -0.25); R.rotation.x = -0.38; lo(R, -0.35); p.ll.rotation.x = -0.45; lo(p.ll, 0.15); p.rl.rotation.x = 0.36; lo(p.rl, 0.2); }
@@ -290,10 +294,10 @@ export function draw(THREE, scene, cam, o) {
   return buf;
 }
 
-const YAW = { front: 0, threeq: -0.70, threeql: 0.70, side: -Math.PI / 2, threeqback: Math.PI - 0.75, back: Math.PI };
+export const YAW = { front: 0, threeq: -0.70, threeql: 0.70, side: -Math.PI / 2, threeqback: Math.PI - 0.75, back: Math.PI };
 // --light side: one strong lamp from his left and a little above him, so that a shape shows (the default is a soft one from the front)
 const from = (...a) => { const l = Math.hypot(...a); return a.map((x) => x / l); };
-const LIGHT = { side: { amb: 0.27, lights: [[from(4.2, 3.0, 1.9), 0.66, [1, 0.98, 0.95]], [from(-3.5, 1.6, 2.2), 0.13, [0.80, 0.87, 1]], [from(-1.5, 2.5, -4), 0.16, [0.80, 0.87, 1]]] } };
+export const LIGHT = { side: { amb: 0.27, lights: [[from(4.2, 3.0, 1.9), 0.66, [1, 0.98, 0.95]], [from(-3.5, 1.6, 2.2), 0.13, [0.80, 0.87, 1]], [from(-1.5, 2.5, -4), 0.16, [0.80, 0.87, 1]]] } };
 const FRAME = {        // [gap between people, camera y, look y, distance, fov, head-height alignment or null]
   body: [0.86, 1.02, 0.92, 4.4, 30, null], tall: [0.80, 0.98, 0.915, 3.55, 30, null], figure: [0.82, 1.20, 1.15, 3.2, 30, null], chest: [0.86, 1.46, 1.36, 2.3, 30, 1.62], arm: [0.7, 1.30, 1.22, 1.5, 30, 1.62],
   collar: [0.44, 1.50, 1.43, 0.95, 30, 1.60], throat: [0.30, 1.47, 1.405, 0.55, 30, 1.60], face: [0.42, 1.60, 1.585, 1.25, 30, 1.60], head: [0.40, 1.60, 1.60, 0.85, 30, 1.60], hips: [0.78, 0.98, 0.86, 2.4, 30, null], legs: [0.62, 0.62, 0.42, 1.75, 30, null], play: [0.95, 1.95, 1.05, 3.6, 42, null],
