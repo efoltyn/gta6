@@ -15,7 +15,7 @@
 ============================================================ */
 DW.def(function () {
   "use strict";
-  const CBZ = window.CBZ, THREE = window.THREE, { clamp, c01, lerp, sm } = DW, V3 = THREE.Vector3;
+  const CBZ = window.CBZ, THREE = window.THREE, { clamp, c01, lerp } = DW, V3 = THREE.Vector3;
   const scene = CBZ.scene;
 
   /* ---- SOLIDS: turned boxes in the world, filed by 4 m cells ----------------- */
@@ -28,7 +28,6 @@ DW.def(function () {
   DW.addSolid = function (s) { s.st = 0; all.push(s); cells(s, (k) => { let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(s); }); return s; };
   DW.cutSolid = function (s) { cells(s, (k) => { const l = grid.get(k); if (l) { const i = l.indexOf(s); if (i >= 0) l.splice(i, 1); } }); const i = all.indexOf(s); if (i >= 0) all.splice(i, 1); };
   const at = (x, y, z) => grid.get(kOf(Math.floor(x / CELL), Math.floor(y / CELL), Math.floor(z / CELL)));
-  const _n = new V3();
   // push a ball out of everything it is in; n collects the last way out
   DW.push = function (p, r, out) {
     const L = at(p.x, p.y, p.z); let hit = null; if (!L) return null;
@@ -101,7 +100,7 @@ DW.def(function () {
       for (let i = 0; i <= n; i++) { const t = lerp(t0, t1, i / n); S.push({ t, z: (t - 0.5) * o.L, s: this.sec(t) }); }
       const dent = o.dent == null ? 0.05 : o.dent, m = this.m, R = pts.length - 1;
       const pt = (i, j, sd, inn) => { const a = S[i], q = a.s[j], dn = (DW.noise(a.z * 0.9 + sd * 7, j * 1.3, 61) - 0.5) * 2 * dent * (j > 0 && j < R ? 1 : 0.3); return [sd * Math.max(0, q[0] + dn - (inn ? 0.05 : 0)), q[1] + (inn ? 0.02 : 0), a.z]; };
-      const here = (i, j, sd) => { if (i < 0 || i >= n || j < 0 || j >= R) return false; const t = (S[i].t + S[i + 1].t) / 2, a = S[i].s, h = (j + 0.5) / R; return !(o.gone && o.gone(t, h, sd, i, j)); };
+      const here = (i, j, sd) => { if (i < 0 || i >= n || j < 0 || j >= R) return false; const t = (S[i].t + S[i + 1].t) / 2, h = (j + 0.5) / R; return !(o.gone && o.gone(t, h, sd, i, j)); };
       for (const sd of [1, -1]) for (let i = 0; i < n; i++) for (let j = 0; j < R; j++) {
         const A = pt(i, j, sd), B = pt(i + 1, j, sd), C = pt(i + 1, j + 1, sd), D = pt(i, j + 1, sd), h0 = j / R, h1 = (j + 1) / R;
         if (Math.abs(A[0]) + Math.abs(B[0]) + Math.abs(C[0]) + Math.abs(D[0]) < 0.02) continue;

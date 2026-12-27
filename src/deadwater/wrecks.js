@@ -11,7 +11,7 @@
 ============================================================ */
 DW.def(function () {
   "use strict";
-  const { lerp, sm, c01 } = DW, Wreck = DW.Wreck;
+  const { lerp, sm } = DW, Wreck = DW.Wreck;
 
   // ---- things to raise, drawn once each at their own origin -----------------
   const T = DW.things = {
@@ -83,7 +83,7 @@ DW.def(function () {
     w.load({ id: "pel1", thing: "bell", val: 140, x: 0, y: D + 2.05, z: 5.42, hand: true, gate: "pelBell" });
     w.load({ id: "pel2", thing: "telegraph", val: 170, x: 1.05, y: D + 2.35, z: 3.7, hand: true });
     w.load({ id: "pel3", thing: "towhook", val: 230, x: 0, y: D + 0.03, z: -7.6, ry: Math.PI });
-    w.load({ id: "pel4", thing: "genset", val: 280, x: 2.0, y: 0.8, z: -6.4, ry: 0.2, roomy: true, gate: "pelDoor" });
+    w.load({ id: "pel4", thing: "genset", val: 280, x: 2.0, y: 0.8, z: -6.4, ry: 0.2, gate: "pelDoor" });
     w.gate({ id: "pelBell", kind: "pry", x: 0, y: D + 1.95, z: 5.25, nx: 0, ny: 0, nz: 1, need: 5 });
     // the watertight door across the after engine room, warped into its frame
     w.gate({ id: "pelDoor", kind: "pry", x: 2.3, y: 1.6, z: -5.02, nx: 0, ny: 0, nz: 1, need: 9, door: { w: 1.0, h: 1.75, y: 0.8, hinge: 1, hex: 0x6f7568 } });
@@ -197,7 +197,7 @@ DW.def(function () {
     w.P.desk(2.2, D, -10.0, 0); w.P.chair(2.2, D, -11.2, 0.3, true); w.P.shelf(4.45, D, -10.4, -1.57, 1.8); w.P.mug(2.5, D + 0.79, -9.9, 0); w.P.coat(1.4, D, -8.76, Math.PI);
     w.box(1.15, 1.3, 0.08, 3.3, D + 0.68, -12.86, 0x3a4440); w.box(0.08, 1.3, 0.9, 2.74, D + 0.68, -12.42, 0x3a4440); w.box(0.08, 1.3, 0.9, 3.86, D + 0.68, -12.42, 0x3a4440); w.box(1.2, 0.08, 0.95, 3.3, D + 1.36, -12.42, 0x3a4440);
     w.gate({ id: "safe", kind: "cut", x: 3.3, y: D + 0.68, z: -11.93, nx: 0, ny: 0, nz: 1, w: 0.62, h: 0.7, need: 24, plate: { w: 1.06, h: 1.24, hex: 0x46524c, dial: true } });
-    w.load({ id: "aur3", thing: "gold", val: 2600, x: 3.3, y: D + 0.08, z: -12.4, ry: 1.5708, gate: "safe", drag: [0, 0, 1.3], gold: true, roomy: true });
+    w.load({ id: "aur3", thing: "gold", val: 2600, x: 3.3, y: D + 0.08, z: -12.4, ry: 1.5708, gate: "safe", drag: [0, 0, 1.3], gold: true });
     w.load({ id: "aur1", thing: "silver", val: 620, x: -4.2, y: D + 0.08, z: 27.2, ry: 0.3, hand: true });
     // foredeck, mast, the bell on it, ventilators, winches, boats half gone from their falls
     w.box(2.4, 0.7, 2.4, -2.0, D + 0.3, 40.8, 0x6f5a40); for (const s of [-1, 1]) { w.P.winch(s * 2.0, D, 33.4, 0, 1.2); w.m.cyl([s * 3.4, D, 31.6], [s * 3.4, D + 1.7, 31.6], 0.26, 0.26, 10, 0xb8b09a); w.m.cyl([s * 3.4, D + 1.6, 31.5], [s * 3.4, D + 2.0, 32.1], 0.3, 0.46, 10, 0xb8b09a, false); }
@@ -212,7 +212,7 @@ DW.def(function () {
     w.done();
 
     // her stern, bent down over the edge and still going
-    const s = new Wreck("aurora", { list: 0.16, trim: -0.26, sink: -5.6, growth: 60 }), sx = 0;
+    const s = new Wreck("aurora", { list: 0.16, trim: -0.26, sink: -5.6, growth: 60 });
     s.room(-6, D - 2.7, -40, 6, D, -14.5); s.hole(0, D - 1.2, -14.2, 1);
     s.hull(Object.assign({ n: 13, z: [-46, crack], gone: (t, h, sd) => t > 0.335 - 0.02 * Math.sin(h * 10 - sd * 3) }, O)); s.deck(D, -45, -15.6, [[-1.2, -24, 1.2, -21.5]], 0x7c6a50); s.deck(D - 2.75, -40, -15.4, [], 0x6b5a48); s.bulkhead(-40, D - 4, D, []);
     s.house({ x0: -3.6, x1: 3.6, z0: -36, z1: -26, y: D, h: 2.4, hex: PALE, aft: [[3, 0, 4.2, 2.0]], fore: [[3, 0, 4.2, 2.0]], port: [[1, 0.8, 2.2, 1.7], [4, 0.8, 5.2, 1.7], [7, 0.8, 8.2, 1.7]], star: [[1, 0.8, 2.2, 1.7], [4, 0.8, 5.2, 1.7], [7, 0.8, 8.2, 1.7]], roof: [[-1, -33, 1, -31]] }); s.rails([[-4.6, D + 0.3, -43], [0, D + 0.7, -45.8], [4.6, D + 0.3, -43]], 1.0, 1.2); s.P.wheel(0, D, -41, Math.PI, 0.6); s.m.cyl([0, D, -20], [-0.4, D + 9, -21], 0.24, 0.14, 9, 0x8c7248); s.solid(-0.2, D + 4.5, -20.5, 0.4, 9, 0.4, 0.11, 0, 0.04); s.name("AURORA", 0, D - 1.1, -45.75, Math.PI, 3.4, 0.7, "#d8c68e", 0.18);

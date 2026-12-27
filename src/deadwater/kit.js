@@ -23,7 +23,7 @@ DW.def(function () {
   const V3 = THREE.Vector3;
 
   // ---- numbers -------------------------------------------------------------
-  const clamp = DW.clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  DW.clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const c01 = DW.c01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
   const lerp = DW.lerp = (a, b, t) => a + (b - a) * t;
   DW.ez = (k, dt) => 1 - Math.exp(-k * dt);

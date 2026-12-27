@@ -10,7 +10,7 @@
 ============================================================ */
 DW.def(function () {
   "use strict";
-  const CBZ = window.CBZ, THREE = window.THREE, { clamp, c01, lerp, sm, ez, wrap } = DW, V3 = THREE.Vector3, scene = CBZ.scene, me = DW.me, B = DW.boat, N = B.winch, S = DW.snd;
+  const CBZ = window.CBZ, THREE = window.THREE, { clamp, c01, lerp, sm, ez } = DW, V3 = THREE.Vector3, scene = CBZ.scene, me = DW.me, B = DW.boat, N = B.winch, S = DW.snd;
   const J = DW.jobs = { items: [], gates: [], hangs: [], nets: [] }, _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3(), _n = new V3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler(), UP = new V3(0, 1, 0), _cu = { x: 0, y: 0, z: 0 };
   const WET = 0.87;                                                                // what sea water takes off metal
 
@@ -32,7 +32,7 @@ DW.def(function () {
   // ---- the things themselves ---------------------------------------------------------------------------
   function put(def) {
     const T = DW.things[def.thing], m = new DW.Mold(); T.make(m); m.age({ x: 0, y: 1, z: 0 }, { rust: 0.18, silt: 0.55 }); const geo = m.geometry(), b = geo.boundingBox, c = b.getCenter(new V3()), s = b.getSize(new V3()); geo.translate(-c.x, -c.y, -c.z); geo.computeBoundingSphere();
-    const mesh = new THREE.Mesh(geo, DW.mat.plain); mesh.castShadow = mesh.receiveShadow = true; mesh.name = "dw-item-" + def.id; scene.add(mesh); const w = def.wreck, it = { id: def.id, def, T, kg: T.kg, mesh, p: new V3(), v: new V3(), low: s.y / 2, r: clamp(Math.min(s.x, s.y, s.z) * 0.5 + 0.04, 0.12, 0.42), tall: s.y, state: "lie", cond: 1, bag: null, hook: false, lifted: false, wake: false, small: false, w: 0, spin: 0, gate: def.gate || null, stuck: 0 };
+    const mesh = new THREE.Mesh(geo, DW.mat.plain); mesh.castShadow = mesh.receiveShadow = true; mesh.name = "dw-item-" + def.id; scene.add(mesh); const w = def.wreck, it = { id: def.id, def, T, kg: T.kg, mesh, p: new V3(), v: new V3(), low: s.y / 2, r: clamp(Math.min(s.x, s.y, s.z) * 0.5 + 0.04, 0.12, 0.42), state: "lie", cond: 1, bag: null, hook: false, lifted: false, wake: false, small: false, w: 0, spin: 0, gate: def.gate || null, stuck: 0 };
     w.root.getWorldQuaternion(_q); _q.multiply(_q2.setFromEuler(_e.set(0, def.ry || 0, def.rz || 0, "YXZ"))); mesh.quaternion.copy(_q); w.W(def.x, def.bed ? 0 : def.y, def.z, _a); if (def.bed) { _a.y = DW.bedY(_a.x, _a.z) - 0.06; _q.setFromEuler(_e.set(0.12, (def.ry || 0), def.rz || 0, "YXZ")); mesh.quaternion.copy(_q); } it.p.copy(_a).add(_b.set(0, s.y / 2, 0).applyQuaternion(mesh.quaternion)); it.home = it.p.clone(); it.silted = def.hung ? 0 : 1; mesh.position.copy(it.p); return it;
   }
   const settle = (it) => { it.state = "free"; it.wake = true; };
@@ -106,7 +106,6 @@ DW.def(function () {
   const dust = (H, n) => { for (let i = 0; i < n; i++) DW.puff(H.p.x + (Math.random() - 0.5) * H.o.w, H.p.y - 0.1, H.p.z + (Math.random() - 0.5) * H.o.d, { vy: -0.25 - Math.random() * 0.3, size: 0.10 + Math.random() * 0.2, grow: 0.1, life: 3.5, alpha: 0.35, drag: 0.8, hex: 0x7c5a3e }); };
 
   // ---- nets --------------------------------------------------------------------------------------------------
-  const netMat = new THREE.MeshLambertMaterial({ color: 0x55644a, side: THREE.DoubleSide });
   function netUp(o, w, i) {
     const n = o.n, P = (u, v, out) => { const s = Math.sin(u * 3.14) * Math.sin(v * 3.14) * 0.35 + (DW.noise(u * 5 + i, v * 5, 71) - 0.5) * 0.35; for (let e = 0; e < 3; e++) out[e] = lerp(lerp(o.a[e], o.b[e], u), lerp(o.d[e], o.c[e], u), v); out[1] -= s * 0.5; out[0] += s * 0.3; out[2] += s * 0.3; return out; }, m = new DW.Mold(); const p = [0, 0, 0], q = [0, 0, 0], K = n * 2;
     for (let a = 0; a <= K; a++) for (let b = 0; b < K; b++) { if (CBZ.hash01(a, b, 91 + i) < 0.10) continue; P(a / K, b / K, p); P(a / K, (b + 1) / K, q); m.cyl(p, q, 0.006, 0.006, 3, 0x5a6a4c, false); P(b / K, a / K, p); P((b + 1) / K, a / K, q); if (CBZ.hash01(b, a, 93 + i) > 0.10) m.cyl(p, q, 0.006, 0.006, 3, 0x5a6a4c, false); } for (let b = 0; b < K; b += 3) { P(0, b / K, p); m.lump(p[0], p[1], p[2], 0.07, 0.07, 0.07, 0xb7793a, b, 1); }
@@ -122,9 +121,8 @@ DW.def(function () {
 
   // ---- the hands: one job at a time ----------------------------------------------------------------------------
   const W = { at: new V3(), l: new V3(), r: new V3(), climb: 0.7, reach: 0.72, effort: 0.4 }; let live = 0, cur = null, prog = 0;
-  const work = (at, climb, reach, effort) => { W.at.copy(at); W.climb = climb; W.reach = reach; W.effort = effort; W.useL = W.useR = false; me.work = W; live = 0.12; return W; };
+  const work = (at, climb, reach, effort) => { W.at.copy(at); W.climb = climb; W.reach = reach; W.effort = effort; me.work = W; live = 0.12; return W; };
   const begin = (k) => { if (cur !== k) { cur = k; prog = 0; } };
-  const gripT = (l, r) => { W.l.copy(l); W.r.copy(r || l); };
   const PRY = { hold(dt) {                                                                            // brace, set, heave: it gives a little each time, or the bar slips
     const G = J.gateAt; if (!G) return; begin(G); work(G.p, 0.62, 0.80, 0.85); const cyc = 1.55, was = G.heave; G.heave = (G.heave + dt / cyc) % 1; const pull = sm(0.18, 0.55, G.heave) * (1 - sm(0.72, 0.95, G.heave)); _d.copy(me.p).sub(G.p).normalize(); _b.set(-_d.z, 0, _d.x); _c.copy(_d).multiplyScalar(0.62).addScaledVector(_b, lerp(0.42, -0.30, pull)).addScaledVector(UP, lerp(0.16, -0.12, pull)); _c.add(G.p); lay(bar, G.p, _c); _a.copy(_c).sub(G.p).normalize(); W.r.copy(G.p).addScaledVector(_a, 0.74); W.l.copy(G.p).addScaledVector(_a, 0.52); tool(bar); W.climb = 0.62 - 0.35 * pull; G.flex = pull;
     if (was < 0.5 && G.heave >= 0.5) { const weak = me.grip(); if (weak < 0.62 && (G.slip = !G.slip)) { S.clank(G.p, 0.7); me.jolt = 0.35; DW.silt(G.p.x, G.p.y, G.p.z, 0.3); } else { G.left -= cyc * clamp(weak, 0.4, 1); S.groan(G.p, 0.35); DW.silt(G.p.x, G.p.y, G.p.z, 0.5); J.rumble(G.p, 0.16); if (Math.floor(G.left / 3) !== Math.floor((G.left + cyc) / 3)) S.clank(G.p, 0.6); } } if (G.left <= 0) { me.v.addScaledVector(_d, 0.9); open(G); }

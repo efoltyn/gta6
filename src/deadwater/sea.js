@@ -8,7 +8,7 @@
 ============================================================ */
 DW.def(function () {
   "use strict";
-  const CBZ = window.CBZ, THREE = window.THREE, { clamp, c01, lerp, sm, ez } = DW;
+  const CBZ = window.CBZ, THREE = window.THREE, { clamp, c01, lerp, sm } = DW;
   const scene = CBZ.scene;
 
   // ---- where things lie ------------------------------------------------------
@@ -131,7 +131,6 @@ DW.def(function () {
     let n = force ? 99 : 1; while (n-- > 0 && queue.length) { const q = queue.shift(); tiles.set(q[2], makeTile(q[0], q[1])); }
     tiles.forEach((t) => { if (!t) return; const nx = Math.max(0, Math.abs(e.x - t.x) - TS / 2), nz = Math.max(0, Math.abs(e.z - t.z) - TS / 2); t.root.visible = nx * nx + nz * nz < reach * reach; });
   }
-  DW.tilesNow = () => tileStep(true);
   // the islet is in every picture from the boat, so its tiles stand all the time
   for (let j = -1; j <= 0; j++) for (let i = -1; i <= 0; i++) { const t = makeTile(i, j); t.root.visible = true; t.keep = true; tiles.set(i + "," + j, t); Object.defineProperty(t.root, "visible", { get: () => !DW.camUnder || Math.hypot(CBZ.camera.position.x, CBZ.camera.position.z) < 160, set() {} }); }
   // big stones push a swimmer aside

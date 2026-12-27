@@ -17,7 +17,7 @@ DW.def(function () {
   const group = CBZ.marineHulls.build(KEY); group.name = "dw-boat"; group.rotation.order = "YXZ"; scene.add(group); group.updateMatrixWorld(true);
   const rec = { pos: new V3(), group, heading: 0, v: 0, vx: 0, vz: 0, _hullSpec: spec, player: false };
   const B = DW.boat = { rec, group, plan, hull: 1, water: 0, leak: 0, sunk: false, cargo: [], small: [], under: false, throttle: 0, steer: 0, ahead: 0 };
-  const inv = new THREE.Matrix4(), _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3(), _cu = { x: 0, y: 0, z: 0 };
+  const inv = new THREE.Matrix4(), _a = new V3(), _b = new V3(), _d = new V3(), _cu = { x: 0, y: 0, z: 0 };
   B.W = (x, y, z, out) => (out || new V3()).set(x, y, z).applyMatrix4(group.matrixWorld);
   B.L = (p, out) => (out || new V3()).copy(p).applyMatrix4(inv);
   B.dist = (p) => Math.hypot(p.x - rec.pos.x, p.z - rec.pos.z);

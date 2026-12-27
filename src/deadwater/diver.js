@@ -23,7 +23,7 @@ DW.def(function () {
   DW.offer = function (slot, pri, label, act) { const c = verbs[slot]; if (!c || pri > c.pri) { const o = slots[slot]; o.pri = pri; o.label = label; o.act = act; verbs[slot] = o; } };
   const slots = { use: { pri: 0, label: "", act: null }, body: { pri: 0, label: "", act: null } };
 
-  const KIT0 = { tank: 0, dry: false, lamp: 0, torch: false, bags: 0, bigBag: false };
+  const KIT0 = { tank: 0, dry: false, lamp: 0, torch: false, bags: 0 };
   const TANKS = [{ cap: 2280, min: 14, name: "single" }, { cap: 3200, min: 19.5 }, { cap: 4560, min: 28 }];
   const me = DW.me = {
     mode: "gunwale", t: 0, p: new V3(), v: new V3(), b: { x: -1.8, y: 1.12, z: 0.62 }, yaw: 0, pitch: 0, look: new V3(0, 0, 1), right: new V3(-1, 0, 0), byaw: 0, climb: 0.2, bank: 0,
@@ -35,7 +35,7 @@ DW.def(function () {
   me.head = new V3();
 
   // ---- the body and what it wears ------------------------------------------------------------
-  let g = null, rig = null, wing = null, mask = null, reg = null, fins = null, gauge = null, gface = null, knifeOn = null; const LIMB = [], lampM = lampMesh(), hose = new DW.Rope(12, 0.011, 0x17191a, { sides: 5 });
+  let g = null, rig = null, wing = null, mask = null, reg = null, fins = null, gauge = null, gface = null; const LIMB = [], lampM = lampMesh(), hose = new DW.Rope(12, 0.011, 0x17191a, { sides: 5 });
   const HUES = { suit: 0x17191d, rub: 0x101214, dry: 0x7c3224, web: 0x24282b, steel: 0xb4b9ba, tankA: 0xc9a227, tankB: 0x8f9a9c };
   function lampMesh() { const m = DW.toy((q) => { q.cyl([0, 0, -0.10], [0, 0, 0.05], 0.026, 0.026, 10, 0x25292b); q.cyl([0, 0, 0.05], [0, 0, 0.12], 0.028, 0.05, 12, 0x25292b, false); q.cyl([0, 0, 0.115], [0, 0, 0.125], 0.05, 0.05, 12, 0x3b4043); q.pipe([[0, 0.03, -0.07], [0, 0.075, -0.05], [0, 0.075, 0.03], [0, 0.03, 0.05]], 0.009, 0x25292b, 5); }); const l = new THREE.Mesh(new THREE.CircleGeometry(0.044, 14), new THREE.MeshBasicMaterial({ color: 0x55584f })); l.position.z = 0.127; m.add(l); m.userData.lens = l; scene.add(m); return m; }
   const wear = (node, fn) => { const m = new DW.Mold(); m.m = new THREE.Matrix4().copy(node.matrixWorld).invert(); fn(m); const q = m.mesh(DW.mat.plain); q.receiveShadow = false; node.add(q); return q; };
@@ -57,7 +57,7 @@ DW.def(function () {
     });
     // the wing: what the air in the jacket looks like
     wing = wear(rig.body, (m) => { for (const e of [-1, 1]) { m.lump(e * 0.155, 1.10, -0.135, 0.075, 0.235, 0.075, 0x2c3236, 3, 2); } m.lump(0, 0.93, -0.14, 0.17, 0.075, 0.07, 0x2c3236, 5, 2); });
-    knifeOn = wear(rig.low.rl, (m) => { m.box(0.028, 0.20, 0.018, -0.155, 0.32, 0.0, 0x202325); m.cyl([-0.155, 0.41, 0], [-0.155, 0.51, 0], 0.014, 0.014, 7, 0xc4552a); });
+    wear(rig.low.rl, (m) => { m.box(0.028, 0.20, 0.018, -0.155, 0.32, 0.0, 0x202325); m.cyl([-0.155, 0.41, 0], [-0.155, 0.51, 0], 0.014, 0.014, 7, 0xc4552a); });
     // mask: a pivot over the brow, so it can be pushed up on deck
     mask = new THREE.Group(); { const inv = new THREE.Matrix4().copy(rig.head.matrixWorld).invert(), q = new V3(0, 1.60, 0.03).applyMatrix4(inv), k = inv.getMaxScaleOnAxis(); mask.position.copy(q); mask.scale.setScalar(k); const m = new DW.Mold(), sg = (v) => Math.sign(v) * Math.pow(Math.abs(v), 0.55), ring = (i, w, z) => { const a = i / 20 * 6.2832, x = sg(Math.cos(a)), y = sg(Math.sin(a)); return [x * 0.076 * w * (y < 0 ? 0.88 : 1), -0.028 + y * 0.043 * w + (y < 0 && Math.abs(x) < 0.45 ? 0.012 : 0), z - 0.016 * x * x]; };
       for (let i = 0; i < 20; i++) { m.quad(ring(i, 1.10, 0.066), ring(i + 1, 1.10, 0.066), ring(i + 1, 1, 0.112), ring(i, 1, 0.112), 0x15181a); m.cyl(ring(i, 1, 0.113), ring(i + 1, 1, 0.113), 0.0055, 0.0055, 5, 0x2f3639, false); } for (const e of [-1, 1]) { m.box(0.012, 0.022, 0.15, e * 0.090, -0.028, 0.012, 0x15181a, 0, e * -0.05, 0); m.box(0.014, 0.028, 0.022, e * 0.088, -0.028, 0.075, 0x2f3639); } m.lump(0, -0.060, 0.112, 0.021, 0.026, 0.022, 0x15181a, 2, 1); m.cyl([0, 0.010, 0.114], [0, -0.052, 0.114], 0.0045, 0.0045, 5, 0x2f3639, false);
@@ -346,7 +346,7 @@ DW.def(function () {
     neutral(); const k = sm(0, 0.7, me.t); B.W(lerp(from.x, -0.62, k), lerp(from.y + 0.8, 1.82, k), lerp(from.z, 3.02, k), _h); me.byaw = from.yaw + wrap(0 - from.yaw) * k; sitPose(0.06); pose(dt, 7); seatAt(_h, -B.group.rotation.x * 0.5, B.rec.heading + me.byaw, -B.group.rotation.z * 0.5); me.wet = false; me.deep = 0; me.b.x = -0.62; me.b.y = 1.24; me.b.z = 3.0; W[N.ny] = clamp(wrap(me.yaw - B.rec.heading), -1, 1);
     B.steer += (clamp(I.mx, -1, 1) - B.steer) * ez(5, dt); if (Math.abs(I.my) > 0.15) { const was = B.throttle; B.throttle = clamp(B.throttle + I.my * dt * (Math.sign(I.my) !== Math.sign(was) && Math.abs(was) > 0.05 ? 2.2 : 0.8), -0.5, me.top || 0.72); if (was !== 0 && Math.sign(was) !== Math.sign(B.throttle)) { B.throttle = 0; me.gate0 = 0.35; } if (me.gate0 > 0) { me.gate0 -= dt; B.throttle = 0; } } else if (Math.abs(B.throttle) < 0.08) B.throttle = 0;
     const a = B.steer * 1.4; for (const e of [-1, 1]) { const q = a + (e > 0 ? 0 : Math.PI); B.W(-0.62 + Math.cos(q) * 0.185, 2.14 + Math.sin(q) * 0.17, 3.36 - Math.sin(q) * 0.05, _a); me.reach(e > 0 ? "l" : "r", _a.x, _a.y, _a.z, k); }
-    if (k >= 1) { const slow = Math.abs(B.rec.v) < 1.6; if (B.moor) { } else if (B.anchor.on || slow) DW.offer("use", 4, B.anchor.on ? (B.anchor.up ? "Weighing" : "Weigh anchor") : "Drop anchor", DECK_ACT.anchor); DW.offer("body", 2, "Leave the wheel", DECK_ACT.off); }
+    if (k >= 1) { const slow = Math.abs(B.rec.v) < 1.6; if (!B.moor && (B.anchor.on || slow)) DW.offer("use", 4, B.anchor.on ? (B.anchor.up ? "Weighing" : "Weigh anchor") : "Drop anchor", DECK_ACT.anchor); DW.offer("body", 2, "Leave the wheel", DECK_ACT.off); }
   }
   function deckVerbs() {
     const b = me.b, by = (x, z, r) => Math.hypot(b.x - x, b.z - z) < r; if (me.bends > 0.75) return;
@@ -364,14 +364,14 @@ DW.def(function () {
   /* ---- THE EYE -----------------------------------------------------------------------------------------
      Over the shoulder in open water; it closes in as the walls do until it is
      your own eye behind the glass. */
-  let camD = 2.6, camF = 0, shX = 0; const eye = new V3(), aim = new V3(), jig = new V3(); me.camD = () => camD;
+  let camD = 2.6, shX = 0; const eye = new V3(), aim = new V3(), jig = new V3(); me.camD = () => camD;
   function camera(dt) {
     const C = CBZ.camera, m = me.mode, p = me.p; let want, up, side; me.look.set(Math.cos(me.pitch) * Math.sin(me.yaw), Math.sin(me.pitch), Math.cos(me.pitch) * Math.cos(me.yaw)); me.right.set(-Math.cos(me.yaw), 0, Math.sin(me.yaw));
     if (m === "helm") { want = 10.5; up = 3.4; side = 0; } else if (m === "deck" || m === "dock" || m === "hop") { want = m === "deck" && me.b.z > 1.2 ? 1.0 : 3.1; up = 0.55; side = 0.35; } else if (m === "gunwale" || m === "roll") { want = 3.9; up = 0.35; side = 0; } else if (m === "ladder") { want = 3.6; up = 0.5; side = 0; } else { want = 2.85; up = 0.58; side = 0.50; }
     if (me.gauge > 0.3 && m === "swim") want = 0; aim.set(p.x, p.y + (m === "swim" ? up : up + 0.1), p.z); if (m === "helm") B.W(0, 2.2 + 0.0, 1.2, aim), aim.y += 0.4; const F = me.look, R = me.right;
     const s = side * c01(camD / 1.6); _a.copy(aim).addScaledVector(R, s); if (m === "swim" && s > 0.02) { const h = DW.ray(aim.x, aim.y, aim.z, R.x, 0, R.z, s, 0.12); _a.copy(aim).addScaledVector(R, Math.min(s, h)); }
     let hit = want; if (want > 0 && m !== "helm") { hit = Math.min(want, DW.ray(_a.x, _a.y, _a.z, -F.x, -F.y, -F.z, want, 0.16)); if (m === "dock" && DW.dock && DW.dock.ray) hit = Math.min(hit, DW.dock.ray(_a, F, want)); } if (hit < 0.95 && m === "swim") hit = 0;
-    camD += (hit - camD) * ez(hit < camD ? 12 : 2.2, dt); const f = sm(1.0, 0.45, camD) * (m === "swim" ? 1 : 0); camF = f; eye.copy(_a).addScaledVector(F, -camD); if (m === "helm") eye.y += up; const e = me.eye || p; eye.lerp(_b.copy(e).addScaledVector(F, 0.02), f);
+    camD += (hit - camD) * ez(hit < camD ? 12 : 2.2, dt); const f = sm(1.0, 0.45, camD) * (m === "swim" ? 1 : 0); eye.copy(_a).addScaledVector(F, -camD); if (m === "helm") eye.y += up; const e = me.eye || p; eye.lerp(_b.copy(e).addScaledVector(F, 0.02), f);
     const bed = m === "dock" || m === "hop" ? -99 : DW.bedY(eye.x, eye.z) + 0.25; if (eye.y < bed) eye.y = bed; if (m !== "swim" && m !== "roll") { const top = DW.surfY(eye.x, eye.z) + 0.35; if (eye.y < top) eye.y = top; } else if (m === "swim") { const top = DW.surfY(eye.x, eye.z), q = eye.y - top; if (Math.abs(q) < 0.16) eye.y = top + (me.afloat ? 0.16 : -0.16); }
     // what the head goes through
     me.jolt = Math.max(0, (me.jolt || 0) - dt * 2.6); const j = me.jolt * me.jolt * 0.09, c = me.clock; jig.set(Math.sin(c * 61) * j, Math.sin(c * 73 + 1) * j, Math.sin(c * 67 + 2) * j); eye.add(jig); const drift = me.narc * 0.05 + 0.004; C.position.copy(eye); _c.copy(F); _c.addScaledVector(R, Math.sin(c * 0.43) * drift); _c.y += Math.sin(c * 0.57 + 1) * drift + (br.lung - 0.5) * 0.012 * f; if (me.gauge > 0.02 && m === "swim") { gauge.getWorldQuaternion(_q).invert(); _d.set(0, 1, 0).applyQuaternion(_q); if (_d.x * _d.x + _d.y * _d.y > 0.02) gface.rotation.z += wrap(Math.atan2(-_d.x, _d.y) - gface.rotation.z) * ez(10, dt); _d.copy(me.hand.l); gauge.getWorldPosition(_d); _d.sub(eye).normalize(); _c.lerp(_d, sm(0.2, 0.9, me.gauge) * 0.85); }

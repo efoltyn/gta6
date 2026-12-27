@@ -98,7 +98,7 @@
     return S.need("deadwater");
   }).then(() => new Promise((ok) => setTimeout(ok, 30))).then(() => {
     window.DW.build(); bar.style.width = "100%"; window.DW.ready = true;
-  }).catch((e) => { console.error(e); });
+  }).catch((e) => { console.error(e); const b = document.createElement("button"); b.type = "button"; b.textContent = "Try again"; b.onclick = () => location.reload(); document.getElementById("go").replaceChildren(b); });
 })();
 </script>
 </body>

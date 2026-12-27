@@ -10,7 +10,7 @@
 ============================================================ */
 DW.def(function () {
   "use strict";
-  const CBZ = window.CBZ, THREE = window.THREE, { clamp, c01, lerp, sm, ez, wrap } = DW, V3 = THREE.Vector3, scene = CBZ.scene, me = DW.me, B = DW.boat, S = DW.snd, M = DW.mate, G = () => DW.game;
+  const CBZ = window.CBZ, THREE = window.THREE, { clamp, lerp, sm, ez, wrap } = DW, V3 = THREE.Vector3, scene = CBZ.scene, me = DW.me, B = DW.boat, S = DW.snd, M = DW.mate, G = () => DW.game;
   const D = DW.dock = { sale: null, moored: false, side: 1 }, BERTH = { x: -3.95, z: 33, h: 0 }, TOP = 1.25, root = new THREE.Group(); root.name = "dw-dock"; scene.add(root); DW.dockAt = { x: BERTH.x, z: BERTH.z };
   const _a = new V3(), _b = new V3(), _c = new V3(), land = (x, z) => DW.bedY(x, z), solid = [], r = DW.rng("dock");
   const block = (x, z, w, d, y0, y1) => solid.push({ x, z, w: w / 2, d: d / 2, y0: y0 == null ? -9 : y0, y1: y1 == null ? 99 : y1 });

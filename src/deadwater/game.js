@@ -8,7 +8,7 @@
 ============================================================ */
 DW.def(function () {
   "use strict";
-  const CBZ = window.CBZ, THREE = window.THREE, { clamp, c01, sm, ez } = DW, me = DW.me, B = DW.boat, M = DW.mate, S = DW.snd, $ = (s) => document.querySelector(s), KEY = "deadwater.save", touch = !!CBZ.studio.touchDevice;
+  const CBZ = window.CBZ, THREE = window.THREE, { c01 } = DW, me = DW.me, B = DW.boat, M = DW.mate, S = DW.snd, $ = (s) => document.querySelector(s), KEY = "deadwater.save", touch = !!CBZ.studio.touchDevice;
   CBZ.player = CBZ.player || { pos: new THREE.Vector3() };
   const NAMES = { reef: "Reef Runner", pelican: "Pelican", trawler: "Trawler 7", boxship: "The boxship", aurora: "Aurora" };
   const G = DW.game = { known: {}, current: "reef", cash: 0, sold: {}, state: "title", t: 0, names: NAMES, day: 1, best: 0 };
@@ -82,7 +82,6 @@ DW.def(function () {
   G.tick = function (dt) {
     if (CBZ.micro.paused) return; dt = Math.min(dt, 0.05); G.t += dt; input(dt); hands(dt); if (DW.title) { me.yaw = B.rec.heading + 2.25 + Math.sin(G.t * 0.07) * 0.35; me.pitch = -0.07; }
     B.step(dt); DW.jobs.pre(dt); me.step(dt, I); DW.jobs.step(dt); M.step(dt); DW.life.step(dt); DW.dock.step(dt); DW.seaStep(dt); DW.puffStep(dt); DW.bubbleStep(dt); if (G.state === "play") { lesson(dt); chartStep(); overStep(dt); } hudStep(dt);
-    const c = DW.dbg; if (c) { CBZ.camera.position.set(...c.at); CBZ.camera.lookAt(...c.look); if (c.fov && CBZ.camera.fov !== c.fov) { CBZ.camera.fov = c.fov; CBZ.camera.updateProjectionMatrix(); } CBZ.camera.updateMatrixWorld(true); }
   };
   CBZ.onAlways(40, G.tick); G.I = I; G.dive = dive; G.resume = resume; G.title = title;
   title();

@@ -12,7 +12,7 @@ DW.def(function () {
   const g = CBZ.studio.cast("civilian", { color: 0x35545c, variant: 7, uniform: { legs: 0x39424a, torso: 0x35545c, collar: 0x2b434a, arms: 0x35545c, shoes: 0x2a2a26, cap: 0x7a3b2c, capKind: "beanie" } }), rig = g.userData.charRig;
   B.group.add(g);
   const M = DW.mate = { g, rig, x: 0, z: -2, y: 0.6, yaw: Math.PI, job: "idle", spot: 0, t: 0, trust: 0.6, scared: 0, seen: {}, hand: 0, said: 0, know: { down: 0, bubbles: 0, last: 0, late: false }, tug: null, name: "Teo", k: { l: 0, r: 0 } };
-  const _p = new V3(), _q = new V3(), _w = new V3(), T = { l: new V3(), r: new V3() }; let steer = null, sway = 0, tools = null;
+  const _p = new V3(), _q = new V3(), _w = new V3(), T = { l: new V3(), r: new V3() };
   M.say = function (w, o) { o = o || {}; if (!o.force && M.t - M.said < (o.gap || 5)) return false; M.said = M.t; M.look = 1.6; CBZ.speech.say(rig.group || g, w, { secs: o.secs || Math.max(2.2, w.length * 0.065), force: !!o.force }); return true; };
   const once = (k, secs, fn) => { if (M.t - (M.seen[k] == null ? -1e9 : M.seen[k]) < secs) return false; M.seen[k] = M.t; fn(); return true; };
   M.once = once;
@@ -36,7 +36,7 @@ DW.def(function () {
     if (n === 2) { if (N.state === "in" || N.state === "up" && !N.item) { M.order = "lower"; M.pullBack = 1; } else M.pullBack = 1; }
     else if (n === 3) { M.order = "heave"; M.pullBack = 1; } else if (n === 4) { M.order = "haul"; }
   };
-  M.jolt = function (k) { M.stagger = 0.7; M.scared = Math.min(1, M.scared + 0.2 + k); M.trust = Math.max(0, M.trust - 0.04); setTimeout(() => M.say(k > 0.2 ? "She's holed!" : "Something hit us!", { force: true }), 700); };
+  M.jolt = function (k) { M.stagger = 0.7; M.scared = Math.min(1, M.scared + 0.2 + k); M.trust = Math.max(0, M.trust - 0.04); M.yell = 0.7; M.holed = k > 0.2; };
 
   function think() {
     const me = DW.me, N = B.winch, W = DW.sky; if (!me) return "idle"; const under = me.mode === "swim" && me.p.y < DW.surfY(me.p.x, me.p.z) - 0.6, near = B.dist(me.p) < 16;
@@ -48,7 +48,7 @@ DW.def(function () {
   }
   const IDLE = ["rail", "aft", "bench", "stern"];
   function talk(dt, under) {
-    const me = DW.me, W = DW.sky, K = M.know, near = B.dist(me.p) < 9 && me.mode !== "swim", G = DW.game;
+    const me = DW.me, W = DW.sky, near = B.dist(me.p) < 9 && me.mode !== "swim";
     // the sky, seen coming up over the wind
     if (W.want > 0 && W.squall > 0.10 && W.squall < 0.5) once("squall", 500, () => { if (near) M.say(M.scared > 0.4 ? "I don't like that sky." : "Weather coming up behind us."); else if (under && me.p.y < -4) { M.pull(3); } });
     if (W.squall > 0.75 && near) once("blow", 300, () => M.say(B.anchor.on ? "She's snatching at the anchor." : "Get her head to it!"));
@@ -58,7 +58,7 @@ DW.def(function () {
     if (DW.life && DW.life.huge && B.sound.big > 0.25 && B.helmed) once("huge", 420, () => M.say("What is that on the sounder?", { force: true }));
   }
   M.step = function (dt) {
-    M.t += dt; const me = DW.me, N = B.winch, K = M.know; M.wl = M.wr = false; sway += dt;
+    M.t += dt; if (M.yell > 0 && (M.yell -= dt) <= 0) M.say(M.holed ? "She's holed!" : "Something hit us!", { force: true }); const me = DW.me, N = B.winch, K = M.know; M.wl = M.wr = false;
     M.dec = (M.dec || 0) - dt; if (M.dec <= 0) { M.dec = 0.35; const j = think(); if (j !== M.job) { M.job = j; M.jt = 0; } } M.jt = (M.jt || 0) + dt; M.scared = Math.max(0, M.scared - dt * 0.004);
     const top = me ? DW.surfY(me.p.x, me.p.z) : 0, under = !!me && me.mode === "swim" && me.p.y < top - 0.6; N.crew = false; B.mateHelm = false; let crouch = 0, lean = 0, sit = 0;
     /* what he can tell about you: bubbles breaking near, in light, not too deep to lose in the chop */
@@ -86,7 +86,7 @@ DW.def(function () {
     if (M.pullBack && !M.tug) { M.pull(M.pullBack); M.pullBack = 0; } if (M.tug) { const q = M.tug, was = q.t; q.t += dt; if (Math.floor(q.t / 0.55) > Math.floor(was / 0.55) || was === 0) { if (q.i < q.n) { q.i++; if (me && under && DW.line && DW.line.on) DW.line.jerk(q.n, q.i); } else M.tug = null; } const s = Math.max(0, Math.sin(q.t / 0.55 * 6.283)); if (M.tug) hand("r", -1.6 + 0.3 * s, 1.42 + 0.1 * s, 0.6, 1); }
     // on his feet on a moving deck
     if (M.stagger > 0) { M.stagger -= dt; const s = Math.sin(M.stagger * 9) * M.stagger; M.x = clamp(M.x + s * dt * 1.2, -1.2, 1.2); lean += s * 0.5; }
-    const f = B.floorAt(M.x, M.z, M.y, 0.25); if (f > -5) M.y += (f - M.y) * ez(14, dt); const p = { x: M.x, y: M.y, z: M.z }; if (M.z < 0.15 && M.z > -5.05) M.x = clamp(M.x, -0.86, 0.86);
+    const f = B.floorAt(M.x, M.z, M.y, 0.25); if (f > -5) M.y += (f - M.y) * ez(14, dt); if (M.z < 0.15 && M.z > -5.05) M.x = clamp(M.x, -0.86, 0.86);
     g.position.set(M.x, M.y - 0.18 * crouch - 0.12 * sit, M.z); const st = B.group.rotation; g.rotation.set(-st.x * 0.7 + 0.0, M.yaw, -st.z * 0.7, "YXZ"); CBZ.animChar(rig, M.v || 0, dt);
     M.low = (M.low || 0) + (Math.max(crouch, sit * 1.5) - (M.low || 0)) * ez(5, dt); M.bend = (M.bend || 0) + (lean - (M.bend || 0)) * ez(5, dt); const q = M.low; if (q > 0.01) for (const s of ["ll", "rl"]) { const L = rig.parts[s]; L.rotation.x = lerp(L.rotation.x, -0.95 * q, Math.min(1, q * 2)); if (L.userData.low) L.userData.low.rotation.x = lerp(L.userData.low.rotation.x, 1.35 * q, Math.min(1, q * 2)); }
     const spine = rig.body; if (spine) spine.rotation.x += M.bend; g.updateMatrixWorld(true);
@@ -94,5 +94,5 @@ DW.def(function () {
     if (rig.head && me) { M.look = Math.max(0, (M.look || 0) - dt); if (near() || M.look > 0) { const a = clamp(wrap(lookAt(me) - M.yaw), -1, 1); DW.lookTo(M, rig, a, M.job === "tend" ? 0.35 : 0, 5, dt); } else DW.lookTo(M, rig, 0, M.job === "tend" ? 0.35 : M.job === "winch" ? 0.15 : 0, 4, dt); }
   };
   const near = () => DW.me && DW.me.mode !== "swim" && B.dist(DW.me.p) < 8, lookAt = (me) => { B.L(me.p, _p); return Math.atan2(_p.x - M.x, _p.z - M.z); };
-  M.reset = function () { M.x = -0.4; M.z = -5.2; M.trust = 0.6; M.scared = 0; M.seen = {}; M.order = null; M.job = "idle"; M.said = -9; M.t = 0; M.know = { down: 0, bubbles: 0, last: 0, late: false }; M.tug = null; M.take = M.point = null; M.pullBack = 0; M.gaveUp = -99; };
+  M.reset = function () { M.x = -0.4; M.z = -5.2; M.trust = 0.6; M.scared = 0; M.seen = {}; M.order = null; M.job = "idle"; M.said = -9; M.t = 0; M.know = { down: 0, bubbles: 0, last: 0, late: false }; M.tug = null; M.take = M.point = null; M.pullBack = M.yell = 0; M.gaveUp = -99; };
 });

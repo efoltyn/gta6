@@ -142,7 +142,7 @@ DW.def(function () {
      winch taking weight, a plate coming down, blood: each brings it a little
      nearer. First it goes by. Then it comes to see. It cannot get into a ship,
      and it does not like water it can touch both sides of. */
-  const HUGE = beast("megalodon", { size: 1, air: false }), sB = Math.sin(DW.TRENCH_BEARING), cB = Math.cos(DW.TRENCH_BEARING), AUR = DW.SITES[4]; HUGE.anger = 0; HUGE.live = true; go(HUGE, "deep"); life.meg = HUGE;
+  const HUGE = beast("megalodon", { size: 1, air: false }), sB = Math.sin(DW.TRENCH_BEARING), cB = Math.cos(DW.TRENCH_BEARING); HUGE.anger = 0; HUGE.live = true; go(HUGE, "deep");
   const along = (l, s, y, out) => out.set(sB * s + cB * l, y, cB * s - sB * l); DW.loud = (p, k) => { if (p.x * sB + p.z * cB > 590) HUGE.anger = Math.min(1.6, HUGE.anger + k); };                      // steel carries, but only the length of the wall
   life.rouse = () => { HUGE.anger = 1.6; HUGE.gold = true; if (HUGE.st === "deep" || HUGE.st === "pass") { go(HUGE, "chase"); HUGE.gap = 9; HUGE.fc = false; const b = B.rec.pos; if (HUGE.p.distanceTo(b) > 90) { HUGE.p.set(b.x + sB * 62, -58, b.z + cB * 62); HUGE.v = 6; } } };
   function hugeStep(dt) {
@@ -173,7 +173,7 @@ DW.def(function () {
   life.step = function (dt) {
     T += dt; smellStep(dt); station(dt); for (const a of SH) { sharkStep(a, dt); show(a, dt); } podStep(dt); for (const a of POD) show(a, dt); dolStep(dt); for (const a of DOL) show(a, dt); calmStep(TURT, dt); show(TURT, dt); calmStep(MANTA, dt); show(MANTA, dt); baitStep(dt); gullStep(dt); hugeStep(dt); show(HUGE, dt); guardStep(dt); chumStep(dt);
     // the thing behind you: the picture closes in on whatever you are not looking at
-    let w = life.dreadW || 0, n = 99; life.nearest = null; if (me.mode === "swim") for (const a of SH) if (a.live && (a.st === "circle" || a.st === "strike" || a.st === "bump")) { const d = a.d || 99; if (d < n) { n = d; life.nearest = a; } const q = c01(1 - d / 13) * (a.faced ? 0.35 : 1) * (0.45 + 0.6 * c01(a.nerve)); if (q > w) w = q; if (d < 9) me.fear = Math.max(me.fear, 0.28 + 0.5 * c01(a.nerve) * (a.faced ? 0.6 : 1)); } life.dread += (w - life.dread) * ez(1.6, dt);
+    let w = life.dreadW || 0; if (me.mode === "swim") for (const a of SH) if (a.live && (a.st === "circle" || a.st === "strike" || a.st === "bump")) { const d = a.d || 99; const q = c01(1 - d / 13) * (a.faced ? 0.35 : 1) * (0.45 + 0.6 * c01(a.nerve)); if (q > w) w = q; if (d < 9) me.fear = Math.max(me.fear, 0.28 + 0.5 * c01(a.nerve) * (a.faced ? 0.6 : 1)); } life.dread += (w - life.dread) * ez(1.6, dt);
   };
   life.reset = function () { smell.length = 0; here = null; hereT = 0; T = 0; for (const a of SH.concat(POD, DOL, [TURT, MANTA])) { a.live = false; a.g.visible = false; a.p.set(0, -200, 0); a.fright = a.wary = a.fed = 0; a.bumped = false; a.heard = 0; a.nerve = 0.1; a.seize = 0; a.byeH = null; a.seenT = -99; go(a, "roam"); } pod.on = false; pod.next = 170; dol.on = false; dol.next = 45; ball.on = false; fm.visible = false; Object.assign(HUGE, { anger: 0, gold: false, passes: 0, tries: 0, rest: 0, run: 0, gap: 0, felt: false, seize: 0 }); HUGE.p.y = -200; go(HUGE, "deep"); life.dread = 0; me.guard = 0; me.chumT = 0; };
 });
