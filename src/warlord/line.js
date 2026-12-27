@@ -50,7 +50,6 @@
     m.group.rotation.set(L0.p, m.yaw, L0.r, "YXZ");
   }
   const wrap = (a) => { while (a > PI) a -= 2 * PI; while (a < -PI) a += 2 * PI; return a; };
-  const seen = (m) => A.camDist2(m.pos) < 120 * 120;
   const free = (m) => { sling(m, false, 0, true); m.own = null; m.formed = false; m.group.rotation.set(0, m.yaw, 0, "XYZ"); m.seatX = null; m.thinkAt = A.now() + 0.1; m.lastThink = A.now(); m.target.set(m.pos.x, 0, m.pos.z); m.slot = "hold"; m.speed = 0; if (m.char) { m.char.crouch = false; if (m.char.pose === "tend" || m.char.pose === "pubDrag") m.char.pose = null; } if (isAfter && up(m) && m.team === (won ? "mine" : "them")) settle(m); };
   const rise = (m) => { const ch = m.char; if (ch && ch.fall) { if (CBZ.rigEase) CBZ.rigEase(ch, m.group); ch.fall = null; } if (ch) ch.pose = null; };
   L.rise = rise;

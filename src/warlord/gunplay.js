@@ -42,11 +42,7 @@
    and points the handful of names that file asks the CITY for at what the
    warlord already has. It writes no ballistics, no spread model, no recoil
    ladder, no reload timing, no reticle and no hit detection — all of that is
-   fpsmode.js's, unmodified, running here. (The one large block of gun code
-   below the fold is the OLD one, moved here whole behind ?gunplay=old so the
-   two can be photographed against each other. It is dead unless you ask for
-   it, and it is in this file so that the day the comparison stops being
-   interesting the whole fork comes out in one delete.)
+   fpsmode.js's, unmodified, running here.
 
    THE ROUTING TABLE (the whole adapter, stated so it is checkable):
 
@@ -110,9 +106,6 @@
        by id AT LOAD, so they are created before the script tag goes in.
 
    FLAGS (repo doctrine — every behaviour switch reverts in one param)
-     ?gunplay=old   the hand-rolled controller battle.js used to carry, moved
-                    here verbatim so the A/B can still be photographed. This is
-                    the before side of tools/visual-presets/warlord-gunplay.mjs.
      ?gunplay=0     no player gunplay at all (spectate the AI war)
 ============================================================ */
 (function () {
@@ -260,22 +253,17 @@
   function ensure() {
     if (loaded) return Promise.resolve(true);
     if (loading) return loading;
-    /* THE REVERT DOES NOT DOWNLOAD THE THING IT REVERTS. ?gunplay=old is meant
-       to be the build as it was, so it must not fetch four thousand lines of
-       fpsmode and then not use them — and the A/B's own ratchet (how many
-       engine gun files are answering) is only honest if the before side really
-       has none. Read off location rather than ctx.Q because ensure() runs at
-       page boot, before any battle has a context. */
+    // ?gunplay=0 has no gun, so it fetches none (read off location: no battle has a context yet)
     try {
       const q = new URLSearchParams(location.search).get("gunplay");
-      if (q === "old" || q === "0") { loaded = false; return Promise.resolve(false); }
+      if (q === "0") { loaded = false; return Promise.resolve(false); }
     } catch (e) {}
     installShims();
     loading = ENGINE.reduce(function (p, rel) {
       return p.then(function () { return loadScript(rel); });
     }, Promise.resolve()).then(function () {
       loaded = !!CBZ.fpsFire;
-      if (!loaded) console.warn("[warlord/gunplay] fpsmode did not mount — falling back to the legacy controller");
+      if (!loaded) console.warn("[warlord/gunplay] fpsmode did not mount, so this battle is watched from the command seat");
       return loaded;
     });
     return loading;
@@ -288,7 +276,6 @@
      opened on purpose. */
   let A = null;              // the api
   let on = false;            // gunplay is mounted
-  let legacy = false;        // ?gunplay=old
   let THREE = null, micro = null;
   let camMode = "fps";
   /* TWO SEATS, NOT THREE. On foot the hands pick the view (systems/fpsmode.js
@@ -328,19 +315,15 @@
     THREE = api.THREE; micro = api.micro;
     on = true;
     camMode = "fps";                       // resolved off the hands in setCam
-    legacy = flag() === "old";
-    /* ?gunplay=0 — NO PLAYER GUN AT ALL, which is only a coherent thing to ask
+    /* NO PLAYER GUN AT ALL (?gunplay=0, or the engine files never arrived), which is only a coherent thing to ask
        for from the command seat: without a controller nobody drives the
        first-person lens, so leaving it in first person is a frozen camera
        staring at sand. Hand the battle its own chair and get out of the way. */
-    if (flag() === "0") {
+    if (flag() === "0" || !loaded) {
       on = false; A = null;
       if (api.setCam) safe(function () { api.setCam("cmd"); });
       return { mode: "off" };
     }
-
-    if (legacy) { legacyMount(); return { mode: "legacy" }; }
-    if (!loaded) { legacy = true; legacyMount(); return { mode: "legacy-fallback" }; }
 
     installShims();
     baseFov = CBZ.camera.fov;
@@ -399,7 +382,7 @@
     const prevHas = (CBZ.hasWeapon && CBZ.hasWeapon._wlOwn) ? CBZ._wlPrevHasWeapon : CBZ.hasWeapon;
     CBZ._wlPrevHasWeapon = prevHas || null;
     CBZ.hasWeapon = function (id) {
-      if (!on || legacy) return prevHas ? prevHas(id) : false;
+      if (!on) return prevHas ? prevHas(id) : false;
       const S = W.state;
       if (!S || !S.you) return false;
       if (id === S.you.wid) return true;
@@ -591,7 +574,7 @@
        the aim, so the lens has to already be where this frame's input put it.
        Running this from battle.js's frame hook instead put it AFTER fpsmode
        and every burst photographed the previous frame's aim. */
-    alwaysFn = function (dt) { if (on && !legacy) drive(dt || 0); };
+    alwaysFn = function (dt) { if (on) drive(dt || 0); };
     CBZ.onAlways(51.5, alwaysFn);
     /* AND THE LEDGER READS AFTER THE GUN, at 53. fpsmode has no "a round left
        the barrel" callback — it decrements its own magazine — so rounds fired
@@ -600,7 +583,7 @@
        rounds against 5 landed hits, which is an impossible accuracy and the
        reason this is a second hook instead of one. */
     ledgerFn = function () {
-      if (!on || legacy || !A) return;
+      if (!on || !A) return;
       const f = CBZ.fps;
       if (!f || !f.rounds) return;
       const now = f.rounds[f.weapon];
@@ -1032,10 +1015,9 @@
 
   /* ============================================================ CAMERAS */
   function setCam(mode) {
-    if (mode !== "cmd" && on && !legacy) mode = handsSeat();
+    if (mode !== "cmd" && on) mode = handsSeat();
     camMode = mode;
     if (!on) return camMode;
-    if (legacy) return legacySetCam(mode);
     /* fps.active IS the first/third switch as far as the gun is concerned:
        fpsmode draws the viewmodel and takes the tight assist radii when it is
        on, and falls to shoulderActive() — the carried gun in the rig's hands,
@@ -1167,19 +1149,9 @@
   }
 
   /* ============================================================ THE READOUT
-     WHAT GOES IN battle.js's CORNER PANEL, and it is deliberately different on
-     the two sides of the flag because the two builds have different things to
-     say. With the engine mounted, fpsmode's own big #ammo readout — the
-     tabular "24 / 30  RES 60" under the weapon's name that the jail and gun
-     game use — is already on screen, so the panel keeps only what is the
-     WARLORD's rather than the gun's: which gun and how many he has killed.
-     (The first capture after the mount printed the same magazine twice, eight
-     inches apart, in two different fonts.) On the legacy side there is no
-     #ammo readout at all, because there is no fpsmode — so the panel prints
-     the fork's own line, magazine and all, exactly as it always did. A before
-     side missing a readout it actually had would be a lie about the before. */
+     WHAT GOES IN battle.js's CORNER PANEL: which gun, and how many he has
+     killed. The magazine is already on screen in fpsmode's own #ammo. */
   function tally() {
-    if (legacy) return legacyAmmo();
     const gun = (CBZ.currentGun && CBZ.currentGun() && CBZ.currentGun().label) ||
       W.gunLabel(W.state.you.wid);
     return gun.toUpperCase() + "   " + (A ? A.you.kills : 0) + " KILLS";
@@ -1214,7 +1186,6 @@
     stats.shots = stats.hits = stats.kills = stats.heads = stats.damage = 0;
     stats.firstShotT = stats.lastKillT = -1; stats.t = 0;
     CBZ.losBlockers = [];
-    legacyUnmount();
     const hud = document.getElementById("wgpHud");
     if (hud && hud.parentNode) hud.parentNode.removeChild(hud);
     const cr = document.getElementById("crosshair");
@@ -1231,7 +1202,7 @@
   function audit() {
     const f = CBZ.fps || {};
     return {
-      mounted: on, engine: on && !legacy, legacy: legacy, loaded: loaded,
+      mounted: on, loaded: loaded,
       cam: camMode, active: !!(CBZ.fpsActive && CBZ.fpsActive()),
       ads: !!(CBZ.isADS && CBZ.isADS()),
       stance: stance,
@@ -1247,12 +1218,7 @@
       gun: CBZ.currentWeaponId || null,
       owned: ownedIds(),
       reach: pickOn,                 // is a rifle at the warlord's feet right now
-      mag: legacy && L ? L.mag : f.ammo,
-      magSize: legacy && L ? L.magSize : f.mag,
-      /* THE FORK HAS NO RESERVE AT ALL — it reloads out of thin air forever,
-         which is one of the things this comparison is for. */
-      reserve: legacy ? null : f.reserve,
-      reloading: legacy && L ? L.reloadT : f.reloading,
+      mag: f.ammo, magSize: f.mag, reserve: f.reserve, reloading: f.reloading,
       targets: enemies.length, blockers: (CBZ.losBlockers || []).length,
       reticle: (CBZ.fpsReticleState && CBZ.fpsReticleState()) || null,
       lock: !!(CBZ.aimLockTarget && CBZ.aimLockTarget()),
@@ -1284,7 +1250,6 @@
      it — which is why this is short. */
   function canHold(id) {
     if (!id) return false;
-    if (legacy) return true;                       // the fork holds a wid, not a row
     const L2 = CBZ.FPS_WEAPONS;
     if (!L2) return false;
     for (let i = 0; i < L2.length; i++) if ((L2[i].id || L2[i].key) === id) return true;
@@ -1292,7 +1257,6 @@
   }
   function rearm(id) {
     if (!on) return false;
-    if (legacy) { if (L) L.mag = L.magSize; return true; }
     const f = CBZ.fps, L2 = CBZ.FPS_WEAPONS;
     CBZ.weaponInventory = ownedIds();
     if (f && f.rounds && L2) {
@@ -1323,7 +1287,6 @@
   function pull() { if (CBZ.fpsFire) CBZ.fpsFire(); }
   function aim(onOff) { if (CBZ.fpsSetAim) CBZ.fpsSetAim(!!onOff); }
   function reload() { if (CBZ.fpsReload) CBZ.fpsReload(); }
-  function nextGun() { if (CBZ.fpsNextWeapon) CBZ.fpsNextWeapon(); }
   function look(o) {
     o = o || {};
     if (o.yaw != null) CBZ.cam.yaw = o.yaw + Math.PI;
@@ -1345,43 +1308,16 @@
         if (camMode === "third") CBZ.cam.pitch = -pitch;
         else if (CBZ.fps) CBZ.fps.fp = pitch;
         if (A) { A.you.yaw = yaw; A.you.pitch = pitch; }
-        if (!A || !A.live() || legacy) break;
+        if (!A || !A.live()) break;
         safe(function () { placeCamera(0.016); });
       }
     }
-    if (A && A.live() && !legacy) safe(function () { placeCamera(0.016); });
+    if (A && A.live()) safe(function () { placeCamera(0.016); });
     return { yaw: CBZ.cam.yaw - Math.PI, pitch: camMode === "third" ? -CBZ.cam.pitch : (CBZ.fps ? CBZ.fps.fp : 0) };
   }
-  /* ZERO THE LEDGER. A storyboard is seven beats in ONE page, so a ledger that
-     only ever accumulates makes "time to kill" the time since the FIRST round
-     of the session — which climbs all afternoon and photographs as a
-     regression on every subject after the first. Called between beats so
-     rounds/hits/kills/ttk mean this beat and nothing else. Drive-only. */
-  function resetLedger() {
-    stats.shots = stats.hits = stats.kills = stats.heads = stats.damage = 0;
-    stats.firstShotT = stats.lastKillT = -1;
-    return true;
-  }
-
-  /* THE STUDIO'S OWN NO-DEATH. A storyboard about a GUN cannot also be a
-     storyboard about the warlord dying: he is staged thirty metres in front of
-     his own line facing a whole militia, and the first run of
-     tools/visual-presets/warlord-gunplay.mjs lost him — and with him the
-     battle, the teardown and the last four subjects on both sides. Drive-only;
-     nothing in the game calls it. */
-  function heal() {
-    if (!A) return null;
-    A.you.hp = A.you.maxHp;
-    if (CBZ.player) CBZ.player.dead = false;
-    wasDead = false;
-    return A.you.hp;
-  }
-
   /* PUT THE WARLORD SOMEWHERE, in world coordinates, sitting on the sand. The
      drive seam's other half: a preset that wants both builds photographed from
-     the same piece of ground cannot ask the player to walk there. Works in the
-     legacy path too — it moves the actor, which is the one thing both
-     controllers agree about. */
+     the same piece of ground cannot ask the player to walk there. */
   function place(o) {
     if (!A || !o) return null;
     const p = A.you.pos;
@@ -1389,299 +1325,27 @@
     if (o.z != null) p.z = o.z;
     p.y = A.groundAt(p.x, p.z);
     if (A.youRig) A.youRig.position.copy(p);
-    // the legacy path installs no shims (it needs none), so CBZ.player may not
-    // exist at all — the drive seam has to work on both sides of the flag
     if (CBZ.player) CBZ.player.pos = p;
-    if (!legacy) safe(function () { placeCamera(0.016); });
-    else if (L) safe(function () { legacyCamera(0.016); });
+    safe(function () { placeCamera(0.016); });
     return { x: p.x, y: p.y, z: p.z };
   }
 
-  /* The nearest live enemy in front of the warlord — the thing a preset means
-     by "shoot at the enemy line" without hard-coding a coordinate. */
+  /* For the photo tools (tools/visual-presets/warlord-reticle.mjs), which stage
+     him thirty metres from a whole line: his health back, and a man to look at.
+     Plain numbers only, because they JSON-stringify it. */
+  function heal() {
+    if (!A) return null;
+    A.you.hp = A.you.maxHp;
+    if (CBZ.player) CBZ.player.dead = false;
+    wasDead = false;
+    return A.you.hp;
+  }
   function nearestEnemy() {
     if (!A) return null;
     refreshEnemies(true);
-    let best = null, bd = 1e9;
-    const p = A.you.pos;
-    for (let i = 0; i < enemies.length; i++) {
-      const m = enemies[i];
-      const d = Math.hypot(m.pos.x - p.x, m.pos.z - p.z);
-      if (d < bd) { bd = d; best = m; }
-    }
-    /* PLAIN NUMBERS ONLY — a preset JSON-stringifies this, and a warlord man
-       holds a reference to his side which holds the roster which holds him. */
-    return best ? { x: best.pos.x, y: best.pos.y + (best.aimY || 1.28), z: best.pos.z,
-                    d: bd, hp: best.hp, id: best.id } : null;
-  }
-
-  /* ============================================================================
-     ============================================================================
-     THE LEGACY CONTROLLER — ?gunplay=old
-
-     THIS IS THE FORK, MOVED HERE UNCHANGED. It is battle.js's old hand-rolled
-     player: its own aim, its own cone magnet, its own trigger, its own ammo,
-     its own viewmodel pose and its own two camera seats. It is kept for exactly
-     one reason — repo doctrine says a behaviour change ships with a one-param
-     revert so the two can be photographed against each other, and
-     tools/visual-presets/warlord-gunplay.mjs IS that photograph.
-
-     It is in THIS file rather than in battle.js so that battle.js is clean and
-     so that the day this comparison stops being interesting, the whole fork
-     comes out in one delete.
-
-     Nothing below is called unless ?gunplay=old is on the URL.
-     ============================================================================
-     ============================================================================ */
-  let L = null;
-  function legacyMount() {
-    const you = A.you;
-    const w = CBZ.weaponById ? CBZ.weaponById(you.wid) : null;
-    L = {
-      mag: w ? (w.magSize || w.mag || 17) : 17,
-      magSize: w ? (w.magSize || w.mag || 17) : 17,
-      reloadT: 0, cool: 0, touchFire: false, viewGun: null,
-      ray: { o: new THREE.Vector3(), d: new THREE.Vector3() },
-      v: new THREE.Vector3(), muz: new THREE.Vector3(),
-      btn: null,
-    };
-    legacyBuildViewGun();
-    legacyBuildFireButton();
-    alwaysFn = function (dt) { if (on && legacy) legacyDrive(dt || 0); };
-    CBZ.onAlways(51.5, alwaysFn);
-  }
-  function legacyUnmount() {
-    if (!L) return;
-    if (L.viewGun) {
-      if (L.viewGun.parent) L.viewGun.parent.remove(L.viewGun);
-      safe(function () { CBZ.studio.drop(L.viewGun); });
-    }
-    if (L.btn && L.btn.parentNode) L.btn.parentNode.removeChild(L.btn);
-    if (L.cross && L.cross.parentNode) L.cross.parentNode.removeChild(L.cross);
-    const css = document.getElementById("wgpOldCss");
-    if (css && css.parentNode) css.parentNode.removeChild(css);
-    L = null;
-  }
-  function legacyAmmo() {
-    if (!L) return "";
-    return L.reloadT > 0 ? "RELOADING"
-      : L.mag + " / " + L.magSize + "   " + W.gunLabel(W.state.you.wid) + "   " + A.you.kills + " KILLS";
-  }
-  function legacySetCam(m) {
-    camMode = m;
-    if (A && A.live()) safe(function () { legacyCamera(0.016); });
-    return camMode;
-  }
-  function legacyBuildFireButton() {
-    if (!A.coarse) return;
-    const css = document.createElement("style");
-    css.id = "wgpOldCss";
-    css.textContent =
-      "#wgpOldFire{position:fixed;right:calc(var(--wl-safe-r, env(safe-area-inset-right,0px)) + 20px);" +
-      "bottom:calc(var(--wl-safe-b, env(safe-area-inset-bottom,0px)) + 130px);width:86px;height:86px;border-radius:50%;" +
-      "background:rgba(196,69,58,.42);border:2px solid rgba(255,255,255,.28);z-index:47;" +
-      "pointer-events:auto;display:flex;align-items:center;justify-content:center;" +
-      "font:800 13px/1 ui-sans-serif,system-ui,sans-serif;letter-spacing:.1em;color:#f4ecd8}" +
-      "#wgpOldCross{position:fixed;left:50%;top:50%;width:3px;height:3px;margin:-1.5px 0 0 -1.5px;" +
-      "border-radius:50%;background:rgba(255,255,255,.85);box-shadow:0 0 0 1px rgba(0,0,0,.6);z-index:46;pointer-events:none}";
-    document.head.appendChild(css);
-    const b = document.createElement("div");
-    b.id = "wgpOldFire"; b.textContent = "FIRE";
-    document.body.appendChild(b);
-    b.addEventListener("pointerdown", function (e) { e.stopPropagation(); L.touchFire = true; });
-    b.addEventListener("pointerup", function () { L.touchFire = false; });
-    b.addEventListener("pointercancel", function () { L.touchFire = false; });
-    L.btn = b;
-    const cr = document.createElement("div");
-    cr.id = "wgpOldCross";
-    document.body.appendChild(cr);
-    L.cross = cr;
-  }
-  function legacyBuildViewGun() {
-    if (!CBZ.buildActorWeapon) return;
-    let g = safe(function () { return CBZ.buildActorWeapon(W.state.you.wid); });
-    if (!g) return;
-    const VIEW_LEN = 0.27;
-    const box = new THREE.Box3().setFromObject(g);
-    const sz = new THREE.Vector3(); box.getSize(sz);
-    const longest = Math.max(sz.x, sz.y, sz.z) || 1;
-    g.rotation.set(0, 0, 0);
-    if (sz.x >= sz.y && sz.x >= sz.z) g.rotation.y = Math.PI / 2;
-    else if (sz.y > sz.z) g.rotation.x = -Math.PI / 2;
-    g.scale.multiplyScalar(VIEW_LEN / longest);
-    const holder = new THREE.Group();
-    holder.add(g);
-    holder.updateMatrixWorld(true);
-    const mid = new THREE.Vector3();
-    new THREE.Box3().setFromObject(g).getCenter(mid);
-    g.position.sub(mid);
-    holder.position.set(0.23, -0.20, -0.68);
-    holder.rotation.set(-0.07, 0.06, 0);
-    L.viewGun = holder;
-    CBZ.camera.add(holder);
-    if (!CBZ.camera.parent) CBZ.scene.add(CBZ.camera);
-  }
-  function legacyDrive(dt) {
-    if (!A || !A.live() || !L) return;
-    const you = A.you, IN = micro.input, T = micro.touch;
-    if (you.dead) return;
-    stats.t += dt;
-    if (L.reloadT > 0) { L.reloadT -= dt; if (L.reloadT <= 0) L.mag = L.magSize; }
-    if (L.cool > 0) L.cool -= dt;
-    if (IN && (camMode === "fps" || camMode === "third")) {
-      you.yaw -= IN.mx * (IN.sensitivity || 0.0022);
-      you.pitch = clamp(you.pitch - IN.mz * (IN.sensitivity || 0.0022), -1.2, 1.2);
-    }
-    if (camMode === "cmd") { you.speed = 0; return; }
-    let mx = IN ? IN.axis("KeyA", "KeyD") : 0, mz = IN ? IN.axis("KeyS", "KeyW") : 0;
-    if (T && T.active && T.stick.mag > 0.05) { mx = T.stick.x; mz = -T.stick.y; }
-    const sprint = (IN && IN.isDown("ShiftLeft")) || (T && T.stick.rim);
-    const base = (sprint ? 7.4 : 4.8) * (1 - W.armour(W.state.you.armour).slow);
-    const len = Math.hypot(mx, mz);
-    if (len > 0.01) {
-      const s = base / Math.max(1, len);
-      const sy = Math.sin(you.yaw), cy = Math.cos(you.yaw);
-      you.pos.x += (sy * mz + cy * mx) * s * dt;
-      you.pos.z += (cy * mz - sy * mx) * s * dt;
-      micro.resolveCircle(you.pos, 0.45, you.pos.y, 1.8);
-      you.speed = base * Math.min(1, len);
-    } else you.speed = 0;
-    you.pos.y = A.groundAt(you.pos.x, you.pos.z);
-    if (A.youRig) A.youRig.rotation.y = you.yaw;
-    const firing = (IN && (IN.buttons[0] || IN.isDown("Space"))) || L.touchFire;
-    if (firing && L.cool <= 0 && L.reloadT <= 0) legacyShoot();
-    if (IN && IN.pressed("KeyR") && L.mag < L.magSize) legacyReload();
-    if (L.mag <= 0 && L.reloadT <= 0) legacyReload();
-    legacyCamera(dt);
-  }
-  function legacyReload() {
-    const w = CBZ.weaponById(W.state.you.wid);
-    L.reloadT = (w && (w.reloadTime || w.reload)) || 1.4;
-  }
-  function legacyShoot() {
-    const you = A.you;
-    const w = CBZ.weaponById(you.wid) || {};
-    L.cool = w.fireDelay || w.interval || 0.2;
-    L.mag--;
-    /* THE LEDGER COUNTS BOTH SIDES OF THE A/B, or the comparison has one
-       column. Same three numbers, same meaning, counted at the same two
-       moments: a round leaving, and a round landing. */
-    stats.shots++;
-    if (stats.firstShotT < 0) stats.firstShotT = stats.t;
-    A.shot();
-    const cam = CBZ.camera;
-    L.ray.o.copy(cam.position);
-    cam.getWorldDirection(L.ray.d);
-    const cone = Math.cos((A.coarse ? 5 : 2.2) * Math.PI / 180);
-    const range = w.range || 80;
-    const men = A.men();
-    let best = null, bestD = 1e9;
-    for (let i = 0; i < men.length; i++) {
-      const o = men[i];
-      if (o.dead || o.fled || o.team === "mine") continue;
-      const ox = o.pos.x - L.ray.o.x, oy = (o.pos.y + o.aimY) - L.ray.o.y, oz = o.pos.z - L.ray.o.z;
-      const d = Math.hypot(ox, oy, oz);
-      if (d > range || d < 0.5) continue;
-      const dot = (ox * L.ray.d.x + oy * L.ray.d.y + oz * L.ray.d.z) / d;
-      if (dot < cone) continue;
-      if (d < bestD) { bestD = d; best = o; }
-    }
-    let hitPoint = null;
-    if (best) {
-      const ay = L.ray.o.y, by = best.pos.y + best.aimY;
-      if (A.blocked(L.ray.o.x, ay, L.ray.o.z, best.pos.x, by, best.pos.z)) best = null;
-    }
-    if (best) hitPoint = L.v.set(best.pos.x, best.pos.y + best.aimY, best.pos.z);
-    else {
-      hitPoint = L.v.copy(L.ray.o).addScaledVector(L.ray.d, range);
-      const g = A.groundAt(hitPoint.x, hitPoint.z);
-      if (hitPoint.y < g) hitPoint.y = g;
-    }
-    const from = L.muz.copy(cam.position).addScaledVector(L.ray.d, 0.9);
-    from.y -= 0.12;
-    CBZ.tracer(from, hitPoint, { shooter: you, targetActor: best || null, muzzle: true,
-      muzzleScale: (w.flash ? 0.5 + w.flash : 0.9) });
-    if (w.sfx) safe(function () { CBZ.sfx(w.sfx, { dist: 2, volume: (w.sfxVol || 1) * 0.55, pitch: w.sfxPitch || 1 }); });
-    CBZ.shake && CBZ.shake(Math.min(0.6, (w.shake || 0.3) * 0.5));
-    if (best) {
-      A.hitCount();
-      stats.hits++;
-      const hp0 = best.hp;
-      A.legacyHurt(best, (w.damage || 24) * (w.pellets || 1) * 0.55);
-      stats.damage += Math.max(0, hp0 - best.hp);
-      if (best.dead) { stats.kills++; stats.lastKillT = stats.t; }
-      if (CBZ.bodyWound) safe(function () { CBZ.bodyWound(best, hitPoint, {}); });
-      // a man the round did not drop bleeds from it (systems/vitals.js); the
-      // battle keeps its own hp death, so vitals never kills here outright
-      if (!best.dead && CBZ.vitals) safe(function () { CBZ.vitals.wound(best, { kind: "bullet", point: hitPoint, by: CBZ.player, noKill: true, cal: w.pellets > 1 ? 1.5 : ((w.damage || 24) >= 30 ? 1.2 : 0.85) }); });
-      // a man the round did not drop takes it on his rig (CBZ.verbs.shot)
-      if (!best.dead && CBZ.verbs && CBZ.verbs.shot) {
-        safe(function () { CBZ.verbs.shot(best, { point: hitPoint, dir: L.ray.d, cal: w.pellets > 1 ? 1.5 : ((w.damage || 24) >= 30 ? 1.2 : 0.85) }); });
-      }
-    } else CBZ.bulletImpact(hitPoint, { x: 0, y: 1, z: 0 }, { kind: "dust", power: 0.7 });
-    if (best && CBZ.combatIQ && CBZ.combatIQ.suppress) CBZ.combatIQ.suppress(best, 1.1);
-  }
-  function legacyCamera(dt) {
-    const c = CBZ.camera, you = A.you;
-    /* THE LENS ANGLE, AND ONLY THE HALF NOBODY ELSE OWNS. fpsmode already
-       eases the FIRST-PERSON fov itself (75 hip, 50 on ADS) and its own
-       comment names the bug for touching it from outside: "two writers racing
-       toward the same target with different smoothing states produced the ADS
-       FLICKER". The first draft of this file did exactly that and the lens
-       settled at 73.5 hip / 51.9 ADS instead of 75 / 50 — measured, and the
-       reason this block is now four lines instead of twelve. So first person
-       is fpsmode's outright; the SHOULDER is nobody's here (systems/camera.js
-       owns it in the city and is not mounted), so it is taken with camera.js's
-       own armed-chase number and the same 14-degree ADS punch. */
-    if (camMode === "third") {
-      const scopeF = (CBZ.fpsScopeFov && CBZ.fpsScopeFov()) || 0;
-      const wantFov = scopeF || ((CBZ.isADS && CBZ.isADS()) ? 66 - 14 : 66);
-      const c0 = CBZ.camera;
-      if (Math.abs(c0.fov - wantFov) > 0.05) {
-        c0.fov += (wantFov - c0.fov) * Math.min(1, dt * 12);
-        c0.updateProjectionMatrix();
-      }
-    }
-
-    const eye = you.pos.y + (you.eyeH || 1.62);
-    const dir = new THREE.Vector3(Math.sin(you.yaw) * Math.cos(you.pitch), Math.sin(you.pitch),
-      Math.cos(you.yaw) * Math.cos(you.pitch));
-    if (camMode === "fps") {
-      c.position.set(you.pos.x, eye, you.pos.z);
-      c.lookAt(you.pos.x + dir.x, eye + dir.y, you.pos.z + dir.z);
-      if (A.youRig) A.youRig.visible = false;
-      if (L.viewGun) L.viewGun.visible = true;
-    } else {
-      const back = 5.4, up = 1.35, side = 1.05;
-      const rx = Math.cos(you.yaw), rz = -Math.sin(you.yaw);
-      let px = you.pos.x - dir.x * back + rx * side;
-      let pz = you.pos.z - dir.z * back + rz * side;
-      let py = eye + up - dir.y * back;
-      const g = A.groundAt(px, pz) + 1.2;
-      if (py < g) py = g;
-      c.position.set(px, py, pz);
-      c.lookAt(you.pos.x + dir.x * 14 + rx * side, eye + dir.y * 14, you.pos.z + dir.z * 14 + rz * side);
-      if (A.youRig) A.youRig.visible = true;
-      if (L.viewGun) L.viewGun.visible = false;
-    }
-    if (L.cross) L.cross.style.display = camMode === "fps" ? "block" : "none";
-  }
-  /* legacy look, so the preset can point both sides at the same man */
-  function legacyLook(o) {
-    if (!A || !L) return null;
-    o = o || {};
-    if (o.at) {
-      const c = CBZ.camera.position;
-      const dx = o.at.x - c.x, dy = o.at.y - c.y, dz = o.at.z - c.z;
-      const d = Math.hypot(dx, dy, dz) || 1;
-      A.you.yaw = Math.atan2(dx, dz);
-      A.you.pitch = Math.asin(clamp(dy / d, -1, 1));
-    } else {
-      if (o.yaw != null) A.you.yaw = o.yaw;
-      if (o.pitch != null) A.you.pitch = o.pitch;
-    }
-    legacyCamera(0.016);
-    return { yaw: A.you.yaw, pitch: A.you.pitch };
+    let m = null, d = 1e9;
+    for (const e of enemies) { const q = Math.hypot(e.pos.x - A.you.pos.x, e.pos.z - A.you.pos.z); if (q < d) { d = q; m = e; } }
+    return m ? { x: m.pos.x, y: m.pos.y + (m.aimY || 1.28), z: m.pos.z, d: d, hp: m.hp, id: m.id } : null;
   }
 
   /* ============================================================ */
@@ -1690,31 +1354,26 @@
     mount: mount,
     unmount: unmount,
     camera: setCam,
-    cycleCam: cycleCam,
     mode: mode,
     tally: tally,
     audit: audit,
     on: function () { return on; },
-    engine: function () { return on && !legacy; },
     // the drive seam (a headless tool, and the visual preset)
-    fire: function (d) { return legacy ? legacyFire(d) : fire(d); },
-    pull: function () { return legacy ? legacyFire(true) : pull(); },
+    fire: fire,
+    pull: pull,
     aim: aim,
     stance: function (v) { return v ? setStance(v) : stance; },
     breath: function (d) { return CBZ.fpsHoldBreath ? CBZ.fpsHoldBreath(!!d) : false; },
-    reload: function () { return legacy ? legacyReload() : reload(); },
-    nextGun: nextGun,
-    look: function (o) { return legacy ? legacyLook(o) : look(o); },
-    nearestEnemy: nearestEnemy,
+    reload: reload,
+    look: look,
     // the battlefield floor (battle.js owns the reach; this file owns the hands)
     canHold: canHold,
     rearm: rearm,
     showPick: showPick,
     place: place,
     heal: heal,
-    resetLedger: resetLedger,
+    nearestEnemy: nearestEnemy,
   };
-  function legacyFire(d) { if (L) L.touchFire = !!d; }
 
   G.__warlordGunplay = W.gunplay;
 })();

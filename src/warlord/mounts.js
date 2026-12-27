@@ -164,15 +164,12 @@
   const KINDS = M.KINDS = [
     { id: "camel", label: "CAMEL", species: "camel",
       pace: 3.4, dash: 9.5, mass: 600, seats: 1, hp: 150, thirst: 0.45,
-      seatY: 2.17, bodyH: 3.36,          // measured off the bake (saddled), not guessed
       note: "slower than a horse and does not care. crosses the deep sand a horse refuses." },
     { id: "horse", label: "HORSE", species: "horse",
       pace: 4.2, dash: 15.0, mass: 500, seats: 1, hp: 120, thirst: 1,
-      seatY: 1.62, bodyH: 2.81,          // units/species/horse.js's 15.2 hh horse, saddled: measured off the bake
       note: "the charge. useless in rocks, decisive on open sand." },
     { id: "technical", label: "TECHNICAL", species: null,
       pace: 9.0, dash: 21.0, mass: 2600, seats: 4, hp: 260, thirst: 1.6,
-      seatY: 1.23, bodyH: 3.10,   // the gunner STANDS on the deck, so the assembly is a man taller
       note: "a pickup with the belt-fed gun bolted to the bed. four men ride it." },
   ];
   const BY_ID = {};
@@ -2334,15 +2331,6 @@
     }
   }
 
-  function splitCoat(list) {
-    const coat = [], base = [];
-    for (let i = 0; i < list.length; i++) {
-      const c = matColour(list[i].mesh);
-      (c && c.getHex() === COAT_SENTINEL ? coat : base).push(list[i]);
-    }
-    return { coat: coat, base: base };
-  }
-
   const baked = {};
   /* ONE BAKE PER KIND, EVER. The result is pure geometry — no scene, no
      materials that hold state — so it is shared by the campaign column, the
@@ -2462,26 +2450,6 @@
 
   M.bake = bake;
   M.seatOf = function (kindId) { return bake(kindId).seat; };
-  /* THE SEAT AND THE ASSEMBLED HEIGHT, off the bake when it has run and off
-     the KIND row when it has not. The fallbacks are not invented: they are
-     the numbers the bake actually produced, read out of W.mounts.audit() and
-     written down here, so a battle that starts before anything has been drawn
-     puts a rider's eye line in the same place a drawn one has. The first
-     version derived the fallback from mass, which is stat fiction with
-     arithmetic on it — it put a horseman's eyes 42 cm low. */
-  function seatHeight(kindId) {
-    const b = baked[kindId];
-    if (b && b.seat) return b.seat.y;
-    const k = BY_ID[kindId];
-    return (k && k.seatY) || 1.55;
-  }
-  function bodyHeight(kindId) {
-    const b = baked[kindId];
-    if (b && b.height) return b.height;
-    const k = BY_ID[kindId];
-    return (k && k.bodyH) || 3.1;
-  }
-
   /* ============================================================ THE COLUMN
 
      SIX DRAW CALLS, ANY NUMBER OF RIDERS. The body (animal and man together,

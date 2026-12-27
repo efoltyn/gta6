@@ -94,9 +94,6 @@
                    purpose: it is the one change that could move a man's feet,
                    so it has to be revertible on its own.
      ?battle=1     debug: drop straight into a test battle at boot
-     ?gunplay=old  warlord/gunplay.js's legacy path — the hand-rolled player
-                   controller this file used to carry, kept whole so the new
-                   one can be photographed against it. The A/B.
      ?gunplay=0    no player gunplay at all (watch the AI war)
      ?deaths=old   warlord/deaths.js's revert: a man dies exactly the way this
                    file used to kill him — deathPose on frame zero, a coin-flip
@@ -2741,7 +2738,7 @@
   function hurtMan(m, dmg, imp) {
     if (!m || m.dead || !(dmg > 0) || over) return;
     if (m.ride && CV()) dmg = CV().absorb(m, dmg, imp);        // some of it met the horse
-    const scaled = (imp && imp.raw) ? dmg : dmg * (m.isYou ? 1 : ARMY_MUL);
+    const scaled = dmg * (m.isYou ? 1 : ARMY_MUL);
     const after = hurtOne(m, scaled);      // ONE soak formula — see hurtOne
     if (CBZ.combatIQ && CBZ.combatIQ.suppress && !m.isYou) CBZ.combatIQ.suppress(m, 0.9);
     if (imp && imp.by && imp.by.team && imp.by.team !== m.team && (!m.tgt || m.tgt.dead)) m.tgt = imp.by;
@@ -3144,8 +3141,6 @@
      one games/index.html's jail and modes/gungame.js drive — and that file
      owns the aim, the trigger, the spread, the recoil pattern, ADS, the
      reload, the reticle, the hit marker, the falloff and the weapon switch.
-     The old hand-rolled version of all of that lives on behind ?gunplay=old
-     inside gunplay.js, which is where it can be deleted in one go.
 
      THE COMMAND SEAT stays here because it is not a gun: it is the Bannerlord
      chair over your own army, it belongs to the battle, and gunplay.js hands
@@ -3235,9 +3230,6 @@ const cmd = { x: 0, z: 0, dist: 62, yaw: 0.9, pitch: 0.32, auto: true };
         if (m && !m.dead && !over) killMan(m, { by: YOU, headshot: !!head });
       },
       shot: function (n) { SIDES.mine.shots += (n || 1); if (CV() && !over) { const w = CBZ.weaponById(YOU.wid); CV().youShot(w ? w.damage : 30); } },
-      hitCount: function () { SIDES.mine.hits++; },
-      // the legacy controller's own damage call — one funnel, still
-      legacyHurt: function (m, dmg) { hurtMan(m, dmg, { by: YOU, raw: true }); },
     };
   }
   const GP = function () { return W.gunplay || null; };
