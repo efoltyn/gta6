@@ -467,7 +467,7 @@
     const ang = W.hash01(S.day * 7.3, 11, 4831) * Math.PI * 2;
     v.wx = Math.cos(ang); v.wz = Math.sin(ang);
     W.emit("events:weather", { kind: kind, p: v.weaP, day: S.day });
-    if (kind !== "clear") W.log("dawn — " + WEATHER[kind].label.toLowerCase() + ".", kind === "clear" ? "" : "bad");
+    if (kind !== "clear") W.log("dawn, " + WEATHER[kind].label.toLowerCase() + ".", kind === "clear" ? "" : "bad");
   }
 
   /* IS IT DARK. The clock is real (campaign advances S.hour with metres
@@ -2021,7 +2021,7 @@
         band: b, bands: arg && arg.bands,
         choices: [
           { key: "take", label: "TAKE THEM ALL", cls: "hot",
-            hint: "+" + men(n) + " · +$" + wage + "/DAY IN WAGES",
+            hint: "+" + men(n) + ", +$" + wage + "/DAY IN WAGES",
             run: function () {
               if (b) absorb(b, 0.22);
               else for (let i = 0; i < n; i++) join("levy", guns[i], 0.22);
@@ -2077,7 +2077,7 @@
         band: b, bands: arg && arg.bands,
         choices: [
           { key: "let", label: "LET HIM GO. TAKE HIS MEN.", cls: "hot",
-            hint: "+" + men(n) + " · HE COMES BACK",
+            hint: "+" + men(n) + ", HE COMES BACK",
             run: function () {
               if (b) { absorbSome(b, b.men.slice(1), 0.34); rideOff(b); }   // his men cross; he rides out alone
               else for (let i = 0; i < n; i++) join(tiers[Math.floor(W.rnd() * tiers.length)], gunFor(wealth), 0.34);
@@ -2090,7 +2090,7 @@
               ev().contracts.push({ kind: "revenge", day: S.day + W.irange(6, 14), size: Math.round(n * 1.4) });
             } },
           { key: "kill", label: "PUT HIM DOWN", cls: "bad",
-            hint: "+9 FAME · HIS MEN COME AT YOU",
+            hint: "+9 FAME, HIS MEN COME AT YOU",
             run: function () {
               S.fame += 9;
               S.stats.executed += 2;
@@ -2138,7 +2138,7 @@
         band: slavers, bands: arg && arg.bands,
         choices: [
           { key: "free", label: "CUT THEM LOOSE", cls: "hot",
-            hint: guards + " GUARDS · +" + men(n) + " · FAME UP",
+            hint: guards + " GUARDS, +" + men(n) + ", FAME UP",
             run: function () {
               if (chain) { for (let i = 0; i < chain.men.length; i++) chain.men[i].wid = gunFor(0.18); absorb(chain, 0.68); }
               else for (let i = 0; i < n; i++) join(W.chance(0.75) ? "levy" : "raider", gunFor(0.18), 0.68);
@@ -2151,7 +2151,7 @@
               reconcile();
             } },
           { key: "buy", label: "BUY THEM", cls: "", enabled: S.gold >= price,
-            hint: "-$" + price + " · +" + men(n),
+            hint: "-$" + price + ", +" + men(n),
             run: function () {
               if (!W.pay(price)) return;
               if (chain) { for (let i = 0; i < chain.men.length; i++) chain.men[i].wid = gunFor(0.15); absorb(chain, 0.4); }
@@ -2200,7 +2200,7 @@
         band: b, bands: arg && arg.bands,
         choices: [
           { key: "buy", label: "BUY THE CRATE", cls: "hot", enabled: S.gold >= ask,
-            hint: "-$" + ask + " · +" + n + "× " + W.gunLabel(id) + " · LIST $" + list,
+            hint: "-$" + ask + ", +" + n + "× " + W.gunLabel(id) + ", LIST $" + list,
             run: function () {
               if (!W.pay(ask)) return;
               W.stash(id, n);
@@ -2208,7 +2208,7 @@
               if (b) { b.gold += ask; rideOff(b); }
             } },
           { key: "rob", label: "TAKE THE CRATE", cls: "bad", show: size() >= 5,
-            hint: "FREE · +$" + Math.round(list * 0.2) + " · FAME DOWN",
+            hint: "FREE, +$" + Math.round(list * 0.2) + ", FAME DOWN",
             run: function () {
               W.stash(id, n);
               W.earn(Math.round(list * 0.2));
@@ -2247,7 +2247,7 @@
         band: b, bands: arg && arg.bands,
         choices: [
           { key: "pay", label: "PAY HIM", cls: "hot", enabled: S.gold >= price,
-            hint: "-$" + price + " · +1 VETERAN · " + W.gunLabel(wid),
+            hint: "-$" + price + ", +1 VETERAN, " + W.gunLabel(wid),
             run: function () {
               if (!W.pay(price)) return;
               const s = b ? b.men[0] : join("veteran", wid, BASE_HIRED, { battles: 8 });
@@ -2256,7 +2256,7 @@
               reconcile();
             } },
           { key: "share", label: "OFFER HIM A SHARE", cls: "",
-            hint: "FREE · +1 VETERAN · LOYAL",
+            hint: "FREE, +1 VETERAN, LOYAL",
             run: function () {
               const s = b ? b.men[0] : join("veteran", wid, 0.95, { battles: 8 });
               if (b) absorb(b, 0.95);
@@ -2293,7 +2293,7 @@
         band: b, bands: arg && arg.bands,
         choices: [
           { key: "sell", label: "SELL THEM ALL", cls: "bad",
-            hint: "+$" + worth + " · LOYALTY DOWN",
+            hint: "+$" + worth + ", LOYALTY DOWN",
             run: function () {
               W.earn(worth);
               S.stats.executed += Math.ceil(n / 3);   // core's dread counter: this is that kind of act
@@ -2305,7 +2305,7 @@
               W.emit("army", S.army.length);
             } },
           { key: "free", label: "TURN THEM ALL LOOSE INSTEAD", cls: "hot",
-            hint: "+FAME · THEY SURRENDER MORE READILY",
+            hint: "+FAME, THEY SURRENDER MORE READILY",
             run: function () {
               S.fame += Math.round(2 + n * 0.6);
               const freed = S.prisoners.slice();
@@ -2353,7 +2353,7 @@
         band: b, bands: arg && arg.bands,
         choices: [
           { key: "pay", label: "PAY THE TOLL", cls: "", enabled: S.gold >= toll,
-            hint: "-$" + toll + " · STRAIGHT THROUGH",
+            hint: "-$" + toll + ", STRAIGHT THROUGH",
             run: function () {
               if (!W.pay(toll)) return;
               // paid: they keep their narrows and leave you alone for the day
@@ -2375,7 +2375,7 @@
               if (FLAG_NOSHOW) W.toast("THEY ARE COMING DOWN OFF THE ROCK", "bad");
             } },
           { key: "around", label: "GO AROUND", cls: "ghost",
-            hint: "HALF A DAY · -$" + Math.round(W.payroll() / 2),
+            hint: "HALF A DAY, -$" + Math.round(W.payroll() / 2),
             run: function () {
               if (b) letGo(b, { camp: true, cooldown: 120 });
               S.hour += 8;
@@ -2432,7 +2432,7 @@
         band: champ || line, bands: arg && arg.bands,
         choices: [
           { key: "fight", label: "WALK OUT", cls: "hot",
-            hint: Math.round(p * 100) + "% · WIN +" + men(n) + " · LOSE A THIRD OF THE CART",
+            hint: Math.round(p * 100) + "%, WIN +" + men(n) + ", LOSE A THIRD OF THE CART",
             run: function () {
               if (champ && line && W.battle && W.battle.start) {
                 line.await = 1;                                      // the line watches; strikeSet keeps its hold
@@ -2451,7 +2451,7 @@
               reconcile();
             } },
           { key: "line", label: "SEND THE LINE INSTEAD", cls: "",
-            hint: n + " MEN · FAME DOWN",
+            hint: n + " MEN, FAME DOWN",
             run: function () {
               if (line) {
                 if (champ) { line.men.unshift(champ.men[0]); removeBand(champ); }
@@ -2463,7 +2463,7 @@
               S.fame = Math.max(0, S.fame - 3);
               loyMove(-4, "you would not walk out");
             } },
-          { key: "no", label: "RIDE AWAY", cls: "ghost", hint: "fame down · loyalty down",
+          { key: "no", label: "RIDE AWAY", cls: "ghost", hint: "fame down, loyalty down",
             run: function () {
               if (line) { if (champ) { line.men.unshift(champ.men[0]); removeBand(champ); } letGo(line, { camp: true }); }
               S.fame = Math.max(0, S.fame - 5); loyMove(-7, "you rode away from a challenge");
@@ -2494,7 +2494,7 @@
         band: b, bands: arg && arg.bands,
         choices: [
           { key: "pay", label: "PAY HIM", cls: "hot", enabled: S.gold >= price,
-            hint: "-$" + price + " · +" + men(n),
+            hint: "-$" + price + ", +" + men(n),
             run: function () {
               if (!W.pay(price)) return;
               const list = [];
@@ -2703,7 +2703,7 @@
       say: ["We are done taking your orders.", "Come and take the rifles back."],
       choices: [
         { key: "fight", label: "PUT IT DOWN", cls: "bad",
-          hint: cut.length + " MEN · YOUR OWN",
+          hint: cut.length + " MEN, YOUR OWN",
           run: function () {
             /* the band goes to battle.js, so it stops being a party on the
                island the same frame — a mutineer band left on S.bands would be
@@ -2870,7 +2870,7 @@
           const tid = F.tiers[Math.floor(W.rnd() * F.tiers.length)];
           b.men.push(W.makeSoldier(tid, W.bandGunFor(b.wealth)));
         }
-        b.name = f.name + " — THE LAST";
+        b.name = f.name + ", THE LAST";
         b.mood = "hunt";
         b.goal = { x: S.you.x, z: S.you.z };
         b.cooldown = 0;
@@ -2973,7 +2973,7 @@
     let names = "";
     for (let i = 0; i < shown.length; i++) {
       const f = shown[i];
-      names += '<span class="wl-name">' + esc(f.name) + ' <b>' + esc(W.tier(f.tier).label) + ' · D' + f.day + '</b></span>';
+      names += '<span class="wl-name">' + esc(f.name) + ' <b>' + esc(W.tier(f.tier).label) + ', D' + f.day + '</b></span>';
     }
     if (!shown.length) names = '<span class="wl-dim">NOBODY</span>';
 
@@ -2990,7 +2990,7 @@
       stand += '<div class="w' + (r.out ? " dead" : "") + '"' +
         (r.kind === "you" ? ' style="border-color:#ff8a3d"' : '') + '><b>' + esc(r.name) + '</b>' +
         '<div class="wl-small wl-dim">' + (r.out ? "OUT" :
-          r.held + (r.held === 1 ? " PROVINCE" : " PROVINCES") + " · " +
+          r.held + (r.held === 1 ? " PROVINCE" : " PROVINCES") + ", " +
           (r.kind === "faction" ? (r.parties || 0) + " PARTIES" : r.men + " MEN")) +
         '</div></div>';
     }
@@ -2998,7 +2998,7 @@
     takeScreen(
       '<div class="wl-ch">' +
       '<h1 class="wl-h">' + (won ? 'THE ISLAND IS <em>YOURS</em>' : 'IT <em>ENDS</em> HERE') + '</h1>' +
-      '<p class="wl-sub">DAY ' + S.day + ' · ' + esc(title()) + '</p>' +
+      '<p class="wl-sub">DAY ' + S.day + ', ' + esc(title()) + '</p>' +
       '<div class="wl-card"><div style="opacity:.9;line-height:1.5;font-weight:500">' +
         esc(v.over ? v.over.why : "") + '</div></div>' +
       '<div class="wl-lbl">THE RUN</div>' +
@@ -3012,7 +3012,7 @@
         statCard("DAYS", S.day) +
         statCard("PROVINCES HELD", l.held + " OF " + l.of) +
         statCard("BIGGEST COLUMN", v.peak + " MEN") +
-        statCard("BATTLES", (st.battles || 0) + " — " + (st.won || 0) + " WON") +
+        statCard("BATTLES", (st.battles || 0) + ", " + (st.won || 0) + " WON") +
         statCard("THEY LOST", (st.killed || 0) + " DEAD") +
         statCard("YOU LOST", (st.lost || 0) + " DEAD") +
         statCard("PRESSED", st.conscripted || 0) +
@@ -3020,7 +3020,7 @@
         statCard("FAME", S.fame) +
       '</div>' +
       '<div class="wl-lbl">THE ISLAND</div><div class="wl-four">' + stand + '</div>' +
-      '<div class="wl-lbl">YOUR DEAD — ' + fallen.length + '</div>' +
+      '<div class="wl-lbl">YOUR DEAD: ' + fallen.length + '</div>' +
       '<div class="wl-card">' + names + '</div>' +
       '<div class="wl-btns">' +
         '<button class="wl-btn hot" id="ovNew">RIDE OUT AGAIN</button>' +
@@ -3055,9 +3055,9 @@
     takeScreen(
       '<div class="wl-ch">' +
       '<h1 class="wl-h">THE <em>CHRONICLE</em></h1>' +
-      '<p class="wl-sub">DAY ' + S.day + ' · ' + W.armySize() + ' MEN · ' + esc(title()) + '</p>' +
+      '<p class="wl-sub">DAY ' + S.day + ', ' + W.armySize() + ' MEN, ' + esc(title()) + '</p>' +
       '<div class="wl-stats">' +
-        statCard("BATTLES", (st.battles || 0) + " — " + (st.won || 0) + " WON") +
+        statCard("BATTLES", (st.battles || 0) + ", " + (st.won || 0) + " WON") +
         statCard("YOUR DEAD", v.fallen.length) +
         statCard("LOYALTY", loyalty() + " " + mood().label) +
       '</div>' +
@@ -3085,7 +3085,7 @@
       const s = list[i];
       const bd = bondOf(s);
       rows += '<div class="wl-man"><span class="who">' + esc(s.name) +
-        '<i>' + esc(W.tier(s.tier).label) + ' · ' + (s.battles || 0) + ' FIGHTS</i></span>' +
+        '<i>' + esc(W.tier(s.tier).label) + ', ' + (s.battles || 0) + ' FIGHTS</i></span>' +
         '<span class="st">' +
         (bd < 0.22 ? "WOULD LEAVE TONIGHT" : bd < 0.4 ? "LISTENING" : bd < 0.62 ? "STAYING FOR NOW" : "YOURS") +
         '</span></div>';
@@ -3095,7 +3095,7 @@
     takeScreen(
       '<div class="wl-ev">' +
       '<h1 class="wl-h">THE ARMY\'S <em>OPINION</em></h1>' +
-      '<p class="wl-sub">' + esc(m.label) + ' — ' + loyalty() + ' / 100</p>' +
+      '<p class="wl-sub">' + esc(m.label) + ', ' + loyalty() + ' / 100</p>' +
       '<div class="wl-card">' + meter(loyalty() / 100, loyalty() < 30 ? "bad" : loyalty() > 70 ? "good" : "") +
         '<div class="wl-small wl-dim" style="margin-top:6px">' + esc(m.note) + '</div></div>' +
       '<div class="wl-stats">' +
@@ -3174,8 +3174,8 @@
       else if (!r.men) line = "NOTHING IN THE FIELD";
       else if (r.dist != null) {
         const d = Math.round(r.dist);
-        line = r.men + " MEN · " + (d > 999 ? (d / 1000).toFixed(1) + " km" : d + " m") +
-          " · YOU WIN " + Math.round(W.odds(mine, r.power || 1) * 100) + "%";
+        line = r.men + " MEN, " + (d > 999 ? (d / 1000).toFixed(1) + " km" : d + " m") +
+          ", YOU WIN " + Math.round(W.odds(mine, r.power || 1) * 100) + "%";
       } else line = r.men + " MEN OUT";
       const odds = r.power > 0 ? W.odds(mine, r.power) : 0;
       cards += '<div class="w' + (r.out ? " dead" : "") + '"' +
@@ -3183,7 +3183,7 @@
         '<b>' + (r.rank) + '. ' + esc(r.name) + '</b>' +
         '<div class="wl-small wl-dim" style="margin-bottom:5px">' +
           r.held + (r.held === 1 ? " PROVINCE" : " PROVINCES") +
-          (r.note ? " · " + esc(r.note) : "") + '</div>' +
+          (r.note ? ", " + esc(r.note) : "") + '</div>' +
         '<div class="wl-small">' + esc(line) + '</div>' +
         (!r.out && r.kind !== "you" && r.power > 0 ? meter(odds, odds > 0.5 ? "good" : "bad") : "") +
         '</div>';
@@ -3191,8 +3191,8 @@
     takeScreen(
       '<div class="wl-ch">' +
       '<h1 class="wl-h">THE <em>ISLAND</em></h1>' +
-      '<p class="wl-sub">' + l.held + " OF " + l.of + ' · YOURS AT ' + l.need +
-        (v.last ? " · THE LAST WAR" : "") + '</p>' +
+      '<p class="wl-sub">' + l.held + " OF " + l.of + ', YOURS AT ' + l.need +
+        (v.last ? ", THE LAST WAR" : "") + '</p>' +
       /* THE BAR IS THE WIN CONDITION AND THE BAR IS THE SENTENCE. No line
          under it explaining that eighty percent of the island ends the run —
          the bar has a target on it and the sub-heading says the number. */

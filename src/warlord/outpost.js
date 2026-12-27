@@ -768,8 +768,8 @@
     const hit = w.explosive
       ? "BLAST R" + (w.blastRadius || w.blast || 10) + "M"
       : "DMG " + (w.damage || 0) + (w.pellets > 1 ? "×" + w.pellets : "");
-    return "×" + fight.toFixed(2) + " IN A FIGHT  ·  " + hit + "  ·  " + (w.range || 0) + "M" +
-      (w.nonlethal ? "  ·  NON-LETHAL" : "");
+    return "×" + fight.toFixed(2) + " IN A FIGHT, " + hit + ", " + (w.range || 0) + "M" +
+      (w.nonlethal ? ", NON-LETHAL" : "");
   }
 
   function cartCount() {

@@ -3459,7 +3459,7 @@
     // army.js owns the card. It may not exist yet — this file must not be
     // the reason the page dies when a sibling module is missing.
     if (W.army && W.army.encounter) { try { W.army.encounter(b); } catch (e) { console.error("[warlord] encounter", e); } }
-    else W.toast(b.name + " — " + W.bandSize(b) + " men (army.js not loaded)", "bad");
+    else W.toast(b.name + ", " + W.bandSize(b) + " men (army.js not loaded)", "bad");
     return true;
   }
 

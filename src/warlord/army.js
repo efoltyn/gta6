@@ -788,7 +788,7 @@
       band.cooldown = 0;
       band.wealth = Math.max(0.12, band.wealth * 0.5);
       W.state.fame = Math.max(0, W.state.fame - 1);
-      W.log("robbed " + band.name + " at gunpoint — $" + gold + ".", "good");
+      W.log("robbed " + band.name + " at gunpoint for $" + gold + ".", "good");
       W.emit("band:robbed", band);
       finish();
     };
@@ -1977,7 +1977,7 @@
         '<div class="wl-lbl">PRISONERS ' + pris.length + '</div>' +
         tierStack(pris) +
         '<div class="wl-small" style="margin:-4px 0 9px;letter-spacing:.05em">' +
-          '<b>' + sp.yes.length + '</b> WILL MARCH FOR YOU · <b>' + sp.no.length + '</b> WILL NOT' +
+          '<b>' + sp.yes.length + '</b> WILL MARCH FOR YOU, <b>' + sp.no.length + '</b> WILL NOT' +
         '</div>' +
         '<div class="wl-btns">' +
           '<button class="wl-btn hot" id="pWilling">TAKE THE WILLING <span class="wl-dim">' +
