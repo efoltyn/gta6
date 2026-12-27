@@ -593,6 +593,11 @@
         lacc.dark.tri(ia, ic, ib, nn[0].map((v) => -v), nn[2].map((v) => -v), nn[1].map((v) => -v));
       }
     }
+    /* THE PILLAR BEHIND THE LAST SIDE GLASS HAS TWO SIDES. The skin is seen from outside only:
+       through the back window the far one was not there, and the roof stood on air. (A van,
+       whose blind wall is its hold, lines that itself.) */
+    const lined = !S.open && S.sideGlassR != null && S.sideGlassR < zRoofR + 0.45;
+    const blind = (s, b, m) => lined && (b === 9 || b === 10) && (m === "paint" || m === "paintU") && Math.min(secs[s].g, secs[s + 1].g) > 0.02 && (zs[s] + zs[s + 1]) / 2 < S.sideGlassR;
     for (let side = -1; side <= 1; side += 2) {
       for (let s = 0; s < NS - 1; s++) {
         if ((s & 7) === 7) yield;
@@ -605,6 +610,10 @@
           const dst = m === "glass" ? gPanes[glassPaneKey(s, b, side)] : acc[m];
           if (triArea2(q[0], q[1], q[2]) > 1e-9) dst.tri(q[0], q[1], q[2], n[0], n[1], n[2]);
           if (triArea2(q[0], q[2], q[3]) > 1e-9) dst.tri(q[0], q[2], q[3], n[0], n[2], n[3]);
+          if (blind(s, b, m)) for (const t of [[0, 2, 1], [0, 3, 2]]) {
+            const c = t.map((k) => { const f = n[k] || faceN(q[0], q[1], q[2]); return q[k].map((v, i) => v - f[i] * 0.022); });
+            if (triArea2(c[0], c[1], c[2]) > 1e-9) acc.trim.tri(c[0], c[1], c[2]);
+          }
         }
       }
     }
