@@ -778,7 +778,7 @@ console.log("BODY ARM (the rig's own arm down the lens)");
   const bx = vm.createContext({ console, Math, performance });
   bx.window = bx; bx.self = bx;
   bx.CBZ = { CONFIG: {}, onAlways() {}, onUpdate() {}, on() {} };
-  for (const f of ["src/vendor/three.r187.js", "src/world/materials.js", "src/systems/fphands.js", "src/entities/footwear.js", "src/entities/character.js"]) vm.runInContext(read(f), bx, { filename: f });
+  for (const f of ["src/vendor/three.r187.js", "src/world/materials.js", "src/systems/fphands.js", "src/entities/footwear.js", "src/entities/facedata.js", "src/entities/faces.js", "src/entities/character.js"]) vm.runInContext(read(f), bx, { filename: f });
   const BT = bx.THREE, BC = bx.CBZ, BH = BC.fpHands;
   const look = { skin: 0xb87955, torso: 0xff7a1a, collar: 0xff7a1a, arms: 0xff7a1a, legs: 0xff7a1a, shoes: 0x201a18, hair: 0x2b1b12 };
   const like = new BT.MeshLambertMaterial({ color: 0xff7a1a }); like.transparent = true;
