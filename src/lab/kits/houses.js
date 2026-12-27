@@ -11,14 +11,14 @@
      yard     0 = the shells alone
      hang     0 = gates and garage doors as they are far off
      exposure, sun   the film's exposure; how far east the sun stands
-     dump     1 = what the triangles are, by mesh
+     dump     1 = what the triangles are, by mesh; 2 = and by the line that lays them
    Cameras: at:x,y,z:lx,ly,lz with the row about 0,0, the street at +z; a lot is
    18 m wide (20 for the rich), so lot i of n stands at x = (i - (n - 1) / 2) * 18.
    probe(): draws and triangles a lot, shell and yard. */
 CBZ.lab.kit("houses", {
   about: "a row of town homes with their yards at a town's own sizes; draws and triangles a lot",
   uses: ["street", "building"],
-  files: ["src/city/house_yard.js", "src/world/island_dressing.js", "src/city/interiorlight.js", "src/city/metro_fabric.js", "src/city/house_metro.js"],
+  files: ["src/core/drawpack.js", "src/world/propkit.js", "src/world/propmodels.js", "src/world/propmodels_country.js", "src/world/propmodels_yard.js", "src/city/house_yard.js", "src/world/island_dressing.js", "src/city/interiorlight.js", "src/city/metro_fabric.js", "src/city/house_metro.js"],
   params: { style: "ranch,brickhouse,trailer", tier: "mid", storeys: "1", seed: "0", yard: "1", hang: "1", exposure: "0.62", sun: "34" },
   duration: 0.5,
   setup: function (W, P) {
@@ -32,6 +32,7 @@ CBZ.lab.kit("houses", {
     CBZ.sun.position.set(+P.sun || 34, 52, 40); CBZ.sun.castShadow = true;
     { const c = CBZ.sun.shadow.camera; c.left = c.bottom = -34; c.right = c.top = 34; c.near = 5; c.far = 160; c.updateProjectionMatrix(); CBZ.sun.shadow.mapSize.set(2048, 2048); }
     const S = W.add("street", { name: "street", lot: [n * LW, LD], footway: 2.2, road: 12 });
+    if (P.dump === "2") this.trace();
     const HL = CBZ.houseLot, rows = this.rows = [];
     const grass = new THREE.Mesh(new THREE.BoxGeometry(n * LW, 0.04, LD), new THREE.MeshLambertMaterial({ color: P.ground ? parseInt(P.ground, 16) : 0x33491f }));
     grass.position.set(0, S.kit.profile.yLot - 0.014, 0); grass.receiveShadow = true; W.scene.add(grass);
@@ -76,20 +77,38 @@ CBZ.lab.kit("houses", {
     root.traverse(function (o) {
       if (!o.isMesh || !o.visible || !o.geometry || !o.geometry.attributes.position) return;
       const k = o.isInstancedMesh ? o.count : 1; if (!k) return;
-      d++; t += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 * k;
+      d++; t += (o.geometry._cbzHalf ? o.geometry._cbzHalf : o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 * k;
     });
     return [d, t];
+  },
+  // dump=2: triangles by the line of the grammar, of the parts and of the yard that asked for them
+  trace: function () {
+    const by = this.by = new Map(), HP = CBZ.HOUSE_PARTS, ID = CBZ.islandDressing, begin = HP.begin, build = ID.build;
+    const who = function (re, n) { const L = (new Error().stack || "").split("\n").filter(function (l) { return re.test(l); }).map(function (l) { return l.replace(/^.*\/([a-z_]+)\.js[^:]*:(\d+).*$/, "$1:$2"); }); return L.slice(-3).join(" < ") || "?"; };
+    const add = function (k, t) { by.set(k, (by.get(k) || 0) + t); };
+    HP.begin = function (ctx, F) {
+      const H = begin.call(HP, ctx, F), M = H.mesh; if (!M) return H;
+      for (const f of ["poly", "tube"]) { const was = M[f]; M[f] = function () { const n = M.count(), r = was.apply(M, arguments), t = M.count() - n; if (t > 0 && f === "poly" || t > 0) add(who(/facades\/|house_yard/), t); return r; }; }
+      for (const f of ["fb", "ab"]) { const was = H[f]; H[f] = function () { add("box " + who(/facades\/|house_yard/), 12); return was.apply(H, arguments); }; }
+      return H;
+    };
+    ID.build = function (o) {
+      const K = build.call(ID, o);
+      if (K && K.A) for (const k in K.A) { const a = K.A[k].p, push = Array.prototype.push; a.push = function () { add("yard " + who(/house_yard|house_skin/), arguments.length / 9); return push.apply(a, arguments); }; }
+      return K;
+    };
   },
   // dump=1: what the triangles are
   names: function (root) {
     const by = {};
     root.traverse(function (o) { if (!o.isMesh || !o.visible || !o.geometry.attributes.position) return; const k = o.isInstancedMesh ? o.count : 1; if (!k) return;
-      const m = o.material, n = (o.name || "-") + (m && m.color && !m.vertexColors ? "#" + m.color.getHexString() : ""), q = by[n] || (by[n] = [0, 0]); q[0]++; q[1] += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 * k; });
+      const m = o.material, n = (o.name || "-") + (m && m.color && !m.vertexColors ? "#" + m.color.getHexString() : ""), q = by[n] || (by[n] = [0, 0]); q[0]++; q[1] += (o.geometry._cbzHalf ? o.geometry._cbzHalf : o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 * k; });
     return Object.keys(by).sort(function (a, b) { return by[b][1] - by[a][1]; }).slice(0, 24).map(function (k) { return k + " " + by[k].join("/"); }).join(", ");
   },
   probe: function (W, P) {
     const self = this; if (P.dump) this.rows.forEach(function (r, i) { r.names = self.names(W.scene.getObjectByName("home-" + i)); });
     const R = this.rows, bad = R.filter(function (r) { return r.worn !== r.style; });
+    if (this.by) R[0].names = (R[0].names || "") + "\n" + Array.from(this.by).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 60).map(function (e) { return "      " + Math.round(e[1]) + "  " + e[0]; }).join("\n");
     return { ok: !bad.length, summary: R.map(function (r) { return r.style + " " + r.storeys + "st " + r.tier + " " + r.w + "x" + r.d + ": shell " + r.shellDraws + "/" + r.shellTris + ", lot " + r.draws + "/" + r.tris + (r.names ? "\n      " + r.names + "\n" : ""); }).join("; "), data: { rows: R } };
   },
 });

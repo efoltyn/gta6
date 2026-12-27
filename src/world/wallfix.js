@@ -31,11 +31,21 @@
   const BLACK = 0x1f2124, BLACK_L = 0x303338, BRONZE = 0x3a332c, STEEL = 0x8d9296, STEEL_D = 0x5d6266, RUBBER = 0x17181a, PAINT = 0xffffff, PAINT_D = 0xd2d2d2,
     GALV = 0x8f9498, FLASH = 0x4a4843, LEAD = 0x6a6c6d, IRON = 0x232426, STEEL_K = 0x4d5054, STEEL_DD = 0x3b3d40;
 
-  const DKp = function () { return CBZ.detailKit.proto(); };
+  const PHONE = CBZ.deviceClass === "phone";
+  // (a phone's: no broken edges, no screws, six sides to what is round)
+  const DKp = function () {
+    const p = CBZ.detailKit.proto(); if (!PHONE) return p;
+    const lathe = p.lathe, cyl = p.cyl, rod = p.rod;
+    p.cbox = function (w, h, d, b, c, x, y, z, rx, ry, rz) { return p.box(w, h, d, c, x, y, z, rx, ry, rz); };
+    p.lathe = function (L, seg) { const a = Array.prototype.slice.call(arguments); a[1] = Math.min(seg, 6); return lathe.apply(p, a); };
+    p.cyl = function (r0, r1, h, seg) { const a = Array.prototype.slice.call(arguments); a[3] = Math.min(seg, 6); return cyl.apply(p, a); };
+    p.rod = function (x0, y0, z0, x1, y1, z1, r) { const a = Array.prototype.slice.call(arguments); if (r < 0.004) return p; a[7] = Math.min(a[7], r < 0.03 ? 3 : 6); return rod.apply(p, a); };
+    return p;
+  };
   // a bent tube through points
   function bend(p, pts, r, seg, steps, color) {
     const c = new THREE.CatmullRomCurve3(pts.map(function (q) { return new THREE.Vector3(q[0], q[1], q[2]); }), false, "catmullrom", 0.35);
-    return p.add(new THREE.TubeGeometry(c, steps, r, seg, false), color);
+    return p.add(new THREE.TubeGeometry(c, PHONE ? Math.ceil(steps / 2) : steps, r, PHONE ? Math.min(seg, 4) : seg, false), color);
   }
   // a profile in (z, y) drawn out along x, its edges broken by `b`
   function along(p, prof, len, b, color, x) {
@@ -51,7 +61,7 @@
     return q;
   }
   // two screw heads on a plate that faces z
-  function screws(p, dx, dy, z, color) { for (const s of [-1, 1]) p.cyl(0.006, 0.006, 0.005, 6, color, dx * s, dy * s, z, Math.PI / 2, 0, 0); }
+  function screws(p, dx, dy, z, color) { if (!PHONE) for (const s of [-1, 1]) p.cyl(0.006, 0.006, 0.005, 6, color, dx * s, dy * s, z, Math.PI / 2, 0, 0); }
 
   function lever(s) {
     const p = DKp(), S = 0xa9adb0;
@@ -67,6 +77,11 @@
        360 mm high, 195 mm off the wall. */
     lantern: function () {
       const p = DKp(), Z = 0.115, Q = Math.PI / 4;
+      if (PHONE) {
+        p.box(0.112, 0.2, 0.016, BLACK, 0, 0, 0.008); p.rod(0, -0.02, 0.016, 0, -0.105, Z, 0.009, 3, BLACK);
+        p.cyl(0.092, 0.062, 0.19, 4, WARM, 0, 0.011, Z, 0, Q, 0); p.cyl(0.05, 0.03, 0.03, 4, BLACK, 0, -0.1, Z, 0, Q, 0); p.cyl(0.024, 0.114, 0.075, 4, BLACK, 0, 0.143, Z, 0, Q, 0); p.cyl(0.001, 0.02, 0.05, 4, BLACK, 0, 0.205, Z, 0, Q, 0);
+        return p.done();
+      }
       p.cbox(0.112, 0.2, 0.016, 0.006, BLACK, 0, 0, 0.008);
       p.lathe([[0.04, 0], [0.036, 0.012], [0.014, 0.02]], 10, BLACK, 0, 0.012, 0.014, Math.PI / 2, 0, 0);
       screws(p, 0, 0.082, 0.018, BLACK_L);

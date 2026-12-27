@@ -5709,6 +5709,31 @@
       set: function (v) { arr = v; a._cbzLazyDone = true; } });
     return a;
   }
+  /* A PHONE'S TRIM: the same boxes without the faces nobody sees: the edges of a board under 55 mm (a stick keeps its sides), the top of a ledge over one's head, the back against the wall
+     (hw, hd: the walls' outer planes, up to the roof at top), the underside of what stands on the ground. About half. */
+  function leanBoxGeometry(boxes, n, hw, hd, top) {
+    const P = [], N = [], U = [], I = [], near = 0.06;
+    const face = function (ax, sg, x0, x1, y0, y1, z0, z1) {
+      const o = P.length / 3, q = ax === 0 ? [[sg > 0 ? x1 : x0, y0, sg > 0 ? z1 : z0], [sg > 0 ? x1 : x0, y0, sg > 0 ? z0 : z1], [sg > 0 ? x1 : x0, y1, sg > 0 ? z0 : z1], [sg > 0 ? x1 : x0, y1, sg > 0 ? z1 : z0]]
+        : ax === 1 ? [[x0, sg > 0 ? y1 : y0, sg > 0 ? z1 : z0], [x1, sg > 0 ? y1 : y0, sg > 0 ? z1 : z0], [x1, sg > 0 ? y1 : y0, sg > 0 ? z0 : z1], [x0, sg > 0 ? y1 : y0, sg > 0 ? z0 : z1]]
+          : [[sg > 0 ? x0 : x1, y0, sg > 0 ? z1 : z0], [sg > 0 ? x1 : x0, y0, sg > 0 ? z1 : z0], [sg > 0 ? x1 : x0, y1, sg > 0 ? z1 : z0], [sg > 0 ? x0 : x1, y1, sg > 0 ? z1 : z0]];
+      for (let i = 0; i < 4; i++) { P.push(q[i][0], q[i][1], q[i][2]); N.push(ax === 0 ? 127 * sg : 0, ax === 1 ? 127 * sg : 0, ax === 2 ? 127 * sg : 0); U.push(i === 1 || i === 2 ? 1 : 0, i > 1 ? 1 : 0); }
+      I.push(o, o + 1, o + 2, o, o + 2, o + 3);
+    };
+    for (let b = 0; b < n; b++) {
+      const k = b * 6, w = boxes[k + 3], h = boxes[k + 4], d = boxes[k + 5];
+      const x0 = boxes[k] - w / 2, x1 = x0 + w, y0 = boxes[k + 1] - h / 2, y1 = y0 + h, z0 = boxes[k + 2] - d / 2, z1 = z0 + d, on = y1 < top + 0.05;
+      const e = w + h + d - Math.min(w, h, d) - Math.max(w, h, d) > 0.08 ? 0.055 : 0;
+      if (h >= e && d >= e) { if (!(on && x1 < 0 && x1 > -hw - near)) face(0, 1, x0, x1, y0, y1, z0, z1); if (!(on && x0 > 0 && x0 < hw + near)) face(0, -1, x0, x1, y0, y1, z0, z1); }
+      if (w >= e && d >= e) { if (!(on && y0 > 1.8 && Math.min(w, d) < 0.16)) face(1, 1, x0, x1, y0, y1, z0, z1); if (y0 > 0.05) face(1, -1, x0, x1, y0, y1, z0, z1); }
+      if (w >= e && h >= e) { if (!(on && z1 < 0 && z1 > -hd - near)) face(2, 1, x0, x1, y0, y1, z0, z1); if (!(on && z0 > 0 && z0 < hd + near)) face(2, -1, x0, x1, y0, y1, z0, z1); }
+    }
+    if (!I.length) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(N), 3, true)); g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(U), 2));
+    g.setIndex(new THREE.BufferAttribute(P.length / 3 > 65535 ? new Uint32Array(I) : new Uint16Array(I), 1)); g.computeBoundingSphere();
+    return g;
+  }
   function mergedBoxGeometry(boxes, n) {
     const mob = !!CBZ.isMobileDevice;
     const BX = (mob ? Float32Array : Float64Array).from(boxes.length === n * 6 ? boxes : boxes.slice(0, n * 6));
@@ -6358,7 +6383,10 @@
       decoGeos.forEach(function (boxes, key) {
         const matD = skinMat(Math.floor(key / 16), key % 16);
         const n = boxes.length / 6;
-        if (BGU && BGU.mergeBufferGeometries && n > 1) {
+        if (CBZ.facadeLite && CBZ.facadeLite()) {
+          const g = leanBoxGeometry(boxes, n, w / 2, d / 2, storeys * FH); if (!g) return;
+          const m = new THREE.Mesh(g, matD); m._cbzExterior = true; m.castShadow = false; m.receiveShadow = true; bgroup.add(m);
+        } else if (BGU && BGU.mergeBufferGeometries && n > 1) {
           const m = new THREE.Mesh(mergedBoxGeometry(boxes, n), matD);
           m._cbzExterior = true;
           m.castShadow = false; m.receiveShadow = true;
