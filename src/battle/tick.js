@@ -260,6 +260,7 @@ function animFrame(dt, realDt) {
         m.group.rotation.y = m.yaw;
       } else if (CBZ.actorAimAt) {
         CBZ.actorAimAt(m, m.tgt, dt);
+        if (CBZ.soldier && m.char && m.char.soldier) CBZ.soldier.late(m.char, dt);
         m.yaw = m.group.rotation.y;
       }
     }

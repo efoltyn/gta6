@@ -7916,6 +7916,8 @@
   const _lrP = new THREE.Vector3(), FLEX = [-0.35, 0.7];      // (FLEX: how far an ankle goes in a shoe that does not say)
   function legRootsFollow(ch) {
     if (!ch || !ch.body || !ch.parts || !ch.parts.ll || !ch.parts.rl || !ch.profile) return;
+    const back = ch._sp && CBZ.spine.locks(ch);
+    if (back) CBZ.spine.lock(ch);
     ch.body.updateMatrix();
     const hy = hipYOf(ch);
     for (let i = 0; i < 2; i++) {
@@ -7923,7 +7925,8 @@
       // (the pelvis's own turn against the chest, animChar: the hip joint on
       // the side of the leading leg goes forward with it)
       const pa = ch._pelvYaw || 0;
-      _lrP.set(pa ? sx * Math.cos(pa) : sx, hy + sx * (ch._pelvR || 0), pa ? -sx * Math.sin(pa) : 0).applyMatrix4(ch.body.matrix);
+      _lrP.set(pa ? sx * Math.cos(pa) : sx, sx * (ch._pelvR || 0), pa ? -sx * Math.sin(pa) : 0);
+      if (back) CBZ.spine.hip(ch, _lrP); else { _lrP.y += hy; _lrP.applyMatrix4(ch.body.matrix); }
       leg.position.copy(_lrP);
     }
     ch._legRootsMoved = true;
@@ -7945,6 +7948,7 @@
   }
   function lockCharacterHips(ch) {
     if (!ch || !ch.body) return;
+    if (ch._sp && CBZ.spine.locks(ch)) return CBZ.spine.lock(ch);        // hips and chest apart (entities/spine.js)
     const hy = hipYOf(ch);
     _hipPivot.set(0, hy, 0).applyEuler(ch.body.rotation);
     const nx = -_hipPivot.x;
@@ -8035,10 +8039,11 @@
   function refundSeatSolve(ch, J, dt, rate) {
     rate = rate || 10;
     if (ch._seatSunk) {
-      const m = ch.model;
-      if (m) { m.position.y = damp(m.position.y, 0, rate, dt); m.position.z = damp(m.position.z, 0, rate, dt); }
-      if (!m || (Math.abs(m.position.y) < 0.005 && Math.abs(m.position.z) < 0.005)) {
-        if (m) { m.position.y = 0; m.position.z = 0; }
+      // (a fighter's own drop is on there as well: meleeposes.js setModel. That share is not the seat's to give back)
+      const m = ch.model, oy = ch._mMy || 0, oz = ch._mMz || 0;
+      if (m) { m.position.y = oy + damp(m.position.y - oy, 0, rate, dt); m.position.z = oz + damp(m.position.z - oz, 0, rate, dt); }
+      if (!m || (Math.abs(m.position.y - oy) < 0.005 && Math.abs(m.position.z - oz) < 0.005)) {
+        if (m) { m.position.y = oy; m.position.z = oz; }
         ch._seatSunk = 0;
       }
     }
@@ -8910,7 +8915,7 @@
   const inHand = (o) => o.visible && !o.userData.isSocket;
   function holdLeg(ch, speed, dt) {
     const lh = ch.legHurt, side = lh ? lh.side : ch._hgS || 1, P = ch.parts, J = ch.low;
-    const on = lh && lh.sev > 0.3 && !ch.legGone && speed < 3 && ch._ab === "locomotion" && !ch.pose && !ch.verbHold && !ch.handCarry && !(ch._lnK > 0.02) && !(ch.crouchK > 0.1) && !(side < 0 && ch.sockets && ch.sockets.rightHand && ch.sockets.rightHand.children.some(inHand));
+    const on = lh && lh.sev > 0.3 && !ch.legGone && speed < 3 && ch._ab === "locomotion" && !ch.pose && !ch.verbHold && !ch.handCarry && !(ch._mK > 0.05) && !(ch._lnK > 0.02) && !(ch.crouchK > 0.1) && !(side < 0 && ch.sockets && ch.sockets.rightHand && ch.sockets.rightHand.children.some(inHand));
     ch._hgS = side;
     const k = ch._hgK = damp(ch._hgK || 0, on ? Math.min(1, 0.55 + lh.sev * 0.5) : 0, 6, dt);
     if (k < 0.01) { ch._hgK = 0; return; }
@@ -8971,6 +8976,7 @@
     }
     ch._animAt = CBZ.now;              // this rig's legs were stepped this frame (systems/verbs.js asks)
     ch._pelvT = 0; ch._pelvR = 0;
+    if (ch._sp) CBZ.spine.tick(ch, dt);
     const easing = armsChange(ch, speed, dt);
     animCharBody(ch, speed, dt);
     if (easing) armsEase(ch, dt);
@@ -9608,6 +9614,7 @@
       ch._ab = "kneeling"; ch._aa = "(body branch)";
       const kb = Math.min(1, ch.kneelB), sr = 14;
       const KL = CBZ.moves.kneelLegs(ch, ch._kneelSol || (ch._kneelSol = {}));
+      const jolt = CBZ.meleePoses ? CBZ.meleePoses.still(ch, dt) : null;
       if (ch.model) { ch.model.position.y = ch.postureSink != null ? ch.postureSink : KL.sink * kb; ch._seatSunk = 1; }
       ch.body.position.y = damp(ch.body.position.y, 0, sr, dt);
       ch.body.rotation.x = 0.16 * kb;
@@ -9630,14 +9637,25 @@
           const h0 = (KL.hipStand + KL.sink) / gg.s, fl = (gg.foot.userData.flex || [-0.35, 0.7])[0], aF = Math.acos(Math.max(-0.6, Math.min(1, (h0 - gg.ha - S * Math.cos(0.06)) / T)));
           let q = 1.9, y = gg.ha;
           for (let i = 0; i < 5; i++) { const p = Math.min(1.9, q + fl); y = gg.tf * Math.sin(p) + gg.ha * Math.cos(p); q = Math.acos(Math.max(-0.8, Math.min(1, (h0 - T * Math.cos(KL.ak) - y) / S))); }
-          KL.toe = y; KL.xb = T * Math.sin(KL.ak) - S * Math.sin(q); KL.xf = T * Math.sin(aF) - S * Math.sin(0.06); KL.of = gg;
+          KL.toe = y; KL.ky = h0 - T * Math.cos(KL.ak); KL.xb = T * Math.sin(KL.ak) - S * Math.sin(q); KL.xf = T * Math.sin(aF) - S * Math.sin(0.06); KL.of = gg;
         }
         // the back foot goes first, then the front one, each through the air; a foot not yet asked stands where it stood
         const ez = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }, eb = ez(kb / 0.58), ef = ez((kb - 0.36) / 0.64);
         const leg = (x, y) => { const dy = hipH - y, D = Math.min(0.9995 * (T + S), Math.sqrt(x * x + dy * dy)); KL.k = Math.acos(Math.max(-0.9, Math.min(1, (D * D - T * T - S * S) / (2 * T * S)))); KL.a = Math.atan2(x, dy) + Math.atan2(S * Math.sin(KL.k), T + S * Math.cos(KL.k)); };
-        leg(KL.xb * eb, gg.ha + (KL.toe - gg.ha) * eb + 0.20 * Math.sin(Math.PI * eb)); al = KL.a; kl = KL.k;
+        const yb = gg.ha + (KL.toe - gg.ha) * eb + 0.20 * Math.sin(Math.PI * eb);
+        leg(KL.xb * eb, yb); al = KL.a; kl = KL.k;
+        // lower than that (behind something): the knee stays on the ground and the hips go back over the heel
+        let back = 0;
+        if (!ch.kneelBoth && hipH - T * Math.cos(al) < KL.ky) {
+          const q = Math.acos(Math.max(-1, Math.min(1, (KL.ky - yb) / S)));
+          al = Math.acos(Math.max(-0.2, Math.min(1, (hipH - KL.ky) / T))); kl = al + q;
+          back = Math.max(0, T * Math.sin(al) - S * Math.sin(q) - KL.xb * eb);
+        }
+        if (ch.model && (back > 0 || KL.back > 0)) ch.model.position.z = -back * gg.s;
+        KL.back = back;
         if (ch.kneelBoth) leg(KL.xb * ef, gg.ha + (KL.toe - gg.ha) * ef + 0.18 * Math.sin(Math.PI * ef));        // (the other knee comes down beside it)
-        else leg(KL.xf * ef, gg.ha + 0.18 * Math.sin(Math.PI * ef));
+        // (the front foot comes in half of that way: a boot's shaft does not give enough to stay flat out there)
+        else leg(KL.xf * ef + 0.5 * back, gg.ha + 0.18 * Math.sin(Math.PI * ef) + 0.05 * Math.sin(Math.PI * Math.min(1, back / 0.36)));
         ar = KL.a; kr = KL.k;
       }
       if (ch.parts.ll) { ch.parts.ll.rotation.x = -al; ch.parts.ll.rotation.z = 0.04 * kb; ch.parts.ll.rotation.y = 0; ch.parts.ll.scale.y = 1; }
@@ -9653,6 +9671,7 @@
       }
       if (ch.neck) { ch.neck.rotation.x = damp(ch.neck.rotation.x, 0.14 * kb, sr, dt); ch.neck.rotation.z = damp(ch.neck.rotation.z, 0, sr, dt); }
       ch.bob = ch.body.position.y; ch.lean = ch.body.rotation.x; ch.sway = ch.body.rotation.z;
+      if (CBZ.soldier) CBZ.soldier.kneel(ch, dt, J, kb, jolt);       // a man with a gun on that knee, a man hit on it (entities/soldier.js)
       ch._stanceNk = 1;
       lockCharacterHips(ch);
       return;   // the kneel owns the whole rig
@@ -10610,6 +10629,7 @@
          did it for anybody else, so a soldier told to go prone hung his plank
          at hip height. The model node carries the same sink for every other
          rig (refunded by the seat-sink blend-out when he gets up). */
+      if (CBZ.meleePoses) CBZ.meleePoses.still(ch, dt);
       if (ch !== CBZ.playerChar && ch.model && !ch.sitting) {
         const sink = (CBZ.charProneSink && CBZ.charProneSink(ch)) || 0.5;
         ch.model.position.y = -sink * (ch._proneB || 0);

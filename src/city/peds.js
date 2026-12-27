@@ -5012,11 +5012,12 @@
     const lethal = (tgt.hp || 0) - dmg <= 0;
     tgt.hp = V ? Math.max(1, tgt.hp - dmg) : tgt.hp - dmg;
     // the body CARRIES a ROUND (wounds.js): entry wound + blood soak. A punch
-    // leaves no decal (wounds.js stamps nothing for blunt).
+    // leaves no decal (wounds.js stamps nothing for blunt); a blade's cut is
+    // made where it went in, by the blow itself (systems/verbs_strike.js).
     if (!melee || blade) {
       if (blade && res && res.point) { _hurtWP.x = res.point.x; _hurtWP.y = res.point.y; _hurtWP.z = res.point.z; }
       else { _hurtWP.x = tgt.pos.x; _hurtWP.y = (tgt.pos.y || 0) + 1.05 + rng() * 0.55; _hurtWP.z = tgt.pos.z; }
-      if (CBZ.bodyWound) { _hurtWO.fromX = fx; _hurtWO.fromZ = fz; _hurtWO.melee = blade ? "blade" : undefined; CBZ.bodyWound(tgt, _hurtWP, _hurtWO); }
+      if (CBZ.bodyWound && !(blade && res)) { _hurtWO.fromX = fx; _hurtWO.fromZ = fz; _hurtWO.melee = blade ? "blade" : undefined; CBZ.bodyWound(tgt, _hurtWP, _hurtWO); }
     }
     let out = null;
     if (V) {
@@ -5334,7 +5335,7 @@
       }
       // a clear line through walls, and one of his own standing in it: not now
       const mate = mateInLane(att, tgt, dh);
-      if (mate) { att._laneT = 0.55; att._laneS = -mate; att.attackCD = 0.16 + rng() * 0.12; return; }
+      if (mate) { att._laneT = 0.55; att._laneS = -mate; att._muzzleDown = CBZ.now + 420; att.attackCD = 0.16 + rng() * 0.12; return; }
       // clear line — take the real shot (cadence + damage from the gun's profile).
       const prof = NPC_GUN[att.weapon] || NPC_GUN_DEF;
       const baseDmg = prof.dmg + rng() * prof.dspr;
@@ -5386,7 +5387,7 @@
       // LOS); a blocked shot never fires, so there's no phantom crossfire behind cover.
       if (!held) crossfire(att, tgt, !hit);
       if (att.ammo <= 0) { att.armed = false; att.weapon = null; if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(att); }
-    } else if (dh < 3.0) {
+    } else if (dh < (att._vfS && att._vfS.inRing ? 5.2 : 3.0)) {      // (in a crowd round one man he may be standing off: systems/melee.js R_HANG)
       // If the player holds a hostage at gunpoint, unarmed brawlers hold back
       if (tgt.isPlayer && (g.cityHostage || (CBZ.cityHasGun && CBZ.cityHasGun())) && CBZ.cityHostageDeters && CBZ.cityHostageDeters(att, tgt)) {
         att.attackCD = 0.5;
@@ -8847,12 +8848,12 @@
       // a fistfighter engages at the melee beat's own reach (the FSM needs to be
       // ticking while it circles at the edge of it); npcAttack still gates the
       // blow itself on 2.4 exactly as before.
-      const want = gunner ? prf.hi + 0.4 : (ped.armed && !(CBZ.weaponById && (CBZ.weaponById(ped.weapon) || {}).melee) ? 9 : (ped._iqM ? 2.85 : 2.1));
+      const want = gunner ? prf.hi + 0.4 : (ped.armed && !(CBZ.weaponById && (CBZ.weaponById(ped.weapon) || {}).melee) ? 9 : (ped._iqM ? (ped._vfS && ped._vfS.inRing ? 4.7 : 2.85) : 2.1));
       const mayFire = !gunner || slot === "fire" || slot === "peek";
       if (d <= want + 0.4 && mayFire) {
         npcAttack(ped, ped.rage, dt);
         const goalD = Math.hypot(ped.target.x - ped.pos.x, ped.target.z - ped.pos.z);
-        if (goalD < (gunner ? 0.9 : 0.25) || (!prf && !ped._iqM)) spd = 0;
+        if (goalD < (gunner ? (IQ && IQ.arrive ? IQ.arrive(ped) : 0.9) : 0.25) || (!prf && !ped._iqM)) spd = 0;
       }
       // STOP TO SHOOT (systems/combat_iq.js 3b/3c). A gunner PLANTED on the
       // position it picked — or mid-burst anywhere — stands still and keeps

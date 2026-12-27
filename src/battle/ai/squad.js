@@ -736,9 +736,13 @@ function soldierRig(m) {
     m._carry || (near < 18 ? "high" : (sq && sq.task === "march" && !m.tgt) ? "patrol" : "low");
   // cover: behind a wall, up over it / out round it, or blind
   const p = m.post;
+  // a rifle in his hands and somebody to use it on: he stands and kneels to it, and gets small when rounds come in
+  S.arms = !!m.armed && !m.fists && !m._cqb && !m.downed && !m.flying;
+  S.ready = !!m.tgt || (m.supK || m.sup || 0) > 0.05;
+  S.duck = m.downed ? 0 : Math.max(0, Math.min(1, m.supK != null ? m.supK : ((m.sup || 0) - 0.25) * 1.2));
   if (m.inCover && p && !m.downed) {
     const C = S.cover || (S.cover = { low: true, side: 1, peek: 0, blind: false });
-    C.low = !!p.low;
+    C.low = !!p.low; C.h = p.h;
     C.side = p.px != null ? (((p.px - p.x) * Math.cos(m.yaw) - (p.pz - p.z) * Math.sin(m.yaw)) >= 0 ? -1 : 1) : 1;
     C.peek = m.up ? 1 : 0;
     C.blind = !!m.blind;

@@ -755,9 +755,30 @@
     return g;
   }
 
+  /* ONE KNEE DOWN. The left knee on the floor with the shin laid back along
+     it; the right foot planted ahead with the thigh near level. Solved from
+     THIS rig's own segments so the knee lands on the floor and the forward
+     sole on the floor, not a pose typed for one body. (Here, not with the
+     sitting and lying in moves_posture.js: a soldier kneels on pages that have
+     no furniture.) */
+  function kneelLegs(ch, out) {
+    out = out || {};
+    const hs = (ch && ch.group && ch.group.userData && ch.group.userData.humanScale) || 1, pf = ch && ch.profile;
+    const THIGH = (pf ? pf.legUp : 0.46) * hs;
+    const SHIN = (pf ? pf.legLo + 0.03 : 0.50) * hs;
+    const ak = 0.10;                                   // kneeling thigh, a hair forward of vertical
+    const kk = ak + 1.48;                              // shin laid back along the floor
+    const hip = THIGH * Math.cos(ak) + 0.045 * hs;     // knee cap + thigh
+    const af = 1.40;                                   // the planted leg's thigh, near level
+    const s = Math.acos(Math.max(-1, Math.min(1, (hip - 0.03 * hs - THIGH * Math.cos(af)) / SHIN)));
+    out.hip = hip; out.hipStand = (ch && ch.hipY > 0 ? ch.hipY : 0.95) * hs; out.sink = hip - out.hipStand;
+    out.ak = ak; out.kk = kk; out.af = af; out.kf = af + s;
+    return out;
+  }
+
   CBZ.moves = Object.assign(CBZ.moves || {}, {
     GAIT, gaitOf, turnRate, motor, reset, step, push, face, faceAt, look, lookRelax, lodFor,
-    phaseDelta, formation, wrap, turnToward, ground, feet,
+    phaseDelta, formation, wrap, turnToward, ground, feet, kneelLegs,
     // collide() band for an AI body: the player's own feet clearance, so a
     // stair's soffit under a climber and a riser box are stood on, not walls
     FEET_CLEAR: 0.42, BODY_H: 1.7,

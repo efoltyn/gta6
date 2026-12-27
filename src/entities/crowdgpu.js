@@ -152,7 +152,7 @@
     { id: "coverHead", gait: false, pose: "coverHead", period: 4.0, n: 8 },
     // A SOLDIER IN A FIGHT IS NOT STANDING (NPC War's infantry core: every row
     // has a posture). Kneeling on the mark, and flat on it behind the rifle.
-    { id: "rifleKneel", gait: false, period: 4.0, n: 6, soldier: { carry: "high", stance: "crouch" } },
+    { id: "rifleKneel", gait: false, period: 4.0, n: 6, soldier: { carry: "high", stance: "crouch", arms: true } },
     { id: "rifleProne", gait: false, period: 4.0, n: 6, soldier: { carry: "low", stance: "prone" } },
     // THE VELVET CLUB (city/club.js): two 128 BPM dance loops (2 beats = 0.9375 s
     // so left/right sway wraps cleanly across the loop boundary).
