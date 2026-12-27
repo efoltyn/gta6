@@ -11,6 +11,7 @@
      cookbench    2.4 x 0.8: gas ring, hot plate, a still, glass, solvent, scales; its gas bottle past -x, pails behind
      wireshelf    0.98 x 0.36 x 1.8, o.load: jugs product cash ammo tools count boxes; o.v 0 to 2
      trapcounter  o.len x o.deep, 1.1 high: the dealer's side of a hatch. Its -x bay is open to the floor (a shop's safe is built into it)
+     palletload   a 1.2 x 1.0 pallet and what is stacked on it, o.load: tvs bales sacks boxes; o.v 0 to 1
      gasbottles   o.n cylinders chained to the wall behind (-z)
 ============================================================ */
 (function () {
@@ -255,5 +256,19 @@
     carton(k, L / 4 - 0.22, 0.11, 0.02, 0.46, 0.3, 0.36, 0.05); item(k, "melee", { name: "Bat" }, L / 4 + 0.24, 0.11, 0.05, HP);
   }, null);
 
-  Object.assign(O, { thing: thing, trapcounter: trapcounter, foldseat: foldseat, counttable: counttable, sealtable: sealtable, bagtable: bagtable, gunbench: gunbench, cookbench: cookbench, wireshelf: wireshelf, gasbottles: gasbottles });
+  // a paper sack lying down: full in the middle, its sewn ends flat
+  let SACK = null;
+  function sack(k, x, y, z, ry, hex, band) {
+    if (!SACK) { const g = new THREE.BoxGeometry(0.8, 0.13, 0.44, few() ? 5 : 9, 2, few() ? 4 : 7), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const u = p.getX(i) / 0.4, w = p.getZ(i) / 0.22, f = Math.pow(Math.max(0, 1 - Math.pow(Math.abs(u), 5)), 0.6) * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(w), 4)), 0.45); p.setY(i, p.getY(i) * (0.38 + 0.62 * f) + 0.002 * Math.sin(u * 9 + w * 5) * f); p.setZ(i, p.getZ(i) * (1 - 0.05 * Math.pow(Math.abs(u), 6))); } g.computeVertexNormals(); SACK = g; }
+    k.push(SACK.clone(), hex, "solid", x, y + 0.062, z, 0, ry, 0); const c = Math.cos(ry), s = Math.sin(ry); k.box(x, y + 0.1295, z, 0.34, 0.0024, 0.16, band, "solid", 0, ry); k.box(x, y + 0.1312, z, 0.22, 0.0024, 0.035, 0xf0ead8, "solid", 0, ry); for (const e of [-1, 1]) k.box(x + e * 0.392 * c, y + 0.062, z - e * 0.392 * s, 0.005, 0.018, 0.4, 0xe9e2cf, "solid", 0, ry);
+  }
+  const palletload = kitOf(function (o) { return ["pallet", o.load || "boxes", (o.v || 0) & 1].join("|"); }, function (k, o) {
+    const load = o.load || "boxes", v = (o.v || 0) & 1, R = dice(v + 11), g = CBZ.propModel && CBZ.propModel("pallet", { n: v }), T = 0.134; if (g) k.absorb(new THREE.Mesh(g, CBZ.propMaterial()), 0, 0, 0);
+    if (load === "tvs") for (let i = 0; i < 4; i++) { const z = -0.33 + i * 0.2, x = (R(i) - 0.5) * 0.03, C = 0xe6e1d5, F = z + 0.0775; k.box(x, T + 0.36, z, 1.14, 0.72, 0.153, C); k.box(x, T + 0.42, F, 0.86, 0.48, 0.0016, 0x14181e, "gloss"); k.box(x - 0.15, T + 0.4, F + 0.001, 0.5, 0.4, 0.0016, 0x1f4f8c, "gloss"); k.box(x + 0.2, T + 0.46, F + 0.001, 0.38, 0.28, 0.0016, 0xd8803a, "gloss"); k.box(x - 0.4, T + 0.09, F, 0.2, 0.05, 0.0016, 0xc23a36); for (let j = 0; j < 3; j++) k.box(x + 0.2, T + 0.12 - j * 0.03, F, 0.36 - j * 0.07, 0.01, 0.0016, 0x3a3f46); k.box(x, T + 0.7205, z, 1.1, 0.0014, 0.05, 0xd9bd8a, "gloss"); for (const e of [-1, 1]) k.pill(x + e * 0.5706, T + 0.5, z, 0.09, 0.03, 0.0016, DK, "solid", 0, 3, 9, HP); }
+    else if (load === "bales") { for (let l = 0; l < 6; l++) for (let i = 0; i < 7; i++) for (let j = 0; j < 4; j++) { const edge = l === 5 || i === 0 || i === 6 || j === 0 || j === 3; if (!edge || (l === 5 && R(i * 4 + j) < 0.4)) continue; const x = -0.39 + i * 0.13, y = T + l * 0.0475, z = -0.3 + j * 0.2; if (l === 5 || few()) kilo(k, x, y, z, (R(i + j * 7 + l) - 0.5) * 0.04); else { k.box(x, y + 0.0225, z, 0.122, 0.045, 0.192, (i + j + l) % 3 ? 0xb99a62 : 0xcdb483, "gloss", 0, (R(i + j * 7 + l) - 0.5) * 0.04); } } k.box(0, T + 0.12, 0, 0.93, 0.238, 0.81, 0xdfe8ea, "glass"); for (const e of [-1, 1]) { k.box(e * 0.28, T + 0.145, 0, 0.016, 0.292, 0.824, DK, "gloss"); } }
+    else if (load === "sacks") { for (let l = 0; l < 5; l++) for (let i = 0; i < 2; i++) { const cross = l & 1, a = (i - 0.5) * (cross ? 0.52 : 0.46); if (l === 4 && i && v) continue; if (cross) { for (const e of [-1, 1]) if (i === (e > 0 ? 1 : 0)) sack(k, a * 0.9, T + l * 0.118, (R(l + i) - 0.5) * 0.03, HP + (R(l * 3 + i) - 0.5) * 0.06, 0xc9b48a, 0x2f6f4a); } else sack(k, (R(l + i) - 0.5) * 0.04, T + l * 0.118, a, (R(l * 3 + i) - 0.5) * 0.06, 0xbfa97c, 0x2f6f4a); } }
+    else { for (let l = 0; l < 2; l++) for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { if (l && i && j && v) continue; carton(k, (i - 0.5) * 0.58 + (R(i + j * 2 + l * 4) - 0.5) * 0.02, T + l * 0.402, (j - 0.5) * 0.47 + (R(i + j + l * 5) - 0.5) * 0.015, 0.56, 0.4, 0.45, (R(i * 3 + j + l) - 0.5) * 0.03, [CARD, 0xa8834f, 0xb8925f][(i + j + l) % 3]); } if (v) carton(k, -0.2, T + 0.804, -0.1, 0.4, 0.26, 0.32, 0.3, 0xa8834f); }
+  }, function (o) { return [[0, 0, 0, 1.2, { tvs: 0.86, bales: 0.42, sacks: 0.72 }[o.load] || 0.94, 1.0]]; });
+
+  Object.assign(O, { thing: thing, palletload: palletload, trapcounter: trapcounter, foldseat: foldseat, counttable: counttable, sealtable: sealtable, bagtable: bagtable, gunbench: gunbench, cookbench: cookbench, wireshelf: wireshelf, gasbottles: gasbottles });
 })();
