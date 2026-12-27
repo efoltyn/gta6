@@ -1,9 +1,9 @@
 /* ============================================================
    city/caratelier.js — WHAT A COACHBUILDER HAS ON TOP OF THE BENCH.
 
-   city/carbench.js makes bars, turned parts and strips that lie on a section. The
-   cars that cost more than a street (city/carcouronne.js, carartiglio.js,
-   carhalcyon.js) want edges that curve: a panel with a hole of any shape in a skin of
+   city/carbench.js makes bars, turned parts and strips that lie on a section. A car
+   with a file of its own (city/carcouronne.js, carkanzler.js, carlido.js ...) wants
+   edges that curve: a panel with a hole of any shape in a skin of
    any shape, a rod bent along a line, a blade, a pillow. All of it goes into a Bench.
 
      panel   a flat drawing (ring, holes) laid on a surface at(u, v), cut fine enough
@@ -14,6 +14,7 @@
      foil    a wing out of profiles
      quilt   hide sewn in diamonds on a surface
      twoTone a second colour on the shell, behind a line drawn on its side
+     mirror, cup, tip   a door mirror; the bowl of a lamp; the end of a pipe;  jamb: rubber in a door's gap
      fix     the corners of a mesh get the places of a small picture (carbon, turned steel)
 
    Metres; +z nose, y from the road, +x left.
@@ -186,11 +187,41 @@
     return g;
   }
 
+  /* A DOOR MIRROR: a shell, an arm it stands on, a glass set back in a dark edge. o: { s side, foot where the arm leaves the
+     body, at the middle of the glass, w h d half as wide, half as high, how deep, e how boxy (1 an egg, 0.5 a box), taper how
+     much lower its outer end is, yaw how far that end stands forward }; m: { shell arm glass edge lamp } */
+  function mirror(B, m, o) {
+    const s = o.s, k = thin ? 8 : 18, e = o.e || 0.7, c = o.at, D = thin ? [[0, 0.95], [0.30, 1], [0.78, 0.68], [1, 0.05]] : [[0, 0.95], [0.05, 0.992], [0.24, 0.985], [0.48, 0.91], [0.70, 0.76], [0.86, 0.55], [0.945, 0.36], [0.988, 0.17], [1, 0.02]];
+    const at = (j, d, q) => { const a = j / k * 6.28319, x = Math.cos(a), y = Math.sin(a), X = Math.sign(x) * Math.pow(Math.abs(x), e), Y = Math.sign(y) * Math.pow(Math.abs(y), e); return V(c[0] + s * (X * o.w * q - d * o.d * 0.10), c[1] + Y * o.h * q * (1 - (o.taper || 0) * X) + X * o.h * (o.rise || 0), c[2] + d * o.d + X * o.w * (o.yaw || 0)); }, R = D.map(([d, q]) => { const L = []; for (let j = 0; j < k; j++) L.push(at(j, d, q)); return L; });
+    grid(B, m.shell, R, true, (i) => V(c[0], c[1], c[2] + Math.min(0.72, D[i][0]) * o.d));
+    const edge = R[0], lip = edge.map((q, j) => add(at(j, 0, 0.86), [0, 0, 0.007])), mid = V(c[0], c[1], c[2] + 0.007); for (let j = 0; j < k; j++) { const n = (j + 1) % k; if (!thin) B.quad(m.edge, edge[j], edge[n], lip[n], lip[j], [0, 0, -1]); const a = thin ? edge : lip; B.tri(m.glass, mid, a[j], a[n], [0, 0, -1]); }
+    const f = o.foot, i = V(c[0] - s * o.w * 0.62, c[1] - o.h * 0.72, c[2] + o.d * 0.42); rod(B, m.arm, [f, add(mixV(f, i, 0.5), [s * 0.012, -0.010, 0]), i, add(i, [s * 0.05, 0.012, 0])], (t) => [lerp(o.arm || 0.060, (o.arm || 0.060) * 0.66, t), 0.016], { n: 9, k: 8, square: 3 });
+    if (m.lamp && !thin) { const L = []; for (let i = 1; i < 6; i++) L.push(at(k - 0.9, D[i][0], D[i][1])); rod(B, m.lamp, L, [0.0065, 0.0045], { n: 12, k: 5, up: (t) => [s * (1 - t * 0.7), 0, t], caps: false }); }
+  }
+  /* A LAMP'S CUP: a ring, a stepped bowl turned out of one piece, a ball of glass at the bottom that gives the light.
+     o its mouth, look where it shines, r, deep; m: { bright dark lit } */
+  function cup(B, m, o, look, r, deep, k) {
+    k = thin ? 8 : k || 24; const d = deep; if (thin) { B.lathe(m.bright, o, look, [[r * 1.10, -0.010], [r * 1.04, 0.003], [r * 0.66, -d * 0.5]], k); B.disc(m.lit, add(o, unit(look), -d * 0.5), look, r * 0.70, k, d * 0.42); return; }
+    B.lathe(m.bright, o, look, [[r * 1.11, -0.014], [r * 1.10, 0.001], [r * 1.05, 0.0045], [r * 0.99, 0.001], [r * 0.94, -d * 0.34]], k); B.lathe(m.dark, o, look, [[r * 0.94, -d * 0.34], [r * 0.86, -d * 0.36]], k); B.lathe(m.bright, o, look, [[r * 0.86, -d * 0.36], [r * 0.72, -d * 0.86], [r * 0.60, -d]], k);
+    B.lathe(m.lit, o, look, [[r * 0.60, -d], [r * 0.565, -d * 0.72], [r * 0.44, -d * 0.44], [r * 0.24, -d * 0.29], [0, -d * 0.24]], k);
+  }
+  /* A PIPE'S END: rolled over at the lip, a wall one can see, dark a way in. rx, ry; e as for the mirror; o its mouth, out the way it points */
+  function tip(B, m, o, out, rx, ry, len, e, k) {
+    k = thin ? 9 : k || 24; e = e || 1; const n = unit(out), sd = unit(cross(Math.abs(n[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], n)), up = cross(n, sd), t = Math.min(0.0085, rx * 0.16), ring = (q, d) => { const L = []; for (let j = 0; j < k; j++) { const a = j / k * 6.28319, x = Math.cos(a), y = Math.sin(a); L.push(add(add(add(o, sd, Math.sign(x) * Math.pow(Math.abs(x), e) * (rx - q)), up, Math.sign(y) * Math.pow(Math.abs(y), e) * (ry - q)), n, d)); } return L; };
+    const P2 = thin ? [[0, -len], [0, 0], [t, 0], [t, -len * 0.6]] : [[0, -len], [0, -0.006], [t * 0.15, -0.0015], [t * 0.5, 0], [t * 0.85, -0.0015], [t, -0.006], [t * 1.5, -len * 0.7]], half = ring(t * 0.5, 0); grid(B, m.bright, P2.map((q) => ring(q[0], q[1])), true, (i, j) => add(half[j], n, Math.min(-0.006, P2[i][1])));
+    const d = thin ? P2[3] : P2[6], L = ring(d[0] - 0.001, d[1] + 0.001), c = add(o, n, d[1] + 0.001); for (let j = 0; j < k; j++) B.tri(m.deep, c, L[j], L[(j + 1) % k], n);
+  }
+  // a thread of dark rubber in the gap of a door at z: without it the crack has the colour of the room
+  function jamb(B, S, sec, s, z, mat, t0, t1) {
+    t0 = t0 == null ? P.R : t0; t1 = t1 == null ? P.G0 : t1; const A = skinAt(S, sec, s), n = Math.max(1, Math.round((t1 - t0) * (thin ? 1 : 2))), L = []; for (let i = 0; i <= n; i++) { const t = lerp(t0, t1, i / n), o = A.out(z, t); L.push([add(A.at(z - 0.0055, t), o, 0.0024), add(A.at(z + 0.0055, t), o, 0.0024), o]); }
+    for (let i = 0; i < n; i++) B.quad(mat, L[i][0], L[i][1], L[i + 1][1], L[i + 1][0], L[i][2]);
+  }
+
   // the bulkhead under the foot of the windscreen: a skin has no inside, and past the dash one would see the road through the hood
   function bulkhead(B, S, sec, mat) {
     const z = S.zCowl + 0.030, p = sec(z).pts, top = [P.G0, P.G0b, P.G1, P.R1, P.R2, P.RC].map((i) => [p[i][0], p[i][1] - 0.006]), y0 = top[0][1] - 0.120;
     for (const s of [1, -1]) for (let i = 0; i + 1 < top.length; i++) { const a = top[i], b = top[i + 1]; if (Math.abs(a[0] - b[0]) > 1e-4) B.quad(mat, V(s * a[0], a[1], z), V(s * b[0], b[1], z), V(s * b[0], y0, z), V(s * a[0], y0, z), [0, 0, -1]); }
   }
 
-  CBZ.carAtelier = { bulkhead: bulkhead, through: through, line: line, panel: panel, grid: grid, rod: rod, rail: rail, skinAt: skinAt, tOf: tOf, end: end, mouth: mouth, lip: lip, foil: foil, quilt: quilt, twoTone: twoTone, arches: arches, outside: outside, carbon: carbon, turned: turned, fix: fix, picture: picture };
+  CBZ.carAtelier = { bulkhead: bulkhead, mirror: mirror, cup: cup, tip: tip, jamb: jamb, through: through, line: line, panel: panel, grid: grid, rod: rod, rail: rail, skinAt: skinAt, tOf: tOf, end: end, mouth: mouth, lip: lip, foil: foil, quilt: quilt, twoTone: twoTone, arches: arches, outside: outside, carbon: carbon, turned: turned, fix: fix, picture: picture };
 })();
