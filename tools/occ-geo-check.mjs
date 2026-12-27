@@ -94,6 +94,10 @@ for (let bi = 0; bi < bodies.length; bi++) {
       if (!Object.is(x[i], y[j]) || !Object.is(x[i + 1], y[j + 1]) || !Object.is(x[i + 2], y[j + 2])) { bad = 1; firstBad = firstBad || name + " " + k + " at corner " + c; }
     }
   }
+  // (what each corner is: skin, its brow, its lips)
+  { const x = A.attributes.bodyFx.array, y = B.attributes.bodyFx.array, ia = A.index.array; let skin = 0;
+    for (let c = 0; c < n && !bad; c++) for (let e = 0; e < 4; e++) { if (x[ia[c] * 4 + e] !== y[c * 4 + e]) { bad = 1; firstBad = firstBad || name + " bodyFx at corner " + c; } if (e === 3 && y[c * 4 + 3] > 2 && y[c * 4 + 3] < 66) skin++; }
+    if (skin < 600 && !(role === "swat")) { bad = 1; firstBad = firstBad || name + " has no skin (" + skin + " corners of it)"; } }
   badCorner += bad;
   const ba = A.boundingBox, bb = B.boundingBox, sa = A.boundingSphere, sb = B.boundingSphere;
   // (the sphere's radius is found from its points: the same points, so the same number)
@@ -141,8 +145,8 @@ ok(bOn < bOff * 0.5, "the bodies hold under half the bytes: " + mb(bOff) + " -> 
   for (const flag of [true, false]) {
     const ctx = on;
     if (flag) delete ctx.CBZ.CONFIG.OCC_GEO_INDEXED; else ctx.CBZ.CONFIG.OCC_GEO_INDEXED = false;
-    const HG = ctx.CBZ.human.geometry, head0 = HG.head;
-    const body = (head) => { HG.head = () => head; ctx.OCC.cache.clear(); const g = ctx.OCC.geo(0, null, true, 1, null); HG.head = head0; return cornersOf(g); };
+    const H = ctx.CBZ.human, parts0 = H.headParts;
+    const body = (head) => { H.headParts = (c) => Object.assign(parts0(c), { head }); ctx.OCC.cache.clear(); const g = ctx.OCC.geo(0, null, true, 1, null); H.headParts = parts0; return cornersOf(g); };
     const bare = body(null), two = body(tri);
     let d = 0;
     while (d < bare.length && bare[d][0].equals(two[d][0]) && bare[d][1].equals(two[d][1])) d++;

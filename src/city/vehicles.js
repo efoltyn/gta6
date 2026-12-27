@@ -1902,9 +1902,8 @@
   // (head/neck/ears/nose, hair, brows, lips, beards) and CBZ.headwear.geometry
   // (police peaked cap, SWAT ballistic helmet, caps, beanies) so every driver
   // and passenger matches the game's real walking people instead of box blocks.
-  const OCC_SKINS = [0xf0c9a8, 0xe4b58e, 0xd49c74, 0xc0865c, 0xa26b46, 0x825034, 0x673e28, 0x523120];
-  const OCC_HAIRS = [0x161413, 0x2a1d16, 0x4a3121, 0x64432c, 0x8b6e47, 0xb59663, 0x6a301d, 0x7b7f86];
-  const OCC_EYES  = [0x3b281a, 0x593d26, 0x45657d, 0x476649, 0x261a12];
+  const OCC_SKINS = [0xebc9ba, 0xdeb6a1, 0xcc9e84, 0xb8896c, 0x9a6e53, 0x79543f, 0x5f4131, 0x4b3428];
+  const OCC_HAIRS = [0x161413, 0x2a1d16, 0x4a3121, 0x64432c, 0x8b6e47, 0xb59663, 0x6a301d, 0x8a857d];
   // 24 distinct grounded civilian commuter profiles (13 male, 11 female)
   const OCC_CIV_PROFILES = [
     { f: "m", sk: 0, hr: 1, hs: "short", br: null,        out: "blazer",  c1: 0x2c323b, c2: 0xe6e8ec, tie: 0x7a242b, pn: 0x22262e, sh: "aviator" },
@@ -2020,7 +2019,7 @@
   const _occPrims = Object.create(null);
   function occPrim(key, mk) { return _occPrims[key] || (_occPrims[key] = mk()); }
   // the scratch one seated body is written into (occGeo): grown by doubling, kept
-  let _occSP = new Float32Array(3 * 8192), _occSN = new Float32Array(3 * 8192), _occSC = new Float32Array(3 * 8192);
+  let _occSP = new Float32Array(3 * 8192), _occSN = new Float32Array(3 * 8192), _occSC = new Float32Array(3 * 8192), _occSX = new Uint8Array(4 * 8192);
   let _occSI = new Uint32Array(3 * 8192), _occNV = 0, _occNI = 0;
   // what the seated bodies hold (CBZ.cityOccGeoStats): geometries cached, their vertices, triangles and bytes of arrays
   const OCC_STATS = CBZ.cityOccGeoStats = { geos: 0, vertices: 0, triangles: 0, bytes: 0 };
@@ -2028,13 +2027,16 @@
   // room for nv more vertices and ni more indices
   function occRoom(nv, ni) {
     const needV = (_occNV + nv) * 3;
-    if (needV > _occSP.length) { _occSP = occGrowF(_occSP, needV); _occSN = occGrowF(_occSN, needV); _occSC = occGrowF(_occSC, needV); }
+    if (needV > _occSP.length) { _occSP = occGrowF(_occSP, needV); _occSN = occGrowF(_occSN, needV); _occSC = occGrowF(_occSC, needV); const b = new Uint8Array(_occSP.length / 3 * 4); b.set(_occSX.subarray(0, _occNV * 4)); _occSX = b; }
     if (_occNI + ni > _occSI.length) { const b = new Uint32Array(Math.max(_occSI.length * 2, _occNI + ni)); b.set(_occSI.subarray(0, _occNI)); _occSI = b; }
   }
   // one vertex: where, its normal, and its colour under the upward-hemisphere form shade
   // (gently deepens under-chin / under-arm crevices)
-  function occVert(x, y, z, nx, ny, nz, r0, g0, b0, ao) {
-    const o = _occNV * 3, kShade = 1 - ao + ao * (0.5 + 0.5 * ny);
+  // (X, at xi: what it is, world/materials.js bodyFx, which the one material reads: bare skin, and the brow, the lips and the
+  // shade that are in a face's; none: plain cloth)
+  function occVert(x, y, z, nx, ny, nz, r0, g0, b0, ao, X, xi) {
+    const o = _occNV * 3, kShade = 1 - ao + ao * (0.5 + 0.5 * ny), q = _occNV * 4;
+    if (X) { _occSX[q] = X[xi]; _occSX[q + 1] = X[xi + 1]; _occSX[q + 2] = X[xi + 2]; _occSX[q + 3] = X[xi + 3]; } else _occSX[q] = _occSX[q + 1] = _occSX[q + 2] = _occSX[q + 3] = 0;
     _occSP[o] = x; _occSP[o + 1] = y; _occSP[o + 2] = z;
     _occSN[o] = nx; _occSN[o + 1] = ny; _occSN[o + 2] = nz;
     _occSC[o] = r0 * kShade; _occSC[o + 1] = g0 * kShade; _occSC[o + 2] = b0 * kShade;
@@ -2050,12 +2052,15 @@
     _occCol.r = Math.min(1, _occCol.r); _occCol.g = Math.min(1, _occCol.g); _occCol.b = Math.min(1, _occCol.b);
     return _occCol.getHex();
   }
-  function occLipHex(skinHex, fem) {
-    const base = occMixHex(skinHex, 0x8e3b38, fem ? 0.36 : 0.24);
-    return fem ? occMixHex(base, 0xa83644, 0.20) : base;
-  }
-  function occBrowHex(hairHex) {
-    return occShadeHex(hairHex, 0.82);
+  // a pair of glasses as one shape, its frame's and its lenses' colours in its corners (entities/eyewear.js's own cut)
+  function occSpecs(style, form) {
+    const E = CBZ.eyewear, st = E && E.STYLES && E.STYLES[style]; if (!st) return null;
+    return occPrim("specs|" + style + "|" + form, () => {
+      const g = E.geometry(st.shape, form, 1); if (!g) return new THREE.BufferGeometry();
+      const M = E.materials(style), own = g.attributes.color, C = new Float32Array(g.attributes.position.count * 3), I = g.index;
+      for (const q of g.groups) { const m = M[q.materialIndex] || M[0], c = m.color; for (let k = q.start; k < q.start + q.count; k++) { const v = I ? I.getX(k) : k, f = m.vertexColors && own; C[v * 3] = c.r * (f ? own.getX(v) : 1); C[v * 3 + 1] = c.g * (f ? own.getY(v) : 1); C[v * 3 + 2] = c.b * (f ? own.getZ(v) : 1); } }
+      const o = new THREE.BufferGeometry(); o.setAttribute("position", g.attributes.position); o.setAttribute("normal", g.attributes.normal); o.setAttribute("color", new THREE.BufferAttribute(C, 3)); o.setIndex(I); return o;
+    });
   }
   function occMat4(px, py, pz, rx, ry, rz, sx, sy, sz) {
     _occE.set(rx || 0, ry || 0, rz || 0, "YXZ");
@@ -2085,7 +2090,6 @@
     const form = fem ? "f" : "m";
     const skinHex = OCC_SKINS[prof.sk % OCC_SKINS.length];
     const hairHex = OCC_HAIRS[prof.hr % OCC_HAIRS.length];
-    const eyeHex  = OCC_EYES[(idx * 3 + prof.sk) % OCC_EYES.length];
     const topHex  = prof.c1;
     const innerHex = prof.c2 != null ? prof.c2 : occShadeHex(topHex, 0.78);
     const pantsHex = prof.pn != null ? prof.pn : 0x262a33;
@@ -2112,8 +2116,12 @@
     _occNV = 0; _occNI = 0;
     // Push any indexed or non-indexed BufferGeometry transformed by m4, with
     // subtle normal-based micro-AO so recessed creases and under-chin read 3D.
-    function pushGeo(src, m4, hex, aoStrength) {
+    // (his skin, wherever it shows, is skin; kind "hair": darker where it is shut in; "knit": a mask over his face, no skin)
+    const BARE = CBZ.skinRec ? CBZ.skinRec(0, 0, 0) : null;
+    function pushGeo(src, m4, hex, aoStrength, kind) {
       if (!src || !src.attributes || !src.attributes.position) return;
+      const fx = src.attributes.bodyFx && src.attributes.bodyFx.array, own = src.attributes.color && src.attributes.color.array, bare = hex === skinHex ? BARE : null, X = kind ? null : fx || bare;
+      const tint = (v, c, k) => { if (own) return c * own[v * 3 + k]; if (kind === "hair" && fx) { const o = fx[v * 4] / 255; return Math.pow(c, 1 + 0.45 * o) * (1 - 0.62 * o); } return c; };
       const pa = src.attributes.position, na = src.attributes.normal, ix = src.index;
       const count = ix ? ix.count : pa.count;
       const flip = m4 ? m4.determinant() < 0 : false;
@@ -2129,7 +2137,7 @@
           if (m4) _occV.applyMatrix4(m4);
           _occV2.fromBufferAttribute(na, vi);
           if (m4) _occV2.applyMatrix3(_occM3).normalize();
-          occVert(_occV.x, _occV.y, _occV.z, _occV2.x, _occV2.y, _occV2.z, r0, g0, b0, ao);
+          occVert(_occV.x, _occV.y, _occV.z, _occV2.x, _occV2.y, _occV2.z, tint(vi, r0, 0), tint(vi, g0, 1), tint(vi, b0, 2), ao, X, X === fx ? vi * 4 : 0);
         }
         for (let k = 0; k + 2 < count; k += 3) {
           const a1 = k + (flip ? 2 : 1), a2 = k + (flip ? 1 : 2);
@@ -2169,7 +2177,7 @@
             nx = fnx; ny = fny; nz = fnz;
           }
           if (indexed) _occSI[_occNI++] = _occNV;
-          occVert(_occV.x, _occV.y, _occV.z, nx, ny, nz, r0, g0, b0, ao);
+          occVert(_occV.x, _occV.y, _occV.z, nx, ny, nz, tint(vi, r0, 0), tint(vi, g0, 1), tint(vi, b0, 2), ao, X, X === fx ? vi * 4 : 0);
         }
       }
     }
@@ -2485,24 +2493,17 @@
     const headPitch = isDrv ? -0.015 : 0.025;
     const neckY = fem ? 0.684 : 0.692;
     const neckZ = -0.068;
-    const neckM = occMat4(0, neckY, neckZ, headPitch, headYaw, 0, hs * 0.76, hs, hs * 0.90);
+    const HG = CBZ.human && CBZ.human.geometry, head = CBZ.human && CBZ.human.headParts ? CBZ.human.headParts({ build: form, skin: skinHex, hair: hairHex, hairStyle: prof.hs, beard: prof.br, age: prof.hr === 7 ? 58 : 30, face: idx }) : null;
+    const neckM = occMat4(0, neckY, neckZ, headPitch, headYaw, 0, hs * (head ? head.sx : 0.74), hs, hs * (head ? head.sz : 0.87));
     const faceMat = (px, py, pz, rx, ry, rz, sx, sy, sz) =>
       _occM4b.copy(neckM).multiply(occMat4(px, py, pz, rx, ry, rz, sx, sy, sz)).clone();
 
-    const HG = CBZ.human && CBZ.human.geometry;
-    const noseV = idx % 3;
     // For SWAT balaclava, wrap the entire sculpted head/nose/chin/neck directly
     // in matte charcoal knit so ZERO skin ever pokes through under the goggles.
-    const headBaseHex = prof.bala ? 0x161a21 : skinHex;
-    if (HG && HG.head) {
-      // Exact character.js sculpted skull + jaw + chin + nose + ears + neck column
-      pushGeo(HG.head(form, noseV, true), faceMat(0, 0.30, 0), headBaseHex, 0.11);
-    } else {
-      // Headless fallback without character.js: still smooth anatomical skull & neck
-      pushLimb([0, neckY - 0.06, neckZ - 0.01], [0, neckY + 0.08, neckZ], 0.056, 0.050, headBaseHex, 10);
-      pushSphere(0, neckY + 0.125, neckZ + 0.005, 0.088, 0.112, 0.102, headBaseHex, 12, 0.10);
-      pushSphere(0, neckY + 0.112, neckZ + 0.106, 0.016, 0.024, 0.020, headBaseHex, 7, 0.08);
-      for (const s of [-1, 1]) pushSphere(s * 0.088, neckY + 0.12, neckZ - 0.005, 0.014, 0.028, 0.018, headBaseHex, 6, 0.10);
+    if (head) pushGeo(head.head, faceMat(0, 0.30, 0), prof.bala ? 0x161a21 : skinHex, 0, prof.bala ? "knit" : undefined);
+    else {      // (no character.js on the page: a skull and a neck)
+      pushLimb([0, neckY - 0.06, neckZ - 0.01], [0, neckY + 0.08, neckZ], 0.056, 0.050, skinHex, 10);
+      pushSphere(0, neckY + 0.125, neckZ + 0.005, 0.088, 0.112, 0.102, skinHex, 12, 0.10);
     }
 
     // SWAT neck gaiter collar fold blending balaclava into tactical carrier
@@ -2510,39 +2511,17 @@
       pushLimb([0, neckY - 0.065, neckZ - 0.01], [0, neckY + 0.035, neckZ], 0.064, 0.058, 0x14171d, 10);
     }
 
-    // Facial features: crisp eyes (sclera + colored iris + pupil + lash line),
-    // sculpted brows, lips, and optional beard/stubble
-    if (!prof.bala && !prof.gog) {
-      const sph8 = occPrim("sph8", () => new THREE.SphereGeometry(1, 8, 6));
-      for (const s of [-1, 1]) {
-        const ex = s * 0.14;
-        // Sclera oval + colored iris + dark pupil + upper lash rim
-        pushGeo(sph8, faceMat(ex, 0.34, 0.294, 0, 0, 0, 0.056, 0.026, 0.018), 0xeae5dc, 0.03);
-        pushGeo(sph8, faceMat(ex, 0.34, 0.305, 0, 0, 0, 0.025, 0.022, 0.011), eyeHex, 0.02);
-        pushGeo(sph8, faceMat(ex, 0.34, 0.312, 0, 0, 0, 0.012, 0.011, 0.007), 0x101215, 0.01);
-        pushGeo(occPrim("box", () => new THREE.BoxGeometry(1, 1, 1)),
-          faceMat(ex, 0.365, 0.304, 0, 0, -s * 0.07, 0.106, 0.012, 0.018), 0x1c1714, 0.02);
-      }
-      if (HG && HG.brow) {
-        pushGeo(HG.brow(form, "n"), faceMat(0, 0.448, 0.303), occBrowHex(hairHex), 0.05);
-      }
-      if (HG && HG.lip) {
-        const lipCol = occLipHex(skinHex, fem);
-        const lx = fem ? 0.94 : 1.0, ly = fem ? 1.14 : 1.0;
-        pushGeo(HG.lip("U", "n"), faceMat(0, 0.16, 0, 0, 0, 0, lx, ly, 1), lipCol, 0.06);
-        pushGeo(HG.lip("L", "n"), faceMat(0, 0.16, 0, 0, 0, 0, lx, ly, 1), lipCol, 0.06);
-      }
-      if (prof.br && prof.br !== "stubble" && HG && HG.beard) {
-        const bCol = hairHex;
-        pushGeo(HG.beard(prof.br, form, 1), faceMat(0, 0, 0), bCol, 0.08);
-      }
+    // the crowd's eyes, and his beard; brow, lids and lips are in the skin
+    if (head && !prof.bala && !prof.gog) {
+      const E = head.eyesAt; pushGeo(head.eyes, faceMat(E.position.x, 0.30 + E.position.y, E.position.z, 0, 0, 0, E.scale.x, E.scale.y, E.scale.z), 0xffffff, 0);
+      if (head.beard) pushGeo(head.beard, faceMat(0, 0, 0), head.beardHex, 0.08, "hair");
     }
 
     // Hair (real character.js hairGeometry at far tier — zero morphs)
     if (!prof.bala && HG && HG.hair) {
       const hasLid = !!(prof.hat || prof.fireHelm);
       const hairId = hasLid ? "buzz" : (prof.hs || "short");
-      pushGeo(HG.hair(hairId, 0.60, true), faceMat(0, 0, 0), hairHex, 0.10);
+      pushGeo(HG.hair(hairId, 0.60, true), faceMat(0, 0, 0), hairHex, 0.06, "hair");
       if (prof.backBun) {
         pushGeo(occPrim("sph8", () => new THREE.SphereGeometry(1, 8, 6)), faceMat(0, 0.18, -0.34, 0, 0, 0, 0.125, 0.115, 0.115), hairHex, 0.10);
       }
@@ -2604,22 +2583,7 @@
       for (const s of [-1, 1]) {
         pushGeo(box, faceMat(s * 0.275, 0.36, 0.11, 0, 0, 0, 0.036, 0.068, 0.44), 0x14171d, 0.08);
       }
-    } else if (prof.sh) {
-      const sph10 = occPrim("sph10", () => new THREE.SphereGeometry(1, 10, 8));
-      const box = occPrim("box", () => new THREE.BoxGeometry(1, 1, 1));
-      const av = prof.sh === "aviator";
-      const frameCol = av ? 0xbfa04e : 0x16181d;
-      const lensCol  = av ? 0x13221c : 0x101318;
-      const rxL = av ? 0.082 : 0.078, ryL = av ? 0.060 : 0.048;
-      for (const s of [-1, 1]) {
-        // Rounded curved lens + subtle outer rim
-        pushGeo(sph10, faceMat(s * 0.142, 0.338, 0.318, 0, -s * 0.14, s * (av ? -0.08 : 0), rxL + 0.011, ryL + 0.010, 0.016), frameCol, 0.04);
-        pushGeo(sph10, faceMat(s * 0.142, 0.338, 0.324, 0, -s * 0.14, s * (av ? -0.08 : 0), rxL, ryL, 0.014), lensCol, 0.02);
-        pushGeo(box, faceMat(s * 0.280, 0.370, 0.165, 0, 0, 0, 0.014, 0.014, 0.32), frameCol, 0.04);
-      }
-      pushGeo(box, faceMat(0, 0.364, 0.328, 0, 0, 0, 0.085, 0.014, 0.014), frameCol, 0.04);      // nose bridge
-      if (av) pushGeo(box, faceMat(0, 0.394, 0.326, 0, 0, 0, 0.23, 0.011, 0.012), frameCol, 0.04); // aviator double brow bar
-    }
+    } else if (prof.sh) pushGeo(occSpecs(prof.sh, form), faceMat(0, 0, 0), 0xffffff, 0.02);
 
     const phoneOcc = CBZ.deviceClass === "phone";
     geo = new THREE.BufferGeometry();
@@ -2638,15 +2602,16 @@
       geo.setAttribute("normal", new THREE.BufferAttribute(_occSN.slice(0, _occNV * 3), 3));
       geo.setAttribute("color", new THREE.BufferAttribute(_occSC.slice(0, _occNV * 3), 3));
     }
+    geo.setAttribute("bodyFx", new THREE.BufferAttribute(_occSX.slice(0, _occNV * 4), 4, true));
     if (indexed) geo.setIndex(new THREE.BufferAttribute(_occNV > 65535 ? _occSI.slice(0, _occNI) : Uint16Array.from(_occSI.subarray(0, _occNI)), 1));
     OCC_STATS.geos++; OCC_STATS.vertices += _occNV; OCC_STATS.triangles += (indexed ? _occNI : _occNV) / 3;
-    OCC_STATS.bytes += _occNV * (phoneOcc ? 18 : 36) + (indexed ? _occNI * (_occNV > 65535 ? 4 : 2) : 0);
+    OCC_STATS.bytes += _occNV * (phoneOcc ? 22 : 40) + (indexed ? _occNI * (_occNV > 65535 ? 4 : 2) : 0);
     geo.computeBoundingBox();
     geo.computeBoundingSphere();
-    geo._occEyeY = neckY + 0.34 * hs;
+    geo._occEyeY = neckY + (head ? head.eyeY : 0.31) * hs;
     geo._occCrownY = geo.boundingBox ? Math.max(0.94, geo.boundingBox.max.y) : 0.96;
     geo._shared = true;
-    if (phoneOcc && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["position", "normal", "color", "index"]);
+    if (phoneOcc && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["position", "normal", "color", "bodyFx", "index"]);
     OCC_GEOS.set(key, geo);
     return geo;
   }

@@ -2118,6 +2118,14 @@
     faceDress(rig); return true;
   }
   function crowdBeard(style, id, form, tier) { const k = tier === 1 ? FC.farOf(id) : FC.midOf(id), st = beardStyle(style); return shared("beard|" + st + "|" + k + (tier === 1 ? "|far" : "|mid"), () => beardOn(st, form, tier, k, false)); }
+  /* THE HEAD OF SOMEBODY SEEN THROUGH A WINDOW: one of the crowd's (the middle tier), as shapes for whoever writes a person
+     into one mesh (city/vehicles.js occGeo). c: a look as makeCharacter takes it. In the head mesh's own space, .30 over the
+     neck's; the head and the eyes carry what they are in bodyFx, and the eyes their colours. */
+  function headParts(c) {
+    const form = c.build === "f" ? "f" : "m", id = faceIdOf(c, form, {}, c.skin, c.hair), K = FC.solve(FC.midOf(id)), at = { position: new THREE.Vector3(), scale: new THREE.Vector3(1, 1, 1) }; FC.eyesAt(at, K);
+    const st = beardHas(c.beard) ? beardStyle(c.beard) : null, shade = headShade({ shade: c.age >= 55 ? 4 : c.beard === "stubble" ? 1 : 0, grown: form === "m" ? beardGrown(c.beard, c.hair) : 0, top: scalpTop(c.hairStyle, c.hair) });
+    return { id, form, head: headGeometry(id, 2, shade, 0), eyes: crowdEyes(lumOf(c.eye != null ? c.eye : defaultEye(c.skin, c.hair, c)) > 0.33), eyesAt: at, beard: st && crowdBeard(st, id, form, 1), beardHex: beardTone(c.hair, c.age >= 55 ? 1 : 0), eyeY: K.eye[1] / K.U[1], sx: HEAD_SX, sz: HEAD_SZ };
+  }
   /* The tier. near: a head with eyes in it; far: the light one, face at rest.
      Only ever called on a CHANGE. */
   function faceLod(rig, near) {
@@ -13074,6 +13082,7 @@
     geometry: { head: (who, _, tier, shade, look) => headGeometry(who, tier, shade, look), hair: hairGeometry, brow: browGeometry, beard: beardGeometry, shoe: function (style, lod, side) { return CBZ.footwear ? CBZ.footwear.geometry(style || "sneaker", lod, side).upper : null; },
                 eyeball: eyeballGeometry },
     faceId: faceIdOf,
+    headParts: headParts,
     // THE FACE: facePose(rig, pose) is the one writer of eyes/lids/lips/brow;
     // faceLod(rig, near) the tier; facial.js drives both. faceRestPose is the
     // neutral pose object (read-only), faceExpressions the lip shapes.
