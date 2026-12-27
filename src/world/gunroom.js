@@ -805,7 +805,7 @@
       AK.helmet(bin, 19.41, SY, -3.38, E, OD_LID);
       AK.mannequin(bin, 20.10, -4.95, 0, { loadout: "swat", helmet: BLACK_LID });
       AK.mannequin(bin, 21.00, -4.95, 0, { loadout: "rifleman", nation: "veridia", helmet: RIOT });
-      const rk = AK.shieldRack(bin, 19.61, 2.60, E, 5);
+      const rk = AK.shieldRack(bin, 19.61, 2.60, E, 5, ROOT, "clear", "CERT"); armory.shields = rk.rack;
       if (CBZ.colliders) CBZ.colliders.push({ minX: 19.25, maxX: 19.27 + rk.hz * 2, minZ: 2.60 - rk.hx, maxZ: 2.60 + rk.hx, rack: true, noBreach: true });
       AK.lockers(bin, 19.25 + 0.2335, 6.0, E, 8);
       packMeshes(bin.flush(ROOT));
@@ -1047,7 +1047,7 @@
   };
   // a new run: shut, home, red (systems/state.js calls this)
   armory.reset = function () {
-    armory.open = false; armory.snap(false);
+    armory.open = false; armory.snap(false); if (armory.shields) armory.shields.reset();
     armory.lamp.material.color.setHex(0xff3b3b); armory.lamp.material.emissive.setHex(0xff0000);
   };
 

@@ -502,7 +502,8 @@
     opts = opts || {};
     if (player.dead) return false;
     const weapon = weaponOf(opts);
-    if (weapon === "blast") return blastHit(dmg, fromX, fromZ, opts);
+    if (opts.shield) return false;                                         // (it went on his shield: entities/shieldarm.js)
+    if (weapon === "blast") return blastHit(dmg * (CBZ.riotShield ? CBZ.riotShield.against(player, fromX, fromZ, "explosion", opts.by, opts) : 1), fromX, fromZ, opts);
     const steel = weapon !== "fist";
     const V = VIT();
     // ON THE FLOOR: fists stop (SOCIAL honours playerDowned); steel into a
@@ -518,6 +519,7 @@
     }
     if ((g.invuln || 0) > 0) return false;
     if (player.captureState && player.captureState !== "normal" && player.captureT > 0) return false;
+    if (weapon === "gun" && CBZ.riotShield) { const k = CBZ.riotShield.against(player, fromX, fromZ, "shot", opts.by, opts); if (!(k > 0)) return false; dmg = (dmg || 30) * k; }
     playerHits++;
     lastHurtT = clock();
     if (opts.melee && CBZ.prisonLawNoteBlow) CBZ.prisonLawNoteBlow(opts.by || null, "player");

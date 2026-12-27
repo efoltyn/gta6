@@ -276,7 +276,7 @@
     const ch = s.ch, P = ch.parts, L = s.parts, C = node.children, pv = ch._pelv;
     for (let i = 0; i < C.length; i++) {
       const o = C[i];
-      if (o === ch.neck || o === P.la || o === P.ra) continue;
+      if (o === ch.neck || o === P.la || o === P.ra || o.userData.onArm) continue;      // (onArm: a shield, it goes with the arm that is in its strap)
       let p = null;
       for (let j = 0; j < L.length; j++) if (L[j].o === o) { p = L[j]; break; }
       if (!p) L.push(p = { o: o, up: null, M: new THREE.Matrix4(), mesh: false, src: null, geo: null, cut: null, y: 0, px: 0, py: 0, pz: 0, q: new THREE.Quaternion(), moved: false, skip: false, keep: 0 });

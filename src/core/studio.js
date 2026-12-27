@@ -315,8 +315,8 @@
       needs: ["people"],
       // melee.js: who throws what (the fighter, the ring, the one control
       // grammar) on top of verbs_strike.js (how a blow lands)
-      files: ["entities/handcuffs.js", "systems/verbs.js", "entities/verbposes.js", "entities/meleeposes.js", "systems/verbs_strike.js", "systems/wrestle.js", "entities/riflefight.js", "entities/bladefight.js", "systems/melee.js", "systems/bodyfall.js", "systems/verbs_pickup.js"],
-      publishes: ["verbs", "verbPoses", "meleePoses", "melee"],
+      files: ["entities/riotshield.js", "entities/shieldarm.js", "entities/handcuffs.js", "systems/verbs.js", "entities/verbposes.js", "entities/meleeposes.js", "systems/verbs_strike.js", "systems/wrestle.js", "entities/riflefight.js", "entities/bladefight.js", "systems/melee.js", "systems/bodyfall.js", "systems/verbs_pickup.js"],
+      publishes: ["verbs", "verbPoses", "meleePoses", "melee", "riotShield"],
     },
 
     ragdoll: {

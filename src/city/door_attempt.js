@@ -29,6 +29,10 @@
     const yaw = Math.atan2(dx,dz), floor = p.pos.y || 0;
     const y = Number.isFinite(at.y) && at.y > floor+.2 ? at.y : floor+(kick ? .88*scale : 1.03);
     const contact = () => { if (onContact && able(p,ch)) onContact(!!gives); };
+    if (kick && CBZ.riotShield && CBZ.riotShield.held(ch)) {              // (behind a shield it is the shield that goes into the door)
+      const back = .60*scale;
+      return !!V.strike(p,null,{kind:"shieldFace",heavy:true,at,standAt:{x:at.x-x*back,z:at.z-z*back},faceYaw:yaw,onBeat(){if(!gives)ch.freezeT=Math.max(ch.freezeT||0,.05);contact();}});
+    }
     if (kick) {
       if (!V.kick) return false;
       const across = dx*z-dz*x, legReach = .86*scale;

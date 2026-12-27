@@ -64,6 +64,7 @@
   function pedMeta(p, isCop) {
     return {
       l: lookOf(p) || undefined, g: p.weapon || undefined, mb: p._mob && CBZ.mobNet ? CBZ.mobNet.tag(p) : undefined,      // (one of a crowd: which, and which one of it)
+      rs: CBZ.riotShield && CBZ.riotShield.of(p) ? CBZ.riotShield.of(p).S.kind : undefined,
       i: p.nid, nm: isCop ? (CBZ.cityBadgeName && CBZ.cityBadgeName(p) || p.name || "Officer") : (p.name || "Citizen"),
       o: p.outfit != null ? p.outfit : 0x555a66, s: p.skin != null ? p.skin : 0xba8b6f,
       c: isCop ? 1 : 0, sw: p.swat ? 1 : 0,
@@ -542,7 +543,7 @@
     if (!a || a.dead) return;
     if (!m.melee && !m.nl && Array.isArray(m.p) && a.group && CBZ.bodyWound) try { net.woundFrom = m.id; CBZ.bodyWound(a, net.offBody(a, m.p), { cal: m.c, head: !!m.head, wkey: m.k, fromX: fx, fromZ: fz, exact: true }); } catch (e) {} finally { net.woundFrom = 0; }
     if (m.k === "cop") {
-      if (CBZ.cityHurtCop) CBZ.cityHurtCop(a, m.dmg, { byPlayer:false, attacker:R, fromX: fx, fromZ: fz });
+      if (CBZ.cityHurtCop) CBZ.cityHurtCop(a, m.dmg, { byPlayer:false, attacker:R, fromX: fx, fromZ: fz, sheet: true });      // (his own machine met the shield)
     } else if (m.nl) {
       if (CBZ.cityKOPed) CBZ.cityKOPed(a, fx, fz);
     } else {
@@ -722,6 +723,7 @@
     const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
     if (root) root.add(ch.group);
     if (info.mb && CBZ.mobNet) { P.mb = info.mb; P.mbOn = CBZ.mobNet.body(P.mb, P); }
+    if (info.rs && CBZ.riotShield && CBZ.riotShield.take(P, info.rs, { up: true, seed: 5 + nid * 7919 })) CBZ.riotShield.guard(P, true);
     pup.peds.set(nid, P);
     return P;
   }

@@ -2270,19 +2270,11 @@
     STATS.peakRigs = Math.max(STATS.peakRigs, rigCount(false));
     return true;
   }
-  let _shieldGeo = null, _shieldMat = null;
+  // (entities/riotshield.js, held by entities/shieldarm.js: raised behind a line, and it stops what hits it)
+  let shieldN = 0;
   function giveShield(ped) {
-    if (!ped || !ped.group) return;
-    if (!_shieldGeo) {
-      _shieldGeo = new THREE.BoxGeometry(0.62, 1.05, 0.04);
-      _shieldMat = new THREE.MeshLambertMaterial({ color: 0xc8d6e2, transparent: true, opacity: 0.55, depthWrite: false });
-      _shieldMat._shared = true;
-    }
-    const s = new THREE.Mesh(_shieldGeo, _shieldMat);
-    s.position.set(-0.12, 1.05, 0.42);
-    s.userData.mobShield = true;
-    ped.group.add(s);
-    ped._mobShield = s;
+    const RS = CBZ.riotShield; if (!ped || !ped.char || !RS) return;
+    const H = RS.take(ped, "clear", { word: "POLICE", up: true, seed: 3 + (shieldN++ % 7) }); ped._mobShield = H && H.obj;
   }
   function dropRig(i) {
     const k = arig[i]; arig[i] = -1;
@@ -3012,7 +3004,7 @@
   const PROP_PHYS_R = 90;
   const PHYS_PER_S = ({ desktop: 30, tablet: 16, phone: 8 })[DEVICE] || 30;
   const FALLEN_CAP = ({ desktop: 1500, tablet: 600, phone: 240 })[DEVICE] || 1500;
-  const FALLEN = [];                 // {k: "sign"|"flag"|"shield", x, y, z, h, text, support, flag, t}
+  const FALLEN = [];                 // {k: "sign"|"flag", x, y, z, h, text, support, flag, t}
   const LAID = [];                   // rig props laid flat with no rigid-body sim (capped)
   const DROPS = { phys: 0, flat: 0, laid: 0, physT: 0, physN: 0 };
   let fallenTtl = 0;
@@ -3088,7 +3080,7 @@
     // (a big flag on its pole goes over like a pole, and lies: as one stiff body it came to rest on the cloth, standing up)
     const fl = pr && pr.userData.bigFlag; if (fl) { const p = ped.group ? ped.group.position : ped.pos; if (pr.parent) pr.parent.remove(pr); FALLEN.push({ k: "flag", x: p.x, y: floorAt(p.x, p.z), z: p.z, h: Math.atan2(vx, vz), flag: fl, t: CLOCK }); if (FALLEN.length > FALLEN_CAP) FALLEN.shift(); DROPS.flat++; }
     else if (pr) loosen(pr, vx, vz);
-    if (sh) loosen(sh, vx * 0.6, vz * 0.6);
+    if (sh && CBZ.riotShield && CBZ.riotShield.of(ped)) CBZ.riotShield.drop(ped, { x: vx * 0.6, z: vz * 0.6 });
     return true;
   }
   // THE STREET GETS SWEPT. Real dropped boards (debris rubble, owner
@@ -3247,7 +3239,7 @@
   // (the dropped boards lying in the road) and what is in flight.
   const PROP_CAP = Math.min(2048, CAP >> 2), STICK_CAP = Math.min(4096, CAP);
   const R_ = { built: false, root: null, parts: null, signs: Object.create(null), flags: Object.create(null), shots: null, horn: null };
-  const PARTS = ["shield", "stick"];
+  const PARTS = ["stick"];
   function instanced(geo, mat, cap) {
     const m = new THREE.InstancedMesh(geo, mat, cap);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -3271,7 +3263,6 @@
     fg.setIndex(idx); fg.clearGroups(); fg.addGroup(0, 12, 0); fg.addGroup(12, 24, 1);
     SH_ = {
       box: new THREE.BoxGeometry(1, 1, 1), horn: horn.geometry, flag: fg,
-      shield: new THREE.MeshLambertMaterial({ color: 0xc8d6e2, transparent: true, opacity: 0.55, depthWrite: false }),
       stick: new THREE.MeshLambertMaterial({ color: 0x8a6a44 }),
       hornM: horn.material,
       signMats: Object.create(null), flagMats: Object.create(null),
@@ -3284,7 +3275,7 @@
     const grp = new THREE.Group(); grp.name = name; grp.userData.dynamic = true;
     parent.add(grp);
     const P = {};
-    P.shield = instanced(X.box, X.shield, 120);
+
     P.stick = instanced(X.box, X.stick, STICK_CAP);
     for (const k of PARTS) grp.add(P[k]);
     const set = { root: grp, parts: P, signs: Object.create(null), flags: Object.create(null), horn: null };
@@ -3467,7 +3458,6 @@
       // a bullhorn stands on its bell, as it is put down
       if (f.k === "horn") { base(f.h, Math.PI / 2); if (R_.horn && R_.horn.count < R_.horn.instanceMatrix.count) putBox(R_.horn, R_.horn.count++, f.x, f.y + 0.251, f.z, 0, 0, 0, 0, 0, 1, 1, 1); continue; }
       base(f.h, -Math.PI / 2);
-      if (f.k === "shield") { if (P.shield.count < P.shield.instanceMatrix.count) { putBox(P.shield, P.shield.count++, f.x, f.y, f.z, 0.3, 0.5, 0.03, 0, 0, 0.6, 1.0, 0.04); } continue; }
       if (f.k === "sign") {
         // face up, the board resting on its own stick (the laid rig prop's frame)
         const sm = signMesh(R_, f.text, f.support);

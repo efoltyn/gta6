@@ -303,6 +303,12 @@
     const incoming = hit;
     const thru = CBZ.cityVehicleArmorHit ? CBZ.cityVehicleArmorHit(dmg, fromX, fromZ, reason, hit) : null;
     if (thru != null) { if (!(thru > 0) || P.dead) return; dmg = thru; headshot = false; hit = { kind: "blast" }; }
+    // WHAT HE HOLDS UP: a riot shield, his fists, the wall between them (city/combat.js)
+    else if (dmg > 0 && CBZ.cityGuardHurt) {
+      const left = CBZ.cityGuardHurt(dmg, fromX, fromZ, reason, headshot, attacker, hit);
+      if (!(left > 0)) { if (fromX != null && CBZ.eyes && CBZ.eyes.hitFrom) CBZ.eyes.hitFrom(fromX, fromZ, 0.2); return; }
+      if (left < dmg) { dmg = left; headshot = false; }
+    }
     // WHERE IT CAME FROM: a wedge on the rim pointing at the shooter (eyes.js),
     // on foot, at the wheel or at the stick alike. Nothing takes your camera.
     if (fromX != null && fromZ != null && dmg > 0 && CBZ.eyes && CBZ.eyes.hitFrom) {

@@ -1030,6 +1030,12 @@
        the firing side, body space) and holsterprops turns it across the body
        and cants it (rec.work, gunReloadPose), which is what a real reload
        does: the well comes to the hand, not the hand out to the well. */
+    // behind a riot shield the off hand stays where it is, round its bar: the gun goes to it (entities/shieldarm.js)
+    const RS = CBZ.riotShield, shd = !cycling && RS && RS.held ? RS.held(ch) : null, mB = shd && CBZ.carry && CBZ.carry.measure(ch);
+    if (shd && mB) {
+      if (aw > 0) { _t.set(shd.A.W.x - 0.15, shd.A.W.y - 0.03, shd.A.W.z - 0.05).multiplyScalar(mB.u); ch.body.localToWorld(_t); CBZ.charArmTo.rest(ch, "r", 0); CBZ.charArmTo(ch, _t, "r", aw); if (CBZ.tpHandWeaponRelock) CBZ.tpHandWeaponRelock(); }
+      ch.aimingPose = true; ch.carryPose = false; RS.again(ch); return true;
+    }
     if (rec.at && ch.parts.ra && aw > 0) {
       const sc = torsoScale(ch);
       // (the charging handle sits back by the face: the gun goes out and
@@ -1111,7 +1117,8 @@
       if (prop.userData._reloadRig) RL.pose(prop, -1);
       return;
     }
-    const p = reloading ? R.p : -1;
+    // (behind a riot shield the fresh one goes in against his body, out of sight: no hand is seen bringing it)
+    const shd = reloading && CBZ.riotShield && CBZ.riotShield.held && CBZ.riotShield.held(ch), p = !reloading ? -1 : shd && R.p > rec.grab && R.p < rec.seat ? rec.grab - 0.001 : R.p;
     // the empty leaves as a real body, from where it sits in the gun this frame
     if (reloading && !R.ejected && rec.eject != null && R.p >= rec.eject) {
       R.ejected = true;
@@ -1139,7 +1146,7 @@
       }
       seen.bolt = s.i;
     }
-    if (!reloading) return;
+    if (!reloading || shd) return;
     // the fresh one rides the hand that fetched it
     const sock = rec.carry === "r" ? ch.sockets.rightHand : ch.sockets.leftHand;
     sock.updateWorldMatrix(true, false);

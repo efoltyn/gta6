@@ -925,6 +925,7 @@
   const _radii = [0, 0, 0];
   // -> true: done, the answer is K.best (or none); false: out of time, called again with the same K it goes on
   function scanPosFan(a, tgt, tx, tz, fy, p, slot, baseAng, pref, radii, guard, cv, K, until) {
+    const RS = CBZ.riotShield, sheet = RS && RS.up(tgt) ? RS : null;       // (he stands behind a shield: from before him nobody hits him)
     for (let ai = K.ai; ai < POS_ANGS.length; ai++, K.ri = 0) {
       const off = POS_ANGS[ai] * (slot === "flank" ? 1.5 : 1);
       for (let ri = K.ri; ri < radii.length; ri++) {
@@ -935,6 +936,7 @@
         const walk = Math.hypot(x - a.pos.x, z - a.pos.z);
         let score = walk + Math.abs(r - pref) * 0.55 + Math.abs(off) * 1.2;
         if (slot === "flank") score -= Math.abs(off) * 3.2;            // a flanker is PAID to go wide
+        if (sheet) score += 9 * sheet.faces(tgt, x, z) - Math.abs(off) * 1.2;
         if (guard) score += Math.max(0, Math.hypot(x - guard.x, z - guard.z) - 14) * 1.4;   // defenders hold the post
         if (cv && Math.hypot(x - cv.x, z - cv.z) < 3.5) score -= 3.2;   // fight from beside the wall
         if (score - (slot === "flank" ? 6 : 0) >= K.bs) continue;
@@ -1200,7 +1202,7 @@
       }
       P = a._iqPos = { x: cand.x, z: cand.z, tx: tx, tz: tz, cls: cls };
       a._iqPosDry = false;
-      a._iqRepoT = cls === "flank" ? 2.4 + trait(a, 0xF7A1) * 1.8 : (open ? 1.2 : 5.5) + trait(a, 0xF7A1) * (open ? 1.8 : 4.5);
+      a._iqRepoT = cls === "flank" || (CBZ.riotShield && CBZ.riotShield.up(tgt)) ? 2.4 + trait(a, 0xF7A1) * 1.8 : (open ? 1.2 : 5.5) + trait(a, 0xF7A1) * (open ? 1.8 : 4.5);
     }
     driveToPos(a, P.x, P.z, tgt, P.cls);
     return true;

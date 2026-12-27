@@ -198,6 +198,9 @@ html, body { touch-action: none; -webkit-user-select: none; user-select: none; }
 #tbtns.tslide #taim { bottom: 0; }     /* shoulder-to-shoulder with FIRE  */
 #tbtns.tslide #treload { bottom: 64px; }
 #tbtns.tslide #tswap { bottom: 128px; }
+/* the shield's own blow, left of AIM, while a shield and a pistol are both in his hands (systems/shieldhand.js) */
+#tbtns #tbash { display: none; }
+#tbtns #tbash.up { display: flex; position: absolute; right: calc(100% + 78px); bottom: 0; }
 /* TOUCH_AIM_UP ghost pad: a short pull-tab overlapping AIM's upper rim. The
    old target jumped above SCOPE (128px centre-to-centre), teaching an enormous
    swipe that pitched the camera before firing. While AIM is held, SCOPE yields

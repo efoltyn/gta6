@@ -1775,7 +1775,7 @@
         Explosives: { Charges: ["C4 Charge", "Proximity Mine", "Car Bomb"], Grenades: { "": ["Grenade"], Smoke: { "": ["Smoke Grenade"], "Red or green": ["Red Smoke", "Green Smoke"], "Violet or yellow": ["Violet Smoke", "Yellow Smoke"] } },
           Launchers: { "": ["Grenade Launcher", "Bazooka"], Rockets: ["Rocket Launcher", "Air-to-Ground Missile"] } } },
       Blades: { "": ["Knife", "Bat"], Swords: ["Machete", "Sword", "Katana"] },
-      Armor: { "": ["Body Armor", "Ammo Box"], Guard: ["Baton", "Handcuffs"] } },
+      Armor: { "": ["Body Armor", "Ammo Box"], Guard: ["Baton", "Handcuffs"], Shields: ["Riot Shield", "Ballistic Shield"] } },
     Goods: {
       Health: { Medicine: { "": ["Bandage", "Painkillers"], Kit: ["First Aid Kit", "Medkit"] }, Toiletries: { Hair: ["Comb", "Pomade", "Shampoo"], "": ["Safety Razor"], Skin: ["Sunscreen", "Perfume"] } },
       Hardware: { Tools: { Small: ["Crowbar", "Lockpick", "Work Gloves"], Heavy: { Garden: ["Shovel", "Seed Packet"], "": ["Hatchet", "Pickaxe"] }, Workshop: ["Toolbox", "Power Drill", "Ladder"] },

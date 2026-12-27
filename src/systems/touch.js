@@ -213,6 +213,7 @@
   const SVG = {
     fire: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2.3" fill="currentColor" stroke="none"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg>',
     jump: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="M6.5 8.5 12 3l5.5 5.5"/><path d="M4 21h16"/></svg>',
+    bash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5C7.6 3.6 10.4 3.6 13 4.5V19.5C10.4 20.4 7.6 20.4 5 19.5Z"/><path d="M7.4 8.2H10.6"/><path d="M16.5 9l2.6-2.2"/><path d="M17 12h3.6"/><path d="M16.5 15l2.6 2.2"/></svg>',
     swap: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h13"/><path d="M14 6l3 3-3 3"/><path d="M20 15H7"/><path d="M10 12l-3 3 3 3"/></svg>',
     reload: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4.5V9h-4.5"/></svg>',
     aim: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V4.5A1.5 1.5 0 0 1 4.5 3H8"/><path d="M16 3h3.5A1.5 1.5 0 0 1 21 4.5V8"/><path d="M21 16v3.5a1.5 1.5 0 0 1-1.5 1.5H16"/><path d="M8 21H4.5A1.5 1.5 0 0 1 3 19.5V16"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg>',
@@ -256,6 +257,7 @@
       btn("tswap", "tbtn tsm", SVG.swap, "Next weapon") +
       btn("treload", "tbtn tsm", SVG.reload, "Reload") +
       btn("taim", "tbtn tsm", SVG.aim, "Aim") +
+      btn("tbash", "tbtn tsm", SVG.bash, "Hit with the shield") +       // (there only with a shield AND a pistol in his hands: systems/shieldhand.js)
       // The AIM-UP ghost pad belongs to the legacy slide grammar only: with the
       // latch, nothing is ever held on AIM for it to be a target for.
       (SLIDE ? '<div id="tfireup" aria-hidden="true">' + SVG.fire + "</div>" : "") +
@@ -274,6 +276,7 @@
     // one button, so that button has to be the one that can also steer.
     holdBtn("tfire", fireHold, { drag: FIREPAD });
     tapBtn(document.getElementById("tswap"), () => { if (CBZ.fpsNextWeapon) CBZ.fpsNextWeapon(); });
+    tapBtn(document.getElementById("tbash"), () => { if (CBZ.melee && CBZ.melee.bash) CBZ.melee.bash(); });
     tapBtn(document.getElementById("treload"), () => { if (CBZ.fpsReload) CBZ.fpsReload(); });
     // AIM (ADS) — the missing iPad right-mouse: it pulls the camera in /
     // tightens FOV / steadies recoil via the EXISTING CBZ.fpsSetAim hook the

@@ -5088,6 +5088,8 @@
   CBZ.cityStruck = struck;
   function hurtActor(att, tgt, dmg, melee, res, origin, impact) {
     if (!tgt || tgt.dead) return;
+    if (res && res.shield) { if (!tgt.isPlayer) struck(att, tgt, false); return; }                                  // (it went on his shield)
+    if (!melee && !tgt.isPlayer && tgt.kind !== "cop" && CBZ.riotShield) { const k = CBZ.riotShield.against(tgt, att.pos.x, att.pos.z, "shot", att, { origin, impact }); if (!(k > 0)) { struck(att, tgt, false); return; } dmg *= k; }
     // AN ANIMAL (a dog that bit him, a stray, a deer): the blow lands through
     // the hunting funnel, which routes a dog to city/dogs.js. Never vitals,
     // never the human death chain.
@@ -5185,6 +5187,7 @@
   CBZ.cityHurtPed = function (ped, dmg, imp) {
     if (!ped || ped.dead || !(dmg > 0)) return;
     imp = imp || {};
+    if (!imp.sheet && CBZ.riotShield) { const k = CBZ.riotShield.against(ped, imp.fromX, imp.fromZ, imp.shot ? "shot" : imp.cause, imp.attacker || imp.by, imp); if (!(k > 0)) return; dmg *= k; }
     const P = CBZ.player, PA = CBZ.city && CBZ.city.playerActor;
     const byP = !!(imp.byPlayer || imp.by === P || (imp.by && imp.by.isPlayer) || imp.attacker === P || (PA && imp.attacker === PA));
     const att = byP ? PA : (imp.attacker && imp.attacker.pos ? imp.attacker : null);
@@ -5387,7 +5390,7 @@
         const t = res.target;
         if (att.dead || !t || t.dead) { res.reaction = "none"; return; }
         punchSfx(att, t);
-        // your guard is the city's parry/chip system (city/combat.js wraps
+        // your guard is the city's parry/chip system (city/combat.js cityGuardHurt, asked by
         // cityHurtPlayer): it gets the whole blow and takes its own cut
         hurtActor(att, t, (t.isPlayer && res.blocked) ? dmg : dmg * res.dmgMul, true, res);
       },

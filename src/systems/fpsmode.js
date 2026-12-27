@@ -1674,7 +1674,7 @@
     _wkQ.setFromEuler(_wkE.set(W.turn[0] + 0.05 * push - 0.04 * pull, W.turn[1], W.turn[2], "YXZ"));
     _wkP.copy(W.p).applyMatrix4(chainTo(model, vm, _fh)).applyQuaternion(_wkQ);
     const out = c && W.rec.fpCharge && p > W.rec.seat ? smoothstep01((p - W.rec.seat) / 0.05) * W.rec.fpCharge * (handgun ? 0.4 : 1) : 0;
-    _wkA.set(W.at[0], W.at[1] + 0.014 * push - 0.15 * out, W.at[2] + 0.02 * pull - out).multiplyScalar(k).sub(_wkP);
+    _wkA.set(W.at[0], W.at[1] - (shieldArm() ? 0.13 : 0) + 0.014 * push - 0.15 * out, W.at[2] + 0.02 * pull - out).multiplyScalar(k).sub(_wkP);
     vm.position.lerp(_wkA, workK); vm.quaternion.slerp(_wkQ, workK);
     vm.updateMatrix(); _vmInv.copy(vm.matrix).invert();
   }
@@ -1730,6 +1730,7 @@
   }
   const _poleArr = [0, 0, 0];
 
+  let handS = null;                 // the left hand on a shield's bar (CBZ.riotShield.fp)
   let _handCh, _handK = 1;          // the body the hands were last sized for, and its hand size
   function poseFpArms(dt) {
     if (!FPH) return;
@@ -1742,7 +1743,9 @@
     }
     const showFists = fists.visible && vm.visible;
     const model = gun.visible && vm.visible ? weaponModels[fps.weapon] : null;
-    fpArms.visible = !!(showFists || model);
+    if (!handS && FPH && CBZ.riotShield && CBZ.riotShield.of(CBZ.playerChar)) { handS = FPH.makeHand(-1, "grip", mat.skin); handS.scale.copy(handL.scale); handS.renderOrder = 1000; handS.frustumCulled = false; vm.add(handS); }
+    const shd = !!handS && !!CBZ.riotShield.fp && (handS.scale.setScalar(HAND_K * handKNow()), CBZ.riotShield.fp(vm.visible ? vm : null, handS, armL, dt || 0, HAND_K));
+    fpArms.visible = !!(showFists || model || shd);
     if (!fpArms.visible) return;
     // the hands are this body's size: the fists at once, a gun's solved hands
     // re-closed the first time it is drawn after the body changed
@@ -1758,6 +1761,7 @@
       standTo(null, null, false, 0);
       for (let i = 0; i < 2; i++) {
         const T = fistT[i], hand = i === 0 ? handR : handL, arm = i === 0 ? armR : armL, side = i === 0 ? 1 : -1;
+        if (i && shd) { hand.visible = false; continue; }
         hand.visible = T.vis; arm.visible = T.vis;
         if (!T.vis) continue;
         FPH.setPose(hand, T.curl);
@@ -1780,7 +1784,8 @@
     // a one-handed gun's reload hand comes only for its reload
     const rh = model && model.userData.fpReloadHand;
     if (rh) rh.visible = false;
-    const sup = model && (model.userData.fpSupport ||
+    if (shd && model && model.userData.fpSupport) model.userData.fpSupport.visible = false;
+    const sup = !shd && model && (model.userData.fpSupport ||
       (rh && (rdyP >= 0 || CBZ.gunReloadPose && CBZ.gunReloadPose().active) ? rh : null));
     /* HOW MANY HANDS (systems/actorweapons.js CBZ.holds): a handgun is two
        hands only down the sights, one at the hip; the off hand comes up onto
@@ -1795,11 +1800,12 @@
     homeHands(fire, sup);
     applyHip(model, fire, twoHip ? model.userData.fpSupport : null, adsK);
     applyWork(model, fire, dt);
+    if (shd) CBZ.riotShield.fp(vm, handS, armL, 0, HAND_K);      // (the gun has just been moved to where it is held or worked: the shield stays where it was)
     fpReloadHands(model, fire, sup);
     standTo(fire, twoHip || k2 > 0.02 ? sup : null, twoHip, adsK);
     armR.visible = !!fire;
     if (fire) gunArm(0, fire, armR);
-    armL.visible = !!sup && k2 > 0.02;
+    armL.visible = shd || (!!sup && k2 > 0.02);
     if (sup) sup.visible = k2 > 0.02;
     if (sup && k2 > 0.02) {
       // (the reload has already walked it through the gun's anchors: fpReloadHands)
@@ -1807,6 +1813,8 @@
       gunArm(1, sup, armL);
     }
   }
+  // his left arm is a riot shield's (entities/shieldarm.js)
+  const shieldArm = () => !!(CBZ.riotShield && CBZ.riotShield.held && CBZ.riotShield.held(CBZ.playerChar));
   // the off hand's share of a one-hand-at-the-hip gun (eased: it travels)
   let fpSupEase = 1;
   const FP_SUP_DROP = new THREE.Vector3(-0.12, -0.64, 0.34);   // viewmodel units: down, back and out of the frame
@@ -4354,7 +4362,7 @@
     // reaction; the exact ray direction replaces generic "away from player".
     const force = (3.0 + ((w.knock || 1) * 2.7)) * (0.72 + cal * 0.28) * Math.sqrt(Math.max(0.25, fall));
     const fling = w.key === "shotgun" && hit.dist <= 7 ? 6.5 : Math.max(1.4, force * 0.38);
-    const imp = {
+    const imp = { sheet: true,
       fromX: fx, fromZ: fz, dir: dir, force: force, fling: fling,
       cal: cal, wkey: w.key, dist: hit.dist, point: hit.point,
       share: w.pellets > 1 ? 1 / w.pellets : 1,     // one pellet's part of the blast (CBZ.verbs.shot)
@@ -4429,7 +4437,7 @@
     const dmg = hit.head && !w.nonlethal ? 999 : Math.max(1, Math.round(w.damage * (hit.head ? w.headMult : 1) * fall));
     const P = CBZ.player;
     const was = !!a.dead;
-    const imp = { fromX: P.pos.x, fromZ: P.pos.z, fling: Math.min(6, 1.5 + (w.knock || 1) * 1.2), cause: "shot", byPlayer: true };
+    const imp = { fromX: P.pos.x, fromZ: P.pos.z, fling: Math.min(6, 1.5 + (w.knock || 1) * 1.2), cause: "shot", byPlayer: true, sheet: true };
     if (CBZ.hurtWorldActor) CBZ.hurtWorldActor(a, dmg, imp);
     else if (def && def.hurt) def.hurt(a, dmg, imp);
     return { head: !!hit.head, down: !was && !!a.dead, dropped: false, dmg: dmg };
@@ -4438,6 +4446,7 @@
   const _killShot = { dirX: 0, dirZ: 0, zone: null, cal: 1, wkey: "", dist: 0, point: null, head: false };
   function gunHit(hit, w, shotDir) {
     const a = hit.actor;
+    if (hit.thru > 0 && hit.thru < 1) { w = Object.assign(Object.create(w), { damage: w.damage * hit.thru * (hit.head ? 1.5 : 1) }); hit.head = false; }      // (what came through his shield)
     if (CBZ.game.mode === "city") return cityGunHit(a, hit, w, shotDir);
     if (islandShots() && CBZ.bots && CBZ.bots.indexOf(a) >= 0) return islandGunHit(a, hit, w);
     // the islands' street people, police and animals take a round the city's way
@@ -4826,7 +4835,17 @@
   // Resolve glazing once for the exact travelled segment. An earlier
   // implementation extended it past hard cover and behind the muzzle,
   // and could damage a target through a still-intact security pane.
-  function throughGlass(hit, o, d, reach) {
+  /* THE SHEET OF SOMEBODY'S RIOT SHIELD, on the same line: it stops there, or goes on to him with what is left of it (hit.thru). */
+  function onShield(hit, o, d, reach, w) {
+    const RS = CBZ.riotShield; if (!RS || !RS.live.length || !w || w.flame) return hit;
+    const h = RS.ray(o, d, hit.dist == null ? reach : Math.min(reach, hit.dist), CBZ.playerChar, hit.actor); if (!h) return hit;
+    const k = w.nonlethal ? (RS.hit(h.H, { s: h.s, y: h.y, melee: "rock", force: w.key === "taser" ? 0.1 : 1, dir: d }), 0) : RS.hit(h.H, { s: h.s, y: h.y, round: w.id || w.key, pellets: 1, dir: d });
+    const who = h.H.own; if (who && who.kind === "cop" && !who.netKind && CBZ.game.mode === "city" && CBZ.cityHurtCop) CBZ.cityHurtCop(who, 1e-4, { sheet: true, byPlayer: true, fromX: o.x, fromZ: o.z, force: 0 });      // (a shot at an officer, wherever it stopped)
+    if (k > 0) { hit.thru = k; return hit; }
+    return { heldByGlass: true, onShield: true, point: h.point.clone(), dist: h.t, carGlass: hit.carGlass };
+  }
+  function throughGlass(hit, o, d, reach, w) { return onShield(throughPanes(hit, o, d, reach), o, d, reach, w); }
+  function throughPanes(hit, o, d, reach) {
     const glass = CBZ.cityShatterRay || (econHands() ? CBZ.islandGlassRay : null);
     if (!glass) return hit;
     const q = { directPlayer: true, round: {} };
@@ -5213,7 +5232,7 @@
     const seg = flightSegment(b, dt, _bPrev, _bNow, _bDir), w = b.w;
     if (!(seg > 0)) { b.live = false; return; }
     const resolved = clipShot(resolveShot(w, _bDir, _bPrev, seg), _bPrev, _bDir, seg, true);
-    const hit = throughGlass(resolved, _bPrev, _bDir, seg);
+    const hit = throughGlass(resolved, _bPrev, _bDir, seg, w);
     const struck = struckTarget(hit) || hit.visible || hit.ground || hit.heldByGlass;
     const end = struck ? hit.point : _bNow;
     const len = struck ? hit.dist : seg;
@@ -5281,7 +5300,7 @@
     }
     const bare = findActorHit(o, d, 60, w, false);
     const ch0 = findCarHit(o, d, 60);
-    const hit = throughGlass(resolveShot(w, d, o), o, d, w.range);
+    const hit = throughGlass(resolveShot(w, d, o), o, d, w.range, w);
     const out = { carT: ch0 ? +ch0.dist.toFixed(2) : null, bare: bare ? { dist: +bare.dist.toFixed(2), occ: !!bare.occupant, inCar: !!(bare.actor && bare.actor.inCar) } : null, kind: reticleHitKind(hit), dist: hit.dist, glass: hit.carGlass ? hit.carGlass.length : 0,
                   seat: !!hit.seat, carInside: !!hit.carInside };
     landRound(w, hit, d, o, caliber(w), newLand(), null);
@@ -5356,6 +5375,7 @@
     const modSupp = !!(CBZ.gunModsSuppressed && CBZ.gunModsSuppressed(_mid));
     const modRec = (CBZ.gunModsRecoilMul && CBZ.gunModsRecoilMul(_mid)) || 1;
     if (shotCD > 0) return;
+    if (shieldArm() && CBZ.shieldHand) { const q = aimedActor(1.3); if (q && q.actor && CBZ.shieldHand.close(q.actor)) { shotCD = 0.5; return; } }      // (he stands against the shield)
     if (fps.reloading > 0) {
       if (w.shellReload && fps.rounds[fps.weapon] > 0) {
         fps.reloading = 0;
@@ -5920,7 +5940,7 @@
         continue;
       }
       const resolved = resolveShot(w, shotDir, origin);
-      const hit = throughGlass(w.nonlethal ? resolved : clipShot(resolved, origin, shotDir, w.range, false), origin, shotDir, w.range);
+      const hit = throughGlass(w.nonlethal ? resolved : clipShot(resolved, origin, shotDir, w.range, false), origin, shotDir, w.range, w);
       hit.suppressed = modSupp; hit.muzzle = origin;
       if (volley && i < 5) {
         if (i === 0) sightPoint.copy(hit.point);
@@ -6724,7 +6744,7 @@
     }
 
     if (fps.reloading > 0) {
-      fps.reloading -= dt;
+      fps.reloading -= shieldArm() ? dt * 0.62 : dt;             // (one-handed behind a shield it takes longer)
       if (fps.reloading <= 0) finishReloadStep();
       else setAmmoHud();
     }

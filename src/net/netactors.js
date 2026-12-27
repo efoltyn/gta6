@@ -326,6 +326,7 @@
       R._deadPosed = false;
     }
     R.dead = !!m.dead; R.crouch = !!m.cr; R.quiet = !!m.q; R.sb = Array.isArray(m.sb) && m.sb.length === 5 && m.sb.every(Number.isFinite) && !m.dead ? m.sb : null;
+    R.sh = Array.isArray(m.sh) && m.sh.length === 3 && m.sh.every(Number.isFinite) ? m.sh : null;
     const wasDriving = R.driving;
     R.driving = !!(m.car || m.fly);
     if (!m.fly && R.fly) { R.fly = null; dropCar(R); R.carWay.clear(); }
@@ -693,6 +694,7 @@
           }
           dressRemote(R);
         } catch (e) {}
+        if ((R.sh || R.ch._rsh) && CBZ.shieldNet) CBZ.shieldNet.wear(R);
         continue;
       }
       if (R.group) R.group.visible = false;
