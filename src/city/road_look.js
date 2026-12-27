@@ -8,8 +8,9 @@
    CBZ.roadLook
      paint: { yellow, white, wornK }   hex numbers for setHex. ColorManagement
                     is OFF in this build, so a hex goes to the shader as a
-                    LINEAR albedo: these look dark in a picker and right on
-                    the road. (0xdcb035, picked by eye, came out cream.)
+                    LINEAR albedo, and daylight more than doubles it:
+                    these look dark in a picker and right on the road.
+                    (0xdcb035, picked by eye, came out cream.)
                     wornK: what is left of the paint where tyres cross it.
      paintCss: { yellow, white }       the same two for a canvas texture
      line, dash, cycle, gapDouble      metres
@@ -22,7 +23,8 @@
      paintMaterial() -> the line paint, vertexColors, worn, over every deck
 
    THE MATERIAL IS PAINTED IN WORLD METRES: no uv, two kinds laid edge to edge
-   line up. The vertex colour multiplies it, so a builder fades one kind into
+   line up. The geometry must carry a colour attribute (white: as it is); it
+   multiplies the asphalt, so a builder fades one kind into
    the other by asphalt(b).tint / asphalt(a).tint. Two OPTIONAL attributes turn
    on what belongs to a lane; a mesh without them is plain asphalt:
      aSec        vec4 (lateral metres from the centreline, metres along,
@@ -37,8 +39,8 @@
   const CBZ = window.CBZ, THREE = window.THREE;
   if (!CBZ || !THREE) return;
 
-  const PAINT = { yellow: 0x9e660d, white: 0x999b98, wornK: 0.6 };
-  const PAINT_CSS = { yellow: "#cdaa41", white: "#cbccca" };
+  const PAINT = { yellow: 0x6e4009, white: 0x727370, wornK: 0.6 };
+  const PAINT_CSS = { yellow: "#af8935", white: "#b2b3b1" };
   const KIND = {
     highway: { tint: 0xc2c2c2, tile: 4, age: 0.5 },
     street: { tint: 0xa8a8a8, tile: 4, age: 0.65 },
@@ -67,7 +69,7 @@
     "  float fine = 1.0 - smoothstep(14.0, 60.0, dist), mid = 1.0 - smoothstep(90.0, 320.0, dist);",
     "  vec3 c = diffuseColor.rgb;",
     "  if (uKind < 0.5) {",
-    "    c *= (0.89 + 0.22 * hwN(w * 0.021 + 3.7)) * (0.95 + 0.10 * hwN(w * 0.13 + 9.1));",
+    "    c *= (0.84 + 0.32 * hwN(w * 0.021 + 3.7)) * (0.95 + 0.10 * hwN(w * 0.13 + 9.1));",
     // the aggregate: asphaltDetail leaves it out on the lowest tier, which is
     // the phone's, and a road without it is a flat sheet
     "#ifdef HW_GRAIN",
@@ -91,7 +93,7 @@
     // tyres darken two paths, engines drip between them, dust stays by the lines
     "        float wp = (abs(lc) - 0.9) / 0.42; wp = exp(-wp * wp) * (0.6 + 0.4 * hwN(vec2(s * 0.012, id)));",
     "        float oil = exp(-lc * lc / 0.12) * (0.35 + 0.65 * smoothstep(0.35, 0.8, hwN(w * 0.8 + 13.0)));",
-    "        c *= (1.0 - 0.20 * wp) * (1.0 - 0.17 * oil) * (1.0 + 0.08 * smoothstep(1.35, 1.75, abs(lc)));",
+    "        c *= (1.0 - 0.28 * wp) * (1.0 - 0.22 * oil) * (1.0 + 0.10 * smoothstep(1.35, 1.75, abs(lc)));",
     // the seam between two passes of the paver, a hand beside the line; runs of it sealed with tar
     "        float jn = floor(o / vLane.y + 0.5), jd = abs(o - jn * vLane.y - 0.17 + (hwN(vec2(s * 0.22, jn + side)) - 0.5) * 0.05);",
     "        float seal = smoothstep(0.50, 0.58, hwN(vec2(s * 0.045, jn + side + 40.0)));",
