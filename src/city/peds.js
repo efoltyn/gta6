@@ -1252,7 +1252,7 @@
     const _rigSeed = DORM_ON ? (opts.rigSeed != null ? opts.rigSeed >>> 0 : (++_rigSeedN * 2654435761) >>> 0) : null;
     const _faceSeed = _rigSeed != null ? _rigSeed : opts.rigSeed != null ? opts.rigSeed >>> 0 : null;
     // (his own number: his cut, his beard, which of his brothers he looks like, whether he is past forty)
-    const own = (Math.imul((skin ^ outfit) | 0, 40503) ^ Math.imul((roll * 65536) | 0, 2654435761) ^ (_faceSeed | 0) ^ Math.imul(String(opts.name || "").length + 1, 7919)) | 0;
+    const own = (Math.imul((skin ^ outfit) | 0, 40503) ^ Math.imul((roll * 65536) | 0, 2654435761) ^ (opts.rigSeed | 0) ^ Math.imul(String(opts.name || "").length + 1, 7919)) | 0;
     const her = from ? from.heritage : CBZ.heritageLike ? CBZ.heritageLike(skin, null, own, told ? [told] : demo?.home) : null;
     const _look = {
       legs: pick(PANTS, r()), torso: outfit, collar: outfit, arms: outfit, skin, hair: hairFor(r()),
@@ -3347,7 +3347,7 @@
      third time and the diff applied. Hands, limbs, hair, torso and face are
      put on their near tier first: the tier a fresh build has.
      A wounded, knocked-down, falling or real-bodied (entities/people.js)
-     sleeper keeps his rig. While it is gone p.char is null (every caller
+     sleeper keeps his rig, and so does whoever holds something (entities/carry.js). While it is gone p.char is null (every caller
      guards it; the sleeper is off the roster) and p.group a bare group
      standing on p.pos. ?cfg_PHONE_RIG_RELEASE=0 keeps every rig. */
   if (CBZ.CONFIG.PHONE_RIG_RELEASE == null) CBZ.CONFIG.PHONE_RIG_RELEASE = true;
@@ -3361,8 +3361,10 @@
     const R0 = Math.random;
     let s = (seed >>> 0) || 1;
     Math.random = function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+    // (in one of the crowd's heads, as nearTier leaves the sleeper: his own is cut when somebody is near enough to see it, systems/facial.js)
     let ch;
-    try { ch = trying ? CBZ.characterTry(look) : makeCharacter(look); } finally { Math.random = R0; }
+    CBZ.crowdHeads = true;
+    try { ch = trying ? CBZ.characterTry(look) : makeCharacter(look); } finally { Math.random = R0; CBZ.crowdHeads = false; }
     if (typeof ch === "function") return ch;                 // (something for him must be cut first: aheadSteps)
     if (ch && ch.group) { let k = 0; ch.group.traverse(function (o) { o._rb = k++; }); }
     return ch;
@@ -3381,7 +3383,7 @@
   }
   function rigReleasable(p) {
     const ch = p.char, g0 = p.group;
-    if (!ch || !g0 || p._rigSeed == null || !ch.look || ch._people || p.dead || p._rigRel || p._rigKeep) return false;
+    if (!ch || !g0 || ch._carry || p._rigSeed == null || !ch.look || ch._people || p.dead || p._rigRel || p._rigKeep) return false;
     if (g0._rb !== 0 || !g0.children.length) return false;
     if ((p.maxHp && p.hp < p.maxHp) || p.ko > 0 || p._wounds || p.ragdoll) return false;
     if ((ch.fall && ch.fall.on) || (ch.hitReact && ch.hitReact.on)) return false;
@@ -3482,7 +3484,7 @@
   const SKIP_FIELD = /^_(ww|fa|face|lod|rb)/;
   function nearTier(ch) {
     try { if (ch.setHandLod) ch.setHandLod(1); } catch (e) {}
-    try { const H = CBZ.human; if (H && H.faceLod) { H.faceLod(ch, true); if (H.facePose && H.faceRestPose) H.facePose(ch, H.faceRestPose); } } catch (e) {}
+    try { const H = CBZ.human; if (H && H.faceLod) { if (H.faceMid) H.faceMid(ch, true); H.faceLod(ch, true); if (H.facePose && H.faceRestPose) H.facePose(ch, H.faceRestPose); } } catch (e) {}
   }
   function indexRig(g0) { const map = []; g0.traverse(function (o) { if (o._rb != null) map[o._rb] = o; }); return map; }
   // live vs probe -> the diff, or null when it cannot be written down
