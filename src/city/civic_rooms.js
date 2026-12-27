@@ -1277,6 +1277,11 @@
       // the cell is the far two thirds of the room, behind bars; the officer's chair on this side of them
       const bf = min(1.7, W * 0.36);
       cellBars(L, -D / 2, D / 2, bf, 0);
+      // painted steel over the court's panelling on the prisoner's side of them, and bars before the window
+      for (const e of [-1, 1]) L.box(e * (D / 2 - 0.035), (bf + W) / 2 + 0.03, 0, 0.07, 1.3, W - bf - 0.08, 0x8b9690);
+      L.box(0, W - 0.05, 0, D - 0.02, 0.96, 0.1, 0x8b9690);
+      for (const y of [1.0, 1.72, 2.46]) L.box(0, W - 0.07, y, D - 0.1, 0.05, 0.025, 0x4a525e);
+      for (let i = 0, n = max(4, Math.round(D / (CBZ.deviceClass === "phone" ? 0.28 : 0.14))); i <= n; i++) L.cyl(-D / 2 + 0.06 + (D - 0.12) * i / n, W - 0.07, 1.0, 0.012, 1.5, 0x5a626e, { seg: 5 });
       L.box(0, W - 0.24, 0.42, min(D - 0.3, 2.4), 0.06, 0.44, 0x5a5e66);                                       // the bench on the far wall
       for (const e of [-0.9, 0, 0.9]) L.box(e, W - 0.24, 0, 0.06, 0.42, 0.4, 0x3a3e46);
       L.seat(0, W - 0.3, 0, -1, "bench", 0.48);
