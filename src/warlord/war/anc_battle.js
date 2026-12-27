@@ -123,7 +123,7 @@
   const board = (kind, p, q, hex) => { pools[kind].put(p, q); pools[kind + "Face"].put(p, q, hex); };
   // the ones standing in a board: it is at p, turned by q, and looks along its own +z
   function stuckIn(sj, p, q) {
-    if (sj) for (const j of sj) { _v.set(Math.sin(j.a) * 0.3, 0.30, -1).normalize().applyQuaternion(q); const hit = _p2.set(j.x, j.y * 0.7, 0.05).applyQuaternion(q).add(p); shaft(hit, _v, 0.24); }
+    if (sj) for (const j of sj) { _v.set(Math.sin(j.a) * 0.45, 0.12 + 0.5 * (j.y + 0.42), -1).normalize().applyQuaternion(q); const hit = _p2.set(j.x, j.y * 0.7, 0.05).applyQuaternion(q).add(p); shaft(hit, _v, 0.24); }
   }
   const _p2 = new THREE.Vector3(), _p3 = new THREE.Vector3(), _qs = new THREE.Quaternion();
   function litter() {
@@ -256,8 +256,8 @@
     thud(e) { voice("wood", e.x, e.z, 1.1); }, parry(e) { voice("iron", e.x, e.z, 1); }, snap(e) { voice("crack", e.x, e.z, 1); },
     stick(e) { voice("thud", e.x, e.z, 0.25); puff(e.x, F.h(e.x, e.z) + 0.05, e.z, 0.2, 0.25, 0.7, 0, 0.5, 0); },
     wound(e) { voice("flesh", e.x, e.z, 1); if (Math.random() < 0.5) voice("shout", e.x, e.z, 0.8, true); if (far(e.x, e.z) < 24) for (let i = 0; i < (PHONE ? 2 : 5); i++) puff(e.x, F.h(e.x, e.z) + e.a, e.z, 0.030 + Math.random() * 0.03, 0.9, 0.5, (Math.random() - 0.5) * 1.8, Math.random() * 1.5, (Math.random() - 0.5) * 1.8, true); },
-    dead(e) { const m = B.men[e.a]; later(0.75, () => { voice("thud", m.x, m.z, 0.5); puff(m.x, m.y + 0.1, m.z, 0.6, 0.22, 1.2, 0, 0.3, 0); }); later(1.6, () => stain(m.x, m.z, 0.9 + Math.random() * 0.6)); if (Math.random() < 0.45) voice("shout", e.x, e.z, 1, true); },
-    down(e) { const m = B.men[e.a]; later(0.75, () => voice("thud", m.x, m.z, 0.5)); later(1.8, () => stain(m.x, m.z, 0.6)); voice("shout", e.x, e.z, 1, true); },
+    dead(e) { const m = B.men[e.a]; later(0.75, () => { voice("thud", m.x, m.z, 0.5); puff(m.x, m.y + 0.1, m.z, 0.6, 0.22, 1.2, 0, 0.3, 0); }); later(1.6, () => stain(m.x, m.z, 1.3 + Math.random() * 0.9)); if (Math.random() < 0.45) voice("shout", e.x, e.z, 1, true); },
+    down(e) { const m = B.men[e.a]; later(0.75, () => voice("thud", m.x, m.z, 0.5)); later(1.8, () => stain(m.x, m.z, 0.9)); voice("shout", e.x, e.z, 1, true); },
     drop(e) { later(0.36, () => voice("wood", e.x, e.z, 0.35)); }, bowl(e) { voice("thud", e.x, e.z, cl(e.a / 8, 0.3, 1.1)); },
     neigh(e) { voice("neigh", e.x, e.z, 1); }, horsedown(e) { voice("neigh", e.x, e.z, 1.2); }, horsefell(e) { voice("thud", e.x, e.z, 1.4); puff(e.x, F.h(e.x, e.z) + 0.2, e.z, 1.5, 0.4, 1.8, 0, 0.6, 0); if (far(e.x, e.z) < 9) shake(0.25); },
     refuse(e) { voice("neigh", e.x, e.z, 0.9); const q = mate(e.x, e.z, 0, 12) || mate(e.x, e.z, 1, 12); if (q && q.K.foot) say(q, "refuse", 25); }, thrown(e) { voice("shout", e.x, e.z, 1, true); },
@@ -484,7 +484,7 @@
     const rep = { outcome: out2, yourDead: new Array(Math.min(mine, O.mine.figs)).fill(0), theirDead: new Array(Math.min(theirs, O.theirs.figs)).fill(0), tally: t, seconds: Math.round(B.t), youFell: !!you }, cb = done; teardown(); if (cb) cb(rep);
   }
   function teardown() {
-    if (!live) return; live = false; A.on = false; micro.offFrame(frame); silence();
+    if (!live) return; live = false; A.on = false; micro.offFrame(frame); silence(); if (CBZ.speech && CBZ.speech.clear) CBZ.speech.clear();
     if (layer) layer.dispose(); if (herd) herd.dispose(); if (herdE) herdE.dispose(); for (const k in pools || {}) pools[k].off(); layer = herd = herdE = pools = null;
     if (dust) { CBZ.scene.remove(dust.pts); dust.g.dispose(); dust.mat.dispose(); dust = null; } if (stains) { CBZ.scene.remove(stains.m); stains.geo.dispose(); stains.mat.map.dispose(); stains.mat.dispose(); stains.m.dispose(); stains = null; }
     if (Y) { CBZ.scene.remove(Y.ch.group); for (const q of Y.dark) CBZ.scene.remove(q); Y.sm.map.dispose(); Y.sm.dispose(); Y.sg.dispose(); }
@@ -528,10 +528,10 @@
       layer = CG.layer({ name: "ancient", cap: B.men.length + 60, parent: CBZ.scene, maxDraw: 330, kit: true });
       if (B.horses.length) herd = Bs.herd("horse", CBZ.scene, B.horses.length + 2); if (B.eles.length) herdE = Bs.herd("elephant", CBZ.scene, B.eles.length + 1);
       pools = {}; for (const [n, c] of [["oval", 170], ["ovalFace", 170], ["round", 170], ["roundFace", 170], ["sword", 150], ["spear", 110], ["javelin", PHONE ? 260 : 620], ["pike", 80], ["standard", 16], ["banner", 16], ["horn", 3]]) pools[n] = pool(n, c);
-      buildDust(); buildStains(); const g = B.sides[0].guard, L = B.sides[0].line; buildYou({ x: 0, z: (L[0] ? L[0].z : -40) + 5.5 }); void g; live = A.on = true; acc = 0; T = 0; frozen = false; wait = []; extra = []; saidAt[0] = saidAt[1] = 0; for (const k in saidK) delete saidK[k];
+      buildDust(); buildStains(); const g = B.sides[0].guard, L = B.sides[0].line; buildYou({ x: 0, z: (L[0] ? L[0].z : -40) + 2.2 }); void g; live = A.on = true; acc = 0; T = 0; frozen = false; wait = []; extra = []; saidAt[0] = saidAt[1] = 0; for (const k in saidK) delete saidK[k];
       buildHud(); wake(); micro.onFrame(frame, { order: 30, id: "ancient-battle" }); if (!O.coarse && micro.lock) micro.lock(); return true;
     });
   }
-  A.stop = teardown; A.freeze = (on) => { frozen = !!on; }; A.advance = (sec) => { if (live) advance(sec); }; A.order = (k, who) => { if (who) Y.who = who; order(k); };
+  A.__f = frame; A.stop = teardown; A.freeze = (on) => { frozen = !!on; }; A.advance = (sec) => { if (live) advance(sec); }; A.order = (k, who) => { if (who) Y.who = who; order(k); };
   A.state = () => ({ B, F, Y, layer, herd, K });
 })();

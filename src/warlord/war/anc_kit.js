@@ -163,7 +163,7 @@
         m.add(new THREE.LatheGeometry([[1.10, -0.30], [1.08, -0.05], [1.02, 0.35], [0.84, 0.72], [0.50, 1.00], [0.16, 1.14], [0.0, 1.18]].map((p) => new THREE.Vector2(p[0], p[1])), 14), BRONZE, null, (x, y) => 0.86 + 0.16 * clamp01(y));
         m.add(new THREE.SphereGeometry(0.15, 6, 5), BRONZE, at(0, 1.24, 0));
         m.add(new THREE.CylinderGeometry(1.16, 1.42, 0.10, 14, 1, true, PI * 0.62, PI * 0.76), BRONZE, at(0, -0.33, 0));      // the guard over his neck
-        for (const s of [1, -1]) m.add(new THREE.BoxGeometry(0.07, 0.86, 0.52), BRONZE, at(1.00 * s, -0.68, 0.30, 0.10, -0.2 * s, 0.12 * s));                       // the cheek pieces
+        for (const s of [1, -1]) m.add(new THREE.BoxGeometry(0.05, 0.72, 0.44), BRONZE, at(0.90 * s, -0.60, 0.30, 0.10, -0.28 * s, 0.20 * s));                       // the cheek pieces
         break;
       }
       case "plume": { m.add(new THREE.ConeGeometry(0.30, 1.5, 6), 0x3a2a20, at(0, 1.75, -0.35, -0.55, 0, 0)); break; }
@@ -208,7 +208,7 @@
       for (const h of [head].concat(hair)) { if (!h.geometry || !h.visible) continue; h.geometry.computeBoundingBox(); far.copy(h.geometry.boundingBox).applyMatrix4(_m2.multiplyMatrices(_m1, h.matrixWorld)); if (h === head || far.max.y < _bx.max.y + 0.2) _bx.union(far); }
       const hb = head.geometry.boundingBox.clone().applyMatrix4(_m2.multiplyMatrices(_m1, head.matrixWorld));
       const rx = (hb.max.x - hb.min.x) / 2 * 1.02, rz = (hb.max.z - hb.min.z) / 2 * 1.02, top = Math.max(hb.max.y, Math.min(_bx.max.y, hb.max.y + 0.04)), H0 = hb.max.y - hb.min.y;
-      const wear = function (cls, geo) { const m = put(cls, geo, seat, S_FIXED); m.scale.set(rx * 1.03, H0 * 0.42, rz * 1.03); m.position.set((hb.max.x + hb.min.x) / 2, top - H0 * 0.42 * 1.06, (hb.max.z + hb.min.z) / 2 - rz * 0.03); };
+      const wear = function (cls, geo) { const m = put(cls, geo, seat, S_FIXED); m.scale.set(rx * 1.13, H0 * 0.42, rz * 1.05); m.position.set((hb.max.x + hb.min.x) / 2, top - H0 * 0.42 * 1.06, (hb.max.z + hb.min.z) / 2 - rz * 0.03); };
       wear("helmet", K.geo("helmet")); wear("plume", K.geo("plume")); wear("crest", K.geo("crest"));
       H.hair = hair.slice();
       if (!paint) for (const h of hair) { h.userData.cgGear = 3; }           // (hair is not pressed through bronze)
@@ -231,7 +231,7 @@
       const b = pel.geometry.boundingBox.clone().applyMatrix4(_m2.multiplyMatrices(_m1.copy(seat.matrixWorld).invert(), pel.matrixWorld));
       const rx = (b.max.x - b.min.x) / 2, rz = (b.max.z - b.min.z) / 2, cx = (b.max.x + b.min.x) / 2, cz = (b.max.z + b.min.z) / 2, L = 0.60;
       const sk = new THREE.CylinderGeometry(1, 1, 1, 18, 3, true), P = sk.attributes.position;
-      for (let i = 0; i < P.count; i++) { const v = 0.5 - P.getY(i), a = Math.atan2(P.getX(i), P.getZ(i)), f = 1 + 0.05 * Math.sin(a * 9) * v; P.setXYZ(i, Math.sin(a) * (rx * 1.06 + 0.05 * v) * f, b.max.y - v * L, Math.cos(a) * (rz * 1.10 + 0.16 * v) * f); }
+      for (let i = 0; i < P.count; i++) { const v = 0.5 - P.getY(i), a = Math.atan2(P.getX(i), P.getZ(i)), f = 1 + 0.05 * Math.sin(a * 9) * v; P.setXYZ(i, Math.sin(a) * (rx * 1.06 + 0.05 * v) * f, b.max.y - v * L, Math.cos(a) * (rz * 1.10 + 0.11 * v) * f); }
       sk.computeVertexNormals();
       const s = put("dress", sk, seat, S_SHIRT); s.position.set(cx, 0, cz);
       const be = new Mould().add(new THREE.CylinderGeometry(1, 1, 0.07, 18, 1, true).scale(rx * 1.11, 1, rz * 1.15), LEATHER).add(new THREE.BoxGeometry(0.09, 0.09, 0.02), BRONZE, at(0, 0, rz * 1.16)).done();
@@ -240,7 +240,7 @@
     // a captain's cloak, off the shoulders down his back
     if (ch.parts && ch.parts.la && ch.body) {
       const sh = ch.parts.la.position, w = Math.abs(sh.x) * 0.98, g = new THREE.PlaneGeometry(1, 1, 8, 6), P = g.attributes.position;
-      for (let i = 0; i < P.count; i++) { const u = P.getX(i) * 2, v = 0.5 - P.getY(i); P.setXYZ(i, u * w * (1 + 0.22 * v), sh.y + 0.13 - v * 1.32, -0.20 - 0.10 * v - 0.05 * (1 - u * u) + 0.035 * Math.sin(u * 7.5) * v); }
+      for (let i = 0; i < P.count; i++) { const u = P.getX(i) * 2, v = 0.5 - P.getY(i); P.setXYZ(i, u * w * (1 + 0.22 * v), sh.y + 0.13 - v * 1.32, -0.21 - 0.21 * v - 0.05 * (1 - u * u) + 0.035 * Math.sin(u * 7.5) * v); }
       g.computeVertexNormals(); put("cloak", g, ch.body, S_GEAR);
     }
     return H;
