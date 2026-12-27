@@ -4279,7 +4279,7 @@
     this._heldT = this._fixture = this._asks = this._from = this._matSwapF = this._segT = this._seg = this._asideT = this._world = this.owned =
     this.tgt = this.loadKg = this.speed = this.flung = this.armoredAggroed = this.armoredHull = this.detailStyle = this.lightsOff =
     this.lastCrashScore = this._pullHoldT = this._arrestRide = this._flats = this._onFire = this._pursuit = this._lift = this._yawRate = this._fuse =
-    this._burnByPlayer = this._perfBaseFeel = this._cbzDrive = this._airY = this._airVy = this._captive = this._unitResp = this._flooded =
+    this._blast = this._burnByPlayer = this._perfBaseFeel = this._cbzDrive = this._airY = this._airVy = this._captive = this._unitResp = this._flooded =
     this._liftUp = this._mark = this._trunk = this._anchor = this._scrapeAmt = this._pitch = this._airPitch = this._gunSeenT = this._gigFare =
     this._boatRec = this._gigLate = this._jackDone = this._airRoll = this._airborne = this._gunLowered = this._yoursErrand = this._fireT =
     this._gunMount = this._rimT = this._steerInput = this._burnTickCD = this._modLaunchCD = this._huskT = this._gig = this._gigBest = this._standing =
@@ -7125,6 +7125,34 @@
   // ---- PUBLIC: take damage from bullets / explosions elsewhere (combat, cops).
   //      amount is in engine-HP points; opts.byPlayer attributes the kill. A
   //      direct hit on an already-smoking car can light it; big hits pop it. ----
+  /* WHAT DID THIS TO THE CAR. Owner, 2026-12-27: "says run over for the way I
+     killed people when I nuked them". Everybody in a car that a bomb wrecks, and
+     everybody the thrown wreck lands on, died "in the crash" or was "run over",
+     and the feed made "You ran over ..." of both. A car remembers the blast that
+     hit it for as long as it can still be moving or burning from it, and a
+     nuclear one is not forgotten for the petrol tanks that go up after it. */
+  const BLAST_MS = 25000;
+  function noteBlast(car, cause, by) {
+    const b = car._blast, t = CBZ.now || 0, c = cause || "explosion";
+    if (b && t - b.t < BLAST_MS && /nuclear/.test(b.cause) && !/nuclear/.test(c)) return;
+    car._blast = { cause: c, t: t, by: by };
+  }
+  function blastOf(car) { const b = car && car._blast; return b && (CBZ.now || 0) - b.t < BLAST_MS ? b : null; }
+  function carCause(car, word) { const b = blastOf(car); return b ? b.cause : car && car._exploded ? "explosion" : word; }
+  CBZ.cityCarCause = carCause;
+  /* THE BOMB TAKES A CAR THAT IS ONLY A RECORD AS A RECORD. Every parked car under it was built whole (its body, its paint, the people
+     in it) to be dented, crazed, burnt and thrown away in the next step: ten megabytes of a phone's memory for cars nobody saw. What
+     the wave guts is gone; what it does not is hurt on paper, and is dented when it is built. True: it is seen to. */
+  CBZ.cityBlastCarUnbuilt = function (car, amount, opts) {
+    if (!car || !car._deferred || car.dead || car.player || car.owned || car.stolen || car._playerLeft || car.mods || car.npcDriver || car._raceCar || car._navalMission || car._emergency || car._lockupRec || car._carBomb) return false;
+    noteBlast(car, opts && opts.cause, !!(opts && opts.byPlayer));
+    car.engineHp = (car.engineHp == null ? 100 : car.engineHp) - amount;
+    if (car.engineHp > 0) return true;
+    car._exploded = car.dead = true;
+    if (car._proxy && CBZ.carInstances) CBZ.carInstances.release(car);
+    leaveSleep(car); disposeCar(car);
+    return true;
+  };
   CBZ.cityDamageCar = function (car, amount, opts) {
     wakeCar(car);
     if (!car || car.dead) return;
@@ -7132,6 +7160,7 @@
     if (car._raceCar) return;
     opts = opts || {};
     if (opts.byPlayer) car._burnByPlayer = true;
+    if (opts.blast) noteBlast(car, opts.cause, !!opts.byPlayer);
     // YOU HIT A POLICE CAR: the officers in it report it themselves, at once
     // (police.js cityPoliceUnitHit). Before the engine maths, so a round that
     // kills the car is still a round fired at the men inside it.
@@ -7225,7 +7254,7 @@
     const fx = sp > 0.5 ? car.vx / sp : Math.sin(car.heading || 0), fz = sp > 0.5 ? car.vz / sp : Math.cos(car.heading || 0);
     if (ped && !ped.dead && CBZ.cityKillPed) CBZ.cityKillPed(ped, stays
       ? { dir: { x: fx, y: 0, z: fz }, force: 0, fling: 0, byPlayer: !!car._burnByPlayer }
-      : { fromX: car.pos.x, fromZ: car.pos.z, force: 5, fling: 2, byPlayer: !!car._burnByPlayer }, "killed in the crash");
+      : { fromX: car.pos.x, fromZ: car.pos.z, force: 5, fling: 2, byPlayer: !!car._burnByPlayer }, carCause(car, "killed in the crash"));
     if (stays) { car.npcDriver = null; car._occOwnsDriver = false; }
     car.npcWanted = 0; car.stolen = false; car.roadRageTarget = null; car.roadRageT = 0; car.pullover = 0;
     car._routeDrive = null; car._rrDrive = null;
@@ -9136,10 +9165,10 @@
     const p = st.ped, harm = st.harm || 0; if (!p || p.dead || !(harm > 0)) return;
     st.harm = 0; const mine = !!car._burnByPlayer, v = carVel(car), l = Math.hypot(v.x, v.z) || 1, dir = { x: v.x / l, y: 0, z: v.z / l };
     if (out && !p.child && nearCam2(car.pos.x, car.pos.z, 60) && throwOut(car, st, out, b, harm)) return;
-    if (p.kind === "cop" && CBZ.cityHurtCop) { CBZ.cityHurtCop(p, harm, { byPlayer: mine, dir: dir, force: 0 }); return; }
+    if (p.kind === "cop" && CBZ.cityHurtCop) { CBZ.cityHurtCop(p, harm, { byPlayer: mine, dir: dir, force: 0, cause: carCause(car, "killed in the crash") }); return; }
     if (harm >= (p.hp || 100)) {
       if (p === car.npcDriver) killNpcDriverInCar(car);
-      else if (CBZ.cityKillPed) CBZ.cityKillPed(p, { dir: dir, force: 0, fling: 0, byPlayer: mine }, "killed in the crash");
+      else if (CBZ.cityKillPed) CBZ.cityKillPed(p, { dir: dir, force: 0, fling: 0, byPlayer: mine }, carCause(car, "killed in the crash"));
       return;
     }
     p.hp = Math.max(1, (p.hp || 100) - harm); p.fear = Math.max(p.fear || 0, 5); p.alarmed = Math.max(p.alarmed || 0, 5);
@@ -9161,7 +9190,7 @@
     if (p.group) { p.group.position.copy(p.pos); p.group.visible = true; }
     const dead = harm >= (p.hp || 100);
     if (dead && p.kind === "cop" && CBZ.cityHurtCop) CBZ.cityHurtCop(p, harm + 200, { byPlayer: !!car._burnByPlayer, dir: { x: s, y: 0, z: c }, force: 0 });
-    else if (dead && CBZ.cityKillPed) CBZ.cityKillPed(p, { dir: { x: s, y: 0, z: c }, force: 0, fling: 0, byPlayer: !!car._burnByPlayer }, "thrown from the car");
+    else if (dead && CBZ.cityKillPed) CBZ.cityKillPed(p, { dir: { x: s, y: 0, z: c }, force: 0, fling: 0, byPlayer: !!car._burnByPlayer }, carCause(car, "thrown from the car"));
     else { p.hp = Math.max(1, (p.hp || 100) - harm); p.fear = 9; }
     if (!p.dead) p.ko = Math.max(p.ko || 0, 3 + harm * 0.05);                                 // read when he comes to rest: how long he lies there
     const v = { vx: vx * 0.9 + (front ? 0 : c * sd * 2.8), vy: front ? 2.4 : 1.4, vz: vz * 0.9 - (front ? 0 : s * sd * 2.8) };
@@ -9823,7 +9852,7 @@
         // you get hit the SAME way you hit others: a fast car FLINGS you into a
         // ragdoll tumble (physics.js owns the airborne state); a slow one knocks
         // you down. Damage and shake scale hard with speed.
-        if (cityHit && CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(Math.min(165, 12 + vmag * 5), car.pos.x, car.pos.z, "run over", false, car.npcDriver || null, vmag < 18);
+        if (cityHit && CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(Math.min(165, 12 + vmag * 5), car.pos.x, car.pos.z, carCause(car, "run over"), false, blastOf(car) ? null : car.npcDriver || null, vmag < 18);
         else if (!cityHit && CBZ.hurtWorldPlayer) CBZ.hurtWorldPlayer(Math.min(165, 12 + vmag * 5), car.pos.x, car.pos.z, "run over");
         const pa = cityHit ? (CBZ.city && CBZ.city.playerActor) : (CBZ.surv && CBZ.surv.playerActor);
         if (!P.dead && CBZ.body && pa) {
@@ -9897,7 +9926,8 @@
         // strike (`strike`) it paints them where his body actually met them
         const imp = { fromX: car.pos.x, fromZ: car.pos.z, force: 8 + vmag * 0.35, fling: 4 + vmag * 0.3, car: car, strike: !!CS };
         if (hitInfo.x != null) imp.point = { x: hitInfo.x, y: hitInfo.y, z: hitInfo.z };
-        if (!car.player) { imp.attacker = car.npcDriver || null; imp.byPlayer = false; }
+        const flung = car.player ? null : blastOf(car);          // a wreck the bomb threw: the bomb's dead, not a driver's
+        if (flung) imp.byPlayer = flung.by; else if (!car.player) { imp.attacker = car.npcDriver || null; imp.byPlayer = false; }
         const harm = cityHit ? pedHarm(p, vmag) : 0, lethal = !p.dead && (cityHit ? harm >= (p.hp == null ? 100 : p.hp) : vmag >= CRASH.pedLethal);   // a genuine kill THIS contact
         // THE BODY MEETS THE CAR: dead (the kill just ragdolled him) or alive,
         // the strike engages his body with this car's real shape; false = no
@@ -9931,7 +9961,7 @@
             if (CBZ.hurtWorldActor) CBZ.hurtWorldActor(p, Math.round(70 * k * k), imp);
           }
         } else if (lethal) {
-          CBZ.cityKillPed && CBZ.cityKillPed(p, imp, "run over");
+          CBZ.cityKillPed && CBZ.cityKillPed(p, imp, flung ? flung.cause : "run over");
           if (CS && p.dead) struck = CS.strike(p, car, hitInfo, vmag);
           // no full strike for him (over the body budget): the bumper still wears him
           if (CS && !struck && car.player && hitInfo.x != null && CBZ.goreCarStrike) CBZ.goreCarStrike(car, hitInfo.x, hitInfo.y + 0.1, hitInfo.z, car.pos.x - hitInfo.x, 0, car.pos.z - hitInfo.z, 0.8);
@@ -10081,7 +10111,7 @@
         m._carHitUntil = (CBZ.now || 0) + 850;
         let struck = false; const harm = pedHarm(m, vmag);
         if (harm >= (m.hp == null ? 100 : m.hp)) {
-          CBZ.cityKillPed && CBZ.cityKillPed(m, { fromX: car.pos.x, fromZ: car.pos.z, force: 8 + vmag * 0.3, fling: 3 + vmag * 0.2, attacker: car.player ? null : (car.npcDriver || null), byPlayer: !!car.player }, "run over");
+          CBZ.cityKillPed && CBZ.cityKillPed(m, { fromX: car.pos.x, fromZ: car.pos.z, force: 8 + vmag * 0.3, fling: 3 + vmag * 0.2, attacker: car.player || blastOf(car) ? null : (car.npcDriver || null), byPlayer: car.player ? true : !!(blastOf(car) || {}).by }, car.player ? "run over" : carCause(car, "run over"));
           if (CS && m.dead) struck = CS.strike(m, car, mHit, vmag);
         } else {
           pedHurt(m, harm);

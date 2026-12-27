@@ -71,7 +71,7 @@
   let PAINT=null;
   F.townExtras=(A,town,lay)=>{
     const D=lay.def,x0=town.x,z0=town.z,all=lay.lots.concat(lay.dead),R=lay.rect;
-    const keep=all.map(box);
+    const keep=all.map(box).concat(F.seatGrounds?F.seatGrounds():[]);
     for(const m of F.motels||[])if(m.town===town.id){keep.push({x0:m.x-15,x1:m.x+15,z0:m.z-15,z1:m.z+15});/* and its drive out to the road */const a=m.x+m.nx*15,b=m.z+m.nz*15,c=m.x+m.nx*32,d=m.z+m.nz*32,w=9;keep.push({x0:Math.min(a,c)-(m.nx?0:w),x1:Math.max(a,c)+(m.nx?0:w),z0:Math.min(b,d)-(m.nz?0:w),z1:Math.max(b,d)+(m.nz?0:w)});}
     for(const m of F.crewLots||[])if(m.town===town.id)keep.push({x0:m.x-12,x1:m.x+12,z0:m.z-(m.nz<0?17:12),z1:m.z+(m.nz>0?17:12)});
     // where they come together to hear somebody, and where they wait for the coach (squares.js, coach.js)
