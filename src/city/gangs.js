@@ -1475,7 +1475,9 @@
     // WITH WHAT still comes off this crew's own archetype table, so a brawler
     // set does not roll up carrying the syndicate's rifles.
     const r = rng();
-    const weapon = role === "driver" ? "Pistol"
+    // (a gang that took a lorry of rifles drives by with them: src/frontier/arms.js)
+    const took = CBZ.frontier && CBZ.frontier.arms && role !== "driver" ? CBZ.frontier.arms.gunOf("gang:" + gang.id, role.length) : null;
+    const weapon = took ? took : role === "driver" ? "Pistol"
       : (r < (tt.akFrac || 0) * 2.2) ? "AK-47"
       : (r < (tt.rifleFrac || 0) + (tt.smgFrac || 0) + 0.45) ? "SMG" : "Pistol";
     const ped = gangPost(car.pos.x, car.pos.z, {

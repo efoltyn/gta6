@@ -988,7 +988,7 @@
        every other field look is a different painter. */
     colors: { legs: 0x9d8862, torso: 0xa8926a, collar: 0x8a7654, arms: 0xa8926a, shoes: 0x453a2a },
     kit: { head: "cap", headColor: 0x8f7b58, belt: 0x3d3427 } });
-  F("field_desert_wrap", { name: "Desert Fatigues · Shemagh", group: "field", rank: R_RIDER,
+  F("field_desert_wrap", { name: "Desert Fatigues, Shemagh", group: "field", rank: R_RIDER,
     note: "same fatigues, head wrapped. how you survive the afternoon.",
     paint: "soldier", family: "desert", role: "line",
     colors: { legs: 0x9d8862, torso: 0xa8926a, collar: 0x8a7654, arms: 0xa8926a, shoes: 0x453a2a },

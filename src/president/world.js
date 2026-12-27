@@ -28,6 +28,23 @@
    DAY = ONE TICK. Economy, markets, bonds, war fronts, politics and the
    people around each president all advance once per day.
 
+   THE PARTS. This file is the map, the goods, the money, the men with guns
+   and the one door every order goes through. Four more files hang on it by
+   use(): shocks.js (sea lanes, harvests, storms, disease, people on the
+   move, the oil producers, and what comes back a year later), war.js (how a
+   war is fought, fed, tired of and ended), talks.js (what every government
+   wants, what it promised, the table and the bluff, what the watch sees) and
+   home.js (the people by group and by region, the legislature, the courts,
+   the unions, the press, the campaign and the vote). A part gives:
+     create(S)   what it adds to the state on the first morning
+     morning(S)  before the day's market     day(S)  after the day's war
+     country(S, c)  every living country, last thing     acts { type: fn }
+     heard(S, event)  everything the log took today, once each
+     began(S, a, b, why)  ended(S, a, b, { terms, m })  a war
+     struck(S, c, T, p)   a strike on somebody c is not at war with
+     fallen(S, c, why)    a government goes      contest(S, c, kind)  courts
+   All of it is in the state and none of it rolls anything but rnd(S).
+
    CONQUEST. A war takes land city by city (warDay); a country whose capital
    and most of whose people are held surrenders (or yields when asked); the
    victor annexes it (its land, its people and its economy are his) or keeps
@@ -44,6 +61,7 @@
      GOODS, RAW, MADE, BUDGET, ROLES, date(day) -> {y, m, d, text}
      tradeFlow(S, from, to, good) -> units/day   worldPrice(S, good)
      front(S, c) -> [{a, b, prog, attacker}]   checksum(S)
+     use(part)  later(S, c, days, k, data)  _ (the inner functions, for the parts)
    }
    Node: require('./world.js') returns the same object.
 ============================================================ */
@@ -55,21 +73,21 @@
   // =============================================================== numbers
   const clamp = function (v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; };
   const fin = function (v, d) { return (typeof v === "number" && isFinite(v)) ? v : (d || 0); };
+  // ---- the parts (shocks.js, war.js, talks.js, home.js, ai.js hang on here)
+  const PARTS = [], ACTS = {};
+  function use(part) {
+    if (PARTS.some(function (p) { return p.name === part.name; })) return API;
+    PARTS.push(part);
+    for (const k in part.acts || {}) ACTS[k] = part.acts[k];
+    return API;
+  }
+  function hook(name, S, a, b, c) { for (const p of PARTS) if (p[name]) p[name](S, a, b, c); }
   // the state's own stream (mulberry32): the ONLY randomness in the world
   function rnd(S) {
     let t = (S.rng = (S.rng + 0x6D2B79F5) | 0);
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  }
-  function stream(seed) {
-    const S = { rng: seed | 0 };
-    return function () { return rnd(S); };
-  }
-  function hash2(seed, x, y) {
-    let h = (seed | 0) ^ Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263);
-    h = Math.imul(h ^ (h >>> 13), 1274126177);
-    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
   }
 
   // ================================================================ goods
@@ -395,7 +413,7 @@
         leader: { name: n.leader, title: n.title, since: 0, original: true,
           aggr: clamp((dial ? dial[0] : r() * 0.6) + (sc.aggr || 0), 0, 1), mad: dial ? dial[1] : r() * r() * 0.5, auth: dial ? dial[2] : (reg === "autocracy" ? 0.6 + r() * 0.4 : r() * 0.5), prot: dial ? dial[3] : r() },
         pop: n.pop, gdp0: n.gdp, gdp: n.gdp, prod: 1, gap: 0, svc0: 0, u: n.u, cpi: 100, core: 100, cpiHist: [], infl: n.infl, infl0: n.infl,
-        inflBias: (n.infl - 2) / 100,
+        inflBias: null,
         tax: 0, budget: {}, debt: 0, coupon: 0, yld: 0, rate: n.rate, rateHold: 0, rating: "A", defaulted: 0, crisis: 0, haven: n.haven || 0,
         approval: n.approval, unrest: clamp(8 + (50 - n.approval) * 0.4 + (n.u > 10 ? 8 : 0), 3, 60), anger: 0, scandal: 0, rally: 0,
         div: 0, planes: 0, md: 0, nukes: n.nukes || 0, nukeProg: n.nukeProg || 0, equip: 1, supply: 1, warDays: 0, dead: 0,
@@ -407,7 +425,7 @@
         cab: {}, matters: [], memo: {}, gained: 0, lost: 0,
         armyPower: reg === "autocracy" ? 45 : reg === "hybrid" ? 28 : 15, martial: n.martial ? 1 : 0,
         print: 0, fx: 1, cbIndep: reg === "democracy" ? 0.9 : reg === "hybrid" ? 0.6 : 0.35,
-        heat: { prices: 0, war: 0, crackdown: 0, scandal: 0, plot: 0, pride: 0 }, promise: null,
+        heat: { prices: 0, war: 0, crackdown: 0, scandal: 0, plot: 0, pride: 0 },
         loans: [], patron: -1, ind: n.ind || 1,
       };
     });
@@ -472,7 +490,7 @@
       // the deficit a country really runs: taxes a few points under what it spends
       const intPct = c.debt / c.gdp * (c.rate + 1.0) * (1 - c.haven * 0.5);
       c.tax = clamp(Math.round(spend + intPct - (n.debt > 90 ? 4 : 2.5)), 12, 50);
-      c.yld = yieldTarget(S, c); c.coupon = c.yld;
+      c.yld = yieldTarget(S, c); c.coupon = c.yld; c.yldHab = +c.yld.toFixed(3);
       ROLES.forEach(function (role) { c.cab[role] = newMinister(S, role, c); });
       GOODS.forEach(function (g, i) {
         c.dBase[i] = g.fd * share * (0.85 + r() * 0.3);
@@ -530,6 +548,8 @@
       A.warStart = B.warStart = -250; A.warDays = B.warDays = 250;
     });
     logEv(S, -1, "world", { scen: sc.id });
+    S.c.forEach(function (c) { c.law = Object.assign({}, c.budget); c.voted = Object.assign({}, c.budget); });
+    hook("create", S);
     return S;
   }
 
@@ -542,13 +562,13 @@
   function milBn(c) { return c.gdp * c.budget.military / 100; }
   // the budget buys divisions; a country that fields more men than its budget (conscripts, aid) carries the
   // difference; every state keeps a few, fewer the smaller it is (the Vatican is not two divisions)
-  function divTarget(c) { return clamp(0.25 + Math.sqrt(Math.max(0, c.pop)) * 0.25, 0.25, 2) + milBn(c) * 0.55 / 3 + (c.armyX || 0); }
+  function divTarget(c) { return clamp(0.25 + Math.sqrt(Math.max(0, c.pop)) * 0.25, 0.25, 2) * (1 + (c.draft || 0)) + milBn(c) * 0.55 / 3 * (1 + 0.15 * (c.draft || 0)) + (c.armyX || 0); }
   function planeTarget(c) { return milBn(c) * 0.25 / 0.35; }
   function mdTarget(c) { return 1 - Math.exp(-c.budget.missile * 0.9 * (0.8 + c.budget.research * 0.1)); }
   function spendPct(c) { return ADMIN + BUDGET.reduce(function (a, b) { return a + c.budget[b.id]; }, 0); }
   function official(c) { let t = 0; for (const l of c.loans) t += l.amt; return t; }
   // government-to-government loans are cheaper, so the market weighs them less
-  function debtRatio(c) { return (c.debt + official(c) * 0.5) / Math.max(1, c.gdp); }
+  function debtRatio(c) { return (c.debt + official(c) * 0.5) / Math.max(0.02, c.gdp); }
 
   function yieldTarget(S, c) {
     // a reserve currency or a nation of savers carries debt the market shrugs at
@@ -556,7 +576,7 @@
     let y = Math.max(0.25, c.rate) + 1.1;
     if (dr > 0.6) y += 2.4 * (dr - 0.6);
     if (dr > 1.2) y += 5 * (dr - 1.2) * (dr - 1.2) + 2 * (dr - 1.2);
-    const def = -c.deficit / Math.max(1, c.gdp) * 100;            // deficit as % GDP (positive = deficit)
+    const def = -c.deficit / Math.max(0.02, c.gdp) * 100;            // deficit as % GDP (positive = deficit)
     if (c.deficit < 0 && def > 3) y += 0.35 * (def - 3);
     // inflation the policy rate does not already pay for
     y += 0.4 * Math.max(0, c.infl - Math.max(2, c.rate - 1));
@@ -564,10 +584,12 @@
     y += c.unrest / 30 + (c.coupRisk || 0) * 8;
     y += (c.sanctionHit || 0) * 12;
     y += c.defaulted > 0 ? 8 * c.defaulted : 0;
-    if (c.freedom < 35) y += (35 - c.freedom) * 0.03;
+    // who runs the place matters to a lender by how much he is owed: nobody asks a rich kingdom with no debt about its courts
+    const owed = clamp(dr / 0.6, 0.15, 1.2);
+    if (c.freedom < 35) y += (35 - c.freedom) * 0.03 * owed;
     // a bank that answers to the president, a press that prints the deficit,
     // a currency on the floor: the market prices all three
-    y += (1 - c.cbIndep) * 3 + c.print * 0.3 + (c.fx < 0.7 ? (0.7 - c.fx) * 12 : 0);
+    y += (1 - c.cbIndep) * 3 * owed + c.print * 0.3 + (c.fx < 0.7 ? (0.7 - c.fx) * 12 : 0);
     return clamp(y, 0.2, 60);
   }
 
@@ -625,7 +647,8 @@
       if (!p.fac[id]) continue;
       const occ = p.owner !== c.id ? 0.5 : 1;
       let f = p.fac[id] * y * occ * (1 - p.dmg.raw) * (1 - p.dmg.power * 0.5) * (1 - p.dmg.nuke);
-      if (id === "grain") f *= 1 - S.fallout * 0.35;
+      if (id === "grain") f *= (1 - S.fallout * 0.35) * (c.har != null ? c.har : 1);
+      else if (id === "oil" && c.quota) f *= 1 - c.quota;           // what the producers agreed not to pump
       f *= clamp(Math.pow(S.P[gi] / GOODS[gi].P0, 0.35), 0.3, 1.3);
       if (p.prog > 0) f *= 0.7;                                   // a contested province
       t += f;
@@ -641,30 +664,10 @@
      outside the scenario) buys and sells what is left at the world price.
      What is left unmatched moves the world price; what a country could not
      get moves its own price above it. */
-  function blocked(S, imp, exp, gid) {
-    const a = S.c[imp], b = S.c[exp];
-    if (!a.alive || !b.alive) return true;
-    if (a.war.indexOf(exp) >= 0) return true;
-    if (a.sanctions.indexOf(exp) >= 0 || b.sanctions.indexOf(imp) >= 0) return true;
-    const em = b.embargo[imp];
-    if (em && (em.indexOf(gid) >= 0 || em.indexOf("all") >= 0)) return true;
-    return false;
-  }
   function tariffOn(S, imp, exp, gid) {
     const t = S.c[imp].tariffs[exp];
     if (!t) return 0;
     return t[gid] != null ? t[gid] : (t.all || 0);
-  }
-  function access(S, i, j, gid) {
-    if (blocked(S, i, j, gid)) return 0;
-    const a = S.c[i];
-    let w = 1 / (1 + 4 * tariffOn(S, i, j, gid));
-    if (a.deals.indexOf(j) >= 0) w *= 1.25;
-    if (a.allies.indexOf(j) >= 0) w *= 1.1;
-    w *= 0.75 + 0.25 * (S.rel[i][j] + 100) / 200;
-    // a cheap currency is a cheap seller
-    w *= Math.pow(clamp(S.c[j].fx, 0.2, 3), -0.4);
-    return w;
   }
   // the access of every importer to every exporter, before tariffs and embargoes (once a day)
   function accessBase(S) {
@@ -681,7 +684,18 @@
       for (const j of a.deals) A[row + j] *= 1.25;
       for (const j of a.allies) A[row + j] *= 1.1;
       for (const j of a.war) A[row + j] = 0;
-      for (const j of a.sanctions) { A[row + j] = 0; A[j * n + i] = 0; }
+      // sanctions leak: a flag of convenience, a trader in a third country (talks.js)
+      for (const j of a.sanctions) { const lk = 0.5 * (C[j].leak || 0); A[row + j] *= lk; A[j * n + i] *= lk; }
+    }
+    // a strait that is shut makes the far side of it farther away (shocks.js)
+    const L = S.lanes && API.lanes ? API.lanes(S) : null;
+    if (L) for (let i = 0; i < n; i++) {
+      const ti = L.at[i], row = i * n, near = L.near[i];
+      for (let j = 0; j < n; j++) if (A[row + j] > 0 && !near[j]) A[row + j] *= L.f[ti][L.at[j]];
+    }
+    for (let i = 0; i < n; i++) {
+      const st = C[i].strike;
+      if (st && st.port) for (let j = 0; j < n; j++) { A[i * n + j] *= 1 - st.port; A[j * n + i] *= 1 - st.port; }
     }
     return A;
   }
@@ -709,7 +723,10 @@
           for (const r in gd.rec) { const ri = GI[r]; acc = Math.min(acc, c.fill[ri]); cost += gd.rec[r] * c.pl[ri]; }
           const margin = (c.pl[g] - cost) / Math.max(1e-9, c.pl[g]);
           // a supply curve: 85% in a normal year, flat out when the price is up a quarter, idling in a glut
-          const want = clamp(acc * clamp(0.85 + 0.6 * (c.pl[g] / gd.P0 - 1), 0.4, 1) * (margin < 0 ? 0.6 : 1), 0, 1);
+          let want = clamp(acc * clamp(0.85 + 0.6 * (c.pl[g] / gd.P0 - 1), 0.4, 1) * (margin < 0 ? 0.6 : 1), 0, 1);
+          // the men who run it are out, or at home with a fever
+          if (c.strike && c.strike.cut && c.strike.cut[gd.id]) want *= 1 - c.strike.cut[gd.id];
+          if (c.shut) want *= 1 - 0.35 * c.shut;
           c.util[g] += (want - c.util[g]) * 0.15;
           c.sup[g] = factoryCap(S, c, g) * c.util[g];
         }
@@ -722,6 +739,7 @@
         c.dem[g] = fd;
       }
       for (let g = 0; g < NG; g++) c.dem[g] += interDemand(S, c, g);
+      if (c.spr && c.spr.out > 0) c.sup[GI.oil] += c.spr.out;      // the reserve, being pumped out
     }
     const A0 = accessBase(S), A = new Float64Array(n * n);
     const offer = new Float64Array(n), need = new Float64Array(n), left = new Float64Array(n), want = new Float64Array(n);
@@ -737,6 +755,10 @@
         for (const j in c.tariffs) { const t = tariffOn(S, i, +j, gid); if (t > 0) A[i * n + (+j)] /= 1 + 4 * t; }
         for (const j in c.embargo) { const em = c.embargo[j]; if (em.indexOf(gid) >= 0 || em.indexOf("all") >= 0) A[(+j) * n + i] = 0; }
       }
+      // a contract is served before the market is
+      if (S.pacts) for (const pc of S.pacts) if (pc.g === gid) A[pc.to * n + pc.from] *= 5;
+      const LO = S.lanes && API.lanes ? API.lanes(S) : null;      // the straits (shocks.js), null when every one is open
+      let strand = 0;                                              // what cannot get out of where it is
       let wSup = 0, wDem = 0, wStock = 0;
       for (let i = 0; i < n; i++) {
         const c = C[i];
@@ -744,7 +766,10 @@
         if (!c.alive) continue;
         const target = 30 * c.dem[g];
         const net = c.sup[g] - c.dem[g] + (c.stock[g] - target) * 0.06;
-        if (net > 0) offer[i] = net; else need[i] = -net;
+        // (a government that has shut its granaries sells nobody any)
+        // and a strait that is shut lets out, and in, only what it lets through
+        if (net > 0) offer[i] = c.ban && c.ban[gid] ? 0 : net * (LO ? LO.free[i] : 1); else need[i] = -net * (LO ? LO.inn[i] : 1);
+        if (net > 0) strand += c.ban && c.ban[gid] ? net : LO ? net * (1 - LO.free[i]) : 0;
         wSup += c.sup[g]; wDem += c.dem[g]; wStock += c.stock[g];
       }
       left.set(offer); want.set(need);
@@ -790,16 +815,18 @@
       const P0 = gd.P0, pr = S.P[g] / P0;
       const sOut = S.out ? S.out.sup[g] * Math.pow(pr, 0.3) : 0, dOut = S.out ? S.out.dem[g] * Math.pow(Math.max(0.05, pr), -gd.el) : 0;
       const outNet = sOut - dOut;
+      // (the rest of the world is across the water too: what a shut strait keeps in stays in)
+      const ow = function (i) { return LO ? LO.out[i] : 1; };
       if (outNet > 0) {
-        let tw = 0; for (let i = 0; i < n; i++) tw += want[i];
-        if (tw > 1e-12) { const f = Math.min(1, outNet / tw); for (let i = 0; i < n; i++) rowGot[i] = want[i] * f; }
+        let tw = 0; for (let i = 0; i < n; i++) tw += want[i] * ow(i);
+        if (tw > 1e-12) { const f = Math.min(1, outNet / tw); for (let i = 0; i < n; i++) rowGot[i] = want[i] * ow(i) * f; }
       } else if (outNet < 0) {
-        let tl = 0; for (let j = 0; j < n; j++) tl += left[j];
-        if (tl > 1e-12) { const f = Math.min(1, -outNet / tl); for (let j = 0; j < n; j++) { rowSold[j] = left[j] * f; left[j] -= rowSold[j]; } }
+        let tl = 0; for (let j = 0; j < n; j++) tl += left[j] * ow(j);
+        if (tl > 1e-12) { const f = Math.min(1, -outNet / tl); for (let j = 0; j < n; j++) { rowSold[j] = left[j] * ow(j) * f; left[j] -= rowSold[j]; } }
       }
       // ---- the world price: fundamentals (ours and the world outside's) plus how thin our stocks are
       const stockDays = wStock / Math.max(1e-9, wDem);
-      const D = wDem + dOut, Sp = wSup + sOut;
+      const D = wDem + dOut, Sp = wSup + sOut - strand;
       let x = (D - Sp) / Math.max(1e-9, D) + 0.01 * (30 - stockDays);
       x = clamp(x, -0.6, 0.6);
       let P = S.P[g] * Math.exp(0.025 * x);
@@ -826,7 +853,7 @@
         // the scramble when it did not come, minus a glut that cannot leave
         const tAvg = im > 1e-12 ? tariffW / im : 0;
         const glut = offer[i] > 1e-12 ? left[i] / Math.max(1e-9, c.sup[g]) : 0;
-        const pl = Pw / Math.pow(clamp(c.fx, 0.05, 5), 0.7) * (1 + tAvg * clamp(im / Math.max(1e-9, c.dem[g]), 0, 1)) * (1 + 1.6 * (1 - c.fill[g])) * (1 - 0.45 * clamp(glut, 0, 1));
+        const pl = Pw / Math.pow(clamp(c.fx, 0.05, 5), 0.7) * (1 + tAvg * clamp(im / Math.max(1e-9, c.dem[g]), 0, 1)) * (LO ? 1 + LO.freight[i] * clamp(im / Math.max(1e-9, c.dem[g]), 0, 1) : 1) * (1 + 1.6 * (1 - c.fill[g])) * (1 - 0.45 * clamp(glut, 0, 1));
         c.pl[g] += (pl - c.pl[g]) * 0.25;
         c.pl[g] = Math.max(P0 * 0.05, fin(c.pl[g], P0));
       }
@@ -850,7 +877,23 @@
   }
 
   // ======================================================== the economy
+  // money signed today is not money spent today: a cut bites in weeks, a
+  // road takes a year to turn into men with shovels
+  const RAMP = { military: 60, security: 50, infra: 100, industry: 90, welfare: 40, research: 90, missile: 80 };
+  function spendDay(c) {
+    if (!c.law) return;
+    for (const k in c.budget) {
+      const d = c.law[k] - c.budget[k];
+      if (!d) continue;
+      const step = Math.max(0.004, Math.abs(d) / RAMP[k]) * (c.war.length && (k === "military" || k === "missile") ? 2.5 : 1);
+      c.budget[k] = Math.abs(d) <= step ? c.law[k] : +(c.budget[k] + Math.sign(d) * step).toFixed(4);
+    }
+  }
+  // the rate a careful governor would set: his country's own habit, prices, and slack
+  // (he looks through part of a dear winter, and none of a runaway)
+  function ruleRate(c) { return clamp(3 + 0.8 * Math.min(8, c.infl - 2) + 1.05 * Math.max(0, c.infl - 10) + 50 * c.gap + (c.rate0 || 0), 0, 60); }
   function economyDay(S, c) {
+    spendDay(c);
     const fillE = (c.fill[GI.fuel] * 0.6 + c.fill[GI.gas] * 0.4);
     const fillF = c.fill[GI.food];
     const fillC = c.fill[GI.chips];
@@ -870,7 +913,7 @@
     // stress is what the market charges OVER the money's own price (the
     // policy rate, or inflation): 18% in Brazil is a normal Tuesday
     const stress = c.yld - Math.max(c.rate, c.infl, 0);
-    if (!c.crisis && c.defaulted <= 0 && (stress > 9 || (stress > 6 && debtRatio(c) * (1 - (c.haven || 0)) > 1.1) || (stress > 5 && -c.deficit / Math.max(1, c.gdp) > 0.1))) { c.crisis = 1; logEv(S, c.id, "crisis", { y: +c.yld.toFixed(1) }); }
+    if (!c.crisis && c.defaulted <= 0 && (stress > 9 || (stress > 6 && debtRatio(c) * (1 - (c.haven || 0)) > 1.1) || (stress > 5 && -c.deficit / Math.max(0.02, c.gdp) > 0.1))) { c.crisis = 1; logEv(S, c.id, "crisis", { y: +c.yld.toFixed(1) }); }
     if (c.crisis && stress < 4) { c.crisis = 0; logEv(S, c.id, "crisisOver", {}); }
     const crisisCut = c.crisis ? Math.min(0.25, c.crisis / 240) : 0;       // the spending nobody would lend for
     c.debt = Math.max(0, c.debt - c.deficit / 365 - (crisisCut * spend / 365));
@@ -890,19 +933,27 @@
     // bond market
     c.yld += (yieldTarget(S, c) - c.yld) * 0.04;
     c.yld = clamp(c.yld, 0.2, 60);
+    c.yldHab += (c.yld - c.yldHab) * 0.0025;                         // what this country is used to paying: dear is dearer than that
     const spr = c.yld - Math.max(c.rate, c.infl, 0);
     c.rating = c.defaulted > 0.5 ? "D" : spr < 1.4 ? "AAA" : spr < 2 ? "AA" : spr < 2.8 ? "A" : spr < 3.8 ? "BBB" : spr < 5 ? "BB" : spr < 7 ? "B" : "CCC";
     if (c.defaulted > 0) c.defaulted = Math.max(0, c.defaulted - 1 / (5 * 365));
     // ---- output: potential grows, the gap breathes
-    const def = -c.deficit / Math.max(1, c.gdp) * 100;
+    const def = -c.deficit / Math.max(0.02, c.gdp) * 100;
     const occ = occupiedShare(S, c);
     // money is tight by the REAL rate: 15% in Brazil is not 15% in Germany
-    let target = 0.004 * (def - 2) - 0.004 * (c.rate - Math.max(0, c.infl) - 1)
+    const real = clamp(c.rate - Math.max(0, c.infl) - 1, -9, 16);      // (past a point nobody borrows in that money at all: a runaway price is not a boom)
+    let target = 0.004 * (def - 2) - 0.004 * real - Math.min(0.05, Math.max(0, c.infl - 25) * 0.0006)
       - 0.22 * (1 - fillE) - 0.18 * (1 - fillF) - 0.06 * (1 - fillC)
       - (c.sanctionHit || 0) - (c.war.length ? 0.01 + occ * 0.3 : 0)
-      - c.unrest / 900 - crisisCut * 0.3 - (c.defaulted > 0 ? 0.05 * c.defaulted : 0)
-      - S.fear * 0.03 - (c.tax > 38 ? (c.tax - 38) * 0.002 : 0);
-    target = clamp(target, -0.3, 0.06);
+      - Math.max(0, c.unrest - 20) / 1300 - crisisCut * 0.3 - (c.defaulted > 0 ? 0.05 * c.defaulted : 0)
+      - S.fear * 0.03 - (c.tax > 38 ? (c.tax - 38) * 0.002 : 0)
+      - (c.shut || 0) * 0.09 - (c.sick || 0) * 0.5 - (c.strike ? 0.012 : 0) - (c.draft || 0) * 0.008;
+    // what was already true on the first morning (a deficit, a war, a tax rate)
+    // is in that morning's numbers: only what changes after it moves output,
+    // and the first morning is forgotten over years
+    if (c.gap0 == null) c.gap0 = +(-target).toFixed(5);
+    c.gap0 *= 0.9992;
+    target = clamp(target + c.gap0, -0.3, 0.06);
     c.gap += (target - c.gap) * 0.02;
     let gStar = 0.008 + c.budget.research * 0.0035 + c.budget.infra * 0.0022 + c.budget.industry * 0.0015 + (c.budget.welfare - 12) * 0.0004
       - Math.max(0, c.tax - 32) * 0.0006 - (c.freedom < 45 ? (45 - c.freedom) * 0.0001 : 0) - (c.war.length ? 0.01 : 0);
@@ -912,8 +963,9 @@
     for (const k of idx(S).own[c.id]) { const p = S.p[k]; totPop += p.pop; lostPop += p.pop * Math.max(p.dmg.city * 0.5, p.dmg.nuke); }
     const cityF = totPop > 0 ? 1 - lostPop / totPop : 1;
     const svc = c.svc0 * c.prod * (1 + c.gap) * cityF;
-    const gdpNew = Math.max(1, svc + goodsVA(S, c));
-    c.growth = (gdpNew / Math.max(1, c.gdp) - 1) * 365;
+    const gdpNew = Math.max(c.gdp0 * 0.05, svc + goodsVA(S, c));   // (the Vatican's economy is not a billion dollars)
+    // growth as it is reported: the last few months at a yearly rate, not one day's trading
+    { const g1 = clamp((gdpNew / Math.max(0.02, c.gdp) - 1) * 365, -4, 4); c.growth = c.growth == null ? gStar : +(c.growth + (g1 - c.growth) * 0.012).toFixed(5); }
     c.gdp = gdpNew;
     // factories capacity grows with industry spend
     // investment follows prices: a high price builds plants and sinks wells,
@@ -931,14 +983,22 @@
     let utilAvg = 0, utilN = 0;
     MADE.forEach(function (id) { utilAvg += c.util[GI[id]]; utilN++; });
     utilAvg /= Math.max(1, utilN);
-    const uT = clamp(5.2 - c.gap * 55 + (0.9 - utilAvg) * 10 - (c.war.length ? 1 : 0) + (c.crisis ? 2 : 0), 1.5, 45);
+    let uT = 5.2 - c.gap * 55 + (0.9 - utilAvg) * 10 - (c.war.length ? 1 : 0) + (c.crisis ? 2 : 0);
+    if (c.u0 == null) c.u0 = +(c.u - uT).toFixed(4);          // (a third of South Africa was out of work long before you came)
+    c.u0 *= 0.9996;
+    uT = clamp(uT + c.u0, 1.5, 45);
     c.u += (uT - c.u) * 0.02;
     const def3 = Math.max(0, def - 3);
-    // inflation a country walked in with (Argentina, Turkey, Iran) fades over years, not days
-    c.inflBias = (c.inflBias || 0) * 0.9985;
-    c.core *= 1 + (0.02 + (c.inflBias || 0) + 0.45 * c.gap + 0.004 * def3 - 0.0035 * (c.rate - Math.max(0, c.infl) - 1) +(c.defaulted > 0 ? 0.08 * c.defaulted : 0)
-      + c.print * 0.009 + (1 - c.cbIndep) * 0.012 + Math.max(0, 1 - c.fx) * 0.04) / 365;
-    c.cpi = c.core * (0.62 + 0.38 * goodsIndex(c) / c.gi0);
+    const push = 0.02 + (c.gap < 0 ? 0.2 : 0.45) * c.gap + 0.004 * def3 - 0.0035 * real + (c.defaulted > 0 ? 0.08 * c.defaulted : 0)
+      + c.print * 0.009 + (1 - c.cbIndep) * 0.012 + Math.max(0, 1 - c.fx) * 0.04;
+    // the inflation a country walked in with is where it starts (Argentina, Turkey, Iran; and the ones that had it under control); that fades over years, not days
+    if (c.inflBias == null) c.inflBias = +(c.infl0 / 100 - push).toFixed(5);
+    c.inflBias *= 0.9988;
+    c.core *= 1 + (push + c.inflBias) / 365;
+    // the stores start full and take most of a year to find their level: that slow creep is the world settling, not prices going up. A shock is faster than this and is felt whole
+    const gi = goodsIndex(c);
+    if (S.day < 300) { const lim = 0.0005 * clamp((300 - S.day) / 100, 0, 1); c.gi0 += clamp(gi - c.gi0, -lim, lim); }
+    c.cpi = c.core * (0.62 + 0.38 * gi / c.gi0);
     if (S.day % 30 === 0) { c.cpiHist.push(+c.cpi.toFixed(3)); if (c.cpiHist.length > 13) c.cpiHist.shift(); }
     const h = c.cpiHist;
     if (h.length >= 2) {
@@ -950,21 +1010,23 @@
     }
     c.infl = clamp(fin(c.infl, 2), -30, 400);
     // ---- the central bank
-    const taylor = clamp(1 + c.infl + 0.5 * (c.infl - 2) + 50 * c.gap, 0, 40);
+    if (c.rate0 == null) c.rate0 = +(c.rate - ruleRate(c)).toFixed(3);
+    c.rate0 *= 0.998;
+    const taylor = ruleRate(c);
     // an independent governor leans against the press; a puppet does not
     const want = taylor + c.print * 0.6 * c.cbIndep;
     if (c.rateHold > 0) c.rateHold--;
     else c.rate += (want - c.rate) * 0.01 * c.cab.bank.comp * (0.3 + c.cbIndep);
     c.cbIndep = clamp(c.cbIndep + 0.00008, 0, 1);
     // ---- the currency: real rates, the press, the trade balance, the panic
-    const tb = (c.tradeOut - c.tradeIn) / Math.max(1, c.gdp);
+    const tb = (c.tradeOut - c.tradeIn) / Math.max(0.02, c.gdp);
     const dfx = 0.00012 * clamp((c.rate - c.infl) - 1, -10, 10) - 0.00012 * c.print + 0.004 * tb / 30
       - (c.crisis ? 0.0015 : 0) - c.defaulted * 0.001 - (1 - c.cbIndep) * 0.0002 + (1 - c.fx) * 0.0004;
     c.fx = clamp(c.fx * Math.exp(clamp(dfx, -0.02, 0.02)), 0.02, 5);
     // ---- military follows the budget, slowly
     const dt = divTarget(c);
     // a bigger budget raises men faster (a war economy mobilises; a small one trickles)
-    c.div += clamp(dt - c.div, -0.06, 0.04 + 0.006 * Math.sqrt(Math.max(0, milBn(c))));
+    c.div += clamp(dt - c.div, -0.06, (0.04 + 0.006 * Math.sqrt(Math.max(0, milBn(c)))) * (1 + 1.5 * (c.draft || 0)));
     c.div = Math.max(0, c.div);
     const pt = planeTarget(c);
     if (c.planes < pt && S.day % 4 === 0) c.planes += Math.min(1 + Math.floor(pt / 200), Math.ceil(pt - c.planes));
@@ -999,101 +1061,7 @@
     logEv(S, c.id, "default", { why: why });
   }
 
-  // ======================================================== politics
-  function politicsDay(S, c) {
-    const occ = occupiedShare(S, c);
-    const shortages = (1 - c.fill[GI.food]) * 1.2 + (1 - c.fill[GI.fuel]) * 0.8 + (1 - c.fill[GI.gas]) * 0.4;
-    const dem = c.regime === "democracy";
-    /* WHAT PEOPLE ARE USED TO. South Africa lives with 32% unemployment and
-       Turkey with 30% inflation; what moves a voter is it getting WORSE than
-       he knows. The norms drift toward today over a few years. */
-    if (c.uHab == null) { c.uHab = c.u; c.inflHab = c.infl; }
-    c.uHab += (c.u - c.uHab) * 0.0012; c.inflHab += (c.infl - c.inflHab) * 0.0012;
-    const uN = Math.max(5, Math.min(30, c.uHab)), iN = Math.max(2.5, c.inflHab);
-    let A = 52 - 2.0 * (c.u - uN) - 1.4 * Math.max(0, c.infl - iN) + 0.9 * clamp((c.growth || 0) * 100, -10, 6)
-      - shortages * 25 + c.rally - Math.min(18, c.warDays / 40) - occ * 60 + Math.min(10, c.gained * 1.5) - Math.min(20, c.lost * 2.5)
-      - (dem ? Math.max(0, 60 - c.freedom) * 0.25 : 0) - c.unrest * 0.12 - c.scandal
-      - (c.tax - 30) * 0.5 + (c.budget.welfare - 13) * 0.6 + (c.defaulted > 0 ? 10 * c.defaulted : 0) * -1
-      - (c.crisis ? 6 : 0) - S.fear * 8
-      - c.heat.prices * 0.3 - c.heat.war * 0.2 - (dem ? c.heat.crackdown * 0.15 : c.heat.crackdown * 0.04) - c.heat.scandal * 0.25 + c.heat.pride * 0.2;
-    // everything the numbers do not hold (a face, a party, a war at home) is
-    // in the leader's real approval on day one; it fades over years
-    if (c.apprBias == null) c.apprBias = c.approval - A;
-    c.apprBias *= 0.9994;
-    A = clamp(A + c.apprBias, 3, 95);
-    c.approval += (A - c.approval) * 0.025;
-    c.approval = clamp(fin(c.approval, 40), 1, 99);
-    c.rally *= 0.985; c.scandal *= 0.99;
-    // unrest: what the people will not put up with, minus what holds them down
-    const sec = c.budget.security;
-    let U = 6 + Math.max(0, c.u - uN) * 2 +Math.max(0, 50 - c.approval) * 1.25 + shortages * 30 + c.anger - sec * 4 + Math.max(0, 40 - c.freedom) * (sec < 2 ? 0.35 : 0.1)
-      + c.heat.crackdown * 0.3 + c.heat.prices * 0.3 + c.heat.scandal * 0.15;
-    if (c.martial) U = Math.min(U, 25);
-    U = clamp(U, 0, 100);
-    c.unrest += (U - c.unrest) * 0.03;
-    c.anger *= 0.995;
-    if (sec > 3.2) c.freedom = Math.max(0, c.freedom - (sec - 3.2) * 0.004);
-    else if (c.regime !== "autocracy" && c.freedom < 85) c.freedom += 0.002;
-    // the army's hold: every time it is the army that keeps you in the chair,
-    // the army learns it could keep somebody else there
-    const apBase = 12 + c.budget.military * 4 + (c.regime === "autocracy" ? 15 : 0) + (c.martial ? 30 : 0) + (c.war.length ? 8 : 0);
-    c.armyPower += (clamp(apBase, 0, 100) - c.armyPower) * 0.003;
-    c.armyPower = clamp(c.armyPower, 0, 100);
-    if (c.martial) { c.martial++; c.freedom = Math.max(0, c.freedom - 0.01); c.heat.crackdown = Math.max(c.heat.crackdown, 10); }
-    // coups and revolutions
-    const gen = c.cab.general;
-    c.coupRisk = clamp((40 - gen.loyalty) / 40, 0, 1) * gen.ambition * (0.3 + c.armyPower / 55) * (0.4 + c.unrest / 80) * clamp(1.4 - sec / 4, 0.2, 1.4)
-      + (c.armyPower > 70 && gen.loyalty < 50 ? 0.08 : 0);
-    if (c.coupRisk > 0.05 && rnd(S) < c.coupRisk * 0.004) coupAttempt(S, c);
-    if (c.unrest > 92) { c.memo.riot = (c.memo.riot || 0) + 1; if (c.memo.riot > 45) fall(S, c, "revolution"); }
-    else c.memo.riot = 0;
-    // elections
-    if (c.elections && c.nextElection > 0 && S.day >= c.nextElection) {
-      if (c.martial) { c.nextElection += 180; c.freedom -= 5; c.heat.crackdown += 10; logEv(S, c.id, "postponed", { martial: 1 }); }
-      else election(S, c);
-    }
-    // a promise comes due
-    if (c.promise && S.day >= c.promise.due) {
-      if (c.infl > c.promise.infl - 1) { c.scandal += 6; c.heat.scandal += 12; logEv(S, c.id, "broken", {}); }
-      else { c.heat.pride += 6; logEv(S, c.id, "kept", {}); }
-      c.promise = null;
-    }
-    hollerDay(S, c);
-  }
-
-  /* HOLLER: what the country is saying. Heat per topic, fed by what really
-     happened this day (prices, the war, crackdowns, leaks, a plot found
-     out, a victory) and by what the president posts. Heat is not a second
-     approval: it is how loud each real thing is, and approval, the street
-     and the world's opinion all read it. holler.js turns the same heat and
-     the same log into the posts you read. */
-  function hollerDay(S, c) {
-    const H = c.heat;
-    const shortage = (1 - c.fill[GI.food]) + (1 - c.fill[GI.fuel]) * 0.7;
-    H.prices += Math.max(0, c.infl - 3.5) * 0.015 + shortage * 0.6 + (c.fx < 0.8 ? (0.8 - c.fx) * 0.2 : 0);
-    H.war += c.war.length ? 0.04 + Math.min(0.5, c.lost * 0.05) : 0;
-    H.pride += c.war.length && c.gained > c.lost ? 0.03 : 0;
-    H.scandal = Math.max(H.scandal, c.scandal * 0.8);
-    H.prices *= 0.97; H.war *= 0.985; H.crackdown *= 0.99; H.scandal *= 0.985; H.plot *= 0.993; H.pride *= 0.98;
-    for (const k in H) H[k] = clamp(fin(H[k], 0), 0, 60);
-  }
-
-  // what the incumbent gets: his approval, a little for being the incumbent,
-  // and whatever an unfree country's count adds
-  function voteShare(S, c) {
-    return c.approval + 2 + Math.max(0, 60 - c.freedom) * 0.55;
-  }
-  function election(S, c) {
-    const share = voteShare(S, c) + (rnd(S) - 0.5) * 14;
-    c.nextElection = S.day + c.termDays;
-    if (share >= 50) {
-      logEv(S, c.id, "reelected", { share: +share.toFixed(1) });
-      c.rally += 3;
-    } else {
-      logEv(S, c.id, "voted out", { share: +share.toFixed(1) });
-      fall(S, c, "election");
-    }
-  }
+  // ======================================================== who holds the chair
   function coupAttempt(S, c) {
     const gen = c.cab.general;
     if (c.human != null && !c.out) {
@@ -1115,13 +1083,15 @@
     if (c.out && c.leader.original === false && c.human == null) { /* an AI successor falling: just replace */ }
     const was = c.leader;
     S.fallen.push({ c: c.id, name: was.name, why: why, day: S.day, original: !!was.original });
-    logEv(S, c.id, "fall", { why: why, name: was.name });
+    logEv(S, c.id, "fall", { why: why, name: was.name, orig: was.original ? 1 : 0 });
     if (c.human != null && was.original) { c.out = why; c.humanLost = S.day; }
+    hook("fallen", S, c, why);
     c.leader = { name: personName(function () { return rnd(S); }, c.pool), title: c.leader.title, since: S.day, original: false, aggr: rnd(S), mad: rnd(S) * rnd(S), auth: c.regime === "autocracy" ? 0.5 + rnd(S) * 0.5 : rnd(S) * 0.5, prot: rnd(S) };
     c.approval = clamp(c.approval + 15, 30, 65); c.unrest *= 0.6; c.scandal = 0; c.rally = 0;
-    if (why === "coup") { c.regime = "autocracy"; c.elections = false; c.freedom = Math.min(c.freedom, 25); }
+    if (why === "coup" || why === "ousted") { c.regime = "autocracy"; c.elections = false; c.freedom = Math.min(c.freedom, 25); }
     if (why === "revolution") { c.regime = "democracy"; c.elections = true; c.freedom = Math.max(c.freedom, 60); c.nextElection = S.day + c.termDays; }
     if (why === "election") c.nextElection = S.day + c.termDays;
+    if (why === "confidence") c.nextElection = S.day + 75;
     c.matters = [];
     // a new leader brings his own people
     ROLES.forEach(function (role) { if (rnd(S) < 0.6) c.cab[role] = newMinister(S, role, c); });
@@ -1172,6 +1142,7 @@
     if (A.warDays === 0) A.warStart = S.day;
     if (B.warDays === 0) B.warStart = S.day;
     logEv(S, a, "war", { t: b, why: why || "" });
+    hook("began", S, a, b, why || "");
     // the world reacts to an aggressor (not to a puppet marching beside its master)
     if (why !== "lord") S.c.forEach(function (c) { if (c.id !== a && c.id !== b) rel(S, c.id, a, -8 - (c.allies.indexOf(b) >= 0 ? 25 : 0)); });
     S.fear += why === "lord" ? 0.005 : 0.04;
@@ -1213,7 +1184,10 @@
     p.owner = to; p.ctl = to; p.prog = 0; p.by = -1;
     S.tv = (S.tv || 0) + 1;
   }
-  function makePeace(S, a, b, terms) {
+  /* HOW IT STOPS. "white": everybody goes home. "status": the line is the
+     border now, and the land under it changes hands. "truce": the line is
+     where the guns stopped; nobody signs anything away (war.js keeps it). */
+  function makePeace(S, a, b, terms, m) {
     const A = S.c[a], B = S.c[b];
     if (A.war.indexOf(b) < 0) return;
     A.war = A.war.filter(function (x) { return x !== b; }); B.war = B.war.filter(function (x) { return x !== a; });
@@ -1221,6 +1195,7 @@
     for (const p of S.p) {
       const pair = (p.owner === a && p.ctl === b) || (p.owner === b && p.ctl === a);
       if (!pair) continue;
+      if (terms === "truce") { p.prog = 0; p.by = -1; continue; }
       if (terms === "white") setCtl(S, p, p.owner);
       else transfer(S, p.id, p.ctl);             // the land changes hands
       p.prog = 0; p.by = -1;
@@ -1228,83 +1203,18 @@
     if (!A.war.length) { A.warDays = 0; A.gained = 0; A.lost = 0; A.memo.peaceDay = S.day; }
     if (!B.war.length) { B.warDays = 0; B.gained = 0; B.lost = 0; B.memo.peaceDay = S.day; }
     rel(S, a, b, 25);
-    logEv(S, a, "peace", { t: b, terms: terms || "status" });
+    logEv(S, a, "peace", { t: b, terms: terms || "status", m: m != null ? m : -1 });
+    hook("ended", S, a, b, { terms: terms || "status", m: m != null ? m : -1 });
     // a master's peace is his puppets' peace
     S.c.forEach(function (o) {
-      if (o.alive && o.lord === a && o.war.indexOf(b) >= 0) makePeace(S, o.id, b, terms);
-      if (o.alive && o.lord === b && o.war.indexOf(a) >= 0) makePeace(S, o.id, a, terms);
+      if (o.alive && o.lord === a && o.war.indexOf(b) >= 0) makePeace(S, o.id, b, terms, m);
+      if (o.alive && o.lord === b && o.war.indexOf(a) >= 0) makePeace(S, o.id, a, terms, m);
     });
     checkAlive(S);
   }
-  function warDay(S) {
-    const M = geo(S);
+  // a puppet whose master is gone, or weaker than it, is its own again
+  function puppetsDay(S) {
     const C = S.c;
-    const occ = C.map(function (c) { return c.alive ? occupiedShare(S, c) : 0; });
-    // contested edges, each counted once
-    const edges = [];
-    const perC = C.map(function () { return 0; });
-    for (const p of S.p) {
-      const a = p.ctl;
-      if (a < 0 || !C[a].war.length) continue;
-      const g = M.provs[p.id];
-      const tryEdge = function (q, sea) {
-        const b = S.p[q].ctl;
-        if (b < 0 || b === a || C[a].war.indexOf(b) < 0) return;
-        edges.push({ from: p.id, to: q, a: a, b: b, sea: sea });
-        perC[a] += C[a].posture[b] === "attack" ? 2 : 1;
-      };
-      for (const q of g.adj) tryEdge(q, false);
-      for (const q of g.sea) tryEdge(q, true);
-    }
-    // across an ocean: a landing on the enemy's longest coast, from home
-    for (const A of C) {
-      if (!A.alive || !A.war.length || !blueWater(S, A)) continue;
-      for (const b of A.war) {
-        if (A.posture[b] !== "attack" || edges.some(function (e) { return e.a === A.id && e.b === b; })) continue;
-        const q = landingFor(S, b);
-        if (q == null || A.cap < 0 || S.p[A.cap].ctl !== A.id) continue;
-        edges.push({ from: A.cap, to: q, a: A.id, b: b, sea: true, far: true });
-        perC[A.id] += 2;
-      }
-    }
-    const flips = [];
-    const pushed = {};
-    for (const e of edges) {
-      const A = C[e.a], B = C[e.b];
-      if (A.posture[e.b] !== "attack") continue;
-      const wa = 2 / Math.max(1, perC[e.a]), wb = 1 / Math.max(1, perC[e.b]);
-      const atk = Math.max(0.01, strength(A) * wa) * (e.far ? 0.22 : e.sea ? 0.35 : 1) * (1 + A.budget.research * 0.02);
-      const dfn = Math.max(0.01, strength(B) * wb) * 1.25 * (1 + B.budget.infra * 0.02) * (S.p[e.to].id === B.cap ? 1.4 : 1) * (1 + occ[B.id] * 1.5);
-      const share = atk / (atk + dfn);
-      const tgt = S.p[e.to];
-      if (tgt.by !== e.a && tgt.by >= 0 && pushed[e.to]) continue;
-      // ground is taken at the pace of men on foot, however lopsided the fight
-      const step = Math.max(0, 4 * share - 1.9) * 0.4;
-      if (step > 0) { tgt.prog += step; tgt.by = e.a; pushed[e.to] = 1; }
-      // both sides bleed where they meet
-      const lossA = 0.0022 * dfn * (0.6 + share), lossB = 0.0022 * atk * (1.4 - share);
-      A.div = Math.max(0, A.div - lossA); B.div = Math.max(0, B.div - lossB);
-      A.dead += lossA * 9000; B.dead += lossB * 9000;
-      if (tgt.prog >= toTake(M, e.to)) flips.push({ p: e.to, by: e.a });
-    }
-    for (const f of flips) {
-      const p = S.p[f.p];
-      if (p.prog < toTake(M, f.p)) continue;
-      const lostBy = p.ctl;
-      setCtl(S, p, f.by); p.prog = 0; p.by = -1;
-      p.dmg.raw = Math.min(0.9, p.dmg.raw + 0.15); p.dmg.fact = Math.min(0.9, p.dmg.fact + 0.2);
-      C[f.by].gained++; C[lostBy].lost++;
-      logEv(S, f.by, "took", { p: p.id, from: lostBy });
-    }
-    // provinces no longer pushed recover their progress
-    for (const p of S.p) if (p.prog > 0 && !pushed[p.id]) { p.prog = Math.max(0, p.prog - 0.6); if (!p.prog) p.by = -1; }
-    for (const c of C) {
-      if (!c.alive) continue;
-      if (c.war.length) c.warDays++;
-      // capitulation: the capital gone and most of the people under the enemy
-      if (c.war.length && c.cap >= 0 && S.p[c.cap].ctl !== c.id && occupiedShare(S, c) > 0.55) capitulate(S, c);
-    }
-    // a puppet whose master is gone, or weaker than it, is its own again
     for (const c of C) {
       if (!c.alive || c.lord < 0) continue;
       const L = C[c.lord];
@@ -1445,13 +1355,12 @@
   }
 
   // ======================================================== strikes
-  function airStrike(S, c, t, pid, what) {
+  function airStrike(S, c, t, pid, what, answer) {
     const T = S.c[t], p = S.p[pid];
     // NOTHING IS GATED: no air force means cruise missiles bought today, on
     // the budget (and the bonds); the odds are what change, never the button
     let wing = Math.min(Math.floor(c.planes), 24), missiles = 0;
     if (wing < 4) { missiles = 4 - wing; c.debt += missiles * 1.5; }
-    if (c.war.indexOf(t) < 0) startWar(S, c.id, t, "strike");
     let lost = 0;
     const intercept = clamp(T.md * 0.55 + T.planes / Math.max(1, T.planes + wing * 6) * 0.15, 0, 0.85);
     for (let i = 0; i < wing; i++) if (rnd(S) < intercept) lost++;
@@ -1472,6 +1381,8 @@
     }
     if (what !== "city") S.fear += 0.01;
     logEv(S, c.id, "strike", { t: t, p: pid, what: what, lost: lost, wing: wing + missiles, hit: Math.round(hit) });
+    // a strike is not a war until the other man says it is (war.js); his answer to one is not asked about again
+    if (c.war.indexOf(t) < 0 && !answer) hook("struck", S, c, T, p);
     return { ok: true, lost: lost, hit: hit };
   }
   function nuke(S, c, t, pid, answer) {
@@ -1533,6 +1444,8 @@
   }
   /* A bailout: the lender borrows it on its own bond market, the borrower
      swaps market debt for a cheap official loan, and the strings are real. */
+  // what one government can put up for another: what the other needs, or what its own lenders would let it
+  function loanSize(L, B) { const v = Math.min(B.gdp * 0.12, L.gdp * 0.02); return v >= 10 ? Math.round(v) : +v.toFixed(v >= 1 ? 1 : 2); }
   function bailout(S, L, B, amt, strings) {
     L.debt += amt;
     B.debt = Math.max(0, B.debt - amt);
@@ -1551,7 +1464,7 @@
       if (B.deals.indexOf(L.id) < 0) B.deals.push(L.id);
       delete B.tariffs[L.id];
     }
-    logEv(S, L.id, "bailout", { t: B.id, amt: Math.round(amt), strings: strings || "none" });
+    logEv(S, L.id, "bailout", { t: B.id, amt: +(+amt).toFixed(2), strings: strings || "none" });
     return { ok: true };
   }
   function biggestCity(S, cid) {
@@ -1578,7 +1491,7 @@
       let target = 45 + (c.approval - 50) * 0.5 + m.mood;
       if (role === "general") target += (c.budget.military - 2.2) * 6 + (c.war.length ? (m.hawk - 0.4) * 15 : 0) - Math.max(0, c.armyPower - 40) * 0.35;
       if (role === "security") target += (c.budget.security - 1.4) * 6;
-      if (role === "treasury") target -= Math.max(0, c.yld - 6) * 3 + (c.crisis ? 15 : 0);
+      if (role === "treasury") target -= Math.max(0, c.yld - Math.max(6, c.yldHab)) * 3 + (c.crisis ? 15 : 0);
       if (role === "bank") target -= (c.rateHold > 0 ? 18 : 0) + c.print * 3 * c.cbIndep;
       if (role === "trade") target -= c.sanctions.length * 2;
       m.loyalty += (clamp(target, 0, 100) - m.loyalty) * 0.006;
@@ -1602,7 +1515,7 @@
           { label: "Sign it", act: { type: "resign" } },
           { label: "Refuse", act: { type: "defy" }, fatal: 1 },
         ], 2, true);
-      } else if (rnd(S) < 0.4 - c.budget.security * 0.05) fall(S, c, "assassinated");
+      } else if (rnd(S) < 0.4 - c.budget.security * 0.05) fall(S, c, c.leader.original ? "ousted" : "assassinated");
     }
   }
 
@@ -1615,135 +1528,49 @@
     if (c.human == null || c.out) return null;
     const m = { id: S.nextId++, kind: kind, from: from, data: data || {}, opts: opts, day: S.day, expires: S.day + (days || 30), critical: !!critical };
     c.matters.push(m);
-    if (c.matters.length > 12) c.matters.shift();
+    if (c.matters.length > 12) { const i = c.matters.findIndex(function (x) { return !x.critical; }); c.matters.splice(Math.max(0, i), 1); }
     return m;
   }
-  function mattersDay(S, c) {
-    if (c.human == null || c.out) return;
-    // expiry: ignoring a matter is an answer
-    c.matters = c.matters.filter(function (m) {
-      if (S.day <= m.expires) return true;
-      if (m.kind === "coup" || m.kind === "traitor" || m.kind === "hit") { fall(S, c, m.kind === "coup" ? "coup" : "assassinated"); return false; }
-      if (m.kind === "bill") { /* unsigned: it dies */ logEv(S, c.id, "billDied", { name: m.data.name }); }
-      const who = c.cab[m.from]; if (who) who.loyalty -= 2;
-      return false;
-    });
-    if (c.out) return;
-    const has = function (k) { return c.matters.some(function (m) { return m.kind === k; }); };
-    const memo = c.memo;
-    const due = function (k, gap) { if ((memo["m_" + k] || -1e9) + gap > S.day) return false; memo["m_" + k] = S.day; return true; };
-    // the legislature sends bills (democracies and hybrids)
-    if (c.regime !== "autocracy" && !has("bill") && due("bill", 50)) {
-      const b = billFor(S, c);
-      if (b) addMatter(S, c, "bill", "treasury", b, [
-        { label: "Sign", act: { type: "bill", sign: 1 } },
-        { label: "Veto", act: { type: "bill", sign: 0 } },
-      ], 40);
+  /* ASK: a matter that waits its turn. A man can only be asked so much: one
+     new thing every few days, four on the desk at most, and never the same
+     question twice inside its own gap. A part that gets null asks again
+     another day; what cannot wait (o.critical) always gets through.
+       o  { gap, pri (2: ahead of the ordinary), critical, lapse (the answer
+            that silence gives) } */
+  function ask(S, c, kind, from, data, opts, days, o) {
+    o = o || {};
+    if (c.human == null || c.out) return null;
+    const memo = c.memo, k = "m_" + kind;
+    if (c.matters.some(function (m) { return m.kind === kind; })) return null;
+    if (o.gap && memo[k] != null && S.day - memo[k] < o.gap) return null;
+    if (!o.critical) {
+      if (memo.asked != null && S.day - memo.asked < (o.pri >= 2 ? 2 : 6)) return null;
+      if (c.matters.filter(function (m) { return !m.critical; }).length >= (o.pri >= 2 ? 5 : 3)) return null;
+      memo.asked = S.day;
     }
-    // the bond market
-    if ((c.yld > 7 || c.crisis) && !has("yields") && due("yields", 60)) {
-      const opts = [
-        { label: "Cut welfare 2%", act: { type: "budget", k: "welfare", v: Math.max(0, c.budget.welfare - 2) } },
-        { label: "Raise taxes 3%", act: { type: "tax", v: Math.min(60, c.tax + 3) } },
-      ];
-      if (c.crisis) opts.push({ label: "Default", act: { type: "default" } });
-      addMatter(S, c, "yields", "treasury", { y: +c.yld.toFixed(1), crisis: c.crisis > 0, debt: +(debtRatio(c) * 100).toFixed(0) }, opts, 30);
-    }
-    // the central bank wants to move
-    const taylor = 1 + c.infl + 0.5 * (c.infl - 2) + 50 * c.gap;
-    if (Math.abs(taylor - c.rate) > 2.5 && c.rateHold <= 0 && !has("rates") && due("rates", 90)) {
-      const up = taylor > c.rate;
-      addMatter(S, c, "rates", "bank", { up: up, infl: +c.infl.toFixed(1), rate: +c.rate.toFixed(2) }, [
-        { label: up ? "Let him raise" : "Let him cut", act: { type: "rate", v: +(c.rate + (up ? 1.5 : -1.5)).toFixed(2), free: 1 } },
-        { label: up ? "Hold rates" : "Hold rates", act: { type: "rate", v: +c.rate.toFixed(2) } },
-      ], 20);
-    }
-    // someone tariffed us
-    for (const o of S.c) {
-      if (o.id === c.id || !o.alive) continue;
-      const t = o.tariffs[c.id];
-      const k = "tar" + o.id;
-      if (t && Object.keys(t).some(function (g) { return t[g] > 0; }) && !memo[k] && !has("tariffed")) {
-        memo[k] = S.day;
-        const g = Object.keys(t).filter(function (x) { return t[x] > 0; })[0];
-        addMatter(S, c, "tariffed", "trade", { t: o.id, good: g, rate: t[g] }, [
-          { label: "Tariff them back", act: { type: "tariff", t: o.id, good: topImport(S, c, o.id), v: Math.max(0.25, t[g]) } },
-          { label: "Offer a deal", act: { type: "deal", t: o.id } },
-          { label: "Let it go", act: { type: "noop" } },
-        ], 30);
-      }
-      if (!t || !Object.keys(t).some(function (g) { return t[g] > 0; })) delete memo[k];
-    }
-    // the General sees an opening
-    if (!c.war.length && !has("opening") && due("opening", 120)) {
-      let best = -1, bs = 0;
-      for (const o of S.c) {
-        if (o.id === c.id || !o.alive || c.allies.indexOf(o.id) >= 0) continue;
-        if (reach(S, c.id, o.id) < 2) continue;
-        const ratio = strength(c) / Math.max(0.1, strength(o));
-        if (ratio > 1.8 && S.rel[c.id][o.id] < 10 && ratio > bs) { bs = ratio; best = o.id; }
-      }
-      if (best >= 0 && c.cab.general.hawk > 0.35) addMatter(S, c, "opening", "general", { t: best, ratio: +bs.toFixed(1) }, [
-        { label: "Invade", act: { type: "war", t: best } },
-        { label: "Reject", act: { type: "noop" } },
-      ], 25);
-    }
-    // at war: the General picks a target worth hitting
-    if (c.war.length && c.planes >= 4 && !has("target") && due("target", 45)) {
-      const e = c.war[0];
-      const tgt = bestTarget(S, e);
-      if (tgt) addMatter(S, c, "target", "general", { t: e, p: tgt.p, what: tgt.what }, [
-        { label: "Strike it", act: { type: "strike", t: e, p: tgt.p, what: tgt.what } },
-        { label: "Hold planes", act: { type: "noop" } },
-      ], 15);
-    }
-    // the street
-    if (c.unrest > 45 && !has("unrest") && due("unrest", 70)) {
-      addMatter(S, c, "unrest", "security", { u: Math.round(c.unrest), city: S.p[c.cap].name }, [
-        { label: "Crack down", act: { type: "crackdown" } },
-        { label: "Let them march", act: { type: "noop" } },
-        { label: "Raise welfare 2%", act: { type: "budget", k: "welfare", v: c.budget.welfare + 2 } },
-      ], 20);
-    }
-    // the polls before an election
-    if (c.elections && c.nextElection - S.day < 120 && c.nextElection - S.day > 20 && voteShare(S, c) < 50 && !has("polls") && due("polls", 200)) {
-      addMatter(S, c, "polls", "security", { share: +voteShare(S, c).toFixed(0), days: c.nextElection - S.day }, [
-        { label: "Delay election", act: { type: "postpone" } },
-        { label: "Let it run", act: { type: "noop" } },
-      ], 20);
-    }
-    // a government in trouble asks you for money
-    if (c.yld < 6 && !c.crisis && !has("bailoutAsk") && due("bailoutAsk", 150)) {
-      for (const o of S.c) {
-        if (o.id === c.id || !o.alive || o.human != null || !(o.crisis || o.yld > 10)) continue;
-        if (o.gdp > c.gdp * 0.7 || c.war.indexOf(o.id) >= 0) continue;
-        if (o.loans.some(function (l) { return l.from === c.id; })) continue;
-        const amt = Math.round(o.gdp * 0.12);
-        addMatter(S, c, "bailoutAsk", "leader:" + o.id, { t: o.id, amt: amt, y: +o.yld.toFixed(1) }, [
-          { label: "Lend for ally", act: { type: "bailout", t: o.id, amt: amt, strings: "alliance" } },
-          { label: "Lend for bases", act: { type: "bailout", t: o.id, amt: amt, strings: "bases" } },
-          { label: "Refuse", act: { type: "noop" } },
-        ], 25);
-        break;
-      }
-    }
-    // the General is the danger
-    if (c.cab.general.loyalty < 28 && c.cab.general.ambition > 0.5 && !has("warning") && due("warning", 150)) {
-      addMatter(S, c, "warning", "security", { name: c.cab.general.name }, [
-        { label: "Fire the General", act: { type: "fire", role: "general" } },
-        { label: "Raise budget", act: { type: "budget", k: "military", v: c.budget.military + 1 } },
-        { label: "Ignore it", act: { type: "noop" } },
-      ], 25);
-    }
+    memo[k] = S.day;
+    const m = addMatter(S, c, kind, from, data, opts, days, o.critical);
+    if (m && o.lapse != null) m.lapse = o.lapse;
+    return m;
   }
   function topImport(S, c, from) {
     let best = "steel", bv = -1;
     for (let g = 0; g < NG; g++) { const v = S.flow ? S.flow[g][c.id][from] * S.P[g] : 0; if (v > bv) { bv = v; best = GOODS[g].id; } }
     return best;
   }
-  function bestTarget(S, e) {
+  // how far one province is from the nearest one somebody holds, km
+  function kmFrom(S, by, pk) {
+    const M = geo(S), g = M.provs[pk], E = earthData(), st = E.step * 111;
+    const kx = Math.cos((E.latN - g.ly * E.step) * Math.PI / 180); let b = 1e9;
+    for (const k of idx(S).ctl[by] || []) { const q = M.provs[k], dx = (q.lx - g.lx) * kx, dy = q.ly - g.ly, d = dx * dx + dy * dy; if (d < b) b = d; }
+    return Math.sqrt(b) * st;
+  }
+  // what is worth bombing in e, for by: the wells and the works that are worth most, and that his planes can come back from
+  function bestTarget(S, e, by) {
     let best = null, bv = 0;
+    const far = by == null || blueWater(S, S.c[by]);
     for (const pk of idx(S).ctl[e] || []) {
+      if (!far && kmFrom(S, by, pk) > 1600) continue;
       const p = S.p[pk];
       let raw = 0; for (const k in p.fac) raw += p.fac[k] * S.yield[GI[k]] * S.P[GI[k]];
       raw *= 1 - p.dmg.raw;
@@ -1754,25 +1581,6 @@
     }
     return best;
   }
-  const BILLS = [
-    { id: "taxcut", name: "Tax Relief Act", fx: { tax: -3 }, pop: 8 },
-    { id: "infra", name: "National Infrastructure Act", fx: { infra: 1 }, pop: 5 },
-    { id: "defense", name: "Defense Authorization Act", fx: { military: 0.8 }, pop: 0 },
-    { id: "care", name: "Health Security Act", fx: { welfare: 1.5 }, pop: 6 },
-    { id: "police", name: "Public Order Act", fx: { security: 0.8, freedom: -4 }, pop: -2 },
-    { id: "science", name: "Research Futures Act", fx: { research: 0.6 }, pop: 2 },
-    { id: "austerity", name: "Balanced Budget Act", fx: { welfare: -2, infra: -0.5 }, pop: -6 },
-    { id: "press", name: "Open Press Act", fx: { freedom: 6, security: -0.3 }, pop: 3 },
-    { id: "shield", name: "Missile Shield Act", fx: { missile: 0.5 }, pop: 1 },
-    { id: "plants", name: "Industrial Renewal Act", fx: { industry: 0.8 }, pop: 3 },
-    { id: "taxup", name: "Revenue Act", fx: { tax: 3 }, pop: -7 },
-  ];
-  function billFor(S, c) {
-    const b = BILLS[Math.floor(rnd(S) * BILLS.length)];
-    const yes = Math.round(clamp(45 + b.pop + (c.approval - 50) * 0.4 + (rnd(S) - 0.5) * 30, 20, 85));
-    return { bill: b.id, name: b.name, fx: b.fx, pop: b.pop, yes: yes, no: 100 - yes };
-  }
-
   // ============================================================ actions
   /* apply(S, a) is the ONLY way the world changes. a.c is the country
      acting. Humans' actions come through the network with a.c set by the
@@ -1790,23 +1598,9 @@
     if (c.human != null && c.out && a.type !== "seat") return { ok: false, why: "out" };
     const T = a.t != null ? S.c[a.t | 0] : null;
     if (a.t != null && (!T || T.id === c.id)) return { ok: false, why: "target" };
+    if (ACTS[a.type]) return ACTS[a.type](S, c, T, a, apply) || { ok: true };
     switch (a.type) {
       case "noop": return { ok: true };
-      case "budget": {
-        if (!c.budget.hasOwnProperty(a.k)) return { ok: false, why: "key" };
-        const v = clamp(+a.v || 0, 0, a.k === "welfare" ? 30 : 15);
-        const was = c.budget[a.k];
-        c.budget[a.k] = +v.toFixed(2);
-        if (a.k === "welfare") c.approval += (v - was) * 0.6;
-        if (a.k === "military") c.cab.general.mood += (v - was) * 3;
-        if (a.k === "security") c.cab.security.mood += (v - was) * 3;
-        return { ok: true };
-      }
-      case "tax": {
-        const v = clamp(Math.round(+a.v || 0), 5, 60);
-        c.approval -= (v - c.tax) * 0.7;
-        c.tax = v; return { ok: true };
-      }
       case "rate": {
         const v = clamp(+a.v || 0, 0, 40);
         if (!a.free) {
@@ -1871,7 +1665,7 @@
       }
       case "accept": {
         if (!T) return { ok: false, why: "target" };
-        return accept(S, c, T, a.kind, a.terms);
+        return accept(S, c, T, a.kind, a.terms, a.m);
       }
       case "refuseOffer": { if (T) { rel(S, c.id, T.id, -5); logEv(S, c.id, "refusedOffer", { t: T.id, kind: a.kind }); } return { ok: true }; }
       case "leaveAlliance": {
@@ -1911,6 +1705,8 @@
       }
       case "assassinate": {
         if (!T) return { ok: false, why: "target" };
+        // the leaders the world opened with are real people: nobody here plots to kill one
+        if (T.leader.original && T.human == null) return { ok: false, why: "no" };
         if (!obey(S, c, "security", 0.3)) return { ok: false, why: "refused", role: "security" };
         const mine = c.budget.security * c.gdp, theirs = T.budget.security * T.gdp;
         const p = clamp(0.12 + 0.55 * mine / (mine + theirs * 1.6), 0.05, 0.7);
@@ -1935,45 +1731,10 @@
         S.c.forEach(function (o) { if (o.id !== c.id && o.freedom > 60) rel(S, o.id, c.id, -20); });
         return { ok: true };
       }
-      case "crackdown": {
-        // thin police means it is the army on the street
-        if (c.budget.security < 2) { c.armyPower += 8; logEv(S, c.id, "troops", {}); }
-        c.heat.crackdown += 14;
-        c.unrest = Math.max(0, c.unrest - 25); c.anger += 12; c.freedom = Math.max(0, c.freedom - 6);
-        c.approval -= c.regime === "democracy" ? 5 : 1;
-        c.cab.security.mood += 4;
-        S.c.forEach(function (o) { if (o.id !== c.id && o.freedom > 65) rel(S, o.id, c.id, -6); });
-        logEv(S, c.id, "crackdown", {});
-        return { ok: true };
-      }
       case "freePress": {
-        c.freedom = Math.min(100, c.freedom + 8); c.budget.security = Math.max(0, c.budget.security - 0.3); c.cab.security.mood -= 4;
+        c.freedom = Math.min(100, c.freedom + 8); c.law.security = Math.max(0, +(c.law.security - 0.3).toFixed(2)); c.cab.security.mood -= 4;
         S.c.forEach(function (o) { if (o.id !== c.id && o.freedom > 65) rel(S, o.id, c.id, 5); });
         logEv(S, c.id, "freePress", {});
-        return { ok: true };
-      }
-      case "postpone": {
-        if (!c.elections) return { ok: false, why: "none" };
-        c.nextElection += 365; c.freedom = Math.max(0, c.freedom - 15); c.unrest += 15; c.anger += 8; c.heat.crackdown += 12;
-        if (c.regime === "democracy") c.regime = "hybrid";
-        S.c.forEach(function (o) {
-          if (o.id === c.id || o.freedom < 60) return;
-          rel(S, o.id, c.id, -18);
-          if (o.human == null && c.freedom < 40 && o.sanctions.indexOf(c.id) < 0 && rnd(S) < 0.5) { o.sanctions.push(c.id); logEv(S, o.id, "sanction", { t: c.id }); }
-        });
-        logEv(S, c.id, "postponed", {});
-        return { ok: true };
-      }
-      case "cancelElections": {
-        if (!c.elections) return { ok: false, why: "none" };
-        c.elections = false; c.nextElection = 0; c.regime = "autocracy"; c.freedom = Math.max(0, c.freedom - 35); c.unrest += 25; c.anger += 20;
-        c.armyPower += 15; c.heat.crackdown += 25;
-        S.c.forEach(function (o) {
-          if (o.id === c.id || o.freedom < 60) return;
-          rel(S, o.id, c.id, -35);
-          if (o.human == null && o.sanctions.indexOf(c.id) < 0) { o.sanctions.push(c.id); logEv(S, o.id, "sanction", { t: c.id }); }
-        });
-        logEv(S, c.id, "cancelled", {});
         return { ok: true };
       }
       case "restoreElections": {
@@ -1988,7 +1749,7 @@
         if (on && !c.martial) {
           if (!obey(S, c, "general", 0.2)) return { ok: false, why: "refused", role: "general" };
           c.martial = 1; c.unrest = Math.min(c.unrest, 30); c.freedom = Math.max(0, c.freedom - 20); c.armyPower += 30; c.anger += 15;
-          c.heat.crackdown += 25; c.cab.general.mood += 6;
+          c.heat.crackdown += 25; c.cab.general.mood += 6; hook("contest", S, c, "martial", {});
           S.c.forEach(function (o) { if (o.id !== c.id && o.freedom > 60) rel(S, o.id, c.id, -20); });
           logEv(S, c.id, "martial", { on: 1 });
         } else if (!on && c.martial) {
@@ -2012,7 +1773,7 @@
         if (v === "calm") { if (credible) { H.prices *= 0.7; H.war *= 0.8; c.unrest = Math.max(0, c.unrest - 3); } else H.scandal += 2; }
         else if (v === "blame") { if (!T) return { ok: false, why: "target" }; H.prices *= 0.6; H.pride += 4; rel(S, c.id, T.id, -12); }
         else if (v === "threaten") { if (!T) return { ok: false, why: "target" }; rel(S, c.id, T.id, -20); c.rally += 3; H.pride += 5; S.fear += 0.01; }
-        else if (v === "promise") { if (c.promise) return { ok: false, why: "have" }; c.approval += 3; c.promise = { day: S.day, due: S.day + 120, infl: c.infl }; }
+        else if (v === "promise") { if (!API.pledge || !API.pledge(S, c, "prices", 120)) return { ok: false, why: "have" }; c.approval += 3; }
         else if (v === "deny") {
           if (rnd(S) < 0.3 + c.budget.security * 0.08) { H.scandal *= 0.5; H.plot *= 0.6; c.scandal *= 0.7; }
           else { H.scandal *= 1.3; H.plot *= 1.3; H.scandal += 3; }
@@ -2026,10 +1787,10 @@
       case "bailout": {
         // lend a government money, with strings; it comes off your own bonds
         if (!T) return { ok: false, why: "target" };
-        const amt = clamp(+a.amt || T.gdp * 0.1, 1, Math.max(c.gdp, T.gdp) * 0.6);
+        const amt = +clamp(+a.amt || loanSize(c, T), T.gdp * 0.01, Math.max(c.gdp, T.gdp) * 0.6).toFixed(2);
         const strings = a.strings === "alliance" || a.strings === "bases" || a.strings === "trade" ? a.strings : "none";
         if (T.human != null && !T.out) {
-          addMatter(S, T, "bailoutOffer", "leader:" + c.id, { t: c.id, amt: Math.round(amt), strings: strings }, [
+          addMatter(S, T, "bailoutOffer", "leader:" + c.id, { t: c.id, amt: amt, strings: strings }, [
             { label: "Take the money", act: { type: "acceptBailout", t: c.id, amt: amt, strings: strings } },
             { label: "Refuse", act: { type: "refuseOffer", t: c.id, kind: "bailout" } },
           ], 20);
@@ -2101,7 +1862,7 @@
         c.cab[role] = newMinister(S, role, c); c.cab[role].loyalty = 62;
         ROLES.forEach(function (r) { if (r !== role) c.cab[r].mood -= 1.5; });
         if (role === "general") c.equip *= 0.95;
-        if (role === "bank") { c.cbIndep = Math.max(0, c.cbIndep - 0.35); c.yld += 1.5; c.cab.bank.loyalty = 85; logEv(S, c.id, "bankFired", {}); }
+        if (role === "bank") { hook("contest", S, c, "bankFired", { name: was.name }); c.cbIndep = Math.max(0, c.cbIndep - 0.35); c.yld += 1.5; c.cab.bank.loyalty = 85; logEv(S, c.id, "bankFired", {}); }
         // a fired general with ambition and friends in the army
         if (role === "general" && was.ambition > 0.75 && was.loyalty < 20 && rnd(S) < 0.25) {
           c.cab.general.loyalty = 15; c.cab.general.ambition = was.ambition; coupAttempt(S, c);
@@ -2109,25 +1870,6 @@
         return { ok: true };
       }
       case "default": { if (c.defaulted > 0) return { ok: false, why: "have" }; doDefault(S, c, "chose"); return { ok: true }; }
-      case "bill": {
-        const m = c.matters.find(function (x) { return x.kind === "bill"; });
-        if (!m) return { ok: false, why: "none" };
-        const b = m.data;
-        if (a.sign) {
-          for (const k in b.fx) {
-            if (k === "tax") c.tax = clamp(c.tax + b.fx[k], 5, 60);
-            else if (k === "freedom") c.freedom = clamp(c.freedom + b.fx[k], 0, 100);
-            else c.budget[k] = Math.max(0, +(c.budget[k] + b.fx[k]).toFixed(2));
-          }
-          c.approval += b.pop * 0.3;
-          logEv(S, c.id, "signed", { name: b.name });
-        } else {
-          c.approval -= b.pop * 0.25 + (b.yes > 60 ? 2 : 0);
-          logEv(S, c.id, "vetoed", { name: b.name });
-        }
-        c.matters = c.matters.filter(function (x) { return x !== m; });
-        return { ok: true };
-      }
       case "answer": {
         const m = c.matters.find(function (x) { return x.id === a.m; });
         if (!m) return { ok: false, why: "gone" };
@@ -2202,7 +1944,7 @@
       default: return { ok: false, why: "unknown" };
     }
   }
-  function accept(S, X, Y, kind, terms) {
+  function accept(S, X, Y, kind, terms, m) {
     // X accepts Y's offer
     if (kind === "deal") {
       if (X.deals.indexOf(Y.id) < 0) X.deals.push(Y.id);
@@ -2214,7 +1956,7 @@
       if (Y.allies.indexOf(X.id) < 0) Y.allies.push(X.id);
       rel(S, X.id, Y.id, 15); logEv(S, X.id, "allied", { t: Y.id });
     } else if (kind === "peace") {
-      makePeace(S, X.id, Y.id, terms === "status" ? "status" : "white");
+      makePeace(S, X.id, Y.id, terms === "status" || terms === "truce" ? terms : "white", m);
     }
     return { ok: true };
   }
@@ -2226,61 +1968,6 @@
     S.log.push(e);
     if (S.log.length > 400) S.log.splice(0, S.log.length - 400);
   }
-  // which camp each member is in (nations.js / states.js BLOCS), per scenario
-  const BLOCOF = {};
-  function blocOf(S) {
-    if (BLOCOF[S.scen]) return BLOCOF[S.scen];
-    const B = sourceOf(scenOf(S)).BLOCS || {}, k = {};
-    Object.keys(B).forEach(function (name, bi) { B[name].forEach(function (id) { k[id] = bi; }); });
-    return (BLOCOF[S.scen] = S.c.map(function (c) { return k[c.key] != null ? k[c.key] : -1; }));
-  }
-  function diplomacyDay(S) {
-    const C = S.c, n = C.length;
-    const BL = blocOf(S), cross = scenOf(S).kind === "states" ? -35 : -20;
-    // relations drift toward what the two countries are to each other (and the camps they are in)
-    if (S.day % 5 === 0) for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
-      if (!C[a].alive || !C[b].alive) continue;
-      let base = 15 - Math.abs(C[a].freedom - C[b].freedom) * 0.45;
-      if (BL[a] >= 0 && BL[b] >= 0) base += BL[a] === BL[b] ? 10 : cross;
-      if (C[a].allies.indexOf(b) >= 0) base += 30;
-      if (C[a].deals.indexOf(b) >= 0) base += 15;
-      if (C[a].war.indexOf(b) >= 0) base -= 80;
-      if (C[a].sanctions.indexOf(b) >= 0 || C[b].sanctions.indexOf(a) >= 0) base -= 25;
-      const v = Math.round((S.rel[a][b] + (clamp(base, -100, 100) - S.rel[a][b]) * 0.01) * 100) / 100;
-      S.rel[a][b] = S.rel[b][a] = v;
-    }
-    // what the world hears about each country (Holler) moves what it thinks
-    if (S.day % 5 === 0) for (const c of C) {
-      if (!c.alive) continue;
-      const loud = c.heat.crackdown * 0.03 + c.heat.plot * 0.06;
-      if (loud > 0.05) for (const o of C) if (o.alive && o.id !== c.id && (o.freedom > 55 || c.heat.plot > 5)) rel(S, o.id, c.id, -loud);
-    }
-    // sanctions bite in proportion to who is sanctioning
-    const gdpW = C.reduce(function (s, c) { return s + (c.alive ? c.gdp : 0); }, 0) || 1;
-    const hit = new Float64Array(n);
-    for (const o of C) if (o.alive) for (const t of o.sanctions) hit[t] += o.gdp / gdpW;
-    for (const c of C) c.sanctionHit = hit[c.id] * 0.08;
-    // incidents: a border shooting, a spy ring, a seized ship. Neighbours and
-    // countries that are already cold have them more
-    if (S.day % 3 === 0) for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
-      if (!C[a].alive || !C[b].alive || C[a].war.indexOf(b) >= 0) continue;
-      const near = neighbours(S, a, b);
-      // far away, only countries already at odds have them (Tonga does not seize Mali's ships)
-      const p = (near ? 0.0035 : S.rel[a][b] < -20 ? 0.0012 : 0.00006) * (S.rel[a][b] < 0 ? 1.8 : 1) * (C[a].allies.indexOf(b) >= 0 ? 0.3 : 1);
-      if (rnd(S) < p) {
-        const d = 8 + rnd(S) * 18;
-        rel(S, a, b, -d);
-        logEv(S, a, "incident", { t: b, near: near ? 1 : 0, kind: Math.floor(rnd(S) * 4) });
-      }
-    }
-    // a currency is worth what it is against the others
-    let lw = 0, ww = 0;
-    for (const c of C) if (c.alive) { lw += Math.log(c.fx) * c.gdp; ww += c.gdp; }
-    if (ww > 0) { const m = Math.exp(lw / ww); for (const c of C) if (c.alive) c.fx = clamp(c.fx / m, 0.02, 5); }
-    // panic and fallout fade
-    S.fear *= 0.993; S.fallout *= 0.9985;
-  }
-
   function checkOver(S) {
     if (S.over) return;
     const humans = S.c.filter(function (c) { return c.human != null; });
@@ -2300,14 +1987,16 @@
     if (actions) for (const a of actions) res.push(apply(S, a));
     // the market first: the day's trade flows are a scratch rebuilt here (a
     // snapshot never carries them), and the AI reads them
+    hook("morning", S);
     marketDay(S);
     // AI presidents act through the same apply()
     const AI = CBZ.presWorld.ai;
     if (AI) for (const c of S.c) if (c.alive && (c.human == null || c.out) && (S.day + c.id) % 7 === 0) AI.turn(S, c, apply);
     for (const c of S.c) if (c.alive) economyDay(S, c);
-    warDay(S);
-    diplomacyDay(S);
-    for (const c of S.c) if (c.alive) { politicsDay(S, c); peopleDay(S, c); mattersDay(S, c); }
+    hook("war", S);
+    puppetsDay(S);
+    hook("day", S);
+    for (const c of S.c) if (c.alive) { peopleDay(S, c); hook("country", S, c); }
     if (S.day % 7 === 0) {
       GOODS.forEach(function (g, i) { const h = S.PHist[i]; h.push(+S.P[i].toPrecision(5)); if (h.length > 104) h.shift(); });
       // two years of weekly readings per country, for the papers' sparklines
@@ -2317,6 +2006,11 @@
         H.y.push(+c.yld.toFixed(2)); H.a.push(+c.approval.toFixed(1)); H.i.push(+c.infl.toFixed(2)); H.g.push(Math.round(c.gdp)); H.u.push(+c.u.toFixed(2));
         for (const k in H) if (H[k].length > 104) H[k].shift();
       }
+    }
+    // every part hears what happened today (and what that set off), once
+    for (let guard = 0; guard < 6 && (S.heard || 0) < (S.evN || 0); guard++) {
+      const from = S.heard || 0; S.heard = S.evN;
+      for (const e of S.log.filter(function (x) { return x.n > from; })) hook("heard", S, e);
     }
     S.day++;
     S._res = res;
@@ -2343,8 +2037,8 @@
   function view(S, cid) {
     const c = S.c[cid];
     return {
-      c: c, debtGdp: debtRatio(c) * 100, deficitGdp: c.deficit / Math.max(1, c.gdp) * 100, spendPct: spendPct(c), admin: ADMIN,
-      vote: voteShare(S, c), strength: strength(c), occupied: occupiedShare(S, c),
+      c: c, debtGdp: debtRatio(c) * 100, deficitGdp: c.deficit / Math.max(0.02, c.gdp) * 100, spendPct: spendPct(c), admin: ADMIN,
+      vote: API.voteShare ? API.voteShare(S, c) : c.approval, strength: strength(c), occupied: occupiedShare(S, c),
     };
   }
   function clone(S) { return JSON.parse(JSON.stringify(S)); }
@@ -2355,16 +2049,30 @@
     return h;
   }
 
+  // what a decision comes back as, and when: every part files its own echoes here (shocks.js reads them out)
+  function later(S, c, days, k, d) {
+    const e = Object.assign({ c: c.id, k: k, day: S.day, due: S.day + Math.round(days) }, d || {});
+    (S.echo || (S.echo = [])).push(e);
+    return e;
+  }
   const API = {
-    create: create, geo: geo, step: step, apply: apply, clone: clone, view: view, date: date,
+    use: use, later: later, hook: hook,
+    _: { clamp: clamp, fin: fin, rnd: rnd, rel: rel, logEv: logEv, addMatter: addMatter, startWar: startWar, makePeace: makePeace, callToArms: callToArms, capitulate: capitulate,
+      fall: fall, newMinister: newMinister, obey: obey, setCtl: setCtl, transfer: transfer, personName: personName, hashStr: hashStr, ruleRate: ruleRate, blueWater: blueWater, landingFor: landingFor,
+      milBn: milBn, checkAlive: checkAlive, bailout: bailout, accept: accept, sourceOf: sourceOf, worldReacts: worldReacts, plotFound: plotFound, airStrike: airStrike, coupAttempt: coupAttempt, doDefault: doDefault, toTake: toTake, divTarget: divTarget, pick: pick, goodsIndex: goodsIndex, spendPct: spendPct },
+    loanSize: loanSize, create: create, geo: geo, step: step, apply: apply, clone: clone, view: view, date: date,
     tradeFlow: tradeFlow, worldPrice: worldPrice, front: front, checksum: checksum,
     GOODS: GOODS, GI: GI, RAW: RAW, MADE: MADE, BUDGET: BUDGET, ADMIN: ADMIN, ROLES: ROLES, ROLE_TITLE: ROLE_TITLE,
     reach: reach, neighbours: neighbours, strength: strength, occupiedShare: occupiedShare, bestTarget: bestTarget, realm: realm, idx: idx,
     scen: scenOf, universe: universe,
-    biggestCity: biggestCity, debtRatio: debtRatio, voteShare: voteShare, topImport: topImport, rnd: rnd,
+    biggestCity: biggestCity, debtRatio: debtRatio, topImport: topImport, rnd: rnd,
     ai: (CBZ.presWorld && CBZ.presWorld.ai) || CBZ.presWorldAI || null,
-    _matter: addMatter, official: official,
+    ask: ask, _matter: addMatter, official: official,
   };
   CBZ.presWorld = API;
-  if (typeof module !== "undefined" && module.exports) module.exports = API;
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = API;
+    // node (the tools): the parts come with it; a page lists them itself (city/president_game.js FILES)
+    if (typeof require === "function") ["./shocks.js", "./war.js", "./talks.js", "./home.js", "./doors.js"].forEach(function (f) { require(f); });
+  }
 })(typeof globalThis !== "undefined" ? globalThis : this);

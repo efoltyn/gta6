@@ -150,7 +150,7 @@
     // `cover`: 0..1 snow lying on the ground, asserted rather than accumulated
     // (a blizzard that has to whiten an island in 17 s cannot wait for the
     // ambient snowfall integrator). -1 means "don't override".
-    if (Number.isFinite(spec.cover)) drv.cover = Math.max(0, Math.min(1, +spec.cover));
+    if (Number.isFinite(spec.cover)) { drv.cover = Math.max(0, Math.min(1, +spec.cover)); drv.coverRate = spec.coverRate > 0 ? +spec.coverRate : 0; }
     if (Number.isFinite(spec.wind)) drv.wind = Math.max(0, +spec.wind);
     if (spec.windDir) {
       const m = Math.hypot(+spec.windDir.x || 0, +spec.windDir.z || 0);
@@ -159,6 +159,7 @@
     if (Number.isFinite(spec.fog)) drv.fog = Math.max(0, Math.min(1, +spec.fog));
     if (spec.fogColor != null) drv.fogColor = +spec.fogColor;
     if (Number.isFinite(spec.lightning)) drv.lightning = Math.max(0, Math.min(1, +spec.lightning));
+    drv.bolts = !!spec.bolts;            // (he throws his own, from where his storm is: no stray flash and thunder of ours on top)
     /* `clear`: 0..1, the cloud deck OPEN overhead here — a hurricane's eye.
        The overcast is normally rain-implied and clears over half a minute
        (WEATHER_SLOW_CLEAR), which would keep a grey lid over an eye that
@@ -599,7 +600,7 @@
     // branch targets 0.7+; 0.6 catches a storm easing in/out too) + a
     // deterministic (LCG, not Math.random) low-frequency roll + cooldown.
     const STORM = drv.lightning > 0.2 ? 0.25 : 0.6;
-    if (night && intensity > STORM && strikeCD <= 0 && !(CBZ.net && CBZ.net.noSim && CBZ.net.noSim())) {
+    if (night && !drv.bolts && intensity > STORM && strikeCD <= 0 && !(CBZ.net && CBZ.net.noSim && CBZ.net.noSim())) {
       // chance scales with how hard it's pouring
       const p = (intensity - STORM) * 0.7 * dt; // per-frame probability — kept low so strikes stay rare
       if (rng() < p) {
@@ -742,7 +743,7 @@
     if (CFG.WEATHER_SNOW_COVER === false) cover = 0;
     else if (drv.cover >= 0) {
       const d = drv.cover - cover;
-      const s = SNOW_DRIVE * dt;
+      const s = (drv.coverRate || SNOW_DRIVE) * dt;
       cover = clamp01(cover + Math.max(-s, Math.min(s, d)));
     } else {
       const snowNow = intensity * snowMix;
@@ -758,7 +759,8 @@
     if (cover > coverPeak) coverPeak = cover;
 
     // ---- the LOOK: wet is rain now, damp is rain lately ----
-    const wetWant = Math.max(rainNow, Math.min(1, pool * 3.2));
+    // (and what is melting on it: the island's calm, after a blizzard)
+    const wetWant = Math.max(rainNow, Math.min(1, pool * 3.2), settleT > 0 && cover > 0.01 ? 0.75 : 0);
     wetLook += (wetWant - wetLook) * Math.min(1, dt * 0.5);
     if (wetLook < 0.002) wetLook = 0;
   }
@@ -855,6 +857,9 @@
      hold (ashHold) is separate from drvHold because the AFTERMATH keeps
      asserting the veil for minutes after the sky has finished releasing. */
   const uAshP = { value: new THREE.Vector4(0, 0, 1, 0) };
+  // what the storm drives into the walls that face it: xy the wind, z how much
+  // (systems/blizzard.js; 0 everywhere else)
+  const uPlas = { value: new THREE.Vector3(1, 0, 0) };
   const uAshK = { value: new THREE.Vector4(0, 60, 3, 0.06) };
   /* ---- WHAT A WET STREET MIRRORS (night) ---------------------------------
      Lamps, lit windows, headlights, brake lights and the wall your own torch is
@@ -956,6 +961,17 @@
     "  float cbzSl = clamp(dot(uCbzSky.rgb, vec3(0.333)) * 1.35, 0.04, 0.95);\n" +
     "  vec3 cbzSc = mix(vec3(0.80, 0.86, 0.96), vec3(1.0, 1.0, 1.0), smoothstep(0.25, 0.7, cbzSn)) * cbzSl * (0.86 + 0.22 * cbzSn);\n" +
     "  gl_FragColor.rgb = mix(gl_FragColor.rgb, cbzSc, cbzSk);\n" +
+    /* THE WALL THAT FACES THE STORM IS PLASTERED: driven snow sticks to it in
+       patches, thickest low down, and the lee wall beside it stays bare. */
+    "  if (uCbzPlas.z > 0.001 && vCbzUp < 0.75) {\n" +
+    "    vec3 cbzFn = cross(dFdx(vCbzWP), dFdy(vCbzWP)); cbzFn /= max(length(cbzFn), 1e-9);\n" +
+    "    float cbzFw = smoothstep(0.30, 0.95, dot(cbzFn.xz, -uCbzPlas.xy));\n" +
+    "    float cbzFa = dot(vCbzWP.xz, vec2(-uCbzPlas.y, uCbzPlas.x));\n" +
+    "    float cbzFp = cbzCn(vec2(cbzFa * 0.55, vCbzWP.y * 0.42)) * 0.5 + cbzCn(vec2(cbzFa * 1.9, vCbzWP.y * 1.5) + 5.0) * 0.32 + cbzCn(vec2(cbzFa * 6.3, vCbzWP.y * 5.1)) * 0.18;\n" +
+    "    float cbzFt = 0.86 - 0.52 * uCbzPlas.z * cbzFw;\n" +
+    "    float cbzFk = smoothstep(cbzFt, cbzFt + 0.10, cbzFp) * step(0.01, cbzFw);\n" +
+    "    gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.88, 0.92, 0.99) * cbzSl * (0.78 + 0.22 * cbzFp), cbzFk * 0.94);\n" +
+    "  }\n" +
     "}\n" +
     /* ---- THE ASH VEIL. Last, because ash lands on top of whatever the
        weather already did to the surface. Zero-gated on the amount, so a
@@ -1082,6 +1098,7 @@
       sh.uniforms.uCbzSky = uSky;
       sh.uniforms.uCbzAshP = uAshP;
       sh.uniforms.uCbzAshK = uAshK;
+      sh.uniforms.uCbzPlas = uPlas;
       sh.uniforms.uCbzMirN = uMirN; sh.uniforms.uCbzMirP = uMirP; sh.uniforms.uCbzMirC = uMirC;
       sh.vertexShader = "varying vec3 vCbzWP;\nvarying float vCbzUp;\n" + vs.replace(
         "#include <fog_vertex>",
@@ -1098,7 +1115,7 @@
         "#include <fog_vertex>");
       sh.fragmentShader = "uniform float uCbzSnowK;\nuniform float uCbzWetK;\n" +
         "uniform vec4 uCbzPool;\nuniform vec4 uCbzSky;\n" +
-        "uniform vec4 uCbzAshP;\nuniform vec4 uCbzAshK;\n" +
+        "uniform vec4 uCbzAshP;\nuniform vec4 uCbzAshK;\nuniform vec3 uCbzPlas;\n" +
         "uniform float uCbzMirN;\nuniform vec4 uCbzMirP[" + MIR + "];\nuniform vec4 uCbzMirC[" + MIR + "];\n" +
         "varying vec3 vCbzWP;\nvarying float vCbzUp;\n" +
         "float cbzCh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\n" +
@@ -1117,6 +1134,53 @@
   // turns, so nothing blinks (world/disaster_arena.js: the island's shells,
   // whose roofs are far under COAT_MIN_R and stood bare in a blizzard)
   CBZ.weatherCoat = function (mat) { return CFG.WEATHER_SURFACE_COAT === false ? false : coatMat(mat, true); };
+  // the sky the coat is lit by and the snow lying (systems/snowpack.js draws the
+  // same snow with a depth), and the walls the wind plasters
+  CBZ.weatherCoatU = { sky: uSky, snow: uSnow };
+  CBZ.weatherPlaster = function (wx, wz, k) { uPlas.value.set(wx, wz, clamp01(k)); };
+
+  /* A TREE IN THE WEATHER. The trees draw as instances, which the coat above
+     does not know, so an island stood up to its eaves in snow under green
+     palms. Leaves and bark hold what lands on them: snow on whatever looks up
+     and on the side the wind comes from, ash the same, and they go dark in the
+     rain. Born on the material, so nothing recompiles when the sky turns. */
+  CBZ.weatherLeafCoat = function (mat) {
+    if (CFG.WEATHER_SURFACE_COAT === false || !mat || (mat.userData && mat.userData._cbzLeaf)) return false;
+    const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey ? mat.customProgramCacheKey() : "";
+    mat.onBeforeCompile = function (sh) {
+      if (prev) prev.call(this, sh);
+      if (sh.vertexShader.indexOf("#include <fog_vertex>") < 0 || sh.fragmentShader.indexOf("#include <tonemapping_fragment>") < 0) return;
+      sh.uniforms.uCbzSnowK = uSnow; sh.uniforms.uCbzWetK = uWet; sh.uniforms.uCbzSky = uSky; sh.uniforms.uCbzPlas = uPlas; sh.uniforms.uCbzAshP = uAshP; sh.uniforms.uCbzAshK = uAshK;
+      sh.vertexShader = "varying vec3 vCbzWP;\nvarying vec3 vCbzLn;\n" + sh.vertexShader.replace("#include <fog_vertex>",
+        "{ vec4 cbzQ = vec4(transformed, 1.0); vec3 cbzM = normal;\n#ifdef USE_INSTANCING\n  cbzQ = instanceMatrix * cbzQ; cbzM = mat3(instanceMatrix) * cbzM;\n#endif\n" +
+        "  vCbzWP = (modelMatrix * cbzQ).xyz; cbzM = mat3(modelMatrix) * cbzM; vCbzLn = cbzM / max(length(cbzM), 1e-5); }\n#include <fog_vertex>");
+      sh.fragmentShader = "uniform float uCbzSnowK;\nuniform float uCbzWetK;\nuniform vec4 uCbzSky;\nuniform vec3 uCbzPlas;\nuniform vec4 uCbzAshP;\nuniform vec4 uCbzAshK;\nvarying vec3 vCbzWP;\nvarying vec3 vCbzLn;\n" +
+        "float cbzLh(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }\n" +
+        "float cbzLs(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);\n" +
+        "  return mix(mix(mix(cbzLh(i), cbzLh(i + vec3(1.0, 0.0, 0.0)), f.x), mix(cbzLh(i + vec3(0.0, 1.0, 0.0)), cbzLh(i + vec3(1.0, 1.0, 0.0)), f.x), f.y), mix(mix(cbzLh(i + vec3(0.0, 0.0, 1.0)), cbzLh(i + vec3(1.0, 0.0, 1.0)), f.x), mix(cbzLh(i + vec3(0.0, 1.0, 1.0)), cbzLh(i + vec3(1.0)), f.x), f.y), f.z); }\n" +
+        sh.fragmentShader.replace("#include <tonemapping_fragment>",
+          "gl_FragColor.rgb *= 1.0 - 0.26 * uCbzWetK;\n" +
+          "if (uCbzSnowK > 0.001) {\n" +
+          "  float cbzN = cbzLs(vCbzWP * 1.6) * 0.55 + cbzLs(vCbzWP * 5.3) * 0.45;\n" +
+          "  float cbzU = (gl_FrontFacing ? 1.0 : -1.0) * vCbzLn.y;\n" +
+          "  float cbzW = max(0.0, dot(vCbzLn.xz, -uCbzPlas.xy)) * uCbzPlas.z;\n" +
+          "  float cbzK = smoothstep(0.22, 0.55, cbzU * 0.9 + cbzW * 0.75 + (cbzN - 0.5) * 0.95 - 0.5 * (1.0 - uCbzSnowK)) * smoothstep(0.03, 0.4, uCbzSnowK);\n" +
+          "  float cbzL = clamp(dot(uCbzSky.rgb, vec3(0.333)) * 1.35, 0.04, 0.95);\n" +
+          "  gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(vec3(0.70, 0.78, 0.90), vec3(0.98, 0.99, 1.0), clamp(cbzU * 0.7 + cbzN * 0.5, 0.0, 1.0)) * cbzL, cbzK * 0.96);\n" +
+          "}\n" +
+          "if (uCbzAshK.x > 0.001) {\n" +
+          "  vec2 cbzV = vCbzWP.xz - uCbzAshP.xy; float cbzD = max(length(cbzV), 0.001), cbzR = cbzD / max(1.0, uCbzAshK.y);\n" +
+          "  float cbzA = clamp(uCbzAshK.x * (uCbzAshK.w + (1.0 - uCbzAshK.w) * pow(max(dot(cbzV / cbzD, uCbzAshP.zw), 0.0), uCbzAshK.z)) / (1.0 + cbzR * cbzR), 0.0, 1.0);\n" +
+          "  float cbzG = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));\n" +
+          "  float cbzJ = cbzA * smoothstep(-0.2, 0.7, vCbzLn.y + (cbzLs(vCbzWP * 2.1) - 0.5) * 0.8);\n" +
+          "  gl_FragColor.rgb = mix(gl_FragColor.rgb, pow(max(cbzG, 1e-4), 0.55) * vec3(0.32, 0.31, 0.295), clamp(cbzJ * 1.6, 0.0, 0.92));\n" +
+          "}\n#include <tonemapping_fragment>");
+    };
+    mat.customProgramCacheKey = function () { return "cbzLeaf|" + prevKey; };
+    mat.userData = Object.assign({}, mat.userData, { _cbzLeaf: 1 });
+    mat.needsUpdate = true;
+    return true;
+  };
 
   // ONE scan of the live scene, the first time weather actually has something
   // to put on the ground. Candidates are BIG static surfaces — the ground
@@ -1455,7 +1519,7 @@
       if (drv.ashfall < 0.004) drv.ashfall = 0;
       drv.wind -= drv.wind * k; drv.fog -= drv.fog * k;
       drv.lightning -= drv.lightning * k;
-      drv.clear = 0; drv.deck = 0;
+      drv.clear = 0; drv.deck = 0; drv.bolts = false;
       // the flood recedes with the storm that made it; the snow it laid down
       // goes back to melting on its own clock rather than snapping away
       drv.pool -= drv.pool * k;

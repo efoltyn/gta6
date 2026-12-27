@@ -306,6 +306,7 @@
         // player first and comes back through here with what it decided
         if (CBZ.disasterHurt && CBZ.disasterHurt.active() && !CBZ.disasterHurt.passing()) { CBZ.disasterHurt(dmg, imp || cause || null); return; }
         if (g.invuln > 0) return;
+        if (CBZ.survKit && CBZ.survKit.soften) dmg = CBZ.survKit.soften(dmg, cause);      // a mask against the ash, a blanket against the cold
         CBZ.player.hp -= dmg;
         if (CBZ.player.hp <= 0) { surv._lastImp = imp || null; killPlayer(cause || "eliminated"); }
       } else {
@@ -347,6 +348,8 @@
       const why = cause != null ? cause : ((imp && imp.cause) || surv._cause);
       if (CBZ.disasters && CBZ.disasters.spareBot && CBZ.disasters.spareBot(b, why)) {
         b.hp = Math.max(b.hp || 0, 8 + deathRnd() * 14);
+        if (CBZ.survLife && CBZ.survLife.spared(b, why)) return;       // under the edge of what came down, alive (entities/survivorlife.js)
+        if (CBZ.survAid) CBZ.survAid.hurt(b, why, imp);                // ..or left with what it did to him (modes/surv_aid.js)
         if (CBZ.body && imp && (imp.fromX != null || imp.dir) && !(CBZ.body.busy && CBZ.body.busy(b))) {
           CBZ.body.hit(b, { fromX: imp.fromX, fromZ: imp.fromZ, dir: imp.dir, force: 3, fling: 0 });
         }
@@ -459,7 +462,10 @@
          the rig's measured darkness (fuel_station.js CBZ.lightsOnAmount), so
          they come on by themselves at dusk and under a black storm.
      Lava, fire and the nuke are emissive/additive and read brighter against
-     the dark. Shark Sim shares the island sky but keeps its own daylight. */
+     the dark. Shark Sim keeps the same hours over the same island, at its
+     own pace (core/daynight.js MODE_CYCLE). It used to be pinned to noon up
+     here while the water under it (world/water_underwater.js reads
+     CBZ.dayness) went dark and light again every 150 s. */
   const ROUND_HOURS = [0.14, 0.46, 0.64, 0.30, 0.49, 0.82, 0.41, 0.99];   // morning, golden, night, noon, sunset into night, midnight, afternoon, dawn
   function islandDayF(up) { const k = Math.max(0, Math.min(1, (up + 0.1) / 0.42)); return k * k * (3 - 2 * k); }
   CBZ.survIslandDayF = islandDayF;
@@ -516,7 +522,7 @@
     const A = surv.arena; if (!A) return;
     const e = CBZ.survEnv;
     const arch = g.mode === "archipelago";
-    const graded = g.mode === "survival" || arch;
+    const graded = g.mode === "survival" || g.mode === "sharksim" || arch;
     const illum = Number.isFinite(CBZ.moonIllum) ? Math.max(0, Math.min(1, CBZ.moonIllum)) : 0.8;
     const ang = graded && Number.isFinite(CBZ.sunAngle) ? CBZ.sunAngle : 0.95;
     const up = Math.sin(ang);

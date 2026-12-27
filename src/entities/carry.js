@@ -369,7 +369,7 @@
   const LAID = new WeakMap();
   function atEar(B, h, s) {
     const ch = B.ch, g = ch.head && ch.head.geometry, lm = CBZ.charHeadLandmarks && CBZ.charHeadLandmarks(ch); if (!g || !lm || !ch.neck) return null;
-    let K = LAID.get(g); if (!K) LAID.set(g, K = {}); const L = h.box[1], W = h.box[0], D = h.box[2], sc = ch.neck.scale, key = s + ":" + Math.round(sc.x * 1000 * lm.hk) + ":" + Math.round(D * 2000); if (K[key]) return K[key];
+    let K = LAID.get(g); if (!K) LAID.set(g, K = {}); const L = h.box[1], W = h.box[0], D = h.box[2], sc = ch.neck.scale, key = s + ":" + Math.round(sc.x * 1000 * lm.hk) + ":" + Math.round(D * 2000) + ":" + Math.round((h.cup || 0) * 2000); if (K[key]) return K[key];
     const kx = sc.x * B.k, ky = sc.y * B.k, kz = sc.z * B.k, E = [Math.abs(lm.lobe[0]) * kx, (lm.lobe[1] + 0.050 * lm.hk) * ky, lm.lobe[2] * kz], P = g.attributes.position, ix = g.index, seen = new Uint8Array(P.count), V = [];
     ch.head.updateMatrix(); for (let i = 0, n = ix ? ix.count : P.count; i < n; i++) { const j = ix ? ix.getX(i) : i; if (seen[j]) continue; seen[j] = 1; _a.fromBufferAttribute(P, j).applyMatrix4(ch.head.matrix); const x = _a.x * s * kx, y = _a.y * ky, z = _a.z * kz; if (x > 0.015 && y > E[1] - 0.17 && y < E[1] + 0.06) V.push(x, y, z); }
     const up = 0.86, cu = Math.cos(up), su = Math.sin(up); let best = null;
@@ -377,7 +377,7 @@
       // o out of his head, a up the glass to the ear, b across it; x is out to that side
       const cy = Math.cos(yaw), sy = Math.sin(yaw), ct = Math.cos(tip), st = Math.sin(tip), o = [cy * ct, -st, sy * ct], a0 = [sy * cu, su, -cy * cu], ao = a0[0] * o[0] + a0[1] * o[1] + a0[2] * o[2], al = Math.sqrt(1 - ao * ao), a = [(a0[0] - o[0] * ao) / al, (a0[1] - o[1] * ao) / al, (a0[2] - o[2] * ao) / al], b = [o[1] * a[2] - o[2] * a[1], o[2] * a[0] - o[0] * a[2], o[0] * a[1] - o[1] * a[0]];
       let far = -1; for (let i = 0; i < V.length; i += 3) { const x = V[i] - E[0], y = V[i + 1] - E[1], z = V[i + 2] - E[2], v = x * a[0] + y * a[1] + z * a[2], w = x * b[0] + y * b[1] + z * b[2]; if (v > 0.026 || v < 0.022 - L || w > W / 2 || w < -W / 2) continue; const q = x * o[0] + y * o[1] + z * o[2]; if (q > far) far = q; }
-      far -= 0.004; const mid = [0, 1, 2].map((i) => E[i] + o[i] * (far + D / 2) - a[i] * (L / 2 - 0.024)), cost = mid[0] * 2 + (mid[0] - a[0] * L / 2) + Math.max(0, far) * 0.6; if (!best || cost < best.cost) best = { cost, mid, o, a };      // (an ear gives a little)
+      far += (h.cup || 0) - 0.004; const mid = [0, 1, 2].map((i) => E[i] + o[i] * (far + D / 2) - a[i] * (L / 2 - 0.024)), cost = mid[0] * 2 + (mid[0] - a[0] * L / 2) + Math.max(0, far) * 0.6; if (!best || cost < best.cost) best = { cost, mid, o, a };      // (an ear gives a little)
     }
     const y = new V3(best.a[0] * s, best.a[1], best.a[2]), z = new V3(-best.o[0] * s, -best.o[1], -best.o[2]), q = new QT().setFromRotationMatrix(_m.makeBasis(new V3().crossVectors(y, z), y, z));
     return (K[key] = { c: new V3(best.mid[0] * s, best.mid[1], best.mid[2]), q });
@@ -994,6 +994,8 @@
      asks any more: the arm goes down with it, and it is in his pocket.
      o: side, screen (what is lit on it: city/carryitems.js), prop (another handset than the walkers' own), keep. */
   const TEL = { ear: "call", read: "chat", film: "film", lamp: "off" }, IDLE = [], TELL = { kg: 0.2, how: "read", box: [0.0741, 0.1501, 0.0118], mid: [0, 0, 0] };
+  // the receiver of a telephone on a cord (o.prop above): its grip so wide, long and thick, its cups so far out of it. +Y the ear's end, +Z to the ear
+  carry.receiver = (w, l, d, cup) => ({ kg: 0.3, how: "read", box: [w, l, d], mid: [0, 0, 0], cup });
   carry.phone = function (ch, how, o) {
     if (!ch || !ch.body || !ch.parts || !TEL[how] || wanted(ch)) return null; o = o || NONE; let P = ch._phone; const lit = o.screen || TEL[how];
     if (P && !(ch._carry && ch._carry.indexOf(P.H) >= 0)) P = ch._phone = null;                       // (it was knocked out of his hand)

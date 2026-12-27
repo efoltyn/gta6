@@ -384,7 +384,8 @@ const CLASH = {
     const B = m._bx, F = B && B.fall; if (!F) return false;
     F.t += sdt; m.speed = 0;
     // KEPT DOWN: with jaws and claws still in it, it does not get up
-    if (B.load > 0.12 && F.t > 0.3 + F.dur - 0.1 && F.t < 0.3 + F.dur && (F.kept || 0) < 7) { F.dur += sdt; F.kept = (F.kept || 0) + sdt; }
+    const men_ = m._mob && simT - m._mob.at < 1 ? m._mobLoad || 0 : 0;       // (by how much of them there is on top of it: melee.js)
+    if ((B.load > 0.12 || men_ > 0.3) && F.t > 0.3 + F.dur - 0.1 && F.t < 0.3 + F.dur && (F.kept || 0) < (B.load > 0.12 ? 7 : Math.min(6, 2 * men_))) { F.dur += sdt; F.kept = (F.kept || 0) + sdt; }
     if (F.t > 0.3 + F.dur + F.up) { B.fall = null; m.group.rotation.x = 0; m.thinkAt = simT; return false; }
     // the BODY is what lies down, so an animal killed on the ground dies lying on it (the corpse solver starts from where the body is)
     const a = Math.min(1, F.t / 0.3), u = Math.max(0, Math.min(1, (F.t - 0.3 - F.dur) / F.up)), r = Math.min(1, u / 0.45);
@@ -670,10 +671,11 @@ function beastFight(m, tgt, sdt) {
   o.dmg = m.tn.dmg * (k === 1 ? 1 : Math.pow(k, 1.35));
   o.rate = m.tn.rate * (k === 1 ? 1 : Math.sqrt(k)) * hgM;
   // men hanging off it: it drags them, and swings slower (melee.js mobOf, by their mass against its own)
-  if (m._mob && simT - m._mob.at > 1) m._mobLoad = 0;
+  if (m._mob && simT - m._mob.at > 1) { m._mobLoad = 0; m._mobArms = 0; }
   const ld = m._mobLoad || 0;
   if (m._bx && m._bx.load > 0) { o.speed /= 1 + m._bx.load * 2; o.rate *= 1 + m._bx.load * 0.35; }     // and a cat on its back
-  if (ld > 0) { o.speed /= 1 + ld; o.rate *= 1 + ld * 0.7; }
+  if (ld > 0) { o.speed /= 1 + ld; o.rate *= (1 + ld * 0.7) * (1 + 0.3 * (m._mobArms || 0) * Math.min(1, ld * 2)); }       // (a foreleg with a man on the end of it: by what he weighs to it)
+  if (m._wind < 1) { o.speed *= 0.4 + 0.6 * m._wind; o.rate /= 0.35 + 0.65 * m._wind; }                                    // and it is blown
   m.speed = 2;                       // close-quarters footwork, for the sprint-target test
   // the species file's own close fight, else the one shared strike driver
   const res = m.kit && m.kit.fight ? m.kit.fight(m, tgt, sdt, o) : CBZ.creatureFight(m, tgt, sdt, o);

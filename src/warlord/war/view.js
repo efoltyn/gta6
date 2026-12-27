@@ -34,7 +34,8 @@
               standard at the back corner, a strength plate over it.
               Movement is interpolated between sim days. Battles are crossed
               swords and dust with both sides' numbers; routes end in an
-              arrowhead.
+              arrowhead. What goes beside them (ships, elephants, carts, tents,
+              siege works, the rider from home) is tableau.js.
      CAMERA   an RTS map camera: drag pans, wheel/pinch zooms toward the
               cursor, right-drag / two-finger twist rotates and tilts.
 
@@ -395,7 +396,7 @@
     "void main(){vUv=uv;vec4 wp=modelMatrix*vec4(position,1.0);vWorld=wp.xyz;vec4 mv=viewMatrix*wp;vDepth=-mv.z;gl_Position=projectionMatrix*mv;}";
   const TERRAIN_FRAG =
     "uniform sampler2D uBase;uniform sampler2D uOwner;uniform sampler2D uPal;uniform sampler2D uLand;uniform sampler2D uTown;" +
-    "uniform vec2 uSize;uniform vec3 uFog;uniform vec2 uFogR;uniform float uPlayer;uniform float uHi;uniform float uTime;uniform float uAlpha;uniform float uTownZ;" +
+    "uniform vec2 uSize;uniform vec3 uFog;uniform vec2 uFogR;uniform float uPlayer;uniform float uHi;uniform float uTime;uniform float uAlpha;uniform float uTownZ;uniform float uSnow;uniform float uTop;" +
     "varying vec2 vUv;varying float vDepth;varying vec3 vWorld;" + NOISE_GLSL +
     "float own(vec2 c){return floor(texture2D(uOwner,(c+0.5)/uSize).r*255.0+0.5);}" +
     "vec3 pal(float o){return texture2D(uPal,vec2((o+0.5)/256.0,0.5)).rgb;}" +
@@ -424,6 +425,12 @@
     "  col=mix(col,dc*(0.55+0.9*lu0),dirt*0.62);" +
     "  float sq=(1.0-smoothstep(0.1*uTownZ,0.15*uTownZ,td0))*lm;" +
     "  col=mix(col,vec3(0.6,0.55,0.46)*(0.55+0.9*lu0),sq*0.55);" +
+    " }" +
+    // WINTER: down off the peaks and out of the north, patchy at its edge
+    " if(uSnow>0.001){" +
+    "  float sl=vWorld.y/uTop+max(0.0,0.42-vUv.y)*1.1+(vno(tp*1.1)-0.5)*0.3+(vno(tp*5.0)-0.5)*0.12;" +
+    "  float sn=smoothstep(0.62-uSnow*0.3,0.86-uSnow*0.3,sl)*uSnow*lm;" +
+    "  col=mix(col,vec3(0.86,0.89,0.92)*(0.62+0.6*dot(col,vec3(0.299,0.587,0.114))),sn*0.82);" +
     " }" +
     " vec2 p=tp-0.5;vec2 i0=floor(p);vec2 f=p-i0;" +
     " float o0=own(i0),o1=own(i0+vec2(1.0,0.0)),o2=own(i0+vec2(0.0,1.0)),o3=own(i0+vec2(1.0,1.0));" +
@@ -575,6 +582,7 @@
         uBase: { value: baseTex }, uOwner: { value: ownerTex }, uPal: { value: palTex }, uLand: { value: landTex },
         uSize: { value: new THREE.Vector2(w, h) }, uFog: { value: fogC }, uFogR: { value: new THREE.Vector2(1e5, 2e5) },
         uPlayer: { value: G.player || -1 }, uHi: { value: -1 }, uTime: { value: 0 }, uAlpha: { value: 0.36 }, uTownZ: { value: 1 }, uTown: { value: null },
+        uSnow: { value: 0 }, uTop: { value: vh.reduce(function (a, b) { return a > b ? a : b; }, 0.1) },
       },
       vertexShader: VERT, fragmentShader: TERRAIN_FRAG,
       extensions: { derivatives: true },
@@ -1592,6 +1600,11 @@
     kitFig = instanced(mg.kit, vcMat(), MAXFIG, false);
     standMesh = instanced(standGeo(), vcMat(), MAXSTAND, false);
     buildMarkers();
+    if (WAR.tableau) WAR.tableau.mount({
+      THREE: THREE, M: M, G: G, clock: clothTime, track: track, box: box, part: part, mergeParts: mergeParts, instanced: instanced, vcMat: vcMat, linColour: linColour,
+      groundY: groundY, wx: wx, wz: wz, putFigure: putFigure, putBanner: putBanner,
+      landAt: function (x, z) { const tx = Math.floor(x + M.w / 2), ty = Math.floor(z + M.h / 2); return tx >= 0 && ty >= 0 && tx < M.w && ty < M.h && !!M.land[tx + ty * M.w]; },
+    });
     ribbonMat = ribbonMaterial(0xf4e6c8, 0.85);
     previewMat = ribbonMaterial(0xff8a3d, 0.95);
     for (let i = 0; i < 8; i++) ringPool.push(makeRing());
@@ -1661,7 +1674,7 @@
               fov: c.fov, near: c.near, far: c.far, pos: c.position.clone(), quat: c.quaternion.clone(),
               shadow: R && R.shadowMap ? R.shadowMap.enabled : null };
     hidden = false; takeScene(); camLimits(); lastTownZ = -1; pathsDirty = true;
-    for (const a of G.armies) { const v = vis.get(a.id); if (v) { v.fx = v.tx = v.x = a.x; v.fy = v.ty = v.y = a.y; } }
+    for (const a of G.armies) { const v = vis.get(a.id); if (v) { v.fx = v.tx = v.x = a.x; v.fy = v.ty = v.y = a.y; v.ox = v.oy = 0; } }
   };
   V.mounted = function () { return mounted; };
   V.visible = function () { return mounted && !hidden; };
@@ -1685,6 +1698,7 @@
     for (const p of pathMeshes) if (p && p.geometry) p.geometry.dispose();
     for (const d of disposables) { try { d.dispose(); } catch (e) {} }
     disposables.length = 0;
+    if (WAR.tableau) WAR.tableau.unmount();
     if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
     if (boxEl && boxEl.parentNode) boxEl.parentNode.removeChild(boxEl);
     overlay = null; boxEl = null; root = null; terrainMesh = seaMesh = null; houseMeshes = []; ringPool = []; swordPool = []; smokePool = [];
@@ -1697,6 +1711,7 @@
   /* ================================================================ EVENTS & TIME */
   V.onEvents = function (list) {
     if (!mounted) return;
+    if (WAR.tableau) WAR.tableau.onEvents(list);
     for (const e of list) {
       if (e.type === "town") {
         // repaint outward from the gate
@@ -1717,12 +1732,13 @@
         if (a.home >= 0 && M.towns[a.home]) { v.x = v.fx = M.towns[a.home].x; v.y = v.fy = M.towns[a.home].y; }
         vis.set(a.id, v);
       }
-      v.fx = v.x; v.fy = v.y; v.tx = a.x; v.ty = a.y;
+      v.fx = v.x - (v.ox || 0); v.fy = v.y - (v.oy || 0); v.tx = a.x; v.ty = a.y;
       const dx = v.tx - v.fx, dy = v.ty - v.fy;
       v.moving = dx * dx + dy * dy > 1e-4;
       if (v.moving) v.yaw = Math.atan2(dx, dy);
     }
     for (const id of Array.from(vis.keys())) if (!alive.has(id)) vis.delete(id);
+    if (WAR.tableau) WAR.tableau.tick();
     pathsDirty = true;
   };
   function drainDirty() {
@@ -1773,11 +1789,17 @@
     // ---- armies
     figN = 0; bannerN = 0; standN = 0;
     clothTime.value = time;
+    const tab = WAR.tableau || null;
+    if (tab) tab.begin(time, dayFrac);
+    // the year turns on the ground too
+    const cold = G.age && WAR.age.winter(G) ? 1 : 0, sn = terrainMat.uniforms.uSnow;
+    sn.value += (cold - sn.value) * Math.min(1, dt * 0.5);
     const e = dayFrac * dayFrac * (3 - 2 * dayFrac);
     for (const a of G.armies) {
       let v = vis.get(a.id);
       if (!v) { v = { x: a.x, y: a.y, fx: a.x, fy: a.y, tx: a.x, ty: a.y, yaw: 0, moving: false }; vis.set(a.id, v); }
       v.x = v.fx + (v.tx - v.fx) * e; v.y = v.fy + (v.ty - v.fy) * e;
+      if (tab) tab.stand(a, v, dt, figScale, townZ);
       if (a.battle) {
         // face the enemy
         const b = WAR.sim.battleById(G, a.battle);
@@ -1785,8 +1807,9 @@
       }
       const css = cssOfOwner(a.owner, a);
       const X = wx(v.x), Z = wz(v.y);
-      const k = figuresFor(a.men);
       const f = figScale;
+      if (a.naval && tab) { tab.fleet(a, v, css, f); continue; }
+      const k = figuresFor(a.men);
       const cy = Math.cos(v.yaw), sy = Math.sin(v.yaw);
       const walking = v.moving && dayFrac < 0.999;
       // the stand: files x ranks plus a margin, room at the back for the standard
@@ -1809,10 +1832,12 @@
         const bob = walking ? Math.abs(Math.sin(time * 9 + i * 1.7)) * f * 0.04 : 0;
         putFigure(px, top + lx * slX + lz * slZ + bob, pz, v.yaw, f, css);
       }
+      if (tab) tab.train(a, v, css, f, bw, bd, walking);
       const slx = -(bw / 2 - 0.1 * f), slz = -(bd / 2 - 0.1 * f);
       const bx = X + slx * cy + slz * sy, bz = Z - slx * sy + slz * cy;
       putBanner(bx, top + slx * slX + slz * slZ, bz, f * 2.3, css, (a.id % 17) * 0.37, time);
     }
+    if (tab) { tab.land(figScale, townZ); tab.end(); }
     standMesh.count = standN; standMesh.instanceMatrix.needsUpdate = true;
     clothFig.count = kitFig.count = figN;
     clothFig.instanceMatrix.needsUpdate = kitFig.instanceMatrix.needsUpdate = true;
@@ -1882,6 +1907,7 @@
         sm.material.opacity = 0.55 * (1 - ph);
       }
     }
+    if (tab) mi = tab.smoke(mi, getSmoke, figScale);
     for (; si < swordPool.length; si++) swordPool[si].visible = false;
     for (; mi < smokePool.length; mi++) smokePool[mi].visible = false;
 

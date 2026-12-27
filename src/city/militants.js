@@ -176,11 +176,13 @@
     if (c.dead) { c.place.dead = true; c.place.fire.lit = false; MC.lights(c.place); }
     return c.place;
   }
+  // what they took on the roads is in their hands (src/frontier/arms.js)
+  function stolen(k) { const A = CBZ.frontier && CBZ.frontier.arms; return A && A.gunOf("kites", k) === "LMG" ? "LMG" : "AK-47"; }
   function postOf(c, m, venue) {
     const st = station(c, want(m));
     return CBZ.cityStaffPost({
       venue: venue, id: venue + ":" + m.i, x: st.x, z: st.z, face: st.face, job: m.row[1], archetype: "militant", near: 210, far: 320,
-      opts: { pin: false, kind: "civilian", gender: "m", armed: true, weapon: m.row[0] === "head" ? "Pistol" : "AK-47", aggr: 0.66, hp: m.row[0] === "head" ? 170 : 130, wealth: 0.2, behavior: "defensive" },
+      opts: { pin: false, kind: "civilian", gender: "m", armed: true, weapon: m.row[0] === "head" ? "Pistol" : stolen(m.i), aggr: 0.66, hp: m.row[0] === "head" ? 170 : 130, wealth: 0.2, behavior: "defensive" },
       at: function () { if (!m.ped) m.at = want(m); return station(c, m.at); },
       seat: function () { return c.up ? null : /^sit/.test(m.at || "") ? station(c, m.at).seat : null; },
       bed: function () { return c.up ? null : /^bed/.test(m.at || "") ? station(c, m.at).bed : null; },

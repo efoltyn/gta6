@@ -4917,8 +4917,10 @@
       else { if (CBZ.facadeNumbersFlush) CBZ.facadeNumbersFlush(); if (CBZ.wallFix) CBZ.wallFix.flush(); }
     } else CBZ.cityFlushPools();
     if (CBZ.game.mode !== "city") {
-      if (glassNightOn) CBZ.cityGlassNight(false, true);
-      glassSkylight(0);
+      // (a page with a night of its own says so: CBZ.glassNight = { lit, sky 0..1 }; nobody else is touched)
+      const own = CBZ.glassNight;
+      if (own ? !!own.lit !== glassNightOn : glassNightOn) CBZ.cityGlassNight(own ? !!own.lit : false, true);
+      glassSkylight(own ? own.sky : 0);
       if (burstQ.length) dropBursts();
       return;
     }

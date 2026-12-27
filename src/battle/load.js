@@ -93,14 +93,14 @@ const ARMOURY = [
 const PLAN = CBZ.studio.plan(NEED);
 let TOTAL_FILES = PLAN.files.length + ARMOURY.length;
 let filesIn = 0;
-function bar(label) {
-  const b = el("bootbar");
-  if (b) b.style.width = Math.round(filesIn / Math.max(1, TOTAL_FILES) * 100) + "%";
-  if (label) bootst(label + "  " + filesIn + "/" + TOTAL_FILES);
+function bar() {
+  const b = el("bootbar"), f = Math.min(1, filesIn / Math.max(1, TOTAL_FILES));
+  if (b) b.style.width = Math.round(f * 100) + "%";
+  LOADS.progress(f);
 }
 CBZ.studio.onProgress(function (p) {
   filesIn++;
-  bar("LOADING " + p.file.replace(/^.*\//, "").replace(/\.js$/, "").toUpperCase());
+  bar();
 });
 function loadArmoury() {
   return new Promise(function (resolve) {
@@ -111,7 +111,7 @@ function loadArmoury() {
       s.src = CBZ.studio.root + rel + (CBZ.studio.bust || "");
       s.async = false;                        // ordered execution, parallel download
       const tick = function () {
-        filesIn++; bar("ARMOURY");
+        filesIn++; bar();
         if (--left === 0) resolve();
       };
       s.onload = tick;
@@ -131,7 +131,7 @@ function loadArmourySerial() {
         const s = document.createElement("script");
         s.src = CBZ.studio.root + rel + (CBZ.studio.bust || "");
         s.async = false;
-        s.onload = function () { filesIn++; bar("ARMOURY"); resolve(); };
+        s.onload = function () { filesIn++; bar(); resolve(); };
         s.onerror = function () { filesIn++; resolve(); };
         document.head.appendChild(s);
       });
@@ -154,6 +154,6 @@ function unitsFor() {
 function withUnits(fn) {
   const ids = unitsFor();
   if (!ids.length) { fn(); return; }
-  bootst("BRINGING UP THE " + (ids.length === 1 ? "UNIT" : "UNITS"));
+  LOADS.step("units");
   CBZ.unitKit.need(ids).then(fn);
 }

@@ -364,7 +364,7 @@
         crowd: CBZ.streetLife ? CBZ.streetLife.audit().rows : null,
         guards: (CBZ.guards || []).length,
         inmates: (CBZ.npcs || []).filter(function (a) { return a && !a._crowd; }).length,
-        prisonCrowdActive: CBZ.crowdStats && CBZ.crowdStats.active != null ? CBZ.crowdStats.active : null,
+        prisonCrowdActive: CBZ.jailCrowdRenderMode ? CBZ.jailCrowdRenderMode().active : null,
         colliders: (CBZ.colliders || []).length, platforms: (CBZ.platforms || []).length,
         losBlockers: (CBZ.losBlockers || []).length,
       },

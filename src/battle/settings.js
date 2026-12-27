@@ -11,7 +11,7 @@ const el = function (id) { return document.getElementById(id); };
    STUDIO, never CBZ.studio, so a host with no studio (Gang City,
    city/armyrealm.js) hands its own routes to the same names. */
 const STUDIO = CBZ.studio;
-const bootst = function (t) { const n = el("bootst"); if (n) n.textContent = t; };
+const LOADS = CBZ.loadScreen;            // (core/loadscreen.js: from START, or a rematch's first paint, to the first smooth frames)
 
 /* ============================================================ SETTINGS
    URL params override localStorage so a benchmark or a shared link can
@@ -30,14 +30,10 @@ const SET = {
   blueT: Q.get("bt") || saved.blueT || "elite",
   redS:  Q.get("rs") || saved.redS || "none",
   blueS: Q.get("bs") || saved.blueS || "none",
+  light: Q.get("light") || saved.light || "day",      // the hour and the weather (src/battle/conditions.js)
   bench: Q.get("bench") === "1",
   auto:  Q.get("auto") === "1",
-  /* THE CALL: who you said would win, "red" | "blue" | null. Set on the war
-     room, persisted in the blob by readMenu(); the end screen scores it
-     against "cbz-npcwar-streak" ({streak, best, calls, right}). */
-  call:  Q.get("call") || null,
 };
-if (SET.call !== "red" && SET.call !== "blue") SET.call = null;
 /* THE MATCHUP BY URL (docs/npcwar/ARCHITECTURE.md, "Spawn a matchup").
    Side A and side B, named by what is on them, never by a colour:
      a / b       the roster: "bengal_tiger", "men", "men|dolphin",
@@ -132,12 +128,18 @@ if (CBZ.battleRoster.parse(SET.blueU).counted) SET.blueN = CBZ.battleRoster.size
    off otherwise. */
 // (a REMATCH is ?auto=1 too, and it is a person playing: scoring.js marks it play=1)
 const PROBE = Q.get("probe") === "1" || (Q.get("probe") !== "0" && (SET.auto || SET.bench) && Q.get("play") !== "1");
-const SEP_OLD = Q.get("sep") === "old";      // the revert switch — see separateOld()
-const FIRE_OLD = Q.get("fire") === "old";    // ditto, for fire discipline
-const STEER_OLD = Q.get("steer") === "old";  // ditto, for wall-aware goal projection
+const STEER_OLD = Q.get("steer") === "old";  // the revert switch for wall-aware goal projection
 const SHARE_OLD = Q.get("share") === "old";  // ditto, for squad target sharing
+const LIGHTS = [
+  { id: "day", label: "DAY" },
+  { id: "dusk", label: "DUSK" },
+  { id: "night", label: "NIGHT" },
+  { id: "storm", label: "STORM" },
+];
+if (!LIGHTS.some(function (l) { return l.id === SET.light; })) SET.light = "day";
 const SUPPORTS = [
-  { id: "none", label: "NO AIR" },
+  { id: "none", label: "NONE" },
+  { id: "mortar", label: "81 MM MORTARS" },
   { id: "bomber", label: "ONE BOMBER" },
   { id: "bomber2", label: "TWO BOMBERS" },
   { id: "nuke", label: "NUKE RUN" },

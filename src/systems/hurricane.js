@@ -1170,14 +1170,32 @@
         PW.val[i] = 1 - 0.25 * Math.max(0, Math.min(1, (w.speed - thr * 0.8) / (thr * 0.2)));
         if (w.speed > thr) { PW.st[i] = 1; PW.t[i] = 0.8 + 1.4 * h01(d.x, d.z, 82); }
       } else if (PW.st[i] === 1) {
-        // FLICKER: the breakers try to reclose
-        PW.t[i] -= dt;
-        if (Math.random() < dt * 14) PW.val[i] = Math.random() < 0.45 ? (0.4 + Math.random() * 0.6) : Math.random() * 0.15;
-        if (PW.t[i] <= 0) { PW.st[i] = 2; PW.val[i] = 0; town.districtsOut++; }
+        tripping(i, dt);
       }
       pwrU.value[i].w = PW.val[i];
     }
   }
+  /* ONE FEEDER, WITHOUT A CYCLONE: a bolt in the line, a pole down under ice.
+     The same breakers, the same flicker and the same dark, and it stays dark
+     until the match is over, like a district the wind took. */
+  function cutPower(x, z) {
+    if (!PW) { if (!WD) return -1; wirePower(); }
+    const i = districtOf(x, z);
+    if (i < 0 || PW.st[i] !== 0) return -1;
+    PW.st[i] = 1; PW.t[i] = 0.7 + 1.3 * Math.random();
+    return i;
+  }
+  function tickCuts(dt) {
+    if (!PW || S) return;                                // (tickPower has them while the storm is here)
+    for (let i = 0; i < PW.D.length; i++) if (PW.st[i] === 1) { tripping(i, dt); pwrU.value[i].w = PW.val[i]; }
+  }
+  // FLICKER: the breakers try to reclose, and give up
+  function tripping(i, dt) {
+    PW.t[i] -= dt;
+    if (Math.random() < dt * 14) PW.val[i] = Math.random() < 0.45 ? (0.4 + Math.random() * 0.6) : Math.random() * 0.15;
+    if (PW.t[i] <= 0) { PW.st[i] = 2; PW.val[i] = 0; town.districtsOut++; }
+  }
+  CBZ.onUpdate(27.66, tickCuts);
   function restorePower() {
     PW = null;
     for (let i = 0; i < NDIST; i++) pwrU.value[i].w = 1;
@@ -1246,7 +1264,10 @@
     /* MATCH START: put the island's lamps on the grid NOW (a one-time shader
        recompile of a handful of lamp materials), so it lands behind the
        match's own start and never as a hitch when the storm arrives. */
-    prewire(world) { if (world) patchPowerIn(world); },
+    prewire(world) { if (world) { patchPowerIn(world); if (!WD) WD = world; } },
+    // the lights go out in the district round (x, z); -1: none there, or out already
+    cutPower,
+    dark(x, z) { const i = districtOf(x, z); return i >= 0 && PW.val[i] < 0.2; },
     active() { return !!S; },
     tick(dt, camX, camZ) {
       if (!S) return;

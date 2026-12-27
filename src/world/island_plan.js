@@ -234,7 +234,7 @@
   }
 
   // the facade grammars each district wears (only the ones the registry has)
-  const STYLE = {
+  const STYLES_ALL = {
     house: ["ranch", "brickhouse", "queenanne", "techhouse", "desertmod", "machiya", "adobe", "victorian"],
     villa: ["greekrev", "plantation", "spanish", "manor", "romanvilla"],
     shop: ["brick", "stone", "victorian", "artdeco", "gothic", "pagoda", "brutalist", "hightech"],
@@ -279,6 +279,8 @@
     SEEDX = (cfg.seed | 0) ? Math.imul(cfg.seed | 0, 0x9e3779b1) | 0 : 0;
     const ST = STYLES[cfg.style] || STYLES.harbour;
     const REMAP = ST.remap || {};
+    // which grammars its districts wear (cfg.land.styles over the common lists)
+    const STYLE = cfg.land && cfg.land.styles ? Object.assign({}, STYLES_ALL, cfg.land.styles) : STYLES_ALL;
     const cx = cfg.cx || 0, cz = cfg.cz || 0, R = cfg.R || BASE_R;
     const K = R / BASE_R;                       // every layout number scales with the island
     const RC = roadC(), WALK = RC.WALK, HW = RC.HW;
@@ -304,7 +306,10 @@
          coastOut(e, a)   its inverse: the true radius whose coastDist is e
                           (a mesh ring drawn in coastDist is placed with it) */
     const CS = (cfg.seed | 0) * 0.7311 + 0.37;
-    const CAMP = 0.19 * R;
+    // (cfg.land: this island's own geography, world/archipelago_map.js; an
+    // island without one, the disaster island included, is laid as always)
+    const LAND = cfg.land || {};
+    const CAMP = (LAND.coast != null ? LAND.coast : 0.19) * R;
     const angGap = function (a, b) { let d = Math.abs(a - b) % (Math.PI * 2); return d > Math.PI ? Math.PI * 2 - d : d; };
     function coastDelta(a) {
       const n = 0.55 * Math.sin(2 * a + 1.3 + CS) + 0.35 * Math.sin(3 * a + 0.4 + CS * 1.7) +
@@ -339,13 +344,42 @@
        The plain: 0 at the grass edge (where the beach's berm takes over),
        rising to plainRise metres plainRun metres in, with a broad swell of
        +-0.25 m so it is ground and not a table. Zero exactly at d = R. */
-    const RISE = L.plainRise, RUN = L.plainRun * K;
+    const RISE = LAND.rise != null ? LAND.rise : L.plainRise, RUN = L.plainRun * K;
+    /* THE LAGOON (cfg.land.lagoon): water inside the coast, open to the sea
+       through a channel. lagoonEdge(x, z) is metres to its waterline, minus
+       inside; waterCut(x, z) is the most the ground may stand there: a white
+       beach shelving in at 1:9, then a sand floor `depth` down. Every surface
+       (the plain, the beach ring, the shelf, the walked ground) takes the
+       lower of the two, so it is one bottom, drawn and swum. The channel is
+       dredged through the beach and dies out on the shelf outside it. */
+    const LGN = LAND.lagoon ? (function () {
+      const g = LAND.lagoon, a = g.mouth, r = g.r * K, x = W(g.u), z = Z(g.v);
+      const far = R + (g.reach || 90) + CAMP;
+      return { x: x, z: z, r: r, sx: 1 / (g.long || 1), yaw: g.yaw || 0, depth: g.depth || 3,
+        ax: x, az: z, bx: cx + Math.cos(a) * far, bz: cz + Math.sin(a) * far, half: (g.channel || 13), mouth: a };
+    })() : null;
+    function lagoonEdge(x, z) {
+      const dx = x - LGN.x, dz = z - LGN.z, c = Math.cos(LGN.yaw), s = Math.sin(LGN.yaw);
+      const p = (dx * c + dz * s) * LGN.sx, q = -dx * s + dz * c, a = Math.atan2(q, p);
+      const wob = 1 + 0.10 * Math.sin(3 * a + 0.7) + 0.06 * Math.sin(5 * a + 2.1);
+      const e1 = Math.sqrt(p * p + q * q) - LGN.r * wob;
+      const e2 = segDist(x, z, LGN.ax, LGN.az, LGN.bx, LGN.bz).d - LGN.half;
+      return e1 < e2 ? e1 : e2;
+    }
+    function waterCut(x, z) {
+      if (!LGN) return 1e9;
+      const e = lagoonEdge(x, z);
+      if (e > 60) return 1e9;
+      if (e > 0) return -0.8 + e * 0.11 + e * e * 0.004;
+      return -0.8 - LGN.depth * ss(0, 26, -e);
+    }
     function plainBaseAt(x, z) {
       const u = x - cx, v = z - cz, d = coastDist(x, z);
-      if (d >= R) return 0;
+      if (d >= R) return LGN ? Math.min(0, waterCut(x, z)) : 0;
       const inl = R - d;
       const swell = 0.25 * Math.sin(u * 0.019 / K + 1.1) * Math.sin(v * 0.023 / K + 0.3) * ss(0, 40 * K, inl);
-      return RISE * ss(0, RUN, inl) + swell;
+      const h = RISE * ss(0, RUN, inl) + swell;
+      return LGN ? Math.min(h, waterCut(x, z)) : h;
     }
     // the ghaut: a V-floored ravine (flat bed, graded banks), carved into the
     // plain, its bed never below +0.25 so it is a DRY wash, not a creek
@@ -432,12 +466,19 @@
     }
 
     /* ---- HILLS -------------------------------------------------------- */
-    const V = L.volcano;
-    const volcano = { x: W(V.u), z: Z(V.v), r: V.r * K, peak: V.peak * (cfg.volcanoPeak || ST.volcanoPeak || 1), volcano: true };
+    // (an island with its own mountain, cfg.land.mountain, says where it
+    // stands and how high; its shape is disaster_arena.js's by `form`)
+    const MT = LAND.mountain || null, V = MT || L.volcano;
+    const volcano = { x: W(V.u), z: Z(V.v), r: V.r * K, peak: MT ? MT.peak : V.peak * (cfg.volcanoPeak || ST.volcanoPeak || 1), volcano: true,
+      form: MT && MT.form || "volcano" };
     // the breach faces the town: the thing everyone in it looks up at
     const town = { x: W(20), z: Z(170) };
     volcano.breachA = Math.atan2(town.z - volcano.z, town.x - volcano.x);
-    const hills = [volcano].concat(L.hills.map(function (h) { return { x: W(h.u), z: Z(h.v), r: h.r * K, peak: h.peak }; }));
+    const hills = [volcano].concat((LAND.hills || L.hills).map(function (h) {
+      const o = { x: W(h.u), z: Z(h.v), r: h.r * K, peak: h.peak };
+      if (h.form) o.form = h.form;
+      return o;
+    }));
     function hillAt(x, z) {
       // the cones, for placement only (the arena owns the real volcano profile)
       let h = 0;
@@ -451,6 +492,7 @@
     // town is laid exactly as it was, tree for tree: the disasters' tree
     // laws see the same island; coast: true asks about the real coast)
     function onLand(x, z, margin, coast) {
+      if (LGN && lagoonEdge(x, z) < 9 + (margin || 0) * 0.4) return false;
       const d = coast ? coastDist(x, z) : Math.hypot(x - cx, z - cz);
       if (d <= R - (margin || 0)) return true;
       return x >= Q.x0 + 1 && x <= Q.x1 - 1 && z >= Q.z0 && z <= Q.z1 - 1;
@@ -631,6 +673,16 @@
       lots.push(out);
       claims.push(r);
       return out;
+    }
+    // what the island has and no other (cfg.land.marks) keeps its ground: no
+    // lot, field or tree on it (half sizes in metres, by kind)
+    const KEEP = { stacks: [34, 21], chapel: [9, 14], stilts: [0, 0], fort: [15, 12], mast: [9, 8] };
+    const keeps = [];
+    for (const m of LAND.marks || []) {
+      const k = KEEP[m.kind]; if (!k || !k[0]) continue;
+      const at = m.kind === "fort" ? hills[1] : m.kind === "mast" ? hills[0] : { x: W(m.u || 0), z: Z(m.v || 0) };
+      const r = { x0: at.x - k[0], x1: at.x + k[0], z0: at.z - k[1], z1: at.z + k[1], kind: m.kind };
+      keeps.push(r); claims.push(r);
     }
     // every frontage of every street piece, both sides, in priority order
     const fronts = [];
@@ -944,7 +996,7 @@
       return best;
     }
     let towers = 0, nLots = 0;
-    const MAX_TOWERS = cfg.maxTowers != null ? cfg.maxTowers : (ST.maxTowers != null ? ST.maxTowers : 5);
+    const MAX_TOWERS = LAND.maxTowers != null ? LAND.maxTowers : cfg.maxTowers != null ? cfg.maxTowers : (ST.maxTowers != null ? ST.maxTowers : 5);
     const TOWER_U = ST.towerU != null ? ST.towerU : 0.5;
     /* THE TOWERS FIRST. A tower needs a deep lot and the shop rows round it
        take whatever depth they find, so the tall buildings choose their lots
@@ -1194,6 +1246,7 @@
       for (const P of places.parking) if (rectHit(box, P.rect, 0.3)) return false;
       if (places.plaza && rectHit(box, places.plaza.rect, -2)) return false;
       for (const fl of fields) if (rectHit(box, fl, 0.5)) return false;
+      for (const kp of keeps) if (rectHit(box, kp, 0)) return false;
       if (x >= Q.x0 - 1 && x <= Q.x1 + 1 && z >= Q.z0 && z <= Q.z1 + 1) return false;
       for (const t of trees) if (Math.abs(t.x - x) < 4.5 && Math.abs(t.z - z) < 4.5) return false;
       return true;
@@ -1230,6 +1283,12 @@
       if (!open && wh(a * 100, 3, 0x804) > 0.25) continue;
       const rr = R - 5 - wh(a * 100, 7, 0x805) * 9;
       addTree(cx + Math.cos(a) * rr, cz + Math.sin(a) * rr, "palm");
+    }
+    // round the lagoon: palms leaning over its sand
+    if (LGN) for (let a = 0; a < Math.PI * 2; a += 0.075) {
+      let d = LGN.r * 0.6;
+      for (; d < LGN.r * 2; d += 1) if (lagoonEdge(LGN.x + Math.cos(a) * d, LGN.z + Math.sin(a) * d) > 11 + 7 * wh(a * 100, 5, 0x80a)) break;
+      addTree(LGN.x + Math.cos(a) * d, LGN.z + Math.sin(a) * d, "palm");
     }
     // the volcano's lower skirt and the hills' feet: bush and broadleaf
     for (const hl of hills) {
@@ -1341,6 +1400,7 @@
       districts: districts, lowGround: lowGround, rejects: why,
       airstrip: AIR, style: cfg.style || "harbour", seed: cfg.seed | 0,
       coastR: coastR, coastDist: coastDist, coastOut: coastOut, coastDelta: coastDelta,
+      lagoon: LGN, lagoonEdge: LGN ? lagoonEdge : null, waterCut: LGN ? waterCut : null, land: cfg.land || null,
     };
   }
 
@@ -1616,5 +1676,5 @@
     return out;
   }
 
-  CBZ.islandPlan = { make: make, makeSteps: makeSteps, check: check, LAYOUT: L, STYLE: STYLE, STYLES: STYLES };
+  CBZ.islandPlan = { make: make, makeSteps: makeSteps, check: check, LAYOUT: L, STYLE: STYLES_ALL, STYLES: STYLES };
 })();

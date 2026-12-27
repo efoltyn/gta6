@@ -72,6 +72,8 @@ function eyeLos(m, o) {
   if (o.hostActor && o.seenR < 1e8 && Math.hypot(o.pos.x - m.pos.x, o.pos.z - m.pos.z) > o.seenR) return false;
   const ay = m.pos.y + (m.eyeH || 1.52), by = o.pos.y + (o.losY || 1.35);
   if (HOST.segmentBlocked(m.pos.x, ay, m.pos.z, o.pos.x, by, o.pos.z)) return false;
+  if (CBZ.npcwar.sky && CBZ.npcwar.sky.hides && CBZ.npcwar.sky.hides(m, o)) return false;                      // the dark, the storm (conditions.js)
+  if (CBZ.npcwar.veil && CBZ.npcwar.veil.blocks(m.pos.x, ay, m.pos.z, o.pos.x, by, o.pos.z)) return false;      // smoke (veil.js)
   return !(HOST.terrainLos && terrainBlocked(m.pos.x, ay, m.pos.z, o.pos.x, by, o.pos.z));
 }
 /* IS ONE OF MINE STANDING IN THIS LANE? The whole line out to the mark (90 m
@@ -386,12 +388,10 @@ function armsTrigger(m, tgt, dist, sdt) {
      `m.sees` is up to half a second old, and stale LOS is how rounds get fired
      into a wall that closed in between. This only runs once the cooldown is
      up, so it costs about one segment trace per shot. */
-  if (!FIRE_OLD) {
-    m.sees = eyeLos(m, tgt);
-    if (!m.sees) { ARMS.why.blind++; m.cool = 0.12; return; }
-    const side = mateInLane(m, tgt);
-    if (side) { ARMS.why.lane++; stepOffLine(m, tgt, side); return; }
-  }
+  m.sees = eyeLos(m, tgt);
+  if (!m.sees) { ARMS.why.blind++; m.cool = 0.12; return; }
+  const side = mateInLane(m, tgt);
+  if (side) { ARMS.why.lane++; stepOffLine(m, tgt, side); return; }
   if (fireShot(m, tgt, { mode: "aimed" }) === false) { ARMS.why.jam++; return; }
   ARMS.why.fired++;
   m.cool = Math.max(m.cool, armsCadence(m, A, dist));
@@ -1095,7 +1095,6 @@ function stepRounds(sdt) {
     velT = 0;
   }
   if (!ROUNDS.length) return;
-  const B = CBZ.ballistics;
   const cam = CBZ.camera && CBZ.camera.position;
   for (let i = ROUNDS.length - 1; i >= 0; i--) {
     const r = ROUNDS[i];
@@ -1691,6 +1690,7 @@ function rocketBody(r, px, py, pz, tMax) {
    on a hull is first its own penetration on the plate it struck (a shaped
    jet, a dart, a bomb on the deck), then the warhead bursts for everyone. */
 function rocketLand(r, direct, sw) {
+  if (r.ke) { CBZ.npcwar.machines.keLand(r, direct, sw); return; }      // a gun's dart: nothing in it goes off (gunnery.js)
   const MT = CBZ.munitionTable;
   const mun = r.mun || (r.motor ? "pg7v" : (r.g && r.g.cls === "grenade") ? "m433" : null);
   const f = MT && mun ? MT.fx(mun) : null;

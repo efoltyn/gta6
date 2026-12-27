@@ -1166,7 +1166,18 @@
     return c;
   }
 
+  /* IN FRONTIER A TOWN'S BANK IS ITS COUNTRY'S BANK. There is one of it, no branch round the corner and no cash centre
+     behind it: what a whole country keeps in notes lies in that one room. Counted as a high-street branch it held $53,000 to
+     $174,000 (measured, seed 90210), less than one armoured truck brings it. The rhythm stays the ledger's own (so a vault
+     somebody emptied is empty), the scope is the country: $2M to $8M in a town, some $46M in the capital's reserve, a few
+     hundred thousand in a casino's cage. */
+  const COUNTRY = { branch: 45, reserve: 4, casino: 30 };
   function vaultAmount(lot, hrs, fallback) {
+    const n = vaultCash(lot, hrs, fallback);
+    if (!CBZ.FRONTIER) return n;
+    return n * (lot.kind === "casino" ? COUNTRY.casino : lot.kind !== "bank" ? 1 : vaultTierOf(lot) === "reserve" ? COUNTRY.reserve : COUNTRY.branch);
+  }
+  function vaultCash(lot, hrs, fallback) {
     if (lot.kind !== "bank" && lot.kind !== "casino") return fallback;
     const A = CBZ.city && CBZ.city.arena, lots = (A && A.shopLots) || [];
     const dk = tillDistrict(lot);

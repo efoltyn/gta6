@@ -1008,7 +1008,10 @@
       let yy = y; const n = 2 + Math.floor(r(1) * 3), MAN = [0xd9bd7f, 0xcfae6a, 0xb9c2c9, 0xe6dfcc];
       for (let i = 0; i < n; i++) { const th = 0.008 + 0.022 * r(10 + i); k.box(-iw * 0.18 + 0.02 * (r(20 + i) - 0.5), yy + th / 2, zc + 0.01 * (r(30 + i) - 0.5), Math.min(0.30, iw * 0.55), th, Math.min(0.235, d * 0.5), MAN[Math.floor(r(40 + i) * 4)], "solid", 0, 0.14 * (r(50 + i) - 0.5), 0); yy += th + 0.001; }
       k.box(-iw * 0.18, yy + 0.002, zc + 0.02, 0.215, 0.002, 0.10, 0xf0eee6, "solid", 0, 0.35 * (r(3) - 0.5), 0);       // an envelope on top
-      if (sf.keeps && CBZ.itemAssetBaked) {                  // and on that, sometimes, a thing of worth (city/bank.js)
+      if (sf.keeps && sf.keepsModel) {                       // (a jeweller's: his stones on their tray)
+        const m = sf.keepsModel(sf, Math.min(0.34, iw * 0.6), Math.min(0.24, d * 0.52));
+        m.userData.item = sf.keeps; m.position.set(-iw * 0.18, yy + 0.004, zc + 0.02); sf.group.add(m); st.thing = m;
+      } else if (sf.keeps && CBZ.itemAssetBaked) {           // and on that, sometimes, a thing of worth (city/bank.js)
         let m = null; try { m = CBZ.itemAssetBaked(null, sf.keeps); } catch (e) { m = null; }
         if (m) { m.geometry._shared = true; if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); m.name = "kept"; m.userData.item = sf.keeps; m.position.set(-iw * 0.18, yy + 0.005 - m.geometry.boundingBox.min.y, zc + 0.05); m.rotation.y = 0.9 * (r(5) - 0.5); sf.group.add(m); st.thing = m; }
       }

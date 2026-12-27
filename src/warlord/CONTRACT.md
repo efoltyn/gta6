@@ -143,6 +143,16 @@ rail — it hides the band the card is about.
 | `outpost.js` | depots (finite gun crates) and camps (finite men) |
 | `loadout.js` | who carries what |
 | `events.js` | road events, loyalty/mutiny, weather, the endgame |
+| `cast.js` | men with something to do: errands, postures, things in hands, talk, small sounds. `X.man/go/run/act/say`. Drawn through campaign.js's own bodies |
+| `air.js` | storms you see coming, mirages, stars |
+| `march.js` | the column: water, thirst, scouts, singing, the men who fall. `M.detail/home` takes soldiers out of the file for a job and puts them back |
+| `camp.js` | dusk to dawn: tents, fires, watch, the table |
+| `captains.js` | the men with names: temper, loyalty, promises, quarrels, leaving |
+| `oasis.js` | the people at the wells, camps, depots and markets, and the caravans |
+| `finds.js` | ruins and what is under them |
+| `envoys.js` | rival warlords as people: riders, ransoms, demands, insults |
+| `road.js` | the people events.js puts on the road: what they are doing there, and what an answer to them looks like |
+| `ending.js` | the day there is nobody left to fight |
 | `feel.js` | sound, impact, and the mixer that makes 300 rifles a war |
 | `warnet.js` | multiplayer TRANSPORT: **rooms** (a four-character code, no server), the lobby, host election, snapshot/apply, the human-vs-human fight exchange |
 | `match.js` | the rival warlords: who they are, their columns, the alliances, the leaderboard |

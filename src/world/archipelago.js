@@ -86,7 +86,7 @@
   const BUDGET_MS = SMALL ? 4 : 6;
   const BUDGET_MAX = SMALL ? 8 : 12;
   const SWITCH_HYST = 250;         // m nearer another whole island must be to become THE island
-  const ISLES_STAKE = 2500;        // $ in your pocket when you first land (see reset)
+  const ISLES_STAKE = 160;         // $ in your pocket when you first land (see reset)
 
   const ST = {
     built: false,
@@ -119,11 +119,11 @@
         terrain: null, far: null, farMat: null, ready: { value: 0 }, refined: false,
         job: null, arena: null, state: "far", t: 0 };
     });
-    return { name: M.name || "", view: v, spawn: spawn, isles: isles };
+    return { name: M.name || "", view: v, spawn: spawn, isles: isles, origin: { x: +o.x || 0, z: +o.z || 0 } };
   }
   function islandOpts(I, extra) {
     return Object.assign({ id: I.id, cx: I.x, cz: I.z, R: I.R, seed: I.def.seed | 0, style: I.def.style || "harbour",
-      airstrip: !!I.def.airstrip, sea: ST.sea, world: MODE }, extra || {});
+      airstrip: !!I.def.airstrip, land: I.def.land || null, sea: ST.sea, world: MODE }, extra || {});
   }
 
   /* ---- THE GROUND, EVERYWHERE ------------------------------------------- */
@@ -136,6 +136,9 @@
       if (I.arena) return I.arena.groundHeightAt(x, z);
       if (I.terrain) return I.terrain.groundAt(x, z);
     }
+    // the small places between them (world/isles_wild.js)
+    const w = CBZ.islesWild ? CBZ.islesWild.groundAt(x, z) : null;
+    if (w != null) return w;
     return -DEEP;
   }
   CBZ.registerGroundBase(MODE, groundAt);
@@ -165,7 +168,10 @@
     const SECT = 64, rings = [];
     for (let i = 0; i <= 12; i++) rings.push(R * Math.pow(i / 12, 0.7));
     for (const o of [4, 10, 18, 26, 40]) rings.push(R + o);
-    const c3 = [0, 0, 0], SAND = [0.40, 0.325, 0.205], ROCK = [0.075, 0.064, 0.052], WET = [0.18, 0.15, 0.10];
+    // (its own sand, and its own hills below: the outline you steer by)
+    const c3 = [0, 0, 0], SAND = T.sand || [0.40, 0.325, 0.205], ROCK = [0.075, 0.064, 0.052];
+    const WET = [SAND[0] * 0.45, SAND[1] * 0.46, SAND[2] * 0.49], HL = T.hillY && T.hillPaint ? T.hills || [] : [], PL = T.plan;
+    const under = function (x, z) { for (const h of HL) if (Math.hypot(x - h.x, z - h.z) < h.r) return true; return false; };
     const base = pos.length / 3;
     for (let i = 0; i < rings.length; i++) {
       if (late()) yield 0;
@@ -175,7 +181,8 @@
         // (rings in the coast's own units, so the headlands are drawn as land)
         const ra = T.plan && T.plan.coastOut ? T.plan.coastOut(r, a) : r;
         const x = cx + Math.cos(a) * ra, z = cz + Math.sin(a) * ra;
-        let y = T.groundAt(x, z);
+        // (under a hill the land goes flat: the hill is its own finer patch)
+        let y = PL && HL.length && under(x, z) && r <= R ? PL.landAt(x, z) - 0.6 : T.groundAt(x, z);
         if (i === rings.length - 1) y = Math.min(y, sea - 3);    // the rim tucks under the sea
         pos.push(x, y, z);
         if (r <= R) {
@@ -198,6 +205,33 @@
         idx.push(a0 + j, a0 + j1, b0 + j, a0 + j1, b0 + j1, b0 + j);
       }
     }
+    /* THE HILLS, EACH ON ITS OWN RINGS. The land's grid is 20 m between its
+       vertices, and a sugarloaf 60 m across came out of it as a broken
+       tooth: a different shape from the one you land under. */
+    for (const h of HL) {
+      if (late()) yield 0;
+      const FM = CBZ.islandForms, form = h.form && h.form !== "volcano" && FM ? h.form : null;
+      const SC = form === "quarry" ? 44 : form ? 32 : h.volcano ? 40 : 18;
+      const fr = form === "piton" ? [0.05, 0.12, 0.2, 0.3, 0.42, 0.56, 0.72, 0.88, 1] : form === "dome" ? [0.15, 0.32, 0.46, 0.56, 0.64, 0.7, 0.75, 0.8, 0.9, 1]
+        : form === "quarry" ? [0.1, 0.2, 0.27, 0.34, 0.41, 0.48, 0.55, 0.62, 0.7, 0.8, 0.9, 1] : form ? [0.12, 0.25, 0.38, 0.5, 0.62, 0.74, 0.87, 1]
+        : h.volcano ? [0.09, 0.172, 0.21, 0.27, 0.35, 0.45, 0.58, 0.75, 1] : [0.25, 0.5, 0.75, 1];
+      const b0 = pos.length / 3;
+      const vert = function (d, a, edge) {
+        const x = h.x + Math.cos(a) * d, z = h.z + Math.sin(a) * d, y = T.hillY(h, d, a);
+        pos.push(x, edge ? Math.min(y, T.groundAt(x, z)) - 1.2 : y, z);
+        T.hillPaint(h, d, a, y, c3); col.push(c3[0], c3[1], c3[2]);
+      };
+      vert(0, 0, false);
+      for (let i = 0; i < fr.length; i++) for (let j = 0; j < SC; j++) {
+        const a = j / SC * Math.PI * 2, rr = form ? FM.reach(h, a) : h.reach ? h.reach(a) : h.r;
+        vert(rr * fr[i] * (i === fr.length - 1 ? 0.999 : 1), a, i === fr.length - 1);
+      }
+      for (let j = 0; j < SC; j++) idx.push(b0, b0 + 1 + ((j + 1) % SC), b0 + 1 + j);
+      for (let i = 1; i < fr.length; i++) {
+        const a0 = b0 + 1 + (i - 1) * SC, q0 = a0 + SC;
+        for (let j = 0; j < SC; j++) { const j1 = (j + 1) % SC; idx.push(a0 + j, a0 + j1, q0 + j, a0 + j1, q0 + j1, q0 + j); }
+      }
+    }
     // boxes: buildings, the quay, the breakwater, the runway
     // (each face its own four vertices: r128's Lambert lights per vertex, so a
     // box with shared corners would shade as a blob)
@@ -211,6 +245,7 @@
       }
     }
     for (let i = 0; i < blocks.length; i++) { const B = blocks[i]; box(B.x0, B.x1, B.y0, B.y1, B.z0, B.z1, B.wall, B.roof); if ((i & 63) === 63 && late()) yield 0; }
+    if (CBZ.islandLandmarks) for (const B of CBZ.islandLandmarks.far(T)) box(B.x0, B.x1, B.y0, B.y1, B.z0, B.z1, B.wall, B.roof);
     const P = T.plan;
     if (P && P.harbour) {
       const Q = P.harbour.quay, CON = [0.22, 0.21, 0.195];
@@ -683,9 +718,14 @@
     ST.root.name = "archipelago";
     CBZ.scene.add(ST.root);
     buildSea(ST.map.view);
+    // every island as data first, then what lies between them and what sails
+    // there: a pier's timetable and a gull's roost are read off all of them
+    for (const I of ST.isles) if (!I.terrain) I.terrain = lightTerrain(I);
+    if (CBZ.islesWild) { try { CBZ.islesWild.boot(ST.root, ST.map.origin, ST.sea); } catch (e) { console.error("[isles wild]", e); } }
+    if (CBZ.islesSea) { try { CBZ.islesSea.boot(ST.root, ST.isles, ST.map.origin); } catch (e) { console.error("[isles sea]", e); } }
     let spawnI = ST.isles.find(function (I) { return I.id === ST.map.spawn; }) || ST.isles[0];
     if (!spawnI) { ST.built = true; return; }
-    // the spawn island, whole (its terrain phase comes with it)
+    // the spawn island, whole
     spawnI.job = CBZ.islandBuild(islandOpts(spawnI));
     spawnI.job.finish();
     if (spawnI.job.arena) {
@@ -697,7 +737,7 @@
       ST.workMs = Math.max(1500, (spawnI.job.ms + performance.now() - a0) * 0.7);
       spawnI.arena = spawnI.job.arena;
       // (its terrain record is the terrain PHASE, like every island's, made
-      // in the loop below: the build's own record carries the island's root
+      // above: the build's own record carries the island's root
       // and its generator's whole scope, so keeping it here kept the spawn
       // island's every array alive after it was dropped behind you: 235 MB
       // on a phone, the first flight off Port Royal)
@@ -706,9 +746,8 @@
       { const it = oneCopySteps(spawnI.arena.root); for (let r = it.next(); !r.done; r = it.next()) {} }
       if (CBZ.texFreeSweepNow) { try { CBZ.texFreeSweepNow(); } catch (e) {} }
     } else { spawnI.job = null; }
-    // every other island as data, and every far form
+    // every far form
     for (const I of ST.isles) {
-      if (!I.terrain) I.terrain = lightTerrain(I);
       if (!I.terrain) continue;
       try {
         const geo = I.arena ? farGeometry(I.terrain, realBlocks(I.arena), realTrees(I.arena)) : farGeometry(I.terrain, planBlocks(I.terrain), planTrees(I.terrain));
@@ -731,6 +770,8 @@
     if (clearPeople && CBZ.clearSurvivorBots) { try { CBZ.clearSurvivorBots(); } catch (e) {} }
     // the islands' people leave with the islands (the next mode stands its own)
     if (CBZ.islandPeople) { try { CBZ.islandPeople.leave(); } catch (e) { console.error("[archipelago people leave]", e); } }
+    if (CBZ.islesSea) { try { CBZ.islesSea.leave(); } catch (e) { console.error("[isles sea leave]", e); } }
+    if (CBZ.islesWild) { try { CBZ.islesWild.leave(); } catch (e) { console.error("[isles wild leave]", e); } }
     const P = CBZ.player;
     if (P && P._aircraft && P._aircraft._world === MODE && CBZ.cityPlayerAircraftExit) { try { CBZ.cityPlayerAircraftExit(); } catch (e) {} }
     if (P && P.driving && P._vehicle && P._vehicle._world === MODE && CBZ.cityExitVehicle) { try { CBZ.cityExitVehicle(); } catch (e) {} }
@@ -844,13 +885,15 @@
         I.ready.value = Math.min(1, I.t / FADE_S);
         if (I.ready.value >= 1) { I.state = "near"; if (I.far) I.far.visible = false; cover(I, false); }
       } else if (I.state === "near") {
-        if (shore > V.drop && I !== ST.active) {
+        // (never one you are heading at: built early for a fast approach, it
+        // was dropped at once for being past the drop line, then built again)
+        if (shore > V.drop && I !== ST.active && !want) {
           if (mobile) { dropNear(I); dropping = true; } else beginDrop(I);
         }
       } else if (I.state === "fadeOut") {
         I.t += fdt;
         I.ready.value = Math.max(0, 1 - I.t / FADE_S);
-        if (shore < V.drop * 0.9) { I.state = "fadeIn"; I.t = I.ready.value * FADE_S; }
+        if (shore < V.drop * 0.9 || want) { I.state = "fadeIn"; I.t = I.ready.value * FADE_S; }
         else if (I.ready.value <= 0) { dropNear(I); dropping = true; }
       }
     }
@@ -997,8 +1040,10 @@
   CBZ.onAlways(93.5, function () {
     if (!ST.built || g.mode !== MODE) return;
     const V = ST.map.view;
-    if (CBZ.scene.fog) { CBZ.scene.fog.near = V.fogNear; CBZ.scene.fog.far = V.fogFar; }
-    if (CBZ.setFarAir) CBZ.setFarAir(FAR_A, FAR_L, AIR_D0, AIR_D1);
+    // (a squall or a fog bank round you closes it in: world/isles_weather.js)
+    const HZ = CBZ.islesWeather && CBZ.islesWeather.air, hk = HZ ? HZ.far / 5600 : 1;
+    if (CBZ.scene.fog) { CBZ.scene.fog.near = V.fogNear * hk; CBZ.scene.fog.far = V.fogFar * hk; }
+    if (CBZ.setFarAir) CBZ.setFarAir(FAR_A, HZ ? HZ.L : FAR_L, AIR_D0 * (0.02 + 0.98 * hk), AIR_D1 * (0.02 + 0.98 * hk));
     // (the DIRECTION is the clock's: survival.js aimed the sun, or the moon
     // after dark, at the island in force; the same aim is carried over to you)
     const P = CBZ.player, T = CBZ.sunTarget;
@@ -1012,6 +1057,9 @@
 
   /* ---- THE MODE -------------------------------------------------------- */
   function spawnPoint(A) {
+    // on the quay, by your boat on her stand (world/isles_life.js); an island with no harbor: its airstrip
+    const q = CBZ.islesLife && CBZ.islesLife.start(A);
+    if (q) return q;
     const st = A.airstrip && A.airstrip.stand;
     if (st) return { x: st.x - 9, z: st.z + 2, face: Math.PI / 2 };
     const p = A.randomPoint ? A.randomPoint(12, A.radius * 0.7) : { x: A.center.x, z: A.center.z };
@@ -1032,6 +1080,7 @@
       build();
       if (CBZ.fx) CBZ.fx.clear();
       if (CBZ.clearGore) CBZ.clearGore();
+      if (CBZ.islesWeather) CBZ.islesWeather.reset();
       const surv = CBZ.surv;
       // the island in force (the spawn island on a fresh world); a new
       // stats object is how the island machines know a run began
@@ -1069,13 +1118,15 @@
       }
       if (CBZ.cam) { CBZ.cam.yaw = sp.face + Math.PI; CBZ.cam.pitch = 0.42; }
       // money is real here (CBZ.economyMode): the first time you land you
-      // carry enough for a pistol and a night in the motel. Once a session,
-      // never again on a respawn.
+      // carry what was in your pocket when the boat struck: a couple of crates
+      // of goods to start on, or a bed for the night. Once a session, never
+      // again on a respawn.
       if (!g._islesStake) {
         g._islesStake = true;
         g.cash = Math.max(g.cash | 0, ISLES_STAKE);
         if (CBZ.cityHudDirty) CBZ.cityHudDirty();
       }
+      if (CBZ.islesLife) CBZ.islesLife.dress();
       if (CBZ.resetZoom) CBZ.resetZoom();
       if (CBZ.islandPeople && !ST.chores.some(function (c) { return c.label === I.id + ":people"; })) {
         chore(I.id + ":people", CBZ.islandPeople.populate(A));

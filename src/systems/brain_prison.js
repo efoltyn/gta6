@@ -164,6 +164,7 @@
       opts = opts || {};
       if (!a || !a.group) return false;
       if (a._brainNoMove) return true;          // another system owns his feet (capture.js's arrest)
+      if (a._spraying) return true;             // planted: nobody walks and sprays (guardLawStep stands him)
       const sp = speedOf(a, opts.speed);
       if (isStaff(a) && CBZ.guardWalkTo) {
         const arrive = opts.arrive != null ? opts.arrive : 0.6;
@@ -211,6 +212,8 @@
       // prison's own state for the act is set either way
       const V = CBZ.verbs;
       const cuffing = name === "restrain" || name === "cuff";
+      // the force rung: spray, stick, hands or the taser is his to choose (systems/prisonforce.js)
+      if (name === "tase" && CBZ.prisonForce) { const pf = CBZ.prisonForce.use(a, b); if (pf !== null) return pf; }
       // THE RULE (systems/arrest.js): hands up, on his knees, down or out.
       // A man on his feet who has not given up is taken down first.
       const AR = CBZ.arrest;
@@ -314,6 +317,7 @@
           cuffInmate(n, gd, true);
           n._lawHome = homeSpot(n);
           gd._escort = true;
+          if (CBZ.officers) CBZ.officers.second(gd, n);          // (his other arm)
         },
         onArrived: function (hh) { hh.finish(); lockedUp(n, gd); },
         onStall: function (hh) { hh.finish(); lockedUp(n, gd); },
@@ -414,7 +418,7 @@
   function freeScrew(gd) {
     // the warden never runs the ladder himself: he orders an officer to (prisonwarden.js)
     return !!(gd && gd.group && gd.kind !== "warden" && !gd.dead && !(gd.ko > 0) && !gd.asleep && !(gd.bribed > 0) && !gd.tied &&
-      !gd._escort && gd.intimidMode !== "scared" && !(gd.hunt > 0) && !gd._yardCase && !(gd.pause > 0));
+      !gd._escort && gd.intimidMode !== "scared" && !(gd.hunt > 0) && !gd._yardCase && !(gd._job && !gd._job.soft) && !(gd.pause > 0));
   }
   // begin a case: officer -> inmate. The authority record lives on gd._brain.case.
   function beginCase(gd, n, reason) {
@@ -551,12 +555,12 @@
          reach of the infirmary. A man on his feet and safe wraps himself
          (vitals does that on its own, slower, with his shirt).
      ========================================================== */
-  const MEDICS = { "Doc Mercer": 1, "Orderly Pratt": 1 };
+  const MEDICS = { "Doc Mercer": 1, "Orderly Pratt": 1, "Orderly Kemp": 1 };
   const TEND_R = 12, MEDIC_R = 15, TEND_SECS = 30;
   function isMedic(m) { return !!(m && m.data && MEDICS[m.data.name]); }
   function needsCare(x) {
     const V = CBZ.vitals;
-    if (!V || !x || x.dead || !x.group || x.escaped || isPlayer(x)) return false;
+    if (!V || !x || x.dead || !x.group || x.escaped || x._borne || x._ward || isPlayer(x)) return false;
     if (!(V.unbandaged(x) > 0)) return false;
     const st = V.state(x);
     return st === "down" || st === "ko" || st === "tased" || (st === "ok" && V.bleeding(x));
@@ -657,6 +661,10 @@
       return 0;
     }
     if ((n._lawHeldT || 0) > 0) n._lawHeldT -= dt;
+    // PEPPER SPRAY IN HIS EYES (systems/prisonforce.js)
+    if (CBZ.prisonForce) { const oc = CBZ.prisonForce.think(n, dt); if (oc != null) return oc; }
+    // HIS CELL IS BEING SEARCHED (systems/celltoss.js): out, and hands on the bars
+    if (n._toss && CBZ.cellToss) { const ct = CBZ.cellToss.inmate(n, dt); if (ct != null) return ct; }
     // KEPT IN: walked to his cell by a screw, he stays there a while
     if ((n._confineT || 0) > 0) {
       n._confineT -= dt;
@@ -869,7 +877,11 @@
             // that deal is ai.js's; a snitch run it ends in lands via reportNow
             if (n.aiState !== "snitch") b.social.silence(n, "deal");
           }
-        } else talkers++;
+        } else {
+          talkers++;
+          // he has to walk over and say it (systems/prisontell.js holds it till he has)
+          if (perp && perp.group && CBZ.prisonTell) CBZ.prisonTell.take(n, perp);
+        }
       }
       playWitness(n, w, perp);
     }
@@ -957,7 +969,11 @@
       if (d < bd && d < 60) { bd = d; best = gd; }
     }
     if (!best) return;
+    const told = w && w.guard;                          // said to his face: he goes himself if he can
+    if (told && freeScrew(told)) best = told;
     if (perp.aiState === "fight") beginCase(best, perp, rep.kind || "fight");
+    // it is over by the time he hears: he walks up to the man and pats him down
+    else if (told && G().role !== "cop" && CBZ.prisonSnitch && CBZ.prisonSnitch.search(perp, "blade", best)) { /* his now */ }
     else best.investigate = { x: rep.x, z: rep.z, t: 6, scan: 0, type: "report", looking: false, player: false };
     if (CBZ.npcAvert) CBZ.npcAvert(n, 2);
   }

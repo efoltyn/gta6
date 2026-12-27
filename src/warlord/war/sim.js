@@ -151,6 +151,7 @@
     for (const r of rog) if (r.tile >= 0) spawnArmy(G, ROGUE, r.tile, r.men, r.name);
     G.date = function () { return dateOf(G); };
     G.relation = function (a, b) { return relName(G, a, b); };
+    if (WAR.age) WAR.age.begin(G);
     G.dirtyList.length = 0; G.dirty.fill(0);
     rebuildIndex(G);
     recount(G);
@@ -392,18 +393,18 @@
   /* ---------------------------------------------------------------- pathing
      A* over tiles. No walking into the land of somebody you are at peace
      with. Sea only for an army that starts on a port its side holds. */
-  let _g = null, _from = null, _stamp = null, _gen = 1, _heap = null;
+  let _g = null, _from = null, _stamp = null, _shut = null, _gen = 1, _heap = null;
   function findPath(G, f, start, goal, opts) {
     const M = G.M, w = M.w, h = M.h, N = w * h;
     if (start === goal) return [start];
     if (!M.land[goal]) return null;
-    if (!_g || _g.length < N) { _g = new Float32Array(N); _from = new Int32Array(N); _stamp = new Uint32Array(N); _heap = new Heap(4096); }
+    if (!_g || _g.length < N) { _g = new Float32Array(N); _from = new Int32Array(N); _stamp = new Uint32Array(N); _shut = new Uint32Array(N); _heap = new Heap(4096); }
     const gen = ++_gen;
     const ti0 = M.townAt[start] - 1;
     const canSail = (!opts || opts.sea !== false) && ti0 >= 0 && M.towns[ti0].port && friendly(G, f, G.townOwner[ti0]);
     if (!canSail && G.comp && M.land[start] && G.comp[start] !== G.comp[goal]) return null;
     // a route that failed lately fails again: do not pay for the same no twice
-    const nk = f * 1e7 + start * 7 + goal;
+    const nk = (f * 1e7 + start * 7 + goal) * 2 + (canSail ? 1 : 0);
     const nr = G._noRoute || (G._noRoute = new Map());
     const failed = nr.get(nk);
     if (failed != null && G.day - failed < 12) return null;
@@ -417,6 +418,8 @@
     while (H.n) {
       const i = H.pop();
       if (i === goal) break;
+      if (_shut[i] === gen) continue;                // an old copy of a tile already walked from
+      _shut[i] = gen;
       if (++exp > limit) { nr.set(nk, G.day); return null; }
       const gi = _g[i], x = i % w, y = (i / w) | 0, iSea = !M.land[i];
       for (let k = 0; k < 8; k++) {
@@ -453,11 +456,13 @@
 
   /* ---------------------------------------------------------------- orders
        move   { to: tile }          march there (a town tile = go and take it)
+                                    far: look for a road across the whole map; land: no ships
        chase  { target: armyId }    follow an army and fight it
        hold   {}                    stay, dig in
        raise  {}                    take men out of the garrison of the own town you stand in
        idle   {}
-     Garrisons marching out use "sally"; rogues use "chase" and "move". */
+     Garrisons marching out use "sally"; rogues use "chase" and "move"; an army
+     in front of a great city's wall is on "siege" (age.js) until it storms. */
   SIM.order = function (G, ids, order) {
     if (!Array.isArray(ids)) ids = [ids];
     for (const id of ids) {
@@ -468,8 +473,11 @@
       a.path = null; a.pi = 0;
       if (order.kind !== "hold") a.entrench = 0;
       if (order.kind === "move") {
-        const p = findPath(G, a.owner, a.tile, order.to);
+        const p = findPath(G, a.owner, a.tile, order.to, order.far || order.land ? { limit: order.far ? 90000 : 16000, sea: !order.land } : null);
         if (!p) { a.order = { kind: "hold" }; continue; }
+        // already standing in that gate, and told to go and take it
+        const ti = p.length < 2 && !a.battle && !a.rogue && !a.free && a.home < 0 ? G.M.townAt[a.tile] - 1 : -1;
+        if (ti >= 0 && canTake(G, a.owner, ti)) { a.order = { kind: "hold" }; atTheGate(G, a, ti); continue; }
         a.path = p;
       } else if (order.kind === "chase") {
         const t = armyById(G, order.target);
@@ -509,8 +517,10 @@
   SIM.split = function (G, id, men) {
     const a = armyById(G, id);
     if (!a || a.battle || men < K.MIN_ARMY || a.men - men < K.MIN_ARMY) return null;
-    a.men -= men;
     const b = spawnArmy(G, a.owner, a.tile, men);
+    if (a.eles) { b.eles = Math.floor(a.eles * men / a.men); a.eles -= b.eles; }
+    if (a.food != null) b.food = a.food;
+    a.men -= men;
     b.org = a.org; b.order = { kind: "hold" };
     return b;
   };
@@ -523,6 +533,8 @@
       if (b === host || b.owner !== host.owner || b.battle || host.battle) continue;
       if (Math.max(Math.abs(b.x - host.x), Math.abs(b.y - host.y)) > 1.6) continue;
       host.org = (host.org * host.men + b.org * b.men) / (host.men + b.men);
+      if (host.food != null) host.food = (host.food * host.men + (b.food || 0) * b.men) / (host.men + b.men);
+      if (b.eles) host.eles = (host.eles || 0) + b.eles;
       host.men += b.men;
       removeArmy(G, b);
     }
@@ -593,7 +605,7 @@
   SIM.nearestTownOf = nearestTownOf;
 
   /* ---------------------------------------------------------------- strength */
-  function eff(G, a) { return a.men * (0.35 + 0.65 * a.org) * (a.supplied ? 1 : K.CUT_MUL); }
+  function eff(G, a) { return (a.men + (a.eles ? WAR.age.weight(a) : 0)) * (0.35 + 0.65 * a.org) * (a.supplied ? 1 : K.CUT_MUL); }
   SIM.strength = eff;
   /* what a town will put in the field against you, and what stays on the walls */
   SIM.townDefence = function (G, ti) {
@@ -629,7 +641,7 @@
         }
         threat = a; td = d;
       }
-      if (!threat) continue;
+      if (!threat || (G.age && WAR.age.stays(G, t, threat))) continue;
       G.garrison[t] -= out;
       const s = spawnArmy(G, f || G.ROGUE, T.tile, out, (T.name || "Town") + " garrison");
       if (!f) { s.owner = 0; s.free = true; }
@@ -708,7 +720,7 @@
       let steps = 0;
       while (a.path && a.pi < a.path.length - 1 && steps < 6) {
         const nxt = a.path[a.pi + 1];
-        const cost = !M.land[nxt] ? 0.5 : moveCost(G, nxt);
+        const cost = (!M.land[nxt] ? 0.5 : moveCost(G, nxt)) * (G.age ? WAR.age.slow(G, nxt) : 1);
         if (a.mp < cost) break;
         // somebody hostile in the way: that is the battle
         const l = G._at.get(nxt);
@@ -728,16 +740,29 @@
         const ti = M.townAt[nxt] - 1;
         if (ti >= 0 && !a.free && !a.rogue && a.home < 0) atTheGate(G, a, ti);
       }
-      if (a.mp > 3) a.mp = 3;
+      const most = G.age ? 7 : 3;            // a pass in the snow is several days' march
+      if (a.mp > most) a.mp = most;
     }
   }
   /* An army standing in a town that is not its side's: the watch fights on
      the walls if there is one worth the name, otherwise the town is taken. */
   function canTake(G, f, ti) { const o = G.townOwner[ti]; return o !== f && (!o || hostile(G, f, o)); }
   function atTheGate(G, a, ti) {
-    const f = G.townOwner[ti];
     if (!canTake(G, a.owner, ti)) return;
-    const watch = G.garrison[ti];
+    if (G.age && WAR.age.gate(G, a, ti)) return;       // walls worth sitting down in front of
+    assault(G, a, ti);
+  }
+  /* OVER THE WALL. Everybody camped round it goes with him. */
+  SIM.storm = function (G, id) {
+    const a = typeof id === "object" ? id : armyById(G, id);
+    if (!a || a.battle || a.order.kind !== "siege") return false;
+    const ti = a.order.town;
+    assault(G, a, ti);
+    if (a.battle) for (const q of G.armies.slice()) if (q !== a && !q.battle && q.order.kind === "siege" && q.order.town === ti) joinBattle(G, G._battleById.get(a.battle), q);
+    return true;
+  };
+  function assault(G, a, ti) {
+    const f = G.townOwner[ti], watch = G.garrison[ti];
     if (watch >= K.MIN_ARMY) {
       const w = spawnArmy(G, f || 0, G.M.towns[ti].tile, watch, (G.M.towns[ti].name || "Town") + " watch");
       if (!f) w.free = true;
@@ -755,6 +780,7 @@
     G.townPop[ti] *= 0.95;                 // a town that changes hands loses people
     G.garrison[ti] = 0;
     if (from && f) G.townsTaken[ri(G, f, from)]++;
+    if (G.age) WAR.age.taken(G, ti, from, f);
     paintTown(G, ti);
     G.events.push({ type: "town", town: ti, from: from, to: f });
   }
@@ -770,7 +796,7 @@
       const a = G.armies[k];
       if (a.battle || a.dead || a.naval) continue;
       const kind = a.order.kind;
-      if (kind === "hold" || kind === "idle" || kind === "home") continue;
+      if (kind === "hold" || kind === "idle" || kind === "home" || kind === "siege") continue;
       const x = a.tile % w, y = (a.tile / w) | 0;
       for (let d = -1; d < 8; d++) {
         const nx = d < 0 ? x : x + DX8[d], ny = d < 0 ? y : y + DY8[d];
@@ -801,6 +827,7 @@
     att.battle = b.id; def.battle = b.id; att.path = null;
     G.battles.push(b);
     G._battleById.set(b.id, b);
+    if (G.age) WAR.age.met(G, b);
     G.events.push({ type: "battle", phase: "start", id: b.id, tile: tile, att: att.owner, def: def.owner,
                     attArmy: att.id, defArmy: def.id, attMen: b.attMen0, defMen: b.defMen0 });
     return b;
@@ -824,7 +851,7 @@
       let A = 0, D = 0, am = 0, dm = 0, ent = 0;
       for (const a of att) { A += eff(G, a); am += a.men; }
       for (const a of def) { D += eff(G, a); dm += a.men; ent = Math.max(ent, a.entrench); }
-      D *= defenceAt(G, b.tile) * (b.river ? 1.25 : 1) * (1 + ent * 0.25);
+      D *= defenceAt(G, b.tile) * (b.river ? 1.25 : 1) * (1 + ent * 0.25) * (G.age ? WAR.age.wall(G, b) : 1);
       // Lanchester with the square softened: not every man reaches the line
       const attLoss = Math.min(am, K.LOSS_K * Math.pow(D, 0.9) * (0.85 + 0.3 * G._rand()));
       const defLoss = Math.min(dm, K.LOSS_K * Math.pow(A, 0.9) * (0.85 + 0.3 * G._rand()));
@@ -860,6 +887,7 @@
     const losers = winner === "att" ? def : winner === "def" ? att : [];
     const winners = winner === "att" ? att : winner === "def" ? def : [];
     let surrendered = 0, deserted = 0;
+    if (G.age) WAR.age.after(G, b, winner, winners, losers);
     for (const a of losers) {
       if (a.home >= 0) {
         // a beaten garrison SURRENDERS. The men lay down their arms and go
@@ -1051,7 +1079,7 @@
       const a = G.armies[k];
       // farmland nobody holds feeds whoever camps on it; sand and rock do not
       const tt = M.terrain[a.tile], wild = !G.owner[a.tile] && (tt === 1 || tt === 2 || tt === 3) && M.rural[a.tile] > 0;
-      let sup = a.naval || a.rogue || a.home >= 0 || wild || friendly(G, a.owner, G.owner[a.tile]);
+      let sup = a.naval || a.rogue || a.home >= 0 || (wild && !G.age) || friendly(G, a.owner, G.owner[a.tile]);
       if (!sup) {
         const x0 = a.tile % w, y0 = (a.tile / w) | 0;
         for (let dy = -F; dy <= F && !sup; dy++) for (let dx = -F; dx <= F && !sup; dx++) {
@@ -1060,6 +1088,8 @@
           if (friendly(G, a.owner, G.owner[x + y * w])) sup = true;
         }
       }
+      // off its own ground it lives on what it carries and what it finds
+      if (G.age && !a.rogue && a.home < 0) sup = WAR.age.eat(G, a, sup);
       if (!sup && a.supplied) G.events.push({ type: "cut", army: a.id, owner: a.owner, tile: a.tile });
       a.supplied = sup;
       if (a.battle) continue;
@@ -1072,9 +1102,9 @@
     // garrisons refill from their own people while the town is quiet
     for (let t = 0; t < M.towns.length; t++) {
       const cap = garrisonCap(G, t);
-      if (G.garrison[t] >= cap || G.sallied[t]) continue;
+      if (G.garrison[t] >= cap || G.sallied[t] || (G.age && WAR.age.siegeAt(G, t))) continue;
       const pool = G.townCatch[t] + G.townPop[t];
-      G.garrison[t] = Math.min(cap, G.garrison[t] + pool * K.GARRISON_GROW * (G.townOwner[t] ? 1 : 0.6));
+      G.garrison[t] = Math.min(cap, G.garrison[t] + pool * K.GARRISON_GROW * (!G.townOwner[t] ? 0.6 : G.age ? WAR.age.zeal(G, G.townOwner[t]) : 1));
     }
   }
 
@@ -1154,6 +1184,7 @@
       contact(G);
       fight(G);
       upkeep(G);
+      if (G.age) WAR.age.day(G);
       recount(G);
       judge(G);
       if (G.day % 30 === 0) for (let t = 0; t < G.townPop.length; t++) G.townPop[t] *= 1.001;

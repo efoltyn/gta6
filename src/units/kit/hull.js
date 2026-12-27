@@ -1143,6 +1143,7 @@
         mw(root, wh.x + (r() - 0.5) * 0.3, 0.12, zz - Math.sign(v || 1) * wh.r * 0.8, a);
         dw(root, 0, 0, -Math.sign(v || 1), d);
         const vv = Math.min(sp, 16);
+        if (CBZ.npcwar && CBZ.npcwar.sky && CBZ.npcwar.sky.wet) { this.smoke.emit(a[0], a[1], a[2], d[0] * vv * 0.35 + (r() - 0.5), 1.4 + r() * 1.2, d[2] * vv * 0.35 + (r() - 0.5), 0.45 + r() * 0.25, 0.25, 1.5, 0.3, FXC.grey, 0.4, 0.6); continue; }      // (a battle in the rain: water and mud)
         this.smoke.emit(a[0], a[1], a[2], d[0] * vv * 0.25 + (r() - 0.5) * 1.2, 0.5 + r() * 0.9, d[2] * vv * 0.25 + (r() - 0.5) * 1.2,
           1.6 + r() * 1.8, 0.7, 3.2 + vv * 0.12, 0.30 * this.dustK + 0.08, this.dustCol, -0.01, 0.9);
       }
@@ -1177,6 +1178,7 @@
   // the flames (was a second RP.fire, which silently replaced the contract's
   // fire(shot) above: no rig on this kit ever flashed or kicked on a round)
   RP.burn = function (dt, at, rate) {
+    if (this.flamed) return;                    // (a page that draws its fires itself: battle/flames.js)
     const r = Math.random, a = this._a;
     this.acc.fire += dt * rate;
     this.acc.fire = Math.min(this.acc.fire, 6);

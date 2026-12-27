@@ -721,6 +721,13 @@
      than its budget buys. */
   const ARMY = { ukr: 27, rus: 31, prk: 14, irn: 12, pak: 14, egy: 9, isr: 14, kor: 18, tur: 15, ind: 30 };
 
+  /* ONE MONEY. The euro countries have one currency and one bank between them
+     (and cannot sink or print their own way out of trouble, which is why
+     trouble there looks different); the two francs of west and central
+     Africa; the ones that use the dollar or tie themselves to it. */
+  const MONEY = [["deu", "fra", "ita", "esp", "nld", "bel", "aut", "irl", "fin", "prt", "grc", "svk", "svn", "hrv", "ltu", "lva", "est", "lux", "cyp", "mlt", "mne", "and", "mco", "smr", "vat", "xkx"],
+    ["civ", "sen", "mli", "bfa", "ben", "ner", "tgo", "gnb"], ["cmr", "gab", "cog", "gnq", "tcd", "caf"], ["usa", "pan", "ecu", "slv", "sau", "are", "qat", "bhr", "omn", "jor", "mhl", "fsm", "plw", "tls", "bhs", "brb", "blz"]];
+
   /* WHAT A SHORT ROW LEAVES OUT, from what kind of country it is. Only
      bookkeeping lives here: every name, leader and number that is a fact is
      in the row. */
@@ -736,8 +743,10 @@
     if (n.approval == null) n.approval = n.regime === "autocracy" ? 60 : 45;
     if (n.debt == null) n.debt = 55;
     if (n.u == null) n.u = 7;
-    if (n.infl == null) n.infl = 4;
-    if (n.rate == null) n.rate = Math.max(1, n.infl + 2.5);
+    // one bank sets one rate for everybody who uses its money; a rich country's own bank is not far from it
+    const m = MONEY.findIndex(function (g) { return g.indexOf(n.id) >= 0; }), rich = n.gdp / Math.max(0.01, n.pop) > 30;
+    if (n.infl == null) n.infl = m === 0 ? 2.1 : m === 1 || m === 2 ? 2.6 : m === 3 || rich ? 2.4 : 4;
+    if (n.rate == null) n.rate = m === 0 ? 2 : m === 1 || m === 2 ? 3.4 : m === 3 ? 4.2 : rich ? 3 : Math.max(1, n.infl + 2.5);
     if (n.nukes == null) n.nukes = 0;
     if (n.ind == null) n.ind = 0.6;
     if (n.haven == null) n.haven = 0;
@@ -754,7 +763,7 @@
   LIST.forEach(function (n) { fill(n); byId[n.id] = n; });
   CBZ.presNations = {
     AS_OF: AS_OF, START: START, list: LIST, byId: byId, POOLS: POOLS, DIALS: DIALS, fill: fill,
-    BLOCS: BLOCS, REL: REL, ALLIANCES: ALLIANCES, WARS: WARS, SANCTIONS: SANCTIONS, TARIFFS: TARIFFS,
+    BLOCS: BLOCS, REL: REL, ALLIANCES: ALLIANCES, WARS: WARS, SANCTIONS: SANCTIONS, TARIFFS: TARIFFS, MONEY: MONEY,
     names: function (pool) { return POOLS[pool] || POOLS.anglo; },
   };
   if (typeof module !== "undefined" && module.exports) module.exports = CBZ.presNations;

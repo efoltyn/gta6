@@ -4049,7 +4049,25 @@
     return out;
   };
   let _outfitAcc = 0, _dripWrapDone = false, _castRecastDone = false, _castDealDone = false;
+  /* THE ISLES SELL CLOTHES AND KEEP THEM ON YOU (config.js ECONOMY_MODES):
+     what you wear is laid over whatever another game painted on the rig, and
+     again when something paints it off. Its own people dress themselves. */
+  let _isleKey;
+  function isleTick(dt) {
+    ensureSaveWraps();
+    hydrateFitFromLedger();
+    const w = worn(), ch = CBZ.playerChar;
+    if (_appliedId !== w.id || !ch || ch._clothesKey !== _isleKey) { applyPlayer(); _isleKey = ch ? ch._clothesKey : null; }
+    if (!((g.cityOutfitChanging || 0) > 0)) return;
+    if (CBZ.player && CBZ.player.dead) { cancelSwap(); return; }
+    g.cityOutfitChanging -= dt;
+    if (g.cityOutfitChanging > 0) return;
+    g.cityOutfitChanging = 0;
+    if (_heldMenu) { CBZ.cityMenuOpen = false; _heldMenu = false; }
+    finishSwap();
+  }
   CBZ.onThird(34.8, function (dt) {
+    if (g.mode !== "city" && CBZ.economyMode && CBZ.economyMode()) { isleTick(dt); return; }
     if (g.mode !== "city") {
       // (who comes into Frontier's jail as a visitor or by a hole in its wall is in his own there: frontier/jail.js)
       if (_appliedId !== null && !(CBZ.jailHost && CBZ.jailHost.guest && CBZ.jailHost.guest())) {

@@ -1056,6 +1056,8 @@
     // slides 4.35 m straight up when it opens, so a Box3 distance would put an
     // open door out of reach of the man standing directly under it.
     if (kind === "door") {
+      // (to its near jamb where the registry can say: a pair is 2.4 m wide)
+      if (CBZ.prisonDoorDist) { const pd = CBZ.prisonDoorDist(rec); if (isFinite(pd)) return pd; }
       const p = rec && rec.at ? (function () { try { return rec.at(); } catch (e) { return null; } })() : null;
       if (!p || !CBZ.player.pos) return Infinity;
       return Math.hypot(p.x - CBZ.player.pos.x, p.z - CBZ.player.pos.z);
@@ -1294,6 +1296,7 @@
     }
     const hits = objects.length ? tapRay.intersectObjects(objects, true) : [];
     let target = hits.length ? rootFor(hits[0].object, roots) : null;
+    let targetT = hits.length ? hits[0].distance : Infinity;
     // Tapping directly on a car's trunk lid / rear deck targets the trunk itself,
     // even when a pedestrian stands beside the car (prevents tapPick's 72px ped
     // radius from hijacking a trunk tap, and avoids boarding the driver's seat).
@@ -1330,7 +1333,20 @@
           bestT = t; best = a;
         }
       }
-      if (best) target = { kind: "inmate", rec: best, group: best.group };
+      if (best) { target = { kind: "inmate", rec: best, group: best.group }; targetT = bestT; }
+    }
+    /* THE DOORWAY YOU ARE STOOD AT IS A DOOR, OPEN OR SHUT. An open one has
+       folded its leaves out of the way, so the finger went through the hole
+       and took whatever stood behind it: a man across the yard, the next door
+       along. The opening itself answers (systems/interactions.js), unless the
+       finger is on somebody close by on the far side of it. */
+    if (CBZ.prisonDoorwayHit && CBZ.game && CBZ.game.mode === "escape") {
+      const dw = CBZ.prisonDoorwayHit(tapRay.ray, reachOf("door"));
+      if (dw && dw.t < targetT - 0.02 && !(target && target.kind === "inmate" && reachDist("inmate", target.rec) <= 6)) {
+        let ms = null;
+        try { ms = dw.s.pick ? dw.s.pick() : null; } catch (e) { ms = null; }
+        target = { kind: "door", rec: dw.s, group: (ms && ms[0]) || null };
+      }
     }
     // a tap anywhere but on a prison person puts away the verbs on whoever had them
     if (CBZ.prisonPeople && CBZ.game.mode === "escape" && !(target && target.kind === "inmate")) CBZ.prisonPeople.select(null);

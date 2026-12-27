@@ -310,7 +310,7 @@
      optionally userData.cgSlot (8 = the per-instance gear colour). Each
      instance says what it wears with gearCode({helmet: hex, rifle: true}).
      Register before the first bake; without any, the bake is what it was. */
-  const GEAR = [];
+  const GEAR = [], FAR = [];                 // (FAR: farGear(fn), fn(add, ch): the same kit in a few corners for the last two bodies of a `kit` layer)
   const S_GEAR = 8;
   // HAT(lookRecord) -> {k, color} | null: the hat a crowd look wears (Stick City), or {near: true, color}: the one
   // hat a host hung as class 1 (gear), and the brimmed outline on the far picture (src/frontier/street_hats.js)
@@ -398,7 +398,7 @@
     const cellOf = function (m) {
       const n = m.name || "", r = regionOf.get(m) || "";
       if (n === "crowd-front") return 0.004;
-      if (m.userData && m.userData.cgGear) return m.userData.cgGear > 8 ? 0.05 : 0.018;                       // (a cap; a rifle, a helmet: thin things)
+      if (m.userData && m.userData.cgGear) return m.userData.cgGear > 8 && m.userData.cgGear < 100 ? 0.05 : 0.018;                       // (a cap; a rifle, a helmet, a spear: thin things)
       return n === "head" ? 0.002 : r === "face" ? 0.004 : r === "head" ? 0.016 : r === "hair" ? 0.05 : r === "hands" ? 0.045 : r === "waist" ? 0.055 : r === "torso" || r === "pelvis" ? 0.085 : r === "shoes" || n === "shoe_sole" ? 0.08 : 0.055;
     };
     // (from the hips down last in the index: of whom one sees only the head and shoulders only the first part is drawn)
@@ -525,9 +525,11 @@
     if (!(x1 > x0)) return null;
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, r = Math.max(0.09, Math.min(0.13, ((x1 - x0) + (z1 - z0)) / 4));
     const pos = [], nrm = [], col = [], part = [], I = new THREE.Matrix4(), n = new THREE.Vector3();
-    const add = function (geo, bone, cls, slot) {
+    const hue = new THREE.Color();
+    const add = function (geo, bone, cls, slot, hex) {
+      if (hex) hue.setHex(hex); else hue.setRGB(0.03, 0.031, 0.034);
       const g = geo.index ? geo.toNonIndexed() : geo, P = g.attributes.position, N = g.attributes.normal, b = bones.indexOf(bone), s = new THREE.Vector3(); I.copy(bone.matrixWorld).invert(); bone.matrixWorld.decompose(new THREE.Vector3(), new THREE.Quaternion(), s);
-      for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(I); n.fromBufferAttribute(N, i).transformDirection(I); pos.push(v.x, v.y, v.z); nrm.push(n.x, n.y, n.z); col.push(0.03, 0.031, 0.034); part.push(b, slot + 16 * cls); }
+      for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(I); n.fromBufferAttribute(N, i).transformDirection(I); pos.push(v.x, v.y, v.z); nrm.push(n.x, n.y, n.z); col.push(hue.r, hue.g, hue.b); part.push(b, slot + 16 * cls); }
     };
     const cyl = function (a, b, h, y) { return new THREE.CylinderGeometry(a, b, h, 6, 1, false).translate(cx, y, cz); };
     add(cyl(r * 0.92, r + 0.02, 0.12, top - 0.035), head, KIT, S_GEAR);
@@ -537,6 +539,7 @@
     const on = ch.body || ch.group, f = ch.look && ch.look.build === "f", A = on.localToWorld(new THREE.Vector3(0.32, f ? 1.08 : 1.15, -0.21)), B = on.localToWorld(new THREE.Vector3(-0.28, f ? 2.11 : 2.18, -0.21));
     add(rod(A, B), chest, KIT + 2, S_FIXED);
     const sh = top - 0.47; add(rod(new THREE.Vector3(-0.17, sh, 0.17), new THREE.Vector3(0.12, sh - 0.52, 0.72)), chest, KIT + 3, S_FIXED);
+    for (let i = 0; i < FAR.length; i++) { try { FAR[i](add, ch); } catch (e) { BAKE_WHY = "far gear: " + (e && e.message); } }
     return { position: new Float32Array(pos), normal: new Float32Array(nrm), color: new Float32Array(col), part: new Float32Array(part) };
   }
   // a body with what is carried on it, for the card
@@ -1420,7 +1423,17 @@
       return Object.assign({}, TIER);
     },
     linger: linger, _pal: function () { return palHex.slice(); },
+    /* A PAGE THAT TURNS INTO ANOTHER GAME (Warlord's island, then its 218 BC): what was baked is forgotten, clips and gear may
+       be added again, and every layer is built anew at its next commit. Costs a whole bake: at a change of scene, never in play. */
+    rebake: function () {
+      if (!BAKE && !GPU.tried) return true;
+      LAYERS.slice().forEach(function (L) { if (L.retier) L.retier(); });
+      for (const t of [GPU.boneTex, palTex, GPU.mat, GPU.blob]) if (t && t.dispose) t.dispose();
+      BAKE = null; palTex = null; palData = null; GPU.boneTex = GPU.mat = GPU.blob = GPU.geos = GPU.kits = GPU.quad = GPU.U = null; GPU.tried = GPU.ok = false; GPU.why = "";
+      return true;
+    },
     gear: function (fn) { if (typeof fn === "function" && GEAR.indexOf(fn) < 0) GEAR.push(fn); return !BAKE; },
+    farGear: function (fn) { if (typeof fn === "function" && FAR.indexOf(fn) < 0) FAR.push(fn); return !BAKE; },
     // Stick City: fn(lookRecord) -> {k, color} picks each look's baked hat class
     hats: function (fn) { HAT = typeof fn === "function" ? fn : null; for (let i = 0; i < LOOKS.length; i++) LOOKS[i]._hat = null; },
     // what one person wears, for layer.add's last argument

@@ -7,18 +7,20 @@
    goes transparent so the LIVE island renders behind it (core/loop.js
    draws every frame in every state; src/modes/shark_title.js parks the
    lens over the water), and #sharkTitle lays the one decision out on top.
+   Only a page that is Shark Sim alone has this door (body.shark-door); on
+   the site Shark Sim is a tile of the one menu (css/title_hub.css).
    Every pressable here PROXIES a hidden original by id (#playBtn, the
-   .quality-btn set, the .mode-btn set) so gamepad.js, state.js, quality.js
+   .quality-btn set) so gamepad.js, state.js, quality.js
    and forty tool scripts keep their hooks. Nothing is moved in the DOM.
 ============================================================ */
 #sharkTitle{display:none;}
-body.mode-sharksim #title{background:transparent; padding:0; align-items:stretch; justify-content:stretch;}
-body.mode-sharksim #title .card-box{display:none;}
+body.shark-door.mode-sharksim #title{background:transparent; padding:0; align-items:stretch; justify-content:stretch;}
+body.shark-door.mode-sharksim #title .card-box{display:none;}
 /* the island HUD is keyed on body.mode-survival and would print its alive
    count, clock and health bar straight through the now-transparent title */
 body.mode-sharksim:not(.state-playing) #hud,
 body.mode-sharksim:not(.state-playing) #survFlash{visibility:hidden;}
-body.mode-sharksim #sharkTitle{
+body.shark-door.mode-sharksim #sharkTitle{
   display:flex; flex-direction:column; align-items:center; justify-content:space-between;
   position:absolute; inset:0; padding:max(18px,3vh) 4vw max(14px,2.4vh);
   color:#fff; text-align:center; pointer-events:none;
@@ -65,7 +67,7 @@ body.mode-sharksim #sharkTitle{
 }
 #sharkTitle .st-quality button.active{background:#fff; color:#08344b;}
 
-/* the foot: controls in one line, other games in a smaller one */
+/* the foot: controls in one line */
 #sharkTitle .st-foot{display:flex; flex-direction:column; align-items:center; gap:10px; width:100%;}
 #sharkTitle .st-keys{display:flex; flex-wrap:wrap; justify-content:center; gap:8px 22px; font-size:clamp(11px,1.25vw,14px); font-weight:600; color:#e6f1fa; text-shadow:0 1px 4px rgba(0,0,0,.7);}
 #sharkTitle .st-keys .st-k{display:inline-flex; align-items:center; gap:6px;}
@@ -76,11 +78,6 @@ body.mode-sharksim #sharkTitle{
 #sharkTitle .st-keys .st-touch{display:none;}
 body.touch #sharkTitle .st-keys .st-kbd{display:none;}
 body.touch #sharkTitle .st-keys .st-touch{display:inline-flex;}
-#sharkTitle .st-more{display:none; flex-wrap:wrap; justify-content:center; align-items:center; gap:4px 12px; font-size:clamp(10px,1.05vw,12px); letter-spacing:.14em; text-transform:uppercase; color:#9dbdd6;}
-#sharkTitle .st-more.on{display:flex;}
-#sharkTitle .st-more button{appearance:none; border:0; background:transparent; color:#cfe3f5; font:inherit; font-weight:700; letter-spacing:.14em; cursor:pointer; padding:4px 6px; text-decoration:underline; text-underline-offset:3px; text-decoration-color:rgba(255,255,255,.35);}
-#sharkTitle .st-more button:hover{color:#fff;}
-
 @media (max-width:520px){
   #sharkTitle .st-ladder{display:grid; grid-template-columns:1fr 1fr; gap:6px; max-width:340px;}
   #sharkTitle .st-ladder i{display:none;}
@@ -98,27 +95,10 @@ body.touch #sharkTitle .st-keys .st-touch{display:inline-flex;}
   box-shadow:inset 0 0 70px 14px rgba(0,4,8,.85), inset 0 0 160px 20px rgba(0,4,10,.4);}
 body:not(.mode-sharksim) #sharkStarve, body:not(.state-playing) #sharkStarve{display:none;}
 
-/* ---- THE BOOT SCREEN (index.html marks html.boot-sharksim before paint) ----
-   The first pixel of a shark page is the sea: no Cell Block Z card, no hub.
-   Pure CSS so it paints before a single game script has parsed. */
+/* A shark page starts by itself (modes/shark_title.js), under the loading screen
+   of core/loadscreen.js: the hub's card never shows in it. */
 html.boot-sharksim #title .card-box{display:none !important;}
 html.boot-sharksim #title{background:transparent !important;}
-#sharkBoot{position:fixed; inset:0; z-index:2147483600; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:22px;
-  background:
-    radial-gradient(120% 70% at 50% -10%, rgba(120,200,235,.55) 0%, rgba(40,120,170,0) 60%),
-    linear-gradient(180deg, #1b6d96 0%, #0d4a70 38%, #062b48 72%, #03182b 100%);
-  transition:opacity .8s ease; pointer-events:none;}
-#sharkBoot::before{content:""; position:absolute; inset:-10%; opacity:.35;
-  background:repeating-linear-gradient(100deg, rgba(255,255,255,0) 0 38px, rgba(190,235,255,.10) 38px 52px, rgba(255,255,255,0) 52px 120px);
-  -webkit-mask-image:linear-gradient(180deg,#000 0%,rgba(0,0,0,.4) 45%,transparent 75%); mask-image:linear-gradient(180deg,#000 0%,rgba(0,0,0,.4) 45%,transparent 75%);
-  animation:sharkBootRays 9s linear infinite alternate;}
-@keyframes sharkBootRays{from{transform:translateX(-60px)} to{transform:translateX(60px)}}
-#sharkBoot .sb-mark{position:relative; font-family:'Fredoka','Arial Black',Arial,sans-serif; font-weight:700; color:#fff;
-  font-size:clamp(56px,13.5vw,168px); line-height:.86; letter-spacing:-.045em; text-shadow:0 5px 0 #08344b, 0 10px 28px rgba(2,24,40,.85);}
-#sharkBoot .sb-bar{position:relative; width:min(260px,52vw); height:3px; border-radius:2px; background:rgba(255,255,255,.18); overflow:hidden;}
-#sharkBoot .sb-bar i{position:absolute; left:0; top:0; bottom:0; width:38%; border-radius:2px; background:#ff8c2f; animation:sharkBootBar 1.3s ease-in-out infinite;}
-@keyframes sharkBootBar{0%{transform:translateX(-100%)} 100%{transform:translateX(270%)}}
-#sharkBoot.gone{opacity:0;}
 
 /* ---- THE INTRO, OVER LIVE PLAY (modes/shark_title.js) ---------------------
    The wordmark and one line of controls sit over the running game for the
@@ -162,14 +142,6 @@ body.mode-sharksim #interact{display:none !important;}
 body.mode-sharksim #sharkRestartBtn{display:block;}
 body.mode-sharksim #settingsOpenBtn{display:none !important;}
 
-/* under a thumb: the other games were words 24 px high, four pixels apart, the
-   last row on the home bar. One strip of buttons to push sideways. */
+/* under a thumb */
 body.touch #sharkTitle{padding-top:calc(max(14px,2.4vh) + env(safe-area-inset-top,0px)); padding-bottom:calc(max(8px,1.6vh) + env(safe-area-inset-bottom,0px));}
 body.touch #sharkTitle .st-quality button{min-height:44px;}
-body.touch #sharkTitle .st-more.on{
-  flex-wrap:nowrap; justify-content:flex-start; width:100%; overflow-x:auto; gap:8px; scrollbar-width:none;
-  padding:0 env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);
-}
-body.touch #sharkTitle .st-more::-webkit-scrollbar{display:none;}
-body.touch #sharkTitle .st-more > *{flex:0 0 auto; white-space:nowrap;}
-body.touch #sharkTitle .st-more button{min-height:44px; padding:0 14px; border-radius:22px; background:rgba(4,30,52,.55); font-size:12px; letter-spacing:.06em; text-decoration:none;}

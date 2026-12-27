@@ -2412,7 +2412,7 @@
       // doors and SPILLS the cash (the fat score the player can swoop). One try.
       if (!_jobCracked && AR && AR.crack && !truck.armoredCracked && rng() < 0.012) {
         _jobCracked = true;
-        try { AR.crack(); } catch (e) {}
+        try { AR.crack(truck); } catch (e) {}
         if (CBZ.cityFeed && CBZ.player && Math.hypot(tx - CBZ.player.pos.x, tz - CBZ.player.pos.z) < 120) {
           CBZ.cityFeed("The truck's cracked, cash everywhere!", "#ffd451");
         }

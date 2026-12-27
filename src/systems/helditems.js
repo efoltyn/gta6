@@ -39,6 +39,15 @@
   if (!CBZ || !THREE || !CBZ.heldItemModel) return;
   const M = CBZ.heldItemModel;
 
+  /* A GAME'S OWN THING IN THE HAND (an extinguisher, a bar, a bottle): the game
+     says what it is and what using it does, this file puts it in the hand and
+     hands it the one use input, in both views. def = {
+       build(), have(), use(down) -> false when the press is not for it,
+       hold: how a hand has it (entities/carry.js; none: what the thing itself says),
+       side: "l" for the left hand, both: it takes both hands,
+       tick(ch, prop, H, dt, seen) every step it is in his hand: what using it does to it (CBZ.carry.toward, H.move, H.pose) } */
+  const DEF = Object.create(null);
+
   let held = null;          // "c4" | "mine" | "detonator" | "grenade" | "smoke" | "bandage" | "phone" | "rod" | null
   let down = false, downT = 0;
   let pressedT = 0;         // the push-and-return after a brick goes on
@@ -91,8 +100,7 @@
     if (cuffed()) return false;
     // (cans of several colours are one thing in the hand: picking another colour changes the can, not the hand)
     if (kind === "smoke" && CBZ.citySmokeItem) { const was = CBZ.citySmokeItem(), now = CBZ.citySmokeItem(item); if (held === "smoke" && item && now !== was) { if (CBZ.cityHudDirty) CBZ.cityHudDirty(); return true; } }
-    const s = state();
-    const k = M.resolveHeld(kind, s);
+    const k = DEF[kind] ? (DEF[kind].have() ? kind : null) : M.resolveHeld(kind, state());
     if (!k) return false;
     if (k === held) { setHeld(null); sfx("equip", { volume: 0.25 }); return true; }   // picked again = put away
     holsterGun();
@@ -112,6 +120,7 @@
     const G = game(), P = CBZ.player;
     if (G.state !== "playing" || !P || P.dead) return false;
     if (CBZ.cityMenuOpen) return false;
+    if (DEF[held]) return P.driving ? false : DEF[held].use(!!isDown) !== false;
     if (held === "detonator") {
       if (isDown && squeezeT < 0) { squeezeT = 0; squeezeFired = false; }
       return true;
@@ -225,7 +234,8 @@
   };
   function buildProp(kind) {
     let m = null;
-    if (kind === "c4" && CBZ.buildC4Brick) m = CBZ.buildC4Brick(THREE);
+    if (DEF[kind]) m = DEF[kind].build();
+    else if (kind === "c4" && CBZ.buildC4Brick) m = CBZ.buildC4Brick(THREE);
     else if (kind === "mine") m = CBZ.buildProximityMine?.(THREE) || CBZ.cityMineMesh?.();
     else if (kind === "detonator" && CBZ.buildC4Detonator) m = CBZ.buildC4Detonator(THREE);
     else if (kind === "bandage") m = buildRoll();
@@ -238,7 +248,7 @@
     // (in the hand at its real size, whatever it is thrown at to be seen: weapons/weapon-scale.js)
     m.scale.setScalar(1);
     // what it is, for the hold engine (systems/actorweapons.js CBZ.holds.classOf)
-    m.userData.heldKind = what; if (HOLD[what]) m.userData.hold = HOLD[what];
+    m.userData.heldKind = what; const D = DEF[kind], how = D ? D.hold : HOLD[what]; if (how) m.userData.hold = how;
     m.traverse(function (o) { o.userData.dynamic = true; });
     return m;
   }
@@ -275,11 +285,12 @@
     if (now && (now.kind !== want || now.ch !== ch)) putAway();
     if (!want) return;
     if (!now || !C.has(ch, now.obj)) {
-      const o = thing(want), rod = held === "rod"; if (!o || (!rod && !handFree(ch))) return; if (rod) CBZ.fishRodFrom(o);      // (out of its rest, into both hands)
-      const H = C(ch, o, { side: "r", keep: true, T: 0.3 }); if (!H) return; now = { kind: want, obj: o, ch, H };
+      const o = thing(want), rod = held === "rod", D = DEF[held], side = D && D.side || "r"; if (!o || (!rod && side === "r" && !handFree(ch))) return; if (rod) CBZ.fishRodFrom(o);      // (out of its rest, into both hands)
+      const H = C(ch, o, { side, keep: true, T: 0.3 }); if (!H) return; now = { kind: want, obj: o, ch, H };
     }
     const o = now.obj, H = now.H, gone = throwGone > 0 && flown, stuck = placeable() && !down && pressedT > 0 && !!lastPl;
     o.visible = !gone && !stuck; animProp(o, held); H.move = null; H.pose = gone ? "relaxed" : "";
+    if (DEF[held]) { if (DEF[held].tick) DEF[held].tick(ch, o, H, dt, seen()); return; }
     if (held === "rod") { CBZ.fishRodTip(ch, o, CBZ.fishRodLift(), !seen()); return; }
     if (held === "detonator" && squeezeT >= 0 && squeezeT < 0.6) { if (squeezeT > 0.03 && squeezeT < 0.42) H.pose = C.grip(ch, HOLD.squeezed, "r").pose; }
     // pressed on to where it goes: the thing is laid there with the flat of the hand, and the other smooths the tape down
@@ -522,7 +533,7 @@
       else if (gunDrawn()) setHeld(null);                 // a gun came up: the item went away
       else if (cuffed()) setHeld(null);                   // the cuffs went on: it went back in the pocket
       else {
-        const k = throwGone > 0 || (placeable() && pressedT > 0) ? held : M.resolveHeld(held, state());        // (the last one gone: the arm still comes through)
+        const k = DEF[held] ? (DEF[held].have() ? held : null) : throwGone > 0 || (placeable() && pressedT > 0) ? held : M.resolveHeld(held, state());        // (the last one gone: the arm still comes through)
         if (k !== held) setHeld(k);                       // last brick on: the detonator is in your hand
       }
     }
@@ -594,6 +605,9 @@
   });
 
   CBZ.heldItem = {
+    define: function (kind, def) { DEF[kind] = def; },
+    // its picture on the bar is the thing itself, photographed
+    face: function (kind) { const S = CBZ.iconStudio; if (!DEF[kind]) return null; if (!S) return ""; try { return S.photo("held-" + kind, DEF[kind].build) || ""; } catch (e) { return ""; } },
     keyHold: keyHold,
     surface: surface,
     placeable: placeable,

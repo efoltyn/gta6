@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <script src="../src/core/nozoom.js?v=nz1121"></script>
-<script src="../src/core/phoneprompts.js?v=pp1217b" data-art="../assets/portal/president.jpg"></script>
+<script src="../src/core/phoneprompts.js?v=real1227b" data-art="../assets/keyart/president.jpg"></script>
 <!-- Add to Home Screen opens with no browser chrome (and the swipe card in
      core/phoneprompts.js never shows there). No app title tag: iOS falls back
      to <title>, which each portal page sets to its own game. -->
@@ -39,6 +39,8 @@
   button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
   #start{position:relative;min-height:100vh;padding:calc(18px + var(--st)) calc(16px + var(--sr)) calc(28px + var(--sb)) calc(16px + var(--sl));
     background:radial-gradient(ellipse at 50% -10%,#1d2c46 0%,#0c111a 60%)}
+  .home{display:inline-block;margin:0 0 16px;padding:13px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.05);color:var(--paper);text-decoration:none;font:700 12px/1 Arial,sans-serif;letter-spacing:.16em}
+  .home:hover,.home:focus-visible{background:rgba(255,255,255,.14)}
   h1{margin:0 0 2px;font:700 clamp(40px,9vw,84px)/.9 Georgia,serif;letter-spacing:.06em;color:var(--paper)}
   .sub{opacity:.6;margin:0 0 14px}
   .wrap{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;max-width:1300px}
@@ -74,7 +76,9 @@
 </style>
 </head>
 <body>
+<script src="../src/core/loadscreen.js?v=real1227"></script>
 <div id="start">
+  <a class="home" href="../index.html">MAIN MENU</a>
   <h1>PRESIDENT</h1>
   <p class="sub">The Oval Office. The real world. Take all of it.</p>
   <div id="scens" role="group" aria-label="Which world"></div>
@@ -102,13 +106,14 @@
   </div>
 </div>
 <script src="../src/president/earth.js?v=scen1028"></script>
-<script src="../src/president/nations.js?v=scen1028"></script>
+<script src="../src/president/nations.js?v=real1227b"></script>
 <script src="../src/president/states.js?v=scen1028"></script>
 <script src="../src/president/scenarios.js?v=scen1028"></script>
-<script src="../src/president/world.js?v=r49c"></script>
-<script src="../src/president/mapdraw.js?v=scen1028"></script>
+<script src="../src/president/world.js?v=real1227e"></script>
+<script src="../src/president/mapdraw.js?v=real1227e"></script>
 <script src="../src/net/rooms.js?v=now1227"></script>
 <script src="../src/president/net.js?v=pres1028"></script>
-<script src="../src/president/game.js?v=scen1028"></script>
+<script src="../src/president/game.js?v=real1227b"></script>
+<script src="../src/core/playcounts.js?v=real1227"></script>
 </body>
 </html>

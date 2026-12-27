@@ -764,6 +764,7 @@
     if (g && R.mode != null && g.mode !== R.mode) return true;
     if (a === CBZ.player) {
       if (a._aircraft || a._swim) return true;
+      if (inHands(a)) return true;
       if (a._phys && (a._phys.air || (a._phys.down | 0) > 0)) return true;
       // a scene takes the body, unless it is a man reading at his desk (keepBody)
       if (CBZ.cineActive && CBZ.cineActive() && !(CBZ.cineKeepsBody && CBZ.cineKeepsBody())) return true;
@@ -856,6 +857,15 @@
   }
   // a player body someone else is already moving (aircraft boarding, a cutscene) is not ours
   function playerTaken(a) { return a === CBZ.player && a._doorArc && !a._propOwnsBody; }
+  /* A PRISONER IN SOMEBODY'S HANDS HAS NO SEAT. An officer walking him writes
+     his body every frame after this hold, so a man who sat (or was sitting) as
+     the hand closed kept the seat, the pose and the claim while he was marched
+     twenty five metres away from it. The hand has him: the seat lets go. */
+  function inHands(a) {
+    const g = CBZ.game, V = CBZ.verbs;
+    if (a !== CBZ.player || !g || g.mode !== "escape") return false;
+    return !!((V && V.playerHeld && V.playerHeld()) || (CBZ.prisonHaul && CBZ.prisonHaul()));
+  }
 
   function seatData(ch, spot) {
     const ref = refOf(spot);
@@ -900,7 +910,7 @@
 
   MV.sit = function (a, spot, opts) {
     opts = opts || {};
-    if (!a || !spot || !ready(a)) return false;
+    if (!a || !spot || !ready(a) || inHands(a)) return false;
     const R = recOf(a), ch = charOf(a);
     if (R.seq) return false;
     if (R.state === "sit" && R.spot === spot) return true;
@@ -993,7 +1003,7 @@
 
   MV.lie = function (a, bed, opts) {
     opts = opts || {};
-    if (!a || !bed || !ready(a)) return false;
+    if (!a || !bed || !ready(a) || inHands(a)) return false;
     if (raised(bed)) return MV.climb(a, bed, opts);
     const R = recOf(a), ch = charOf(a);
     if (R.seq) return false;
@@ -1027,7 +1037,7 @@
 
   MV.climb = function (a, bed, opts) {
     opts = opts || {};
-    if (!a || !bed || !ready(a)) return false;
+    if (!a || !bed || !ready(a) || inHands(a)) return false;
     const R = recOf(a), ch = charOf(a);
     if (R.seq) return false;
     if (R.state === "lie" && R.spot === bed) return true;

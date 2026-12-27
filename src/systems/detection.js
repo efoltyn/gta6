@@ -177,6 +177,9 @@
     return ph != null && ph !== "chase";
   }
   function readSerious() {
+    // a riot going on (systems/prisonriot.js) outranks the lockdown it brought down, unless it is your gun or your run they are after
+    const RZ = CBZ.prisonRiot && CBZ.prisonRiot.at && CBZ.prisonRiot.at(), bad = g.offense && g.offense.t > 0 && (g.offense.kind === "escape" || g.offense.severity >= 4);
+    if (RZ && !bad) { riotAt.x = RZ.x; riotAt.z = RZ.z; return "riot"; }
     if (CBZ.lockdownActive && CBZ.lockdownActive()) return "lockdown";
     const PB = CBZ.prisonBrain;
     if (PB && PB.shooter) { try { const S = PB.shooter(); if (S && S.weapon && S.weapon !== "none") return "weapon"; } catch (e) {} }
@@ -185,7 +188,13 @@
     if (CBZ.prisonEscapeCapture && CBZ.prisonEscapeCapture()) return "escape";
     if (off && off.severity >= 4) return "weapon";       // steel or rounds on file
     if ((g.elapsed || 0) - lastStaffDeathT < LAW.KILL_S) return "killing";
-    // a riot: several men fighting at once (their middle is where it is)
+    const b = brawl();
+    if (b.n >= LAW.RIOT_N) { riotAt.x = b.x; riotAt.z = b.z; return "riot"; }
+    return null;
+  }
+  // a riot: several men fighting at once (their middle is where it is)
+  const brawlAt = { n: 0, x: 0, z: 0, riot: LAW.RIOT_N };
+  function brawl() {
     let n = 0, sx = 0, sz = 0;
     const npcs = CBZ.npcs || [];
     for (let i = 0; i < npcs.length; i++) {
@@ -193,8 +202,8 @@
       if (!a || a.dead || a.ko > 0 || a.aiState !== "fight" || !a.foe || !a.group) continue;
       n++; sx += a.group.position.x; sz += a.group.position.z;
     }
-    if (n >= LAW.RIOT_N) { riotAt.x = sx / n; riotAt.z = sz / n; return "riot"; }
-    return null;
+    brawlAt.n = n; if (n) { brawlAt.x = sx / n; brawlAt.z = sz / n; }
+    return brawlAt;
   }
   // the one screw dealing with you: capture.js's (the order, the cuffs, the
   // walk, the man coming to your body), else the nearest hunter
@@ -235,6 +244,8 @@
     if (fresh) { seriousNow = readSerious(); seriousT = LAW.SERIOUS_EVERY; }
     return seriousNow;
   };
+  // the same fight, whatever else is going on (a lockdown on top of it does not end it)
+  CBZ.lawBrawl = function () { return prisonSim() ? brawl() : null; };
   CBZ.lawRiotAt = function () { return seriousNow === "riot" ? riotAt : null; };
 
   /* One pass a frame: what he is doing, who is dealing with him, and every
@@ -249,7 +260,7 @@
     const px = player.pos.x, pz = player.pos.z;
     for (const gd of CBZ.guards) {
       if (gd.dead) {
-        if (!gd._lawDeadSeen) { gd._lawDeadSeen = true; if ((g.elapsed || 0) > 2 && !gd._reinf) lastStaffDeathT = g.elapsed || 0; }
+        if (!gd._lawDeadSeen) { gd._lawDeadSeen = true; if ((g.elapsed || 0) > 2) lastStaffDeathT = g.elapsed || 0; }
         continue;
       }
       if (gd._lawDeadSeen) gd._lawDeadSeen = false;
@@ -799,7 +810,7 @@
       // a man asleep, on escort, tied or staring down a muzzle cannot answer a
       // radio: sending him burned one of the two slots on nobody. Nor can a
       // man with an inmate of his own on the floor (brain_prison.js's case).
-      if (!gd || gd.dead || gd.ko > 0 || gd.corrupt || gd.bribed > 0 || gd.asleep || gd._escort || gd.tied || gd.intimidMode === "scared" || gd._yardCase) continue;
+      if (!gd || gd.dead || gd.ko > 0 || gd.corrupt || gd.bribed > 0 || gd.asleep || gd._escort || gd.tied || gd.intimidMode === "scared" || gd._yardCase || (gd._job && !gd._job.soft)) continue;
       const dx = lk.x - gd.group.position.x, dz = lk.z - gd.group.position.z;
       guards.push({ gd, d2: dx * dx + dz * dz });
     }
@@ -816,6 +827,7 @@
       if (gd === focusGuard || gd.hunt > 0) continue;
       gd.investigate = { x: lk.x, z: lk.z, t: 6.5 + sent * 1.2, scan: 0, type: lk.type, looking: !lk.heardOnly };
       gd.alert = Math.max(gd.alert || 0, 0.75);
+      if ((reporter || focusGuard) && CBZ.officerCalled) CBZ.officerCalled(gd, focusGuard, sent);      // (he answers the call on his own mic)
       sent++;
     }
     return lk;
@@ -913,6 +925,7 @@
       try { CBZ.guardHear(player.pos.x, player.pos.z, NOISE_R[meta.type], { type: meta.type, player: true }); } catch (e) {}
     }
     if (copCrime) {
+      if (meta.type === "gunfire" && CBZ.prisonShiftMen) CBZ.prisonShiftMen.shot();
       if (!trySnitch(amount, true, meta)) CBZ.addComplaint(amount * 0.05);
       return;
     }
@@ -1163,7 +1176,7 @@
     // heat slowly cools whenever you're not actively making it worse
     const caseHeat = csum ? csum.heat : ((g.caseFile && g.caseFile.heat) || 0);
     const cooling = (!zone && g.detection <= 60) ? Math.max(4.5, 10 - Math.min(4.5, caseHeat / 18)) : 4;
-    CBZ.addHeat(-cooling * dt);
+    CBZ.addHeat(-cooling * (CBZ.difficulty ? CBZ.difficulty.cooling : 1) * dt);   // (slower the longer you have been loose)
 
     // ---- HUD: relabel as WANTED ----
     // CITY: #detectWrap is display:none!important (css/city.css) —

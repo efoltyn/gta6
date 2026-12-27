@@ -91,10 +91,6 @@
      ?terrwar=off    regions and income, but the factions never move
      ?terrmap=old    campaign.js's flat map back on the MAP button
      ?terranim=off   claims snap instead of spreading (the pre-animation look)
-     ?shown=off      THE SHOW-DON'T-TELL WAVE'S REVERT, shared with
-                     warlord/events.js. A province taken while the map is shut
-                     goes back to what it was: a toast, a log line and a
-                     headline, with the spread animation played to nobody.
      ?regions=coarse 160-cell raster instead of 320 (slow devices)
      ?map=1          open the map straight from boot with a plausible spread.
                      ?map=1&stage=day1|mid|late
@@ -113,11 +109,6 @@
   const FLAG_NOWAR = QP.get("terrwar") === "off";
   const FLAG_OLDMAP = QP.get("terrmap") === "old";
   const FLAG_NOANIM = QP.get("terranim") === "off";
-  /* ?shown=off — ONE FLAG FOR THE WHOLE WAVE, and it is the same word in
-     warlord/events.js. The two files fix the same failure (a dramatic thing
-     that happens as an array write and a sentence) and a reviewer comparing
-     before and after wants ONE switch, not one per file. */
-  const FLAG_NOSHOW = FLAG_NOANIM || QP.get("shown") === "off";
 
   const T = W.territory = W.territory || {};
   const TAU = Math.PI * 2;
@@ -1069,8 +1060,7 @@
        your colour across it the first free frame — a picture that carries the
        name, the shape, the size and which border it came over. "X IS YOURS"
        carried the name only, and it carried it on top of a log line that had
-       just said the same thing. Under ?shown=off the toast comes back. */
-    if (FLAG_NOSHOW) W.toast(r.name + " IS YOURS", "good");
+       just said the same thing. */
     return r;
   };
 
@@ -1987,7 +1977,7 @@
   let autoAt = 0, autoTouch = 0, shownCount = 0;
 
   function queueShow(r, from, to, fromRegionId) {
-    if (FLAG_NOSHOW || open) return;
+    if (FLAG_NOANIM || open) return;
     if (to !== "you" && from !== "you") return;
     pendingShow = { id: r.id, from: from, to: to, from2: fromRegionId || null };
   }
@@ -2011,7 +2001,7 @@
 
   function playPendingShow() {
     const p = pendingShow;
-    if (!p || FLAG_NOSHOW || open) { pendingShow = null; return false; }
+    if (!p || FLAG_NOANIM || open) { pendingShow = null; return false; }
     const c = T.ctx;
     if (!c || !c.screen) return false;
     if (W.phase() !== "campaign") return false;
@@ -3019,7 +3009,7 @@
       })(),
       snapshotBytes: JSON.stringify(T.snapshot()).length,
       names: REG.map(function (r) { return r.name; }),
-      flags: { off: FLAG_OFF, nowar: FLAG_NOWAR, oldmap: FLAG_OLDMAP, noanim: FLAG_NOANIM, noshow: FLAG_NOSHOW },
+      flags: { off: FLAG_OFF, nowar: FLAG_NOWAR, oldmap: FLAG_OLDMAP, noanim: FLAG_NOANIM },
       /* THE CLAIM ANIMATION, MEASURED WHERE IT MATTERS: `spreading` is how
          many regions have a live wave crossing them THIS FRAME. Before this
          pass it was structurally 0 at the moment you take ground, because the

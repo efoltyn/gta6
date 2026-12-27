@@ -11,9 +11,13 @@
    WHO HE IS. Each leader carries four dials, rolled when he takes office
    (a successor gets new ones, so a fallen rival's country changes its mind):
      aggr   how readily he reaches for the army
-     mad    how far he will go: printing, nukes, assassination
+     mad    how far he will go: printing, nukes, a knife (successors only)
      auth   how much he cares about elections and the press
      prot   protectionism and caution: tariffs, missile defense
+
+   WHAT HE WANTS and what he will sign is not here: president/talks.js reads
+   his aims off his country's numbers and bargains; president/war.js knows
+   when he has had enough of a war. This file is his ordinary week.
 
    CONQUEST. A beaten country gives up (yields); a victor swallows what it
    can digest and keeps the rest as a puppet; a master with an appetite
@@ -51,7 +55,7 @@
 
     // ---- 1. the books
     // austerity is for a deficit the market will not fund, once a month
-    if ((c.yld > 8 || c.crisis) && def > 1 && once(S, c, "austere", 28)) {
+    if ((c.yld > Math.max(7, c.yldHab) + 1 || c.crisis) && def > 1 && once(S, c, "austere", 28)) {
       if (B.welfare > 7) act({ type: "budget", k: "welfare", v: B.welfare - 0.8 });
       if (B.infra > 1.2) act({ type: "budget", k: "infra", v: B.infra - 0.3 });
       if (c.tax < 42) act({ type: "tax", v: c.tax + 1 });
@@ -100,34 +104,26 @@
     if (L.auth > 0.6 && c.rate > 8 && c.approval < 40 && once(S, c, "lean", 240)) act({ type: "rate", v: c.rate - 2 });
     if (L.mad > 0.8 && c.cab.bank.loyalty < 30 && c.cbIndep > 0.5 && once(S, c, "firebank", 500)) act({ type: "fire", role: "bank" });
 
-    // ---- 6. trade
+    // ---- 6. trade: he answers a tariff with one, and starts one of his own now and then; the rest is bargained (talks.js)
+    let worst = null, wv = 0;
     for (const o of S.c) {
       if (!o.alive || o.id === c.id) continue;
-      const theirs = o.tariffs[c.id];
-      const hit = theirs && Object.keys(theirs).some(function (g) { return theirs[g] > 0; });
-      const mine = c.tariffs[o.id];
-      if (hit && !mine && L.prot > 0.3 && once(S, c, "ret" + o.id, 90)) {
-        const g = Object.keys(theirs).filter(function (k) { return theirs[k] > 0; })[0];
-        act({ type: "tariff", t: o.id, good: PW.topImport(S, c, o.id), v: Math.max(0.2, theirs[g]) });
+      const theirs = o.tariffs[c.id], mine = c.tariffs[o.id], rel = S.rel[c.id][o.id];
+      let hit = 0, hg = null; if (theirs) for (const g in theirs) if (theirs[g] > hit) { hit = theirs[g]; hg = g; }
+      if (hit && !mine && L.prot > 0.3 && o.gdp > c.gdp * 0.01 && once(S, c, "ret" + o.id, 90) && once(S, c, "retAny", 40)) act({ type: "tariff", t: o.id, good: PW.topImport(S, c, o.id), v: Math.max(0.1, hit) });
+      if (!hit && mine && L.prot < 0.6 && rel > 25 && once(S, c, "lift" + o.id, 180)) for (const g in Object.assign({}, mine)) act({ type: "tariff", t: o.id, good: g, v: 0 });
+      if (L.prot > 0.75 && !mine && rel < 5 && S.flow) {
+        const g = PW.topImport(S, c, o.id), gi = PW.GI[g], f = S.flow[gi][c.id][o.id];
+        if (f > c.dem[gi] * 0.15 && f * S.P[gi] > wv) { wv = f * S.P[gi]; worst = { t: o.id, g: g }; }
       }
-      if (!hit && mine && L.prot < 0.6 && S.rel[c.id][o.id] > 25 && once(S, c, "lift" + o.id, 180)) {
-        for (const g in mine) act({ type: "tariff", t: o.id, good: g, v: 0 });
-      }
-      if (L.prot > 0.75 && !mine && S.rel[c.id][o.id] < 5 && once(S, c, "prot" + o.id, 365)) {
-        const g = PW.topImport(S, c, o.id);
-        const gi = PW.GI[g];
-        if (S.flow && S.flow[gi][c.id][o.id] > c.dem[gi] * 0.15) act({ type: "tariff", t: o.id, good: g, v: 0.15 });
-      }
-      if (S.rel[c.id][o.id] > 40 && c.deals.indexOf(o.id) < 0 && !mine && !hit && c.war.indexOf(o.id) < 0 && o.human == null && once(S, c, "deal" + o.id, 240)) act({ type: "deal", t: o.id });
       // sanctions: the free world against the unfree, lifted when things mend
       const sn = c.sanctions.indexOf(o.id) >= 0;
-      if (!sn && c.freedom > 65 && o.freedom < 30 && S.rel[c.id][o.id] < -60 && once(S, c, "sanc" + o.id, 200)) act({ type: "sanction", t: o.id, on: 1 });
-      if (sn && S.rel[c.id][o.id] > 5 && once(S, c, "unsanc" + o.id, 200)) act({ type: "sanction", t: o.id, on: 0 });
-      // alliances: friends with a common problem
-      if (c.allies.indexOf(o.id) < 0 && S.rel[c.id][o.id] > 50 && c.war.indexOf(o.id) < 0 && o.human == null && threat > 0.7 && once(S, c, "ally" + o.id, 300)) act({ type: "alliance", t: o.id });
+      if (!sn && c.freedom > 65 && o.freedom < 30 && rel < -60 && once(S, c, "sanc" + o.id, 200)) act({ type: "sanction", t: o.id, on: 1 });
+      if (sn && rel > 5 && once(S, c, "unsanc" + o.id, 200)) act({ type: "sanction", t: o.id, on: 0 });
       // a foreign leader who hates a human says so where everyone can read it
-      if (o.human != null && !o.out && S.rel[c.id][o.id] < -60 && once(S, c, "threat" + o.id, 220)) act({ type: "post", v: "threaten", t: o.id });
+      if (o.human != null && !o.out && rel < -60 && once(S, c, "threat" + o.id, 220)) act({ type: "post", v: "threaten", t: o.id });
     }
+    if (worst && once(S, c, "prot", 200)) act({ type: "tariff", t: worst.t, good: worst.g, v: 0.15 });
 
     // ---- 7. war
     // a master swallows his puppets once they are used to it
@@ -156,27 +152,22 @@
       // a country that has just fought catches its breath, and every conquest makes the next one dearer
       const rested = S.day - (c.memo.peaceDay != null ? c.memo.peaceDay : -1e9) > 540;
       const mood = (dem ? 0.35 : c.regime === "hybrid" ? 0.7 : 1) * (sc.tension || 1) * (bReach === 2 ? 1 : 0.4) / (1 + (c.memo.taken || 0) * 0.5);
-      if (best && rested && (c.approval < 40 + (sc.tension ? 15 : 0) || (L.aggr > 0.85 && bs > 2)) && r(S) < L.aggr * 0.035 * mood * (S.day < 180 ? 0.25 : 1)) {
-        const k = "ult" + best.id;
-        if (best.human != null && !best.out) {
-          // a human gets the call first
-          if (c.memo[k] == null) {
-            c.memo[k] = S.day;
-            if (CBZ.presWorld._matter) CBZ.presWorld._matter(S, best, "ultimatum", "leader:" + c.id, { t: c.id }, [
-              { label: "Back down", act: { type: "backDown", t: c.id } },
-              { label: "Hang up", act: { type: "noop" } },
-            ], 15);
-          } else if (S.day - c.memo[k] > 15) { delete c.memo[k]; act({ type: "war", t: best.id }); }
-        } else act({ type: "war", t: best.id });
+      if (best && rested && (c.approval < 40 + (sc.tension ? 15 : 0) || (L.aggr > 0.85 && bs > 2) || (L.aggr > 0.65 && PW.CLAIMS && PW.CLAIMS.some(function (q) { return q[0] === c.key && q[1] === best.key; }))) && !c.mob && r(S) < L.aggr * 0.055 * mood * (S.day < 180 ? 0.25 : 1)) {
+        // the army moves first; what he asks for, and whether he meant it, is talks.js
+        if (PW.mobilize) PW.mobilize(S, c, best); else act({ type: "war", t: best.id });
       }
     }
     for (const e of c.war) {
       const E = S.c[e];
       if (!E || !E.alive) continue;
-      const ratio = str(S, c) / Math.max(0.3, str(S, E));
-      act({ type: "posture", t: e, v: ratio > 0.9 || c.posture[e] === "attack" && ratio > 0.7 ? "attack" : "hold" });
+      const st = PW.warStrength || PW.strength, ratio = st(c) / Math.max(0.05, st(E)), ammo = c.ammo != null ? c.ammo : 1;
+      // out of shells, or with nobody left who believes in it, he digs in
+      const go = (ratio > 0.9 || (c.posture[e] === "attack" && ratio > 0.7)) && ammo > 0.22 && !(c.will < 18);
+      act({ type: "posture", t: e, v: go ? "attack" : "hold" });
+      if (go && ammo > 0.65 && ratio > 0.75 && PW.weakest && once(S, c, "push", 80)) { const q = PW.weakest(S, c); if (q != null) act({ type: "push", p: q }); }
+      if (PW.weakest && !(c.draft > 1) && (PW.occupiedShare(S, c) > 0.04 || c.div < (c.memo.div0 || (c.memo.div0 = +c.div.toFixed(2))) * 0.75) && once(S, c, "draft", 220)) act({ type: "draft", v: (c.draft || 0) + 1 });
       if (c.planes >= 6 && once(S, c, "strike" + e, 12 + Math.floor((1 - L.aggr) * 20))) {
-        const tg = PW.bestTarget(S, e);
+        const tg = PW.bestTarget(S, e, c.id);
         if (tg) act({ type: "strike", t: e, p: tg.p, what: tg.what });
       }
       const occ = PW.occupiedShare(S, c);
@@ -195,8 +186,11 @@
       // winning: ask them to give up (they say yes when they are beaten)
       if (c.posture[e] === "attack" && ratio > 1.2 && PW.occupiedShare(S, E) > 0.3 && once(S, c, "demand" + e, 45)) act({ type: "surrender", t: e });
       if (c.lord >= 0) continue;                                  // a puppet's peace is its master's
-      if (c.warDays > 200 && (occ > 0.25 || ratio < 0.7 || c.approval < 30) && once(S, c, "peace" + e, 60)) act({ type: "peace", t: e, terms: "white" });
-      else if (c.warDays > 300 && ratio > 1.8 && c.gained > 2 && once(S, c, "peaceS" + e, 90)) act({ type: "peace", t: e, terms: "status" });
+      if (c.warDays > 120 && PW.warTakes && once(S, c, "peace" + e, 45)) {
+        // he puts to the other man only what he would sign himself, and what he thinks the other man would
+        const held = PW.occupiedShare(S, E) > 0 && !occ;
+        for (const t of held ? ["status", "truce", "white"] : ["white", "truce", "status"]) if (PW.warTakes(S, c, e, t) && (E.human != null || PW.warTakes(S, E, c.id, t))) { act({ type: "peace", t: e, terms: t }); break; }
+      }
     }
     // somebody used a nuke on a friend: the mad answer in kind
     if (c.nukes > 0 && L.mad > 0.7) {
@@ -212,9 +206,10 @@
     if (!c.nukes && !c.nukeProg && L.mad > 0.6 && S.c.some(function (o) { return o.alive && o.nukes > 0 && S.rel[c.id][o.id] < -40; }) && once(S, c, "prog", 2000)) act({ type: "nukeProgram" });
 
     // ---- 8. a knife in the dark
-    if (L.mad > 0.78 && once(S, c, "plot", 900)) {
+    // (never one of the real leaders the world opened with: not by them, not at them)
+    if (L.mad > 0.7 && !L.original && once(S, c, "plot", 900)) {
       for (const o of S.c) {
-        if (!o.alive || o.id === c.id || !o.leader.original) continue;
+        if (!o.alive || o.id === c.id || (o.leader.original && o.human == null)) continue;
         if (S.rel[c.id][o.id] < -65 && r(S) < 0.25) { act({ type: "assassinate", t: o.id }); break; }
       }
     }
@@ -225,7 +220,7 @@
         if (!o.alive || o.id === c.id || !(o.crisis || o.yld > 10)) continue;
         if (o.gdp > c.gdp * 0.6 || S.rel[c.id][o.id] < -10 || c.war.indexOf(o.id) >= 0) continue;
         if (o.loans.some(function (l) { return l.from === c.id; })) continue;
-        act({ type: "bailout", t: o.id, amt: Math.round(o.gdp * 0.12), strings: L.aggr > 0.6 ? "bases" : L.prot > 0.5 ? "trade" : "alliance" });
+        act({ type: "bailout", t: o.id, amt: PW.loanSize(c, o), strings: L.aggr > 0.6 ? "bases" : L.prot > 0.5 ? "trade" : "alliance" });
         break;
       }
     }
@@ -236,22 +231,11 @@
   }
 
   function accepts(S, T, from, kind, terms) {
-    const rel = S.rel[T.id][from.id], PW = W();
-    if (kind === "deal") return rel > 15 && T.war.indexOf(from.id) < 0 && T.leader.prot < 0.85;
-    if (kind === "alliance") {
-      const common = T.war.some(function (e) { return from.war.indexOf(e) >= 0; });
-      return rel > 45 || (rel > 20 && (common || str(S, from) > str(S, T) * 1.5));
-    }
-    if (kind === "peace") {
-      const ratio = str(S, T) / Math.max(0.3, str(S, from));
-      const occ = PW.occupiedShare(S, T);
-      if (terms === "status") return occ > 0.3 || ratio < 0.5 || T.warDays > 700;
-      // a white peace hands back what he took: a man holding the other side's
-      // land does not sign that for being tired, only for losing
-      const holds = S.p.some(function (p) { return p.owner === from.id && p.ctl === T.id; });
-      return occ > 0.15 || ratio < 0.85 || (!holds && (T.warDays > 400 || T.approval < 32));
-    }
-    return false;
+    const PW = W();
+    if (kind === "peace") return PW.warTakes ? PW.warTakes(S, T, from.id, terms || "white") : PW.strength(T) < PW.strength(from);
+    // one judge for every paper (talks.js): what it is worth to him, and what he thinks of your word
+    if (PW.judge && (kind === "deal" || kind === "alliance")) return PW.judge(S, T, from, [{ k: kind === "deal" ? "deal" : "pact", by: from.id }]).yes;
+    return S.rel[T.id][from.id] > 40;
   }
   // a country gives up when it is beaten: its capital gone, most of it held, or no army left to speak of
   function yields(S, T, by) {

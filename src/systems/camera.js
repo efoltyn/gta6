@@ -682,7 +682,7 @@
 
   // scroll wheel zooms the third-person camera (ignored in first-person)
   addEventListener("wheel", (e) => {
-    if ((CBZ.simView && CBZ.simView.active) || (CBZ.fullMap && CBZ.fullMap.active)) return; // overview/map owns the pointer
+    if (CBZ.fullMap && CBZ.fullMap.active) return; // the map owns the pointer
     if ((CBZ.fps && CBZ.fps.active) || (CBZ.weaponThirdPersonActive && CBZ.weaponThirdPersonActive())) return;
     CBZ.camZoom(e.deltaY * 0.012);
   }, { passive: true });
@@ -1460,22 +1460,6 @@
       camV.x.v = camV.y.v = camV.z.v = 0;
       lookV.x.v = lookV.y.v = lookV.z.v = 0;
     }
-    const sv = CBZ.simView;
-    if (sv && sv.active && CBZ.game.mode === "escape") {
-      introT = 0;
-      prev.copy(player.pos); // prevent a false velocity spike on hand-off
-      shakeAmt = 0;
-      const targetX = sv.x, targetY = sv.height, targetZ = sv.z + sv.height * 0.16;
-      camera.position.x = smoothDamp(camera.position.x, targetX, camV.x, 0.16, fdt);
-      camera.position.y = smoothDamp(camera.position.y, targetY, camV.y, 0.16, fdt);
-      camera.position.z = smoothDamp(camera.position.z, targetZ, camV.z, 0.16, fdt);
-      look.set(sv.x, 0, sv.z);
-      camera.lookAt(look);
-      fov = smoothDamp(fov, 52, fovV, 0.16, fdt);
-      if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
-      return;
-    }
-
     // FIRST-PERSON (systems/fpsmode.js) fully owns the camera POSITION + LOOK +
     // FOV every frame at onAlways(52) — AFTER this. Bow out entirely while it's
     // active so we never race its lens. The old city `cc.fp` branch above was the

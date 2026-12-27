@@ -585,7 +585,7 @@
       sub: String(F.label).toUpperCase() === String(band.name).toUpperCase()
              ? "" : esc(F.label),
       body: body,
-      options: [
+      options: W.army.extra.reduce(function (L, f) { const q = f(band); return q ? q.map(function (v) { return Object.assign({}, v, { on: function () { if (gone()) return; unhold(); finish(); v.on(); } }); }).concat(L) : L; }, [
         { label: "ATTACK", kind: attackKind, note: Math.round(odds * 100) + "%",
           on: function () { startBattle({}); } },
         { label: "DEMAND", note: asked ? "refused" : Math.round(surr * 100) + "%",
@@ -600,7 +600,7 @@
            INSPECT. A chip that is not a number is a caption. */
         { label: "INSPECT", on: paintRoster },
         { label: "RIDE AWAY", on: leaveBand },
-      ],
+      ]),
     });
   }
 
@@ -788,7 +788,8 @@
       band.cooldown = 0;
       band.wealth = Math.max(0.12, band.wealth * 0.5);
       W.state.fame = Math.max(0, W.state.fame - 1);
-      W.log("robbed " + band.name + " at gunpoint — $" + gold + ".", "good");
+      W.log("robbed " + band.name + " at gunpoint for $" + gold + ".", "good");
+      W.emit("band:robbed", band);
       finish();
     };
     if (!stageable()) { takeTheirArms(band); apply(); return; }
@@ -1094,8 +1095,7 @@
      still turning while a tool waits between polls, so "photograph the frame
      0.30 s after the volley" is otherwise "photograph whatever the load
      average left". freeze() cuts the chain and advance() becomes the only
-     clock. Same shape as battle.js's execute()/shotAudit() seam, and for the
-     same reason — a beat has to be CHOSEN, not sampled. */
+     clock: a beat has to be CHOSEN, not sampled. */
   let frozen = false, driving = false;
   function tick(dt) { if (frozen && !driving) return; stepTab(dt); }
 
@@ -1975,7 +1975,7 @@
         '<div class="wl-lbl">PRISONERS ' + pris.length + '</div>' +
         tierStack(pris) +
         '<div class="wl-small" style="margin:-4px 0 9px;letter-spacing:.05em">' +
-          '<b>' + sp.yes.length + '</b> WILL MARCH FOR YOU · <b>' + sp.no.length + '</b> WILL NOT' +
+          '<b>' + sp.yes.length + '</b> WILL MARCH FOR YOU, <b>' + sp.no.length + '</b> WILL NOT' +
         '</div>' +
         '<div class="wl-btns">' +
           '<button class="wl-btn hot" id="pWilling">TAKE THE WILLING <span class="wl-dim">' +
@@ -2061,6 +2061,9 @@
      which turns every victory into a slow loss. Dawn is where the day's
      book-keeping already happens, so dawn is where a man stops limping. */
   function restAtDawn() {
+    /* AND IT HAS TO BE A NIGHT HE SLEPT. Riding until sunrise mends nobody:
+       the hurt get up after a camp (camp.js) or a night at a well. */
+    if (W.camp && W.camp.rested && !W.camp.rested()) return;
     let healed = 0;
     for (let i = 0; i < W.state.army.length; i++) {
       const s = W.state.army[i];
@@ -2105,6 +2108,7 @@
 
     // ---- the screens
     encounter: encounter,
+    extra: [],             // fn(band) -> [verb, ...]: what else you can say to this kind of party
     /* THE SCALE RULE, published so a probe can ask where the line is without
        reproducing core's surrender curve. */
     surrenderSure: function () { return W.surrenderSure ? W.surrenderSure() : 3.05; },

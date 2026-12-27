@@ -4035,7 +4035,7 @@
           { x: 0, y: 1.05, z: -1.01, yaw: 0 },          // the leaning post: the helm
           { x: 0.62, y: 0.73, z: -2.10, yaw: 0 },       // two working the gunwales aft
           { x: -0.62, y: 0.73, z: -2.10, yaw: 0 },
-          { x: 0, y: 0.89, z: 1.95, yaw: 0 },           // one on the casting deck
+          { x: 0, y: 1.74, z: 1.95, yaw: 0, floor: 0.84 },   // one on his feet ON the casting deck (0.84), not shin-deep in it
         ],
       },
     },

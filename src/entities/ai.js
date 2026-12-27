@@ -1595,7 +1595,7 @@
     // a set that is losing is a set that turns on itself
     const strain = n.gang >= 0 ? Math.max(0, -gangStanding(n.gang)) * 0.004 : 0;
     // he has heard this one is talking to the screws
-    const talked = (p.snitchHeat || 0) > 0 || (n.snitchKnown && n.snitchKnown === p) ? 0.45 : 0;
+    const talked = (p.snitchHeat || 0) > 0 || (CBZ.prisonTell && CBZ.prisonTell.on(p, n)) ? 0.45 : 0;
     // AN ARGUMENT ALREADY UNDER WAY IS NOT A FRESH ROLL. Nobody calms down in
     // the middle of one, and this is what was missing: sour exchanges landed
     // one at a time on different pairs, so a man got halfway to the line and
@@ -2571,6 +2571,9 @@
   }
 
   function startFight(n, foe) {
+    if (foe && foe._ward) return;                                    // in a hospital bed
+    // two men square up before they swing, mostly: it comes back here (systems/prisonfights.js)
+    if (CBZ.prisonFights && CBZ.prisonFights.square(n, foe)) return;
     n.aiState = "fight"; n.foe = foe; n.hitCD = 0;
     if (PCARS() && foe && foe.kind !== "guard" && foe.kind !== "warden") PCARS().incident(n, foe, 5);
     // WHO THREW FIRST is what a screw acts on (systems/brain_prison.js)
@@ -3163,8 +3166,11 @@
     opts = opts || {};
     if (!victim || victim.dead) return;
     victim.dead = true;
+    victim._killedBy = killer || null; victim._killedAt = (CBZ.game && CBZ.game.elapsed) || 0;   // (systems/prisonriot.js: whose doing it was)
     victim.ko = 0;
     victim.hp = 0;
+    // an officer killed a man: what he was doing is read before it is wiped below
+    if (CBZ.game.role === "cop" && CBZ.prisonShiftMen && killer && (killer === CBZ.player || (CBZ.playerChar && killer.group === CBZ.playerChar.group))) CBZ.prisonShiftMen.killed(victim);
     // CINEMATIC death — blood + flying gibs at the body. Player kills get a
     // beefier burst + a hit cue; NPC-vs-NPC brawls just spray (no sound spam).
     if (CBZ.gore && victim.group && !opts.noGore) {
@@ -3341,7 +3347,9 @@
     if (a._boxF) return a._boxF;
     const guardish = a.kind === "guard" || a.kind === "warden";
     const fr = (a.ratings && a.ratings.fighting) || (guardish ? 72 : 50);
-    return (a._boxF = CBZ.verbs.fighter(a, { skill: Math.min(1, fr / 100), aggression: guardish ? 0.6 : 0.4 + fr / 250, seed: (rng() * 1e9) | 0 }));
+    return (a._boxF = CBZ.verbs.fighter(a, { skill: Math.min(1, fr / 100), aggression: guardish ? 0.6 : 0.4 + fr / 250, seed: (rng() * 1e9) | 0,
+      // a yard fight ends up with hold of each other and on the ground (systems/wrestle.js), a screw keeps his feet
+      grapple: guardish ? 0 : 0.35 + 0.5 * ((a.personality && a.personality.nerve) || 0.5) }));
   }
   function boxTick(n, f, dt) {
     const V = CBZ.verbs;
@@ -3358,7 +3366,9 @@
   }
   function boxLanded(res) {
     const n = res.attacker, f = res.target;
-    if (!alive(f) || !alive(n) || f === CBZ.player || !f.group) { res.reaction = "none"; return; }
+    // (a man still in it on the ground, with this one over him, is hit like one on his feet)
+    const under = !!(f && (f.ko || 0) > 0 && !f.dead && !f.escaped && f.aiState === "fight" && f.foe === n);
+    if ((!alive(f) && !under) || !alive(n) || f === CBZ.player || !f.group) { res.reaction = "none"; return; }
     const guardN = n.kind === "guard" || n.kind === "warden";
     const guardF = f.kind === "guard" || f.kind === "warden";
     const nf = (n.ratings && n.ratings.fighting) || (guardN ? 72 : 50);
@@ -3410,6 +3420,7 @@
       heavy: !!res.heavy, by: n, dirX: res.dir.x, dirZ: res.dir.z, mul: (0.55 + nf / 80) / 1.175 * (guardN ? 1.15 : 1),
       fromX: n.group.position.x, fromZ: n.group.position.z });
     if (out === "ko") { res.reaction = "none"; downed(f, n); }
+    else if (under && out !== "dead") res.reaction = "none";
     else if (out === "knockdown") { res.reaction = "none"; down(f, n, res.dir); }
     else if (out === "stagger") res.stagger = true;
     else if (out === "dead") res.reaction = "dead";
@@ -3480,6 +3491,8 @@
       const gw = CBZ.prisonBrain.gunThink ? CBZ.prisonBrain.gunThink(n, dt) : null;
       if (gw != null) return gw;
     }
+    // ONE THING HE HAS BEEN GIVEN TO DO (systems/prisonduty.js)
+    if (n._duty) { const du = CBZ.prisonDuty.think(n, dt); if (du != null) return du; }
     if ((n._steelT || 0) > 0) n._steelT -= dt;
 
     /* A DEAL IS TWO MEN STOOD TOGETHER (owner 2026-11-22: "when trading with
@@ -3889,29 +3902,17 @@
             break;
           }
         }
-        const px = CBZ.player.pos.x, pz = CBZ.player.pos.z;
-        const side = (n.personality && n.personality.loyalty > 0.5) ? -1 : 1;
-        n.target.set(px + side * 2.2, 0, pz + 1.7);
+        // behind your shoulder, on watch while you work, or through the hole
+        // after you (systems/prisonpartner.js)
+        if (CBZ.prisonPartner) return CBZ.prisonPartner.step(n, dt);
+        n.target.set(CBZ.player.pos.x + 1.6, 0, CBZ.player.pos.z + 1.7);
         return n.baseSpeed * 1.25;
       }
       case "diversion": {
-        n.diversionT -= dt;
-        const gd = nearestGuard(n);
-        if (!gd || n.diversionT <= 0) {
-          n.aiState = "flee"; n.fleeT = 2.0 + rng() * 1.5; n.aiTimer = 0;
-          break;
-        }
-        n.target.set(gd.group.position.x, 0, gd.group.position.z);
-        const d = dist(n, gd);
-        if (d < 3.1) {
-          const dx = n.group.position.x - gd.group.position.x;
-          const dz = n.group.position.z - gd.group.position.z;
-          gd.group.rotation.y = CBZ.moves.face(CBZ.moves.motor(gd), gd.group.rotation.y, Math.atan2(dx, dz), dt);
-          gd.alert = Math.max(gd.alert || 0, 0.7);
-          gd.hunt = Math.max(0, (gd.hunt || 0) - dt * 2.2);
-          if (rng() < 0.035) emote(n, "!");
-        }
-        return n.baseSpeed * 1.55;
+        // he walks up to a screw and keeps him talking (systems/prisonpartner.js)
+        const sp = CBZ.prisonPartner ? CBZ.prisonPartner.stallStep(n, dt) : null;
+        if (sp == null) { if (n.aiState === "diversion") n.aiState = "wander"; n.aiTimer = 0.2; break; }
+        return sp;
       }
       case "socialize": {
         const p = n.social;
@@ -3965,7 +3966,8 @@
         if ((!alive(f) && !winded) || dist(n, f) > 14) { n.aiState = "wander"; n.foe = null; n.aiTimer = 0; if (n.char) n.char.fightStance = false; break; }
         n.target.set(f.group.position.x, 0, f.group.position.z);
         n.hitCD -= dt;
-        if (winded) return 0;
+        // down under him or beside him, and not out: it goes on down there, till a blow puts him out or somebody pulls them apart
+        if (winded) { if (CBZ.verbs && CBZ.verbs.tieOf && f.kind !== "guard" && f.kind !== "warden" && dist(n, f) < 2.2) boxTick(n, f, dt); return 0; }
         // inside a step of him the fighter owns the feet (it steps in, out and
         // round); the mover only closes the gap
         const fd = dist(n, f), bx = n._boxF, ring = bx && bx.inRing && bx.inRing.m.length > 1;
@@ -4062,7 +4064,7 @@
             if (want > 0 && rng() < 0.3) emote(n, "!");
           }
           const pal = findPal(n);
-          if (pal && rng() < 0.45) { n.aiState = "socialize"; n.social = pal; break; }
+          if (pal && rng() < 0.45 && !(CBZ.prisonNav && CBZ.prisonNav.canReach && !CBZ.prisonNav.canReach(n, pal.group.position.x, pal.group.position.z))) { n.aiState = "socialize"; n.social = pal; break; }
           // (a run for it is not rolled here: a way out has to come open,
           // and then it is his own call, considerRun below)
           // HIS CAR'S ROUTINE: his car's end of the table at chow, its spot on
@@ -4344,6 +4346,7 @@
   function playerReported(n, amount, reportMeta, g) {
     reportMeta = reportMeta || {};
     if (CBZ.playerInCustody && CBZ.playerInCustody()) return;      // in custody: no sighting to file
+    if (reportMeta.copCrime && CBZ.prisonShiftMen) CBZ.prisonShiftMen.complaint(n, g);
     const spot = n.reportedPlayerLastKnown || reportMeta.lastKnown || null;
     const where = spot ? nearestLandmark(spot.x, spot.z) : null;
     if (CBZ.recordWitnessReport) {
@@ -5045,6 +5048,8 @@
   }
 
   CBZ.aiThink = aiThink;
+  CBZ.prisonStartFight = startFight;
+  CBZ.prisonBeef = { add: addBeef, of: beefWith, list: function (n) { return (n && n._beef) || []; }, spend: spendBeef };
 
   CBZ.aiKill = kill;
 
@@ -5211,7 +5216,6 @@
     divert(n) {
       if (!alive(n) || !nearestGuard(n)) return false;
       n.aiState = "diversion";
-      n.diversionT = 8;
       n.foe = null;
       coolWanted(12);
       return true;

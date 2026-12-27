@@ -57,6 +57,17 @@
 .rh-call strong.gold, .rh-call strong.warn { color: #ffc62e; }
 .rh-call strong.title { font-size: clamp(24px, 3.2vw, 38px); font-style: normal; -webkit-text-stroke-width: .17em; }
 
+/* the radio: what was just said in your ear, low in the middle where the eye passes on its way to the gauges */
+.rh-radio { left: 50%; bottom: calc(112px + var(--b)); transform: translateX(-50%); display: flex; align-items: center; gap: 9px; width: max-content; max-width: min(620px, 74vw); padding: 8px 15px 9px 11px; border-radius: 10px;
+  background: #0b0e13c9; font-size: 19px; line-height: 1.2; font-weight: 500; opacity: 0; transition: opacity .12s; }
+.rh-radio.on { opacity: 1; }
+.rh-radio i { flex: none; width: 4px; align-self: stretch; border-radius: 2px; background: #7fd0ff; }
+.rh-radio.chief i { background: #ffc62e; }
+.rh-radio.now span { font-weight: 700; }
+#raceHud.table .rh-radio { bottom: calc(74px + var(--b)); }
+body.touch .rh-radio { font-size: 16px; max-width: 46vw; }
+@media (orientation: portrait) { .rh-radio, body.touch .rh-radio { bottom: calc(248px + var(--b)); max-width: 88vw; } }
+
 .rh-home { left: 0; right: 0; top: 24%; display: none; justify-items: center; gap: 4px; }
 .rh-home b { font-size: 34px; font-weight: 700; }
 #raceHud.home .rh-home { display: grid; }

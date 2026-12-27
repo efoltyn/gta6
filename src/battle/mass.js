@@ -60,7 +60,8 @@ const MASS = {
   };
 })();
 // a gun the core flies (one round a pull; the cartridge is in weapons/ballistics.js)
-const MASS_GUNS = { carbine: 1, ak47: 1, lmg: 1, sniper: 1, smg: 1, uzi: 1, sidearm: 1, revolver: 1, deagle: 1 };
+// (and the sword of an ancient army: the core's line of battle, drawn by src/battle/legion.js)
+const MASS_GUNS = { carbine: 1, ak47: 1, lmg: 1, sniper: 1, smg: 1, uzi: 1, sidearm: 1, revolver: 1, deagle: 1, gladius: 1 };
 // is body i of a side a row of the core? (else the page's own object)
 function massIsRow(team, i) {
   const kind = unitIdAt(team, i);
@@ -87,6 +88,7 @@ MASS.reset = function () {
   MASS.on = MASS.fresh = false; MASS.outNow = []; MASS.I = MASS.T = null; MASS.rows = 0; MASS.sq = null; MASS.pending.length = 0;
   MASS.ghosts.clear(); MASS.schedAt = -9; MASS.cnt.at = -1; MASS.acc = 0;
   MASS.sqIds = null; MASS.unitTypes = null; MASS.vis.length = 0; MASS.ext.length = 0;
+  if (CBZ.warLegion) CBZ.warLegion.reset();
 };
 // the field the rows can reach: both armies, the gap, and the room to run
 function massExtent() {
@@ -111,6 +113,7 @@ function massFormation(n) {
 }
 function massPlace(team, i, n) {
   if (!HOST.terrainTrue && !(typeof MAP !== "undefined" && MAP && MAP.erg)) return HOST.spawnAt(team, i);    // a venue lays out its own streets
+  if (CBZ.warLegion && CBZ.warLegion.of(team)) return CBZ.warLegion.place(team, i, n);      // (centuries side by side, not wedges)
   const F = massFormation(n);
   const sq = (i / 10) | 0, slot = i % 10;
   const col = sq % F.wide, row = (sq / F.wide) | 0;
@@ -189,7 +192,7 @@ function coverPut(K, c, i0, i1, j0, j1) {
   }
   return any;
 }
-function massCover(ext, ground) {
+function massCover(ext) {
   const L = CBZ.colliders;
   if (!L || !L.length) return null;
   // (laid symmetric about the field's centre, as the ground is)
@@ -205,7 +208,6 @@ function massCover(ext, ground) {
     if (!c || c.minX == null || c.maxX < ext.x0 || c.minX > ext.x1 || c.maxZ < ext.z0 || c.minZ > ext.z1) continue;
     if (coverPut(K, c, 0, w - 1, 0, h - 1)) any = true;
   }
-  void ground;
   return any ? K : null;
 }
 /* THE WALLS OF THE CITY, ROUND THE FIGHT. Gang City's army opened the core without any map
@@ -340,7 +342,7 @@ function massUnitType(team, i) {
   const optic = rifle && rifle.gun === wid ? (rifle.optic || 0) : (wid === "sniper" ? 10 : 0);
   const N = R ? R.kit : (CBZ.combatKit && CBZ.combatKit.nation ? CBZ.combatKit.nation(nat) : null);
   const kit = CBZ.battleInfantry.kitFor(N, tr.id, !!R);
-  const typ = MASS.I.unitType({ trn: tr.id, gun: wid, optic: optic, kit: kit });
+  const typ = MASS.I.unitType({ trn: tr.id, gun: wid, optic: optic, kit: kit, anc: wid === "gladius" ? C.ancient(nat) : undefined });
   u = { kind: "men", wid: wid, tr: tr.id, typ: typ, idx: MASS.unitOf.length, w: (MK.TIER_W[tr.id] || 1) * ((wid === "sniper" || wid === "lmg") ? 1.15 : 1) };
   U.set(key, u);
   MASS.unitOf.push(u);
@@ -392,16 +394,19 @@ MASS.begin = function (asBench, how) {
   STORE.reserve(total + 16);
   const ext = massExtent();
   MASS.ground = massGround(ext);
-  MASS.cover = massCover(ext, MASS.ground);
+  MASS.cover = massCover(ext);
   MASS.I = MASS.T = CBZ.battleInfantry.create(STORE, { ground: MASS.ground, cover: MASS.cover, seed: (lcg() * 0x7ffffffe) | 0 || 1 });
   if (SET.gap && SET.gap <= 100) MASS.I.wave = { wait: 4, every: 12, men: { desktop: 90, tablet: 56, phone: 30 }[CBZ.battleLod.device()] || 90 };       // (a mass this close comes over the crest a hundred at a time: a hundred rifles stop fifty)
   if (!HOST.street) footBuild();
   if (HOST.street) MASS.I.lane = { z0: HOST.street.z0, z1: HOST.street.z1 };      // (a fight down one street: arenas/field.js)
+  if (CBZ.warActing) CBZ.warActing.open({ t: () => simT, C: () => STORE.cols, ref: (r) => STORE.ref[r] || null, ghost: massGhost, drop: (m) => dropRifle(m, null),
+    ground: (x, z) => HOST.groundAt(x, z), kit: (r) => STORE.cols.anc[r] ? "ancient" : (MASS.unitOf[STORE.cols.unit[r]] || {}).tr });
   MASS.I.armySelf = false;                      // (the page steps one army morale over every body: morale.js)
   MASS.unitOf = [];
   spawnQueue.length = 0;
   MASS.spawnAll();
   MASS.buildSquads();
+  if (CBZ.warLegion) CBZ.warLegion.begin();                      // (its men in their places in the line)
   MASS.aheadDone = false;
   // (each army's middle first: the first order is "advance on HIM", not on the world's origin)
   MASS.count(true); MASS.com();
@@ -429,8 +434,8 @@ MASS.hullWay = function (u) {
   if (u._wayT != null && simT < u._wayT && u._wayT - simT < 0.6) return u._way;
   u._wayT = simT + 0.5; u._way = null;
   const dx = u.target.x - u.pos.x, dz = u.target.z - u.pos.z, d = Math.min(60, Math.hypot(dx, dz)), l = Math.hypot(dx, dz) || 1;
-  let shut = false;
-  for (let k = u.vlen; k <= d && !shut; k += 1.4) { const i = Math.floor((u.pos.x + dx / l * k - F.x0) / C), j = Math.floor((u.pos.z + dz / l * k - F.z0) / C); if (i >= 0 && j >= 0 && i < w && j < w && F.block[j * w + i]) shut = true; }
+  let shut = false; const MW = CBZ.npcwar.machines;      // (a tank does not go round a jeep: wrecks.js)
+  for (let k = u.vlen; k <= d && !shut; k += 1.4) { const i = Math.floor((u.pos.x + dx / l * k - F.x0) / C), j = Math.floor((u.pos.z + dz / l * k - F.z0) / C); if (i >= 0 && j >= 0 && i < w && j < w && F.block[j * w + i] && !(MW && MW.mayShove && MW.mayShove(u, u.pos.x + dx / l * k, u.pos.z + dz / l * k))) shut = true; }
   if (!shut) return null;
   if (!F.dist[s] || simT - F.at[s] > 3) {
     F.at[s] = simT; if (!F.dist[s]) F.dist[s] = new Uint16Array(w * w);
@@ -481,7 +486,8 @@ function footBuild() {
     let wire = 0; if (K.walk) for (let a = 0; a < m; a++) for (let e = 0; e < m; e++) { const q = i0 + a, k = j0 + e; if (q >= 0 && k >= 0 && q < K.w && k < K.h && K.walk[k * K.w + q]) wire = 1; }
     if (top > 1.3 || wire || (top > 0.55 && wet && wet(FOOT.x0 + (i + 0.5) * C, FOOT.z0 + (j + 0.5) * C))) { b[j * w + i] = 1; shut++; }
   }
-  if (shut < 12) return;                                   // (nothing in the way: the straight line is the way)
+  const few = shut < 12, MC_ = CBZ.npcwar.machines;         // (nothing in the way: the straight line is the way)
+  if (few && !(MC_ && MC_.wrecks && MC_.wrecks.length)) return;
   // for a hull: what stands over a metre and a quarter is shut (lower, it goes over: vehicles.js vehBreak), and two metres on every side of it (its own half width)
   const hb = new Uint8Array(w * w);
   for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) {
@@ -491,6 +497,7 @@ function footBuild() {
     if (top > 1.25) for (let z = -1; z <= 1; z++) for (let x = -1; x <= 1; x++) { const q = i + x, k = j + z; if (q >= 0 && k >= 0 && q < w && k < w) hb[k * w + q] = 1; }
   }
   HULLF.w = HULLF.h = w; HULLF.C = C; HULLF.x0 = FOOT.x0; HULLF.z0 = FOOT.z0; HULLF.block = hb; HULLF.dist = [null, null]; HULLF.at = [-9, -9];
+  if (few) return;                                         // (one wreck in the open is in a hull's way, not a man's)
   FOOT.block = b; FOOT.dist = [new Uint16Array(w * w).fill(65535), new Uint16Array(w * w).fill(65535)]; FOOT.at = [-9, -9];
   MASS.I.way = footWay;
 }
@@ -604,6 +611,7 @@ function massAddRow(team, i, at, n) {
   C.squad[r] = massSquadId(team, (i / 10) | 0);
   STORE.col("spawnI", Int32Array)[r] = i;
   MASS.I.add(r, u.typ, C.squad[r], i % 10, s);
+  if (at && CBZ.warLegion) CBZ.warLegion.alone(r);
   C.tier[r] = 2;                                   // no rig until the lens comes
   ARMY[team].p0 += u.w; ARMY[team].men0++;
   MASS.rows++;
@@ -709,7 +717,6 @@ MASS.orderRows = function (rows, order, homeOf) {
     MASS.I.squadOrder(q, k === 0 ? null : { keep: (order && order.keep) || 0, kind: k === 3 ? (order && order.type === "press" ? "press" : "advance") : k === 2 ? "move" : "hold", x: a.x / a.n, z: a.z / a.n, dig: !!(order && order.dig) });
   });
 };
-MASS.rebuildSquads = function () { MASS.buildSquads(); };
 
 /* ---------------------------------------------------------------- squads (what gets a rig) */
 /* A squad is men of the core: they get rigs when you are near and give them
@@ -908,6 +915,8 @@ function massEvents(E, n) {
       }
       const m = STORE.ref[a];
       if (m && m.puppet) puppetFalls(m, ty === EV.kill, killer || (b >= 0 ? massGhost(b) : null));
+      if (ty === EV.down && CBZ.warActing) CBZ.warActing.event("down", a, b);
+      if (C.anc[a] && CBZ.warLegion) CBZ.warLegion.falls(a);
     } else if (ty === EV.hit) {
       const m = STORE.ref[a];
       puppetBleeds(m, a, b, v);
@@ -915,7 +924,7 @@ function massEvents(E, n) {
         // where it took him and the way it was going (the core's own trace), and what it leaves: a limp, a
         // dead arm, a hand on the gut. Never the rig's own knock-down: whether he goes down is the core's to
         // say, and a rig that fell on its own got up again while its man was still shooting.
-        if (!C.down[a]) {
+        if (!massLies(C, a)) {
           try { CBZ.soldier.hit(m.char, { sev: Math.min(0.76, v * 1.2 + 0.15), dirX: Math.sin(C.hda[a]), dirZ: Math.cos(C.hda[a]), zone: v > 0.08 ? _HITZ[C.hz[a]] || undefined : undefined, running: false }); } catch (e) {}
         }
       }
@@ -942,11 +951,22 @@ function massEvents(E, n) {
       if (MASS.park.has(a)) { const pk = MASS.park.get(a); MASS.park.delete(a); massDropObj(pk); }
       const m = STORE.ref[a];
       if (m && m.puppet) { m.fled = true; m.group.visible = false; }
-      if (CBZ.massDraw) CBZ.massDraw.gone(a);
+    } else if (ty === EV.gun) {
+      // the gunner is down and his mate has the gun: his own rifle stays where the gun was
+      const ua = C.unit[a]; C.unit[a] = C.unit[b]; C.unit[b] = ua;
+      const m = STORE.ref[a], o = STORE.ref[b];
+      if (o && o._dropped) { const k = dropGuns.indexOf(o._dropped); if (k >= 0) dropGuns.splice(k, 1); if (o._dropped.parent) o._dropped.parent.remove(o._dropped); o._dropped = null; }
+      if (m && m.puppet && !m.dead) { if (CBZ.warActing) CBZ.warActing.clear(m); if (m.group.visible && m._weaponProp) dropRifle(m, null); }
+      if (m) massArm(m, a);
+      const g = MASS.ghosts.get(a), u = MASS.unitOf[C.unit[a]];
+      if (g && u) { g.wid = u.wid; g.weapon = GUN_NAME[u.wid]; }
     } else if (ty === EV.rout) {
       const m = STORE.ref[a];
       if (m && m.puppet) m.routed = true;
-    } else if ((ty === EV.swing || ty === EV.strike) && !C.anc[a]) massBlow(ty === EV.swing, a, b, v);
+      if (C.anc[a] && CBZ.warLegion) CBZ.warLegion.runs(a);
+    } else if (ty === EV.throw) { if (CBZ.warLegion) CBZ.warLegion.threw(a); }
+    else if (ty === EV.shield) { if (CBZ.warLegion) CBZ.warLegion.shieldGone(a); }
+    else if (ty === EV.swing || ty === EV.strike) massBlow(ty === EV.swing, a, b, v);
   }
   MASS.stats.ms.events += performance.now() - t0;
 }
@@ -954,11 +974,12 @@ MASS.events = massEvents;
 /* A BLOW AT ARM'S LENGTH, SEEN. The core throws it (EV.swing: it lands v seconds
    from now) and then says how it went (EV.strike: 0 he missed or it was knocked
    aside, 0.5 it met a plate or a helmet, 1 it went in, 2 it put the man on his
-   back). A long gun is swung as one (entities/riflefight.js); a knife or a fist
-   is the shared strike layer's. */
+   back, 3 a throwing spear went into him). A long gun is swung as one
+   (entities/riflefight.js); a knife or a fist is the shared strike layer's; a
+   legionary's sword is legion.js's (his blow has no EV.swing: it is thrown as it lands). */
 function massBlow(thrown, a, b, v) {
   const C = STORE.cols, m = STORE.ref[a], o = b >= 0 ? STORE.ref[b] : null;
-  const k = MASS.I.meleeKind ? MASS.I.meleeKind(a) : "butt", RF = CBZ.rifleFight, BF = CBZ.bladeFight;
+  const LG = C.anc[a] ? CBZ.warLegion : null, k = LG ? "gladius" : MASS.I.meleeKind ? MASS.I.meleeKind(a) : "butt", RF = CBZ.rifleFight, BF = CBZ.bladeFight;
   const near = m && m.pos && camDist2(m.pos) < 90 * 90;
   const sfx = (n, vol) => { if (near) try { CBZ.sfx(n, { dist: Math.sqrt(camDist2(m.pos)), ghost: true, volume: vol }); } catch (e) {} };
   let dx = b >= 0 ? C.x[b] - C.x[a] : 0, dz = b >= 0 ? C.z[b] - C.z[a] : 1; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
@@ -973,15 +994,18 @@ function massBlow(thrown, a, b, v) {
     return;
   }
   const seen = o && (o.puppet || C.ext[b] === 1) && !o.dead && !o.downed && o.char;
+  if (LG && v < 3) LG.strikes(a, b, v);
+  if (b >= 0 && C.anc[b] && CBZ.warLegion) CBZ.warLegion.struck(b, v);
   if (v <= 0) {
     sfx("whoosh", 0.4);
     if (seen && RF) { if (!RF.parry(o, (a + b) & 1 ? 1 : -1) && BF) BF.parry(o); }
     return;
   }
-  sfx("punch", v >= 1 ? 0.85 : 0.5);
+  // (a sword on a shield's boards; anything else is a body)
+  if (LG && v < 1) sfx("door_close", 0.5); else sfx("punch", v >= 1 ? 0.85 : 0.5);
   if (v >= 1 && m && BF && (k === "knife" || k === "slash" || k === "whip")) BF.landed(m);
   if (seen) blowTaken(o, v, k, dx, dz);
-  if (C.ext[b] && o && !o.dead && !o.beast && !o.vehicle && m) hurtMan(o, (k === "bayonet" ? 34 : k === "knife" ? 26 : k === "slash" ? 17 : k === "butt" ? 20 : k === "whip" ? 18 : 11) * (v < 1 ? 0.25 : 0.8 + lcg() * 0.5), { by: m, cause: k });
+  if (C.ext[b] && o && !o.dead && (!o.beast || LG) && !o.vehicle && (m || LG)) hurtMan(o, (v >= 3 ? 70 : k === "gladius" ? 36 : k === "bayonet" ? 34 : k === "knife" ? 26 : k === "slash" ? 17 : k === "butt" ? 20 : k === "whip" ? 18 : 11) * (v < 1 ? 0.25 : 0.8 + lcg() * 0.5), { by: m || massGhost(a), cause: k });
   if (o && o.you && CBZ.shake) CBZ.shake(v >= 1 ? 0.5 : 0.25);
 }
 /* HE BLEEDS. A round of the core's stopped in a man and nothing showed it: no hole,
@@ -1200,6 +1224,16 @@ MASS.hurtGhost = function (g, dmg, imp) { if (!g.dead && !g.fled && !over) massH
 MASS.hurtPuppet = function (m, dmg, imp) { if (!m.dead && !m.fled && !over) massHurtRow(m.row, dmg, imp); };
 
 /* ---------------------------------------------------------------- the counts (morale, the win check, the HUD) */
+/* WHAT IT COST, by side: on their feet, wounded (down, or carried out of it), dead, taken prisoner, run off the field */
+MASS.toll = function () {
+  const C = STORE.cols, O = { red: { up: 0, hurt: 0, dead: DEADN.red, held: 0, ran: ARMY.red.fled }, blue: { up: 0, hurt: 0, dead: DEADN.blue, held: 0, ran: ARMY.blue.fled } };
+  for (let r = 0; r < STORE.rows; r++) {
+    if ((C.life[r] !== 1 && C.life[r] !== 2) || C.kind[r] !== 0) continue;
+    const q = C.side[r] ? O.blue : O.red, d = C.down ? C.down[r] : 0;
+    if (d === 2) q.held++; else if (d === 1 || (C.tied && C.tied[r] === 1)) q.hurt++; else q.up++;
+  }
+  return O;
+};
 MASS.count = function (fresh) {
   const C = STORE.cols, K = MASS.cnt;
   if (!fresh && K.at === simT) return K;
@@ -1295,7 +1329,7 @@ function massGhostSync() {
     g.yaw = g.heading = C.heading[r];
     g.hp = C.hp[r];
     const l = C.life[r];
-    g.dead = l === 4; g.fled = l === 3; g.routed = l === 2; g.downed = !!C.down[r];
+    g.dead = l === 4; g.fled = l === 3; g.routed = l === 2; g.downed = massLies(C, r);
     g.speed = Math.hypot(C.vx[r], C.vz[r]); g._vx = C.vx[r]; g._vz = C.vz[r];
     const p = C.post[r];
     g.stance = _GPOST[p] || "stand";
@@ -1417,6 +1451,8 @@ MASS.densest = function (team) {
    is hit, falls when the row falls (puppetFalls). */
 const _PSTANCE = ["stand", "crouch", "prone"];
 const _HITZ = ["", "head", "torso", "gut", "armL", "armR", "legL", "legR"];      // core/infantry.js HITZ
+// lying there shot: not the man with his hands up, nor the one walking himself out (core/human.js)
+function massLies(C, r) { return !!C.down[r] && (!CBZ.warActing || CBZ.warActing.lies(C, r)); }
 function puppetSync(m, dt) {
   const C = STORE.cols, r = m.row, MV = MASS.I.MOVE;
   if (m.dead) return;
@@ -1436,10 +1472,10 @@ function puppetSync(m, dt) {
   m.yaw += d * Math.min(1, dt * 18);
   m.group.rotation.y = m.yaw;
   const p = C.postT[r] > 0 ? C.postTo[r] : C.post[r];
-  const st = C.down[r] ? "prone" : (((m.speed > 3.0 && mv === MV.rush) || mv === MV.drag) && p === 0 ? "rush" : _PSTANCE[p] || "stand");
+  const lies = massLies(C, r), st = lies ? "prone" : (((m.speed > 3.0 && mv === MV.rush) || mv === MV.drag) && p === 0 ? "rush" : _PSTANCE[p] || "stand");
   if (m.stance !== st) setStance(m, st === "rush" ? "stand" : st);
   m.stance = st;
-  m.downed = !!C.down[r];
+  m.downed = lies;
   m.routed = C.life[r] === 2;
   m.hp = C.hp[r];
   m.mag = C.mag[r]; m.reloadT = C.reloadT[r];
@@ -1490,6 +1526,7 @@ function puppetSync(m, dt) {
   } else if (C.reloadT[r] <= 0) m._rel = false;
   // a wounded man who starts to drag himself off comes out of the fall he is lying in
   if (m.downed && m.speed > 0.12 && m.char && m.char.fall && m.char.fall.on) { poseFrom(m, 0.7); m.char.fall.on = false; m.char._proneB = 1; }
+  if (CBZ.warActing) CBZ.warActing.sync(m, C, r);      // (what he is doing besides fighting: src/battle/acting.js)
 }
 /* HE GOES DOWN. Dead: the page's death (killMan: the ragdoll, the rifle on the
    ground, the kill cam), told where the round took him, which way it was going
@@ -1547,6 +1584,7 @@ function massPark(r, m) {
   if (m.ordTgt || !m.group || m.dead || MASS.park.size >= MASS.caps.full) { massDropObj(m); return; }
   const L = squads[m.team] && squads[m.team][m.sq];
   if (L) { const k = L.indexOf(m); if (k >= 0) L.splice(k, 1); }
+  if (CBZ.warActing) CBZ.warActing.clear(m);
   if (m.group.parent) m.group.parent.remove(m.group);
   MASS.park.set(r, m);
 }
@@ -1563,6 +1601,7 @@ function massUnpark(r) {
 function massSettlePose(m) {
   const ch = m.char;
   if (!ch || !CBZ.animChar) return;
+  if (CBZ.warActing) CBZ.warActing.settle(m);
   try {
     soldierRig(m);
     if (m.downed && CBZ.bodyFall && CBZ.bodyFall.floorOnly && m.speed < 0.12) CBZ.bodyFall.floorOnly(ch, { dirX: Math.sin(m.yaw), dirZ: Math.cos(m.yaw), dead: false, ko: false, hold: true });
@@ -1581,7 +1620,7 @@ MASS.standIns = function () {
   cam.updateMatrixWorld(); cam.getWorldDirection(d);
   for (let r = 0; r < STORE.rows && L.length < 8; r++) {
     const k = C.side[r] + ":" + C.typ[r];
-    if (had[k] || C.life[r] !== 1 || STORE.ref[r] || C.anc && C.anc[r]) continue;
+    if (had[k] || C.life[r] !== 1 || STORE.ref[r]) continue;
     had[k] = 1;
     let m = MASS.park.get(r);
     if (!m) { m = massMakeObj(r); if (m) massPark(r, m); }
@@ -1710,10 +1749,20 @@ function massAbandon(q) {
     if (m && m._massWait && C.tier[r] !== 0) { massPark(r, m); STORE.ref[r] = null; }
   }
 }
+/* THE GUN THE ROW HAS NOW. A man is built with the one he was issued; if he has
+   picked up another since (EV.gun), that is what is in his hands. */
+function massArm(m, r) {
+  const u = MASS.unitOf[STORE.cols.unit[r]], w = u && u.wid && u.wid !== m.wid && CBZ.weaponById ? CBZ.weaponById(u.wid) : null;
+  if (!w) return;
+  m.wid = u.wid; m.weapon = GUN_NAME[u.wid]; m.weaponLook = lookOf(m.team, u.wid);
+  m.mag = m.magSize = w.magSize || w.mag || 30;
+  if (m._weaponProp) { if (m._weaponProp.parent) m._weaponProp.parent.remove(m._weaponProp); m._weaponProp = null; m._weaponPropId = null; }
+  if (m.armed && CBZ.syncActorWeapon) CBZ.syncActorWeapon(m);
+}
 function massMakeObj(r) {
   const C = STORE.cols, team = C.side[r] ? "blue" : "red", i = C.spawnI[r];
   const kept = massUnpark(r);
-  if (kept) { MASS.cost.parkedBack++; return kept; }
+  if (kept) { MASS.cost.parkedBack++; massArm(kept, r); return kept; }
   const m = makeMan(team, i);
   MASS.cost.built++;
   if (!m) return null;
@@ -1721,6 +1770,7 @@ function massMakeObj(r) {
   const L = squads[team] && squads[team][m.sq];
   if (L) { const k = L.indexOf(m); if (k >= 0) L.splice(k, 1); }
   m.puppet = true;
+  massArm(m, r);
   return m;
 }
 function massPromote(q) {
@@ -1774,6 +1824,7 @@ function massDemote(q, w) {
   Q2.tier[q] = w;
 }
 function massDropObj(m) {
+  if (CBZ.warActing) CBZ.warActing.clear(m);
   const sq = squads[m.team] && squads[m.team][m.sq];
   if (sq) { const k = sq.indexOf(m); if (k >= 0) sq.splice(k, 1); }
   if (m.ordTgt) {
@@ -1889,6 +1940,7 @@ MASS.frame = function (dt) {
   const t1 = performance.now();
   MASS.stats.ms.sched += t1 - t0;
   if (CBZ.massDraw) CBZ.massDraw.frame(dt);
+  if (CBZ.warLegion) CBZ.warLegion.frame(dt);
   MASS.stats.ms.draw += performance.now() - t1;
 };
 

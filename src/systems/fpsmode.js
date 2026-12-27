@@ -1665,7 +1665,7 @@
   function isHandgun() { const w = WEAPONS[fps.weapon]; return !!(CBZ.holds && w && CBZ.holds.classOf(w) !== "long"); }
   const _wkE = new THREE.Euler(), _wkQ = new THREE.Quaternion(), _wkP = new THREE.Vector3(), _wkA = new THREE.Vector3();
   function applyWork(model, fire, dt) {
-    const RLk = CBZ.gunReload, rp = CBZ.gunReloadPose ? CBZ.gunReloadPose() : null, p = rp && rp.active ? rp.p : -1, want = p >= 0 && p < 0.9 ? 1 : 0;
+    const RLk = CBZ.gunReload, rp = CBZ.gunReloadPose ? CBZ.gunReloadPose() : null, p = rp && rp.active ? rp.p : rdyP, want = p >= 0 && p < 0.9 ? 1 : 0;
     workK += (want - workK) * (1 - Math.exp(-11 * (dt || 0)));
     if (Math.abs(want - workK) < 1e-3) workK = want;
     const handgun = isHandgun(), W = workK > 0 && RLk && fire && model.userData.grips ? RLk.fpWork(model, handgun) : null;
@@ -1678,11 +1678,41 @@
     vm.position.lerp(_wkA, workK); vm.quaternion.slerp(_wkQ, workK);
     vm.updateMatrix(); _vmInv.copy(vm.matrix).invert();
   }
+  /* A GUN COMES TO HAND AND IS MADE READY (Gun Game: a new rung, a new life, the
+     start): up from the hip, turned in, and the last part of this gun's own
+     reload with nothing changed in it: the slide or the handle run, the bolt
+     worked, the pump, the cylinder or the feed cover shut. A shot ends it.
+     Its weight (hold.heavy, 0 a pistol .. 1 the belt-fed) is in all of it: a
+     pistol is up in a blink, a machine gun is heaved from lower down, goes past
+     level, sinks back into the hands, and its action sounds as big as it is. */
+  const RDY_FROM = { mag: 0.80, belt: 0.86, cylinder: 0.82 }, RDY_AT = 0.16;
+  let rdyT = -1, rdyP = -1, rdyFrom = 0, rdyRack = false, rdyHv = 0, rdyDur = 0.74;
+  CBZ.fpsReady = function () {
+    if (!armed()) return false;
+    const m = weaponModels[fps.weapon], st = CBZ.gunReload && m ? CBZ.gunReload.styleOf(m) : "mag";
+    rdyT = 0; rdyP = -1; rdyFrom = RDY_FROM[st] || 0; rdyRack = false; fpSwapT = 0; fpSwapP = 1;
+    const w = WEAPONS[fps.weapon]; rdyHv = Math.max(0, Math.min(1, w && w.hold && w.hold.heavy || 0)); rdyDur = 0.66 + 0.72 * rdyHv;
+    if (CBZ.sfx) CBZ.sfx("cloth", { volume: 0.6 + 0.4 * rdyHv, pitch: 1.1 - 0.3 * rdyHv });
+    return true;
+  };
+  CBZ.fpsReadyAt = function () { return rdyT; };
+  function readyTick(dt, w) {
+    if (rdyT < 0) return;
+    rdyT += dt;
+    if (rdyT > rdyDur || fps.reloading > 0 || !w || !armed()) { rdyT = -1; rdyP = -1; return; }
+    const u = (rdyT - RDY_AT) / (rdyDur - RDY_AT);
+    rdyP = rdyFrom && u >= 0 ? rdyFrom + (1 - rdyFrom) * Math.min(1, u) : -1;
+    if (!rdyRack && u >= 0.34) {
+      rdyRack = true;
+      if (w.pump) pumpT = 1; else if (w.fireMode === "bolt") boltT = BOLT_DELAY;
+      if (CBZ.sfx) CBZ.sfx("rack", { volume: 0.6 + 0.35 * rdyHv, pitch: 1.12 - 0.34 * rdyHv });
+    }
+  }
   function fpReloadHands(model, fire, sup) {
     const RLk = CBZ.gunReload;
     if (!RLk || !model || !model.userData.grips) return -1;
     const rp = CBZ.gunReloadPose ? CBZ.gunReloadPose() : null;
-    const p = rp && rp.active ? rp.p : -1;
+    const p = rp && rp.active ? rp.p : rdyP;
     const cyc = p < 0 && CBZ.fpsBoltCycle != null ? CBZ.fpsBoltCycle : -1;
     const rec = RLk.recipe(model), cycle = cyc >= 0 ? RLk.cycle(model) : null;
     if (!(p >= 0) && !cycle) { if (model.userData._reloadRig) RLk.pose(model, -1); return -1; }
@@ -1751,7 +1781,7 @@
     const rh = model && model.userData.fpReloadHand;
     if (rh) rh.visible = false;
     const sup = model && (model.userData.fpSupport ||
-      (rh && CBZ.gunReloadPose && CBZ.gunReloadPose().active ? rh : null));
+      (rh && (rdyP >= 0 || CBZ.gunReloadPose && CBZ.gunReloadPose().active) ? rh : null));
     /* HOW MANY HANDS (systems/actorweapons.js CBZ.holds): a handgun is two
        hands only down the sights, one at the hip; the off hand comes up onto
        the gun with the sight blend and drops back out of the frame below
@@ -1783,7 +1813,7 @@
   function fpSupportK(sup, dt) {
     let want = 1;
     const w = WEAPONS[fps.weapon];
-    if (sup && w && CBZ.holds && !(fps.reloading > 0)) {
+    if (sup && w && CBZ.holds && !(fps.reloading > 0 || rdyP >= 0)) {
       const hip = CBZ.holds.hands(w, { view: "fp", aimed: false }), aimed = CBZ.holds.hands(w, { view: "fp", aimed: true });
       want = hip >= 2 ? 1 : (aimed >= 2 ? (CBZ.fpsAdsK ? CBZ.fpsAdsK() : 0) : 0);
     }
@@ -2661,6 +2691,19 @@
     });   // actorweapons geometries + materials are shared — never dispose them
     dropMesh = null; dropBody = null;
   }
+  // the gun in the hand let go of, alive: it leaves the right hand, forward and out, and lies where it falls
+  CBZ.fpsTossGun = function () {
+    if (!armed() || !CBZ.player || !CBZ.player.pos) return false;
+    spawnWorldDrop(weapon());
+    const yaw = CBZ.cam ? CBZ.cam.yaw : 0, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = -fz, rz = fx, p = CBZ.player.pos;
+    dropMesh.position.set(p.x + fx * 0.42 + rx * 0.24, p.y + 1.22, p.z + fz * 0.42 + rz * 0.24);
+    dropMesh.rotation.set(0, Math.atan2(-fx, -fz), 0.4);
+    dropVx = fx * 0.7 + rx * 1.1; dropVz = fz * 0.7 + rz * 1.1; dropVy = 0.5;
+    if (CBZ.weaponPhysics && CBZ.weaponPhysics.drop) {
+      dropBody = CBZ.weaponPhysics.drop(dropMesh, { source: "gungame-climb", sound: "shell", vx: dropVx, vy: dropVy, vz: dropVz, wx: 2.4, wy: 1.2, wz: -3.2 });
+    }
+    return true;
+  };
   function spawnWorldDrop(w) {
     clearWorldDrop();
     if (!CBZ.scene || !CBZ.player || !CBZ.player.pos) return;
@@ -3596,11 +3639,15 @@
         }
       }
       const gp = a.group.position, gy = gp.y || 0;
+      // (a._hitY: a gun-game opponent says where his head really is, leaning,
+      // on his hip or in a roll; the chest is most of the way up to it)
+      const off = a._hitY > 0, HY = off ? a._hitY : HEAD_Y, TY = off ? a._hitY * 0.64 : TORSO_Y;
+      const HX = off ? gp.x + a._hitX : gp.x, HZ = off ? gp.z + a._hitZ : gp.z, TX = off ? gp.x + a._hitX * 0.6 : gp.x, TZ = off ? gp.z + a._hitZ * 0.6 : gp.z;
       // ASSISTED-radius pre-pass (superset of the bare spheres — see above)
-      // (on a knee, bent down, leaning out, flat: entities/soldier.js. His head is where it is
+      // (or on a knee, bent down, leaning out, flat: entities/soldier.js. His head is where it is
       // drawn, and there is nothing in the air above it)
-      let tx = gp.x, tz = gp.z, hY = gy + HEAD_Y, tY = gy + TORSO_Y, lY = gy + LEG_Y, hX = tx, hZ = tz;
-      if (a.char && a.char.head && CBZ.soldier && CBZ.soldier.folded(a.char)) {
+      let tx = TX, tz = TZ, hY = gy + HY, tY = gy + TY, lY = gy + LEG_Y, hX = HX, hZ = HZ;
+      if (!off && a.char && a.char.head && CBZ.soldier && CBZ.soldier.folded(a.char)) {
         const he = a.char.head.matrixWorld.elements, up = Math.max(0.2, he[13] - gy);
         hX = he[12]; hY = he[13]; hZ = he[14]; tx = (hX + tx) / 2; tz = (hZ + tz) / 2; tY = gy + up * 0.56; lY = gy + Math.min(LEG_Y, up * 0.28);
       }
@@ -4026,7 +4073,10 @@
   // (thin-wall gate / grazing-angle-plus-dice-roll gate below), so this
   // deliberately allocates plain Vector3s instead of fighting over the
   // file's hot-path scratch pool — clarity over micro-reuse for a cold path.
-  function tryPenetrateOrRicochet(w, hit, shotDir, cal, wnx, wnz) {
+  const ggRoundApi = { actor: findActorHit, hit: gunHit, tracer: fireTracer, gore: goreOpts, acc: null };
+  function tryPenetrateOrRicochet(w, hit, shotDir, cal, wnx, wnz, acc) {
+    // Gun Game: the wall and the cartridge decide, for every shooter (modes/gungame_rounds.js)
+    if (CBZ.game.mode === "gungame" && CBZ.ggRounds) { ggRoundApi.acc = acc || null; CBZ.ggRounds.wall(w, hit, shotDir, cal, ggRoundApi); return; }
     if (w.pellets) return;                       // shotgun: no penetration/ricochet rolls
     const wallHit = hit.wallHit;
     if (!wallHit) return;
@@ -4391,6 +4441,7 @@
     // the islands' street people, police and animals take a round the city's way
     if (econWorld()) return cityGunHit(a, hit, w, shotDir);
     const guardish = a.kind === "guard" || a.kind === "warden";
+    if (CBZ.game.role === "cop" && CBZ.prisonShiftMen) CBZ.prisonShiftMen.force(a, !w.nonlethal, false);      // an officer's round or his taser: did he have cause
     if (a.hp == null) a.hp = maxHpOf(a);
     if (shotDir) hit.dir = shotDir;     // the bleed and the fall read the round's own line
     // (e) same shared per-class falloff evaluator as cityGunHit above.
@@ -4694,7 +4745,7 @@
           cal >= 1.2 && !w.pellets && CBZ.cityFracture && CBZ.cityFracture.chewWall)
         CBZ.cityFracture.chewWall(hit.point.x, hit.point.y, hit.point.z);
       const hl = Math.hypot(N.x, N.z) || 1;
-      tryPenetrateOrRicochet(w, hit, shotDir, cal, N.x / hl, N.z / hl);
+      tryPenetrateOrRicochet(w, hit, shotDir, cal, N.x / hl, N.z / hl, acc);
     }
     if (acc.wallThud < 0) acc.wallThud = dist;
     return true;
@@ -4778,6 +4829,7 @@
     if (!glass) return hit;
     const q = { directPlayer: true, round: {} };
     const limit = Math.min(reach, hit.dist == null ? reach : hit.dist);
+    if (CBZ.game.mode === "gungame" && CBZ.ggRounds) CBZ.ggRounds.along(o, d, limit, "player");
     const pane = glass(o.x, o.y, o.z, d.x, d.y, d.z, limit, true, q);
     if (!pane && CBZ.game.mode !== "city" && econHands() && CBZ.islandGlassRay && glass !== CBZ.islandGlassRay)
       CBZ.islandGlassRay(o.x, o.y, o.z, d.x, d.y, d.z, limit, true, q);
@@ -4837,6 +4889,8 @@
         acc.hitSomething = true;
         const force = (w.pellets ? 5.2 : 4.4) * (0.65 + 0.42 * cal) * (w.knock || 1);
         const corpseOpts = { cal, head: hit.head, by: CBZ.player, wkey: w.key, part: hit.part || null, exact: !!hit.part, pellets: w.pellets || 0 };
+        // down but not dead, or kneeling with his hands up (warlord/line.js)
+        if (hit.corpse.onShot && !w.nonlethal) hit.corpse.onShot(hit.point, shotDir, corpseOpts);
         const took = CBZ.corpseHit ? CBZ.corpseHit(hit.corpse, hit.point, shotDir, force, corpseOpts) : false;
         if (!took && !w.nonlethal) {
           if (CBZ.bodyWound) CBZ.bodyWound(hit.corpse, hit.point, { head: hit.head, cal, dir: shotDir, wkey: w.key, part: hit.part || null, exact: !!hit.part });
@@ -4961,7 +5015,7 @@
         if (acc.wallThud < 0) acc.wallThud = hit.dist;
         // (d) PENETRATION / RICOCHET — purely additive flavor on top of the
         // normal wall mark above; rare + telegraphed (see the function header).
-        tryPenetrateOrRicochet(w, hit, shotDir, cal, wnx, wnz);
+        tryPenetrateOrRicochet(w, hit, shotDir, cal, wnx, wnz, acc);
       } else if (segReach == null && shotDir && shotDir.y < -0.015) {
         // Hitscan ground impact: rounds aimed downward at roads/forecourts hit
         // the asphalt/dirt (sparks/dust + igniting ground oil/fuel slicks).
@@ -5380,7 +5434,7 @@
       shotsInBurst++;
     }
     if (CBZ.gunHold && CBZ.gunHold.shot) CBZ.gunHold.shot(CBZ.playerChar, w.key);
-    pumpT = w.pump ? 1 : pumpT;
+    pumpT = w.pump ? 1 : pumpT; rdyT = rdyP = -1;
     if (w.fireMode === "bolt") boltT = 0;       // up, back, forward, down before the next round
 
     // Camera establishes intent. Only the post-spread muzzle path is sent to peers.
@@ -6173,7 +6227,7 @@
     if (CBZ.cineActive && CBZ.cineActive()) return null;
     if (CBZ.camIntroActive && CBZ.camIntroActive()) return null;
     if (CBZ.spectator && CBZ.spectator.owns && CBZ.spectator.owns()) return null;
-    if (CBZ.simView && CBZ.simView.active) return null;
+    if (CBZ.ggMatch && CBZ.ggMatch.lens()) return null;
     if (CBZ.cityChuteState && CBZ.cityChuteState()) return null;
     return handsPick();
   }
@@ -6792,6 +6846,7 @@
     }
     recoilSide += (0 - recoilSide) * Math.min(1, 13 * dt);
     vmPunch += (0 - vmPunch) * Math.min(1, 10 * dt);
+    readyTick(dt, WEAPONS[fps.weapon]);
     pumpT = Math.max(0, pumpT - dt * 4.5);
     if (boltT >= 0) {
       boltT += dt;
@@ -6840,6 +6895,15 @@
           adsOpts.punch = vmPunch; adsOpts.reload = fps.reloading > 0; adsOpts.swap = fpSwapT > 0;
           adsOpts.bobX = bobX; adsOpts.bobY = bobY;
           CBZ.sights.fpApply(vm, weaponModels[fps.weapon], w, adsOpts);
+        }
+        // (a reload brings the gun in to the off hand: applyWork)
+        if (rdyT >= 0) {
+          // up from below the frame, then canted a little to look at the action, and level
+          const tu = 0.20 + 0.20 * rdyHv, up = Math.max(0, 1 - rdyT / tu), e = up * up, look = Math.sin(Math.PI * Math.min(1, Math.max(0, (rdyT - 0.1) / (rdyDur - 0.1))));
+          // (what is heavy does not stop where it is told to: past level, back, still)
+          const o = Math.max(0, rdyT - tu * 0.8), over = rdyHv * Math.exp(-6 * o) * Math.sin(11 * o) * (1 - Math.max(0, (rdyT - rdyDur + 0.12) / 0.12));
+          vm.position.y += 0.035 * over - 0.52 * e; vm.position.x += 0.10 * e; vm.rotation.x += 0.55 * e - 0.07 * over;
+          vm.rotation.z += 0.16 * look; vm.position.x -= 0.03 * look;
         }
       } else {
         // unarmed single hand sits low and to the right (Minecraft-style)

@@ -4853,6 +4853,10 @@
     return c;
   }
 
+  // for whoever needs a lorry somewhere else (src/frontier/convoy.js): the rig, and whether sixteen metres of it fit there
+  CBZ.cityPlaceSemi = placeSemi;
+  CBZ.citySemiFits = function (x, z, heading) { return spotClear(x, z, heading, 7.25, 1.6); };
+
   function freeportYard() {
     const L = CBZ.govComplexes;
     if (!L || !L.length) return null;

@@ -528,6 +528,7 @@
 
   // systems/helditems.js puts a charge / frag / detonator in the RIGHT hand
   function itemInRight() {
+    if (CBZ.officerBody && CBZ.officerBody.arm(CBZ.player, "r")) return true;       // (entities/officerbody.js has that hand)
     try { return !!(CBZ.heldItem && CBZ.heldItem.current && CBZ.heldItem.current()); } catch (e) { return false; }
   }
 
@@ -1002,16 +1003,14 @@
     ["Guard Torch", 14.05, 1.02, -11.24],
     // the powerhouse (world/prisonwings.js): left on the top run of the middle
     // pipe bank (x -96..-85, z 83, top at 1.59 m), between two stanchions.
-    ["Guard Torch", -90.8, 1.68, 83.0, "honest"],
+    ["Guard Torch", -90.8, 1.68, 83.0],
   ];
   let placed = false;
   if (CBZ.onUpdate) CBZ.onUpdate(41.9, function () {
     if (placed || !CBZ.prisonPlaceItem || mode() !== "escape") return;
     placed = true;
-    const honest = !(CBZ.CONFIG && CBZ.CONFIG.PRISON_PROP_HONESTY_V1 === false);
     for (let i = 0; i < PLACED.length; i++) {
       const p = PLACED[i];
-      if (p[4] === "honest" && !honest) continue;     // no pipe bank to lie on
       try { CBZ.prisonPlaceItem(p[0], p[1], p[2], p[3]); } catch (e) {}
     }
   });

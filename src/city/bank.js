@@ -3677,6 +3677,7 @@
       hp0: G.hp, hp: G.hp, sev: G.sev, own: spec.keeps || null,
       open: false, opening: 0, swing: 0, openT: 0,
       group: B.group, pivot: B.pivot, leaf: B.leaf, dims: B.dims, col: null, _breachReg: null,
+      stones: spec.stones | 0,
     };
     if (G.solid) {
       // its footprint in the world (a quarter-turn building, so a box stays a box)
@@ -3737,6 +3738,38 @@
     }
     return best;
   };
+  /* LOOSE STONES (city/jewelry.js stonesOf): folded papers on a velvet tray, some of them open: the thing of worth a jeweller's
+     safe keeps (safeKeeps), lifted out by hand like any other. They are goods, not money, so they are no part of the till's
+     balance: a count by the safe's id, which outlives the model, and the trade brings new ones in over a week. */
+  const STONES = new Map(), STONE_ITEM = "Loose Diamonds";
+  function stonesIn(sf) {
+    if (!(sf && sf.stones > 0)) return 0;
+    const t = paceNow(), q = STONES.get(sf.id) || { n: sf.stones, t: t };
+    STONES.set(sf.id, q);
+    const more = Math.floor((t - q.t) * sf.stones / 7);
+    if (more > 0) { q.n = Math.min(sf.stones, q.n + more); q.t = t; }
+    return q.n;
+  }
+  function stoneTray(sf, W, D) {
+    const k = CBZ.storeFixtureKit.create().frame(0, 0, 0, 0), G = new THREE.Group(), VEL = 0x15151c, h = (a, b) => CBZ.hash01 ? CBZ.hash01(a + sf.x, b + sf.z, 0xd1b) : 0.5;
+    k.box(0, 0.010, 0, W, 0.020, D, VEL, "solid", 0, 0, 0);
+    for (const s of [-1, 1]) { k.box(0, 0.026, s * (D / 2 - 0.005), W, 0.014, 0.010, VEL, "solid", 0, 0, 0); k.box(s * (W / 2 - 0.005), 0.026, 0, 0.010, 0.014, D, VEL, "solid", 0, 0, 0); }
+    for (let i = 0; i < 10; i++) {
+      const x = ((i % 5) - 2) * W * 0.185, z = (i < 5 ? -1 : 1) * D * 0.23, open = i % 3 === 0, a = (h(i, 1) - 0.5) * 0.3, w = W * (open ? 0.17 : 0.15);
+      k.box(x, 0.0215, z, w, 0.003, open ? D * 0.36 : D * 0.19, 0xe9e6da, "solid", 0, a, 0);
+      // a brilliant is a square turned on its point, lying on its back: every one another way round
+      if (open) for (let n = 0; n < 7; n++) { const r = 0.0050 + h(i, n) * 0.0030; k.box(x + (h(i + n, 3) - 0.5) * w * 0.7, 0.0235 + r * 0.45, z + (h(i, n + 9) - 0.5) * D * 0.26, r, r, r, n % 3 ? 0xe8f4fb : 0xffffff, "solid", 0.785, h(n, i) * 3, 0.615); }
+    }
+    k.build(G); G.name = "safe-stones"; return G;
+  }
+  function takeStones(sf) {
+    const n = stonesIn(sf), E = CBZ.cityEcon; if (!(n > 0) || !E || !E.add) return false;
+    STONES.get(sf.id).n = 0; STONES.get(sf.id).t = paceNow(); E.add(STONE_ITEM, n);
+    if (sf.how !== "owner" && CBZ.cityCrime) { try { CBZ.cityCrime(sf.sev + 40, { x: sf.x, z: sf.z, type: "burglary" }); } catch (e) {} }
+    if (CBZ.city && CBZ.city.note) CBZ.city.note(n + " papers of diamonds", 2.4);
+    if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+    return true;
+  }
   // the man who knows the combination, with his hands up beside it
   function safeInsider(sf) {
     // a store's safe: its own keeper, hands up beside it (city/keepers.js
@@ -3772,6 +3805,7 @@
   // beside the money in one of three lies something of worth; once it is taken, not before the safe has filled up again
   const KEEPS = ["Rolex", "Gold Chain", "Diamond Ring", "Gold Bar"], keptGone = new Map();
   function safeKeeps(sf) {
+    if (sf.stones > 0) { sf.keepsModel = stoneTray; return stonesIn(sf) > 0 ? STONE_ITEM : null; }
     const t = keptGone.get(sf.id), h = CBZ.hash01 ? CBZ.hash01(sf.x, sf.z, 331) : 1;
     if (t != null && paceNow() - t < sf.refillDays) return null;
     return sf.own || (h < 0.34 ? KEEPS[Math.floor(h / 0.34 * KEEPS.length)] : null);
@@ -3781,7 +3815,9 @@
     const st = sf.stock, K = CBZ.boltwork.lies(sf, m.position, m.quaternion);
     MW.root().attach(m);
     const J = MW.thing(m, K, true, { took: function () {
-      st.thing = null; sf.keeps = null; keptGone.set(sf.id, paceNow());
+      st.thing = null; sf.keeps = null;
+      if (sf.stones > 0) { takeStones(sf); return; }
+      keptGone.set(sf.id, paceNow());
       CBZ.cityEcon.add(m.userData.item, 1); if (CBZ.cityHudDirty) CBZ.cityHudDirty();
       if (sf.how !== "owner" && CBZ.cityCrime) { try { CBZ.cityCrime(45, { x: sf.x, z: sf.z, type: "burglary" }); } catch (e) {} }
     }, done: function () { if (st.thing) { if (sf.stock === st) sf.group.attach(m); else if (m.parent) m.parent.remove(m); } } });
@@ -3928,7 +3964,7 @@
           label: function (sf) { return "Take $" + safeLeft(sf).toLocaleString("en-US"); },
           canShow: function (sf) { const r = safeRoute(sf); return (r === "open" || r === "hand") && safeLeft(sf) > 0 && !busyAt(sf); },
           onSelect: function (sf) { if (sf.open) safeEmpty(sf); else safeWork(null, sf, "hand", function (cut) { if (!cut) safeEmpty(sf); }); } },
-        { id: "safe-thing", slot: "e", prio: 6, bad: true, label: function (sf) { return "Take the " + (sf.keeps === "Rolex" ? "watch" : sf.keeps.toLowerCase()); },
+        { id: "safe-thing", slot: "e", prio: 6, bad: true, label: function (sf) { return sf.stones > 0 ? "Take diamonds" : "Take the " + (sf.keeps === "Rolex" ? "watch" : sf.keeps.toLowerCase()); },
           canShow: function (sf) { return !!(sf.open && sf.stock && sf.stock.thing && CBZ.cityEcon) && !busyAt(sf); }, onSelect: safeThing },
         { id: "safe-key", slot: "e", prio: 7, bad: true, label: "Unlock",
           canShow: function (sf) { return safeRoute(sf) === "key" && !busyAt(sf); },
@@ -3999,7 +4035,7 @@
     let sf = null;
     try {
       sf = CBZ.citySafe({ parent: P, lx: st.lx, ly: st.ly, lz: st.lz, yaw: st.yaw || 0, toWorld: toW, gy: wy - st.ly, floorY: wy,
-        grade: st.grade || "floor", of: 0, refillDays: 3, name: nm, venue: null,
+        grade: st.grade || "floor", of: 0, refillDays: 3, name: nm, venue: null, stones: lot.kind === "jewelry" && CBZ.cityJewelStones ? CBZ.cityJewelStones(lot) : 0,
         id: "storesafe:" + Math.round(lot.cx || 0) + "," + Math.round(lot.cz || 0) });
     } catch (e) { console.error("[store safe]", e); sf = null; }
     if (!sf) return null;

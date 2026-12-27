@@ -196,6 +196,8 @@ CBZ.battleGround = (function () {
     }
     return S;
   }
+  // thrown dirt is painted, not lit: it takes the hour's own level (src/battle/conditions.js)
+  function lum() { return CBZ.npcwar && CBZ.npcwar.sky ? CBZ.npcwar.sky.lum : 1; }
   let crMat = null;
   function craterMat() {
     if (crMat) return crMat;
@@ -535,7 +537,7 @@ CBZ.battleGround = (function () {
     const tracked = st === "tracked";
     const half = (u.vwid || 1.6) * (tracked ? 0.8 : 0.82);
     const yaw = Math.atan2(hx, hz);
-    const k = G.surface === "concrete" ? 0.25 : S.marks;
+    const k = G.surface === "concrete" ? 0.25 : S.marks * (CBZ.npcwar && CBZ.npcwar.sky && CBZ.npcwar.sky.wet ? 1.6 : 1);      // (wet ground takes a deeper print)
     const cx = u._gpX + mx * 0.5, cz = u._gpZ + mz * 0.5;
     for (const s of [-1, 1]) {
       mark(cx + hz * half * s, cz - hx * half * s, yaw, tracked ? TILE.track : TILE.tyre,
@@ -554,15 +556,15 @@ CBZ.battleGround = (function () {
     // birth far in the past: nothing draws until it is thrown
     for (let i = 0; i < SP.cap; i++) SP.a.aT.array[i * 4] = -1e4;
     const mat = new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uScale: { value: 500 } },
+      uniforms: { uTime: { value: 0 }, uScale: { value: 500 }, uLum: { value: lum() } },
       vertexShader: [
         "attribute vec3 aV; attribute vec3 aC; attribute vec4 aT;",
-        "uniform float uTime; uniform float uScale;",
+        "uniform float uTime; uniform float uScale; uniform float uLum;",
         "varying vec3 vC; varying float vA;",
         "void main() {",
         "  float t = uTime - aT.x;",
         "  float life = aT.z;",
-        "  vC = aC; vA = 0.0;",
+        "  vC = aC * uLum; vA = 0.0;",
         "  if (t < 0.0 || t > life) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }",
         "  vec3 p;",
         "  float sz = aT.y;",
@@ -657,7 +659,7 @@ CBZ.battleGround = (function () {
     const mat = new THREE.ShaderMaterial({
       uniforms: { uTime: { value: 0 }, uWind: { value: new THREE.Vector2(o.wx || 1, o.wz || 0) },
         uFold: { value: new THREE.Vector3(o.fold ? 1 : 0, o.fold ? o.fold.cx : 0, o.fold ? o.fold.src : 0) },
-        uCol: { value: new THREE.Vector3(col[0], col[1], col[2]) }, uScale: { value: 500 },
+        uCol: { value: new THREE.Vector3(col[0], col[1], col[2]).multiplyScalar(lum()) }, uScale: { value: 500 },
         uTravel: { value: o.travel || 9 }, uSize: { value: o.size || 0.05 } },
       vertexShader: [
         "attribute vec3 aS; uniform float uTime; uniform vec2 uWind; uniform vec3 uFold; uniform float uScale; uniform float uTravel; uniform float uSize;",

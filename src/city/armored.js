@@ -41,7 +41,7 @@
    rolls $1.6M–$2.0M and carries a bigger guard detail. Concrete, grounded.
 
    PERF / SAFETY:
-     • AT MOST ONE truck alive at a time, spawned on a long cooldown only
+     • ONE truck alive at a time in Gang City, two in Frontier (one on a phone), spawned on a long cooldown only
        when the player is on the street and far from one — so it's an event,
        not a fixture. It IS an ordinary traffic car (CBZ.cityMakeCar), so the
        existing traffic AI drives it for free; we add only a handful of
@@ -101,7 +101,10 @@
   function rng() { _s = (_s * 1103515245 + 12345) & 0x7fffffff; return _s / 0x7fffffff; }
   function ri(lo, hi) { return lo + rng() * (hi - lo); }
 
-  let truck = null;            // the live armored-truck car record (or null)
+  /* FRONTIER: a land of sixteen banks is served by a fleet. One truck two or three times a day was one nobody met. Two are on the
+     roads round you (one on a phone), a new one a few minutes after the last has gone. */
+  if (CBZ.FRONTIER) { TUNE.maxAlive = CBZ.isMobileDevice ? 1 : 2; TUNE.spawnEvery = [70, 190]; TUNE.firstDelay = 25; }
+  const trucks = [];           // the live armored-truck car records
   let nextSpawnT = TUNE.firstDelay;   // seconds of in-mode time until the next spawn attempt
   let _lastElapsed = 0;
 
@@ -380,7 +383,7 @@
   }
   // ---- spawn ----------------------------------------------------------------
   function spawnTruck() {
-    if (truck || g.mode !== "city" || !CBZ.city || !CBZ.city.arena) return;
+    if (trucks.length >= TUNE.maxAlive || g.mode !== "city" || !CBZ.city || !CBZ.city.arena) return;
     if (!CBZ.cityMakeCar) return;
     const A = CBZ.city.arena, P = CBZ.player;
     if (!A.roads || !A.roads.length || !P) return;
@@ -416,7 +419,8 @@
     const cruise = (CBZ.CITY && CBZ.CITY.traf && CBZ.CITY.traf.cruise) || [7, 12];
     c.baseV = (cruise[0] + rng() * (cruise[1] - cruise[0])) * 0.85;   // a heavy truck cruises a touch slower
     c.v = c.baseV * 0.6;
-    truck = c;
+    trucks.push(c);
+    return true;
   }
   // one of them, anywhere, with its load on the books
   function makeTruck(x, z, heading, vertical) {
@@ -429,7 +433,6 @@
     c.fullRoute = rng() < TUNE.fullRouteChance;
     c.armoredHull = Math.round(TUNE.hullHp * (c.fullRoute ? 1.25 : 1));
     c.armoredHaul = c.fullRoute ? ri(TUNE.haulFullMin, TUNE.haulFullMax) : ri(TUNE.haulMin, TUNE.haulMax);
-    if (CBZ.FRONTIER) c.armoredHaul *= 0.12;      // (the takings of towns, not of a city: thirty thousand to a quarter of a million)
     /* A TRUCK CARRIES WHAT THE NEIGHBOURHOOD BANKS: the same districtCash() a
        bank's vault is derived from, against the citywide mean, held to a half
        and a double (a route crosses several districts). It is a balance like
@@ -450,7 +453,7 @@
   }
 
   // ---- guards: a crew bails out and fights when the truck is attacked/cracked --
-  function deployGuards(reason) {
+  function deployGuards(truck) {
     if (!truck || truck.armoredGuardsOut || !CBZ.citySpawnCop) return;
     truck.armoredGuardsOut = true;
     const n = truck.fullRoute ? TUNE.guardsFull : TUNE.guardsBase;
@@ -469,11 +472,11 @@
       }
     }
     // armed crew engaging IS a reported armed robbery in progress — light it up
-    spikeHeat(reason);
+    spikeHeat(truck);
   }
 
   // ---- the heat spike: armed robbery of an armored truck ----------------------
-  function spikeHeat(reason) {
+  function spikeHeat(truck) {
     if (g.mode !== "city" || !truck) return;
     const x = truck.pos.x, z = truck.pos.z;
     if (CBZ.cityCrime) CBZ.cityCrime(140, { instant: true, x: x, z: z, type: "armed-robbery" });
@@ -484,12 +487,12 @@
   }
 
   // ---- CRACK: enough explosive damage, and the back of it is open -------------
-  function crackTruck() {
+  function crackTruck(truck) {
     if (!truck || truck.armoredCracked || g.mode !== "city") return;
     truck.armoredCracked = true;
     if (CBZ.cityEngineWear) CBZ.cityEngineWear(truck, 1e4);      // it rolls to a stop and smokes (not a fire: there is a man at the back of it)
-    deployGuards("crack");                       // any guards not already out pile out now (also spikes heat)
-    spikeHeat("crack");                          // ensure a 4★ armed-robbery spike even if guards were already out
+    deployGuards(truck);                       // any guards not already out pile out now (also spikes heat)
+    spikeHeat(truck);                          // ensure a 4★ armed-robbery spike even if guards were already out
     if (CBZ.sfx) CBZ.sfx("explosion");
     const t = truck;
     if (t._deferred && CBZ.cityWhenCarBuilt) CBZ.cityWhenCarBuilt(t, function () { openBack(t, false); });      // (no body yet, a phone: it stands open from the moment it has one)
@@ -502,15 +505,16 @@
      deck behind them, in the truck's own books (CBZ.cityTill) until a hand
      takes it, and it goes with the truck if the truck goes.
      ============================================================ */
-  let back = null;
+  const backs = [];            // one for every truck that stands open
+  const backOf = function (t) { for (const b of backs) if (b.t === t) return b; return null; };
   const _w = new THREE.Vector3();
   function openBack(t, blown) {
     const BW = CBZ.boltwork, TL = CBZ.cityTill, L = t && t.group && t.group.getObjectByName("cit_door_L"), R = L && t.group.getObjectByName("cit_door_R");
     if (!BW || !TL || !R) return null;
-    if (back) shutBooks();
+    const old = backOf(t); if (old) shutBooks(old);
     const G = new THREE.Group(), d = 0.60;
     G.name = "cit-load"; G.position.set(0, BAY.y0, AT.boxB + 0.12 + d / 2); G.rotation.y = Math.PI; L.parent.add(G); t.group.updateWorldMatrix(true, true);
-    const b = back = { t: t, group: G, dims: { w: 1.0, h: 0.5, d: d }, grade: "box", open: true, id: "armored", name: "Agent Brinks truck", job: null, x: 0, y: 0, z: 0,
+    const b = { t: t, group: G, dims: { w: 1.0, h: 0.5, d: d }, grade: "box", open: true, id: "armored", name: "Agent Brinks truck", job: null, x: 0, y: 0, z: 0,
       doors: [{ g: L, s: 1, a: Math.abs(L.rotation.y), w: blown ? 9 : 0, to: 2.75, sag: 0.02 }, { g: R, s: -1, a: Math.abs(R.rotation.y), w: blown ? 6.5 : 0, to: 2.05, sag: 0.075 }] };
     const at = standing(b), nx = -Math.sin(t.heading || 0), nz = -Math.cos(t.heading || 0);       // (out of the back of it)
     if (blown) {
@@ -523,15 +527,15 @@
       if (MW && MW.notes) MW.notes(b.x + nx * 0.2, y, b.z + nz * 0.2, 80, { spread: 1.5, up: 2.6, vx: nx * 2.6, vz: nz * 2.6, life: 70, floorY: floor, note: 0 });
       if (CBZ.volfx) CBZ.volfx.sparks(b.x + nx * 0.1, y, b.z + nz * 0.1, 40, { speed: 8, nrm: { x: nx, y: 0.3, z: nz }, floorY: floor, ember: 0.4, life: 0.9 });
     } else for (const D of b.doors) { D.a = D.to - 0.6; hang(D); }
-    BW.fill(b, inBack(b));
+    BW.fill(b, inBack(b)); backs.push(b);
     return b;
   }
   function standing(b) { _w.set(0, 0, b.dims.d / 2).applyMatrix4(b.group.matrixWorld); b.x = _w.x; b.y = _w.y; b.z = _w.z; return b; }
   function inBack(b) { return CBZ.cityTill.holds(b.t, {}).amount || 0; }
   function hang(D) { D.g.rotation.set(0, -D.s * D.a, D.s * D.sag * Math.min(1, D.a)); }
-  function shutBooks() { if (!back) return; if (back.job && !back.job.done) back.job.stop("stopped"); CBZ.boltwork.empty(back); if (back.group.parent) back.group.parent.remove(back.group); back = null; }
-  function tickBack(dt) {
-    const b = back, t = b.t, P = CBZ.player && CBZ.player.pos;
+  function shutBooks(b) { const i = backs.indexOf(b); if (i < 0) return; backs.splice(i, 1); if (b.job && !b.job.done) b.job.stop("stopped"); CBZ.boltwork.empty(b); if (b.group.parent) b.group.parent.remove(b.group); }
+  function tickBack(b, dt) {
+    const t = b.t, P = CBZ.player && CBZ.player.pos;
     for (const D of b.doors) {
       if (!D.w) continue;
       D.w *= Math.exp(-1.5 * dt); D.a += D.w * dt;
@@ -540,9 +544,9 @@
       hang(D);
     }
     // gone up or taken away, with whatever was still in it
-    if (!t.group || !t.group.parent || t._exploded || t._husk) { if (CBZ.moneyWork && b.stock && b.stock.left > 0) CBZ.moneyWork.notes(b.x, b.y + 0.6, b.z, 60, { spread: 2, up: 3.5, life: 50 }); shutBooks(); return; }
+    if (!t.group || !t.group.parent || t._exploded || t._husk) { if (CBZ.moneyWork && b.stock && b.stock.left > 0) CBZ.moneyWork.notes(b.x, b.y + 0.6, b.z, 60, { spread: 2, up: 3.5, life: 50 }); shutBooks(b); return; }
     b.group.updateWorldMatrix(true, false); standing(b);
-    if (b.stock && b.stock.left <= 0 && !(b.job && !b.job.done)) shutBooks();
+    if (b.stock && b.stock.left <= 0 && !(b.job && !b.job.done)) shutBooks(b);
   }
   // by hand: into the bag by him, or one he shakes out
   function loadFrom(b, actor) {
@@ -553,7 +557,7 @@
   }
   if (CBZ.interactions && CBZ.interactions.registerFixtures) CBZ.interactions.registerFixtures({
     id: "truck-load", kind: "truck-load", prio: 12, thumb: true,
-    list: function (ctx, px, pz) { return back && back.stock && back.stock.left > 0 && Math.abs(back.x - px) < 4 && Math.abs(back.z - pz) < 4 ? [back] : null; },
+    list: function (ctx, px, pz) { for (const b of backs) if (b.stock && b.stock.left > 0 && Math.abs(b.x - px) < 4 && Math.abs(b.z - pz) < 4) return [b]; return null; },
     reach: function () { return 2.3; }, dot: function () { return 0.3; }, name: function () { return "Armored truck"; },
     verbs: [{ id: "truck-take", slot: "e", prio: 9, bad: true, label: function (b) { return "Take $" + fmt(b.stock.left); },
       canShow: function (b) { return !(b.job && !b.job.done); }, onSelect: function (b) { loadFrom(b); } }],
@@ -562,17 +566,15 @@
   function fmt(n) { return (n | 0).toLocaleString ? (n | 0).toLocaleString("en-US") : ("" + (n | 0)); }
 
   // ---- teardown of a spent truck (cracked + looted, or driven off, or mode change) --
-  function dropTruck() {
-    if (truck) {
-      // the wreck itself rejoins the normal car lifecycle (it was cityDamageCar'd
-      // dead on crack); we just release our handle and dressing reference.
-      truck.armoredTruck = false;   // stop the damage wrap from treating it special once spent
-      truck = null;
-    }
+  function dropTruck(t) {
+    // the wreck itself rejoins the normal car lifecycle; we just release our handle and dressing reference
+    const i = trucks.indexOf(t); if (i < 0) return;
+    t.armoredTruck = false;         // stop the damage wrap from treating it special once spent
+    trucks.splice(i, 1);
   }
   function fullReset() {
-    dropTruck();
-    shutBooks();
+    for (const t of trucks.slice()) dropTruck(t);
+    for (const b of backs.slice()) shutBooks(b);
     nextSpawnT = TUNE.firstDelay;
   }
 
@@ -582,7 +584,7 @@
   // armored truck passes straight through to the original, unchanged.
   // ============================================================
   // a blast guts its motor and opens its back; it does not set fire to the load, nor does anything once it stands open
-  const live = function (car) { return !!car && car === truck && car.armoredTruck; };
+  const live = function (car) { return !!car && car.armoredTruck && trucks.includes(car); };
   const soft = function (car, o) { return live(car) && (car.armoredCracked || o && (o.blast || o.direct)) ? Object.assign({}, o, { crash: true }) : o; };
   function installFireWrap() {
     const orig = CBZ.cityCarIgnite;
@@ -597,11 +599,11 @@
       // The live, un-cracked armored truck tanks small-arms + rams. EXPLOSIVE
       // energy never arrives here as car-damage — it couples through WRAP 2
       // (cityExplosion → hitHull), so cracking only ever happens via a blast.
-      if (car && car === truck && car.armoredTruck && !car.armoredCracked) {
+      if (live(car) && !car.armoredCracked) {
         // a bullet or a ram on the hull: the crew notices and bails out.
         if (opts && opts.byPlayer && !car.armoredAggroed) {
           car.armoredAggroed = true;
-          deployGuards("attack");
+          deployGuards(car);
         }
         const ram = !opts || (!opts.point && !opts.crumple);   // crash path passes no point
         const scaled = amount * (ram ? TUNE.ramShrug : TUNE.bulletShrug);
@@ -619,8 +621,8 @@
     if (!car || car.armoredCracked) return;
     if (byPlayer) car._burnByPlayer = true;
     car.armoredHull -= dmg;
-    if (!car.armoredAggroed) { car.armoredAggroed = true; deployGuards("attack"); }
-    if (car.armoredHull <= 0) crackTruck();
+    if (!car.armoredAggroed) { car.armoredAggroed = true; deployGuards(car); }
+    if (car.armoredHull <= 0) crackTruck(car);
     else sprung(car, 1 - car.armoredHull / (TUNE.hullHp * (car.fullRoute ? 1.25 : 1)));
   }
   // it held, but its doors no longer meet: how far says how much more it will take
@@ -641,7 +643,8 @@
       const r = orig.call(this, x, z, opts);
       try {
         const blastDamages = !opts || !opts.noDamage;   // a no-damage FX puff (heli ember) must not crack it
-        if (g.mode === "city" && truck && truck.armoredTruck && !truck.armoredCracked && blastDamages) {
+        if (g.mode === "city" && blastDamages) for (const truck of trucks.slice()) {
+          if (!truck.armoredTruck || truck.armoredCracked) continue;
           const power = (opts && opts.power) || 1;
           const dx = truck.pos.x - x, dz = truck.pos.z - z;
           const d = Math.hypot(dx, dz);
@@ -687,34 +690,34 @@
     ensureWraps();   // cheap idempotent re-check; survives load-order + hot reloads
 
     if (g.mode !== "city") {
-      if (truck || back) fullReset();
+      if (trucks.length || backs.length) fullReset();
       return;
     }
     if (g.state !== "playing") return;
-    if (back) tickBack(dt);
+    for (const b of backs.slice()) tickBack(b, dt);
     for (let i = spent.length - 1; i >= 0; i--) {
       const c = spent[i];
       if (c.dead || c.player || c.stolen || CBZ.cityCars.indexOf(c) < 0) spent.splice(i, 1);
-      else if (away(c.pos) && !(back && back.t === c)) { spent.splice(i, 1); if (CBZ.cityScrapCar) CBZ.cityScrapCar(c); }
+      else if (away(c.pos) && !backOf(c)) { spent.splice(i, 1); if (CBZ.cityScrapCar) CBZ.cityScrapCar(c); }
     }
 
-    // ---- spawn cadence: only when there's no truck and the timer's up --------
-    if (!truck) {
-      if (!back || away(back)) {                 // (not while the last one still stands open beside him with money in it)
+    // ---- spawn cadence: only while there is room for one more and the timer's up --------
+    if (trucks.length < TUNE.maxAlive) {
+      if (backs.every(away)) {                   // (not while one still stands open beside him with money in it)
         nextSpawnT -= dt;
         if (nextSpawnT <= 0) {
           nextSpawnT = spawnTruck() === false ? 9 : ri(TUNE.spawnEvery[0], TUNE.spawnEvery[1]);         // (no such road just now: look again soon)
         }
       }
-    } else {
-      // ---- manage the live truck ----
-      const t = truck;
+    }
+    for (const t of trucks.slice()) {
+      // ---- manage the live trucks ----
       // it died/exploded through the car system (rammed off a cliff, burned out
       // before crack, reaped) → if it wasn't cracked, no haul; release the handle.
       if (t.dead || t._reap || CBZ.cityCars.indexOf(t) < 0) {
-        dropTruck();
-      } else if (t.armoredCracked && (!back && !t._deferred || away(t.pos))) {
-        spent.push(t); dropTruck();              // emptied, or left behind with what is in it: the next one may come
+        dropTruck(t);
+      } else if (t.armoredCracked && (!backOf(t) && !t._deferred || away(t.pos))) {
+        spent.push(t); dropTruck(t);             // emptied, or left behind with what is in it: the next one may come
       } else {
         // blink the beacon
         const dress = t.group && t.group.userData && t.group.userData._armoredDress;
@@ -732,7 +735,7 @@
           // remove it cleanly from the car system
           if (t.group && t.group.parent) t.group.parent.remove(t.group);
           const idx = CBZ.cityCars.indexOf(t); if (idx >= 0) CBZ.cityCars.splice(idx, 1);
-          dropTruck();
+          dropTruck(t);
         }
       }
     }
@@ -741,11 +744,13 @@
 
   // headless / debug / tool handles
   CBZ.cityArmored = {
-    truck: function () { return truck; },
+    // the nearest of them to whoever is asked about (the player, when nobody is)
+    truck: function (p) { p = p || CBZ.player && CBZ.player.pos; let b = null, bd = 1e18; for (const t of trucks) { const d = p ? Math.hypot(t.pos.x - p.x, t.pos.z - p.z) : 0; if (d < bd) { bd = d; b = t; } } return b; },
+    trucks: function () { return trucks.slice(); },
     spawn: spawnTruck,
-    make: makeTruck, open: openBack, crack: crackTruck,
-    back: function () { return back; }, take: loadFrom,
-    active: function () { return !!truck; },
+    make: makeTruck, open: openBack, crack: function (t) { crackTruck(t || CBZ.cityArmored.truck()); },
+    back: function (t) { return t ? backOf(t) : backs[backs.length - 1] || null; }, take: loadFrom,
+    active: function () { return trucks.length > 0; },
     _tune: TUNE,
   };
 })();

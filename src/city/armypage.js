@@ -26,7 +26,7 @@ const Q = new URLSearchParams("");
 const SET = {
   map: "city", redN: 0, blueN: 0, redU: "men", blueU: "men",
   redW: "carbine", blueW: "ak47", redT: "elite", blueT: "pro", redS: "none", blueS: "none",
-  nationA: "republic", nationB: "kesh", bench: false, auto: true, call: null, cam: null, freeze: false, bo: 1,
+  nationA: "republic", nationB: "kesh", bench: false, auto: true, cam: null, freeze: false, bo: 1,
 };
 const PROBE = false;
 const BATTLE_SEED = (REALM_PAGE && REALM_PAGE.seed) | 0;
@@ -34,8 +34,6 @@ const BATTLE_SEED = (REALM_PAGE && REALM_PAGE.seed) | 0;
 const CORPSE_MAX = (REALM_PAGE && REALM_PAGE.corpseMax) || 120;
 // the war room's revert switches: the city always runs the shipped behaviour
 const DEATH_OLD = false;
-const FIRE_OLD = false;
-const SEP_OLD = false;
 const SHARE_OLD = false;
 const STEER_OLD = false;
 const SWIM_OLD = false;

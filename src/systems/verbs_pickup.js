@@ -1540,11 +1540,12 @@
   /* WHICH HAND IS BUSY. A hand on the world (a touch) or taking a thing (a
      pickup) claims its arm; a gun hold / held item that reads this leaves
      that arm to it instead of both writers fighting over one hand.
-       CBZ.verbs.handBusy(actor, arm) -> "touch" | "pickup" | null */
+       CBZ.verbs.handBusy(actor, arm) -> "touch" | "pickup" | "act" | null */
   V.handBusy = function (actor, arm) {
     if (!actor) return null;
     const pl = isPlayer(actor);
     const ch = pl ? CBZ.playerChar : (actor.char || actor.ch || (actor.parts ? actor : null));
+    if (CBZ.officerBody && CBZ.officerBody.arm(pl ? CBZ.player : actor, arm)) return "act";      // entities/officerbody.js
     for (let i = 0; i < active.length; i++) {
       const P = active[i];
       if (P.done || (P.hand !== arm && !(P.C && P.C.two))) continue;

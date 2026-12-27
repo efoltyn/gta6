@@ -246,6 +246,8 @@
     Laptop:        { value: 380,  tag: "valuable" },
     "Cash Stack":  { value: 500,  tag: "valuable" },
     "Gold Bar":    { value: 3000, tag: "valuable" },
+    // a folded paper of graded stones, as the trade keeps them: what is in a jeweller's safe (city/bank.js citySafe stones)
+    "Loose Diamonds": { value: 22000, tag: "valuable" },
     // --- WHAT PEOPLE PAWN (city/pawnshop.js): the goods on a broker's shelves,
     // each a real model you take off the shelf and pay for, or fence back ---
     "Electric Guitar": { value: 480, tag: "valuable" },

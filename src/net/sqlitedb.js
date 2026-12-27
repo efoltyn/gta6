@@ -490,7 +490,7 @@
   if (!CBZ) return;
 
   const VENDOR_DIR = "src/vendor/sqlite-wasm/jswasm/";
-  const WORKER_URL = "src/workers/sqlitedb-worker.js?v=sql1";
+  const WORKER_URL = "src/workers/sqlitedb-worker.js?v=real1227c";
   const DB_NAME = "cbz-cityworld";
   const WORLD_BLOB_KIND = "world", WORLD_BLOB_ID = "cityworld";
   const LEGACY_STORE_KEY = "CBZ_CITY_WORLD_V2"; // city/worldstate.js's own STORE_KEY

@@ -205,7 +205,7 @@
       }
       hh = 0.018; r = 0.10;
     } else {
-      const o = itemModel(name);
+      const o = CBZ.prisonWork && CBZ.prisonWork.makes(name) ? CBZ.prisonWork.model(name) : itemModel(name);
       if (o) return centred(o);
       put(g, bgeo(0.10, 0.04, 0.14), cmat(0x5a5347), 0, 0, 0);       // no itemassets.js loaded
       hh = 0.02; r = 0.08;
