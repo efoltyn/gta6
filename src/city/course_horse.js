@@ -202,7 +202,7 @@
     for (let i = 1; i < 53; i++) f.flat(xs[i] - 0.08, xs[i], AZ, 40, G + 0.02, 0x5f5a50); for (let j = 1; j < 4; j++) f.flat(-190, 128, zs[j] - 0.05, zs[j], G + 0.02, 0x5f5a50);
     for (let i = 0; i < 53; i++) for (let j = 0; j < 3; j++) { const v = hash(i, j * 7 + 3), k = lerpHex(lerpHex(0xa79f90, 0x8d867a, v), 0x9c8f7c, hash(j, i) * 0.5); f.flat(xs[i], i < 52 ? xs[i + 1] - 0.08 : 128, zs[j], zs[j + 1] - 0.05, G + 0.02, k); if (v > 0.86) b.d.flat(xs[i] + 1 + v * 2, xs[i] + 2.6 + v * 2, zs[j] + 0.8, zs[j] + 2.4, G + 0.026, 0x89847a); }
     // rust below the downpipes, drink below the bars, and what a crowd's shoes leave
-    const stain = (x, z, r, hex, n) => { for (let i = 0; i < 9; i++) { const e = q => { const a = q / 9 * 2 * PI, k = r * (0.7 + 0.45 * hash(q % 9, n)); return [x + Math.cos(a) * k, G + 0.028, z + Math.sin(a) * k * 0.8]; }; b.d.tri([x, G + 0.028, z], e(i + 1), e(i), hex); } };
+    const stain = (x, z, r, hex, n) => { if (Math.hypot(x - 80, z - 36.5) > 8.6) for (let i = 0; i < 9; i++) { const e = q => { const a = q / 9 * 2 * PI, k = r * (0.7 + 0.45 * hash(q % 9, n)); return [x + Math.cos(a) * k, G + 0.028, z + Math.sin(a) * k * 0.8]; }; b.d.tri([x, G + 0.028, z], e(i + 1), e(i), hex); } };
     for (let i = 0; i < 44; i++) stain(-186 + hash(i, 71) * 308, AZ + 0.8 + hash(i, 72) * 12, 0.25 + hash(i, 73) * 0.7, [0x8b8579, 0x938a7b, 0x827a6d][i % 3], i);
     yield;
     b.r.sheet(106, 4, (i, j, o) => { const d = 1 - j / 4; o.x = -190 + i * 3; o.y = G + 0.024; o.z = mix(W + 0.7, AZ, d); o.hex = lerpHex(0x9b6a56, 0xb39a86, clamp((d < 0.1 || d > 0.95 ? 0.1 : 0.55) + (hash(i, j) - 0.5) * 0.4, 0, 1)); });

@@ -10,7 +10,7 @@
        field: [{ num, top, accel, wind, heart, style: "E"|"P"|"S", skill, d }]
        run.step(dt)     run.R: [{ num, p, d, v, tank, place, time, urge, out }]
        run.hand = { num, urge 0..1, steer -1..1, whip }    one of them is ridden by you
-     raceSim.chances({ m, field, dogs }) -> [0..1]          how often each would win
+     raceSim.chances({ m, field, dogs, kappa }) -> [0..1]   how often each would win, from the post he drew
      raceSim.pools(chances, handle, rnd)                    pari-mutuel: what the crowd bets
        .at(k)           the money in at k (0 opening .. 1 off); .win .place .show .total
        .odds(i)  .pays(kind, order, i, j)  .bet(kind, i, j, stake)  .guess(kind, i, j)
@@ -39,6 +39,7 @@
   // early, pressing, from behind: how far off even pace, by how far they have gone
   const STYLE = { E: (k) => .026 * (1 - ss(.35, .7, k)), P: (k) => -.004 * (1 - ss(.3, .6, k)), S: (k) => -.027 * (1 - ss(.45, .68, k)) };
 
+  const BANK = .15, POST = { horse: .42, dog: .55 };      // of the extra ground, what is left after the banking; of a wide draw, what is still there on the turns (and in the way)
   function race(o) {
     const rnd = o.rnd || Math.random, dogs = !!o.dogs, m = o.m, W = o.width || 20, LEN = dogs ? 1.05 : 2.6, WIDE = dogs ? .5 : 1.15, SIDE = dogs ? 1.5 : 1.05, sd = dogs ? .0062 : .0050;
     const R = o.field.map(function (q) {
@@ -78,8 +79,8 @@
         const a = r.e.acc * (1.06 - Math.pow(r.v / (r.e.top * 1.02), 2.2)); r.v += clamp(v - r.v, -(r.done ? 1.7 : 3.4) * dt, Math.max(.35, a) * dt); r.press = clamp((free - v) / 1.2, 0, 1);
         if (!r.done && run.t > 2) r.tank = Math.min(r.tank0, r.tank - drain(r.v * (1 - .016 * draft), r.e.hold) * dt);
         else if (!r.done) r.tank -= r.v * .1 * dt;
-        // over the ground: out from the rail it is further round
-        const p0 = r.p; r.p += r.v * dt / (1 + kap(r.p) * r.d);
+        // over the ground: out from the rail it is further round, and the banking gives some of that back
+        const p0 = r.p; r.p += r.v * dt / (1 + kap(r.p) * r.d * BANK);
         if (!r.done && r.p >= m) { r.done = true; r.time = run.t - dt + dt * (m - p0) / (r.p - p0); run.finishers.push(r); r.time2 = r.v * .8; }
         if (r.done) r.time2 = Math.max(dogs ? 5 : 7.5, r.time2 - dt * .9);
       }
@@ -122,7 +123,9 @@
     return t - (p - m) / Math.max(1, v);
   }
   function chances(o) {
-    const T = o.field.map(function (q) { return solo(q, o.m, o.dogs) * (1 - .0010 * ((q.skill == null ? .5 : q.skill) - .5)) - (q.heart - .5) * .16; }), n = T.length, best = Math.min.apply(null, T), sd = (o.dogs ? .0062 : .0050) * best * 1.08 + (o.dogs ? .16 : .22);
+    // how far round it is altogether, so what each metre of his draw costs him
+    let turn = 0; if (o.kappa) for (let p = 3; p < o.m; p += 6) turn += o.kappa(p) * 6; const wide = turn * BANK * (o.dogs ? POST.dog : POST.horse) / 17;
+    const T = o.field.map(function (q) { return solo(q, o.m, o.dogs) * (1 - .0010 * ((q.skill == null ? .5 : q.skill) - .5)) - (q.heart - .5) * .16 + (q.d || 0) * wide; }), n = T.length, best = Math.min.apply(null, T), sd = (o.dogs ? .0062 : .0050) * best * (o.dogs ? 1.08 : .9) + (o.dogs ? .16 : .08);
     // the chance that i's day beats everybody's
     const P = T.map(function (t) { let s = 0; for (let k = -30; k <= 30; k++) { const z = k / 10, x = t + z * sd; let q = Math.exp(-z * z / 2); for (let j = 0; j < n; j++) if (T[j] !== t || j !== T.indexOf(t)) q *= 1 - cdf((x - T[j]) / sd); s += q; } return s; });
     const S = P.reduce(function (a, b) { return a + b; }, 0) || 1; return P.map(function (p) { return p / S; });

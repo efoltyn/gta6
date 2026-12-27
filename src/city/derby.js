@@ -98,7 +98,7 @@
     // the better ones carry more lead, so that it is a race
     const tops = D.runners.map((q) => q.sim.top).sort((a, b) => a - b), mid = tops[tops.length >> 1], load = c.breeds ? .74 : .3; for (const q of D.runners) q.sim.top += (mid - q.sim.top) * load;
     // then the secretary's own hand on the weights: nobody runs away with it, nobody is there for the ride (yours is never given more to carry)
-    const odds = () => S.chances({ m: dist.m, field: D.runners.map((q) => q.sim), dogs: D.dogs }), top = c.breeds || D.dogs ? .33 : .4, low = .17 / field.length; let ch = odds();
+    const odds = () => S.chances({ m: dist.m, field: D.runners.map((q) => q.sim), dogs: D.dogs, kappa: kappaOf(C, dist.gateS) }), top = c.breeds || D.dogs ? .33 : .4, low = .17 / field.length; let ch = odds();
     for (let k = 0; k < 6; k++) { D.runners.forEach((q, i) => { q.sim.top *= 1 + .005 * (Math.max(0, Math.log((q.mine ? .07 : low) / Math.max(1e-5, ch[i]))) - (q.mine ? 0 : Math.max(0, Math.log(ch[i] / top)))); }); ch = odds(); }
     const handle = (D.dogs ? 7000 : 60000 + c.purse * .9) * (.8 + .5 * r());
     D.race = { no: no, name: raceName(D, c, r, kin), distance: dist.name, dist: dist.id, m: dist.m, gateS: dist.gateS, laps: dist.laps || 1, purse: c.purse, cls: c.name, fee: c.fee || 0, id: c.id };
@@ -163,12 +163,16 @@
     CBZ.scene.add(H.group); H.group.userData.dynamic = true; const a = { H: H, q: q, x: 0, y: 0, z: 0, h: 0, set: false, up: false, leg: 0, pace: 0 }; A.push(a); if (D.phase === "betting") stand(D, a, i); else { a.set = false; } return true;
   }
   function stand(D, a, i) { const f = D.C.paddock && D.C.paddock.stall; if (f) f(i, _a); else D.C.gate.post(i, _a); a.x = _a.x; a.y = _a.y; a.z = _a.z; a.h = _a.heading; a.set = true; }
+  // the riders are the same men all day: out of one race's silks and into the next one's
+  const MEN = [];
   function rideUp(D, a) {
     if (a.up || D.dogs || a.q.ride) return; a.up = true; if (!CBZ.makeCharacter) return;
-    const r = dice(a.q.seed + 5), ch = CBZ.makeCharacter({ skin: [0xf0c9a4, 0xc68642, 0x8d5524, 0xe0ac69][(r() * 4) | 0], hair: 0x2a1d16, shirt: a.q.silks ? a.q.silks.body : 0xb3202c, pants: 0xf2efe6, build: r() < .3 ? "f" : "m" }); if (!ch) return;
-    a.ch = ch; ch.group.scale.setScalar(.63); if (CBZ.tack && CBZ.tack.dressJockey) CBZ.tack.dressJockey(ch, a.q.silks); a.H.rider(ch, "jockey");
+    let ch = MEN.pop(); if (!ch) {
+      const r = dice(a.q.seed + 5); ch = CBZ.makeCharacter({ skin: [0xf0c9a4, 0xc68642, 0x8d5524, 0xe0ac69][(r() * 4) | 0], hair: 0x2a1d16, shirt: a.q.silks ? a.q.silks.body : 0xb3202c, pants: 0xf2efe6, build: r() < .3 ? "f" : "m" }); if (!ch) return; ch.group.scale.setScalar(.63);
+    }
+    a.ch = ch; ch.group.visible = true; if (CBZ.tack && CBZ.tack.dressJockey) CBZ.tack.dressJockey(ch, a.q.silks); a.H.rider(ch, "jockey");
   }
-  function clear(D) { for (const a of D.actors || []) if (a) { if (a.H.rider) a.H.rider(null); CBZ.scene.remove(a.H.group); a.H.dispose(); } D.actors = null; }
+  function clear(D) { for (const a of D.actors || []) if (a) { if (a.H.rider) a.H.rider(null); if (a.ch) { if (a.ch.group.parent) a.ch.group.parent.remove(a.ch.group); if (MEN.length < 12) MEN.push(a.ch); a.ch = null; } CBZ.scene.remove(a.H.group); a.H.dispose(); } D.actors = null; }
   function put(a, dt, x, y, z, h, extra) { a.x = x; a.y = y; a.z = z; a.h = h; a.H.drive(dt, Object.assign({ x: x, y: y, z: z, heading: h, ground: y }, extra)); }
   // from where he is toward a point at v
   function walk(a, dt, x, y, z, h, v) {
@@ -277,7 +281,7 @@
     CBZ.betSlip.open({
       key: "track:" + id, title: D.C.name, stakes: [2, 5, 10, 20, 50, 100, 250, 500, 1000, 2500, 5000], stake: 20,
       sub: () => "Race " + R.no + ", " + R.name + ", " + R.distance + ". Off in " + Math.max(1, Math.round(D.clock / 5) * 5) + " seconds.",
-      picks: D.runners.map((q, i) => ({ id: String(i), label: q.num + "  " + q.name, odds: q.odds, sub: (D.dogs ? "" : q.jockey + ", ") + "last " + q.last })),
+      picks: D.runners.map((q, i) => ({ id: String(i), label: String(q.num).padEnd(3) + q.name, odds: q.odds, sub: (D.dogs ? "" : q.jockey + ", ") + "last " + q.last })),
       kinds: [{ id: "win", label: "Win", wins: (p) => "if " + D.runners[ix(p)].name + " wins", pays: (p) => B.guess("win", ix(p)) }, { id: "place", label: "Place", wins: (p) => D.runners[ix(p)].name + " 1st or 2nd, about", pays: (p) => B.guess("place", ix(p)) },
         { id: "show", label: "Show", wins: (p) => D.runners[ix(p)].name + " in the first 3, about", pays: (p) => B.guess("show", ix(p)) }, { id: "exacta", label: "Exacta", two: true, wins: (p, q) => (q ? D.runners[ix(p)].num + " then " + D.runners[ix(q)].num + ", about" : ""), pays: (p, q) => (q ? B.guess("exacta", ix(p), ix(q)) : 0) }],
       onPlace: function (p, stake, odds, kind, q) {

@@ -63,6 +63,7 @@
 
   function stakeList() { return Array.isArray(cfg.stakes) && cfg.stakes.length ? cfg.stakes : null; }
   function curPick() { return cfg ? ((cfg.picks || []).find((p) => String(p.id) === String(pickId)) || null) : null; }
+  const bare = (p) => String(p.label).replace(/^\d+\s+/, "");     // a runner without the number before the name
   const curKind = () => (cfg && cfg.kinds ? cfg.kinds[kind] : null);
   const by = (id) => (cfg && id != null && (cfg.picks || []).find((p) => String(p.id) === String(id))) || null;
   const pays = (p, q) => { const K = curKind(); return K && K.pays ? K.pays(p, q) : +p.odds; };
@@ -205,7 +206,7 @@
       },
       options: [
         { id: "betslip-place", prio: 9, forceYes: true, campaignSafe: true,
-          label: function () { const p = curPick(), q = by(second), B = curKind(), W = cfg.words; return asIs(W && W.place ? W.place(p, stake) : (B && B.id !== "win" ? B.label + " " : "Bet ") + money(stake) + (p ? " " + p.label : "") + (B && B.two && q ? ", " + q.label : "")); },
+          label: function () { const p = curPick(), q = by(second), B = curKind(), W = cfg.words; return asIs(W && W.place ? W.place(p, stake) : (B && B.id !== "win" ? B.label + " " : "Bet ") + money(stake) + (p ? " on " + bare(p) : "") + (B && B.two && q ? " then " + bare(q) : "")); },
           canShow: function () { return !!cfg && !!curPick() && !cfg.locked; }, onSelect: place },
         { id: "betslip-drop", prio: 8, forceYes: true, campaignSafe: true, label: function () { return asIs("Tear it up"); },
           canShow: function () { return !!cfg; }, onSelect: function () { close(); } },
