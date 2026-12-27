@@ -812,7 +812,7 @@
       needs: ["boot"],
       // + the wake field every sea samples (idle and free until something
       //   on the page disturbs the water through CBZ.waterWakeFor/Stamp)
-      files: ["world/water_spec.js", "world/water_pages.js", "world/water_wake.js", "world/water_wakefield.js"],
+      files: ["world/water_spec.js", "world/water_shore.js", "world/water_pages.js", "world/water_wake.js", "world/water_wakefield.js"],
       publishes: ["waterSeaMaterial", "waterWaveHeight", "waterAdoptSea"],
     },
     fx: {
