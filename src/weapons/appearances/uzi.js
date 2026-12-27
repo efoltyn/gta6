@@ -35,9 +35,8 @@
 
   CBZ.weaponAppearance.uzi = function (ctx) {
     const { THREE, box, cyl, mat } = ctx;
-    const K = CBZ.gunKit(ctx);
-    const steel = K.fin("parker"), blued = K.fin("blued"), poly = K.fin("polymer"),
-      rubber = K.fin("rubber"), edge = K.fin("edge");
+    const K = CBZ.gunKit(ctx, true);
+    const steel = K.fin("parker"), blued = K.fin("blued"), rubber = K.fin("rubber"), edge = K.fin("edge");
     const g = new THREE.Group();
 
     /* ---------------------------------------------------------- RECEIVER
@@ -57,7 +56,7 @@
        stamped sheet with two raised ribs, the cocking slot between them */
     K.prof(g, "uzi.cover", [[-0.042, 0.090], [0.042, 0.090], [0.042, 0.100], [0.030, 0.103],
       [0.030, 0.111], [0.018, 0.111], [0.018, 0.104], [-0.018, 0.104], [-0.018, 0.111],
-      [-0.030, 0.111], [-0.030, 0.103], [-0.042, 0.100]], 0.372, steel, { axis: "z", bevel: 0.0015, z: -0.214 });
+      [-0.030, 0.111], [-0.030, 0.103], [-0.042, 0.100]], 0.372, blued, { axis: "z", bevel: 0.0015, z: -0.214 });
     box(g, 0.012, 0.004, 0.240, mat.black, 0, 0.1045, -0.230);        // the cocking slot
     // COCKING KNOB: stem up out of the slot, a serrated cap on top
     K.tag(K.lathe(g, "uzi.knobStem", [[0, 0], [0.0075, 0], [0.0075, 0.018], [0, 0.018]], 12, blued, 0, 0.100, -0.336, { axis: "y" }), "part_charge");
@@ -93,23 +92,25 @@
       [0.362, -0.126], [0.262, -0.126], [0.256, -0.062], [0.150, -0.062], [0.110, -0.046],
     ], 0.066, steel, { bevel: 0.003,
       holes: [[[0.396, -0.040], [0.401, -0.064], [0.394, -0.094], [0.374, -0.110], [0.274, -0.111], [0.270, -0.040]]] });
-    K.prof(g, "uzi.trigger", [[0.300, -0.036], [0.312, -0.036], [0.316, -0.058], [0.313, -0.080],
-      [0.304, -0.094], [0.300, -0.090], [0.306, -0.076], [0.306, -0.058]], 0.012, blued, { bevel: 0.0015 });
-    // fire selector on the left of the frame above the grip
-    K.lathe(g, "uzi.selector", [[0, 0], [0.009, 0], [0.009, 0.006], [0.006, 0.010], [0, 0.010]], 12, blued,
-      -0.033, -0.042, -0.200, { axis: "y", rz: Math.PI / 2 });
+    K.pull(g, "uzi.trigger", 0.309, -0.072, -0.034, 0.014, blued, 0.0015);
+    if (K.fine) {
+      // the sliding selector on the left with its three marks, the slot it runs in
+      K.prof(g, "uzi.selSlot", [[0.180, -0.050], [0.246, -0.050], [0.246, -0.040], [0.180, -0.040]], 0.004, mat.black, { bevel: 0, x: -0.0325 });
+      K.prof(g, "uzi.selector", [[0.206, -0.055], [0.226, -0.055], [0.226, -0.035], [0.206, -0.035]], 0.008, blued, { bevel: 0.0014, x: -0.0365,
+        plus: [[[[[0.210, -0.053], [0.213, -0.053], [0.213, -0.037], [0.210, -0.037]], [[0.219, -0.053], [0.222, -0.053], [0.222, -0.037], [0.219, -0.037]]], 0.010, 0]] });
+    }
 
     /* ---------------------------------------------------------- GRIP
        steel frame, checkered polymer panels, grip safety on the back strap */
     K.prof(g, "uzi.gripFrame", K.grip(GF, GY, GD, GL, R, { swellB: 0.004 }), 0.064, steel, { bevel: 0.004 });
     K.prof(g, "uzi.gripPanel", [gp(0.040, 0.006), gp(GL - 0.020, 0.008), gp(GL - 0.020, GD - 0.014), gp(0.040, GD - 0.014)],
-      GW, poly, { bevel: 0.005 });
-    const chk = [];
-    for (let i = 0; i < 6; i++) {
-      const u = 0.058 + i * 0.024;
-      chk.push([gp(u, 0.018), gp(u + 0.010, 0.018), gp(u + 0.010, GD - 0.028), gp(u, GD - 0.028)]);
-    }
-    K.prof(g, "uzi.gripChecks", chk, GW + 0.004, mat.black, { bevel: 0 });
+      GW, rubber, { bevel: 0.005 });
+    if (K.fine) {
+      // each panel's diamonds, cut inside a plain border, and the screw that holds it on
+      K.prof(g, "uzi.gripChecks", [gp(0.052, 0.022), gp(0.058, 0.016), gp(GL - 0.038, 0.018), gp(GL - 0.032, 0.024),
+        gp(GL - 0.032, GD - 0.030), gp(GL - 0.038, GD - 0.024), gp(0.058, GD - 0.024), gp(0.052, GD - 0.030)], GW + 0.003, K.fin("checkered"), { bevel: 0.0010 });
+      const sc = gp(0.125, 0.056); K.heads(g, "uzi.gripScrew", [[sc[0], sc[1], 0.0075, GW / 2 + 0.0015, 0.7]], blued);
+    } else K.prof(g, "uzi.gripChecks", [gp(0.056, 0.018), gp(GL - 0.034, 0.020), gp(GL - 0.034, GD - 0.026), gp(0.056, GD - 0.026)], GW + 0.004, K.fin("checkered"));
     // grip safety: a lever standing proud of the back strap's top half
     K.prof(g, "uzi.gripSafety", [gp(0.020, GD - 0.004), gp(0.110, GD - 0.004), gp(0.104, GD + 0.008),
       gp(0.030, GD + 0.010), gp(0.014, GD + 0.004)], 0.036, blued, { bevel: 0.002 });
@@ -117,7 +118,9 @@
     /* ---------------------------------------------------------- MAGAZINE
        straight double stack running up inside the grip, base out the bottom */
     const MD = 0.080, MI = (GD - MD) / 2, M0 = GL * 0.80, M1 = GL + 0.070;
-    K.tag(K.prof(g, "uzi.mag", [gp(M0, MI), gp(M1, MI), gp(M1, MI + MD), gp(M0, MI + MD)], 0.050, blued, { bevel: 0.003 }), "part_mag");
+    const mf = [gp(M0, MI), gp(M1, MI)], mb = [gp(M0, MI + MD), gp(M1, MI + MD)];
+    K.tag(K.prof(g, "uzi.mag", mf.concat(mb.slice().reverse()), 0.050, blued, { bevel: 0.003,
+      plus: K.fine ? [[K.strips(mf, mb, [[0.16, 0.28], [0.70, 0.82]], 0, 1), 0.0526, 0.0010]] : null }), "part_mag");
     K.tag(K.prof(g, "uzi.magBase", [gp(M1 - 0.004, MI - 0.006), gp(M1 + 0.012, MI - 0.006), gp(M1 + 0.012, MI + MD + 0.006),
       gp(M1 - 0.004, MI + MD + 0.006)], 0.058, steel, { bevel: 0.003 }), "part_mag");
 
@@ -131,6 +134,24 @@
     K.prof(g, "uzi.butt", [[0.324, -0.034], [0.352, -0.034], [0.358, -0.020], [0.358, 0.088], [0.350, 0.100], [0.324, 0.100]],
       0.022, steel, { bevel: 0.003, x: 0.068 });
     K.prof(g, "uzi.buttPad", [[0.328, -0.028], [0.352, -0.028], [0.352, 0.094], [0.328, 0.094]], 0.006, rubber, { bevel: 0.001, x: 0.081 });
+
+    if (K.fine) {
+      const dull = K.fin("edge");
+      // the frame's pins, the rivets and weld spots that hold the pressed tube together
+      K.heads(g, "uzi", [[0.128, -0.036, 0.0070, 0.0320], [0.392, -0.033, 0.0075, 0.0320, 0.4], [0.030, 0.012, 0.0060, 0.0474], [0.030, 0.070, 0.0060, 0.0474],
+        [0.398, 0.070, 0.0060, 0.0474], [0.398, 0.008, 0.0060, 0.0474]], dull);
+      // three short ribs pressed outward along the bottom of each side
+      K.prof(g, "uzi.ribs", [0.070, 0.180, 0.290].map(function (f) { return [[f, -0.014], [f + 0.006, -0.018], [f + 0.078, -0.018], [f + 0.084, -0.014], [f + 0.078, -0.010], [f + 0.006, -0.010]]; }),
+        0.0995, steel, { bevel: 0.0014 });
+      // the cover's catch behind the rear sight, the port's lip, the barrel nut's catch
+      K.prof(g, "uzi.coverCatch", [[0.000, 0.100], [0.020, 0.100], [0.020, 0.110], [0.006, 0.114], [0.000, 0.110]], 0.034, blued, { bevel: 0.0014 });
+      K.prof(g, "uzi.portLip", [[0.278, 0.054], [0.358, 0.054], [0.358, 0.0575], [0.278, 0.0575]], 0.004, dull, { bevel: 0.0006, x: 0.0455 });
+      K.prof(g, "uzi.nutCatch", [[0.418, 0.080], [0.448, 0.086], [0.448, 0.094], [0.418, 0.096]], 0.016, blued, { bevel: 0.0014 });
+      // sling loop low on the left, the magazine catch at the grip's heel
+      K.prof(g, "uzi.sling", [[0.030, -0.030], [0.066, -0.030], [0.060, -0.056], [0.036, -0.056]], 0.006, steel, { bevel: 0.0014, x: -0.030, holes: [[[0.039, -0.036], [0.042, -0.050], [0.054, -0.050], [0.057, -0.036]]] });
+      const mc = [gp(GL - 0.034, GD - 0.012), gp(GL - 0.004, GD - 0.012), gp(GL - 0.004, GD + 0.008), gp(GL - 0.034, GD + 0.004)];
+      K.prof(g, "uzi.magCatch", mc, 0.030, blued, { bevel: 0.0014 });
+    }
 
     /* ---------------------------------------------------------- HAND + ANCHORS */
     K.hand(g, { at: [GY + S * GD / 2, -(GF - C * GD / 2)], rake: R, gripW: GW, gripD: GD, trigger: [-0.070, -0.312] });
