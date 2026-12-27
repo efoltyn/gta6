@@ -340,7 +340,7 @@
     function deckPlane(d, hex, fallbackColor, y, step, kind) {
       const z0 = cz - d / 2, z1 = cz + d / 2;
       const g = new THREE.BufferGeometry();
-      const uvScale = kind === "foot" ? 6 : 4;
+      const uvScale = kind === "foot" ? 6 : 4, vS = kind === "foot" ? 1.5 : 4;
       let mtl = null;
       const P = [], U = [], Ln = [], Cc = [];
       const road = kind === "road" && _kit && _kit.sharedAsphalt;
@@ -353,13 +353,13 @@
         for (const bd of bands) {
           const za = bd[0], zb = bd[1];
           P.push(xa, ya, za, xa, ya, zb, xb, yb, zb, xa, ya, za, xb, yb, zb, xb, yb, za);
-          U.push(xa / uvScale, za / uvScale, xa / uvScale, zb / uvScale, xb / uvScale, zb / uvScale,
-            xa / uvScale, za / uvScale, xb / uvScale, zb / uvScale, xb / uvScale, za / uvScale);
+          U.push(xa / uvScale, za / vS, xa / uvScale, zb / vS, xb / uvScale, zb / vS,
+            xa / uvScale, za / vS, xb / uvScale, zb / vS, xb / uvScale, za / vS);
           if (road) {
             const hw = d / 2, la = Math.abs(bd[2]) > 0 ? 0 : hw, lb = Math.abs(bd[3]) > 0 ? 0 : hw;
-            // lane attr: (x, y, 1) where y is metres to the kerb at this vertex
+            // lane attr: (u, metres to the kerb, -1: the deck runs along x)
             const oa = bd[2], ob = bd[3];
-            Ln.push(oa, la, 1, ob, lb, 1, ob, lb, 1, oa, la, 1, ob, lb, 1, oa, la, 1);
+            Ln.push(oa, la, -1, ob, lb, -1, ob, lb, -1, oa, la, -1, ob, lb, -1, oa, la, -1);
           }
           for (let k = 0; k < 6; k++) Cc.push(1, 1, 1);
         }
@@ -786,7 +786,8 @@
     const krP = [], krN = [], krU = [], krC = [];      // raised 3D granite curbs along street edges
     const dashAll = [], dashNrm = [], dashCol = [];    // every centre dash, one mesh
     function surfQuad(P, N, U, x0, x1, z0, z1, y, C, L, vertical, centerCoord, halfW) {
-      const u0 = x0 / SURF_UV, u1 = x1 / SURF_UV, v0 = -z1 / SURF_UV, v1 = -z0 / SURF_UV;
+      const VS = C ? 1.5 : SURF_UV;          // (a footway slab is 1.5 m each way)
+      const u0 = x0 / SURF_UV, u1 = x1 / SURF_UV, v0 = -z1 / VS, v1 = -z0 / VS;
       P.push(x0, y, z0, x0, y, z1, x1, y, z1, x0, y, z0, x1, y, z1, x1, y, z0);
       for (let i = 0; i < 6; i++) N.push(0, 1, 0);
       U.push(u0, v1, u0, v0, u1, v0, u0, v1, u1, v0, u1, v1);
@@ -796,7 +797,7 @@
         for (let i = 0; i < 6; i++) {
           const u = vertical ? (pts[i][0] - centerCoord) : (pts[i][1] - centerCoord);
           const e = Math.max(0, halfW - Math.abs(u));
-          L.push(u, e, 1);
+          L.push(u, e, vertical ? 1 : -1);
         }
       }
     }
