@@ -170,11 +170,10 @@
   function curtains(f, lo, hi, top, foot, col, o) {
     o = o || {}; const kind = o.kind || "curtain", v = o.seed || 0, tone = o.lining || col, h = top - foot, rich = kind === "drape", mat = o.mat || "uph", Z = rich ? 0.15 : 0.13, RD = o.rod == null ? (rich ? BRASS : 0x33312e) : o.rod;
     const L = o.room ? Math.max(o.room[0] + 0.03, lo - 0.34) : lo - 0.34, R = o.room ? Math.min(o.room[1] - 0.03, hi + 0.34) : hi + 0.34, dia = rich ? 0.034 : 0.028;
-    f.bar((L + R) / 2, top + 0.03, Z, R - L, dia, RD);
+    if (!rich) f.bar((L + R) / 2, top + 0.03, Z, R - L, dia, RD);      // (a drape's rod is behind its pelmet)
     for (const e of [-1, 1]) {
       const x = e < 0 ? L : R;
-      f.put({ lathe: "orb", seg: 7 }, x, top + 0.03, Z, dia * 1.9, dia * 1.9, dia * 1.9, RD);
-      f((e < 0 ? L + 0.07 : R - 0.07), top + 0.03, Z / 2 + 0.006, 0.014, 0.014, Z - 0.012, RD);
+      if (!rich) { f.put({ lathe: "orb", seg: 7 }, x, top + 0.03, Z, dia * 1.9, dia * 1.9, dia * 1.9, RD); f((e < 0 ? L + 0.07 : R - 0.07), top + 0.03, Z / 2 + 0.006, 0.014, 0.014, Z - 0.012, RD); }
       // (as wide as the wall beside the glass, and a hand's breadth over it)
       const w = Math.min(0.62, Math.max(0.24, (e < 0 ? lo - L : R - hi) + 0.13 + (hi - lo) * 0.05)), cx = e < 0 ? L + w / 2 + 0.02 : R - w / 2 - 0.02;
       f.put({ form: FK.pleat(w, h, rich ? 0.11 : 0.085, { tie: o.tie ? 0.42 : 0, side: e, v: v + (e > 0 ? 3 : 0), folds: Math.max(4, Math.round(w / 0.075)) }) }, cx, foot + h / 2, Z, w, h, 0.1, col, { mat: mat });
@@ -670,7 +669,7 @@
   /* ======================================================================== THE BATHROOM */
   // a WC against the wall behind it. o.lid: up; o.high: the cistern up the wall on its pipe
   function wc(B, x, z, yaw, o) {
-    o = o || {}; const f = pen(B, x, z, yaw), seat = o.seat == null ? 0xfbfaf6 : o.seat, SG = LOW ? 14 : 22;
+    o = o || {}; const f = pen(B, x, z, yaw), seat = o.seat == null ? 0xfbfaf6 : o.seat, SG = LOW ? 12 : 16;
     f.form(FK.loft("wcpan" + SG, [[0, 0, 0, { z: 0.3 }], [0, 0.21, 0.4, { z: 0.31, e: 3.2, sharp: 1 }], [0.03, 0.2, 0.38, { z: 0.31, e: 3 }], [0.1, 0.18, 0.32, { z: 0.3, e: 2.6 }], [0.19, 0.2, 0.34, { z: 0.32 }], [0.27, 0.29, 0.43, { z: 0.36 }], [0.34, 0.35, 0.49, { z: 0.385 }], [0.385, 0.365, 0.505, { z: 0.39 }], [0.4, 0.355, 0.49, { z: 0.39, sharp: 1 }], [0.4, 0.26, 0.35, { z: 0.405, sharp: 1 }], [0.33, 0.24, 0.32, { z: 0.4, ao: 0.7 }], [0.24, 0.17, 0.22, { z: 0.37, ao: 0.55 }], [0.2, 0.1, 0.12, { z: 0.36, ao: 0.45 }], [0.199, 0, 0, { z: 0.36, ao: 0.45 }]], { seg: SG, e: 2.2 }), 0, 0, 0, PORC);
     f.put({ round: 0.02 }, 0, 0.36, 0.12, 0.26, 0.09, 0.2, PORC); f.put({ cyl: 1, seg: 14 }, 0, 0.262, 0.37, 0.16, 0.003, 0.2, 0xa9c3cc);
     f.form(FK.loft("wcseat" + SG, [[0, 0.375, 0.47, { z: 0.4, sharp: 1 }], [0.016, 0.385, 0.48, { z: 0.4 }], [0.024, 0.36, 0.45, { z: 0.4 }], [0.022, 0.26, 0.34, { z: 0.41, sharp: 1 }], [0, 0.245, 0.32, { z: 0.41 }]], { seg: SG, e: 2.2 }), 0, 0.402, 0, seat);
@@ -729,7 +728,7 @@
     if (o.rail) { const w = len * 0.44, side = -e; f.bar(lx, 2.02, wide - 0.03, len, 0.02, met); f.put({ form: FK.pleat(w, 1.62, 0.07, { v: 4, side: side }) }, lx + side * (len / 2 - w / 2), 1.2, wide - 0.005, w, 1.62, 0.07, o.rail, { mat: "uph" }); }
   }
   // a riser on the pen's wall: bar mixer, hand shower on its slide, a wide head on the arm
-  function riser(f, lx, met, foot) { const y = foot || 1.02; f.bar(lx, y, 0.05, 0.26, 0.044, met); for (const e of [-1, 1]) { f.bar(lx + e * 0.15, y, 0.05, 0.045, 0.05, met); f.disc(lx + e * 0.075, y, 0.02, 0.045, 0.03, met); } f.tube([[lx, y, 0.05], [lx, 2.06, 0.05], [lx, 2.12, 0.08], [lx, 2.14, 0.15], [lx, 2.14, 0.36], [lx, 2.1, 0.385]], 0.0095, met, { seg: 6 }); f.put({ cyl: 0.5, seg: 16 }, lx, 2.075, 0.385, 0.22, 0.03, 0.22, met); f.put({ cyl: 1, seg: 14 }, lx, 2.058, 0.385, 0.19, 0.003, 0.19, 0x5a6064); f.put({ form: FK.pose(FK.shape({ cyl: 0.6, seg: 10 }, 0.085, 0.035, 0.085), 1.2, 0, 0) }, lx + 0.03, 1.72, 0.12, 1, 1, 1, met); f.tube([[lx + 0.03, 1.7, 0.1], [lx + 0.03, 1.56, 0.07]], 0.009, met, { seg: 5 }); f.tube([[lx + 0.03, 1.56, 0.07], [lx + 0.1, 1.28, 0.07], [lx + 0.09, 1.0, 0.08], [lx + 0.04, y - 0.03, 0.06]], 0.006, 0xb4babe, { seg: 5 }); }
+  function riser(f, lx, met, foot) { const y = foot || 1.02; f.bar(lx, y, 0.05, 0.26, 0.044, met); for (const e of [-1, 1]) { f.bar(lx + e * 0.15, y, 0.05, 0.045, 0.05, met); f.disc(lx + e * 0.075, y, 0.02, 0.045, 0.03, met); } f.tube([[lx, y, 0.05], [lx, 2.06, 0.05], [lx, 2.12, 0.08], [lx, 2.14, 0.15], [lx, 2.14, 0.36], [lx, 2.1, 0.385]], 0.0095, met, { seg: 5 }); f.put({ cyl: 0.5, seg: 12 }, lx, 2.075, 0.385, 0.22, 0.03, 0.22, met); f.put({ cyl: 1, seg: 10 }, lx, 2.058, 0.385, 0.19, 0.003, 0.19, 0x5a6064); f.put({ form: FK.pose(FK.shape({ cyl: 0.6, seg: 8 }, 0.085, 0.035, 0.085), 1.2, 0, 0) }, lx + 0.03, 1.72, 0.12, 1, 1, 1, met); f.tube([[lx + 0.03, 1.7, 0.1], [lx + 0.03, 1.56, 0.07]], 0.009, met, { seg: 5 }); f.tube([[lx + 0.03, 1.56, 0.07], [lx + 0.1, 1.28, 0.07], [lx + 0.09, 1.0, 0.08], [lx + 0.04, y - 0.03, 0.06]], 0.006, 0xb4babe, { seg: 3 }); }
   /* A SHOWER in a corner: the pen's origin the corner, +x along its back wall
      and +z out along the other; w by d. o.open: which side is the way in ("x" the
      end, "z" the front), o.tile: its two walls are tiled here */
@@ -899,6 +898,15 @@
     [[-1.05, 0.2, 0.011], [0.9, 0.3, 0.008]].forEach(function (q, i) { f.put({ form: FK.pose(FK.shape({ round: 0 }, q[2], d * q[1], 0.002), 0, 0, -q[0]) }, lx + Math.sin(q[0]) * d * q[1] / 2, y + Math.cos(q[0]) * d * q[1] / 2, 0.053 + i * 0.002, 1, 1, 1, INK); }); f.disc(lx, y, 0.057, 0.016, 0.004, BRASS);
   }
   // a dresser: cupboards under, the good plates on edge behind glass above
+  // a rack for a guest's bag: two crossed frames on their pivots, three straps across the top (about the pen, 0.6 wide)
+  function luggageRack(f, wd) {
+    f.B.whole(function () {
+      const M = { mat: "grain", seg: 5 };
+      for (const e of [-1, 1]) for (const c of [-1, 1]) f.tube([[e * (0.27 - (c > 0 ? 0.022 : 0)), 0, -c * 0.19], [e * (0.27 - (c > 0 ? 0.022 : 0)), 0.47, c * 0.19]], 0.013, wd, M);
+      for (const c of [-1, 1]) f.bar(0, 0.475, c * 0.19, 0.6, 0.028, wd); for (const e of [-0.19, 0, 0.19]) f(e, 0.487, 0, 0.055, 0.006, 0.4, 0x3a2a20);
+      f.solid(-0.3, 0.3, -0.21, 0.21, 0.5);
+    });
+  }
   function dresser(f, len, wood, s) {
     const M = { mat: "grain" }, D = 0.42, zf = D / 2, hD = 0.3, zb = -D / 2 + hD, y0 = 0.86, y1 = 2.02, n = Math.max(2, Math.round(len / 0.5)), w = len / n;
     f(0, 0.04, -0.01, len - 0.03, 0.08, D - 0.05, shade(wood, 0.7), M); f(0, 0.45, -0.012, len, 0.76, D - 0.024, shade(wood, 0.92), M); f.put({ round: 0.01 }, 0, y0 - 0.015, 0.008, len + 0.04, 0.03, D + 0.02, wood, M);
@@ -919,7 +927,7 @@
     picture: picture, print: print, mirror: mirror, rug: rug, DECOR: DN, front: front, pull: pull, cutTop: cutTop, bowlForm: bowlForm, tap: tap, things: T,
     fitting: fitting, chandelier: chandelier, rose: rose, sconce: sconce, kitchen: kitchen, wc: wc, paper: paper, basin: basin, mirrorCab: mirrorCab, barLight: barLight, tub: tub, riser: riser, shower: shower, towelRail: towelRail,
     radiator: radiator, vent: vent, fireplace: fireplace, toilet: toilet, vanity: vanity, nightstand: nightstand, tableLamp: tableLamp, drawTV: drawTV, drawLaptop: drawLaptop, frameArt: frameArt, coat: coat, garment: garment, shoes: shoes, hookRail: hookRail, peg: peg,
-    islandUnit: islandUnit, ottoman: ottoman, washer: washer, rack: rack, bin: bin, wallClock: wallClock, dresser: dresser, bear: bear, toys: toys, toyBox: toyBox,
+    islandUnit: islandUnit, ottoman: ottoman, washer: washer, rack: rack, bin: bin, wallClock: wallClock, dresser: dresser, luggageRack: luggageRack, bear: bear, toys: toys, toyBox: toyBox,
     shell: shell, panes: panes, lining: lining, leaf: leaf, face: face, mat: mat, hallWall: hallWall, open: open, HALLS: HALLS, shadeHex: shade, mixHex: mix, POSY: POSY, GLAZE: GLAZE,
   });
 })();
