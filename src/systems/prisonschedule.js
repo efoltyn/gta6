@@ -973,7 +973,7 @@
     let worst = null, wd = 0;
     for (let k = 0; k < list.length; k++) {
       const n = list[k];
-      if (!housed(n) || !n._muster || n.ko > 0) continue;
+      if (!housed(n) || !n._muster || n.ko > 0 || n._sm) continue;
       if (n.aiState === "fight" || n.aiState === "flee") continue;
       const p = n.group.position;
       if (inAssignedHousing(n, p.x, p.z, -0.5)) continue;
@@ -1752,7 +1752,7 @@
   const HAUL_AFTER_H = 0.5, HAUL_MAX = 2;
   const hauls = [];
   function haulable(n, day) {
-    if (n.dead || n.escaped || n._crowd || !n.group || n.cuffed) return false;
+    if (n.dead || n.escaped || n._crowd || !n.group || n.cuffed || n._sm) return false;
     if (n.aiState === "fight" || n.aiState === "flee" || n.rage) return false;
     if (CBZ.verbs && CBZ.verbs.held && CBZ.verbs.held(n)) return false;
     if (n._haulDay === day && (n._haulN | 0) >= 2) return false;

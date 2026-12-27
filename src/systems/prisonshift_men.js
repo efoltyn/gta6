@@ -95,6 +95,11 @@
     if (!live() || !alive(n)) { done(n); return null; }
     m.t += dt;
     const p = n.group.position, q = P().pos, sp = n.baseSpeed || 1.5, dq = Math.hypot(p.x - q.x, p.z - q.z);
+    // somebody has gone for him, or he for somebody: that is a fight now, and it is his
+    if (m.k !== "sprayed" && m.k !== "spent" && ((n.aiState === "fight" && n.foe) || (n.huntPlayer || 0) > 0)) { done(n); return null; }
+    if (n.aiState === "flee" && (m.k === "clear" || m.k === "test" || m.k === "tell" || m.k === "walk" || m.k === "ward")) { done(n); return null; }
+    // a hand is on him (a pat-down, the cuffs going on): his body is that verb's
+    if (CBZ.verbs && CBZ.verbs.sessionOf && CBZ.verbs.sessionOf(n)) { if (m.k !== "held") pose(n, null); stop(n); return 0; }
     n.social = null; n.foe = null; n._carErrand = null; n.aiTimer = Math.max(n.aiTimer || 0, 0.6);
     if (n.aiState === "wander" || n.aiState === "socialize" || !n.aiState) n.aiState = "shift";
     switch (m.k) {
@@ -143,7 +148,8 @@
         const d = Math.hypot(m.x - p.x, m.z - p.z);
         if (d > 0.8 && m.t < 25) { pose(n, null); return go(n, m.x, m.z, sp * 1.4); }
         stop(n); pose(n, "layLow");
-        const A = S().alarm; if (!A) return 0;
+        const A = S().alarm;
+        if (!A && dq > 3.4) return 0;                       // nobody is looking for him yet: he only has to be still
         // boots on gravel: he looks at whoever is near before he breaks
         let who = null, bd = 9;
         if (dq < 9) { who = q; bd = dq; }
@@ -323,7 +329,7 @@
     const L = n.loadout && n.loadout.items, i = L ? L.indexOf(item) : -1; if (i < 0 || !CBZ.prisonDropOne) return;
     L.splice(i, 1);
     const p = n.group.position, a = n.group.rotation.y + (Math.random() < 0.5 ? 1.7 : -1.7);
-    try { CBZ.prisonDropOne(item, p.x, 1.1, p.z, { dir: { x: Math.sin(a), z: Math.cos(a) }, speed: 3.2, up: 2.0 }); } catch (e) {}
+    try { CBZ.prisonDropOne(item, p.x, 1.1, p.z, { dir: a, speed: 3.2, up: 2.0 }); } catch (e) {}
     if (CBZ.worldSfx) CBZ.worldSfx("metal_hit", p.x, p.z, { ref: 7, volume: 0.35 });
   }
   function wrap() {
@@ -610,7 +616,11 @@
     }
     if (H.phase === "go") {
       H.gt += dt;
-      if (!K._sm || K._sm.k !== "stalk") { if (!K._sm || K._sm.k !== "held") drop(H); return; }
+      if (!K._sm || K._sm.k !== "stalk") {
+        // your order, your hands or your spray got to him first
+        if (!K._sm && D(K, { pos: q }) < 10) broke("talk"); else if (!K._sm || K._sm.k !== "held") drop(H);
+        return;
+      }
       if (H.near < 1.55) {
         H.phase = "blood"; H.bt = 0; log.stabs++;
         done(K); up(V); if (V._sm) done(V);
@@ -788,6 +798,14 @@
     if (caught(a)) return base.slice(0, 2).concat(["ps:write"]);
     return null;
   }
+  // the people you work with: one of them may walk with you a while
+  function staff(a) {
+    if (!live()) return null;
+    if (a.kind === "warden") return CBZ.warden && CBZ.warden.verbs ? CBZ.warden.verbs(a) : null;
+    if (a === S().sgt || a.towerPost || S().phase !== "day") return null;
+    if (a._shift && a._shift.k === "partner") return ["ps:back"];
+    return SH().partner() || a._shift ? null : ["ps:with"];
+  }
   function words() {
     const V = CBZ.prisonVerbTable; if (!V) return false; if (V["ps:take"]) return true;
     const ok = { ok: true, msg: "" }, add = function (id, label, fn, sub) { V[id] = { label: label, fn: function (a) { fn(a); return ok; }, sub: sub }; };
@@ -800,6 +818,8 @@
     add("ps:step", "Step back", stepBack);
     add("ps:hear", "Listen", hear, function () { return TIP && TIP.price ? String(TIP.price) : ""; });
     add("ps:brush", "Not now", brush);
+    add("ps:with", "Walk with me", function (a) { SH().askAlong(a); });
+    add("ps:back", "Send him back", function (a) { SH().sendBack(a); });
     return true;
   }
 
@@ -815,7 +835,7 @@
   });
 
   CBZ.prisonShiftMen = {
-    KEYS: KEYS, set: set, done: done, brew: brew, informant: informant, test: test, verbs: verbs, search: search, take: takeIt, write: write, bribe: bribe, letGo: letGo, spray: spray, cone: cone, eyes: eyes,
+    KEYS: KEYS, set: set, done: done, brew: brew, informant: informant, test: test, verbs: verbs, staff: staff, search: search, take: takeIt, write: write, bribe: bribe, letGo: letGo, spray: spray, cone: cone, eyes: eyes,
     spread: spread, stepBack: stepBack, hear: hear, think: think, order: order, hurt: hurt, log: log,
     hit: function () { return HIT; }, tip: function () { return TIP; }, tester: function () { return TEST; }, jump: function () { return JUMP; },
     // the man worth watching: whoever is carrying steel, the boldest first

@@ -82,15 +82,17 @@
 
   /* ---------------- the state of him ---------------- */
   const S = CBZ._shiftState = {
-    on: false, phase: "off", day: 0, rec: 0, dayRec: 0, has: null, clocked: false, count: null, hold: false, panelT: 0, call: null, sent: [],
-    events: [], evid: [], writes: 0, searches: 0, tossed: null, q: [], qT: 0, sgt: null, men: [], book: 0, dummy: null, runner: null, noted: [],
-    hist: { pillow: false, miscount: 0, missed: 0, blades: 0, lives: 0, lost: 0, bribes: 0 }, fade: null, over: false, best: "", worst: "", t: 0, rapped: null,
+    on: false, phase: "off", day: 0, rec: 0, dayRec: 0, respect: 0, has: null, clocked: false, count: null, hold: false, panelT: 0, call: null,
+    events: [], evid: [], writes: 0, searches: 0, tossed: null, q: [], qT: 0, sgt: null, men: [], book: 0, dummy: null, walk: null, stolen: null, keyMan: null,
+    hist: hist0(), fade: null, over: false, best: "", worst: "", t: 0, rapped: null,
   };
+  function hist0() { return { pillowNew: false, keysGone: false, saved: false, sold: false, miscount: 0, missed: 0, blades: 0, lost: 0, bribes: 0 }; }
   function freshDay() {
     S.has = { keys: false, radio: false, spray: 0 }; S.clocked = false; S.count = null; S.hold = false; S.panelT = 0; S.call = null; S.events.length = 0;
-    S.tossed = null; S.q.length = 0; S.qT = 0; S.book = 0; S.dummy = null; S.runner = null; S.dayRec = 0; S.best = ""; S.worst = ""; S.t = 0; S.rapped = null;
+    S.tossed = null; S.q.length = 0; S.qT = 0; S.book = 0; S.dummy = null; S.dayRec = 0; S.best = ""; S.worst = ""; S.t = 0; S.rapped = null;
     S.relief = null; S.pockets = null; S.fightCD = 0; S.alarm = null; S.wordSaid = false; S.lateT = 0; S.returned = { keys: false, radio: false, spray: false };
-    S.dayWrites = 0; S.daySearch = 0; S.helpT = 0; S.lastHp = 100; S.hurtT = 0; S.nag = 0; S.wentOut = false; S.wakeAt = -1; S.roll = 0;
+    S.dayWrites = 0; S.daySearch = 0; S.helpT = 0; S.roll = 0; S.nagD = false; S.open = null; S.tucked = false; S.tuckT = 0; S.answer = null; S.racking = null; S.punching = false;
+    S.walk = null; S.stolen = null; S.radioGone = false; S.ever = false; S.buzz = 0; S.deaf = 0; S.levT = 0; S.stripes = false; S.over = false;
   }
   function good(n, why, line) { S.rec += n; S.dayRec += n; if (why) S.best = why; if (CBZ.warden && CBZ.warden.officer && n >= 2) CBZ.warden.officer(1, null); if (line) radioIn(line); }
   function bad(n, why, line) { S.rec -= n; S.dayRec -= n; if (why) S.worst = why; if (CBZ.warden && CBZ.warden.officer) CBZ.warden.officer(-1, null); if (line) radioIn(line); }
@@ -126,13 +128,18 @@
     CBZ.prisonPrompt("ps-" + id, "@" + fn, label, Object.assign({ at: p, key: "E", bind: true, noReach: true }, o));
   }
   // the radio's own button: it answers whatever else you are standing at
-  function radioPill(fn, label, sub) { pill("radio", fn, label, null, { key: "Y", always: true, dock: true, group: "ps-radio", sub: sub || undefined }); }
+  function radioPill(fn, label, sub) { pill("radio", fn, label, null, { key: "Y", always: true, dock: true, group: "ps-radio", row: 9, sub: sub || undefined }); }
   function free() {
     const p = P(), K = kit(), V = CBZ.verbs;
     if (!p || p.dead || (p.stun || 0) > 0 || (p.captureState && p.captureState !== "normal")) return false;
     if (K && K.busy(p)) return false;
     if (V && V.pickupOf && V.pickupOf(p)) return false;
     return !(V && V.busy && V.busy(p));
+  }
+  // a hand on a thing. (CBZ.verbs.touch runs fn itself when it cannot play, so fn runs once either way.)
+  function hand(spec, fn) {
+    const V = CBZ.verbs;
+    if (V && V.touch) V.touch(P(), Object.assign({ kind: "handle", again: true, onTouch: fn }, spec)); else fn();
   }
   function near(p, r) { const q = P().pos; return !!p && Math.abs((p.y || 0) - (q.y || 0)) < 2.6 && Math.hypot(p.x - q.x, p.z - q.z) < r; }
   function facing(p, c) {
@@ -197,9 +204,12 @@
   function plan() {
     const R = room(), cells = groundCells().filter(function (c) { return menIn(c).length === 1; });
     const M = CBZ.prisonShiftMen;
-    const wantDummy = R && cells.length > 6 && !(S.lastDummy === S.day - 1) && (S.day === 2 && !S.lastDummy ? true : Math.random() < 0.5);
+    // a man who has your keys does not stay for breakfast
+    const km = S.keyMan; S.keyMan = null;
+    const hasKm = !!km && cells.some(function (c) { return menIn(c)[0] === km; });
+    const wantDummy = R && cells.length > 6 && (hasKm || (S.lastDummy !== S.day - 1 && (S.day === 2 && !(S.lastDummy > 0) ? true : Math.random() < 0.5)));
     if (wantDummy) {
-      const L = cells.map(function (c) { const n = menIn(c)[0]; return { c: c, n: n, w: ((n.personality && n.personality.nerve) || 0.5) + Math.random() * 0.5 - (n.isLeader ? 1 : 0) - (n.role === "merchant" || n.role === "dealer" ? 1 : 0) }; });
+      const L = cells.map(function (c) { const n = menIn(c)[0]; return { c: c, n: n, w: (n === km ? 9 : 0) + ((n.personality && n.personality.nerve) || 0.5) + Math.random() * 0.5 - (n.isLeader ? 1 : 0) - (n.role === "merchant" || n.role === "dealer" ? 1 : 0) }; });
       L.sort(function (a, b) { return b.w - a.w; });
       const o = L[0], h = hideSpot();
       if (o && h && R.dummy.show(o.c)) {
@@ -217,10 +227,11 @@
     const sl = cells.filter(function (c) { return !S.dummy || c !== S.dummy.cell; });
     const k = 1 + (Math.random() < 0.6 ? 1 : 0);
     for (let i = 0; i < k && sl.length; i++) { const n = menIn(sl.splice((Math.random() * sl.length) | 0, 1)[0])[0]; if (n) n._sleepIn = true; }
-    if (M && M.plan) M.plan(S);
     // what the radio will want of you, and when
     S.events.push({ h: 7.7 + Math.random() * 0.5, fn: orderToss });
     if (M) {
+      // the new man is looked over on his first morning, and again if the yard thinks he is soft
+      if (S.day === 1 || S.respect < -2) S.events.push({ h: 7.25 + Math.random() * 0.2, fn: M.test });
       S.events.push({ h: 8.6 + Math.random() * 0.6, fn: M.brew });
       S.events.push({ h: 10.2 + Math.random() * 0.8, fn: M.informant });
       S.events.push({ h: 13.2 + Math.random() * 0.6, fn: S.day > 1 && Math.random() < 0.5 ? orderToss : M.brew });
@@ -261,6 +272,7 @@
     // what he remembers, worst first
     const y = S.yday;
     if (y) {
+      if (y.keys) L.push([sg, "Every lock in here got changed last night. That's you.", 3]);
       if (y.pillow) L.push([sg, "You counted a pillow yesterday.", 2.4]);
       else if (y.lost) L.push([sg, "A man bled out on your watch.", 2.4]);
       else if (y.saved) L.push([sg, "Good work on the yard yesterday.", 2.2]);
@@ -282,8 +294,8 @@
     const m = R.mesh[what];
     const got = function () {
       if (m) m.visible = false;
-      if (what === "keys") { S.has.keys = true; sfx("coin", 0.5); } else if (what === "radio") { S.has.radio = true; sfx("click", 0.6); } else { S.has.spray = 5; sfx("cloth", 0.5); }
-      if (what === "radio") S.q.push(["radio", "Control to " + "ground tier. Radio check.", 2.6]);
+      if (what === "keys") { S.has.keys = S.ever = true; sfx("coin", 0.5); } else if (what === "radio") { S.has.radio = true; sfx("click", 0.6); } else { S.has.spray = 5; sfx("cloth", 0.5); }
+      if (what === "radio" && S.phase !== "off") S.q.push(["radio", "Control to ground tier. Radio check.", 2.6]);
     };
     if (V && V.pickup && m) V.pickup(P(), m, { pose: "grip", onTaken: got }); else got();
   }
@@ -309,8 +321,7 @@
     if (!V || !V.pickup || !V.touch) { stamp(); end(); return; }
     V.pickup(P(), card, { pose: "card", keep: true, onTaken: function () { sfx("paper", 0.4); }, onDone: function () {
       const p = R.at.card;
-      const h = V.touch(P(), { point: { x: p.x, y: p.y, z: p.z }, normal: { x: p.nx, y: 0, z: p.nz }, kind: "card", hold: 0.35, key: "ps-clock", again: true, onTouch: stamp, onDone: end });
-      if (!h) { stamp(); end(); }
+      V.touch(P(), { point: { x: p.x, y: p.y, z: p.z }, normal: { x: p.nx, y: 0, z: p.nz }, kind: "card", hold: 0.35, key: "ps-clock", again: true, onTouch: stamp, onDone: end });
     } });
   }
   CBZ.psClockIn = function () { punch(function () { S.clocked = true; S.lateT = Math.max(0, hour() - 5); }); };
@@ -321,8 +332,8 @@
      ========================================================== */
   function takesCount(id) { return on() && S.on && id === "wake" && S.phase !== "off" && !S.over; }
   function startCount() {
-    S.phase = "count"; S.hold = true; S.wakeAt = S.t;
-    S.count = { n: new Map(), tally: 0, tries: 0, t: 0, said: 0 };
+    S.phase = "count"; S.hold = true;
+    S.count = { n: new Map(), tally: 0, tries: 0, t: 0, said: 0, wait: false, held: false };
   }
   function cellHere() {
     const L = groundCells(), q = P().pos; let b = null, bd = 1.75;
@@ -344,12 +355,11 @@
   /* KNUCKLES ON THE BARS. A sleeper stirs and swears and gets up. A man who is
      up already looks round. A blanket does neither. */
   CBZ.psRap = function () {
-    const c = HERE, V = CBZ.verbs; if (!c || !free()) return;
+    const c = HERE; if (!c || !free()) return;
     let k = 0;
     const knock = function () { at("metal_hit", c.doorX, c.doorZ, 0.55, 9); if (++k < 3) later(0.17, knock); else later(0.55, function () { answer(c); }); };
     const w = Math.min(0.42, (c.half || 0.6) * 0.6), side = c.dx ? { x: c.doorX, z: c.doorZ + w } : { x: c.doorX + w, z: c.doorZ };
-    const h = V && V.touch ? V.touch(P(), { point: { x: side.x + c.dx * 0.06, y: (c.fy || 0) + 1.28, z: side.z + c.dz * 0.06 }, normal: { x: c.dx, y: 0, z: c.dz }, kind: "handle", hold: 0.55, key: "ps-rap", again: true, onTouch: knock }) : null;
-    if (!h) knock();
+    hand({ point: { x: side.x + c.dx * 0.06, y: (c.fy || 0) + 1.28, z: side.z + c.dz * 0.06 }, normal: { x: c.dx, y: 0, z: c.dz }, hold: 0.55, key: "ps-rap" + c.i }, knock);
   };
   const UP = ["Yeah. I'm up.", "All right, all right.", "I heard you.", "It's five in the morning, man."];
   const HI = ["Right here, boss.", "Still here.", "Where would I go?", "Yeah?"];
@@ -372,16 +382,15 @@
     if (c.locked && !r) CBZ.cellblock.setDoor(c, false, true);
   };
   CBZ.psPull = function () {
-    const R = room(), V = CBZ.verbs, D = S.dummy; if (!R || !D || !free()) return;
+    const R = room(), D = S.dummy; if (!R || !D || !free()) return;
     const p = R.dummy.at(); if (!p) return;
     const pull = function () { sfx("cloth", 0.9); R.dummy.pull(); D.found = true; D.foundT = S.t; };
-    const h = V && V.touch ? V.touch(P(), { point: p, normal: { x: Math.sign(P().pos.x - p.x) || 1, y: 0.3, z: 0 }, kind: "handle", hold: 0.3, key: "ps-pull", again: true, onTouch: pull }) : null;
-    if (!h) pull();
+    hand({ point: p, normal: { x: Math.sign(P().pos.x - p.x) || 1, y: 0.3, z: 0 }, hold: 0.3, key: "ps-pull" + S.day }, pull);
   };
   CBZ.psCallIt = function () {
     if (!free()) return;
     const D = S.dummy, C = S.count;
-    if (D && D.found && !D.called) { D.called = true; radioOut("Dummy in " + tagOf(D.cell) + ". One out.", raise); return; }
+    if (D && D.found && !D.called) { D.called = true; radioOut("Dummy in " + tagOf(D.cell) + ". One out.", function () { raise(true); }); return; }
     if (!C || !(C.tally > 0)) return;
     const n = C.tally;
     C.wait = true;
@@ -392,6 +401,9 @@
     const C = S.count; if (!C) return;
     C.wait = false;
     const D = S.dummy, real = bodies(), gone = D && !D.found ? 1 : 0;
+    // the one you took out of the yard yourself is in cuffs, not in his cell
+    const out = D && D.early && menIn(D.cell).indexOf(D.n) < 0 ? 1 : 0;
+    if (out && (n === real || n === real + 1)) { radioIn("Copy, " + word(real) + " and one in cuffs. Rack them."); good(1, "count"); cleared(); return; }
     if (n === S.book && real + gone === S.book) {
       if (gone) D.passed = true;
       radioIn(gone ? "Copy, " + word(n) + ". Rack them." : pick(["Good count. Rack them.", "Copy, " + word(n) + ". Rack them.", "Count's clear. Rack them."]));
@@ -401,7 +413,11 @@
     }
     C.tries++;
     S.hist.miscount++;
-    if (C.tries >= 2) { bad(2, "count", "I'll send somebody who can count."); cleared(); C.sub = true; return; }
+    if (C.tries >= 2) {
+      // your number was right about him and you did not see why: somebody else goes and looks
+      if (gone && n === real) { bad(1, "count", "Stay there. I'm sending a man."); C.held = true; later(9, function () { if (!D.found) { D.found = D.called = true; const R = room(); if (R) R.dummy.pull(); radioIn("It's a pillow. " + tagOf(D.cell) + ". You walked past it."); raise(false); } }); return; }
+      bad(2, "count", "I'll send somebody who can count."); if (gone) D.passed = true; cleared(); return;
+    }
     radioIn("Book says " + word(S.book) + ". Count again.");
     C.n.clear(); C.tally = 0;
   }
@@ -409,17 +425,24 @@
 
   /* ONE OUT. The siren, everybody behind his door, two officers to the yard,
      and whoever finds him first. */
-  function raise() {
-    const D = S.dummy; if (!D) return;
-    S.alarm = { t: 0, n: D.n, said: 0 };
-    radioIn("Lock it down. Find him.");
+  function raise(mine) {
+    const D = S.dummy; if (!D || S.alarm) return;
+    S.alarm = { t: 0, n: D.n };
+    if (mine) radioIn("Lock it down. Find him."); else later(3, function () { radioIn("Lock it down. Find him."); });
     if (CBZ.sfx) CBZ.sfx("siren");
     if (CBZ.lockdown) CBZ.lockdown.begin("count", { hunt: false, max: 160 });
-    good(3, "dummy");
+    if (mine) good(3, "dummy");
     if (S.count) S.count.held = true;
     const H = hides().slice(), L = officers().filter(function (x) { return !x._shift && !x._duty && x !== S.sgt; }).sort(function (a, b) { return dist(a, 0, 20) - dist(b, 0, 20); }).slice(0, 2);
     L.forEach(function (m, i) { m._shift = { k: "sweep", pts: H.filter(function (_, j) { return j % 2 === i; }), i: 0, t: 0 }; });
     later(3.5, function () { radioIn("He's not in the wing. Try the yard."); });
+  }
+  /* YOU FOUND THE MAN BEFORE ANYBODY MISSED HIM. */
+  function earlyCatch() {
+    const D = S.dummy; if (!D || D.found || D.done || S.alarm || !D.n.cuffed || S.phase === "off") return;
+    D.found = D.called = D.done = D.early = true; D.n._shiftGone = false;
+    good(4, "caught"); S.hist.saved = true;
+    radioOut("I've got one in the yard. He's out of " + tagOf(D.cell) + ".", function () { later(1, function () { radioIn("Out of a locked cell? Bring him in.", 2.8); }); });
   }
   function alarmTick(dt) {
     const A = S.alarm, n = A.n; if (!A) return;
@@ -440,12 +463,12 @@
   }
 
   /* ---- the lever ---- */
-  function holdDoors() { return on() && S.on && S.hold; }
+  // from the moment you come on until the lever is thrown
+  function holdDoors() { return on() && S.on && (S.hold || S.phase === "setup" || S.phase === "in"); }
   CBZ.psRack = function () {
-    const R = room(), V = CBZ.verbs; if (!R || S.racking || !free()) return;
+    const R = room(); if (!R || S.racking || !free()) return;
     const p = R.at.panel;
-    const h = V && V.touch ? V.touch(P(), { point: { x: p.x, y: p.y, z: p.z }, normal: { x: 0, y: 0.6, z: 0.8 }, kind: "handle", hold: 0.6, key: "ps-lever", again: true, onTouch: rack }) : null;
-    if (!h) rack();
+    hand({ point: { x: p.x, y: p.y, z: p.z }, normal: { x: 0, y: 0.6, z: 0.8 }, hold: 0.6, key: "ps-lever" + S.day }, rack);
   };
   function rack() {
     if (S.racking) return;
@@ -453,18 +476,20 @@
     const R = room(); if (R) at("switch", R.at.panel.x, R.at.panel.z, 0.9, 8);
   }
   function rackTick(dt) {
-    const K = S.racking, R = room(); if (!K) return;
+    const K = S.racking, R = room();
+    if (!K) { if (S.levT > 0 && R) { S.levT -= dt; if (S.levT < 0.5) R.lever(Math.max(0, S.levT / 0.5)); } return; }      // eased back up for the evening
     K.t += dt;
     if (R) R.lever(Math.min(1, K.t / 0.4));
-    while (K.i < K.L.length && K.t > 0.45 + K.i * 0.16) { const c = K.L[K.i++]; c._keyed = true; CBZ.cellblock.setDoor(c, false, true); at("door_open", c.doorX, c.doorZ, 0.9, 16); }
-    if (K.i >= K.L.length && K.t > 0.9 + K.L.length * 0.16) { S.racking = null; S.hold = false; if (S.phase === "rack") startDay(); if (R) later(6, function () { if (R.lever) R.lever(0); }); }
+    while (K.i < K.L.length && K.t > 0.45 + K.i * 0.16) { const c = K.L[K.i++]; c._keyed = true; CBZ.cellblock.setDoor(c, false, true); }      // (each leaf voices itself)
+    if (K.i >= K.L.length && K.t > 0.9 + K.L.length * 0.16) { S.racking = null; S.hold = false; S.levT = 5; if (S.phase === "rack") startDay(); }
   }
   function startDay() { S.phase = "day"; if (CBZ.DAY_SECONDS) CBZ.DAY_SECONDS.escape = HOUR_DAY * 24; }
 
   /* ==========================================================
      THE RADIO: it calls you, and it wants an answer
      ========================================================== */
-  function ring(c) {                                      // {line, copy(), miss(), again}
+  function ring(c) {                                      // {line, copy(), miss()}
+    if (!S.has.radio && !S.radioGone) S.deaf++;            // he is calling a man who left his set on the wall
     if (!S.has.radio || S.call) return false;
     S.call = Object.assign({ t: 0, n: 1 }, c);
     radioIn(c.line, 3.6);
@@ -487,7 +512,7 @@
   /* ---- SHAKE A CELL DOWN. Four places a man puts a thing, and it is really
      in one of them if he really has one. */
   const SPOTS = ["mattress", "toilet", "shelf", "pillow"];
-  const CONTRA = /shiv|shank|knuckle|razor|burner|phone|pills|powder|hooch|painkiller|lockpick|handcuff key|hacksaw|contraband map|rope|revolver|pistol|shotgun|gun/i;
+  const CONTRA = /shiv|shank|knuckle|razor|burner|phone|pills|powder|hooch|painkiller|lockpick|handcuff key|block keys|hacksaw|contraband map|rope|revolver|pistol|shotgun|gun/i;
   function carried(n) { const E = CBZ.econ, L = E && E.rollDrops ? E.rollDrops(n, { peek: true }) : null; return L ? L.items.filter(function (x) { return CONTRA.test(x); }) : []; }
   function orderToss() {
     const R = room(); if (!R || S.tossed) return;
@@ -501,14 +526,14 @@
   }
   let SPOT = null;
   CBZ.psCheck = function () {
-    const T = S.tossed, k = SPOT, R = room(), V = CBZ.verbs; if (!T || !k || !free()) return;
+    const T = S.tossed, k = SPOT, R = room(); if (!T || !k || !free()) return;
     const p = R.stash(T.cell, k);
     const feel = function () {
+      if (T.done[k]) return;
       sfx(k === "toilet" ? "metal_hit" : "cloth", 0.6); T.done[k] = true;
       if (k === T.key && T.item) reveal(T, p); else if (SPOTS.every(function (s) { return T.done[s]; })) T.clean = true;
     };
-    const h = V && V.touch ? V.touch(P(), { point: { x: p.x, y: p.y, z: p.z }, normal: { x: p.nx, y: 0, z: p.nz }, kind: "handle", hold: 0.8, key: "ps-toss" + k, again: true, onTouch: feel }) : null;
-    if (!h) feel();
+    hand({ point: { x: p.x, y: p.y, z: p.z }, normal: { x: p.nx, y: 0, z: p.nz }, hold: 0.8, key: "ps-toss" + k + (S.t | 0) }, feel);
     // he does not like it, if he is there to see it
     const n = T.n; if (alive(n) && dist(n, T.cell.x, T.cell.z) < 9) { if (CBZ.npcStare) CBZ.npcStare(n, 3, P().pos); if (!T.said) { T.said = true; later(0.8, function () { say(n, T.item ? "There's nothing in there." : "You know I'm clean, man.", 2); }); } }
   };
@@ -538,7 +563,7 @@
     });
     if (T.mesh && T.mesh.parent) T.mesh.parent.remove(T.mesh);
   };
-  function short(item) { const s = String(item || "").toLowerCase(); return /shiv|shank|razor/.test(s) ? "blade" : /phone/.test(s) ? "phone" : /pill|powder|painkiller/.test(s) ? "bag of pills" : /hooch/.test(s) ? "bottle" : s; }
+  function short(item) { const s = String(item || "").toLowerCase(); return /shiv|shank|razor/.test(s) ? "blade" : /phone/.test(s) ? "phone" : /pill|powder|painkiller/.test(s) ? "bag of pills" : /hooch/.test(s) ? "bottle" : /block keys/.test(s) ? "keys" : s; }
   // off him (or out of his cell) and into your pocket: evidence, until it is in the box
   function seize(n, item) {
     const L = n && n.loadout && n.loadout.items; if (L) { const i = L.indexOf(item); if (i >= 0) L.splice(i, 1); }
@@ -550,12 +575,12 @@
   }
   function held() { const E = CBZ.econ; return S.evid.filter(function (e) { return !E || !E.hasItem || E.hasItem(e.item); }); }
   CBZ.psDrop = function () {
-    const R = room(), V = CBZ.verbs, L = held(); if (!R || !L.length || !free()) return;
+    const R = room(), e = held()[0]; if (!R || !e || !free() || e.going) return;
     const p = R.at.drop;
-    const h = V && V.touch ? V.touch(P(), { point: { x: p.x, y: p.y, z: p.z }, normal: { x: p.nx, y: 0, z: p.nz }, kind: "card", hold: 0.3, key: "ps-drop", again: true, onTouch: drop }) : null;
-    if (!h) drop();
+    e.going = true;
+    hand({ point: { x: p.x, y: p.y, z: p.z }, normal: { x: p.nx, y: 0, z: p.nz }, kind: "card", hold: 0.3, key: "ps-drop" + (S.t * 10 | 0) }, drop);
     function drop() {
-      const e = L[0]; at("metal_hit", p.x, p.z, 0.5, 6);
+      at("metal_hit", p.x, p.z, 0.5, 6);
       if (CBZ.econ && CBZ.econ.takeItem) CBZ.econ.takeItem(e.item, 1);
       S.evid.splice(S.evid.indexOf(e), 1);
       if (!(S.pockets && S.pockets.asked)) good(1, "evidence");
@@ -644,30 +669,88 @@
       if (n && CBZ.prisonBrain && CBZ.prisonBrain.beginCase) { say(gd, pick(["Get down!", "On the ground!", "Back off him!"]), 1.8); n.huntPlayer = Math.min(n.huntPlayer || 0, 1); CBZ.prisonBrain.beginCase(gd, n, "assault"); }
       return true;
     }
+    if (J.k === "partner") {
+      // at your shoulder: he keeps your pace, looks where you are not looking,
+      // and is in it before you ask when it starts
+      if (S.phase !== "day" || J.t > J.max || gd.ko > 0) { if (S.phase === "day") say(gd, pick(["I gotta get back to my post.", "You're good. I'm heading back."]), 2); release(gd); return false; }
+      const n = trouble();
+      if (n) { gd._shift = { k: "backup", t: 0, x: q.x, z: q.z }; return true; }
+      const yaw = CBZ.playerChar ? CBZ.playerChar.group.rotation.y : 0, sx = Math.sin(yaw), sz = Math.cos(yaw);
+      const tx = q.x - sx * 0.95 + sz * 0.95, tz = q.z - sz * 0.95 - sx * 0.95, d = Math.hypot(tx - p.x, tz - p.z), dq = Math.hypot(q.x - p.x, q.z - p.z);
+      if (d > 0.9 && dq > 1.5) { const sp = gd.speed || 2.4; W(gd, tx, tz, d > 6 ? sp * 2 : d > 2.2 ? sp * 1.45 : sp, dt, 0.5, false, q.y); return true; }
+      ST(gd, dt);
+      if ((J.look = (J.look || 0) - dt) < 0) { J.look = 1.6 + Math.random() * 2; J.a = yaw + (Math.random() - 0.5) * 2.6; }
+      F(gd, p.x + Math.sin(J.a || yaw), p.z + Math.cos(J.a || yaw), 0.001, dt);
+      return true;
+    }
     if (J.k === "relief") {
       const d = Math.hypot(q.x - p.x, q.z - p.z);
       if (J.said) { J.after = (J.after || 0) + dt; ST(gd, dt); F(gd, q.x, q.z, 0.001, dt); if (J.after > 4) release(gd); return true; }
       if (d > 2.3 && J.t < 80) { W(gd, q.x, q.z, (gd.speed || 2.4) * 1.15, dt, 1.7, false, q.y); return true; }
       J.said = true; ST(gd, dt); say(gd, pick(["I got it. Go home.", "Go home. I got them.", "You're off. I have it."]), 2.6);
-      S.phase = "off"; S.wentOut = true;
+      S.phase = "off";
       return true;
     }
     return false;
+  }
+
+  /* "WITH ME." One of them walks with you for a while, if he thinks you are
+     worth being seen with. Men do not start things in front of two uniforms. */
+  function partner() { const L = CBZ.guards || []; for (let i = 0; i < L.length; i++) if (L[i]._shift && L[i]._shift.k === "partner" && alive(L[i])) return L[i]; return null; }
+  function askAlong(gd) {
+    if (!free() || S.phase !== "day" || partner()) return;
+    me("Walk with me.", 1.4);
+    const busyMan = gd._duty || gd._yardCase || gd._escort || gd.hunt > 0 || gd._shift;
+    later(0.9, function () {
+      if (!alive(gd) || S.phase !== "day") return;
+      if (busyMan) return say(gd, "I'm in the middle of something.", 2);
+      if (S.rec < -2 || S.dayRec < -3) return say(gd, pick(["Ask somebody else.", "I heard about you. No."]), 2.2);
+      if ((gd._psWalk || 0) > S.t) return say(gd, "I just did that.", 1.8);
+      gd._psWalk = S.t + 170;
+      say(gd, pick(["Sure.", "Yeah, all right.", "Lead the way."]), 1.6);
+      gd._duty = null; gd.investigate = null; gd._shift = { k: "partner", t: 0, max: 80 + Math.random() * 30 };
+    });
+  }
+  function sendBack(gd) { if (!gd._shift || gd._shift.k !== "partner") return; me("I'm good. Go ahead.", 1.6); release(gd); }
+  /* NO KEYS: the man at the board in control can see you standing at a door,
+     and after he has looked at you for a while he opens it. */
+  function boardTick() {
+    if (S.has.keys || !S.ever || !CBZ.prisonDoorList) { S.buzz = 0; return; }
+    const L = CBZ.prisonDoorList(), q = P().pos; let here = null;
+    for (let i = 0; i < L.length && !here; i++) {
+      const s = L[i]; if (!s || !s.at || /^prison-cell-/.test(String(s.id))) continue;
+      let p = null; try { p = s.at(); } catch (e) {}
+      if (p && Math.hypot(p.x - q.x, p.z - q.z) < 2.3 && Math.abs((p.y || 0) - (q.y || 0)) < 3) here = p;
+    }
+    if (!here) { S.buzz = 0; return; }
+    const was = S.buzz; S.buzz += 0.5;
+    if (was < 4 && S.buzz >= 4) at("switch", here.x, here.z, 0.9, 7);
+  }
+  function hasKeys() {
+    if (!S.on || !S.has || S.has.keys || S.buzz >= 4) return true;
+    const m = S.ever ? partner() : null; return !!m && dist(m, P().pos.x, P().pos.z) < 5;
   }
 
   /* ==========================================================
      THE END OF IT
      ========================================================== */
   function relief() {
-    S.phase = "relief"; S.tossed = null; S.call = null; S.answer = null; S.open = null;
+    S.phase = "relief"; S.call = null; S.answer = null; S.open = null;
+    if (S.tossed) { if (S.tossed.mesh && S.tossed.mesh.parent) S.tossed.mesh.parent.remove(S.tossed.mesh); S.tossed = null; }
     const q = P().pos, L = officers().filter(function (x) { return x !== S.sgt && !x._shift && !x._duty && !x._yardCase && !(x.hunt > 0); }).sort(function (a, b) { return dist(a, q.x, q.z) - dist(b, q.x, q.z); });
     if (L[0]) L[0]._shift = { k: "relief", t: 0 }; else { S.phase = "off"; radioIn("You're off. Bring my keys back."); }
     S.reliefT = S.t;
   }
+  // you are back and there is nothing on your belt
+  function noKeys() {
+    const sg = S.sgt; S.returned.keys = true;
+    if (S.stolen) { S.keyMan = S.stolen.n; S.hist.keysGone = true; script([[sg, "Where are my keys?", 2.4], [sg, "Every lock in the building. Tonight.", 2.8]]); bad(4, "keys"); }
+    else { script([[sg, "You never left this room.", 2.6]]); bad(5, "idle"); }
+  }
   function lastWord() {
     S.wordSaid = true;
     const sg = S.sgt, d = S.dayRec, L = [], E = held();
-    if (S.hist.sold && !S.hist.soldSaid) S.hist.soldSaid = true;
+    if (S.deaf > 0) { L.push([sg, "I called you all day. You left your radio.", 2.8]); bad(2, "radio"); }
     if (S.hist.pillowNew) L.push([sg, "You counted a pillow.", 2.4], [sg, "He's in the next county by now.", 2.6]);
     else if (S.worst === "death") L.push([sg, "They mopped the yard. Think about it.", 2.8]);
     else if (d >= 6) L.push([sg, "That's how it's done.", 2]);
@@ -677,7 +760,7 @@
     if (E.length && (S.rec < 2 || S.hist.bribes || Math.random() < 0.4)) {
       L.push([sg, "Pockets. All of it.", 2.4, function () { S.pockets = { asked: true, t: 0 }; }]);
     }
-    if (S.rec <= -7) L.push([sg, "Leave the badge too. You're done.", 3, function () { later(2.6, function () { finish(false, "fired"); }); }]);
+    if (S.rec <= -7) L.push([sg, "Leave the badge too. You're done.", 3, function () { S.over = true; later(2.6, function () { finish(false, "fired"); }); }]);
     else if (S.day >= 3 && S.rec >= 14) L.push([sg, "Warden wants you in stripes.", 2.8, function () { S.stripes = true; }]);
     script(L);
   }
@@ -711,8 +794,8 @@
   }
   function nextDay() {
     const H = S.hist;
-    S.yday = { rec: S.dayRec, pillow: !!H.pillowNew, lost: S.worst === "death", saved: !!H.saved, sold: !!H.sold };
-    H.pillowNew = false; H.saved = false; H.sold = false;
+    S.yday = { rec: S.dayRec, pillow: !!H.pillowNew, lost: S.worst === "death", saved: !!H.saved, sold: !!H.sold, keys: !!H.keysGone };
+    H.pillowNew = H.saved = H.sold = H.keysGone = false;
     const pl = P();
     pl.hp = Math.max(pl.hp || 0, 100);
     S.day++;
@@ -723,6 +806,8 @@
     const R = room(), pl = P(), M = CBZ.prisonShiftMen;
     freshDay();
     if (M && M.reset) M.reset(true);
+    if (CBZ.lockdown && CBZ.lockdown.end) CBZ.lockdown.end();
+    (CBZ.npcs || []).forEach(function (n) { n._sleepIn = false; n._shiftGone = false; });
     officers().forEach(function (g2) { g2._shift = null; });
     if (CBZ.DAY_SECONDS) CBZ.DAY_SECONDS.escape = HOUR_MORNING * 24;
     CBZ.dayJump(START);
@@ -754,21 +839,21 @@
   let started = false, slow = 0;
   function newJob() {
     stopAll();
-    S.day = 1; S.rec = 0; S.evid.length = 0; S.yday = null; S.sgt = null; S.over = false; S.stripes = false; S.lastDummy = 0; S.writes = 0; S.searches = 0;
-    S.hist = { pillow: false, miscount: 0, missed: 0, blades: 0, lives: 0, lost: 0, bribes: 0 };
+    S.day = 1; S.rec = 0; S.evid.length = 0; S.yday = null; S.sgt = null; S.lastDummy = -5; S.writes = 0; S.searches = 0; S.respect = 0; S.keyMan = null;
+    S.hist = hist0();
     begin();
   }
   CBZ.onAlways(39.9, function () {
     const g = G(), st = g.state;
-    if (S.on && (g.mode !== "escape" || g.role !== "cop" || st === "title" || st === "lost" || st === "won")) { stopAll(); started = false; }
-    if (st === "title" || st === "lost" || st === "won" || g.mode !== "escape") started = false;
+    if (g.mode === "escape" && g.role === "cop" && st !== "title" && st !== "lost" && st !== "won") return;
+    if (S.on) stopAll();
+    started = false; S.over = false;
   });
   CBZ.onUpdate(39.95, function (dt) {
     if (!on()) return;
     const fresh = newRun ? newRun() : false;
-    if ((!started || fresh) && room() && !S.over) { started = true; newJob(); }
-    else if (fresh) { S.over = false; started = true; newJob(); }
-    if (!S.on) { return; }
+    if ((!started || fresh) && room()) { started = true; newJob(); }
+    if (!S.on) return;
     S.t += dt;
     for (let i = LATER.length - 1; i >= 0; i--) { const L = LATER[i]; if ((L.t -= dt) <= 0) { LATER.splice(i, 1); try { L.fn(); } catch (e) { console.error("[shift]", e); } } }
     fadeTick(dt); talk(dt); rackTick(dt);
@@ -790,7 +875,7 @@
       if (S.panelT > 75) { bad(1, "doors"); rack(); }
     }
     if (S.phase === "day") {
-      for (let i = 0; i < S.events.length; i++) if (h >= S.events[i].h && h < S.events[i].h + 3) { if (S.call || S.tossed) break; const e = S.events.splice(i, 1)[0]; if (e.fn) e.fn(); break; }
+      for (let i = 0; i < S.events.length; i++) if (h >= S.events[i].h && h < S.events[i].h + 3) { if (S.call || S.tossed || S.walk) break; const e = S.events.splice(i, 1)[0]; if (e.fn) e.fn(); break; }
       if (S.dummy && S.dummy.passed && !S.dummy.done && h > 6.6) gone();
       if (S.dummy && S.dummy.left && !S.dummy.told && h > 11.6) toldShort();
       if (S.tossed && (S.tossed.t += dt) > 130) { const T = S.tossed; S.tossed = null; S.open = null; if (T.mesh && T.mesh.parent) T.mesh.parent.remove(T.mesh); bad(1, "search", tagOf(T.cell) + ". I asked you this morning."); }
@@ -798,8 +883,11 @@
     }
     if (S.phase === "relief" && S.t - S.reliefT > 95) S.phase = "off";
     callTick(dt); answerTick(dt); pocketsTick(dt);
-    if ((slow -= dt) <= 0) { slow = 0.5; fightWatch(); }
-    if (S.phase === "off" && !S.wordSaid && S.returned.keys && near(R.sergeant, 9)) lastWord();
+    if ((slow -= dt) <= 0) { slow = 0.5; fightWatch(); boardTick(); earlyCatch(); }
+    if (S.phase === "off" && !S.wordSaid && near(R.sergeant, 9)) {
+      if (!S.has.keys && !S.returned.keys) noKeys();
+      if (S.returned.keys) lastWord();
+    }
     prompts();
   });
   function countTick(dt) {
@@ -840,7 +928,7 @@
       const inn = S.phase === "in" || S.phase === "count" || S.phase === "rack" || S.phase === "day", out = S.phase === "off";
       const reach = 1.45;
       if (!S.clocked && !out) { if (near(A.card, reach)) pill("card", "psClockIn", "Clock in", A.card); }
-      else if (out && S.returned.keys && !S.q.length) { if (near(A.card, reach)) pill("card", "psClockOut", "Clock out", A.card); }
+      else if (out && S.wordSaid && !S.q.length) { if (near(A.card, reach)) pill("card", "psClockOut", "Clock out", A.card); }
       if (near(A.keys, reach)) { if (!S.has.keys && inn) pill("keys", "psTakeKeys", "Take keys", A.keys); else if (S.has.keys && out) pill("keys", "psHangKeys", "Hang up keys", A.keys); }
       if (near(A.radio, reach)) { if (!S.has.radio && inn) pill("set", "psTakeRadio", "Take radio", A.radio); else if (S.has.radio && out) pill("set", "psHangRadio", "Rack radio", A.radio); }
       if (near(A.spray, reach)) { if (R.mesh.spray.visible && inn) pill("can", "psTakeSpray", "Take spray", A.spray); else if (!R.mesh.spray.visible && out) pill("can", "psHangSpray", "Rack spray", A.spray); }
@@ -878,15 +966,15 @@
 
   CBZ.prisonShift = {
     state: S, on: function () { return on() && S.on; },
-    hasKeys: function () { return !S.on || !S.has || !!S.has.keys; },
+    hasKeys: hasKeys, hunting: function () { return !!(S.on && S.alarm); }, partner: partner, askAlong: askAlong, sendBack: sendBack,
     takesCount: takesCount, holdDoors: holdDoors, guardStep: guardStep,
     permits: function (c) { return !!(S.on && c && (S.open === c || (S.dummy && S.dummy.found && S.dummy.cell === c) || S.racking || (S.phase === "day" && c._keyed))); },
     good: good, bad: bad, later: later, say: say, me: me, radioIn: radioIn, radioOut: radioOut, ring: ring, script: script,
     seize: seize, carried: carried, contra: CONTRA, short: short, name: nameOf, zone: zone, officers: officers, free: free, trouble: trouble, held: held, hides: hides,
     // for a check: everything off the wall, or a named hour of the day
-    draw: function () { if (!S.has) return false; S.has.keys = S.has.radio = true; S.has.spray = 5; const R = room(); if (R) ["keys", "radio", "spray"].forEach(function (k) { R.mesh[k].visible = false; }); return true; },
+    draw: function () { if (!S.has) return false; S.has.keys = S.has.radio = S.ever = true; S.has.spray = 5; const R = room(); if (R) ["keys", "radio", "spray"].forEach(function (k) { R.mesh[k].visible = false; }); return true; },
     audit: function () {
-      return { on: S.on, day: S.day, phase: S.phase, hour: +hour().toFixed(2), rec: S.rec, dayRec: S.dayRec, book: S.book, tally: S.count ? S.count.tally : null, bodies: S.on ? bodies() : 0,
+      return { on: S.on, day: S.day, phase: S.phase, hour: +hour().toFixed(2), rec: S.rec, dayRec: S.dayRec, respect: S.respect, book: S.book, tally: S.count ? S.count.tally : null, bodies: S.on ? bodies() : 0,
         has: S.has, dummy: S.dummy ? { cell: tagOf(S.dummy.cell), found: S.dummy.found, passed: S.dummy.passed, sm: S.dummy.n._sm && S.dummy.n._sm.k } : null, call: S.call ? S.call.line : null, tossed: S.tossed ? tagOf(S.tossed.cell) : null,
         evid: S.evid.map(function (e) { return e.item; }), hold: S.hold, alarm: !!S.alarm, sgt: S.sgt ? last(S.sgt) : null, events: S.events.length, best: S.best, worst: S.worst };
     },

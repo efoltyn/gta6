@@ -118,6 +118,7 @@
     if (k === "gate") {
       // an inmate badging the checkpoint off the count is a man with a card
       if (role !== "cop" && !(S && S.counting && S.counting())) return "staff";
+      if (role === "cop" && CBZ.prisonShift && CBZ.prisonShift.hunting && CBZ.prisonShift.hunting()) return null;      // there is a man out there and he is going after him
       if (lock) return "lockdown";
       if (night) return "night";
       if (sealed && !(S && S.counting && S.counting())) return "count";
