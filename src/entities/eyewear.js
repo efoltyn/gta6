@@ -199,7 +199,7 @@
     clear: { top: [0xf2f6f4, 0.035], low: [0xf2f6f4, 0.03], back: 0xc4e0d2, aslant: 0xb8c4ea, f0: 0.055, clear: true },
     eyepro: { top: [0x22282a, 0.30], low: [0x2a3234, 0.20], back: 0xcfdae0, f0: 0.10 },
     mirror: { top: [0x0a0f18, 0.98], low: [0x121a24, 0.95], back: 0xa9c6ea, aslant: 0x9a9ae0, f0: 0.70 },
-    sportMirror: { top: [0x041214, 0.98], low: [0x06201e, 0.96], back: 0x3fc0b0, aslant: 0x3c74d8, f0: 0.72 },
+    sportMirror: { top: [0x041214, 0.98], low: [0x06201e, 0.96], back: 0x35a89c, aslant: 0x3a62d8, f0: 0.66 },
     ember: { top: [0x1c0803, 0.98], low: [0x2c1004, 0.95], back: 0xff7a26, aslant: 0xe8c23a, f0: 0.76 },
     auric: { top: [0x1a1203, 0.98], low: [0x2c2008, 0.95], back: 0xf2c65a, aslant: 0xe88a4a, f0: 0.76 },
     ice: { top: [0x04101a, 0.97], low: [0x0a2430, 0.94], back: 0x66c8f4, aslant: 0x7a78e8, f0: 0.70 },
@@ -706,7 +706,7 @@ float ewNoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 
 	#endif
 	low = mix(low, vec3(dot(low, vec3(0.3333))), 0.6);
 	float w = 0.02 + rough * 0.55, n = ewNoise(vec3(normalize(d.xz + vec2(1e-4)) * 4.5, 7.3).xzy), roof = 0.03 + 0.34 * n * n;
-	vec3 air = mix(sky * 1.10, sky * vec3(0.60, 0.72, 0.92), smoothstep(0.05, 0.9, d.y)), wall = low * 0.50 + sky * 0.10, road = low * mix(1.10, 0.42, smoothstep(0.0, -0.8, d.y));
+	vec3 air = mix(sky * 1.10, sky * vec3(0.60, 0.72, 0.92), smoothstep(0.05, 0.9, d.y)), wall = low * 0.34 + sky * 0.07, road = low * mix(0.78, 0.26, smoothstep(0.0, -0.7, d.y));
 	return mix(road, mix(wall, air, smoothstep(roof - w, roof + w, d.y)), smoothstep(-w, w, d.y));
 }
 `;

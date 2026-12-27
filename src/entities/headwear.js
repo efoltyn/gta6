@@ -435,7 +435,7 @@
       const push = new Map();
       for (const role of roles) {
         const part = P.map[role], p = part.p, ix = part.ix, nv = p.length / 3;
-        const m = role === "strap" ? margin + 0.001 : margin;
+        const m = role === "strap" ? CLEAR_M + 0.001 : margin;
         // per vertex, once a pass: its distance, the body under it, the coarse bound
         const Rv = new Float32Array(nv), Bv = new Float32Array(nv), Cv = new Float32Array(nv);
         for (let v = 0; v < nv; v++) {
@@ -1354,7 +1354,7 @@
   }
   // a cotton square tied over the head: folded at the brow, drawn back to a knot under the occiput. mask: another over the face
   function buildBandana(lod, form, v) {
-    const S = skullOf(form), P = parts(), B = seat(S, 27, 8, -20), kn = B(PI) + 8;
+    const S = v === "mask" ? skullOf(form).own : skullOf(form), P = parts(), B = seat(S, 27, 8, -20), kn = B(PI) + 8;
     const C = crownOf(S, { B: B, over: true, gap: 1.6, rise: 5, z: -6, min: 2.0, n: 2.12, bump: (a, t, p) => {
       const w = Math.abs(wrapA(a - PI)), pull = Math.exp(-w * 1.1) * sm01(1 - t * 1.25), d = Math.atan2(p[1] - kn, w * 95);
       return (lod ? 0 : 1.5 * Math.sin(d * 13) * pull + 0.9 * noise3(p[0] / 22, p[1] / 15, p[2] / 22) * (1 - t * 0.6)) + 0.9 * (1 - sm01((p[1] - B(a) - 19) / 4));
@@ -2136,7 +2136,7 @@
   const STRAPPED = { ballistic: 1, pasgt: 1, b6b47: 1, riot: 1, jockey: 1 };
   /* WHAT LIES ON A FACE and not on a scalp: these parts are cut on the form's mean head, and carried onto the face of whoever
      wears them (onFace). "*": the whole of it */
-  const FACED = { balaclava: "*", hijab: "*", kerchief: "*", "bandana:mask": ["accent"], "hood:mask": ["accent"], "shemagh:veil": "*" };
+  const FACED = { balaclava: "*", hijab: "*", kerchief: "*", "bandana:mask": "*", "hood:mask": ["accent"], "shemagh:veil": "*" };
   const facedOf = (k, variant) => FACED[k + ":" + variant] || FACED[k] || (STRAPPED[k] ? ["strap"] : null);
   // beard: the style the wearer has on his chin, or nothing (a rig's faceRest.beard)
   function geometry(kind, form, variant, lod, beard) { const it = geometrySteps(kind, form, variant, lod, beard); let r; do r = it.next(); while (!r.done); return r.value; }
@@ -2173,8 +2173,9 @@
     // off the real head, each part off the one it was cut on
     for (const [M, P] of [[wide, wide && only(out.P, (r) => !faced || !faced.includes(r))], [own, own && only(out.P, (r) => faced === "*" || faced.includes(r))]]) {
       if (!M) continue;
-      clearHead(P, M, CLEAR_M); yield;
-      yield* exactSteps(P, M, CLEAR_M * 0.5);
+      const m = M === own || out.cover.slice ? CLEAR_M : HAIR_ROOM;
+      clearHead(P, M, m); yield;
+      yield* exactSteps(P, M, m * 0.5);
     }
     if (CACHE[key]) return CACHE[key];                 // (somebody could not wait for it)
     const geos = {};
@@ -2195,6 +2196,8 @@
   }
   // how far every hat surface stays off the head (1 mm at HUMAN_SCALE)
   const CLEAR_M = 0.0015;
+  // and what is pulled on over hair, for the hair: pressed flat it is as thick as a coin
+  const HAIR_ROOM = 0.0050;
   const ROLE_ORDER = ["main", "under", "inside", "stain", "accent", "accent2", "trim", "hard", "strap", "metal", "lamp", "peak", "smoke", "clear", "tail"];
 
   /* ---- WHAT HATS ARE MADE OF -------------------------------------------
