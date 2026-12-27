@@ -513,16 +513,23 @@
      single notes), one draw however many: which denomination each one is rides
      on the instance. A vault's racks, a safe's shelves, a bag's open mouth and
      the bundles between a man's hands are all this.
-       CBZ.moneyBundles(cap)  -> InstancedMesh, .setNote(i, note), .note array
+       CBZ.moneyBundles(cap)  -> InstancedMesh, .setNote(i, note): 0 hundreds,
+                                 1 twenties, 2 fifties; 3, 4, 5 the same, a
+                                 thinner wad with no strap (BILL.thick(note))
        CBZ.moneyNotes(cap)    -> the same for loose notes (both sides printed)
      Frame of one: lying flat, base at y = 0, its long side along Z. */
   let BUNDLE_GEO = null, NOTE_GEO = null, BUNDLE_MAT = null, NOTE_MAT = null;
+  // aNote: the denomination's row of the atlas, and 2 more for a wad with no
+  // strap round it (its strap, right of 0.8 in the atlas, shrinks to nothing;
+  // what is left is WAD of a full bundle's height)
+  const WAD = 0.4;
   function noteMat(two) {
     const m = new THREE.MeshLambertMaterial({ color: 0xffffff, map: atlas(), side: two ? THREE.DoubleSide : THREE.FrontSide });
     m._shared = true;
     m.onBeforeCompile = function (sh) {
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "attribute float aNote;\n#include <common>")
-        .replace("#include <uv_vertex>", "#include <uv_vertex>\n#ifdef USE_MAP\n\tvMapUv.y -= aNote;\n#endif");
+        .replace("#include <uv_vertex>", "#include <uv_vertex>\n#ifdef USE_MAP\n\tvMapUv.y -= aNote - 2.0 * step(1.5, aNote);\n#endif")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\n\ttransformed *= 1.0 - step(1.5, aNote) * step(0.8, uv.x);\n\ttransformed.y *= 1.0 - " + (1 - WAD).toFixed(2) + " * step(1.5, aNote);");
     };
     m.customProgramCacheKey = function () { return "money-note"; };
     return m;
@@ -537,7 +544,7 @@
     const mesh = new THREE.InstancedMesh(geo, mat, cap);
     mesh.count = 0;
     mesh.userData.dynamic = true;
-    mesh.setNote = function (i, note) { const v = NOTES[note || 0].y / AH; if (a.array[i] !== v) { a.array[i] = v; a.needsUpdate = true; } };
+    mesh.setNote = function (i, note) { const v = NOTES[(note || 0) % 3].y / AH + (note > 2 ? 2 : 0); if (a.array[i] !== v) { a.array[i] = v; a.needsUpdate = true; } };
     return mesh;
   }
   CBZ.moneyBundles = function (cap) {
@@ -572,7 +579,7 @@
     }
     return noteInstances(NOTE_GEO, NOTE_MAT, cap);
   };
-  CBZ.BILL = { W: BILL_W, L: BILL_L, T: 0.0126, WORTH: [10000, 2000, 5000] };      // one bundle: metres, and dollars by note
+  CBZ.BILL = { W: BILL_W, L: BILL_L, T: 0.0126, WORTH: [10000, 2000, 5000], thick: function (note) { return note > 2 ? 0.0126 * WAD : 0.0126; } };      // one bundle: metres, and dollars by note
   // one loose note, one end curling up off whatever it lies on
   function looseBill(g, x, y, z, ry, pal) {
     pal = pal || BILL;

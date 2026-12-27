@@ -43,8 +43,8 @@
        of your men does), and the door swings (city/bank.js
        CBZ.cityVaultOpenBy); then he backs out of the doorway along the
        wall. Lose him, and he stops, hits the alarm and runs.
-     - THE DRAWER (a teller, gunpoint row "Empty the drawer"): his own
-       window's drawer, through city/bank.js's one drawer-take.
+     - THE DRAWER (a teller, gunpoint row "Empty the drawer"; a shop's till,
+       city/racket.js "Rob"): his own hands, onto the counter in front of you.
 
    Everything a keeper does is an existing verb of the city's: the gunpoint
    sweep, cityScare/fleeFrom, the fight brain, cityCrime, cityAlarm,
@@ -411,14 +411,52 @@
     if (!CBZ.cityBankDrawerAt || !p || p._venueStaff !== "bank") return null;
     return CBZ.cityBankDrawerAt(p.pos.x, p.pos.z, 1.6, null);
   }
-  function emptyDrawer(p) {
-    const dr = drawerOf(p);
-    if (!dr || !CBZ.cityBankDrawerTake) return false;
+  function emptyDrawer(p, dr) {
+    dr = dr || drawerOf(p);
+    const TL = CBZ.cityTill, R = CBZ.cityRegisters, rec = dr && R && R.forBankDrawer ? R.forBankDrawer(dr) : null;
+    if (!dr || !TL || p._keepBusy) return false;
+    if (!(TL.holds(dr, {}).amount > 0)) { say(p, "They counted it out. It's empty, I swear!", 2.4); return false; }
     const k = K(p);
     k.fear = Math.min(1.6, k.fear + 0.3);
-    say(p, pick(["Here! Here, it's all there!", "Okay, okay, take it!"], p), 2.2);
-    return CBZ.cityBankDrawerTake(dr);
+    say(p, pick(["Here! Here, I'm getting it!", "Okay, okay, take it!"], p), 2.2);
+    if (CBZ.cityBankDrawerAlarm) CBZ.cityBankDrawerAlarm(dr);
+    return handOver(p, rec);
   }
+  /* WHOEVER'S TILL IT IS, EMPTYING IT FOR YOU: on the counter, by his own
+     hands (city/tillwork.js), for as long as a gun is on him. Out of anybody's
+     sight, or with no body to do it, it is only the arithmetic.
+     o: max dollars, open() as the drawer springs, done(dollars, cut) */
+  function handOver(p, rec, o) {
+    o = o || {};
+    if (!p || !rec || !(rec.left() > 0)) return false;
+    const k = K(p), W = CBZ.tillWork, Pl = P();
+    let seen = now();
+    const J = W && W.hand && workable(p) && d2(p, rec.x, rec.z) < 36 && d2(p, Pl.pos.x, Pl.pos.z) < 60 * 60 ? W.hand(p, rec, {
+      fear: k.fear, max: o.max, open: o.open,
+      broken: function () {
+        const t = now(), away = d2(p, Pl.pos.x, Pl.pos.z);
+        if (p.rage || (p.hp || 0) < k.hp - 0.5) return "hurt";
+        if (onHim(p) || away < 9 && playerArmed()) { seen = t; k.fear = Math.min(1.6, k.fear + 0.004); return false; }
+        return t - seen > 1.8 ? "gun" : false;
+      },
+      done: function (n, cut) {
+        k.lastCovered = seen; k.held = true; k.alarmRolled = false; p._keepBusy = false;
+        if (!p.dead && !(p.ko > 0) && !p.rage) {
+          p.surrender = true; p.surrenderT = 2.4; p.state = "surrender"; p.poseHandsUp = true;
+          if (!cut) say(p, rec.left() > 0 ? "That's what I've got. That's it!" : pick(["That's all of it. Take it, please.", "It's empty. That's everything!"], p), 2.4);
+        }
+        if (o.done) o.done(n, cut);
+      },
+    }) : null;
+    if (J) { p._keepBusy = true; k.hp = p.hp || k.hp; return true; }
+    const n = rec.take(Math.min(rec.left(), o.max > 0 ? o.max : 1e9), 1) | 0;
+    if (o.open) o.open(); else if (CBZ.cityRegisters) CBZ.cityRegisters.pop(rec);
+    if (n > 0) { if (rec.lot && CBZ.cityTakeToHands) CBZ.cityTakeToHands(rec.lot, n); else if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(n); }
+    if (o.done) o.done(n, null);
+    return true;
+  }
+  // a drawer emptied in the same room: the man who is paid for that goes for you
+  function heard(p) { const k = K(p); if (k.mode === "post" || k.mode === "loose") fight(p, k); }
 
   function handsDown(p) {
     p.surrender = false; p.surrenderT = 0; p.poseHandsUp = false; if (p.state === "surrender") p.state = "idle";
@@ -596,7 +634,7 @@
   CBZ.cityKeeper = {
     robbedBy: function (p, who) { if (p && !p.dead) K(p).rob = { who: who, t: now(), ph: 0 }; },
     think: think,
-    demandVault: demandVault, emptyDrawer: emptyDrawer, demandSafe: demandSafe, threaten: threatenKeeper,
+    demandVault: demandVault, emptyDrawer: emptyDrawer, handOver: handOver, heard: heard, demandSafe: demandSafe, threaten: threatenKeeper,
     // how scared he is (0..1.6): city/racket.js's robbery reads it
     fearOf: function (p) { return p && p._keep ? p._keep.fear : 0; },
     // walk a held-up keeper somewhere with his hands up (city/gunstore.js: the

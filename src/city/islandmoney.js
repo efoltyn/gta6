@@ -312,16 +312,23 @@
     if (dt > 0) { t._bal = Math.min(t.of, t._bal + t.of * dt); t._t = now; }
     return Math.floor(t._bal);
   }
+  // draw: which way its drawer slides, in the plan ([0, 1] is +z: toward
+  // whoever serves there); false when the counter has its register drawn already
   function makeTill(b, F, lx, ly, lz, of, name, clerk, draw) {
-    if (draw !== false) {
-      const lb = CBZ.islandVenue.lotFor(b).building.lbox;
-      // the machine: a body, a keypad slope, a cash drawer
-      lb(lx, ly + 0.11, lz, 0.38, 0.22, 0.34, 0x2a2d31);
-      lb(lx, ly + 0.27, lz - 0.04, 0.3, 0.1, 0.18, 0x3a3f46);
-      lb(lx, ly + 0.05, lz - 0.18, 0.32, 0.08, 0.04, 0x55595f);
-    }
     const w = F.toWorld(lx, lz);
     const t = { x: w.x, z: w.z, y: b.gy + ly, of: Math.max(40, Math.round(of)), _bal: Math.round(of), _t: null, name: name || "register", clerk: clerk || null, b: b };
+    if (draw !== false) {
+      const lb = CBZ.islandVenue.lotFor(b).building.lbox, o = draw || [0, 1], side = !!o[0];
+      const at = function (y, back, wide, h, deep, c) { lb(lx + o[0] * back, ly + y, lz + o[1] * back, side ? deep : wide, h, side ? wide : deep, c); };
+      // the machine: a drawer in its base, a keypad, the figures turned to whoever pays
+      at(0.055, 0, 0.42, 0.11, 0.34, 0x2a2d31);
+      at(0.15, -0.03, 0.36, 0.08, 0.26, 0x3a3f46);
+      at(0.20, 0.05, 0.28, 0.02, 0.10, 0x9aa0a6);
+      at(0.25, -0.12, 0.26, 0.12, 0.05, 0x23262a);
+      const q = F.toWorld(lx + o[0] * 0.171, lz + o[1] * 0.171);
+      const e = F.toWorld(lx + o[0] * 1.171, lz + o[1] * 1.171);
+      t.drawerPos = { x: q.x, y: t.y + 0.056, z: q.z, outX: e.x - q.x, outZ: e.z - q.z };
+    }
     if (CBZ.cityTill && CBZ.cityTill.declare) {
       CBZ.cityTill.declare(t, { name: t.name, kind: "register", point: "register",
         amount: function () { return tillBalance(t); },
@@ -333,13 +340,22 @@
   }
   function tillHolds(t) { return CBZ.cityTill && CBZ.cityTill.holds ? (CBZ.cityTill.holds(t, {}).amount || 0) : tillBalance(t); }
   function robTill(t) {
+    const R = CBZ.cityRegisters, c = clerkBody(t.clerk), P = CBZ.player && CBZ.player.pos;
+    const rec = R && R.forSource ? R.forSource(t, c ? c.pos.x : NaN, c ? c.pos.z : NaN) : null;
+    const heard = function () {
+      // witnessed or not, that is the world's call (cityCrime without instant)
+      if (CBZ.cityCrime) { try { CBZ.cityCrime(c ? 120 : 45, { x: t.x, z: t.z, type: c ? "armed-robbery" : "theft" }); } catch (e) {} }
+      if (t.clerk && t.clerk.venue) t.clerk.venue.alarm("till", t.clerk);
+    };
+    if (rec && rec.job) return;
+    // over the counter from him it is his own hands at your gun; round the back, or with nobody there, yours
+    if (rec && c && P && CBZ.cityHasGun && CBZ.cityHasGun() && (P.x - rec.x) * rec.outX + (P.z - rec.z) * rec.outZ < -0.1 && CBZ.cityKeeper && CBZ.cityKeeper.handOver && CBZ.cityKeeper.handOver(c, rec)) { heard(); return; }
+    if (rec && R.grab) { rec.heard = heard; R.grab(rec); return; }
     const r = CBZ.cityTill && CBZ.cityTill.take ? CBZ.cityTill.take(t, { by: "player", rob: true }) : { taken: 0 };
     if (!(r.taken > 0)) return;
     if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(r.taken);
     if (CBZ.sfx) CBZ.sfx("coin");
-    // witnessed or not, that is the world's call (cityCrime without instant)
-    if (CBZ.cityCrime) { try { CBZ.cityCrime(present(t.clerk) ? 120 : 45, { x: t.x, z: t.z, type: present(t.clerk) ? "armed-robbery" : "theft" }); } catch (e) {} }
-    if (t.clerk && t.clerk.venue) t.clerk.venue.alarm("till", t.clerk);
+    heard();
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
   }
 
@@ -437,7 +453,7 @@
       lb(lx, fy + 0.5, lz, cw, 1.0, cl, 0x6b5440, { solid: true });
       lb(lx, fy + 1.02, lz, cw + 0.06, 0.04, cl + 0.06, 0x3d3229);
       claim(b, 0, r);
-      return makeTill(b, F, lx - 0.05, fy + 1.04, lz - 0.35, 120 + h01(b, "till") * 480, (b.name || "shop") + " register", null);
+      return makeTill(b, F, lx + 0.08, fy + 1.04, lz - 0.35, 120 + h01(b, "till") * 480, (b.name || "shop") + " register", null, [1, 0]);
     }
     return null;
   }
@@ -716,7 +732,7 @@
     for (let i = 0; i <= s.wins.length; i++) KF.lbox(ca + i * ww, fy + 1.75, zc, 0.05, 1.16, 0.06, BKC.brass);
     KF.lbox(cx, fy + 2.3, zc, len, 0.04, 0.08, BKC.brass);
     for (const wx of s.wins) {
-      pane(b, F, wx, fy + 1.745, zc, ww - 0.07, 1.13, 0.03, true);
+      pane(b, F, wx, fy + 1.805, zc, ww - 0.07, 1.01, 0.03, true);                        // (a hand's height off the counter)
       KF.lbox(wx, fy + 1.178, zc - 0.17, 0.34, 0.016, 0.26, 0x8c8f93);                    // the deal tray
       KF.lbox(wx, fy + 1.55, zc - 0.024, 0.13, 0.13, 0.012, 0x6b6f75);                    // the speak grille
       KF.lbox(wx, fy + 2.41, zc - PT / 2 - 0.004, 0.16, 0.1, 0.006, 0xf2ecd8, { glow: true });   // its number
@@ -893,7 +909,12 @@
         let dr = null;
         if (CBZ.cityBankDrawerDeclare) {
           dr = CBZ.cityBankDrawerDeclare(null, n, tp.x, tp.z, hq ? 8000 + h01(b, "drw" + n) * 12000 : 2500 + h01(b, "drw" + n) * 6500);
-          if (dr) { dr.y = F.y; dr.teller = rec; dr.venue = V; dr.x = sp.x; dr.z = sp.z; DRAWERS.push(dr); made.drawers.push(dr); }
+          if (dr) {
+            const q = F.toWorld(wx, BP.zb + 0.01), q1 = F.toWorld(wx, BP.zb + 1.01), tr = F.toWorld(wx, BP.zc - 0.17);
+            dr.drawerPos = { x: q.x, y: F.y + 0.86, z: q.z, outX: q1.x - q.x, outZ: q1.z - q.z }; dr.spotAt = { x: tr.x, y: F.y + 1.19, z: tr.z };
+            dr.body = function () { return clerkBody(rec); };
+            dr.y = F.y; dr.teller = rec; dr.venue = V; dr.x = sp.x; dr.z = sp.z; DRAWERS.push(dr); made.drawers.push(dr);
+          }
         }
         station({ kind: "teller", x: sp.x, y: F.y, z: sp.z, reach: 2.4, name: name, teller: rec, ok: open(rec) });
         n++;
@@ -1321,7 +1342,7 @@
       lb(cxm, fy + 1.16, zc - 0.31, 0.5, 0.03, 0.12, 0x2a2d31);          // the pass tray
       claim(b, 0, { x0: cx0, x1: cx1, z0: zc - 0.35, z1: zc + 0.35 });
       clerk = post(b, cxm, zc + 0.7, Math.PI, { venue: V, job: "cashier" });
-      makeTill(b, F, cxm + 0.6, fy + 1.15, zc + 0.12, 800 + h01(b, "loanstill") * 2400, "cash drawer", clerk);
+      makeTill(b, F, cxm + 0.6, fy + 1.15, zc + 0.12, 800 + h01(b, "loanstill") * 2400, "cash drawer", clerk, [0, 1]);
     }
 
     // ---- THE BACK OFFICE: a wall across the shop with a doorway, his desk, his muscle

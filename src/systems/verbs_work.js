@@ -218,15 +218,16 @@
     if (!at || !p) { J.there = true; return; }
     const dx = at.x - p.x, dz = at.z - p.z, d = Math.hypot(dx, dz);
     J.there = d < 0.05;
+    // no nearer for a while: what is in his way (a wall, a counter's edge, his own girth) is there to stay
+    if (at.x !== J.atx || at.z !== J.atz) { J.atx = at.x; J.atz = at.z; J.closest = d; J.stuck = 0; }
+    else if (J.there || d < J.closest - 0.008) { J.closest = d; J.stuck = 0; }
+    else if ((J.stuck += dt) > 0.3) { if (d < 0.45) J.there = true; else { finish(J, "far"); return; } }
     if (d > 0.004) {
       const v = Math.min(at.speed || (J.isP ? GLIDE_PLAYER : GLIDE), d * 7 + 0.15), k = Math.min(1, v * dt / d);
       _g.set(p.x + dx * k, p.y, p.z + dz * k);
       if (d > 0.12 && CBZ.collideSlide) {                    // what stands in the way stands in his way
         const y = p.y || 0;
         CBZ.collideSlide(_g, 0.24, y + 0.45, y + 1.5);
-        const left = Math.hypot(at.x - _g.x, at.z - _g.z);
-        J.stuck = left > d - v * dt * 0.3 ? J.stuck + dt : 0;
-        if (J.stuck > 0.5) { if (left < 0.45) J.there = true; else { finish(J, "far"); return; } }
       }
       p.x = _g.x; p.z = _g.z;
       if (ch && ch.group && ch.group.position !== p) { ch.group.position.x = p.x; ch.group.position.z = p.z; }

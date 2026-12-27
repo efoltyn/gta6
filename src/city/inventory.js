@@ -1267,6 +1267,7 @@
       rot: opts.rot != null ? opts.rot : ((x * 7.13 + z * 3.71) % 6.2832),
       src: opts.src || null, srcName: opts.srcName || "cash",
       unit: opts.unit, note: opts.note, seed: opts.seed,                     // what it is made of: dollars in a bundle, which note
+      on: opts.on || null,                                                   // lying on a counter: which way it is served, and how far in it lies
       style: opts.style || "duffel", open: !!opts.open,
       tone: opts.tone, flash: opts.flash, dyed: !!opts.dyed,
       onPickup: typeof opts.onPickup === "function" ? opts.onPickup : null,

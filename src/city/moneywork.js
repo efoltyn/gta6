@@ -29,6 +29,8 @@
               take(k)     k bundles off the end -> dollars that really left
               give(k, d)  d dollars onto the end (stores that can be filled)
               landed(d)   d dollars came to rest in a bag;  mark(bag, d)  this bag holds them
+              purse(d)    d dollars went into the player's jacket
+              stand       he does not go down on a knee for it, low as it is
               ok()        still there }                                        */
 (function () {
   "use strict";
@@ -189,14 +191,18 @@
      what fell, drawn as the bundles that fell, from where they fell.
      ============================================================ */
   const falling = [];
+  let laying = null;                                       // what is being put down on it just now
   MW.looseMesh = function (rec) {                          // (inventory.js bagMesh asks, style "loose")
     if (!CBZ.moneyBundles) return null;
-    const c = clamp(Math.ceil(rec.amount / (rec.unit || UNIT)), 1, 26), m = CBZ.moneyBundles(c);
+    const c = clamp(Math.ceil(rec.amount / (rec.unit || UNIT)), 1, 26), m = CBZ.moneyBundles(c), kinds = rec.kinds || (rec.kinds = []);
+    if (kinds.length > c) kinds.length = c;
+    while (kinds.length < c) kinds.push(laying != null ? laying : rec.note == null ? 1 : rec.note);
+    const T = Math.max.apply(null, kinds.map(CBZ.BILL.thick));
     for (let i = 0; i < c; i++) {
-      const a = hash(i, rec.seed || 1) * 6.2832, l = i < 9 ? 0 : i < 18 ? 1 : 2, r = (0.05 + 0.24 * Math.sqrt(hash(i, 5))) * (1 - 0.25 * l) * Math.min(1, 0.4 + c / 14);
-      m.setMatrixAt(i, _m.compose(_p.set(Math.cos(a) * r, l * 0.0126 + 0.001 + (hash(i, 8) < 0.2 ? 0.006 : 0), Math.sin(a) * r),
+      const on = rec.on, a = hash(i, rec.seed || 1) * 6.2832, per = on ? 5 : 9, l = Math.min(on ? 5 : 2, Math.floor(i / per)), r = on ? 0.03 + 0.10 * Math.sqrt(hash(i, 5)) * (1 - 0.1 * l) : (0.05 + 0.24 * Math.sqrt(hash(i, 5))) * (1 - 0.25 * l) * Math.min(1, 0.4 + c / 14);
+      m.setMatrixAt(i, _m.compose(_p.set(Math.cos(a) * r, l * T + 0.001 + (hash(i, 8) < 0.2 ? T * 0.5 : 0), Math.sin(a) * r),
         _q.setFromEuler(_e.set((hash(i, 6) - 0.5) * 0.14 * l, hash(i, 7) * 6.2832, (hash(i, 9) - 0.5) * 0.18 * l)), _s.set(1, 1, 1)));
-      m.setNote(i, rec.note == null ? 1 : rec.note);
+      m.setNote(i, kinds[i]);
     }
     m.count = c; m.instanceMatrix.needsUpdate = true;
     m.name = "loose-money"; m.castShadow = true; m.receiveShadow = true;
@@ -208,12 +214,24 @@
     const B = bags();
     if (dollars <= 0) return null;
     // onto money already lying there: one heap, not a drift of little ones
-    const near = B && B.list ? B.list().find(function (b) { return b.style === "loose" && !b.carried && Math.abs(b.y - y) < 2.2 && Math.hypot(b.x - x, b.z - z) < 0.5; }) : null;
-    if (near) { B.put(near, dollars); B.redraw(near); return near; }
-    const floor = CBZ.floorAt ? CBZ.floorAt(x, z, y + 0.3) : 0;
-    const rec = B && B.spawn(x, isFinite(floor) ? floor : 0, z, dollars, { style: "loose", src: o.src || null, srcName: o.srcName || "money", unit: o.unit, note: o.note, rot: 0, seed: Math.round((x * 13 + z * 7) * 10) });
-    if (!rec) { if (CBZ.city && CBZ.city.addCash && o.by === "player") CBZ.city.addCash(dollars); return null; }
-    if (o.mats && rec.mesh && rec.mesh.isInstancedMesh) falling.push({ rec: rec, t: 0, to: rec.mesh.instanceMatrix.array.slice(), from: o.mats.slice(0, rec.mesh.count).map(function (m) { return m.clone(); }) });
+    const near = B && B.list ? B.list().find(function (b) { return b.style === "loose" && !b.carried && !b.dead && !b.on === !o.on && (o.on ? Math.abs(b.y - y) < 0.1 : b.y - y < 0.4 && y - b.y < 2.2) && Math.hypot(b.x - x, b.z - z) < 0.5; }) : null;
+    let had = 0, rec = near;
+    laying = o.note != null ? o.note : null;
+    if (near) { had = near.mesh ? near.mesh.count : 0; B.put(near, dollars); B.redraw(near); }
+    else {
+      const floor = o.on ? y : CBZ.floorAt ? CBZ.floorAt(x, z, y + 0.3) : 0;
+      rec = B && B.spawn(x, isFinite(floor) ? floor : 0, z, dollars, { style: "loose", src: o.src || null, srcName: o.srcName || "money", unit: o.unit, note: o.note, on: o.on || null, rot: 0, seed: Math.round((x * 13 + z * 7) * 10) });
+      if (!rec) {                                          // the world has all the bags it can hold: yours to pocket, a crewman's into the nearest of them
+        laying = null;
+        if (o.by === "player") { if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(dollars); return null; }
+        let to = null, bd = 1e9;
+        for (const b of B ? B.list() : []) { const d = b.dead || b.goods ? 1e9 : Math.hypot(b.x - x, b.z - z); if (d < bd) { bd = d; to = b; } }
+        if (to) { B.put(to, dollars); B.redraw(to); }
+        return to;
+      }
+    }
+    laying = null;
+    if (o.mats && rec.mesh && rec.mesh.isInstancedMesh && rec.mesh.count > had) falling.push({ rec: rec, t: 0, at: had, to: rec.mesh.instanceMatrix.array.slice(), from: o.mats.slice(0, rec.mesh.count - had).map(function (m) { return m.clone(); }) });
     sfx("paper", x, z);
     return rec;
   };
@@ -225,12 +243,13 @@
       let going = false;
       m.updateMatrix(); _m2.copy(m.matrix).invert();
       for (let k = 0; k < F.from.length; k++) {
-        _m.fromArray(F.to, k * 16); _m.decompose(_t, _q, _u);
+        const at = F.at + k; if (at >= m.count) break;
+        _m.fromArray(F.to, at * 16); _m.decompose(_t, _q, _u);
         F.from[k].decompose(_p, _q2, _u); _p.applyMatrix4(_m2);
         const T = Math.max(0.12, Math.sqrt(2 * Math.max(0.02, _p.y - _t.y) / 9.8)) * (1 + 0.35 * hash(k, 4)), u = Math.min(1, F.t / T);
         if (u < 1) going = true;
         _p.set(lerp(_p.x, _t.x, u), lerp(_p.y, _t.y, u * u), lerp(_p.z, _t.z, u));
-        m.setMatrixAt(k, _m.compose(_p, _q2.slerp(_q, u), _s.set(1, 1, 1)));
+        m.setMatrixAt(at, _m.compose(_p, _q2.slerp(_q, u), _s.set(1, 1, 1)));
       }
       m.instanceMatrix.needsUpdate = true;
       if (!going) falling.splice(i, 1);
@@ -310,7 +329,7 @@
   // bundle i of k as it lies between two hands, about the middle C
   Mover.prototype.inHand = function (i, k, out) {
     const cols = this.one ? 1 : k > 8 ? 3 : 2, c = i % cols, l = Math.floor(i / cols), nl = Math.ceil(k / cols);
-    const a = (c - (cols - 1) / 2) * 0.0675, y = (l - (nl - 1) / 2) * 0.0126 - 0.006, z = (hash(i, this.trips + 3) - 0.5) * 0.030;
+    const a = (c - (cols - 1) / 2) * 0.0675, y = (l - (nl - 1) / 2) * CBZ.BILL.thick(this.note) - 0.006, z = (hash(i, this.trips + 3) - 0.5) * 0.030;
     _p.set(this.C.x + this.lx * a + this.fx * z, this.C.y + y, this.C.z + this.lz * a + this.fz * z);
     return out.compose(_p, _q.setFromEuler(_e.set(0.02 * (hash(i, 6) - 0.5), this.yaw + (hash(i, this.trips + 1) - 0.5) * 0.22, 0)), _s.set(1, 1, 1));
   };
@@ -598,20 +617,23 @@
 
   /* ---- a heap on the floor is a store like any other ---- */
   MW.pile = function (rec, from) {
-    const dx = rec.x - from.x, dz = rec.z - from.z, d = Math.hypot(dx, dz) || 1, m = rec.mesh;
-    const unit = rec.unit || UNIT;
+    let dx = rec.x - from.x, dz = rec.z - from.z, edge = 0.10;
+    const m = rec.mesh, unit = rec.unit || UNIT, on = rec.on;
+    if (on) { const s = dx * on.x + dz * on.z >= 0 ? 1 : -1; dx = on.x * s; dz = on.z * s; edge = s > 0 ? on.front : on.back; }      // (square to the counter it lies on)
+    const d = Math.hypot(dx, dz) || 1;
     return {
-      x: rec.x, y: rec.y, z: rec.z, fx: dx / d, fz: dz / d, edge: 0.10, low: 0, src: rec.src, name: rec.srcName, pile: rec,
+      x: rec.x, y: rec.y, z: rec.z, fx: dx / d, fz: dz / d, edge: edge, low: 0, src: rec.src, name: rec.srcName, pile: rec,
       n: function () { return rec.dead ? 0 : Math.max(1, Math.min(m && m.isInstancedMesh ? m.count : 1, Math.ceil(rec.amount / unit))); },
-      unit: function () { return unit; }, note: function () { return rec.note == null ? 1 : rec.note; },
+      unit: function () { return unit; }, note: function () { const k = rec.kinds; return k && k.length ? k[k.length - 1] : rec.note == null ? 1 : rec.note; },
       slot: function (j, out) { if (m && m.isInstancedMesh && j < m.count) { m.getMatrixAt(j, out); m.updateMatrix(); return out.premultiply(m.matrix); } return out.makeTranslation(rec.x, rec.y, rec.z); },
       take: function (k) {
         const c = this.n(), d = k >= c ? rec.amount : Math.min(rec.amount, k * Math.ceil(rec.amount / c));
         if (d >= rec.amount) return bags().take(rec);
-        bags().draw(rec, d); if (m && m.isInstancedMesh) m.count = Math.max(1, c - k);
+        bags().draw(rec, d); if (m && m.isInstancedMesh) { m.count = Math.max(1, c - k); if (rec.kinds) rec.kinds.length = Math.min(rec.kinds.length, m.count); }
         return d;
       },
       mark: function (bag, d) { if (rec._hot && CBZ.cityStickup && CBZ.cityStickup.bagged) CBZ.cityStickup.bagged(bag, d, rec._hotBank, rec); },
+      purse: function (d) { if (rec._hot && CBZ.cityStickup && CBZ.cityStickup.pocketed) CBZ.cityStickup.pocketed(d, rec._hotBank, rec); },
       ok: function () { return !rec.dead && !rec.carried || M_held(rec); },
     };
   };
@@ -644,12 +666,12 @@
   MW.pocket = function (actor, S, o) {
     const V = CBZ.verbs; if (!V || !V.work || !CBZ.moneyBundles || !S.n()) return null;
     o = o || {};
-    const pos = CBZ.player.pos, floor = pos.y || 0, two = !!S.pile, h = S.y - floor, low = h < 0.72;
+    const pos = CBZ.player.pos, floor = pos.y || 0, two = !!S.pile, h = S.y - floor, low = !S.stand && h < 0.72;
     let got = 0, ph = 0, u = 0;
     const mats = [], src = []; for (let i = 0; i < 9; i++) { mats.push(new THREE.Matrix4()); src.push(new THREE.Matrix4()); }
     const M = { k: 0, mat: mats, note: S.note(), seen: true, dollars: 0, J: null, S: S };
     const C = new V3(S.x, S.y, S.z), A = new V3(S.x, S.y, S.z), from = new V3(), look = new V3(S.x, S.y, S.z), yaw = Math.atan2(S.fx, S.fz), lx = S.fz, lz = -S.fx, rx = -lx, rz = -lz;
-    const off = two ? 0.42 : S.edge + (low ? 0.42 : 0.40), sh = two ? 0 : 0.12;                      // (his right shoulder on it)
+    const off = two ? (onTop(S) ? S.edge + 0.40 : 0.42) : S.edge + (low ? 0.42 : 0.40), sh = two ? 0 : 0.12;                      // (his right shoulder on it)
     const spot = function () {                                 // the next handful
       const n = S.n(), k = Math.min(n, two ? 9 : 4); A.set(0, 0, 0);
       for (let i = 0; i < k; i++) { S.slot(n - k + i, src[i]); _p.setFromMatrixPosition(src[i]); A.add(_p); }
@@ -684,11 +706,11 @@
         const cols = M.k > 4 ? 2 : 1, q = smooth(u / 0.4);
         for (let i = 0; i < M.k; i++) {
           const c = i % cols, l = Math.floor(i / cols);
-          _t.set(C.x + lx * (c - (cols - 1) / 2) * 0.067, C.y - 0.02 + l * 0.0126, C.z + lz * (c - (cols - 1) / 2) * 0.067);
+          _t.set(C.x + lx * (c - (cols - 1) / 2) * 0.067, C.y - 0.02 + l * CBZ.BILL.thick(M.note), C.z + lz * (c - (cols - 1) / 2) * 0.067);
           src[i].decompose(_p, _q2, _u); _p.add(C).sub(from);
           mats[i].compose(_p.lerp(_t, q), _q2.slerp(_q.setFromEuler(_e.set(0, yaw, 0)), q), _s.set(1, 1, 1));
         }
-        if (u >= 0.9 && got > 0) { purse(got); got = 0; M.dollars = 0; M.k = 0; }
+        if (u >= 0.9 && got > 0) { purse(got); if (S.purse) S.purse(got); got = 0; M.dollars = 0; M.k = 0; }
         if (u >= 1) { if (S.n() <= 0 || S.ok && !S.ok()) return true; ph = 0; u = 0; }
         return false;
       },
@@ -703,6 +725,7 @@
     function single(J, C, rx, rz, pose, w) { J.r.rate = 45; J.r.to(C.x + rx * w - S.fx * 0.05, C.y + 0.018, C.z + rz * w - S.fz * 0.05, rx, 0.35, rz, S.fx - rx * 0.25, -0.5, S.fz - rz * 0.25, pose); }
     function rest(J, low, P) { if (low) J.l.knee(); else J.l.off(); }
   };
+  function onTop(S) { return !!(S.pile && S.pile.on); }
   function purse(n) { if (n > 0) { if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(n); else g.cash = (g.cash || 0) + n; sfx("cloth", CBZ.player.pos.x, CBZ.player.pos.z); } }
   function both(J, C, lx, lz, fx, fz, w, pose) {
     J.l.to(C.x + lx * w, C.y, C.z + lz * w, lx, 0.15, lz, fx - lx * 0.2, -0.4, fz - lz * 0.2, pose);

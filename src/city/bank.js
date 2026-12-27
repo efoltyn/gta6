@@ -648,7 +648,8 @@
       const x = -L / 2 + (w + 0.5) * ww;
       k.box(x, 1.155, 0.12, 0.34, 0.012, 0.3, 0x8c8f93, "metal");                        // deal tray
       k.box(x, 1.17, 0.12, 0.3, 0.02, 0.008, 0x8c8f93, "metal");
-      k.cyl(x, 1.55, 0.04, 0.07, 0.07, 0.01, 0x8c8f93, "metal", Math.PI / 2, 0, 0, 14);    // speak grille
+      k.torus(x, 1.45, 0.04, 0.055, 0.006, 0x8c8f93, "metal");                            // speak grille, open enough to see a face through
+      for (let q = -1; q < 2; q++) k.box(x, 1.45 + q * 0.026, 0.04, q ? 0.085 : 0.105, 0.005, 0.006, 0x8c8f93, "metal");
       k.box(x, 2.42, 0.045, 0.16, 0.1, 0.004, 0xf2ecd8, "glow");                         // window number
       k.box(x, 2.42, 0.048, 0.04, 0.06, 0.002, 0x2a2a2a);
       // the card terminal on the customer edge
@@ -658,11 +659,13 @@
       // the staff side: a work shelf, a monitor facing the teller, a drawer
       // (the shelf ends 19 cm behind the counter: whoever serves stands 40 cm behind it, and it
       // was 31 cm deep there, through the thighs of every teller of every bank)
-      k.box(x, 0.86, -D / 2 - 0.08, ww - 0.12, 0.03, 0.22, 0x5a4330);
-      k.box(x, 1.13, -D / 2 + 0.12, 0.2, 0.02, 0.14, 0x1a1b1e, "metal");
-      k.box(x, 1.24, -D / 2 + 0.13, 0.03, 0.2, 0.03, 0x1a1b1e, "metal");
-      k.box(x, 1.4, -D / 2 + 0.12, 0.44, 0.28, 0.035, 0x1a1b1e, "gloss", 0.08, Math.PI, 0);
-      k.box(x, 1.4, -D / 2 + 0.1, 0.4, 0.24, 0.004, 0x2e5a86, "glow", 0.08, Math.PI, 0);
+      const sw = (ww - 0.62) / 2;                                                           // (clear of the drawer's bay)
+      if (sw > 0.08) for (const s of [-1, 1]) k.box(x + s * (0.25 + sw / 2), 0.86, -D / 2 - 0.08, sw, 0.03, 0.22, 0x5a4330);
+      const mx = x - Math.min(0.44, ww * 0.3);                                             // (to one side: his face and his hands are in the window)
+      k.box(mx, 1.165, -D / 2 + 0.12, 0.2, 0.02, 0.14, 0x1a1b1e, "metal");
+      k.box(mx, 1.26, -D / 2 + 0.13, 0.03, 0.2, 0.03, 0x1a1b1e, "metal");
+      k.box(mx, 1.42, -D / 2 + 0.12, 0.40, 0.26, 0.035, 0x1a1b1e, "gloss", 0.08, Math.PI, 0);
+      k.box(mx, 1.42, -D / 2 + 0.1, 0.36, 0.22, 0.004, 0x2e5a86, "glow", 0.08, Math.PI, 0);
       k.box(x, 0.7, -D / 2 - 0.005, 0.44, 0.11, 0.02, 0x2a2c30);
       k.box(x, 0.7, -D / 2 - 0.02, 0.12, 0.012, 0.012, 0xb4b8bd, "metal");
     }
@@ -4134,6 +4137,8 @@
     return box2;
   }
 
+  // the tray under the glass of a tellerRun window, from the drawer on its other side
+  function dealTray(q) { return { x: q.x - q.outX * 0.47, y: q.y + 0.463, z: q.z - q.outZ * 0.47 }; }
   const DRAWERS = [];
   CBZ.cityBankDrawers = function () { return DRAWERS.slice(); };
   // a teller's drawer anywhere (an island branch's window): a real balance on
@@ -4151,33 +4156,59 @@
     return (h && h.amount > 0) ? ("Empty drawer $" + Math.round(h.amount).toLocaleString())
                                : "The drawer's been counted out";
   };
-  CBZ.cityBankDrawerTake = function (dr) {
-    const TL = CBZ.cityTill;
-    if (!dr || !TL || !TL.take) return false;
-    if (CBZ.cityRegisters && CBZ.cityRegisters.popBankDrawer) { try { CBZ.cityRegisters.popBankDrawer(dr); } catch (e) {} }
-    const r = TL.take(dr, { by: "player", rob: true });
-    if (CBZ.cityRegisters && CBZ.cityRegisters.popBankDrawer) { try { CBZ.cityRegisters.popBankDrawer(dr); } catch (e) {} }
-    if (!(r.taken > 0)) { note("Empty. They already counted it out.", 1.7); return false; }
-    // notes in your hand, through the ONE physicalisation call: a drawer is
-    // always under the bag threshold, so this is wallet cash and the rule that
-    // decides that lives in exactly one place.
-    if (CBZ.cashBags && CBZ.cashBags.payout) CBZ.cashBags.payout(dr._drawX, dr.y || 0, dr._drawZ, r.taken, { onFloor: false });
-    else if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(r.taken);
-    // the person whose window it is makes the decision every clerk in this game
-    // already makes: freeze or bolt.
-    const list = CBZ.cityPeds;
-    if (list) for (let i = 0; i < list.length; i++) {
+  // a window being robbed, for everybody who can see it: the staff each answer
+  // for themselves (city/keepers.js), the room hears it, and it is a crime
+  CBZ.cityBankDrawerAlarm = function (dr) {
+    const t = (CBZ.now || 0) / 1000;
+    if (!dr || t - (dr._heardAt || -99) < 12) return;
+    dr._heardAt = t;
+    const list = CBZ.cityPeds || [];
+    for (let i = 0; i < list.length; i++) {
       const p = list[i];
-      if (!p || p.dead || p.isPlayer || !p.pos || p._venueStaff !== "bank") continue;
+      if (!p || p.dead || p.isPlayer || !p.pos || p._venueStaff !== "bank" || p._keepBusy) continue;
       const dx = p.pos.x - dr._drawX, dz = p.pos.z - dr._drawZ;
       if (dx * dx + dz * dz > 12 * 12) continue;
-      if (p.job === "vault guard") { p.mem = CBZ.player; p.rage = CBZ.player; p.state = "fight"; p.alarmed = Math.max(p.alarmed || 0, 4); }
+      if (p.job === "vault guard" && CBZ.cityKeeper && CBZ.cityKeeper.heard) CBZ.cityKeeper.heard(p);
       else if (CBZ.cityScare) { try { CBZ.cityScare(p, CBZ.player, { bias: 0.3 }); } catch (e) {} }
     }
     if (CBZ.cityPanicRaise) CBZ.cityPanicRaise(dr._drawX, dr._drawZ, 1.1);
     if (CBZ.cityCrime) { try { CBZ.cityCrime(190, { x: dr._drawX, z: dr._drawZ, type: "armed-robbery" }); } catch (e) {} }
-    note("Took " + fmt$(r.taken) + " out of the window.", 2.4);
+  };
+  // whoever stands at this window
+  function tellerAt(dr) {
+    if (dr.body) { const b = dr.body(); return b && !b.dead && !(b.ko > 0) ? b : null; }
+    const list = CBZ.cityPeds || [];
+    let best = null, bd = 1.7 * 1.7;
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      if (!p || p.dead || p.ko > 0 || !p.pos || !(p._venueStaff === "bank" || p.vendor && p.vendor.kind === "bank")) continue;
+      const dx = p.pos.x - dr._drawX, dz = p.pos.z - dr._drawZ, d = dx * dx + dz * dz;
+      if (d < bd) { bd = d; best = p; }
+    }
+    return best;
+  }
+  // how far on the staff's side of a window somebody is (the glass is on the other)
+  function behind(dr, x, z) { const q = dr.drawerPos; return q ? (x - q.x) * q.outX + (z - q.z) * q.outZ : 1; }
+  /* YOURS, OR HIS. Round behind the counter it is your own hands in the drawer;
+     from the hall, with the glass between, it is the teller's, at your gun. */
+  CBZ.cityBankDrawerTake = function (dr) {
+    const TL = CBZ.cityTill, R = CBZ.cityRegisters, P = CBZ.player && CBZ.player.pos;
+    if (!dr || !TL || !TL.take || !P) return false;
+    if (!(TL.holds(dr, {}).amount > 0)) { note("Empty. They already counted it out.", 1.7); return false; }
+    if (behind(dr, P.x, P.z) < -0.15) { const t = tellerAt(dr); return !!(t && CBZ.cityKeeper && CBZ.cityKeeper.emptyDrawer(t, dr)); }
+    const rec = R && R.forBankDrawer ? R.forBankDrawer(dr) : null;
+    if (rec && R.grab) return R.grab(rec);
+    const r = TL.take(dr, { by: "player", rob: true });
+    if (CBZ.cashBags && CBZ.cashBags.payout) CBZ.cashBags.payout(dr._drawX, dr.y || 0, dr._drawZ, r.taken, { onFloor: false });
+    else if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(r.taken);
+    CBZ.cityBankDrawerAlarm(dr);
     return true;
+  };
+  // the window somebody can do something about from where he stands
+  CBZ.cityBankDrawerReach = function (px, pz, reach, py) {
+    const dr = CBZ.cityBankDrawerAt(px, pz, reach, py);
+    if (!dr || dr._regSite && dr._regSite.job) return null;
+    return behind(dr, px, pz) >= -0.15 || CBZ.cityHasGun && CBZ.cityHasGun() && tellerAt(dr) ? dr : null;
   };
   CBZ.cityBankDrawerAt = function (px, pz, reach, py) {
     const r = reach || 3.0, r2 = r * r;
@@ -4656,6 +4687,7 @@
           const cf = lot._bankPlan.W(plan.cB, plan.wins[1].u);
           cdr.y = v.y;
           cdr.drawerPos = { x: cf.x, y: v.y + floorFinish() + 0.60, z: cf.z, outX: plan.inx, outZ: plan.inz };
+          cdr.lot = lot; cdr.spotAt = dealTray(cdr.drawerPos);
           DRAWERS.push(cdr);
         }
       } else {
@@ -4678,6 +4710,7 @@
         if (dr) {
           dr.y = v.y;
           dr.drawerPos = { x: px - v.inx * 0.40, y: v.y + floorFinish() + 0.60, z: pz - v.inz * 0.40, outX: v.inx, outZ: v.inz };
+          dr.lot = lot; if (planned) dr.spotAt = dealTray(dr.drawerPos);
           DRAWERS.push(dr);
         }
         stations++;

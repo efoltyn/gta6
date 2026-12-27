@@ -286,6 +286,14 @@
     J.bagged += amount;
     if (bank) dyeIn(0);
   }
+  /* Hand to jacket, a handful at a time: out of a drawer, a safe, or off the
+     heap `from`. Hot notes, like what is paid out in one go (settle). */
+  function pocketed(amount, bank, from) {
+    if (!J || !(amount > 0)) return;
+    if (from && from._hotAmt > 0) { const n = Math.min(amount, from._hotAmt); from._hotAmt -= n; J.bagged = Math.max(0, J.bagged - n); }
+    J.pocketed += amount; J.notes += amount;
+    if (bank) dyeIn(amount);
+  }
   function nearMan(r) {
     const P = Pl(), men = squad(r);
     let best = null, bd = r;
@@ -512,7 +520,7 @@
     if (hostile) hostile.length = 0;
     for (let i = 0; i < peds.length; i++) {
       const p = peds[i];
-      if (!p || p.dead || !p.pos || p.kind === "cop" || p.companion || p.recruited || p.controlled || p._parked) continue;
+      if (!p || p.dead || !p.pos || p.kind === "cop" || p.companion || p.recruited || p.controlled && !p._keepBusy || p._parked) continue;
       const dx = Math.abs(p.pos.x - r.cx), dz = Math.abs(p.pos.z - r.cz);
       if (hostile && p.rage && dx < R + 30 && dz < R + 30) {
         const q = p.rage;
@@ -1025,7 +1033,7 @@
 
   /* ---- PUBLIC ------------------------------------------------------------- */
   CBZ.cityStickup = {
-    took: took, bagged: bagged,
+    took: took, bagged: bagged, pocketed: pocketed,
     // how many times money has left this place by your hand (a job to rob it reads the count)
     hits: function (lot) { return HITS.get(lot) || 0; },
     // how many of yours have a gun on this room right now
