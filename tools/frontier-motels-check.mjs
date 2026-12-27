@@ -38,7 +38,7 @@ const C = sb.CBZ = { steps, stepped, pacer: () => () => false, FRONTIER: true, C
   onUpdate() {}, onUpdateSorted() {}, onAlways() {}, cityPeds: [],
   cityUnitDoors: { add: (d) => { d.open = false; doors.push(d); return d; }, remove() {} }, propRegisterBed: (x, y, z, hx, hz, len, top, kind, lot) => { const b = { x, y, z, lot }; beds.push(b); return b; } };
 load("src/core/seed.js"); load("src/city/airport_kit.js"); load("src/city/motel.js");
-load("src/frontier/world.js"); load("src/frontier/towns.js"); load("src/frontier/places.js"); load("src/frontier/life.js");
+load("src/world/mountain_carve.js"); load("src/frontier/world.js"); load("src/frontier/towns.js"); load("src/frontier/places.js"); load("src/frontier/life.js");
 const F = C.frontier;
 F.places.forEach(([n, x, z], i) => F.towns.push({ id: i, x, z, name: n }));
 F.lodgings(A);

@@ -1255,7 +1255,7 @@
     const A = g.attributes;
     if (im.morphTexture || g._cbzHalf || !A.normal || (g.morphAttributes.position && g.morphAttributes.position.length)) { rec._lkPerm = true; return null; }
     if (im.renderOrder || im.layers.mask !== 1 || im.onBeforeRender !== NOOP || dr.start || dr.count !== Infinity) return null;
-    if (m.transparent || m.opacity !== 1 || m.side === 1 || m.polygonOffset || !m.fog || m.flatShading || m.wireframe || !m.depthTest || !m.depthWrite || !m.colorWrite || !m.visible || m.stencilWrite || m.blending !== 1 || !m.toneMapped || m.alphaHash || m.alphaToCoverage || m.clippingPlanes || m.dithering) return null;
+    if (m.transparent || m.opacity !== 1 || m.side === 1 || m.polygonOffset || !m.fog || m.flatShading || m.wireframe || !m.depthTest || !m.depthWrite || !m.colorWrite || !m.visible || m.stencilWrite || m.blending !== 1 || !m.toneMapped || m.alphaHash || m.alphaToCoverage && !m._cbzHair || m.clippingPlanes || m.dithering) return null;
     const own = OWN.call(m, "onBeforeCompile") || OWN.call(m, "customProgramCacheKey"), pin = A.pinUv;
     const page = own && pin && pin.isInstancedBufferAttribute && !!m.map && OWN.call(m, "customProgramCacheKey") && m.customProgramCacheKey() === "pedinst-page";
     if (page && !isLam) { rec._lkPerm = true; return null; }
@@ -1342,14 +1342,15 @@
     "uvec4 l0 = texelFetch( uShapes, lp, 0 ), l1 = texelFetch( uShapes, lp + ivec2( 1, 0 ), 0 ); vec3 lv = uintBitsToFloat( l0.xyz ); vec4 r0 = texelFetch( uRows, lq, 0 ), r1 = texelFetch( uRows, lq + ivec2( 1, 0 ), 0 ), r2 = texelFetch( uRows, lq + ivec2( 2, 0 ), 0 );\n";
   const LET_COLOR = "vec4 r3 = texelFetch( uRows, lq + ivec2( 3, 0 ), 0 ), r4 = texelFetch( uRows, lq + ivec2( 4, 0 ), 0 ); vec3 lc = vec3( float( l1.z & 65535u ), float( l1.z >> 16 ), float( l1.w & 65535u ) ) / 65535.0; vTint = r3.rgb * lc; vGlow = r4.rgb * mix( vec3( 1.0 ), lc, r4.w );\n";
   const LET_LOOK = () => "#ifdef CBZ_LOOK\n{ vec4 lf = vec4( float( l1.x & 255u ), float( ( l1.x >> 8 ) & 255u ), float( ( l1.x >> 16 ) & 255u ), float( l1.x >> 24 ) ) / 255.0;\n" +
-    (CBZ.lookVertex ? CBZ.lookVertex("lf", "vec3 cbzS = vec3( length( vec3( r0.x, r1.x, r2.x ) ), length( vec3( r0.y, r1.y, r2.y ) ), length( vec3( r0.z, r1.z, r2.z ) ) );\n", "lv") : "") + "}\n#endif\n";
+    (CBZ.lookVertex ? CBZ.lookVertex("lf", "vec3 cbzS = vec3( length( vec3( r0.x, r1.x, r2.x ) ), length( vec3( r0.y, r1.y, r2.y ) ), length( vec3( r0.z, r1.z, r2.z ) ) );\n", "lv",
+      "vec3( float( l0.w & 255u ), float( ( l0.w >> 8 ) & 255u ), float( ( l0.w >> 16 ) & 255u ) ) / 127.5 - 1.0", (t) => "mat3( modelViewMatrix ) * vec3( dot( r0.xyz, " + t + " ), dot( r1.xyz, " + t + " ), dot( r2.xyz, " + t + " ) )", "vec2( float( l1.y & 65535u ), float( l1.y >> 16 ) ) / 32767.5 - 0.5") : "") + "}\n#endif\n";
   const LET_NORMAL = "vec3 ln = vec3( float( l0.w & 255u ), float( ( l0.w >> 8 ) & 255u ), float( ( l0.w >> 16 ) & 255u ) ) / 127.5 - 1.0, la = vec3( r0.x, r1.x, r2.x ), lb = vec3( r0.y, r1.y, r2.y ), le = vec3( r0.z, r1.z, r2.z );\n" +
     "ln /= vec3( dot( la, la ), dot( lb, lb ), dot( le, le ) ); vec3 objectNormal = la * ln.x + lb * ln.y + le * ln.z;\n";
   const LET_POS = "vec3 transformed = vec3( dot( r0, vec4( lv, 1.0 ) ), dot( r1, vec4( lv, 1.0 ) ), dot( r2, vec4( lv, 1.0 ) ) );\n";
   const WARM_MAP = new THREE.Texture(); WARM_MAP.colorSpace = THREE.SRGBColorSpace;
   function letMesh(m0, rows, cast, recv) {
     const page = m0.map || null, m = new THREE.MeshLambertMaterial({ side: m0.side, map: page, alphaTest: page ? m0.alphaTest : 0 });
-    m.name = "many shapes"; m._shared = true; m.userData.cbzInstanceBounded = "in its box"; const w = words(m0); const sf = soft(m0); if (sf) m.defines = Object.assign({}, m.defines, { CBZ_SOFT: "", CBZ_SOFT_OWN: "" }); if (w) { m.defines = Object.assign({}, m.defines, m0.defines); m._cbzLook = true; if (w > 1) m._cbzHair = true; }
+    m.name = "many shapes"; m._shared = true; m.userData.cbzInstanceBounded = "in its box"; const w = words(m0); const sf = soft(m0); if (sf) m.defines = Object.assign({}, m.defines, { CBZ_SOFT: "", CBZ_SOFT_OWN: "" }); if (w) { m.defines = Object.assign({}, m.defines, m0.defines); m._cbzLook = true; if (w > 1) { m._cbzHair = m.alphaToCoverage = true; m.onBeforeRender = m0.onBeforeRender; } }
     m.onBeforeCompile = function (sh) {
       sh.uniforms.uShapes = LT.tex; sh.uniforms.uRows = rows;
       sh.vertexShader = LET_PARS + "varying vec3 vTint, vGlow;\n" + sh.vertexShader

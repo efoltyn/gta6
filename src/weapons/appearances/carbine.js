@@ -75,11 +75,11 @@
     // LOWER: flared magwell, trigger guard hole, buffer-tube housing
     K.prof(g, "m4.lower", [
       [-0.072, 0.006], [0.354, 0.006], [0.354, -0.022], [0.346, -0.096], [0.360, -0.110],
-      [0.214, -0.110], [0.210, -0.100], [0.200, -0.104], [0.086, -0.104], [0.070, -0.060],
+      [0.214, -0.110], [0.210, -0.086], [0.200, -0.090], [0.086, -0.090], [0.070, -0.060],
       [-0.030, -0.052], [-0.072, -0.018],
     ], 0.058, parker, { bevel: 0.004,
-      holes: [[[0.192, -0.030], [0.192, -0.092], [0.094, -0.092], [0.084, -0.064], [0.100, -0.030]]] });
-    K.prof(g, "m4.trig", triggerBlade(0.134, -0.060, -0.024), 0.010, mat.black, { bevel: 0.001 });
+      holes: [[[0.192, -0.028], [0.192, -0.079], [0.092, -0.079], [0.084, -0.062], [0.100, -0.028]]] });
+    K.prof(g, "m4.trig", triggerBlade(0.121, -0.052, -0.024), 0.010, mat.black, { bevel: 0.001 });
     cyl(g, 0.008, 0.062, blued, 0, -0.030, -0.214, 0, 0, Math.PI / 2);  // mag release / pin
     // A2 pistol grip with its finger nub
     const R = 25 * Math.PI / 180;
@@ -179,7 +179,7 @@
       0.062, K.fin("rubber"), { bevel: 0.003 });
 
     // the firing hand on the A2 grip
-    K.hand(g, { at: [-0.040, -0.036], rake: R, gripW: 0.052, gripD: 0.074, trigger: [-0.060, -0.126] });
+    K.hand(g, { long: true, at: [-0.040, -0.036], rake: R, gripW: 0.052, gripD: 0.074, trigger: [-0.056, -0.114] });
 
     g.userData.muzzle = new THREE.Vector3(0, BORE, -1.16);
     // WHERE THE HANDS GO (systems/gunhands.js reads these; model space,
@@ -196,7 +196,7 @@
     K.anchors(g, {
       k: 1.8,
       grip: { pos: gripCentre(0.074, -0.050, 0.074, R, 0.075), rake: R },
-      trigger: [0, -0.060, -0.135],
+      trigger: [0, -0.056, -0.122],
       support: { pos: [0, BORE, -0.580], kind: "guard", len: 0.32 },
       mag: { pos: [0, -0.170, -0.290], well: [0, -0.030, -0.282] },
       stock: [0, -0.010, 0.348 + SX],

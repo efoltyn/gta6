@@ -152,14 +152,7 @@
     CBZ.cityKillPed = function (ped, imp, cause) {
       killCtx = { ped, imp, cause, used: false };
       try { return orig(ped, imp, cause); }
-      finally {
-        killCtx = null;
-        // peds.js's own explosion limb-hide (it sets ped._lostLimb AFTER our
-        // gore pass ran) gets ADOPTED into the severed registry: it gains a
-        // stump cap, a matching flying part, and the guaranteed restore-on-
-        // reuse audit — instead of being a bare invisible limb.
-        adoptLostLimb(ped, imp);
-      }
+      finally { killCtx = null; }
     };
     CBZ.cityKillPed._goreTap = true;
     killTapped = true;
@@ -170,8 +163,7 @@
   function rm(m) { if (!m) return; if (m.parent) m.parent.remove(m); if (m._cut) m.traverse(function (o) { if (o.geometry && o.geometry._cutOwn) o.geometry.dispose(); }); if (m.material && !m.material._shared && m.material.dispose) m.material.dispose(); }
 
   // ---- shared geometry (one allocation, reused by every bit/decal) ----
-  const G_GIB = new THREE.BoxGeometry(1, 1, 1);       // legacy chunk (realism OFF) only — the stump
-                                                      // is its own torn geometry now, see stumpGeo()
+  const G_GIB = new THREE.BoxGeometry(1, 1, 1);       // legacy chunk (realism OFF) only
   // TORN FLESH, NOT DICE: three irregular chunk silhouettes baked ONCE at
   // startup and picked at random per piece, so no two chunks share an outline
   // and none of them has a flat square face to catch the light like a box.
@@ -314,9 +306,12 @@
   // THE SHAPES: [u, v, size] in one 256 x 256 picture. R is the shape; G and B
   // are two noises that repeat across the whole picture (G fine: grass, pores,
   // grit; B broad: how a liquid wanders) and are read in the ground's own metres.
+  // A, over the whole picture, is the fine spray behind a wound: hundreds of
+  // specks too small for a drop each (sprayPrint; aCell.z at or below -10).
   const CELL_POOL = [0, 0.25, 0.25], CELL_DROP = [0.25, 0.25, 0.25], CELL_DOT = [0.5, 0.25, 0.25], CELL_DRIP = [0.75, 0.25, 0.25];
-  const CELL_SMEAR = [0, 0, 0.25], CELL_PRINT = [0.25, 0, 0.25], CELL_TREAD = [0.5, 0, 0.25];
+  const CELL_SMEAR = [0, 0, 0.25], CELL_PRINT = [0.25, 0, 0.25], CELL_TREAD = [0.5, 0, 0.25], CELL_WIPE = [0.75, 0, 0.25];
   const CELL_SPLAT = [[0, 0.5, 0.5], [0.5, 0.5, 0.5]];                   // thrown one way, thrown all round
+  const CELL_SPECKS = [0, 0, 1];
   const POOL_THR = 0.42;                 // a pool's edge sits at 0.58 of its half-quad
 
   // R is 1 where the blood arrives first (the thick middle) falling to 0 where
@@ -466,12 +461,38 @@
     };
   }
 
+  /* a length of floor wiped with it: streaks along the way it went, no head and
+     no tail, each streak letting go at its own place, so that one laid over the
+     end of another goes on */
+  function fieldWipe(seed) {
+    return function (u, v) {
+      const side = 1 - Math.abs(u + (ldFbm(v * 2.2, 0, seed, 2) - 0.5) * 0.24) / (0.6 + 0.34 * ldFbm(v * 3.1, u > 0 ? 5 : 9, seed + 5, 2));
+      if (side <= 0) return 0;
+      const end = (0.97 - Math.abs(v)) / (0.1 + 0.8 * ldNoise(u * 7 + 20, v > 0 ? 3.5 : 8.5, seed + 11));
+      return Math.min(1, side * 3) * Math.max(0, Math.min(1, end)) * (0.22 + 0.78 * clamp01((ldFbm(u * 9, v * 0.55, seed + 3, 3) - 0.3) * 2.3));
+    };
+  }
+
   // a noise that repeats after n steps
   function ldTile(x, y, n, s) {
     const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, x0 = ix % n, y0 = iy % n, x1 = (x0 + 1) % n, y1 = (y0 + 1) % n;
     const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
     const a = ldHash(x0, y0, s), b = ldHash(x1, y0, s), c = ldHash(x0, y1, s), d = ldHash(x1, y1, s);
     return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+  }
+  // SPECKS into the alpha channel: thick in the middle, thinning outward, most
+  // of them a millimetre, a few of them three
+  function fieldSpecks(px, W) {
+    const R = ldRand(7331), H = W / 2;
+    for (let i = 0; i < 1500; i++) {
+      const q = R() * R() * 0.62 + R() * 0.38, a = R() * 6.2832, u = R(), r = 0.5 + 0.55 * u + 2.7 * Math.pow(u, 14);
+      const cx = H + Math.cos(a) * q * H * 0.94, cy = H + Math.sin(a) * q * H * 0.94, top = 0.45 + 0.55 * R();
+      const x0 = Math.max(1, Math.floor(cx - r - 1)), x1 = Math.min(W - 2, Math.ceil(cx + r + 1)), y0 = Math.max(1, Math.floor(cy - r - 1)), y1 = Math.min(W - 2, Math.ceil(cy + r + 1));
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const f = clamp01(r + 0.6 - Math.hypot(x - cx, y - cy)) * top * (1 - 0.45 * q), k = (y * W + x) * 4 + 3;
+        if (f * 255 > px[k]) px[k] = f * 255;
+      }
+    }
   }
   let ldTex = null;
   function landAtlas() {
@@ -481,12 +502,13 @@
       const i = (y * W + x) * 4, u = x / W, v = y / W;
       px[i + 1] = 255 * clamp01(((ldTile(u * 64, v * 64, 64, 3) * 0.6 + ldTile(u * 128, v * 128, 128, 5) * 0.4) - 0.5) * 1.9 + 0.5);
       px[i + 2] = 255 * clamp01(((ldTile(u * 8, v * 8, 8, 7) * 0.55 + ldTile(u * 16, v * 16, 16, 9) * 0.3 + ldTile(u * 32, v * 32, 32, 11) * 0.15) - 0.5) * 1.7 + 0.5);
-      px[i + 3] = 255;
+      px[i + 3] = 0;
     }
+    fieldSpecks(px, W);
     const cells = [
       [CELL_POOL, fieldPool()], [CELL_SPLAT[0], fieldSplat(41, true)], [CELL_SPLAT[1], fieldSplat(57, false)],
       [CELL_DROP, fieldDrop(71)], [CELL_DOT, fieldDot(83)], [CELL_DRIP, fieldDrip(97)], [CELL_SMEAR, fieldSmear(101)],
-      [CELL_PRINT, fieldPrint()], [CELL_TREAD, fieldTread()],
+      [CELL_PRINT, fieldPrint()], [CELL_TREAD, fieldTread()], [CELL_WIPE, fieldWipe(131)],
     ];
     for (let k = 0; k < cells.length; k++) {
       const c = cells[k][0], fn = cells[k][1], C = c[2] * W, x0 = c[0] * W, y0 = c[1] * W;
@@ -524,7 +546,7 @@
     "varying vec3 vN; varying vec3 vTx; varying vec3 vTy; varying vec3 vView;",
     "varying vec2 vF; varying vec4 vC; varying vec4 vG;",      // vG: the ground's metres, half a quad in metres, aCell.z
     "void main() {",
-    "  vUv = aCell.xy + (aCell.y > 0.49 ? 0.5 : 0.25) * uv;",
+    "  vUv = aCell.z < -9.0 ? uv : aCell.xy + (aCell.y > 0.49 ? 0.5 : 0.25) * uv;",
     "  float age = max(0.0, uTime - aTime.x);",
     "  float g = aTime.y > 0.0 ? clamp(age / aTime.y, 0.0, 1.0) : 1.0;",
     "  g = aTime.w + (1.0 - aTime.w) * (1.0 - pow(1.0 - g, 2.2));",   // gush, then a slow creep, then stop
@@ -556,7 +578,7 @@
     "}",
   ].join("\n");
   const LD_FS = [
-    "uniform sampler2D uMap;",
+    "uniform sampler2D uMap; uniform vec3 uSun;",
     "uniform float uLight;",
     "varying vec2 vUv; varying vec4 vS;",
     "varying vec3 vN; varying vec3 vTx; varying vec3 vTy; varying vec3 vView;",
@@ -568,15 +590,19 @@
     "  float gy = texture2D(uMap, vUv + vec2(0.0, 1.0 / 256.0)).r - t.r;",
     "  float grit = texture2D(uMap, vG.xy * 1.7).g;",
     "  float n1 = texture2D(uMap, vG.xy * 0.42).b - 0.5, n2 = texture2D(uMap, vG.xy * 1.9 + 0.37).b - 0.5, n3 = texture2D(uMap, vG.xy * 6.3 + 0.71).b - 0.5;",
-    "  float thr = vS.x, f = t.r, hq = max(vG.z, 0.004);",
-    "  float pool = step(0.5, vG.w), soak = pool > 0.5 ? vG.w - 1.0 : -vG.w;",
-    // the ground's shape in the pool's edge: broad bays under a big one, small
-    // teeth on any (a noise much bigger than the pool would only move it)
-    "  float wander = n1 * 0.46 * smoothstep(0.18, 0.7, hq) + n2 * 0.24 * smoothstep(0.04, 0.16, hq) * min(1.0, 0.4 / hq) + n3 * 0.16 * smoothstep(0.01, 0.05, hq) * min(1.0, 0.1 / hq);",
+    "  float specks = step(vG.w, -9.0), thr = vS.x, f = mix(t.r, t.a, specks), hq = max(vG.z, 0.004);",
+    "  float pool = step(0.5, vG.w), soak = pool > 0.5 ? vG.w - 1.0 : -vG.w - 10.0 * specks;",
+    // the ground's shape in the pool's edge: bays a hand deep, tongues of two
+    // centimetres, and no more than that however big it gets (liquid rounds its rim)
+    "  float wander = n1 * min(0.3, 0.2 / hq) * smoothstep(0.1, 0.4, hq) + n2 * min(0.2, 0.045 / hq) * smoothstep(0.03, 0.12, hq) + n3 * min(0.12, 0.008 / hq);",
+    // what stands in the mirror of it: sky and cloud, broken up
+    "  vec3 V = normalize(vView);",
+    "  float mir = texture2D(uMap, V.xz / (V.y + 0.35) * 0.3 + vec2(n2, n3) * 0.012 + 0.21).b;",
     "  f += (pool > 0.5 ? wander : (n2 * 0.5 + n3 * 0.35) * min(1.0, soak * 2.0)) * smoothstep(0.02, 0.2, t.r) - soak * (grit - 0.35) * 0.22;",
     // a long smear over loose ground is dragged grit: it skips, frays and gives out, never a ribbon
     "  f += (1.0 - pool) * soak * smoothstep(0.25, 0.7, hq) * smoothstep(0.02, 0.3, t.r) * (n1 * 1.1 + n2 * 1.0 + n3 * 0.55 - 0.16);",
-    "  float cov = smoothstep(thr, thr + 0.018, f) * mix(1.0, smoothstep(0.24, 0.62, grit), soak * mix(0.7, 0.10, pool));",
+    // (specks fade in over a wide edge: from across the street they are a haze, not nothing)
+    "  float cov = smoothstep(thr, thr + mix(0.018, 0.34, specks), f) * mix(1.0, smoothstep(0.24, 0.62, grit), soak * mix(0.7, 0.10, pool));",
     "  float c = cov * vS.z;",
     // no surface under this texel (past a jamb, corner, window, or kerb drop): nothing
     "  if (vF.x < vC.x || vF.x > vC.y || vF.y < vC.z || vF.y > vC.w) c = 0.0;",
@@ -596,7 +622,7 @@
     // Premultiplied crimson body + additive wet glint: reads identically rich
     // wet dark-red on pale Jail concrete AND dark Gang City asphalt (old 2x
     // multiply turned near-black with dead highlights on dark city roads).
-    "  vec3 fresh = mix(vec3(0.44, 0.02, 0.016), vec3(0.32, 0.009, 0.008), body);",
+    "  vec3 fresh = mix(vec3(0.44, 0.02, 0.016), vec3(0.25, 0.006, 0.007), body);",
     "  vec3 dried = mix(vec3(0.24, 0.044, 0.024), vec3(0.15, 0.024, 0.014), body);",
     "  vec3 col = mix(fresh, dried, dry) * uLight;",
     // (blood the ground drank is darker and duller than blood lying on it)
@@ -610,25 +636,27 @@
     // (what the ground drank does not shine)
     "  float wet = (1.0 - dry) * (1.0 - dry) * (1.0 - min(1.0, soak * 1.4));",
     "  if (wet > 0.02) {",
-    "    vec3 V = normalize(vView);",
     "    vec3 N0 = dot(vN, V) < 0.0 ? -vN : vN;",
     // the liquid stands a little proud of the floor and rounds down to it at its
     // edge: that slope is what catches the light all round
     "    vec2 gd = vec2(gx, gy); float gl = length(gd); gd = gl > 1e-4 ? gd / gl : vec2(0.0);",
     "    float tilt = (1.0 - rim) * (1.0 - rim) * mix(0.3, 0.85, pool);",
     "    vec3 N = normalize(N0 - (vTx * gd.x + vTy * gd.y) * tilt + (vTx * n2 + vTy * n3) * 0.05);",
-    "    vec3 L = normalize(vec3(0.3, 1.0, 0.22));",
-    "    float spec = smoothstep(0.28, 0.54, pow(max(dot(N, normalize(L + V)), 0.0), 34.0));",
+    // the sun in it is a spot, broken by the skin of the pool, with a faint bloom about it
+    "    float nh = max(dot(N, normalize(uSun + V)), 0.0), spec = smoothstep(0.15, 0.85, pow(nh, 900.0)) + 0.07 * pow(nh, 60.0);",
     "    float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);",
     "    float lip = pool * smoothstep(0.05, 0.4, rim) * (1.0 - smoothstep(0.4, 1.0, rim));",
-    "    float g = wet * clamp(spec * 0.90 + fres * 0.42 + lip * 0.10, 0.0, 0.95) * c;",
-    "    addGlint = vec3(0.68, 0.50, 0.45) * g * uLight;",
+    // the sky in it, more the lower you look across it
+    "    float sky = wet * c * smoothstep(0.0, 0.6, body) * (0.09 + 1.1 * fres * fres + 0.75 * fres) * mix(0.3, 2.2, smoothstep(0.46, 0.6, mir));",
+    "    addGlint = (wet * c * (vec3(0.95, 0.86, 0.78) * spec + vec3(0.068, 0.05, 0.045) * lip) + vec3(0.62, 0.68, 0.74) * sky) * uLight;",
     "  }",
-    "  gl_FragColor = vec4(col * a + addGlint, a);",
+    // (light on light adds as light does, not as paint: a sheen greys the red, it does not turn it pink)
+    "  gl_FragColor = vec4(sqrt(col * col * a * a + addGlint * addGlint), a);",
     "}",
   ].join("\n");
 
-  const LD_LIGHT = { value: 1 };          // the day's light on a stain, on the floor and on a car alike
+  // the day's light on a stain and the way the sun stands, on the floor and on a car alike
+  const LD_LIGHT = { value: 1 }, LD_SUN = { value: new THREE.Vector3(0.3, 1, 0.22).normalize() };
   let ldMesh = null, ldGeo = null, ldMat = null, ldCell = null, ldTime = null, ldFx = null, ldClipA = null;
   let ldClock = 0, ldMatDirty = false, ldFxDirty = false, ldAttrDirty = false;
   const ldFree = [];                       // free slot indices
@@ -646,7 +674,7 @@
       ldClipA.setUsage(THREE.DynamicDrawUsage);
       ldGeo.setAttribute("aClip", ldClipA);
       ldMat = new THREE.ShaderMaterial({
-        uniforms: { uMap: { value: landAtlas() }, uTime: { value: 0 }, uLight: LD_LIGHT },
+        uniforms: { uMap: { value: landAtlas() }, uTime: { value: 0 }, uLight: LD_LIGHT, uSun: LD_SUN },
         vertexShader: LD_VS, fragmentShader: LD_FS,
         transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide,
         blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
@@ -800,6 +828,8 @@
     if (CBZ.dayLight != null && isFinite(CBZ.dayLight)) dl = 0.42 + 0.58 * Math.max(0, Math.min(1, CBZ.dayLight));
     else if (CBZ.sky && typeof CBZ.sky.dayFactor === "number") dl = 0.42 + 0.58 * Math.max(0, Math.min(1, CBZ.sky.dayFactor));
     LD_LIGHT.value = dl;
+    const sun = CBZ.sun;
+    if (sun && sun.position) { LD_SUN.value.copy(sun.position); if (sun.target) LD_SUN.value.sub(sun.target.position); if (LD_SUN.value.lengthSq() < 1e-6 || LD_SUN.value.y < 0) LD_SUN.value.set(0.3, 1, 0.22); LD_SUN.value.normalize(); }
     if (ldHi >= 0) {
       if (ldMatDirty) ldSend(ldMesh.instanceMatrix);
       if (ldFxDirty || ldAttrDirty) ldSend(ldFx);
@@ -928,7 +958,6 @@
   //   • CBZ.gore.spray() and CBZ.gore()'s LAYER 2, whenever their wet gate fails
   //     in the shore shallows (cityWaterDepthAt < SWIMMABLE) where the beach
   //     crowd is actually eaten.
-  //   • neckStumpSpurt()'s aerosol cap over the open neck.
   // (owner, watching a shark feed: "the blood clouds in water are great but they
   // float like a mist over the water — blood is never a mist lol")
   //
@@ -2258,10 +2287,9 @@
   const AIR_MAX = 1400;                            // hard allocation; the live cap is airCap()
   function airCap() { return CBZ.qScale ? CBZ.qScale(360, 1400) : 900; }
   const AIR_G = 12;                                // world units/s^2 (a rig is ~2 units tall)
-  // what the drawn frame is MULTIPLIED by where the blood fully covers it
-  // (screen-space, the framebuffer's own sRGB values): pale concrete
-  // (190,188,182) -> (95,7,8) under a drop, (152,84,80) under a puff's core
-  const AIR_T_CORE = [0.50, 0.035, 0.045], AIR_T_MIST = [0.60, 0.09, 0.10];
+  // How fast blood takes each colour out of what is behind it (the drawn frame is
+  // multiplied by exp(-thickness x this)): a drop is thick, a puff mostly air.
+  const AIR_K_DROP = [0.95, 3.7, 3.4], AIR_K_MIST = [0.50, 2.1, 2.4];
   const AX = new Float32Array(AIR_MAX), AY = new Float32Array(AIR_MAX), AZ = new Float32Array(AIR_MAX);
   const AVX = new Float32Array(AIR_MAX), AVY = new Float32Array(AIR_MAX), AVZ = new Float32Array(AIR_MAX);
   const AR = new Float32Array(AIR_MAX);            // drop radius / puff start size (m)
@@ -2337,14 +2365,15 @@
       airGeo.instanceCount = 0;
       const mat = new THREE.ShaderMaterial({
         uniforms: {
-          tCore: { value: new THREE.Vector3(AIR_T_CORE[0], AIR_T_CORE[1], AIR_T_CORE[2]) },
-          tMist: { value: new THREE.Vector3(AIR_T_MIST[0], AIR_T_MIST[1], AIR_T_MIST[2]) },
+          uMap: { value: landAtlas() },
+          kDrop: { value: new THREE.Vector3(AIR_K_DROP[0], AIR_K_DROP[1], AIR_K_DROP[2]) },
+          kMist: { value: new THREE.Vector3(AIR_K_MIST[0], AIR_K_MIST[1], AIR_K_MIST[2]) },
           uPx: { value: 2 / 900 },
         },
         vertexShader: [
           "attribute vec4 iPos;",    // xyz where the drop IS, w radius (m)
           "attribute vec4 iVel;",    // xyz velocity (m/s), w seconds of it to draw behind (shutter)
-          "attribute vec2 iMisc;",   // x alpha, y kind (0 drop, 1 mist)
+          "attribute vec2 iMisc;",   // x alpha, y kind (0 drop, 1..2 mist: the rest is which cloud it is)
           "uniform float uPx;",      // one pixel, in NDC-y units
           "varying vec2 vQ; varying float vLen; varying float vA; varying float vK;",
           "void main() {",
@@ -2362,7 +2391,7 @@
           "  float rad = max(rTrue, uPx * 0.75);",
           "  vec2 d = sh - st; float L = length(d);",
           "  vec2 ax = L > 1e-6 ? d / L : vec2(0.0, 1.0);",
-          "  vec2 nx = vec2(-ax.y, ax.x);",
+          "  vec2 nx = vec2(ax.y, -ax.x);",                       // (this way round, or the quad faces away and is never drawn)
           "  float along = position.y + 0.5;",                    // 0 = tail, 1 = head
           "  vec2 s = mix(st - ax * rad, sh + ax * rad, along) + nx * (position.x * 2.0) * rad;",
           "  vQ = vec2(position.x * 2.0, (along * (L + 2.0 * rad) - rad) / rad);",
@@ -2378,6 +2407,8 @@
           "  float far = 1.0 - smoothstep(45.0, 70.0, -vh.z);",
           "  vA = iMisc.x * far * (iMisc.y > 0.5 ? 1.0 : cov * smear);",
           "  vK = iMisc.y;",
+          // (a cloud the lens is inside of is not drawn over the whole view)
+          "  if (vK > 0.5) vA *= smoothstep(0.35, 1.3, -vh.z);",
           "  float w = mix(ct.w, ch.w, along);",
           "  float z = mix(ct.z / ct.w, ch.z / ch.w, along);",
           "  s.x /= asp;",
@@ -2385,31 +2416,32 @@
           "}",
         ].join("\n"),
         fragmentShader: [
-          "uniform vec3 tCore; uniform vec3 tMist;",
+          "uniform sampler2D uMap; uniform vec3 kDrop; uniform vec3 kMist;",
           "varying vec2 vQ; varying float vLen; varying float vA; varying float vK;",
           "void main() {",
           // distance to the streak's axis segment, in radii: 0 on it, 1 at the rim
           "  float d = length(vec2(vQ.x, vQ.y - clamp(vQ.y, 0.0, vLen)));",
-          "  float c; vec3 T;",
+          "  vec2 at = vec2(fract(vK * 7.13), fract(vK * 3.71));",
+          "  float n = texture2D(uMap, vQ * 0.052 + at).b, m = texture2D(uMap, vQ * 0.13 + at.yx).b;",
+          "  float c; vec3 K;",
           "  if (vK < 0.5) {",
           "    c = 1.0 - smoothstep(0.55, 1.0, d);",
           // the drop leads, the blur trails it: the head end is the dense end
-          "    c *= vLen > 0.01 ? 0.72 + 0.28 * clamp(vQ.y / vLen, 0.0, 1.0) : 1.0;",
-          "    T = tCore;",
+          "    c *= vLen > 0.01 ? 0.6 + 0.4 * clamp(vQ.y / vLen, 0.0, 1.0) : 1.0;",
+          "    K = kDrop;",
           "  } else {",
-          "    c = exp(-d * d * 3.2) * (1.0 - smoothstep(0.75, 1.0, d));",
-          "    T = tMist;",
+          // a cloud has holes and rags in it, and no rim
+          "    float w = texture2D(uMap, vQ * 0.31 + at).b;",
+          "    float e = max(0.0, 1.0 - d * (0.80 + 0.9 * (0.5 - n) + 0.55 * (0.5 - m))) * (1.0 - smoothstep(0.55, 0.98, d));",
+          "    c = e * e * (0.06 + 2.1 * smoothstep(0.30, 0.78, n * 0.40 + m * 0.34 + w * 0.26 + e * 0.12));",
+          "    K = kMist;",
           "  }",
           "  c *= vA;",
-          "  if (c < 0.004) discard;",
-          // A FILTER, NOT A PAINT (the stain's rule, for the stain's reason):
-          // the screen is MULTIPLIED by this, so blood can only take light
-          // away, and green/blue go faster than red at partial coverage — a
-          // thin streak or the edge of a puff reads darker-red, never pink,
-          // over pale concrete and sky alike, and the scene's own light
-          // (a lamp, a dark cell, night) comes through untouched.
-          "  float e = vK < 0.5 ? 0.3 : 0.45;",
-          "  gl_FragColor = vec4(1.0 - c * (1.0 - T.r), vec2(1.0) - pow(c, e) * (vec2(1.0) - T.gb), 1.0);",
+          "  if (c < 0.003) discard;",
+          // A FILTER, NOT A PAINT: the screen is MULTIPLIED by this, so blood can
+          // only take light away and the scene's own light (a lamp, a dark cell,
+          // night) comes through; puffs over each other add up like smoke does.
+          "  gl_FragColor = vec4(exp(-c * K), 1.0);",
           "}",
         ].join("\n"),
         transparent: true, depthWrite: false, depthTest: true, fog: false, lights: false, toneMapped: false,
@@ -2505,7 +2537,7 @@
     ATR[i] = 0; ABRK[i] = 0; AKIND[i] = 1; AMARK[i] = 0; AMG[i] = 0; AMK[i] = 1; AVV[i] = -1; AVG[i] = 0;
     // swept like a drop while it still moves: aerosol that reaches a wall
     // stops there (mistStop) instead of drifting through it
-    AFL[i] = 0; AFT[i] = 0; AFX[i] = x; AFZ[i] = z; ASEA[i] = 0; APX[i] = x; APY[i] = y; APZ[i] = z; ASW[i] = 0; AVOL[i] = 0;
+    AFL[i] = Math.random(); AFT[i] = 0; AFX[i] = x; AFZ[i] = z; ASEA[i] = 0; APX[i] = x; APY[i] = y; APZ[i] = z; ASW[i] = 0; AVOL[i] = 0;
     AIR_AUDIT.mist++;
     return i;
   }
@@ -2765,36 +2797,65 @@
     const b = drawnBoxHit(x, y, z, dx, dy, dz, f ? f.t : len);
     return b ? b.t : (f ? f.t : len);
   }
+  /* THE FINE SPRAY ON WHAT IS BEHIND HIM. The aerosol of a round leaves
+     hundreds of specks no drop flies for: laid as one mark where the line
+     meets the first surface, as wide as the cone is there, cut to that
+     surface; with nothing behind him it settles along the ground. */
+  function sprayPrint(x, y, z, dx, dy, dz, k) {
+    const h = sweepHit(x, y, z, x + dx * 4.5, y + dy * 4.5, z + dz * 4.5);
+    if (h && dist2Cam(h.x, h.z) < 40 * 40) {
+      const w = (0.2 + 0.46 * h.t) * Math.min(1.5, 0.7 + 0.35 * k), thr = Math.min(0.5, 0.05 + 0.09 * h.t / Math.max(0.5, k));
+      const c = h.kind === 1 ? null : wallSlot();
+      if (h.kind === 1) { layStain(h.x, h.z, CELL_SPECKS, w, w * 1.6, dx, dz, { growT: 0.06, grow0: 0, dryT: 7, thick: 0.6, thr: thr }); return; }
+      if (!c) return;
+      const m = c.m, off = h.drawn || h.proved ? 0.0045 : 0.0205, sinA = Math.max(0.3, Math.abs(dx * h.nx + dy * h.ny + dz * h.nz));
+      if (h.kind === 0) {
+        const ry = Math.atan2(h.nx, h.nz), u = dx * Math.cos(ry) - dz * Math.sin(ry);
+        m.position.set(h.x + h.nx * off, h.y, h.z + h.nz * off);
+        m.rotation.set(0, ry, sinA < 0.9 ? Math.atan2(-u, dy) : Math.random() * 6.28);
+      } else { m.position.set(h.x, h.y - off, h.z); m.rotation.set(Math.PI / 2, 0, Math.random() * 6.28); }
+      m.scale.set(Math.random() < 0.5 ? -w : w, w / sinA, 1);
+      ldWrite(c.slot, m, CELL_SPECKS, h.kind === 0 ? 1 : 2, 0.05, 6 + Math.random() * 4, 0, 0.6, thr, 1, h.t / 11);
+      ldGround(c.slot, -10);
+      if (h.kind === 0) { const th = h.nx * h.z - h.nz * h.x; ldClip(c.slot, th - h.a1, th - h.a0, h.b0 - h.y, h.b1 - h.y); }
+      else if (h.a0 > -1e3) ldClip(c.slot, h.a0 - h.x, h.a1 - h.x, h.b0 - h.z, h.b1 - h.z);
+      walls.push(anchorTo({ m, slot: c.slot, t: 0, hold: 60, fade: 10 }, h.c));
+      return;
+    }
+    if (h) return;
+    const hl = Math.hypot(dx, dz), fy = decalFloorAt(x, z, y, true), drop = Math.max(0.1, y - fy);
+    if (!(hl > 0.2) || drop > 4) return;
+    const reach = Math.min(2.1, dy < -0.05 ? drop * hl / -dy : 2.1);
+    layStain(x + dx / hl * reach, z + dz / hl * reach, CELL_SPECKS, 0.7 + 0.3 * reach, 1.1 + 1.0 * reach, dx / hl, dz / hl,
+      { growT: 0.5, grow0: 0, dryT: 7, thick: 0.6, thr: Math.min(0.55, 0.3 / Math.max(0.6, k)) });
+  }
   /* A ROUND THROUGH FLESH. (dx,dy,dz): the shot line, shooter -> victim.
        entry: a small cone of FINE drops thrown back toward the shooter (back
               spatter), and a wisp of mist at the hole
-       exit (`through`): the blood the round carries out of the far side,
-              as real drops down the bullet's line, and a mist puff
+       exit (`through`): the blood the round carries out of the far side, as
+              real drops down the bullet's line, a fan of mist with them that
+              hangs a moment, and its specks on what is behind him (sprayPrint)
      THE EXIT SPRAY is three populations of the same blood, by how it left:
-       heavy   the bulk of it, torn off whole: 2.4-4.6 mm drops in a tight
-               cone (sd ~3 deg) at 4.5-8.5 m/s. They carry most of the
-               volume (~3 ml for a body, more for a head) and make the core.
-       medium  0.9-2.2 mm at 6.5-12 m/s, sd ~7 deg: the ring round the core.
-       fine    0.3-0.9 mm at 9-15 m/s, sd ~14 deg out to ~40 deg: the
-               satellites and the long, glancing outliers. Drag slows them
-               within a metre or two (their terminal speed is 2-5 m/s).
+       heavy   the bulk of it, torn off whole, in a tight cone: most of the
+               volume, and the wet core that runs down a wall
+       medium  the ring round the core
+       fine    the satellites and the long, glancing outliers; drag slows them
+               within a metre or two
      Nothing is aimed at a wall. Each drop flies on its own under gravity and
-     drag and marks whatever it meets (WHERE A DROP STOPS); at a metre from a
-     wall a body's exit lays a core ~15-25 cm across, darker where the heavy
-     marks overlap, with satellites and outliers further out. `amt` ~0.3 a
+     drag and marks whatever it meets (WHERE A DROP STOPS). `amt` ~0.3 a
      pellet .. ~1 a body .. 1.3+ a head (head/pop scale it further). */
   function shotBlood(x, y, z, dx, dy, dz, amt, through, head, lod, pop) {
-    const nE = Math.round((4 + 8 * amt) * lod);
+    const nE = Math.round((5 + 9 * amt) * lod);
     for (let i = 0; i < nE; i++) {
       const v = cone(-dx, -dy + 0.2, -dz, 0.62);
       const sp = 1.2 + Math.random() * 3.8;
-      airDrop(x, y, z, v.x * sp, v.y * sp, v.z * sp, rMM(0.25, 1.4), 0, 0, 0);
+      airDrop(x, y, z, v.x * sp, v.y * sp, v.z * sp, rMM(0.3, 1.7), 0, 0, 0);
     }
     const nEM = lod < 0.5 ? 0 : (amt >= 0.5 ? 2 : 1);
     for (let i = 0; i < nEM; i++) {
-      airMist(x - dx * 0.03, y, z - dz * 0.03,
-        -dx * (0.8 + Math.random()) + (Math.random() - 0.5) * 0.5, 0.15 + Math.random() * 0.3, -dz * (0.8 + Math.random()) + (Math.random() - 0.5) * 0.5,
-        0.02, 0.07 + 0.07 * amt, 0.18 + Math.random() * 0.08, 0.26);
+      const v = cone(-dx, -dy + 0.15, -dz, 0.5), sp = 0.8 + Math.random() * 2.2;
+      airMist(x - dx * 0.03, y - dy * 0.03, z - dz * 0.03, v.x * sp, v.y * sp, v.z * sp,
+        0.015, (0.05 + 0.06 * Math.random()) * (0.6 + 0.5 * amt), 0.14 + Math.random() * 0.12, 0.24);
     }
     if (!through) return;
     // the exit hole: through the body along the line, but never past a wall
@@ -2808,24 +2869,25 @@
     const vv = lod >= 0.6 ? vehicleSpray(ex, ey, ez, dx, dy, dz, amt, head, lineWallT(ex, ey, ez, dx, dy, dz, 3.4)) : -1;
     airVV = vv;
     const K = Math.min(2.6, amt * (head ? 1.6 : 1) * (pop ? 1.6 : 1)) * lod;
-    const nH = Math.round(10 * K), nM = Math.round(44 * K), nF = Math.round(34 * K);
+    const nH = Math.round(15 * K), nM = Math.round(46 * K), nF = Math.round(30 * K);
     for (let i = 0, n = nH + nM + nF; i < n; i++) {
       let sd, sp, r;
-      if (i < nH) { const q = Math.random(); sd = 0.06; sp = 4.5 + Math.random() * 4; r = (1.3 + q * q * 1.9) * 0.001; }   // 2.6-6.4 mm across, few of the big ones
-      else if (i < nH + nM) { sd = 0.12; sp = 6.5 + Math.random() * 5.5; r = (0.7 + Math.random() * 1.0) * 0.001; }
-      else { sd = 0.24; sp = 9 + Math.random() * 6; r = (0.3 + Math.random() * 0.6) * 0.001; }
+      if (i < nH) { const q = Math.random(); sd = 0.085; sp = 3.8 + Math.random() * 5; r = (1.4 + q * q * q * 3.2) * 0.001; }
+      else if (i < nH + nM) { const q = Math.random(); sd = 0.15; sp = 6 + Math.random() * 6; r = (0.7 + q * q * 1.6) * 0.001; }
+      else { sd = 0.27; sp = 8 + Math.random() * 7; r = (0.35 + Math.random() * 0.6) * 0.001; }
       const v = gcone(dx, dy + 0.02, dz, sd);
       airDrop(ex + (Math.random() - 0.5) * 0.03, ey + (Math.random() - 0.5) * 0.03, ez + (Math.random() - 0.5) * 0.03,
-        v.x * sp, v.y * sp, v.z * sp, r, 0, 0, 0);
+        v.x * sp, v.y * sp, v.z * sp, r, i < nH ? 0.012 : 0, 0.05, 0);
     }
     airVV = -1;
-    const nXM = lod < 0.35 ? 1 : (head ? 4 : 2) + (amt > 0.8 ? 1 : 0) + (pop ? 3 : 0);
-    const big = (head ? 1.45 : 1) * (pop ? 1.5 : 1) * (0.7 + 0.4 * Math.min(1.4, amt));
+    if (vv < 0 && lod >= 0.35) sprayPrint(ex, ey, ez, dx, dy, dz, K);
+    const big = (head ? 1.3 : 1) * (pop ? 1.35 : 1) * (0.7 + 0.35 * Math.min(1.4, amt));
+    const nXM = lod < 0.35 ? 2 : Math.round((5 + 3 * Math.min(1.4, amt) + (head ? 3 : 0) + (pop ? 4 : 0)) * (lod < 1 ? 0.6 : 1));
     for (let i = 0; i < nXM; i++) {
-      const v = cone(dx, dy + 0.1, dz, 0.35);
-      const sp = 2.5 + Math.random() * 3.5;
+      // the first of them hang at the hole, the last go farthest down the line
+      const q = (i + Math.random()) / nXM, sp = 0.8 + 11 * q * q, v = gcone(dx, dy + 0.03, dz, 0.13 + 0.1 * (1 - q));
       airMist(ex, ey, ez, v.x * sp, v.y * sp, v.z * sp,
-        0.03, (0.16 + Math.random() * 0.12) * big, 0.22 + Math.random() * 0.16, head ? 0.34 : 0.27);
+        0.02, (0.075 + 0.1 * q + Math.random() * 0.05) * big, 0.2 + Math.random() * 0.34, (0.42 - 0.2 * q) * (head ? 1.15 : 1));
     }
   }
   // no shot line (a fall, a disaster, an unknown cause): a short burst all round
@@ -2859,7 +2921,7 @@
       airDrop(x + cx * r0, fy + 0.05 + Math.random() * 0.05, z + cz * r0, cx * sp + hx * hv * 0.25, sp * up, cz * sp + hz * hv * 0.25, dropR(ml), 0.02, 0.1, 0, ml);
     }
     airCause = "spray";
-    if (lod >= 0.35) for (let i = 0; i < 2 + 2 * k; i++) { const a = Math.random() * 6.28; airMist(x, fy + 0.15, z, Math.cos(a) * 1.6, 0.5, Math.sin(a) * 1.6, 0.06, 0.18 + 0.2 * k, 0.25, 0.26); }
+    if (lod >= 0.35) for (let i = 0; i < 2 + 2 * k; i++) { const a = Math.random() * 6.28; airMist(x, fy + 0.1, z, Math.cos(a) * 2, 0.3, Math.sin(a) * 2, 0.05, 0.12 + 0.1 * k, 0.16, 0.13); }
     const S = 0.5 + 0.8 * k, a = Math.random() * 6.28;
     layStain(x, z, CELL_SPLAT[1], S, S, Math.cos(a), Math.sin(a), { growT: 0.09, grow0: 0.3, dryT: 60, thick: 1, thr: 0.07, broken: 0.2 });
     landPour(x, fy, z, total * 0.45, null, body && body.dead ? body : null);
@@ -2878,21 +2940,19 @@
     airCause = "spray";
     if (lod >= 0.35) airMist(x, y, z, dx * 3, 0.3, dz * 3, 0.05, 0.2, 0.22, 0.24);
   }
-  // a blast: drops out in every direction, fast, and one wide dark puff
-  function blastBlood(x, y, z, amt, lod) {
-    const n = Math.round(26 * amt * lod);
-    airMarkP = 0.4; airMarkK = 1.3; airCause = "blast";
+  // a blast: what it tears out of him goes the way the blast went, low and wide, with him
+  function blastBlood(x, y, z, amt, lod, dx, dz) {
+    const n = Math.round(30 * amt * lod), way = dx * dx + dz * dz > 0.01;
+    airMarkP = 0.5; airMarkK = 1.3; airCause = "blast";
     for (let i = 0; i < n; i++) {
-      const v = cone(0, 1, 0, 1.45);
-      const sp = 3 + Math.random() * 7;
-      airDrop(x + (Math.random() - 0.5) * 0.4, y + (Math.random() - 0.5) * 0.6, z + (Math.random() - 0.5) * 0.4,
-        v.x * sp, v.y * sp + 1.5, v.z * sp, rMM(0.4, 3.5), 0, 0, 0);
+      const v = way ? gcone(dx, 0.22, dz, 0.55) : cone(0, 1, 0, 1.45), u = Math.random(), sp = 1.5 + 9 * u * u;
+      airDrop(x + (Math.random() - 0.5) * 0.4, y - 0.55 + Math.random() * 0.9, z + (Math.random() - 0.5) * 0.4,
+        v.x * sp, v.y * sp + 0.8, v.z * sp, rMM(0.4, 4), 0, 0, 0);
     }
     airMarkP = 1; airMarkK = 1; airCause = "spray";
-    const nm = Math.max(1, Math.round(5 * lod));
-    for (let i = 0; i < nm; i++) {
-      const v = cone(0, 1, 0, 1.4), sp = 2 + Math.random() * 3;
-      airMist(x, y, z, v.x * sp, v.y * sp, v.z * sp, 0.08, 0.4 + Math.random() * 0.4, 0.3 + Math.random() * 0.15, 0.3);
+    if (lod >= 0.35) for (let i = 0; i < 4; i++) {
+      const v = way ? gcone(dx, 0.1, dz, 0.4) : cone(0, 1, 0, 1.4), sp = 3 + Math.random() * 4;
+      airMist(x + (Math.random() - 0.5) * 0.3, y - 0.6 + Math.random() * 0.9, z + (Math.random() - 0.5) * 0.3, v.x * sp, v.y * sp, v.z * sp, 0.05, 0.14 + Math.random() * 0.14, 0.14 + Math.random() * 0.14, 0.2);
     }
   }
   /* CAST-OFF. Blood on something that moves leaves it along the way it moves:
@@ -3083,8 +3143,8 @@
     if (!airGeo) { flushMarks(); return; }
     nearCars();
     const sb = sweepBudget();
-    // a 180-degree shutter: a drop smears across half the frame's time
-    airShutter = Math.min(1 / 45, Math.max(1 / 240, dt * 0.5));
+    // a third of the frame's time smears it (a longer one draws needles)
+    airShutter = Math.min(1 / 70, Math.max(1 / 320, dt * 0.3));
     const sea = waterOn();
     for (let i = airN - 1; i >= 0; i--) {
       const t = (AT[i] += dt);
@@ -3178,7 +3238,7 @@
         ap[o + 3] = AR[i] + (AS1[i] - AR[i]) * (1 - q * q * q);   // opens fast, then hangs
         av[o + 3] = 0.035;                                         // smeared a little down its flight
         am[o2] = AA[i] * q * Math.sqrt(q) * (t < 0.03 ? t / 0.03 : 1);
-        am[o2 + 1] = 1;
+        am[o2 + 1] = 1 + AFL[i] * 0.99;                            // which cloud it is
       } else {
         let tr = airShutter;
         // a stream drop holds its full stretch (joined to the next) for the
@@ -3512,22 +3572,21 @@
     if (w.floorT <= 0) { w.floorT = 0.12; w.floorY = decalFloorAt(w.x, w.z, w.y, false); }
     return w.floorY;
   }
-  /* WHERE A THROWN BODY STRIKES IT LEAVES BLOOD: each time the part with an open
-     wound comes down on the floor with way on it, a smear along that way, as
-     long as it was fast. */
-  function touchDown(w, fy, dt) {
-    const a = w.actor, flying = !!(a && (a._ragActive || a._ragOn)), h = w.y - fy;
-    if (!flying || w.lx == null) { w.lx = w.x; w.lz = w.z; w.low = h < 0.24; return; }
-    const vx = (w.x - w.lx) / dt, vz = (w.z - w.lz) / dt, sp = Math.hypot(vx, vz);
-    w.lx = w.x; w.lz = w.z;
-    if (h > 0.34) { w.low = false; return; }
-    if (h > 0.24 || w.low || !(sp > 1.6) || sp > 60) return;
-    w.low = true;
-    if (plumeClock - (w.touchT || -9) < 0.12 || dist2Cam(w.x, w.z) > 50 * 50) return;
-    w.touchT = plumeClock;
-    const L = Math.min(1.5, 0.22 + sp * 0.09), dx = vx / sp, dz = vz / sp;
+  /* A BODY THAT SLIDES ON ITS OPEN WOUND (thrown, dragged, crawling) wipes the
+     floor with it, exactly where it went: a hand's breadth at a time where it
+     came down, longer strokes the further it goes, each with less on it unless
+     the wound keeps giving. out: ml/s now. */
+  function wipeFloor(w, fy, dt, out) {
+    const a = w.actor, down = !!a && w.y - fy < 0.24 && (a._ragActive || a._ragOn || a.ko > 0 || a.downed || a.crawling || bodyDead(a));
+    w.wipe = Math.min(1, (w.wipe == null ? 1 : w.wipe) + dt * (0.3 + 0.16 * Math.min(6, out || 0)));
+    if (!down || w.lx == null) { w.lx = w.x; w.lz = w.z; w.slid = 0; return; }
+    const mx = w.x - w.lx, mz = w.z - w.lz, l = Math.hypot(mx, mz);
+    if (l < 0.09 + Math.min(0.26, 0.13 * w.slid)) return;
+    const x = (w.x + w.lx) / 2, z = (w.z + w.lz) / 2; w.lx = w.x; w.lz = w.z; w.slid += l;
+    if (w.wipe < 0.2 || l > 1.2 || dist2Cam(x, z) > 50 * 50) return;
+    w.wipe -= 0.04 + 0.35 * l;
     const sy0 = seatY, ss0 = seatSolid; seatY = fy + 0.05; seatSolid = true;
-    try { layStain(w.x + dx * L * 0.4, w.z + dz * L * 0.4, CELL_SMEAR, 0.16 + Math.random() * 0.12, L, dx, dz, { growT: 0.08, grow0: 0.2, dryT: 26, thick: 0.75, thr: 0.07, broken: 0.35 }); } finally { seatY = sy0; seatSolid = ss0; }
+    try { layStain(x, z, CELL_WIPE, 0.09 + Math.random() * 0.06 + 0.1 * Math.min(1, w.out / 300), l * 1.7 + 0.1, mx / l, mz / l, { growT: 0.05, grow0: 0.6, dryT: 26, thick: 0.3 + 0.5 * w.wipe, thr: 0.08 + 0.5 * (1 - w.wipe), alpha: 0.9, broken: 0.15 }); } finally { seatY = sy0; seatSolid = ss0; }
     WOUND_AUDIT.smears++;
   }
   let _woundFrame = 0;
@@ -3555,7 +3614,7 @@
       if (a && !dead && !w.mouth && (w.openDead || w.deadT >= 0)) { endWound(w); WOUNDS.splice(i, 1); continue; }
       if (dead && w.deadT < 0) w.deadT = w.t;
       const fy = woundFloor(w, dt);
-      if (dt > 0) touchDown(w, fy, dt);
+      if (dt > 0) wipeFloor(w, fy, dt, w.flow);
       const lying = w.y - fy < LIE_H || (dead && w.y - fy < 0.85) || !!(a && (a.ko > 0 || a.downed || (a === CBZ.player && a._phys && a._phys.down > 0.2)) && w.y - fy < 0.75);
       w.lying = lying;
       // A CORPSE DRAINS BY GRAVITY: lying, a hole on the down side (low on the
@@ -3681,11 +3740,9 @@
                 w.chin.getWorldPosition(_bd);
                 w.entry = landPour(_bd.x, fy, _bd.z, w.pour, w.entry, dead ? a : null);
               } else if (dead && a) {
-                // Dead body: always feed its one anchored corpse pool directly
-                // (never spawning separate edge pools that flip/snap shape or
-                // duplicate when the body is shot again).
-                const prev = (a._corpsePool && glLive(a._corpsePool)) ? a._corpsePool
-                  : (w.entry && glLive(w.entry) ? w.entry : null);
+                // a dead man's hole feeds the pool it began, or the big one if
+                // that has come as far as this
+                const cp = a._corpsePool, prev = w.entry && glLive(w.entry) ? w.entry : cp && glLive(cp) && poolReaches(cp, w.x, w.z) ? cp : null;
                 w.entry = landPour(w.x, fy, w.z, w.pour, prev, a);
               } else if (bodyEdge(w)) w.entry = edgePour(w, EDGE.x, EDGE.z, EDGE.nx, EDGE.nz, fy, w.pour);
               else w.entry = landPour(w.x + w.nx * 0.04, fy, w.z + w.nz * 0.04, w.pour, w.entry, null);
@@ -3694,15 +3751,9 @@
             w.pour = 0;
           }
         }
-        // THE SMEAR: lying in it and moving along the floor (dragged)
+        // moved along the floor: it pools where he is now
         if (w.sx == null) { w.sx = w.x; w.sz = w.z; }
-        else {
-          const ddx = w.x - w.sx, ddz = w.z - w.sz, d = Math.sqrt(ddx * ddx + ddz * ddz);
-          if (d > 0.7) {
-            if ((outF > 1 || (w.entry && w.entry.on && w.entry.v > 20)) && smearOn(w, ddx / d, ddz / d, d)) WOUND_AUDIT.smears++;
-            w.sx = w.x; w.sz = w.z; w.entry = null;
-          }
-        }
+        else if ((w.x - w.sx) ** 2 + (w.z - w.sz) ** 2 > 0.49) { w.sx = w.x; w.sz = w.z; w.entry = null; }
       } else {
         // UP: it runs to the drip point and leaves there, drop by drop
         w.sx = null; w.entry = null;
@@ -3711,15 +3762,6 @@
         dripOut(w, outF * (1 - jetShare), dt);
       }
     }
-  }
-  /* a body sliding wipes itself dry: broad where it came down, narrower the further it goes,
-     lifting off the ground here and there, never in a ruled line; it wets again as it lies */
-  function smearOn(w, dx, dz, d) {
-    const now = w.t; w.wiped = Math.max(0, (w.wiped || 0) - (now - (w.wipeT || now)) * 0.4) + d; w.wipeT = now;
-    const left = Math.exp(-w.wiped / 2.6);
-    if (left < 0.12 || Math.random() > 0.35 + left) return false;
-    const off = (Math.random() - 0.5) * 0.22, tw = (Math.random() - 0.5) * 0.24;
-    return spawnStreak(w.sx - dz * off, w.sz + dx * off, dx - dz * tw, dz + dx * tw, Math.min(4, d * (1.5 + Math.random())), (0.2 + Math.random() * 0.4) * (0.35 + 0.65 * left));
   }
   /* CBZ.goreWound(actor, o) — a wound whose flow someone else keeps (vitals).
      Returns the record; the owner writes w.mlps (ml/s, all of it) each
@@ -4672,14 +4714,11 @@
     e.actor = null; e.corpsePool = false; e.wetAdd = 0; e.stop = false; e.ax2 = e.az2 = 1; e.edgeW = -1;
   }
   // the wet spot an arrival at (x,y,z) reaching `reach` touches
+  // (a hole this near a pool's rim runs into it)
+  function poolReaches(e, x, z) { const dx = x - e.cx, dz = z - e.cz, R = e.r * e.k + 0.22; return dx * dx + dz * dz < R * R; }
   function glFind(x, y, z, reach, corpseActor) {
-    if (corpseActor && corpseActor._corpsePool) {
-      const cp = corpseActor._corpsePool;
-      if (cp.on && glLive(cp) && Math.abs(cp.y - y) <= 0.35) {
-        const dx = x - cp.cx, dz = z - cp.cz, R = Math.max(1.5, cp.r * cp.k + 0.75);
-        if (dx * dx + dz * dz <= R * R) return cp;
-      }
-    }
+    const cp = corpseActor && corpseActor._corpsePool;
+    if (cp && cp.on && glLive(cp) && Math.abs(cp.y - y) <= 0.35 && poolReaches(cp, x, z)) return cp;
     let best = null, bd = Infinity;
     const extra = corpseActor ? 0.22 : 0;
     for (let i = 0; i < glHi; i++) {
@@ -4923,6 +4962,8 @@
     e.rec = rec; e.t0 = e.tf = e.dryAt = plumeClock; e.wetAdd = 0; e.run = 0;
     e.corpsePool = false; e.actor = null; glPut(e);
   }
+  // (_corpsePool: the largest of the pools round him)
+  function biggest(a, e) { const cp = a._corpsePool; if (!cp || !glLive(cp) || cp.actor !== a || e.v > cp.v) a._corpsePool = e; }
   // blood running off a body lying on the floor, onto the floor at (x,fy,z).
   // `last` is the spot this wound fed last time (the fast path); optional
   // `corpseActor` marks/binds the spot as that dead body's persistent pool.
@@ -4934,7 +4975,7 @@
       (x - last.cx) * (x - last.cx) + (z - last.cz) * (z - last.cz) < 1.5 * 1.5 ? last.v : 0;
     let e = last && last.on && glLive(last) && (corpseActor || glWet(last)) ? last : null;
     if (e) {
-      const dx = x - e.cx, dz = z - e.cz, R = Math.max(corpseActor ? 1.5 : 0, e.r * e.k + (corpseActor ? 0.75 : 0.03));
+      const dx = x - e.cx, dz = z - e.cz, R = e.r * e.k + (corpseActor ? 0.5 : 0.03);
       if (dx * dx + dz * dz > R * R) e = null;
     }
     if (!e) e = glFind(x, fy, z, 0.03, corpseActor);
@@ -4945,7 +4986,7 @@
         e.corpsePool = true;
         e.actor = corpseActor;
         if (e.rec) { e.rec.isCorpsePool = true; e.rec.hold = Math.max(e.rec.hold, 3600); }
-        corpseActor._corpsePool = e;
+        biggest(corpseActor, e);
       }
       glFeed(e, ml, x, z);
       return e;
@@ -4961,7 +5002,7 @@
     if (corpseActor) {
       rec.isCorpsePool = true;
       rec.hold = Math.max(rec.hold, 3600);
-      corpseActor._corpsePool = e;
+      biggest(corpseActor, e);
     }
     glShape(e);
     return e;
@@ -5013,10 +5054,7 @@
       const sy0 = seatY, ss0 = seatSolid;
       seatY = fy + 0.05; seatSolid = true;
       try {
-        // Pour at the wound's world position; once the corpse's pool exists
-        // (r >= 0.14 m), landPour/glFeed keeps its center anchored in place so
-        // repeated shots across chest/head/limbs grow one steady pool outward.
-        pool = landPour(px, fy, pz, immMl, pool, actor);
+        pool = landPour(px, fy, pz, immMl, pool && poolReaches(pool, px, pz) ? pool : null, actor);
       } finally { seatY = sy0; seatSolid = ss0; }
     }
 
@@ -5279,7 +5317,7 @@
     c.m.scale.set(w, l, 1);
     ldWrite(c.slot, c.m, cell, 0, o.growT || 0, o.dryT || 30, o.grow0 != null ? o.grow0 : 1, o.thick || 0.8, o.thr || 0.08, o.alpha || 1, 0);
     const soak = soilAt(x, z, c.m.position.y);
-    ldGround(c.slot, -Math.min(1, soak + (o.broken || 0)));
+    ldGround(c.slot, -Math.min(1, soak + (o.broken || 0)) - (cell === CELL_SPECKS ? 10 : 0));
     clipGroundSlot(c.slot, x, z, c.m.position.y - landLift(s), (Math.abs(dx) * l + Math.abs(dz) * w) * 0.5, (Math.abs(dz) * l + Math.abs(dx) * w) * 0.5, s, l > 0.7);
     const near = dist2Cam(x, z) < 24 * 24;
     const rec = {
@@ -5953,7 +5991,7 @@
   // field is smeared along the pane's projected gravity (uDown, in cell uv),
   // every tap clamped inside this cell so nothing bleeds in from the atlas.
   const VD_FS_GLASS = [
-    "uniform sampler2D uMap; uniform vec4 uCell; uniform vec2 uDown; uniform float uLight;",
+    "uniform sampler2D uMap; uniform vec4 uCell; uniform vec2 uDown; uniform float uLight; uniform vec3 uSun;",
     "varying vec2 vUv; varying vec4 vS;",
     "varying vec3 vN; varying vec3 vTx; varying vec3 vTy; varying vec3 vView;",
     "float tap(vec2 q) { return texture2D(uMap, clamp(q, uCell.xy, uCell.xy + uCell.zw)).r; }",
@@ -5975,7 +6013,7 @@
     "  float wet = (1.0 - dry) * (1.0 - dry);",
     "  vec3 V = normalize(vView);",
     "  vec3 N = dot(vN, V) < 0.0 ? -vN : vN;",
-    "  float spec = smoothstep(0.35, 0.6, pow(max(dot(N, normalize(normalize(vec3(0.3, 1.0, 0.22)) + V)), 0.0), 40.0));",
+    "  float spec = smoothstep(0.15, 0.85, pow(max(dot(N, normalize(uSun + V)), 0.0), 300.0));",
     "  F = mix(F * uLight, vec3(0.9, 0.85, 0.85) * uLight, clamp(wet * spec * 0.5, 0.0, 0.5));",
     "  gl_FragColor = vec4(F, c * (0.34 + 0.46 * body + wet * spec * 0.2));",
     "}",
@@ -5983,7 +6021,7 @@
   const vdFree = { paint: [], glass: [] };
   function vdMaterial(glass) {
     const u = {
-      uMap: { value: landAtlas() }, uTime: VD_TIME, uLight: LD_LIGHT,
+      uMap: { value: landAtlas() }, uTime: VD_TIME, uLight: LD_LIGHT, uSun: LD_SUN,
       uCell: { value: new THREE.Vector4() }, uT: { value: new THREE.Vector4() }, uFx: { value: new THREE.Vector4() },
       uTx: { value: new THREE.Vector3(1, 0, 0) }, uTy: { value: new THREE.Vector3(0, 1, 0) },
       uDown: { value: new THREE.Vector2(0, -1) },
@@ -6371,48 +6409,6 @@
   // GORE_DECAP_SHOTGUN: the head-off read is independently revertible. Flag off
   // → a muzzle-close shotgun headshot keeps the head on (intact ragdoll + wound).
   function decapShotgunOn() { return !CBZ.CONFIG || CBZ.CONFIG.GORE_DECAP_SHOTGUN !== false; }
-  function headPops(imp) {
-    if (!decapShotgunOn()) return false;
-    const k = weaponKey(imp);
-    const d = imp && imp.dist != null ? imp.dist : 99;
-    return k.indexOf("shotgun") >= 0 && d <= 5.5;
-  }
-  // FULL DECAPITATION: same strict close-shotgun gate as the actual sever. Used
-  // to drive the neck-stump spurt; city-only is enforced at the call site.
-  function headDecaps(imp) {
-    if (!decapShotgunOn()) return false;
-    const k = weaponKey(imp);
-    const d = imp && imp.dist != null ? imp.dist : 99;
-    return k.indexOf("shotgun") >= 0 && d <= 5.5;
-  }
-  // the open neck of a severed head is the stump's wound (severBody opens it:
-  // the carotids spurt while the heart has beats in it, then it pours); the
-  // blast that took the head off throws its mist now
-  function neckStumpSpurt(actor, x, y, z, dx, dz, lod) {
-    const ny = y + STUMPS.head.py - 0.06;   // y arrives chest-high; lift to the neck
-    const nm = lod < 0.5 ? 1 : 3;
-    for (let i = 0; i < nm; i++) {
-      const v = cone(dx * 0.5, 1, dz * 0.5, 0.6), sp = 1.2 + Math.random() * 1.6;
-      airMist(x, ny + 0.08, z, v.x * sp, v.y * sp, v.z * sp, 0.04, 0.22 + Math.random() * 0.14, 0.28 + Math.random() * 0.1, 0.3);
-    }
-  }
-  const _UPY = new THREE.Vector3(0, 1, 0);
-
-  // ---- HEADSHOT: dry skull fragments riding the exit line --------------------
-  // bone doesn't bleed — fragments are flagged "bled" so landing leaves no pool,
-  // they just skitter and settle as hard evidence of where the head came apart.
-  function skullFrags(x, y, z, dx, dz, lod) {
-    const n = 3 + Math.round(2 * lod);
-    for (let i = 0; i < n; i++) {
-      const b = spawnBit(x, y + 1.1, z,        // y already arrives chest-high — +1.1 = the head
-        dx * (6 + Math.random() * 4.5) + (Math.random() - 0.5) * 3,
-        3.5 + Math.random() * 4,
-        dz * (6 + Math.random() * 4.5) + (Math.random() - 0.5) * 3,
-        0.06 + Math.random() * 0.07, i % 3 === 2 ? BONE_D : BONE, "gib");
-      if (b) b.bled = true;
-    }
-  }
-
   // ---- BLUNT KILL: teeth knocked loose by the killing blow -------------------
   // tiny dry pieces (teeth scatter and STAY — they're the receipt of a
   // beating). The blood is whatever the blows opened (vitals' lacerations),
@@ -6442,7 +6438,7 @@
      with tau 90 s; a lying body's low holes drain faster than its high ones,
      see A WOUND BLEEDS). It drips while the body falls, soaks his clothes,
      and comes out from under his outline once he is down. */
-  const KILL_DRAIN = { shot: 600, head: 550, blast: 1200, blade: 850, blunt: 140, bite: 850, fall: 750 };
+  const KILL_DRAIN = { shot: 600, head: 550, blast: 1200, blade: 850, blunt: 140, bite: 850, fall: 1100 };
   const KILL_TAU = 34;
   function killWound(actor, x, y, z, how) {
     if (!actor || bleedsAlready(actor)) return null;
@@ -6797,12 +6793,9 @@
 
   // ============================================================
   //  REAL DISMEMBERMENT — the body that hits the ground is genuinely MISSING
-  //  what came off. WHY: spraying generic red cubes while the rig keeps all
-  //  its limbs reads FAKE (user-filmed). Now the actual body-part mesh on the
-  //  victim's rig is HIDDEN, a clone of THAT part (same proportions, same
-  //  clothing/skin materials — head flies with its face) launches from the
-  //  part's exact world transform, and a torn cut face — bore, bone and hanging
-  //  flaps — seats at the joint so the stump sells it (see stumpGeo below).
+  //  what came off: the part is hidden on his rig, what is left of it stays on
+  //  the joint, cut and closed, and what came off falls in his own clothes (see
+  //  WHERE A BODY COMES APART).
   //
   //  RESTORE IS GUARANTEED WHERE IT HAS TO BE: rigs are pooled/recycled and the
   //  player respawns, so every sever is held in a registry and a per-frame audit
@@ -6814,104 +6807,235 @@
   // ============================================================
   const severed = [];                      // { actor, ch, items:[{ key, part, stump }] }
   const SEV_CAP = 48;
-  /* ---- THE STUMP IS A WOUND, NOT A CAP -------------------------------------
-     OWNER, on a shark taking a leg: "it puts a red square where i bit them."
-     He is describing this, literally:
-
-         stump = new THREE.Mesh(G_GIB, lambert(BLOOD_D));   // BoxGeometry(1,1,1)
-         stump.scale.set(J.sx, J.sy, J.sz);                 // legs: 0.36 x 0.15 x 0.36
-
-     A box. Untextured, axis-aligned, and BLOOD_D (0x5e070b) through this
-     renderer's outputColorSpace = SRGBColorSpace with r128 colour management OFF
-     comes out of the pipe near #a5xxxx — a bright, flat, unlit-looking red (the
-     same measurement the DECAL note at the top of this file was written for).
-     A 36 x 15 x 36 cm slab of that is the single most-seen object in a
-     dismemberment, and from every angle it is a rectangle.
-
-     The replacement is ONE lazily-built shared geometry and ONE shared
-     material, both _shared so the disposal sweeps skip them, with the entire
-     read carried in VERTEX COLOUR. That is the same trick systems/wounds.js's
-     rampGeo() uses for a bullet hole and for the same reason: a Lambert/Basic
-     material MULTIPLIES its colour by the per-vertex colour, so one material
-     can be pale bone at the axis and near-black in the bore with no texture,
-     no second draw call and no per-stump allocation. Five parts:
-       • a 13-gon cut face with a randomly-phased-sine rim wobble — an ODD
-         segment count so no two rim points sit opposite each other, and a
-         silhouette that is never a polygon you can name and never a rectangle
-       • a recessed BORE that ramps to near-black, so the wound reads as a HOLE
-         even where nothing is casting a shadow into it
-       • a proud pale BONE core: the one high-value note, and the thing that
-         says amputation rather than red paint
-       • a SKIRT of torn meat running back INTO the body, so the stump is a
-         solid seen edge-on instead of a disc floating at the joint (it sits
-         inside the torso/shoulder mesh, which is exactly where flesh belongs)
-       • the garment round the cut soaked dark, its upper edge uneven
-     Colours are authored DARK on purpose; see the DECAL note. flatShading is on
-     so the facets read as torn (r128 derives face normals in the shader, which
-     is why computeVertexNormals below is only the graceful-degradation path).
-     ~95 triangles, built once, shared by every stump in the world. */
-  let G_STUMP = null, M_STUMP = null;
-  const STUMP_BONE = [0.62, 0.58, 0.47];    // proud bone core — this pipe lifts it to pale ivory
-  const STUMP_BONE_D = [0.34, 0.31, 0.24];  // bone shading into the bore
-  const STUMP_BORE = [0.055, 0.008, 0.010]; // the hole: near-black, reads as depth with no shadow
-  const STUMP_RAW = [0.34, 0.048, 0.052];   // the raw margin at the cut rim
-  const STUMP_MEAT = [0.13, 0.016, 0.020];  // deep meat: the skirt and the hanging flaps
-  const STUMP_SOAK = [0.10, 0.012, 0.014];  // blood in cloth
-  function stumpGeo() {
-    if (G_STUMP) return G_STUMP;
-    const N = 13;
-    const p1 = Math.random() * 6.28, p2 = Math.random() * 6.28, p3 = Math.random() * 6.28;
-    const rim = [], bore = [], core = [], skirt = [], rr = [];
-    for (let i = 0; i < N; i++) {
-      // the angle DECREASES with i, which is what makes a (centre, i, i+1) fan
-      // wind FRONT-face toward +Y — the direction the cut looks out of.
-      const a = -(i / N) * 6.28318;
-      const w = 1 + 0.05 * Math.sin(a * 3 + p1) + 0.04 * Math.sin(a * 5 + p2) + 0.03 * Math.sin(a * 7 + p3);
-      const cx = Math.cos(a), cz = Math.sin(a), R = 0.5 * w;
-      rr.push(R);
-      rim.push([cx * R, 0.015 + 0.035 * Math.sin(a * 4 + p2), cz * R]);   // the rim is not level either
-      bore.push([cx * 0.30 * w, -0.16, cz * 0.30 * w]);
-      core.push([cx * 0.13, 0.02, cz * 0.13]);
-      skirt.push([cx * R * 0.88, -0.42, cz * R * 0.88]);
+  /* ---- WHERE A BODY COMES APART --------------------------------------------
+     A limb off, a head off, a head broken open: one knife (cutGeo) for all of
+     them. It parts any mesh along any ragged surface, so skin, sleeve and hair
+     tear on the same line and each half keeps its own. What that opens is
+     closed from the edge it really left (closeLimb, closeNeck, closeSkull):
+     skin, fat, bundles of muscle, the bone a little proud of them, or the
+     bowl of a broken skull. What is near it is wet (soakOn). What came off
+     falls as the thing it is: a limb folds at its elbow and comes to lie, a
+     head rolls (PARTS); skull, scalp and rags are one mesh for the whole
+     world (SCRAPS).
+     The colours are the picture's (fleshTex, painted once) times the vertex's,
+     under a wet shine; both materials are shared and never disposed. */
+  const TAU = Math.PI * 2;
+  const sst = (a, b, v) => { v = clamp01((v - a) / (b - a)); return v * v * (3 - 2 * v); };
+  let T_FLESH = null, M_STUMP = null, M_SOAK = null;
+  // four pictures of 128 dots: 0 a limb cut across, 1 a neck cut across (its front up the picture), 2 torn tissue, 3 plain
+  function fleshTex() {
+    if (T_FLESH) return T_FLESH;
+    const Q = 128, W = 256, px = new Uint8Array(W * W * 4), R = ldRand(4127);
+    const put = function (q, x, y, r, g, b) { const i = (((q >> 1) * Q + y) * W + (q & 1) * Q + x) * 4; px[i] = 255 * clamp01(r); px[i + 1] = 255 * clamp01(g); px[i + 2] = 255 * clamp01(b); px[i + 3] = 255; };
+    const ring = function (S, r0, n, ph) { for (let i = 0; i < n; i++) { const a = ph + (i + (R() - 0.5) * 0.5) / n * TAU, r = r0 * (0.88 + 0.24 * R()); S.push(Math.cos(a) * r, Math.sin(a) * r, R()); } };
+    let cr = 0, cg = 0, cb = 0;
+    const to = function (r, g, b, k) { cr += (r - cr) * k; cg += (g - cg) * k; cb += (b - cb) * k; };
+    for (let k = 0; k < 2; k++) {
+      const S = [];
+      if (k) { ring(S, 0.44, 7, 0.4); ring(S, 0.78, 11, 0.1); } else { ring(S, 0.38, 4, 0.3); ring(S, 0.72, 8, 0.1); }
+      for (let y = 0; y < Q; y++) for (let x = 0; x < Q; x++) {
+        const u = ((x + 0.5) / Q * 2 - 1) * 1.06, v = ((y + 0.5) / Q * 2 - 1) * 1.06, r = Math.hypot(u, v);
+        const n = ldFbm(u * 4 + 9, v * 4 + 9, 3, 3), f = ldNoise(u * 26 + 40, v * 26 + 40, 7), wx = u + (n - 0.5) * 0.16, wy = v + (ldFbm(u * 4 + 29, v * 4 + 9, 5, 3) - 0.5) * 0.16;
+        let d1 = 9, d2 = 9, id = 0;
+        for (let i = 0; i < S.length; i += 3) { const d = Math.hypot(wx - S[i], wy - S[i + 1]); if (d < d1) { d2 = d1; d1 = d; id = i; } else if (d < d2) d2 = d; }
+        const m = (0.36 + 0.18 * S[id + 2]) * (0.66 + 0.6 * f);                       // a bundle of muscle, its fibres end on
+        cr = m; cg = m * 0.12; cb = m * 0.11;
+        to(0.50, 0.25, 0.20, (1 - sst(0.012, 0.085, d2 - d1)) * (0.25 + 0.6 * n));       // the pale sheath between two
+        to(0.62, 0.38, 0.19, sst(0.83, 0.90, r + (n - 0.5) * 0.14) * (0.55 + 0.45 * f)); // fat under the skin
+        to(0.20, 0.018, 0.018, sst(0.95, 1.01, r));
+        if (k) {
+          const tr = Math.hypot(u, (v - 0.44) * 1.05), sp = Math.hypot(u, v + 0.30);
+          to(0.62, 0.45, 0.38, 1 - sst(0.02, 0.05, Math.abs(tr - 0.18))); to(0.05, 0.004, 0.004, 1 - sst(0.12, 0.16, tr));      // the windpipe
+          to(0.60, 0.47, 0.35, (1 - sst(0.23, 0.27, sp)) * (0.75 + 0.25 * f));                                                  // the spine
+          for (let s = -1; s < 2; s += 2) { const cd = Math.hypot(u - s * 0.42, v - 0.24); to(0.52, 0.22, 0.19, 1 - sst(0.055, 0.085, cd)); to(0.06, 0.004, 0.005, 1 - sst(0.03, 0.05, cd)); }   // the great vessels
+        }
+        to(0.19, 0.008, 0.010, sst(0.44, 0.64, ldFbm(u * 2.4 + 20, v * 2.4 + 20, 11, 3)) * (k ? 0.62 : 0.8));     // blood lies over all of it
+        put(k, x, y, cr, cg, cb);
+      }
     }
-    const P = [], C = [];
-    function v(p, c) { P.push(p[0], p[1], p[2]); C.push(c[0], c[1], c[2]); }
-    function tri(a, ca, b, cb, c, cc) { v(a, ca); v(b, cb); v(c, cc); }
-    const CTR = [0, 0.05, 0];
-    for (let i = 0; i < N; i++) {
-      const j = (i + 1) % N;
-      tri(CTR, STUMP_BONE, core[i], STUMP_BONE_D, core[j], STUMP_BONE_D);            // bone core
-      tri(core[i], STUMP_BONE_D, bore[i], STUMP_BORE, bore[j], STUMP_BORE);          // bore funnel
-      tri(core[i], STUMP_BONE_D, bore[j], STUMP_BORE, core[j], STUMP_BONE_D);
-      tri(bore[i], STUMP_BORE, rim[i], STUMP_RAW, rim[j], STUMP_RAW);                // cut face
-      tri(bore[i], STUMP_BORE, rim[j], STUMP_RAW, bore[j], STUMP_BORE);
-      tri(rim[i], STUMP_RAW, skirt[i], STUMP_MEAT, skirt[j], STUMP_MEAT);            // skirt into the body
-      tri(rim[i], STUMP_RAW, skirt[j], STUMP_MEAT, rim[j], STUMP_RAW);
-      // the cloth round the cut, soaked: a dark band up the sleeve, its edge uneven
-      const up = (k) => -(0.5 + 0.2 * Math.sin(k * 1.45 + p1) + 0.12 * Math.sin(k * 2.9 + p3));
-      const o = (k, y, q) => { const t = -(k / N) * 6.28318; return [Math.cos(t) * q, y, Math.sin(t) * q]; };
-      const a0 = o(i, 0.05, 0.56), b0 = o(j, 0.05, 0.56), a1 = o(i, up(i), 0.575), b1 = o(j, up(j), 0.575);
-      tri(a0, STUMP_MEAT, a1, STUMP_SOAK, b1, STUMP_SOAK); tri(a0, STUMP_MEAT, b1, STUMP_SOAK, b0, STUMP_MEAT);
-      tri(rim[i], STUMP_RAW, a0, STUMP_MEAT, b0, STUMP_MEAT); tri(rim[i], STUMP_RAW, b0, STUMP_MEAT, rim[j], STUMP_RAW);
+    for (let y = 0; y < Q; y++) for (let x = 0; x < Q; x++) {
+      const u = x / Q, v = y / Q, a = ldFbm(u * 5 + 3, v * 5 + 3, 21, 4), s = 1 - Math.abs(2 * ldFbm(u * 9 + 11, v * 5 + 7, 23, 3) - 1), w = ldFbm(u * 4 + 31, v * 4 + 17, 27, 3), f = ldNoise(u * 40, v * 40, 29);
+      const m = 0.13 + 0.34 * a;
+      cr = m; cg = m * 0.085; cb = m * 0.085;
+      to(0.42, 0.12, 0.10, sst(0.80, 0.98, s) * 0.5); to(0.40, 0.20, 0.17, sst(0.62, 0.78, w) * 0.45); to(0.11, 0.004, 0.006, sst(0.5, 0.72, ldFbm(u * 3 + 51, v * 3 + 13, 33, 3)) * 0.85);
+      put(2, x, y, cr * (0.8 + 0.4 * f), cg * (0.8 + 0.4 * f), cb * (0.8 + 0.4 * f));
+      const p = 0.90 + 0.16 * (ldFbm(u * 14, v * 14, 37, 2) - 0.5); put(3, x, y, p, p, p);
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3));
-    g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(C), 3));
-    g.computeVertexNormals();
-    g._shared = true;
-    G_STUMP = g;
-    return g;
+    T_FLESH = new THREE.DataTexture(px, W, W, THREE.RGBAFormat);
+    T_FLESH.magFilter = THREE.LinearFilter; T_FLESH.minFilter = THREE.LinearMipmapLinearFilter; T_FLESH.generateMipmaps = true; T_FLESH.needsUpdate = true;
+    return T_FLESH;
   }
   function stumpMat() {
-    if (M_STUMP) return M_STUMP;
-    // white base × per-vertex colour = the whole ramp in one material. DoubleSide
-    // because the soaked band is a single sheet and you WILL walk round
-    // them; r128 flips the normal for back faces, so they still light correctly.
-    M_STUMP = new THREE.MeshLambertMaterial({
-      color: 0xffffff, vertexColors: true, flatShading: true, side: THREE.DoubleSide,
-    });
-    M_STUMP._shared = true;                  // rm() must never dispose it
+    if (!M_STUMP) { M_STUMP = new THREE.MeshPhongMaterial({ color: 0xffffff, map: fleshTex(), vertexColors: true, specular: 0x2c1512, shininess: 52, side: THREE.DoubleSide }); M_STUMP._shared = true; }
     return M_STUMP;
+  }
+  // skin and cloth made wet: what is under it, darkened toward blood (multiply, as systems/wounds.js soaks a shirt)
+  function soakMat() {
+    if (!M_SOAK) {
+      M_SOAK = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true, depthWrite: false, fog: false, toneMapped: false,
+        blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+        polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+      M_SOAK._shared = true; if (CBZ.smokeAir) CBZ.smokeAir.own(M_SOAK);
+    }
+    return M_SOAK;
+  }
+
+  // what is being built: corners, their colours, their places in the pictures, triangles
+  const CB = { P: [], C: [], U: [], I: [] }, RV = [0, 0, 0, 1, 1, 1, 0, 0];
+  function cbV(x, y, z, r, g, b, u, v) { CB.P.push(x, y, z); CB.C.push(r, g, b); CB.U.push(u, v); return CB.P.length / 3 - 1; }
+  const picU = (q, a) => ((q & 1) + 0.5 + 0.47 * a) * 0.5, picV = (q, b) => ((q >> 1) + 0.5 + 0.47 * b) * 0.5;
+  const fold = (t) => Math.abs((((t % 2) + 2) % 2) - 1) * 2 - 1;       // any length, back and forth across a picture
+  function cbBuild() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(CB.P), 3));
+    g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(CB.C), 3));
+    g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(CB.U), 2));
+    g.setIndex(CB.I.slice());
+    g.computeVertexNormals(); g.computeBoundingSphere(); g.computeBoundingBox(); g._cutOwn = true;
+    CB.P.length = CB.C.length = CB.U.length = CB.I.length = 0;
+    return g;
+  }
+  /* the edges a cut opened, end to end: loops of points in the stump's own axes
+     (+y straight out of the cut), the longest first. ca, sa: a point's bearing
+     from the loop's middle; len: how far off it is. A scalp has no skin drawn
+     under its hair: there the loop goes round by the hair's edge (over). */
+  function loopsOf(rim, G, qi, over) {
+    const id = new Map(), X = [], Y = [], Z = [], to = [], out = [];
+    const node = function (i) {
+      const k = Math.round(rim[i] * 4000) + "," + Math.round(rim[i + 1] * 4000) + "," + Math.round(rim[i + 2] * 4000); let n = id.get(k);
+      if (n == null) { n = X.length; id.set(k, n); _ctV.set(rim[i], rim[i + 1], rim[i + 2]).sub(G).applyQuaternion(qi); X.push(_ctV.x); Y.push(_ctV.y); Z.push(_ctV.z); to.push([]); }
+      return n;
+    };
+    for (let i = 0; i < rim.length; i += 6) { const a = node(i), b = node(i + 3); if (a !== b) to[a].push(b); }
+    const loose = [], into = new Int32Array(X.length), add = (at) => { if (at.length >= 3) out.push(loopAt(at.map((i) => X[i]), at.map((i) => Y[i]), at.map((i) => Z[i]))); };
+    for (let i = 0; i < to.length; i++) for (const j of to[i]) into[j]++;
+    const walk = function (s) {
+      const at = []; let p = s;
+      while (to[p].length) { at.push(p); p = to[p].pop(); if (p === s) return add(at); }
+      at.push(p); if (at.length > 1) loose.push(at);
+    };
+    for (let s = 0; s < X.length; s++) if (!into[s]) while (to[s].length) walk(s);
+    for (let s = 0; s < X.length; s++) while (to[s].length) walk(s);
+    if (loose.length) {
+      const hair = [];
+      if (over) for (let i = 0; i < over.length; i += 3) { _ctV.set(over[i], over[i + 1], over[i + 2]).sub(G).applyQuaternion(qi); hair.push(_ctV.x, _ctV.y, _ctV.z); }
+      const far = (i, j) => Math.hypot(X[i] - X[j], Y[i] - Y[j], Z[i] - Z[j]);
+      while (loose.length) {
+        let at = loose.shift();
+        for (;;) {
+          const e = at[at.length - 1]; let k = -1, d = far(e, at[0]);
+          for (let i = 0; i < loose.length; i++) { const q = far(e, loose[i][0]); if (q < d) { d = q; k = i; } }
+          const nx = k < 0 ? at[0] : loose[k][0];
+          if (d > 0.03 && hair.length) {
+            // round the gap, bearing by bearing, a little within the hair
+            const a0 = Math.atan2(Z[e], X[e]); let w = Math.atan2(Z[nx], X[nx]) - a0; while (w > Math.PI) w -= TAU; while (w < -Math.PI) w += TAU;
+            const m = Math.max(2, Math.min(24, Math.ceil(d / 0.018))), r = new Float32Array(m), y = new Float32Array(m);
+            for (let i = 0; i < hair.length; i += 3) { let b = Math.atan2(hair[i + 2], hair[i]) - a0; while (b > Math.PI) b -= TAU; while (b < -Math.PI) b += TAU; const c = Math.floor(b / w * m), l = Math.hypot(hair[i], hair[i + 2]); if (c >= 0 && c < m && (!r[c] || l < r[c])) { r[c] = l; y[c] = hair[i + 1]; } }
+            for (let c = 0; c < m; c++) if (r[c]) { const b = a0 + w * (c + 0.5) / m, l = r[c] - 0.006; at.push(X.length); X.push(Math.cos(b) * l); Y.push(y[c]); Z.push(Math.sin(b) * l); }
+          }
+          if (k < 0) break;
+          at = at.concat(loose.splice(k, 1)[0]);
+        }
+        add(at);
+      }
+    }
+    return out.sort((a, b) => b.round - a.round);
+  }
+  function loopAt(x, y, z) {
+    const n = x.length; let cx = 0, cy = 0, cz = 0, round = 0, A = 0;
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n, l = Math.hypot(x[j] - x[i], y[j] - y[i], z[j] - z[i]); round += l; cx += (x[i] + x[j]) * l / 2; cy += (y[i] + y[j]) * l / 2; cz += (z[i] + z[j]) * l / 2; A += x[i] * z[j] - x[j] * z[i]; }
+    if (A > 0) { x.reverse(); y.reverse(); z.reverse(); }                    // (so that what it is closed with faces +y)
+    const k = 1 / (round || 1); cx *= k; cy *= k; cz *= k;
+    const L = { n: n, x: x, y: y, z: z, cx: cx, cy: cy, cz: cz, round: round, R: 0, ca: [], sa: [], len: [] };
+    for (let i = 0; i < n; i++) { const dx = x[i] - cx, dz = z[i] - cz, l = Math.hypot(dx, dz) || 1e-5; L.ca.push(dx / l); L.sa.push(dz / l); L.len.push(l); L.R += l / n; }
+    return L;
+  }
+  // rings k = 0..K of a loop, and (unless it stays open) its middle; at(k, i) fills RV
+  function rings(L, K, at, open) {
+    const n = L.n, b = CB.P.length / 3, I = CB.I;
+    for (let k = 0; k <= K; k++) for (let i = 0; i < n; i++) { at(k, i); cbV(RV[0], RV[1], RV[2], RV[3], RV[4], RV[5], RV[6], RV[7]); }
+    for (let k = 0; k < K; k++) for (let i = 0; i < n; i++) { const j = (i + 1) % n, a = b + k * n + i, c = b + k * n + j; I.push(a + n, a, c, a + n, c, c + n); }
+    if (open) return;
+    at(K + 1, 0); const m = cbV(RV[0], RV[1], RV[2], RV[3], RV[4], RV[5], RV[6], RV[7]);
+    for (let i = 0; i < n; i++) I.push(m, b + K * n + i, b + K * n + (i + 1) % n);
+  }
+  // a tube standing out of the cut: a broken bone with its marrow, a windpipe. h: how far out; c: its colour outside and at its edge
+  function tubeIn(x, y, z, r, h, seed, c) {
+    const N = 9, b = CB.P.length / 3, R = ldRand(seed * 7 + 3), lean = R() * TAU, W = [];
+    for (let i = 0; i < N; i++) W.push(0.55 + 0.35 * Math.cos(i / N * TAU - lean) + 0.45 * R() * R());
+    const K = [[1.15, 0, -0.9, 0.42, 0.13, 0.10], [1.0, 0.5, 0, 0.72, 0.52, 0.44], [0.95, 1, 0, 1.0, 1.0, 1.0], [0.64, 0.92, -0.12, 0.78, 0.66, 0.62], [0.48, 0.4, -0.7, 0.20, 0.035, 0.035]];
+    for (let k = 0; k < 5; k++) for (let i = 0; i < N; i++) {
+      const a = -i / N * TAU, q = K[k], s = 0.8 + 0.4 * R();
+      cbV(x + Math.cos(a) * r * q[0], y + h * W[i] * q[1] + r * q[2], z + Math.sin(a) * r * q[0], c[0] * q[3] * s, c[1] * q[4] * s, c[2] * q[5] * s, picU(3, Math.cos(a) * 0.6), picV(3, Math.sin(a) * 0.6));
+      if (k < 4) { const j = (i + 1) % N, p = b + k * N + i, t = b + k * N + j; CB.I.push(p + N, p, t, p + N, t, t + N); }
+    }
+    for (let i = 1; i < N - 1; i++) CB.I.push(b + 4 * N, b + 4 * N + i, b + 4 * N + i + 1);
+  }
+  const BONE_C = [0.80, 0.68, 0.51], PIPE_C = [0.62, 0.42, 0.36];
+  // a strip of what tore, rooted at the edge, over it and down; pale: a tendon
+  function stripIn(L, i, len, wid, pale, seed, over) {
+    const S = 4, R = ldRand(seed * 13 + 5), ca = L.ca[i], sa = L.sa[i], w = 0.80 + 0.12 * R(), b = CB.P.length / 3, a0 = over ? 0.7 : 0.15, curl = over ? 1.3 + 1.1 * R() : 0.7 + 1.5 * R(), q = pale ? 3 : 2, u0 = fold(R() * 7), v0 = fold(R() * 7);
+    let x = L.cx + (L.x[i] - L.cx) * w, y = L.cy + (L.y[i] - L.cy) * w, z = L.cz + (L.z[i] - L.cz) * w, side = (R() - 0.5) * 0.6;
+    for (let k = 0; k <= S; k++) {
+      const t = k / S, h = wid * (1 - 0.82 * t) * (0.8 + 0.4 * R()) / 2, a = a0 + curl * t, sh = (0.45 + 0.5 * R()) * (1 - 0.35 * t);
+      const tx = -sa + ca * side * t, tz = ca + sa * side * t, c = pale ? [0.60 * sh, 0.36 * sh, 0.30 * sh] : [sh, sh, sh];
+      cbV(x - tx * h, y, z - tz * h, c[0], c[1], c[2], picU(q, fold(u0 - 0.2)), picV(q, fold(v0 + t)));
+      cbV(x + tx * h, y + h * 0.5 * (R() - 0.5), z + tz * h, c[0], c[1], c[2], picU(q, fold(u0 + 0.2)), picV(q, fold(v0 + t)));
+      if (k < S) { const p = b + k * 2; CB.I.push(p, p + 1, p + 2, p + 1, p + 3, p + 2); }
+      x += ca * Math.sin(a) * len / S; z += sa * Math.sin(a) * len / S; y += Math.cos(a) * len / S;
+    }
+  }
+  const LIMB_IN = [0, 0.06, 0.13, 0.30, 0.50, 0.72], LIMB_UP = [0, 0.05, -0.08, 0.04, 0.07, 0.02];
+  /* A LIMB CUT ACROSS, or a neck. o: seed; stick, how far the bone stands out
+     (of the limb's own radius); two: a forearm and a shin have a pair of them;
+     neck; clean: a blade went through it */
+  function closeLimb(L, o) {
+    const R = L.R, s = o.seed % 97, q = o.neck ? 1 : 0, rough = o.clean ? 0.10 : 0.36;
+    rings(L, 5, function (k, i) {
+      const t = k > 5 ? 1 : LIMB_IN[k], w = 1 - t, px = L.ca[i] * w, pz = L.sa[i] * w;
+      const c = (k === 0 ? 0.8 : k === 2 ? 0.6 : 0.8 + 0.45 * ldNoise(px * 4 + 31, pz * 4 + 31, 67)) * (q ? 0.66 : 0.82);
+      RV[0] = L.cx + (L.x[i] - L.cx) * w; RV[2] = L.cz + (L.z[i] - L.cz) * w;
+      RV[1] = L.cy + (L.y[i] - L.cy) * w * w + R * ((k > 5 ? 0 : LIMB_UP[k]) + (k < 2 ? 0 : (ldNoise(px * 2.6 + 9 + s, pz * 2.6 + 9, 61) - 0.45) * rough));
+      RV[3] = RV[4] = RV[5] = c; RV[6] = picU(q, px); RV[7] = picV(q, pz);
+    });
+    if (o.neck) { tubeIn(L.cx, L.cy, L.cz - 0.30 * R, 0.24 * R, 0.16 * R, s + 1, BONE_C); tubeIn(L.cx, L.cy, L.cz + 0.44 * R, 0.17 * R, 0.16 * R, s + 2, PIPE_C); }
+    else if (o.two) { tubeIn(L.cx + 0.27 * R, L.cy, L.cz + 0.05 * R, 0.17 * R, o.stick * R, s + 1, BONE_C); tubeIn(L.cx - 0.30 * R, L.cy, L.cz - 0.10 * R, 0.13 * R, o.stick * R * 0.7, s + 2, BONE_C); }
+    else tubeIn(L.cx + 0.03 * R, L.cy, L.cz - 0.10 * R, 0.20 * R, o.stick * R, s + 1, BONE_C);
+    if (!o.clean) for (let j = 0, m = 4 + (s % 3); j < m; j++) stripIn(L, Math.floor((j + 0.5 * ldHash(j, s, 71)) / m * L.n) % L.n, R * (o.neck ? 0.16 + 0.34 * ldHash(j, s, 73) : 0.35 + 0.65 * ldHash(j, s, 73)), R * (0.16 + 0.22 * ldHash(j, s, 79)), j % 3 === 2, s * 5 + j, o.neck);
+  }
+  // a sleeve cut across: its own thickness and its inside, soaked; the limb in it closes it
+  function closeCloth(L, c) {
+    const IN = [0, 0.005, 0.008, 0.014], UP = [0, -0.001, -0.02, -0.09], K = [0.6, 0.45, 0.2, 0.1];
+    rings(L, 3, function (k, i) {
+      const w = 1 - Math.min(0.8, IN[k] / L.len[i]), s = K[k];
+      RV[0] = L.cx + (L.x[i] - L.cx) * w; RV[1] = L.y[i] + UP[k]; RV[2] = L.cz + (L.z[i] - L.cz) * w;
+      RV[3] = 0.16 * s + c.r * s * 0.8; RV[4] = c.g * s * 0.35; RV[5] = c.b * s * 0.35; RV[6] = picU(3, 0); RV[7] = picV(3, 0);
+    }, true);
+  }
+  /* A SKULL BROKEN OPEN: the torn edge of the scalp, the bone broken off in
+     plates a little proud of it (two hard faces with the red spongy bone
+     between), and what is left inside, low, torn and dark. */
+  function closeSkull(L, seed) {
+    const s = seed % 89, big = Math.min(1, L.R / 0.16), n = L.n;
+    const n1 = (i) => ldNoise(L.ca[i] * 3.1 + 9 + s, L.sa[i] * 3.1 + 9, 83), n2 = (i) => ldNoise(L.ca[i] * 9 + 19, L.sa[i] * 9 + 19 + s, 89);
+    const H = [], wet = [];
+    for (let i = 0; i < n; i++) { H.push((0.001 + 0.024 * Math.floor(ldNoise(L.ca[i] * 4.6 + 57, L.sa[i] * 4.6 + 57 + s, 93) * 6) / 6 + 0.010 * n2(i)) * (0.5 + 0.5 * big)); wet.push(0.25 + 0.75 * sst(0.30, 0.62, ldNoise(L.ca[i] * 4 + 41, L.sa[i] * 4 + 41 + s, 97))); }
+    const place = function (i, din, up, r, g, b, q) {
+      const w = 1 - Math.min(0.92, din / Math.max(L.len[i], 0.1 + 0.6 * L.len[i])), px = L.cx + (L.x[i] - L.cx) * w, pz = L.cz + (L.z[i] - L.cz) * w;
+      RV[0] = px; RV[2] = pz; RV[1] = L.cy + (L.y[i] - L.cy) * w + up; RV[3] = r; RV[4] = g; RV[5] = b; RV[6] = picU(q, fold(px * 6 + s)); RV[7] = picV(q, fold(pz * 6 + up * 6));
+    };
+    const bone = (i, din, up, k, all) => { const c = (0.80 + 0.35 * n2(i)) * k, w = all ? 0.55 + 0.45 * wet[i] : wet[i]; place(i, din, up, (0.62 - 0.40 * w) * c, (0.52 - 0.49 * w) * c, (0.38 - 0.355 * w) * c, 3); };
+    rings(L, 1, (k, i) => { const c = 0.5 + 0.5 * n2(i); place(i, k ? 0.007 : 0, k ? -0.002 : 0, c, c * 0.8, c * 0.8, 2); }, true);
+    rings(L, 1, (k, i) => bone(i, k ? 0.0085 : 0.007, k ? H[i] : -0.004, k ? 1 : 0.55), true);
+    rings(L, 2, (k, i) => (k === 1 ? place(i, 0.0115, H[i] - 0.003, 0.30, 0.075, 0.055, 3) : bone(i, k ? 0.0150 : 0.0085, H[i] * (k ? 0.93 : 1) - (k ? 0.001 : 0), 0.95)), true);
+    rings(L, 1, (k, i) => bone(i, k ? 0.018 : 0.0150, k ? -0.034 : H[i] * 0.93 - 0.001, k ? 0.30 : 0.75, true), true);
+    const D = [0.018, 0.030, 0.050, 0.075, 0.105, 0.135], Y = [-0.032, -0.050, -0.064, -0.074, -0.080, -0.083], C = [0.22, 0.42, 0.62, 0.66, 0.58, 0.5];
+    rings(L, 5, function (k, i) {
+      const c0 = k > 5 ? 0.45 : C[k] * (0.6 + 0.7 * n1(i));
+      if (k > 5) { RV[0] = L.cx; RV[1] = L.cy - 0.084 * big; RV[2] = L.cz; RV[3] = RV[4] = RV[5] = c0; RV[6] = picU(2, fold(L.cx * 6 + s)); RV[7] = picV(2, fold(L.cz * 6)); return; }
+      const lump = k ? 0.050 * (ldNoise(L.ca[i] * D[k] * 26 + 9, L.sa[i] * D[k] * 26 + 9 + s, 101) - 0.35) : 0;
+      place(i, D[k], (Y[k] + lump) * big, c0, c0 * (0.55 + 0.8 * lump / 0.05), c0 * (0.55 + 0.7 * lump / 0.05), 2);
+    });
   }
   // joint geometry per part: stump position (parent-local), the cut face's
   // RADIUS, and `ay` — the joint AXIS, i.e. which way the open face looks along
@@ -7085,196 +7209,286 @@
   };
 
   const _svm = new THREE.Matrix4();
-  /* THE CUT GOES THROUGH THE LIMB, not round the joint. A whole arm used to
-     vanish at the shoulder, sleeve head and all, and left the armhole of an
-     empty jacket with a red cap in it. Now it is cut half way along: everything
-     on it (skin, sleeve, armband, trouser leg) in two at one uneven line. The
-     upper half stays on him and moves as the joint does; the lower half, with
-     its own hand and glove or its shoe, is the piece that flies. */
-  const _ctM = new THREE.Matrix4(), _ctI = new THREE.Matrix4(), _ctV = new THREE.Vector3(), _ctN = new THREE.Vector3();
-  function jag(x, z) { const t = Math.atan2(x, z); return 0.012 * Math.sin(t * 3 + 0.6) + 0.009 * Math.sin(t * 7 + 2) + 0.006 * Math.sin(t * 13); }
-  // the part of a geometry on one side of the line; the same one when all of it
-  // is, null when none (M: its space into the limb's)
-  function cutGeo(geo, M, above, yc) {
+  const _ctM = new THREE.Matrix4(), _ctI = new THREE.Matrix4(), _ctV = new THREE.Vector3(), _ctN = new THREE.Vector3(), _ctQ = new THREE.Quaternion();
+  const _UPY = new THREE.Vector3(0, 1, 0), _DNY = new THREE.Vector3(0, -1, 0);
+  // how far a torn edge wanders at each bearing round it (of the limb's radius): waves that never line up
+  function raggedly(seed) {
+    const R = ldRand(seed * 31 + 7), p = []; for (let i = 0; i < 6; i++) p.push(R() * TAU);
+    return (a) => 0.20 * Math.sin(2 * a + p[0]) + 0.15 * Math.sin(3 * a + p[1]) + 0.10 * Math.sin(5 * a + p[2]) + 0.07 * Math.sin(9 * a + p[3]) + 0.045 * Math.sin(16 * a + p[4]) + 0.03 * Math.sin(27 * a + p[5]);
+  }
+  // a face as it is drawn now (its expression is a morph), in a geometry of its own
+  function bakeGeo(o) {
+    const g = o.geometry, W = o.morphTargetInfluences, MA = g.morphAttributes;
+    if (!W || !MA || !MA.position || !MA.position.length) return g;
+    if (CBZ.geoExpandAll && !g.attributes.position.array) CBZ.geoExpandAll(g);
+    let on = false; for (let i = 0; i < W.length; i++) if (Math.abs(W[i]) > 0.002) on = true;
+    const b = new THREE.BufferGeometry(); for (const k in g.attributes) b.setAttribute(k, g.attributes[k]);
+    b.setIndex(g.index); b.boundingSphere = g.boundingSphere;
+    if (!on) return b;
+    for (const k of ["position", "normal"]) {
+      const A = g.attributes[k], M = MA[k]; if (!A || !A.array || !M) continue;
+      const out = new Float32Array(A.count * 3);
+      for (let i = 0; i < A.count; i++) { out[i * 3] = A.getX(i); out[i * 3 + 1] = A.getY(i); out[i * 3 + 2] = A.getZ(i); }
+      for (let m = 0; m < M.length; m++) {
+        const w = W[m] || 0; if (Math.abs(w) < 0.002) continue; const D = M[m], rel = g.morphTargetsRelative;
+        for (let i = 0; i < A.count; i++) { out[i * 3] += w * (D.getX(i) - (rel ? 0 : A.getX(i))); out[i * 3 + 1] += w * (D.getY(i) - (rel ? 0 : A.getY(i))); out[i * 3 + 2] += w * (D.getZ(i) - (rel ? 0 : A.getZ(i))); }
+      }
+      b.setAttribute(k, new THREE.BufferAttribute(out, 3));
+    }
+    return b;
+  }
+  /* THE KNIFE. f(x, y, z): how far a point of the part's own space is from the
+     cut, below nought on the side that leaves; M: the mesh's space into it.
+     -> CUT2: [what stays, what leaves], the geometry itself when the cut missed
+     it, null when there is none. rim (or null) gets the edge it opened, as
+     pairs of points. A cut piece keeps in _d how far each corner is from it. */
+  const CUT2 = [null, null];
+  function cutGeo(geo, M, f, rim) {
     const A = geo.attributes, pa = A.position;
+    CUT2[0] = geo; CUT2[1] = null;
+    if (!pa) return CUT2;
     if (CBZ.geoExpandAll && (!pa.array || (A.normal && !A.normal.array))) CBZ.geoExpandAll(geo);
-    if (!pa || !pa.array || pa.isInterleavedBufferAttribute) return geo;
-    const e = M.elements, sg = above ? 1 : -1;
+    if (!pa.array || pa.isInterleavedBufferAttribute) return CUT2;
+    const e = M.elements;
+    const at = (x, y, z) => f(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]);
     // (a hand, a shoe: all of it well past the line)
     if (!geo.boundingSphere) geo.computeBoundingSphere();
-    { const B = geo.boundingSphere, c = B.center, yy = (e[1] * c.x + e[5] * c.y + e[9] * c.z + e[13] - yc) * sg, r = B.radius * M.getMaxScaleOnAxis() + 0.03; if (yy > r) return geo; if (yy < -r) return null; }
-    const n = pa.count, D = new Float32Array(n);
-    let inN = 0;
-    for (let i = 0; i < n; i++) {
-      const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i), X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13], Z = e[2] * x + e[6] * y + e[10] * z + e[14];
-      D[i] = (Y - yc - jag(X, Z)) * sg; if (D[i] >= 0) inN++;
-    }
-    if (inN === n) return geo;
-    if (!inN) return null;
+    { const B = geo.boundingSphere, d = at(B.center.x, B.center.y, B.center.z), r = B.radius * M.getMaxScaleOnAxis() * 1.2 + 0.05; if (d > r) return CUT2; if (d < -r) { CUT2[0] = null; CUT2[1] = geo; return CUT2; } }
+    const n = pa.count, D = new Float32Array(n); let inN = 0;
+    for (let i = 0; i < n; i++) if ((D[i] = at(pa.getX(i), pa.getY(i), pa.getZ(i))) >= 0) inN++;
+    if (inN === n) return CUT2;
+    if (!inN) { CUT2[0] = null; CUT2[1] = geo; return CUT2; }
     const names = Object.keys(A).filter(function (k) { const a = A[k]; return a.array && !a.isInterleavedBufferAttribute; });
-    const out = {}, map = new Int32Array(n).fill(-1), ix = [], edge = new Map();
-    for (const k of names) out[k] = [];
-    let N = 0;
-    const keep = function (i) { if (map[i] < 0) { map[i] = N++; for (const k of names) { const a = A[k], q = a.itemSize; for (let c = 0; c < q; c++) out[k].push(a.array[i * q + c]); } } return map[i]; };
-    const mid = function (i, j) {                          // where the edge i (in) -> j (out) crosses the line
-      const key = i * n + j; let v = edge.get(key); if (v != null) return v;
-      const t = D[i] / (D[i] - D[j]); v = N++; edge.set(key, v);
-      for (const k of names) { const a = A[k], q = a.itemSize; for (let c = 0; c < q; c++) out[k].push(a.array[i * q + c] * (1 - t) + a.array[j * q + c] * t); }
+    const half = function () { const o = {}; for (const k of names) o[k] = []; return { o: o, map: new Int32Array(n).fill(-1), ix: [], edge: new Map(), N: 0, d: [] }; };
+    const S0 = half(), S1 = half(), T = [0, 0, 0];
+    const keep = function (S, i) { if (S.map[i] < 0) { S.map[i] = S.N++; S.d.push(Math.abs(D[i])); for (const k of names) { const a = A[k], q = a.itemSize; for (let c = 0; c < q; c++) S.o[k].push(a.array[i * q + c]); } } return S.map[i]; };
+    const mid = function (S, i, j) {                          // where the edge between two corners crosses the line
+      const a0 = i < j ? i : j, b0 = i < j ? j : i, key = a0 * n + b0; let v = S.edge.get(key); if (v != null) return v;
+      const t = D[a0] / (D[a0] - D[b0]); v = S.N++; S.edge.set(key, v); S.d.push(0);
+      for (const k of names) { const a = A[k], q = a.itemSize; for (let c = 0; c < q; c++) S.o[k].push(a.array[a0 * q + c] * (1 - t) + a.array[b0 * q + c] * t); }
       return v;
     };
-    const I = geo.index ? geo.index.array : null, nt = (I ? I.length : n) / 3 | 0, T = [0, 0, 0];
-    for (let t = 0; t < nt; t++) {
-      let k = 0; for (let c = 0; c < 3; c++) { T[c] = I ? I[t * 3 + c] : t * 3 + c; if (D[T[c]] >= 0) k++; }
-      if (!k) continue;
-      if (k === 3) { ix.push(keep(T[0]), keep(T[1]), keep(T[2])); continue; }
+    const P = S0.o.position, put = function (v) { const s = pa.normalized ? 1 / 32767 : 1, x = P[v * 3] * s, y = P[v * 3 + 1] * s, z = P[v * 3 + 2] * s; rim.push(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]); };
+    const clip = function (S, up) {
+      let k = 0; for (let c = 0; c < 3; c++) if ((D[T[c]] >= 0) === up) k++;
+      if (!k) return;
+      if (k === 3) { S.ix.push(keep(S, T[0]), keep(S, T[1]), keep(S, T[2])); return; }
       // turned so that the odd corner out comes first
-      const odd = k === 1 ? 0 : 1; let r = 0; while ((D[T[r]] >= 0 ? 0 : 1) !== odd) r++;
-      const a = T[r], b = T[(r + 1) % 3], c = T[(r + 2) % 3];
-      if (k === 1) ix.push(keep(a), mid(a, b), mid(a, c));
-      else { const p = mid(b, a), q = mid(c, a), B = keep(b), C = keep(c); ix.push(p, B, C, p, C, q); }
+      const odd = k === 1; let r = 0; while (((D[T[r]] >= 0) === up) !== odd) r++;
+      const a = T[r], b = T[(r + 1) % 3], c = T[(r + 2) % 3], p = mid(S, a, b), q = mid(S, a, c);
+      if (odd) S.ix.push(keep(S, a), p, q); else { const B = keep(S, b), C = keep(S, c); S.ix.push(p, B, C, p, C, q); }
+      if (rim && up) { put(odd ? p : q); put(odd ? q : p); }
+    };
+    const I = geo.index ? geo.index.array : null, nt = (I ? I.length : n) / 3 | 0;
+    for (let t = 0; t < nt; t++) { for (let c = 0; c < 3; c++) T[c] = I ? I[t * 3 + c] : t * 3 + c; clip(S0, true); clip(S1, false); }
+    for (let s = 0; s < 2; s++) {
+      const S = s ? S1 : S0, g = new THREE.BufferGeometry();
+      for (const k of names) { const a = A[k]; g.setAttribute(k, new THREE.BufferAttribute(new a.array.constructor(S.o[k]), a.itemSize, a.normalized)); }
+      g.setIndex(S.ix); g.computeBoundingSphere(); g.computeBoundingBox(); g._cutOwn = true; g._d = S.d;
+      CUT2[s] = g;
     }
-    const g = new THREE.BufferGeometry();
-    for (const k of names) { const a = A[k]; g.setAttribute(k, new THREE.BufferAttribute(new a.array.constructor(out[k]), a.itemSize, a.normalized)); }
-    g.setIndex(ix);
-    g.computeBoundingSphere(); g.computeBoundingBox();
-    g._cutOwn = true;
+    return CUT2;
+  }
+  // b's triangles after a's (the same record of corners)
+  function joinGeo(a, b) {
+    const g = new THREE.BufferGeometry(), na = a.attributes.position.count;
+    for (const k in a.attributes) {
+      const p = a.attributes[k], q = b.attributes[k]; if (!q || q.itemSize !== p.itemSize) return a;
+      const out = new p.array.constructor(p.array.length + q.array.length); out.set(p.array); out.set(q.array, p.array.length);
+      g.setAttribute(k, new THREE.BufferAttribute(out, p.itemSize, p.normalized));
+    }
+    const I = Array.from(a.index.array); for (const i of b.index.array) I.push(i + na);
+    g.setIndex(I); g.computeBoundingSphere(); g.computeBoundingBox(); g._cutOwn = true; g._d = a._d && b._d ? a._d.concat(b._d) : null;
     return g;
   }
+  /* THE WET ROUND A CUT: what is left there again, a hair further out, darkened
+     (soakMat): reach metres down from it, further in some places than others, in
+     runs. list: [geometry, its matrix, ...] */
+  function soakOn(list, reach, seed, cx, cz) {
+    const P = [], C = [], s = seed % 83, K = [], X = [];
+    for (let l = 0; l < list.length; l += 2) {
+      const g = list[l], e = list[l + 1].elements, D = g._d, p = g.attributes.position, N = g.attributes.normal, I = g.index && g.index.array; if (!D || !I || !N) continue;
+      K.length = X.length = 0;
+      const ns = 1 / (Math.hypot(e[0], e[1], e[2]) || 1);
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), y = p.getY(i), z = p.getZ(i), nx = N.getX(i), ny = N.getY(i), nz = N.getZ(i);
+        const wx = e[0] * x + e[4] * y + e[8] * z + e[12], wy = e[1] * x + e[5] * y + e[9] * z + e[13], wz = e[2] * x + e[6] * y + e[10] * z + e[14], l2 = Math.hypot(wx - cx, wz - cz) || 1, ca = (wx - cx) / l2, sa = (wz - cz) / l2;
+        const r = reach * (0.20 + 0.75 * ldNoise(ca * 1.7 + 9 + s, sa * 1.7 + 9, 103) + 2.6 * Math.pow(ldNoise(ca * 11 + 29, sa * 11 + 29 + s, 107), 4));
+        K.push((1 - sst(0.35, 1, D[i] / r)) * (0.72 + 0.4 * ldNoise(wx * 40 + 50, (wy + wz) * 40 + 50, 109)));
+        X.push(wx + (e[0] * nx + e[4] * ny + e[8] * nz) * ns * 0.0022, wy + (e[1] * nx + e[5] * ny + e[9] * nz) * ns * 0.0022, wz + (e[2] * nx + e[6] * ny + e[10] * nz) * ns * 0.0022);
+      }
+      for (let t = 0; t < I.length; t += 3) {
+        if (K[I[t]] + K[I[t + 1]] + K[I[t + 2]] < 0.04) continue;
+        for (let c = 0; c < 3; c++) { const i = I[t + c], k = Math.min(1, K[i]); P.push(X[i * 3], X[i * 3 + 1], X[i * 3 + 2]); C.push(1 - k * 0.62, 1 - k * 0.955, 1 - k * 0.955); }
+      }
+    }
+    if (!P.length) return null;
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(C), 3)); g.computeBoundingSphere(); g._cutOwn = true;
+    const m = new THREE.Mesh(g, soakMat()); m.name = "sever-soak"; m.renderOrder = 0.1; m.castShadow = m.receiveShadow = false; m.userData.pedInstSkip = true; m.raycast = NO_RAY;
+    return m;
+  }
+  const NO_RAY = function () {};
   // where along the limb, and how thick it is there: { y, x, z, rx, rz } in the part's space
-  function cutAt(part, low) {
+  function cutAt(part, low, t) {
     const u = part.userData || NO_OPTS, m = low ? part.children.find(function (o) { return o.isMesh && o.geometry && o.geometry.userData && o.geometry.userData.limb; }) : u.main;
     if (!m || !m.geometry || !CBZ.humanLimbHalfAt) return null;
     const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox();
-    const y = low ? (m.position.y + g.boundingBox.min.y) * 0.4 : (u.low ? u.low.position.y : m.position.y + g.boundingBox.min.y) * 0.52, h = CBZ.humanLimbHalfAt(g, y - m.position.y);
+    const y = (!low && u.low ? u.low.position.y : m.position.y + g.boundingBox.min.y) * t, h = CBZ.humanLimbHalfAt(g, y - m.position.y);
     return h ? { y: y, x: m.position.x, z: m.position.z + h.cz, rx: h.hx, rz: h.hz } : null;
   }
-  // every drawn piece of the limb, in two. fly: the copy the lower half goes on
-  function cutLimb(part, fly, C) {
-    const stub = new THREE.Group(); stub.name = "sever-stub";
+  /* THE LINE A LIMB PARTS ALONG: ragged and anywhere for a blast or a jaw, one
+     slant for a blade. The cloth over it tears on its own. Kept on the man
+     (_cuts), so a body built anew is cut where it was. */
+  function limbLine(part, key, actor, o) {
+    const low = !!STUMPS[key].low, K = actor._cuts || (actor._cuts = {}), R = Math.random;
+    const c = K[key] || (K[key] = { t: o.at != null ? o.at : low ? 0.26 + 0.36 * R() : 0.42 + 0.36 * R(), tx: (R() - 0.5) * (o.clean ? 1.1 : 0.5), tz: (R() - 0.5) * (o.clean ? 1.1 : 0.5), s: 1 + (R() * 9000 | 0), clean: !!o.clean });
+    const C = cutAt(part, low, c.t); if (!C) return null;
+    const skin = raggedly(c.s), cloth = raggedly(c.s + 77), k = (C.rx + C.rz) / 2 * (c.clean ? 0.10 : 1);
+    const line = (own) => function (x, y, z) { const dx = x - C.x, dz = z - C.z, a = Math.atan2(dx, dz); return y - C.y - c.tx * dx - c.tz * dz - k * (skin(a) + own * cloth(a)); };
+    return { G: new THREE.Vector3(C.x, C.y, C.z), ax: _DNY, R: (C.rx + C.rz) / 2, skin: line(0), cloth: line(0.9), s: c.s, clean: c.clean, two: low };
+  }
+  function neckLine(ch, actor, o) {
+    const K = actor._cuts || (actor._cuts = {}), R = Math.random, hk = ch.profile && ch.profile.headSize > 0 ? ch.profile.headSize / 0.6 : 1;
+    // (over the collar all round and under the jaw)
+    const c = K.head || (K.head = { t: 0.02 * R(), tx: (R() - 0.5) * 0.3, tz: -0.33 + (R() - 0.5) * 0.12, s: 1 + (R() * 9000 | 0), clean: !!o.clean });
+    const y0 = c.t * hk, r = 0.10 * hk, rag = raggedly(c.s), k = r * (c.clean ? 0.10 : 0.55), z0 = -0.03 * hk;
+    return { G: new THREE.Vector3(0, y0, z0), ax: _UPY, R: r, skin: function (x, y, z) { const dz = z - z0; return y0 + c.tx * x + c.tz * dz + k * rag(Math.atan2(x, dz)) - y; }, cloth: null, s: c.s, clean: c.clean, neck: true };
+  }
+  function isHair(ch, o) { const S = ch.skinSlots || NO_OPTS; return !!(o.material && o.material._cbzHair) || !!(S.hair && S.hair.indexOf(o) >= 0) || !!(S.beard && S.beard.indexOf(o) >= 0); }
+  function isSkin(ch, o) { const c = o.material && o.material.color; return !!(c && !o.material.map && ch.skinTone != null && c.getHex() === (ch.skinTone.isColor ? ch.skinTone.getHex() : +ch.skinTone)) || /^(head|hand|armBare|legBare)/.test(o.name || ""); }
+  /* EVERY DRAWN PIECE OF A PART, on its own side of the line. by(mesh) -> the
+     line it is cut on ({ f, cloth }), true: it stays whole on the body, false:
+     it leaves whole. fly: the copy that leaves with what is cut off (or null,
+     and take(mesh, geometry, its matrix) gets it). */
+  function divide(part, fly, by, take) {
+    const stub = new THREE.Group(), src = [], cpy = [], gone = [];
+    stub.name = "sever-stub"; stub._cut = true;
     _ctI.copy(part.matrixWorld).invert();
-    const src = [], cpy = [];
     part.traverse(function (o) { src.push(o); });
     if (fly) fly.traverse(function (o) { cpy.push(o); });
-    const gone = [];
+    const D = { stub: stub, open: [], stay: [], left: [] };
     for (let i = 0; i < src.length; i++) {
       const o = src[i], c = cpy[i];
       if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) continue;
       let shown = true; for (let p = o; p && p !== part; p = p.parent) if (p.visible === false) { shown = false; break; }
       if (!shown) continue;
       if (o._baseGeo || o._wset) { if (c) gone.push(c); continue; }              // (a hole in it: it went with the cut)
-      _ctM.multiplyMatrices(_ctI, o.matrixWorld);
-      const up = o.isSkinnedMesh ? null : cutGeo(o.geometry, _ctM, true, C.y);
+      const how = o.isSkinnedMesh ? false : by(o), M = new THREE.Matrix4().multiplyMatrices(_ctI, o.matrixWorld);
+      let up = how === false ? null : o.geometry, dn = how === false ? o.geometry : null;
+      if (how && how !== true) {
+        const rim = [], q = cutGeo(bakeGeo(o), M, how.f, rim); up = q[0]; dn = q[1];
+        if (rim.length) D.open.push({ rim: rim, mesh: o, cloth: !!how.cloth });
+        if (up && !up._cutOwn) up = o.geometry; if (dn && !dn._cutOwn) dn = o.geometry;
+      }
       if (up) {
         const m = new THREE.Mesh(up, o.material); m.name = o.name; m.castShadow = o.castShadow; m.receiveShadow = o.receiveShadow; m.renderOrder = o.renderOrder;
-        _ctM.decompose(m.position, m.quaternion, m.scale);
-        if (up._cutOwn) m.userData.pedInstSkip = true;
+        if (up === o.geometry && o.morphTargetInfluences) m.morphTargetInfluences = o.morphTargetInfluences.slice();
+        M.decompose(m.position, m.quaternion, m.scale);
+        if (up._cutOwn) { m.userData.pedInstSkip = true; D.stay.push(up, M); }
         stub.add(m);
       }
+      if (dn && take) take(o, dn, M);
       if (c && c.isMesh) {
-        const dn = up === o.geometry ? null : up ? cutGeo(o.geometry, _ctM, false, C.y) : o.geometry;
         if (!dn) gone.push(c);
-        else if (dn._cutOwn) { c.geometry = dn; c.userData.pedInstSkip = true; }
+        else if (dn._cutOwn) { c.geometry = dn; if (c.morphTargetInfluences) c.morphTargetInfluences = undefined; c.userData.pedInstSkip = true; D.left.push(dn, M); }
       }
     }
     for (let i = 0; i < gone.length; i++) if (gone[i].parent) gone[i].parent.remove(gone[i]);
-    return stub;
+    return D;
   }
-  function capOn(node, C, down) {
-    const m = new THREE.Mesh(stumpGeo(), stumpMat());
-    m.position.set(C.x, C.y, C.z);
-    m.scale.set(C.rx * 1.9, (C.rx + C.rz) * 0.62, C.rz * 1.9);
-    m.rotation.set(down ? Math.PI : 0, down ? 0 : 2, 0);
-    m.castShadow = m.receiveShadow = false;
+  // what the cut opened, closed: one mesh, its own +y straight out of the wound (blood leaves along it)
+  function capOn(node, open, K, ax, stick) {
+    const q = new THREE.Quaternion().setFromUnitVectors(_UPY, ax), qi = q.clone().invert();
+    const how = (i) => ({ seed: (K.s || 1) + i, stick: i ? 0 : stick, two: K.two, neck: K.neck, clean: K.clean });
+    let flesh = 0, leg = null;
+    for (const w of open) {
+      const L = loopsOf(w.rim, K.G, qi);
+      for (let i = 0; i < L.length && i < 3; i++) {
+        if (w.cloth) { if (i < 2 && L[i].R > 0.02) { closeCloth(L[i], w.mesh.material.color); if (!leg || L[i].R > leg.R) leg = L[i]; } }
+        else if (!i || L[i].R > 0.03) { closeLimb(L[i], how(i)); flesh = Math.max(flesh, L[i].R); }
+      }
+    }
+    // (a leg drawn as its trousers alone still has a leg in them)
+    if (flesh < 0.03) closeLimb(leg ? within(leg) : loopAround(K.R || 0.1), how(0));
+    const m = new THREE.Mesh(cbBuild(), stumpMat());
+    m.position.copy(K.G); m.quaternion.copy(q); m.castShadow = m.receiveShadow = false; m.userData.pedInstSkip = true;
     node.add(m);
     return m;
   }
-  function severBody(actor, key, opts) {
-    opts = opts || {};
-    if (!CBZ.scene || !STUMPS[key]) return false;
-    const ch = actorChar(actor); if (!ch || !ch.group) return false;
-    const part = partOf(ch, key); if (!part) return false;
-    let r = null;
-    for (let i = 0; i < severed.length; i++) {
-      if (severed[i].actor === actor && severed[i].ch === ch) { r = severed[i]; break; }
-    }
-    if (r) for (let i = 0; i < r.items.length; i++) if (r.items[i].key === key) return false; // already off
-    // hidden by something that ISN'T us (LOD, etc.) → leave it alone, unless
-    // we're adopting peds.js's explosion hide into the registry.
-    if (part.visible === false && !opts.adopt) return false;
-    // grab the part's world transform BEFORE anything moves this frame
-    part.updateWorldMatrix(true, false);
-    // WHICH MEDIUM IS THIS JOINT ACTUALLY IN? `wetEvent` is armed inside
-    // CBZ.gore() and nowhere else, and systems/wounds.js's bodyBite calls
-    // CBZ.goreSever from OUTSIDE any gore event — so a leg bitten off a swimmer
-    // flew ballistically like a football and landed on the seabed as a dry gib,
-    // and the joint vented droplets INTO water rather than blood in it. One
-    // guarded submRaw off the world transform we just updated decides it
-    // honestly. Blood in the water is what the owner actually likes about this
-    // system; a severed limb is where it should be earning the most of it.
-    const _sm = part.matrixWorld.elements;
-    const wetHere = wetEvent || (waterOn() && woundInWater(_sm[12], _sm[13], _sm[14]));
-    if (!r) {
-      if (severed.length >= SEV_CAP) {
-        // Evict the furthest dead corpse (>18 m away) so long battles/City chaos never stall
-        let evict = -1, bestD2 = 18 * 18;
-        for (let i = 0; i < severed.length; i++) {
-          const sr = severed[i], sa = sr.actor;
-          const sAlive = sa && (sa.isPlayer ? !(CBZ.player && CBZ.player.dead) : !sa.dead);
-          if (sAlive) continue;
-          const sp = bodyPos(sa);
-          const sd2 = sp ? dist2Cam(sp.x, sp.z) : 1e9;
-          if (sd2 > bestD2) { bestD2 = sd2; evict = i; }
-        }
-        if (evict >= 0) { restoreRecord(severed[evict]); severed.splice(evict, 1); }
-        else return false;
+  function within(L) { return loopAt(L.x.map((x) => L.cx + (x - L.cx) * 0.88), L.y.map((y) => L.cy + (y - L.cy) * 0.4 - 0.008), L.z.map((z) => L.cz + (z - L.cz) * 0.88)); }
+  function loopAround(r) { const x = [], y = [], z = []; for (let i = 0; i < 16; i++) { x.push(Math.cos(i / 16 * TAU) * r); y.push(0); z.push(Math.sin(i / 16 * TAU) * r); } return loopAt(x, y, z); }
+  // one joint, two holders: whatever poses the part that is gone poses what is left of it
+  function rideJoint(stub, part) { for (const k of ["position", "rotation", "quaternion"]) Object.defineProperty(stub, k, { configurable: true, enumerable: true, value: part[k] }); }
+  function holdsOwn(actor, ch) { for (let i = 0; i < severed.length; i++) if (severed[i].actor === actor && severed[i].ch === ch) return severed[i]; return null; }
+  // the record of what this body has lost, made (and an old far one given back) when there is none -> null: no room
+  function severRecord(actor, ch) {
+    let r = holdsOwn(actor, ch); if (r) return r;
+    if (severed.length >= SEV_CAP) {
+      let evict = -1, bestD2 = 18 * 18;
+      for (let i = 0; i < severed.length; i++) {
+        const sa = severed[i].actor;
+        if (sa && (sa.isPlayer ? !(CBZ.player && CBZ.player.dead) : !sa.dead)) continue;
+        const sp = bodyPos(sa), sd2 = sp ? dist2Cam(sp.x, sp.z) : 1e9;
+        if (sd2 > bestD2) { bestD2 = sd2; evict = i; }
       }
-      r = {
-        actor, ch, items: [],
-        deadAtSever: !!(actor.isPlayer ? (CBZ.player && CBZ.player.dead) : actor.dead),
-      };
-      severed.push(r);
+      if (evict < 0) return null;
+      restoreRecord(severed[evict]); severed.splice(evict, 1);
     }
-    const realGib = ch._people && CBZ.people && CBZ.people.sever ? CBZ.people.sever(ch, key, opts) : null;
-    const J = STUMPS[key], parent = part.parent || (J.onBody ? (ch.body || ch.group) : ch.group);
-    const C = !realGib && key !== "head" ? cutAt(part, !!J.low) : null;
-    const flies = !opts.noFly && !opts.reapply && bits.length < (CBZ.deviceClass === "phone" ? 40 : 500);
-    let fly = flies && !realGib ? copyLimb(part) : null, stump = null, stub = null;
-    if (C && parent) {
-      stub = cutLimb(part, fly, C); stub._cut = true;
-      // one joint, two holders: whatever poses the arm that is gone poses what is left of it
-      Object.defineProperty(stub, "position", { configurable: true, enumerable: true, value: part.position });
-      Object.defineProperty(stub, "rotation", { configurable: true, enumerable: true, value: part.rotation });
-      Object.defineProperty(stub, "quaternion", { configurable: true, enumerable: true, value: part.quaternion });
-      parent.add(stub);
-      stump = capOn(stub, C, true); stump.name = "sever-stump-" + key;
-      if (fly) { fly._cut = true; capOn(fly, C, false); }
-    } else if (parent) {
-      stump = realGib ? new THREE.Object3D() : new THREE.Mesh(stumpGeo(), stumpMat());
-      stump.name = "sever-stump-" + key;
-      stump.position.copy(part.position);
-      parent.add(stump);
-      if (realGib && realGib.userData && realGib.userData.pivot) {
-        parent.updateWorldMatrix(true, false);
-        stump.position.copy(realGib.userData.pivot).applyMatrix4(_svm.copy(parent.matrixWorld).invert());
-      } else if (!realGib) {
-        stump.scale.set(J.r * 2, J.r * 1.15, J.r * 2);
-        stump.rotation.set(J.ay < 0 ? Math.PI : 0, Math.random() * 6.28, 0);
-        stump.castShadow = false; stump.receiveShadow = false;
-      }
-    }
-    part.visible = false;
+    r = { actor, ch, items: [], deadAtSever: !!(actor.isPlayer ? (CBZ.player && CBZ.player.dead) : actor.dead) };
+    severed.push(r);
+    return r;
+  }
+  function isKid(a) { return !!(a && CBZ.childSafe && CBZ.childSafe.isChild && CBZ.childSafe.isChild(a)); }
+  function lostNow(actor, ch, key) {
     ch._tierN = (ch._tierN | 0) + 1;                           // (his parts are not what they were: entities/pedinstance.js)
-    r.items.push({ key, part, stump, stub });
-    // Persist severed keys on actor so rigRelease/rigRebuild never silently regrows limbs
+    // kept on the man, so that a rig built anew never grows it back
     if (!actor._severedKeys) actor._severedKeys = [];
     if (actor._severedKeys.indexOf(key) < 0) actor._severedKeys.push(key);
-    // Open arterial stump wound across all modes (water wounds feed sea dye, air spurts drops)
+  }
+  const zoneOf = (key) => key === "head" ? "neck" : key.indexOf("la") === 0 ? "armL" : key.indexOf("ra") === 0 ? "armR" : key.indexOf("ll") === 0 ? "legL" : "legR";
+  function severBody(actor, key, opts) {
+    opts = opts || {};
+    if (!CBZ.scene || !STUMPS[key] || isKid(actor)) return false;
+    const ch = actorChar(actor); if (!ch || !ch.group) return false;
+    const part = partOf(ch, key); if (!part) return false;
+    if (key === "head" && opts.reapply && actor._cuts && actor._cuts.head && actor._cuts.head.broke) return breakHead(actor, { reapply: true });
+    { const r = holdsOwn(actor, ch); if (r) for (let i = 0; i < r.items.length; i++) if (r.items[i].key === key) return false; }      // already off
+    if (part.visible === false) return false;                 // hidden by something else (LOD)
+    // grab the part's world transform BEFORE anything moves this frame
+    part.updateWorldMatrix(true, true);
+    // the medium this joint is in, whoever asked (a bite calls from outside any gore event)
+    const _sm = part.matrixWorld.elements;
+    const wetHere = wetEvent || (waterOn() && woundInWater(_sm[12], _sm[13], _sm[14]));
+    const r = severRecord(actor, ch); if (!r) return false;
+    const realGib = ch._people && CBZ.people && CBZ.people.sever ? CBZ.people.sever(ch, key, opts) : null;
+    const J = STUMPS[key], head = key === "head", parent = part.parent || (J.onBody ? (ch.body || ch.group) : ch.group);
+    const line = realGib ? null : head ? (ch.neck && ch.neck.children.some((o) => o.isMesh && o.name === "head") ? neckLine(ch, actor, opts) : null) : limbLine(part, key, actor, opts);
+    const flies = !opts.noFly && !opts.reapply;
+    const fly = realGib && realGib.isObject3D ? realGib : flies && !realGib ? copyLimb(part) : null;
+    let stump = null, stub = null;
+    if (line && parent) {
+      const D = divide(part, fly, head ? (o) => (o.name === "head" ? { f: line.skin } : false) : (o) => (isSkin(ch, o) ? { f: line.skin } : { f: line.cloth, cloth: true }));
+      stub = D.stub; rideJoint(stub, part); parent.add(stub);
+      const back = head ? _DNY : _UPY, near = dist2Cam(_sm[12], _sm[14]) < 30 * 30, reach = line.R * (line.clean ? 1.1 : 2.2);
+      stump = capOn(stub, D.open, line, line.ax, line.clean ? 0.12 : 0.55); stump.name = "sever-stump-" + key;
+      const wet = near ? soakOn(D.stay, reach, line.s, line.G.x, line.G.z) : null; if (wet) stub.add(wet);
+      if (fly) { fly._cut = true; capOn(fly, D.open, line, back, line.clean ? 0.05 : 0.18); const w2 = near ? soakOn(D.left, reach, line.s + 5, line.G.x, line.G.z) : null; if (w2) fly.add(w2); }
+    } else if (parent) {
+      // a rig with no limb of ours to cut: the joint itself is the wound
+      const g = new THREE.Vector3().copy(part.position);
+      if (realGib && realGib.userData && realGib.userData.pivot) { parent.updateWorldMatrix(true, false); g.copy(realGib.userData.pivot).applyMatrix4(_svm.copy(parent.matrixWorld).invert()); }
+      if (realGib) { stump = new THREE.Object3D(); stump.position.copy(g); parent.add(stump); } else stump = capOn(parent, [], { G: g, R: J.r, s: 7, neck: head, two: !!J.low }, J.ay < 0 ? _DNY : _UPY, 0.4);
+      stump.name = "sever-stump-" + key;
+    }
+    part.visible = false;
+    r.items.push({ key, part, stump, stub });
+    lostNow(actor, ch, key); if (head) actor._decapped = true;
+    // the great vessel of it stands open, in every mode (in water it feeds the cloud)
     if (stump && (debrisLaw() || survMode() || sharkMode())) {
-      const zName = key === "head" ? "neck" : (key.indexOf("la") === 0 ? "armL" : key.indexOf("ra") === 0 ? "armR" : key.indexOf("ll") === 0 ? "legL" : "legR");
-      const lps = key === "head" ? 0.032 : (key === "ll" || key === "rl" ? 0.025 : 0.015), VT = CBZ.vitals;
+      const zName = zoneOf(key), lps = head ? 0.032 : key === "ll" || key === "rl" ? 0.025 : 0.015, VT = CBZ.vitals;
       // vitals keeps it where it keeps everybody's (a tourniquet stops it, it can
       // kill him); a neck, and the modes it does not run in, bleed by themselves
-      if (key !== "head" && VT && VT.amputated && (cityMode() || (CBZ.game && CBZ.game.mode === "escape")))
+      if (!head && VT && VT.amputated && (cityMode() || (CBZ.game && CBZ.game.mode === "escape")))
         VT.amputated(who(actor), { zone: zName, node: stump, lps: lps, by: opts.by || null, critical: !!opts.critical, again: !!opts.reapply, leg: zName.charAt(0) === "l", fromX: opts.fromX, fromZ: opts.fromZ });
       else if (!opts.reapply) openWound(actor, { node: stump, dir: _UPY, site: "stump", zone: zName, artery: true, lps: lps, tau: 25, exposed: true });
     }
@@ -7293,93 +7507,478 @@
     // ---- INTO THE MOUTH THAT TOOK IT (see THE MOUTHFUL above) --------------
     const biter = biterActor(opts);
     const jaws = !opts.noFly && !opts.boom ? mouthOf(biter) : null;
-    if (jaws && holdInMouth(part, biter, jaws, key, wetHere, fly)) {
-      // the joint vents in its own medium exactly as the flying path does
-      const prevWet0 = wetEvent; wetEvent = wetHere;
-      const _pm = part.matrixWorld.elements;
-      for (let i = 0; i < 5; i++) {
-        const v = cone(0, 1, 0, 0.9), sp = 1.5 + Math.random() * 2;
-        airDrop(_pm[12], _pm[13], _pm[14], v.x * sp, v.y * sp, v.z * sp, rMM(1, 3), 0, 0, 0);
-      }
-      wetEvent = prevWet0;
-      return true;
-    }
-    // ---- FLYING PART: a clone of the REAL meshes — same proportions, same
-    // clothing/skin materials (shared refs, never disposed) — launched from
-    // the part's exact world transform. Never a generic red cube.
-    if (flies) {
-      if (realGib && realGib.isObject3D) fly = realGib;
-      if (!fly) return true;
-      // strip SOCKETS (hand/weapon mounts) but keep the two-segment limb's
-      // `low` joint group — it holds the forearm/shin mesh + cap, and the old
-      // "remove every non-Mesh child" loop would amputate the flying gib at
-      // the elbow/knee. Sockets are tagged userData.isSocket in character.js.
-      if (fly !== realGib) stripSockets(fly);
-      fly.visible = true;
-      // A SEVERED LIMB MUST BE VISIBLE EVEN WHEN ITS ORIGINAL IS INSTANCED.
-      // entities/pedinstance.js parks pooled body meshes on a private layer
-      // (the source keeps `visible` intact — this file's own visible-flag
-      // contract above depends on that), and Object3D.copy carries
-      // layers.mask into the clone, so an un-revealed gib would fly off
-      // invisible. One call, guarded: a no-op when the system is off.
-      if (CBZ.pedInstanceReveal && fly !== realGib) CBZ.pedInstanceReveal(fly);
-      if (fly !== realGib) {
-        // it turns about its own middle, and is thrown from there
-        part.matrixWorld.decompose(fly.position, fly.quaternion, fly.scale);
-        if (C) {
-          const mid = fly, w = new THREE.Group(), len = (J.low ? 0.75 : 1.5) * Math.abs(C.y);
-          w._cut = true; w.quaternion.copy(mid.quaternion);
-          _ctV.set(C.x, C.y - len, C.z).multiply(mid.scale);
-          mid.position.set(-_ctV.x, -_ctV.y, -_ctV.z); mid.quaternion.identity();
-          _ctN.set(C.x, C.y - len, C.z).applyMatrix4(part.matrixWorld);
-          w.position.copy(_ctN); w.add(mid); fly = w;
-        }
-      }
-      scene().add(fly);
-      let dx = opts.dir ? opts.dir.x || 0 : 0, dz = opts.dir ? opts.dir.z || 0 : 0;
-      const dl = Math.hypot(dx, dz);
-      if (dl < 0.01) { const a = Math.random() * 6.28; dx = Math.cos(a); dz = Math.sin(a); }
-      else { dx /= dl; dz /= dl; }
-      const sp = opts.boom ? 4 + Math.random() * 4.5 : 4.5 + Math.random() * 3;
-      const up = key === "head" ? 4.5 + Math.random() * 2.5 : (opts.boom ? 5 + Math.random() * 4 : 3 + Math.random() * 2);
-      // Even a severed limb clears eventually so a blast doesn't leave a
-      // permanent limb field — it lingers a good while (real body part, not a
-      // generic cube), then sinks/shrinks away. Flag off → the ORIGINAL short
-      // jail/survival limb life and no fade.
-      const cityLimb = debrisLaw();
-      const bit = {
-        m: fly, vx: dx * sp + (Math.random() - 0.5) * 1.5, vy: up, vz: dz * sp + (Math.random() - 0.5) * 1.5,
-        kind: "gib", mat: null,
-        sx: (Math.random() - 0.5) * 12, sy: (Math.random() - 0.5) * 12, sz: (Math.random() - 0.5) * 12,
-        landed: false, bled: false, baseScale: 1, rad: key === "head" ? 0.3 : C ? Math.max(0.05, C.rx * 0.7) : 0.2, flat: !!C,
-        // THIS IS A REAL BODY PART, NOT A GENERIC BOX. The flag is what lets
-        // CBZ.goreAudit() tell the two apart, and `gibs` (anonymous cubes) is
-        // pinned at 0 on the island — see the LAYER 3 block.
-        limb: true,
-        // and snow lies on a severed arm exactly as it lies on a pool
-        snow0: snowCover(), snowNeed: 0.26 + Math.random() * 0.24,
-        wet: wetHere,                         // a limb torn off underwater sinks, it doesn't fly
-        // fade against the clone's OWN scale (a limb mesh isn't unit-scaled) so
-        // the shrink reads right; vScale captures that base. City-only.
-        fade: cityLimb, vScale: cityLimb ? fly.scale.clone() : null,
-        life: cityLimb ? 14 + Math.random() * 6 : 9 + Math.random() * 5,
-      };
-      bits.push(bit);
-      // it is made of what everybody is made of, and is drawn with them
-      // (entities/pedinstance.js): on its own a leg was seven draw calls
-      if (fly !== realGib) limbRigs.push({ group: fly, dead: true, deadT: 9, get _ragActive() { return !bit.landed || (bit.fade && bit.life < 1.8); } });
-      // the wound VENTS at the joint — a bright burst riding the part out.
-      // Armed with the joint's real medium (see wetHere): under water that burst
-      // becomes a bloom through spawnBit's redirect instead of ballistic drops.
-      const prevWet = wetEvent; wetEvent = wetHere;
-      for (let i = 0; i < 6; i++) {
-        const v = cone(dx, 0.9, dz, 0.7), sp = 1.8 + Math.random() * 2.2;
-        airDrop(fly.position.x, fly.position.y, fly.position.z, v.x * sp, v.y * sp, v.z * sp, rMM(1, 3), 0, 0, 0);
-      }
-      wetEvent = prevWet;
-    }
+    if (jaws && holdInMouth(part, biter, jaws, key, wetHere, fly)) { ventAt(_sm[12], _sm[13], _sm[14], 0, 0, wetHere); return true; }
+    if (!flies || !fly) return true;
+    // ---- WHAT CAME OFF: the real meshes, in the clothes they wore -----------
+    // (its hand and weapon mounts are left out; the forearm or shin comes with it, on its joint)
+    if (!realGib) { stripSockets(fly); part.matrixWorld.decompose(fly.position, fly.quaternion, fly.scale); if (CBZ.pedInstanceReveal) CBZ.pedInstanceReveal(fly); }
+    fly.visible = true;
+    scene().add(fly);
+    let dx = opts.dir ? opts.dir.x || 0 : 0, dz = opts.dir ? opts.dir.z || 0 : 0;
+    const dl = Math.hypot(dx, dz);
+    if (dl < 0.01) { const a = Math.random() * TAU; dx = Math.cos(a); dz = Math.sin(a); } else { dx /= dl; dz /= dl; }
+    /* HOW IT LEAVES: a blade lets it drop where it was, turned a little by the
+       cut; a blast throws it with what is left of the pressure that took it. */
+    const p = opts.boom ? (opts.power != null ? opts.power : 0.6) : 0, k = 0.7 + 0.6 * Math.random();
+    const out = opts.boom ? (2.2 + 5.5 * p) * k : 0.5 + 0.9 * k, up = opts.boom ? (1.6 + 3.4 * p) * (0.6 + 0.8 * Math.random()) : head ? 0.9 * k : 0.35 * k;
+    ventAt(_sm[12], _sm[13], _sm[14], dx, dz, wetHere);
+    looseAdd(fly, partShape(fly, key, line, realGib), { x: dx * out + (Math.random() - 0.5) * out * 0.4, y: up, z: dz * out + (Math.random() - 0.5) * out * 0.4 }, (opts.boom ? 3 + 6 * p : 1.6) * k, { wet: wetHere });
     return true;
   }
+  // a short wet burst at a joint as it opens (under water it is a bloom)
+  function ventAt(x, y, z, dx, dz, wet) {
+    const was = wetEvent; wetEvent = wet;
+    for (let i = 0; i < 7; i++) { const v = cone(dx, 0.7, dz, 0.8), sp = 0.8 + Math.random() * 1.9; airDrop(x, y, z, v.x * sp, v.y * sp, v.z * sp, rMM(0.9, 2.8), 0, 0, 0); }
+    wetEvent = was;
+  }
+
+  /* ---- PARTS: WHAT CAME OFF, FALLING ----------------------------------------
+     A limb is two or three points on stiff rods (the cut end, the elbow or the
+     knee, the hand or the foot), so it tumbles, folds, meets the ground end by
+     end, drapes over a kerb and lies still: no bounce, no spin it did not have.
+     A head is two, the neck and the skull, and rolls. Points are in metres of
+     the world; the meshes are hung on them. */
+  const PARTS = [], PART_G = 11.5;
+  const partCap = () => (CBZ.deviceClass === "phone" ? 10 : 32);
+  const _pA = new THREE.Vector3(), _pB = new THREE.Vector3(), _pX = new THREE.Vector3(), _pY = new THREE.Vector3(), _pZ = new THREE.Vector3();
+  // the points of a piece, in its own space: [x, y, z, radius, weight, ...], the joint between the last two when it has one
+  function partShape(fly, key, line, whole) {
+    if (whole || !line) return { a: [0, 0, 0, 0.07, 1], b: [0, key === "head" ? 0.3 : -0.35, 0, 0.07, 1] };
+    const G = line.G;
+    if (key === "head") return { a: [G.x, G.y + 0.02, G.z, 0.075, 0.6], b: [0, 0.34, 0.0, 0.165, 2.4] };
+    const leg = key.charAt(1) === "l", low = STUMPS[key].low ? null : (fly.userData && fly.userData.low) || lowOf(fly);
+    const tip = function (g) { let y = -0.2; g.traverse(function (o) { if (!o.isMesh || !o.geometry || o.name === "sever-soak") return; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); y = Math.min(y, o.position.y + o.geometry.boundingBox.min.y * o.scale.y); }); return y; };
+    const r = line.R, r2 = leg ? 0.075 : 0.05;
+    if (!low) return { a: [G.x, G.y, G.z, r, 1], b: [G.x, tip(fly) + r2, G.z, r2, 0.8] };
+    return { a: [G.x, G.y, G.z, r, leg ? 1.6 : 1], b: [low.position.x, low.position.y, low.position.z, r * 0.9, 1], c: [0, tip(low) + r2, 0, r2, 0.7], low: low, bend: leg ? 1 : -1 };
+  }
+  function lowOf(g) { let best = null; for (const o of g.children) if (!o.isMesh && o.children.some((m) => m.isMesh) && (!best || o.children.length > best.children.length)) best = o; return best; }
+  function looseAdd(g, S, v, spin, o) {
+    g.updateWorldMatrix(true, true);
+    const n = S.c ? 3 : 2, s = g.scale.y, P = new Float64Array(9), V = new Float64Array(9), T = [S.a, S.b, S.c];
+    for (let i = 0; i < n; i++) { _pA.set(T[i][0], T[i][1], T[i][2]).applyMatrix4(i === 2 ? S.low.matrixWorld : g.matrixWorld); P[i * 3] = _pA.x; P[i * 3 + 1] = _pA.y; P[i * 3 + 2] = _pA.z; }
+    // it turns about its middle, over and over the way it goes
+    const ax = -v.z, az = v.x, al = Math.hypot(ax, az) || 1, sx = ax / al * spin + (Math.random() - 0.5) * spin * 0.8, sy = (Math.random() - 0.5) * spin, sz = az / al * spin + (Math.random() - 0.5) * spin * 0.8;
+    let mx = 0, my = 0, mz = 0; for (let i = 0; i < n; i++) { mx += P[i * 3] / n; my += P[i * 3 + 1] / n; mz += P[i * 3 + 2] / n; }
+    for (let i = 0; i < n; i++) { const x = P[i * 3] - mx, y = P[i * 3 + 1] - my, z = P[i * 3 + 2] - mz; V[i * 3] = v.x + sy * z - sz * y; V[i * 3 + 1] = v.y + sz * x - sx * z; V[i * 3 + 2] = v.z + sx * y - sy * x; }
+    const d = (a, b) => Math.hypot(P[a * 3] - P[b * 3], P[a * 3 + 1] - P[b * 3 + 1], P[a * 3 + 2] - P[b * 3 + 2]);
+    _pX.set(1, 0, 0).applyQuaternion(g.quaternion); _pZ.set(0, 0, 1).applyQuaternion(g.quaternion);
+    const e = {
+      g: g, n: n, P: P, V: V, Q: new Float64Array(9), r: T.slice(0, n).map((q) => q[3] * s), w: T.slice(0, n).map((q) => 1 / q[4]), L: [d(0, 1), n > 2 ? d(1, 2) : 0], S: S, s: s,
+      up: S.a[1] >= S.b[1] ? 1 : -1, Zx: _pZ.x, Zy: _pZ.y, Zz: _pZ.z, tw: 0, F: new Float64Array(3), hit: 0, on: [false, false, false],
+      t: 0, still: 0, rest: false, lay: 0, sm: 0, ox: P[0], oz: P[2], wet: !!(o && o.wet), dry: !!(o && o.dry), bledAt: null, seaT: 0,
+    };
+    if (PARTS.length >= partCap()) {
+      let k = -1, far = -1; for (let i = 0; i < PARTS.length; i++) { const q = PARTS[i]; if (!q.rest) continue; const d2 = dist2Cam(q.P[0], q.P[2]); if (d2 > far) { far = d2; k = i; } }
+      if (k < 0) k = 0; rm(PARTS[k].g); PARTS.splice(k, 1);
+    }
+    PARTS.push(e);
+    // it is made of what everybody is made of, and is drawn with them (entities/pedinstance.js)
+    limbRigs.push({ group: g, dead: true, deadT: 9, get _ragActive() { return !e.rest; } });
+    return e;
+  }
+  function partStep(e, h) {
+    const P = e.P, V = e.V, Q = e.Q, n = e.n;
+    for (let i = 0; i < n; i++) { const k = i * 3; if (e.wet) { const wd = Math.pow(0.2, h); V[k] *= wd; V[k + 1] = V[k + 1] * wd - PART_G * 0.16 * h; V[k + 2] *= wd; } else V[k + 1] -= PART_G * h; Q[k] = P[k]; Q[k + 1] = P[k + 1]; Q[k + 2] = P[k + 2]; P[k] += V[k] * h; P[k + 1] += V[k + 1] * h; P[k + 2] += V[k + 2] * h; e.on[i] = false; }
+    const rod = function (a, b, L, least) {
+      const i = a * 3, j = b * 3, x = P[j] - P[i], y = P[j + 1] - P[i + 1], z = P[j + 2] - P[i + 2], l = Math.hypot(x, y, z) || 1e-6; if (least && l >= L) return;
+      const k = (l - L) / l / (e.w[a] + e.w[b]); P[i] += x * k * e.w[a]; P[i + 1] += y * k * e.w[a]; P[i + 2] += z * k * e.w[a]; P[j] -= x * k * e.w[b]; P[j + 1] -= y * k * e.w[b]; P[j + 2] -= z * k * e.w[b];
+    };
+    for (let it = 0; it < 5; it++) {
+      if (n > 2) { rod(1, 2, e.L[1]); rod(0, 2, (e.L[0] + e.L[1]) * 0.52, true); }
+      rod(0, 1, e.L[0]);
+      for (let i = 0; i < n; i++) { const k = i * 3, y = e.F[i] + e.r[i]; if (P[k + 1] < y && P[k + 1] > y - 0.6) { P[k + 1] = y; e.on[i] = true; } }
+    }
+    let top = 0; e.hit = 0;
+    for (let i = 0; i < n; i++) {
+      const k = i * 3, vy = V[k + 1];
+      V[k] = (P[k] - Q[k]) / h; V[k + 1] = (P[k + 1] - Q[k + 1]) / h; V[k + 2] = (P[k + 2] - Q[k + 2]) / h;
+      if (e.on[i]) {
+        if (vy < -0.4) e.hit = Math.max(e.hit, -vy);
+        if (V[k + 1] > 0) V[k + 1] = Math.min(V[k + 1], Math.max(0, -vy) * 0.10);
+        const v = Math.hypot(V[k], V[k + 2]), f = Math.min(1, (PART_G * h * 0.75 + Math.max(0, -vy) * 0.35) / (v || 1)); V[k] *= 1 - f; V[k + 2] *= 1 - f;
+      }
+      top = Math.max(top, V[k] * V[k] + V[k + 1] * V[k + 1] + V[k + 2] * V[k + 2]);
+    }
+    return top;
+  }
+  function partPose(e, dt) {
+    const P = e.P, S = e.S, g = e.g, hi = e.up > 0 ? 0 : 3, lo = 3 - hi;
+    _pY.set(P[hi] - P[lo], P[hi + 1] - P[lo + 1], P[hi + 2] - P[lo + 2]).normalize();
+    _pZ.set(e.Zx, e.Zy, e.Zz); if (e.tw) _pZ.applyQuaternion(_ctQ.setFromAxisAngle(_pY, e.tw * dt));
+    let ang = 0;
+    if (S.low) {
+      // the joint bends the one way it can: he is turned so that it does
+      _pB.set(P[6] - P[3], P[7] - P[4], P[8] - P[5]).normalize();
+      const along = -_pB.dot(_pY); _pB.addScaledVector(_pY, along); const s = _pB.length(); ang = Math.atan2(s, along);
+      if (s > 0.02) { _pB.multiplyScalar(-S.bend / s); const k = Math.min(1, dt * 16 * s + (e.rest ? 1 : 0)); if (_pB.dot(_pZ) < -0.9) _pZ.addScaledVector(_pX.crossVectors(_pY, _pZ), 0.3); _pZ.lerp(_pB, k); }
+    }
+    _pZ.addScaledVector(_pY, -_pZ.dot(_pY)); if (_pZ.lengthSq() < 1e-6) _pZ.set(-_pY.y, _pY.x, 0.01).addScaledVector(_pY, 0); _pZ.normalize();
+    e.Zx = _pZ.x; e.Zy = _pZ.y; e.Zz = _pZ.z;
+    _pX.crossVectors(_pY, _pZ).normalize(); _pZ.crossVectors(_pX, _pY);
+    _svm.makeBasis(_pX, _pY, _pZ); g.quaternion.setFromRotationMatrix(_svm);
+    _pA.set(S.b[0], S.b[1], S.b[2]).multiply(g.scale).applyQuaternion(g.quaternion); g.position.set(P[3] - _pA.x, P[4] - _pA.y, P[5] - _pA.z);
+    if (S.low) S.low.rotation.set(S.bend * ang, 0, 0);
+  }
+  const _pw = new THREE.Vector3();
+  function updateParts(dt) {
+    for (let q = PARTS.length - 1; q >= 0; q--) {
+      const e = PARTS[q], P = e.P, V = e.V, n = e.n;
+      if (!e.g.parent) { PARTS.splice(q, 1); continue; }
+      if (e.rest) continue;
+      e.t += dt;
+      if (waterOn()) { e.seaT -= dt; if (e.seaT <= 0) { e.seaT = 0.1; const sub = submRaw(P[0], P[1], P[2]), under = sub !== DRY && sub >= 0; if (under && !e.wet) { if (CBZ.waterSplashAt) { try { CBZ.waterSplashAt(P[0], P[1] + sub, P[2], 1.2); } catch (x) {} } for (let i = 0; i < 9; i++) V[i] *= 0.4; } e.wet = under; } }
+      for (let i = 0; i < n; i++) e.F[i] = decalFloorAt(P[i * 3], P[i * 3 + 2], P[i * 3 + 1] + 0.25, true);
+      const h = Math.min(dt, 1 / 24) / 2; let top = 0;
+      const x0 = P[3], y0 = P[4], z0 = P[5];
+      for (let k = 0; k < 2; k++) top = partStep(e, h);
+      // a wall in its way: it stops there, slides down it and leaves blood on it
+      const mv = Math.hypot(P[3] - x0, P[4] - y0, P[5] - z0);
+      if (mv > 0.012) {
+        const r = e.r[1], ux = (P[3] - x0) / mv, uy = (P[4] - y0) / mv, uz = (P[5] - z0) / mv, H = sweepHit(x0, y0, z0, x0 + ux * (mv + r), y0 + uy * (mv + r), z0 + uz * (mv + r));
+        if (H && H.kind === 0) {
+          const sp = Math.hypot(V[3], V[4], V[5]);
+          if (!e.dry && sp > 1.5) queueMark(H.kind, H.x, H.y, H.z, H.nx, H.ny, H.nz, V[3], V[4], V[5], 0.004, 0.06 + 0.02 * Math.min(4, sp), H.a0, H.a1, H.b0, H.b1, H.c, H.drawn || H.proved ? 0.004 : 0.02, false, 0.4);
+          const bx = x0 + ux * Math.max(0, H.t - r) - P[3], bz = z0 + uz * Math.max(0, H.t - r) - P[5];
+          for (let i = 0; i < n; i++) { P[i * 3] += bx; P[i * 3 + 2] += bz; const vn = V[i * 3] * H.nx + V[i * 3 + 2] * H.nz; if (vn < 0) { V[i * 3] -= vn * 1.12 * H.nx; V[i * 3 + 2] -= vn * 1.12 * H.nz; } V[i * 3] *= 0.6; V[i * 3 + 2] *= 0.6; }
+        }
+      }
+      // it rolls under itself as it slides across
+      { const k = e.up > 0 ? 1 : -1; _pw.set((P[0] - P[3]) * k, (P[1] - P[4]) * k, (P[2] - P[5]) * k).normalize(); const sx = _pw.z, sz = -_pw.x, sl = Math.hypot(sx, sz), on = e.on[1]; const w = on && sl > 0.2 ? (V[3] * sx + V[5] * sz) / sl / Math.max(0.05, e.r[1]) : e.tw; e.tw += (w - e.tw) * Math.min(1, dt * (on ? 14 : 0.5)); if (on) e.tw *= Math.pow(0.2, dt); }
+      partPose(e, dt);
+      if (!e.dry && !e.wet) partBleeds(e, dt);
+      const down = e.on[0] || e.on[1] || e.on[2];
+      e.still = down && top < 0.02 ? e.still + dt : 0;
+      if (e.still > 0.35 || e.t > 12) { e.rest = true; e.tw = 0; for (let i = 0; i < 9; i++) V[i] = 0; partPose(e, 0.05); if (!e.dry) landBleed({ limb: true, wet: e.wet }, partCut(e)); }
+    }
+  }
+  // where a piece bleeds from: its own cut
+  function partCut(e) { let m = null; e.g.traverse(function (o) { if (!m && o.isMesh && o.material === M_STUMP) m = o; }); return m || e.g; }
+  /* it sheds a line of drops as it flies, a splash where it first lands, a
+     smear for as long as it slides */
+  function partBleeds(e, dt) {
+    const P = e.P, V = e.V;
+    if (e.t < 1.1 && !(e.on[0] || e.on[1])) {
+      e.sm -= dt;
+      if (e.sm <= 0) { e.sm = 0.035 + Math.random() * 0.03; airMarkP = 0.6; airCause = "piece"; airDrop(P[0], P[1], P[2], V[0] * 0.8 + (Math.random() - 0.5) * 0.5, V[1] * 0.8 + (Math.random() - 0.5) * 0.5, V[2] * 0.8 + (Math.random() - 0.5) * 0.5, rMM(0.9, 2.8), 0, 0, 0); airMarkP = 1; airCause = "spray"; }
+      return;
+    }
+    if (dist2Cam(P[0], P[2]) > 45 * 45 || !e.on[0]) return;
+    const sp = Math.hypot(V[0], V[2]), dx = sp > 0.05 ? V[0] / sp : 1, dz = sp > 0.05 ? V[2] / sp : 0;
+    if (!e.lay) { e.lay = 1; e.ox = P[0]; e.oz = P[2]; layStain(P[0] + dx * 0.05, P[2] + dz * 0.05, CELL_SPLAT[0], 0.20 + 0.05 * Math.min(3, e.hit), 0.26 + 0.09 * Math.min(4, sp + e.hit * 0.5), dx, dz, { growT: 0.1, grow0: 0.4, dryT: 30, thick: 0.75 }); return; }
+    const gx = P[0] - e.ox, gz = P[2] - e.oz, gone = Math.hypot(gx, gz);
+    if (gone > 0.22 && e.lay < 9) { e.lay++; layStain((P[0] + e.ox) / 2, (P[2] + e.oz) / 2, CELL_SMEAR, 0.07 + 0.05 * Math.random(), gone * 1.5, gx / gone, gz / gone, { growT: 0.1, grow0: 0.3, dryT: 26, thick: 0.6, thr: 0.07, broken: 0.4 }); e.ox = P[0]; e.oz = P[2]; }
+  }
+
+  /* ---- SCRAPS: skull, scalp, rags, plaster -----------------------------------
+     Pieces too small to be anybody's part, all in one mesh, moved here on the
+     CPU while they fly and never touched again once they lie: one draw call for
+     all of them, whatever the body count. The oldest make room. */
+  const SCRAPS = [];
+  let scrMesh = null, scrP = null, scrN = null, scrC = null, scrU = null, scrV = 0, scrAt = 0, scrTop = 0;
+  function scrReady() {
+    if (!scrMesh) {
+      scrV = CBZ.deviceClass === "phone" ? 6000 : 24000;
+      const g = new THREE.BufferGeometry(), at = (n, T, norm) => { const a = new THREE.BufferAttribute(new T(scrV * n), n, !!norm); a.setUsage(THREE.DynamicDrawUsage); return a; };
+      g.setAttribute("position", scrP = at(3, Float32Array)); g.setAttribute("normal", scrN = at(3, Int8Array, true)); g.setAttribute("color", scrC = at(3, Uint8Array, true)); g.setAttribute("uv", scrU = at(2, Float32Array));
+      g.setDrawRange(0, 0); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
+      scrMesh = new THREE.Mesh(g, stumpMat()); scrMesh.name = "gore-scraps"; scrMesh.frustumCulled = false; scrMesh.castShadow = false; scrMesh.receiveShadow = false; scrMesh.raycast = NO_RAY; scrMesh.userData.pedInstSkip = true;
+    }
+    if (scrMesh.parent !== scene()) scene().add(scrMesh);
+    return true;
+  }
+  // P, N: corners (about the piece's own middle, in the world's axes) and their normals; C, U: colours and places in the pictures
+  function scrapAdd(P, N, C, U, x, y, z, v, spin, thick, o) {
+    const n = P.length / 3; if (!n || n > 1500 || !CBZ.scene) return null; scrReady();
+    if (scrAt + n > scrV) scrAt = 0;
+    for (let i = SCRAPS.length - 1; i >= 0; i--) { const s = SCRAPS[i]; if (s.at < scrAt + n && s.at + s.n > scrAt) { scrP.array.fill(0, s.at * 3, (s.at + s.n) * 3); scrP.addUpdateRange(s.at * 3, s.n * 3); SCRAPS.splice(i, 1); } }
+    const at = scrAt; scrAt += n; scrTop = Math.max(scrTop, scrAt);
+    for (let i = 0; i < n * 3; i++) scrC.array[at * 3 + i] = 255 * clamp01(C[i]);
+    for (let i = 0; i < n * 2; i++) scrU.array[at * 2 + i] = U[i];
+    scrC.addUpdateRange(at * 3, n * 3); scrC.needsUpdate = true; scrU.addUpdateRange(at * 2, n * 2); scrU.needsUpdate = true;
+    // which way it is thin: it comes to lie on that side
+    let ax = 0, ay = 0, az = 0, r = 0; for (let i = 0; i < n * 3; i += 3) { const s = N[i] * (N[0] || 1e-3) + N[i + 1] * N[1] + N[i + 2] * N[2] < 0 ? -1 : 1; ax += N[i] * s; ay += N[i + 1] * s; az += N[i + 2] * s; r = Math.max(r, Math.hypot(P[i], P[i + 1], P[i + 2])); }
+    const al = Math.hypot(ax, ay, az) || 1, R = Math.random;
+    const e = { at: at, n: n, P: new Float32Array(P), N: new Float32Array(N), x: x, y: y, z: z, vx: v.x, vy: v.y, vz: v.z, q: new THREE.Quaternion(), wx: (R() - 0.5) * 2 * spin, wy: (R() - 0.5) * 2 * spin, wz: (R() - 0.5) * 2 * spin,
+      ax: ax / al, ay: ay / al, az: az / al, r: r, thick: thick, rest: false, t: 0, bled: !!(o && o.dry), drag: (o && o.drag) || 0.15, trl: 0 };
+    SCRAPS.push(e); scrDraw(e);
+    scrMesh.geometry.setDrawRange(0, scrTop);
+    return e;
+  }
+  function scrDraw(e) {
+    const a = scrP.array, b = scrN.array, P = e.P, N = e.N, q = e.q, x2 = q.x + q.x, y2 = q.y + q.y, z2 = q.z + q.z, xx = q.x * x2, xy = q.x * y2, xz = q.x * z2, yy = q.y * y2, yz = q.y * z2, zz = q.z * z2, wx = q.w * x2, wy = q.w * y2, wz = q.w * z2;
+    const m0 = 1 - yy - zz, m1 = xy - wz, m2 = xz + wy, m3 = xy + wz, m4 = 1 - xx - zz, m5 = yz - wx, m6 = xz - wy, m7 = yz + wx, m8 = 1 - xx - yy;
+    for (let i = 0, k = e.at * 3; i < P.length; i += 3, k += 3) {
+      const x = P[i], y = P[i + 1], z = P[i + 2], u = N[i], v = N[i + 1], w = N[i + 2];
+      a[k] = e.x + m0 * x + m1 * y + m2 * z; a[k + 1] = e.y + m3 * x + m4 * y + m5 * z; a[k + 2] = e.z + m6 * x + m7 * y + m8 * z;
+      b[k] = 127 * (m0 * u + m1 * v + m2 * w); b[k + 1] = 127 * (m3 * u + m4 * v + m5 * w); b[k + 2] = 127 * (m6 * u + m7 * v + m8 * w);
+    }
+    scrP.addUpdateRange(e.at * 3, e.n * 3); scrP.needsUpdate = true; scrN.addUpdateRange(e.at * 3, e.n * 3); scrN.needsUpdate = true;
+  }
+  const _sq = new THREE.Quaternion();
+  function updateScraps(dt) {
+    let live = false;
+    for (let i = SCRAPS.length - 1; i >= 0; i--) {
+      const e = SCRAPS[i]; if (e.rest) continue; live = true; e.t += dt;
+      const dr = Math.pow(e.drag, dt), x0 = e.x, y0 = e.y, z0 = e.z;
+      e.vx *= dr; e.vz *= dr; e.vy = e.vy * dr - PART_G * dt; e.x += e.vx * dt; e.y += e.vy * dt; e.z += e.vz * dt;
+      const sp = Math.hypot(e.x - x0, e.y - y0, e.z - z0);
+      if (sp > 0.03) {
+        const H = sweepHit(x0, y0, z0, e.x, e.y, e.z);
+        if (H && H.kind === 0) {
+          if (!e.bled) queueMark(H.kind, H.x, H.y, H.z, H.nx, H.ny, H.nz, e.vx, e.vy, e.vz, 0.003, 0.03 + e.r * 0.5, H.a0, H.a1, H.b0, H.b1, H.c, H.drawn || H.proved ? 0.004 : 0.02, false, 0.15);
+          e.x = H.x + H.nx * 0.02; e.y = H.y; e.z = H.z + H.nz * 0.02; const vn = e.vx * H.nx + e.vz * H.nz; e.vx = (e.vx - 1.2 * vn * H.nx) * 0.3; e.vz = (e.vz - 1.2 * vn * H.nz) * 0.3; e.vy *= 0.4;
+        }
+      }
+      const w = Math.hypot(e.wx, e.wy, e.wz); if (w > 0.01) { _sq.setFromAxisAngle(_pw.set(e.wx / w, e.wy / w, e.wz / w), w * dt); e.q.premultiply(_sq); }
+      if (!e.bled && e.t < 0.7) { e.trl -= dt; if (e.trl <= 0) { e.trl = 0.06 + Math.random() * 0.06; airMarkP = 0.35; airCause = "piece"; airDrop(e.x, e.y, e.z, e.vx * 0.8, e.vy * 0.8, e.vz * 0.8, rMM(0.5, 1.6), 0, 0, 0); airMarkP = 1; airCause = "spray"; } }
+      const fl = decalFloorAt(e.x, e.z, e.y + 0.3, true);
+      if (e.y <= fl + e.r * 0.4 && e.vy < 0) {
+        // it slaps down on its flat side and slides a little
+        if (!e.bled && !e.down && dist2Cam(e.x, e.z) < 30 * 30) { const s = Math.hypot(e.vx, e.vz) || 1; layStain(e.x, e.z, CELL_SPLAT[1], 0.05 + e.r * 0.9, 0.06 + e.r * 1.1 + 0.02 * s, e.vx / s, e.vz / s, { growT: 0.05, grow0: 0.6, dryT: 24, thick: 0.6 }); }
+        e.down = (e.down || 0) + 1; e.vy *= -0.12; e.vx *= 0.45; e.vz *= 0.45; e.wx *= 0.3; e.wy *= 0.3; e.wz *= 0.3;
+      }
+      if (e.down) {
+        _pA.set(e.ax, e.ay, e.az).applyQuaternion(e.q); _sq.setFromUnitVectors(_pA, _pB.set(0, _pA.y < 0 ? -1 : 1, 0)); const k = Math.min(1, dt * 14); _sq.slerp(_ctQ.identity(), 1 - k); e.q.premultiply(_sq);
+        const want = fl + e.thick; if (e.y < want) { e.y = want; e.vy = 0; e.vx *= Math.pow(0.02, dt); e.vz *= Math.pow(0.02, dt); }
+        if (Math.abs(_pA.y) > 0.985 && e.y < want + 0.01 && Math.hypot(e.vx, e.vz) < 0.25) { e.rest = true; e.y = want; }
+      }
+      if (e.t > 8) e.rest = true;
+      scrDraw(e);
+    }
+    if (scrMesh) scrMesh.visible = SCRAPS.length > 0;
+    return live;
+  }
+  function scrapsWipe() { SCRAPS.length = 0; scrAt = scrTop = 0; if (scrMesh) { scrMesh.geometry.setDrawRange(0, 0); if (scrMesh.parent) scrMesh.parent.remove(scrMesh); } }
+
+  /* A HEAD BROKEN OPEN. A handgun's round leaves it whole, a hole each side. A
+     rifle's opens the far side of it (hole: how wide, in metres of the head's
+     own drawing). A shotgun at arm's length takes a part of it away (power:
+     more, the closer it was): what the shot met and the vault above it, further
+     down on the side it left by. The rest stays on his neck, open: its torn
+     edge, the bone's edge in it, flaps of scalp folded out over them. What is
+     gone goes as pieces of his own skull, skin and hair down the line of the
+     shot. o: { dir, point (world), power | hole, reapply } */
+  const _hD = new THREE.Vector3(), _hE = new THREE.Vector3(), _hS = new THREE.Vector3(), _hQ = new THREE.Quaternion(), _hI = new THREE.Quaternion(), _hM = new THREE.Matrix4();
+  function breakHead(actor, o) {
+    o = o || NO_OPTS;
+    if (!CBZ.scene || isKid(actor)) return false;
+    const ch = actorChar(actor), part = ch && ch.neck; if (!part || part.visible === false) return false;
+    const skull = part.children.find((m) => m.isMesh && m.name === "head"); if (!skull) return false;
+    { const r = holdsOwn(actor, ch); if (r) for (let i = 0; i < r.items.length; i++) if (r.items[i].key === "head") return false; }
+    part.updateWorldMatrix(true, true);
+    const r = severRecord(actor, ch); if (!r) return false;
+    const hk = ch.profile && ch.profile.headSize > 0 ? ch.profile.headSize / 0.6 : 1, K = actor._cuts || (actor._cuts = {}), R = Math.random, near = dist2Cam(part.matrixWorld.elements[12], part.matrixWorld.elements[14]) < 32 * 32;
+    let c = o.reapply && K.head && K.head.broke ? K.head : null;
+    if (!c) {
+      const d = _hD.set(o.dir ? o.dir.x || 0 : 0, o.dir ? o.dir.y || 0 : 0, o.dir ? o.dir.z || 0 : -1).transformDirection(_hM.copy(part.matrixWorld).invert());
+      const S = _hS.set(0, 0.34, -0.01).multiplyScalar(hk), e = o.point ? _hE.set(o.point.x, o.point.y, o.point.z).applyMatrix4(_hM) : _hE.copy(S).addScaledVector(d, -0.28 * hk);
+      if (e.distanceTo(S) > 0.42 * hk) e.sub(S).setLength(0.30 * hk).add(S);
+      c = K.head = { broke: true, s: 1 + (R() * 9000 | 0), d: d.toArray(), e: e.toArray() };
+      if (o.hole) {
+        // where the line leaves the skull
+        const q = e.clone().sub(S), rx = 0.225 * hk, ry = 0.29 * hk, rz = 0.28 * hk, A = (d.x / rx) ** 2 + (d.y / ry) ** 2 + (d.z / rz) ** 2, B = q.x * d.x / rx / rx + q.y * d.y / ry / ry + q.z * d.z / rz / rz, C0 = (q.x / rx) ** 2 + (q.y / ry) ** 2 + (q.z / rz) ** 2 - 1, h = B * B - A * C0;
+        const x = h > 0 ? q.addScaledVector(d, (-B + Math.sqrt(h)) / A) : d.clone().multiplyScalar(0.27 * hk);
+        c.hole = o.hole * hk; c.n = x.clone().multiplyScalar(1 / x.length()).multiplyScalar(0.6).addScaledVector(d, 0.4).normalize().toArray(); c.C = x.add(S).toArray();
+      } else {
+        const p = o.power != null ? o.power : 0.8, side = (R() < 0.5 ? -1 : 1) * (0.06 + 0.18 * R());
+        c.power = p; c.n = d.clone().multiplyScalar(0.42).add(_pA.set(-d.z * side, 1, d.x * side)).normalize().toArray(); c.re = (0.07 + 0.035 * p) * hk;
+        // as far down as where it went in, never lower than the ears
+        const u = Math.max(0.19 * hk, Math.min((0.455 - 0.15 * p) * hk, (c.e[0] * c.n[0] + c.e[1] * c.n[1] + c.e[2] * c.n[2] + 0.02 * hk) / c.n[1])); c.C = [0, u, 0];
+      }
+    }
+    const n = _hS.fromArray(c.n), G = new THREE.Vector3().fromArray(c.C), q = _hQ.setFromUnitVectors(_UPY, n), qi = _hI.copy(q).invert(), m = _hM.makeRotationFromQuaternion(qi).elements;
+    // the head's own space, seen from the opening: x, z round it, y straight out of it
+    const m0 = m[0], m1 = m[1], m2 = m[2], m4 = m[4], m5 = m[5], m6 = m[6], m8 = m[8], m9 = m[9], m10 = m[10], Gx = G.x, Gy = G.y, Gz = G.z, ex = c.e[0], ey = c.e[1], ez = c.e[2], rag = raggedly(c.s), hole = c.hole || 0, re = c.re || 0, wob = 0.17 * hk;
+    const f = function (x, y, z) {
+      const X = x - Gx, Y = y - Gy, Z = z - Gz, a = m0 * X + m4 * Y + m8 * Z, b = m1 * X + m5 * Y + m9 * Z, t = m2 * X + m6 * Y + m10 * Z, w = rag(Math.atan2(t, a));
+      if (hole) return Math.sqrt(a * a + b * b + t * t) - hole * (1 + 0.6 * w);
+      // (where the shot went in runs into the rest with no horns between)
+      const p = wob * w - b, u = Math.hypot(x - ex, y - ey, z - ez) - re * (1 + 0.5 * w), h = clamp01(0.5 + (u - p) / (2 * wob));
+      return u + (p - u) * h - wob * h * (1 - h);
+    };
+    const got = [], inv = new THREE.Matrix4().copy(part.matrixWorld).invert(), under = (m, nm) => { for (let p = m; p && p !== part; p = p.parent) if ((p.name || "").indexOf(nm) === 0) return true; return false; };
+    const D = divide(part, null, function (m) {
+      if (m === skull || isHair(ch, m)) return { f: f };
+      if (!under(m, "face") && !under(m, "eyes")) return false;
+      // an eye, a lip, a lid: there or not. What runs over the whole face is cut with it.
+      const g = m.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
+      _pA.copy(g.boundingSphere.center).applyMatrix4(m.matrixWorld).applyMatrix4(inv);
+      const rr = g.boundingSphere.radius * m.matrixWorld.getMaxScaleOnAxis() / part.matrixWorld.getMaxScaleOnAxis();
+      return rr > 0.075 * hk && m.name !== "eye" ? { f: f } : f(_pA.x, _pA.y, _pA.z) > rr * 0.5;
+    }, function (m, g, M) { if (g._cutOwn && (m === skull || isHair(ch, m))) got.push({ hair: m !== skull, mesh: m, g: g, M: M }); });
+    const stub = D.stub; rideJoint(stub, part); (part.parent || ch.body || ch.group).add(stub);
+    // his eyes are nobody's now
+    for (const m of stub.children) if (m.name === "eye") { m.rotateX((ldHash(c.s, m.id, 5) - 0.7) * 0.7); m.rotateY((ldHash(c.s, m.id, 7) - 0.5) * 0.9); }
+    const mine = D.open.filter((w) => w.mesh === skull), over = [].concat(...D.open.filter((w) => w.mesh !== skull && isHair(ch, w.mesh)).map((w) => w.rim)), loops = mine.length ? loopsOf(mine[0].rim, G, qi, over) : [];
+    if (near && loops.length && loops[0].R > 0.05 * hk) flapsOut(stub, D, got, loops[0], G, q, qi, c.s, hk, hole);
+    for (let i = 0; i < loops.length && i < 3; i++) if (!i || loops[i].R > 0.025) closeSkull(loops[i], c.s + i * 3);
+    if (hole) wentIn(D, _pA.fromArray(c.e), _pB.fromArray(c.d), G, qi, hk);
+    const cap = new THREE.Mesh(CB.I.length ? cbBuild() : new THREE.BufferGeometry(), stumpMat());
+    cap.name = "sever-stump-head"; cap.position.copy(G); cap.quaternion.copy(q); cap.castShadow = cap.receiveShadow = false; cap.userData.pedInstSkip = true; stub.add(cap);
+    const wet = near ? soakOn(D.stay, (hole ? 0.10 : 0.17) * hk, c.s, Gx, Gz) : null; if (wet) stub.add(wet);
+    part.visible = false;
+    // (with a hole in it it is his head still: rounds and marks find it)
+    const own = hole ? stub.children.find((m) => m.name === "head") : null, slot = own && ch.skinSlots ? ch.skinSlots.head : null;
+    if (slot) ch.skinSlots.head = [own];
+    r.items.push({ key: "head", part: part, stump: cap, stub: stub, slot: slot });
+    lostNow(actor, ch, "head"); actor._decapped = !slot;
+    if (o.reapply) return true;
+    // the heart does not know yet: it comes in beats, each weaker, while he drops
+    openWound(actor, { node: cap, dir: _UPY, site: "stump", zone: "neck", artery: true, lps: hole ? 0.010 : 0.034, tau: hole ? 34 : 12, exposed: true });
+    if (near) {
+      _hD.set(o.dir ? o.dir.x || 0 : 0, o.dir ? o.dir.y || 0 : 0, o.dir ? o.dir.z || 0 : -1).normalize();
+      shatter(got, part.matrixWorld, G, n, _hD, hole ? 0.55 : 0.55 + 0.6 * (c.power || 0.8), hole ? 3 : CBZ.deviceClass === "phone" ? 4 : 8, c.s);
+    }
+    if (!hole) knockHat(ch, _hD);
+    return true;
+  }
+  /* WHERE THE ROUND WENT IN, small and round on the skin of the side it came
+     from: a black middle, a raw ring, and what runs out of it. e: that point,
+     d: the way it went, both in the head's own space. */
+  function wentIn(D, e, d, G, qi, hk) {
+    let best = 9, nx = 0, ny = 0, nz = 0, on = null; const V = [0, 0, 0, 0, 0, 0, 0, 0, 0], ox = e.x - d.x * 0.25 * hk, oy = e.y - d.y * 0.25 * hk, oz = e.z - d.z * 0.25 * hk;
+    for (let l = 0; l < D.stay.length; l += 2) {
+      const g = D.stay[l], m = D.stay[l + 1].elements, P = g.attributes.position, I = g.index && g.index.array; if (!I) continue;
+      for (let t = 0; t < I.length; t += 3) {
+        for (let c = 0; c < 3; c++) { const i = I[t + c], x = P.getX(i), y = P.getY(i), z = P.getZ(i); V[c * 3] = m[0] * x + m[4] * y + m[8] * z + m[12] - ox; V[c * 3 + 1] = m[1] * x + m[5] * y + m[9] * z + m[13] - oy; V[c * 3 + 2] = m[2] * x + m[6] * y + m[10] * z + m[14] - oz; }
+        const ax = V[3] - V[0], ay = V[4] - V[1], az = V[5] - V[2], bx = V[6] - V[0], by = V[7] - V[1], bz = V[8] - V[2];
+        const px = d.y * bz - d.z * by, py = d.z * bx - d.x * bz, pz = d.x * by - d.y * bx, det = ax * px + ay * py + az * pz; if (Math.abs(det) < 1e-10) continue;
+        const u = -(V[0] * px + V[1] * py + V[2] * pz) / det; if (u < 0 || u > 1) continue;
+        const qx = -(V[1] * az - V[2] * ay), qy = -(V[2] * ax - V[0] * az), qz = -(V[0] * ay - V[1] * ax), v = (d.x * qx + d.y * qy + d.z * qz) / det; if (v < 0 || u + v > 1) continue;
+        const s = (bx * qx + by * qy + bz * qz) / det; if (!(s > 0 && s < best)) continue;
+        best = s; on = g; nx = ay * bz - az * by; ny = az * bx - ax * bz; nz = ax * by - ay * bx;
+      }
+    }
+    if (!on || best > 0.5 * hk) return;
+    const n = _ctN.set(nx, ny, nz).normalize(); if (n.dot(d) > 0) n.negate();
+    const X = new THREE.Vector3(ox, oy, oz).addScaledVector(d, best), q = new THREE.Quaternion().setFromUnitVectors(_UPY, n), R = ldRand(977 + Math.round(best * 9e4)), N = 12, b = CB.P.length / 3, w = [];
+    for (let i = 0; i < N; i++) w.push(0.82 + 0.36 * R());
+    const K = [[0, -0.001, 0.03, 0.004, 0.004], [0.0062, 0.0006, 0.045, 0.005, 0.006], [0.0082, 0.0022, 0.30, 0.035, 0.030], [0.0125, 0.0006, 0.20, 0.03, 0.026]];
+    for (let k = 0; k < 4; k++) for (let i = 0; i < N; i++) {
+      const a = -i / N * TAU, r = K[k][0] * (k > 1 ? w[i] : 1) * hk; _ctV.set(Math.cos(a) * r, K[k][1], Math.sin(a) * r).applyQuaternion(q).add(X).sub(G).applyQuaternion(qi);
+      cbV(_ctV.x, _ctV.y, _ctV.z, K[k][2], K[k][3], K[k][4], picU(3, Math.cos(a) * 0.4), picV(3, Math.sin(a) * 0.4));
+      if (k < 3) { const j = (i + 1) % N, o = b + k * N + i, t = b + k * N + j; CB.I.push(o, o + N, t, t, o + N, t + N); }
+    }
+    for (let l = 0; l < D.stay.length; l += 2) {
+      const g = D.stay[l], m = D.stay[l + 1].elements, P = g.attributes.position, A = g._d; if (!A) continue;
+      for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), ax = m[0] * x + m[4] * y + m[8] * z + m[12] - X.x, ay = m[1] * x + m[5] * y + m[9] * z + m[13] - X.y, az = m[2] * x + m[6] * y + m[10] * z + m[14] - X.z; A[i] = Math.min(A[i], Math.hypot(ax, Math.max(ay, 0) * 1.6 + Math.min(ay, 0) * 0.45, az) - 0.004); }
+    }
+  }
+  /* FLAPS OF SCALP: here and there round the opening a strip of what stood over
+     it was not torn away but folded out, skin and hair and all, its raw side up. */
+  function flapsOut(stub, D, got, L, G, q, qi, seed, hk, hole) {
+    const R = ldRand(seed * 17 + 11), F = [], N = 48, rr = new Float32Array(N), ry = new Float32Array(N), cnt = new Float32Array(N), n = hole ? 2 : 3 + (seed % 2);
+    for (let i = 0; i < n; i++) F.push({ a: (i + 0.7 * R()) / n * TAU, w: (hole ? 0.5 : 0.26) + 0.30 * R(), h: (hole ? 0.035 : 0.06 + 0.06 * R()) * hk, b0: 0.65 + 0.5 * R(), b1: 2.1 + 0.8 * R() });
+    const bin = (a) => ((a / TAU % 1 + 1) % 1) * N;
+    for (let i = 0; i < L.n; i++) { const k = Math.floor(bin(Math.atan2(L.z[i], L.x[i]))) % N, l = Math.hypot(L.x[i], L.z[i]); if (!cnt[k] || l < rr[k]) { rr[k] = l; ry[k] = L.y[i]; } cnt[k]++; }
+    for (let i = 0; i < N; i++) if (!cnt[i]) { let a = 1, b = 1; while (a < N && !cnt[(i - a + N) % N]) a++; while (b < N && !cnt[(i + b) % N]) b++; const p = (i - a + N) % N, s = (i + b) % N, t = a / (a + b); rr[i] = rr[p] + (rr[s] - rr[p]) * t; ry[i] = ry[p] + (ry[s] - ry[p]) * t; }
+    const rim = function (a, A) { const x = bin(a) - 0.5, i = Math.floor(x), t = x - i, p = (i + N) % N, s = (i + 1 + N) % N; return A[p] + (A[s] - A[p]) * t; };
+    const of = function (a) { let best = null, H = -0.02; for (const p of F) { let d = Math.abs(a - p.a) % TAU; if (d > Math.PI) d = TAU - d; const u = d / p.w, h = p.h * (1 - u * u); if (u < 1 && h > H) { H = h; best = p; } } _fl.p = best; _fl.H = H; return _fl; };
+    const T = new THREE.Matrix4().makeRotationFromQuaternion(qi).multiply(new THREE.Matrix4().makeTranslation(-G.x, -G.y, -G.z));
+    const f = function (x, y, z) { const a = Math.atan2(z, x), h = y - rim(a, ry), w = of(a); return Math.min(h + 0.002, w.H * (0.86 + 0.28 * ldNoise(a * 9 + 40, seed, 113)) - h); };
+    for (const w of got) {
+      const M = new THREE.Matrix4().multiplyMatrices(T, w.M), c = cutGeo(w.g, M, f, null), g = c[0]; if (!g || !g._cutOwn || !(g.attributes.position.array instanceof Float32Array) || !g.index) continue;
+      if (c[1]) w.g = c[1];
+      const P = g.attributes.position.array, V = g.attributes.normal && g.attributes.normal.array, Mi = new THREE.Matrix4().copy(M).invert(), cn = P.length / 3, base = CB.P.length / 3, Rn = 0.24 * hk, ns = M.getMaxScaleOnAxis();
+      for (let i = 0; i < cn; i++) {
+        _ctV.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]).applyMatrix4(M);
+        const a = Math.atan2(_ctV.z, _ctV.x), ca = Math.cos(a), sa = Math.sin(a), y0 = rim(a, ry), r0 = rim(a, rr), h = Math.max(0, _ctV.y - y0), b = of(a).p || F[0], s = h * 1.06, k = (b.b1 - b.b0) / b.h, ang = b.b0 + k * s;
+        const off = Math.max(-0.02, Math.min(0.05, Math.hypot(_ctV.x, _ctV.z) - r0 + h * h / (2 * Rn)));
+        const rad = r0 + (Math.cos(b.b0) - Math.cos(ang)) / k + off * Math.cos(ang), yy = y0 + (Math.sin(ang) - Math.sin(b.b0)) / k - off * Math.sin(ang);
+        if (!w.hair) {
+          const t = 0.010, xr = rad - Math.cos(ang) * t, xy = yy + Math.sin(ang) * t, sh = 0.75 + 0.5 * ldNoise(a * 14 + 60, h * 60, 127);
+          cbV(ca * xr, xy, sa * xr, sh, sh, sh, picU(2, fold(a * 2.2)), picV(2, fold(h * 9)));
+        }
+        if (V) {
+          _ctN.set(V[i * 3], V[i * 3 + 1], V[i * 3 + 2]).transformDirection(M);
+          const nr = _ctN.x * ca + _ctN.z * sa, nt = -_ctN.x * sa + _ctN.z * ca, ny = _ctN.y, dl = ang + Math.min(1.1, h / Rn), cd = Math.cos(dl), sd = Math.sin(dl), r2 = nr * cd + ny * sd, y2 = -nr * sd + ny * cd;
+          _ctN.set(r2 * ca - nt * sa, y2, r2 * sa + nt * ca).transformDirection(Mi); V[i * 3] = _ctN.x; V[i * 3 + 1] = _ctN.y; V[i * 3 + 2] = _ctN.z;
+        }
+        _ctV.set(ca * rad, yy, sa * rad).applyMatrix4(Mi); P[i * 3] = _ctV.x; P[i * 3 + 1] = _ctV.y; P[i * 3 + 2] = _ctV.z;
+        g._d[i] = 0.01;
+      }
+      const I = g.index.array; if (!w.hair) for (let i = 0; i < I.length; i += 3) CB.I.push(base + I[i], base + I[i + 2], base + I[i + 1]);
+      // back onto what stayed of the same mesh
+      const at = stub.children.find((m) => m.material === w.mesh.material && m.name === w.mesh.name && m.geometry._cutOwn && m.geometry.index);
+      if (at) { const j = joinGeo(at.geometry, g), k = D.stay.indexOf(at.geometry); if (k >= 0) D.stay[k] = j; at.geometry.dispose(); at.geometry = j; }
+    }
+  }
+  const _fl = { p: null, H: 0 };
+  /* WHAT WAS TORN OUT OF IT, in pieces: each is some of his own skull, skin and
+     hair outside, bone and blood within (SCRAPS), and goes the way the shot went. */
+  function shatter(list, W, G, n, dir, power, K, seed) {
+    if (!list.length) return;
+    const R = ldRand(seed * 19 + 3), S = new THREE.Vector3().copy(G).addScaledVector(n, -0.05), D = [], H = [], s = W.getMaxScaleOnAxis(), e = W.elements;
+    for (let k = 0; k < K; k++) { const v = new THREE.Vector3((R() - 0.5) * 2, (R() - 0.5) * 2, (R() - 0.5) * 2).addScaledVector(n, 0.75).normalize(); D.push(v); H.push({ P: [], N: [], C: [], U: [] }); }
+    const col = new THREE.Color(), u0 = picU(3, 0), v0 = picV(3, 0);
+    for (const w of list) {
+      const g = w.g, A = g.attributes, p = A.position, N = A.normal, I = g.index && g.index.array; if (!I || !N) continue;
+      const M = w.M.elements, nk = 1 / (Math.hypot(M[0], M[1], M[2]) || 1), V = new Float32Array(p.count * 6); col.copy(w.mesh.material.color); if (CBZ.lookColor) CBZ.lookColor(col, 1);
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = N.getX(i), b = N.getY(i), c = N.getZ(i);
+        V[i * 6] = M[0] * x + M[4] * y + M[8] * z + M[12]; V[i * 6 + 1] = M[1] * x + M[5] * y + M[9] * z + M[13]; V[i * 6 + 2] = M[2] * x + M[6] * y + M[10] * z + M[14];
+        V[i * 6 + 3] = (M[0] * a + M[4] * b + M[8] * c) * nk; V[i * 6 + 4] = (M[1] * a + M[5] * b + M[9] * c) * nk; V[i * 6 + 5] = (M[2] * a + M[6] * b + M[10] * c) * nk;
+      }
+      for (let t = 0; t < I.length; t += 3) {
+        const a = I[t] * 6, b = I[t + 1] * 6, c = I[t + 2] * 6;
+        _ctV.set((V[a] + V[b] + V[c]) / 3 - S.x, (V[a + 1] + V[b + 1] + V[c + 1]) / 3 - S.y, (V[a + 2] + V[b + 2] + V[c + 2]) / 3 - S.z).normalize();
+        let best = 0, bd = -9; for (let k = 0; k < K; k++) { const d = D[k].dot(_ctV) + 0.16 * ldNoise(_ctV.x * 7 + 20 + k * 3, (_ctV.y + _ctV.z) * 7 + 20, 131); if (d > bd) { bd = d; best = k; } }
+        const h = H[best], order = [a, b, c];
+        for (let j = 0; j < 3; j++) {
+          const i = order[j], bl = sst(0.30, 0.62, ldNoise(V[i] * 16 + 30, (V[i + 1] + V[i + 2]) * 16 + 30, 137)), m = 1 - bl * 0.85;
+          h.P.push(V[i], V[i + 1], V[i + 2]); h.N.push(V[i + 3], V[i + 4], V[i + 5]); h.C.push(col.r * m + 0.13 * bl, col.g * m * (1 - bl * 0.8) + 0.006 * bl, col.b * m * (1 - bl * 0.8) + 0.007 * bl); h.U.push(u0, v0);
+        }
+        const th = w.hair ? 0.022 : 0.013;                  // (there is no skin drawn under hair: the bone is this far below it)
+        for (let j = 2; j >= 0; j--) {
+          const i = order[j], x = V[i] - V[i + 3] * th, y = V[i + 1] - V[i + 4] * th, z = V[i + 2] - V[i + 5] * th, bo = sst(0.42, 0.62, ldNoise(x * 13 + 70, (y - z) * 13 + 70, 139)), c0 = 0.8 + 0.4 * ldNoise(x * 40 + 9, (y + z) * 40 + 9, 149);
+          h.P.push(x, y, z); h.N.push(-V[i + 3], -V[i + 4], -V[i + 5]); h.C.push((0.17 + 0.30 * bo) * c0, (0.010 + 0.30 * bo) * c0, (0.012 + 0.21 * bo) * c0); h.U.push(u0, v0);
+        }
+      }
+    }
+    const N3 = new THREE.Matrix3().setFromMatrix4(W), q = N3.elements;
+    for (let k = 0; k < K; k++) {
+      const h = H[k], c = h.P.length / 3; if (c < 9) continue;
+      let x = 0, y = 0, z = 0; for (let i = 0; i < c; i++) { x += h.P[i * 3] / c; y += h.P[i * 3 + 1] / c; z += h.P[i * 3 + 2] / c; }
+      for (let i = 0; i < c; i++) {
+        const j = i * 3, a = h.P[j] - x, b = h.P[j + 1] - y, d = h.P[j + 2] - z, u = h.N[j] / s, v = h.N[j + 1] / s, w = h.N[j + 2] / s;
+        h.P[j] = q[0] * a + q[3] * b + q[6] * d; h.P[j + 1] = q[1] * a + q[4] * b + q[7] * d; h.P[j + 2] = q[2] * a + q[5] * b + q[8] * d;
+        h.N[j] = q[0] * u + q[3] * v + q[6] * w; h.N[j + 1] = q[1] * u + q[4] * v + q[7] * w; h.N[j + 2] = q[2] * u + q[5] * v + q[8] * w;
+      }
+      _ctV.set(x, y, z).applyMatrix4(W); _ctN.set(x - S.x, y - S.y, z - S.z).transformDirection(W);
+      const v = (2.2 + 5.2 * R()) * power, out = (0.8 + 2.4 * R()) * power, up = 0.4 + 2.0 * R();
+      scrapAdd(h.P, h.N, h.C, h.U, _ctV.x, _ctV.y, _ctV.z, { x: dir.x * v + _ctN.x * out, y: dir.y * v + _ctN.y * out + up, z: dir.z * v + _ctN.z * out }, 5 + 9 * R(), 0.012);
+    }
+  }
+  // his hat, his helmet: off, and down beside him
+  function knockHat(ch, dir) {
+    const HW = CBZ.headwear; if (!HW || !HW.setHidden || !ch.neck) return;
+    for (const g of ch.neck.children) {
+      if (g.isMesh || !g.visible || (g.name || "").indexOf("headwear") !== 0) continue;
+      g.updateWorldMatrix(true, true);
+      const fly = copyLimb(g); if (!fly) continue;
+      g.matrixWorld.decompose(fly.position, fly.quaternion, fly.scale); if (CBZ.pedInstanceReveal) CBZ.pedInstanceReveal(fly);
+      scene().add(fly);
+      looseAdd(fly, { a: [0, 0.52, 0, 0.13, 1], b: [0, 0.34, 0, 0.17, 1.4] }, { x: dir.x * 2.2 + (Math.random() - 0.5), y: 2.0 + Math.random(), z: dir.z * 2.2 + (Math.random() - 0.5) }, 4, { dry: true });
+    }
+    HW.setHidden(ch, "shot", true);
+  }
+  /* WHAT THIS ROUND DOES TO A HEAD -> { power } | { hole } | null (it stays
+     whole). ctx.imp says what gun it was and from how far (fpsmode threads
+     wkey and dist; an NPC's is on him). */
+  function headHit(imp, d2, x, z) {
+    const k = weaponKey(imp), d = imp && imp.dist != null ? imp.dist : imp && imp.fromX != null && x != null ? Math.hypot(imp.fromX - x, imp.fromZ - z) : 99;
+    if (k.indexOf("shotgun") >= 0) return d <= 5.5 && decapShotgunOn() ? { power: Math.max(0.45, Math.min(1, 1.1 - 0.13 * d)) } : null;
+    if (d2 > 40 * 40) return null;
+    if (/sniper|awm|awp|barrett|m82|marksman|dmr/.test(k)) return { hole: 0.100 };
+    if (/rifle|carbine|ak|lmg|m4|m16|saw|minigun|tavor|l85|qbz|scar|g36/.test(k)) return { hole: 0.068 };
+    return null;
+  }
+  // public: a head broken by a gun (o: { dir, point, wkey, dist } or { power } / { hole })
+  CBZ.goreHead = function (actor, o) {
+    o = o || NO_OPTS; const p = o.point || bodyPos(actor), h = o.power != null || o.hole ? o : headHit(o, p ? dist2Cam(p.x, p.z) : 0, p ? p.x : null, p ? p.z : null);
+    return h ? breakHead(actor, { dir: o.dir, point: o.point, power: h.power, hole: h.hole }) : false;
+  };
 
   const limbRigs = CBZ.goreLimbs = [];
   // blood on a car's paint and on its glass: two programs nothing else draws
@@ -7389,13 +7988,19 @@
     ready: function () { return !!CBZ.scene && !!CBZ.warmStandIn; },
     make: function () { return vdWarm || (vdWarm = [CBZ.warmStandIn(vdMaterial(false), "nu"), CBZ.warmStandIn(vdMaterial(true), "nu")]); },
   });
-  // the stump of a torn limb, alone and in a set, before the first one is torn
-  // (core/fxwarm.js, THE DECLARED WARM SETS)
+  // the first torn limb's own shaders and picture, ready before it (core/fxwarm.js, THE DECLARED WARM SETS)
   let stumpL = null;
   (CBZ.warmSets || (CBZ.warmSets = [])).push({
     id: "stumps", order: 9, keep: true,
-    ready: function () { return !!CBZ.scene && !!CBZ.pedInstanceStandIn; },
-    make: function () { if (!stumpL) { const m = new THREE.Mesh(stumpGeo(), stumpMat()); stumpL = [CBZ.pedInstanceStandIn(m), m]; } return stumpL; },
+    ready: function () { return !!CBZ.scene; },
+    make: function () {
+      if (!stumpL) {
+        const cap = capOn(new THREE.Group(), [], { G: new THREE.Vector3(), R: 0.1, s: 1 }, _UPY, 0.4), g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(9), 3)); g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(9).fill(1), 3));
+        stumpL = [cap, new THREE.Mesh(g, soakMat())];
+      }
+      return stumpL;
+    },
   });
 
   function restoreRecord(r) {
@@ -7408,36 +8013,36 @@
       if (it.stub) rm(it.stub);
       if (r.ch && zoneArm(it.key)) { r.ch.armGone = 0; r.ch._stumpAt = null; }
       if (it.key === "ll" || it.key === "rl" || it.key === "ll_low" || it.key === "rl_low") hadLeg = true;
-      if (it.key === "head" && r.actor) r.actor._decapped = false;
+      if (it.key === "head") { if (it.slot && r.ch) r.ch.skinSlots.head = it.slot; if (r.actor) r.actor._decapped = false; if (CBZ.headwear && CBZ.headwear.setHidden && r.ch) CBZ.headwear.setHidden(r.ch, "shot", false); }
     }
+    if (r.actor) r.actor._cuts = null;
     r.items.length = 0;
-    if (r.actor && r.actor._lostLimb) r.actor._lostLimb = null;
     if (r.actor && r.actor._severedKeys) r.actor._severedKeys.length = 0;
     // a regrown leg can stand again — clear the can't-walk flag (character.js)
     if (hadLeg && r.ch) r.ch.legGone = 0;
   }
 
-  // adopt peds.js's explosion limb-hide (runs inside the kill tap's finally)
-  function adoptLostLimb(ped, imp) {
-    if (!ped || !ped._lostLimb || !CBZ.scene) return;
-    const key = ped._lostLimb, ch = actorChar(ped);
-    if (!ch || !STUMPS[key]) return;
-    for (let i = 0; i < severed.length; i++) {
-      const r = severed[i];
-      if (r.actor === ped && r.ch === ch) {
-        for (let j = 0; j < r.items.length; j++) if (r.items[j].key === key) return; // already ours
-        break;
-      }
-    }
-    let dir = null;
-    if (imp && imp.fromX != null && ped.pos) dir = { x: ped.pos.x - imp.fromX, z: ped.pos.z - imp.fromZ };
-    // far kills still get the registry (restore stays guaranteed) but skip the clone
-    const far = ped.pos ? dist2Cam(ped.pos.x, ped.pos.z) > 70 * 70 : true;
-    severBody(ped, key, { adopt: true, dir, boom: true, noFly: far });
-  }
-
   // public: explicit sever + point-guided anatomical sever (swords, machetes, axes, blasts)
   CBZ.goreSever = function (actor, key, opts) { return severBody(actor, key, opts || {}); };
+  /* WHAT A BLAST TAKES OFF A MAN. On top of it he comes apart, what was nearest
+     it first; at two metres it is a foot or a forearm; further out he stays
+     whole. imp: { fromX, fromZ, fromY, blastR (its reach, a grenade's is 6) }. */
+  function blastParts(actor, imp, dir) {
+    const ch = actorChar(actor), at = bodyPos(actor), R = Math.random; if (!ch || !at || !imp || imp.fromX == null) return 0;
+    const q = Math.hypot(at.x - imp.fromX, at.z - imp.fromZ, imp.fromY != null ? Math.max(0, Math.abs(imp.fromY - at.y - 0.8) - 0.9) : 0) * 6 / Math.max(3, imp.blastR || 6);
+    if (CBZ.blastMarks) { try { CBZ.blastMarks(actor, { x: imp.fromX, y: imp.fromY != null ? imp.fromY + 0.12 : at.y + 0.15, z: imp.fromZ, q: q }); } catch (e) { console.error(e); } }
+    const p = Math.max(0.15, Math.min(1, 1.15 - q / 3.5)) * (0.35 + 0.65 * (CBZ.blastHeft ? CBZ.blastHeft(imp.blastR || 6) : 0.43)), fy = imp.fromY != null ? imp.fromY : at.y + 0.15, pool = SEV_LIMBS.slice();
+    let n = q < 0.8 ? 2 + (R() < 0.55 ? 1 : 0) : q < 2.4 ? 1 + (R() < 0.3 ? 1 : 0) : R() < (q < 3.3 ? 0.25 : 0.04) ? 1 : 0, took = 0;
+    while (n-- > 0 && pool.length) {
+      let best = 0, bd = 1e9;
+      for (let i = 0; i < pool.length; i++) { const P = partOf(ch, pool[i] + "_low") || partOf(ch, pool[i]); if (!P) continue; P.getWorldPosition(_mfV); const d = Math.hypot(_mfV.x - imp.fromX, _mfV.y - 0.15 - fy, _mfV.z - imp.fromZ) * (0.7 + 0.6 * R()); if (d < bd) { bd = d; best = i; } }
+      const k = pool.splice(best, 1)[0], o = { dir: dir, boom: true, power: p };
+      if ((R() > (q < 0.8 ? 0.6 : 0.3) && severBody(actor, k + "_low", o)) || severBody(actor, k, o)) took++;
+    }
+    if (q < 0.8 && R() < 0.35 && breakHead(actor, { dir: { x: dir ? dir.x : 0, y: 0.8, z: dir ? dir.z : 0 }, power: 0.55 + 0.4 * R() })) took++;
+    return took;
+  }
+  CBZ.goreBlast = blastParts;
   CBZ.goreSeverByPoint = function (actor, point, opts) {
     opts = opts || {};
     if (!actor) return null;
@@ -7470,12 +8075,8 @@
       if (avail.length) key = avail[(Math.random() * avail.length) | 0];
     }
     if (!key) return null;
+    if (opts.clean == null) opts.clean = !opts.boom;
     const ok = severBody(actor, key, opts);
-    if (ok && key === "head" && !actor._decapped && actor.pos) {
-      actor._decapped = true;
-      const d = opts.dir || { x: 0, z: 1 };
-      neckStumpSpurt(actor, actor.pos.x, (actor.pos.y || 0) + 1.45, actor.pos.z, d.x || 0, d.z || 1, 1);
-    }
     return ok ? key : null;
   };
   // public: restore EVERYTHING this actor lost (player respawn / rig handback)
@@ -7674,8 +8275,8 @@
     //   keeps the body intact; explosion → 1-3 limbs torn off BY PROXIMITY;
     //   muzzle-close shotgun body hit → rarely an arm at the shoulder. Falls/blunt/
     //   blade keep the body whole.
-    let popHead = !!opts.pop;          // explicit (death.js drives the player's corpse)
-    if (ctx && ctx.ped && !ctx.ped.isPlayer) {
+    let popHead = false;
+    if (ctx && ctx.ped) {
       const sevDir = hasDir ? { x: dx, z: dz } : null;
       /* opts.limbs — HOW MANY LIMBS THIS DEATH ACTUALLY TEARS OFF, stated by
          the caller instead of inferred from a weapon. The city infers it from
@@ -7711,30 +8312,10 @@
         if (CBZ.blastScorch && ctx.imp && ctx.imp.fromX != null) {
           try { CBZ.blastScorch(ctx.imp.fromX, (ctx.ped && ctx.ped.pos ? ctx.ped.pos.y : 0), ctx.imp.fromZ, 2.8); } catch (e) {}
         }
-        // Limbs lost scale with proximity, but ordinary blast deaths stay
-        // whole. Only the blast seat can take two; edge victims usually keep
-        // every joint and simply ragdoll from the pressure wave.
-        let bd = 99;
-        if (ctx.imp && ctx.imp.fromX != null && ctx.ped.pos) bd = Math.hypot(ctx.ped.pos.x - ctx.imp.fromX, ctx.ped.pos.z - ctx.imp.fromZ);
-        const n = bd < 2.2 ? 1 + (Math.random() < 0.35 ? 1 : 0)
-          : (bd < 4.8 ? (Math.random() < 0.55 ? 1 : 0) : (Math.random() < 0.16 ? 1 : 0));
-        for (let i = 0; i < n; i++) severBody(ctx.ped, SEV_LIMBS[(Math.random() * 4) | 0], { dir: sevDir, boom: true });
+        blastParts(ctx.ped, ctx.imp, sevDir);
       } else if (opts.head || cause === "headshot") {
-        if (headPops(ctx.imp)) {
-          popHead = severBody(ctx.ped, "head", { dir: sevDir });
-          // CITY: only a muzzle-close SHOTGUN headshot is a FULL
-          // DECAPITATION — the head mesh is already OFF (severBody hid the neck
-          // group, launched the flying head + seated the stump cap); now open the
-          // neck with a heavy arterial geyser so the stump reads visceral. The
-          // restore-on-reuse audit regrows the head on any recycle, so a reused
-          // rig is never permanently headless. Pistol/SMG never reach here.
-          if (popHead && !ctx.ped._decapped && headDecaps(ctx.imp)) {
-            ctx.ped._decapped = true;
-            neckStumpSpurt(ctx.ped, x, y, z, dx, dz, lod);
-          }
-        }
-        // no pop: the ragdoll kick already whips the skull with the round —
-        // the entry burst/wound below is the rest of the read
+        const hit = headHit(ctx.imp, d2, x, z);
+        if (hit) popHead = breakHead(ctx.ped, { dir: opts.dir || sevDir, point: ctx.imp && ctx.imp.point, power: hit.power, hole: hit.hole }) && !!hit.power;
       } else if (ctx.imp && ctx.imp.wkey === "shotgun" && (ctx.imp.dist == null ? 99 : ctx.imp.dist) <= 4.5 && Math.random() < 0.10) {
         severBody(ctx.ped, Math.random() < 0.5 ? "la" : "ra", { dir: sevDir });
       }
@@ -7782,7 +8363,7 @@
     const victim = ctx && ctx.ped ? ctx.ped : null;
     {
       const al = airLod(x, z) * (far ? 0.6 : 1);
-      if (boom) blastBlood(x, y + 0.35, z, amt, al);
+      if (boom) blastBlood(x, y + 0.35, z, amt, al, dx, dz);
       else if (blade) {
         // a blade kill nobody's blow already threw for: the drops off the
         // blade as it comes out of him
@@ -7800,7 +8381,13 @@
         // opts.exit: the fire path's own answer (verbs_strike V.roundExits);
         // absent = the old assumption that a killing round went through
         const through = opts.exit != null ? !!opts.exit : true;
-        if (!sprayedHere(x, z)) shotBlood(x - dx * 0.12, y + hy, z - dz * 0.12, dx, 0, dz, amt, through, head, al, popHead);
+        if (!sprayedHere(x, z)) {
+          // where the round met him and the way it was going, up or down, when the kill knows
+          const ip = ctx && ctx.imp && ctx.imp.point && ctx.imp.point.x != null ? ctx.imp.point : null, ol = opts.dir ? Math.hypot(opts.dir.x || 0, opts.dir.y || 0, opts.dir.z || 0) : 0;
+          const sy = ol > 0 ? Math.max(-0.9, Math.min(0.9, (opts.dir.y || 0) / ol)) : 0, sh = Math.sqrt(1 - sy * sy);
+          if (ip && Math.abs(ip.x - x) + Math.abs(ip.z - z) < 1.5) shotBlood(ip.x, ip.y, ip.z, dx * sh, sy, dz * sh, amt, through, head, al, popHead);
+          else shotBlood(x - dx * 0.12, y + hy, z - dz * 0.12, dx * sh, sy, dz * sh, amt, through, head, al, popHead);
+        }
       }
     }
     // --- LAYER 3: chunky GIBS — limbs/torso, heavier, tumble then settle ------
@@ -7869,7 +8456,7 @@
       const how = boom ? "blast" : blade ? "blade" : blunt ? "blunt" : bitten ? "bite" : head ? "head" : (!hasDir ? "fall" : "shot");
       // at the hole the body now carries (the same point bodyWound marked above)
       // (a beating bleeds from the face: with no contact point, the head)
-      if (fallen && fallen.neck && !wp) { const e = fallen.neck.matrixWorld.elements; killWound(victim, e[12] + e[4] * 0.14, e[13] + e[5] * 0.14, e[14] + e[6] * 0.14, "fall"); }      // (off a height it is his head that bleeds)
+      if (fallen && fallen.head && !wp) { fallen.head.getWorldPosition(_bd); killWound(victim, _bd.x, _bd.y, _bd.z, "fall"); }      // (off a height it is his head that bleeds)
       else if (!bledOut) killWound(victim, wp ? wp.x : x, wp ? wp.y : y + (head || blunt ? 0.5 : 0), wp ? wp.z : z, how);
     } else if (!victim && !bledOut) {
       // positional: the body lying nearest this point, if there is one
@@ -7883,9 +8470,6 @@
 
     // --- CAUSE BEATS: the kill's signature (skipped at distance — pure LOD) ---
     if (!far) {
-      // bone only flies when the head actually came apart — a pistol/SMG
-      // headshot is a snap + blood, never skull fragments
-      if (popHead && hasDir) skullFrags(x, y, z, dx, dz, lod);
       if (blunt) bluntBurst(x, y, z, dx, dz, hasDir);
     }
     // run-over smear: the streak starts under the body and is dragged down-range
@@ -8058,6 +8642,8 @@
     // frame the body crosses SEV_RECYCLE2. At SEV_CAP = 24 records it is free.
     if (severed.length) severAudit();
     if (mouthfuls.length) updateMouthfuls(dt);
+    if (PARTS.length) updateParts(dt);
+    if (SCRAPS.length) updateScraps(dt);
 
     // The debris law drives the realistic fade/settle/cull path; with it off,
     // jail/survival fall back to the original gib physics (read once per frame).
@@ -8081,7 +8667,6 @@
       // end-of-life so the battlefield clears. Jail/survival never set this
       // early-rest state (b.landed stays in the original physics path below),
       // so they fall through to the byte-identical settle/expire logic.
-      if (b.lay && b.layT > 0) { b.layT -= dt; m.quaternion.slerp(b.lay, Math.min(1, dt * 12)); }
       if (gibCity && b.landed) {
         b.life -= dt;
         // CITY debris: over the last ~1.6s of life the gib SHRINKS toward zero
@@ -8089,12 +8674,8 @@
         // popping. Cheap: one scale + y nudge.
         if (b.fade && b.life < 1.6) {
           const k = Math.max(0, b.life / 1.6);   // 1 → 0
-          if (b.vScale) {                        // severed-limb clone: shrink vs its own scale
-            m.scale.set(b.vScale.x * k, b.vScale.y * k, b.vScale.z * k);
-          } else {
-            const s = b.baseScale * k;
-            m.scale.set(s, s * 0.5, s);          // generic gib collapses flat as it goes
-          }
+          const s = b.baseScale * k;
+          m.scale.set(s, s * 0.5, s);            // collapses flat as it goes
           m.position.y -= b.rad * (1 - k) * dt * 1.4;  // settle into the ground
         }
         if (b.life <= 0) { rm(m); bits.splice(i, 1); }
@@ -8163,12 +8744,6 @@
       // road paint; jail/survival keep the original bare radius.
       const rr = gibCity ? (b.rad || 0.06) + 0.012 : (b.rad || 0.06);
       if (m.position.y <= fl + rr && b.vy < 0) {
-        // an arm comes to lie along the ground, it does not stand in it
-        if (b.flat && !b.lay) {
-          _ctV.set(0, 1, 0).applyQuaternion(m.quaternion); _ctN.set(_ctV.x, 0, _ctV.z);
-          if (_ctN.lengthSq() < 0.01) _ctN.set(1, 0, 0);
-          b.lay = new THREE.Quaternion().setFromUnitVectors(_ctV, _ctN.normalize()).multiply(m.quaternion); b.layT = 0.6; b.sx = b.sy = b.sz = 0;
-        }
         if (gibCity) {
           // CITY SETTLE: clamp to ground, kill vertical, bleed off horizontal +
           // spin. A slow piece comes to REST this frame; a still-fast one keeps a
@@ -8576,7 +9151,7 @@
       gibs: (function () { let n = 0; for (let i = 0; i < bits.length; i++) if (bits[i].kind === "gib" && !bits[i].limb) n++; return n; })(),
       // LIMBS off, not rigs affected — one body missing an arm and a leg is two
       severed: (function () { let n = 0; for (let i = 0; i < severed.length; i++) n += severed[i].items.length; return n; })(),
-      severedRigs: severed.length,
+      severedRigs: severed.length, parts: PARTS.length, partsLying: PARTS.filter((e) => e.rest).length, scraps: SCRAPS.length, scrapDraws: scrMesh && scrMesh.visible && SCRAPS.length ? 1 : 0,
       puffs: puffs.length, plumeEmits: PLUME_AUDIT,
       float: +worst.toFixed(3), floatAt: worstAt,
       slopeDecals: slopeOn(),
@@ -8665,6 +9240,7 @@
     CBZ.goreWipe(); vdWait.length = 0;
     for (const r of severed) restoreRecord(r); severed.length = 0;   // every rig leaves whole
     for (const b of bits) rm(b.m); bits.length = 0;
+    for (const e of PARTS) rm(e.g); PARTS.length = 0; scrapsWipe();
     if (airMesh && airMesh.parent) airMesh.parent.remove(airMesh);       // re-added on the next frame
     filmSeaDrop(); filmSeaNo = null; filmCpuDear = false;
     while (vehRecs.length) vdDrop(vehRecs.length - 1);

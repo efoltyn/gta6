@@ -124,15 +124,17 @@ console.log(`crowd blast over the budget (10 men, ceiling 7): ${crowdN} bodies, 
 /* ---- EXISTING CORPSES IN A BLAST ---- */
 let fails = 0;
 function check(name, ok, detail) { if (!ok) fails++; console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${detail}`); }
-function airborne(a, maxT) {
-  let air = false, t = 0;
+const hipsOf = a => (a.group.updateMatrixWorld(true), yOf(a.char.parts.ll));
+function airborne(a, maxT, y0) {
+  // (off the ground: his hips a hand higher than they lay. A grenade two metres off does that much to 80 kg.)
+  let top = 0, t = 0;
   for (; t < maxT; t += 1 / 60) {
     v.frame(1 / 60);
     a.group.updateMatrixWorld(true);
-    if (yOf(a.char.parts.ll) > 0.9) air = true;
+    top = Math.max(top, yOf(a.char.parts.ll) - y0);
     if (t > 0.1 && CBZ.ragdollAudit().solving === 0) break;
   }
-  return { air, t };
+  return { air: top > 0.12, top, t };
 }
 if (!CBZ.ragdollBlast) check("CBZ.ragdollBlast exists", false, "missing");
 else {
@@ -140,13 +142,13 @@ else {
     const a = spawn(1, false)[0];
     a.group.rotation.y = 0;
     a.dead = true;
-    CBZ.body.knockdown(a, { dir: { x: 0, z: -1 }, force: 7, t: 9999 });
-    for (let i = 0; i < 240; i++) v.frame(1 / 60);
-    const was = CBZ.bodyFall.asleep(a);
+    CBZ.bodyFall.start(a, { dirX: 0, dirZ: -1, force: 7, dead: true, hold: true });      // (the keyed fall: what a body past the solver's budget gets)
+    for (let i = 0; i < 240; i++) { CBZ.bodyFall.tick(a, 1 / 60); v.frame(1 / 60); }
+    const was = CBZ.bodyFall.asleep(a), y0 = hipsOf(a);
     const n = CBZ.ragdollBlast(2, 0, 7, 1);
-    const f = airborne(a, 9), m = measure(a);
+    const f = airborne(a, 9, y0), m = measure(a);
     check("bodyfall corpse thrown", was && n === 1 && f.air && !CBZ.bodyFall.active(a) && a.dead && m.neck < 0.45 && CBZ.ragdollAudit().frozen === 1,
-      `asleep before ${was}, thrown ${n}, left the ground ${f.air}, bodyfall ${CBZ.bodyFall.active(a)}, dead ${a.dead}, rests neck ${m.neck.toFixed(2)} m, frozen after ${f.t.toFixed(2)} s`);
+      `asleep before ${was}, thrown ${n}, left the ground ${f.air} (${f.top.toFixed(2)} m), bodyfall ${CBZ.bodyFall.active(a)}, dead ${a.dead}, rests neck ${m.neck.toFixed(2)} m, frozen after ${f.t.toFixed(2)} s`);
     done([a]);
   }
   {
@@ -154,12 +156,12 @@ else {
     a.dead = true;
     CBZ.cityRagdoll(a, { x: 0, y: 0.8, z: 0 }, { x: 1, y: 0, z: 0 }, 16);
     run(1 / 60, 9);
-    const x0 = a.group.position.x, frozen = CBZ.ragdollAudit().frozen === 1;
+    const y0 = hipsOf(a), x0 = a.group.position.x, frozen = CBZ.ragdollAudit().frozen === 1;
     const n = CBZ.ragdollBlast(x0 - 2, 0, 7, 1);
-    const f = airborne(a, 9), m = measure(a);
+    const f = airborne(a, 9, y0), m = measure(a);
     const moved = a.group.position.x - x0;
     check("frozen ragdoll corpse thrown", frozen && n === 1 && f.air && moved > 0.5 && a.dead && m.neck < 0.45 && CBZ.ragdollAudit().frozen === 1,
-      `frozen before ${frozen}, thrown ${n}, left the ground ${f.air}, carried ${moved.toFixed(2)} m away from the blast, dead ${a.dead}, rests neck ${m.neck.toFixed(2)} m`);
+      `frozen before ${frozen}, thrown ${n}, left the ground ${f.air} (${f.top.toFixed(2)} m), carried ${moved.toFixed(2)} m away from the blast, dead ${a.dead}, rests neck ${m.neck.toFixed(2)} m`);
     const n2 = CBZ.ragdollBlast(a.group.position.x + 30, 0, 7, 1);
     check("corpse outside the radius is left alone", n2 === 0, `thrown ${n2}`);
     done([a]);

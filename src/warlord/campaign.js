@@ -830,7 +830,7 @@
      box man and no cone any more; without vertex float textures the men past
      the band are simply not drawn. */
   const MEN_CAP = 980;
-  let GAIT_W = 0, GAIT_R = 0;   // the baked stride (rad of gait phase per metre), read once
+  let GAIT_R = 0;   // the baked stride (rad of gait phase per metre), read once
   const RIG_POOL = 48;          // see above: battle.js's own measured budget
   const NEAR_IN = 150;          // m from the camera — acquire a rig
   const NEAR_OUT = 178;         // m — release it. The gap is the hysteresis.
@@ -900,7 +900,7 @@
   /* THE SKIN every instanced man wears: the mean of studio.js's six cast
      tones, RAW (character.js sets skin unconverted; outfits.js converts cloth
      only), so the instanced face matches the rigs beside it. */
-  const MAN_SKIN = 0x996f50;
+  const MAN_SKIN = 0x9a6e53;
 
   function buildMen() {
     // the men past the rig band: the real human, one group of the one crowd
@@ -2765,14 +2765,14 @@
          running on the baked gait at his own speed (rate-driven, so the GPU
          keeps his legs going between frames), standing idle otherwise. The
          origin is at his feet, the same seat the rig takes from sand.plant. */
-      if (!GAIT_W) { const G = CBZ.crowdGPU, w = G.clip("walk"), r = G.clip("run"); GAIT_W = (w && w.radPerM) || 4.4; GAIT_R = (r && r.radPerM) || 2.3; }
+      if (!GAIT_R) { const r = CBZ.crowdGPU.clip("run"); GAIT_R = (r && r.radPerM) || 2.3; }
       menLayer.begin();
       for (let i = 0; i < menDrawN; i++) {
         const m = menDraw[i];
         if (m.rig || m.look < 0) continue;
         const sp = m.spd || 0, ph = ((i * 0.6180339887) + (m.s ? m.s.id * 0.37 : 0)) % 1;
         if (sp > 2.4) menLayer.put(m.x, m.y, m.z, m.yaw, m.look, "run", ph, sp * GAIT_R / TAU, m.ms);
-        else if (sp > 0.3) menLayer.put(m.x, m.y, m.z, m.yaw, m.look, "walk", ph, sp * GAIT_W / TAU, m.ms);
+        else if (sp > 0.3) { const g = CBZ.crowdGPU.walkOf(m.look); menLayer.put(m.x, m.y, m.z, m.yaw, m.look, g.index, ph, sp * g.radPerM / TAU, m.ms); }
         else menLayer.put(m.x, m.y, m.z, m.yaw, m.look, "idle", ph, 0.25, m.ms);
         n++;
       }

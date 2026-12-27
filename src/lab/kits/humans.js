@@ -7,11 +7,11 @@
    the same rig: the line-up, the poses and the cameras do not change, so a
    pair of frames is the same person before and after.
 
-   params: cast     comma list of  sex-physique-skin-outfit[-age][~hair][^beard][@heritage]
+   params: cast     comma list of  sex-physique-skin-outfit[-age][~hair[:rrggbb]][^beard][@heritage]
                     sex m|f, physique average|slim|heavy|muscular, skin a
                     palette index 0..7 (pale .. deep), outfit an outfits.js
                     catalog id, age in years, hair a character.js style
-                    (buzz short crop bob long pony bun pigtail afro curly locs),
+                    (CBZ.human.hairStyles()), :rrggbb its colour,
                     beard full|goatee|moustache|stubble, heritage an id from
                     entities/heritage.js (colours the face and hair the way the
                     casting would)
@@ -49,17 +49,18 @@ CBZ.lab.kit("humans", {
     cast.forEach(function (spec, i) {
       const s = spec.trim();
       const her = (/@([\w-]+)/.exec(s) || [])[1] || null;
-      const hair = (/~(\w+)/.exec(s) || [])[1] || null;
+      const cut = /~(\w+)(?::([0-9a-f]{6}))?/i.exec(s) || [], hair = cut[1] || null;
       const beard = (/\^(\w+)/.exec(s) || [])[1] || null;
       const f = s.replace(/[@~^].*$/, "").split("-");
       const sex = f[0] === "f" ? "f" : "m", ph = f[1] || "average", si = (+f[2] || 0) & 7, oid = f[3] || "street";
       const age = f[4] != null && f[4] !== "" ? +f[4] : null;
       let c = { build: sex, physique: ph, skin: SKIN[si], hair: HAIR[(i * 3 + si) % HAIR.length], longHair: sex === "f", age: age };
       if (her && CBZ.heritageRoll) {
-        try { c = Object.assign(c, CBZ.heritageRoll(her, (function () { let k = 7 + i * 13; return function () { k = (k * 1103515245 + 12345) & 0x7fffffff; return k / 0x7fffffff; }; })())); } catch (e) {}
+        try { c = Object.assign(c, CBZ.heritageRoll(her, (function () { let k = 7 + i * 13; return function () { k = (k * 1103515245 + 12345) & 0x7fffffff; return k / 0x7fffffff; }; })(), { build: sex, age: age })); } catch (e) {}
       }
-      if (hair) c.hairStyle = hair;
-      if (beard) c.beard = beard;
+      if (hair) { c.hairStyle = hair; c.bald = hair === "none"; }
+      if (cut[2]) c.hair = parseInt(cut[2], 16);
+      if (beard) c.beard = beard === "none" ? null : beard;
       const ch = CBZ.human.build(c);
       const grp = ch.group;
       grp.position.set((i - (cast.length - 1) / 2) * gap, 0, 0);

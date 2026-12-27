@@ -516,8 +516,7 @@
     // drawers and the strongroom; both already have their own verbs).
     if (lot.kind === "bank") {
       const dr = CBZ.cityBankDrawerAt && CBZ.cityBankDrawerAt(CBZ.player.pos.x, CBZ.player.pos.z, 6, CBZ.player.pos.y || 0);
-      if (dr && CBZ.cityBankDrawerTake) {
-        CBZ.cityBankDrawerTake(dr);               // its own heat/alarm/payout
+      if (dr && CBZ.cityBankDrawerTake && CBZ.cityBankDrawerTake(dr)) {               // its own heat/alarm/payout
         recordRob(lot, "player", 0);
         const r = recFor(lot);
         respondToRob(lot, r, r.robs[r.robs.length - 1], "player", null);
@@ -549,20 +548,37 @@
       return true;
     }
 
-    const r = CBZ.cityTill.take(lot, { point: "register", frac: resisted ? (0.3 + Math.random() * 0.3) : 1, by: "player", rob: true });
-    if (CBZ.cityRegisters && CBZ.cityRegisters.popForLot) { try { CBZ.cityRegisters.popForLot(lot); } catch (e) {} }
-    const take = (r && r.taken) | 0;
-    if (take > 0) {
-      // into your hands: notes in your pocket, or duffels on the floor when it
-      // is more than a jacket holds (city/shops.js toHands, CBZ.cashBags)
-      if (CBZ.cityTakeToHands) CBZ.cityTakeToHands(lot, take); else CBZ.city.addCash(take);
-      if (CBZ.sfx) CBZ.sfx("coin");
+    // THE LEDGER: the fact, the day, the money, once the drawer is as empty as it gets; then the world answers it.
+    const settled = function (take) {
+      const rec = recFor(lot), entry = recordRob(lot, "player", take);
+      if (v) v._rkDrewOn = true;                     // (what he remembers of today he says when you come BACK: he went for his gun in the second he handed you the drawer)
+      respondToRob(lot, rec, entry, "player", null);
+      // BRING IT TO THE HQ: riding with a crew (a member, not a boss — your own
+      // treasury is your own bank), a cut of every score is owed up the chain.
+      // The BOSS texts you about it by name; settling happens when you walk it
+      // into the HQ on foot (tickKickup below).
+      const mm = g.cityMembership;
+      if (take > 0 && mm && !isPlayerSide(rec.gang)) {
+        const cut = Math.round(take * 0.2);
+        hotCash += cut;
+        note("Heard about " + storeName(lot) + ". Nice work. The family's end is $" + cut + ", walk it in.", 3, { from: bossNameOf(mm.gangId) });
+      }
+    };
+    // he empties it for you himself, onto his counter (city/keepers.js handOver); a drawer nobody stands at is a grab
+    const RG = CBZ.cityRegisters, site = RG && RG.forLot ? RG.forLot(lot) : null, held = CBZ.cityTill.holds(lot, { point: "register" }).amount | 0;
+    if (v && CBZ.citySay) CBZ.citySay(v, held > 0 ? "Okay! Okay. I'm opening it." : "There's nothing IN it, man!", "#ffb09b", 2.2);
+    const byHand = !!(v && armed && held > 0 && site && CBZ.cityKeeper && CBZ.cityKeeper.handOver &&
+      CBZ.cityKeeper.handOver(v, site, { max: resisted ? Math.ceil(held * (0.3 + Math.random() * 0.3)) : 0, done: settled }));
+    if (!byHand) {
+      const r = CBZ.cityTill.take(lot, { point: "register", frac: resisted ? (0.3 + Math.random() * 0.3) : 1, by: "player", rob: true }), take = (r && r.taken) | 0;
+      if (RG && RG.popForLot) { try { RG.popForLot(lot); } catch (e) {} }
+      if (take > 0) { if (CBZ.cityTakeToHands) CBZ.cityTakeToHands(lot, take); else CBZ.city.addCash(take); if (CBZ.sfx) CBZ.sfx("coin"); }
+      // the clerk's hands go up (citySurrender writes vendor fields directly —
+      // markGunpoint refuses vendors, which is why this call, not that one)
+      if (v && armed && CBZ.citySurrender) CBZ.citySurrender(v, { hold: 6, pause: 1.2, alarmed: 6, fear: 9, toward: pa, panic: false });
+      settled(take);
     }
-    // the clerk's hands go up (citySurrender writes vendor fields directly —
-    // markGunpoint refuses vendors, which is why this call, not that one)
-    if (v && armed && CBZ.citySurrender) CBZ.citySurrender(v, { hold: 6, pause: 1.2, alarmed: 6, fear: 9, toward: pa, panic: false });
     if (v && CBZ.cityRelShift) CBZ.cityRelShift(v, "robbed");
-    if (v && CBZ.citySay) CBZ.citySay(v, take > 0 ? "Take it, take it and GO." : "There's nothing IN it, man!", "#ffb09b", 2.2);
 
     // heat + panic
     if (CBZ.cityCrime) CBZ.cityCrime(resisted || armed ? ROBBERY : 90, { instant: armed, x: door.x, z: door.z, type: armed ? "store robbery" : "till grab" });
@@ -582,23 +598,6 @@
         best = { x: q.x, z: q.z, d: d };
       }
       if (best) CBZ.citySpawnCop(best.x, best.z, false);
-    }
-
-    // THE LEDGER: the fact, the day, the money — then the world answers it.
-    const rec = recFor(lot);
-    const entry = recordRob(lot, "player", take);
-    if (v) v._rkDrewOn = true;                     // (what he remembers of today he says when you come BACK: he went for his gun in the second he handed you the drawer)
-    respondToRob(lot, rec, entry, "player", null);
-
-    // BRING IT TO THE HQ: riding with a crew (a member, not a boss — your own
-    // treasury is your own bank), a cut of every score is owed up the chain.
-    // The BOSS texts you about it by name; settling happens when you walk it
-    // into the HQ on foot (tickKickup below).
-    const mm = g.cityMembership;
-    if (take > 0 && mm && !isPlayerSide(rec.gang)) {
-      const cut = Math.round(take * 0.2);
-      hotCash += cut;
-      note("Heard about " + storeName(lot) + ". Nice work. The family's end is $" + cut + ", walk it in.", 3, { from: bossNameOf(mm.gangId) });
     }
     return true;
   }

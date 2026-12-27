@@ -1004,9 +1004,10 @@ function blastBodies(x, y, z, R, power, opts) {
     if (dh > 1e-3) { ux = dx / dh; uz = dz / dh; }
     else { const a = ((b.i || 0) * 37 % 360) * Math.PI / 180; ux = Math.cos(a); uz = Math.sin(a); }
     const dmg = BLAST_DMG * power * (0.55 / Z) * (0.55 / Z) * taper;
-    hurtMan(b, dmg, { by: by, byTeam: (by && by.team) || opts.team || null, cause: "bomb", fromX: x, fromZ: z,
+    hurtMan(b, dmg, { by: by, byTeam: (by && by.team) || opts.team || null, cause: "bomb", fromX: x, fromZ: z, fromY: y || 0, blastR: R,
       J: dv * kg, dvx: ux * dv * 0.9, dvz: uz * dv * 0.9, dvy: dv * 0.45 });
     if (!b.dead && dv > 0.3) addKnock(b, ux * dv * 0.9, uz * dv * 0.9, by, { vy: dv * 0.45 });
+    if (!b.dead && b.char && !b.beast && CBZ.blastMarks) { try { CBZ.blastMarks(b, { x: x, y: (y || 0) + 0.12, z: z, q: d * 6 / Math.max(3, R) }); } catch (e) { console.error("[gore]", e); } }
     n++;
   }
   // what is already lying there is kicked; what the ground throws up is

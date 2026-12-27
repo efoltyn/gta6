@@ -1006,7 +1006,7 @@
   // Below the knot it IS the coverall (jumpsuit): same seat, same legs.
   PAINT.inmate_tank = function (P, c) {
     const orange = (c && c.legs != null) ? c.legs : 0xf27a1f;
-    const white = 0xeae8e1, skin = (c && c.skin != null) ? c.skin : 0xcf9a72;
+    const white = 0xeae8e1, skin = (c && c.skin != null) ? c.skin : 0xc99b80;
     const parts = jumpsuit(P, orange, {});
     const oc = hx(orange), seam = tone(orange, -0.26), hi = tone(orange, 0.10), fold = tone(orange, -0.14);
     const sk = hx(skin);
@@ -1881,7 +1881,7 @@
     const armholes = (w) => { for (const s of [0, 1]) { const m = (x) => (s ? 1 - x : x); for (const col of ["front", "back"]) { bare(() => T.poly(col, [[m(0), 0], [m(w), 0], [m(w * 0.85), 0.10], [m(w * 0.55), 0.18], [m(0), 0.235]], skinCss)); T.poly(col, [[m(w), 0], [m(w + 0.022), 0], [m(w * 0.85 + 0.022), 0.105], [m(w * 0.55 + 0.02), 0.193], [m(0), 0.255], [m(0), 0.235], [m(w * 0.55), 0.18], [m(w * 0.85), 0.10]], lo); } } bare(() => T.rect("side", 0, 0, 1, 0.235, skinCss)); T.rect("side", 0, 0.235, 1, 0.020, lo); };
     // the back of a jacket that says whose it is
     const emblemBack = (R) => { const D = (x, y, r, css) => R.dot("back", x, y, r, css); D(0.5, 0.46, 0.27, ac); D(0.5, 0.46, 0.225, tc); D(0.5, 0.44, 0.120, ac); R.rect("back", 0.42, 0.50, 0.16, 0.08, ac); for (const s of [-1, 1]) D(0.5 + s * 0.052, 0.445, 0.034, tc); R.rect("back", 0.16, 0.10, 0.68, 0.085, ac); for (let i = 0; i < 6; i++) R.rect("back", 0.20 + i * 0.105, 0.118, 0.055, 0.050, tc); R.rect("back", 0.24, 0.80, 0.52, 0.070, ac); };
-    const skinCss = hx(c.skin != null ? c.skin : 0xcf9a72);
+    const skinCss = hx(c.skin != null ? c.skin : 0xc99b80);
     /* A WESTERN SHIRT: a yoke with points before and behind, piped; pocket flaps cut like a saw; pearl
        snaps; three on a deep cuff. plaid: woven in checks of accent and pipe. rose: roses on the yoke.
        jkt "denim" | "suede" | "duster" (cloth jhex): what is over it, open in front. */
@@ -2158,7 +2158,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
   // same tone in colors.arms in case this painter is ever unavailable.
   PAINT.wifebeater = function (P, c) {
     const white = (c && c.torso != null) ? c.torso : 0xeae8e1;   // clean off-white ribbed cotton
-    const skin = (c && c.skin != null) ? c.skin : 0xcf9a72;
+    const skin = (c && c.skin != null) ? c.skin : 0xc99b80;
     const T = P.T;
     paintRibbedTank(T, white, skin, 1.0);
     // Clean stitched hem above the trouser waistband
@@ -3095,7 +3095,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
   PAINT.romper = function (P, c) {
     const denim = (c && c.torso != null) ? c.torso : 0x4a6a92, dc = hx(denim);
     const tee = (c && c.collar != null) ? c.collar : 0xf0e9dc, tc = hx(tee);
-    const skin = (c && c.skin != null) ? c.skin : 0xcf9a72, sk = hx(skin);
+    const skin = (c && c.skin != null) ? c.skin : 0xc99b80, sk = hx(skin);
     const T = P.T, A = P.A, L = P.L, dk = tone(denim, -0.24), stitch = "#e2c98a";
     T.fill(tc);                                                       // the tee underneath
     T.poly("front", [[0.36, 0], [0.64, 0], [0.5, 0.12]], tone(tee, -0.22));  // crew neck
@@ -3128,7 +3128,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     // every kid whichever shorts the first one to build the atlas happened to
     // have. A deep version of the tee color reads as denim/navy/khaki shorts.
     const legHex = tone2(body, -0.6), lc = hx(legHex);
-    const skin = (c && c.skin != null) ? c.skin : 0xcf9a72, sk = hx(skin);
+    const skin = (c && c.skin != null) ? c.skin : 0xc99b80, sk = hx(skin);
     const motif = (c && c.collar != null) ? c.collar : tone2(body, 0.4);
     const T = P.T, A = P.A, L = P.L, lo = tone(body, -0.22);
     T.fill(bc);
@@ -3196,7 +3196,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
   PAINT.pinafore = function (P, c) {
     const body = (c && c.torso != null) ? c.torso : 0xe2a2b8, bc = hx(body);
     const tee = (c && c.collar != null) ? c.collar : 0xf4efe4, tc = hx(tee);
-    const skin = (c && c.skin != null) ? c.skin : 0xcf9a72, sk = hx(skin);
+    const skin = (c && c.skin != null) ? c.skin : 0xc99b80, sk = hx(skin);
     const T = P.T, A = P.A, L = P.L, lo = tone(body, -0.22), hi = tone(body, 0.16);
     T.fill(tc);                                                       // the tee underneath
     T.poly("front", [[0.36, 0], [0.64, 0], [0.5, 0.12]], tone(tee, -0.2));
@@ -3545,7 +3545,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     const c = rec.colors || {};
     if (id.indexOf("gang:") === 0) {
       // a crew's own cut in the crew's colours: one atlas per cut and colours
-      if (c.tr) return "trade|" + TRADE_KEY.map((k) => (c[k] === true ? 1 : c[k] != null ? c[k] : "")).join("|") + "|" + (c.sheer ? (c.skin != null ? c.skin | 0 : ch && ch.skinTone != null ? ch.skinTone | 0 : 0xcf9a72) : "");
+      if (c.tr) return "trade|" + TRADE_KEY.map((k) => (c[k] === true ? 1 : c[k] != null ? c[k] : "")).join("|") + "|" + (c.sheer ? (c.skin != null ? c.skin | 0 : ch && ch.skinTone != null ? ch.skinTone | 0 : 0xc99b80) : "");
       return "crew|" + (c.cut || "hoodie") + (c.up ? "+" : "") + "|" + (c.torso | 0) + "|" + (c.collar | 0) + "|" + (c.legs | 0) + "|" + (c.accent != null ? c.accent | 0 : -1);
     }
     if (CIVVIE_IDS[id] && !rec.forcePaint) {         // the street nobody
@@ -3570,7 +3570,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     if (id === "coveralls" && c.torso != null && (c.torso !== 0x3a4150 || c.clean)) return "coveralls|" + (c.torso | 0) + "|" + (c.clean ? 1 : 0);
     if (id === "jockey") return "jockey|" + (c.torso | 0) + "|" + (c.arms | 0) + "|" + (c.collar | 0) + "|" + (c.silk || "plain");
     if (id === "stage") return "stage|" + (c.cut || "revue") + "|" + (c.torso | 0) + "|" + (c.accent | 0) + "|" + (c.legs | 0) + "|" + (c.coat != null ? c.coat | 0 : -1);
-    if (id === "trade") return "trade|" + TRADE_KEY.map((k) => (c[k] === true ? 1 : c[k] != null ? c[k] : "")).join("|") + "|" + (c.sheer ? (c.skin != null ? c.skin | 0 : ch && ch.skinTone != null ? ch.skinTone | 0 : 0xcf9a72) : "");
+    if (id === "trade") return "trade|" + TRADE_KEY.map((k) => (c[k] === true ? 1 : c[k] != null ? c[k] : "")).join("|") + "|" + (c.sheer ? (c.skin != null ? c.skin | 0 : ch && ch.skinTone != null ? ch.skinTone | 0 : 0xc99b80) : "");
     if (id === "militant") return "militant|" + (c.cut || "field") + (c.legsCamo ? "+" : "") + "|" + (c.torso | 0) + "|" + (c.collar | 0) + "|" + (c.legs | 0);
     // sleeping rough: one atlas per man in the table (city/outfits.js ROUGH), not per person
     if (id === "homeless") return "homeless|" + (c.look || "parka") + "|" + (c.torso | 0) + "|" + (c.collar | 0) + "|" + (c.legs | 0);
@@ -3580,7 +3580,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     // atlas per tone actually seen — a handful, not per-rig). Garment color
     // rides too, so two kids in different tees don't share one texture.
     if (SKIN_KEYED[id]) {
-      const sk = (c.skin != null) ? c.skin | 0 : (ch && ch.skinTone != null ? ch.skinTone | 0 : 0xcf9a72);
+      const sk = (c.skin != null) ? c.skin | 0 : (ch && ch.skinTone != null ? ch.skinTone | 0 : 0xc99b80);
       // (ink is NOT part of the picture any more: bare arms are the wearer's
       // own flat skin and entities/tattoo.js inks them, so a yard of inked
       // men in tanks shares one atlas per skin tone)
@@ -4437,7 +4437,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     // the hands ARE the visible skin (crowd promotion repaints them with the
     // imposter's tone, which is not ch.skinTone) — unless gloved
     if (ch._gloved == null && m && !m.map && m.color && m.color.getHex) return m.color.getHex();
-    return ch.skinTone != null ? ch.skinTone : 0xcf9a72;
+    return ch.skinTone != null ? ch.skinTone : 0xc99b80;
   }
   // a short sleeve in the shirt's own print: stripes and flowers ended at the shoulder, on two plain sleeves
   const SHORT = {};

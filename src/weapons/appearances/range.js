@@ -89,7 +89,7 @@
 
   function rifleRig(ctx, g, K, o) {
     const V = ctx.THREE.Vector3, mag = [0, -0.17, -o.mag], charge = [-0.055, 0.046, -0.08];
-    K.hand(g, { at: [-0.037, -0.040], rake: RAKE, gripW: 0.054, gripD: 0.078, trigger: [-0.060, -0.127] });
+    K.hand(g, { long: true, at: [-0.037, -0.040], rake: RAKE, gripW: 0.054, gripD: 0.078, trigger: [-0.060, -0.127] });
     g.userData.grips = {
       support: new V(0, -0.023, -o.support),
       hold: { kind: "guard", y: 0.035, z: -o.support, w: 0.085, h: 0.090, rc: 0.043, len: o.len },

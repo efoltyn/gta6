@@ -545,13 +545,20 @@
       art: st.art && !far ? buildArt(st) : null,
     };
   }
+  // (a foot is skin, world/materials.js: the toes, the heel and the sole redder, the heel dry)
+  function inSkin(g, lift) {
+    if (!CBZ.skinRec) return g;
+    const P = g.attributes.position, F = new Uint8Array(P.count * 4), near = (d, w) => Math.exp(-(d / w) * (d / w));
+    for (let i = 0; i < P.count; i++) { const y = P.getY(i) - lift, z = P.getZ(i), heel = near(z + 0.5, 0.12); F.set(CBZ.skinRec(0.25 * near(y, 0.05), 0.16 * near(z - 0.46, 0.09) + 0.14 * heel + 0.10 * near(y, 0.10), -0.5 * heel), i * 4); }
+    g.setAttribute("bodyFx", new THREE.BufferAttribute(F, 4, true)); return g;
+  }
   // open styles: the slot (painted) is the straps; the sole is trim; the foot is skin
   function buildOpen(st, lod, side) {
     const far = lod >= 2;
     const lift = st.foot;
     const foot = new Kit();
     footKit(foot, lift, side, lod);
-    if (st.id === "bare") return { upper: foot.geo("foot~" + side + "~" + lod), trim: null, trimColor: 0, skin: null };
+    if (st.id === "bare") return { upper: inSkin(foot.geo("foot~" + side + "~" + lod), lift), trim: null, trimColor: 0, skin: null };
     const bed = new Kit();
     const zs = zSamples(-0.52, 0.56, far ? 7 : 11);
     loftZ(bed, zs.map((z) => {
@@ -614,7 +621,7 @@
       upper: straps.geo("strap~" + st.id + "~" + side + "~" + lod),
       trim: bed.geo("footbed~" + st.id + "~" + lod),
       trimColor: st.footbed,
-      skin: foot.geo("foot~" + side + "~" + lod + "~" + lift),
+      skin: inSkin(foot.geo("foot~" + side + "~" + lod + "~" + lift), lift),
     };
   }
   /* THE WORK ON A BOOT, one mesh with its own colours laid on the leather: what the shaft is made of, rows of
@@ -707,16 +714,16 @@
     artOn(m, G);
     foot.userData.flex = st.flex.slice();
     foot.userData.style = st.id;
-    // THE LEG ENDS INSIDE THE SHOE: bare skin at the ankle pivot, a trouser
-    // leg at this style's hem (over a low shoe's collar, inside a boot)
-    if (CBZ.humanSetShinEnd) {
-      const lower = leg.userData.lower, spec = lower && lower.userData.limb;
-      if (spec) {
-        const endY = spec.variant === "bare" ? ANKLE_Y : st.hem;          // unit y above the sole
-        CBZ.humanSetShinEnd(leg, -(d.sole + endY * d.H));
-      }
-    }
+    shin(leg);
     return m;
+  }
+  // THE LEG ENDS INSIDE THE SHOE: bare skin at the ankle pivot, a trouser
+  // leg at this style's hem (over a low shoe's collar, inside a boot)
+  function shin(leg) {
+    const foot = leg && leg.userData.foot, st = foot && STYLES[foot.userData.style], lower = leg && leg.userData.lower, spec = lower && lower.userData.limb;
+    if (!st || !spec || !CBZ.humanSetShinEnd) return;
+    const d = foot.userData.dims, endY = spec.variant === "bare" ? ANKLE_Y : st.hem;          // unit y above the sole
+    CBZ.humanSetShinEnd(leg, -(d.sole + endY * d.H));
   }
 
   /* WHO WEARS WHAT. `rec` = an outfit record (city/outfits.js CAT, the prison
@@ -785,7 +792,7 @@
   // build-time: character.js calls this per rig
   function dress(rig, c) {
     if (!rig || !rig.parts) return;
-    const skin = c.skin != null ? c.skin : 0xcf9a72;
+    const skin = c.skin != null ? c.skin : 0xc99b80;
     rig._fw = { skin, style: null, lod: 1 };
     if (c.shoes == null) return;
     const style = styleFor(c, null, rig);
@@ -832,7 +839,7 @@
   CBZ.footwear = {
     version: 1,
     STYLES, ANKLE_Y, ANKLE_Z,
-    geometry, fit, dress, restyle, eachFoot, ODD, styleFor, lod: setLod,
+    geometry, fit, shin, dress, restyle, eachFoot, ODD, styleFor, lod: setLod,
     styles: function () { return Object.keys(STYLES).filter((k) => !/_under$/.test(k)); },
   };
 })();

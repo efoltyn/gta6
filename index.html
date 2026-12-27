@@ -470,16 +470,17 @@ document.body.appendChild(b);}}catch(e){}})();
      Revert: CBZ.CONFIG.TERRAIN_SOLID = false. -->
 <script src="src/world/terrain_overhaul.js?v=iphone1201"></script>
 <!-- Geology kit: shared Quilez erosion / ridged multifractal / drainage / strata /
-     snow-cover / adaptive-mesh helpers, used by city/biome_snow (the real walkable
-     mountains), world/terrain_overhaul (the backdrop range) and city/continent
-     (backcountry). Also a landmass builder (order 98.4) that finally puts
-     rockscliffs.js's fractured boulders on the mountains you can actually walk on.
-     MUST load AFTER terrain_overhaul.js (reads CBZ.terrainFogScale) and BEFORE
-     city/biome_snow.js, which reads CBZ.mtn* at PARSE time. -->
+     snow-cover / adaptive-mesh helpers, used by world/terrain_overhaul (the backdrop
+     range) and city/continent (backcountry). Also a landmass builder (order 98.4)
+     that puts rockscliffs.js's fractured boulders on the mountains one can walk on.
+     MUST load AFTER terrain_overhaul.js (reads CBZ.terrainFogScale). -->
 <script src="src/world/mountain_detail.js?v=ph1122+nat3"></script>
-<!-- The massif SKIN: per-pixel snow/rock/forest shading on a lit Standard material.
-     Reads CBZ.gfxRegisterPbr lazily; city/biome_snow.js calls CBZ.alpineSkin at build time. -->
-<script src="src/world/alpine_skin.js?v=wreal0929"></script>
+<!-- mountains carved by water, ice and rockfall, their skin and their drawing: Frontier's Frostback Range and Gang City's Mercy Range -->
+<script src="src/world/mountain_carve.js?v=mtn1227"></script>
+<script src="src/world/land_skin.js?v=mtn1227"></script>
+<script src="src/world/range_land.js?v=mtn1227"></script>
+<!-- Gang City's own: Mount Mercy and the high range behind it (city/biome_snow.js builds the resort on them) -->
+<script src="src/city/snow_range.js?v=mtn1227"></script>
 
 <!-- ============================================================
      Game modules — loaded in dependency order. Each is a tiny
@@ -696,6 +697,8 @@ document.body.appendChild(b);}}catch(e){}})();
   <script src="src/entities/tattoo.js?v=r45a"></script>
   <!-- shoes by role + the ankle they hang on; before character.js (it fits them at build) -->
   <script src="src/entities/footwear.js?v=horse1227"></script>
+  <script src="src/entities/facedata.js?v=faces1227"></script>
+  <script src="src/entities/faces.js?v=faces1227"></script>
   <script src="src/entities/character.js?v=horse1227+sea1224f+career1226+motion1226"></script>
   <!-- a back that bends: hips and chest apart, the trunk's cloth laid along the curve between them; after character.js -->
   <script src="src/entities/spine.js?v=1"></script>
@@ -729,12 +732,15 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE FEET PLANT (entities/gait.js): cadence, stride and the planted-foot
      leg solve every human walks with; animChar calls it (after moves.js). -->
 <script src="src/entities/gait.js?v=war1226a+floors1209+motion1226"></script>
+<script src="src/entities/jostle.js?v=war1226a+floors1209+motion1226"></script>
 <!-- CBZ.bodyDoors: PEOPLE OPEN DOORS, every game. A body walking a route
      through a shut door opens it if cleared (the city door kit, the prison
      door registry), is refused if not, and it shuts behind them. Asked by
      CBZ.moves.step and by systems/navgrid.js. -->
 <script src="src/systems/bodydoors.js?v=crowd1+push1210"></script>
 <script src="src/entities/poses.js?v=crowds1+arms1208"></script>
+<!-- HOW A PERSON HOLDS A THING: one way for everything carried that is not a gun (after poses.js, whose measures it reads) -->
+<script src="src/entities/carry.js?v=carry1227"></script>
 <!-- A SOLDIER (entities/soldier.js): rifle carries, cover, reload, the throw,
      hit reactions, wounds, the dive and the crawl, on the shared body. -->
 <!-- SOLDIER KIT (entities/combatkit.js): plate carriers, helmets, eye pro,
@@ -800,6 +806,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/eyes.js?v=rounds1013+blood1224"></script>
 <script src="src/systems/vitals.js?v=blood7+fall1208+corpse1213b+blood1225a"></script>
 <script src="src/systems/verbs_pickup.js?v=people1+arms1208+motion1226"></script>
+<!-- A BODY AT A JOB (CBZ.verbs.work): both hands and the stance, for as long as
+     it takes: a dial, a handwheel, a shelf of money into a bag. -->
+<script src="src/systems/verbs_work.js?v=heist1227"></script>
 <script src="src/entities/career_build.js?v=build1226+career1226"></script>
 <script src="src/entities/player.js?v=look1123+career1226"></script>
 <script src="src/entities/coins.js"></script>
@@ -1123,6 +1132,8 @@ document.body.appendChild(b);}}catch(e){}})();
      above; resolves itemicons' seams lazily so order between the two does
      not matter. -->
 <script src="src/city/itemassets.js?v=war1226a+regbag1208+cash1210+mem1220b+shops1226+freedom1226+motion1226"></script>
+<!-- the things people carry (cases, bags, boxes, bottles, papers, phones): more kinds of the same registry -->
+<script src="src/city/carryitems.js?v=carry1227"></script>
 <!-- WHAT A THING IN YOUR BAG IS: one drawn pictogram per item KIND (so
      runtime registrations — species pelts/meat, the fishing catch, produce,
      C4 — are covered structurally), plus its verb and its worth. Loads
@@ -1326,6 +1337,7 @@ document.body.appendChild(b);}}catch(e){}})();
      shared water shading chunks. MUST load before city/world.js (its buildSea
      reads this) and before city/waterfield.js (its surfaceY delegates here). -->
 <script src="src/world/water_spec.js?v=sea1+fl2302+nat1206+city1213+airhz1220+real786ff5+sea1224e+tsn1"></script>
+<script src="src/world/water_shore.js?v=shore1"></script>
 <!-- the tsunami kit shared by the island and the city: the run-up (the flood on the land as a shallow-water flow), the entrained debris, the flood hitting buildings, the drawdown seabed and the aftermath mud -->
 <script src="src/world/tsunami_runup.js?v=sea1+tsn4"></script>
 <!-- where the water is brown: the silt the run-up scoured off the land, carried out to sea by the backwash, spread and settled (the sea shader's turbidity mask), and CBZ.waterTurbidAt, the one turbidity + current query the underwater medium and the swimmer read -->
@@ -2200,6 +2212,16 @@ document.body.appendChild(b);}}catch(e){}})();
      cash cart, the counting table, safe deposit boxes, the rate board. Drawn
      into the store fixture kit (gunstore.js) by bank.js, at call time. -->
 <script src="src/city/bank_fitout.js?v=clock1224+regbag1208+cash1210+freedom1226"></script>
+<!-- MONEY IN SOMEBODY'S HANDS (CBZ.moneyWork): a shelf, a safe or a counter
+     into a bag and out of one, zipping it, getting it onto a shoulder. -->
+<script src="src/city/moneywork.js?v=heist1227"></script>
+<!-- A DOOR WITH BOLTS IN IT, AND THE HANDS ON IT (CBZ.boltwork): strongroom and
+     safe doors, dialled, keyed, pried, drilled, blown; what is on a safe's shelves. -->
+<script src="src/city/boltwork.js?v=heist1227"></script>
+<!-- A MONEY DRAWER, AND THE HANDS IN IT (CBZ.tillWork): the body of every shop
+     till's and teller's drawer, and whoever's it is emptying it on the counter. -->
+<script src="src/city/tillwork.js?v=heist1227"></script>
+<script src="src/city/heldroom.js?v=heist1227"></script>
 <!-- THE PEOPLE BEHIND THE COUNTER (city/keepers.js): the brain a shop vendor
      and a posted bank body run at their post (peds.js think() asks it first),
      and the bank gunpoint rows (Open the vault, Empty the drawer). After

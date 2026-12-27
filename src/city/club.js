@@ -835,10 +835,8 @@
   const CLUB_DANCE_RATE = 1 / 0.9375;                       // cycles/sec matching poses.js DANCE_P (2 beats @ 128 BPM)
   const CLUB_HEAD_COLS = [0xff38a8, 0x26e2ff, 0xa25eff, 0xffcc48];
   const CLUB_ACCENT_COLS = [0xe838a8, 0x24dcff, 0x9c54ff, 0xffc84a];
-  const CLUB_SKINS = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0x5c3818, 0xf6d3a6];
   const CLUB_SHIRTS = [0x141418, 0x8a1834, 0x1a3868, 0x5c1f6e, 0x164a3e, 0xd8dce4, 0x9a6c1c, 0x2a1428, 0x1f2430, 0xb82458];
   const CLUB_PANTS = [0x121318, 0x1e222b, 0x281e24, 0x1c2838, 0x2e2a26, 0x181820];
-  const CLUB_HAIRS = [0x181412, 0x2c1e16, 0x5c3c22, 0x8c6838, 0xb89a64, 0x3a1824, 0x101014];
   const CLUB_SHOES = [0x141416, 0x241816, 0xd8d8dc, 0x2a2428];
   const _ledCol = THREE ? new THREE.Color() : null;
   const _ledTmp = THREE ? new THREE.Color() : null;
@@ -1662,7 +1660,8 @@
           const baseYaw = Math.atan2(facePt.x - wp.x, facePt.z - wp.z);
           const spread = (h01(wp.x, wp.z, "dyaw") - 0.5) * 1.05;
           const social = h01(wp.x, wp.z, "dsoc") < 0.2 ? ((ci & 1 ? 1 : -1) * 0.75) : 0;
-          const skin = hpick(CLUB_SKINS, wp.x, wp.z, "dskin");
+          // (young: nobody on the floor has gone grey)
+          const folk = CBZ.townFolk ? CBZ.townFolk(h01(wp.x, wp.z, "dskin"), h01(wp.x, wp.z, "dhair") * 0.9) : { skin: 0xba8b6f, hair: 0x2a2018 }, skin = folk.skin;
           const shirt = hpick(CLUB_SHIRTS, wp.x, wp.z, "dshirt");
           cands.push({
             x: wp.x, y: FF + 0.085, z: wp.z, yaw: baseYaw + spread + social,
@@ -1673,7 +1672,7 @@
             build: h01(wp.x, wp.z, "dbld") < 0.54 ? "f" : "m",
             skin: skin, shirt: shirt,
             pants: hpick(CLUB_PANTS, wp.x, wp.z, "dpants"),
-            hair: hpick(CLUB_HAIRS, wp.x, wp.z, "dhair"),
+            hair: folk.hair,
             shoes: hpick(CLUB_SHOES, wp.x, wp.z, "dshoe"),
             sleeve: h01(wp.x, wp.z, "dslv") < 0.55 ? skin : shirt,
             look: -1,

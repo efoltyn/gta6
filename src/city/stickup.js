@@ -158,16 +158,15 @@
     bag.x = m.pos.x + Math.sin(yaw) * 0.7; bag.z = m.pos.z + Math.cos(yaw) * 0.7;
     bag.y = floorY(bag.x, bag.z, (m.pos.y || 0) + 0.6);
     if (bag.mesh) {
-      if (bag.mesh.parent) bag.mesh.parent.remove(bag.mesh);
+      CBZ.cashBags.offBody(bag);
       if (root) root.add(bag.mesh);
       bag.mesh.visible = true;
       bag.mesh.position.set(bag.x, bag.y, bag.z);
       bag.mesh.rotation.set(0, bag.rot || 0, 0);
-      bag.mesh.scale.setScalar((bag.mesh.userData && bag.mesh.userData._bagScale) || 1);
+      CBZ.cashBags.fit(bag);
     }
     bag.carried = false; bag.air = false; bag._cbzBy = null; bag._cbzStowed = null;
     m._cbzHeldBag = null; m._cbzBag = null;
-    if (!m.dead && m.char && CBZ.setCharPose) { try { CBZ.setCharPose(m.char, "stand"); } catch (e) {} }
     return bag;
   }
   function bags() { const B = CBZ.cashBags; if (!B || !B.list) return []; try { return B.list(); } catch (e) { return []; } }
@@ -262,17 +261,37 @@
     bagSum = Math.min(bagSum, total);
     const inPocket = Math.max(0, Math.min(total - bagSum, (g.cash || 0) - cash0));
     J.bagged += bagSum; J.pocketed += inPocket; J.notes += inPocket;
-    if (bank) {
-      if (!J.dye) J.dye = { t: DYE_SECS, frac: DYE_FRAC[0] + Math.random() * (DYE_FRAC[1] - DYE_FRAC[0]), notes: 0, done: false };
-      J.dye.notes += inPocket;
-      if (!J.warned) {
-        J.warned = true;
-        const m = nearMan(14);
-        if (!(m && say(m, pick(["There's a dye pack in that money. Don't let them see us with it.", "Bank money. There's a dye pack in it. Stay out of their sight."]), 3.4))) {
-          note("Bank money has a dye pack in it. Stay out of their sight.", 3.2);
-        }
-      }
+    if (bank) dyeIn(inPocket);
+  }
+  function dyeIn(notes) {
+    if (!J.dye) J.dye = { t: DYE_SECS, frac: DYE_FRAC[0] + Math.random() * (DYE_FRAC[1] - DYE_FRAC[0]), notes: 0, done: false };
+    J.dye.notes += notes;
+    if (J.warned) return;
+    J.warned = true;
+    const m = nearMan(14);
+    if (!(m && say(m, pick(["There's a dye pack in that money. Don't let them see us with it.", "Bank money. There's a dye pack in it. Stay out of their sight."]), 3.4))) {
+      note("Bank money has a dye pack in it. Stay out of their sight.", 3.2);
     }
+  }
+  /* A bag that was there before the money was, filled a handful at a time
+     (city/moneywork.js): what goes into it is the job's like any other. `from`
+     is the heap on the floor it came off, if it had been dropped. */
+  function bagged(b, amount, bank, from) {
+    if (!J || !b || !(amount > 0)) return;
+    if (from && from._hotAmt > 0) { const n = Math.min(amount, from._hotAmt); from._hotAmt -= n; J.bagged -= n; }
+    seenBags.add(b.id);
+    b._hot = true; b._hotBank = b._hotBank || !!bank; b._hotAmt = (b._hotAmt || 0) + amount;
+    if (J.bags.indexOf(b) < 0) J.bags.push(b);
+    J.bagged += amount;
+    if (bank) dyeIn(0);
+  }
+  /* Hand to jacket, a handful at a time: out of a drawer, a safe, or off the
+     heap `from`. Hot notes, like what is paid out in one go (settle). */
+  function pocketed(amount, bank, from) {
+    if (!J || !(amount > 0)) return;
+    if (from && from._hotAmt > 0) { const n = Math.min(amount, from._hotAmt); from._hotAmt -= n; J.bagged = Math.max(0, J.bagged - n); }
+    J.pocketed += amount; J.notes += amount;
+    if (bank) dyeIn(amount);
   }
   function nearMan(r) {
     const P = Pl(), men = squad(r);
@@ -500,7 +519,7 @@
     if (hostile) hostile.length = 0;
     for (let i = 0; i < peds.length; i++) {
       const p = peds[i];
-      if (!p || p.dead || !p.pos || p.kind === "cop" || p.companion || p.recruited || p.controlled || p._parked) continue;
+      if (!p || p.dead || !p.pos || p.kind === "cop" || p.companion || p.recruited || p.controlled && !p._keepBusy && !p._roomHeld || p._parked) continue;
       const dx = Math.abs(p.pos.x - r.cx), dz = Math.abs(p.pos.z - r.cz);
       if (hostile && p.rage && dx < R + 30 && dz < R + 30) {
         const q = p.rage;
@@ -700,12 +719,20 @@
       post(m, role, spot);
     }
   }
+  // the customers hear about it, each in his own time, and get down (city/heldroom.js)
+  const GUN = { x: 0, y: 1.35, z: 0, door: null };
+  function tellRoom() {
+    const HR = CBZ.heldRoom, P = Pl();
+    if (!HR || !(CBZ.cityHasGun && CBZ.cityHasGun()) && !scene.men.some(function (m) { return m.armed && m._stick && m._stick.role === "cover"; })) return;
+    GUN.x = P.pos.x; GUN.z = P.pos.z; GUN.y = (P.pos.y || 0) + 1.35; GUN.door = doorOf(scene.lot);
+    for (let i = 0; i < scene.room.length; i++) { const p = scene.room[i]; if (!p._keepCalm && !p.gang) HR.hear(p, GUN, 1.4); }
+  }
   // per frame: the men at their posts hold them the way the job says
   function hold(dt) {
     const GD = CBZ.gunDiscipline, room = scene.room, t = nowS();
     scene.markT -= dt;
     const mark = scene.markT <= 0;
-    if (mark) scene.markT = 0.3;
+    if (mark) { scene.markT = 0.3; tellRoom(); }
     let lookout = null;
     for (let i = 0; i < scene.men.length; i++) {
       const m = scene.men[i], st = m._stick;
@@ -748,8 +775,8 @@
         if (CBZ.clearLineOfFire && !CBZ.clearLineOfFire(m.pos.x, (m.pos.y || 0) + 1.5, m.pos.z, p.pos.x, (p.pos.y || 0) + 1.4, p.pos.z)) continue;
         const score = d + (p === st.tgt ? -1.5 : 0);            // (he stays on the one he is on unless somebody is clearly nearer)
         if (score < bd) { bd = score; best = p; }
-        // a keeper with his hands on the vault's lock at your order: watched, not re-posed
-        if (p._keepBusy) { p._stickCov = t; continue; }
+        // a keeper with his hands on the vault's lock at your order, a customer on the floor: watched, not re-posed
+        if (p._keepBusy || p._roomHeld && p.controlled) { p._stickCov = t; any = true; continue; }
         // an armed man does not put his hands up for anybody (peds.js); the rest do, and stay put
         if (CBZ.cityMarkGunpoint && CBZ.cityMarkGunpoint(p, 1.1)) {
           p._stickCov = t; any = true;
@@ -1013,7 +1040,7 @@
 
   /* ---- PUBLIC ------------------------------------------------------------- */
   CBZ.cityStickup = {
-    took: took,
+    took: took, bagged: bagged, pocketed: pocketed,
     // how many times money has left this place by your hand (a job to rob it reads the count)
     hits: function (lot) { return HITS.get(lot) || 0; },
     // how many of yours have a gun on this room right now

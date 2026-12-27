@@ -483,6 +483,12 @@
     goKo(a, R, secs > 0 ? secs : K.KO_MIN + rng() * (K.KO_MAX - K.KO_MIN), o || _bo);
     return true;
   };
+  // a blast went over him: awake, but for secs on the floor and a while after he is up nothing works as it should
+  VT.shock = function (a, secs) {
+    a = real(a); if (!a || deadOf(a)) return;
+    const R = of(a);
+    R.groggyT = Math.max(R.groggyT, secs + K.GROGGY); R.stumbleT = secs + 1.5; wake(R);
+  };
   // the taser: the legs go and the muscles lock; he is conscious, and cuffable
   VT.tase = function (a, secs, o) {
     a = real(a); if (!a || deadOf(a)) return false;
