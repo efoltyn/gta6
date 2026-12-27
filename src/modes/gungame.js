@@ -1153,7 +1153,7 @@
     };
     one(PLAYER_TGT);
     for (const b of gg.bots) one(b);
-    noise(null, x, z, 80);
+    gg.ai.noise(null, x, z, 80, "gunshot");
   };
 
   // ---- CBZ.aiKill wrap ---------------------------------------------------------------
