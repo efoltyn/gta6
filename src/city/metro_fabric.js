@@ -3337,8 +3337,9 @@
       if (x0 >= -hw - e && x1 <= hw + e && z0 >= -hd - e && z1 <= hd + e) { KSTAT.roof++; continue; }
       y1 = Math.min(y1, yTop); y0 = Math.max(y0, -0.3);
       if (y1 - y0 < 0.02) { KSTAT.roof++; continue; }
-      // which face it dresses: the one it stands proud of most
-      const p0 = -hd - z0, p1 = z1 - hd, p2 = -hw - x0, p3 = x1 - hw;
+      // which face it dresses: the one it stands proud of most (a band that turns the corner is as proud of the next wall:
+      // it belongs to the one it runs along)
+      const run = ex >= ez ? 0.02 : -0.02, p0 = -hd - z0 + run, p1 = z1 - hd + run, p2 = -hw - x0, p3 = x1 - hw;
       let s = 0, pm = p0;
       if (p1 > pm) { s = 1; pm = p1; } if (p2 > pm) { s = 2; pm = p2; } if (p3 > pm) { s = 3; pm = p3; }
       if (!(allow & (1 << s))) { KSTAT.face++; continue; }

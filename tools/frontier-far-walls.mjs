@@ -22,6 +22,7 @@ const C = globalThis.CBZ = { FRONTIER: true, steps, stepped: function* (f, t, a)
   deviceClass: "desktop", keepTextures: true, scene: new THREE.Scene(), player: { pos: { x: 0, y: 0, z: 0 } }, cityHour: () => 12, addBox: () => null, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), registerCityRegion: () => ({}) };
 for (const k of ["onUpdate", "onUpdateSorted", "onAlways", "onThirdDriving", "addLandmass", "addCollider", "markCollidersDirty", "registerCityGroundHeight"]) C[k] = () => {};
 C.cmat = C.mat = C.lambert = (c) => new THREE.MeshLambertMaterial({ color: typeof c === "number" ? c : 0xffffff }); C.rng = C.rand = () => 0.5;
+C.lazyCanvasTexture = () => Object.assign(new THREE.Texture(), { _cbzRelease() {}, _cbzUse() {} });
 const listed = [...page.matchAll(/<script src="(src\/[^"?]+)/g)].map((m) => m[1]), want = new Set(["src/core/seed.js", "src/world/mountain_detail.js", ..."airport_kit outskirts_kit citytemplates townplan furniture estates interior_programs facade_openings buildings facade_kit house_plan house_yard fitout fitout_plans fitout_house towngen".split(" ").map((f) => "src/city/" + f + ".js"),
   ..."world land trees towns first_hour capital estate_south estate_west vane renner places street border dress prison life".split(" ").map((f) => "src/frontier/" + f + ".js")]);
 for (const f of [...new Set(listed)]) if (want.has(f) || isKit(f)) load(f);
