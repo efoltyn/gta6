@@ -190,8 +190,9 @@
     if (ch._sDuck < 0.005) ch._sDuck = 0;
     const spd = ch._abSpd || 0;
     ch._sStill = spd < (ch._sKn ? 0.55 : 0.3) ? (ch._sStill || 0) + dt : 0;
-    if (S.arms || ch._sKn) knee(ch, !!S.arms && stance !== "rush" && (low || stance === "kneel") && ch._sStill > (ch._sKn ? 0 : 0.08) && !ch._sLegsGone && !ch.legGone && !(ch.fall && ch.fall.on) && !(A && (A.kind === "dive" || A.kind === "vault" || A.kind === "stumble")), low, dt);
-    ch.crouch = low && !(ch._sKn > 0) || !!ch._sLegsGone;
+    const up = stance !== "prone" && !ch._sLegsGone && ch._proneB > 0.12;               // (off his belly he comes up into a crouch, and out of that onto a knee)
+    if (S.arms || ch._sKn) knee(ch, !!S.arms && !up && stance !== "rush" && (low || stance === "kneel") && ch._sStill > (ch._sKn ? 0 : 0.08) && !ch._sLegsGone && !ch.legGone && !(ch.fall && ch.fall.on) && !(A && (A.kind === "dive" || A.kind === "vault" || A.kind === "stumble")), low, dt);
+    ch.crouch = (low || up && stance === "kneel") && !(ch._sKn > 0) || !!ch._sLegsGone;
     ch.pronePose = stance === "prone" || !!ch._sLegsGone;
     ch._sLies = ch.crouch || ch.pronePose;
     ch._proneFast = A && A.kind === "dive" ? 1 : 0;
