@@ -1595,7 +1595,7 @@
     // a set that is losing is a set that turns on itself
     const strain = n.gang >= 0 ? Math.max(0, -gangStanding(n.gang)) * 0.004 : 0;
     // he has heard this one is talking to the screws
-    const talked = (p.snitchHeat || 0) > 0 || (n.snitchKnown && n.snitchKnown === p) ? 0.45 : 0;
+    const talked = (p.snitchHeat || 0) > 0 || (CBZ.prisonTell && CBZ.prisonTell.on(p, n)) ? 0.45 : 0;
     // AN ARGUMENT ALREADY UNDER WAY IS NOT A FRESH ROLL. Nobody calms down in
     // the middle of one, and this is what was missing: sour exchanges landed
     // one at a time on different pairs, so a man got halfway to the line and

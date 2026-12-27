@@ -66,7 +66,7 @@
   function whyOf(n, f) {
     const C = CBZ.prisonContract, B = CBZ.prisonBeef;
     if (C && C.tabWith && C.tabWith(n, f) > 0) return "debt";
-    if ((f.snitchHeat || 0) > 0 || (n.snitchKnown && n.snitchKnown === f)) return "rat";
+    if ((f.snitchHeat || 0) > 0 || (CBZ.prisonTell && CBZ.prisonTell.on(f, n))) return "rat";
     const c = carOf(n), d = carOf(f);
     if (B && B.of(n, f) >= 8) return c !== d && c >= 0 && d >= 0 && rng() < 0.4 ? "car" : "word";
     if (c >= 0 && d >= 0 && c !== d && CBZ.prisonCars.atOdds && CBZ.prisonCars.atOdds(c, d)) return "car";

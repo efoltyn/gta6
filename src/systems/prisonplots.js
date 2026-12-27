@@ -88,7 +88,7 @@
       if (tab && here(tab.who)) c.push({ owner: n, tgt: tab.who, why: "debt", w: 1 + tab.amt * 0.04 });
       if (B) for (const b of B.list(n)) {
         if (b.w < 11 || !b.who || !b.who.group || !here(b.who)) continue;
-        c.push({ owner: n, tgt: b.who, why: b.who.snitchKnown ? "rat" : "word", w: 0.4 + b.w * 0.05 });
+        c.push({ owner: n, tgt: b.who, why: CBZ.prisonTell && CBZ.prisonTell.on(b.who, n) ? "rat" : "word", w: 0.4 + b.w * 0.05 });
       }
       if (n.isLeader) { const y = youNow(n); if (y) c.push({ owner: n, tgt: P(), why: y.why, w: y.w }); }
     }
@@ -430,7 +430,7 @@
       PC().addTension(car, tcar, S.steel ? 16 : 8);
       // whoever is left to answer it, does
       const ow = isP(T) ? null : T.dead ? boss(tcar) : T;
-      if (ow && ow !== N && feud.length < 3) feud.push({ owner: ow, tgt: N, why: "blood", after: now() + 200 + rng() * 260 });
+      if (ow && ow !== N) CBZ.prisonPlots.grudge(ow, N, "blood", 200 + rng() * 260);
     }
     over(140 + rng() * 160);
     if (LO && DUTY.free(LO)) DUTY.walkHome(LO, { from: F, k: 1.1 });
@@ -457,6 +457,8 @@
 
   CBZ.prisonPlots = {
     start, reset() { if (X) over(60); },
+    // somebody has a reason: it goes on the list, for later (one of each)
+    grudge(owner, tgt, why, wait) { if (feud.length < 4 && !feud.some((f) => f.tgt === tgt) && !(X && X.tgt === tgt)) feud.push({ owner, tgt, why, after: now() + (wait || 0) }); },
     live() { return X; },
     state() { const nm = (n) => (isP(n) ? "you" : n && n.data && n.data.name); return X ? { st: X.st, on: X.on, why: X.why, owner: nm(X.owner), tgt: nm(X.tgt), due: +(X.due - now()).toFixed(1), fails: X.fails, tries: X.tries, cast: X.cast.map((n) => nm(n) + ":" + (n._duty ? n._duty.kind : "-")), go: X.S ? X.S.go : null, feud: feud.length } : { st: null, cd: +cd.toFixed(1), feud: feud.length }; },
   };

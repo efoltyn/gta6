@@ -869,7 +869,11 @@
             // that deal is ai.js's; a snitch run it ends in lands via reportNow
             if (n.aiState !== "snitch") b.social.silence(n, "deal");
           }
-        } else talkers++;
+        } else {
+          talkers++;
+          // he has to walk over and say it (systems/prisontell.js holds it till he has)
+          if (perp && perp.group && CBZ.prisonTell) CBZ.prisonTell.take(n, perp);
+        }
       }
       playWitness(n, w, perp);
     }
@@ -957,7 +961,11 @@
       if (d < bd && d < 60) { bd = d; best = gd; }
     }
     if (!best) return;
+    const told = w && w.guard;                          // said to his face: he goes himself if he can
+    if (told && freeScrew(told)) best = told;
     if (perp.aiState === "fight") beginCase(best, perp, rep.kind || "fight");
+    // it is over by the time he hears: he walks up to the man and pats him down
+    else if (told && G().role !== "cop" && CBZ.prisonSnitch && CBZ.prisonSnitch.search(perp, "blade", best)) { /* his now */ }
     else best.investigate = { x: rep.x, z: rep.z, t: 6, scan: 0, type: "report", looking: false, player: false };
     if (CBZ.npcAvert) CBZ.npcAvert(n, 2);
   }

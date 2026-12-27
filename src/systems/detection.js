@@ -1166,7 +1166,7 @@
     // heat slowly cools whenever you're not actively making it worse
     const caseHeat = csum ? csum.heat : ((g.caseFile && g.caseFile.heat) || 0);
     const cooling = (!zone && g.detection <= 60) ? Math.max(4.5, 10 - Math.min(4.5, caseHeat / 18)) : 4;
-    CBZ.addHeat(-cooling * dt);
+    CBZ.addHeat(-cooling * (CBZ.difficulty ? CBZ.difficulty.cooling : 1) * dt);   // (slower the longer you have been loose)
 
     // ---- HUD: relabel as WANTED ----
     // CITY: #detectWrap is display:none!important (css/city.css) —
