@@ -807,7 +807,12 @@
   // the piece of `road` that goes on from J in direction dir, or null
   function legOf(road, J, dir) { if (!road) return null; const left = (q) => q.len / 2 - (q.vertical ? J.z - q.z : J.x - q.x) * dir; if (left(road) >= 30) return road; const c = CBZ.roadContinuation ? CBZ.roadContinuation(road, dir) : null; return c && left(c) >= 30 ? c : null; }
   // a crossing of the grid, as the derived ones are written down
-  function boxOf(A, it) { return it._bx || (it._bx = { x: it.x, z: it.z, ha: it.hx || A.ROAD / 2, hb: it.hz || A.ROAD / 2, a: findRoad(A, true, it.x, it.z), b: findRoad(A, false, it.z, it.x) }); }
+  /* THE CROSSING HAS ONE RECORD, the roads' own (roadrules.js roadJunctions). The grid's crossings had a second one here, with a
+     list of its own of who may go: whoever drove a route and took the other record was on another list than those he crossed,
+     and saw no lights there. */
+  function boxOf(A, it) {
+    const all = CBZ.roadJunctions ? CBZ.roadJunctions() : null; if (it._bx && it._bxOf === all) return it._bx; it._bxOf = all;
+    return it._bx = all && CBZ.roadJunctionAt(it.x, it.z, 0) || { x: it.x, z: it.z, ha: it.hx || A.ROAD / 2, hb: it.hz || A.ROAD / 2, a: findRoad(A, true, it.x, it.z), b: findRoad(A, false, it.z, it.x) }; }
   // where he will leave the junction J, settled once, before he is there: { J, turn, dir, road, lane }
   // (off a full highway to the right, never across those who come: that let one through and stood them all)
   function across(c, dir) { return dir != null && dir * c.lane < 0 && !!(CBZ.trafficFull && CBZ.trafficFull(c)); }
@@ -6246,7 +6251,11 @@
           const p = st.ped;
           try {
             if (st.spawned && CBZ.npcLife && CBZ.npcLife.destroyCity) CBZ.npcLife.destroyCity(p);
-            else if (CBZ.npcLife && CBZ.npcLife.release) CBZ.npcLife.release(p, { state: "walk" });
+            else if (CBZ.npcLife && CBZ.npcLife.release) {
+              CBZ.npcLife.release(p, { state: "walk" });
+              // (nobody sees it: he is back where he came from, not on foot in the lane)
+              if (p.pos && CBZ.npcTransitionSafe && CBZ.npcTransitionSafe(p.pos.x, p.pos.z, { minDistance: 24, maxDistance: 1e9, occlusion: true })) occHome(p);
+            }
           } catch (e) {}
           p.inCar = null; p.controlled = false; p._occCar = null; p._occSeat = null;
           st.ped = null;
@@ -10664,7 +10673,7 @@
         while (b < P.len && b < q + 60 && at(J, b + 0.75)) b += 0.75;
         if (a <= s + hl) { q = b; continue; }                          // (he is in that one already)
         RG.pathAt(P, a, _ab);
-        const it = J === (A && A.nearestIntersection && A.nearestIntersection(J.x, J.z) || {})._bx ? A.nearestIntersection(J.x, J.z) : null, W = [];
+        const g = A && !A.noGrid && A.xLines && A.nearestIntersection ? A.nearestIntersection(J.x, J.z) : null, it = g && boxOf(A, g) === J ? g : null, W = [];      // (its lights)
         K = rd._bar = { P: P, J: J, it: it, s0: a, s1: b, v: Math.abs(Math.cos(_ab.h)) > Math.abs(Math.sin(_ab.h)), way: W, green: now, late: false };
         for (let k = 0; k <= 12; k++) { RG.pathAt(P, a - 1 + (b - a + 2.2) * k / 12, _ab); W.push(_ab.x, _ab.z); }
         break;
@@ -12382,9 +12391,13 @@
       // ...and there, the junction under the car is the derived one — but only
       // one THIS road is part of (a flyover or a parallel record is not ours).
       // Bucketed lookup (roadrules.js), so per car per frame is cheap.
+      /* HE LOOKS FOR THE NEXT CROSSING at every fourth thought, not in every fourth picture: whoever is a way off thinks only
+         every fourth or eighth picture himself, and if the two did not fall together he never looked at all. Three
+         in four of them drove through every crossing without asking anybody. (Far off, every thought is a look.) */
+      const looks = _farCar && !_critical || ((c._thinks = (c._thinks | 0) + 1) & 3) === 0;
       let offJ = null;
       if (offGrid && !it && CBZ.roadJunctionAt) {
-        if (c._offJR === r && c._offJ === null && ((_vframe + _ci) & 3) !== 0) {
+        if (c._offJR === r && c._offJ === null && !looks) {
           offJ = null;
         } else {
           const J = CBZ.roadJunctionAt(c.pos.x, c.pos.z, 0);
@@ -12483,7 +12496,7 @@
           const _sameR = c._nextJR === r && c._nextJDir === c.dirSign;
           const _cj = _sameR ? c._nextJ : undefined;
           const _cjBar = _cj ? ((r.vertical ? _cj.z - c.pos.z : _cj.x - c.pos.x) * c.dirSign - (r.vertical ? _cj.hb : _cj.ha) - 1.4 - halfLen) : 0;
-          if (_sameR && _cj !== undefined && (((_vframe + _ci) & 3) !== 0) && (_cj === null || (_cjBar > 3 && _cjBar < reach + 13))) {
+          if (_sameR && _cj !== undefined && !looks && (_cj === null || (_cjBar > 3 && _cjBar < reach + 13))) {
             J = _cj;
           } else {
             for (let s = 13; !J && s < reach + 13; s += 13) { const q = CBZ.roadJunctionAt(c.pos.x + (r.vertical ? 0 : c.dirSign * s), c.pos.z + (r.vertical ? c.dirSign * s : 0), 0); if (q && ofRoad(q, r)) J = q; }
@@ -12529,7 +12542,7 @@
         const _csj = _sameSR ? c._nextSJ : undefined;
         const _csjBar = _csj ? ((r.vertical ? _csj.z - c.pos.z : _csj.x - c.pos.x) * c.dirSign - (r.vertical ? _csj.hb : _csj.ha) - 1.6 - halfLen) : 0;
         let SJ;
-        if (_sameSR && _csj !== undefined && (((_vframe + _ci) & 3) !== 0) && (_csj === null || Math.abs(_csjBar) > 3)) {
+        if (_sameSR && _csj !== undefined && !looks && (_csj === null || Math.abs(_csjBar) > 3)) {
           SJ = _csj;
         } else {
           const sfx = r.vertical ? 0 : c.dirSign, sfz = r.vertical ? c.dirSign : 0;
@@ -12657,7 +12670,7 @@
       if (c.v < 0.35 && jamD > -14 && jamD < Math.min(14, jamIn)) {
         c._jamT = (c._jamT || 0) + dt;
         if (c._jamT > 3 && ahead && ahead.gap < 0.8 && Math.abs(ahead.car.v || 0) < 0.4 && CBZ.road) { c._backT = 1.8; c._jamT = 0; }
-        if (c._jamT > 6 && !(ahead && ahead.gap < 0.8) && !(CBZ.road && (CBZ.road.way(c) || c._round || c._barred))) { c.v = Math.max(c.v, 2.2); c._mustTurn = true; c._jamT = 0; }          // (never at somebody)
+        if (c._jamT > 6 && !(ahead && ahead.gap < 0.8) && !(CBZ.road && (CBZ.road.way(c) || c._round || c._barred))) { c.v = Math.max(c.v, 2.2); if (!(CBZ.trafficFull && CBZ.trafficFull(c))) c._mustTurn = true; c._jamT = 0; }          // (never at somebody; and off a full highway nobody turns for it: one after the other swung across the lanes beside him)
       } else if (c._jamT) c._jamT = 0;
 
       // askew and nose to nose with something: a little way back, and he can swing in
