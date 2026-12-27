@@ -347,6 +347,55 @@
     return R;
   }
 
+  /* ---- A SHOP'S BACK DOOR ------------------------------------------------------
+     Asked before the shell stands (city/buildings.js opts.backDoor as a function:
+     q = { w, d, wt, ox, oz, FH, storeys, stairs, localDoor, air(face) or null }).
+     Returns { lat, lat0, lat1, kind, clear, room } or null: a shop has a door in
+     its back wall only where the floor inside leads to it.
+       a planned shop   (guns, pawn, clothing) in line with its back room's own
+                        door, when that room runs to the shell's back wall
+       a stocked shop   into the stockroom city/fitout_work.js builds in the back
+                        corner; `room` { s, li, deep } is where, decided here
+       a diner, a bar   into the kitchen end of the staff's floor, in a lane
+                        round the counter
+     `clear` (building-local) is floor nothing may stand on. */
+  const REAR = { guns: "plan", pawn: "plan", clothing: "plan", store: "stock", electronics: "stock", hardware: "stock", pharmacy: "stock", gym: "stock", barber: "stock", eyewear: "stock", food: "lane", bar: "lane", liquor: "lane" };
+  const REAR_SIDE = { barber: 1, pharmacy: 1, gym: -1 };       // (the other side wall is the trade's own fittings)
+  function rear(kind, q, town) {
+    const how = REAR[kind], dr = q.localDoor;
+    if (!how || (q.storeys | 0) >= 5 || (how === "lane" && q.storeys > 1)) return null;
+    if (q.air && q.air(q.doorSide ^ 1) < 1.2) return null;       // (no way out of it)
+    const inx = dr.nx, inz = dr.nz, tx = -inz, tz = inx, along = Math.abs(inx) > 0.5;
+    const halfIn = (along ? q.w : q.d) / 2, halfTan = (along ? q.d : q.w) / 2, Ti = halfTan - q.wt, Bi = 2 * halfIn - q.wt, T = 0.12;
+    const rect = function (u0, v0, u1, v1) {
+      const a = [inx * (v0 - halfIn) + tx * u0, inz * (v0 - halfIn) + tz * u0], c = [inx * (v1 - halfIn) + tx * u1, inz * (v1 - halfIn) + tz * u1];
+      return { x0: Math.min(a[0], c[0]), x1: Math.max(a[0], c[0]), z0: Math.min(a[1], c[1]), z1: Math.max(a[1], c[1]) };
+    };
+    const out = function (u, clear, room) { return { lat: u, lat0: u, lat1: u, kind: "service", clear: clear || null, room: room || null }; };
+    // the shell as it will be: its stair core stands in a back corner
+    const b = { w: q.w, d: q.d, wt: q.wt, ox: q.ox, oz: q.oz, FH: q.FH, localDoor: dr, shaftRects: [], keepRects: [], townShop: !!town };
+    let core = 0;
+    if (q.storeys >= 2 && q.stairs !== false && CBZ.cityStairPlan) {
+      const st = CBZ.cityStairPlan(b);
+      if (st) { b.shaftRects.push(st.rect); b.keepRects.push(st.mouth); core = ((st.rect.x0 + st.rect.x1) * tx + (st.rect.z0 + st.rect.z1) * tz) > 0 ? 1 : -1; }
+    }
+    if (how === "plan") {
+      const P = CBZ.shopRoomPlan ? CBZ.shopRoomPlan(b, kind) : null;
+      if (!P || P.backWall || P.ub - P.ua < 10) return null;
+      return out(Math.min(P.ub - 0.95, halfTan - 1.5));
+    }
+    const s = REAR_SIDE[kind] || (core ? -core : (CBZ.hash01(q.ox, q.oz, 0x5d1) < 0.5 ? -1 : 1));
+    if (s === core) return null;
+    const W = how === "stock" ? Math.max(2.4, Math.min(3.4, Ti - 3.29)) : 2.2, li = Ti - W, deep = how === "stock" ? 2.6 : 3.7;
+    const lane = how === "stock" ? li - 0.74 : li;                // (a counter keeps 0.3 m off reserved floor, the staff 1.04 off the room's wall)
+    const clear = rect(s * lane, Bi - deep - 0.24, s * Ti, Bi);
+    b.keepRects.push(clear);
+    // the counter the caller will stand (its own sum) must still be a counter
+    const c = CBZ.cityFitCounter(b, inx, inx * (halfIn - 2.8), inz * (halfIn - 2.8), along ? 0.8 : Math.min(q.w - 2, 4.5), along ? Math.min(q.d - 2, 4.5) : 0.8);
+    if ((along ? c.cd : c.cw) < 2.4) return null;
+    return out(s * Math.min(how === "stock" ? li + 1.05 : Ti - 1.1, halfTan - 1.5), clear, how === "stock" ? { s: s, li: li, deep: deep } : null);
+  }
+
   /* ---- EVERYTHING EAGER BEHIND THE WALLS -------------------------------------
      Called once per shop by city/buildings.js. Returns what it stood. */
   function backOfHouse(b, P) {
@@ -391,7 +440,7 @@
       // shelving down the rear wall, clear of the safe's corner, and on the
       // partition's own back, clear of the door and its open leaf
       const v0 = P.SD + T, v1 = v0 + P.BD;
-      out.racks += shelfRun(b, P, L, P.ua + (kind === "pawn" ? 1.5 : 0.3), P.ub - 0.3, v1 - 0.27, -1, C);
+      out.racks += shelfRun(b, P, L, P.ua + (kind === "pawn" ? 1.5 : 0.3), P.rear ? P.rear.u - 1.05 : P.ub - 0.3, v1 - 0.27, -1, C);
       out.racks += shelfRun(b, P, L, P.ua + 0.3, P.gateU - P.gateW / 2 - 1.3, v0 + 0.27, 1, C);
     }
     return out;
@@ -1009,6 +1058,6 @@
     }
   }
 
-  CBZ.shopPlans = { walls: walls, backOfHouse: backOfHouse, fit: fit, jewelry: jewelry, room: room, rangeBox: rangeBox, cores: cores,
+  CBZ.shopPlans = { walls: walls, backOfHouse: backOfHouse, fit: fit, jewelry: jewelry, room: room, rangeBox: rangeBox, cores: cores, rear: rear,
     dealer: dealer, dealerDesk: dealerDesk, fitDealer: fitDealer };
 })();

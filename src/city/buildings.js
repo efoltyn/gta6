@@ -6426,10 +6426,13 @@
     // ---- WHAT KIND OF STREET DOOR -------------------------------------------
     const dressDef = DRESS && DRESS.style && CBZ.facadeDef ? CBZ.facadeDef(DRESS.style) : null;
     const doorKind = shellDoorKind(opts, dressDef, storeys, FACADE);
-    // a way out the back: the caller's (opts.backDoor), or the grammar's own
+    // a way out the back: the caller's (opts.backDoor, a plan or what plans it
+    // for this shell: city/shopplans.js rear), or the grammar's own
     const BACK = opts.garageGround || opts.showroom ? null
+      : typeof opts.backDoor === "function" ? opts.backDoor({ w: w, d: d, wt: WT, ox: ox, oz: oz, FH: FH, storeys: storeys, stairs: opts.stairs, doorSide: doorSide, localDoor: localDoor, air: opts.wallAir })
       : opts.backDoor !== undefined ? opts.backDoor
       : dressDef && dressDef.backDoor ? dressDef.backDoor(w, d, WT, doorSide, ox, oz) : null;
+    if (BACK && BACK.clear) keepRects.push(BACK.clear);
     // the hole: a transom light over the leaf where the storey has the height
     const DOOR_SILL = 0.13;                       // threshold top (the slab's top is 0.14)
     const transomDoor = (doorKind === "townhouse" || doorKind === "lobby" || doorKind === "office") && FH >= 3.0;
@@ -7819,7 +7822,7 @@
       rollBay: (function (r) { return r ? { s: r.s, t0: r.t0, t1: r.t1, y1: r.y1 } : null; })(bays.find(function (q) { return q.rollup; })),   // a drive-in bay's opening: whoever pulls its shutter down (city/modshop.js)
       // the back door (opts.backDoor), building-local on the back wall's outer
       // face + its INWARD normal (like localDoor), its face and t; or null
-      backDoor: backDoor && backDoor.x != null ? { x: backDoor.x, z: backDoor.z, nx: backDoor.nx, nz: backDoor.nz, s: backDoor.s, t: backDoor.t } : null,
+      backDoor: backDoor && backDoor.x != null ? { x: backDoor.x, z: backDoor.z, nx: backDoor.nx, nz: backDoor.nz, s: backDoor.s, t: backDoor.t, room: BACK.room || null } : null,
       // THE SKIN (city/facade_openings.js): every opening cut in this shell,
       // the street door's kind and kit, the house number, and the window
       // pattern the distance proxy paints (core/farcull.js)
@@ -11542,6 +11545,8 @@
           placed.push(lot);
           continue;
         }
+        // (a way out the back, where the shop's floor leads to one: city/shopplans.js)
+        if (CBZ.shopPlans && !civicSpec && !porticoLive) shopOpts.backDoor = function (q) { return CBZ.shopPlans.rear(shop.kind, q); };
         const b = yield* makeBuilding.steps(root, lot.cx, lot.cz, w, d, shopStoreys, color, side, shopOpts);
         if (!porticoLive) signAwning(b, side, w, d, shop.sign, shop.name, shop.kind);
         // Counter toward the back, vendor behind it. The back wall is also

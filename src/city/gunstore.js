@@ -642,6 +642,8 @@
     const P = {
       inx: inx, inz: inz, tx: tx, tz: tz, halfIn: halfIn, halfTan: halfTan, wt: wt, T: T, Ti: Ti, Bi: Bi,
       ua: ua, ub: ub, SD: SD, BD: BD, backWall: backWall, wallA: wallA, wallB: wallB, vEnd: vEnd, doorU: doorU,
+      // the shell's own back door, in the back room (city/shopplans.js rear)
+      rear: b.backDoor && !backWall ? { u: b.backDoor.x * tx + b.backDoor.z * tz } : null,
       CD: CD, cv: cv, cu0: cu0, cu1: cu1, gateU: gateU, gateW: 1.0, rackU0: rackU0, rackU1: rackU1,
       // the staff door into the hall, behind the counter line (only where there is a hall)
       staffDoor: wallB ? { v: SD - 0.9, w: 0.9 } : null,
@@ -1809,7 +1811,7 @@
     const v0 = P.SD + P.T, v1 = v0 + P.BD, uc = (P.ua + P.ub) / 2;
     const alongX = Math.abs(P.tx) > 0.5;
     // shelving down the rear wall
-    const slen = Math.min(5.4, P.ub - P.ua - 2.6), su = P.ua + 1.5 + slen / 2;
+    const slen = Math.min(5.4, P.ub - P.ua - (P.rear ? 4.9 : 2.6)), su = P.ua + 1.5 + slen / 2;
     if (slen > 1.2) {
       at(su, v1, 0, -1);
       for (const sx of [-1, 0, 1]) for (const zz of [0.06, 0.42]) k.box(sx * (slen / 2 - 0.02), FY + 0.98, zz, 0.035, 1.96, 0.035, 0x6a7078, "metal");
@@ -1831,7 +1833,7 @@
     }
     // a pine crate of rifles, lid off, on the floor by the door side
     if (S.longNames.length) {
-      const cu = P.ub - 2.3, cv = v1 - 0.55;
+      const cu = P.rear ? P.rear.u - 1.6 : P.ub - 2.3, cv = v1 - 0.55;
       at(cu, cv, 0, -1);
       const CW = 1.15, CDp = 0.5, CH = 0.42, PINE = 0xb9925a, PINED = 0x9c7847;
       k.box(0, FY + 0.012, 0, CW, 0.024, CDp, PINED);

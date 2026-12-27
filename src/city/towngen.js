@@ -1499,8 +1499,11 @@
           // commercial.js); the automatic pick cannot tell them from a fuel depot
           const tradeDress = isShop && storeys < 2 && shellOpts && shellOpts.showroom && !shellOpts.dress && (sk === "carlot" || sk === "chop")
             ? Object.assign({}, shellOpts, { dress: { style: sk === "chop" ? "garage" : "showroom", accent: color } }) : shellOpts;
+          // a way out the back where the shop's floor leads to one (city/shopplans.js); a law office has its own
+          const rear = V2 && isShop && !LAW && !pick.civic && (TOWN_FIT[sk] || PLANNED_TRADES[sk]) && CBZ.shopPlans && shellOpts.backDoor === undefined
+            ? { backDoor: function (q) { return CBZ.shopPlans.rear(sk, q, true); } } : null;
           // (what the shell is told of its neighbours, and that its name goes over its door)
-          try { b = yield* mkSteps(root, bx, bz, w, d, storeys, shellColor, sideArg, Object.assign({}, tradeDress, { nameOver: !!(isShop && pick.name && !pick.civic), wallAir: CBZ.cityWallAir ? CBZ.cityWallAir(lots, lt, bx, bz, w, d) : undefined })); } catch (e) { b = null; }
+          try { b = yield* mkSteps(root, bx, bz, w, d, storeys, shellColor, sideArg, Object.assign({}, tradeDress, rear, { nameOver: !!(isShop && pick.name && !pick.civic), wallAir: CBZ.cityWallAir ? CBZ.cityWallAir(lots, lt, bx, bz, w, d) : undefined })); } catch (e) { b = null; }
           if (!b) return;
           // the shell's record under the data decided above (which wins, as the
           // object spread used to make it).
