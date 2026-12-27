@@ -201,14 +201,13 @@ async function stageBeach(input) {
       cx = x0 + span * (sh.atFrac || 0.5); cy = sh.alt; cz = innerZ - 2.5;
       ax = cx - span * 0.22; ay = 0.0; az = ES - 6;
     }
-    // the numbers: span from the descriptor; sand/swash verts from the scene
-    let sandVerts = 0, swashVerts = 0;
+    // the numbers: span from the descriptor; sand verts and the coast strip's squares from the scene
+    let sandVerts = 0;
     CBZ.scene.traverse((o) => {
       if (!o.isMesh) return;
       if (o.material && o.material.name === "beach-dry-sand" && o.geometry.attributes.position) sandVerts += o.geometry.attributes.position.count;
-      if (o.userData && o.userData.beachSwash && o.geometry.attributes.position) swashVerts += o.geometry.attributes.position.count;
     });
-    facts = { beachSpanM: span, sandVerts, swashVerts };
+    facts = { beachSpanM: span, sandVerts, stripTiles: CBZ.cityShore && CBZ.cityShore.strip ? CBZ.cityShore.strip.tiles() : 0 };
   } else {
     const A = CBZ.surv.arena;
     const icx = A.center.x, icz = A.center.z, R = A.radius;
@@ -271,11 +270,11 @@ export default {
   readyExpression: "window.THREE && window.CBZ && CBZ.CONFIG",
   urlParams: { seed: 90210 },
   stageTimeoutMs: 600000,
-  metricsNote: "beachSpanM / islandBeachM / drySandM / wadeM are measured off the same descriptors and height functions the physics uses, not off pixels. sandVerts and swashVerts count the vertex-coloured surfaces (0 before = the flat quads). wetLineLive is the island's animated waterline rig. drawCalls keeps the honesty: the whole improvement rides in a handful of merged meshes.",
+  metricsNote: "beachSpanM / islandBeachM / drySandM / wadeM are measured off the same descriptors and height functions the physics uses, not off pixels. sandVerts counts the town beach's own surface and stripTiles the squares of coast sand laid round the camera. wetLineLive is the island's animated waterline rig. drawCalls keeps the honesty: the whole improvement rides in a handful of merged meshes.",
   metrics: {
     beachSpanM: { label: "City beach span", unit: "m", better: "higher" },
     sandVerts: { label: "Sand surface verts", better: "higher" },
-    swashVerts: { label: "Swash apron verts", better: "higher" },
+    stripTiles: { label: "Coast strip squares", better: "higher" },
     islandBeachM: { label: "Island beach band", unit: "m", better: "higher" },
     drySandM: { label: "Island dry sand", unit: "m", better: "higher" },
     wadeM: { label: "Island wade band", unit: "m", better: "higher" },

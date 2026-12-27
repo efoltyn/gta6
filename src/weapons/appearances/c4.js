@@ -307,7 +307,7 @@
     g.add(pivot);
     const lever = mesh(THREE, G.lever, M.det, pivot, 0, -0.05, -0.004);
     lever.rotation.x = 0;
-    pivot.rotation.x = 0.42;           // open (sprung out)
+    pivot.rotation.x = 0.30;           // open (sprung out)
     // safety bail over the lever top
     const bail = mesh(THREE, G.bail, M.steel, g, 0, 0.055, -0.022);
     bail.rotation.y = Math.PI / 2;
@@ -317,7 +317,7 @@
     const coil = mesh(THREE, G.coil, M.wireG, g, 0, -0.075, 0.02);
     coil.rotation.x = Math.PI / 2;
     g.userData.lever = pivot;
-    g.userData.leverOpen = 0.42;
+    g.userData.leverOpen = 0.30;
     g.userData.leverShut = 0.02;
     // the fist closes on the body's middle; the fingers press the lever's
     // outer (-Z) face, measured where the sprung-open lever actually is;

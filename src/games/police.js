@@ -1471,42 +1471,42 @@
   function queueStaff() {
     const at = (k) => POSTS[k].slice(0, 2), chair = { cushion: 0.51 };
     // uniformed officers — city/outfits.js CAT.precinct: the patrol uniform and duty belt, NO cop flag.
-    qNPC("KOWALCZYK", { role: "sergeant", name: "Sgt. Kowalczyk", outfit: "precinct", skin: 0xdca87e,
+    qNPC("KOWALCZYK", { role: "sergeant", name: "Sgt. Kowalczyk", outfit: "precinct", skin: 0xe5bfad,
       at: at("KOWALCZYK"), face: POSTS.KOWALCZYK[2], post: "pinned", pose: "stand",
       dialogue: ["Visiting hours. Sit or don't.", "Name? Take a number.", "Third double this week. Don't test me."], sayColor: "#dfe7ff" });
-    qNPC("BRISCO", { role: "officer", name: "Ofc. Brisco", outfit: "precinct", skin: 0x9a6a48,
+    qNPC("BRISCO", { role: "officer", name: "Ofc. Brisco", outfit: "precinct", skin: 0x845c45,
       at: at("BRISCO"), face: POSTS.BRISCO[2], post: "pinned", pose: "stand",
       dialogue: ["Move it along, friend.", "That your face on the board?", "Coffee machine ate my dollar again."] });
-    qNPC("DASILVA", { role: "clerk", name: "Clerk da Silva", outfit: 0x5a6478, skin: 0xd8a882,
+    qNPC("DASILVA", { role: "clerk", name: "Clerk da Silva", outfit: 0x5a6478, skin: 0xcc9e84,
       at: at("DASILVA"), face: POSTS.DASILVA[2], post: "pinned", pose: "stand",
       dialogue: ["Cash only.", "No hoods at my window, sir.", "Next."] });
-    qNPC("PYE", { role: "clerk", name: "Ofc. Pye", outfit: "precinct", skin: 0xe8c098,
+    qNPC("PYE", { role: "clerk", name: "Ofc. Pye", outfit: "precinct", skin: 0xe8c4b4,
       at: at("CAGE"), face: POSTS.CAGE[2], post: "pinned", pose: "stand",
       dialogue: ["Rookie on the cage. Lucky me.", "Pal, I just work here.", "Six months in. Still get lost down here."] });
-    qNPC("MERCER", { role: "sergeant", name: "Sgt. Mercer", outfit: "precinct", skin: 0xba8a66,
+    qNPC("MERCER", { role: "sergeant", name: "Sgt. Mercer", outfit: "precinct", skin: 0xba8b6f,
       at: at("MERCER_DESK"), face: POSTS.MERCER_DESK[2], post: "pinned", pose: "sit", seatRef: chair,
       dialogue: ["Twenty-two years. I know a real star from a laminate.", "Son, I've seen every trick twice.", "Eighteen months to my pension."] });
     // detectives — CAT.detective: shirt and tie, shield on the belt (still kind:"staff", not cops).
-    qNPC("REYES", { role: "detective", name: "Det. Reyes", outfit: "detective", skin: 0xc08a5e,
+    qNPC("REYES", { role: "detective", name: "Det. Reyes", outfit: "detective", skin: 0xba8b6f,
       at: at("REYES_DESK"), face: POSTS.REYES_DESK[2], post: "pinned", pose: "sit", seatRef: chair,
       dialogue: ["That desk bites. Walk on.", "Case files are need-to-know."] });
-    qNPC("VOSS", { role: "detective", name: "Det. Voss", outfit: "detective", skin: 0xe0b090,
+    qNPC("VOSS", { role: "detective", name: "Det. Voss", outfit: "detective", skin: 0xe5bfad,
       at: at("VOSS_DESK"), face: POSTS.VOSS_DESK[2], post: "pinned", pose: "sit", seatRef: chair,
       dialogue: ["Your boy in there won't stop talking. Good.", "Every word's another charge."] });
     // LOU the bondsman — loud shirt, a civilian fixer (never a cop).
-    qNPC("LOU", { role: "bondsman", name: "Lou", outfit: 0xa04a68, skin: 0xe0b088,
+    qNPC("LOU", { role: "bondsman", name: "Lou", outfit: 0xa04a68, skin: 0xdfb7a3,
       at: [18.5, 4.4], face: 0, post: "pinned", pose: "stand",
       dialogue: ["Everything's for sale in here. Especially mercy.",
         "The vig keeps me sentimental.", "I bonded out his father too."] });
     // THE BOY — Lt. Decker, crew teal, a civilian in custody (driven manually).
-    qNPC("DECKER", { role: "detainee", name: "Lt. Decker", outfit: 0x1f6f6a, skin: 0xc89878,
+    qNPC("DECKER", { role: "detainee", name: "Lt. Decker", outfit: 0x1f6f6a, skin: 0xdfb7a3,
       at: HOLD.slice(0, 2), face: HOLD[2], post: "pinned", pose: "sit", seatRef: { cushion: 0.48 },
       dialogue: ["Kid. Get me out before they move me downtown.",
         "I didn't say nothing. Yet.", "Ma thinks I'm at work.",
         "Voss keeps smiling at me. I hate that."], sayColor: "#ffe9b8" });
     // THE WHEELMAN — Tino, the same crew teal as the boy (you can see whose car
     // it is). The job is his to tell and the ending is his to drive.
-    qNPC("TINO", { role: "driver", name: "Tino", outfit: 0x1f6f6a, skin: 0xb07a52,
+    qNPC("TINO", { role: "driver", name: "Tino", outfit: 0x1f6f6a, skin: 0xba8b6f,
       at: TINO.slice(0, 2), face: TINO[2], post: "pinned", pose: "stand",
       dialogue: ["Engine's warm. So is the block.", "I drive. I don't go inside.", "Decker owes me forty bucks. Bring him out."], sayColor: "#ffe9b8" });
   }

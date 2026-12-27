@@ -117,6 +117,8 @@
     // block hard-assigns it). Writing over a live thrust would flatten it into
     // a twitch — this is the two-writers-one-arm bug that d82675d unpicked.
     if (ch.punchT > 0 || ch.koT > 0 || ch.koPose || ch.staggerT > 0) return;
+    // (squared up to somebody: the knife stance has both his arms, entities/meleeposes.js)
+    if (ch._mK > 0.05) { n._shankBlend = 0; return; }
     /* THIS POSE OWNS THE ARM, and it has to. The first authoring damped
        toward the target at ~20%/frame, which is what the guard-torch carry
        does — but that one runs INSIDE the guard's own update, immediately

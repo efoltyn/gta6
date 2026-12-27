@@ -29,7 +29,7 @@ const ctx = vm.createContext({ console, Math, performance, Date });
 ctx.window = ctx; ctx.self = ctx;
 const always = [];
 ctx.CBZ = { CONFIG: {}, onAlways(o, f) { always.push(f); }, onUpdate() {}, onThird() {}, on() {} };
-for (const f of ["src/vendor/three.r187.js", "src/world/materials.js", "src/systems/fphands.js", "src/entities/footwear.js", "src/entities/character.js", "src/entities/watch.js", "src/entities/jewelry_kit.js", "src/entities/eyewear.js"]) {
+for (const f of ["src/vendor/three.r187.js", "src/world/materials.js", "src/systems/fphands.js", "src/entities/footwear.js", "src/entities/facedata.js", "src/entities/faces.js", "src/entities/character.js", "src/entities/watch.js", "src/entities/jewelry_kit.js", "src/entities/eyewear.js"]) {
   vm.runInContext(read(f), ctx, { filename: f });
 }
 const { THREE: T, CBZ } = ctx;
@@ -79,10 +79,13 @@ function vol(g) {
   for (const st of ["hoop", "stud"]) { const P = X.earParts(st); check(finite(P.metal), "earring " + st + ": finite"); }
   const tp = X.tiaraParts();
   check(finite(tp.metal) && finite(tp.gem) && tris(tp.gem) < 40000, "tiara: finite, " + tris(tp.gem) + " gem tris");
-  const gu = X.grillGeo(true, 0.1, 0.014);
-  check(finite(gu), "grill: finite");
-  gu.computeBoundingBox();
-  check(gu.boundingBox.max.z > 0.002, "grill caps stand in front of the teeth strip");
+  for (const low of [false, true]) {
+    const t = CBZ.faces.teeth("m", low, [1, 1, 1]), gu = X.grillGeo(t); t.computeBoundingBox(); gu.computeBoundingBox();
+    check(finite(gu) && tris(gu) === 8 * 16, "grill: finite, caps on eight teeth (" + tris(gu) + " tris)");
+    const over = gu.boundingBox.max.z * 1000 - t.boundingBox.max.z * 353.2;
+    check(over > 0.1 && over < 1, "grill caps stand on the teeth (" + over.toFixed(2) + " mm)");
+  }
+  { const g = X.grillGeo(CBZ.faces.teeth("m", false, [1, 1, 1]), true); g.computeBoundingBox(); const w = g.boundingBox.max.x - g.boundingBox.min.x; check(w > 0.020 && w < 0.045 && Math.abs(g.boundingBox.max.z) < 0.02, "a grill on a counter is as big as one (" + (w * 1000).toFixed(1) + " mm)"); }
 }
 
 // ---- 2. the drape on real bodies -----------------------------------------

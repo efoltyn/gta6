@@ -29,7 +29,7 @@ function world(device) {
   const run = (f) => vm.runInContext(read(f), ctx, { filename: f });
   ctx.CBZ.tattoo = { lazy: false };
   for (const f of ["src/vendor/three.r187.js", "src/config.js", "src/core/texfree.js", "src/world/materials.js", "src/systems/fphands.js", "src/entities/tattoo.js", "src/entities/footwear.js",
-    "src/entities/character.js", "src/entities/headwear.js", "src/entities/heritage.js"]) run(f);
+    "src/entities/facedata.js", "src/entities/faces.js", "src/entities/character.js", "src/entities/headwear.js", "src/entities/heritage.js"]) run(f);
   const { CBZ, THREE } = ctx;
   CBZ.scene = new THREE.Scene(); CBZ.camera = new THREE.PerspectiveCamera(60, 0.5, 0.1, 300); CBZ.camera.position.set(0, 1.6, 6); CBZ.camera.updateMatrixWorld(true); CBZ.camera.updateProjectionMatrix();
   // ---- a GPU of arrays. A texture is { w, h, d }, bottom row first

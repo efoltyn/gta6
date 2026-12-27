@@ -112,7 +112,7 @@
     seam: 0x1d201a, gunmetal: 0x2a2c2d, black: 0x0c0d0e, rubber: 0x161718, steel: 0x55595c,
     interior: 0x3a3f37, floor: 0x1f2120, panel: 0x18191a, screen: 0x1b2a2e, canvas: 0x5d5a45,
     blade: 0x26292b, edge: 0x7a7e80, tipCap: 0x8a8d8e,
-    suit: 0x5c6150, vest: 0x4b4d3c, helmet: 0x494d3d, visor: 0x101213, skin: 0xa77f63, glove: 0x2a2924,
+    suit: 0x5c6150, vest: 0x4b4d3c, helmet: 0x494d3d, visor: 0x101213, skin: 0xac7d61, glove: 0x2a2924,
     boot: 0x4a3f30, uniform: 0x6c6a52, kit: 0x575540, rifle: 0x1c1d1e, rope: 0x2b2a26, pack: 0x5a5641,
   };
   // the paint schemes rig.mark picks from (lit by Lambert)

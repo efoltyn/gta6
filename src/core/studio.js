@@ -300,8 +300,8 @@
       // built inside makeCharacter
       // eyes.js: how that body SEES when it is hurt (heavy lids, a flinch),
       // the one answer every game has instead of a red screen
-      files: ["systems/fphands.js", "entities/footwear.js", "entities/character.js", "entities/headwear.js", "entities/eyewear.js", "entities/watch.js", "entities/moves.js", "entities/gait.js", "entities/heritage.js", "entities/poses.js", "entities/soldier.js", "warlord/camo.js", "systems/armour.js", "entities/combatkit.js", "entities/crowdgpu.js", "entities/crowdstore.js", "systems/bodymass.js", "systems/eyes.js"],
-      publishes: ["human", "makeCharacter", "headwear", "eyewear", "heritageRoll", "animChar", "moves", "gait", "charPoses", "soldier", "camo", "armour", "combatKit", "crowdGPU", "crowds", "bodyMass", "meleeScale", "eyes"],
+      files: ["systems/fphands.js", "entities/footwear.js", "entities/facedata.js", "entities/faces.js", "entities/character.js", "entities/spine.js", "entities/headwear.js", "entities/eyewear.js", "entities/watch.js", "entities/moves.js", "entities/gait.js", "entities/heritage.js", "entities/poses.js", "entities/carry.js", "entities/soldier.js", "warlord/camo.js", "systems/armour.js", "entities/combatkit.js", "entities/crowdgpu.js", "entities/crowdstore.js", "systems/bodymass.js", "systems/eyes.js"],
+      publishes: ["human", "makeCharacter", "headwear", "eyewear", "heritageRoll", "animChar", "moves", "gait", "charPoses", "carry", "soldier", "camo", "armour", "combatKit", "crowdGPU", "crowds", "bodyMass", "meleeScale", "eyes"],
     },
 
     // ---- two people, hands on each other -------------------------------------
@@ -812,7 +812,7 @@
       needs: ["boot"],
       // + the wake field every sea samples (idle and free until something
       //   on the page disturbs the water through CBZ.waterWakeFor/Stamp)
-      files: ["world/water_spec.js", "world/water_pages.js", "world/water_wake.js", "world/water_wakefield.js"],
+      files: ["world/water_spec.js", "world/water_shore.js", "world/water_pages.js", "world/water_wake.js", "world/water_wakefield.js"],
       publishes: ["waterSeaMaterial", "waterWaveHeight", "waterAdoptSea"],
     },
     fx: {

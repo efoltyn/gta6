@@ -244,9 +244,10 @@
       // A pooled walker may have been recoloured since construction. Save the
       // worn face and build, never references to the rig, materials or scene.
       const ch = t.char || {}, made = t._made || {}, L = ch.look || made.look || {}, face = {};
-      for (const k of ["hair","hairStyle","longHair","beard","eye","eyeShape","nose","heritage","age","physique","stature"]) {
+      for (const k of ["hair","hairStyle","longHair","beard","eye","heritage","face","years","age","physique","stature"]) {
         if (["string","boolean","number"].includes(typeof L[k])) face[k] = L[k];
       }
+      if (ch.faceRest) face.faceId = ch.faceRest.id;
       if (ch.physique) face.physique = ch.physique;
       if (ch.stature) face.stature = ch.stature;
       const worn = ch._lookOn, style = CBZ.charHairStyle && safe(function () { return CBZ.charHairStyle(ch); });

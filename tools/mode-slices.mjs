@@ -145,6 +145,7 @@ const PRISON_ONLY = [
 const CITY_SHARED_CORE = new Set([
   'src/city/itemicons.js',
   'src/city/itemassets.js',
+  'src/city/carryitems.js',
   'src/city/weapon_thumbnails.js',
   'src/city/propuse.js',
   'src/city/economy.js',
@@ -483,6 +484,10 @@ const SURVIVAL_EXTRA_DROP_CITY = new Set([
   'src/city/carstrike.js',
   'src/city/keepers.js',
   'src/city/bank_fitout.js',
+  'src/city/moneywork.js',
+  'src/city/boltwork.js',
+  'src/city/tillwork.js',
+  'src/city/heldroom.js',
   'src/city/realtor_office.js',
   'src/city/storegoods.js',
   'src/city/dealership.js',

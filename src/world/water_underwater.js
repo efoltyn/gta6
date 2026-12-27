@@ -566,51 +566,6 @@
   }
 
   // ============================================================
-  //  TEXTURES (deterministic — fixed arithmetic, never Math.random)
-  // ============================================================
-  let causticTex = null;
-  function causticTexture() {
-    // Prefer the shared one if a neighbour published it; never hard-depend.
-    if (CBZ.waterCausticTexture) {
-      try {
-        const t = CBZ.waterCausticTexture();
-        if (t) return t;
-      } catch (e) {}
-    }
-    if (causticTex) return causticTex;
-    // A tileable caustic field: the classic "distance to the nearest cell
-    // centre of a warped periodic lattice", which produces the bright
-    // interlocking web sunlight makes on a pool floor. Integer frequencies
-    // keep every edge seamless under RepeatWrapping.
-    const N = 128;
-    const data = new Uint8Array(N * N * 4);
-    for (let y = 0; y < N; y++) {
-      const v = (y / N) * Math.PI * 2;
-      for (let x = 0; x < N; x++) {
-        const u = (x / N) * Math.PI * 2;
-        // three warped standing waves; the abs() ridges are the caustic lines
-        const a = Math.sin(u + Math.sin(v * 2.0) * 0.9);
-        const b = Math.sin(v + Math.sin(u * 3.0) * 0.7);
-        const c = Math.sin((u + v) * 1.5 + Math.sin(u - v) * 0.8);
-        let n = 1 - Math.min(1, (Math.abs(a) + Math.abs(b) + Math.abs(c)) * 0.42);
-        n = n * n * n;                       // sharpen into thin bright veins
-        const q = (y * N + x) * 4;
-        const p = Math.round(Math.max(0, Math.min(1, n)) * 255);
-        data[q] = p; data[q + 1] = p; data[q + 2] = p; data[q + 3] = 255;
-      }
-    }
-    causticTex = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
-    causticTex.wrapS = causticTex.wrapT = THREE.RepeatWrapping;
-    causticTex.magFilter = THREE.LinearFilter;
-    causticTex.minFilter = THREE.LinearMipmapLinearFilter;
-    causticTex.generateMipmaps = true;
-    causticTex.name = "cbz-uw-caustic";
-    causticTex.needsUpdate = true;
-    return causticTex;
-  }
-
-
-  // ============================================================
   //  IN-WORLD FX (built lazily on the first dive)
   // ============================================================
   // simulation.js owns render layer 1 (its exclusive overview mask). Layer 2

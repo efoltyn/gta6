@@ -1231,26 +1231,23 @@
   };
   /* ---- THE HURT BODY: what his open holes do to how he stands and moves,
      handed to the rig every tick (entities/meleeposes.js hurtPose reads
-     ch._hurt): the hole he has a hand on (hold: the worst one a hand can
-     reach) and the hunch over it, an arm that hangs, the sag of the blood
-     going, the flinch when rounds go past him or another one goes in. 0..1
-     each. */
+     ch._hurt): a hand pressed on a hole in the trunk and the hunch over it,
+     an arm that hangs, the sag of the blood going, the flinch when rounds go
+     past him or another one goes in. 0..1 each. */
   function hurtOff(a) { const ch = rigOf(a); if (ch && ch._hurt) ch._hurt.on = false; }
   function hurtOf(R, a) {
     const ch = rigOf(a);
     if (!ch) return;
-    let gut = 0, chest = 0, neck = 0, armL = 0, armR = 0, hold = null, hk = 0.1;
+    let gut = 0, chest = 0, armL = 0, armR = 0;
     for (let i = 0; i < R.bleeds.length; i++) {
       const b = R.bleeds[i];
       if (b.band >= 0.5) continue;
       const k = clamp01(0.45 + (b.rate0 || b.rate) * 70) * clamp01(b.rate / Math.max(1e-5, (b.rate0 || b.rate)) * 1.5);
       if (b.zone === "abdomen") gut = Math.max(gut, k);
       else if (b.zone === "chest") chest = Math.max(chest, k);
-      else if (b.zone === "neck") neck = Math.max(neck, k);
+      else if (b.zone === "neck") chest = Math.max(chest, k);
       else if (b.zone === "armL") armL = Math.max(armL, k);
       else if (b.zone === "armR") armR = Math.max(armR, k);
-      const h = !b.lp || !b.obj ? 0 : b.zone === "neck" ? k * 1.4 : b.zone === "abdomen" || b.zone === "chest" ? k : b.zone === "armL" || b.zone === "armR" ? k * 0.8 : 0;
-      if (h > hk) { hk = h; hold = b; }
     }
     const w = weak(R);
     const since = clock - R.lastHitT;
@@ -1258,11 +1255,11 @@
     let fl = since >= 0 && since < 0.6 && R.fistT !== R.lastHitT ? 1 - since / 0.6 : 0;
     if (CBZ.suppressionLevel) { try { fl = Math.max(fl, CBZ.suppressionLevel(a) || 0); } catch (e) { /* gunfx off */ } }
     const fp = isPlayer(a) && CBZ.fps && CBZ.fps.active;   // first person: your view, not a pose
-    const on = !fp && state(a) === "ok" && (gut + chest + neck + armL + armR + w + fl) > 0.02;
+    const on = !fp && state(a) === "ok" && (gut + chest + armL + armR + w + fl) > 0.02;
     let H = ch._hurt;
     if (!on) { if (H) H.on = false; return; }
-    if (!H) H = ch._hurt = { on: false, gut: 0, chest: 0, neck: 0, armL: 0, armR: 0, weak: 0, flinch: 0, hold: null, press: 0 };
-    H.on = true; H.gut = gut; H.chest = chest; H.neck = neck; H.armL = armL; H.armR = armR; H.weak = w; H.flinch = fl; H.hold = hold; H.press = clamp01(hk);
+    if (!H) H = ch._hurt = { on: false, gut: 0, chest: 0, armL: 0, armR: 0, weak: 0, flinch: 0 };
+    H.on = true; H.gut = gut; H.chest = chest; H.armL = armL; H.armR = armR; H.weak = w; H.flinch = fl;
   }
   function reset(a) {
     a = real(a);

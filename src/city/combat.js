@@ -1087,7 +1087,10 @@
     if (!t) return 0;
     const hd = Math.hypot(t.pos.x - a.pos.x, t.pos.z - a.pos.z) || 0.001;
     const ty = (t.pos.y || 0) + (t.isPlayer ? 1.05 : 0.91);  // target chest height × HUMAN_SCALE (was 1.5 / 1.3)
-    let armC = -Math.atan2(ty - ((a.pos.y || 0) + AIM_SHOULDER_Y), hd);
+    // (from where his shoulders are: a man on one knee, or leaning into his gun, holds it level all the same)
+    const ch = a.char;
+    let armC = -Math.atan2(ty - ((a.pos.y || 0) + AIM_SHOULDER_Y - (CBZ.soldier && ch ? CBZ.soldier.sunk(ch) : 0)), hd);
+    if (ch && ch.body && !ch.pronePose) armC -= ch.body.rotation.x;
     if (armC > AIM_ELEV_MAX) armC = AIM_ELEV_MAX;
     else if (armC < -AIM_ELEV_MAX) armC = -AIM_ELEV_MAX;
     return armC;

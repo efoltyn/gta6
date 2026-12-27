@@ -956,7 +956,7 @@
       obj.air = false; obj.carried = false;
       if (obj.vx != null) { obj.vx = 0; obj.vy = 0; obj.vz = 0; }
       grp.position.set(w.x, w.y, w.z);
-      if (grp.scale && grp.userData && grp.userData._bagScale) grp.scale.setScalar(grp.userData._bagScale);
+      if (grp.userData && grp.userData.size && CBZ.cashBags) CBZ.cashBags.fit(obj);
     }
     grp.updateMatrixWorld(true);
     return !!latchCargo(H, obj);

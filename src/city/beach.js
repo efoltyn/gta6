@@ -20,36 +20,22 @@
      road → promenade (here a timber boardwalk) → a planted FOREDUNE behind a
      slatted sand fence, cut by ACCESS PATHS with a shower and bins at each
      → the dry BACKSHORE (soft, pale, churned by feet: towels, umbrellas,
-     towers, a volleyball court) → the BERM crest → the FORESHORE, a gentle
-     beach face that is permanently damp below the high-water mark, glassy
-     where the swash film is on it, foam at the run-up front and a bubble
-     line where the last big wave stopped → a WRACK LINE of weed and
-     driftwood at the high-tide mark → the white-water band of the surf zone.
+     towers, a volleyball court) → the BERM → the beach face, 1 in 14 down to
+     the water and on under it, where the waves run up.
 
    THE SHORELINE IS ONE FUNCTION. CBZ.cityBeachBulge (below) is how far the
    sand pushes past the QUAY line at each x: a crescent between the seawall
    ends with beach cusps on it. city/continent.js folds it into the ONE shore
    field, and this file then finds the real zero crossing of that field per
-   column, so the drawn waterline, the wading line, the sea's cut and the
-   swash all sit on the same line by construction.
+   column, so the drawn waterline, the wading line and the sea's cut all sit
+   on the same line by construction.
 
-   THE SAND IS ONE MESH, ONE SHADER (MeshStandardMaterial + chunks): albedo
-   from the profile (linear colours, decoded), damp below the high-water
-   mark, the live swash film (glassy, roughness ~0.06 so the sun and sky
-   streak on it), the advancing foam front, the residual bubble line, wind
-   ripples and churned footprints as a distance-faded derivative bump, and a
-   shallow-water tint below sea level. The run-up comes from
-   CBZ.waterSwashPair — the same expression the sea shader's cbzSwash() uses.
+   THE SAND, THE WAVES AND THE WASH are world/water_shore.js's, the same as on
+   every other coast: this file lays the ground and gives it a colour.
 
-   THE SURF is a ribbon on the live water (heights from CBZ.citySeaHeightAt,
-   the same swell the sea draws): bores that roll in and spread, a broken
-   inner surf zone that brightens as each run-up starts. The baked surf in the
-   sea shader is suppressed here (this beach faces the 67 m harbour ring, and
-   "surf needs open water"), so this is the only surf the beach would have.
-
-   DRAW CALLS: sand 1 · surf 1 · ALL static structure (boardwalk, plaza,
+   DRAW CALLS: sand 1 · ALL static structure (boardwalk, plaza,
    dune fence, crossovers, towers, pier, umbrellas, towels, court, showers,
-   bins, rocks, wrack) merged into 1 vertex-colour mesh · palms 4 (2
+   bins, rocks, driftwood) merged into 1 vertex-colour mesh · palms 4 (2
    variants x trunk/crown, instanced) · loot 5-8 ·
    furniture (furnish pieces, batched by core/batch.js) · the floating dock.
 
@@ -61,11 +47,11 @@
    Publishes:
      CBZ.cityBuildBeach(city)       — world.js calls this once at build
      CBZ.cityBeachBulge(city, x, z) — the shoreline offset (continent.js)
-     CBZ.cityBeachBedY(x, z)        — drawn bed under the shallows (swim.js)
+     CBZ.cityBeachBedY(x, z)        — the drawn sand below the city's floor (tsunami.js)
      CBZ.cityBeachLoot()/LootReset()— the rifle-able coolers and bags
      CBZ.cityBeachPalms()           — the takeable-palm kit (tsunami.js)
      CBZ.cityBeachSeats()           — usable loungers/chairs/towels count
-     CBZ.beachSwimwear(r, skin, h)  — Shark Sim's beach dresser
+     CBZ.beachSwimwear(r, who)     — Shark Sim's beach dresser
 ============================================================ */
 (function () {
   "use strict";
@@ -100,13 +86,13 @@
 
   /* ---- THE SHORELINE ------------------------------------------------------
      Metres the beach pushes past the QUAY line (continent.js BAY0) at x: a
-     6.5 m base so the sand clears the harbour apron's 29 m asphalt edge, a
+     9 m base so the sand clears the harbour apron's 29 m asphalt edge, a
      crescent that peaks mid-beach (a beach between two hard points is a
      pocket, wider in the middle), beach CUSPS at ~29 m (the scalloped
      waterline every swash beach carries) and a slow wander. Ramps to 0 over
      12 m outside the span, where riprap covers the seawall ends. Smooth at
      the sea mask's 26 m texels within the 1.5 m land-cut margin. */
-  const BASE_OUT = 6.5, END_RAMP = 12;
+  const BASE_OUT = 9, END_RAMP = 12;
   function bulgeAt(x0, x1, x) {
     if (x <= x0 - END_RAMP || x >= x1 + END_RAMP) return 0;
     if (x < x0) return BASE_OUT * ss(x0 - END_RAMP, x0, x);
@@ -130,8 +116,6 @@
   const anglerSpots = [];    // { x, z, face, y } at each rod on the pier head
   let built = false;
   let palmField = null;
-  let sand = null;           // the sand mesh + its swash state
-  let surf = null;           // the surf ribbon
   let dock = null;           // the floating dock + its gangway
   let PROF = null;           // the solved profile (provider + bed read it)
 
@@ -255,9 +239,9 @@
   // =========================================================================
   //  PALETTE (display hexes; decoded to linear where they become vertex colour)
   // =========================================================================
+  const SAND = CBZ.SEA_SAND || [0.385, 0.318, 0.225];
   const C = {
-    sandDry: lin(0xd9c8a2), sandBleach: lin(0xe6d9bb), sandChurn: lin(0xcdb98f), sandShade: lin(0xb7a37f),
-    sandWrack: lin(0xb19a73),
+    sandDry: SAND, sandBleach: mul(SAND, 1.12), sandChurn: mul(SAND, 0.93), sandShade: mul(SAND, 0.62),
     deck: [lin(0x9c7f5c), lin(0x8f7352), lin(0xa58a66), lin(0x86694a)],
     deckDark: lin(0x3a2f24), wood: lin(0x8a7258), woodGrey: lin(0x9a9184), woodDk: lin(0x5a4835),
     white: lin(0xf1efe8), offWhite: lin(0xe3ded2), steel: lin(0xb9bec4), steelDk: lin(0x5d6369),
@@ -314,11 +298,11 @@
        bakeSig), so a later visit takes last visit's arrays. Everything with a
        side effect (colliders, seats, platforms, the rng stream) still runs. */
     const BSIG = (CBZ.bakeSig && CBZ.bakeGet && CBZ._plateSig && shoreAt)
-      ? CBZ.bakeSig("beach_glazed4|" + CBZ._plateSig + "|" + CBZ.bakeHash({ AX0: AX0, AX1: AX1, X0: X0, X1: X1, minX: minX, minZ: minZ, ES: ES, cx: cx, cz: cz, SEA: SEA, WSTEP: WSTEP, WN: WN, B: B }))
+      ? CBZ.bakeSig("beach_glazed6|" + CBZ._plateSig + "|" + CBZ.bakeHash({ AX0: AX0, AX1: AX1, X0: X0, X1: X1, minX: minX, minZ: minZ, ES: ES, cx: cx, cz: cz, SEA: SEA, WSTEP: WSTEP, WN: WN, B: B }))
       : null;
     let BAKE = null;
     try { BAKE = BSIG ? CBZ.bakeGet("city-beach", BSIG) : null; } catch (e) { BAKE = null; }
-    if (BAKE && !(BAKE.w && BAKE.w.length === WN && BAKE.pos && BAKE.col && BAKE.sh && BAKE.nrm && BAKE.idx &&
+    if (BAKE && !(BAKE.w && BAKE.w.length === WN && BAKE.pos && BAKE.col && BAKE.nrm && BAKE.idx &&
         BAKE.sp && BAKE.sn && BAKE.sc && BAKE.si && BAKE.ss && BAKE.ss.length === 4 && BAKE.sp.length === BAKE.sn.length && BAKE.sp.length === BAKE.sc.length)) BAKE = null;
     const bakeOut = {};
     if (BAKE) Wtab.set(BAKE.w);
@@ -373,7 +357,7 @@
       const inPlaza = ss(PLAZA.x0 - 3, PLAZA.x0, x) * (1 - ss(PLAZA.x1, PLAZA.x1 + 3, x));
       return 5.0 + (PLAZA.d1 + 0.2 - 5.0) * inPlaza;
     }
-    const Y_BACK = 0.50;
+    const Y_BACK = 0.50, FALL = 0.07;
     // the profile: y at (x, d). Pure, no allocation — the ground provider runs it.
     function sandYd(x, d) {
       const w = W(x), dl = w - d;
@@ -388,18 +372,11 @@
         const sh = ss(5.5, 8.3, d) * (1 - ss(9.0, 12.7, d));
         y += h * sh * (0.62 + 0.10 * (vn(x * 1.7, d, 3.2, 0xd1e) - 0.5));
       }
-      // berm lip + beach face + the shallows
-      const lip = 0.05 * Math.exp(-((dl - 9.4) * (dl - 9.4)) / 1.4);
-      // The face is a gentle 1:15 down to mean-tide grade (y 0) 1.6 m above
-      // the waterline, then the BEACH STEP: a 1:3 drop to the water, the
-      // way a swash beach ends. The step is also what keeps the walkable
-      // floor (every ground provider is clamped at 0) on the drawn sand to
-      // within a stride of the water instead of floating over the last 4 m.
-      let yF;
-      if (dl >= 1.6) yF = (Y_BACK - 0.02) * Math.pow(Math.min(1, (dl - 1.6) / 7.4), 0.9);
-      else if (dl >= 0) yF = SEA - SEA * (dl / 1.6);
-      else yF = Math.max(-2.6, SEA + 0.13 * dl - 0.0025 * dl * dl);
-      const k = ss(8.2, 10.6, dl);
+      // the berm's lip, and the face: 1 in 14 from there to the water and on
+      // under it, the fall every beach on this coast has (world/water_shore.js)
+      const lip = 0.05 * Math.exp(-((dl - 14.2) * (dl - 14.2)) / 2.4);
+      const yF = SEA + FALL * dl;
+      const k = ss(12.2, 15.4, dl);
       y = yF + (y + lip - yF) * k;
       if (d < APRON_D && y < 0.035) y = 0.035;   // never let the harbour apron's asphalt show through
       return y;
@@ -427,7 +404,7 @@
         const d = minZ - z;
         if (!(d >= dStart(x))) return null;
         const w = W(x);
-        if (d < w - 1 || d > w + 13) return null;
+        if (d < w - 8 || d > w + 14) return null;
         return sandYd(x, d);
       },
     };
@@ -450,6 +427,7 @@
     const A = new Acc(BAKE ? { p: BAKE.sp, n: BAKE.sn, c: BAKE.sc, i: BAKE.si, s: BAKE.ss } : null);   // the one static structure mesh
     const structMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 });
     structMat.name = "beach-structures";
+    if (CBZ.shoreTide) CBZ.shoreTide(structMat);             // (the pier's piles stand in the sea)
     let structMesh = null;                        // assigned at the end; colliders ref a proxy until then
     let sandGeo = null;
     const REF = new THREE.Object3D();             // stable collider ref for the merged statics
@@ -458,7 +436,7 @@
 
     // =====================================================================
     //  1) THE SAND — one grid, columns along the shore, rows from the road
-    //  to 14 m under the water, densest through the swash zone.
+    //  to 14 m past the waterline, where the coast's own sand takes over.
     // =====================================================================
     (function buildSand() {
       const xs = [];
@@ -471,26 +449,18 @@
       const NC = XS.length;
       const LAND = [0.3, 0.9, 1.5, 2.5, 3.5, 4.5, 5.2, 5.8, 6.4, 7.0, 7.6, 8.2, 8.8, 9.4, 10.0, 10.6, 11.2, 11.8, 12.4, 13.0, 13.8, 14.6];
       const MID = 6;
-      const SEAW = [10.5, 9.5, 8.75];
-      for (let dl = 8.0; dl >= -2.001; dl -= 0.5) SEAW.push(+dl.toFixed(2));
-      SEAW.push(-3.0, -4.5, -6.5, -9.0, -11.5, -14.0);
+      const SEAW = [16.2, 15.4, 14.6, 13.8, 13, 12.2, 11, 9.5, 8, 6.5, 5, 3.5, 2, 0.5, -1, -3, -6, -10, -14];
       const NR = LAND.length + MID + SEAW.length;
-      const bandR0 = LAND.length + MID + 3, bandR1 = LAND.length + MID + 3 + 21;   // the swash rows [dl 8 .. -2]
       const n = NC * NR;
-      const hit = !!(BAKE && BAKE.pos.length === n * 3 && BAKE.col.length === n * 3 && BAKE.sh.length === n && BAKE.nrm.length === n * 3 &&
+      const hit = !!(BAKE && BAKE.pos.length === n * 3 && BAKE.col.length === n * 3 && BAKE.nrm.length === n * 3 &&
         BAKE.idx.length === (NC - 1) * (NR - 1) * 6);
       const pos = hit ? BAKE.pos : new Float32Array(n * 3), col = hit ? BAKE.col : new Uint8Array(n * 3);
-      const aShore = hit ? BAKE.sh : new Float32Array(n), aSw = new Float32Array(n * 4);
-      if (hit) for (let k = 0; k < n; k++) {
-        const dl = aShore[k];
-        aSw[k * 4] = dl > 9 ? -9 : 0; aSw[k * 4 + 2] = dl > 9 ? -9 : 0; aSw[k * 4 + 3] = -9;
-      }
       if (!hit) for (let j = 0; j < NR; j++) {
         for (let i = 0; i < NC; i++) {
           const x = XS[i], w = W(x), ds = dStart(x);
           let d;
           if (j < LAND.length) d = LAND[j];
-          else if (j < LAND.length + MID) { const t = (j - LAND.length + 1) / (MID + 1); d = 14.6 + (w - 10.5 - 14.6) * t; }
+          else if (j < LAND.length + MID) { const t = (j - LAND.length + 1) / (MID + 1); d = 14.6 + (w - SEAW[0] - 14.6) * t; }
           else d = w - SEAW[j - LAND.length - MID];
           if (d < ds) d = ds;
           const k = j * NC + i;
@@ -499,18 +469,13 @@
           const z = zOf(d), y = sandYd(x, d);
           pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z;
           const dl = w - d;
-          aShore[k] = dl;
-          // static swash state: dry inland of the band, flooded seaward of it
-          aSw[k * 4] = dl > 9 ? -9 : 0; aSw[k * 4 + 2] = dl > 9 ? -9 : 0; aSw[k * 4 + 3] = -9;
           // ---- albedo (linear), the broad zones a texture would carry ----
           const grain = 1 + (vn(x, d, 0.9, 0x6a1) - 0.5) * 0.07 + (vn(x, d, 7.0, 0x6a2) - 0.5) * 0.08;
           let c = C.sandDry;
           const dh = duneH(x) * ss(5.5, 8.3, d) * (1 - ss(9.0, 12.7, d));
           c = mix3(c, C.sandBleach, Math.min(1, dh * 1.4));                        // wind-bleached dune crest
-          c = mix3(c, C.sandChurn, 0.55 * ss(rampStart(x) + 3, rampStart(x) + 6, d) * ss(7, 11, dl) * (1 - dh)); // trampled backshore
+          c = mix3(c, C.sandChurn, 0.55 * ss(rampStart(x) + 3, rampStart(x) + 6, d) * ss(9, 14, dl) * (1 - dh)); // trampled backshore
           if (d < BWK.d1 + 0.5 && x > BWK.x0 && x < BWK.x1) c = mix3(c, C.sandShade, 0.6);  // under the boardwalk
-          const wr = Math.exp(-Math.pow((dl - (6.9 + 0.8 * (vn(x, 0, 23, 0x7a3) - 0.5))) / 0.85, 2));
-          c = mix3(c, C.sandWrack, 0.22 * wr);                                       // gentle damp-tide tint (no dark streak)
           col[k * 3] = Math.min(255, Math.max(0, Math.round(c[0] * grain * 255)));
           col[k * 3 + 1] = Math.min(255, Math.max(0, Math.round(c[1] * grain * 255)));
           col[k * 3 + 2] = Math.min(255, Math.max(0, Math.round(c[2] * grain * 255)));
@@ -527,10 +492,6 @@
       const gm = new THREE.BufferGeometry();
       gm.setAttribute("position", new THREE.BufferAttribute(pos, 3));
       gm.setAttribute("color", new THREE.BufferAttribute(col, 3, col instanceof Uint8Array));
-      gm.setAttribute("aShore", new THREE.BufferAttribute(aShore, 1));
-      const swA = new THREE.BufferAttribute(aSw, 4);
-      swA.setUsage(THREE.DynamicDrawUsage);
-      gm.setAttribute("aSw", swA);
       gm.setIndex(new THREE.BufferAttribute(idx, 1));
       // ANALYTIC normals off the profile itself: computeVertexNormals would
       // average in the zero-area rows the seawall clamp collapses and the
@@ -547,76 +508,17 @@
       }
       gm.setAttribute("normal", new THREE.BufferAttribute(nrm, 3, nrm instanceof Int8Array));
       gm.computeBoundingSphere();
-      bakeOut.pos = pos; bakeOut.col = col; bakeOut.sh = aShore; bakeOut.nrm = nrm; bakeOut.idx = idx;
-      if (CBZ.gpuOnlyAttrs && !(!BAKE && BSIG && CBZ.bakePut)) CBZ.gpuOnlyAttrs(gm, ["normal", "color", "aShore"]);
+      bakeOut.pos = pos; bakeOut.col = col; bakeOut.nrm = nrm; bakeOut.idx = idx;
+      if (CBZ.gpuOnlyAttrs && !(!BAKE && BSIG && CBZ.bakePut)) CBZ.gpuOnlyAttrs(gm, ["normal", "color"]);
       sandGeo = gm;
 
-      const mat = sandMaterial();
-      const m = new THREE.Mesh(gm, mat);
+      const m = new THREE.Mesh(gm, sandMaterial());
       m.name = "beach-dry-sand";
       m.receiveShadow = true; m.castShadow = false; m.matrixAutoUpdate = false;
-      // batch.js hands off (vertex colours + custom attributes); `dynamic`
-      // keeps farcull off a mesh whose buffer is rewritten every frame;
-      // beachSwash keeps the beach-shores preset's census meaningful
-      m.userData.beachSand = true; m.userData.beachSwash = true; m.userData.dynamic = true;
+      m.renderOrder = -9.5;                      // before the coast's own sand, which lies under it
+      m.userData.beachSand = true;               // (batch.js hands off)
       root.add(m);
-
-      // per-column swash state
-      const colX = new Float32Array(NC), colZW = new Float32Array(NC);
-      for (let i = 0; i < NC; i++) { colX[i] = XS[i]; colZW[i] = zOf(W(XS[i])); }
-      sand = {
-        mesh: m, mat, attr: swA, arr: aSw, nc: NC, r0: bandR0, r1: Math.min(NR - 1, bandR1),
-        colX, colZW, wl: new Float32Array(NC), fl: new Float32Array(NC),
-        live: typeof CBZ.waterSwashPair === "function" && (CBZ.CONFIG || {}).WATER_SWASH !== false && (CBZ.CONFIG || {}).WATER_V2 !== false,
-        cx: (AX0 + AX1) / 2, cz: zOf(20), pair: { s: 0, v: 0 },
-      };
-    })();
-
-    // =====================================================================
-    //  1b) THE SURF — white water on the live sea surface
-    // =====================================================================
-    (function buildSurf() {
-      const XS = [];
-      for (let x = AX0 + 3; x <= AX1 - 3 + 1e-6; x += 2.5) XS.push(x);
-      const NC = XS.length;
-      const DL = [1.2, 0.2, -1.2, -3.0, -5.5, -8.5, -12.0, -16.5];
-      const NR = DL.length, n = NC * NR;
-      const pos = new Float32Array(n * 3), aOff = new Float32Array(n), aRun = new Float32Array(n * 2);
-      for (let j = 0; j < NR; j++) for (let i = 0; i < NC; i++) {
-        const k = j * NC + i, x = XS[i], d = W(x) - DL[j];
-        pos[k * 3] = x; pos[k * 3 + 1] = SEA + 0.03; pos[k * 3 + 2] = zOf(d);
-        aOff[k] = -DL[j];
-      }
-      const idx = new Uint16Array((NC - 1) * (NR - 1) * 6);
-      let w = 0;
-      for (let j = 0; j < NR - 1; j++) for (let i = 0; i < NC - 1; i++) {
-        const a = j * NC + i, b = a + 1, c = a + NC, d = c + 1;
-        idx[w++] = a; idx[w++] = b; idx[w++] = c; idx[w++] = b; idx[w++] = d; idx[w++] = c;
-      }
-      const gm = new THREE.BufferGeometry();
-      const pA = new THREE.BufferAttribute(pos, 3); pA.setUsage(THREE.DynamicDrawUsage);
-      const rA = new THREE.BufferAttribute(aRun, 2); rA.setUsage(THREE.DynamicDrawUsage);
-      gm.setAttribute("position", pA);
-      gm.setAttribute("aOff", new THREE.BufferAttribute(aOff, 1));
-      gm.setAttribute("aRun", rA);
-      const nrm = new Int8Array(n * 3); for (let k = 0; k < n; k++) nrm[k * 3 + 1] = 127;
-      gm.setAttribute("normal", new THREE.BufferAttribute(nrm, 3, true));
-      gm.setIndex(new THREE.BufferAttribute(idx, 1));
-      gm.computeBoundingSphere();
-      if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(gm, ["normal", "aOff"]);
-      gm.boundingSphere.radius += 4;              // it heaves with the swell
-      const mat = surfMaterial();
-      const m = new THREE.Mesh(gm, mat);
-      m.name = "beach-surf";                     // (no "water"/"sea" in the name: the
-      m.renderOrder = 3;                         //  terrain-water test counts ONE sea mesh)
-      m.castShadow = false; m.receiveShadow = false; m.frustumCulled = true;
-      m.userData.beachSurf = true; m.userData.dynamic = true;
-      root.add(m);
-      // the heights are sampled at three rows per column and interpolated
-      const SAMPLE = [1, 4, 7];
-      surf = { mesh: m, pos: pA, run: rA, nc: NC, nr: NR, dl: DL, xs: XS, sample: SAMPLE,
-        zs: XS.map(function (x) { return DL.map(function (dl) { return zOf(W(x) - dl); }); }),
-        hs: new Float32Array(NC * 3) };
+      if (CBZ.waterCausticsApply) CBZ.waterCausticsApply(m);
     })();
 
     // =====================================================================
@@ -1287,7 +1189,7 @@
       for (let k = 0; k < 8; k++) {              // sparse bleached driftwood
         const x = AX0 + 8 + rng() * (AX1 - AX0 - 16);
         if (Math.abs(x - pierX) < 4) continue;
-        const dl = 7.2 + (rng() - 0.5) * 1.4, d = W(x) - dl, y = sandYd(x, d);
+        const dl = 7.6 + (rng() - 0.5) * 2.4, d = W(x) - dl, y = sandYd(x, d);
         const L = 0.6 + rng() * 1.5, a = rng() * Math.PI, r = 0.03 + rng() * 0.045;
         A.rod(x - Math.cos(a) * L / 2, y + r * 0.45, zOf(d) - Math.sin(a) * L / 2, x + Math.cos(a) * L / 2, y + r * 0.4, zOf(d) + Math.sin(a) * L / 2, r, 6, mul(C.drift, 0.92 + rng() * 0.2));
       }
@@ -1483,13 +1385,13 @@
     if (BSIG && !BAKE && CBZ.bakePut && bakeOut.pos) {
       try {
         const SA = structMesh ? A.arrays(structMesh.geometry) : { p: new Float32Array(0), n: new Int8Array(0), c: new Uint8Array(0), i: new Uint16Array(0), s: new Float32Array(4) };
-        CBZ.bakePut("city-beach", BSIG, { w: Wtab, pos: bakeOut.pos, col: bakeOut.col, sh: bakeOut.sh, nrm: bakeOut.nrm, idx: bakeOut.idx,
+        CBZ.bakePut("city-beach", BSIG, { w: Wtab, pos: bakeOut.pos, col: bakeOut.col, nrm: bakeOut.nrm, idx: bakeOut.idx,
           sp: SA.p, sn: SA.n, sc: SA.c, si: SA.i, ss: SA.s });
       } catch (e) { /* a full disk is a miss next time, never a broken beach */ }
     }
-    bakeOut.pos = bakeOut.col = bakeOut.sh = bakeOut.nrm = bakeOut.idx = null;
+    bakeOut.pos = bakeOut.col = bakeOut.nrm = bakeOut.idx = null;
     if (structMesh && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(structMesh.geometry, ["normal", "color"]);
-    if (sandGeo && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(sandGeo, ["normal", "color", "aShore"]);
+    if (sandGeo && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(sandGeo, ["normal", "color"]);
     if (structMesh) {
       structMesh.castShadow = true; structMesh.receiveShadow = true;
       root.add(structMesh);
@@ -1535,154 +1437,16 @@
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
   };
 
-  // the drawn bed under the shallows, for swim.js's wading model
+  // the drawn sand where it lies below the city's floor, and under the shallows
   CBZ.cityBeachBedY = function (x, z) { return PROF ? PROF.bed(x, z) : null; };
 
-  // =========================================================================
-  //  THE SAND SHADER (MeshStandardMaterial + chunks)
-  // =========================================================================
-  const SAND_U = {
-    uBSea: { value: -0.48 }, uBRunShift: { value: 0 }, uBTime: { value: 0 },
-    uBShallow: { value: new THREE.Vector3(0.10, 0.36, 0.34) },
-  };
-  const NOISE_GLSL = [
-    "float bHash( vec2 p ) { vec3 p3 = fract( vec3( p.xyx ) * 0.1031 ); p3 += dot( p3, p3.yzx + 33.33 ); return fract( ( p3.x + p3.y ) * p3.z ); }",
-    "float bNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );",
-    "  return mix( mix( bHash( i ), bHash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( bHash( i + vec2( 0.0, 1.0 ) ), bHash( i + vec2( 1.0, 1.0 ) ), f.x ), f.y ); }",
-  ].join("\n");
   function sandMaterial() {
-    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.95, metalness: 0, envMapIntensity: 0.55 });
+    let mat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
     mat.name = "beach-dry-sand";
-    mat.extensions = { derivatives: true };
     // the sand always owns the 3.5 cm it floats over the harbour apron
     mat.polygonOffset = true; mat.polygonOffsetFactor = -1; mat.polygonOffsetUnits = -2;
-    mat.onBeforeCompile = function (sh) {
-      const vs = sh.vertexShader, fs = sh.fragmentShader;
-      if (vs.indexOf("#include <project_vertex>") < 0 || fs.indexOf("#include <color_fragment>") < 0 ||
-          fs.indexOf("#include <roughnessmap_fragment>") < 0 || fs.indexOf("#include <normal_fragment_maps>") < 0) return;
-      Object.assign(sh.uniforms, SAND_U);
-      sh.vertexShader = vs
-        .replace("#include <common>", "#include <common>\nattribute float aShore;\nattribute vec4 aSw;\nvarying float vBShore;\nvarying vec4 vBSw;\nvarying vec3 vBW;")
-        .replace("#include <project_vertex>", "#include <project_vertex>\nvBShore = aShore; vBSw = aSw;\nvBW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;");
-      sh.fragmentShader = fs
-        .replace("#include <common>", "#include <common>\nvarying float vBShore;\nvarying vec4 vBSw;\nvarying vec3 vBW;\n" +
-          "uniform float uBSea;\nuniform float uBRunShift;\nuniform float uBTime;\nuniform vec3 uBShallow;\n" + NOISE_GLSL + "\n" +
-          "vec3 bPerturb( vec3 surf_pos, vec3 surf_norm, vec2 dHdxy, float fd ) {\n" +
-          "  vec3 vSigmaX = vec3( dFdx( surf_pos.x ), dFdx( surf_pos.y ), dFdx( surf_pos.z ) );\n" +
-          "  vec3 vSigmaY = vec3( dFdy( surf_pos.x ), dFdy( surf_pos.y ), dFdy( surf_pos.z ) );\n" +
-          "  vec3 R1 = cross( vSigmaY, surf_norm ); vec3 R2 = cross( surf_norm, vSigmaX );\n" +
-          "  float fDet = dot( vSigmaX, R1 ) * fd;\n" +
-          "  vec3 vGrad = sign( fDet ) * ( dHdxy.x * R1 + dHdxy.y * R2 );\n" +
-          "  return normalize( abs( fDet ) * surf_norm - vGrad ); }\n")
-        .replace("#include <color_fragment>", "#include <color_fragment>\n" + SAND_MAIN)
-        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = bRough;")
-        .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" +
-          "normal = bPerturb( - vViewPosition, normal, vec2( dFdx( bH ), dFdy( bH ) ) * bBumpK, faceDirection );");
-    };
-    mat.customProgramCacheKey = function () { return "cbzBeachSand3"; };
-    if (CBZ.terrainFogScale) CBZ.terrainFogScale(mat, 0.10);
-    return mat;
-  }
-  const SAND_MAIN = [
-    "float bRough = 0.95; float bH = 0.0; float bBumpK = 0.0;",
-    "{",
-    "  vec2 xz = vBW.xz;",
-    "  float dl = vBShore - uBRunShift;                  // metres inland of the waterline",
-    "  float run = vBSw.x, vel = vBSw.y, wl = vBSw.z, fl = vBSw.w;",
-    "  float dist = length( vViewPosition );",
-    // the swash film (covered now), recently covered, the damp zone below the high-water mark
-    "  float film = 1.0 - smoothstep( run - 0.12, run + 0.30, dl );",
-    "  float glisten = 1.0 - smoothstep( wl - 0.15, wl + 0.9, dl );",
-    "  float nD = bNoise( xz * 0.45 + 3.1 );",
-    "  float damp = 1.0 - smoothstep( 5.2 + nD * 1.2, 8.2 + nD * 1.4, dl );",
-    "  vec3 dry = diffuseColor.rgb;",
-    "  vec3 dampC = dry * vec3( 0.60, 0.575, 0.53 );",
-    "  vec3 c = mix( dry, dampC, max( damp * 0.88, glisten ) );",
-    "  c = mix( c, dampC * vec3( 0.80, 0.82, 0.86 ), film );",
-    // faint swash lines: the marks each spent run-up leaves on the damp face
-    "  float sl = smoothstep( 0.82, 0.98, sin( dl * 7.0 + bNoise( xz * 0.35 ) * 9.0 ) ) * damp * ( 1.0 - glisten );",
-    "  c *= 1.0 - 0.10 * sl;",
-    // foam: the advancing front, the froth behind it, the bubble line it leaves
-    "  float lace = smoothstep( 0.30, 0.78, bNoise( xz * 2.6 + vec2( uBTime * 0.15, -uBTime * 0.1 ) ) * 0.65 + bNoise( xz * 7.0 ) * 0.35 );",
-    "  float adv = smoothstep( -0.15, 0.55, vel );",
-    "  float front = ( 1.0 - smoothstep( 0.0, 0.42, abs( dl - run - 0.08 ) ) ) * ( 0.35 + 0.65 * adv );",
-    "  float froth = film * smoothstep( run - 2.2, run, dl ) * adv * 0.55;",
-    "  float bub = ( 1.0 - smoothstep( 0.0, 0.14, abs( dl - fl ) ) ) * ( 1.0 - smoothstep( 0.4, 3.5, fl - run ) ) * step( run + 0.25, fl );",
-    "  float foam = clamp( max( max( front, froth ), bub * 0.8 ) * lace * 1.25, 0.0, 1.0 ) * step( -0.5, dl );",
-    "  c = mix( c, vec3( 0.80, 0.82, 0.82 ), foam );",
-    // dry sand: soft multi-scale grain mottle and gentle wind-swept ripples
-    // (the old 0.42 m cell-fraction oval "footprints" were 5 cm x 2 cm in world
-    // space and stamped thousands of pellet/pill bumps across the whole beach)
-    "  float dryK = ( 1.0 - max( damp, glisten ) );",
-    "  float mott = bNoise( xz * 1.8 ) * 0.55 + bNoise( xz * 7.5 ) * 0.30 + bNoise( xz * 22.0 ) * 0.15;",
-    "  c *= 1.0 + ( mott - 0.5 ) * 0.08 * dryK;",
-    "  float rip = sin( dot( xz, vec2( 0.42, 0.91 ) ) * 28.0 + bNoise( xz * 0.45 ) * 8.0 );",
-    "  float softDrift = ( bNoise( xz * 0.75 + 4.3 ) - 0.5 ) * 0.012;",
-    "  float nearK = 1.0 - smoothstep( 6.0, 28.0, dist );",
-    "  bH = ( rip * 0.0055 + softDrift ) * dryK;",
-    "  bBumpK = nearK;",
-    // the light: dry sand is matte, damp sand smoother, the film a mirror
-    "  bRough = mix( 0.95, 0.72, damp );",
-    "  bRough = mix( bRough, 0.30, glisten );",
-    "  bRough = mix( bRough, 0.06, film * ( 1.0 - foam ) );",
-    "  bRough = mix( bRough, 0.65, foam );",
-    // under the sea surface: the shallows go turquoise and darken with depth
-    "  float depth = uBSea - vBW.y;",
-    "  if ( depth > 0.0 ) {",
-    "    float k = smoothstep( 0.0, 0.5, depth );",
-    "    c = mix( c, uBShallow * ( 0.85 + 0.3 * bNoise( xz * 0.8 + uBTime * 0.05 ) ), k * 0.55 ) * exp( -depth * 0.32 );",
-    "    bRough = mix( bRough, 0.5, k );",
-    "  }",
-    "  diffuseColor.rgb = c;",
-    "}",
-  ].join("\n");
-
-  // =========================================================================
-  //  THE SURF SHADER (lit Lambert, alpha from travelling foam bands)
-  // =========================================================================
-  const SURF_U = { uFTime: { value: 0 } };
-  function surfMaterial() {
-    const mat = new THREE.MeshLambertMaterial({ color: 0xe9f0f0, transparent: true, depthWrite: false, opacity: 1 });
-    mat.name = "beach-surf-foam";
-    mat.polygonOffset = true; mat.polygonOffsetFactor = -2; mat.polygonOffsetUnits = -4;
-    mat.onBeforeCompile = function (sh) {
-      if (sh.vertexShader.indexOf("#include <project_vertex>") < 0 || sh.fragmentShader.indexOf("#include <color_fragment>") < 0) return;
-      Object.assign(sh.uniforms, SURF_U);
-      sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\nattribute float aOff;\nattribute vec2 aRun;\nvarying float vFOff;\nvarying vec2 vFRun;\nvarying vec3 vFW;")
-        .replace("#include <project_vertex>", "#include <project_vertex>\nvFOff = aOff; vFRun = aRun;\nvFW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;");
-      sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying float vFOff;\nvarying vec2 vFRun;\nvarying vec3 vFW;\nuniform float uFTime;\n" + NOISE_GLSL)
-        .replace("#include <color_fragment>", "#include <color_fragment>\n" + [
-          "{",
-          "  vec2 p = vFW.xz; float off = vFOff; float t = uFTime;",
-          "  float ph0 = dot( p, vec2( 0.0031, 0.0047 ) ) * 1.7;",
-          "  float n1 = bNoise( p * 0.5 + vec2( t * 0.06, -t * 0.09 ) );",
-          "  float n2 = bNoise( p * 1.6 - vec2( t * 0.11, t * 0.05 ) );",
-          "  float n3 = bNoise( p * 4.3 + vec2( t * 0.2, 0.0 ) );",
-          // two sets of bores rolling in: thin and bright offshore, spreading thin near shore
-          "  float a = 0.0;",
-          "  for ( int k = 0; k < 2; k++ ) {",
-          "    float ph = fract( t / 8.5 + ph0 + float( k ) * 0.53 );",
-          "    float c0 = 15.5 * ( 1.0 - ph ) + 0.4;",
-          "    float w = 0.5 + 2.6 * ph;",
-          "    float b = 1.0 - smoothstep( 0.0, w, abs( off - c0 - w * 0.45 ) );",
-          "    b *= smoothstep( 0.0, 0.12, ph ) * ( 1.0 - 0.45 * ph ) * ( k == 0 ? 1.0 : 0.65 );",
-          "    a = max( a, b );",
-          "  }",
-          "  a *= smoothstep( 0.25, 0.7, n1 * 0.6 + n2 * 0.4 + 0.12 );",
-          // the inner surf zone: broken white water, brightest as a run-up starts
-          "  float inner = ( 1.0 - smoothstep( 0.0, 5.0, off ) ) * ( 0.30 + 0.7 * smoothstep( -0.2, 0.7, vFRun.y ) );",
-          "  a = max( a, inner * smoothstep( 0.35, 0.8, n2 * 0.55 + n3 * 0.45 ) );",
-          "  a *= 1.0 - smoothstep( 13.5, 16.5, off );",
-          "  a *= smoothstep( -1.2, -0.3, off );",
-          "  diffuseColor.a = clamp( a, 0.0, 1.0 ) * 0.88;",
-          "  diffuseColor.rgb *= 0.92 + 0.12 * n3;",
-          "}",
-        ].join("\n"));
-    };
-    mat.customProgramCacheKey = function () { return "cbzBeachSurf1"; };
-    return mat;
+    if (CBZ.shoreGround) mat = CBZ.shoreGround(mat, { sand: SAND, tread: 1, ripple: 0.45 });
+    return CBZ.terrainFogScale ? CBZ.terrainFogScale(mat, 0.10) : mat;
   }
 
   // =========================================================================
@@ -1806,79 +1570,6 @@
     D.gw.rotation.set(0, 0, Math.atan((landY - D.hingeY) / run));
   });
 
-  // =========================================================================
-  //  THE SWASH + SURF TICK — on the always chain behind the sea's own clock
-  //  (93 / 93.5), so the beach keeps moving while paused like the sea does.
-  //  Per column: the shared run-up (CBZ.waterSwashPair), a wet line that
-  //  dries back slowly, and the bubble line the last big run-up left. Only
-  //  the swash rows' slice of the attribute is uploaded.
-  // =========================================================================
-  const DRY_RATE = 0.16;        // m/s the wet line retreats down the face
-  const BUBBLE_CREEP = 0.06;    // m/s the bubble line slides back
-  const RANGE_M = 300;          // beyond this the beach is not worth a frame
-  let _swBank = 0, _swN = 0;
-  CBZ.onAlways(93.7, function (dt) {
-    const S = sand;
-    if (!S || g.mode !== "city" || !S.mesh.parent) return;
-    const P = CBZ.player;
-    const cam = CBZ.camera && CBZ.camera.position;
-    // THE PHONE POOL (config.js CBZ.phonePool): the swash is drawn detail; a
-    // phone works it out within 140 m and one frame in two on the time banked
-    const bpool = !!(CBZ.phonePool && CBZ.phonePool());
-    const rangeM = bpool ? 140 : RANGE_M;
-    const pDist = P && P.pos ? Math.hypot(P.pos.x - S.cx, P.pos.z - S.cz) : Infinity;
-    const cDist = cam ? Math.hypot(cam.x - S.cx, cam.z - S.cz) : pDist;
-    const dist = Math.min(pDist, cDist);
-    const far = dist > rangeM;
-    const t = CBZ.waterClock ? CBZ.waterClock() : 0;
-    SAND_U.uBTime.value = t; SURF_U.uFTime.value = t;
-    const seaY = CBZ.waterSeaY ? CBZ.waterSeaY() : (CBZ.SEA_Y != null ? CBZ.SEA_Y : -0.48);
-    SAND_U.uBSea.value = seaY;
-    // a surge (storm tide, tsunami drawdown) walks the waterline up the face
-    const surge = CBZ.waterSurge ? (+CBZ.waterSurge() || 0) : 0;
-    SAND_U.uBRunShift.value = surge * 12.0;
-    if (far || !S.live) return;
-    // Skip CPU beach swash vertex-buffer updates when the beach is completely
-    // occluded behind solid downtown skyscrapers.
-    if (CBZ.viewOcclusionValid && CBZ.viewOcclusionValid() && CBZ.isSphereOccluded(S.cx, 0, S.cz, 55)) return;
-    _swBank += Math.max(0, dt || 0);
-    if ((bpool || dist > 80) && (++_swN & 1)) return;
-    const NC = S.nc, arr = S.arr, pr = S.pair;
-    const dtc = Math.min(0.2, _swBank); _swBank = 0;
-    for (let i = 0; i < NC; i++) {
-      CBZ.waterSwashPair(S.colX[i], S.colZW[i], t, pr);
-      const run = pr.s > 0 ? pr.s : 0, vel = pr.v;
-      let wl = S.wl[i] - DRY_RATE * dtc; if (run > wl) wl = run; S.wl[i] = wl;
-      let fl = S.fl[i] - BUBBLE_CREEP * dtc; if (run > fl) fl = run; if (fl < 0) fl = 0; S.fl[i] = fl;
-      for (let j = S.r0; j <= S.r1; j++) {
-        const k = (j * NC + i) * 4;
-        arr[k] = run; arr[k + 1] = vel; arr[k + 2] = wl; arr[k + 3] = fl;
-      }
-    }
-    S.attr.clearUpdateRanges();
-    S.attr.addUpdateRange(S.r0 * NC * 4, (S.r1 - S.r0 + 1) * NC * 4);
-    S.attr.needsUpdate = true;
-
-    // ---- the surf ribbon rides the live swell
-    const F = surf;
-    if (!F || !CBZ.citySeaHeightAt) return;
-    const pos = F.pos.array, ra = F.run.array, nc = F.nc, nr = F.nr, SM = F.sample, hs = F.hs;
-    for (let i = 0; i < nc; i++) {
-      const x = F.xs[i], zs = F.zs[i];
-      let h = +CBZ.citySeaHeightAt(x, zs[SM[1]]);
-      if (!Number.isFinite(h)) h = seaY;
-      hs[i * 3] = h; hs[i * 3 + 1] = h; hs[i * 3 + 2] = h;
-      CBZ.waterSwashPair(x, zs[1], t, pr);
-      const rs = pr.s > 0 ? pr.s : 0, rv = pr.v, hy = h + 0.035;
-      for (let j = 0; j < nr; j++) {
-        const k = j * nc + i;
-        pos[k * 3 + 1] = hy;
-        ra[k * 2] = rs; ra[k * 2 + 1] = rv;
-      }
-    }
-    F.pos.needsUpdate = true; F.run.needsUpdate = true;
-  });
-
   // ---- PUBLIC --------------------------------------------------------------
   CBZ.cityBeachLoot = function () { return loot; };
   CBZ.cityBeachPalms = function () { return palmField; };
@@ -1923,19 +1614,18 @@
   const CAPS = [0xc8322f, 0x1f3a68, 0xf2f0ea, 0x13161c, 0x1fa7a8, 0xf28c28];
   const pk = (a, u) => a[(u * a.length) | 0];
 
-  CBZ.beachSwimwear = function (r, skin, hairs) {
+  // (who: entities/heritage.js somebody, the woman or the man whose name it is)
+  CBZ.beachSwimwear = function (r, who) {
     if (!(CBZ.game && CBZ.game.mode === "sharksim")) return null;
-    const fem = r() < 0.5;
+    const fem = who.build === "f", skin = who.skin;
     const look = r();
     const suit = pk(SWIM, r());
     const alt = r() < 0.35 ? pk(SWIM, r()) : suit;
     const hatU = r(), hatC = r();
-    const c = {
-      build: fem ? "f" : "m", skin: skin, hair: pk(hairs, r()),
-      longHair: fem && hatC < 0.6,
+    const c = Object.assign({}, who, {
       arms: skin, collar: skin, torso: skin, waist: skin,
       legs: skin, pelvis: skin, shins: skin, shoes: skin,
-    };
+    });
     let wear;
     if (!fem) {
       c.pelvis = c.legs = suit;

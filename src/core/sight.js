@@ -205,7 +205,10 @@
        "falling", he had no aircraft any more, and the sea went white to the horizon in the very moment of the crash
        (film air_two_liner, 2026-12-24). In the air is whoever was in the air and has not come down on anything. */
     const still = S.airborne && !!(pos && pos.y > 24 && (!P.grounded || P.dead) && !inLift && !inOriginIntro && pos.y - (CBZ.surfaceTopAt ? Math.max(CBZ.floorAt ? +CBZ.floorAt(pos.x, pos.z) || 0 : 0, +CBZ.surfaceTopAt(pos.x, pos.z, pos.y + 1, 0) || 0) : 0) > 6);
-    S.airborne = !!(pos && ((pos.y > 24 && (P._aircraft || chuting || falling)) || lifted || still));
+    // On a mountain he stands over the valley's haze as surely as in a plane (Frontier's range: src/frontier/world.js F.height).
+    const F = CBZ.frontier, hill = S.airborne ? 70 : 90;
+    const summit = !!(pos && F && F.height && pos.y > hill && !inLift && F.height(pos.x, pos.z) > hill - 25);
+    S.airborne = !!(pos && ((pos.y > 24 && (P._aircraft || chuting || falling)) || lifted || still || summit));
     const g = groundFar();
     const eyeY = Math.max(ey, pos ? pos.y : 0);
     const isPhone = CBZ.deviceClass === "phone";

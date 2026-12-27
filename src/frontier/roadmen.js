@@ -33,12 +33,12 @@
   const near=(p,q)=>hyp(p.x-q.x,p.z-q.z);
   function carry(j,dt){
     j.t+=dt;const car=!!j.to.pos,tb=car?K.tail(j.to):j.to;let busy=0;
-    for(const m of j.who){const q=m._carry;if(!q)continue;if(!ok(m)||m.rage){fell(m);if(m.char&&m.char.pose==="carryBox")pose(m,"stand");m._carry=null;continue;}
+    for(const m of j.who){const q=m._carry;if(!q)continue;if(!ok(m)||m.rage){fell(m);m._carry=null;continue;}
       busy++;const a=q.leg?tb:K.tail(j.from),d=near(m.pos,a);if(d>1.5){walk(m,a.x,a.z);q.at=0;continue;}if((q.at+=dt)<.45)continue;q.at=0;
-      if(!q.leg){const b=j.left>0&&near(j.from.pos,j.p0||(j.p0={x:j.from.pos.x,z:j.from.pos.z}))<3&&L.inCar(j.from).filter(b=>!b.fly).sort((a,b)=>b.slot-a.slot)[0];if(!b||!L.arms(b,m)){m._carry=null;busy--;continue;}j.left--;pose(m,"carryBox");q.b=b;q.leg=1;}
-      else{const b=q.b;pose(m,"stand");if(b&&b.by===m){const y=Math.max(0,F.height(a.x,a.z));if(car){L.down(b,m.pos.x,y+1,m.pos.z,b.rot);if(!L.hand(b,j.to,L.place(j.to),0))L.down(b,a.x+(j.n%3)*.6,y,a.z,b.rot);}else L.down(b,a.x+(j.n%3)*.64,y+((j.n/3|0)%3)*L.H,a.z+((j.n/9)|0)*.5,b.rot);b.goods.taken=true;j.n++;}q.leg=0;q.b=null;}
+      if(!q.leg){const b=j.left>0&&near(j.from.pos,j.p0||(j.p0={x:j.from.pos.x,z:j.from.pos.z}))<3&&L.inCar(j.from).filter(b=>!b.fly).sort((a,b)=>b.slot-a.slot)[0];if(!b||!L.arms(b,m)){m._carry=null;busy--;continue;}j.left--;q.b=b;q.leg=1;}
+      else{const b=q.b;if(b&&b.by===m){const y=Math.max(0,F.height(a.x,a.z));if(car){L.down(b,m.pos.x,y+1,m.pos.z,b.rot);if(!L.hand(b,j.to,L.place(j.to),0))L.down(b,a.x+(j.n%3)*.6,y,a.z,b.rot);}else L.down(b,a.x+(j.n%3)*.64,y+((j.n/3|0)%3)*L.H,a.z+((j.n/9)|0)*.5,b.rot);b.goods.taken=true;j.n++;}q.leg=0;q.b=null;}
     }
-    if(!busy||j.t>78){for(const m of j.who){fell(m);if(m._carry)pose(m,"stand");m._carry=null;}JOBS.splice(JOBS.indexOf(j),1);if(j.done)j.done(j);}
+    if(!busy||j.t>78){for(const m of j.who){fell(m);m._carry=null;}JOBS.splice(JOBS.indexOf(j),1);if(j.done)j.done(j);}
   }
 
   // ---------------------------------------------------------------- the road he is on: which, and which way

@@ -189,8 +189,33 @@
       seaMat.color.copy(seaNight).lerp(seaDay, k);
       if (CBZ.duskness) seaMat.color.lerp(seaDusk, CBZ.duskness * 0.5);
       // the shader sea lights itself from the scene's key light and sky
+      if (coast) {
+        const eye = CBZ.camera.position;
+        if (CBZ.shoreCurrent() !== coast) CBZ.shoreUse(coast);
+        coast.tick(eye.x, eye.z, CBZ.deviceClass === "phone" ? 1.2 : 1.6);
+        if (coast.strip) coast.strip.tick(eye.x, eye.z);
+      }
       if (seaMat2 && CBZ.waterDriveCommonUniforms) CBZ.waterDriveCommonUniforms(seaUniforms);
     });
+    /* THE SHORE (world/water_shore.js): waves, wet sand and the beach itself,
+       in a field that follows the eye along two hundred kilometres of coast.
+       What the drawn sea and the swimmer ask is the same signed distance. */
+    let coast = null;
+    function shoreLay(city, shoreAt) {
+      const T = city.mapTerrain, B = city.shore && city.shore.beach, wf = CBZ.waterField;
+      const band = function (v, a, b, w) { const t = Math.max(0, Math.min(1, Math.min(v - a, b - v) / w)); return t * t * (3 - 2 * t); };
+      coast = CBZ.cityShore = CBZ.shoreFollow({
+        signed: wf && wf.coastAt ? wf.coastAt : shoreAt, raw: shoreAt, seaY: SEA_Y, inland: T.inlandWaterAt, solid: CBZ.shoreStoneAt,
+        // the town beach looks on a channel the open sea does not reach, and has waves because it is a beach
+        open: B ? function (x, z, e) { return Math.max(e, 0.55 * band(x, B.x0 - 45, B.x1 + 45, 70) * band(z, city.minZ - 118, city.minZ + 4, 58)); } : null,
+        breaker: 1.05, runup: 4.2, slope: 0.07,
+      });
+      // (a country with a height field of its own has its own sand)
+      if (!T.heightAt && CBZ.shoreStrip) CBZ.shoreStrip({
+        parent: root, field: coast, sand: CBZ.SEA_SAND,
+        ready: function (m) { return CBZ.terrainFogScale ? CBZ.terrainFogScale(m, 0.08) : m; },
+      });
+    }
 
     // ---- roads: the drivable centre-line records every system reads ----
     // (traffic, props, roadrules junctions, approach, minimap...). The
@@ -720,7 +745,10 @@
     function groundHeightAt(x, z) {
       const real = realGround(x, z);
       const s = streetY(x, z);
-      return Math.max(0, real, s == null ? 0 : s);
+      const y = Math.max(0, real, s == null ? 0 : s);
+      if (y > 0 || s != null || !CBZ.shoreFloorAt) return y;
+      const b = CBZ.shoreFloorAt(x, z);      // the beach goes on down into the water (world/water_shore.js)
+      return b === null ? 0 : b;
     }
     // top of the DRAWN ground — what a decal (blood, scorch, tyre smear)
     // seats on. With the street and the floor now the same surface this is
@@ -1043,120 +1071,14 @@
       const shoreAt = city.mapTerrain && typeof city.mapTerrain.shoreAt === "function"
         ? city.mapTerrain.shoreAt : null;
 
-      // ---- the baked shore field (world/water_spec.js reads it, GPU and CPU)
-      // R: smooth land ramp centred 1.5 m inland over a 9 m band; the sea
-      //    discards R > 0.5, and the ramp makes that cut follow the coast.
-      // G: 1 - depth/2.4 m and B: depth/30 m, the water column from
-      //    city/waterfield.js's bathymetry law (min(1.1 d, 1.1 + 0.075 d) at
-      //    d metres offshore). Waves shoal on it, the body colour reads it.
-      // A: how enclosed (0 .. 1/4) and how open to the surf (1/4 .. 1): breaking surf needs open water in front of it.
-      // 640² over the map bounds.
-      let seaLandMaskTex = null, seaPick = null, seaWet = null;
-      const seaLandBounds = new THREE.Vector4(0, 0, 1, 1);
-      if (shoreAt && city.mapTerrain && city.mapTerrain.bounds) {
-        /* THE PICTURE OF THE DEPTHS ENDS IN DEEP WATER. Past its edge the sea is taken for thirty metres deep; Frontier's map
-           ends 300 m off its coast, where this law says 23, so from a plane a straight line ran through the sea with teal on
-           one side and blue on the other. Each side goes out until the coast is 400 m behind it. */
-        const mb = Object.assign({}, city.mapTerrain.bounds);
-        for (const side of ["minX", "maxX", "minZ", "maxZ"]) for (let k = 0; k < 10; k++) {
-          const alongX = side.charAt(3) === "Z", a = alongX ? mb.minX : mb.minZ, b = alongX ? mb.maxX : mb.maxZ; let near = -1e9;
-          for (let i = 0; i <= 90; i++) { const t = a + (b - a) * i / 90, s = +(alongX ? shoreAt(t, mb[side]) : shoreAt(mb[side], t)); if (s > near) near = s; }
-          if (!(near > -400)) break;
-          mb[side] += side.slice(0, 3) === "min" ? -160 : 160;
-        }
-        seaLandBounds.set(mb.minX, mb.minZ, mb.maxX, mb.maxZ);
-        const MS = CBZ.deviceClass === "phone" ? 384 : 640;
-        const mask = new Uint8Array(MS * MS * 4);
-        const sgn = new Float32Array(MS * MS);
-        for (let mz = 0; mz < MS; mz++) {
-          const wz = mb.minZ + (mb.maxZ - mb.minZ) * (mz + 0.5) / MS;
-          for (let mx = 0; mx < MS; mx++) {
-            const wx = mb.minX + (mb.maxX - mb.minX) * (mx + 0.5) / MS;
-            const signed = +shoreAt(wx, wz);
-            sgn[mz * MS + mx] = signed;
-            const land = Math.max(0, Math.min(1, 0.5 + (signed - 1.5) / 9));
-            const d = signed < 0 ? -signed : 0;
-            const depth = d > 0 ? Math.min(1.1 * d, 1.1 + 0.075 * d, 62) : 0;
-            const q = (mz * MS + mx) * 4;
-            mask[q] = Math.round(land * 255);
-            mask[q + 1] = Math.round(Math.max(0, Math.min(1, 1 - depth / 2.4)) * 255);
-            mask[q + 2] = Math.round(Math.max(0, Math.min(1, depth / 30)) * 255);
-            mask[q + 3] = 255;
-          }
-        }
-        /* SURF NEEDS OPEN WATER. A quay in a 60 m channel has no breaking
-           surf; a coast or a lake shore with hundreds of metres of water in
-           front of it does. Exposure = the deepest this field gets within
-           200 m straight out from the shore. Read off the samples just taken. */
-        (function surfExposure() {
-          const tx = (mb.maxX - mb.minX) / MS, tz = (mb.maxZ - mb.minZ) / MS;
-          const at = function (ix, iz) {
-            ix = ix < 0 ? 0 : ix >= MS ? MS - 1 : ix; iz = iz < 0 ? 0 : iz >= MS ? MS - 1 : iz;
-            return sgn[iz * MS + ix];
-          };
-          const expo = new Float32Array(MS * MS).fill(1), enc = CBZ.waterEnclosed ? CBZ.waterEnclosed(sgn, MS, tx, tz) : null;
-          for (let mz = 0; mz < MS; mz++) for (let mx = 0; mx < MS; mx++) {
-            const s0 = sgn[mz * MS + mx];
-            if (!(s0 < 0 && s0 > -40)) continue;
-            let gx = (at(mx + 1, mz) - at(mx - 1, mz)) / tx, gz = (at(mx, mz + 1) - at(mx, mz - 1)) / tz;
-            const L = Math.hypot(gx, gz);
-            if (!(L > 1e-6)) continue;
-            gx /= L; gz /= L;
-            let reach = -s0;
-            for (let d = 20; d <= 200; d += 20) {
-              const v = at(Math.round(mx - gx * d / tx), Math.round(mz - gz * d / tz));
-              if (v >= 0) break;
-              if (-v > reach) reach = -v;
-            }
-            const t = Math.max(0, Math.min(1, (reach - 35) / 85));
-            expo[mz * MS + mx] = t * t * (3 - 2 * t);
-          }
-          for (let mz = 0; mz < MS; mz++) for (let mx = 0; mx < MS; mx++) {
-            const i = mz * MS + mx;
-            let e = expo[i];
-            // a land texel takes its water neighbours' exposure (bilinear bleed)
-            if (sgn[i] >= 0) {
-              let m = -1;
-              for (let k = 0; k < 4; k++) {
-                const jx = mx + (k === 0 ? 1 : k === 1 ? -1 : 0), jz = mz + (k === 2 ? 1 : k === 3 ? -1 : 0);
-                if (jx < 0 || jz < 0 || jx >= MS || jz >= MS) continue;
-                const j = jz * MS + jx;
-                if (sgn[j] < 0 && expo[j] > m) m = expo[j];
-              }
-              if (m >= 0) e = m;
-            }
-            mask[i * 4 + 3] = Math.round((CBZ.waterShoreA ? CBZ.waterShoreA(e, enc ? enc[i] : 0) : e) * 255);
-          }
-        })();
-        seaLandMaskTex = new THREE.DataTexture(mask, MS, MS, THREE.RGBAFormat);
-        seaLandMaskTex.wrapS = seaLandMaskTex.wrapT = THREE.ClampToEdgeWrapping;
-        seaLandMaskTex.magFilter = seaLandMaskTex.minFilter = THREE.LinearFilter;
-        seaLandMaskTex.generateMipmaps = false;
-        seaLandMaskTex.needsUpdate = true;
-        if (CBZ.deviceClass === "phone" && CBZ.freeDataAfterUpload) CBZ.freeDataAfterUpload(seaLandMaskTex);
-        CBZ.citySeaFieldTexture = seaLandMaskTex;
-        CBZ.citySeaFieldBounds = seaLandBounds;
-        // where water meets land, for what of the sea is drawn (world/water_spec.js waterSeaPick): squares of two texels,
-        // wet if any texel in reach of the shader's own blend is
-        const _gl2Sea = CBZ.deviceClass === "phone" || (!(CBZ.renderer && CBZ.renderer.isWebGPURenderer) && (CBZ.renderer && CBZ.renderer.capabilities ? !!CBZ.renderer.capabilities.isWebGL2 : typeof WebGL2RenderingContext !== "undefined"));
-        if (_gl2Sea && CBZ.waterSeaPick) {
-          const N = MS >> 1, cw = (mb.maxX - mb.minX) / N, cd = (mb.maxZ - mb.minZ) / N, W = new Uint8Array(N * N), L = [];
-          for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { let w = 0; for (let b = Math.max(0, j * 2 - 1); !w && b <= Math.min(MS - 1, j * 2 + 2); b++) for (let a = Math.max(0, i * 2 - 1); a <= Math.min(MS - 1, i * 2 + 2); a++) if (sgn[b * MS + a] < 1.6) { w = 1; break; } W[j * N + i] = w; }
-          for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-            let edge = !i || !j || i === N - 1 || j === N - 1;
-            if (!edge && W[j * N + i]) for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) if (!W[(j + b) * N + i + a]) edge = true;
-            if (edge) L.push(mb.minX + (i + 0.5) * cw, mb.minZ + (j + 0.5) * cd);
-          }
-          seaWet = (x, z) => { const i = Math.floor((x - mb.minX) / cw), j = Math.floor((z - mb.minZ) / cd); return !(i >= 0 && j >= 0 && i < N && j < N) || W[j * N + i] === 1; };
-          seaPick = CBZ.waterSeaPick(Float32Array.from(L), Math.hypot(cw, cd) / 2, seaWet);
-        }
-      }
+      // its picture of the land and the depths (world/water_shore.js), read by the GPU and the CPU
+      const chart = shoreAt && city.mapTerrain.bounds && CBZ.shoreChart ? CBZ.shoreChart({ signed: shoreAt, bounds: city.mapTerrain.bounds, pick: true }) : null;
+      const seaWet = chart && chart.wet, seaPick = chart && chart.pick;
 
       // ---- uniforms: BY REFERENCE, never through UniformsUtils.merge ------
       const U = CBZ.waterCommonUniforms();
-      U.uSeaLandMask.value = seaLandMaskTex;
-      U.uSeaLandBounds.value.copy(seaLandBounds);
-      U.uSeaHasLandMask.value = seaLandMaskTex ? 1 : 0;
+      if (chart) { U.uSeaLandMask.value = chart.tex; U.uSeaLandBounds.value.copy(chart.bounds); }
+      U.uSeaHasLandMask.value = chart ? 1 : 0;
       U.uSeaY.value = SEA_Y;
       seaUniforms = U;
       CBZ.citySeaUniforms = U;
@@ -1195,6 +1117,7 @@
       sea.userData.surfaceOwner = "world-water";
       sea.userData.unifiedSurface = true;
       if (seaPick) sea.userData.packSelf = seaPick;
+      if (shoreAt && CBZ.shoreFollow) shoreLay(city, shoreAt);
       /* THE BED OF THE SEA, WHERE ONE CAN SEE IT. With the offshore range gone the backdrop tiles (world/terrain_overhaul.js)
          are nothing but the bed, 1.8 m under the water and deeper. Over land their own shader throws them away; through the
          water one sees sixty metres from the eye and no farther (world/water_spec.js CLARITY_FAR: past it the sheet is opaque).
@@ -1206,7 +1129,7 @@
         if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
         Object.defineProperty(o.userData, "packReach", { enumerable: true, get: function () { const c = CBZ.camera; return c && (c.position.y > SEA_Y + 1.6 || !seaWet(c.position.x, c.position.z)) ? 360 : 1e9; } });
       });
-      if (CBZ.landPick) try { root.traverse(function (o) { if (o.isGroup && o.name === "continent-underlay" && !o.userData.packOne) { o.userData.packOne = true; CBZ.landPick(o); } }); } catch (e) { console.error("[land pick]", e); }
+      if (CBZ.landPick) try { root.traverse(function (o) { if (o.isGroup && /^continent-(underlay|coast)$/.test(o.name) && !o.userData.packOne) { o.userData.packOne = true; CBZ.landPick(o); } }); } catch (e) { console.error("[land pick]", e); }
       root.add(sea);
       CBZ.citySea = sea;
       CBZ.citySeaMaterial = seaMat2;

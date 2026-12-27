@@ -1102,8 +1102,7 @@
   I.registerZone({
     id: "zone-bank-drawer", thumb: "armed", near: 2.2, kind: "bankdrawer", prio: 7, driving: false,
     find: function (px, pz, ctx) {
-      if (!CBZ.cityBankDrawerAt) return null;
-      return CBZ.cityBankDrawerAt(px, pz, REACH, ctx.pos.y);
+      return CBZ.cityBankDrawerReach ? CBZ.cityBankDrawerReach(px, pz, REACH, ctx.pos.y) : null;
     },
     options: [{
       id: "bank-drawer-take", slot: "e", bad: true,

@@ -1,17 +1,16 @@
 /* ============================================================
    systems/facial.js — EVERY HUMAN FACE ALIVE, AND CHEAP.
 
-   The face itself (sockets, eyeballs, lids, lashes, lips, teeth, the far
-   eye line) is built by entities/character.js and posed ONLY through
-   CBZ.human.facePose(rig, pose) / CBZ.human.faceLod(rig, near). This file
-   decides WHAT the face does:
+   The face itself is made by entities/faces.js, worn by entities/character.js
+   and posed ONLY through CBZ.human.facePose(rig, pose) / faceLod(rig, near) /
+   faceMid(rig, mid). This file decides WHAT the face does:
 
      • TIER — every rig makeCharacter builds registers here
        (CBZ.faceRegister), and is judged by ONE number: how many pixels tall
        his head is on the screen that draws him (rigHeadPx, below). While a
-       head is NEAR_PX or taller it is the real one: sockets, eyeballs, lids,
-       lips. Only under that, where a whole eye is one pixel, does it drop to
-       the FAR tier (light skull, a flat eye line). A lens, a big screen or a
+       head is MID_ON or taller it is his OWN, with eyes, brows, lashes and a
+       mouth that move; down to NEAR_PX a crowd's head with a crowd's eyes; under
+       that, where a whole eye is one pixel, the FAR one with nothing on it. A lens, a big screen or a
        photograph asks for more pixels and so gets more real heads; a distance
        in metres (it was 16-19) knew nothing about any of them, and put blank
        eyes on people a zoomed camera had at arm's length.
@@ -56,7 +55,8 @@
   const HEAD_M = 0.24;                              // chin to crown, as drawn
   const NEAR_PX = 7.5, FAR_PX = 6.2;                 // the real head from this tall; the light one under that (hysteresis)
   // the real head on fewer lines (character.js faceMid), as big as he is to the eye
-  const MID_ON = CBZ.deviceClass === "phone" ? 20 : 16, MID_OFF = MID_ON + 3;
+  const MID_ON = CBZ.deviceClass === "phone" ? 26 : 27, MID_OFF = MID_ON + 4;
+  const HAIR_ON = 52, HAIR_OFF = 58;                // under this tall his hair and beard are the middle tier's (character.js hairTier)
   const LIVE_PX = 14;                               // blinks and gaze every frame from this tall
   const TRACK_DIST = 8;                             // the player is "noticed" inside this
   const SPEAK_RATE = 14;                            // characters per second of a spoken line
@@ -176,12 +176,14 @@
   // ---- speech ---------------------------------------------------------------------
   // how open the mouth is on the character being spoken right now (0..1), or -1
   // when the line has been said
+  let _round = 0;
   function speechOpen(say, now) {
     const t = (now - say.t0) / 1000;
     if (t < 0) return 0;
     const f = t * (say.rate || SPEAK_RATE), i = f | 0, txt = say.text;
     if (i >= txt.length) return -1;
     const k = txt.charCodeAt(i) | 32;
+    _round = k === 111 ? 0.75 : k === 117 || k === 119 ? 1 : k === 114 ? 0.35 : 0;      // (o, u and w are said with the lips drawn together)
     let v;
     if (k === 97) v = 1;                                   // a
     else if (k === 111) v = 0.85;                          // o
@@ -227,6 +229,7 @@
   // WHAT HE SAYS SHOWS IN HIS FACE, unless he is in the middle of something worse
   const SAY_MOOD = { offer: "smile", greet: "smile", thanks: "smile", threaten: "angry", grieve: "grief", stop: "stern", refuse: "stern" };
 
+  function bumpedBy(rig) { const T = rig._jos; return !!(T && T.on && T.look > 0 && T.t > T.lookAt && T.by); }
   // what is this person looking at? writes st.tgt, returns true, or false for "nothing"
   function pickTarget(rig, a, st, mood, now) {
     // a face on camera plays to its lens: eye contact, whatever else is near
@@ -236,6 +239,8 @@
       st.tgt.set(e[12], e[13], e[14]);
       return true;
     }
+    // whoever has just knocked into him, before anybody (entities/jostle.js)
+    if (bumpedBy(rig) && headPoint(rig._jos.by, st.tgt)) return true;
     // the fight / the threat
     if (a && (mood === "angry" || mood === "fear")) {
       const foe = a.rage || a.foe || a.attacker || a.threat || a.mem;
@@ -282,14 +287,6 @@
     return false;
   }
 
-  // the lids wear the head's own material (character.js); if anything swaps
-  // the head's material object (a re-skin, gore), the lids follow it
-  function syncLidTone(rig) {
-    const f = rig.face, h = rig.head;
-    if (!f || !f.lidUp || !h || !h.material) return;
-    if (f.lidUp.material !== h.material) { f.lidUp.material = h.material; f.lidLow.material = h.material; }
-  }
-
   function updateRig(rig, dt, now) {
     const H = HU();
     const st = stateOf(rig, now);
@@ -299,7 +296,6 @@
     if (part && (mood === "n" || mood === "smile" || mood === "hard" || mood === "worn") && SAY_MOOD[part.kind]) mood = SAY_MOOD[part.kind];
     const M = MOODS[mood] || MOODS.n;
     if (mood !== st.lastMood) { st.lastMood = mood; st.nextPick = 0; }
-    if ((frame + (rig._faceIx | 0)) % 30 === 0) syncLidTone(rig);
 
     // ---- lids: mood + blink ----
     st.lidU = damp(st.lidU, M.lidU, 9, dt);
@@ -324,8 +320,9 @@
     }
 
     // ---- gaze ----
-    if (M.look) {
-      if (now >= st.nextPick) {
+    const bump = bumpedBy(rig);                             // (he looks right round at him, and goes on looking as he goes)
+    if (M.look || bump) {
+      if (now >= st.nextPick || bump) {
         const had = st.hasTgt;
         st.hasTgt = pickTarget(rig, a, st, mood, now);
         st.nextPick = now + (mood === "fear" ? 180 : 300) + Math.random() * 500;
@@ -342,13 +339,14 @@
       _m.copy(near.matrixWorld).invert();
       _v.copy(st.tgt).applyMatrix4(_m);
       const R = rig.faceRest;
-      const dx = _v.x, dy = _v.y - R.eyeY, dz = _v.z - R.eyeZ;
+      const U = R.K.U, dx = _v.x * U[0], dy = (_v.y - R.eyeY) * U[1], dz = (_v.z - R.eyeZ) * U[2];      // (the head is drawn narrower than it is high: true lengths)
       const hz = Math.sqrt(dx * dx + dz * dz) || 1e-4;
-      if (dz > 0.05) {
+      if (dz > 18) {
         wantYaw = Math.atan2(dx, dz);
         wantPitch = Math.atan2(dy, hz);
-        wantVerge = Math.min(0.12, Math.atan2(R.eyeX, Math.sqrt(dx * dx + dy * dy + dz * dz)));
-      } else st.hasTgt = false;                             // it went behind him
+        wantVerge = Math.min(0.12, Math.atan2(R.K.eye[0] * 0.00108, Math.sqrt(dx * dx + dy * dy + dz * dz)));      // (his eyes are in the head's millimetres)
+      } else if (bump) wantYaw = dx > 0 ? 0.5 : -0.5;
+      else st.hasTgt = false;                               // it went behind him
     }
     // micro-saccades: a live stare is never perfectly still
     if (now >= st.nextSacc) {
@@ -364,10 +362,10 @@
     st.verge = damp(st.verge, wantVerge, 8, dt);
 
     // ---- mouth ----
-    let open = M.open;
+    let open = M.open, round = 0;
     let shape = M.mouth;
     if (speaking && mood !== "dead" && mood !== "out" && mood !== "sleep") {
-      const so = speechOpen(rig._say, now);
+      const so = speechOpen(rig._say, now); round = so > 0 ? _round : 0;
       if (so >= 0) {
         open = so > 0.02 ? Math.max(open * 0.5, 0.003 + so * (rig._say.loud ? 0.036 : 0.027)) : 0;
         if (mood === "angry") shape = so > 0.4 && rig._say.loud ? "snarl" : "n";
@@ -395,7 +393,7 @@
     p.lidU = st.lidU; p.lidL = st.lidL;
     p.yaw = st.yaw; p.pitch = st.pitch; p.verge = st.verge;
     p.open = st.open < 0.002 ? 0 : st.open;
-    p.mouth = shape; p.brow = M.brow; p.browY = st.browY;
+    p.mouth = shape; p.brow = M.brow; p.browY = st.browY; p.round = round; p.dt = dt; p.still = M.blink > 50;
     H.facePose(rig, p);
 
     // ---- the head follows the eyes (additive neck offset, never the player's own) ----
@@ -407,8 +405,8 @@
       neck.rotation.y -= st.addYaw + st.gy;
       neck.rotation.z -= st.gz;
       st.gx = st.gy = st.gz = 0;
-      if (you && (rig.aimingPose || rig.carryPose || rig.riding || rig.swimming || rig.skydiving || (rig.fall && rig.fall.on) || !(CBZ.speech && CBZ.speech.speakers && CBZ.speech.speakers().length))) st.hasTgt = false;
-      st.look = damp(st.look, st.hasTgt ? 1 : 0, 5, dt);
+      if (you && (rig.aimingPose || rig.carryPose || rig.riding || rig.swimming || rig.skydiving || (rig.fall && rig.fall.on) || !bump && !(CBZ.speech && CBZ.speech.speakers && CBZ.speech.speakers().length))) st.hasTgt = false;
+      st.look = damp(st.look, st.hasTgt ? 1 : 0, bump ? 10 : 5, dt);
       let yawOff = 0, pitchOff = 0;
       if (st.look > 0.002 && neck.parent && neck.parent.matrixWorld) {
         _m.copy(neck.parent.matrixWorld).invert();
@@ -416,12 +414,12 @@
         const dx = _v.x - neck.position.x, dz = _v.z - neck.position.z;
         const dy = _v.y - (neck.position.y + (rig.profile ? rig.profile.headSize * 0.55 * (rig.profile.headK || 1) : 0.33));   // the eye line, as the head is drawn
         const hz = Math.sqrt(dx * dx + dz * dz) || 1e-4;
-        if (dz > -0.2) {
-          yawOff = Math.max(-0.6, Math.min(0.6, Math.atan2(dx, dz) * 0.7)) * st.look;
+        if (dz > -0.2 || bump) {
+          yawOff = (bump ? Math.max(-1.15, Math.min(1.15, Math.atan2(dx, dz))) : Math.max(-0.6, Math.min(0.6, Math.atan2(dx, dz) * 0.7))) * st.look;
           pitchOff = Math.max(-0.24, Math.min(0.24, -Math.atan2(dy, hz) * 0.55)) * st.look;
         }
       }
-      st.addYaw = damp(st.addYaw, yawOff, 6, dt);
+      st.addYaw = damp(st.addYaw, yawOff, bump ? 11 : 6, dt);
       st.addPitch = damp(st.addPitch, pitchOff, 6, dt);
       if (part && M.look) {
         const u = since, k = part.kind, env = (a0, len) => { const q = (u - a0) / len; return q > 0 && q < 1 ? Math.sin(q * Math.PI) : 0; };
@@ -474,7 +472,7 @@
     if (!CBZ.programTicket || !rig.head || !HU().geometry) return true;
     if (nearAsk === undefined) {
       const R = rig.faceRest, o = Object.create(rig.head);
-      o.geometry = HU().geometry.head(R.form, R.nose, 0, (R.shade | 0) + 8 * (R.grown | 0));
+      o.geometry = HU().geometry.head(R.id, null, 0, HU().headShade(R)); o.morphTargetInfluences = undefined; o.updateMorphTargets();
       nearAsk = CBZ.programTicket(o);
     }
     if (!CBZ.programLinked(nearAsk)) return false;
@@ -499,7 +497,8 @@
       if (rig._pxAt !== stamp) { rig._pxAt = stamp; rig._px = px; } else if (px > rig._px) rig._px = px;
       const R = rig.faceRest;
       if (px >= NEAR_PX && !R.near) { if (!R.mid && HU().faceMid && !nearHeadReady(rig)) HU().faceMid(rig, true); HU().faceLod(rig, true); promoted = true; }
-      if (R.mid && px * eyeK > (rig.inCrowd ? 33 : MID_OFF) && HU().faceMid && nearHeadReady(rig)) { HU().faceMid(rig, false); promoted = true; }
+      if (R.mid && px * eyeK > (rig.inCrowd ? 44 : MID_OFF) && HU().faceMid && nearHeadReady(rig)) { HU().faceMid(rig, false); promoted = true; }
+      if (rig._hairMid && px * eyeK > HAIR_OFF) { HU().hairTier(rig, false); promoted = true; }
     }
     return promoted;
   }
@@ -566,10 +565,11 @@
       // (what the last picture made of him; an unmeasured face waits for its first measure rather than running full-rate at px=99)
       const px = rig._pxAt != null ? rig._px : (rig.faceCamera ? 99 : 0);
       if ((rig._tierAt == null || ((i + frame) & 7) === 0) && rig._autoLod && !rig._lodExt && rig._pxAt != null) rig._autoLod(true);
+      if (!rig._hairMid && px > 0 && px * eyeK < HAIR_ON && H.hairTier && !rig.faceCamera) H.hairTier(rig, true);
       if (R.near) {
         if (px > 0 && px < FAR_PX) { releaseNeck(rig); H.faceLod(rig, false); continue; }
         // (one of a crowd packed round you: the middle head from seven metres, city/mob.js)
-        if (!R.mid && px > 0 && px * eyeK < (rig.inCrowd ? 28 : MID_ON) && H.faceMid && !rig.faceCamera) H.faceMid(rig, true);
+        if (!R.mid && px > 0 && px * eyeK < (rig.inCrowd ? 38 : MID_ON) && H.faceMid && !rig.faceCamera) H.faceMid(rig, true);
       } else continue;                                      // a light head is promoted by the camera that sees it (measure)
       if (px <= 0 && !rig.faceCamera) continue;             // on nobody's screen: he keeps the face he had
       // (a blink is a tenth of a second and a few pixels: how often a face is worked out goes by its size too)
