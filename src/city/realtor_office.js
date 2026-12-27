@@ -573,7 +573,7 @@
     k.box(x, y + 0.008, z, 0.22, 0.016, 0.17, C.dark, "gloss", 0, ry);
     k.box(x + 0.03 * s, y + 0.1, z + 0.03 * c, 0.035, 0.19, 0.03, C.char, "metal", 0, ry);
     k.box(x, y + 0.11 + h / 2, z, w, h, 0.028, 0x15171a, "gloss", 0, ry);
-    k.box(x - 0.0165 * s, y + 0.11 + h / 2, z - 0.0165 * c, w - 0.03, h - 0.03, 0.004, SCREEN, "glow", 0, ry);
+    k.box(x - 0.0165 * s, y + 0.11 + h / 2, z - 0.0165 * c, w - 0.03, h - 0.03, 0.004, CBZ.screens ? CBZ.screens.pick(x, z, ["mail", "sheet", "desk", "doc"]) : SCREEN, CBZ.screens ? "screen" : "glow", 0, ry);
   }
   // a framed print hung on a wall: frame, mount, the print (z = 0 is the wall face)
   function framed(k, sh, cell, x, y, w, h, frameCol, kind) {
