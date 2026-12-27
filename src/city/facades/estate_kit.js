@@ -104,7 +104,7 @@
   }
   const CO = { e: 0, fy: 0, fx: 0, id: 0, id2: 0, ex: 0, k: 0 };
   // PAINT[name](u, v): light (0.5 = the tint as it is), height, warmth (-0.25..0.25)
-  let LUM = 0, HT = 0, W = 0;
+  let LUM = 0, HT = 0, W = 0, LEAVES = null;
   const put = (l, h) => { LUM = l; HT = h; }, warm = (k) => { W = k; };
   const PAINT = {
     plain(u, v) { put(0.5 + nz(u, v, 2) * 0.045 + nz(u, v, 9) * 0.02, 0.5 + nz(u, v, 6) * 0.05); },
@@ -139,7 +139,18 @@
     gravel(u, v) { const V = voronoi(u, v, 48, 48, 71), id = hash(V[2], 1, 3), k = ss(0.04, 0.35, V[1] - V[0]), n = nz(u, v, 2); put((0.5 + (id - 0.5) * 0.3 + n * 0.1) * (0.62 + 0.38 * k), 0.2 + 0.7 * k * (0.6 + 0.4 * id)); warm((hash(V[2], 2, 3) - 0.5) * 0.12); },
     flags(u, v) { const c = course(u, v, 2.4, 2.4, 0.8, 0.6, 0.5, 0.55, 0.012), n = nz(u, v, 5), m = nz(u, v, 14); put((0.5 + (c.id - 0.5) * 0.16 + n * 0.1 + m * 0.05) * (0.5 + 0.5 * c.k), 0.1 + 0.6 * c.k + n * 0.3); warm((c.id2 - 0.5) * 0.09); },
     setts(u, v) { const c = course(u, v, 1.2, 1.2, 0.12, 0.1, 0.5, 0.3, 0.014), n = nz(u, v, 14); put((0.5 + (c.id - 0.5) * 0.24 + n * 0.12) * (0.5 + 0.5 * c.k), 0.05 + 0.8 * ss(0, 0.03, c.e)); warm((c.id2 - 0.5) * 0.08); },
-    leaf(u, v) { const V = voronoi(u, v, 26, 26, 81), id = hash(V[2], 1, 8), a = 1 - ss(0.12, 0.62, V[0]), W = voronoi(u + 0.31, v + 0.17, 17, 17, 91), b = 1 - ss(0.1, 0.6, W[0]); put(0.17 + 0.46 * Math.max(a * (0.55 + 0.45 * id), b * 0.7) + nz(u, v, 3) * 0.1, Math.max(a * (0.5 + 0.5 * id), b * 0.6)); warm((id - 0.5) * 0.12); },
+    // leaves lying over one another: the highest of those that cover the place, its midrib, its rim over the dark behind
+    leaf(u, v) {
+      const n = 11, x = u * n, y = v * n, i0 = Math.floor(x), j0 = Math.floor(y); let top = -1, l = 0.13 + nz(u, v, 3) * 0.06, h = 0, w = 0;
+      if (!LEAVES) { LEAVES = []; for (let q = 0; q < n * n * 3; q++) { const t = hash(q, 1, 81) * 6.28318, s = 0.62 + 0.4 * hash(q, 2, 81); LEAVES.push([hash(q, 3, 81), hash(q, 4, 81), Math.cos(t), Math.sin(t), s, s * (0.24 + 0.1 * hash(q, 5, 81)), hash(q, 6, 81), hash(q, 7, 81)]); } }
+      for (let j = j0 - 1; j <= j0 + 1; j++) for (let i = i0 - 1; i <= i0 + 1; i++) for (let k = 0; k < 3; k++) {
+        const L = LEAVES[(mod(j, n) * n + mod(i, n)) * 3 + k]; if (L[6] < top) continue;
+        const dx = x - i - L[0], dy = y - j - L[1], a = (dx * L[2] + dy * L[3]) / L[4], b = (dy * L[2] - dx * L[3]) / L[5]; if (a < -1 || a > 1) continue;
+        const e = (1 - a * a) * (1 - 0.25 * a) - Math.abs(b); if (e < 0) continue;
+        top = L[6]; const rib = ss(0.02, 0.1, Math.abs(b)); l = (0.27 + 0.3 * L[6] + 0.1 * L[7]) * (0.72 + 0.28 * ss(0, 0.22, e)) * (0.84 + 0.16 * rib) * (b > 0 ? 1.06 : 0.94); h = 0.25 + 0.6 * L[6] + 0.12 * ss(0, 0.4, e); w = (L[7] - 0.5) * 0.16;
+      }
+      put(l, h); warm(w);
+    },
     log(u, v) { const y = v * 6, r = Math.floor(y), f = (y - r) * 2 - 1, g = nz(u + hash(r, 0, 6), v, 2, 30), a = Math.abs(f), k = nz(u, v, 1, 8); put(a > 0.9 ? 0.62 + g * 0.1 : (0.52 + (hash(r, 1, 6) - 0.5) * 0.1 + g * 0.18 + k * 0.1) * (0.62 + 0.38 * Math.sqrt(1 - a * a)), a > 0.9 ? 0.1 : 0.25 + 0.7 * Math.sqrt(1 - a * a) + g * 0.12); },
     seam(u, v) { const f = mod(u * 4, 1), a = Math.abs(f - 0.5) * 0.45, rib = 1 - ss(0.008, 0.016, 0.225 - a), n = nz(u, v, 6, 1), m = nz(u, v, 2); put(0.5 + n * 0.08 + m * 0.07 - (0.225 - a < 0.03 && !rib ? 0.1 : 0) + rib * 0.06, 0.2 + 0.75 * rib); },
   };
@@ -283,13 +294,15 @@
     if (ul < 0.02) { ux = 1; uz = 0; } else { ux /= ul; uz /= ul; }
     let vx = ny * uz - nz2 * uy, vy = nz2 * ux - nx * uz, vz = nx * uy - ny * ux;
     if (o && o.rot) { const a = ux, b = uy, d = uz; ux = vx; uy = vy; uz = vz; vx = -a; vy = -b; vz = -d; }
+    // (built at its place in the world, a sheet's v would run on into the next layer: whole repeats are taken off)
+    const v0 = o && o.uv ? 0 : Math.round((q[0] * vx + q[1] * vy + q[2] * vz) / L.h), u0 = o && o.uv ? 0 : Math.round((q[0] * ux + q[1] * uy + q[2] * uz) / L.w);
     const ns = o && o.ns, uv = o && o.uv, sun = ny < -0.3 ? 0.8 : 1, k0 = (o && o.k) || 1, g = this.ground, b0 = this.n;
     for (let i = 0; i < n; i++) {
       const x = q[i * 3], y = q[i * 3 + 1], z = q[i * 3 + 2], ii = f.s > 0 ? i : n - 1 - i;
       this.P.push(x, y, z);
       if (ns) { const m = ns[ii]; this.N.push(f.tx * m[0] + f.nx * m[2], m[1], f.tz * m[0] + f.nz * m[2]); } else this.N.push(nx, ny, nz2);
       const u = uv ? uv[ii][0] : x * ux + y * uy + z * uz, v = uv ? uv[ii][1] : x * vx + y * vy + z * vz;
-      this.U.push(u / L.w, v / L.h + L.i * 256);
+      this.U.push(u / L.w - u0, v / L.h - v0 + L.i * 256);
       let k = sun * k0; if (g != null && ny < 0.7) { const e = y - g; if (e < 0.9) k *= 0.74 + 0.26 * Math.max(0, e) / 0.9; }
       if (o && o.ks) k *= o.ks[ii];
       this.K.push(Math.min(255, c[0] * k), Math.min(255, c[1] * k), Math.min(255, c[2] * k));

@@ -50,9 +50,9 @@
   C.cityEstate.grounds=function(root,p,b,q){
     q=q||{};const S=EK.sheet({ground:0}),y0=p.y||0,T0=(C.HOUSE_PARTS&&C.HOUSE_PARTS.palAt(p.x,p.z))||{body:0xd8d2c4,trim:0xe6e0d2,roof:0x55595e},O=T0.own||{lay:"stucco",trim:T0.trim,rl:"slate"},kind=q.garden||"formal",lite=EK.lite;
     const A=t=>-t,aD=A(p.doorT!=null?p.doorT:p.t),hF=p.a+p.hd/2,fa=p.lotA/2-.35,half=p.lotT/2,dA=A(p.driveAt),dH=p.driveHalf,G=p.garage,seed=Math.round(p.cx*3+p.cz*7),rnd=i=>C.hash01?C.hash01(p.cx+i*1.7,p.cz-i*.9,0x9e1):.5;
-    const solid=(a0,a1,b0,b1,c0,c1)=>{const u=S.world(a0,0,c0),v=S.world(a1,0,c1),r={minX:Math.min(u[0],v[0]),maxX:Math.max(u[0],v[0]),minZ:Math.min(u[2],v[2]),maxZ:Math.max(u[2],v[2]),y0:y0+b0,y1:y0+b1,ref:null,dressing:"garden"};(C.colliders||[]).push(r);cols.push(r);},cols=[];
+    const solid=(a0,a1,b0,b1,c0,c1)=>{const u=S.world(a0,0,c0),v=S.world(a1,0,c1),r={minX:p.cx+Math.min(u[0],v[0]),maxX:p.cx+Math.max(u[0],v[0]),minZ:p.cz+Math.min(u[2],v[2]),maxZ:p.cz+Math.max(u[2],v[2]),y0:y0+b0,y1:y0+b1,ref:null,dressing:"garden"};(C.colliders||[]).push(r);cols.push(r);},cols=[],trees=[];
     S.low=lite;
-    S.at(p.cx,y0,p.cz,-p.tx,-p.tz,p.nx,p.nz,()=>{
+    S.at(0,0,0,-p.tx,-p.tz,p.nx,p.nz,()=>{
       // ---- the garage: its room and its doors stand; this is what they wear
       const R=b&&b._yard&&b._yard.rec;
       if(G&&R&&R.doors&&R.doors.length){
@@ -72,7 +72,7 @@
       const FL={formal:[0xe8e4dc,0xc86a86],yew:[0xb03a48,0xd9c24a],south:[0x7a5fa0,0xd8773a],cottage:[0xd884a0,0x7088c8],modern:[0xc9b887,0xa8a06a]}[kind];
       const flowers=(a0,a1,z0,z1,k,cl)=>{const n=Math.max(1,Math.round((a1-a0)/.5)),m=Math.max(1,Math.round((z1-z0)/.5));for(let i=0;i<n;i++)for(let j=0;j<m;j++)S.blob(a0+(a1-a0)*(i+.5)/n+(rnd(i*9+j+k)-.5)*.14,.13,z0+(z1-z0)*(j+.5)/m+(rnd(j*7+i+k)-.5)*.14,.2,.2,(i+j)%3?sh(cl,.85+.3*rnd(i+j*3+k)):GREEN,i*5+j+k,{rough:.45});};
       const soil=(a0,a1,z0,z1)=>S.box(a0,a1,-.05,.035,z0,z1,"plain",0x40332a,"b");
-      const tree=(a,c,h,r,cl,k)=>{S.rod([a,-.1,c],[a+.1,h*.5,c],.13,8,"wood",0x5c4a3a,.09);for(let i=0;i<3;i++){const t=i*2.1+k;S.rod([a+.08,h*.36,c],[a+Math.cos(t)*r*.6,h*.68,c+Math.sin(t)*r*.6],.06,6,"wood",0x5c4a3a,.03);}for(let i=0;i<6;i++){const t=i*2.4+k,u=i<5?.55:0;S.blob(a+Math.cos(t)*r*u,h*(.66+.11*(i%3)),c+Math.sin(t)*r*u,r*.62,r*.5,sh(cl,.88+.05*i),k*7+i,{rough:.34});}solid(a-.16,a+.16,0,2.4,c-.16,c+.16);};
+      const tree=(a,c,h)=>{const w=S.world(a,0,c);trees.push({x:p.cx+w[0],z:p.cz+w[2],s:h/5});};
       const fountain=(a,c,cl,tile)=>{const w=1.45;S.lathe(a,c,-.05,[[w,0],[w,.42],[w+.1,.44],[w+.1,.56],[w-.18,.56],[w-.18,.3]],24,"plain",cl);S.floor(EK.arc(a,c,w-.16,6.2832,0,24).slice(0,-1).reverse(),.36,"plain",tile||0x2f5a62);S.lathe(a,c,.3,[[.2,0],[.16,.1],[.12,.5],[.2,.62],[.7,.78],[.76,.86],[.66,.86],[.2,.74]],18,"plain",cl);S.lathe(a,c,1.02,[[.1,0],[.08,.3],[.12,.38],[.36,.48],[.38,.53],[.3,.53],[.06,.48],[.05,.7],[.09,.8],[0,.95]],14,"plain",cl);solid(a-w*.75,a+w*.75,0,.5,c-w,c+w);solid(a-w,a+w,0,.5,c-w*.75,c+w*.75);};
       const frame=(a0,a1,z0,z1,h,w)=>{S.hedge(a0,a1,z0,z0+w,0,h,BOX);S.hedge(a0,a1,z1-w,z1,0,h,BOX);S.hedge(a0,a0+w,z0+w,z1-w,0,h,BOX);S.hedge(a1-w,a1,z0+w,z1-w,0,h,BOX);solid(a0,a1,0,h,z0,z0+w);solid(a0,a1,0,h,z1-w,z1);solid(a0,a0+w,0,h,z0,z1);solid(a1-w,a1,0,h,z0,z1);};
       const Z0=c0;halves.forEach(([lo,hi,s,c0],n)=>{
@@ -84,7 +84,7 @@
           if(big&&w>5){const a0=s<0?hi-Math.min(w-1.6,8.5):lo+.2,a1=s<0?hi-.2:lo+Math.min(w-1.6,8.5),z0=cm-.95,z1=cm+.95;S.box(a0-.3,a1+.3,-.05,.14,z0-.3,z0,"plain",0x2c2f31,"b");S.box(a0-.3,a1+.3,-.05,.14,z1,z1+.3,"plain",0x2c2f31,"b");S.box(a0-.3,a0,-.05,.14,z0,z1,"plain",0x2c2f31,"b");S.box(a1,a1+.3,-.05,.14,z0,z1,"plain",0x2c2f31,"b");S.poly([[a0,.09,z1],[a1,.09,z1],[a1,.09,z0],[a0,.09,z0]],"plain",0x35545c);for(let i=0;i<3;i++)S.box(a0+1+i*1.1,a0+1.8+i*1.1,.05,.17,z0-.1,z1+.1,"slab",0xbdb5a5,"b");}
           for(let i=0;i<(lite?2:4);i++){const a=lo+w*(.12+.76*rnd(i+n*5)),c=c1-.5-rnd(i*3+n)*.7,r=.28+.4*rnd(i*7+n);S.blob(a,r*.4,c,r,r*.62,0x8d897f,i+n*4,{rough:.3});}
           const g=Math.round(w/(lite?1.1:.55));for(let i=0;i<g;i++){const a=lo+w*(i+.5)/g,c=c1+.25+(rnd(i+n)-.5)*.3,h=.6+.4*rnd(i*3+n);for(let k=0;k<5;k++){const t=k*1.26+i;S.poly([[a-.05,0,c],[a+.05,0,c],[a+Math.cos(t)*.3,h,c+Math.sin(t)*.25]],"leaf",sh(FL[k%2],.9+.2*rnd(k+i)));S.poly([[a+.05,0,c],[a-.05,0,c],[a+Math.cos(t)*.3,h,c+Math.sin(t)*.25]],"leaf",sh(FL[k%2],.8));}}
-          tree(big?(s<0?lo+1.6:hi-1.6):m,c0+.9,6.2,1.7,0x5d7a3c,n+3);return;
+          tree(big?(s<0?lo+1.6:hi-1.6):m,c0+.9,6.4);return;
         }
         if(kind==="cottage"){
           soil(lo+.1,hi-.1,c1-.9,c1+.35);flowers(lo+.3,hi-.3,c1-.75,c1+.2,n*31,FL[n%2]);for(let i=0,k=Math.round(w/1.5);i<k;i++)S.blob(lo+w*(i+.5)/k,.42,c0-.1,.62,.52,i%2?0x7d95cf:0xd9a5bd,i+n*9,{rough:.4});if(w>4)tree(m,cm,6.6,2.0,n?0x4f6f38:0x6a7f3d,n+5);return;
@@ -98,9 +98,12 @@
       });
       // the gate end of the walk: a pair of plinths with urns; along the far side a rank of trees
       if(kind!=="modern"&&kind!=="cottage")for(const s of [-1,1]){const a=aD+s*1.25,c=fa-.75;S.box(a-.26,a+.26,-.1,.72,c-.26,c+.26,"plain",q.stone||0xd6ccb4,"b");S.sweep([[a-.26,c-.26],[a-.26,c+.26],[a+.26,c+.26],[a+.26,c-.26]],.66,P.cap(.1,.05),"plain",q.stone||0xd6ccb4,{closed:true});S.urn(a,c,.76,.62,q.stone||0xd6ccb4,kind==="south"?0x6b7f55:FL[1]);solid(a-.26,a+.26,0,1.2,c-.26,c+.26);}
-      {const far=dA>0?-half+.7:half-.7,z0=hF-p.hd*.55,z1=Z0-1.2,n=Math.max(2,Math.round((z1-z0)/2.3));if(Math.abs(far-A(p.t))>p.hw/2+1.35)for(let i=0;i<=n;i++){const c=z0+(z1-z0)*i/n;if(kind==="south")S.cypress(far,c,0,5.6+rnd(i)*1.2,0x3a5330,i+3);else if(kind==="modern"){S.rod([far,0,c],[far+.1,4.4,c],.05,6,"plain",0xd9d6cc,.03);S.blob(far+.05,4.1,c,.6,1.4,0x6f8a48,i+8,{rough:.3});}else if(kind==="yew")S.topiary(far,c,0,3.1,"cone",0x2f4a2b,i);else{S.rod([far,0,c],[far,1.9,c],.07,7,"wood",0x5c4a3a);S.box(far-.5,far+.5,1.7,3.9,c-.95,c+.95,"leaf",sh(GREEN,1.0+.1*rnd(i)));}}}
+      {const far=dA>0?-half+.7:half-.7,z0=hF-p.hd*.55,z1=Z0-1.2,n=Math.max(2,Math.round((z1-z0)/2.3));if(Math.abs(far-A(p.t))>p.hw/2+1.35)for(let i=0;i<=n;i++){const c=z0+(z1-z0)*i/n;if(kind==="south")S.cypress(far,c,0,5.6+rnd(i)*1.2,0x3a5330,i+3);else if(kind==="modern"||kind==="cottage"){if(i%2===0||!lite)tree(far,c,kind==="modern"?4.6+rnd(i):5.4+rnd(i)*1.4);}else if(kind==="yew")S.topiary(far,c,0,3.1,"cone",0x2f4a2b,i);else{S.rod([far,0,c],[far,1.9,c],.07,7,"wood",0x5c4a3a);S.box(far-.5,far+.5,1.7,3.9,c-.95,c+.95,"leaf",sh(GREEN,1.0+.1*rnd(i)));}}}
     });
-    const m=S.mesh("estate-grounds");if(!m)return null;root.add(m);for(const c of cols)c.ref=m;return m;
+    const m=S.mesh("estate-grounds");if(!m)return null;m.position.set(p.cx,y0,p.cz);m.updateMatrix();root.add(m);for(const c of cols)c.ref=m;
+    // its trees are the towns' own (city/townkit.js), culled with the garden they stand in
+    if(trees.length&&C.townKit&&C.townKit.trees){const g=new window.THREE.Group();g.name="estate-trees";root.add(g);C.townKit.trees({root:g,y:y0,list:trees});for(const t of g.children.slice()){if(!t.count){g.remove(t);continue;}t.computeBoundingSphere();t.frustumCulled=true;}}
+    return m;
   };
 
   // a stainless cable rail along a plan path
