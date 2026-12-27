@@ -167,7 +167,6 @@
       p = A[key] = prop(kind); s.add(p); s.updateWorldMatrix(true, false);
       const k = 1 / (_s.setFromMatrixScale(s.matrixWorld).x || 1);
       p.scale.setScalar(k); p.position.set(0, -0.075 * k, 0.012 * k); A.props.push(p);      // (in the palm: the socket is his wrist)
-      void cap;
     }
     p.visible = true;
     return p;
@@ -904,7 +903,7 @@
     /* WHAT THE CORE SAID (mass.js massEvents): somebody near the lens has gone down. His
        mate calls it, and he does, for as long as nobody comes. */
     event: function (what, a, b) {
-      const m = MS.ref(a); void b;
+      const m = MS.ref(a);
       if (what === "down" && m && m.puppet) { m._fellAt = MS.t(); m._cry = MS.t() + 2.2 + 3 * hash(a, 4); m._cries = 0; }
     },
     /* WHERE HE IS LOOKING, for a lens in his head (camera/ride.js): his own hands, or the

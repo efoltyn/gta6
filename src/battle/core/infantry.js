@@ -850,16 +850,6 @@
       return false;
     }
     function forDiscB(x, z, R, fn) { forCells(x, z, R, ++hbStamp, fn); }
-    // visit rows of a grid inside a disc (fn returns true to stop)
-    function forDisc(g, x, z, R, fn) {
-      const cx0 = Math.max(0, Math.floor((x - R - g.x0) * g.ic)), cx1 = Math.min(g.w - 1, Math.floor((x + R - g.x0) * g.ic));
-      const cz0 = Math.max(0, Math.floor((z - R - g.z0) * g.ic)), cz1 = Math.min(g.h - 1, Math.floor((z + R - g.z0) * g.ic));
-      const st = g.start, L = g.list;
-      for (let cz = cz0; cz <= cz1; cz++) {
-        const b = cz * g.w;
-        for (let i = st[b + cx0], e = st[b + cx1 + 1]; i < e; i++) if (fn(L[i]) === true) return;
-      }
-    }
 
     /* ------------------------------------------------------------ helpers */
     function alive(r) { return r >= 0 && (G.life[r] === LIFE.alive || G.life[r] === LIFE.routed); }
@@ -1020,9 +1010,9 @@
 
     function think(r, dt) {
       I.stats.thinks++;
-      if (G.anc[r]) { ancThink(r, dt); return; }          // a man of the line of battle (below)
+      if (G.anc[r]) { ancThink(r); return; }          // a man of the line of battle (below)
       const D = D_(r), t = T_(r);
-      if (G.down[r]) { if (!HU || !HU.downed(r)) downThink(r, dt); return; }
+      if (G.down[r]) { if (!HU || !HU.downed(r)) downThink(r); return; }
       if (G.life[r] === LIFE.routed) { if (!HU || !HU.running(r)) routThink(r); return; }
       closeThreat(r);                                      // a man at arm's length is no search
       if (cqb(r, D, t)) return;                            // an empty gun and an enemy in reach
@@ -1366,7 +1356,7 @@
        after a few bursts from one place; he comes up when it slackens. The rig
        and the crowd draw it (G.up, G.duck); the eye, the rounds and the wounds
        read the same body. */
-    function workSpot(r, D, tx, tz) {
+    function workSpot(r, D) {
       const s = G.supp[r], simT = I.simT;
       if (G.up[r]) {
         const dry = G.mag[r] <= 0 || G.reloadT[r] > 0;
@@ -1400,7 +1390,6 @@
         if (G.post[r] !== p) setPost(r, p, true);
         G.duck[r] = up ? 0 : 1;
       }
-      void tx; void tz;
     }
 
     /* A MAN DOES NOT BOB. He keeps the posture he has just taken for a second
@@ -1542,7 +1531,7 @@
           /* A HELD LINE DIGS IN: each man finds the best thing to be behind
              within a few strides of where he formed up, once, and waits there
              on a knee facing the enemy. */
-          const o = I.order[G.side[r] ? 0 : 1], ex = sideX[G.side[r] ? 0 : 1], ez = sideZ[G.side[r] ? 0 : 1]; void o;
+          const ex = sideX[G.side[r] ? 0 : 1], ez = sideZ[G.side[r] ? 0 : 1];
           if (!known && liveN[G.side[r] ? 0 : 1]) G.face[r] = Math.atan2(ex - G.x[r], ez - G.z[r]);
           if (G.mv[r] === MOVE.crawl || G.mv[r] === MOVE.walk) {
             if (Math.hypot(G.gx[r] - G.x[r], G.gz[r] - G.z[r]) > 0.4) return;
@@ -1700,7 +1689,7 @@
       // ---- he has a place to fight from: he works it, while it is any good
       if (G.cvk[r]) {
         const gone = simT - G.seenT[r] > 9 && simT - G.crackT[r] > 5 && G.up[r];
-        if (!gone || simT < G.spotT[r]) { workSpot(r, D, tx, tz); return; }
+        if (!gone || simT < G.spotT[r]) { workSpot(r, D); return; }
         leaveSpot(r);
       }
       const usesGround = D.coverR > 0 && trait(r, 0xC0E) < 0.35 + D.coverR / 16;
@@ -1969,8 +1958,7 @@
        of them, drag themselves toward whatever is near that hides them, or just
        away from where it came from, and then lie still. (Before, every one of
        them was a prop from the moment he fell.) */
-    function downThink(r, dt) {
-      void dt;
+    function downThink(r) {
       G.tgt[r] = -1;
       if (G.post[r] !== POST.prone) { G.post[r] = POST.prone; G.postT[r] = 0; }
       if (G.duck[r] || G.cvk[r]) leaveSpot(r);
@@ -2020,7 +2008,6 @@
     }
 
     /* ============================================================ THE TRIGGER */
-    const _poi = { x: 0, y: 0, z: 0 };
     function trigger(r, dt) {
       const t = T_(r), D = t.D;
       if (!t.armed || G.down[r] || G.life[r] !== LIFE.alive || G.vlt[r] > 0) return;
@@ -3933,9 +3920,8 @@
       }
     }
     /* A MAN OF THE LINE THINKS: whom to fight at his front, his spear. */
-    function ancThink(r, dt) {
-      void dt;
-      if (G.down[r]) { G.eng[r] = 0; downThink(r, dt); return; }
+    function ancThink(r) {
+      if (G.down[r]) { G.eng[r] = 0; downThink(r); return; }
       if (G.life[r] === LIFE.routed) { G.eng[r] = 0; G.stc[r] = STC.rout; routThink(r); return; }
       const b = G.blk[r];
       const mode = b >= 0 ? BK.mode[b] : BM.melee;
@@ -4348,7 +4334,7 @@
     }
     // the closest the segment p0->p1 comes to the vertical axis of man b, over his height
     const _ph = { hit: -1, y: 0, s: 0 };
-    let _pj = 0, _jx0 = 0, _jy0 = 0, _jz0 = 0, _jx1 = 0, _jy1 = 0, _jz1 = 0, _jside = 0, _jby = -1;
+    let _jx0 = 0, _jy0 = 0, _jz0 = 0, _jx1 = 0, _jy1 = 0, _jz1 = 0, _jside = 0, _jby = -1;
     function visitPil(o) {
       if (o === _jby || G.side[o] === _jside || !alive(o)) return;
       if (G.ext[o] && G.ext[o] !== EXT.man) return;
@@ -4608,7 +4594,7 @@
        comes after. A host that loads it has it; Gang City's soldiers live by the city's own rules. */
     if (CBZ.battleHuman && cfg.human !== false) {
       const mid = [{ x: 0, z: 0 }, { x: 0, z: 0 }];
-      HU = I.human = CBZ.battleHuman.attach({ I: I, S: S, SQ: SQ, POST: POST, MOVE: MOVE, LIFE: LIFE, TASK: TASK, SPOT: SPOT, EXT: EXT, EV: EV, G: function () { return G; },
+      HU = I.human = CBZ.battleHuman.attach({ I: I, S: S, SQ: SQ, POST: POST, MOVE: MOVE, LIFE: LIFE, TASK: TASK, EXT: EXT, EV: EV, G: function () { return G; },
         trait: trait, ev: ev, alive: alive, fighting: fighting, D: D_, T: T_, setPost: setPost, leaveSpot: leaveSpot, disc: forDiscB, lineClear: lineClear, hAt: hAt, dropWork: dropWork,
         sideMid: function (s) { const q = mid[s ? 1 : 0]; q.x = sideX[s ? 1 : 0]; q.z = sideZ[s ? 1 : 0]; return q; } });
     }
@@ -4616,27 +4602,6 @@
     I.alive = alive; I.fighting = fighting;
     I.audit = function () {
       return { simT: I.simT, stats: I.stats, led: I.led, ms: I.ms, rounds: nR };
-    };
-    I.roundsInFlight = function () { return nR; };
-    // the line of battle at a glance: blocks by state, men in it, spears in the air and down
-    I.lineAudit = function () {
-      const by = {}, names = Object.keys(BM);
-      let men = 0, shields = 0, pila = 0, eng = 0;
-      for (let b = 0; b < BK.n; b++) {
-        if (!BK.nf[b]) continue;
-        const k = names[BK.mode[b]];
-        by[k] = (by[k] || 0) + 1;
-        men += BK.nf[b];
-      }
-      for (let r = 0, n = I.nRows || 0; r < n; r++) {
-        if (!G.anc[r] || G.life[r] !== LIFE.alive) continue;
-        if (G.shd[r]) shields++;
-        pila += G.pil[r];
-        if (G.eng[r]) eng++;
-      }
-      return { blocks: by, men: men, shields: shields, pila: pila, engaged: eng, inFlight: nJ, stuck: Math.min(I.nStuck, SCAP),
-        thrown: I.led.pila || 0, pilaHit: I.led.pilaHit || 0, blows: I.led.blows || 0, blowsIn: I.led.blowsIn || 0,
-        reliefs: I.led.reliefs || 0, shieldHits: I.led.shieldHits || 0, fallbacks: I.led.fallbacks || 0 };
     };
     return I;
   }

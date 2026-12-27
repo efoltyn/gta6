@@ -189,7 +189,7 @@ function coverPut(K, c, i0, i1, j0, j1) {
   }
   return any;
 }
-function massCover(ext, ground) {
+function massCover(ext) {
   const L = CBZ.colliders;
   if (!L || !L.length) return null;
   // (laid symmetric about the field's centre, as the ground is)
@@ -205,7 +205,6 @@ function massCover(ext, ground) {
     if (!c || c.minX == null || c.maxX < ext.x0 || c.minX > ext.x1 || c.maxZ < ext.z0 || c.minZ > ext.z1) continue;
     if (coverPut(K, c, 0, w - 1, 0, h - 1)) any = true;
   }
-  void ground;
   return any ? K : null;
 }
 /* THE WALLS OF THE CITY, ROUND THE FIGHT. Gang City's army opened the core without any map
@@ -392,7 +391,7 @@ MASS.begin = function (asBench, how) {
   STORE.reserve(total + 16);
   const ext = massExtent();
   MASS.ground = massGround(ext);
-  MASS.cover = massCover(ext, MASS.ground);
+  MASS.cover = massCover(ext);
   MASS.I = MASS.T = CBZ.battleInfantry.create(STORE, { ground: MASS.ground, cover: MASS.cover, seed: (lcg() * 0x7ffffffe) | 0 || 1 });
   if (SET.gap && SET.gap <= 100) MASS.I.wave = { wait: 4, every: 12, men: { desktop: 90, tablet: 56, phone: 30 }[CBZ.battleLod.device()] || 90 };       // (a mass this close comes over the crest a hundred at a time: a hundred rifles stop fifty)
   if (!HOST.street) footBuild();
@@ -711,7 +710,6 @@ MASS.orderRows = function (rows, order, homeOf) {
     MASS.I.squadOrder(q, k === 0 ? null : { keep: (order && order.keep) || 0, kind: k === 3 ? (order && order.type === "press" ? "press" : "advance") : k === 2 ? "move" : "hold", x: a.x / a.n, z: a.z / a.n, dig: !!(order && order.dig) });
   });
 };
-MASS.rebuildSquads = function () { MASS.buildSquads(); };
 
 /* ---------------------------------------------------------------- squads (what gets a rig) */
 /* A squad is men of the core: they get rigs when you are near and give them

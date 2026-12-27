@@ -52,7 +52,7 @@
   ["tq", "frozen", "rouse", "lift", "carry", "set", "carried", "yield", "kneel", "marched", "seated", "search", "sign", "jam", "take", "give", "check", "rest", "drink", "stare", "count", "prop", "walk", "feed"].forEach(function (k) { BUSY[ACT[k]] = 1; });
 
   function attach(K) {
-    const I = K.I, S = K.S, SQ = K.SQ, POST = K.POST, MOVE = K.MOVE, LIFE = K.LIFE, TASK = K.TASK, SPOT = K.SPOT, EXT = K.EXT, EV = K.EV;
+    const I = K.I, S = K.S, SQ = K.SQ, POST = K.POST, MOVE = K.MOVE, LIFE = K.LIFE, TASK = K.TASK, EXT = K.EXT, EV = K.EV;
     const trait = K.trait, ev = K.ev, alive = K.alive, fighting = K.fighting, D_ = K.D, T_ = K.T, setPost = K.setPost, leaveSpot = K.leaveSpot, disc = K.disc, sideMid = K.sideMid;
     const F = Float32Array, U8 = Uint8Array, I32 = Int32Array;
     S.col("act", U8); S.col("actT", F); S.col("actE", F); S.col("actO", I32, -1); S.col("actV", U8);
@@ -204,7 +204,7 @@
       });
       return best;
     }
-    function takeStep(r, D) {
+    function takeStep(r) {
       const o = H.o[r], t = T_(r);
       if (o < 0 || G.ammo[o] < t.magSize || I.simT - H.t[r] > 16 || (G.life[o] !== LIFE.dead && !alive(o))) { end(r); return false; }
       if (H.e[r] <= 0) {
@@ -224,7 +224,6 @@
       if (H.act[o] === ACT.give) end(o);
       tally(H.v[r] === 1 ? "crossload" : "scavenged");
       end(r);
-      void D;
       return false;
     }
     // (infantry.js cqb: the dry man whose mate is right beside him; the hands, for whoever is looking)
@@ -331,14 +330,13 @@
       else if (z < 0) H.frz[r] = Math.min(0, z + dt * 0.5);
       return H.frz[r] > nerve(r, D);
     }
-    function frozenStep(r, D, dt) {
+    function frozenStep(r, D) {
       stopHere(r);
       if (G.post[r] !== POST.prone && G.postT[r] <= 0) setPost(r, POST.prone, true);
       G.aimT[r] = 0;
       // (nobody near him any more: it leaves him by itself, slowly. An enemy at his elbow wakes anybody)
       const q = 1 - trait(r, 0xC04);
       if (I.simT - G.crackT[r] > 6 + 9 * q || (I.simT - H.t[r] > 16 + 24 * q && G.supp[r] < D.pinAt * 0.6) || (G.tgt[r] >= 0 && D2(r, G.tgt[r]) < 7)) { H.frz[r] = 0; end(r); tally("thawed"); return false; }
-      void dt;
       return true;
     }
     /* THE LEADER GOES AND GETS HIM. He is not pinned himself, the man is near:
@@ -746,7 +744,7 @@
       if (a) {
         switch (a) {
           case ACT.tq: return tqStep(r, D);
-          case ACT.frozen: if (yields(r, D, t, false)) { giveUp(r); return true; } return frozenStep(r, D, dt);
+          case ACT.frozen: if (yields(r, D, t, false)) { giveUp(r); return true; } return frozenStep(r, D);
           case ACT.rouse: return rouseStep(r);
           case ACT.lift: case ACT.carry: case ACT.set: return carryStep(r, D);
           case ACT.cover: return coverStep(r, D);
@@ -754,7 +752,7 @@
           case ACT.guard: return guardStep(r, D);
           case ACT.sweep: return sweepStep(r, D);
           case ACT.feed: return feedStep(r, D);
-          case ACT.take: if (H.v[r] === 3) { if (I.simT >= H.e[r]) end(r); stopHere(r); return true; } if (G.supp[r] > D.pinAt) { end(r); return false; } return takeStep(r, D);
+          case ACT.take: if (H.v[r] === 3) { if (I.simT >= H.e[r]) end(r); stopHere(r); return true; } if (G.supp[r] > D.pinAt) { end(r); return false; } return takeStep(r);
           case ACT.give: if (I.simT >= H.e[r]) { end(r); return false; } stopHere(r); if (H.o[r] >= 0) G.face[r] = Math.atan2(G.x[H.o[r]] - G.x[r], G.z[H.o[r]] - G.z[r]); return true;
           case ACT.sign: case ACT.jam: if (I.simT >= H.e[r]) end(r); return a === ACT.jam && G.mv[r] === MOVE.hold;
           case ACT.check: case ACT.count: case ACT.rest: case ACT.drink: case ACT.stare: return afterStep(r);
@@ -784,14 +782,14 @@
       const o = sourceOf(r, t);
       if (o < 0) return false;
       begin(r, ACT.take, o, 0);
-      return takeStep(r, D);
+      return takeStep(r);
     }
     // (a man running: cornered by somebody a few steps off, he stops and puts them up)
     HU.running = function (r) {
       const t = T_(r), z = H.act[r] === ACT.frozen;
       if (H.act[r] && !z) HU.drop(r);
       // (the one with his face in the dirt does not hear that they are all going)
-      if (z && frozenStep(r, t.D, 0.25)) { if (yields(r, t.D, t, true)) giveUp(r); return true; }
+      if (z && frozenStep(r, t.D)) { if (yields(r, t.D, t, true)) giveUp(r); return true; }
       if (!yields(r, t.D, t, true)) return false; giveUp(r); return true;
     };
     /* THE MAN ON THE GROUND. True: he has been decided for. */
@@ -867,8 +865,7 @@
       }
     };
     // for a tool or a lens that wants to see one of these: put a man in it
-    HU.begin = begin; HU.giveUpTo = function (r, c) { _ye = c; giveUp(r); }; HU.freeze = function (r) { H.frz[r] = 99; leaveSpot(r); begin(r, ACT.frozen, -1, 0); setPost(r, POST.prone, true); stopHere(r); };
-    void SPOT;
+    HU.begin = begin; HU.freeze = function (r) { H.frz[r] = 99; leaveSpot(r); begin(r, ACT.frozen, -1, 0); setPost(r, POST.prone, true); stopHere(r); };
     return HU;
   }
   CBZ.battleHuman = { attach: attach, ACT: ACT, SIGN: SIGN };
