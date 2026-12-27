@@ -1770,6 +1770,7 @@
           sharedMaterial: true, driveways: townDriveways,
         });
       } catch (e) { try { console.error("[towngen] street kit", cfg.name, e); } catch (e2) {} kit = null; }
+      if (kit && CBZ.roadJoins) CBZ.roadJoins.late();          // (built long after the highways, on a phone: they meet it now)
     }
     if (!kit && !PLAN) {
       const LITE = CBZ.facadeLite ? CBZ.facadeLite() : false, STEP = LITE ? 5 : 2.5;
