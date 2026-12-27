@@ -3783,6 +3783,12 @@
     // how far the seat stands out of the hips' section at y; the hips' own surface: how far out at |x| = ax, how wide
     S.gluteBack = (y) => Math.max(0, hipZ(S, seat[0], Math.min(y, pTop), -1) - S.pel(Math.min(y, pTop)).zb);
     S.hipZ = (ax, y, side) => hipZ(S, ax, y, side); S.hipA = (y) => hipA(S, y);
+    // how high his shirt lies over the shoulder at (x, z)
+    S.topAt = (x, z) => {
+      let lo = S.shoulderY, hi = S.yN + 0.02; const mid = S.full(S.slope(0.5)).zc, sd = z >= mid ? 1 : -1;
+      for (let i = 0; i < 16; i++) { const y = (lo + hi) / 2, r = ringOf(S, x, y, sd); if (Math.abs(x) < r.a && sd * (chestZ(S, r, x, r.y, sd, 0.5) - z) > 0) lo = y; else hi = y; }
+      return (lo + hi) / 2;
+    };
     return S;
   }
   /* THE SKIN of a grown trunk, as how far it stands off the barrel at |x| = ax:
@@ -3933,7 +3939,7 @@
   // over at the pivot and comes gently back out, so the edge of the shirt
   // hands over to the arm's own inner line without a corner.)
   // a grown one's edge, in arm half-widths out from the pivot by height over it: over the shoulder's point, down its front, and in to the armpit
-  const HOLE_X = pchip([-1.75, -1.3, -0.9, -0.45, 0, 0.5, HOLE_TOP], [-0.34, -0.50, -0.50, -0.30, -0.12, 0, 0.08]);
+  const HOLE_X = pchip([-1.75, -1.3, -0.9, -0.45, 0, 0.5, HOLE_TOP], [-0.32, -0.44, -0.38, -0.16, -0.03, 0.04, 0.08]);
   // a sleeveless top's lies in the groove between the chest and the shoulder, off the part of the arm that turns
   const HOLE_BARE = pchip([-1.75, -1.3, -0.9, -0.45, 0, 0.5, HOLE_TOP], [-0.34, -0.52, -0.64, -0.62, -0.50, -0.30, -0.02]);
   const sleeveless = (sk) => sk > 0.7 && sk < 1;
@@ -4669,10 +4675,51 @@
      their outline says; a coat or a loose shirt cut to the outline had a square of the
      trousers looking through it at the front of either hip. (out: x, z of its point at y) */
   function overThigh(S, y, out, clr) {
+    if (!S.kid) {
+      const t = thighAt(S, y); if (!t || y < S.hipY - 0.30 * S.vs) return;
+      clr += 0.10 * Math.max(0, S.hipY + 0.05 - y);
+      const dx = Math.abs(out[0]) - t.x, dz = out[1] - t.cz, q = Math.hypot(dx / (t.rx + clr), dz / (t.rz + clr)); if (q >= 1 || q < 1e-4) return;
+      if (dx > 0) { out[0] = Math.sign(out[0]) * (t.x + dx / q); out[1] = t.cz + dz / q; } else out[1] = t.cz + (dz < 0 ? -1 : 1) * (t.rz + clr) * Math.sqrt(1 - dx * dx / (t.rx + clr) / (t.rx + clr));
+      return;
+    }
     const r = S.thighF, up = y - S.hipY, h = up > 0 ? 1 - (up * up) / (0.92 * 0.92 * r * r) : 1; if (h <= 0 || y < S.hipY - 0.30 * S.vs) return;
     clr += 0.30 * Math.max(0, S.hipY + 0.05 - y);      // (a leg put forward, or out to the side)
     const R = 0.99 * r * Math.sqrt(h) + clr, ax = Math.abs(out[0]), dx = ax - S.P.hipX, d = Math.hypot(dx, out[1]); if (d >= R) return;
     if (dx > 0 && d > 1e-4) { out[0] = Math.sign(out[0]) * (S.P.hipX + dx * R / d); out[1] *= R / d; } else out[1] = (out[1] < 0 ? -1 : 1) * Math.sqrt(R * R - dx * dx);
+  }
+  /* WHAT HANGS OVER THE HIPS of a grown body goes straight across every hollow: round him at each
+     height (the hull of the ring), and down from the widest place to the hem. */
+  function hangDown(S, rings, ringStart, RV, Pp, oy) {
+    const at = [], X = [], Z = []; for (let i = 0; i < rings.length; i++) if (rings[i].y < S.pTop + 0.02 * S.vs) at.push(i);
+    if (at.length < 3) return;
+    const w = at.findIndex((i) => rings[i].y < S.hipY + 0.05 * S.pk), a = ringStart[at[Math.max(0, w)]] * 3, y0 = Pp[a + 1], yn = Pp[ringStart[at[at.length - 1]] * 3 + 1];
+    for (const i of at) {
+      const o = ringStart[i] * 3, I = []; for (let j = 0; j < RV; j++) { X[j] = Pp[o + j * 3]; Z[j] = Pp[o + j * 3 + 2]; I.push(j); }
+      I.sort((p, q) => X[p] - X[q] || Z[p] - Z[q]);
+      const side = (L) => { const H = []; for (const j of L) { while (H.length > 1) { const p = H[H.length - 2], q = H[H.length - 1]; if ((X[q] - X[p]) * (Z[j] - Z[p]) - (Z[q] - Z[p]) * (X[j] - X[p]) <= 0) H.pop(); else break; } H.push(j); } return H; };
+      const L = side(I), U = side(I.slice().reverse()), H = L.slice(0, -1).concat(U.slice(0, -1)), n = H.length;
+      for (let j = 0; j < RV; j++) {
+        let k = 0;                                               // (out along the ray from the middle, to the hull)
+        for (let e = 0; e < n; e++) { const p = H[e], q = H[(e + 1) % n], ex = X[q] - X[p], ez = Z[q] - Z[p], det = X[j] * ez - Z[j] * ex; if (det < 1e-9) continue; const u = (X[p] * ez - Z[p] * ex) / det, v = (X[p] * Z[j] - Z[p] * X[j]) / det; if (u > k && v > -1e-6 && v < 1 + 1e-6) k = u; }
+        if (k > 1 && k < 1.6) { Pp[o + j * 3] = X[j] * k; Pp[o + j * 3 + 2] = Z[j] * k; }
+      }
+    }
+    const b = ringStart[at[at.length - 1]] * 3;
+    for (let m = Math.max(0, w) + 1; m < at.length - 1; m++) {
+      const o = ringStart[at[m]] * 3;
+      for (let j = 0; j < RV; j++) {
+        const q = j * 3, t = cl01((y0 - Pp[o + q + 1]) / Math.max(1e-6, y0 - yn)), x = lerpN(Pp[a + q], Pp[b + q], t), z = lerpN(Pp[a + q + 2], Pp[b + q + 2], t), r = Math.hypot(Pp[o + q], Pp[o + q + 2]), l = Math.hypot(x, z);
+        if (l > r) { Pp[o + q] = x; Pp[o + q + 2] = z; }
+      }
+    }
+    // and over the belt in one line, not in at the waist and out at the hip bone
+    const near = [], s2 = 2 * Math.pow(0.026 * S.vs, 2); for (let i = 0; i < rings.length; i++) if (Math.abs(rings[i].y - S.pTop - 0.04 * S.vs) < 0.15 * S.vs) near.push(i);
+    const lo = S.pTop - 0.05 * S.vs, hi = S.pTop + 0.12 * S.vs, W = near.map((i) => near.map((k) => { const d = rings[k].y - rings[i].y, a = near.indexOf(k); return Math.exp(-d * d / s2) * Math.abs((a > 0 ? rings[near[a - 1]].y : rings[k].y) - (a < near.length - 1 ? rings[near[a + 1]].y : rings[k].y)); }));
+    const to = new Float32Array(near.length * 2);
+    for (let j = 0; j < RV; j++) {
+      near.forEach((i, m) => { let sx = 0, sz = 0, sw = 0; near.forEach((k, n) => { const q = (ringStart[k] + j) * 3, w = W[m][n]; sx += w * Pp[q]; sz += w * Pp[q + 2]; sw += w; }); to[m * 2] = sx / sw; to[m * 2 + 1] = sz / sw; });
+      near.forEach((i, m) => { const y = rings[i].y, w = sm01((y - lo) / (0.03 * S.vs)) * sm01((hi - y) / (0.03 * S.vs)), q = (ringStart[i] + j) * 3; Pp[q] = lerpN(Pp[q], to[m * 2], w); Pp[q + 2] = lerpN(Pp[q + 2], to[m * 2 + 1], w); });
+    }
   }
   const lapWide = (S) => (ax) => 1 - 0.5 * sm01((ax - 0.55 * S.W) / (0.35 * S.W));
   const torsoKey = (spec, lod, paint) => spec.key + "|" + (lod >= 2 ? 2 : 1) + "|" + (paint ? paint.key : "-");
@@ -4690,6 +4737,54 @@
     do done = it.next().done; while (!done && performance.now() - t < 3 - _cutMs);
     _cutMs += performance.now() - t; if (done) BAKES.delete(key);
     return done;
+  }
+  /* THE ARMHOLE OF A GROWN MAN'S JACKET is a clean edge that lies on the sleeve, as his shirt's
+     does (armhole): front and back run out to it, the flank goes in under the arm. (A child's is
+     a hole cut out of the shell, jacketArmhole.) */
+  const JACKET_EDGE = pchip([-1.75, -1.3, -0.9, -0.45, 0, 0.5, 1.1], [-0.28, -0.38, -0.31, -0.08, 0.04, 0.06, 0]);      // (a little past the shirt's)
+  // how far the sleeve and its head stand out at (|x|, y)
+  function sleeveZ(S, ax, y, sd) {
+    const A = shAxes(S, 0), dx = ax - S.AX, dy = y - S.shoulderY, q = armAt(S, y, ax, sd, 0.5), low = sm01(-dy / (0.4 * S.R));
+    const c = Math.pow(Math.abs(dx) / A.out, SH_N) + Math.pow(Math.abs(dy) / (dy >= 0 ? A.up : A.down), SH_N), cap = c < 1 ? A.dz * Math.sqrt(1 - Math.pow(c, 2 / SH_N)) * (1 - 0.1 * low) : 0;
+    return Math.max(q || 0, cap);
+  }
+  function sleeveEdge(S, rings, ringStart, cols, fo, Pp, oy) {
+    const top = S.shoulderY + 1.02 * shAxes(S, PAD_GROW).up, lip = 0.0036 * S.vs;
+    for (let i = 0; i < rings.length; i++) {
+      const y = rings[i].y, d = (y - S.shoulderY) / S.R; if (d <= -1.75 || y > top || rings[i].tw) continue;
+      const w = sm01((d + 1.75) / 1.2), at = (f, k) => (ringStart[i] + fo[f] + k) * 3, n = cols.map((c) => c.length - 1), mid = S.AX + JACKET_EDGE(d) * S.R, ends = [];
+      // each quarter's outline as it is, from the middle out
+      const quarter = (sd, sg) => {
+        const f = sd > 0 ? 0 : 2, g = sg > 0 ? 1 : 3, L = [], put = (o) => { const x = Math.abs(Pp[o]); if (Pp[o] * sg > -1e-6 && (!L.length || x > L[L.length - 1][0] + 1e-6)) L.push([x, Pp[o + 2]]); };
+        const out = (f === 0) === (sg > 0); for (let k = 0; k <= n[f]; k++) put(at(f, out ? k : n[f] - k));
+        const fwd = (g === 1) === (sd > 0); for (let k = 0; k <= n[g] / 2; k++) put(at(g, fwd ? k : n[g] - k));
+        return L;
+      };
+      const read = (L, x) => { let k = 1; while (k < L.length - 1 && L[k][0] < x) k++; const a = L[k - 1], b = L[k], t = cl01((x - a[0]) / Math.max(1e-6, b[0] - a[0])); return a[1] + (b[1] - a[1]) * t; };
+      const Q = {}; for (const sd of [1, -1]) for (const sg of [1, -1]) Q[sd + "," + sg] = quarter(sd, sg);
+      const side = [1, 3].map((g) => { const L = []; for (let k = 0; k <= n[g]; k++) { const o = at(g, k); L.push([Pp[o], Pp[o + 2]]); } return L; });
+      for (const f of [0, 2]) {
+        const sd = f === 0 ? 1 : -1, x0 = Math.abs(Pp[at(f, 0)]), xe = lerpN(x0, mid, w);
+        for (let k = 0; k <= n[f]; k++) {
+          const o = at(f, k), e = (f === 0 ? 2 * cols[f][k] - 1 : 1 - 2 * cols[f][k]), x = e * xe, ax = Math.abs(x), sg = x < 0 ? -1 : 1; let z = read(Q[sd + "," + sg], ax);
+          const h = w * sm01((ax - mid + 0.20 * S.R) / (0.17 * S.R)), on = sd * (sleeveZ(S, ax, y, sd) + lip);
+          z = lerpN(z, sd * on < sd * z ? z + (on - z) * foldAt(S, y) : on, h);
+          // (and over the shirt all the way)
+          if (ax > 0.55 * S.AX && d < 0.9) { const r = ringOf(S, x, y, sd); z = sd * Math.max(sd * z, sd * chestZ(S, r, x, r.y, sd, 0.5) + 0.0080 * S.vs); }
+          Pp[o] = x; Pp[o + 2] = z;
+        }
+        ends.push(xe);
+      }
+      for (const g of [1, 3]) {
+        const sg = g === 1 ? 1 : -1, L = side[(g - 1) / 2], a = at(g === 1 ? 0 : 0, g === 1 ? n[0] : 0), b = at(2, g === 1 ? 0 : n[2]), zf = Pp[a + 2], zb = Pp[b + 2], xf = Math.abs(Pp[a]), xb = Math.abs(Pp[b]);
+        for (let k = 0; k <= n[g]; k++) {
+          const o = at(g, k), u = cols[g][k], t = g === 1 ? u : 1 - u, e = 4 * t * (1 - t);
+          if (t < 1e-6 || t > 1 - 1e-6) { Pp[o] = sg * (t < 0.5 ? xf : xb); Pp[o + 2] = t < 0.5 ? zf : zb; continue; }
+          const flank = sm01((-d - 0.35) / 0.6), xt = lerpN(xf, xb, t) + lerpN(0.10 * S.R * e, Math.max(0.10 * S.R, Math.abs(L[n[g] >> 1][0]) - mid) * Math.sqrt(e), flank), zt = lerpN(zf, zb, t) - (t < 0.5 ? 1 : -1) * Math.min(0.10 * S.R, 0.35 * Math.max(0, zf - zb)) * (1 - e * 0.6);
+          Pp[o] = sg * lerpN(Math.abs(L[k][0]), xt, w); Pp[o + 2] = lerpN(L[k][1], zt, w);
+        }
+      }
+    }
   }
   function* torsoSteps(spec, lod, paint) {
     lod = lod >= 2 ? 2 : 1;
@@ -4902,7 +4997,8 @@
           let yy = y, q = null; const fr = p.c >= 0; for (let it = 0; it < 3; it++) { q = S.full(Math.min(yy, S.yN)); yy = y + (q.tw || 0) * (fr ? S.tf : -S.tb) * Math.pow(Math.max(0, 1 - Math.min(1, Math.abs(x) / Math.max(q.a, 1e-3))), 0.8); }
           const e = Math.abs(x) / Math.max(q.a, 1e-3); if (e < 1 && y < S.yN + 0.02 * S.vs) { const b = (fr ? q.zf : q.zb) * Math.pow(1 - Math.pow(e, q.n), 1 / q.n) + lerpN((fr ? 0.92 : lerpN(0.56, 0.40, sm01((Math.abs(x) / S.AX - 0.42) / 0.26))) * (spec.off || 0.026), 0.009 * S.vs, sm01((y - S.shoulderY - 0.1 * S.R) / Math.max(0.02, S.yN - S.tf * 0.5 - S.shoulderY))), k = (y - S.base) / S.sp, ft = Math.abs(featZ(S, k, x / Math.max(S.at(y).a, 1e-3), fr ? 1 : -1, 0.5)); const w = sm01((y - S.shoulderY + 2.6 * S.R) / (1.2 * S.R)); z = lerpN(z, fr ? Math.max(z, q.zc + b + ft) : Math.min(z, q.zc - b - ft), w);  if (!fr && y > S.shoulderY - 0.2 * S.R) z = lerpN(z, Math.max(z, q.zc - b), sm01((Math.abs(x) / S.AX - 0.60) / 0.14)); }      // (at the armhole it lies down on him: its edge stood off behind the shoulder and the sky was in it)
         }
-        if (armIn && jacketArmhole(S, x, y, z, _jp)) hole[o] = 1;
+        if (armIn && !S.kid) { /* its armholes: sleeveEdge, below */ }
+        else if (armIn && jacketArmhole(S, x, y, z, _jp)) hole[o] = 1;
         else if (armIn && jacketPad(S, x, y, z, _jp)) { const z0 = z; x = _jp[0]; y = _jp[1]; z = _jp[2]; if (Math.abs(x) < S.AX - 0.55 * S.R && Math.abs(z) < Math.abs(z0) && z * z0 > 0) z = z0;  else if (z < 0) { const w = sm01((-z / S.R - 0.35) / 0.35) * sm01((y - S.shoulderY + 0.3 * S.R) / (0.5 * S.R)); z *= 1 - 0.13 * w; y -= 0.05 * S.R * w; } }      // (its hind edge goes in under the sleeve head)
         put(x, y, z, f, u, crew && y !== p.y ? 0.01 + 0.98 * cl01((y - bb) / bh) : v);
       }
@@ -4928,6 +5024,8 @@
         }
       }
     }
+    if (!S.kid && (part === "jacket" || spec.hem > 0)) hangDown(S, rings, ringStart, RV, Pp, oy);
+    if (armIn && !S.kid) sleeveEdge(S, rings, ringStart, cols, fo, Pp, oy);
     yield;
     const idx = [];
     const lining = [];                                            // (drawn, but no part of the shape its shading comes from)
@@ -5051,8 +5149,14 @@
       }
     }
     if (part === "chest" && !S.kid && lod < 2) {
-      // where it lies on the arm it is lit as the arm
       const N = g.attributes.normal;
+      // the edge of the armhole is lit as the cloth it is the edge of, not as the turn under the arm
+      for (let i = 1; i < rings.length - 1; i++) if (rings[i].nd == null && !rings[i].fan && armhole(S, rings[i].y, skinK)) for (const f of [0, 2]) for (const e of [0, cols[f].length - 1]) {
+        const o = fo[f] + e, q = ringStart[i] + o, a = (ringStart[i - 1] + o) * 3, b = (ringStart[i + 1] + o) * 3, c = (q + (e ? -1 : 1)) * 3, d = q * 3, s = e ? 1 : -1;
+        const vx = Pp[a] - Pp[b], vy = Pp[a + 1] - Pp[b + 1], vz = Pp[a + 2] - Pp[b + 2], ux = (Pp[d] - Pp[c]) * s, uy = (Pp[d + 1] - Pp[c + 1]) * s, uz = (Pp[d + 2] - Pp[c + 2]) * s;
+        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz); if (l > 1e-9) N.setXYZ(q, nx / l, ny / l, nz / l);
+      }
+      // where it lies on the arm it is lit as the arm
       for (let i = 0; i < nUsed; i++) {
         if (Fc[i] !== 0 && Fc[i] !== 2) continue;
         const x = Pp[i * 3], y = Pp[i * 3 + 1] + oy, z = Pp[i * 3 + 2], hl = armhole(S, y, skinK), w = hl ? hugArm(S, Math.abs(x) + 0.12 * S.R, y, hl.x) * foldAt(S, y) : 0;
