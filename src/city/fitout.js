@@ -1232,7 +1232,7 @@
         const c = hexRGB(hex);
         for (const q of list) {
           const base = bk.pos.length / 3;
-          for (let k = 0; k < 4; k++) { bk.pos.push(X + q[k * 3], Y + q[k * 3 + 1], Z + q[k * 3 + 2]); bk.nor.push(q[12], q[13], q[14]); bk.col.push(c[0], c[1], c[2]); if (bk.tex) bk.uv.push(0, 0); }
+          for (let k = 0; k < 4; k++) { bk.pos.push(X + q[k * 3], Y + q[k * 3 + 1], Z + q[k * 3 + 2]); const n = q.length > 15 ? 12 + k * 3 : 12; bk.nor.push(q[n], q[n + 1], q[n + 2]); bk.col.push(c[0], c[1], c[2]); if (bk.tex) bk.uv.push(0, 0); }
           bk.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
         }
       });

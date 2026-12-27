@@ -448,7 +448,8 @@
         if (m && m.isObject3D) p.parts.push(m);
         return cy + h / 2;
       },
-      /* A FORM OF ITS OWN (a tree): lists of four-cornered faces about (lat, up, fwd). A host that merges says how it takes faces
+      /* A FORM OF ITS OWN (a tree, a pot): lists of four-cornered faces about (lat, up, fwd), twelve numbers of corners and three of the way
+         the face looks, or twelve, one way a corner, where it is round. A host that merges says how it takes faces
          (box.faces(list, hex, x, y, z)); one that hands its mesh back draws a small post there, and the post's geometry is changed for
          the form, so the mesh stays on that host's own books. false: neither, the caller draws it in boxes. */
       form: function (lat, up, fwd, post, F2, color) {
@@ -1267,18 +1268,54 @@
       for (let q = 0; q < nl; q++) { const t = 0.3 + 0.7 * q / (nl - 1), b = a + (q === nl - 1 ? 0 : (q & 1 ? 1 : -1) * (0.55 + 0.9 * rnd(k * 9 + q))); leafAt(lerp(o, e, t), [Math.cos(b), -0.55 + 1.3 * rnd(60 + k * 7 + q), Math.sin(b)], 0.24 + 0.06 * rnd(90 + k * 5 + q)); }
     }
     for (let q = 0; q < 7; q++) { const b = q * 2.4 + v, t = 0.7 + 0.05 * q; leafAt(lerp(S[2], S[3], Math.min(1, t)), [Math.cos(b), 0.15 + 0.2 * q, Math.sin(b)], 0.24); }
-    const geo = function (L) {
-      const T3 = window.THREE; if (!T3) return null; const n = L.length, P2 = new Float32Array(n * 12), N = new Float32Array(n * 12), I = new Uint16Array(n * 6);
-      for (let i = 0; i < n; i++) { for (let k = 0; k < 12; k++) { P2[i * 12 + k] = L[i][k]; N[i * 12 + k] = L[i][12 + k % 3]; } const b = i * 4; I.set([b, b + 1, b + 2, b, b + 2, b + 3], i * 6); }
-      const g = new T3.BufferGeometry(); g.setAttribute("position", new T3.BufferAttribute(P2, 3)); g.setAttribute("normal", new T3.BufferAttribute(N, 3)); g.setIndex(new T3.BufferAttribute(I, 1)); g._shared = true; g._furnShape = "ficus" + key; return g;
-    };
-    T = { wood: { faces: wood }, leaf: { faces: leaf } }; for (const k of ["wood", "leaf"]) T[k].geo = function () { return T[k].g || (T[k].g = geo(T[k].faces)); };
+    T = { wood: { faces: wood }, leaf: { faces: leaf } }; for (const k of ["wood", "leaf"]) T[k].geo = function () { return T[k].g || (T[k].g = facesGeo(T[k].faces, "ficus" + key)); };
     FICUS.set(key, T); return T;
+  }
+  /* A SNAKE PLANT, blades and their pale margins apart: a rosette of stiff blades out of one crown, each folded along its middle, turned a
+     little on itself, bent outwards and drawn to a point. */
+  const SNAKE = new Map();
+  function snake(v, s) {
+    const key = v + "|" + Math.round(s * 100); let T = SNAKE.get(key); if (T) return T;
+    const leaf = [], edge = [], full = det(), n = full ? 11 : 8, m = full ? 6 : 4, rnd = function (i) { const q = Math.sin(i * 127.1 + v * 311.7 + 9.1) * 43758.5453; return q - Math.floor(q); };
+    const W = [0.55, 0.85, 1, 0.95, 0.72, 0.4, 0.03], half = function (t) { const u = t * 6, i = Math.min(5, Math.floor(u)); return W[i] + (W[i + 1] - W[i]) * (u - i); };
+    const quad = function (L, a, b, c, d, n0, side) { const q = side > 0 ? [a, b, c, d] : [d, c, b, a]; L.push([].concat(q[0], q[1], q[2], q[3], [n0[0] * -side, n0[1] * -side, n0[2] * -side])); };
+    for (let i = 0; i < n; i++) {
+      const a = i * 2.39996 + rnd(i) * 0.4, r0 = (0.012 + 0.045 * Math.sqrt(i / n)) * s, H = (0.82 - 0.42 * i / n + 0.16 * rnd(i + 20)) * s, w0 = (0.026 + 0.012 * rnd(i + 40)) * s, lean = (0.03 + 0.2 * i / n) * s, tw = (rnd(i + 60) - 0.5) * 1.1;
+      const row = function (k) {
+        const t = k / m, f = a + HALF_PI + tw * t, R = r0 + lean * t * t, c = [Math.cos(a) * R, H * t, Math.sin(a) * R], u = [Math.cos(f), 0, Math.sin(f)], o = [Math.cos(f - HALF_PI), 0.12, Math.sin(f - HALF_PI)], w = w0 * half(t), d = w * 0.38;
+        const at = function (q) { return [c[0] + u[0] * w * q + o[0] * d * Math.abs(q), c[1], c[2] + u[2] * w * q + o[2] * d * Math.abs(q)]; };
+        return { l: at(-0.86), m: at(0), r: at(0.86), L: at(-1), R: at(1), nl: [o[0] + u[0] * 0.35, o[1], o[2] + u[2] * 0.35], nr: [o[0] - u[0] * 0.35, o[1], o[2] - u[2] * 0.35] };
+      };
+      for (let k = 0, p = row(0); k < m; k++) {
+        const q = row(k + 1);
+        for (const e of [1, -1]) { quad(leaf, p.l, p.m, q.m, q.l, p.nl, -e); quad(leaf, p.m, p.r, q.r, q.m, p.nr, -e); quad(edge, p.L, p.l, q.l, q.L, p.nl, -e); quad(edge, p.r, p.R, q.R, q.r, p.nr, -e); }
+        p = q;
+      }
+    }
+    T = { leaf: { faces: leaf }, edge: { faces: edge } }; for (const k of ["leaf", "edge"]) T[k].geo = function () { return T[k].g || (T[k].g = facesGeo(T[k].faces, "snake" + key)); };
+    SNAKE.set(key, T); return T;
+  }
+  function facesGeo(L, tag) {
+    const T3 = window.THREE; if (!T3) return null; const n = L.length, P2 = new Float32Array(n * 12), N = new Float32Array(n * 12), I = new Uint16Array(n * 6);
+    for (let i = 0; i < n; i++) { for (let k = 0; k < 12; k++) { P2[i * 12 + k] = L[i][k]; N[i * 12 + k] = L[i].length > 15 ? L[i][12 + k] : L[i][12 + k % 3]; } const b = i * 4; I.set([b, b + 1, b + 2, b, b + 2, b + 3], i * 6); }
+    const g = new T3.BufferGeometry(); g.setAttribute("position", new T3.BufferAttribute(P2, 3)); g.setAttribute("normal", new T3.BufferAttribute(N, 3)); g.setIndex(new T3.BufferAttribute(I, 1)); g._shared = true; g._furnShape = tag; return g;
+  }
+  // A TURNED POT and the earth in it, lists of faces as the plants are
+  const POTS = new Map();
+  function pot(w, h) {
+    const key = Math.round(w * 200) + "|" + Math.round(h * 200); let T = POTS.get(key); if (T) return T;
+    const n = det() ? 24 : 12, R = w / 2, clay = [], soil = [], out = [[0.70, 0], [0.72, 0.02], [0.95, 0.83], [1.06, 0.84], [1.09, 0.87], [1.09, 0.96], [1.06, 0.995], [1.0, 1], [0.95, 0.985], [0.93, 0.93]];
+    const P2 = function (q, a) { return [Math.sin(a) * q[0] * R, q[1] * h, Math.cos(a) * q[0] * R]; }, nm = function (i, a) { const p = out[Math.max(0, i - 1)], q = out[Math.min(out.length - 1, i + 1)], x = (q[1] - p[1]) * h, y = (p[0] - q[0]) * R, l = Math.hypot(x, y) || 1; return [Math.sin(a) * x / l, y / l, Math.cos(a) * x / l]; };
+    for (let j = 0; j < n; j++) {
+      const a = j / n * 2 * Math.PI, b = (j + 1) / n * 2 * Math.PI; for (let i = 0; i + 1 < out.length; i++) clay.push([].concat(P2(out[i], a), P2(out[i], b), P2(out[i + 1], b), P2(out[i + 1], a), nm(i, a), nm(i, b), nm(i + 1, b), nm(i + 1, a)));
+      if (j % 2 === 0) { const c = (j + 2) / n * 2 * Math.PI, q = [0.94, 0.94]; soil.push([].concat([0, h * 0.955, 0], P2(q, a), P2(q, b), P2(q, c), [0, 1, 0])); }
+    }
+    T = { clay: { faces: clay }, soil: { faces: soil } }; for (const k of ["clay", "soil"]) T[k].geo = function () { return T[k].g || (T[k].g = facesGeo(T[k].faces, "pot" + key)); };
+    POTS.set(key, T); return T;
   }
   // PLANTER — a potted plant, drawn as a plant and not as green cubes stacked
   // on a brown cube. opts.kind:
-  //   "snake"  sansevieria: stiff upright blades, which is the one plant whose
-  //            real shape IS axis-aligned plates (the default, desks and sills)
+  //   "snake"  sansevieria: a rosette of stiff blades (the default, desks and sills)
   //   "tree"   a ficus / fiddle-leaf in a big pot: trunk, and ~30 small leaf
   //            plates set round it in a phyllotaxis spiral, bushiest mid-height
   // opts.s scale (1 = a 0.95 m snake plant / a 1.7 m tree) · opts.pot colour.
@@ -1291,39 +1328,19 @@
     const potC = opts.pot != null ? opts.pot : P.pot;
     const h = function (i, k) { return CBZ.hash01 ? CBZ.hash01(x * 3.1 + i * 1.7, z * 2.3 - i * 0.9, 0x91A + k) : ((i * 0.618 + k * 0.31) % 1); };
     const pw = (tree ? 0.42 : 0.26) * Math.min(1.2, s), ph = (tree ? 0.44 : 0.28) * Math.min(1.2, s);
-    // a tapered pot: a narrower foot, the body, a rolled rim; soil inside it
-    const RP = det() && CBZ.CONFIG.FURNISH_SHAPES !== false;          // a ROUND pot (the shapes are on)
-    p.put(0, 0, 0, pw * 0.8, ph * 0.18, pw * 0.8, potC, RP ? { cyl: 1.12 } : null);
-    p.put(0, ph * 0.18, 0, pw, ph * 0.74, pw, potC, { solid: true, colH: ph * 0.74, cyl: RP ? 1.22 : null });
-    // the rolled rim is a RING round the soil (a solid lid of pot colour hid
-    // the soil 5 mm under its own top), the soil sits 1.5 cm down inside it
-    const ro = pw + 0.03, ri = pw - 0.02, rt = (ro - ri) / 2;
-    let soilTop;
-    if (RP) {
-      // round: a rolled rim drum, the soil a disc just proud inside its lip
-      p.put(0, ph * 0.92, 0, ro, ph * 0.08, ro, potC, { cyl: 1.04 });
-      soilTop = ph + 0.004;
-      p.put(0, soilTop - 0.01, 0, ri, 0.01, ri, P.soil, { cyl: 1 });
-    } else {
-      for (let a = -1; a <= 1; a += 2) {
-        p.put(0, ph * 0.92, a * (ri + rt) / 2, ro, ph * 0.08, rt, potC);
-        p.put(a * (ri + rt) / 2, ph * 0.92, 0, rt, ph * 0.08, ri, potC);
-      }
-      soilTop = Math.max(ph * 0.92 + 0.007, ph - 0.015);
-      p.put(0, soilTop - 0.01, 0, ri, 0.01, ri, P.soil);
+    // the pot: turned, foot to rolled rim, the soil a little down inside it, over the drum that is solid
+    p.put(0, 0.004, 0, pw * 0.64, ph * 0.9, pw * 0.64, potC, { solid: true, colH: ph * 0.92, cyl: 1 });
+    const T0 = pot(pw, ph), soilTop = ph * 0.94;
+    if (!(p.form(0, 0, 0, 0.03, T0.clay, potC) && p.form(0, 0, 0, 0.034, T0.soil, P.soil))) {      // (a host that only knows boxes)
+      p.put(0, ph * 0.1, 0, pw, ph * 0.8, pw, potC); p.put(0, ph * 0.9, 0, pw + 0.03, ph * 0.03, pw + 0.03, potC); p.put(0, ph * 0.93, 0, pw - 0.03, ph * 0.01, pw - 0.03, P.soil);
     }
     const y0 = soilTop;                                   // the stems and the trunk stand ON the soil
     const greens = [P.leaf, P.leaf2, P.leaf3];
     if (!tree) {
-      const n = 9;
-      for (let i = 0; i < n; i++) {
-        const a = i * 2.39996, r = (0.02 + (i % 3) * 0.035) * s;
-        const bh = (0.38 + 0.45 * h(i, 1)) * s, bw = (0.05 + 0.025 * h(i, 2)) * s;
-        const lat = Math.cos(a) * r, fwd = Math.sin(a) * r;
-        const across = (i & 1) ? bw : 0.012, deep = (i & 1) ? 0.012 : bw;
-        p.put(lat, y0, fwd, across, bh, deep, greens[i % 3]);
-        // the blade narrows toward its tip
-        p.put(lat, y0 + bh, fwd, across * ((i & 1) ? 0.55 : 1), bh * 0.18, deep * ((i & 1) ? 1 : 0.55), greens[i % 3]);
+      const T = snake(Math.floor(h(1, 1) * 3), s), g = greens[Math.floor(h(0, 1) * 3) % 3];
+      if (!(p.form(0, y0 - 0.01, 0, 0.03, T.leaf, g) && p.form(0, y0 - 0.01, 0, 0.034, T.edge, 0xb9b766))) {
+        // (a host that only knows boxes)
+        for (let i = 0; i < 9; i++) { const a = i * 2.39996, r = (0.02 + (i % 3) * 0.035) * s, bh = (0.38 + 0.45 * h(i, 1)) * s, bw = 0.06 * s; p.put(Math.cos(a) * r, y0, Math.sin(a) * r, i & 1 ? bw : 0.012, bh, i & 1 ? 0.012 : bw, greens[i % 3]); }
       }
       return p.done(pw + 0.03, pw + 0.03, y0 + 0.95 * s, y + ph);
     }
