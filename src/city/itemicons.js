@@ -1082,6 +1082,18 @@
     watch:     [0xc9cfd6, 0x2a3038, 0x767d86],
     ring:      [0xe0b13c, 0x9fe4ff, 0x8a6a16],
     parcel:    [0xb59a72, 0x8a6a3a, 0x5c4a2c],
+    // the ones whose phone sprite would otherwise come out parcel brown
+    beer: [0x6a3a16, 0xefe6cf, 0x3a1f0c], sixpack: [0xa8231f, 0xefe6cf, 0x5a1512], wine: [0x2c3f2a, 0xefe8d6, 0x5a1420], whiskey: [0x9a4f14, 0xf0e6cc, 0x4a2408],
+    vodka: [0xc9dbe4, 0x2a5a9a, 0x7f97a4], rum: [0x5a2a10, 0xf0e2b8, 0x2a1408], milkshake: [0xef9ab0, 0xf6f1e4, 0xb05a70], cigar: [0x6a4020, 0xd2a64a, 0x3a2210],
+    magazine: [0x2f6fa8, 0xf0e8d8, 0x1a3a5a], paperback: [0xa8402c, 0xf0e8d8, 0x5a2016], hardback: [0x2f4a3a, 0xc9a44a, 0x16261c], comic: [0xe8b02c, 0xc8322b, 0x7a5a14],
+    roadmap: [0x5f9f6a, 0xf0e8d8, 0x2f5a3a], postcard: [0x6fb0cf, 0xf2d6a0, 0x2f5a7a], seeds: [0x5f9f3e, 0xf2b81c, 0x2f5a20],
+    crab: [0xc84a26, 0xefc9a0, 0x6a2010], prawns: [0xef9a74, 0xd9704c, 0x8a4028], steak: [0xa83238, 0xf0e0c8, 0x5a1a1e], sausages: [0xb5604a, 0xecc6b0, 0x6a3024],
+    carrot: [0xe07a24, 0x4f8f38, 0x8a4410], corn: [0xf2c838, 0x7fae4c, 0x8a6a14], tomato: [0xcf3226, 0x4a7f34, 0x7a1c14], honey: [0xd98a1c, 0xf4ead0, 0x7a4a0c],
+    lifejacket: [0xe8621c, 0x1c1d20, 0x8a3a10], lantern: [0xb52c24, 0xf4e6b4, 0x5a1612], gloves: [0xc9964c, 0x4a6a86, 0x6a4a20], flowers: [0xe0455c, 0x4f8a3c, 0x7a2030],
+    handcuffs: [0xb8c0c8, 0x868e98, 0x5a626a], deadbolt: [0xcaa04a, 0xc0c6cc, 0x7a5c20], hay: [0xd2b04e, 0xd2642a, 0x7a6424], steeldoor: [0x7f8a94, 0xc4cbd2, 0x3f4850],
+    zipties: [0x3a3f46, 0xe8b02c, 0x1f2226], towel: [0x2a7fa8, 0xf4efe2, 0x174860], shampoo: [0x1f8a8a, 0xf4f6f4, 0x0f4a4c], sunscreen: [0xf0922a, 0x1f6fa8, 0x8a5012],
+    grill: [0xdcae3a, 0xf6dd8c, 0x8a6a16], belt: [0x4a2f1c, 0xc4cbd2, 0x24160d], chaps: [0x5a3a22, 0xc4cbd2, 0x2c1c10], boots: [0x4a2f1c, 0x6b4526, 0x24160d],
+    waistcoat: [0x8a7550, 0x2a1f16, 0x463a26], bandana: [0xa5242c, 0xf2ead8, 0x541216], westshirt: [0x4a6d96, 0xe9dcc0, 0x24384e],
   };
 
   function speciesColor(id) {
@@ -1169,6 +1181,15 @@
     firstaid: "medkit", ducttape: "tool", flashlight: "tool", eguitar: "pouch", aguitar: "pouch",
     amp: "pouch", flattv: "laptop", toolbox: "ammo", camera: "phone", console: "phone", boombox: "pouch",
     speakers: "pouch", handbag: "pouch", drill: "tool", candybar: "meal",
+    beer: "drink", sixpack: "drink", wine: "drink", whiskey: "drink", vodka: "drink", rum: "drink", milkshake: "drink", cigar: "drug",
+    magazine: "cash", paperback: "cash", hardback: "cash", comic: "cash", roadmap: "cash", postcard: "cash", seeds: "cash",
+    croissant: "bread", doughnut: "bread", pie: "pizza", taco: "meal", burrito: "bread", noodles: "meal", chowder: "meal", friedfish: "fries",
+    gelato: "meal", fondue: "meal", pancakes: "meal", supper: "meal", cheese: "bread", carrot: "produce", corn: "produce", tomato: "produce",
+    eggs: "bread", honey: "can", crab: "fish", prawns: "fish", steak: "fillet", sausages: "meat",
+    comb: "tool", pomade: "can", shampoo: "drink", film: "pill", frame: "laptop", lifejacket: "armor", compass: "watch", binoculars: "glasses",
+    lantern: "can", gloves: "wallet", feedsack: "pouch", headset: "phone", sunscreen: "drink", boardwax: "pill", towel: "bandage", perfume: "drink",
+    hemprope: "pelt", zipties: "tool", handcuffs: "ring", flowers: "produce", deadbolt: "key", hay: "bread", oats: "pouch", sugarcube: "pill",
+    brush: "tool", boots: "shoes", belt: "chain", chaps: "bottom", waistcoat: "top", bandana: "top", westshirt: "top", steeldoor: "scrap", grill: "tooth",
   };
   function sprite(kind, name, row) {
     const art = ART[kind] || ART[SPRITE_ALIAS[kind]] || ART[GENERIC];
@@ -1330,7 +1351,8 @@
   // drug is by name too: weed, crystal, a gram bag and a kilo brick are four
   // different objects of one tone, and keying them by tone photographed the
   // first one asked for and handed that picture to all four.
-  const BY_NAME = { glasses: 1, mine: 1, gun: 1, melee: 1, tool: 1, pick: 1, crowbar: 1, shovel: 1, ladder: 1, quad: 1, wingsuit: 1, chute: 1, drug: 1 };
+  const BY_NAME = { glasses: 1, mine: 1, gun: 1, melee: 1, tool: 1, pick: 1, crowbar: 1, shovel: 1, ladder: 1, quad: 1, wingsuit: 1, chute: 1, drug: 1,
+    hat: 1, boots: 1, belt: 1, chaps: 1, waistcoat: 1, bandana: 1, westshirt: 1, grill: 1 };
   function renderKey(kind, name, row) {
     // A suit's cloth colour alone cannot distinguish a double-breasted
     // jacket from a two-piece or a tux in the same navy.
@@ -1521,14 +1543,20 @@
     [/^speakers?$/, "speakers"],
     [/designer bag|handbag/, "handbag"],
     [/power drill/, "drill"],
+    // the stable's shelf (city/tackshop.js registers these four)
+    [/^hay$/, "hay"], [/^oats$/, "oats"], [/^sugar cube/, "sugarcube"], [/^dandy brush$/, "brush"], [/^carrots?$/, "carrot"],
   ];
   function PRISON_KIND(n) {
     for (let i = 0; i < PRISON_KINDS.length; i++) if (PRISON_KINDS[i][0].test(n)) return PRISON_KINDS[i][1];
     return null;
   }
+  // a western piece's slot -> its model (city/westernwear.js registers the rows)
+  const WEST_KIND = { hat: "hat", shirt: "westshirt", legs: "bottom", jacket: "outer", chaps: "chaps", belt: "belt", neck: "bandana", feet: "boots" };
   function kindOf(name, row) {
     const n = String(name == null ? "" : name).toLowerCase();
     row = row || null;
+    if (row && row.art) return row.art;            // the row names its own model (city/itemassets.js)
+    if (row && row.tag === "western" && WEST_KIND[row.slot]) return /waistcoat/.test(n) ? "waistcoat" : WEST_KIND[row.slot];
     if (n === "proximity mine" || row?.mine) return "mine";
     // a named prison object outranks the row's generic facts (a city row may
     // call brass knuckles `melee`, which draws the shop knife); only a real

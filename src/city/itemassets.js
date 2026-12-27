@@ -246,6 +246,37 @@
     return M((r << 16) | (g << 8) | b, opts);
   }
 
+  // points of a star (petals, a burst, a buckle's star): n points, R out, r in
+  function star(n, R, r) {
+    const p = [];
+    for (let i = 0; i < n * 2; i++) { const a = i * Math.PI / n, k = i % 2 ? r : R; p.push([Math.sin(a) * k, -Math.cos(a) * k]); }
+    return p;
+  }
+  // a gFlat outline stood up edge-on, its length along Z, tipped by `tilt` (a taco's shell)
+  function sideOn(g, geom, mat, x, y, z, tilt) {
+    const w = new THREE.Group(), h = new THREE.Group();
+    w.position.set(x, y, z); w.rotation.z = tilt; h.rotation.y = Math.PI / 2;
+    put(h, geom, mat, 0, 0, 0, Math.PI / 2, 0, 0); w.add(h); g.add(w);
+    return w;
+  }
+  // stitching and inlay that carry their own colours on their corners
+  let _art = null;
+  function ART() { if (!_art) { _art = new THREE.MeshLambertMaterial({ vertexColors: true }); _art._shared = true; } return _art; }
+  // a brown longneck, 33 cl: alone it carries its label, in the carrier it does not
+  function longneck(g, x, z, label) {
+    const b = new THREE.Group(); b.position.set(x, 0, z); g.add(b);
+    la(b, S(0x4f2810), "longneck", [[0.0001, 0.003], [0.027, 0.0], [0.0305, 0.004], [0.0305, 0.112], [0.029, 0.126], [0.021, 0.146], [0.0148, 0.160], [0.0128, 0.190], [0.0130, 0.214], [0.0142, 0.216], [0.0142, 0.222], [0.0001, 0.222]], 0, 0, 0, 14);
+    cy(b, S(0xd9b04a), 0.0146, 0.0156, 0.0075, 0, 0.2255, 0, 0, 0, 0, 12);
+    bd(b, S(0xefe6cf), 0.0168, 0.018, 0.166, 12, 0.0195).position.y = 0.158;
+    if (!label) return b;
+    bd(b, S(0xefe6cf), 0.0310, 0.056, 0.068, 14); bd(b, S(0xa8231f), 0.0313, 0.020, 0.074, 14);
+    for (const y of [0.043, 0.093]) bd(b, S(0xd9b04a), 0.0313, 0.0024, y, 14);
+    cy(b, S(0xd9b04a), 0.0125, 0.0125, 0.0018, 0, 0.074, 0.0312, Math.PI / 2, 0, 0, 16);
+    put(b, gFlat("beerStar", star(5, 0.0088, 0.0038), 0.0012), S(0xa8231f), 0, 0.074, 0.0318, Math.PI / 2, 0, 0);
+    bx(b, S(0x2a1f18), 0.026, 0.0050, 0.0016, 0, 0.053, 0.0308);
+    return b;
+  }
+
   // ---- colour arithmetic (the tint is the only thing a species changes) ----
   function cl(v) { return v < 0 ? 0 : v > 255 ? 255 : v | 0; }
   function dk(h, k) { return (cl((h >> 16 & 255) * k) << 16) | (cl((h >> 8 & 255) * k) << 8) | cl((h & 255) * k); }
@@ -1940,8 +1971,16 @@
     //  30 px cell can read, and it is what a shop actually hands you. The
     //  catalog's own colour (row.hex, else the tone) is the garment's; the
     //  NAME picks the cut: a beanie is knit, a fedora has a brim and a band.
-    hat: function (g, C, name) {
+    hat: function (g, C, name, row) {
       const n = String(name || "").toLowerCase(), cloth = C.sA, dark = C.sAS;
+      // a western hat is the one the head wears (entities/headwear.js), set down on its brim
+      const w = row && row.tag === "western" && CBZ.westernWear && CBZ.westernWear.BY[row.visualId], hk = w && w.western.hat.split(":");
+      const worn = hk && CBZ.headwear && CBZ.headwear.build(hk[0], { variant: hk[1], color: w.color, accent: w.western.accent });
+      if (worn) {
+        const box = new THREE.Box3().setFromObject(worn), k = 0.31;      // (its frame is a 0.60 head)
+        worn.scale.setScalar(k); worn.position.y = -box.min.y * k; g.add(worn);
+        return;
+      }
       if (/beanie|knit/.test(n)) {
         sh(g, cloth, 0.090, 0, 0.040, 0, 1, 0.95, 1).scale.set(1, 1.0, 1);
         bd(g, dark, 0.092, 0.040, 0.030, 18);                                            // the turned cuff
@@ -2943,6 +2982,797 @@
       cy(g, black, 0.037, 0.037, 0.030, 0, 0.215, -0.070, LZ, 0, 0, 14);            // the vents end
       cy(g, black, 0.024, 0.020, 0.040, 0, 0.215, 0.090, LZ, 0, 0, 12);             // the chuck
       cy(g, chrome, 0.004, 0.004, 0.070, 0, 0.215, 0.145, LZ, 0, 0, 6);             // the bit
+    },
+
+    /* ---- WHAT EACH TRADE KEEPS (city/trades.js): the liquor store's bottles,
+       the newsagent's rack, the baker's tray, a galley's bowls, the chandler's
+       and the feed store's hardware, the barber's shelf. Same rules as the
+       shelf catalog above: real size, base at y = 0, printed face toward +Z;
+       print that lies flat has its head at -Z (city/storegoods.js stands it
+       up in a rack). */
+    beer: function (g) { longneck(g, 0, 0, true); },
+    // SIX of them in their card carrier: the handle panel down the middle
+    sixpack: function (g) {
+      const card = S(0xa8231f), kraft = S(0xb98a52), cream = S(0xefe6cf), W = 0.206, D = 0.140;
+      for (let i = 0; i < 6; i++) longneck(g, -0.066 + (i % 3) * 0.066, i < 3 ? -0.034 : 0.034, false);
+      bx(g, kraft, W, 0.004, D, 0, 0.002, 0);
+      for (const s of [-1, 1]) {
+        bx(g, card, W, 0.096, 0.003, 0, 0.050, s * D / 2);
+        bx(g, cream, W + 0.0008, 0.012, 0.0032, 0, 0.020, s * D / 2);
+        const seal = cy(g, cream, 0.030, 0.030, 0.0016, 0, 0.060, s * (D / 2 + 0.002), LZ, 0, 0, 18); seal.scale.set(1.5, 1, 1);
+        cy(g, S(0xd9b04a), 0.017, 0.017, 0.0024, 0, 0.060, s * (D / 2 + 0.002), LZ, 0, 0, 14);
+        put(g, gFlat("sixEnd", [[-0.070, 0], [0.070, 0], [0.070, 0.096], [0.006, 0.188], [-0.006, 0.188], [-0.070, 0.096]], 0.003), card, s * W / 2 - (s > 0 ? 0.003 : 0), 0.002, 0, LZ, Math.PI, LZ);
+      }
+      bx(g, kraft, W, 0.186, 0.003, 0, 0.095, 0);
+      for (const s of [-1, 1]) bx(g, kraft, 0.058, 0.040, 0.004, s * 0.074, 0.206, 0);   // the hand hole between them
+      bx(g, kraft, W, 0.030, 0.005, 0, 0.240, 0);
+    },
+    wine: function (g) {
+      const glass = S(0x1c2e1c), foil = S(0x5a1420), label = S(0xefe8d6), gold = S(0xc9a44a), ink = S(0x2a2420);
+      la(g, glass, "claret", [[0.0001, 0.004], [0.030, 0.0], [0.0372, 0.006], [0.0378, 0.180], [0.0368, 0.194], [0.0290, 0.214], [0.0180, 0.232], [0.0145, 0.248], [0.0142, 0.290], [0.0158, 0.292], [0.0158, 0.298], [0.0001, 0.299]], 0, 0, 0, 16);
+      bd(g, foil, 0.0156, 0.056, 0.270, 14, 0.0162);
+      cy(g, foil, 0.0168, 0.0168, 0.010, 0, 0.296, 0, 0, 0, 0, 14);
+      bd(g, label, 0.0384, 0.082, 0.098, 16);
+      for (const y of [0.060, 0.136]) bd(g, gold, 0.0387, 0.0022, y, 16);
+      // the estate on the label: a house between two cypresses, the vintage under it
+      bx(g, ink, 0.022, 0.010, 0.0016, 0, 0.112, 0.0386);
+      put(g, gPrism(0.026, 0.007, 0.0018), foil, 0, 0.117, 0.0387);
+      bx(g, ink, 0.030, 0.0020, 0.0014, 0, 0.096, 0.0386);
+      bx(g, foil, 0.018, 0.0060, 0.0014, 0, 0.082, 0.0386);
+    },
+    whiskey: function (g) {
+      const amber = S(0x9a4f14), foot = S(0xe6d3ae), label = S(0xf0e6cc), black = S(0x17181a), gold = S(0xd2a64a);
+      put(g, gRRect(0.084, 0.058, 0.012, 0.014), foot, 0, 0, 0);                     // the thick clear foot
+      put(g, gRRect(0.082, 0.056, 0.012, 0.142), amber, 0, 0.013, 0);
+      la(g, amber, "whShoulder", [[0.034, 0.0], [0.030, 0.009], [0.0155, 0.022], [0.0145, 0.052]], 0, 0.154, 0, 16);
+      put(g, gRRect(0.072, 0.047, 0.012, 0.008), amber, 0, 0.154, 0);
+      bd(g, gold, 0.0160, 0.004, 0.206, 14);
+      cy(g, black, 0.0185, 0.0175, 0.028, 0, 0.222, 0, 0, 0, 0, 16);                  // the stopper
+      bx(g, black, 0.066, 0.100, 0.0010, 0, 0.076, 0.0283);
+      bx(g, label, 0.061, 0.060, 0.0014, 0, 0.066, 0.0285);
+      bx(g, gold, 0.061, 0.0020, 0.0018, 0, 0.100, 0.0285);
+      for (const [w, y, m] of [[0.044, 0.112, label], [0.034, 0.080, black], [0.040, 0.052, black]]) bx(g, m, w, 0.0045, 0.0018, 0, y, 0.0286);
+      cy(g, gold, 0.0075, 0.0075, 0.0020, 0, 0.066, 0.0287, LZ, 0, 0, 12);             // the seal
+    },
+    vodka: function (g) {
+      const frost = S(0xd8e6ee), blue = S(0x1f4f9a), silver = S(0xc4ccd4), white = S(0xf6f8fa);
+      la(g, frost, "vodka", [[0.0001, 0.002], [0.036, 0.0], [0.0385, 0.005], [0.0385, 0.206], [0.0345, 0.220], [0.0180, 0.232], [0.0150, 0.241], [0.0150, 0.262], [0.0001, 0.262]], 0, 0, 0, 16);
+      bd(g, blue, 0.0389, 0.092, 0.108, 16);
+      for (const y of [0.066, 0.150]) bd(g, silver, 0.0392, 0.0040, y, 16);
+      cy(g, silver, 0.0168, 0.0168, 0.034, 0, 0.276, 0, 0, 0, 0, 14);
+      bd(g, blue, 0.0171, 0.003, 0.266, 14);
+      cy(g, white, 0.0160, 0.0160, 0.0016, 0, 0.122, 0.0384, LZ, 0, 0, 16);           // the pole star on the label
+      for (const a of [0, 0.785]) for (const q of [0, 1]) bx(g, blue, q ? 0.0024 : 0.024 - a * 0.012, q ? 0.024 - a * 0.012 : 0.0024, 0.0022, 0, 0.122, 0.0390, 0, 0, a);
+      bx(g, white, 0.040, 0.010, 0.0014, 0, 0.084, 0.0386);
+    },
+    rum: function (g) {
+      const glass = S(0x3a1a0c), straw = S(0xc79a55), strawD = S(0x8f6a34), label = S(0xefe3c4), red = S(0xa82a22), cork = S(0xb48452);
+      la(g, glass, "rum", [[0.0001, 0.004], [0.040, 0.0], [0.046, 0.008], [0.046, 0.122], [0.040, 0.146], [0.022, 0.163], [0.0165, 0.173], [0.0158, 0.208], [0.0178, 0.210], [0.0178, 0.220], [0.0001, 0.220]], 0, 0, 0, 16);
+      bd(g, straw, 0.0474, 0.056, 0.034, 16);                                        // the woven jacket
+      for (let i = 0; i < 5; i++) to(g, strawD, 0.0474, 0.0016, 0, 0.008 + i * 0.013, 0, LZ, 0, 0);
+      bd(g, label, 0.0465, 0.046, 0.092, 16);
+      bd(g, red, 0.0468, 0.012, 0.106, 16);
+      put(g, gFlat("sail", [[-0.012, 0], [0.012, 0], [0.002, -0.020], [-0.004, -0.018]], 0.0016), S(0x2b3a55), 0, 0.078, 0.0462, Math.PI / 2, 0, 0);   // a sloop
+      cy(g, red, 0.0186, 0.0186, 0.006, 0, 0.206, 0, 0, 0, 0, 14);                    // the wax
+      cy(g, cork, 0.0140, 0.0125, 0.020, 0, 0.229, 0, 0, 0, 0, 12);
+    },
+    milkshake: function (g) {
+      const glass = S(0xcfdfe6), shake = S(0xeaa9b4), cream = S(0xfbf6ea), red = S(0xc8262e), white = S(0xf6f4ee);
+      la(g, glass, "sundaeFoot", [[0.0001, 0.0], [0.036, 0.0], [0.037, 0.004], [0.014, 0.012], [0.011, 0.024], [0.022, 0.036]], 0, 0, 0, 16);
+      la(g, shake, "sundaeCup", [[0.021, 0.034], [0.029, 0.052], [0.0375, 0.138]], 0, 0, 0, 16);
+      bd(g, glass, 0.0405, 0.024, 0.146, 16, 0.0380);
+      sh(g, cream, 0.036, 0, 0.158, 0, 1, 0.55, 1);
+      sh(g, cream, 0.025, 0.003, 0.176, 0, 1, 0.6, 1);
+      sh(g, cream, 0.013, 0.002, 0.190, 0, 1, 0.8, 1);
+      sh(g, red, 0.0085, 0.002, 0.204, 0.001);
+      tb(g, S(0x5a7a34), "cherryStem", [[0.002, 0.210, 0.001], [0.005, 0.222, 0], [0.012, 0.230, -0.002]], 0.0009, 8);
+      cy(g, white, 0.0042, 0.0042, 0.150, 0.026, 0.175, -0.010, -0.10, 0, -0.20, 8);
+      for (let i = 0; i < 4; i++) cy(g, red, 0.0044, 0.0044, 0.008, 0.0325 + i * 0.0032, 0.206 + i * 0.0155, -0.0135 - i * 0.0016, -0.10, 0, -0.20, 8);
+    },
+    cigar: function (g) {
+      const leaf = S(0x6a3d20), leafD = S(0x4a2814), red = S(0xa8231f), gold = S(0xd9b04a);
+      cy(g, leaf, 0.0098, 0.0095, 0.126, 0, 0.0100, 0.004, LZ, 0, 0, 14);
+      sh(g, leaf, 0.0095, 0, 0.0100, -0.059, 1, 1, 0.9);
+      cy(g, leafD, 0.0086, 0.0086, 0.0020, 0, 0.0100, 0.0675, LZ, 0, 0, 12);          // the cut foot
+      cy(g, leaf, 0.0040, 0.0040, 0.0026, 0.001, 0.0100, 0.0677, LZ, 0, 0, 8);
+      const seam = []; for (let i = 0; i <= 14; i++) { const a = i * 0.95; seam.push([Math.cos(a) * 0.0097, 0.0100 + Math.sin(a) * 0.0097, -0.052 + i * 0.0085]); }
+      tb(g, leafD, "cigarSeam", seam, 0.0005, 42);                                    // the wrapper leaf, wound
+      put(g, gBand(0.0103, 0.0103, 0.018, 14), red, 0, 0.0100, -0.034, LZ, 0, 0);
+      for (const z of [-0.043, -0.025]) put(g, gBand(0.0105, 0.0105, 0.0022, 14), gold, 0, 0.0100, z, LZ, 0, 0);
+      cy(g, gold, 0.0050, 0.0050, 0.0016, 0, 0.0204, -0.034, 0, 0, 0, 10);
+    },
+    // A GLOSSY, lying flat, its head at -Z: the masthead, the cover face, the
+    // coverlines down the side, the bar code. 21 x 27.5 cm.
+    magazine: function (g) {
+      const W = 0.210, L = 0.275, y = 0.0052, sky = S(0x2a7f96), white = S(0xf6f4ee), yel = S(0xf2c23a), ink = S(0x17181c), skin = S(0xc98f68), hair = S(0x2a1a14), coat = S(0xb5302a);
+      bx(g, S(0xe9e6dc), W - 0.003, 0.0038, L - 0.003, 0.001, 0.0019, 0);
+      bx(g, sky, W, 0.0012, L, 0, 0.0044, 0);
+      bx(g, S(0x1f6376), 0.0016, 0.0050, L, -W / 2, 0.0025, 0);
+      put(g, gFlat("magBust", [[-0.066, 0.100], [-0.058, 0.052], [-0.024, 0.030], [0.024, 0.030], [0.058, 0.052], [0.066, 0.100]], 0.0008), coat, 0.012, y, 0.036);
+      cy(g, hair, 0.037, 0.037, 0.0008, 0.012, y + 0.0005, -0.010, 0, 0, 0, 18).scale.set(1, 1, 1.18);
+      cy(g, skin, 0.029, 0.029, 0.0012, 0.012, y + 0.0008, 0.002, 0, 0, 0, 18).scale.set(1, 1, 1.28);
+      bx(g, skin, 0.022, 0.0010, 0.030, 0.012, y + 0.0006, 0.046);
+      for (const s of [-1, 1]) bx(g, ink, 0.017, 0.0006, 0.010, 0.012 + s * 0.0105, y + 0.0017, -0.002);   // her sunglasses
+      bx(g, S(0xa8231f), 0.014, 0.0006, 0.004, 0.012, y + 0.0017, 0.020);
+      for (let i = 0; i < 5; i++) bx(g, yel, 0.028, 0.0010, 0.034, -0.078 + i * 0.039, y + 0.0004, -0.110);  // the masthead's letters
+      for (const [i, w] of [[0, 0.026], [2, 0.026], [4, 0.026]]) bx(g, sky, 0.008, 0.0012, 0.016, -0.078 + i * 0.039, y + 0.0006, -0.110 + (i === 2 ? 0.010 : 0));
+      for (let i = 0; i < 4; i++) { bx(g, white, 0.044 - (i % 2) * 0.010, 0.0008, 0.0070, -0.072 - (i % 2) * 0.005, y + 0.0004, -0.052 + i * 0.034); bx(g, yel, 0.030, 0.0008, 0.0040, -0.079, y + 0.0004, -0.042 + i * 0.034); }
+      bx(g, white, 0.036, 0.0008, 0.022, 0.080, y + 0.0010, 0.118);
+      for (let i = 0; i < 6; i++) bx(g, ink, 0.0022, 0.0006, 0.016, 0.066 + i * 0.0056, y + 0.0016, 0.117);
+    },
+    // a thriller, standing: the spine at the left, the mountain on the cover
+    paperback: function (g) {
+      const W = 0.108, H = 0.178, D = 0.024, z = D / 2, cover = S(0x1d2a44), page = S(0xe6dcc0), cream = S(0xf0e4c6), red = S(0xc8392c);
+      bx(g, page, W - 0.004, H - 0.003, D - 0.003, 0.0015, H / 2, 0);
+      for (const s of [-1, 1]) bx(g, cover, W, H, 0.0014, 0, H / 2, s * (z - 0.0007));
+      bx(g, cover, 0.0016, H, D, -W / 2, H / 2, 0);
+      cy(g, red, 0.024, 0.024, 0.0010, 0.014, 0.100, z + 0.0002, LZ, 0, 0, 20);         // the sun going down
+      put(g, gFlat("bookHill", [[-0.053, 0], [0.053, 0], [0.053, -0.026], [0.030, -0.052], [0.012, -0.030], [-0.012, -0.066], [-0.036, -0.034], [-0.053, -0.044]], 0.0010), S(0x0f1626), 0, 0.034, z, Math.PI / 2, 0, 0);
+      bx(g, cream, 0.086, 0.014, 0.0012, 0, 0.158, z + 0.0002); bx(g, cream, 0.060, 0.010, 0.0012, 0, 0.140, z + 0.0002);
+      bx(g, red, W, 0.022, 0.0010, 0, 0.018, z + 0.0002); bx(g, cream, 0.058, 0.0070, 0.0016, 0, 0.018, z + 0.0003);
+      bx(g, cream, 0.0010, 0.080, 0.009, -W / 2 - 0.0008, 0.100, 0); bx(g, red, 0.0010, 0.022, D, -W / 2 - 0.0007, 0.018, 0);
+    },
+    // cloth boards, a round back, gilt on both, the ribbon out of the foot
+    hardback: function (g) {
+      const W = 0.150, H = 0.234, D = 0.036, cloth = S(0x274436), page = S(0xece3ca), gold = S(0xd2a64a);
+      bx(g, page, W - 0.012, H - 0.010, D - 0.007, 0.001, H / 2, 0);
+      for (const s of [-1, 1]) bx(g, cloth, W, H, 0.0034, 0.004, H / 2, s * (D / 2 - 0.0017));
+      const back = cy(g, cloth, D / 2, D / 2, H, -W / 2 + 0.006, H / 2, 0, 0, 0, 0, 16); back.scale.set(0.55, 1, 1);
+      for (const y of [0.030, 0.052, 0.182, 0.204]) { const b = put(g, gBand(D / 2 + 0.0004, D / 2 + 0.0004, 0.003, 16), gold, -W / 2 + 0.006, y, 0); b.scale.set(0.55, 1, 1); }
+      bx(g, gold, 0.0010, 0.060, 0.011, -W / 2 - 0.0043, 0.118, 0);
+      const z = D / 2 + 0.0002;
+      for (const s of [-1, 1]) { bx(g, gold, 0.0022, 0.206, 0.0008, 0.006 + s * 0.060, H / 2, z); bx(g, gold, 0.122, 0.0022, 0.0008, 0.006, H / 2 + s * 0.102, z); }
+      bx(g, gold, 0.076, 0.012, 0.0010, 0.006, 0.172, z); bx(g, gold, 0.052, 0.009, 0.0010, 0.006, 0.153, z);
+      put(g, gFlat("bookStar", star(5, 0.021, 0.0095), 0.0010), gold, 0.006, 0.090, z - 0.0004, Math.PI / 2, 0, 0);
+      bx(g, S(0xa8231f), 0.006, 0.030, 0.0010, 0.024, 0.000 + 0.012, 0.006, 0.5, 0, 0.06);
+    },
+    comic: function (g) {
+      const W = 0.170, L = 0.258, y = 0.0032, yel = S(0xf4c52e), red = S(0xd22f27), blue = S(0x2352a4), white = S(0xf6f4ee), ink = S(0x17181c), skin = S(0xd8a27c);
+      bx(g, S(0xe9e2d0), W - 0.002, 0.0022, L - 0.002, 0, 0.0011, 0);
+      bx(g, yel, W, 0.0010, L, 0, 0.0027, 0);
+      put(g, gFlat("comicBurst", star(14, 0.080, 0.056), 0.0006), S(0xf08a24), 0.006, y, 0.030);
+      bx(g, red, 0.150, 0.0010, 0.044, 0, y + 0.0004, -0.096, 0, 0.05, 0);              // the logo, on its slant
+      for (let i = 0; i < 4; i++) bx(g, white, 0.024, 0.0010, 0.026, -0.052 + i * 0.035, y + 0.0010, -0.0965 - (i - 1.5) * 0.0018, 0, 0.05, 0);
+      // the hero in flight: cape, body, the fist out ahead of him
+      put(g, gFlat("comicCape", [[-0.012, -0.018], [0.018, -0.010], [0.004, 0.070], [-0.052, 0.082], [-0.036, 0.024]], 0.0008), red, 0.006, y + 0.0006, 0.020);
+      bx(g, blue, 0.032, 0.0010, 0.058, 0.010, y + 0.0014, 0.028, 0, 0.24, 0);
+      for (const s of [0, 1]) bx(g, blue, 0.013, 0.0010, 0.044, -0.006 + s * 0.016, y + 0.0014, 0.074 + s * 0.004, 0, 0.30 - s * 0.36, 0);
+      bx(g, blue, 0.012, 0.0010, 0.046, 0.034, y + 0.0016, -0.012, 0, -0.42, 0);
+      cy(g, skin, 0.0085, 0.0085, 0.0012, 0.044, y + 0.0018, -0.036, 0, 0, 0, 10);
+      cy(g, skin, 0.0125, 0.0125, 0.0012, 0.014, y + 0.0018, -0.010, 0, 0, 0, 14);
+      bx(g, ink, 0.022, 0.0012, 0.0090, 0.013, y + 0.0020, -0.0185, 0, 0.2, 0);
+      cy(g, white, 0.012, 0.012, 0.0010, -0.066, y + 0.0008, -0.058, 0, 0, 0, 14); bx(g, ink, 0.010, 0.0010, 0.0040, -0.066, y + 0.0012, -0.058);
+    },
+    // a road map, folded shut: the accordion's edges, the roads on its cover
+    roadmap: function (g) {
+      const W = 0.104, L = 0.226, green = S(0x2f7a4a), cream = S(0xf0ead6), yel = S(0xf0c03a), red = S(0xc8322b), blue = S(0x3a74b8);
+      for (let i = 0; i < 5; i++) bx(g, i % 2 ? cream : S(0xd8d2bc), W - 0.002 - (i % 2) * 0.002, 0.0018, L - 0.002, (i % 2 ? 0.0012 : -0.0008), 0.0010 + i * 0.0020, 0);
+      const y = 0.0112;
+      bx(g, green, W, 0.0014, L, 0, y - 0.0004, 0);
+      bx(g, cream, 0.090, 0.0008, 0.094, 0, y + 0.0004, 0.052);                       // the sample of the map in its window
+      bx(g, blue, 0.030, 0.0008, 0.060, -0.030, y + 0.0007, 0.069, 0, 0.0, 0);
+      bx(g, yel, 0.0040, 0.0008, 0.092, 0.010, y + 0.0010, 0.052, 0, 0.30, 0); bx(g, red, 0.0030, 0.0008, 0.082, 0.004, y + 0.0011, 0.046, 0, -1.15, 0);
+      cy(g, cream, 0.0070, 0.0070, 0.0010, 0.012, y + 0.0013, 0.046, 0, 0, 0, 12); cy(g, blue, 0.0050, 0.0050, 0.0012, 0.012, y + 0.0014, 0.046, 0, 0, 0, 12);
+      bx(g, yel, 0.084, 0.0010, 0.020, 0, y + 0.0006, -0.084); bx(g, cream, 0.066, 0.0010, 0.012, 0, y + 0.0006, -0.060);
+      put(g, gFlat("shield", [[-0.015, -0.016], [0.015, -0.016], [0.017, 0.002], [0.0, 0.020], [-0.017, 0.002]], 0.0010), cream, 0, y + 0.0004, -0.026);
+      put(g, gFlat("shieldTop", [[-0.0135, -0.0145], [0.0135, -0.0145], [0.0145, -0.005], [-0.0145, -0.005]], 0.0006), red, 0, y + 0.0014, -0.026);
+    },
+    postcard: function (g) {
+      const W = 0.148, L = 0.105, y = 0.0016, white = S(0xf6f3ea);
+      bx(g, white, W, 0.0016, L, 0, 0.0008, 0);
+      bx(g, S(0xf2b36a), W - 0.012, 0.0004, 0.034, 0, y, -0.030); bx(g, S(0x8fc4dc), W - 0.012, 0.0004, 0.014, 0, y + 0.0001, -0.0405);
+      bx(g, S(0x2f86a8), W - 0.012, 0.0004, 0.030, 0, y, 0.002); bx(g, S(0xe6cf98), W - 0.012, 0.0004, 0.032, 0, y, 0.031);
+      cy(g, S(0xf6e3a0), 0.0110, 0.0110, 0.0006, 0.030, y + 0.0002, -0.020, 0, 0, 0, 18);
+      bx(g, S(0xf6e3a0), 0.018, 0.0006, 0.0018, 0.030, y + 0.0002, -0.006); bx(g, S(0xf6e3a0), 0.012, 0.0006, 0.0016, 0.031, y + 0.0002, 0.001);
+      const palm = S(0x24452c), trunk = S(0x5a3c22);
+      for (const [px, s, a] of [[-0.044, 1, 0.16], [-0.030, 0.78, -0.12]]) {
+        bx(g, trunk, 0.0036 * s, 0.0008, 0.060 * s, px, y + 0.0004, 0.010, 0, a, 0);
+        const tx = px - Math.sin(a) * 0.030 * s, tz = 0.010 - 0.030 * s;
+        for (let i = 0; i < 6; i++) { const t = i * TAU / 6 + 0.3; put(g, gFlat("frond", [[0, -0.0024], [0.014, -0.0032], [0.024, 0.004], [0.012, 0.0022], [0, 0.0024]], 0.0006), palm, tx, y + 0.0008 + i * 0.0001, tz, 0, t, 0).scale.set(s, 1, s); }
+      }
+      bx(g, white, 0.062, 0.0008, 0.0090, 0.030, y + 0.0004, 0.036); bx(g, S(0xc8322b), 0.052, 0.0006, 0.0050, 0.030, y + 0.0010, 0.036);
+    },
+    // ---- the baker's tray, the diner's plate, the galley's bowls
+    croissant: function (g) {
+      const gold = S(0xc9813a), goldL = S(0xdfa35c), dark = S(0x8f5322);
+      for (let i = -4; i <= 4; i++) {
+        const a = i * 0.33, R = 0.050, k = 1 - Math.abs(i) * 0.155, x = Math.sin(a) * R, z = R - Math.cos(a) * R - 0.012;
+        const m = sh(g, i % 2 ? gold : goldL, 0.030, x, 0.026 * k + 0.002, z, 0.62, 0.88 * k, 1.02 * k); m.rotation.y = -a;
+        if (i < 4) { const b = a + 0.165, kk = 1 - Math.abs(i + 0.5) * 0.155; const r = put(g, gBand(0.0262, 0.0262, 0.0030, 16), dark, Math.sin(b) * R, 0.024 * kk + 0.002, R - Math.cos(b) * R - 0.012, 0, -b, LZ); r.scale.set(0.92 * kk, 1, 1.02 * kk); }
+      }
+    },
+    doughnut: function (g) {
+      const dough = S(0xc98d4c), ice = S(0xe88aa6), cols = [S(0xf6f4ee), S(0x3f8fd0), S(0xf0c03a), S(0x5fae58)];
+      bx(g, S(0xf2ede0), 0.120, 0.0012, 0.120, 0, 0.0006, 0, 0, 0.35, 0);
+      to(g, dough, 0.028, 0.0185, 0, 0.0195, 0, LZ, 0, 0);
+      const t = to(g, ice, 0.028, 0.0178, 0, 0.0255, 0, LZ, 0, 0); t.scale.set(1, 1, 0.78);
+      for (let i = 0; i < 5; i++) { const a = i * 1.26 + 0.4; sh(g, ice, 0.0075, Math.cos(a) * 0.0440, 0.0215, Math.sin(a) * 0.0440, 0.7, 1.2, 0.9); }   // the glaze run down
+      for (let i = 0; i < 16; i++) { const a = i * 2.4, r = 0.020 + (i % 4) * 0.0055, h = Math.sqrt(Math.max(0, 0.0178 * 0.0178 - (r - 0.028) * (r - 0.028))) * 0.78; bx(g, cols[i & 3], 0.0070, 0.0020, 0.0020, Math.cos(a) * r, 0.0257 + h, Math.sin(a) * r, 0, a * 1.7, 0); }
+    },
+    // a wedge on its plate, the cut sides to you: crust, cherries, the lattice
+    pie: function (g) {
+      const plate = S(0xf4f3ee), rim = S(0x9fb6c4), crust = S(0xcf9450), crustD = S(0xa8692c), fill = S(0x9a1f2a), berry = S(0xc23038), cream = S(0xfbf6ea);
+      la(g, plate, "sidePlate", [[0.0001, 0.003], [0.050, 0.0], [0.060, 0.002], [0.088, 0.012], [0.088, 0.014], [0.058, 0.005], [0.0001, 0.005]], 0, 0, 0, 24);
+      to(g, rim, 0.084, 0.0011, 0, 0.0133, 0, LZ, 0, 0);
+      const wedge = function (r, tip) { const p = [[0, tip]]; for (let i = 0; i <= 6; i++) { const a = -0.42 + i * 0.14; p.push([Math.sin(a) * r, tip - Math.cos(a) * r]); } return p; };
+      put(g, gFlat("pieBase", wedge(0.112, 0.058), 0.006), crustD, 0, 0.005, 0);
+      put(g, gFlat("pieFill", wedge(0.106, 0.055), 0.026), fill, 0, 0.011, 0);
+      put(g, gFlat("pieTop", wedge(0.112, 0.058), 0.0055), crust, 0, 0.036, 0);
+      const arc = []; for (let i = 0; i <= 8; i++) { const a = -0.42 + i * 0.105; arc.push([Math.sin(a) * 0.110, 0.030 + (i % 2) * 0.004, 0.058 - Math.cos(a) * 0.110]); }
+      tb(g, crust, "pieRim", arc, 0.0115, 16);                                       // the crimped edge
+      for (const s of [-1, 1]) for (let i = 0; i < 4; i++) sh(g, berry, 0.0072, s * (0.010 + i * 0.0100), 0.021 + (i % 2) * 0.006, 0.030 - i * 0.0225, 1, 1, 1);   // cherries in the cut
+      for (let i = 0; i < 3; i++) bx(g, fill, 0.0045, 0.0012, 0.020, -0.013 + i * 0.013, 0.0420, -0.018 - (i % 2) * 0.008, 0, (i - 1) * -0.25, 0);
+      sh(g, cream, 0.019, 0.004, 0.047, 0.004, 1, 0.75, 1); sh(g, cream, 0.012, 0.004, 0.060, 0.004, 1, 0.8, 1); sh(g, cream, 0.0055, 0.004, 0.070, 0.004);
+    },
+    // two shells filled and stood in their paper boat
+    taco: function (g) {
+      const shell = S(0xe0ac4e), shellD = S(0xc58a34), meat = S(0x6a3a22), lett = S(0x6fae4a), chz = S(0xf3bf3c), tom = S(0xcf3a2c), boat = S(0xf2ede0), chk = S(0xc8322b);
+      bx(g, boat, 0.130, 0.003, 0.160, 0, 0.0015, 0);
+      for (const s of [-1, 1]) { bx(g, boat, 0.003, 0.034, 0.160, s * 0.066, 0.017, 0, 0, 0, -s * 0.16); bx(g, chk, 0.0034, 0.010, 0.160, s * 0.0685, 0.028, 0, 0, 0, -s * 0.16); bx(g, boat, 0.128, 0.022, 0.003, 0, 0.012, s * 0.080); }
+      const half = []; for (let i = 0; i <= 12; i++) { const a = i * Math.PI / 12; half.push([Math.cos(a) * 0.064, -Math.sin(a) * 0.060]); }
+      for (const q of [-1, 1]) {
+        const t = new THREE.Group(); t.position.set(q * 0.030, 0.006, q * 0.004); t.rotation.set(0, q * 0.05, q * -0.10); g.add(t);
+        for (const s of [-1, 1]) sideOn(t, gFlat("tacoShell", half, 0.0030), s > 0 ? shell : shellD, s * 0.004 - 0.0015, 0.004, 0, -s * 0.20);
+        for (let i = 0; i < 6; i++) sh(t, meat, 0.0115, (i % 2 ? 0.003 : -0.003), 0.034 + Math.sin((i + 0.5) / 6 * Math.PI) * 0.018, -0.045 + i * 0.018, 1, 0.9, 1);
+        for (let i = 0; i < 9; i++) bx(t, lett, 0.015, 0.012, 0.0035, (i % 2 ? 0.005 : -0.005), 0.044 + Math.sin((i + 0.5) / 9 * Math.PI) * 0.021, -0.048 + i * 0.012, 0.2 * (i % 3 - 1), i * 1.1, 0.4 * (i % 2 ? 1 : -1));
+        for (let i = 0; i < 6; i++) bx(t, chz, 0.014, 0.0026, 0.0026, (i % 3 - 1) * 0.004, 0.054 + Math.sin((i + 0.5) / 6 * Math.PI) * 0.017, -0.036 + i * 0.0145, 0.3, i * 1.9, 0.3);
+        for (let i = 0; i < 4; i++) bx(t, tom, 0.0070, 0.0070, 0.0070, (i % 2 ? 0.004 : -0.004), 0.053 + Math.sin((i + 0.7) / 4.4 * Math.PI) * 0.018, -0.030 + i * 0.020, 0.4, i, 0.2);
+      }
+    },
+    // foil peeled back off the end you eat
+    burrito: function (g) {
+      const wrap = S(0xe8cf9a), toast = S(0xb98444), foil = S(0xc4cad0), foilD = S(0x9aa2aa), rice = S(0xf2ead2), bean = S(0x4a2418), lett = S(0x74a850), tom = S(0xcf3a2c);
+      cy(g, wrap, 0.0300, 0.0310, 0.100, 0, 0.0310, 0.030, LZ, 0, 0, 16);
+      for (const [x, y, z] of [[0.012, 0.0585, 0.040], [-0.014, 0.0580, 0.026], [0.000, 0.0615, 0.058]]) bx(g, toast, 0.010, 0.0012, 0.013, x, y, z, 0, 0.3, -x * 28);
+      cy(g, foil, 0.0325, 0.0318, 0.100, 0, 0.0325, -0.032, LZ, 0, 0, 14);
+      sh(g, foil, 0.0318, 0, 0.0325, -0.082, 1, 1, 0.45);
+      for (let i = 0; i < 9; i++) { const a = i * TAU / 9; const f = bx(g, i % 2 ? foil : foilD, 0.021, 0.0012, 0.022, Math.cos(a) * 0.0350, 0.0325 + Math.sin(a) * 0.0350, 0.024, 0, 0, a + LZ); f.rotation.order = "ZXY"; f.rotation.x = -0.35 - (i % 3) * 0.10; }
+      for (const z of [-0.060, -0.036, -0.010]) put(g, gBand(0.0330, 0.0330, 0.0022, 14), foilD, 0, 0.0325, z, LZ, 0, 0);
+      cy(g, rice, 0.0262, 0.0262, 0.0040, 0, 0.0310, 0.0800, LZ, 0, 0, 14);
+      for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.005 + (i % 4) * 0.0056; sh(g, [bean, bean, lett, tom][i % 4], 0.0056, Math.cos(a) * r, 0.0310 + Math.sin(a) * r, 0.0820, 1.2, 0.8, 0.7); }
+    },
+    noodles: function (g) {
+      const bowl = S(0x1d1f24), red = S(0xa82a22), broth = S(0x8a4f22), nood = S(0xecd08a), noodD = S(0xd9b461), white = S(0xf6f2e6), yolk = S(0xf0a02c), pork = S(0xcf9478), scal = S(0x5fa04a), nori = S(0x1c2a22), stick = S(0x7a3020);
+      la(g, bowl, "ramenBowl", [[0.0001, 0.004], [0.032, 0.0], [0.034, 0.008], [0.044, 0.014], [0.068, 0.038], [0.082, 0.072], [0.079, 0.072], [0.064, 0.040]], 0, 0, 0, 22);
+      bd(g, red, 0.0828, 0.006, 0.0685, 22, 0.0802);
+      cy(g, broth, 0.0765, 0.0700, 0.004, 0, 0.0620, 0, 0, 0, 0, 22);
+      for (let i = 0; i < 9; i++) { const a = i * 0.9; const t = to(g, i % 2 ? nood : noodD, 0.018 + (i % 3) * 0.007, 0.0026, -0.018 + Math.cos(a) * 0.016, 0.0650 + (i % 3) * 0.0022, 0.022 + Math.sin(a) * 0.014, LZ + 0.12 * (i % 2 ? 1 : -1), 0, 0); t.scale.set(1.15, 0.8, 1); }
+      for (const [x, z] of [[0.030, 0.030], [0.052, 0.006]]) { sh(g, white, 0.0195, x, 0.0650, z, 0.92, 0.55, 1.12); sh(g, yolk, 0.0100, x, 0.0726, z, 1, 0.45, 1); }
+      for (const [x, z, r] of [[-0.022, -0.034, 0.2], [0.010, -0.046, -0.3]]) { cy(g, pork, 0.0230, 0.0230, 0.0050, x, 0.0690, z, 0.22, r, 0.10, 16); cy(g, S(0xe9c6b2), 0.0120, 0.0120, 0.0056, x, 0.0692, z, 0.22, r, 0.10, 10); }
+      bx(g, nori, 0.034, 0.044, 0.0012, 0.046, 0.0800, -0.040, -0.22, -0.45, 0.06);
+      for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.006 + (i % 4) * 0.005; to(g, scal, 0.0030, 0.0011, 0.004 + Math.cos(a) * r, 0.0725, 0.004 + Math.sin(a) * r, LZ, 0, 0); }
+      for (const s of [-1, 1]) cy(g, stick, 0.0028, 0.0018, 0.230, -0.052 + s * 0.005, 0.0790, 0.004, LZ + 0.04, s * 0.03 + 0.10, 0, 8);
+    },
+    // in the loaf it is sold in, the lid leaned on it, a spoon in it
+    chowder: function (g) {
+      const crust = S(0xb0702f), crustL = S(0xcf9550), crumb = S(0xefdcb0), soup = S(0xf3e8cc), pot = S(0xe6cf90), clam = S(0xc99a78), herb = S(0x4f8f3a), steel = S(0xb9c0c8);
+      la(g, crust, "breadBowl", [[0.0001, 0.0], [0.052, 0.0], [0.074, 0.014], [0.080, 0.034], [0.075, 0.056], [0.064, 0.070]], 0, 0, 0, 20);
+      la(g, crumb, "breadLip", [[0.064, 0.070], [0.058, 0.0715], [0.054, 0.066]], 0, 0, 0, 20);
+      for (let i = 0; i < 4; i++) { const a = 0.5 + i * 1.57; const s = bx(g, crustL, 0.040, 0.0035, 0.007, Math.cos(a) * 0.0755, 0.044, Math.sin(a) * 0.0755, 0, -a + LZ, 0.0); s.rotation.order = "YXZ"; s.rotation.set(LZ * 0.92, -a + LZ, 0.45); }
+      cy(g, soup, 0.0565, 0.0540, 0.006, 0, 0.0665, 0, 0, 0, 0, 20);
+      for (let i = 0; i < 6; i++) { const a = i * 2.4 + 0.5, r = 0.014 + (i % 3) * 0.013; if (i % 2) sh(g, clam, 0.0085, Math.cos(a) * r, 0.0700, Math.sin(a) * r, 1.2, 0.5, 0.9); else bx(g, pot, 0.0130, 0.0080, 0.0120, Math.cos(a) * r, 0.0705, Math.sin(a) * r, 0.2, a, 0.1); }
+      for (let i = 0; i < 8; i++) { const a = i * 2.4, r = 0.006 + (i % 4) * 0.011; bx(g, herb, 0.0050, 0.0008, 0.0028, Math.cos(a) * r, 0.0706, Math.sin(a) * r, 0, a * 2, 0); }
+      const lid = new THREE.Group(); lid.position.set(-0.066, 0.040, -0.050); lid.rotation.set(-0.35, 0.7, 0.95); g.add(lid);
+      sh(lid, crustL, 0.050, 0, 0, 0, 1, 0.42, 1); cy(lid, crumb, 0.0485, 0.0485, 0.003, 0, -0.0015, 0, 0, 0, 0, 18);
+      const sp = new THREE.Group(); sp.position.set(0.030, 0.082, -0.018); sp.rotation.set(-0.5, 0.6, 0); g.add(sp);
+      bx(sp, steel, 0.0070, 0.0022, 0.115, 0, 0.012, -0.050); bx(sp, steel, 0.0120, 0.0024, 0.030, 0, 0.012, -0.108);
+    },
+    // fish and chips in the newspaper boat: the batter, the chips, a lemon wedge
+    friedfish: function (g) {
+      const boat = S(0xe9e4d4), ink = S(0x9a9890), bat = S(0xd18a35), batL = S(0xe6ab58), chip = S(0xeec25e), chipD = S(0xd9a43e), lemon = S(0xf2d23a), tart = S(0xf4f1e2), cup = S(0xd8dade), green = S(0x5fa04a);
+      bx(g, boat, 0.130, 0.003, 0.215, 0, 0.0015, 0);
+      for (const s of [-1, 1]) { bx(g, boat, 0.003, 0.040, 0.215, s * 0.068, 0.020, 0, 0, 0, -s * 0.18); bx(g, boat, 0.130, 0.032, 0.003, 0, 0.016, s * 0.108, s * 0.16, 0, 0); for (let i = 0; i < 4; i++) bx(g, ink, 0.0036, 0.0020, 0.180 - (i % 2) * 0.03, s * (0.0665 + i * 0.0013), 0.012 + i * 0.0075, 0, 0, 0, -s * 0.18); }
+      for (let i = 0; i < 15; i++) { const a = (i * 0.71) % 1.2 - 0.6; bx(g, i % 3 ? chip : chipD, 0.0105, 0.0105, 0.066 + (i % 4) * 0.008, -0.044 + (i % 5) * 0.022, 0.012 + ((i / 5) | 0) * 0.011, 0.040 - (i % 3) * 0.012, 0.06 * (i % 3 - 1), a, 0.2 * (i % 2)); }
+      const f = new THREE.Group(); f.position.set(-0.004, 0.047, -0.018); f.rotation.set(-0.06, 0.16, 0.05); g.add(f);
+      sh(f, bat, 0.034, 0, 0, 0, 1, 0.52, 2.25); sh(f, batL, 0.026, 0.006, 0.005, 0.028, 1, 0.55, 1.5); sh(f, bat, 0.022, -0.008, 0.004, -0.050, 1, 0.55, 1.4); cn(f, bat, 0.020, 0.046, 0, 0, -0.092, LZ, 0, 0).scale.set(1.2, 1, 0.45);
+      for (let i = 0; i < 8; i++) sh(f, i % 2 ? batL : bat, 0.0070, (i % 3 - 1) * 0.015, 0.0150 - (i % 2) * 0.002, -0.056 + i * 0.016, 1.1, 0.6, 1);
+      const lw = wg(g, lemon, 0.024, 0.013, 0, Math.PI, 0.046, 0.044, 0.070, 0.5, 0.6, 0); lw.scale.set(1, 1, 1);
+      cy(g, cup, 0.0175, 0.0145, 0.020, -0.042, 0.041, 0.080, 0, 0, 0, 14); cy(g, tart, 0.0160, 0.0160, 0.003, -0.042, 0.0505, 0.080, 0, 0, 0, 14); for (let i = 0; i < 4; i++) bx(g, green, 0.0034, 0.0010, 0.0022, -0.046 + (i % 2) * 0.008, 0.0524, 0.076 + (i >> 1) * 0.008, 0, i, 0);
+    },
+    // three flavours paddled into a paper cup, the wafer and the little spade
+    gelato: function (g) {
+      const cup = S(0xf6f1e4), stripe = S(0xd2453c), pist = S(0xa9c27a), straw = S(0xef9ab0), choc = S(0x5a3420), wafer = S(0xdba85a), waferD = S(0xb07c34), spade = S(0x3fa8c4), nut = S(0x6f8f3e);
+      la(g, cup, "gelCup", [[0.0001, 0.001], [0.0300, 0.0], [0.0420, 0.050], [0.0435, 0.052], [0.0435, 0.054], [0.0415, 0.054]], 0, 0, 0, 18);
+      for (const [y, r] of [[0.014, 0.0336], [0.026, 0.0364], [0.038, 0.0393]]) bd(g, stripe, r + 0.0006, 0.005, y, 18, r - 0.0004);
+      const mound = function (m, x, y, z, s) { sh(g, m, 0.026 * s, x, y, z, 1, 0.92, 1); sh(g, m, 0.017 * s, x + 0.004, y + 0.017 * s, z - 0.002, 1, 0.8, 1); cn(g, m, 0.010 * s, 0.018 * s, x + 0.007, y + 0.032 * s, z - 0.003, 0.0, 0, -0.45); };
+      mound(pist, -0.017, 0.062, 0.012, 1); mound(straw, 0.018, 0.063, 0.010, 1); mound(choc, 0.000, 0.066, -0.018, 1);
+      for (let i = 0; i < 5; i++) bx(g, nut, 0.0040, 0.0030, 0.0030, -0.026 + (i % 3) * 0.008, 0.0815 - (i % 2) * 0.004, 0.020 - i * 0.004, i, i * 2, 0);
+      cy(g, wafer, 0.0060, 0.0060, 0.090, 0.020, 0.105, -0.022, -0.20, 0, -0.34, 10); for (let i = 0; i < 5; i++) cy(g, waferD, 0.0062, 0.0062, 0.0040, 0.0060 + 0.0072 * i + 0.002, 0.069 + i * 0.0195 , -0.0150 - i * 0.0036, -0.20, 0, -0.34, 10);
+      const sp = new THREE.Group(); sp.position.set(-0.028, 0.092, 0.004); sp.rotation.set(0.10, 0.4, 0.42); g.add(sp);
+      bx(sp, spade, 0.0075, 0.078, 0.0016, 0, 0, 0); put(sp, gRRect(0.015, 0.022, 0.005, 0.0016), spade, 0, 0.043, 0.0008, LZ, 0, 0);
+    },
+    // the red pot over its burner, the cheese in it, two forks with bread on them
+    fondue: function (g) {
+      const pot = S(0xb8282a), potD = S(0x7f181c), chz = S(0xf2c655), chzL = S(0xfadf8c), iron = S(0x24262a), bread = S(0xe6c890), crust = S(0xb0712e), wood = S(0x8a5a30), steel = S(0xc4cad0), flame = S(0x5a9ae0);
+      for (let i = 0; i < 3; i++) { const a = i * TAU / 3 + 0.5; const l = cy(g, iron, 0.0045, 0.0045, 0.082, Math.cos(a) * 0.076, 0.040, Math.sin(a) * 0.076, 0, 0, 0, 8); l.rotation.set(Math.sin(a) * -0.20, 0, Math.cos(a) * 0.20); sh(g, iron, 0.0075, Math.cos(a) * 0.084, 0.0055, Math.sin(a) * 0.084); }
+      to(g, iron, 0.070, 0.0040, 0, 0.078, 0, LZ, 0, 0); to(g, iron, 0.050, 0.0030, 0, 0.014, 0, LZ, 0, 0);
+      cy(g, steel, 0.030, 0.026, 0.026, 0, 0.018, 0, 0, 0, 0, 16); cn(g, flame, 0.009, 0.026, 0, 0.044, 0);
+      la(g, pot, "caquelon", [[0.0001, 0.080], [0.058, 0.080], [0.080, 0.092], [0.088, 0.112], [0.086, 0.136], [0.092, 0.142], [0.090, 0.146], [0.082, 0.140]], 0, 0, 0, 24);
+      bd(g, potD, 0.0885, 0.005, 0.116, 24);
+      cy(g, chz, 0.0835, 0.0810, 0.006, 0, 0.1335, 0, 0, 0, 0, 24); to(g, chzL, 0.034, 0.0045, 0.006, 0.1355, 0.004, LZ, 0, 0); to(g, chzL, 0.016, 0.0035, 0.006, 0.1360, 0.004, LZ, 0, 0);
+      cy(g, pot, 0.0110, 0.0130, 0.090, 0, 0.122, 0.130, LZ - 0.10, 0, 0, 12); sh(g, potD, 0.0130, 0, 0.127, 0.176);
+      for (const [x, z, ry] of [[-0.030, 0.018, 0.55], [0.034, -0.012, -0.70]]) {
+        const f = new THREE.Group(); f.position.set(x, 0.140, z); f.rotation.set(0.62, ry, 0); f.rotation.order = "YXZ"; g.add(f);
+        bx(f, bread, 0.022, 0.020, 0.022, 0, 0.002, 0); bx(f, crust, 0.0224, 0.0050, 0.0224, 0, -0.008, 0); shl(f, chz, 0.0150, 0, 0.000, 0.004, 1, 0.7, 1);
+        cy(f, steel, 0.0014, 0.0014, 0.110, 0, 0.002, -0.066, LZ, 0, 0, 6); cy(f, wood, 0.0050, 0.0040, 0.052, 0, 0.002, -0.146, LZ, 0, 0, 10);
+      }
+    },
+    pancakes: function (g) {
+      const plate = S(0xf4f3ee), blue = S(0x3f6f9a), cake = S(0xd99a48), edge = S(0xefcf90), butter = S(0xf8dc6a), syrup = S(0x6a2c0c), berry = S(0x35427a);
+      la(g, plate, "dinPlate", [[0.0001, 0.003], [0.062, 0.0], [0.074, 0.002], [0.112, 0.014], [0.112, 0.016], [0.072, 0.005], [0.0001, 0.005]], 0, 0, 0, 26);
+      to(g, blue, 0.108, 0.0012, 0, 0.0155, 0, LZ, 0, 0);
+      for (let i = 0; i < 4; i++) { const x = [0, 0.004, -0.004, 0.002][i], z = [0, -0.003, 0.003, 0][i], r = 0.0625 - (i % 2) * 0.002, y = 0.0115 + i * 0.0135; cy(g, edge, r, r - 0.002, 0.0110, x, y, z, 0, 0, 0, 22); cy(g, cake, r - 0.0045, r - 0.0045, 0.0026, x, y + 0.0056, z, 0, 0, 0, 22); }
+      const top = 0.0596;
+      cy(g, syrup, 0.040, 0.040, 0.0022, 0.002, top, 0.002, 0, 0, 0, 18).scale.set(1.08, 1, 0.92);
+      for (let i = 0; i < 5; i++) { const a = i * 1.26 + 0.5, h = 0.018 + (i % 3) * 0.010; bx(g, syrup, 0.012, 0.0022, 0.026, 0.002 + Math.cos(a) * 0.048, top, 0.002 + Math.sin(a) * 0.048, 0, -a + LZ, 0); bx(g, syrup, 0.0105, h, 0.0030, 0.002 + Math.cos(a) * 0.0635, top - h / 2 + 0.001, 0.002 + Math.sin(a) * 0.0635, 0, -a + LZ, 0); }
+      bx(g, butter, 0.023, 0.0090, 0.022, 0.002, top + 0.0052, 0.000, 0, 0.5, 0.03);
+      for (const [x, z] of [[-0.030, 0.026], [-0.040, 0.012], [0.034, -0.026], [-0.078, 0.018], [-0.074, 0.034]]) sh(g, berry, 0.0062, x, x < -0.06 ? 0.0135 : top + 0.004, z, 1, 0.9, 1);
+    },
+    // ---- the grocer, the farm stand, the fish slab, the butcher's block
+    cheese: function (g) {
+      const rind = S(0xd9962e), paste = S(0xf2d684), hole = S(0xc9a24a), red = S(0xa8231f), cream = S(0xf3ead2);
+      const R = 0.120, H = 0.074, a0 = 0.62, pts = [[0, 0]];
+      for (let i = 0; i <= 24; i++) { const a = a0 + i * (TAU - 1.05) / 24; pts.push([Math.sin(a) * R, Math.cos(a) * R]); }
+      put(g, gFlat("cheeseWheel", pts, H), paste, 0, 0.001, 0);
+      put(g, gFlat("cheeseFace", pts.map((p) => [p[0] * 0.995, p[1] * 0.995]), 0.0030), rind, 0, H + 0.0004, 0);
+      put(g, gCyl(R + 0.0012, R + 0.0012, H + 0.002, 26, a0, TAU - 1.05), rind, 0, H / 2 + 0.001, 0);
+      cy(g, red, 0.050, 0.050, 0.0016, -0.030, H + 0.0040, -0.028, 0, 0, 0, 22); cy(g, cream, 0.041, 0.041, 0.0016, -0.030, H + 0.0046, -0.028, 0, 0, 0, 22);
+      bx(g, red, 0.052, 0.0012, 0.0110, -0.030, H + 0.0058, -0.028); for (const z of [-0.048, -0.008]) bx(g, S(0x3a2a1c), 0.030, 0.0012, 0.0030, -0.030, H + 0.0056, z);
+      // the eyes in the two cut faces
+      for (const [a, s] of [[a0, 1], [a0 + TAU - 1.05, -1]]) for (const [r, y, q] of [[0.030, 0.050, 0.0085], [0.056, 0.026, 0.0110], [0.082, 0.052, 0.0070], [0.098, 0.020, 0.0060]]) { const e = sh(g, hole, q, Math.sin(a) * r, y, Math.cos(a) * r, 1, 1, 0.22); e.rotation.y = a + LZ; }
+      // the slice taken out of it, laid in front
+      const w = new THREE.Group(); w.position.set(0.030, 0, 0.066); w.rotation.y = 0.35; g.add(w);
+      put(w, gFlat("cheeseCut", [[0, -0.050], [0.020, 0.058], [-0.020, 0.058]], 0.036), paste, 0, 0.001, 0); bx(w, rind, 0.041, 0.037, 0.0030, 0, 0.0190, 0.0590);
+      sh(w, hole, 0.0060, -0.0125, 0.022, 0.020, 0.3, 1, 1);
+    },
+    carrot: function (g) {
+      const or = S(0xe07a24), orD = S(0xb95a14), green = S(0x4f8f38), greenD = S(0x3a6e2a);
+      const c = cn(g, or, 0.0175, 0.150, 0, 0.0175, 0.022, LZ, 0, 0); c.scale.set(1, 1, 1);
+      sh(g, or, 0.0175, 0, 0.0175, -0.053, 1, 1, 0.55);
+      for (const [z, r] of [[-0.036, 0.0158], [-0.014, 0.0132], [0.008, 0.0108], [0.034, 0.0078]]) { const t = to(g, orD, r, 0.0009, 0, 0.0175, z, 0, 0, 0.6); t.scale.set(1.01, 1.01, 1); }
+      for (let i = 0; i < 6; i++) { const a = (i - 2.5) * 0.16; const s = cy(g, greenD, 0.0016, 0.0022, 0.085, Math.sin(a) * 0.044, 0.022 + (i % 2) * 0.010, -0.062 - Math.cos(a) * 0.040, LZ + 0.12, 0, 0, 6); s.rotation.set(LZ + 0.10 * (i % 3), 0, a); s.rotation.order = "ZXY"; s.rotation.set(-LZ - 0.12, 0, -a); s.rotation.order = "YXZ"; s.rotation.set(-LZ - 0.10, -a, 0); for (let k = 0; k < 3; k++) sh(g, k % 2 ? green : greenD, 0.0085, Math.sin(a) * (0.055 + k * 0.016), 0.026 + (i % 2) * 0.012 + k * 0.004, -0.062 - Math.cos(a) * (0.050 + k * 0.018), 1.2, 0.35, 1.3); }
+    },
+    corn: function (g) {
+      const kern = S(0xf2c838), kernD = S(0xd9a820), husk = S(0x7fae4c), huskD = S(0x5f8f38), silk = S(0xc99a52);
+      la(g, kernD, "cornCob", [[0.0001, 0], [0.020, 0.004], [0.0235, 0.040], [0.0225, 0.090], [0.0165, 0.132], [0.0060, 0.156], [0.0001, 0.158]], 0, 0.024, -0.050, 16).rotation.x = LZ;
+      for (let r = 0; r < 13; r++) { const z = -0.040 + r * 0.0112, q = r < 8 ? 0.0222 : 0.0222 - (r - 8) * 0.0033; for (let i = 0; i < 9; i++) { const a = -0.45 + i * (Math.PI + 0.9) / 8; shl(g, (i + r) % 5 ? kern : kernD, 0.0052, Math.cos(a) * q, 0.024 + Math.sin(a) * q, z, 1, 1, 0.95); } }
+      const leaf = [[0, -0.020], [0.026, 0.006], [0.030, 0.050], [0.018, 0.100], [0.0, 0.140], [-0.018, 0.100], [-0.030, 0.050], [-0.026, 0.006]];
+      for (const [s, y, rz, ry] of [[1, 0.020, -0.95, 0.30], [-1, 0.020, 0.95, -0.30], [0, 0.0025, 0, 0]]) { const l = put(g, gFlat("husk", leaf, 0.0026), s ? husk : huskD, s * 0.020, y, -0.056, 0, ry, rz); l.rotation.order = "YXZ"; l.rotation.set(0, ry, rz); }
+      cy(g, huskD, 0.0085, 0.0105, 0.030, 0, 0.020, -0.066, LZ, 0, 0, 10);
+      for (let i = 0; i < 5; i++) tb(g, silk, "silk" + i, [[(i - 2) * 0.002, 0.024, 0.104], [(i - 2) * 0.006, 0.030, 0.120], [(i - 2) * 0.012, 0.022, 0.136 + (i % 2) * 0.008]], 0.0010, 8);
+    },
+    tomato: function (g) {
+      const red = S(0xcf3226), light = S(0xe8604a), green = S(0x4a7f34);
+      la(g, red, "tomato", [[0.0001, 0.004], [0.016, 0.0], [0.032, 0.008], [0.040, 0.026], [0.038, 0.044], [0.027, 0.056], [0.012, 0.058], [0.0001, 0.052]], 0, 0, 0, 18);
+      shl(g, light, 0.013, 0.021, 0.041, 0.021, 0.7, 0.9, 0.7);
+      put(g, gFlat("calyx", star(5, 0.021, 0.0055), 0.0022), green, 0, 0.0565, 0, 0, 0.3, 0);
+      cy(g, green, 0.0022, 0.0030, 0.014, 0.002, 0.064, 0, 0.2, 0, -0.25, 8);
+    },
+    // half a dozen in the pulp box, the lid back
+    eggs: function (g) {
+      const pulp = S(0xa8a292), pulpD = S(0x8c8676), brown = S(0xd0a077), cream = S(0xeedcc0), label = S(0x4f8a4a), white = S(0xf4f1e6);
+      put(g, gRRect(0.158, 0.106, 0.010, 0.030), pulp, 0, 0, 0); put(g, gRRect(0.164, 0.112, 0.012, 0.004), pulpD, 0, 0.030, 0);
+      for (let i = 0; i < 6; i++) { const x = -0.050 + (i % 3) * 0.050, z = i < 3 ? -0.024 : 0.024; cy(g, pulpD, 0.0225, 0.0225, 0.0030, x, 0.0340, z, 0, 0, 0, 14); sh(g, i % 4 === 1 ? cream : brown, 0.0215, x, 0.0470, z, 1, 1.24, 1); }
+      const l = new THREE.Group(); l.position.set(0, 0.033, -0.056); l.rotation.x = -1.95; g.add(l);
+      put(l, gRRect(0.164, 0.112, 0.012, 0.004), pulpD, 0, 0, 0.056); put(l, gRRect(0.150, 0.098, 0.012, 0.030), pulp, 0, 0.004, 0.056);
+      put(l, gRRect(0.120, 0.062, 0.006, 0.0014), label, 0, 0.0342, 0.056); put(l, gRRect(0.078, 0.030, 0.004, 0.0014), white, 0, 0.0350, 0.056);
+    },
+    honey: function (g) {
+      const amber = S(0xd98a1c), amberL = S(0xf0b23c), lid = S(0xd2a64a), lidD = S(0xa87c2a), label = S(0xf4ead0), ink = S(0x2a1f14), wing = S(0xcfe0ea);
+      cy(g, amber, 0.0370, 0.0370, 0.074, 0, 0.038, 0, 0, Math.PI / 6, 0, 6); cy(g, amberL, 0.0350, 0.0372, 0.007, 0, 0.0785, 0, 0, Math.PI / 6, 0, 6); cy(g, amberL, 0.0372, 0.0350, 0.003, 0, 0.0015, 0, 0, Math.PI / 6, 0, 6);
+      cy(g, lid, 0.0305, 0.0305, 0.015, 0, 0.0905, 0, 0, 0, 0, 20); bd(g, lidD, 0.0310, 0.003, 0.0845, 20); cy(g, lidD, 0.0240, 0.0240, 0.0010, 0, 0.0985, 0, 0, 0, 0, 20);
+      const z = 0.0325; bx(g, label, 0.035, 0.044, 0.0010, 0, 0.040, z); for (const y of [0.0205, 0.0595]) bx(g, amber, 0.035, 0.0022, 0.0014, 0, y, z);
+      const b = sh(g, amberL, 0.0068, 0, 0.044, z + 0.0008, 0.95, 1.35, 0.35); b.rotation.z = 0.5;
+      for (const [x, y] of [[0.0014, 0.0415], [-0.0010, 0.0460]]) bx(g, ink, 0.0115, 0.0022, 0.0040, x, y, z + 0.0014, 0, 0, 0.5); sh(g, ink, 0.0036, -0.0048, 0.0522, z + 0.001, 1, 1, 0.5);
+      for (const s of [-1, 1]) { const w = sh(g, wing, 0.0058, 0.0020 + s * 0.0070, 0.0500 + s * 0.0034, z + 0.0014, 0.62, 1.15, 0.18); w.rotation.z = 0.5 - s * 0.9; }
+      bx(g, ink, 0.022, 0.0036, 0.0014, 0, 0.028, z);
+    },
+    // a whole crab, boiled red, claws forward
+    crab: function (g) {
+      const red = S(0xc84a26), redL = S(0xe2703c), pale = S(0xefc9a0), dark = S(0x2a1a16);
+      sh(g, red, 0.062, 0, 0.034, 0, 1.32, 0.46, 0.92); sh(g, pale, 0.058, 0, 0.024, 0.002, 1.28, 0.36, 0.90);
+      for (let i = 0; i < 7; i++) { const a = -1.15 + i * 0.383; sh(g, redL, 0.0060, Math.sin(a) * 0.076, 0.036, Math.cos(a) * 0.050, 1, 0.8, 1.4); }
+      for (const [x, z] of [[-0.022, -0.010], [0.022, -0.010], [0, 0.012], [-0.040, 0.008], [0.040, 0.008]]) sh(g, redL, 0.0085, x, 0.0585 - Math.abs(x) * 0.16, z, 1.2, 0.5, 1.1);
+      for (const s of [-1, 1]) {
+        cy(g, red, 0.0030, 0.0034, 0.014, s * 0.014, 0.052, 0.052, 0.3, 0, 0, 8); sh(g, dark, 0.0050, s * 0.014, 0.060, 0.054);
+        for (let i = 0; i < 4; i++) { const a = -0.55 + i * 0.36, x0 = s * 0.070, z0 = -0.026 + i * 0.016 - 0.012; const kx = x0 + s * Math.cos(a) * 0.044, kz = z0 - Math.sin(-a) * 0.040; tb(g, i % 2 ? red : redL, "leg" + s + i, [[x0, 0.030, z0], [kx, 0.052, kz], [kx + s * 0.030, 0.022, kz + Math.sin(a) * 0.030], [kx + s * 0.042, 0.002, kz + Math.sin(a) * 0.044]], 0.0052, 14); }
+        tb(g, red, "crabArm" + s, [[s * 0.060, 0.030, 0.030], [s * 0.098, 0.036, 0.056], [s * 0.086, 0.032, 0.092]], 0.0115, 14);
+        const c = new THREE.Group(); c.position.set(s * 0.070, 0.032, 0.108); c.rotation.y = -s * 0.55; g.add(c);
+        sh(c, redL, 0.0225, 0, 0, 0, 0.95, 0.74, 1.45); cn(c, red, 0.0095, 0.046, s * 0.0090, 0.002, 0.046, LZ, 0, s * 0.10); cn(c, redL, 0.0075, 0.038, -s * 0.0095, 0, 0.040, LZ, 0, -s * 0.12); for (const q of [-1, 1]) sh(c, dark, 0.0042, q * s * 0.0088, 0.001, q > 0 ? 0.068 : 0.058);
+      }
+    },
+    // on crushed ice in the fishmonger's tray, a cut lemon with them
+    prawns: function (g) {
+      const tray = S(0xf2f4f5), ice = S(0xdcebf2), pink = S(0xef9a74), pinkD = S(0xd9704c), eye = S(0x1a1416), lemon = S(0xf2d23a), lemL = S(0xfaf0b0), green = S(0x4a8a3a);
+      put(g, gRRect(0.180, 0.130, 0.016, 0.022), tray, 0, 0, 0); put(g, gRRect(0.168, 0.118, 0.012, 0.004), ice, 0, 0.0195, 0);
+      for (let i = 0; i < 16; i++) { const x = ((i * 0.618) % 1 - 0.5) * 0.150, z = ((i * 0.382 + 0.2) % 1 - 0.5) * 0.100; bx(g, ice, 0.015, 0.011, 0.013, x, 0.0255, z, i, i * 2, i * 0.7); }
+      for (let i = 0; i < 6; i++) {
+        const p = new THREE.Group(); p.position.set(-0.054 + (i % 3) * 0.050, 0.034, i < 3 ? -0.026 : 0.028); p.rotation.y = 0.4 + (i % 2) * 0.35; g.add(p);
+        const body = []; for (let k = 0; k <= 8; k++) { const a = -0.5 + k * 0.40; body.push([Math.cos(a) * 0.021, 0, -Math.sin(a) * 0.021]); }
+        tb(p, pink, "prawn", body, 0.0078, 16); for (let k = 1; k < 5; k++) { const a = -0.3 + k * 0.50; const r = to(p, pinkD, 0.0076, 0.0010, Math.cos(a) * 0.021, 0, -Math.sin(a) * 0.021, 0, a, 0); r.scale.set(1.06, 1.06, 1); }
+        cn(p, pink, 0.0082, 0.024, 0.0165, 0.001, 0.0200, LZ, 0.45, 0); for (const s of [-1, 1]) { sh(p, eye, 0.0020, 0.0165 + s * 0.005, 0.0060, 0.0180); put(p, gFlat("prawnTail", [[0, 0], [0.012, -0.005], [0.014, 0.002], [0.004, 0.004]], 0.0016), pinkD, -0.0215, -0.001, -0.004, 0, 2.5 + s * 0.35, 0); }
+        for (const s of [-1, 1]) tb(p, pinkD, "feeler" + s, [[0.019, 0.002, 0.030], [0.030 + s * 0.006, 0.010, 0.040], [0.046 + s * 0.012, 0.004, 0.034]], 0.0006, 8);
+      }
+      cy(g, lemon, 0.021, 0.021, 0.008, 0.070, 0.0360, 0.040, 0.5, 0, -0.2, 16); cy(g, lemL, 0.0180, 0.0180, 0.0086, 0.070, 0.0362, 0.040, 0.5, 0, -0.2, 16);
+      for (let i = 0; i < 4; i++) sh(g, green, 0.0080, -0.076 + i * 0.006, 0.030 + (i % 2) * 0.005, 0.048 - i * 0.004, 1.3, 0.5, 1);
+    },
+    // a T-bone on the butcher's paper
+    steak: function (g) {
+      const paper = S(0xe3cfa8), red = S(0xa83238), redD = S(0x8a2228), fat = S(0xf0e0c8), bone = S(0xe9dcc0), marrow = S(0xc98a7a);
+      const out = [[-0.020, -0.105], [0.030, -0.108], [0.068, -0.084], [0.084, -0.040], [0.078, 0.014], [0.050, 0.060], [0.012, 0.100], [-0.022, 0.112], [-0.052, 0.090], [-0.064, 0.040], [-0.058, -0.020], [-0.044, -0.074]];
+      put(g, gRRect(0.215, 0.270, 0.004, 0.0014), paper, 0, 0, 0);
+      put(g, gFlat("steakFat", out, 0.022), fat, 0, 0.0014, 0);
+      put(g, gFlat("steakEye", [[0.022, -0.092], [0.060, -0.074], [0.074, -0.038], [0.068, 0.010], [0.046, 0.044], [0.018, 0.058], [0.012, -0.020]], 0.0240), red, 0, 0.0016, 0);
+      put(g, gFlat("steakFillet", [[-0.012, 0.046], [-0.012, -0.056], [-0.034, -0.056], [-0.048, -0.018], [-0.054, 0.034], [-0.044, 0.076], [-0.024, 0.096]], 0.0240), redD, 0, 0.0016, 0);
+      bx(g, bone, 0.013, 0.0260, 0.160, 0.0025, 0.0145, -0.012, 0, 0.05, 0); bx(g, bone, 0.066, 0.0260, 0.0130, 0.004, 0.0145, -0.092, 0, -0.08, 0); bx(g, marrow, 0.0050, 0.0264, 0.130, 0.0025, 0.0145, -0.010, 0, 0.05, 0);
+      for (const [x, z, l, a] of [[0.040, -0.052, 0.030, 0.6], [0.054, -0.022, 0.034, -0.3], [0.036, -0.004, 0.026, 0.9], [0.046, 0.024, 0.024, 0.2], [-0.034, 0.030, 0.026, 0.4], [-0.036, -0.012, 0.020, -0.5]]) bx(g, fat, 0.0024, 0.0010, l, x, 0.0260, z, 0, a, 0);
+    },
+    sausages: function (g) {
+      const paper = S(0xe3cfa8), skin = S(0xb5604a), skinL = S(0xcf8268), fat = S(0xecc6b0), string = S(0xe9dcc0);
+      put(g, gRRect(0.200, 0.190, 0.004, 0.0014), paper, 0, 0, 0);
+      for (let i = 0; i < 4; i++) {
+        const z = -0.063 + i * 0.042, b = 0.010, pts = []; for (let k = 0; k <= 8; k++) pts.push([-0.062 + k * 0.0155, 0.0175, z - Math.sin(k / 8 * Math.PI) * b]);
+        tb(g, i % 2 ? skin : skinL, "link" + i, pts, 0.0160, 18);
+        for (const s of [-1, 1]) { sh(g, i % 2 ? skin : skinL, 0.0160, s * 0.062, 0.0175, z, 0.75, 1, 1); cn(g, skin, 0.0060, 0.014, s * 0.078, 0.0175, z, 0, 0, s * LZ); }
+        for (let k = 0; k < 5; k++) sh(g, fat, 0.0030, -0.046 + k * 0.022, 0.0315 - (k % 2) * 0.002, z - 0.006 + (k % 3) * 0.004, 1.4, 0.35, 0.9);
+        if (i < 3) { const s = i % 2 ? -1 : 1; tb(g, skin, "twist" + i, [[s * 0.080, 0.016, z], [s * 0.092, 0.012, z + 0.021], [s * 0.080, 0.016, z + 0.042]], 0.0034, 10); to(g, string, 0.0040, 0.0012, s * 0.0915, 0.012, z + 0.021, 0, 0, 0); }
+      }
+    },
+    // ---- the barber's shelf, the camera counter, the chandler's and the feed store's
+    comb: function (g) {
+      const b = S(0x1c1a18), bL = S(0x4a3a2c);
+      bx(g, b, 0.0110, 0.0040, 0.180, -0.0095, 0.0020, 0); cy(g, bL, 0.0055, 0.0055, 0.0044, -0.0095, 0.0022, -0.074, 0, 0, 0, 12);
+      for (const s of [-1, 1]) bx(g, b, 0.0230, 0.0038, 0.0060, 0.0060, 0.0019, s * 0.0870);
+      for (let i = 0; i < 27; i++) { const fine = i > 12, z = fine ? 0.0045 + (i - 13) * 0.0056 : -0.0800 + i * 0.0064; bx(g, b, 0.0210, 0.0028, fine ? 0.0021 : 0.0034, 0.0055, 0.0016, z); }
+    },
+    // the tin, its lid half off, the grease with a finger's track in it
+    pomade: function (g) {
+      const red = S(0xa82a22), cream = S(0xf0e6cc), gold = S(0xd2a64a), tin = S(0xc4cad0), green = S(0x9fbf8a), greenL = S(0xbcd6a6), ink = S(0x1c1a18);
+      cy(g, tin, 0.0385, 0.0385, 0.0240, 0, 0.0120, 0, 0, 0, 0, 24); bd(g, red, 0.0388, 0.0170, 0.0115, 24); bd(g, gold, 0.0391, 0.0020, 0.0195, 24);
+      cy(g, green, 0.0360, 0.0360, 0.0020, 0, 0.0243, 0, 0, 0, 0, 22); to(g, greenL, 0.0170, 0.0024, 0.002, 0.0250, 0.002, LZ, 0, 0);
+      const l = new THREE.Group(); l.position.set(-0.012, 0.0270, -0.034); l.rotation.set(-1.02, 0, 0.12); g.add(l);
+      cy(l, red, 0.0400, 0.0400, 0.0100, 0, 0.0100, 0, 0, 0, 0, 24); bd(l, gold, 0.0403, 0.0022, 0.0065, 24); cy(l, cream, 0.0340, 0.0340, 0.0012, 0, 0.0154, 0, 0, 0, 0, 24);
+      bx(l, red, 0.0560, 0.0012, 0.0130, 0, 0.0164, 0.000); bx(l, cream, 0.0420, 0.0012, 0.0050, 0, 0.0172, 0);
+      bx(l, ink, 0.030, 0.0012, 0.0040, 0, 0.0162, 0.0150); put(l, gFlat("pomStar", star(5, 0.0080, 0.0034), 0.0012), gold, 0, 0.0158, -0.0170);
+    },
+    shampoo: function (g) {
+      const teal = S(0x1f8a8a), tealD = S(0x16686a), white = S(0xf4f6f4), leaf = S(0x7ab05a), ink = S(0x1c3a3c);
+      put(g, gRRect(0.074, 0.044, 0.018, 0.150), teal, 0, 0.004, 0); put(g, gRRect(0.070, 0.040, 0.017, 0.004), tealD, 0, 0, 0);
+      la(g, teal, "pumpNeck", [[0.030, 0.0], [0.022, 0.008], [0.0130, 0.012]], 0, 0.154, 0, 16).scale.set(1.1, 1, 0.68);
+      cy(g, white, 0.0145, 0.0145, 0.016, 0, 0.173, 0, 0, 0, 0, 16); cy(g, white, 0.0040, 0.0040, 0.020, 0, 0.190, 0, 0, 0, 0, 8);
+      put(g, gRRect(0.022, 0.028, 0.008, 0.010), white, 0, 0.198, 0.002); bx(g, white, 0.0085, 0.0060, 0.026, 0, 0.2030, 0.026, 0.12, 0, 0);
+      const z = 0.0224; bx(g, white, 0.054, 0.084, 0.0010, 0, 0.076, z);
+      const a = put(g, gFlat("leafA", [[0, 0], [0.010, -0.010], [0.009, -0.024], [0.0, -0.034], [-0.009, -0.024], [-0.010, -0.010]], 0.0012), leaf, -0.006, 0.074, z, LZ, 0, 0); a.rotation.order = "ZXY"; a.rotation.z = 0.40;
+      const b = put(g, gFlat("leafA", [[0, 0], [0.010, -0.010], [0.009, -0.024], [0.0, -0.034], [-0.009, -0.024], [-0.010, -0.010]], 0.0012), teal, 0.006, 0.074, z + 0.0003, LZ, 0, 0); b.rotation.order = "ZXY"; b.rotation.z = -0.40;
+      bx(g, ink, 0.040, 0.0060, 0.0014, 0, 0.062, z); for (const y of [0.052, 0.045]) bx(g, tealD, 0.030, 0.0026, 0.0014, 0, y, z);
+    },
+    // a roll out of its box, the leader hanging out of the light trap
+    film: function (g) {
+      const yel = S(0xf2b41c), blk = S(0x1c1d20), red = S(0xc8322b), white = S(0xf4f2ea), base = S(0x5a4a3a), alu = S(0xb8bec4);
+      const x = 0.018; cy(g, blk, 0.0125, 0.0125, 0.0440, x, 0.0250, 0.006, 0, 0, 0, 18); put(g, gBand(0.0129, 0.0129, 0.0330, 18), yel, x, 0.0250, 0.006); put(g, gBand(0.0131, 0.0131, 0.0085, 18), red, x, 0.0310, 0.006);
+      for (const y of [0.0020, 0.0480]) cy(g, alu, 0.0128, 0.0128, 0.0030, x, y, 0.006, 0, 0, 0, 18); cy(g, blk, 0.0052, 0.0052, 0.0060, x, 0.0510, 0.006, 0, 0, 0, 10);
+      bx(g, blk, 0.0060, 0.0360, 0.0050, x + 0.0115, 0.0250, 0.0120, 0, 0.6, 0);
+      bx(g, base, 0.0480, 0.0330, 0.0006, x + 0.0360, 0.0250, 0.0165, 0, -0.10, 0);
+      for (let i = 0; i < 8; i++) for (const s of [-1, 1]) bx(g, white, 0.0028, 0.0022, 0.0010, x + 0.0165 + i * 0.0056, 0.0250 + s * 0.0140, 0.0170 + (i - 3.5) * 0.00056 - 0.0001, 0, -0.10, 0);
+      bx(g, yel, 0.0360, 0.0560, 0.0360, -0.022, 0.0280, 0, 0, 0.25, 0); bx(g, blk, 0.0364, 0.0130, 0.0364, -0.022, 0.0470, 0, 0, 0.25, 0); bx(g, red, 0.0364, 0.0050, 0.0364, -0.022, 0.0380, 0, 0, 0.25, 0);
+      const b = new THREE.Group(); b.position.set(-0.022, 0, 0); b.rotation.y = 0.25; g.add(b); bx(b, blk, 0.022, 0.0100, 0.0010, 0, 0.0230, 0.0184); bx(b, blk, 0.012, 0.0040, 0.0010, 0, 0.0110, 0.0184); bx(b, white, 0.024, 0.0050, 0.0010, 0, 0.0470, 0.0186);
+    },
+    frame: function (g) {
+      const wood = S(0x6a4326), woodL = S(0x8f6238), mat = S(0xf2ecdc), sky = S(0x9fc6da), hill = S(0x5f8a5a), hillD = S(0x3f6a4a), lake = S(0x3f7f9e), sun = S(0xf6e3a0), back = S(0x2a221c);
+      const f = new THREE.Group(); f.position.set(0, 0.002, 0.018); f.rotation.x = -0.20; g.add(f);
+      const W = 0.200, H = 0.250, T = 0.020;
+      for (const s of [-1, 1]) { bx(f, wood, T, H, 0.016, s * (W / 2 - T / 2), H / 2, 0); bx(f, wood, W, T, 0.016, 0, s > 0 ? H - T / 2 : T / 2, 0); bx(f, woodL, 0.004, H - T * 2 + 0.004, 0.018, s * (W / 2 - T), H / 2, 0); bx(f, woodL, W - T * 2 + 0.004, 0.004, 0.018, 0, s > 0 ? H - T : T, 0); }
+      bx(f, back, W - 0.012, H - 0.012, 0.004, 0, H / 2, -0.0080); bx(f, mat, W - T * 2, H - T * 2, 0.002, 0, H / 2, 0.0010);
+      const y = 0.125; bx(f, sky, 0.112, 0.082, 0.0010, 0, y + 0.034, 0.0026); bx(f, lake, 0.112, 0.074, 0.0010, 0, y - 0.041, 0.0026); cy(f, sun, 0.0100, 0.0100, 0.0010, 0.028, y + 0.050, 0.0030, LZ, 0, 0, 16);
+      put(f, gFlat("frHill", [[-0.056, 0], [0.056, 0], [0.056, -0.022], [0.034, -0.040], [0.010, -0.018], [-0.018, -0.052], [-0.056, -0.020]], 0.0008), hill, 0, y - 0.006, 0.0030, LZ, 0, 0);
+      put(f, gFlat("frPine", [[-0.056, 0], [-0.006, 0], [-0.016, -0.026], [-0.024, -0.012], [-0.034, -0.044], [-0.044, -0.016], [-0.056, -0.034]], 0.0008), hillD, 0, y - 0.036, 0.0036, LZ, 0, 0);
+      const leg = bx(g, back, 0.050, 0.170, 0.003, 0, 0.084, -0.050, 0.34, 0, 0); leg.castShadow = false;
+    },
+    // a foam work vest standing as it hangs: two panels, the collar, the straps
+    lifejacket: function (g) {
+      const or = S(0xe8621c), orD = S(0xb94a10), strap = S(0x1c1d20), tape = S(0xd8dee2), buck = S(0x2c2f34);
+      pw(g, or, 0.360, 0.480, 0.110, 0, 0.0, -0.060, true);
+      for (const s of [-1, 1]) {
+        const p = pw(g, or, 0.176, 0.440, 0.100, s * 0.094, 0, 0.034, true); p.rotation.y = s * 0.10;
+        for (const y of [0.140, 0.300]) bx(g, orD, 0.150, 0.0040, 0.0060, s * 0.094, y, 0.0840, 0, s * 0.10, 0);
+        bx(g, tape, 0.058, 0.046, 0.0050, s * 0.104, 0.372, 0.0700, -0.16, s * 0.10, 0);
+        const sh2 = pw(g, or, 0.110, 0.150, 0.090, s * 0.104, 0.420, -0.022, true); sh2.rotation.z = s * 0.10;
+        const c = sh(g, or, 0.052, s * 0.070, 0.560, -0.052, 0.72, 1.35, 0.85); c.rotation.z = s * 0.45;
+      }
+      sh(g, or, 0.056, 0, 0.606, -0.074, 1.55, 0.72, 0.80);
+      for (const y of [0.096, 0.226]) { bx(g, strap, 0.386, 0.030, 0.006, 0, y, 0.0880); for (const s of [-1, 1]) bx(g, strap, 0.006, 0.030, 0.190, s * 0.190, y, -0.006); bx(g, buck, 0.058, 0.040, 0.014, 0, y, 0.0940); bx(g, S(0x4a4e55), 0.022, 0.026, 0.016, 0, y, 0.0952); }
+      bx(g, strap, 0.004, 0.300, 0.004, 0, 0.255, 0.0840);
+      cy(g, S(0xe8c23a), 0.007, 0.007, 0.044, 0.150, 0.400, 0.0820, 0, 0, 0.5, 10);          // the whistle on its loop
+    },
+    compass: function (g) {
+      const brass = S(0xc9a04a), brassD = S(0x94702a), face = S(0xf4eeda), ink = S(0x22252a), red = S(0xc8322b), steel = S(0xd4dade), blue = S(0x2a4a7a);
+      cy(g, brass, 0.0320, 0.0310, 0.0130, 0, 0.0065, 0, 0, 0, 0, 28); to(g, brassD, 0.0315, 0.0016, 0, 0.0130, 0, LZ, 0, 0); cy(g, face, 0.0290, 0.0290, 0.0010, 0, 0.0133, 0, 0, 0, 0, 28);
+      for (let i = 0; i < 24; i++) { const a = i * TAU / 24; bx(g, ink, 0.0008, 0.0006, i % 6 ? 0.0024 : 0.0048, Math.sin(a) * 0.0262, 0.0140, Math.cos(a) * 0.0262, 0, a, 0); }
+      put(g, gFlat("rose8", star(4, 0.0180, 0.0042), 0.0006), blue, 0, 0.0137, 0, 0, TAU / 8, 0).scale.set(0.72, 1, 0.72); put(g, gFlat("rose4", star(4, 0.0210, 0.0042), 0.0008), brassD, 0, 0.0139, 0);
+      const n = new THREE.Group(); n.position.set(0, 0.0156, 0); n.rotation.y = 0.55; g.add(n); for (const s of [-1, 1]) put(n, gFlat("needle", [[-0.0030, 0], [0.0030, 0], [0, 0.0235]], 0.0010), s > 0 ? steel : red, 0, 0, 0, 0, s > 0 ? 0 : Math.PI, 0); cy(n, brass, 0.0022, 0.0022, 0.0030, 0, 0.0006, 0, 0, 0, 0, 10);
+      const l = new THREE.Group(); l.position.set(0, 0.0125, -0.0325); l.rotation.x = -1.92; g.add(l); cy(l, brass, 0.0320, 0.0320, 0.0040, 0, 0.0020, 0.0320, 0, 0, 0, 28); cy(l, brassD, 0.0255, 0.0255, 0.0012, 0, -0.0004, 0.0320, 0, 0, 0, 24); bx(l, ink, 0.0008, 0.0050, 0.050, 0, 0.0020, 0.0320);
+      cy(g, brassD, 0.0028, 0.0028, 0.0180, 0, 0.0125, -0.0325, 0, 0, LZ, 8); cy(g, brass, 0.0040, 0.0040, 0.0080, 0, 0.0065, 0.0350, LZ, 0, 0, 10); to(g, brass, 0.0085, 0.0014, 0, 0.0070, 0.0460, 0.9, 0, 0);
+    },
+    binoculars: function (g) {
+      const body = S(0x24272b), rub = S(0x33373d), metal = S(0x8d949c), glass = S(0x3a5a86), glassL = S(0x7a9fcf), strap = S(0x3a2a1c);
+      for (const s of [-1, 1]) {
+        const x = s * 0.034; const c = (m, a, b, h, z) => cy(g, m, a, b, h, x, 0.030, z, LZ, 0, 0, 18);
+        c(body, 0.0275, 0.0235, 0.062, 0.050); c(rub, 0.0290, 0.0290, 0.013, 0.078); c(glass, 0.0240, 0.0240, 0.0016, 0.0850); shl(g, glassL, 0.0070, x - 0.008, 0.038, 0.0850, 1, 1, 0.15);
+        put(g, gRRect(0.050, 0.056, 0.016, 0.052), body, s * 0.031, 0.004, -0.006); put(g, gRRect(0.044, 0.050, 0.014, 0.0030), rub, s * 0.031, 0.0555, -0.006);
+        c(body, 0.0170, 0.0190, 0.030, -0.046); c(rub, 0.0195, 0.0180, 0.016, -0.066); c(glass, 0.0125, 0.0125, 0.0016, -0.0745); put(g, gBand(0.0180, 0.0180, 0.0030, 18), metal, x, 0.030, -0.0565, LZ, 0, 0);
+        to(g, metal, 0.0050, 0.0012, s * 0.058, 0.040, -0.020, 0, LZ, 0);
+      }
+      cy(g, metal, 0.0060, 0.0060, 0.090, 0, 0.036, 0.006, LZ, 0, 0, 12); cy(g, rub, 0.0120, 0.0120, 0.018, 0, 0.040, -0.014, LZ, 0, 0, 16); for (const z of [-0.036, 0.046]) bx(g, body, 0.030, 0.012, 0.010, 0, 0.030, z);
+      tb(g, strap, "binoStrap", [[0.058, 0.040, -0.020], [0.086, 0.010, -0.050], [0.060, 0.004, -0.110], [0.0, 0.004, -0.126], [-0.060, 0.004, -0.108], [-0.086, 0.010, -0.050], [-0.058, 0.040, -0.020]], 0.0030, 34);
+    },
+    // a hurricane lamp: the fuel tank, the globe, the two air tubes, the bail
+    lantern: function (g) {
+      const red = S(0xb52c24), redD = S(0x861d18), steel = S(0xb8bec4), glass = S(0xf4e6b4), flame = S(0xffb03a), flameL = S(0xfff0b0), iron = S(0x3a3d42);
+      la(g, red, "tank", [[0.0001, 0.0], [0.064, 0.0], [0.068, 0.005], [0.068, 0.030], [0.058, 0.046], [0.030, 0.054], [0.026, 0.066], [0.0001, 0.066]], 0, 0, 0, 22); bd(g, redD, 0.0685, 0.004, 0.018, 22); cy(g, steel, 0.0100, 0.0100, 0.010, 0.040, 0.054, 0.014, 0, 0, 0, 12);
+      cy(g, steel, 0.0340, 0.0300, 0.010, 0, 0.070, 0, 0, 0, 0, 18); la(g, glass, "globe", [[0.028, 0.076], [0.041, 0.098], [0.043, 0.118], [0.036, 0.146], [0.027, 0.164]], 0, 0, 0, 20);
+      cn(g, flame, 0.0110, 0.040, 0, 0.112, 0.036); cn(g, flameL, 0.0060, 0.022, 0, 0.106, 0.0420);
+      for (let i = 0; i < 4; i++) { const a = i * TAU / 4 + 0.78; tb(g, steel, "guard" + i, [[Math.cos(a) * 0.030, 0.076, Math.sin(a) * 0.030], [Math.cos(a) * 0.046, 0.108, Math.sin(a) * 0.046], [Math.cos(a) * 0.029, 0.164, Math.sin(a) * 0.029]], 0.0014, 12); }
+      cy(g, red, 0.0290, 0.0350, 0.012, 0, 0.170, 0, 0, 0, 0, 18); cy(g, red, 0.0210, 0.0260, 0.030, 0, 0.190, 0, 0, 0, 0, 16); la(g, redD, "hood", [[0.0001, 0.0265], [0.020, 0.022], [0.038, 0.006], [0.038, 0.0]], 0, 0.204, 0, 18); to(g, iron, 0.0100, 0.0016, 0, 0.238, 0, 0, 0, 0);
+      for (const s of [-1, 1]) tb(g, red, "airTube" + s, [[s * 0.050, 0.044, 0], [s * 0.078, 0.070, 0], [s * 0.080, 0.120, 0], [s * 0.074, 0.176, 0], [s * 0.026, 0.194, 0]], 0.0064, 22);
+      tb(g, iron, "bail", [[-0.080, 0.150, 0], [-0.086, 0.200, -0.030], [-0.050, 0.262, -0.052], [0, 0.280, -0.058], [0.050, 0.262, -0.052], [0.086, 0.200, -0.030], [0.080, 0.150, 0]], 0.0018, 30);
+    },
+    // hide work gloves, one on the other
+    gloves: function (g) {
+      const hide = S(0xc9964c), hideD = S(0xa87634), cuff = S(0x4a6a86), stitch = S(0xf0e2c0), pad = S(0x8f5a2c);
+      for (const [x, y, ry, m] of [[-0.022, 0, 0.32, 1], [0.030, 0.022, -0.22, -1]]) {
+        const h = new THREE.Group(); h.position.set(x, y, 0.010); h.rotation.y = ry; g.add(h);
+        put(h, gRRect(0.100, 0.100, 0.024, 0.022), hide, 0, 0, -0.004);
+        for (let i = 0; i < 4; i++) { const L = [0.070, 0.080, 0.074, 0.056][i], fx = m * (-0.0375 + i * 0.0250); const f = cy(h, i % 2 ? hide : hideD, 0.0115, 0.0125, L, fx, 0.0118, 0.044 + L / 2, LZ, 0, 0, 10); f.scale.set(1, 1, 0.88); sh(h, i % 2 ? hide : hideD, 0.0115, fx, 0.0118, 0.044 + L, 1, 0.88, 0.8); }
+        const th = cy(h, hide, 0.0125, 0.0150, 0.062, m * -0.064, 0.0125, 0.012, 0, 0, 0, 10); th.rotation.order = "YXZ"; th.rotation.set(LZ, m * -0.62, 0); sh(h, hide, 0.0125, m * -0.082, 0.0125, 0.0375, 1, 0.9, 1);
+        put(h, gRRect(0.078, 0.056, 0.014, 0.0030), pad, 0, 0.0220, 0.000); for (const s of [-1, 1]) bx(h, stitch, 0.0010, 0.0034, 0.048, s * 0.0345, 0.0222, 0.000); for (const z of [-0.0240, 0.0240]) bx(h, stitch, 0.062, 0.0034, 0.0010, 0, 0.0222, z);
+        put(h, gRRect(0.112, 0.066, 0.008, 0.0240), cuff, 0, 0, -0.080); for (let i = 0; i < 3; i++) bx(h, stitch, 0.100, 0.0012, 0.0030, 0, 0.0245, -0.096 + i * 0.014);
+      }
+    },
+    // a packet of sunflower seed, its picture up (head at -Z)
+    seeds: function (g) {
+      const W = 0.082, L = 0.116, y = 0.0042, paper = S(0xf0e6cc), green = S(0x3f7f3a), pet = S(0xf2b81c), petD = S(0xd98f14), core = S(0x4a2a14), sky = S(0x9fcfe0), stem = S(0x4f8f38), ink = S(0x2a2a22);
+      bx(g, paper, W, 0.0036, L, 0, 0.0018, 0); bx(g, S(0xd8ccac), W, 0.0040, 0.0100, 0, 0.0020, -L / 2 + 0.005);
+      bx(g, sky, W - 0.010, 0.0006, 0.070, 0, y - 0.0004, 0.016); bx(g, stem, W - 0.010, 0.0006, 0.014, 0, y - 0.0002, 0.044);
+      bx(g, green, W, 0.0008, 0.0240, 0, y - 0.0003, -0.034); for (const w of [[0.056, -0.038, 0.0070], [0.040, -0.028, 0.0036]]) bx(g, paper, w[0], 0.0008, w[2], 0, y + 0.0002, w[1]);
+      bx(g, stem, 0.0034, 0.0008, 0.034, 0, y, 0.034); for (const s of [-1, 1]) put(g, gFlat("seedLeaf", [[0, 0], [0.010, -0.006], [0.020, -0.002], [0.010, 0.004]], 0.0008), stem, 0, y, 0.040, 0, s > 0 ? 0 : Math.PI, 0);
+      put(g, gFlat("petalsB", star(14, 0.0265, 0.0150), 0.0010), petD, 0, y, 0.010, 0, 0.22, 0); put(g, gFlat("petalsA", star(14, 0.0250, 0.0140), 0.0010), pet, 0, y + 0.0008, 0.010);
+      cy(g, core, 0.0110, 0.0110, 0.0020, 0, y + 0.0014, 0.010, 0, 0, 0, 16); cy(g, S(0x7a4a20), 0.0062, 0.0062, 0.0024, 0, y + 0.0016, 0.010, 0, 0, 0, 12);
+      bx(g, ink, 0.026, 0.0008, 0.0030, 0.020, y, 0.0530);
+    },
+    // layer mash: a paper sack, the hen on it, the sewn mouth
+    feedsack: function (g) {
+      const kraft = S(0xc9a878), band = S(0x2f6a48), cream = S(0xf0e6cc), red = S(0xc0322a), sew = S(0xf4f0e2), hen = S(0xa8542a), henD = S(0x6a2f18), yel = S(0xe8b02c);
+      const W = 0.300, H = 0.430, D = 0.120;
+      pw(g, kraft, W, H, D, 0, 0, 0, true); pw(g, band, W + 0.002, 0.060, D + 0.002, 0, 0.026, 0, true); pw(g, band, W + 0.001, 0.050, D + 0.0014, 0, 0.250, 0, true);
+      bx(g, kraft, W * 0.96, 0.022, 0.012, 0, H - 0.004, 0); bx(g, sew, W * 0.94, 0.0024, 0.014, 0, H - 0.008, 0); for (let i = 0; i < 16; i++) bx(g, sew, 0.0030, 0.0110, 0.015, -0.130 + i * 0.0173, H - 0.008, 0);
+      const z = D / 2 - 0.0008; bx(g, cream, 0.190, 0.0160, 0.003, 0, 0.276, z); bx(g, cream, 0.120, 0.0110, 0.003, 0, 0.056, z);
+      cy(g, cream, 0.062, 0.062, 0.003, 0, 0.166, z, LZ, 0, 0, 26);
+      const q = z + 0.0020; sh(g, hen, 0.030, 0.002, 0.160, q, 1.15, 0.85, 0.12); sh(g, hen, 0.0135, 0.030, 0.186, q, 1, 1, 0.2); const tail = put(g, gFlat("henTail", [[0, 0], [-0.034, -0.030], [-0.026, -0.006], [-0.034, 0.004]], 0.0016), henD, -0.022, 0.166, q, LZ, 0, 0); tail.castShadow = false;
+      sh(g, henD, 0.017, -0.004, 0.160, q + 0.0024, 1.2, 0.62, 0.12); for (const x of [0.024, 0.030, 0.036]) sh(g, red, 0.0050, x, 0.200, q, 0.8, 1.1, 0.3); put(g, gFlat("beak", [[0, -0.004], [0.010, 0], [0, 0.004]], 0.0016), yel, 0.0425, 0.186, q, LZ, 0, 0);
+      for (const x of [-0.006, 0.012]) { bx(g, yel, 0.0030, 0.020, 0.0016, x, 0.128, q); bx(g, yel, 0.0120, 0.0028, 0.0016, x + 0.002, 0.118, q); }
+    },
+    // a pilot's headset resting on its cups, the boom out in front
+    headset: function (g) {
+      const green = S(0x3f7a5a), blk = S(0x1f2226), foam = S(0x2c2f34), steel = S(0xb4bac0);
+      put(g, gTorArc(0.078, 0.0052, Math.PI, 22), steel, 0, 0.088, 0); put(g, gTorArc(0.080, 0.0110, Math.PI * 0.62, 18), blk, 0, 0.088, 0, 0, 0, Math.PI * 0.19).scale.set(1, 1, 1.5);
+      for (const s of [-1, 1]) { const e = new THREE.Group(); e.position.set(s * 0.079, 0.058, 0); e.rotation.z = s * -0.10; g.add(e);
+        const cup = sh(e, green, 0.044, s * 0.010, 0, 0, 0.58, 1.30, 1); cup.castShadow = true; const pad = to(e, foam, 0.032, 0.0125, s * -0.016, 0, 0, 0, LZ, 0); pad.scale.set(1, 1.30, 1); bx(e, blk, 0.0100, 0.034, 0.020, s * 0.033, 0.004, 0); bx(e, steel, 0.0050, 0.050, 0.0080, s * 0.022, 0.058, 0); }
+      tb(g, steel, "boom", [[-0.108, 0.052, 0.010], [-0.112, 0.032, 0.050], [-0.082, 0.022, 0.092], [-0.036, 0.022, 0.108]], 0.0026, 20); sh(g, foam, 0.0125, -0.026, 0.022, 0.110, 1.5, 1, 1);
+      tb(g, blk, "hsLead", [[0.098, 0.008, 0.0], [0.110, 0.004, 0.040], [0.074, 0.004, 0.090], [0.030, 0.004, 0.070], [0.052, 0.004, 0.030], [0.096, 0.006, 0.058], [0.072, 0.004, 0.112]], 0.0026, 40); cy(g, steel, 0.0036, 0.0036, 0.026, 0.066, 0.005, 0.124, LZ, 0, 0.4, 8);
+    },
+    sunscreen: function (g) {
+      const or = S(0xf0922a), cap = S(0x1f6fa8), white = S(0xf8f4ea), sun = S(0xf6d23a), deep = S(0xd9601e);
+      cy(g, cap, 0.0250, 0.0265, 0.030, 0, 0.015, 0, 0, 0, 0, 20).scale.set(1, 1, 0.72); for (let i = 0; i < 9; i++) { const a = i * TAU / 9; bx(g, cap, 0.0024, 0.024, 0.0024, Math.cos(a) * 0.0262, 0.015, Math.sin(a) * 0.0188, 0, -a, 0); }
+      const body = la(g, or, "sunTube", [[0.024, 0.030], [0.029, 0.036], [0.031, 0.060], [0.031, 0.130], [0.030, 0.158]], 0, 0, 0, 20); body.scale.set(1, 1, 0.70); bx(g, or, 0.064, 0.014, 0.0070, 0, 0.162, 0); pw(g, or, 0.0610, 0.034, 0.041, 0, 0.133, 0, false);
+      const z = 0.0220; cy(g, sun, 0.0125, 0.0125, 0.0012, 0, 0.116, z, LZ, 0, 0, 18); for (let i = 0; i < 10; i++) { const a = i * TAU / 10; bx(g, sun, 0.0022, 0.0070, 0.0012, Math.sin(a) * 0.0180, 0.116 + Math.cos(a) * 0.0180, z, 0, 0, -a); }
+      bx(g, white, 0.044, 0.0110, 0.0014, 0, 0.084, z); bx(g, deep, 0.034, 0.0036, 0.0018, 0, 0.084, z); cy(g, white, 0.0110, 0.0110, 0.0014, 0, 0.060, z, LZ, 0, 0, 16); for (const s of [-1, 1]) bx(g, deep, 0.0032, 0.0100, 0.0018, s * 0.0034, 0.060, z); 
+    },
+    boardwax: function (g) {
+      const wax = S(0xf2e6d2), waxD = S(0xe0cfb2), blue = S(0x2a7fa8), white = S(0xf6f8f6), pink = S(0xe0607a);
+      cy(g, wax, 0.0400, 0.0420, 0.0220, 0, 0.0110, 0, 0, 0, 0, 24); cy(g, waxD, 0.0360, 0.0360, 0.0010, 0, 0.0224, 0, 0, 0, 0, 24);
+      put(g, gBand(0.0424, 0.0426, 0.0130, 24), blue, 0, 0.0100, 0); cy(g, blue, 0.0300, 0.0300, 0.0012, 0, 0.0230, 0, 0, 0, 0, 24);
+      put(g, gFlat("wave", [[-0.026, 0.008], [-0.018, -0.006], [-0.006, -0.013], [0.007, -0.010], [0.012, -0.002], [0.006, 0.002], [0.003, -0.003], [-0.003, -0.003], [-0.002, 0.004], [0.010, 0.008], [0.026, 0.007], [0.022, 0.015], [-0.021, 0.015]], 0.0010), white, 0, 0.0233, 0); cy(g, pink, 0.0052, 0.0052, 0.0012, 0.0140, 0.0236, -0.0150, 0, 0, 0, 14);
+    },
+    // a beach towel folded in three, the stripes running round the folds
+    towel: function (g) {
+      const W = 0.300, L = 0.230, cols = [S(0xf4efe2), S(0x2a7fa8), S(0xf4efe2), S(0xe8703a), S(0xf4efe2), S(0xf2c23a), S(0xf4efe2)];
+      for (let k = 0; k < 3; k++) for (let i = 0; i < 7; i++) { const w = W / 7, x = -W / 2 + (i + 0.5) * w, y = 0.0125 + k * 0.0240, l = L - k * 0.004; bx(g, cols[i], w, 0.0220, l, x, y, 0); cy(g, cols[i], 0.0110, 0.0110, w, x, y, l / 2, 0, 0, LZ, 10); if (k === 2) cy(g, cols[i], 0.0110, 0.0110, w, x, y, -l / 2, 0, 0, LZ, 10); }
+      for (let i = 0; i < 24; i++) bx(g, cols[0], 0.0036, 0.0024, 0.0170, -W / 2 + 0.006 + i * 0.0125, 0.0030, L / 2 + 0.014, 0.10, 0, 0);
+    },
+    perfume: function (g) {
+      const juice = S(0xe0a878), glass = S(0xf3e0d0), gold = S(0xd2a64a), white = S(0xf6f2ea), ink = S(0x2a2420);
+      put(g, gRRect(0.060, 0.032, 0.006, 0.070), glass, 0, 0, 0); put(g, gRRect(0.052, 0.0335, 0.004, 0.050), juice, 0, 0.008, 0);
+      put(g, gRRect(0.050, 0.026, 0.006, 0.005), glass, 0, 0.070, 0); cy(g, gold, 0.0085, 0.0085, 0.012, 0, 0.081, 0, 0, 0, 0, 16); bd(g, gold, 0.0098, 0.0030, 0.0765, 16);
+      const s = put(g, gDod(0.0165), glass, 0, 0.1000, 0); s.scale.set(1.1, 0.95, 0.9); s.rotation.y = 0.4; oc(g, S(0xfff6ea), 0.0085, 0, 0.1010, 0.0080);
+      bx(g, white, 0.034, 0.026, 0.0010, 0, 0.034, 0.0172); bx(g, ink, 0.022, 0.0040, 0.0014, 0, 0.038, 0.0172); bx(g, gold, 0.014, 0.0018, 0.0014, 0, 0.029, 0.0172); for (const y of [0.0215, 0.0465]) bx(g, gold, 0.034, 0.0010, 0.0014, 0, y, 0.0172);
+    },
+    // eight metres of manila, coiled and tied off
+    hemprope: function (g) {
+      const hemp = S(0xc49a58), hempD = S(0x9a7438), tie = S(0x7a5a2a);
+      for (let k = 0; k < 4; k++) { to(g, k % 2 ? hemp : hempD, 0.098 - (k % 2) * 0.004, 0.0100, (k % 2) * 0.003, 0.0100 + k * 0.0170, 0, LZ, 0, 0); to(g, k % 2 ? hempD : hemp, 0.077 + (k % 2) * 0.003, 0.0100, 0, 0.0110 + k * 0.0170, (k % 2) * 0.003, LZ, 0, 0); }
+      for (let i = 0; i < 3; i++) { const a = i * TAU / 3 + 0.5; for (const q of [-0.010, 0, 0.010]) { const t = to(g, tie, 0.0390, 0.0050, Math.cos(a) * 0.087 - Math.sin(a) * q, 0.0350, Math.sin(a) * 0.087 + Math.cos(a) * q, 0, -a, 0); t.scale.set(0.72, 0.98, 1); } }
+      tb(g, hemp, "ropeEnd", [[0.096, 0.068, 0.010], [0.118, 0.052, 0.050], [0.122, 0.014, 0.090], [0.090, 0.010, 0.130], [0.040, 0.010, 0.140]], 0.0098, 26); cy(g, tie, 0.0108, 0.0108, 0.016, 0.044, 0.010, 0.140, 0, -0.18, LZ, 10); for (let i = 0; i < 4; i++) bx(g, hemp, 0.020, 0.0040, 0.0030, 0.022, 0.010 + (i - 1.5) * 0.0030, 0.1385 + (i % 2) * 0.004, 0, 0.15 * (i - 1.5), 0);
+    },
+
+    /* ---- WHAT USED TO BE A BROWN PARCEL: things the catalog sold with no
+       model of their own. ---- */
+    supper: function (g) {
+      const plate = S(0xf4f3ee), rim = S(0x4a6f9a), meat = S(0x9a5a30), meatD = S(0x74401f), mash = S(0xf2e4b4), gravy = S(0x6a3a1c), pea = S(0x5f9f3e), car = S(0xe07a24);
+      la(g, plate, "dinPlate", [[0.0001, 0.003], [0.062, 0.0], [0.074, 0.002], [0.112, 0.014], [0.112, 0.016], [0.072, 0.005], [0.0001, 0.005]], 0, 0, 0, 26); to(g, rim, 0.108, 0.0014, 0, 0.0155, 0, LZ, 0, 0);
+      const c = new THREE.Group(); c.position.set(-0.030, 0.022, 0.020); c.rotation.y = 0.5; g.add(c); sh(c, meat, 0.030, 0, 0, 0, 1, 0.70, 1.35); sh(c, meatD, 0.017, 0.012, 0.010, -0.010, 1, 0.6, 1.4); cn(c, meat, 0.018, 0.042, 0, 0.000, 0.048, LZ, 0, 0); cy(c, S(0xefe4cc), 0.0040, 0.0040, 0.026, 0, 0.000, 0.072, LZ, 0, 0, 8); for (const s of [-1, 1]) sh(c, S(0xefe4cc), 0.0055, s * 0.0036, 0, 0.086);
+      sh(g, mash, 0.034, 0.036, 0.016, -0.026, 1, 0.62, 0.9); sh(g, mash, 0.022, 0.026, 0.028, -0.020, 1, 0.6, 1); cy(g, gravy, 0.018, 0.012, 0.004, 0.030, 0.0405, -0.022, 0, 0, 0, 14); sh(g, gravy, 0.012, 0.050, 0.022, -0.004, 0.8, 1.1, 1.4);
+      for (let i = 0; i < 18; i++) { const a = i * 2.4, r = 0.005 * Math.sqrt(i); sh(g, pea, 0.0058, 0.036 + Math.cos(a) * r * 1.2, 0.0115 + (i < 7 ? 0.0070 : 0), 0.046 + Math.sin(a) * r, 1, 0.95, 1); }
+      for (let i = 0; i < 5; i++) cy(g, car, 0.0085, 0.0085, 0.0050, -0.052 + i * 0.012, 0.0120 + (i % 2) * 0.004, -0.044 - (i % 2) * 0.008, 0.25 * (i % 3 - 1), 0, 0.3 * (i % 2), 10);
+    },
+    zipties: function (g) {
+      const blk = S(0x1f2226), blkL = S(0x3a3f46), band = S(0xe8b02c);
+      for (let i = 0; i < 12; i++) { const x = ((i * 0.618) % 1 - 0.5) * 0.030, y = 0.0030 + ((i * 0.382) % 1) * 0.0150, z = (i % 3 - 1) * 0.005; bx(g, i % 3 ? blk : blkL, 0.0046, 0.0013, 0.255, x, y, z, 0.01 * (i % 3 - 1), 0.018 * ((i % 5) - 2), 0.4 * (i % 3 - 1)); bx(g, blk, 0.0076, 0.0056, 0.0080, x - 0.0022 * ((i % 5) - 2), y + 0.0008, 0.130 + z, 0, 0, 0.4 * (i % 3 - 1)); }
+      for (const z of [-0.050, 0.060]) { bx(g, band, 0.0390, 0.0014, 0.012, 0, 0.0206, z); bx(g, band, 0.0390, 0.0014, 0.012, 0, 0.0008, z); for (const s of [-1, 1]) bx(g, band, 0.0014, 0.0205, 0.012, s * 0.0194, 0.0106, z); }
+      // one drawn up into its loop beside the bundle
+      const L = []; for (let i = 0; i <= 14; i++) { const a = i / 14 * (TAU - 0.35); L.push([0.054 + Math.cos(a) * 0.026, 0.0030, Math.sin(a) * 0.026 + 0.020]); } tb(g, blk, "tieLoop", L, 0.0021, 30); bx(g, blkL, 0.0080, 0.0060, 0.0080, 0.0800, 0.0035, 0.0150); bx(g, blk, 0.0046, 0.0013, 0.060, 0.0820, 0.0040, -0.0160, 0, -0.12, 0);
+    },
+    handcuffs: function (g) {
+      const st = S(0xb8c0c8), stD = S(0x868e98), hole = S(0x1a1c20);
+      for (const s of [-1, 1]) {
+        const c = new THREE.Group(); c.position.set(s * 0.012, 0.0055, s * 0.062); c.rotation.y = s > 0 ? 0.35 : Math.PI + 0.20; g.add(c);
+        put(c, G("cuffBow", function () { return new THREE.TorusGeometry(0.0330, 0.0044, 8, 30); }), st, 0, 0, 0, LZ, 0, 0).scale.set(1, 1.10, 1.25);
+        put(c, gRRect(0.030, 0.036, 0.007, 0.0110), st, 0.0290, -0.0055, 0.000); put(c, gRRect(0.022, 0.028, 0.005, 0.0120), stD, 0.0310, -0.0060, 0.000);
+        cy(c, hole, 0.0026, 0.0026, 0.0126, 0.0310, 0.0002, 0.004, 0, 0, 0, 10); for (let i = 0; i < 7; i++) { const a = 1.0 + i * 0.13; bx(c, stD, 0.0040, 0.0070, 0.0018, Math.cos(a) * 0.0360, 0, Math.sin(a) * 0.0395, 0, -a, 0); }
+        cy(c, stD, 0.0036, 0.0036, 0.0130, -0.0050, 0, -0.0370, 0, 0, 0, 10); to(c, st, 0.0055, 0.0018, -0.0050, 0, -0.0420, LZ, 0, 0);
+      }
+      for (let i = 0; i < 3; i++) { const t = to(g, i % 2 ? stD : st, 0.0072, 0.0020, 0.001 * (i - 1), 0.0070, -0.0140 + i * 0.0140, i % 2 ? 0 : LZ, i % 2 ? LZ : 0, 0); t.scale.set(i % 2 ? 1.35 : 0.85, i % 2 ? 0.85 : 1.35, 1); }
+    },
+    // a bunch in its paper, lying down: seven heads, the ribbon
+    flowers: function (g) {
+      const paper = S(0xf0e8d8), paperD = S(0xdcd0ba), rib = S(0xd0486a), stem = S(0x4f8a3c), leaf = S(0x3f7a34), cols = [S(0xe0455c), S(0xf4f0e8), S(0xf2b83a), S(0xe88aa6), S(0xe0455c), S(0xf4f0e8), S(0xb05ac0)], eye = S(0xf0b428), eyeD = S(0x6a3a1c);
+      const w = cn(g, paper, 0.070, 0.250, 0, 0.066, -0.020, -LZ, 0, 0); w.scale.set(1, 1, 0.92);
+      const w2 = put(g, gCyl(0.082, 0.040, 0.110, 14, 0, Math.PI * 1.25), paperD, 0, 0.068, 0.072, LZ, 0, 0.25); w2.scale.set(1, 1, 0.9);
+      for (let i = 0; i < 5; i++) cy(g, stem, 0.0026, 0.0026, 0.090, (i - 2) * 0.006, 0.060 + (i % 2) * 0.008, -0.170, LZ, 0, (i - 2) * 0.07, 6);
+      for (let i = 0; i < 7; i++) {
+        const a = i * TAU / 6, r = i < 6 ? 0.044 : 0, h = new THREE.Group(); h.position.set(Math.cos(a) * r, 0.070 + Math.sin(a) * r * 0.86, 0.128 + (i % 2) * 0.012 + (i === 6 ? 0.018 : 0)); h.rotation.set(LZ - Math.sin(a) * 0.45 * (r ? 1 : 0), 0, -Math.cos(a) * 0.45 * (r ? 1 : 0)); g.add(h);
+        for (let k = 0; k < 6; k++) { const b = k * TAU / 6; const p = shl(h, cols[i], 0.0125, Math.cos(b) * 0.0140, 0, Math.sin(b) * 0.0140, 1.05, 0.35, 0.72); p.rotation.set(0, -b, 0.35); } shl(h, i % 2 ? eyeD : eye, 0.0082, 0, 0.0040, 0, 1, 0.6, 1);
+      }
+      for (let i = 0; i < 6; i++) { const a = i * TAU / 6 + 0.52; const l = shl(g, leaf, 0.020, Math.cos(a) * 0.064, 0.070 + Math.sin(a) * 0.056, 0.108, 0.55, 0.16, 1.3); l.rotation.z = a + LZ; }
+      put(g, gBand(0.0300, 0.0230, 0.016, 14), rib, 0, 0.066, -0.066, LZ, 0, 0); for (const s of [-1, 1]) { const b = to(g, rib, 0.0120, 0.0034, s * 0.0130, 0.096, -0.064, 0, 0, 0); b.scale.set(1.2, 0.7, 1.6); bx(g, rib, 0.0080, 0.0014, 0.046, s * 0.0130, 0.090, -0.040, 0.30, s * 0.35, 0); }
+    },
+    // the lock on its card: the keyed cylinder, the bolt thrown, two keys
+    deadbolt: function (g) {
+      const card = S(0x2a4a6a), cream = S(0xf0ead8), brass = S(0xcaa04a), brassL = S(0xe6c672), hole = S(0x1c1a16), steel = S(0xc0c6cc);
+      bx(g, card, 0.110, 0.170, 0.0030, 0, 0.085, -0.0140); bx(g, cream, 0.090, 0.0200, 0.0034, 0, 0.152, -0.0138); bx(g, card, 0.062, 0.0060, 0.0040, 0, 0.152, -0.0138); cy(g, S(0x111214), 0.0040, 0.0040, 0.0036, 0, 0.1655, -0.0138, LZ, 0, 0, 10);
+      cy(g, brass, 0.0330, 0.0350, 0.0140, -0.010, 0.092, -0.0050, LZ, 0, 0, 24); cy(g, brassL, 0.0255, 0.0290, 0.0100, -0.010, 0.092, 0.0060, LZ, 0, 0, 24); cy(g, brass, 0.0130, 0.0130, 0.0040, -0.010, 0.092, 0.0120, LZ, 0, 0, 16); bx(g, hole, 0.0022, 0.0120, 0.0010, -0.010, 0.092, 0.0142); cy(g, hole, 0.0022, 0.0022, 0.0010, -0.010, 0.0960, 0.0142, LZ, 0, 0, 8);
+      bx(g, brass, 0.0040, 0.0560, 0.0230, 0.0320, 0.092, -0.0010); put(g, gRRect(0.0230, 0.0150, 0.0030, 0.0240), steel, 0.0360, 0.092, -0.0010, 0, 0, -LZ); for (const s of [-1, 1]) cy(g, steel, 0.0032, 0.0032, 0.0016, 0.0342, 0.092 + s * 0.0215, 0, 0, 0, LZ, 8);
+      for (const [x, r] of [[-0.018, 0.25], [0.012, -0.20]]) { const k = new THREE.Group(); k.position.set(x, 0.044, -0.0100); k.rotation.z = r; g.add(k); cy(k, brassL, 0.0110, 0.0110, 0.0020, 0, 0, 0, LZ, 0, 0, 16); cy(k, card, 0.0034, 0.0034, 0.0024, 0, 0.0040, 0, LZ, 0, 0, 10); bx(k, brassL, 0.0064, 0.0290, 0.0018, 0, -0.0240, 0); for (let i = 0; i < 4; i++) bx(k, brassL, 0.0026, 0.0030, 0.0018, 0.0040, -0.0190 - i * 0.0056, 0); }
+    },
+    // a flake off the bale, still in its two strings
+    hay: function (g) {
+      const hayM = S(0xd2b04e), hayD = S(0xa98a34), hayL = S(0xe9d07e), twine = S(0xd2642a);
+      bx(g, hayM, 0.340, 0.130, 0.420, 0, 0.068, 0); bx(g, hayD, 0.346, 0.022, 0.424, 0, 0.040, 0); bx(g, hayD, 0.345, 0.018, 0.423, 0, 0.092, 0); bx(g, hayL, 0.334, 0.010, 0.414, 0, 0.132, 0);
+      for (let i = 0; i < 46; i++) { const a = (i * 0.618) % 1, b = (i * 0.382 + 0.13) % 1, f = i % 4, x = f < 2 ? (a - 0.5) * 0.33 : (f === 2 ? 0.171 : -0.171), z = f < 2 ? (b - 0.5) * 0.41 : (b - 0.5) * 0.40, y = f < 2 ? 0.138 : 0.015 + a * 0.11; bx(g, i % 3 ? hayL : hayD, 0.0032, 0.0028, 0.060 + (i % 5) * 0.012, x, y, z, (f < 2 ? 0.10 : 0.6) * ((i % 3) - 1), i * 1.7, 0.10 * ((i % 5) - 2)); }
+      for (let i = 0; i < 18; i++) bx(g, i % 2 ? hayL : hayM, 0.0030, 0.0030, 0.050, ((i * 0.618) % 1 - 0.5) * 0.32, 0.020 + ((i * 0.27) % 1) * 0.10, 0.222, 0.4 * ((i % 3) - 1), 0.5 * ((i % 5) - 2), 0);
+      for (const x of [-0.090, 0.090]) { bx(g, twine, 0.0060, 0.0050, 0.432, x, 0.1385, 0); for (const s of [-1, 1]) bx(g, twine, 0.0060, 0.140, 0.0050, x, 0.070, s * 0.214); }
+    },
+    // the feed scoop standing in an open bag
+    oats: function (g) {
+      const sack = S(0xb99a68), sackD = S(0x957746), oat = S(0xe2c88c), oatD = S(0xc4a562), steel = S(0xb4bac0), wood = S(0x7a4e2a), ink = S(0x2f5a3a);
+      la(g, sack, "oatSack", [[0.0001, 0.0], [0.066, 0.0], [0.084, 0.020], [0.090, 0.080], [0.084, 0.140], [0.078, 0.168]], 0, 0, 0, 18); to(g, sackD, 0.080, 0.0130, 0, 0.170, 0, LZ, 0, 0); to(g, sack, 0.083, 0.0110, 0, 0.156, 0, LZ, 0, 0);
+      sh(g, oat, 0.074, 0, 0.158, 0, 1, 0.40, 1); for (let i = 0; i < 30; i++) { const a = i * 2.4, r = 0.011 * Math.sqrt(i); const o = shl(g, i % 3 ? oat : oatD, 0.0044, Math.cos(a) * r, 0.158 + 0.0300 * Math.sqrt(Math.max(0, 1 - r * r / 0.0056)), Math.sin(a) * r, 0.7, 0.6, 1.6); o.rotation.y = a * 2; }
+      cy(g, S(0xefe4cc), 0.040, 0.040, 0.0030, 0, 0.084, 0.0870, LZ, 0, 0, 22); for (let i = 0; i < 5; i++) { const e = sh(g, ink, 0.0060, (i % 2 ? 1 : -1) * 0.0070, 0.070 + i * 0.0080, 0.0890, 0.6, 1.3, 0.25); e.rotation.z = (i % 2 ? -1 : 1) * 0.5; } bx(g, ink, 0.0016, 0.050, 0.0014, 0, 0.082, 0.0890);
+      const s = new THREE.Group(); s.position.set(0.030, 0.196, -0.014); s.rotation.set(0.55, -0.6, 0.15); g.add(s); put(s, gCyl(0.0300, 0.0300, 0.080, 16, LZ, Math.PI), steel, 0, 0.012, 0.012, LZ, 0, 0); cy(s, steel, 0.0290, 0.0290, 0.0024, 0, 0.012, -0.028, LZ, 0, 0, 16); cy(s, wood, 0.0095, 0.0080, 0.080, 0, 0.012, -0.070, LZ, 0, 0, 12); sh(s, wood, 0.0100, 0, 0.012, -0.110);
+    },
+    sugarcube: function (g) {
+      const white = S(0xf6f4ee), shade = S(0xe2ded2), blue = S(0x3a6aa8), paper = S(0xf0ece0);
+      const cube = function (x, y, z, r) { const c = new THREE.Group(); c.position.set(x, y, z); c.rotation.y = r; g.add(c); bx(c, white, 0.0165, 0.0150, 0.0165, 0, 0, 0); bx(c, shade, 0.0150, 0.0154, 0.0150, 0, 0, 0); for (let i = 0; i < 10; i++) bx(c, i % 2 ? white : shade, 0.0022, 0.0022, 0.0022, ((i * 0.618) % 1 - 0.5) * 0.0130, 0.0070, ((i * 0.382) % 1 - 0.5) * 0.0130, i, i, 0); };
+      bx(g, paper, 0.060, 0.0008, 0.046, 0, 0.0004, 0, 0, 0.2, 0); bx(g, blue, 0.060, 0.0010, 0.0050, 0.0034, 0.0006, 0.0160, 0, 0.2, 0); cube(-0.0110, 0.0085, 0.0020, 0.15); cube(0.0110, 0.0085, -0.0040, -0.25); cube(0.0010, 0.0240, 0.0000, 0.55);
+    },
+    // a dandy brush lying on its back, the bristles up
+    brush: function (g) {
+      const wood = S(0xa86a38), woodD = S(0x7a4822), br = S(0xe6d2a0), brD = S(0x2a221c), strap = S(0x3a2a1e), brass = S(0xc9a04a);
+      put(g, gRRect(0.064, 0.205, 0.028, 0.0180), wood, 0, 0.004, 0); put(g, gRRect(0.056, 0.196, 0.025, 0.0050), woodD, 0, 0, 0); put(g, gRRect(0.052, 0.190, 0.022, 0.0020), woodD, 0, 0.0220, 0);
+      for (let r = 0; r < 5; r++) for (let i = 0; i < 13; i++) { const x = (r - 2) * 0.0098, z = (i - 6) * 0.0140; if (Math.abs(r - 2) === 2 && Math.abs(i - 6) > 5) continue; const b = cy(g, r === 0 || r === 4 || i === 0 || i === 12 ? brD : br, 0.0054, 0.0030, 0.030, x * 1.10, 0.0380, z * 1.03, (i - 6) * 0.012, 0, -(r - 2) * 0.045, 6); b.castShadow = false; }
+      bx(g, strap, 0.072, 0.0220, 0.034, 0, 0.0120, 0.004); for (const s of [-1, 1]) cy(g, brass, 0.0040, 0.0040, 0.0020, s * 0.0366, 0.0130, 0.004, 0, 0, LZ, 10);
+    },
+    // WESTERN BOOTS are the pair the foot wears (entities/footwear.js), stood together
+    boots: function (g, C, name, row) {
+      const W = CBZ.westernWear, p = W && row && W.BY[row.visualId], F = CBZ.footwear;
+      if (!p || !F) { BUILD.shoes(g, C, name); return; }
+      const q = F.geometry(p.western.boot, 1, 0), D = [0.086, 0.112, 0.205], P = q.upper.attributes.position;
+      if (!q.upper.boundingBox) q.upper.computeBoundingBox();
+      const bb = q.upper.boundingBox, top = bb.max.y, H = top - bb.min.y;
+      // the throat: how wide the shaft is at its top, so the dark inside sits in it
+      let rx = 0, z0 = 9, z1 = -9;
+      for (let i = 0; i < P.count; i++) if (P.getY(i) > top - H * 0.16) { rx = Math.max(rx, Math.abs(P.getX(i))); z0 = Math.min(z0, P.getZ(i)); z1 = Math.max(z1, P.getZ(i)); }
+      for (const s of [-1, 1]) {
+        const b = new THREE.Group(); b.position.set(s * 0.066, -bb.min.y * D[1], s * 0.012); b.rotation.y = s * 0.12; b.scale.set(s * D[0], D[1], D[2]); g.add(b);
+        put(b, q.upper, S(p.western.hex), 0, 0, 0); if (q.trim) put(b, q.trim, S(typeof q.trimColor === "number" ? q.trimColor : 0x17110c), 0, 0, 0);
+        if (q.art) put(b, q.art, ART(), 0, 0, 0);
+        const hole = cy(b, S(0x0d0a08), 1, 1, 0.02, 0, top - H * 0.12, (z0 + z1) / 2, 0, 0, 0, 14); hole.scale.set(rx * 0.93, 1, (z1 - z0) * 0.465);
+      }
+    },
+    // rolled up, the buckle out in front
+    belt: function (g, C, name) {
+      const hide = C.sA, edge = C.sAS, big = /trophy|gold/i.test(name), gold = /gold/i.test(name), metal = S(gold ? 0xd9a93c : 0xc4cbd2), metalD = S(gold ? 0xa87c22 : 0x8d949c), inlay = S(gold ? 0xf4dd90 : 0xd9a93c);
+      const P = []; for (let i = 0; i <= 44; i++) { const a = i * 0.5 - 22, r = 0.026 + i * 0.00092; P.push([Math.sin(a) * r, 0, Math.cos(a) * r]); }
+      const coil = tb(g, hide, "beltCoil", P, 0.0028, 84); coil.scale.y = 6.2; coil.position.y = 0.0180;
+      for (const y of [0.0320]) { const e = tb(g, edge, "beltCoil", P, 0.0028, 84); e.scale.set(1.004, 0.5, 1.004); e.position.y = y; }
+      const last = P[P.length - 1], a = 0, b = new THREE.Group(); b.position.set(last[0], big ? 0.0335 : 0.0210, last[2]); b.rotation.y = a; g.add(b);
+      const bk = cy(b, metal, big ? 0.0430 : 0.0240, big ? 0.0430 : 0.0240, 0.0045, 0, 0, 0.0055, LZ, 0, 0, 24); bk.scale.set(1, 1, big ? 0.76 : 0.86);
+      const rim = to(b, metalD, big ? 0.0415 : 0.0225, 0.0018, 0, 0, 0.0080, 0, 0, 0); rim.scale.set(1, big ? 0.76 : 0.86, 1);
+      if (big) { put(b, gFlat("beltStar", star(5, 0.0170, 0.0074), 0.0020), inlay, 0, 0, 0.0070, LZ, 0, 0); for (let i = 0; i < 12; i++) { const t = i * TAU / 12; shl(b, inlay, 0.0024, Math.cos(t) * 0.0340, Math.sin(t) * 0.0255, 0.0080, 1, 1, 0.6); } }
+      else { bx(b, S(0x1a1712), 0.0260, 0.0220, 0.0010, 0, 0, 0.0080); bx(b, metalD, 0.0030, 0.0030, 0.0040, -0.0120, 0, 0.0090); bx(b, metal, 0.0240, 0.0034, 0.0030, 0, 0, 0.0092); }
+      if (/tooled|trophy|gold/i.test(name)) for (let i = 0; i < 16; i++) { const t = i * TAU / 16; const d = shl(g, edge, 0.0052, Math.sin(t) * 0.0685, 0.0180, Math.cos(t) * 0.0685, 0.9, 1.1, 0.35); d.rotation.y = t; }
+    },
+    // doubled over their own belt: the two legs, the thongs, the fringe or the conchos
+    chaps: function (g, C, name) {
+      const hide = C.sA, dark = C.sAS, light = C.sAL, metal = S(0xc4cbd2), n = String(name || "");
+      for (const s of [-1, 1]) {
+        put(g, gFlat("chapLeg" + s, [[s * 0.012, -0.210], [s * 0.175, -0.226], [s * 0.198, -0.040], [s * 0.190, 0.215], [s * 0.030, 0.225], [s * 0.022, 0.020]], 0.020), dark, 0, 0, 0);
+        put(g, gFlat("chapLeg" + s, [[s * 0.012, -0.210], [s * 0.175, -0.226], [s * 0.198, -0.040], [s * 0.190, 0.215], [s * 0.030, 0.225], [s * 0.022, 0.020]], 0.018), hide, 0, 0.020, 0);
+        bx(g, light, 0.0030, 0.0010, 0.400, s * 0.178, 0.0386, 0.002, 0, s * -0.035, 0);
+        if (/fring|chink/i.test(n)) for (let i = 0; i < 20; i++) bx(g, i % 2 ? hide : dark, 0.055, 0.0030, 0.0100, s * 0.218, 0.0300 - (i % 3) * 0.004, -0.185 + i * 0.0205, 0, s * 0.10 * ((i % 3) - 1), s * -0.28);
+        else if (/concho/i.test(n)) for (let i = 0; i < 4; i++) { cy(g, metal, 0.0150, 0.0165, 0.0050, s * 0.150, 0.0400, -0.130 + i * 0.095, 0, 0, 0, 16); sh(g, metal, 0.0060, s * 0.150, 0.0430, -0.130 + i * 0.095, 1, 0.5, 1); for (const q of [-1, 1]) bx(g, dark, 0.0040, 0.0016, 0.036, s * 0.150 + q * 0.006, 0.0392, -0.106 + i * 0.095, 0, q * 0.2, 0); }
+        else for (let i = 0; i < 5; i++) cy(g, metal, 0.0040, 0.0040, 0.0020, s * 0.184, 0.0392, -0.150 + i * 0.082, 0, 0, 0, 10);
+      }
+      bx(g, dark, 0.360, 0.0240, 0.0440, 0, 0.0320, -0.222); bx(g, metal, 0.0340, 0.0060, 0.0360, 0, 0.0450, -0.222); bx(g, dark, 0.0220, 0.0070, 0.0220, 0, 0.0460, -0.222);
+      for (const s of [-1, 1]) for (const q of [0, 1]) bx(g, light, 0.0030, 0.0020, 0.060, s * (0.030 + q * 0.010), 0.0400, -0.176, 0, s * 0.25, 0);
+    },
+    // laid out on its back: the V, the buttons, the welts, the lining in the neck
+    waistcoat: function (g, C) {
+      const hide = C.sA, dark = C.sAS, light = C.sAL, lin = S(0x8a2f2a), horn = S(0x2a1f16);
+      const half = (s) => [[0, 0.250], [s * 0.030, 0.262], [s * 0.170, 0.205], [s * 0.178, 0.040], [s * 0.150, -0.030], [s * 0.126, -0.120], [s * 0.140, -0.215], [s * 0.070, -0.232], [s * 0.004, -0.030]];
+      put(g, gFlat("vestBack", [[-0.170, 0.205], [0.170, 0.205], [0.178, 0.040], [0.150, -0.030], [0.126, -0.120], [0.140, -0.215], [0.070, -0.236], [0, -0.215], [-0.070, -0.236], [-0.140, -0.215], [-0.126, -0.120], [-0.150, -0.030], [-0.178, 0.040]], 0.010), lin, 0, 0, 0);
+      for (const s of [-1, 1]) {
+        put(g, gFlat("vestHalf" + s, half(s), 0.0140), hide, 0, 0.0100, 0);
+        bx(g, light, 0.0030, 0.0010, 0.205, s * 0.0390, 0.0246, -0.130, 0, s * -0.32, 0); bx(g, dark, 0.066, 0.0030, 0.0120, s * 0.094, 0.0246, 0.110, 0, s * 0.10, 0); bx(g, dark, 0.050, 0.0030, 0.0100, s * 0.090, 0.0246, -0.010, 0, s * 0.10, 0);
+        bx(g, light, 0.0026, 0.0010, 0.150, s * 0.150, 0.0246, 0.110, 0, s * -0.04, 0);
+      }
+      bx(g, dark, 0.0030, 0.0020, 0.275, 0, 0.0242, 0.110); for (let i = 0; i < 5; i++) { cy(g, horn, 0.0070, 0.0070, 0.0030, 0.0140, 0.0254, 0.002 + i * 0.053, 0, 0, 0, 12); cy(g, light, 0.0026, 0.0026, 0.0034, 0.0140, 0.0256, 0.002 + i * 0.053, 0, 0, 0, 8); }
+    },
+    // folded to its point, the paisley and the border printed on
+    bandana: function (g, C, name) {
+      const cloth = C.sA, dark = C.sAS, white = S(0xf2ead8), silk = /silk/i.test(name);
+      const tri = (k) => [[-0.150 * k, -0.075 * k], [0.150 * k, -0.075 * k], [0, 0.100 * k]];
+      put(g, gFlat("ragA", tri(1), 0.0050), dark, 0, 0, 0); put(g, gFlat("ragB", tri(0.985), 0.0050), cloth, 0, 0.0050, 0.0006); cy(g, cloth, 0.0070, 0.0070, 0.292, 0, 0.0070, -0.0750, 0, 0, LZ, 10);
+      const y = 0.0104;
+      for (const s of [-1, 1]) for (let i = 0; i < 9; i++) { const t = (i + 0.7) / 10, x = s * (0.132 * (1 - t)), z = -0.064 + t * 0.150; bx(g, white, 0.0060, 0.0008, 0.0060, x, y, z, 0, TAU / 8, 0); }
+      for (let i = 0; i < 13; i++) bx(g, white, 0.0060, 0.0008, 0.0060, -0.108 + i * 0.0180, y, -0.0590, 0, TAU / 8, 0);
+      for (const [x, z, k, a] of [[0, 0.020, 1.2, 0], [-0.050, -0.030, 1, 0.8], [0.050, -0.030, 1, -0.8], [0, -0.034, 0.9, 3.1]]) { const p = new THREE.Group(); p.position.set(x, y, z); p.rotation.y = a; p.scale.set(k, 1, k); g.add(p); cy(p, white, 0.0100, 0.0100, 0.0008, 0, 0, 0, 0, 0, 0, 14); put(p, gFlat("paisley", [[-0.0100, 0], [0.0100, 0], [0.0130, 0.0180], [0.0040, 0.0130]], 0.0004), white, 0, 0, 0); cy(p, silk ? dark : cloth, 0.0062, 0.0062, 0.0012, 0, 0.0002, 0, 0, 0, 0, 12); cy(p, white, 0.0026, 0.0026, 0.0016, 0, 0.0003, 0, 0, 0, 0, 8); }
+    },
+    // PEARL SNAPS, folded as the shop folds it: the pointed yoke, the piping, the plaid or the roses
+    westshirt: function (g, C, name, row) {
+      const W = CBZ.westernWear, p = W && row && W.BY[row.visualId], c = (p && p.western.shirt) || {};
+      const cloth = S(c.torso != null ? c.torso : C.hex), yoke = S(c.yoke != null ? c.yoke : c.torso != null ? dk(c.torso, 0.86) : C.hex), pipe = S(c.pipe != null ? c.pipe : 0xe9dcc0), dark = S(c.torso != null ? dk(c.torso, 0.62) : C.hex), pearl = S(0xf6f2ea), rose = c.rose != null ? S(c.rose) : null, leaf = S(0x4f7a3a);
+      const WD = 0.240, L = 0.280, H = 0.034, y = H + 0.0006;
+      put(g, gRRect(WD, L, 0.014, H), cloth, 0, 0, 0); put(g, gRRect(WD - 0.004, L - 0.004, 0.014, 0.004), dark, 0, 0.012, 0);
+      if (c.plaid) { const acc = S(c.accent), fine = S(lt(c.torso, 0.35)); for (let i = 0; i < 6; i++) bx(g, acc, 0.0130, 0.0008, L - 0.010, -0.100 + i * 0.040, y, 0); for (let i = 0; i < 7; i++) bx(g, acc, WD - 0.008, 0.0010, 0.0130, 0, y, -0.120 + i * 0.040); for (let i = 0; i < 6; i++) bx(g, fine, 0.0022, 0.0012, L - 0.012, -0.082 + i * 0.040, y, 0); for (let i = 0; i < 6; i++) bx(g, fine, WD - 0.010, 0.0012, 0.0022, 0, y, -0.100 + i * 0.040); }
+      for (const s of [-1, 1]) {
+        const y1 = [[0, -L / 2 + 0.012], [s * (WD / 2 - 0.003), -L / 2 + 0.006], [s * (WD / 2 - 0.003), -0.056], [s * 0.086, -0.070], [s * 0.058, -0.038], [s * 0.030, -0.070], [0, -0.064]];
+        put(g, gFlat("yoke" + s, y1, 0.0020), yoke, 0, y, 0);
+        for (const [a, b] of [[2, 3], [3, 4], [4, 5], [5, 6]]) { const A = y1[a], B = y1[b], dx = B[0] - A[0], dz = B[1] - A[1]; bx(g, pipe, Math.hypot(dx, dz) + 0.002, 0.0030, 0.0026, (A[0] + B[0]) / 2, y + 0.0012, (A[1] + B[1]) / 2, 0, -Math.atan2(dz, dx), 0); }
+        put(g, gFlat("snapPocket" + s, [[s * 0.030, 0.000], [s * 0.088, 0.000], [s * 0.088, 0.014], [s * 0.059, 0.028], [s * 0.030, 0.014]], 0.0030), yoke, 0, y, 0.006); cy(g, pearl, 0.0048, 0.0048, 0.0020, s * 0.059, y + 0.0040, 0.024, 0, 0, 0, 12); bx(g, pipe, 0.058, 0.0010, 0.0020, s * 0.059, y + 0.0032, 0.0075);
+        const col = put(g, gFlat("collarW" + s, [[0, 0], [s * 0.046, -0.014], [s * 0.074, 0.030], [s * 0.044, 0.050], [s * 0.006, 0.018]], 0.0070), cloth, 0, y + 0.0010, -L / 2 + 0.016); col.castShadow = true;
+        if (rose) { for (const [x, z, k] of [[0.064, -0.098, 1], [0.090, -0.084, 0.72]]) { cy(g, rose, 0.0100 * k, 0.0100 * k, 0.0030, s * x, y + 0.0030, z, 0, 0, 0, 12); to(g, S(dk(c.rose, 0.6)), 0.0056 * k, 0.0012, s * x, y + 0.0046, z, LZ, 0, 0); const lf = sh(g, leaf, 0.0080 * k, s * (x - 0.016), y + 0.0026, z + 0.008, 1.3, 0.2, 0.6); lf.rotation.y = s * 0.5; } }
+      }
+      bx(g, dark, 0.0240, 0.0014, 0.190, 0, y + 0.0004, 0.040); bx(g, pipe, 0.0014, 0.0018, 0.190, 0.0125, y + 0.0006, 0.040);
+      for (let i = 0; i < 5; i++) { cy(g, pearl, 0.0052, 0.0052, 0.0020, 0, y + 0.0022, -0.044 + i * 0.041, 0, 0, 0, 12); cy(g, S(0xc4cbd2), 0.0060, 0.0060, 0.0012, 0, y + 0.0014, -0.044 + i * 0.041, 0, 0, 0, 12); }
+      cy(g, pearl, 0.0052, 0.0052, 0.0020, 0, y + 0.0085, -L / 2 + 0.040, 0, 0, 0, 12);
+    },
+    // 90 x 203 cm of steel, its lever, its deadbolt, the hinges down the other edge
+    steeldoor: function (g) {
+      const grey = S(0x7f8a94), greyD = S(0x5f6973), greyL = S(0x98a3ad), steel = S(0xc4cbd2), dark = S(0x22262b), W = 0.90, H = 2.03;
+      bx(g, grey, W, H, 0.045, 0, H / 2, 0); for (const s of [-1, 1]) { bx(g, greyD, 0.018, H, 0.049, s * (W / 2 - 0.009), H / 2, 0); bx(g, greyD, W, 0.018, 0.049, 0, s > 0 ? H - 0.009 : 0.009, 0); }
+      for (const [y, h] of [[1.46, 0.74], [0.60, 0.62]]) { bx(g, greyD, 0.640, h, 0.050, 0, y, 0); bx(g, greyL, 0.612, h - 0.028, 0.0515, 0, y, 0); }
+      bx(g, steel, 0.80, 0.190, 0.052, 0, 0.130, 0);
+      for (const s of [-1, 1]) { bx(g, steel, 0.056, 0.220, 0.006, 0.372, 1.000, s * 0.0255); cy(g, steel, 0.011, 0.011, 0.050, 0.372, 1.030, s * 0.048, LZ, 0, 0, 12); bx(g, steel, 0.125, 0.020, 0.014, 0.318, 1.030, s * 0.072); cy(g, steel, 0.031, 0.034, 0.016, 0.372, 1.190, s * 0.030, LZ, 0, 0, 20); bx(g, dark, 0.004, 0.018, 0.018, 0.372, 1.190, s * 0.0305); }
+      cy(g, steel, 0.0170, 0.0170, 0.056, 0, 1.560, 0, LZ, 0, 0, 14); cy(g, dark, 0.0100, 0.0100, 0.058, 0, 1.560, 0, LZ, 0, 0, 12);
+      for (const y of [0.24, 1.02, 1.80]) { cy(g, steel, 0.0100, 0.0100, 0.110, -W / 2 - 0.006, y, 0.018, 0, 0, 0, 12); bx(g, steel, 0.004, 0.100, 0.040, -W / 2 - 0.001, y, 0); }
+    },
+    // teeth: a bar of eight, front to the camera, stones in them when it is that kind
+    grill: function (g, C, name) {
+      const ice = /diamond/i.test(name), m = S(ice ? 0xdfe6ee : 0xdcae3a), mD = S(ice ? 0xa9b4c0 : 0xa87c22), st = S(0xffffff), n = /six/i.test(name) ? 6 : 8;
+      for (let i = 0; i < n; i++) { const a = (i - (n - 1) / 2) * 0.24, big = Math.abs(i - (n - 1) / 2) < 1.2 ? 1.12 : 1; const t = new THREE.Group(); t.position.set(Math.sin(a) * 0.0300, 0.0095, Math.cos(a) * 0.0300 - 0.024); t.rotation.y = a; g.add(t);
+        const w = 0.0068 * big, h = 0.0092 * big; put(t, gRRect(w, h, 0.0020, 0.0034), m, 0, 0, 0, LZ, 0, 0); bx(t, mD, w * 0.8, 0.0014, 0.0050, 0, h * 0.48, 0); cn(t, m, 0.0030, 0.0040, 0, -h * 0.52, 0.0016, Math.PI, 0, 0).scale.set(1.05 * big, 1, 0.55);
+        if (ice) for (let q = 0; q < 6; q++) oc(t, st, 0.0013, (q % 2 - 0.5) * w * 0.48, ((q >> 1) - 1) * h * 0.30, 0.0036); else bx(t, S(0xf6dd8c), w * 0.22, h * 0.6, 0.0004, -w * 0.22, 0, 0.0036); }
+      const B = []; for (let i = 0; i <= 8; i++) { const a = (i / 8 - 0.5) * (n - 1) * 0.24; B.push([Math.sin(a) * 0.0280, 0.0150, Math.cos(a) * 0.0280 - 0.024]); } tb(g, mD, "grillBar" + n, B, 0.0012, 20);
     },
 
     // The last resort, and still a real object: a wrapped, twined parcel.

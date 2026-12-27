@@ -47,7 +47,7 @@
     Banana:        { value: 1,   tag: "food", heal: 12 },
     Orange:        { value: 2,   tag: "food", heal: 10 },
     Sandwich:      { value: 6,   tag: "food", heal: 30 },
-    Supper:        { value: 8,   tag: "meal", heal: 75 },        // a plate at the landlady's table, eaten there (city/supper.js)
+    Supper:        { value: 8,   tag: "meal", heal: 75, art: "supper" },        // a plate at the landlady's table, eaten there (city/supper.js)
     "Candy Bar":   { value: 2,   tag: "food", heal: 10 },
     Chips:         { value: 2,   tag: "food", heal: 12 },
     // Sealed pet supplies stay in the bag until deliberately offered.
@@ -57,6 +57,39 @@
     Gum:           { value: 1,   tag: "food", heal: 2 },
     Milk:          { value: 4,   tag: "food", heal: 16, drink: true },
     Cereal:        { value: 5,   tag: "food", heal: 26 },
+    // --- what each trade keeps (city/trades.js says who sells which). `art`
+    //     names the model in city/itemassets.js, so a new row can never fall
+    //     through a name pattern onto the parcel.
+    Croissant:     { value: 4,   tag: "food", heal: 18, art: "croissant" },
+    Doughnut:      { value: 2,   tag: "food", heal: 16, art: "doughnut" },
+    "Cherry Pie":  { value: 6,   tag: "food", heal: 26, art: "pie" },
+    Taco:          { value: 4,   tag: "food", heal: 26, art: "taco" },
+    Burrito:       { value: 9,   tag: "food", heal: 42, art: "burrito" },
+    "Noodle Soup": { value: 12,  tag: "food", heal: 48, art: "noodles" },
+    Chowder:       { value: 11,  tag: "food", heal: 44, art: "chowder" },
+    "Fried Fish":  { value: 10,  tag: "food", heal: 40, art: "friedfish" },
+    Gelato:        { value: 6,   tag: "food", heal: 18, art: "gelato" },
+    Fondue:        { value: 28,  tag: "food", heal: 60, art: "fondue" },
+    Pancakes:      { value: 8,   tag: "food", heal: 40, art: "pancakes" },
+    Milkshake:     { value: 5,   tag: "food", heal: 22, drink: true, art: "milkshake" },
+    Cheese:        { value: 14,  tag: "food", heal: 34, art: "cheese" },
+    Corn:          { value: 1,   tag: "food", heal: 8,  art: "corn" },
+    Tomato:        { value: 1,   tag: "food", heal: 6,  art: "tomato" },
+    Honey:         { value: 9,   tag: "food", heal: 14, art: "honey" },
+    Eggs:          { value: 4,   tag: "food", heal: 12, art: "eggs" },
+    Crab:          { value: 22,  tag: "food", heal: 36, art: "crab" },
+    Prawns:        { value: 16,  tag: "food", heal: 30, art: "prawns" },
+    Sausages:      { value: 9,   tag: "food", heal: 34, art: "sausages" },
+    Steak:         { value: 18,  tag: "meat", meat: true, dogfeed: true, art: "steak" },
+    "Fresh Fish":  { value: 14,  tag: "meat", meat: true, dogfeed: true, art: "fish" },
+    // --- DRINK. `booze` is what it does to your head (city/drinking.js). Its
+    //     own tag, so the pocket that feeds you by itself never opens a bottle.
+    Beer:          { value: 4,   tag: "liquor", heal: 5, drink: true, booze: 1, art: "beer" },
+    "Six-Pack":    { value: 18,  tag: "liquor", opens: ["Beer", 6], art: "sixpack" },
+    "Red Wine":    { value: 16,  tag: "liquor", heal: 5, drink: true, booze: 2.5, art: "wine" },
+    Whiskey:       { value: 34,  tag: "liquor", heal: 3, drink: true, booze: 3.5, art: "whiskey" },
+    Vodka:         { value: 24,  tag: "liquor", heal: 3, drink: true, booze: 3.5, art: "vodka" },
+    Rum:           { value: 26,  tag: "liquor", heal: 3, drink: true, booze: 3.5, art: "rum" },
     // --- convenience goods: real things a counter sells that are not food.
     //     `fuel` is litres a can pours into the car you are in (city/fuel.js).
     Cigarettes:      { value: 9,  tag: "goods" },
@@ -67,10 +100,39 @@
     Letter:          { value: 0,  tag: "key" },              // somebody's own (city/carthings.js): worth nothing to anybody else
     "Duct Tape":     { value: 6,  tag: "goods" },
     // what ties a man's hands (city/restrain.js): tape and ties are used up, cuffs come back
-    "Zip Ties":      { value: 4,  tag: "goods" },
-    Handcuffs:       { value: 30, tag: "goods" },
+    "Zip Ties":      { value: 4,  tag: "goods", art: "zipties" },
+    Handcuffs:       { value: 30, tag: "goods", art: "handcuffs" },
     "Motor Oil":     { value: 9,  tag: "goods" },
     "Gas Can":       { value: 25, tag: "goods", fuel: 10 },
+    // the newsagent, the bookshop, the camera counter
+    Cigar:           { value: 12, tag: "goods", art: "cigar" },
+    Magazine:        { value: 6,  tag: "goods", art: "magazine" },
+    "Comic Book":    { value: 4,  tag: "goods", art: "comic" },
+    Paperback:       { value: 12, tag: "goods", art: "paperback" },
+    Hardcover:       { value: 28, tag: "goods", art: "hardback" },
+    "Road Map":      { value: 7,  tag: "goods", map: true, art: "roadmap" },
+    Postcard:        { value: 1,  tag: "goods", art: "postcard" },
+    Film:            { value: 14, tag: "goods", art: "film" },
+    "Photo Frame":   { value: 18, tag: "goods", art: "frame" },
+    // the barber's shelf, the beach
+    Comb:            { value: 3,  tag: "goods", art: "comb" },
+    Pomade:          { value: 14, tag: "goods", art: "pomade" },
+    Shampoo:         { value: 9,  tag: "goods", art: "shampoo" },
+    "Safety Razor":  { value: 16, tag: "goods", art: "razor" },
+    Sunscreen:       { value: 11, tag: "goods", art: "sunscreen" },
+    "Board Wax":     { value: 5,  tag: "goods", art: "boardwax" },
+    "Beach Towel":   { value: 22, tag: "goods", art: "towel" },
+    Perfume:         { value: 85, tag: "goods", art: "perfume" },
+    // the chandler, the feed store, the flying club
+    Rope:            { value: 24, tag: "goods", art: "hemprope" },
+    "Life Jacket":   { value: 65, tag: "goods", art: "lifejacket" },
+    Compass:         { value: 38, tag: "goods", art: "compass" },
+    Binoculars:      { value: 140, tag: "goods", art: "binoculars" },
+    Lantern:         { value: 32, tag: "goods", art: "lantern" },
+    "Work Gloves":   { value: 14, tag: "goods", art: "gloves" },
+    "Seed Packet":   { value: 3,  tag: "goods", art: "seeds" },
+    "Chicken Feed":  { value: 18, tag: "goods", art: "feedsack" },
+    Headset:         { value: 220, tag: "goods", art: "headset" },
     // --- weapons ---
     Pistol:        { value: 350,  tag: "weapon", gun: "pistol",  dmg: 34, rof: 0.32, ammo: 17 },
     Kestrel:       { value: 825,  tag: "weapon", gun: "kestrel",dmg: 33, rof: 0.128,ammo: 18 },
@@ -166,7 +228,7 @@
     "Iced Chain":    { value: 8500, tag: "wearable", slot: "chain",   drip: 22, blingLook: "chainIced" },
     // the grill's econ slot is "glasses" (it is a FACE piece) but it hangs on
     // the mouth — the declared look is what keeps it off the eyes.
-    "Diamond Grill": { value: 1800, tag: "wearable", slot: "glasses",drip: 12, blingLook: "grill" },
+    "Diamond Grill": { value: 1800, tag: "wearable", slot: "glasses",drip: 12, blingLook: "grill", art: "grill" },
     "Diamond Pinky": { value: 9000, tag: "wearable", slot: "ring",    drip: 20, blingLook: "ringPinky" },
     Fur:             { value: 6000, tag: "wearable", slot: "outer",   drip: 16 },
     // --- valuables (loot → fence at pawn) ---
@@ -182,9 +244,9 @@
     "Flat TV":         { value: 340, tag: "valuable" },
     "Guitar Amp":      { value: 190, tag: "valuable" },
     "Power Drill":     { value: 120, tag: "valuable" },
-    "Flowers":         { value: 14, tag: "goods" },            // for somebody in a hospital bed (city/hospital.js)
-    "Deadbolt":        { value: 90, tag: "goods" },          // fitted at your own flat's door (city/homedoor.js)
-    "Steel Door":      { value: 1200, tag: "goods" },
+    "Flowers":         { value: 14, tag: "goods", art: "flowers" },            // for somebody in a hospital bed (city/hospital.js)
+    "Deadbolt":        { value: 90, tag: "goods", art: "deadbolt" },          // fitted at your own flat's door (city/homedoor.js)
+    "Steel Door":      { value: 1200, tag: "goods", art: "steeldoor" },
     Toolbox:           { value: 90,  tag: "valuable" },
     Camera:            { value: 260, tag: "valuable" },
     "Game Console":    { value: 210, tag: "valuable" },
@@ -417,6 +479,7 @@
   // real grill (six teeth) — this row used to claim it did not and fall back to
   // the ring glint, which is why a $4,000 grill showed up as a dot on a hand.
   jewel("grill_diamond", "glasses", 12, 4000, "Six-Tooth Grill", "grill");
+  ITEMS["Six-Tooth Grill"].art = "grill";
 
   // (a word of the workshop stood on six price tags, "Gold Chain (Composable)": who carries one under its old name still has it)
   Object.entries({"Bomber Jacket (Composable)": "Black Bomber", "Tuxedo (Composable)": "Evening Tuxedo", "Gold Chain (Composable)": "Gold Curb Chain", "Iced Chain (Composable)": "Iced Curb Chain", "Diamond Ring (Composable)": "Solitaire Ring", "Diamond Grill (Composable)": "Six-Tooth Grill"}).forEach(function (q) { Object.defineProperty(ITEMS, q[0], { value: ITEMS[q[1]], enumerable: false }); });
