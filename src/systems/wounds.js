@@ -1356,6 +1356,40 @@
     return true;
   };
 
+  /* THE HAND THAT WAS ON IT is red afterwards, and stays red: the hand's own
+     triangles once more, under what the wet cloth is drawn with. Thick on the
+     palm and the pads, thin over the knuckles, nothing at the wrist. */
+  const HAND_RED = new WeakMap(), RED = [], RED_MAX = CBZ.deviceClass === "phone" ? 8 : 36;
+  function handRed(g) {
+    let b = HAND_RED.get(g); if (b) return b;
+    const P = g.attributes.position, n = P.count, C = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+      const out = Math.min(1, Math.max(0, (-z - 0.018) / 0.045)), palm = Math.min(1, Math.max(0, 0.5 - y / 0.026)), blot = 0.5 + 0.5 * Math.sin(x * 260 + z * 90 + 1.3) * Math.sin(z * 150 - y * 120);
+      const c = Math.min(1, out * (0.30 + 0.72 * palm) * (0.62 + 0.5 * blot)), t = c * c;
+      for (let k = 0; k < 3; k++) C[i * 4 + k] = 1 - c * (1 - (SOAK_THIN[k] + (SOAK_THICK[k] - SOAK_THIN[k]) * t * 0.7));
+      C[i * 4 + 3] = 1;
+    }
+    b = new THREE.BufferGeometry(); b.setAttribute("position", P); if (g.attributes.normal) b.setAttribute("normal", g.attributes.normal);
+    b.setAttribute("color", new THREE.BufferAttribute(C, 4)); if (g.index) b.setIndex(g.index); b._shared = true; b.boundingSphere = g.boundingSphere;
+    HAND_RED.set(g, b); return b;
+  }
+  const followHand = function () { const h = this.parent; if (h && h.geometry !== this._for) { this._for = h.geometry; this.geometry = handRed(h.geometry); } };
+  function redOff(m) { if (m.parent) { m.parent.userData._red = null; m.parent.remove(m); } }
+  CBZ.bloodHand = function (ch, arm) {
+    const part = ch && ch.parts && (arm === "l" ? ch.parts.la : ch.parts.ra), h = part && part.userData.cap;
+    if (!h || !h.isMesh || h.userData._red || !h.geometry.attributes.position) return;
+    if (RED.length >= RED_MAX) redOff(RED.shift());
+    const m = new THREE.Mesh(handRed(h.geometry), MAT_RING); m._for = h.geometry; m.name = "hand-blood"; m.renderOrder = RO_RING; m.castShadow = m.receiveShadow = false;
+    m.userData.pedInstSkip = true; m.raycast = function () {}; m.onBeforeRender = followHand; h.add(m); h.userData._red = m; RED.push(m);
+  };
+  function redForget(ch) {
+    for (let i = RED.length - 1; i >= 0; i--) {
+      const h = RED[i].parent, P = ch && ch.parts;
+      if (!ch || !h || (P && ((P.la && P.la.userData.cap === h) || (P.ra && P.ra.userData.cap === h)))) { redOff(RED[i]); RED.splice(i, 1); }
+    }
+  }
+
   // ---- ENTRY vs EXIT: where was the round GOING? ----------------------------
   //
   //  The whole point of an exit wound is that it is on the OTHER SIDE, so it
@@ -6793,7 +6827,7 @@
 
   // ---- reset: detach everything ---------------------------------------------
   CBZ.clearWounds = function () {
-    jobsForget(null);
+    jobsForget(null); redForget(null);
     CBZ.creatureBiteChunkRestore(null);
     bleedStop(null);
     piecesClear();                 // pieces are scene-parented: they do NOT go with the rigs
@@ -6816,6 +6850,7 @@
     if (actor.isPlayer && !actor.char && CBZ.playerWoundActor) actor = CBZ.playerWoundActor;
     for (let i = wounds.length - 1; i >= 0; i--) if (wounds[i].actor === actor) dropWound(i);
     actor._woundN = 0;
+    if (RED.length) redForget(actor.char || (actor.isPlayer ? CBZ.playerChar : null) || actor);
     if (actor.char && actor.char._people && CBZ.people && CBZ.people.clearWounds) {
       try { CBZ.people.clearWounds(actor.char); } catch (e) {}
     }

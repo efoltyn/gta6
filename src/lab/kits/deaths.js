@@ -49,7 +49,7 @@ CBZ.lab.kit("deaths", {
     const run = +P.run || 0; ch.group.rotation.y = run ? Math.PI / 2 : 0;
     W.t0 = +P.at || 0.35; ch.group.position.set(run ? -run * W.t0 : 0, P.ground === "steps" ? (CBZ.floorAt ? CBZ.floorAt(0, -1.6) : 0) : 0, P.ground === "steps" ? -1.6 : P.ground === "kerb" ? -0.55 : 0);
     a._mv = { vx: 0, vz: 0 };
-    W.every(function (dt) {
+    CBZ.onUpdate(22, function (dt) {
       if (a.dead) return;
       if (a.ko > 0) a.ko = Math.max(0, a.ko - dt);                                         // (the city's own clock, city/peds.js)
       if (W.hit) { if (!CBZ.body.busy(a) && a._ragSlot == null && CBZ.animChar) CBZ.animChar(ch, 0, dt); return; }
@@ -97,7 +97,18 @@ CBZ.lab.kit("deaths", {
     if (how === "sever" || how === "behead") { const keys = how === "behead" ? ["head"] : String(P.keys || "la,rl_low").split(","), p = joint(ch.neck, how === "behead" ? 0.05 : -0.2);
       K.die(W, { fromX: a.pos.x - dir.x, fromZ: a.pos.z - dir.z, dir: dir, force: 5, melee: "blade", point: p, byPlayer: true }, "stabbed"); for (const k of keys) CBZ.goreSever(a, k, { dir: dir }); return; }
     if (how === "stab" || how === "bleed" || how === "cut") { blade(ch.neck, -0.42, "abdomen", how === "cut"); W.at(CBZ.lab.t + 0.35, function () { blade(ch.neck, -0.3, "chest", how === "cut"); }); W.at(CBZ.lab.t + 0.75, function () { blade(ch.neck, -0.5, "abdomen", false); }); W.hit = false; return; }
-    if (how === "hurt") { blade(ch.neck, -0.42, "abdomen", false); const p = joint(ch.parts.rl, -0.2); CBZ.vitals.wound(a, { kind: "bullet", point: p, zone: "legL", cal: 1, dirX: dir.x, dirZ: dir.z }); CBZ.bodyWound(a, p, { cal: 1, dir: dir }); W.hit = false; }
+    if (how === "hurt") {
+      // shot and alive: zones=belly,leg (any of belly, chest, neck, arm, leg)
+      const Z = { belly: [ch.neck, -0.42, "abdomen"], chest: [ch.neck, -0.26, "chest"], neck: [ch.neck, 0.04, "neck"], arm: [ch.parts.la, -0.16, "armL"], leg: [ch.parts.rl, -0.2, "legL"] };
+      for (const k of (P.zones || "belly,leg").split(",")) {
+        const z = Z[k]; if (!z) continue;
+        const p = joint(z[0], z[1]), o = { kind: k === "belly" ? "blade" : "bullet", point: p, zone: z[2], cal: 0.7, dirX: dir.x, dirZ: dir.z, dir, dist: 6 };
+        if (CBZ.verbs && CBZ.verbs.shot) CBZ.verbs.shot(a, o);
+        if (CBZ.verbs && CBZ.verbs.noteHole) CBZ.verbs.noteHole(a, z[2], p);
+        CBZ.vitals.wound(a, o); CBZ.bodyWound(a, p, { cal: 0.7, dir });
+      }
+      W.hit = false;
+    }
   },
   die: function (W, imp, cause) {
     const a = W.man; W.imp = imp; W.cause = cause;
