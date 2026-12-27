@@ -2104,6 +2104,9 @@
     }
     if (armedVentT > 0 && (armedVentT -= dt) <= 0) armedVent = null;
 
+    // an officer has him by the arm (systems/prisonstory.js): no door is his to try, and going out of the gate is not getting out
+    if (g.mode === "escape" && CBZ.prisonStory && CBZ.prisonStory.custody()) return;
+
     // ---- open / shut the door in front of you (every registered door, one implementation) ----
     doorVerbPrompt();
 

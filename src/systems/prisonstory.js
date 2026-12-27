@@ -160,12 +160,17 @@
     if (A.was) { A.was = false; if (st !== "sit") { MV.reset(A.motor(), A.pos); A.m.yaw = G.rotation.y; if (A.want == null) A.want = G.rotation.y; } }
     if (st === "sit") {
       if (A.ride) {
-        const b = A.ride.bus, q = b.seat(A.ride.r, A.ride.s, _q);
+        const b = A.ride.bus, q = A.ride.wheel ? b.driver(_q) : b.seat(A.ride.r, A.ride.s, _q);
         MV.seatMoved(who, q.x, q.y, q.z, b.ry + PI);
         if (A.isMe) player.pos.set(q.x, q.y, q.z);
         G.position.set(q.x, q.y, q.z); G.rotation.y = b.ry + PI; ch._custJolt = b.jolt * 40;
       }
       CBZ.animChar(ch, 0, dt); head(A, dt); return;
+    }
+    if (A.ride) {                                                      // on his feet on the bus, a hand from the cage
+      const b = A.ride.bus; b.world(A.ride.x, b.floor, A.ride.z, _q); A.pos.set(_q.x, _q.y, _q.z); G.rotation.y = b.ry + (A.ride.yaw || 0);
+      if (A.isMe) G.position.copy(player.pos);
+      ch.pose = A.pose; CBZ.animChar(ch, 0, dt); head(A, dt); return;
     }
     const m = A.motor(); let sp;
     if (A.path.length) {
@@ -242,7 +247,7 @@
     if (me.seated) { me.ride = null; CBZ.moves.stand(player, { instant: true }); me.seated = false; }
     me.pose = me.look = me.hold = me.ride = me.floorAt = null; me.free();
     const ch = CBZ.playerChar; if (ch) { ch.pose = null; ch.sitPose = null; ch.crouch = false; ch._custSign = null; }
-    S.chain(false); eye(false); uncustody();
+    S.chain(false); eye(false); S.view(null); uncustody();
     aim = null;
     if (fade.want > 0) S.fade(0, 0.6);
   }
@@ -335,6 +340,14 @@
     else if (c.rigid === lens) { c.active = false; c.rigid = null; }
   }
   S.eye = eye;
+  // ...or a place somebody else is looking from (the camera on its post). null gives it back
+  let shotOn = null;
+  S.view = function (pos, look) {
+    const c = CBZ.cineCam || (CBZ.cineCam = { active: false, x: 0, y: 0, z: 0, lx: 0, ly: 0, lz: 0, snap: false });
+    if (pos) { eye(false); shotOn = { pos: new THREE.Vector3(pos[0], pos[1], pos[2]), look: new THREE.Vector3(look[0], look[1], look[2]) }; c.active = true; c.snap = true; c.rigid = shotLens; }
+    else if (shotOn) { shotOn = null; if (c.rigid === shotLens) { c.active = false; c.rigid = null; } }
+  };
+  function shotLens() { return shotOn; }
   // turn the view toward a thing, once, gently: his own hand on it wins
   let aim = null;
   S.aim = function (yaw, pitch, secs) { aim = { yaw: yaw, pitch: pitch, t: secs || 1.1, last: null }; };
@@ -388,12 +401,35 @@
     return best;
   };
 
+  /* SOMETHING TRUE. What a man who has been here a while would tell you, read
+     off this prison as it stands this minute (who is on the gate, who takes
+     money, when the lights go), each thing once. Never a rumor: if it stops
+     being true nobody says it. */
+  const HOURS = ["midnight", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "noon"];
+  S.hourWord = function (h) { h = Math.floor(((h % 24) + 24) % 24); return h > 12 ? HOURS[h - 12] : HOURS[h]; };
+  S.block = function (id, d) { const T = CBZ.prisonTier && CBZ.prisonTier.tier && CBZ.prisonTier.tier(), b = T && T.blocks && T.blocks[id]; return b && isFinite(b.from) ? b.from : d; };
+  S.fact = function (only) {
+    const told = S.rec.told || (S.rec.told = {}), out = [], G = CBZ.guards || [], inv = g.inventory || {};
+    const add = function (k, line) { if (line && !told[k] && (!only || only.indexOf(k) >= 0)) out.push([k, line]); };
+    const post = function (p) { for (const gd of G) if (gd && gd.post === p && !gd.dead && gd.name) return gd; return null; };
+    const gate = post("gate"); if (gate && !inv["Gate Key"]) add("gate", gate.name + " works the gate. The gate key is on his belt, nobody else's.");
+    for (const gd of G) if (gd && gd.corrupt && !gd.dead && gd.name) { add("money", gd.name + " takes money. Ask him nicely, with smokes in your hand."); break; }
+    add("lights", "Lights go at " + S.hourWord(S.block("night", 22)) + " and come back at " + S.hourWord(S.block("wake", 5)) + ". That's your quiet.");
+    if (post("segregation") && !inv["Cell Key"]) add("cells", "The officer on the seg range carries cell keys. Same ring opens yours.");
+    if (post("corridor") && !inv["Corridor Key"]) add("grilles", "One corridor key opens every grille in this place. The corridor officers carry it.");
+    if (!inv["Contraband Map"] && !inv["Map"]) add("map", "Last cell in seg, south side, stands open. Somebody left a map on the bunk.");
+    if (!inv["Gun-Room Key"]) add("cage", "The warden locks the gun-room key in his safe when he sleeps.");
+    if (!out.length) return "";
+    const f = out[Math.floor(Math.random() * out.length)]; told[f[0]] = 1;
+    return f[1];
+  };
+
   // his walk in chains, before physics takes his step; the scene and the cast after it
   CBZ.onUpdate(9.6, function () {
     const C = CBZ.cuffedPlayer; if (!C || !C.chains) return;
     if (!sc) { S.chain(false); return; }
-    if (!me.mine && CBZ.playerChar) CBZ.playerChar.pose = "custChained";
   });
+  CBZ.onUpdate(9.61, function () { if (sc && !me.mine && me.pose && CBZ.playerChar) CBZ.playerChar.pose = me.pose; });   // (walking himself, his hands still have what they have)
   CBZ.onUpdate(31.2, function (dt) {
     if (!sc) return;
     if (dt > 0.1) dt = 0.1;

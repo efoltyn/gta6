@@ -102,7 +102,7 @@
       if (port.pend && man.t <= 0.001 && !man.open) port.set(true);
       if (port.k === port.want) return;
       for (const c of port.cols) colOn(c, false);
-      const v = (port.v = Math.min(0.42, (port.v || 0) + dt * 0.45)) * dt, was = port.k;                                       // a tonne of steel gathers way
+      const v = (port.v = Math.min(0.24, (port.v || 0) + dt * 0.2)) * dt, was = port.k;                                       // a tonne of steel gathers way
       port.k = port.k < port.want ? Math.min(port.want, port.k + v) : Math.max(port.want, port.k - v);
       place();
       if ((port.hum = (port.hum || 0) - dt) <= 0) { port.hum = 0.34; if (CBZ.worldSfx) CBZ.worldSfx("rumble", 102, VG.z, { ref: 12, volume: 0.35, gap: 0.2 }); }
@@ -313,7 +313,8 @@
       for (const s of [-1, 1]) { p.cyl(s * 0.88, 1.02, -L - 0.05, 0.1, 0.05, 0xe4e9ec, 14, Math.PI / 2); p.box(s * 1.02, 1.2, L + 0.04, 0.16, 0.5, 0.04, 0x9e2019); }
       p.box(0, 1.65, L, 2.44, 1.4, 0.08, GR); p.box(0, 2.76, L, 2.44, 0.44, 0.08, GR); for (let i = -4; i <= 4; i++) p.box(i * 0.24, 2.44, L, 0.03, 0.24, 0.05, 0x30353b);
       // the step well and the driver's place
-      p.box(1.0, 0.62, (DZ0 + DZ1) / 2, 0.45, 0.06, 0.86, 0x3a3d40); p.box(0.78, 0.78, (DZ0 + DZ1) / 2, 0.03, 0.3, 0.86, 0x3a3d40);
+      p.box(0.86, 0.62, (DZ0 + DZ1) / 2, 0.3, 0.06, 0.86, 0x3a3d40); p.box(1.14, 0.31, (DZ0 + DZ1) / 2, 0.28, 0.06, 0.86, 0x3a3d40);
+      for (const q of [[0.71, 0.77], [1.0, 0.47]]) p.box(q[0], q[1], (DZ0 + DZ1) / 2, 0.02, 0.3, 0.86, 0x3a3d40);
       p.box(-0.55, 1.35, -5.15, 1.2, 0.5, 0.35, 0x24282d); p.box(-0.72, 1.36, -4.25, 0.5, 0.1, 0.48, 0x24282d); p.box(-0.72, 1.75, -4.0, 0.48, 0.75, 0.1, 0x24282d); p.box(-0.72, 1.12, -4.25, 0.12, 0.4, 0.3, dark);
       const wheelG = new THREE.TorusGeometry(0.23, 0.02, 6, 18); wheelG.rotateX(-0.45); wheelG.translate(-0.72, 1.72, -4.86); p.add(wheelG, 0x1c1e22);
       // the cage behind him, its gate folded back
@@ -340,11 +341,22 @@
       for (const z of [0.03, 0.44, 0.85]) d.box(0, 2.25, z, 0.05, 0.75, 0.05, GR); d.mesh(leaf, true); leaf.position.set(X + 0.02, -0.02, DZ0 + 0.01); root.add(leaf);
       ROOT.add(root);
       const B = { root: root, x: 0, z: 0, ry: 0, v: 0, door: 0, doorWant: 0, floor: FL, jolt: 0, sway: 0, roll: 0,
-        show: function (v) { root.visible = !!v; },
+        show: function (v) { root.visible = !!v; if (!v) B.solid(false); },
         put: function (x, z, ry) { B.x = x; B.z = z; B.ry = ry; B.v = 0; B.a = 0; pose(); },
         seat: function (r, side, out) { return B.world(side * 0.76, FL, row(r) + 0.02, out || {}); },
         driver: function (out) { return B.world(-0.72, FL - 0.03, -4.25, out || {}); },
         world: function (lx, ly, lz, out) { const c = Math.cos(B.ry), s = Math.sin(B.ry); out.x = B.x + lx * c + lz * s; out.z = B.z - lx * s + lz * c; out.y = ly + root.position.y; return out; },
+        // the tread under a man at (x, z): the floor, the two steps, the ground
+        tread: function (x, z) {
+          const c = Math.cos(B.ry), s = Math.sin(B.ry), lx = (x - B.x) * c - (z - B.z) * s;
+          return lx < 0.72 ? FL : lx < 1.0 ? 0.65 : lx < 1.3 ? 0.34 : 0;
+        },
+        // parked it is a solid thing; under way nobody can be in front of it
+        solid: function (on) {
+          if (on === !!B.col) return;
+          if (on) { const ew = Math.abs(Math.sin(B.ry)) > 0.7; B.col = { minX: B.x - (ew ? 5.6 : 1.3), maxX: B.x + (ew ? 5.6 : 1.3), minZ: B.z - (ew ? 1.3 : 5.6), maxZ: B.z + (ew ? 1.3 : 5.6), y0: 0.4, y1: 3.2, _off: true }; colOn(B.col, true); }
+          else { colOn(B.col, false); B.col = null; }
+        },
         // drive at v m/s along its nose (local -z)
         move: function (v, dt) {
           const a = (v - B.v) / Math.max(dt, 1e-3); B.v = v; B.x -= Math.sin(B.ry) * v * dt; B.z -= Math.cos(B.ry) * v * dt;

@@ -59,7 +59,7 @@
   // still lie on what is put in front of them (a wall, a form), so a verb
   // pinned on a thing is still his, and the step is what a foot of chain allows.
   C.chains = false;
-  C.SHUFFLE = 0.42;       // x the free walk
+  C.SHUFFLE = 0.27;       // x the free pace (about 1.3 m/s)
   C.on = function () {
     if (C.chains) return true;
     const A = CBZ.arrest;
