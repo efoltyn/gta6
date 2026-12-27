@@ -8167,7 +8167,7 @@
         fix.active = false;
       }
     }
-    if (ch._nodX || ch._nodZ) { ch.neck.rotation.x -= ch._nodX; ch.neck.rotation.z -= ch._nodZ; ch._nodX = ch._nodZ = 0; }      // (the cheek on a stock: gunHold.weld)
+    if (ch._weldK || ch._weldL) CBZ.gunHold.weld(ch, 0);      // (the cheek on a stock)
     ch._animAt = CBZ.now;              // this rig's legs were stepped this frame (systems/verbs.js asks)
     ch._pelvT = 0; ch._pelvR = 0;
     const easing = armsChange(ch, speed, dt);
@@ -10032,8 +10032,8 @@
       // sights); recoil folds the elbow a touch — the arm absorbs the kick.
       setElbow(J.ra, ((oneHand ? -0.16 : -0.10) - recoil * 0.25) * (1 - 0.8 * adsP), ar);
       if (ch.neck && (adsK > 0.001 || ch._adsNeck)) {
-        ch.neck.rotation.x = damp(ch.neck.rotation.x, 0.20 * adsL + 0.06 * adsP, ar, dt);
-        ch.neck.rotation.z = damp(ch.neck.rotation.z, 0.24 * adsL, ar, dt);
+        ch.neck.rotation.x = damp(ch.neck.rotation.x, 0.06 * adsP, ar, dt);          // (a long gun's cheek weld: gunHold.weld)
+        ch.neck.rotation.z = damp(ch.neck.rotation.z, 0, ar, dt);
         ch._adsNeck = adsK > 0.001 || Math.abs(ch.neck.rotation.z) > 0.005 || Math.abs(ch.neck.rotation.x) > 0.005;
       }
     } else if (ch.cuffed) {

@@ -1642,7 +1642,6 @@
       const want = -a * BLADE_NECK;
       ch.neck.rotation.y += want - (ch._bladeNeck || 0);
       ch._bladeNeck = want;
-      GH.weld(ch, bladeK * (1 - Math.max(0, Math.min(1, ch.adsK || 0))));      // (down the sights the pose itself puts it there: animChar, adsK)
     }
   }
 
