@@ -26,6 +26,8 @@
                         (a punch: the hips lead the chest). null: it takes its
                         share of the chest's turn.
      ch.hipPitch        the same for its tilt (+ = tipped forward)
+     spine.pelvis(ch,q) this frame's pelvis outright, a quaternion in the model's
+                        frame (a man on the floor: no angles to share out)
      spine.stats()      { active, drawn, verts, ms }
    Nobody asks: a body is hinged as ever, and nothing here runs.
 ============================================================ */
@@ -54,6 +56,7 @@
     s = ch._sp = {
       k: 0, ask: 0, at: -1, ch: ch,
       hy: hy, y0: hy + 0.06 * h, y1: hy + 0.74 * h,             // the pelvis is whole below y0, the ribs above y1
+      given: false, gq: new THREE.Quaternion(),
       q: new THREE.Quaternion(), hx: 0, hh: hy, hz: 0,          // the pelvis, and where its middle is (model frame)
       F: new Float32Array((N + 1) * 12),                        // the curve in the chest's own frame: 3x3 + place, row major
       parts: null, kids: -1, seen: 0, round: 0, bent: false, on: false, d2: 0,
@@ -64,6 +67,7 @@
   /* How much of the chest's lean the back makes, the rest being the hips'.
      A man starts to bend in his back and finishes at the hips. */
   function pelvisOf(ch, s, k, out) {
+    if (s.given) { out.copy(s.gq); return out; }
     const r = ch.body.rotation, x = r.x, z = r.z;
     const fx = x >= 0 ? FLEX_MAX * Math.tanh(0.74 * x) : -EXT_MAX * Math.tanh(1.35 * -x);
     let px = x - fx, pz = z - SIDE_MAX * Math.tanh(1.45 * z);
@@ -85,11 +89,15 @@
     const s = ch._sp;
     if (!s) return;
     const want = s.ask, c = s.k;
-    s.ask = 0;
+    s.ask = 0; s.given = false;
     s.k = want > c ? Math.min(want, c + dt * 7) : Math.max(want, c - dt * 5);
     if (!want) { ch.hipYaw = null; ch.hipPitch = null; }
   }
 
+  function pelvis(ch, q) {
+    const s = rec(ch);
+    s.given = true; s.gq.copy(q); s.k = s.ask = 0.01;
+  }
   // the chest goes where the curve ends. base: where the body node stands without it
   function lock(ch) {
     const s = rec(ch), b = ch.body, hy = s.hy;
@@ -372,7 +380,7 @@
   }
   const byNear = (a, b) => a.d2 - b.d2;
 
-  CBZ.spine = { ask: ask, tick: tick, lock: lock, locks: locks, hip: hip, rec: rec, stats: () => Object.assign({}, S), restore: restore, draw: draw };
+  CBZ.spine = { ask: ask, tick: tick, lock: lock, locks: locks, hip: hip, pelvis: pelvis, rec: rec, stats: () => Object.assign({}, S), restore: restore, draw: draw };
   // (the game's own frame starts at the first line, a paused one at the second)
   if (CBZ.onUpdate) CBZ.onUpdate(0.02, restore);
   if (CBZ.onAlways) { CBZ.onAlways(0.02, restore); CBZ.onAlways(95.65, draw); }

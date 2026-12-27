@@ -403,6 +403,7 @@
     if (hr && hr.on) { hr.t += mdt; if (hr.t >= hr.dur) hr.on = false; }
     if (ch.staggerT > 0) ch.staggerT -= mdt;
     if (ch.clutchT > 0) ch.clutchT -= mdt;
+    if (ch.tauntT > 0) ch.tauntT -= mdt;
     ch._clK = damp(ch._clK || 0, ch.clutchT > 0 && !(hr && hr.on && hr.t < 0.22) ? 1 : 0, ch.clutchT > 0 ? 8 : 4, mdt);
     if (ch._clK < 0.01 && !(ch.clutchT > 0)) ch._clK = 0;
 
@@ -437,7 +438,7 @@
     if (ch._mountK < 0.004 && !ch.mount) ch._mountK = 0;
     const mounted = ch._mountK > 0;
     const act = punching || kicking || ch.blockT > 0 || ch.blockK > 0 || dodging || (fs && fs.on) ||
-      (hr && hr.on) || ch.staggerT > 0 || ch._clK > 0 || mounted || !!(ch._mStep && ch._mStep.on) || !!ch.tie || !!(ch.haul && ch.haul.k > 0) || !!(ch.pin && ch.pin.k > 0);
+      (hr && hr.on) || ch.staggerT > 0 || ch._clK > 0 || mounted || !!(ch._mStep && ch._mStep.on) || !!ch.tie || ch.tauntT > 0 || !!(ch.haul && ch.haul.k > 0) || !!(ch.pin && ch.pin.k > 0);
     let mStepOn = false;
     /* A MAN WHO IS NOT FIGHTING DOES NOT SQUARE UP TO BE HIT. A reaction or
        a step on a body with no guard up (a bystander shot in the street, a
@@ -480,7 +481,7 @@
     // never touched here.
     if (typeof ch.setHandPose === "function") {
       const armed = ch.aimingPose || ch.carryPose || ch.bladeCarry;
-      const hand = hard || ch.cuffed || passive || ch._mK < 0.25 ? null : (punching && ch.punchKind === "shove") ? "open" : "fist";
+      const hand = hard || ch.cuffed || passive || ch._mK < 0.25 ? null : (punching && ch.punchKind === "shove") || (ch.haul && ch.haul.on && !ch.haul.pull) ? "open" : ch.tauntT > 0 && !punching && !(ch.blockT > 0) ? TAUNTS[ch.taunt].hand : "fist";
       if (hand !== (ch._mHand || null)) {
         if (hand) { ch.setHandPose("l", hand); if (!armed) ch.setHandPose("r", hand); }
         else if (!fallActive(ch)) { ch.setHandPose("l", "relaxed"); if (!armed) ch.setHandPose("r", "relaxed"); }
@@ -566,6 +567,18 @@
       leadF.x += lx * 0.07 * low; leadF.z += 0.08 * low;
       rearF.x -= lx * 0.09 * low; rearF.z -= 0.10 * low;
     }
+    /* NOT IN IT YET (ch.loose, 0..1, systems/melee.js: the ones round the outside
+       of a crowd, a man who has been pulled off): up off his haunches, the hands
+       down at his belt, going from foot to foot. */
+    const lo = ch._looseK = damp(ch._looseK || 0, punching || kicking || ch.blockT > 0 || dodging ? 0 : ch.loose || 0, 4, mdt);
+    if (lo > 0.01) {
+      const q1 = Math.sin(ch.fightPh * 1.55 + (ch.phase || 0)), q2 = Math.sin(ch.fightPh * 2.3 + 0.7);
+      S.dl -= 0.075 * lo; S.bx -= 0.13 * lo; S.nx -= 0.16 * lo; S.by *= 1 - 0.45 * lo; S.hy *= 1 - 0.45 * lo;
+      S.mX += 0.055 * q1 * lo; S.bz -= 0.05 * q1 * lo; S.upL -= 0.03 * lo; S.upR -= 0.03 * lo;
+      leadW.x += lx * 0.12 * lo; leadW.y = lerp(leadW.y, D.hipY + 0.36 + 0.03 * q2, lo); leadW.z += (0.05 + 0.04 * q1) * lo;
+      rearW.x -= lx * 0.13 * lo; rearW.y = lerp(rearW.y, D.hipY + 0.30 - 0.03 * q1, lo); rearW.z += 0.12 * lo;
+      PL.x += 0.45 * lo; PR.x -= 0.45 * lo;
+    }
     /* ROCKED (his daze, systems/verbs_strike.js CONDITION): the legs are not his,
        the head rolls on its neck, one hand is still up and the other feels for
        something to hold. */
@@ -579,6 +592,7 @@
       leadW.z += 0.20 * dz; leadW.y -= (0.16 + 0.05 * t1) * dz; leadW.x += lx * 0.08 * dz;
       rearW.y -= 0.05 * dz;
     }
+    if (ch.tauntT > 0 && !punching && !kicking && !(ch.blockT > 0) && !dodging) tauntPose(ch, D, lx, leadW, rearW);
     if (lx > 0) ch._gHeel0 = 0.16; else ch._gHeel1 = 0.16;      // the rear heel is light
     QL.set(0.25, 0.1, 1); QR.set(-0.25, 0.1, 1);                 // knees track over the toes
     G0L.copy(WL); G0R.copy(WR);
@@ -1379,6 +1393,37 @@
     reach(-E.torsoW * 0.30, E.shY - 0.34 + pull, back, WL);      // under his right arm, flat on the shoulder blade
     PR.lerp(_t2.set(-0.9, 0.25, -0.1), k); PL.lerp(_t2.set(0.9, -0.55, -0.1), k);
   }
+  /* WHAT HE THINKS OF HIM, with his arms (MP.taunt): a man squaring up, or on the
+     outside of it. what: both arms flung wide, chest and chin out. point: a finger
+     jabbed at his face. come: both hands calling him on. calm: palms out, enough. */
+  const TAUNTS = { what: { hand: "open", dur: 1.3 }, point: { hand: "point", dur: 1.5 }, come: { hand: "open", dur: 1.4 }, calm: { hand: "open", dur: 1.9 } };
+  MP.taunt = function (ch, kind, dur) {
+    if (!TAUNTS[kind]) kind = "what";
+    ch.taunt = kind; ch.tauntD = ch.tauntT = dur || TAUNTS[kind].dur;
+  };
+  const _tl = new THREE.Vector3(), _tr = new THREE.Vector3();
+  function tauntPose(ch, D, lx, leadW, rearW) {
+    const p = clamp01(1 - ch.tauntT / ch.tauntD), k = sstep(0, 0.16, p) * (1 - sstep(0.80, 1, p)), u = p * ch.tauntD, kind = ch.taunt;
+    const j = Math.max(0, Math.sin(u * 9.5));
+    if (kind === "what") {
+      _tl.set(D.shX + 0.46 + 0.05 * j, D.hipY + 0.40 + 0.10 * j, 0.34); _tr.set(-_tl.x, _tl.y - 0.04, 0.30);
+      S.bx = lerp(S.bx, -0.10 - 0.05 * j, k); S.nx = lerp(S.nx, -0.08, k); S.by *= 1 - k; S.hy *= 1 - k; S.upL += 0.05 * j * k; S.upR += 0.05 * j * k; S.mZ += 0.05 * k;
+    } else if (kind === "come") {
+      const c = 0.5 - 0.5 * Math.cos(u * 11);
+      _tl.set(0.30, D.hipY + 0.46 + 0.20 * c, 0.62 - 0.22 * c); _tr.set(-0.30, D.hipY + 0.42 + 0.18 * c, 0.58 - 0.20 * c);
+      S.bx = lerp(S.bx, 0.02, k); S.nx = lerp(S.nx, -0.10 - 0.08 * c, k); S.by *= 1 - 0.7 * k; S.hy *= 1 - 0.7 * k;
+    } else if (kind === "calm") {
+      _tl.set(0.24, D.shY - 0.10 + 0.03 * j, 0.62); _tr.set(-0.24, D.shY - 0.16 + 0.03 * j, 0.58);
+      S.bx = lerp(S.bx, 0.04, k); S.nx = lerp(S.nx, 0.02, k); S.by *= 1 - 0.8 * k; S.hy *= 1 - 0.8 * k; S.dl -= 0.03 * k;
+    } else {
+      const a = lx > 0 ? _tr : _tl, b = lx > 0 ? _tl : _tr;             // the rear hand is the one he points with
+      a.set(-lx * 0.10, D.shY + 0.05 - 0.03 * j, 0.74 + 0.16 * j); b.set(lx * (D.shX + 0.16), D.hipY + 0.24, 0.10);
+      S.bx = lerp(S.bx, 0.16 + 0.05 * j, k); S.nx = lerp(S.nx, 0.04, k); S.by = lerp(S.by, lx * 0.34, k); S.hy = lerp(S.hy, lx * 0.14, k);
+    }
+    WL.lerp(_tl, k); WR.lerp(_tr, k);
+    PL.lerp(_t2.set(0.6, -1, -0.3), k); PR.lerp(_t2.set(-0.6, -1, -0.3), k);
+    void leadW; void rearW;
+  }
   /* A FISTFUL OF HIS CLOTHES (ch.haul, systems/wrestle.js V.haul): in over his grip, then
      everything he has leaning back against it. `side`: which of the other man's arms is
      nearest; `back`: he has him from behind */
@@ -1809,6 +1854,7 @@
     sitHurt:  [["legGive", 0.45], ["seat", 1.15], ["seatHurt", 1.60]],     // (nobody drops him: he lets himself down)
     spunBack: [["spunHead", 0.10], ["spunGo", 0.36], ["spunSide", 0.58], ["lieBack", 0.80]],
     stiffBack: [["stiffHead", 0.09], ["stiffLean", 0.42], ["stiffLow", 0.62], ["lieBack", 0.76]],
+    tipBack:  [["seat", 0.26], ["lieBack", 0.58]],                          // off one knee, over backward
     legBack:  [["legGive", 0.17], ["seat", 0.46], ["lieBack", 0.77]],
     legFace:  [["legGive", 0.17], ["knees", 0.38], ["lieFace", 0.65]],
   };
@@ -1826,6 +1872,7 @@
     hurt: { back: "sitHurt", lie: "seatHurt" },
     spun: { back: "spunBack" },
     stiff: { back: "stiffBack" },
+    tip: { back: "tipBack" },
   };
   function seqName(f, FR) {
     const st = f.style && STYLES[f.style];
@@ -2055,8 +2102,8 @@
     const g = ch.gHit;
     if (!g) return;
     if (g.on) { g.t += mdt; if (g.t > 1.6) g.on = false; }
-    const t = g.on ? g.t : 9;
-    const h = impulse(t, 0.035, 9) * (g.amt || 1);
+    const t = g.on ? g.t : 9, free = 1 - (ch.curl ? ch.curl.k : 0);
+    const h = impulse(t, 0.035, 9) * (g.amt || 1) * free;
     const back = f.variant !== "face";
     if (g.trunk) {
       // a boot into the body: the trunk rocks off it and curls round it, the
@@ -2072,7 +2119,7 @@
     ch.body.rotation.x += (back ? 0.05 : -0.05) * Math.abs(h);
     }
     // covering up: decays over a second and a half after the last one
-    const cover = f.ko ? 0 : clamp01(1.6 - t) * Math.min(1, t * 12);
+    const cover = f.ko ? 0 : clamp01(1.6 - t) * Math.min(1, t * 12) * free;
     if (cover > 0) {
       const P = ch.parts, L = ch.low || {};
       if (P.la) { P.la.rotation.x = lerp(P.la.rotation.x, -2.3, cover); P.la.rotation.z = lerp(P.la.rotation.z, 0.25, cover); }
@@ -2080,6 +2127,44 @@
       if (L.la) L.la.rotation.x = lerp(L.la.rotation.x, -2.1, cover);
       if (L.ra) L.ra.rotation.x = lerp(L.ra.rotation.x, -2.1, cover);
     }
+  }
+  /* ---- CURLED UP UNDER THEIR BOOTS (MP.curl) -----------------------------
+     On his side, knees to his chest, chin down and both arms round his head, for
+     as long as they keep coming. Awake, and with nobody sitting on him. */
+  const _cqP = new THREE.Quaternion(), _cqC = new THREE.Quaternion(), _cqL = new THREE.Quaternion(), _cq0 = new THREE.Quaternion(), _cE = new THREE.Euler();
+  const _cX = new THREE.Vector3(1, 0, 0), _cZ = new THREE.Vector3(0, 0, 1);
+  MP.curl = function (ch, hold, side) {
+    const C = ch.curl || (ch.curl = { t: 0, k: 0, side: 1 });
+    if (!(C.t > 0) && C.k < 0.05) C.side = side ? (side < 0 ? -1 : 1) : Math.sin((ch.phase || 0) * 7.3) < 0 ? -1 : 1;
+    C.t = Math.max(C.t, hold == null ? 1.4 : hold);
+  };
+  function curlPose(ch, f, mdt) {
+    const C = ch.curl;
+    if (!C || !(C.k > 0 || C.t > 0)) return;
+    const un = ch.under;
+    if (C.t > 0) C.t -= mdt;
+    const on = C.t > 0 && f.phase === "down" && !f.ko && !f.dead && (f.variant === "back" || f.variant === "face") && !(un && un.k > 0.05);
+    C.k = on ? Math.min(1, C.k + mdt * 3.2) : Math.max(0, C.k - mdt * 3.6);
+    if (C.k <= 0) return;
+    const D = dims(ch), k = C.k * C.k * (3 - 2 * C.k), back = f.variant !== "face", sd = C.side, P = ch.parts, L = ch.low || {};
+    const g = ch.gHit, h = g && g.on ? impulse(g.t, 0.04, 8) * (g.amt || 1) : 0, br = Math.sin((ch.breath || 0) * 3.4);
+    _cE.set((back ? -1 : 1) * (Math.PI / 2 - 0.12), sd * ((back ? 1.16 : 1.98) + 0.12 * h), 0, "XYZ");
+    _cqP.setFromEuler(_cE);                                                  // the pelvis, on that hip
+    _cqC.copy(_cqP).multiply(_cqL.setFromAxisAngle(_cX, 0.74 + 0.04 * br + 0.16 * Math.abs(h)));      // the ribs folded in toward the knees
+    _cq0.copy(ch.body.quaternion);
+    ch.body.quaternion.slerpQuaternions(_cq0, _cqC, k);
+    _cq0.slerp(_cqP, k);
+    if (window.CBZ.spine) window.CBZ.spine.pelvis(ch, _cq0);
+    for (let i = 0; i < 2; i++) {
+      const leg = i ? P.ll : P.rl, low = i ? L.ll : L.rl, top = (i ? -1 : 1) !== sd;     // (the hip that is uppermost)
+      if (!leg) continue;
+      _cqC.copy(_cqP).multiply(_cqL.setFromAxisAngle(_cX, -(top ? 1.98 : 1.72) - 0.16 * Math.abs(h) - 0.03 * br)).multiply(_cqL.setFromAxisAngle(_cZ, (i ? 1 : -1) * (top ? -0.10 : 0.05)));
+      leg.quaternion.slerp(_cqC, k);
+      if (low) low.rotation.x = lerp(low.rotation.x, top ? 2.20 : 2.02, k);
+    }
+    if (ch.neck) { const n = ch.neck.rotation; n.x = lerp(n.x, 0.58 + 0.10 * Math.abs(h), k); n.y = lerp(n.y, -0.10 * sd, k); n.z = lerp(n.z, 0, k); }
+    _t.set(0.09, D.headY + 0.20 * D.hs / 0.372 * 0.45, 0.0); _t2.set(0.55, 0.10, 1); solveArm(ch, "L", _t, _t2, 0, 0.06, k, null, 0.05);
+    _t.set(-0.07, D.headY + 0.26 * D.hs / 0.372 * 0.45, 0.05); _t2.set(-0.55, 0.10, 1); solveArm(ch, "R", _t, _t2, 0, 0.06, k, null, 0.05);
   }
   /* HIS HANDS ON THE MAN KNEELING ON HIM: the heel of one in his face and
      jaw, the other hauling at the arm that is hitting him; they come back over
@@ -2519,6 +2604,7 @@
       // the pose above is written outright every frame, so whatever goes on
       // top of it is too, and nothing winds up
       if (f.on) limp(ch, f, mdt);
+      if (f.on && f.phase !== "fall") curlPose(ch, f, mdt); else if (ch.curl) ch.curl.k = 0;
       if (f.on && f.phase === "down") { groundHit(ch, f, mdt); dragPose(ch, f, mdt); }
       if (f.on && un && un.k > 0.01 && f.phase !== "getup") underArms(ch, un, f.phase === "fall");
     } else if (ch._limp && ch._limp.init) ch._limp.init = false;

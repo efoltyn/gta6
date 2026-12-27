@@ -180,7 +180,10 @@
           const F = H.b._vfS;
           if (F) { F.gnpLeft = 0; F.calmT = 5; }
         }
-        if (typeof V.react === "function" && !B.down()) V.react(H.b, { zone: "body", reaction: "stagger", stagger: true, power: H.friend ? 0.45 : 0.55 + 0.3 * H.rng(), dir: { x: ux, z: uz }, mass: clamp(strength(H.a) / strength(H.b), 0.6, 1.5) });
+        const c = !H.friend && !B.isPlayer && typeof V.condition === "function" ? V.condition(H.b) : null;
+        // off his feet altogether, if there is not much left in him
+        if (c && !B.down() && H.rng() < 0.12 + 0.6 * c.daze + 0.35 * c.wind + (H.turns < 2 ? 0.1 : 0)) V.knockdown(H.b, { dir: { x: ux, z: uz }, ko: false, power: 0.5, travel: 0.7, dur: 1.1 });
+        else if (typeof V.react === "function" && !B.down()) V.react(H.b, { zone: "body", reaction: "stagger", stagger: true, power: H.friend ? 0.45 : 0.55 + 0.3 * H.rng(), dir: { x: ux, z: uz }, mass: clamp(strength(H.a) / strength(H.b), 0.6, 1.5) });
         if (typeof V.step === "function") V.step(H.a, ux, uz, 0.42, 0.42);
       }
     } else {
@@ -196,7 +199,7 @@
     const A = bod(a), B = bod(b);
     if (a === b || !free(a, A) || !free(b, B) || pinOf(a) || pinOf(b) || haulOf(a) || B.isPlayer) return null;
     const dx = B.pos.x - A.pos.x, dz = B.pos.z - A.pos.z, d = Math.hypot(dx, dz) || 1, yaw = B.yaw();
-    if (d > 1.35 || (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / d < 0.35) return null;       // (only from behind him)
+    if (d > 1.35 || (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / d < 0.1) return null;       // (only from behind him)
     if (typeof V.cancelStrike === "function") { V.cancelStrike(a); V.cancelStrike(b); }
     const rng = (o && o.rng) || Math.random;
     const ra = A.ch.pin || (A.ch.pin = { foe: null, k: 0, on: false, holder: true, h: 0 }), rb = B.ch.pin || (B.ch.pin = { foe: null, k: 0, on: false, holder: false, h: 0 });

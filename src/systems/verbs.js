@@ -818,7 +818,9 @@
     if (typeof V.knockdown === "function" && V.knockdown !== ownKnock && B.ch) {
       try {
         if (lying) rootToHips(B);
-        V.knockdown(a, { dir: dir, dur: dur, variant: lying ? "back" : undefined });
+        // (thrown, tackled, set down: he has had the wind knocked out of him, he is not out cold.
+        // Long counts are: choked out, dropped from a height)
+        V.knockdown(a, { dir: dir, dur: dur, variant: lying ? "back" : undefined, ko: dur >= 2.2 });
         const f = B.ch.fall, MP = CBZ.meleePoses;
         if (lying && f && f.on && MP && MP.fallTimes) { f.t = MP.fallTimes(f.variant || "back").fall; f.phase = "down"; }
         // (and he is posed lying NOW: this frame is drawn, and between the hands that let go of him and the fall

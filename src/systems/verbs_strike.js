@@ -198,6 +198,17 @@
     if (ts && ts.lunge.D > 0.03) pend += ts.lunge.D * (1 - ts.lunge.last) * (ts.lunge.dx * ux + ts.lunge.dz * uz);
     return pend;
   }
+  /* HOW FAR HIS HEAD IS OUT TOWARD YOU, metres past where a man in his stance
+     carries it: doubled over or covering up it is half a metre nearer than
+     his feet are. Negative: he is standing square, or leaning away. */
+  function leanTo(tch, tp, from) {
+    if (!tch || !tch.head) return 0;
+    const dx = from.x - tp.x, dz = from.z - tp.z, d = Math.hypot(dx, dz) || 1;
+    tch.head.getWorldPosition(_ln);
+    return Math.max(-0.20, Math.min(0.55, ((_ln.x - tp.x) * dx + (_ln.z - tp.z) * dz) / d - 0.13 * (scaleOf(tch) / 0.7)));
+  }
+  const _ln = new THREE.Vector3();
+  V.leanTo = function (t, from) { const B = bod(t); return B && B.ch && B.pos ? leanTo(B.ch, B.pos, from) : 0; };
   const _pk0 = { Ba: null, kind: null, att: null };
   const ZONE_MUL = { jaw: 1.3, head: 1.0, liver: 1.25, body: 0.8, legs: 0.6 };
   const FIST_R = 0.05;                      // m: the striking surface (knuckles, elbow point, shin)
@@ -378,7 +389,7 @@
     opts = opts || EMPTY;
     const MP = MPf();
     let kind = kindOf(opts.kind || "jab");
-    if (kind === "shove" && typeof V.shove === "function" && tgt) return V.shove(att, tgt, opts);
+    if (kind === "shove" && !opts.light && typeof V.shove === "function" && tgt) return V.shove(att, tgt, opts);      // (light: both hands in his chest and out again, no hold)
     const Ba = bod(att);
     if (!Ba || !MP || Ba.dead() || Ba.down()) return null;
     const ch = Ba.ch;
@@ -410,7 +421,7 @@
       if (tp0 && want0 > 0) {
         const dx0 = tp0.x - ap0.x, dz0 = tp0.z - ap0.z, d0 = Math.hypot(dx0, dz0) || 1e-4;
         // (measured to where he will be: see closing)
-        const back = want0 - (d0 + closing(aim0, dx0 / d0, dz0 / d0));
+        const back = want0 - (d0 + closing(aim0, dx0 / d0, dz0 / d0) - (long || !Bt0 || !Bt0.pos ? 0 : Math.max(0, leanTo(Bt0.ch, Bt0.pos, ap0))));
         if (back > (long ? 0.08 : 0)) {
           const cap = long ? 0.55 : 0.30, y0 = (ap0.y || 0) + 0.6, far = Math.min(back, cap) + 0.4;
           const shut = walled(ap0.x, y0, ap0.z, ap0.x - dx0 / d0 * far, y0, ap0.z - dz0 / d0 * far);
@@ -491,9 +502,7 @@
           let chin = 0;
           const tch0 = Bt.ch;
           if (tch0 && tch0.parts && S.level !== "legs" && !kick) {   // (a kick goes to the body: his chin is not its range)
-            const Z = zonesOf(tch0);
-            const fwd = -((Z.jaw.c.x - tp.x) * dx + (Z.jaw.c.z - tp.z) * dz) / d;
-            chin = Math.max(0, 0.20 * (scaleOf(tch0) / 0.7) - fwd);
+            chin = -leanTo(tch0, tp, ap);
           }
           /* A KICK IS THROWN OFF A FOOT THAT IS ON THE FLOOR. The step and
              the kick used to start on the same frame: the standing foot was
@@ -1479,10 +1488,12 @@
     const variant = o.variant || (lz > 0.35 ? "face" : "back");
     const bl = variant === "back" && !o.variant && MP.blowFall ? MP.blowFall(ch) : null;
     const side = o.side || (bl ? bl.side : lx >= 0 ? 1 : -1);
-    MP.startFall(ch, { variant, side, ko: o.ko !== false, dur, style: bl ? bl.style : "" });
+    const knee = ch.fall && ch.fall.on && (ch.fall.phase === "getup" || ch.fall.variant === "kneel" || ch.fall.variant === "liver");
+    const style = bl ? bl.style : knee && variant === "back" ? "tip" : "";
+    MP.startFall(ch, { variant, side, ko: o.ko !== false, dur, style });
     if (CBZ.bodyFall && CBZ.bodyFall.mindStep) CBZ.bodyFall.mindStep(B.isPlayer ? CBZ.player : t, ch, dx * 0.6, dz * 0.6);      // (on a stair he does not lie on the air)
     dropReel(t);
-    const times = MP.fallTimes(variant, bl ? bl.style : "");
+    const times = MP.fallTimes(variant, style);
     // noKo: a mode whose brain reads a.ko as something else (gun game: a KO
     // is a kill; warlord and survival have no ko brain) — the rig's own fall
     // clock holds him down instead
@@ -1972,6 +1983,14 @@
     _fkM.t = null;
     // a body with nothing holding it up is moved by it
     const tch = Bt.ch, f = tch && tch.fall;
+    if (f && f.on && !f.ko && !Bt.dead() && S.res) {
+      if (f.variant === "kneel" || f.variant === "liver" || f.phase === "getup") V.knockdown(tgt, { variant: "back", dir: S.res.dir, ko: false, power: 0.6, travel: 0.35, dur: 1.2 });      // off his knee, or half way up, and over
+      else {
+        const yaw = Bt.yaw(), lx = S.res.dir.x * Math.cos(yaw) - S.res.dir.z * Math.sin(yaw);
+        if (MP.curl) MP.curl(tch, 1.5, lx >= 0 ? -1 : 1);                                        // (he turns his front from the boot and draws his knees up)
+        if (!Bt.isPlayer && tgt.ko > 0 && CBZ.melee && CBZ.melee.attackersOn(tgt) > 2) tgt.ko = Math.max(tgt.ko, MP.fallTimes(f.variant).getup + 0.8);
+      }
+    }
     if (f && f.on && f.ko && MP.limpKick && S.res) {
       const yaw = Bt.yaw(), lx = S.res.dir.x * Math.cos(yaw) - S.res.dir.z * Math.sin(yaw);
       MP.limpKick(tch, "core", lx >= 0 ? 1 : -1, 0.5 + 0.6 * S.res.power, S.kind === "stomp" ? 0 : 0.6, 0);
