@@ -1073,9 +1073,9 @@
     "  return col;",
     "}",
     /* A SHOP, looked into from the street: the real room's box, a tiled or a boarded floor, a counter before the back wall,
-       rows of ceiling lights that are on while it is open, by day as well. By its look (0..15, cityInteriorGlowLook): under 10
+       rows of ceiling lights that are on while it is open, by day as well. By its look (0..15, cityInteriorGlowLook): under 9
        boards of goods along the walls and stands down the middle; 10 to 12 a bar or a place to eat, bottles behind a long
-       counter and seats down both sides; from 13 a desk and a row of chairs. */
+       counter and seats down both sides; from 13 a desk and a row of chairs; 9 is a shop to let: an old counter on a dirty floor. */
     "vec3 goods(vec2 q, float row, float s) {",               // q: along the wall, height over the floor; one board every 0.42 m
     // (one sort of a thing stands beside its like for half a metre or more: a shelf is stretches of colour, not confetti)
     "  float b = floor(q.y / row), run = 0.55 + 0.5 * fract(b * 0.618 + s), k = floor(q.x / run + b * 0.37), i = floor(q.x / 0.13);",
@@ -1094,7 +1094,7 @@
     "  float t = min(min(tx, ty), tz);",
     "  vec3 p = o + r * t, n, alb;",
     "  float h = p.y - fy, mid = (lx + rx) * 0.5, wide = rx - lx;",
-    "  bool lampHere = false, eats = s > 0.625 && s < 0.8125, desk = s >= 0.8125;",
+    "  bool lampHere = false, eats = s > 0.625 && s < 0.8125, desk = s >= 0.8125, bare = s > 0.5625 && s < 0.625;",
     "  float cw = min(eats ? 3.4 : 1.9, wide * 0.3), cx = mid + (s2 - 0.5) * wide * 0.3;",
     "  vec3 wall = eats ? mix(vec3(0.66, 0.55, 0.42), vec3(0.62, 0.60, 0.54), step(0.5, s2)) : mix(vec3(0.66, 0.64, 0.60), vec3(0.56, 0.61, 0.61), step(0.5, s2));",
     "  if (t == ty && r.y > 0.0) {",
@@ -1105,7 +1105,7 @@
     "    alb = s3 < 0.45 || eats ? vec3(0.27, 0.17, 0.10) * (0.85 + 0.3 * step(0.5, fract(p.x * 3.1))) : vec3(0.44, 0.43, 0.41) * (g.x < 0.03 || g.y < 0.03 ? 0.75 : 1.0);",
     "  } else {",
     "    bool back = t == tz; n = back ? vec3(0.0, 0.0, 1.0) : vec3(-sign(r.x), 0.0, 0.0);",
-    "    alb = h > 2.15 || h < 0.12 || desk || (back ? eats && abs(p.x - cx) > cw : eats || p.z > -1.3) ? wall : goods(vec2(back ? p.x : p.z, h - 0.12), 0.42, s);",
+    "    alb = bare || h > 2.15 || h < 0.12 || desk || (back ? eats && abs(p.x - cx) > cw : eats || p.z > -1.3) ? wall : goods(vec2(back ? p.x : p.z, h - 0.12), 0.42, s);",
     // (a dado below, and a board or a picture every few metres above it)
     "    if ((eats || desk) && h < 1.0) alb *= 0.72;",
     "    if ((eats || desk) && h > 1.35 && h < 1.95 && (back ? abs(p.x - cx) > cw : true) && fract((back ? p.x : p.z) / 2.7 + s2) < 0.3) alb = mix(vec3(0.14, 0.12, 0.10), vec3(0.34, 0.36, 0.38), s3);",
@@ -1113,7 +1113,7 @@
     "  vec3 bn; float tb;",
     "  tb = roomBox(o, r, vec3(cx - cw, fy, -D + 1.1), vec3(cx + cw, fy + 1.02, -D + 1.75), bn);",
     "  if (tb > 0.0 && tb < t) { t = tb; p = o + r * t; n = bn; lampHere = false; alb = bn.y > 0.5 ? vec3(0.42, 0.40, 0.36) : mix(vec3(0.20, 0.13, 0.08), vec3(0.24, 0.26, 0.28), step(0.5, s3)); }",
-    "  if (D > 6.0) for (int i = 0; i < 2; i++) {",
+    "  if (bare) alb *= 0.62; else if (D > 6.0) for (int i = 0; i < 2; i++) {",
     "    float gx = mid + (i == 0 ? -1.0 : 1.0) * wide * (eats || desk ? 0.5 : 0.19), gh = eats ? 0.92 : desk ? 0.5 : 1.36, gw = eats ? 0.9 : desk ? 0.55 : 0.4;",
     "    tb = roomBox(o, r, vec3(gx - gw, fy, -D + 3.4), vec3(gx + gw, fy + gh, -2.1), bn);",
     "    if (tb > 0.0 && tb < t) {",

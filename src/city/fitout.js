@@ -162,7 +162,7 @@
   function shopLook(b, info) {
     if (!CBZ.cityInteriorGlowLook || !info || b.ox == null) return;
     const w = (info.kind || "") + " " + (info.name || ""), h = Math.floor(h01(b.ox, b.oz, 0x9d2) * 3), hw = b.w / 2 + 0.3, hd = b.d / 2 + 0.3;
-    const look = DESK.test(w) ? 13 + h : EATS.test(w) || info.kind === "food" && !/grocer|market|mart|store|news|foods/i.test(w) ? 10 + h : Math.floor(h01(b.oz, b.ox, 0x9d2) * 10);
+    const look = DESK.test(w) ? 13 + h : EATS.test(w) || info.kind === "food" && !/grocer|market|mart|store|news|foods/i.test(w) ? 10 + h : Math.floor(h01(b.oz, b.ox, 0x9d2) * 9);
     CBZ.cityInteriorGlowLook(b.ox - hw, b.ox + hw, b.oz - hd, b.oz + hd, look);
   }
   // the same record for a whole building of one kind (a gang hideout, a
