@@ -24,7 +24,6 @@
      lever(k)                                           the console's lever, 0 shut .. 1 open
      sergeant, line[], you, stand                       where people stand ({x, z, ry})
      dummy.show(cell) / dummy.pull() / dummy.hide() / dummy.cell
-     stash(cell, key) -> {x, y, z, nx, nz}   "mattress" | "toilet" | "shelf" | "pillow"
    }
    A prison builder (core/prisonlazy.js), after world/adminwing.js whose room it
    furnishes: it looks for wall that nothing already stands against. All of it
@@ -352,19 +351,6 @@
       }
     });
 
-    // ---- WHERE A MAN HIDES A THING IN A CELL, off the fittings' own places
-    // (world/cellblock.js fitOutCell). n = which way a hand comes at it from.
-    function stash(cell, key) {
-      const b = cell.bunk, side = b.x < cell.x ? 1 : -1, north = cell.dz !== 0;
-      const inx = cell.dx !== 0 ? -cell.dx : 0, inz = cell.dz !== 0 ? -cell.dz : 0, IN = 0.32;
-      const tx = north ? cell.x + (cell.hx - 0.55) : cell.x + inx * (cell.hx - IN), tz = north ? cell.z + inz * (cell.hz - IN) : cell.z + (cell.hz - 0.55);
-      const wx = north ? tx : tx + inx * IN, wz = north ? tz + inz * IN : tz;
-      if (key === "mattress") return { x: b.x + side * 0.47, y: b.top - 0.165, z: b.z + 0.25, nx: side, nz: 0 };
-      if (key === "pillow") return { x: b.x + side * 0.24, y: b.top + 0.045, z: b.z - 0.80, nx: side, nz: 0 };
-      if (key === "toilet") return { x: tx - inx * 0.02 + (north ? -0.27 : 0), y: cell.fy + 0.10, z: tz - inz * 0.02 + (north ? 0 : -0.27), nx: north ? -1 : -inx, nz: north ? 0 : -1 };
-      return { x: wx - inx * 0.20, y: cell.fy + 1.67, z: wz - inz * 0.20, nx: -inx, nz: -inz };
-    }
-
     // HE COMES ON IN HERE (entities/player.js COP_SPAWN): inside the staff room's
     // door, not out on the yard with the block's keys already on his belt
     const inn = spot(-0.5, -51.3, 0);
@@ -375,7 +361,7 @@
       at: { keys: face(U0 - 0.39, CY - 0.02, 0.09), radio: face(U0 + 0.159, CY + 0.17, 0.10), spray: face(U0 + 0.273, CY - 0.26, 0.10),
         card: face(CKU, 1.34, 0.22), drop: face(U0, 0.86, 0.31), panel: { x: PX + 0.14, y: PY + 0.24, z: PZ, nx: 0, nz: 1 } },
       mesh: mesh, wall: at, stand: stand, sergeant: sergeant, line: line, you: you,
-      lever: setLever, leverAt: function () { return leverK; }, dummy: dummy, stash: stash, room: R,
+      lever: setLever, leverAt: function () { return leverK; }, dummy: dummy, room: R,
     };
     if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () { CBZ.shiftRoom = null; DM = null; });
   });

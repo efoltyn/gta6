@@ -172,7 +172,8 @@
     return { x: hx - rx * 0.20 + nx * off, z: hz - rz * 0.20 + nz * off, hx: hx, hz: hz, nx: nx, nz: nz, cx: x, cz: z };
   }
   // the duty desk at the end of the wing (world/cellblock.js §6): the shift log and where a mug stands
-  const DESK = { log: { x: -1.05, y: 0.806, z: -42.50, sx: -0.92, sz: -41.78 }, mug: { x: 1.02, y: 0.78, z: -42.36, sx: 0.90, sz: -41.78 } };
+  // (the door console, world/shiftroom.js, has the end of it from x 0.97)
+  const DESK = { log: { x: -1.05, y: 0.806, z: -42.50, sx: -0.92, sz: -41.78 }, mug: { x: 0.80, y: 0.78, z: -42.30, sx: 0.68, sz: -41.78 } };
   const TALK = [
     ["Quiet one.", "Don't say that."], ["You off at three?", "If my relief shows."], ["Coffee's burnt again.", "It's always burnt."],
     ["Who has the tier tonight?", "Not me."], ["My back is killing me.", "Get the desk, then."], ["Watch the north end.", "I saw."],
@@ -500,6 +501,7 @@
     const J = g._job; if (!J) return false;
     if (J.soft && ((g.investigate && g.investigate.t > 0) || g.alert > 0.6)) { dropJob(g); return false; }
     J.tick = CBZ.now;
+    if (g._ocT > 0) { CBZ.guardStand(g, dt); return true; }                                                  // (spray in his eyes: it waits till he can see)
     let on = false; try { on = !!J.step(g, dt); } catch (e) { on = false; if (window.console) console.error("officer job " + J.kind, e); }
     if (!on) dropJob(g);
     return on;

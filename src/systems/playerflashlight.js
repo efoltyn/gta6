@@ -529,6 +529,7 @@
 
   // systems/helditems.js puts a charge / frag / detonator in the RIGHT hand
   function itemInRight() {
+    if (CBZ.officerBody && CBZ.officerBody.arm(CBZ.player, "r")) return true;       // (entities/officerbody.js has that hand)
     try { return !!(CBZ.heldItem && CBZ.heldItem.current && CBZ.heldItem.current()); } catch (e) { return false; }
   }
 

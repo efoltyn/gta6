@@ -21,8 +21,8 @@
 
    ACTS (opts)
      mic     {secs, onKey}            hand to the shoulder mic
-     board   {}                       clipboard + pen: s.mode "carry" | "write",
-                                      s.tick() puts one mark on the sheet
+     board   {mode, secs}             clipboard + pen: s.mode "carry" | "write" |
+                                      "read", s.tick() puts one mark on the sheet
      clicker {}                       the thumb counter used in the dark: s.tick()
      torch   {at:Vector3}             the torch held up at what he looks at
      hands   {l, r, lean, nod, secs}  l / r = fn(out, s) -> false | writes
@@ -34,7 +34,15 @@
      log     {x,y,z, secs}            pen to the page of a book on a desk
      shield  {}                       riot shield on the left arm: s.tap(); s.brace,
                                       s.low (carried), s.kick 1..0 (into somebody)
-   Any act may carry opts.keep(actor): the frame it is false he lets go.
+     show    {item, secs}             a thing held up between him and another man
+     pass    {gives | takes, meet:{x,z}}   hand to hand, low, at the belt: start
+                                      one on each of them in the same breath
+   Any act may carry opts.keep(actor): the frame it is false he lets go; and
+   opts.onEnd(actor, whole): once, when his hands are his own again.
+
+   ANYBODY can be the actor: an officer, an inmate, CBZ.player. In first person
+   the same solved hands, and whatever is in them, are carried onto the two in
+   front of the lens (fpHands, at the end): an act is written once.
    ============================================================ */
 (function () {
   "use strict";
@@ -48,6 +56,8 @@
   const smooth = (u) => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
   const ease = (cur, to, rate, dt) => cur + (to - cur) * (1 - Math.exp(-rate * dt));
   const live = [];
+  const posOf = (a) => (a === CBZ.player ? a.pos : a.group ? a.group.position : a.pos);
+  const at = (a, name, o) => { if (CBZ.worldSfx) { const p = posOf(a); CBZ.worldSfx(name, p.x, p.z, o); } };
 
   // ---- the rig's own measures ----------------------------------------------
   // rig units per metre
@@ -236,11 +246,12 @@
     if (CBZ.charArmTo && CBZ.charArmTo.contactRelease) CBZ.charArmTo.contactRelease(S.ch, arm);
   }
   const landed = (S, arm) => S.h[arm].on && S.h[arm].u >= 1;
+  function down(S, k) { S.low = k; S.ch.crouch = k; if (S.a === CBZ.player) S.a._kneel = k; }
 
   // ---- the acts ---------------------------------------------------------------------
   const ACTS = {
     mic: {
-      arms: "l", alt: "r", in: 0.26, out: 0.30,
+      arms: "l", alt: "r", in: 0.26, out: 0.30, eye: 0.72,
       step(S) {
         const ch = S.ch, m = upm(ch), P = ch.profile || {}, sh = shoulderY(ch), side = S.arm === "l" ? 1 : -1;
         const top = TS(ch) ? TS(ch).base + (P.torsoH || 0.95) : sh + 0.05, y = top - 0.375 * (P.torsoH || 0.95);
@@ -256,15 +267,15 @@
       end(S) { if (S.keyed) click(S.a, 0.3); },
     },
     board: {
-      arms: "lr", in: 0.35, out: 0.30, hold: true,
-      begin(S) { S.board = take("board"); S.pen = take("pen"); S.pen.visible = false; S.m = 0; S.mode = "carry"; S.tk = 0; S.row = 0; const u = S.board.userData; sheet(u.ctx); u.tx.needsUpdate = true; S.tick = function () { S.mode = "write"; if (S.tk <= 0) S.tk = 0.62; S.want.done = false; }; },
+      arms: "lr", in: 0.35, out: 0.30, hold: true, eye: (S) => 0.95 * S.m,
+      begin(S) { S.board = take("board"); S.pen = take("pen"); S.pen.visible = false; S.m = 0; S.mode = S.o.mode || "carry"; S.tk = 0; S.row = 0; const u = S.board.userData; sheet(u.ctx); u.tx.needsUpdate = true; S.tick = function () { S.mode = "write"; if (S.tk <= 0) S.tk = 0.62; S.want.done = false; }; },
       step(S, dt) {
         const ch = S.ch, m = upm(ch), sh = shoulderY(ch), B = S.board;
-        S.m = ease(S.m, S.mode === "write" ? 1 : 0, 9, dt); const k = S.m;
+        S.m = ease(S.m, S.mode === "carry" ? 0 : 1, 9, dt); const k = S.m;
         S.want.bx = ease(S.want.bx, S.peek ? 0.17 : 0, 7, dt);                      // (leaned in to the bars)
         // hugged to his chest on the walk; out flat on the forearm to write
         const yc = sh - 0.40 * m, yw = sh - 0.30 * m, zc = frontZ(ch, 0.05, yc) + 0.020 * m, zw = frontZ(ch, 0.05, yw) + 0.175 * m;
-        carry(ch, B);
+        carry(ch, B); B.visible = true;
         B.position.set(0.055 * m + (0.03 - 0.055) * m * k, yc + (yw - yc) * k, zc + (zw - zc) * k);
         // its face: to his chest, then up at his eyes
         _q.setFromEuler(_e.set(0, Math.PI, 0.10)); _q2.setFromEuler(_e.set(-0.98, 0, 0.06)); B.quaternion.copy(_q).slerp(_q2, k);
@@ -296,7 +307,7 @@
               S.tk -= dt;
               if (S.tk <= 0.25 && !S.inked) {
                 S.inked = true; const c = u.ctx, x0 = 53, y0 = 30 + row * 8; c.strokeStyle = "#1c2f63"; c.lineWidth = 1.6; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x0 + 3, y0 + 3); c.lineTo(x0 + 9, y0 - 4); c.stroke(); u.tx.needsUpdate = true; S.row++;
-                if (CBZ.worldSfx) CBZ.worldSfx("paper", S.a.group.position.x, S.a.group.position.z, { ref: 3, volume: 0.35, gap: 0.2 });
+                at(S.a, "paper", { ref: 3, volume: 0.35, gap: 0.2 });
               }
               if (S.tk <= 0) { S.tk = 0; S.inked = false; S.row -= 0; S.hold = 0.18; }
             } else if (S.hold > 0) { S.hold -= dt; if (S.hold <= 0) { S.mode = "carry"; } }
@@ -304,14 +315,15 @@
           S.want.nx = 0.34; S.want.ny = 0;
         } else {
           if (H.on) { letGo(S, "r"); S.pen.visible = false; S.penIn = false; if (S.pen.parent) S.pen.parent.remove(S.pen); }
-          S.want.nx = S.want.ny = 0;
+          // read off: down to the line, up at the men
+          S.want.nx = S.mode === "read" ? ease(S.want.nx, Math.sin(S.t * 2.0) > -0.25 ? 0.36 : 0.02, 7, dt) : 0; S.want.ny = 0;
         }
-        return true;
+        return !(S.o.secs && S.t > S.o.secs);
       },
       end(S) { give(S.board); give(S.pen); S.board = S.pen = null; },
     },
     clicker: {
-      arms: "l", in: 0.3, out: 0.3, hold: true,
+      arms: "l", in: 0.3, out: 0.3, hold: true, eye: 0.70,
       begin(S) { S.o3 = take("clicker"); S.tk = 0; S.m = 0; S.tick = function () { S.tk = 0.42; S.clk = false; }; },
       step(S, dt) {
         const ch = S.ch, m = upm(ch), sh = shoulderY(ch);
@@ -320,7 +332,7 @@
         if (S.m > 0.04) {
           bp(ch, 0.13 * m, sh - (0.42 - 0.12 * S.m) * m, frontZ(ch, 0, sh - 0.3 * m) + 0.16 * m, _p);
           hand(S, "l", _p, bd(ch, 0.9, -0.1, 0.2, _n), bd(ch, -0.1, 0.45, 1, _f), "grip");
-          if (S.tk > 0 && S.tk < 0.2 && !S.clk) { S.clk = true; if (CBZ.worldSfx) CBZ.worldSfx("click", S.a.group.position.x, S.a.group.position.z, { ref: 4, volume: 0.6, gap: 0.1 }); }
+          if (S.tk > 0 && S.tk < 0.2 && !S.clk) { S.clk = true; at(S.a, "click", { ref: 4, volume: 0.6, gap: 0.1 }); }
         } else if (S.h.l.on) letGo(S, "l");
         if (!S.in3) { S.in3 = true; if (S.ch.setHandPose) S.ch.setHandPose("l", "grip"); seat(ch, "l", S.o3, "grip", [0, 0.012, 0]); }
         S.want.nx = 0.16 * S.m; S.want.bx = ease(S.want.bx, S.peek ? 0.17 : 0, 7, dt);
@@ -351,10 +363,10 @@
         }
         S.want.bx = ease(S.want.bx, S.o.lean || 0, 6, dt); S.want.nx = ease(S.want.nx, S.o.nod || 0, 6, dt); S.want.by = ease(S.want.by, S.o.turn || 0, 6, dt);
         // (down on his haunches to it: the rig's own crouch)
-        const low = !!S.o.low && S.rel < 0; if (low !== !!S.low) { S.low = low; S.ch.crouch = low; }
+        const low = !!S.o.low && S.rel < 0; if (low !== !!S.low) down(S, low);
         return !(S.o.secs && S.t > S.o.secs);
       },
-      end(S) { if (S.low) { S.low = false; S.ch.crouch = false; } },
+      end(S) { if (S.low) down(S, false); },
     },
     oc: {
       arms: "r", in: 0.20, out: 0.30,
@@ -476,7 +488,7 @@
       end(S) { give(S.o3); S.o3 = null; },
     },
     bag: {                                                                          // what he found, bagged and into his pocket
-      arms: "r", in: 0.2, out: 0.3,
+      arms: "r", in: 0.2, out: 0.3, eye: 0.45,
       begin(S) { S.o3 = take("bag"); S.noz = new V3(); },
       step(S) {
         const ch = S.ch, m = upm(ch), sh = shoulderY(ch), u = smooth((S.t - 1.0) / 0.5);
@@ -512,7 +524,7 @@
       step(S, dt) {
         const ch = S.ch, m = upm(ch), sh = shoulderY(ch), O = S.o3, run = (ch._abSpd || 0) > 2.6;
         S.up = ease(S.up, run || S.low ? 0 : 1, 6, dt); const k = S.up, bob = Math.sin((ch.phase || 0) * 2) * 0.010 * m;
-        if (S.tk > 0) { S.tk -= dt; if (S.tk < 0.17 && !S.hit) { S.hit = true; if (CBZ.worldSfx) CBZ.worldSfx("thud", S.a.group.position.x, S.a.group.position.z, { ref: 9, volume: 0.8, gap: 0.05 }); } }
+        if (S.tk > 0) { S.tk -= dt; if (S.tk < 0.17 && !S.hit) { S.hit = true; at(S.a, "thud", { ref: 9, volume: 0.8, gap: 0.05 }); } }
         carry(ch, O);
         const y = sh - (0.30 - 0.02 * k) * m;
         O.position.set((0.17 - 0.07 * k) * m, y + bob, frontZ(ch, 0, y) + (0.20 + 0.06 * k + 0.16 * Math.sin(Math.PI * Math.min(1, S.kick || 0))) * m);
@@ -529,24 +541,68 @@
       },
       end(S) { give(S.o3); S.o3 = null; },
     },
+    show: {                                                                         // what came out of his pocket, up where they can both see it
+      arms: "r", in: 0.28, out: 0.32, eye: 0.42,
+      begin(S) { S.o3 = thing(S.o.item); },
+      step(S) {
+        const ch = S.ch, m = upm(ch), sh = shoulderY(ch), w = 0.008 * m * Math.sin(S.t * 2.1);
+        bp(ch, -0.11 * m, sh - 0.07 * m + w, frontZ(ch, 0, sh - 0.1 * m) + 0.27 * m, _p);
+        hand(S, "r", _p, bd(ch, -0.55, 0.10, 0.80, _n), bd(ch, 0.35, 0.85, 0.35, _f), "card");
+        if (!S.in3 && S.h.r.u > 0.3) { S.in3 = true; hang(ch, "r", S.o3); }
+        S.want.nx = 0.10;
+        return S.t < (S.o.secs || 1.6) + 0.28;
+      },
+      end(S) { put(S.o3); S.o3 = null; },
+    },
+    pass: {                                                                         // between two bodies, at the belt; neither looks at it
+      arms: "r", in: 0.40, out: 0.40, eye: 0.70,
+      begin(S) { if (S.o.gives) S.o3 = thing(S.o.gives); S.noz = new V3(); },
+      step(S) {
+        const ch = S.ch, m = upm(ch), M = S.o.meet, y = (ch.hipY || 0.95) + 0.02 * m, giving = !!S.o.gives, over = S.t > 0.72, put1 = over ? smooth((S.t - 0.86) / 0.42) : 0;
+        bp(ch, -0.05 * m, y, frontZ(ch, 0, y) + 0.24 * m, _p);
+        if (M) { bp(ch, 0, 0, 0, _a); _p.x = M.x + (_a.x - M.x) * 0.10; _p.z = M.z + (_a.z - M.z) * 0.10; }        // (each palm its own side of the middle)
+        if (put1) { beltPt(ch, -76, 0.10, 0.05, _c); _p.lerp(_c, put1); }                                               // what he was given, away; the other hand just drops
+        hand(S, "r", _p, bd(ch, -0.75, (giving ? 0.55 : -0.55) * (1 - put1), 0.1, _n), bd(ch, 0.12, -0.12 - 0.9 * put1, 1 - 0.8 * put1, _f), giving === over ? "open" : "card");
+        if (over && !S.over) { S.over = true; if (giving) { put(S.o3); S.o3 = null; } else if (S.o.takes) { S.o3 = thing(S.o.takes); S.in3 = false; } }
+        if (S.o3 && !S.in3) { S.in3 = true; hang(ch, "r", S.o3); }
+        S.want.nx = -0.03;
+        return S.t < (giving ? 0.95 : 1.32);
+      },
+      end(S) { put(S.o3); S.o3 = null; },
+    },
   };
+  // a thing with a name, in the pinch: its own model, its long side out past the thumb
+  const NAMED = {};
+  function thing(name) {
+    const L = NAMED[name] || (NAMED[name] = []); if (L.length) { const o = L.pop(); o.visible = true; return o; }
+    const R = CBZ.shiftRoom, own = /^block keys$/i.test(name) && R && R.mesh && R.mesh.keys; let m = null;
+    if (own) { m = twinOf(own, (x) => x); m.visible = true; m.position.set(0, 0, 0); m.quaternion.identity(); } else try { m = CBZ.itemAssetPickup ? CBZ.itemAssetPickup(name, { item: name }, {}) : null; } catch (e) { m = null; }
+    if (!m) m = take("bag");
+    const B = new THREE.Box3().setFromObject(m), s = B.getSize(new V3()), c = B.getCenter(new V3()), g = new THREE.Group(), o = new THREE.Group();
+    m.position.sub(c); g.add(m); g.scale.setScalar(Math.min(1, 0.2 / (Math.max(s.x, s.y, s.z) || 0.1)));
+    if (s.x >= s.y && s.x >= s.z) g.rotation.z = Math.PI / 2; else if (s.z >= s.y) g.rotation.x = -Math.PI / 2;
+    o.add(g); o.userData = { named: name, dynamic: true }; o.traverse(function (q) { q.userData.dynamic = true; });
+    return o;
+  }
+  const hang = (ch, arm, o) => o && seat(ch, arm, o, "card", [0, 0.03, 0.02]);
+  function put(o) { if (!o) return; if (o.parent) o.parent.remove(o); const L = NAMED[o.userData.named]; if (L && L.indexOf(o) < 0) L.push(o); }
   const OC_AT = -58;
   const _e = new THREE.Euler();
   const _out = { p: new V3(), n: new V3(0, 0, 1), f: new V3(0, 1, 0), pose: "plant" };
 
   // ---- small sounds --------------------------------------------------------------------
-  function snd(a, name, vol) { if (CBZ.worldSfx) CBZ.worldSfx(name, a.group.position.x, a.group.position.z, { ref: 5, volume: vol == null ? 0.6 : vol, gap: 0.12 }); }
+  function snd(a, name, vol) { at(a, name, { ref: 5, volume: vol == null ? 0.6 : vol, gap: 0.12 }); }
   function cough(a) {
-    if (!CBZ.cough || !a.group) return;
-    const e = CBZ.player && CBZ.player.pos; if (!e) return;
-    const d = Math.hypot(a.group.position.x - e.x, a.group.position.z - e.z);
+    if (!CBZ.cough) return;
+    const e = CBZ.player && CBZ.player.pos, q = posOf(a); if (!e || !q) return;
+    const d = Math.hypot(q.x - e.x, q.z - e.z);
     if (d < 30) CBZ.cough(0.9, a.gender === "f" || a.female, d);
   }
   // voices made on the spot: the bus gives them their place, near() their reach
   function voice(a, reach) {
-    const ctx = CBZ.getAudioCtx && CBZ.getAudioCtx(), p = CBZ.player && CBZ.player.pos;
-    if (!ctx || ctx.state !== "running" || !p || !a.group) return null;
-    const x = a.group.position.x, z = a.group.position.z, d = Math.hypot(x - p.x, z - p.z), g = 1 / (1 + (d / reach) * (d / reach));
+    const ctx = CBZ.getAudioCtx && CBZ.getAudioCtx(), p = CBZ.player && CBZ.player.pos, q = posOf(a);
+    if (!ctx || ctx.state !== "running" || !p || !q) return null;
+    const x = q.x, z = q.z, d = Math.hypot(x - p.x, z - p.z), g = 1 / (1 + (d / reach) * (d / reach));
     if (g < 0.05) return null;
     const bus = CBZ.audioSfxBus && CBZ.audioSfxBus(x, z); return bus ? { ctx: ctx, bus: bus, g: g, t: ctx.currentTime + 0.005 } : null;
   }
@@ -586,10 +642,13 @@
   // ---- the pass ---------------------------------------------------------------------------
   function rig(a) { const ch = a && (a.char || (a === CBZ.player ? CBZ.playerChar : null)); return ch && ch.body && ch.parts ? ch : null; }
   function start(a, act, o) {
-    const def = ACTS[act], ch = rig(a); if (!def || !ch) return null;
+    if (a && a.isPlayer) a = CBZ.player;
+    const def = ACTS[act], ch = rig(a); if (!def || !ch || a.dead || a.ko > 0) return null;
+    // (nobody writes a ticket round a drawn pistol)
+    if (a === CBZ.player && CBZ.playerArmed && CBZ.playerArmed() && CBZ.playerHolster) { try { CBZ.playerHolster(true); } catch (e) {} }
     let arm = def.arms;
     const old = on(a, act);
-    if (old && old.rel < 0) { if (def.hold) { if (o) Object.assign(old.o, o); return old; } finish(old, true); }
+    if (old && old.rel < 0) { if (def.hold) { if (o) { Object.assign(old.o, o); if (o.secs) old.t = 0; if (o.mode) old.mode = o.mode; } return old; } finish(old, true); }
     if (def.alt) {                                                                // (the other hand if this one is holding something)
       for (let i = 0; i < live.length; i++) if (live[i].ch === ch && live[i].def.hold && live[i].arm.indexOf(arm) >= 0) { arm = def.alt; break; }
     }
@@ -606,13 +665,17 @@
     return S;
   }
   function on(a, act) { for (let i = 0; i < live.length; i++) if (live[i].a === a && live[i].name === act && live[i].rel < 0) return live[i]; return null; }
+  // whose hand is it: the act that has this arm just now, or null
+  function arm(a, side) { for (let i = 0; i < live.length; i++) if (live[i].a === a && (live[i].h[side].on || (live[i].rel < 0 && !live[i].def.hold && live[i].arm.indexOf(side) >= 0))) return live[i].name; return null; }
   function stop(a, act) { for (let i = 0; i < live.length; i++) if (live[i].a === a && (!act || live[i].name === act) && live[i].rel < 0) live[i].rel = 0; }
   function finish(S, now) {
     const i = live.indexOf(S); if (i >= 0) live.splice(i, 1);
     letGo(S, "l"); letGo(S, "r");
     if (S.def.end) S.def.end(S);
+    const f = S.o.onEnd; if (f) { S.o.onEnd = null; f(S.a, !!S.whole); }
   }
-  function clear(a) { for (let i = live.length - 1; i >= 0; i--) if (!a || live[i].a === a) { const c = live[i].ch; finish(live[i]); off(c); } }
+  // (a new run: nobody is waiting to hear that he has finished)
+  function clear(a) { for (let i = live.length - 1; i >= 0; i--) if (!a || live[i].a === a) { const c = live[i].ch; live[i].o.onEnd = null; finish(live[i]); off(c); } }
   // the head and the trunk are leaned on top of what the gait wrote and taken off again before it writes the next
   function off(ch) {
     const L = ch._obL; if (!L) return;
@@ -625,21 +688,22 @@
   CBZ.onUpdate(1.02, function () { for (let i = 0; i < live.length; i++) off(live[i].ch); });
   let frame = 0;
   CBZ.onUpdate(92.4, function (dt) {
-    if (!live.length) return;
     frame++;
+    if (seen.length && !inHead()) fpClear(true);
+    if (!live.length) return;
     const cam = CBZ.player && CBZ.player.pos;
     for (let i = live.length - 1; i >= 0; i--) {
       const S = live[i], a = S.a, ch = S.ch; if (!S) continue;
-      if (rig(a) !== ch || a.dead || a.ko > 0 || a.asleep) { finish(S); continue; }
+      if (rig(a) !== ch || a.dead || a.ko > 0 || a.asleep || (a === CBZ.player && a.captureState && a.captureState !== "normal")) { finish(S); continue; }
       if (S.o.keep && S.rel < 0 && !S.o.keep(a)) S.rel = 0;                          // (what he was doing it for is over)
       S.t += dt; S.dt = dt; S.frame = frame;
       if (S.rel < 0) S.w = Math.min(1, S.w + dt / (S.def.in || 0.28));
       else { S.w -= dt / (S.def.out || 0.3); if (S.w <= 0) { finish(S); continue; } }
       // (held by another pair of hands, or lying down: his arms are not his own)
-      const held = a._vbS && a._vbS.held, near = a === CBZ.player || !cam || (a.group.visible && Math.abs(a.group.position.x - cam.x) + Math.abs(a.group.position.z - cam.z) < 70);
+      const held = a._vbS && a._vbS.held, p = posOf(a), near = a === CBZ.player || !cam || (a.group.visible && Math.abs(p.x - cam.x) + Math.abs(p.z - cam.z) < 70);
       if (S.rel < 0) {
         const keep = near && !held ? S.def.step(S, dt) : blind(S, dt);
-        if (!keep) { S.rel = 0; continue; }
+        if (!keep) { S.rel = 0; S.whole = true; continue; }
       } else if (near && !held) S.def.step(S, 0);
       if (!near || held) continue;
       let L = ch._obL || (ch._obL = { nx: 0, ny: 0, nz: 0, bx: 0, by: 0 }), w = smooth(S.w), W = S.want;
@@ -653,15 +717,74 @@
     const o = S.o;
     if (S.name === "mic") { if (!S.keyed && S.t > 0.3) { S.keyed = S.t; if (o.onKey) o.onKey(S.a); } return S.t < 0.3 + (o.secs || 1.2); }
     if (S.name === "keys") { if (!S.turned && S.t > 1.2) { S.turned = true; if (o.onTurn) o.onTurn(S.a); } return S.t < 1.8; }
-    if (S.name === "oc") { if (S.t > 0.5 && o.at && o.at(S.aim) !== false && o.onSpray) { S.noz.copy(S.a.group.position); S.noz.y += 1.3; o.onSpray(S.a, S.noz, S.aim, dt); } if (S.t > 0.5 + (o.secs || 0.8)) { if (o.onDone) o.onDone(S.a); return false; } return true; }
+    if (S.name === "oc") { if (S.t > 0.5 && o.at && o.at(S.aim) !== false && o.onSpray) { S.noz.copy(posOf(S.a)); S.noz.y += 1.3; o.onSpray(S.a, S.noz, S.aim, dt); } if (S.t > 0.5 + (o.secs || 0.8)) { if (o.onDone) o.onDone(S.a); return false; } return true; }
     if (S.name === "burning") return S.t < (o.secs || 6);
-    if (S.name === "bag") return S.t < 1.5;
+    if (S.name === "bag" || S.name === "show" || S.name === "pass") return S.t < 1.5;
     if (S.tk > 0) S.tk = 0;
     return !(o.secs && S.t > o.secs);
   }
 
+  /* ---- THROUGH YOUR OWN EYES ---------------------------------------------------
+     First person draws two hands of its own in front of the lens, about twice
+     life size and twice as far off (systems/fpsmode.js). The act has already
+     been solved on your body; here each hand, and whatever is in it, is carried
+     across as it stands. What is done out in the world is seen from the lens as
+     it is. What is done against your own chest is seen as if you had tipped your
+     head to it (the act's `eye`, radians): the hands come up into the frame, the
+     view stays yours. */
+  const FPM = new Map(), seen = [], NEAR = 0.06;
+  const _vi = new THREE.Matrix4(), _ei = new THREE.Matrix4(), _k = new THREE.Matrix4(), _vq = new THREE.Quaternion(), _eq = new THREE.Quaternion(), _w = new V3();
+  const fpq = [new THREE.Quaternion(), new THREE.Quaternion()];
+  function fpMat(m) {
+    if (Array.isArray(m)) return m.map(fpMat);
+    let n = FPM.get(m); if (!n) { n = m.clone(); n.transparent = true; n.depthTest = n.depthWrite = true; FPM.set(m, n); } return n;
+  }
+  function twinOf(o, mt) {
+    const c = o.isMesh ? new THREE.Mesh(o.geometry, mt(o.material)) : new THREE.Group();
+    c.position.copy(o.position); c.quaternion.copy(o.quaternion); c.scale.copy(o.scale); c.renderOrder = 1001; c.frustumCulled = false; c.visible = o.visible;
+    for (const q of o.children) c.add(twinOf(q, mt)); return c;
+  }
+  function twin(o) { const T = o.userData.fp || (o.userData.fp = twinOf(o, fpMat)); T.userData.t = frame; if (seen.indexOf(T) < 0) seen.push(T); return T; }
+  function fpClear(all) { for (let i = seen.length - 1; i >= 0; i--) if (all || seen[i].userData.t !== frame) { if (seen[i].parent) seen[i].parent.remove(seen[i]); seen.splice(i, 1); } }
+  const inHead = () => !!(CBZ.fpsActive && CBZ.fpsActive());
+  function fpHands(vmo, T, handR, handL) {
+    const cam = CBZ.camera; if (!cam || !vmo || !T || !handR || !handL) return;
+    for (let i = 0; i < live.length; i++) {
+      const S = live[i]; if (S.a !== CBZ.player) continue;
+      const e = S.def.eye, look = typeof e === "function" ? e(S) : e || 0, w = smooth(S.w), ch = S.ch;
+      cam.updateMatrixWorld(true); vmo.updateMatrix(); _vi.copy(vmo.matrix).invert(); _vq.copy(vmo.quaternion).invert();
+      if (look) {                                                                  // his eyes, his own front, his head tipped by `look`
+        _q.setFromEuler(_e.set(0, ch.group.rotation.y + Math.PI, 0)); _q2.setFromEuler(_e.set(-look, 0, 0)); _q.multiply(_q2);
+        _ei.compose(cam.getWorldPosition(_w), _q, _s.set(1, 1, 1)).invert();
+      } else _ei.copy(cam.matrixWorld).invert();
+      _eq.setFromRotationMatrix(_ei);
+      for (let k = 0; k < 2; k++) {
+        const side = k ? "l" : "r", cap = S.h[side].on ? capOf(ch, side) : null, F = T[k], h = k ? handL : handR; if (!cap) continue;
+        cap.updateWorldMatrix(true, false); cap.matrixWorld.decompose(_w, _q, _s);
+        const K = h.scale.x / (_s.x || 1); _w.applyMatrix4(_ei); _w.z = Math.min(_w.z, -NEAR); _w.multiplyScalar(K).applyMatrix4(_vi);
+        F.x += (_w.x - F.x) * w; F.y += (_w.y - F.y) * w; F.z += (_w.z - F.z) * w; F.vis = true; F.hook = 0; if (w > 0.35) F.curl = S.h[side].pose;
+        F.handQ = fpq[k].copy(_vq).multiply(_eq).multiply(_q); F.handW = w;
+        for (const o of [S.o3, S.pen]) if (o && o.parent === cap) { const t = twin(o); if (t.parent !== h) h.add(t); t.position.copy(o.position); t.quaternion.copy(o.quaternion); t.scale.copy(o.scale); t.visible = o.visible; }
+      }
+      // what rides on the body and not in a hand (the clipboard), by the same road
+      if (S.board && S.board.parent === ch.body) {
+        const o = S.board, t = twin(o), K = handR.scale.x / (upmHand(ch) || 1); o.visible = false; o.updateWorldMatrix(true, false);
+        if (t.parent !== vmo) vmo.add(t); _k.makeScale(K, K, K).multiply(_ei).multiply(o.matrixWorld).premultiply(_vi); _k.decompose(t.position, t.quaternion, t.scale); t.visible = look > 0.05;
+      }
+    }
+  }
+  function upmHand(ch) { const c = capOf(ch, "r"); if (!c) return 1; c.updateWorldMatrix(true, false); return _s.setFromMatrixScale(c.matrixWorld).x; }
+  // fpsmode's one slot for a held thing (systems/helditems.js fpHold): this stands behind it
+  let hooked = false;
+  function hook() {
+    const H = CBZ.heldItem; if (hooked || !H || !H.fpHold) return; hooked = true;
+    const was = H.fpHold;
+    H.fpHold = function (vmo, T, handR, handL) { const r = was(vmo, T, handR, handL); if (live.length || seen.length) { if (inHead()) fpHands(vmo, T, handR, handL); fpClear(!inHead()); } return r; };
+  }
+  CBZ.onAlways(3.1, function () { if (!hooked) hook(); });
+
   CBZ.officerBody = {
-    start: start, stop: stop, on: on, clear: clear, live: live, ACTS: ACTS,
+    start: start, stop: stop, on: on, arm: arm, clear: clear, live: live, ACTS: ACTS, thing: thing, put: put,
     take: take, give: give, seat: seat, BUILD: BUILD, kit: { geo: geo, merged: merged, box: box, cyl: cyl, vc: vc }, beltPt: beltPt, bp: bp, bd: bd, upm: upm, shoulderY: shoulderY, frontZ: frontZ,
     click: click, hiss: hiss, jingle: jingle, OC_AT: OC_AT,
   };
