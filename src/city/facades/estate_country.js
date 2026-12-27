@@ -28,7 +28,7 @@
       const K = mk(spec); if (!K) return; const EK = K.EK, P = K.P, sh = K.sh, q = K.q, id = HILL[q.design] ? q.design : "chalet", B = Object.assign({}, HILL[id], q), log = id === "lodge", ch = id === "chalet";
       const H = EK.house(ctx, { keep: spec && spec.keep, wall: B.footCol, roof: B.roof, win: "sash", frame: log ? 0x3c4a3c : B.trim, own: { lay: B.up, col: B.upCol, trim: B.beam, rl: B.roofLay, kind: "gable" } }), W = H.W, D = H.D, FH = H.FH, st = H.st, top = H.top, SK = H.SK, grand = W >= 15.5, long = W / D > 1.55, beam = B.beam;
       const gw = long ? 14 : W + 2 * SK, over = grand ? 1.5 : 1.0, vg = grand ? 1.9 : 1.2, d = grand ? 1.75 : 1.3, stone = id === "farm" ? B.footCol : 0x968f82;
-      H.set({ low: !grand, reach: { f: Math.max(vg, d) + (log ? 1.2 : 0.4) + 0.6, r: long ? vg + 0.15 : over + 0.2, l: long ? vg + 0.15 : over + 0.2, b: long ? over + 0.2 : vg + 0.15 }, rise: 4.5 });
+      H.set({ low: !grand, reach: { f: Math.max(Math.max(vg, d) + (log ? 1.2 : 0.4) + 0.6, st < 2 ? (grand ? 3.4 : 2.8) : 0), r: long ? vg + 0.15 : over + 0.2, l: long ? vg + 0.15 : over + 0.2, b: long ? over + 0.2 : vg + 0.15 }, rise: 4.5 });
       const n = Math.max(3, Math.round(W / 3.1)) | 1;
       for (let k = 0; k < st; k++) {
         const g = { w: log ? 1.5 : 1.25, sill: k ? 0.5 : 0.75, head: Math.min(FH - 0.55, 2.55), margin: 1.2 };

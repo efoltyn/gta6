@@ -55,7 +55,7 @@
         const steps = "wide";
         if (grand) {
           H.portico({ w: pw, n: nC, d: dep, y1: y1, ent: eh, order: order, r: r, col: white, ped: 0.40, back: 5, roof: ["seam", EK.shade(roof, 1.1)], oculus: 0.42, deck: 0.14, steps: steps, floor: ["slab", 0xd2cbb8] });
-          const ry = H.hip(plate, [[-0.45, 0.09], [0, 0.28], [D * 0.27, D * 0.27 * 0.62]], "slate", roof, { hips: EK.shade(roof, 1.25), eave: false, flat: EK.shade(roof, 0.9) }), i = D * 0.27 + 0.18;
+          const ry = H.hip(plate, [[-0.44, -0.02], [0, 0.2], [D * 0.27, D * 0.27 * 0.62]], "slate", roof, { hips: EK.shade(roof, 1.25), eave: false, flat: EK.shade(roof, 0.9) }), i = D * 0.27 + 0.18;
           S.balustrade([[-W / 2 + i, -i], [W / 2 - i, -i], [W / 2 - i, -D + i], [-W / 2 + i, -D + i]], ry + 0.02, 0.95, white, { closed: true, bay: 2.6 });
           if (spec.cupola !== false && W > 20) H.cupola(0, -D / 2, ry + 0.1, 2.6, { col: white, roofCol: spec.dome || 0x5f8f7c, h: 1.9, sink: 0.2 });
           for (const s of [-1, 1]) S.chimney(s * (W / 2 - i - 1.1), -D * 0.5, ry - 1.4, ry + 2.3, 1.25, 0.8, "brick", 0xa05a44, { cap: white, pots: 3 });

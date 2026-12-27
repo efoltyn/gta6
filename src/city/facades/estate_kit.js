@@ -761,6 +761,16 @@
     const P = kind === "column" ? [[r * 0.5, 0], [r * 0.62, 0.12], [r * 0.6, 0.55], [r * 0.4, 0.82], [0, 1]] : [[r * 1.02, 0], [r * 1.1, 0.06], [r * 0.62, 0.48], [r * 0.2, 0.9], [0, 1]];
     return this.lathe(a, c, y, P.map((p) => [p[0], p[1] * h]), 10, "leaf", col);
   };
+  // a rosette of stiff blades: agave, yucca, tussock. h the length of a blade, n how many, up 0 flat .. 1 upright
+  SP.rosette = function (a, c, y, h, n, up, col, salt) {
+    const s = salt || 1; if (PHONE) n = Math.max(5, n >> 1);
+    for (let i = 0; i < n; i++) {
+      const t = i * 2.39996, e = up * (0.55 + 0.6 * i / n), L = h * (0.8 + 0.3 * hash(i, s, 3)), r = Math.cos(e) * L, u = Math.sin(e) * L, x = Math.cos(t), z = Math.sin(t), w = h * 0.11, m = [a + x * r * 0.45, y + u * 0.42, c + z * r * 0.45], q = [a + x * r, y + u, c + z * r], k = EK.shade(col, 0.82 + 0.3 * i / n);
+      const A = [a - z * w * 0.6, y, c + x * w * 0.6], B = [a + z * w * 0.6, y, c - x * w * 0.6], D = [m[0] - z * w, m[1], m[2] + x * w], E = [m[0] + z * w, m[1], m[2] - x * w];
+      for (const f of [[A, B, E, D], [D, E, q]]) { this.poly(f, "plain", k); this.poly(f.slice().reverse(), "plain", EK.shade(k, 0.8)); }
+    }
+    return this;
+  };
   // a slim Italian cypress
   SP.cypress = function (a, c, y, h, col, salt) { const s = salt || 1, r = 0.5 + h * 0.045; this.rod([a, y, c], [a, y + 0.5, c], 0.09, 6, "wood", 0x5a4a3a); const P = [[0.25, 0.25], [0.75, 0.6], [1, 1.5], [0.98, h * 0.45], [0.7, h * 0.72], [0.32, h * 0.9], [0, h]]; return this.lathe(a, c, y, P.map((p, i) => [p[0] * r * (1 + (hash(i, s, 5) - 0.5) * 0.16), p[1]]), 9, "leaf", col); };
   // ivy on a piece of wall in the plane c: a stem that spreads, in overlapping mats of leaf, kept off the holes
