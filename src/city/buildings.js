@@ -5477,7 +5477,6 @@
     { kind: "transit",  name: "Central Transit", sign: 0x39c0d0, storeys: 1 },
     { kind: "cityhall", name: "City Hall",       sign: 0xd8dde8, storeys: 2 },
     { kind: "airfield", name: "Skyline Airfield", sign: 0x8a93a3, storeys: 1 },
-    { kind: "racepark", name: "Downs Racetrack", sign: 0xb98a5a, storeys: 1 },
   ];
   const TOWER_PALETTE = [0x5b6b82, 0x6f7e96, 0x8a98ac, 0x49566b, 0x7a6f8c, 0x5e7d86];
 

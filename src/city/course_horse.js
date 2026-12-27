@@ -21,7 +21,7 @@
   const FUR = 201.168;
 
   // the house's colours
-  const WHITE = 0xf1ece0, CREAM = 0xe2d8c0, GREEN = 0x24452f, DKGREEN = 0x1a3324, BRICK = 0x8c4a36, SLATE = 0x47525c, IRON = 0x2a2f2c, BRASS = 0xb8913f, STONE = 0xb9b2a3, WALNUT = 0x5a3822, OAK = 0x9a6b3f, SOIL = 0x5a4029, HEDGE = 0x33531f, RUBBER = 0x7c4336;
+  const WHITE = 0xf1ece0, CREAM = 0xe2d8c0, GREEN = 0x24452f, DKGREEN = 0x1a3324, BRICK = 0x7b4e40, SLATE = 0x47525c, IRON = 0x2a2f2c, BRASS = 0xb8913f, STONE = 0xb9b2a3, WALNUT = 0x5a3822, OAK = 0x9a6b3f, SOIL = 0x5a4029, HEDGE = 0x33531f, RUBBER = 0x7c4336;
 
   // ---- the stand's measures
   const SX0 = -120, SX1 = 48, BAY = 8, NB = 21, MID = -36;
@@ -404,7 +404,9 @@
     for (let i = 0; i < 34; i++) { const a = PI + 0.25 + i / 34 * (PI - 0.5), e = E(a, 1.3 + hash(i, 3) * 1.2); C.standing.push([e[0], G, e[1], PAD.x - e[0], PAD.z - e[1]]); }
     yield;
     // ---- the winner's circle: a clipped horseshoe round a brick floor, a wall of roses, the board to be photographed before
-    const { x: wx, z: wz } = WIN; for (let i = 0; i < 36; i++) { const a = i / 36 * 2 * PI, c = (i + 1) / 36 * 2 * PI; b.f.tri([wx, G + 0.04, wz], [wx + Math.cos(c) * 7.4, G + 0.04, wz + Math.sin(c) * 7.4], [wx + Math.cos(a) * 7.4, G + 0.04, wz + Math.sin(a) * 7.4], i % 2 ? 0x9a5745 : 0x8e4e3e); }
+    const { x: wx, z: wz } = WIN; b.r.sheet(36, 3, (i, j, o) => { const a = i / 36 * 2 * PI, r = 7.4 * j / 3; o.x = wx + Math.cos(a) * r; o.y = G + 0.04; o.z = wz + Math.sin(a) * r; o.hex = lerpHex(RUBBER, 0xa38f7c, clamp((j < 2 ? 0.6 : 0.2) + (hash(i % 36, j) - 0.5) * 0.3, 0, 1)); });
+    // whoever has a share in the winner, and the man with the camera
+    for (const [x, z, fx, fz, t] of [[-2.9, 2.3, 1, -0.8, "talk"], [-2.1, 2.9, 0.7, -1], [-3.6, 1.3, 1, -0.4, "talk"], [2.6, 2.7, -0.7, -1], [3.3, 2, -1, -0.6], [0.6, 5.2, 0, -1], [-1, 5.6, 0.2, -1]]) C.standing.push([wx + x, G + 0.04, wz + z, fx, fz].concat(t || []));
     const shoe = k => { const a = PI * 0.5 + mix(-PI * 0.82, PI * 0.82, k); return [Math.cos(a), Math.sin(a)]; }; for (let i = 0; i < 26; i++) { const p = shoe(i / 26), q = shoe((i + 1) / 26); X.hedge(wx + p[0] * 8.1, wz + p[1] * 8.1, wx + q[0] * 8.1, wz + q[1] * 8.1, 0.9, 0.95, G); S.fence(wx + p[0] * 8.1, wz + p[1] * 8.1, wx + q[0] * 8.1, wz + q[1] * 8.1, 0.8, 0, 0.9); for (let k = 0; k < 6; k++) { const r = 6.2 + k * 0.26, e = (hash(i, k) - 0.5) * 0.12; X.cut("bloom", [wx + p[0] * (r + e), G + 0.03, wz + p[1] * (r + e)], [wx + q[0] * (r - e), G + 0.03, wz + q[1] * (r - e)], k === 2 || k === 3 ? 0xf5f0e4 : 0xc81e28, 0.32 + k * 0.04); } if (i % 5 === 2) for (const r of [6.35]) P.lathe(wx + p[0] * r, G, wz + p[1] * r, [[0.09, 0], [0.09, 0.06], [0, 0.07]], 6, BRASS); }
     P.box(wx, 1.75, wz + 9.6, 8.6, 2.5, 0.24, GREEN); b.s.board(wx, 1.8, wz + 9.45, 8, 1.8, T.win, PI); P.box(wx, 3.1, wz + 9.6, 9, 0.2, 0.5, WHITE); for (const s of [-1, 1]) { P.box(wx + s * 4.6, 1.7, wz + 9.6, 0.6, 3.4, 0.6, BRICK); P.box(wx + s * 4.6, 3.5, wz + 9.6, 0.8, 0.2, 0.8, STONE); P.lathe(wx + s * 4.6, 3.6, wz + 9.6, [[0.2, 0], [0.42, 0.3], [0.36, 0.62], [0.1, 0.8]], 10, HEDGE); } S.solid(wx - 5, wx + 5, wz + 9.3, wz + 9.9, 0, 3.4);
     b.f.flat(PATH[1], wx - 6, 33.6, 39.4, G + 0.036, 0x7a5a3e);
@@ -703,9 +705,10 @@
       Object.defineProperty(api, "windows", { get: () => (C.windows || []).map(w => ({ n: w.window, x: w.wx, z: w.wz, ped: w.ped || null })) });
     },
     roads(C, city) {
-      const S = C.site, a = CBZ.FRONTIER ? S.w(DRIVE, RECT[3] + 9) : [482, S.w(DRIVE, 0)[1]], z = S.w(DRIVE, RECT[3] - 1), pt = p => ({ x: p[0], z: p[1] });
+      if (CBZ.FRONTIER) return;                                       // (frontier/racing.js has it among the roads there)
+      const S = C.site, a = [482, S.w(DRIVE, 0)[1]], z = S.w(DRIVE, RECT[3] - 1), pt = p => ({ x: p[0], z: p[1] });
       CBZ.buildHighway?.(city.root, { path: [pt(a), pt(z)], width: 11, lanesPerDir: 1, median: false, laneW: 3.6, theme: "asphalt", guardrail: false, elevated: false, registerRoads: false, owner: "course" });
-      if (!CBZ.FRONTIER && city.roads) city.roads.push({ x: (a[0] + z[0]) / 2, z: z[1], vertical: false, len: Math.abs(z[0] - a[0]), district: "highway", w: 11, lanesPerDir: 1, laneW: 3.6, venueSite: "racecourse", name: "Racecourse Lane" });
+      if (city.roads) city.roads.push({ x: (a[0] + z[0]) / 2, z: z[1], vertical: false, len: Math.abs(z[0] - a[0]), district: "highway", w: 11, lanesPerDir: 1, laneW: 3.6, venueSite: "racecourse", name: "Racecourse Lane" });
     },
   };
   K.open(SPEC);
