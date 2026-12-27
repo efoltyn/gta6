@@ -147,10 +147,10 @@
     // third-person rigs). The first-person gun hands take no table pose:
     // every one is a GRASP solved against the gun's own grip — see grasp().
     pistol:  { flex: [[0.62, 0.62, 0.30], [0.50, 1.40, 0.90], [0.52, 1.42, 0.90], [0.55, 1.45, 0.92]], thumb: T_ALONG, cup: 0.005 },
-    support: { wrap: 0.030, thumb: T_ALONG, cup: 0.006 },
-    cupover: { wrap: 0.040, thumb: T_ALONG, cup: 0.006 },
-    wheel:   { wrap: 0.016, thumb: T_WRAP, cup: 0.005 },
-    grip:    { wrap: 0.019, thumb: T_FIST, cup: 0.006 },          // a knife / bar / riser
+    support: { wrap: 0.030, along: true, cup: 0.006 },
+    cupover: { wrap: 0.040, along: true, cup: 0.006 },
+    wheel:   { wrap: 0.016, cup: 0.005 },
+    grip:    { wrap: 0.019, cup: 0.006 },          // a knife / bar / riser
     card:    { flex: [[0.55, 0.55, 0.20], [0.70, 0.95, 0.45], [0.85, 1.10, 0.55], [0.95, 1.20, 0.60]], thumb: T_PINCH, cup: 0.004, stub: 0 },
     /* A PALM PLANTED ON A SURFACE (a vault, a mantle, a hand on a door): the
        fingers lie flat and spread with just enough flexion that their pads
@@ -188,8 +188,8 @@
   const HOLD_RADII = [0.022, 0.028, 0.034, 0.040, 0.046, 0.052, 0.058];
   HOLD_RADII.forEach(function (R) {
     const n = Math.round(R * 1000);
-    POSES["trig" + n] = { wrap: R, flex: [[0.62, 0.62, 0.30]], thumb: T_ALONG, cup: 0.005, stub: 0 };
-    POSES["hold" + n] = { wrap: R, thumb: T_ALONG, cup: 0.006, stub: 0 };
+    POSES["trig" + n] = { wrap: R, along: true, index: [0.62, 0.62, 0.30], cup: 0.005, stub: 0 };
+    POSES["hold" + n] = { wrap: R, along: true, cup: 0.006, stub: 0 };
   });
   // the hold pose of `kind` ("trig" | "hold") whose wrap radius is nearest R (hand metres)
   function holdPose(kind, R) {
@@ -231,28 +231,24 @@
     const fingers = FINGERS.map(function (f, i) { return fingerChain(f, POSES.plant.flex[i], f.splay * 0.7); });
     return (SLAB[k] = { back: back, edge: p1[0] + THUMB.r[1] * 1.04 + 0.001, pose: { joints: { fingers: fingers, thumb: [p0, p1, p2, p3] }, cup: 0.0015, stub: 0, name: "slab" + k } });
   }
-  /* Every pose resolves to JOINT POINTS (right-hand frame): four finger
-     chains and the thumb chain. Table poses get them from flexion angles; a
-     grasp (below) solves them against the real thing held and hands them in
-     directly, so the geometry builder never has to know which it was. */
+  /* Every pose resolves to JOINT POINTS (right-hand frame): four finger chains
+     and the thumb's. Table poses get them from their joint angles; a hold round
+     something (wrap: its radius) is closed on it by the grasp below, the first
+     time it is asked for. */
   function resolvePose(p) {
     const pose = typeof p === "string" ? (POSES[p] || POSES.relaxed) : (p || POSES.relaxed);
     if (pose._joints) return pose;
+    if (!pose.joints && pose.solve) pose.solve(pose);
+    else if (!pose.joints && pose.wrap && !pose.flex) wrapBar(pose);
     if (pose.joints) { pose._joints = pose.joints; return pose; }
-    const flex = FINGERS.map(function (f, i) {
-      if (pose.flex && pose.flex[i]) return pose.flex[i];
-      return flexForWrap(pose.wrap, f);
-    });
-    pose._flex = flex;
-    const spk = pose.splay || 1;
+    const flex = pose._flex = pose.flex, spk = pose.splay || 1;
     pose._joints = { fingers: FINGERS.map(function (f, i) { return fingerChain(f, flex[i], spk !== 1 ? f.splay * spk : null); }), thumb: thumbChain(pose.thumb) };
     return pose;
   }
-  // centre of the cylinder a wrap pose closes round, hand frame (right hand)
+  // the axis of what a hand is closed round, hand frame (right hand)
   function gripCentre(p, out) {
-    const pose = resolvePose(p);
-    const R = pose.wrap || 0.02;
-    return (out || new THREE.Vector3()).set(-0.006, -(PALM.th * 0.5 + R), FINGERS[1].z + 0.012);
+    const pose = resolvePose(p), c = pose.centre || [-0.006, -(PALM.th * 0.5 + (pose.wrap || 0.02)), FINGERS[1].z + 0.012];
+    return (out || new THREE.Vector3()).set(c[0], c[1], c[2]);
   }
   /* WHERE A POSED HAND TOUCHES THE WORLD (hand frame, right hand, metres at
      size 1; mirror x for the left). One table for every contact the body
@@ -277,7 +273,7 @@
       return out.set(_pointTip[0], _pointTip[1], _pointTip[2]);
     }
     const pose = typeof p === "string" ? POSES[p] : p;
-    if (pose && pose.wrap) return gripCentre(p, out);
+    if (pose && (pose.wrap || pose.centre)) return gripCentre(p, out);
     return out.set(PLANT_CONTACT[0], PLANT_CONTACT[1], PLANT_CONTACT[2]);
   }
 
@@ -1554,44 +1550,6 @@
   }
 
   // ------------------------------------------------------------ GRASP
-  /* THE HAND CLOSES ON THE REAL THING. A table pose ("pistol": fixed flexion
-     angles) cannot fit fourteen guns: on a 5 cm Glock grip and a 3.7 cm A2
-     grip the same angles either bury the fingers in the frame or leave them
-     hanging in the air beside it, which is what the owner saw ("the real
-     hands, when they hold a gun, look weird"). A grasp is SOLVED against the
-     held part instead:
-
-       prism  the part, in the caller's (model) space: a rounded box with its
-              long axis `axis`, cross-section half-extents hw (along u) and hh
-              (along axis x u), corner radius rc, half-length hl (Infinity =
-              endless). A pistol grip, a handguard, a pump, a foregrip and a
-              two-hand cup over the firing fist are all this shape.
-       n      the side of the part the BACK of the hand faces (the palm lies
-              on the surface opposite it, flush).
-       heading  where the straight fingers would point (orthogonalised to n).
-       at     the point on the axis level with the palm's contact point.
-       k      model units per real metre (the hand is built in metres).
-
-     Then, all in real metres:
-       · the palm is laid flush on the surface at `at`;
-       · every finger closes joint by joint (knuckle, middle, tip) until that
-         segment touches the surface: the classic curl-until-contact grasp,
-         so a finger wraps a thin grip tight and a fat one loose, and the
-         pads end ON the surface (tools/fp-hands-check.mjs holds every tip
-         within 1 cm of it);
-       · `trigger` (a point) takes the index finger instead: it is splayed
-         into the plane of the trigger and its two joints solved so the pad
-         of the last segment sits on the trigger face;
-       · the thumb bends segment by segment toward the part's axis from an
-         aimed start direction until it touches: round the back strap and
-         forward along the far flank on a firing grip, forward along the
-         near side on a handguard.
-     A left hand is solved as the mirror of a right one, so one solver serves
-     both. Returns { q, p, pose, contacts } — the hand's rotation/position in
-     the caller's space (origin = the wrist) and the solved pose. */
-  const _gq = new THREE.Quaternion(), _gqi = new THREE.Quaternion(), _gp = new THREE.Vector3();
-  const _gv = new THREE.Vector3(), _gw = new THREE.Vector3();
-  const _gX = new THREE.Vector3(), _gY = new THREE.Vector3(), _gZ = new THREE.Vector3(), _gM = new THREE.Matrix4();
   function prismSdf(P, x, y, z) {
     const dx = x - P.o.x, dy = y - P.o.y, dz = z - P.o.z;
     const a = dx * P.u.x + dy * P.u.y + dz * P.u.z;
@@ -1614,12 +1572,32 @@
     return (P.hw - P.rc) * Math.abs(nu) + (P.hh - P.rc) * Math.abs(nv) + P.rc;
   }
   /* THE GUN AROUND THE GRIP, as exact solids: every part of `root` (hands
-     excluded) whose shape is known exactly — a box, a cylinder, or one of
-     the gun kit's extruded side profiles (sidearm.js prof() tags its
-     geometry with the outline it extruded) — expressed in `space` (an
-     ancestor of the hand; usually the gun model). Anything else is left
-     out rather than guessed as its bounding box. Built once per gun at load. */
-  const _sM = new THREE.Matrix4(), _sS = new THREE.Matrix4(), _sV = new THREE.Vector3();
+     excluded) whose shape is known exactly (a box, a cylinder, a lathe, one of
+     the gun kit's extruded side profiles; a baked gun carries the parts it was
+     baked from), expressed in `space` (an ancestor of the hand; usually the gun
+     model). Anything else is left out rather than guessed as its bounding box. */
+  const _sM = new THREE.Matrix4(), _sS = new THREE.Matrix4(), _sV = new THREE.Vector3(), _sP = new THREE.Matrix4();
+  function solidOf(g, M) {
+    const pr = g.parameters || {};
+    if (!g.boundingBox) g.computeBoundingBox();
+    const bb = g.boundingBox, c = bb.getCenter(new THREE.Vector3()), h = bb.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+    let s = null;
+    if (g.userData && g.userData.profile) s = { kind: 2, pf: g.userData.profile };
+    // a lathe: its profile (radius, height) closed on itself, turned round Y
+    else if (g.type === "LatheGeometry" && pr.points && pr.points.length > 2) s = { kind: 3, pts: pr.points.map(function (v) { return [v.x, v.y]; }) };
+    // a box (its geometry may have been turned by quarter turns: its bounds are still its shape)
+    else if (g.type === "BoxGeometry") s = { kind: 0, c: c, hx: h.x, hy: h.y, hz: h.z };
+    else if (g.type === "CylinderGeometry") {
+      // the axis is whichever bound is the cylinder's height (a kit tube is rotated in its geometry)
+      const H = pr.height / 2, ax = [h.x, h.y, h.z].findIndex(function (v) { return Math.abs(v - H) < 1e-4; });
+      s = ax < 0 ? { kind: 0, c: c, hx: h.x, hy: h.y, hz: h.z } : { kind: 1, c: c, ax: ax, hy: H, r: Math.max(pr.radiusTop, pr.radiusBottom) };
+    }
+    if (!s) return null;
+    _sV.setFromMatrixScale(M);
+    s.k = Math.max(_sV.x, _sV.y, _sV.z) || 1;          // local units -> space units (parts are uniformly scaled)
+    s.inv = M.clone().invert().elements;
+    return s;
+  }
   function solidsOf(root, space) {
     const toRoot = function (o, m) { m.identity(); for (let p = o; p && p !== root; p = p.parent) { p.updateMatrix(); m.premultiply(p.matrix); } return m; };
     const hand = function (o) { for (let p = o; p && p !== root; p = p.parent) if (/^fp_hand/.test(p.name)) return true; return false; };
@@ -1627,26 +1605,10 @@
     const out = [];
     root.traverse(function (o) {
       if (!o.isMesh || !o.geometry || hand(o)) return;
-      const g = o.geometry, pr = g.parameters || {};
-      if (!g.boundingBox) g.computeBoundingBox();
-      const bb = g.boundingBox, c = bb.getCenter(new THREE.Vector3()), h = bb.getSize(new THREE.Vector3()).multiplyScalar(0.5);
-      let s = null;
-      if (g.userData && g.userData.profile) s = { kind: 2, pf: g.userData.profile };
-      // a lathe: its profile (radius, height) closed on itself, turned round Y
-      else if (g.type === "LatheGeometry" && pr.points && pr.points.length > 2) s = { kind: 3, pts: pr.points.map(function (v) { return [v.x, v.y]; }) };
-      // a box (its geometry may have been turned by quarter turns: its bounds are still its shape)
-      else if (g.type === "BoxGeometry") s = { kind: 0, c: c, hx: h.x, hy: h.y, hz: h.z };
-      else if (g.type === "CylinderGeometry") {
-        // the axis is whichever bound is the cylinder's height (a kit tube is rotated in its geometry)
-        const H = pr.height / 2, ax = [h.x, h.y, h.z].findIndex(function (v) { return Math.abs(v - H) < 1e-4; });
-        s = ax < 0 ? { kind: 0, c: c, hx: h.x, hy: h.y, hz: h.z } : { kind: 1, c: c, ax: ax, hy: H, r: Math.max(pr.radiusTop, pr.radiusBottom) };
-      }
-      if (!s) return;
+      const g = o.geometry, parts = g.userData && g.userData.parts;
       toRoot(o, _sM).premultiply(_sS);                    // mesh -> space
-      _sV.setFromMatrixScale(_sM);
-      s.k = Math.max(_sV.x, _sV.y, _sV.z) || 1;          // local units -> space units (parts are uniformly scaled)
-      s.inv = _sM.clone().invert().elements;
-      out.push(s);
+      if (parts) parts.forEach(function (p) { const s = solidOf(p.g, _sP.multiplyMatrices(_sM, p.m)); if (s) out.push(s); });
+      else { const s = solidOf(g, _sM); if (s) out.push(s); }
     });
     return out;
   }
@@ -1754,636 +1716,430 @@
     list.near = near;
     return best;
   }
-  /* `only`: "place", where the palm comes to lie and no finger closed; "trigger", the index finger on the blade and no other. The
-     search for a hold asks for one of the two a dozen times before the hand is closed once. */
-  function grasp(spec, only) {
+  /* A HAND CLOSED ON A REAL THING. The caller says how the hand lies on it
+     (n: where its back faces; heading: where its straight fingers would point)
+     and where it is drawn to (pins); the thing itself says where it stops. The
+     palm's own skin comes to rest on it, each finger bends until its pads lie on
+     it, the thumb lays itself along it, and what touches is pressed flat
+     (pressSkin). Solved in the hand's own millimetres, a left hand as the mirror
+     of a right one.
+       side, k     which hand; units of the caller's space per hand metre
+       prism       the held part as a rounded bar { o, axis, u, hw, hh, rc, hl }:
+                   what is felt where nothing is drawn (solids: what is)
+       solids      everything drawn round it (solidsOf), caps: more of it, as
+                   capsules [a, b, r] (another hand's fingers)
+       pins        [point of the hand (mm), where it wants to be, along which
+                   line, how hard]; without them `palm` is drawn onto `at`
+       from        the way it comes in from (mm, caller's space)
+       bore, trigger   a firing hand: which way the barrel points, the blade's face
+       thumb       "along" (forward beside the gun, along `bore`) | "wrap" */
+  const _gM = new THREE.Matrix4(), _gX = new THREE.Vector3(), _gY = new THREE.Vector3(), _gZ = new THREE.Vector3(), _gv = new THREE.Vector3();
+  function feeler(spec, q, near) {
+    const s = spec.k / 1000, sd = spec.side < 0 ? -1 : 1, P = makePrism(spec.prism), caps = spec.caps || null;
+    const X = new THREE.Vector3(sd * s, 0, 0).applyQuaternion(q), Y = new THREE.Vector3(0, s, 0).applyQuaternion(q), Z = new THREE.Vector3(0, 0, s).applyQuaternion(q);
+    let sol = null;
+    if (spec.solids && spec.solids.length) {
+      sol = spec.solids.filter(function (o) {                          // (what no part of this hand can reach is not asked about)
+        const e = o.inv, b = o.b || (o.b = (o.kind === 3 && !o.E && (o.E = edgesOf(o.pts)), boundsOf(o)));
+        const x = e[0] * near.x + e[4] * near.y + e[8] * near.z + e[12], y = e[1] * near.x + e[5] * near.y + e[9] * near.z + e[13], z = e[2] * near.x + e[6] * near.y + e[10] * near.z + e[14];
+        return Math.hypot(Math.max(b[0] - x, 0, x - b[1]), Math.max(b[2] - y, 0, y - b[3]), Math.max(b[4] - z, 0, z - b[5])) * o.k < 170 * s;
+      });
+      if (!sol.length) sol = null;
+    }
+    const F = { s: s, X: X, Y: Y, Z: Z, p: new THREE.Vector3(), prism: P, sol: sol };
+    F.raw = function (x, y, z, cap) {                                   // caller's space
+      let d = sol ? solidsSdf(sol, x, y, z, cap) : prismSdf(P, x, y, z);
+      if (caps) for (let i = 0; i < caps.length; i++) d = Math.min(d, capDist(caps[i], x, y, z));
+      return d;
+    };
+    F.d = function (x, y, z, cap) {                                     // the hand's own millimetres
+      return F.raw(X.x * x + Y.x * y + Z.x * z + F.p.x, X.y * x + Y.y * y + Z.y * z + F.p.y, X.z * x + Y.z * y + Z.z * z + F.p.z, cap == null ? undefined : cap * s) / s;
+    };
+    return F;
+  }
+  function capDist(c, x, y, z) {
+    const a = c[0], b = c[1], ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], l = ux * ux + uy * uy + uz * uz;
+    let t = l > 0 ? ((x - a[0]) * ux + (y - a[1]) * uy + (z - a[2]) * uz) / l : 0;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    return Math.hypot(x - a[0] - ux * t, y - a[1] - uy * t, z - a[2] - uz * t) - c[2];
+  }
+  // the skin a grip is taken with: palm, heel, ball of the thumb and the web, as they lie with the thumb so
+  function palmSkin(joints) {
+    const T = drawSkin(1, "man"), B = bendSkin(T, { _joints: joints, cup: 0.005, stub: 0 }), out = [];
+    for (let i = 0; i < T.body; i++) {
+      if (T.ST[i]) continue;
+      const j = T.J[i * 2], s = T.S[i * 2];
+      if (j < 12 ? j % 3 || s > 0.5 || B.N[i * 3 + 1] > 0.35 : j > 13 || (j === 13 && s > 0.6)) continue;
+      out.push(B.P[i * 3], B.P[i * 3 + 1], B.P[i * 3 + 2]);
+    }
+    return out;
+  }
+  // three unknowns, a symmetric matrix [xx xy xz yy yz zz]
+  function solve3(H, r, out) {
+    const a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5];
+    const A = d * f - e * e, B = c * e - b * f, C = b * e - c * d, D = a * A + b * B + c * C || 1e-12;
+    out[0] = (A * r[0] + B * r[1] + C * r[2]) / D;
+    out[1] = (B * r[0] + (a * f - c * c) * r[1] + (b * c - a * e) * r[2]) / D;
+    out[2] = (C * r[0] + (b * c - a * e) * r[1] + (a * d - b * b) * r[2]) / D;
+    return out;
+  }
+  /* WHERE THE PALM COMES TO REST: drawn in by its pins from outside, stopped by
+     its own skin, which gives under it like a spring. */
+  const FLESH = 0.9;                                                    // a corner of skin's push for each mm it is pressed, against a pin's 1
+  function seat(F, pins, skin, from) {
+    const n = skin.length / 3, R = new Float64Array(n * 3), X = F.X, Y = F.Y, Z = F.Z, s = F.s, H = new Float64Array(6), r = new Float64Array(3), D = [0, 0, 0], p = F.p;
+    const off = function (x, y, z, o, i) { o[i] = X.x * x + Y.x * y + Z.x * z; o[i + 1] = X.y * x + Y.y * y + Z.y * z; o[i + 2] = X.z * x + Y.z * y + Z.z * z; };
+    for (let i = 0; i < n; i++) off(skin[i * 3], skin[i * 3 + 1], skin[i * 3 + 2], R, i * 3);
+    const pin = pins.map(function (a) { const o = [0, 0, 0]; off(a[0][0], a[0][1], a[0][2], o, 0); return { o: o, t: a[1], d: a[2].clone().normalize(), k: a[3] == null ? 1 : a[3] }; });
+    const pull = function () {
+      H.fill(0); r.fill(0);
+      H[0] = H[3] = H[5] = 1e-4;
+      for (let i = 0; i < pin.length; i++) {
+        const a = pin[i], d = a.d, e = a.k * (d.x * (a.t.x - a.o[0] - p.x) + d.y * (a.t.y - a.o[1] - p.y) + d.z * (a.t.z - a.o[2] - p.z)) / s;
+        r[0] += e * d.x; r[1] += e * d.y; r[2] += e * d.z;
+        H[0] += a.k * d.x * d.x; H[1] += a.k * d.x * d.y; H[2] += a.k * d.x * d.z; H[3] += a.k * d.y * d.y; H[4] += a.k * d.y * d.z; H[5] += a.k * d.z * d.z;
+      }
+    };
+    p.set(0, 0, 0); pull(); solve3(H, r, D);
+    p.set(D[0] * s, D[1] * s, D[2] * s).add(from ? _gv.copy(from).multiplyScalar(s) : _gv.set(0, 0, 0).addScaledVector(Y, 10).addScaledVector(Z, 32));
+    let on = 0, deep = 0;
+    for (let it = 0; it < 40; it++) {
+      pull();
+      on = deep = 0;
+      for (let i = 0; i < n; i++) {
+        const x = R[i * 3] + p.x, y = R[i * 3 + 1] + p.y, z = R[i * 3 + 2] + p.z, g = F.raw(x, y, z, 0) / s;
+        if (g >= 0) continue;
+        const h = 0.5 * s, gs = g * s;
+        let nx = F.raw(x + h, y, z) - gs, ny = F.raw(x, y + h, z) - gs, nz = F.raw(x, y, z + h) - gs;
+        const l = Math.hypot(nx, ny, nz);
+        if (l < 1e-9) continue;
+        nx /= l; ny /= l; nz /= l;
+        const e = FLESH * Math.min(9, -g);
+        r[0] += e * nx; r[1] += e * ny; r[2] += e * nz;
+        H[0] += FLESH * nx * nx; H[1] += FLESH * nx * ny; H[2] += FLESH * nx * nz; H[3] += FLESH * ny * ny; H[4] += FLESH * ny * nz; H[5] += FLESH * nz * nz;
+        on++; deep = Math.max(deep, -g);
+      }
+      solve3(H, r, D);
+      const l = Math.hypot(D[0], D[1], D[2]), m = l > 5 ? 5 / l : 1;
+      p.x += D[0] * m * s; p.y += D[1] * m * s; p.z += D[2] * m * s;
+      if (l < 0.04) break;
+    }
+    return { on: on, deep: deep };
+  }
+  // a finger's four points, mm, for its three joints and its lean
+  function curl(i, a, sp, C) {
+    const f = FINGERS[i], dx = Math.sin(sp), dz = -Math.cos(sp);
+    let x = f.x * 1000, y = 0, z = f.z * 1000, t = 0;
+    C[0] = x; C[1] = y; C[2] = z;
+    for (let j = 0; j < 3; j++) {
+      t += a[j];
+      const c = Math.cos(t) * f.seg[j] * 1000, s = Math.sin(t) * f.seg[j] * 1000;
+      C[j * 3 + 3] = x += dx * c; C[j * 3 + 4] = y -= s; C[j * 3 + 5] = z += dz * c;
+    }
+    return C;
+  }
+  // the soft side of a finger: [segment, how far along it, how thick from the bone (a 9.4 mm finger), how much it wants to touch]
+  const PADS = [[0, 0.42, 11.0, 0.08], [0, 0.75, 9.8, 0.45], [1, 0.02, 8.7, 0.35], [1, 0.5, 9.3, 1], [1, 0.95, 8.0, 0.4], [2, 0.45, 8.7, 1.1], [2, 0.9, 8.3, 1.2]];
+  const DEEP = 1.1;                                                      // mm a pad sinks before it minds
+  function padCost(F, own, C, k, pads, w) {
+    let c = 0;
+    for (let i = 0; i < pads.length; i++) {
+      const a = pads[i], o = a[0] * 3, t = a[1], x = C[o] + (C[o + 3] - C[o]) * t, y = C[o + 1] + (C[o + 4] - C[o + 1]) * t, z = C[o + 2] + (C[o + 5] - C[o + 2]) * t, r = a[2] * k;
+      const g = F.d(x, y, z, 24) - r + DEEP;
+      c += g > 0 ? a[3] * w * Math.min(g, 13) * Math.min(g, 13) : 7 * g * g;
+      for (let j = 0; j < own.length; j++) { const e = capDist(own[j], x, y, z) - r + 2.5; if (e < 0) c += 5 * e * e; }
+    }
+    return c;
+  }
+  // the least of f round x, a step each way on every number in turn, the steps halved `halve` times
+  function descend(f, x, step, halve) {
+    let best = f(x);
+    for (let h = 0; h <= halve; h++) {
+      const s = Math.pow(0.5, h);
+      for (let n = 0, on = true; on && n < 12; n++) {
+        on = false;
+        for (let i = 0; i < x.length; i++) for (let g = -1; g < 2; g += 2) {
+          const was = x[i];
+          x[i] = was + g * step[i] * s;
+          const c = f(x);
+          if (c < best - 1e-6) { best = c; on = true; } else x[i] = was;
+        }
+      }
+    }
+    return best;
+  }
+  const CLOSE = 55;                                                      // how hard a finger closes, against its pads' wish to touch
+  const past = function (v, lo, hi) { return v < lo ? lo - v : v > hi ? v - hi : 0; };
+  // the palm a closing finger must not go into: a plane under it, the ball of the thumb beside it
+  const PALM_FLESH = [[-22, 2, -14], [-24, 2, -80], 14], PALM_FLESH2 = [[4, 2, -14], [4, 2, -84], 14], PALM_FLESH3 = [[27, 2, -14], [27, 2, -74], 14];
+  /* one finger closed: every pad as near the thing as its joints let it come.
+     like: the finger beside it, which it follows where there is nothing to hold */
+  function closeFinger(F, own, i, lean, like) {
+    const C = new Float64Array(12), k = FINGERS[i].r * 1000 / 9.4, a = [0, 0, 0];
+    const cost = function (x) {
+      a[0] = x[0]; a[1] = x[1]; a[2] = x[2];
+      curl(i, a, x[3], C);
+      let c = padCost(F, own, C, k, PADS, 1);
+      const p0 = past(x[0], -0.25, 1.55), p1 = past(x[1], 0.02, 1.88), p2 = past(x[2], 0, 1.2), b = x[2] - 0.18 - 0.5 * x[1];
+      c += 900 * (p0 * p0 + p1 * p1 + p2 * p2) + 26 * b * b + 130 * (x[3] - lean) * (x[3] - lean) - CLOSE * (x[0] + x[1]);
+      if (like) c += 14 * ((x[0] - like[0]) * (x[0] - like[0]) + (x[1] - like[1]) * (x[1] - like[1]));
+      return c;
+    };
+    let best = null, bc = Infinity;
+    for (let sp = -0.2; sp < 0.3; sp += 0.2) for (let a0 = 0.1; a0 < 1.55; a0 += 0.2) for (let a1 = 0.3; a1 < 1.85; a1 += 0.3) {
+      const x = [a0, a1, 0.18 + 0.5 * a1, lean + sp], c = cost(x);
+      if (c < bc) { bc = c; best = x; }
+    }
+    descend(cost, best, [0.12, 0.12, 0.12, 0.05], 3);
+    curl(i, [best[0], best[1], best[2]], best[3], C);
+    return { C: Array.from(C), x: best };
+  }
+  const INDEX_ALONG = [[0, 0.8, 9.6, 0], [1, 0.05, 8.7, 0.1], [1, 0.55, 9.2, 0.35], [2, 0.3, 8.6, 0.7], [2, 0.85, 8.2, 1]];
+  // the index finger straight along the frame: beside it, level with the bore
+  function indexAlong(F, own, bore, up) {
+    const C = new Float64Array(12), a = [0, 0, 0];
+    const cost = function (x) {
+      a[0] = x[0]; a[1] = x[1]; a[2] = x[2];
+      curl(0, a, x[3], C);
+      const dx = C[9] - C[0], dy = C[10] - C[1], dz = C[11] - C[2], l = Math.hypot(dx, dy, dz) || 1, rise = (dx * up[0] + dy * up[1] + dz * up[2]) / l;
+      const p1 = past(x[1], 0.05, 0.9), p2 = past(x[2], 0.02, 0.6);
+      return padCost(F, own, C, 1, INDEX_ALONG, 1) + 260 * (rise + 0.03) * (rise + 0.03) + 30 * (x[1] - 0.16) * (x[1] - 0.16) + 40 * (x[2] - 0.12) * (x[2] - 0.12) +
+        900 * (p1 * p1 + p2 * p2) + 60 * past(x[3], -0.35, 0.40) + 500 * past(x[0], -0.35, 1.0);
+    };
+    let best = null, bc = Infinity;
+    for (let a0 = 0; a0 < 0.7; a0 += 0.1) for (let sp = -0.3; sp < 0.36; sp += 0.12) { const x = [a0, 0.16, 0.12, sp], c = cost(x); if (c < bc) { bc = c; best = x; } }
+    descend(cost, best, [0.08, 0.08, 0.06, 0.06], 3);
+    curl(0, best, best[3], C);
+    return { C: Array.from(C), x: best };
+  }
+  // the index finger on the trigger: the pad of its last bone on the blade's face T, no part of it in the gun
+  const INDEX_PULL = [[0, 0.8, 9.0, 0], [1, 0.05, 8.2, 0], [1, 0.4, 8.6, 0], [1, 0.8, 8.0, 0]];
+  function indexPull(F, own, T, bore) {
+    const C = new Float64Array(12), a = [0, 0, 0], M = FINGERS[0];
+    let miss = 0;
+    const cost = function (x) {
+      a[0] = x[0]; a[1] = x[1]; a[2] = x[2];
+      curl(0, a, x[3], C);
+      const t = a[0] + a[1] + a[2], dx = Math.sin(x[3]), dz = -Math.cos(x[3]), st = Math.sin(t), ct = Math.cos(t), r = 8.4;
+      const px = C[6] + (C[9] - C[6]) * 0.6 - dx * st * r, py = C[7] + (C[10] - C[7]) * 0.6 - ct * r, pz = C[8] + (C[11] - C[8]) * 0.6 - dz * st * r;
+      const e = (px - T[0]) * (px - T[0]) + (py - T[1]) * (py - T[1]) + (pz - T[2]) * (pz - T[2]);
+      // (its pad faces back along the bore)
+      const face = 1 + (-dx * st * bore[0] - ct * bore[1] - dz * st * bore[2]);
+      miss = Math.sqrt(e);
+      const p1 = past(x[1], 0.05, 1.75), p2 = past(x[2], 0.02, 1.0), b = x[2] - 0.55 * x[1];
+      return 2.2 * e + 14 * face + 0.8 * padCost(F, own, C, 1, INDEX_PULL, 1) + 900 * (p1 * p1 + p2 * p2) + 12 * b * b + 60 * past(x[3], -0.45, 0.45) + 500 * past(x[0], -0.5, 1.3);
+    };
+    const lean = Math.max(-0.4, Math.min(0.4, Math.atan2(T[0] - M.x * 1000, -(T[2] - M.z * 1000))));
+    let best = null, bc = Infinity;
+    for (let a0 = -0.2; a0 < 1.2; a0 += 0.15) for (let a1 = 0.1; a1 < 1.7; a1 += 0.2) { const x = [a0, a1, 0.55 * a1, lean], c = cost(x); if (c < bc) { bc = c; best = x; } }
+    descend(cost, best, [0.08, 0.08, 0.08, 0.05], 3);
+    cost(best);
+    return { C: Array.from(C), x: best, miss: miss };
+  }
+  /* the thumb: three bones, each free to lean off its seed. want: where its last
+     two bones like to point; loose: how little it minds that */
+  const THUMB_PADS = [[0, 0.62, 13.2, 0], [0, 0.95, 12.0, 0.08], [1, 0.45, 10.8, 0.16], [1, 0.95, 9.8, 0.25], [2, 0.45, 9.9, 0.7], [2, 0.85, 9.6, 1]];
+  function layThumb(F, own, seed, want) {
+    const B = THUMB.base.map(function (v) { return v * 1000; }), L = THUMB.seg.map(function (v) { return v * 1000; }), C = new Float64Array(12);
+    const ax = seed.map(function (d) { const v = unit3(d), a = unit3(cross3(v, Math.abs(v[1]) < 0.8 ? [0, 1, 0] : [1, 0, 0])); return [v, a, cross3(v, a)]; }), D = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    C[0] = B[0]; C[1] = B[1]; C[2] = B[2];
+    const at = function (x) {
+      for (let j = 0; j < 3; j++) {
+        const A = ax[j], u = x[j * 2], v = x[j * 2 + 1], d = D[j];
+        for (let a = 0; a < 3; a++) d[a] = A[0][a] + A[1][a] * u + A[2][a] * v;
+        const l = Math.hypot(d[0], d[1], d[2]);
+        for (let a = 0; a < 3; a++) { d[a] /= l; C[j * 3 + 3 + a] = C[j * 3 + a] + d[a] * L[j]; }
+      }
+    };
+    const ang = function (a, b) { return Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))); };
+    const cost = function (x) {
+      at(x);
+      const b1 = ang(D[0], D[1]), b2 = ang(D[1], D[2]), s0 = ang(D[0], ax[0][0]), n = cross3(D[0], D[1]), tw = n[0] * D[2][0] + n[1] * D[2][1] + n[2] * D[2][2];
+      const w1 = ang(D[1], want[0]), w2 = ang(D[2], want[1]);
+      const p1 = past(b1, 0, 0.95), p2 = past(b2, 0, 1.2), p0 = past(s0, 0, 0.55);
+      return padCost(F, own, C, 1, THUMB_PADS, 1) + 700 * (p0 * p0 + p1 * p1 + p2 * p2) + 16 * s0 * s0 + 14 * b1 * b1 + 22 * b2 * b2 + 60 * tw * tw + 34 * w1 * w1 + 46 * w2 * w2;
+    };
+    const x = [0, 0, 0, 0, 0, 0];
+    const c = descend(cost, x, [0.16, 0.16, 0.2, 0.2, 0.2, 0.2], 3);
+    at(x);
+    return { C: Array.from(C), cost: c };
+  }
+  const chainM = function (C) { return [0, 1, 2, 3].map(function (j) { return [C[j * 3] / 1000, C[j * 3 + 1] / 1000, C[j * 3 + 2] / 1000]; }); };
+  const boneCap = function (C, j, r) { return [[C[j * 3], C[j * 3 + 1], C[j * 3 + 2]], [C[j * 3 + 3], C[j * 3 + 4], C[j * 3 + 5]], r]; };
+  // how a thumb lies before it is asked to: forward beside a gun, round a bar to meet the fingers, over the top of a stock's wrist
+  const T_LIE = { along: [[-0.42, -0.56, -0.71], [-0.10, -0.46, -0.88], [0.02, -0.34, -0.94]], wrap: [[-0.34, -0.68, -0.65], [0.22, -0.74, -0.63], [0.72, -0.34, -0.60]], over: [[-0.55, -0.42, -0.72], [0.02, -0.94, -0.34], [0.86, -0.30, -0.40]] };
+  function grasp(spec) {
     const side = spec.side < 0 ? -1 : 1, k = spec.k;
-    const P = makePrism(spec.prism);
-    // basis: Y = n (back of the hand), Z = -heading, X = Y x Z
-    _gY.copy(spec.n).addScaledVector(P.axis, -spec.n.dot(P.axis) * (spec.nFree ? 0 : 1)).normalize();
+    _gY.copy(spec.n).normalize();
     _gZ.copy(spec.heading).addScaledVector(_gY, -spec.heading.dot(_gY)).normalize().negate();
     _gX.crossVectors(_gY, _gZ);
-    _gM.makeBasis(_gX, _gY, _gZ);
-    const q = new THREE.Quaternion().setFromRotationMatrix(_gM);
-    _gqi.copy(q).invert();
-    // flush: the palm's contact point on the part's surface on the n side
-    // (the hand is outside the part, the back of the hand facing n, the palm
-    // facing the axis)
-    const palm = spec.palm || [0, -PALM.th * 0.5, -0.062];
-    const S = new THREE.Vector3().copy(spec.at).addScaledVector(_gY, prismSupport(P, _gY));
-    const p = S.clone().sub(_gv.set(side * palm[0], palm[1], palm[2]).multiplyScalar(k).applyQuaternion(q));
-    // canonical (right-hand, metres) <-> caller space
-    const toM = function (h, out) {
-      return (out || _gw).set(side * h[0], h[1], h[2]).multiplyScalar(k).applyQuaternion(q).add(p);
+    const q = new THREE.Quaternion().setFromRotationMatrix(_gM.makeBasis(_gX, _gY, _gZ)), qi = q.clone().invert();
+    const F = feeler(spec, q, spec.at), P = F.prism, lie = T_LIE[spec.thumb || "wrap"];
+    const dirH = function (v) { _gv.copy(v).applyQuaternion(qi).normalize(); return [side * _gv.x, _gv.y, _gv.z]; };
+    let pins = spec.pins;
+    if (!pins) {
+      const palm = (spec.palm || [0, -PALM.th * 0.5, -0.062]).map(function (v) { return v * 1000; }), on = spec.at.clone().addScaledVector(_gY, prismSupport(P, _gY) - 0.004 * k);
+      pins = [[palm, on, _gY.clone(), 1], [palm, spec.at, _gX.clone(), 1], [palm, spec.at, _gZ.clone(), 0.6]];
+    }
+    // the palm, felt with the thumb about where it will lie; then with the thumb as it lies
+    const J0 = { fingers: FINGERS.map(function (f) { return fingerChain(f, [0.6, 0.9, 0.5]); }), thumb: thumbChain(lie) };
+    const lies = spec.thumb || "wrap", rest = seat(F, pins, LIE_SKIN[lies] || (LIE_SKIN[lies] = palmSkin(J0)), spec.from);
+    const flesh = [PALM_FLESH, PALM_FLESH2, PALM_FLESH3];
+    let th = thumbChain(lie).reduce(function (a, p) { a.push(p[0] * 1000, p[1] * 1000, p[2] * 1000); return a; }, []);
+    const fing = [null, null, null, null], first = spec.bore && spec.side >= 0 ? 1 : 0;
+    // (they close square across the bar: how far that is off the hand's own line)
+    const aH = dirH(P.axis), across = Math.abs(aH[0]) > 0.5 ? Math.max(-0.5, Math.min(0.5, Math.atan(aH[2] / aH[0]))) : 0;
+    const closeAll = function () {
+      const own = flesh.concat([boneCap(th, 0, 13), boneCap(th, 1, 10.5)]);
+      let like = null;
+      for (let i = 1; i < 4; i++) { fing[i] = closeFinger(F, own, i, across * 0.6 + FINGER_CONVERGE * (1.5 - i), like); like = fing[i].x; }
+      if (!first) fing[0] = closeFinger(F, own, 0, across * 0.6 + FINGER_CONVERGE * 1.5, fing[1].x);
     };
-    const toH = function (v) {
-      _gv.copy(v).sub(p).applyQuaternion(_gqi).multiplyScalar(1 / k);
-      return [side * _gv.x, _gv.y, _gv.z];
+    const thumb = function () {
+      const own = []; for (let i = first; i < 4; i++) for (let j = 0; j < 3; j++) own.push(boneCap(fing[i].C, j, 9 * FINGERS[i].r / 0.0094));
+      const b = spec.bore ? dirH(spec.bore) : null, want = spec.thumb === "along" && b ? [b, b] : [lie[1], lie[2]].map(unit3);
+      th = layThumb(F, own, lie, want).C;
     };
-    const dirH = function (v) {
-      _gv.copy(v).applyQuaternion(_gqi);
-      const l = _gv.length() || 1;
-      return [side * _gv.x / l, _gv.y / l, _gv.z / l];
-    };
-    if (only === "place") return { q: q, p: p, toM: toM };
-    const sdfH = function (h) { const m = toM(h); return prismSdf(P, m.x, m.y, m.z) / k; };
-    // the THUMB feels the whole gun: the held part plus every solid around it
-    // (spec.solids, see solidsOf) — the part alone is an endless/idealised
-    // prism, so a thumb laid "on" it could hang in the air past the grip's
-    // front strap or bury itself in the receiver or the barrel nut beside it
-    // (a solid the palm itself sits in — the drawn foregrip a little fatter
-    // than its hold data — is the held part, not something to rest on; a
-    // solid only the thumb's ROOT is in means the hand is pushed into the
-    // gun: it stays, the thumb reports itself wedged and the caller slides
-    // the hand clear, see regraspWithSolids)
-    const SOL = spec.solids && spec.solids.length ? spec.solids.filter(function (s) {
-      const c = toM(palm);
-      return solidsSdf([s], c.x, c.y, c.z) > -0.002 * k;
-    }) : null;
-    const sdfT = SOL ? function (h) { const m = toM(h); return solidsSdf(SOL, m.x, m.y, m.z, prismSdf(P, m.x, m.y, m.z)) / k; } : sdfH;
-    /* THE FINGERS CLOSE ON WHAT IS DRAWN (spec.fingersOnSolids, the firing
-       hand once its gun is finished): the grip prism is endless, the drawn
-       grip is not, so a finger below the end of a short grip (the M24's)
-       used to close on the prism's air and hang there, reaching forward.
-       Its surface is now the prism INTERSECTED with the drawn solids — the
-       same grip where there is grip, nothing past its end, where the finger
-       closes into the palm. Only when the drawn gun is known round the grip
-       (the grasp point sits inside a solid). */
-    const sdfF = (SOL && spec.fingersOnSolids && solidsSdf(SOL, spec.at.x, spec.at.y, spec.at.z) < 0)
-      ? function (h) { const m = toM(h); const c = prismSdf(P, m.x, m.y, m.z); return Math.max(c, solidsSdf(SOL, m.x, m.y, m.z, undefined, c)) / k; }
-      : sdfH;
-    // clearance of the segment a->b (radii ra->rb) from the surface; < 0 = inside
-    const segGap = function (a, b, ra, rb, from, f) {
-      let g = Infinity;
-      for (let t = from == null ? 0.25 : from; t <= 1.0001; t += 0.25) {
-        const h = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-        g = Math.min(g, (f || sdfH)(h) - (ra + (rb - ra) * t));
-      }
-      return g;
-    };
-    const CONTACT = 0.0012;                      // a pad pressed within 1.2 mm is ON the surface
-    const SOFT_MAX = [1.45, 1.75, 1.15];
-    const fingers = [], contacts = { tips: [], trigger: null, thumb: null }, held = [];
-    FINGERS.forEach(function (f, i) {
-      if (only && i) return;
-      const rs = [f.r * 1.04, f.r * 0.95, f.r * 0.86, f.r * 0.78];
-      if (i === 0 && spec.trigger) {
-        // the index finger to the trigger: splayed into the trigger's plane, the
-        // pad of its last segment on the face
-        const T = toH(spec.trigger);
-        const M = [f.x, 0, f.z];
-        const sp = Math.max(-0.45, Math.min(0.45, Math.atan2(T[0] - M[0], -(T[2] - M[2]))));
-        const ds = [Math.sin(sp), -Math.cos(sp)];
-        const st = (T[0] - M[0]) * ds[0] + (T[2] - M[2]) * ds[1], yt = T[1];
-        let best = null, bestErr = Infinity;
-        for (let a = -0.3; a <= 1.4; a += 0.025) {
-          const ca = Math.cos(a), sa = Math.sin(a);
-          for (let b = 0; b <= 1.75; b += 0.025) {
-            const c = b * 0.55;
-            let s = 0, y = 0, ang = 0;
-            ang += a; s += ca * f.seg[0]; y -= sa * f.seg[0];
-            ang += b; s += Math.cos(ang) * f.seg[1]; y -= Math.sin(ang) * f.seg[1];
-            ang += c;
-            const ct = Math.cos(ang), st3 = Math.sin(ang), ms = s + ct * f.seg[2] * 0.55, my = y - st3 * f.seg[2] * 0.55;
-            const r = rs[2] * 0.95;
-            const ps = ms - st3 * r, py = my - ct * r;      // the pad, palm side
-            const err = (ps - st) * (ps - st) + (py - yt) * (py - yt) + 0.00002 * (a * a + b * b);
-            if (err < bestErr) { bestErr = err; best = [a, b, c]; }
-          }
-        }
-        const pts = fingerChain(f, best, sp);
-        fingers.push(pts);
-        contacts.trigger = Math.sqrt(bestErr);
-        contacts.tips.push(null);
-        return;
-      }
-      const flex = [0.04, 0.05, 0.04];
-      // FINGERS TOGETHER ROUND ONE THING: a hand closed on a grip holds its
-      // fingers adducted (side by side, touching), not fanned; the old
-      // default let each keep part of its open-hand splay, so the four tips
-      // spread like a rake down a grip (spec.splay may still ask for one)
-      // (and converging a little toward the middle finger: the four knuckles
-      // sit 2 cm apart but the fingertips are thinner than the roots, so
-      // parallel fingers opened a 5-7 mm slot at every tip; a closed hand's
-      // fingers lie against each other the whole way)
-      const sp = spec.splay ? spec.splay[i] : FINGER_CONVERGE * (1.5 - i);
-      const segGapF = function (a, b, ra, rb) { return segGap(a, b, ra, rb, null, sdfF); };
-      let touched = false;
-      for (let j = 0; j < 3; j++) {
-        // a segment that STARTS inside (the one before it closed so far that
-        // this one points into the part) opens back out until it is clear
-        {
-          const pts = fingerChain(f, flex, sp);
-          if (segGapF(pts[j], pts[j + 1], rs[j], rs[j + 1]) < 0) {
-            let a = flex[j];
-            for (; a > -0.35; a -= 0.02) {
-              flex[j] = a;
-              const q = fingerChain(f, flex, sp);
-              if (segGapF(q[j], q[j + 1], rs[j], rs[j + 1]) >= 0) break;
-            }
-            continue;
-          }
-        }
-        let a = flex[j], hit = false;
-        for (; a <= JOINT_MAX[j] + 1e-6; a += 0.02) {
-          flex[j] = a;
-          const pts = fingerChain(f, flex, sp);
-          // the middle joint also stops when the tip segment would dig in
-          // (else a finger that never touched with its middle segment hooks
-          // round and drives its tip into the part)
-          let gap = segGapF(pts[j], pts[j + 1], rs[j], rs[j + 1]);
-          if (j === 1) gap = Math.min(gap, segGapF(pts[2], pts[3], rs[2], rs[3]));
-          if (gap < CONTACT) { hit = true; touched = true; break; }
-        }
-        flex[j] = hit ? Math.max(0, a - 0.02) : Math.min(a, SOFT_MAX[j]);
-        if (hit && j === 0) {
-          // the proximal segment is ON the part: bisect onto the surface
-          let lo = flex[0], hi = flex[0] + 0.02;
-          for (let it = 0; it < 6; it++) {
-            const mid = (lo + hi) / 2; flex[0] = mid;
-            const pts = fingerChain(f, flex, sp);
-            if (segGapF(pts[0], pts[1], rs[0], rs[1]) < CONTACT) hi = mid; else lo = mid;
-          }
-          flex[0] = lo;
-        }
-      }
-      // a finger that met NOTHING (or whose tip still hangs in the air) closes on into the palm like a fist (it
-      // used to stop at SOFT_MAX, half curled, pointing into the air beside
-      // the grip: the support index finger hung 2 cm off a pistol), as far
-      // as it can without entering the part
-      const tipOff = sdfF(fingerChain(f, flex, sp)[3]) - rs[3];
-      let rested = false;
-      if (!touched || tipOff > 0.008) {
-        /* A FINGER PAST THE END OF THE GRIP RESTS ON THE GUN. The little
-           finger under a short grip (the taser, the sniper's stock wrist)
-           closed on into the palm and hung curled under the butt, its pad
-           2 cm off anything. A real one tucks up under the magazine floor /
-           the butt and rests its pad there: the joint angles (knuckle,
-           middle; the last joint follows the middle at 0.6) whose pad lands
-           ON the nearest drawn surface with no segment inside it. Failing a
-           surface within 1 cm, it closes into the palm as before. */
-        const minGap = function (q) { return Math.min(segGapF(q[0], q[1], rs[0], rs[1]), segGapF(q[1], q[2], rs[1], rs[2]), segGapF(q[2], q[3], rs[2], rs[3])); };
-        const g0 = Math.min(0, minGap(fingerChain(f, flex, sp))) - 0.0015;      // a pad presses 1.5 mm
-        let best = null;
-        for (let a0 = -0.2; a0 <= JOINT_MAX[0] + 1e-6; a0 += 0.1) {
-          // (the first segment is the same for all of these, the second for each three; and where the pad would lie no nearer than
-          //  the best so far, nobody asks whether the finger is clear)
-          let q = fingerChain(f, [a0, 0, 0], sp);
-          if (segGapF(q[0], q[1], rs[0], rs[1]) < g0) continue;
-          const off = 0.0015 * Math.abs(a0 - flex[0]);
-          for (let a1 = 0; a1 <= JOINT_MAX[1] + 1e-6; a1 += 0.1) {
-            let mid = null;
-            for (let r2 = 0.3; r2 <= 1.01; r2 += 0.35) {
-              const tf = [a0, a1, Math.min(JOINT_MAX[2], a1 * r2)];
-              q = fingerChain(f, tf, sp);
-              const tg = sdfF(q[3]) - rs[3], cost = Math.abs(tg) + off;
-              if (best && !(cost < best.cost)) continue;
-              if (mid === null) mid = segGapF(q[1], q[2], rs[1], rs[2]);
-              if (mid < g0) break;
-              if (segGapF(q[2], q[3], rs[2], rs[3]) < g0) continue;
-              best = { cost: cost, tg: tg, tf: tf };
-            }
-          }
-        }
-        if (best && Math.abs(best.tg) <= 0.010) { flex[0] = best.tf[0]; flex[1] = best.tf[1]; flex[2] = best.tf[2]; rested = true; }
-        else {
-          const FIST = POSES.fist.flex[i];
-          const f0 = flex.slice();
-          for (let st = 1; st <= 10; st++) {
-            const tf = [f0[0] + (FIST[0] - f0[0]) * st / 10, f0[1] + (FIST[1] - f0[1]) * st / 10, f0[2] + (FIST[2] - f0[2]) * st / 10];
-            if (minGap(fingerChain(f, tf, sp)) < g0) break;
-            flex[0] = tf[0]; flex[1] = tf[1]; flex[2] = tf[2];
-          }
-        }
-      }
-      const pts = fingerChain(f, flex, sp);
-      fingers.push(pts);
-      held[i] = { flex: flex.slice(), sp: sp, rs: rs, gap: segGapF };
-      // a finger that met nothing (past the end of a drawn grip) closed into
-      // the palm like a fist: it has no surface to be measured against
-      contacts.tips.push(touched || rested || sdfF === sdfH ? sdfF(pts[3]) - rs[3] : null);
-    });
-    if (only) return { q: q, p: p, contacts: contacts };
-    /* ALL FOUR IN ONE CURL (spec.together: the thumbs-forward cup). Each
-       finger closed on its own until it touched, so neighbours stopped at
-       different curls and their tips stood 4-7 mm apart: a fan. Here they
-       take ONE curl, the mean of theirs, each backed off toward its own only
-       as far as it must to stay out of what it holds. */
-    if (spec.together) {
-      const idx = [];
-      for (let i = 0; i < 4; i++) if (held[i]) idx.push(i);
-      if (idx.length > 1) {
-        const mean = [0, 1, 2].map(function (j) { let t = 0; idx.forEach(function (i) { t += held[i].flex[j]; }); return t / idx.length; });
-        idx.forEach(function (i) {
-          const H0 = held[i], f = FINGERS[i];
-          const ok = function (q) { return Math.min(H0.gap(q[0], q[1], H0.rs[0], H0.rs[1]), H0.gap(q[1], q[2], H0.rs[1], H0.rs[2]), H0.gap(q[2], q[3], H0.rs[2], H0.rs[3])) >= -0.0015; };
-          for (let t = 1; t >= -1e-6; t -= 0.1) {
-            const fl = [0, 1, 2].map(function (j) { return H0.flex[j] + (mean[j] - H0.flex[j]) * t; });
-            const q = fingerChain(f, fl, H0.sp);
-            if (t <= 1e-6 || ok(q)) { fingers[i] = q; break; }
-          }
-        });
+    closeAll(); thumb(); closeAll();
+    const own = flesh.concat([boneCap(th, 0, 13), boneCap(fing[1].C, 0, 9.4), boneCap(fing[1].C, 1, 9.2)]);
+    let pull = null;
+    if (first) {
+      const b = dirH(spec.bore), up = dirH(_gv.set(0, 1, 0).clone());
+      fing[0] = indexAlong(F, own, b, up);
+      if (spec.trigger) {
+        const t = spec.trigger.clone().sub(F.p).applyQuaternion(qi).multiplyScalar(1000 / k);
+        pull = indexPull(F, own, [side * t.x, t.y, t.z], b);
       }
     }
-    // THE THUMB: segment by segment toward the axis from an aimed start
-    const th = [THUMB.base.slice()];
-    const d0 = spec.thumbAim ? dirH(spec.thumbAim) : [-0.3, -0.7, -0.6];
-    let d = d0.slice();
-    const axH = dirH(P.axis), oH = toH(P.o);
-    for (let s = 0; s < 3; s++) {
-      // past the first joint the thumb may take a second aim (forward along a
-      // frame, not on round the grip) and settles onto the surface from there
-      if (s === 1 && spec.thumbAim2) d = dirH(spec.thumbAim2);
-      const a0 = th[s], L = THUMB.seg[s];
-      const r0 = THUMB.r[s] * (s === 0 ? 1.1 : 1), r1 = s < 2 ? THUMB.r[s + 1] : THUMB.r[2] * 0.85;
-      // closest axis point to the segment start -> the bending axis
-      const w = [a0[0] - oH[0], a0[1] - oH[1], a0[2] - oH[2]];
-      const t = w[0] * axH[0] + w[1] * axH[1] + w[2] * axH[2];
-      const to = [oH[0] + axH[0] * t - a0[0], oH[1] + axH[1] * t - a0[1], oH[2] + axH[2] * t - a0[2]];
-      let ra = [d[1] * to[2] - d[2] * to[1], d[2] * to[0] - d[0] * to[2], d[0] * to[1] - d[1] * to[0]];
-      const rl = Math.hypot(ra[0], ra[1], ra[2]);
-      const rot = function (th) {
-        if (rl < 1e-9) return d.slice();
-        const kx = ra[0] / rl, ky = ra[1] / rl, kz = ra[2] / rl, c = Math.cos(th), sn = Math.sin(th);
-        const dot = kx * d[0] + ky * d[1] + kz * d[2];
-        return [
-          d[0] * c + (ky * d[2] - kz * d[1]) * sn + kx * dot * (1 - c),
-          d[1] * c + (kz * d[0] - kx * d[2]) * sn + ky * dot * (1 - c),
-          d[2] * c + (kx * d[1] - ky * d[0]) * sn + kz * dot * (1 - c),
-        ];
-      };
-      const end = function (dd) { return [a0[0] + dd[0] * L, a0[1] + dd[1] * L, a0[2] + dd[2] * L]; };
-      // the metacarpal lives in the hand's own flesh: only the held part
-      // shapes it; the two phalanges feel the whole gun (spec.solids)
-      let ang = 0, dd = rot(0), escaped = true;
-      const curl = function (fS) {
-        ang = 0; dd = rot(0); escaped = true;
-        // already in the part (a thumb aimed into it): swing out first
-        if (segGap(a0, end(dd), r0, r1, s === 0 ? (fS === sdfH ? 0.5 : 0.75) : 0.25, fS) < 0) {
-          escaped = false;
-          for (ang = 0; ang > -1.6; ang -= 0.03) { dd = rot(ang); if (segGap(a0, end(dd), r0, r1, s === 0 ? (fS === sdfH ? 0.5 : 0.75) : 0.25, fS) >= CONTACT) { escaped = true; break; } }
-        } else {
-          const cap = spec.thumbBend ? spec.thumbBend[s] : [0.9, 1.1, 0.9][s];
-          for (ang = 0; ang <= cap; ang += 0.02) {
-            const nd = rot(ang);
-            if (segGap(a0, end(nd), r0, r1, s === 0 ? (fS === sdfH ? 0.5 : 0.75) : 0.25, fS) < CONTACT) break;
-            dd = nd;
-          }
-        }
-      };
-      const useSol = !!SOL;
-      curl(useSol ? sdfT : sdfH);
-      if (useSol && !escaped) { curl(sdfH); contacts.wedged = (contacts.wedged || 0) + 1; }   // wedged among solids: the held part alone
-      /* SETTLE (against the whole gun): the curl above stops at the FIRST
-         touch anywhere along the segment, so a segment that grazes an edge
-         with its root is left pointing off into the air (the Uzi's pad hung
-         2 cm off its grip, over the front strap). Past the first joint the
-         segment instead takes the angle in its bending plane that lays its
-         END on a surface without any of it inside one. */
-      if (SOL && s >= 1) {
-        const cap = (spec.thumbBend ? spec.thumbBend[s] : [0.9, 1.1, 0.9][s]) + 0.3;
-        const endGap = function (v) { return sdfT(end(v)) - r1; };
-        let e0 = endGap(dd);
-        if (e0 > CONTACT * 2 || segGap(a0, end(dd), r0, r1, 0.25, sdfT) < -0.0005) {
-          let bestA = null, bestE = Infinity;
-          for (let a = -0.8; a <= cap + 1e-6; a += 0.02) {
-            const v = rot(a);
-            if (segGap(a0, end(v), r0, r1, 0.25, sdfT) < -0.0005) continue;
-            const e = Math.abs(endGap(v)) + 0.004 * Math.abs(a - ang);
-            if (e < bestE) { bestE = e; bestA = a; }
-          }
-          if (bestA != null) { dd = rot(bestA); e0 = endGap(dd); }
-        }
-      }
-      d = dd;
-      th.push(end(dd));
-    }
-    contacts.thumb = sdfT(th[3]) - THUMB.r[2] * 0.85;
-    /* THE PAD ON THE FAR FLANK (a firing grip, spec.thumbFlank, against the
-       finished gun). Curling toward the grip's axis cannot wrap a FAT grip:
-       on the Uzi's 4.8 x 5.8 cm magazine-well grip the thumb's root sits
-       behind the back strap, the forward aim runs into it, the swing-out
-       throws the thumb wide and the pad ended 1.8 cm off the left flank.
-       When the curl leaves the pad off the gun, the thumb is instead SOLVED
-       onto it: the pad on the far flank just under the top, the tip segment
-       laid forward along it, the two proximal segments by the same two-bone
-       solve the arms use, the knuckle bulging out and up. Taken only if no
-       segment passes through the gun and it lands closer. */
-    if (SOL && spec.thumbFlank && (contacts.thumb > 0.004 || contacts.wedged)) {
-      const nU = spec.n.dot(P.u) >= 0 ? -1 : 1;                  // the far flank is opposite the back of the hand
-      const far = P.u.clone().multiplyScalar(nU), fwdV = P.v.clone();
-      if (fwdV.dot(spec.heading) < 0) fwdV.negate();              // forward = where the fingers point
-      const rP = THUMB.r[2] * 0.85, L1 = THUMB.seg[0], L2 = THUMB.seg[1], L3 = THUMB.seg[2];
-      const r = [THUMB.r[0] * 1.1, THUMB.r[1], THUMB.r[2], rP];
-      const poleH = dirH(far.clone().addScaledVector(P.axis, 0.5));
-      const T = new THREE.Vector3(), P2 = new THREE.Vector3(), dir = new THREE.Vector3();
-      let best = null, bestS = Infinity;
-      for (const ta of [-0.012, -0.024, -0.036, -0.048]) {
-        for (const tv of [-0.6, -0.3, 0, 0.3, 0.6]) {
-          for (const lift of [0, 0.25]) {
-            T.copy(P.o).addScaledVector(P.axis, ta * k).addScaledVector(fwdV, tv * (P.hh - P.rc))
-              .addScaledVector(far, P.hw + rP * k);
-            dir.copy(fwdV).addScaledVector(P.axis, lift).normalize();
-            P2.copy(T).addScaledVector(dir, -L3 * k);
-            const Th = toH(T), P2h = toH(P2), B = THUMB.base;
-            const reach = Math.hypot(P2h[0] - B[0], P2h[1] - B[1], P2h[2] - B[2]);
-            if (reach > L1 + L2 - 0.002 || reach < Math.abs(L1 - L2) + 0.004) continue;
-            const P1 = solveElbow(B, P2h, poleH, L1, L2);
-            const g0 = segGap(B, P1, r[0], r[1], 0.75, sdfT), g1 = segGap(P1, P2h, r[1], r[2], 0.25, sdfT), g2 = segGap(P2h, Th, r[2], r[3], 0.25, sdfT);
-            if (Math.min(g0, g1, g2) < -0.001) continue;
-            const e = Math.abs(sdfT(Th) - rP), mid = Math.max(0, sdfT(P2h) - r[2] - 0.006);
-            const sc = e + 0.5 * mid + 0.2 * Math.max(0, sdfT(P1) - r[1] - 0.010);
-            if (sc < bestS) { bestS = sc; best = [B.slice(), P1, P2h, Th]; }
-          }
-        }
-      }
-      if (best && (contacts.wedged || bestS < Math.abs(contacts.thumb))) {
-        th.length = 0; best.forEach(function (p) { th.push(p); });
-        contacts.thumb = sdfT(th[3]) - rP;
-        contacts.wedged = 0;
-      }
-    }
-    const pose = { name: "g:" + (spec.name || Math.random().toString(36).slice(2)), cup: spec.cup || 0.006, joints: { fingers: fingers, thumb: th } };
-    // where the forearm WANTS to go (a straight wrist), caller space
-    const fore = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
-    return { q: q, p: p, pose: pose, contacts: contacts, prism: P, k: k, side: side, fore: fore, toM: toM };
+    // the thumb's pad faces what it lies on
+    const tip = [th[6] + (th[9] - th[6]) * 0.7, th[7] + (th[10] - th[7]) * 0.7, th[8] + (th[11] - th[8]) * 0.7], g = gradAt(F, tip[0], tip[1], tip[2]);
+    const joints = { fingers: fing.map(function (f) { return chainM(f.C); }), thumb: chainM(th), pad: g ? [-g[0], -g[1], -g[2]] : null };
+    const feel = F.d, pose = { name: "g:" + (spec.name || "hold"), cup: spec.cup || 0.005, stub: 0, joints: joints, feel: feel };
+    const gap = function (C, r) { return (F.d(C[6] + (C[9] - C[6]) * 0.7, C[7] + (C[10] - C[7]) * 0.7, C[8] + (C[11] - C[8]) * 0.7) - r) / 1000; };
+    const G = { q: q, p: F.p.clone(), pose: pose, prism: P, k: k, side: side, rest: rest, fore: new THREE.Vector3(0, 0, 1).applyQuaternion(q),
+      contacts: { tips: fing.map(function (f, i) { return i || !first ? gap(f.C, 8.5 * FINGERS[i].r / 0.0094) : null; }), trigger: pull ? pull.miss / 1000 : null, thumb: gap(th, 9.7) },
+      toM: function (h, out) { return (out || new THREE.Vector3()).set(side * h[0], h[1], h[2]).multiplyScalar(k).applyQuaternion(q).add(F.p); } };
+    if (pull) G.shot = { name: pose.name + "!", cup: pose.cup, stub: 0, joints: { fingers: [chainM(pull.C)].concat(joints.fingers.slice(1)), thumb: joints.thumb, pad: joints.pad }, feel: feel };
+    return G;
+  }
+  const LIE_SKIN = {};
+  /* a table hold: the hand closed round a bar of radius pose.wrap that runs
+     straight across it. centre: where that bar's axis is in the hand */
+  function wrapBar(pose, o) {
+    const R = pose.wrap, y = -(PALM.th * 0.5 + R), z = FINGERS[1].z + Math.min(0.020, 0.004 + R * 0.45), slide = o && o.slide || 0;
+    const bar = new THREE.Vector3(-0.004, y, z);
+    const G = grasp({ side: 1, k: 1, name: pose.name || "bar", cup: pose.cup, thumb: pose.along ? "along" : "wrap", bore: null,
+      prism: { o: bar.clone().setX(bar.x - slide), axis: new THREE.Vector3(1, 0, 0), u: new THREE.Vector3(0, 1, 0), hw: R, hh: R, rc: R, hl: o && o.hl || Infinity },
+      n: new THREE.Vector3(0, 1, 0), heading: new THREE.Vector3(0, 0, -1), at: bar, palm: [bar.x, -PALM.th * 0.5, z] });
+    pose.centre = [bar.x - G.p.x, bar.y - G.p.y, bar.z - G.p.z];
+    pose.joints = G.pose.joints; pose.feel = G.pose.feel;
+    if (pose.index) pose.joints.fingers[0] = fingerChain(FINGERS[0], pose.index);
+    return G;
+  }
+  function gradAt(F, x, y, z) {
+    const d = F.d(x, y, z), h = 0.5, gx = F.d(x + h, y, z) - d, gy = F.d(x, y + h, z) - d, gz = F.d(x, y, z + h) - d, l = Math.hypot(gx, gy, gz);
+    return l < 1e-6 ? null : [gx / l, gy / l, gz / l];
   }
   /* A hand placed by a grasp: mesh at its wrist, pose attached. */
   function graspHand(parent, spec, material) {
-    const G = grasp(spec);
-    const h = makeHand(G.side, G.pose, material);
-    h.quaternion.copy(G.q);
-    h.position.copy(G.p);
+    const G = grasp(spec), h = makeHand(G.side, G.pose, material);
     h.scale.setScalar(G.k);
-    h.userData.grasp = G;
-    h.userData.graspSpec = spec;
     if (parent) parent.add(h);
-    return h;
+    return setGrasp(h, G, spec);
   }
-  /* Re-close a grasped hand's THUMB against the finished gun (solidsOf): the
-     gun builders grasp the grip while the gun is still being built, so the
-     caller that owns the whole model (fpsmode.fitOffHand) calls this once it
-     is complete. The palm and fingers do not move; only the pose changes. */
-  function regraspWithSolids(h, root) {
-    const spec = h && h.userData.graspSpec;
-    if (!spec || !h.parent) return h;
-    const sol = solidsOf(root, h.parent);
-    if (!sol.length) return h;
-    const R = graspOnSolids(spec, sol);
-    const G = R.G;
-    h.position.copy(G.p);
-    h.quaternion.copy(G.q);
-    h.userData.grasp = G;
-    h.userData.graspSpec = R.spec;
-    h.userData.pose = G.pose;
+  function setGrasp(h, G, spec) {
+    h.position.copy(G.p); h.quaternion.copy(G.q);
+    h.userData.grasp = G; h.userData.graspSpec = spec; h.userData.pose = G.pose;
     h.geometry = handGeometry(G.side, G.pose, h.userData.kind);
     return h;
   }
-  /* graspOnSolids(spec, solids): the grasp re-closed on the whole drawn gun
-     (fingers and thumb on the solids round the held part). A hand pushed so
-     high that the root of its thumb is buried in the frame / the stock's
-     wrist above the grip comes down the grip until it is not, and its pad
-     lies on the gun (tried every 3 mm down to 3 cm; the index re-solves onto
-     the trigger) — but never so far that a finger slips off the bottom of a
-     short grip and hangs in the air. Returns { G, spec } (the spec it used). */
-  function graspOnSolids(spec, sol) {
-    const s2 = Object.assign({}, spec, { solids: sol, fingersOnSolids: true, thumbFlank: true, name: (spec.name || "g") + "+solids", at: spec.at.clone() });
-    let G = grasp(s2);
-    if (G.contacts.wedged || Math.abs(G.contacts.thumb) > 0.004) {
-      const down = spec.prism.axis.clone().normalize().multiplyScalar(-0.003 * spec.k);
-      const hangs = function (g) { return g.contacts.tips.some(function (t) { return t != null && t > 0.008; }); };
-      const cost = function (g, i) {
-        return (g.contacts.wedged ? 0.02 : 0) + Math.abs(g.contacts.thumb) + 0.0005 * i + (hangs(g) ? 0.05 : 0);
-      };
-      const at0 = s2.at.clone();
-      let best = G, bestI = 0, bestC = cost(G, 0);
-      for (let i = 1; i <= 10; i++) {
-        if (0.0005 * i >= bestC) break;                      // (coming down this far costs more than the hold there is already)
-        s2.at.copy(at0).addScaledVector(down, i);
-        const g2 = grasp(s2), c = cost(g2, i);
-        if (c < bestC) { best = g2; bestC = c; bestI = i; }
-      }
-      s2.at.copy(at0).addScaledVector(down, bestI);
-      G = best;
-    }
-    return { G: G, spec: s2 };
+  /* A gun's builder closes the hand on its grip while the gun is still being
+     built: once it is whole, the hand is closed again on all of it. */
+  function regraspWithSolids(h, root) {
+    const spec = h && h.userData.graspSpec, sol = spec && h.parent ? solidsOf(root, h.parent) : null;
+    if (!sol || !sol.length) return h;
+    const s2 = Object.assign({}, spec, { solids: sol });
+    return setGrasp(h, grasp(s2), s2);
   }
 
   /* ==== THE GUN'S GRIPS: ONE RECIPE, BOTH VIEWS ============================
-     Owner: "the way they look in third person and first person should look
-     the same." The hand down your lens closed on the gun's REAL grip (the
-     grasp: palm flush, fingers curled until they touch, the index pad on the
-     trigger, the thumb on the frame); a body in third person held the same
-     gun with a TABLE pose (trigNN: a fixed curl of the nearest radius, the
-     index laid along the frame) oriented by a separate frame solve. Two
-     answers to one question. These build the grasp specs both views solve:
-     the gun kit's firing hand and fpsmode's off hand (first person), and
-     CBZ.gunHold's body hands (third person, actorweapons.js) — so a man
-     across the yard holds his pistol with exactly the hand you see down your
-     own sights, only at the body LOD.
+     Gun space: bore -Z, +Y up, +X the shooter's right; k gun units per hand
+     metre. The hand down your own lens (fpsmode, the kit) and a body's across
+     the yard (CBZ.gunHold) take the same holds.
 
-     fireGraspSpec(h, k): the firing hand on a kit grip h ({at, rake, gripW,
-       gripD, trigger, heading, thumbAim, thumbAim2}, model units) at k model
-       units per hand metre. The palm lies flush on the right panel with the
-       web as high as the tang allows, the index knuckle within a finger's
-       reach of the trigger (4.5-7.2 cm), three fingers round the front strap,
-       the index pad on the trigger's face, the thumb round the back strap and
-       forward along the left flank.
+     fireGraspSpec(h, k, long): the firing hand on a kit grip h = { at: [y, z] the
+       middle of its top, rake, gripW, gripD, trigger: [y, z], stock: the grip is
+       the wrist of a stock (the palm lies on its side, the thumb goes over it) }. The web is high
+       on the back strap, the palm on the right panel, the index level with the
+       frame over the trigger guard.
      supportGraspSpec(hold, k, fire): the off hand on userData.grips.hold
-       (guard: cupped under a handguard / pump, yawed, fingers up the far
-       side, thumb forward along the near side; vgrip: wrapped round a
-       vertical foregrip) or, hold undefined and `fire` the firing grasp, the
-       thumbs-forward cup over a pistol's firing fist. null = no off hand. */
-  /* THE HAND RIDES HIGH ON A GRIP AND THE FOREARM RUNS INTO IT. The palm's
-     long axis (wrist -> middle knuckle) was laid square across the grip
-     (`fwd`, perpendicular to the grip's rake), i.e. pointing forward and
-     DOWN by the rake: its straight-wrist line ran back and UP from the grip,
-     at the shooter's eye, and any real arm reaching the gun from a shoulder
-     below it met the hand 40-50 degrees off that line (the sleeve's end
-     stood in front of the hand). On a real grip the heel of the hand sits
-     low on the backstrap and the knuckles high on the front strap: wrist ->
-     knuckle points forward and a little UP, and the forearm leaves the grip
-     back and DOWN toward the elbow. The palm's axis now points forward and
-     up by GRIP_RISE (rise over run, ~19 degrees) whatever the grip's rake,
-     so the forearm can arrive along it from a real shoulder below the gun;
-     a builder's own `heading` (the shotgun's steep wrist) still wins. */
-  const GRIP_RISE = 0.35;
-  function fireGraspSpec(h, k) {
-    // the highest wrist line (GRIP_RISE down in 0.1 steps) whose index still
-    // reaches the trigger face: a short-reach trigger (the taser's) takes the
-    // hand a little flatter rather than leaving the pad off the blade
-    // (a builder's own heading — the shotgun's steep wrist — is kept as asked)
-    let spec = null, best = null;
-    const tries = h.heading ? [0] : [0, -0.1, -0.2, -0.3, -0.4, -0.5];
-    for (let t = 0; t < tries.length; t++) {
-      const rise = (h.heading ? 0 : GRIP_RISE) + tries[t];
-      spec = fireGraspAt(h, k, rise);
-      if (!h.trigger) break;
-      const c = grasp(spec, "trigger").contacts.trigger;
-      if (c != null && (!best || c < best.c)) best = { c: c, spec: spec, rise: rise };
-      if (c != null && c <= 0.009) break;
-    }
-    if (!best || best.c <= 0.009) return spec;
-    /* STILL SHORT OF THE TRIGGER (a straight stock's wrist set back from the
-       guard, or a small hand on any grip): the hand comes forward round
-       the grip, at the same height, 3 mm at a time and no more than 2.4 cm,
-       until the pad is on the blade. A real hand does the same: it takes the
-       grip wherever its trigger finger reaches. */
-    const rise = best.rise;
-    for (let i = 1; i <= 8; i++) {
-      const d = 0.003 * k * i;
-      const h2 = Object.assign({}, h, { at: [h.at[0], h.at[1] - d] });
-      const s2 = fireGraspAt(h2, k, rise), c = grasp(s2, "trigger").contacts.trigger;
-      if (c != null && c < best.c) best = { c: c, spec: s2, rise: rise };
-      if (c != null && c <= 0.006) break;
-    }
-    return best.spec;
+       (guard: under a handguard or a pump, fingers up its far side, the thumb
+       along the near one; vgrip: round a foregrip) or, with no hold, round the
+       firing hand on a pistol. null = no off hand. */
+  // how far the back of the hand is turned to the rear, how far the knuckles are over the wrist, the most a grip may slope across the palm
+  // (a long gun's grip hangs under the shoulder and the forearm climbs to it: the hand goes up with it as far as the grip lets it)
+  const FIRE_YAW = 0.36, FIRE_RISE = 0.05, GRIP_SLOPE = 0.50, LONG_YAW = 0.50, LONG_RISE = 0.38, LONG_SLOPE = 0.72, STOCK_YAW = 0.02;
+  const WEB = [-36, -9, -54], INDEX_KNUCKLE = [-29, 0, -94], MID_KNUCKLE = [0, 0, -97], FINGER_PAD = [4, -13.5, -84], PALM_MID = [2, -13, -60];
+  const V3 = function (x, y, z) { return new THREE.Vector3(x, y, z); };
+  function lay(side, axis, rise, yaw) {
+    const heading = V3(side * Math.sin(yaw) * Math.cos(rise), Math.sin(rise), -Math.cos(yaw) * Math.cos(rise)), n = V3().crossVectors(heading, axis).multiplyScalar(side).normalize();
+    return { heading: heading, n: n };
   }
-  function fireGraspAt(h, k, rise) {
-    const R = h.rake || 0;
-    const axis = new THREE.Vector3(0, Math.cos(R), -Math.sin(R));       // up the grip
-    const u = new THREE.Vector3(1, 0, 0);
-    const fwd = new THREE.Vector3().crossVectors(axis, u);               // front strap side
-    const top = new THREE.Vector3(0, h.at[0], h.at[1]);
-    const prism = { o: top, axis: axis, u: u, hw: h.gripW * 0.5, hh: h.gripD * 0.5, rc: Math.min(h.gripW, h.gripD) * 0.22 };
-    // the pad presses the FRONT face of the blade
-    const trig = h.trigger ? new THREE.Vector3(0, h.trigger[0], h.trigger[1] - 0.007) : null;
-    const hhM = h.gripD * 0.5 / k;
-    const spec = {
-      side: 1, k: k, prism: prism, name: "fire:" + [h.at, R.toFixed(3), h.gripW, h.gripD, h.trigger, k.toFixed(3)].join("/"),
-      n: new THREE.Vector3().copy(u).addScaledVector(fwd, -0.22),           // back of the hand out, a touch rearward
-      // fingers across the front strap; a steep stock wrist (the shotgun) is
-      // taken diagonally, fingers along the bore, the way a hand really
-      // closes on it (square to it the forearm would point at your eye)
-      heading: h.heading ? new THREE.Vector3(h.heading[0], h.heading[1] + rise, h.heading[2])
-        : new THREE.Vector3(0, rise, -1).normalize(),
-      palm: [0, -PALM.th * 0.5, -(0.096 - hhM - 0.004)],                 // knuckles just past the front strap
-      trigger: trig,
-      // the thumb: round the back strap, then forward along the left of the
-      // frame, riding high (the modern thumbs-forward grip); a builder may
-      // aim it itself (a straight stock's thumb goes over the top of the
-      // wrist and forward down the far flank, not up the grip)
-      thumbAim: h.thumbAim ? new THREE.Vector3(h.thumbAim[0], h.thumbAim[1], h.thumbAim[2])
-        : new THREE.Vector3().copy(u).negate().addScaledVector(fwd, -0.35).addScaledVector(axis, 0.10),
-      thumbAim2: h.thumbAim2 ? new THREE.Vector3(h.thumbAim2[0], h.thumbAim2[1], h.thumbAim2[2]) : new THREE.Vector3(-0.30, 0.10, -1),
-      at: top.clone(),
+  function fireGraspSpec(h, k, long) {
+    const R = h.rake || 0, s = k / 1000, axis = V3(0, Math.cos(R), -Math.sin(R)), u = V3(1, 0, 0), fwd = V3().crossVectors(axis, u);
+    const top = V3(0, h.at[0], h.at[1]), hw = h.gripW * 0.5, hh = h.gripD * 0.5, up = V3(0, 1, 0);
+    // (nor so high that the straight index passes too far over the blade to come down on it)
+    const web = top.clone().addScaledVector(axis, -12 * s).addScaledVector(fwd, 7 * s - hh);
+    const reach = h.trigger ? Math.atan2(h.trigger[0] + 26 * s - web.y, web.z - h.trigger[1]) : 1;
+    const L = lay(1, axis, long ? Math.min(LONG_RISE, LONG_SLOPE - R, reach) : Math.min(FIRE_RISE, GRIP_SLOPE - R), h.stock ? STOCK_YAW : long ? LONG_YAW : FIRE_YAW);
+    return {
+      side: 1, k: k, name: "fire:" + [h.at, R.toFixed(3), h.gripW, h.gripD, h.trigger, k.toFixed(3), +!!long, +!!h.stock].join("/"), kind: "fire",
+      prism: { o: top, axis: axis, u: u, hw: hw, hh: hh, rc: Math.min(h.gripW, h.gripD) * 0.22 },
+      n: L.n, heading: L.heading, at: top.clone().addScaledVector(axis, -0.040 * k), bore: V3(0, 0, -1), thumb: h.stock ? "over" : "along", from: V3(16, 0, 32),
+      // (the pad presses the front of the blade)
+      trigger: h.trigger ? V3(0, h.trigger[0], h.trigger[1] - 0.007) : null,
+      pins: [
+        [WEB, top.clone().addScaledVector(fwd, (h.stock ? -2 : 7) * s - hh), fwd, 1],
+        [INDEX_KNUCKLE, h.trigger ? V3(0, h.trigger[0] + 14 * s, h.trigger[1] + 34 * s) : top, axis, 0.8],
+        [FINGER_PAD, V3(hw - 5 * s, 0, 0), u, 1],
+      ],
     };
-    /* Slide the hand along the grip. The web goes as HIGH as the grip allows
-       (the thumb-side edge of the palm, web or index knuckle, whichever a
-       diagonal hold lifts higher, stays just under the top) and comes down
-       only as far as the trigger needs: the index knuckle within a finger's
-       reach of the pad (4.5-7.2 cm). Sliding moves every point of the hand
-       1:1 along the axis, so one grasp measures the whole family and the
-       search is arithmetic. */
-    let t = -0.045 * k;
-    spec.at.copy(top).addScaledVector(axis, t);
-    const G = grasp(spec, "place");
-    const idx0 = G.toM([FINGERS[0].x, 0, FINGERS[0].z]).clone();
-    const hi0 = Math.max(G.toM([-PALM.hw, 0, -0.030]).clone().sub(top).dot(axis),
-      G.toM([-PALM.hw * 0.8, 0, -0.090]).clone().sub(top).dot(axis));
-    const tMax = t + (-0.004 * k - hi0);
-    let best = tMax;
-    if (trig) {
-      let bestC = Infinity;
-      for (let tt = tMax; tt > tMax - 0.10 * k; tt -= 0.002 * k) {
-        const d = idx0.clone().addScaledVector(axis, tt - t).distanceTo(trig) / k;
-        if (d >= 0.045 && d <= 0.072) { best = tt; break; }        // the highest hold that reaches
-        const c = Math.max(0.045 - d, d - 0.072);
-        if (c < bestC) { bestC = c; best = tt; }
-      }
-    }
-    spec.at.copy(top).addScaledVector(axis, best);
-    return spec;
   }
-  // the thumbs-forward support hand (supportGraspSpec, the cup): see there
-  const FINGER_CONVERGE = 0.16;             // rad between neighbouring closed fingers (grasp)
-  // the support fingers' dip below the bore line (rad); the palm's middle below
-  // the grip top (hand metres); the back of the hand's tilt down. The cant is
-  // what a cammed wrist gives a forearm rising from a LOW elbow (ulnar <= 40
-  // degrees, fpsmode armSolve keeps the elbow down and out): 0.35, not the
-  // 0.62 that only an elbow at eye level could reach
-  const CUP_CANT = 0.35, CUP_AT = 0.040, CUP_NDOWN = -0.40, CUP_THUMB_UP = 0.06;
-  /* The support hand under a handguard: the back of the hand turned a
-     little OUT to the left (GUARD_NX +0.3, was -0.3) and the palm's axis
-     raked a little down the guard (GUARD_RISE -0.3, was +0.18), so the
-     forearm that reaches it from the left shoulder meets the hand inside a
-     wrist's range: ulnar deviation 44 -> 30 degrees at worst down the
-     sights, extension under 40 (fpsmode wristOf, measured on every long gun
-     in the jail at the hip and down the sights). */
+  const FINGER_CONVERGE = 0.16;             // rad between neighbouring closed fingers
   const GUARD_YAW = 0.62, GUARD_NX = 0.30, GUARD_RISE = -0.30;
-  // the firing fingers' thickness the cup closes over (hand metres; 2.0 cm
-  // left the support fingers 8 mm inside the firing fingers once the hand
-  // was drawn at its real size on the pistols)
-  const CUP_E = 0.026;
-  // o (optional): { yaw, nx, rise } overrides for the hand's lay on the part
-  // (a hold record may carry its own: hold.yaw / hold.nx / hold.rise)
   function supportGraspSpec(hold, k, fire, o) {
-    const V = function (x, y, z) { return new THREE.Vector3(x, y, z); };
+    const s = k / 1000, u = V3(1, 0, 0), up = V3(0, 1, 0);
     o = o || {};
     const pick = function (key, d) { return o[key] != null ? o[key] : (hold && hold[key] != null ? hold[key] : d); };
     if (hold && hold.kind === "guard") {
-      // cupped under the handguard, yawed: fingers up the far side and forward
-      const yaw = pick("yaw", GUARD_YAW);
+      const yaw = pick("yaw", GUARD_YAW), z = hold.z + (hold.slide == null ? 0.03 : hold.slide);
       return {
         side: -1, k: k, name: "guard:" + [hold.y, hold.z, hold.w, hold.h].join("/") + ":" + k.toFixed(3), kind: "guard",
-        prism: { o: V(0, hold.y, hold.z), axis: V(0, 0, -1), u: V(1, 0, 0), hw: hold.w / 2, hh: hold.h / 2, rc: hold.rc, hl: hold.len ? hold.len / 2 : Infinity },
-        n: V(pick("nx", GUARD_NX), -1, 0),
-        heading: V(Math.cos(yaw), pick("rise", GUARD_RISE), -Math.sin(yaw)),
-        // a touch behind the part's middle: the elbow stays bent under the gun
-        at: V(0, hold.y, hold.z + (hold.slide == null ? 0.03 : hold.slide)),
-        palm: [0.004, -PALM.th * 0.5, -0.056],
-        thumbAim: V(-0.10, 0.22, -1),
-        thumbBend: [0.9, 0.7, 0.5],
+        prism: { o: V3(0, hold.y, hold.z), axis: V3(0, 0, -1), u: u, hw: hold.w / 2, hh: hold.h / 2, rc: hold.rc, hl: hold.len ? hold.len / 2 : Infinity },
+        n: V3(pick("nx", GUARD_NX), -1, 0), heading: V3(Math.cos(yaw), pick("rise", GUARD_RISE), -Math.sin(yaw)),
+        at: V3(0, hold.y, z), bore: V3(0, 0, -1), thumb: "along",
+        pins: [
+          [PALM_MID, V3(0, hold.y - hold.h / 2 + 4 * s, 0), up, 1],
+          [MID_KNUCKLE, V3(hold.w / 2 - 4 * s, 0, 0), u, 0.8],
+          [PALM_MID, V3(0, 0, z), V3(0, 0, 1), 0.8],
+        ],
       };
     }
     if (hold && hold.kind === "vgrip") {
-      const ax = V(0, Math.cos(hold.rake || 0), -Math.sin(hold.rake || 0));
-      const u = V(1, 0, 0), fwd = new THREE.Vector3().crossVectors(ax, u);
-      const top = V(0, hold.y, hold.z);
+      const R = hold.rake || 0, axis = V3(0, Math.cos(R), -Math.sin(R)), fwd = V3().crossVectors(axis, u), top = V3(0, hold.y, hold.z), L = lay(-1, axis, Math.min(FIRE_RISE, GRIP_SLOPE - R), FIRE_YAW);
       return {
         side: -1, k: k, name: "vgrip:" + [hold.y, hold.z, hold.w, hold.d].join("/") + ":" + k.toFixed(3), kind: "vgrip",
-        prism: { o: top, axis: ax, u: u, hw: hold.w / 2, hh: hold.d / 2, rc: Math.min(hold.w, hold.d) * 0.22 },
-        n: u.clone().negate().addScaledVector(fwd, -0.22),
-        heading: fwd.clone(),
-        at: top.clone().addScaledVector(ax, -0.050 * k),
-        palm: [0, -PALM.th * 0.5, -(0.096 - hold.d * 0.5 / k - 0.004)],
-        thumbAim: u.clone().addScaledVector(fwd, -0.35).addScaledVector(ax, 0.10),
+        prism: { o: top, axis: axis, u: u, hw: hold.w / 2, hh: hold.d / 2, rc: Math.min(hold.w, hold.d) * 0.22 },
+        n: L.n, heading: L.heading, at: top.clone().addScaledVector(axis, -0.040 * k), bore: V3(0, 0, -1), thumb: "along", from: V3(-16, 0, 32),
+        pins: [
+          [WEB, top.clone().addScaledVector(fwd, 7 * s - hold.d / 2), fwd, 1],
+          [INDEX_KNUCKLE, V3(0, hold.y - 9 * s, 0), up, 0.6],
+          [FINGER_PAD, V3(5 * s - hold.w / 2, 0, 0), u, 1],
+        ],
       };
     }
     if (hold || !fire || !fire.prism) return null;
-    /* THUMBS FORWARD ON A PISTOL, the way a shooter really holds it (gun
-       frame: bore -Z, +Y up, +X the shooter's right). The support palm's heel
-       presses the bare LEFT panel, palm facing +X into the grip; the four
-       fingers leave the knuckles FORWARD and ~40 degrees DOWN (the support
-       wrist cammed forward), pass in front of the front strap right under
-       the trigger guard and wrap to the RIGHT over the firing hand's lower
-       three fingers, together, all four in one curl, tips finishing on the
-       right side over the firing knuckles; the thumb lies forward along the
-       left of the frame under the slide. (The last version raised the palm's
-       axis UP the grip: an open claw standing beside the slide at sight
-       height.) The part it closes on is the firing grip grown by what the
-       firing hand puts there: its fingers on the front strap and wrapped to
-       the right side (CUP_E), only a thumb's skin on the bare left panel. */
-    const P = fire.prism, e = CUP_E * k, eL = 0.004 * k;
-    const cant = pick("cant", CUP_CANT);
-    const o2 = P.o.clone().addScaledVector(P.u, (e - eL) * 0.5);       // grown more to the right than the left
-    return {
-      side: -1, k: k, name: "cup:" + (fire.pose && fire.pose.name) + ":" + cant.toFixed(2), kind: "cup",
-      prism: { o: o2, axis: P.axis.clone(), u: P.u.clone(), hw: P.hw + (e + eL) * 0.5, hh: P.hh + e * 0.8, rc: P.rc + eL },
-      // the back of the hand faces out to the left, a touch down
-      n: V(-1, pick("nDown", CUP_NDOWN), 0),
-      // the fingers' line: forward and down
-      heading: V(0, -Math.sin(cant), -Math.cos(cant)),
-      // the palm's middle level with the firing hand's middle finger, just
-      // under the trigger guard
-      at: P.o.clone().addScaledVector(P.axis, -pick("at", CUP_AT) * k),
-      palm: [0.006, -PALM.th * 0.5, -0.050],
-      // the thumb: forward along the FRAME, just under the slide (it was aimed
-      // forward and down, and lay beside the trigger guard's window, 2 cm low)
-      thumbAim: V(0.10, pick("thumbUp", CUP_THUMB_UP), -1),
-      thumbAim2: V(0.05, pick("thumbUp", CUP_THUMB_UP), -1),
-      together: true,
-    };
+    return null;
   }
   /* A solved grasp as a named pose, so a BODY hand (character.js setHandPose
      takes POSES names; bodyHandGeometry caches per name and LOD, pedinstance
@@ -2392,7 +2148,7 @@
      stub 0: a gun hold hangs at the crease and bends the wrist. */
   function registerPose(pose) {
     const name = "g:" + poseKey(pose);
-    if (!POSES[name]) POSES[name] = { joints: pose.joints, cup: pose.cup, stub: 0, name: name };
+    if (!POSES[name]) POSES[name] = { joints: pose.joints, cup: pose.cup, stub: 0, name: name, feel: pose.feel };
     return name;
   }
 
@@ -2441,33 +2197,16 @@
   const TORCH = { R: 0.015, tailX: -0.050, headX: 0.045, padR: 0.0085 };
   const _tmO = new THREE.Object3D(), _tmM = new THREE.Matrix4(), _tmS = new THREE.Vector3();
   const _tmA = new THREE.Vector3(), _tmUp = new THREE.Vector3(0, 1, 0);
-  (function buildTorchPose() {
-    const R = TORCH.R;
-    const gc = [-0.006, -(PALM.th * 0.5 + R), FINGERS[1].z + 0.012];
-    const G = grasp({
-      side: 1, k: 1, name: "torch",
-      prism: {
-        o: new THREE.Vector3((TORCH.tailX + TORCH.headX) / 2, gc[1], gc[2]),
-        axis: new THREE.Vector3(1, 0, 0), u: new THREE.Vector3(0, 1, 0),
-        hw: R, hh: R, rc: R, hl: (TORCH.headX - TORCH.tailX) / 2,
-      },
-      n: new THREE.Vector3(0, 1, 0), heading: new THREE.Vector3(0, 0, -1),
-      // the palm's contact point directly over the axis, so the solved wrist
-      // lands on the hand's own origin (identity frame, p = 0)
-      at: new THREE.Vector3(gc[0], gc[1], gc[2]),
-      palm: [gc[0], -PALM.th * 0.5, gc[2]],
-      cup: 0.006,
-    });
-    // THE THUMB ON THE SWITCH: pad centre one pad-radius off the tail face
-    const T = [TORCH.tailX - TORCH.padR, gc[1] + 0.002, gc[2]];
+  POSES.torch = { name: "torch", wrap: TORCH.R, cup: 0.006, solve: function (pose) {
+    const G = wrapBar(pose, { hl: (TORCH.headX - TORCH.tailX) / 2, slide: -(TORCH.tailX + TORCH.headX) / 2 }), c = pose.centre;
+    // the thumb's pad on the switch: a pad's radius off the tail face
+    const T = [c[0] + TORCH.tailX - TORCH.padR, c[1] + 0.002, c[2]];
     const d3 = [0.55, -0.10, -0.83], dl = Math.hypot(d3[0], d3[1], d3[2]);
     const P2 = [T[0] - d3[0] / dl * THUMB.seg[2], T[1] - d3[1] / dl * THUMB.seg[2], T[2] - d3[2] / dl * THUMB.seg[2]];
-    const B = THUMB.base.slice();
-    const P1 = solveElbow(B, P2, [-1, 0.35, 0.1], THUMB.seg[0], THUMB.seg[1]);
-    const pose = { name: "torch", wrap: R, cup: 0.006, joints: { fingers: G.pose.joints.fingers, thumb: [B, P1, P2, T] } };
+    const B = THUMB.base.slice(), P1 = solveElbow(B, P2, [-1, 0.35, 0.1], THUMB.seg[0], THUMB.seg[1]);
+    pose.joints = { fingers: pose.joints.fingers, thumb: [B, P1, P2, T] };
     pose.contacts = { tips: G.contacts.tips.slice(), thumb: T };
-    POSES.torch = pose;
-  })();
+  } };
   /* torchMount(side, handle, outPos, outQ): the local transform (hand frame,
      hand metres) that seats a torch model whose handle is `handle` =
      { center: Vector3, axis: Vector3 (tail -> lens) } in the model's own
@@ -2522,7 +2261,7 @@
     handGeometry, bodyHandGeometry, makeHand, setPose, attachGrip, placeGrip, gripCentre, contactOf,
     orientGrip, orientAlong, makeArm, poseArm, dressOf, resolvePose,
     bodyArmLens, bodyHandK, bodyTwin, bodyHandMaterial, bodyArmSource, bodyShoulder,
-    grasp, graspHand, regraspWithSolids, graspOnSolids, fireGraspSpec, supportGraspSpec, registerPose,
+    grasp, graspHand, regraspWithSolids, fireGraspSpec, supportGraspSpec, registerPose,
     solidsOf, solidsSdf, prismSdf, holdPose, slabHold, HOLD_RADII, TORCH, torchMount,
     math: { solveElbow, flexForWrap, fingerChain, segDist, clampFore, foreHalf, stubRings },
     WRIST, FORE_NOM, FORE_DOME, CUFF_PROFILE,

@@ -473,6 +473,7 @@
         geo.setAttribute("normal", new THREE.BufferAttribute(N, 3));
         geo.computeBoundingBox(); geo.computeBoundingSphere();
         geo._shared = true;
+        geo.userData.parts = list.map(function (o) { return { g: o.geometry, m: o.matrix.clone() }; });     // what it was made of (fphands solidsOf: a hand closes on the parts)
         merged.push({ geo: geo, material: material });
       });
       BAKED.set(sig, merged);

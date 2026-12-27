@@ -4030,7 +4030,7 @@
        ELBOW     a hinge: 0..150 degrees of flexion, never backward (3
                  degrees of slack for a locked arm), ~11 degrees of side
                  play; the forearm's own twist lives in the forearm loft.
-       WRIST     ~80 degrees toward the palm, ~80 back, ~35 sideways.
+       WRIST     ~80 degrees toward the palm, ~80 back, ~40 sideways.
      Like the neck, the DRAWN pose composes from the clamped angles (the
      joint's updateMatrix), so whatever any writer leaves, what renders and
      what the hit zones read is a joint a person has; the stored rotation is
@@ -4048,7 +4048,7 @@
     elTwist: 1.60,      // the elbow group's own twist (pronation is the forearm loft's)
     wrFlex: 1.40,       // ~80 deg toward the palm
     wrExt: 1.40,        // ~80 deg back of the hand
-    wrDev: 0.62,        // ~35 deg radial / ulnar
+    wrDev: 0.70,        // ~40 deg radial / ulnar
   });
   const _alQ = new THREE.Quaternion(), _alS = new THREE.Quaternion(), _alT = new THREE.Quaternion();
   const _alD = new THREE.Vector3(), _alA = new THREE.Vector3(), _alB = new THREE.Vector3();
@@ -7752,6 +7752,11 @@
         if (uOut < uLim + 0.03) pen += (uLim + 0.03 - uOut) * 12;
         // Soft naturalness preference once clear & legal: low wrist deviation,
         // comfortable extension, natural downward/backward elbow
+        // (held: a hand shut round a gun. What a wrist does without noticing is free, more of it toward the little finger; the elbow would rather hang)
+        if (strict.held) {
+          const u = arm === "l" ? dv : -dv, a = Math.max(0, u - 0.30, -u - 0.14), b = Math.max(0, -fl - 0.50), c = Math.max(0, fl - 0.30), e = Math.max(0, _awU.y + 0.45);
+          return pen + 1.6 * a * a + 0.9 * b * b + 1.1 * c * c + 2.2 * e * e + 0.25 * (1 - Math.cos(th));
+        }
         return pen + 0.06 * dv * dv + 0.015 * fl * fl + 0.03 * (1 - Math.cos(th));
       };
       let best = 0, bestC = evalPlant(0);
@@ -13368,6 +13373,7 @@
     // of an arm and the test (true, or the list of what is out)
     armLimits: ARM_LIMITS,
     clampArm: clampArm,
+    wristLimit: wristLimit,            // (hand quaternion in the elbow's frame, out) -> false, or out = the nearest a wrist can be
     armAngles: armAngles,
     armInRange: armInRange,
     // THE PHONE HOLD: ear / read / film, and the handset in the palm

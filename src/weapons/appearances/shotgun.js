@@ -28,7 +28,7 @@
     const BORE = 0.090, TUBE = 0.030;
 
     // RECEIVER: flat sides, the top sweeping down into the stock tang
-    K.tag(K.prof(g, "870.recv", [[-0.050, -0.030], [0.345, -0.030], [0.345, 0.118], [0.320, 0.124], [0.040, 0.124], [-0.020, 0.108], [-0.050, 0.080]],
+    K.tag(K.prof(g, "870.recv", [[0.000, -0.030], [0.345, -0.030], [0.345, 0.118], [0.320, 0.124], [0.040, 0.124], [0.008, 0.114], [-0.014, 0.094], [-0.008, 0.060]],
       0.066, steel, { bevel: 0.005 }), "part_receiver");
     box(g, 0.004, 0.050, 0.150, mat.black, 0.032, 0.070, -0.180);         // ejection port
     box(g, 0.002, 0.026, 0.118, steel, 0.0345, 0.072, -0.186);            // the bolt's flank in the port
@@ -104,25 +104,19 @@
     for (let i = 0; i < 4; i++) K.tag(cyl(g, 0.016, 0.086, shell, -0.052, 0.060, -0.068 - i * 0.035), "part_shell");
     box(g, 0.034, 0.018, 0.140, mat.brass, -0.052, 0.012, -0.120);
 
-    // straight WALNUT stock with a wrist, rubber recoil pad. The comb drops
-    // away from the rib line (about 4 cm at the comb, 6 at the heel) the way
-    // a field stock does: the cheek lies on it with the eye on the rib.
-    // (It used to run 1.5 cm under the rib, so an eye on the rib sat with
-    // the comb's edges inside the camera's near plane.)
+    // WALNUT stock: a full pistol grip close behind the guard, a thumb's
+    // hollow over it, rubber recoil pad. The comb drops away from the rib
+    // line (about 4 cm at its nose, 6 at the heel): the cheek lies on it with
+    // the eye on the rib.
     K.prof(g, "870.stock", [
-      [-0.046, 0.104], [-0.092, 0.068], [-0.442, 0.030], [-0.442, -0.150], [-0.392, -0.150],
-      [-0.190, -0.074], [-0.110, -0.056], [-0.066, -0.040], [-0.046, -0.030],
+      [0.006, 0.098], [-0.012, 0.088], [-0.030, 0.0725], [-0.050, 0.050], [-0.066, 0.034], [-0.080, 0.0245], [-0.094, 0.0235], [-0.108, 0.031], [-0.120, 0.044], [-0.134, 0.0545], [-0.152, 0.059],
+      [-0.442, 0.030], [-0.442, -0.150], [-0.392, -0.150], [-0.150, -0.080], [-0.136, -0.083], [-0.094, -0.110], [-0.078, -0.110], [-0.066, -0.097],
+      [-0.017, -0.034], [-0.004, -0.030], [0.006, -0.030],
     ], 0.062, wood, { bevel: 0.012 });
     K.prof(g, "870.pad", [[-0.440, 0.034], [-0.470, 0.034], [-0.470, -0.156], [-0.440, -0.154]], 0.070, K.fin("rubber"), { bevel: 0.004 });
 
-    // the firing hand around the wrist, the web low on it and the THUMB
-    // LAID FORWARD DOWN THE RIGHT FLANK (thumbAim): down the sights the whole
-    // hand is under and behind the eye, out of the picture. (It rode 3 cm
-    // higher with its knuckles level with the receiver top, and once the
-    // finished gun re-closed its thumb (fphands.regraspWithSolids) the thumb
-    // went up over the wrist to eye height: a white ball beside the rib.)
-    const R = 52 * Math.PI / 180;
-    K.hand(g, { at: [0.025, 0.035], rake: R, gripW: 0.062, gripD: 0.085, trigger: [-0.056, -0.058], heading: [0, -0.45, -1], thumbAim: [0.5, 0.0, -1], thumbAim2: [0.2, -0.2, -1] });
+    const R = 38 * Math.PI / 180;
+    K.hand(g, { at: [0.018, 0.026], rake: R, gripW: 0.062, gripD: 0.078, trigger: [-0.054, -0.058], stock: true });
 
     g.userData.muzzle = new THREE.Vector3(0, BORE, -1.106);
     g.userData.pump = pump;
@@ -157,7 +151,7 @@
     const SIGHT_RELIEF = Math.hypot(EYE_Z - REAR_Z, EYE_Y - SR[1]) / 1.61;
     K.anchors(g, {
       k: 1.61,
-      grip: { pos: [0, -0.040, 0.135], rake: 26 * Math.PI / 180 },
+      grip: { pos: [0, -0.033, 0.066], rake: R },
       trigger: [0, -0.060, -0.058],
       support: { pos: [0, -0.016, PZ], kind: "pump", len: 0.284, node: "870:pump" },
       // shells go up through the loading port (receiver belly, ahead of the
