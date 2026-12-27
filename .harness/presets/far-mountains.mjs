@@ -7,49 +7,24 @@ import { layout3dPreset } from "./lib/layout3d-stage.mjs";
 
 const ENSURE_BOTH = `
   function ensureMountains(camPos) {
-    // Ensure both Mount Mercy and Greater Mercy streamed jobs have built before shooting
-    const hasBoth = () =>
-      !!CBZ.scene.getObjectByName("mount-mercy-earth-terrain") &&
-      !!CBZ.scene.getObjectByName("greater-mercy-rounded-alpine-range");
-    if (!hasBoth()) {
+    const named = (n) => { let hit = null; CBZ.scene.traverse((o) => { if (!hit && o.name === n) hit = o; }); return hit; };
+    const range = () => named("Mercy Range land") || named("greater-mercy-rounded-alpine-range");
+    if (!range()) {
       CBZ.player.pos.set(350, 250, -4350);
-      for (let i = 0; i < 120 && !hasBoth(); i++) CBZ.stepSim(1 / 30);
+      for (let i = 0; i < 120 && !range(); i++) CBZ.stepSim(1 / 30);
     }
-    // Pin noon clear daylight so before/after lighting is identical
     if (CBZ.setTimeOfDay) { try { CBZ.setTimeOfDay(12.5); } catch (_) {} }
-    // Move CBZ.camera to camPos & step once so mtnIndexLod + aerialTick evaluate at exact shot distance
-    if (CBZ.camera && camPos) {
-      CBZ.camera.position.set(camPos[0], camPos[1], camPos[2]);
-      CBZ.camera.updateMatrixWorld(true);
-    }
-    if (CBZ.stepSim) CBZ.stepSim(1 / 60);
-    if (CBZ.camera && camPos) {
-      CBZ.camera.position.set(camPos[0], camPos[1], camPos[2]);
-      CBZ.camera.updateMatrixWorld(true);
-    }
-    // Match the real airborne flight fog range (core/sight.js sightAirFar) that
-    // the B-2 Spirit sees at ~450 m altitude, instead of the 760 m on-foot ground fog
+    // (what is drawn is chosen from where the eye is: before and after a step)
+    const stand = () => { if (CBZ.camera && camPos) { CBZ.camera.position.set(camPos[0], camPos[1], camPos[2]); CBZ.camera.updateMatrixWorld(true); } };
+    stand(); if (CBZ.stepSim) CBZ.stepSim(1 / 60); stand();
+    // the sight of a pilot at that height (core/sight.js), not of a man on foot
     if (CBZ.scene && CBZ.scene.fog && CBZ.sightAirFar && camPos) {
       const af = CBZ.sightAirFar(camPos[1]);
       CBZ.scene.fog.far = af;
       CBZ.scene.fog.near = Math.round(af * 0.22);
     }
-    const gm = CBZ.scene.getObjectByName("greater-mercy-rounded-alpine-range");
-    const mm = CBZ.scene.getObjectByName("mount-mercy-earth-terrain");
-    const pk = CBZ.peakShapeAudit ? CBZ.peakShapeAudit() : null;
-    const gLod = gm && gm.userData && gm.userData.farLod;
-    const mLod = mm && mm.userData && mm.userData.farLod;
-    return {
-      hasGreater: !!gm,
-      hasMercy: !!mm,
-      greaterOnFarLod: !!(gLod && gLod.onFar),
-      mercyOnFarLod: !!(mLod && mLod.onFar),
-      greaterTris: gLod ? (gLod.onFar ? gLod.farTris : gLod.fullTris) : 0,
-      maxH: pk ? pk.maxH : null,
-      meanSlope: pk ? pk.meanSlope : null,
-      baseWidth: pk ? pk.baseWidth : null,
-      summits: pk ? pk.summits : null,
-    };
+    const L = CBZ.mercy && CBZ.mercy.look;
+    return { hasRange: !!range(), squares: L ? L.squares : null };
   }
 `;
 
@@ -63,7 +38,7 @@ function shotView(pos, look, fov, extra) {
       pos, look, fov: ${fov}, far: 18000, near: 1.0,
       stand: pos, steps: 20, settleMs: 400, again: true,
       metrics: m,
-      note: "Greater Mercy farLOD=" + m.greaterOnFarLod + " (" + m.greaterTris + " tris), maxH=" + m.maxH + ", meanSlope=" + m.meanSlope,
+      note: "range " + m.hasRange + ", squares " + m.squares,
     }, ${JSON.stringify(extra || {})});
   `;
 }
