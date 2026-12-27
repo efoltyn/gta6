@@ -18,9 +18,9 @@
   // grass: what grows on the land round it (without it: the green of the other world's lawns, a square of it in the sage)
   // yaw: the terminal looks to local +z. PI north, PI/2 east, -PI/2 west. link: where along the kerb the road comes in; road: to where
   const Q=[
-    {id:"air-juniper",name:"Juniper International",city:"Juniper",code:"JNP",x:-600,z:-230,yaw:Math.PI,link:-100,road:-700,hub:true,grass:0x474b2a},
+    {id:"air-juniper",name:"Juniper International",city:"Juniper",code:"JNP",x:-600,z:-230,yaw:Math.PI,link:-100,road:-700,hub:true,grass:0x4a4c33},
     {id:"air-copper",name:"Copper Bend Airport",city:"Copper Bend",code:"CPB",x:1550,z:2445,yaw:Math.PI,link:0,road:1900,grass:0xa8875a,wind:1},
-    {id:"air-southport",name:"Southport Airport",city:"Southport",code:"SPT",x:-1870,z:1338,yaw:-Math.PI/2,link:-48,road:-2400,wind:1,grass:0x474b2a},
+    {id:"air-southport",name:"Southport Airport",city:"Southport",code:"SPT",x:-1870,z:1338,yaw:-Math.PI/2,link:-48,road:-2400,wind:1,grass:0x4a4c33},
   ];
   const EX={x0:-535,x1:535,z0:-92,z1:322},LIVERY=[0x2d5fb0,0xb33636,0x1f7a4d,0xc78a1f],L=F.airports=[],COUNT=8;
   if(F.places[16])Q.push({id:"air-dawn",name:"Port Dawn Airport",city:"Port Dawn",code:"PDN",x:6075,z:-1385,yaw:0,link:-180,wind:0,short:true});
