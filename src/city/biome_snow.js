@@ -1623,6 +1623,7 @@
     // via inTown so trees don't grow in the village — gated on HAS_TOWN so the
     // biome is byte-identical if towngen is absent (zero regression).
     const HAS_TOWN = typeof CBZ.buildTown === "function" && !!(CBZ.CITY_TEMPLATES && CBZ.CITY_TEMPLATES.pinecrest);
+    const estate = function (x, z) { return !!(CBZ.mansionLand && CBZ.mansionLand(x, z, 4)); };      // (the garden of a great house)
     function inTown(x, z) {
       // (the village runs on past its last street: houses, lanes, the chapel,
       // up to 37 m out, city/townplan.js. Its own grid is 8 m inside TOWN in x
@@ -2491,6 +2492,7 @@
         const sc = 0.8 + rng() * 1.3;
         const gy = mountainHeightAt(p.x, p.z);
         const ry = rng() * Math.PI * 2;
+        if (estate(p.x, p.z)) continue;          // (after its draws: the rest of the stream stays as it was)
         q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry);
         const vst = 0.85 + (CBZ.hash01 ? CBZ.hash01(p.x, p.z, 9101) : 0.5) * 0.4;        // its own height for its width
         const trunkTop = gy + 1.6 * sc, seatRef = Math.min(gy, CBZ.treeGroundUnder(mountainHeightAt, p.x, p.z, Math.max(0.32 * sc, 0.6)).min), seatY = seatRef - 0.3;
@@ -2636,7 +2638,7 @@
         const mercyReject = function (x, z) {
           if (Math.hypot(x - lakeX, z - lakeZ) < 104) return true;
           if (Math.abs(x - (470 + DX)) < 26 && z > MAXZ - 120) return true;
-          if (inTown(x, z)) return true;
+          if (inTown(x, z) || estate(x, z)) return true;
           if (z > -1735 + DZ && z < -1285 + DZ && Math.abs(x - snowRunXAt(z)) < 30) return true;   // piste
           return false;
         };
@@ -2654,7 +2656,7 @@
             name: "greater-mercy-forest", heightAt: greaterMercyHeightAt, levelAt: greaterMercyReliefAt, normalAt: greaterMercyNormalAt,
             minX: GREAT_MINX, maxX: GREAT_MAXX, minZ: GREAT_MINZ, maxZ: GREAT_MAXZ, cell: 15, count: 5000,
             floorY: 6, treeline: 118, fade: 62, density: 0.95, scale0: 1.1, scale1: 1.3,
-            salt: 0x5f11, shadows: false, reject: function (x, z) { return inTown(x, z); },
+            salt: 0x5f11, shadows: false, reject: function (x, z) { return inTown(x, z) || estate(x, z); },
           });
         };
         if (_beltWanted) yield* greaterBelt();
@@ -2998,7 +3000,7 @@
         q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rng() * Math.PI * 2);
         // T8 — skip rocks/drifts that fall in the resort village (keep the rng
         // draws above so determinism + the drift below are unchanged).
-        if (!inTown(a.x, a.z) && claimNature(a.x, a.z, Math.max(0.9, sc * 0.9))) {
+        if (!inTown(a.x, a.z) && !estate(a.x, a.z) && claimNature(a.x, a.z, Math.max(0.9, sc * 0.9))) {
           const ry = 0.7 + rng() * 0.5;
           s.set(sc, sc * ry, sc); v.set(a.x, mountainHeightAt(a.x, a.z) + sc * 0.35, a.z);
           m4.compose(v, q, s); rockIM.setMatrixAt(rn++, m4);
@@ -3013,7 +3015,7 @@
         } else { rng(); }                        // consume the height-jitter draw
         const b = pd[i], dc = 1.4 + rng() * 3.2;
         s.set(dc, dc * (0.32 + rng() * 0.2), dc * (0.7 + rng() * 0.6));
-        if (!inTown(b.x, b.z) && openNature(b.x, b.z, dc * 0.8)) {
+        if (!inTown(b.x, b.z) && !estate(b.x, b.z) && openNature(b.x, b.z, dc * 0.8)) {
           v.set(b.x, mountainHeightAt(b.x, b.z) + 0.02, b.z); m4.compose(v, q, s); driftIM.setMatrixAt(dn++, m4);
         }
       }

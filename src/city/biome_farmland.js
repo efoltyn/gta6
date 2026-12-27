@@ -341,6 +341,29 @@
     }
     if (CBZ.worldLayout && HAS_TOWN) CBZ.worldLayout.reserve("farm:harvest-market", TOWN, { pad: 12 });
 
+    /* A GREAT HOUSE ON THE COUNTY'S LAND (city/mansions.js): its lawns are its own. Nothing is ploughed, sown, fenced or left
+       standing inside its wall; a field, a fence or a hedge that reaches it stops short, clear of the gate. Asked after the draws: the shared
+       stream, and with it every other field, stays as it was. */
+    const estates = CBZ.mansions ? CBZ.mansions.lands().filter(function (e) { return e.maxX > MINX && e.minX < MAXX && e.maxZ > MINZ && e.minZ < MAXZ; }) : [];
+    const EST = 4.5;
+    function inEstate(x, z, pad) { return estates.length > 0 && !!CBZ.mansionLand(x, z, pad == null ? EST : pad); }
+    // what is left of an axis-aligned run outside them
+    function offEstate(r) {
+      let L = [r];
+      for (const e of estates) {
+        const out = [];
+        for (const q of L) {
+          const vert = Math.abs(q.x1 - q.x0) < Math.abs(q.z1 - q.z0), a = vert ? q.x0 : q.z0, lo = (vert ? e.minX : e.minZ) - EST, hi = (vert ? e.maxX : e.maxZ) + EST;
+          if (a <= lo || a >= hi) { out.push(q); continue; }
+          const u0 = vert ? q.z0 : q.x0, u1 = vert ? q.z1 : q.x1, c0 = (vert ? e.minZ : e.minX) - EST, c1 = (vert ? e.maxZ : e.maxX) + EST, dir = u1 >= u0 ? 1 : -1;
+          const cut = function (s, t) { if ((t - s) * dir > 1.2) out.push(vert ? { x0: q.x0, x1: q.x1, z0: s, z1: t } : { x0: s, x1: t, z0: q.z0, z1: q.z1 }); };
+          if (dir > 0) { cut(u0, Math.min(u1, c0)); cut(Math.max(u0, c1), u1); } else { cut(u0, Math.max(u1, c1)); cut(Math.min(u0, c0), u1); }
+        }
+        L = out;
+      }
+      return L;
+    }
+
     // ---- helpers (mirror expansion.js idioms) ----------------------------
     function plane(x, z, w, d, material, y, rotY) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), material);
@@ -588,7 +611,7 @@
         const z = p.pz + rr(-p.d / 2 + 2, p.d / 2 - 2);
         const sy = rr(0.8, 1.2);
         const sx = rr(0.8, 1.15), sz = rr(0.8, 1.15), ry = rr(0, Math.PI);
-        if (p.crop.plant) pushPlant(p.crop.plant, x, (p.crop.h || 0.6) * sy / 2 + 0.04, z, sx, sy, sz, ry);
+        if (p.crop.plant && !inEstate(x, z)) pushPlant(p.crop.plant, x, (p.crop.h || 0.6) * sy / 2 + 0.04, z, sx, sy, sz, ry);
       }
     }
 
@@ -650,6 +673,17 @@
       // the drainage ditch: along the spine's east verge and one east-west track
       seg({ x0: SPINE_X + TRACK / 2 + 3, z0: fieldArea.minZ, x1: SPINE_X + TRACK / 2 + 3, z1: HAS_TOWN ? TOWN.minZ - 12 : fieldArea.maxZ }, 0x3a5a5e, 1.4);
       seg({ x0: fieldArea.minX + 30, z0: westTracks[0] + TRACK / 2 + 3, x1: SPINE_X - TRACK / 2 - 3, z1: westTracks[0] + TRACK / 2 + 3 }, 0x3a5a5e, 1.4);
+      // a great house's land is cut out of the fields, and its drive comes out on the nearest track
+      for (const e of estates) {
+        ctx.clearRect(rx(e.minX - 1), rz(e.minZ - 1), (e.maxX - e.minX + 2) / W * canvas.width, (e.maxZ - e.minZ + 2) / D * canvas.height);
+        const g = e.gate; let d = 60;
+        for (const t of tracks) {
+          const v = t.x0 === t.x1; if (v ? !g.nx : !g.nz) continue;
+          const at = (v ? t.x0 - g.x : t.z0 - g.z) * (v ? g.nx : g.nz), u = v ? g.z : g.x;
+          if (at > 0 && at < d && u > Math.min(v ? t.z0 : t.x0, v ? t.z1 : t.x1) && u < Math.max(v ? t.z0 : t.x0, v ? t.z1 : t.x1)) d = at;
+        }
+        if (d < 60) seg({ x0: g.x, z0: g.z, x1: g.x + g.nx * d, z1: g.z + g.nz * d }, 0x7c6b52, g.w);
+      }
       const tex = new THREE.CanvasTexture(canvas);
       tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter;
       tex.generateMipmaps = true;
@@ -790,7 +824,7 @@
       const pieces = CBZ.roadGapRun
         ? CBZ.roadGapRun(x0, z0, x1, z1, { id: "farm:fence", thick: 0.36, min: 1.2 })
         : [{ x0: x0, z0: z0, x1: x1, z1: z1 }];
-      for (let k = 0; k < pieces.length; k++) fenceRun(pieces[k].x0, pieces[k].z0, pieces[k].x1, pieces[k].z1);
+      for (const p of pieces) for (const q of offEstate(p)) fenceRun(q.x0, q.z0, q.x1, q.z1);
     }
     function fenceRun(x0, z0, x1, z1) {
       const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz);
@@ -861,13 +895,14 @@
         const ux = (h.x1 - h.x0) / L, uz = (h.z1 - h.z0) / L, g = 3.5;
         for (const [a, b] of [[[h.x0, h.z0], [mx - ux * g, mz - uz * g]], [[mx + ux * g, mz + uz * g], [h.x1, h.z1]]]) {
           const pieces = CBZ.roadGapRun ? CBZ.roadGapRun(a[0], a[1], b[0], b[1], { id: "farm:hedge", thick: 1.2, min: 1.2 }) : [{ x0: a[0], z0: a[1], x1: b[0], z1: b[1] }];
-          for (const pc of pieces) hedgeRun(pc.x0, pc.z0, pc.x1, pc.z1);
+          for (const pc of pieces) for (const q of offEstate(pc)) hedgeRun(q.x0, q.z0, q.x1, q.z1);
         }
         for (let d = rr(20, 50); d < L - 10; d += rr(45, 110)) {
           if (Math.abs(d - L / 2) < 12) continue;
           const s = rr(0.8, 1.15);
           _q.setFromAxisAngle(up, rr(0, 6.28));
           _p.set(h.x0 + ux * d, 0, h.z0 + uz * d); _scl.set(s, s * rr(0.9, 1.1), s);
+          if (inEstate(_p.x, _p.z, 5)) continue;
           _m.compose(_p, _q, _scl); treeMats.push(_m.clone());
           const R = 0.45 * s;
           if (!(CBZ.CONFIG && CBZ.CONFIG.BIOME_SOLID_TRUNKS === false)) CBZ.colliders.push({ minX: h.x0 + ux * d - R, maxX: h.x0 + ux * d + R, minZ: h.z0 + uz * d - R, maxZ: h.z0 + uz * d + R, noCam: true });
@@ -1164,7 +1199,7 @@
       const reg = { kind: "rect", minX: MINX, maxX: MAXX, minZ: MINZ, maxZ: MAXZ, pad: 0 };
       const pts = CBZ.cityScatterInRegion(reg, 26, rng, 20);
       for (const pt of pts) {
-        if (inTown(pt.x, pt.z)) continue;   // T7 — no hay bales in the market streets
+        if (inTown(pt.x, pt.z) || inEstate(pt.x, pt.z)) continue;   // T7 — no hay bales in the market streets
         _q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), CBZ.hash01(pt.x, pt.z, 0x6a1e) * 0.7 - 0.35);
         _p.set(pt.x, 0, pt.z); _scl.set(1, 1, 1);
         _m.compose(_p, _q, _scl); baleMats.push(_m.clone());
@@ -1184,6 +1219,7 @@
       if (!p.crop || scareCount >= 5) continue;
       if (rng() < 0.55) {
         const sx = p.px + rr(-p.w / 4, p.w / 4), sz = p.pz + rr(-p.d / 4, p.d / 4);
+        if (inEstate(sx, sz)) continue;
         const sc = new THREE.Mesh(CBZ.propModel("scarecrow"), CBZ.propMaterial());
         sc.position.set(sx, 0, sz); sc.rotation.y = (sx * 0.37 + sz * 0.11) % (Math.PI * 2);   // no rng draw: the stream stays order-stable
         sc.castShadow = true; sc.receiveShadow = true; sc.name = "farm-scarecrow";

@@ -549,6 +549,7 @@
 
     function insideAnything(x, z, margin) {
       margin = margin || 0;
+      if (CBZ.mansionLand && CBZ.mansionLand(x, z, margin)) return true;      // a great house's grounds are gardened
       if (isFinite(city.minX) &&
           x > city.minX - margin && x < city.maxX + margin &&
           z > city.minZ - margin && z < city.maxZ + margin) return true;
@@ -2725,7 +2726,7 @@
     if (PLATE_SIG && CBZ.bakeSig && CBZ.bakeGet) {
       try {
         TREE_SIG = CBZ.bakeSig("trees1|" + PLATE_SIG + "|" + CBZ.bakeHash({ city: [city.minX, city.maxX, city.minZ, city.maxZ],
-          vk: !!CBZ.vegetationKit, tr: !!CBZ.treeRegisterTree, bd: !!CBZ.biomeBlendDominantAt, h: !!CBZ.hash01 }));
+          est: CBZ.mansions ? CBZ.mansions.lands() : 0, vk: !!CBZ.vegetationKit, tr: !!CBZ.treeRegisterTree, bd: !!CBZ.biomeBlendDominantAt, h: !!CBZ.hash01 }));
         TREE_BAKE = CBZ.bakeGet("continent-trees", TREE_SIG);
         if (TREE_BAKE && !(TREE_BAKE.st && TREE_BAKE.st.length % 8 === 0 && TREE_BAKE.sc && TREE_BAKE.sc.length % 5 === 0 && TREE_BAKE.m && TREE_BAKE.m.length === 10 &&
           TREE_BAKE.rk && TREE_BAKE.rk.length === TREE_BAKE.m[1] * 2)) TREE_BAKE = null;

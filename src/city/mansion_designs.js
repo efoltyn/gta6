@@ -177,7 +177,7 @@
   L.push({
     id: "ledge", name: "The Glass Ledge", address: "2 Breakwater Drive", price: 46000000, beds: 4, baths: 4, sqft: 11000,
     blurb: "Board-marked concrete and glass on the shore: a deck held out over the pool on two posts, a glass hall to the sea, gym and sauna, a walled motor court with four bays, a helipad.",
-    x: 4172, z: -3076, q: 1, land: [-46, 46, -46, 46], gate: [14, -45, 5.4], main: { x: 0, z: 8, w: 14, d: 20, st: 2, fh: 3.7, door: "F", wall: ["concrete", 0xbdb9b0] },
+    x: 744, z: -38, q: 0, land: [-46, 46, -46, 46], gate: [14, -45, 5.4], main: { x: 0, z: 8, w: 14, d: 20, st: 2, fh: 3.7, door: "F", wall: ["concrete", 0xbdb9b0] },
     *build(E) {
       const W = ["concrete", 0xbdb9b0], TK = 0x9a6b42, DK = 0x23272a, SL = 0xd8d5cc, big = { sill: null, surround: null };
       E.set = { main: this.main, hall: { x: 15, z: 10, w: 16, d: 12, fh: 4.6 }, wing: { x: -17.5, z: 4, w: 21, d: 10, fh: 3.7 }, spa: { x: -24, z: 13, w: 8, d: 8, fh: 3.3 } };
@@ -348,9 +348,9 @@
      White boxes on the water: three storeys in the middle, two and one beside them, each roof the terrace of the next; thin
      slabs, a screen of teak fins, travertine at the foot, palms, a pool along the quay and a dock. */
   L.push({
-    id: "nacar", name: "Villa Nácar", address: "1 Isla Nácar", price: 64000000, beds: 4, baths: 4, sqft: 11700,
+    id: "nacar", name: "Villa Nácar", address: "1 Punta Nácar", price: 64000000, beds: 4, baths: 4, sqft: 11700,
     blurb: "A white waterfront villa on three levels with two roof terraces, a spa on one and an outdoor kitchen on the other, cinema, gym, 4 baths, a 25 metre pool, five-car gallery garage and a 26 metre dock.",
-    x: 1260, z: 3068, q: 1, land: [-46, 46, -46, 46], gate: [0, -45, 5.6], main: { x: 0, z: 8, w: 16, d: 14, st: 3, fh: 3.6, door: "F", wall: ["stucco", 0xf5f3ed] },
+    x: 2010, z: -20, q: 0, land: [-46, 46, -46, 46], gate: [0, -45, 5.6], main: { x: 0, z: 8, w: 16, d: 14, st: 3, fh: 3.6, door: "F", wall: ["stucco", 0xf5f3ed] },
     *build(E) {
       const W = ["stucco", 0xf5f3ed], TR = ["ashlar", 0xd9cbb0], TK = 0xa8764a, DK = 0x2b3034, SL = 0xfbfaf6, none = { surround: null, sill: null }, PV = 0xe4dccb;
       E.set = { main: this.main, left: { x: -14, z: 9, w: 12, d: 12, st: 2, fh: 3.6 }, right: { x: 14.5, z: 6, w: 13, d: 10, fh: 3.6 } };

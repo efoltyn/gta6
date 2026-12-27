@@ -28,6 +28,14 @@
   const h01 = (x, z, s) => (C.hash01 ? C.hash01(x, z, s) : 0.5);
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const M = C.mansions = { list: [], built: new Map() };
+  /* WHOSE GROUND IT IS: the land of every great house of this world as it lies, known before anything is planted, laid or
+     built. CBZ.mansionLand(x, z, pad): the land the point is on, or null (whatever grows wild asks it). */
+  let LANDS = null;
+  M.lands = () => LANDS || (LANDS = ((C.FRONTIER ? M.frontier : M.city) || []).map((D) => {
+    const t = (x, z) => [[x, z], [z, -x], [-x, -z], [-z, x]][D.q & 3], a = t(D.land[0], D.land[2]), b = t(D.land[1], D.land[3]), g = t(D.gate[0], D.gate[1]), n = t(0, -1);
+    return { id: D.id, minX: D.x + Math.min(a[0], b[0]), maxX: D.x + Math.max(a[0], b[0]), minZ: D.z + Math.min(a[1], b[1]), maxZ: D.z + Math.max(a[1], b[1]), gate: { x: D.x + g[0], z: D.z + g[1], nx: n[0], nz: n[1], w: D.gate[2] } };
+  }));
+  C.mansionLand = (x, z, pad) => { const p = pad || 0; for (const L of M.lands()) if (x > L.minX - p && x < L.maxX + p && z > L.minZ - p && z < L.maxZ + p) return L; return null; };
 
   /* ==================== WHAT THINGS ARE MADE OF ====================
      A kind is a grey canvas, `m` metres to a side; its mean is divided out,

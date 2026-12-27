@@ -9,9 +9,9 @@
                         pass at two metres, and in Frontier one has to within REACH
                         of its gate, and the ground be level
 
-   In Gang City the streets and houses a metro plans for itself are not in it
-   (city/metro.js knows them only once the world is built): city/mansions.js
-   looks at those when it raises a house.                                     */
+   A metro plans its streets, and Cape Harbor its quay, only while the world is
+   built, after the mansions have stood: here they are the whole land the plan
+   gives them.                                   */
 export const REACH = 150;
 const turn = (q, x, z) => [[x, z], [z, -x], [-x, -z], [-z, x]][q & 3];
 export function landOf(D) {
@@ -63,6 +63,8 @@ export function takenLand(C) {
   for (const k in W.sites) { const g = (C.govComplexDefs || []).find((q) => q.id === k); if (k !== "precinct") box(k, "site", W.sites[k].x, W.sites[k].z, g ? g.hx : 110, g ? g.hz : 110); }
   for (const t of W.towns) box(t.name, "town", t.cx, t.cz, 74, 62);
   for (const s of W.stops) box(s.name, "stop", s.axis === "x" ? s.along - 25 : s.roadAt + s.side * 25, s.axis === "x" ? s.roadAt + s.side * 25 : s.along, 45, 45);
+  for (const k in W.metros) { const m = W.metros[k], f = m.frame || { dx: 0, dz: 0 }, b = m.clip || m.bounds; boxes.push({ n: "the metro " + k, k: "metro", x0: b.minX + f.dx, x1: b.maxX + f.dx, z0: b.minZ + f.dz, z1: b.maxZ + f.dz }); }
+  { const [x, z] = W.places.capeharbor.at; box("Cape Harbor's quay and sheds", "port", x + 760, z - 110, 190, 170); }
   const B = (n, k, b) => boxes.push({ n, k, x0: b.minX, x1: b.maxX, z0: b.minZ, z1: b.maxZ });
   B("the precinct", "site", W.precinct.lot); box("Fort Brandt", "base", ...W.places.military.at, 240, 250);
   for (const a of C.airportPlans || []) a.bounds ? B(a.name, "airport", a.bounds) : box(a.name, "airport", a.x, a.z, 610, 460);
