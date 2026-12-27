@@ -498,22 +498,6 @@
     };
 
     // (K.crate, a two-box "milk crate", is deleted: nothing called it.)
-    /* a stack of cafeteria trays: 14 x 18 in moulded fibreglass trays with a
-       raised rim, each nested 2.5 cm into the one under it. ONE mesh. */
-    K.trayStack = function (x, y, z, n, color) {
-      const P = new Paint(), col = color != null ? color : 0xb8bec6;
-      const W = 0.457, D = 0.356, dk = new THREE.Color(col).multiplyScalar(0.82).getHex();
-      for (let i = 0; i < n; i++) {
-        const yy = i * 0.022;
-        P.box(0, yy, 0, W - 0.02, 0.006, D - 0.02, dk);                     // the well
-        for (const e of [-1, 1]) {
-          P.box(0, yy + 0.01, e * (D / 2 - 0.008), W, 0.022, 0.016, col);    // rim
-          P.box(e * (W / 2 - 0.008), yy + 0.01, 0, 0.016, 0.022, D, col);
-        }
-      }
-      return P.mesh(x, y - 0.015, z, 0);
-    };
-
     /* ---- THE DETENTION DAYROOM TABLE (2026-10-20) ------------------------
        It was a 12-sided disc on an 8-sided post with four boxes for arms and
        four 10-sided pucks for stools. A real one is one welded stainless
@@ -1057,16 +1041,6 @@
   [8.2, 12.4, 16.2].forEach(messTable);
   frame.mesh(CBZ.cmat(0x4f5760));
   stools.mesh(CBZ.cmat(0x5a6f86));
-  // somebody's unfinished tray: moulded compartments with the day's food
-  function tray(x, z, food) {
-    addBox(x, 0.8, z, 0.46, 0.02, 0.34, 0xa8743f, { cast: false });
-    addBox(x - 0.09, 0.813, z, 0.2, 0.012, 0.24, food[0], { cast: false });
-    addBox(x + 0.13, 0.813, z - 0.06, 0.14, 0.012, 0.12, food[1], { cast: false });
-    addBox(x + 0.13, 0.813, z + 0.08, 0.14, 0.012, 0.1, food[2], { cast: false });
-  }
-  tray(-24.2, 8.2 - 0.2, [0x7a4a2a, 0xe6dcb8, 0x6b8a3a]);
-  tray(-22.0, 16.2 + 0.2, [0xe9e3cf, 0xd9a640, 0x7a4a2a]);
-
   // ---- 3. THE SERVING LINE --------------------------------------------------
   // A steel steam table 0.8 m deep off the west wall, servers behind it,
   // the line in front. Top at 0.92 (a real counter), not 1.6.
@@ -1110,7 +1084,8 @@
       C.box(0.13 + (i % 3) * 0.07, 0.51, -0.25 + ((i / 3) | 0) * 0.05, 0.012, 0.08, 0.02, 0xc8ced4);
     C.mesh(LX, 0.47, 9.25);
   }
-  PD.trayStack(LX - 0.08, 0.87, 9.3, 6, 0xa8743f);
+  // (the trays on it, and the used ones on the return counter, are picked up,
+  // filled, carried and stacked: systems/prisonlife.js draws every one)
   // the servers' wall: kitchen door, a closed pass-through shutter, a pan shelf
   (function serversWall() {
     const wx = WX0 + 0.02;
@@ -1137,15 +1112,24 @@
   addBox(-25.1, 1.4, WZ1 - 0.012, 1.3, 0.62, 0.02, 0x15181c, { cast: false });
   for (const s2 of [-1, 1]) steelSkin(addBox(-25.1 + s2 * 0.68, 1.4, WZ1 - 0.03, 0.06, 0.7, 0.05, 0xc3c9d0, { cast: false }), 0xc3c9d0);
   steelSkin(addBox(-25.1, 1.73, WZ1 - 0.03, 1.42, 0.06, 0.05, 0xc3c9d0, { cast: false }), 0xc3c9d0);
-  PD.trayStack(-23.4, 0.96, 21.3, 3, 0x8a7f6d);                                         // dirty trays
   for (const b of [[-26.0, 20.9, 0x2f6b3a], [-25.0, 20.0, 0x3c424d]]) {                 // waste barrels
     const d = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.32, 0.9, 12), CBZ.cmat(b[2]));
     d.position.set(b[0], 0.45, b[1]); d.castShadow = false; d.receiveShadow = true;
     (CBZ.prisonRoot || CBZ.scene).add(d);
-    // a round lid with a rolled rim, on a round bin (it was a 0.78 m SQUARE slab)
+    // a round lid with a rolled rim, on a round bin (it was a 0.78 m SQUARE slab).
+    // The green one is the slop bin the trays are knocked out into: open, the
+    // liner turned over its rim, the noon's leavings in it
+    const slop = b[2] === 0x2f6b3a;
     const lid = addBox(b[0], 0.93, b[1], 0.1, 0.1, 0.1, 0x232a32, { cast: false });
     lid.geometry.dispose();
-    lid.geometry = new PD.Paint()
+    lid.geometry = slop ? new PD.Paint()
+      .add(new THREE.TorusGeometry(0.352, 0.022, 6, 24).rotateX(HALF).translate(0, -0.03, 0), 0x1b1d20)
+      .cyl(0, -0.085, 0, 0.368, 0.372, 0.11, 0x1b1d20, 20, 0, 0, true)
+      .add(new THREE.CircleGeometry(0.34, 18).rotateX(-HALF).translate(0, -0.021, 0), 0x3b3226)
+      .cyl(0.09, -0.012, 0.07, 0.07, 0.10, 0.03, 0x7a4a2a, 9)
+      .cyl(-0.12, -0.014, -0.05, 0.06, 0.09, 0.025, 0xc9bf98, 8)
+      .cyl(0.02, -0.013, -0.17, 0.05, 0.08, 0.026, 0x5f7f38, 8)
+      .geometry() : new PD.Paint()
       .cyl(0, 0, 0, 0.375, 0.385, 0.05, 0x232a32, 18)
       .add(new THREE.TorusGeometry(0.38, 0.018, 5, 20).rotateX(HALF).translate(0, -0.02, 0), 0x1b2027)
       .cyl(0, 0.04, 0, 0.05, 0.06, 0.03, 0x1b2027, 10)
@@ -1153,11 +1137,12 @@
     lid.material = PD.vcMat();
     const bcol = { minX: b[0] - 0.36, maxX: b[0] + 0.36, minZ: b[1] - 0.36, maxZ: b[1] + 0.36, y0: 0, y1: 0.96, ref: d };
     if (CBZ.colliders) CBZ.colliders.push(bcol);
+    if (slop) CBZ.prisonMess = Object.assign(CBZ.prisonMess || {}, { bin: d });
     // a wheelie bin half full of trays is ~22 kg and rolls when you walk into
     // it; a closed lidded drum is also the one thing here a man can stand on
     if (CBZ.pushProp) CBZ.pushProp({
       parts: [d, lid], x: b[0], z: b[1], hx: 0.36, hz: 0.36, y1: 0.96,
-      mass: 22, kind: "barrel", col: bcol, leash: 5.0, stand: true, mode: "escape",
+      mass: 22, kind: "barrel", col: bcol, leash: 5.0, stand: !slop, mode: "escape",
     });
   }
   // mop bucket + wringer, parked where the wet floor is
@@ -1165,7 +1150,8 @@
      water in it, the side-press wringer on its rim and the mop standing in
      it. It was a yellow box with a grey box on it and a stick planted in the
      floor beside it that stayed behind when the bucket was shoved. Same two
-     parts, footprint and collider; the mop now rides with the bucket. */
+     parts, footprint and collider; the mop rides with the bucket until a man
+     takes it out (systems/prisonlife.js). */
   const mopB = addBox(-22.6, 0.28, 20.2, 0.1, 0.1, 0.1, 0xe8b93c, { cast: false });
   const mopW = addBox(-22.6, 0.58, 20.35, 0.1, 0.1, 0.1, 0x9aa3ad, { cast: false });
   mopB.geometry.dispose(); mopW.geometry.dispose();
@@ -1179,9 +1165,17 @@
       B.cyl(a * 0.15, Y0 + 0.035, b * 0.15, 0.035, 0.035, 0.03, 0x222428, 10, 0, HALF);     // caster
       B.box(a * 0.15, Y0 + 0.075, b * 0.15, 0.04, 0.04, 0.04, 0x55595e);
     }
-    B.cyl(0, Y0 + 0.62, -0.09, 0.012, 0.012, 1.2, 0x9a7a4e, 8, 0.18);                    // the mop handle, leaning
-    B.cyl(0, Y0 + 0.2, -0.02, 0.1, 0.12, 0.16, 0xb9b6ad, 10);                            // its head, in the water
     mopB.geometry = B.geometry(); mopB.material = PD.vcMat();
+    // the mop, its own mesh: the head at the origin, the handle up +y
+    const H = new PD.Paint();
+    H.cyl(0, 0.72, 0, 0.0125, 0.0125, 1.36, 0x9a7a4e, 8);
+    H.cyl(0, 0.075, 0, 0.05, 0.035, 0.05, 0x4a5058, 10);                                  // the clamp
+    for (let i = 0; i < 9; i++) { const a = i * 0.698, r = i % 2 ? 0.075 : 0.05; H.cyl(Math.cos(a) * r, 0.028, Math.sin(a) * r, 0.03, 0.036, 0.055, i % 3 ? 0xb9b6ad : 0xa5a297, 7); }   // the yarn
+    const mop = new THREE.Mesh(H.geometry(), PD.vcMat());
+    mop.userData.dynamic = true; mop.userData.mover = true;
+    const M = { mesh: mop, bucket: mopB, held: false, home: function () { mopB.add(mop); mop.position.set(0, Y0 + 0.13, 0.03); mop.rotation.set(-0.2, 0, 0); mop.scale.setScalar(1); } };
+    M.home();
+    CBZ.prisonMess = Object.assign(CBZ.prisonMess || {}, { mop: M });
     const W = new PD.Paint();                               // local: the wringer mesh sits 0.58 up, 0.15 back
     W.box(0, -0.06, 0, 0.3, 0.16, 0.14, 0x3a3f44);                                       // press box
     W.box(0, -0.06, 0.08, 0.26, 0.12, 0.02, 0x2c3035);

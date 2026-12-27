@@ -149,7 +149,7 @@
   CBZ.jailNbrs = jailNbrs;
   // a body another system owns this frame: seated, lying, mid-transition
   function heldByPosture(n) {
-    return !!(n._propLie || n._propBed || n._propSeat
+    return !!(n._propLie || n._propBed || n._propSeat || n._lifeHold      // (_lifeHold: on a bench, a bar, at a sink: systems/prisonlife.js)
       || (n.char && (n.char.sitting || n.char.lying))
       || (CBZ.moves && CBZ.moves.busy && CBZ.moves.busy(n))
       || (CBZ.propArcActive && CBZ.propArcActive(n)));
@@ -195,11 +195,8 @@
       const r = n.region;
       const tx = r ? (r[0] + r[1]) * 0.5 : 0, tz = r ? (r[2] + r[3]) * 0.5 : 35;
       n._lifeHeading = Math.atan2(tx - gp.x, tz - gp.z);
-    } else if (roll < actionCut) {
-      n._lifeActivity = "activity";       // stretch, shadow-box, work a bench
-      n._lifeT = 3.5 + econ.rng() * 6.5;
-      n._lifeX = gp.x; n._lifeZ = gp.z;
-      n._lifeHeading = n.group.rotation.y;
+    } else if (roll < actionCut && CBZ.prisonLife && CBZ.prisonLife.idle(n)) {
+      n._lifeActivity = null;             // a stretch, a set of push-ups: systems/prisonlife.js has him
     } else {
       n._lifeActivity = "walk";
       n._lifeT = 6 + econ.rng() * 10;
@@ -208,6 +205,9 @@
   }
 
   function purposefulRoutine(n, dt, speed, gp, imp, curfew) {
+    // he is in the middle of something (systems/prisonlife.js): it set his
+    // target and says how fast, 0 for stood at it
+    if (n._life) { n._lifeActivity = null; n.activityState = "life"; return n._life.speed; }
     if (curfew || !calmForRoutine(n, imp)) {
       n._lifeActivity = null; n._lifeT = 0;
       n.activityState = n.aiState || "idle";
@@ -233,21 +233,13 @@
     const close = routed ? false : (n.target ? Math.hypot(n.target.x - gp.x, n.target.z - gp.z) < 0.65 : true);
     if (!n._lifeActivity || n._lifeT <= 0 || (n._lifeActivity === "walk" && close)) chooseRoutine(n, gp);
     n.activityState = n._lifeActivity;
-    if (n._lifeActivity === "stand" || n._lifeActivity === "activity") {
+    if (n._life) return n._life.speed;
+    if (n._lifeActivity === "stand") {
       n.target.set(n._lifeX, 0, n._lifeZ);
       n._faceYaw = n._lifeHeading; n._faceTTL = 0.25;    // the mover turns him, at a man's rate
       return 0;
     }
     return speed * 0.78;                   // calm transit, not perpetual sprinting
-  }
-
-  function poseRoutine(n, dt) {
-    if (n.activityState !== "activity" || !n.char || !n.char.parts) return;
-    n._lifePhase = (n._lifePhase || 0) + dt * 3.2;
-    const sw = Math.sin(n._lifePhase) * 0.34;
-    const la = n.char.parts.la, ra = n.char.parts.ra;
-    if (la) la.rotation.x = CBZ.damp(la.rotation.x, -0.78 + sw, 10, dt);
-    if (ra) ra.rotation.x = CBZ.damp(ra.rotation.x, -0.78 - sw, 10, dt);
   }
 
   function updateNpc(n, dt, cx, cz) {
@@ -365,7 +357,7 @@
        with racks reserved for them. `kind` is stamped at line 26 on every body
        this factory makes; the old `role` test stays as an OR. */
     const convict = V2 ? (n.kind === "inmate" || n.role === "inmate") : n.role === "inmate";
-    const curfew = !!(CFG2.NPC_SCHEDULES && convict && hasHousing && !imp &&
+    const curfew = !!(CFG2.NPC_SCHEDULES && convict && hasHousing && !imp && !n._life &&
         schedIn &&
         (!n.aiState || n.aiState === "wander" || n.aiState === "socialize"));
     if (curfew) {
@@ -493,7 +485,7 @@
         M.step(m, gp, n.group.rotation.y, gp.x, gp.z, O, dt);
       } else {
         O.speed = speed > 0 ? speed : 0;
-        O.stop = 0.3;
+        O.stop = n._life ? n._life.stop : 0.3;     // (his place in the chow line is a place, not an area)
         O.leg = onLeg(n);
         O.accel = O.speed > 3 ? 5.2 : 0;           // a man breaking into a run gets going harder
         if (O.lod === 0 && O.speed > 0) { O.nbrN = jailNbrs(gp, _nbrs); O.nbrs = _nbrs; }
@@ -522,7 +514,6 @@
       // (a knockback shove is ground moving under him, not strides)
       if (near) animChar(n.char, Math.min(m.gs, m.speed + 0.4), dt);
     }
-    if (near) poseRoutine(n, dt);
 
     // thieves still try to pickpocket the player when close (near only)
     if (n.role === "thief" && d2 < 400) {

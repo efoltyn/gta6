@@ -173,6 +173,8 @@
       h.on = true; h.k = 1; h.pose = "grip";
       h.p.set(x + gx / gl * 0.36, y + 0.07, z + gz / gl * 0.36);
       dir(B, -0.55 - 0.5 * tip, 0.8 - 1.3 * tip, 0.1, h.n); dir(B, 0.62, 0.22, 0.75, h.a);
+      if (!p.bowl) p.bowl = new THREE.Vector3();
+      p.bowl.set(x, y - 0.045, z); p.tip = tip; p.full = k > 0.22 && k < 0.68;
     }
     return ALL;
   };
@@ -423,7 +425,7 @@
     arm(T, "l", -0.8, 0.12, -1.4); arm(T, "r", -0.8, 0.12, -1.4);
     p.z = z; p.y = y;
     if (k < 0.9) { put(B, "l", w, y, z, 1, 0.1, -0.25, 0, 0.35, 1, "plant"); put(B, "r", -w, y, z, -1, 0.1, -0.25, 0, 0.35, 1, "plant"); }
-    return p.move ? (BODY | ARML | ARMR) : BODY | ARML | ARMR;
+    return UPPER;
   };
   // hands up on the man with the ball / waiting for a rebound: p.up 0 low and
   // wide, 1 both arms straight up; p.jump metres off the floor
@@ -465,7 +467,7 @@
       put(B, "l", 0.12 + Math.cos(a) * r, y + 0.02, 0.42 + Math.sin(a) * r, 0, 1, 0.1, -0.3, 0, 1, "plant"); put(B, "r", -0.12 - Math.cos(a) * r, y + 0.02, 0.42 + Math.sin(a) * r, 0, 1, 0.1, 0.3, 0, 1, "plant");
       return UPPER;
     }
-    put(B, "l", 0.17, y + 0.02, 0.27, 0.35, 0.94, 0, -0.9, 0, 0.45, "relaxed" === "x" ? "plant" : "plant");
+    put(B, "l", 0.17, y + 0.02, 0.27, 0.35, 0.94, 0, -0.9, 0, 0.45, "plant");
     if (p.from && p.to) {
       const h = B.hands.r; h.on = true; h.k = 1; h.pose = "card";
       h.p.set(mix(p.from.x, p.to.x, go), mix(p.from.y, p.to.y, go) + 0.015 + 0.20 * lift * (p.hard || 0.6) - 0.01 * hit, mix(p.from.z, p.to.z, go));
@@ -510,7 +512,7 @@
     arm(T, "l", -0.85 - 0.3 * o, -0.02, -1.35 + 0.5 * o); arm(T, "r", -0.85 - 0.3 * o, -0.02, -1.35 + 0.5 * o);
     const y = 1.02 - 0.06 * o, z = 0.33 + 0.26 * o;
     put(B, "l", 0.17, y, z, 0.7, -0.7, 0.1, -0.7, 0.15, 0.7, "open"); put(B, "r", -0.17, y - 0.05, z, -0.7, -0.7, 0.1, 0.7, 0.15, 0.7, "open");
-    return p.walk ? UPPER : UPPER;
+    return UPPER;
   };
   /* FOLDING at a table: hands out to the corners and in (p.k one fold), the
      cloth smoothed flat at the end */
@@ -611,10 +613,9 @@
     if (VP()) VP().kill(n.char);
     const i = live.indexOf(B); if (i >= 0) live.splice(i, 1);
   }
-  const EMPTY = 0;
   function row(ch, T, B) {
     B.root.on = false; B.hands.l.on = false; B.hands.r.on = false; B.psi[0] = B.psi[1] = null; B.phone = 0;
-    if (!B.fn) return EMPTY;
+    if (!B.fn) return 0;
     T[DROP] = 0;
     return B.fn(ch, T, B.p, B);
   }
@@ -671,8 +672,7 @@
       if (B.fn) {
         ch._sKeepLegs = B.root.on;                            // (entities/gait.js plants nobody's feet for him now)
         rootStep(B, ch, dt);                                  // (before the legs are solved: the pose reads where the hips are)
-        const mask = vp.set(ch, "life", B, B.rate);
-        void mask;
+        vp.set(ch, "life", B, B.rate);
         vp.write(ch, dt);
         feet(B, ch);
         ch.group.updateWorldMatrix(true, false);

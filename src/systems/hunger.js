@@ -215,6 +215,13 @@
     g._oocHunger = clampNum(0, 100, g._oocHunger + fill);
     CBZ.player.hunger = g._oocHunger;
   }
+  // so much food, whatever it was: a spoonful off a chow tray (systems/prisonlife.js)
+  function feed(fill) {
+    if (g.mode === "city") return;
+    if (g._oocHunger == null) g._oocHunger = PLAYER_START;
+    g._oocHunger = clampNum(0, 100, g._oocHunger + fill);
+    CBZ.player.hunger = g._oocHunger;
+  }
 
   // ============================================================
   //  PART 2 — NPC COHORT HUNGER + FAMINE
@@ -456,6 +463,7 @@
 
   CBZ.hunger = {
     onConsume: onConsume,
+    feed: feed,
     mealCost: mealCost,
     miseryIndex: miseryIndex,
     summary: summary,

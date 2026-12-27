@@ -256,6 +256,10 @@
       const stainless = K.skin("steel", 0xb5bbc1, 0.35), black = K.skin("steel", 0x1c1e22, 0.7);
       const faceMat = phoneFace();
       const fz = z + 0.18;                                   // the wall face
+      /* the handset comes off its hook (systems/prisonlife.js puts it to a
+         man's ear): its own mesh a phone, the grip at the origin */
+      const hs = [new THREE.CylinderGeometry(0.019, 0.019, 0.2, 8), new THREE.CylinderGeometry(0.034, 0.038, 0.045, 12).rotateX(Math.PI / 2).translate(0, 0.102, 0.014), new THREE.CylinderGeometry(0.034, 0.038, 0.045, 12).rotateX(Math.PI / 2).translate(0, -0.102, 0.014)];
+      CBZ.prisonPhones = [];
       for (let i = -1; i <= 1; i++) {
         const px = x + i * 1.15;
         K.stat(new THREE.BoxGeometry(0.34, 0.52, 0.1), stainless, px, 1.38, fz + 0.05, {});
@@ -264,9 +268,9 @@
         // handset on the hook on its left flank: earpiece, grip, mouthpiece
         const hx = px - 0.21;
         K.stat(new THREE.BoxGeometry(0.06, 0.08, 0.04), stainless, hx + 0.02, 1.5, fz + 0.06, { cast: false });   // hook
-        K.stat(new THREE.CylinderGeometry(0.022, 0.022, 0.2, 8), black, hx, 1.4, fz + 0.1, { cast: false });
-        K.stat(new THREE.CylinderGeometry(0.04, 0.036, 0.05, 10), black, hx, 1.52, fz + 0.1, { cast: false });
-        K.stat(new THREE.CylinderGeometry(0.036, 0.04, 0.05, 10), black, hx, 1.28, fz + 0.1, { cast: false });
+        const set = new THREE.Mesh(THREE.BufferGeometryUtils.mergeBufferGeometries(hs.map((g) => g.clone()), false), black);
+        set.position.set(hx, 1.4, fz + 0.1); set.userData.dynamic = true; set.userData.mover = true; ROOT.add(set);
+        CBZ.prisonPhones.push({ i: i + 1, x: px, z: fz + 0.47, hx: hx, hz: fz + 0.1, lean: 0.45, set: set });
         const cord = new THREE.CatmullRomCurve3([
           new THREE.Vector3(hx, 1.25, fz + 0.1), new THREE.Vector3(hx - 0.02, 1.02, fz + 0.14),
           new THREE.Vector3(px - 0.08, 0.98, fz + 0.12), new THREE.Vector3(px - 0.06, 1.13, fz + 0.06),
