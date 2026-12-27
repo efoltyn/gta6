@@ -18,6 +18,8 @@
                    stand     ten people stand about
                    gesture   one of each thing entities/jostle.js does to a body
                              (say=1 sorry, 2 what, 3 hand to the shoulder: all nine)
+                   rows      `n` people of the instanced crowd (entities/crowdgpu.js)
+                             in one line, as a street, a march and the far view draw them
            speed   m/s (default: each his own)
            cast    as in the humans kit, replaces the ten (+trait: tough, tired, phone, case, drunk, or a walk's own name)
            style   everybody walks this one (CBZ.walkStyle.list)
@@ -28,8 +30,8 @@ CBZ.lab.kit("walkers", {
   files: ["src/entities/character.js", "src/entities/gait.js", "src/entities/moves.js", "src/entities/moves_posture.js", "src/entities/poses.js",
     "src/systems/fphands.js", "src/entities/heritage.js", "src/entities/footwear.js", "src/entities/headwear.js", "src/city/clothes.js", "src/city/outfits.js",
     "src/systems/humancontact.js", "src/systems/verbs.js", "src/systems/verbs_strike.js", "src/entities/meleeposes.js", "src/systems/bodyfall.js",
-    "src/systems/bodymove.js", "src/systems/reactions.js", "src/systems/facial.js", "src/systems/voice.js"],
-  symbols: ["human", "animChar", "moves", "humanContact", "jostle", "faceMood", "verbs", "cityOutfitCatalog", "cityApplyClothes", "makeGrid"],
+    "src/systems/bodymove.js", "src/systems/reactions.js", "src/systems/facial.js", "src/systems/voice.js", "src/entities/crowdgpu.js"],
+  symbols: ["crowdGPU", "human", "animChar", "moves", "humanContact", "jostle", "faceMood", "verbs", "cityOutfitCatalog", "cityApplyClothes", "makeGrid"],
   params: { scene: "parade", n: 26, seed: 1 },
   duration: 6,
   setup: function (W, P) {
@@ -170,6 +172,20 @@ CBZ.lab.kit("walkers", {
         J.aside(A[7].char, 1, 0, null, 1.6);
       });
       W.every(function () { if (J && !P.say && W.t() > 0.5 && W.t() < 2) { J.brace(A[0].char, 1, 0); J.tuck(A[8].char, 0, 0.06); } });
+    } else if (S === "rows") {
+      const G = CBZ.crowdGPU, n = Math.min(14, +P.n || 14), rows = W.rows = [], L = G.layer({ name: "rows", cap: 64, parent: W.scene, maxDraw: 200 }), v = +P.speed || 1.25;
+      const SH = [0x2c3e5c, 0x6e2b33, 0x33573b, 0x1d2333, 0xe8e6e0, 0x7a3fb0, 0x444a52, 0xc9a23a, 0x23262b, 0x356b9a], HR = [0x1a1410, 0x3b2a1a, 0x101010, 0x8a6a3a, 0x55524e, 0x2a2018, 0xd8d0c0, 0x4a3520];
+      for (let i = 0; i < n; i++) rows.push({ look: G.look({ build: i % 2 ? "f" : "m", skin: SKIN[(i * 3) & 7], shirt: SH[i % 10], pants: [0x2a3446, 0x3b3f47, 0x4a4036][i % 3], hair: HR[(i * 5) & 7], shoes: 0x2b2b2b, sleeve: SH[i % 10], civilian: true }),
+        x: (i - (n - 1) / 2) * 1.05 - 4, ph: (i * 0.618) % 1 });
+      const plain = G.clip("walk"), read = G.clip("readWalk"), call = G.clip("phoneWalk"), TAU = Math.PI * 2;
+      CBZ.onUpdate(30, function (dt) {
+        L.begin(); const now = G.now();
+        rows.forEach(function (a, i) {
+          const w = i === 5 && read ? read : i === 8 ? call : G.walkOf ? G.walkOf(a.look, P.style || undefined) : plain, rate = v * w.radPerM / TAU; a.x += v * dt; a.ph += rate * dt;
+          L.add(a.x, 0, 0, YAW, a.look, w.index, a.ph - now * rate, rate, 1, 0, 0, 0, 0, i, 0, 1);
+        });
+        L.commit();
+      });
     } else if (S === "bump") {
       W.you = W.add("player", { name: "you", at: [-5, 0], yaw: 90, noFrame: true }); youIn = true;
       const run = +P.run === 1, who = String(P.who || "one");
@@ -192,7 +208,7 @@ CBZ.lab.kit("walkers", {
       }
       const mm = /^mean:([-\d.]+):([\d.]+):([\d.]+)$/.exec(cam);
       if (mm) {
-        let x = 0; for (let i = 0; i < all.length; i++) x += all[i].pos.x; x /= all.length;
+        let x = 0; if (W.rows) { for (const r of W.rows) x += r.x / W.rows.length; } else for (let i = 0; i < all.length; i++) x += all[i].pos.x / all.length;
         const y = +mm[1] * Math.PI / 180, d = +mm[2];
         cam = "at:" + [x + Math.sin(y) * d, +mm[3], Math.cos(y) * d].map(function (v) { return v.toFixed(4); }).join(",") + ":" + [x, 0.9, 0].map(function (v) { return v.toFixed(4); }).join(",");
       }
@@ -217,7 +233,7 @@ CBZ.lab.kit("walkers", {
       }
     });
   },
-  frame: function (W) { return (W.people || []).map(function (a) { return a.group; }); },
+  frame: function (W) { return W.rows ? { x: 0, y: 0.9, z: 0, r: 8 } : (W.people || []).map(function (a) { return a.group; }); },
   probe: function (W) {
     const HC = CBZ.humanContact && CBZ.humanContact.stats ? CBZ.humanContact.stats() : null;
     const data = {

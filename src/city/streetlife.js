@@ -864,7 +864,7 @@
   const mRes = [];                                   // row -> who of the town he is (city/residents.js key), or null: somebody passing through
   const mLat = new Float32Array(CAP), mFwd = new Float32Array(CAP), mSLat = new Float32Array(CAP), mSFwd = new Float32Array(CAP);
   const mTX = new Float32Array(CAP), mTZ = new Float32Array(CAP), mTY = new Float32Array(CAP), mFace = new Float32Array(CAP);
-  const mStand = new Uint8Array(CAP), mWalkClip = new Uint8Array(CAP), mRig = new Int16Array(CAP).fill(-1), mPhone = new Uint8Array(CAP);
+  const mStand = new Uint8Array(CAP), mWalkClip = new Uint8Array(CAP), mRig = new Int16Array(CAP).fill(-1), mPhone = new Uint8Array(CAP), mLike = new Uint8Array(CAP);
   const mPace = new Float32Array(CAP);
 
   function allocGroup() {
@@ -985,12 +985,12 @@
     const rpm = function (id, d) { const c = C && C.clip ? C.clip(id) : null; return (c && c.radPerM) || d; };
     CL = {
       idle: ST.clip("idle"), walk: ST.clip("walk"), run: ST.clip("run"), sit: ST.clip("sit"),
-      talk: ST.clip("talk"), talkWalk: ST.clip("talkWalk"), phone: ST.clip("phone"), phoneWalk: ST.clip("phoneWalk"), smoke: ST.clip("smoke"),
+      talk: ST.clip("talk"), talkWalk: ST.clip("talkWalk"), phone: ST.clip("phone"), phoneWalk: ST.clip("phoneWalk"), readWalk: ST.clip("readWalk"), smoke: ST.clip("smoke"),
       rpm: {}, wait: {},
     };
     for (const w of ["easy", "pocket", "pockets", "folded", "hip", "front", "back"]) CL.wait[w] = ST.clip("wait" + w[0].toUpperCase() + w.slice(1));
     CL.rpm[CL.walk] = rpm("walk", 4.4); CL.rpm[CL.run] = rpm("run", 2.3);
-    CL.rpm[CL.talkWalk] = rpm("talkWalk", CL.rpm[CL.walk]); CL.rpm[CL.phoneWalk] = rpm("phoneWalk", CL.rpm[CL.walk]);
+    for (const id of ["talkWalk", "phoneWalk", "readWalk"]) CL.rpm[CL[id]] = rpm(id, CL.rpm[CL.walk]);
     CL.period = {};
     CL.period[CL.idle] = 4; CL.period[CL.sit] = 4; CL.period[CL.talk] = 5.6; CL.period[CL.phone] = 4; CL.period[CL.smoke] = 5.2;
     return CL;
@@ -1027,7 +1027,7 @@
       const r = ms[i];
       let lat = 0, fwd = 0;
       if (file) { lat = 0; let k = 0; for (let j = 0; j < ms.length; j++) if (j !== i && (mFwd[ms[j]] > mFwd[r] + 0.02 || Math.abs(mFwd[ms[j]] - mFwd[r]) <= 0.02 && j < i)) k++; fwd = -k * 0.95; }      // (in the order they walk in: by the list the child went through both parents to the end)
-      else if (n === 2) { lat = i ? 0.42 : -0.42; fwd = i ? -0.08 : 0; }
+      else if (n === 2) { lat = (i ? 1 : -1) * (kind === KIND.COUPLE ? 0.33 : 0.38); fwd = i ? -0.08 : 0; }
       else if (n === 3) {
         if (kind === KIND.FAMILY) { if (i < 2) { lat = i ? 0.4 : -0.4; } else { lat = 0; fwd = 0.95; } }
         else if (hw >= 1.2) { lat = (i - 1) * 0.78; fwd = i === 1 ? 0.06 : 0; }
@@ -1160,13 +1160,39 @@
     return { who: out, pace: pace };
   }
 
+  /* HOW EACH OF THEM WALKS (entities/gait.js walkStyle; entities/crowdgpu.js has a clip of each): grey hair says his years, the
+     errand and the company he is in say the rest. The body he gets when you come near walks the same way. */
+  const LIKES = ["easy", "brisk", "loose", "tough", "heavy", "tired", "old", "elder", "heels", "prim"];
+  const GOES = [];
+  GOES[KIND.SOLO] = [["brisk", "easy", "loose", "tired", "heavy", "easy", "tough", "brisk"], ["easy", "brisk", "heels", "prim", "brisk", "tired", "easy", "heavy"]];
+  GOES[KIND.COUPLE] = [["easy", "easy", "loose", "heavy", "tough"], ["easy", "heels", "easy", "prim"]];
+  GOES[KIND.FRIENDS] = [["easy", "loose", "tough", "easy", "heavy"], ["easy", "heels", "brisk", "easy", "heavy"]];
+  GOES[KIND.FAMILY] = [["easy", "tired", "heavy", "easy"], ["easy", "tired", "brisk", "easy"]];
+  GOES[KIND.WORK] = [["brisk", "easy", "brisk", "heavy", "tired"], ["heels", "brisk", "prim", "heels"]];
+  GOES[KIND.YOUNG] = [["loose", "tough", "loose", "easy"], ["easy", "brisk", "heels", "easy"]];
+  function likeOf(kind, r) {
+    const C = CBZ.crowdGPU, L = !mKid[r] && C && C.lookOf ? C.lookOf(S.look[r]) : null; if (!L) return 0;
+    const years = C.greyed && C.greyed(L.hair); if (years) return LIKES.indexOf(years);
+    const of = (GOES[kind] || GOES[KIND.SOLO])[L.build === "f" ? 1 : 0]; return LIKES.indexOf(of[Math.floor(seedOf(r) * 97) % of.length]);
+  }
+  // his walk far off: the clip and how fast it runs a metre
+  const _wk = { index: 0, radPerM: 4.4 };
+  function walkOf(C, r) { const G = CBZ.crowdGPU, w = G && G.walkOf ? G.walkOf(S.look[r], LIKES[mLike[r]]) : null; if (w) return w; _wk.index = C.walk; _wk.radPerM = C.rpm[C.walk] || 4.4; return _wk; }
+  // the pace they keep together: nearly the slowest one's; somebody alone goes at his own, slower with a phone before his eyes
+  function paceOf(g, pace) {
+    const list = CBZ.walkStyle && CBZ.walkStyle.list, ms = members(g, _ms3); if (!list || !ms.length) return pace; let least = 9, all = 0;
+    for (const r of ms) { const k = (mKid[r] ? 1 : list[LIKES[mLike[r]]].pace / 1.36) * (mPhone[r] === 2 ? 0.76 : mPhone[r] ? 0.9 : 1); least = Math.min(least, k); all += k; }
+    return clamp(pace * (0.65 * least + 0.35 * all / ms.length), 0.62, 1.75);
+  }
+  const _ms3 = [];
+
   function makeRow(g, x, y, z, yaw, look, kid) {
     const G = storeGroup(); if (!G) return -1;
     const C = clips();
     const r = G.add(x, y, z, yaw, look, C.idle, rnd(), 0.25, kid ? { scale: 0.64 + rnd() * 0.1, prot: true } : { scale: 0.95 + rnd() * 0.1 });
     if (r < 0) return -1;
     S.pnow[r] = 1; S.posT[r] = stamp();
-    notHim(r); mKid[r] = kid ? 1 : 0; mRig[r] = -1; mStand[r] = 0; mPhone[r] = 0; mLat[r] = 0; mFwd[r] = 0;
+    notHim(r); mKid[r] = kid ? 1 : 0; mRig[r] = -1; mStand[r] = 0; mPhone[r] = 0; mLat[r] = 0; mFwd[r] = 0; mLike[r] = likeOf(gKind[g], r);
     if (!addMember(g, r)) { G.remove(r); return -1; }
     return r;
   }
@@ -1227,9 +1253,10 @@
     const y = edgeY(site, e, u);
     for (const p of cs.who) {
       const r = makeRow(g, x, y, z, 0, dress(gr.kind, p.fem, p.kid, ring.mix, h, p.res), p.kid); isHim(r, p.res);
-      if (r >= 0) mPhone[r] = gr.kind === KIND.SOLO && rnd() < 0.18 ? 1 : 0;
+      if (r >= 0) mPhone[r] = gr.kind === KIND.SOLO && rnd() < 0.18 ? seedOf(r) < 0.55 ? 2 : 1 : 0;
     }
     if (!gN[g]) { freeGroup(g); return 0; }
+    gSpd[g] = gCur[g] = paceOf(g, cs.pace);
     enterEdge(g, e);
     pickGoal(g);
     anchorOnEdge(g);
@@ -2331,12 +2358,13 @@
       // the clip
       const scale = S.scale[r] || 1;
       if (moving && speed > 0.25) {
-        let clip = flee ? C.run : C.walk;
+        let clip = C.run, rpm = 0;
         if (!flee) {
-          if (mPhone[r]) clip = C.phoneWalk;
+          if (mPhone[r]) clip = mPhone[r] === 2 ? C.readWalk : C.phoneWalk;
           else if (ms.length > 1 && gTalk[g] === i && !mKid[r]) clip = C.talkWalk;
+          else { const w = walkOf(C, r); clip = w.index; rpm = w.radPerM; }
         }
-        const rate = speed * (C.rpm[clip] || 4.4) / (TAU * scale);
+        const rate = speed * (rpm || C.rpm[clip] || 4.4) / (TAU * scale);
         if (S.clip[r] !== clip) S.clip[r] = clip;
         S.rate[r] = rate; S.phase[r] = (S.phase[r] % 1 + 1) % 1;
       } else {
@@ -2454,6 +2482,7 @@
     ped._roleSeedX = r + seedOf(r) * 100; ped._roleSeedZ = (S.look[r] | 0) * 1.7;
     if (ped.char) { ped._way = ped.char.standWay = waitOf(r); ped.char.standSide = -1; if (CBZ.stands) CBZ.stands.clear(ped.char, sp > 0.25 ? 0 : -1); }
     if (CBZ.setCharPose && ped.char) CBZ.setCharPose(ped.char, "stand");
+    if (ped.char && CBZ.walkStyle) { ped.char._wsWho = ped; CBZ.walkStyle.know(ped.char, { style: LIKES[mLike[r]], seed: r + seedOf(r) }); }
     if (ped.char && sp > 0.25) ped.char.phase = (((S.phase[r] || 0) % 1) + 1) % 1 * TAU;
     ped._streetRow = r; ped._res = null;
     if (mRes[r] && CBZ.residents) { const RS = CBZ.residents, q = RS.parse(mRes[r]); if (q) { const w = RS.who(q.h, q.i); ped.name = w.name || ped.name; ped.gender = w.gender; ped.job = RS.job(mRes[r]); ped.nameKnown = RS.met(mRes[r]); RS.body(mRes[r], ped); } }
@@ -2493,9 +2522,9 @@
           const C = clips();
           if (sp > 0.25) {
             const flee = (g >= 0 && gUsed[g] && gMode[g] === MODE.FLEE) || ped.state === "flee" || sp >= 2.6;
-            const clip = flee ? C.run : C.walk;
+            const w = flee ? null : walkOf(C, r), clip = w ? w.index : C.run;
             const scale = S.scale[r] || 1;
-            const rate = sp * (C.rpm[clip] || 4.4) / (TAU * scale);
+            const rate = sp * (w ? w.radPerM : C.rpm[clip] || 4.4) / (TAU * scale);
             S.vx[r] = vx; S.vz[r] = vz;
             S.clip[r] = clip; S.rate[r] = rate;
             S.phase[r] = ped.char ? (((ped.char.phase || 0) / TAU) % 1 + 1) % 1 : S.phase[r];

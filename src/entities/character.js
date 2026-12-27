@@ -1178,7 +1178,7 @@
        PELVIC obliquity while keeping a MORE STABLE torso and head, and men
        recruit the shoulders and arms more. So sway goes UP while yaw and arm
        swing go DOWN — the earlier guess had the upper body backwards. */
-    gait: gaitStyle({ step: 0.86, hipAmp: 0.94, armAmp: 0.88, sway: 1.35, yaw: 0.82 }),
+    gait: gaitStyle({ step: 0.95, hipAmp: 0.94, armAmp: 0.88, sway: 1.35, yaw: 0.82 }),
   });
 
   // what a girl grows toward (childProfile): the measures her chart was drawn
@@ -6228,7 +6228,7 @@
   function Rig() {
     this._aa = this._ab = this._abSpd = this._aimHold = this._animAt = this._armCarry = this._armGear = this._armGearZ = this._armP = this._armT =
     this._armV = this._armW = this._autoLod = this._badTeeth = this._bareNeck = this._bladeNeck = this._bodyVol = this._bp = this._bpLp = this._bpN =
-    this._bpNf = this._bpNn = this._cb = this._clothFitDone = this._clothesKey = this._clothesMat = this._combatKit = this._compMeshes =
+    this._bpNf = this._bpNn = this._cb = this._cbY = this._clothFitDone = this._clothesKey = this._clothesMat = this._combatKit = this._compMeshes =
     this._compRecipe = this._detailKit = this._detailShades = this._dutyKit = this._earAt = this._earK = this._fa = this._faceActor = this._faceIx =
     this._faceOrphan = this._faceOv = this._facePoseP = this._faceReg = this._ffY = this._fitOn = this._fw = this._gFeetNow = this._gFootW =
     this._gG = this._gHeel0 = this._gHeel1 = this._gOn = this._gSt = this._gTurn0 = this._gTurn1 = this._gloved = this._groom0 = this._groomed =
@@ -11287,9 +11287,10 @@
     // ---- body: bob (2× stride), side sway, forward lean, counter-rotation --
     // CoM is lowest at double support (feet furthest apart, |sinθ| max).
     // (a crouched body that RUNS comes up a little off its deepest squat)
-    const bobTarget = GB ? GB.bob * GA.bob - cb * (0.38 - 0.11 * Math.min(1, speed / 2.6))
+    if (cb > 0.001 || ch._cbY) { ch._cbY = damp(ch._cbY || 0, cb, 16, dt); if (cb < 0.002 && ch._cbY < 0.002) ch._cbY = 0; }      // (he goes down into it, he is not dropped)
+    const bobTarget = GB ? GB.bob * GA.bob - (ch._cbY || 0) * (0.38 - 0.11 * Math.min(1, speed / 2.6))
       : (moving ? -Math.abs(sinP) * (0.03 + 0.05 * norm + 0.03 * run2) * GA.bob : 0) - cb * 0.38;
-    const idleBreath = moving ? 0 : Math.sin(ch.breath * 2.2) * 0.012;
+    const idleBreath = (GB ? 1 - GB.on : moving ? 0 : 1) * Math.sin(ch.breath * 2.2) * 0.012;
     // (the gait's own path is smooth already: a slow follow would lag it and flatten it)
     ch.bob = damp(ch.bob, bobTarget, GB ? 60 : 12, dt);
     ch.body.position.y = ch.bob + idleBreath;
@@ -11600,7 +11601,7 @@
         ch.neck.rotation.z = damp(ch.neck.rotation.z, -0.02 + Math.sin(huT * 1.15 + seed) * 0.018, 9, dt);
         ch._huNeck = true;
       } else {
-        ch.neck.rotation.x = damp(ch.neck.rotation.x, (GA.look || 0) * (0.4 + 0.6 * wkK) * (1 - runK) - (ch.lean + (GB ? GB.jx : 0)) * 0.7 + (moving ? Math.sin(ch.phase * 2) * 0.02 * (1 - 0.6 * wkK) : 0), 9, dt);
+        ch.neck.rotation.x = damp(ch.neck.rotation.x, (GA.look || 0) * (0.4 + 0.6 * wkK) * (1 - runK) + (GB ? GB.look : 0) - (ch.lean + (GB ? GB.jx : 0)) * 0.7 + (moving ? Math.sin(ch.phase * 2) * 0.02 * (1 - 0.6 * wkK) : 0), 9, dt);
         ch.neck.rotation.z = damp(ch.neck.rotation.z, -(ch.sway + (GB ? GB.jz : 0)) * 0.85, 14, dt);
         // (the shoulders turn under it: taken off again before the next step reads the neck)
         const hs = 0.88 * ch._hsT + 0.6 * (ch._jyD || 0);
