@@ -69,6 +69,7 @@
     if (held === "detonator" && !((s.planted | 0) > 0)) return null;
     if (held === "grenade" && !((s.grenades | 0) > 0)) return null;
     if (held === "smoke" && !((s.smokes | 0) > 0)) return null;
+    if (held === "rod" && !s.rod) return null;                 // the line is in: the rod goes back on its rest
     return held || null;
   }
 
