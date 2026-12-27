@@ -55,7 +55,7 @@
   const HID = Object.keys(HER), hix = {}; HID.forEach((h, i) => { hix[h] = i; });
   // how far people of one family lie apart, one feature at a time
   const SPREAD = { noseWide: 0.30, noseLong: 0.26, noseHump: 0.30, bridgeWide: 0.30, tipWide: 0.34, wings: 0.26, chinOut: 0.20, chinWide: 0.26, chinLong: 0.10, cheekbones: 0.30, mouthWide: 0.28, lipLow: 0.30, lipUp: 0.30, eyeBig: 0.20, eyeOpen: 0.24, browHigh: 0.35 };
-  const SEX = { m: { square: 0.16, chinWide: 0.14, eyeOpen: 0.42, noseLong: 0.05 }, f: { eyeBig: 0.32, eyeOpen: 0.26, lipLow: 0.28, lipUp: 0.30, noseWide: -0.16, noseLong: -0.12, wings: -0.1, chinWide: -0.12, oval: 0.22 }, t: { eyeOpen: 0.42, eyeBig: 0.15 }, c: { eyeOpen: 0.34, lipLow: 0.1 } };
+  const SEX = { m: { square: 0.16, chinWide: 0.14, eyeOpen: 0.42, noseLong: 0.05 }, f: { eyeBig: 0.66, eyeOpen: 0.52, lipLow: 0.16, lipUp: 0.20, noseWide: -0.30, noseLong: -0.22, tipWide: -0.25, wings: -0.18, chinWide: -0.34, oval: 0.42, cheekbones: 0.25 }, t: { eyeOpen: 0.42, eyeBig: 0.15 }, c: { eyeOpen: 0.34, lipLow: 0.1 } };
   const FAMILY = [["black", "caribbean", "mixed", "carlatino"], ["white", "easteuro"], ["eastasian", "filipino", "seasian"], ["mideast", "southasian"], ["latino", "mexican", "centralam", "native"], ["islander"]];
   const famOf = HID.map((h) => FAMILY.findIndex((l) => l.includes(h))), CODE = "mftc";
   // form 2 bits, heritage 5, seed 6, weight 3 (-2..2), years 2 (0 young, 1 in between, 2 old), paint 2
@@ -87,7 +87,7 @@
     for (const k in w) { const v = Math.max(-1, Math.min(1, w[k])), nm = k + (v > 0 ? "+" : "-"); if (D.shape[nm]) add(P, nm, Math.abs(v)); }
     if (p.weight) add(P, p.weight > 0 ? "fat" : "thin", p.weight > 0 ? p.weight * 0.55 : -p.weight * 0.5);
     const eye = [P[N * 3], P[N * 3 + 1], P[N * 3 + 2], P[N * 3 + 3]];
-    seatBall(P, eye, f); ease(P, (fem ? 1.9 : kid ? 1.7 : 1.5) + (p.years > 1 ? 1.9 : p.years ? 0.8 : 0) + (all ? 0 : 0.7 * n())); closeLips(P);
+    seatBall(P, eye, f); ease(P, (fem ? 2.7 : kid ? 1.7 : 1.5) + (p.years > 1 ? 1.9 : p.years ? 0.8 : 0) + (all ? 0 : 0.7 * n())); closeLips(P);
     // no face is the same on both sides: the nose and the chin off the middle, one eye, one brow, one corner of the mouth higher
     const q = all ? 0 : 1, off = [n() * 1.0 * q, n() * 1.3 * q, n() * 0.6 * q, n() * 0.9 * q, n() * 1.0 * q];
     K = { id, P, eye, off, form: f, fem, kid, U: D.unit[f], seed: p.seed, years: p.years, weight: p.weight, paint: p.paint, her: HID[p.her] };
@@ -286,7 +286,7 @@
     return _seam[v];
   }
   function record(K, L, shade, far) {
-    const B = base(), U = K.U, f = K.form, st = shade & 7, grown = shade >> 3 & 3, top = shade >> 5, hard = st === 2 || st === 3 || st === 6, hood = st === 3, scar = st === 5 || st === 6, lined = Math.max(st === 4 ? 0.8 : 0, K.years * 0.42), R = new Uint8Array(L.src.length * 4), done = new Map();
+    const B = base(), U = K.U, f = K.form, st = shade & 7, grown = shade >> 3 & 3, top = shade >> 5, hard = st === 2 || st === 3 || st === 6, hood = st === 3, scar = st === 5 || st === 6, lined = Math.max(st === 4 ? 0.8 : 0, K.years > 1 ? 0.84 : K.years ? (K.fem ? 0.22 : 0.36) : 0), R = new Uint8Array(L.src.length * 4), done = new Map();
     const [ex, ey] = [M0[N * 3], M0[N * 3 + 1]], man = f === "m", stub = man ? (grown > 1 ? 0.95 : grown ? 0.72 : st === 1 ? 0.42 : st === 0 || st >= 4 ? 0.10 : 0.42) : 0, by = (t) => Math.max(0, Math.min(255, Math.round(255 * t))), spots = K.years < 2 && K.seed < 61 && { white: 5, easteuro: 6, mixed: 7 }[K.her] ? (K.seed % { white: 5, easteuro: 6, mixed: 7 }[K.her] === 0 ? 0.6 + 0.4 * (K.seed & 1) : 0) : 0;
     for (let i = 0; i < L.src.length; i++) {
       const F = L.src[i], v = L.half[F], side = F === v ? 1 : -1, q = scar ? F : v, had = done.get(q); if (had != null) { for (let a = 0; a < 4; a++) R[i * 4 + a] = R[had * 4 + a]; continue; } done.set(q, i);
@@ -295,13 +295,14 @@
       if (hooks.scalp && k !== 1 && y > 40) hair = 0.70 * hooks.scalp(f, ux, u, uz, k === 3, top);
       if (stub && hooks.grown && k !== 1 && k !== 3) { const thr = hooks.grown(f, ux, u, uz); hair = Math.max(hair, stub * thr * (1 - sm((lip - 0.40) / 0.12))); }
       if (B.edge[v]) { shut = Math.max(shut, 0.40 * B.edge[v]); blood = Math.max(blood, 0.45 * B.edge[v]); }
-      if (K.fem && e < 17 && y > ey - 3) { const q = (1 - sm((e - 6.5) / 5)) * sm((y - ey + 2) / 4); shut = Math.max(shut, (K.paint ? 0.80 : 0.52) * q); blood = lerp(blood, 0.10, q); }          // (lashes, and what is drawn along them)
+      if (K.fem && e < 17) { const q = (1 - sm((e - 6.5) / 5)) * sm((y - ey + 2) / 4), rim = B.edge[v] * (y > ey - 1 ? 1 : 0.5); shut = Math.max(shut, (K.paint ? 0.30 : 0.14) * q, (K.paint ? 0.92 : 0.66) * rim); blood = lerp(blood, 0.10, Math.max(q, rim)); }          // (the line of her lashes, what is drawn along it, and a breath of shade on the lid)
+      if (!k) shut *= 1 - 0.85 * g2(x, y, 31.5, 44.5, 6, 5);                // (the corner of a mouth is a dimple, not a slit running on into the cheek)
       if (lined) { dry += lined * front * (0.95 * sm((y - 148) / 14) * (1 - sm((y - 196) / 14)) + 0.9 * g2(x, y, ex + 24, ey - 1, 11, 13) + 0.8 * g2(x, y, ex, ey - 17, 19, 9) + 0.35 * g2(x, y, 40, 60, 24, 26)) + (y < 0 ? lined * 0.7 * front : 0); blood *= 1 + 0.35 * lined; }
       if (hard) { const n = 0.5 + 0.5 * Math.sin(x * 0.05 + 1.4 * Math.sin(y * 0.032 + 1.7)) * Math.sin(y * 0.052 + 1.2 * Math.sin(x * 0.037 + 0.6)); shut += front * (0.42 * g2(x, y, ex, ey - 9, 20, 13) + 0.24 * g2(x, y, 52, 58, 15, 22) + 0.30 * sm((n - 0.5) / 0.26) * (g2(x, y, 0, 185, 60, 24) + 0.8 * g2(x, y, 52, 86, 19, 19) + 0.5 * g2(x, y, 0, 20, 17, 12))) + 0.06; blood *= 1.55; dry += 0.3 * front; }
       if (hood) shut += 0.62 * sm((y - 66) / 48) * front + 0.12;
       if (scar && side > 0) { const t = cl((ey + 40 - y) / (ey - 22)), on = sm((ey + 43 - y) / 5) * sm((y - 60) / 6) * front, w = gs(x - (ex - 4 + 24 * t), 4.2) * on; blood += 0.55 * w; shine += 0.6 * w; shut += 0.16 * gs(x - (ex + 2 + 24 * t), 3.4) * on; }
       if (lip > 0.42 && k !== 1) blood = K.fem && K.paint > 1 ? 0.55 + 0.35 * (K.paint - 2) : K.fem ? 0.34 : K.kid ? 0.20 : 0.05;
-      if (lip > 0.30 && k !== 1) { const q = 1 - sm(seamAway(v) / 3.0); shut = Math.max(shut, 0.92 * q); shine = lerp(shine, -0.8, q); }      // (where they meet the upper lip shades the lower: a wet line shone there)
+      if (lip > 0.30 && k !== 1) { const q = (1 - sm(seamAway(v) / 3.0)) * (1 - sm((x - 20) / 7)); shut = Math.max(shut, 0.92 * q); shine = lerp(shine, -0.8, q); }      // (where they meet the upper lip shades the lower: a wet line shone there)
       hair = cl(hair); const o = i * 4; R[o] = by(cl(shut)); R[o + 1] = by(0.5 + 0.5 * cl(blood) * (1 - hair) - 0.5 * hair); R[o + 2] = by(k === 1 ? 0.62 : Math.max(lip, 0.30 * (1 - spots * front * (g2(x, y, 0, 98, 46, 26) + 0.45 * g2(x, y, 0, 175, 52, 30))))); R[o + 3] = by(0.13 + 0.105 * Math.max(-1, Math.min(1, dry > 0.02 ? -cl(dry) : shine)));
     }
     return R;
@@ -334,7 +335,7 @@
      woman's over it, thinner, with an arch; a child's is hardly there. */
   const BROW = {
     m: [[0, 8.5, 143.2, 9.0], [0.18, 16, 145.2, 11.0], [0.42, 27, 147.6, 10.4], [0.66, 38, 149.2, 8.8], [0.84, 47, 147.2, 6.4], [1, 55.5, 141.6, 3.2]],
-    f: [[0, 10.5, 146.0, 7.0], [0.18, 17, 148.0, 8.4], [0.42, 28, 151.2, 7.6], [0.64, 38, 153.6, 6.2], [0.83, 47, 151.4, 4.4], [1, 55.5, 145.4, 2.2]],
+    f: [[0, 10.0, 144.4, 8.0], [0.18, 17, 146.4, 9.6], [0.42, 28, 149.2, 9.0], [0.64, 38, 151.6, 7.4], [0.83, 47, 150.4, 5.2], [1, 56, 145.2, 2.4]],
     t: [[0, 10, 144.6, 6.6], [0.18, 17, 146.4, 8.2], [0.42, 28, 148.8, 7.6], [0.66, 38, 150.4, 6.4], [0.84, 46.5, 148.2, 4.6], [1, 54, 143.2, 2.4]],
     c: [[0, 11, 145.0, 5.0], [0.18, 18, 146.6, 6.4], [0.42, 28, 148.6, 6.0], [0.66, 37.5, 149.8, 5.0], [0.84, 45.5, 147.8, 3.6], [1, 52, 143.6, 2.0]],
   };
@@ -434,7 +435,7 @@
       }
       return [Float32Array.from(P), Float32Array.from(Q)];
     };
-    for (const s of [1, -1]) { const V = [[0.02, 0.46, 0.94], [1.10, 1.92], [0.02, 0.94]]; let b = uv.length / 2; for (const R of V) { for (const v of R) for (let i = 0; i < n; i++) uv.push(0.01 + 0.98 * i / (n - 1), v <= 1 ? (v * 44) / 256 : (46 + (v - 1) * 16) / 256); for (let j = 0; j + 1 < R.length; j++) for (let i = 0; i + 1 < n; i++) { const a = b + j * n + i, c = a + n; idx.push(a, a + 1, c, a + 1, c + 1, c); } b += R.length * n; } }
+    for (const s of [1, -1]) { const V = [[K.fem ? 0.02 : 0.16, 0.46, 0.94], [1.10, 1.92], [K.fem ? 0.04 : 0.2, 0.94]]; let b = uv.length / 2; for (const R of V) { for (const v of R) for (let i = 0; i < n; i++) uv.push(0.01 + 0.98 * i / (n - 1), v <= 1 ? (v * 44) / 256 : (46 + (v - 1) * 16) / 256); for (let j = 0; j + 1 < R.length; j++) for (let i = 0; i + 1 < n; i++) { const a = b + j * n + i, c = a + n; idx.push(a, a + 1, c, a + 1, c + 1, c); } b += R.length * n; } }
     const rest = lay(m.rest, 0); return moving(geometry(rest[0], rest[1], Float32Array.from(uv), Uint16Array.from(idx), null), rest, m.does.map((w, i) => lay(w, i + 1)));
   }
   /* THE HAIRS: one small picture, white on nothing, four rows from the top: a man's brow, a woman's, an old man's, and the lashes (their
@@ -457,8 +458,8 @@
       g.restore();
     }
     g.save(); g.beginPath(); g.rect(0, 212, W, 44); g.clip();
-    for (let i = 0; i < 74; i++) { const t = (i + 0.2 + 0.6 * r()) / 74; hair(t * W, 256, lerp(1.95, 1.15, t) + (r() - 0.5) * 0.3, 40 * (0.55 + 0.45 * r()), (t < 0.4 ? 0.35 : -0.35) * r(), 2.5, 0.95); }
-    { const G = g.createLinearGradient(0, 256, 0, 246); G.addColorStop(0, "rgba(255,255,255,0.95)"); G.addColorStop(1, "rgba(255,255,255,0)"); g.globalAlpha = 1; g.fillStyle = G; g.fillRect(0, 246, W, 10); } g.restore();
+    for (let i = 0; i < 96; i++) { const t = (i + 0.2 + 0.6 * r()) / 96; hair(t * W, 256, lerp(1.95, 1.15, t) + (r() - 0.5) * 0.3, 41 * (0.55 + 0.45 * r()), (t < 0.4 ? 0.35 : -0.35) * r(), 3.4, 1); }
+    { const G = g.createLinearGradient(0, 256, 0, 243); G.addColorStop(0, "rgba(255,255,255,1)"); G.addColorStop(0.45, "rgba(255,255,255,0.8)"); G.addColorStop(1, "rgba(255,255,255,0)"); g.globalAlpha = 1; g.fillStyle = G; g.fillRect(0, 243, W, 13); } g.restore();
     { const G = g.createLinearGradient(0, 210, 0, 194); G.addColorStop(0, "rgba(255,255,255,0.80)"); G.addColorStop(0.45, "rgba(255,255,255,0.36)"); G.addColorStop(1, "rgba(255,255,255,0)"); g.globalAlpha = 1; g.fillStyle = G; g.fillRect(0, 193, W, 18); }
     const t = new THREE.CanvasTexture(c); t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return (_hairs = t);
   }
@@ -481,7 +482,7 @@
   }
   function eyeCanvas(hex, state) {                                           // state: true or "raw" a drinker's, "blind" gone to milk
     const blind = state === "blind", raw = !!state && !blind;
-    const W = 256, c = document.createElement("canvas"); c.width = W; c.height = W; const g = c.getContext("2d"), r = dice(hex & 0xffffff), C = W / 2, k = W / 2 / EYE_MAP, R = IRIS * k, rgb = (a, m) => "rgb(" + a.map((v) => Math.round(Math.max(0, Math.min(255, v * m)))).join() + ")", I = [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map((v) => v * 0.66);
+    const W = 256, c = document.createElement("canvas"); c.width = W; c.height = W; const g = c.getContext("2d"), r = dice(hex & 0xffffff), C = W / 2, k = W / 2 / EYE_MAP, R = IRIS * k, rgb = (a, m) => "rgb(" + a.map((v) => Math.round(Math.max(0, Math.min(255, v * m)))).join() + ")", I = [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map((v, i, a) => v * lerp(1.05, 0.66, sm(((0.3 * a[0] + 0.59 * a[1] + 0.11 * a[2]) / 255 - 0.10) / 0.26)));
     // the white is not white: grey and warm, darker and redder toward the corners, a few veins coming in from them
     { const G = g.createRadialGradient(C, C, R * 0.9, C, C, W * 0.52); [[0, "#aca49b", "#a89a78"], [0.45, "#a49a90", "#a08a6c"], [0.78, "#958277", "#90655a"], [1, "#7d5e53", "#6e3a31"]].forEach((q) => G.addColorStop(q[0], q[raw ? 2 : 1])); g.fillStyle = G; g.fillRect(0, 0, W, W); }
     g.lineCap = "round"; for (let i = 0; i < (raw ? 110 : 46); i++) { const a = r() * 6.283, side = Math.abs(Math.cos(a)); if (r() > 0.25 + 0.75 * side) continue; let d = W * 0.54, x = C + Math.cos(a) * d, y = C + Math.sin(a) * d, t = a + Math.PI; const n = 6 + (r() * 9 | 0); for (let j = 0; j < n; j++) { t += (r() - 0.5) * 0.9; const nx = x + Math.cos(t) * 6, ny = y + Math.sin(t) * 6; if (Math.hypot(nx - C, ny - C) < R * 1.25) break; g.strokeStyle = "rgba(168,58,46," + ((raw ? 0.46 : 0.30) * (1 - j / n)).toFixed(2) + ")"; g.lineWidth = 1.2 * (1 - j / n) + 0.3; g.beginPath(); g.moveTo(x, y); g.lineTo(nx, ny); g.stroke(); x = nx; y = ny; } }

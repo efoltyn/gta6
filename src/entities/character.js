@@ -2211,7 +2211,7 @@
     const h = hashN(skin ^ (c ? bodySalt(c) : 0), hair), her = kinOf(c || {}, skin, hair);
     return EYE_COLOURS[CBZ.heritageEye ? CBZ.heritageEye(her, h) : her === "white" ? ["brown", "hazel", "blue", "green", "grey"][h % 5] : h % 5 ? "dark" : "brown"];
   }
-  function browTone(hair, skin) { const h = lumOf(hair) > 0.35 ? mixHex(hair, 0x2a1f16, 0.35) : hair; return mixHex(h, skin, 0.16); }     // (the skin shows between the hairs)
+  function browTone(hair, skin) { const h = lumOf(hair) > 0.30 ? mixHex(hair, 0x2a1f16, 0.50) : hair; return mixHex(h, skin, 0.16); }     // (the skin shows between the hairs)
 
   /* ---- HAIR -------------------------------------------------------------
      Every cut is ONE merged, cached, indexed geometry per (style, head size,
