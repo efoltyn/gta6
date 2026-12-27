@@ -86,13 +86,14 @@
   // the way back to the MeshStandardMaterial recipe below, byte for byte.
   if (CBZ.CONFIG && CBZ.CONFIG.VEHICLE_GLASS_V2 == null) CBZ.CONFIG.VEHICLE_GLASS_V2 = true;
 
-  /* ---- THE ENV DIMS WITH THE SUN (cbzEnvK) --------------------------------
-     CBZ.ENV is a baked DAYLIGHT sky. Without this, midnight paint reflects a
-     noon sky: bodywork goes chalky, chrome glows, glass lights up like a
-     lamp. One shared uniform scales every env lookup (the specular
-     reflection, the clearcoat reflection AND the env's diffuse fill — both
-     return lines of r128's envmap_physical_pars_fragment) by daylight, and
-     one per-frame write moves the whole fleet.
+  /* ---- THE PICTURE FOLLOWS THE SUN (cbzEnvK) ------------------------------
+     CBZ.ENV is one baked DAYLIGHT sky. Worn as it is, midnight paint mirrors a
+     noon: bodywork goes chalky, chrome glows, glass lights up like a lamp; and one
+     number that dims all of it makes dusk a grey noon. So each lookup is coloured by
+     WHERE it looks: the ground, the horizon on the sun's side, the horizon across from
+     it, the zenith. Four colours, written once a frame for the whole fleet: gold low
+     on one flank at sunset under a sky still blue on the roof, a town's glow along
+     the sills at night. No second picture and nothing is ever baked again.
 
      SAME PROGRAM FOR EVERY CAR. r128 keys a program on
      onBeforeCompile.toString(), so every material wearing this ONE function
@@ -102,7 +103,9 @@
      crash-frosted pane — so a hooked material gets an own `clone` that
      re-hooks the copy. Without that the fleet would silently compile a
      second, un-dimmed program. */
-  const ENV_K = { value: 1 };
+  const ENV_K = { value: [new THREE.Vector4(1, 1, 1, 0), new THREE.Vector4(1, 1, 1, 0), new THREE.Vector4(1, 1, 1, 0), new THREE.Vector4(1, 1, 1, 0)] };      // ground (w: the sun's side, +x or -x), sunward, across, zenith
+  const ENV_GLSL = "uniform vec4 cbzEnvK[ 4 ];\nvec3 cbzEnvAt( const in vec3 r ) {\n  vec3 h = mix( cbzEnvK[ 2 ].rgb, cbzEnvK[ 1 ].rgb, 0.5 + 0.5 * r.x * cbzEnvK[ 0 ].w );\n" +
+    "  return r.y < 0.0 ? mix( h, cbzEnvK[ 0 ].rgb, min( 1.0, - r.y * 5.0 ) ) : mix( h, cbzEnvK[ 3 ].rgb, min( 1.0, r.y * ( 2.4 - 1.4 * r.y ) ) );\n}\n";
   /* A FIRE BESIDE A CAR LIGHTS ITS PAINT. One term, for the one fire that counts most where you look (a new lamp in the
      scene would be a new program for every surface there is): where it is in the eye's own space, and how strong.
      Whoever burns says so each frame: CBZ.fireNear(x, y, z, power). */
@@ -113,10 +116,9 @@
     c.updateMatrixWorld(); const q = _fv.copy(fireAt).applyMatrix4(_fm.copy(c.matrixWorld).invert()); v.set(q.x, q.y, q.z, fireP * (0.82 + 0.12 * Math.sin(fireT * 13.1) + 0.10 * Math.sin(fireT * 23.9))); fireW = 0;
   });
   const _fv = new THREE.Vector3(), _fm = new THREE.Matrix4();
-  const ENV_K_NIGHT = 0.1;
-  /* AND POLISHED METAL SEES A ROAD THE SUN LIES ON. The street in the baked picture is
-     dark, so that a flank has its line; chrome that faces ahead mirrored nothing else
-     and was black, and on a tier without the picture all of it was. What it mirrors
+  /* AND POLISHED METAL SEES A ROAD THE SUN LIES ON. The ground in the baked picture is
+     darker than a lit street, so that a flank has its line; chrome that faces ahead mirrored
+     nothing else and was black, and on a tier without the picture all of it was. What it mirrors
      never falls under this: sky above, a dark line at the horizon, light asphalt nearer by. */
   const METAL = [
     "#ifdef STANDARD",
@@ -125,17 +127,17 @@
     "  if ( cbzM > 0.0 ) {",
     "    float cbzRy = dot( reflect( - normalize( vViewPosition ), normal ), viewMatrix[ 1 ].xyz );",
     "    float cbzRoad = mix( 0.07, 0.40, smoothstep( 0.03, 0.75, - cbzRy ) );",
-    "    outgoingLight = max( outgoingLight, diffuseColor.rgb * mix( cbzRoad, 0.62, smoothstep( -0.03, 0.03, cbzRy ) ) * cbzM * cbzEnvK );",
+    "    outgoingLight = max( outgoingLight, diffuseColor.rgb * mix( cbzRoad, 0.62, smoothstep( -0.03, 0.03, cbzRy ) ) * cbzM * cbzEnvAt( vec3( 0.0, cbzRy, 0.0 ) ) );",
     "  }",
     "}",
     "#endif",
     "#include <opaque_fragment>",
   ].join("\n");
   function envHook(shader) {
-    shader.uniforms.cbzEnvK = ENV_K;
-    shader.fragmentShader = "uniform float cbzEnvK;\n" + shader.fragmentShader.replace(
+    shader.uniforms.cbzEnvK = ENV_K;       // (city/carinstances.js knows this hook by that word)
+    shader.fragmentShader = ENV_GLSL + shader.fragmentShader.replace(
       "#include <envmap_physical_pars_fragment>",
-      THREE.ShaderChunk.envmap_physical_pars_fragment.replace(/\* envMapIntensity;/g, "* envMapIntensity * cbzEnvK;")).replace("#include <opaque_fragment>", METAL);
+      THREE.ShaderChunk.envmap_physical_pars_fragment.replace(/envMapRotation \* (\w+)([^;]*;[^;]*)\* envMapIntensity;/g, "envMapRotation * $1$2* envMapIntensity * cbzEnvAt( $1 );")).replace("#include <opaque_fragment>", METAL);
   }
   /* ---- METALLIC PAINT: flop + flake (paint materials only) ----------------
      A metallic paint is not "a shinier solid". Its aluminium flakes lie
@@ -294,18 +296,31 @@
   }
   CBZ.carPaintFinish = carPaintFinish;
   CBZ.carPaintIsMetallic = isMetallicHex;
-  function envDaylight() {
-    const d = typeof CBZ.dayness === "number" ? CBZ.dayness : 1;
-    const k = d <= 0 ? 0 : d >= 1 ? 1 : d;
-    return ENV_K_NIGHT + (1 - ENV_K_NIGHT) * k;
+  /* By the sun's height (its sine): ground, sunward horizon, the horizon across, zenith. core/gfx.js scales what a lookup
+     gives by the sky's own light on top of this, so these say colour and how much sooner the ground dies than the sky. */
+  const ENV_KEYS = [
+    [-0.20, 0.040, 0.040, 0.055, 0.21, 0.165, 0.12, 0.19, 0.155, 0.13, 0.055, 0.070, 0.12],      // night: a town's glow lies low
+    [-0.08, 0.120, 0.120, 0.160, 0.85, 0.520, 0.42, 0.30, 0.340, 0.50, 0.190, 0.260, 0.47],      // the blue hour
+    [ 0.00, 0.300, 0.270, 0.290, 1.75, 0.940, 0.44, 0.74, 0.620, 0.70, 0.440, 0.520, 0.78],      // sunset
+    [ 0.10, 0.640, 0.570, 0.520, 1.36, 1.040, 0.72, 0.96, 0.910, 0.92, 0.820, 0.870, 0.97],
+    [ 0.30, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+  ];
+  if (CBZ.FRONTIER) ENV_KEYS[0] = [-0.20, 0.035, 0.036, 0.050, 0.075, 0.085, 0.12, 0.075, 0.085, 0.12, 0.055, 0.070, 0.12];      // (no town: stars and a paler rim)
+  let envAt = NaN, envSide = NaN;
+  function gradeEnv() {
+    const d = typeof CBZ.dayness === "number" ? CBZ.dayness : 1, h = CBZ.sunHeight, up = d > 0 ? d : h < 0 ? h : -0.5, side = typeof CBZ.sunAngle === "number" ? Math.cos(CBZ.sunAngle) : 0;      // (a mode with a day of its own may set dayness alone)
+    if (up === envAt && side === envSide) return; envAt = up; envSide = side;
+    let i = 1; while (i < ENV_KEYS.length - 1 && up > ENV_KEYS[i][0]) i++;
+    const a = ENV_KEYS[i - 1], b = ENV_KEYS[i], t = Math.max(0, Math.min(1, (up - a[0]) / (b[0] - a[0]))), V = ENV_K.value;
+    for (let k = 0; k < 4; k++) { const j = 1 + k * 3; V[k].set(a[j] + (b[j] - a[j]) * t, a[j + 1] + (b[j + 1] - a[j + 1]) * t, a[j + 2] + (b[j + 2] - a[j + 2]) * t, 0); }
+    V[0].w = side;
   }
   let envTickOn = false;
   function ensureEnvTick() {
     if (envTickOn || typeof CBZ.onAlways !== "function") return;
     envTickOn = true;
-    CBZ.onAlways(1.2, function () { ENV_K.value = envDaylight(); });
+    CBZ.onAlways(1.2, gradeEnv);
   }
-  CBZ.vehicleEnvLevel = function () { return ENV_K.value; };
 
   // Registry of EVERY material this factory has produced, so we can back-fill
   // .envMap once CBZ.ENV exists (and bump .needsUpdate to recompile shaders).
@@ -326,84 +341,56 @@
     for (let i = 0; i < envClients.length; i++) applyEnv(envClients[i]);
   }
 
-  /* ---- THE STUDIO-STREET SKY the env map is baked from ---------------------
-     Was an 8x256 two-stop gradient: a reflection with nothing IN it, so paint
-     could only ever be "lighter on top", never glossy. Real car paint reads as
-     paint because it carries a picture of the world that slides over the
-     panels as the car moves: a bright sky, a hard horizon, a dark street, and
-     a few bright sources to make highlights. So the equirect has exactly that:
-       - sky: deep blue zenith to a pale haze at the horizon
-       - the sun plus two soft bright cloud banks at other bearings, the
-         moving highlights on hoods and roofs
-       - a SKYLINE band on the horizon (blocks of different heights and
-         tones), which is what draws the dark reflected line along every
-         door and makes chrome look like chrome rather than grey
-       - a dark asphalt ground with a lighter kerb band at the horizon
-     Authored as sRGB and TAGGED sRGB (the old canvas was read as linear,
-     which lifted every stop and is half of why paint washed to white). */
-  /* 2026-09-27 (cars round 2): 512x256, and the HORIZON IS A HARD EDGE.
-     The line a stranger reads as "that's a car" is the reflected horizon
-     running down the flank: bright sky above, dark street below, meeting
-     in a crisp line that bends with every panel. At 256x128 the PMREM mip
-     the clearcoat samples smeared that edge into a grey gradient (matte
-     clay). Now: sky at full brightness right down to the skyline, a thin
-     bright kerb glint, then the street drops straight to dark asphalt, and
-     two long overhead light banks give the hood and roof a sharp moving
-     highlight instead of a blob. Same picture drives the studio plates
-     (CBZ.vehicleEnvCanvas), so the capture shows what the game shows. */
-  function envCanvas() {
-    const W = CBZ.isMobileDevice ? 512 : 1024;
-    const H = W >> 1;
-    const S = W / 512;
-    const c = document.createElement("canvas");
-    c.width = W; c.height = H;
-    const g = c.getContext("2d");
-    const hz = H * 0.5;
-    let grad = g.createLinearGradient(0, 0, 0, hz);
-    grad.addColorStop(0.0, "#36629f");
-    grad.addColorStop(0.45, "#7ea6d6");
-    grad.addColorStop(0.85, "#d4e2ef");
-    grad.addColorStop(1.0, "#f2f6fa");
-    g.fillStyle = grad; g.fillRect(0, 0, W, hz);
-    function blob(x, y, rx, ry, a) {
-      for (let dx = -W; dx <= W; dx += W) {          // wrap across the seam
-        const rg = g.createRadialGradient(x + dx, y, 0, x + dx, y, rx);
-        rg.addColorStop(0, "rgba(255,255,255," + a + ")");
-        rg.addColorStop(1, "rgba(255,255,255,0)");
-        g.save(); g.translate(x + dx, y); g.scale(1, ry / rx); g.translate(-(x + dx), -y);
-        g.fillStyle = rg; g.fillRect(x + dx - rx, y - rx, rx * 2, rx * 2);
-        g.restore();
+  /* ---- THE WORLD A CAR MIRRORS ----------------------------------------------
+     Paint reads as paint because a picture slides over it as the car moves. Every hard
+     edge in that picture is a hard edge on every panel, and a hood stretches it to a
+     metre: so nothing here has one. A bright band lies on the horizon, the sky deepens
+     over it, cloud lies in long loose banks, one side is warm round the sun; roofs (in
+     the country: hills and trees) stand a few degrees high with blurred, uneven tops, and
+     they alone draw the dark line down a flank; the ground is lit near the horizon and
+     dark under the sills. Linear light, brighter than white where the sky is. */
+  function skyPicture(W, H, country) {
+    const out = new Float32Array(W * H * 3), TAU = Math.PI * 2, D = Math.PI / 180;
+    let s = country ? 23 : 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    const ease = (t) => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+    const ramp = (L, e, c) => { let i = 1; while (i < L.length - 1 && e > L[i][0]) i++; const a = L[i - 1], b = L[i], t = ease((e - a[0]) / (b[0] - a[0])); for (let k = 0; k < 3; k++) c[k] = a[1][k] + (b[1][k] - a[1][k]) * t; };
+    const SKY = [[-1, [0.98, 0.98, 0.97]], [6, [0.92, 0.95, 0.98]], [16, [0.42, 0.55, 0.76]], [40, [0.17, 0.31, 0.57]], [90, [0.065, 0.145, 0.345]]];
+    const LAND = country ? [[-90, [0.015, 0.013, 0.009]], [-38, [0.036, 0.030, 0.020]], [-9, [0.074, 0.062, 0.040]], [1, [0.175, 0.150, 0.100]]]
+                         : [[-90, [0.012, 0.012, 0.013]], [-38, [0.026, 0.026, 0.028]], [-9, [0.058, 0.058, 0.059]], [1, [0.165, 0.162, 0.158]]];
+    // how high what stands on the horizon is, round the compass, in degrees, and how dark
+    const top = new Float32Array(W), tone = new Float32Array(W);
+    if (country) { const p = [1, 2, 3, 5, 9, 17, 31].map((f) => [f, rnd() * TAU, (f < 4 ? 0.75 : f < 10 ? 0.40 : 0.22)]); for (let x = 0; x < W; x++) { let h = 2.2; for (const [f, o, a] of p) h += a * Math.sin(x / W * TAU * f + o); top[x] = Math.max(0.5, h); tone[x] = 0.8 + 0.2 * Math.sin(x / W * TAU * 4 + 1); } }
+    else for (let x = 0; x < W;) { const w = Math.max(2, Math.round(W * (0.010 + 0.026 * rnd()))), h = rnd() < 0.18 ? 0.5 : 1.2 + 3.6 * rnd() * rnd() + 0.8 * rnd(), t = 0.75 + 0.45 * rnd(); for (let k = 0; k < w && x < W; k++, x++) { top[x] = h; tone[x] = t; } }
+    const soft = (A, r) => { const B = A.slice(), n = Math.max(1, Math.round(W * r / 360)); for (let pass = 0; pass < 2; pass++) { const C = pass ? A.slice() : B; for (let x = 0; x < W; x++) { let q = 0; for (let k = -n; k <= n; k++) q += C[(x + k + W) % W]; A[x] = q / (2 * n + 1); } } };
+    soft(top, country ? 3 : 7); soft(tone, 9);
+    // cloud: [bearing, height, half length, half depth, weight] in degrees
+    const CLOUD = [[-128, 27, 46, 5, 0.55], [-40, 44, 38, 7, 0.42], [38, 23, 52, 4, 0.60], [112, 38, 40, 6, 0.45], [178, 58, 60, 9, 0.35]];
+    const SUN = [Math.cos(40 * D) * Math.cos(-24 * D), Math.sin(40 * D), Math.cos(40 * D) * Math.sin(-24 * D)], c = [0, 0, 0], g = [0, 0, 0], cu = new Float32Array(CLOUD.length);
+    for (let y = 0; y < H; y++) {                     // from straight down to straight up
+      const e = ((y + 0.5) / H - 0.5) * 180, ce = Math.cos(e * D), se = Math.sin(e * D); ramp(SKY, Math.max(-1, e), c); ramp(LAND, Math.min(1, e), g);
+      for (let x = 0; x < W; x++) {
+        const az = (x + 0.5) / W * 360 - 180, i = (y * W + x) * 3; let r = c[0], gr = c[1], b = c[2];
+        if (e > -7) {
+          let m = 0; const w1 = 2.4 * Math.sin(az * D * 3 + 1) + 1.1 * Math.sin(az * D * 7 + 4) + 0.35 * Math.sin(az * D * 17);
+          for (const q of CLOUD) { const v = (e - q[1] - w1) / q[3]; if (v > 3 || v < -3) continue; let d = Math.abs(az - q[0]); if (d > 180) d = 360 - d; d /= q[2]; if (d < 2.4) m += q[4] * Math.exp(-v * v * (v < 0 ? 1.6 : 0.7) - d * d); }
+          m = 1 - Math.exp(-m * 1.15); r += (0.98 - r) * m; gr += (0.98 - gr) * m; b += (1.0 - b) * m;
+          const dot = ce * Math.cos(az * D) * SUN[0] + se * SUN[1] + ce * Math.sin(az * D) * SUN[2], a = Math.acos(Math.min(1, dot)) / D, glow = 1.6 * Math.exp(-a * a / 55) + 0.34 * Math.exp(-a * a / 260) + 0.10 * Math.exp(-a * a / 1700);
+          r += glow; gr += glow * 0.93; b += glow * 0.78;
+        }
+        // the skyline over the sky, the ground under both: each edge a few texels deep, or a long door shows them as pleats
+        const up = ease((top[x] - e) / 2.4 + 0.5), dn = ease(0.5 - e / 2.0), t = tone[x], hz = country ? [0.17, 0.20, 0.145] : [0.225, 0.235, 0.26];
+        r += (hz[0] * t - r) * up; gr += (hz[1] * t - gr) * up; b += (hz[2] * t - b) * up;
+        out[i] = r + (g[0] - r) * dn; out[i + 1] = gr + (g[1] - gr) * dn; out[i + 2] = b + (g[2] - b) * dn;
       }
     }
-    blob(W * 0.62, H * 0.24, 80 * S, 22 * S, 0.8);
-    blob(W * 0.90, H * 0.34, 60 * S, 14 * S, 0.65);
-    blob(W * 0.36, H * 0.30, 50 * S, 10 * S, 0.5);
-    // two long bright bands high in the sky: the crisp streak on a hood/roof
-    g.fillStyle = "rgba(255,255,255,0.85)";
-    g.fillRect(0, H * 0.08, W, 5 * S);
-    g.fillStyle = "rgba(255,255,255,0.6)";
-    g.fillRect(0, H * 0.17, W, 3 * S);
-    blob(W * 0.20, H * 0.18, 18 * S, 18 * S, 1.0);    // sun
-    blob(W * 0.20, H * 0.18, 6 * S, 6 * S, 1.0);
-    // skyline on the horizon — deterministic blocks, dark against the bright haze
-    let s = 7;
-    function rnd() { s = (s * 16807) % 2147483647; return s / 2147483647; }
-    for (let x = 0; x < 512;) {
-      const bw = 8 + Math.floor(rnd() * 24), bh = 3 + Math.floor(rnd() * 13);              // (a hood seen from a man's height mirrors the horizon: a wall of dark houses 18 degrees high made every hood and roof black)
-      const tone = 98 + Math.floor(rnd() * 52);
-      g.fillStyle = "rgb(" + tone + "," + (tone + 6) + "," + (tone + 16) + ")";
-      g.fillRect(x * S, hz - bh * S, bw * S, bh * S);
-      x += bw + (rnd() < 0.3 ? 4 + Math.floor(rnd() * 16) : 0);
-    }
-    // the street: a kerb glint, then straight down to dark asphalt
-    const kerb = 2 * S;
-    g.fillStyle = "#9a9894"; g.fillRect(0, hz, W, kerb);
-    grad = g.createLinearGradient(0, hz + kerb, 0, H);
-    grad.addColorStop(0.0, "#3c3c3f");
-    grad.addColorStop(0.25, "#2a2a2d");
-    grad.addColorStop(1.0, "#131315");
-    g.fillStyle = grad; g.fillRect(0, hz + kerb, W, H - hz - kerb);
-    return c;
+    return out;
+  }
+  // the same picture for whoever keeps a renderer of his own (jewellery, the studio plates): eight bits, the right way up
+  function envCanvas() {
+    const W = 512, H = 256, P = skyPicture(W, H, !!CBZ.FRONTIER), c = document.createElement("canvas"); c.width = W; c.height = H;
+    const g = c.getContext("2d"), I = g.createImageData(W, H), Q = I.data;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = ((H - 1 - y) * W + x) * 3, j = (y * W + x) * 4; for (let k = 0; k < 3; k++) { const v = Math.min(1, P[i + k]); Q[j + k] = 255 * (v < 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055); } Q[j + 3] = 255; }
+    g.putImageData(I, 0, 0); return c;
   }
   CBZ.vehicleEnvCanvas = envCanvas;
 
@@ -420,21 +407,19 @@
       return envTex;
     }
     if (!THREE || !CBZ.renderer || typeof document === "undefined") return null; // defer — no live renderer yet
-    if (!THREE.PMREMGenerator || !THREE.CanvasTexture) return null;
+    if (!THREE.PMREMGenerator || !THREE.DataTexture) return null;
     envBuilding = true;
     try {
-      const cv = envCanvas();
-      const tex = new THREE.CanvasTexture(cv);
-      tex.mapping = THREE.EquirectangularReflectionMapping;
-      if (THREE.SRGBColorSpace != null) tex.colorSpace = THREE.SRGBColorSpace;
+      const W = CBZ.deviceClass === "phone" ? 256 : 512, H = W >> 1, P = skyPicture(W, H, !!CBZ.FRONTIER), Q = new Uint16Array(W * H * 4), half = THREE.DataUtils.toHalfFloat;      // (no edge in it is finer than that)
+      for (let i = 0, j = 0; i < P.length; i += 3, j += 4) { Q[j] = half(P[i]); Q[j + 1] = half(P[i + 1]); Q[j + 2] = half(P[i + 2]); Q[j + 3] = 15360; }
+      const tex = new THREE.DataTexture(Q, W, H, THREE.RGBAFormat, THREE.HalfFloatType);
+      tex.mapping = THREE.EquirectangularReflectionMapping; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.wrapS = THREE.RepeatWrapping;
       tex.needsUpdate = true;
       const pmrem = new THREE.PMREMGenerator(CBZ.renderer);
       if (pmrem.compileEquirectangularShader) pmrem.compileEquirectangularShader();
       const rt = pmrem.fromEquirectangular(tex); // r128: returns a WebGLRenderTarget
       envTex = rt.texture;
-      CBZ._carfxEnvRT = rt;
       tex.dispose();
-      cv.width = 1; cv.height = 1;
       pmrem.dispose();
 
       // Bake into scene.environment too (only Standard/Physical mats react,
@@ -691,7 +676,7 @@
          diffuse share   1 - 0.55            =  45%   (0.30 on the lowrider)
          env share       0.55 x 1.0          =  55%   (1.05 on the lowrider)
 
-     and the env being reflected is `gradientCanvas()` above, whose top stop is
+     and the env that was reflected then had a top stop of
      #9fc4ff — a bright blue-white sky. On the surfaces you actually look at
      from a standing or overhead camera (roof, hood, boot lid) the normal points
      UP, samples that top stop, and more than half the pixel becomes pale sky.

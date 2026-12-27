@@ -16,6 +16,11 @@
      twoTone a second colour on the shell, behind a line drawn on its side
      mirror, cup, tip, arm   a door mirror; the bowl of a lamp; the end of a pipe; a wheel's spoke, its nut;  jamb: rubber in a door's gap
      fix     the corners of a mesh get the places of a small picture (carbon, turned steel)
+     hull    the shape of a car out of a few lines along it
+     spline  a curve through [z, v] whose bend never jumps: what a reflection runs along without a kink
+     over    the skin seen from above: a point at x, z and which way it faces
+     polish  the skin faces along the car as its lines say, not as the nearest corners do: no pleats in what it mirrors
+     sign    a disc, a number: a flat drawing laid on the skin
 
    Metres; +z nose, y from the road, +x left.
    ============================================================ */
@@ -246,5 +251,61 @@
     for (let i = 0; i < n; i++) B.quad(mat, L[i][0], L[i][1], L[i + 1][1], L[i + 1][0], L[i][2]);
   }
 
-  CBZ.carAtelier = { wipers: wipers, mirror: mirror, arm: arm, nut: nut, cup: cup, tip: tip, jamb: jamb, through: through, line: line, panel: panel, grid: grid, rod: rod, rail: rail, port: port, skinAt: skinAt, tOf: tOf, end: end, mouth: mouth, lip: lip, skirt: skirt, foil: foil, twoTone: twoTone, arches: arches, outside: outside, carbon: carbon, turned: turned, fix: fix, picture: picture };
+  function spline(k) {
+    const n = k.length, h = [], c = new Array(n).fill(0), u = [0], w = [0]; k = k.slice().sort((a, b) => a[0] - b[0]); for (let i = 0; i + 1 < n; i++) h.push(k[i + 1][0] - k[i][0]);
+    for (let i = 1; i + 1 < n; i++) { const l = 2 * (h[i - 1] + h[i]) - h[i - 1] * u[i - 1]; u[i] = h[i] / l; w[i] = (3 * ((k[i + 1][1] - k[i][1]) / h[i] - (k[i][1] - k[i - 1][1]) / h[i - 1]) - h[i - 1] * w[i - 1]) / l; }
+    for (let i = n - 2; i > 0; i--) c[i] = w[i] - u[i] * c[i + 1];
+    return function (z) { if (z <= k[0][0]) return k[0][1]; if (z >= k[n - 1][0]) return k[n - 1][1]; let i = 0; while (z > k[i + 1][0]) i++; const d = z - k[i][0], b = (k[i + 1][1] - k[i][1]) / h[i] - h[i] * (2 * c[i] + c[i + 1]) / 3; return k[i][1] + d * (b + d * (c[i] + d * (c[i + 1] - c[i]) / (3 * h[i]))); };
+  }
+  function over(S, sec) {
+    const at = (x, z) => V(x, CBZ.carBody.upperY(sec(z), Math.abs(x)), z + (S.sweep ? S.sweep(x, z) : 0)), out = (x, z) => { const n = unit(cross(sub(at(x, z + 0.02), at(x, z - 0.02)), sub(at(x + 0.02, z), at(x - 0.02, z)))); return n[1] < 0 ? [-n[0], -n[1], -n[2]] : n; };
+    return { at: (x, z, h) => (h ? add(at(x, z), out(x, z), h) : at(x, z)), out: out };
+  }
+  /* HULL: a sculpt (city/carbody.js) out of lines along the car. sill, low, hip, sho: its half widths from the road up;
+     yLow, yHip: how high the middle two lie; inn: how far the edge of hood and glass lies inside the shoulder; rise: how much
+     higher the shoulder stands than that edge; vale, crown: how deep the hood sinks beside it and how high its middle
+     comes up again. tuck: from here on forward the chin draws in; hood: where the hood begins; nar: how much the roof tapers aft */
+  function hull(F) {
+    return function (z, p, q) {
+      const free = 1 - q.a, flat = 1 - q.g, ease = K.ease, top = q.ye + F.rise(z); p[P.Lip][0] = F.sill(z) - 0.045 * free - 0.012; p[P.R][0] = F.sill(z) - 0.012 * free; p[P.F][0] = F.low(z); p[P.M][0] = F.hip(z); p[P.S][0] = F.sho(z);
+      if (z > F.tuck) p[P.R][1] = lerp(p[P.R][1], p[P.Lip][1] + 0.045, ease((z - F.tuck) / 0.15) * free);
+      p[P.S][1] = top; p[P.F][1] = Math.max(F.yLow(z), p[P.R][1] + 0.02); p[P.M][1] = clamp(F.yHip(z), p[P.F][1] + 0.02, top - 0.03);
+      if (q.a > 0) { const b = p[P.Lip][1], t = [0.014, 0.030, 0.048, 0.070]; p[P.R][1] = lerp(p[P.R][1], b + t[0], q.a); for (let i = 1; i < 4; i++) p[P.R + i][1] = Math.max(p[P.R + i][1], b + t[i]); }
+      const g0 = F.sho(z) - F.inn(z), k = g0 / Math.max(0.2, p[P.G0][0]) * (1 - (F.nar || 0) * ease((0.05 - z) / 1.9) * q.g); p[P.G0][0] = g0; for (let i = P.G0b; i <= P.R2; i++) p[i][0] *= k; p[P.G0b][0] = g0 - 0.008;
+      if (z > F.hood && flat > 0) { const v = F.vale(z) * flat, c = F.crown(z), X = [[0.84, 0.35], [0.62, 0.90], [0.34, 1.0], [0, 0.72]]; for (let i = 0; i < 4; i++) { const o = p[P.G1 + i]; o[0] = lerp(o[0], g0 * X[i][0], flat); o[1] = q.ye + (0.010 + c * (1 - X[i][0] * X[i][0])) * flat - v * X[i][1] + (o[1] - q.ye) * q.g; } p[P.G0b][0] = lerp(p[P.G0b][0], g0 - 0.030, flat); p[P.G0b][1] = lerp(p[P.G0b][1], q.ye + 0.006 - v * 0.10, flat); }
+    };
+  }
+  function polish(root, S, sec) {
+    const rows = new Map(), row = (z) => { const k = Math.round(z * 2000); let r = rows.get(k); if (!r) rows.set(k, r = [sec(z).pts, sec(z - 0.02).pts, sec(z + 0.02).pts]); return r; }, sw = S.sweep || (() => 0);
+    root.traverse((m) => {
+      const g = m.geometry; if (!m.isMesh || !(m.userData.loftShell || m.userData.paintZone) || g._polished) return; g._polished = true;
+      const p = g.attributes.position.array, n = g.attributes.normal.array, o = m.parent === root ? [0, 0, 0] : [m.parent.position.x, m.parent.position.y, m.parent.position.z];
+      for (let i = 0; i < p.length; i += 3) {
+        if (Math.abs(n[i + 2]) > 0.75) continue; const x = Math.abs(p[i] + o[0]), y = p[i + 1] + o[1], z1 = p[i + 2] + o[2], z = z1 - sw(x, z1), [a, b, c] = row(z); let best = 1e9, at = 0, u = 0;
+        for (let k = P.R; k < P.RC; k++) { const dx = a[k + 1][0] - a[k][0], dy = a[k + 1][1] - a[k][1], l = dx * dx + dy * dy || 1e-9, t = clamp(((x - a[k][0]) * dx + (y - a[k][1]) * dy) / l, 0, 1), d = Math.hypot(a[k][0] + dx * t - x, a[k][1] + dy * t - y); if (d < best - 1e-6) { best = d; at = k; u = t; } }
+        if (best > 0.02) continue; const q = (L, j) => lerp(L[at][j], L[at + 1][j], u), dx = (q(c, 0) - q(b, 0)) / 0.04, dy = (q(c, 1) - q(b, 1)) / 0.04; if (Math.abs(dx) > 1 || Math.abs(dy) > 1.4) continue;
+        const j = u > 0.98 ? at + 1 : u < 0.02 ? at : -1;
+        // round the car: at a corner of the section the mean of the two sides, or one of them where it is meant to be sharp
+        if (j > P.R && j < P.RC) {
+          const sg = p[i] + o[0] < 0 ? -1 : 1, face = (k) => Math.atan2(a[k][0] - a[k + 1][0], a[k + 1][1] - a[k][1]), wide = (k) => Math.hypot(a[k][0] - a[k + 1][0], a[k + 1][1] - a[k][1]), lo = face(j - 1), hi = face(j), is = Math.atan2(n[i + 1], n[i] * sg), l0 = wide(j - 1), l1 = wide(j);
+          if (l0 > 1e-4 && l1 > 1e-4 && Math.abs(hi - lo) < 1.6 && is > Math.min(lo, hi) - 0.1 && is < Math.max(lo, hi) + 0.1) { const f = Math.abs(hi - lo) < 1e-3 ? 0.5 : (is - lo) / (hi - lo), w = f < 0.06 ? lo : f > 0.94 ? hi : (lo * l0 + hi * l1) / (l0 + l1); n[i] = Math.cos(w) * sg; n[i + 1] = Math.sin(w); }
+        }
+        const dz = 1 + (sw(x + dx * 0.02, z + 0.02) - sw(x - dx * 0.02, z - 0.02)) / 0.04, sx = p[i] + o[0] < 0 ? -1 : 1, nz = -(n[i] * sx * dx + n[i + 1] * dy) / dz, l = Math.hypot(n[i], n[i + 1], nz); if (l < 0.2) continue; n[i] /= l; n[i + 1] /= l; n[i + 2] = nz / l;
+      }
+      g.attributes.normal.needsUpdate = true;
+    });
+  }
+  /* SIGN: drawings laid on the skin a little proud of it. at: "side" (z, y the middle of it) or "top" (z, x). L: [material, ring] one
+     over the other, in metres, as one reads them: u to the right, v up. A sign on top reads from the end it lies at. */
+  function sign(B, S, sec, s, at, z, o, L, lift) {
+    const E = skinAt(S, sec, s), T = over(S, sec), aft = z < 0 ? -1 : 1;
+    L.forEach(([mat, ring], i) => {
+      const h = (lift || 0.007) + i * 0.005, on = at === "side" ? (q) => { const zz = z - s * q[0], t = tOf(sec, zz, o + q[1]); return add(E.at(zz, t), E.out(zz, t), h); }
+        : (q) => T.at(o + aft * q[0], z - aft * q[1], h);
+      panel(B, mat, ring, null, on, at === "side" ? [s, 0.25, 0] : [0, 1, 0], 0.07);
+    });
+  }
+  const round = (r, n) => { const o = []; for (let i = 0; i < n; i++) { const t = i / n * 6.28319; o.push([Math.cos(t) * r, Math.sin(t) * r]); } return o; };
+
+  CBZ.carAtelier = { hull: hull, spline: spline, over: over, polish: polish, sign: sign, disc: round, wipers: wipers, mirror: mirror, arm: arm, nut: nut, cup: cup, tip: tip, jamb: jamb, through: through, line: line, panel: panel, grid: grid, rod: rod, rail: rail, port: port, skinAt: skinAt, tOf: tOf, end: end, mouth: mouth, lip: lip, skirt: skirt, foil: foil, twoTone: twoTone, arches: arches, outside: outside, carbon: carbon, turned: turned, fix: fix, picture: picture };
 })();

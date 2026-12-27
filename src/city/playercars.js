@@ -84,6 +84,7 @@
     saetta: "Falcone Saetta", lido: "Falcone Lido", obelisk: "Albion Obelisk", massiv: "Adler Massiv",
     spinnaker: "Albion Spinnaker", schwinge: "Adler Schwinge", menhir: "Albion Menhir",
     couronne: "Vitesse Couronne", artiglio: "Falcone Artiglio", halcyon: "Albion Halcyon",
+    maratona: "Falcone Maratona", meridian: "Adler Meridian",
     vista: "Bison Vista", kanzler: "Adler Kanzler",           // (labelled, not in STYLE_ORDER: saved [C] indices)
     "tesla-3": "Voltra Ion",
     "tesla-x": "Voltra Nova",
@@ -164,6 +165,10 @@
     artiglio:   { class: "super", dyn: "artiglio", wb: 2.68, accel: 1.50, top: 1.44, turn: 1.30, grip: 1.36, brake: 1.36, drift: 0.86, roll: 0.20 },
     // a grand duke's idea of speed: it takes a mile to gather it, and keeps it over the next hundred
     halcyon:    { class: "sports", dyn: "halcyon", wb: 3.34, accel: 1.00, top: 1.16, turn: 0.84, grip: 0.92, brake: 0.92, drift: 1.12, roll: 0.86 },
+    // nine hundred and sixty kilos and three hundred horses on tyres of 1962: it slides early and tells one so
+    maratona:   { class: "sports", dyn: "maratona", wb: 2.50, accel: 1.12, top: 1.18, turn: 1.12, grip: 0.90, brake: 0.88, drift: 1.44, roll: 0.62 },
+    // six hundred miles before dinner: the engine behind its own axle, the gearbox at the back, nothing in a hurry
+    meridian:   { class: "super", dyn: "meridian", wb: 2.90, accel: 1.34, top: 1.42, turn: 1.00, grip: 1.16, brake: 1.18, drift: 0.90, roll: 0.46 },
     // the front wheels pull, and there is not much to pull with: it goes where one points it and takes its time
     vista:      { class: "compact", accel: 0.87, top: 1.10, turn: 1.0, grip: 1.0, brake: 1.0, drift: 1.0, roll: 0.80 },
     // two tons and a half: it gathers itself, then nothing passes it; it leans before it turns
@@ -770,6 +775,8 @@
     couronne:   { metalness: 0.60, roughness: 0.09, envMapIntensity: 1.55 },
     artiglio:   { metalness: 0.50, roughness: 0.14, envMapIntensity: 1.30 },
     halcyon:    { metalness: 0.56, roughness: 0.07, envMapIntensity: 1.60 },
+    maratona:   { metalness: 0.46, roughness: 0.065, envMapIntensity: 1.25 },   // plain racing enamel, waxed since
+    meridian:   { metalness: 0.62, roughness: 0.08, envMapIntensity: 1.60 },
     kanzler:    { metalness: 0.58, roughness: 0.10, envMapIntensity: 1.55 },   // twelve coats, rubbed down between each
     "tesla-x":  { metalness: 0.54, roughness: 0.33, envMapIntensity: 1.1 },
     "tesla-y":  { metalness: 0.54, roughness: 0.33, envMapIntensity: 1.1 },
@@ -2281,6 +2288,18 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
                    tum: 0.70, rcN: 0.05, rcT: 0.05, bulge: 0.0, tuck: 0.0, doors: 1, sgR: -2.72, rows: 1,
                    hoodC: 0.110, roofC: 0.092, winF: 0.30, winR: 0.55, eTN: 0.0, eTT: 0.0, roll: 0.0, hoodBow: 0.0,
                    fp: 0, cl: 0.0, lid: null, ant: false, fuel: false, seats: "coupe2" },
+    // the Maratona (city/carmaratona.js): a long nose, two chairs, one line from the roof to a tail cut off flat
+    maratona:    { L: 4.46, W: 1.74, FO: 0.92, WB: 2.50, R: 0.335, WW: 0.205, gap: 0.032, yB: 0.140, nL: 0.075, tL: 0.110,
+                   cowl: -0.85, rf: -1.33, rr: -1.99, deck: -3.16, yN: 0.468, yC: 0.832, yD: 0.795, yT: 0.735, roof: 1.190, bgR: -2.90, cwD: 0.050,
+                   tum: 0.70, rcN: 0.05, rcT: 0.05, bulge: 0.0, tuck: 0.0, doors: 1, sgR: -2.10, rows: 1,
+                   hoodC: 0.040, roofC: 0.075, winF: 0.30, winR: 0.55, eTN: 0.0, eTT: 0.0, roll: 0.0, hoodBow: 0.0,
+                   fp: 0, cl: 0.0, lid: "boot", ant: false, fuel: false, seats: "coupe2" },
+    // the Meridian (city/carmeridian.js): open above two chairs; its hoop, its buttresses and the panel between are its own
+    meridian:    { L: 4.86, W: 2.00, FO: 0.95, WB: 2.90, R: 0.365, WW: 0.285, gap: 0.028, yB: 0.130, nL: 0.050, tL: 0.110,
+                   cowl: -1.10, rf: -1.72, rr: -2.56, deck: -2.50, yN: 0.625, yC: 0.905, yD: 0.925, yT: 0.865, roof: 1.285, cwD: 0.050,
+                   tum: 0.76, rcN: 0.05, rcT: 0.05, bulge: 0.0, tuck: 0.0, doors: 1, sgR: -2.54, rows: 1,
+                   hoodC: 0.045, deckC: 0.040, roofC: 0.030, winF: 0.34, winR: 0.3, eTN: 0.0, eTT: 0.0, roll: 0.0, hoodBow: 0.0,
+                   fp: 0, cl: 0.0, lid: "boot", ant: false, fuel: false, seats: "coupe2" },
     // -- muscle: long hood, short deck, blunt nose --
     muscle:      { L: 5.02, W: 1.96, FO: 0.95, WB: 2.95, R: 0.36, WW: 0.275, gap: 0.035, yB: 0.15, nL: 0.06, tL: 0.08,
                    cowl: -0.86, rf: -1.66, rr: -2.52, deck: -3.18, yN: 0.88, yC: 0.99, yD: 1.02, yT: 1.00, roof: 1.40,
@@ -2331,7 +2350,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
     kestrel: 0xcf6734, vortice: 0xc6e726, aurore: 0x059da7,
     saetta: 0x1337c4, lido: 0x6d1016, obelisk: 0x101f1c, massiv: 0x3c4334,
     spinnaker: 0x0b3a48, schwinge: 0xb4b9be, menhir: 0x2a1420,
-    couronne: 0x2f6fae, artiglio: 0xd8341a, halcyon: 0x4a0f1c,
+    couronne: 0x2f6fae, artiglio: 0xd8341a, halcyon: 0x4a0f1c, maratona: 0xa3141a, meridian: 0x0f3d2c,
     vista: 0x3c6fd6, kanzler: 0x18213c, porsche: 0xf3cf39, aventador: 0xf28c28, ferrari: 0xd1262f, enzo: 0xe02025, veyron: 0x202225,
     muscle: 0x161922, lowrider: 0x7d2bd6, hatch: 0x2ec4d6, suv: 0x2e3a4a, pickup: 0xe24b4b, cybertruck: 0xa8afb2,
     interceptor: 0x111317, pursuit: 0x111317,
@@ -2724,14 +2743,14 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
     }
     if (b.bed) makeBedDetails(root, S, B, trim, paint);
     // wheels: tucked into the arches (the tyre's outer face 2 cm inside the fender)
-    const rimStyle = CBZ.carParts ? CBZ.carParts.rimStyleFor(style) : "sport5";
-    const own = CBZ.carHero && CBZ.carHero[style];
+    const own = CBZ.carHero && CBZ.carHero[style], rimStyle = (own && (own.rim || (own.wheel && own.wheel.name))) || (CBZ.carParts ? CBZ.carParts.rimStyleFor(style) : "sport5");
     const calMat = own && own.caliper ? sharedMat("caliper-" + own.caliper.toString(16), own.caliper, { emissive: 0x1a1408, ei: 0.35 }) : /ferrari|enzo|aventador|veyron|porsche|muscle|saetta|massiv|vortice|kestrel|aurore/.test(style)
       ? sharedMat("caliper-red", 0xc23030, { emissive: 0x2a0808, ei: 0.4 })
       : sharedMat("caliper-dk", 0x3a3f45);
     const rf = ({ ferrari: 0.72, enzo: 0.72, aventador: 0.73, veyron: 0.73, porsche: 0.73, muscle: 0.68, lowrider: 0.60,
       hatch: 0.66, suv: 0.65, pickup: 0.61, "tesla-x": 0.68, "tesla-y": 0.68, interceptor: 0.62, pursuit: 0.64, cybertruck: 0.62, kanzler: 0.70, vista: 0.70, vortice: 0.75, aurore: 0.74, kestrel: 0.70, saetta: 0.74, lido: 0.64, obelisk: 0.71, massiv: 0.66,
-      spinnaker: 0.70, schwinge: 0.61, menhir: 0.71, couronne: 0.755, artiglio: 0.76, halcyon: 0.62 })[style] || 0.67;
+      spinnaker: 0.70, schwinge: 0.61, menhir: 0.71, couronne: 0.755, artiglio: 0.76, halcyon: 0.62, maratona: 0.63, meridian: 0.745 })[style] || 0.67;
+    if (CBZ.carAtelier && !S.flat) CBZ.carAtelier.polish(root, S, B.section);      // (the loft weighs its corners by triangles, and long panels mirror that as pleats)
     if (own && own.dress) own.dress(root, S, B, { paint: paint, trim: trim, glass: glass, front: lightFrontMat(), tail: lightTailMat(), chrome: chromeMat() });
     yield;
     placeWheels(root, S, rimStyle, calMat, rf);
@@ -2776,7 +2795,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
       // fine grids (4-5 cm): the lamps and intakes are LAID ON these, so a
       // coarse grid's chord error would sink them into the curved corners
       fz: grid ? grid.fz : CBZ.carBody.faceGrid(B, 1, 25, 19), rz: grid ? grid.rz : CBZ.carBody.faceGrid(B, -1, 25, 19),
-      sport: /^(porsche|ferrari|enzo|aventador|veyron|saetta|vortice|aurore|kestrel|couronne|artiglio)$/.test(style),
+      sport: /^(porsche|ferrari|enzo|aventador|veyron|saetta|vortice|aurore|kestrel|couronne|artiglio|meridian)$/.test(style),
       lines: grid ? grid.lines : CBZ.carBody.lines(B, 32),
       doors: S.doors.map((d) => [d.z0, d.z1, d.side]),
       // the opening lid (carbody.js cutLid): anything laid on the deck or the
