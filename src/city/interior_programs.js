@@ -960,6 +960,7 @@
     };
     // a round along z (a knob, a rose) at (cx, cy) from z0 to z1, its cap at the far end
     const cylZ = function (A, cx, cy, z0, z1, r, seg) {
+      if (CBZ.deviceClass === "phone") seg = 6;
       const s = z1 > z0 ? 1 : -1;
       for (let i = 0; i < seg; i++) {
         const a0 = i / seg * Math.PI * 2, a1 = (i + 1) / seg * Math.PI * 2;
@@ -976,6 +977,7 @@
     };
     // a hinge knuckle: an upright round at (cx, cz)
     const cylY = function (A, cx, cz, y0, y1, r, seg) {
+      if (CBZ.deviceClass === "phone") seg = 6;
       for (let i = 0; i < seg; i++) {
         const a0 = i / seg * Math.PI * 2, a1 = (i + 1) / seg * Math.PI * 2;
         const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
