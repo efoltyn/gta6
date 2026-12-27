@@ -99,7 +99,15 @@
     if (r.melee) { S.push = 0.4 + 0.4 * H.push; S.flank = 0.85; S.camp *= 0.4; S.cover = 0.9; S.hop = Math.max(0.4, H.hop); S.look += 0.2; S.pace = Math.max(0.8, H.pace); }
     else if (r.id === "sniper") { S.camp = Math.min(1, H.camp + 0.35); S.push *= 0.3; S.pull = Math.max(0.8, H.pull); S.hop *= 0.3; S.pace *= 0.8; S.cover = Math.min(1, H.cover + 0.2); }
     else if (r.id === "shotgun" || r.id === "smg") { S.push = Math.min(1, H.push + 0.25); S.flank = Math.min(1, H.flank + 0.15); S.camp *= 0.4; S.pull *= 0.7; }
-    else if (r.id === "lmg") { S.push *= 0.7; S.burst *= 1.7; S.pace *= 0.85; S.hop *= 0.3; S.cover = Math.min(1, H.cover + 0.15); }
+    if (r.id === "lmg") { S.push *= 0.7; S.burst *= 1.7; S.pace *= 0.85; S.hop *= 0.3; S.cover = Math.min(1, H.cover + 0.15); }
+    // AND SO DOES HOW IT IS GOING FOR HIM. Two quick kills and he comes on
+    // harder; dying over and over makes a timid man hide and a bold one stupid
+    const m = b.mood || 0;
+    if (m > 0) { S.nerve = Math.min(1, S.nerve + 0.25 * m); S.push = Math.min(1, S.push + 0.2 * m); S.show = Math.min(1, S.show + 0.3 * m); }
+    else if (m < 0) {
+      if (H.nerve > 0.65) { S.push = Math.min(1, S.push - 0.35 * m); S.pull = Math.max(0, S.pull + 0.25 * m); }
+      else { S.nerve = Math.max(0.03, S.nerve + 0.3 * m); S.cover = Math.min(1, S.cover - 0.25 * m); S.look = Math.min(1, S.look - 0.3 * m); }
+    }
   }
 
   /* ==== 7. THE LEVEL ========================================================
@@ -210,20 +218,34 @@
       J0: new Float32Array(JQ + 10), JF: new Float32Array(JQ + 10), jKey: "", jT: 9, jD: 0.2,
       cv: { x: 0, z: 0, low: false, px: 0, pz: 0, side: 1, peek: false, tx: 0, tz: 0, why: "", ph: "go", t: 0, n: 0, wait: 0, fresh: 0 },
       nx: 0, ny: 0, beat: null, hop: null, slide: null, bolt: -1, pump: -1, w: null, mag: 0,
+      mood: 0, owe: null, draw: null, down: 0, _mv: null,
     };
     b.lastX = x; b.lastZ = z;
     dress(b); tune(b); reset(b);
     return b;
   }
   function arm(b, fresh) {
-    const r = C.rungAt(b.rung);
+    const r = C.rungAt(b.rung), old = b.w || null, had = !!(b._weaponProp && b._weaponProp.visible);
     if (r.melee) { b.armed = false; b.weapon = null; b.w = null; }
     else { b.armed = true; b.weapon = r.name; b.w = CBZ.weaponById ? CBZ.weaponById(r.id) : null; }
     b.mag = b.w ? b.w.magSize || b.w.mag || 10 : 0;
-    b.rl = null; b.bolt = -1; b.pump = -1; b.burst = 0; b.fireCD = 0.25;
-    if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(b);
+    b.rl = null; b.bolt = -1; b.pump = -1; b.burst = 0; b.fireCD = 0.25; b.upT = 0;
     tune(b);
-    if (fresh) { b.jKey = ""; b.swapT = b.w ? 0.45 + (b.w.hold && b.w.hold.heavy ? 0.35 * b.w.hold.heavy : 0) : 0.2; if (!b.foeSeen) beat(b, "check"); }
+    if (!fresh || !had) { b.draw = null; if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(b); b.swapT = 0.3; return; }
+    // THE NEXT GUN UP THE LADDER is drawn: the old one goes down behind his
+    // hip (a long one over behind the shoulder blade), the new one comes out
+    // of there, and he cannot shoot until it is up. A heavy gun takes longer.
+    const hv = (g2) => (g2 && g2.hold && g2.hold.heavy ? g2.hold.heavy : 0);
+    const T = 0.46 + 0.22 * hv(old) + 0.3 * hv(b.w);
+    partsHome(b);
+    b.draw = { t: 0, T: T, done: false, a: !!(old && old.hold && old.hold.heavy > 0.2), b: !!(b.w && b.w.hold && b.w.hold.heavy > 0.2) };
+    b.swapT = T + 0.12;
+  }
+  function drawTick(b, dt) {
+    const d = b.draw; if (!d) return;
+    d.t += dt;
+    if (!d.done && d.t >= d.T * 0.5) { d.done = true; if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(b); if (nearEar(b, 22)) CBZ.sfxAt("shell", b.pos.x, b.pos.z, { volume: 0.35, pitch: 0.8, force: true, ghost: true }); }
+    if (d.t >= d.T) { b.draw = null; if (!b.foeSeen && !b.foe && b.w) beat(b, "check"); }
   }
   function reset(b) {
     BR.memory.forget(b);
@@ -232,7 +254,7 @@
     b.plan = "roam"; b.lost = null; b.gx = null; b.gz = 0; b.pace = "run"; b.path = null; b.pathI = 0; b.repathT = 0; b.via = null; b.stuckT = 0;
     b.stance = "stand"; b.lx = null; b.lz = 0; b.gun = "low"; b.up = false; b.rattle = 0; b.fled = false; b.covNext = 0; b.footT = 0; b.holdT = 0; b.scan = 0; b.post = null;
     b.chkT = 3 + rand() * 8; b.chkK = 0; b.faceOver = null; b.side = rand() < 0.5 ? 1 : -1; b.strideD = 0; b.thinkT = rand() * 0.12; b.percAcc = 0;
-    b.beat = null; b.hop = null; b.slide = null; b.rl = null; b.fireCD = 0.4 + rand() * 0.4; b.burst = 0; b.trig = 0; b.swapT = 0.3; b.track = 0; b.meleeCD = 0; b.shotsAt = 0; b.moveKind = "run";
+    b.beat = null; b.hop = null; b.slide = null; b.rl = null; b.upT = 0; b.armsUp = false; b.hush = 0; b.down = 0; b.fend = 0; b.fendN = -1; b.cornerD = 99; b.snd.t0 = -99; b.scanT = 0; b.alertT = 0; b.roamT = 0; b.sndT = 0; b.rollT = 0; b.earLook = 0; b.hopY = 0; b.beatWait = 0; b.wayYaw = null; b.fireCD = 0.4 + rand() * 0.4; b.burst = 0; b.trig = 0; b.swapT = 0.3; b.track = 0; b.meleeCD = 0; b.shotsAt = 0; b.moveKind = "run";
     b.crouch = false; b._hitH = 1; b.nx = 0; b.ny = 0; b.jKey = ""; b.jT = 9; b.sprinting = false; b.want = "low";
     const A = b.A; A.yaw = b.group.rotation.y; A.pitch = 0; A.vy = A.vp = A.ky = A.kp = A.fy = A.fp = A.ty = A.tp = 0; A.st = A.sd = 1; A.wait = 0; A.lwy = A.yaw; A.lwp = 0; A.err = 9;
     if (b.char) { b.char.slidePose = false; b.char.airPose = null; b.char.fightStance = false; if (b.char.soldier) { b.char.soldier.carry = null; b.char.soldier.stance = "stand"; b.char.soldier.cover = null; } }
@@ -241,6 +263,13 @@
   /* ==== 2. SENSES =========================================================== */
   const _spot = { range: 70, fovHalf: 1.5, eyeY: 1.5, targetY: 1.2 };
   function rungOf(e) { return e.isPlayer ? gg.playerRung : e.rung; }
+  const rigOf = (e) => (e.isPlayer ? CBZ.playerChar : e.char);
+  // 0 up, 1 low (crouched, sliding, on a knee), 2 flat on his face, 3 flat on his back
+  function posture(e) {
+    const f = rigOf(e) && rigOf(e).fall;
+    if (f && f.on && f.phase !== "getup") return f.variant === "kneel" ? 1 : f.variant === "face" ? 2 : 3;
+    return (e.isPlayer ? CBZ.player.crouch : e.crouch || e.slide || e.rollT > 0) ? 1 : 0;
+  }
   function yawOf(e) { const o = e.isPlayer ? CBZ.playerChar && CBZ.playerChar.group : e.group; return o ? o.rotation.y : 0; }
   function hidden(e) { return e.dead || (e.isPlayer ? gg.spawnProtectT > 0 : e.spawnT > 0); }
   function consider(b, e, dt, top) {
@@ -261,6 +290,7 @@
     let s = d;
     if (mine) s -= 9;
     if (e === b.hurtBy && b.hurtT < 3) s -= 14;
+    if (b.owe && b.owe.who === e) s -= 6 + 6 * S.show;    // the one who got him last time
     const er = rungOf(e);
     if (er >= top && top >= 3) s -= 3 + 12 * S.hunt;
     if (C.rungAt(er).melee) s -= 14;                      // one kill from winning: everybody wants him
@@ -285,8 +315,12 @@
       const S = b.sty, was = e === b.foe && b.lostT < 2;
       const ready = was || (e === b.hurtBy && b.hurtT < 1.5) || b.gun === "up";
       if (!b.foeSeen || e !== b.foe) b.react = Math.max(b.react, S.react * (was ? 0.45 : ready ? 0.8 : 1.15) * (1.4 - 0.65 * sharp(e)) + rand() * 0.12);
-      if (e !== b.foe) { b.track = 0; b.hn = 0; b.footT = 0; b.shotsAt = 0; b.aimUp = rand() < 0.12 + 0.3 * S.pull * (S.hand < 1 ? 1 : 0.3) ? 0.34 : (rand() - 0.5) * 0.24; b.burst = 0; }
+      if (e !== b.foe) { b.track = 0; b.hn = 0; b.footT = 0; b.shotsAt = 0; b.hush = 0; b.aimUp = rand() < 0.1 + 0.3 * S.pull * (S.hand < 1 ? 1 : 0.3) ? 0.44 : (rand() - 0.5) * 0.24; b.burst = 0; }
+      b.beat = null; b.beatWait = 0;
+      if (CBZ.faceMood) CBZ.faceMood(b.char, S.nerve < 0.3 ? "fear" : S.push > 0.75 || S.show > 0.8 ? "angry" : "hard", 1, 2600);
     }
+    // caught in the open at a sprint: down on his hip before the other man has settled his sights
+    if (!b.foeSeen && b.speed > 4.4 && b.w && rand() < 0.4 * b.sty.hop) skid(b);
     b.foe = e; b.foeSeen = true; b.lost = null; b.lostT = 0;
     BR.memory.see(b, e);
   }
@@ -295,19 +329,24 @@
     const h = BR.memory.heard(b);
     if (!h || h.t <= b.earT) return;
     b.earT = h.t;
-    if (h.kind === "footstep" && b.foeSeen) return;
-    const err = h.kind === "footstep" ? 0.4 + h.d * 0.12 : 1 + h.d * 0.11, a = rand() * TAU, e = err * (0.35 + rand() * 0.8);
+    const small = h.kind !== "gunshot";                   // feet on the floor, a magazine going in
+    if (small && b.foeSeen) return;
+    const err = small ? 0.4 + h.d * 0.12 : 1 + h.d * 0.11, a = rand() * TAU, e = err * (0.35 + rand() * 0.8);
     const s = b.snd;
     s.x = h.x + Math.sin(a) * e; s.z = h.z + Math.cos(a) * e; s.t = h.t; s.d = h.d; s.kind = h.kind;
+    // whatever he decides to do about it, his head goes round, and close to he brings the gun up
+    if (!b.foeSeen && h.d < 45 && clock > (b.earNext || 0)) { b.earLook = clock + 0.7 + rand() * 0.6; b.earNext = clock + 2.5 + rand() * 3; if (h.d < 18) b.alertT = 1.6; }
     if (h.source && h.source === b.foe && !b.foeSeen && b.lostT < 9) { b.lk.x = s.x; b.lk.z = s.z; b.lk.vx = b.lk.vz = 0; b.lk.t = h.t; }
   }
   function noise(src, x, z, r, kind) { BR.perception.noise(x, z, r, kind, src); if (kind === "gunshot") heatAt(x, z); }
   // where the shooting has been lately (each bot only counts what was in earshot)
   const HEAT = []; let heatI = 0;
   function heatAt(x, z) { const h = HEAT[heatI] || (HEAT[heatI] = { x: 0, z: 0, t: -99 }); h.x = x; h.z = z; h.t = clock; heatI = (heatI + 1) % 14; }
-  let clock = 0, stepP = 0;
+  let clock = 0, stepP = 0, youRl = false;
   function playerSteps(dt) {
-    const P = CBZ.player, sp = YOU.speed;
+    const P = CBZ.player, sp = YOU.speed, rl = !!(CBZ.fps && CBZ.fps.reloading > 0);
+    if (rl && !youRl && !P.dead) noise(YOU, P.pos.x, P.pos.z, 11, "reload");
+    youRl = rl;
     if (P.dead || P.crouch || sp < 2.6) { stepP = 0.3; return; }
     stepP -= dt;
     if (stepP <= 0) { stepP = 0.42; noise(YOU, P.pos.x, P.pos.z, sp > 5 ? 17 : 12, "footstep"); }
@@ -440,6 +479,7 @@
     b.plan = "cover"; b.lost = null; b.path = null; b.repathT = 0; b.footT = 0;
     return true;
   }
+  function goSee(b, x, z, quick) { b.plan = "check"; b.via = null; b.chkX = x; b.chkZ = z; b.chkQ = !!quick; b.snd.t0 = clock; b.sndT = b.snd.t; }
   function leaveCover(b) { b.plan = "roam"; b.stance = "stand"; b.peekK = 0; b.gx = null; b.lost = null; }
   function hurtLine(S) { return 24 + 38 * (1 - S.nerve); }
   function coverStep(b, dt) {
@@ -453,7 +493,7 @@
       const d = Math.hypot(b.pos.x - c.x, b.pos.z - c.z);
       const back = seen && b.mag > 0 && !melee && d < 3.5 && !b.rl;         // a few steps: backs in with the gun on him
       go(b, c.x, c.z, back ? "strafe" : "sprint"); b.gun = back ? "up" : "low"; b.stance = "stand";
-      if (!back && d < 3 && d > 1.6 && b.speed > 4.6 && S.hop > 0.4 && rand() < 0.35 * S.hop) skid(b);
+      if (!back && d < 3 && d > 1.6 && b.speed > 4.2 && S.hop > 0.2 && rand() < 0.3 + 0.5 * S.hop) skid(b);
       else if (!back && b.hurtT < 0.25 && S.hop > 0.35 && rand() < 0.3) roll(b);
       if (b.mag <= 0 && !b.rl && !seen && b.w) reload(b);
       if (d < 0.5) { c.ph = "in"; c.t = 0; halt(b); }
@@ -464,6 +504,16 @@
       halt(b);
       b.stance = c.low || S.nerve < 0.3 || c.why === "stalk" ? "crouch" : "stand";
       b.gun = "up";
+      // FEET ON THE OTHER SIDE OF IT, or a magazine going into a gun over
+      // there. The bold go round while his hands are full; the timid slip off
+      // before he arrives; everybody else lets him come and has the gun on the
+      // place he will come from
+      const s = b.snd;
+      if (!seen && s.kind !== "gunshot" && BR.now() - s.t < 0.9 && s.d < 11) {
+        if (s.kind === "reload" && S.push > 0.35 && !b.rl && (melee || b.mag > 0)) { leaveCover(b); goSee(b, s.x, s.z, true); return; }
+        if (S.nerve < 0.35 && c.slip !== 1 && (b.rl || b.hp < 55)) { if (takeCover(b, s.x, s.z, c.why)) { c.slip = 1; return; } }
+        b.lx = s.x; b.lz = s.z; b.stance = c.low || S.pull > 0.5 ? "crouch" : "stand"; c.wait = Math.max(c.wait, c.t + 0.6);
+      }
       if (!c.low && c.peek) { b.lx = lerp(c.px, c.tx, 0.3); b.lz = lerp(c.pz, c.tz, 0.3); }        // eyes on the edge
       if (b.w && b.mag < cap * 0.55 && !b.rl) reload(b);
       if (seen && c.t > 0.25) {                                            // he has come round it
@@ -474,7 +524,11 @@
       const whole = b.hp >= Math.min(95, hurtLine(S) + 30) || c.t > 7;
       if (b.rl || c.t < c.wait || (c.why === "heal" && !whole)) return;
       if (melee) { if (c.t > 1.2 + 2.5 * (1 - S.push) || dT < 6) { leaveCover(b); b.via = null; b.lost = rand() < S.flank ? "flank" : "push"; b.foe = b.foe || null; } return; }
-      if (c.n < c.max && c.peek && clock - c.fresh < 9 && S.cover > 0.2) { c.ph = "out"; c.t = 0; c.n++; c.hp = b.hp; b.burstN = 0; ST.peek++; return; }
+      if (c.n < c.max && c.peek && clock - c.fresh < 9 && S.cover > 0.2) {
+        // the quick ones show a shoulder first, to see who shoots at it
+        c.bait = !c.bait && rand() < 0.3 * S.hop + (S.cover > 0.9 ? 0.35 : 0);
+        c.ph = "out"; c.t = 0; if (!c.bait) c.n++; c.hp = b.hp; b.burstN = 0; ST.peek++; return;
+      }
       leaveCover(b);
       if (b.foe && b.lostT < 12) b.lost = rand() < S.flank + 0.2 ? "flank" : rand() < S.push ? "push" : "hold";
       return;
@@ -483,6 +537,7 @@
     if (c.ph === "out") {
       b.gun = "up"; b.peekK = 1; b.stance = "stand";
       if (c.low) halt(b); else go(b, c.px, c.pz, "strafe");
+      if (c.bait) { b.hush = clock + 0.3; if (c.t > 0.26 + 0.1 * S.pull) { c.ph = "back"; c.t = 0; } return; }
       const long = 0.7 + S.pull * 0.9;
       const hit = b.hp < c.hp - 1, done = seen && b.burstN >= (S.pull > 0.6 ? 2 : 1) && b.burst <= 0;
       if ((hit && S.nerve < 0.92) || b.mag <= 0 || (done && c.t > 0.5) || (!seen && c.t > long) || c.t > 3.2) {
@@ -494,7 +549,7 @@
     // and in again, gun still pointing where he was
     b.gun = "up"; b.stance = c.low ? "crouch" : "stand";
     if (c.low) halt(b); else go(b, c.x, c.z, "strafe");
-    if (c.t > 1.3 || at(b, c.x, c.z, 0.45)) { c.ph = "in"; c.t = 0; c.wait = 0.35 + rand() * (0.6 + 1.3 * (1 - S.nerve)); }
+    if (c.t > 1.3 || at(b, c.x, c.z, 0.45)) { c.ph = "in"; c.t = 0; c.wait = c.bait ? 0.15 + rand() * 0.25 : 0.35 + rand() * (0.6 + 1.3 * (1 - S.nerve)); }
   }
 
   /* ==== 3. WHAT HE DOES ABOUT IT ============================================ */
@@ -505,7 +560,7 @@
     b.rl = { t: 0, dur: Math.max(0.42, (b.w.reload || 1.2)) * (per ? 1.25 : 1.12 + 0.25 * (1 - b.sty.nerve)), per: per, out: false, seat: false };
     b.burst = 0; b.bolt = -1; ST.reload++; if (b.plan === "cover") ST.reloadCover++;
     if (nearEar(b, 30)) CBZ.sfxAt("reload", b.pos.x, b.pos.z, { volume: 0.75, force: true, ghost: true });
-    noise(b, b.pos.x, b.pos.z, 9, "footstep");
+    noise(b, b.pos.x, b.pos.z, 11, "reload");
   }
   function reloadTick(b, dt) {
     const r = b.rl; if (!r) return;
@@ -528,7 +583,7 @@
       const step = Math.min(6, d - hi + 1.5), sd = b.side * (1 + rand() * 2.4);
       b.footT = 0.45 + rand() * 0.6; if (rand() < 0.45) b.side = -b.side;
       go(b, b.pos.x + ux * step + sx * sd, b.pos.z + uz * step + sz * sd, d > hi * 1.7 && b.rattle < 0.4 ? "sprint" : "run");
-      if (S.hop > 0.5 && rand() < S.hop * 0.18) jump(b, 0.42);
+      if (S.hop > 0.3 && rand() < S.hop * 0.22) jump(b, 0.42);
       return;
     }
     if (back || d < lo) {
@@ -538,7 +593,7 @@
       b.pace = "strafe"; return;
     }
     // at his range. Some plant their feet; most never stop moving
-    const plant = P.still ? 0.85 : clamp01(0.75 * S.pull - 0.55 * S.hop + (d > 14 ? 0.2 : -0.1) - b.rattle * 0.5);
+    const plant = P.still ? 0.85 : clamp01(0.75 * S.pull - 0.55 * S.hop + (d > 14 ? 0.2 : -0.1) - b.rattle * 0.5 + 0.6 * (b.w && b.w.hold ? b.w.hold.heavy || 0 : 0));
     if (rand() < plant && !b.moved) {
       halt(b); b.stance = d > 9 && rand() < 0.35 + 0.4 * S.pull ? "crouch" : "stand";
       b.footT = 0.6 + rand() * (0.6 + S.pull); b.moved = true; return;
@@ -549,7 +604,7 @@
     b.footT = 0.32 + rand() * 0.75;
     if (!clearStep(b, sx * b.side * w + ux * fw, sz * b.side * w + uz * fw)) { b.side = -b.side; clearStep(b, sx * b.side * w, sz * b.side * w); }
     b.pace = d < 12 && S.hop > 0.5 ? "run" : "strafe";
-    if (rand() < S.hop * (d < 14 ? 0.24 : 0.08)) jump(b, 0.38 + rand() * 0.12);
+    if (rand() < S.hop * (d < 14 ? 0.42 : 0.14)) jump(b, 0.38 + rand() * 0.12);
     else if (rand() < 0.1 * (1 - S.hop) && d > 6) b.stance = "crouch";
   }
   function clearStep(b, dx, dz) {
@@ -564,6 +619,13 @@
     const L = b.lk; L.x = foe.pos.x; L.z = foe.pos.z; L.t = clock; L.vx = b.A.vx; L.vz = b.A.vz;
     if (!b.w) { fists(b, foe, d); return; }
     const covered = clock > b.covNext;
+    // HE HAS NOT SEEN ME. A patient man does not shoot at the edge of his
+    // range at a back: he walks closer, gun on it, until it is a sure thing or
+    // the other man starts to turn
+    if (S.pull + S.flank > 0.9 && b.hurtT > 2 && !b.rl && b.mag > 0 && b.rattle < 0.3 && d > C.playOf(C.rungAt(b.rung)).band[1] * 0.8 && d < 45 && turned(foe, b) < 0 && !(foe._ggBot && foe.foe === b && foe.foeSeen)) {
+      if (!(b.sneakT > 0)) b.sneakT = clock + 2.5 + 3 * S.pull;
+      if (clock < b.sneakT) { b.hush = clock + 0.25; go(b, foe.pos.x, foe.pos.z, "walk"); b.stance = "stand"; return; }
+    } else if (b.sneakT > 0 && clock > b.sneakT + 8) b.sneakT = 0;
     if (b.mag <= 0 || b.rl) {
       if (d < 3.4 + 2.5 * S.bash && (S.bash > 0.5 || S.push > 0.55 || d < 2.4)) { go(b, foe.pos.x, foe.pos.z, "sprint"); b.gun = "low"; return; }     // the gun is a club now
       if (covered) { b.covNext = clock + 2.5; if (takeCover(b, foe.pos.x, foe.pos.z, "reload")) return; }
@@ -571,16 +633,25 @@
       feet(b, d, true); return;
     }
     if (b.hp < hurtLine(S) && !b.fled && d > 2.5) { b.fled = true; if (takeCover(b, foe.pos.x, foe.pos.z, "heal")) return; }
-    if (b.rattle > 0.45 && covered && S.cover > 0.3) { b.covNext = clock + 3 + rand() * 3; if (rand() < S.cover && takeCover(b, foe.pos.x, foe.pos.z, "peek")) return; }
-    if (S.cover > 0.75 && covered && b.track > 0.6 && d > 7) { b.covNext = clock + 5; if (takeCover(b, foe.pos.x, foe.pos.z, "peek")) return; }
+    if (b.rattle > 0.3 && covered && S.cover > 0.2) { b.covNext = clock + 2.5 + rand() * 2.5; if (rand() < S.cover * 1.2 && takeCover(b, foe.pos.x, foe.pos.z, "peek")) return; }
+    if (S.cover > 0.55 && covered && d > 9 && b.track > 0.3 + 0.8 * S.nerve) { b.covNext = clock + 5; if (takeCover(b, foe.pos.x, foe.pos.z, "peek")) return; }
     feet(b, d, false);
   }
+  // how much he is looking my way: 1 straight at me, -1 his back is to me
+  function turned(foe, b) { return Math.cos(yawOf(foe) - Math.atan2(b.pos.x - foe.pos.x, b.pos.z - foe.pos.z)); }
   // DOWN TO HIS FISTS, one good swing from winning. Nobody walks up a barrel:
   // he comes when the other man is reloading, looking away or already close,
   // and gets out of sight and round the side when he is not
   function fists(b, foe, d) {
     const S = b.sty, ux = (foe.pos.x - b.pos.x) / (d || 1), uz = (foe.pos.z - b.pos.z) / (d || 1);
-    const facing = Math.cos(yawOf(foe) - Math.atan2(-ux, -uz)) > 0.6, gun = !C.rungAt(rungOf(foe)).melee;
+    const face = turned(foe, b), facing = face > 0.6, gun = !C.rungAt(rungOf(foe)).melee;
+    b.gun = "low";
+    if (!gun && d < 3.2) { spar(b, foe, d, ux, uz); return; }
+    // behind him, unseen: up on the balls of his feet, no sound, until he is
+    // close enough that turning round is too late
+    if (gun && face < -0.15 && d > 2.6 && d < 16 && b.hurtT > 1.5 && S.nerve > 0.2) {
+      go(b, foe.pos.x - ux * 0.7, foe.pos.z - uz * 0.7, d > 9 ? "run" : "walk"); b.stance = d < 7 && foe.speed < 1 ? "crouch" : "stand"; return;
+    }
     if (gun && facing && d > 7.5 && !busyHands(foe) && b.rattle < 2 && clock > b.covNext) {
       b.covNext = clock + 2.5;
       if (rand() < 0.75 && takeCover(b, foe.pos.x, foe.pos.z, "stalk")) return;
@@ -590,6 +661,19 @@
     go(b, foe.pos.x - uz * w - ux * 0.7, foe.pos.z + ux * w - uz * 0.7, d < 1.5 ? "strafe" : "sprint");
     b.stance = "stand";
     if (d > 4 && d < 8 && facing && gun && rand() < 0.05 + 0.06 * S.hop) { if (rand() < 0.5) skid(b); else jump(b, 0.45); }
+  }
+  /* TWO MEN WITH NOTHING BUT THEIR HANDS. In and out of reach, hands up,
+     circling; finger()/swing() throws when he is in range, fend() reads what
+     is coming. The brawler crowds; the careful one makes him miss first. */
+  function spar(b, foe, d, ux, uz) {
+    const S = b.sty; b.gun = "up"; b.stance = "stand"; b.lx = foe.pos.x; b.lz = foe.pos.z;
+    if (b.footT > 0) return;
+    const crowd = S.bash * 0.5 + S.push * 0.4 - (b.hp < 45 ? 0.3 : 0), sx = -uz * b.side, sz = ux * b.side, busy = b.meleeCD > 0.25;
+    if (rand() < 0.35) b.side = -b.side;
+    b.footT = 0.22 + rand() * 0.3;
+    const want = busy && rand() > crowd ? 1.9 + rand() * 0.4 : 1.05, k = d - want;
+    if (!clearStep(b, ux * k + sx * 0.7, uz * k + sz * 0.7)) go(b, foe.pos.x - ux, foe.pos.z - uz, "strafe");
+    b.pace = "strafe";
   }
   // a way round: a point off to one side of him, out of his sight, then in
   function flankVia(b, x, z) {
@@ -624,6 +708,9 @@
         L.x += clamp(L.vx, -5, 5) * 0.55; L.z += clamp(L.vz, -5, 5) * 0.55;
         b.holdT = 1 + rand() * 1.6 + S.camp * 3 + S.pull; b.via = null;
         if (b.w && b.mag < cap * 0.35 && takeCover(b, L.x, L.z, "reload")) return;
+        // GETTING AWAY. Hurt, with him still coming: not to the nearest box,
+        // round a corner and off to one side of the way he was going
+        if (b.hp < hurtLine(S) && S.nerve < 0.8 && flankVia(b, b.pos.x * 2 - L.x, b.pos.z * 2 - L.z)) { b.plan = "shake"; b.shakeT = clock + 5; b.lost = null; b.foe = null; return; }
         if (b.lost === "flank" && !flankVia(b, L.x, L.z)) b.lost = "push";
       }
       const d = Math.hypot(L.x - b.pos.x, L.z - b.pos.z);
@@ -645,6 +732,11 @@
       return;
     }
     if (foe) { b.foe = null; b.lost = null; }
+    if (b.plan === "shake") {
+      if (b.via && clock < b.shakeT && !at(b, b.via.x, b.via.z, 1.4)) { go(b, b.via.x, b.via.z, "sprint"); b.gun = "low"; if (b.speed > 4.6 && rand() < 0.05 * S.hop) skid(b); if (b.gx != null) return; }
+      // and turns round to see whether anybody followed him
+      b.via = null; b.plan = "listen"; b.snd.x = b.lk.x; b.snd.z = b.lk.z; b.snd.kind = "crack"; b.holdT = 1.6 + 1.5 * (1 - S.push);
+    }
     // ---- a look round where he should have been
     if (b.scanT > 0) { b.scanT -= 0.1; halt(b); b.gun = "up"; const a = b.A.yaw + (Math.sin(clock * 3.1 + b.side) > 0 ? 1.1 : -1.1); b.lx = b.pos.x + Math.sin(a) * 6; b.lz = b.pos.z + Math.cos(a) * 6; return; }
     // ---- something moved at the edge of his eye
@@ -653,20 +745,22 @@
     const s = b.snd;
     if (b.sndT !== s.t && BR.now() - s.t < 6) {
       b.sndT = s.t; s.t0 = clock;
-      const near = s.kind === "footstep";
+      const near = s.kind === "footstep", empty = s.kind === "reload";
       const want = near ? 1 : S.push * 0.75 + S.hunt * 0.2 + S.flank * 0.3 - s.d * 0.012 - (b.hp < 50 ? 0.4 : 0);
-      if (near && s.d < 14 && (S.camp > 0.3 || S.pull > 0.5 || S.look > 0.5)) { b.plan = "listen"; b.holdT = 0.7 + rand() * 1.4 + S.camp * 2; }
-      else if (rand() < want) { b.plan = "check"; b.via = null; b.chkX = s.x; b.chkZ = s.z; if (rand() < S.flank && s.d > 10) flankVia(b, s.x, s.z); }
+      if (empty && b.mag !== 0 && rand() < 0.25 + S.push) goSee(b, s.x, s.z, true);                  // his hands are full: now
+      else if (near && s.d < 14 && (S.camp > 0.3 || S.pull > 0.5 || S.look > 0.5)) { b.plan = "listen"; b.holdT = 0.7 + rand() * 1.4 + S.camp * 2; }
+      else if (rand() < want) { goSee(b, s.x, s.z, false); if (rand() < S.flank && s.d > 10) flankVia(b, s.x, s.z); }
       else if (S.camp > 0.5 && s.d < 40) { b.plan = "listen"; b.holdT = 1.5 + rand() * 2.5; }
     }
     if (b.plan === "listen") {
       halt(b); b.gun = "up"; b.lx = s.x; b.lz = s.z; b.stance = S.camp > 0.5 || S.nerve < 0.3 ? "crouch" : "stand";
-      if ((b.holdT -= 0.1) <= 0) { b.plan = s.kind === "footstep" && S.camp < 0.8 ? "check" : b.post ? "post" : "roam"; b.chkX = s.x; b.chkZ = s.z; }
+      if ((b.holdT -= 0.1) <= 0) { b.plan = b.post ? "post" : "roam"; if (s.kind === "footstep" && S.camp < 0.8) goSee(b, s.x, s.z, false); }
       return;
     }
     if (b.plan === "check") {
       const tx = b.via ? b.via.x : b.chkX, tz = b.via ? b.via.z : b.chkZ, d = Math.hypot(tx - b.pos.x, tz - b.pos.z);
-      go(b, tx, tz, !b.w || d > 22 ? (S.pace > 0.6 ? "sprint" : "run") : S.pace > 0.7 ? "run" : "walk");
+      go(b, tx, tz, b.chkQ || !b.w || d > 22 ? (S.pace > 0.6 || b.chkQ ? "sprint" : "run") : S.pace > 0.7 ? "run" : "walk");
+      if (b.chkQ && d < 7) b.pace = "run";
       b.gun = b.pace === "sprint" ? "low" : "up";
       if (d < 1.8 || b.gx == null) { if (b.via) b.via = null; else { b.plan = "roam"; b.scanT = 0.6 + rand() * 0.8; b.gx = null; } }
       return;
@@ -678,15 +772,25 @@
         halt(b); b.postT -= 0.1; b.gun = "up"; b.stance = b.postT % 9 < 5.5 ? "crouch" : "stand";
         const a = p.yaw + Math.sin(clock * 0.45 + b.side) * 0.75;
         b.lx = b.pos.x + Math.sin(a) * 12; b.lz = b.pos.z + Math.cos(a) * 12;
+        // sitting still is work: he wipes his face, looks the gun over
+        if (!b.beat && rand() < 0.014) beat(b, rand() < 0.5 ? "wipe" : "check");
+        if (b.w && b.mag < cap && !b.rl && b.lostT > 3) reload(b);
         if (b.postT <= 0) { b.post = null; b.plan = "roam"; }
       } else { go(b, p.x, p.z, S.pace > 0.5 ? "run" : "walk"); b.gun = "low"; if (b.gx == null) b.post = null; }
       return;
     }
     // ---- nothing: go and find it
+    if (b.earLook > clock && S.pace < 0.9 && b.alertT > 0) { b.gun = "up"; b.lx = s.x; b.lz = s.z; b.pace = b.pace === "sprint" ? "run" : b.pace; return; }
     b.gun = "low";
     b.roamT = (b.roamT || 0) - 0.1;
     if (b.gx != null && b.plan === "roam" && b.roamT > 0 && !at(b, b.gx, b.gz, 1.5)) { b.pace = roamPace(b); return; }
     b.plan = "roam";
+    // the man who dropped him, and where that was: some let it go, some do not
+    const o = b.owe;
+    if (o && !o.gone && clock - o.t < 35) {
+      o.gone = true;
+      if (rand() < 0.15 + 0.35 * S.show + 0.3 * S.push + 0.12 * o.n - 0.4 * S.camp) { goSee(b, o.x, o.z, false); if (rand() < S.flank + 0.2 * (o.n - 1)) flankVia(b, o.x, o.z); return; }
+    }
     if (rand() < S.camp && posts.length) {
       let best = null, bs = -1e9;
       for (const p of posts) { const v = p.s * 0.5 - Math.hypot(p.x - b.pos.x, p.z - b.pos.z) * 0.8 - Math.max(0, 60 - (clock - p.usedT)) + rand() * 14; if (v > bs) { bs = v; best = p; } }
@@ -723,16 +827,17 @@
     const f = b.foe; if (!f) return;
     b.hc -= dt; if (b.hc > 0) return; b.hc = 0.025;
     const i = b.hi * 4, H = b.H;
-    H[i] = f.pos.x; H[i + 1] = C.chestY(f) - 0.05 + b.aimUp * (f.crouch ? 0.7 : 1); H[i + 2] = f.pos.z; H[i + 3] = clock;
+    H[i] = f.pos.x; H[i + 1] = C.chestY(f) - 0.05 + b.aimUp * (posture(f) > 1 ? 0.15 : posture(f) ? 0.7 : 1); H[i + 2] = f.pos.z; H[i + 3] = clock;
     b.hi = (b.hi + 1) % HN; if (b.hn < HN) b.hn++;
   }
   function hand(b, dt) {
     const A = b.A, S = b.sty, foe = b.foe, f = foe && b.lostT < 0.45 ? foe : null, sh = sharp(foe);
     const ex = b.pos.x, ey = C.eyeY(b) - 0.08 + (b.hopY || 0), ez = b.pos.z;
-    let wy, wp, half = 0.03;
+    let wy, wp, half = 0.03, on = false;
     if (f && b.hn > 0 && b.react <= 0) {
+      on = true;
       // the picture he is working from is a fifth of a second old
-      const lag = 0.15 + 0.1 * (1 - sh), H = b.H; let j = (b.hi - 1 + HN) % HN;
+      const lag = 0.12 + 0.1 * (1 - sh), H = b.H; let j = (b.hi - 1 + HN) % HN;
       for (let n = 1; n < b.hn && clock - H[j * 4 + 3] < lag; n++) j = (j - 1 + HN) % HN;
       const x = H[j * 4], y = H[j * 4 + 1], z = H[j * 4 + 2], tt = H[j * 4 + 3];
       if (A.tt !== tt) {
@@ -741,9 +846,10 @@
         A.px = x; A.py = y; A.pz = z; A.tt = tt;
       }
       // he leads by the lag and by the round's flight, as well as he can judge it
-      const d0 = Math.hypot(A.px - ex, A.pz - ez), ld = (lag + (b.w && b.w.v0 ? d0 / b.w.v0 : 0)) * (0.72 + 0.26 * sh) * (S.hand < 0.9 ? 1.03 : 1);
+      const d0 = Math.hypot(A.px - ex, A.pz - ez), ld = (lag + (b.w && b.w.v0 ? d0 / b.w.v0 : 0)) * (0.78 + 0.22 * sh) * (S.hand < 0.9 ? 1.03 : 1);
       const tx = A.px + clamp(A.vx, -7, 7) * ld, tz = A.pz + clamp(A.vz, -7, 7) * ld, dh = Math.hypot(tx - ex, tz - ez) || 0.1;
       wy = Math.atan2(tx - ex, tz - ez); wp = Math.atan2(A.py - ey, dh); A.pd = dh; half = 0.2 / dh;
+    } else if (b.foeSeen && b.react > 0) { wy = A.yaw; wp = A.pitch;      // seen, not yet taken in: the gun is still where it was
     } else if (b.lx != null) {
       const dx = b.lx - ex, dz = b.lz - ez, dh = Math.hypot(dx, dz);
       wy = dh > 0.5 ? Math.atan2(dx, dz) : A.yaw; wp = Math.atan2(C.mapFloor(b.lx, b.lz) + 1.35 - ey, Math.max(3, dh)); A.pd = Math.max(4, dh);
@@ -751,11 +857,12 @@
     } else { wy = b.wayYaw != null ? b.wayYaw : b.group.rotation.y; wp = 0; A.pd = 12; half = 0.09; }
     // THE WRIST FOLLOWS what is already moving
     if (dt > 0) {
-      const ry = clamp(wrap(wy - A.lwy) / dt, -5, 5), rp = clamp((wp - A.lwp) / dt, -3, 3), k = 1 - Math.exp(-dt / 0.12);
+      const jy = wrap(wy - A.lwy), cut = Math.abs(jy) > 0.12 + 6 * dt;       // a new thing to point at is a flick, not a drift
+      const ry = cut ? 0 : clamp(jy / dt, -5, 5), rp = cut ? 0 : clamp((wp - A.lwp) / dt, -3, 3), k = 1 - Math.exp(-dt / 0.12);
       A.vy += (ry - A.vy) * k; A.vp += (rp - A.vp) * k;
     }
     A.lwy = wy; A.lwp = wp;
-    if (f) { const tr = 0.62 + 0.3 * sh - 0.12 * (S.hand - 1); A.yaw = wrap(A.yaw + A.vy * tr * dt); A.pitch += A.vp * tr * dt; }
+    if (!on) { const k = Math.exp(-dt / 0.07); A.vy *= k; A.vp *= k; } else { const tr = 0.72 + 0.23 * sh - 0.12 * (S.hand - 1); A.yaw = wrap(A.yaw + A.vy * tr * dt); A.pitch += A.vp * tr * dt; }
     // AND JUMPS the rest: quick, a bit short or a bit long, then again
     if (A.st < A.sd) {
       const u0 = A.st / A.sd; A.st = Math.min(A.sd, A.st + dt); const k = mj(A.st / A.sd) - mj(u0);
@@ -765,13 +872,13 @@
       if (mag > Math.max(0.0025, half * 0.3)) {
         const er = S.hand * (1.5 - 0.85 * sh) * (b.track < 0.4 ? 1.25 : 1) * (1 + 0.5 * b.rattle * (1 - S.nerve));
         const gain = 0.96 + gauss() * 0.13 * er;
-        A.ay = e * gain + ep * gauss() * 0.08 * er + gauss() * 0.0016 * er; A.ap = ep * (0.96 + gauss() * 0.1 * er) + e * gauss() * 0.05 * er + gauss() * 0.0016 * er;
+        A.ay = e * gain + ep * gauss() * 0.08 * er + gauss() * 0.0035 * er; A.ap = ep * (0.96 + gauss() * 0.1 * er) + e * gauss() * 0.05 * er + gauss() * 0.003 * er;
         A.st = 0; A.sd = clamp(0.1 + 0.05 * Math.log2(1 + mag / 0.025), 0.1, 0.46) * (b.w && b.w.hold ? 1 + 0.25 * (b.w.hold.heavy || 0) : 1);
         A.wait = 0.04 + rand() * 0.1 + 0.05 * (1 - sh);
       } else A.wait = 0.05;
     }
     // the shake: a heartbeat's worth standing, more on the move, more hit, less on one knee
-    const sg = 0.0042 * S.hand * (1.35 - 0.6 * sh) * (1 + 0.55 * b.speed / 2.7 + (b.hurtT < 1.5 ? 0.8 * (1 - S.nerve) : 0) + b.rattle * (1 - S.nerve)) * (b.stance === "crouch" && b.speed < 0.4 ? 0.65 : 1) * (b.hop ? 2.4 : 1);
+    const sg = 0.0058 * S.hand * (1.35 - 0.6 * sh) * (1 + 0.55 * b.speed / 2.7 + (b.hurtT < 1.5 ? 0.8 * (1 - S.nerve) : 0) + b.rattle * (1 - S.nerve)) * (b.stance === "crouch" && b.speed < 0.4 ? 0.65 : 1) * (b.hop ? 2.4 : 1);
     const q = sg * Math.sqrt(2 * dt / 0.24), dk = 1 - dt / 0.24;
     A.ty = A.ty * dk + q * gauss(); A.tp = A.tp * dk + q * gauss() * 0.8;
     // the gun comes back down after each kick, and the jolt of a hit dies away
@@ -790,38 +897,43 @@
   function finger(b, dt, near) {
     b.meleeCD -= dt; b.fireCD -= dt;
     if (b.swapT > 0) b.swapT -= dt;
-    const foe = b.foe; if (!foe) return;
+    b.upT = b.gun === "up" && !b.rl && !b.draw && b.down < 2 && !b.sprinting && !b.slide ? b.upT + dt : 0;
+    const foe = b.foe; if (!foe || b.down === 2) return;
     if (b.react > 0) { if (b.foeSeen) b.react -= dt; return; }
     const d = Math.hypot(foe.pos.x - b.pos.x, foe.pos.z - b.pos.z), S = b.sty, w = b.w;
     if (b.foeSeen && d < 1.75 && (!w || ((S.bash > 0.3 || b.mag <= 0 || b.rl || d < 1) && !b.hop))) { swing(b, foe, !w); return; }
-    if (!w || b.rl || b.mag <= 0 || b.swapT > 0 || b.fireCD > 0 || b.gun !== "up" || (b.jT < b.jD * 0.8 && near) || b.sprinting || b.slide || b.char.landPose || b._traversal) { if (b.mag <= 0) b.burst = 0; b.trig = 0; return; }
+    if (!w || b.rl || b.mag <= 0 || b.swapT > 0 || b.fireCD > 0 || clock < b.hush || b.upT < (RISE[w.id] || 0.22) || (near && !b.armsUp) || (b.char.landPose && b.char.landPose.roll) || b._traversal) { if (b.mag <= 0) b.burst = 0; b.trig = 0; return; }
     if (hidden(foe) && !foe.dead) { b.burst = 0; return; }
-    const range = Math.min((w.range || 80) * 1.1, 110);
-    if (d > range) return;
+    // too far for this gun: a careful man saves it, a frightened one does not
+    const far = C.playOf(C.rungAt(b.rung)).band[1] * (1.5 + 1.8 * (1 - S.pull) + (S.nerve < 0.3 ? 1 : 0));
+    if (d > Math.min((w.range || 80) * 1.1, 110, Math.max(14, far))) { b.burst = 0; return; }
     const A = b.A;
     // he keeps shooting at the corner for a beat after the man has gone round it
-    const spray = 0.18 + 0.75 * (1 - S.pull) * (1 - S.nerve);
+    const spray = 0.18 + 0.75 * (1 - S.pull) * (1 - S.nerve) + (w.id === "lmg" ? 0.8 : 0);
     if (!b.foeSeen && b.lostT > spray) { b.burst = 0; b.trig = 0; return; }
     if (foe.dead && b.lostT > 0.12 + 0.2 * (1 - S.pull)) { b.burst = 0; return; }
-    const slack = (w.pellets ? 0.3 : 0.2) + (1 - S.pull) * 0.34 + (b.burst > 0 ? 0.35 : 0) + (S.nerve < 0.3 ? b.rattle * 0.4 : 0);
+    // "On him" is a matter of angle to an eye: the further off, the more air
+    // round him looks like him. A scope brings that right down
+    const slack = (w.pellets ? 0.3 : 0.18) + (1 - S.pull) * 0.3 + (b.burst > 0 ? 0.35 : 0) + (S.nerve < 0.3 ? b.rattle * 0.4 : 0) + d * (w.id === "sniper" ? 0.011 : 0.021 * (1.35 - 0.7 * S.pull) * (1.3 - 0.5 * sharp(foe)));
     if (A.err > slack) { b.trig = 0; if (A.err > 1.6) b.burst = 0; return; }
     b.trig += dt;
-    if (b.trig < 0.03 + 0.09 * S.pull && b.burst <= 0) return;
+    if (b.trig < 0.02 + 0.06 * S.pull && b.burst <= 0) return;
     // not into the wall beside him
     const y = gunYaw(b), p = gunPitch(b), cp = Math.cos(p), ex = b.pos.x, ey = C.eyeY(b) - 0.08 + (b.hopY || 0), ez = b.pos.z;
     if (CBZ.rayColliders(ex, ey, ez, Math.sin(y) * cp, Math.sin(p), Math.cos(y) * cp, d * (b.foeSeen ? 0.85 : 0.35), _rh, RAYO)) { b.fireCD = 0.12; b.burst = 0; if (b.plan === "fight") b.footT = Math.min(b.footT, 0.1); return; }
     if (b.foeSeen && CBZ.clearLineOfFire && !CBZ.clearLineOfFire(ex, ey, ez, foe.pos.x, C.chestY(foe), foe.pos.z)) { b.fireCD = 0.2; b.burst = 0; return; }
+    b.spawnT = 0;                                          // his first shot ends his grace, as yours does
     shoot(b, w, y, p, ex, ey, ez, near, d);
     // the next one
     const iv = w.interval || 0.12;
     if (w.auto) {
-      if (b.burst <= 0) b.burst = Math.max(2, Math.round((d < 7 ? 8 : d < 14 ? 5 : d < 26 ? 3.4 : 2.5) * S.burst * (0.7 + rand() * 0.7)));
-      if (--b.burst <= 0) { b.burstN = (b.burstN || 0) + 1; b.fireCD = 0.16 + rand() * 0.22 + 0.22 * S.pull + (d > 14 ? 0.15 : 0); b.trig = 0; }
+      if (b.burst <= 0) b.burst = Math.max(2, Math.round((d < 7 ? 10 : d < 14 ? 7 : d < 26 ? 5 : 3.4) * S.burst * (0.7 + rand() * 0.7)));
+      if (--b.burst <= 0) { b.burstN = (b.burstN || 0) + 1; b.fireCD = 0.12 + rand() * 0.18 + 0.14 * S.pull + (d > 14 ? 0.08 : 0); b.trig = 0; }
       else b.fireCD = iv * (1.02 + rand() * 0.06);
     } else {
       b.burstN = (b.burstN || 0) + 0.5; b.trig = 0;
       b.fireCD = w.id === "sniper" ? iv * 1.05 + rand() * 0.35 : w.pump || w.id === "shotgun" ? iv * 1.05 + rand() * 0.12
-        : Math.max(iv * 1.1, 0.13 + 0.012 * d * (0.5 + S.pull) + rand() * 0.14);
+        : Math.max(iv * 1.1, 0.1 + 0.009 * d * (0.5 + S.pull) + rand() * 0.12);
       if (w.id === "sniper") { b.bolt = 0; b.footT = 0; b.moved = true; }     // moves off the spot he just fired from
       if (w.id === "shotgun") b.pump = 0;
     }
@@ -871,11 +983,11 @@
   function crossBody(e, r, len) {
     const p = e.pos, wx = p.x - r.x, wz = p.z - r.z, hl = r.dx * r.dx + r.dz * r.dz || 1e-9;
     const u = clamp((wx * r.dx + wz * r.dz) / hl, 0, len), cx = r.dx * u - wx, cz = r.dz * u - wz;
-    if (cx * cx + cz * cz > 0.36) return false;
+    if (cx * cx + cz * cz > 1.3) return false;             // (a man lying down is two metres long)
     const y = yawOf(e), s = Math.sin(y), c = Math.cos(y);
-    const low = e.isPlayer ? CBZ.player.crouch : e.crouch || e.slide;
-    const of = -(wx * s + wz * c), or = -(-wx * c + wz * s), oy = r.y - (p.y || 0);
-    BA.traceZones(low ? BA.MAN.crouch : BA.MAN.stand, of, or, oy, r.dx * s + r.dz * c, -r.dx * c + r.dz * s, r.dy, 1, 1, 1, _tr);
+    const ps = posture(e), flip = ps === 3 ? -1 : 1;        // on his back his head lies behind his heels
+    const of = -(wx * s + wz * c) * flip, or = -(-wx * c + wz * s), oy = r.y - (p.y || 0);
+    BA.traceZones(ps > 1 ? BA.MAN.prone : ps ? BA.MAN.crouch : BA.MAN.stand, of, or, oy, (r.dx * s + r.dz * c) * flip, -r.dx * c + r.dz * s, r.dy, 1, 1, 1, _tr);
     _bh.t = 1e9;
     for (let i = 0; i < _tr.n; i++) { const z = _tr.z[i]; if (z.b < 0 || z.a > len) continue; const t = Math.max(0, z.a); if (t < _bh.t - 1e-4 && DMG[BA.HIT_ZONE[z.name]]) { _bh.t = t; _bh.zone = BA.HIT_ZONE[z.name]; } }
     return _bh.t < 1e8;
@@ -922,11 +1034,12 @@
     for (let i = 0; i < hitN; i++) {
       const h = HITS[i], e = h.e, by = h.by, w = h.w;
       if (e.dead) continue;
-      let dmg = h.dmg * (e.isPlayer ? 0.52 : 0.6); if (!e.isPlayer) dmg = Math.min(dmg, h.zone === "head" ? 95 : 70);
+      let dmg = h.dmg * (e.isPlayer ? 0.5 : 0.46); if (!e.isPlayer) dmg = Math.min(dmg, h.zone === "head" ? 95 : 70);
       _imp.by = by; _imp.cause = (by.weapon || "gunfire").toLowerCase(); _imp.head = h.zone === "head"; _imp.zone = h.zone; _imp.point = h.p; _imp.dir = h.dir; _imp.cal = CAL[w.id] || 1; _imp.wkey = w.id; _imp.dist = h.dist;
       const near = CBZ.camera && Math.abs(h.p.x - CBZ.camera.position.x) + Math.abs(h.p.z - CBZ.camera.position.z) < 60;
       if (near && !e.isPlayer) {
-        _gw.head = _imp.head; _gw.cal = _imp.cal; _gw.dir = h.dir;
+        _gw.head = _imp.head; _gw.cal = _imp.cal; _gw.dir = h.dir; _gw.wkey = w.id; _gw.pellets = w.pellets || 1; _gw.zone = h.zone; _gw.dist = h.dist;
+        _gw.exit = CBZ.verbs && CBZ.verbs.roundExits ? CBZ.verbs.roundExits(_gw) : undefined;
         if (CBZ.gore && CBZ.gore.spray) CBZ.gore.spray(h.p, 0.45 * _imp.cal, h.dir, _gw);
         if (CBZ.bodyWound) CBZ.bodyWound(e, h.p, _gw);
       }
@@ -951,7 +1064,8 @@
     const S = b.sty, k = clamp01(dmg / 45) * (1.15 - 0.6 * S.nerve), A = b.A;
     A.fp += 0.05 * k * (0.4 + rand()); A.fy += (rand() - 0.5) * 0.12 * k; A.st = A.sd; A.wait = 0.05;
     b.rattle = Math.min(2.2, b.rattle + 0.35 * (1.2 - S.nerve)); b.react = Math.min(b.react, 0.16);
-    if (S.nerve < 0.3) b.burst = Math.max(0, b.burst);
+    // hit on the run from somewhere he cannot see: some go over their shoulder and come up running
+    if (dmg > 6 && b.speed > 3.4 && !b.foeSeen && !b.down && rand() < 0.15 + 0.5 * S.hop) roll(b);
     if (by && !b.foeSeen) heardFrom(b, by.pos.x, by.pos.z, 0.07);
     if (by && by._ggBot && by.foe === b) by.beatWait = 0;
   }
@@ -972,6 +1086,23 @@
         if (foe.dead || (foe.isPlayer && CBZ.player.dead)) res.reaction = "dead";
       },
     });
+  }
+
+  /* THE PUNCH HE SEES COMING (CBZ.verbs.telegraphOf: what the other man's arm
+     has already shown). Once per punch he either has it or he does not: gets
+     his forearms in the way, moves his head, or takes it. Against you, how
+     often is the level's; a hurt or rattled man is slower. */
+  const _tg = { kind: null, prog: 0, dur: 0, impactIn: 0, n: 0 };
+  function fend(b, foe, d) {
+    const V = CBZ.verbs; if (!V || !V.telegraphOf || d > 2.3 || b.slide || b.hop) return;
+    const T = V.telegraphOf(foe.isPlayer && V.playerActor ? V.playerActor() : foe, _tg);
+    if (!T || !T.kind || !(T.impactIn > 0.03) || T.n === b.fendN || T.prog * T.dur < 0.09) return;
+    b.fendN = T.n;
+    const S = b.sty, sh = sharp(foe);
+    if (rand() > 0.12 + 0.42 * sh + 0.15 * S.nerve - 0.12 * Math.min(2, b.rattle) - (S.bash > 0.7 ? 0.12 : 0)) return;
+    if (V.strikeOf && V.strikeOf(b)) return;
+    if (rand() < 0.45 + 0.3 * S.hop) { V.slip(b, rand() < 0.5 ? 1 : -1, T.kind === "hook" ? "duck" : rand() < 0.4 ? "pull" : "slip"); b.meleeCD = Math.min(b.meleeCD, 0.26); }     // and answers it
+    else V.block(b, 0.38 + rand() * 0.2);
   }
 
   /* ==== 6. THE BODY ========================================================= */
@@ -1003,14 +1134,15 @@
     if (cyc < 0) {
       // the gun comes in to the chest and turns to show the part he is working on
       const w = smooth(Math.min(p, 1 - p) / 0.12), pf = ch.profile, sc = pf && pf.torsoH ? (pf.legUp + pf.legLo + pf.torsoH) / 1.9 : 1;
+      const k = rec.atCharge && rec.charge ? smooth(Math.min((p - rec.charge[0] + 0.05) / 0.05, (rec.charge[1] + 0.04 - p) / 0.04)) : 0, A0 = rec.at, A1 = rec.atCharge || rec.at, st = RL.styleOf(prop);
       if (rec.at && w > 0) {
         prop.updateWorldMatrix(true, false); prop.getWorldQuaternion(_q0);
         ch.sockets.rightHand.updateWorldMatrix(true, false); ch.sockets.rightHand.getWorldPosition(_v0);
         ch.body.updateWorldMatrix(true, false); ch.body.getWorldQuaternion(_q1);
-        _v0.lerp(ch.body.localToWorld(_v1.set(rec.at[0] * sc, rec.at[1] * sc, rec.at[2] * sc)), w);
+        _v0.lerp(ch.body.localToWorld(_v1.set(lerp(A0[0], A1[0], k) * sc, lerp(A0[1], A1[1], k) * sc, lerp(A0[2], A1[2], k) * sc)), w);
         _v2.set(rec.work[0], rec.work[1], rec.work[2]).normalize().applyQuaternion(_q1);
         _q1.setFromRotationMatrix(_m4.lookAt(ZERO, _v2, UP));
-        _q1.multiply(_q2.setFromAxisAngle(_v1.set(0, 0, 1), 0.62 * (rec.carry === "r" ? 0.6 : 1)));
+        _q1.multiply(_q2.setFromAxisAngle(_v1.set(0, 0, 1), 0.62 * (st === "cylinder" ? 1.35 : st === "belt" ? 0.45 : st === "bolt" ? 0.6 : 1)));
         GH.free(ch, prop, _v0, _q0.slerp(_q1, w));
       }
       RL.pose(prop, p, { drop: "hide" });
@@ -1062,39 +1194,86 @@
     if (B.k === "wipe") { armTo(-2.15, -0.35, -0.1, -2.05); return 0.12 * e; }
     return 0;
   }
-  function body(b, dt, run) {
-    const ch = b.char, S = ch.soldier, prop = b._weaponProp, GH = CBZ.gunHold;
-    const own = ch.slidePose || ch.landPose || b._traversal || (ch.fall && ch.fall.on) || ch.hitReact && ch.hitReact.on && (ch.hitReact.kind === "arm" && ch.hitReact.side === "R");
+  /* PUTTING ONE AWAY AND DRAWING THE NEXT. The gun hand goes down behind the
+     hip (a long gun back past the ribs), changes what it holds there, out of
+     sight behind him, and comes back; the hold it comes up into is blended in
+     by ease() like any other. */
+  function drawPose(b, ch) {
+    const d = b.draw, u = d.t / d.T, k = smooth(u < 0.5 ? u / 0.42 : (1 - u) / 0.5), long = u < 0.5 ? d.a : d.b;
+    const pf = ch.profile, sc = pf && pf.torsoH ? (pf.legUp + pf.legLo + pf.torsoH) / 1.9 : 1;
+    if (!CBZ.charArmTo || !ch.body) return;
+    ch.body.updateWorldMatrix(true, false);
+    ch.body.localToWorld(_v0.set(-0.34 * sc, (long ? 1.12 : 0.98) * sc, (long ? -0.2 : -0.12) * sc));
+    CBZ.charArmTo.rest(ch, "r", 0); CBZ.charArmTo(ch, _v0, "r", k);
+    ch.body.rotation.y -= 0.16 * k; if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);      // the shoulder goes back with it
+  }
+  // the corner he is working, or passing: a lean that comes and goes
+  function brace(b, ch, st) {
+    const c = b.plan === "cover" && b.cv.ph !== "go" && !b.down ? b.cv : null;
+    const pass = !c && b.cornerD < 1.7 && b.gun === "up" && !b.foeSeen && b.speed < 2.6 && b.speed > 0.3;
+    let v = st.cover;
+    if (c || pass) {
+      const low = c ? c.low : false, side = c ? c.side : b.cornerS || 1, pk = ch._sPeek || 0;
+      if (!v) v = st.cover = { low: low, side: side, peek: 0, blind: false };
+      if ((v.low !== low || v.side !== side) && pk > 0.06 && !v.low) { v.peek = 0; return; }    // comes upright before he leans the other way
+      v.low = low; v.side = side; v.peek = c ? b.peekK || 0 : 0.6;
+    } else if (v) {
+      if (v.low) { v.peek = 1; if ((ch._sPeek || 0) > 0.9) st.cover = null; }
+      else { v.peek = 0; if ((ch._sPeek || 0) < 0.04) st.cover = null; }
+    }
+  }
+  const _lq = [new THREE.Quaternion(), new THREE.Quaternion()];
+  function body(b, dt, run, close) {
+    const ch = b.char, S = ch.soldier, GH = CBZ.gunHold, V = CBZ.verbs;
+    const prop = b.draw && !b.draw.done ? b._weaponProp : b.w ? b._weaponProp : null, hr = ch.hitReact, armHit = hr && hr.on && hr.kind === "arm" ? hr.side : "";
+    const striking = ch.punchT > 0 || ch.kickT > 0 || !!(V && V.strikeOf && V.strikeOf(b));
+    const own = ch.slidePose || (ch.landPose && ch.landPose.roll) || b._traversal || b.down === 2 || striking || armHit === "R";
     const long = prop && GH && GH.isLong(prop), id = prop && prop.userData.weaponId;
     let key, dur = 0.2;
-    if (own || !prop || !GH || !ch.sockets) key = "own";
+    if (own || !prop || !prop.visible || !GH || !ch.sockets) { key = b.draw && !own ? "draw" : "own"; dur = 0.13; }
+    else if (b.draw) { key = "draw"; dur = 0.12; }
     else if (b.rl) key = "rl";
-    else if (b.gun === "up") { key = "up"; dur = (RISE[id] || 0.22) * (b.swapT > 0 ? 1.7 : 1); }
-    else if (long || b.alertT > 0) key = run && b.pace === "sprint" && long ? "patrol" : "low";
-    else key = "free";
-    // (animChar has already written: carries are the soldier's own, set the frame before)
+    else if (b.gun === "up") { key = "up"; dur = (RISE[id] || 0.22) * 1.15; }
+    else if (long || b.alertT > 0) { key = run && b.pace === "sprint" && long ? "patrol" : "low"; dur = 0.26; }
+    else { key = "free"; dur = 0.24; }
+    if (b.wasOwn && key !== "own" && key !== "draw" && prop && CBZ.syncActorWeapon) CBZ.syncActorWeapon(b);      // a fist opened his gun hand: it closes on the grip again
+    b.wasOwn = key === "own" && striking;
+    // (animChar has already written: a carry is entities/soldier.js's own, set for the frame after)
     S.carry = key === "low" && long ? "low" : key === "patrol" ? "patrol" : null;
-    if (key !== "own") {
-      b.pitchV = damp(b.pitchV || 0, key === "up" ? b.A.pitch + b.A.kp + b.A.fp : 0, 22, dt);
-      if (key === "up") GH.pitchNpc(ch, prop, -clamp(b.pitchV, -0.7, 0.7));
+    if (key === "draw") { drawPose(b, ch); ch._aimHold = 0; }
+    else if (key !== "own") {
+      const la = ch.parts.la;
+      if (armHit === "L") { _lq[0].copy(la.quaternion); _lq[1].copy(la.userData.low.quaternion); }
+      // the barrel's own angle off the level, whatever his back is doing
+      b.pitchV = damp(b.pitchV || 0, key === "up" ? clamp(b.A.pitch + b.A.kp + b.A.fp + clamp(ch.body.rotation.x, -0.5, 0.5), -0.72, 0.72) : 0, 22, dt);
+      if (key === "up") GH.pitchNpc(ch, prop, -b.pitchV);
       else if (key === "rl") { if (long) GH.carry(ch, prop, "high"); else GH.ready(ch, prop, true); }
       else if (key === "low" && !long) GH.pitchNpc(ch, prop, 0.55);
       else ch._aimHold = 0;
-      if (key === "rl") workGun(b, ch, prop, CBZ.gunReload.recipe(prop), clamp(b.rl.t / b.rl.dur, 0.001, 0.999), -1);
-      else if (b.bolt >= 0 && key === "up" && id === "sniper") { b.bolt += dt / 0.85; if (b.bolt >= 1) { b.bolt = -1; partsHome(b); if (b.seatBack) { b.seatBack = false; GH.pitchNpc(ch, prop, -clamp(b.pitchV, -0.7, 0.7)); } } else if (b.bolt > 0.12) workGun(b, ch, prop, null, 0, b.bolt); }
-      else if (b.pump >= 0 && prop.userData.pump) { b.pump += dt / 0.42; const dz = b.pump >= 1 ? 0 : CBZ.gunReload.rackAt(clamp01((b.pump - 0.25) / 0.75)); if (b.pump >= 1) b.pump = -1; prop.userData.pump.position.z = prop.userData.pumpBaseZ + dz; prop.userData._pumpDz = dz; }
+      if (key === "rl" && close) workGun(b, ch, prop, CBZ.gunReload.recipe(prop), clamp(b.rl.t / b.rl.dur, 0.001, 0.999), -1);
+      else if (b.bolt >= 0 && id === "sniper") {
+        b.bolt += dt / 0.85;
+        if (b.bolt >= 1 || key !== "up") { b.bolt = -1; partsHome(b); if (b.seatBack) { b.seatBack = false; if (key === "up") GH.pitchNpc(ch, prop, -b.pitchV); } }
+        else if (b.bolt > 0.12 && close) workGun(b, ch, prop, null, 0, b.bolt);
+      } else if (b.pump >= 0 && prop.userData.pump) {
+        b.pump += dt / 0.42;
+        const dz = b.pump >= 1 ? 0 : CBZ.gunReload.rackAt(clamp01((b.pump - 0.25) / 0.75)); if (b.pump >= 1) b.pump = -1;
+        prop.userData.pump.position.z = prop.userData.pumpBaseZ + dz; prop.userData._pumpDz = dz;
+        if (dz && GH.support) GH.support(ch, prop, 1);
+      }
+      if (armHit === "L") { la.quaternion.copy(_lq[0]); la.userData.low.quaternion.copy(_lq[1]); }
     }
-    if (b.wasRl && !b.rl) { partsHome(b); if (prop && GH) GH.ready(ch, prop, true); }
-    b.wasRl = !!b.rl;
-    // the butt comes back into him; hurt, he works doubled over
+    if (b.wasRl && !b.rl && b._weaponProp) partsHome(b);
+    b.wasRl = !!b.rl; b.armsUp = key === "up";
+    // the butt comes back into him
     b.kick = Math.max(0, (b.kick || 0) - dt * 7 * (0.4 + (b.kick || 0)));
-    if (b.kick > 0.01 && key === "up" && ch.body) { ch.body.rotation.x -= 0.075 * b.kick; if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch); }
+    if (b.kick > 0.01 && key === "up") { ch.body.rotation.x -= 0.075 * b.kick; if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch); }
     const down = beatPose(b, ch, dt);
-    ease(b, ch, b.beat && key !== "own" ? key + b.beat.k : key, dur, dt);
-    // the head: where he is looking, chin on the stock, a glance down at the work
-    if (ch.neck && key !== "own" && !(ch.hitReact && ch.hitReact.on)) {
+    ease(b, ch, key + armHit + (b.beat && key !== "own" ? b.beat.k : ""), dur, dt);
+    // the head: where he is looking, his cheek to the stock, a glance down at the work
+    if (ch.neck && !striking && b.down < 2 && !(ch.landPose && ch.landPose.roll) && !(hr && hr.on && hr.kind === "snap") && !(ch.dodgeT > 0)) {
       const want = b.headYaw != null ? clamp(wrap(b.headYaw - b.group.rotation.y), -0.95, 0.95) : 0;
-      b.ny = damp(b.ny, want, 9, dt); b.nx = damp(b.nx, key === "rl" ? (S.nerve < 0.2 ? 0.34 : 0.26) : down || (key === "up" && long ? 0.07 : 0), 10, dt);
+      b.ny = damp(b.ny, want, 9, dt); b.nx = damp(b.nx, key === "rl" ? 0.3 - 0.12 * b.sty.nerve : key === "draw" ? 0.12 : down || (key === "up" && long ? 0.07 : 0), 10, dt);
       ch.neck.rotation.y = b.ny; ch.neck.rotation.x = b.nx;
     }
   }
@@ -1117,18 +1296,18 @@
     if (!wp) { b.wayYaw = null; return; }
     let x = wp.x, z = wp.z; const p = b.path, d = Math.hypot(x - b.pos.x, z - b.pos.z);
     b.cornerD = 99;
-    if (p && b.pathI < p.length - 1) {
+    if (p && wp.leg && b.pathI < p.length - 1) {
       const n = p[b.pathI + 1], ax = n.x - x, az = n.z - z, l = Math.hypot(ax, az) || 1;
       const turn = 1 - ((x - b.pos.x) * ax + (z - b.pos.z) * az) / ((d || 1) * l);
-      if (turn > 0.2) { b.cornerD = d; if (d < 7) { const q = Math.min(l, 4) * (1 - d / 9); x += ax / l * q; z += az / l * q; } }
+      if (turn > 0.2) { b.cornerD = d; b.cornerS = ax * Math.cos(b.group.rotation.y) - az * Math.sin(b.group.rotation.y) >= 0 ? 1 : -1; if (d < 7) { const q = Math.min(l, 4) * (1 - d / 9); x += ax / l * q; z += az / l * q; } }
     }
     if (Math.hypot(x - b.pos.x, z - b.pos.z) > 0.6) b.wayYaw = Math.atan2(x - b.pos.x, z - b.pos.z);
   }
   function move(b, dt, near, d2cam) {
     const m = MV.motor(b), ch = b.char, S = b.sty;
-    // sliding on his hip, or going over on his shoulder: the ground has him
+    // sliding on his hip: the ground has him
     if (b.slide) {
-      const s = b.slide; s.t += dt; const k = 1 - smooth(s.t / s.T) * 0.8;
+      const s = b.slide; s.t += dt; b.group.rotation.y += clamp(wrap(Math.atan2(s.vx, s.vz) - b.group.rotation.y), -10 * dt, 10 * dt); const k = 1 - smooth(s.t / s.T) * 0.8;
       b.pos.x += s.vx * k * dt; b.pos.z += s.vz * k * dt;
       if (CBZ.collide) CBZ.collide(b.pos, 0.45, b.pos.y, b.pos.y + 0.9);
       ch.slidePose = true; b.speed = Math.hypot(s.vx, s.vz) * k;
@@ -1148,17 +1327,17 @@
     let spd = wp ? SPEED[pace] * (1 - 0.14 * hw) * (ch.limpSpeedMul || 1) * (b.hp < 30 ? 0.93 : 1) : 0;
     if (b.beat && b.beat.k !== "check" && spd > 2.1) spd = 2.1;
     if (wp && near && spd > 3 && vault(b, dt, wp.x, wp.z, spd)) { MV.reset(m, b.pos); return false; }
-    const fall = !!(ch.fall && ch.fall.on);
-    const O = _mo; O.speed = fall ? 0 : spd; O.leg = !!(wp && wp.leg);
+    const O = _mo; O.speed = b.down ? 0 : spd; O.leg = !!(wp && wp.leg);
     // he looks back over his shoulder on the run
     b.chkT -= dt * (b.foeSeen || !wp ? 0 : 1);
     if (b.chkT <= 0) { b.chkT = (5 + rand() * 9) / (0.25 + S.look); b.chkK = rand() < S.look ? 0.55 + 0.3 * S.look : 0; b.chkS = rand() < 0.5 ? 1 : -1; }
     if (b.foeSeen) b.chkK = 0;
     let face = null;
-    if (alert || b.lx != null) face = gunYaw(b);
+    if (alert || (b.lx != null && b.pace !== "sprint") || (b.plan === "fight" && !b.w && b.speed < 1)) face = gunYaw(b);
     if (b.chkK > 0 && wp) { b.chkK -= dt; face = b.wayYaw + b.chkS * 2.5; b.headYaw = face; } else b.headYaw = b.lx != null ? Math.atan2(b.lx - b.pos.x, b.lz - b.pos.z) : b.wayYaw;
+    if (b.earLook > clock && !b.foeSeen) b.headYaw = Math.atan2(b.snd.x - b.pos.x, b.snd.z - b.pos.z);
     if (b.beat && b.beat.k === "look" && b.beatX != null) b.headYaw = Math.atan2(b.beatX - b.pos.x, b.beatZ - b.pos.z);
-    O.face = fall || b.rollT > 0 ? null : face; O.strafe = O.face != null; O.turnRate = b.foeSeen ? 12 : 8;
+    O.face = b.down === 2 || b.rollT > 0 ? null : face; O.strafe = O.face != null; O.turnRate = b.foeSeen ? 12 : 8;
     O.nbrs = gg.bots; O.nbrN = gg.bots.length; O.lod = MV.lodFor(d2cam, near);
     MV.step(m, b.pos, b.group.rotation.y, wp ? wp.x : b.pos.x, wp ? wp.z : b.pos.z, O, dt);
     if (O.face != null && b.foeSeen) { const e = wrap(O.face - m.yaw), q = 9 * dt; m.yaw += clamp(e, -q, q); }
@@ -1183,7 +1362,9 @@
     const a = h.pose || (h.pose = { rise: 1, fall: 0, t: 0 }); a.t = h.t; a.rise = clamp01(1 - u * 2); a.fall = clamp01(u * 2 - 1); ch.airPose = a;
   }
   function drop(b) {                                 // something else has his body: let go of all of it
-    if (b.slide) { b.slide = null; } b.hop = null; b.hopY = 0; b.rollT = 0; b.beat = null; b.rl = b.rl && b.rl.per ? null : b.rl; b.burst = 0;
+    b.slide = null; b.hop = null; b.hopY = 0; b.rollT = 0; b.beat = null; b.burst = 0; b.armsUp = false; b.upT = 0;
+    if (b.rl) { b.rl = null; }                       // a dropped magazine: he starts that again
+    if (b.draw) { if (!b.draw.done && CBZ.syncActorWeapon) CBZ.syncActorWeapon(b); b.draw = null; }
     const ch = b.char; ch.slidePose = false; ch.airPose = null; if (ch.landPose && ch.landPose.roll) ch.landPose = null;
     b.crouch = false; b._hitH = 1; b.jKey = "own"; b.speed = 0; partsHome(b);
   }
@@ -1204,6 +1385,7 @@
       if (b.hp < b._hpSeen - 0.5) hit(b, YOU, b._hpSeen - b.hp);        // your rounds (systems/fpsmode.js)
       b._hpSeen = b.hp;
       if (b.hp > 80) b.fled = false;
+      b.mood = damp(b.mood, 0, 0.018, dt); if (b.owe && clock - b.owe.t > 45) b.owe = null;
       b.hurtT += dt; b.spawnT = Math.max(0, b.spawnT - dt); b.footT -= dt; b.alertT = (b.alertT || 0) - dt; b.rattle = Math.max(0, b.rattle - dt * 0.42);
       if (!b.foeSeen) b.lostT += dt; else ST.fight += dt;
       if (b.plan === "cover" && b.cv.ph !== "go") { ST.cover += dt; ws.cover += dt; }
@@ -1215,18 +1397,27 @@
       if (b.foeSeen) look(b, dt);
       if (b.beatWait > 0 && (b.beatWait -= dt) <= 0 && !b.foeSeen && b.hurtT > 1) beat(b, b.beatNext);
       reloadTick(b, dt);
+      drawTick(b, dt);
       hand(b, dt);
+      // on a knee with a round in his leg he still has the gun; flat on the floor he does not
+      const pv = posture(b); b.down = ch.fall && ch.fall.on ? (pv > 1 || ch.fall.phase === "getup" && ch.fall.variant !== "kneel" ? 2 : 1) : 0;
+      if (b.down && (b.slide || b.hop || b.rollT > 0)) { b.slide = null; b.hop = null; b.rollT = 0; ch.slidePose = false; ch.airPose = null; }
+      if (b.down === 2) { b.burst = 0; if (b.rl) { b.rl = null; partsHome(b); } }
       air(b, dt);
       if (b.rollT > 0) b.rollT -= dt;
-      const st = ch.soldier; b.crouch = b.stance === "crouch" && !b.hop && !b.slide;
+      const st = ch.soldier; b.crouch = b.stance === "crouch" && !b.hop && !b.slide && !b.down;
       st.stance = b.crouch ? "crouch" : "stand";
-      if (b.plan === "cover" && b.cv.ph !== "go") { const c = st.cover || (st.cover = { low: false, side: 1, peek: 0, blind: false }); c.low = b.cv.low; c.side = b.cv.side; c.peek = b.peekK || 0; } else st.cover = null;
-      b._hitH = damp(b._hitH, b.slide || b.rollT > 0 ? 0.45 : b.crouch ? 0.7 : 1, 12, dt);
+      brace(b, ch, st);
+      b._hitH = damp(b._hitH, b.down === 2 ? 0.25 : b.slide || b.rollT > 0 ? 0.45 : b.crouch || b.down ? 0.7 : 1, 12, dt);
       const walked = move(b, dt, near, d2);
       if (walked) { b.pos.y = C.mapFloor(b.pos.x, b.pos.z) + (b.hopY || 0); steps(b, dt); }
       b.lastX = b.pos.x; b.lastZ = b.pos.z;
       ch.fightStance = !b.w && !!b.foe && b.lostT < 2 && Math.hypot(b.foe.pos.x - b.pos.x, b.foe.pos.z - b.pos.z) < 5;
-      if (walked && near) { if (CBZ.animChar) CBZ.animChar(ch, b.speed, dt); body(b, dt, b.speed > 3); }
+      // out of sight his rig is only run while something on it is still timing him: a fall, a landing
+      const rig = near || (ch.fall && ch.fall.on);
+      if (!rig && ch.landPose && (ch.landPose.t += dt) >= ch.landPose.dur) ch.landPose = null;
+      if (walked && rig) { if (CBZ.animChar) CBZ.animChar(ch, b.speed, dt); body(b, dt, b.speed > 3, d2 < 1500); }
+      if (!b.w && b.foeSeen && b.foe) fend(b, b.foe, Math.hypot(b.foe.pos.x - b.pos.x, b.foe.pos.z - b.pos.z));
       finger(b, dt, near);
     }
     stepRounds(dt);
@@ -1241,6 +1432,16 @@
     b.beatWait = 0.3 + rand() * 0.35;
     if (CBZ.faceMood) CBZ.faceMood(b.char, S.show > 0.5 ? "smile" : S.nerve < 0.3 ? "fear" : "hard", 1, 2200);
     if (b.post && rand() < 0.5) b.post = null;       // they know where he is now
+    b.mood = Math.min(1, b.mood + 0.3); if (b.owe && b.owe.who === victim) { b.owe = null; b.mood = Math.min(1, b.mood + 0.3); if (S.show > 0.4) b.beatNext = "fist"; }
+  }
+  // he died: he keeps who did it and where he thinks it came from, for a while
+  function died(b, killer) {
+    const o = b.owe, k = killer && killer !== b ? killer : null;
+    drop(b);
+    b.mood = Math.max(-1, b.mood - 0.34);
+    if (!k || !k.pos) { b.owe = null; return; }
+    const saw = b.foe === k && b.lostT < 3, kx = saw ? k.pos.x : b.snd.t > 0 ? b.snd.x : b.pos.x, kz = saw ? k.pos.z : b.snd.t > 0 ? b.snd.z : b.pos.z;
+    b.owe = { who: k, n: o && o.who === k ? o.n + 1 : 1, x: kx, z: kz, t: clock, gone: false };
   }
   /* THE END OF IT. The match stops, the people in it do not: whoever won it
      throws his arms up, the rest let the guns hang and take it their own way. */
@@ -1271,7 +1472,7 @@
 
   gg.ai = {
     deal: function (n) { dealCast(n); survey(); statReset(); clock = 0; heatI = 0; HEAT.length = 0; gg.endT = 0; for (const r of RD) r.on = false; },
-    make: make, dress: dress, arm: arm, reset: reset, frame: frame, scored: scored,
+    make: make, dress: dress, arm: arm, reset: reset, frame: frame, scored: scored, died: died,
     hit: hit, noise: noise, personality: function (b) { const H = b.who.hab; return { courage: 0.35 + 0.6 * H.nerve, aggression: 0.4 + 0.6 * H.push, discipline: 0.3 + 0.6 * H.pull }; },
     clear: function () { for (const r of RD) r.on = false; posts = []; spots = null; levelSave(); },
     level: LV, people: PEOPLE,

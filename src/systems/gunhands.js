@@ -934,7 +934,8 @@
     // the body carries its own copy of the geometry; the template goes
     root.remove(m);
     m.geometry.dispose();
-    if (CBZ.sfx) setTimeout(function () { try { CBZ.sfx("shell"); } catch (e) {} }, 380);
+    const at = who ? { x: who.pos.x, z: who.pos.z } : null;       // (somebody else's is heard where he stands)
+    if (CBZ.sfx) setTimeout(function () { try { if (at) CBZ.sfxAt("shell", at.x, at.z, { volume: 0.5, force: true, ghost: true }); else CBZ.sfx("shell"); } catch (e) {} }, 380);
   }
 
   /* ---- the reload walks the OFF hand through the gun's anchors ------------

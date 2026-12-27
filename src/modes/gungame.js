@@ -403,8 +403,10 @@
   function segBlocked(ax, ay, az, bx, by, bz) {
     return !!CBZ.rayColliders(ax, ay, az, bx - ax, by - ay, bz - az, 1, _ggHit, GG_RAY);
   }
-  function eyeY(a) { return (a.pos.y || 0) + (a.isPlayer ? ((CBZ.player && CBZ.player.crouch) ? 1.05 : 1.55) : a.crouch ? 1.02 : 1.5); }
-  function chestY(a) { return (a.pos.y || 0) + ((a.isPlayer ? CBZ.player && CBZ.player.crouch : a.crouch) ? 0.85 : 1.25); }
+  // flat on the floor (knocked down, out cold): his chest is not where it was
+  function lying(a) { const c = a.isPlayer ? CBZ.playerChar : a.char, f = c && c.fall; return !!(f && f.on && f.variant !== "kneel" && f.phase !== "getup"); }
+  function eyeY(a) { return (a.pos.y || 0) + (lying(a) ? 0.45 : a.isPlayer ? ((CBZ.player && CBZ.player.crouch) ? 1.05 : 1.55) : a.crouch ? 1.02 : 1.5); }
+  function chestY(a) { return (a.pos.y || 0) + (lying(a) ? 0.3 : (a.isPlayer ? CBZ.player && CBZ.player.crouch : a.crouch) ? 0.85 : 1.25); }
   /* SIGHT IS CBZ.brain's (systems/brain.js perception); THE WALLS ARE THIS
      MAP'S. The walk grid's collider list is installed as the brain's occlusion
      for the length of a match (startMatch / gungameExit), so the bots' cone,
@@ -780,9 +782,10 @@
   // cause "melee" = a humiliation: the victim drops a rung (gun game's knife rule).
   function botDeath(b, killer, cause, headshot, shot) {
     if (!b || b.dead) return;
+    const kRec = resolveKiller(killer);
+    gg.ai.died(b, kRec === "player" ? PLAYER_TGT : kRec);
     b.dead = true; b.hp = 0; b.ko = 0; b.deaths++;
     b.respawnT = Math.max(1, +CBZ.CONFIG.GUNGAME_RESPAWN_SEC || 3);
-    const kRec = resolveKiller(killer);
     const melee = cause === "melee" || cause === "fists";
     const humiliate = melee;
     let label = cause || (kRec ? killerWeaponName(kRec) : "crossfire");
