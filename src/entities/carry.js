@@ -495,10 +495,11 @@
   function strapOff(H) { if (H.pen) { if (H.pen.parent) H.pen.parent.remove(H.pen); H.pen = null; } if (H.strap) { if (H.strap.parent) H.strap.parent.remove(H.strap); H.strap = null; } }
 
   // what it does to his back, his step and his pace (entities/gait.js reads these)
-  const AHEAD = { arms: 1, tray: 1, show: 1, present: 1, sheet: 1, out: 1, lap: 1, back: -1, sling: -1 };
+  const NONE = [], AHEAD = { arms: 1, tray: 1, show: 1, present: 1, sheet: 1, out: 1, lap: 1, back: -1, sling: -1 };
   function weigh(ch) {
-    const L = ch._carry; if (!L || !L.length) { ch.loadKg = ch.loadSide = ch.loadFore = ch.loadLean = ch.loadTip = 0; return; }
-    let kg = 0, side = 0, fore = 0, lean = 0, tip = 0; L.look = L.tilt = 0;
+    const L = ch._carry || NONE, W = ch._wornLoad; if (!L.length && !W) { ch.loadKg = ch.loadSide = ch.loadFore = ch.loadLean = ch.loadTip = 0; return; }
+    let kg = 0, side = 0, fore = 0, lean = 0, tip = 0; if (L.length) L.look = L.tilt = 0;
+    if (W) { kg = W.kg; if (W.side) side = W.side * W.kg; else fore = -W.kg; lean = W.side ? 0 : 0.015 + 0.005 * W.kg; }          // (what he wears: entities/wornkit.js)
     for (const H of L) {
       const w = H.kind === "pull" ? H.kg * 0.12 : H.kg, f = AHEAD[H.kind] || 0;        // (on wheels it is the floor's)
       kg += w; if (f) fore += f * w; else side += H.side === "l" ? w : -w;
@@ -575,7 +576,7 @@
   carry.model = function (kind, o) { return CBZ.itemAssetBaked ? CBZ.itemAssetBaked(null, null, null, Object.assign({ kind }, o)) : null; };
   carry.state = function (ch, obj) { const H = pick(ch, obj); return H ? { how: H.kind, side: H.side, pitch: +H.th.toFixed(3), roll: +H.ph.toFixed(3), open: +H.lid.toFixed(2), k: +H.k.toFixed(2) } : null; };
   carry._shape = shapeGrip; carry._flat = flatGrip; carry.grip = (ch, h, side) => shapeGrip(measure(ch).hand, h, side === "l" ? 1 : -1);
-  carry.measure = measure; carry.solve = solveArm; carry.HOLDS = HOLDS; carry.numbers = numbers;
+  carry.weigh = weigh; carry.measure = measure; carry.solve = solveArm; carry.HOLDS = HOLDS; carry.numbers = numbers;
 
   // ---- taken up, set down (systems/verbs_pickup.js bends him to it) ------------------------------
   const BOXY = { arms: 1, one: 1, under: 1, shoulder: 1, sheet: 1, out: 1, present: 1, lap: 1 };
@@ -697,7 +698,7 @@
      right first), at the `ear`, to `read`, up to `film` (o.both: across, in both hands), out for its `lamp`. Nobody
      asks any more: the arm goes down with it, and it is in his pocket.
      o: side, screen (what is lit on it: city/carryitems.js), prop (another handset than the walkers' own), keep. */
-  const TEL = { ear: "call", read: "chat", film: "film", lamp: "off" }, NONE = [], IDLE = [], TELL = { kg: 0.2, how: "read", box: [0.0741, 0.1501, 0.0118], mid: [0, 0, 0] };
+  const TEL = { ear: "call", read: "chat", film: "film", lamp: "off" }, IDLE = [], TELL = { kg: 0.2, how: "read", box: [0.0741, 0.1501, 0.0118], mid: [0, 0, 0] };
   carry.phone = function (ch, how, o) {
     if (!ch || !ch.body || !ch.parts || !TEL[how] || wanted(ch)) return null; o = o || NONE; let P = ch._phone; const lit = o.screen || TEL[how];
     if (P && !(ch._carry && ch._carry.indexOf(P.H) >= 0)) P = ch._phone = null;                       // (it was knocked out of his hand)
