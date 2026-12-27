@@ -278,11 +278,26 @@
   let VIS_D2 = 95 * 95, SHADOW_D2 = 42 * 42;
   const CORPSE_VIS_D2 = 200 * 200;
   const LOD_IN2 = CBZ.isMobileDevice ? 13 * 13 : 26 * 26, LOD_OUT2 = CBZ.isMobileDevice ? 16 * 16 : 30 * 30;
+  /* A BODY IS DRAWN FOR AS LONG AS HE CAN BE MADE OUT: until he is six pixels tall, two hundred metres at the most, and
+     three hundred while he looks through a scope or a glass. A phone let go of him at fifty-two and showed the
+     crowd's light copy, or nobody. In ten-metre steps, so a running lens does not move the band about. (A room of real players
+     keeps the tier's own.) */
+  let VIS_LOW = 95;
+  function glassOn() { return CBZ.camera.fov < 45 || !!(CBZ.fpsScoped && CBZ.fpsScoped()) || !!(CBZ.hmBinoculars && CBZ.hmBinoculars.active && CBZ.hmBinoculars.active()); }
+  function seeFar() {
+    let v = VIS_LOW; const cam = CBZ.camera;
+    if (cam && cam.fov > 0 && CBZ.CONFIG.STREET_WHOLE !== false && !(CBZ.net && CBZ.net.active)) {
+      const six = 1.75 * (window.innerHeight || 800) / (2 * Math.tan(cam.fov * Math.PI / 360)) / 6;
+      v = Math.max(v, Math.round((glassOn() ? 300 : Math.min(six, 200)) / 10) * 10);
+    }
+    if (v * v !== VIS_D2) VIS_D2 = v * v;
+  }
+  CBZ.pedVis = function () { return Math.sqrt(VIS_D2); };
   // core/quality.js publishes a tier LOD here; re-derive the squared cutoffs.
   CBZ.refreshPedLOD = function () {
     const lod = CBZ.pedLOD;
     if (!lod) return;
-    if (lod.vis != null) VIS_D2 = lod.vis * lod.vis;
+    if (lod.vis != null) { VIS_LOW = lod.vis; seeFar(); }
     if (lod.shadow != null) SHADOW_D2 = lod.shadow * lod.shadow;
   };
   /* THE DRAWN BAND, for every file that mints or removes a body. A rig is
@@ -3037,7 +3052,7 @@
   // the drawn band (pedLOD: 45 m on a phone) held to 1.6x while watched, and a
   // margin a fast car does not cross between two frames' wake tests (180 m floor
   // on desktop MP host, measured from both local player and every remote guest)
-  function recWakeM() { return CBZ.deviceClass === "phone" ? Math.max(76, Math.sqrt(VIS_D2) * 1.6 + 4) : Math.max(180, Math.sqrt(VIS_D2) * 1.6 + 4); }
+  function recWakeM() { return CBZ.deviceClass === "phone" ? Math.max(76, Math.min(150, Math.sqrt(VIS_D2)) * 1.6 + 4) : Math.max(180, Math.min(150, Math.sqrt(VIS_D2)) * 1.6 + 4); }
   function recM() { return recWakeM() + 12; }
   const REC_ROUTE = 6, REC_RIG_REL_T = CBZ.deviceClass === "phone" ? 2 : 15;
   const REC_CLS_AMBIENT = 1, REC_CLS_POST = 2, REC_CLS_FAR = 3;
@@ -9560,7 +9575,7 @@
     } else {
       _airPedBank = 0;
     }
-    frame++;
+    frame++; seeFar(); const _glass = !!CBZ.camera && glassOn();
     // SCAN INDEX first (see the block at the top of the file). It has to lead the
     // frame because gunpointSweep is the first thing that asks it a question, and
     // nothing has moved yet at this point — so the index holds the same positions
@@ -9904,13 +9919,15 @@
         !isPlayerish(p.rage) && !isPlayerish(p.mem) && !isPlayerish(p.npcTarget);
       // FAR-BAND STAGGER — only past preVisD2 (220+ m) on desktop so no nearby
       // invisible ped ever sleeps past their off-screen pre-reveal window.
-      const stagMinD2 = MOBILE_STAGGER ? VIS_D2 : preVisD2;
+      // (on a phone from the tier's own band, however far he is drawn; not whoever the scope is on)
+      const stagMinD2 = MOBILE_STAGGER ? Math.min(VIS_D2, VIS_LOW * VIS_LOW) : preVisD2;
+      const inGlass = _glass && (p.pos.x - camx) * _cfx + (p.pos.z - camz) * _cfz > 0.93 * Math.sqrt(d2);
       // (`_quietT`: a house full of people who fight and search in rooms he is not in, city/president_storm.js: one
       // picture in three, on the time banked. The stamp runs out by itself.)
       const muted = p._quietT > (CBZ.now || 0) && !isPlayerish(p.rage);
-      if (CBZ.CONFIG.PED_BRAIN_STAGGER && ((d2 > stagMinD2 && (quiet || farHot)) || phoneAlarmStag || muted)) {
+      if (CBZ.CONFIG.PED_BRAIN_STAGGER && !inGlass && ((d2 > stagMinD2 && (quiet || farHot)) || phoneAlarmStag || muted)) {
         const farD2 = (CBZ.deviceClass === "phone" && _plS && _plS.driving) ? 80 * 80 : FAR_STAGGER_D2;
-        const every = muted ? 3 : phoneAlarmStag ? (d2 > 55 * 55 ? 6 : 3) : (farHot ? (d2 > farD2 ? 4 : 2) : (d2 > leanMinD2 ? 8 : 3));
+        const every = muted ? 3 : phoneAlarmStag ? (d2 > 55 * 55 ? 6 : 3) : (farHot ? (d2 > farD2 ? 4 : 2) : (d2 > leanMinD2 ? (p.group.visible !== false ? 5 : 8) : 3));
         // (whoever is drawn is drawn between his steps: he was set down where he stood for three to six
         // frames and then put a stride further, and at a distance everybody walked in jerks)
         if (p.group.visible !== false) between(p, every);
