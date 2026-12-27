@@ -1601,7 +1601,7 @@
       if (G) {                                       // (its real form, city/forms.js, and what it is made of)
         if (inCore(lx - w / 2, lx + w / 2, lz - d / 2, lz + d / 2)) return true;
         const key = lit ? "glow" : o.glass ? "glass" : o.mat === "grain" && !FK.timber(color) ? "paint" : (o.mat || "flat"), bk = bucket(key);
-        part(function () { FK.emit(bk, G, lx, ly, lz, o.turn || 0, hexRGB(color), TEX_SCALE[key] || 1, o); }, G.idx.length / 3, w, h, d);
+        part(function () { FK.emit(bk, G, lx, ly, lz, o.turn || 0, paint(color), TEX_SCALE[key] || 1, o); }, G.idx.length / 3, w, h, d);
       } else box(lx, ly, lz, w, h, d, color, lit ? { glow: true } : null);
       // THE KIT'S COLLIDERS. This dropped o.solid on the floor, so every
       // fit-out sofa, bed, desk and chair was a picture you walked through.
@@ -1670,7 +1670,7 @@
     }
     // world <-> local helpers the planners need
     const B = {
-      bucket: bucket, later: later, inCore: inCore, rooms: [],       // for what draws itself (city/forms.js), and the rooms light lies in (city/roomshade.js)
+      bucket: bucket, later: later, inCore: inCore, paint: paint, rooms: [],       // for what draws itself (city/forms.js), and the rooms light lies in (city/roomshade.js)
       site: site, b: b, floor: floor, lot: site.lot, k: floor.k, y0: y0, fy: fy, ceil: ceil, FH: FH,
       ox: ox, oz: oz, rect: floor.rect, info: floor.info || {},
       box: box, beam: beam, loft: loft, drape: drape, plane: plane, wall: wall, skin: skin,

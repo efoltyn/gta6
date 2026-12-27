@@ -57,8 +57,11 @@
     // the rooms their own files dress
     try {
       if (kind === "bank" && CBZ.cityBankDress) CBZ.cityBankDress(lot);
-      if ((RP && kind !== "security") || kind === "bank" || kind === "casino") {
-        CBZ.city = CBZ.city || {}; CBZ.city.arena = { root: root, lots: [lot], shopLots: [lot], homeLots: [] }; lot.town = "Lab";
+      const club = kind === "bar" && /VELVET/i.test(name), chop = kind === "chop";
+      if (club) CBZ.game.state = "playing";
+      if (club) lot.building.club = { name: name, door: { x: ox, z: d / 2 - 1.2, nx: 0, nz: -1 }, insideSpot: { x: ox, z: d / 2 - 3.2 }, ropePost: { x: ox, z: d / 2 + 2 }, queue: [], tangent: { x: 1, z: 0 }, normal: { x: 0, z: 1 } };
+      if ((RP && kind !== "security") || kind === "bank" || kind === "casino" || club || chop) {
+        CBZ.city = CBZ.city || {}; CBZ.city.arena = { root: root, lots: [lot], shopLots: [lot], homeLots: [], clubLot: club ? lot : null, chopShop: chop ? lot : null }; lot.town = "Lab";
         CBZ.player = CBZ.player || {}; CBZ.player.pos = Object.assign(CBZ.player.pos || {}, { x: ox, y: 0.2, z: d / 2 - 2 }); CBZ.cityArenaLive = function () { return true; }; CBZ.now = (CBZ.now || 0) + 5000;
         const hooks = (CBZ.updaters || []).slice(); for (let k = 0; k < 12; k++) for (const h of hooks) { try { h.fn(0.5); } catch (e) { if (!h._said) { h._said = 1; W0(e); } } }
       }
@@ -98,11 +101,11 @@ CBZ.lab.kit("shoproom", {
   about: "one shop's room fitted out (kind + sign), photographed from inside; probe = draws, triangles, clear walk to the counter",
   uses: [],
   files: ["src/city/facade_openings.js", "src/city/buildings.js", "src/city/facade_kit.js", "src/city/facades/*.js",
-    "src/city/westernwear.js", "src/city/economy.js", "src/city/trades.js", "src/city/itemicons.js", "src/city/itemassets.js", "src/city/storegoods.js",
+    "src/systems/spatialgrid.js", "src/city/westernwear.js", "src/city/economy.js", "src/city/trades.js", "src/city/itemicons.js", "src/city/itemassets.js", "src/city/storegoods.js",
     "src/city/interior_programs.js", "src/systems/pushables.js", "src/city/screens.js", "src/city/office_kit.js", "src/city/rec_kit.js", "src/city/furniture.js", "src/city/propuse.js", "src/city/television.js",
     "src/city/fitout.js", "src/city/fitout_work.js", "src/city/fitout_trades.js", "src/city/fitout_rooms.js", "src/city/shopfloor.js", "src/city/gunstore.js", "src/city/shopplans.js",
     "src/city/civic_rooms.js", "src/city/civic_upper.js", "src/city/downtown_rooms.js",
-    "src/city/casino.js", "src/city/club.js", "src/city/bank.js", "src/city/bank_fitout.js", "src/city/clothingstore.js", "src/city/jewelry.js", "src/city/pawnshop.js"],
+    "src/city/casino.js", "src/city/club.js", "src/city/modshop.js", "src/city/chopshop.js", "src/city/bank.js", "src/city/bank_fitout.js", "src/city/clothingstore.js", "src/city/jewelry.js", "src/city/pawnshop.js"],
   depth: 1,
   duration: 0.1,
   setup: function (W, P) {
