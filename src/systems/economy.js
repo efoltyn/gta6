@@ -1717,6 +1717,6 @@
     // the one writer on g.racketDebt (also CBZ.addRacketDebt)
     addRacketDebt, RACKET_DEBT_CEIL,
     // the social layer — read these, never re-derive them
-    socialRead, respectOf, loyaltyOf, addRespect, addLoyalty, guardPost, stealOdds, witnessRespect, voice: VOICE, pickLine: pick };
+    socialRead, respectOf, loyaltyOf, guardPost, stealOdds, witnessRespect, voice: VOICE, pickLine: pick };
   CBZ.socialRead = socialRead;     // the one accessor other systems adopt
 })();

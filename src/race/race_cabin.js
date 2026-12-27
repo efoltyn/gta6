@@ -187,21 +187,6 @@
     return m;
   }
 
-  /* THE MIRROR is race_car.js's (it draws what is behind into it); where it
-     hangs is the driver's business: a wide one, level, straight ahead of him at
-     the top of the windscreen, slim enough to see under. The picture is cropped
-     to the shape, never squeezed: the strip with the road and the cars in it. */
-  const PANE = { w: 0.240, h: 0.030, y: 1.160, z: 0.0, low: 0.17, high: 0.17 + 0.030 / 0.240 * 0.325 / 0.061 };
-  function hang(cockpit) {
-    const g = cockpit && cockpit.children.find((q) => q.children.length > 1 && q.children[0].material && q.children[0].material.map && q.children[0].material.map.isRenderTargetTexture);
-    if (!g || g.userData.hung) return; g.userData.hung = true;
-    const face = g.children[0].geometry, back = g.children[1].geometry, uv = face.attributes.uv;
-    for (let k = 0; k < uv.count; k++) uv.setY(k, PANE.low + (PANE.high - PANE.low) * uv.getY(k)); uv.needsUpdate = true;
-    face.computeBoundingBox(); back.computeBoundingBox(); const f = face.boundingBox, b = back.boundingBox;
-    face.scale(PANE.w / (f.max.x - f.min.x), PANE.h / (f.max.y - f.min.y), 1); back.scale((PANE.w + 0.012) / (b.max.x - b.min.x), (PANE.h + 0.010) / (b.max.y - b.min.y), 1);
-    g.position.set(SX, PANE.y, PANE.z); g.rotation.set(0.1, Math.PI, 0, "YXZ");
-  }
-
   // ---- the rig ------------------------------------------------------------------------------
   function rig(T, o) {
     o = o || {};
@@ -274,7 +259,6 @@
     function blend(T_, k) { T_.p.lerp(alt.p, k); T_.q.slerp(alt.q, k); }
 
     function update(car, dt) {
-      if (fp && !hung) { hung = true; hang(group.parent); }
       dt = Math.min(dt || 0, 0.05); t += dt;
       const g = car.g || { lat: 0, long: 0 }, v = Math.abs(car.speed || 0), W = car.wheels;
       // ---- what comes up the column
@@ -335,7 +319,7 @@
       arm(0, to[0]); arm(1, to[1]);
       bones[B.net].quaternion.setFromAxisAngle(az, -2.5 * net * net * (3 - 2 * net));
     }
-    let rigKind = "", wheelA = 0, hung = false, held = 0;
+    let rigKind = "", wheelA = 0, held = 0;
     // somebody else has hold of the net: k 0 latched, 1 hanging down the door
     function netTo(k) { if (k !== held || k) net = k; held = k; }
     function reset() { h.x = h.y = h.z = h.vx = h.vy = h.vz = 0; steer = 0; gear = 1; shift = brace = net = held = gest = 0; seen = -1; look = 0; }

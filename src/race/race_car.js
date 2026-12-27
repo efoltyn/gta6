@@ -1153,14 +1153,18 @@
     let eye = null, cockpit = null, cockpitOn = false;
     if (player) { eye = new THREE.Object3D(); eye.name = "driverEye"; eye.position.set(EYE.x, EYE.y, EYE.z); eye.rotation.set(0, Math.PI, 0, "YXZ"); near.add(eye); }     // (a camera looks down its own -z, and the car goes +z)
     /* THE MIRROR over the dash: who is behind you, drawn from the tail of the
-       car every other frame (reflect(), the page calls it) */
+       car every other frame (reflect(), the page calls it). A wide one, level,
+       straight ahead of him at the top of the windscreen, slim enough to see
+       under. The picture is cropped to the shape, never squeezed: the strip
+       with the road and the cars in it. */
+    const PANE = { w: 0.240, h: 0.030, low: 0.17 }, SEEN = 0.325 / 0.061;
     function mirror() {
       const g = new THREE.Group(), hi = !lo, rt = new THREE.WebGLRenderTarget(hi ? 640 : 256, hi ? 120 : 48, { type: THREE.HalfFloatType });
-      const face = new THREE.PlaneGeometry(0.325, 0.061), uv = face.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setX(k, 1 - uv.getX(k));
-      const mat = new THREE.MeshBasicMaterial({ map: rt.texture, color: 0xdfe4ea, fog: false }), back = new THREE.BoxGeometry(0.35, 0.082, 0.014);
+      const face = new THREE.PlaneGeometry(PANE.w, PANE.h), uv = face.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, 1 - uv.getX(k), PANE.low + PANE.h / PANE.w * SEEN * uv.getY(k));
+      const mat = new THREE.MeshBasicMaterial({ map: rt.texture, color: 0xdfe4ea, fog: false }), back = new THREE.BoxGeometry(PANE.w + 0.012, PANE.h + 0.010, 0.014);
       const shell = new THREE.Mesh(back, S.mats.trimPlain || (S.mats.trimPlain = new THREE.MeshLambertMaterial({ color: 0x1c1e21 }))); shell.position.z = -0.0085;
-      g.add(new THREE.Mesh(face, mat), shell); g.position.set(0, 1.165, 0.10); g.rotation.set(0.2, Math.PI - 0.27, 0, "YXZ");                                   // turned to the driver, tipped down at him
-      const cam = new THREE.PerspectiveCamera(13.5, 0.325 / 0.061, 0.3, hi ? 420 : 160); cam.position.set(0, 1.12, -2.62); cam.rotation.set(-0.035, 0, 0); near.add(cam);
+      g.add(new THREE.Mesh(face, mat), shell); g.position.set(EYE.x, 1.160, 0); g.rotation.set(0.1, Math.PI, 0, "YXZ");
+      const cam = new THREE.PerspectiveCamera(13.5, SEEN, 0.3, hi ? 420 : 160); cam.position.set(0, 1.12, -2.62); cam.rotation.set(-0.035, 0, 0); near.add(cam);
       return { grp: g, rt, cam, n: 0, dispose() { rt.dispose(); face.dispose(); mat.dispose(); back.dispose(); } };
     }
     function buildCockpit() {

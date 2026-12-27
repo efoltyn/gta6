@@ -57,7 +57,7 @@
       return t;
     })();
     const U = { value: tex }, done = new Set();
-    function worn(m) {
+    function worn(m, black) {
       if (!m || done.has(m)) return; done.add(m);
       const was = m.onBeforeCompile, key = m.customProgramCacheKey;
       m.onBeforeCompile = function (sh, r) {
@@ -70,7 +70,7 @@
             "  wornAt = texture2D(uWorn, at) * 0.4 + (texture2D(uWorn, at + vec2(0.0, 0.035)) + texture2D(uWorn, at - vec2(0.0, 0.035))) * 0.3;",      // (the cells are a metre: blurred to one slope)
             // old concrete under a hundred lamps: the paint of it is for daylight and would burn out white. What is dark, and the lines, keep their own
             "  float top = max(diffuseColor.r, diffuseColor.g), pale = smoothstep(0.05, 0.26, top);",
-            "  diffuseColor.rgb *= mix(mix(vec3(1.0), vec3(0.45, 0.44, 0.415), pale), vec3(0.85), smoothstep(0.52, 0.70, top));",
+            "  diffuseColor.rgb *= mix(mix(vec3(" + (black ? "3.4" : "1.0") + "), vec3(0.45, 0.44, 0.415), pale), vec3(0.85), smoothstep(0.52, 0.70, top));",      // (and old blacktop is grey: four parts in a hundred come back, not one)
             "  float rub = wornAt.r * 2.0, passes = 0.90 + 0.20 * wN(vec2(rd.x * 0.04, rd.y * 2.6));",
             "  diffuseColor.rgb *= 1.0 - clamp(rub * mix(0.14, 0.36, pale) * passes, 0.0, 0.60);",                       // rubber shows on concrete; blacktop is black already
             // crumbs: three sprinklings in one tile, each let in as they pile up; swept where the cars run, and from far off only a tone
@@ -82,10 +82,10 @@
             // oil shines, and rubber laid thick shines a little: the lamps are all round the bowl, so what it returns is the angle
             .replace("#include <opaque_fragment>", "{ vec3 vv = normalize(vViewPosition); float gl = pow(1.0 - clamp(dot(normalize(vNormal), vv), 0.0, 1.0), 4.0); outgoingLight += vec3(0.62, 0.66, 0.74) * gl * (wornAt.b * 0.55 + clamp(wornAt.r * 2.0 - 1.0, 0.0, 1.0) * 0.07); }\n#include <opaque_fragment>");
       };
-      m.customProgramCacheKey = function () { return "worn|" + key.call(m); };
+      m.customProgramCacheKey = function () { return (black ? "worn-b|" : "worn|") + key.call(m); };
       m.needsUpdate = true;
     }
-    track.group.traverse((q) => { if (q.isMesh && /^(concrete|asphalt)(#|$)/.test(q.name)) worn(q.material); });
+    track.group.traverse((q) => { if (q.isMesh && /^(concrete|asphalt)(#|$)/.test(q.name)) worn(q.material, /^asphalt/.test(q.name)); });
 
     // ---- the wall ---------------------------------------------------------------------------
     const NQ = hi ? 420 : 200, wp = new Float32Array(NQ * 12), wn = new Float32Array(NQ * 12), wu = new Float32Array(NQ * 8), wc = new Float32Array(NQ * 16), wi = [];
