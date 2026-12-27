@@ -637,43 +637,43 @@
      hide and the other one hitting. When it is over, on his knees on it with both. */
   POSE[CLING] = function (m, ch, R, r, t) {
     const G = m._grab, A = m._act, H = G.b.bodyH || 1.2, jolt = 0.05 * Math.sin(t * 8.3 + r) + 0.035 * Math.sin(t * 13.1 + r * 2);
-    const flat = A.flat;
+    const flat = A.flat, low = G.at === "leg" || G.at === "rump";
     A4.set(G.hx, G.hy, G.hz);
     if (flat) {
       const back = ss(0.30, 0.72, G.p) * (1 - ss(0.86, 1, G.p));
       if (G.at === "neck") trunk(ch, R, R.T * 0.985 + 0.03, 0.95 + jolt, 0, jolt); else trunk(ch, R, R.T * 0.985 + 0.03, 0.62 - 0.42 * back + jolt * 0.5, 0.22 * back);
-      shin(ch, R, true, 0.10, 0.14); if (G.at === "leg") leg(ch, R, false, 0.34, R.ha, 0.2); else shin(ch, R, false, 0.10, 0.14);
+      shin(ch, R, true, 0.10, 0.14); if (G.at === "leg" || G.at === "rump") leg(ch, R, false, 0.34, R.ha, 0.2); else shin(ch, R, false, 0.10, 0.14);
     } else if (G.at === "neck") {
       const h = Math.max(R.hip * 0.95, H * 0.70 + 0.10);
       trunk(ch, R, h, 0.92 + jolt, jolt, jolt * 1.6);
       leg(ch, R, true, 0.20 + jolt, h - 0.52, 0.62); leg(ch, R, false, 0.12 - jolt, h - 0.55, 0.62);
-    } else if (G.at === "leg") {
+    } else if (G.at === "leg" || G.at === "rump") {
       trunk(ch, R, R.T * 0.985 + 0.05, 0.95 + jolt, 0, jolt); shin(ch, R, true, 0.12, 0.1); leg(ch, R, false, -0.10 + jolt, R.ha, 0.25);
     } else {
       const cock = G.at === "rib" ? ss(0.30, 0.75, G.p) * (1 - ss(0.86, 1, G.p)) : 0;
       trunk(ch, R, R.hip * 0.84, 0.50 + jolt, -0.45 * cock + 0.2 * ss(0.86, 1, G.p), jolt);
       leg(ch, R, true, 0.26, R.ha, 0.12); leg(ch, R, false, -0.34, R.ha + 0.03, 0.16);
     }
-    ch.neck.rotation.set(G.at === "leg" && !flat ? 0.30 : -0.18 + jolt, G.at === "rib" || flat ? 0 : 0.55, 0);
+    ch.neck.rotation.set(low && !flat ? 0.30 : -0.18 + jolt, G.at === "rib" || flat ? 0 : 0.55, 0);
     up(ch);
     // the hand that hits: up behind his ear, down into it, and it stays in it a moment
     if (G.at === "neck") {
       A1.copy(A4); A2.copy(A4); off(ch, A1, -0.10, 0.02, 0.06); off(ch, A2, 0.06, -0.05, 0.02);
       touch(m, true, A1, "grip", 1, 0.8, -0.5, 0.1); touch(m, false, A2, "fist", 1, 0.8, -0.6, 0);
     } else {
-      A1.copy(A4); off(ch, A1, 0.10, G.at === "leg" ? -0.06 : 0.04, G.at === "leg" ? 0.05 : -0.04);
+      A1.copy(A4); off(ch, A1, G.at === "rump" ? 0.20 : 0.10, low ? -0.06 : 0.04, low ? 0.05 : -0.04);
       touch(m, true, A1, "grip", 1, 0.7, -0.6, 0);
-      const p = G.p, holds = !flat && G.at !== "rib", in_ = ss(0.84, 1, p), cock = (holds && G.at === "leg" ? 0 : ss(holds ? 0.5 : 0.22, 0.74, p)) * (1 - in_);
+      const p = G.p, holds = !flat && G.at !== "rib", in_ = ss(0.84, 1, p), cock = (holds && low ? 0 : ss(holds ? 0.5 : 0.22, 0.74, p)) * (1 - in_);
       // where it lands, where it holds on between (a foreleg, a hind leg), and where it is drawn back to
       A3.copy(A4); off(ch, A3, -0.06, 0, 0.04);
-      if (holds) { A2.copy(A4); off(ch, A2, -0.08, G.at === "leg" ? 0.10 : -0.08, 0.02); A3.lerp(A2, G.at === "leg" ? 1 : ss(0, 0.25, p) * (1 - in_)); }
+      if (holds) { A2.copy(A4); off(ch, A2, G.at === "rump" ? -0.20 : -0.08, low ? 0.10 : -0.08, 0.02); A3.lerp(A2, low ? 1 : ss(0, 0.25, p) * (1 - in_)); }
       const slam = flat && (G.n & 1) === 0;                            // (every other one he comes down on it with the side of his fist)
       joint(ch.parts.ra, A2); off(ch, A2, -0.10, flat ? (slam ? 0.44 : 0.22) : 0.02, flat ? -0.04 : -0.22);
       A3.lerp(A2, cock);
       touch(m, false, A3, holds && cock < 0.2 ? "grip" : "fist", 1, 0.7, flat ? 0.1 : -0.3, -0.6);
     }
     if (G.n !== A.n) { if (A.n >= 0 && G.n > 0) snd(m, "punch", 0.5); A.n = G.n; }
-    if (beat(A, 0, t, 0.15)) { snd(m, "cloth", 0.7); say(m, G.at === "leg" ? ["I've got its leg!", "Pull it over!"] : G.at === "neck" ? ["Get on it! Get on it!", "I've got its neck!"] : ["Hold it! Hold it!", "Get hold of it!"], 2); }
+    if (beat(A, 0, t, 0.15)) { snd(m, "cloth", 0.7); say(m, low ? ["I've got its leg!", "Pull it over!"] : G.at === "neck" ? ["Get on it! Get on it!", "I've got its neck!"] : ["Hold it! Hold it!", "Get hold of it!"], 2); }
     if (G.down && !(A.beats & 2)) { A.beats |= 2; snd(m, "thud", 0.7); say(m, ["It's down! Get on it!", "Keep it down!", "Hold it down!"], 1.2); }
     if (!G.down) A.beats &= ~2;
   };
@@ -830,6 +830,8 @@
       LIVE.length = 0; saidAt = -9;
       MS.t = o.t; MS.C = o.C; MS.ref = o.ref; MS.ghost = o.ghost; MS.ground = o.ground; MS.kit = o.kit; W.drop = o.drop;
     },
+    // a battle with no infantry core in it (bare hands and animals): there are only the page's own men
+    alone: function (t, ground) { MS.t = t; MS.C = null; MS.ground = ground; },
     // is this row lying there shot (as against on his feet with his hands up, or walking himself out)
     lies: function (C, r) { return C.down[r] === 1 && !(C.act && C.act[r] === ACT.walk); },
     /* THE BODY FOR HIS ROW, before the animator (mass.js puppetSync, after its own): his hands up, his rifle down, not lying in a fall any more */
@@ -868,13 +870,13 @@
     settle: function (m) { m._snap = true; },
     // the last thing on the rigs this frame
     late: function (list, dt) {
-      const C = MS.C && MS.C(); if (!C || !C.act) return;
+      const C = MS.C ? MS.C() : null; if (C && !C.act) return;
       const cam = CBZ.camera.position, now = MS.t();
       FIRST.length = THEN.length = LAST.length = 0; STEP = dt;
       for (let i = 0; i < list.length; i++) {
         const m = list[i];
         if (!m.puppet && m.char && m.group) { mine(m, cam, now); continue; }
-        if (!m.puppet || !m.char || !m.group) { if (m._act) W.clear(m, m.dead); continue; }
+        if (!C || !m.puppet || !m.char || !m.group) { if (m._act) W.clear(m, m.dead); continue; }
         const r = m.row; let A = m._act;
         if (m.dead) { if (A) W.clear(m, true); continue; }
         const dx = m.pos.x - cam.x, dz = m.pos.z - cam.z, d2 = dx * dx + dz * dz, k = m.group.visible && d2 < RANGE * RANGE && C.life[r] !== 4 ? kindOf(C, r, m) : 0;
@@ -998,7 +1000,7 @@
     A.side0 = A.side; A.side1 = k === HURT ? (C.hz[r] === 4 || C.hz[r] === 6 ? -1 : C.hz[r] === 5 || C.hz[r] === 7 ? 1 : hash(r, 9) < 0.5 ? 1 : -1) * 1.05 : 0;
     m._back = !!SUP[k] && k !== ACT.tq || (!!m._back && m.downed && !!k);
     // (given a body in the middle of it: he is in it)
-    if (m._snap || now - (k >= 40 ? A.t0 : C.actT[r]) > 4 && was === 0 && !A.drawn && k && k < 40 && !m._seen) { A.f = 1; A.via = 0; A.ro = 0; A.turn = false; A.side = A.side1; A.slope = SEAT[k] ? 1 : 0; }
+    if (m._snap || now - (!k || k >= 40 ? A.t0 : C.actT[r]) > 4 && was === 0 && !A.drawn && k && k < 40 && !m._seen) { A.f = 1; A.via = 0; A.ro = 0; A.turn = false; A.side = A.side1; A.slope = SEAT[k] ? 1 : 0; }
     m._seen = true;
     for (let i = 0; i < A.props.length; i++) A.props[i].visible = false;
     hands(m, A); unstow(m);
@@ -1046,7 +1048,7 @@
     A.near = d2 < 34 * 34; A.o = -1;
     read(A.R.J, A.a); A.has = true;
     const g = m.group, q = A.g; q[3] = g.rotation.x; q[4] = g.rotation.y; q[5] = g.rotation.z; A.go = g.rotation.order;
-    if (k !== A.k) { change(m, A, k, MS.C(), m.row, now); A.T0 = 0.35; if (k) A.flat = G.down; }
+    if (k !== A.k) { change(m, A, k, null, m.i, now); A.T0 = 0.35; if (k) A.flat = G.down; }
     else if (k && G.down !== A.flat) { A.flat = G.down; if (A.drawn) { A.p.set(A.d); A.f = 0; A.T0 = 0.4; A.via = 0; } }      // (over it goes, and him with it: down onto his knees on it, or up off them)
     A.t = k ? now - A.t0 : 0; A.T = 0;
     THEN.push(m);

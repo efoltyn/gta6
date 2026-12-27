@@ -199,9 +199,10 @@ function poseFade(m, dt) {
     o.scale.y = A[k + 7] + (B[k + 7] - A[k + 7]) * w;
   }
 }
+const actClock = function () { return simT; }, actGround = function (x, z) { return HOST.groundAt(x, z); };
 function animFrame(dt, realDt) {
-  const camP = CBZ.camera.position, ACTS = MASS.on ? CBZ.warActing : null;      // (what a man does with his hands besides fight: src/battle/acting.js)
-  if (ACTS) ACTS.mute = !!MASS.mute;
+  const camP = CBZ.camera.position, ACTS = CBZ.warActing || null;      // (what a man does with his hands besides fight: src/battle/acting.js)
+  if (ACTS) { ACTS.mute = !!MASS.mute; if (!MASS.on) ACTS.alone(actClock, actGround); }
   for (let i = 0; i < men.length; i++) {
     const m = men[i];
     if (ACTS && m._act) ACTS.undo(m);
