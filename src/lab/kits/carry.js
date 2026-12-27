@@ -1,7 +1,7 @@
 /* lab kit "carry": a person holding each thing, and the things by themselves.
 
    things  a comma list of the ids below (a person holding it), worn_<kind> (on him), arm_<name> (a club or a blade in his fist),
-           m_<model> for a thing on its own
+           item_<kind> (any item of the game), m_<model> for a thing on its own
    act     stand | walk | run (the bodies really move) | take: it lies before him (away, yaw, on = how high), he
            takes it up at `up` and sets it down at `down` s | off: at `up` s it comes off his back into his hand (to) | fall, hit, draw: at `up` s he goes over (going at `speed`),
            is struck, takes aim | give: at `up` s he gives it to somebody who stands before him (apart: metres)
@@ -96,7 +96,7 @@
     params: { things: "m_briefcase", act: "stand", gap: 3 },
     duration: 1.2,
     setup: function (W, P) {
-      W.rigs = []; W.takes = [];
+      W.rigs = []; W.takes = []; if (CBZ.playerChar) CBZ.playerChar.group.removeFromParent();      // (the convict entities/player.js brings along)
       String(P.things).split(",").forEach(function (id, i) {
         const x = i * (+P.gap || 3);
         if (id.slice(0, 2) === "m_") {
@@ -104,7 +104,7 @@
           if (!o) { W.rigs.push({ id, obj: new THREE.Group(), err: err || "no model" }); return; } o.position.set(x, 0, 0); if (o.geometry.boundingBox) o.position.y = -o.geometry.boundingBox.min.y; W.scene.add(o); W.rigs.push({ id, obj: o, err });
           return;
         }
-        const K = MADE[id], t = HELD[id] || (K && { o: K[0], make: K[1], how: K[2], hold: K[3] }) || (id.slice(0, 5) === "worn_" ? { o: { medbag: "ems", satchel: "mailman", handbag: "blouse", airtank: "firefighter" }[id.slice(5)] || "street", s: id === "worn_handbag" ? "f" : "m", worn: id.slice(5) } : id.slice(0, 4) === "arm_" ? { o: "hoodie", arm: id.slice(4) } : null); if (!t) return; const sex = P.sex || t.s || "m";
+        const K = MADE[id], t = HELD[id] || (K && { o: K[0], make: K[1], how: K[2], hold: K[3] }) || (id.slice(0, 5) === "worn_" ? { o: { medbag: "ems", satchel: "mailman", handbag: "blouse", airtank: "firefighter" }[id.slice(5)] || "street", s: id === "worn_handbag" ? "f" : "m", worn: id.slice(5) } : id.slice(0, 4) === "arm_" ? { o: "hoodie", arm: id.slice(4) } : id.slice(0, 5) === "item_" ? { o: "hoodie", kind: id.slice(5) } : null); if (!t) return; const sex = P.sex || t.s || "m";
         const ch = CBZ.human.build({ build: sex, physique: P.phys || "average", skin: SK[i % SK.length], hair: [0x1a1410, 0x3a2418, 0x0e0c0a, 0x6a4a2a][i % 4], longHair: sex === "f", hairStyle: sex === "f" ? "bob" : "short", age: 32 });
         ch.group.position.set(x, 0, 0); W.scene.add(ch.group); CBZ.human.dress(ch, P.outfit || t.o); CBZ.animChar(ch, 0, 1 / 60);
         let obj = null, err = null, H = null, to = null;

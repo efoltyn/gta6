@@ -694,10 +694,19 @@
     drill: { kg: 1.6, how: "hang", grip: [0, 0.125, -0.020], r: 0.023, up: [0, 0, 1], long: [0, 1, 0], box: [0.08, 0.25, 0.22] },
     flashlight: { kg: 0.4, how: "torch" }, keycard: { kg: 0.01, how: "card", grip: [0, 0.0006, 0.034], box: [0.054, 0.003, 0.086], away: 1 }, key: { kg: 0.05, how: "card" }, newspaper: { kg: 0.2, how: "under" },
   };
+  /* A small thing nobody wrote a grip for (entities/carry.js `fist`, `palm`): what a fist closes round stands in it, its
+     thin way to the palm; what it does not lies on the open hand. */
+  function inOneHand(kind, s, mid) {
+    const by = [0, 1, 2].sort((a, b) => s[b] - s[a]), ax = (i, k) => [0, 1, 2].map((j) => (j === i ? k : 0)), half = s.map((v) => v / 2), thin = by[2], fits = s[thin] < 0.062;
+    const h = { id: "one:" + kind + s.map((v) => ":" + Math.round(v * 500)).join(""), grip: mid, feel: [{ box: half, at: mid }] };
+    if (fits && s[by[1]] < 0.12) return Object.assign(h, { how: "fist", up: ax(by[0], 1), back: ax(thin, 1), thick: half[thin] });
+    const u = fits ? thin : 1, rest = by.filter((i) => i !== u); return Object.assign(h, { how: "palm", up: ax(u, 1), back: ax(rest[0], -1), thick: half[u], reach: half[rest[1]] });
+  }
   CBZ.itemHold = function (kind, box) {
     const k = HELD[kind]; if (k && k.box) return k; if (!box) return k || null;
-    const s = [box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z], big = Math.max(s[0], s[1], s[2]), kg = (k && k.kg) || Math.min(14, 0.02 + s[0] * s[1] * s[2] * 260);
-    return { kg, how: (k && k.how) || (big > 0.42 ? "arms" : big > 0.24 && Math.min(s[0], s[1], s[2]) > 0.02 ? "under" : big > 0.10 ? "fist" : "card"), box: s, mid: [(box.max.x + box.min.x) / 2, (box.max.y + box.min.y) / 2, (box.max.z + box.min.z) / 2], r: Math.min(s[0], s[1], s[2]) / 2, play: k && k.play };
+    const s = [box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z], big = Math.max(s[0], s[1], s[2]), kg = (k && k.kg) || Math.min(14, 0.02 + s[0] * s[1] * s[2] * 260), mid = [(box.max.x + box.min.x) / 2, (box.max.y + box.min.y) / 2, (box.max.z + box.min.z) / 2];
+    const how = (k && k.how) || (big > 0.42 ? "arms" : big > 0.24 && Math.min(s[0], s[1], s[2]) > 0.02 ? "under" : big > 0.10 ? "" : "card");
+    return Object.assign({ kg, how, box: s, mid, r: Math.min(s[0], s[1], s[2]) / 2, play: k && k.play }, how ? null : inOneHand(kind, s, mid));
   };
 
   CBZ.carryItems = { hardcase, holdall, pack, packRings, gLoft, gStrap, onRing, smooth, wave, print, AREA };
