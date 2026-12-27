@@ -592,9 +592,12 @@
     "  float n1 = texture2D(uMap, vG.xy * 0.42).b - 0.5, n2 = texture2D(uMap, vG.xy * 1.9 + 0.37).b - 0.5, n3 = texture2D(uMap, vG.xy * 6.3 + 0.71).b - 0.5;",
     "  float specks = step(vG.w, -9.0), thr = vS.x, f = mix(t.r, t.a, specks), hq = max(vG.z, 0.004);",
     "  float pool = step(0.5, vG.w), soak = pool > 0.5 ? vG.w - 1.0 : -vG.w - 10.0 * specks;",
-    // the ground's shape in the pool's edge: broad bays under a big one, small
-    // teeth on any (a noise much bigger than the pool would only move it)
-    "  float wander = n1 * 0.46 * smoothstep(0.18, 0.7, hq) + n2 * 0.24 * smoothstep(0.04, 0.16, hq) * min(1.0, 0.4 / hq) + n3 * 0.16 * smoothstep(0.01, 0.05, hq) * min(1.0, 0.1 / hq);",
+    // the ground's shape in the pool's edge: bays a hand deep, tongues of two
+    // centimetres, and no more than that however big it gets (liquid rounds its rim)
+    "  float wander = n1 * min(0.3, 0.2 / hq) * smoothstep(0.1, 0.4, hq) + n2 * min(0.2, 0.045 / hq) * smoothstep(0.03, 0.12, hq) + n3 * min(0.12, 0.008 / hq);",
+    // what stands in the mirror of it: sky and cloud, broken up
+    "  vec3 V = normalize(vView);",
+    "  float mir = texture2D(uMap, V.xz / (V.y + 0.35) * 0.3 + vec2(n2, n3) * 0.012 + 0.21).b;",
     "  f += (pool > 0.5 ? wander : (n2 * 0.5 + n3 * 0.35) * min(1.0, soak * 2.0)) * smoothstep(0.02, 0.2, t.r) - soak * (grit - 0.35) * 0.22;",
     // a long smear over loose ground is dragged grit: it skips, frays and gives out, never a ribbon
     "  f += (1.0 - pool) * soak * smoothstep(0.25, 0.7, hq) * smoothstep(0.02, 0.3, t.r) * (n1 * 1.1 + n2 * 1.0 + n3 * 0.55 - 0.16);",
@@ -633,7 +636,6 @@
     // (what the ground drank does not shine)
     "  float wet = (1.0 - dry) * (1.0 - dry) * (1.0 - min(1.0, soak * 1.4));",
     "  if (wet > 0.02) {",
-    "    vec3 V = normalize(vView);",
     "    vec3 N0 = dot(vN, V) < 0.0 ? -vN : vN;",
     // the liquid stands a little proud of the floor and rounds down to it at its
     // edge: that slope is what catches the light all round
@@ -645,10 +647,11 @@
     "    float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);",
     "    float lip = pool * smoothstep(0.05, 0.4, rim) * (1.0 - smoothstep(0.4, 1.0, rim));",
     // the sky in it, more the lower you look across it
-    "    float sky = wet * c * smoothstep(0.0, 0.6, body) * (0.035 + 0.75 * fres * fres + 0.16 * fres);",
+    "    float sky = wet * c * smoothstep(0.0, 0.6, body) * (0.09 + 1.1 * fres * fres + 0.75 * fres) * mix(0.3, 2.2, smoothstep(0.46, 0.6, mir));",
     "    addGlint = (wet * c * (vec3(0.95, 0.86, 0.78) * spec + vec3(0.068, 0.05, 0.045) * lip) + vec3(0.62, 0.68, 0.74) * sky) * uLight;",
     "  }",
-    "  gl_FragColor = vec4(col * a + addGlint, a);",
+    // (light on light adds as light does, not as paint: a sheen greys the red, it does not turn it pink)
+    "  gl_FragColor = vec4(sqrt(col * col * a * a + addGlint * addGlint), a);",
     "}",
   ].join("\n");
 
@@ -2918,7 +2921,7 @@
       airDrop(x + cx * r0, fy + 0.05 + Math.random() * 0.05, z + cz * r0, cx * sp + hx * hv * 0.25, sp * up, cz * sp + hz * hv * 0.25, dropR(ml), 0.02, 0.1, 0, ml);
     }
     airCause = "spray";
-    if (lod >= 0.35) for (let i = 0; i < 2 + 2 * k; i++) { const a = Math.random() * 6.28; airMist(x, fy + 0.15, z, Math.cos(a) * 1.6, 0.5, Math.sin(a) * 1.6, 0.06, 0.18 + 0.2 * k, 0.25, 0.26); }
+    if (lod >= 0.35) for (let i = 0; i < 2 + 2 * k; i++) { const a = Math.random() * 6.28; airMist(x, fy + 0.1, z, Math.cos(a) * 2, 0.3, Math.sin(a) * 2, 0.05, 0.12 + 0.1 * k, 0.16, 0.13); }
     const S = 0.5 + 0.8 * k, a = Math.random() * 6.28;
     layStain(x, z, CELL_SPLAT[1], S, S, Math.cos(a), Math.sin(a), { growT: 0.09, grow0: 0.3, dryT: 60, thick: 1, thr: 0.07, broken: 0.2 });
     landPour(x, fy, z, total * 0.45, null, body && body.dead ? body : null);
@@ -3737,11 +3740,9 @@
                 w.chin.getWorldPosition(_bd);
                 w.entry = landPour(_bd.x, fy, _bd.z, w.pour, w.entry, dead ? a : null);
               } else if (dead && a) {
-                // Dead body: always feed its one anchored corpse pool directly
-                // (never spawning separate edge pools that flip/snap shape or
-                // duplicate when the body is shot again).
-                const prev = (a._corpsePool && glLive(a._corpsePool)) ? a._corpsePool
-                  : (w.entry && glLive(w.entry) ? w.entry : null);
+                // a dead man's hole feeds the pool it began, or the big one if
+                // that has come as far as this
+                const cp = a._corpsePool, prev = w.entry && glLive(w.entry) ? w.entry : cp && glLive(cp) && poolReaches(cp, w.x, w.z) ? cp : null;
                 w.entry = landPour(w.x, fy, w.z, w.pour, prev, a);
               } else if (bodyEdge(w)) w.entry = edgePour(w, EDGE.x, EDGE.z, EDGE.nx, EDGE.nz, fy, w.pour);
               else w.entry = landPour(w.x + w.nx * 0.04, fy, w.z + w.nz * 0.04, w.pour, w.entry, null);
@@ -4713,14 +4714,11 @@
     e.actor = null; e.corpsePool = false; e.wetAdd = 0; e.stop = false; e.ax2 = e.az2 = 1; e.edgeW = -1;
   }
   // the wet spot an arrival at (x,y,z) reaching `reach` touches
+  // (a hole this near a pool's rim runs into it)
+  function poolReaches(e, x, z) { const dx = x - e.cx, dz = z - e.cz, R = e.r * e.k + 0.22; return dx * dx + dz * dz < R * R; }
   function glFind(x, y, z, reach, corpseActor) {
-    if (corpseActor && corpseActor._corpsePool) {
-      const cp = corpseActor._corpsePool;
-      if (cp.on && glLive(cp) && Math.abs(cp.y - y) <= 0.35) {
-        const dx = x - cp.cx, dz = z - cp.cz, R = Math.max(1.5, cp.r * cp.k + 0.75);
-        if (dx * dx + dz * dz <= R * R) return cp;
-      }
-    }
+    const cp = corpseActor && corpseActor._corpsePool;
+    if (cp && cp.on && glLive(cp) && Math.abs(cp.y - y) <= 0.35 && poolReaches(cp, x, z)) return cp;
     let best = null, bd = Infinity;
     const extra = corpseActor ? 0.22 : 0;
     for (let i = 0; i < glHi; i++) {
@@ -4964,6 +4962,8 @@
     e.rec = rec; e.t0 = e.tf = e.dryAt = plumeClock; e.wetAdd = 0; e.run = 0;
     e.corpsePool = false; e.actor = null; glPut(e);
   }
+  // (_corpsePool: the largest of the pools round him)
+  function biggest(a, e) { const cp = a._corpsePool; if (!cp || !glLive(cp) || cp.actor !== a || e.v > cp.v) a._corpsePool = e; }
   // blood running off a body lying on the floor, onto the floor at (x,fy,z).
   // `last` is the spot this wound fed last time (the fast path); optional
   // `corpseActor` marks/binds the spot as that dead body's persistent pool.
@@ -4975,7 +4975,7 @@
       (x - last.cx) * (x - last.cx) + (z - last.cz) * (z - last.cz) < 1.5 * 1.5 ? last.v : 0;
     let e = last && last.on && glLive(last) && (corpseActor || glWet(last)) ? last : null;
     if (e) {
-      const dx = x - e.cx, dz = z - e.cz, R = Math.max(corpseActor ? 1.5 : 0, e.r * e.k + (corpseActor ? 0.75 : 0.03));
+      const dx = x - e.cx, dz = z - e.cz, R = e.r * e.k + (corpseActor ? 0.5 : 0.03);
       if (dx * dx + dz * dz > R * R) e = null;
     }
     if (!e) e = glFind(x, fy, z, 0.03, corpseActor);
@@ -4986,7 +4986,7 @@
         e.corpsePool = true;
         e.actor = corpseActor;
         if (e.rec) { e.rec.isCorpsePool = true; e.rec.hold = Math.max(e.rec.hold, 3600); }
-        corpseActor._corpsePool = e;
+        biggest(corpseActor, e);
       }
       glFeed(e, ml, x, z);
       return e;
@@ -5002,7 +5002,7 @@
     if (corpseActor) {
       rec.isCorpsePool = true;
       rec.hold = Math.max(rec.hold, 3600);
-      corpseActor._corpsePool = e;
+      biggest(corpseActor, e);
     }
     glShape(e);
     return e;
@@ -5054,10 +5054,7 @@
       const sy0 = seatY, ss0 = seatSolid;
       seatY = fy + 0.05; seatSolid = true;
       try {
-        // Pour at the wound's world position; once the corpse's pool exists
-        // (r >= 0.14 m), landPour/glFeed keeps its center anchored in place so
-        // repeated shots across chest/head/limbs grow one steady pool outward.
-        pool = landPour(px, fy, pz, immMl, pool, actor);
+        pool = landPour(px, fy, pz, immMl, pool && poolReaches(pool, px, pz) ? pool : null, actor);
       } finally { seatY = sy0; seatSolid = ss0; }
     }
 
@@ -6441,7 +6438,7 @@
      with tau 90 s; a lying body's low holes drain faster than its high ones,
      see A WOUND BLEEDS). It drips while the body falls, soaks his clothes,
      and comes out from under his outline once he is down. */
-  const KILL_DRAIN = { shot: 600, head: 550, blast: 1200, blade: 850, blunt: 140, bite: 850, fall: 750 };
+  const KILL_DRAIN = { shot: 600, head: 550, blast: 1200, blade: 850, blunt: 140, bite: 850, fall: 1100 };
   const KILL_TAU = 34;
   function killWound(actor, x, y, z, how) {
     if (!actor || bleedsAlready(actor)) return null;
@@ -8459,7 +8456,7 @@
       const how = boom ? "blast" : blade ? "blade" : blunt ? "blunt" : bitten ? "bite" : head ? "head" : (!hasDir ? "fall" : "shot");
       // at the hole the body now carries (the same point bodyWound marked above)
       // (a beating bleeds from the face: with no contact point, the head)
-      if (fallen && fallen.neck && !wp) { const e = fallen.neck.matrixWorld.elements; killWound(victim, e[12] + e[4] * 0.14, e[13] + e[5] * 0.14, e[14] + e[6] * 0.14, "fall"); }      // (off a height it is his head that bleeds)
+      if (fallen && fallen.head && !wp) { fallen.head.getWorldPosition(_bd); killWound(victim, _bd.x, _bd.y, _bd.z, "fall"); }      // (off a height it is his head that bleeds)
       else if (!bledOut) killWound(victim, wp ? wp.x : x, wp ? wp.y : y + (head || blunt ? 0.5 : 0), wp ? wp.z : z, how);
     } else if (!victim && !bledOut) {
       // positional: the body lying nearest this point, if there is one

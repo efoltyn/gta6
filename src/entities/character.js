@@ -4131,7 +4131,8 @@
     this.matrixWorldNeedsUpdate = true;
   }
   function elbowUpdateMatrix() {
-    if (elbowLimit(this.quaternion, _neckQ)) this.matrix.compose(this.position, _neckQ, this.scale);
+    // (_broken: city/ragdoll.js, a fall broke it)
+    if (!this._broken && elbowLimit(this.quaternion, _neckQ)) this.matrix.compose(this.position, _neckQ, this.scale);
     else this.matrix.compose(this.position, this.quaternion, this.scale);
     this.matrixWorldNeedsUpdate = true;
   }
