@@ -47,7 +47,7 @@ for(const name of all){
   assert.equal(C.cityBlingParts(name)[0].eyewear,id);
   const model=C.itemAsset(name).children[0], shelf=C.itemAssetBaked(null,name,null,{lod:.5});
   assert.equal(model.userData.eyewear,id,name);
-  assert.equal(model.geometry,W.geometry(shape,"m",1));
+  assert(model.geometry===W.geometry(id,"m"),name);
   const box=new T.Box3().setFromObject(model,true);
   assert(Math.abs(box.min.y)<1e-5 && box.max.x-box.min.x>.14 && box.max.x-box.min.x<.19);
   assert(shelf.geometry.attributes.position.array.every(Number.isFinite),name);
@@ -76,7 +76,7 @@ for (const job of ["skier","snowboarder","ski patrol","Secret Service"]) {
   const outfit=C.cityOutfitFor({job,seed:5});
   assert(C.cityRecolorRig(ch,outfit.colors,outfit));
   const id=job==="Secret Service"?"agent":outfit.kit.shades;
-  if (job!=="Secret Service") assert(W.SHAPES[W.STYLES[id].shape].shield);
+  if (job!=="Secret Service") assert(W.SHAPES[W.STYLES[id].shape].goggle);
   assert.deepEqual(styles(),[id],job);
 }
 const street=C.cityOutfitCatalog().street;

@@ -83,8 +83,8 @@ for (const shape in shapes) {
       if (t >= glass.start && X.getX(I[t]) > 0.5) continue; const q = [p[I[t]], p[I[t + 1]], p[I[t + 2]]], m = [0, 1, 2].map((j) => (q[0][j] + q[1][j] + q[2][j]) / 3);
       for (const s of [q[0], m]) { if (s[0] < 0) continue; const d = depth(H, s); if (d > deep) { deep = d; at = s; } if (Math.hypot(s[0] - E[0], s[1] - E[1], s[2] - E[2]) < E[3] + 1.5) ball++; }
     }
-    // (goggles' foam is pressed onto him, and gives)
-    check(deep <= (SH.goggle ? 1.6 : 0.35), tag + ": " + deep.toFixed(1) + " mm in the skin at " + (at || []).map((v) => v.toFixed(0))); if (!SH.goggle) note("in the skin", deep, tag, true);
+    // (goggles' foam, 20 mm of it, is pressed 2 mm onto him)
+    check(deep <= (SH.goggle ? 2 : 0.35), tag + ": " + deep.toFixed(1) + " mm in the skin at " + (at || []).map((v) => v.toFixed(0))); if (!SH.goggle) note("in the skin", deep, tag, true);
     check(!ball, tag + ": in the eye");
     // 2. the lashes, and the pupil through the glass
     const lens = []; for (let t = glass.start; t < glass.start + glass.count; t += 3) if (X.getX(I[t]) < 0.5) { const q = [p[I[t]], p[I[t + 1]], p[I[t + 2]]]; if (q[0][0] + q[1][0] + q[2][0] > 0) lens.push(q); }

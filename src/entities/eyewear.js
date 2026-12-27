@@ -103,7 +103,7 @@
   // ski goggles: a soft frame round one pane, foam to the face, a strap round the head
   const goggle = [[0, -9, 41], [8, -11.4, 41], [15, -26, 41], [25, -36, 41], [38, -38.6, 40.4], [55, -36, 38], [68, -30, 34], [77, -22.6, 29], [82.6, -11, 21], [84, -3, 13]];
   SHAPES.snow = { goggle, y: 0, rx: 100, ry: 330, lean: 3, hinge: 8 };
-  SHAPES.toric = Object.assign({}, SHAPES.snow, { ry: 120, goggle: goggle.map(([x, b, t]) => [x, b * 1.08, t * 1.08]) });
+  SHAPES.toric = Object.assign({}, SHAPES.snow, { ry: 120, goggle: goggle.map(([x, b, t]) => [x, b * (x < 22 ? 1 : 1.08), t * 1.08]) });
 
   /* ---- THE STYLES: a cut, the finish of its frame, and its glass */
   const STYLES = {
@@ -254,7 +254,8 @@
 
   /* ================================================================ THE FIT */
   function outlineOf(SH, n) {
-    let P = SH.facets ? SH.o.slice() : even(smooth(SH.o, 96), n), a = 0;
+    const cut = Math.max(1, Math.round(n / SH.o.length));
+    let P = SH.facets ? SH.o.flatMap((p, i) => { const q = SH.o[(i + 1) % SH.o.length]; return Array.from({ length: cut }, (_, k) => [lerp(p[0], q[0], k / cut), lerp(p[1], q[1], k / cut)]); }) : even(smooth(SH.o, 96), n), a = 0;
     for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; a += p[0] * q[1] - q[0] * p[1]; }
     return a < 0 ? P.reverse() : P;                    // (counter-clockwise, seen from the front)
   }
@@ -262,6 +263,13 @@
   const outward = (P) => P.map((_, i) => { const a = P[(i + P.length - 1) % P.length], b = P[(i + 1) % P.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / l, (a[0] - b[0]) / l]; });
   const rimWidth = (R, n) => (R.wire ? R.wire : R.half ? 0.6 : (n[1] > 0 ? R.top : R.bottom) * n[1] * n[1] + (n[0] > 0 ? R.side : R.nose) * n[0] * n[0] + R.flare * Math.pow(Math.max(0, n[0] * 0.80 + n[1] * 0.60), 8));
 
+  // where the bridge of a frame cut from a sheet leaves the rim: its upper edge, over the middle of the lens
+  function bridgeTop(SH) {
+    if (SH.top != null) return SH.top;
+    const O = outlineOf(SH, 56), N = outward(O); let y = 0, best = 9;
+    O.forEach((p, i) => { const d = Math.abs(N[i][1] - 0.80); if (N[i][0] < -0.05 && N[i][1] > 0 && d < best) { best = d; y = p[1] + N[i][1] * rimWidth(SH.rim, N[i]); } });
+    return (SH.top = y - (SH.bridge === "keyhole" ? 0.6 : 1.6));
+  }
   function fitFront(SH, F) {
     const E = F.eye, R = SH.rim, back = R ? (R.thick ? R.thick / 2 : R.wire ? 1.0 : 1.3) : 2, one = SH.pane || SH.goggle;
     const O = one ? null : outlineOf(SH, 40), N = O && outward(O), ax = O ? Math.max(...O.map((p) => -p[0])) : 0;
@@ -269,9 +277,11 @@
     // the points of it that must stay off him: [x, y, how far behind the sheet it reaches, how much air]
     const pts = (lx, ly) => {
       const L = [];
+      if (R && R.half) { const [t0, h0] = R.half; for (const [x, y] of one ? one.map((e) => [e[0], e[2]]) : O.filter((_, i) => N[i][1] > 0.02).map((p) => [lx + p[0], p[1]])) L.push([x, ly + y - 0.5 + h0, t0 + 0.4, 0.5], [x, ly + y - 0.5 - h0, t0 + 0.4, 0.5]); }
       if (one) for (const [x, b, t] of one) for (const h of SH.goggle ? [t, lerp(t, b, 0.5), b] : [t, lerp(t, b, 0.5), Math.max(b, -14), b]) { if (x > 14 || h === t) L.push([x, ly + h, back, SH.goggle ? 11 : x < 14 ? 1.0 : h === b ? 1.6 : 2.4]); }
       else {
         for (let i = 0; i < O.length; i++) { const w = rimWidth(R, N[i]); for (const k of [0, 1]) L.push([lx + O[i][0] + N[i][0] * w * k, ly + O[i][1] + N[i][1] * w * k, back, R.wire ? 0.9 : 0.7]); }
+        if (R.thick) for (const x of [0, 3, 6, 9]) for (const h of [0, 4]) L.push([x, ly + bridgeTop(SH) - h, back, 0.7]);
         for (const k of [0.45, 0.8]) for (let i = 0; i < O.length; i += 2) L.push([lx + O[i][0] * k, ly + O[i][1] * k, 0.8 - (SH.bulge || 0) * (1 - k * k), 1.6]);
       }
       return L;
@@ -282,7 +292,7 @@
       for (let lean = SH.lean - 5; lean <= SH.lean + 5; lean++) {
         const tn = Math.tan(lean * PI / 180), S = (x, y) => -sag(x) + tn * (y - ly) - (y - ly) * (y - ly) / (2 * SH.ry);
         let z = 0, far = 0; for (const [p, s] of Q) if (s > NONE) z = Math.max(z, s + p[3] + p[2] - S(p[0], p[1]));
-        for (const l of F.lash) z = Math.max(z, l[2] + 1.4 - (SH.bulge || 0) - S(l[0], l[1]));
+        for (const l of F.lash) { const q = one ? 0 : ((l[0] - lx) * (l[0] - lx) + (l[1] - ly) * (l[1] - ly)) / 420; z = Math.max(z, l[2] + 1.7 - (SH.bulge || 0) * Math.max(0, 1 - q) - S(l[0], l[1])); }
         if (SH.goggle) z = Math.max(z, F.z(0, E[1] - 12) + 9);
         for (const [p, s] of Q) if (s > NONE) far += Math.min(22, z + S(p[0], p[1]) - p[2] - s) / Q.length;
         const cost = far + Math.abs(lean - SH.lean) * 0.16 + wide * 0.45 + Math.abs(dy) * 0.5;
@@ -298,17 +308,22 @@
   /* THE ARM, from the hinge h back: clear of the temple, on the root of the
      ear, down behind it. t, hh: half its thickness and half its height there. */
   function fitArm(F, h, t, hh, plain) {
-    const E = F.eye, air = 0.35, inner = (y, z) => Math.max(F.x(y, z), F.x(y - hh, z), F.x(y + hh, z)) + air;
-    // is the ear in the way of an arm that lies on the bone here? (where it is grown on, it is the first thing out from the middle)
-    const shut = (y, z) => F.x(y, z) > F.x(E[1] + 22, z) + 2.5 || F.over(y, z) < F.x(y, z) + 2 * t + 2 * air;
+    const E = F.eye, air = 0.35, flat = Object.create(null);
+    // the bone over the ear; what stands out from it lower down is the ear, where that is grown on
+    const above = (z) => { const k = Math.round(z); if (flat[k] == null) flat[k] = Math.max(F.x(E[1] + 10, k), F.x(E[1] + 16, k), F.x(E[1] + 22, k)); return flat[k]; };
+    const bone = (y, z) => { const b = F.x(y, z); return z < 14 && b > above(z) + 1.2 ? 0 : b; };
+    const inner = (y, z) => (Math.max(bone(y, z), bone(y - hh, z), bone(y + hh, z), bone(y - hh, z + 2.5), bone(y - hh, z - 2.5)) || F.x(y, z)) + air;
+    const past = (x, y, z) => { while (x < 96 && Math.max(F.z(x - t - 0.4, y), F.z(x - t - 0.4, y - hh), F.z(x - t - 0.4, y + hh)) > z - 0.4) x += 0.5; return x; };
+    // is the ear in the way of an arm that lies on the bone here?
+    const shut = (y, z) => !bone(y, z) || F.over(y, z) < inner(y, z) + 2 * t + air + 0.8;
     let ye = E[1] - 4; for (let z = -20; z <= 10; z++) for (let y = E[1] - 14; y < E[1] + 26; y++) if (shut(y, z)) ye = Math.max(ye, y);
-    ye += hh + 0.6;
+    ye += hh + 0.8;
     const drop = plain ? 0 : 0.84, rb = 11, tip = plain ? 6 : 30;      // (how steep it goes down, how round it turns, how long it is there)
     const run = (zb) => { const L = []; for (let a = 0; a <= 3; a++) { const q = drop * a / 3; L.push([ye - rb * (1 - Math.cos(q)), zb - rb * Math.sin(q)]); } const e = L[3]; for (let s = 1; s <= 4; s++) L.push([e[0] - Math.sin(drop) * tip * s / 4, e[1] - Math.cos(drop) * tip * s / 4]); return L; };
-    const free = (L) => L.every(([y, z]) => { for (let d = -hh - 0.5; d <= hh + 0.5; d += 1) if (shut(y + d * Math.cos(drop), z - d * Math.sin(drop))) return false; return true; });
+    const free = (L) => L.every(([y, z]) => { for (let d = -hh - 0.5; d <= hh + 0.5; d += 1) { const u = y + d * Math.cos(drop), w = z - d * Math.sin(drop); if (shut(u, w) || shut(u, w + 1.2)) return false; } return true; });
     let zb = -6; if (!plain) for (; zb > -34; zb -= 1) if (free(run(zb))) break;
     const seat = [inner(ye, 2) + t, ye, 2], P = [];
-    for (let i = 0; i <= 9; i++) { const s = i / 9, z = lerp(h[2], 2, s), y = lerp(h[1], ye, sm(s * 1.15)); P.push([z > 78 ? lerp(h[0], seat[0], s) : Math.max(lerp(h[0], seat[0], s), inner(y, z) + t + 0.5 * (1 - s)), y, z]); }
+    for (let i = 0; i <= 9; i++) { const s = 1 - Math.pow(1 - i / 9, 1.4), z = lerp(h[2], 2, s), y = lerp(h[1], ye, sm(s * 1.15)), x = lerp(h[0], seat[0], s); P.push([z > 78 ? (i ? past(x, y, z) : x) : Math.max(z > 40 ? past(x, y, z) : x, inner(y, z) + t + 0.5 * (1 - s)), y, z]); }
     for (let k = 0; k < 3; k++) for (let i = 2; i < 9; i++) P[i][0] = Math.max(P[i][0], (P[i - 1][0] + P[i + 1][0]) / 2);
     const mid = lerp(2, zb, 0.5); P.push([inner(ye, mid) + t, ye, mid]);
     for (const [y, z] of run(zb)) P.push([inner(y, z) + t, y, z]);
@@ -332,9 +347,9 @@
     }
     const t = A.wire ? A.wire : A.t, in_ = A.wire ? -1.6 : R.half ? 0.4 : A.t + 0.25, hx = fitd.h[0] - in_, hy = fitd.h[1], hz = W.zf(fitd.h[0], hy) - (A.wire ? 4.5 : W.back + 0.1);
     fitd.t = t; fitd.arm = fitArm(F, [hx, hy, hz], A.wire ? 1.5 : A.t, A.wire ? 2.0 : A.h1, false);
-    if (SH.pads || R.half) {
+    if (!SH.goggle) {
       // a pad lies on the side of the nose, where that is as far back as its wire reaches
-      const y = F.eye[1] - (R.half ? 9 : 10.5), reach = W.zf(9, y) - W.back - (R.half ? 1.6 : 3.2); let x = 7; while (x < 15 && F.z(x, y) > reach) x += 0.25;
+      const y = F.eye[1] - (R.half ? 9 : R.thick ? 8 : 10.5), reach = W.zf(9, y) - W.back - (R.half ? 1.6 : R.thick ? 0.8 : 3.2); let x = 7; while (x < 15 && F.z(x, y) > reach) x += 0.25;
       const g = 2.5, n = norm([-(F.z(x + g, y) - F.z(x - g, y)) / (2 * g), -(F.z(x, y + 4) - F.z(x, y - 4)) / 8, 1]);
       fitd.pad = { p: [x, y, F.z(x, y)], n };
     }
@@ -383,6 +398,11 @@
   function egg(P, c, u, v, w, L, nu, nv) {
     const G = []; for (let i = 0; i <= nv; i++) { const f = -PI / 2 + PI * i / nv, r = []; for (let j = 0; j < nu; j++) { const t = j / nu * TAU, k = Math.cos(f) + 1e-4; r.push(add3(add3(add3(c, u, Math.cos(t) * k), v, Math.sin(t) * k), w, Math.sin(f))); } G.push(r); }
     rows(P, G, L, true);
+  }
+  // a pad (half axes: across, along and through) put on the skin: lifted until no point of its back is in it
+  function onSkin(F, p, n, u, v, w) {
+    let up = 0; for (let turn = 0; turn < 3; turn++) { let more = 0; for (let j = 0; j < 12; j++) for (const k of [0.5, 0.8, 1]) { const t = j / 12 * TAU, q = add3(add3(add3(p, u, Math.cos(t) * k), v, Math.sin(t) * k), n, up + w * (1 - Math.sqrt(1 - k * k))); more = Math.max(more, (F.z(q[0], q[1]) - q[2]) * n[2]); } up += more; if (more < 0.05) break; }
+    return add3(p, n, w + 0.05 + Math.min(up, 3.5));
   }
   // the band between an inner loop and an outer line round it (closed), corner by corner, by the shorter way across
   function zip(P, A, B, up) {
@@ -455,10 +475,11 @@
     if (SH.bridge === "double") { const A = near(-w + 5, hTop - 4.5); across(A, A[1] + 1.2, 0.75, 1.15); const B = near(-w, hTop * 0.28); across(B, B[1] + 6.4, 0.8, 0.8); }
     else { const B = near(-w, hTop * 0.34); across(B, B[1] + 4.6, 0.85, 0.85); }
     // the pads, on their wires
-    const pd = Fi.pad, silk = look("pad"), g = add3(pd.p, pd.n, 1.15), tall = norm(add3([0.16, 1, 0], pd.n, -dot([0.16, 1, 0], pd.n))), wide = cross(tall, pd.n);
-    egg(P, g, wide.map((v) => v * 3.4), tall.map((v) => v * 6.6), pd.n.map((v) => v * 1.1), silk, 10, 6);
+    const pd = Fi.pad, silk = look("pad"), tall = norm(add3([0.16, 1, 0], pd.n, -dot([0.16, 1, 0], pd.n))), wide = cross(tall, pd.n), u = wide.map((q) => q * 3.4), v = tall.map((q) => q * 6.6), g = onSkin(F, pd.p, pd.n, u, v, 1.1);
+    egg(P, g, u, v, pd.n.map((q) => q * 1.1), silk, 10, 6);
     const A = near(-w, pd.p[1] - Fi.ly + 5), B = add3(g, pd.n, 1.6);
-    sweep(P, smooth([A, [A[0] - 0.9, A[1] - 0.4, A[2] - 2.2], [lerp(A[0], B[0], 0.55) - 0.4, lerp(A[1], B[1], 0.6), Math.min(A[2], B[2]) - 0.4 + 1.2], B, add3(g, pd.n, 0.4)], 9, true), disc(0.5, 5), L, () => ({ a: [0, 1, 0] }), false, true);
+    const wire = smooth([A, [A[0] - 0.9, A[1] - 0.4, A[2] - 2.2], [lerp(A[0], B[0], 0.55) - 0.4, lerp(A[1], B[1], 0.6), Math.min(A[2], B[2]) + 0.8], B, add3(g, pd.n, 0.4)], 9, true).map((q, i) => (i < 7 ? [q[0], q[1], Math.max(q[2], F.z(q[0], q[1]) + 0.9)] : q));
+    sweep(P, wire, disc(0.5, 5), L, () => ({ a: [0, 1, 0] }), false, true);
     // the lug and the hinge
     const Hh = Fi.arm[0], C = near(...[Fi.h[0] - Fi.lx, Fi.h[1] - Fi.ly]);
     sweep(P, [[C[0] - 0.6, Hh[1], C[2]], [Hh[0] - 0.2, Hh[1], C[2] - 0.4], [Hh[0] + 0.1, Hh[1], C[2] - 2.2], [Hh[0], Hh[1], Hh[2]]], slab(0.8, 1.9, 0.5), L, (k, p, T) => ({ a: Math.abs(T[2]) > 0.7 ? [1, 0, 0] : [0, 0, 1] }), true, true);
@@ -478,7 +499,7 @@
     // where the bridge leaves the rim, above and below
     let a = -1, b = -1, sa = 1e9, sb = 1e9; const yTop = Math.max(...Q.map((q) => q[1]));
     for (let i = 0; i < n; i++) { if (N[i][0] > -0.05) continue; const da = Math.abs(N[i][1] - 0.80), db = Math.abs(N[i][1] - (SH.bridge === "keyhole" ? 0.16 : -0.02)); if (N[i][1] > 0 && da < sa) { sa = da; a = i; } if (db < sb && Q[i][1] < yTop - 8) { sb = db; b = i; } }
-    const top0 = Q[a][1] - (SH.bridge === "keyhole" ? 0.6 : 1.6), clear = (x, y) => F.z(x, y) + 0.35 < Fi.zf(x, y) - h;
+    const top0 = Q[a][1] - (SH.bridge === "keyhole" ? 0.6 : 1.6), clear = (x, y) => F.z(x, y) + 0.8 < Fi.zf(x, y) - h;
     // the ridge of the nose carries it: the arch is cut where the sheet meets the skin
     const under = (x, want) => { let y = top0 - 4.2; const lo = Math.min(want, y); while (y > lo && clear(x, y - 0.4)) y -= 0.4; return y; };
     const xb = Q[b][0], yb = Q[b][1], arch = [], bar = [];
@@ -496,6 +517,10 @@
     strip(i0, i1, true); strip(i1, i2, true); strip(i2, i3, true); strip(i3, i4, true);
     // (the outer line runs clockwise: closed over the seam in the middle)
     zip(P, i0, o0.slice().reverse(), true); zip(P, i4, o4.slice().reverse(), false);
+    // moulded pads: from the inside of the rim to the side of the nose, however far that is
+    { const pd = Fi.pad, tall = norm(add3([0.18, 1, 0], pd.n, -dot([0.18, 1, 0], pd.n))), wide = cross(tall, pd.n), u = wide.map((q) => q * 2.6), v = tall.map((q) => q * 5.6), g = onSkin(F, pd.p, pd.n, u, v, 1.15), x = Math.max(pd.p[0] + 1.6, xb - 0.2), root = Fi.on(x, pd.p[1] + 0.6, -h + 0.4);
+      egg(P, g, u, v, pd.n.map((q) => q * 1.15), L, 9, 6);
+      if (root[2] - g[2] > 0.8) sweep(P, [root, [lerp(root[0], g[0], 0.6), lerp(root[1], g[1], 0.6), lerp(root[2], g[2], 0.5)], g], slab(1.3, 3.8, 0.8), L, () => ({ a: [1, 0, 0] }), true, true); }
     // two pins hold each hinge, and shine on the front and on the arm
     const H = Fi.arm[0], hx = Fi.h[0], pin = look("pin");
     if (SH.pins) for (const s of [-1, 1]) { const x = hx - 5.2, y = H[1] + s * 1.7, c = Fi.on(x, y, h), nn = Fi.nrm(x, y); egg(P, c, [1.5, 0, -1.5 * nn[0]], [0, 0.85, 0], nn.map((v) => v * 0.4), pin, 7, 4); }
@@ -526,15 +551,15 @@
     sweep(P, Q.slice(0, sock + 1), slab(1, 1, 0.5), L, at);
     if (sock < Q.length - 1) sweep(P, Q.slice(sock), slab(1, 1, 0.6), look("rubber"), (k, p) => { const q = at(k + sock, p); return { a: q.a, ka: q.ka * 1.16, kb: q.kb * 1.10 }; }, true, true);
     // the rubber on the nose, and what holds it
-    const pd = Fi.pad, g = add3(pd.p, pd.n, 1.0), tall = norm(add3([0.2, 1, 0], pd.n, -dot([0.2, 1, 0], pd.n))), wide = cross(tall, pd.n), rub = look("rubber");
-    egg(P, g, wide.map((v) => v * 2.7), tall.map((v) => v * 7.2), pd.n.map((v) => v * 1.0), rub, 9, 6);
+    const pd = Fi.pad, tall = norm(add3([0.2, 1, 0], pd.n, -dot([0.2, 1, 0], pd.n))), wide = cross(tall, pd.n), rub = look("rubber"), u = wide.map((q) => q * 2.7), v = tall.map((q) => q * 7.2), g = onSkin(F, pd.p, pd.n, u, v, 1.0);
+    egg(P, g, u, v, pd.n, rub, 9, 6);
     const B = Q[E ? 3 : 5], top = add3(g, tall, 5.2);
     sweep(P, smooth([[B[0] * 0.8 + 1.2, B[1] - 0.6, B[2] - 1.2], [lerp(B[0], top[0], 0.5) + 0.6, lerp(B[1], top[1], 0.5), lerp(B[2], top[2], 0.62)], top], 6, true), disc(1.0, 6), rub, () => ({ a: [1, 0, 0] }), true, true);
   }
 
   /* ---- GOGGLES: a soft frame round the pane, foam from there to the face, and a strap round the head over whatever is on it.
      lies: what that is, wornOver (none: the bare skull) */
-  const TURNS = 24, strapUp = (Fi, a) => lerp(Fi.ly + Fi.SH.hinge, Fi.F.eye[1] + 27, sm((a - 1) / (PI - 1) * 1.9));
+  const TURNS = 24, STRAP = 17.5, strapUp = (Fi, a) => lerp(Fi.ly + Fi.SH.hinge, Fi.F.eye[1] + 29, sm((a - 1) / (PI - 1) * 3.4));
   function strapLine(Fi, lies, n) {
     const U = Fi.F.U, S = CBZ.charHeadSurface(Fi.F.form), Q = [];
     for (let i = 0; i <= n; i++) {
@@ -576,10 +601,10 @@
     const Q = strapLine(Fi, lies, 18), a0 = on(E.length - 1, 3.0, -2.6); let from = 0; while (from < 8 && Q[from][2] > a0[2] - 13) from++;
     const run = [[a0[0], a0[1], a0[2]]].concat(Q.slice(from)); run[0][1] = lerp(a0[1], Q[from][1], 0.6); run[run.length - 1][0] = 0;
     const T = smooth(run, 30, true), side = (p) => norm([p[0], 0, p[2] + 6]), flat = (k, p) => ({ a: side(p) }); T[T.length - 1][0] = 0; for (const q of T) q[0] = Math.max(0, q[0]);
-    sweep(P, T, slab(0.9, 19, 0.5), band, flat, true, false, 1);
-    for (const y of [-12, 12]) sweep(P, T, slab(1.2, 1.6, 0.3).map(([a, b]) => [a, b + y]), L, flat, false, false, 3);
-    sweep(P, T, slab(1.9, 20.2, 0.9), L, (k, p) => ({ a: side(p), kb: [0.64, 0.92, 1, 1, 1][k] }), true, true, 0, 5);
-    const w = T[15], o = add3(w, side(w), 1.2); sweep(P, [add3(o, [0, 1, 0], -20.6), add3(o, [0, 1, 0], 20.6)], slab(1.0, 5, 0.6), foam, () => ({ a: side(w) }), true, true);
+    sweep(P, T, slab(0.9, STRAP, 0.5), band, flat, true, false, 1);
+    for (const y of [-11, 11]) sweep(P, T, slab(1.2, 1.5, 0.3).map(([a, b]) => [a, b + y]), L, flat, false, false, 3);
+    sweep(P, T, slab(1.9, STRAP + 1.2, 0.9), L, (k, p) => ({ a: side(p), kb: [0.64, 0.92, 1, 1, 1][k] }), true, true, 0, 5);
+    const w = T[15], o = add3(w, side(w), 1.2); sweep(P, [add3(o, [0, 1, 0], -STRAP - 1.6), add3(o, [0, 1, 0], STRAP + 1.6)], slab(1.0, 5, 0.6), foam, () => ({ a: side(w) }), true, true);
   }
 
   /* ---- IN A CROWD: the front as two dark lenses in a rim, two bars for arms */
@@ -599,13 +624,13 @@
       const E = paneOf(Fi).filter((_, i) => i % 3 === 0), top = Math.max(...E.map((e) => e[2])), low = Math.min(...E.map((e) => e[1])), wt = SH.goggle ? 5 : 3, wb = SH.goggle ? 5 : 0;
       const R = E.map((e) => [P.v(Fi.on(e[0], e[1], 0), tone(e[1], top, low)), P.v(Fi.on(e[0], (e[1] + e[2]) / 2, 0.6), tone((e[1] + e[2]) / 2, top, low)), P.v(Fi.on(e[0], e[2], 0), tone(e[2], top, low))]);
       for (let i = 0; i + 1 < E.length; i++) for (let j = 0; j < 2; j++) P.q(R[i][j], R[i + 1][j], R[i + 1][j + 1], R[i][j + 1]);
-      const rim = (s, w) => { const r = E.map((e) => [P.v(Fi.on(e[0], e[s] + (s === 2 ? -0.6 : -w), 0.8), dark), P.v(Fi.on(e[0], e[s] + (s === 2 ? w : 0.6), 0.4), dark)]); for (let i = 0; i + 1 < E.length; i++) P.q(r[i][0], r[i + 1][0], r[i + 1][1], r[i][1]); };
+      const rim = (s, w) => { const r = E.map((e) => [P.v(Fi.on(e[0], e[s] + (s === 2 ? -0.6 : e[0] < 20 ? -1.2 : -w), 0.8), dark), P.v(Fi.on(e[0], e[s] + (s === 2 ? w : 0.6), 0.4), dark)]); for (let i = 0; i + 1 < E.length; i++) P.q(r[i][0], r[i + 1][0], r[i + 1][1], r[i][1]); };
       rim(2, wt); if (wb) rim(1, wb);
     }
     if (SH.goggle) {
       H = [Fi.on(82, Fi.ly + SH.hinge, 0)].concat(strapLine(Fi, null, 6)); H[7][0] = 0;
     } else H = [[Fi.h[0], Fi.h[1], Fi.zf(Fi.h[0], Fi.h[1])], Fi.arm[2], Fi.arm[5], Fi.arm[8], Fi.arm[11], Fi.arm[14]];
-    const hh = (k) => (SH.goggle ? 19 : SH.arm.wire ? 1.1 : lerp(SH.arm.h0, SH.arm.h1, k)), strap = SH.goggle ? { c: rgb(FRAME.strap[0]), x: [0, 1, 0] } : dark;
+    const hh = (k) => (SH.goggle ? STRAP : SH.arm.wire ? 1.1 : lerp(SH.arm.h0, SH.arm.h1, k)), strap = SH.goggle ? { c: rgb(FRAME.strap[0]), x: [0, 1, 0] } : dark;
     for (let i = 0; i + 1 < H.length; i++) flat([add3(H[i], [0, 1, 0], -hh(i / 5)), add3(H[i], [0, 1, 0], hh(i / 5))], [add3(H[i + 1], [0, 1, 0], -hh((i + 1) / 5)), add3(H[i + 1], [0, 1, 0], hh((i + 1) / 5))], strap);
   }
 
