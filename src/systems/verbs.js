@@ -2807,12 +2807,14 @@
          1.6 s if he kept going. The hands go on the moment he is in arm's
          reach and roughly in front; the align squares the pair up. And a man
          walking off is run down, not strolled after. */
-      if (S.verb === "grab" || S.verb === "mug") {
-        if (d <= S.work + 0.22 && Math.abs(angDiff(A.yaw(), face)) < 0.75) { S.aSpeed = 0; return true; }
+      // (and a tackle: at a man who does not stand still the four centimetres never came, and nobody was brought down)
+      const dive = S.verb === "tackle";
+      if (dive || S.verb === "grab" || S.verb === "mug") {
+        if (d <= S.work + (dive ? 0.34 : 0.22) && Math.abs(angDiff(A.yaw(), face)) < 0.75) { S.aSpeed = 0; return true; }
         const tv = S._apX != null && dt > 1e-4 ? Math.hypot(T.pos.x - S._apX, T.pos.z - S._apZ) / dt : 0;
         S._apX = T.pos.x; S._apZ = T.pos.z;
         S._apV = (S._apV || 0) + (Math.min(8, tv) - (S._apV || 0)) * (1 - Math.exp(-10 * dt));
-        chase = Math.min(6.2, Math.max(def.speed || 2.5, S._apV + 2.6, d > S.work + 0.9 ? 4.4 : 0));
+        chase = Math.min(dive ? 7.4 : 6.2, Math.max(def.speed || 2.5, S._apV + 2.6, d > S.work + 0.9 ? 4.4 : 0));
       }
     }
     const rem = Math.hypot(gx - A.pos.x, gz - A.pos.z);

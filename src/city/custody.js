@@ -418,6 +418,8 @@
     // hand on the man's arm until the walk timed out)
     const VS = o._verbS;
     if (VS && !VS.done && !(VS.verb === "escort" && VS.a === o && VS.phase === "hold")) return d;
+    // (through a house, by its doors and stairs, whoever sent him knows the way)
+    if (o._cuWalk && d > stop && safe(function () { return o._cuWalk(o, x, z, dt); })) return d;
     // round the wall, not into it: the next waypoint when the line is blocked
     const w = d > stop ? navNext(o, x, z) : null;
     const wx = w ? w.x : x, wz = w ? w.z : z;
@@ -478,7 +480,8 @@
      "search" (their legs are being moved) or "lost". */
   function eyes(j, L, dt, spd) {
     const M = CBZ.manhunt;
-    if (!M) return "sees";
+    // (he stands beside the man they guard: nobody has to look for him. city/protection.js seize)
+    if (!M || j.opts.known && safe(function () { return j.opts.known(j.t); })) { for (let i = 0; i < j.officers.length; i++) if (j.officers[i]) j.officers[i]._cuBlind = false; j.seen = true; return "sees"; }
     const h = M.open(j.t);
     const r = M.drive(h, L, dt, spd);
     let who = r === "sees" ? L : null;
@@ -522,13 +525,13 @@
     return add.length;
   }
   function claim(j, o) {
-    o._custodyJob = j.id;
+    o._custodyJob = j.id; o._cuWalk = j.opts.walk || null;
     if (!o._order) { o._order = { kind: "custody", target: j.t, t: 0, custody: true }; o._custodyOwnsOrder = true; }
     o.rage = null; o.npcTarget = null; o.curTarget = null;
   }
   function releaseOfficer(j, o) {
     if (!o || o._custodyJob !== j.id) return;
-    o._custodyJob = null;
+    o._custodyJob = null; o._cuWalk = null;
     if (o._custodyOwnsOrder) { o._order = null; o._custodyOwnsOrder = false; }
     const PR = CBZ.protection;
     if (PR && PR.release) safe(function () { PR.release(o); });
@@ -543,6 +546,7 @@
   //  opts.subdued   he already gave up (a cop's own takedown): no resistance roll
   //  opts.resist    force "run" | "fight" | null
   //  opts.handsOff  nobody's hands but whoever already holds him (the player's collar)
+  //  opts.known(t)  true while they know where he is without looking; opts.walk(officer, x, z, dt): true while he is walked there
   //  opts.onCuffed / onRelease(officer) / onEnd(job, why)
   function take(t, opts) {
     opts = opts || {};
@@ -1176,18 +1180,21 @@
       j.phase = "cuff"; j.pt = 0; return;
     }
     if (w !== "sees") return;
+    // ONE TACKLE AT A TIME. Three seconds into the scuffle every frame began a new one: it never got to the ground, and he
+    // shouted "Stop resisting!" six times a second. The one under way is let finish; missed, he gets up and goes again.
+    const nowS = (CBZ.now || 0) / 1000, since = nowS - (j.tackT || -9); if (j.tackS && !j.tackS.done && since < 3.5) return;
+    if (j.tackled && since > 1.2) j.tackled = false;
     if (d < TACKLE_R && !j.tackled) {
-      j.tackled = true;
+      j.tackled = true; j.tackT = nowS; j.tackN = (j.tackN || 0) + 1;
       const V = VB();
-      const S = V && V.tackle ? safe(function () { return V.tackle(L, t, { far: true }); }) : null;
+      const S = j.tackS = V && V.tackle && j.tackN < 4 ? safe(function () { return V.tackle(L, t, { far: true }); }) : null;
       if (!S) {
         t.ko = Math.max(t.ko || 0, 2.6);
         if (CBZ.body && CBZ.body.hit) safe(function () { CBZ.body.hit(t, { fromX: L.pos.x, fromZ: L.pos.z, force: 3.5, knockdown: 1.4 }); });
       }
-      say(L, "Stop resisting!", 1.6);
+      if (j.tackN === 1 || j.tackN === 3) say(L, "Stop resisting!", 1.6);
       return;
     }
-    if (j.tackled && j.pt > 3 && !(t.ko > 0)) j.tackled = false;        // the tackle missed: go again
     goTo(L, t.pos.x, t.pos.z, spd, dt, 0.9);
     flank(j, L, dt, RUN);
     if (!CBZ.manhunt && j.pt > CHASE_MAX) lostHim(j, L);                      // (no eyes in this build: by the clock)

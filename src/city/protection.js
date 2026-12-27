@@ -1148,8 +1148,15 @@
   // police standing for him at a public event, a Bureau raid, his staff. A
   // motorcade agent was missing, so the detail's awareness meter filled on
   // his rifle and the posture went to alert, "drawn weapon", on a colleague)
+  /* WHOEVER GOES FOR THE PRESIDENT IS NOBODY'S COLLEAGUE, whatever he wears. An agent, an officer or a soldier who had him
+     in his sights was still "one of ours" here: no alarm, nobody stepped in, and the detail watched him do it (2026-12-27). */
+  function goesForHim(p) {
+    if (!p.rage || !isPlayerBody(p.rage)) return false;
+    const c = presCurrent(); return !!(c && c.kind === "player") && !(CBZ.ownHouse && CBZ.ownHouse(p, p.rage));
+  }
   function friendly(p) {
     if (!p) return true;
+    if (goesForHim(p)) return false;
     if (p._coup || p._turned || p._presStorm) return false;      // a minister in an announced coup, a man who turned on him, is not his
     // (a visitor he sent for, from the road to the road: president_office.js badge)
     return !!(p._presGuest || p._protUnit || p._protOff || p._powerOf || p._vipGuard || p.kind === "cop" || p.isFamily ||
@@ -1261,13 +1268,51 @@
      wanted man. (A plotter, or one who turned on you, is no friend: friendly().) */
   function keepFaith(q, state) {
     if (state) handsOnly(q);
-    if (q.rage && !q._order && friendly(q.rage)) { q.rage = null; if (q.state === "fight" || q.state === "confront") q.state = "walk"; }
+    const him = CBZ.ownHouse && !q._order && (isPlayerBody(q.rage) || isPlayerBody(q.mem)) && !!CBZ.ownHouse(q, playerActor());      // (the man he guards: city/ownblow.js)
+    if (him) { if (isPlayerBody(q.mem)) q.mem = null; if (q._post && isPlayerBody(q._post.seen)) q._post.seen = null; }
+    if (q.rage && !q._order && (friendly(q.rage) || him && isPlayerBody(q.rage))) { q.rage = null; if (q.state === "fight" || q.state === "confront") q.state = "walk"; }
     if (q.mem && friendly(q.mem)) q.mem = null;
     if (q._post && q._post.seen && friendly(q._post.seen)) q._post.seen = null;
     if (state && (q.npcWanted || q.npcHeat)) { q.npcWanted = 0; q.npcHeat = 0; }
   }
+  /* HANDS, WHEN HE IS ON TOP OF HIM. A man with nothing in his hands is not shot; and one who has got to the man they
+     guard cannot be: he stands in the way of every gun they have, and they stood there with them drawn (2026-12-27: ten
+     seconds at arm's length from the President, six agents, not a round and not a hand). The two nearest take him to the
+     ground and put the cuffs on him: city/custody.js. True: it is being done, or is done. */
+  function seize(key, t, ward) {
+    const K = CBZ.custody; if (!K || !K.take || !t || t.dead || t.isPlayer || !t.pos || !ward || !ward.pos || t.animal || t.inCar) return false;
+    if (t.restraint || K.jobOf(t)) return true;
+    const d = hyp(t.pos.x, t.pos.z, ward.pos.x, ward.pos.z), melee = !t.armed || !!(CBZ.weaponById && t.weapon && (CBZ.weaponById(t.weapon) || {}).melee);
+    if (t._mob || t._stormer || d > (melee ? 22 : 5) || Math.abs((t.pos.y || 0) - (ward.pos.y || 0)) > 2.5) return false;
+    const L = [], peds = CBZ.cityPeds || []; let busy = 0;
+    for (let i = 0; i < peds.length; i++) {
+      const q = peds[i]; if (!q || q._detailBrain !== key || q === t || q.dead || !q.pos) continue; if (q._custodyJob) { busy++; continue; }
+      if (q._order || q.ko > 0 || q.restraint || q.inCar || q._cbzSeat || q._carries || (q._subornT || 0) > 0 || hyp(q.pos.x, q.pos.z, t.pos.x, t.pos.z) > 26) continue; L.push(q);
+    }
+    if (!L.length || busy >= 4) return false;      // (somebody stays with him)
+    L.sort(function (a, b) { return hyp(a.pos.x, a.pos.z, t.pos.x, t.pos.z) - hyp(b.pos.x, b.pos.z, t.pos.x, t.pos.z); });
+    for (let i = 0; i < L.length; i++) if (L[i].rage === t) disengage(L[i]);
+    const two = L.slice(0, L.length > 1 ? 2 : 1); for (const q of two) { stopTravel(q); release(q); if (q._protIndoor || q.staffPost) unpostIndoor(q); }
+    let j = null; try { j = K.take(t, { by: key === "player:pres" ? "ss" : "police", verb: "arrest", officers: two, resist: "fight",
+      known: function (m) { return !!ward.pos && hyp(m.pos.x, m.pos.z, ward.pos.x, ward.pos.z) < 14; }, walk: function (q, x, z, dt) { return throughHouse(q, x, z, dt, ward); } }); } catch (e) { j = null; }
+    if (!j) return false;
+    j.ordered = true; j.resist = "fight"; j.phase = "subdue"; j.pt = 0;      // (no "hands up" first: he is at him already)
+    if (t.rage && isPlayerBody(t.rage)) t.rage = two[0];
+    say(two[0], pickLine(["Get off him!", "I've got him!", "Down! Get down!"], two[0])); return true;
+  }
+  // a wall between them, or a floor: by the doors and the stairs, like the detail itself; true while he is on that way
+  function throughHouse(q, x, z, dt, ward) {
+    if (!houseAt(q.pos.x, q.pos.z) && !houseAt(x, z)) return false;
+    if ((q._thruT || 0) < clock) { q._thruT = clock + 0.3; q._thru = hyp(q.pos.x, q.pos.z, x, z) > 4 || !CBZ.wallBetween || !!CBZ.wallBetween(q.pos.x, q.pos.z, x, z, (q.pos.y || 0) + 1); }      // (a look through a door is not yet a way to him)
+    if (!q._thru) { stopTravel(q); return false; }
+    // to the man they guard: that way is known and he stands still. The other one does not, and a way to where he was a
+    // moment ago was asked for again before anybody had walked it
+    const w = ward.pos, at = hyp(w.x, w.z, x, z) < 6; if (at && hyp(q.pos.x, q.pos.z, w.x, w.z) < 1.4) return false;
+    travel(q, at ? w.x : x, at ? w.z : z, w.y || 0, true, dt, null); return true;
+  }
+  function pickLine(L, q) { return L[Math.floor(((q.pos.x * 7.3 + q.pos.z * 3.1) % 1 + 1) % 1 * L.length)]; }
   function engage(ped, t) {
-    if (!t || t.dead || friendly(t)) return;
+    if (!t || t.dead || friendly(t) || t.restraint || t._custody) return;
     if (t._stormer && !broken(t) && !(ped && ped._order)) return;      // (hands: he meets the one who comes at him)
     if (ped && ped._carries) return;  // the football aide does not fight (city/warroom.js THE FOOTBALL)
     release(ped);                     // the fight brain (peds.js + combat_iq) moves him now
@@ -1460,6 +1505,17 @@
   function releasePosts() {
     for (let i = 0; i < MS.units.length; i++) dropUnit(MS.units[i]);
     MS.live = false;
+  }
+  /* OUT OF THE SERVICE FOR GOOD: off the detail or the post, off its roster. `goes`: he walks home; else he stays where he
+     is and is nobody's agent any more (city/ownblow.js) */
+  function relieve(q, goes) {
+    const S = state(), m = q._secMan, off = function (L) { const k = L && m ? L.indexOf(m) : -1; if (k >= 0) L.splice(k, 1); };
+    for (const id in S.details) { const d = S.details[id], k = d.memberPedRefs.indexOf(q); if (d._svc) off(d._svc.men); if (k >= 0) { d.memberPedRefs.splice(k, 1); if (d.fundingSource !== "treasury") d.memberCount = Math.max(0, (d.memberCount | 0) - 1); } }
+    for (let i = 0; i < MS.units.length; i++) if (MS.units[i].ped === q) { MS.units[i].ped = null; MS.units[i].target = null; MS.units[i].inbound = false; }
+    if (q._post && CBZ.cityPostRelease) { try { CBZ.cityPostRelease(q, "released"); } catch (e) {} }
+    if (q._protIndoor || q.staffPost) unpostIndoor(q);
+    stopTravel(q); release(q); if (m) { m.ped = null; q._secMan = null; }
+    if (goes) leavePed(q, "protection:quit"); else { q._protUnit = null; q._protRole = null; q._protInbound = null; q._iOnly = false; }
   }
   // a post stood down (off duty, the player far, a rebind): he walks off it
   function dropUnit(u) {
@@ -2195,7 +2251,7 @@
       if (dx > GUNFIRE_R || dx < -GUNFIRE_R || dz > GUNFIRE_R || dz < -GUNFIRE_R) continue;
       const d = Math.sqrt(dx * dx + dz * dz);
       if (d < 5 && !p._protUnit && !p._powerOf) crowd++;
-      if (friendly(p)) continue;
+      if (p.restraint || friendly(p)) continue;
       const atHim = p.rage === body || (p.rage && (p.rage._protUnit === det || p.rage._powerOf));
       if (p._stormer && !broken(p) && !atHim) { raise(ps, 1, "gate breach", p.pos.x, p.pos.z, p, false); continue; }
       if (p._stormer || p.rampage || p.organization === "cell" || atHim) {
@@ -2332,6 +2388,7 @@
     e.door = !!(principal && principal.pos && nearDoor(principal.pos.x, principal.pos.z));
     e.peds = CBZ.cityPeds || null;
     e.also = own ? null : playerActor();          // they look at YOU too, when you are not the man
+    if (e.hostile && clock - (e.handsT || -9) > 0.25) { e.handsT = clock; seize(key, e.threat, principal); }
     return e;
   }
   // an officeholder's detail (officials.js) gets its own posture record,
@@ -3337,6 +3394,8 @@
       const leader = q._protRole === "shift-leader";
       const ki = leader ? -1 : k++;
       if (offPost(q)) continue;
+      // (you hit him, or he stands between you and whom you hit: city/ownblow.js)
+      if (CBZ.ownBlow && CBZ.ownBlow.busy(q) && !hot && !inCar) { stopTravel(q); if (q._protIndoor || q.staffPost) unpostIndoor(q); if (CBZ.ownBlow.drives(q)) continue; }
       if (q._secCar && q._secCar.st === "in") continue;             // THE TEAM CAR has him
       if (CBZ.boardingHolds && CBZ.boardingHolds(q)) {
         // he rode with you: out he gets when you do
@@ -3554,6 +3613,7 @@
         // file walks him until Stand down, then the post brain has him again
         if (u.ped._order) { stopTravel(u.ped); continue; }
         if (offPost(u.ped)) continue;
+        if (CBZ.ownBlow && CBZ.ownBlow.busy(u.ped) && CBZ.ownBlow.drives(u.ped)) continue;
         if (u.ped._ladder || u.ped === OUT.sent) continue;                          // (he is talking to somebody: city/ladder.js)
         if (handsOn(u.ped)) { still(u.ped); u.inbound = false; continue; }
         if (u.mate) { mateStep(u, dt); continue; }
@@ -3881,7 +3941,7 @@
     longShot: longShot,
     setGateOverrun: setGateOverrun,
     gateDefenseCount: gateDefenseCount,
-    giveGround: giveGround, fallBack: fallBack, his: his,
+    relieve: relieve, giveGround: giveGround, fallBack: fallBack, his: his,
     challenged: challenged,
     _presidential: presidentialProbe,
     serialize: function () {

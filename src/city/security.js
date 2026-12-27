@@ -158,7 +158,7 @@
     // ladder below), and whoever hurts him or robs his shop is his business anyway
     // (atHisDoor, above). Every other post (the state's, a crew's) as it was.
     const bar = guard.protectLot && !guard.gang && guard.faction !== "state" ? 4 : 1;
-    if (actor && !actor.dead && !paid && !hands && (CBZ.game.wanted | 0) >= bar && !(CBZ.cityDisguiseFriend && CBZ.cityDisguiseFriend(guard))) {
+    if (actor && !actor.dead && !paid && !hands && (CBZ.game.wanted | 0) >= bar && !own(guard, actor) && !(CBZ.cityDisguiseFriend && CBZ.cityDisguiseFriend(guard))) {
       const dx = actor.pos.x - guard.pos.x, dz = actor.pos.z - guard.pos.z, d2 = dx * dx + dz * dz;
       if (d2 < bd) best = actor;
     }
