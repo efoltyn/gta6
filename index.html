@@ -640,6 +640,7 @@ document.body.appendChild(b);}}catch(e){}})();
      lounge.js / cafeteria.js / clutter.js. -->
 <!-- the pictures on every monitor, till, slot machine and framed print: before anything that draws one -->
 <script src="src/city/screens.js?v=1"></script>
+<script src="src/city/forms.js?v=forms1"></script>
 <script src="src/city/furniture.js?v=sp1224e"></script>
 <!-- NEWS ONE (city/newsroom.js): what happened, the one store of news every
      screen, phone and paper reads. aerial.js: a true place drawn from the air.
@@ -1577,6 +1578,10 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/airport_kit.js?v=roads-99+pr4-ph8+fit1+sites3+gnd1209+fences1213+mem1220b+mem1220k+air26+dawn1+floor1+hall2+known1+sl1+pieces1"></script>
 <!-- THE OUTSKIRTS KIT (city/outskirts_kit.js): the desert motel and diner, the farm barn, the snow cabin, the beach carts, built as the real things. Needs airport_kit above; called at worldgen. -->
 <script src="src/city/outskirts_kit.js?v=roads-99+gnd1209+sl1+sign1226+career1226"></script>
+<!-- THE MANSIONS (city/mansions.js): houses of several blocks with their grounds, a kit; the rooms such houses have besides a home's; and the ones that stand in Gang City -->
+<script src="src/city/mansions.js?v=m1"></script>
+<script src="src/city/mansion_rooms.js?v=m1"></script>
+<script src="src/city/mansion_designs.js?v=m1"></script>
 <!-- WHAT STANDS AT THE EDGE OF A TOWN (city/townkit.js): the church, the school, the water tower, garden sheds, field gates, a village's gateway and compound fences. Needs outskirts_kit above; called by towngen.js at worldgen. -->
 <script src="src/city/townkit.js?v=whole-people"></script>
 <!-- WHAT STANDS INSIDE A TERMINAL (check-in piers and their belts, the baggage halls, reclaim, the security checkpoint, gate lounges, cafes, toilets), fitted to the plan airport_kit.js publishes. After the kit, before any field is built. -->
@@ -2297,7 +2302,9 @@ document.body.appendChild(b);}}catch(e){}})();
      real fixtures) and freed when you leave. After storegoods (same lazy
      dresser shape), furniture.js (CBZ.furnish) and interior_programs.js
      (which declares every floor to it). -->
+<script src="src/city/roomshade.js?v=shade1"></script>
 <script src="src/city/fitout.js?v=sp1224e+book1224+career1226+harbor1226"></script>
+<script src="src/city/fitout_parts.js?v=parts1"></script>
 <script src="src/city/fitout_plans.js?v=res1224d+harbor1226"></script>
 <script src="src/city/fitout_block.js?v=clock1224+harbor1226"></script>
 <script src="src/city/penthouse.js?v=l3d1+l3d3tw+harbor1226"></script>
@@ -2330,6 +2337,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/gov_rooms.js?v=sp1224b"></script>
 <script src="src/city/gov_federal.js?v=whole-people"></script>
 <script src="src/city/fitout_trades.js?v=clock1224+fc1222+harbor1226"></script>
+<!-- WHAT KIND OF PLACE A SHOP IS (city/fitout_rooms.js): "food" is a chowder house, a corner store and a gelato counter alike. The trade off the
+     lot, and that trade's floor, ceiling, walls, lamps, counter and set pieces, for fitout_work.js planShop. -->
+<script src="src/city/fitout_rooms.js?v=r1"></script>
 <script src="src/city/fitout_gang.js?v=tv1223c+hd3b+mem1220b"></script>
 <script src="src/city/family.js?v=ekey2"></script>
 <script src="src/city/swim.js?v=horse1227+gnd1209+city1213+sea1224f+deck1224+freedom1226"></script>
@@ -3426,6 +3436,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/town_bases.js?v=war1226a+dawn1224+freedom1226"></script>
 <script src="src/frontier/airports.js?v=roads-99+dawn1+pieces1"></script>
 <script src="src/frontier/racing.js?v=race1226"></script>
+<!-- great houses for sale, each on its own land: the ground is kept from the first, so before the world is laid (src/city/mansions.js) -->
+<script src="src/frontier/mansion_designs.js?v=m1"></script>
 <script src="src/frontier/lands.js?v=war1226a+dawn1224+sl1+career1226"></script>
 <script src="src/frontier/sites.js"></script>
 <script src="src/frontier/sites_farm.js"></script>

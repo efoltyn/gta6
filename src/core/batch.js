@@ -975,12 +975,12 @@
      face it belongs to) is plaster, of a colour of its own where the outside is a metal front's (_cbzWallIn). */
   const SKINNED = (key) => !!CBZ.wallSkin && /^L\|[01]\|[01]\|0\|1$/.test(key);
   function writeKinds(m, g, col, o0, o1) {
-    const k = CBZ.wallSkin.kindOf(m.material), side = k ? m._cbzWallOut : undefined;
+    const k = CBZ.wallSkin.kindOf(m.material), side = k || m._cbzWallIn != null ? m._cbzWallOut : undefined;
     if (side === undefined) { const r = k & 1, gg = k >> 1 & 1, b = k >> 2; for (let o = o0; o < o1; o += 3) { col[o] = col[o] & 254 | r; col[o + 1] = col[o + 1] & 254 | gg; col[o + 2] = col[o + 2] & 252 | b; } return; }
     const N = g.attributes.normal, ax = side < 2 ? 2 : 0, sg = side & 1 ? 1 : -1, n = N.array;
     const inn = m._cbzWallIn, c = m.material.color, tr = inn == null ? 0 : (inn >> 16 & 255) / 255 / Math.max(c.r, 0.01), tg = inn == null ? 0 : (inn >> 8 & 255) / 255 / Math.max(c.g, 0.01), tb = inn == null ? 0 : (inn & 255) / 255 / Math.max(c.b, 0.01);
-    for (let o = o0, i = ax; o < o1; o += 3, i += 3) { const q = n[i] * sg < 0 ? 0 : k;
-      if (inn != null && !q) { col[o] = Math.min(255, col[o] * tr); col[o + 1] = Math.min(255, col[o + 1] * tg); col[o + 2] = Math.min(255, col[o + 2] * tb); }
+    for (let o = o0, i = ax; o < o1; o += 3, i += 3) { const room = n[i] * sg < 0, q = room ? 0 : k;
+      if (inn != null && room) { col[o] = Math.min(255, col[o] * tr); col[o + 1] = Math.min(255, col[o + 1] * tg); col[o + 2] = Math.min(255, col[o + 2] * tb); }
       col[o] = col[o] & 254 | q & 1; col[o + 1] = col[o + 1] & 254 | q >> 1 & 1; col[o + 2] = col[o + 2] & 252 | q >> 2; }
   }
   function bakeMergeV2(meshes, quantPos) { const it = bakeSteps(meshes, quantPos, null); let r; do r = it.next(); while (!r.done); return r.value; }

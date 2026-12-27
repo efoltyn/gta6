@@ -112,8 +112,6 @@
     for (let i = 0; i < 4; i++) { const x = 0.066 - i * 0.044, o = V(x, yd - 0.245, fz - 0.046); B.bar(C.steel, o, add(o, [0, 0.010, -0.026]), 0.008, 0.008, up); B.lathe(C.steel, o, me, [[0.011, 0], [0.010, 0.006], [0, 0.007]], 8); if (!thin) for (const k of [-0.019, 0.019]) B.bar(C.dark, add(o, [k, 0.012, 0]), add(o, [k, -0.012, -0.022]), 0.003, 0.030, [0, 0, 1]); }
     // the second lever, for the slow gears; a knob of red
     { const q = I.seatLayout.seats[0], o = V(-0.055, q.cushionY + 0.08, q.z + 0.27); B.tube(C.steel, o, add(o, [-0.005, 0.105, -0.015]), 0.006, 0.006, 6); B.lathe(C.red, add(o, [-0.005, 0.100, -0.015]), up, [[0.010, 0], [0.019, 0.014], [0.016, 0.028], [0, 0.034]], thin ? 8 : 14); }
-    // diamonds: a net of thread over every chair, on the back and the seat
-    for (const q of I.seatLayout.seats) { const T = 0.2, w = 0.150, bk = (u, y) => V(q.x + u, q.cushionY + y * Math.cos(T) + 0.066 * Math.sin(T), q.z - 0.22 - y * Math.sin(T) + 0.066 * Math.cos(T)), st = (u, v) => V(q.x + u, q.cushionY + 0.0205, q.z - 0.15 + v), net = (at, h, n) => { const m = thin ? 3 : 5, k = Math.max(2, Math.round(h / (2 * w / m))); for (let i = 0; i < m; i++) for (let j = 0; j < k; j++) { const u0 = lerp(-w, w, i / m), u1 = lerp(-w, w, (i + 1) / m), v0 = h * j / k, v1 = h * (j + 1) / k; B.ribbon(C.thread, at(u0, v0), at(u1, v1), 0.0045, n); B.ribbon(C.thread, at(u1, v0), at(u0, v1), 0.0045, n); } }; net((u, v) => bk(u, 0.06 + v), 0.46, [0, 0.2, 1]); net(st, 0.33, up); for (const s of [1, -1]) B.bar(C.thread, bk(s * 0.166, 0.05), bk(s * 0.166, 0.55), 0.007, 0.005, [0, 0.2, 1]); }
     // between the two behind: a chest of alloy with a lid of hide, a bottle's neck looks out of it
     { const r = I.seatLayout.seats.filter((q) => q.row === 1)[0]; if (r) { const y = r.cushionY + 0.13; block(B, C.brush, -0.115, 0.115, I.floorY + 0.01, y, r.z - 0.18, r.z + 0.22, 0.010, "-y"); block(B, C.hide, -0.108, 0.108, y, y + 0.030, r.z - 0.17, r.z + 0.10, 0.012, "-y"); if (!thin) { const o = V(0, y - 0.02, r.z + 0.165); B.lathe(C.steel, o, up, [[0.040, 0.021], [0.034, 0.024], [0.034, 0]], 16); B.lathe(C.bottle, o, up, [[0.030, 0], [0.030, 0.06], [0.012, 0.09], [0.012, 0.13], [0, 0.131]], 12); } } }
     // a handle on every pillar, screwed on
@@ -123,13 +121,14 @@
 
   let set = null, slim = null;
   function mats(trim) {
-    if (!set) set = { deep: K.matte(0x040506), rib: K.matte(0x15171a), dark: K.matte(0x0e1012), flare: K.matte(0x0a0b0d), beam: K.matte(0x0d0f11), rope: K.matte(0x6b5a34), gloss: K.lacquer(0x0c0d0f), bright: K.metal(0xc6ccd2), steel: K.metal(0x8b9095), brush: K.metal(0x8f9296), red: K.lacquer(0xa01510), amber: K.lacquer(0xb85a08), white: K.lacquer(0xc9ced2), glass: K.lacquer(0x6d7a84), hide: K.dye(0x4a210c), thread: K.dye(0x7c3a12), bottle: K.dye(0x0c2413) };
+    if (!set) set = { deep: K.matte(0x040506), rib: K.matte(0x15171a), dark: K.matte(0x0e1012), flare: K.matte(0x0a0b0d), beam: K.matte(0x0d0f11), rope: K.matte(0x6b5a34), gloss: K.lacquer(0x0c0d0f), bright: K.metal(0xc6ccd2), steel: K.metal(0x8b9095), brush: K.metal(0x8f9296), red: K.lacquer(0xa01510), amber: K.lacquer(0xb85a08), white: K.lacquer(0xc9ced2), glass: K.lacquer(0x6d7a84), hide: K.dye(0x4a210c), bottle: K.dye(0x0c2413) };
     if (thin && !slim) slim = Object.assign({}, set); if (thin && trim) for (const k of ["deep", "rib", "dark", "flare", "beam", "rope"]) slim[k] = trim; return thin ? slim : set;
   }
   CBZ.carHero.massiv = {
     pit: (I) => room(I, mats()), voice: "massif", plateY: 0.690, handles: true,
     // cognac, quilted, over black; no wood anywhere
-    cabin: { tone: { struct: [0.42, 0.40, 0.39], door: [0.66, 0.32, 0.15], frame: [0.34, 0.33, 0.33], dash: [0.34, 0.33, 0.33], carpet: [0.40, 0.38, 0.36], head: [0.62, 0.60, 0.58], leather: [0.30, 0.28, 0.27], trim: [1.6, 1.6, 1.65] }, seat: [1.36, 0.64, 0.30], insert: [1.18, 0.54, 0.24], seam: [1.5, 0.72, 0.26], badge: { tone: [1.7, 1.7, 1.75], sides: 20 }, radio: true },
+    cabin: { chair: "lounge", fill: "quilt", hide: [0x9a5324, "hide"], insert: [0x8f4b1e, "hide"], back: [0x1f1e1e, "plastic"], thread: [0xd99a5a, "thread"], top: [0x211f1f, "hide"], low: [0x2a2828, "hide"], band: [0x24262a, "carbon"],
+      gauge: "quiet", vent: "slot", mid: "radio", con: "bridge", wheel: "sport", rim: [0x1f1d1d, "hide"], door: [0x87461d, "hide"], doorTop: [0x211f1f, "hide"], doorMid: [0x24262a, "carbon"], carpet: [0x272524, "cloth"], head: [0x4a4745, "cloth"], belt: [0x211f1f, "cloth"], badge: { sides: 20, tone: [0xcfd2d6, "metal"] } },
     spec: function (S, b) { S.sculpt = sculpt; S.openNose = true; S.hoodXk = 0.88; S.hoodLip = 0.07; S.crisp = false; S.soft = true; S.trackHalf = 1.000 - b.WW / 2; S.lidCut = { y: 0.752, x: 0.735 }; S.valance = 0; },
     dress: function (root, S, loft, M) {
       const C = mats(M.trim), sec = loft.section, B = new Bench(); nose(B, S, sec, M, C); for (const s of [1, -1]) wall(B, S, sec, M, C, s); tail(B, S, sec, M, C); rack(B, S, sec, M, C); B.hang(root);

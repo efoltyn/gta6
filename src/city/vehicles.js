@@ -1059,7 +1059,7 @@
     const sourceParts = grp.children.reduce((n, o) => n + (isMesh(o) ? 1 : 0), 0);
     const buckets = new Map();
     for (const mesh of grp.children.slice()) {
-      if (!isMesh(mesh) || keep.has(mesh) || Array.isArray(mesh.material)) continue;
+      if (!isMesh(mesh) || keep.has(mesh) || Array.isArray(mesh.material) || mesh.geometry._cbzFar) continue;      // (a cabin and its light twin: one or the other is drawn)
       // renderOrder joins the bucket key: playercars.js's markGlassOrder puts
       // every transparent pane at 1 so the interior behind it is unambiguously
       // drawn first, and a merge that dropped that would silently undo it (the
@@ -1710,7 +1710,7 @@
       if (donor) { b.castShadow = donor.castShadow; b.receiveShadow = donor.receiveShadow; }
       root.add(b);
     }
-    /* THE SHELL MUST NOT EAT THE ROOM (CAR_CABIN_V2).
+    /* THE SHELL MUST NOT EAT THE ROOM.
        This one box exists to stop a low camera seeing daylight through a
        hairline panel seam, and for a car with no interior that was free. It is
        not free any more: its top sits at ~0.55·H, i.e. ABOVE a driver's hip
@@ -1724,16 +1724,9 @@
        as before, so the legacy box rig and every open frame are untouched. */
     const ci = root.userData && root.userData.cabinInfo;
     const hs = root.userData && root.userData.holdSpec;
-    const carve = ci && ci.dressed && ci.zFront != null && ci.zRear != null &&
-      (!CBZ.CONFIG || CBZ.CONFIG.CAR_CABIN_V2 !== false);
+    const carve = ci && ci.dressed && ci.zFront != null && ci.zRear != null;
     const half = sd / 2;
-    /* THE CABIN-OFF PATH HAD TO LEARN THE SAME LESSON. With CAR_CABIN_V2 off
-       there is no published cabin to carve against, so the shell was ONE box
-       spanning the whole car — which on a freight body is a dark slab filling
-       the load space, and the two flags are independently revertible, so that
-       combination is a real build somebody can ask for. A hold publishes its
-       own forward bulkhead, so the block simply stops there: the nose still
-       gets its hole-proofing and the room stays a room under either flag. */
+    // (a body with a hold and no cabin: the block stops at the hold's own forward wall)
     const holdF = hs && hs.floor ? Math.min(half, +hs.floor.z + Math.abs(+hs.floor.d) / 2) : null;
     if (!carve) {
       if (holdF == null) block(sd, 0);
@@ -3168,7 +3161,7 @@
 
   /* THE ONE CABIN QUERY. Hands back playercars.js's authored cabin frame when
      there is one, and derives an equivalent from the greenhouse box when there
-     is not (the legacy box rig, a registered custom group, CAR_CABIN_V2 off),
+     is not (the legacy box rig, a registered custom group),
      so no consumer ever has two code paths. null = this thing has no cabin at
      all — a bike, an open boat — and every caller degrades to nothing. */
   function cabinFrame(car) {
@@ -5994,7 +5987,7 @@
     vis.traverse(function (o) {
       if (!o || !o.isMesh || !o.visible || !o.geometry) return;
       if (o.userData && (o.userData._cbzCarGlassTeeth || o.userData._cbzBroken || o.userData.goreDecal || o.userData.decal)) return;
-      if (o.name === "cabin_screens" || o.name === "cabin_room") return;
+      if (o.name === "cabin_screens" || o.name === "cabin_room" || o.name === "cabin_lite") return;
       const m = o.material;
       if (!m || Array.isArray(m) || m._lampGlass) return;
       if ((o.userData && o.userData.carGlass) || m.transmission > 0 || (m.transparent && m.opacity < 0.92 && !m._bodyPaint && !m._playerCarOwned)) {

@@ -12,7 +12,6 @@
      rail    the same along the body: points are [z, point of the section]
      end     the nose or the tail as one curved skin; mouth: an opening in it; lip: the blade under it
      foil    a wing out of profiles
-     quilt   hide sewn in diamonds on a surface
      twoTone a second colour on the shell, behind a line drawn on its side
      fix     the corners of a mesh get the places of a small picture (carbon, turned steel)
 
@@ -131,16 +130,6 @@
     for (let e = 0; e + 1 < secs.length; e++) B.quad(low, A[e][k], A[e + 1][k], D[e + 1][k], D[e][k], [0, 0, -1]);
   }
 
-  /* QUILT: diamonds. at(u, v) over 0..nu, 0..nv (one diamond is one by one); each a pillow h high, dark along the seam
-     where the light does not get in; thread: a stitch round every one. `in(u, v)`: where there is any. */
-  function quilt(B, hide, thread, at, out, nu, nv, h, inside) {
-    const dark = { of: hide.of, dye: hide.dye.map((q) => q * 0.62) }, lay = (u, v, d) => add(at(u, v), typeof out === "function" ? out(u, v) : out, d);
-    for (let j = 0; j <= nv * 2; j++) for (let i = 0; i <= nu; i++) {
-      const cu = i + (j & 1 ? 0.5 : 0), cv = j / 2, c = [[cu + 0.5, cv], [cu, cv + 0.5], [cu - 0.5, cv], [cu, cv - 0.5]]; if (c.some((q) => q[0] < -0.001 || q[1] < -0.001 || q[0] > nu + 0.001 || q[1] > nv + 0.001) || (inside && !inside(cu, cv))) continue;
-      const n = typeof out === "function" ? out(cu, cv) : out, top = lay(cu, cv, h), E = c.map((q) => lay(q[0], q[1], 0.0005)), M = c.map((q) => lay(lerp(cu, q[0], 0.80), lerp(cv, q[1], 0.80), h * 0.72));
-      for (let e = 0; e < 4; e++) { const f = (e + 1) % 4, w = unit(add(n, unit(sub(mixV(E[e], E[f], 0.5), at(cu, cv))), 0.42)), ne = unit(add(n, unit(sub(E[e], at(cu, cv))), 0.30)), nf = unit(add(n, unit(sub(E[f], at(cu, cv))), 0.30)); B.tri(hide, top, M[e], M[f], n, n, ne, nf); if (!thin) B.quad(dark, M[e], M[f], E[f], E[e], w); if (thread && !thin && (e === 0 || e === 1)) for (const t of [0.29, 0.71]) { const a = mixV(M[e], M[f], t - 0.13), b = mixV(M[e], M[f], t + 0.13); B.ribbon(thread, add(a, n, 0.0012), add(b, n, 0.0012), 0.0016, n); } }
-    }
-  }
 
   /* TWO COLOURS. What of the painted shell lies on the far side of a line gets another coat: f(x, y, z) > 0. The cut runs
      through the triangles, so the edge is as smooth as the line. */
@@ -172,7 +161,7 @@
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; m = new THREE.MeshStandardMaterial(Object.assign({ map: t, color: 0xffffff, envMapIntensity: 1.0 }, o)); m.name = "hero-" + name; m._shared = true; if (tile) m.userData.tile = tile; if (CBZ.ENV) m.envMap = CBZ.ENV; else if (CBZ.pbrTwins) CBZ.pbrTwins.push(m); pics.set(name, m); return m;
   }
   // two over, two under
-  const carbon = () => (thin ? K.lacquer(0x0e0f12) : picture("carbon", 64, 0.030, (g, n) => { const q = n / 8; for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const warp = ((x + y) & 3) < 2, G = warp ? g.createLinearGradient(x * q, 0, (x + 1) * q, 0) : g.createLinearGradient(0, y * q, 0, (y + 1) * q), a = warp ? ["#202226", "#34373d", "#1c1e22"] : ["#0b0c0e", "#16181b", "#090a0c"]; G.addColorStop(0, a[0]); G.addColorStop(0.5, a[1]); G.addColorStop(1, a[2]); g.fillStyle = G; g.fillRect(x * q, y * q, q, q); } }, { roughness: 0.20, metalness: 0.35 }));
+  const carbon = (room) => (thin ? K.lacquer(0x0e0f12) : picture(room ? "carbon-room" : "carbon", 64, 0.030, (g, n) => { const q = n / 8; for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const warp = ((x + y) & 3) < 2, G = warp ? g.createLinearGradient(x * q, 0, (x + 1) * q, 0) : g.createLinearGradient(0, y * q, 0, (y + 1) * q), a = warp ? ["#202226", "#34373d", "#1c1e22"] : ["#0b0c0e", "#16181b", "#090a0c"]; G.addColorStop(0, a[0]); G.addColorStop(0.5, a[1]); G.addColorStop(1, a[2]); g.fillStyle = G; g.fillRect(x * q, y * q, q, q); } }, room ? { roughness: 0.30, metalness: 0.2, color: 0x6e7278, envMapIntensity: 0.30 } : { roughness: 0.20, metalness: 0.35 }));      // (room: under a roof, where less of the sky is in it)
   // a brush of steel set down again and again, each round half over the last
   const turned = () => (thin ? K.metal(0xa9adb2) : picture("turned", 256, 0.088, (g, n) => {
     g.fillStyle = "#8d9196"; g.fillRect(0, 0, n, n); const N = 4, d = n / N;
@@ -186,12 +175,6 @@
     return g;
   }
 
-  // the bulkhead under the foot of the windscreen: a skin has no inside, and past the dash one would see the road through the hood
-  function bulkhead(B, S, sec, mat, deep) {
-    // (bowed, and no deeper than a hand: a wide sheet seen on its very edge comes through the wing beside it in dots)
-    const w = sec(S.zCowl).pts[P.G0][0], top = [P.G0, P.G0b, P.G1, P.R1, P.R2, P.RC].map((i) => { const z = S.zCowl + 0.042 - 0.026 * Math.pow(sec(S.zCowl).pts[i][0] / w, 2), p = sec(z).pts[i]; return [p[0] * 0.985, p[1] - 0.009, z]; }), dip = deep || 0.055;
-    for (const s of [1, -1]) for (let i = 0; i + 1 < top.length; i++) { const a = top[i], b = top[i + 1]; if (Math.abs(a[0] - b[0]) > 1e-4) B.quad(mat, V(s * a[0], a[1], a[2]), V(s * b[0], b[1], b[2]), V(s * b[0], b[1] - dip, b[2] + 0.006), V(s * a[0], a[1] - dip, a[2] + 0.006), [0, 0, -1]); }
-  }
   // two wipers at rest on the foot of the glass, one after the other: a blade that lies on it, an arm down to its nut in the grille (S.wipers = false: not the common ones)
   function wipers(B, S, sec, mat) {
     const z = S.zCowl, p = sec(z - 0.05).pts, tx = (x) => { for (let i = P.G1; i < P.RC; i++) if (p[i + 1][0] <= x) return i + (p[i][0] - x) / Math.max(1e-6, p[i][0] - p[i + 1][0]); return P.RC; }, W = p[P.G1][0], on = (x, d) => { const s = x < 0 ? -1 : 1, K_ = skinAt(S, sec, s), t = tx(Math.abs(x)); return [K_.at(z - d, t), K_.out(z - d, t)]; };
@@ -201,5 +184,5 @@
     }
   }
 
-  CBZ.carAtelier = { bulkhead: bulkhead, wipers: wipers, through: through, line: line, panel: panel, grid: grid, rod: rod, rail: rail, skinAt: skinAt, tOf: tOf, end: end, mouth: mouth, lip: lip, foil: foil, quilt: quilt, twoTone: twoTone, arches: arches, outside: outside, carbon: carbon, turned: turned, fix: fix, picture: picture };
+  CBZ.carAtelier = { wipers: wipers, through: through, line: line, panel: panel, grid: grid, rod: rod, rail: rail, skinAt: skinAt, tOf: tOf, end: end, mouth: mouth, lip: lip, foil: foil, twoTone: twoTone, arches: arches, outside: outside, carbon: carbon, turned: turned, fix: fix, picture: picture };
 })();

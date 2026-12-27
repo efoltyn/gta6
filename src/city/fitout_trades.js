@@ -69,6 +69,26 @@
         const cu = P.u(x, z), cv = P.v(x, z);
         return B.hang(F.x(cu, cv), B.fy + y, F.z(cu, cv), Math.atan2(fu * F.ax + fv * F.nx, fu * F.az + fv * F.nz), o);
       },
+      // a painted sheet on the piece's front: its centre, its size, a decal (city/fitout.js) and the cell of it
+      sheet: function (x, y, z, w, h, id, uvr, o) {
+        if (!B.decalWall || F.ax == null) return false;
+        const cu = P.u(x, z), cv = P.v(x, z), k = o && o.back ? -1 : 1;
+        return B.decalWall(id, F.x(cu, cv), B.fy + y, F.z(cu, cv), w, h, k * (fu * F.ax + fv * F.nx), k * (fu * F.az + fv * F.nz), 0.8, uvr);
+      },
+      // a bar between two points of the piece
+      bar: function (x0, y0, z0, x1, y1, z1, t, col, o) {
+        const u0 = P.u(x0, z0), v0 = P.v(x0, z0), u1 = P.u(x1, z1), v1 = P.v(x1, z1);
+        return B.beam(F.x(u0, v0), B.fy + y0, F.z(u0, v0), F.x(u1, v1), B.fy + y1, F.z(u1, v1), t, (o && o.w) || t, col, o);
+      },
+      // a body through its sections, lying along the piece's own x: [[x, y, z, half height, half depth], ...]; o.up: stood along y instead, [[y, x, z, half x, half z], ...]
+      body: function (list, col, o) {
+        const at = function (x, y, z) { const cu = P.u(x, z), cv = P.v(x, z); return [F.x(cu, cv), B.fy + y, F.z(cu, cv)]; }, O = at(0, 0, 0), X = at(1, 0, 0), Z = at(0, 0, 1), up = o && o.up;
+        const vec = function (E, k) { return [(E[0] - O[0]) * k, 0, (E[2] - O[2]) * k]; };
+        return B.loft(list.map(function (r) { return up ? { c: at(r[1], r[0], r[2]), a: vec(X, Math.max(5e-4, r[3])), b: vec(Z, Math.max(5e-4, r[4])) } : { c: at(r[0], r[1], r[2]), a: [0, Math.max(5e-4, r[3]), 0], b: vec(Z, Math.max(5e-4, r[4])) }; }), (o && o.seg) || 8, col, o);
+      },
+      ball: function (x, y, z, r, col, o) { const L = [], n = (o && o.seg) || 8, m = Math.max(3, n >> 1); for (let i = 0; i <= m; i++) { const t = Math.PI * i / m; L.push([y - r * Math.cos(t), x, z, r * Math.sin(t), r * Math.sin(t)]); } return P.body(L, col, Object.assign({}, o || {}, { up: true, seg: n })); },
+      // a sheet hanging in folds along [x, z] points of the piece
+      drape: function (pts, y0, y1, col, o) { return B.drape(pts.map(function (q) { const cu = P.u(q[0], q[1]), cv = P.v(q[0], q[1]); return [F.x(cu, cv), F.z(cu, cv)]; }), B.fy + y0, B.fy + y1, col, o); },
       // a collider over the local rect x0..x1, z0..z1, from the floor to h
       solid: function (x0, x1, z0, z1, h) {
         const ua = P.u(x0, z0), ub = P.u(x1, z1), va = P.v(x0, z0), vb = P.v(x1, z1);
@@ -93,6 +113,46 @@
     const near = CBZ.propNearestSeat ? CBZ.propNearestSeat(wx, wz, 0.2, B.fy) : null;
     if (near) return near;
     return CBZ.propRegisterSeat(wx, B.fy, wz, face, kind, null, { cushion: cushion, floorBelow: 0 });
+  }
+  /* A CHAIR OF THE TRADE'S OWN. Loose, like every chair in the game (systems/pushables.js), one build to a kind and colour.
+       bent     a cafe's bentwood: round seat, hooped back, a ring between the legs
+       chrome   a diner's: bent chrome tube, a buttoned vinyl seat and back
+       captain  a bar's: saddle seat, turned legs, spindles under a horseshoe rail
+       shell    a clinic's: one plastic shell on a wire frame
+     Anything else is the house chair (city/furniture.js). Returns its seats, as furnSeats does. */
+  const arc = function (n, fn) { const L = []; for (let i = 0; i <= n; i++) L.push(fn(i / n)); return L; };
+  const CHAIRS = {
+    bent: function (b, w, c, n) {
+      b(0, 0.438, 0, 0.42, 0.03, 0.41, w, { cyl: 1 }); b(0, 0.452, 0, 0.35, 0.014, 0.34, c, { cyl: 1 }); b(0, 0.405, 0, 0.36, 0.04, 0.35, w, { cyl: 1 });
+      for (const e of [-1, 1]) b.tube([[e * 0.14, 0.43, 0.13], [e * 0.165, 0.22, 0.165], [e * 0.185, 0, 0.2]], [0.016, 0.014, 0.011], w, n);
+      b.tube([[-0.19, 0, -0.23], [-0.165, 0.22, -0.18], [-0.16, 0.44, -0.165]].concat(arc(9, function (t) { const a = Math.PI * (1 - t); return [0.185 * Math.cos(a) * (0.9 + 0.1 * Math.sin(a)), 0.62 + 0.27 * Math.sin(a), -0.185 - 0.06 * Math.sin(a)]; })).concat([[0.16, 0.44, -0.165], [0.165, 0.22, -0.18], [0.19, 0, -0.23]]), 0.013, w, n);
+      b.tube([[-0.09, 0.44, -0.165]].concat(arc(7, function (t) { const a = Math.PI * (1 - t); return [0.11 * Math.cos(a), 0.62 + 0.17 * Math.sin(a), -0.185 - 0.04 * Math.sin(a)]; })).concat([[0.09, 0.44, -0.165]]), 0.009, w, n);
+      b.tube(arc(12, function (t) { const a = t * 2 * Math.PI; return [0.158 * Math.cos(a), 0.2, 0.158 * Math.sin(a) - 0.005]; }), 0.009, w, 5);
+    },
+    chrome: function (b, w, c, n) {
+      const M = 0xd4d8dc; for (const e of [-1, 1]) { b.tube([[e * 0.2, 0.405, 0.17], [e * 0.205, 0.2, 0.19], [e * 0.21, 0.012, 0.21]], 0.0125, M, n); b.tube([[e * 0.21, 0.012, -0.24], [e * 0.2, 0.2, -0.205], [e * 0.19, 0.42, -0.19], [e * 0.185, 0.62, -0.215], [e * 0.17, 0.8, -0.25]], 0.0125, M, n); b.tube([[e * 0.2, 0.405, 0.18], [e * 0.195, 0.405, -0.19]], 0.0125, M, n); for (const z of [0.21, -0.24]) b(e * 0.21, 0.01, z, 0.034, 0.02, 0.034, 0x1c1e20, { cyl: 1 }); }
+      b.tube([[-0.2, 0.2, 0.19], [0.2, 0.2, 0.19]], 0.008, M, n); b(0, 0.418, 0, 0.42, 0.02, 0.42, M, { round: 0.009 }); b(0, 0.444, 0, 0.435, 0.036, 0.43, c, { round: 0.017 }); b(0, 0.72, -0.226, 0.4, 0.24, 0.045, c, { round: 0.02 }); for (const x of [-0.1, 0, 0.1]) b(x, 0.74, -0.2025, 0.014, 0.014, 0.006, M, { round: 0.002 }); void w;
+    },
+    captain: function (b, w, c, n) {
+      b(0, 0.432, 0, 0.46, 0.036, 0.43, w, { round: 0.016 }); b(0, 0.4475, 0.01, 0.35, 0.013, 0.33, c, { round: 0.005 });
+      for (const e of [-1, 1]) for (const z of [0.15, -0.15]) b.tube([[e * 0.16, 0.42, z], [e * 0.172, 0.3, z * 1.1], [e * 0.18, 0.2, z * 1.18], [e * 0.2, 0, z * 1.36]], [0.014, 0.021, 0.014, 0.012], w, n);
+      for (const e of [-1, 1]) b.tube([[e * 0.18, 0.2, 0.177], [e * 0.18, 0.2, 0], [e * 0.18, 0.2, -0.177]], [0.009, 0.014, 0.009], w, 5); b.tube([[-0.18, 0.2, 0], [0, 0.2, 0], [0.18, 0.2, 0]], [0.009, 0.014, 0.009], w, 5);
+      const rail = function (t) { const a = Math.PI * (1.16 * t - 0.08); return [0.255 * Math.cos(a), 0.69 + 0.05 * Math.sin(a), 0.02 - 0.24 * Math.sin(a)]; }; b.tube(arc(12, rail), arc(12, function (t) { return 0.016 + 0.01 * Math.sin(Math.PI * t); }), w, n);
+      for (let i = 0; i <= 6; i++) { const t = i / 6, q = rail(t), a = Math.PI * (1.16 * t - 0.08); b.tube([[0.205 * Math.cos(a), 0.44, 0.01 - 0.195 * Math.sin(a)], [(q[0] + 0.205 * Math.cos(a)) / 2, 0.57, (q[2] + 0.01 - 0.195 * Math.sin(a)) / 2], q], [0.008, 0.012, 0.008], w, 5); }
+      b(0, 0.77, -0.222, 0.3, 0.06, 0.026, w, { round: 0.011 });
+    },
+    shell: function (b, w, c, n) {
+      const M = 0xb8bec2; for (const e of [-1, 1]) b.tube([[e * 0.23, 0.01, 0.2], [e * 0.2, 0.36, 0.13], [e * 0.19, 0.405, 0.05], [e * 0.19, 0.405, -0.08], [e * 0.2, 0.36, -0.14], [e * 0.23, 0.01, -0.24]], 0.01, M, n); b.tube([[-0.19, 0.405, 0], [0.19, 0.405, 0]], 0.008, M, 5);
+      b(0, 0.432, 0.015, 0.44, 0.032, 0.42, c, { round: 0.015 }); for (const e of [-1, 1]) b(e * 0.208, 0.452, -0.01, 0.03, 0.03, 0.36, c, { round: 0.012 }); b(0, 0.49, -0.196, 0.42, 0.12, 0.028, c, { round: 0.013 }); b(0, 0.66, -0.216, 0.43, 0.27, 0.026, c, { round: 0.012 }); b(0, 0.8, -0.222, 0.36, 0.04, 0.022, c, { round: 0.01 }); void w;
+    },
+  };
+  function chairAt(B, x, z, yaw, S, kind) {
+    const fn = CHAIRS[kind], w = S.frame == null ? S.wood : S.frame, c = S.cloth;
+    if (fn && B.loose) {
+      const rec = seatAt(B, x, z, yaw, "chair", 0.455);
+      if (B.loose("chair:" + kind + ":" + w + ":" + c, x, z, yaw, function (b) { if (b.tube) fn(b, w, c, CBZ.deviceClass === "phone" ? 5 : 7); }, { seatRec: rec, mass: 6 })) return rec ? [{ x: x, z: z, face: yaw, rec: rec }] : [];
+    }
+    return furnSeats(B, B.furn("chair", x, z, yaw, { frameCol: w, tone: { wood: S.wood, cloth: c } }));
   }
   function furnSeats(B, r) {
     const out = [];
@@ -274,6 +334,39 @@
       P.solid(-w / 2, w / 2, -KD / 2, KD / 2, 0.9);
     } },
   };
+  /* the ones a diner's line does not have */
+  UNITS.deckoven = { w: 1.5, hot: true, draw: function (P, w) {                       // two decks, brick inside, on a stand
+    for (const a of [-1, 1]) for (const c of [-1, 1]) P.box(a * (w / 2 - 0.05), 0, c * (KD / 2 - 0.08), 0.06, 0.5, 0.06, IRON);
+    P.box(0, 0.16, 0, w - 0.1, 0.02, KD - 0.14, STD); for (let i = 0; i < 7; i++) P.box(-0.35, 0.18 + i * 0.045, 0, 0.4, 0.036, 0.4, i % 2 ? 0xd8ccb0 : 0xc9bb9c);   // flat boxes under it
+    for (const q of [0, 1]) {
+      const yb = 0.5 + q * 0.5;
+      P.box(0, yb, -0.02, w, 0.48, KD - 0.04, ST); P.box(0, yb + 0.12, KD / 2 - 0.035, w - 0.42, 0.24, 0.02, 0x2b2623);
+      P.box(0, yb + 0.15, KD / 2 - 0.022, w - 0.5, 0.13, 0.004, 0xff9a3c, { glow: true }); P.box(0, yb + 0.12, KD / 2 - 0.016, w - 0.42, 0.024, 0.02, ST);
+      P.rod(0, yb + 0.385, KD / 2 + 0.02, w - 0.5, 0.012, "x", 0x1a1a1a); P.box(w / 2 - 0.1, yb + 0.2, KD / 2 - 0.035, 0.14, 0.2, 0.012, 0x2a2c30);
+      for (const z of [0.25, 0.33]) P.box(w / 2 - 0.1, yb + z, KD / 2 - 0.02, 0.04, 0.04, 0.03, 0xb03028);
+    }
+    P.rod(-w / 2 - 0.0, 1.02, KD / 2 + 0.02, 0.02, 0.02, "x", ST);
+    P.solid(-w / 2, w / 2, -KD / 2, KD / 2, 1.5);
+  } };
+  UNITS.kettles = { w: 1.1, hot: true, draw: function (P, w) {                         // two steam kettles on a stand: the chowder
+    legs(P, w, KD - 0.06, 0.5, 0.022); P.box(0, 0.48, 0, w, 0.04, KD - 0.06, ST); P.box(0, 0.14, 0, w - 0.06, 0.02, KD - 0.12, ST);
+    for (const a of [-1, 1]) {
+      P.cyl(a * 0.27, 0.52, 0, 0.17, 0.1, ST, { seg: 16, taper: 0.6 }); P.cyl(a * 0.27, 0.62, 0, 0.22, 0.26, ST, { seg: 16, taper: 0.84 }); P.cyl(a * 0.27, 0.88, 0, 0.232, 0.02, CHROME, { seg: 16 });
+      P.cyl(a * 0.27, 0.884, 0, 0.205, 0.02, a > 0 ? 0xe6d8b4 : 0xa83a24, { seg: 16, faces: 4 }); P.box(a * 0.27 + 0.1, 0.9, 0.02, 0.02, 0.02, 0.34, STD);
+      P.cyl(a * 0.27, 0.56, 0.24, 0.02, 0.05, STD); P.box(a * 0.27, 0.6, 0.27, 0.1, 0.02, 0.02, BLK);
+    }
+    P.solid(-w / 2, w / 2, -KD / 2, KD / 2, 0.95);
+  } };
+  UNITS.wok = { w: 1.4, hot: true, draw: function (P, w) {                              // a two-hole wok range with its water rail
+    P.box(0, 0.1, 0, w, 0.7, KD - 0.04, ST); P.box(0, 0, 0, w - 0.1, 0.1, KD - 0.14, BLK); P.box(0, 0.8, -KD / 2 + 0.04, w, 0.42, 0.04, ST); P.box(0, 0.8, KD / 2 - 0.05, w, 0.03, 0.06, STD);
+    for (const a of [-1, 1]) { P.cyl(a * 0.35, 0.8, 0, 0.24, 0.05, IRON, { seg: 16 }); P.cyl(a * 0.35, 0.85, 0, 0.26, 0.1, a > 0 ? 0x3a3a3a : 0x2c2a28, { seg: 16, taper: 0.45 }); P.cyl(a * 0.35, 0.934, 0, 0.235, 0.02, a > 0 ? 0xc89a3c : 0x1e1c1a, { seg: 16, faces: 4 }); P.box(a * 0.35, 0.92, 0.37, 0.03, 0.03, 0.24, 0x8a5e3a); P.box(a * 0.35, 1.14, -0.24, 0.03, 0.03, 0.2, CHROME); for (const z of [-0.08, 0.08]) P.box(a * 0.35 + z, 0.62, KD / 2 - 0.0, 0.05, 0.05, 0.03, BLK); }
+    P.solid(-w / 2, w / 2, -KD / 2, KD / 2, 0.86);
+  } };
+  UNITS.steamer = { w: 0.72, hot: true, draw: function (P, w) {                         // bamboo baskets over a boiler
+    legs(P, w, KD - 0.06, 0.7, 0.022); P.box(0, 0.68, 0, w, 0.05, KD - 0.06, ST); P.box(0, 0.73, 0, 0.52, 0.12, 0.52, STD);
+    for (let i = 0; i < 4; i++) { P.cyl(0, 0.85 + i * 0.1, 0, 0.23, 0.085, i % 2 ? 0xc49a5e : 0xb88c50, { seg: 14 }); P.cyl(0, 0.935 + i * 0.1, 0, 0.22, 0.015, 0x8a6434, { seg: 14 }); } P.cyl(0, 1.25, 0, 0.23, 0.04, 0xcaa468, { seg: 14 });
+    P.solid(-w / 2, w / 2, -KD / 2, KD / 2, 1.2);
+  } };
   const LINE = ["fridge", "prep", "griddle", "fryer", "range", "sink", "fridge"];
 
   /* ctx: { K (counter cIn cLat hIn hLat), Bi, Ti, free(R) -> bool, take(R),
@@ -287,8 +380,9 @@
     // the cook needs a metre between the line and the counter's back
     if (vF - (K.cIn + K.hIn) < 0.95) return false;
     let cur = uA, hot0 = null, hot1 = null, n = 0;
-    for (let i = 0; i < LINE.length; i++) {
-      const U = UNITS[LINE[i]], w = U.w;
+    const LN = ctx.line || LINE;
+    for (let i = 0; i < LN.length; i++) {
+      const U = UNITS[LN[i]], w = U.w;
       let at = null;
       for (let u0 = cur; u0 + w <= uB + 1e-6; u0 += 0.15) {
         const R = F.rect(u0, vF - 0.02, u0 + w, ctx.Bi);
@@ -345,6 +439,8 @@
 
   /* THE DINING ROOM: booths along both side walls, tables in the middle. */
   const RED = 0xb8352f, RED_D = 0x8e2723, LAM = 0xe8e2d4;
+  // what a room's seats are made of (city/fitout_rooms.js LOOKS seat); a chrome diner's where nobody said
+  const SEAT = { cloth: RED, clothD: RED_D, wood: LAM, metal: CHROME, top: LAM, shade: 0xc23a36 };
   /* WHAT HANGS AND STANDS ROUND THE WALLS of a place people sit in: a jukebox
      (or a bar's dartboard), a clock, framed pictures, a coat rail, a gumball
      machine by the door. Each asks for wall with no window in it, and the ones
@@ -376,7 +472,7 @@
     P.box(0, yb + 0.07, 0.042, w - 0.16, h - 0.14, 0.004, col);                             // the picture: sky, ridge, foreground
     P.box(0, yb + 0.07, 0.046, w - 0.16, (h - 0.14) * (0.3 + 0.2 * h0), 0.004, 0x4c4a40); P.box((h0 - 0.5) * (w - 0.4), yb + 0.07, 0.049, (w - 0.16) * 0.4, (h - 0.14) * 0.62, 0.004, 0x6d6a5c);
   }
-  function clock(P, yb) { P.box(0, yb, 0.03, 0.34, 0.34, 0.04, 0x2a2c30); P.box(0, yb + 0.03, 0.052, 0.28, 0.28, 0.006, 0xf4f1e6); P.hang(0, yb + 0.17, 0.058, { r: 0.14, d1: 0.058, d2: 0.061, lh: 0.07, lm: 0.105, wh: 0.014, wm: 0.01, th: 0.003, col: BLK }); }
+  function clock(P, yb) { P.box(0, yb, 0.03, 0.34, 0.34, 0.04, 0x2a2c30); P.box(0, yb + 0.03, 0.052, 0.28, 0.28, 0.006, 0xf4f1e6); P.hang(0, yb + 0.17, 0, { r: 0.14, d1: 0.061, d2: 0.065, lh: 0.07, lm: 0.105, wh: 0.014, wm: 0.01, th: 0.003, col: BLK, face: 0.057 }); }
   function neonCup(P, yb, col) {                                                          // a cup and its steam, in tube
     const g = { glow: true }; P.box(0, yb - 0.05, 0.025, 0.7, 0.62, 0.02, 0x17181b);
     P.box(-0.17, yb + 0.06, 0.05, 0.022, 0.22, 0.02, col, g); P.box(0.13, yb + 0.06, 0.05, 0.022, 0.22, 0.02, col, g); P.box(-0.02, yb + 0.04, 0.05, 0.32, 0.022, 0.02, col, g); P.box(-0.02, yb + 0.27, 0.05, 0.32, 0.018, 0.02, col, g);
@@ -390,7 +486,7 @@
   function dressWalls(B, F, ctx, bar) {
     const y = B.fy, Ti = ctx.Ti, K = ctx.K, wall = (s, v, half, yb, yt) => !(ctx.winSide && ctx.winSide(s, v - half, v + half, y + yb, y + yt));
     // the big piece: the first clear run of side wall by the front, on the side the hash picks
-    const s0 = B.h(3, 8, 0x6a7) < 0.5 ? 1 : -1; let big = false;
+    const s0 = B.h(3, 8, 0x6a7) < 0.5 ? 1 : -1, ART = ctx.art || null; let big = !!(ART && !ART.jukebox);
     for (const s of [s0, -s0]) for (let v = ctx.wt + 0.75; v < ctx.Bi - 0.6 && !big; v += 0.35) {
       const P = onWall(B, F, s, Ti, v), R = P.rect(-0.5, 0.5, 0, 1.0); if (!ctx.free(R) || !wall(s, v, 0.45, 0.2, 1.4)) continue;
       ctx.take(P.rect(-0.5, 0.5, 0, 0.7)); jukebox(P); big = true; if (B.lamp) B.lamp(F.x(P.u(0, 0.9), P.v(0, 0.9)), F.z(P.u(0, 0.9), P.v(0, 0.9)), y + 1.0, { r: 2.4, i: 0.35, color: 0xffa060 });
@@ -401,26 +497,27 @@
       if (v - last < 1.5) continue; const h0 = B.h(k + 5, s + 3, 0x6a8), P = onWall(B, F, s, Ti, v);
       if (!wall(s, v, 0.48, 1.35, 2.3) || (ctx.inRoom && ctx.inRoom(P.rect(-0.4, 0.4, 0, 0.2)))) continue;
       k++; last = v;
+      if (ART && ART.hang) { ART.hang[(k - 1) % ART.hang.length](P, h0); continue; }
       if (bar && k === 3) dartboard(P, 1.45); else if (k % 4 === 1) neonCup(P, 1.55, NEON[(h0 * 4) | 0]); else if (k % 4 === 3) clock(P, 1.85); else framed(P, 1.42, 0.62 + h0 * 0.3, 0.5, [0x7fa3bd, 0xc99a5a, 0x8d9c74, 0xb87a5c][(h0 * 4) | 0], h0);
     }
     // a machine for the change in your pocket, beside the way in
-    for (const s of [-s0, s0]) { const u = s * 1.45, P = Piece(B, F, u, ctx.wt, 0, 1), R = P.rect(-0.2, 0.2, 0, 0.5); if (Math.abs(u) + 0.3 > Ti || !ctx.free(R) || (ctx.winFront && ctx.winFront(u - 0.2, u + 0.2, y + 0.1, y + 1.2))) continue; ctx.take(R); gumball(P); break; }
+    if (!ART || ART.jukebox) for (const s of [-s0, s0]) { const u = s * 1.45, P = Piece(B, F, u, ctx.wt, 0, 1), R = P.rect(-0.2, 0.2, 0, 0.5); if (Math.abs(u) + 0.3 > Ti || !ctx.free(R) || (ctx.winFront && ctx.winFront(u - 0.2, u + 0.2, y + 0.1, y + 1.2))) continue; ctx.take(R); gumball(P); break; }
   }
   // the window bar: a shelf along the front glass at elbow height, stools to it, looking out at the street
   function windowBar(B, F, ctx, seats) {
-    const y = B.fy, C = { cloth: RED }; let n = 0;
+    const y = B.fy, S = ctx.S || SEAT, C = { cloth: S.cloth }, WD = S.metal !== CHROME ? { mat: "wood" } : null; let n = 0;
     for (const s of [-1, 1]) {
       const u0 = 2.0, u1 = ctx.Ti - 1.0; if (u1 - u0 < 1.3) continue;          // (the corner is the plant's, or the bin's)
       const R = F.rect(s * u0, ctx.wt, s * u1, ctx.wt + 1.1); if (!ctx.free(R)) continue; ctx.take(R);
-      F.span(B, s * u0, s * u1, ctx.wt + 0.04, ctx.wt + 0.42, y + 1.0, 0.045, LAM, { solid: true }); F.span(B, s * u0, s * u1, ctx.wt + 0.42, ctx.wt + 0.432, y + 1.0, 0.045, CHROME);
-      for (const q of [u0 + 0.12, u1 - 0.12]) F.box(B, s * q, ctx.wt + 0.24, y, 0.05, 1.0, 0.05, CHROME);
+      F.span(B, s * u0, s * u1, ctx.wt + 0.04, ctx.wt + 0.42, y + 1.0, 0.045, S.top, Object.assign({ solid: true }, WD)); F.span(B, s * u0, s * u1, ctx.wt + 0.42, ctx.wt + 0.432, y + 1.0, 0.045, S.metal);
+      for (const q of [u0 + 0.12, u1 - 0.12]) F.box(B, s * q, ctx.wt + 0.24, y, 0.05, 1.0, 0.05, S.metal);
       for (let u = u0 + 0.45; u <= u1 - 0.3; u += 0.72) { const st = B.furn("stool", F.x(s * u, ctx.wt + 0.78), F.z(s * u, ctx.wt + 0.78), F.yaw(0, -1), { tone: C }), q = furnSeats(B, st); if (q.length) seats.push(q); n++; }
       const m = (u0 + u1) / 2; F.box(B, s * m, ctx.wt + 0.2, y + 1.045, 0.1, 0.12, 0.08, CHROME); F.box(B, s * (m + 0.12), ctx.wt + 0.2, y + 1.045, 0.04, 0.15, 0.04, 0xb8352f, { shape: "cyl", seg: 8 });
     }
     return n;
   }
   function dinerRoom(B, F, ctx) {
-    const K = ctx.K, Ti = ctx.Ti, y = B.fy;
+    const K = ctx.K, Ti = ctx.Ti, y = B.fy, S = ctx.S || SEAT, TM = S.metal === CHROME ? null : { mat: "wood" };
     const v0 = ctx.wt + 2.0;
     const v1 = K ? K.cIn - K.hIn - 1.8 : ctx.Bi - 4;
     if (v1 - v0 < 2.2) return false;
@@ -432,35 +529,39 @@
     const leftBooths = [], rightBooths = [], tableGroups = [];
     let totalSeats = 0;
     // ---- booths: pitch 1.96 along the wall, the backs shared ----
-    for (const s of [-1, 1]) {
+    if (ctx.booth !== "none") for (const s of [-1, 1]) {
       for (let vt = v0 + 0.98; vt + 0.98 <= vB; vt += 1.96) {
         const R = F.rect(Math.min(s * Ti, s * (Ti - 1.2)), vt - 0.98, Math.max(s * Ti, s * (Ti - 1.2)), vt + 0.98);
         const Rc = F.rect(Math.min(s * Ti, s * (Ti - 1.9)), vt - 0.98, Math.max(s * Ti, s * (Ti - 1.9)), vt + 0.98);
         if (!ctx.free(Rc)) continue;
         ctx.take(R);
         const uT = s * (Ti - 0.56), uE = s * (Ti - 1.15);
-        // the table: pedestal foot, column, laminate top with a chrome band
-        F.box(B, uT + s * 0.1, vt, y, 0.5, 0.02, 0.42, CHROME);
-        F.box(B, uT + s * 0.1, vt, y + 0.02, 0.08, 0.67, 0.08, CHROME, { shape: "cyl", seg: 8 });
-        F.box(B, uT, vt, y + 0.69, 1.04, 0.03, 0.74, CHROME);
-        F.box(B, uT, vt, y + 0.72, 1.0, 0.025, 0.7, LAM, { solid: true });
-        // the wall end: napkins, salt, pepper, sugar
-        const uW = s * (Ti - 0.14);
-        F.box(B, uW, vt, y + 0.745, 0.09, 0.13, 0.12, CHROME);
-        F.box(B, uW, vt - 0.1, y + 0.745, 0.04, 0.08, 0.04, 0xf2f2f0, { shape: "cyl", seg: 8 });
-        F.box(B, uW, vt + 0.1, y + 0.745, 0.04, 0.08, 0.04, 0x3a3a3a, { shape: "cyl", seg: 8 });
-        F.box(B, uW, vt + 0.18, y + 0.745, 0.06, 0.1, 0.06, 0xe8e4d8, { shape: "cyl", seg: 8 });
-        const bSeats = [];
+        // the table: a trumpet foot, its column, a top in its metal band
+        F.box(B, uT + s * 0.1, vt, y, 0.44, 0.03, 0.44, S.metal, { shape: "cyl", seg: 14, taper: 1.12 });
+        F.box(B, uT + s * 0.1, vt, y + 0.03, 0.075, 0.67, 0.075, S.metal, { shape: "cyl", seg: 10 });
+        F.box(B, uT, vt, y + 0.7, 1.03, 0.035, 0.73, S.metal);
+        F.box(B, uT, vt, y + 0.704, 1.04, 0.036, 0.74, S.top, Object.assign({ solid: true }, TM));
+        // the wall end: napkins, salt, pepper, sugar, a menu stood in the rack
+        const uW = s * (Ti - 0.14), cy = { shape: "cyl", seg: 8 };
+        F.box(B, uW, vt, y + 0.74, 0.09, 0.13, 0.12, 0xc9cdd0); F.box(B, uW - s * 0.047, vt, y + 0.765, 0.004, 0.08, 0.085, 0xf4f2ec);
+        F.box(B, uW, vt - 0.1, y + 0.74, 0.036, 0.07, 0.036, 0xf2f2f0, cy); F.box(B, uW, vt - 0.1, y + 0.81, 0.038, 0.018, 0.038, 0xb9bdc0, cy);
+        F.box(B, uW, vt - 0.145, y + 0.74, 0.036, 0.07, 0.036, 0x3a3532, cy); F.box(B, uW, vt - 0.145, y + 0.81, 0.038, 0.018, 0.038, 0xb9bdc0, cy);
+        F.box(B, uW, vt + 0.11, y + 0.74, 0.062, 0.1, 0.062, 0xece8dc, cy); F.box(B, uW, vt + 0.11, y + 0.84, 0.064, 0.02, 0.064, 0xb9bdc0, Object.assign({ taper: 1.6 }, cy));
+        F.box(B, uW + s * 0.05, vt + 0.02, y + 0.74, 0.008, 0.26, 0.17, S.clothD);
+        const bSeats = [], timber = ctx.booth === "wood", WD = timber ? { mat: "wood" } : null, dep = 1.12;
         for (const e of [-1, 1]) {
-          const vs0 = vt + e * 0.4, vs1 = vt + e * 0.86, vb1 = vt + e * 0.98;
-          F.span(B, s * Ti, uE, vs0, vs1, y, 0.36, RED_D, { solid: true });                          // base
-          F.span(B, s * Ti, uE, vs0 - e * 0.02, vs1, y + 0.36, 0.1, RED);                           // cushion -> 0.46
-          F.span(B, s * Ti, uE, vs1, vb1, y, 1.12, RED_D, { solid: true });                          // back
-          F.span(B, s * Ti, uE, vs1 - e * 0.07, vs1, y + 0.5, 0.56, RED);                            // back cushion
-          for (const k of [0.35, 0.75]) F.span(B, s * (Ti - k), s * (Ti - k - 0.012), vs1 - e * 0.075, vs1 - e * 0.07, y + 0.52, 0.52, RED_D);   // tufting
-          F.span(B, s * Ti, uE, vs1 - e * 0.01, vb1 + e * 0.01, y + 1.12, 0.03, CHROME);               // cap
-          F.span(B, uE, uE + s * 0.03, vs0, vb1, y, 1.12, RED_D);                                    // aisle end panel
-          F.span(B, uE - s * 0.005, uE + s * 0.035, vs0, vb1, y + 0.42, 0.025, CHROME);              // its trim
+          const vs0 = vt + e * 0.4, vs1 = vt + e * 0.86, vb1 = vt + e * 0.98, hb = timber ? 1.32 : 1.1, uM = (s * Ti + uE) / 2;
+          F.span(B, s * Ti, uE, vs0 + e * 0.05, vs1, y, 0.1, 0x1d1c1b);                                    // the kick, set back
+          F.span(B, s * Ti, uE, vs0, vs1, y + 0.1, 0.25, timber ? S.wood : S.clothD, Object.assign({ solid: true }, WD));   // base
+          F.span(B, s * (Ti - 0.01), uE + s * 0.01, vs0 - e * 0.025, vs1, y + 0.35, 0.085, S.cloth);       // cushion, its top edge rounded in
+          F.span(B, s * (Ti - 0.01), uE + s * 0.02, vs0 - e * 0.012, vs1, y + 0.435, 0.025, S.cloth);
+          F.span(B, s * Ti, uE, vs1, vb1, y, hb, timber ? S.wood : S.clothD, Object.assign({ solid: true }, WD));            // back
+          const n = timber ? 1 : 9;                                                                        // channels stitched up the back, a pillow of vinyl between two seams
+          if (timber) { F.span(B, s * (Ti - 0.03), uE + s * 0.05, vs1 - e * 0.05, vs1, y + 0.5, 0.42, S.cloth); for (let q = 0; q < 6; q++) F.span(B, s * (Ti - 0.1 - q * 0.18), s * (Ti - 0.2 - q * 0.18), vs1 - e * 0.014, vs1, y + 0.98, 0.26, S.wood, WD); }
+          else for (let q = 0; q < n; q++) { const u0 = s * (Ti - 0.02 - q * dep / n), u1 = s * (Ti - 0.02 - (q + 1) * dep / n + 0.012); F.span(B, u0, u1, vs1 - e * 0.045, vs1, y + 0.47, 0.6, S.cloth); F.span(B, u0 - s * 0.018, u1 + s * 0.018, vs1 - e * 0.068, vs1 - e * 0.045, y + 0.5, 0.54, S.cloth); }
+          F.box(B, uM, (vs1 + vb1) / 2 - e * 0.02, y + hb, dep + 0.03, 0.035, 0.19, timber ? S.wood : S.metal, WD);          // cap
+          F.span(B, uE, uE + s * 0.03, vs0, vb1, y, hb + 0.035, timber ? S.wood : S.clothD, WD);            // aisle end panel
+          if (!timber) { F.span(B, uE - s * 0.005, uE + s * 0.035, vs0, vb1, y + 0.4, 0.02, S.metal); F.span(B, uE - s * 0.005, uE + s * 0.035, vs0, vb1, y + 0.1, 0.02, S.metal); }
           for (const k of [0.32, 0.82]) {
             const sx = F.x(s * (Ti - k), vt + e * 0.62), sz = F.z(s * (Ti - k), vt + e * 0.62), face = F.yaw(0, -e);
             const rec = seatAt(B, sx, sz, face, "booth", 0.46);
@@ -471,7 +572,7 @@
           (s < 0 ? leftBooths : rightBooths).push(bSeats);
           totalSeats += bSeats.length;
         }
-        if (ctx.drop) B.light(F.x(uT, vt), F.z(uT, vt), { kind: "pendant", drop: ctx.drop, r: 3.0, i: 0.5, color: 0xffe2b0, shade: 0xc23a36 });
+        if (ctx.drop) B.light(F.x(uT, vt), F.z(uT, vt), { kind: "pendant", drop: ctx.drop, r: 3.0, i: 0.5, color: 0xffe2b0, shade: S.shade });
         nb++;
       }
     }
@@ -489,7 +590,7 @@
           const R = F.rect(u - 0.75, v - 1.15, u + 0.75, v + 1.15);
           if (!ctx.free(R)) continue;
           ctx.take(R);
-          const tbl = B.furn("table", F.x(u, v), F.z(u, v), F.yaw(0, 1), { len: 1.1, deep: 0.75, seats: 4, frameCol: 0xb9bec4, tone: { wood: LAM, cloth: RED } });
+          const tbl = B.furn("table", F.x(u, v), F.z(u, v), F.yaw(0, 1), { len: 1.1, deep: 0.75, seats: ctx.chair ? 0 : 4, frameCol: S.metal === CHROME ? 0xb9bec4 : S.wood, tone: { wood: S.metal === CHROME ? LAM : S.top, cloth: S.cloth } });
           // The far side of a big diner had bare white slabs all the way
           // to the wall. Give each table its own caddy, and set some for
           // lunch with occupied places, a plate, sandwich and paper cup.
@@ -511,6 +612,7 @@
             }
           }
           const tSeats = furnSeats(B, tbl);
+          if (ctx.chair) for (const e of [-1, 1]) for (const a of [-0.29, 0.29]) for (const q of chairAt(B, F.x(u + a, v + e * 0.72), F.z(u + a, v + e * 0.72), F.yaw(0, -e), S, ctx.chair)) tSeats.push(q);
           if (tSeats.length) { tableGroups.push(tSeats); totalSeats += tSeats.length; }
           nb++;
         }
@@ -527,8 +629,8 @@
         ctx.take(R);
         const P = Piece(B,F,u,v,0,1);
         P.box(0,0,0,.28,.12,3.12,DK);
-        P.box(0,.12,0,.22,.84,3.06,RED_D);
-        P.box(0,.96,0,.26,.042,3.12,CHROME);
+        P.box(0,.12,0,.22,.84,3.06,TM ? S.wood : S.clothD, TM);
+        P.box(0,.96,0,.26,.042,3.12,S.metal);
         P.box(0,1.002,0,.045,.38,2.96,0xd9edf3,{ glass:true });
         for (const e of [-1,1]) P.box(0,1.002,e*1.5,.063,.4,.04,CHROME);
         P.box(0,1.382,0,.06,.02,3.04,CHROME);
@@ -538,8 +640,8 @@
     // ---- stools at the counter (the till's end kept clear for whoever is paying) and along the front glass ----
     const stools = [];
     if (K && K.hLat > 1.2) for (let u = K.cLat - K.hLat + 0.35; u <= K.cLat + K.hLat - 0.3; u += 0.68) {
-      if (Math.abs(u - K.cLat) < 0.8) continue;
-      const q = furnSeats(B, B.furn("stool", F.x(u, K.cIn - K.hIn - 0.42), F.z(u, K.cIn - K.hIn - 0.42), F.yaw(0, 1), { tone: { cloth: RED } })); nb++;
+      if (Math.abs(u - (ctx.till == null ? K.cLat : ctx.till)) < 0.92 || Math.abs(u - K.cLat) < 0.8) continue;
+      const q = furnSeats(B, B.furn("stool", F.x(u, K.cIn - K.hIn - 0.42), F.z(u, K.cIn - K.hIn - 0.42), F.yaw(0, 1), { tone: { cloth: S.cloth } })); nb++;
       if (q.length) { stools.push(q); totalSeats += q.length; }
     }
     const bar0 = stools.length; nb += windowBar(B, F, ctx, stools); totalSeats += stools.length - bar0;
@@ -569,24 +671,6 @@
   /* ======================================================================
      THE GYM: treadmills at the glass, power racks, a cable tower.
      ====================================================================== */
-  function treadmill(P) {
-    P.box(0, 0.0, -0.05, 0.84, 0.05, 1.86, IRON);                                       // base frame
-    P.box(0, 0.05, -0.05, 0.8, 0.14, 1.8, 0x3a3d42);                                    // deck
-    P.box(0, 0.19, -0.12, 0.52, 0.012, 1.5, 0x18191b);                                  // belt
-    for (const a of [-1, 1]) P.box(a * 0.33, 0.19, -0.12, 0.13, 0.02, 1.5, 0x55595f);   // foot rails
-    P.box(0, 0.05, 0.78, 0.84, 0.22, 0.32, 0x2f3236);                                   // motor hood
-    P.rod(0, 0.13, -0.92, 0.6, 0.05, "x", 0x2a2c30);                                    // rear roller
-    for (const a of [-1, 1]) {
-      P.box(a * 0.37, 0.27, 0.84, 0.06, 1.0, 0.08, 0x3a3d42);                           // upright
-      P.box(a * 0.37, 1.0, 0.52, 0.04, 0.04, 0.62, 0x9aa0a6);                            // handrail
-      P.box(a * 0.37, 0.98, 0.25, 0.04, 0.06, 0.06, 0x2a2c30);                           // grip end
-    }
-    P.box(0, 1.2, 0.84, 0.82, 0.12, 0.28, 0x2a2c30);                                    // console
-    P.box(0, 1.3, 0.8, 0.42, 0.24, 0.05, BLK);                                          // screen bezel
-    P.box(0, 1.33, 0.775, 0.36, 0.18, 0.008, 0x6fc3e8, { glow: true });                  // screen, to the runner
-    P.box(0.3, 1.32, 0.78, 0.06, 0.06, 0.02, 0xd23a2a, { glow: true });                  // stop key
-    P.solid(-0.42, 0.42, -0.98, 0.98, 1.3);
-  }
   function powerRack(P) {
     P.box(0, 0, 0, 2.4, 0.04, 2.0, 0x6b4a2a);                                           // lifting platform
     P.box(0, 0.035, 0, 1.0, 0.012, 2.0, 0x8a6a42);                                      // its wood centre
@@ -645,7 +729,7 @@
         const R = F.rect(u - 0.45, vc - 1.0, u + 0.45, vc + 1.0);
         if (!ctx.free(R)) continue;
         ctx.take(F.rect(u - 0.45, vc - 1.0, u + 0.45, vc + 1.7));
-        treadmill(Piece(B, F, u, vc, 0, -1));
+        { const P = Piece(B, F, u, vc, 0, -1); B.kit("treadmill", F.x(u, vc), B.fy, F.z(u, vc), F.yaw(0, 1)); P.solid(-0.42, 0.42, -0.98, 0.98, 1.3); }
         n++; nt++;
       }
     }
@@ -717,127 +801,7 @@
     return n > 0;
   }
 
-  /* ======================================================================
-     A TOWN BAR: the back bar, the taps, the rail and stools, the room.
-     ====================================================================== */
-  const BOTTLES = [0x5a3212, 0x7a4a18, 0x1f4a2a, 0xc9ccc4, 0x3a1a28, 0x8a6a2a, 0x24361e, 0xa8b0b4, 0x4a2410];
-  function backBar(B, F, ctx, P, L) {
-    const WOOD = 0x2a1d14;
-    const ch = Math.min(2.4, B.ceil - B.fy - 0.15);
-    P.box(0, 0, 0.0, L, 0.9, 0.5, WOOD, { solid: true });                               // under-counter fridges
-    const doors = Math.max(1, Math.floor(L / 0.7));
-    for (let i = 0; i < doors; i++) {
-      const x = -L / 2 + (i + 0.5) * (L / doors), dw = L / doors;
-      P.box(x, 0.14, 0.255, dw - 0.06, 0.68, 0.012, 0x9aa0a6);                          // door frame
-      P.box(x, 0.18, 0.262, dw - 0.14, 0.6, 0.004, 0xd8ecf2, { glow: true });            // lit inside
-      for (let r = 0; r < 2; r++) for (let j = 0; j < 4; j++)
-        P.cyl(x - dw * 0.3 + j * dw * 0.2, 0.22 + r * 0.29, 0.2, 0.028, 0.17, BOTTLES[(i + j + r) % BOTTLES.length]);
-      P.box(x + dw * 0.38, 0.4, 0.27, 0.015, 0.24, 0.02, CHROME);                        // handle
-    }
-    P.box(0, 0.9, 0.0, L + 0.04, 0.04, 0.52, 0x141416);                                  // worktop
-    if (ch > 1.6) {
-      P.box(0, 0.95, -0.245, L, ch - 0.97, 0.01, 0x9fb0b8);                              // mirror
-      for (const e of [-1, 1]) P.box(e * (L / 2 + 0.03), 0.94, -0.12, 0.06, ch - 0.94, 0.26, WOOD);
-      P.box(0, ch - 0.06, -0.12, L + 0.12, 0.08, 0.28, WOOD);                            // cornice
-      for (let s = 0; s < 3; s++) {
-        const yy = 1.25 + s * 0.36;
-        if (yy + 0.3 > ch - 0.06) break;
-        P.box(0, yy, -0.13, L, 0.02, 0.22, 0xcfe4ec, { glass: true });                   // glass shelf
-        P.box(0, yy - 0.012, -0.02, L, 0.008, 0.012, 0xffcf8a, { glow: true });          // LED lip
-        const nb = Math.floor((L - 0.1) / 0.1);
-        for (let i = 0; i < nb; i++) {
-          if (B.h(i * 3 + s, L * 7, 0xb7) < 0.14) continue;                              // gaps a working bar has
-          const x = -L / 2 + 0.08 + i * 0.1, tall = 0.18 + B.h(i, s * 5, 0xb8) * 0.1;
-          const c = BOTTLES[Math.floor(B.h(i * 7, s, 0xb9) * BOTTLES.length) % BOTTLES.length];
-          P.cyl(x, yy + 0.02, -0.13, 0.034, tall, c, { seg: 7 });
-          P.cyl(x, yy + 0.02 + tall, -0.13, 0.012, 0.08, c, { seg: 5 });
-        }
-      }
-    }
-    for (let i = 0; i < 8; i++) P.cyl(-L / 2 + 0.25 + (i % 4) * 0.09, 0.94 + Math.floor(i / 4) * 0.13, 0.08, 0.035, 0.12, 0xdcecf2, { glass: true, seg: 8 });   // glasses
-  }
-  function barRoom(B, F, ctx) {
-    const K = ctx.K;
-    if (!K) return false;
-    const y = B.fy;
-    // ---- the back bar on the back wall behind the counter ----
-    const L = Math.min(2 * K.hLat + 0.4, 2 * ctx.Ti - 0.4);
-    const vB = ctx.Bi - 0.26;
-    const RB = F.rect(K.cLat - L / 2, ctx.Bi - 0.52, K.cLat + L / 2, ctx.Bi);
-    if (ctx.freeStaff(RB) && vB - 0.26 - (K.cIn + K.hIn) >= 0.9) {
-      ctx.take(RB);
-      backBar(B, F, ctx, Piece(B, F, K.cLat, vB, 0, -1), L);
-    }
-    // ---- the taps on the counter, away from the till ----
-    const top = ctx.top - y;
-    const tu = K.cLat + Math.min(0.75, K.hLat - 0.45);
-    if (K.hLat > 1.0) {
-      const P = Piece(B, F, tu, K.cIn, 0, -1);
-      P.box(0, top, 0.1, 0.5, 0.025, 0.16, 0x2a2c30);                                    // drip tray
-      for (let i = 0; i < 6; i++) P.box(-0.2 + i * 0.08, top + 0.025, 0.1, 0.012, 0.004, 0.14, CHROME);   // its grille
-      P.cyl(0, top, -0.08, 0.045, 0.42, CHROME);                                         // tower column
-      P.rod(0, top + 0.42, -0.08, 0.5, 0.035, "x", CHROME);                              // T head
-      const HC = [0x1a1a1a, 0xc9a24a, 0x2a5a8a, 0x8a2a2a];
-      for (let i = 0; i < 4; i++) {
-        const x = -0.18 + i * 0.12;
-        P.box(x, top + 0.34, -0.02, 0.02, 0.06, 0.08, CHROME);                            // faucet
-        P.box(x, top + 0.45, -0.08, 0.03, 0.2, 0.03, HC[i]);                               // handle
-      }
-    }
-    // ---- foot rail and stools along the customer face, the till end kept clear ----
-    const vR = K.cIn - K.hIn - 0.14;
-    const stoolGroups = [], tableGroups = [];
-    let totalSeats = 0;
-    F.box(B, K.cLat, vR, y + 0.2, 2 * K.hLat - 0.1, 0.04, 0.04, 0xc9a54a, { shape: "hcyl", seg: 8 });
-    for (let u = K.cLat - K.hLat + 0.35; u <= K.cLat + K.hLat - 0.3; u += 0.65) {
-      if (Math.abs(u - (K.cLat - 0.7)) < 0.6) continue;
-      F.box(B, u, vR + 0.07, y + 0.0, 0.04, 0.2, 0.04, 0xc9a54a);                         // rail bracket
-      const st = B.furn("stool", F.x(u, K.cIn - K.hIn - 0.42), F.z(u, K.cIn - K.hIn - 0.42), F.yaw(0, 1), { tone: { cloth: 0x3a1e1a } });
-      const sSeats = furnSeats(B, st);
-      if (sSeats.length) { stoolGroups.push(sSeats); totalSeats += sSeats.length; }
-    }
-    // ---- the room: a pool table, then tables along the walls ----
-    const v0 = ctx.wt + 2.0, v1 = K.cIn - K.hIn - 1.8;
-    let n = 1;
-    const pool = CBZ.fitoutDrawVerb && CBZ.fitoutDrawVerb("pooltable");
-    if (pool && v1 - v0 > 4.2) {
-      const vp = (v0 + v1) / 2, up = (K.cLat > 0 ? -1 : 1) * Math.min(ctx.Ti - 2.6, 3.2);
-      const R = F.rect(up - 1.15 - 1.4, vp - 0.65 - 1.4, up + 1.15 + 1.4, vp + 0.65 + 1.4);
-      if (Math.abs(up) > 2.5 && ctx.free(R)) { ctx.take(R); pool(B, F.x(up, vp), F.z(up, vp), F.yaw(1, 0)); n++; }
-    }
-    for (const s of [-1, 1]) for (const uu of [ctx.Ti - 0.9, ctx.Ti - 4.2]) {
-      const u = s * uu;
-      if (uu === ctx.Ti - 4.2 && Math.abs(u) < 2.4) continue;
-      for (let v = v0 + 0.9; v + 0.9 <= v1; v += 2.3) {
-        const R = F.rect(u - 0.9, v - 1.0, u + 0.9, v + 1.0);
-        if (!ctx.free(R)) continue;
-        ctx.take(R);
-        const tbl = B.furn("table", F.x(u, v), F.z(u, v), F.yaw(1, 0), { len: 0.9, deep: 0.75, seats: 2, tone: { wood: 0x4a3222, cloth: 0x3a1e1a } });
-        const tSeats = furnSeats(B, tbl);
-        if (tSeats.length) { tableGroups.push(tSeats); totalSeats += tSeats.length; }
-        n++;
-      }
-    }
-    dressWalls(B, F, ctx, true);
-    // ---- seated bar patrons across spaced stools and tables (majority open) ----
-    if (B.person && totalSeats >= 2) {
-      const isPhone = CBZ.deviceClass === "phone";
-      const maxPatrons = Math.min(isPhone ? 2 : 3, Math.floor((totalSeats - 1) / 2));
-      const buckets = [
-        { groups: stoolGroups, used: new Set(), salt: 53 },
-        { groups: tableGroups, used: new Set(), salt: 71 },
-      ];
-      const order = stoolGroups.length >= 4 ? [0, 1, 0, 1] : [0, 1, 1, 0];
-      const picks = [], pickedRecs = new Set();
-      for (let i = 0; i < order.length && picks.length < maxPatrons; i++) {
-        const bk = buckets[order[i]];
-        const st = pickFromBucket(B, bk.groups, bk.used, bk.salt, pickedRecs);
-        if (st) picks.push(st);
-      }
-      postPatrons(B, picks, 0xba10);
-    }
-    return n > 0;
-  }
-
-  CBZ.fitoutTrades = { dinerKitchen: dinerKitchen, dinerPass: dinerPass, dinerRoom: dinerRoom, gymFloor: gymFloor, barRoom: barRoom, Piece: Piece };
+  CBZ.fitoutTrades = { dinerKitchen: dinerKitchen, dinerPass: dinerPass, dinerRoom: dinerRoom, gymFloor: gymFloor, Piece: Piece,
+    // (for the rooms of the other trades: city/fitout_rooms.js)
+    legs: legs, seatAt: seatAt, furnSeats: furnSeats, chairAt: chairAt, postPatrons: postPatrons, jukebox: jukebox, framed: framed, clock: clock, neonCup: neonCup, dartboard: dartboard, UNITS: UNITS, KD: KD };
 })();

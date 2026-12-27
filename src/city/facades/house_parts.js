@@ -187,13 +187,13 @@
     };
     return M;
   }
-  // a convex polygon of [u, v, y] kept where its axis (0 u, 1 v) is >= or <= at
+  // a convex polygon of [u, v, y, and whatever else a corner carries] kept where its axis (0 u, 1 v) is >= or <= at
   function clipPoly(pts, axis, at, keepAbove) {
     const out = [], ins = function (p) { return keepAbove ? p[axis] >= at - 1e-6 : p[axis] <= at + 1e-6; };
     for (let i = 0; i < pts.length; i++) {
       const a = pts[i], b = pts[(i + 1) % pts.length], ia = ins(a), ib = ins(b);
       if (ia) out.push(a);
-      if (ia !== ib) { const t = (at - a[axis]) / (b[axis] - a[axis]); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]); }
+      if (ia !== ib) { const t = (at - a[axis]) / (b[axis] - a[axis]); out.push(a.map(function (v, k) { return v + (b[k] - v) * t; })); }
     }
     return out;
   }
@@ -247,6 +247,7 @@
     H.publish = function (p) {
       if (ctx.grid || !isFinite(ctx.ox) || !isFinite(ctx.oz)) return;
       if (PAL.size > 20000) PAL.clear();
+      p.floors = H.floors;                                      // (filled as they are built; city/house_yard.js keeps its beds and its carport off them)
       PAL.set(palKey(ctx.ox, ctx.oz), p);
     };
     const emit = typeof ctx.lbox === "function" ? ctx.lbox : ctx.dbox;
@@ -257,7 +258,7 @@
     // (money keeps a house painted, and on a poor street one in seven still is)
     H.wear = (function (h) {
       const t = H.plan && H.plan.tier;
-      h = H.W * H.D > 240 || t === "rich" ? h * 0.74 : t === "poor" ? 0.22 + 0.78 * h : h;
+      h = H.W * H.D > 240 || t === "rich" ? h * 0.6 : t === "poor" ? 0.22 + 0.78 * h : h;
       return h < 0.34 ? 0 : h < 0.70 ? 1 : h < 0.90 ? 2 : 3;
     })(H.hash(0x3ea7));
     const covers = [], last = [];
@@ -282,7 +283,7 @@
     function finish(holes) {
       for (const fn of last) fn(holes);
       const ox = ctx.ox, oz = ctx.oz;
-      let host = null;
+      let host = ctx.group || null;
       if (mesh.count()) {
         const m = ctx.part(mesh.geometry(), 0xffffff, 0, 0, 0);
         if (m) {
@@ -371,7 +372,9 @@
     };
     H.tubeF = function (f, a, b, r, col, seg, cap) { if (H.free) mesh.tube(H.at(f, a[0], a[1], a[2]), H.at(f, b[0], b[1], b[2]), r, r, col, seg || 6, cap); };
     // a walk surface in face terms
+    H.floors = [];                                                 // every one of them that lies on the ground before a wall { s, t0, t1, o }
     H.platF = function (f, t0, t1, o0, o1, top) {
+      if (top > 0.1 && top < 0.6 && o1 > 0.3) H.floors.push({ s: f.s, t0: t0, t1: t1, o: o1 });
       if (!ctx.plat) return;
       const a = H.pt(f, t0, o0), b = H.pt(f, t1, o1);
       ctx.plat(Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.z, b.z), Math.max(a.z, b.z), top);
@@ -478,7 +481,8 @@
        f, y0..y1, holes (any list; those of this face are used), col, proj.
        o.ext: run past the corner (default: proj on faces 0/1 so the four skins
        meet at the corners without a notch and without overlap), o.t0/t1 to
-       limit it, o.margin to grow the holes (a stone surround's rebate). */
+       limit it, o.margin to grow the holes (a stone surround's rebate).
+       o.cover: the boxes are somebody else's, only the material is laid. */
     H.skin = function (f, y0, y1, holes, col, proj, o) {
       o = o || {};
       if (ctx && ctx.grid && !o.keepOnGrid) return;
@@ -488,7 +492,7 @@
       const m = o.margin || 0;
       const hs = [];
       for (const h of holes || []) if (h && h.s === f.s && h.y1 > y0 && h.y0 < y1) hs.push({ a0: h.t0 - m, a1: h.t1 + m, y0: h.y0 - m, y1: h.y1 + m, door: !!h.door });
-      for (const r of solidRects(a0, a1, y0, y1, hs)) H.fb(f, r[0], r[1], r[2], r[3], o.o0 || 0, proj, col);
+      if (!o.cover) for (const r of solidRects(a0, a1, y0, y1, hs)) H.fb(f, r[0], r[1], r[2], r[3], o.o0 || 0, proj, col);
       if (H.free && o.mat) walls.push({ f: f, t0: a0, t1: a1, y0: y0, y1: y1, holes: hs, col: col, proj: proj, mat: o.mat, at: o.at != null ? o.at : y0,
         wear: o.wear != null ? o.wear : H.wear, foot: o.foot != null ? o.foot : y0 < 0.45, eave: o.eave != null ? o.eave : y1 > H.rTop - 0.05 });
     };
@@ -611,7 +615,7 @@
         sw = Math.min(sw, e + f.span / 2 - 0.1);
         if (f.s === H.doorSide && !H.noDoor && y0 < H.doorH && e > 0) sw = Math.min(sw, e - H.doorW / 2 - 0.42);
       }
-      if (sw > 0.27) {
+      if (sw > 0.27 && shutterRoom(op, f, cw, o.shut.w || 0.5)) {
         const S = o.shut;
         const so0 = sk + 0.005, so1 = sk + 0.045, rc = S.rail != null ? S.rail : shade(S.col, 1.22), ym = (y0 + y1) / 2;
         for (const sg of [-1, 1]) {
@@ -634,6 +638,17 @@
           }
         }
       }
+    };
+    // is there wall enough on this face for every window's open shutters, with a hand of wall between one pair and the next?
+    // (all of a face's windows have them, or none; one over 1.7 m wide never does)
+    const shutterRoom = function (op, f, cw, frac) {
+      const L = (H.openings || []).filter(function (h) { return h.s === f.s; }), wide = function (h) { return !h.door && h.t1 - h.t0 <= 1.7; };
+      const leaf = function (h) { return wide(h) ? cw + 0.035 + clamp((h.t1 - h.t0) * frac, 0.3, 0.7) : cw; };
+      const fits = function (a) {
+        if (Math.min(a.t0 + f.span / 2, f.span / 2 - a.t1) < leaf(a) + 0.1) return false;
+        return !L.some(function (h) { return h !== a && h.y1 > a.y0 && h.y0 < a.y1 && Math.max(h.t0 - a.t1, a.t0 - h.t1) < leaf(a) + leaf(h) + 0.15; });
+      };
+      return L.length ? L.every(function (h) { return !wide(h) || fits(h); }) : fits(op);
     };
     // half a ring standing on the wall, springing from y: a fanlight's or a door's arch
     H.archBand = function (f, tc, y, r0, r1, oA, oB, col) {
@@ -824,6 +839,8 @@
     function slopes(at, R, o, g) {
       const mat = roofMat(o), roof = o.roof, uc = g.uc, vc = g.vc, A = g.A, C = g.C, base = g.base, pitch = g.pitch, drip = DRIP(pitch);
       const cap = o.ridge != null ? o.ridge : shade(roof, 0.86), fasc = o.fascia, metal = mat === "seam" || mat === "corrugated";
+      // (the hips and the ridge are capped in the roof's own shingles; o.capMetal: in rolled lead or zinc, the ridge colour)
+      const shingled = !o.capMetal && (mat === "slate" || mat === "asphalt" || mat === "shake"), capCol = shade(roof, 0.93);
       const cut = function (pts) { for (const c of g.clips) { if (Math.abs(c[1]) < 1e8) pts = clipPoly(pts, c[0], c[1], c[2]); if (pts.length < 3) return null; } return pts; };
       const W = function (p) { return at(p[0], p[1], p[2]); };
       const dir = function (u, v, y) { const a = at(0, 0, 0), b = at(u, v, y); return [b[0] - a[0], b[1] - a[1], b[2] - a[2]]; };
@@ -832,7 +849,10 @@
         const L = q.map(W).filter(function (p, i, a) { return !near2(p, a[(i + 1) % a.length]); });
         if (L.length > 2) H.cover(L, dir(n[0], n[1], n[2]), m, col, { at: from ? W(from) : null, bare: bare });
       };
-      const face = function (pts, n, col, k) { const q = cut(pts); if (q) mesh.poly(q.map(W), dir(n[0], n[1], n[2]), col, k); };
+      const face = function (pts, n, col, k) {
+        const each = Array.isArray(k), q = cut(each ? pts.map(function (p, i) { return [p[0], p[1], p[2], k[i]]; }) : pts);
+        if (q) mesh.poly(q.map(W), dir(n[0], n[1], n[2]), col, each ? q.map(function (p) { return p[3]; }) : k);
+      };
       // a cap over the line p-q where two slopes with normals n1, n2 meet
       const ridgeCap = function (p, q, n1, n2, wid) {
         const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], l = Math.hypot(d[0], d[1], d[2]);
@@ -843,7 +863,8 @@
           const wl = Math.hypot(w[0], w[1], w[2]) || 1, dn = w[2] > 0 ? -1 : 1;              // down the slope
           w = [w[0] / wl * dn * wid, w[1] / wl * dn * wid, w[2] / wl * dn * wid];
           const up = 0.035, off = 0.014, e = [n[0] / nl * off, n[1] / nl * off, n[2] / nl * off];
-          face([[p[0], p[1], p[2] + up], [q[0], q[1], q[2] + up], [q[0] + w[0] + e[0], q[1] + w[1] + e[1], q[2] + w[2] + e[2]], [p[0] + w[0] + e[0], p[1] + w[1] + e[1], p[2] + w[2] + e[2]]], n, cap, [1.06, 1.06, 0.92, 0.92]);
+          const leaf = [[p[0], p[1], p[2] + up], [q[0], q[1], q[2] + up], [q[0] + w[0] + e[0], q[1] + w[1] + e[1], q[2] + w[2] + e[2]], [p[0] + w[0] + e[0], p[1] + w[1] + e[1], p[2] + w[2] + e[2]]];
+          if (shingled) cover(leaf, n, mat, capCol, null); else face(leaf, n, cap, [1.06, 1.06, 0.92, 0.92]);
         }
       };
       // the gutter along v = vo (sv: which way is out), and where a downpipe can leave it
@@ -969,7 +990,8 @@
     /* A CROSS GABLE: a gable whose ridge runs OUT through face f, its
        gable end standing in that face's plane (o.coreProj proud). tc, wg: its
        centre and width along the face; it runs `back` metres into the house
-       (where the main roof swallows it). Same options as H.roof. */
+       (where the main roof swallows it), and o.out metres before the wall (a
+       portico's). Same options as H.roof. */
     H.crossGable = function (f, tc, wg, back, o) {
       if (H.ctx && H.ctx.openRoof) {
         const base = (o && o.base != null) ? o.base : H.rTop;
@@ -977,7 +999,7 @@
       }
       const put = function (u0, u1, v0, v1, y0, y1, col) { H.fb(f, v0, v1, y0, y1, u0, u1, col); };
       put.at = function (u, v, y) { return H.at(f, v, y, u); };
-      return stack(put, { u0: -back, u1: 0, v0: tc - wg / 2, v1: tc + wg / 2 }, Object.assign({ kind: "gable", oneEnd: true }, o));
+      return stack(put, { u0: -back, u1: (o && o.out) || 0, v0: tc - wg / 2, v1: tc + wg / 2 }, Object.assign({ kind: "gable", oneEnd: true }, o));
     };
     // a flat roof's edge: a deep fascia slab oversailing the walls by `ov`,
     // `h` thick, its top at y (desert modern, the tech house, a porch deck)
@@ -1130,15 +1152,15 @@
     };
 
     /* ---- A PORCH on face f, t0..t1, `dep` deep. ---------------------------------
-       The deck's top is 3 cm UNDER the host's door threshold (0.13): the
-       door opens onto it, never into it. Posts at real spacing (o.bay,
+       The deck's top is a finger over the host's door sill (0.13; the leaf
+       swings in) and over a kerbed street's lawn (0.125), which else covers it. Posts at real spacing (o.bay,
        ~2.4 m), never in the doorway; a beam; a roof (shed / hip / flat / none);
        a rail on the open bays (o.railCol); steps where the walk meets the
        door. o:
          deckCol, postCol, beamCol, post (width) | round (radius: a turned
          or classical column), beamB (beam underside), beamH, roof {...stack
          options, kind}, railCol, skirtCol, ceilCol, noSteps                  */
-    H.DECK = 0.10;
+    H.DECK = 0.15;
     H.porch = function (f, t0, t1, dep, o) {
       const deck = H.DECK;
       H.porches.push({ f: f, t0: t0, t1: t1, dep: dep });
@@ -1181,6 +1203,14 @@
           }
         }
         H.solidF(f, t - pw / 2, t + pw / 2, deck, beamB, po - pw / 2, po + pw / 2);
+      }
+      // no room for a post either side of the door: the roof is carried off the wall, on a knee brace at each end
+      if (!pts.length) for (const t of [t0 + 0.12, t1 - 0.12]) {
+        const w = 0.05, foot = beamB - Math.min(0.85, dep * 0.62), reach = Math.min(dep - 0.12, (beamB - foot) * 1.05);
+        H.fb(f, t - w, t + w, foot - 0.1, beamB, 0.02, 0.15, pc);
+        if (H.free) H.tubeF(f, [t, foot + 0.05, 0.13], [t, beamB - 0.02, reach], 0.052, pc, 4);
+        else H.fb(f, t - w, t + w, beamB - 0.35, beamB, 0.15, reach * 0.5, pc);
+        H.fb(f, t - w, t + w, beamB - 0.1, beamB, 0.15, dep - pw - 0.08, pc);
       }
       // a spindle frieze hung under the beam between the posts
       if (o.frieze != null) {
@@ -1267,6 +1297,44 @@
         }
       }
     };
+    /* EARTH WALLS (H.free only): laid as mud is, SK thick to a coping about parTop.
+       o.rise: how much higher that stands over the street door. */
+    H.mudWalls = function (holes, SK, parTop, earth, o) {
+      o = o || {};
+      const earthD = shade(earth, 0.88), earthL = shade(earth, 1.06);
+      // one skin of mud from the ground to the coping, its corners a hand's curve, swelling at the foot
+      const RC = 0.38, ext = SK - RC, bh = 0.84, bo = 0.13;
+      for (const f of H.faces) H.skin(f, -0.3, parTop - 0.25, holes, earth, SK, { mat: "adobe", ext: ext, eave: false, foot: false });
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const X = sx * (H.W / 2 + ext), Z = sz * (H.D / 2 + ext), n = 5, a0 = sx > 0 ? (sz > 0 ? 0 : -Math.PI / 2) : (sz > 0 ? Math.PI / 2 : Math.PI);
+        const P = function (i, r, y) { const a = a0 + Math.PI / 2 * i / n; return [X + Math.cos(a) * r, y, Z + Math.sin(a) * r]; };
+        for (let i = 0; i < n; i++) {
+          const m = a0 + Math.PI / 2 * (i + 0.5) / n, nn = [Math.cos(m), 0, Math.sin(m)];
+          H.cover([P(i, RC + bo, -0.02), P(i + 1, RC + bo, -0.02), P(i + 1, RC + 0.004, bh), P(i, RC + 0.004, bh)], [nn[0], 0.15, nn[2]], "adobe", earthD);
+          H.cover([P(i, RC, bh), P(i + 1, RC, bh), P(i + 1, RC, parTop + 0.24), P(i, RC, parTop + 0.24)], nn, "adobe", earth);
+          mesh.poly([P(i, RC, parTop + 0.24), P(i + 1, RC, parTop + 0.24), P(i + 1, RC - 0.12, parTop + 0.36), P(i, RC - 0.12, parTop + 0.36)], [nn[0], 1, nn[2]], earthL);
+        }
+        const cap = []; for (let i = 0; i <= n; i++) cap.push(P(i, RC - 0.12, parTop + 0.36)); cap.push([X, parTop + 0.37, Z]);
+        mesh.poly(cap, [0, 1, 0], earthL);
+      }
+      for (const f of H.faces) {
+        const e = f.span / 2 + ext, nn = H.nrm(f), cuts = holes.filter(function (h) { return h.s === f.s && h.y0 < bh; }).map(function (h) { return [h.t0 - 0.02, h.t1 + 0.02]; });
+        for (const r of spans(-e, e, cuts)) {
+          H.cover([H.at(f, r[0], -0.02, SK + bo), H.at(f, r[1], -0.02, SK + bo), H.at(f, r[1], bh, SK + 0.004), H.at(f, r[0], bh, SK + 0.004)], [nn[0], 0.15, nn[2]], "adobe", earthD);
+          for (const q of [0, 1]) if (Math.abs(Math.abs(r[q]) - e) > 0.05) mesh.poly([H.at(f, r[q], -0.02, SK + bo), H.at(f, r[q], bh, SK + 0.004), H.at(f, r[q], -0.02, SK - 0.01)], f.horiz ? [q ? 1 : -1, 0, 0] : [0, 0, q ? 1 : -1], earthD);
+        }
+        // the coping: no two feet of it level, rising to the corners and over the door, rounded over by hand
+        const N = Math.max(8, Math.round(f.span / 0.8)), yb = parTop - 0.25;
+        const yt = function (i) { const t = -e + 2 * e * i / N, u = Math.min(t + e, e - t); return parTop + 0.24 * Math.exp(-u * u * 1.3) + (f.s === H.doorSide && o.rise || 0.16) * Math.exp(-t * t * (f.s === H.doorSide && o.rise ? 0.42 : 1.1)) + (i > 0 && i < N ? 0.09 * (H.hash(0xad40 + f.s * 31 + i) - 0.5) : 0); };
+        for (let i = 0; i < N; i++) {
+          const a = -e + 2 * e * i / N, b = -e + 2 * e * (i + 1) / N, ya = yt(i), y2 = yt(i + 1);
+          H.cover([H.at(f, a, yb, SK), H.at(f, b, yb, SK), H.at(f, b, y2, SK), H.at(f, a, ya, SK)], nn, "adobe", earth, { at: [0, 0, 0] });
+          mesh.poly([H.at(f, a, ya, SK), H.at(f, b, y2, SK), H.at(f, b, y2 + 0.11, SK - 0.12), H.at(f, a, ya + 0.11, SK - 0.12)], [nn[0], 0.8, nn[2]], earth, 1.03);
+          mesh.poly([H.at(f, a, ya + 0.11, SK - 0.12), H.at(f, b, y2 + 0.11, SK - 0.12), H.at(f, b, y2 + 0.07, -0.16), H.at(f, a, ya + 0.07, -0.16)], [0, 1, 0], earthL);
+          mesh.poly([H.at(f, a, ya + 0.07, -0.16), H.at(f, b, y2 + 0.07, -0.16), H.at(f, b, yb - 0.2, -0.2), H.at(f, a, yb - 0.2, -0.2)], [-nn[0], 0.2, -nn[2]], earth, 0.9);
+        }
+      }
+    };
     // the frieze: a board under the soffit, a bed mould in the angle over it
     H.frieze = function (y1, h, sk, col, faces) {
       H.belt(y1 - h, y1 - 0.045, [], sk + 0.022, col, { faces: faces });
@@ -1284,10 +1352,11 @@
        went. Laid when the openings are known, clear of them and the porch. */
     H.downpipes = function (sk, o) {
       H.late(function (holes) {
-        // o { y, col }: no gutter to be seen, it lies behind the cornice: the pipe comes out under it
+        // o { y, col }: no gutter to be seen, it lies behind the cornice: the pipe comes out under it. o { only }: on that face alone
+        const only = o && o.only != null ? o.only : null; if (only != null) o = null;
         const R = o ? { kind: "hip", base: o.y, gutter: o.col } : H._main;
         if (!R || R.gutter == null) return;
-        const fs = H.faces.filter(function (f) { return R.kind !== "gable" || (R.axis === "x") === f.horiz; });
+        const fs = H.faces.filter(function (f) { return only != null ? f.s === only : R.kind !== "gable" || (R.axis === "x") === f.horiz; });
         const clear = function (f, t) {
           if (holes.some(function (h) { return h.s === f.s && t + 0.12 > h.t0 - 0.13 && t - 0.12 < h.t1 + 0.13; })) return false;
           if (H.busy.some(function (h) { return h.s === f.s && t + 0.1 > h.t0 && t - 0.1 < h.t1; })) return false;
@@ -1483,6 +1552,8 @@
       const f = H.df, sk = o.skin || 0.04, col = o.col, cw = o.w || 0.16;
       const hw = H.doorW / 2 + 0.015, top = H.doorH + 0.02;
       const oA = sk - 0.012;
+      // where the digits go: on this wall's own face, clear of the casing
+      ctx.__number = { t: hw + (kind === "none" ? 0.2 : cw) + 0.24, n: Math.max(0.12, sk + 0.02) };
       if (kind === "casing" || kind === "pilaster" || kind === "ped" || kind === "fan") {
         const pp = kind === "casing" ? 0.035 : 0.09;
         for (const sg of [-1, 1]) {

@@ -9,6 +9,7 @@
      storeys  one or one a lot
      seed     moves the row to other ground, so every hash of place deals again
      yard     0 = the shells alone
+     hang     0 = gates and garage doors as they are far off
      exposure, sun   the film's exposure; how far east the sun stands
      dump     1 = what the triangles are, by mesh
    Cameras: at:x,y,z:lx,ly,lz with the row about 0,0, the street at +z; a lot is
@@ -18,7 +19,7 @@ CBZ.lab.kit("houses", {
   about: "a row of town homes with their yards at a town's own sizes; draws and triangles a lot",
   uses: ["street", "building"],
   files: ["src/city/house_yard.js", "src/world/island_dressing.js", "src/city/interiorlight.js", "src/city/metro_fabric.js", "src/city/house_metro.js"],
-  params: { style: "ranch,brickhouse,trailer", tier: "mid", storeys: "1", seed: "0", yard: "1", exposure: "0.62", sun: "34" },
+  params: { style: "ranch,brickhouse,trailer", tier: "mid", storeys: "1", seed: "0", yard: "1", hang: "1", exposure: "0.62", sun: "34" },
   duration: 0.5,
   setup: function (W, P) {
     const THREE = window.THREE, styles = String(P.style).split(","), n = styles.length;
@@ -33,7 +34,7 @@ CBZ.lab.kit("houses", {
     const S = W.add("street", { name: "street", lot: [n * LW, LD], footway: 2.2, road: 12 });
     const HL = CBZ.houseLot, rows = this.rows = [];
     const grass = new THREE.Mesh(new THREE.BoxGeometry(n * LW, 0.04, LD), new THREE.MeshLambertMaterial({ color: P.ground ? parseInt(P.ground, 16) : 0x33491f }));
-    grass.position.set(0, S.kit.profile.yLot + 0.004, 0); grass.receiveShadow = true; W.scene.add(grass);
+    grass.position.set(0, S.kit.profile.yLot - 0.014, 0); grass.receiveShadow = true; W.scene.add(grass);
     // the hashes are of the place: a row somewhere else is another row, so the ground is told a lie and the root is moved back
     for (let i = 0; i < n; i++) {
       const st = Math.max(1, +of(P.storeys, i) || 1), SH = of(P.tier, i) === "shack", tier = SH ? "poor" : of(P.tier, i), style = styles[i], TR = style === "trailer";
@@ -48,13 +49,13 @@ CBZ.lab.kit("houses", {
         backDoor: st >= 2 ? { t: p.w * 0.22 } : undefined });
       if (CBZ.cityFlushPools) CBZ.cityFlushPools();
       const shell = this.count(holder);
-      const yr = P.yard === "0" ? null : HL.dress(holder, Object.assign({}, p, { y: S.kit.profile.yLot + 0.024, storeys: st, tier: tier, wealth: tier === "poor" ? 0.2 : tier === "rich" ? 0.85 : 0.5, lot: { building: b } }));
+      const yr = P.yard === "0" ? null : HL.dress(holder, Object.assign({}, p, { y: S.kit.profile.yLot + 0.006, storeys: st, tier: tier, wealth: tier === "poor" ? 0.2 : tier === "rich" ? 0.85 : 0.5, lot: { building: b } }));
       if (CBZ.cityFlushPools) CBZ.cityFlushPools();
       const all = this.count(holder);
       root.position.x = -dx;
       rows.push({ style: style, worn: b.dressStyle, storeys: st, tier: tier, w: +p.w.toFixed(1), d: +p.d.toFixed(1), garage: !!p.garage, draws: all[0], tris: all[1], shellDraws: shell[0], shellTris: shell[1], yard: !!yr });
     }
-    if (HL.hang) { HL.hang(); W.scene.traverse(function (o) { if (o.isInstancedMesh && /^house-lot-/.test(o.name)) { o.position.x = -seed * 137; o.updateMatrix(); } }); }
+    if (HL.hang && P.hang !== "0") { HL.hang(); W.scene.traverse(function (o) { if (o.isInstancedMesh && /^house-lot-/.test(o.name)) { o.position.x = -seed * 137; o.updateMatrix(); } }); }
     this.S = S;
   },
   metro: function (holder, rows, x, st, tier, mode, i) {
