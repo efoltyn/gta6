@@ -2876,7 +2876,7 @@
     const ped = makePed(vs.x, vs.z, his, {
       rigSeed: ((Math.imul(Math.round(vs.x * 8), 73856093) ^ Math.imul(Math.round(vs.z * 8), 19349663)) + (lot._keeperNo | 0) * 7919) >>> 0,
       vendor: lot, kind: "vendor", wealth: 0.7, cash: 80 + ((vrng() * 200) | 0),
-      name: vendorName(lot), aggr: packsHeat ? 0.55 : 0.3,
+      name: vendorName(lot), aggr: packsHeat ? 0.55 : 0.3, outfit: b.keeperWear || undefined,
       archetype: "merchant", job: vendorName(lot).toLowerCase(),
       armed: packsHeat, weapon: packsHeat ? (lot.kind === "guns" ? "Carbine" : "Pistol") : null,
     });

@@ -5763,7 +5763,7 @@
     opts = opts || {};
     const dress = shellDress(ox, oz, storeys, opts), def = dress && dress.style && CBZ.facadeDef ? CBZ.facadeDef(dress.style) : null;
     if (!def || typeof CBZ.dressFacade !== "function") return null;
-    const FH = (opts.fh > 2.4 && opts.fh < 8) ? +opts.fh : FH_STD;
+    const FH = (opts.fh > 2.4 && opts.fh < 12) ? +opts.fh : FH_STD;
     const st = Math.min(storeys, Math.max(def.minStoreys || 1, 12)), cw = shellColorway(ox, oz, color, opts), wall = cw.color;
     const acc = [new Map(), new Map(), new Map(), new Map()];
     const box = function (x, y, z, bw, bh, bd, col) { skinNote(acc, w, d, x, y, z, bw, bh, bd, col); };
@@ -5865,7 +5865,7 @@
     const res = { w: lotW - 2 * s, d: lotD - 2 * s, setback: s, need: 0 };
     const dress = shellDress(cx, cz, storeys, opts);
     const dressDef = dress && dress.style && CBZ.facadeDef ? CBZ.facadeDef(dress.style) : null;
-    const FH = (opts.fh > 2.4 && opts.fh < 8) ? +opts.fh : FH_STD;
+    const FH = (opts.fh > 2.4 && opts.fh < 12) ? +opts.fh : FH_STD;
     const sMax = Math.max(s, Math.min((lotW - Math.max(8, lotW * FIT_MIN_FRAC)) / 2, (lotD - Math.max(8, lotD * FIT_MIN_FRAC)) / 2));
     const sides = doorSide == null ? [0, 1, 2, 3] : [doorSide];
     const hash = function (salt) { return CBZ.hash01 ? CBZ.hash01(cx, cz, salt) : 0.42; };
@@ -5990,7 +5990,7 @@
     // Shadowing FH here moves every derived dimension of this one shell with
     // it, and the record carries it out as `FH`, which occupy.js, the stair
     // core, the fitout, structural.js and the interior programs already read.
-    const FH = (opts && opts.fh > 2.4 && opts.fh < 8) ? +opts.fh : FH_STD;
+    const FH = (opts && opts.fh > 2.4 && opts.fh < 12) ? +opts.fh : FH_STD;
     opts = opts || {};
     // THE FACES THIS SHELL SHARES WITH A NEIGHBOUR (opts.party: face indices,
     // cityBuildings' party walls): no openings on them, no dressing past them
@@ -6453,7 +6453,7 @@
       kitRecs.push([x, y, z, bw, bh, bd, col]);
     }
     const veneerRecs = [];                        // the masonry veneer tiles, fixed planes for the resolver
-    let kitDressedDef = null, kitDoorDrawn = false, kitGlass = null;
+    let kitDressedDef = null, kitDoorDrawn = false, kitGlass = null, kitBlind = null;
     // the grammar's own window decisions (facade_kit F.windowStyle / F.windowFrame)
     let kitWinStyle = null, kitWinFrame = null;
     // where the grammar built the trade's sign panel (F.signPanel): the shop's
@@ -6760,6 +6760,7 @@
       // the kit's own door reveal brings a threshold of its own
       kitDoorDrawn = !!(dressed && ctxC.__kitDoor);
       kitGlass = ctxC.__glass || null;
+      kitBlind = ctxC.__blind || null;
       kitWinStyle = ctxC.__winStyle || null;
       kitWinFrame = ctxC.__winFrame != null ? ctxC.__winFrame : null;
       kitSign = ctxC.__sign || null;
@@ -6948,6 +6949,8 @@
     // shell shares with its neighbour, or the scan forced onto it, is not an
     // opening (the wall above a lower neighbour stands blank, as party walls do)
     if (PARTY) for (let i = openings.length - 1; i >= 0; i--) if (PARTY[openings[i].s]) openings.splice(i, 1);
+    // nor has a face its grammar calls blind (a cinema's flanks, a cold store: ctx.__blind = { face: 1 })
+    if (kitBlind) for (let i = openings.length - 1; i >= 0; i--) if (kitBlind[openings[i].s]) openings.splice(i, 1);
 
     // Banks, hospitals and other service trades keep their own bay and
     // sill pattern. Stop their ground-floor glass below the shop sign
