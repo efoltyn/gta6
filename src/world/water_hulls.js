@@ -284,29 +284,20 @@
   function addSeat(root, x, y, z, yaw, pad, frame) {
     const f = PARTS(root); f.chair(x, y, z, yaw, tone(pad, "side"), tone(frame, "silver")); f.fixture(1);
   }
-  function addTable(root, x, y, z, w, d, top, frame) {
-    addBox(root, w, 0.085, d, x, y + 0.75, z, top);
-    const leg = addBox(root, 0.13, 0.72, 0.13, x, y + 0.36, z, frame);
-    addBox(root, Math.min(w * 0.8, 0.47), 0.045, Math.min(0.44, d * 0.8), x, y + 0.022, z, frame);
-    return markFixture(root, leg, "table");
-  }
-  function addCabinet(root, x, y, z, w, h, d, material) {
-    const cabinet = addFixtureBox(root, "cabinet", w, h, d, x, y + h * 0.5, z, material);
-    const side = x < 0 ? 1 : -1, face = x + side * w * 0.5;
-    const count = Math.max(1, Math.round(d / 0.68));
-    for (let i = 0; i < count; i++) {
-      const cz = z - d * 0.5 + d * (i + 0.5) / count;
-      addBox(root, 0.025, h * 0.79, d / count - 0.035, face, y + h * 0.52, cz, M.wood());
-      addBox(root, 0.035, 0.035, 0.16, face + side * 0.025, y + h * 0.81, cz, M.chrome());
-    }
-    return cabinet;
-  }
+  // the furniture of a cabin (world/cabinkit.js), in the boat's one bag. w across her, d along her; side: which side its back is to
+  const placed = (root, x, y, z, yaw, fn) => { const f = PARTS(root), c = CBZ.cabin(f.b); c.at(x, y, z, yaw, () => fn(c)); f.fixture(1); };
+  function addTable(root, x, y, z, w, d, top) { placed(root, x, y, z, d > w ? Math.PI / 2 : 0, (c) => c.table(Math.max(w, d), Math.min(w, d), { top: top === M.teak() ? c.T.teak : c.T.walnutL })); }
+  function addCabinet(root, x, y, z, w, h, d) { placed(root, x, y, z, x < 0 ? Math.PI / 2 : -Math.PI / 2, (c) => c.credenza(d, { h: h, d: w })); }
+  // a sofa where there is the depth for one, a locker with cushions where there is not
+  function addSettee(root, x, y, z, w, d, side, back) { placed(root, x, y, z, -side * Math.PI / 2, (c) => w > 0.65 ? c.sofa(d, { d: w, F: c.T.navy, pillow: c.T.cognac }) : c.bench(d, w, 0.46, back == null ? 0.42 : back)); }
+  // read from astern: what a ship's display shows, out of city/screens.js's one sheet
+  let shown = null;
   function addScreen(root, x, y, z, w, h, yaw, material) {
-    const m = addFixtureBox(root, "display", w, h, 0.035, x, y, z, material);
-    m.rotation.y = yaw || 0;
-    const s = Math.sin(yaw || 0), c = Math.cos(yaw || 0);
-    addBox(root, w + 0.05, h + 0.05, 0.055, x + s * 0.025, y, z + c * 0.025, M.dark()).rotation.y = yaw || 0;
-    return m;
+    const SC = CBZ.screens; if (SC && !shown) { shown = SC.mat().clone(); shown.vertexColors = false; shown.name = "ship-screens"; shown._shared = true; }
+    const m = SC ? new THREE.Mesh(SC.box(SC.pick(x, z, ["radar", "map", "world"])), shown) : addBox(root, w, h, 0.02, 0, 0, 0, material), s = Math.sin(yaw || 0), c = Math.cos(yaw || 0);
+    if (SC) { m.scale.set(w, h, 0.02); root.add(m); } m.position.set(x, y, z); m.rotation.y = yaw || 0; m.castShadow = false;
+    addBox(root, w + 0.03, h + 0.03, 0.035, x + s * 0.016, y, z + c * 0.016, M.dark()).rotation.y = yaw || 0;
+    return markFixture(root, m, "display");
   }
   // Thin sea-glass, one visible face in either direction. A solid box of
   // double-sided car glass applied its transmission twice per pane, and two
@@ -1720,6 +1711,7 @@
     addFixtureBox: addFixtureBox, addFixtureCyl: addFixtureCyl, addWheel: addWheel,
     addSeat: addSeat, addTable: addTable, addCabinet: addCabinet, addScreen: addScreen,
     addCabinShell: addCabinShell,
+    addSettee: addSettee, placed: placed,
     addRail: addRail, addStairs: addStairs, stairDecks: stairDecks, addSlab: addSlab,
     mergeByMaterial: mergeByMaterial, finish: finish,
     M: M, propGroup: propGroup, navLights: navLights,
@@ -2353,9 +2345,8 @@
     addBox(b, 0.74, 0.08, 0.54, 1.20, 1.45, -6.63, teak);
     // COCKPIT: teak sole aft with an L-settee and a wet bar against the saloon.
     addBox(b, 3.6, 0.10, 4.4, 0, SHEER, -4.4, teak);
-    addBox(b, 2.3, 0.42, 0.55, -0.52, SHEER + 0.26, -6.29, pad);                 // transom settee
-    addBox(b, 0.55, 0.42, 2.0, -1.45, SHEER + 0.26, -5.02, pad);              // side settee
-    addBox(b, 1.2, 0.85, 0.5, -1.0, SHEER + 0.47, -2.5, dark);              // wet bar
+    placed(b, -0.52, SHEER + 0.05, -6.29, 0, (c) => c.bench(2.3, 0.55, 0.44, 0)); addSettee(b, -1.45, SHEER + 0.05, -5.00, 0.55, 1.9, -1, 0);
+    placed(b, -1.0, SHEER + 0.05, -2.5, Math.PI, (c) => c.credenza(1.2, { h: 0.87, d: 0.5, F: c.T.teak }));                                   // wet bar
     // SALOON / superstructure. Half-width 1.40 so the side decks (1.40..2.10)
     // stay clear — that gap IS the circulation loop.
     const SUP = 3.60;
@@ -2389,8 +2380,7 @@
     // helm. Keeping furniture to the sides makes the room traversable.
     addBox(b, 2.66, 0.08, 5.05, 0, SHEER + 0.08, 0.325, wood);
     addBox(b, 2.54, 0.06, 4.55, 0, SUP - 0.20, 0.22, liner);
-    addFixtureBox(b, "settee", 0.58, 0.52, 2.10, 0.98, SHEER + 0.36, -0.55, pad);
-    addFixtureBox(b, "settee-back", 0.12, 0.74, 2.10, 1.23, SHEER + 0.73, -0.55, pad);
+    addSettee(b, 1.00, SHEER + 0.10, -0.55, 0.58, 2.10, 1);
     addTable(b, 0.55, SHEER + 0.08, -0.55, 0.51, 1.05, wood, chrome);
     addCabinet(b, -1.02, SHEER + 0.08, 0.25, 0.46, 0.88, 1.35, liner);
     addFixtureBox(b, "galley-counter", 0.52, 0.10, 1.42, -0.98, SHEER + 1.00, 0.25, wood);
@@ -2654,15 +2644,13 @@
     // instead of being one giant console-shaped obstruction.
     addBox(b, 5.1, 0.08, 18.0, 0, Y.MAIN + 0.08, 0.4, wood);
     addSlab(b, 4.84, 0.06, 16.3, 0, Y.SUP1 - 0.20, 0.15, liner, YACHT_WELL_1);
-    addFixtureBox(b, "saloon-settee", 0.68, 0.50, 4.1, 1.88, Y.MAIN + 0.35, -4.4, pad);
-    addFixtureBox(b, "saloon-settee-back", 0.14, 0.78, 4.1, 2.18, Y.MAIN + 0.72, -4.4, pad);
+    addSettee(b, 1.88, Y.MAIN + 0.12, -4.4, 0.76, 4.1, 1);
     addTable(b, 0.72, Y.MAIN + 0.08, -4.4, 1.35, 1.25, wood, chrome);
     addTable(b, 0, Y.MAIN + 0.08, 1.25, 2.1, 1.25, wood, chrome);
     [[-0.72, 0.25], [0.72, 0.25], [-0.72, 2.25], [0.72, 2.25]].forEach(function (p) {
       addSeat(b, p[0], Y.MAIN + 0.08, p[1], p[1] < 1 ? 0 : Math.PI, pad, chrome);
     });
     addCabinet(b, -2.05, Y.MAIN + 0.08, 4.05, 0.62, 0.94, 3.0, liner);
-    addFixtureBox(b, "galley-counter", 0.72, 0.10, 3.0, -2.00, Y.MAIN + 1.07, 4.05, wood);
     addScreen(b, 2.28, Y.MAIN + 1.45, -1.5, 1.15, 0.72, Math.PI / 2, screen);
     [-5.0, 0.0, 5.0].forEach(function (z) {
       addFixtureBox(b, "ceiling-light", 0.95, 0.04, 0.28, 0, Y.SUP1 - 0.25, z, warm);
@@ -2704,11 +2692,9 @@
     // Skylounge aft of the bridge, distinct in palette and arrangement from
     // the main saloon below.
     addSlab(b, 4.30, 0.06, 12.8, 0, Y.SUP2 - 0.20, 0.15, liner, YACHT_WELL_2);
-    addFixtureBox(b, "skylounge-settee", 0.75, 0.48, 2.20, -1.65, Y.UPPER + 0.34, -1.58, pad);
-    addFixtureBox(b, "skylounge-settee-back", 0.14, 0.78, 2.20, -1.98, Y.UPPER + 0.72, -1.58, M.teakDk());
+    addSettee(b, -1.67, Y.UPPER + 0.08, -1.58, 0.76, 2.20, -1);
     addTable(b, -0.85, Y.UPPER + 0.08, -1.58, 0.63, 1.1, wood, chrome);
     addCabinet(b, 1.88, Y.UPPER + 0.08, 0.74, 0.54, 0.92, 2.6, liner);
-    addFixtureBox(b, "skylounge-bar", 0.65, 0.10, 2.6, 1.85, Y.UPPER + 1.08, 0.74, wood);
     // wheelhouse: raked screen, console, two helm chairs
     addPrism(b, 3.60, [[5.2, Y.UPPER + 0.16], [5.3, Y.UPPER + 1.05], [6.6, Y.UPPER + 1.10], [6.8, Y.UPPER + 0.16]], 0, dark);
     addWheel(b, "helm-wheel", 0.20, -0.85, Y.UPPER + 0.98, 5.19, chrome, 3).rotation.x = Math.PI / 2;

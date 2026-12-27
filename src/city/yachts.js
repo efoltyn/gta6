@@ -307,210 +307,106 @@
     return { rooms: rooms, bridge: bridge, suite: suite, hb: hb, z0: z0, z1: z1 };
   }
 
-  function* furnishTier(K, b, S, k) {
-    const P = tierPlan(S, k), hb = P.hb, M = K.M;
-    const y = S.deckY[k] + 0.15, h = S.deckH - 0.60, z0 = P.z0;
-    const walnut = M.wood(), teak = M.teak(), dark = M.dark(), ivory = M.liner(), brass = M.warm(), steel = M.chrome();
-    const navy = K.sharedMat("yc-navy", 0x1a3044, { emissive: 0x0a1828, ei: 0.36 });
-    const sea = K.sharedMat("yc-sea", 0x296364, { emissive: 0x0a2324, ei: 0.35 });
-    const leather = K.sharedMat("yc-cognac", 0x9f4d2c, { emissive: 0x2c1309, ei: 0.25 });
-    const accent = P.bridge ? navy : P.suite ? sea : [navy, leather, sea][k % 3];
-    const box = (x, dy, z, w, height, d, m) => K.addBox(b, w, height, d, x, y + dy, z, m);
-    const lamp = (x, z, base) => {
-      K.addCyl(b, 0.035, 0.36, x, y + base + 0.18, z, brass, 6);
-      K.addCyl(b, 0.17, 0.22, x, y + base + 0.40, z, ivory, 8);
-      K.addCyl(b, 0.155, 0.035, x, y + base + 0.29, z, brass, 8);
+  const IN = (s) => -s * Math.PI / 2, OUT = (s) => s * Math.PI / 2, FWD = 0, AFT = Math.PI;      // which way a piece looks; s: +1 port, -1 starboard
+  /* WHAT STANDS IN A TIER, piece by piece: [a piece of world/cabinkit.js, x, z, yaw, width, depth, height if it is solid, its arguments].
+     The builder draws the list and the deck record makes walls of the solid ones, so nobody walks through a berth. */
+  function cabinPlan(S, k) {
+    const P = tierPlan(S, k), hb = P.hb, h = S.deckH - 0.60, L = [], n = P.rooms.length;
+    const put = function (kind, x, z, yaw, w, d, tall) { L.push({ kind: kind, x: x, z: z, yaw: yaw, w: w, d: d, h: tall, a: Array.prototype.slice.call(arguments, 7) }); };
+    const F = P.bridge ? "navy" : P.suite ? "sea" : ["navy", "cognac", "sea"][k % 3], F2 = F === "cognac" ? "navy" : "cognac";
+    // a group by the windows: a sofa, its table, armchairs across from it where the beam allows
+    const seats = function (s, zc, len, o) {
+      const x = s * Math.min(hb - 0.78, 4.6), xt = x - s * 1.14, xc = x - s * 2.3, room = Math.abs(xt) - 0.70; o = o || {};
+      if (room > 0.45) put("rug", xt, zc, IN(s), len + 0.5, Math.min(2.9, room * 2), 0, len + 0.5, Math.min(2.9, room * 2), F);
+      put("sofa", x, zc, IN(s), len, 0.92, 0.75, len, { F: o.F || F, pillow: F2 });
+      if (room > 0.40) put("lowtable", xt, zc, IN(s), Math.min(1.8, len * 0.5), 0.72, 0.41, Math.min(1.8, len * 0.5), 0.72, k + (s > 0 ? 1 : 2));
+      if (Math.abs(xc) > 1.18) for (const e of [-1, 1]) put("sofa", xc, zc + e * 0.62, OUT(s), 0.86, 0.84, 0.75, 0.86, { d: 0.84, F: F2, n: 1, legs: true });
+      for (const e of [-1, 1]) put("sidetable", x + s * 0.12, zc + e * (len / 2 + 0.30), IN(s), 0.44, 0.44, 0, 0.22, 0.55, true);
     };
-    const run = P.z1 - z0, mid = z0 + run / 2;
-    // Recessed overhead strips, coaming and thin sole inlays. Leave the
-    // stairwells open on both the floor and the overhead.
-    for (const side of [-1, 1]) {
-      box(side * (hb - 0.16), h - 0.08, mid, 0.24, 0.16, run - 0.18, walnut);
-      box(side * (hb - 0.29), h - 0.08, mid, 0.035, 0.06, run - 0.18, brass);
-      box(side * (hb - 0.11), 0.07, mid, 0.08, 0.14, run - 0.18, walnut);
-      if (hb > 3.0) box(side * 0.71, 0.006, mid, 0.042, 0.012, run - 0.15, brass);
-    }
-    // Entry lobby, flanked by stairs. One side remains free on the main
-    // deck for a fitted drinks cabinet. Its opposite is a nav desk upstairs.
-    if (k === 0 || P.suite) {
-      const side = k === 0 ? -1 : (k % 2 ? -1 : 1);
-      const x = side * (hb - 0.47), z = z0 + 2.04;
-      K.addCabinet(b, x, y, z, 0.64, 0.87, 2.72, ivory);
-      box(x, 0.924, z, 0.74, 0.11, 2.81, walnut);
-      lamp(x, z - 0.89, 0.98);
-      for (let i = 0; i < 5; i++) {
-        const j = z + i * 0.17;
-        K.addCyl(b, 0.066, 0.25, x, y + 1.105, j, i % 2 ? sea : navy, 6);
-        K.addCyl(b, 0.031, 0.10, x, y + 1.28, j, brass, 6);
+    for (let i = 0; i < n; i++) {
+      const R = P.rooms[i], t = R.type, mid = R.z + R.len / 2, next = P.rooms[i + 1], fa = R.z + 0.09, ff = R.z + R.len - 0.09;
+      for (const s of [-1, 1]) {
+        // the wall behind him and the wall ahead: its middle, how much of it furniture may take
+        const wa = hb - R.opening - 0.52, xa = s * (R.opening + 0.18 + wa / 2), wf = next ? hb - next.opening - 0.52 : 0, xf = next ? s * (next.opening + 0.18 + wf / 2) : 0;
+        const low = function (fwd, art, seed) {
+          const w = Math.min(2.6, (fwd ? wf : wa) - 0.1), x = fwd ? xf : xa, z = fwd ? ff : fa, dir = fwd ? -1 : 1, yaw = fwd ? AFT : FWD; if (fwd && !next || w < 0.8) return;
+          put("credenza", x, z + dir * 0.26, yaw, w, 0.48, 0.8, w, {}); put("dressed", x, z + dir * 0.26, yaw, w, 0, 0, w, 0.8, seed);
+          if (art === "tv") put("tv", x, z, yaw, w, 0, 0, "world", Math.min(1.5, w * 0.8), Math.min(1.5, w * 0.8) * 0.5625, 1.52); else if (art) put("chart", x, z, yaw, w, 0, 0, Math.min(1.5, w * 0.62), Math.min(1.5, w * 0.62) * 0.6, 1.62); else put("seascape", x, z, yaw, w, 0, 0, Math.min(1.5, w * 0.62), Math.min(1.5, w * 0.62) * 0.6, 1.62, seed);
+        };
+        const shelves = function (fwd) { const w = Math.min(3.2, fwd ? wf : wa); if (fwd && !next || w < 0.8) return; put("bookcase", fwd ? xf : xa, fwd ? ff - 0.18 : fa + 0.18, fwd ? AFT : FWD, w, 0.36, h - 0.12, w, h - 0.12, i + k * 3 + (s > 0 ? 1 : 0)); };
+        const seed = i + k + (s > 0 ? 1 : 0);
+        for (const z of [R.z + 0.95, R.z + R.len - 0.95]) put("drape", s * (hb - 0.21), z, IN(s), 0.62, 0, 0, 0.62, h - 0.2);
+        if (t === "lounge") { seats(s, mid, Math.min(4.2, R.len * 0.5)); low(false, null, seed); if (s > 0) low(true, "tv", seed); else shelves(true); }
+        else if (t === "library") { shelves(false); shelves(true); seats(s, mid, Math.min(2.6, R.len * 0.4), { F: "cognac" }); }
+        else if (t === "bar") {
+          if (s === (k % 2 ? 1 : -1) || wa < 1.7) { seats(s, mid, Math.min(3.4, R.len * 0.45)); low(false, null, seed); low(true, "chart", seed); continue; }
+          const w = Math.min(3.4, wa), cw = w - 0.55, cx = s * (hb - 0.34 - cw / 2); put("backbar", xa, fa + 0.17, FWD, w, 0.46, h - 0.1, w, h - 0.1, seed); put("counter", cx, fa + 1.58, FWD, cw, 0.62, 1.08, cw, F2);
+          const m = Math.max(2, Math.floor(cw / 0.72)); for (let j = 0; j < m; j++) put("stool", cx + ((j + 0.5) / m - 0.5) * cw, fa + 2.30, FWD, 0.4, 0.4, 0, 0.76, F);
+          const left = ff - (fa + 3.0); if (left > 2.6) seats(s, fa + 3.0 + left / 2, Math.min(3.0, left - 1.4));
+        } else if (t === "dining") {
+          const len = Math.min(4.4, R.len * 0.56), m = Math.max(2, Math.floor(len / 0.74)), x = s * Math.min(hb - 1.50, 3.3), both = Math.abs(x) > 1.75;
+          put("rug", x, mid, IN(s), len + 1.3, Math.min(3.0, (Math.abs(x) - 0.7) * 2), 0, len + 1.3, Math.min(3.0, (Math.abs(x) - 0.7) * 2), F2); put("table", x, mid, IN(s), len, 1.04, 0.75, len, 1.04, { set: m, sides: both ? [1, -1] : [1] });
+          for (let j = 0; j < m; j++) for (const q of both ? [-1, 1] : [-1]) put("chair", x + s * q * 0.80, mid + ((j + 0.5) / m - 0.5) * len, q < 0 ? OUT(s) : IN(s), 0.5, 0.5, 0, F2);
+          for (const e of len > 2.6 ? [-1, 1] : [0]) put("pendant", x, mid + e * len * 0.25, FWD, 0, 0, 0, 0, h, 0, h - 1.62);
+          low(false, null, seed); low(true, s > 0 ? "chart" : null, seed + 1);
+        } else if (t === "charts" || t === "office") {
+          const chart = t === "charts", len = Math.min(3.6, R.len * 0.5), x = s * Math.min(hb - 0.95, 3.6), scr = chart ? ["radar", "map"] : ["sheet", "mail"];
+          put("table", x, mid, IN(s), len, 1.0, 0.75, len, 1.0, {}); if (chart) put("spread", x, mid, IN(s), 0, 0, 0);
+          for (const e of [-1, 1]) { const z = mid + e * len * (chart ? 0.34 : 0.25); put("monitor", x + s * 0.24, z, IN(s), 0, 0, 0, scr[e > 0 ? 1 : 0], 0, 0.75, 0, 0.62, 0.36); put("chair", x - s * 0.80, z, OUT(s), 0.5, 0.5, 0, F); }
+          put("lamp", x + s * 0.2, mid, IN(s), 0, 0, 0, chart ? 0.24 : 0, 0.75, 0); low(false, chart ? "chart" : null, seed); shelves(true);
+        } else {
+          if (s > 0 && t === "suite" && hb < 3.1) continue;
+          const w = Math.min(1.86, R.len * 0.33), x = s * (hb - 1.45), xr = Math.abs(x) - 0.3, dr = Math.min(3.0, (xr - 0.68) * 2);
+          if (dr > 1.2) put("rug", s * xr, mid, IN(s), w + 1.5, dr, 0, w + 1.5, dr, F); put("berth", x, mid, IN(s), w, 2.1, 0.62, w, 2.1, t === "suite" ? "sea" : F, w + 1.3, 0.98);
+          for (const e of [-1, 1]) put("nightstand", s * (hb - 0.58), mid + e * (w / 2 + 0.36), IN(s), 0.54, 0.44, 0.52, 0.54);
+          if (wa > 1.1) { const q = Math.min(2.4, wa); put("wardrobe", xa, fa + 0.29, FWD, q, 0.56, h - 0.12, q, h - 0.12, s > 0 ? 1 : 2); }
+          if (next && wf > 1.2) { put("vanity", xf, ff - 0.27, AFT, 1.3, 0.5, 0.76, 1.3, t === "suite" || s > 0 ? {} : { desk: "mail" }); put("stool", xf, ff - 0.86, AFT, 0.4, 0.4, 0, 0.48, F2); }
+          if (R.len > 6.6) { const z = mid + w / 2 + 1.55; put("sofa", s * (hb - 0.86), z, IN(s), 0.88, 0.84, 0.75, 0.88, { d: 0.84, F: F2, n: 1, legs: true, pillow: "sand" }); put("sidetable", s * (hb - 0.70), z - 0.72, IN(s), 0.44, 0.44, 0, 0.22, 0.52); }
+        }
       }
     }
+    // the lobby: a sideboard along one side, a settee with its lamps along the other
+    if (k === 0 || P.suite) { const s = k === 0 ? -1 : (k % 2 ? -1 : 1), x = s * (hb - 0.56), z = P.z0 + 2.04; put("credenza", x, z, IN(s), 2.7, 0.48, 0.86, 2.7, { h: 0.86 }); put("dressed", x, z, IN(s), 2.7, 0, 0, 2.7, 0.86, k + 2); }
+    if (n && hb >= 4.4) {
+      const s = k % 2 ? 1 : -1, x = s * Math.min(2.05, hb * 0.49), a = k === 0 ? P.z0 + 1.08 : tierStair(S, k - 1).zTop + 0.53, len = P.rooms[0].z - a - 0.75;
+      if (len > 1.35) { const m = Math.ceil(len / 3.4), w = (len - (m - 1) * 0.62) / m; for (let i = 0; i < m; i++) { put("sofa", x, a + w / 2 + i * (w + 0.62), IN(s), w, 0.86, 0.75, w, { d: 0.86, F: F, pillow: i % 2 ? "sand" : F2 }); if (i) put("sidetable", x, a + i * (w + 0.62) - 0.31, IN(s), 0.44, 0.44, 0, 0.23, 0.55, true); } }
+    }
+    if (n) for (const s of [-1, 1]) {
+      const R = P.rooms[0], w = hb - R.opening - 0.52, x = s * (R.opening + 0.18 + w / 2), z = R.z - 0.09, r = Math.min(0.46, w * 0.24), side = s === (k % 2 ? 1 : -1); if (w < 0.7) continue;
+      if (side) put("seascape", x, z, AFT, w, 0, 0, Math.min(1.5, w * 0.7), Math.min(1.5, w * 0.7) * 0.62, 1.55, k); else put("rose", x, z, AFT, w, 0, 0, r, 1.5);
+      if (w > 1.9 && hb < 4.4) { const q = Math.min(2.4, w - 0.1); put("credenza", x, z - 0.26, AFT, q, 0.48, 0.8, q, {}); put("dressed", x, z - 0.26, AFT, q, 0, 0, q, 0.8, k); }
+    }
+    return L;
+  }
+  const LABELS = { suite: "Owner’s suite", guest: "Guest stateroom", dining: "Dining room", charts: "Chart room", lounge: "Saloon", library: "Library", bar: "Cocktail bar", office: "Study" };
+
+  function* furnishTier(K, b, S, k) {
+    const P = tierPlan(S, k), hb = P.hb, y = S.deckY[k] + 0.15, h = S.deckH - 0.60, z0 = P.z0, run = P.z1 - z0, mid = z0 + run / 2, f = CBZ.boatParts.of(b, K.M), T = CBZ.cabin.T;
+    const F = T[P.bridge ? "navy" : P.suite ? "sea" : ["navy", "cognac", "sea"][k % 3]], box = (B, m, w, height, d, x, dy, z, r) => B.box(m, w, height, d, x, y + dy, z, { r: r || 0 });
+    // twenty metres or so of her at a time: what is far down the ship, or behind him, is not drawn
+    const N = Math.max(1, Math.round(run / 20)), part = run / N, C = []; for (let i = 0; i < N; i++) C.push(CBZ.cabin()); const of = (z) => C[Math.max(0, Math.min(N - 1, Math.floor((z - z0) / part)))];
+    // the overhead's valance with the light behind it, the skirting; both stay clear of the stairwells
+    for (const s of [-1, 1]) { box(f.b, T.walnut, 0.24, 0.16, run - 0.18, s * (hb - 0.16), h - 0.08, mid, 0.01); box(f.b, "gold", 0.012, 0.012, run - 0.18, s * (hb - 0.284), h - 0.154, mid); box(f.b, T.walnut, 0.03, 0.12, run - 0.18, s * (hb - 0.125), 0.06, mid, 0.006); C.forEach((c, i) => box(c.b, "glow", 0.03, 0.02, part - 0.1, s * (hb - 0.30), h - 0.012, z0 + part * (i + 0.5))); }
     if (P.rooms.length) {
-      const end = P.rooms[0].z, d = end - z0;
-      const last = P.rooms[P.rooms.length - 1], runner = last.z + last.len - z0;
-      box(0, 0.011, z0 + runner / 2, 1.24, 0.022, runner - 0.22, accent);
-      // Lobby ceiling inset. Keep it entirely BETWEEN the two stairwells.
-      const lightW = Math.min(1.04, Math.max(0.38, hb * 0.72 - 1.45));
-      box(0, h - 0.050, z0 + d / 2, lightW, 0.09, d - 0.64, walnut);
-      box(0, h - 0.102, z0 + d / 2, lightW - 0.17, 0.025, d - 0.92, brass);
-      if (hb >= 4.4) {
-        const side = k % 2 ? 1 : -1;
-        const bx = side * Math.min(2.05, hb * 0.49);
-        // Island settee opposite the upward flight, beyond the stair head.
-        const back = k === 0 ? z0 + 1.08 : tierStair(S, k - 1).zTop + 0.53;
-        const len = end - back - 0.65;
-        if (len > 1.35) {
-          const z = back + len * 0.5;
-          box(bx, 0.16, z, 0.73, 0.32, len, walnut);
-          box(bx + side * 0.32, 0.60, z, 0.18, 0.78, len, accent);
-          const n = Math.ceil(len / 0.94);
-          for (let i = 0; i < n; i++) {
-            const at = back + len * (i + 0.5) / n;
-            if (n >= 6 && i % 4 === 2 && i + 2 < n) {
-              // Break up the long salon banquette with recessed reading tables.
-              box(bx - side * 0.085, 0.47, at, 0.69, 0.30, len / n - 0.02, walnut);
-              box(bx - side * 0.085, 0.645, at, 0.70, 0.05, len / n, teak);
-              lamp(bx, at, 0.67);
-            } else {
-              box(bx - side * 0.085, 0.42, at, 0.70, 0.20, len / n - 0.03, ivory);
-            }
-          }
-          for (const dir of [-1, 1]) {
-            box(bx, 0.56, z + dir * (len / 2 - 0.07), 0.86, 0.48, 0.14, accent);
-            box(bx + side * 0.105, 0.71, z + dir * (len / 2 - 0.44), 0.24, 0.44, 0.50, leather).rotation.z = side * 0.20;
-          }
-        }
-      }
+      const last = P.rooms[P.rooms.length - 1], a = z0 + 0.11, e = last.z + last.len - 0.11, d = P.rooms[0].z - z0; C.forEach((c, i) => { const p = Math.max(a, z0 + part * i), q = Math.min(e, z0 + part * (i + 1)); if (q > p) c.at(0, y, (p + q) / 2, 0, () => c.runner(1.24, q - p, F)); });
+      const lw = Math.min(1.04, Math.max(0.38, hb * 0.72 - 1.45)); box(C[0].b, T.walnut, lw, 0.07, d - 0.64, 0, h - 0.035, z0 + d / 2, 0.012); box(C[0].b, "glow", lw - 0.2, 0.01, d - 0.9, 0, h - 0.072, z0 + d / 2);
     }
-    for (let i = 0; i < P.rooms.length; i++) {
-      const R = P.rooms[i], t = R.type, z = R.z, mid = z + R.len / 2;
-      const sleep = t === "suite" || t === "guest", dine = t === "dining";
-      const shade = sleep ? sea : dine ? leather : accent;
-      const wing = hb - R.opening;
-      const labels = { suite: "Owner’s suite", guest: "Guest stateroom", dining: "Dining room", charts: "Chart room",
-        lounge: "Saloon", library: "Library", bar: "Cocktail bar", office: "Study" };
-      K.declareRoom(b, "yc-" + k + "-" + i, labels[t]);
-      // A timber-lined portal, with a real opening between the two wings.
-      // The stepped reveals frame the next room without closing its sightline.
-      box(0, h - 0.125, z, hb * 2 - 0.16, 0.25, 0.22, walnut);
-      box(0, h - 0.258, z, R.opening * 2, 0.026, 0.20, brass);
-      for (const side of [-1, 1]) {
-        const x = side * (hb - wing * 0.50);
-        box(x, h * 0.5, z, wing, h, 0.12, walnut);
-        box(x, h * 0.52, z - 0.067, wing - 0.19, h * 0.82, 0.025, shade);
-        box(side * (R.opening + 0.07), h * 0.5, z - 0.015, 0.14, h, 0.24, teak);
-        box(side * (R.opening + 0.24), h * 0.62, z - 0.10, 0.062, 0.74, 0.075, brass);
-        box(side * hb * 0.48, h - 0.028, mid, 0.16, 0.05, R.len * 0.74, brass);
-        if (!i && wing > 1.25) {
-          const r = Math.min(0.53, wing * 0.225), cy = h * 0.54;
-          if (side === (k % 2 ? 1 : -1)) {
-            // Sunset marquetry opposite the compass. Alternate the skyline by deck.
-            const sun = x - side * r * 0.63;
-            box(x, cy, z - 0.104, r * 2.75, r * 2.06, 0.044, teak);
-            box(x, cy, z - 0.135, r * 2.54, r * 1.86, 0.024, ivory);
-            box(x, cy, z - 0.156, r * 2.27, r * 1.60, 0.023, navy);
-            K.addCyl(b, r * 0.29, 0.023, sun, y + cy + r * 0.26, z - 0.179, brass, 16).rotation.x = Math.PI / 2;
-            box(x, cy - r * 0.455, z - 0.184, r * 2.27, r * 0.69, 0.038, sea);
-            for (let j = 0; j < 6; j++) {
-              const ht = r * (0.18 + ((j * 3 + k) % 5) * 0.11);
-              box(x + side * r * (0.95 - j * 0.19), cy - r * 0.11 + ht / 2, z - 0.188, r * 0.19, ht, 0.022, dark);
-            }
-            for (let j = 0; j < 3; j++) box(sun, cy - r * (0.21 + j * 0.15), z - 0.211,
-              r * (0.61 - j * 0.16), r * 0.043, 0.018, brass);
-          } else {
-            box(x, cy, z - 0.104, r * 2.45, 2.45 * r, 0.044, teak);
-            box(x, cy, z - 0.135, r * 2.25, 2.25 * r, 0.026, walnut);
-            K.addCyl(b, r, 0.042, x, y + cy, z - 0.166, brass, 20).rotation.x = Math.PI / 2;
-            K.addCyl(b, r * 0.89, 0.045, x, y + cy, z - 0.187, navy, 20).rotation.x = Math.PI / 2;
-            for (let n = 0; n < 8; n++) {
-              const a = Math.PI * n / 4;
-              box(x - Math.sin(a) * r * 0.74, cy + Math.cos(a) * r * 0.74, z - 0.22,
-                r * 0.055, r * (n % 2 ? 0.12 : 0.23), 0.025, brass).rotation.z = a;
-            }
-            box(x, cy, z - 0.24, r * 0.09, 1.31 * r, 0.031, ivory).rotation.z = side * 0.37;
-            K.addCyl(b, r * 0.13, 0.035, x, y + cy, z - 0.26, brass, 8).rotation.x = Math.PI / 2;
-          }
-          if (wing > 2.25) {
-            // Slatted credenza with a pair of lamps beneath the artwork.
-            const w = Math.min(2.50, wing * 0.76);
-            box(x, 0.32, z - 0.42, w, 0.64, 0.52, walnut);
-            box(x, 0.68, z - 0.42, w + 0.07, 0.08, 0.58, teak);
-            for (const dir of [-1, 1]) {
-              box(x + dir * w * 0.245, 0.37, z - 0.69, w * 0.46, 0.46, 0.035, accent);
-              lamp(x + dir * w * 0.40, z - 0.45, 0.72);
-            }
-          }
-        }
-      }
-      if (sleep) {
-        // Berths face the ocean, both bolsters and the folded cover land
-        // on the mattress. The nightstands and lights flank each headboard.
-        for (const side of [-1, 1]) {
-          if (side > 0 && t === "suite" && hb < 3.1) continue;
-          const x = side * (hb - 1.20), w = Math.min(1.94, R.len * 0.34);
-          box(x, 0.20, mid, 2.10, 0.4, w, walnut);
-          box(x, 0.50, mid, 2.04, 0.23, w, ivory);
-          box(x - side * 0.34, 0.65, mid, 1.36, 0.09, w + 0.06, shade);
-          box(x - side * 0.74, 0.705, mid, 0.22, 0.035, w + 0.08, brass);
-          box(x + side * 1.02, 0.68, mid, 0.12, 1.36, w + 0.08, walnut);
-          for (const dir of [-1, 1]) {
-            box(x + side * 0.66, 0.71, mid + dir * w * 0.24, 0.49, 0.18, w * 0.42, M.pad()).rotation.z = side * 0.16;
-            const nz = mid + dir * (w * 0.5 + 0.34);
-            box(x + side * 0.68, 0.28, nz, 0.64, 0.56, 0.53, walnut);
-            lamp(x + side * 0.68, nz, 0.56);
-          }
-        }
-      } else if (dine || t === "charts" || t === "office") {
-        for (const side of [-1, 1]) {
-          const x = side * Math.min(hb - 0.83, hb * 0.58), d = Math.min(4.8, R.len * 0.55);
-          K.addTable(b, x, y, mid, 1.12, d, dine ? teak : walnut, steel);
-          const n = dine ? Math.min(4, Math.floor(d)) : 2;
-          for (let j = 0; j < n; j++) {
-            const pz = mid + ((j + 0.5) / n - 0.5) * d;
-            K.addSeat(b, x - side * 0.93, y, pz, side * Math.PI / 2, shade, steel);
-            if (dine) K.addCyl(b, 0.145, 0.024, x - side * 0.31, y + 0.81, pz, ivory, 10);
-            else {
-              box(x, 0.803, pz, 0.41, 0.02, 0.55, ivory);
-              box(x + side * 0.32, 0.96, pz, 0.045, 0.34, 0.045, steel);
-              K.addScreen(b, x + side * 0.32, y + 1.23, pz, 0.62, 0.36, side * Math.PI / 2, M.screen());
-            }
-          }
-          if (dine) {
-            box(x, h - 0.28, mid, 0.03, 0.56, 0.03, brass);
-            K.addCyl(b, 0.29, 0.17, x, y + h - 0.57, mid, brass, 10);
-          }
-        }
-      } else {
-        for (const side of [-1, 1]) {
-          const x = side * Math.min(hb - 0.69, 3.70), d = Math.min(4.6, R.len * 0.62);
-          if (side === 1 && (t === "bar" || t === "library")) {
-            K.addCabinet(b, x, y, mid, 0.62, 0.91, d, ivory);
-            box(x, 0.98, mid, 0.78, 0.14, d + 0.1, teak);
-            for (let j = 0; j < 7; j++) {
-              box(x, 1.23, mid + (j - 3) * 0.20, 0.24, 0.36, 0.15, [navy, leather, sea][j % 3]);
-            }
-          } else {
-            // A fitted sectional with a recessed plinth, separate cushions
-            // and returns at both ends. The coffee table clears the cushions.
-            box(x, 0.17, mid, 0.78, 0.34, d, walnut);
-            box(x + side * 0.32, 0.65, mid, 0.17, 0.70, d, shade);
-            for (let j = 0; j < 4; j++) {
-              box(x - side * 0.07, 0.43, mid + (j - 1.5) * d / 4, 0.66, 0.20, d / 4 - 0.035, ivory);
-            }
-            for (const dir of [-1, 1]) {
-              box(x, 0.47, mid + dir * (d * 0.5 - 0.08), 0.88, 0.62, 0.16, shade);
-              box(x + side * 0.12, 0.72, mid + dir * (d * 0.5 - 0.49), 0.22, 0.42, 0.53, leather).rotation.z = side * 0.21;
-            }
-            if (Math.abs(x) >= 2.16) {
-              const cx = x - side * 1.07;
-              box(cx, 0.24, mid, 0.48, 0.48, 1.18, walnut);
-              box(cx, 0.51, mid, 0.76, 0.06, 1.87, teak);
-              box(cx, 0.56, mid - 0.48, 0.34, 0.04, 0.47, ivory);
-            }
-          }
-        }
+    // each room's bulkhead: panelled on both faces, an opening between teak jambs
+    for (const R of P.rooms) {
+      const wing = hb - R.opening, pw = wing - 0.30, i = P.rooms.indexOf(R), c = of(R.z); K.declareRoom(b, "yc-" + k + "-" + i, LABELS[R.type]);
+      box(f.b, T.walnut, hb * 2 - 0.16, 0.25, 0.22, 0, h - 0.125, R.z, 0.012); box(f.b, "gold", R.opening * 2, 0.012, 0.18, 0, h - 0.256, R.z);
+      for (const s of [-1, 1]) {
+        box(f.b, T.walnut, wing, h, 0.12, s * (hb - wing / 2), h / 2, R.z); box(f.b, T.teak, 0.14, h - 0.24, 0.24, s * (R.opening + 0.07), (h - 0.24) / 2, R.z, 0.014); box(f.b, "gold", 0.012, h - 0.24, 0.03, s * (R.opening - 0.002), (h - 0.24) / 2, R.z);
+        for (const q of [0, Math.PI]) c.at(s * (R.opening + 0.14 + pw / 2), y, R.z + (q ? -0.06 : 0.06), q, () => c.panelling(pw, h - 0.25, F));
+        for (let j = 0; j < 3; j++) c.downlight(s * hb * 0.5, y + h, R.z + R.len * (j + 0.5) / 3);
       }
       yield;
     }
+    let n = 0; for (const q of cabinPlan(S, k)) {
+      const c = of(q.z), a = q.a.map((v) => typeof v === "string" && T[v] ? T[v] : v && typeof v === "object" ? Object.assign({}, v, v.F && { F: T[v.F] }, v.pillow && { pillow: T[v.pillow] }) : v);
+      c.at(q.x, y, q.z, q.yaw, () => c[q.kind].apply(null, a)); K.markFixture(b, null); if (++n % 6 === 0) yield;
+    }
+    for (let i = 0; i < N; i++) { C[i].done(b, K.M, 0, y + 1, z0 + part * (i + 0.5), CBZ.deviceClass === "phone" ? 32 : 55); yield; }
   }
 
   const buildYacht = CBZ.steps(function* (S, art) {
@@ -661,9 +557,7 @@
     // anchors — a propuse anchor is world-space and this deck sails away.
     for (let i = 0; i < 4; i++) {
       const lx = (i < 2 ? 1 : -1) * (poolW * 0.5 + 1.5), lz = poolZ + (i % 2 ? 1.4 : -1.4);
-      K.addBox(b, 0.78, 0.14, 2.05, lx, FB + 0.36, lz, pad);
-      K.addBox(b, 0.10, 0.42, 0.10, lx + 0.34, FB + 0.20, lz + 0.85, chrome);
-      K.addBox(b, 0.10, 0.42, 0.10, lx - 0.34, FB + 0.20, lz + 0.85, chrome);
+      K.placed(b, lx, FB + 0.07, lz, 0, (c) => c.lounger());
     }
 
     // SIDE DECKS as ribbons ON the deck edge. The 0.62 L boxes they used to be
@@ -1092,6 +986,7 @@
           walls.push({ x: side * (hb - wing * 0.5), z: room.z, w: wing, d: 0.14, y0: wy0, y1: y1 });
         }
       }
+      for (const q of cabinPlan(S, k)) if (q.h) { const turned = Math.abs(Math.sin(q.yaw)) > 0.5; walls.push({ x: q.x, z: q.z, w: turned ? q.d : q.w, d: turned ? q.w : q.d, y0: wy0, y1: S.deckY[k] + 0.15 + q.h }); }
       if (k < S.tiers) {
         const y = S.deckY[k + 1] + 0.08;
         decks.push({ x: 0, z: (S.supZ0[k] + S.supZ0[k + 1]) * 0.5, w: S.supHB[k] * 2, d: Math.abs(S.supZ0[k + 1] - S.supZ0[k]), top: y });
@@ -1718,11 +1613,9 @@
     // Compact convertible saloon with a clear aft threshold and forward aisle.
     K.addBox(b, 2.74, 0.08, 4.20, 0, SHEER + 0.08, 0.50, wood);
     K.addBox(b, 2.60, 0.05, 3.60, 0, SHEER + 1.94, 0.42, liner);
-    K.addFixtureBox(b, "saloon-settee", 0.55, 0.46, 1.75, 1.02, SHEER + 0.34, -0.10, pad);
-    K.addFixtureBox(b, "saloon-settee-back", 0.12, 0.70, 1.75, 1.27, SHEER + 0.68, -0.10, pad);
+    K.addSettee(b, 1.04, SHEER + 0.12, -0.10, 0.55, 1.75, 1);
     K.addTable(b, 0.55, SHEER + 0.08, -0.10, 0.48, 0.92, wood, chrome);
     K.addCabinet(b, -1.05, SHEER + 0.08, 0.70, 0.46, 0.86, 1.45, liner);
-    K.addFixtureBox(b, "galley-counter", 0.54, 0.09, 1.45, -1.02, SHEER + 0.99, 0.70, wood);
     K.addCabinet(b, -0.48, SHEER + 0.12, 2.21, 1.12, 0.70, 0.45, liner);
     K.addScreen(b, -0.38, SHEER + 1.02, 2.02, 0.54, 0.35, 0, screen);
     K.addFixtureBox(b, "saloon-light", 0.72, 0.04, 0.25, 0, SHEER + 1.90, 0.35, warm);
@@ -2002,8 +1895,7 @@
     K.addBox(b, 2.02, 0.08, 4.25, 0, 0.48, 1.15, wood);
     K.addBox(b, 1.94, 0.05, 3.90, 0, SHEER + 1.37, 1.20, liner);
     for (const side of [1, -1]) {
-      K.addFixtureBox(b, "cabin-settee", 0.54, 0.38, 1.70, side * 0.72, 0.72, 0.65, pad);
-      K.addFixtureBox(b, "cabin-settee-back", 0.12, 0.62, 1.70, side * 0.96, 1.02, 0.65, pad);
+      K.addSettee(b, side * 0.74, 0.52, 0.65, 0.54, 1.70, side);
       yield;
     }
     // Folding leaf stowed over the port settee, leaving 0.84 m to the berth.
@@ -2015,7 +1907,6 @@
     K.addBox(b, 1.58, 0.055, 0.75, 0, 0.89, 2.38, stripe);
     K.addFixtureBox(b, "v-berth", 1.55, 0.28, 1.55, 0, 0.72, 2.72, pad);
     K.addCabinet(b, -0.92, 0.52, -0.42, 0.42, 0.72, 0.92, liner);
-    K.addFixtureBox(b, "galley-counter", 0.50, 0.08, 0.92, -0.90, 1.29, -0.42, wood);
     K.addScreen(b, 0.86, 1.38, -0.30, 0.44, 0.27, Math.PI / 2, screen);
     K.addSeat(b, 0.68, 0.52, -0.45, 0, pad, chrome);
     K.addStairs(b, 0, 0.90, -0.975, -1, 0.52, SHEER - 0.23, 3, teak);
