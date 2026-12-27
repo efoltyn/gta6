@@ -13088,29 +13088,14 @@
         }
       }
     }
-    // HEDGES: clipped box with a rounded top, leafy texture, broken at the mouths
-    const hedgeM = parkMat(0x6f9a5a, "grass");
+    // HEDGES, clipped and broken at the mouths: a dark body, the leaves on it (world/vegetation.js)
+    const hedgeM = parkMat(0x1b260d), leafed = [];
     const hw = lw / 2 - 0.9, hd = ld / 2 - 0.9, gap = 2.6;
-    function hedge(len, x, z, alongX) {
-      // a clipped hedge with a rounded, lumpy crown (city/streetprops_kit.js);
-      // the old one was a flat slab with a half-cylinder laid on it
-      const HK = CBZ.streetPropKit && CBZ.streetPropKit.hedge;
-      if (HK) {
-        const hg = HK(len, 0.82, 0.62, 1.5);
-        add(hg, hedgeM, x, Y, z, { cast: true, ry: alongX ? 0 : Math.PI / 2 });
-        return;
-      }
-      const body = new THREE.BoxGeometry(alongX ? len : 0.6, 0.55, alongX ? 0.6 : len);
-      uvMetres(body, 1.5, 1.5);
-      add(body, hedgeM, x, Y + 0.275, z, { cast: true });
-      const top = new THREE.CylinderGeometry(0.3, 0.3, len, 10, 1, false, -Math.PI / 2, Math.PI);
-      uvMetres(top, 1.5, len / 1.2);
-      // the half-cylinder is the +z half about +y; lay it down so its axis
-      // runs along the hedge and the round side faces up
-      top.rotateX(-Math.PI / 2);                 // axis -> z, round side -> +y
-      if (alongX) top.rotateY(Math.PI / 2);      // axis -> x
-      add(top, hedgeM, x, Y + 0.55, z, { cast: true });
-    }
+    const hedge = function (len, x, z, alongX) {
+      const n = Math.max(1, Math.round(len / 1.3)), ry = alongX ? 0 : Math.PI / 2;
+      add(new THREE.BoxGeometry(len - 0.1, 0.70, 0.40), hedgeM, x, Y + 0.35, z, { cast: true, ry: ry });
+      for (let i = 0; i < n; i++) { const t = ((i + 0.5) / n - 0.5) * len; leafed.push([alongX ? x + t : x, Y, alongX ? z : z + t, ry + (i & 1 ? Math.PI : 0), len / n / 1.16, 0.74, 0.80]); }
+    };
     for (const s of [-1, 1]) {
       const L = hw - gap / 2, Ld = hd - gap / 2;
       for (const e of [-1, 1]) {
@@ -13118,6 +13103,7 @@
         hedge(Ld, cx + s * hw, cz + e * (gap / 2 + Ld / 2), false);
       }
     }
+    if (CBZ.vegetationKit) CBZ.vegetationKit.shrubs(root, "hedge", leafed);
     // RAILING at the lot edge: 0.75 m steel pickets on two rails, gaps at the
     // path mouths, one merged vertex-coloured mesh per park
     if (CBZ.kerbBake && VCM) {
@@ -13149,16 +13135,12 @@
       } catch (e) { /* a railing is never worth a failed park */ }
     }
 
-    // TREES in the lawn quadrants (clear of paths/fountain), from the tree
-    // grammar + vegetation kit. 3 rng draws per tree, as before.
+    // TREES in the lawn quadrants, clear of the paths and the fountain. (3 rng draws a tree: what is built after counts on it)
     const VK = CBZ.vegetationKit;
-    const GRAM = !!(CBZ.treeCrownGeo && CBZ.treeTrunkGeo);
     const REG = !!(CBZ.CONFIG && CBZ.CONFIG.TREES_V2 !== false && CBZ.treeRegisterTree);
     if (REG && makePark._regRoot !== root && CBZ.treeAuditResetSite) {
       CBZ.treeAuditResetSite("park"); makePark._regRoot = root;   // reset once per world build
     }
-    const trunkM = VK ? VK.material("wood", 0x86674a) : parkMat(0x6b4a2a);
-    const leafMs = VK ? [VK.material("foliage", 0x5f9a4c), VK.material("foliage", 0x6fa452)] : [parkMat(0x3f7d3a), parkMat(0x4f9942)];
     let vi = 0;
     const feet = [], afar = [];
     // (the two north quadrants hold the playground and the pavilion,
@@ -13168,36 +13150,23 @@
       const x = cx + qx * w * tf + (rng() - 0.5) * 2.0;
       const z = cz + qz * d * tf + (rng() - 0.5) * 2.0;
       lot.groundTrees.push({ x, z });                    // the painted mulch ring (city/cityground.js)
-      const th = 2.2 + rng() * 1.0;                     // trunk height to the crown
-      const hv = CBZ.hash01 ? CBZ.hash01(x, z, 9103) : 0.5;
-      const conifer = (vi++ % 2 === 0);
-      const trunkH = th + 1.0;
-      const r0 = conifer ? 1.7 + hv * 0.4 : 2.1 + hv * 0.6, h0 = conifer ? 4.4 : 3.6 + hv * 0.8;
-      if (GRAM) {
-        const tg = CBZ.treeTrunkGeo({ rTop: 0.12, rBase: 0.22, h: trunkH, seg: 7, roots: 5, rise: 0.25, dip: 0.05, spread: 1.8,
-          flare: 1.45, uvRepeat: 3, site: "park" });
-        if (CBZ.streetPropKit) CBZ.streetPropKit.barkShade(tg);   // no colour attribute = a black trunk
-        const t = add(tg, trunkM, x, Y - 0.04, z, { cast: true, ry: hv * 6.28 });   // seated: the flare meets the turf
-        afar.push({ x: x, y: Y, z: z, h: th - 0.3, top: th - 0.3 + h0, r: r0, bole: 0.2, conifer: conifer, hex: vi % 2 ? 0x6fa452 : 0x5f9a4c, ry: hv * 6.28 });
-        const cg = CBZ.treeCrownGeo({ tiers: conifer ? 3 : 2, r: r0, h: h0, seg: 7, taper: 0.66, site: "park", leaf: !!VK, cards: conifer ? 16 : 18, seed: (hv * 1000) | 0 });
-        const lf = VK && VK.leaves ? VK.leaves(cg, vi % 2 ? 0x6fa452 : 0x5f9a4c) : { geometry: cg, material: leafMs[vi % 2] };
-        const c = add(lf.geometry, lf.material, x, Y + th - 0.3, z, { cast: true, ry: hv * 6.28 });
-        if (VK && cg.userData && cg.userData.leafCards && VK.depthMaterial) c.customDepthMaterial = VK.depthMaterial("foliage");
-        CBZ.colliders.push({ minX: x - 0.28, maxX: x + 0.28, minZ: z - 0.28, maxZ: z + 0.28, ref: t, noCam: true, noBreach: true });
-      } else {
-        const t = add(new THREE.CylinderGeometry(0.16, 0.24, trunkH, 7), trunkM, x, Y + trunkH / 2, z, { cast: true });
-        add(new THREE.ConeGeometry(r0, h0, 8), leafMs[vi % 2], x, Y + th + h0 / 2 - 0.3, z, { cast: true });
-        CBZ.colliders.push({ minX: x - 0.28, maxX: x + 0.28, minZ: z - 0.28, maxZ: z + 0.28, ref: t, noCam: true, noBreach: true });
-      }
-      if (REG) CBZ.treeRegisterTree("park", Y, [x - 0.22, Y - 0.09, z - 0.22, x + 0.22, Y + trunkH, z + 0.22,
-        x - r0, Y + th - 0.3, z - r0, x + r0, Y + th - 0.3 + h0, z + r0]);
-      feet.push(x, Y, z, r0 * 1.15, 0);                  // (the mulch ring is painted into the lot splat)
+      const grown = rng(), hv = CBZ.hash01 ? CBZ.hash01(x, z, 9103) : 0.5, conifer = (vi++ % 2 === 0);
+      if (!VK || !VK.planted) continue;
+      const PT = VK.planted(conifer ? "fir" : "big"), sc = (conifer ? 1.05 : 0.82) + grown * 0.22, hex = PT.hex[vi % 2], ry = hv * 6.28, y = Y - 0.04;
+      const put = function (g, m, h) { const o = add(g, m, x, h, z, { cast: true, ry: ry }); o.scale.setScalar(sc); o.updateMatrix(); return o; };
+      const t = put(PT.wood, VK.material("wood", PT.bark), y), lf = VK.leaves(PT.crown, hex), c = put(lf.geometry, lf.material, y + PT.seat * sc);
+      if (VK.depthMaterial) c.customDepthMaterial = VK.depthMaterial("foliage");
+      const y0 = y + PT.seat * sc, y1 = y0 + PT.h * sc, r = PT.r * sc, b = PT.bole * 1.5 * sc;
+      afar.push({ x: x, y: Y, z: z, h: y0 - Y, top: y1 - Y, r: r, bole: PT.bole * sc, conifer: conifer, hex: hex, ry: ry });
+      CBZ.colliders.push({ minX: x - b, maxX: x + b, minZ: z - b, maxZ: z + b, ref: t, noCam: true, noBreach: true });
+      if (REG) CBZ.treeRegisterTree("park", Y, [x - b, Y - 0.09, z - b, x + b, y0 + 0.3, z + b, x - r, y0, z - r, x + r, y1, z + r]);
+      feet.push(x, Y, z, r * 1.15, 0);                  // (the mulch ring is painted into the lot splat)
     }
     if (CBZ.treeFoot) CBZ.treeFoot.add(root, feet, { name: "park", fogScale: 0.10 });
     /* the four from afar, for the way back into town (world/far_stand.js). What says that the park stands is a pebble in the
        bed of its first tree: an instanced mesh, which no batch pass folds into another mesh */
     if (CBZ.farStand && CBZ.farStand.wanted() && afar.length) {
-      const key = "park@" + Math.round(cx) + "," + Math.round(cz), here = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.03), trunkM, 1);
+      const key = "park@" + Math.round(cx) + "," + Math.round(cz), here = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.03), parkMat(0x5a5048), 1);
       here.setMatrixAt(0, new THREE.Matrix4()); here.position.set(afar[0].x, Y + 0.01, afar[0].z); here.name = "park-stands"; root.add(here);
       CBZ.farStand.trees(key, root, afar); CBZ.farStand.real(key, here);
     }
