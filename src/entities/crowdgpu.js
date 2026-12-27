@@ -51,7 +51,7 @@
    PUBLIC
   CBZ.crowdGPU = {
      ok(), bake(), clip(id) -> {id, index, n, period, radPerM, phase0},
-     look({build, skin, shirt, pants, hair, shoes, sleeve}) -> look id,
+     look({build, skin, shirt, pants, hair, shoes, sleeve, hairStyle, heritage}) -> look id,
      layer({name, cap, parent, maxDraw, near, mid, kit}) -> L: L.begin(); L.add(x,y,z,yaw,look,clip,
        phase,rate); L.commit(); L.clear(); L.dispose(),
      dressRig(ch, look), rigOpts(look), now(), audit(), layout() }
@@ -210,10 +210,18 @@
     ROWS += n; CLIPS.push(c); CLIP_IX[c.id] = c;
     return true;
   }
+  /* THEIR HAIR. A cut is an outline from here, and six of them a body cover every cut there is (character.js HAIR_STYLES, `far`:
+     which one it is on the man's body and on the woman's). All six lie on the one skull of the baked body and the card shows the
+     one its owner wears; the last body draws the like ones as one. The first is what is worn under a hat, and by whoever says nothing. */
   const BODIES = [
-    { build: "m", hairStyle: "short", longHair: false },
-    { build: "f", hairStyle: "long", longHair: true },
+    { build: "m", hairStyle: "short", longHair: false, cuts: ["short", "buzz", "curly", "afro", "balding", "long"], tiny: [0, 0, 2, 2, 4, 5] },
+    { build: "f", hairStyle: "long", longHair: true, cuts: ["long", "bun", "bob", "pixie", "afro", "curls"], tiny: [0, 1, 2, 1, 4, 0] },
   ];
+  const HAIR = 128;                                   // (a part's class: HAIR + a bit for each cut it stands for, and 64 if no helmet goes over it)
+  function outline(style, body) {
+    const I = style && CBZ.human && CBZ.human.hairInfo ? CBZ.human.hairInfo(style) : null, far = I && I.far ? I.far.split(" ")[body] : style;
+    return CBZ.stickLook ? 0 : Math.max(0, BODIES[body].cuts.indexOf(far));
+  }
   const SEAT = { cushion: 0.45, floorBelow: 0.45 };   // the seated clips' chair (arena seats read the same kit number)
   // palette slots (aPart.y)
   const S_SKIN = 0, S_SHIRT = 1, S_PANTS = 2, S_HAIR = 3, S_SHOES = 4, S_SLEEVE = 5, S_FIXED = 6;
@@ -241,7 +249,7 @@
     palIx.set(hex, best);
     return best;
   }
-  // looks: {build, skin, shirt, pants, hair, shoes, sleeve} -> id
+  // looks: {build, skin, shirt, pants, hair, shoes, sleeve, hairStyle, heritage} -> id
   const LOOKS = [], LOOK_IX = new Map();
   function look(o) {
     o = o || {};
@@ -257,9 +265,11 @@
     const civilian = !!o.civilian && !CBZ.stickLook;
     const seed = (Math.imul(rec.pants ^ rec.shirt, 2654435761) ^ Math.imul(rec.hair ^ rec.shoes, 2246822519)) >>> 0;
     rec.cut = civilian && !o.hatted && rec.sleeve !== skin ? [0, 3, 4, 0, 3, 4, 3, 0][seed & 7] : 0;
-    // (the cut he has when he comes near and is a body: one that looks from here like the short or the long hair he is drawn with)
-    rec.style = civilian && CBZ.hairPick ? CBZ.hairPick({ skin: skin, fem: !!body, long: body ? 2 : false, roll: seed | 0 }) : BODIES[body].hairStyle;
-    const key = rec.cut + "|" + rec.style + "|" + body + "|" + rec.skin + "|" + rec.shirt + "|" + rec.pants + "|" + rec.hair + "|" + rec.shoes + "|" + rec.sleeve;
+    // the cut he wears, here and when he comes near and is a body (o.hairStyle; o.heritage: whose hair it is, and whose face)
+    rec.heritage = o.heritage || null;
+    rec.style = o.hairStyle || (civilian && CBZ.hairPick ? CBZ.hairPick({ heritage: rec.heritage, skin: skin, fem: !!body, roll: seed | 0 }) : BODIES[body].hairStyle);
+    rec.hairCut = outline(rec.style, body);
+    const key = rec.cut + "|" + rec.style + "|" + (rec.heritage || "") + "|" + body + "|" + rec.skin + "|" + rec.shirt + "|" + rec.pants + "|" + rec.hair + "|" + rec.shoes + "|" + rec.sleeve;
     let id = LOOK_IX.get(key);
     if (id != null) return id;
     rec.ix = [palIndex(rec.skin), palIndex(rec.shirt), palIndex(rec.pants), palIndex(rec.hair), palIndex(rec.shoes), palIndex(rec.sleeve)];
@@ -338,15 +348,17 @@
       if (!mat || Array.isArray(mat) || mat.transparent && mat.opacity < 0.9) continue;
       const region = regionOf.get(m) || null;
       if (far && region === "face" && !/^farEyes$/.test(m.name)) continue;   // the brow decal: sub-pixel out there
+      const ud = m.userData || {};
       // (hair: its closed shape. The near one is strands cut out by the hair's own shader, which nobody here has)
-      let geo = (m.userData && m.userData.hairLods && m.userData.hairLods.far) || m.geometry;
+      const shapes = ud.cgCuts || [(ud.hairLods && ud.hairLods.far) || m.geometry];
+      for (let q = 0; q < shapes.length; q++) {
+      let geo = shapes[q];
       if (!geo || !geo.attributes || !geo.attributes.position) continue;
       if (!geo.attributes.normal) { geo = geo.clone(); geo.computeVertexNormals(); }
       const P = geo.attributes.position, N = geo.attributes.normal, base = pos.length / 3;
       // GEAR (see gear()): a part only some people wear carries its class in
       // the slot's high bits (slot + 16 * class); the colour slot is the low bits
-      const ud = m.userData || {};
-      const slot = (ud.cgSlot != null ? ud.cgSlot : slotOf(m, region)) + 16 * (ud.cgGear | 0);
+      const slot = (ud.cgSlot != null ? ud.cgSlot : slotOf(m, region)) + 16 * (ud.cgCuts ? HAIR + (1 << q) + (ud.cgGear === 3 ? 64 : 0) : ud.cgGear | 0);
       let c = mat.color ? mat.color : new THREE.Color(1, 1, 1);
       // a decal's white base colour means "the texture decides": the eye line is dark
       if ((slot & 15) === S_FIXED && mat.map && c.r > 0.9 && c.g > 0.9 && c.b > 0.9) c = new THREE.Color(0x2a2220);
@@ -354,18 +366,20 @@
       const VC = (slot & 15) === S_FIXED && mat.vertexColors && geo.attributes.color ? geo.attributes.color : null;
       // bare skin keeps its own record in place of a colour nobody reads: what is shut in, its blood, its lips
       // (entities/faces.js record; world/materials.js draws it: the crowd's face is shaded as a whole body's is)
-      const FX = (slot & 15) === S_SKIN ? geo.attributes.bodyFx : null, plain = (slot & 15) === S_SKIN || (slot & 15) === S_SLEEVE;
+      // (and hair how deep in it he looks there and how thin it grows, which shows the skin)
+      const FX = (slot & 15) === S_SKIN ? geo.attributes.bodyFx : null, plain = (slot & 15) === S_SKIN || (slot & 15) === S_SLEEVE, HX = (slot & 15) === S_HAIR ? geo.attributes.bodyFx : null;
 
       for (let v = 0; v < P.count; v++) {
         pos.push(P.getX(v), P.getY(v), P.getZ(v));
         nrm.push(N.getX(v), N.getY(v), N.getZ(v));
         if (VC) col.push(VC.getX(v), VC.getY(v), VC.getZ(v));
         else if (FX && FX.getW(v) > 0.01 && FX.getW(v) < 0.26) col.push(FX.getX(v), FX.getY(v), FX.getZ(v));
-        else if (plain) col.push(0, 0.5, 0.3); else col.push(c.r, c.g, c.b);
+        else if (plain) col.push(0, 0.5, 0.3); else if ((slot & 15) === S_HAIR) col.push(HX ? HX.getX(v) : 0, HX ? HX.getY(v) : 0, 0); else col.push(c.r, c.g, c.b);
         part.push(b, slot);
       }
       if (geo.index) { const I = geo.index; for (let k = 0; k < I.count; k++) idx.push(base + I.getX(k)); }
       else for (let k = 0; k < P.count; k++) idx.push(base + k);
+      }
     }
     return {
       position: new Float32Array(pos), normal: new Float32Array(nrm), color: new Float32Array(col),
@@ -373,12 +387,14 @@
       verts: pos.length / 3, tris: idx.length / 3,
     };
   }
+  // which of its body's cuts a part of the hair is
+  const cutOf = function (slot) { return Math.round(Math.log2(Math.floor(slot / 16 + 0.001) & 63)); }, CLOSE = { buzz: 0.026, balding: 0.030, bun: 0.034, pixie: 0.040, short: 0.040 };
   /* A THIN MAN WITH A FACE. Past ten metres a man of a crowd was five thousand triangles for as long as there was allowance,
      and after that three and a half thousand with two dark marks for eyes; three hundred of them stood behind one another at
      the Mansion's gate on a phone, two million triangles for people of whom one saw a forehead. This is the light body, corner
      by corner gathered into small cells, each part as fine as it is seen (a torso five centimetres, his head whole):
      a fifth of it, and he keeps his brows, his lids, his eyes and his mouth. M = mergeRig(...), bones = the meshes it is of. */
-  function thinned(M, bones, regionOf) {
+  function thinned(M, bones, regionOf, B) {
     const cellOf = function (m) {
       const n = m.name || "", r = regionOf.get(m) || "";
       if (n === "crowd-front") return 0.004;
@@ -391,7 +407,9 @@
     const nv = M.position.length / 3, to = new Int32Array(nv).fill(-1), at = new Map(), pos = [], nrm = [], col = [], part = [], num = [], idx = [], had = new Set();
     for (let v = 0; v < nv; v++) {
       const b = M.part[v * 2], C = CELL[b]; if (!C || !C[0]) continue; const x = M.position[v * 3], y = M.position[v * 3 + 1], z = M.position[v * 3 + 2];
-      const key = b + ":" + Math.round(x * C[1] / C[0]) + ":" + Math.round(y * C[2] / C[0]) + ":" + Math.round(z * C[3] / C[0]) + ":" + (M.color[v * 3] > 0.45 ? 1 : 0); let k = at.get(key);
+      // (a cut that lies on the skin is cut finer than one that stands off it, or the skull comes through)
+      const slot = M.part[v * 2 + 1], c = slot >= 16 * HAIR && CLOSE[B.cuts[cutOf(slot)]] || C[0];
+      const key = b + ":" + slot + ":" + Math.round(x * C[1] / c) + ":" + Math.round(y * C[2] / c) + ":" + Math.round(z * C[3] / c) + ":" + (M.color[v * 3] > 0.45 ? 1 : 0); let k = at.get(key);
       if (k === undefined) { k = num.length; at.set(key, k); num.push(0); pos.push(0, 0, 0); nrm.push(0, 0, 0); col.push(0, 0, 0); part.push(b, M.part[v * 2 + 1]); }
       num[k]++; for (let i = 0; i < 3; i++) col[k * 3 + i] += M.color[v * 3 + i]; pos[k * 3] += x; pos[k * 3 + 1] += y; pos[k * 3 + 2] += z; nrm[k * 3] += M.normal[v * 3]; nrm[k * 3 + 1] += M.normal[v * 3 + 1]; nrm[k * 3 + 2] += M.normal[v * 3 + 2]; to[v] = k;
     }
@@ -412,13 +430,13 @@
     mid: { torso: ["y", 8, 4], waist: ["y", 7, 2], pelvis: ["y", 6, 3], armsUpper: ["y", 5, 3], armsLower: ["y", 5, 2], hands: ["z", 4, 2], legsUpper: ["y", 5, 3], legsLower: ["y", 5, 3], shoes: ["z", 4, 3], head: ["y", 8, 5], hair: ["y", 8, 4], gear: ["", 5, 3] },
     tiny: { torso: ["y", 5, 3], waist: ["y", 4, 2], pelvis: ["y", 4, 2], armsUpper: ["y", 3, 2], armsLower: ["y", 3, 2], legsUpper: ["y", 4, 2], legsLower: ["y", 4, 2], shoes: ["z", 3, 2], head: ["y", 6, 4], hair: ["y", 6, 3], gear: ["", 4, 2] },
   };
-  function hulls(M, bones, regionOf, tiny) {
-    const K = tiny ? HULL.tiny : HULL.mid, pos = [], nrm = [], col = [], part = [], idx = [], at = bones.map(function () { return []; }), q = new THREE.Quaternion(), t = new THREE.Vector3(), AX = { x: 0, y: 1, z: 2 };
-    for (let i = 0; i < M.index.length; i += 3) at[M.part[M.index[i] * 2]].push(M.index[i], M.index[i + 1], M.index[i + 2]);
+  function hulls(M, bones, regionOf, B, tiny) {
+    const K = tiny ? HULL.tiny : HULL.mid, pos = [], nrm = [], col = [], part = [], idx = [], at = bones.map(function () { return new Map(); }), q = new THREE.Quaternion(), t = new THREE.Vector3(), AX = { x: 0, y: 1, z: 2 };
+    for (let i = 0; i < M.index.length; i += 3) { const v = M.index[i], A = at[M.part[v * 2]], k = M.part[v * 2 + 1]; let T = A.get(k); if (!T) A.set(k, T = []); T.push(v, M.index[i + 1], M.index[i + 2]); }
     const seen = {}; let small = 0;
-    for (let b = 0; b < bones.length; b++) {
-      const T = at[b], m = bones[b]; if (!T.length) continue;
-      const slot = M.part[T[0] * 2 + 1], cls = Math.floor(slot / 16 + 0.001), bare = m.name === "armBare", r = m.name === "shoe_sole" ? "sole" : m.name === "farEyes" ? "eyes" : cls && cls !== 3 ? "gear" : bare ? "armsLower" : m.name === "legBare" ? "legsLower" : regionOf.get(m) || "";
+    for (let b = 0; b < bones.length; b++) for (const [had, T] of at[b]) {
+      const m = bones[b]; let slot = had; const cls = Math.floor(slot / 16 + 0.001), bare = m.name === "armBare", r = m.name === "shoe_sole" ? "sole" : m.name === "farEyes" ? "eyes" : cls && cls !== 3 && cls < HAIR ? "gear" : bare ? "armsLower" : m.name === "legBare" ? "legsLower" : regionOf.get(m) || "";
+      if (tiny && cls >= HAIR) { const k = cutOf(slot); if (B.tiny[k] !== k) continue; B.tiny.forEach(function (as, j) { if (as === k && j !== k) slot += 16 * (1 << j); }); }
       const S = new THREE.Vector3(); m.matrixWorld.decompose(t, q, S); const sc = [S.x || 1, S.y || 1, S.z || 1], P = function (v, k) { return M.position[v * 3 + k] * sc[k]; };
       const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < T.length; i++) for (let k = 0; k < 3; k++) { const x = P(T[i], k); if (x < lo[k]) lo[k] = x; if (x > hi[k]) hi[k] = x; }
       const c0 = [0, 0, 0]; for (let i = 0; i < T.length; i++) for (let k = 0; k < 3; k++) c0[k] += M.color[T[i] * 3 + k] / T.length;
@@ -433,7 +451,7 @@
       for (let j = 0; j < R; j++) {
         const f = r === "torso" && !neck ? (R === 4 ? [0, 0.4, 0.82, 1] : [0, 0.76, 1])[j] : j / (R - 1), pt = [],
           // (a head: his neck, his jaw, mouth, eyes, brow, by the head's own measure, chin 0 .. crown .60)
-          h = r === "head" ? ((R === 4 ? [-0.16, 0.03, 0.30, 0.52] : [-0.16, 0.02, 0.15, 0.33, 0.52])[j] - 0.30) * sc[1] : lo[a] + (0.035 + 0.93 * f) * size[a];
+          h = r === "head" ? ((R === 4 ? [-0.16, 0.03, 0.30, 0.52] : [-0.16, 0.02, 0.15, 0.33, 0.52])[j] - 0.30) * sc[1] : lo[a] + (0.035 + (r === "hair" ? 0.89 : 0.93) * f) * size[a];
         for (let i = 0; i < T.length; i += 3) for (let e = 0; e < 3; e++) {
           const A = T[i + e], B = T[i + (e + 1) % 3], ha = P(A, a) - h, hb = P(B, a) - h; if (ha > 0 === hb > 0) continue;
           const g = ha / (ha - hb); pt.push(P(A, u) + (P(B, u) - P(A, u)) * g, P(A, v) + (P(B, v) - P(A, v)) * g);
@@ -446,7 +464,7 @@
           // (hair is open before the face: where there is none in this direction the tube goes inside the skull)
           if (r === "hair") { const wide = Math.cos(Math.PI / N * 1.05); for (let n = 0; n < pt.length; n += 2) { const x = pt[n] - cu, y = pt[n + 1] - cv, l = Math.hypot(x, y); if (x * du + y * dv > l * wide) far = Math.max(far, l); } far = far ? far * (tiny ? 1.1 : 1.04) : (u1 - u0) * 0.2; }
           else { for (let n = 0; n < pt.length; n += 2) far = Math.max(far, (pt[n] - cu) * du + (pt[n + 1] - cv) * dv); far *= F * (limb && (j === 0 || j === R - 1) ? 0.95 : 1); if (N === 4 && a === 2) far *= 1.1; if (r === "head") far *= 0.94; else if (r === "legsUpper" || r === "legsLower") far *= tiny ? 1.16 : 1.06; else if (cls > 8) far *= tiny ? 1.2 : 1.12; } L.push(cu + du * far, cv + dv * far, du, dv, far); }
-        ring.push({ h: h + (limb ? 0 : j === 0 ? -0.03 : j === R - 1 ? 0.03 : 0) * size[a], L: L, r: (u1 - u0 + v1 - v0) / 4 });
+        ring.push({ h: h + (limb ? 0 : j === 0 ? -0.03 : j === R - 1 ? (r === "hair" ? 0.075 : 0.03) : 0) * size[a], L: L, r: (u1 - u0 + v1 - v0) / 4 });
       }
       if (ring.length < 2) continue;
       // the face stays the face: the hair's front, where the light body has none of it, is not closed over it
@@ -501,7 +519,7 @@
     ch.group.updateMatrixWorld(true);
     // the skull with its hair on, as the far body has it: its upper hand's breadth
     const v = new THREE.Vector3(), pts = [], hb = bones.indexOf(head); let top = -1e9;
-    for (let k = 0; k < far.verts; k++) { const b = far.part[k * 2]; if (b !== hb && far.part[k * 2 + 1] !== S_HAIR) continue; v.fromArray(far.position, k * 3).applyMatrix4(bones[b].matrixWorld); pts.push(v.x, v.y, v.z); if (v.y > top) top = v.y; }
+    for (let k = 0; k < far.verts; k++) { const b = far.part[k * 2], sl = far.part[k * 2 + 1], c = Math.floor(sl / 16 + 0.001); if (b !== hb && !((sl & 15) === S_HAIR && (c < HAIR || c & 1))) continue; v.fromArray(far.position, k * 3).applyMatrix4(bones[b].matrixWorld); pts.push(v.x, v.y, v.z); if (v.y > top) top = v.y; }
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
     for (let k = 0; k < pts.length; k += 3) if (pts[k + 1] > top - 0.12) { x0 = Math.min(x0, pts[k]); x1 = Math.max(x1, pts[k]); z0 = Math.min(z0, pts[k + 2]); z1 = Math.max(z1, pts[k + 2]); }
     if (!(x1 > x0)) return null;
@@ -608,6 +626,8 @@
       // bake rig, tagged with the class that shows it per instance
       for (let gi = 0; gi < GEAR.length; gi++) { try { GEAR[gi](ch, B); } catch (e) { BAKE_WHY = "gear: " + (e && e.message); } }
       hang(ch);
+      { const h = ch.skinSlots && ch.skinSlots.hair && ch.skinSlots.hair[0], G = CBZ.human.geometry, ud = h && h.userData;
+        if (ud && ud.hairS && G && G.hair && !CBZ.stickLook) { ud.cgCuts = []; for (const id of B.cuts) { yield; ud.cgCuts.push(G.hair(id, ud.hairS, true, ud.hairYoke)); } } }
       wearFront(ch, 3); wearFront(ch, 4);
       // visit both tiers first so every mesh either tier draws exists, then list the bones
       if (ch.setHandLod) { ch.setHandLod(2); ch.setHandLod(1); }
@@ -635,7 +655,7 @@
       // where he had been built, while the head walked off)
       for (let k = 0; k < bones.length; k++) for (let o = bones[k]; o && o !== ch.group; o = o.parent) if (o.visible === false) o.visible = true;
       const far = mergeRig(ch, bones, regionOf, true), kit = carried(ch, bones, reg, far);
-      rigs.push({ ch: ch, bones: bones, lod: [lod1, lodM, mid ? thinned(lodM, bones, regionOf) : far, hulls(far, bones, regionOf, false), hulls(far, bones, regionOf, true)], kit: kit });
+      rigs.push({ ch: ch, bones: bones, lod: [lod1, lodM, mid ? thinned(lodM, bones, regionOf, B) : far, hulls(far, bones, regionOf, B, false), hulls(far, bones, regionOf, B, true)], kit: kit });
     }
     const W = maxBones * 3, H = ROWS * BODIES.length;
     const data = new Float32Array(W * H * 4);
@@ -781,7 +801,7 @@
     "attribute vec4 iPos;",               // x y z yaw
     "attribute vec4 iAnim;",              // row0, frames, phase (cycles), rate (cycles/s)
     "attribute vec4 iPrev;",              // the same of what he did before: he goes over from it in BLEND_T
-    "attribute vec4 iLook;",              // palette: skin shirt pants hair
+    "attribute vec4 iLook;",              // palette: skin shirt pants, hair + 256 x his cut
     "attribute vec4 iLook2;",             // palette: shoes sleeve, how broad he is, scale
     "vec4 cgT(float c, float r) { return texture2D(uBones, vec2((c + 0.5) * uBoneSize.z, (r + 0.5) * uBoneSize.w)); }",
     "vec3 cgPal(float i) { return texture2D(uPalette, vec2((i + 0.5) / 256.0, 0.5)).rgb; }",
@@ -832,7 +852,10 @@
   // HATS (HATS above; Stick City's own, entities/stickman.js): class 8 + k is hat k, worn when
   // the instance's hat selector (iVel.w bits 16+) is k
   const GLSL_HAT = "  if (g > 7.5) return abs(g - 8.0 - floor(iVel.w / 65536.0)) < 0.5;\n";
-  const GLSL_GEAR = "bool cgWorn() {\n  float g = floor(aPart.y / 16.0 + 0.001);\n  if (g < 0.5) return true;\n  if (g > 100.5) return mod(floor(iVel.w / exp2(g - 97.0) + 0.001), 2.0) > 0.5;\n" + GLSL_HAT +
+  // (iLook.w: his hair's colour, and 256 x which cut it is: THEIR HAIR)
+  const GLSL_GEAR = "bool cgWorn() {\n  float g = floor(aPart.y / 16.0 + 0.001);\n  if (g < 0.5) return true;\n" +
+    "  if (g > 127.5) { float h = g - 128.0, off = step(63.5, h); return mod(floor((h - 64.0 * off) / exp2(floor(iLook.w / 256.0)) + 0.001), 2.0) > 0.5 && off * mod(iVel.w, 2.0) < 0.5; }\n" +
+    "  if (g > 100.5) return mod(floor(iVel.w / exp2(g - 97.0) + 0.001), 2.0) > 0.5;\n" + GLSL_HAT +
     "  bool helm = mod(iVel.w, 2.0) > 0.5, gun = mod(floor(iVel.w / 2.0), 2.0) > 0.5, gun2 = mod(floor(iVel.w / 8.0), 2.0) > 0.5;\n" +
     "  if (g < 1.5) return helm;\n  if (g < 2.5) return gun && !gun2;\n  if (g < 3.5) return !helm;\n" +
     "  if (g < 4.5) return mod(floor(iVel.w / 4.0), 2.0) > 0.5;\n  return gun && gun2;\n}\n";
@@ -889,14 +912,15 @@
         .replace("#include <common>", SKIN +
           "vec3 cgColor() {\n  float s = mod(aPart.y, 16.0);\n" +
           "  if (s < 0.5) return cgPal(iLook.x);\n  if (s < 1.5) return cgPal(iLook.y);\n  if (s < 2.5) return cgPal(iLook.z);\n" +
-          "  if (s < 3.5) return cgPal(iLook.w);\n  if (s < 4.5) return cgPal(iLook2.x);\n  if (s < 5.5) return cgPal(iLook2.y);\n" +
+          // (a head of hair throws back more light than a cloth of its colour: a black one is no hole)
+          "  if (s < 3.5) return mix((cgPal(mod(iLook.w, 256.0)) + vec3(0.050, 0.045, 0.040)) * (1.0 - 0.45 * color.r), cgPal(iLook.x), 0.75 * color.g);\n  if (s < 4.5) return cgPal(iLook2.x);\n  if (s < 5.5) return cgPal(iLook2.y);\n" +
           "  if (s < 6.5) return color.rgb;\n  return cgPal(mod(floor(iVel.w / 256.0), 256.0));\n}")
         .replace("#include <color_vertex>", "#ifdef CBZ_LOOK\nvBodyFx = vec4(0.0); vBodyP = position;\n{ float s = mod(aPart.y, 16.0); if (s < 0.5 || (s > 4.5 && s < 5.5 && iLook2.y == iLook.x)) vBodyFx = vec4(color.r, color.g * 2.0 - 1.0, color.b, 4.0); }\n#endif")      // (bare skin: a sleeve of his skin's own colour is his arm)
         .replace("#include <beginnormal_vertex>", "cgSkin();\nvColor = vec4( cgColor(), 1.0 );\nvec3 objectNormal = cgN;")   // (r187: vColor is a vec4 in every vertex shader)
         .replace("#include <begin_vertex>", "vec3 transformed = cgP;").replace("#include <project_vertex>", GLSL_FADE_POS);
       sh.fragmentShader = "varying float vFade;\n" + ditherGLSL() + sh.fragmentShader.replace("#include <clipping_planes_fragment>", GLSL_FADE_CUT);
     };
-    mat.customProgramCacheKey = function () { return "crowdgpu-mesh-9"; };
+    mat.customProgramCacheKey = function () { return "crowdgpu-mesh-10"; };
     // the far crowd shows the same skin and cloth colours as the near bodies
     // (the look curve, world/materials.js)
     if (CBZ.lookMat) CBZ.lookMat(mat);
@@ -1138,10 +1162,12 @@
       let since = -1e4;
       if (key >= 0 && cutT - qT[key] < BLEND_T + 0.15 && cutT >= qT[key]) { const Q = CLIPS[qClip[key]]; since = qT[key]; A.iPrev.array[o] = body * ROWS + Q.row0; A.iPrev.array[o + 1] = Q.once ? -Q.n : Q.n; A.iPrev.array[o + 2] = qPh[key]; A.iPrev.array[o + 3] = qRt[key]; }
       const ix = lk.ix;
-      A.iLook.array[o] = ix[0]; A.iLook.array[o + 1] = ix[1]; A.iLook.array[o + 2] = ix[2]; A.iLook.array[o + 3] = ix[3];
+      A.iLook.array[o] = ix[0]; A.iLook.array[o + 1] = ix[1]; A.iLook.array[o + 2] = ix[2]; A.iLook.array[o + 3] = ix[3] + (hatted(sgear[i]) ? 0 : 256 * lk.hairCut);
       A.iLook2.array[o] = ix[4]; A.iLook2.array[o + 1] = ix[5]; A.iLook2.array[o + 2] = sgirth[i]; A.iLook2.array[o + 3] = sscale[i];
       A.iVel.array[o] = svx[i]; A.iVel.array[o + 1] = svz[i]; A.iVel.array[o + 2] = cutT; A.iVel.array[o + 3] = sgear[i] || lk.cut * 65536; A.iFade.array[k * 2] = fade; A.iFade.array[k * 2 + 1] = since;
     }
+    // (a helmet, a cap, a brim, one of the two real hats)
+    const hatted = function (g) { return (g & 49) !== 0 || g >= 65536 && g < 3 * 65536; };
     const LIES = { down: 1, crawl: 1, proneCrawl: 1, rifleProne: 1 };
     function ground(i, Cl) {
       const P = blob.P; if (P.n >= P.cap) return; const k = P.n++, o = k * 4, A = P.A, s = sscale[i], lies = LIES[Cl.id] === 1 || Cl.lies && (srate[i] ? 0 : sph[i] > 0.6);
@@ -1381,7 +1407,7 @@
       return { id: c.id, index: c.index, n: c.n, period: c.period, radPerM: c.radPerM, rpm: c.rpm, phase0: c.phase0, speed: c.speed || 0, grip: c.gripAt || null, once: !!c.once };
     },
     look: look, walkOf: walkOf, greyed: greyed,
-    lookOf: function (id) { const l = LOOKS[id]; return l ? { build: BODIES[l.body].build, skin: l.skin, shirt: l.shirt, pants: l.pants, hair: l.hair, shoes: l.shoes, sleeve: l.sleeve } : null; },
+    lookOf: function (id) { const l = LOOKS[id]; return l ? { build: BODIES[l.body].build, skin: l.skin, shirt: l.shirt, pants: l.pants, hair: l.hair, shoes: l.shoes, sleeve: l.sleeve, hairStyle: l.style, heritage: l.heritage } : null; },
     layer: layer,
     rigOpts: rigOpts,
     dressRig: dressRig,

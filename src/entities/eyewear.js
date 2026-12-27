@@ -115,6 +115,8 @@
     agent: { shape: "wrap", frame: "matte", lens: "smoke" },
     // ballistic eye protection (entities/combatkit.js)
     eyepro: { shape: "shooter", frame: "matte", lens: "eyepro" },
+    // the goggles a breacher pulls down over a hood
+    breach: { shape: "snow", frame: "matte", lens: "smoke" },
   };
   // A finish and cut are independent. The same die fits many pairs.
   const catalog = [
@@ -557,12 +559,12 @@
   /* ---- a pair, laid out for the machine: group 0 the frame, 1 the glass; in a crowd one solid shape */
   function bake(parts, U, far) {
     let nv = 0, ni = 0; for (const A of parts) { A.mirror(); nv += A.p.length / 3; ni += A.i.length; }
-    const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), C = new Uint8Array(nv * (far ? 3 : 4)), X = far ? null : new Uint8Array(nv * 3), I = new Uint16Array(ni), g = new THREE.BufferGeometry(); let vo = 0, io = 0;
-    parts.forEach((A, k) => { P.set(A.p, vo * 3); const n = A.p.length / 3; for (let i = 0; i < n; i++) { for (let j = 0; j < (far ? 3 : 4); j++) C[(vo + i) * (far ? 3 : 4) + j] = Math.round(cl(A.c[i * 4 + j]) * 255); if (X) for (let j = 0; j < 3; j++) X[(vo + i) * 3 + j] = Math.round(cl(A.x[i * 3 + j]) * 255); } for (let i = 0; i < A.i.length; i++) I[io + i] = A.i[i] + vo; if (!far) g.addGroup(io, A.i.length, k); vo += n; io += A.i.length; });
+    const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), C = far ? new Float32Array(nv * 3) : new Uint8Array(nv * 4), X = far ? null : new Uint8Array(nv * 3), I = new Uint16Array(ni), g = new THREE.BufferGeometry(); let vo = 0, io = 0;
+    parts.forEach((A, k) => { P.set(A.p, vo * 3); const n = A.p.length / 3; for (let i = 0; i < n; i++) { for (let j = 0; j < (far ? 3 : 4); j++) C[(vo + i) * (far ? 3 : 4) + j] = far ? cl(A.c[i * 4 + j]) : Math.round(cl(A.c[i * 4 + j]) * 255); if (X) for (let j = 0; j < 3; j++) X[(vo + i) * 3 + j] = Math.round(cl(A.x[i * 3 + j]) * 255); } for (let i = 0; i < A.i.length; i++) I[io + i] = A.i[i] + vo; if (!far) g.addGroup(io, A.i.length, k); vo += n; io += A.i.length; });
     for (let t = 0; t < ni; t += 3) { const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3, n = cross([P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], [P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]]); for (const o of [a, b, c]) { N[o] += n[0]; N[o + 1] += n[1]; N[o + 2] += n[2]; } }
     // (millimetres to the head's units; the two halves meet in the middle without a seam)
     for (let i = 0; i < nv * 3; i += 3) { if (Math.abs(P[i]) < 0.02) N[i] = 0; const n = norm([N[i] * U[0], N[i + 1] * U[1], N[i + 2] * U[2]]); for (let j = 0; j < 3; j++) { N[i + j] = n[j]; P[i + j] /= U[j]; } }
-    g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.setAttribute("color", new THREE.BufferAttribute(C, far ? 3 : 4, true)); if (X) g.setAttribute("ewFx", new THREE.BufferAttribute(X, 3, true));
+    g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.setAttribute("color", new THREE.BufferAttribute(C, far ? 3 : 4, !far)); if (X) g.setAttribute("ewFx", new THREE.BufferAttribute(X, 3, true));
     g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere(); g._shared = true;
     return g;
   }
