@@ -357,7 +357,7 @@
     const cloth = !/^bare/.test(q[0]), shorts = /horts/.test(q[0]), tee = /^tee/.test(q[0]);
     const ts = r.map((x) => x[0]), f = [1, 2, 3, 4].map((k) => pchip(ts, r.map((x) => (k === 4 ? x[4] || 2 : x[k]))));
     const M = (T.mus || []).map((m) => [m[0], m[1], m[2], m[3] * Math.PI / 180, m[4], (m[5] + LIMB_DEF[lv] * m[6]) * (T.musK || 1), m[7] || 0]);
-    const PI = Math.PI, lobe = (d, s) => { if (d > PI) d -= 2 * PI; else if (d < -PI) d += 2 * PI; d /= s; return d > 2.6 || d < -2.6 ? 0 : _exp(-d * d); };
+    const PI = Math.PI, lobe = (d, s) => { if (d > PI) d -= 2 * PI; else if (d < -PI) d += 2 * PI; d /= s; return d > 2.6 || d < -2.6 ? 0 : Math.exp(-d * d); };
     S = _limbSh[id] = {
       top: T.top, bot: T.bot, rows: r, smooth: !M.length, grown: !!T.grown, open: !!T.open, ts: T.grown ? GROWN_TS[kind + (cloth ? "Cloth" : "")] : null,
       at: function (t) { const w = (fit === 1 ? 1 : lerpN(fit, 1, sm01(t / (fit < 1 ? 0.32 : 0.45)))) * (hemK === 1 ? 1 : lerpN(1, hemK, sm01(t / 0.8))); return [f[0](t) * w, f[1](t) * w, f[2](t), f[3](t)]; },
@@ -367,7 +367,7 @@
         for (const m of M) {
           const d = (t - m[0]) / (t < m[0] ? m[1] : m[2]);
           if (d > 2.6 || d < -2.6) continue;
-          const mid = m[3] < 0.01 || m[3] > 3.14, k = m[5] * _exp(-d * d);
+          const mid = m[3] < 0.01 || m[3] > 3.14, k = m[5] * Math.exp(-d * d);
           if (m[6] && side) v += k * lobe(a - m[3] * m[6] * side, m[4]);
           else v += k * (m[6] ? 0.5 : 1) * (mid ? lobe(a - m[3], m[4]) : lobe(a - m[3], m[4]) + lobe(a + m[3], m[4]));
         }
@@ -1680,7 +1680,6 @@
   // sm01 (smoothstep) is the hoisted one the swim pose uses, further down.
   const cl01 = (t) => (t < 0 ? 0 : t > 1 ? 1 : t);
   const lerpN = (a, b, t) => a + (b - a) * t;
-  const _pow = Math.pow, _abs = Math.abs, _sqrt = Math.sqrt, _exp = Math.exp;      // (the shape functions below run a few hundred thousand times)
 
   /* rbox(w, h, d, r, n, flatBottom) — a rounded box as an indexed
      BufferGeometry (a segmented BoxGeometry whose outer grid row is pushed out
@@ -1808,42 +1807,6 @@
     g.setAttribute("bodyFx", new THREE.BufferAttribute(D, 4, true));
     return g;
   }
-  function flatUV(g, u, v) {
-    const uv = g.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, u, v);
-    return g;
-  }
-  // Concatenate indexed parts (position/normal/uv) into one indexed geometry.
-  // Local, so a page without BufferGeometryUtils still gets a whole head.
-  function mergeGeos(parts) {
-    let nv = 0, ni = 0;
-    for (const p of parts) { nv += p.attributes.position.count; ni += p.index ? p.index.count : p.attributes.position.count; }
-    const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = new Float32Array(nv * 2);
-    const I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
-    const X = parts.some((p) => p.attributes.bodyFx) ? new Uint8Array(nv * 4) : null;
-    let vo = 0, io = 0;
-    for (const p of parts) {
-      const pc = p.attributes.position.count;
-      if (X) { const q = p.attributes.bodyFx; if (q) X.set(q.array, vo * 4); else for (let i = 0; i < pc; i++) X[(vo + i) * 4 + 3] = 128; }
-      for (let i = 0; i < pc; i++) {
-        P[(vo + i) * 3] = p.attributes.position.getX(i); P[(vo + i) * 3 + 1] = p.attributes.position.getY(i); P[(vo + i) * 3 + 2] = p.attributes.position.getZ(i);
-        N[(vo + i) * 3] = p.attributes.normal.getX(i); N[(vo + i) * 3 + 1] = p.attributes.normal.getY(i); N[(vo + i) * 3 + 2] = p.attributes.normal.getZ(i);
-        U[(vo + i) * 2] = p.attributes.uv.getX(i); U[(vo + i) * 2 + 1] = p.attributes.uv.getY(i);
-      }
-      if (p.index) for (let i = 0; i < p.index.count; i++) I[io++] = p.index.getX(i) + vo;
-      else for (let i = 0; i < pc; i++) I[io++] = i + vo;
-      vo += pc;
-      p.dispose();
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(P, 3));
-    g.setAttribute("normal", new THREE.BufferAttribute(N, 3));
-    g.setAttribute("uv", new THREE.BufferAttribute(U, 2));
-    if (X) g.setAttribute("bodyFx", new THREE.BufferAttribute(X, 4, true));
-    g.setIndex(new THREE.BufferAttribute(I, 1));
-    g.computeBoundingBox(); g.computeBoundingSphere();
-    return g;
-  }
 
   /* ---- THE HEAD ATLAS ----------------------------------------------------
      heritage.js paints head ink into a 128x64 canvas: front [0,64), side
@@ -1950,13 +1913,6 @@
     }
     const yc = (lo[1] + hi[1]) / 2, zc = (lo[2] + hi[2]) / 2, h = skullHit(F, [0, yc, zc], [1, 0, 0], { p: [0, 0, 0], n: [0, 0, 0] });
     return (F.earAt = { x0: h.p[0] - 0.004, x1: hi[0], yc, zc, H: hi[1] - lo[1], W: hi[2] - lo[2], bf: 0.040, alpha: 0.45, beta: 0.20, lobe });
-  }
-  // the eye of a form's own head: its middle (x, y), the ball's radius, and how far forward it stands
-  const _eyeSpec = Object.create(null);
-  function eyeSpec(form) {
-    const f = HEAD_FORMS[form] ? form : "m"; if (_eyeSpec[f]) return _eyeSpec[f];
-    const P = FC.FORM[f], U = FD.unit[f], o = FC.N * 3;
-    return (_eyeSpec[f] = { x: P[o] / U[0], y: P[o + 1] / U[1], r: P[o + 3] / U[1], front: (P[o + 2] + P[o + 3]) / U[2] });
   }
 
   /* WHOSE FACE. What the look says of him decides it, so the same look is the
@@ -2155,19 +2111,6 @@
     if (!R || !R.v2 || !rig.face || !!R.mid === !!mid) return false;
     R.mid = !!mid; if (R.near) faceDress(rig); return true;
   }
-  // a triangle wound to face (nx, ny, nz)
-  function windTri(P, I, a, b, c, tx, ty, tz) {
-    const ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2];
-    const ux = P[b * 3] - ax, uy = P[b * 3 + 1] - ay, uz = P[b * 3 + 2] - az;
-    const vx = P[c * 3] - ax, vy = P[c * 3 + 1] - ay, vz = P[c * 3 + 2] - az;
-    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-    if (nx * tx + ny * ty + nz * tz >= 0) I.push(a, b, c); else I.push(a, c, b);
-  }
-  const lerpKnots = (K, x) => {
-    if (x <= K[0][0]) return K[0][1];
-    for (let i = 1; i < K.length; i++) if (x <= K[i][0]) return lerpN(K[i - 1][1], K[i][1], (x - K[i - 1][0]) / (K[i][0] - K[i - 1][0]));
-    return K[K.length - 1][1];
-  };
   /* BEARDS. One merged mesh per (style, form) in the hair's own material, made as a
      head of hair is (THE LOOM, below). Three things grow:
        the GROWTH  short hair on the skin of the jaw, from the throat up to the cheek
@@ -2254,7 +2197,7 @@
     for (let i = 0; i < C.length; i++) for (let j = 0; j + 1 < R; j++) sag(K.on(K.cols[C[i]], (rows[j] + rows[j + 1]) / 2)[0], G[i][j], G[i][j + 1], i * R + j, i * R + j + 1);
     if (!far) for (let i = 0; i + 1 < C.length; i++) { const m = K.half(i); for (let j = 0; j < R; j++) sag(K.on(m, rows[j])[0], G[i][j], G[i + 1][j], i * R + j, i * R + R + j); }
     C.forEach((at, i) => {
-      const phi = K.PH[at], c = K.cols[at], ap = Math.abs(phi), Q = G[i], long = S.long ? lerpKnots(S.long, ap) : 0;
+      const phi = K.PH[at], c = K.cols[at], ap = Math.abs(phi), Q = G[i], long = S.long ? hairKeys(S.long, ap) : 0;
       if (i) { const w = v3len(Q[R >> 1][0], G[i - 1][R >> 1][0]) / 0.06; if (u + way * w > 1.5 || u + way * w < -0.5) way = -way; u += way * w; }
       for (let j = 0; j < R; j++) {
         const s = rows[j], [p, n] = Q[j], g = beardEdge(K, S, phi, s, c.tot, p);
@@ -2269,7 +2212,7 @@
     const chin = K.PH.map((phi, i) => { let y = 1; for (let s = 0.30; s < 0.9; s += 0.1) y = Math.min(y, K.on(K.cols[i], s)[0][1]); return y; }), under = (phi) => { let i = 0; while (i < K.PH.length - 2 && K.PH[i + 1] < phi) i++; return lerpN(chin[i], chin[i + 1], cl01((phi - K.PH[i]) / (K.PH[i + 1] - K.PH[i]))) - (S.drop || 1) * 0.9 * sm01((0.95 - Math.abs(phi)) / 0.6); };
     for (let i = 0; i < S.n + (S.chin || 0); i++) {                 // (two irrational steps: spread evenly, in no rows)
       const low = i >= S.n, phi = (((i * 0.7548777 + 0.31) % 1) * 2 - 1) * (low ? 0.80 : K.W * 0.98), s = low ? lerpN(0.20, 0.64, (i * 0.5698403 + 0.17) % 1) : 0.04 + 0.95 * ((i * 0.5698403 + 0.17) % 1), ap = Math.abs(phi), [p0, n, tot] = K.at(phi, s), g = beardEdge(K, S, phi, s, tot, p0); if (g < 0.10) continue;
-      const lip = 1 - sm01((ap - 0.26) / 0.14), to = S.drop ? Math.max(0.006, (p0[1] - under(phi)) * dice(S.wild ? 0.45 : 0.82, 1.10)) : 1, long = Math.min(low ? 1 : lerpKnots(S.long, ap) * dice(0.7, 1.2) * lerpN(1, 0.45, sm01((s - 0.55) / 0.4)) * lerpN(S.wild ? 0.40 : 0.24, 1, sm01(s / 0.40)) * (0.5 + 0.5 * g) * (coil ? 0.55 : 1), lip && s > 0.7 ? lerpN(1, 0.007, lip) : 1, to * (coil ? 0.8 : 1), S.wild ? 1 : 0.045);
+      const lip = 1 - sm01((ap - 0.26) / 0.14), to = S.drop ? Math.max(0.006, (p0[1] - under(phi)) * dice(S.wild ? 0.45 : 0.82, 1.10)) : 1, long = Math.min(low ? 1 : hairKeys(S.long, ap) * dice(0.7, 1.2) * lerpN(1, 0.45, sm01((s - 0.55) / 0.4)) * lerpN(S.wild ? 0.40 : 0.24, 1, sm01(s / 0.40)) * (0.5 + 0.5 * g) * (coil ? 0.55 : 1), lip && s > 0.7 ? lerpN(1, 0.007, lip) : 1, to * (coil ? 0.8 : 1), S.wild ? 1 : 0.045);
       const down = v3unit(v3add(K.at(phi, s - 0.10)[0], K.at(phi, s + 0.02)[0], -1)), out = S.out * lerpN(1, 0.6, lip) * (coil ? 1.5 : 1), d0 = v3unit(v3add(v3add([0, 0, 0], n, out), down, 1 - out)), fall = v3unit([-0.12 * Math.sin(phi) + dice(-0.14, 0.14), -1, 0.10 + 1.6 * Math.max(0, long - 0.03) + dice(-0.08, 0.08)]), d1 = v3unit(v3mix(down, fall, s < 0.45 ? 1 : 0.55));
       const k = S.wild ? 6 : 4, o = { w: S.wild ? dice(0.007, 0.012) : coil ? Math.min(dice(0.009, 0.014), 0.002 + 0.8 * long) : dice(0.005, 0.010), kind: coil ? COIL : STRAND, fine: coil ? 2.3 : 1.8, thin: 0.08 + 0.45 * (1 - g), root: low ? 0.3 : 0.16, deep: 0.28, deepTip: S.wild ? dice(0.05, 0.35) : dice(0.05, 0.25), tip: 0.4, thinTip: coil ? 0.7 : 0.85, u: dice(0, 1), v0: dice(0, 0.4), roll: coil ? dice(-1.2, 1.2) : dice(-0.5, 0.5), edge: coil ? [0.55, 0.55] : i & 1 ? [0.75, 0.35] : [0.35, 0.75] }, pts = [], wv = S.wild ? 0.004 : 0.0010, ph = dice(0, 6.28);
       let p = v3add(p0, n, 0.0004); for (let q = 0; q <= k; q++) { const t = v3unit(v3mix(d0, d1, sm01(q / k * 1.3))); if (q) p = v3add(p, t, long / k); const side = v3unit(v3x(n, t)); pts.push(lockAt(o, v3add(p, side, wv * Math.sin(ph + q * 1.4) * (q / k)), n, q / k)); }
@@ -2673,7 +2616,7 @@
     const low = _hairHead === HEAD_FORMS.f && !_hairKid ? 0.015 : 0;                                      // (a woman's starts a little lower on the brow)
     const edge = typeof o.line === "function" ? o.line : ((aa) => hairEdge(o.line, aa) - low * (1 - sm01((aa - 0.35) / 0.6)));
     // (far away it ends, all of it at once, where near by it is half grown)
-    const line = o.far ? (aa) => edge(aa) + (o.inset === 0 ? 0 : FEATHER(aa) * 0.45 / HM[1]) : o.ragged === 0 ? edge : (aa, a) => edge(aa, a) + (o.ragged || 0.007) * (vnoise(a * 7, 3) * 0.7 + vnoise(a * 19, 8) * 0.5) * (aa < 1.35 || aa > 2.0 ? 1 : 0);
+    const line = o.far ? (aa) => edge(aa) + FEATHER(aa) * 0.45 / HM[1] : o.ragged === 0 ? edge : (aa, a) => edge(aa, a) + (o.ragged || 0.007) * (vnoise(a * 7, 3) * 0.7 + vnoise(a * 19, 8) * 0.5) * (aa < 1.35 || aa > 2.0 ? 1 : 0);
     const span = o.span || Math.PI; for (let j = 0; j <= o.cols; j++) A.push(aP + span * (2 * j / o.cols - 1));
     // (where the border turns sharply round the ear it wants more of them)
     for (const e of o.far ? [1.47, 1.95] : [0.73, 0.94, 1.01, 1.12, 1.22, 1.33, 1.44, 1.50, 1.56, 1.66, 1.80, 1.90, 1.95, 2.02]) for (const sg of [-1, 1]) {
@@ -2774,19 +2717,16 @@
   /* A LOCK along pts, [{p, n, w, deep, thin}] in metres. o: round how far its
      normal turns to its edges, edge how thin the two of them are, roll (radians:
      0 lies on the head, PI / 2 stands on edge), u where on the map it is cut
-     from, kind, fine how many times finer than there; mid: a third corner across, raised by `bulge` of its breadth */
+     from, kind, fine how many times finer than there */
   function hairLock(Y, pts, o) {
-    const fine = hairFine(pts); pts = fine.out; const n = pts.length, base = Y.P.length / 3, wide = o.mid ? 3 : 2, kind = o.kind || STRAND, un = (kind === COIL ? 0.30 : 0.06) / (o.fine || 1), uv = (kind === COIL ? 0.30 : 0.25) / (o.fine || 1), edge = o.edge || [0.5, 0.5], rnd = o.round == null ? 0.4 : o.round; let v = o.v0 || 0;
+    const fine = hairFine(pts); pts = fine.out; const n = pts.length, base = Y.P.length / 3, kind = o.kind || STRAND, un = (kind === COIL ? 0.30 : 0.06) / (o.fine || 1), uv = (kind === COIL ? 0.30 : 0.25) / (o.fine || 1), edge = o.edge || [0.5, 0.5], rnd = o.round == null ? 0.4 : o.round; let v = o.v0 || 0;
     for (let i = 0; i < n; i++) {
       const q = pts[i], a = pts[Math.max(0, i - 1)].p, b = pts[Math.min(n - 1, i + 1)].p, t = v3unit(v3add(b, a, -1)); if (i) v += v3len(q.p, pts[i - 1].p) / uv;
       const m = v3unit(v3add(q.n, t, -v3dot(q.n, t) * 0.8)); let s = v3unit(v3x(m, t)); if (o.roll) { const c = Math.cos(o.roll), k = Math.sin(o.roll); s = [s[0] * c + m[0] * k, s[1] * c + m[1] * k, s[2] * c + m[2] * k]; }
-      for (let k = 0; k < wide; k++) {
-        const x = wide === 2 ? k * 2 - 1 : k - 1, p = v3add(q.p, s, x * q.w / 2);
-        Y.put(x || !o.bulge ? p : v3add(p, m, q.w * o.bulge), v3unit(v3add(m, s, x * rnd)), o.u + x * q.w / 2 / un, v, q.deep, x ? Math.max(q.thin, edge[x < 0 ? 0 : 1]) : q.thin, t, kind);
-      }
+      for (const x of [-1, 1]) Y.put(v3add(q.p, s, x * q.w / 2), v3unit(v3add(m, s, x * rnd)), o.u + x * q.w / 2 / un, v, q.deep, Math.max(q.thin, edge[x < 0 ? 0 : 1]), t, kind);
     }
-    for (let i = 0; i + 1 < n; i++) for (let k = 0; k + 1 < wide; k++) { const a = base + i * wide + k; Y.quad(a, a + 1, a + wide, a + wide + 1); }
-    if (Y.locks++ % 2) return; const S = hairSteps(fine.at.length, 2); for (let i = 0; i + 1 < S.length; i++) { const a = base + fine.at[S[i]] * wide, b = base + fine.at[S[i + 1]] * wide; Y.quadM(a, a + wide - 1, b, b + wide - 1); }
+    for (let i = 0; i + 1 < n; i++) { const a = base + i * 2; Y.quad(a, a + 1, a + 2, a + 3); }
+    if (Y.locks++ % 2) return; const S = hairSteps(fine.at.length, 2); for (let i = 0; i + 1 < S.length; i++) { const a = base + fine.at[S[i]] * 2, b = base + fine.at[S[i + 1]] * 2; Y.quadM(a, a + 1, b, b + 1); }
   }
   // a smooth path through a few places: n points along a Catmull-Rom curve
   function hairPath(K, n) {
@@ -2884,15 +2824,6 @@
     for (let i = 0; i < n; i++) {
       const a = lerpN(a0, a1, (i + dice(0, 1)) / n), L = C.long(C.at(a)); if (L < 0.02) continue;
       combLock(Y, C, { a, v: 1 + (way > 0 ? dice(-0.014, -0.002) : dice(-0.004, 0.004)) / L, way, long: dice(0.5, 1.3) * (long || 0.012), w: dice(0.003, 0.007), k: 2, tip: 0.6, from: 1, to: 1, lift: dice(0, 0.0015), turn: dice(-0.10, 0.10), deep: 0, deepTip: 0, thin: 0.60, thinTip: 0.94, root: 0, edge: [0.85, 0.85], u: dice(0, 1), v0: dice(0, 0.4) });
-    }
-  }
-  /* The front of a head of hair that is combed off the forehead: locks that stand
-     up out of the hairline between two azimuths and go over. to(t, a) [azimuth,
-     elevation] where each ends, high(t) how far it stands off at its highest. */
-  function frontLocks(Y, dice, o) {
-    for (let i = 0; i < o.n; i++) {
-      const t = (i + dice(0, 1)) / o.n, a = lerpN(o.a0, o.a1, t), h = hairlineDir(a, hairEdge(o.line || "m", Math.abs(a)) + dice(0.004, 0.020)), e = o.to(t, a), to = hairDir(e[0] + dice(-0.1, 0.1), e[1] + dice(-0.06, 0.06)), mid = v3unit(v3add(v3mix(h, to, 0.42), [0, 1, 0], 0.10)), up = o.high(t);
-      sweepLock(Y, [h, mid, to], [0.0015, up * dice(0.85, 1.12), up * dice(0.95, 1.12)], { u: dice(0, 1), v0: dice(0, 0.4), w: dice(0.011, 0.017), k: 6, deep: 0.25, deepTip: 0.1, thin: 0.05, root: 0.12, roll: dice(-0.4, 0.4), edge: i & 1 ? [0.7, 0.15] : [0.15, 0.7] });
     }
   }
   // curls: soft mounds a finger wide all over, a crease between each and the next
@@ -3044,7 +2975,7 @@
      there is between its coils; bare, how much more at the bottom; fuzz, how many tufts of it stand off the rest */
   function napped(Y, far, o) {
     const gone = (d) => (o.bare || 0) * sm01(hairLow(d, o.b1 || 0.46, o.b0 || 0.22)), tex = curlLump(260, 0.13, o.top * 0.10), tall = o.top > 0.008;
-    const C = o.C || cutComb(far, 30, { root: poleAt([0, 0.60, -0.05]), line: far && o.farLine || o.line, ragged: 0.0015, rise: Math.max(0.009, o.top * 1.5), T: (d) => lerpN(o.top, o.low, hairLow(d, o.y1 || 0.50, o.y0 || 0.36)) });
+    const C = o.C || cutComb(far, 30, { root: poleAt([0, 0.60, -0.05]), line: o.line, ragged: 0.0015, rise: Math.max(0.009, o.top * 1.5), T: (d) => lerpN(o.top, o.low, hairLow(d, o.y1 || 0.50, o.y0 || 0.36)) });
     if (far) return hairCap(Y, C, { far, lie: 1, deep: 0.05, kind: NAP, thin: (d) => 0.5 * gone(d) });
     const edge = (aa) => aa < 1.45 ? o.soft || 0.005 : FEATHER(aa), thin = (t) => (d, aw) => 1 - (1 - t) * (1 - gone(d)) * (1 - (o.sparse ? o.sparse(d, aw) : 0));
     hairCap(Y, C, { lie: tall ? 0.74 : 0.4, deep: tall ? 0.30 : 0.12, kind: NAP, feather: edge, thin: thin(o.grain), lump: tex, mid: [1, 1] });
@@ -3723,7 +3654,7 @@
   });
   const _alQ = new THREE.Quaternion(), _alS = new THREE.Quaternion(), _alT = new THREE.Quaternion();
   const _alD = new THREE.Vector3(), _alA = new THREE.Vector3(), _alB = new THREE.Vector3();
-  const AL_DOWN = new THREE.Vector3(0, -1, 0), AL_FWD = new THREE.Vector3(0, 0, -1);
+  const AL_DOWN = new THREE.Vector3(0, -1, 0);
   function wrapPi(a) { return a > Math.PI ? a - 2 * Math.PI : (a < -Math.PI ? a + 2 * Math.PI : a); }
   // twist of q about local +Y (swing-twist), radians
   function twistY(q) { return wrapPi(2 * Math.atan2(q.y, q.w)); }
@@ -4046,7 +3977,7 @@
   (CBZ.heldShelves = CBZ.heldShelves || []).push(LIMB_GEO, SHAPE, TORSO_GEO);        // (core/heldpack.js: what waits here unread is packed)
   const SQH = Math.SQRT1_2;
   const TORSO_FACE = ["front", "side", "back", "side", "cap"];
-  const gss = (x, s) => { x /= s; return x > 3.5 || x < -3.5 ? 0 : _exp(-x * x); };
+  const gss = (x, s) => { x /= s; return x > 3.5 || x < -3.5 ? 0 : Math.exp(-x * x); };
   const winK = (k, a, b) => sm01((k - a) / 0.08) * sm01((b - k) / 0.08);
   // Monotone cubic (Fritsch-Carlson) through keyed rows: smooth, no overshoot.
   function pchip(xs, ys) {
@@ -11598,7 +11529,7 @@
        normal(list, th)        its outward normal there ([nx, 0, nz]) */
   const bodySection = (function () {
     // ---- the body's real section --------------------------------------------
-    const gss = (x, s) => { x /= s; return x > 3.5 || x < -3.5 ? 0 : _exp(-x * x); };
+    const gss = (x, s) => { x /= s; return x > 3.5 || x < -3.5 ? 0 : Math.exp(-x * x); };
     // radius of a superellipse ring {a, zf, zb, zc, n} along direction (dx, dz)
     function ringRay(R, dx, dz) {
       const b = dz >= 0 ? R.zf : R.zb, n = R.n || 2.5;
