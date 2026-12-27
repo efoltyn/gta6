@@ -78,13 +78,13 @@ body.mode-archipelago{
 :is(#title,.hub-ghost)[data-game="survival"]{--hero:url("../assets/keyart/survival.jpg"); --hero-lo:url("../assets/keyart/thumb/survival.jpg");}
 :is(#title,.hub-ghost)[data-game="gungame"]{--hero:url("../assets/keyart/gungame.jpg"); --hero-lo:url("../assets/keyart/thumb/gungame.jpg");}
 :is(#title,.hub-ghost)[data-game="sharksim"]{--hero:url("../assets/keyart/sharksim.jpg"); --hero-lo:url("../assets/keyart/thumb/sharksim.jpg");}
-:is(#title,.hub-ghost)[data-game="archipelago"]{--hero:url("../assets/keyart/archipelago.jpg"); --hero-lo:none;}
+:is(#title,.hub-ghost)[data-game="archipelago"]{--hero:url("../assets/keyart/archipelago.jpg"); --hero-lo:url("../assets/keyart/thumb/archipelago.jpg");}
 :is(#title,.hub-ghost)[data-game="npcwar"]{--hero:url("../assets/keyart/npcwar.jpg"); --hero-lo:url("../assets/keyart/thumb/npcwar.jpg");}
 :is(#title,.hub-ghost)[data-game="warlord"]{--hero:url("../assets/keyart/warlord.jpg"); --hero-lo:url("../assets/keyart/thumb/warlord.jpg");}
 :is(#title,.hub-ghost)[data-game="bombsurvivor"]{--hero:url("../assets/keyart/bombsurvivor.jpg"); --hero-lo:url("../assets/keyart/thumb/bombsurvivor.jpg");}
-:is(#title,.hub-ghost)[data-game="race"]{--hero:url("../assets/keyart/race.jpg"); --hero-lo:none;}
-:is(#title,.hub-ghost)[data-game="president"]{--hero:url("../assets/keyart/president.jpg"); --hero-lo:none;}
-:is(#title,.hub-ghost)[data-game="deadwater"]{--hero:url("../assets/keyart/ocean.jpg"); --hero-lo:none;}
+:is(#title,.hub-ghost)[data-game="race"]{--hero:url("../assets/keyart/race.jpg"); --hero-lo:url("../assets/keyart/thumb/race.jpg");}
+:is(#title,.hub-ghost)[data-game="president"]{--hero:url("../assets/keyart/president.jpg"); --hero-lo:url("../assets/keyart/thumb/president.jpg");}
+:is(#title,.hub-ghost)[data-game="deadwater"]{--hero:url("../assets/keyart/ocean.jpg"); --hero-lo:url("../assets/keyart/thumb/ocean.jpg");}
 
 /* ---- the screen: art, then the scrims that make type readable on it ---- */
 #title{
