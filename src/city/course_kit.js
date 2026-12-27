@@ -431,21 +431,29 @@
       float wet = 0.62 * cNoise( w ) + 0.38 * cNoise( w * vec2( 5.0, 2.6 ) + 7.3 ); wet = smoothstep( 0.36, 0.66, wet );
       float trod = 0.14 + 0.86 * smoothstep( cTrod, 0.9, d + 1.6 * cNoise( vec2( s * 0.13, 3.0 ) ) );
       diffuseColor.rgb *= mix( 1.07, 0.76, wet ) * ( 1.0 - 0.1 * trod ) * ( 1.0 + ( texture2D( cPrints, vec2( vMapUv.x * 2.0, vMapUv.y ) ).g - 0.5 ) * 1.25 * trod ); }`;
+  /* The grass: its triangles are too big to be lit at their corners. What spills off the track (cOval: xb, xa, R, W; the chute
+     cSpill.z long) fades within cSpill.x metres to cSpill.y; cSpot is one more lit place (x, z, reach, how much). */
+  const GL_SPILL = `float cl = vColor.a;
+    if ( cSpill.x > 0.0 ) { vec2 p = vMapUv * vec2( 4.0, -4.0 ); float hw = cOval.w * 0.5, m = cOval.z + hw;
+      float o = abs( length( vec2( p.x - clamp( p.x, cOval.y, cOval.x ), p.y + cOval.z ) ) - m );
+      if ( cSpill.z > 0.0 ) o = min( o, length( vec2( p.x - clamp( p.x, cOval.x, cOval.x + cSpill.z ), p.y + 2.0 * cOval.z + hw ) ) );
+      o = max( 0.0, o - hw ) / cSpill.x; vec2 q = ( p - cSpot.xy ) / cSpot.z;
+      cl *= clamp( cSpill.y + 0.62 * exp( - o * o ) + cSpot.w * exp( - dot( q, q ) ), 0.0, 1.0 ); }`;
   const GL_NOISE = `
     float cHash( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1130 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x * 43.17 ); }
     float cNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( cHash( i ), cHash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( cHash( i + vec2( 0.0, 1.0 ) ), cHash( i + vec2( 1.0, 1.0 ) ), f.x ), f.y ); }`;
   function lit(m, U, kind, more) {
     m.userData.course = kind;
     m.onBeforeCompile = sh => {
-      sh.uniforms.cFlood = U.flood; sh.uniforms.cNight = U.night; sh.uniforms.cFans = U.fans; sh.uniforms.cMown = U.mown; sh.uniforms.cKey = U.key; sh.uniforms.cKeyC = U.keyC; if (more) Object.assign(sh.uniforms, more);
+      sh.uniforms.cFlood = U.flood; sh.uniforms.cNight = U.night; sh.uniforms.cFans = U.fans; sh.uniforms.cMown = U.mown; sh.uniforms.cKey = U.key; sh.uniforms.cKeyC = U.keyC; sh.uniforms.cOval = U.oval; sh.uniforms.cSpill = U.spill; sh.uniforms.cSpot = U.spot; if (more) Object.assign(sh.uniforms, more);
       if (kind === "paint" || kind === "brick") sh.vertexShader = sh.vertexShader.replace("#include <uv_vertex>", "vec3 an = abs( normal ); vMapUv = ( an.y > 0.7 ? position.xz : an.x > an.z ? position.zy : position.xy ) * " + (kind === "brick" ? "0.3125;" : "0.42;"));
       const tint = kind === "cut" ? "diffuseColor.rgb *= mix( vec3( 1.0 ), vColor.rgb * vColor.rgb, smoothstep( 0.028, 0.05, min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) ) ) );" : "diffuseColor.rgb *= vColor.rgb * vColor.rgb;";     // (what is white on the sheet takes the colour)
-      let f = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 cFlood; uniform float cNight; uniform float cFans; uniform float cMown; uniform vec4 cKey; uniform vec3 cKeyC;" + (kind === "dirt" ? "\nuniform sampler2D cPrints; uniform float cTrod;" + GL_NOISE : ""));
+      let f = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 cFlood; uniform float cNight; uniform float cFans; uniform float cMown; uniform vec4 cKey; uniform vec3 cKeyC;" + (kind === "dirt" ? "\nuniform sampler2D cPrints; uniform float cTrod;" + GL_NOISE : kind === "turf" ? "\nuniform vec4 cOval; uniform vec4 cSpill; uniform vec4 cSpot;" : ""));
       f = f.replace("#include <color_fragment>", tint +
         (kind === "turf" ? "\n{ float w = vMapUv.x / cMown, q = fract( w ), e = fwidth( w ) * 1.2 + 0.004; float st = smoothstep( 0.0, e, q ) * ( 1.0 - smoothstep( 0.5, 0.5 + e, q ) ); diffuseColor.rgb *= 0.92 + 0.17 * st; }" : "") +
         (kind === "dirt" ? GL_DIRT : ""));
       if (kind === "cut") f = f.replace("#include <alphatest_fragment>", "if ( vColor.a > 0.9 && fract( floor( vMapUv.x * 16.0 ) * 0.618 ) < max( cFans, smoothstep( 75.0, 35.0, length( vViewPosition ) ) * 1.01 ) ) discard;\n#include <alphatest_fragment>");
-      f = f.replace("#include <emissivemap_fragment>", kind === "cut" ? GL_LIT.replace("float cl = vColor.a;", "float cl = vColor.a > 0.9 ? 0.4 : vColor.a;") : GL_LIT);
+      f = f.replace("#include <emissivemap_fragment>", kind === "cut" ? GL_LIT.replace("float cl = vColor.a;", "float cl = vColor.a > 0.9 ? 0.4 : vColor.a;") : kind === "turf" ? GL_LIT.replace("float cl = vColor.a;", GL_SPILL) : GL_LIT);
       sh.fragmentShader = f;
     };
     m.customProgramCacheKey = () => "course-" + kind;
@@ -494,7 +502,7 @@
   class Course {
     constructor(spec, root) {
       this.spec = spec; this.id = spec.id; this.site = new Site(spec.id, root); this.oval = new Oval(spec.oval);
-      this.U = { flood: { value: new THREE.Color(0, 0, 0) }, night: { value: 0 }, fans: { value: 0 }, mown: { value: spec.mown || 3 }, key: { value: new THREE.Vector4(0, 0, 0, 1 / 90) }, keyC: { value: new THREE.Color(0, 0, 0) } };
+      this.U = { flood: { value: new THREE.Color(0, 0, 0) }, night: { value: 0 }, fans: { value: 0 }, mown: { value: spec.mown || 3 }, key: { value: new THREE.Vector4(0, 0, 0, 1 / 90) }, keyC: { value: new THREE.Color(0, 0, 0) } }; { const o = this.oval, s = spec.spill || {}, V = (...a) => ({ value: new THREE.Vector4(...a) }); this.U.oval = V(o.xb, o.xa, o.R, o.W); this.U.spill = V(s.reach || 0, s.floor || 0, o.chute, 0); this.U.spot = V(...(s.spot || [0, 0, 1, 0])); }
       this.signs = new K.Signs(PHONE ? 1024 : 2048, PHONE ? 1024 : 2048, "course-signs-" + spec.id); this.SK = PHONE ? 0.5 : 1;
       this.seats = []; this.standing = []; this.lamps = []; this.staff = []; this.stalls = []; this.trees = [];
       this.farOn = false; this.nearG = null; this.job = null; this.level = 0.06; this.exNow = 0; this.t = 0; this.poll = 0; this.moving = [];
