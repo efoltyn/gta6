@@ -197,7 +197,7 @@
   function saddleUp(id) {
     const h = get(id), T = CBZ.tackShop; if (!h || !T) return false;
     let did = false;
-    for (const slot of ["pad", "saddle", "bridle"]) { if (h.tack[slot]) continue; const best = Object.keys(room()).filter((k) => has(k) && T.ITEMS[k] && T.ITEMS[k].slot === slot).sort((a, b) => T.ITEMS[b].price - T.ITEMS[a].price)[0]; if (best) did = equip(id, slot, best) || did; }
+    for (const slot of ["pad", "saddle", "bridle"]) { if (h.tack[slot] && h.tack[slot] !== "bridle_halter") continue; const best = Object.keys(room()).filter((k) => has(k) && T.ITEMS[k] && T.ITEMS[k].slot === slot).sort((a, b) => T.ITEMS[b].price - T.ITEMS[a].price)[0]; if (best && best !== h.tack[slot]) did = equip(id, slot, best) || did; }
     return did;
   }
 
@@ -315,14 +315,21 @@
   const coming = [];
 
   /* What you can ask of him, standing by him (city/wildlife_tame.js's Orders). */
-  function orders(a) {
-    const h = get(a.stableId), L = []; if (!h) return L;
-    const say = (s) => note(s, 2.6), t = hours(), T = CBZ.tackShop;
-    if (h.brushed == null || t - h.brushed >= 6) L.push({ id: "horse-brush", label: "Brush", fn: () => { brush(h.id); a._petCheckIn = 1; say(h.name + " leans into the brush."); } });
-    if (!h.tack.saddle && T && Object.keys(room()).some((k) => has(k) && T.ITEMS[k] && T.ITEMS[k].slot === "saddle")) L.push({ id: "horse-saddle", label: "Saddle up", fn: () => { saddleUp(h.id); } });
-    else if (h.tack.saddle) L.push({ id: "horse-bare", label: "Take the saddle off", fn: () => { equip(h.id, "saddle", null); equip(h.id, "pad", null); } });
-    if (h.hurt > .1 || h.state.hp < .7) L.unshift({ id: "horse-vet", label: "Send for the vet $" + vetFee(h), fn: () => { say(vet(h.id) ? "Sewn up. " + h.name + " will mend." : "You can't pay the vet."); } });
-    const p = nearestPlace(a.pos.x, a.pos.z); if (p) L.push({ id: "horse-home", label: "Put up here", fn: () => { putUp(h.id, p.id); say(h.name + " is in the stable."); } });
+  // (never more than three words at once: city/interactions.js; what is done with a brush, a saddle and a vet is under Care)
+  function orders(a, send) {
+    const h = get(a.stableId); if (!h) return []; const p = nearestPlace(a.pos.x, a.pos.z), C = care(a, h);
+    return [
+      C.length > 1 ? { id: "horse-care", label: "Care", next: () => care(a, h) } : C[0],
+      { id: "horse-stay", label: a.stay ? "Follow" : "Stay", fn: () => { a.stay = !a.stay; a.sitCmd = false; a.goTo = null; } },
+      p ? { id: "horse-home", label: "Put up here", fn: () => { putUp(h.id, p.id); note(h.name + " is in the stable.", 2.6); } } : send,
+    ].filter(Boolean);
+  }
+  function care(a, h) {
+    const L = [], say = (s) => note(s, 2.6), T = CBZ.tackShop, spare = (slot) => T && Object.keys(room()).some((k) => has(k) && T.ITEMS[k] && T.ITEMS[k].slot === slot);
+    if (h.hurt > .1 || h.state.hp < .7) L.push({ id: "horse-vet", label: "Send for the vet $" + vetFee(h), fn: () => { say(vet(h.id) ? "Sewn up. " + h.name + " will mend." : "You can't pay the vet."); } });
+    if (h.brushed == null || hours() - h.brushed >= 6) L.push({ id: "horse-brush", label: "Brush", fn: () => { brush(h.id); a._petCheckIn = 1; say(h.name + " leans into the brush."); } });
+    if (h.tack.saddle) L.push({ id: "horse-bare", label: "Take the saddle off", fn: () => { equip(h.id, "saddle", null); equip(h.id, "pad", null); } });
+    else if (spare("saddle")) L.push({ id: "horse-saddle", label: "Saddle up", fn: () => { saddleUp(h.id); } });
     return L;
   }
   const nearestPlace = (x, z) => places().filter((p) => p.stalls > at(p.id).length && Math.hypot(p.x - x, p.z - z) < (p.reach || 24)).sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z))[0] || null;

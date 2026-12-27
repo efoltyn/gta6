@@ -4990,7 +4990,7 @@
         note(a.petName + " runs ahead!", 1.6);
       } });
       if (a.tamed && !a.ridden && canRide(a)) L.push({ id: "animal-pet", label: "Pet", fn: function () { petTamed(a); } });
-      if (a.stableId && CBZ.stable) L.push.apply(L, CBZ.stable.orders(a));       // your own horse: brush, saddle, home
+      if (a.stableId && CBZ.stable) return CBZ.stable.orders(a, L.find(function (o) { return o.id === "animal-send"; }));      // your own horse
       return L;
     };
     I.register("animal", {
