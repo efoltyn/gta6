@@ -742,6 +742,42 @@
     bx("solid", sxc + 3, fy + SH + 0.5, szc + 0.6, 2.2, 0.9, 1.4, C.hvac);            // rooftop unit
     bx("solid", sxc + 3, fy + SH + 0.97, szc + 0.6, 1.2, 0.04, 1.0, C.bezel);
     bx("solid", sxc - 3.4, fy + SH + 0.35, szc + 1.2, 1.2, 0.6, 1.0, C.hvac);
+    // its two sides and its back, which are what most streets see: a block base course, the brand's band under the coping,
+    // control joints in the render, and what a shop full of coolers hangs on its rear wall. (No door there: there is no way through)
+    {
+      const drum = function (x, y, z, r, h, c, n) { const g = new THREE.CylinderGeometry(r, r, h, LITE ? 8 : n); g.rotateX(Math.PI / 2); g.translate(x, y, z); put("solid", g, c); };
+      const flank = function (y, h, t, c) {
+        bx("solid", sxc, y, SZ1 + t / 2, sw + 2 * t, h, t, c);
+        for (const e of [-1, 1]) bx("solid", e < 0 ? SX0 - t / 2 : SX1 + t / 2, y, szc, t, h, sd, c);
+      };
+      flank(deck + 0.45, 0.9, 0.05, C.bulkhead); flank(deck + 0.93, 0.06, 0.08, C.stuccoDk);
+      flank(fy + PAR - 0.62, 0.42, 0.03, C.stripe); flank(fy + PAR - 0.89, 0.07, 0.035, C.pin);
+      const y0 = deck + 0.96, y1 = fy + PAR - 0.93, ym = (y0 + y1) / 2, yh = y1 - y0;
+      if (!LITE) {
+        const nb = Math.max(2, Math.round(sw / 3.4)), ns = Math.max(2, Math.round(sd / 3.4));
+        for (let i = 1; i < nb; i++) bx("solid", SX0 + sw * i / nb, ym, SZ1 + 0.004, 0.035, yh, 0.008, C.stuccoDk);
+        for (let i = 1; i < ns; i++) for (const e of [SX0 - 0.004, SX1 + 0.004]) bx("solid", e, ym, SZ0 + sd * i / ns, 0.008, yh, 0.035, C.stuccoDk);
+      }
+      for (const e of [-1, 1]) {                                  // the roof's water: a hopper and a pipe at each end
+        const x = sxc + e * (sw / 2 - 0.45);
+        bx("solid", x, fy + SH - 0.02, SZ1 + 0.13, 0.32, 0.26, 0.24, C.steel); bx("solid", x, (deck + fy + SH) / 2, SZ1 + 0.1, 0.1, fy + SH - deck - 0.2, 0.09, C.steel);
+        for (const h of [0.6, 1.9, 3.2]) bx("solid", x, deck + h, SZ1 + 0.1, 0.16, 0.04, 0.11, C.hvac);
+      }
+      for (let i = 0; i < 2; i++) {                               // the cold room's two condensers on their brackets, each with its fan and its pipes
+        const x = sxc + sw * 0.16 + i * 1.35, y = deck + 2.35, z = SZ1 + 0.3;
+        bx("solid", x, y, z, 1.05, 0.78, 0.42, C.hvac); bx("solid", x, y + 0.4, z, 1.09, 0.03, 0.46, C.steel);
+        drum(x - 0.16, y, z, 0.29, 0.44, C.bezel, 14); drum(x - 0.16, y, z, 0.07, 0.45, C.steel, 8);
+        for (const e of [-1, 1]) { bx("solid", x + e * 0.4, y - 0.42, z - 0.02, 0.05, 0.05, 0.5, C.steel); bx("solid", x + e * 0.4, y - 0.62, SZ1 + 0.03, 0.05, 0.44, 0.05, C.steel); }
+        bx("solid", x + 0.46, y - 0.95, SZ1 + 0.03, 0.06, 1.1, 0.05, C.black);
+      }
+      const ex = sxc - sw * 0.2;                                  // the switchgear, its meter and the conduit up to the roof
+      bx("solid", ex, deck + 1.55, SZ1 + 0.13, 0.72, 1.05, 0.24, C.hvac); bx("solid", ex, deck + 1.55, SZ1 + 0.255, 0.62, 0.95, 0.012, C.steel); bx("solid", ex + 0.24, deck + 1.55, SZ1 + 0.27, 0.03, 0.14, 0.03, C.black);
+      bx("solid", ex + 0.62, deck + 1.7, SZ1 + 0.09, 0.3, 0.42, 0.16, C.steel); drum(ex + 0.62, deck + 1.76, SZ1 + 0.2, 0.11, 0.1, C.iceWhite, 12);
+      bx("solid", ex, (deck + 2.07 + fy + PAR) / 2, SZ1 + 0.06, 0.07, fy + PAR - deck - 2.07, 0.07, C.steel); bx("solid", ex + 0.62, (deck + 1.91 + fy + PAR) / 2, SZ1 + 0.05, 0.05, fy + PAR - deck - 1.91, 0.05, C.steel);
+      for (const x of [sxc - sw * 0.36, sxc + sw * 0.4]) {        // a lamp at each end of it
+        bx("solid", x, deck + 3.15, SZ1 + 0.1, 0.34, 0.2, 0.2, C.clad); quad("glow", x, deck + 3.045, SZ1 + 0.12, 0.28, 0.13, "dn", C.ledWarm);
+      }
+    }
     solid(SX0, SX1, SZ1 - WALL, SZ1, 0, fy + PAR);
     solid(SX0, SX0 + WALL, SZ0, SZ1, 0, fy + PAR);
     solid(SX1 - WALL, SX1, SZ0, SZ1, 0, fy + PAR);

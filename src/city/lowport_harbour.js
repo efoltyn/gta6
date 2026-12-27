@@ -68,12 +68,10 @@
   // (tones that come out right under this sun: colour management is off)
   const C = {
     timber: 0x2a1e13, pile: 0x1c140d, white: 0x6e6e68, roof: 0x24282b, green: 0x163a2a,
-    hullRed: 0x4a0e08, hullBlue: 0x0c1e3a, hullGreen: 0x0a2412, net: 0x14301c, box: 0x0e2a46, iron: 0x141516, wall: 0x3a3026,
+    hullRed: 0x8a2f24, hullBlue: 0x24496b, hullGreen: 0x2f5a3c, net: 0x14301c, box: 0x0e2a46, iron: 0x141516, wall: 0x3a3026,
   };
   const WATER = -0.48;
   const D = 24;                                   // the quay's depth, face to back edge
-  const BGU = THREE.BufferGeometryUtils;
-  const cmat = CBZ.cmat || function (c) { return new THREE.MeshLambertMaterial({ color: c }); };
 
   // ---- THE MOORED BOATS RIDE THE WATER: one updater for the whole fleet.
   // It does nothing until the player is within RIDE_R of the jetties and the
@@ -164,6 +162,9 @@
       H.solid(p.x - ex, p.z - ez, p.x + ex, p.z + ez, y1, y0);
     };
 
+    // a shared model on the deck, its front to the water
+    const stand = function (name, o, u, v, turn, y) { const p = at(u, v); H.prop(name, o, p.x, Y + (y || 0), p.z, ROT + Math.PI / 2 + (turn || 0)); };
+
     const segs = K.quay(H, line, function (p) { return { x: p.x - nx * D, z: p.z - nz * D }; }, { x: nx, z: nz }, { bollard: 10, minDepth: 8 });
     if (!segs.length) return;
     let lineMax = -Infinity; for (const p of line) lineMax = Math.max(lineMax, p.x);
@@ -184,9 +185,8 @@
         const p = at(u + sg * (RW / 2 - 0.2), 0); g.translate(p.x, 0, p.z); H.put(K.COL.cope, g);
       }
       const bp = at(u, -9);
-      boat(bp.x, Y + 1.8, bp.z, ROT, 8, 2.8, C.hullBlue, false);          // hauled out, on its trailer
-      fbox(C.iron, u, Y + 0.35, -9, 7, 0.25, 2.2);                       // the trailer's frame
-      for (const sv of [-1.5, 1.5]) for (const su of [-1.2, 1.2]) fbox(C.iron, u + su, Y + 0.32, -9 + sv, 0.7, 0.64, 0.25);
+      { const g = new THREE.Group(); g.add(boat(8, 2.8, C.hullBlue, false)); g.position.set(bp.x, Y + 1.98, bp.z); g.rotation.y = ROT; root.add(g); }          // hauled out, on its trailer
+      stand("boatTrailer", null, u, -9);
       fsolid(u, -9, 9, 3.2, Y + 3);
     }
 
@@ -338,164 +338,24 @@
     {
       for (const s of [[8, -4], [-30, -6], [44, -18], [-52, -10]]) {
         const n = 3 + (Math.abs(Math.round(s[0] * 7 + s[1] * 3)) % 3);
-        for (let k = 0; k < n; k++) fbox(C.timber, s[0] + (k % 2) * 1.3, Y + 0.4 + Math.floor(k / 2) * 0.8, s[1], 1.2, 0.8, 1.2);
-        fsolid(s[0] + 0.6, s[1], 1.4, 2.6, Y + 1.6);
+        for (let k = 0; k < n; k++) stand("crate", { w: 1.1, h: 0.74, d: 1.1, n: k % 3, mark: k % 2 ? "" : "SKERRY" }, s[0] + (k % 2) * 1.24, s[1], (k % 3 - 1) * 0.07, Math.floor(k / 2) * 0.74);
+        fsolid(s[0] + 0.62, s[1], 1.2, 2.4, Y + (n > 4 ? 2.2 : 1.5));
       }
-      if (!LITE) {
-        for (const nu of [4, -24, 50]) {                                                  // the nets, heaped by the edge
-          fbox(C.net, nu, Y + 0.25, -4, 2.2, 0.5, 3.2);
-          fbox(C.net, nu + 0.2, Y + 0.6, -3.6, 1.4, 0.35, 1.8);
-        }
-        for (let k = 0; k < 8; k++) fbox(C.iron, uR - 34 + (k % 4) * 0.9, Y + 0.3 + Math.floor(k / 4) * 0.6, -14, 0.6, 0.6, 0.8);   // the pots
-        for (const lu of [-60, -20, 20, 58]) {                                            // the quay lamps
-          fbox(C.iron, lu, Y + 3, -3, 0.18, 6, 0.18);
-          fbox(C.iron, lu, Y + 6, -2.4, 1.4, 0.12, 0.12);
-          fbox(C.white, lu, Y + 5.85, -1.8, 0.3, 0.18, 0.5);
-          fsolid(lu, -3, 0.3, 0.3, Y + 6);
-        }
-      }
+      for (const nu of [4, -24, 50]) { stand("nets", null, nu, -4, Math.PI); fsolid(nu, -4, 0.9, 3.9, Y + 1.9); }
+      stand("pots", null, uR - 33, -14); fsolid(uR - 33, -14, 0.6, 3.2, Y + 1.4); stand("fishboxes", { n: 2 }, 11, -4.5); fsolid(11, -4.5, 0.6, 2.7, Y + 0.6);
+      for (const lu of [-60, -20, 20, 58]) { stand("mast", null, lu, -3); fsolid(lu, -3, 0.3, 0.3, Y + 6); }
     }
 
-    // Multi-station lofted coastal fishing boat / trawler: flared hull with
-    // sheerline, rubbing strake, gunwale rails, glazed wheelhouse with visor
-    // brow, mast + radar crossarm, and stern gantry/net drum.
-    function boatParts(L, B, hull, trawler) {
-      const parts = [];
-      // ExtrudeGeometry is non-indexed while Box/Cyl/Torus are indexed; normalize
-      // every part to non-indexed so mergeGeometries succeeds with zero errors.
-      const add = function (col, g) { parts.push([col, g.index ? g.toNonIndexed() : g]); };
-      const glassC = 0x1d3442, strakeC = 0x24282d, buoyC = 0xd94826;
-      // 1. Extruded flared hull planform (smooth pointed bow + slightly tapered transom)
-      const hSh = new THREE.Shape();
-      const hl = L / 2, hb = B / 2;
-      hSh.moveTo(-hl, -hb * 0.84);
-      hSh.lineTo(-hl * 0.15, -hb);
-      hSh.quadraticCurveTo(hl * 0.55, -hb * 0.92, hl, 0);
-      hSh.quadraticCurveTo(hl * 0.55, hb * 0.92, -hl * 0.15, hb);
-      hSh.lineTo(-hl, hb * 0.84);
-      hSh.closePath();
-      // lower hull (below waterline to gunwale)
-      {
-        const g = new THREE.ExtrudeGeometry(hSh, { depth: 1.55, bevelEnabled: true, bevelThickness: 0.12, bevelSize: 0.10, bevelSegments: 2, curveSegments: 8 });
-        g.rotateX(-Math.PI / 2);
-        g.translate(0, -0.78, 0);
-        add(hull, g);
-      }
-      // dark rubbing strake & white boot-top band
-      {
-        const g = new THREE.ExtrudeGeometry(hSh, { depth: 0.14, bevelEnabled: false, curveSegments: 8 });
-        g.rotateX(-Math.PI / 2);
-        g.scale(1.02, 1, 1.03);
-        g.translate(0, 0.72, 0);
-        add(strakeC, g);
-      }
-      // timber deck recessed inside gunwale
-      {
-        const g = new THREE.ExtrudeGeometry(hSh, { depth: 0.08, bevelEnabled: false, curveSegments: 8 });
-        g.rotateX(-Math.PI / 2);
-        g.scale(0.92, 1, 0.88);
-        g.translate(0, 0.78, 0);
-        add(C.timber, g);
-      }
-      // raised bow bulwark / foredeck cap
-      {
-        const g = new THREE.BoxGeometry(L * 0.20, 0.34, B * 0.62);
-        g.translate(hl * 0.52, 0.95, 0);
-        add(C.white, g);
-      }
-      // gunwale coaming rails along port/starboard
-      for (const sg of [-1, 1]) {
-        const g = new THREE.BoxGeometry(L * 0.64, 0.30, 0.12);
-        g.translate(-L * 0.14, 0.96, sg * (hb - 0.14));
-        add(C.white, g);
-      }
-      // 2. Glazed wheelhouse aft of midships with brow visor, framed windows & life-rings
-      const wx = -L * 0.04, wL = L * 0.25, wH = 1.95, wB = B * 0.62;
-      { const g = new THREE.BoxGeometry(wL, wH, wB); g.translate(wx, 0.82 + wH / 2, 0); add(C.white, g); }
-      // dark wrap-around bridge glazing (front windshield + port/starboard side panes)
-      { const g = new THREE.BoxGeometry(0.10, 0.68, wB * 0.84); g.translate(wx + wL / 2 + 0.02, 0.82 + wH * 0.66, 0); add(glassC, g); }
-      for (const sg of [-1, 1]) {
-        const g = new THREE.BoxGeometry(wL * 0.72, 0.64, 0.10);
-        g.translate(wx + wL * 0.06, 0.82 + wH * 0.66, sg * (wB / 2 + 0.02));
-        add(glassC, g);
-        // orange life-ring mounted on lower wheelhouse flank
-        const lr = new THREE.TorusGeometry(0.24, 0.06, 6, 12);
-        lr.translate(wx - wL * 0.12, 0.82 + 0.72, sg * (wB / 2 + 0.06));
-        add(buoyC, lr);
-      }
-      // overhanging wheelhouse roof + forward visor brow + exhaust stack
-      { const g = new THREE.BoxGeometry(wL + 0.55, 0.14, wB + 0.34); g.translate(wx + 0.14, 0.82 + wH + 0.07, 0); add(C.roof, g); }
-      { const g = new THREE.CylinderGeometry(0.14, 0.16, 1.35, 8); g.translate(wx - wL * 0.38, 0.82 + wH + 0.65, wB * 0.24); add(C.iron, g); }
-      // 3. Mast, radar crossarm & boom
-      { const g = new THREE.CylinderGeometry(0.07, 0.11, 5.2, 8); g.translate(wx + wL * 0.45, 0.82 + 2.6, 0); add(C.iron, g); }
-      { const g = new THREE.BoxGeometry(0.08, 0.08, B * 0.55); g.translate(wx + wL * 0.45, 0.82 + 4.2, 0); add(C.white, g); }
-      { const g = new THREE.CylinderGeometry(0.05, 0.07, L * 0.36, 6); g.rotateZ(Math.PI / 2 - 0.38); g.translate(wx - L * 0.06, 0.82 + 3.5, 0); add(C.iron, g); }
-      if (trawler) {
-        for (const sg of [-1, 1]) {
-          const g = new THREE.CylinderGeometry(0.09, 0.11, 3.6, 6);
-          g.translate(-hl + 0.75, 0.82 + 1.8, sg * (hb - 0.36));
-          add(C.iron, g);
-        }
-        { const g = new THREE.BoxGeometry(0.24, 0.22, B - 0.6); g.translate(-hl + 0.75, 0.82 + 3.6, 0); add(C.iron, g); }
-        // rolled net drum across stern deck
-        if (!LITE) {
-          const g = new THREE.CylinderGeometry(0.42, 0.42, B * 0.58, 10);
-          g.rotateX(Math.PI / 2);
-          g.translate(-hl + 2.1, 0.82 + 0.46, 0);
-          add(C.net, g);
-        }
-      }
-      return parts;
+    // a fishing boat (world/propmodels_works.js), its bow turned to local +x
+    function boat(L, B, hull, trawler) {
+      const m = new THREE.Mesh(CBZ.propModel("fishingBoat", { l: L, w: B, hex: hull, trawler: trawler ? 1 : 0 }), CBZ.propMaterial());
+      m.rotation.y = Math.PI / 2; m.castShadow = m.receiveShadow = true; return m;
     }
-    // one set down for good (the one hauled out): merged into one vertex-coloured
-    // mesh directly on root so non-indexed ExtrudeGeometry never collides with H.put's indexed boxes
-    function boat(x, y, z, heading, L, B, hull, trawler) {
-      const list = [], col = new THREE.Color();
-      for (const pr of boatParts(L, B, hull, trawler)) {
-        const g = pr[1], n = g.attributes.position.count, c = new Float32Array(n * 3);
-        col.setHex(pr[0]);
-        for (let i = 0; i < n * 3; i += 3) { c[i] = col.r; c[i + 1] = col.g; c[i + 2] = col.b; }
-        g.setAttribute("color", new THREE.BufferAttribute(c, 3));
-        list.push(g);
-      }
-      const merge = BGU && (BGU.mergeGeometries || BGU.mergeBufferGeometries);
-      const one = merge ? merge(list) : null;
-      let mat = cmat(0xffffff, { vc: true });
-      if (!mat.vertexColors) mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-      const grp = new THREE.Group();
-      for (const g of one ? [one] : list) {
-        const m = new THREE.Mesh(g, mat);
-        m.castShadow = true; m.receiveShadow = true;
-        grp.add(m);
-      }
-      if (one) for (const g of list) g.dispose();
-      grp.position.set(x, y, z);
-      grp.rotation.y = heading;
-      root.add(grp);
-    }
-    // one afloat: its parts merged into one mesh, each part's colour a vertex
-    // colour, under a pivot at its waterline the fleet's updater moves
+    // one afloat, under a pivot at its waterline the fleet's updater moves
     function mooredBoat(x, z, heading, L, B, hull, trawler) {
-      const list = [], col = new THREE.Color();
-      for (const pr of boatParts(L, B, hull, trawler)) {
-        const g = pr[1], n = g.attributes.position.count, c = new Float32Array(n * 3);
-        col.setHex(pr[0]);
-        for (let i = 0; i < n * 3; i += 3) { c[i] = col.r; c[i + 1] = col.g; c[i + 2] = col.b; }
-        g.setAttribute("color", new THREE.BufferAttribute(c, 3));
-        list.push(g);
-      }
-      const merge = BGU && (BGU.mergeGeometries || BGU.mergeBufferGeometries);
-      const one = merge ? merge(list) : null;
-      let mat = cmat(0xffffff, { vc: true });
-      if (!mat.vertexColors) mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-      const pivot = new THREE.Group();
-      for (const g of one ? [one] : list) {
-        const m = new THREE.Mesh(g, mat);
-        m.castShadow = true; m.receiveShadow = true;
-        m.userData.afloat = true;                     // (core/batch.js never welds a mesh carrying userData: this one moves)
-        pivot.add(m);
-      }
-      if (one) for (const g of list) g.dispose();
+      const pivot = new THREE.Group(), m = boat(L, B, hull, trawler);
+      m.userData.afloat = true;                     // (core/batch.js never welds a mesh carrying userData: this one moves)
+      pivot.add(m);
       pivot.position.set(x, WATER, z);
       pivot.rotation.set(0, heading, 0, "YZX");       // roll (x) first, then pitch (z), then the heading
       pivot.matrixAutoUpdate = false; pivot.updateMatrix();

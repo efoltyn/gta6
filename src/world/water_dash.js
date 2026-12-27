@@ -2,8 +2,8 @@
    world/water_dash.js — WHAT A BOAT'S GLASS SAYS.
 
    Every screen at every helm used to be one glowing blank slab, and the
-   wheels were welded to the console. A hull now lists its panes and its
-   wheels (water_hulls.js addScreen / addWheel); they are dark glass until
+   wheels were welded to the console. A hull now lists its panes, its round
+   dials and its wheels (water_hulls.js addScreen / addWheel, boatparts.js); they are dark glass until
    somebody starts her, and then the ones round the station he is at come
    alive and say what the boat is doing. Nothing here is made up:
 
@@ -51,7 +51,7 @@
     { const d = clamp((now - car._warmAt) / 1000, 0, 600); car._warmAt = now; car._warm = clamp(fin(car._warm, 0) + (s.run ? d / 80 : -d / 420), 0, 1); }
     const hurt = 1 - clamp(fin(car.hp, 100) / Math.max(1, fin(car.maxHp, 100)), 0, 1);
     s.temp = 20 + 62 * car._warm + (s.run ? 6 * Math.max(0, s.rpm / E[1] - 0.7) + 55 * Math.max(0, hurt - 0.55) : 0); s.oil = s.run ? clamp((1.6 + 3.2 * s.rpm / E[1]) * (1 - Math.max(0, hurt - 0.5)), 0, 6) : 0;
-    s.draft = S.draft || 0.5; s.trim = fin(car._trim, 0) * 180 / PI; s.heel = fin(car._roll, 0) * 180 / PI;
+    s.fast = fin(S.topMs, 20) / 0.514444; s.draft = S.draft || 0.5; s.trim = fin(car._trim, 0) * 180 / PI; s.heel = fin(car._roll, 0) * 180 / PI;
     B.dT = (B.dT || 0) - dt; if (B.dT <= 0) { B.dT = 0.25; s.depth = car.pos ? depthAt(car.pos.x, car.pos.z) : 0; if (B.on) { B.trace.push(s.depth); if (B.trace.length > 160) B.trace.shift(); } }
     s.shoal = s.on && s.depth < s.draft + 1.2;
     s.clock = CBZ.clock && CBZ.clock.text ? CBZ.clock.text() : "";
@@ -140,7 +140,18 @@
     if (D && D.seg) { D.seg(x, String(Math.round(s.kn)), W * 0.40, H * 0.14, H * 0.58, on, off); D.seg(x, t[0], W * 0.95, H * 0.16, H * 0.27, on, off); } word(x, "KNOTS", W * 0.40, H * 0.86, H * 0.12, on, "right"); word(x, t[1] || "", W * 0.95, H * 0.54, H * 0.10, on, "right");
     word(x, "FUEL", W * 0.52, H * 0.70, H * 0.12, on, "left"); word(x, "RPM", W * 0.52, H * 0.88, H * 0.12, on, "left"); for (let i = 0; i < 10; i++) { x.fillStyle = i < Math.ceil((s.fuel || 0) * 10) ? on : off; x.fillRect(W * 0.66 + i * W * 0.029, H * 0.64, W * 0.022, H * 0.11); x.fillStyle = i < Math.round(s.rpm / s.red * 10) ? on : off; x.fillRect(W * 0.66 + i * W * 0.029, H * 0.82, W * 0.022, H * 0.11); }
   }
-  const PAGES = { helm: [helm, 0.2], chart: [chart, 0.4], engine: [engine, 0.25], radar: [radar, 0.12], combo: [combo, 0.3], lcd: [lcd, 0.2] };
+  // a round one under its glass: cream, black figures, a red hand
+  const ROUND = {
+    rpm: (s) => s.red > 500 ? [s.rpm / 1000, Math.ceil(s.red / 1000), s.red > 5000 ? 1 : 0.5, "RPM x1000", s.red / 1000] : [s.rpm, 120, 20, "RPM", s.red],
+    speed: (s) => [s.kn, s.fast > 45 ? 80 : 50, 10, "KNOTS"], fuel: (s) => [fin(s.fuel, 0) * 4, 4, 1, "FUEL", -0.5, ["E", "", "1/2", "", "F"]], temp: (s) => [s.temp * 1.8 + 32, 260, 40, "\u00b0F", 215, null, 60],
+  };
+  function dial(x, W, H, s, B, kind) {
+    const D = ROUND[kind](s), lo = D[6] || 0, max = D[1], R = W / 2, a0 = PI * 0.75, sw = PI * 1.5, ang = (v) => a0 + sw * clamp((v - lo) / (max - lo), 0, 1.02); x.clearRect(0, 0, W, H); x.fillStyle = "#eceae0"; x.beginPath(); x.arc(R, R, R, 0, 7); x.fill();
+    if (D[4] > 0) { x.strokeStyle = "#c8281c"; x.lineWidth = R * 0.08; x.beginPath(); x.arc(R, R, R * 0.88, ang(D[4]), a0 + sw); x.stroke(); }
+    for (let i = 0, v = lo; v <= max + 1e-6; v += D[2] / 2, i++) { const a = ang(v), big = i % 2 === 0, c = Math.cos(a), q = Math.sin(a); x.strokeStyle = "#16181a"; x.lineWidth = big ? R * 0.045 : R * 0.022; x.beginPath(); x.moveTo(R + c * R * 0.92, R + q * R * 0.92); x.lineTo(R + c * R * (big ? 0.76 : 0.82), R + q * R * (big ? 0.76 : 0.82)); x.stroke(); if (big) word(x, D[5] ? D[5][i / 2] : String(+v.toFixed(1)), R + c * R * 0.56, R + q * R * 0.56, R * 0.22, "#16181a", "center", "700"); }
+    word(x, D[3], R, R * 1.72, R * 0.17, "#16181a"); const a = ang(D[0]); x.strokeStyle = "#c8281c"; x.lineWidth = R * 0.06; x.lineCap = "round"; x.beginPath(); x.moveTo(R - Math.cos(a) * R * 0.16, R - Math.sin(a) * R * 0.16); x.lineTo(R + Math.cos(a) * R * 0.78, R + Math.sin(a) * R * 0.78); x.stroke(); x.fillStyle = "#16181a"; x.beginPath(); x.arc(R, R, R * 0.1, 0, 7); x.fill();
+  }
+  const PAGES = { helm: [helm, 0.2], chart: [chart, 0.4], engine: [engine, 0.25], radar: [radar, 0.12], combo: [combo, 0.3], lcd: [lcd, 0.2], dial: [dial, 0.09] };
   // which pane says what: the one before him the helm, then chart, engine and radar outward, and over again on a wide bridge
   function deal(P) {
     if (P.length === 1) return [P[0].w < 0.16 ? "lcd" : P[0].w / P[0].h > 1.3 && P[0].w >= 0.28 ? "combo" : "helm"];
@@ -162,6 +173,11 @@
       const t = new THREE.CanvasTexture(cv); t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; const m = new THREE.Mesh(new THREE.PlaneGeometry(q.w, q.h), new THREE.MeshLambertMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.95 }));
       m.rotation.set(-(q.pitch || 0), PI + q.yaw, 0, "YXZ"); m.position.set(0, 0, 0.0215).applyEuler(m.rotation); m.position.x += q.x; m.position.y += q.y; m.position.z += q.z; m.castShadow = false; m.userData.noSeal = true; b.g.add(m); b.panes.push({ page: page, x: cv.getContext("2d"), W: W, H: H, t: t, m: m, due: i * 0.05 });
     });
+    // the round ones he can read from here
+    for (const q of root.userData.helmDials || []) {
+      if (Math.hypot(e.x - q.x, e.y - q.y, e.z - q.z) > 2.2) continue; const W = phone() ? 96 : 160, cv = document.createElement("canvas"); cv.width = cv.height = W; const t = new THREE.CanvasTexture(cv), m = new THREE.Mesh(new THREE.CircleGeometry(q.r * 0.955, 28), new THREE.MeshLambertMaterial({ color: 0x777777, map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.4 }));
+      m.rotation.set(-q.pitch, PI + q.yaw, 0, "YXZ"); m.position.set(0, 0, 0.0062).applyEuler(m.rotation); m.position.x += q.x; m.position.y += q.y; m.position.z += q.z; m.castShadow = false; m.userData.noSeal = true; b.g.add(m); b.panes.push({ page: "dial", kind: q.kind, x: cv.getContext("2d"), W: W, H: W, t: t, m: m, due: 0.02 * b.panes.length, round: true });
+    }
     root.traverse((o) => { if (o.name === "helm_wheel") { o.matrixAutoUpdate = true; b.wheels.push(o); } });
     for (const c of root.userData.helmCards || []) b.cards.push(cardOf(c, b.g));
     return b;
@@ -183,8 +199,8 @@
     if (c.dead || !c.group || !c.group.parent || !B.g.parent || d > reach || (v && v !== c)) { unmount(); return; }
     B.on = !(c._stab && (c._stab.flooded || c._stab.capsized)); const s = read(B, dt);
     const want = fin(c._steerInput, 0) * ((c._hullSpec && c._hullSpec.loa) > 30 ? 2.6 : 1.7); B.turn += (want - B.turn) * (1 - Math.exp(-dt * 7)); for (const w of B.wheels) w.rotation.y = -B.turn;
-    for (const m of B.cards) m.rotation.y = -(c.heading || 0); const lum = 0.95 - 0.35 * (CBZ.nightAmount || 0); for (const p of B.panes) p.m.material.emissiveIntensity = lum;      // (turned down after dark: he has to see the water too)
-    let done = false; for (const p of B.panes) { p.due -= dt; if (done || p.due > 0) continue; const pg = PAGES[p.page]; p.due = pg[1]; done = true; p.x.setTransform(1, 0, 0, 1, 0, 0); p.x.fillStyle = C.bg; p.x.fillRect(0, 0, p.W, p.H); if (B.on) pg[0](p.x, p.W, p.H, s, B); p.t.needsUpdate = true; }
+    for (const m of B.cards) m.rotation.y = -(c.heading || 0); const lum = 0.95 - 0.35 * (CBZ.nightAmount || 0); for (const p of B.panes) p.m.material.emissiveIntensity = p.round ? 0.42 - 0.2 * (CBZ.nightAmount || 0) : lum;      // (turned down after dark: he has to see the water too)
+    let done = false; for (const p of B.panes) { p.due -= dt; if (done || p.due > 0) continue; const pg = PAGES[p.page]; p.due = pg[1]; done = true; p.x.setTransform(1, 0, 0, 1, 0, 0); p.x.fillStyle = C.bg; p.x.fillRect(0, 0, p.W, p.H); if (B.on || p.round) pg[0](p.x, p.W, p.H, s, B, p.kind); p.t.needsUpdate = true; }
   });
 
   /* ============================================================

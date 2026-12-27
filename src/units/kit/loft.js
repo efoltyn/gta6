@@ -507,10 +507,11 @@
      Rooted a little under the skin, leaning along the flow and out by
      `lift`, lit with the surface normal (so a fringe shades as coat, not as
      a forest of facets). The root and tip carry their own colour context
-     (aux 1 / 2) so a coat can paint black-tipped guard hair.             */
+     (aux 1 / 2) so a coat can paint black-tipped guard hair. o.long and
+     o.thin scale them. Returns [first of its four points, root point] each. */
   function tufts(G, o) {
     o = o || {};
-    const roots = G.tuftRoots || [];
+    const roots = G.tuftRoots || [], made = [], long = o.long || 1, thin = o.thin || 1;
     G.tuftRoots = [];
     let seed = (o.seed | 0) || 7;
     function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
@@ -530,7 +531,7 @@
       // a little scatter so the fringe is not a comb
       ax += (rnd() - 0.5) * 0.25; ay += (rnd() - 0.5) * 0.25; az += (rnd() - 0.5) * 0.25;
       const al = Math.hypot(ax, ay, az) || 1; ax /= al; ay /= al; az /= al;
-      const len = r.len * (0.75 + rnd() * 0.5), w = r.w * (0.8 + rnd() * 0.4);
+      const len = r.len * (0.75 + rnd() * 0.5) * long, w = r.w * (0.8 + rnd() * 0.4) * thin;
       // base triangle in the plane across the spike, sunk under the skin
       let e1 = cross3([ax, ay, az], [nx, ny, nz]);
       if (Math.hypot(e1[0], e1[1], e1[2]) < 1e-4) e1 = cross3([ax, ay, az], [0, 1, 0]);
@@ -547,14 +548,14 @@
       const bend = (rnd() - 0.5) * 0.3;
       const tip = G.vx(r.x + (ax + nx * bend) * len, r.y + (ay + ny * bend) * len, r.z + (az + nz * bend) * len, 0x808080, r.wts,
         [r.part, r.tag, r.ca, r.sa, r.t, 2], [ax, ay, az, r.k * 0.6, 0.003]);
-      ids.push(tip);
+      ids.push(tip); made.push([ids[0], r.i]);
       for (let k = 0; k < 3; k++) {
         const a = ids[k], b = ids[(k + 1) % 3];
         G.ix.push(a, b, tip);
       }
       for (let k = 0; k < 4; k++) G.normalAt(ids[k], nx, ny, nz);
     }
-    return roots.length;
+    return made;
   }
 
   /* build(G, o) -> { geo, shape }
@@ -618,8 +619,9 @@
   /* furMaterial(name, o): ONE shared Lambert (vertex colours) whose shader
      reads the per-vertex `fur` attribute (flow xyz x strength, w = strand
      width in model metres) and draws strands from the bind-pose position:
-     value noise squashed along the flow, tilting the normal across the
-     strands and darkening the grooves. It fades to the plain coat where a
+     value noise drawn out along the flow (sampled up and down it, so a flow
+     that turns makes no whirls), tilting the normal across the strands and
+     darkening the grooves. It fades to the plain coat where a
      strand is smaller than a pixel, so far bodies cost nothing extra and
      never shimmer. o.gain scales the effect (birds use a finer, flatter one). */
   const _furMats = new Map();
@@ -644,7 +646,7 @@
           "  vFurK = vec2( cbzFk, max( fur.w, 1e-4 ) );\n" +
           "  vFurP = position;");
       sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying vec3 vFurP;\nvarying vec3 vFurD;\nvarying vec3 vFurT;\nvarying vec2 vFurK;\n" +
+        .replace("#include <common>", "#include <common>\n#define CBZ_FUR_N " + (CBZ.isMobileDevice ? 3 : 5) + "\nvarying vec3 vFurP;\nvarying vec3 vFurD;\nvarying vec3 vFurT;\nvarying vec2 vFurK;\n" +
           "float cbzH3( vec3 p ) { p = fract( p * 0.3183099 + 0.1 ); p *= 17.0; return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) ); }\n" +
           "float cbzN3( vec3 x ) { vec3 i = floor( x ); vec3 f = fract( x ); f = f * f * ( 3.0 - 2.0 * f );\n" +
           "  return mix( mix( mix( cbzH3( i ), cbzH3( i + vec3( 1, 0, 0 ) ), f.x ), mix( cbzH3( i + vec3( 0, 1, 0 ) ), cbzH3( i + vec3( 1, 1, 0 ) ), f.x ), f.y ),\n" +
@@ -656,10 +658,12 @@
           "    float amp = fk * fade * " + gain.toFixed(3) + ";\n" +
           "    if ( amp > 0.004 ) {\n" +
           "      vec3 D = normalize( vFurD );\n" +
-          "      vec3 q = ( vFurP - D * dot( vFurP, D ) * 0.86 ) / vFurK.y;\n" +
-          "      float n1 = cbzN3( q );\n" +
+          "      vec3 q = vFurP / vFurK.y;\n" +
+          "      float n1 = 0.0;\n" +
+          "      for ( int i = 0; i < CBZ_FUR_N; i ++ ) n1 += cbzN3( q + D * ( float( i ) - float( CBZ_FUR_N - 1 ) * 0.5 ) * 1.3 );\n" +
+          "      n1 = clamp( ( n1 / float( CBZ_FUR_N ) - 0.5 ) * 1.75 + 0.5, 0.0, 1.0 );\n" +
           "      float n2 = cbzN3( q * 2.07 + vec3( 3.1, 7.7, 1.3 ) );\n" +
-          "      float st = n1 * 0.62 + n2 * 0.38;\n" +
+          "      float st = n1 * 0.78 + n2 * 0.22;\n" +
           "      vec3 T = vFurT - normal * dot( vFurT, normal );\n" +
           "      float tl = length( T );\n" +
           "      if ( tl > 1e-5 ) {\n" +

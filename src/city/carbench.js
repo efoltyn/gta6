@@ -53,7 +53,7 @@
     tri: function (mat, a, b, c, to, na, nb, nc) { if (!mat) return; let n = unit(cross(sub(b, a), sub(c, a))); if (to && dot(n, to) < 0) { const t = b; b = c; c = t; const u = nb; nb = nc; nc = u; n = [-n[0], -n[1], -n[2]]; } const q = this.m(mat); q.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); for (const k of [na || n, nb || n, nc || n]) { q.n.push(k[0], k[1], k[2]); if (mat.dye) { const t = mat.sheen ? sheen(k[1]) : 1; q.c.push(mat.dye[0] * t, mat.dye[1] * t, mat.dye[2] * t); } else if (mat.userData && mat.userData.sheen) { const t = sheen(k[1]); q.c.push(t, t, t); } } },
     quad: function (mat, a, b, c, d, to) { this.tri(mat, a, b, c, to); this.tri(mat, a, c, d, to); },
     poly: function (mat, ring, holes, at, to) { const v2 = (L) => L.map((q) => new THREE.Vector2(q[0], q[1])), A = v2(ring), H = (holes || []).map(v2), T = THREE.ShapeUtils.triangulateShape(A, H), all = ring.concat(...(holes || [])); for (const t of T) this.tri(mat, at(all[t[0]]), at(all[t[1]]), at(all[t[2]]), to); },
-    bar: function (mat, a, b, w, h, up) { const d = unit(sub(b, a)), s = unit(cross(d, up || [0, 1, 0])), u = cross(s, d), c = (p, i, j) => add(add(p, s, i * w / 2), u, j * h / 2), A = [c(a, -1, -1), c(a, 1, -1), c(a, 1, 1), c(a, -1, 1)], B = [c(b, -1, -1), c(b, 1, -1), c(b, 1, 1), c(b, -1, 1)]; for (let i = 0; i < 4; i++) { const j = (i + 1) % 4, m = mixV(mixV(A[i], A[j], 0.5), mixV(B[i], B[j], 0.5), 0.5); this.quad(mat, A[i], A[j], B[j], B[i], sub(m, mixV(a, b, 0.5))); } if (PHONE && w * h < 6e-4) return; this.quad(mat, A[0], A[1], A[2], A[3], [-d[0], -d[1], -d[2]]); this.quad(mat, B[0], B[1], B[2], B[3], d); },      // (on a phone a thin one has no ends)
+    bar: function (mat, a, b, w, h, up) { const d = unit(sub(b, a)), s = unit(cross(d, up || (Math.abs(d[1]) > 0.999 ? [0, 0, 1] : [0, 1, 0]))), u = cross(s, d), c = (p, i, j) => add(add(p, s, i * w / 2), u, j * h / 2), A = [c(a, -1, -1), c(a, 1, -1), c(a, 1, 1), c(a, -1, 1)], B = [c(b, -1, -1), c(b, 1, -1), c(b, 1, 1), c(b, -1, 1)]; for (let i = 0; i < 4; i++) { const j = (i + 1) % 4, m = mixV(mixV(A[i], A[j], 0.5), mixV(B[i], B[j], 0.5), 0.5); this.quad(mat, A[i], A[j], B[j], B[i], sub(m, mixV(a, b, 0.5))); } if (PHONE && w * h < 6e-4) return; this.quad(mat, A[0], A[1], A[2], A[3], [-d[0], -d[1], -d[2]]); this.quad(mat, B[0], B[1], B[2], B[3], d); },      // (on a phone a thin one has no ends)
     tube: function (mat, a, b, r0, r1, n, inside) { const d = unit(sub(b, a)), s = unit(cross(d, Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), u = cross(s, d), c = (p, r, t) => add(add(p, s, Math.cos(t) * r), u, Math.sin(t) * r), nn = (t) => { const q = add([s[0] * Math.cos(t), s[1] * Math.cos(t), s[2] * Math.cos(t)], u, Math.sin(t)); return inside ? [-q[0], -q[1], -q[2]] : q; }; for (let i = 0; i < n; i++) { const t0 = i / n * 6.2832, t1 = (i + 1) / n * 6.2832, A = c(a, r0, t0), B = c(a, r0, t1), C = c(b, r1, t1), D = c(b, r1, t0), q = nn((t0 + t1) / 2); this.tri(mat, A, B, C, q, nn(t0), nn(t1), nn(t1)); this.tri(mat, A, C, D, q, nn(t0), nn(t1), nn(t0)); } },
     ribbon: function (mat, a, b, w, to) { const d = unit(sub(b, a)), s = cross(d, unit(to)), h = w / 2; this.quad(mat, add(a, s, h), add(b, s, h), add(b, s, -h), add(a, s, -h), to); },
     disc: function (mat, o, d, r, n, dome) { d = unit(d); const s = unit(cross(d, Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), u = cross(s, d), top = add(o, d, dome || 0); for (let i = 0; i < n; i++) { const t0 = i / n * 6.2832, t1 = (i + 1) / n * 6.2832, c = (t) => add(add(o, s, Math.cos(t) * r), u, Math.sin(t) * r); this.tri(mat, top, c(t0), c(t1), d); } },
@@ -101,7 +101,7 @@
      the skin, along stations and points of the section; the edges either side of it
      are turned, so it catches a thread of light. */
   function seam(B, S, sec, M, C, s, path) {
-    const at = (q) => { const p = sec(q[0]).pts, i = Math.floor(q[1]), t = q[1] - i, a = p[i], b = p[Math.min(P.RC, i + 1)], x = lerp(a[0], b[0], t); return V(s * x, lerp(a[1], b[1], t), q[0] + (S.sweep ? S.sweep(x, q[0]) : 0)); };
+    const at = (q) => { const p = sec(q[0]).pts, i = Math.floor(q[1]), t = q[1] - i, a = p[i], b = p[Math.min(P.RC, i + 1)], x = lerp(a[0], b[0], t), y = lerp(a[1], b[1], t); return V(s * x, y, q[0] + (S.sweep ? S.sweep(x, q[0], y) : 0)); };
     const out = (q) => { const e = 0.012, a = at(q), b = at([q[0] + e, q[1]]), i = Math.floor(q[1]), c = at([q[0], q[1] - i > 0.5 ? q[1] - 0.2 : q[1] + 0.2]), n = unit(cross(sub(b, a), sub(c, a))), o = [a[0], a[1] - 0.45, 0]; return dot(n, o) < 0 ? [-n[0], -n[1], -n[2]] : n; };
     for (let k = 0; k + 1 < path.length; k++) { const A = path[k], E = path[k + 1], n = Math.max(1, Math.ceil(Math.abs(E[0] - A[0]) / (PHONE ? 0.16 : 0.09) + Math.abs(E[1] - A[1]) * (PHONE ? 0.8 : 1))); for (let j = 0; j < n; j++) { const f = (t) => [lerp(A[0], E[0], t), lerp(A[1], E[1], t)], a = f(j / n), b = f((j + 1) / n), m = out(f((j + 0.5) / n)), pa = at(a), pb = at(b), d = unit(sub(pb, pa)), w = cross(d, m); B.ribbon(C.deep, add(pa, m, 0.0022), add(pb, m, 0.0022), 0.0055, m); if (!PHONE) for (const g of [1, -1]) B.quad(M.paint, add(add(pa, m, 0.0024), w, g * 0.0027), add(add(pb, m, 0.0024), w, g * 0.0027), add(add(pb, m, 0.0003), w, g * 0.0075), add(add(pa, m, 0.0003), w, g * 0.0075), add(m, w, g * 0.8)); } }
   }
@@ -111,7 +111,7 @@
      blade along the sill. w across, h proud. A point may say how high it lies instead,
      [z, null, y]: then the strip keeps that height over whatever the skin does between. */
   function strip(B, mat, S, sec, s, path, w, h) {
-    const at = (q) => { const p = sec(q[0]).pts, i = Math.min(P.RC - 1, Math.floor(q[1])), t = q[1] - i, a = p[i], b = p[i + 1], x = lerp(a[0], b[0], t); return V(s * x, lerp(a[1], b[1], t), q[0] + (S.sweep ? S.sweep(x, q[0]) : 0)); };
+    const at = (q) => { const p = sec(q[0]).pts, i = Math.min(P.RC - 1, Math.floor(q[1])), t = q[1] - i, a = p[i], b = p[i + 1], x = lerp(a[0], b[0], t), y = lerp(a[1], b[1], t); return V(s * x, y, q[0] + (S.sweep ? S.sweep(x, q[0], y) : 0)); };
     const out = (q) => { const a = at(q), b = at([q[0] + 0.012, q[1]]), c = at([q[0], q[1] % 1 > 0.5 ? q[1] - 0.2 : q[1] + 0.2]), n = unit(cross(sub(b, a), sub(c, a))); return dot(n, [a[0], a[1] - 0.45, 0]) < 0 ? [-n[0], -n[1], -n[2]] : n; };
     for (let k = 0; k + 1 < path.length; k++) { const A = path[k], E = path[k + 1], n = Math.max(1, Math.ceil(Math.abs(E[0] - A[0]) / (PHONE ? 0.34 : 0.14) + (A[2] != null ? 0 : Math.abs(E[1] - A[1]) * (PHONE ? 0.7 : 1.5)))); for (let j = 0; j < n; j++) { const f = (t) => { const z = lerp(A[0], E[0], t); return [z, A[2] != null && E[2] != null ? atY(sec, z, lerp(A[2], E[2], t)) : lerp(A[1], E[1], t)]; }, a = f(j / n), b = f((j + 1) / n), na = out(a), nb = out(b), pa = at(a), pb = at(b), d = unit(sub(pb, pa)), wa = unit(cross(d, na)), q = (o, m, v, y) => add(add(o, wa, v * w / 2), m, y);
       // three faces, the outer one rounded by its normals
@@ -125,10 +125,10 @@
      Gives back at(u, v, h): u along it toward the nose, v across it toward the middle of
      the car, h out of its floor; c its middle, out its way out. */
   function pocket(B, S, sec, s, H, deep, C) {
-    const q = (z, i) => { const p = sec(z).pts, k = Math.min(P.RC - 1, Math.floor(i)), t = i - k, x = lerp(p[k][0], p[k + 1][0], t); return V(s * x, lerp(p[k][1], p[k + 1][1], t), z + (S.sweep ? S.sweep(x, z) : 0)); }, b0 = H.b0, b1 = H.b1 + 1, zs = [H.z0, (H.z0 + H.z1) / 2, H.z1], edge = [], oval = [];
-    /* H.oval: the hole in the shell has corners; what one sees is an egg cut into the paint (C.paint), blunt
+    const q = (z, i) => { const p = sec(z).pts, k = Math.min(P.RC - 1, Math.floor(i)), t = i - k, x = lerp(p[k][0], p[k + 1][0], t), y = lerp(p[k][1], p[k + 1][1], t); return V(s * x, y, z + (S.sweep ? S.sweep(x, z, y) : 0)); }, b0 = H.b0, b1 = H.b1 + 1, zs = [H.z0, (H.z0 + H.z1) / 2, H.z1], edge = [], oval = [];
+    /* H.oval: the hole in the shell has corners; what one sees is an egg cut into the paint (C.paint; C.face(z, t): which way it looks there), blunt
        toward the tail. The skin round it is laid where the shell's was, and shaded as it was. */
-    if (H.oval) { const n = PHONE ? 12 : 28, zc = zs[1], hz = (H.z1 - H.z0) / 2, ic = (b0 + b1) / 2, hi = (b1 - b0) / 2, nn = (z, i) => { const a = q(z, Math.min(b1 - 0.02, i)), u = q(z + 0.01, Math.min(b1 - 0.02, i)), v = q(z, Math.min(b1, i + 0.2)), m = unit(cross(sub(u, a), sub(v, a))); return dot(m, [s * 0.4, 1, 0.4]) < 0 ? [-m[0], -m[1], -m[2]] : m; }, R = []; for (let k = 0; k < n; k++) { const t = k / n * 6.28319, c = Math.cos(t), d = Math.sin(t), m = 1 / Math.max(Math.abs(c), Math.abs(d)), w = 0.94 - 0.10 * Math.max(0, c); oval.push([zc + c * hz * 0.95, ic + d * hi * w]); R.push([zc + c * m * hz, ic + d * m * hi]); }
+    if (H.oval) { const n = PHONE ? 12 : 28, zc = zs[1], hz = (H.z1 - H.z0) / 2, ic = (b0 + b1) / 2, hi = (b1 - b0) / 2, nn = C.face || ((z, i) => { const a = q(z, Math.min(b1 - 0.02, i)), u = q(z + 0.01, Math.min(b1 - 0.02, i)), v = q(z, Math.min(b1, i + 0.2)), m = unit(cross(sub(u, a), sub(v, a))); return dot(m, [s * 0.4, 1, 0.4]) < 0 ? [-m[0], -m[1], -m[2]] : m; }), R = []; for (let k = 0; k < n; k++) { const t = k / n * 6.28319, c = Math.cos(t), d = Math.sin(t), m = 1 / Math.max(Math.abs(c), Math.abs(d)), w = 0.94 - 0.10 * Math.max(0, c); oval.push([zc + c * hz * 0.95, ic + d * hi * w]); R.push([zc + c * m * hz, ic + d * m * hi]); }
       for (let k = 0; k < n; k++) { const j = (k + 1) % n, A = R[k], E = R[j], F = oval[j], D = oval[k], na = nn(A[0], A[1]), ne = nn(E[0], E[1]), nf = nn(F[0], F[1]), nd = nn(D[0], D[1]); if (Math.abs(A[0] - E[0]) > 1e-6 && Math.abs(A[1] - E[1]) > 1e-6) { const K_ = [Math.abs(A[0] - zc) > hz - 1e-6 ? A[0] : E[0], Math.abs(A[1] - ic) > hi - 1e-6 ? A[1] : E[1]]; B.tri(C.paint, q(A[0], A[1]), q(K_[0], K_[1]), q(E[0], E[1]), na, na, nn(K_[0], K_[1]), ne); } B.tri(C.paint, q(A[0], A[1]), q(E[0], E[1]), q(F[0], F[1]), na, na, ne, nf); B.tri(C.paint, q(A[0], A[1]), q(F[0], F[1]), q(D[0], D[1]), na, na, nf, nd); edge.push(q(D[0], D[1])); } }
     else {
     for (let i = b0; i <= b1; i++) edge.push(q(H.z1, i)); edge.push(q(zs[1], b1)); for (let i = b1; i >= b0; i--) edge.push(q(H.z0, i)); edge.push(q(zs[1], b0)); }
@@ -142,16 +142,19 @@
   }
 
   // (the city's plastic and chrome are one material each, whatever colour is asked for: this car brings its own)
-  function std(name, color, rough, metal) { const m = new THREE.MeshStandardMaterial({ color: color, roughness: rough, metalness: metal, envMapIntensity: metal > 0.5 ? 1.1 : 0.6 }); m.name = name; m._shared = true; if (CBZ.ENV) m.envMap = CBZ.ENV; else if (CBZ.pbrTwins) CBZ.pbrTwins.push(m); return m; }
+  function std(name, color, rough, metal) { const m = new THREE.MeshStandardMaterial({ color: color, roughness: rough, metalness: metal, envMapIntensity: metal > 0.5 ? 1.1 : 0.6 }); m.name = name; m._shared = true; if (CBZ.ENV) m.envMap = CBZ.ENV; else if (CBZ.pbrTwins) CBZ.pbrTwins.push(m); return CBZ.envGrade ? CBZ.envGrade(m) : m; }
   let lens = null;
-  function lensMat() { if (!lens) { lens = new THREE.MeshStandardMaterial({ color: 0xd8e4ec, transparent: true, opacity: 0.16, roughness: 0.04, metalness: 0, depthWrite: false }); if (CBZ.ENV) lens.envMap = CBZ.ENV; else if (CBZ.pbrTwins) CBZ.pbrTwins.push(lens); lens.name = "hero-lens"; lens._shared = lens._lampGlass = true; } return lens; }
+  function lensMat() { if (!lens) { lens = new THREE.MeshStandardMaterial({ color: 0xd8e4ec, transparent: true, opacity: 0.16, roughness: 0.04, metalness: 0, depthWrite: false }); if (CBZ.ENV) lens.envMap = CBZ.ENV; else if (CBZ.pbrTwins) CBZ.pbrTwins.push(lens); lens.name = "hero-lens"; lens._shared = lens._lampGlass = true; if (CBZ.envGrade) CBZ.envGrade(lens); } return lens; }
   // what of the sky lies on a pane: as bright as the day is, dark with the night
   let glint = null; function glintMat() { if (!glint) { glint = new THREE.MeshLambertMaterial({ color: 0xf4f8ff, transparent: true, opacity: 0.34, depthWrite: false }); glint.name = "hero-glint"; glint._shared = glint._lampGlass = true; } return glint; }
   /* SOFT THINGS IN A ROOM: hide, wool, thread, cloth. One material for all of them, the
-     colour in the points, and a little light of their own in that colour (a roofed room
-     has none but what its glass lets in). dye(hex) is what a Bench takes for a material. */
+     colour in the points, and the lift of a roofed room in that colour, which goes with the day. dye(hex) is what a Bench takes for a material. */
   let cloth = null; function dye(hex, glow) {
-    if (!cloth) { cloth = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x606060, vertexColors: true }); cloth.name = "hero-soft"; cloth._shared = true; cloth.userData.glowByColor = true; cloth.onBeforeCompile = function (sh) { sh.fragmentShader = sh.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= vColor.rgb;"); }; cloth.customProgramCacheKey = () => "hero-soft"; }
+    // (lit exactly as the hide of the cabin it lies in: playercars.js cabinHook)
+    if (!cloth) {
+      cloth = new THREE.MeshLambertMaterial({ color: 0x383838, emissive: 0x42444a, vertexColors: true }); cloth.name = "hero-soft"; cloth._shared = true; cloth.userData.glowByColor = true; cloth.customProgramCacheKey = () => "hero-soft2";
+      cloth.onBeforeCompile = function (sh) { sh.uniforms.cabDay = CBZ.cabinDay || { value: 1 }; sh.fragmentShader = "uniform float cabDay;\n" + sh.fragmentShader.replace("#include <color_fragment>", "\tvec3 cabA = vec3( 0.05 );\n#ifdef USE_COLOR\n\tcabA = vColor.rgb * ( vColor.rgb * 0.88 + 0.12 );\n#endif\n\tdiffuseColor.rgb *= cabA;").replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= cabA * cabDay;"); };
+    }
     const k = glow || 1; return { of: cloth, dye: [(hex >> 16) / 255 * k, (hex >> 8 & 255) / 255 * k, (hex & 255) / 255 * k] };
   }
   /* A CAR IN TWO MATERIALS. What a car of its own wears besides paint, glass and light is
@@ -177,9 +180,9 @@
   function flat(name, color) { const m = new THREE.MeshLambertMaterial({ color: color }); m.name = name; m._shared = true; return m; }
 
   /* ---- THERE WHILE SOMEBODY IS NEAR. A cockpit and an engine under glass are worth
-     their triangles to whoever stands beside the car, and to nobody else: four times
-     a second, in at ten metres, out at thirteen. */
-  const NEAR = 10, FAR = 13, engines = new Map(), pits = new Map();
+     their triangles where they can be told from none: four times a second, by the rule
+     that hangs the car's whole cabin in place of its light one (playercars.js). */
+  const near = (d, was) => CBZ.cabinFar.whole(d * d, was, CBZ.camera), engines = new Map(), pits = new Map();
   function engineFor(H, style, stage) {
     const key = style + stage; if (engines.has(key)) return engines.get(key); const E = CBZ.engineBay, m = E && E.motor ? E.motor(H.engine.kind, stage) : null; if (m) { H.engine.fit(m, m.userData.size); m.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.userData.engineBay = true; } }); } engines.set(key, m); return m;
   }
@@ -189,24 +192,47 @@
     alive.length = 0; const L = CBZ.cityCars || []; for (let i = 0; i < L.length; i++) {
       const c = L[i], g = c && c.group, style = g && g.userData && g.userData.carStyle, H = style && HERO[style]; if (!H || !(H.pit || H.engine)) continue; const v = g.userData.carVisual || g, dx = c.pos.x - cam.x, dy = (c.pos.y || 0) - cam.y, dz = c.pos.z - cam.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz), F = c._hero || (c._hero = { on: null, stage: -1, well: null });
       if (F.root !== v) { F.root = v; if (H.mine) H.mine(c, v); F.well = null; F.on = null; F.pit = null; if (H.well) v.traverse((o) => { if (o.name === H.well) F.well = o; }); }
-      const I = v.userData && v.userData.cabinInfo, sit = !!(H.pit && I) && !c._husk && (c.player || d < (F.pit ? FAR : NEAR)); // (on foot beside it: its cabin a piece at a time, and the rest of it when that stands. It was 16 ms in the step he came within ten metres)
+      const I = v.userData && v.userData.cabinInfo, sit = !!(H.pit && I) && !c._husk && (c.player || near(d, !!F.pit)); // (on foot beside it: its cabin a piece at a time, and the rest of it when that stands. It was 16 ms in the step he came within ten metres)
       if (sit && !F.pit && !c.player && CBZ.isMobileDevice && CBZ.ensureCabin && !(v.userData && v.userData._cabinBuilt)) { CBZ.ensureCabin(c, true); if (!v.userData._cabinBuilt) { F.wait = true; } else F.wait = false; } else F.wait = false;
-      if (F.wait) { /* next time */ } else if (sit && !F.pit) { if (CBZ.isMobileDevice && CBZ.ensureCabin) CBZ.ensureCabin(c); F.pit = pitFor(H, style, I, H.who && H.who(c)).clone(); v.add(F.pit); if (H.near) H.near(F.pit, c, v); } else if (!sit && F.pit) { v.remove(F.pit); F.pit = null; } if (F.pit && H.live) H.live(F.pit, c); if (F.pit && H.sway) alive.push(c);
-      if (!H.engine) continue; const E = CBZ.engineBay, open = !!(E && E.get && E.get(c, "rear")), P_ = c._parts, gone = !!(P_ && P_.motor), show = !open && !gone && !c._husk && d < (F.on ? FAR : NEAR), st = show && E && E.stageOf ? E.stageOf(c) : -1;
+      if (F.wait) { /* next time */ } else if (sit && !F.pit) { if (CBZ.isMobileDevice && CBZ.ensureCabin) CBZ.ensureCabin(c); F.pit = pitFor(H, style, I, H.who && H.who(c)).clone(); v.add(F.pit); if (H.near) H.near(F.pit, c, v); } else if (!sit && F.pit) { v.remove(F.pit); F.pit = null; } if (F.pit && H.live && !c.player) H.live(F.pit, c); if (F.pit && (H.sway || H.live && c.player)) alive.push(c);
+      if (!H.engine) continue; const E = CBZ.engineBay, open = !!(E && E.get && E.get(c, "rear")), P_ = c._parts, gone = !!(P_ && P_.motor), show = !open && !gone && !c._husk && near(d, !!F.on), st = show && E && E.stageOf ? E.stageOf(c) : -1;
       if (F.well) F.well.visible = !open; if (show && (!F.on || F.stage !== st)) { if (F.on) v.remove(F.on); const m = engineFor(H, style, st); F.on = m ? m.clone() : null; F.stage = st; if (F.on) { F.on.name = "hero_engine"; F.on.userData.engineBay = true; v.add(F.on); } } else if (!show && F.on) { v.remove(F.on); F.on = null; F.stage = -1; }
     }
   }
-  let tendT = 0; if (CBZ.onUpdate) CBZ.onUpdate(37.94, function (dt) { for (const c of alive) { const F = c._hero, H = F && F.pit && HERO[c.group && c.group.userData.carStyle]; if (H) H.sway(F.pit, c, dt); } if ((tendT -= dt) > 0 || !CBZ.camera) return; tendT = 0.25; tend(CBZ.camera.position); });
+  let tendT = 0; if (CBZ.onUpdate) CBZ.onUpdate(37.94, function (dt) { for (const c of alive) { const F = c._hero, H = F && F.pit && HERO[c.group && c.group.userData.carStyle]; if (H && H.sway) H.sway(F.pit, c, dt); if (H && H.live) H.live(F.pit, c.player ? c : null); }      // (a clock is right for anybody; whoever drives sees its needles move, not step)
+    if ((tendT -= dt) > 0 || !CBZ.camera) return; tendT = 0.25; tend(CBZ.camera.position); });
 
-  /* A CLOCK ON A DASH THAT IS RIGHT. clockHands puts the two hands on a dial at o that looks along n (back at the seats):
-     the hour's and the minute's [length, width, how far off o], each with a tail behind the pin. tellTime is the hero's live(). */
-  function clockHands(G, mat, o, n, tail, two) {
-    two.forEach(([len, w, off], i) => { const b = new Bench(), g = new THREE.Group(), p = add(o, n, off); b.bar(mat, V(0, -tail, 0), V(0, len, 0), w, 0.0012, [0, 0, 1]); b.hang(g); g.name = i ? "hand_m" : "hand_h"; g.position.set(p[0], p[1], p[2]); g.rotation.set(Math.atan2(n[1], -n[2]), Math.PI, 0, "YXZ"); G.add(g); });
+  /* THE HANDS OF A DIAL A CAR'S OWN FILE DRAWS. Each is a group called hand_ and what it reads: h and m the time (CBZ.clock); fuel, water, oil,
+     boost, rpm and speed the car, off the one reading of it (city/cardash.js). Nought stands at his lower left, all of it at his lower right;
+     top says where the figures of rpm (thousands) and speed (mph) end. readHands is a hero's live().
+     clockHands lays them on a dial at o that looks along n (back at the seats): [length, width, how far off o] each, with a tail behind the pin. */
+  function clockHands(G, mat, o, n, tail, two, names) {
+    two.forEach(([len, w, off], i) => { const b = new Bench(), g = new THREE.Group(), p = add(o, n, off); b.bar(mat, V(0, -tail, 0), V(0, len, 0), w, 0.0012, [0, 0, 1]); b.hang(g); g.name = "hand_" + (names || ["h", "m"])[i]; g.position.set(p[0], p[1], p[2]); g.rotation.x = Math.atan2(n[1], -n[2]); G.add(g); });      // (no half turn: a clone keeps the turn as a quaternion, and read back that one comes out upside down)
   }
-  function tellTime(pit) {
-    const u = pit.userData, H = CBZ.clock.hands(); if (!u.hands) u.hands = [pit.getObjectByName("hand_h"), pit.getObjectByName("hand_m")];
-    if (u.hands[0]) { u.hands[0].rotation.z = -H.h; u.hands[1].rotation.z = -H.m; }
+  const PART = {
+    fuel: (s) => (s.on ? s.fuel : 0), water: (s) => (s.on ? (s.temp - 40) / 90 : 0), oil: (s) => (s.run ? s.oil * (0.24 + 0.5 * clamp((s.rpm - 600) / 3400, 0, 1)) : 0),
+    boost: (s) => (s.run ? 0.76 * s.thr * clamp((s.rpm - 1100) / Math.max(1, s.red * 0.8 - 1100), 0, 1) : 0), rpm: (s, top) => s.rpm / 1000 / (top || 8), speed: (s, top) => s.mph / (top || 160),
+  };
+  function readHands(pit, car, top) {
+    const u = pit.userData; if (!u.handsOf) { u.handsOf = []; pit.traverse((o) => { if (o.name.slice(0, 5) === "hand_") u.handsOf.push(o); }); }
+    const H = CBZ.clock.hands(); let s = null;
+    for (const g of u.handsOf) {
+      const k = g.name.slice(5), f = PART[k]; if (f && !s) s = car && CBZ.carDash ? CBZ.carDash.read(car) : null; if (f && !s) continue;
+      const a = f ? clamp(f(s, top && top[k]), 0, 1) * 4.712 - 2.356 : k === "h" ? H.h : H.m; g.rotation.z = f ? g.rotation.z + (a - g.rotation.z) * 0.35 : a;
+    }
+  }
+  // the figures on such a dial: list of { o, r, text }, o the middle of a face that looks aft. They are printed, all on one small sheet
+  const prints = new Map();
+  function figures(G, name, ink, list) {
+    const n = list.length, S = CBZ.isMobileDevice ? 128 : 256; let m = prints.get(name);
+    if (!m) {
+      const c = document.createElement("canvas"); c.width = S * n; c.height = S; const x = c.getContext("2d"); x.fillStyle = ink; x.textAlign = "center"; x.textBaseline = "middle";
+      list.forEach((d, i) => { x.font = "700 " + Math.round(S * 0.085) + "px 'Helvetica Neue', Arial, sans-serif"; d.text.forEach((t, j) => { const a = 2.356 - j / (d.text.length - 1) * 4.712; x.fillText(t, S * (i + 0.5) - Math.sin(a) * S * 0.31, S * 0.5 - Math.cos(a) * S * 0.31); }); x.font = "600 " + Math.round(S * 0.062) + "px 'Helvetica Neue', Arial, sans-serif"; x.fillText(d.what, S * (i + 0.5), S * 0.80); });
+      const t = new THREE.CanvasTexture(c); t.anisotropy = 4; m = new THREE.MeshLambertMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }); m.name = "hero-" + name; m._shared = true; prints.set(name, m);
+    }
+    const pos = [], nor = [], uv = [], idx = []; list.forEach((d, i) => { const k = i * 4; for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { pos.push(d.o[0] + (0.5 - u) * 2 * d.r, d.o[1] + (v - 0.5) * 2 * d.r, d.o[2]); nor.push(0, 0, -1); uv.push((i + u) / n, v); } idx.push(k, k + 1, k + 2, k, k + 2, k + 3); });
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); const q = new THREE.Mesh(g, m); q.castShadow = false; q.userData.noSeal = true; q.renderOrder = 1; G.add(q);
   }
 
-  CBZ.carBench = { clockHands: clockHands, tellTime: tellTime, P: P, line: line, lerp: lerp, clamp: clamp, ease: ease, V: V, sub: sub, add: add, cross: cross, dot: dot, unit: unit, mixV: mixV, Bench: Bench, comb: comb, flip: flip, orderRing: orderRing, round: round, seam: seam, strip: strip, pocket: pocket, atY: atY, std: std, flat: flat, dye: dye, chrome: chrome, bright: bright, tone: tone, metal: metal, lacquer: lacquer, matte: matte, phone: PHONE, lens: lensMat, glint: glintMat, tend: tend };
+  CBZ.carBench = { clockHands: clockHands, readHands: readHands, figures: figures, P: P, line: line, lerp: lerp, clamp: clamp, ease: ease, V: V, sub: sub, add: add, cross: cross, dot: dot, unit: unit, mixV: mixV, Bench: Bench, comb: comb, flip: flip, orderRing: orderRing, round: round, seam: seam, strip: strip, pocket: pocket, atY: atY, std: std, flat: flat, dye: dye, chrome: chrome, bright: bright, tone: tone, metal: metal, lacquer: lacquer, matte: matte, phone: PHONE, lens: lensMat, glint: glintMat, tend: tend };
 })();

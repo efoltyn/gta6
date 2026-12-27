@@ -16,70 +16,93 @@
    ============================================================ */
 (function () {
   "use strict";
-  const CBZ = window.CBZ, THREE = window.THREE, K = CBZ && CBZ.carBench; if (!K || !THREE) return;
-  const { P, lerp, clamp, ease, V, sub, add, cross, unit, mixV, Bench, round, seam, strip, atY } = K;
+  const CBZ = window.CBZ, THREE = window.THREE, K = CBZ && CBZ.carBench, A = CBZ && CBZ.carAtelier; if (!K || !A || !THREE) return;
+  const { P, lerp, clamp, ease, V, sub, add, cross, unit, mixV, Bench, round, flip, seam, strip, atY } = K, thin = K.phone;
   const bow = (x) => Math.pow(Math.abs(x) / 0.80, 2.2), sweep = (x, z) => (z > 1.62 ? -0.150 * bow(x) * ease((z - 1.62) / 0.72) : z < -1.80 ? 0.075 * bow(x) * ease((-1.80 - z) / 0.54) : 0);
+
+  function sculpt(z, p, q) {
+    const free = 1 - q.a, half = 2.34;
+    // the flank draws in a finger under the shoulder; the hood is one sheet with a little crown to it
+    p[P.F][0] -= 0.008 * free; p[P.R][0] -= 0.016 * free; p[P.Lip][0] -= 0.020 * free;
+    if (q.g === 0 && z > 0) { p[P.R2][1] += 0.006; p[P.R1][1] += 0.004; }
+    // at the nose it stands upright: the bumper is one curved piece from wheel to wheel
+    const e = ease((z - half + 0.30) / 0.28); if (e > 0) for (const i of [P.R, P.F]) p[i][0] = lerp(p[i][0], p[P.M][0], e); if (e > 0) p[P.Lip][0] = lerp(p[P.Lip][0], p[P.M][0] - 0.030, e);
+  }
 
   let set = null;
   function mats(trim) {
-    if (!set) set = { deep: K.flat("vista-deep", 0x050607), rubber: K.flat("vista-rubber", 0x16181b), grey: K.flat("vista-grey", 0x2c2f33), silver: K.flat("vista-silver", 0x9aa0a6), bowl: K.flat("vista-bowl", 0x9ca3aa), amber: K.flat("vista-amber", 0xb03c04), clear: K.flat("vista-clear", 0xa8adb0), red: K.flat("vista-red", 0x6a0508), pane: pane() };
+    if (!set) set = { deep: K.matte(0x050607), rubber: K.matte(0x16181b), grey: K.matte(0x2c2f33), rib: K.matte(0x1c1f22), silver: K.metal(0x9aa0a6), bowl: K.metal(0xb6bcc2), amber: K.lacquer(0x9a4204), clear: K.metal(0xb4b9bc), red: K.lacquer(0x6a0508), pane: thin ? null : pane() };
     if (trim) set.dark = trim; if (!set.dark) set.dark = set.rubber; return set;
   }
   // ten summers: the plastic over the lamps has gone a little yellow and a little blind
   function pane() { const m = new THREE.MeshLambertMaterial({ color: 0xcfc9a8, transparent: true, opacity: 0.20, depthWrite: false }); m.name = "vista-pane"; m._shared = m._lampGlass = true; return m; }
 
-  const G = [[0.300, 0.612], [0.318, 0.660], [0.288, 0.708]];                 // half the grille's outline, from below
-  const L = (w) => [[0.350, 0.606], [w - 0.022, 0.612], [w - 0.030, 0.690], [0.430, 0.719], [0.356, 0.713]];
+  const steps = (a, b, n) => { const L = []; for (let i = 0; i <= n; i++) L.push(lerp(a, b, i / n)); return L; };
+  const both = (L) => L.concat(flip(L)), front = [0, 0, 1], back = [0, 0, -1];
+  // along the car's side at a height, close together where the corner is
+  const round2 = (zE, dir, zW, y) => (thin ? [0, 0.03, 0.12] : [0, 0.004, 0.02, 0.05, 0.10, 0.17]).map((d) => [zE - dir * d, null, y]).concat([[zW, null, y]]);
   function nose(B, S, sec, M, C) {
-    const zN = S.L / 2, p = sec(zN).pts, w = p[P.M][0], y0 = p[P.R][1], yB = 0.578, D = 0.030, front = [0, 0, 1], up3 = [0, 1, 0], up = []; for (let i = P.R; i <= P.RC; i++) up.push([p[i][0], p[i][1]]);
-    const f = (x) => zN + sweep(x, zN), at = (x, y, d) => V(x, y, f(x) + (d || 0)), wide = (y) => { for (let i = P.R; i < P.G0; i++) if (y >= p[i][1] && y <= p[i + 1][1]) return lerp(p[i][0], p[i + 1][0], (y - p[i][1]) / Math.max(1e-6, p[i + 1][1] - p[i][1])); return p[P.R][0]; }, bf = (x) => f(x) + D;
-    const run = (mat, y, a, b, d, ww, h, n) => { for (let i = 0; i < n; i++) B.bar(mat, at(lerp(a, b, i / n), y, d), at(lerp(a, b, (i + 1) / n), y, d), ww, h, front); };
-    const W = Math.min(wide(0.606), wide(0.700)) - 0.010, top = up.filter((q) => q[1] > yB + 0.004), jaw = [[0, y0 + 0.018], [0.400, y0 + 0.022], [0.425, 0.400], [0.395, 0.452], [0, 0.456]];
-    for (const s of [1, -1]) { const m = (R) => (s > 0 ? R : R.map((q) => [-q[0], q[1]]).reverse()), lamp = m(round(L(W), 0.012, 2)), e = wide(yB);
-      B.sheet(M.paint, m([[0, yB], [0.40, yB], [e, yB]].concat(top.slice(0, -1), [[0, p[P.RC][1]], [0, 0.714], G[2], G[1], G[0], [0, 0.608]])), [lamp], f, 1);
-      B.sheet(M.paint, m([[0, y0], [0.42, y0], [p[P.R][0], y0], [wide(0.40), 0.40], [wide(0.49), 0.49], [e, yB], [0.40, yB], [0, yB], [0, 0.456], jaw[3], jaw[2], jaw[1], jaw[0]]), null, bf, 1);
-      const xs = [0, 0.25, 0.48, e]; for (let i = 0; i < 3; i++) B.quad(M.paint, at(s * xs[i], yB, D), at(s * xs[i + 1], yB, D), at(s * xs[i + 1], yB, 0), at(s * xs[i], yB, 0), [0, 1, 0]); const ys = [y0, 0.40, 0.49, yB]; for (let i = 0; i < 3; i++) B.quad(M.paint, at(s * wide(ys[i]), ys[i], D), at(s * wide(ys[i + 1]), ys[i + 1], D), at(s * wide(ys[i + 1]), ys[i + 1], -0.004), at(s * wide(ys[i]), ys[i], -0.004), [s, 0, 0]);
-      // the rubber: across the bumper and back to the wheel
-      { const n = [0, 0.22, 0.42, 0.58, wide(0.522)]; for (let i = 0; i < 4; i++) B.bar(C.rubber, at(s * n[i], 0.522, D + 0.004), at(s * n[i + 1], 0.522, D + 0.004), 0.034, 0.014, front); B.bar(C.rubber, at(s * (wide(0.522) + 0.003), 0.522, D + 0.010), at(s * (wide(0.522) + 0.006), 0.522, -0.004), 0.014, 0.034, up3); const z = [zN, zN - 0.004, zN - 0.02, zN - 0.06, zN - 0.12, zN - 0.26, S.axles[0] + S.wheelR + 0.085]; strip(B, C.rubber, S, sec, s, z.map((q) => [q, atY(sec, q, 0.522)]), 0.034, 0.012); }
+    const zN = S.L / 2, E = A.end(S, sec, 1, 0.052), n = thin ? 1 : 3, w = E.xe, th = (L) => L.map((q) => E.of(q[0], q[1])), soft = (L, r) => (thin ? L : round(L, r, n));
+    const lamp = soft([[0.350, 0.606], [w - 0.026, 0.608], [w - 0.030, 0.676], [0.520, 0.708], [0.356, 0.712]], [0.014, 0.020, 0.026, 0.05, 0.014]);
+    const grille = soft(both([[0.276, 0.612], [0.302, 0.660], [0.284, 0.706]]), [0.016, 0.02, 0.016, 0.016, 0.02, 0.016]), jaw = soft(both([[0.385, 0.366], [0.430, 0.408], [0.396, 0.456]]), [0.02, 0.03, 0.02, 0.02, 0.03, 0.02]);
+    A.panel(B, M.paint, E.ring, [th(grille), th(jaw), th(lamp), th(flip(lamp))], (q) => E.at(q), front, [0.105, 0.30]);
+    // two openings, dark, slats across them; a line of chrome over the upper one and a badge in it: that is all the jewellery it has
+    for (const [L, x, ys, deep] of [[grille, 0.288, [0.634, 0.660, 0.686], 0.10], [jaw, 0.402, [0.386, 0.411, 0.436], 0.13]]) { A.mouth(B, E, L, deep, C, { wall: C.rubber, rim: C.rubber, w: 0.010, k: 6 }); for (const y of thin ? [ys[0], ys[2]] : ys) A.rod(B, C.rib, steps(-x, x, 6).map((u) => E.on(u, y, -0.022)), [0.034, 0.008], { raw: true, k: 6, up: [0, 1, 0.25], caps: false }); }
+    A.rod(B, C.silver, steps(-0.292, 0.292, thin ? 4 : 8).map((x) => E.on(x, 0.7125, 0.002)), [0.012, 0.012], { raw: true, k: 6, up: front }); { const o = E.on(0, 0.660, -0.004); B.lathe(C.silver, o, front, [[0.034, -0.008], [0.033, 0.004], [0.027, 0.006], [0.025, 0.002], [0, 0.002]], thin ? 8 : 22); B.bar(C.silver, add(o, [-0.015, -0.004, 0.006]), add(o, [0.016, 0.007, 0.006]), 0.009, 0.006, front); }
+    // the bumper: the crack over it, the rubber on it, round the corner and back to the wheel
+    const zW = S.axles[0] + S.wheelR + 0.085, X = steps(-1, 1, thin ? 6 : 16).map((u) => u * (w - 0.002)); if (!thin) A.rod(B, C.deep, X.map((x) => E.on(x, 0.578, 0.0008)), [0.0045, 0.002], { raw: true, half: true, k: 4, up: front });
+    A.rod(B, C.rubber, X.map((x) => E.on(x, 0.522, -0.001)), [0.038, 0.015], { raw: true, half: true, k: 6, square: 2.6, up: front, caps: false });
+    for (const s of [1, -1]) {
+      A.rail(B, C.rubber, S, sec, s, round2(zN, 1, zW, 0.522), [0.038, 0.015], { n: 14 });
       // where the dearer one has a fog lamp: a cover with a ring in it
-      { const o = at(s * 0.545, 0.405, D), n = unit([s * 0.42, 0, 1]); B.disc(C.rubber, add(o, n, 0.003), n, 0.044, 10); B.tube(C.grey, add(o, n, 0.0), add(o, n, 0.009), 0.034, 0.030, 10); B.disc(C.grey, add(o, n, 0.004), n, 0.012, 6, 0.003); }
-      lampIn(B, M, C, s, lamp, f, W);
-      { const yl = p[P.C0][1] + 0.010, x = [0, 0.32, p[P.R][0]], b = [0, 0.32, p[P.Lip][0]]; for (let i = 0; i < 2; i++) B.quad(C.dark, at(s * x[i], y0 + 0.002, D - 0.006), at(s * x[i + 1], y0 + 0.002, D - 0.006), at(s * b[i + 1], yl, 0.004), at(s * b[i], yl, 0.004), front); B.quad(C.dark, at(s * x[2], y0 + 0.002, D - 0.006), at(s * x[2], y0 + 0.002, -0.006), at(s * b[2], yl, -0.006), at(s * b[2], yl, 0.004), [s, 0, 0]); }
+      { const o = E.on(s * 0.562, 0.412, 0), d = unit([s * 0.40, 0, 1]); B.lathe(C.rubber, o, d, [[0.047, -0.006], [0.046, 0.004], [0.040, 0.005], [0.037, -0.004]], thin ? 8 : 20); B.lathe(C.grey, o, d, [[0.037, -0.004], [0.026, -0.002], [0.024, 0.003], [0.018, 0.003], [0.016, -0.003], [0, -0.003]], thin ? 8 : 20); }
+      eye(B, E, M, C, s, s > 0 ? lamp : flip(lamp), w);
     }
-    // the two openings: dark, three slats each, a line of chrome over the upper one: that is all the jewellery it has
-    const full = (R) => R.concat(R.slice().reverse().filter((q) => q[0] > 0.001).map((q) => [-q[0], q[1]])), g = full([[0, 0.608], G[0], G[1], G[2], [0, 0.714]]), j = full(jaw); for (const [R, o, dp] of [[g, 0, 0.10], [j, D, 0.14]]) { const A = R.map((q) => at(q[0], q[1], o)), E = R.map((q) => at(q[0] * 0.97, q[1], o - dp)); B.wall(C.deep, A, E, V(0, R === g ? 0.66 : 0.40, zN - 0.03)); B.poly(C.deep, R, null, (q) => at(q[0] * 0.97, q[1], o - dp), front); }
-    for (const y of [0.632, 0.658, 0.684]) run(C.rubber, y, -0.300, 0.300, -0.016, 0.009, 0.030, 4); for (const y of [0.372, 0.400, 0.428]) run(C.rubber, y, -0.405, 0.405, D - 0.022, 0.008, 0.034, 4); run(C.silver, 0.712, -0.292, 0.292, 0.004, 0.012, 0.010, 4);
-    B.bar(C.silver, at(-0.045, 0.660, 0.004), at(0.045, 0.660, 0.004), 0.030, 0.010, front);
+    A.lip(B, S, sec, C.rubber, null, { mid: 0.020, side: 0.014, wide: 0.006, thick: 0.018 });
   }
-  /* The lamp: two bowls pressed out of one sheet, a bulb in each, the outer corner orange. */
-  function lampIn(B, M, C, s, ring, f, w) {
-    const front = [0, 0, 1], cx = s * (0.35 + w - 0.03) / 2, cy = 0.660, Z = (x) => f(x) - 0.062, A = ring.map((q) => V(q[0], q[1], f(q[0]))), E = ring.map((q) => { const x = lerp(q[0], cx, 0.06); return V(x, lerp(q[1], cy, 0.10), Z(x)); });
-    B.wall(C.bowl, A, E, V(cx, cy, f(cx) - 0.02)); B.sheet(C.bowl, E.map((q) => [q[0], q[1]]), null, Z, 1);
-    for (const x of [0.420, 0.530]) { const o = V(s * x, 0.657, Z(x) + 0.004), n = unit([s * 0.10, 0, 1]); B.tube(C.silver, o, add(o, n, 0.034), 0.016, 0.044, 14, true); B.tube(C.bowl, add(o, n, 0.034), add(o, n, 0.028), 0.044, 0.049, 14); B.disc(M.front, add(o, n, 0.004), n, 0.024, 10, 0.016); }
-    { const a = w - 0.078, b = w - 0.034, q = (x, y) => V(s * x, y, f(x) - 0.020); for (let i = 0; i < 3; i++) { const x0 = lerp(a, b, i / 3), x1 = lerp(a, b, (i + 1) / 3), xm = (x0 + x1) / 2, r = (x, y) => add(q(x, y), [0, 0, 0.010]); B.quad(C.amber, q(x0, 0.624), r(xm, 0.624), r(xm, 0.684), q(x0, 0.684), [-s, 0, 1]); B.quad(C.amber, r(xm, 0.624), q(x1, 0.624), q(x1, 0.684), r(xm, 0.684), [s, 0, 1]); } }
-    B.sheet(C.pane, ring, null, (x) => f(x) + 0.001, 1); for (let i = 0; i < ring.length; i++) B.bar(C.rubber, add(A[i], front, 0.0), add(A[(i + 1) % ring.length], front, 0.0), 0.006, 0.006, front);
+  /* The lamp: one tray pressed out of a sheet, two bowls in it with a bulb each, the outer end orange, ten summers over it. */
+  function eye(B, E, M, C, s, ring, w) {
+    A.mouth(B, E, ring, 0.070, { dark: C.bowl, deep: C.grey }, { wall: C.bowl, rim: C.rubber, w: 0.0085, k: 6 });
+    for (const [x, r] of [[0.414, 0.0455], [0.521, 0.0435]]) A.cup(B, { bright: C.bowl, dark: C.grey, lit: M.front }, E.on(s * x, 0.6575, -0.020), unit([s * 0.10, 0, 1]), r, 0.050, 16);
+    // (ribbed from top to bottom, and it goes round the corner with the skin)
+    const x0 = 0.578, x1 = w - 0.034, m = thin ? 2 : 14, top = (x) => lerp(0.694, 0.672, (x - x0) / (x1 - x0)); B.skin(C.amber, steps(0, 1, m).map((u, i) => { const x = lerp(x0, x1, u), d = -0.012 - (i & 1 ? 0.004 : 0); return [E.on(s * x, 0.618, d), E.on(s * x, top(x), d)]; }), () => [s * 0.3, 0, 1]);
+    if (C.pane) A.panel(B, C.pane, ring.map((q) => E.of(q[0], q[1])), null, (q) => E.at(q, 0.001), front, [0.06, 0.3]);
   }
 
   function tail(B, S, sec, M, C) {
-    const zT = -S.L / 2, p = sec(zT).pts, w = p[P.M][0], back = [0, 0, -1], f = (x) => zT + sweep(x, zT), at = (x, y, d) => V(x, y, f(x) - (d || 0));
+    const zT = -S.L / 2, p = sec(zT).pts, w = p[P.M][0], f = (x) => zT + sweep(x, zT), at = (x, y, d) => V(x, y, f(x) - (d || 0)), wide = (y) => { for (let i = P.R; i < P.G0; i++) if (y >= p[i][1] && y <= p[i + 1][1]) return lerp(p[i][0], p[i + 1][0], (y - p[i][1]) / Math.max(1e-6, p[i + 1][1] - p[i][1])); return p[P.R][0]; };
+    // the bumper: a pressing that stands two fingers off the panel, with a ledge a child sits on
+    { const Y = thin ? [0.392, 0.440, 0.640, 0.662] : [0.380, 0.400, 0.440, 0.520, 0.600, 0.640, 0.655, 0.662], out = (y) => 0.026 * Math.pow(Math.max(0, 1 - Math.pow(Math.abs((y - 0.522) / 0.142), 5)), 0.6), X = steps(-1, 1, thin ? 6 : 18); B.skin(M.paint, Y.map((y) => X.map((u) => { const x = u * wide(y); return at(x, y, 0.0008 + out(y) * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(u), 9)), 0.5)); })), (q) => [q[0] * 0.2, (q[1] - 0.522) * 6, -1]);
+      A.rod(B, C.rubber, X.map((u) => at(u * (w - 0.006), 0.535, 0.026 * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(u), 9)), 0.5))), [0.040, 0.014], { raw: true, half: true, k: 6, square: 2.6, up: back, caps: false }); }
     for (const s of [1, -1]) {
-      const x0 = 0.508, x1 = w - 0.012, y0 = 0.695, y1 = 0.930, q = (x, y, d) => at(s * x, y, d), top = (x) => y1 - 0.012 - (x - x0) * 0.10;
-      { const R = [[x0, y0], [x1 - 0.006, y0], [x1, y1 - 0.040], [x0, y1]], T = R.map((r) => q(r[0], r[1], 0.017)); for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; B.quad(C.rubber, q(R[i][0], R[i][1], 0), q(R[j][0], R[j][1], 0), T[j], T[i], sub(mixV(T[i], T[j], 0.5), q((x0 + x1) / 2, 0.81, 0.01))); } }
-      // red over orange over white, ribbed so the rain runs off
-      const part = (mat, a, b, n, lit) => { for (let i = 0; i < n; i++) { const ya = lerp(a, b, i / n), yb = lerp(a, b, (i + 1) / n), ym = (ya + yb) / 2, xa = x0 + 0.008, xb = x1 - 0.012, t = (y, x) => Math.min(y, top(x)), Q = (x, y, d) => q(x, t(y, x), d); B.quad(lit && (i & 1) ? lit : mat, Q(xa, ya, 0.010), Q(xb, ya, 0.010), Q(xb, ym, 0.020), Q(xa, ym, 0.020), [0, -0.7, -1]); B.quad(mat, Q(xa, ym, 0.020), Q(xb, ym, 0.020), Q(xb, yb, 0.010), Q(xa, yb, 0.010), [0, 0.7, -1]); } };
-      part(M.tail, 0.806, 0.928, 4, C.red); part(C.amber, 0.752, 0.802, 2); part(C.clear, 0.702, 0.748, 2); for (const y of [0.750, 0.804]) B.bar(C.rubber, q(x0, y, 0.017), q(x1 - 0.008, y, 0.017), 0.005, 0.008, back);
-      // rubber across the bumper and round to the wheel; a red reflector sunk in each end
-      { const n = [0, 0.26, 0.50, w - 0.006]; for (let i = 0; i < 3; i++) B.bar(C.rubber, q(n[i], 0.540, 0.004), q(n[i + 1], 0.540, 0.004), 0.036, 0.016, back); const z = [zT, zT + 0.004, zT + 0.02, zT + 0.06, zT + 0.12, zT + 0.30, S.axles[1] - S.wheelR - 0.085]; strip(B, C.rubber, S, sec, s, z.map((e) => [e, atY(sec, e, 0.540)]), 0.036, 0.013); B.bar(C.red, q(w - 0.16, 0.455, 0.002), q(w - 0.05, 0.455, 0.002), 0.026, 0.008, back); }
+      A.rail(B, C.rubber, S, sec, s, round2(zT, -1, S.axles[1] - S.wheelR - 0.085, 0.535), [0.040, 0.014], { n: 14 });
+      // a red reflector sunk in each end of it
+      { const L = [[0.560, 0.440], [0.655, 0.440], [0.655, 0.466], [0.560, 0.466]].map((q) => at(s * q[0], q[1], 0.0265)); B.poly(C.red, L.map((q) => [q[0], q[1]]), null, (q) => at(q[0], q[1], 0.0262), back); if (!thin) A.rod(B, C.rubber, L, 0.005, { closed: true, raw: true, k: 4, up: back }); }
+      lantern(B, S, sec, M, C, s, at, wide);
     }
-    // the boot's handle with its two little lamps over the plate; one pipe, bent down a little
-    B.bar(C.silver, at(-0.17, 0.893, 0.008), at(0.17, 0.893, 0.008), 0.018, 0.020, back); B.quad(C.dark, at(-0.29, 0.725, 0.002), at(0.29, 0.725, 0.002), at(0.29, 0.880, 0.002), at(-0.29, 0.880, 0.002), back);
-    { const o = V(-0.470, 0.262, zT + 0.10), e = V(-0.475, 0.246, zT - 0.012); B.tube(C.grey, o, e, 0.024, 0.024, 10); B.tube(C.deep, e, add(o, [0, 0, -0.02]), 0.021, 0.021, 10, true); B.disc(C.deep, add(o, [0, 0, -0.03]), back, 0.021, 10); }
+    // the boot's handle over the plate; one pipe, bent down a little
+    A.rod(B, C.silver, steps(-0.17, 0.17, 4).map((x) => at(x, 0.893, 0.008)), [0.020, 0.020], { raw: true, k: 8, square: 3, up: back }); B.quad(C.dark, at(-0.29, 0.725, 0.002), at(0.29, 0.725, 0.002), at(0.29, 0.880, 0.002), at(-0.29, 0.880, 0.002), back);
+    A.tip(B, { bright: C.silver, deep: C.deep }, V(-0.470, 0.236, zT - 0.012), unit([0, -0.16, -1]), 0.027, 0.027, 0.110, 1, 18);
     // its name: five letters of chromed plastic
-    { const h = 0.034, glyph = { V: [[0, 1, 0.5, 0], [0.5, 0, 1, 1]], I: [[0.5, 0, 0.5, 1]], S: [[1, 1, 0, 1], [0, 1, 0, 0.5], [0, 0.5, 1, 0.5], [1, 0.5, 1, 0], [1, 0, 0, 0]], T: [[0, 1, 1, 1], [0.5, 0, 0.5, 1]], A: [[0, 0, 0.5, 1], [0.5, 1, 1, 0], [0.25, 0.4, 0.75, 0.4]] }; let x = 0.462; for (const l of "VISTA") { const ww = l === "I" ? 0.006 : 0.023; for (const [a, b, c, d] of glyph[l]) B.bar(C.silver, at(x - a * ww, 0.905 + b * h, 0.0035), at(x - c * ww, 0.905 + d * h, 0.0035), 0.0052, 0.005, back); x -= ww + 0.013; } }
+    { const h = 0.034, glyph = { V: [[0, 1, 0.5, 0], [0.5, 0, 1, 1]], I: [[0.5, 0, 0.5, 1]], S: [[1, 1, 0, 1], [0, 1, 0, 0.5], [0, 0.5, 1, 0.5], [1, 0.5, 1, 0], [1, 0, 0, 0]], T: [[0, 1, 1, 1], [0.5, 0, 0.5, 1]], A: [[0, 0, 0.5, 1], [0.5, 1, 1, 0], [0.25, 0.4, 0.75, 0.4]] }; let x = 0.462; for (const l of thin ? "" : "VISTA") { const ww = l === "I" ? 0.006 : 0.023; for (const [a, b, c, d] of glyph[l]) B.bar(C.silver, at(x - a * ww, 0.905 + b * h, 0.0035), at(x - c * ww, 0.905 + d * h, 0.0035), 0.0052, 0.005, back); x -= ww + 0.013; } }
+  }
+  /* The back lamp: one moulded piece, red over orange over clear, a bulb behind the red; every pane is
+     full in the middle and ribbed so the rain runs off, and all three go round the corner of the wing. */
+  function lantern(B, S, sec, M, C, s, at, wide) {
+    const x0 = 0.510, y0 = 0.690, y1 = 0.934, x1 = (y) => wide(y) - 0.006, W = A.skinAt(S, sec, s), zT = -S.L / 2, side = 0.105;
+    // u runs from its inner edge to the corner (1), and on along the wing (2)
+    const on = (u, y, d) => { const c = clamp((u - 0.90) / 0.16, 0, 1), a = at(s * lerp(x0, x1(y), Math.min(1, u)), y, d); if (u <= 0.90) return a; const z = zT + side * clamp(u - 1, 0, 1), t = A.tOf(sec, z, y), b = add(W.at(z, t), W.out(z, t), d); return u >= 1.06 ? b : mixV(a, b, ease(c)); };
+    const out = (u) => (u < 0.95 ? back : u < 1.05 ? [s * 0.7, 0, -0.7] : [s, 0, 0]), U = thin ? [0, 0.90, 1.08, 2] : [0, 0.06, 0.2, 0.35, 0.5, 0.65, 0.8, 0.9, 0.95, 1.0, 1.06, 1.2, 1.5, 1.86, 2];
+    // the black it sits in, with a lip round it
+    { const R = []; for (const u of U) R.push([u, y0]); for (const u of U.slice().reverse()) R.push([u, y1 - 0.022 * (u / 2)]); const T = R.map((q) => on(q[0], q[1], 0.012)); B.skin(C.rubber, [y0, y1].map((y) => U.map((u) => on(u, y === y1 ? y1 - 0.022 * (u / 2) : y, 0.004))), (q) => [s * (Math.abs(q[0]) - 0.6), 0, q[2] < zT + 0.09 ? -0.2 : 0]); A.rod(B, C.rubber, T, [0.012, 0.018], { closed: true, raw: true, k: 6, up: (t) => out(R[Math.min(R.length - 1, Math.round(t * R.length))][0]) }); }
+    const pane = (mat, a, b, a0, b0, ribs, lift) => { const N = thin ? 2 : ribs * 2, V2 = steps(0, 1, N), Q = U.filter((u) => u > a0 && u < b0); Q.unshift(a0); Q.push(b0); const top = (u) => (b > 0.92 ? b - 0.022 * (u / 2) : b);
+      B.skin(mat, V2.map((v) => Q.map((u) => { const e = Math.min(1, Math.min(v, 1 - v) * (b - a) / 0.012, (u - a0) / 0.06, (b0 - u) / 0.10), full = Math.sqrt(Math.max(0, e * (2 - e))); return on(u, lerp(a, top(u), v), 0.005 + full * (0.010 + (lift || 0) + (thin ? 0 : 0.0035 * Math.abs(Math.sin(Math.PI * ribs * v))))); })), (q) => (Math.abs(q[0]) > x1(q[1]) - 0.004 && q[2] > zT + 0.09 ? [s, 0, 0] : [s * 0.05, 0, -1])); };
+    pane(C.red, 0.802, 0.928, 0.05, 1.95, 5); pane(C.amber, 0.750, 0.796, 0.05, 1.95, 2); pane(C.clear, 0.698, 0.744, 0.05, 0.97, 2); pane(C.red, 0.698, 0.744, 0.99, 1.95, 2); pane(M.tail, 0.824, 0.902, 0.14, 0.86, 1, 0.0075);
   }
 
   function side(B, S, sec, M, C) {
     const zF = S.axles[0], zR = S.axles[1], R = S.wheelR; for (const s of [1, -1]) {
+      for (const d of S.doors) if (d.side === s) for (const z of d.row ? [d.z0] : [d.z0, d.z1]) A.jamb(B, S, sec, s, z, C.deep);
       seam(B, S, sec, M, C, s, [[zF + R + 0.10, P.R + 0.4], [zF + R + 0.13, P.F], [zF + R + 0.15, P.M]]); seam(B, S, sec, M, C, s, [[zR - R - 0.10, P.R + 0.4], [zR - R - 0.13, P.F], [zR - R - 0.15, P.M]]);
       if (s < 0) seam(B, S, sec, M, C, s, [[zR - 0.06, P.M + 0.30], [zR - 0.06, P.M + 0.80], [zR - 0.21, P.M + 0.80], [zR - 0.21, P.M + 0.30], [zR - 0.06, P.M + 0.30]]);
       const rear = S.doors.find((d) => d.row === 1).z0, front = S.doors.find((d) => d.row === 0).z1, a = zR + R + 0.075, b = zF - R - 0.075; for (const [z0, z1] of [[a, rear - 0.005], [front + 0.005, b]]) if (z1 - z0 > 0.03) strip(B, C.rubber, S, sec, s, [[z0, atY(sec, z0, 0.505)], [z1, atY(sec, z1, 0.505)]], 0.044, 0.012);
@@ -91,9 +114,8 @@
     const s = d.side, a = d.z0 + 0.006, b = d.z1 - 0.006; strip(B, C.dark, S, sec, s, [a, (a + b) / 2, b].map((z) => [z, atY(sec, z, 0.505)]), 0.044, 0.012);
     if (H) { const o = V(H.x, H.y, H.z), n = [s, 0, 0]; B.bar(C.dark, add(add(o, n, 0.013), [0, 0, 0.082]), add(add(o, n, 0.013), [0, 0, -0.082]), 0.036, 0.018, n); }
     if (d.row === 1) return;
-    // the mirror: black plastic, a box with its edges taken off
-    const z = b - 0.110, q = sec(z).pts, x = q[P.S][0], y = q[P.G0][1], cx = x + 0.105, cy = y + 0.072, r = (k, dz) => [[-0.088, -0.050], [0.070, -0.050], [0.092, -0.030], [0.092, 0.034], [0.066, 0.056], [-0.074, 0.056], [-0.092, 0.036], [-0.092, -0.036]].map((e) => V(s * (cx + e[0] * k), cy + e[1] * k, z + dz)); B.bar(C.dark, V(s * (x - 0.045), y + 0.004, z + 0.005), V(s * (x + 0.045), y + 0.036, z + 0.008), 0.055, 0.026, [0, 1, 0]);
-    const b0 = r(1, -0.038), b1 = r(1, 0.010), b2 = r(0.72, 0.058), mid = V(s * cx, cy, z); for (let i = 0; i < 8; i++) { const j = (i + 1) % 8; B.quad(C.dark, b0[i], b0[j], b1[j], b1[i], sub(mixV(b0[i], b1[j], 0.5), mid)); B.quad(C.dark, b1[i], b1[j], b2[j], b2[i], sub(mixV(b1[i], b2[j], 0.5), mid)); } const flat = (R, mat, k, dz, to) => { const F = R.map((e) => V(lerp(s * cx, e[0], k), lerp(cy, e[1], k), e[2] + dz)); for (let i = 1; i < 7; i++) B.tri(mat, F[0], F[i], F[i + 1], to); }; flat(b2, C.dark, 1, 0, [0, 0, 1]); flat(b0, C.dark, 1, 0, [0, 0, -1]); flat(b0, C.silver, 0.86, -0.002, [0, 0, -1]);
+    // the mirror: black plastic, a loaf of it on a short arm
+    const z = b - 0.110, q = sec(z).pts, x = q[P.S][0], y = q[P.G0][1]; A.mirror(B, { shell: C.dark, arm: C.dark, glass: C.silver, edge: C.deep }, { s: s, foot: V(s * (x - 0.042), y + 0.004, z + 0.020), at: V(s * (x + 0.108), y + 0.076, z - 0.030), w: 0.098, h: 0.060, d: 0.098, e: 0.52, taper: 0.08, yaw: 0.06, arm: 0.066 });
   }
 
   /* ---- WHOSE IT IS. Off the place where one first meets it: a parked car keeps its owner. */
@@ -111,7 +133,7 @@
     const box = (mat, x, y, z, w, h, d, yaw, T) => { const a = yaw || 0, q = [Math.sin(a) * d / 2, 0, Math.cos(a) * d / 2]; (T || B).bar(mat, V(x - q[0], y, z - q[2]), V(x + q[0], y, z + q[2]), w, h, up); };
     const ball = (mat, x, y, z, rx, ry, rz, T, from) => { const R = [], n = 5, m = 9; for (let i = 0; i <= n; i++) { const a = lerp(from == null ? -Math.PI / 2 : from, Math.PI / 2, i / n), r = []; for (let j = 0; j <= m; j++) { const b = j / m * Math.PI * 2; r.push(V(x + Math.cos(b) * Math.cos(a) * rx, y + Math.sin(a) * ry, z + Math.sin(b) * Math.cos(a) * rz)); } R.push(r); } (T || B).skin(mat, R, V(x, y - ry * 0.2, z)); };
     const cup = (mat, lid, x, y, z, r, h) => { B.tube(mat, V(x, y, z), V(x, y + h, z), r * 0.78, r, 10); B.disc(lid, V(x, y + h, z), up, r * 1.06, 10, 0.004); };
-    const hang = (name, x, y, z, fn) => { const T = new Bench(), h = new THREE.Group(); fn(T); T.hang(h); h.name = name; h.position.set(x, y, z); g.add(h); };
+    const hang = (name, x, y, z, fn) => { const T = new Bench(), h = new THREE.Group(); fn(T); T.hang(h); h.name = name; h.position.set(x, y, z); g.add(h); }, CORD = 0.040;      // (looped over the mirror's stalk: so much of it hangs behind the mirror)
 
     // ---- every one of them: a radio with two knobs, the brake lever, keys in the lock, change in the tray, rubber mats
     { const y = yd - 0.205, z = fz - 0.044; B.bar(C.black, V(-0.105, y, z), V(0.105, y, z), 0.010, 0.056, up); for (const s of [1, -1]) B.tube(C.silver, V(s * 0.082, y, z - 0.004), V(s * 0.082, y, z - 0.020), 0.014, 0.012, 8); for (const s of [1, -1]) B.disc(C.silver, V(s * 0.082, y, z - 0.020), me, 0.012, 8); for (let i = 0; i < 5; i++) B.bar(C.grey, V(-0.052 + i * 0.022, y - 0.016, z - 0.008), V(-0.036 + i * 0.022, y - 0.016, z - 0.008), 0.004, 0.011, up); }
@@ -141,7 +163,7 @@
       for (const [dx, a] of [[-0.34, 0.5], [-0.43, 0.9]]) { const o = V(dx, yd + 0.030, fz + 0.10); box(C.tan, o[0], o[1], o[2], 0.075, 0.024, 0.11, a); for (let i = 0; i < 4; i++) { const u = (i - 1.5) * 0.018, q = [Math.sin(a), 0, Math.cos(a)], e = add(add(o, q, 0.055), [q[2], 0, -q[0]], u); B.bar(C.tan, e, add(e, q, 0.055 - Math.abs(i - 1.4) * 0.008), 0.015, 0.018, up); } } box(C.paper, -0.18, yd + 0.022, fz + 0.12, 0.10, 0.008, 0.17, 1.2);
     } else if (owner === "student") {
       // two dice under the mirror, books and a bag behind, supper beside him, a parking bill he has not opened
-      hang("sway", 0.012, I.roofY - 0.125, I.zFront - 0.50, (T) => { for (const s of [1, -1]) { const y = -0.115 - (s > 0 ? 0.030 : 0), x = s * 0.022; T.bar(C.white, V(0, 0, 0), V(x, y + 0.02, 0), 0.0024, 0.0024); T.bar(C.red, V(x, y - 0.018, 0), V(x, y + 0.018, 0), 0.036, 0.036, [0, 0, 1]); for (const [u, v] of s > 0 ? [[-1, -1], [1, 1], [0, 0], [-1, 1], [1, -1]] : [[-1, 1], [1, -1], [0, 0]]) for (const n of [1, -1]) T.disc(C.white, V(x + u * 0.0095, y + v * 0.0095, n * 0.0184), [0, 0, n], 0.0036, 6); } });
+      hang("sway", I.mirror.x, I.mirror.y, I.mirror.z, (T) => { for (const s of [1, -1]) { const y = -0.115 - CORD - (s > 0 ? 0.030 : 0), x = s * 0.022; T.bar(C.white, V(0, 0, 0), V(x, y + 0.02, 0), 0.0030, 0.0030); T.bar(C.red, V(x, y - 0.018, 0), V(x, y + 0.018, 0), 0.036, 0.036, [0, 0, 1]); for (const [u, v] of s > 0 ? [[-1, -1], [1, 1], [0, 0], [-1, 1], [1, -1]] : [[-1, 1], [1, -1], [0, 0]]) for (const n of [1, -1]) T.disc(C.white, V(x + u * 0.0095, y + v * 0.0095, n * 0.0184), [0, 0, n], 0.0036, 6); } });
       for (const [i, m] of [[0, C.blue], [1, C.wine], [2, C.tan], [3, C.green]]) { const a = 0.2 + Math.sin(i * 2.1) * 0.35, y = cush + 0.018 + i * 0.034; box(m, rl.x - 0.06, y, rl.z + 0.02, 0.19, 0.033, 0.26, a); box(C.paper, rl.x - 0.056, y, rl.z + 0.021, 0.187, 0.025, 0.254, a); }
       { const x = rr.x + 0.05, z = rr.z - 0.06; ball(C.blue, x, cush + 0.17, z, 0.155, 0.20, 0.115); ball(C.sky, x, cush + 0.11, z + 0.105, 0.105, 0.085, 0.040); for (const s of [1, -1]) B.bar(C.black, V(x + s * 0.06, cush + 0.34, z + 0.02), V(x + s * 0.085, cush + 0.05, z - 0.115), 0.028, 0.008, [0, 0, 1]); B.bar(C.silver, V(x - 0.08, cush + 0.155, z + 0.140), V(x + 0.08, cush + 0.155, z + 0.140), 0.006, 0.006); }
       { const o = V(sht.x, sht.cushionY + 0.030, sht.z + 0.02); box(C.paper, o[0], o[1], o[2], 0.34, 0.042, 0.34, 0.25); B.disc(C.red, add(o, [0, 0.0215, 0]), up, 0.085, 12); B.disc(C.yellow, add(o, [0, 0.0222, 0]), up, 0.055, 10); } cup(C.white, C.black, holder[0], holder[1], holder[2], 0.036, 0.115); box(C.brown, holder[0], holder[1] + 0.060, holder[2], 0.052, 0.035, 0.052);
@@ -160,11 +182,11 @@
       { const z = drv.z - 0.33, x = 0.70, y0 = I.cushionY + 0.34, y1 = I.roofY - 0.085; for (const [a, b] of [[V(-x, y0, z), V(x, y0, z)], [V(-x + 0.10, y1, z - 0.03), V(x - 0.10, y1, z - 0.03)], [V(-x, y0, z), V(-x + 0.10, y1, z - 0.03)], [V(x, y0, z), V(x - 0.10, y1, z - 0.03)]]) B.bar(C.silver, a, b, 0.018, 0.018, [0, 0, 1]); B.quad(mats().pane, V(-x, y0, z), V(x, y0, z), V(x - 0.10, y1, z - 0.03), V(-x + 0.10, y1, z - 0.03), me); B.bar(C.black, V(-0.13, y0 + 0.045, z - 0.012), V(0.13, y0 + 0.045, z - 0.012), 0.075, 0.020, me); B.bar(C.white, V(-0.34, y1 - 0.13, z - 0.034), V(-0.17, y1 - 0.13, z - 0.034), 0.105, 0.004, me); B.bar(C.tan, V(-0.325, y1 - 0.13, z - 0.037), V(-0.275, y1 - 0.13, z - 0.037), 0.060, 0.004, me); for (let i = 0; i < 3; i++) B.bar(C.grey, V(-0.26, y1 - 0.112 - i * 0.018, z - 0.037), V(-0.185 - i * 0.008, y1 - 0.112 - i * 0.018, z - 0.037), 0.006, 0.003, me); }
       { const o = V(0.0, yd + 0.052, fz + 0.045); box(C.black, o[0], o[1], o[2], 0.17, 0.072, 0.09); B.bar(C.grey, add(o, [0, -0.035, 0.0]), add(o, [0, -0.060, 0.0]), 0.05, 0.05, [0, 0, 1]); }
       { const q = drv; for (let i = 0; i < 9; i++) for (let j = 0; j < 6; j++) { const u = (j - 2.5) * 0.045, v = i * 0.056; B.disc(C.wood, V(q.x + u, q.cushionY + 0.075 + v, q.z - 0.168 - v * 0.2), [0, 0.2, 1], 0.021, 6, 0.013); if (i < 6) B.disc(C.wood, V(q.x + u, q.cushionY + 0.020, q.z - 0.11 + i * 0.052), up, 0.021, 6, 0.013); } }
-      hang("sway", 0.012, I.roofY - 0.125, I.zFront - 0.50, (T) => { T.bar(C.white, V(0, 0, 0), V(0, -0.055, 0), 0.0024, 0.0024); T.bar(C.yellow, V(-0.030, -0.092, 0), V(0.030, -0.092, 0), 0.026, 0.008, [0, 0, 1]); for (const x of [-0.026, 0, 0.026]) T.bar(C.yellow, V(x, -0.080, 0), V(x * 1.15, -0.052 - (x ? 0.006 : 0), 0), 0.012, 0.006, [0, 0, 1]); });
+      hang("sway", I.mirror.x, I.mirror.y, I.mirror.z, (T) => { T.bar(C.white, V(0, 0, 0), V(0, -0.055 - CORD, 0), 0.0030, 0.0030); T.bar(C.yellow, V(-0.030, -0.092 - CORD, 0), V(0.030, -0.092 - CORD, 0), 0.026, 0.008, [0, 0, 1]); for (const x of [-0.026, 0, 0.026]) T.bar(C.yellow, V(x, -0.080 - CORD, 0), V(x * 1.15, -0.052 - CORD - (x ? 0.006 : 0), 0), 0.012, 0.006, [0, 0, 1]); });
       cup(C.sky, C.white, holder[0], holder[1], holder[2], 0.037, 0.12); box(C.paper, sht.x, sht.cushionY + 0.028, sht.z + 0.02, 0.27, 0.022, 0.34, 0.15); for (let i = 0; i < 5; i++) box(C.grey, sht.x + 0.01, sht.cushionY + 0.0402, sht.z - 0.10 + i * 0.045, 0.20, 0.002, i ? 0.012 : 0.034, 0.15); box(C.green, 0.30, yd + 0.022, fz + 0.13, 0.055, 0.006, 0.13, 1.4);
     } else {
       // kept as it came: a little tree under the mirror and nothing else
-      hang("sway", 0.012, I.roofY - 0.125, I.zFront - 0.50, (T) => { T.bar(C.white, V(0, 0, 0), V(0, -0.050, 0), 0.0024, 0.0024); for (let i = 0; i < 3; i++) { const y = -0.072 - i * 0.022, w = 0.020 + i * 0.009; for (const n of [1, -1]) T.tri(C.green, V(-w, y, 0), V(w, y, 0), V(0, y + 0.034, 0), [0, 0, n]); } T.bar(C.brown, V(0, -0.116, 0), V(0, -0.130, 0), 0.010, 0.003, [0, 0, 1]); }); box(C.black, -0.42, yd + 0.022, fz + 0.12, 0.06, 0.010, 0.13, 1.3);
+      hang("sway", I.mirror.x, I.mirror.y, I.mirror.z, (T) => { T.bar(C.white, V(0, 0, 0), V(0, -0.044 - CORD, 0), 0.0030, 0.0030); for (let i = 0; i < 3; i++) { const y = -0.072 - CORD - i * 0.022, w = 0.020 + i * 0.009; for (const n of [1, -1]) T.tri(C.green, V(-w, y, 0), V(w, y, 0), V(0, y + 0.034, 0), [0, 0, n]); } T.bar(C.brown, V(0, -0.116 - CORD, 0), V(0, -0.130 - CORD, 0), 0.010, 0.003, [0, 0, 1]); }); box(C.black, -0.42, yd + 0.022, fz + 0.12, 0.06, 0.010, 0.13, 1.3);
     }
     B.hang(g); return g;
   }
@@ -206,10 +228,20 @@
   }
 
   CBZ.carHero.vista = {
+    // a steel wheel under a plastic trim, silver once: a dish, seven flat fins with a fold in each, a cap that pretends to be nuts
+    wheel: { name: "cover", face: 0.55, lugs: 0, metal: "steel", draw(k) {
+      const { acc, rr, yF, yH, rHub, lathe, pt, COL, CH } = k, tin = [0.40, 0.41, 0.43], T = [tin, CH.satin], n = thin ? 14 : 22, a = (r, y, sharp) => pt(rr * r, y, tin, CH.satin, sharp);
+      lathe(acc, [pt(rr * 0.96, yF - 0.034, COL.pocket, CH.pocket), pt(rHub * 0.8, yF - 0.038, COL.pocket, CH.pocket)], thin ? 10 : 18);
+      lathe(acc, thin ? [a(1.0, yF - 0.010), a(0.94, yF + 0.004), a(0.79, yF - 0.010)] : [a(1.0, yF - 0.012), a(0.975, yF + 0.002), a(0.945, yF + 0.005), a(0.90, yF - 0.001, true), a(0.83, yF - 0.003), a(0.785, yF - 0.012), a(0.78, yF - 0.030)], n);
+      for (let i = 0; i < 7; i++) A.arm(k, [[rr * 0.24, i / 7 * 6.28319, yH + 0.002, rr * 0.235], [rr * 0.56, i / 7 * 6.28319, lerp(yH, yF, 0.55) + 0.003, rr * 0.330], [rr * 0.86, i / 7 * 6.28319, yF - 0.003, rr * 0.430]], { t: 0.014, ridge: 0.0045, face: T, side: [COL.pocket, CH.pocket] });
+      lathe(acc, thin ? [a(0.31, yH - 0.002), a(0.27, yH + 0.012), a(0, yH + 0.015)] : [a(0.34, yH - 0.004), a(0.325, yH + 0.008), a(0.29, yH + 0.013), a(0.17, yH + 0.011, true), a(0.15, yH + 0.018), a(0.10, yH + 0.021), a(0, yH + 0.021)], n); if (thin) return;
+      for (let i = 0; i < 5; i++) { const q = i / 5 * 6.28319 + 0.3; lathe(acc, [pt(0.0085, yH + 0.011, tin, CH.satin), pt(0.0075, yH + 0.019, tin, CH.satin, true), pt(0, yH + 0.020, tin, CH.satin)], 6, { cx: Math.cos(q) * rr * 0.235, cz: Math.sin(q) * rr * 0.235, smooth: false }); }
+    } },
     // hard grey plastic, cloth with a blue thread in it
-    cabin: { radio: { dy: -0.1965, dz: -0.0505, w: 0.118 }, tone: { struct: [0.62, 0.62, 0.62], door: [0.58, 0.58, 0.59], dash: [0.42, 0.42, 0.43], carpet: [0.40, 0.39, 0.38], head: [1.10, 1.06, 0.98], leather: [0.34, 0.34, 0.34], trim: [0.78, 0.78, 0.80], belt: [0.40, 0.40, 0.42] }, seat: [0.66, 0.68, 0.74], insert: [0.46, 0.54, 0.74] },
+    cabin: { chair: "soft", fill: "pleat", hide: [0x55575d, "cloth"], insert: [0x445a86, "cloth"], back: [0x3a3b3e, "plastic"], thread: [0x7f95c4, "thread"], top: [0x3d3e41, "plastic"], low: [0x6a6b6d, "plastic"], band: [0x55565a, "plastic"],
+      gauge: "quiet", vent: "box", mid: "bare", con: "tunnel", wheel: "four", rim: [0x2b2c2e, "plastic"], door: [0x6a6b6d, "plastic"], doorTop: [0x3d3e41, "plastic"], doorMid: [0x445a86, "cloth"], carpet: [0x2f2f30, "cloth"], head: [0xb7b3aa, "cloth"], belt: [0x232427, "cloth"], badge: { sides: 14, tone: [0xb8bcc2, "metal"] } },
     door: ["door_open", "car_door_tin"], plateY: 0.800, livery: livery, who: who, mine: mine, near: near, live: live, sway: sway, pit: room,
-    spec: function (S) { S.sweep = sweep; S.openNose = true; S.hoodXk = 0.88; S.hoodLip = 0.09; S.lidCut = { y: 0.672, x: 0.496 }; },
+    spec: function (S) { S.sweep = sweep; S.sculpt = sculpt; S.openNose = S.round = S.sillPaint = true; if (!thin) S.extraStations = (S.extraStations || []).concat(A.arches(S)); S.hoodXk = 0.88; S.hoodLip = 0.09; S.lidCut = { y: 0.672, x: 0.496 }; },
     dress: function (root, S, loft, M) {
       const C = mats(M.trim), sec = loft.section, B = new Bench(); nose(B, S, sec, M, C); tail(B, S, sec, M, C); side(B, S, sec, M, C); B.hang(root); last = { S: S, sec: sec, C: C }; if (!marks) mark(S, sec);
       for (const L of loft.doors) { const g = root.children.find((o) => o.name === "door_" + L.spec.id); if (!g) continue; const T = new Bench(); leaf(T, S, sec, M, C, L.spec, L.handle); T.hang(g, null, [g.position.x, 0, g.position.z]); }

@@ -49,24 +49,23 @@
   /* ---- WHAT EACH TRADE SELLS --------------------------------------------
      kind: the storegoods profile (and the shop kind the counter acquire
      reads: "food" eats one at the counter, "eyewear" puts the pair on);
-     stock: the real items (null = the profile's own catalogue); tables:
+     trade: its goods, a row of city/trades.js (none = the kind's own); tables:
      display tables down the middle. No entry = counter and clerk only. */
   const TRADE = {
-    eyewear:   { kind: "eyewear", stock: null, tables: 2 },
-    phones:    { kind: "electronics", stock: null, tables: 2 },
-    hardware:  { kind: "hardware", stock: null },
-    chandlery: { kind: "hardware", stock: ["Flashlight", "Batteries", "Duct Tape", "Gas Can", "Motor Oil", "Water", "Bandage", "First Aid Kit", "Medkit", "Crowbar"] },
-    grocer:    { kind: "store", stock: null },
-    newsagent: { kind: "store", stock: ["Newspaper", "Soda", "Water", "Energy Drink", "Chips", "Candy Bar", "Gum", "Beef Jerky",
-                                        "Cigarettes", "Lighter", "Batteries", "Phone Charger", "Burner Phone", "Painkillers"] },
-    deli:      { kind: "food", stock: ["Sandwich", "Bread", "Milk", "Canned Beans", "Chips", "Apple", "Soda", "Water"] },
-    bakery:    { kind: "food", stock: ["Bread", "Sandwich", "Coffee", "Milk", "Soda", "Water"] },
-    cafe:      { kind: "food", stock: ["Coffee", "Sandwich", "Bread", "Banana", "Candy Bar", "Soda", "Water"] },
-    diner:     { kind: "food", stock: ["Burger", "Fries", "Hotdog", "Pizza Slice", "Soda", "Coffee", "Water"] },
-    chemist:   { kind: "hospital", stock: ["Painkillers", "Bandage", "First Aid Kit", "Medkit", "Water"] },
-    barber:    { kind: "barber", stock: null },
-    surfshop:  { kind: "store", stock: ["Sunglasses", "Sport Wraps", "Water", "Energy Drink", "Banana", "Candy Bar"] },
-    diveshop:  { kind: "store", stock: ["Flashlight", "Batteries", "Water", "Energy Drink", "Bandage", "First Aid Kit"] },
+    eyewear:   { kind: "eyewear", tables: 2 },
+    phones:    { kind: "electronics", tables: 2 },
+    hardware:  { kind: "hardware" },
+    chandlery: { kind: "hardware", trade: "chandlery" },
+    grocer:    { kind: "store" },
+    newsagent: { kind: "store", trade: "news" },
+    deli:      { kind: "food", trade: "deli" },
+    bakery:    { kind: "food", trade: "bakery" },
+    cafe:      { kind: "food", trade: "cafe" },
+    diner:     { kind: "food" },
+    chemist:   { kind: "pharmacy" },
+    barber:    { kind: "barber" },
+    surfshop:  { kind: "store", trade: "surf" },
+    diveshop:  { kind: "store", trade: "dive" },
   };
   const COUNTER_ONLY = ["books", "florist", "butcher", "icecream", "laundry"];
   const JOB = { suits: "tailor", clothing: "shop assistant", eyewear: "optician", phones: "shop assistant",
@@ -405,7 +404,7 @@
           clearFloorPoint: function (lx, lz, pad) { return clearLocal(R, lx + cxL, lz + czL, pad); },
           counterLocal: { x: K.local.x - cxL, z: K.local.z - czL, w: K.local.w, d: K.local.d },
           planHints: { wallStart: 2.2, backKeep: 2.0, tables: T.tables || 0, lanes: T.tables ? 0 : undefined },
-          stock: T.stock || null,
+          trade: T.trade || null,
         },
       };
       shim.building._vendorLot = L;

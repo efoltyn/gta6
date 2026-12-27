@@ -36,9 +36,22 @@ const {m,bytes}=captures[0];
 for(let i=0;i<bytes.length;i++)assert.equal(R.unpackRows(bytes.subarray(0,i)),null);
 assert.equal(R.unpackRows(Uint8Array.from([...bytes,0])),null);
 assert.equal(R.unpackRows(Uint8Array.of(0,0,0,0,0,0,128,128,128,128,0,0)),null);
-for(const patch of [{z:0},{pd:null},{n:-1},{n:2**32},{sky:.301},{cr:[[1,2,3,4,5,0]]},
-  {pd:[[1,2,3,4,5,6,7,8,9]]},{pd:[[1,2.001,3,4,5,6,7]]},{pd:new Array(4097)}]){
+for(const patch of [{z:0},{pd:null},{n:-1},{n:2**32},{sky:.301},{cr:[[1,2,3,4,5,NaN]]},
+  {pd:[[1,2,3,4,5,6,7,8,9]]},{pd:[[1,"2",3,4,5,6,7]]},{pd:new Array(4097)}]){
   assert.equal(R.packRows({...m,...patch}),null);
+}
+// Hundredths go to a guest who says he reads them (worldFine), tenths to anybody else, out of the same rows.
+{
+  const w={t:"world",n:77,pd:[[4,-12.34,8.07,1.23,1.4,0,100,.36],[9,3,-7.71,0,0,2,55]],cp:[],cr:[[70,1.28,2.5,-3.01,13.9,.02]]};
+  const fine=R.packRows(w,null,false,true).slice(),coarse=R.packRows(w).slice();
+  assert.equal(fine[0],252); assert.deepEqual(R.unpackRows(fine),w);
+  assert.deepEqual(R.unpackRows(coarse),{...w,pd:[[4,-12.3,8.1,1.23,1.4,0,100,.35],[9,3,-7.7,0,0,2,55]],cr:[[70,1.3,2.5,-3.01,13.9]]});
+  const tx=R.rowHistory(),rx=R.rowHistory();
+  for(let i=0;i<40;i++){
+    for(const r of [...w.pd,...w.cr]){r[1]=Math.round(r[1]*100+rand(30)-9)/100;r[2]=Math.round(r[2]*100+rand(9))/100;} w.n+=100;
+    const p=R.packRows(w,tx,false,true).slice(); if(i%5===3)continue;
+    assert.deepEqual(R.unpackRows(p,rx),w); if(rx.reply)tx.ack(rx.reply);
+  }
 }
 const meta=JSON.stringify({t:"ev",e:"meta",peds:Array.from({length:128},(_,i)=>({
   i,nm:"Name\n!"+i,l:{legs:i+100,build:"m",hairStyle:"short"},g:"Pistol"})),cars:[],gone:[134],id:1});

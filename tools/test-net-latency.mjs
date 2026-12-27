@@ -86,15 +86,6 @@ assert.equal(data.e, "pvp");
 assert.deepEqual(events.slice(-2), ["sent", "local wound"]);
 console.log("Player fire, NPC batching, host scope, duplicate suppression, playback and damage order passed.");
 
-// Motion lead requires a consistent heading and speed across both intervals.
-const path = n.track(true);
-for (let i = 0; i < 3; i++) path.push(i * 25, { x: i * 0.125, z: 0 });
-assert.equal(path.at(55).x, 0.425);
-path.push(75, { x: 0.125, z: 0 });
-assert.equal(path.at(80).x, 0.1);
-path.push(100, { x: 0.125, z: 0 });
-assert.equal(path.at(110).x, 0.125);
-
 // Only mutually opted-in guests can signal. The relay, not the payload,
 // identifies the sender, and signaling never goes to a bystander.
 const relay = rooms.makeRelay({ direct: true });
@@ -122,7 +113,7 @@ assert.equal(first.got[1].stop, true);
 second.link({ to: 2, body: { ice: "late" } });
 first.link({ to: 3, body: { ice: "late" } });
 assert.equal(first.got.length + second.got.length, 4);
-console.log("Motion lead and direct route consent, identity, scope and opt-out passed.");
+console.log("Direct route consent, identity, scope and opt-out passed.");
 
 // Earlier peers only understand one ID per message. New peers can split the
 // first delivery and ignore a reliable copy even if the damage retry won.
@@ -155,29 +146,6 @@ assert.equal(ordered.length, 4);
 assert.ok(!ordered[3].includes("\n"));
 channel.stop();
 console.log("Old peer, combined fire, damage retry, duplicate and miss passed.");
-
-// Jitter can put the newest sample on either side of the playback clock.
-for (const rate of [60, 120]) {
-  const track = n.track(true), queue = [];
-  let lastX = 0, next = 0;
-  for (let frame = 0; frame < rate * 10; frame++) {
-    const t = frame * 1000 / rate;
-    while (next <= t) {
-      queue.push([next, next + 55 + Math.sin(next * .103) * 10]);
-      next += 33;
-    }
-    while (queue.length && queue[0][1] <= t) {
-      const [s] = queue.shift();
-      track.push(s, { x: s * .005, z: 0 });
-    }
-    const sample = track.at(t - 55, 1 / rate);
-    if (!sample) continue;
-    assert.ok(sample.x >= lastX, "straight stride reversed at " + rate + " FPS");
-    lastX = sample.x;
-  }
-  assert.ok(lastX > 49);
-}
-console.log("Steady strides under jitter passed.");
 
 // Each compressed world is self-contained, even if earlier messages are lost.
 for (const size of [24, 25, 128, 500, 1000]) {

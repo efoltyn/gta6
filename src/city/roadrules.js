@@ -1863,8 +1863,11 @@
     if (!gapOn()) { fn(CBZ.city && CBZ.city.arena ? CBZ.city.arena : CBZ.city); return true; }
     const live = lateLive();
     if (live) {
+      // (what it put at the end of the list the grid files by itself, systems/physics.js gridFresh; all 145,000 boxes
+      // were filed again for every fence that streamed in, 15 to 20 ms. Only a list changed further up needs that.)
+      const C = CBZ.colliders || [], n = C.length, end = C[n - 1];
       try { fn(live); } catch (e) { console.error("[roadrules gap step]", e); }
-      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+      if ((C.length < n || C[n - 1] !== end) && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
       return true;
     }
     pendingSteps.push(fn);

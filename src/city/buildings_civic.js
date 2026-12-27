@@ -11,8 +11,8 @@
         hall annex). Plain data; city/buildings.js's cityBuildings() places
         them on geometry-picked lots (no new rng() draws — see below).
      3. The shared MASONRY / CIVIC geometry vocabulary: string courses,
-        quoins, water tables, corbelled cornices, roofline weathering, ghost
-        signs, monumental podium + entry steps, engaged pilaster orders,
+        quoins, water tables, corbelled cornices, roofline weathering,
+        monumental podium + entry steps, engaged pilaster orders,
         entablature + pediment, seals and lettering, flagpoles, domes and
         clock towers, and rooftop mechanical clutter.
 
@@ -75,8 +75,7 @@
     // clock tower. OFF → civic buildings keep the masonry facade but meet the
     // street like any other shop.
     if (CBZ.CONFIG.BLD_CIVIC_PODIUM == null) CBZ.CONFIG.BLD_CIVIC_PODIUM = true;
-    // BLD_WEATHERING_V1 — roofline soot streaking under cornices + painted
-    // "ghost sign" ads on blank masonry flanks. Merged deco, zero draw calls.
+    // BLD_WEATHERING_V1 — roofline soot streaking under cornices. Merged deco, zero draw calls.
     if (CBZ.CONFIG.BLD_WEATHERING_V1 == null) CBZ.CONFIG.BLD_WEATHERING_V1 = true;
   }
   function flag(n) { return !(CBZ.CONFIG && CBZ.CONFIG[n] === false); }
@@ -338,47 +337,7 @@
   };
 
   // ============================================================
-  //  2. GHOST SIGN — a faded painted wall advertisement
-  // ============================================================
-  // Brick flanks in every real city carry a half-erased painted ad. Built from
-  // merged deco only (a bleached field + bold "letter" bars + a rule line) so
-  // it costs ZERO draw calls, unlike a canvas decal. Placed on a blank
-  // non-door face of a brick building, upper-middle, deterministic.
-  CBZ.bldGhostSign = function (ctx) {
-    if (!flag("BLD_WEATHERING_V1") || !flag("BLD_MASONRY_V1")) return;
-    if (ctx.storeys < 3) return;
-    if (ctx.hash(0x9e05) > 0.42) return;                 // ~42% of tall brick blocks
-    // pick a face that is neither the door face nor its opposite (so the sign
-    // lands on a flank the street actually sees down the block).
-    const cands = [0, 1, 2, 3].filter((s) => s !== ctx.doorSide);
-    const s = cands[(ctx.hash(0x9e06) * cands.length) | 0];
-    const f = faceOf(ctx, s);
-    const pal = ctx.pal;
-    const paint = shade(pal.wall, 1.34);                 // bleached lime paint
-    const ink = shade(pal.wall, 0.62);
-    const bw = Math.min(f.span - 2.4, 9.0);
-    if (bw < 3.2) return;
-    const bh = Math.min(ctx.FH * 1.7, 5.0);
-    const cy = ctx.rTop - 1.9 - bh / 2;
-    if (cy - bh / 2 < ctx.FH) return;
-    faceBox(ctx, f, 0, cy, bw, bh, 0.03, paint);         // the bleached field
-    // three rows of "lettering": bars of varying length + gaps, hashed.
-    for (let r = 0; r < 3; r++) {
-      const ry = cy + bh / 2 - 0.7 - r * (bh / 3.4);
-      const lh = (r === 0 ? 0.62 : 0.42);
-      let x = -bw / 2 + 0.6;
-      for (let i = 0; i < 7 && x < bw / 2 - 0.6; i++) {
-        const hh = ctx.hash(0x9e10 + r * 29 + i * 7);
-        const lw = 0.35 + hh * 0.75;
-        if (hh > 0.22) faceBox(ctx, f, x + lw / 2, ry, lw, lh, 0.045, ink);
-        x += lw + 0.22;
-      }
-    }
-    faceBox(ctx, f, 0, cy - bh / 2 + 0.35, bw - 1.4, 0.10, 0.045, ink);   // rule line
-  };
-
-  // ============================================================
-  //  3. THE CIVIC ORDER — podium, steps, columns, entablature, pediment
+  //  2. THE CIVIC ORDER — podium, steps, columns, entablature, pediment
   // ============================================================
   // Sized off classical practice scaled to this game's 3.2m floor: a column
   // roughly 1 storey + entablature per two storeys, six to eight columns

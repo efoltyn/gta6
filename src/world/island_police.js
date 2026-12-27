@@ -361,7 +361,7 @@
         KF.lbox(px - 0.2, fy + 1.065, zc + 0.22, 0.2, 0.014, 0.14, SCREEN);
         KF.lbox(px - 0.2, fy + 1.16, zc + 0.22, 0.03, 0.18, 0.03, SCREEN);
         KF.lbox(px - 0.2, fy + 1.33, zc + 0.2, 0.48, 0.3, 0.035, SCREEN);
-        KF.lbox(px - 0.2, fy + 1.33, zc + 0.22, 0.44, 0.26, 0.004, 0x2e5a86, { glow: true });
+        KF.lbox(px - 0.2, fy + 1.33, zc + 0.22, 0.44, 0.26, 0.004, 0x2e5a86, { glow: true, screen: "doc" });
         KF.lbox(px + 0.15, fy + 1.065, zc + 0.24, 0.4, 0.014, 0.14, 0x23262b);
         KF.lbox(px + 0.42, fy + 1.09, zc + 0.2, 0.18, 0.06, 0.2, 0x2a2c30);
       }
@@ -808,7 +808,7 @@
     s.pos.x = p.x; s.pos.z = p.z; s.pos.y = y;
     if (s.group) { s.group.position.x = p.x; s.group.position.z = p.z; s.group.rotation.y = Math.atan2(S.deskFace.x, S.deskFace.z); }
     if (s.target && s.target.set) s.target.set(p.x, 0, p.z);
-    s.ambient = false; s._deskSergeant = true; s.name = "Desk Sergeant";
+    s.ambient = false; s._deskSergeant = true; s._rankWord = "Sergeant"; s.name = CBZ.cityBadgeName ? CBZ.cityBadgeName(s) : "Desk Sergeant";
     s._post = CBZ.cityPostStand
       ? CBZ.cityPostStand(s, { x: p.x, z: p.z, fx: S.deskFace.x, fz: S.deskFace.z, relaxed: true, kind: "watch", tag: "police:desk", job: "desk sergeant" })
       : { x: p.x, z: p.z, fx: S.deskFace.x, fz: S.deskFace.z, mount: null, mountT: 0, relaxed: true };

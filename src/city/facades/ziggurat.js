@@ -63,9 +63,10 @@
     label: "Zoning Setback Tower",
     // WHAT IT IS MADE OF (city/collapse.js MATERIALS) — a setback tower is a reinforced-concrete frame.
     structure: "concrete",
+    skin: { field: "brick", trim: "stone" },
     crownsRoof: true,
     minStoreys: 12,
-    window: "deco",
+    window: "deco", leaf: "bronze",
     build: function (ctx, F, spec) {
       const FH = ctx.FH, H = ctx.rTop, ST = Math.max(1, ctx.storeys | 0);
       const faces = F.faces(ctx);

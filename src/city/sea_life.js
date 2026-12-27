@@ -429,14 +429,14 @@
       let o = crb[i]; if (!o) o = crb[i] = { x: 1e9, z: 0, a: 0, v: 0, t: 0, n: 0 };
       if (hyp(o.x - c.x, o.z - c.z) > 40) {
         const a = H(i, ++o.n, 51) * 6.283, r = 27 + 11 * H(i, o.n, 52), x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r, s = shore(x, z);
-        if (s > 3.5 || s < -9 || (CBZ.cityWaterAt && s < 0 && !CBZ.cityWaterAt(x, z))) { o.x = 1e9; continue; }
+        if (s > 3.5 || s < -9 || (CBZ.cityWaterAt && s < 0 && !CBZ.cityWaterAt(x, z)) || (CBZ.mansionLand && CBZ.mansionLand(x, z))) { o.x = 1e9; continue; }
         o.x = x; o.z = z; o.a = a; o.v = 0; o.t = 1;
       }
       const dx = o.x - pp.x, dz = o.z - pp.z, d = hyp(dx, dz);
       if ((o.t -= dt) <= 0) { o.t = 0.4 + 2.6 * H(i, (t * 9) | 0, 53); o.v = o.v ? 0 : 0.35; if (o.v) o.a += (H(i, (t * 5) | 0, 54) - 0.5) * 3; }
       if (d < 3.2) { o.v = 1.7; o.t = 0.5; o.a = Math.atan2(dz, dx) + (H(i, 1, 55) - 0.5); }
       const nx = o.x + Math.cos(o.a) * o.v * dt, nz = o.z + Math.sin(o.a) * o.v * dt, s = shore(nx, nz);
-      if (s > 4 || s < -10) { o.a += 2.4; o.v = 0; } else { o.x = nx; o.z = nz; }
+      if (s > 4 || s < -10 || (CBZ.mansionLand && CBZ.mansionLand(nx, nz))) { o.a += 2.4; o.v = 0; } else { o.x = nx; o.z = nz; }
       const y = shore(o.x, o.z) < 0 ? bedY(o.x, o.z) : Math.max(bedY(o.x, o.z), CBZ.floorAt ? CBZ.floorAt(o.x, o.z) : 0), n = im.count++;
       q4.setFromEuler(e3.set(0, -o.a, o.v ? 0.08 * Math.sin(t * 26 + i) : 0));
       const w = 1 + 0.7 * H(i, 3, 56); im.setMatrixAt(n, tmp.compose(v3.set(o.x, y + 0.01, o.z), q4, s3.set(w, w, w))); im.setColorAt(n, col.setRGB(1, 1, 1));

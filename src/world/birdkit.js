@@ -159,7 +159,7 @@
       col: { body: 0x18181e, back: 0x18181f, wing: 0x1b1c26, under: 0x202128, head: 0x17171d, black: 0x141418, white: 0x1d1e26 },
       // structural colour: a blue-violet gloss on the back and the wings,
       // turning violet at a slant
-      sheen: { body: 0x1a1b28, feather: 0x232538, shine: 22, iri: 0.6 },
+      sheen: { body: 0x17171d, feather: 0x1d1e2a, shine: 22, iri: 0.6 },
       plume: { body: [0.011, 20], neck: [0.007, 16], head: [0.004, 14], cov: [0.012, 0.011], scute: 0.003 },
       feather: function (grp, fi, t, up, C) { return up ? C.wing : C.under; },
       bodyCol: function (x, y, z, ca, C) { return C.body; },
@@ -270,6 +270,7 @@
     return best;
   }
   // flight feathers for one LOD: near draws every feather, far a few broad ones
+  const LEAN = !!CBZ.isMobileDevice;       // a phone's near bird: the same shapes, fewer sides
   function feathersOf(S, far) {
     const WG = S.wing, P = wingPts(S), out = [];
     const F = S.fold;
@@ -281,7 +282,7 @@
         ang: (WG.aA + 92 - 6 * (1 - t)) * DEG, len: WG.ter * (0.85 + 0.15 * t), order: 0.86 + 0.08 * (nT === 1 ? 0.5 : 1 - k / (nT - 1)), target: F.tTer });
     }
     // secondaries along the forearm, from the elbow out to the wrist
-    const nS = far ? 3 : WG.nSec;
+    const nS = far ? 3 : WG.nSec - (LEAN ? 1 : 0);
     for (let k = 0; k < nS; k++) {
       const t = (k + 0.5) / nS;
       out.push({ grp: "sec", lvl: 2, fi: t, base: [lerp(P.el[0], P.wr[0], t), lerp(P.el[1], P.wr[1], t)],
@@ -352,7 +353,7 @@
       uTw: [F.twist, 0.5 * 9.81 / Math.pow(TAU * F.hz, 2), F.tailFan, 0],
       uFo: [FO.S * DEG, FO.E * DEG, FO.W * DEG, FO.roll * DEG],
       uFo2: [FO.yaw * DEG, FO.elev * DEG, FO.drop, FO.out],
-      uFo3: [FO.stack, 0, 0, 0],
+      uFo3: [FO.stack, S.chicken ? 1 : 0, 0, 0],       // (y: the whole closed wing goes under its leaf)
       uLg: [LG.stride, LG.duty, LG.lift, LG.bob],
       uLg2: [tuck[0], tuck[1], tuck[2], LG.waddle],
       uLg3: [sit[0], sit[1], drop, LG.toe],
@@ -390,7 +391,7 @@
   // ==========================================================================
   //  GEOMETRY
   // ==========================================================================
-  const CHAIN = { body: 0, wing: 1, leg: 2, neck: 3, tail: 4 };
+  const CHAIN = { body: 0, wing: 1, leg: 2, neck: 3, tail: 4, shell: 5 };
   function colours(S, coat) {
     const cs = (S.coats && coat && S.coats[coat]) || {};
     const src = Object.assign({}, S.col, cs);
@@ -453,23 +454,24 @@
         const yc = (b[1] + b[2]) / 2, r = (b[1] - b[2]) / 2;
         return { x: b[0], y: yc, rt: r, rb: r, w: b[3], wts: one, sq: 0.92 };
       });
-      LK.sweep(G, keys, { S: nS(16), n: far ? 1 : 2, part: "body", capLen: 0.9, capRings: far ? 1 : 2,
+      LK.sweep(G, keys, { S: nS(16), n: far ? 1 : 2, part: "body", capLen: 0.6, capRings: far ? 1 : 2,
         colour: rec(function (x, y, z, ca) { return S.bodyCol(x, y, z, ca, C); }, plumeSh, function (x, y, z, ca, sa) { return [-x / PL.body[0], ca, sa, PL.body[1]]; }) });
       mark(n0, [0, CHAIN.body, 0, 0]);
     }
+    const nTrunk = G.n; let nNeck = 0, nSkin = 0;
     // ---- the neck (its base inside the trunk, its top inside the head)
     const NK = S.neck, H = S.head, BL = S.bill;
     {
-      const n0 = G.n, keys = [];
-      for (let i = 0; i < 4; i++) {
-        const t = i / 3;
-        keys.push({ x: lerp(NK.base[0], NK.top[0], t), y: lerp(NK.base[1], NK.top[1], t), rt: NK.r * (1.12 - 0.3 * t), rb: NK.r * (1.2 - 0.34 * t), w: NK.r * (1.08 - 0.26 * t), wts: one });
-      }
+      // out of the middle of the breast, wide where it leaves it, into the head
+      const n0 = G.n, tr = trunkAt(S, NK.base[0] - NK.r * 0.7), keys = [{ x: NK.base[0] - NK.r * 0.7, y: lerp(tr[0], NK.base[1], 0.35), rt: tr[1] * 0.8, rb: tr[1] * 0.8, w: tr[2] * 0.82, wts: one }];
+      for (const q of far ? [[0.12, 1.5], [1, 0]] : [[0.02, 1.62], [0.32, 1.2], [0.66, 0.95], [1, 0]])
+        keys.push({ x: lerp(NK.base[0], NK.top[0], q[0]), y: lerp(NK.base[1], NK.top[1], q[0]), rt: q[1] ? NK.r * q[1] * 0.92 : H.h * 0.42, rb: q[1] ? NK.r * q[1] * lerp(1.18, 1, q[0]) : H.h * 0.42, w: q[1] ? NK.r * q[1] * 0.94 : H.w * 0.43, wts: one });
       const NL = Math.hypot(NK.top[0] - NK.base[0], NK.top[1] - NK.base[1]);
-      LK.sweep(G, keys, { S: nS(12), n: 1, part: "neck", capRings: far ? 0 : 2,
+      LK.sweep(G, keys, { S: LEAN ? nS(12) : nS(14), n: far || LEAN ? 1 : 2, part: "neck", capA: "open", capRings: 0,
         colour: rec(C.hackle != null ? C.hackle : C.head, plumeSh, function (x, y, z, ca, sa, R, t) { return [(1 - t) * NL / PL.neck[0], ca, sa, PL.neck[1]]; }) });
       const vx = NK.top[0] - NK.base[0], vy = NK.top[1] - NK.base[1], l2 = vx * vx + vy * vy;
       mark(n0, function (x, y) { return [clamp(((x - NK.base[0]) * vx + (y - NK.base[1]) * vy) / l2, 0, 1), CHAIN.neck, 0, 0]; });
+      nNeck = G.n;
     }
     yield;
     // ---- the head, bill, eyes, comb and wattles (rigid: level 2)
@@ -485,6 +487,7 @@
       keys.forEach(function (k) { k.wts = one; });
       LK.sweep(G, keys, { S: nS(14), n: far ? 1 : 2, part: "head", capRings: far ? 1 : 2,
         colour: rec(C.head, plumeSh, function (x, y, z, ca, sa, R, t) { return [(1 - t) * H.len * 0.96 / PL.head[0], ca, sa, PL.head[1]]; }) });
+      nSkin = G.n;
       // the bill: the upper mandible hooked at the tip, the lower angled at the gonys
       const bx0 = hc[0] + H.len * 0.4, by0 = hc[1] - H.h * 0.08;
       const billCol = lin(C.raw.billCol != null ? C.raw.billCol : BL.col);
@@ -498,7 +501,7 @@
       for (let i = 0; i < 4; i++) {
         const t = i / 3;
         const g = t < BL.gonys ? t / BL.gonys : 1 - (t - BL.gonys) / (1 - BL.gonys);
-        lo.push({ x: bx0 + BL.len * 0.9 * t, y: by0 - BL.d * 0.12 - g * BL.d * 0.1, rt: BL.d * 0.08, rb: BL.d * (0.3 + 0.14 * g) * (1 - t * 0.45), w: BL.w * 0.42 * (1 - t * 0.5), wts: one });
+        lo.push({ x: bx0 + BL.len * 0.9 * t, y: by0 - BL.d * 0.12 - g * BL.d * 0.1, rt: Math.max(BL.d * 0.03, BL.d * (0.32 + g * 0.1 - 0.1 * (1 - t * 0.45)) - BL.hook * t * t * 1.05), rb: BL.d * (0.3 + 0.14 * g) * (1 - t * 0.45), w: BL.w * 0.42 * (1 - t * 0.5), wts: one });
       }
       const spot = lin(BL.spot);
       if (!far) LK.sweep(G, lo, { S: far ? 4 : 8, n: 1, part: "bill", capLen: 0.5, capRings: 0, colour: rec(function (x) {
@@ -524,9 +527,9 @@
         for (let k = 0; k < nP; k++) {
           const t = nP === 1 ? 0.5 : k / (nP - 1), x = cx0 + cb.len * t;
           const hgt = ch * (nP === 1 ? 0.8 : 0.55 + 0.45 * Math.sin(PI * (0.12 + 0.76 * t)));
-          LK.blob(G, [x, hc[1] + H.h * 0.42 + hgt * 0.42, 0], [nP === 1 ? cb.len * 0.5 : cb.len / cb.n * 0.62, hgt * 0.55, 0.0035], { wts: one, part: "comb", S: far ? 4 : 6, rings: 2, colour: rec(cc, GLOSS.comb, null) });
+          LK.blob(G, [x, hc[1] + H.h * 0.42 + hgt * 0.42, 0], [nP === 1 ? cb.len * 0.5 : cb.len / cb.n * 0.66, hgt * 0.56, 0.003], { wts: one, part: "comb", S: far ? 4 : 6, rings: 2, colour: rec(cc, GLOSS.comb, null) });
         }
-        if (!far) LK.blob(G, [hc[0] + cb.len * 0.08, hc[1] + H.h * 0.44, 0], [cb.len * 0.55, ch * 0.22, 0.0045], { wts: one, part: "comb", S: 8, rings: 2, colour: rec(cc, GLOSS.comb, null) });
+        if (!far) LK.blob(G, [hc[0] + cb.len * 0.08, hc[1] + H.h * 0.44, 0], [cb.len * 0.62, ch * 0.5, 0.0042], { wts: one, part: "comb", S: 8, rings: 2, colour: rec(cc, GLOSS.comb, null) });
         const lobe = lin(C.raw.lobe != null ? C.raw.lobe : S.lobe);
         for (let s = -1; s <= 1; s += 2) {
           LK.blob(G, [bx0 - 0.004, by0 - BL.d * 0.55 - S.wattle * 0.45, s * 0.0055], [S.wattle * 0.3, S.wattle * 0.55, 0.0035], { wts: one, part: "comb", S: far ? 4 : 8, rings: 2, colour: rec(cc, GLOSS.comb, null) });
@@ -551,12 +554,12 @@
         const ux = -Math.cos(TL.up), uy = Math.sin(TL.up);
         const ex = bx + ux * len, ey = by + uy * len - Math.abs(off) * roof * len * 0.35, ez = off * TL.half * (roof ? 1.4 : 1);
         const vUp = roof ? [0, Math.cos(roof * 0.9), off > 0 ? Math.sin(roof * 0.9) : -Math.sin(roof * 0.9)] : [0, 1, 0];
-        const keys = [], NKey = far ? (sickle ? 3 : 2) : (sickle ? 6 : 4);
+        const keys = [], NKey = far ? (sickle ? 3 : 2) : sickle ? (LEAN ? 6 : 11) : 4;
         for (let i = 0; i < NKey; i++) {
           const t = i / (NKey - 1);
           // a sickle arches up and over, then falls
           const arch = sickle ? Math.sin(PI * t) * len * 0.3 - t * t * len * 0.45 : 0;
-          const wv = (sickle ? 0.016 : TL.w * (far ? 2.4 : 1)) * (0.7 + 0.4 * Math.sin(PI * (0.2 + 0.7 * t)));
+          const wv = sickle ? 0.015 * Math.pow(Math.sin(PI * (0.12 + 0.86 * t)), 0.7) : TL.w * (far ? 2.4 : 1) * (0.7 + 0.4 * Math.sin(PI * (0.2 + 0.7 * t)));
           keys.push({ x: lerp(bx, ex, t), y: lerp(by, ey, t) + arch, z: lerp(bz, ez, t), rt: 0.0016, rb: 0.0016, w: wv, wts: one, up: vUp, ft: t });
         }
         LK.sweep(G, keys, { S: 4, n: 1, part: "tail", capRings: 0, capLen: 1.0,
@@ -567,7 +570,7 @@
     // ---- the wings and the legs, each side built (not mirrored)
     for (let s = -1; s <= 1; s += 2) { yield; yield* buildWing(G, mark, S, D, C, s, far, K); }
     yield;
-    for (let s = -1; s <= 1; s += 2) buildLeg(G, mark, S, C, s, far, K);
+    for (let s = -1; s <= 1; s += 2) { buildShell(G, mark, S, C, s, far, K); buildLeg(G, mark, S, C, s, far, K); }
     // the spur (a cone with a fixed colour) records nothing: a shank's gloss
     for (let i = 0; i < G.n * 4; i++) {
       if (SP[i] === undefined) SP[i] = GLOSS.leg[i & 3];
@@ -589,6 +592,18 @@
     geo.setAttribute("bft", new THREE.Float32BufferAttribute(FT, 4));
     geo.setIndex(G.ix);
     geo.computeVertexNormals();
+    if (CBZ.beastKit && CBZ.beastKit.settle) {
+      // the breast runs into the neck and the neck into the head: one light over the joins
+      const N = geo.attributes.normal.array, P = G.p, pts = [], r = NK.r * 0.55, ax = NK.top[0] - NK.base[0], ay = NK.top[1] - NK.base[1], al = Math.hypot(ax, ay);
+      for (let i = 0; i < nSkin; i++) {
+        const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], b = trunkAt(S, x), neck = i >= nTrunk && i < nNeck, head = i >= nNeck;
+        const t = ((x - NK.base[0]) * ax + (y - NK.base[1]) * ay) / (al * al), d = Math.hypot(x - NK.base[0] - ax * t, y - NK.base[1] - ay * t, z);
+        const inT = Math.hypot((y - b[0]) / b[1], z / b[2]) < 0.93, inN = t > 0 && t < 1 && d < NK.r * 0.8, inH = Math.hypot((x - H.c[0]) / H.len, (y - H.c[1]) / H.h, z / H.w) < 0.44;
+        pts.push({ x: x, y: y, z: z, nx: N[i * 3], ny: N[i * 3 + 1], nz: N[i * 3 + 2], h: neck || t > -0.4 && d < NK.r * 2.4 ? 1 : 0, k: r, in: neck ? inT || inH : head ? inN : inN && t > 0.1 });
+      }
+      CBZ.beastKit.settle([pts]);
+      for (let i = 0; i < nSkin; i++) { N[i * 3] = pts[i].nx; N[i * 3 + 1] = pts[i].ny; N[i * 3 + 2] = pts[i].nz; }
+    }
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, S.wing.y * 0.8, 0), S.span * 0.55 + 0.1);
     // the box a host measures (a battle's footprint, aim heights): the bird
     // standing with its wings folded, not the spread rest pose
@@ -657,6 +672,41 @@
       mark(n0, [f.lvl, CHAIN.wing, s, f.fi], [f.base[0], f.base[1], f.turn, f.order]);
     }
   }
+  // the trunk at x: its middle's height, half height, half width
+  function trunkAt(S, x) {
+    const B = S.body; let i = 0; while (i < B.length - 2 && B[i + 1][0] < x) i++;
+    const f = clamp((x - B[i][0]) / (B[i + 1][0] - B[i][0]), 0, 1), t = lerp(B[i][1], B[i + 1][1], f), u = lerp(B[i][2], B[i + 1][2], f);
+    return [(t + u) / 2, (t - u) / 2, lerp(B[i][3], B[i + 1][3], f)];
+  }
+  /* the closed wing: the leaf of coverts and folded secondaries that lies on
+     the flank, its quills covered. It is the body's, there only while the wing
+     is folded (GLSL below: the coverts, tertials and secondaries go under it,
+     and a hen's whole wing; a gull's and a crow's primaries come out behind). */
+  function buildShell(G, mark, S, C, s, far, K) {
+    const LK = CBZ.loftKit, B = S.body, x0 = lerp(B[0][0], B[B.length - 1][0], S.chicken ? 0.8 : 0.84), x1 = lerp(B[0][0], B[B.length - 1][0], S.chicken ? 0.1 : 0.03), L = x0 - x1, n0 = G.n;
+    const keys = [], N = far ? 3 : LEAN ? 6 : 9, lay = LEAN || far ? 1.01 : 0.93, top = trunkAt(S, (x0 + x1) / 2)[1];
+    for (let i = 0; i < N; i++) {
+      const t = i / (N - 1), x = lerp(x0, x1, t), b = trunkAt(S, x);
+      const h = top * (S.chicken ? 0.52 : 0.6) * Math.pow(Math.sin(PI * Math.min(1, 0.09 + 0.62 * Math.pow(t, 0.8) + 0.24 * t * t * t)), 0.75);
+      const mid = trunkAt(S, Math.max(x, (x0 + x1) / 2));
+      keys.push({ x: x, y: lerp(b[0], mid[0], 0.6) + mid[1] * (S.chicken ? 0.2 : 0.3), z: s * (Math.max(b[2], mid[2] * lerp(1, 0.72, sstep(0.45, 1, t))) * lay + S.fold.out * (S.chicken ? 0.1 : 0.6)), rt: h, rb: h, w: 0.009 * (1 - 0.55 * t), wts: [0, 1], up: [0, 1, 0], ft: t, bw: mid[2], bh: mid[1] });
+    }
+    const prof = function (R, ca, sa, o) {
+      // wrapped on the flank, thin at the rim
+      const v = ca * R.rt, off = v + R.bh * (S.chicken ? 0.2 : 0.3), k = Math.min(0.95, Math.abs(off) / R.bh);
+      o.u = v; o.f = 0; o.s = sa * R.w - Math.sign(R.z) * SIDE * R.bw * (1 - Math.sqrt(1 - k * k)) * 0.85;
+    };
+    const SIDE = -1;        // (going aft, the ring's side axis is the bird's left)
+    LK.sweep(G, keys, { S: far ? 4 : LEAN ? 6 : 14, n: 1, part: "wing", prof: prof, capLen: 0.3, capRings: 0, capA: far ? "open" : "pole", capB: far ? "open" : "pole",
+      colour: K.rec(function (x, y, z, ca, sa, R) {
+        const q = R.ft + (1 - ca) * 0.1;
+        return q < 0.62 ? (C.back != null && ca > 0.6 && S.rooster ? C.back : C.wing) : lin(S.feather("sec", 0.5, clamp((q - 0.62) / 0.4, 0, 1), true, C.raw));
+      }, K.vaneSh(C.sh.feather), function (x, y, z, ca, sa, R) {
+        const r = lerp(1, 0.55, R.ft); return [R.ft * L / K.PL.cov[0] * r, ca * R.rt / K.PL.cov[1], 0, 100];
+      }) });
+    const m = trunkAt(S, (x0 + x1) / 2);
+    mark(n0, [0, CHAIN.shell, s, 0], [(x0 + x1) / 2, m[0], m[2] * 0.3, 0]);
+  }
   function buildLeg(G, mark, S, C, s, far, K) {
     const LK = CBZ.loftKit, LG = S.leg;
     const legCol = lin(C.raw.legCol != null ? C.raw.legCol : LG.col);
@@ -672,7 +722,7 @@
         { x: kn[0], y: kn[1] + 0.006, z: z, rt: r[1] * 1.25, rb: r[1] * 1.25, w: r[1] * 1.2, wts: [0, 1] },
       ];
       const bodyCol = C.body;
-      LK.sweep(G, keys, { S: Sg, n: far ? 1 : 2, part: "leg", capRings: 0,
+      LK.sweep(G, keys, { S: Sg, n: far ? 1 : 2, part: "leg", capRings: 0, capA: "open",
         colour: K.rec(function (x, y) { return y > LG.bare ? bodyCol : (LG.feathered && y > kn[1] + 0.025 ? bodyCol : legCol); }, function (c, ca) { return c === legCol ? GLOSS.leg : K.plumeSh(c, ca); }, null) });
       mark(n0, function (x, y) { return [clamp((hip[1] + 0.012 - y) / 0.024, 0, 1), CHAIN.leg, s, 0]; });
     }
@@ -686,7 +736,7 @@
       ];
       // the scutes overlap down the shank
       const tarL = Math.hypot(kn[0] - an[0], kn[1] - an[1]);
-      LK.sweep(G, far ? [keys[0], keys[2]] : keys, { S: far ? 3 : 6, n: 1, part: "leg", capRings: 0,
+      LK.sweep(G, far ? [keys[0], keys[2]] : keys, { S: far ? 3 : 6, n: 1, part: "leg", capA: "open", capB: "open",
         colour: K.rec(legCol, GLOSS.leg, function (x, y, z, ca, sa, R, t) { return [t * tarL / K.PL.scute, ca, sa, -2]; }) });
       mark(n0, function (x, y) { return [1 + clamp((kn[1] + 0.006 - y) / 0.012, 0, 1), CHAIN.leg, s, 0]; });
       if (LG.spur && !far) {
@@ -776,6 +826,7 @@
     "    R = bRX( -elev * f1 ) * bRY( -sweep * f1 ) * bRZ( twist * f1 ); p = uSh + R * ( p - uSh ); n = R * n;",
     "    p.y -= fold * uFo2.z * f3;",
     "    p.z += fold * uFo2.w * f1;",
+    "    p = mix( p, vec3( uSh.x - 0.03, uSh.y - 0.03, uSh.z * 0.4 ), max( uFo3.y, step( 0.42, bfe.w ) ) * smoothstep( 0.6, 0.95, fold ) );",
     "  } else if ( chain > 1.5 && chain < 2.5 ) {",
     // two-bone IK: the stance foot sweeps back at the body's pace, the swing
     // foot lifts and comes through; the toes stay flat on the ground
@@ -815,6 +866,8 @@
     "    R = bRY( bC.z * 0.6 * f2 ) * bRX( bD.y * f2 ) * bRZ( -( bC.y - bC.x ) * f2 ); p = uHd + R * ( p - uHd ); n = R * n;",
     "    R = bRY( bC.z * 0.4 * f1 ) * bRZ( -bC.x * f1 ); p = uNk + R * ( p - uNk ); n = R * n;",
     "    p.x += bD.x * f1 * ( 0.3 + 0.7 * f2 );",
+    "  } else if ( chain > 4.5 ) {",
+    "    p = mix( bfe.xyz, p, smoothstep( 0.6, 0.95, fold ) );",
     "  } else if ( chain > 3.5 ) {",
     "    float f1 = clamp( lvl, 0.0, 1.0 );",
     "    float tp = bD.z - 0.4 * flare + 0.07 * fk * open * sin( 6.2831853 * ph ) + 0.05 * on * sin( 12.5663706 * sp0 );",
@@ -918,7 +971,7 @@
     "  }",
     "  #pragma unroll_loop_end",
     "  #endif",
-    "  reflectedLight.indirectSpecular += bEnv * RECIPROCAL_PI * F_Schlick( material.specularColor, 0.2, saturate( dot( geometryNormal, geometryViewDir ) ) );",
+    "  reflectedLight.indirectSpecular += bEnv * RECIPROCAL_PI * F_Schlick( material.specularColor, 0.07, saturate( dot( geometryNormal, geometryViewDir ) ) );",
     "}",
   ].join("\n");
   const _mats = new Map();

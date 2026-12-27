@@ -35,6 +35,8 @@
   if (!CBZ) return;
 
   function H(a, b, s) { return CBZ.hash01 ? CBZ.hash01(a, b, s) : 0.5; }
+  // what a home is built of: city/fitout_parts.js (this file adds its own to the table)
+  const FP = CBZ.fitoutProps || {};
 
   // ---- tenants --------------------------------------------------------------
   const TENANTS = [
@@ -86,7 +88,7 @@
     const D = F.D, W = F.W, tLo = F.tLo, tHi = F.tHi;
     if (!(D > 2.4 && W > 2.2)) return null;
     const hx = (U.x0 + U.x1) * 0.5, hz = (U.z0 + U.z1) * 0.5;
-    let tenant = tenantOf(H(hx * 3.7, hz * 2.3 + (U.floor | 0) * 1.9, 0x7E4A));
+    let tenant = U.tenant || tenantOf(H(hx * 3.7, hz * 2.3 + (U.floor | 0) * 1.9, 0x7E4A));
     // a half-let block (U.unlet: the share of its flats standing empty)
     if (U.unlet && H(hx * 1.31 + 3, hz * 0.77 - (U.n | 0), 0x7E4B) < U.unlet) tenant = "vacant";
     // A GUEST ROOM (U.hotel: a lodge's or a hotel's floor of rooms) is made up
@@ -176,6 +178,11 @@
         plan.living.d1 = edge - 0.55;
       }
     }
+    // A WIDE, SHALLOW ROOM (what a small storey's stair leaves: seven metres of window, three deep) has no depth for a hall and a run
+    // of kitchen down the party wall. The run goes along the wall the door is in, the table to the window, the bed to the far end.
+    if (!U.hotel && !plan.bath && !plan.kitchen && plan.bed && (wK >= 1.7 ? wB >= 2 : wB >= 2.9)) {
+      const k = wK >= 1.7; plan.wide = { s: k ? sK : sB, end: !k, d0: HALL + 0.06, d1: HALL + Math.min(2.6, k ? wK - 0.06 : Math.max(wB - 2.3, Math.min(1.95, wB - 1.1))) }; plan.living.d1 = plan.living.d0;      // (end: the door is at one end, and all of it lies to one side)
+    }
     // a vacant unit is between tenants: the bed frame stays (the landlord's),
     // nothing else does.
     if (plan.kitchen) {
@@ -224,119 +231,7 @@
     });
     return out;
   }
-  function skinAt(B, U, F, which, v, from, to, o) {
-    // which: "d" = a face at constant depth v (runs along t), "t" = at lateral v
-    const side = o.side;
-    if (which === "d") {
-      const p0 = F.P(v, from), p1 = F.P(v, to);
-      if (U.alongX) B.skin("x", p0.z, p0.x, p1.x, side * U.inZ, remapGaps(o, F, v, true, U));
-      else B.skin("z", p0.x, p0.z, p1.z, side * U.inX, remapGaps(o, F, v, true, U));
-    } else {
-      const p0 = F.P(from, v), p1 = F.P(to, v);
-      if (U.alongX) B.skin("z", p0.x, p0.z, p1.z, side, remapGaps(o, F, v, false, U));
-      else B.skin("x", p0.z, p0.x, p1.x, side, remapGaps(o, F, v, false, U));
-    }
-  }
-
-  const PORC = 0xf4f4f2, CHROME = 0xc9cdd1, STEEL = 0xb9bec4;
   const COATS = [0x2c3440, 0x4a3b2c, 0x3b4636, 0x5a2e2e, 0x7a6a50, 0x23262b];
-
-  /* WHAT HANGS BY THE DOOR AND WHAT STANDS UNDER IT. A coat was two blocks
-     of colour against the wall, a garment in a wardrobe a coloured board, a
-     shoe two bricks. These are the things, made of round prims in the
-     floor's own buckets (the builder's B.box o.shape), building-local:
-       coat     hung by its loop from a peg: the roll of the shoulders, a
-                body that widens to the hem, a sleeve down each side, the
-                collar, the button line, two pocket flaps
-       garment  on a wooden hanger on a rail: the hook, the hanger's bar,
-                the shoulders, the body
-       shoes    a pair side by side: the sole, the vamp over the toes, the
-                heel counter round the dark opening (boots: a shaft)
-     The frame is a wall's: (ux, uz) along it, (nx, nz) out of it (for a
-     pair of shoes: the way the toes point). Axis-aligned walls only. */
-  function axes(nx, nz) {
-    nx = Math.round(nx); nz = Math.round(nz);
-    return { nx: nx, nz: nz, ux: -nz, uz: nx, alongX: Math.abs(nz) > 0.5 };
-  }
-  // one prim placed `a` along the wall, `o2` out from it, sized (along, up, out)
-  function wprim(B, W, x, y, z, a, o2, la, h, lo, col, o) {
-    const px = x + W.ux * a + W.nx * o2, pz = z + W.uz * a + W.nz * o2;
-    o = o || {};
-    if (o.shape === "hcyl") {
-      // a barrel along the wall: the prim's own x turned onto the wall
-      return B.box(px, y, pz, la, h, lo, col, Object.assign({}, o, { yaw: W.alongX ? 0 : Math.PI / 2 }));
-    }
-    return B.box(px, y, pz, W.alongX ? la : lo, h, W.alongX ? lo : la, col, o);
-  }
-  function shadeC(hex, f) {
-    const r = Math.max(0, Math.min(255, (((hex >> 16) & 255) * f) | 0)), g = Math.max(0, Math.min(255, (((hex >> 8) & 255) * f) | 0)), b = Math.max(0, Math.min(255, ((hex & 255) * f) | 0));
-    return (r << 16) | (g << 8) | b;
-  }
-  // a peg on the wall at (x, y, z), sticking out `len`
-  function peg(B, W, x, y, z, len, col) {
-    const px = x + W.nx * len / 2, pz = z + W.nz * len / 2;
-    B.box(px, y, pz, len, 0.022, 0.022, col == null ? 0x3a3530 : col, { shape: "hcyl", seg: 8, yaw: W.alongX ? Math.PI / 2 : 0 });
-    B.box(x + W.nx * (len - 0.006), y + 0.008, z + W.nz * (len - 0.006), 0.03, 0.03, 0.03, col == null ? 0x3a3530 : col, { shape: "oct" });
-  }
-  // a coat hanging from the peg at (x, y, z) on a wall facing (nx, nz); o.long: a topcoat
-  function coat(B, x, y, z, nx, nz, col, o) {
-    o = o || {};
-    const W = axes(nx, nz), L = o.long ? 1.0 : 0.78, dk = shadeC(col, 0.72), lt = shadeC(col, 1.12);
-    const out = 0.085;                                    // the coat's middle off the wall
-    peg(B, W, x, y, z, 0.07, o.peg);
-    // the loop over the peg, the collar, the shoulders' roll
-    wprim(B, W, x, y - 0.035, z, 0, out - 0.02, 0.03, 0.06, 0.012, dk);
-    wprim(B, W, x, y - 0.075, z, 0, out, 0.15, 0.065, 0.115, dk, { shape: "cyl", seg: 10, taper: 1.15 });
-    wprim(B, W, x, y - 0.115, z, 0, out, 0.4, 0.085, 0.125, col, { shape: "hcyl", seg: 10 });
-    // the body, wider at the hem than at the chest
-    const top = y - 0.13, TP = 1.2;
-    wprim(B, W, x, top - L / 2, z, 0, out, 0.38, L, 0.12, col, { shape: "cyl", seg: 12, taper: TP, faces: 8 });
-    // the sleeves down its sides, narrower at the cuff
-    for (const s of [-1, 1]) wprim(B, W, x, y - 0.14 - 0.29, z, s * 0.205, out + 0.008, 0.085, 0.58, 0.095, lt, { shape: "cyl", seg: 8, taper: 0.88, faces: 8 });
-    // its front face at a height (the body flares toward the hem)
-    const front = function (yy) { return out + 0.06 * (1 + (TP - 1) * Math.max(0, Math.min(1, (top - yy) / L))); };
-    // the button line, the buttons and the pocket flaps on it
-    const b0 = top - 0.05, b1 = top - L + 0.1;
-    wprim(B, W, x, (b0 + b1) / 2, z, 0, (front(b0) + front(b1)) / 2, 0.016, b0 - b1, front(b1) - front(b0) + 0.006, dk);
-    for (let q = 0; q < 4; q++) { const yy = top - 0.09 - q * (L - 0.3) / 3; wprim(B, W, x, yy, z, 0.026, front(yy) + 0.004, 0.02, 0.02, 0.01, 0xd8d2c4, { shape: "hcyl", seg: 6 }); }
-    const py = top - L * 0.62;
-    for (const s of [-1, 1]) wprim(B, W, x, py, z, s * 0.1, front(py) + 0.003, 0.115, 0.028, 0.012, dk);
-  }
-  // a garment on a hanger on a rail at height y; (wx, wz) is the way its shoulders run
-  function garment(B, x, y, z, wx, wz, col, o) {
-    o = o || {};
-    const W = axes(-wz, wx), L = o.len || 0.72, dk = shadeC(col, 0.78);
-    // (axes(n) runs along (-n.z, n.x): handing it (-wz, wx) runs it along (wx, wz))
-    B.box(x, y + 0.025, z, 0.012, 0.05, 0.012, 0x9a9690, { shape: "cyl", seg: 6 });            // the hook over the rail
-    wprim(B, W, x, y - 0.02, z, 0, 0, 0.4, 0.024, 0.016, o.hanger == null ? 0x8a6a48 : o.hanger, { shape: "hcyl", seg: 6 });
-    wprim(B, W, x, y - 0.055, z, 0, 0, 0.4, 0.06, 0.055, col, { shape: "hcyl", seg: 8 });
-    wprim(B, W, x, y - 0.08 - L / 2, z, 0, 0, 0.38, L, 0.05, col, { shape: "cyl", seg: 10, taper: 1.1, faces: 8 });
-    wprim(B, W, x, y - 0.07, z, 0, 0, 0.12, 0.05, 0.058, dk, { shape: "cyl", seg: 8 });       // its collar
-  }
-  // a pair of shoes on the floor at (x, fy, z), the toes toward (nx, nz); o.boots
-  function shoes(B, x, fy, z, nx, nz, col, o) {
-    o = o || {};
-    const W = axes(nx, nz), dk = shadeC(col, 0.55), sole = o.sole == null ? 0x1c1b1a : o.sole;
-    for (const s of [-1, 1]) {
-      const a = s * 0.062;
-      wprim(B, W, x, fy + 0.011, z, a, 0, 0.098, 0.022, 0.275, sole, { shape: "cyl", seg: 10 });
-      wprim(B, W, x, fy + 0.046, z, a, 0.045, 0.088, 0.05, 0.17, col, { shape: "cyl", seg: 10, taper: 1.06 });
-      const hh = o.boots ? 0.22 : 0.075;
-      wprim(B, W, x, fy + 0.022 + hh / 2, z, a, -0.07, 0.084, hh, 0.11, col, { shape: "cyl", seg: 10 });
-      wprim(B, W, x, fy + 0.022 + hh + 0.002, z, a, -0.072, 0.062, 0.004, 0.082, dk, { shape: "cyl", seg: 8 });   // the opening
-    }
-  }
-  // a hook rail on the wall: a board with `n` pegs, centred at (x, y, z); returns the peg points
-  function hookRail(B, x, y, z, nx, nz, len, n, wood) {
-    const W = axes(nx, nz), out = [];
-    wprim(B, W, x, y, z, 0, 0.01, len, 0.09, 0.02, wood);
-    for (let i = 0; i < n; i++) {
-      const a = (i - (n - 1) / 2) * (len - 0.12) / Math.max(1, n - 1);
-      const p = { x: x + W.ux * a + W.nx * 0.02, y: y - 0.01, z: z + W.uz * a + W.nz * 0.02 };
-      out.push(p);
-    }
-    return out;
-  }
 
   // A POTTED PLANT is the kit's F.planter (one plant for every interior in
   // the game): a snake plant on a sill, a ficus in a living-room corner.
@@ -344,223 +239,23 @@
     return B.furn("planter", x, z, (Math.round(salt || 0) & 3) * Math.PI / 2,
       { atY: y, kind: big ? "tree" : "snake", s: big ? 0.82 : 0.55 });
   }
-  // A TABLE LAMP standing ON a surface at yb: turned base, stem, a drum shade
-  // that is CLOTH (lit by its own bulb's baked source, so it glows the way
-  // fabric does) and the bright mouth under it. The old one was a lit cube
-  // hovering 6 cm over a 4 cm puck: the floating white block beside the bed.
-  function tableLamp(B, x, z, yb, o) {
-    o = o || {};
-    const sh = o.shade == null ? 0xe9dfcc : o.shade, base = o.base == null ? 0x6a5a48 : o.base;
-    B.box(x, yb + 0.02, z, 0.13, 0.04, 0.13, base);
-    B.box(x, yb + 0.07, z, 0.08, 0.06, 0.08, base);
-    B.box(x, yb + 0.165, z, 0.016, 0.13, 0.016, 0x9a9690);
-    B.box(x, yb + 0.285, z, 0.28, 0.13, 0.28, sh);                                  // drum 0.22..0.35
-    B.box(x, yb + 0.37, z, 0.21, 0.04, 0.21, sh);                                   // crown 0.35..0.39
-    B.box(x, yb + 0.218, z, 0.25, 0.004, 0.25, 0xfff0d0, { glow: true, faces: 8 });  // the lit mouth
-    B.lamp(x, z, yb + 0.28, { r: o.r || 2.4, i: o.i == null ? 0.42 : o.i, rect: o.rect || undefined });
-  }
-  // A BEDSIDE TABLE whose drawer faces +d or +t (dirD/dirT = the room side):
-  // four short legs, a carcass, a drawer with a pull, a top that oversails.
-  // Returns the top's height.
-  function nightstand(B, F, d, t, col, dirD, dirT) {
-    const y = B.fy;
-    for (let a = -1; a <= 1; a += 2) for (let b = -1; b <= 1; b += 2)
-      fbox(B, F, d + a * 0.17, y + 0.04, t + b * 0.15, 0.035, 0.08, 0.035, col);
-    fbox(B, F, d, y + 0.29, t, 0.4, 0.42, 0.36, col, { solid:true });                                // carcass 0.08..0.50
-    fbox(B, F, d, y + 0.51, t, 0.44, 0.02, 0.4, col);                                // top → 0.52
-    const fd = d + dirD * 0.186, ft = t + dirT * 0.186;
-    fbox(B, F, fd, y + 0.42, ft, dirD ? 0.012 : 0.36, 0.13, dirD ? 0.36 : 0.012, col);             // drawer
-    fbox(B, F, fd + dirD * 0.012, y + 0.42, ft + dirT * 0.012, dirD ? 0.012 : 0.1, 0.018, dirD ? 0.1 : 0.012, 0xb9b4aa);   // pull
-    return y + 0.52;
-  }
-  // A CLOSE-COUPLED WC against the wall at d = 0, facing +d, at lateral t:
-  // trap pedestal, a bowl with a narrower rounded front, a seat, the lid (up
-  // or down), the cistern and its flush plate. Real sizes: seat 0.40, 0.64
-  // projection off the wall, cistern top 0.82.
-  function toilet(B, F, t, lidUp) {
-    const y = B.fy;
-    fbox(B, F, 0.11, y + 0.61, t, 0.17, 0.4, 0.38, PORC);                // cistern 0.41..0.81
-    fbox(B, F, 0.11, y + 0.82, t, 0.19, 0.02, 0.4, 0xeeeeec);             // its lid
-    fbox(B, F, 0.11, y + 0.834, t, 0.07, 0.008, 0.07, CHROME);            // flush plate
-    fbox(B, F, 0.33, y + 0.13, t, 0.3, 0.26, 0.2, PORC);                  // trap pedestal
-    fbox(B, F, 0.36, y + 0.32, t, 0.34, 0.12, 0.36, PORC);                // bowl
-    fbox(B, F, 0.575, y + 0.32, t, 0.11, 0.12, 0.28, PORC);               // its rounded front
-    fbox(B, F, 0.41, y + 0.39, t, 0.44, 0.02, 0.35, 0xfafaf8);            // seat → 0.40
-    if (lidUp) fbox(B, F, 0.215, y + 0.61, t, 0.02, 0.4, 0.33, 0xfafaf8);
-    else fbox(B, F, 0.41, y + 0.41, t, 0.43, 0.02, 0.34, 0xf3f3f1);
-  }
-  // A VANITY against a wall along d at lateral tWall (its face), opening
-  // toward s: plinth, carcass, a pair of doors, a stone counter at 0.84, an
-  // inset basin (white rim, the bowl in shadow), a pillar tap.
-  function vanity(B, F, dC, tWall, s) {
-    const y = B.fy, tc = tWall + s * 0.23;
-    fbox(B, F, dC, y + 0.05, tc - s * 0.03, 0.56, 0.1, 0.38, 0x2a2a2a);            // plinth, set back
-    fbox(B, F, dC, y + 0.45, tc, 0.6, 0.7, 0.44, 0xeae9e4);                          // carcass 0.10..0.80
-    fbox(B, F, dC, y + 0.45, tc + s * 0.226, 0.586, 0.66, 0.012, 0xf5f5f1);          // doors
-    fbox(B, F, dC, y + 0.45, tc + s * 0.233, 0.004, 0.64, 0.004, 0x8e8e8a);          // their meeting line
-    for (const e of [-1, 1]) fbox(B, F, dC + e * 0.05, y + 0.68, tc + s * 0.24, 0.012, 0.1, 0.012, CHROME);
-    fbox(B, F, dC, y + 0.82, tc + s * 0.01, 0.63, 0.04, 0.47, 0xd6d2ca);             // counter → 0.84
-    fbox(B, F, dC, y + 0.845, tc + s * 0.03, 0.46, 0.01, 0.34, PORC);               // basin rim → 0.85
-    fbox(B, F, dC, y + 0.8505, tc + s * 0.035, 0.38, 0.001, 0.26, 0xc4c9ca);        // the bowl in shadow
-    fbox(B, F, dC, y + 0.94, tWall + s * 0.06, 0.035, 0.18, 0.035, CHROME);          // tap
-    fbox(B, F, dC, y + 1.02, tWall + s * 0.11, 0.03, 0.025, 0.1, CHROME);            // spout
-    fbox(B, F, dC + 0.05, y + 1.05, tWall + s * 0.06, 0.012, 0.012, 0.06, CHROME);   // lever
-  }
-  function frameArt(B, F, U, d, y, t, w, h, onDepthFace, faceSign, col) {
-    // a framed print hung on a wall: onDepthFace = the wall is at constant d
-    const bd = 0.03;
-    if (onDepthFace) {
-      fbox(B, F, d + faceSign * bd / 2, y, t, bd, h, w, 0x1d1b19);
-      fbox(B, F, d + faceSign * (bd + 0.003), y, t, 0.004, h - 0.08, w - 0.08, 0xf2eee6);
-      fbox(B, F, d + faceSign * (bd + 0.006), y, t, 0.004, h - 0.2, w - 0.2, col);
-    } else {
-      fbox(B, F, d, y, t + faceSign * bd / 2, w, h, bd, 0x1d1b19);
-      fbox(B, F, d, y, t + faceSign * (bd + 0.003), w - 0.08, h - 0.08, 0.004, 0xf2eee6);
-      fbox(B, F, d, y, t + faceSign * (bd + 0.006), w - 0.2, h - 0.2, 0.004, col);
-    }
-    // A skyline in relief, with ochre sky and two banks of buildings.
-    // Reuse the wall bucket instead of painting a unique texture per flat.
-    const print = function (u,v,a,b,layer,color) {
-      const out = faceSign * (.039 + layer*.002);
-      if (onDepthFace) fbox(B,F,d+out,y+v,t+u,.002,b,a,color);
-      else fbox(B,F,d+u,y+v,t+out,a,b,.002,color);
-    };
-    const width = w-.2, high = h-.2;
-    print(0,-high*.31,width,high*.38,0,shadeC(col,.56));
-    for (let i=0; i<6; i++) {
-      const h1 = high*(.1+.43*H(i,d+t,0xa85));
-      print(width*(i-2.5)/6,-high*.23+h1/2,width*.14,h1,1,shadeC(col, .47+.08*(i%3)));
-    }
-    print(-width*.27,high*.28,width*.09,high*.14,2,0xf0d198);
-    print(0,-high*.35,width,high*.3,2,0x31444f);
-  }
   const ART = [0x5a7a9a, 0xb87a4a, 0x3a5a4a, 0x9a4a4a, 0xc8a86a, 0x4a4a6a, 0x7a8a6a];
 
-  /* ========================================================================
-     THE KITCHEN RUN — a fitted kitchen, built the way one is: a plinth set
-     back for your toes, 600 carcasses with doors and a drawer line, a 40 mm
-     worktop at 0.92 that oversails the doors, a sink and a hob each CENTRED
-     on their own unit (the oven is under the hob), wall units at 1.50-2.20
-     with a chimney hood between them over the hob, tiled splashback, and a
-     fridge-freezer at the door end. Everything the old run did as one slab
-     with its sink and hob buried INSIDE the worktop (both boxes sat below the
-     worktop's top face, so neither was ever visible).
-     ======================================================================== */
-  function drawKitchen(B, U, F, plan, salt, vacant) {
-    const k = plan.kitchen, fy = B.fy, ceil = B.ceil;
-    const s = k.behindBath ? plan.sB : plan.sK;          // which party wall it hugs (+t side of the room = -s)
-    const tE = k.tEdge, tC = tE - s * 0.31;             // cabinet centre line
-    const d0 = k.d0, d1 = k.d1;
-    const body = [0x55606e, 0xe6e2da, 0x3c4a3c, 0x7a5a3e][(H(salt, 3, 0xC17) * 4) | 0];
-    const top = [0xd9d6cf, 0x2a2a2a, 0xb9aa90][(H(salt, 4, 0xC18) * 3) | 0];
-    const face = tC - s * 0.29;                          // the carcass front face
-    // ---- fridge-freezer by the door end --------------------------------------
-    const frD = d0 + 0.36;
-    fbox(B, F, frD, fy + 0.93, tC, 0.68, 1.86, 0.62, 0xdcdcda, { solid:true });
-    fbox(B, F, frD, fy + 1.24, face - s * 0.021, 0.66, 0.008, 0.004, 0x8a8a8a);          // freezer door split
-    for (const hy of [0.98, 1.5]) fbox(B, F, frD + 0.27, fy + hy, face - s * 0.0325, 0.025, hy < 1 ? 0.32 : 0.22, 0.025, 0x9a9a9a);
-    // ---- base units ------------------------------------------------------------
-    const b0 = d0 + 0.72, bL = Math.max(0.6, d1 - b0);
-    const n = Math.max(1, Math.floor(bL / 0.58)), uw = bL / n;
-    const unitC = function (i) { return b0 + uw * (i + 0.5); };
-    const sinkI = Math.min(n - 1, Math.max(0, Math.round(n * 0.35 - 0.5)));
-    let hobI = Math.min(n - 1, Math.max(0, Math.round(n * 0.8 - 0.5)));
-    if (hobI === sinkI && n > 1) hobI = sinkI === n - 1 ? n - 2 : n - 1;
-    const hasHob = hobI !== sinkI;                      // a one-unit run is a sink and a worktop
-    fbox(B, F, b0 + bL / 2, fy + 0.05, tC + s * 0.03, bL, 0.1, 0.52, 0x262626);           // plinth, 6 cm back
-    fbox(B, F, b0 + bL / 2, fy + 0.49, tC, bL, 0.78, 0.58, body, { solid:true });                         // carcasses 0.10..0.88
-    fbox(B, F, b0 + bL / 2, fy + 0.9, tC - s * 0.01, bL + 0.02, 0.04, 0.62, top);         // worktop → 0.92
-    for (let i = 0; i < n; i++) {
-      const uc = unitC(i), oven = i === hobI && hasHob;
-      if (oven) {
-        fbox(B, F, uc, fy + 0.8, face - s * 0.011, uw - 0.006, 0.1, 0.022, 0x1d1f22);                  // control strip
-        fbox(B, F, uc, fy + 0.43, face - s * 0.011, uw - 0.006, 0.6, 0.022, 0x2a2c30);                 // oven door
-        fbox(B, F, uc, fy + 0.45, face - s * 0.023, uw - 0.12, 0.34, 0.003, 0x0e0f10);                 // its window
-        fbox(B, F, uc, fy + 0.7, face - s * 0.045, uw - 0.14, 0.02, 0.02, STEEL);                     // bar handle
-        continue;
-      }
-      fbox(B, F, uc, fy + 0.79, face - s * 0.009, uw - 0.006, 0.14, 0.018, body);                     // drawer
-      fbox(B, F, uc, fy + 0.415, face - s * 0.009, uw - 0.006, 0.59, 0.018, body);                    // door
-      fbox(B, F, uc, fy + 0.8, face - s * 0.026, 0.16, 0.015, 0.015, STEEL);                          // drawer pull
-      fbox(B, F, uc + (i % 2 ? -1 : 1) * (uw / 2 - 0.05), fy + 0.6, face - s * 0.026, 0.015, 0.12, 0.015, STEEL);   // door pull
-    }
-    // sink: steel rim ON the worktop, the bowl in shadow, a gooseneck tap
-    const sinkD = unitC(sinkI);
-    fbox(B, F, sinkD, fy + 0.922, tC - s * 0.02, Math.min(0.56, uw - 0.04), 0.004, 0.46, STEEL);
-    fbox(B, F, sinkD, fy + 0.9245, tC - s * 0.03, Math.min(0.46, uw - 0.12), 0.001, 0.36, 0x5f666c);
-    fbox(B, F, sinkD, fy + 1.06, tE - s * 0.07, 0.035, 0.28, 0.035, CHROME);
-    fbox(B, F, sinkD, fy + 1.2, tE - s * 0.16, 0.03, 0.03, 0.2, CHROME);
-    fbox(B, F, sinkD, fy + 1.16, tE - s * 0.255, 0.028, 0.07, 0.028, CHROME);
-    // hob: ceramic glass on the worktop over the oven, four rings
-    const hobD = unitC(hobI);
-    if (hasHob) {
-      fbox(B, F, hobD, fy + 0.923, tC - s * 0.02, Math.min(0.58, uw - 0.02), 0.006, 0.51, 0x121314);
-      for (const a of [-1, 1]) for (const c2 of [-1, 1])
-        fbox(B, F, hobD + a * 0.13, fy + 0.9265, tC - s * 0.02 + c2 * 0.12, 0.17, 0.001, 0.17, 0x2c2d2f);
-    }
-    // splashback tile to the underside of the wall units
-    skinAt(B, U, F, "t", tE - s * 0.012, b0, d1, { side: -s, mat: "subway", tint: 0xffffff, h: 1.5, noSkirt: true });
-    // wall units either side of a chimney hood over the hob
-    const wu = function (ua, ub) {
-      if (ub - ua < 0.3) return;
-      const L = ub - ua, m = (ua + ub) / 2;
-      fbox(B, F, m, fy + 1.85, tE - s * 0.17, L, 0.7, 0.34, body);
-      const nn = Math.max(1, Math.round(L / 0.5)), dw = L / nn;
-      for (let i = 0; i < nn; i++) {
-        const c = ua + dw * (i + 0.5);
-        fbox(B, F, c, fy + 1.85, tE - s * 0.347, dw - 0.006, 0.68, 0.014, body);
-        fbox(B, F, c + (i % 2 ? -1 : 1) * (dw / 2 - 0.05), fy + 1.56, tE - s * 0.36, 0.015, 0.1, 0.015, STEEL);
-      }
-      fbox(B, F, m, fy + 1.497, tE - s * 0.3, L - 0.06, 0.006, 0.03, 0xfff3d8, { glow: true, faces: 8 });   // under-cabinet LED
-    };
-    if (hasHob) {
-      const hh = 0.32;
-      wu(b0, hobD - hh);
-      wu(hobD + hh, d1);
-      fbox(B, F, hobD, fy + 1.65, tE - s * 0.25, 0.6, 0.1, 0.5, STEEL);                  // hood canopy 1.60..1.70
-      fbox(B, F, hobD, (fy + 1.7 + ceil) / 2, tE - s * 0.14, 0.26, ceil - fy - 1.7, 0.26, STEEL);   // chimney
-    } else wu(b0, d1);
-    B.lamp(F.P(b0 + bL / 2, tE - s * 0.3).x, F.P(b0 + bL / 2, tE - s * 0.3).z, fy + 1.4, { r: 2.2, i: 0.35, color: 0xfff1d6 });
-    // life on the worktop
-    if (!vacant) {
-      const topY = fy + 0.92;
-      // the worktop things stand on the units that are NOT the sink or the hob
-      const free = [];
-      for (let i = 0; i < n; i++) if (i !== sinkI && !(hasHob && i === hobI)) free.push(i);
-      if (free.length) {
-        const kd = unitC(free[0]);
-        fbox(B, F, kd, topY + 0.01, tC + s * 0.08, 0.18, 0.02, 0.18, 0x2a2a2a);        // kettle base
-        fbox(B, F, kd, topY + 0.13, tC + s * 0.08, 0.16, 0.22, 0.15, 0xd8d8d6);        // kettle
-        fbox(B, F, kd, topY + 0.25, tC + s * 0.08, 0.1, 0.02, 0.1, 0x2a2a2a);          // lid
-        fbox(B, F, kd - 0.1, topY + 0.14, tC + s * 0.08, 0.03, 0.16, 0.05, 0x2a2a2a);  // handle
-      }
-      if (free.length > 1) {
-        const cd = unitC(free[free.length - 1]);
-        fbox(B, F, cd, topY + 0.01, tC - s * 0.05, 0.34, 0.02, 0.24, plan.wood);       // chopping board
-        fbox(B, F, cd + 0.12, topY + 0.1, tE - s * 0.1, 0.1, 0.2, 0.14, 0x3a2e24);     // knife block
-      }
-      if (plan.tenant === "messy" || plan.tenant === "student") {
-        for (let q = 0; q < 3; q++) fbox(B, F, sinkD - 0.04 + q * 0.03, fy + 0.93 + q * 0.022, tC - s * 0.03, 0.24, 0.02, 0.24, 0xefefef);   // dishes in the sink
-        if (hasHob) {
-          fbox(B, F, hobD + 0.13, topY + 0.05, tC - s * 0.14, 0.26, 0.09, 0.26, 0x3a3a3a);                 // a pan left on
-          fbox(B, F, hobD + 0.13, topY + 0.07, tC - s * 0.36, 0.03, 0.02, 0.2, 0x1a1a1a);                  // its handle, out over the front
-        }
-      }
-      // (no child's chair at the run's end: that is where the way into the room is)
-    }
-    B.light(F.P((d0 + d1) / 2, tC - s * 0.7).x, F.P((d0 + d1) / 2, tC - s * 0.7).z, { kind: "dome", r: 4.2, i: 0.55 });
-  }
-  // a wooden high chair: splayed legs, a seat at 0.55, a back, a tray. LOOSE
+  // a beech high chair: four splayed legs and their rungs, a seat at 0.55 between low arms, a back of slats, a tray on the arms. LOOSE
   // (B.loose: a 5 kg chair you knock flat), drawn in its own frame: x across
   // (the frame's t), z toward the tray (+d), y from the floor (box centres)
   function highChairParts(box) {
-    const c = 0xe8d8b8;
-    for (let a = -1; a <= 1; a += 2) for (let b = -1; b <= 1; b += 2)
-      box(b * 0.2, 0.28, a * 0.2, 0.035, 0.56, 0.035, c);
-    for (let a = -1; a <= 1; a += 2) box(0, 0.12, a * 0.2, 0.4, 0.03, 0.03, c);     // foot bars
-    box(0, 0.57, 0, 0.34, 0.03, 0.36, c);                                           // seat
-    box(0, 0.8, -0.17, 0.32, 0.44, 0.03, c);                                        // back
-    box(0, 0.76, 0.2, 0.42, 0.025, 0.2, 0xf4f2ec);                                  // tray
+    const c = 0xb98a58, dk = 0xa67a4c, R = { round: 0.008 };
+    const leg = function (a, b, y) { const k = 1 - y / 0.56; return [a * (0.155 + 0.065 * k), y, b * (0.15 + 0.09 * k)]; };
+    for (const a of [-1, 1]) {
+      for (const b of [-1, 1]) { if (box.tube) box.tube([leg(a, b, 0), leg(a, b, 0.56)], [0.013, 0.018], c, 6); else box(a * 0.19, 0.28, b * 0.2, 0.035, 0.56, 0.035, c); }
+      const p = leg(a, 1, 0.2), q = leg(a, -1, 0.2); box(p[0], 0.2, (p[2] + q[2]) / 2, 0.02, 0.026, p[2] - q[2], dk);
+      box(a * 0.155, 0.8, -0.165, 0.03, 0.5, 0.026, c, R); box(a * 0.155, 0.735, 0.0, 0.03, 0.026, 0.33, c, R); box(a * 0.155, 0.65, 0.135, 0.024, 0.16, 0.024, c);
+    }
+    { const p = leg(1, 1, 0.24); box(0, 0.24, p[2], p[0] * 2, 0.026, 0.06, dk, R); const q = leg(1, -1, 0.3); box(0, 0.3, q[2], q[0] * 2, 0.026, 0.02, dk); }
+    box(0, 0.57, 0, 0.34, 0.026, 0.34, c, R); box(0, 0.592, 0.0, 0.27, 0.022, 0.27, 0xd9c9a4, { soft: 0.01 });
+    for (const y of [0.72, 0.84, 0.99]) box(0, y, -0.165, 0.285, y > 0.9 ? 0.09 : 0.05, 0.016, c, y > 0.9 ? R : null);
+    box(0, 0.76, 0.2, 0.42, 0.018, 0.23, 0xe9e4d8, R); for (const a of [-1, 1]) box(a * 0.205, 0.775, 0.2, 0.012, 0.018, 0.23, 0xe9e4d8); box(0, 0.775, 0.31, 0.42, 0.018, 0.012, 0xe9e4d8);
   }
   function highChair(B, F, d, t) {
     const p = F.P(d, t), yaw = F.yaw(1, 0);
@@ -576,73 +271,66 @@
   }
 
   /* ========================================================================
-     THE BATHROOM — WC on the corridor wall, a vanity and mirror cabinet on the
-     hall wall, a walk-in shower in the far corner tiled to 2.1 m with a glass
-     screen on a wall channel, a rain head on a riser, a mixer, a towel and a
-     bath mat. The door opens IN and stands against the wall when that wall
-     is clear of the shower.
+     THE BATHROOM — WC on the corridor wall, a basin and mirror cabinet on the
+     hall wall, a shower in the far corner. The door opens IN and stands
+     against the far wall when that wall is clear of the shower.
      ======================================================================== */
-  function drawBath(B, U, F, plan, paint, vacant) {
-    const bt = plan.bath, sB = plan.sB, fy = B.fy;
-    const t0 = Math.min(bt.tWall, bt.tEdge), t1 = Math.max(bt.tWall, bt.tEdge);
-    const tw = bt.tWall;
-    const tin = tw + sB * 0.06;                             // the hall wall's bath-side face
-    const bw = Math.abs(bt.tEdge - tin);
-    const shW = Math.min(0.9, bw * 0.5), shD = Math.min(1.0, bt.d1 - 0.3);
-    const shT = bt.tEdge - sB * (shW / 2 + 0.02), shDc = bt.d1 - 0.07 - shD / 2;
-    const bwDoor = bt.doorW || 0.96;
-    const leafIn = bw - shW - bwDoor > 0.04;
-    wallAlong(B, U, F, tw, 0.02, bt.d1, { gaps: [{ c: bt.doorD, w: bwDoor, h: 2.05, leaf: leafIn ? { hinge: 1, side: sB } : null }], tint: paint, mat: "plaster" });
-    wallAcross(B, U, F, bt.d1, t0 - (sB < 0 ? 0 : 0.06), t1 + (sB < 0 ? 0.06 : 0), { tint: paint, mat: "plaster" });
-    // TILE. Wet walls to 1.25 m, and the shower's two walls to 2.1 m. The far
-    // wall's tile now sits ON its face (it used to hang 2 cm off it).
-    const shA = bt.tEdge - sB * (shW + 0.04);
-    const shLo = Math.min(shA, bt.tEdge), shHi = Math.max(shA, bt.tEdge);
-    const dryLo = sB > 0 ? t0 + 0.02 : shHi, dryHi = sB > 0 ? shLo : t1 - 0.02;
-    skinAt(B, U, F, "d", bt.d1 - 0.05, dryLo, dryHi, { side: -1, mat: "subway", tint: 0xffffff, h: 1.25, noSkirt: true });
-    skinAt(B, U, F, "d", bt.d1 - 0.05, shLo, shHi, { side: -1, mat: "subway", tint: 0xffffff, h: 2.1, noSkirt: true });
-    skinAt(B, U, F, "d", 0.012, t0 + 0.02, t1 - 0.02, { side: 1, mat: "subway", tint: 0xffffff, h: 1.25, noSkirt: true });
-    skinAt(B, U, F, "t", bt.tEdge - sB * 0.008, bt.d1 - 0.07 - shD - 0.02, bt.d1 - 0.07, { side: -sB, mat: "subway", tint: 0xffffff, h: 2.1, noSkirt: true });
-    // WC against the corridor wall, 0.45 off the hall wall; paper beside it
-    const wcT = tin + sB * 0.45;
-    toilet(B, F, wcT, H(U.n | 0, 5, 0x7C1) < 0.3);
-    fbox(B, F, 0.62, fy + 0.72, tin + sB * 0.03, 0.14, 0.02, 0.05, CHROME);
-    fbox(B, F, 0.62, fy + 0.66, tin + sB * 0.07, 0.11, 0.11, 0.11, 0xf8f6f0);
-    // shower: low tray, glass screen on a channel, mixer, riser, rain head
-    fbox(B, F, shDc, fy + 0.02, shT, shD, 0.04, shW, 0xeeeeec);
-    fbox(B, F, shDc, fy + 0.041, shT, 0.1, 0.002, 0.1, 0x9a9ea2);                    // waste
-    const gT = shT - sB * (shW / 2);
-    fbox(B, F, shDc, fy + 1.05, gT, shD, 1.9, 0.01, 0xcfe3ea, { glass: true });
-    fbox(B, F, bt.d1 - 0.075, fy + 1.05, gT, 0.02, 1.9, 0.03, CHROME);              // wall channel
-    fbox(B, F, shDc, fy + 2.005, gT, shD, 0.012, 0.02, CHROME);                      // top rail
-    const wf = bt.tEdge - sB * 0.02;                                                 // the tiled face
-    fbox(B, F, shDc, fy + 1.05, wf - sB * 0.01, 0.13, 0.13, 0.02, CHROME);           // mixer plate
-    fbox(B, F, shDc, fy + 1.05, wf - sB * 0.05, 0.02, 0.02, 0.07, CHROME);           // lever
-    fbox(B, F, shDc, fy + 1.6, wf - sB * 0.02, 0.022, 1.0, 0.022, CHROME);           // riser
-    fbox(B, F, shDc, fy + 2.1, wf - sB * 0.17, 0.022, 0.022, 0.3, CHROME);           // arm
-    fbox(B, F, shDc, fy + 2.08, wf - sB * 0.3, 0.22, 0.014, 0.22, CHROME);           // rain head
-    // basin + mirror cabinet on the hall wall (inside), clear of the wider 0.96 m door
-    const bnD = 0.88;
-    if (Math.abs(bnD - bt.doorD) > 0.82) {
-      vanity(B, F, bnD, tin, sB);
-      fbox(B, F, bnD, fy + 1.55, tin + sB * 0.06, 0.55, 0.7, 0.12, 0xe4e4e0);        // mirror cabinet
-      fbox(B, F, bnD, fy + 1.55, tin + sB * 0.1215, 0.53, 0.68, 0.003, 0xaebbc2);    // its mirror door
-      fbox(B, F, bnD, fy + 1.97, tin + sB * 0.05, 0.5, 0.05, 0.08, 0xd8d8d4);        // bar light
-      fbox(B, F, bnD, fy + 1.9445, tin + sB * 0.05, 0.46, 0.004, 0.05, 0xfff6e6, { glow: true, faces: 8 });
-      B.loot(F.P(bnD, tin).x, F.P(bnD, tin).z, "medicine");
+  function drawBath(B, U, F, plan, L) {
+    const bt = plan.bath, sB = plan.sB, fy = B.fy, tin = bt.tWall + sB * 0.06, dEnd = bt.d1 - 0.06, bw = Math.abs(bt.tEdge - tin), door = bt.doorW || 0.96, back = sB < 0 ? "hi" : "lo", CH = L.metal;
+    const R = { d0: 0, d1: dEnd, t0: Math.min(tin, bt.tEdge), t1: Math.max(tin, bt.tEdge) }, shW = Math.min(0.9, bw * 0.5), shD = Math.min(1.0, bt.d1 - 0.3), leafIn = bw - shW - door > 0.04;
+    const walls = { front: {}, back: {} }, far = back === "lo" ? "hi" : "lo", glass = FP.panes(B, F, R, far).map(function (q) { return Object.assign(q, { y0: Math.max(q.y0, fy + 1.3) }); }).filter(function (q) { return q.y1 - q.y0 > 0.3; });
+    walls[back] = { holes: [{ a0: bt.doorD - door / 2, a1: bt.doorD + door / 2, y0: fy - 1, y1: B.y0 + 2.05, door: true }] }; walls[far] = { holes: glass };
+    FP.shell(B, F, R, { cls: L.cls, trim: L.trim, paint: L.bathPaint, floor: L.bathFloor, ceil: L.ceil, crown: null, tile: { mat: "subway", tint: L.bathTile, h: 1.25 }, walls: walls });
+    const wall = function (d, t, dd, dt) { return L.pen(d, t, dd, dt).at(0, 0.012); };
+    if (leafIn) FP.leaf(L.pen(bt.doorD + door / 2 - 0.03, tin + sB * (door / 2 + 0.012), -1, 0), 0, 0, door - 0.05, 2.02, L.door, sB);
+    // the shower: its mixer on the party wall, the way in from the WC's end
+    FP.shower(FP.penAt(B, F, dEnd, bt.tEdge, 0, -sB, -1, 0).at(0.012, 0.012), shD, shW, { open: "x", tile: L.bathTile, metal: CH });
+    const wcT = Math.max(0.45, Math.min(0.72, bw - 0.4));
+    FP.toilet(B, F, tin + sB * wcT, H(U.n | 0, 5, 0x7C1) < 0.3);
+    FP.paper(wall(0, tin + sB * (wcT > 0.6 ? wcT - 0.36 : wcT + 0.34), 1, 0), 0, 0.7);
+    const vw = 0.6, vd = Math.min(1.05, bt.doorD - door / 2 - 0.1 - vw / 2);
+    if (vd > 0.66) {
+      const f = wall(vd, tin, 0, sB);
+      FP.basin(f, 0, vw, L.cls ? "mid" : "poor", { kind: L.cls ? "cabinet" : H(U.n | 0, 6, 0x7C1) < 0.5 ? "pedestal" : "cabinet", seed: L.salt }); FP.mirrorCab(f, 0, 1.56, L.cls ? 0.58 : 0.46, L.cls ? 0.68 : 0.56, CH);
+      const p = F.P(vd, tin); B.loot(p.x, p.z, "medicine"); f.lamp(0, 1.98, 0.2, { r: 2.2, i: 0.3, rect: L.lit(R) });
     }
-    // towel on a rail on the party wall by the shower's open end, a bath mat
-    const trD = bt.d1 - 0.07 - shD - 0.35;
-    if (trD > 0.75) {
-      fbox(B, F, trD, fy + 1.1, bt.tEdge - sB * 0.06, 0.5, 0.02, 0.02, CHROME);
-      if (!vacant) {
-        fbox(B, F, trD, fy + 0.9, bt.tEdge - sB * 0.075, 0.42, 0.4, 0.035, plan.accent);
-        fbox(B, F, trD, fy + 1.1, bt.tEdge - sB * 0.06, 0.42, 0.035, 0.05, plan.accent);
-      }
-    }
-    if (!vacant) fbox(B, F, shDc - shD / 2 - 0.26, fy + 0.004, shT, 0.45, 0.008, Math.min(0.72, shW), plan.accent, { faces: 4 });
-    B.light(F.P(bt.d1 / 2, (bt.tEdge + tin) / 2).x, F.P(bt.d1 / 2, (bt.tEdge + tin) / 2).z,
-      { kind: "dome", r: 3.2, i: 0.7, rect: (function () { const a = F.P(0, t0), b = F.P(bt.d1, t1); return { x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), z0: Math.min(a.z, b.z), z1: Math.max(a.z, b.z) }; })() });
+    const trD = bt.d1 - 0.07 - shD - 0.35, dry = !glass.some(function (q) { return q.a1 > trD - 0.35 && q.a0 < trD + 0.35; });
+    if (trD > 0.75 && !L.vacant && dry) FP.towelRail(wall(trD, bt.tEdge, 0, -sB), 0, 1.16, 0.52, L.towel, null, CH);
+    if (!L.vacant) L.mat(dEnd - shD - 0.3, bt.tEdge - sB * (shW / 2 + 0.06), 0.42, Math.min(0.68, bw - 0.5), L.towel);
+    const m = F.P(dEnd / 2, (R.t0 + R.t1) / 2); B.light(m.x, m.z, { kind: "dome", r: 3.2, i: 0.7, rect: L.lit(R) });
+    if (glass.length) L.blinds(R, far, glass);
+  }
+
+  /* ========================================================================
+     HOW A FLAT IS DONE UP, by who has it: cls 0 a landlord's paint and vinyl,
+     1 a home kept up.
+     ======================================================================== */
+  const FLAT = {
+    tidy: { cls: 1, floor: [["wood", 0xd4defc], ["wood", 0xe6e0e4], ["wood", 0xa9a4b4]], cloth: 1, rug: ["persian", "bordered", "lattice"] },
+    family: { cls: 1, floor: [["wood", 0xc4bccb], ["wood", 0xe6e0e4], ["vinyl", 0xc9b28a]], cloth: 1, rug: ["kilim", "bordered"] },
+    elder: { cls: 1, floor: [["rug", 0xa39178], ["rug", 0x8d9482], ["wood", 0xa9a4b4]], cloth: 1, rug: ["persian"] },
+    messy: { cls: 0, floor: [["vinyl", 0xb7b29c], ["vinyl", 0xbf9f7c]], cloth: 0, rug: ["bordered", "kilim"] },
+    student: { cls: 0, floor: [["vinyl", 0xc9b28a], ["wood", 0x9c9288]], cloth: 0, rug: ["kilim", "lattice"] },
+    dealer: { cls: 0, floor: [["wood", 0x9c9288], ["vinyl", 0x8f8a80]], cloth: 0, rug: ["bordered"] },
+    vacant: { cls: 0, floor: [["concrete", 0xe0dcd2], ["vinyl", 0xb7b29c]], cloth: 0, rug: ["bordered"] },
+  };
+  const CURTAIN = [[0xc3a878, 0x97a29a, 0x7a6552, 0xb39a86], [0xe2d6bd, 0xcfd6d4, 0x8ea39a, 0xd9c9a6, 0x6f8494, 0xb8bfb6]];
+  function lookOf(B, U, F, plan, vacant, salt) {
+    const id = vacant ? "vacant" : FLAT[plan.tenant] ? plan.tenant : "tidy", S = FLAT[id], fy = B.fy, cls = S.cls, pick = function (L, s) { return L[Math.min(L.length - 1, (H(salt * 1.7 + s, salt - s * 0.6, 0x7F10 + s) * L.length) | 0)]; };
+    const L = {
+      id: id, cls: cls, vacant: vacant, salt: salt, pick: pick, paint: vacant ? 0xe6e1d4 : FP.mixHex(plan.paint, plan.accent, cls ? 0.16 : 0.08), ceil: cls ? 0xf7f4ec : 0xeae4d4, trim: cls ? 0xf4f0e6 : 0xe2dac8, door: cls ? 0xf1ede2 : 0xddd4c0,
+      floor: pick(S.floor, 1), kitchen: vacant ? ["vinyl", 0xc9c2ac] : pick(cls ? [["tile", 0xd8c0a2], ["tile", 0xe6e1d6], ["checker", 0xeeeae0]] : [["vinyl", 0xc9c2ac], ["checker", 0xdcd6c6], ["vinyl", 0xb4bcae]], 2),
+      bathFloor: pick(cls ? [["tile", 0xffffff], ["checker", 0xf4f1ea], ["tile", 0xc4ccca]] : [["checker", 0xe2ddd0], ["vinyl", 0xc6cfc4]], 3), bathTile: pick(cls ? [0xffffff, 0xdfe8e4, 0xe9e2d2, 0xcfdde2] : [0xf4f0e2, 0xe6ddc4], 4), bathPaint: pick([0xdfe6e2, 0xe9e2d2, 0xd3dde0, 0xe4d9cc], 5),
+      metal: cls ? 0xcdd2d6 : 0xb7bab8, towel: pick([0x4a7a8c, 0xb8684a, 0x6f8a6a, 0xe6dfd0, 0x8a4a5a, 0xd0a24a], 6), rug: pick(S.rug, 7), curtain: pick(CURTAIN[S.cloth], 8), shade: pick([0xefe3c8, 0xe6d3ae, 0xd8c9b0, 0xb9c2b4], 9), rod: cls ? pick([0xb8924a, 0x33312e, 0x7a5636], 10) : 0x8f908e,
+    };
+    L.lit = function (R) { const a = F.P(R.d0, R.t0), b = F.P(R.d1, R.t1); return { x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), z0: Math.min(a.z, b.z), z1: Math.max(a.z, b.z) }; };
+    // on a wall at (d, t), out toward (dd, dt): +x runs up the free axis, in the frame's own metres past the point
+    L.pen = function (d, t, dd, dt) { return FP.penAt(B, F, d, t, dd, dt, dd ? 0 : 1, dd ? 1 : 0); };
+    L.rugAt = function (d, t, sd, st, kind, tint) { const p = F.P(d, t); FP.rug(B, p.x, p.z, F.wx(sd, st), F.wz(sd, st), kind || L.rug, tint == null ? plan.rug : tint); };
+    L.mat = function (d, t, sd, st, col) { const p = F.P(d, t); FP.mat(B, p.x, p.z, F.wx(sd, st), F.wz(sd, st), col); };
+    L.on = function (R, side) { return side === "front" ? L.pen(R.d0, 0, 1, 0) : side === "back" ? L.pen(R.d1, 0, -1, 0) : side === "lo" ? L.pen(0, R.t0, 0, 1) : L.pen(0, R.t1, 0, -1); };
+    L.blinds = function (R, side, W) { const f = L.on(R, side); for (const q of W) if (q.a1 - q.a0 > 0.3) FP.blind(f, q.a0 + 0.02, q.a1 - 0.02, q.y0 - fy, q.y1 - fy, 0.28 + 0.3 * H(salt, q.a0, 0x3B1), L.cls ? FP.mixHex(L.curtain, 0xf4efe2, 0.5) : 0xe6dcc4, L.cls || (salt | 0) & 1 ? "roller" : "slats"); };
+    return L;
   }
 
   /* ========================================================================
@@ -652,322 +340,249 @@
     const plan = U.plan || CBZ.fitoutUnitPlan(U, 0);
     if (!plan) return;
     const F = plan.F || frame(U);
-    const D = F.D, tLo = F.tLo, tHi = F.tHi, sB = plan.sB, sK = plan.sK;
-    const fy = B.fy, y0 = B.y0, ceil = B.ceil;
+    const D = F.D, tLo = F.tLo, tHi = F.tHi, tM = (tLo + tHi) / 2, sB = plan.sB, sK = plan.sK, bt = plan.bath, br = plan.bedroom;
+    const fy = B.fy, y0 = B.y0, ceil = B.ceil, top = ceil - fy, T = FP.things;
     const isPlayerTenant = !!U.playerTenant;
     const vacant = !isPlayerTenant && plan.tenant === "vacant";
     const cleared = isPlayerTenant || (CBZ.fitoutRoomCleared && CBZ.fitoutRoomCleared(B, "u:" + U.id));
-    const salt = (U.n | 0) * 7.1 + (U.floor | 0);
-    const lit = function (d0, d1, t0, t1) { const a = F.P(d0, t0), b = F.P(d1, t1); return { x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), z0: Math.min(a.z, b.z), z1: Math.max(a.z, b.z) }; };
-    const whole = lit(0, D, tLo, tHi);
+    const salt = (U.n | 0) * 7.1 + (U.floor | 0), L = lookOf(B, U, F, plan, vacant, salt), wood = plan.wood;
+    const whole = L.lit({ d0: 0, d1: D, t0: tLo, t1: tHi });
     // every fixture in this flat lights THIS flat: light does not walk through
     // a party wall into next door (and the bake only tests what can reach).
     const B0 = B;
     B = Object.assign({}, B0, {
-      light: function (x, z, o) { o = Object.assign({}, o || {}); if (!o.rect) o.rect = whole; return B0.light(x, z, o); },
+      light: function (x, z, o) { o = Object.assign({ shade: L.shade }, o || {}); if (!o.rect) o.rect = whole; return B0.light(x, z, o); },
       lamp: function (x, z, y, o) { o = Object.assign({}, o || {}); if (!o.rect) o.rect = whole; return B0.lamp(x, z, y, o); },
     });
+    const light = function (d, t, o) { const p = F.P(d, t); B.light(p.x, p.z, o); };
 
-    // ---- FLOORS: oak through the flat, ceramic in the bath and kitchen ------
-    const wet = [];
-    if (plan.bath) wet.push(lit(0, plan.bath.d1, Math.min(plan.bath.tWall, plan.bath.tEdge), Math.max(plan.bath.tWall, plan.bath.tEdge)));
-    const floorMat = vacant ? "concrete" : (plan.tenant === "student" || plan.tenant === "messy" ? "vinyl" : "wood");
-    const dryHoles = wet.slice();
-    B.plane(whole.x0, whole.z0, whole.x1, whole.z1, fy, floorMat, floorMat === "wood" ? 0xffffff : 0xf4efe6,
-      { cell: 1.0, holes: dryHoles.concat(B.holes()) });
-    for (let i = 0; i < wet.length; i++) B.plane(wet[i].x0, wet[i].z0, wet[i].x1, wet[i].z1, fy + 0.004, "tile", 0xffffff, { cell: 0.6 });
-    if (plan.kitchen && !vacant) {
-      const kr = lit(plan.kitchen.d0, plan.kitchen.d1 + 0.2, plan.kitchen.tEdge, plan.kitchen.tFront - sK * 0.7 * (plan.kitchen.behindBath ? -1 : 1));
-      B.plane(kr.x0, kr.z0, kr.x1, kr.z1, fy + 0.004, "tile", 0xe8e4dc, { cell: 0.6 });
+    // ---- THE ROOMS: the hall beside the bath, the big room, the bedroom ------------
+    const MAIN = { d0: bt ? bt.d1 + 0.06 : 0, d1: br ? br.d - 0.06 : D, t0: tLo, t1: tHi }, BED = br ? { d0: br.d + 0.06, d1: D, t0: tLo, t1: tHi } : null, tH = bt ? bt.tWall - sB * 0.06 : 0;
+    const HALL = bt ? { d0: 0, d1: MAIN.d0, t0: Math.min(tH, plan.edgeK), t1: Math.max(tH, plan.edgeK) } : null, bathSide = sB < 0 ? "lo" : "hi", kitSide = sB < 0 ? "hi" : "lo", doorTop = y0 + 2.05;
+    const entry = { a0: -0.57, a1: 0.57, y0: fy - 1, y1: y0 + 2.16, door: true }, S = { cls: L.cls, trim: L.trim, paint: L.paint, floor: null, ceil: null }, glass = {};
+    const look = function (R, name, side) { const W = FP.panes(B, F, R, side); if (W.length) glass[name + side] = { R: R, side: side, W: W }; return { holes: W }; };
+    const wetR = bt ? { d0: 0, d1: bt.d1 - 0.06, t0: Math.min(bt.tWall + sB * 0.06, bt.tEdge), t1: Math.max(bt.tWall + sB * 0.06, bt.tEdge) } : null;
+    if (bt) {
+      const door = bt.doorW || 0.96, gap = { c: bt.doorD, w: door, h: 2.05 };
+      wallAlong(B, U, F, bt.tWall, 0.02, bt.d1, { gaps: [gap], tint: L.paint, noCasing: true, noSkirt: true });
+      wallAcross(B, U, F, bt.d1, Math.min(bt.tWall, bt.tEdge) - (sB < 0 ? 0 : 0.06), Math.max(bt.tWall, bt.tEdge) + (sB < 0 ? 0.06 : 0), { tint: L.paint, noCasing: true, noSkirt: true });
+      FP.lining(L.pen(0, bt.tWall, 0, 1), bt.doorD - door / 2, bt.doorD + door / 2, doorTop - fy, 0.12, L.trim);
+      const wh = { front: { holes: [entry] } }; wh[bathSide] = { holes: [{ a0: bt.doorD - door / 2, a1: bt.doorD + door / 2, y0: fy - 1, y1: doorTop, door: true }] }; wh[kitSide] = look(HALL, "hall", kitSide);
+      FP.shell(B, F, HALL, Object.assign({ walls: wh }, S));
+      drawBath(B, U, F, plan, L);
+    }
+    const wm = { lo: look(MAIN, "main", "lo"), hi: look(MAIN, "main", "hi") }, bedGap = br ? { a0: br.gapT - br.gapW / 2, a1: br.gapT + br.gapW / 2, y0: fy - 1, y1: doorTop, door: true } : null;
+    wm.front = bt ? { a0: Math.min(tH, bt.tEdge), a1: Math.max(tH, bt.tEdge) } : { holes: [entry] }; wm.back = br ? { holes: [bedGap] } : look(MAIN, "main", "back");
+    FP.shell(B, F, MAIN, Object.assign({ walls: wm }, S));
+    if (br) {
+      wallAcross(B, U, F, br.d, tLo, tHi, { gaps: [{ c: br.gapT, w: br.gapW, h: 2.05 }], tint: L.paint, noCasing: true, noSkirt: true });
+      FP.lining(L.pen(br.d, 0, 1, 0), bedGap.a0, bedGap.a1, doorTop - fy, 0.12, L.trim);
+      // the door opens INTO the bedroom and stands against the party-wall side
+      FP.leaf(L.pen(br.d + 0.072 + br.gapW / 2, br.gapT + sK * (br.gapW / 2 - 0.03), 0, -sK), 0, 0, br.gapW - 0.05, 2.02, L.door, 1);
+      FP.shell(B, F, BED, Object.assign({}, S, { paint: vacant ? L.paint : FP.mixHex(plan.paint, plan.linen, 0.22), ceil: L.ceil, walls: { front: { holes: [bedGap] }, back: look(BED, "bed", "back"), lo: look(BED, "bed", "lo"), hi: look(BED, "bed", "hi") } }));
+      light((br.d + D) / 2, tM, { kind: vacant ? "bulb" : "dome", r: 4.2, i: 0.55, rect: L.lit(BED) });
     }
 
-    // a finished ceiling (the slab's underside is raw concrete)
-    B.plane(whole.x0, whole.z0, whole.x1, whole.z1, ceil - 0.01, "plaster", vacant ? 0xe6e4df : 0xf6f4f0, { down: true, cell: 1.2, holes: B.holes("ceil") });
+    // ---- FLOORS: the flat's own right through, ceramic in the bath and at the kitchen
+    const kt = plan.kitchen, wetK = kt && (L.floor[0] !== "vinyl" || L.kitchen[0] !== "vinyl"), kr = wetK ? { d0: 0, d1: Math.min(kt.d1 + 0.2, D), t0: 0, t1: 0 } : null, holes = B.holes().slice(), up = B.holes("ceil").slice();
+    if (kr) { const e = kt.tFront - (kt.behindBath ? sB : sK) * 0.7, q = bt && !kt.behindBath && Math.abs(tH - e) < 0.5 ? tH : e; kr.t0 = Math.min(kt.tEdge, q); kr.t1 = Math.max(kt.tEdge, q); if (kt.behindBath) kr.d0 = MAIN.d0; }
+    if (wetR) { holes.push(L.lit(wetR)); up.push(L.lit(wetR)); } if (br) up.push(L.lit(BED));
+    if (kr) {
+      const Q = L.lit(kr); FP.slab(B, Q, fy, L.kitchen[0], L.kitchen[1], { holes: B.holes().concat(wetR ? [L.lit(wetR)] : []) }); holes.push(Q);
+      // a metal strip where the boards meet the tile
+      const edge = function (d0, d1, t0, t1) { const a = F.P((d0 + d1) / 2, (t0 + t1) / 2); B.box(a.x, fy + 0.004, a.z, F.wx(Math.max(0.03, d1 - d0), Math.max(0.03, t1 - t0)), 0.008, F.wz(Math.max(0.03, d1 - d0), Math.max(0.03, t1 - t0)), 0xb9a878); };
+      edge(kr.d1, kr.d1, kr.t0, kr.t1); const q = kt.tEdge === kr.t0 ? kr.t1 : kr.t0, a = bt && Math.abs(q - tH) < 0.02 ? MAIN.d0 : kr.d0; if (kr.d1 - a > 0.1) edge(a, kr.d1, q, q);
+    }
+    FP.slab(B, whole, fy, L.floor[0], L.floor[1], { holes: holes, turn: U.alongX ? false : true });
+    FP.slab(B, whole, ceil - 0.01, "plaster", L.ceil, { down: true, holes: up });
+    if (bt) { const p = F.P(bt.doorD, bt.tWall), w = bt.doorW || 0.96; B.box(p.x, fy + 0.007, p.z, F.wx(w, 0.13), 0.014, F.wz(w, 0.13), L.cls ? 0xe4ded2 : 0xb9a878, L.cls ? { mat: "stone" } : null); }
 
-    // ---- PAINT: the flat's own walls (party walls + the corridor wall) ------
-    const paint = vacant ? 0xe9e6df : plan.paint;
-    skinAt(B, U, F, "d", 0, tLo, tHi, { side: 1, tint: paint, gaps: [{ c: 0, w: 1.24, h: 2.2 }] });
-    if (U.partyLo) skinAt(B, U, F, "t", tLo, 0, D, { side: 1, tint: paint });
-    if (U.partyHi) skinAt(B, U, F, "t", tHi, 0, D, { side: -1, tint: paint });
-    // the inside of the front door frame
-    fbox(B, F, 0.02, y0 + 1.1, -0.62, 0.05, 2.2, 0.07, 0xf2efe8);
-    fbox(B, F, 0.02, y0 + 1.1, 0.62, 0.05, 2.2, 0.07, 0xf2efe8);
-    fbox(B, F, 0.02, y0 + 2.23, 0, 0.05, 0.07, 1.32, 0xf2efe8);
-
-    if (plan.bath) drawBath(B, U, F, plan, paint, vacant);
-    if (plan.kitchen) drawKitchen(B, U, F, plan, salt, vacant);
-    else if (U.hotel && plan.bath) {
-      // A GUEST ROOM'S ENTRY: on the wall a flat's kitchen ran down, a dresser
-      // under a mirror with the minibar in it and a lamp on it, and a
-      // luggage rack: two folding frames and their straps
-      const kT = plan.edgeK, s2 = sK, d1 = Math.min(plan.bath.d1 - 0.15, 2.4);
+    // ---- THE KITCHEN, or a guest room's entry -------------------------------------
+    if (kt) { FP.kitchen(B, U, F, plan, salt, vacant); if (!vacant && !kt.behindBath && kt.d1 > 2.4) FP.wallClock(L.pen(0, 0, 1, 0), sK * Math.min(0.95, Math.abs(plan.edgeK) - 0.2), Math.min(2.3, top - 0.25), 0.26, L.cls ? 0x3f6076 : 0x2a2a2c); }
+    else if (U.hotel && bt) {
+      const kT = plan.edgeK, d1 = Math.min(bt.d1 - 0.15, 2.4);
       if (d1 > 1.6 && Math.abs(kT) >= 1.1) {
-        const dc = 0.3 + 0.55, p = F.P(dc, kT - s2 * 0.25);
-        B.furn("credenza", p.x, p.z, F.yaw(0, -s2), { len: 1.1, h: 0.78, deep: 0.46, n: 2, tone: { wood: plan.wood } });
-        fbox(B, F, dc, fy + 1.5, kT - s2 * 0.02, 0.9, 0.85, 0.025, 0x3a3026);                 // the mirror's frame
-        fbox(B, F, dc, fy + 1.5, kT - s2 * 0.035, 0.82, 0.77, 0.004, 0xaebbc2);               // its glass
-        const lp = F.P(dc + 0.35, kT - s2 * 0.25);
-        tableLamp(B, lp.x, lp.z, fy + 0.78, { r: 2.2, i: 0.34 });
-        // Courtesy tray, water and tumblers on the guest-room dresser.
-        const trayT = kT - s2*.24;
-        fbox(B,F,dc-.18,fy+.79,trayT,.55,.02,.3,0x4b3930);
-        for (const e of [-1,1]) {
-          fbox(B,F,dc-.27,fy+.86,trayT+e*.074,.08,.12,.08,0xdadfdc,{shape:"cyl",seg:8});
-          fbox(B,F,dc-.08,fy+.93,trayT+e*.074,.072,.26,.072,0x91adb2,{shape:"cyl",seg:8});
-          fbox(B,F,dc-.08,fy+1.075,trayT+e*.074,.036,.03,.036,0x31566f,{shape:"cyl",seg:8});
-        }
-        const rc = Math.min(plan.bath.d1 - 0.34, dc + 1.0);
+        const dc = 0.85, f = L.pen(dc, kT, 0, -sK), g = f.at(0, 0.25), p = f.P(0, 0.25);
+        B.furn("credenza", p.x, p.z, F.yaw(0, -sK), { len: 1.1, h: 0.78, deep: 0.46, n: 2, tone: { wood: wood } });
+        FP.mirror(f, 0, 1.5, 0.82, 0.8, { frame: "wood" });
+        FP.tableLamp(B, g.P(0.38, 0).x, g.P(0.38, 0).z, fy + 0.78, { r: 2.2, i: 0.34, shade: L.shade });
+        g.put({ round: 0.008 }, -0.16, 0.79, 0, 0.5, 0.02, 0.3, 0x4b3930, { mat: "grain" }); T.kettle(g, -0.3, 0.8, -0.02, 0xc9cdd0); for (const e of [-1, 1]) T.mug(g, -0.12, 0.8, e * 0.07, salt, { col: 0xf2efe6 }); T.bottle(g, 0.02, 0.8, -0.05, 0x9fc0c8, 0.24, { label: 0xe9f0f0 });
+        // the luggage rack: two folding frames and their straps, a case on it as often as not
+        const rc = Math.min(bt.d1 - 0.34, dc + 1.0);
         if (rc - 0.32 > dc + 0.6) {
-          for (const e of [-1, 1]) for (const q of [-1, 1]) fbox(B, F, rc + e * 0.26, fy + 0.25, kT - s2 * (0.3 + q * 0.18), 0.025, 0.5, 0.025, 0x6a5038);
-          for (const q of [-1, 1]) fbox(B, F, rc, fy + 0.5, kT - s2 * (0.3 + q * 0.18), 0.56, 0.03, 0.03, 0x6a5038);
-          for (const e of [-0.15, 0, 0.15]) fbox(B, F, rc + e, fy + 0.515, kT - s2 * 0.3, 0.05, 0.006, 0.38, 0x2a2a30);
-          if (B.h(rc,salt,0xc45) < .65) {
-            const t = kT - s2*.3;
-            fbox(B,F,rc,fy+.638,t,.56,.24,.36,0x354454,{solid:true});
-            fbox(B,F,rc,fy+.65,t,.565,.014,.365,0xb7ae95);
-            for(const e of [-1,1]) fbox(B,F,rc+e*.083,fy+.79,t,.02,.064,.023,0x25262b);
-            fbox(B,F,rc,fy+.83,t,.188,.022,.026,0x25262b);
-          }
+          const q = L.pen(rc, kT, 0, -sK), M = { mat: "grain" };
+          for (const e of [-1, 1]) { q.tube([[e * 0.27, 0.01, 0.12], [e * 0.27, 0.5, 0.48]], 0.012, 0x6a5038, { seg: 6 }); q.tube([[e * 0.245, 0.01, 0.48], [e * 0.245, 0.5, 0.12]], 0.012, 0x6a5038, { seg: 6 }); q.bar(0, 0.5, e < 0 ? 0.12 : 0.48, 0.58, 0.026, 0x6a5038, M); q.bar(0, 0.06, e < 0 ? 0.16 : 0.44, 0.54, 0.018, 0x6a5038, M); }
+          for (const e of [-0.16, 0, 0.16]) q.put({ round: 0.002 }, e, 0.514, 0.3, 0.055, 0.005, 0.4, 0x2a2a30);
+          if (B.h(rc, salt, 0xc45) < 0.65) { q.put({ round: 0.03 }, 0, 0.64, 0.3, 0.56, 0.24, 0.36, 0x354454); q.put({ round: 0.002 }, 0, 0.64, 0.3, 0.563, 0.008, 0.363, 0xb7ae95); for (const e of [-1, 1]) q.put({ round: 0.004 }, e * 0.19, 0.64, 0.483, 0.03, 0.05, 0.01, 0xb8924a); q.tube([[-0.09, 0.64, 0.482], [-0.08, 0.66, 0.52], [0.08, 0.66, 0.52], [0.09, 0.64, 0.482]], 0.009, 0x25262b, { seg: 5 }); }
+          q.solid(-0.29, 0.29, 0.1, 0.5, 0.52);
         }
       }
     }
 
-    // ---- BEDROOM ----------------------------------------------------------------
-    const bed = plan.bed;
-    if (plan.bedroom) {
-      const br = plan.bedroom;
-      // the door opens INTO the bedroom and stands against the party-wall side
-      wallAcross(B, U, F, br.d, tLo, tHi, { gaps: [{ c: br.gapT, w: br.gapW, h: 2.05, leaf: { hinge: sK, side: 1 } }], tint: paint, mat: "plaster" });
-      B.light(F.P((br.d + D) / 2, (tLo + tHi) / 2).x, F.P((br.d + D) / 2, (tLo + tHi) / 2).z,
-        { kind: "dome", r: 4.2, i: 0.55, rect: lit(br.d, D, tLo, tHi) });
+    if (plan.wide) {
+      // (the kitchen has a frame of its own here: its run goes with t, its back is the door's wall)
+      const w = plan.wide, s = w.s, Q = { P: function (d, t) { return F.P(t, s * d); }, yaw: function (dd, dt) { return F.yaw(dt, s * dd); }, wx: function (sd, st) { return F.wx(st, sd); }, wz: function (sd, st) { return F.wz(st, sd); } };
+      FP.kitchen(B, U, Q, Object.assign({}, plan, { sK: -1, sB: 1, kitchen: { d0: w.d0, d1: w.d1, tEdge: 0, tFront: 0.62 } }), salt, vacant);
+      if (!vacant && !cleared) {
+        // (along the wall: the run, then the set and the wardrobe on the bed's side; along the window: the table, a chair to sit in, the bed)
+        const kR = Math.abs(plan.edgeK), bR = Math.abs(plan.edgeB), tT = w.end && bR < 4.8 ? sK * Math.min(kR - 0.95, 1.1) : s * (w.end ? 1.5 : Math.min(kR - (kR > 3.3 ? 1.75 : 1.05), 2.1)), p = F.P(D - 0.56, tT), g = L.pen(D - 0.56, tT, 0, 1).at(0, 0, 0, 0.74), aT = w.end ? sB * (bR - 2.95) : plan.edgeK - sK * 0.5, tvT = w.end ? w.d1 + 0.6 : 1.32, wl = Math.min(1.2, bR - tvT - 0.62);
+        B.furn("table", p.x, p.z, F.yaw(0, 1), { len: 0.9, deep: 0.75, seats: 2, tone: { wood: wood, cloth: plan.sofa } }); if (L.id === "elder" || L.id === "tidy") T.vase(g, 0, 0, 0, salt, { h: 0.17 }); else T.bowl(g, 0, 0, 0, salt); T.mug(g, 0.26, 0, 0.2, salt);
+        light(D - 0.56, tT, { kind: "pendant", drop: 0.85, r: 2.8, i: 0.42, style: "cone", shade: plan.accent });
+        if (Math.abs(aT - tT) > 1.35 && Math.abs(aT) > 1.2) { const q = F.P(D - 0.52, aT), c = B.furn("armchair", q.x, q.z, F.yaw(-1, 0), { tone: { cloth: plan.sofa, pillow: plan.accent } }); if (c && c.seats && c.seats[0] && c.seats[0].rec) U._sofaSeats = c.seats.slice(); }
+        if (bR - tvT > 0.7) { const tv = F.P(0.22, sB * tvT); FP.drawTV(B, tv.x, tv.z, F.yaw(1, 0), 1.0, { wood: wood }); }
+        if (wl > 0.6) { const q = F.P(0.31, plan.edgeB - sB * (wl / 2 + 0.04)); if (B.furn("wardrobe", q.x, q.z, F.yaw(1, 0), { len: wl, h: 2.05, deep: 0.56, tone: { wood: wood } })) B.loot(q.x, q.z, "closet"); }
+        L.rugAt(1.36, sB * (bR - 2.4), 0.95, 1.7); if (!glass["main" + kitSide] && !w.end) FP.frameArt(B, F, U, D * 0.6, fy + 1.6, plan.edgeK, 0.62, 0.8, false, -sK, salt);
+      }
     }
+
+    // ---- BEDROOM ----------------------------------------------------------------
+    const bed = plan.bed, tidy = L.id !== "messy" && L.id !== "student";
     if (bed && !vacant && !cleared) {
-      const headD = plan.kind === "onebed" ? plan.bedroom.d + 0.3 : bed.d;
-      if (plan.kind === "onebed") {
-        // a bedside table each side of the headboard, a lamp ON each
+      if (br) {
+        const headD = br.d + 0.3;
         for (const s2 of [-1, 1]) {
           const nt = bed.t + s2 * (bed.wide / 2 + 0.3);
           if (nt < tLo + 0.24 || nt > tHi - 0.24) continue;
           // Keep the inside corner of the bedroom doorway clear. A stand
           // here can trap a body in the short gap before the wardrobe.
-          if (s2 === sK && Math.abs(nt - plan.bedroom.gapT) < 1.02) continue;
-          const ty = nightstand(B, F, headD, nt, plan.wood, 1, 0);
-          const lp = F.P(headD - 0.04, nt);
-          tableLamp(B, lp.x, lp.z, ty, { rect: lit(plan.bedroom.d, D, tLo, tHi) });
-          if (s2 === 1) for (let q = 0; q < 3; q++)                                   // a stack of books, lying flat
-            fbox(B, F, headD + 0.1, ty + 0.016 + q * 0.032, nt + (q - 1) * 0.012, 0.2 - q * 0.02, 0.03, 0.15 - q * 0.01, [0x7a2e2e, 0x2e4a7a, 0xc8b88a][q]);
+          if (s2 === sK && Math.abs(nt - br.gapT) < 1.02) continue;
+          const ty = FP.nightstand(B, F, headD, nt, wood, 1, 0), lp = F.P(headD - 0.04, nt);
+          FP.tableLamp(B, lp.x, lp.z, ty, { rect: L.lit(BED), shade: L.shade });
+          if (s2 === 1) T.books(L.pen(headD, nt, 1, 0).at(0, 0, 0, ty - fy), 0.02, 0, 0.14, salt, { n: 2 });
         }
-        const rugD = bed.d + 0.4;
-        const rugW = Math.min(bed.wide + 1.0, tHi - tLo - 0.3);
-        const rugT = Math.max(tLo + rugW/2 + .05, Math.min(tHi - rugW/2 - .05, bed.t));
-        fbox(B, F, rugD, fy + 0.006, rugT, 1.6, 0.012, rugW, plan.rug, { faces: 4 });
-        // a timber wardrobe on the kitchen-side party wall, clear of the bed and the door
-        const wT = plan.edgeK - sK * 0.31;
-        const bedEdge = bed.t + sK * bed.wide / 2;
-        if ((wT - sK * 0.31 - bedEdge) * sK > 0.91) {
-          const wd0 = plan.bedroom.d + 1.0, wd1 = Math.min(D - 0.3, wd0 + 1.4);
-          const wp = F.P((wd0 + wd1) / 2, wT);
-          if (wd1 - wd0 > 0.9 && B.furn("wardrobe", wp.x, wp.z, F.yaw(0, -sK), { len: wd1 - wd0, h: 2.1, deep: 0.6, tone: { wood: plan.wood } }))
-            B.loot(wp.x, wp.z, "closet");
+        const rugW = Math.min(bed.wide + 1.0, tHi - tLo - 0.3), rugT = Math.max(tLo + rugW / 2 + 0.05, Math.min(tHi - rugW / 2 - 0.05, bed.t));
+        if (L.floor[0] !== "rug") L.rugAt(bed.d + 0.4, rugT, 1.6, rugW, L.cls ? "bordered" : "kilim", FP.mixHex(plan.linen, 0xe6ddc8, 0.4));
+        // a wardrobe on the kitchen-side party wall, clear of the bed and the door
+        const wT = plan.edgeK - sK * 0.31, bedEdge = bed.t + sK * bed.wide / 2;
+        if ((wT - sK * 0.31 - bedEdge) * sK > 0.91 && !glass["bed" + kitSide]) {
+          const wd0 = br.d + 1.0, wd1 = Math.min(D - 0.3, wd0 + 1.4), wp = F.P((wd0 + wd1) / 2, wT);
+          if (wd1 - wd0 > 0.9 && B.furn("wardrobe", wp.x, wp.z, F.yaw(0, -sK), { len: wd1 - wd0, h: 2.1, deep: 0.6, tone: { wood: wood } })) B.loot(wp.x, wp.z, "closet");
         }
-        // art over the bed
-        frameArt(B, F, U, plan.bedroom.d + 0.06, fy + 1.55, bed.t, Math.min(1.1, bed.wide), 0.7, true, 1, ART[(H(salt, 9, 0xA27) * ART.length) | 0]);
-      } else {
-        // alcove bed: one bedside table and a lamp at the window end
-        const nd = plan.nightstand, ntT = plan.edgeB - sB * 0.25;
-        if (nd != null) {
-          const ty = nightstand(B, F, nd, ntT, plan.wood, 0, -sB);
-          const lp = F.P(nd, ntT + sB * 0.04);
-          tableLamp(B, lp.x, lp.z, ty, { r: 2.2, i: 0.36 });
-        }
+        FP.frameArt(B, F, U, BED.d0, fy + 1.62, bed.t, Math.min(1.0, bed.wide * 0.62), 0.62, true, 1, salt);
+      } else if (plan.nightstand != null) {
+        const ntT = plan.edgeB - sB * 0.25, ty = FP.nightstand(B, F, plan.nightstand, ntT, wood, 0, -sB), lp = F.P(plan.nightstand, ntT + sB * 0.04);
+        FP.tableLamp(B, lp.x, lp.z, ty, { r: 2.2, i: 0.36, shade: L.shade });
       }
       // WHAT IS UNDER THE MATTRESS
       const lootP = F.P(bed.d, bed.t);
       B.loot(lootP.x, lootP.z, "mattress");
-      if (plan.tenant === "messy" || plan.tenant === "student") {
-        // a heap of clothes: a few garments, not a blue brick
-        const ld = bed.d + (plan.kind === "onebed" ? 1.35 : 0), lt = bed.t + sK * (bed.wide / 2 + 0.3);
-        fbox(B, F, ld, fy + 0.04, lt, 0.55, 0.08, 0.45, 0x4a5a7a);
-        fbox(B, F, ld + 0.08, fy + 0.1, lt - 0.05, 0.36, 0.06, 0.3, 0x2a2a2e);
-        fbox(B, F, ld - 0.1, fy + 0.14, lt + 0.04, 0.26, 0.04, 0.22, 0xb8b0a0);
+      if (!tidy) {                                       // what he took off last night, where it fell
+        const f = L.pen(bed.d + (br ? 1.35 : 0), bed.t + sK * (bed.wide / 2 + 0.3), 1, 0);
+        [[0, 0.035, 0, 0.46, 0.07, 0.36, 0x4a5a7a, 0.3], [0.1, 0.075, -0.06, 0.34, 0.06, 0.26, 0x2a2a2e, -0.5], [-0.12, 0.07, 0.07, 0.3, 0.05, 0.22, 0xb8b0a0, 1.1]].forEach(function (q) { f.put({ pillow: 1 }, q[0], q[1], q[2], q[3], q[4], q[5], q[6], { mat: "uph", turn: q[7] }); });
       }
     }
 
     // ---- LIVING -------------------------------------------------------------------
-    const L = plan.living;
-    if (L && !vacant && !cleared && L.d1 - L.d0 > 1.13) {
-      const run = L.d1 - L.d0;
-      const len = Math.min(2.2, run - 0.18);
+    const V = plan.living, roomy = V && V.d1 - V.d0 > 1.13;
+    if (roomy && !vacant && !cleared) {
+      const run = V.d1 - V.d0, len = Math.min(2.2, run - 0.18), W2 = tHi - tLo;
       // A little asymmetry only where there really is room for it.
-      const sofaD = (L.d0 + L.d1) / 2 + (plan.kitchen && !plan.kitchen.behindBath ? Math.min(0.5, (run - len) * 0.24) : 0);
-      const W2 = tHi - tLo;
+      const sofaD = (V.d0 + V.d1) / 2 + (kt && !kt.behindBath ? Math.min(0.5, (run - len) * 0.24) : 0), sideGlass = glass["main" + bathSide];
+      const cloth = L.pick(L.cls ? [0x5f7a6a, 0x3f566b, 0xb7a68c, 0x9c5238, 0x6e6a66, plan.sofa] : [0x7a5b42, 0x5f6b5a, 0x6b6474, plan.sofa], 11), cushion = L.pick([0xd9a441, 0xc8794a, 0x4f7480, 0xe4d3b0, 0x8f4a3c], 12);
       if (W2 >= 3.18 && len >= 1.5) {
         // the room is arranged round the TV: sofa back to the bath-side party
         // wall, a coffee table 40 cm off its front, the TV on the opposite wall
-        const sofaT = plan.edgeB - sB * 0.52;
-        const sp = F.P(sofaD, sofaT);
-        const sofa = B.furn("sofa", sp.x, sp.z, F.yaw(0, -sB), { len: len, tone: { cloth: plan.sofa } });
+        const sofaT = plan.edgeB - sB * 0.52, sp = F.P(sofaD, sofaT), sofa = B.furn("sofa", sp.x, sp.z, F.yaw(0, -sB), { len: len, tone: { cloth: cloth, pillow: cushion } });
         // SOMEBODY HOME. propuse files a seat once (a rebuild's re-file is
         // deduped to null), so the first build's record is kept on the unit.
         if (sofa && sofa.seats && sofa.seats[0] && sofa.seats[0].rec) { U._sofaSeat = sofa.seats[0]; U._sofaSeats = sofa.seats.slice(); }
-        const ctT = sofaT - sB * 1.02;
-        const cp = F.P(sofaD, ctT);
-        B.furn("coffee", cp.x, cp.z, F.yaw(0, -sB), { len: Math.min(1.1, len - 0.4), deep: 0.55 });
-        fbox(B, F, sofaD, fy + 0.006, (sofaT + plan.edgeK) / 2, Math.min(len + 0.6, 2 * (L.d1 - sofaD)), 0.012, Math.min(2.4, Math.abs(plan.edgeK - sofaT) - 0.2), plan.rug, { faces: 4 });
-        // coffee table life
-        const topY = fy + 0.4;
-        if (plan.tenant === "dealer") {
-          fbox(B, F, sofaD - 0.2, topY + 0.02, ctT, 0.18, 0.04, 0.14, 0x202020);          // scale
-          fbox(B, F, sofaD - 0.2, topY + 0.045, ctT, 0.12, 0.01, 0.1, 0x90a0a0, { glow: true });
-          for (let q = 0; q < 6; q++) fbox(B, F, sofaD + 0.05 + (q % 3) * 0.07, topY + 0.01, ctT + (q > 2 ? 0.08 : -0.02), 0.05, 0.02, 0.05, 0xf4f4f4);
-          fbox(B, F, sofaD + 0.3, topY + 0.03, ctT, 0.16, 0.06, 0.07, 0x3a6a3a);          // a banded stack
-        } else if (plan.tenant === "messy" || plan.tenant === "student") {
-          fbox(B, F, sofaD + 0.2, topY + 0.025, ctT, 0.4, 0.05, 0.4, 0xc8a070);          // pizza box
-          for (let q = 0; q < 3; q++) fbox(B, F, sofaD - 0.25 + q * 0.09, topY + 0.06, ctT + (q - 1) * 0.1, 0.066, 0.12, 0.066, [0xc03030, 0x3060b0, 0xd0d0d0][q]);
-        } else {
-          fbox(B, F, sofaD, topY + 0.01, ctT + 0.05, 0.3, 0.02, 0.22, ART[(salt | 0) % ART.length]);   // a magazine
-          fbox(B, F, sofaD + 0.25, topY + 0.05, ctT - 0.08, 0.09, 0.1, 0.09, 0xf2f2f0);               // a mug
+        L.rugAt(sofaD, (sofaT + plan.edgeK) / 2, Math.min(len + 0.6, 2 * (V.d1 - sofaD)), Math.min(2.4, Math.abs(plan.edgeK - sofaT) - 0.2));
+        const ctT = sofaT - sB * 1.02, cp = F.P(sofaD, ctT), ord = L.id !== "dealer" && tidy;
+        B.furn("coffee", cp.x, cp.z, F.yaw(0, -sB), { len: Math.min(1.1, len - 0.4), deep: 0.55, bare: !ord, tone: { wood: wood } });
+        const f = L.pen(sofaD, ctT, 0, -sB).at(0, 0, 0, 0.4);
+        if (L.id === "dealer") {                         // the scale, the bags, a banded stack
+          f.put({ round: 0.01 }, -0.2, 0.018, 0, 0.18, 0.036, 0.15, 0x202020); f.put({ round: 0.003 }, -0.2, 0.04, 0.015, 0.12, 0.008, 0.095, 0xb9bdc0); f(-0.2, 0.0365, -0.055, 0.06, 0.002, 0.022, 0x9fc6a0, { glow: true });
+          for (let q = 0; q < 6; q++) f.put({ pillow: 1 }, 0.05 + (q % 3) * 0.075, 0.014, q > 2 ? 0.08 : -0.02, 0.062, 0.028, 0.05, 0xf1f2ee, { turn: q * 0.7 });
+          for (let q = 0; q < 3; q++) { f.put({ round: 0.003 }, 0.33, 0.012 + q * 0.022, 0.02, 0.157, 0.02, 0.067, 0x7d9a78, { turn: q * 0.12 }); f.put({ round: 0.001 }, 0.33, 0.012 + q * 0.022, 0.02, 0.02, 0.0215, 0.0685, 0xd9d2b8, { turn: q * 0.12 }); }
+        } else if (!tidy) {                              // last night's pizza, the cans it went down with
+          f.put({ round: 0.004 }, 0.2, 0.02, 0, 0.36, 0.04, 0.36, 0xc49a68, { turn: 0.2 }); f.put({ cyl: 1, seg: 14 }, 0.2, 0.044, 0, 0.3, 0.01, 0.3, 0xd9963c); for (let q = 0; q < 5; q++) f.put({ cyl: 1, seg: 7 }, 0.2 + Math.cos(q * 1.3) * 0.09, 0.05, Math.sin(q * 1.3) * 0.09, 0.034, 0.004, 0.034, 0xa8321f);
+          for (let q = 0; q < 3; q++) f.stand({ cyl: 0.97, seg: 9 }, -0.25 + q * 0.09, 0, (q - 1) * 0.1, 0.062, 0.12, 0.062, [0xb83028, 0x2f5a9a, 0xc9ccd0][q]);
         }
-        // TV on a low console against the kitchen-side wall (past the kitchen run)
-        const tvT = plan.edgeK - sK * 0.22;
-        drawTV(B, F.P(sofaD, tvT).x, F.P(sofaD, tvT).z, F.yaw(0, sB), Math.min(1.8, len), salt);
-        B.light(F.P(sofaD, (sofaT + tvT) / 2).x, F.P(sofaD, (sofaT + tvT) / 2).z, { kind: "pendant", drop: 0.55, r: 4.5, i: 0.55, shade: plan.accent });
-        // a floor lamp at the sofa's end, a plant in the corner
-        const flD = sofaD + (len / 2 + 0.3);
-        if (flD < L.d1 - 0.2) {
-          const fp = F.P(flD, sofaT);
-          B.furn("lamp", fp.x, fp.z, 0, { h: 1.55 });
-          B.lamp(fp.x, fp.z, fy + 1.4, { r: 3.0, i: 0.42 });
-        }
+        const tvT = plan.edgeK - sK * 0.22, tp = F.P(sofaD, tvT);
+        FP.drawTV(B, tp.x, tp.z, F.yaw(0, sB), Math.min(1.8, len), { wood: wood });
+        light(sofaD, (sofaT + tvT) / 2, { kind: "pendant", drop: 0.55, r: 4.5, i: 0.55 });
+        const flD = sofaD + (len / 2 + 0.3), lamp = flD < V.d1 - 0.2;
+        if (lamp) { const fp = F.P(flD, sofaT); B.furn("lamp", fp.x, fp.z, 0, { h: 1.55, shade: L.shade, col: L.rod }); B.lamp(fp.x, fp.z, fy + 1.4, { r: 3.0, i: 0.42 }); }
+        // against the bath's back wall: a bookcase where the sofa leaves the way to it
+        const dnD = V.d0 + 0.8, dine = W2 >= 3.76 && sofaD - len / 2 - dnD > 1.3, free = sofaD - len / 2 - MAIN.d0, wide = bt ? Math.abs(bt.tEdge - tH) : 0, shelf = bt && !(kt && kt.behindBath) && !dine && free > 1.15 && wide > 1.0;
+        if (shelf) { const w = Math.min(1.1, wide - 0.3), p = F.P(MAIN.d0 + 0.172, plan.edgeB - sB * (w / 2 + 0.12)); B.furn("bookcase", p.x, p.z, F.yaw(1, 0), { len: w, h: L.id === "elder" || L.id === "student" ? 2.0 : 1.5, deep: 0.3, seed: salt | 0, tone: { wood: wood } }); }
         // Do not grow a tree through the end cushion or lampshade.
-        if (L.d1 - flD > 0.94) {
-          const pl = F.P(L.d1 - 0.38, plan.edgeB - sB * 0.38);
-          plant(B, pl.x, pl.z, fy, true, salt);
-        } else if (sofaD - len / 2 - L.d0 > 0.84 && sofaD - len / 2 - L.d0 < 2.1) {
-          const pl = F.P(L.d0 + 0.4, plan.edgeB - sB * 0.38);
-          plant(B, pl.x, pl.z, fy, true, salt);
-        }
-        // art over the sofa
-        frameArt(B, F, U, sofaD, fy + 1.55, plan.edgeB - sB * 0.012, Math.min(1.2, len), 0.8, false, -sB, ART[(H(salt, 7, 0xA28) * ART.length) | 0]);
+        if (V.d1 - flD > 0.94) { const pl = F.P(V.d1 - 0.38, plan.edgeB - sB * 0.38); plant(B, pl.x, pl.z, fy, true, salt); }
+        else if (!shelf && sofaD - len / 2 - V.d0 > 0.84 && sofaD - len / 2 - V.d0 < 2.1) { const pl = F.P(V.d0 + 0.4, plan.edgeB - sB * 0.38); plant(B, pl.x, pl.z, fy, true, salt); }
+        // over the sofa: one good picture, or a pair
+        const hung = !sideGlass || !sideGlass.W.some(function (q) { return q.a1 > sofaD - 0.8 && q.a0 < sofaD + 0.8; });
+        if (hung && H(salt, 7, 0xA28) < 0.55) FP.frameArt(B, F, U, sofaD, fy + 1.6, plan.edgeB, Math.min(1.1, len * 0.55), 0.72, false, -sB, salt);
+        else if (hung) for (const e of [-1, 1]) FP.frameArt(B, F, U, sofaD + e * 0.34, fy + 1.62, plan.edgeB, 0.5, 0.66, false, -sB, salt + e);
         // a small table + 2 chairs by the kitchen when there is floor for it
-        const dnD = L.d0 + 0.8;
-        if (W2 >= 3.76 && sofaD - len / 2 - dnD > 1.3) {
-          const tp = F.P(dnD, (tLo + tHi) / 2 + sK * 0.3);
-          B.furn("table", tp.x, tp.z, F.yaw(0, 1), { len: 0.9, deep: 0.8, seats: 2, tone: { wood: plan.wood, cloth: plan.sofa } });
-          if (plan.tenant === "student") drawLaptop(B, tp.x, tp.z, fy + 0.745);
-          if (plan.tenant === "family") highChair(B, F, dnD + 0.68, (tLo + tHi) / 2 + sK * 0.3);      // at the table, on the sofa's side
+        if (dine) {
+          const p = F.P(dnD, tM + sK * 0.3), g = L.pen(dnD, tM + sK * 0.3, 0, 1).at(0, 0, 0, 0.74);
+          B.furn("table", p.x, p.z, F.yaw(0, 1), { len: 0.9, deep: 0.8, seats: 2, tone: { wood: wood, cloth: cloth } });
+          if (L.id === "student") FP.drawLaptop(B, p.x, p.z, fy + 0.745); else if (L.id === "elder" || L.id === "tidy") T.vase(g, 0, 0, 0, salt, { h: 0.17 }); else T.bowl(g, 0, 0, 0, salt);
+          if (L.id === "family") highChair(B, F, dnD + 0.68, tM + sK * 0.3);      // at the table, on the sofa's side
+          light(dnD, tM + sK * 0.3, { kind: "pendant", drop: 0.85, r: 2.8, i: 0.42, style: "cone", shade: plan.accent });
         }
+        if (L.id === "family") FP.toys(L.pen(sofaD - len * 0.3, ctT - sB * 0.62, 0, sB), salt);
       } else {
         // narrow: an armchair and a TV on a console, facing each other
         // Face across the room, leaving the route to the bed down the middle.
-        const ap = F.P(sofaD, plan.edgeB - sB * 0.5);
-        const chair = B.furn("armchair", ap.x, ap.z, F.yaw(0, -sB), { tone: { cloth: plan.sofa } });
+        const ap = F.P(sofaD, plan.edgeB - sB * 0.5), chair = B.furn("armchair", ap.x, ap.z, F.yaw(0, -sB), { tone: { cloth: cloth, pillow: cushion } });
         if (chair && chair.seats && chair.seats[0] && chair.seats[0].rec) U._sofaSeats = chair.seats.slice();
         const tp = F.P(sofaD, plan.edgeK - sK * 0.22);
-        drawTV(B, tp.x, tp.z, F.yaw(0, sB), 1.0, salt);
+        FP.drawTV(B, tp.x, tp.z, F.yaw(0, sB), 1.0, { wood: wood });
+        if (!sideGlass) FP.frameArt(B, F, U, sofaD, fy + 1.6, plan.edgeB, 0.5, 0.66, false, -sB, salt);
         B.light((ap.x + tp.x) / 2, (ap.z + tp.z) / 2, { kind: "dome", r: 4, i: 0.5 });
       }
     }
-    if (isPlayerTenant && L && L.d1 - L.d0 > 1.2) {
-      // Tenant's own flat: warm ceiling light over his open room where his air
-      // mattress squat sits (no conflicting NPC sofa/TV/resident).
-      B.light(F.P((L.d0 + L.d1) / 2, (tLo + tHi) / 2).x, F.P((L.d0 + L.d1) / 2, (tLo + tHi) / 2).z, { kind: "pendant", drop: 0.45, r: 5.5, i: 0.65, shade: plan.accent });
-    }
-    if (!vacant && !plan.bedroom && L && L.d1 - L.d0 <= 1.13) {
-      const p = F.P((L.d0 + L.d1) / 2, (tLo + tHi) / 2);
-      B.light(p.x, p.z, { kind: "dome", r: 4.2, i: 0.6 });
-    }
+    // the tenant's own flat has no sofa of ours in it, but it has a light
+    if (isPlayerTenant && V && V.d1 - V.d0 > 1.2) light((V.d0 + V.d1) / 2, tM, { kind: "pendant", drop: 0.45, r: 5.5, i: 0.65 });
+    if (!vacant && !br && V && !roomy) light((V.d0 + V.d1) / 2, tM, { kind: "dome", r: 4.2, i: 0.6 });
+    if (bt && !vacant) light(0.9, 0, { kind: "dome", r: 3, i: 0.34, rect: L.lit(HALL) });
+    if (br) FP.vent(L.pen(MAIN.d1, 0, -1, 0), sB * Math.min(0.6, Math.abs(plan.edgeB) - 0.4), top - 0.3, 0.5, 0.16, L.trim);
 
     // ---- THE ENTRY: shoes, hooks with coats on them, a mat -----------------------
     if (!vacant) {
-      fbox(B, F, 0.25, fy + 0.006, 0, 0.5, 0.012, 0.8, 0x4a3a2a, { faces: 4 });
+      L.mat(0.36, 0, 0.45, 0.75, L.pick([0x8a6a42, 0x6b6f5c, 0x5a4a3c], 13));
       // (a frame direction as a building-local one)
       const P0 = F.P(0, 0), dirB = function (dd, dt) { const p = F.P(dd, dt); return { x: p.x - P0.x, z: p.z - P0.z }; };
-      // a pair of shoes by the door, the toes toward the bath wall, and a pair
-      // of boots beside them in an ordinary home
       const toe = dirB(0, 1), sp = F.P(0.27, -sB * 0.3);
-      shoes(B, sp.x, fy, sp.z, toe.x, toe.z, 0x2a2420);
-      if (plan.tenant !== "student") { const bp = F.P(0.55, -sB * 0.3); shoes(B, bp.x, fy, bp.z, toe.x, toe.z, 0x6a3a22, { boots: true }); }
-      if (plan.bath) {
+      FP.shoes(B, sp.x, fy, sp.z, toe.x, toe.z, 0x2a2420);
+      if (L.id !== "student") { const bp = F.P(0.55, -sB * 0.3); FP.shoes(B, bp.x, fy, bp.z, toe.x, toe.z, 0x6a3a22, { boots: true }); }
+      if (bt) {
         // a hook rail on the bath's hall wall between the front door and the
-        // bath door (kept cleanly clear of the 0.96 m bathroom door casing)
-        const maxHookD = plan.bath.doorD - (plan.bath.doorW || 0.96) / 2 - 0.14;
+        // bath door, clear of the bathroom door's casing
+        const maxHookD = bt.doorD - (bt.doorW || 0.96) / 2 - 0.14;
         if (maxHookD >= 0.72) {
-          const hookD = Math.min(0.85, maxHookD - 0.31);
-          const face = plan.bath.tWall - sB * 0.06, n = dirB(0, -sB), rp = F.P(hookD, face);
-          const pegs = hookRail(B, rp.x, fy + 1.72, rp.z, n.x, n.z, Math.min(0.58, maxHookD - 0.22), 3, plan.wood);
-          const cc = COATS[(H(salt, 13, 0xC0A) * COATS.length) | 0];
-          coat(B, pegs[0].x, pegs[0].y, pegs[0].z, n.x, n.z, cc);
+          const n = dirB(0, -sB), rp = F.P(Math.min(0.85, maxHookD - 0.31), bt.tWall - sB * 0.072), pegs = FP.hookRail(B, rp.x, fy + 1.72, rp.z, n.x, n.z, Math.min(0.58, maxHookD - 0.22), 3, wood);
+          FP.coat(B, pegs[0].x, pegs[0].y, pegs[0].z, n.x, n.z, COATS[(H(salt, 13, 0xC0A) * COATS.length) | 0]);
           const g = pegs[2];
-          if (g) {
-            peg(B, axes(n.x, n.z), g.x, g.y, g.z, 0.07);
-            B.box(g.x + n.x * 0.075, g.y - 0.07, g.z + n.z * 0.075, Math.abs(n.x) > 0.5 ? 0.012 : 0.16, 0.12, Math.abs(n.x) > 0.5 ? 0.16 : 0.012, plan.accent);
-            B.box(g.x + n.x * 0.08, g.y - 0.29, g.z + n.z * 0.08, Math.abs(n.x) > 0.5 ? 0.08 : 0.3, 0.32, Math.abs(n.x) > 0.5 ? 0.3 : 0.08, plan.accent);
+          if (g) {                                       // a bag by its strap
+            const f = FP.pen(B, g.x, g.z, Math.atan2(n.x, n.z), { y: g.y }); f.put({ soft: 0.03, crown: 0.03 }, 0, -0.33, 0.07, 0.3, 0.26, 0.09, plan.accent, { mat: "uph" }); f.tube([[-0.1, -0.21, 0.07], [-0.07, -0.06, 0.06], [0, 0.012, 0.055], [0.07, -0.06, 0.06], [0.1, -0.21, 0.07]], 0.008, FP.shadeHex(plan.accent, 0.7), { seg: 5 });
           }
         }
       }
     } else {
-      // BETWEEN TENANTS: a drop cloth, a paint tray, a tin, a roller on a pole
-      const c = F.P(D * 0.5, (tLo + tHi) / 2);
-      B.box(c.x, fy + 0.005, c.z, F.wx(Math.min(2.6, D * 0.4), 1.8), 0.01, F.wz(Math.min(2.6, D * 0.4), 1.8), 0xe0dccf, { faces: 4 });
-      B.box(c.x + 0.3, fy + 0.03, c.z + 0.2, 0.32, 0.05, 0.42, 0x8a8f96);
-      B.box(c.x + 0.3, fy + 0.056, c.z + 0.12, 0.26, 0.004, 0.2, 0xe8e4da);
-      B.box(c.x - 0.4, fy + 0.13, c.z - 0.3, 0.24, 0.24, 0.24, 0xd8d8d0);
-      B.box(c.x - 0.4, fy + 0.255, c.z - 0.3, 0.25, 0.012, 0.25, 0x9a9a96);
-      B.box(c.x - 0.1, fy + 0.7, c.z + 0.6, 0.025, 1.4, 0.025, 0x9a7a4a);
-      B.box(c.x - 0.1, fy + 1.42, c.z + 0.6, 0.23, 0.06, 0.06, 0xf0ede4);
+      // BETWEEN TENANTS: a drop cloth, a tray and its roller, tins, a pole, a stepladder's worth of light
+      const c = F.P(D * 0.5, tM), f = FP.pen(B, c.x, c.z, F.yaw(1, 0)), w = Math.min(1.8, tHi - tLo - 0.8), l = Math.min(2.6, D * 0.4);
+      f.put({ round: 0.002 }, 0, 0.004, 0, w, 0.008, l, 0xded8c8, { mat: "uph", turn: 0.05 }); for (let i = 0; i < 9; i++) f.put({ cyl: 1, seg: 7 }, (H(salt, i, 0x9A1) - 0.5) * w * 0.8, 0.0085, (H(i, salt, 0x9A2) - 0.5) * l * 0.8, 0.03 + 0.05 * H(i, i, 0x9A3), 0.001, 0.03 + 0.04 * H(i, 3, 0x9A3), L.paint);
+      f(0.3, 0.012, 0.2, 0.3, 0.008, 0.4, 0x8a8f96); for (const e of [-1, 1]) { f(0.3 + e * 0.148, 0.035, 0.2, 0.006, 0.05, 0.4, 0x8a8f96); f(0.3, 0.035, 0.2 + e * 0.198, 0.3, 0.05, 0.006, 0x8a8f96); } f(0.3, 0.022, 0.11, 0.28, 0.004, 0.2, L.paint);
+      f.put({ cyl: 1, seg: 12 }, 0.3, 0.05, 0.28, 0.06, 0.06, 0.06, 0xf0ede4); f.bar(0.3, 0.075, 0.2, 0.23, 0.05, 0xe9e4d6, { mat: "uph" });
+      [[-0.4, -0.3, 0xd8d8d0], [-0.52, 0.02, 0xc9ccc8]].forEach(function (q, i) { f.stand({ cyl: 1, seg: 14 }, q[0], 0, q[1], 0.24, 0.25, 0.24, q[2]); f.put({ cyl: 1, seg: 14 }, q[0], i ? 0.254 : 0.248, q[1], i ? 0.245 : 0.21, 0.012, i ? 0.245 : 0.21, i ? 0x9a9a96 : L.paint); f.tube([[q[0] - 0.12, 0.2, q[1]], [q[0] - 0.09, 0.12, q[1] + 0.1], [q[0] + 0.09, 0.12, q[1] + 0.1], [q[0] + 0.12, 0.2, q[1]]], 0.004, 0x8a8f96, { seg: 4 }); });
+      f.tube([[-0.1, 0.02, 0.62], [-0.02, 1.5, 0.78]], 0.013, 0x9a7a4a, { seg: 6 });
       B.light(c.x, c.z, { kind: "bulb", r: 5, i: 0.55 });
     }
 
-    // ---- WINDOWS: pleated curtains on the facade panes this flat owns -------------
-    const win = B.windows();
-    const facAxis = U.alongX ? "x" : "z", facSide = U.alongX ? Math.sign(U.inZ) : Math.sign(U.inX);
-    const curtain = vacant ? null : [0xd8cfc0, 0x6a7a8a, 0x8a5a4a, 0xe8e4dc, 0x4a5a4a][(H(salt, 11, 0xC0C) * 5) | 0];
-    // A window sits in the wall reveal, typically 24 cm OUTSIDE the
-    // finished interior rectangle. Clip along the wall only. Adjacent
-    // lights of one opening share a sill and a single curtain rail.
-    const panes = [];
-    for (const w of win) {
-      if (w.axis !== facAxis || w.side !== facSide) continue;
-      const dep = (w.x - U.door.x)*U.inX + (w.z - U.door.z)*U.inZ;
-      if (dep < D - .08 || dep > D + (B.b.wt || .4) + .08) continue;
-      const c = U.alongX ? w.x-U.door.x : w.z-U.door.z;
-      const lo = Math.max(tLo+.03, c-w.hw), hi = Math.min(tHi-.03, c+w.hw);
-      if (hi-lo < .2 || w.y-w.hh < fy+.05) continue;
-      panes.push({ lo, hi, sill:w.y-w.hh, head:w.y+w.hh });
+    // ---- WHAT HANGS AT THE WINDOWS -----------------------------------------------
+    if (!vacant) for (const key in glass) {
+      const G = glass[key], R = G.R, end = G.side === "back"; if (!end) { L.blinds(R, G.side, G.W); continue; }
+      const f = L.on(R, G.side), W = G.W.filter(function (q) { return q.y0 > fy + 0.05; }), gs = [];
+      if (!L.cls && H(salt, 11, 0xC0D) < 0.4) { L.blinds(R, G.side, W); continue; }
+      for (const q of W) { const g = gs[gs.length - 1]; if (g && q.a0 - g[1] < 0.5) { g[1] = q.a1; g[2] = Math.min(g[2], q.y0); g[3] = Math.max(g[3], q.y1); } else gs.push([q.a0, q.a1, q.y0, q.y1]); }
+      gs.forEach(function (g, i) {
+        const a0 = Math.max(tLo + 0.04, g[0]), a1 = Math.min(tHi - 0.04, g[1]); if (a1 - a0 < 0.4) return;
+        FP.curtains(f, a0, a1, Math.min(top - (L.cls ? 0.2 : 0.09), g[3] - fy + 0.17), 0.025, L.curtain, { seed: (salt + i) % 9, rod: L.rod, room: [tLo, tHi] });
+        if (L.id === "elder" || L.id === "tidy") { const p = F.P(D + 0.06, a1 - 0.25); if (g[2] - fy > 0.5 && a1 - a0 > 0.9) plant(B, p.x, p.z, g[2] + 0.02, false, salt + i); }
+      });
     }
-    panes.sort((a,b) => a.lo-b.lo);
-    for (let i=0; i<panes.length; i++) {
-      const p = panes[i];
-      while (i+1<panes.length && panes[i+1].lo-p.hi<.82 && Math.abs(panes[i+1].sill-p.sill)<.08) {
-        const next = panes[++i];
-        p.hi = Math.max(next.hi,p.hi);
-        p.head = Math.max(next.head,p.head);
-      }
-      const lo = Math.max(tLo+.025,p.lo-.08), hi = Math.min(tHi-.025,p.hi+.08);
-      const mid = (lo+hi)/2, top = Math.min(ceil-.08,p.head+.18);
-      fbox(B,F,D-.1,p.sill-.02,mid,.2,.04,hi-lo,0xf2efe8);
-      if (!curtain || hi-lo<.5) continue;
-      const l = Math.max(tLo+.065,lo-.32), r = Math.min(tHi-.065,hi+.32);
-      fbox(B,F,D-.13,top,(l+r)/2,.025,.025,r-l,0x3a3a3a);
-      for (const e of [-1,1]) {
-        const end = e<0 ? l : r, limit = e<0 ? lo : hi;
-        fbox(B,F,D-.13,top,end,.045,.045,.03,0x3a3a3a);
-        fbox(B,F,D-.065,top,end-e*.04,.13,.025,.025,0x3a3a3a);
-        // Hang only where there is wall to gather the cloth. Keep the
-        // middle pane, its view and the player's line of fire open.
-        const count = Math.min(4,Math.floor((Math.abs(limit-end)+.04)/.087));
-        for (let q=0; q<count; q++) {
-          const pt = end-e*(q+.5)*.087, ch = top-fy-.04;
-          fbox(B,F,D-.13-(q&1)*.024,top-ch/2,pt,.028,ch,.09,q&1 ? shadeC(curtain,.84) : curtain);
-        }
-      }
-      if ((plan.tenant==="elder" || plan.tenant==="tidy") && hi-lo>.76) {
-        const sp = F.P(D-.1,hi-.23);
-        plant(B,sp.x,sp.z,p.sill,false,salt+i);
-      }
-    }
-    // ---- THE OWNER'S ROOM: the default pieces stand down, placements draw in fitout.js
     if (!vacant && !cleared) homeFolk(B, U, F, plan);
   }
 
@@ -1166,166 +781,48 @@
     }
   });
 
-  // A TV ON A MEDIA CONSOLE facing `yaw`: a console on short legs with door
-  // fronts, and the game's one set (B.tv, city/television.js) standing on its
-  // foot ON the console, on whatever whoever lives here has on.
-  function drawTV(B, x, z, yaw, len) {
-    const fx = Math.round(Math.sin(yaw)), fz = Math.round(Math.cos(yaw));
-    const along = fx === 0;                      // screen spans x when it faces ±z
-    const w = Math.max(1.0, len), fy = B.fy, dp = 0.4;
-    const bx = function (u, y, v, su, h, sv, c, o) {    // u along the console, v toward the room
-      B.box(x + (along ? u : fx * v), y, z + (along ? fz * v : u), along ? su : sv, h, along ? sv : su, c, o);
-    };
-    for (const a of [-1, 1]) for (const b2 of [-1, 1]) bx(a * (w / 2 - 0.06), fy + 0.05, b2 * (dp / 2 - 0.05), 0.04, 0.1, 0.04, 0x1e1c1a);
-    bx(0, fy + 0.29, 0, w, 0.38, dp, 0x2e2a26, { solid:true });                                        // console 0.10..0.48
-    const nd = Math.max(2, Math.round(w / 0.5)), dw = w / nd;
-    for (let i = 0; i < nd; i++) {
-      bx(-w / 2 + dw * (i + 0.5), fy + 0.29, dp / 2 + 0.006, dw - 0.008, 0.34, 0.012, 0x36312c);
-      bx(-w / 2 + dw * (i + 0.5), fy + 0.42, dp / 2 + 0.018, 0.1, 0.012, 0.012, 0x8a8680);
-    }
-    const sw = w * 0.72;
-    const base = fy + 0.48;
-    if (B.tv) B.tv(x - fx * 0.02, z - fz * 0.02, yaw, { w: sw, mount: "stand", base: base });
-    bx(0, base + 0.03, 0.12, Math.min(0.8, sw * 0.6), 0.06, 0.09, 0x1c1d20);            // soundbar
-  }
-  function drawLaptop(B, x, z, y) {
-    B.box(x, y + 0.01, z, 0.34, 0.02, 0.24, 0x3a3a3e);
-    B.box(x, y + 0.13, z - 0.12, 0.34, 0.22, 0.012, 0x3a3a3e);
-    B.box(x, y + 0.13, z - 0.112, 0.3, 0.18, 0.003, 0x9ab8d8, { glow: true });
-  }
-
   /* ========================================================================
      "residential" — the corridor and every flat off it
      ======================================================================== */
   CBZ.fitoutPlan("residential", function (B) {
-    const info = B.info || {};
-    const units = info.units || [];
-    const C = info.corridor;
-    const fy = B.fy;
+    B.home(3);
+    const info = B.info || {}, units = info.units || [], C = info.corridor, fy = B.fy, ground = B.k === 0;
     if (C) {
-      // the hall: a runner down the middle, skirting, lights on a 4 m pitch
-      const along = C.alongX;
-      const c0 = C.cLo + 0.08, c1 = C.cHi - 0.08;
-      const r0 = C.runLo, r1 = C.runHi;
-      const L = (B.k === 0 && info.lobby && info.lobby.x1 > info.lobby.x0 + 0.4 && info.lobby.z1 > info.lobby.z0 + 0.4)
-        ? info.lobby : null;
-      const hallMat = B.k === 0 ? "terrazzo" : "carpet";
-      const hallHoles = L ? [L].concat(B.holes()) : B.holes();
-      const hallCeilHoles = L ? [L].concat(B.holes("ceil")) : B.holes("ceil");
-      if (along) B.plane(r0, c0, r1, c1, fy, hallMat, B.k === 0 ? 0xffffff : 0xb8a8a0, { cell: 1.2, holes: hallHoles });
-      else B.plane(c0, r0, c1, r1, fy, hallMat, B.k === 0 ? 0xffffff : 0xb8a8a0, { cell: 1.2, holes: hallHoles });
-      if (along) B.plane(r0, c0, r1, c1, B.ceil - 0.01, "plaster", 0xf2f0ea, { down: true, cell: 1.2, holes: hallCeilHoles });
-      else B.plane(c0, r0, c1, r1, B.ceil - 0.01, "plaster", 0xf2f0ea, { down: true, cell: 1.2, holes: hallCeilHoles });
-      const n = Math.max(1, Math.round((r1 - r0) / 4.2));
-      for (let i = 0; i < n; i++) {
-        const rr = r0 + (i + 0.5) * (r1 - r0) / n, cc = (c0 + c1) / 2;
-        B.light(along ? rr : cc, along ? cc : rr, { kind: "dome", r: 4.6, i: 0.5,
-          rect: along ? { x0: r0, x1: r1, z0: c0, z1: c1 } : { x0: c0, x1: c1, z0: r0, z1: r1 } });
-      }
-      // each flat's front: paint + skirting on the corridor face, a frame round
-      // the door, a mat. Only where there IS a corridor wall (a built flat).
-      const hallPaint = [0xd8d2c4, 0xc9cfc8, 0xd4ccbf][(B.h(1, 2, 0x4A11) * 3) | 0];
-      for (let i = 0; i < units.length; i++) {
-        const U = units[i];
-        const face = U.alongX ? U.door.z : U.door.x;
-        const side = -(U.alongX ? U.inZ : U.inX);          // the corridor is behind the door
-        const faceC = face + side * 0.16;                   // corridor-side face of the corridor wall
-        const lo = U.alongX ? U.x0 - 0.08 : U.z0 - 0.08, hi = U.alongX ? U.x1 + 0.08 : U.z1 + 0.08;
-        const dc = U.alongX ? U.door.x : U.door.z;
-        B.skin(U.alongX ? "x" : "z", faceC, Math.max(lo, r0), Math.min(hi, r1), side,
-          { tint: hallPaint, gaps: [{ c: dc, w: 1.24, h: 2.2 }] });
-        const ax = U.alongX;
-        const fc = 0x6a5a48;
-        const off = faceC + side * 0.03;
-        for (const s2 of [-1, 1]) B.box(ax ? dc + s2 * 0.62 : off, B.y0 + 1.1, ax ? off : dc + s2 * 0.62, ax ? 0.07 : 0.06, 2.2, ax ? 0.06 : 0.07, fc);
-        B.box(ax ? dc : off, B.y0 + 2.23, ax ? off : dc, ax ? 1.32 : 0.06, 0.07, ax ? 0.06 : 1.32, fc);
-        // a mat, and a peephole/knocker height plate on some doors
-        const mx = ax ? dc : faceC + side * 0.35, mz = ax ? faceC + side * 0.35 : dc;
-        if (B.h(dc, i, 0x4A12) < 0.7) B.box(mx, fy + 0.006, mz, ax ? 0.8 : 0.5, 0.012, ax ? 0.5 : 0.8, [0x4a3a2a, 0x3a4a5a, 0x5a2a2a][i % 3], { faces: 4 });
+      const along = C.alongX, c0 = C.cLo + 0.08, c1 = C.cHi - 0.08, r0 = C.runLo, r1 = C.runHi, S = FP.HALLS[(B.h(1, 2, 0x4A11) * 3) | 0], R = along ? { x0: r0, x1: r1, z0: c0, z1: c1 } : { x0: c0, x1: c1, z0: r0, z1: r1 };
+      const L = ground && info.lobby && info.lobby.x1 > info.lobby.x0 + 0.4 && info.lobby.z1 > info.lobby.z0 + 0.4 ? info.lobby : null, but = function (w) { return L ? [L].concat(B.holes(w)) : B.holes(w); };
+      FP.slab(B, R, fy, ground ? "terrazzo" : "rug", ground ? 0xffffff : 0x9a8272, { holes: but() }); FP.slab(B, R, B.ceil - 0.01, "plaster", 0xf5f2ea, { down: true, holes: but("ceil") });
+      const n = Math.max(1, Math.round((r1 - r0) / 4.2)), cc = (c0 + c1) / 2;
+      for (let i = 0; i < n; i++) { const rr = r0 + (i + 0.5) * (r1 - r0) / n; B.light(along ? rr : cc, along ? cc : rr, { kind: "dome", r: 4.6, i: 0.5, rect: R }); }
+      // each flat's front. Only where there IS a corridor wall (a built flat).
+      units.forEach(function (U, i) {
+        const ax = U.alongX, side = -(ax ? U.inZ : U.inX), at = (ax ? U.door.z : U.door.x) + side * 0.16, dc = ax ? U.door.x : U.door.z;      // the corridor is behind the door
+        FP.hallWall(B, ax ? "x" : "z", at, Math.max((ax ? U.x0 : U.z0) - 0.08, r0), Math.min((ax ? U.x1 : U.z1) + 0.08, r1), side, Object.assign({ doors: [dc] }, S));
+        const m = at + side * 0.36; if (B.h(dc, i, 0x4A12) < 0.7) FP.mat(B, ax ? dc : m, ax ? m : dc, ax ? 0.75 : 0.45, ax ? 0.45 : 0.75, [0x8a6a42, 0x5a6a7a, 0x7a4238][i % 3]);
         if (U.house) drawHomeUnit(B, U); else drawUnit(B, U);
-      }
-      // ground-floor public foyer: terrazzo floor, plaster ceiling, recessed
-      // ceiling lights, and the mailbox bank cleanly on the foyer side wall
-      // (never inside a flat).
-      if (L) {
-        B.plane(L.x0, L.z0, L.x1, L.z1, fy, "terrazzo", 0xffffff, { cell: 1.2, holes: B.holes() });
-        B.plane(L.x0, L.z0, L.x1, L.z1, B.ceil - 0.01, "plaster", 0xf2f0ea, { down: true, cell: 1.2, holes: B.holes("ceil") });
-        const lx = L.x1 - L.x0, lz = L.z1 - L.z0, lAlong = lx >= lz;
-        const ln = Math.max(1, Math.min(3, Math.round((lAlong ? lx : lz) / 3.6)));
-        for (let i = 0; i < ln; i++) {
-          const t = (i + 0.5) / ln;
-          B.light(lAlong ? L.x0 + lx * t : (L.x0 + L.x1) / 2, lAlong ? (L.z0 + L.z1) / 2 : L.z0 + lz * t,
-            { kind: "can", r: 5.2, i: 0.6, rect: L });
-        }
-        // paint the foyer's interior partition flanks where adjacent flats bound it
-        // (never skin across the open foyer-to-corridor passage)
-        const SH = CBZ.interiorShellRect ? CBZ.interiorShellRect(B.b) : null;
-        if (SH) {
-          const spanGap = function (a0, a1) {
-            return (a0 < c1 - 0.05 && a1 > c0 + 0.05)
-              ? [{ c: (c0 + c1) / 2, w: (c1 - c0) + 0.04, h: B.ceil - B.y0 }] : null;
-          };
-          if (along) {
-            const g = spanGap(L.z0, L.z1);
-            if (L.x0 > SH.x0 + 0.2) B.skin("z", L.x0, L.z0, L.z1, 1, g ? { tint: hallPaint, gaps: g } : { tint: hallPaint });
-            if (L.x1 < SH.x1 - 0.2) B.skin("z", L.x1, L.z0, L.z1, -1, g ? { tint: hallPaint, gaps: g } : { tint: hallPaint });
-          } else {
-            const g = spanGap(L.x0, L.x1);
-            if (L.z0 > SH.z0 + 0.2) B.skin("x", L.z0, L.x0, L.x1, 1, g ? { tint: hallPaint, gaps: g } : { tint: hallPaint });
-            if (L.z1 < SH.z1 - 0.2) B.skin("x", L.z1, L.x0, L.x1, -1, g ? { tint: hallPaint, gaps: g } : { tint: hallPaint });
-          }
-        }
-        // mailbox bank on the foyer side wall
-        let ml = info.lobbyMail || null;
-        if (!ml && B.b && B.b.localDoor && B.b.localDoor.nx != null) {
-          const d = B.b.localDoor, dnx = d.nx, dnz = d.nz, tx = -dnz, tz = dnx;
-          const dProj = function (x, z) { return x * dnx + z * dnz; };
-          const lProj = function (x, z) { return x * tx + z * tz; };
-          const dMin = Math.min(dProj(L.x0, L.z0), dProj(L.x1, L.z1));
-          const dMax = Math.max(dProj(L.x0, L.z0), dProj(L.x1, L.z1));
-          const lMin = Math.min(lProj(L.x0, L.z0), lProj(L.x1, L.z1));
-          const lMax = Math.max(lProj(L.x0, L.z0), lProj(L.x1, L.z1));
-          const fDep = dMax - dMin;
-          if (fDep >= 1.65) {
-            const depMid = Math.max(0.85, Math.min(fDep - 0.85, fDep * 0.45));
-            const mbW = Math.min(1.3, Math.max(0.75, fDep - 0.9));
-            const wallLat = lMin, inS = 1;
-            ml = {
-              x: dnx * (dMin + depMid) + tx * wallLat,
-              z: dnz * (dMin + depMid) + tz * wallLat,
-              nx: tx * inS, nz: tz * inS, w: mbW,
-            };
-          }
-        }
-        if (ml && ml.nx != null) {
-          const mnx = Math.round(ml.nx), mnz = Math.round(ml.nz);
-          const ux = -mnz, uz = mnx;                        // tangent along the side wall
-          const wallAlongX = Math.abs(mnz) > 0.5;
-          const mbW = Math.max(0.75, ml.w || 1.2);
-          const bx = function (u, ly, out, su, hh, sout, col) {
-            const px = ml.x + ux * u + mnx * out;
-            const pz = ml.z + uz * u + mnz * out;
-            B.box(px, fy + ly, pz, wallAlongX ? su : sout, hh, wallAlongX ? sout : su, col);
-          };
-          if (!info.foyerEager) {
-            bx(0, 1.28, 0.09, mbW, 0.88, 0.18, 0x565c62);
-            bx(0, 0.78, 0.11, mbW + 0.04, 0.03, 0.22, 0x7a5a3c);
-          }
-          const faceOut = info.foyerEager ? 0.194 : 0.184;
-          const cols = mbW >= 1.05 ? 4 : 3;
-          const cellW = (mbW - 0.14) / cols;
-          for (let q = 0; q < cols * 3; q++) {
-            const cu = ((q % cols) - (cols - 1) / 2) * cellW;
-            const cy = 1.0 + ((q / cols) | 0) * 0.2;
-            bx(cu, cy, faceOut, cellW - 0.025, 0.155, 0.008, 0x9aa0a6);
-            bx(cu + cellW * 0.28, cy, faceOut + 0.005, 0.02, 0.02, 0.004, 0x2a2d31);
-          }
-        }
-      }
-    } else {
-      for (let i = 0; i < units.length; i++) { if (units[i].house) drawHomeUnit(B, units[i]); else drawUnit(B, units[i]); }
-    }
+      });
+      FP.open(B, L ? [R, L] : [R]);
+      if (L) foyer(B, L, S, { along: along, c0: c0, c1: c1, mail: info.lobbyMail, eager: info.foyerEager });
+    } else units.forEach(function (U) { if (U.house) drawHomeUnit(B, U); else drawUnit(B, U); });
   });
+  /* The foyer on the street: terrazzo, lights let into the ceiling, its side
+     walls painted where flats bound them (never across the way to the
+     corridor), and the mailboxes on one of them. */
+  function foyer(B, L, S, o) {
+    const fy = B.fy, lx = L.x1 - L.x0, lz = L.z1 - L.z0, along = lx >= lz, n = Math.max(1, Math.min(3, Math.round((along ? lx : lz) / 3.6)));
+    FP.slab(B, L, fy, "terrazzo", 0xffffff); FP.slab(B, L, B.ceil - 0.01, "plaster", 0xf5f2ea, { down: true });
+    for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; B.light(along ? L.x0 + lx * t : (L.x0 + L.x1) / 2, along ? (L.z0 + L.z1) / 2 : L.z0 + lz * t, { kind: "can", r: 5.2, i: 0.6, rect: L }); }
+    const Q = CBZ.interiorShellRect ? CBZ.interiorShellRect(B.b) : null;
+    if (Q) for (const e of [0, 1]) {
+      const ax = o.along ? "z" : "x", at = o.along ? (e ? L.x1 : L.x0) : (e ? L.z1 : L.z0), lo = o.along ? Q.x0 : Q.z0, hi = o.along ? Q.x1 : Q.z1, a = o.along ? L.z0 : L.x0, b = o.along ? L.z1 : L.x1;
+      if (e ? at < hi - 0.2 : at > lo + 0.2) FP.hallWall(B, ax, at, a, b, e ? -1 : 1, Object.assign({ open: a < o.c1 - 0.05 && b > o.c0 + 0.05 ? [[o.c0, o.c1]] : [] }, S));
+    }
+    let m = o.mail || null; const d = B.b && B.b.localDoor;
+    if (!m && d && d.nx != null) {                       // the low side wall as you come in from the street, near its middle
+      const D = [d.nx, d.nz], T = [-d.nz, d.nx], along2 = function (V) { const p = L.x0 * V[0] + L.z0 * V[1], q = L.x1 * V[0] + L.z1 * V[1]; return [Math.min(p, q), Math.max(p, q)]; }, dep = along2(D), lat = along2(T), deep = dep[1] - dep[0];
+      if (deep >= 1.65) { const c = dep[0] + Math.max(0.85, Math.min(deep - 0.85, deep * 0.45)); m = { x: D[0] * c + T[0] * lat[0], z: D[1] * c + T[1] * lat[0], nx: T[0], nz: T[1], w: Math.min(1.3, Math.max(0.75, deep - 0.9)) }; }
+    }
+    if (m && m.nx != null && !o.eager && CBZ.homeProps) CBZ.homeProps.mailboxes(B, m.x, m.z, Math.atan2(m.nx, m.nz), Math.max(3, Math.floor((m.w || 1.2) / 0.3)), 4);
+  }
   /* THE LISTED HOME'S FLAT on a storey of flats: it has a floor plan of its own
      (city/house_plan.js furnishUnit: an entry, living room and kitchen,
      bedrooms, a bathroom), so the house planner fits it out, on this builder,
@@ -1341,55 +838,92 @@
   }
 
   /* ========================================================================
-     "flat" — the one-dwelling storey (buildings.js furnishApartmentFloor)
+     "flat": A STOREY TOO SMALL FOR A HALL OF FLATS (buildings.js
+     furnishApartmentFloor). What its stair leaves is a landing the width of
+     the stair's mouth, a flat beyond it and, where there is room beside the
+     stair, a bedsit: each planned and drawn as any flat is. d runs from the
+     stair out through its mouth, t across.
      ======================================================================== */
+  function smallStorey(b, k, y) {
+    const memo = b._small || (b._small = {}); if (k in memo) return memo[k];
+    const I = CBZ.interiorShellRect(b); return (memo[k] = I ? layStorey(I, (b.shaftRects || []).filter(function (q) { return !q.levels || q.levels.indexOf(k) >= 0 || q.levels.indexOf(k + 1) >= 0; }), b.keepRects || [], { floor: k, y: y }) : null);
+  }
+  // the flats' front doors, hung when the storey is built (the walls about them are drawn when you come near)
+  CBZ.fitoutSmallDoors = function (b, k, y) {
+    const Q = smallStorey(b, k, y), D = CBZ.cityUnitDoors; if (!Q || !D || !D.freeDoor) return;
+    Q.units.forEach(function (U) { const p = Q.F.P((U.n === 1 ? U.R.d0 - 0.08 : U.R.d1 + 0.08), 0), ax = U.alongX; try { D.freeDoor(b, y, ax ? U.door.x : p.x, ax ? p.z : U.door.z, ax, 1.1, 2.12, FP.HALLS[0].frame, -1, (ax ? U.inZ : U.inX) > 0 ? 1 : -1, "the flat's door", "sm" + k + U.n, { style: "state", house: true }); } catch (e) {} });
+  };
+  function layStorey(I, holes, mouths, rect) {
+    const near = function (L) { return L.filter(function (q) { return q.x1 > I.x0 + 0.1 && q.x0 < I.x1 - 0.1 && q.z1 > I.z0 + 0.1 && q.z0 < I.z1 - 0.1; }); }, S = near(holes)[0], K = S && near(mouths).find(function (q) { return q.x1 > S.x0 - 0.3 && q.x0 < S.x1 + 0.3 && q.z1 > S.z0 - 0.3 && q.z0 < S.z1 + 0.3; });
+    if (!S || !K) return null;
+    const kx = (K.x0 + K.x1) / 2, kz = (K.z0 + K.z1) / 2, vx = kx - (S.x0 + S.x1) / 2, vz = kz - (S.z0 + S.z1) / 2, alongX = Math.abs(vz) >= Math.abs(vx), inX = alongX ? 0 : Math.sign(vx) || 1, inZ = alongX ? Math.sign(vz) || 1 : 0;
+    const F = frame({ inX: inX, inZ: inZ, alongX: alongX, door: { x: kx, z: kz }, x0: I.x0, x1: I.x1, z0: I.z0, z1: I.z1 });
+    const span = function (R) { const a = { d: (R.x0 - kx) * inX + (R.z0 - kz) * inZ, t: alongX ? R.x0 - kx : R.z0 - kz }, c = { d: (R.x1 - kx) * inX + (R.z1 - kz) * inZ, t: alongX ? R.x1 - kx : R.z1 - kz }; return { d0: Math.min(a.d, c.d), d1: Math.max(a.d, c.d), t0: Math.min(a.t, c.t), t1: Math.max(a.t, c.t) }; };
+    const box = function (R) { const a = F.P(R.d0, R.t0), c = F.P(R.d1, R.t1); return { x0: Math.min(a.x, c.x), x1: Math.max(a.x, c.x), z0: Math.min(a.z, c.z), z1: Math.max(a.z, c.z) }; };
+    const i = span(I), h = span(S), T = 0.16; h.d0 = Math.max(h.d0, i.d0); h.t0 = Math.max(h.t0, i.t0); h.t1 = Math.min(h.t1, i.t1);
+    const out = { F: F, I: i, S: h, box: box, units: [], hall: { d0: h.d1, d1: Math.max(span(K).d1, h.d1 + 1.3), t0: i.t0, t1: i.t1 } }, mid = function (a, c) { return Math.max(a + 0.75, Math.min(c - 0.75, 0)); };
+    const unit = function (R, d, t, k, n) { const p = F.P(d, t); out.units.push(Object.assign(box(R), { id: "s" + rect.floor + "." + n, n: n, floor: rect.floor, y: rect.y, door: { x: p.x, z: p.z }, inX: inX * k, inZ: inZ * k, alongX: alongX, R: R, tenant: ["tidy", "elder", "family", "tidy"][(rect.floor + n) % 4] })); };
+    if (!rect.floor) { out.hall.d1 = i.d1; return out; }      // (on the street it is the way in)
+    if (i.d1 - out.hall.d1 - T > 2.6) unit({ d0: out.hall.d1 + T, d1: i.d1, t0: i.t0, t1: i.t1 }, out.hall.d1 + T, mid(i.t0, i.t1), 1, 1); else out.hall.d1 = i.d1;
+    [[i.t0, h.t0 - T], [h.t1 + T, i.t1]].forEach(function (q, n) { if (q[1] - q[0] > 2.3 && h.d1 - T - i.d0 > 2.6) unit({ d0: i.d0, d1: h.d1 - T, t0: q[0], t1: q[1] }, h.d1 - T, (q[0] + q[1]) / 2, -1, 2 + n); });
+    return out;
+  }
+  // what is slept in and what is worth searching in a flat, before the rest of it is drawn
+  CBZ.fitoutUnitBeds = function (B, U) {
+    const P = U.plan, bed = P && P.bed; if (!P) return;
+    if (bed) {
+      const r = B.furn("bed", bed.x, bed.z, bed.yaw, { len: bed.len, wide: bed.wide, tone: bed.tone, two: !U.hotel && P.tenant !== "vacant" && CBZ.residents && CBZ.residents.unit(B.ox, B.oz, U).n > 1 });
+      U.bedRecs = r && r.beds || []; U.bedRec = U.bedRecs[0];
+    }
+    const q = P.kitchen || P.wide && P.F.P(0.5, P.wide.s * (P.wide.d0 + P.wide.d1) / 2); if (q) B.loot(q.x, q.z, "kitchen");
+  };
   CBZ.fitoutPlan("flat", function (B) {
-    const r = B.rect; if (!r) return;
-    const info = B.info || {}, fy = B.fy;
-    if (info.vacant) {
-      B.plane(r.x0, r.z0, r.x1, r.z1, fy, "concrete", 0xffffff);
-      B.plane(r.x0, r.z0, r.x1, r.z1, B.ceil - 0.01, "plaster", 0xe6e4df, { down: true, cell: 1.2, holes: B.holes("ceil") });
-      const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
-      B.box(cx, fy + 0.005, cz, 2.6, 0.01, 1.8, 0xe0dccf, { faces: 4 });
-      B.box(cx + 0.4, fy + 0.13, cz - 0.3, 0.26, 0.26, 0.26, 0xd8d8d0);
-      B.light(cx, cz, { kind: "bulb", r: 7, i: 0.6 });
-      return;
+    B.home(3);
+    const I = CBZ.interiorShellRect(B.b), info = B.info || {}, fy = B.fy; if (!I || !B.rect) return;
+    const Q = smallStorey(B.b, B.k, B.y0), H3 = FP.HALLS[(H(B.b.ox || 0, B.b.oz || 0, 0x4A11) * 3) | 0], PLAIN = { cls: 0, trim: H3.trim, paint: H3.paint };
+    const glass = function (F, R, sides) { const W = {}; for (const w of sides) W[w] = { holes: FP.panes(B, F, R, w) }; return W; };
+    if (!Q) {                                              // no way up to it: a swept room behind its windows
+      const F = { P: function (d, t) { return { x: d, z: t }; }, yaw: function (dd, dt) { return Math.atan2(dd, dt); } }, R = { d0: I.x0, d1: I.x1, t0: I.z0, t1: I.z1 };
+      FP.shell(B, F, R, Object.assign({ floor: ["wood", 0xe2d6c4], walls: glass(F, R, ["front", "back", "lo", "hi"]) }, PLAIN)); B.light((I.x0 + I.x1) / 2, (I.z0 + I.z1) / 2, { kind: "bulb", r: 7, i: 0.6 }); return;
     }
-    const z = info.zones;
-    B.plane(r.x0, r.z0, r.x1, r.z1, fy, "wood", 0xffffff, { holes: z && z.bath ? [z.bath].concat(B.holes()) : B.holes() });
-    B.plane(r.x0, r.z0, r.x1, r.z1, B.ceil - 0.01, "plaster", 0xf6f4f0, { down: true, cell: 1.2, holes: B.holes("ceil") });
-    if (z && z.bath) B.plane(z.bath.x0, z.bath.z0, z.bath.x1, z.bath.z1, fy + 0.004, "tile", 0xffffff, { cell: 0.6 });
-    if (z && z.din) B.plane(z.din.x0, z.din.z0, z.din.x1, z.din.z1, fy + 0.004, "tile", 0xe8e4dc, { cell: 0.6 });
-    const rooms = z ? [z.liv, z.din, z.bed, z.bath] : [r];
-    for (let i = 0; i < rooms.length; i++) {
-      const R = rooms[i]; if (!R) continue;
-      B.light((R.x0 + R.x1) / 2, (R.z0 + R.z1) / 2, { kind: i === 0 ? "pendant" : "dome", drop: 0.5, r: 5, i: 0.6, rect: R });
-    }
-    if (z && z.liv) {
-      plant(B, z.liv.x0 + 0.45, z.liv.z0 + 0.45, fy, true, 3);
-      plant(B, z.liv.x0 + 0.35, z.liv.z1 - 0.35, fy, false, 5);
-    }
+    const F = Q.F, C = Q.hall, h = Q.S, ax = Q.units.length ? Q.units[0].alongX : Math.abs(F.P(0, 1).x - F.P(0, 0).x) > 0.5, plate = function (R) { const q = Q.box(R); FP.slab(B, q, fy, "terrazzo", 0xffffff); FP.slab(B, q, B.ceil - 0.01, "plaster", 0xf5f2ea, { down: true }); return q; };
+    // the landing, what no flat took beside the stair, and the walls the stair climbs between
+    const lands = [C], ends = glass(F, C, ["lo", "hi"]); if (!Q.units.some(function (U) { return U.n === 1; })) ends.back = glass(F, C, ["back"]).back;
+    [["lo", Q.I.t0, h.t0, 2], ["hi", h.t1, Q.I.t1, 3]].forEach(function (q) {
+      if (q[2] - q[1] < 0.3) return; const own = Q.units.find(function (U) { return U.n === q[3]; }); if (!own) lands.push({ d0: Q.I.d0, d1: h.d1, t0: q[1], t1: q[2], side: q[0] });
+    });
+    lands.forEach(function (R, i) { const q = plate(R); FP.shell(B, F, R, Object.assign({}, PLAIN, { floor: null, ceil: null, lit: false, walls: i ? glass(F, R, ["front", R.side]) : ends })); B.light((q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2, { kind: "dome", r: 4.6, i: 0.5, rect: q }); });
+    FP.shell(B, F, h, Object.assign({}, PLAIN, { floor: null, ceil: null, skirt: null, lit: false, walls: glass(F, h, ["front"].concat(h.t0 - Q.I.t0 < 0.3 ? ["lo"] : [], Q.I.t1 - h.t1 < 0.3 ? ["hi"] : [])) }));
+    FP.open(B, lands.concat([h]).map(Q.box));
+    Q.units.forEach(function (U) {
+      const R = U.R, s = U.n === 1 ? 1 : -1, d = (s > 0 ? R.d0 : R.d1) - s * 0.08, face = d - s * 0.08, c = ax ? U.door.x : U.door.z, a = F.P(d, R.t0), e = F.P(d, R.t1), at = F.P(face, 0), W = { t: 0.15, noCasing: true, noSkirt: true, tint: H3.paint };
+      B.wall(ax ? "x" : "z", ax ? a.z : a.x, ax ? a.x : a.z, ax ? e.x : e.z, Object.assign({ gaps: [{ c: c, w: 1.14, h: 2.16 }] }, W));
+      const lo = Math.min(ax ? a.x : a.z, ax ? e.x : e.z), hi = Math.max(ax ? a.x : a.z, ax ? e.x : e.z), side = ax ? -U.inZ : -U.inX;
+      FP.hallWall(B, ax ? "x" : "z", ax ? at.z : at.x, lo, hi, side, Object.assign({ doors: [c] }, H3));
+      if (U.n > 1) { const t = U.n === 2 ? R.t1 + 0.08 : R.t0 - 0.08, p = F.P(R.d0, t), q = F.P(R.d1 + 0.16, t); B.wall(ax ? "z" : "x", ax ? p.x : p.z, ax ? p.z : p.x, ax ? q.z : q.x, W); }
+      const g = F.P(s > 0 ? R.d0 : R.d1, 0); FP.lining(FP.pen(B, ax ? c : g.x, ax ? g.z : c, Math.atan2(U.inX, U.inZ)).at(0, -0.08), -0.57, 0.57, B.y0 + 2.16 - fy, 0.16, H3.trim);
+      U.plan = CBZ.fitoutUnitPlan(U, 0); if (!U.plan) return; if (info.vacant) U.plan.tenant = "vacant";
+      CBZ.fitoutUnitBeds(B, U); drawUnit(B, U);
+    });
   });
 
   /* ========================================================================
      CATALOGUE DRAW VERBS (the owner's furnishing API draws these)
      ======================================================================== */
   if (CBZ.fitoutDraw) {
-    CBZ.fitoutDraw("tv", function (B, x, z, yaw) { drawTV(B, x, z, yaw, 1.6); });
+    CBZ.fitoutDraw("tv", function (B, x, z, yaw) { FP.drawTV(B, x, z, yaw, 1.6); });
     CBZ.fitoutDraw("plant", function (B, x, z) { plant(B, x, z, B.fy, true, x + z); });
     CBZ.fitoutDraw("rug", function (B, x, z, yaw) {
-      const sw = Math.abs(Math.sin(yaw || 0)) > 0.7;
-      B.box(x, B.fy + 0.006, z, sw ? 1.7 : 2.4, 0.012, sw ? 2.4 : 1.7, RUG[(H(x, z, 0x2A6) * RUG.length) | 0], { faces: 4 });
+      const sw = Math.abs(Math.sin(yaw || 0)) > 0.7, h = H(x, z, 0x2A6);
+      FP.rug(B, x, z, sw ? 1.7 : 2.4, sw ? 2.4 : 1.7, ["lattice", "persian", "bordered", "kilim"][(h * 4) | 0], RUG[(h * 97 % 1 * RUG.length) | 0]);
     });
   }
   /* the parts a home is made of, for the other planners of homes
      (city/fitout_house.js draws a whole house out of the same kitchen run,
      WC, vanity, bedside table and lamp a flat is made of). frame(U) is the
      (d, t) frame every one of them is authored in. */
-  CBZ.fitoutProps = { plant: plant, drawTV: drawTV, drawLaptop: drawLaptop,
-    frame: frame, fbox: fbox, skinAt: skinAt, kitchen: drawKitchen, toilet: toilet, vanity: vanity,
-    drawUnit: drawUnit, drawHomeUnit: drawHomeUnit, tenantIn: tenantIn, folk: folkOf,
-    nightstand: nightstand, tableLamp: tableLamp, frameArt: frameArt, highChair: highChair,
-    coat: coat, garment: garment, shoes: shoes, hookRail: hookRail, peg: function (B, x, y, z, nx, nz, len, col) { peg(B, axes(nx, nz), x, y, z, len, col); },
-    PAINT: PAINT, ACCENT: ACCENT, SOFA: SOFA, LINEN: LINEN, RUG: RUG, WOOD: WOOD, ART: ART, COATS: COATS };
+  CBZ.fitoutProps = Object.assign(FP, {
+    plant: plant, frame: frame, fbox: fbox, drawUnit: drawUnit, drawHomeUnit: drawHomeUnit, tenantIn: tenantIn, folk: folkOf, highChair: highChair,
+    PAINT: PAINT, ACCENT: ACCENT, SOFA: SOFA, LINEN: LINEN, RUG: RUG, WOOD: WOOD, ART: ART, COATS: COATS,
+  });
 })();

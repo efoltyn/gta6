@@ -38,14 +38,14 @@ for (const kind of Object.keys(NOMINAL)) {
   assert.equal(new Set(hashes).size, 3, 'three distinct crown geometries');
 }
 // the ONE TREE GRAMMAR routes to the kit
-const street = C.treeCrownGeo({ tiers: 2, r: 0.82, h: 1.8, leaf: true, site: 'test' });
-assert.ok(street.userData.leafCards > 8, 'treeCrownGeo leaf:true builds cards');
+const street = C.treeCrownGeo({ tiers: 2, r: 0.82, h: 1.8, site: 'test' });
+assert.ok(street.userData.leafCards > 8, 'treeCrownGeo builds cards');
 assert.ok(Math.abs(street.boundingBox.max.y - 1.8) < 1e-3 && Math.abs(street.boundingBox.min.y) < 1e-5);
-const lifted = C.treeCrownGeo({ tiers: 3, r: 0.62, h: 1.18, y0: 0.13, leaf: true, site: 'test' });
+const lifted = C.treeCrownGeo({ tiers: 3, r: 0.62, h: 1.18, y0: 0.13, site: 'test' });
 assert.ok(Math.abs(lifted.boundingBox.min.y - 0.13) < 1e-5, 'y0 seats a lifted crown');
-assert.equal(C.treeCrownGeo({ tiers: 2, r: 0.82, h: 1.8, leaf: true, site: 'test' }), street, 'custom crowns are cached');
-const legacy = C.treeCrownGeo({ tiers: 2, r: 1, h: 1 });
-assert.ok(!legacy.userData.leafCards, 'without leaf:true the cone stack still exists');
+assert.equal(C.treeCrownGeo({ tiers: 2, r: 0.82, h: 1.8, site: 'test' }), street, 'custom crowns are cached');
+const snowy = C.vegetationKit.customCrown({ spire: true, snow: true, r: 1.55, h: 4.4, levels: 10 });
+assert.ok(snowy.userData.leafCards > 60 && Math.abs(snowy.boundingBox.max.y - 4.4) < 1e-3, 'a snow-loaded spruce is boughs and snow');
 // materials build without a document (no map) and with the shared flags
 const fol = C.vegetationKit.material('mature-crown');
 assert.equal(fol, C.vegetationKit.material('landscape-crown'), 'one foliage material');

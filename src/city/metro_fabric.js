@@ -138,7 +138,8 @@
   const F_SHOP = 1, F_DOOR = 2, F_BLANK = 4, F_OFFICE = 8, F_GARAGE = 16, F_ARCH = 32, F_DOCK = 64, F_SPEC = 128;
   // F_DOCK on M_PLAIN = floodlit at night (tower crowns); F_SPEC on M_PLAIN = awning stripes;
   // F_SPEC on M_ROW = painted clapboard; on M_HOUSE = shutters; on M_BRICK = the clock face;
-  // F_SPEC on M_METALROOF = glazed crown band (the rail hall).
+  // F_SPEC on M_METALROOF = glazed crown band (the rail hall);
+  // F_GARAGE with F_DOOR = the street door is shut behind a grille, for good.
 
   const STYLE = {
     glass: [M_GLASS, 1.5], deco: [M_DECO, 1.8], stone: [M_STONE, 2.6], brick: [M_BRICK, 2.8],
@@ -432,10 +433,11 @@
     "        lvl = ( v - lo.y ) / 1.1; litP = 0.3; reflK = 0.5;",
     "      }",
     "      if ( fDOCK > 0.5 ) {",
-    "        float dk = mfBox( vec2( cu, v ), vec2( 0.12, -1.0 ), vec2( 0.88, 4.4 ), vec2( fwu, fwv ) ) * step( abs( mod( colI, 3.0 ) - 1.0 ), 0.1 );",
+    "        float dkB = step( abs( mod( colI, 3.0 ) - 1.0 ), 0.1 ) * step( 0.1, abs( colI - doorBay ) );",
+    "        float dk = mfBox( vec2( cu, v ), vec2( 0.12, -1.0 ), vec2( 0.88, 4.4 ), vec2( fwu, fwv ) ) * dkB;",
     "        vec3 dc = vec3( 0.6, 0.61, 0.6 ) * ( 1.0 - 0.12 * mfLine( v, 0.12, 0.012, fwv ) );",
     "        col = mix( col, dc, dk );",
-    "        col = mix( col, vec3( 0.95, 0.75, 0.2 ), mfBox( vec2( cu, v ), vec2( 0.1, -1.0 ), vec2( 0.12, 1.0 ), vec2( fwu, fwv ) ) * step( abs( mod( colI, 3.0 ) - 1.0 ), 0.1 ) );",
+    "        col = mix( col, vec3( 0.95, 0.75, 0.2 ), mfBox( vec2( cu, v ), vec2( 0.1, -1.0 ), vec2( 0.12, 1.0 ), vec2( fwu, fwv ) ) * dkB );",
     "      }",
     "    }",
     "  } else if ( mode < 12.5 ) {",                                                 // STRIP / MALL walls
@@ -582,8 +584,16 @@
     "      mfEmit += col * vec3( 1.0, 0.82, 0.55 ) * lpool * 0.9 * uMfNight * ( 1.0 - vVac );",
     "    }",
     "  }",
-    // ---- a garage door: the whole face ----
-    "  if ( fGAR > 0.5 ) {",
+    // ---- a street door that is shut for good: slats, a hood over them, a bottom rail, a dark line of guides ----
+    "  if ( fGAR > 0.5 && fDOOR > 0.5 ) {",
+    "    if ( ground > 0.5 && abs( colI - doorBay ) < 0.1 ) {",
+    "      float gw = min( 0.95 / bw, 0.47 ), gx = ( cu - 0.5 ) / gw;",
+    "      float gr = mfBox( vec2( cu, v ), vec2( 0.5 - gw, 0.0 ), vec2( 0.5 + gw, 2.55 ), vec2( fwu, fwv ) );",
+    "      vec3 gc = vec3( 0.42, 0.44, 0.45 ) * ( 1.0 - 0.45 * mfLine( v, 0.09, 0.022, fwv ) * mfFade( fwv, 0.09 ) );",
+    "      gc = mix( gc, vec3( 0.2, 0.21, 0.22 ), max( max( step( 2.27, v ), step( v, 0.1 ) ), step( 0.93, abs( gx ) ) ) );",
+    "      col = mix( col, gc, gr ); wm *= 1.0 - gr;",
+    "    }",
+    "  } else if ( fGAR > 0.5 ) {",
     "    float gd = mfBox( vec2( cu, v ), vec2( 0.07, 0.0 ), vec2( 0.93, 2.3 ), vec2( fwu, fwv ) );",
     // the roller door hangs 25 cm back in its opening
     "    vec2 gq = vec2( cu, v ) - vec2( mfOff.x / bw, mfOff.y ) * 0.25;",
@@ -1928,6 +1938,7 @@
   }
   function vbOf(P, i) { return planVariants(P)[i]; }
   function tower(P, b, mask) {
+    const dk = doorK(P, b);
     if (b.v && b.v.round) return roundTower(P, b);
     frame(0, 0, 0);
     const sm = STYLE[b.style] || STYLE.glass, mode = sm[0], bay = bayOf(b, sm), fh = b.fh || 3.9;
@@ -1942,7 +1953,7 @@
       const first = k === 0;
       walls(t.x, t.z, t.w / 2, t.d / 2, y0, y1 + par, function (f) {
         bFl = F_OFFICE | (first && b.shop ? F_SHOP : 0);
-        if (first && f === 0) { bFl |= F_DOOR; bDoor = DOOR_MID; }
+        if (first && f === dk) { bFl |= doorBits(b); bDoor = DOOR_MID; }
       });
       parapet(t.x, t.z, t.w / 2, t.d / 2, y1, y1 + par - 0.1, 0.35, b.wall, deck);
       aabb(t.x - t.w / 2, t.x + t.w / 2, t.z - t.d / 2, t.z + t.d / 2, first ? 0 : y0, y1 + par);
@@ -2006,12 +2017,11 @@
     if (b.real) VOFF = 0;
     const office = b.type === "office";
     if (b.v && b.v.door != null) mask = b.v.door >= 0 ? 1 << b.v.door : 0;      // (a real house: the side its door is on)
-    let doorFace = -1;
-    for (let k = 0; k < 4; k++) if (mask & (1 << k)) { doorFace = k; break; }
+    const doorFace = mask ? doorK(P, b) : -1;
     facade(b.wall, b.glass, mode, fh, bay, b.h); bSeed = seed;
     walls(b.x, b.z, hw, hd, FOOT, y1 + par, function (k, len) {
       bFl = (office ? F_OFFICE : 0) | (b.shop && (mask & (1 << k)) ? F_SHOP : 0);
-      if (k === doorFace) { bFl |= F_DOOR; bDoor = DOOR_MID; }
+      if (k === doorFace) { bFl |= doorBits(b); bDoor = DOOR_MID; }
       if (b.v && b.v.sides && !(bSide = b.v.sides[k])) bFl |= F_BLANK;
     });
     VOFF = GY;
@@ -2082,7 +2092,7 @@
       const r = Math.min(t.w, t.d) / 2, seg = Math.max(16, Math.min(40, Math.round(2 * Math.PI * r / 1.6)));
       const y0 = k === 0 ? FOOT : GY + t.y0, y1 = GY + t.y1, par = last ? 2.0 : 0.8;
       facade(b.wall, b.glass, M_GLASS, fh, 2 * Math.PI * r / seg, t.y1); bSeed = seed; bBays = seg;
-      bFl = F_OFFICE | (k === 0 && b.shop ? F_SHOP : 0) | (k === 0 ? F_DOOR : 0);   // the lobby door, in the first bay
+      bFl = F_OFFICE | (k === 0 && b.shop ? F_SHOP : 0) | (k === 0 ? doorBits(b) : 0);   // the lobby door, in the first bay
       if (k === 0) bDoor = 0;
       cylinder(t.x, t.z, r, y0, y1 + par, seg);
       plain(deck, M_DECK);
@@ -2174,6 +2184,16 @@
       rowYard(b, rf, hw, hd, st, fh, seed);
       YARD_RUN.push(ni, COLS ? COLS.length : 0);
     }
+    // a chimney stack on the party line, near the front and near the back of a deep one
+    if (hq(b.x, b.z, 341) < 0.62) {
+      const px = (hq(b.x, b.z, 342) < 0.5 ? -1 : 1) * (hw - 0.4), z0 = (hq(b.x, b.z, 343) - 0.2) * hd * 0.6, y1 = top + (mansard ? 0.9 : 1.2), brick = shade(b.v && b.v.painted ? 0x8a4a3a : b.wall, 0.8);
+      for (const pz of hd > 5 ? [z0, z0 - hd * 0.8] : [z0]) {
+        plain(brick, M_BRICK, F_BLANK); box(px, pz, 0.3, 0.55, deckY - 0.2, y1);
+        if (FAR) continue;
+        plain(0x9a958a); box(px, pz, 0.36, 0.61, y1, y1 + 0.1);
+        plain(0xa0563c); for (const q of [-0.32, 0, 0.32]) box(px, pz + q, 0.09, 0.09, y1 + 0.1, y1 + 0.46);
+      }
+    }
     if (FAR) { frame(0, 0, 0); rowCollider(b, rf, top); return top; }
     // cornice along the front (skip if the facade kit draws its own cornice)
     const kg = kitGrammar(P, b);
@@ -2212,12 +2232,6 @@
       }
     } else {
       awning(0, 0, 0, hw, hd, GY + 2.95, AWNINGS[(hq(b.x, b.z, 813) * AWNINGS.length) | 0]);
-    }
-    // a chimney stack on the party line
-    if (hq(b.x, b.z, 341) < 0.4) {
-      plain(shade(b.wall, 0.8));
-      const px = (hq(b.x, b.z, 342) < 0.5 ? -1 : 1) * (hw - 0.45), pz = (hq(b.x, b.z, 343) - 0.5) * hd;
-      box(px, pz, 0.35, 0.7, top - 0.6, top + 1.2);
     }
     frame(0, 0, 0);
     rowCollider(b, rf, top);
@@ -2268,8 +2282,12 @@
       topQuad(wx, wz, ww / 2, wingD / 2, wTop + 0.35);
       col(wx - ww / 2, wx + ww / 2, zB - wingD, zB, wTop + 0.35);
     }
-    if (FAR) return;
-    const brickWall = hq(b.x, b.z, 912) < 0.4;
+    const brickWall = hq(b.x, b.z, 912) < 0.4, garage = rf.Wd >= 4.8 && hq(b.x, b.z, 914) < 0.33, gD = 5.6, gH = 2.75;
+    if (FAR) {
+      // (its garage on the alley is seen over the roofs: one body and its felt)
+      if (garage) { plain(brickWall ? shade(b.wall, 0.82) : 0x8d8578, M_BRICK, F_BLANK); walls(0, zA + gD / 2, hw - 0.03, gD / 2, FOOT, GY + gH + 0.12); plain(0x3a3836, M_DECK); topQuad(0, zA + gD / 2, hw - 0.03, gD / 2, GY + gH + 0.12); }
+      return;
+    }
     const fenceHex = brickWall ? shade(b.wall, 0.78) : [0x6e5a44, 0x7c7468, 0x5a4a3a][(hq(b.x, b.z, 913) * 3) | 0];
     const fH = brickWall ? 1.65 : 1.8, fT = brickWall ? 0.11 : 0.04;
     const fenceBrush = function () { if (brickWall) plain(fenceHex, M_BRICK, F_BLANK); else plain(fenceHex, M_BARN); };
@@ -2277,8 +2295,6 @@
       if (brickWall) { plain(0x9a958a); box((x0 + x1) / 2, (z0 + z1) / 2, Math.abs(x1 - x0) / 2 + 0.03, Math.abs(z1 - z0) / 2 + 0.03, GY + fH, GY + fH + 0.07); }
     };
     // garage or gate on the alley
-    const garage = rf.Wd >= 4.8 && hq(b.x, b.z, 914) < 0.33;
-    const gD = 5.6, gH = 2.75;
     let zFenceEnd = zA;
     if (garage) {
       const gw = hw - 0.03, t = 0.22, dW = Math.min(2.6, rf.Wd - 1.4), dH = 2.2, gz0 = zA, gz1 = zA + gD;
@@ -2411,24 +2427,27 @@
         pitch: HOUSE_PITCH_G, eave: 0.35, doors: HP.gW > 5 ? (hq(b.x, b.z, 0x7d2) < 0.5 ? 1 : 2) : 1 };
     }
     const chim = hq(b.x, b.z, 591) < 0.45 ? { x: bx + (hq(b.x, b.z, 592) < 0.5 ? -1 : 1) * (bhw - 0.7), z: -hd * 0.25, hw: 0.5, y0: base - 1.0, y1: ridge + 0.9 } : null;
+    // some of the boarded and the brick ones have a porch, half their front or all of it, for a hood
+    const pq = hq(b.x, b.z, 594), porch = mode !== "stucco" && bhw > 2.4 && pq < 0.42 ? { w: Math.max(3.8, Math.min(2 * bhw - 0.4, pq < 0.2 ? 2 * bhw : bhw * 1.1)), d: 1.9, y: 2.86, porch: true } : null;
     s = {
       x: b.x, z: b.z, rot: rot, w: b.w, d: b.d, st: st, fh: HOUSE_FH, mode: mode, seed: seed,
       wall: wall, trim: trim, roof: b.roofCol || 0x444040, glass: b.glass || 0x2b3238, door: door, shutters: shutters ? shut : null, arch: mode === "stucco",
       body: { cx: bx, hw: bhw, hd: hd }, px: px, pz: pz, pp: pp, rTop: rTop,
       kind: kind, pitch: pitch, eave: eave, rake: 0.3, base: base, ridge: ridge, alongX: alongX,
       bays: [front, side, front, side], win: { lo: lo[1], hi: hi[1], hx: hx, paired: vW === 3 },
-      doorW: 1.1, doorH: 2.25, hood: { w: 2.4, d: 1.3, y: 2.6 },
+      doorW: 1.1, doorH: 2.25, hood: porch || { w: 2.4, d: 1.3, y: 2.6 },
       chimney: chim, garage: garage, gs: HP.gs, driveOff: HP.driveOff, driveW: HP.driveW,
     };
+    if (porch) s.posts = porch.w > 6 ? [-porch.w / 2 + 0.11, -1.35, 1.35, porch.w / 2 - 0.11] : [-porch.w / 2 + 0.11, porch.w / 2 - 0.11];
     SPEC.set(b, s);
     return s;
   }
   function houseSpec(P, i) { const b = P && P.bldgs && P.bldgs[i]; return b && b.type === "house" ? houseSpecOf(P, vbOf(P, i)) : null; }
   /* THE SOLIDS A REAL SHELL IS KNOWN BY (b.over: tools/lib/far-over.mjs says how one is written), over a body already drawn. */
-  function overs(b) {
+  function overs(b, list, wall, roof) {
     frame(b.x, b.z, 0);
-    for (const s of b.over) {
-      plain(s[0]);
+    for (const s of list || b.over) {
+      plain(s[0] === -1 ? wall : s[0] === -2 ? roof : s[0]);
       if (s.length === 8) {
         const n = 8, x = s[1], z = s[2], r = s[3], R = s[5], y0 = s[4], y1 = s[6];
         for (let i = 0; i < n; i++) {
@@ -2453,15 +2472,32 @@
     frame(0, 0, 0);
   }
   function house(P, b) {
-    try { return houseDraw(P, b); } finally { VOFF = GY; }
+    try { const top = houseDraw(P, b); townLot(b, houseSpecOf(P, b)); return top; } finally { VOFF = GY; }
+  }
+  /* A town house's lot: its garage, drive, street line and trees stand beside its copy as they stand beside it (city/house_yard.js HL.far;
+     nothing for a house that no town laid out). The roof is the biggest slope that is written down for the house, or the rule's. */
+  function townLot(b, S) {
+    const HL = CBZ.houseLot; if (!b.uniform || !HL || !HL.far) return;
+    let roof = S.roof, wall = S.wall, big = 18, sloped = !b.over;
+    if (b.paint) { wall = b.paint[0]; sloped = b.paint[1] >= 0; roof = b.paint[1]; }
+    else for (const s of b.over || []) if (s.length > 8 && s[6] - s[5] > 0.8) {      // (a slope may be written as a leaf: a foot of no depth)
+      const a = (Math.max(s[2], s[8]) - Math.min(s[1], s[7])) * (Math.max(s[4], s[10]) - Math.min(s[3], s[9]));
+      if (a > big) { big = a; roof = s[0]; sloped = true; }
+    }
+    const L = HL.far(b.x, b.z, !sloped); if (!L) return;
+    VOFF = GY; overs(b, L, wall, roof);
   }
   // the copy of a real house: its body to the top of its walls, then what stands out of it
   function houseOver(b, S) {
     const mode = S.mode === "stucco" ? M_STUCCO : S.mode === "brick" ? M_BRICK : M_HOUSE, top = b.h + b.v.par, flX = S.arch ? F_ARCH : (S.shutters != null ? F_SPEC : 0);
     frame(b.x, b.z, 0); VOFF = 0;
-    facade(S.wall, b.real ? b.glass : S.glass, mode, b.fh || S.fh, HOUSE_BAY, b.h); bSeed = S.seed; bFl = flX;
-    walls(0, 0, b.w / 2, b.d / 2, FOOT, top, function (k) { bFl = flX; if (k === 0) { bFl |= F_DOOR; bDoor = DOOR_MID; } if (b.v.sides && !(bSide = b.v.sides[k])) bFl |= F_BLANK; });
-    if (b.real) parapet(0, 0, b.w / 2, b.d / 2, b.h, top, 0.3, S.wall, deckOf(b), true, copeOf(b));
+    // (b.paint: the facade's own colours, one above the other: tools/lib/far-over.mjs)
+    for (let q = b.paint || [0, 0, S.wall, top], i = 2, y0 = FOOT; i < q.length; i += 2) {
+      facade(q[i], b.real ? b.glass : S.glass, mode, b.fh || S.fh, HOUSE_BAY, b.h); bSeed = S.seed; bFl = flX;
+      walls(0, 0, b.w / 2, b.d / 2, y0, q[i + 1], function (k) { bFl = flX; if (k === 0) { bFl |= F_DOOR; bDoor = DOOR_MID; } if (b.v.sides && !(bSide = b.v.sides[k])) bFl |= F_BLANK; });
+      y0 = q[i + 1];
+    }
+    if (b.real) parapet(0, 0, b.w / 2, b.d / 2, b.h, top, 0.3, b.paint ? b.paint[b.paint.length - 2] : S.wall, deckOf(b), true, copeOf(b));
     else { plain(S.roof, M_DECK); topQuad(0, 0, b.w / 2, b.d / 2, top); }
     VOFF = GY; overs(b);
     let y = top; for (const s of b.over) y = Math.max(y, s[6]);
@@ -2503,18 +2539,24 @@
       else gable(G.cx, gzc, G.hw, ghd, gy, G.pitch, G.eave, false, roofHex, trim, function () { plain(S.wall, M_KIT); });
     }
     VOFF = GY;
-    if (FAR) { frame(0, 0, 0); oriented(b.x, b.z, Wd / 2, Dp / 2, rot, 0, ridge); return ridge; }
-    // a door hood over the front door (the middle bay)
-    const dx = bx, H = S.hood, hw2 = H.w / 2;
-    plain(roofHex, M_SHINGLE);
-    quad(dx - hw2, H.y + 0.15, hd, dx + hw2, H.y + 0.15, hd, dx + hw2, H.y - 0.15, hd + H.d, dx - hw2, H.y - 0.15, hd + H.d, 0, 1, 0.2, 0, 0, H.w, 1.33);
-    plain(trim);
-    quad(dx - hw2, H.y, hd, dx + hw2, H.y, hd, dx + hw2, H.y - 0.3, hd + H.d, dx - hw2, H.y - 0.3, hd + H.d, 0, -1, 0, 0, 0, H.w, 1.3);
-    quad(dx - hw2, H.y - 0.3, hd + H.d, dx + hw2, H.y - 0.3, hd + H.d, dx + hw2, H.y - 0.15, hd + H.d, dx - hw2, H.y - 0.15, hd + H.d, 0, 0, 1, 0, 0, H.w, 0.15);
     if (S.chimney) {
       plain(0x7a4a3a);
       box(S.chimney.x, S.chimney.z, S.chimney.hw, S.chimney.hw, S.chimney.y0, S.chimney.y1);
     }
+    // a door hood over the front door (the middle bay), or a porch: the porch from afar too
+    const dx = bx, H = S.hood, hw2 = H.w / 2, hy = H.y + 0.15 - H.d * 0.23;      // (hy: the eave of it)
+    if (!FAR || H.porch) {
+      plain(roofHex, M_SHINGLE);
+      quad(dx - hw2, H.y + 0.15, hd, dx + hw2, H.y + 0.15, hd, dx + hw2, hy, hd + H.d, dx - hw2, hy, hd + H.d, 0, 1, 0.2, 0, 0, H.w, H.d + 0.03);
+      plain(trim);
+      quad(dx - hw2, hy - 0.15, hd, dx + hw2, hy - 0.15, hd, dx + hw2, hy - 0.15, hd + H.d, dx - hw2, hy - 0.15, hd + H.d, 0, -1, 0, 0, 0, H.w, H.d);
+      quad(dx - hw2, hy - 0.15, hd + H.d, dx + hw2, hy - 0.15, hd + H.d, dx + hw2, hy, hd + H.d, dx - hw2, hy, hd + H.d, 0, 0, 1, 0, 0, H.w, 0.15);
+    }
+    if (H.porch) {
+      plain(0x8f8c84); box(dx, hd + H.d / 2, hw2, H.d / 2, FOOT, GY + 0.15);
+      if (!FAR) { plain(trim); for (const t of S.posts) box(dx + t, hd + H.d - 0.14, 0.07, 0.07, GY + 0.15, hy - 0.1); }
+    }
+    if (FAR) { frame(0, 0, 0); oriented(b.x, b.z, Wd / 2, Dp / 2, rot, 0, ridge); return ridge; }
     // THE LOT, far: its fence lines, walk and carport (city/house_metro.js
     // reads the lot off the ground and gives them in this frame)
     const MH = CBZ.metroHomes;
@@ -2604,7 +2646,7 @@
     // brick shed has its goods doors on a flank instead
     walls(b.x, b.z, hw, hd, FOOT, saw ? yE : yE + 0.6, function (k) {
       bFl = k === 0 ? (brick ? F_DOOR : F_DOCK | F_DOOR) : (brick && k === 2 ? F_GARAGE : 0);
-      if (k === 0) bDoor = brick ? DOOR_MID : 0;
+      if (k === 0) bDoor = DOOR_MID;
     });
     let top = yE + 0.6;
     if (saw) {
@@ -2670,16 +2712,9 @@
     const Wd = ns ? b.w : b.d, Dp = ns ? b.d : b.w, hw = Wd / 2, hd = Dp / 2;
     const seed = seedOf(b), deck = deckOf(b), fh = b.fh || 6, y1 = GY + b.h;
     facade(b.wall, b.glass, M_STRIP, fh, 3.2, b.h); bSeed = seed;
-    walls(0, 0, hw, hd, FOOT, y1 + 1.2, function (k) { bFl = k === 0 ? F_SHOP : 0; });
+    walls(0, 0, hw, hd, FOOT, y1 + 1.2, function (k) { bFl = k === 0 ? F_SHOP | F_DOOR : 0; if (k === 0) bDoor = DOOR_MID; });
     parapet(0, 0, hw, hd, y1, y1 + 1.1, 0.25, b.wall, deck);
     roofPlant(b, 0, 0, hw - 2, hd - 2, y1, "strip");
-    // the canopy on columns along the shop front
-    const nc = FAR ? -1 : Math.max(2, Math.round((Wd - 1) / 9));
-    if (!FAR) { plain(shade(b.wall, 0.78)); box(0, hd + 1.6, hw - 0.5, 1.6, GY + 3.55, GY + 3.95); plain(shade(b.wall, 0.9)); }
-    for (let i = 0; i <= nc; i++) {
-      const cx = -hw + 0.7 + i * (Wd - 1.4) / nc;
-      box(cx, hd + 2.9, 0.18, 0.18, FOOT, GY + 3.55, true);
-    }
     frame(0, 0, 0);
     aabb(b.x - b.w / 2, b.x + b.w / 2, b.z - b.d / 2, b.z + b.d / 2, 0, y1 + 1.2);
     return y1 + 1.2;
@@ -2690,17 +2725,18 @@
     const hw = b.w / 2, hd = b.d / 2, seed = seedOf(b), deck = deckOf(b), fh = b.fh || 6, y1 = GY + b.h;
     const hall = !!b.shop;
     facade(b.wall, b.glass, M_STRIP, fh, hall ? 3.2 : 6.0, b.h); bSeed = seed;
-    walls(b.x, b.z, hw, hd, FOOT, y1 + 1.2, function (k, len) {
-      bFl = 0;
-      if (k === 0 || k === 2) { bFl = (hall ? F_SHOP : 0) | F_DOOR; bDoor = Math.floor(baysFor(len) / 2); }
+    const dk = doorK(P, b);
+    walls(b.x, b.z, hw, hd, FOOT, y1 + 1.2, function (k) {
+      bFl = hall && (k === 0 || k === 2) ? F_SHOP : 0;
+      if (k === dk) { bFl |= F_DOOR; bDoor = DOOR_MID; }
     });
     parapet(b.x, b.z, hw, hd, y1, y1 + 1.1, 0.3, b.wall, deck);
     roofPlant(b, b.x, b.z, hw - 3, hd - 3, y1, "mall");
-    // entrance canopies (both long faces)
+    // the canopy over the way in
     if (!FAR) {
       plain(shade(b.wall, 0.75));
-      box(b.x, b.z + hd + 2.2, 7, 2.2, GY + 5.2, GY + 5.7);
-      box(b.x, b.z - hd - 2.2, 7, 2.2, GY + 5.2, GY + 5.7);
+      // (between the legs of the portal its near relief stands there: facades/bigbuildings.js)
+      box(b.x, b.z + (dk === 0 ? 1 : -1) * (hd + 2.2), 4.3, 2.2, GY + 4.8, GY + 5.14);
     }
     let top = y1 + 1.2;
     if (hall) {
@@ -2788,11 +2824,11 @@
     const mode = stone ? M_STONE : M_BRICK, bay = b.type === "pavilion" ? 3.6 : 3.2;
     const brush = function () { facade(b.wall, b.glass || 0x33414b, mode, fh, bay, b.h); bSeed = seed; bFl = F_ARCH; };
     brush();
-    const longX = hw >= hd;
+    const longX = hw >= hd, dk = doorK(P, b);
     const pitched = b.roof === "gable" || b.roof === "hip";
-    walls(b.x, b.z, hw, hd, FOOT, pitched ? y1 : y1 + 1.0, function (k, len) {
+    walls(b.x, b.z, hw, hd, FOOT, pitched ? y1 : y1 + 1.0, function (k) {
       bFl = F_ARCH;
-      if ((longX && (k === 0 || k === 2)) || (!longX && (k === 1 || k === 3))) { bFl |= F_DOOR; bDoor = Math.floor(baysFor(len) / 2); }
+      if (k === dk) { bFl |= F_DOOR; bDoor = DOOR_MID; }
     });
     let top;
     const roofHex = b.roofCol || 0x3c4a44;
@@ -3011,15 +3047,43 @@
   //  STREET FACES: which walls of a perimeter-block building face a street
   //  (shops, awnings and the lobby door go there, never on the courtyard)
   // ---------------------------------------------------------------------
-  function streetMasks(P) {
-    const B = P.bldgs, out = new Uint8Array(B.length);
-    const CELL = 120, grid = new Map();
+  /* WHICH SIDE THE STREET DOOR IS ON, one answer for the painted wall, the near relief and the building that is raised when
+     one walks up (city/metro_walkin.js): the plan's own face, else the side nearest its block's edge out of those this
+     type can have a door on. A door stands in the middle of that side. -1: no street door. */
+  function doorK(P, b) {
+    if (b.face && FACE_K[b.face] != null) return FACE_K[b.face];
+    if (b.v && b.v.door != null) return b.v.door;
+    let sides = 15;
+    if (b.type === "ware") return 0;                         // (its docks and its yard are laid to +z)
+    if (b.type === "strip") return 2;
+    if (b.type === "mall") sides = 5;
+    else if (b.type === "civic" || b.type === "pavilion") sides = (b.w >= b.d) === (b.kind !== "church") ? 5 : 10;      // (a church is entered at its gable)
+    const l = blockGrid(P).get(Math.floor(b.x / 120) * 100003 + Math.floor(b.z / 120));
+    let k0 = -1, near = 1e9;
+    for (const q of l || []) if (b.x >= q.x0 && b.x <= q.x1 && b.z >= q.z0 && b.z <= q.z1) {
+      const gap = [q.z1 - b.z - b.d / 2, q.x1 - b.x - b.w / 2, b.z - b.d / 2 - q.z0, b.x - b.w / 2 - q.x0];
+      for (let k = 0; k < 4; k++) if (sides >> k & 1 && gap[k] < near - 0.05) { near = gap[k]; k0 = k; }
+      break;
+    }
+    return k0 >= 0 ? k0 : sides === 10 ? 1 : 0;
+  }
+  // the door bits of a street front: a tower too tall for this device to raise has a locked one (city/metro_walkin.js)
+  function sealed(b) { const W = CBZ.metroWalkin; return !!(W && W.sealed && !b.real && W.sealed(b)); }
+  function doorBits(b) { return sealed(b) ? F_DOOR | F_GARAGE : F_DOOR; }
+  const BLOCKS = new WeakMap();
+  function blockGrid(P) {
+    let grid = BLOCKS.get(P); if (grid) return grid;
+    const CELL = 120; BLOCKS.set(P, grid = new Map());
     for (const k of P.blocks || []) {
       for (let ix = Math.floor(k.x0 / CELL); ix <= Math.floor(k.x1 / CELL); ix++)
         for (let iz = Math.floor(k.z0 / CELL); iz <= Math.floor(k.z1 / CELL); iz++) {
           const key = ix * 100003 + iz; let l = grid.get(key); if (!l) grid.set(key, l = []); l.push(k);
         }
     }
+    return grid;
+  }
+  function streetMasks(P) {
+    const B = P.bldgs, out = new Uint8Array(B.length), CELL = 120, grid = blockGrid(P);
     for (let i = 0; i < B.length; i++) {
       const b = B[i];
       if (b.face && FACE_K[b.face] != null) { out[i] = 1 << FACE_K[b.face]; continue; }
@@ -3104,13 +3168,44 @@
      that is kept is the same box, same colour, at every level. */
   const KIT_LOD_R = [0, 40, 110, 180];
   const KIT_PX = 0.0011;          // one pixel, in metres per metre of distance
-  const KIT_FALL = { brickhouse: "brick", victorian: "brick", artdeco: "stone", stone: "brick", brutalist: "brick" };
-  const KIT_CORNICE = { brick: 1, stone: 1, victorian: 1, brickhouse: 1, brutalist: 1 };
+  const KIT_FALL = { brickhouse: "brick", victorian: "brick", artdeco: "stone", stone: "brick", brutalist: "brick", walkup: "brick" };
+  const KIT_CORNICE = { walkup: 1, brick: 1, stone: 1, victorian: 1, brickhouse: 1, brutalist: 1 };
   function isRow(b) { return b.type === "row" || ((b.type === "office" || b.type === "apt") && b.style === "row"); }
+  /* THE SHEDS, SHOPS AND PUBLIC HALLS (city/facades/bigbuildings.js): which grammar, and what it must know of the building.
+     Its bays are the ones painted here. */
+  function worksDress(b) {
+    const k = b.kind || "";
+    if (b.h < 2.5) return null;
+    if (b.type === "ware") return k === "elevator-head" ? null : { style: b.style === "brick" ? "brickworks" : "warehouse", bay: b.style === "brick" ? 3.4 : 6.0, pp: b.roof === "saw" ? 0 : 0.6 };
+    if (b.type === "strip") return { style: "retail", bay: 3.2, pp: 1.2, shops: 2, big: k === "bigbox" || k === "cinema" };
+    if (b.type === "mall") return { style: "retail", bay: b.shop ? 3.2 : 6.0, pp: 1.2, shops: b.shop ? 3 : 0, big: true };
+    if (b.type === "civic" || b.type === "pavilion") {
+      const pitched = b.roof === "gable" || b.roof === "hip";
+      return { style: "civichall", use: k, brick: b.style !== "stone", bay: b.type === "pavilion" ? 3.6 : 3.2, pp: pitched ? 0 : 1.0 };
+    }
+    return null;
+  }
+  /* What is written over its door. A school and a church have their name from the plan; a firm gets one here, the same
+     wherever the building is drawn. */
+  const FIRMS = {
+    ware: ["Kessel Freight", "Dunmore Cold Store", "Alder & Pike", "Northgate Storage", "Tollan Packing", "Merrow Steel", "Harbin Paper", "Castor Tyre", "Ostrander Pumps", "Vale Bottling", "Brandt Tool & Die", "Lowry Cable"],
+    bigbox: ["Hollis Home", "Barnaby's", "Carpet Hall", "Valuemart", "Sportsyard", "Pinder Electric"],
+    restaurant: ["Rosa's", "The Copper Pan", "Golden Wok", "Mel's Grill", "Pancake Barn", "Taqueria Sol"],
+    autocentre: ["Tyre & Brake", "Fender's Auto", "Quick Lube", "Muffler King"],
+    cinema: ["Orpheum 8", "Regent Cinemas"], bank: ["Citizens Savings", "Merchants Trust"],
+    mall: ["Lambert's", "Whitlock & Co", "Fairmont", "The Galleria"], strip: ["Corner Plaza", "Maple Shops", "Station Row"],
+    school: ["Public School"], church: [""], government: ["Government House"], ministry: ["Ministry"], museum: ["Museum"], theatre: ["Theatre"], hall: ["City Hall"],
+  };
+  function worksName(b) {
+    if (b.name) return b.name;
+    const l = FIRMS[b.kind] || FIRMS[b.type]; return l ? l[(hq(b.x, b.z, 0x511) * l.length) | 0] : "";
+  }
   function kitGrammar(P, b) {
     if (typeof CBZ.facadeDef !== "function" || typeof CBZ.dressFacade !== "function") return null;
     if (CBZ.CONFIG && (CBZ.CONFIG.FACADE_KIT === false || CBZ.CONFIG.METRO_FACADES === false)) return null;
     if (!(b.h >= 2.5)) return null;               // no storey to dress (the planner emits a few zero-height lots)
+    const wk = worksDress(b);
+    if (wk) return CBZ.facadeDef(wk.style) ? wk.style : null;
     const g = grammarOf(P, b);
     const st = b.st || Math.max(1, Math.round(b.h / (b.fh || 3.2)));
     let id = null;
@@ -3133,6 +3228,8 @@
         id = b.style === "deco" ? "artdeco" : b.style === "stone" ? (b.roof === "mansard" ? "victorian" : "stone")
           : b.style === "brick" ? (b.roof === "mansard" ? "victorian" : "brick") : b.style === "stucco" ? "brick"
           : b.style === "concrete" || b.style === "panel" ? "brutalist" : null;
+        // flats with nobody trading under them (facades/walkup.js)
+        if (b.type === "apt" && !b.shop && (id === "brick" || id === "stone")) id = "walkup";
       }
     }
     for (let guard = 0; id && guard < 8; guard++) {
@@ -3163,8 +3260,14 @@
   function kitParts(P, b, mask) {
     const style = kitGrammar(P, b);
     if (!style) return null;
-    const parts = [];
-    if (isRow(b)) {
+    const parts = [], wk = worksDress(b);
+    if (wk) {
+      const face = b.type === "strip" && FACE_ROT[b.face] != null ? b.face : b.type === "strip" ? "s" : "n", ns = face === "n" || face === "s";
+      const w = ns ? b.w : b.d, d = ns ? b.d : b.w, st = Math.max(1, b.type === "ware" ? 1 : b.st || Math.round(b.h / (b.fh || 4)));
+      const dk = b.type === "strip" ? 0 : doorK(P, b);
+      parts.push({ own: wk, x: b.x, z: b.z, rot: b.type === "strip" ? FACE_ROT[face] : 0, w: w, d: d, fh: b.h / st, storeys: st, rTop: b.h, pp: wk.pp, wallTop: b.h + wk.pp, base: -1,
+        lip: 2.4, doorSide: KMAP[dk], noDoor: true, leaf: true, doorH: 2.3, grid: kitGrid(wk.bay, w, d, dk), allow: 15, shops: 0, front: wk.shops || 0, name: worksName(b) });
+    } else if (isRow(b)) {
       const rf = rowFrame(b), Wd = rf.Wd, Dp = rf.Dp;
       const fh = b.fh || 3.1, st = b.st || 2;
       const mansard = b.roof === "mansard";
@@ -3173,26 +3276,26 @@
       const bayX = bayW > 1.4 ? (hq(b.x, b.z, 679) < 0.5 ? -1 : 1) * (Wd / 2 - bayW / 2 - 0.35) : 0;
       parts.push({ x: b.x, z: b.z, rot: rf.rot, w: Wd, d: Dp, fh: fh, storeys: st, rTop: st * fh,
         pp: mansard ? 0.25 : parTop - st * fh, wallTop: mansard ? deckY : parTop, base: -1,
-        doorSide: 1, noDoor: !!b.shop, doorH: 2.85,
+        doorSide: 1, noDoor: !!b.shop, leaf: !b.shop, doorY: 0.55, doorH: 2.85,
         bayWin: bayW > 1.4 ? { x0: bayX - bayW / 2 - 0.04, x1: bayX + bayW / 2 + 0.04, y0: 0.50, y1: Math.min(st, 2) * fh - 0.10 } : null,
         // the street front only: a terrace's back faces the block's yards
         grid: kitGrid(2.3, Wd, Dp, b.shop ? -1 : 0), allow: 2, shops: b.shop ? 2 : 0 });
     } else if (b.type === "tower") {
       const sm = STYLE[b.style] || STYLE.glass, mode = sm[0], fh = b.fh || 3.9;
+      const dk = doorK(P, b);
       const tiers = b.tiers && b.tiers.length ? b.tiers : [{ w: b.w, d: b.d, y0: 0, y1: b.h, x: b.x, z: b.z }];
       for (let k = 0; k < tiers.length; k++) {
         const t = tiers[k], last = k === tiers.length - 1, first = k === 0;
         const par = last ? (mode === M_GLASS ? 2.4 : 1.3) : 1.0;
         const shift = first ? 0 : Math.max(0, (Math.floor(t.y0 / fh + 0.02) - 2) * fh);
         parts.push({ x: t.x, z: t.z, rot: 0, w: t.w, d: t.d, fh: fh, shift: shift, storeys: Math.max(1, Math.floor((t.y1 - shift) / fh + 0.02)), rTop: t.y1,
-          pp: par, wallTop: t.y1 + par, base: first ? -1 : t.y0, doorSide: 1, noDoor: !first, doorH: 2.3,
-          grid: kitGrid(bayOf(b, sm), t.w, t.d, first && mode !== M_GLASS ? 0 : -1), allow: 15,
+          pp: par, wallTop: t.y1 + par, base: first ? -1 : t.y0, doorSide: KMAP[dk], noDoor: !first, leaf: first, doorH: 2.3,
+          grid: kitGrid(bayOf(b, sm), t.w, t.d, first && mode !== M_GLASS ? dk : -1), allow: 15,
           shops: first && b.shop && mode !== M_GLASS ? 15 : 0 });
       }
     } else {
       const sm = STYLE[b.style] || STYLE.stone, mode = sm[0], fh = b.fh || 3.2;
-      let doorFace = -1;
-      for (let k = 0; k < 4; k++) if (mask & (1 << k)) { doorFace = k; break; }
+      const doorFace = mask ? doorK(P, b) : -1;
       let allow = 0, shops = 0;
       for (let k = 0; k < 4; k++) {
         const side = 1 << KMAP[k];
@@ -3201,7 +3304,7 @@
       }
       const par = slabPar(b), mans = b.roof === "mansard";
       parts.push({ x: b.x, z: b.z, rot: 0, w: b.w, d: b.d, fh: fh, storeys: Math.max(1, Math.floor(b.h / fh + 0.02)), rTop: b.h,
-        pp: mans ? 0.25 : par, wallTop: b.h + (mans ? 0.25 : par), base: -1, doorSide: doorFace >= 0 ? KMAP[doorFace] : 1, noDoor: doorFace < 0, doorH: 2.3,
+        pp: mans ? 0.25 : par, wallTop: b.h + (mans ? 0.25 : par), base: -1, doorSide: doorFace >= 0 ? KMAP[doorFace] : 1, noDoor: doorFace < 0, leaf: doorFace >= 0, doorH: 2.3,
         grid: kitGrid(bayOf(b, sm), b.w, b.d, mode !== M_GLASS ? doorFace : -1), allow: allow, shops: shops });
     }
     for (const p of parts) p.style = style;
@@ -3232,9 +3335,9 @@
     const ctx = {
       ox: pt.x, oz: pt.z, w: pt.w, d: pt.d, storeys: pt.storeys, FH: pt.fh, WT: 0.3, rTop: pt.rTop - sh, pp: pt.pp,
       doorSide: pt.doorSide, slabCx: 0, slabCz: 0, slabW: pt.w - 0.6, slabD: pt.d - 0.6,
-      garageGround: false, showroom: false, civic: null, dress: { style: pt.style },
-      grid: pt.grid, doorW: 1.3, doorH: pt.doorH, noDoor: pt.noDoor,
-      pal: { wall: wall, stone: shade(wall, 1.14), dirt: 0x2a2420, kind: pt.style === "brick" || pt.style === "brickhouse" ? "brick" : "ashlar", id: null },
+      garageGround: false, showroom: false, civic: null, dress: Object.assign({}, pt.own, { style: pt.style }), lite: !!pt.lite,
+      grid: pt.grid, doorW: DOOR_W, doorH: pt.doorH, noDoor: pt.noDoor, doorTint: function (leaf, rail) { pt.paint = [leaf, rail]; },
+      pal: { wall: wall, stone: shade(wall, 1.14), dirt: 0x2a2420, kind: pt.style === "brick" || pt.style === "brickhouse" || pt.style === "walkup" ? "brick" : "ashlar", id: null },
       color: wall, TRIM: shade(wall, 1.16), BASE: shade(wall, 0.6), PIL: shade(wall, 1.06), MULL: 0x39404a,
       hash: kitHash(pt.x, pt.z),
       dbox: bx, lbox: bx, plat: nop, disc: nop, plaque: nop, seal: nop,
@@ -3242,6 +3345,7 @@
     };
     CBZ.dressFacade(ctx);
     pt.boxes = boxes; pt.rounds = rounds;
+    pt.sign = ctx.__sign || null; pt.faced = ctx.__faced || null;
     pt.glass = ctx.__glass || null;             // the colours the grammar declared as glass (F.glass)
   }
 
@@ -3272,9 +3376,11 @@
   }
   function kitKeep(pt, lod) {
     lod = lod | 0;
-    const hw = pt.w / 2, hd = pt.d / 2, e = 0.01, allow = pt.allow, yTop = pt.wallTop + KIT_TOPLIP;
+    const hw = pt.w / 2, hd = pt.d / 2, e = 0.01, allow = pt.allow, yTop = pt.wallTop + (pt.lip || KIT_TOPLIP);
     const A = pt.anchor, d0 = KIT_LOD_R[Math.max(0, Math.min(KIT_LOD_R.length - 1, lod))];
-    let sizeMin = KIT_PX * d0, flatMin = 0.45 * sizeMin;
+    // (a phone: a works' relief is its fronts where it is under a hand deep, and nothing thinner than two fingers)
+    const lean = pt.own && CBZ.isMobileDevice, s0 = lean ? 0.1 : 0, f0 = lean ? 0.17 : 0;
+    let sizeMin = Math.max(s0, KIT_PX * d0), flatMin = Math.max(f0, 0.45 * sizeMin);
     const cuts = kitCuts(pt), sub = CBZ.FACADE_F && CBZ.FACADE_F.subtractBox;
     const out = [];
     let q = pt.boxes;
@@ -3297,14 +3403,15 @@
       const ex = x1 - x0, ey = y1 - y0, ez = z1 - z0, thin = Math.min(ex, ey, ez);
       // GLASS: a dark pane or spandrel laid over an opening. The shader's
       // glass is there already (and reflects, and lights up at night)
-      if (thin < 0.3 && ((pt.glass && pt.glass.has(col)) || (lum8(col) < 0.175 && ex * ey * ez / thin >= 0.45))) { KSTAT.glass++; continue; }
+      if (!pt.own && thin < 0.3 && ((pt.glass && pt.glass.has(col)) || (lum8(col) < 0.175 && ex * ey * ez / thin >= 0.45))) { KSTAT.glass++; continue; }
       // inside the footprint in plan: a crown, roof plant, or buried in the
       // shell. The fabric owns the roofline.
       if (x0 >= -hw - e && x1 <= hw + e && z0 >= -hd - e && z1 <= hd + e) { KSTAT.roof++; continue; }
       y1 = Math.min(y1, yTop); y0 = Math.max(y0, -0.3);
       if (y1 - y0 < 0.02) { KSTAT.roof++; continue; }
-      // which face it dresses: the one it stands proud of most
-      const p0 = -hd - z0, p1 = z1 - hd, p2 = -hw - x0, p3 = x1 - hw;
+      // which face it dresses: the one it stands proud of most (a band that turns the corner is as proud of the next wall:
+      // it belongs to the one it runs along)
+      const run = ex >= ez ? 0.02 : -0.02, p0 = -hd - z0 + run, p1 = z1 - hd + run, p2 = -hw - x0, p3 = x1 - hw;
       let s = 0, pm = p0;
       if (p1 > pm) { s = 1; pm = p1; } if (p2 > pm) { s = 2; pm = p2; } if (p3 > pm) { s = 3; pm = p3; }
       if (!(allow & (1 << s))) { KSTAT.face++; continue; }
@@ -3318,8 +3425,7 @@
       const along = s < 2 ? x1 - x0 : z1 - z0, deep = s < 2 ? z1 - z0 : x1 - x0;
       if (A) {
         const dy = Math.max(y0 - A.y, 0, A.y - y1) - A.slack;
-        if (dy > d0) { sizeMin = KIT_PX * dy; flatMin = 0.45 * sizeMin; }
-        else { sizeMin = KIT_PX * d0; flatMin = 0.45 * sizeMin; }
+        sizeMin = Math.max(s0, KIT_PX * Math.max(dy, d0)); flatMin = Math.max(f0, 0.45 * sizeMin);
       }
       if (Math.min(along, y1 - y0) < sizeMin) { KSTAT.lod++; continue; }
       out.push([x0, x1, y0, y1, z0, z1, col, deep < flatMin ? s : -1]);
@@ -3480,6 +3586,13 @@
     if (!(y0 <= 0.05 || (inX && inZ && y0 > yb + e && y0 <= yt)) && !(I && buried(self, 1, -1, y0, x0, x1, z0, z1)))
       quad(x0, Y0, z1, x1, Y0, z1, x1, Y0, z0, x0, Y0, z0, 0, -1, 0, x0, y0, x1, y0);
   }
+  // a works' own box: brick and ashlar as this file's walls have them, its glass as a glazed screen
+  const FACED = { brick: M_BRICK, ashlar: M_STONE, metal: M_METAL };
+  function ownBrush(pt, hex, seed) {
+    const gl = pt.glass && pt.glass.has(hex);
+    kitBrush(hex, seed, pt.fh, gl ? M_GLASSROOF : pt.faced && FACED[pt.faced[hex]] || M_KIT);
+    if (gl) hexG(hex); else if (bMode !== M_KIT) bFl = F_BLANK;
+  }
   function kitBrush(hex, seed, fh, mode) {
     hexC(hex); bMode = mode || M_KIT; bFl = 0; bFh = q10(fh); bBay = 10; bTop = 0; bBays = 0; bDoor = 255; bSeed = seed; bVar = 0;
   }
@@ -3510,6 +3623,56 @@
       put(-span / 2 + 0.5, span / 2 - 0.5, fTop, fTop + 0.14, 0, 0.3);         // ledge over the fascia
     }
   }
+  /* THE STREET DOOR IN THE NEAR RELIEF: the leaves the real building hangs (city/buildings.js makeDoorPanel: 1.6 m clear,
+     2.25 m high), in the colour the grammar gives them, in a frame that stands out of the wall by a hand so that they
+     sit back in it. Written into its cell's own mesh, so it costs no draw and goes with the building when the walk-in
+     one takes over; that one is handed the same paint (P.doorPaint). */
+  const DOOR_W = 1.6, DOOR_WOOD = [0x3e2616, 0x4c301c, 0x30201a, 0x4a3020], DOOR_PAIR = { brickhouse: 1, victorian: 1 };
+  function kitDoor(P, i, b, pt, seed, lod) {
+    const s = pt.doorSide, horiz = s < 2, out = (s === 0 || s === 2) ? -1 : 1, half = horiz ? pt.d / 2 : pt.w / 2;
+    const def = CBZ.facadeDef(pt.style), shop = !!((pt.shops | pt.front) >> s & 1), low = b.type !== "office" && b.type !== "tower" && b.h < 2.5 * (b.fh || 3.2);
+    const timber = !shop && !!(DOOR_PAIR[pt.style] || def && def.leaf === "timber" || low && !(def && def.door));
+    const wood = !!(def && def.leaf === "timber"), T = DOOR_WOOD[(hq(b.x, b.z, 0x1d4) * 4) | 0];
+    // (as the building hangs them: a public pair in stained wood, a house's in the paint its grammar picks, glass in dark metal)
+    const paint = wood ? [T, shade(T, 1.9), 1] : timber ? (pt.paint || [shade(pt.wall, 0.5), shade(pt.wall, 0.7)]) : [0x2a2e33, 0x2a2e33], y0 = pt.doorY || 0.03, y1 = y0 + 2.2, W = DOOR_W / 2;
+    const leaf = wood ? shade(T, 1.45) : paint[0];
+    if (timber) (P.doorPaint || (P.doorPaint = {}))[i] = paint;
+    const put = function (t0, t1, a, b, p1) {
+      const n0 = out > 0 ? half : -half - p1, n1 = out > 0 ? half + p1 : -half;
+      if (horiz) kitBox(pt, t0, t1, a, b, n0, n1, -1, -1); else kitBox(pt, n0, n1, a, b, t0, t1, -1, -1);
+    };
+    if (sealed(b)) {                                         // let down and padlocked: guides, hood, slats, bottom rail
+      kitBrush(0x33363a, seed, pt.fh);
+      for (const g of [-1, 1]) put(g > 0 ? W : -W - 0.12, g > 0 ? W + 0.12 : -W, y0 - 0.03, y1 + 0.02, 0.13);
+      put(-W - 0.12, W + 0.12, y1 + 0.02, y1 + 0.32, 0.24); put(-W, W, y0, y0 + 0.09, 0.09);
+      kitBrush(0x6d7274, seed, pt.fh); put(-W, W, y0, y1 + 0.02, 0.05);
+      if (lod < 2) for (let y = y0 + 0.22, k = lod < 1 && !CBZ.isMobileDevice ? 0.13 : 0.3; y < y1 - 0.05; y += k) put(-W, W, y, y + k * 0.45, 0.07);
+      return;
+    }
+    const near = lod < 1 && !CBZ.isMobileDevice, leaves = shop ? [[-W, W]] : [[-W, 0], [0, W]];
+    kitBrush(shade(pt.wall, 0.42), seed, pt.fh);
+    for (const g of [-1, 1]) put(g > 0 ? W : -W - 0.09, g > 0 ? W + 0.09 : -W, y0 - 0.03, y1 + 0.09, 0.14);        // the frame
+    put(-W, W, y1, y1 + 0.09, 0.14);
+    if (!pt.doorY) { kitBrush(shade(pt.wall, 1.12), seed, pt.fh); put(-W - 0.2, W + 0.2, y0 - 0.06, y0, 0.34); }    // the threshold
+    kitBrush(leaf, seed, pt.fh);
+    if (timber || lod >= 2) put(-W, W, y0, y1, 0.03);
+    if (lod >= 2) return;
+    for (const L of leaves) {
+      const a = L[0] + 0.015, b = L[1] - 0.015, st = timber ? 0.12 : 0.075, free = shop ? b - 0.12 : L[0] < 0 ? b - 0.09 : a + 0.09;
+      kitBrush(leaf, seed, pt.fh);
+      put(a, a + st, y0, y1, 0.065); put(b - st, b, y0, y1, 0.065);
+      put(a + st, b - st, y0, y0 + 0.2, 0.065); put(a + st, b - st, y1 - st, y1, 0.065);
+      if (timber) {
+        put(a + st, b - st, y0 + 0.92, y0 + 1.06, 0.065);
+        kitBrush(paint[1], seed, pt.fh);
+        if (near) for (const q of [[y0 + 0.28, y0 + 0.84], [y0 + 1.14, y1 - 0.2]]) put(a + st + 0.06, b - st - 0.06, q[0], q[1], 0.05);
+      } else {
+        kitBrush(0x26313a, seed, pt.fh, M_GLASSROOF); hexG(0x26313a);
+        put(a + st, b - st, y0 + 0.2, y1 - st, 0.03);
+      }
+      if (near) { kitBrush(timber ? 0xb08a44 : 0xb9bcbe, seed, pt.fh); if (timber) put(free - 0.03, free + 0.03, y0 + 0.93, y0 + 1.05, 0.12); else put(free - 0.02, free + 0.02, y0 + 0.75, y0 + 1.45, 0.13); }
+    }
+  }
   /* ONE building, as a resumable state: every part run through its
      grammar and kept (one part per step), the palette fitted to the wall,
      then the boxes written a chunk at a time. kitStep returns true when the
@@ -3523,7 +3686,7 @@
     if (!parts) return null;
     const A = KIT_ANCHOR;
     for (const pt of parts) {
-      pt.wall = b.wall;
+      pt.wall = b.wall; pt.lite = !!pt.own && (lod >= 2 || !!CBZ.isMobileDevice);
       if (A) pt.anchor = { y: A.y - GY, slack: A.slack };
     }
     return { b: b, parts: parts, lod: lod, seed: seedOf(b), pi: 0, ph: 0, g: null, wi: 0, wb: 0, idx: null };
@@ -3538,6 +3701,7 @@
       else { kitKeep(pt, S.lod); pt.boxes = pt.rounds = null; S.ph = 0; S.pi++; }
       if (now() >= end) return false;
     }
+    if (!S.g && parts[0].own) S.g = [1, 1, 1];
     if (!S.g) { S.g = kitGain(parts, S.b.wall, S.b.style); kitColourNote(parts[0].style, parts, S.g, S.b.wall); }
     const g = S.g, seed = S.seed;
     while (S.wi < parts.length) {
@@ -3553,7 +3717,7 @@
         const stop = Math.min(K.length, S.wb + KIT_CHUNK);
         for (let i = S.wb; i < stop; i++) {
           const bx = K[i];
-          if (bx[6] !== last) { last = bx[6]; kitBrush(gained(last, g), seed, pt.fh); }
+          if (bx[6] !== last) { last = bx[6]; if (pt.own) ownBrush(pt, last, seed); else kitBrush(gained(last, g), seed, pt.fh); }
           kitBox(pt, bx[0], bx[1], bx[2], bx[3], bx[4], bx[5], bx[7], i);
         }
         S.wb = stop;
@@ -3570,6 +3734,9 @@
         else kitBox(pt, r.x - r.r, r.x + r.r, r.y - r.r, r.y + r.r, r.z - r.r, r.z + r.r, -1, -1);
       }
       if (pt.shops) kitStorefront(pt, seed, pt.wall);
+      else if (pt.front) { pt.shops = pt.front; kitStorefront(pt, seed, pt.wall); pt.shops = 0; }
+      if (pt.leaf && J && S.b.h > 2.9) kitDoor(J.P, J.kb.i, S.b, pt, seed, S.lod | 0);
+      if (pt.sign && pt.name && J) (J.signs || (J.signs = [])).push([J.kb.i, pt, S.b]);
       frame(0, 0, 0);
       pt.kept = pt.keptR = null;
       S.wi++; S.wb = 0; S.idx = null;
@@ -3599,6 +3766,45 @@
     }
     return Array.from(byKey.values()).sort(function (a, b) { return a.iz - b.iz || a.ix - b.ix; });
   }
+  /* THE NAME, city/shop_signs.js's own letters on the grammar's panel. A building keeps its far sign: the cell takes it in and lets it go. */
+  const SIGNS = new WeakMap();
+  const lamp8 = function (hex) { const f = function (s) { const c = ((hex >> s) & 255) / 255; return Math.round(Math.min(1, c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878)) * 255); }; return (f(16) << 16) | (f(8) << 8) | f(0); };
+  function nameMesh(q, on, text, style) {
+    const pale = lum8(on) > 0.3, stone = style === "civichall" || style === "brickworks";
+    return CBZ.shopSign.mesh({ style: stone ? "pin" : "letters", text: text, w: q.w, h: q.h, back: 0, letter: q.h * (stone ? 0.5 : 0.6), maxText: q.w - 0.3,
+      panel: on, face: stone || pale ? 0x1c1d20 : 0xd9d5c8, trim: 0x121314 });
+  }
+  // the same name on the real building (its group's own frame): made anew each time that building is raised (what a building takes down with it is let go for good)
+  function shellSign(b0, built, style) {
+    const q = built.kitSign, text = worksName(b0); if (!q || !text || !CBZ.shopSign) return null;
+    const m = nameMesh(q, lamp8(q.on != null ? q.on : built.color || 0x8b8f94), text, style); m.name = "metro sign"; m.raycast = noRaycast; m.userData.shopSign = true;
+    const s = q.s, n = (s < 2 ? built.d : built.w) / 2 + q.proj + 0.012;
+    m.position.set(s < 2 ? 0 : s === 3 ? n : -n, q.y, s < 2 ? (s === 1 ? n : -n) : 0);
+    m.rotation.y = [Math.PI, 0, -Math.PI / 2, Math.PI / 2][s];
+    built.group.add(m);
+    return m;
+  }
+  function signFor(P, i, pt, b) {
+    let m = SIGNS.get(P.bldgs[i]); if (m) return m;
+    const q = pt.sign, s = q.s, n = (s < 2 ? pt.d : pt.w) / 2 + q.proj + 0.012, lx = s < 2 ? 0 : s === 3 ? n : -n, lz = s < 2 ? (s === 1 ? n : -n) : 0, c = Math.cos(pt.rot || 0), k = Math.sin(pt.rot || 0);
+    m = nameMesh(q, lamp8(q.on != null ? q.on : pt.wall), pt.name, pt.style);
+    m.position.set(pt.x + lx * c + lz * k, GY + (+b.y || 0) + q.y, pt.z - lx * k + lz * c);
+    m.rotation.y = (pt.rot || 0) + [Math.PI, 0, -Math.PI / 2, Math.PI / 2][s];
+    m.name = "metro sign"; m.raycast = noRaycast; m.matrixAutoUpdate = false; m.updateMatrix();
+    SIGNS.set(P.bldgs[i], m);
+    return m;
+  }
+  function cellSigns(P, cell, list) {
+    for (const q of cell.signs || []) if (q[1].parent) q[1].parent.remove(q[1]);
+    cell.signs = null; cell.plan = P;
+    if (!list || !cell.root || !CBZ.shopSign) return;
+    cell.signs = list.map(function (l) { return [l[0], signFor(P, l[0], l[1], l[2])]; });
+    for (const q of cell.signs) { q[1].visible = false; cell.root.add(q[1]); }
+  }
+  function lightSigns(cell) {
+    const cut = cell.plan && cell.plan.__cut;
+    for (const q of cell.signs || []) q[1].visible = !!cell.shown && !(cut && cut.has(q[0]));
+  }
   const KIT_SWAP = { value: 1e9 };
   function kitMesh(cell, k) {
     /* THE RELIEF COMES OUT OF THE WALL. A cell's window frames, sills and cornices stood there from one picture to the next, on
@@ -3622,6 +3828,7 @@
   // a cell's meshes: shown / cast shadows (metro.js)
   function showKit(cell, on, shadow) {
     const ms = cell.meshes;
+    if (cell.shown !== !!on || on) { cell.shown = !!on; lightSigns(cell); }
     if (!ms) return;
     for (let k = 0; k < ms.length; k++) {
       const v = on && k < (cell.chunks | 0);
@@ -3643,6 +3850,7 @@
       m.updateMatrix();
       m.visible = false;
     }
+    cellSigns(null, cell, null); cell.shown = false;
     cell.built = false; cell.chunks = 0; cell.kitChunkRngs = null; cell.kitDirty = false;
   }
 
@@ -4123,6 +4331,7 @@
       meshes[k].visible = false;
     }
     cell.chunks = J.chunks.length;
+    cellSigns(J.P, cell, J.signs);
     cell.built = true;
     cell.lodBuilt = J.lod;
     J.chunks = null; J.chunkRngs = null; J.curRng = null;
@@ -4254,7 +4463,7 @@
     }
     for (const c of P.__mfKit || []) {
       if (c.idx.indexOf(i) < 0) continue;
-      c.kitDirty = true;
+      c.kitDirty = true; lightSigns(c);
       if (c.built && c.meshes && c.kitChunkRngs) {
         for (let k = 0; k < (c.chunks | 0); k++) {
           const m = c.meshes[k];
@@ -4393,7 +4602,7 @@
     // the fabric's view of every building of a plan (variants; the plan's own
     // object where the building is drawn as planned)
     variants: planVariants,
-    disposeKit: disposeKit, showKit: showKit, kitGrammar: kitGrammar, kitParts: kitParts, kitStats: KSTAT, KIT_CELL: KIT_CELL, KIT_REACH: KIT_REACH, KIT_LOD_R: KIT_LOD_R,
+    disposeKit: disposeKit, showKit: showKit, kitGrammar: kitGrammar, worksDress: worksDress, worksName: worksName, shellSign: shellSign, doorFace: function (P, b) { const k = doorK(P, b); return k >= 0 ? "nesw"[k] : null; }, kitParts: kitParts, kitStats: KSTAT, KIT_CELL: KIT_CELL, KIT_REACH: KIT_REACH, KIT_LOD_R: KIT_LOD_R,
     setFreeFar: function (on) { FREE_FAR = !!on; },
     _glsl: { pars: MF_PARS, main: MF_MAIN },
   };

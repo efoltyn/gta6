@@ -214,7 +214,7 @@
 
   C._hang = function (o) {
     if (!o || !isFinite(o.x) || !isFinite(o.y) || !isFinite(o.z)) return null;
-    if (o.face) return plate(o);
+    if (o.face && o.face.isMaterial) return plate(o);          // (a number there is how far off a printed dial lies: city/fitout.js)
     const r = o.r > 0 ? o.r : 0.15;
     const s = {
       ref: o.group ? weak(o.group) : null, x: o.x, y: o.y, z: o.z, yaw: o.yaw || 0, r: r,

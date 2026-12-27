@@ -12,7 +12,7 @@
    crew (city/playergang.js). What did not exist was the PLACE between them:
    you could own a lot only as a row on a phone app, you could build anywhere
    on the planet regardless of whose land it was, and nothing on the street
-   told you a building was for sale. This file is that place. It owns no
+   told you a house was for sale. This file is that place. It owns no
    ledger of its own: ownership is zillow's, the teardown is structural.js +
    demolition.js's, the pieces are building.js's, the crew is
    compoundcrew.js's. It adds:
@@ -23,12 +23,14 @@
         where a gate belongs, and a small persisted record (name, cleared,
         data) for the systems that live on it. CBZ.cityPlots is the contract
         the builder and the crew read.
-     2. THE SIGN. Walk down a street and the lots on the market carry a real
-        estate sign at the curb with the live asking price. The sign is the
-        whole listing: its verbs are on it (buy it, finance it on its wheel;
-        on a house, take the lockbox key and look round first, city/
-        realestate.js), and when it sells it says SOLD and then it is gone.
-        (It used to open a listing card with the same two buttons on it.)
+     2. THE SIGN. The houses and the parcels that are UP FOR SALE (city/
+        zillow.js onMarket: a couple in a street) have the agency's board
+        at the kerb (city/salesign.js) with the live asking price. Its verbs
+        are on it (buy it, finance it on its wheel; on a house, take the
+        lockbox key and look round first, city/realestate.js), and once it is
+        bought it carries a SOLD rider for a while and then it is gone. A
+        shop, an office or a block is sold by the agent and on the phone,
+        with no board; the public's buildings are not sold at all.
      3. THE ADDRESS POST. Every lot you own has one at its gate, and what you
         do with the lot you do there, with your hands: look it over (a line,
         what it is worth and what the bank is owed on it), STAND ITS FOR SALE
@@ -100,14 +102,17 @@
   /* THE FRONTAGE: the lot edge the building's door faces. Measured, not
      trusted: the edge the door POINT sits nearest is the street side whatever
      sign convention a builder used for the door normal. A lot with no door
-     faces +z. */
+     faces +z. A filling station's shop stands across the back of its lot, so
+     there the edge nearest its door is the wrong one (the sign stood among the
+     shelves): it faces the way its door looks. */
   function frontOf(lot, rect) {
     const b = lot.building, d = b && b.door;
     let side = lot.isLandParcel ? ([0,2,3,1][lot.side] ?? 2) : 2;  // 0 -z, 1 +x, 2 +z, 3 -x
     if (d && isFinite(d.x) && isFinite(d.z) && !(b && b.park)) {
       const dd = [Math.abs(d.z - rect.minZ), Math.abs(rect.maxX - d.x), Math.abs(rect.maxZ - d.z), Math.abs(d.x - rect.minX)];
       let best = 0; for (let i = 1; i < 4; i++) if (dd[i] < dd[best]) best = i;
-      side = best;
+      const st = stationOf(b);
+      side = st ? (Math.abs(st.door.nx) > 0.5 ? (st.door.nx > 0 ? 1 : 3) : st.door.nz > 0 ? 2 : 0) : best;
     }
     const cx = (rect.minX + rect.maxX) / 2, cz = (rect.minZ + rect.maxZ) / 2;
     if (side === 0) return { x: cx, z: rect.minZ, nx: 0, nz: -1, side: 0 };
@@ -115,6 +120,7 @@
     if (side === 2) return { x: cx, z: rect.maxZ, nx: 0, nz: 1, side: 2 };
     return { x: rect.minX, z: cz, nx: -1, nz: 0, side: 3 };
   }
+  function stationOf(b) { return b && b.stationRec && b.stationRec.door ? b.stationRec : null; }
   function listing(lot) { const z = Z(); return z && z.listingForLot ? z.listingForLot(lot) : null; }
   function nameFor(lot) {
     const rec = listing(lot);
@@ -187,6 +193,7 @@
       const plot = makePlot(lot);
       plots.set(id, plot);
       lockDoors(lot, true);
+      if (!_loading && hadBoard(lot)) markSold(lot);      // (bought on the phone or from the agent: the rider goes up all the same)
       // a pad the save says you cleared, on a world that rebuilt it (a new
       // run, a reset): take it down again, quietly, straight to the pad.
       if (plot._rec.cleared && !lot.demolished) restoreCleared(plot);
@@ -461,13 +468,7 @@
     if (M) return M;
     const cm = CBZ.cmat || function (c) { return new THREE.MeshLambertMaterial({ color: c }); };
     M = {
-      post: cm(0xf1efe8), arm: cm(0xf1efe8), chain: cm(0x3a3d42), steel: cm(0x23262b), box: cm(0x1d2024),
-      concrete: cm(0x8e9193),
-      postG: new THREE.BoxGeometry(0.09, 2.15, 0.09),
-      armG: new THREE.BoxGeometry(1.15, 0.07, 0.07),
-      chainG: new THREE.BoxGeometry(0.012, 0.16, 0.012),
-      boardG: new THREE.BoxGeometry(0.92, 0.62, 0.025),
-      footG: new THREE.BoxGeometry(0.18, 0.05, 0.18),
+      steel: cm(0x23262b), box: cm(0x1d2024), concrete: cm(0x8e9193),
       apostG: new THREE.BoxGeometry(0.11, 1.12, 0.11),
       mboxG: new THREE.BoxGeometry(0.26, 0.24, 0.5),
       mlidG: new THREE.CylinderGeometry(0.13, 0.13, 0.5, 12, 1, false, 0, Math.PI),
@@ -475,29 +476,6 @@
       baseG: new THREE.BoxGeometry(0.34, 0.08, 0.34),
     };
     return M;
-  }
-  function paintSale(ctx, W, H, price, tag) {
-    ctx.fillStyle = "#fbfaf6"; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = "#c8202b"; ctx.fillRect(0, 0, W, H * 0.34);
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold " + Math.round(H * 0.22) + "px Arial, Helvetica, sans-serif";
-    ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(tag, W / 2, H * 0.18);
-    if (tag === "SOLD") {
-      // the whole board is the word, the way an agent's rider covers the price
-      ctx.fillStyle = "#c8202b"; ctx.fillRect(0, 0, W, H * 0.72);
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "bold " + Math.round(H * 0.44) + "px Arial, Helvetica, sans-serif";
-      ctx.fillText("SOLD", W / 2, H * 0.38);
-    }
-    ctx.fillStyle = "#1b1d21";
-    ctx.font = "bold " + Math.round(H * 0.2) + "px Arial, Helvetica, sans-serif";
-    ctx.fillText(price, W / 2, H * 0.56);
-    ctx.fillStyle = "#c8202b"; ctx.fillRect(W * 0.08, H * 0.74, W * 0.84, 3);
-    ctx.fillStyle = "#3a3f46";
-    ctx.font = "bold " + Math.round(H * 0.1) + "px Arial, Helvetica, sans-serif";
-    ctx.fillText("KEYSTONE REALTY", W / 2, H * 0.86);
-    ctx.strokeStyle = "#1b1d21"; ctx.lineWidth = 6; ctx.strokeRect(3, 3, W - 6, H - 6);
   }
   function paintPlate(ctx, W, H, num) {
     ctx.fillStyle = "#15171a"; ctx.fillRect(0, 0, W, H);
@@ -508,11 +486,7 @@
   }
   /* A sign's picture is a PAINTER, not a canvas: cm.draw(fn) records what the
      sign says and the canvas exists only while three uploads it, the first
-     frame the sign is drawn (core/texfree.js lazyCanvasTexture). The pooled
-     for-sale signs are painted when a lot is assigned, often far out of
-     sight, and each held its 512 x 352 canvas (0.7 MB) from then on: 5.5 MB
-     of canvases at the phone boot for signs nobody had looked at. A repaint
-     (a new price) re-uploads by running the newest painter. */
+     frame the sign is drawn (core/texfree.js lazyCanvasTexture). */
   function makeCanvasMat(w, h) {
     let painter = null;
     const paint = function (ctx) { if (painter) painter(ctx, w, h); };
@@ -536,7 +510,7 @@
   // property line it moves out onto the sidewalk band instead)
   function frontGap(lot, f) {
     const b = lot.building;
-    if (!b || lot.demolished || !(b.w > 0) || !(b.d > 0) || b.park) return 99;
+    if (!b || lot.demolished || !(b.w > 0) || !(b.d > 0) || b.park || stationOf(b)) return 99;
     if (f.side === 0) return (b.oz - b.d / 2) - f.z;
     if (f.side === 2) return f.z - (b.oz + b.d / 2);
     if (f.side === 1) return f.x - (b.ox + b.w / 2);
@@ -551,7 +525,9 @@
     const gap = frontGap(lot, f);
     const ins = gap > inset + 0.8 ? inset : Math.max(-1.1, gap - 0.7);
     const tx = -f.nz, tz = f.nx;                       // along the frontage
-    const along = Math.min(9, ((f.side === 0 || f.side === 2) ? (r.maxX - r.minX) : (r.maxZ - r.minZ)) * 0.3) * sideSign;
+    const wide = (f.side === 0 || f.side === 2) ? r.maxX - r.minX : r.maxZ - r.minZ;
+    // (a filling station's two drives take the frontage but its middle)
+    const along = stationOf(lot.building) ? 0 : Math.min(9, wide * 0.3) * sideSign;
     return { x: f.x - f.nx * ins + tx * along, z: f.z - f.nz * ins + tz * along, yaw: Math.atan2(f.nx, f.nz), f: f };
   }
   // a sign stands just inside the frontage, off to one side of the door so it
@@ -564,19 +540,25 @@
     return Number.isFinite(y) ? y : 0;
   }
   function markerSpot(lot) { return spotAt(lot, 2.4, -1); }
+  /* The agency's board (city/salesign.js), stood where the lot's sign goes.
+     Its post is half a metre to one side of that spot, the panel over the
+     middle; the post is solid. */
   function buildSign() {
-    const m = mats();
-    const grp = new THREE.Group();
-    const post = new THREE.Mesh(m.postG, m.post); post.position.set(-0.52, 1.075, 0); post.castShadow = true; grp.add(post);
-    const foot = new THREE.Mesh(m.footG, m.steel); foot.position.set(-0.52, 0.025, 0); grp.add(foot);
-    const arm = new THREE.Mesh(m.armG, m.arm); arm.position.set(0.0, 2.02, 0); arm.castShadow = true; grp.add(arm);
-    const c1 = new THREE.Mesh(m.chainG, m.chain); c1.position.set(-0.3, 1.9, 0); grp.add(c1);
-    const c2 = new THREE.Mesh(m.chainG, m.chain); c2.position.set(0.3, 1.9, 0); grp.add(c2);
-    const cm = makeCanvasMat(512, 352);
-    const faceMats = [m.post, m.post, m.post, m.post, cm.mat, cm.mat];
-    const board = new THREE.Mesh(m.boardG, faceMats); board.position.set(0.02, 1.5, 0); board.castShadow = true; grp.add(board);
-    grp.visible = false;
-    return { group: grp, cm: cm, text: "", lot: null, x: 0, z: 0 };
+    const b = CBZ.saleSign && CBZ.saleSign.make ? CBZ.saleSign.make() : null; if (!b) return null;
+    b.group.visible = false;
+    return { group: b.group, board: b, text: "", lot: null, x: 0, z: 0, cols: null };
+  }
+  function signSolid(s, y) {
+    if (s.cols && CBZ.colliderRemove) for (const c of s.cols) CBZ.colliderRemove(c);
+    s.cols = null;
+    if (y == null || !CBZ.colliderAdd) return;
+    const land = s.board.form === "land", yaw = s.group.rotation.y, cx = Math.cos(yaw), cz = -Math.sin(yaw), r = 0.07;
+    s.cols = (land ? [-0.5, 0.5] : [0]).map(function (u) {
+      const x = s.group.position.x + cx * u, z = s.group.position.z + cz * u;
+      const c = { minX: x - r, maxX: x + r, minZ: z - r, maxZ: z + r, y0: y, y1: y + 2, tag: "sale-sign" };
+      CBZ.colliderAdd(c);
+      return c;
+    });
   }
   function buildMarker(num) {
     const m = mats();
@@ -593,9 +575,9 @@
     return { group: grp, cm: cm };
   }
 
-  const SIGN_N = 8, SIGN_R = 95;
-  // a lot that just sold keeps its sign for a minute, and the sign says so
-  const SOLD_SECS = 60;
+  const SIGN_N = 6, SIGN_R = 95;
+  // a lot that just sold keeps its board for a while, with the SOLD rider on it
+  const SOLD_SECS = 180;
   const soldT = new Map();
   let clock = 0;
   function markSold(lot) { if (lot) { soldT.set(lot, clock); lastSX = 1e9; } }
@@ -606,23 +588,20 @@
   function ensureSigns() {
     const A = arena(); if (!A || !A.root) return false;
     if (signs.length && signs[0].group.parent === A.root) return true;
-    for (const s of signs) { if (s.group.parent) s.group.parent.remove(s.group); }
-    signs.length = 0;
-    for (let i = 0; i < SIGN_N; i++) { const s = buildSign(); A.root.add(s.group); signs.push(s); }
+    for (const s of signs) { signSolid(s, null); if (s.group.parent) s.group.parent.remove(s.group); }
+    if (!signs.length) for (let i = 0; i < SIGN_N; i++) { const s = buildSign(); if (!s) return false; signs.push(s); }
+    for (const s of signs) { s.lot = null; s.group.visible = false; A.root.add(s.group); }
     return true;
   }
-  // (no estate agent's board stands at the kerb of the courthouse, the
-  //  hospital or City Hall: the city's own buildings are not hawked on the
-  //  street. The market itself is unchanged: the app and the agent still list them.)
-  const NO_BOARD = { courthouse: 1, federal: 1, cityannex: 1, postoffice: 1, dmv: 1, library: 1, firestation: 1, cityhall: 1, hospital: 1, police: 1 };
+  // who has a board: a house or a parcel that is up for sale, and anything of yours you put up
   function saleEligible(lot) {
-    const z = Z(); if (!z || !z.canBuyLot) return false;
-    if (mySale(lot)) return true;                      // yours, with its sign stood back up
+    const z = Z(); if (!z || !z.onMarket) return false;
+    if (mySale(lot)) return true;
     if (lot.isLandParcel) return !lot.survey && z.canBuyLot(lot);
-    if (lot.demolished || !lot.building || lot.building.park) return false;
-    if (NO_BOARD[(lot.building.shop && lot.building.shop.kind) || lot.kind]) return false;
-    return z.canBuyLot(lot) || seizable(lot);
+    return !!lot.forSale && !lot.demolished && !lot.noBoard && z.onMarket(lot);
   }
+  // it was up for sale until the moment it was bought
+  function hadBoard(lot) { return lot.isLandParcel ? !lot.survey : !!lot.forSale && !lot.demolished; }
   /* ---- SELLING IT: THE SIGN GOES BACK UP ----------------------------------------
      A lot you own is put on the market the way every lot in this city is: a
      FOR SALE sign at its kerb, with the price on it (what the market pays
@@ -691,16 +670,17 @@
     cands.sort(function (a, b) { return a.d2 - b.d2; });
     for (let i = 0; i < signs.length; i++) {
       const s = signs[i], c = cands[i];
-      if (!c) { s.group.visible = false; s.lot = null; continue; }
-      if (s.lot !== c.lot) {
-        s.lot = c.lot;
-        const sp = signSpot(c.lot);
-        s.x = sp.x; s.z = sp.z;
-        s.group.position.set(sp.x, postGround(sp), sp.z);
-        s.group.rotation.y = sp.yaw;
-        s.text = "";
-      }
+      if (!c) { if (s.lot) signSolid(s, null); s.group.visible = false; s.lot = null; continue; }
+      const fresh = s.lot !== c.lot;
+      if (fresh) { s.lot = c.lot; s.text = ""; }
       paintSignFor(s, c.lot);
+      if (fresh) {
+        const sp = signSpot(c.lot), y = postGround(sp), off = s.board.form === "land" ? 0 : 0.5;
+        s.x = sp.x; s.z = sp.z;
+        s.group.position.set(sp.x - Math.cos(sp.yaw) * off, y, sp.z + Math.sin(sp.yaw) * off);
+        s.group.rotation.y = sp.yaw;
+        signSolid(s, y);
+      }
       s.group.visible = true;
     }
   }
@@ -711,14 +691,15 @@
     return z.buyPriceForLot ? z.buyPriceForLot(lot) : null;
   }
   function paintSignFor(s, lot) {
-    const gone = isSold(lot) && !mySale(lot);
-    const p = gone ? null : priceOf(lot);
-    const tag = gone ? "SOLD" : "FOR SALE";
-    const txt = tag + "|" + (p != null ? money(p) : "");
+    const gone = isSold(lot) && !mySale(lot), p = priceOf(lot);
+    const txt = (gone ? "SOLD" : "FOR SALE") + "|" + (p != null ? money(p) : "");
     if (txt === s.text) return;
     s.text = txt;
-    const price = p != null ? money(p) : "";
-    s.cm.draw(function (ctx) { paintSale(ctx, 512, 352, price, tag); });
+    // (sold: the board is still the one that sold it, the asking price and all)
+    if (gone && s.infoLot === lot) { s.board.set(s.board.form, s.board.info, true); return; }
+    s.infoLot = lot;
+    const I = CBZ.saleSign.info(lot, { price: p });
+    s.board.set(I.land || !isHouseLot(lot) ? "land" : "yard", I, gone);
   }
   function refreshMarkers() {
     const A = arena(); if (!A || !A.root) return;
@@ -984,7 +965,7 @@
     plots.clear(); ownSig = "";
     for (const mk of markers.values()) { if (mk.group.parent) mk.group.parent.remove(mk.group); }
     markers.clear();
-    for (const s of signs) { s.lot = null; s.group.visible = false; }
+    for (const s of signs) { signSolid(s, null); s.lot = null; s.group.visible = false; }
     lastSX = lastSZ = 1e9;
     _spHydrated = null;
     actCache.clear();

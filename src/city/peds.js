@@ -463,6 +463,10 @@
   // real SURNAMES pool; exported below as CBZ.cityMintName so births.js can
   // mint a gendered first name and then graft on a parent's surname (the
   // dynasty rule) instead of a fresh random one.
+  /* A JOB IS NOT A NAME. Whoever is put into the world under the word for what he does ("Gate Sentry", "Hiker", "Bouncer") has
+     that job and a name of his own like everybody else. It comes off the place he stands on: one more draw from the stream he
+     was made with would deal everybody after him another hand. */
+  const JOBNAME = /^(?:the )?(?:(?:gate|desk|door|city|border|tower|base|club|bank|park|farm|port|night|store|shop|private|police|front) )?(guard|sentry|security|soldier|trooper|clerk|bouncer|doorman|ranger|hiker|hunter|farmhand|rancher|farmer|mechanic|drifter|biker|loner|prospector|wanderer|reinforcement|agent|officer|deputy|marshal|bartender|cook|waiter|vendor|driver|pilot|worker|attendant|lifeguard|medic|nurse|janitor|fisherman|docker|miner|skier|tourist|local|resident)( \d+)?$/i;
   function name(r, gender) {
     const pool = gender === "f" ? FIRST_F : gender === "m" ? FIRST_M : FIRST;
     return CBZ.cityNamePair(pick(pool, r()), SURNAMES, (r() * SURNAMES.length) | 0);
@@ -1021,7 +1025,7 @@
     this._combatFace = this._dripKey = this._dtBank = this._faceHold = this._faceYaw = this._fallV = this._feetT = this._feetX = this._feetY =
     this._feetZ = this._fitSeed = this._fleeTill = this._gangFearT = this._gi = this._groupT = this._handLod = this._heldT = this._hidT =
     this._home = this._leanAt = this._leanNext = this._longHair = this._memT = this._microT = this._mv = this._named = this._nav = this._noGrabT =
-    this._notedT = this._on = this._prevSteerX = this._prevSteerZ = this._probeT = this._revT = this._rigSeed = this._role = this._roleSeedX =
+    this._notedT = this._stepT = this._on = this._prevSteerX = this._prevSteerZ = this._probeT = this._revT = this._rigSeed = this._role = this._roleSeedX =
     this._roleSeedZ = this._screamT = this._seenT = this._sfCD = this._shadowOn = this._snapAt = this._spawnHidden = this._tailorJ = this._tailorT = this._rigReady = this._stage = this._stuck =
     this._thinkBank = this._thinkDue = this._tick = this._traversal = this._traverseProbeT = this._windup = this._work = this._wornOutfit =
     this.affluent = this.ageYears = this.aggr = this.alarmed = this.ammo = this.approach = this.archetype = this.armed = this.attackCD = this.band =
@@ -1131,9 +1135,9 @@
   function pedRecord(o) { const p = new Ped(); for (const k in o) p[k] = o[k]; return p; }
   /* THE TAILOR. Whoever is minted while one plays is not seen yet (_spawnHidden): his clothes were cut, his hat and collar made and
      put on him in the step he was minted all the same, the longest thing a clerk or a guest cost: 30 to 60 ms each (looks/shopprof).
-     Now he stands there in his plain colours, unseen, and is dressed a piece at a time (outfits.js cityDressSteps); he is not shown
+     (On a desktop still, till 27 Dec: a shopkeeper there was 100 to 150.) Now he stands there in his plain colours, unseen, and is dressed a piece at a time (outfits.js cityDressSteps); he is not shown
      before that is done (the reveal at 95.5), three seconds at the most, and whoever dresses him otherwise meanwhile has the last word. */
-  function tailored(opts) { return !!(CBZ.inPieces && CBZ.cityDressSteps && !CBZ.cardUp && !opts.allowVisibleSpawn && (CBZ.isMobileDevice || opts.deferDress) && g.state === "playing"); }
+  function tailored(opts) { return !!(CBZ.inPieces && CBZ.cityDressSteps && !CBZ.cardUp && !opts.allowVisibleSpawn && g.state === "playing"); }
   function tailor(p, fit) {
     const ch = p.char, n = ch._dressN | 0;
     p._tailorT = CBZ.now || performance.now();
@@ -1142,7 +1146,7 @@
         const it = CBZ.cityDressSteps(ch, fit.colors, fit);
         while ((ch._dressN | 0) === n && !p.dead && p.char === ch) { if (it.next().done) break; yield; }
       } finally { p._tailorJ = null; }
-    })(), { name: "somebody's clothes" });
+    })(), { name: "somebody's clothes", soon: true });      // (a few ms, and he is waited for)
   }
   // may he be seen? (dressed; or it has taken too long, then at once)
   function dressed(p) { const J = p._tailorJ; if (!J || J.done) return true; if ((CBZ.now || performance.now()) - p._tailorT < 3000) return false; J.finish(); return true; }
@@ -1278,8 +1282,11 @@
     // On phone, distant ambient civilians (> recWakeM from spawn eye) skip
     // building the full ~60 KB Three.js rig at boot; a bare holder Group stands
     // on p.pos and rigRebuild() constructs the identical seeded rig on wake.
+    let _made1 = null;
     const _rigless = !!(opts._spawnRigless && DORM_ON && !isChild && !opts.gang && !opts.vendor && !opts.cop && !opts.guard && !opts.faction && !opts.isBoss);
-    const ch = _rigless ? null : (_faceSeed != null ? seededRig.bind(null, _faceSeed) : makeCharacter)(_look);
+    // (opts.later: whoever can wait has what is missing for this body cut first, takes nobody now and asks again with the same dice)
+    if (opts.later && _faceSeed != null && CBZ.characterTry) { const q = seededRig(_faceSeed, _look, true); if (typeof q === "function") { opts.later(q); return null; } _made1 = q; }
+    const ch = _rigless ? null : _made1 ? _made1 : (_faceSeed != null ? seededRig.bind(null, _faceSeed) : makeCharacter)(_look);
     const _grp = _rigless ? new THREE.Group() : ch.group;
     _grp.position.set(x, 0, z);
     _grp.rotation.y = r() * 6.28;
@@ -1288,7 +1295,8 @@
     // rig was actually built from, so it can never drift out of sync with it.
     const _pf = ch && ch.profile;
     const legSpeedMul = (_pf ? Math.max(0.28, (_pf.legUp + _pf.legLo) / 0.95) : 1) * (elder ? 0.80 : 1);
-    const nm = opts.name || (demo && demo.name) || name(r, gender);
+    const trade = !!opts.name && JOBNAME.test(opts.name);
+    const nm = (!trade && opts.name) || (demo && demo.name) || name(trade ? CBZ.seedStream("name:" + opts.name + ":" + Math.round(x) + ":" + Math.round(z)) : r, gender);
     // Identity is read through the aim dossier / interaction UI. Never attach
     // a name, job, bounty or level board to a living person's skeleton.
     const tag = null;
@@ -1588,6 +1596,7 @@
       ped._rigRel = { fresh: true, look: _look, fit: _deferredFit, shortSleeve: shortSleeve, plain: _plain, outfit: outfit, jobRecast: jobRecast, noOutfit: !opts.outfit };
     } else {
       if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(ped);
+      if (CBZ.gait && CBZ.gait.expect) CBZ.gait.expect(ch);
       // a recast trade with a UNIFORM read (guard greys, vendor apron) dresses
       // the part through the one chokepoint — the spawn paint above ran off
       // opts.job, which predates the recast. Only the jobs outfits.js actually
@@ -2789,17 +2798,6 @@
     }
   }
 
-  function vendorName(lot) {
-    const t = {
-      guns: "Gunsmith", jewelry: "Jeweler", pawn: "Pawnbroker", gas: "Clerk", clothing: "Stylist", drugs: "Dealer",
-      food: "Cook", bar: "Bartender", bank: "Teller", hardware: "Clerk", gym: "Trainer", security: "Recruiter",
-      hospital: "Medic", barber: "Barber", electronics: "Clerk", pharmacy: "Pharmacist", carlot: "Salesman", realtor: "Realtor", chop: "Mechanic",
-      casino: "Pit Boss", raceway: "Race Marshal", arena: "Promoter", paintball: "Referee", transit: "Dispatcher",
-      cityhall: "Clerk", airfield: "Handler", racepark: "Bookie",
-    };
-    return t[lot.kind] || "Owner";
-  }
-
   CBZ.clearCityPeds = function () {
     // the phone budget's sleepers are part of the roster being cleared
     if (CBZ.cityDormantReturn) CBZ.cityDormantReturn(true);
@@ -2876,9 +2874,13 @@
   // config.js's one visibility contract: past the band's edge always; inside
   // it only off the padded screen or behind a wall (glass does not hide him)
   function vendorPlaceSafe(x, z) { return !CBZ.npcMintSafe || CBZ.npcMintSafe(x, z, 0); }
+  /* HIS SHOPKEEPER IS CUT BETWEEN TWO STEPS. A new face, a cut of hair or a coat nobody wore yet was 30 to 60 ms in the step you came
+     near the shop. The first thing missing for him is cut in pieces; the round asks again until he can be made of what is there. */
+  let _vendCut = null;
+  function vendorLater(q) { _vendCut = CBZ.inPieces(q.steps ? q.steps() : (function* () { q(); })(), { name: "a shopkeeper" }); }
   function postVendor(lot) {
     const b = lot.building, vs = b && b.vendorSpot; if (!vs) return null;
-    // the Ammu-Nation gunsmith (and the security firm) keep a gun behind the
+    // the Ammu-Nation gunsmith (and the security firm, and the law) keep a gun behind the
     // counter — of course. Robbing/downing them drops it for the taking. A
     // higher nerve makes them stand their ground rather than flee.
     const packsHeat = lot.kind === "guns" || lot.kind === "security";
@@ -2886,16 +2888,20 @@
     // into the world another face stood behind its counter. The shop has its own stream now;
     // a dead man's successor is somebody else. (His cash stays on the running one: emptied
     // today, he does not have the very same sum again after a walk round the block.)
-    if (lot._keeper && lot._keeper.dead) lot._keeperNo = (lot._keeperNo | 0) + 1;
+    if (lot._keeper && lot._keeper.dead) { lot._keeperNo = (lot._keeperNo | 0) + 1; lot._keeper = null; }
     const his = CBZ.seedStream ? CBZ.seedStream("vendor:" + Math.round(vs.x) + ":" + Math.round(vs.z) + ":" + (lot._keeperNo | 0)) : vrng;
     const ped = makePed(vs.x, vs.z, his, {
       rigSeed: ((Math.imul(Math.round(vs.x * 8), 73856093) ^ Math.imul(Math.round(vs.z * 8), 19349663)) + (lot._keeperNo | 0) * 7919) >>> 0,
+      later: CBZ.inPieces && !CBZ.cardUp && g.state === "playing" ? vendorLater : null,
       vendor: lot, kind: "vendor", wealth: 0.7, cash: 80 + ((vrng() * 200) | 0),
-      name: vendorName(lot), aggr: packsHeat ? 0.55 : 0.3,
-      archetype: "merchant", job: vendorName(lot).toLowerCase(),
+      aggr: packsHeat ? 0.55 : 0.3, outfit: b.keeperWear || undefined,
+      archetype: "merchant", job: CBZ.shopKeeper ? CBZ.shopKeeper(lot).toLowerCase() : "clerk",
       armed: packsHeat, weapon: packsHeat ? (lot.kind === "guns" ? "Carbine" : "Pistol") : null,
     });
+    if (!ped) return null;
     if (packsHeat) { ped.nerve = 0.85; ped.ammo = 40; }
+    // (a country's own uniform: src/frontier/law.js)
+    if (CBZ.frontier && CBZ.frontier.lawDress && CBZ.cityLawOffice && CBZ.cityLawOffice(lot)) CBZ.frontier.lawDress(ped, CBZ.frontier.townOfLot(lot));
     ped.group.rotation.y = vs.face;
     const root = (pedArena() && pedArena().root) || CBZ.scene;
     root.add(ped.group);
@@ -3328,6 +3334,11 @@
   CBZ.pedRigStats = function () { let rel = 0; for (let i = 0; i < _dorm.length; i++) if (_dorm[i]._rigRel) rel++; return Object.assign({ asleep: _dorm.length, releasedNow: rel }, rigStats); };
   // (the same rig on another machine: net/networld.js)
   CBZ.cityRigOf = function (look, seed) { return seed != null ? seededRig(seed, look) : makeCharacter(look); };
+  // (..in pieces: what is missing for him is cut first, a thing at a time)
+  CBZ.cityRigSteps = function* (look, seed) {
+    for (let n = 0; n < 24 && CBZ.characterTry; n++) { const q = seed != null ? seededRig(seed, look, true) : CBZ.characterTry(look); if (typeof q !== "function") return q; yield; if (q.steps) yield* q.steps(); else q(); yield; }
+    return CBZ.cityRigOf(look, seed);
+  };
   function seededRig(seed, look, trying) {
     const R0 = Math.random;
     let s = (seed >>> 0) || 1;
@@ -3532,11 +3543,14 @@
   }
   // a body taken apart is on nobody's list any more (each of them held it whole for seconds, and a walk takes one apart every step)
   function rigGone(ch) { if (!ch) return; if (CBZ.faceForget) CBZ.faceForget(ch); if (CBZ.wristwatch && CBZ.wristwatch.forget) CBZ.wristwatch.forget(ch); }
-  function rigRelease(p) {
+  // (in pieces: the parts of him near by, long let go of, and a whole second body to hold him against were 9 to 21 ms a sleeper)
+  function* rigRelease(p) {
     const ch = p.char, g0 = p.group, W = CBZ.wristwatch;
+    yield* CBZ.charParts(function () { nearTier(ch); }); yield;
+    const probe = yield* CBZ.cityRigSteps(ch.look, p._rigSeed); yield;
+    if (p.char !== ch || p.group !== g0 || !p._dormant || p._rigRel || p._rigKeep || p.dead || !rigReleasable(p)) { rigGone(probe); if (p.char === ch) p._handLod = 1; return false; }      // (woken meanwhile)
     if (W && W.forget) W.forget(ch);      // (his watch is made anew with him: it is no part of what he had on)
     nearTier(ch);
-    const probe = seededRig(p._rigSeed, ch.look);
     let D = null;
     try { D = rigDiff(ch, probe); } catch (e) { D = null; }
     let ok = !!D;
@@ -3618,7 +3632,7 @@
   function* aheadSteps(p, D) {
     try {
       let nc = null, on = false;
-      for (let n = 0; n < 24 && CBZ.characterTry; n++) { const q = seededRig(p._rigSeed, D.look, true); if (p._rigRel !== D) return; if (typeof q !== "function") { nc = q; break; } yield; q(); yield; }
+      for (let n = 0; n < 24 && CBZ.characterTry; n++) { const q = seededRig(p._rigSeed, D.look, true); if (p._rigRel !== D) return; if (typeof q !== "function") { nc = q; break; } yield; if (q.steps) yield* q.steps(); else q(); yield; }
       if (!nc) nc = seededRig(p._rigSeed, D.look);
       yield;
       if (D.fresh && D.fit && D.fit.colors && CBZ.cityDressSteps) { const it = CBZ.cityDressSteps(nc, D.fit.colors, D.fit); while (!it.next().done) { if (p._rigRel !== D) return; yield; } on = true; }
@@ -3934,7 +3948,7 @@
   function* relSteps(L) {
     for (const p of L) {
       if (!p._dormant || p._rigRel || p._rigKeep || p.dead || !rigReleasable(p)) continue;      // (woken meanwhile)
-      try { rigRelease(p); } catch (e) { p._rigKeep = true; rigStats.kept++; }
+      try { yield* rigRelease(p); } catch (e) { p._rigKeep = true; rigStats.kept++; }
       yield;
     }
   }
@@ -4114,7 +4128,7 @@
         if (!(openNow && d2 <= VEND_KEEP2) && gone) { removeVendor(v); b.vendor = null; }
         continue;
       }
-      if (want && posted < VEND_POST_BUDGET && vendorPlaceSafe(vs.x, vs.z)) {
+      if (want && posted < VEND_POST_BUDGET && !(_vendCut && !_vendCut.done) && vendorPlaceSafe(vs.x, vs.z)) {
         if (postVendor(lot)) posted++;
       }
     }
@@ -8605,8 +8619,8 @@
      moved (before pedinstance.js reads him) and taken off before he is stepped again. */
   const strideWalkers = [], turnBy = function (a) { return Math.atan2(Math.sin(a), Math.cos(a)); };
   function between(p, every, more) {                    // more: frames until he is stepped again, if nobody says so each frame
-    let q = p._on; if (!q) q = p._on = { on: false, in: false, f: -1, ev: 1, k: 0, x: 0, y: 0, z: 0, h: 0, tx: 0, ty: 0, tz: 0, th: 0 };
-    if (!q.in) { q.in = true; q.k = 0; q.x = q.tx = p.pos.x; q.y = q.ty = p.pos.y; q.z = q.tz = p.pos.z; q.h = q.th = p.group.rotation.y; strideWalkers.push(p); }
+    let q = p._on; if (!q) q = p._on = { on: false, in: false, f: -1, ev: 1, k: 0, v: 0, leg: false, x: 0, y: 0, z: 0, h: 0, tx: 0, ty: 0, tz: 0, th: 0 };
+    if (!q.in) { q.in = true; q.k = 0; q.leg = false; q.v = p._mv ? p._mv.gs || 0 : p.speed || 0; q.x = q.tx = p.pos.x; q.y = q.ty = p.pos.y; q.z = q.tz = p.pos.z; q.h = q.th = p.group.rotation.y; strideWalkers.push(p); }
     q.ev = every; q.f = frame + (more || 0);
   }
   function setAt(p, x, y, z, h) { const a = p.pos, b = p.group.position; a.x = x; a.y = y; a.z = z; if (b !== a) { b.x = x; b.y = y; b.z = z; } p.group.rotation.y = h; }
@@ -8616,9 +8630,24 @@
     if (Math.abs(a.x - q.x) < 1 && Math.abs(a.z - q.z) < 1) setAt(p, a.x === q.x ? q.tx : a.x + q.tx - q.x, a.y === q.y ? q.ty : a.y, a.z === q.z ? q.tz : a.z + q.tz - q.z, p.group.rotation.y === q.h ? q.th : p.group.rotation.y);
   }
   CBZ.between = { note: between, back: walkBack };      // (for whoever else strides: city/wildlife.js, city/dogs.js)
+  /* ..AND HIS LEGS GO WITH HIM IN EVERY ONE OF THOSE PICTURES. They used to move only when he was stepped, so
+     his body slid on over a leg that stood still for two, four, eight pictures: at forty metres everybody walked
+     at a few frames a second. Now he borrows his stride (entities/gait.js borrow: a tenth of the price of his own) at the pace
+     he is drawn going (q.v), and whoever has none to borrow, a cripple, a man under a load, or a walk nobody
+     has practised yet, is simply stepped in every picture: so many of those a picture, the first come. */
+  const OWN_WALKS = CBZ.isMobileDevice ? 8 : 32; let _ownWalks = 0;
+  function mayStride(p) {
+    const q = p._on, v = q && q.in ? q.v : p._mv ? p._mv.gs : 0;
+    if (!(v > 0.25) || p._outN > 8 || !p.group || p.group.visible === false || !CBZ.gait || !CBZ.gait.lendable || CBZ.gait.lendable(p.char, v)) return true;
+    return ++_ownWalks > OWN_WALKS;
+  }
+  function legsOn(p, dt) {
+    const q = p._on; if (!q || !q.in || !(q.v > 0.25) || p._outN > 8 || p.group.visible === false || !CBZ.gait || !CBZ.gait.borrow(p.char, q.v, dt)) return false;
+    return q.leg = true;
+  }
   CBZ.onAlways(95.9, function (dt) {
     for (let i = strideWalkers.length - 1; i >= 0; i--) {
-      const p = strideWalkers[i], q = p._on; if (q.on) walkBack(p);
+      const p = strideWalkers[i], q = p._on, ox0 = q.x, oz0 = q.z; if (q.on) walkBack(p);
       const a = p.pos, g = p.group; let go = !g || g.visible === false || p.dead || p.ko > 0 || p.inCar || p._npcAttached || p._dormant;
       if (!go) {
         const h = g.rotation.y, far = Math.abs(a.x - q.x) + Math.abs(a.z - q.z) > 5;
@@ -8632,11 +8661,13 @@
           q.x = a.x + ox; q.y = a.y + oy; q.z = a.z + oz; q.h = h + oh; go = Math.abs(ox) + Math.abs(oz) + Math.abs(oh) < 0.01;
         }
         q.tx = a.x; q.ty = a.y; q.tz = a.z; q.th = h;
+        if (dt > 0 && !far) q.v += (Math.min(9, Math.hypot(q.x - ox0, q.z - oz0) / dt) - q.v) * (1 - Math.exp(-14 * dt));      // (his pace as he is drawn: legsOn)
       }
       if (go) { q.in = false; strideWalkers[i] = strideWalkers[strideWalkers.length - 1]; strideWalkers.pop(); continue; }
       setAt(p, q.x, q.y, q.z, q.h); q.on = true;
     }
   });
+  let _dtPic = 1 / 60;                                 // the picture's own step (dt may be several, paid back at once)
   function move(ped, dt, animate, lod, d2) {
     if (lod == null) lod = animate ? 0 : 2;
     // WHO LIES IN A BED AND CANNOT GET UP (city/hospital.js) is the bed's: nobody turns
@@ -9229,7 +9260,7 @@
     for (let i = 0; i < o.nbrN; i++) _nbrO[i] = null;
     if (restLook != null) { ped.group.rotation.y = Mv.look(m, ped.group.rotation.y, restLook, dt); lookNeck(ped, m.neck); }
     else if (m.neck) lookNeck(ped, Mv.lookRelax(m, dt));     // walking: eyes front again
-    ped.speed = m.speed;
+    ped.speed = m.speed; ped._stepT = CBZ.now;
     // A DOOR HE MAY NOT OPEN (systems/bodydoors.js refused him: a flat he has
     // no key to, the Situation Room): a free walker gives the errand up and
     // his brain picks another; a scripted one (staff, the detail) keeps his
@@ -9297,7 +9328,9 @@
       } else if (ped._stuck) ped._stuck = 0;
     } else if (ped._stuck) ped._stuck = 0;
     if (animate) {
-      if (CBZ.gait && CBZ.gait.share) CBZ.gait.share(ped.char, m.gs, dt, d2 > 484 && !ped.controlled && ped.state !== "fight");
+      // (one who is drawn between his steps has had his legs in the pictures since the last: this picture's share is left)
+      const q = ped._on, legs = !!(q && q.in && q.leg); if (legs) q.leg = false;
+      if (CBZ.gait && CBZ.gait.share) CBZ.gait.share(ped.char, legs && q.v > 0.25 ? q.v : m.gs, legs ? _dtPic : dt, (d2 > 484 || legs) && !ped.controlled && ped.state !== "fight");
       else animChar(ped.char, m.gs, dt);
     }
   }
@@ -9500,6 +9533,17 @@
   // hundreds of off-screen peds 150-800 m away)
   const _nearList = [];
   const _pedRemotes = [];
+  /* THE OTHERS' EYES. How seldom may he be stepped, for whoever else plays with us: every second picture within
+     forty-five metres of one of them, every fourth as far as they see him at all, 0 where none of them does. Whom
+     we do not see ourselves used to be stepped as if nobody did: once in nineteen pictures, across the street from a friend. */
+  function othersSee(p) {
+    let d2 = Infinity;
+    for (let i = 0; i < _pedRemotes.length; i++) {
+      const q = _pedRemotes[i], a = q && (q.pos || (q.group && q.group.position)); if (!a) continue;
+      const x = p.pos.x - a.x, z = p.pos.z - a.z, e = x * x + z * z; if (e < d2) d2 = e;
+    }
+    return d2 < 45 * 45 ? 2 : d2 < 120 * 120 ? 4 : 0;
+  }
   let _nearFrame = -1;
   CBZ.cityPedsNear = function () {
     return _nearFrame >= 0 && _nearFrame >= (CBZ._matrixOwnStamp || 0) - 1 ? _nearList : null;
@@ -9651,7 +9695,7 @@
     // desktop so no ped near the player can ever sleep through an off-screen reveal.
     const leanOn = !!CBZ.CONFIG.PED_BRAIN_STAGGER && CBZ.CONFIG.PHONE_PED_LEAN !== false;
     const leanClk0 = _leanClock;
-    _leanClock += dtFrame;
+    _leanClock += dtFrame; _dtPic = dtFrame; _ownWalks = 0;
     if (leanOn) {
       if (_leanTill.length < peds.length) { const t = new Int32Array(peds.length + 128); t.set(_leanTill); _leanTill = t; }
       while (_leanWho.length < peds.length) _leanWho.push(null);
@@ -9665,13 +9709,8 @@
     const _simMinThinks = _mpActive ? Math.min(SIM_MIN_THINKS, 3) : SIM_MIN_THINKS;
     const _budgetMs = (_rawBudgetMs > 0 && _mpActive && (CBZ.frameWorkMs || 0) > 10) ? Math.min(_rawBudgetMs, 1.0) : _rawBudgetMs;
     const _pedHostMP = !!(CBZ.net && CBZ.net.isHost && CBZ.net.isHost() && CBZ.netRemoteList);
-    if (_pedHostMP) { _pedRemotes.length = 0; CBZ.netRemoteList(_pedRemotes); }
-    const _rLen = _pedHostMP ? _pedRemotes.length : 0;
-    let _r0x = 0, _r0z = 0, _r0Ok = false;
-    if (_rLen === 1) {
-      const _rr0 = _pedRemotes[0], _rq0 = _rr0 && (_rr0.pos || (_rr0.group && _rr0.group.position));
-      if (_rq0) { _r0x = _rq0.x; _r0z = _rq0.z; _r0Ok = true; }
-    }
+    _pedRemotes.length = 0; if (_pedHostMP) CBZ.netRemoteList(_pedRemotes);
+    const _rLen = _pedRemotes.length;
     const _buildNear = !!(P0 && P0.pos);
     const _ppx = _buildNear ? P0.pos.x : 0, _ppz = _buildNear ? P0.pos.z : 0;
     const _nearR2 = pool ? farHotD2 : hideD2;
@@ -9943,7 +9982,7 @@
       // (clamped: a record is one stagger period, never a stretch in a car)
       const _la = p._leanAt;
       if (_la != null) { p._dtBank = (p._dtBank || 0) + Math.min(SIM_BANK_MAX, Math.max(0, leanClk0 - _la)); p._leanAt = null; }
-      let staggerEvery = 0;
+      let staggerEvery = 0; const seen = _rLen > 0 ? othersSee(p) : 0;
       const quiet = !(p.alarmed > 0 || p.npcHeat > 0 || p.rage || p.controlled || p.reportState);
       // THE FAR BUSY BODY: past the drawn band's hold, not drawn, and in
       // nothing that involves the player (a gang raid across town, a scripted
@@ -9970,9 +10009,9 @@
       // second picture, every third past eight, every fourth behind your back. There are a hundred of them.)
       const mobIn = MOBILE_STAGGER && p._mob && !p._stormer && p.kind !== "cop" && !p.rage && !p.controlled && !p.reportState && !(p.ko > 0) && !p._ragActive && p.state !== "flee" && d2 > 4 * 4;
       const back = (strFar || mobIn) && (p.pos.x - camx) * _cfx + (p.pos.z - camz) * _cfz < 0;
-      if (CBZ.CONFIG.PED_BRAIN_STAGGER && !inGlass && ((strFar || mobIn || d2 > stagMinD2 && (quiet || farHot)) || phoneAlarmStag || muted)) {
+      if (CBZ.CONFIG.PED_BRAIN_STAGGER && !inGlass && ((strFar || mobIn || d2 > stagMinD2 && (quiet || farHot)) || phoneAlarmStag || muted) && mayStride(p)) {
         const farD2 = (CBZ.deviceClass === "phone" && _plS && _plS.driving) ? 80 * 80 : FAR_STAGGER_D2;
-        const every = muted ? 3 : mobIn && d2 < 55 * 55 ? (back ? 4 : d2 > 8 * 8 ? 3 : 2) : phoneAlarmStag ? (d2 > 55 * 55 ? 6 : 3) : (farHot ? (d2 > farD2 ? 4 : 2) : (d2 > leanMinD2 ? (p.group.visible !== false ? 5 : 8) : back ? 4 : strFar && d2 < 55 * 55 ? 2 : 3));
+        let every = muted ? 3 : mobIn && d2 < 55 * 55 ? (back ? 4 : d2 > 8 * 8 ? 3 : 2) : phoneAlarmStag ? (d2 > 55 * 55 ? 6 : 3) : (farHot ? (d2 > farD2 ? 4 : 2) : (d2 > leanMinD2 ? (p.group.visible !== false ? 5 : 8) : back ? 4 : strFar && d2 < 55 * 55 ? 2 : 3)); if (seen) every = Math.min(every, seen);
         // (whoever is drawn is drawn between his steps: he was set down where he stood for three to six
         // frames and then put a stride further, and at a distance everybody walked in jerks)
         if (p.group.visible !== false) between(p, every);
@@ -9980,7 +10019,9 @@
           p._dtBank = (p._dtBank || 0) + dt;
           // (not a joint of him moves in this picture, only his place: his body is slid along. It used to be
           // worked out whole, fifty parts, in just the pictures he sits out)
-          if ((_wasPoseHeld || mobIn) && !p.dead && !(p.ko > 0) && !p.inCar && !p._ragActive && !p.weapon && !p.armed) p._poseHeld = true;
+          // (his legs in this picture: his own stride, borrowed; or he stands, and then nothing of him moves but his place)
+          if (legsOn(p, dt)) { if (!p.weapon && !p.armed && !p._phoneProp) p._poseHeld = false; }
+          else if ((_wasPoseHeld || mobIn) && !p.dead && !(p.ko > 0) && !p.inCar && !p._ragActive && !p.weapon && !p.armed) p._poseHeld = true;
           continue;
         }
         if (p._dtBank) { dt += p._dtBank; p._dtBank = 0; }
@@ -10205,33 +10246,21 @@
       // Every visible ped in front of the camera ALWAYS integrates at full frame
       // rate (moveStride = 1) so distant runners never hitch or stutter. Only
       // strictly behind-camera quiet peds (4x) and off-screen (!vis, 6-8x) stride.
-      let _nearRemote = false;
-      if (_rLen && d2 > 36 * 36) {
-        if (_rLen === 1) {
-          if (_r0Ok) {
-            const _rdx = p.pos.x - _r0x, _rdz = p.pos.z - _r0z;
-            if (_rdx * _rdx + _rdz * _rdz <= 36 * 36) _nearRemote = true;
-          }
-        } else {
-          for (let _ri = 0; _ri < _rLen; _ri++) {
-            const _rr = _pedRemotes[_ri], _rq = _rr && (_rr.pos || (_rr.group && _rr.group.position));
-            if (!_rq) continue;
-            const _rdx = p.pos.x - _rq.x, _rdz = p.pos.z - _rq.z;
-            if (_rdx * _rdx + _rdz * _rdz <= 36 * 36) { _nearRemote = true; break; }
-          }
-        }
-      }
-      const _distVisStride = (!_nearRemote && quiet && !p.armed && !p.rage && !p.companion && !p.recruited && !p._phys && !p.controlled && !p.npcTarget && p.state !== "fight" && p.state !== "flee")
+      const _distVisStride = (quiet && !p.armed && !p.rage && !p.companion && !p.recruited && !p._phys && !p.controlled && !p.npcTarget && p.state !== "fight" && p.state !== "flee" && d2 > 36 * 36 && mayStride(p))
         ? (d2 > 65 * 65 ? 4 : (d2 > 36 * 36 ? 2 : 1))
         : 1;
-      const moveStride = (vis && !hiddenPose) ? _distVisStride : (vis ? (quiet ? (d2 > 20 * 20 ? 4 : 2) : (hard && d2 > 20 * 20 && !isPlayerish(p.rage)) ? 2 : 1) : (d2 > 48 * 48 ? 8 : 6));
+      /* ONE CLOCK A MAN. The brain's stagger above and this one were both laid on the same people, one times the
+         other: seen from eighty metres a man was stepped every third picture, and moved in every fourth of
+         those. He went for four pictures and stood for eight, three times a second, all along the street. */
+      const moveStride0 = staggerEvery && (vis || seen) ? 1 : (vis && !hiddenPose) ? _distVisStride : (vis ? (quiet ? (d2 > 20 * 20 ? 4 : 2) : (hard && d2 > 20 * 20 && !isPlayerish(p.rage)) ? 2 : 1) : (d2 > 48 * 48 ? 8 : 6));
+      const moveStride = seen ? Math.min(moveStride0, seen) : moveStride0;
       if (moveStride > 1 && vis && !hiddenPose) between(p, moveStride);
       const _movedThisFrame = (moveStride === 1 || (_tick + p.slice) % moveStride === 0);
       if (_movedThisFrame) {
         // motor LOD (CBZ.moves): on screen and near = full (avoidance), drawn
         // or important = no avoidance, the unseen mass = bare integration
         move(p, dt * moveStride, visAnim, (near && vis && !hiddenPose) ? 0 : (vis || active) ? 1 : 2, d2);
-      }
+      } else if (visAnim) legsOn(p, dtFrame);
       // ---- diegetic witness tells (post-anim, so animChar's damping can't
       //      pull them back): a dialing witness holds the phone to their EAR,
       //      a gawker films two-handed, a grudge witness POINTS you out to the

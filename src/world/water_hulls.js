@@ -279,52 +279,42 @@
     root.add(m);
     return markFixture(root, m, kind || "helm-wheel");
   }
-  // Compact, human-scale furniture shared by every enclosed boat. These are
-  // intentionally low-poly, but their anatomy is explicit: bases meet floors,
-  // backs meet seats, tables have pedestals, and screens sit on consoles.
+  // the fittings of a boat, drawn into one bag that its batching empties (world/boatparts.js)
+  const PARTS = (root) => { const f = CBZ.boatParts.of(root, M); f.fixture = (n) => { root.userData.marineFixtureCount = (root.userData.marineFixtureCount || 0) + n; }; return f; };
+  // a cabin chair in the boat's own upholstery and metal
+  const tone = (m, k, d) => m && m.color ? [m.color.getHex(), k] : d;
   function addSeat(root, x, y, z, yaw, pad, frame) {
-    // Bake upholstery directly into the hull's material batches. Nested seat
-    // groups used to cost three draws each, even when they shared a material.
-    const c = Math.cos(yaw || 0), s = Math.sin(yaw || 0);
-    function part(w, h, d, px, py, pz, m, recline) {
-      const o = addBox(root, w, h, d, x + c * px + s * pz, y + py, z + c * pz - s * px, m);
-      o.rotation.set(recline || 0, yaw || 0, 0, "YXZ");
-      return o;
+    const f = PARTS(root); f.chair(x, y, z, yaw, tone(pad, "side"), tone(frame, "silver")); f.fixture(1);
+  }
+  // the furniture of a cabin (world/cabinkit.js), in the boat's one bag. w across her, d along her; side: which side its back is to
+  const placed = (root, x, y, z, yaw, fn) => { const f = PARTS(root), c = CBZ.cabin(f.b); c.at(x, y, z, yaw, () => fn(c)); f.fixture(1); };
+  function addTable(root, x, y, z, w, d, top) { placed(root, x, y, z, d > w ? Math.PI / 2 : 0, (c) => c.table(Math.max(w, d), Math.min(w, d), { top: top === M.teak() ? c.T.teak : c.T.walnutL })); }
+  function addCabinet(root, x, y, z, w, h, d) { placed(root, x, y, z, x < 0 ? Math.PI / 2 : -Math.PI / 2, (c) => c.credenza(d, { h: h, d: w })); }
+  // a sofa where there is the depth for one, a locker with cushions where there is not
+  function addSettee(root, x, y, z, w, d, side, back) { placed(root, x, y, z, -side * Math.PI / 2, (c) => w > 0.65 ? c.sofa(d, { d: w, F: c.T.navy, pillow: c.T.cognac }) : c.bench(d, w, 0.46, back == null ? 0.42 : back)); }
+  // A WET BAR standing on a deck at y, w across: panelled doors front and back over a toe kick, an oiled top that overhangs,
+  // a sink with its tap at one end and a glazed bottle fridge at the other
+  function wetBar(root, x, y, z, w, d) {
+    const L = M.liner(), T = M.teak(), C = M.chrome(), D = M.dark(), n = Math.max(2, Math.round(w / 0.55)), p = w / n;
+    addBox(root, w - 0.10, 0.08, d - 0.12, x, y + 0.04, z, D); addBox(root, w, 0.82, d, x, y + 0.49, z, L);
+    addBox(root, w + 0.08, 0.045, d + 0.10, x, y + 0.925, z, T);
+    for (const s of [-1, 1]) for (let i = 0; i < n; i++) {
+      const px = x - w / 2 + p * (i + 0.5), cold = s < 0 && i === n - 1;
+      addBox(root, p - 0.05, 0.72, 0.022, px, y + 0.49, z + s * (d / 2 + 0.008), cold ? D : T); addBox(root, 0.03, cold ? 0.5 : 0.14, 0.022, px + p * 0.36, y + (cold ? 0.49 : 0.70), z + s * (d / 2 + 0.03), C);
     }
-    const seat = part(0.56, 0.14, 0.56, 0, 0.47, 0, pad);
-    part(0.53, 0.55, 0.12, 0, 0.77, -0.255, pad, -0.14);
-    part(0.50, 0.055, 0.46, 0, 0.39, 0, frame);
-    part(0.10, 0.37, 0.10, 0, 0.185, 0, frame);
-    part(0.31, 0.04, 0.31, 0, 0.02, 0, frame);
-    return markFixture(root, seat, "seat");
+    const sx = x - w / 2 + 0.34; addBox(root, 0.38, 0.012, 0.28, sx, y + 0.953, z, C); addBox(root, 0.30, 0.008, 0.20, sx, y + 0.963, z, D);
+    addTubeBetween(root, [sx, y + 0.95, z + 0.17], [sx, y + 1.16, z + 0.17], 0.014, C, 6); addTubeBetween(root, [sx, y + 1.16, z + 0.17], [sx, y + 1.14, z + 0.04], 0.012, C, 6);
   }
-  function addTable(root, x, y, z, w, d, top, frame) {
-    addBox(root, w, 0.085, d, x, y + 0.75, z, top);
-    const leg = addBox(root, 0.13, 0.72, 0.13, x, y + 0.36, z, frame);
-    addBox(root, Math.min(w * 0.8, 0.47), 0.045, Math.min(0.44, d * 0.8), x, y + 0.022, z, frame);
-    return markFixture(root, leg, "table");
-  }
-  function addCabinet(root, x, y, z, w, h, d, material) {
-    const cabinet = addFixtureBox(root, "cabinet", w, h, d, x, y + h * 0.5, z, material);
-    const side = x < 0 ? 1 : -1, face = x + side * w * 0.5;
-    const count = Math.max(1, Math.round(d / 0.68));
-    for (let i = 0; i < count; i++) {
-      const cz = z - d * 0.5 + d * (i + 0.5) / count;
-      addBox(root, 0.025, h * 0.79, d / count - 0.035, face, y + h * 0.52, cz, M.wood());
-      addBox(root, 0.035, 0.035, 0.16, face + side * 0.025, y + h * 0.81, cz, M.chrome());
-    }
-    return cabinet;
-  }
-  /* A SCREEN IS DARK GLASS IN A BEZEL, and the hull keeps a list of them
-     (userData.helmGlass): world/water_dash.js puts live ones over those round
-     the station somebody is at. It looks aft (-z), turned by yaw, and `pitch`
-     leans it back to look up at whoever stands over it. */
-  function addScreen(root, x, y, z, w, h, yaw, material, pitch) {
-    const m = addFixtureBox(root, "display", w, h, 0.035, x, y, z, material);
-    m.rotation.set(pitch || 0, yaw || 0, 0, "YXZ");
+  /* A SCREEN. `what`, a number: a pane at a helm, dark glass leaning back so far to whoever stands over it, and the hull keeps
+     a list of those (userData.helmGlass): world/water_dash.js puts live ones over the ones round the station somebody is at.
+     A name: a picture that runs on it (city/screens.js), a television in a saloon. It looks aft (-z), turned by yaw. */
+  function addScreen(root, x, y, z, w, h, yaw, material, what) {
+    const SC = typeof what === "string" ? CBZ.screens : null, pitch = SC ? 0 : +what || 0;
+    const m = SC ? new THREE.Mesh(SC.box(what), SC.plain()) : addBox(root, w, h, 0.035, 0, 0, 0, material); if (SC) { m.scale.set(w, h, 0.035); root.add(m); }
+    m.position.set(x, y, z); m.rotation.set(pitch, yaw || 0, 0, "YXZ"); m.castShadow = false;
     const b = addBox(root, w + 0.05, h + 0.05, 0.055, 0, 0, 0.025, M.dark()); b.position.applyEuler(m.rotation).add(m.position); b.rotation.copy(m.rotation);
-    (root.userData.helmGlass || (root.userData.helmGlass = [])).push({ x: x, y: y, z: z, w: w, h: h, yaw: yaw || 0, pitch: pitch || 0 });
-    return m;
+    if (!SC) (root.userData.helmGlass || (root.userData.helmGlass = [])).push({ x: x, y: y, z: z, w: w, h: h, yaw: yaw || 0, pitch: pitch });
+    return markFixture(root, m, "display");
   }
   // a steering compass: a dark bowl, and its card (which is alive whether or not she has power)
   function addCompass(root, x, y, z, r, tilt) {
@@ -457,6 +447,7 @@
      (CBZ.steps): nobody sees the half of it. */
   const _mv = new THREE.Vector3(), _mn = new THREE.Matrix3(), AT_ONCE = 1500;      // corners between two pauses
   const mergeByMaterial = CBZ.steps(function* (grp) {
+    CBZ.boatParts.flush(grp);
     const isMesh = (o) => !!(o && o.geometry && o.material && !Array.isArray(o.material));
     const buckets = new Map();
     for (const m of grp.children) {
@@ -1497,10 +1488,13 @@
     return m;
   }
   function ribbon(root, lower, upper, material, o) { return sheet(root, [lower, upper], material, o); }
+  // nothing that follows the deck edge runs on past the stem or the transom
+  function onDeck(out, z) { return out.deckZ1 > out.deckZ0 ? Math.min(out.deckZ1 - 0.04, Math.max(out.deckZ0 + 0.04, z)) : z; }
   // A BULWARK: the outboard plate, the inboard liner and the capping, all
   // following the sheer. Two ribbons wound opposite ways is what makes it
   // solid from the deck AND from the water without a double-sided material.
   function bulwark(root, out, side, z0, z1, h, thick, outMat, inMat, capMat, step) {
+    z0 = onDeck(out, z0); z1 = onDeck(out, z1);
     const lowO = [], upO = [], lowI = [], upI = [];
     const n = Math.max(3, Math.round(Math.abs(z1 - z0) / Math.max(0.2, step || 0.8)));
     for (let i = 0; i <= n; i++) {
@@ -1512,7 +1506,8 @@
     }
     ribbon(root, lowO, upO, outMat, { flip: side < 0 });
     ribbon(root, lowI, upI, inMat || outMat, { flip: side > 0 });
-    ribbon(root, upI, upO, capMat || outMat, { flip: side < 0 });
+    ribbon(root, upI, upO, capMat || outMat, { flip: side > 0 });
+    for (const e of [0, n]) ribbon(root, [lowI[e], lowO[e]], [upI[e], upO[e]], outMat, { flip: (side < 0) !== (e > 0) });
     return { top: upO };
   }
   // A rail that FOLLOWS the sheer. addRail() draws a straight run at one
@@ -1522,6 +1517,7 @@
     const L = LOFT();
     const h = o.height == null ? 0.92 : o.height;
     const inset = o.inset == null ? 0.10 : o.inset;
+    z0 = onDeck(out, z0); z1 = onDeck(out, z1);
     const n = Math.max(2, Math.round(Math.abs(z1 - z0) / (o.spacing || 1.7)));
     const top = [], mid = [];
     for (let i = 0; i <= n; i++) {
@@ -1539,6 +1535,34 @@
       });
     }
     return top;
+  }
+  /* THE BOW OF A PLANING BOAT, as two of stationsFromLines' own lines: her beam is carried forward and closes in a
+     round shoulder (full: 2 is a parabola), and the forefoot sweeps up to a raked stem, `stemY` over the water, under a
+     sheer that goes on to the full length. The chine runs level under her cockpit and climbs only from there: solved
+     from a warping deadrise it stood half a metre up amidships, and the floor came out through the bottom. */
+  function runaboutBow(lines, stemY, full) {
+    const mb0 = lines.midBody0, mb1 = lines.midBody1, tb = lines.transomBeamFrac, tk = lines.tKeel, ra = lines.rockerAft, K = 1 + stemY / lines.draft;
+    lines.planHalfBeam = (t) => t < mb0 ? tb + (1 - tb) * Math.pow(t / mb0, 0.75) : t <= mb1 ? 1 : 1 - Math.pow(Math.min(1, (t - mb1) / (1 - mb1)), full || 2.2);
+    lines.keelProfile = (t) => t <= tk ? ra + (1 - ra) * Math.pow(t / tk, 0.9) : 1 - K * Math.pow((t - tk) / (1 - tk), 4.5);
+    const c0 = -lines.draft * ra + lines.beam * 0.485 * tb * Math.tan(lines.deadrise * Math.PI / 180), c1 = stemY * 0.86;
+    lines.chineY = (t) => -(t <= 0.35 ? c0 : c0 + (c1 - c0) * Math.pow((t - 0.35) / 0.65, 2.2));
+    return lines;
+  }
+  // the topsides' own colour: a band lying on the skin from `d` under the sheer, `h` deep, the whole way round to the stem
+  function sheerBand(B, F, st, out, d, h) {
+    const m = Math.max(1, Math.round(h / 0.08)), Z = st.map((p) => p.z).filter((z, i) => i && z < out.z1 - 0.1).concat([out.z1 - 0.05]), n = Z.length - 1;      // (its columns on the loft's own stations: anywhere else the skin stands out between them)
+    for (const q of [-1, 1]) {
+      const pos = [], nor = [], at = (i, k) => { const z = Z[i], y = out.sheerYAt(z) - d - h * k / m; return [q * (hullSectionX(st, z, y) + 0.006), y, z]; };
+      for (let i = 0; i < n; i++) for (let k = 0; k < m; k++) { const a = at(i, k), c = at(i + 1, k), e = at(i + 1, k + 1), g = at(i, k + 1); for (const p of q > 0 ? [a, c, e, a, e, g] : [a, e, c, a, g, e]) { pos.push(p[0], p[1], p[2]); const w = p[2], s = (out.halfBeamAt(w + 0.2) - out.halfBeamAt(w - 0.2)) / 0.4, l = Math.hypot(1, s); nor.push(q / l, 0, -s / l); } }
+      B.raw(F, pos, nor);
+    }
+  }
+  // where the stem stands at height y, for what is bolted to it
+  function stemZ(out, y) { let z = out.z1; while (z > 0 && out.keelYAt(z) > y) z -= 0.01; return z; }
+  // the lamps of an open boat, each on a foot: red to port, green to starboard, the white one on its pole astern
+  function smallLamps(root, f, x, y, z, px, py, pz) {
+    for (const q of [1, -1]) { f.b.box("black", 0.05, 0.05, 0.09, q * x, y + 0.02, z, { r: 0.012 }); addBox(root, 0.052, 0.03, 0.07, q * (x + 0.004), y + 0.03, z + 0.013, q > 0 ? M.navPort() : M.navStbd()); }
+    f.b.rod("alloy", [px, py, pz], [px, py + 0.42, pz], 0.012, 0.009, 7); f.b.cyl("black", 0.024, 0.02, px, py + 0.01, pz, "y", { seg: 10 }); addBox(root, 0.045, 0.05, 0.045, px, py + 0.44, pz, M.navWhite()); f.b.cyl("black", 0.028, 0.012, px, py + 0.471, pz, "y", { seg: 10 });
   }
   // A RAKED STEM, expressed the way the loft already expresses a raked
   // transom: a per-point z offset on the forward stations. Positive `rake`
@@ -1600,38 +1624,7 @@
   // itself correctly on any transom instead of being nudged until it looks
   // right — which is how the fleet ended up with props spinning in mid-air
   // half a metre above the water.
-  function outboard(root, x, y, z, hp) {
-    // TWO SCALES, and conflating them is what buried the last motor inside the
-    // transom: an outboard's POWERHEAD grows with horsepower, but its SHAFT
-    // does not — 15", 20" and 25" are the only lengths there are, and a 40 hp
-    // and a 300 hp on the same transom put their cavitation plates in exactly
-    // the same place. So girth scales with hp^(1/3) and the leg is a constant
-    // 0.72 m from the plate up to the mounting bracket.
-    const s = clampN(Math.pow(Math.max(2, hp || 90) / 90, 1 / 3), 0.6, 1.5);
-    const SHAFT = 0.72;
-    const cowl = M.dark(), leg = M.grey(), plate = M.chrome();
-    const g = new THREE.Group();
-    g.position.set(x || 0, y || 0, z || 0);
-    // gearcase: a torpedo with a skeg, not a slab
-    const bullet = addCyl(g, 0.072 * s, 0.50 * s, 0, -0.12 * s, -0.06 * s, leg, 10);
-    bullet.rotation.x = Math.PI / 2;
-    addBox(g, 0.11 * s, 0.24 * s, 0.30 * s, 0, 0.02 * s, -0.02 * s, leg);
-    addBox(g, 0.28 * s, 0.022 * s, 0.32 * s, 0, 0, -0.06 * s, plate);            // anti-vent plate
-    addBox(g, 0.042 * s, 0.19 * s, 0.20 * s, 0, -0.25 * s, 0.02 * s, leg);       // skeg
-    // the leg: a fixed-length column from the plate up to the transom bracket
-    addBox(g, 0.15 * s, SHAFT - 0.08, 0.22 * s, 0, 0.06 + (SHAFT - 0.08) * 0.5, -0.02 * s, leg);
-    addBox(g, 0.30 * s, 0.34, 0.10, 0, SHAFT - 0.04, 0.15 * s, plate);           // transom bracket
-    addCyl(g, 0.035, 0.30 * s, 0, SHAFT - 0.04, 0.15 * s, plate, 8).rotation.z = Math.PI / 2;
-    // powerhead
-    addBox(g, 0.42 * s, 0.09, 0.56 * s, 0, SHAFT + 0.10, -0.06 * s, leg);        // lower pan
-    addBox(g, 0.40 * s, 0.42 * s, 0.54 * s, 0, SHAFT + 0.16 + 0.21 * s, -0.06 * s, cowl);
-    root.add(g);
-    return {
-      group: g, scale: s,
-      propAt: [x || 0, (y || 0) - 0.12 * s, (z || 0) - 0.34 * s],
-      top: (y || 0) + SHAFT + 0.16 + 0.42 * s,
-    };
-  }
+  function outboard(root, x, y, z, hp, o) { return PARTS(root).outboard(x, y, z, hp, o); }
   function clampN(v, a, b) { return v < a ? a : (v > b ? b : v); }
 
   // Open working boats share construction details. Take every width from
@@ -1706,21 +1699,12 @@
     yield;
     const props=[];
     for(const x of o.engines){
-      const ob=outboard(b,x,out.keelYAt(z0)+.04,z0-.197,o.hp);
-      // Fixed parts have no separate transform after the build. Feed
-      // them into the hull's batches. Only the screw handle must move.
-      for(const child of ob.group.children.slice()){
-        child.position.add(ob.group.position);b.add(child);
-      }
-      b.remove(ob.group);
+      const ob=outboard(b,x,out.keelYAt(z0)+.04,z0-.197,o.hp,o.motor);
       props.push(ob.propAt);
-      const a=ob.group.position, w=ob.scale;
-      addBox(b,.414*w,.054,.556*w,x,ob.top-.132,a.z-.06*w,m.stripe);
-      for(let k=0;k<3;k++)addBox(b,.241*w,.018,.021,x,ob.top-.193-.036*k,a.z-.334*w,m.frame);
       addBox(b,.262,.318,.149,x,sheer(stern)-.165,z0-.045,m.frame);
       const grip=[x===0?.20:x,Math.max(sheer(stern),ob.top)+.053,o.seats[0][0]-.176];
       const joint=[x,grip[1],stern+.097];
-      addTubeBetween(b,[x,ob.top-.068,a.z],joint,.037,dark,6);
+      addTubeBetween(b,[x,out.keelYAt(z0)+.86,z0-.197+.2*ob.scale],joint,.03,dark,6);
       markFixture(b,addTubeBetween(b,joint,grip,.021,m.frame,7),"tiller");
       addTubeBetween(b,[grip[0],grip[1],grip[2]-.194],grip,.034,dark,6);
     }
@@ -1756,8 +1740,9 @@
     addTubeBetween: addTubeBetween,
     declareRoom: declareRoom, markFixture: markFixture,
     addFixtureBox: addFixtureBox, addFixtureCyl: addFixtureCyl, addWheel: addWheel,
-    addSeat: addSeat, addTable: addTable, addCabinet: addCabinet, addScreen: addScreen, addCompass: addCompass,
+    addSeat: addSeat, fittings: PARTS, tone: tone, addTable: addTable, addCabinet: addCabinet, addScreen: addScreen, addCompass: addCompass,
     addCabinShell: addCabinShell,
+    addSettee: addSettee, placed: placed,
     addRail: addRail, addStairs: addStairs, stairDecks: stairDecks, addSlab: addSlab,
     mergeByMaterial: mergeByMaterial, finish: finish,
     M: M, propGroup: propGroup, navLights: navLights,
@@ -1851,10 +1836,8 @@
     addBox(b, CK.halfW * 2 - 0.02, 0.11, 0.03, 0, wy + 0.06, CK.z0 + 0.02, deck);
     addBox(b, CK.halfW * 2 - 0.02, 0.11, 0.03, 0, wy + 0.06, CK.z1 - 0.02, deck);
     // seat pad + backrest, thigh braces, moulded footwells
-    addBox(b, 0.30, 0.05, 0.36, 0, wy + 0.05, -0.02, pad);
-    const back = addBox(b, 0.30, 0.28, 0.05, 0, wy + 0.20, -0.26, pad);
-    back.rotation.x = 0.22;
-    markFixture(b, back, "seat-back");
+    { const g = PARTS(b), BK = [0x24272b, "side"], GY = [0x5a6168, "side"]; g.cushion(0.34, 0.055, 0.36, 0, wy + 0.045, -0.02, { F: BK, panel: GY, n: 3 }); g.cushion(0.33, 0.06, 0.29, 0, wy + 0.20, -0.255, { F: BK, panel: GY, rx: 1.34, n: 3 });
+      for (const q of [-1, 1]) g.b.tube("black", [[q * 0.165, wy + 0.27, -0.27], [q * 0.20, wy + 0.19, -0.05], [q * (CK.halfW - 0.01), wy + 0.12, 0.16]], 0.008, { n: 6, seg: 5 }); g.fixture(1); }
     for (const side of [1, -1]) {
       addBox(b, 0.05, 0.07, 0.22, side * 0.16, wy + 0.10, 0.24, deck);   // thigh brace
       addBox(b, 0.11, 0.03, 0.13, side * 0.10, wy + 0.02, 0.50, grey);   // footwell pad
@@ -1906,300 +1889,100 @@
     yield;
     // THE PADDLE, laid across the well the way it is actually carried: one
     // shaft athwartships, two feathered blades over the water either side.
-    const paddle = new THREE.Group();
-    paddle.position.set(0, sheerAt(0.72) + 0.055, 0.72);
-    const shaft = addCyl(paddle, 0.017, 1.30, 0, 0, 0, dark, 8);
-    shaft.rotation.z = Math.PI / 2;
-    for (const side of [1, -1]) {
-      const blade = addBox(paddle, 0.15, 0.015, 0.42, side * 0.78, -0.005, 0, M.pwcAccent());
-      blade.rotation.z = side * 0.10;
-      blade.rotation.y = side * 0.42;                       // feathered
-      addBox(paddle, 0.045, 0.014, 0.14, side * 0.60, -0.002, 0, dark);
-      yield;
-    }
-    markFixture(b, paddle, "paddle");
-    b.add(paddle);
+    const f = PARTS(b), B = f.b, py = sheerAt(0.72) + 0.055; B.rod("black", [-0.74, py, 0.72], [0.74, py, 0.72], 0.016, 0.016, 8); B.cyl("alloy", 0.019, 0.09, 0, py, 0.72, "x", { seg: 8 });
+    for (const q of [1, -1]) { B.push(q * 0.74, py, 0.72, 0, q * Math.PI / 2); B.push(0, 0, 0, 0, 0, q > 0 ? 1.25 : -1.75); f.blade([0xd8352c, "gloss"]); B.pop(); B.pop(); B.cyl("rubber", 0.026, 0.012, q * 0.66, py, 0.72, "x", { seg: 8 }); }
     addBox(b, 0.05, 0.03, 0.05, 0, sheerAt(-1.86) + 0.02, -1.86, chrome);   // stern grab
-    navLights(b, W * 0.5, FB + 0.02, L * 0.40, -L * 0.44, null);
-    b.userData.marineFixtureCount += 2;                                      // seat + well
+    b.userData.marineFixtureCount += 3;                                      // seat, well, paddle
     return yield* finish.steps(b, { width: W, length: L, height: 0.46, wheelbase: L * 0.6 });
   });
 
-  // ---- JETSKI — Vareo GT (3.3 m personal watercraft) -----------------------
-  // A PWC IS MOULDINGS ALL THE WAY UP. The first pass got the hull right and
-  // then bolted BOXES to it — a flat-topped box saddle, a box dash, a box
-  // step — and it read as a small boat with crates on it. There is not a flat
-  // top or a square corner anywhere on a real ski: the hood is a sculpted
-  // volume that rises out of the bow and swells into the handlebar pod, the
-  // saddle is a rounded ridge tapering to the rear between two footwell
-  // troughs, and the sponsons blend into the deck.
-  //
-  // So EVERY shape above the sheer is its own loft. pod() is that idea: a
-  // closed round-bilge body whose TOP LINE is authored as a function of
-  // station, and whose flat underside is deliberately BURIED in the deck —
-  // because a moulding is not a thing that sits on a boat, it is a thing the
-  // boat's own surface swells into.
+  // ---- JET SKI — Vareo GT (3.3 m PWC) ---------------------------------------
+  // Everything above the sheer is ONE moulding: footwells, the seat's plinth and the hood are the same surface, drawn
+  // through half sections from the reboarding deck to the bow. The saddle, the glass-black dash and the bars sit on it.
   const buildJetski = CBZ.steps(function* () {
     const b = new THREE.Group();
-    const L = 3.3, W = 1.2, FB = 0.30, HW = W * 0.5;
-    const hull = M.pwcHull(), trim = M.pwcTrim(), acc = M.pwcAccent();
-    const dark = M.dark(), grey = M.grey(), chrome = M.chrome();
-    const glass = M.glass(), screen = M.screen();
-    const seat = sharedMat("mh-pwcseat", 0x191c20, { emissive: 0x0a0c0e, ei: 0.16 });
+    const L = 3.3, W = 1.2, FB = 0.30;
     declareRoom(b, "jetski-saddle", "Saddle");
-    const HL = LOFT();
-    // The lower hull. Its deck is the FOOTWELL FLOOR — a gentle crown and
-    // nothing more, because on a ski every bit of height above it belongs to
-    // a moulding, not to the deck.
-    const CAMBER = 0.13;
-    const lines = {
+    const HL = LOFT(); if (!HL) return yield* finish.steps(b, { width: W, length: L, height: 1.05, wheelbase: L * 0.6 });
+    const st = HL.stationsFromLines(runaboutBow({
       loa: L, beam: W, draft: 0.30, freeboard: FB,
-      sheerBow: 0.22, sheerStern: 0.02,
-      deadrise: 21, deadriseBow: 46, flareBow: 6, tumblehome: 13,
-      transomRake: 4, chineBeamFrac: 1,          // the SPONSON is the widest point
-      midBody0: 0.20, midBody1: 0.62, transomBeamFrac: 0.90,
-      entryPow: 1.5, rockerAft: 1, tKeel: 0.30, n: 17,
-    };
-    let out = null;
-    if (HL) {
-      const st = HL.stationsFromLines(lines);
-      loftHull(b, st, hull, { rings: 9, chine: "auto", transom: "flat", deck: true, deckCamber: CAMBER, deckCols: 9,
-        paint: { bottom: 0x1a3f8c, boot: 0xd8352c, bootH: 0.035, dirt: 0.2, slime: 0.06, scale: 0.5 } });
-      out = HL.outline(st);
+      sheerBow: 0.24, sheerStern: 0.02,
+      deadrise: 21, deadriseBow: 46, flareBow: 10, tumblehome: 6,
+      transomRake: 4, midBody0: 0.20, midBody1: 0.56, transomBeamFrac: 0.92,
+      rockerAft: 1, tKeel: 0.30, n: 17,
+    }, 0.36, 2.1));
+    loftHull(b, st, M.pwcHull(), { rings: 9, chine: "auto", transom: "flat",
+      paint: { bottom: 0x23272c, boot: 0xd8352c, bootH: 0.035, dirt: 0.15, slime: 0.05, scale: 0.5 } });
+    const out = HL.outline(st), s = (z) => out.sheerYAt(z), hb = (z) => out.halfBeamAt(z);
+    yield;
+    const f = PARTS(b), B = f.b, MK = CBZ.machine, BLUE = [0x1c4a9c, "gloss"], WHITE = [0xeef0f1, "gloss"], RED = [0xc62d22, "gloss"], BLK = [0x1b1d20, "satin"];
+    // [z, then x, y of: the crown, its shoulder, down the plinth, the foot of it, the well's floor, up to the gunwale]
+    const row = (z, p) => [z, p.concat([[Math.max(0.004, hb(z) - 0.005), s(z) + 0.01]])], e = (z, d) => Math.max(0.003, hb(z) - d);
+    const S = MK.hoops([
+      [-1.655, [[0, .31], [.10, .31], [.18, .31], [.24, .31], [.32, .31], [.42, .31], [.50, .31], [hb(-1.65), .31]]],
+      row(-1.64, [[0, .375], [.10, .375], [.18, .375], [.24, .375], [.32, .372], [.42, .37], [.49, .365]]),
+      row(-1.36, [[0, .39], [.10, .39], [.18, .385], [.23, .375], [.30, .37], [.42, .37], [.51, .37]]),
+      row(-1.27, [[0, .60], [.10, .59], [.16, .55], [.20, .44], [.26, .365], [.42, .355], [.535, .375]]),
+      row(-0.90, [[0, .70], [.14, .69], [.20, .64], [.225, .50], [.25, .375], [.44, .345], [.55, .385]]),
+      row(-0.35, [[0, .66], [.14, .65], [.20, .60], [.225, .48], [.25, .37], [.44, .335], [.555, .385]]),
+      row(0.10, [[0, .66], [.13, .65], [.19, .60], [.225, .48], [.25, .37], [.43, .335], [.55, .39]]),
+      row(0.40, [[0, .80], [.12, .79], [.20, .72], [.25, .56], [.28, .41], [.42, .36], [e(.40, .055), .41]]),
+      row(0.62, [[0, .91], [.13, .90], [.24, .82], [.31, .66], [.35, .53], [.42, .47], [e(.62, .07), .46]]),
+      row(0.86, [[0, .88], [.15, .865], [.27, .78], [.33, .67], [.38, .57], [.41, .51], [e(.86, .06), .475]]),
+      row(1.15, [[0, .775], [.13, .765], [.22, .71], [.27, .63], [.30, .56], [.32, .51], [e(1.15, .04), .475]]),
+      row(1.42, [[0, .655], [.07, .65], [.12, .615], [.15, .57], [.17, .53], [.18, .51], [e(1.42, .03), .49]]),
+      [1.645, [[0, .55], [.01, .55], [.02, .545], [.025, .54], [.03, .535], [.03, .53], [.03, .525], [.02, .52]]],
+    ]);
+    B.shell(WHITE, S, 34, 22, 0);
+    // the hood's blue, its black nose vents and a red dart; rubber in the wells and on the boarding deck
+    for (const q of [0, 1]) {
+      const v = (t) => q ? 1 - t : t;
+      B.patch(BLUE, S, [[.60, v(.30)], [.97, v(.30)], [.97, v(.5)], [.60, v(.5)]], 20, 7, 0.006);
+      B.patch(RED, S, [[.60, v(.235)], [.93, v(.27)], [.93, v(.292)], [.60, v(.292)]], 16, 2, 0.006);
+      B.patch(BLK, S, [[.72, v(.36)], [.80, v(.36)], [.81, v(.42)], [.755, v(.42)]], 4, 3, 0.012);
+      B.patch("rubber", S, [[.27, v(.115)], [.52, v(.115)], [.52, v(.20)], [.27, v(.20)]], 22, 5, 0.009);
+      B.line("black", S, [[.60, v(.30)], [.965, v(.30)]], 0.008, 0.009, 16);
     }
-    const sheerAt = (z) => (out ? out.sheerYAt(z) : FB);
-    const hbAt = (z) => (out ? out.halfBeamAt(z) : HW);
-    const deckAt = (z) => sheerAt(z) + CAMBER;            // the footwell floor
-
+    B.patch("rubber", S, [[.085, .10], [.160, .10], [.160, .90], [.085, .90]], 4, 22, 0.008);
+    B.line("black", S, [[.745, .28], [.745, .72]], 0.009, 0.010, 14);                                          // the front hatch
     yield;
-    // ---- pod(): one moulded volume ---------------------------------------
-    // THREE authored lines, and all three matter:
-    //   top(t)    the crown, so a moulding FOLLOWS the deck it grows out of
-    //             instead of being a slab parked at one height
-    //   bottom(t) the underside, likewise — a hood buried at a constant depth
-    //             stands a foot proud of a deck that has risen underneath it
-    //   plan(t)   the half-breadth, read off the HULL. A moulding wider than
-    //             the hull it sits on is the one thing that made the previous
-    //             attempt look like a blue wall with a boat behind it.
-    function pod(o, material) {
-      if (!HL) return null;
-      const st = HL.stationsFromLines({
-        loa: o.len, beam: o.plan ? 2 : o.wide, freeboard: 0.1,
-        draft: o.bottom ? 1 : o.deep,
-        planHalfBeam: o.plan,
-        roundBilge: true, bilgeN: o.bilge == null ? 2.6 : o.bilge,
-        maxBeamHeight: o.shoulder == null ? 0.60 : o.shoulder,
-        tumblehome: o.tumble == null ? 8 : o.tumble, flareBow: 0, transomRake: 0,
-        midBody0: o.mid0 == null ? 0.06 : o.mid0,
-        midBody1: o.mid1 == null ? 0.50 : o.mid1,
-        transomBeamFrac: o.tail == null ? 0.86 : o.tail,
-        entryPow: o.entry == null ? 1.5 : o.entry,
-        keelProfile: o.bottom ? function (t) { return -o.bottom(t); }
-                              : function () { return 1; },   // flat and BURIED
-        sheerProfile: o.top,
-        n: o.n == null ? 13 : o.n,
-      });
-      const m = HL.mesh(st, material, {
-        rings: o.rings == null ? 9 : o.rings, transom: "flat",
-        deck: true, deckCamber: o.camber == null ? 0.05 : o.camber, deckCols: 7,
-        stemRound: o.nose || 0, castShadow: false,
-      });
-      if (!m) return null;
-      m.castShadow = false;
-      m.position.set(o.x || 0, o.y || 0, o.z || 0);
-      if (o.yaw) m.rotation.y = o.yaw;
-      if (o.roll) m.rotation.z = o.roll;
-      b.add(m);
-      return { mesh: m, out: HL.outline(st), x: o.x || 0, y: o.y || 0, z: o.z || 0 };
+    // the saddle: the rider's dish, the step, the pillion, piped along its edge
+    const C = MK.hoops([
+      [-1.24, [[0, .74], [.07, .738], [.11, .72], [.135, .68], [.14, .63]]], [-1.18, [[0, .82], [.10, .815], [.15, .79], [.18, .73], [.185, .66]]], [-0.84, [[0, .845], [.11, .84], [.17, .81], [.20, .75], [.205, .66]]],
+      [-0.42, [[0, .84], [.10, .835], [.16, .80], [.195, .73], [.20, .64]]], [-0.33, [[0, .80], [.10, .795], [.16, .765], [.195, .71], [.20, .63]]], [0.10, [[0, .785], [.09, .78], [.145, .75], [.18, .69], [.19, .62]]],
+      [0.36, [[0, .83], [.075, .825], [.12, .79], [.16, .72], [.185, .64]]], [0.50, [[0, .915], [.06, .91], [.10, .88], [.13, .82], [.15, .74]]],
+    ]);
+    B.shell("seat", C, 20, 12, 0.02, { solid: true });
+    B.patch([0x3a3e44, "side"], C, [[.05, .30], [.40, .30], [.40, .70], [.05, .70]], 8, 6, 0.003); B.patch([0x3a3e44, "side"], C, [[.47, .30], [.80, .32], [.80, .68], [.47, .70]], 8, 6, 0.003);
+    for (const u of [.12, .20, .28, .54, .62, .70]) B.line("black", C, [[u, .30], [u, .70]], 0.007, 0.0045, 7); for (const v of [.115, .885]) B.line(RED, C, [[.03, v], [.96, v]], 0.009, 0.004, 14);
+    yield;
+    // the dash and the bars: a bezel, a lit panel, a padded bar with grips, levers and a lanyard
+    B.push(0, 0.955, 0.66, 0.62); B.box(BLK, 0.24, 0.17, 0.09, 0, -0.01, 0, { r: 0.03 }); B.box("screen", 0.15, 0.085, 0.006, 0, 0, -0.046, { r: 0 }); for (const q of [-1, 1]) B.box("steel", 0.022, 0.022, 0.01, q * 0.095, 0, -0.046, { r: 0 }); B.pop();
+    B.loft(BLK, [[0.86, .09, .11, .57, 3], [0.95, .075, .085, .55, 3], [1.02, .055, .06, .535, 3]], { seg: 14 });
+    const by = 1.045, bz = 0.52; B.box(BLK, 0.17, 0.062, 0.075, 0, by, bz, { r: 0.024 });
+    B.tube("castDk", [[-.33, by + .012, bz - .075], [-.17, by + .02, bz - .02], [0, by + .008, bz], [.17, by + .02, bz - .02], [.33, by + .012, bz - .075]], 0.0125, { n: 14, seg: 7 });
+    for (const q of [-1, 1]) {
+      B.limb("rubber", [q * .235, by + .0165, bz - .043], [q * .335, by + .012, bz - .076], 0.019, 0.018, 10); B.box(BLK, 0.055, 0.045, 0.05, q * .20, by + .018, bz - .028, { r: 0.012 }); B.bar("castDk", [q * .20, by + .012, bz + .01], [q * .325, by + .004, bz - .018], 0.014, 0.008, 0.002);
+      // the mirrors stand on the hood's shoulders
+      B.bar(BLK, [q * .25, .80, .86], [q * .335, .905, .83], 0.05, 0.03, 0.01); B.push(q * .385, .945, .81, 0.12, q * 0.16); B.box(BLUE, 0.155, 0.095, 0.055, 0, 0, 0, { r: 0.026, topz: 0.01 }); B.box([0x9fb2bf, "chrome"], 0.128, 0.07, 0.004, 0, 0, -0.0285, { r: 0 }); B.pop();
     }
-
+    B.box("red", 0.03, 0.03, 0.02, -.155, by + .045, bz - .03, { r: 0.006 }); B.tube("red", [[-.155, by + .03, bz - .05], [-.18, by - .10, bz - .10], [-.14, by - .15, bz - .05]], 0.006, { n: 7, seg: 5 });
     yield;
-    // ---- THE HOOD: bow tip -> handlebar pod ------------------------------
-    // Widest and tallest at its AFT end (where your hands go), tapering to a
-    // rounded point at the stem. Its crown is the deck plus a swell that dies
-    // out forward — that curve IS the shape people recognise as a ski.
-    const HZ0 = 0.30, HZ1 = 1.62, HC = (HZ0 + HZ1) * 0.5;
-    const hoodTopAt = function (t) {
-      const wz = HZ0 + (HZ1 - HZ0) * t;
-      return deckAt(wz) + 0.05 + 0.20 * Math.pow(1 - t, 1.15);
-    };
-    const hoodZ = function (t) { return HZ0 + (HZ1 - HZ0) * t; };
-    const hood = pod({
-      len: HZ1 - HZ0, z: HC, y: 0, top: hoodTopAt,
-      bottom: function (t) { return deckAt(hoodZ(t)) - 0.09; },
-      plan: function (t) { return Math.min(hbAt(hoodZ(t)) * 0.86, 0.30); },
-      nose: 0.04, camber: 0.11, tumble: 6, shoulder: 0.58, n: 13,
-    }, trim);
-    // the graphic flash, laid ON the hood's own shoulder line
-    if (hood && HL) {
-      [1, -1].forEach(function (side) {
-        const run = [];
-        for (let i = 0; i <= 6; i++) {
-          const wz = 0.44 + i * 0.175, lz = wz - hood.z;
-          run.push([side * hood.out.halfBeamAt(lz) * 0.94, hood.out.sheerYAt(lz) + hood.y - 0.015, wz]);
-        }
-        const f = HL.strip(run, 0.022, acc, { segments: 20, radial: 4 });
-        if (f) { f.castShadow = false; b.add(f); }
-      });
+    // round the edge a rubber bumper; the sponsons on the chine; behind the seat a grab bar, on the transom the step
+    const rim = []; for (let i = 0; i <= 12; i++) { const z = -1.60 + i * 0.262; rim.push([hb(z) + 0.004, s(z) + 0.004, z]); } rim.push([0.03, 0.525, 1.645]);
+    B.tube("rubber", rim.concat([[0, 0.527, 1.668]], rim.slice().reverse().map((p) => [-p[0], p[1], p[2]])), 0.021, { n: 52, seg: 7 });
+    for (const q of [-1, 1]) {
+      const X = (z, y) => hullSectionX(st, z, y); B.push(q * (X(-1.0, 0.06) + 0.012), 0.06, -1.0, 0.03, 0, q * -0.12); B.plate(BLK, [[-.42, -.05], [-.38, .035], [.30, .045], [.42, .005], [.30, -.045]], 0, 0.055, { bevel: 0.014 }); B.pop();
+      const side = []; for (let i = 0; i <= 7; i++) { const z = -1.45 + i * 0.38, y = s(z) - 0.075; side.push([q * (X(z, y) + 0.004), y, z]); } B.tube(BLUE, side, 0.022, { n: 18, seg: 6 });
     }
-
-    yield;
-    // ---- THE SADDLE: a rounded ridge that tapers to the rear -------------
-    // Built BACKWARDS and turned round, because stationsFromLines always
-    // tapers toward its own bow: the pod's bow becomes the ski's stern, which
-    // is the end a seat actually tapers to. Its transom butts the hood.
-    const SZ0 = 0.45, SZ1 = -1.35, SC = (SZ0 + SZ1) * 0.5;
-    const saddleTopAt = function (t) {
-      const wz = SZ0 + (SZ1 - SZ0) * t;
-      return deckAt(wz) + 0.30 + 0.06 * Math.pow(t, 1.4);   // steps up for the pillion
-    };
-    const saddleZ = function (t) { return SZ0 + (SZ1 - SZ0) * t; };
-    const saddleW = function (t, k, cap) {
-      return Math.min(hbAt(saddleZ(t)) * k, cap) * (1 - Math.pow(t, 2.6) * 0.92);
-    };
-    pod({                                                      // the seat base skirt
-      len: Math.abs(SZ1 - SZ0) + 0.08, z: SC, y: 0, yaw: Math.PI,
-      top: function (t) { return saddleTopAt(t) - 0.20; },
-      bottom: function (t) { return deckAt(saddleZ(t)) - 0.06; },
-      plan: function (t) { return saddleW(t, 0.82, 0.255); },
-      nose: 0.04, camber: 0.03, tumble: 2, shoulder: 0.5, n: 11, rings: 5,
-    }, trim);
-    const saddle = pod({
-      len: Math.abs(SZ1 - SZ0), z: SC, y: 0, yaw: Math.PI, top: saddleTopAt,
-      bottom: function (t) { return deckAt(saddleZ(t)) + 0.02; },
-      plan: function (t) { return saddleW(t, 0.72, 0.235); },
-      nose: 0.035, camber: 0.09, tumble: 5, shoulder: 0.55, n: 13,
-    }, seat);
-    if (saddle) markFixture(b, saddle.mesh, "saddle");
-
-    yield;
-    // ---- THE FOOTWELL TROUGHS -------------------------------------------
-    // The floor is the deck, the inboard wall is the saddle skirt, and this
-    // rounded lip along the sheer is the outboard one. Three surfaces, no box.
-    if (HL) {
-      [1, -1].forEach(function (side) {
-        const run = [];
-        for (let i = 0; i <= 7; i++) {
-          const z = -1.32 + i * 0.27;
-          run.push([side * (hbAt(z) - 0.020), deckAt(z) - 0.010, z]);
-        }
-        const lip = HL.strip(run, 0.026, hull, { segments: 26, radial: 5 });
-        if (lip) { lip.castShadow = false; b.add(lip); }
-      });
-    }
-
-    yield;
-    // ---- SPONSONS: rounded blades that blend into the chine --------------
-    [1, -1].forEach(function (side) {
-      const sp = pod({
-        len: 0.84, wide: 0.15, deep: 0.10, n: 7, rings: 5, nose: 0.02,
-        x: side * (hbAt(-0.95) + 0.010), y: 0.02, z: -0.95, roll: side * 0.34,
-        top: function () { return 0.075; }, camber: 0.02,
-        mid0: 0.10, mid1: 0.55, tail: 0.70, entry: 1.3, tumble: 0, shoulder: 0.5,
-      }, acc);
-      if (sp) markFixture(b, sp.mesh, "sponson");
-    });
-
-    yield;
-    // ---- TWO-TONE TOPSIDES ----------------------------------------------
-    // A broad coloured band under the sheer with a thin accent over it: the
-    // shape only reads if the light has something to break across.
-    if (HL) {
-      [1, -1].forEach(function (side) {
-        const band = [];
-        for (let i = 0; i <= 8; i++) {
-          const z = -1.55 + i * 0.40;
-          band.push([side * (hbAt(z) + 0.010), sheerAt(z) - 0.105 - i * 0.012, z]);
-        }
-        const g1 = HL.strip(band, 0.052, trim, { segments: 28, radial: 5 });
-        if (g1) { g1.castShadow = false; b.add(g1); }
-      });
-    }
-
-    yield;
-    // ---- HANDLEBAR POD, BARS, MIRRORS ------------------------------------
-    // The pod is a small dome growing out of the top of the hood; the mirrors
-    // are discs on short stalks. Nothing here is a slab.
-    const podY = hoodTopAt(0.06) - 0.10;
-    const dash = pod({
-      len: 0.38, wide: 0.32, deep: 0.10, n: 7, rings: 6, nose: 0.03,
-      x: 0, y: podY, z: HZ0 + 0.06, top: function () { return 0.16; }, camber: 0.05,
-      mid0: 0.10, mid1: 0.55, tail: 0.80, entry: 1.4, tumble: 6, shoulder: 0.55,
-    }, dark);
-    if (dash) markFixture(b, dash.mesh, "dash");
-    addScreen(b, 0, podY + 0.12, HZ0 + 0.205, 0.15, 0.065, 0, screen);
-    const barY = podY + 0.20, barZ = HZ0 - 0.08;
-    const bar = addCyl(b, 0.018, 0.56, 0, barY, barZ, dark, 10);
-    bar.rotation.z = Math.PI / 2;
-    markFixture(b, bar, "handlebar");
-    for (const side of [1, -1]) {
-      addCyl(b, 0.024, 0.13, side * 0.22, barY, barZ, seat, 10).rotation.z = Math.PI / 2;
-      addTubeBetween(b, [side * 0.185, barY + 0.01, barZ], [side * 0.225, barY + 0.11, barZ - 0.03], 0.010, grey, 6);
-      const mir = addCyl(b, 0.048, 0.014, side * 0.228, barY + 0.135, barZ - 0.035, glass, 12);
-      mir.rotation.x = Math.PI / 2 - 0.35;
-      mir.rotation.z = side * 0.5;
-      markFixture(b, mir, "mirror");
-      yield;
-    }
-
-    yield;
-    // ---- THE REAR PLATFORM ----------------------------------------------
-    // A rounded pad, not a plank: you climb onto it out of the water.
-    pod({
-      len: 0.40, wide: 0.46, deep: 0.06, n: 7, rings: 5, nose: 0.05,
-      x: 0, y: deckAt(-1.50) - 0.020, z: -1.50,
-      top: function () { return 0.030; }, camber: 0.012,
-      mid0: 0.05, mid1: 0.70, tail: 0.96, entry: 1.2, tumble: 0, shoulder: 0.5,
-    }, seat);
-    markFixture(b, addCyl(b, 0.016, 0.26, 0, deckAt(-1.34) + 0.055, -1.34, chrome, 8), "boarding-handle").rotation.z = Math.PI / 2;
-    // JET PUMP. A ski has no propeller — that is the point of it — so this
-    // hull deliberately never calls propGroup().
-    const nozzle = addCyl(b, 0.085, 0.24, 0, -0.05, -L * 0.5 - 0.06, grey, 14);
-    nozzle.rotation.x = Math.PI / 2;
-    addCyl(b, 0.062, 0.12, 0, -0.05, -L * 0.5 - 0.20, dark, 14).rotation.x = Math.PI / 2;
-    addCyl(b, 0.075, 0.06, 0, -0.05, -L * 0.5 - 0.27, dark, 14).rotation.x = Math.PI / 2;   // steering vane
-    // front hatch and tow eye
-    addCyl(b, 0.095, 0.016, 0, hoodTopAt(0.52) - 0.008, HZ0 + (HZ1 - HZ0) * 0.52, dark, 16);
-    addBox(b, 0.05, 0.05, 0.07, 0, 0.16, L * 0.5 - 0.04, chrome);
-    navLights(b, HW, FB + 0.14, L * 0.36, -L * 0.44, null);
-    b.userData.marineFixtureCount += 3;
+    B.tube("alloy", [[-.13, .66, -1.23], [-.13, .73, -1.335], [0, .745, -1.35], [.13, .73, -1.335], [.13, .66, -1.23]], 0.014, { n: 12, seg: 7 });
+    B.tube("chrome", [[-.17, .16, -1.665], [-.17, .02, -1.74], [0, 0, -1.755], [.17, .02, -1.74], [.17, .16, -1.665]], 0.013, { n: 12, seg: 7 });
+    // the pump: a flange, the nozzle that steers, the bucket over it
+    B.lathe("castDk", [[0.135, 0], [0.135, 0.03], [0.10, 0.05], [0.095, 0.13]].map((p) => [p[0], -p[1]]).reverse(), 0, -0.05, -1.625, "z", { seg: 18 }); B.lathe("cast", [[0.066, -0.13], [0.08, -0.02], [0.085, 0], [0.074, 0], [0.056, -0.128], [0.066, -0.13]], 0, -0.05, -1.745, "z", { seg: 16 }); B.cyl("hole", 0.06, 0.004, 0, -0.05, -1.80, "z", { seg: 12 });
+    B.loft("cast", [[-0.01, .10, .05, -1.86, 3], [0.035, .085, .085, -1.83, 3], [0.06, .05, .05, -1.82, 3]], { seg: 12 }); for (const q of [-1, 1]) B.plate("cast", [[-1.88, .03], [-1.80, .045], [-1.745, -.04], [-1.77, -.06]], q * .088, 0.012);
+    B.torus("chrome", 0.028, 0.008, 0, 0.30, stemZ(out, 0.30) + 0.015, "x", { seg: 12 }); f.fixture(9);                              // (the tow eye)
     return yield* finish.steps(b, { width: W, length: L, height: 1.05, wheelbase: L * 0.6 });
   });
-
-  // ---- THE STERNDRIVE ------------------------------------------------------
-  // An outboard carries its engine on the transom; a STERNDRIVE leaves the
-  // engine inboard under the sun pad and puts only the leg outside. So it has
-  // no cowl at all — a transom shield, a short upper housing, the gearcase
-  // torpedo with its anti-ventilation plate and skeg, and the trim rams that
-  // tilt it. Drawing an outboard here (which is what the runabout did) is the
-  // difference between a 6 m bowrider and a fishing skiff.
-  // `y` is the anti-ventilation plate, same contract as outboard().
-  function sterndrive(root, x, y, z, hp) {
-    const s = clampN(Math.pow(Math.max(40, hp || 260) / 260, 1 / 3), 0.7, 1.6);
-    const leg = M.grey(), plate = M.chrome(), dark = M.dark();
-    const g = new THREE.Group();
-    g.position.set(x || 0, y || 0, z || 0);
-    // transom shield: the plate the whole drive hangs off, bolted to the hull
-    addBox(g, 0.46 * s, 0.60 * s, 0.10, 0, 0.30 * s, 0.12 * s, plate);
-    addBox(g, 0.30 * s, 0.46 * s, 0.26 * s, 0, 0.30 * s, -0.02 * s, leg);   // upper housing
-    addBox(g, 0.17 * s, 0.34 * s, 0.24 * s, 0, 0.05 * s, -0.02 * s, leg);   // vertical leg
-    addBox(g, 0.44 * s, 0.024 * s, 0.40 * s, 0, 0, -0.06 * s, plate);       // anti-vent plate
-    const bullet = addCyl(g, 0.085 * s, 0.56 * s, 0, -0.13 * s, -0.06 * s, leg, 10);
-    bullet.rotation.x = Math.PI / 2;
-    addBox(g, 0.05 * s, 0.22 * s, 0.22 * s, 0, -0.27 * s, 0.02 * s, leg);   // skeg
-    // trim rams: two short chrome cylinders from the shield to the housing
-    [1, -1].forEach(function (side) {
-      const ram = addCyl(g, 0.028 * s, 0.30 * s, side * 0.20 * s, 0.34 * s, 0.05 * s, plate, 8);
-      ram.rotation.x = Math.PI / 2 - 0.5;
-    });
-    addBox(g, 0.30 * s, 0.10 * s, 0.06, 0, 0.62 * s, 0.10 * s, dark);       // bellows boot
-    root.add(g);
-    return {
-      group: g, scale: s,
-      propAt: [x || 0, (y || 0) - 0.13 * s, (z || 0) - 0.40 * s],
-      top: (y || 0) + 0.68 * s,
-    };
-  }
 
   // ---- THE RIB COLLAR ------------------------------------------------------
   // A rigid inflatable's tube is ONE object: it starts at the port transom,
@@ -2246,447 +2029,246 @@
   function num2(v, d) { return (typeof v === "number" && isFinite(v)) ? v : d; }
 
   // ---- DINGHY — Calanque Tender 15 (4.5 m RIB) -----------------------------
-  // Rigid-hull inflatable. The pan is a lofted deep-V with a hard chine (20°
-  // of deadrise at the transom warping to a fine entry) and the collar is one
-  // swept tube along the sheer — because on a RIB the collar IS the
-  // silhouette. It was three stepped prisms and four straight cylinders.
-  //
-  // THE BEAM: on a RIB the rigid pan carries the full beam at the chine and
-  // the tubes are bonded inboard with their outer faces flush, which is why
-  // the overall beam and the hull beam are the same 2.0 m while the INSIDE
-  // beam is only 1.06 m. Drawing a narrow pan with the tubes hung outboard of
-  // it is the mistake that makes a RIB read as a rowboat wearing a life ring.
+  // The rigid pan carries the full beam at the chine and the tubes are bonded inboard with their outer faces flush:
+  // the beam and the hull beam are the same 2.0 m, the inside is 1.1 m. The collar IS the silhouette.
   const buildDinghy = CBZ.steps(function* () {
     const b = new THREE.Group();
     const L = 4.5, W = 2.0, hw = W * 0.5, FB = 0.32, TR = 0.24;
-    const hull = M.ribHull(), tube = M.tube(), dark = M.dark(), grey = M.grey();
-    const chrome = M.chrome(), pad = M.pad(), teak = M.teakDk(), screen = M.screen();
-    const glass = M.glass();
     declareRoom(b, "dinghy-helm", "Open helm");
     const HL = LOFT();
-    const lines = {
-      loa: L, beam: W, draft: 0.34, freeboard: FB,
-      sheerBow: 0.26, sheerStern: 0.03,
-      deadrise: 20, deadriseBow: 46,          // deep-V aft, warping to a fine entry
-      flareBow: 10, tumblehome: 7,            // the gunwale tucks in aft, under the tube
-      transomRake: 8,
-      midBody0: 0.16, midBody1: 0.68, transomBeamFrac: 0.94,
-      entryPow: 1.5, rockerAft: 1.0, tKeel: 0.34, n: 15,
-    };
     let out = null;
     if (HL) {
-      const st = HL.stationsFromLines(lines);
-      // a RIB's pan is grey moulding, scuffed on the beach, never antifouled
-      loftHull(b, st, hull, { rings: 9, chine: "auto", transom: "flat",
-        paint: { bottom: 0x4a5058, dirt: 0.35, slime: 0.10, scale: 0.6 } });
+      const st = HL.stationsFromLines(runaboutBow({
+        loa: L, beam: W, draft: 0.34, freeboard: FB,
+        sheerBow: 0.26, sheerStern: 0.03, deadrise: 20, deadriseBow: 46, flareBow: 10, tumblehome: 7, transomRake: 8,
+        midBody0: 0.16, midBody1: 0.60, transomBeamFrac: 0.94, rockerAft: 1.0, tKeel: 0.34, n: 15,
+      }, 0.30, 2.4));
+      loftHull(b, st, M.ribHull(), { rings: 9, chine: "auto", transom: "flat", paint: { bottom: 0x4a5058, dirt: 0.35, slime: 0.10, scale: 0.6 } });
       out = HL.outline(st);
     }
-    const sheerAt = (z) => (out ? out.sheerYAt(z) : FB);
-    const hbAt = (z) => (out ? out.halfBeamAt(z) : hw);
-    const keelAt = (z) => (out ? out.keelYAt(z) : -0.34);
-    const collar = ribCollar(b, out, TR, tube, { lift: 0.06, inset: TR - 0.02, aftTrim: 0.10 });
-    const tubeX = collar ? collar.xAt : hbAt;
-    const tubeY = collar ? collar.yAt : sheerAt;
-
-    // THE SOLE. Self-bailing means the floor is ABOVE the waterline and the
-    // water that comes over the tube runs aft and out through the transom
-    // scuppers. Draw the floor where it drains from, not at y = 0.
-    // Its width is the INSIDE beam (the tubes' inner faces), not the hull's.
-    const SOLE = 0.10, INSIDE = (hbAt(0) - TR * 2 + 0.02) * 2;
-    addBox(b, INSIDE, 0.05, 2.40, 0, SOLE, -0.35, teak);
-    for (let i = 0; i < 5; i++) {                                   // deck slats
-      addBox(b, INSIDE - 0.06, 0.012, 0.05, 0, SOLE + 0.032, -1.35 + i * 0.52, dark);
-    }
-    for (const side of [1, -1]) {                               // transom scuppers
-      const sc = addCyl(b, 0.035, 0.05, side * 0.30, SOLE - 0.01, -L * 0.5 + 0.10, dark, 8);
-      sc.rotation.x = Math.PI / 2;
-      yield;
-    }
+    const sheerAt = (z) => (out ? out.sheerYAt(z) : FB), hbAt = (z) => (out ? out.halfBeamAt(z) : hw), keelAt = (z) => (out ? out.keelYAt(z) : -0.34);
+    const collar = ribCollar(b, out, TR, M.tube(), { lift: 0.06, inset: TR - 0.02, aftTrim: 0.10 });
+    const tubeX = collar ? collar.xAt : hbAt, tubeY = collar ? collar.yAt : sheerAt;
     yield;
-    // stringers under the sole, so it is a floor on frames rather than a slab
-    for (const side of [1, -1]) {
-      addBox(b, 0.05, 0.10, 2.30, side * 0.42, SOLE - 0.07, -0.35, hull);
-      yield;
-    }
-
-    // THE CONSOLE + JOCKEY SEAT. A 4.5 m RIB is driven standing at a small
-    // moulded pod with a straddle seat right behind it.
+    const f = PARTS(b), B = f.b, MK = CBZ.machine, GEL = f.GEL, BLK = [0x1c1f23, "satin"], HYP = [0x878f96, "side"], SEAM = [0x20262b, "side"];
+    // the sole runs aft and drains through the transom: it lies above the waterline
+    const SOLE = 0.10, IN = (hbAt(0) - TR * 2 + 0.02) * 2;
+    f.planks(IN, 2.62, 0, SOLE + 0.026, -0.44); const bow = []; for (let i = 0; i <= 4; i++) { const z = 0.86 + i * 0.16; bow.push([z, Math.max(0.05, tubeX(z) - TR + 0.04)]); }
+    B.push(0, SOLE + 0.012, 0, 0, 0, Math.PI / 2); B.plate([0x8f979d, "side"], bow.concat(bow.slice().reverse().map((p) => [p[0], -p[1]])), 0, 0.03, { bevel: 0 }); B.pop();
+    for (const q of [-1, 1]) B.cyl("black", 0.035, 0.03, q * 0.30, SOLE - 0.01, -L * 0.5 + 0.075, "z", { seg: 10 });
+    // the console: a slim moulded pod you stand behind; its dash leans to you, a rail runs round the screen
     const cz = 0.34;
-    addPrism(b, 0.52, [[cz - 0.26, 0], [cz - 0.22, 0.68], [cz + 0.18, 0.72], [cz + 0.24, 0]], SOLE, dark);
-    const scr = addBox(b, 0.46, 0.26, 0.03, 0, SOLE + 0.90, cz + 0.20, glass);
-    scr.rotation.x = -0.35;
-    markFixture(b, scr, "windscreen");
-    addWheel(b, "wheel", 0.135, -0.11, SOLE + 0.70, cz - 0.30, dark, 3).rotation.x = Math.PI / 2 - 0.35;
-    addCyl(b, 0.022, 0.16, -0.11, SOLE + 0.68, cz - 0.23, dark, 8).rotation.x = Math.PI / 2 - 0.35;
-    addScreen(b, 0.07, SOLE + 0.785, cz - 0.08, 0.20, 0.13, 0, screen, 0.55);
-    addFixtureBox(b, "throttle", 0.06, 0.24, 0.06, 0.30, SOLE + 0.62, cz - 0.05, chrome);
-    addBox(b, 0.50, 0.04, 0.04, 0, SOLE + 0.78, cz + 0.28, chrome);          // console grab rail
-    const jockey = addBox(b, 0.44, 0.16, 0.58, 0, SOLE + 0.42, -0.42, pad);   // straddle seat
-    markFixture(b, jockey, "jockey-seat");
-    addBox(b, 0.44, 0.34, 0.10, 0, SOLE + 0.66, -0.74, pad);                  // backrest
-    addBox(b, 0.20, 0.36, 0.34, 0, SOLE + 0.20, -0.42, hull);                 // seat pedestal
-    addFixtureBox(b, "fuel-locker", 0.46, 0.24, 0.40, 0, SOLE + 0.14, -1.32, hull);
-
-    // GRAB LINES along the tubes, run through real pad-eyes — a RIB's rope is
-    // the thing you actually hold, and it is laid ON the tube the loft drew.
-    if (HL && collar) {
-      [1, -1].forEach(function (side) {
-        const run = [], eyes = [];
-        for (let i = 0; i <= 7; i++) {
-          const z = -L * 0.44 + (L * 0.80) * (i / 7);
-          const x = side * (tubeX(z) + TR * 0.80), y = tubeY(z) + TR * 0.42;
-          run.push([x, y, z]);
-          if (i % 2 === 1) eyes.push([x, y, z]);
-        }
-        const rope = HL.strip(run, 0.011, dark, { segments: 44, radial: 5 });
-        if (rope) { rope.castShadow = false; b.add(rope); }
-        for (const e of eyes) addBox(b, 0.05, 0.05, 0.05, e[0] * 0.94, e[1], e[2], grey);
-      });
+    B.plate(GEL, [[.10, SOLE], [.07, .55], [.035, .68], [.145, .885], [.24, .90], [.42, .82], [.56, .62], [.60, SOLE]], 0, 0.54, { bevel: 0.045 });
+    B.push(0, .782, .076, 0.49); B.box(BLK, 0.47, 0.19, 0.02, 0, 0, 0, { r: 0.008 }); B.pop();
+    f.display(0.13, .80, .062, 0.16, 0.11, 0.49); f.dial(-0.17, .835, .078, 0.032, 0.49, "rpm"); f.dial(-0.17, .745, .031, 0.026, 0.49, "fuel"); f.switches(0.13, .70, .010, 4, 0.49);
+    f.wheel(-0.02, .80, -.055, 0.155, -1.12, [-0.02, .77, .06]); f.levers(0.225, .915, .19, 1); B.rod("steel", [-.215, .60, .052], [-.215, .60, .03], 0.012, 0.012, 8, true);
+    f.windscreen([[0, .845, .43], [.15, .85, .40], [.235, .875, .28], [.25, .885, .18]], 0.27, 0.5, { rim: "black", foot: "black" });
+    B.tube("chrome", [[-.30, .52, .40], [-.30, .90, .30], [-.27, 1.14, .16], [-.12, 1.175, .30], [0, 1.18, .325], [.12, 1.175, .30], [.27, 1.14, .16], [.30, .90, .30], [.30, .52, .40]], 0.015, { n: 30, seg: 7 }); for (const q of [-1, 1]) B.cyl("chrome", 0.028, 0.04, q * .285, .52, .40, "x", { seg: 10 });
+    B.box(BLK, 0.34, 0.30, 0.012, 0, .36, .608, { r: 0.004, rx: -0.03 }); B.box("chrome", 0.05, 0.016, 0.016, .12, .36, .618, { r: 0 }); B.box([0xc9ccce, "side"], 0.36, 0.05, 0.008, 0, .56, .607, { r: 0, rx: -0.3 });
+    yield;
+    // the jockey seat: you ride it, feet either side; its backrest on two bent tubes
+    B.loft(GEL, [[SOLE + .02, .17, .33, -.44, 5], [.32, .14, .29, -.44, 4], [.45, .185, .32, -.44, 4]], { seg: 18 });
+    B.shell(f.VINYL, MK.hoops([[-.79, [[0, .555], [.10, .55], [.165, .52], [.185, .47], [.185, .43]]], [-.72, [[0, .60], [.12, .595], [.19, .565], [.215, .50], [.215, .43]]], [-.40, [[0, .59], [.11, .585], [.18, .55], [.205, .49], [.205, .43]]], [-.14, [[0, .585], [.08, .58], [.135, .55], [.16, .49], [.165, .43]]], [-.085, [[0, .53], [.06, .53], [.10, .51], [.12, .47], [.125, .43]]]]), 14, 10, 0);
+    for (const z of [-.60, -.44, -.28]) B.box(f.PIPE, 0.20, 0.005, 0.008, 0, .5945 - (z + .6) * .03, z, { r: 0 });
+    for (const q of [-1, 1]) B.tube("chrome", [[q * .16, .46, -.74], [q * .165, .62, -.83], [q * .165, .84, -.84]], 0.014, { n: 7, seg: 7 }); f.cushion(0.44, 0.13, 0.24, 0, .82, -.80, { rx: 1.43, n: 3 });
+    // stowage aft and a sunpad locker forward
+    B.box(GEL, 0.56, 0.24, 0.42, 0, SOLE + .14, -1.34, { r: 0.03 }); B.box(BLK, 0.575, 0.008, 0.434, 0, SOLE + .235, -1.34, { r: 0 }); f.cushion(0.56, 0.06, 0.42, 0, SOLE + .285, -1.34, { n: 3 }); for (const q of [-1, 1]) B.box("chrome", 0.035, 0.05, 0.012, q * .16, SOLE + .225, -1.125, { r: 0.003 });
+    B.box(GEL, 0.86, 0.34, 0.40, 0, SOLE + .19, .95, { r: 0.04, top: 0.03 }); f.cushion(0.84, 0.09, 0.42, 0, .518, .95, { n: 4 }); B.box("chrome", 0.05, 0.03, 0.012, 0, .38, 1.146, { r: 0 });
+    yield;
+    // ON THE TUBES: a rubbing strake round the outside, the seams where the chambers meet, valves, grab lines, handles
+    if (collar) {
+      const mid = []; for (let i = 0; i <= 14; i++) { const z = -2.12 + i * (collar.zNose + 2.12) / 14; mid.push([tubeX(z), z]); } mid.push([0, Math.min(out.z1 - 0.02, collar.zNose + TR * 0.75)]);
+      const run = mid.map((p, i) => { const a = mid[Math.max(0, i - 1)], c = i === mid.length - 1 ? [-mid[i - 1][0], mid[i - 1][1]] : mid[i + 1], tx = c[0] - a[0], tz = c[1] - a[1], l = Math.hypot(tx, tz); return [p[0] + tz / l * (TR - 0.004), tubeY(p[1]) - 0.02, p[1] - tx / l * (TR - 0.004)]; });
+      B.tube(HYP, run.concat(run.slice(0, -1).reverse().map((p) => [-p[0], p[1], p[2]])), 0.034, { n: 70, seg: 7 });
+      for (const q of [-1, 1]) {
+        for (const z of [-1.62, -.40, .55]) { B.torus(SEAM, TR + 0.0005, 0.007, q * tubeX(z), tubeY(z), z, "z", { seg: 26, tube: 4 }); B.push(q * (tubeX(z) - TR * .71), tubeY(z) + TR * .71, z + .16, 0, 0, q * .785); B.lathe("black", [[0.03, 0], [0.03, 0.008], [0.018, 0.012], [0, 0.012]], 0, 0, 0, "y", { seg: 12 }); B.pop(); }
+        const rope = []; for (let i = 0; i <= 6; i++) { const z = -1.85 + i * 0.5; rope.push([q * (tubeX(z) + TR * .84), tubeY(z) + TR * .56, z]); }
+        const line = []; rope.forEach((p, i) => { line.push(p); if (i < 6) line.push([(p[0] + rope[i + 1][0]) / 2 + q * .022, (p[1] + rope[i + 1][1]) / 2 - .045, (p[2] + rope[i + 1][2]) / 2]); }); B.tube([0xd8d6cf, "side"], line, 0.0085, { n: 36, seg: 5 });
+        for (const p of rope) { B.push(p[0], p[1], p[2], 0, 0, q * -.98); B.box(HYP, 0.10, 0.012, 0.10, 0, -.004, 0, { r: 0.005 }); B.torus("steel", 0.017, 0.004, 0, .006, 0, "z", { seg: 10, tube: 4 }); B.pop(); }
+        for (const z of [-.85, .20]) { B.box(HYP, 0.12, 0.012, 0.32, q * tubeX(z), tubeY(z) + TR - .001, z, { r: 0.005 }); B.tube("black", [[q * tubeX(z), tubeY(z) + TR, z - .11], [q * tubeX(z), tubeY(z) + TR + .055, z - .05], [q * tubeX(z), tubeY(z) + TR + .055, z + .05], [q * tubeX(z), tubeY(z) + TR, z + .11]], 0.012, { n: 8, seg: 6 }); }
+        for (const z of [-1.90, 1.12]) f.cleat(q * tubeX(z), tubeY(z) + TR - .004, z, 0, 0.9);
+      }
+      const eye = stemZ(out, .12); B.tube("chrome", [[0, .15, eye], [0, .15, eye + .07], [0, .09, eye + .06], [0, .08, eye - .05]], 0.012, { n: 8, seg: 6 });
     }
     yield;
-    // TOWING EYE on the stem, cleats ON TOP OF THE TUBE (which is the only
-    // thing at gunwale height on a RIB — a cleat at the hull's own sheer would
-    // be buried inside the collar).
-    markFixture(b, addBox(b, 0.07, 0.07, 0.13, 0, keelAt(2.07) + 0.24, 2.18, chrome), "tow-eye");
-    [-1.90, 1.20].forEach(function (z) {
-      [1, -1].forEach(function (side) {
-        markFixture(b, addBox(b, 0.15, 0.05, 0.06, side * tubeX(z), tubeY(z) + TR + 0.02, z, chrome), "cleat");
-      });
-    });
-
-    // THE OUTBOARD — the fleet's shared part. `y` is the anti-ventilation
-    // plate and on a real boat that plate is level with the bottom AT THE
-    // TRANSOM, so it is read off the keel line rather than guessed.
-    const props = [];
-    const ob = outboard(b, 0, keelAt(-L * 0.5) + 0.03, -L * 0.5 - 0.16, 60);
-    props.push(ob.propAt);
-    if (props.length) b.add(propGroup(0.7, props));
-    // The lamps sit on the TUBE's outer shoulder near the bow, because that is
-    // the widest thing at eye height on a boat with a collar.
-    const nz = 1.30;
-    navLights(b, (tubeX(nz) + TR * 0.72) / 0.97, tubeY(nz) + TR * 0.72, nz, -L * 0.46, null);
+    // the plate of an outboard lies level with the bottom at the transom
+    const ob = f.outboard(0, keelAt(-L * 0.5) + 0.03, -L * 0.5 - 0.16, 60);
+    b.add(propGroup(0.7, [ob.propAt]));
+    smallLamps(b, f, tubeX(1.34), tubeY(1.34) + TR - 0.006, 1.34, 0.42, sheerAt(-2.2), -2.2); f.fixture(11);
     return yield* finish.steps(b, { width: W, length: L, height: 1.05, wheelbase: L * 0.6 });
   });
 
-  // ---- BOAT — Bellamar Speedboat (6.2 m bowrider runabout) ------------------
-  // THIS GEOMETRY USED TO LIVE IN city/playercars.js makeBoat(): five
-  // width-stepped prisms with a rotated box for a "deep-V keel" and flat glass
-  // panels rotated until they looked close. It was the last hull in the fleet
-  // outside the registry and the only one whose art nobody could audit,
-  // because build() for key "boat" bounced back into playercars. Now it is a
-  // lofted deep-V with a hard chine and playercars.js's makeBoat() is a
-  // four-line delegate to this.
+  // ---- BOAT — Bellamar Speedboat (6.2 m runabout) --------------------------
   const buildSpeedboat = CBZ.steps(function* () {
     const b = new THREE.Group();
     const L = 6.2, W = 2.1, hw = W * 0.5, FB = 0.62;
-    const hull = M.sbHull(), dark = M.dark(), grey = M.grey(), chrome = M.chrome();
-    const pad = M.pad(), teak = M.teakDk(), glass = M.glass(), screen = M.screen();
-    const stripe = M.stripe();
+    const hull = M.sbHull();
     declareRoom(b, "speedboat-cockpit", "Open runabout cockpit");
     const HL = LOFT();
     const CK = { z0: -2.30, z1: 1.16, halfW: 0.74 };
-    const lines = {
-      loa: L, beam: W, draft: 0.40, freeboard: FB,
-      sheerBow: 0.30, sheerStern: 0.02,
-      deadrise: 18, deadriseBow: 44,          // the warped deep-V of a runabout
-      flareBow: 16, tumblehome: 0,            // FLARE forward: it throws spray down
-      transomRake: 13,                        // a raked transom and a raked stem
-      midBody0: 0.17, midBody1: 0.64, transomBeamFrac: 0.93,
-      entryPow: 1.55, rockerAft: 1.0, tKeel: 0.32, n: 17,
-    };
     let out = null, ST = null;
     if (HL) {
-      ST = HL.stationsFromLines(lines);
-      loftHull(b, ST, hull, {
-        rings: 9, chine: "auto", transom: "flat",
-        deck: true, deckCamber: 0.05, deckCols: 9, cockpit: CK,
-        paint: SB_PAINT,
-      });
+      ST = HL.stationsFromLines(runaboutBow({
+        loa: L, beam: W, draft: 0.40, freeboard: FB,
+        sheerBow: 0.30, sheerStern: 0.02,
+        deadrise: 18, deadriseBow: 44, flareBow: 18, tumblehome: 0,          // FLARE forward: it throws spray down
+        transomRake: 13, midBody0: 0.17, midBody1: 0.54, transomBeamFrac: 0.93,
+        rockerAft: 1.0, tKeel: 0.32, n: 19,
+      }, 0.68, 2.2));
+      loftHull(b, ST, hull, { rings: 9, chine: "auto", transom: "flat", deck: true, deckCamber: 0.05, deckCols: 9, cockpit: CK, paint: SB_PAINT });
       out = HL.outline(ST);
     }
-    const sheerAt = (z) => (out ? out.sheerYAt(z) : FB);
-    const hbAt = (z) => (out ? out.halfBeamAt(z) : hw);
-    const keelAt = (z) => (out ? out.keelYAt(z) : -0.40);
-
-    // SPRAY RAILS on the bottom panel and the gelcoat stripe on the topsides.
-    // EVERY ONE OF THESE IS READ OFF THE SKIN (skinRun -> hullSectionX), and
-    // the first render of this hull is why: laid at a FRACTION OF THE MAX
-    // HALF-BEAM they floated in mid-air, because on a deep-V the widest point
-    // of the section is the chine, more than half way up — so a rail "at 30%
-    // of the depth" was drawn at nearly twice the width the hull has down
-    // there. It read as two black whiskers sticking out of the bow.
-    if (HL && ST) {
-      [1, -1].forEach(function (side) {
-        [0.26, 0.44].forEach(function (up, k) {
-          const yOf = (z) => keelAt(z) + (sheerAt(z) - keelAt(z)) * up;
-          const rail = HL.strip(skinRun(ST, side, -L * 0.44, L * 0.44, yOf, 0.012, 0.34),
-            0.026 - k * 0.006, paintedHullMat(hull, SB_PAINT), { segments: 46, radial: 5 });
-          if (rail) { rail.castShadow = false; b.add(rail); }
-        });
-        const line = HL.strip(skinRun(ST, side, -L * 0.42, L * 0.44, (z) => sheerAt(z) - 0.13, 0.012, 0.34),
-          0.032, stripe, { segments: 46, radial: 4 });
-        if (line) { line.castShadow = false; b.add(line); }
-        // a chrome rubbing strake ON the chine — chineRun reads the corner the
-        // stations themselves name, so it cannot wander off it.
-        const rub = HL.strip(chineRun(ST, side, 0.014, 0.0), 0.020, chrome, { segments: 44, radial: 5 });
-        if (rub) { rub.castShadow = false; b.add(rub); }
+    const sheerAt = (z) => (out ? out.sheerYAt(z) : FB), hbAt = (z) => (out ? out.halfBeamAt(z) : hw), keelAt = (z) => (out ? out.keelYAt(z) : -0.40);
+    const deckAt = (x, z) => sheerAt(z) + 0.05 * (1 - Math.min(1, Math.pow(x / Math.max(0.01, hbAt(z)), 2)));
+    if (HL && ST) for (const side of [1, -1]) {
+      // spray rails on the bottom, the stripe and the rubbing strake: all read off the skin
+      [0.26, 0.44].forEach(function (up, k) {
+        const rail = HL.strip(skinRun(ST, side, -L * 0.44, L * 0.36, (z) => keelAt(z) + (sheerAt(z) - keelAt(z)) * up, 0.012, 0.34), 0.026 - k * 0.006, paintedHullMat(hull, SB_PAINT), { segments: 40, radial: 5 });
+        if (rail) { rail.castShadow = false; b.add(rail); }
       });
-    }
-
-    // COCKPIT SOLE, above the waterline, with a bow pad on the foredeck and a
-    // sun pad over the engine box aft — a bowrider's whole layout.
-    const SOLE = 0.24;
-    // The moulded DECK the loft already drew is the bow deck and the aft engine
-    // hatch; everything below just fills the well the cockpit hole opened.
-    const deckY = (z) => sheerAt(z) + 0.05;
-    addBox(b, CK.halfW * 2 - 0.06, 0.06, CK.z1 - CK.z0 - 0.10, 0, SOLE, (CK.z0 + CK.z1) * 0.5, teak);
-    addBox(b, CK.halfW * 2 - 0.04, deckY(CK.z1) - SOLE, 0.12, 0, (deckY(CK.z1) + SOLE) * 0.5, CK.z1 - 0.05, hull);
-    addBox(b, W * 0.62, 0.16, 0.80, 0, deckY(-2.62) + 0.09, -2.62, pad);              // stern sun pad
-    addBox(b, W * 0.58, 0.32, 0.62, 0, SOLE + 0.24, -1.98, hull);                     // engine box
-    addBox(b, W * 0.58, 0.14, 0.42, 0, SOLE + 0.47, -1.86, pad);                      // stern bench
-    addBox(b, W * 0.58, 0.34, 0.12, 0, SOLE + 0.68, -2.12, pad);                      // its back
-    addBox(b, W * 0.44, 0.06, 0.86, 0, deckY(1.55) + 0.04, 1.55, pad);                // bow sun pad
-    // two buckets at the console, helm to starboard (-x; navLights puts port
-    // red at +x, and this fleet keeps that sign convention everywhere)
-    [-0.42, 0.42].forEach(function (x) {
-      addBox(b, 0.44, 0.14, 0.46, x, SOLE + 0.40, -0.18, pad);
-      addBox(b, 0.44, 0.36, 0.11, x, SOLE + 0.62, -0.41, pad);
-      addBox(b, 0.16, 0.32, 0.16, x, SOLE + 0.17, -0.18, grey);
-    });
-    yield;
-    // CONSOLE + a wraparound windscreen made of THREE REAL PANES: a centre
-    // pane over the dash and a wing each side raked and swept back to the
-    // gunwale, with a chrome header capping the centre.
-    addPrism(b, W * 0.62, [[0.26, 0], [0.32, 0.56], [0.46, 0.70], [0.74, 0.72], [0.80, 0]], SOLE, dark);
-    addWheel(b, "wheel", 0.17, -0.42, SOLE + 0.70, 0.21, dark, 3).rotation.x = Math.PI / 2 - 0.42;
-    addCyl(b, 0.026, 0.20, -0.42, SOLE + 0.66, 0.30, dark, 8).rotation.x = Math.PI / 2 - 0.42;
-    addScreen(b, -0.42, SOLE + 0.805, 0.49, 0.36, 0.19, 0, screen, 0.34);
-    addCompass(b, -0.08, SOLE + 0.745, 0.52, 0.045, 0.25);
-    addFixtureBox(b, "throttle", 0.06, 0.26, 0.06, 0.02, SOLE + 0.54, 0.28, chrome);
-    const wsY = SOLE + 0.62, wsZ = 0.78;
-    const mid = addBox(b, W * 0.56, 0.34, 0.03, 0, wsY + 0.14, wsZ, glass);
-    mid.rotation.x = -0.42;
-    markFixture(b, mid, "windscreen");
-    for (const side of [1, -1]) {
-      const wing = addBox(b, 0.36, 0.30, 0.03, side * (W * 0.30), wsY + 0.10, wsZ - 0.08, glass);
-      wing.rotation.x = -0.42;
-      wing.rotation.y = side * 0.55;
       yield;
     }
-    const cap = addBox(b, W * 0.58, 0.035, 0.035, 0, wsY + 0.30, wsZ - 0.065, chrome);
-    cap.rotation.x = -0.42;
-
-    // THE BOW RAIL, laid on the sheer the loft reports rather than at a
-    // guessed offset — the whole reason outline() exists.
-    if (HL) {
-      const rail = [];
-      for (let i = 0; i <= 6; i++) {
-        const z = 1.05 + (2.72 - 1.05) * (i / 6);
-        // clamped OFF the centreline: at the stem the half-beam is 1 cm and an
-        // unclamped inset walks the rail through the boat and out the far side.
-        rail.push([Math.max(0.05, hbAt(z) - 0.09), sheerAt(z) + 0.22, z]);
-      }
-      const nose = [[0, sheerAt(2.95) + 0.20, 2.98]];
-      const path = rail.concat(nose, rail.slice().reverse().map(function (p) { return [-p[0], p[1], p[2]]; }));
-      const r = HL.strip(path, 0.019, chrome, { segments: 60, radial: 6 });
-      if (r) { r.castShadow = false; b.add(r); }
-      for (const p of rail) {
-        [1, -1].forEach(function (side) {
-          addBox(b, 0.03, 0.22, 0.03, side * p[0], p[1] - 0.11, p[2], chrome);
-        });
-      }
+    const f = PARTS(b), B = f.b, GEL = f.GEL, BLK = [0x1a1c1f, "satin"], NAVY = [0x1c2f4a, "gloss"], BLUE = [0x1574d6, "gloss"], INK = [0x3b5573, "side"];
+    if (HL && ST) {
+      sheerBand(B, NAVY, ST, out, 0.055, 0.17); sheerBand(B, BLUE, ST, out, 0.24, 0.028);
+      const rub = []; for (let i = 0; i <= 14; i++) { const z = -3.06 + i * 6.02 / 14; rub.push([hbAt(z) + 0.006, sheerAt(z) - 0.022, z]); } const ring = rub.concat([[0, sheerAt(3.09) - 0.02, 3.115]], rub.slice().reverse().map((p) => [-p[0], p[1], p[2]]));
+      B.tube("black", ring, 0.026, { n: 60, seg: 6 }); B.tube("chrome", ring.map((p) => [p[0] + Math.sign(p[0]) * 0.021, p[1], p[2] + (p[0] ? 0 : 0.021)]), 0.009, { n: 60, seg: 5 });
     }
     yield;
-    // SWIM PLATFORM, integrated into the transom the way a sterndrive boat
-    // has it: a moulded step each side of the drive with a boarding handle.
-    for (const side of [1, -1]) {
-      addBox(b, 0.52, 0.07, 0.56, side * 0.56, 0.14, -L * 0.5 - 0.20, teak);
-      addBox(b, 0.52, 0.20, 0.06, side * 0.56, 0.25, -L * 0.5 - 0.46, hull);
-      markFixture(b, addBox(b, 0.05, 0.05, 0.22, side * 0.56, 0.40, -L * 0.5 - 0.10, chrome), "boarding-handle");
-      markFixture(b, addBox(b, 0.16, 0.05, 0.06, side * (hbAt(-L * 0.44) - 0.12), sheerAt(-L * 0.44) + 0.04, -L * 0.44, chrome), "cleat");
-      markFixture(b, addBox(b, 0.14, 0.05, 0.06, side * (hbAt(1.55) - 0.12), sheerAt(1.55) + 0.06, 1.55, chrome), "cleat");
-      yield;
+    // THE COCKPIT: a teak sole over the waterline in a moulded well with padded coamings
+    const SOLE = 0.24, FLOOR = SOLE + 0.03;
+    f.planks(CK.halfW * 2 - 0.05, CK.z1 - CK.z0 - 0.08, 0, FLOOR, (CK.z0 + CK.z1) / 2); f.well(CK.z0, CK.z1, CK.halfW, SOLE, (z) => deckAt(CK.halfW, z), { cups: [-0.62, -1.45] });
+    f.hatch(0, FLOOR, -1.0, 0.13);
+    // the stern bench over the engine box, a sun pad on the hatch behind it
+    B.box(GEL, 1.38, 0.28, 0.56, 0, 0.375, -1.76, { r: 0.03 }); for (const x of [-0.46, 0, 0.46]) { B.box(BLK, 0.20, 0.09, 0.008, x, 0.38, -1.478, { r: 0 }); for (let i = 0; i < 3; i++) B.box(GEL, 0.20, 0.012, 0.016, x, 0.352 + i * 0.028, -1.472, { r: 0 }); }
+    for (const x of [-0.462, 0, 0.462]) { f.cushion(0.455, 0.11, 0.50, x, 0.565, -1.72, { n: 3, panel: INK }); f.cushion(0.455, 0.12, 0.34, x, 0.80, -1.995, { rx: 1.40, n: 3, panel: INK }); }
+    B.box(GEL, 1.40, 0.44, 0.10, 0, 0.72, -2.09, { r: 0.03 });
+    for (const x of [-0.41, 0.41]) f.cushion(0.80, 0.10, 0.70, x, deckAt(0.4, -2.62) + 0.052, -2.58, { along: "z", n: 4, panel: INK });
+    for (const x of [-0.42, 0.42]) f.bucket(x, 0.70, -0.18, FLOOR, { panel: INK });
+    yield;
+    // THE HELM, to starboard (-x; port is +x across the fleet): a dash that leans to the driver under a stitched brow
+    B.plate(GEL, [[1.10, SOLE], [1.10, 0.79], [0.98, 0.845], [0.52, 0.945], [0.38, 0.935], [0.325, 0.89], [0.275, 0.72], [0.31, 0.68], [0.47, 0.60], [0.54, SOLE]], 0, CK.halfW * 2 - 0.05, { bevel: 0.02 });
+    B.push(0, 0.952, 0.50, 0.10); B.box([0x23272c, "side"], 1.36, 0.035, 0.36, 0, 0, 0, { r: 0.014 }); B.pop(); B.box([0x23272c, "side"], 0.50, 0.075, 0.24, -0.42, 0.985, 0.455, { r: 0.034 });
+    const rx = 0.286; B.push(-0.42, 0.815, 0.298, rx); B.box(BLK, 0.52, 0.17, 0.02, 0, 0, 0, { r: 0.006 }); B.pop();
+    for (let i = 0; i < 4; i++) f.dial(-0.60 + i * 0.12, 0.842, 0.295, i % 3 ? 0.044 : 0.033, rx, ["fuel", "rpm", "speed", "temp"][3 - i]); f.switches(-0.42, 0.765, 0.272, 6, rx);
+    f.display(0.02, 0.86, 0.301, 0.24, 0.115, rx); B.push(0.42, 0.80, 0.293, rx); B.box("black", 0.40, 0.13, 0.006, 0, 0, 0, { r: 0 }); B.box(GEL, 0.388, 0.118, 0.012, 0, 0, -0.002, { r: 0.004 }); B.box("chrome", 0.05, 0.016, 0.014, 0, 0.035, -0.011, { r: 0.003 }); B.pop(); B.tube("chrome", [[0.26, 0.905, 0.325], [0.28, 0.925, 0.265], [0.56, 0.925, 0.265], [0.58, 0.905, 0.325]], 0.011, { n: 10, seg: 6 });
+    f.wheel(-0.42, 0.925, 0.155, 0.172, -1.16, [-0.42, 0.83, 0.30]); f.levers(-0.08, 0.985, 0.40, 1);
+    f.windscreen([[0, .79, 1.10], [.26, .785, 1.075], [.50, .77, .97], [.70, .745, .76], [.80, .705, .45], [.815, .69, .06]], [.40, .40, .39, .36, .31, .22], 0.62, { posts: [0, .30, .70, 1] });
+    yield;
+    // FOREDECK: two pads, a hatch, the bow rail on the sheer, an anchor over the stem
+    const pitch = -Math.atan2(deckAt(0, 2.2) - deckAt(0, 1.35), 0.85);
+    for (const q of [-1, 1]) { B.push(0, deckAt(0.2, 1.72) + 0.03, 1.72, pitch, 0, Math.PI / 2); B.plate(f.VINYL, [[-.42, q * .02], [-.42, q * Math.min(.56, hbAt(1.30) - .24)], [.05, q * Math.min(.50, hbAt(1.77) - .22)], [.46, q * Math.min(.36, hbAt(2.18) - .20)], [.46, q * .02]], 0, 0.075, { bevel: 0.022 }); B.pop(); }
+    B.box("black", 0.30, 0.012, 0.26, 0, deckAt(0, 2.46) + 0.010, 2.46, { r: 0.004, rx: pitch }); B.box(GEL, 0.28, 0.016, 0.24, 0, deckAt(0, 2.46) + 0.016, 2.46, { r: 0.006, rx: pitch }); f.anchor(0, sheerAt(2.95) + 0.045, 3.0, 0.8);
+    const side = []; for (let i = 0; i <= 6; i++) { const z = 1.05 + i * 0.285; side.push([Math.max(0.05, hbAt(z) - 0.085), sheerAt(z) + 0.22, z]); }
+    f.handrail([[side[0][0] + 0.02, sheerAt(0.86) + 0.012, 0.86]].concat(side, [[0, sheerAt(2.95) + 0.215, 2.96]], side.slice().reverse().map((p) => [-p[0], p[1], p[2]]), [[-side[0][0] - 0.02, sheerAt(0.86) + 0.012, 0.86]]), 0.0145, side.slice(1).reduce((a, p) => a.concat([-1, 1].map((q) => [[q * p[0], p[1] - 0.215, p[2]], [q * p[0], p[1], p[2]]])), []));
+    for (const q of [-1, 1]) {
+      for (const z of [-2.86, -0.62, 1.42]) f.cleat(q * (hbAt(z) - 0.10), deckAt(hbAt(z) - 0.10, z) - 0.001, z, 0); f.hatch(q * (hbAt(-2.2) - 0.13), deckAt(hbAt(-2.2) - 0.13, -2.2) - 0.003, -2.2, 0.036, "chrome");
+      if (ST) for (let i = 0; i < 4; i++) { const z = -2.30 - i * 0.085, y = 0.345; B.box("black", 0.02, 0.10, 0.045, q * (hullSectionX(ST, z, y) + 0.001), y, z, { r: 0, rx: 0.35 }); }      // the engine's breath
     }
     yield;
-    // THE STERNDRIVE. The engine is inboard under that sun pad, so what hangs
-    // on the transom is a leg, not an outboard with a cowl on it.
-    const dr = sterndrive(b, 0, keelAt(-L * 0.5) + 0.02, -L * 0.5 - 0.06, 300);
-    b.add(propGroup(0.8, [dr.propAt]));
-    const nz = L * 0.30;
-    navLights(b, (hbAt(nz) + 0.01) / 0.97, sheerAt(nz) + 0.06, nz, -L * 0.46, null);
+    // THE STERN: a step either side of the drive, a ladder folded on one, handles on the transom
+    for (const q of [-1, 1]) {
+      B.box(GEL, 0.56, 0.075, 0.60, q * 0.57, 0.135, -3.36, { r: 0.03 }); f.planks(0.48, 0.50, q * 0.57, 0.186, -3.37); B.bar("steel", [q * 0.40, 0.10, -3.55], [q * 0.40, -0.10, -3.16], 0.03, 0.03); B.bar("steel", [q * 0.74, 0.10, -3.55], [q * 0.74, -0.10, -3.16], 0.03, 0.03);
+      B.tube("chrome", [[q * 0.40, 0.40, -3.225], [q * 0.40, 0.42, -3.285], [q * 0.72, 0.42, -3.285], [q * 0.72, 0.40, -3.225]], 0.012, { n: 10, seg: 6 });
+    }
+    for (const x of [0.46, 0.68]) B.rod("chrome", [x, 0.205, -3.60], [x, 0.205, -3.22], 0.012, 0.012, 7, true); for (let i = 0; i < 3; i++) B.box("black", 0.22, 0.018, 0.05, 0.57, 0.207, -3.30 - i * 0.12, { r: 0.004 });
+    // the engine is under that pad, so what hangs on the transom is a leg
+    const dr = f.sterndrive(0, keelAt(-L * 0.5) + 0.02, -L * 0.5 - 0.06, 300);
+    b.add(propGroup(0.8, [dr.propAt])); f.fixture(10);
+    smallLamps(b, f, hbAt(1.9) - 0.055, deckAt(hbAt(1.9) - 0.055, 1.9), 1.9, 0.86, deckAt(0.86, -2.95), -2.95);
     return yield* finish.steps(b, { width: W, length: L, height: 1.35, wheelbase: L * 0.6 });
   });
 
   // ---- CONSOLE — Baymaster 25 (7.5 m centre console) -----------------------
-  // The boat the sea is actually full of, and the fleet did not have one: a
-  // deep-V centre console with a T-top, twin outboards, rod holders down both
-  // gunwales, a bow casting deck and a livewell. It is also the hull the shark
-  // rules need in the middle of the ladder — big enough that a great white
-  // cannot swallow it and small enough that a megalodon can.
+  // The middle of the ladder and the boat the sea is full of: too big for a great white to swallow, the right size for
+  // a megalodon.
   const buildConsole = CBZ.steps(function* () {
     const b = new THREE.Group();
     const L = 7.5, W = 2.6, hw = W * 0.5, FB = 0.72;
-    const hull = M.ccHull(), dark = M.dark(), grey = M.grey(), chrome = M.chrome();
-    const pad = M.pad(), teak = M.teakDk(), glass = M.glass(), screen = M.screen();
-    const liner = M.liner();
+    const hull = M.ccHull();
     declareRoom(b, "console-helm", "Centre console");
     const HL = LOFT();
     const CK = { z0: -3.35, z1: 1.55, halfW: 0.95 };
-    const lines = {
-      loa: L, beam: W, draft: 0.42, freeboard: FB,
-      sheerBow: 0.42, sheerStern: 0.02,
-      deadrise: 22, deadriseBow: 50,          // a real offshore V, warping hard forward
-      flareBow: 18, tumblehome: 0,
-      transomRake: 9,
-      midBody0: 0.16, midBody1: 0.66, transomBeamFrac: 0.92,
-      entryPow: 1.7, rockerAft: 1.0, tKeel: 0.34, n: 17,
-    };
     let out = null, ST = null;
     if (HL) {
-      ST = HL.stationsFromLines(lines);
-      loftHull(b, ST, hull, {
-        rings: 9, chine: "auto", transom: "flat",
-        deck: true, deckCamber: 0.06, deckCols: 9, cockpit: CK,
-        paint: CC_PAINT,
-      });
+      ST = HL.stationsFromLines(runaboutBow({
+        loa: L, beam: W, draft: 0.42, freeboard: FB,
+        sheerBow: 0.42, sheerStern: 0.02,
+        deadrise: 22, deadriseBow: 50, flareBow: 20, tumblehome: 0,          // a real offshore V, warping hard forward
+        transomRake: 9, midBody0: 0.16, midBody1: 0.56, transomBeamFrac: 0.92,
+        rockerAft: 1.0, tKeel: 0.34, n: 19,
+      }, 0.86, 2.1));
+      loftHull(b, ST, hull, { rings: 9, chine: "auto", transom: "flat", deck: true, deckCamber: 0.06, deckCols: 9, cockpit: CK, paint: CC_PAINT });
       out = HL.outline(ST);
     }
-    const sheerAt = (z) => (out ? out.sheerYAt(z) : FB);
-    const hbAt = (z) => (out ? out.halfBeamAt(z) : hw);
-    const keelAt = (z) => (out ? out.keelYAt(z) : -0.42);
-
-    // spray rails on the bottom panel, a strake on the chine and the black
-    // rubbing band under the gunwale — all three read off the skin.
-    if (HL && ST) {
-      [1, -1].forEach(function (side) {
-        [0.24, 0.42].forEach(function (up, k) {
-          const yOf = (z) => keelAt(z) + (sheerAt(z) - keelAt(z)) * up;
-          const rail = HL.strip(skinRun(ST, side, -L * 0.45, L * 0.45, yOf, 0.014, 0.36),
-            0.030 - k * 0.007, paintedHullMat(hull, CC_PAINT), { segments: 48, radial: 5 });
-          if (rail) { rail.castShadow = false; b.add(rail); }
-        });
-        const ch = HL.strip(chineRun(ST, side, 0.016, 0.0), 0.024, paintedHullMat(hull, CC_PAINT), { segments: 46, radial: 5 });
-        if (ch) { ch.castShadow = false; b.add(ch); }
-        const r = HL.strip(skinRun(ST, side, -L * 0.46, L * 0.45, (z) => sheerAt(z) - 0.05, 0.016, 0.36),
-          0.038, dark, { segments: 48, radial: 5 });
-        if (r) { r.castShadow = false; b.add(r); }
+    const sheerAt = (z) => (out ? out.sheerYAt(z) : FB), hbAt = (z) => (out ? out.halfBeamAt(z) : hw), keelAt = (z) => (out ? out.keelYAt(z) : -0.42);
+    const deckAt = (x, z) => sheerAt(z) + 0.06 * (1 - Math.min(1, Math.pow(x / Math.max(0.01, hbAt(z)), 2)));
+    if (HL && ST) for (const side of [1, -1]) {
+      [0.24, 0.42].forEach(function (up, k) {
+        const rail = HL.strip(skinRun(ST, side, -L * 0.45, L * 0.37, (z) => keelAt(z) + (sheerAt(z) - keelAt(z)) * up, 0.014, 0.36), 0.030 - k * 0.007, paintedHullMat(hull, CC_PAINT), { segments: 42, radial: 5 });
+        if (rail) { rail.castShadow = false; b.add(rail); }
       });
+      yield;
     }
+    const f = PARTS(b), B = f.b, GEL = f.GEL, BLK = [0x1a1c1f, "satin"], LINER = [0xdfe2e2, "gloss"], TEAL = [0x2f7f8c, "gloss"], SLATE = [0x7d8a92, "side"];
+    const rub = []; for (let i = 0; i <= 15; i++) { const z = -3.70 + i * 7.30 / 15; rub.push([hbAt(z) + 0.008, sheerAt(z) - 0.03, z]); }
+    if (ST) sheerBand(B, [0x8fbcc4, "gloss"], ST, out, 0.07, 0.36);
+    B.tube("black", rub.concat([[0, sheerAt(3.74) - 0.03, 3.77]], rub.slice().reverse().map((p) => [-p[0], p[1], p[2]])), 0.034, { n: 66, seg: 6 });
     yield;
-    // COCKPIT SOLE + BOW CASTING DECK. A centre console is a walk-around: a
-    // low self-bailing sole aft and a raised casting platform forward with a
-    // step up to it and stowage underneath.
-    // THE CASTING DECK IS THE LOFT'S OWN DECK LID. Forward of the cockpit hole
-    // the moulded deck already runs the full beam at sheer height, so a
-    // "raised platform" box laid on top of it would be a second floor 6 cm
-    // above the first — and it would overhang the sheer wherever the hull
-    // narrows faster than the box does. What is missing is the bulkhead that
-    // makes it a step, and the step itself.
-    const SOLE = 0.26, deckY = (z) => sheerAt(z) + 0.06;
-    const CAST = deckY(1.90);
-    addBox(b, CK.halfW * 2 - 0.06, 0.06, CK.z1 - CK.z0 - 0.10, 0, SOLE, (CK.z0 + CK.z1) * 0.5, teak);
-    addBox(b, CK.halfW * 2 - 0.04, deckY(CK.z1) - SOLE, 0.12, 0, (deckY(CK.z1) + SOLE) * 0.5, CK.z1 - 0.05, liner);
-    addBox(b, 0.96, 0.06, 0.36, 0, (deckY(CK.z1) + SOLE) * 0.5 + 0.04, CK.z1 - 0.34, teak);   // the step up
-    addBox(b, hbAt(1.90) * 1.70, 0.03, 1.10, 0, CAST + 0.045, 1.90, teak);                    // non-skid
-    addFixtureBox(b, "anchor-locker", 0.44, 0.05, 0.42, 0, deckY(2.55) + 0.035, 2.55, liner);
-    // THE CONSOLE + LEANING POST. A centre console is exactly that: a box on
-    // the centreline you stand behind, and a padded post you lean against.
+    // A WALK-AROUND: a low sole that drains itself, a lined well, the step up to the casting deck, which is the loft's own
+    const SOLE = 0.26, FLOOR = SOLE + 0.03, well = (z) => deckAt(CK.halfW, z);
+    B.box([0xcfd4d4, "side"], CK.halfW * 2 - 0.04, 0.06, CK.z1 - CK.z0 - 0.06, 0, SOLE, (CK.z0 + CK.z1) / 2, { r: 0 }); f.well(CK.z0, CK.z1, CK.halfW, SOLE, well, { F: LINER, cups: [-0.9, 0.5] });
+    for (const q of [-1, 1]) for (const z of [-2.45, -1.55]) f.planks(0.50, 0.80, q * 0.60, FLOOR + 0.012, z, { F: [0x8d9396, "side"] }); f.planks(1.7, 0.86, 0, FLOOR + 0.012, 0.98, { F: [0x8d9396, "side"] });
+    B.box(LINER, CK.halfW * 2 - 0.05, well(CK.z1) - SOLE + 0.03, 0.07, 0, (well(CK.z1) + SOLE) / 2 + 0.012, CK.z1 - 0.045, { r: 0.02 }); for (const x of [-0.52, 0.52]) { B.box("black", 0.62, 0.30, 0.006, x, 0.52, CK.z1 - 0.082, { r: 0 }); B.box(GEL, 0.60, 0.28, 0.012, x, 0.52, CK.z1 - 0.084, { r: 0.005 }); B.box("chrome", 0.06, 0.03, 0.012, x, 0.62, CK.z1 - 0.092, { r: 0.004 }); }
+    B.box(GEL, 0.56, 0.24, 0.32, 0, FLOOR + 0.12, 1.30, { r: 0.03 }); f.planks(0.48, 0.24, 0, FLOOR + 0.262, 1.30, { F: [0x8d9396, "side"] });
+    // the casting deck's grip, its locker lid, the windlass and the anchor over the stem
+    const pitch = -Math.atan2(deckAt(0, 2.5) - deckAt(0, 1.75), 0.75);
+    for (const q of [-1, 1]) { B.push(0, deckAt(0.35, 2.05) + 0.002, 2.05, pitch, 0, Math.PI / 2); B.plate([0x8d9396, "side"], [[-.38, q * .03], [-.38, q * (hbAt(1.67) - .20)], [.05, q * (hbAt(2.10) - .20)], [.42, q * (hbAt(2.47) - .20)], [.42, q * .03]], 0, 0.022, { bevel: 0.004 }); B.pop(); }
+    B.box("black", 0.48, 0.012, 0.38, 0, deckAt(0, 2.74) + 0.012, 2.74, { r: 0.004, rx: pitch }); B.box(GEL, 0.46, 0.02, 0.36, 0, deckAt(0, 2.74) + 0.019, 2.74, { r: 0.008, rx: pitch });
+    B.box("chrome", 0.16, 0.05, 0.20, 0, deckAt(0, 3.10) + 0.02, 3.10, { r: 0.018, rx: pitch }); B.lathe("chrome", [[0.05, 0], [0.036, 0.02], [0.036, 0.045], [0.05, 0.065], [0, 0.07]], 0.0, deckAt(0, 3.10) + 0.045, 3.10, "y", { seg: 14 }); f.anchor(0, sheerAt(3.55) + 0.05, 3.60, 1);
+    yield;
+    // THE CONSOLE, stood behind: the dash leans aft to the helm, a seat is built onto its front
     const cz = -0.15;
-    addPrism(b, 0.78, [[cz - 0.42, 0], [cz - 0.38, 1.02], [cz + 0.34, 1.08], [cz + 0.42, 0]], SOLE, liner);
-    addBox(b, 0.72, 0.10, 0.62, 0, SOLE + 1.10, cz, dark);                        // dash top
-    addWheel(b, "wheel", 0.185, 0, SOLE + 0.90, cz - 0.50, chrome, 3).rotation.x = Math.PI / 2 - 0.25;
-    addCyl(b, 0.026, 0.14, 0, SOLE + 0.885, cz - 0.44, dark, 8).rotation.x = Math.PI / 2 - 0.25;
-    addPrism(b, 0.70, [[cz - 0.24, 0], [cz - 0.10, 0.28], [cz + 0.10, 0.30], [cz + 0.20, 0]], SOLE + 1.13, dark);
-    addScreen(b, -0.165, SOLE + 1.285, cz - 0.185, 0.30, 0.20, 0, screen, 0.42);
-    addScreen(b, 0.165, SOLE + 1.285, cz - 0.185, 0.30, 0.20, 0, screen, 0.42);
-    addCompass(b, 0, SOLE + 1.47, cz + 0.02, 0.05, 0.2);
-    addFixtureBox(b, "throttle", 0.05, 0.22, 0.05, 0.30, SOLE + 1.10, cz - 0.42, chrome);
-    const wsc = addBox(b, 0.66, 0.28, 0.03, 0, SOLE + 1.24, cz + 0.24, glass);
-    wsc.rotation.x = -0.38;
-    markFixture(b, wsc, "windscreen");
-    addFixtureBox(b, "console-door", 0.40, 0.66, 0.04, 0, SOLE + 0.42, cz - 0.44, dark);
-    // leaning post: a padded backrest on a frame with a cooler slid under it
-    addBox(b, 0.82, 0.14, 0.34, 0, SOLE + 0.78, cz - 0.86, pad);
-    addBox(b, 0.82, 0.42, 0.12, 0, SOLE + 1.02, cz - 1.02, pad);
-    for (const side of [1, -1]) {
-      addBox(b, 0.07, 0.76, 0.07, side * 0.34, SOLE + 0.38, cz - 0.86, grey);
-      yield;
-    }
-    addFixtureBox(b, "cooler", 0.68, 0.42, 0.50, 0, SOLE + 0.21, cz - 0.86, M.pwcHull());
-    addFixtureBox(b, "livewell", 0.86, 0.52, 0.46, 0, SOLE + 0.26, -2.62, liner);
-    addFixtureBox(b, "transom-door", 0.46, 0.56, 0.05, 0.62, SOLE + 0.28, -3.30, liner);
-
-    // THE T-TOP: four raked tubes off the sole, a hardtop with an overhang,
-    // and a rocket launcher of rod holders across its aft edge.
-    const TOP = SOLE + 2.06;
-    if (HL) {
-      [[0.40, cz + 0.46], [-0.40, cz + 0.46], [0.40, cz - 0.72], [-0.40, cz - 0.72]].forEach(function (p) {
-        const legPath = [
-          [p[0], SOLE + 0.02, p[1]],
-          [p[0] * 1.06, SOLE + 1.00, p[1] + (p[1] > cz ? 0.06 : -0.06)],
-          [p[0] * 1.02, TOP - 0.03, p[1] + (p[1] > cz ? 0.10 : -0.10)],
-        ];
-        const leg = HL.strip(legPath, 0.032, grey, { segments: 14, radial: 7 });
-        if (leg) { leg.castShadow = false; b.add(leg); }
-      });
-    }
-    const hard = addBox(b, 1.44, 0.09, 1.90, 0, TOP, cz - 0.10, liner);
-    markFixture(b, hard, "hardtop");
-    addBox(b, 1.30, 0.05, 1.76, 0, TOP - 0.075, cz - 0.10, dark);                 // its underside
-    [-0.46, -0.16, 0.16, 0.46].forEach(function (x) {                             // rocket launcher
-      const rh = addCyl(b, 0.026, 0.34, x, TOP + 0.15, cz - 0.98, chrome, 8);
-      rh.rotation.x = 0.42;
-      markFixture(b, rh, "rod-holder");
-    });
-    for (const side of [1, -1]) {                                             // spreader lights
-      addBox(b, 0.10, 0.05, 0.08, side * 0.62, TOP - 0.04, cz + 0.82, M.navWhite());
-      yield;
-    }
+    B.plate(GEL, [[-.56, SOLE], [-.56, 1.06], [-.50, 1.13], [-.355, 1.375], [-.27, 1.42], [0, 1.40], [.17, 1.30], [.25, 1.05], [.27, SOLE]], 0, 0.80, { bevel: 0.05 });
+    B.push(0, 1.255, -.436, 0.534); B.box(BLK, 0.70, 0.24, 0.02, 0, 0, 0, { r: 0.008 }); B.pop();
+    f.display(0.17, 1.27, -.440, 0.30, 0.17, 0.534); for (let i = 0; i < 2; i++) f.dial(-.27 + i * .10, 1.325, -.408, 0.036, 0.534, i ? "rpm" : "fuel"); f.switches(-.22, 1.185, -.492, 6, 0.534); f.levers(0.31, 1.145, -.545, 2);
+    f.wheel(-0.14, 1.20, -.665, 0.19, -1.02, [-0.14, 1.13, -.50]); B.box("black", 0.44, 0.66, 0.006, 0, 0.68, -.6125, { r: 0 }); B.box(LINER, 0.42, 0.64, 0.014, 0, 0.68, -.614, { r: 0.006 }); B.box("chrome", 0.03, 0.09, 0.014, 0.16, 0.70, -.626, { r: 0.004 }); for (const y of [.46, .90]) B.box("chrome", 0.02, 0.07, 0.012, -.215, y, -.622, { r: 0 });
+    f.windscreen([[0, 1.36, .115], [.20, 1.365, .085], [.345, 1.38, -.03], [.385, 1.395, -.24]], [.40, .40, .37, .28], 0.34);
+    B.box(GEL, 0.66, 0.36, 0.34, 0, 0.46, .43, { r: 0.04 }); f.cushion(0.66, 0.10, 0.36, 0, 0.69, .43, { n: 4, panel: SLATE }); f.cushion(0.60, 0.08, 0.36, 0, 0.95, .305, { rx: 1.5, n: 4, panel: SLATE });
     yield;
-    // ROD HOLDERS bored through the gunwale capping, angled outboard — solved
-    // from the capping down to where the tube actually lands inside the boat.
-    for (const side of [1, -1]) {
-      [-2.40, -1.85, -1.30, 0.40].forEach(function (z) {
-        addTubeBetween(b,
-          [side * (hbAt(z) - 0.09), sheerAt(z) + 0.05, z],
-          [side * (hbAt(z) - 0.20), sheerAt(z) - 0.34, z - 0.10], 0.028, dark, 8);
-      });
-      // grab rail on the console side and a cleat at each quarter
-      markFixture(b, addBox(b, 0.16, 0.05, 0.06, side * (hbAt(-L * 0.44) - 0.12), sheerAt(-L * 0.44) + 0.04, -L * 0.44, chrome), "cleat");
-      markFixture(b, addBox(b, 0.15, 0.05, 0.06, side * (hbAt(0.6) - 0.10), sheerAt(0.6) + 0.04, 0.6, chrome), "cleat");
-      yield;
-    }
+    // the leaning post: a bolster and a back on alloy, tackle drawers behind, a cooler pushed under
+    const pz = cz - 0.86;
+    f.cushion(0.90, 0.15, 0.34, 0, 0.985, pz, { n: 4, panel: SLATE }); f.cushion(0.90, 0.11, 0.30, 0, 1.24, pz - .165, { rx: 1.42, n: 4, panel: SLATE }); B.box(GEL, 0.92, 0.05, 0.36, 0, 0.885, pz, { r: 0.018 });
+    for (const q of [-1, 1]) { B.tube("alloy", [[q * .46, FLOOR, pz + .15], [q * .43, 0.62, pz + .12], [q * .43, 0.87, pz + .08]], 0.022, { n: 6, seg: 8 }); B.tube("alloy", [[q * .46, FLOOR, pz - .20], [q * .43, 0.62, pz - .17], [q * .43, 0.95, pz - .18], [q * .43, 1.36, pz - .23]], 0.022, { n: 9, seg: 8 }); for (const w of [.15, -.20]) B.cyl("alloy", 0.045, 0.012, q * .46, FLOOR + 0.006, pz + w, "y", { seg: 12 }); }
+    B.rod("alloy", [-.43, .52, pz + .125], [.43, .52, pz + .125], 0.018, 0.018, 8); for (const x of [-.33, -.11, .11, .33]) { B.rod("chrome", [x, 1.02, pz - .26], [x, 1.32, pz - .30], 0.026, 0.026, 10); B.cyl("hole", 0.02, 0.003, x, 1.321, pz - .30, "y", { seg: 8 }); }
+    B.box("white", 0.70, 0.34, 0.42, 0, FLOOR + .18, pz - .03, { r: 0.04, top: -0.015 }); B.box("black", 0.735, 0.01, 0.455, 0, FLOOR + .355, pz - .03, { r: 0 }); B.box("white", 0.74, 0.07, 0.46, 0, FLOOR + .395, pz - .03, { r: 0.028 }); for (const x of [-.22, .22]) B.box("black", 0.035, 0.09, 0.016, x, FLOOR + .35, pz + .205, { r: 0.004 });
+    // the live well across the stern, its hatch; the door in the transom
+    B.box(GEL, 0.90, 0.46, 0.44, 0, FLOOR + .23, -2.66, { r: 0.05 }); f.hatch(0, FLOOR + .46, -2.66, 0.15, [0x5f6b72, "satin"]); B.box([0x3d6f86, "gloss"], 0.34, 0.16, 0.012, 0, FLOOR + .25, -2.436, { r: 0.004 }); for (const x of [-.36, .36]) B.cyl("chrome", 0.03, 0.02, x, FLOOR + .36, -2.44, "z", { seg: 10 });
+    B.box("black", 0.50, 0.40, 0.006, 0.62, 0.50, CK.z0 + .028, { r: 0 }); B.box(LINER, 0.48, 0.38, 0.014, 0.62, 0.50, CK.z0 + .031, { r: 0.006 }); B.box("chrome", 0.05, 0.05, 0.016, 0.44, 0.56, CK.z0 + .042, { r: 0.004 });
     yield;
-    // BOW RAIL on the sheer, meeting at the stem.
-    if (HL) {
-      const rail = [];
-      for (let i = 0; i <= 6; i++) {
-        const z = 1.35 + (3.30 - 1.35) * (i / 6);
-        // clamped OFF the centreline for the same reason the speedboat's is.
-        rail.push([Math.max(0.06, hbAt(z) - 0.10), sheerAt(z) + 0.28, z]);
-      }
-      const path = rail.concat([[0, sheerAt(3.55) + 0.24, 3.58]],
-        rail.slice().reverse().map(function (p) { return [-p[0], p[1], p[2]]; }));
-      const r = HL.strip(path, 0.022, chrome, { segments: 64, radial: 6 });
-      if (r) { r.castShadow = false; b.add(r); }
-      for (const p of rail) {
-        [1, -1].forEach(function (side) {
-          addBox(b, 0.035, 0.28, 0.035, side * p[0], p[1] - 0.14, p[2], chrome);
-        });
-      }
-      markFixture(b, addBox(b, 0.20, 0.10, 0.26, 0, deckY(2.95) + 0.09, 2.95, chrome), "windlass");
+    // THE T-TOP: four bent legs off the sole with their braces, a thin crowned hardtop, rods, lamps, a radar and whips
+    const TOP = SOLE + 2.06, tz = cz - 0.10;
+    for (const q of [-1, 1]) {
+      B.tube("alloy", [[q * .47, FLOOR, cz + .40], [q * .47, 1.30, cz + .42], [q * .50, 1.92, cz + .56], [q * .56, TOP - .05, cz + .66]], 0.027, { n: 10, seg: 8 }); B.tube("alloy", [[q * .47, FLOOR, cz - .46], [q * .47, 1.30, cz - .48], [q * .50, 1.92, cz - .66], [q * .56, TOP - .05, cz - .82]], 0.027, { n: 10, seg: 8 });
+      B.rod("alloy", [q * .47, 1.10, cz + .41], [q * .47, 1.10, cz - .465], 0.018, 0.018, 8); B.rod("alloy", [q * .56, TOP - .055, cz + .72], [q * .56, TOP - .055, cz - .92], 0.022, 0.022, 8); for (const w of [.40, -.46]) B.cyl("alloy", 0.05, 0.012, q * .47, FLOOR + 0.006, cz + w, "y", { seg: 12 });
+      B.push(q * .60, TOP - .062, cz + .80); B.box(BLK, 0.13, 0.045, 0.05, 0, 0, 0, { r: 0.01 }); B.box([0xf3f1e2, "gloss"], 0.115, 0.032, 0.004, 0, 0, 0.026, { r: 0 }); B.pop();
     }
+    for (const w of [.60, -.10, -.80]) B.rod("alloy", [-.56, TOP - .055, cz + w], [.56, TOP - .055, cz + w], 0.018, 0.018, 8);
+    B.loft(GEL, [[TOP - .032, .70, .93, tz, 9], [TOP - .026, .745, .975, tz, 9], [TOP + .012, .75, .98, tz, 9], [TOP + .034, .72, .95, tz, 8], [TOP + .05, .50, .72, tz, 6]], { seg: 28 }); B.box(TEAL, 1.40, 0.004, 0.05, 0, TOP + .036, tz + .87, { r: 0 });
+    B.lathe("white", [[0.19, 0], [0.225, 0.02], [0.225, 0.06], [0.20, 0.10], [0.10, 0.135], [0, 0.14]], 0, TOP + .05, cz + .42, "y", { seg: 20 }); B.box(BLK, 0.42, 0.10, 0.20, 0, TOP - .095, cz + .30, { r: 0.018 }); B.box("screen", 0.13, 0.05, 0.004, .08, TOP - .095, cz + .198, { r: 0 });
+    for (const x of [-.46, -.16, .16, .46]) { B.rod("chrome", [x, TOP - .02, cz - 1.04], [x, TOP + .26, cz - 1.17], 0.026, 0.026, 10); B.torus("black", 0.026, 0.006, x, TOP + .26, cz - 1.17, "y", { seg: 10, tube: 4, rx: -0.43 }); } for (const q of [-1, 1]) B.rod("white", [q * .70, TOP + .02, cz + .10], [q * .74, TOP + .48, cz - .02], 0.009, 0.004, 6);
     yield;
-    // TWIN OUTBOARDS on a bracket. 150 hp each, and their plates are read off
-    // the keel line at the transom rather than nudged until they looked right.
-    const props = [];
-    [0.42, -0.42].forEach(function (x) {
-      const ob = outboard(b, x, keelAt(-L * 0.5) + 0.03, -L * 0.5 - 0.18, 150);
-      props.push(ob.propAt);
-    });
-    b.add(propGroup(0.85, props));
-    const nz = L * 0.32;
-    navLights(b, (hbAt(nz) + 0.01) / 0.97, sheerAt(nz) + 0.08, nz, -L * 0.46, TOP + 0.30);
+    // GUNWALES: rod holders let into them, cleats, fuel and water fills; the bow rail on the sheer
+    for (const q of [-1, 1]) {
+      for (const z of [-2.40, -1.85, -1.30, 0.40]) { const x = q * (hbAt(z) - .13); B.push(x, deckAt(x, z), z, 0.10, 0, q * -.16); B.torus("chrome", 0.034, 0.007, 0, .002, 0, "y", { seg: 14, tube: 5 }); B.cyl("hole", 0.028, 0.003, 0, .003, 0, "y", { seg: 12 }); B.pop(); }
+      for (const z of [-3.20, 0.95, 2.35]) f.cleat(q * (hbAt(z) - .11), deckAt(hbAt(z) - .11, z), z, 0, 1.2); f.hatch(q * (hbAt(-.45) - .13), deckAt(hbAt(-.45) - .13, -.45) - .002, -.45, 0.034, "chrome");
+    }
+    const side = []; for (let i = 0; i <= 6; i++) { const z = 1.45 + i * 0.32; side.push([Math.max(0.06, hbAt(z) - 0.095), sheerAt(z) + 0.26, z]); }
+    f.handrail([[side[0][0] + .02, sheerAt(1.20) + 0.012, 1.20]].concat(side, [[0, sheerAt(3.60) + 0.255, 3.60]], side.slice().reverse().map((p) => [-p[0], p[1], p[2]]), [[-side[0][0] - .02, sheerAt(1.20) + 0.012, 1.20]]), 0.016, side.slice(1).reduce((a, p) => a.concat([-1, 1].map((q) => [[q * p[0], p[1] - 0.255, p[2]], [q * p[0], p[1], p[2]]])), []));
+    yield;
+    const props = []; for (const x of [0.42, -0.42]) props.push(f.outboard(x, keelAt(-L * 0.5) + 0.03, -L * 0.5 - 0.18, 150, { tone: "white", band: [0x2f7f8c, "gloss"] }).propAt);
+    b.add(propGroup(0.85, props)); f.fixture(19);
+    smallLamps(b, f, hbAt(2.6) - 0.06, deckAt(hbAt(2.6) - 0.06, 2.6), 2.6, 1.05, deckAt(1.05, -3.55), -3.55); B.rod("white", [0, TOP + .04, tz - .86], [0, TOP + .30, tz - .86], 0.012, 0.01, 8); addBox(b, 0.05, 0.06, 0.05, 0, TOP + .32, tz - .86, M.navWhite());
     return yield* finish.steps(b, { width: W, length: L, height: TOP + 0.5, wheelbase: L * 0.6 });
   });
 
@@ -2717,7 +2299,7 @@
     if (HL) {
       st = HL.stationsFromLines({
         loa: len, beam: w, draft: -KEEL, freeboard: SHEER,
-        sheerBow: 0.55, sheerStern: 0.06,
+        sheerBow: 0.55, sheerStern: 0.01,
         deadrise: 18, deadriseBow: 52, flareBow: 16, tumblehome: 0,
         transomRake: 6, midBody0: 0.15, midBody1: 0.70, transomBeamFrac: 0.97,
         // entryPow is a TAPER RATE, not a "fineness" dial: above 1 the plan
@@ -2741,7 +2323,7 @@
       // instead of leaving the hull an open trough seen from the flybridge.
       loftHull(b, st, hull, {
         rings: 11, chine: "auto", transom: "flat",
-        deck: true, deckCamber: 0.10, deckCols: 9,
+        deck: true, deckCamber: 0.05, deckCols: 9,
         paint: CR_PAINT,
       });
       out = HL.outline(st);
@@ -2784,8 +2366,8 @@
     addBox(b, platW, 0.14, 1.82, 0, 0.24, -7.91, teak);
     // the fillet that ties it to the raked transom instead of leaving a step
     addBox(b, platW * 0.94, 0.42, 0.28, 0, 0.42, -7.02, hull);
-    addBox(b, 0.34, 0.60, 0.14, -1.20, -0.05, -8.76, chrome);                 // ladder into the water
-    addBox(b, 0.34, 0.60, 0.14, -1.20, -0.55, -8.76, chrome);
+    for (const s of [-1, 1]) addTubeBetween(b, [-1.20 + s * 0.17, 0.30, -8.80], [-1.20 + s * 0.17, -0.85, -8.84], 0.02, chrome, 6);     // ladder into the water
+    for (const y of [-0.05, -0.32, -0.59, -0.82]) addBox(b, 0.34, 0.03, 0.07, -1.20, y, -8.82, chrome);
     // TRANSOM STEPS, platform -> cockpit. Without these the swim platform is a
     // DEAD END: 1.04m in one go is past physics.js's 0.45m STEP_UP, so anyone
     // who climbed aboard from the water could never get into the boat.
@@ -2793,10 +2375,9 @@
     addStairs(b, 1.20, 0.74, -7.98, 1, 0.31, 1.49, 3, teak, true);
     addBox(b, 0.74, 0.08, 0.54, 1.20, 1.45, -6.63, teak);
     // COCKPIT: teak sole aft with an L-settee and a wet bar against the saloon.
-    addBox(b, 3.6, 0.10, 4.4, 0, SHEER, -4.4, teak);
-    addBox(b, 2.3, 0.42, 0.55, -0.52, SHEER + 0.26, -6.29, pad);                 // transom settee
-    addBox(b, 0.55, 0.42, 2.0, -1.45, SHEER + 0.26, -5.02, pad);              // side settee
-    addBox(b, 1.2, 0.85, 0.5, -1.0, SHEER + 0.47, -2.5, dark);              // wet bar
+    addBox(b, 3.6, 0.10, 4.6, 0, SHEER + 0.03, -4.5, teak);
+    placed(b, -0.52, SHEER + 0.08, -6.29, 0, (c) => c.bench(2.3, 0.55, 0.44, 0)); addSettee(b, -1.45, SHEER + 0.08, -5.02, 0.55, 2.0, -1, 0);
+    wetBar(b, -1.0, SHEER + 0.08, -2.5, 1.2, 0.5);
     // SALOON / superstructure. Half-width 1.40 so the side decks (1.40..2.10)
     // stay clear — that gap IS the circulation loop.
     const SUP = 3.60;
@@ -2830,15 +2411,12 @@
     // helm. Keeping furniture to the sides makes the room traversable.
     addBox(b, 2.66, 0.08, 5.05, 0, SHEER + 0.08, 0.325, wood);
     addBox(b, 2.54, 0.06, 4.55, 0, SUP - 0.20, 0.22, liner);
-    addFixtureBox(b, "settee", 0.58, 0.52, 2.10, 0.98, SHEER + 0.36, -0.55, pad);
-    addFixtureBox(b, "settee-back", 0.12, 0.74, 2.10, 1.23, SHEER + 0.73, -0.55, pad);
-    addTable(b, 0.55, SHEER + 0.08, -0.55, 0.51, 1.05, wood, chrome);
-    addCabinet(b, -1.02, SHEER + 0.08, 0.25, 0.46, 0.88, 1.35, liner);
+    addSettee(b, 1.00, SHEER + 0.12, -0.55, 0.58, 2.10, 1);
+    addTable(b, 0.55, SHEER + 0.12, -0.55, 0.51, 1.05, wood, chrome);
+    addCabinet(b, -1.02, SHEER + 0.12, 0.25, 0.46, 0.88, 1.35, liner);
     addFixtureBox(b, "galley-counter", 0.52, 0.10, 1.42, -0.98, SHEER + 1.00, 0.25, wood);
-    addFixtureBox(b, "helm-console", 2.10, 0.72, 0.55, 0, SHEER + 0.48, 2.20, dark);
-    addScreen(b, -0.48, SHEER + 1.03, 1.91, 0.48, 0.27, 0, screen);
-    addScreen(b, 0.10, SHEER + 1.03, 1.91, 0.48, 0.27, 0, screen);
-    addSeat(b, 0.62, SHEER + 0.08, 1.25, 0, pad, chrome);
+    const f = PARTS(b); f.helm({ y: SHEER + 0.11, z: 1.93, w: 2.1, d: 0.55, h: 0.92, wheels: [0.62], n: 4 }); f.fixture(4);
+    addSeat(b, 0.62, SHEER + 0.12, 1.25, 0, pad, chrome);
     addFixtureBox(b, "saloon-light", 0.75, 0.04, 0.28, 0, SUP - 0.25, 0.0, warm);
     // FOREDECK: the deck BETWEEN the coachroof and the stem, so it is the
     // shape of the deck edge there — narrowing, rising with the sheer — not a
@@ -2846,14 +2424,14 @@
     (function () {
       const fwd = [], mid = [], cl = [];
       for (let i = 0; i <= 10; i++) {
-        const z = 3.1 + (3.5 * i) / 10;
+        const z = 3.1 + ((out ? out.deckZ1 - 0.12 : 6.4) - 3.1) * i / 10;
         const y = sheerAt(z) + 0.04, x = Math.max(0.05, hbAt(z) - 0.08);
         fwd.push([x, y, z]); mid.push([0, y + 0.03, z]); cl.push([-x, y, z]);
       }
       sheet(b, [fwd, mid, cl], teak, {});
     })();
     addBox(b, 1.9, 0.16, 1.7, 0, sheerAt(4.4) + 0.16, 4.4, pad);            // sunpad
-    addBox(b, 0.40, 0.24, 0.40, 0, sheerAt(6.1) + 0.20, 6.1, chrome);       // windlass
+    addBox(b, 0.40, 0.24, 0.40, 0, sheerAt(5.7) + 0.17, 5.7, chrome);       // windlass
     // EXTERNAL LADDER to the flybridge, on the starboard side aft of the saloon
     // (it was drawn at z -2.05..0.11 — BESIDE the saloon, through its side
     // wall, climbing to a spot behind the flybridge's own rail: a dead end.
@@ -2861,19 +2439,9 @@
     addStairs(b, 1.34, 0.79, -4.56, 1, SHEER + 0.05, 3.81, 6, chrome, true);
     // FLYBRIDGE: sole, helm console, twin seats, radar arch.
     addBox(b, 3.0, 0.12, 5.05, 0, 3.75, 0.075, teak);   // sole reaches the saloon aft face (the ladder head)
-    addPrism(b, 2.0, [[1.6, 0], [1.7, 0.95], [2.4, 1.0], [2.5, 0]], 3.81, dark);   // helm console
-    const fbGlass = addBox(b, 2.3, 0.60, 0.06, 0, 4.95, 2.55, cabinGlass());
-    fbGlass.rotation.x = -0.45;
-    addWheel(b, "helm-wheel", 0.20, 0, 4.60, 1.49, chrome, 3).rotation.x = Math.PI / 2 - 0.2;
-    addCyl(b, 0.028, 0.20, 0, 4.58, 1.60, dark, 8).rotation.x = Math.PI / 2 - 0.2;
-    addPrism(b, 1.5, [[1.72, 0], [1.86, 0.24], [2.10, 0.26], [2.24, 0]], 4.77, dark);
-    addScreen(b, -0.30, 4.895, 1.765, 0.46, 0.25, 0, screen, 0.5);
-    addScreen(b, 0.30, 4.895, 1.765, 0.46, 0.25, 0, screen, 0.5);
-    addCompass(b, 0, 5.07, 1.98, 0.06, 0.1);
-    [0.65, -0.65].forEach(function (x) {
-      addBox(b, 0.52, 0.16, 0.52, x, 3.97, 1.15, pad);
-      addBox(b, 0.52, 0.42, 0.12, x, 4.26, 0.90, pad);
-    });
+    f.helm({ y: 3.81, z: 1.62, w: 2.0, d: 0.86, h: 0.92, wheels: [0], n: 3 });
+    f.windscreen([[0, 4.785, 2.4], [0.7, 4.785, 2.34], [0.93, 4.785, 2.05], [0.95, 4.785, 1.84]], [0.5, 0.47, 0.38, 0.22], 0.35, { posts: [0, 0.28, 0.72, 1] });
+    for (const x of [-0.62, 0, 0.62]) f.bucket(x, 4.36, 0.98, 3.81);
     addBox(b, 2.6, 0.14, 1.4, 0, 3.90, -1.1, pad);                          // aft sunpad
     addRail(b, 1.48, -1.1, 2.4, 3.81, chrome, 1.4);    // opens at the ladder head
     addRail(b, -1.48, -1.5, 2.4, 3.81, chrome, 1.4);
@@ -3062,7 +2630,7 @@
       addRail(b, side * 3.35, -16.0, -11.6, Y.MAIN + 0.07, chrome, 1.7);
       yield;
     }
-    addBox(b, 3.0, 0.95, 0.60, 0, Y.MAIN + 0.55, -11.5, dark);       // bar
+    wetBar(b, 0, Y.MAIN + 0.07, -11.5, 3.0, 0.60);
 
     yield;
     // ---- MAIN DECK: alfresco dining cockpit, then the saloon behind sliding
@@ -3100,16 +2668,14 @@
     // instead of being one giant console-shaped obstruction.
     addBox(b, 5.1, 0.08, 18.0, 0, Y.MAIN + 0.08, 0.4, wood);
     addSlab(b, 4.84, 0.06, 16.3, 0, Y.SUP1 - 0.20, 0.15, liner, YACHT_WELL_1);
-    addFixtureBox(b, "saloon-settee", 0.68, 0.50, 4.1, 1.88, Y.MAIN + 0.35, -4.4, pad);
-    addFixtureBox(b, "saloon-settee-back", 0.14, 0.78, 4.1, 2.18, Y.MAIN + 0.72, -4.4, pad);
-    addTable(b, 0.72, Y.MAIN + 0.08, -4.4, 1.35, 1.25, wood, chrome);
-    addTable(b, 0, Y.MAIN + 0.08, 1.25, 2.1, 1.25, wood, chrome);
+    addSettee(b, 1.88, Y.MAIN + 0.12, -4.4, 0.76, 4.1, 1);
+    addTable(b, 0.72, Y.MAIN + 0.12, -4.4, 1.35, 1.25, wood, chrome);
+    addTable(b, 0, Y.MAIN + 0.12, 1.25, 2.1, 1.25, wood, chrome);
     [[-0.72, 0.25], [0.72, 0.25], [-0.72, 2.25], [0.72, 2.25]].forEach(function (p) {
-      addSeat(b, p[0], Y.MAIN + 0.08, p[1], p[1] < 1 ? 0 : Math.PI, pad, chrome);
+      addSeat(b, p[0], Y.MAIN + 0.12, p[1], p[1] < 1 ? 0 : Math.PI, pad, chrome);
     });
-    addCabinet(b, -2.05, Y.MAIN + 0.08, 4.05, 0.62, 0.94, 3.0, liner);
-    addFixtureBox(b, "galley-counter", 0.72, 0.10, 3.0, -2.00, Y.MAIN + 1.07, 4.05, wood);
-    addScreen(b, 2.28, Y.MAIN + 1.45, -1.5, 1.15, 0.72, Math.PI / 2, screen);
+    addCabinet(b, -2.05, Y.MAIN + 0.12, 4.05, 0.62, 0.94, 3.0, liner);
+    addScreen(b, 2.28, Y.MAIN + 1.45, -1.5, 1.15, 0.72, Math.PI / 2, screen, "match");
     [-5.0, 0.0, 5.0].forEach(function (z) {
       addFixtureBox(b, "ceiling-light", 0.95, 0.04, 0.28, 0, Y.SUP1 - 0.25, z, warm);
     });
@@ -3150,21 +2716,11 @@
     // Skylounge aft of the bridge, distinct in palette and arrangement from
     // the main saloon below.
     addSlab(b, 4.30, 0.06, 12.8, 0, Y.SUP2 - 0.20, 0.15, liner, YACHT_WELL_2);
-    addFixtureBox(b, "skylounge-settee", 0.75, 0.48, 2.20, -1.65, Y.UPPER + 0.34, -1.58, pad);
-    addFixtureBox(b, "skylounge-settee-back", 0.14, 0.78, 2.20, -1.98, Y.UPPER + 0.72, -1.58, M.teakDk());
+    addSettee(b, -1.67, Y.UPPER + 0.08, -1.58, 0.76, 2.20, -1);
     addTable(b, -0.85, Y.UPPER + 0.08, -1.58, 0.63, 1.1, wood, chrome);
     addCabinet(b, 1.88, Y.UPPER + 0.08, 0.74, 0.54, 0.92, 2.6, liner);
-    addFixtureBox(b, "skylounge-bar", 0.65, 0.10, 2.6, 1.85, Y.UPPER + 1.08, 0.74, wood);
     // wheelhouse: raked screen, console, two helm chairs
-    addPrism(b, 3.60, [[5.2, Y.UPPER + 0.16], [5.3, Y.UPPER + 1.05], [6.6, Y.UPPER + 1.10], [6.8, Y.UPPER + 0.16]], 0, dark);
-    addWheel(b, "helm-wheel", 0.20, -0.85, Y.UPPER + 0.98, 5.19, chrome, 3).rotation.x = Math.PI / 2;
-    [-1.10, 0, 1.10].forEach(function (x) {
-      addScreen(b, x, Y.UPPER + 1.16, 5.63, 0.75, 0.29, 0, screen);
-    });
-    [0.85, -0.85].forEach(function (x) {
-      addBox(b, 0.56, 0.18, 0.56, x, Y.UPPER + 0.55, 4.9, pad);
-      addBox(b, 0.56, 0.50, 0.14, x, Y.UPPER + 0.90, 4.62, pad);
-    });
+    { const f = PARTS(b); f.helm({ y: Y.UPPER + 0.08, z: 5.3, w: 3.6, d: 1.4, h: 1.0, wheels: [-0.85], n: 4, mon: true }); for (const x of [0.85, -0.85]) f.bucket(x, Y.UPPER + 0.64, 4.8, Y.UPPER + 0.08, { w: 0.56 }); f.fixture(5); }
     addTable(b, 1.65, Y.UPPER + 0.08, 3.55, 0.90, 1.20, wood, chrome);     // chart table
     addCabinet(b, -1.92, Y.UPPER + 0.08, 3.45, 0.46, 0.88, 1.55, liner);
 
@@ -3186,7 +2742,7 @@
       addBox(b, 0.18, 0.50, 2.04, side * 1.11, Y.SUN + 0.49, 1.2, liner);
     }
     addBox(b, 2.04, 0.06, 2.04, 0, Y.SUN + 0.62, 1.2, cabinGlass());
-    addBox(b, 2.6, 0.95, 0.60, 0, Y.SUN + 0.48, 3.6, dark);          // bar
+    wetBar(b, 0, Y.SUN + 0.02, 3.6, 2.6, 0.60);
     for (const side of [1, -1]) {
       addRail(b, side * 2.30, -5.6, 4.4, Y.SUN + 0.08, chrome, 1.8);
       yield;
@@ -3221,7 +2777,7 @@
     const SHEER = 1.30;
     const decks = [
       { x: 0, z: -7.91, w: 3.0, d: 1.82, top: 0.24 + 0.07 },        // swim platform
-      { x: 0, z: -4.4, w: 3.6, d: 4.4, top: SHEER + 0.05 },       // cockpit sole
+      { x: 0, z: -4.4, w: 3.6, d: 4.4, top: SHEER + 0.08 },       // cockpit sole
       // the side decks are a ribbon on the sheer now, so their sole is the
       // sheer + 0.06 rather than a hand-typed SHEER + 0.20
       { x: 1.70, z: 1.4, w: 0.66, d: 7.2, top: SHEER + 0.09 },    // side deck port
@@ -3370,14 +2926,8 @@
     const fin = addPrism(b, 0.012, [[-1.60, -0.23], [-1.53, 0.0], [-1.30, 0.0], [-1.48, -0.23]], -0.045, dark);
     markFixture(b, fin, "fin");
     // the paddle, laid along the deck beside the pad
-    const paddle = new THREE.Group();
-    paddle.position.set(0.25, sheerAt(0.3) + 0.045, 0.3);
-    const shaft = addCyl(paddle, 0.015, 1.90, 0, 0, 0, dark, 7);
-    shaft.rotation.x = Math.PI / 2;
-    addBox(paddle, 0.20, 0.014, 0.44, 0, 0, -1.12, M.pwcAccent());
-    addBox(paddle, 0.13, 0.03, 0.04, 0, 0.01, 0.96, dark);
-    markFixture(b, paddle, "paddle");
-    b.add(paddle);
+    const f = PARTS(b), B = f.b, py = sheerAt(0.3) + 0.045; B.rod("black", [0.25, py, -0.52], [0.25, py, 1.24], 0.014, 0.014, 8); B.limb("black", [0.19, py + 0.005, 1.25], [0.31, py + 0.005, 1.25], 0.016, 0.016, 7);
+    B.push(0.25, py, -0.52, 0, Math.PI, Math.PI / 2); f.blade([0xd8352c, "gloss"]); B.pop(); f.fixture(1);
     return yield* finish.steps(b, { width: W, length: L, height: 0.22, wheelbase: L * 0.6 });
   });
 
@@ -3431,8 +2981,8 @@
         loa: L, beam: W, draft: -KEEL, freeboard: FB,
         sheerBow: 0.55, sheerStern: 0.04,
         deadrise: 14, deadriseBow: 46, flareBow: 18, tumblehome: 0,
-        transomRake: 5, midBody0: 0.14, midBody1: 0.70, transomBeamFrac: 0.95,
-        entryPow: 1.15, rockerAft: 0.95, tKeel: 0.40, n: 17,
+        transomRake: 5, midBody0: 0.14, midBody1: 0.80, transomBeamFrac: 0.95,
+        entryPow: 0.72, rockerAft: 0.95, tKeel: 0.40, n: 17,           // (full forward: the wheelhouse stands on that bow)
         chineY: function (t) { return 0.26 - 1.30 * Math.pow(Math.max(0, t - 0.36), 1.35); },
       });
       loftHull(b, st, hull, {
@@ -3500,18 +3050,14 @@
     // THE WHEELHOUSE forward, enterable from the dive deck
     const WH0 = DIVE.z0, WH1 = DIVE.z1, WY0 = DIVE.house - 0.07, WY1 = DIVE.house + 2.18;
     addStairs(b, 0, 1.04, WH0 - 1.08, 1, DIVE.sole, DIVE.house, 3, teak);
-    addBox(b, 3.24, 0.66, 3.0, 0, DIVE.house - 0.34, 2.6, liner);
+    addBox(b, 2.86, 0.66, 3.0, 0, DIVE.house - 0.34, 2.6, liner);
     addCabinShell(b, { width: 2.80, z0: WH0, z1: WH1, y0: WY0, y1: WY1, doorW: 1.04, body: hull, liner: liner, glass: glass });
     addBox(b, 2.76, 0.06, WH1 - WH0, 0, WY0 + 0.04, (WH0 + WH1) * 0.5, teak);
-    addWheel(b, "helm-wheel", 0.20, -0.62, DIVE.house + 0.90, 3.39, chrome, 3).rotation.x = Math.PI / 2;
     addCabinet(b, 1.02, DIVE.house, 2.10, 0.50, 0.90, 1.60, liner);
     addBox(b, 0.54, 0.05, 1.65, 1.02, DIVE.house + 0.925, 2.10, teak);
-    addScreen(b, 0.30, WY0 + 1.06, WH1 - 0.63, 0.62, 0.31, 0, screen, 0.3);
-    addBox(b, 0.06, 0.22, 0.08, 0.34, WY0 + 0.85, WH1 - 0.60, dark);
     addFixtureBox(b, "task-light", 0.78, 0.05, 0.18, 0, WY1 - 0.18, 2.40, M.warm());
-    addFixtureBox(b, "helm-console", 2.4, 0.78, 0.50, 0, WY0 + 0.43, WH1 - 0.38, dark);
-    addScreen(b, -0.62, WY0 + 1.06, WH1 - 0.63, 0.50, 0.28, 0, screen, 0.3);
-    addSeat(b, -0.62, WY0 + 0.06, 2.46, 0, pad, chrome);
+    { const f = PARTS(b); f.helm({ y: DIVE.house, z: WH1 - 0.63, w: 2.4, d: 0.5, h: 0.92, wheels: [-0.62], n: 5 }); f.fixture(4); }
+    addSeat(b, -0.62, WY0 + 0.06, 3.1, 0, pad, chrome);
     // THE HARDTOP over the dive deck, joined to the wheelhouse roof, on posts
     const TOP = WY1 + 0.02;
     addBox(b, 3.30, 0.10, 5.9, 0, TOP, -1.95, liner);
@@ -3942,19 +3488,7 @@
       if(i)addBox(b,.128,1.825,.156,x,yB+1.821,BZF-.03,white).rotation.x=.129;
     }
     addBox(b,BW,.776,.575,0,yB+3.081,BZF-.089,white);
-    addFixtureBox(b,"console",10.483,.757,.695,0,yB+.384,-46.845,hatchMat);
-    addBox(b,10.57,.086,.764,0,yB+.797,-46.845,dark);
-    const screen=M.screen();
-    for(const x of [-4.194,-3.23,-1.082,1.082,3.23,4.194]){
-      addScreen(b,x,yB+.971,-46.837,.777,.296,0,screen);
-      addBox(b,.831,.07,.369,x,yB+.862,-46.956,steel);
-    }
-    for(const x of [-.28,.28]){
-      addTubeBetween(b,[x,yB+.824,-46.96],[x,yB+1.046,-46.859],.029,steel,5);
-      addBox(b,.087,.072,.166,x,yB+1.05,-46.86,dark);
-    }
-    addWheel(b,"helm-wheel",.178,0,yB+.871,-47.253,dark,4).rotation.x=1.41;
-    addCyl(b,.069,.456,0,yB+.86,-47.043,steel,8).rotation.x=1.57;
+    { const f=PARTS(b); f.helm({ y:yB, z:-47.2, w:10.48, d:.72, h:.95, wheels:[0], n:7, mon:true, F:tone(hatchMat,"satin") }); f.fixture(8); }
     addBox(b, BW, 0.8, BZF - BZA - 1.0, 0, yB + 3.1, (BZF + BZA) * 0.5 - 0.5, white);       // wall above the glass
     addBox(b, BW + 1.0, 0.25, BZF - BZA + 0.6, 0, yB + 3.55, (BZF + BZA) * 0.5, white);    // roof with its visor
     addBox(b, BW - 0.6, 3.2, 0.2, 0, yB + 1.6, BZA + 0.1, white);                            // back wall
@@ -4148,24 +3682,17 @@
     addBox(b,w+.35,.134,z1-z0+.40,0,roof-.044,mid,m.steel);
     addFixtureBox(b,"task-light",w*.62,.051,.164,0,roof-.184,helm-.9,m.warm);
     const consoleW=small?1.445:w*.786;
-    addFixtureBox(b,"helm-console",consoleW,.793,.612,0,y+.415,helm+.88,m.steel);
-    addBox(b,consoleW+.04,.053,.68,0,y+.819,helm+.88,m.dark);
-    addBox(b,consoleW,.29,.32,0,y+.948,helm+.909,m.grey);
+    { const f=PARTS(b); f.helm({ y, z:helm+.574, w:consoleW, d:.62, h:1, wheels:[0], n:large?6:small?2:4, mon:!small, F:tone(m.steel,"satin") }); f.fixture(4); }
     for(const s of [-1,1]) {
-      addScreen(b,s*(small?.26:.46),y+.98,helm+.731,small?.384:.575,.235,0,m.screen);
-      for(let i=0;i<4;i++)addBox(b,.041,.042,.066,s*(.279+.062*i),y+.866,helm+.642,i===1?m.yellow:m.steel);
       const gx=s*(w*.5-.24);
       addBox(b,.132,.093,.215,gx,roof+.065,z1-.211,s>0?M.navPort():M.navStbd());
       addTubeBetween(b,[gx,y+.806,z1+.126],[gx*.46,y+1.585,z1+.126],.016,m.dark,5);
     }
-    addCyl(b,.04,.34,0,y+.928,helm+.575,m.steel,8).rotation.x=Math.PI/2;
-    addWheel(b,"helm-wheel",.188,0,y+.928,helm+.416,m.dark,3).rotation.x=1.47;
     addBox(b,.38,.092,.38,0,y+.046,helm,m.steel);
     addSeat(b,0,y+.081,helm,0,m.pad,m.steel);
     if (large) {
       for(const side of [-1,1]) {
         for(const z of [2.50,4])addSeat(b,side*1.65,y,z,0,m.pad,m.steel);
-        addScreen(b,side*1.31,y+1.019,helm+.718,.721,.325,0,m.screen);
         addCabinet(b,side*2.26,y,-.31,.62,.93,1.38,m.steel);
         addBox(b,.54,.044,1.19,side*2.26,y+.956,-.31,m.snow);
       }
@@ -4431,7 +3958,7 @@
       rideAbove: 0.04, waveGain: 1.0, slamV: 2.8,       // thrown around by everything
       deckY: 0.15, boardY: 0.30, sternOffset: 2.25,
       // driven STANDING at the little console, one hand on the grab rail
-      helm: { x: 0, y: 1.58, z: -0.30 },
+      helm: { x: 0, y: 1.62, z: -0.16 },
       wakeScale: 0.6, audio: "bike",                    // small outboard buzz
       // A RIB's freeboard is the TOP OF THE TUBE, not the sheer: the collar is
       // what green water has to get over, and it is 0.24 m of it above a
@@ -4516,7 +4043,7 @@
       rideAbove: 0.05, waveGain: 0.90, slamV: 3.6,
       deckY: 0.26, boardY: 0.26, sternOffset: 3.75,
       // driven STANDING against the leaning post behind the console
-      helm: { x: 0, y: 1.92, z: -0.98 },
+      helm: { x: 0, y: 1.86, z: -0.74 },
       wakeScale: 1.1, audio: "sports",
       stab: {
         gm: 0.90, phiV: 1.20, freeboard: 0.72, swampT: 18, crew: 4,

@@ -508,44 +508,7 @@
     if (!list.length) return null;
     return list.length === 1 || !BGU ? list[0] : BGU.mergeBufferGeometries(list, false);
   }
-  // THE CCTV FEEDS: six grey camera views of corridors and a yard, drawn once
-  // (no text, no timestamp: a feed is a picture)
-  let cctvMat = null, picMat = null;
-  function cctvMaterial() {
-    if (cctvMat) return cctvMat;
-    const c = document.createElement("canvas"); c.width = 768; c.height = 256;
-    const g = c.getContext("2d"), r = lcg(0x5eed);
-    for (let i = 0; i < 6; i++) {
-      const ox = (i % 3) * 256, oy = ((i / 3) | 0) * 128, W = 256, H = 128;
-      const base = 70 + ((r() * 30) | 0);
-      g.fillStyle = "rgb(" + base + "," + (base + 6) + "," + base + ")"; g.fillRect(ox, oy, W, H);
-      // a corridor in one-point perspective, or a yard with a fence
-      const vx = ox + 60 + r() * 136, vy = oy + 30 + r() * 30;
-      g.fillStyle = "rgb(" + (base + 40) + "," + (base + 46) + "," + (base + 40) + ")";
-      g.beginPath(); g.moveTo(ox, oy + H); g.lineTo(vx - 12, vy + 14); g.lineTo(vx + 12, vy + 14); g.lineTo(ox + W, oy + H); g.fill();
-      g.strokeStyle = "rgba(20,24,20,0.8)"; g.lineWidth = 2;
-      for (const ex of [ox, ox + W]) { g.beginPath(); g.moveTo(ex, oy); g.lineTo(vx + (ex > vx ? 12 : -12), vy - 14); g.stroke(); }
-      for (let k = 0; k < 4; k++) {                 // doors / cell fronts down the side
-        const t = 0.25 + k * 0.17, dx = ox + (vx - ox) * t, dh = (1 - t) * 60 + 8;
-        g.fillStyle = "rgba(30,34,30,0.75)"; g.fillRect(dx, vy + (oy + H - vy) * t - dh, 6 + (1 - t) * 10, dh);
-      }
-      if (r() < 0.5) {                               // a figure somewhere on the floor
-        const fx = vx + (r() - 0.5) * 60, fy = vy + 30 + r() * 30;
-        g.fillStyle = "rgba(25,28,25,0.9)"; g.fillRect(fx, fy - 18, 6, 18); g.beginPath(); g.arc(fx + 3, fy - 21, 3.5, 0, 6.3); g.fill();
-      }
-      const img = g.getImageData(ox, oy, W, H), d = img.data;
-      for (let p = 0; p < d.length; p += 4) {        // sensor noise + scanlines + vignette
-        const y = ((p / 4) / W) | 0, x = (p / 4) % W;
-        const v = (Math.random() - 0.5) * 18 - (y % 3 === 0 ? 10 : 0) - Math.hypot(x - W / 2, y - H / 2) * 0.22;
-        d[p] += v; d[p + 1] += v + 3; d[p + 2] += v;
-      }
-      g.putImageData(img, ox, oy);
-    }
-    const tex = new THREE.CanvasTexture(c);
-    if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(tex);   // drawn once: the canvas goes after upload
-    cctvMat = new THREE.MeshBasicMaterial({ map: tex, color: 0xaebbb2 });
-    return cctvMat;
-  }
+  let picMat = null;
   // THE PICTURES: his diploma (a seal and ruled script lines, no words) and
   // three photographs (a group on steps, a lake, a handshake before a flag)
   function pictureMaterial() {
@@ -635,13 +598,19 @@
     P.cyl(-0.86, T + 0.012, 0.22, 0.075, 0.08, 0.024, BRASS, 18);
     P.cyl(-0.86, T + 0.17, 0.22, 0.009, 0.009, 0.3, BRASS, 8);
     P.add(new THREE.CylinderGeometry(0.075, 0.075, 0.34, 14, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).translate(-0.86, T + 0.33, 0.14), 0x1f5a36);
-    P.box(0.5, T + 0.006, 0.26, 0.2, 0.012, 0.15, NYLON);                          // monitor foot
-    P.box(0.5, T + 0.14, 0.28, 0.04, 0.26, 0.03, NYLON);                           // neck
-    P.box(0.5, T + 0.36, 0.26, 0.58, 0.35, 0.03, 0x16181b);                        // monitor
-    P.box(0.5, T + 0.36, 0.244, 0.55, 0.32, 0.003, 0x0d1115);                      // its dark glass, toward him
     P.box(0.42, T + 0.01, -0.16, 0.44, 0.018, 0.14, 0x2a2c30);                     // keyboard
-    P.box(0.94, T + 0.028, -0.12, 0.2, 0.05, 0.18, NYLON);                         // phone
-    P.box(0.94, T + 0.066, -0.13, 0.22, 0.03, 0.05, NYLON);                        // handset
+    // his telephone: a wedge of a body toward him, the handset down its side, a window and twelve keys
+    const K2 = CBZ.prisonKit;
+    if (K2) {
+      const W2 = new THREE.Shape([[-0.1, 0], [0.1, 0], [0.1, 0.075], [0.06, 0.075], [-0.1, 0.03]].map(function (q) { return new THREE.Vector2(q[0], q[1]); }));
+      const body = new THREE.ExtrudeGeometry(W2, { depth: 0.19, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 2 }); body.translate(0, 0.005, -0.095); body.rotateY(-Math.PI / 2);
+      P.add(body.translate(0.86, T, -0.1), NYLON);
+      const tilt = Math.atan2(0.045, 0.16), up = function (z) { return T + 0.0095 + 0.03 + (z + 0.1) * Math.tan(tilt); }, keyAt = function (g, lx, lz, lift) { g.rotateX(-tilt); g.translate(0.86 + lx, up(lz) + lift, -0.1 + lz); return g; };
+      for (let i = 0; i < 12; i++) P.add(keyAt(new THREE.BoxGeometry(0.017, 0.006, 0.012), -0.018 - (i % 3) * 0.024, -0.072 + ((i / 3) | 0) * 0.02, 0.002), 0xd8d5cb);
+      P.add(keyAt(new THREE.BoxGeometry(0.075, 0.003, 0.03), -0.042, 0.025, 0.001), 0x8fa39a);
+      const rc = K2.receiver(); rc.rotateX(-Math.PI / 2); rc.translate(0.905, T + 0.03, -0.185); P.add(rc, 0x202226);
+      K2.monitor("mail", DESK.x + 0.5, FL + T + 0.37, DESK.z + 0.24, 0.6, 0.37, Math.PI, { foot: FL + T });
+    }
     for (let i = 0; i < 4; i++) P.box(-0.38 + i * 0.006, T + 0.008 + i * 0.016, -0.18, 0.24, 0.014, 0.32, [0xc9b27a, 0xb89f68, 0x8fa0b0, 0xc9b27a][i], 0.03 * (i % 2 ? 1 : -1));
     P.cyl(0.08, T + 0.05, 0.25, 0.035, 0.035, 0.1, WALNUT_D, 12);                 // pen stand
     const m = paintMesh(P, DESK.x, FL, DESK.z, 0);
@@ -748,15 +717,13 @@
     P.add(new THREE.SphereGeometry(0.022, 8, 6).translate(0.42, 0.94, 0.1), 0x8a1a14);
     for (const s of [-1, 1]) P.box(s * 1.24, 1.8, -0.27, 0.05, 1.2, 0.04, 0x4a5058);   // rack uprights
     for (const ry of [1.2, 2.34]) P.box(0, ry, -0.27, 2.52, 0.04, 0.04, 0x4a5058);        // rails
-    const screens = [];
-    for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) {
-      const sx = -0.82 + c * 0.82, sy = 1.5 + r * 0.54;
-      P.box(sx, sy, -0.22, 0.78, 0.5, 0.06, 0x16181b);                               // monitor
-      P.box(sx, sy - 0.27, -0.26, 0.08, 0.06, 0.06, 0x4a5058);                        // bracket
-      screens.push(tilePlane(0.72, 0.43, c, 3, r, 2).translate(sx, sy, -0.188));
+    const FEED = ["cam1", "cctv", "cam2", "cctv", "cam2", "cam1"];
+    for (let i = 0; i < 6; i++) {
+      const sx = -0.82 + (i % 3) * 0.82, sy = 1.5 + ((i / 3) | 0) * 0.54;
+      P.box(sx, sy - 0.12, -0.24, 0.12, 0.12, 0.05, 0x4a5058);                        // its bracket
+      if (CBZ.prisonKit) CBZ.prisonKit.monitor(FEED[i], x - 0.17, FL + sy, z - sx, 0.78, 0.5, HALF);
     }
     paintMesh(P, x, FL, z, HALF);
-    atlasMesh(screens, cctvMaterial(), x, FL, z, HALF);
     solid(OFF.x0, OFF.x0 + 0.66, z - L / 2, z + L / 2, FL + 0.8);
     OFFICE.pieces.push({ tag: "cctv", x: x, z: z });
   })();
