@@ -3338,10 +3338,10 @@
     return true;
   };
   // the next tray for somebody at (x, z): the nearest that nobody else is at
-  function nextTray(v, x, z, reach, who) {
+  function nextTray(v, x, z, reach, who, not) {
     let best = null, bd = reach;
     if (v.stock) for (const t of v.trays) {
-      if (!available(t) || t.by && t.by !== who && !t.by.dead) continue;
+      if (!available(t) || t.by && t.by !== who && !t.by.dead || not && not(t)) continue;
       let d = Math.hypot(t.x - x, t.z - z);
       if (v.trays.some(function (o) { return o !== t && o.by && o.by !== who && Math.hypot(o.x - t.x, o.z - t.z) < 0.95; })) d += 3;       // not shoulder to shoulder with him
       if (d < bd) { bd = d; best = t; }
@@ -3367,7 +3367,9 @@
     if (J) t.by = actor;
     return J;
   }
-  CBZ.cityVaultTray = function (v, x, z, reach, who) { return v && v.open && v.swing > 1 ? nextTray(v, x, z, reach == null ? 99 : reach, who) : null; };
+  CBZ.cityVaultTray = function (v, x, z, reach, who, not) { return v && v.open && v.swing > 1 ? nextTray(v, x, z, reach == null ? 99 : reach, who, not) : null; };
+  // where somebody coming from there stands to work on it
+  CBZ.cityVaultStand = function (t, from) { const S = trayStore(t, from); return { x: S.x - S.fx * (S.edge + 0.62), z: S.z - S.fz * (S.edge + 0.62) }; };
   CBZ.cityVaultPackBy = packTray;
 
   /* THE MOMENT THE DOOR COMES OFF. Every consequence in here is a call to a

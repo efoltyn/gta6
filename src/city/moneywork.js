@@ -18,6 +18,10 @@
      CBZ.moneyWork.spill(x, y, z, dollars, o)  a heap of loose bundles there (a real one)
      CBZ.moneyWork.notes(x, y, z, n, o)        loose notes in the air (paper, not money)
      CBZ.moneyWork.held(actor?)                dollars between a store and a bag now
+     CBZ.moneyWork.heave(actor, bag, o)        off the ground and onto a shoulder
+     CBZ.moneyWork.setDown(actor, bag, K, o)   off the shoulder and into a place
+     CBZ.moneyWork.stow(actor, bag, K)         into a car (K from cashBags.berth), lid and all
+     CBZ.moneyWork.lid(actor, car, up)         a hand on a trunk lid, up or down
 
    A STORE: { x, y, z     the middle of its money, the board it lies on, world
               fx, fz      the way a man at it faces
@@ -123,6 +127,7 @@
   }
   /* canvas gives when something lands in it, or when it is thrown down */
   const soft = [];
+  MW.jolt = jolt;
   function jolt(bag, v) { bag._sv = (bag._sv || 0) + v; if (soft.indexOf(bag) < 0) soft.push(bag); }
   function stepSoft(dt) {
     for (let i = soft.length - 1; i >= 0; i--) {
@@ -786,19 +791,20 @@
   MW.heave = function (actor, bag, o) {
     const V = CBZ.verbs, pl = !actor || actor.isPlayer || actor === CBZ.player, pos = pl ? CBZ.player.pos : actor.pos, mesh = bag.mesh;
     if (!V || !V.work || !mesh || !mesh.parent) return null;
-    const at = beside(bag, pos, 0.40), full = bags().fill(bag), h0 = new V3(), p = new V3(), P0 = new V3(), Q0 = new THREE.Quaternion(), T = new V3(), QT = new THREE.Quaternion(), S1 = new V3(), local = new THREE.Matrix4(), W = new THREE.Matrix4();
-    const reach = Math.hypot(at.x - pos.x, at.z - pos.z);
-    if (reach > 1.6) return null;
+    const G = o.car ? tail(o.car, bag) : null, at = beside(bag, G ? G.stand : pos, 0.40), full = bags().fill(bag), h0 = new V3(), V0 = new V3(), p = new V3(), P0 = new V3(), Q0 = new THREE.Quaternion(), T = new V3(), QT = new THREE.Quaternion(), S1 = new V3(), local = new THREE.Matrix4(), W = new THREE.Matrix4();
+    if (G) { Object.assign(at, G.stand); at.x += Math.sin(at.yaw) * 0.16; at.z += Math.cos(at.yaw) * 0.16; }            // (his thighs at the bumper: he leans in over it)
+    if (Math.hypot(at.x - pos.x, at.z - pos.z) > 1.6) return null;
     let ph = 0, u = 0, host = null, sack = bag.style === "sack";
     const scale = mesh.scale.clone(), top = sack ? 0.40 : CBZ.moneyBagShape(full, false).top + 0.085, handle = function (z) { return p.set(0, top, z).applyMatrix4(mesh.matrix); };
     const J = V.work(actor, {
       key: "heave", at: at, calm: true, focus: new V3(bag.x, bag.y + 0.5, bag.z),
       tick: function (J, dt) {
-        const b = J.body, P = J.B.pos, yaw = J.B.ch.group.rotation.y, fx = Math.sin(yaw), fz = Math.cos(yaw);
+        const b = J.body, P = J.B.pos, yaw = facing(J), fx = Math.sin(yaw), fz = Math.cos(yaw);
         if (bag.dead) return true;
         if (ph === 0) {
-          b.look = h0.set(bag.x, bag.y + 0.2, bag.z); b.leanMax = 1.25; b.drop = clamp(0.24 - (bag.y - (P.y || 0)) * 0.4, 0, 0.24);
+          b.look = h0.set(bag.x, bag.y + 0.2, bag.z); b.leanMax = 1.25; b.drop = G ? 0 : clamp(0.24 - (bag.y - (P.y || 0)) * 0.4, 0, 0.24); if (G) b.lean = 1.12;
           if (!J.there && J.t < 1) return false;
+          if (o.first && !o.first(J, dt)) return false;
           u += dt / 0.34; mesh.updateMatrix();
           const lift = 0.10 * (1 - smooth(u));
           handle(-0.055 * at.side); J.r.to(p.x, p.y + lift, p.z, fx * 0.3, 0.95, fz * 0.3, fx, -0.3, fz, u > 0.7 ? "grip" : "scoop");
@@ -822,15 +828,17 @@
         const e = v < 0.45 ? 0.5 * smooth(v / 0.45) : 0.5 + 0.5 * smooth((v - 0.45) / 0.55);
         const rx = -fz, rz = fx;                                                          // his right
         if (host) { host.updateWorldMatrix(true, false); W.copy(host.matrixWorld).multiply(local); if (mesh.parent) W.premultiply(_m2.copy(mesh.parent.matrixWorld).invert()); W.decompose(T, QT, S1); } else { T.set(P.x + rx * 0.2, (P.y || 0) + 1.0, P.z + rz * 0.2); QT.copy(Q0); }
-        // floor, against the thighs, out past the right hip, the shoulder
-        const g1 = 0.34, y1 = (P.y || 0) + 0.50, a = e * 3;
+        // (over the edge of what it lies in,) against the thighs, out past the right hip, the shoulder
+        const O = G && G.over(V0) ? V0 : null, a = O ? clamp((e - 0.34) / 0.66, 0, 1) : e, F = O || P0, g1 = O ? 0.42 : 0.34, y1 = Math.max((P.y || 0) + 0.50, O ? O.y + 0.06 : 0);
         const p1x = P.x + fx * g1, p1z = P.z + fz * g1, p2x = P.x + rx * 0.44 + fx * 0.20, p2z = P.z + rz * 0.44 + fz * 0.20, p2y = (P.y || 0) + 1.02;
-        const w0 = Math.pow(1 - e, 3), w1 = 3 * e * (1 - e) * (1 - e), w2 = 3 * e * e * (1 - e), w3 = e * e * e;
-        mesh.position.set(P0.x * w0 + p1x * w1 + p2x * w2 + T.x * w3, P0.y * w0 + y1 * w1 + p2y * w2 + T.y * w3, P0.z * w0 + p1z * w1 + p2z * w2 + T.z * w3);
+        const w0 = Math.pow(1 - a, 3), w1 = 3 * a * (1 - a) * (1 - a), w2 = 3 * a * a * (1 - a), w3 = a * a * a;
+        mesh.position.set(F.x * w0 + p1x * w1 + p2x * w2 + T.x * w3, F.y * w0 + y1 * w1 + p2y * w2 + T.y * w3, F.z * w0 + p1z * w1 + p2z * w2 + T.z * w3);
+        if (O && e < 0.34) { const d = e / 0.34; mesh.position.set(lerp(P0.x, O.x, d * d), lerp(P0.y, O.y, smooth(d * 1.25)), lerp(P0.z, O.z, d * d)); }
         mesh.quaternion.copy(Q0).slerp(QT, smooth((e - 0.3) / 0.7));
+        if (host) mesh.scale.copy(scale).lerp(S1, smooth(e * 1.6));
         mesh.updateMatrix();
-        b.drop = 0.20 * (1 - smooth(v / 0.5)) + 0.05 * Math.sin(Math.PI * clamp((v - 0.78) / 0.22, 0, 1));
-        b.lean = lerp(0.42, -0.02, smooth(v / 0.62)); b.leanMax = 0.9; b.twist = -0.34 * Math.sin(Math.PI * smooth(v)); b.roll = 0.10 * Math.sin(Math.PI * clamp(v * 1.1 - 0.1, 0, 1));
+        b.drop = (G ? 0 : 0.20) * (1 - smooth(v / 0.5)) + 0.05 * Math.sin(Math.PI * clamp((v - 0.78) / 0.22, 0, 1));
+        b.lean = lerp(G ? 1.12 : 0.42, -0.02, smooth(v / 0.62)); b.leanMax = G ? 1.25 : 0.9; b.twist = -0.34 * Math.sin(Math.PI * smooth(v)); b.roll = 0.10 * Math.sin(Math.PI * clamp(v * 1.1 - 0.1, 0, 1));
         b.look = v < 0.4 ? h0.copy(mesh.position) : null;
         // the fingers go over the handles from his side: away from him, then inward as it comes round
         const gx = lerp(fx, -rx, smooth((e - 0.35) / 0.4)), gz = lerp(fz, -rz, smooth((e - 0.35) / 0.4));
@@ -848,11 +856,196 @@
     });
     return J;
   };
+  /* The same the other way. K is the place it goes to:
+       at(p, q) -> size   where it will lie, in the world (0: the place is gone)
+       take(bag)          and there it lies
+       stand {x, z, yaw}  where he puts it down from (or nothing: where he is)
+       toss               too far to reach: he lets it go
+       over(p)            an edge in between: a point its bottom goes over
+       first(J, dt)       what he does before; true when that is done
+     o.off() when it leaves the shoulder; o.kept(cut): it never did;
+     o.down(cut): it lies there, or (cut) it fell from where it was. */
+  MW.setDown = function (actor, bag, K, o) {
+    o = o || {};
+    const V = CBZ.verbs, B = bags(), mesh = bag && bag.mesh;
+    if (!V || !V.work || !mesh || !mesh.parent || bag.goods) return null;
+    const P0 = new V3(), Q0 = new THREE.Quaternion(), S0 = new V3(), T = new V3(), QT = new THREE.Quaternion(), V0 = new V3(), p = new V3(), eye = new V3();
+    const full = B.fill(bag), top = bag.style === "sack" ? 0.40 : CBZ.moneyBagShape(full, false).top + 0.085;
+    const handle = function (z) { return p.set(0, top, z).applyMatrix4(mesh.matrixWorld); };
+    let ph = 0, u = 0, e = 0, side = 1, vx = 0, vz = 0, deep = false;
+    if (!K.at(T, QT)) return null;
+    const J = V.work(actor, {
+      key: o.key || "setdown", at: K.stand || null, calm: true, focus: eye.copy(T), lens: o.lens, broken: o.broken,
+      tick: function (J, dt) {
+        const b = J.body, P = J.B.pos, py = P.y || 0, yaw = facing(J), fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -fz, rz = fx;
+        if (bag.dead) return true;
+        const k = ph < 2 ? K.at(T, QT) : 1;
+        if (!k) { J.stop("gone"); return true; }
+        if (ph === 0) {
+          mesh.updateWorldMatrix(true, false);
+          handle(-0.055); J.r.to(p.x, p.y, p.z, rx * 0.4, 0.9, rz * 0.4, -rx, -0.3, -rz, "grip");
+          b.look = T; b.lean = 0.04; b.leanMax = 0.5;
+          if (!J.there && J.t < 4) return false;
+          if (K.first && !K.first(J, dt)) return false;
+          u += dt / 0.14;
+          if (u < 1) return false;
+          mesh.updateWorldMatrix(true, false); mesh.matrixWorld.decompose(P0, Q0, S0);
+          const r = root(); if (r && mesh.parent !== r) r.add(mesh);
+          mesh.position.copy(P0); mesh.quaternion.copy(Q0); mesh.scale.copy(S0); mesh.visible = true;
+          _t.set(0, 0, 1).applyQuaternion(QT); side = _t.x * fz - _t.z * fx >= 0 ? 1 : -1;                        // (which end of it is to his left when it is down)
+          if (o.off) o.off();
+          ph = 1; u = 0; J.l.rate = J.r.rate = 60; sfx("cloth", P0.x, P0.z);
+          return false;
+        }
+        if (ph === 1) {
+          u += dt / ((K.toss ? 0.66 : 0.74) + 0.26 * full);
+          const v = Math.min(1, u); e = v < 0.55 ? 0.5 * smooth(v / 0.55) : 0.5 + 0.5 * smooth((v - 0.55) / 0.45);
+          // the shoulder, out past the right hip, in front of him, down; or over the edge first, and then down
+          const O = K.over && K.over(V0) ? V0 : null, a = O ? Math.min(1, e / 0.66) : e, E = O || T;
+          const lift = K.toss ? 0.62 : O ? 0.12 : 0.32, out = K.toss ? 0.85 : 0.40, y1 = Math.max(py + (K.toss ? 1.2 : 0.55), E.y + lift);
+          const w0 = Math.pow(1 - a, 3), w1 = 3 * a * (1 - a) * (1 - a), w2 = 3 * a * a * (1 - a), w3 = a * a * a, x0 = mesh.position.x, z0 = mesh.position.z;
+          mesh.position.set(P0.x * w0 + (P.x + rx * 0.44 + fx * 0.22) * w1 + (P.x + fx * out) * w2 + E.x * w3, P0.y * w0 + (py + 1.02) * w1 + y1 * w2 + E.y * w3,
+            P0.z * w0 + (P.z + rz * 0.44 + fz * 0.22) * w1 + (P.z + fz * out) * w2 + E.z * w3);
+          if (O && e > 0.66) { const d = (e - 0.66) / 0.34; mesh.position.set(lerp(O.x, T.x, smooth(d * 1.25)), lerp(O.y, T.y, d * d), lerp(O.z, T.z, smooth(d * 1.25))); }
+          if (dt > 0) { vx = (mesh.position.x - x0) / dt; vz = (mesh.position.z - z0) / dt; }
+          mesh.quaternion.copy(Q0).slerp(QT, smooth((e - 0.15) / 0.7));
+          const g1 = smooth((e - 0.5) / 0.5), sy = k * (B.stretch ? B.stretch(bag) : 1);
+          mesh.scale.set(lerp(S0.x, k, g1), lerp(S0.y, sy, g1), lerp(S0.z, k, g1)); mesh.updateMatrix(); mesh.updateMatrixWorld(true);
+          deep = !!O && O.y - T.y > 0.15;                                                       // (behind a wall his arms do not go through: over the top of it he lets it drop)
+          const low = deep ? 0 : clamp(1 - (T.y - py) / 0.5, 0, 1), off = K.toss ? v > 0.6 : deep && e > 0.74;
+          b.look = T; b.drop = 0.24 * low * smooth((v - 0.4) / 0.6); b.lean = lerp(-0.02, off ? 0.2 : 0.30 + 0.15 * low, smooth(v / 0.75)); b.leanMax = off ? 0.3 : 1.25;
+          b.twist = -0.30 * Math.sin(Math.PI * smooth(v)); b.roll = 0.09 * Math.sin(Math.PI * clamp(v * 1.2, 0, 1));
+          if (off) { J.l.off(); J.r.off(); }
+          else {
+            const gx = lerp(-rx, fx, smooth((e - 0.2) / 0.45)), gz = lerp(-rz, fz, smooth((e - 0.2) / 0.45));
+            handle(-0.055 * side); J.r.to(p.x, p.y, p.z, -gx * 0.4, 0.9, -gz * 0.4, gx, -0.3, gz, "grip");
+            if (v < 0.10) J.l.off();
+            else if (v < 0.52) { p.set(0, 0.02, 0.16 * side).applyMatrix4(mesh.matrixWorld); J.l.to(p.x, p.y, p.z, 0, -1, 0, rx, 0.3, rz, "open"); }
+            else { handle(0.055 * side); J.l.to(p.x, p.y, p.z, fx * 0.3, 0.95, fz * 0.3, fx, -0.3, fz, "grip"); }
+          }
+          if (u < 1) return false;
+          land(J);
+          if (K.toss || deep) return true;
+          ph = 2; u = 0; J.l.rate = J.r.rate = 30;
+          return false;
+        }
+        u += dt / 0.30;                                                                          // and home with it: two palms, and his weight
+        const s = Math.sin(Math.PI * clamp(u, 0, 1));
+        mesh.updateWorldMatrix(true, false);
+        for (let i = 0; i < 2; i++) { const sg = (i ? -1 : 1) * side; p.set(0, top - 0.09 - 0.02 * s, sg * 0.15).applyMatrix4(mesh.matrixWorld); (i ? J.r : J.l).to(p.x - fx * 0.04, p.y, p.z - fz * 0.04, 0, 1, 0, fx, -0.2, fz, "scoop"); }
+        b.look = T; b.drop = 0.05 * s; b.lean = 0.35 + 0.1 * s; b.leanMax = 1.25;
+        return u >= 1;
+      },
+      end: function (J, cut) {
+        if (ph === 0) { if (o.kept) o.kept(cut); return; }
+        if (ph === 1) {
+          if (bag._letGo) return;
+          if (e > 0.72 && K.at(T, QT)) land(J);                                                 // (over the edge already)
+          else { B.fall(bag, clamp(vx, -2, 2), 0, clamp(vz, -2, 2)); if (o.down) o.down(cut || "stopped", bag); return; }
+        }
+        if (o.down) o.down(null, bag);
+      },
+    });
+    return J;
+    function land() { ph = 2; bag._letGo = true; K.take(bag); bag._letGo = false; sfx("thud", T.x, T.z); jolt(bag, -1.8); }
+  };
+  function facing(J) { const g = J.B.ch && J.B.ch.group; return g ? g.rotation.y : J.at && J.at.yaw != null ? J.at.yaw : 0; }
+
+  /* A TRUNK LID, by its edge: where that is with the lid e of the way up. */
+  function lidEdge(car, x, out) {
+    const CT = CBZ.carTrunk, T = CT.of(car), t = CT.openT(car) || 0, e = t * t * (3 - 2 * t), L = !T.end && CBZ.carLid ? CBZ.carLid(car) : null, s = T.nose ? -1 : 1;
+    const hy = L ? L.hy : T.top.y + 0.04, hz = L ? L.hz : T.nose ? T.z0 : T.z1, a = (L ? L.openRx || 1.2 : 0.9) * e * s, tail = T.stand.z + 0.62 * s;
+    const y = (L ? L.cutY + 0.05 : T.top.y) - hy, z = tail - 0.01 * s - hz, c = Math.cos(a), n = Math.sin(a);
+    return CT.toWorld(car, x * s, hy + y * c - z * n, hz + y * n + z * c, out);
+  }
+  // his hand under the edge of it and up, or over it and down; true when it is there
+  function lidHand(car, up) {
+    const CT = CBZ.carTrunk, L = new V3(), M = CT.standAt(car);
+    let t = 0;
+    return function (J, dt) {
+      const spec = CT.of(car);
+      if (!spec || !spec.lid || !M) return true;
+      const at = CT.openT(car) || 0;
+      if (up ? at > 0.98 : at < 0.02 && t === 0) return true;
+      if ((t += dt) > 2) return true;                                    // (stuck: he does without)
+      const yaw = facing(J), fx = Math.sin(yaw), fz = Math.cos(yaw), py = J.B.pos.y || 0, one = J.key === "stow";
+      lidEdge(car, 0.14, L);
+      const y = Math.min(L.y, py + 1.86), far = 0.06 + 0.10 * at;
+      J.body.look = L; J.body.lean = 0.12 * (1 - at); J.body.leanMax = 0.7;
+      if (up) {
+        J.l.to(L.x - fx * 0.02, y - 0.03, L.z - fz * 0.02, 0, -0.7 + at, -0.5, fx * (1 - at * 0.6), 0.5 * at, fz * (1 - at * 0.6), at < 0.3 ? "grip" : "open");
+        if (!one && at < 0.7) { lidEdge(car, -0.14, L); J.r.to(L.x - fx * 0.02, Math.min(L.y, py + 1.86) - 0.03, L.z - fz * 0.02, 0, -0.7 + at, -0.5, fx * (1 - at * 0.6), 0.5 * at, fz * (1 - at * 0.6), at < 0.3 ? "grip" : "open"); }
+        if (t > 0.24) CT.lid(car, 1);
+        return at > 0.8;
+      }
+      J.r.to(L.x - fx * far, y + 0.03, L.z - fz * far, 0, 1, 0, fx, -0.15 - 0.3 * (1 - at), fz, "open");
+      if (t > 0.26) { CT.lid(car, 0); J.r.rate = 60; }
+      return at < 0.02 && t > 0.26;
+    };
+  }
+  function lidStand(car) { const s = CBZ.carTrunk.standAt(car); return s ? { x: s.x, z: s.z, yaw: Math.atan2(s.faceX - s.x, s.faceZ - s.z), speed: 1.4 } : null; }
+  MW.lid = function (actor, car, up, done) {
+    const CT = CBZ.carTrunk, V = CBZ.verbs, at = CT && CT.of && CT.of(car) && CT.of(car).lid ? lidStand(car) : null, pl = !actor || actor.isPlayer || actor === CBZ.player, pos = pl ? CBZ.player.pos : actor.pos;
+    if (!at || !V || !V.work || Math.hypot(at.x - pos.x, at.z - pos.z) > 1.7) return null;
+    const hand = lidHand(car, up), T = CT.of(car), f = CT.toWorld(car, 0, T.top.y, T.zc, new V3());
+    let was = 0;
+    return V.work(actor, {
+      key: "lid", at: at, calm: true, focus: null,
+      tick: function (J, dt) { if (!J.there && J.t < 1.5) { J.body.look = f; return false; } if (was) return (was += dt) > 0.12; if (hand(J, dt)) was = 0.001; return false; },
+      end: function (J, cut) { if (!cut) CT.lid(car, up ? 1 : 0); if (done) done(cut); },
+    });
+  };
+  /* INTO A CAR: the lid up with the hand that is free, the bag off the shoulder
+     and over the sill, and home. K is the place the car keeps for it
+     (city/inventory.js berth). */
+  MW.stow = function (actor, bag, K, o) {
+    o = o || {};
+    const CT = CBZ.carTrunk, at = K.where === "trunk" && CT && CT.standAt ? lidStand(K.car) : null, pl = !actor || actor.isPlayer || actor === CBZ.player, pos = pl ? CBZ.player.pos : actor.pos;
+    if (!at || Math.hypot(at.x - pos.x, at.z - pos.z) > 3) return null;
+    const T = new V3(), Q = new THREE.Quaternion(); if (!K.at(T, Q)) return null;
+    const G = tail(K.car, T);
+    const J = MW.setDown(actor, bag, {
+      over: G.over,
+      at: K.at, stand: G.stand, first: lidHand(K.car, true),
+      take: function (b) { bags().seat(b, K); rock(K.car, 0.4 + 0.6 * bags().fill(b)); },
+    }, { key: "stow", lens: { pitch: 0.42, boom: 3.0, up: 1.15 }, off: o.off, broken: o.broken,
+      kept: function (cut) { bag.kept = null; if (o.kept) o.kept(cut); }, down: o.down });
+    if (!J) bag.kept = null;
+    return J;
+  };
+  /* INTO A VAN: onto the next free place on its deck, slung from the foot of the
+     ramp or set down from inside (city/vehicle_hold.js straps it there). */
+  MW.intoHold = function (actor, bag, hold, o) {
+    const s = CBZ.vehicleHoldSpot ? CBZ.vehicleHoldSpot(hold, hold._hold.cargo.length) : null, pl = !actor || actor.isPlayer || actor === CBZ.player, pos = pl ? CBZ.player.pos : actor.pos;
+    if (!s) return null;
+    let dx = s.x - pos.x, dz = s.z - pos.z, d = Math.hypot(dx, dz);
+    if (d > 5) return null;
+    if (d < 0.1) { const y = CBZ.playerChar && pl ? CBZ.playerChar.group.rotation.y : actor.group ? actor.group.rotation.y : 0; dx = Math.sin(y); dz = Math.cos(y); d = 1; }
+    const w = clamp(Math.hypot(s.x - pos.x, s.z - pos.z), 0.6, 2.4), yaw = Math.atan2(dx, dz), Q = new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), yaw + 1.35), k = bag.mesh.userData._bagScale || 1;
+    return MW.setDown(actor, bag, { stand: { x: s.x - dx / d * w, z: s.z - dz / d * w, yaw: yaw, speed: 1.4 }, toss: w > 1.2,
+      at: function (p, q) { p.set(s.x, s.y, s.z); q.copy(Q); return k; },
+      take: function (b) { bags().free(b); b.rot = yaw + 1.35; CBZ.vehicleHoldPut(hold, b); b.mesh.quaternion.copy(Q); },
+    }, o);
+  };
+  /* FROM BEHIND A CAR, or to it: over against the place T in it (he does not
+     reach across for it), and the edge a bag goes over. */
+  function tail(car, T) {
+    const CT = CBZ.carTrunk, spec = CT.of(car), at = lidStand(car), L = CBZ.carLid && !spec.end ? CBZ.carLid(car) : null, s = spec.nose ? -1 : 1, back = spec.stand.z + 0.62 * s;
+    const lx = Math.cos(at.yaw), lz = -Math.sin(at.yaw), side = clamp(((T.x - at.x) * lx + (T.z - at.z) * lz) * 0.7, -0.35, 0.35);
+    const sill = spec.kind === "boot" && L ? L.cutY : spec.kind === "gate" ? spec.floorY : spec.kind === "bed" ? spec.top.y : spec.topY;
+    return {
+      stand: { x: at.x + lx * side, z: at.z + lz * side, yaw: at.yaw, speed: 1.5 },
+      over: function (q) { CT.toWorld(car, 0, sill + 0.04, back + 0.16 * s, q); const d = (T.x - q.x) * lx + (T.z - q.z) * lz; q.x += lx * d; q.z += lz * d; return true; },
+    };
+  }
+  // the car takes the weight on its springs
+  function rock(car, k) { if (car && car._susp && CBZ.carDyn && CBZ.carDyn.suspKick) CBZ.carDyn.suspKick(car._susp, -k); }
+
   // shut it if it is open, and up with it
   MW.haul = function (actor, bag) {
     const pl = !actor || actor.isPlayer || actor === CBZ.player, B = bags();
     if (!bag || bag.dead) return null;
-    const up = function (b, cut) { if (!cut && !b.dead) { if (pl) B.pickup(b); else if (MW.crewTake) MW.crewTake(actor, b); } };
+    const up = function (b, cut) { if (!cut && !b.dead) { if (pl) B.pickup(b); else if (CBZ.crewBags) CBZ.crewBags.take(actor, b); } };
     if (bag.open) return MW.shut(actor, bag, up);
     up(bag, null);
     return null;

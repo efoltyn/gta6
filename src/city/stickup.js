@@ -146,30 +146,6 @@
     try { return !!CBZ.followerOrder(p, verb, opts || {}); } catch (e) { return false; }
   }
 
-  /* ---- A DUFFEL OFF A MAN'S SHOULDER ---------------------------------------
-     city/boarding.js puts a bag on one of yours and only ever takes it off
-     again into a vehicle. With no car, or with him dead, it has to come off
-     somewhere: at his feet, the same object, still worth what it was. */
-  function dropBag(m) {
-    const bag = m && m._cbzHeldBag;
-    if (!bag) return null;
-    const A = arena(), root = (A && A.root) || CBZ.scene;
-    const yaw = m.group ? m.group.rotation.y : 0;
-    bag.x = m.pos.x + Math.sin(yaw) * 0.7; bag.z = m.pos.z + Math.cos(yaw) * 0.7;
-    bag.y = floorY(bag.x, bag.z, (m.pos.y || 0) + 0.6);
-    if (bag.mesh) {
-      if (bag.mesh.parent) bag.mesh.parent.remove(bag.mesh);
-      if (root) root.add(bag.mesh);
-      bag.mesh.visible = true;
-      bag.mesh.position.set(bag.x, bag.y, bag.z);
-      bag.mesh.rotation.set(0, bag.rot || 0, 0);
-      bag.mesh.scale.setScalar((bag.mesh.userData && bag.mesh.userData._bagScale) || 1);
-    }
-    bag.carried = false; bag.air = false; bag._cbzBy = null; bag._cbzStowed = null;
-    m._cbzHeldBag = null; m._cbzBag = null;
-    if (!m.dead && m.char && CBZ.setCharPose) { try { CBZ.setCharPose(m.char, "stand"); } catch (e) {} }
-    return bag;
-  }
   function bags() { const B = CBZ.cashBags; if (!B || !B.list) return []; try { return B.list(); } catch (e) { return []; } }
 
   /* ============================================================
@@ -560,12 +536,17 @@
     if (!m) return;
     const st = m._stick; m._stick = null;
     if (st && st.x != null) m._boardRun = false;
-    // on his way to a bag: he lets it lie (a man with one already on his shoulder keeps it)
-    if (st && st.role === "bag" && !m._cbzHeldBag && !m._cbzTaking) m._cbzBag = null;
+    // seeing to the money: he comes out with what he has (a man with nothing in his hands yet just comes)
+    if (st && st.role === "bag" && m._cbzBag) {
+      const w = CBZ.verbs && CBZ.verbs.workOf ? CBZ.verbs.workOf(m) : null, M = w && w.mover;
+      if (M) { M.stopping = true; m._cbzBag.out = m._cbzBag.leave = true; }
+      else if (m._cbzBag.fill || m._cbzHeldBag || m._cbzTaking) m._cbzBag.out = m._cbzBag.leave = true;
+      else if (!w) m._cbzBag = null;
+    }
     if (st && (st.role === "cover" || st.role === "door") && m._cbzWait && m._cbzWait === st.wait) {
       order(m, "follow", {});
     }
-    if (follow && Pl().driving && Pl()._vehicle && !m._cbzSeat && !m._cbzArc) order(m, "board", { veh: Pl()._vehicle, run: true });
+    if (follow && Pl().driving && Pl()._vehicle && !m._cbzSeat && !m._cbzArc && !m._cbzBag) order(m, "board", { veh: Pl()._vehicle, run: true });
   }
   function endScene() {
     if (!scene) return;
@@ -625,16 +606,6 @@
     }
     return any;
   }
-  function looseBags() {
-    const out = [], P = Pl(), L = bags();
-    for (let i = 0; i < L.length; i++) {
-      const b = L[i];
-      if (!b || b.dead || b.carried || b.air || b._cbzBy || b.car) continue;
-      if (hyp(b.x, b.z, P.pos.x, P.pos.z) > 20) continue;
-      out.push(b);
-    }
-    return out;
-  }
   /* THROUGH THE DOOR. city/boarding.js walks a man straight at the spot he was
      told to hold, and a post on the other side of the shop front from him is
      a wall away. So he is stepped along the doorway's own line first (the
@@ -684,16 +655,19 @@
     scene.men = men;
     if (!men.length) return;
     const B = CBZ.cashBags, hauling = !!(B && B.carried && B.carried());
-    let bagsLeft = looseBags().length;
+    let bagsLeft = CBZ.crewBags ? CBZ.crewBags.left(scene.lot) : 0;
     // the one who keeps the room while the rest go for the canvas: the first man here whose job is to cover
     let holder = null;
     for (let i = 0; i < men.length && !holder; i++) { const q = men[i]; if (!q._cbzHeldBag && !q._cbzTaking && roleFor(q) === "cover") holder = q; }
     for (let i = 0; i < men.length; i++) {
       const m = men[i];
       if (m._cbzTaking) continue;                                  // his hand is on a bag
-      if (m._cbzHeldBag) { if (!m._stick || m._stick.role !== "bag") m._stick = { role: "bag" }; continue; }
+      if (m._cbzHeldBag) { if (!m._stick || m._stick.role !== "bag") m._stick = { role: "bag" }; if (!m._cbzBag) order(m, "bags", { lot: scene.lot }); continue; }
       let role = roleFor(m);
+      const onIt = m._stick && m._stick.role === "bag" && m._cbzBag;
       const th = threatTo(m, role);
+      // (in the middle of an armful he finishes it, unless it is him they are after)
+      if (onIt && (m._cbzBag.fill || CBZ.verbs && CBZ.verbs.workOf && CBZ.verbs.workOf(m)) && (!th || th === true)) { bagsLeft--; continue; }
       if (th) {
         if (m._stick) release(m, false);
         if (th !== true && !m._sicOn) order(m, "sic", { target: th });       // the one shooting at him (city/boarding.js)
@@ -707,7 +681,7 @@
         bagsLeft--;
         if (!(m._stick && m._stick.role === "bag" && m._cbzBag)) {
           if (m._stick) release(m, false);
-          if (order(m, "bags", {})) { m._stick = { role: "bag" }; if (!scene.said.bag) { scene.said.bag = 1; say(m, pick(["I've got this one.", "Got a bag."]), 2); } }
+          if (order(m, "bags", { lot: scene.lot })) { m._stick = { role: "bag" }; if (!scene.said.bag) { scene.said.bag = 1; say(m, pick(["I've got this one.", "Got a bag."]), 2); } }
         }
         continue;
       }
@@ -972,11 +946,9 @@
     }
     wheelTick();
 
-    // ---- loose ends: a bag on a dead man's shoulder, a cut owed to a man beside you ----
+    // ---- loose ends: a cut owed to a man beside you ----
     if ((sweepT2 -= dt) <= 0) {
       sweepT2 = 0.5;
-      const L = bags();
-      for (let i = 0; i < L.length; i++) { const by = L[i]._cbzBy; if (by && by.dead && by._cbzHeldBag === L[i]) dropBag(by); }
       if (OWED.size && !J && (g.wanted | 0) <= 0 && !P.driving && !dead) {
         for (const m of OWED) {
           if (!m || m.dead || !(m._cut > 0)) { OWED.delete(m); continue; }
@@ -1033,7 +1005,7 @@
       id: "stick-bagdrop", prio: 45,
       label: DROP,
       canShow: function (p) { return !!(p && !p.dead && p._cbzHeldBag && !p._cbzSeat && !p._cbzArc); },
-      onSelect: function (p) { const b = dropBag(p); if (b) say(p, "There. " + fmt$(b.amount) + ".", 2); },
+      onSelect: function (p) { const b = CBZ.crewBags.drop(p); if (b) say(p, "There. " + fmt$(b.amount) + ".", 2); },
     });
     return true;
   }
