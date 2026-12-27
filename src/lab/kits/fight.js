@@ -1,0 +1,201 @@
+/* lab kit "fight": two sides of real people hitting each other on the shipped
+   melee layer (systems/verbs_strike.js + systems/melee.js on the character.js
+   rig), with nothing round them: the bench a stance, a blow, a hit reaction,
+   a beating or a stabbing is judged on, frame by frame.
+
+   Everybody is CBZ.human.build + CBZ.human.dress. The mind is
+   CBZ.melee's own fighter (the one the city, the prison and NPC War use);
+   what this file adds is what a game page adds: who is on which side, walking
+   to the fight, an hp gauge.
+
+   params: red, blue   how many a side (default 1 v 1)
+           rw, bw      what they hold: fists | knife | bat
+           rs, bs      skill 0..1 (default .5)
+           ra, ba      aggression 0..1 (default .7)
+           gap         metres between the sides at the start (default 2.4)
+           hp          each man's gauge (default 100), bhp for blue alone
+           tired       0..1: they start this winded
+           rl, bl      what a side wears (an outfit id: police, soldier, hoodie ...)
+           bend        pitch:turn:side[:hips] rad: every trunk held there
+           do          a list of  t:who:what  orders instead of the fighters:
+                       what = a blow (jab cross hook upper body overhand elbow
+                       stab slash bat front round low knee ...), block, slip,
+                       shot-<zone>, miss-<blow>, stand; who = r0, b0 ...
+   probe:  blows thrown and landed, knockdowns, the longest foot skid. */
+CBZ.lab.kit("fight", {
+  about: "people fighting hand to hand on the shipped melee layer: one on one, a crowd on one man, two gangs, knives and bats; or a scripted list of blows",
+  files: ["src/entities/character.js", "src/entities/spine.js", "src/entities/gait.js", "src/entities/heritage.js", "src/systems/fphands.js", "src/entities/footwear.js", "src/entities/headwear.js",
+    "src/entities/poses.js", "src/entities/moves.js", "src/systems/bodymass.js", "src/systems/eyes.js", "src/systems/facial.js", "src/city/clothes.js", "src/city/outfits.js",
+    "src/systems/grapple.js", "src/systems/verbs.js", "src/entities/verbposes.js", "src/entities/meleeposes.js", "src/systems/humancontact.js",
+    "src/systems/verbs_strike.js", "src/systems/wrestle.js", "src/entities/riflefight.js", "src/entities/bladefight.js", "src/systems/melee.js",
+    "src/systems/bodyfall.js", "src/systems/reactions.js", "src/systems/wounds.js", "src/systems/gore.js", "src/systems/combat_iq.js", "src/systems/actorweapons.js", "src/weapons/weapon-data.js"],
+  symbols: ["human", "animChar", "cityOutfitCatalog", "cityApplyClothes", "verbs", "melee", "bodyParts"],
+  params: { red: 1, blue: 1 },
+  duration: 8,
+  frameMin: 1.05,
+  setup: function (W, P) {
+    const LOOK = {
+      red: ["m-average-4-street-28~buzz^stubble", "m-heavy-1-puffer-34~short^full", "m-slim-5-hoodie-22~short", "m-muscular-6-tank-30~buzz^goatee",
+        "m-average-2-street-40~crop^stubble", "m-average-7-puffer-26~locs", "m-slim-0-hoodie-24~crop", "m-heavy-3-street-45~short^full", "m-average-5-street-31~buzz", "m-muscular-1-tank-29~crop"],
+      blue: ["m-average-1-office-36~short", "m-muscular-3-street-33~crop^full", "m-average-6-hoodie-27~buzz", "m-slim-2-street-25~short^goatee",
+        "m-heavy-0-street-48~crop^moustache", "m-average-5-hoodie-23~curly", "m-average-3-street-38~short^stubble", "m-slim-7-street-21~buzz", "m-muscular-4-tank-35~short^full", "m-average-0-street-52~crop"],
+    };
+    const SKIN = [0xf3d2bd, 0xe8b996, 0xd4a07a, 0xb98262, 0x9a6648, 0x7a4c34, 0x5c3826, 0x3e271b];
+    const HAIR = [0x1a1410, 0x3a2418, 0x0e0c0a, 0x2b2018], GREY = 0x8a8a8a;
+    const WEAPON = { knife: { kind: "knife", blade: true, mass: 0.3 }, bat: { kind: "bat", mass: 1 } };
+    const V = CBZ.verbs, rnd = CBZ.lab.rand;
+    W.men = []; W.thrown = 0; W.landed = 0; W.kd = 0;
+    if (CBZ.CONFIG) { CBZ.CONFIG.RAGDOLL_ANY_MODE = true; CBZ.CONFIG.PEOPLE_SKINNED = false; }
+    CBZ.doHitstop = function () {}; CBZ.shake = function () {};
+    function build(spec, i) {
+      const hair = (/~(\w+)/.exec(spec) || [])[1] || null, beard = (/\^(\w+)/.exec(spec) || [])[1] || null;
+      const f = spec.replace(/[@~^].*$/, "").split("-"), si = +f[2] & 7;
+      const c = { build: f[0], physique: f[1], skin: SKIN[si], hair: +f[4] > 47 ? GREY : HAIR[(i * 3 + si) % HAIR.length], age: +f[4] };
+      if (hair) c.hairStyle = hair;
+      if (beard) c.beard = beard;
+      const ch = CBZ.human.build(c);
+      try { CBZ.human.dress(ch, f[3]); } catch (e) { console.error("[fight dress]", e); }
+      return ch;
+    }
+    if (CBZ.playerChar && CBZ.playerChar.group) CBZ.playerChar.group.visible = false;
+    ["red", "blue"].forEach(function (side, si) {
+      const n = P[side] != null ? +P[side] : 1, k = side[0];
+      for (let i = 0; i < n; i++) {
+        let look = LOOK[side][i % LOOK[side].length];
+        if (P[k + "l"]) look = look.replace(/^((?:[^-]+-){3})\w+/, "$1" + P[k + "l"]);
+        const ch = build(look, i + si * 5);
+        const row = Math.floor(i / 5), inRow = Math.min(5, n - row * 5), gap = (P.gap != null ? +P.gap : 2.4) / 2;
+        const x = ((i % 5) - (inRow - 1) / 2) * 1.15 + (n > 1 ? (rnd() - 0.5) * 0.5 : 0), z = (si ? 1 : -1) * (gap + row * 1.2 + (n > 1 ? rnd() * 0.5 : 0));
+        ch.group.position.set(z, 0, x); ch.group.rotation.y = si ? -Math.PI / 2 : Math.PI / 2;
+        W.scene.add(ch.group);
+        ch.phase = rnd() * 6; ch.breath = rnd() * 6;
+        const hp = +(P[k + "hp"] || P.hp || 100);
+        const a = { char: ch, group: ch.group, pos: ch.group.position, target: ch.group.position.clone(), hp: hp, maxHp: hp, name: side + i, dead: false, speed: 0, team: side, faction: side, ko: 0, aggr: +(P[k + "a"] || 0.7) };
+        const w = P[k + "w"] && P[k + "w"] !== "fists" ? P[k + "w"] : null;
+        a.weaponSpec = w ? WEAPON[w] : null;
+        if (w) { a.armed = true; a.weapon = w === "knife" ? "Knife" : "Baseball Bat"; }
+        a.seed = (CBZ.lab.seed * 977 + i * 7 + si * 999) | 0;
+        if (P.do == null) a.F = V.fighter(a, { skill: +(P[k + "s"] || 0.5), aggression: a.aggr, seed: a.seed, weapon: a.weaponSpec });
+        if (+P.tired > 0) { if (a.F) a.F.stam = 1 - P.tired; const c = V.condition(a); c.wind = +P.tired; c.gst = 0.5 * P.tired; }
+        W.men.push(a);
+      }
+    });
+    CBZ.npcs = W.men;                       // the roster the shared systems sweep
+    W.alive = function (m) { return !m.out && !m.dead; };
+    W.nearest = function (m) {
+      let best = null, bs = 1e9;
+      for (const e of W.men) {
+        if (e.team === m.team || !W.alive(e)) continue;
+        const s = Math.hypot(e.pos.x - m.pos.x, e.pos.z - m.pos.z) + 0.9 * CBZ.melee.attackersOn(e) * (m.F && m.F.target === e ? 0 : 1) - (m.F && m.F.target === e ? 0.8 : 0);
+        if (s < bs) { bs = s; best = e; }
+      }
+      return best;
+    };
+    W.onLand = function (res) {
+      const t = res.target;
+      if (!t || t.out || t.dead) { res.reaction = "none"; return; }
+      W.landed++;
+      const dmg = (3 + 7 * (res.force || res.power || 0.5)) * (res.dmgMul == null ? 1 : res.dmgMul) * (res.weapon && res.weapon.blade ? 2 : 1);
+      t.hp -= dmg;
+      W.event(res.attacker.name, res.kind + " -> " + t.name + " " + res.zone + " " + (res.force || 0).toFixed(2) + (res.blocked ? " (guard)" : ""));
+      if (res.ko) { t.out = "ko"; return; }
+      if (t.hp <= 0) { t.out = "stoppage"; res.reaction = "knockdown"; res.ko = true; }
+    };
+    const O = { perform: true, quit: false, onLand: W.onLand };
+    // order 21: before the bodies are drawn, as a page's own npc brain runs
+    CBZ.onUpdate(21, function (dt) {
+      for (const m of W.men) {
+        const ch = m.char;
+        let spd = 0;
+        const down = V.body(m).down();
+        if (W.alive(m) && !down && m.F) {
+          const e = W.nearest(m);
+          if (e) {
+            const act = m.F.tick(dt, e, O);
+            if (act && act.type === "strike") W.thrown++;
+            const d = Math.hypot(e.pos.x - m.pos.x, e.pos.z - m.pos.z), g = m.F.goal;
+            if (g.on && !V.strikeOf(m) && (d > 2.3 || Math.hypot(g.x - m.pos.x, g.z - m.pos.z) > 0.6)) {
+              const gx = g.x - m.pos.x, gz = g.z - m.pos.z, gl = Math.hypot(gx, gz);
+              if (gl > 0.3 && !(ch.footStep && ch.footStep.on)) {
+                m._v = Math.min(gl > 3 ? 3.2 : 1.3, (m._v || 0) + 5 * dt); spd = m._v;
+                m.pos.x += gx / gl * spd * dt; m.pos.z += gz / gl * spd * dt;
+                let dy = Math.atan2(gx, gz) - m.group.rotation.y;
+                while (dy > Math.PI) dy -= 6.283185; while (dy < -Math.PI) dy += 6.283185;
+                m.group.rotation.y += dy * Math.min(1, dt * 8);
+              }
+            }
+          }
+        }
+        if (!spd) m._v = 0;
+        m.speed = spd;
+      }
+      const men = W.men;
+      for (let i = 0; i < men.length; i++) for (let j = i + 1; j < men.length; j++) {
+        const a = men[i], c = men[j];
+        if (V.body(a).down() || V.body(c).down()) continue;
+        const dx = c.pos.x - a.pos.x, dz = c.pos.z - a.pos.z, d = Math.hypot(dx, dz);
+        if (d < 0.62 && d > 1e-4) { const q = (0.62 - d) * 0.5 / d; a.pos.x -= dx * q; a.pos.z -= dz * q; c.pos.x += dx * q; c.pos.z += dz * q; }
+      }
+    });
+    CBZ.onUpdate(22, function (dt) {
+      for (const m of W.men) {
+        if (m.dead || (CBZ.body && CBZ.body.busy && CBZ.body.busy(m))) continue;
+        CBZ.animChar(m.char, m.speed, dt);
+        if (P.bend) {                       // a trunk held at given angles (rad): bend=pitch:turn:side[:hips]
+          const q = String(P.bend).split(":").map(Number), b = m.char.body;
+          if (CBZ.spine) { CBZ.spine.ask(m.char, 1); if (q[3] != null) m.char.hipYaw = q[3]; }
+          b.rotation.set(q[0] || 0, q[1] || 0, q[2] || 0);
+          CBZ.lockCharacterHips(m.char);
+          if (CBZ.charLegRoots) CBZ.charLegRoots(m.char);
+        }
+      }
+    });
+    let kdSeen = 0;
+    W.every(function () {
+      let n = 0;
+      for (const m of W.men) {
+        const c = m._mc || m._mcond;
+        n += c && c.downs || 0;
+        if (m.out && !m._counted) { m._counted = true; if (m.F) m.F.leave(); m.ko = 999; }
+      }
+      if (n > kdSeen) { W.kd += n - kdSeen; kdSeen = n; }
+    });
+  },
+  script: function (W, P) {
+    if (P.do == null) return [];
+    const V = CBZ.verbs, who = function (k) { return W.men.filter(function (m) { return m.name[0] === k[0]; })[+k.slice(1) || 0]; };
+    const foe = function (m) { return W.men.filter(function (e) { return e.team !== m.team; })[0] || null; };
+    return String(P.do).split(",").map(function (row) {
+      const f = row.split(":"), m = who(f[1]), what = f[2], arg = f[3];
+      return [+f[0], function () {
+        const e = foe(m), q = what.split("-");
+        if (what === "block") return V.block(m, +arg || 1);
+        if (what === "slip" || what === "duck" || what === "pull") return V.slip(m, +arg || 1, what);
+        if (what === "cover") return V.cover ? V.cover(m, +arg || 1) : V.block(m, +arg || 1, true);
+        if (what === "guard") return V.guard ? V.guard(m, e) : 0;
+        if (what === "cond") { const c = V.condition(m); c.wind = +arg; c.gst = 0.5 * arg; return 0; }
+        if (q[0] === "shot") {
+          // shot-<head|chest|gut|armL|armR|legL|legR>[:calibre], from the other man
+          const P2 = m.char.parts, z = q[1] || "chest", at = new THREE.Vector3(), g = m.group;
+          if (z === "head") m.char.head.getWorldPosition(at);
+          else if (z === "armL" || z === "armR") (z === "armL" ? P2.la : P2.ra).getWorldPosition(at).add(new THREE.Vector3(0, -0.12, 0));
+          else if (z === "legL" || z === "legR") (z === "legL" ? P2.rl : P2.ll).getWorldPosition(at).add(new THREE.Vector3(0, -0.2, 0));
+          else at.set(g.position.x, g.position.y + (z === "gut" ? 1.02 : 1.28), g.position.z);
+          const dx = m.pos.x - e.pos.x, dz = m.pos.z - e.pos.z, l = Math.hypot(dx, dz) || 1;
+          at.x -= dx / l * 0.1; at.z -= dz / l * 0.1;
+          return V.shot(m, { dir: { x: dx / l, z: dz / l }, point: at, head: z === "head", cal: +arg || 1, wkey: "rifle", dist: l });
+        }
+        const miss = q[0] === "miss", kind = miss ? q[1] : q[0];
+        return V.strike(m, miss ? null : e, { kind: kind, arm: arg || undefined, heavy: q[2] === "heavy", weapon: m.weaponSpec, onLand: W.onLand });
+      }, f[1] + " " + what];
+    });
+  },
+  frame: function (W) {
+    return W.men.map(function (m) { return m.group; });
+  },
+  probe: function (W) {
+    const bad = W.men.filter(function (m) { return !isFinite(m.pos.x + m.pos.z + m.char.body.rotation.x); });
+    return { ok: !bad.length && !CBZ.lab.runtimeErrors.length,
+      summary: W.men.length + " men, " + W.thrown + " blows thrown, " + W.landed + " landed, " + W.kd + " knockdowns, out: " + (W.men.filter(function (m) { return m.out; }).map(function (m) { return m.name + " " + m.out; }).join(" ") || "none") };
+  },
+});
