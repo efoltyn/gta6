@@ -1442,6 +1442,32 @@
       if (CBZ.charWristTwist) CBZ.charWristTwist(ch, "l");          // the forearm pronates with the hand
       hand.position.set(0, fit.wristY, 0);
     }
+    /* ---- A BLADE OR A CLUB: its handle in the fist (fphands handleGraspSpec), the wrist cocked toward the little
+       finger, so that the point leads the forearm. It goes where the arm takes it. */
+    const COCK = 0.35;
+    const BLADE_Q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, 0, -1), V(-1, 0, 0), V(0, 1, 0)))
+      .multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), -COCK));
+    function handleOf(prop, k) {
+      const H = CBZ.fpHands, kq = Math.round(Math.log(k) * SIZE_STEP), key = "h|" + JSON.stringify(prop.userData.grips.handle) + "|" + kq;
+      let R = GRASPS.get(key);
+      if (R) return R;
+      const G = H.grasp(H.handleGraspSpec(prop.userData.grips.handle, Math.exp(kq / SIZE_STEP))), qi = G.q.clone().invert();
+      GRASPS.set(key, R = { pose: H.registerPose(G.pose), qi: qi, o: G.p.clone().negate().applyQuaternion(qi).multiplyScalar(1 / G.k) });       // o: the prop's own origin, in the hand
+      return R;
+    }
+    function melee(ch, prop) {
+      const hand = handOf(ch, 1);
+      if (!hand || !prop || !prop.parent || !prop.userData.grips || !prop.userData.grips.handle || !CBZ.fpHands) return false;
+      const fit = hand.userData.fit, R = handleOf(prop, fit.s / (prop.scale.x || 1));
+      ch.setHandPose("r", R.pose);
+      hand.quaternion.copy(BLADE_Q); hand.position.set(0, fit.wristY, 0);
+      if (CBZ.charWristTwist) CBZ.charWristTwist(ch, "r");
+      if (!socketIn(hand.parent, prop)) return false;
+      _sbH.compose(hand.position, hand.quaternion, hand.scale);
+      _sbA.compose(_sbP.copy(R.o), R.qi, _sbOne);
+      heldByFist(hand, prop);
+      return true;
+    }
     // where the support hand's grip is on this gun, world (for reach tests / floors)
     function supportPoint(ch, prop, out) {
       const spec = specOf(prop), hand = handOf(ch, -1);
@@ -1466,7 +1492,7 @@
     return {
       shot, shotFrom, muzzleAsked,
       prepare, prepared: function () { dummy = null; },
-      fire, ready, pitchNpc, lowReady, carry, free, isLong, gunInBody, readyDecay, support, supportLand, supportOrient, supportPoint, moveHand, LANDED, specOf, sized, stockZ, last,
+      fire, melee, ready, pitchNpc, lowReady, carry, free, isLong, gunInBody, readyDecay, support, supportLand, supportOrient, supportPoint, moveHand, LANDED, specOf, sized, stockZ, last,
       BLADE, BLADE_NECK, HEAD_UP, weld,
     };
   })();
@@ -2179,20 +2205,15 @@
     return ch && ch.sockets && (ch.sockets.thirdPersonWeapon || ch.sockets.weapon || ch.sockets.rightHand);
   }
 
-  // THE HAND CLOSES ON WHAT IT HOLDS: every body's hand is the first-person
-  // hand (character.js HANDS block). A gun in the socket = the pistol grip
-  // (index on the trigger), a melee weapon = a closed grip, nothing = relaxed.
-  // setHandPose is a compare when nothing changed, so per-frame calls are free.
-  // A GUN IS SEATED IN THE FIST: CBZ.gunHold.ready (above) closes a hand
-  // sized to this gun's own grip, oriented on it, and moves the prop so the
-  // grip is IN that hand. Seat-only here (the arms may belong to anyone this
-  // frame); setReadyPose poses both arms from the same cached solve.
+  // THE HAND CLOSES ON WHAT IT HOLDS (CBZ.gunHold above): the thing is seated in
+  // the fist, a gun by its grip, a blade or a club by its handle; nothing =
+  // relaxed. Seat-only here (the arms may belong to anyone this frame);
+  // setReadyPose poses both arms from the same cached solve.
   function gripHand(actor, prop) {
     const ch = actor && actor.char;
     if (!ch || !ch.setHandPose) return;
-    if (prop && prop.visible && !(prop.userData && prop.userData.weaponMelee) && GH.ready(ch, prop, false)) return;
-    ch.setHandPose("r", !prop || !prop.visible ? "relaxed"
-      : (prop.userData && prop.userData.weaponMelee ? "grip" : "pistol"));
+    if (prop && prop.visible && (prop.userData.weaponMelee ? GH.melee(ch, prop) : GH.ready(ch, prop, false))) return;
+    ch.setHandPose("r", !prop || !prop.visible ? "relaxed" : prop.userData.weaponMelee ? "grip" : "pistol");
   }
   function syncActorWeapon(actor) {
     const prop = syncActorWeaponProp(actor);
@@ -2396,8 +2417,16 @@
     // (CBZ.gunHold.ready — shouldered and bladed for a long gun, a two-hand
     // isosceles for a pistol, the off hand free on a one-handed taser).
     if (prop && prop.visible && !ud.weaponMelee && GH.ready(ch, prop, true)) return;
-    // Anything the solve cannot take (a blade, a rig without hands) keeps the
-    // old fixed forward pose.
+    // A BLADE OR A CLUB: held at the waist, elbow bent, the point ahead of him
+    if (ud.weaponMelee && ch.parts.ra) {
+      const ra = ch.parts.ra, low = ra.userData.low;
+      ra.rotation.set(-0.42, 0.10, 0.06); ra.position.z = 0.04;
+      if (low) low.rotation.set(-1.30, 0, 0);
+      if (prop && prop.visible) GH.melee(ch, prop);
+      return;
+    }
+    // What the solve cannot take (a rig without hands) keeps the old fixed
+    // forward pose.
     const slot = ud.weaponSlot || "pistol";
     const longGun = slot === "long" || slot === "rifle" || slot === "auto";
     const hold = ud.weaponHold || {};

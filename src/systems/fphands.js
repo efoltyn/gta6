@@ -1,46 +1,22 @@
 /* ============================================================
-   systems/fphands.js — THE ONE FIRST-PERSON HAND (and the arm behind it).
+   systems/fphands.js: THE HAND, and the arm behind it down the lens.
 
-   OWNER: "first person hands and first person arms, right now they look like
-   they're CROSSED sometimes. Just make the hands look better too."
+   One hand for everybody and for both views: a palm, four fingers and a thumb
+   on their bones, one skin over them (drawSkin), bent at the joints for every
+   pose. lod 0 is the hand down your own lens, 1 the body's, 2 a far crowd's;
+   KINDS says whose it is. Geometry is cached per (side, pose, lod, kind).
 
-   There were FOUR private hand systems, all of them blocks:
-     · fpsmode.js fists: a 0.19 m cube fist + a forearm box that was a RIGID
-       CHILD of the fist. The forearm could only ever point wherever the fist's
-       Euler said, and the guard / hook tables yawed both fists INWARD
-       (ry -0.50 right, +0.55 left) — so the two forearm tails converged to
-       within 7 cm of each other at the bottom of the frame and the boxes
-       overlapped into an X. A right hook ended at x -0.12, inside the left
-       guard at x -0.16: the right forearm went straight through the left one.
-     · the gun kit's K.hand (weapons/appearances/sidearm.js): a box palm, a
-       profile finger wad and a box thumb, with NO arm at all; five guns used a
-       plain skin brick instead. The off hand did not exist in first person.
-     · the car cabin's hands (city/playercars.js): a rounded box on the rim
-       with a forearm box parented to the SPINNING wheel, so at full lock the
-       whole arm swung round with the rim like a clock hand.
-     · the bailout rig (city/bailout.js): two unlit boxes.
+   What a hand is closed on is SOLVED (grasp): the palm comes to rest on the
+   thing and every finger closes until its pads touch. fireGraspSpec and
+   supportGraspSpec say how the two hands lie on a gun, from the gun's own
+   parts, for the first person and for the body alike.
 
-   Now one model, used by all four:
-     · a real hand: a cupped, tapered palm with a thenar pad, four fingers in
-       three segments with knuckles, a thumb that opposes, a wrist — one merged
-       geometry per (side, pose), cached and shared, ~1.3k triangles;
-     · finger curl per grip, DERIVED from the thing held: a grip is a cylinder
-       of radius R and each finger's joints are the chords of that circle, so
-       a pistol, a handguard, a steering rim and a fist are the same maths;
-     · a tapered forearm and an upper arm SOLVED by two-bone IK from a fixed
-       shoulder with the elbow pole always DOWN and OUT on its own side. That
-       is what makes crossing impossible by construction: a hand may cross the
-       midline (a hook, a rifle's support hand) but its elbow never does, so
-       the two forearms can never pass through each other.
-     · dress read off the body: hand colour from the rig's hand slot (gloves
-       come through), forearm from armsLower (a tee is bare skin, a jacket is
-       a sleeve with a cuff), upper arm from the shirt, skin tone from the
-       character's heritage via the rig's own skinTone.
+   The first-person arm is the player's own arm, mirrored (makeArm, poseArm).
+   Its elbow is solved from a fixed shoulder and always points down and out on
+   its own side, so two forearms cannot cross.
 
-   Hand frame (RIGHT hand; the left is a true mirror with its winding fixed):
-     origin = the wrist, fingers along -Z, palm faces -Y, thumb on -X.
-   Pure maths (solveElbow, flexForWrap, fingerChain) is exported on
-   CBZ.fpHands.math so tools/fp-hands-check.mjs can assert it in plain node.
+   Hand frame (RIGHT hand; the left is its mirror): the origin is the wrist,
+   fingers along -Z, the palm faces -Y, the thumb is on -X.
 ============================================================ */
 (function () {
   "use strict";
@@ -61,23 +37,8 @@
     { x: 0.031, z: -0.086, seg: [0.034, 0.020, 0.018], r: 0.0080, splay: 0.11 },     // little
   ];
   const THUMB = { base: [-0.027, -0.007, -0.020], seg: [0.044, 0.033, 0.027], r: [0.0128, 0.0112, 0.0100] };
-  const JOINT_MAX = [1.57, 1.90, 1.25];
 
   // ------------------------------------------------------------ pure maths
-  /* Flexion that wraps a finger round a cylinder of radius R whose axis runs
-     along the hand's X, tangent to the palm just behind the knuckle row. Each
-     segment is a chord of the circle its centreline follows, so the joint
-     angle between two chords is half the arc of each. */
-  function flexForWrap(R, f) {
-    if (!(R > 0) || R === Infinity) return [0.08, 0.10, 0.06];
-    const cy = PALM.th * 0.5 + R, cz = 0.012;           // axis: under the palm, a hair behind the knuckle
-    const Rc = Math.hypot(cy, cz);
-    const phi0 = Math.atan2(cz, cy);
-    const th = f.seg.map(function (L) { return 2 * Math.asin(Math.min(1, L / (2 * Rc))); });
-    const out = [phi0 + th[0] * 0.5, (th[0] + th[1]) * 0.5, (th[1] + th[2]) * 0.5];
-    for (let i = 0; i < 3; i++) out[i] = Math.min(JOINT_MAX[i], out[i]);
-    return out;
-  }
   // joint positions of one finger for flexion [mcp, pip, dip] (right-hand frame)
   function fingerChain(f, flex, splay) {
     const curl = Math.min(1, Math.max(0, flex[0]) / 1.5);
@@ -136,83 +97,61 @@
   const T_OPEN = [[-0.72, -0.22, -0.66], [-0.58, -0.14, -0.80], [-0.48, -0.08, -0.87]];
   const T_FIST = [[-0.26, -0.72, -0.64], [0.50, -0.42, -0.76], [0.93, 0.02, -0.36]];
   const FIST = [[1.50, 1.88, 1.10], [1.55, 1.90, 1.10], [1.57, 1.90, 1.10], [1.56, 1.88, 1.05]];
-  const T_WRAP = [[-0.34, -0.66, -0.67], [-0.12, -0.96, -0.24], [0.18, -0.62, -0.76]];
   const T_ALONG = [[-0.30, -0.72, -0.62], [-0.10, -0.30, -0.95], [-0.05, -0.16, -0.99]];
   const T_PINCH = [[-0.48, -0.55, -0.68], [-0.10, -0.62, -0.78], [0.10, -0.55, -0.83]];
   const POSES = {
-    open:    { flex: [[0.08, 0.10, 0.06], [0.06, 0.08, 0.05], [0.08, 0.10, 0.06], [0.12, 0.12, 0.08]], thumb: T_OPEN, cup: 0.001, stub: 0 },
-    relaxed: { flex: [[0.30, 0.42, 0.22], [0.36, 0.50, 0.26], [0.44, 0.58, 0.30], [0.52, 0.66, 0.34]], thumb: T_REST, cup: 0.004, stub: 0 },
-    fist:    { flex: FIST, thumb: T_FIST, cup: 0.006, stub: 0 },
-    // BODY gun poses (character.js setHandPose "pistol" / "support" on
-    // third-person rigs). The first-person gun hands take no table pose:
-    // every one is a GRASP solved against the gun's own grip — see grasp().
+    open:    { flex: [[0.08, 0.10, 0.06], [0.06, 0.08, 0.05], [0.08, 0.10, 0.06], [0.12, 0.12, 0.08]], thumb: T_OPEN, cup: 0.001 },
+    relaxed: { flex: [[0.30, 0.42, 0.22], [0.36, 0.50, 0.26], [0.44, 0.58, 0.30], [0.52, 0.66, 0.34]], thumb: T_REST, cup: 0.004 },
+    fist:    { flex: FIST, thumb: T_FIST, cup: 0.006 },
     pistol:  { flex: [[0.62, 0.62, 0.30], [0.50, 1.40, 0.90], [0.52, 1.42, 0.90], [0.55, 1.45, 0.92]], thumb: T_ALONG, cup: 0.005 },
     support: { wrap: 0.030, along: true, cup: 0.006 },
     cupover: { wrap: 0.040, along: true, cup: 0.006 },
     wheel:   { wrap: 0.016, cup: 0.005 },
     grip:    { wrap: 0.019, cup: 0.006 },          // a knife / bar / riser
-    card:    { flex: [[0.55, 0.55, 0.20], [0.70, 0.95, 0.45], [0.85, 1.10, 0.55], [0.95, 1.20, 0.60]], thumb: T_PINCH, cup: 0.004, stub: 0 },
+    card:    { flex: [[0.55, 0.55, 0.20], [0.70, 0.95, 0.45], [0.85, 1.10, 0.55], [0.95, 1.20, 0.60]], thumb: T_PINCH, cup: 0.004 },
     /* A PALM PLANTED ON A SURFACE (a vault, a mantle, a hand on a door): the
        fingers lie flat and spread with just enough flexion that their pads
        and the heel of the palm meet ONE plane (PLANT_Y below the palm's
        centre), the thumb out to the side for the base of support. The
        character's charArmTo.plant lays this hand on the real contact point;
-       stub 0 like a gun hold: the hand bends at the crease, it does not slide. */
+       the hand bends at the crease. */
     plant:   { flex: [[0.10, 0.12, 0.08], [0.09, 0.11, 0.07], [0.10, 0.12, 0.08], [0.12, 0.14, 0.09]], splay: 1.6,
-               thumb: [[-0.85, 0.00, -0.52], [-0.72, 0.03, -0.69], [-0.58, 0.03, -0.81]], cup: 0.0015, stub: 0 },
+               thumb: [[-0.85, 0.00, -0.52], [-0.72, 0.03, -0.69], [-0.58, 0.03, -0.81]], cup: 0.0015 },
     /* ONE FINGER ON A BUTTON (a lift call, a floor button, a keypad): the
        index straight out, the other three closed into the palm and the thumb
        laid over them. CBZ.verbs.touch puts the index PAD (contactOf "point")
        on the button with the finger pressing along the button's normal. */
-    point:   { flex: [[0.06, 0.10, 0.06], FIST[1], FIST[2], FIST[3]], thumb: T_FIST, cup: 0.005, stub: 0, lone: 0 },
+    point:   { flex: [[0.06, 0.10, 0.06], FIST[1], FIST[2], FIST[3]], thumb: T_FIST, cup: 0.005, lone: 0 },
     // what some people hold up to a horn (city/roadsense.js)
-    finger:  { flex: [FIST[0], [0.06, 0.10, 0.06], FIST[2], FIST[3]], thumb: T_FIST, cup: 0.005, stub: 0, lone: 1 },
+    finger:  { flex: [FIST[0], [0.06, 0.10, 0.06], FIST[2], FIST[3]], thumb: T_FIST, cup: 0.005, lone: 1 },
   };
   // the plane a planted palm rests on: under the heel and the finger pads
   // (hand metres, right-hand frame: y below the palm centre, z = the palm's middle)
   const PLANT_CONTACT = [0, -0.0224, -0.050];
   // the thumb-to-index pinch a card / a note / cash sits in (card pose)
   const CARD_PINCH = [-0.030, -0.022, -0.100];
-  /* BODY GUN HOLDS, SIZED TO WHAT IS HELD (systems/gunhands.js CBZ.gunHold).
-     A body hand closes round a gun drawn at 1.45-1.75x real size (weapon-
-     scale.js READ) with a hand drawn at 1.1x, so the part it wraps is, in the
-     hand's own metres, anything from a 2.2 cm AK grip to a 6 cm two-hand cup
-     over a Desert Eagle — one fixed "pistol" curl either buries the fingers
-     or leaves them in the air. So the body holds come in a small family of
-     wrap radii (6 mm apart, the nearest is never more than 3 mm off) and the
-     hold picks the nearest: `trigNN` = the firing hand (index laid along the
-     frame to the trigger, the other three wrapped), `holdNN` = a support hand
-     (all four wrapped, thumb forward). Each is an ordinary POSES entry, so
-     every body with the same hold shares one cached geometry per LOD and
-     pedinstance pools them by identity. */
+  // holdNN: a hand closed round a bar of NN mm (its own mm), the thumb along it
   const HOLD_RADII = [0.022, 0.028, 0.034, 0.040, 0.046, 0.052, 0.058];
-  HOLD_RADII.forEach(function (R) {
-    const n = Math.round(R * 1000);
-    POSES["trig" + n] = { wrap: R, along: true, index: [0.62, 0.62, 0.30], cup: 0.005, stub: 0 };
-    POSES["hold" + n] = { wrap: R, along: true, cup: 0.006, stub: 0 };
-  });
+  HOLD_RADII.forEach(function (R) { POSES["hold" + Math.round(R * 1000)] = { wrap: R, along: true, cup: 0.006 }; });
   /* THINGS CARRIED (entities/carry.js). hookNN: a handle, a strap, the neck of a sack, the
      hand closed right round it (NN: its radius in the hand's own mm).
      ledge: the underside of a box, the palm on its side, the fingers under it, the thumb up
      the side. neck: the neck of a bottle that hangs from thumb and two fingers. cig: a
      cigarette between the first two. */
   const HOOK_RADII = [0.006, 0.009, 0.012, 0.016, 0.021, 0.028, 0.037];
-  HOOK_RADII.forEach(function (R) { POSES["hook" + Math.round(R * 1000)] = { wrap: R, cup: 0.006, stub: 0 }; });
-  POSES.ledge = { flex: [[1.24, 0.20, 0.12], [1.27, 0.20, 0.12], [1.30, 0.20, 0.12], [1.32, 0.20, 0.12]], thumb: [[-0.74, -0.05, -0.67], [-0.50, -0.02, -0.86], [-0.40, 0, -0.92]], cup: 0.002, stub: 0 };
-  POSES.neck = { flex: [[0.12, 0.20, 0.12], [0.14, 0.22, 0.12], [0.95, 1.25, 0.70], [1.10, 1.40, 0.75]], thumb: [[-0.017, -0.028, -0.028], [0.008, -0.018, -0.026], [0.014, -0.001, -0.023]], cup: 0.003, stub: 0 };
-  POSES.cig = { flex: [[0.20, 0.26, 0.14], [0.26, 0.30, 0.16], [0.62, 0.80, 0.40], [0.72, 0.90, 0.45]], thumb: T_REST, cup: 0.003, stub: 0 };
+  HOOK_RADII.forEach(function (R) { POSES["hook" + Math.round(R * 1000)] = { wrap: R, cup: 0.006 }; });
+  POSES.ledge = { flex: [[1.24, 0.20, 0.12], [1.27, 0.20, 0.12], [1.30, 0.20, 0.12], [1.32, 0.20, 0.12]], thumb: [[-0.74, -0.05, -0.67], [-0.50, -0.02, -0.86], [-0.40, 0, -0.92]], cup: 0.002 };
+  POSES.neck = { flex: [[0.12, 0.20, 0.12], [0.14, 0.22, 0.12], [0.95, 1.25, 0.70], [1.10, 1.40, 0.75]], thumb: [[-0.017, -0.028, -0.028], [0.008, -0.018, -0.026], [0.014, -0.001, -0.023]], cup: 0.003 };
+  POSES.cig = { flex: [[0.20, 0.26, 0.14], [0.26, 0.30, 0.16], [0.62, 0.80, 0.40], [0.72, 0.90, 0.45]], thumb: T_REST, cup: 0.003 };
   const LEDGE = [0, -0.0165, -0.084], NECK = [-0.020, -0.032, -0.100], CIG_AT = [-0.019, -0.015, -0.148];
-  function hookPose(R) {
-    let best = HOOK_RADII[0];
-    for (let i = 1; i < HOOK_RADII.length; i++) if (Math.abs(HOOK_RADII[i] - R) < Math.abs(best - R)) best = HOOK_RADII[i];
-    return "hook" + Math.round(best * 1000);
+  // the pose of a family ("hold", "hook") whose bar is nearest R (hand metres)
+  function nearestPose(name, radii, R) {
+    let best = radii[0];
+    for (let i = 1; i < radii.length; i++) if (Math.abs(radii[i] - R) < Math.abs(best - R)) best = radii[i];
+    return name + Math.round(best * 1000);
   }
-  // the hold pose of `kind` ("trig" | "hold") whose wrap radius is nearest R (hand metres)
-  function holdPose(kind, R) {
-    let best = HOLD_RADII[0];
-    for (let i = 1; i < HOLD_RADII.length; i++) if (Math.abs(HOLD_RADII[i] - R) < Math.abs(best - R)) best = HOLD_RADII[i];
-    return (kind === "trig" ? "trig" : "hold") + Math.round(best * 1000);
-  }
+  function hookPose(R) { return nearestPose("hook", HOOK_RADII, R); }
+  function holdPose(kind, R) { return nearestPose("hold", HOLD_RADII, R); }
   function thumbChain(dirs) {
     let tp = THUMB.base.slice();
     const pts = [tp];
@@ -245,7 +184,7 @@
     const p2 = step(p1, THUMB.seg[1], 0.0002, Math.max(-0.030, front - 0.001 - p1[1]));
     const p3 = step(p2, THUMB.seg[2], 0.0066, Math.max(-0.020, front - THUMB.r[2] * 0.86 - p2[1]));
     const fingers = FINGERS.map(function (f, i) { return fingerChain(f, POSES.plant.flex[i], f.splay * 0.7); });
-    return (SLAB[k] = { back: back, edge: p1[0] + THUMB.r[1] * 1.04 + 0.001, pose: { joints: { fingers: fingers, thumb: [p0, p1, p2, p3] }, cup: 0.0015, stub: 0, name: "slab" + k } });
+    return (SLAB[k] = { back: back, edge: p1[0] + THUMB.r[1] * 1.04 + 0.001, pose: { joints: { fingers: fingers, thumb: [p0, p1, p2, p3] }, cup: 0.0015, name: "slab" + k } });
   }
   /* Every pose resolves to JOINT POINTS (right-hand frame): four finger chains
      and the thumb's. Table poses get them from their joint angles; a hold round
@@ -346,22 +285,14 @@
   /* THE WRIST. hw x ht at the crease is the forearm's own end (character.js
      LIMB_SHAPES armLo, on every build within a millimetre). Behind it the hand
      is a ball about the pivot, so whichever way it bends the outside of the
-     wrist is one round surface and the inside a fold. A pose whose hand slides
-     down its wrist (`stub`) carries a straight wrist up the sleeve instead.
+     wrist is one round surface and the inside a fold.
      BALL: how far round (radians) its rings lie. */
-  const WRIST = { hw: 0.0320, ht: 0.0234, cy: 0, dome: 0.0280, heel: 0.034 };
+  const WRIST = { hw: 0.0320, ht: 0.0234, cy: 0, dome: 0.0280 };
   const BALL = [0.30, 0.62, 0.96];
   const ballAt = function (x, y, n) {               // ring n (1 .. 3) of the ball, over the crease's own (x, y): mm
     const a = BALL[n - 1], c = Math.cos(a), r = Math.hypot(x, y), m = (WRIST.hw + WRIST.ht) * 500;
     return [x * c, y * c, (n < 3 ? r : (r + m) / 2) * Math.sin(a)];
   };
-  // rows [z, rx, ry, cy], metres, from the heel up
-  function stubRings(back) {
-    const W = WRIST, r = [[-0.010, W.hw * 1.02, W.ht * 0.95, 0], [0, W.hw, W.ht, 0]];
-    if (back > W.dome) r.push([back * 0.4, W.hw * 0.97, W.ht * 0.97, 0], [back * 0.8, W.hw * 0.97, W.ht * 0.97, 0], [back, W.hw * 0.9, W.ht * 0.9, 0], [back + 0.010, 0, 0, 0]);
-    else { BALL.forEach(function (a) { r.push([(W.hw + W.ht) / 2 * Math.sin(a), W.hw * Math.cos(a), W.ht * Math.cos(a), 0]); }); r.push([W.dome, 0, 0, 0]); }
-    return r;
-  }
   /* ONE SKIN from inside the cuff to the nails. drawSkin(lod, kind) is the hand
      with its fingers straight: a tube whose columns run from the wrist on into
      the four fingers, the thumb grown out of its side, five nails. bendSkin
@@ -806,15 +737,10 @@
     const G = jointsOf(T, pose._joints), nv = T.n, P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), R = T.rest, O0 = G.O0, O1 = G.O1, QA = G.QA, QB = G.QB;
     const bent = new Float64Array(15), flat = new Float64Array(15);
     for (let j = 0; j < 15; j++) { bent[j] = smooth(0.25, 1.45, G.flex[j]); flat[j] = 1 - smooth(0.12, 0.75, G.flex[j]); }
-    const back = pose.stub != null ? pose.stub : 0.070, long = back > WRIST.dome, cup = (pose.cup || 0) * 500;
+    const cup = (pose.cup || 0) * 500;
     for (let i = 0; i < nv; i++) {
       let x = R[i * 3], y = R[i * 3 + 1], z = R[i * 3 + 2];
-      const st = T.ST[i];
-      if (st) {
-        if (long) { z = st === 9 ? (back + 0.010) * 1000 : back * 1000 * (T.lod > 0 ? 1 : [0.4, 0.8, 1][st - 1]); if (st !== 9) { const k = (st === 3 ? 0.9 : 0.97) / Math.cos(BALL[st - 1]); x *= k; y *= k; } }
-        P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z;
-        continue;
-      }
+      if (T.ST[i]) { P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z; continue; }      // (the wrist's ball does not bend)
       const aj = T.AJ[i], up = T.A[i * 2] * bent[aj] + T.A[i * 2 + 1] * flat[aj];
       if (up) { if (aj >= 12) { x += T.thB[0] * up; y += T.thB[1] * up; z += T.thB[2] * up; } else y += up; }
       if (cup && aj < 12 && y < -6 && z > -96) y += cup * Math.max(0, 1 - (x / 40) * (x / 40)) * Math.sin(Math.PI * Math.min(1, -z / 96));
@@ -948,8 +874,8 @@
     };
     const strip = function (A, B, zone) { const n = A.length; for (let k = 0; k < n; k++) { const k1 = (k + 1) % n, z = zone && k > 0 && k < 3 || zone && k === 0 ? zone : "n"; F.push(A[k], A[k1], B[k1], A[k], B[k1], B[k]); Z.push(z, z); } };
     const fan = function (A, tip, turn) { const n = A.length; for (let k = 0; k < n; k++) { const k1 = (k + 1) % n; if (turn) F.push(A[k1], A[k], tip); else F.push(A[k], A[k1], tip); Z.push("n"); } };
-    const X1 = [1, 0, 0], Y1 = [0, 1, 0], back = Math.max(p.stub != null ? p.stub : 0.070, 0.012) * 1000, w = WRIST.hw * 1000, h = WRIST.ht * 1000;
-    const R0 = ring([0, 0, back], X1, Y1, w * 0.88, h * 0.80, h * 0.80, 0), R1 = ring([-2, 0, -20], X1, Y1, w * 1.14, h * 0.88, h * 0.98, 0.05);
+    const X1 = [1, 0, 0], Y1 = [0, 1, 0], w = WRIST.hw * 1000, h = WRIST.ht * 1000;
+    const R0 = ring([0, 0, 12], X1, Y1, w * 0.88, h * 0.80, h * 0.80, 0), R1 = ring([-2, 0, -20], X1, Y1, w * 1.14, h * 0.88, h * 0.98, 0.05);
     if (!lone) { F.push(R0[0], R0[2], R0[1], R0[0], R0[3], R0[2], R0[0], R0[4], R0[3], R0[0], R0[5], R0[4]); Z.push("n", "n", "n", "n"); }
     strip(R0, R1);
     // the mitten's bones: the fingers' mean
@@ -1862,7 +1788,8 @@
        from        the way it comes in from (mm, caller's space)
        bore, trigger   a firing hand: which way the barrel points, the blade's face
        thumb       "along" (forward beside the gun, along `bore`, or along `lay`) | "wrap" | "over" | "face" | "rim"
-       flat        it lies on the fingers: they may be all but straight */
+       flat        it lies on the fingers: they may be all but straight
+       meet        the thumb may come down on the fingers: a thin handle in a closed fist */
   const _gM = new THREE.Matrix4(), _gX = new THREE.Vector3(), _gY = new THREE.Vector3(), _gZ = new THREE.Vector3(), _gv = new THREE.Vector3();
   function feeler(spec, q, near) {
     const s = spec.k / 1000, sd = spec.side < 0 ? -1 : 1, P = makePrism(spec.prism), caps = spec.caps || null;
@@ -1903,7 +1830,7 @@
   }
   // the skin a grip is taken with: palm, heel, ball of the thumb and the web, as they lie with the thumb so
   function palmSkin(joints) {
-    const T = drawSkin(1, "man"), B = bendSkin(T, { _joints: joints, cup: 0.005, stub: 0 }), out = [];
+    const T = drawSkin(1, "man"), B = bendSkin(T, { _joints: joints, cup: 0.005 }), out = [];
     for (let i = 0; i < T.body; i++) {
       if (T.ST[i]) continue;
       const j = T.J[i * 2], s = T.S[i * 2];
@@ -1979,7 +1906,7 @@
   // the soft side of a finger: [segment, how far along it, how thick from the bone (a 9.4 mm finger), how much it wants to touch]
   const PADS = [[0, 0.42, 11.0, 0.08], [0, 0.75, 9.8, 0.45], [1, 0.02, 8.7, 0.35], [1, 0.5, 9.3, 1], [1, 0.95, 8.0, 0.4], [2, 0.45, 8.7, 1.1], [2, 0.9, 8.3, 1.2]];
   const DEEP = 1.1;                                                      // mm a pad sinks before it minds
-  function padCost(F, own, C, k, pads, w, held) {
+  function padCost(F, own, C, k, pads, w, held, meet) {
     let c = 0;
     for (let i = 0; i < pads.length; i++) {
       const a = pads[i], o = a[0] * 3, t = a[1], x = C[o] + (C[o + 3] - C[o]) * t, y = C[o + 1] + (C[o + 4] - C[o + 1]) * t, z = C[o + 2] + (C[o + 5] - C[o + 2]) * t, r = a[2] * k;
@@ -1987,8 +1914,8 @@
       if (g <= 0) c += 7 * g * g;
       // (a finger that has come up against another part of the gun has still to find the grip)
       if (held) g = Math.max(g, F.off(x, y, z) - r - 5);
+      for (let j = 0; j < own.length; j++) { const e = capDist(own[j], x, y, z) - r + 2.5; if (e < 0) c += 5 * e * e; if (meet && e < g) g = e; }
       if (g > 0) c += a[3] * w * Math.min(g, 13) * Math.min(g, 13);
-      for (let j = 0; j < own.length; j++) { const e = capDist(own[j], x, y, z) - r + 2.5; if (e < 0) c += 5 * e * e; }
     }
     return c;
   }
@@ -2084,7 +2011,7 @@
   /* the thumb: three bones, each free to lean off its seed. want: where its last
      two bones like to point; loose: how little it minds that */
   const THUMB_PADS = [[0, 0.62, 13.2, 0], [0, 0.95, 12.0, 0.08], [1, 0.45, 10.8, 0.16], [1, 0.95, 9.8, 0.25], [2, 0.45, 9.9, 0.7], [2, 0.85, 9.6, 1]];
-  function layThumb(F, own, seed, want) {
+  function layThumb(F, own, seed, want, meet) {
     const B = THUMB.base.map(function (v) { return v * 1000; }), L = THUMB.seg.map(function (v) { return v * 1000; }), C = new Float64Array(12);
     const ax = seed.map(function (d) { const v = unit3(d), a = unit3(cross3(v, Math.abs(v[1]) < 0.8 ? [0, 1, 0] : [1, 0, 0])); return [v, a, cross3(v, a)]; }), D = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
     C[0] = B[0]; C[1] = B[1]; C[2] = B[2];
@@ -2102,7 +2029,7 @@
       const b1 = ang(D[0], D[1]), b2 = ang(D[1], D[2]), s0 = ang(D[0], ax[0][0]), n = cross3(D[0], D[1]), tw = n[0] * D[2][0] + n[1] * D[2][1] + n[2] * D[2][2];
       const w1 = ang(D[1], want[0]), w2 = ang(D[2], want[1]);
       const p1 = past(b1, 0, 0.95), p2 = past(b2, 0, 1.2), p0 = past(s0, 0, 0.55);
-      return padCost(F, own, C, 1, THUMB_PADS, 1) + 700 * (p0 * p0 + p1 * p1 + p2 * p2) + 16 * s0 * s0 + 14 * b1 * b1 + 22 * b2 * b2 + 60 * tw * tw + 34 * w1 * w1 + 46 * w2 * w2;
+      return padCost(F, own, C, 1, THUMB_PADS, 1, false, meet) + 700 * (p0 * p0 + p1 * p1 + p2 * p2) + 16 * s0 * s0 + 14 * b1 * b1 + 22 * b2 * b2 + 60 * tw * tw + 34 * w1 * w1 + 46 * w2 * w2;
     };
     const x = [0, 0, 0, 0, 0, 0];
     const c = descend(cost, x, [0.16, 0.16, 0.2, 0.2, 0.2, 0.2], 3);
@@ -2145,7 +2072,7 @@
     const thumb = function () {
       const own = []; for (let i = first; i < 4; i++) for (let j = 0; j < 3; j++) own.push(boneCap(fing[i].C, j, 9 * FINGERS[i].r / 0.0094));
       const b = spec.lay || spec.bore ? dirH(spec.lay || spec.bore) : null, want = spec.thumb === "along" && b ? [b, b] : [lie[1], lie[2]].map(unit3);
-      th = layThumb(F, own, lie, want).C;
+      th = layThumb(F, own, lie, want, spec.meet).C;
     };
     closeAll(); thumb(); closeAll();
     const own = flesh.concat([boneCap(th, 0, 13), boneCap(fing[1].C, 0, 9.4), boneCap(fing[1].C, 1, 9.2)]);
@@ -2159,12 +2086,12 @@
     // the thumb's pad faces what it lies on
     const tip = [th[6] + (th[9] - th[6]) * 0.7, th[7] + (th[10] - th[7]) * 0.7, th[8] + (th[11] - th[8]) * 0.7], g = gradAt(F, tip[0], tip[1], tip[2]);
     const joints = { fingers: fing.map(function (f) { return chainM(f.C); }), thumb: chainM(th), pad: g ? [-g[0], -g[1], -g[2]] : null };
-    const feel = F.d, pose = { name: "g:" + (spec.name || "hold"), cup: spec.cup || 0.005, stub: 0, joints: joints, feel: feel };
+    const feel = F.d, pose = { name: "g:" + (spec.name || "hold"), cup: spec.cup || 0.005, joints: joints, feel: feel };
     const gap = function (C, r) { return (F.d(C[6] + (C[9] - C[6]) * 0.7, C[7] + (C[10] - C[7]) * 0.7, C[8] + (C[11] - C[8]) * 0.7) - r) / 1000; };
     const G = { q: q, p: F.p.clone(), pose: pose, prism: P, k: k, side: side, rest: rest, fore: new THREE.Vector3(0, 0, 1).applyQuaternion(q),
       contacts: { tips: fing.map(function (f, i) { return i || !first ? gap(f.C, 8.5 * FINGERS[i].r / 0.0094) : null; }), trigger: pull ? pull.miss / 1000 : null, thumb: gap(th, 9.7) },
       toM: function (h, out) { return (out || new THREE.Vector3()).set(side * h[0], h[1], h[2]).multiplyScalar(k).applyQuaternion(q).add(F.p); } };
-    if (pull) G.shot = { name: pose.name + "!", cup: pose.cup, stub: 0, joints: { fingers: [chainM(pull.C)].concat(joints.fingers.slice(1)), thumb: joints.thumb, pad: joints.pad }, feel: feel };
+    if (pull) G.shot = { name: pose.name + "!", cup: pose.cup, joints: { fingers: [chainM(pull.C)].concat(joints.fingers.slice(1)), thumb: joints.thumb, pad: joints.pad }, feel: feel };
     return G;
   }
   const LIE_SKIN = {};
@@ -2198,7 +2125,6 @@
       n: new THREE.Vector3(0, 1, 0), heading: new THREE.Vector3(0, 0, -1), at: bar, palm: [bar.x, -PALM.th * 0.5, z] });
     pose.centre = [bar.x - G.p.x, bar.y - G.p.y, bar.z - G.p.z];
     pose.joints = G.pose.joints; pose.feel = G.pose.feel;
-    if (pose.index) pose.joints.fingers[0] = fingerChain(FINGERS[0], pose.index);
     return G;
   }
   function gradAt(F, x, y, z) {
@@ -2276,6 +2202,17 @@
       ],
     };
   }
+  /* a knife, a bat, an axe (h, userData.grips.handle: { z the middle of the hand on it, w, h, round }): the blade out past
+     the thumb, its edge the way the knuckles strike, the handle aslant across the palm so that the point leads */
+  const HANDLE_SLOPE = 0.70;
+  function handleGraspSpec(h, k) {
+    const s = k / 1000, a = HANDLE_SLOPE, r = Math.min(h.w, h.h) / 2, o = V3(0, h.y || 0, h.z), z = 0.094 - Math.min(0.020, 0.004 + r / k * 0.45);
+    return {
+      side: 1, k: k, name: "handle:" + [h.z, h.y || 0, h.w, h.h, h.round ? 1 : 0, k.toFixed(3)].join("/"), kind: "handle",
+      prism: { o: o, axis: V3(0, 0, -1), u: V3(1, 0, 0), hw: h.w / 2, hh: h.h / 2, rc: h.round ? r : r * 0.45, hl: Infinity },
+      n: V3(1, 0, 0), heading: V3(0, -Math.cos(a), -Math.sin(a)), at: o, palm: [-0.004, -PALM.th * 0.5, -z], thumb: "wrap", meet: true,
+    };
+  }
   const FINGER_CONVERGE = 0.16;             // rad between neighbouring closed fingers
   const GUARD_YAW = 0.62, GUARD_NX = 0.30, GUARD_RISE = -0.30;
   function supportGraspSpec(hold, k, fire, o) {
@@ -2336,11 +2273,10 @@
   /* A solved grasp as a named pose, so a BODY hand (character.js setHandPose
      takes POSES names; bodyHandGeometry caches per name and LOD, pedinstance
      pools by geometry) can wear exactly the fingers a grasp closed. Named by
-     its content: the same grasp is the same pose, the same cached geometry.
-     stub 0: a gun hold hangs at the crease and bends the wrist. */
+     its content: the same grasp is the same pose, the same cached geometry. */
   function registerPose(pose) {
     const name = "g:" + poseKey(pose);
-    if (!POSES[name]) POSES[name] = { joints: pose.joints, cup: pose.cup, stub: 0, name: name, feel: pose.feel };
+    if (!POSES[name]) POSES[name] = { joints: pose.joints, cup: pose.cup, name: name, feel: pose.feel };
     return name;
   }
 
@@ -2453,9 +2389,9 @@
     handGeometry, bodyHandGeometry, makeHand, setPose, trigPoses, attachGrip, placeGrip, gripCentre, contactOf,
     orientGrip, orientAlong, makeArm, poseArm, dressOf, resolvePose,
     bodyArmLens, bodyHandK, bodyTwin, bodyHandMaterial, bodyArmSource, bodyShoulder,
-    grasp, graspHand, closeHand, fireGraspSpec, supportGraspSpec, registerPose,
+    grasp, graspHand, closeHand, fireGraspSpec, supportGraspSpec, handleGraspSpec, registerPose,
     solidsOf, solidsSdf, prismSdf, holdPose, hookPose, slabHold, HOLD_RADII, HOOK_RADII, TORCH, torchMount,
-    math: { solveElbow, flexForWrap, fingerChain, segDist, clampFore, foreHalf, stubRings },
+    math: { solveElbow, fingerChain, segDist, clampFore, foreHalf },
     WRIST, FORE_NOM, FORE_DOME, CUFF_PROFILE,
     KINDS, ELBOW: { R: ELBOW_R, W: ELBOW_W, H: ELBOW_H }, UPPER_R0, UPPER_R1,
     _geo: { upperGeo, elbowGeo, foreGeo },

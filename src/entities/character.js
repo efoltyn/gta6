@@ -927,19 +927,14 @@
      SIZE. The hand is authored in metres; this rig is authored in 1/0.70
      units (model.scale = HUMAN_SCALE), so life size is x1/0.70 (bodyHandFit).
 
-     HOLDING. rig.sockets.* never move (weapons hang off them). A HOLD pose
-     (pistol / grip / support / cupover / wheel) slides the hand down its own
-     wrist until the closed hand's grip centre sits on that side's socket —
-     the thirdPersonWeapon socket on the right, leftHand on the left — so the
-     fingers close round the thing held rather than above it. The wrist stub
-     is long enough that the slide never opens a gap at the cuff. The slide
-     is ALONG the forearm only (sideways it pushed the stub out through the
-     slim wrist and a watch).
-     A GUN is held properly instead: systems/actorweapons.js CBZ.gunHold puts
-     a hand sized to the part (fphands trigNN / holdNN) at the crease,
-     oriented ON the gun's own grip frame, and solves the arm to it with
-     charArmTo.wrist (below charArmTo) — the hand's local transform is then
-     the hold's, until the next setHandPose change resets it here.
+     HOLDING. rig.sockets.* are what the arm solves reach with and what things
+     hang from: out by the fingers of an open hand; in a HOLD pose (pistol /
+     grip / support / cupover / wheel) at the middle of the closed fist, so
+     what hangs there is in it and what is reached for ends up in it.
+     A GUN or a BLADE is held properly instead: systems/actorweapons.js
+     CBZ.gunHold closes the hand on that thing's own grip and seats the thing
+     in it; the hand's local transform is then the hold's, until the next
+     setHandPose change resets it here.
 
      API: rig.setHandPose("l" | "r" | "both", pose)  pose = a fpHands.POSES name
           rig.setHandLod(0 | 1 | 2)                  (default 1)
@@ -954,7 +949,6 @@
   const HAND_ARM = 0.205;
   const HAND_REST_YAW = 0.30;          // a hanging palm turns a little back toward the thigh
   const HAND_HOLD = { pistol: 1, grip: 1, support: 1, cupover: 1, wheel: 1 };
-  const HAND_STUB_M = 0.06;            // how far the hand may slide down (its wrist stub reaches 0.07 m back)
   let _handWarned = false;
   let _footWarned = false;
   // the forearm ends in the wrist its hand was cut for, whatever is on it
@@ -969,8 +963,7 @@
     return {
       s,
       wristY: P.handH - P.armLo,                         // the crease = the forearm box's bottom
-      socketY: -P.armLo - 0.01, socketZ: 0.035,          // rig.sockets.leftHand/rightHand (fixed)
-      maxDrop: HAND_STUB_M * s,
+      socketY: -P.armLo - 0.01, socketZ: 0.035,          // rig.sockets.leftHand/rightHand, the hand open
     };
   }
   const _hq = new THREE.Quaternion(), _hyq = new THREE.Quaternion(), _hm4 = new THREE.Matrix4();
@@ -989,22 +982,19 @@
     if (!hold) _hq.premultiply(_hyq.setFromAxisAngle(_hY, side > 0 ? HAND_REST_YAW : -HAND_REST_YAW));
     m.quaternion.copy(_hq);
     m.position.set(0, fit.wristY, 0);
-    if (hold && CBZ.fpHands && CBZ.fpHands.gripCentre) {
-      // the grip centre (hand frame, right-handed; mirrored for the left)
-      CBZ.fpHands.gripCentre(pose, _hgc);
-      if (side < 0) _hgc.x = -_hgc.x;
+    const sk = m._socket;
+    if (!sk) return;
+    if (hold) {
+      CBZ.fpHands.gripCentre(pose, _hgc); if (side < 0) _hgc.x = -_hgc.x;
       _hgc.multiplyScalar(fit.s).applyQuaternion(_hq);
-      // the target height: the socket this side holds with (the weapon
-      // socket's drop on the right, the bare wrist socket on the left)
-      const ty = fit.socketY + (side > 0 ? -0.03 : 0);
-      // ALONG THE FOREARM ONLY. The slide used to move the hand sideways too
-      // (up to 0.6 x maxDrop), which parked the wrist stub outside the slim
-      // lofted wrist and pushed it up through a wristwatch. The hand stays on
-      // the forearm's axis; a hold that needs the grip somewhere else moves
-      // the ARM there (charArmTo.wrist) and orients the hand on the thing
-      // held (systems/gunhands.js CBZ.gunHold) instead of shearing the hand.
-      m.position.set(0, Math.max(fit.wristY - fit.maxDrop, Math.min(fit.wristY, ty - _hgc.y)), 0);
-    }
+      sk.position.set(0, fit.wristY + _hgc.y, _hgc.z);
+    } else sk.position.set(0, fit.socketY, fit.socketZ);
+    if (m._held) m._held.position.set(hold ? _hgc.x : 0.02, hold ? 0 : -0.03, hold ? 0 : 0.06);
+  }
+  // (not userData: Object3D.copy JSON-clones that)
+  function ownSockets(m, socket, held) {
+    Object.defineProperty(m, "_socket", { value: socket, writable: true, configurable: true, enumerable: false });
+    if (held) Object.defineProperty(m, "_held", { value: held, writable: true, configurable: true, enumerable: false });
   }
   function handKind(P, c) { return P.child ? "child" : c.age >= 60 ? "old" : P.fem ? "woman" : "man"; }
   function drawHand(m) {
@@ -6407,8 +6397,8 @@
     const handL = makeBodyHand(-1, handFit, c.skin, handKind(P, c));
     const handR = makeBodyHand(1, handFit, c.skin, handKind(P, c));
     wristFit(la, handFit); wristFit(ra, handFit);
-    if (handL) { la.userData.low.add(handL); la.userData.cap = handL; }
-    if (handR) { ra.userData.low.add(handR); ra.userData.cap = handR; }
+    if (handL) { la.userData.low.add(handL); la.userData.cap = handL; ownSockets(handL, leftHand); }
+    if (handR) { ra.userData.low.add(handR); ra.userData.cap = handR; ownSockets(handR, rightHand, thirdPersonWeapon); }
     // THE ARMS HAVE A RANGE: the drawn shoulder / elbow / wrist hold to it
     // (a shoulder only while it hangs on THIS body: a severed arm tumbles free)
     for (const a of [la, ra]) {
@@ -7099,9 +7089,9 @@
      HIT — a support hand on a handguard is off by however much dx there was.
 
      This one is exact, and it is exact for THIS rig rather than for an
-     idealised two-link chain, because the wrist is not at the end of the
-     forearm: makeCharacter parks the hand socket at (0, -(armLo+0.01), 0.035)
-     inside the elbow group, i.e. a hair FORWARD of the bone. Fold that offset
+     idealised two-link chain, because what is reached with is not at the end
+     of the forearm: the hand socket sits in the elbow group at (0, y, z), out
+     by the fingers or in the closed fist (placeBodyHand). Fold that offset
      into the second link as a length l2 with a built-in tilt t and the closed
      form survives:
 
@@ -7162,7 +7152,8 @@
     ch.body.worldToLocal(_armT);
 
     const l1 = Math.max(0.12, P.armUp - 0.02);          // shoulder → elbow pivot
-    const fy = -(P.armLo + 0.01), fz = 0.035;           // elbow → wrist socket
+    const sock = ch.sockets && (arm === "l" ? ch.sockets.leftHand : ch.sockets.rightHand);
+    const fy = sock ? sock.position.y : -(P.armLo + 0.01), fz = sock ? sock.position.z : 0.035;           // elbow → socket (a closed fist's middle, an open hand's fingers)
     const l2 = Math.hypot(fy, fz);
     const t = Math.atan2(fz, -fy);                      // the wrist's forward tilt
 
@@ -7204,10 +7195,9 @@
     low.rotation.z += (0 - low.rotation.z) * blend;
 
     // residual, measured off the real socket rather than trusted from the math
-    const socket = ch.sockets && (arm === "l" ? ch.sockets.leftHand : ch.sockets.rightHand);
-    if (!socket) return Math.max(0, d0 - maxR);
+    if (!sock) return Math.max(0, d0 - maxR);
     part.updateMatrixWorld(true);
-    socket.getWorldPosition(_armWrist);
+    sock.getWorldPosition(_armWrist);
     return _armWrist.distanceTo(worldPoint);
   }
   /* Remember the pose's own shoulder-forward value so protraction is measured
@@ -7760,11 +7750,21 @@
      along the hand's width), "card" presses the held card's pinch onto a
      reader. `normal` is always where the BACK of the hand faces and `along`
      where the straight fingers would point; systems/verbs_pickup.js
-     CBZ.verbs.touch picks those per kind. charArmTo.contactRelease(ch, arm,
+     CBZ.verbs.touch picks those per kind. A bar is as well held from a little
+     further round it: a closed hand goes round to where its wrist is easy. charArmTo.contactRelease(ch, arm,
      pose) hands any of them back. */
   const _plN = new THREE.Vector3(), _plF = new THREE.Vector3(), _plX = new THREE.Vector3(), _plZ = new THREE.Vector3();
   const _plW = new THREE.Vector3(), _plC = new THREE.Vector3(), _plS = new THREE.Vector3(), _plT = new THREE.Vector3();
   const _plM = new THREE.Matrix4(), _plQ = new THREE.Quaternion(), _plLQ = new THREE.Quaternion(), _plR = new THREE.Quaternion();
+  const _plA = new THREE.Vector3(), _plB = new THREE.Vector3(), _plAim = { x: _plX, n: _plN, f: _plF };
+  /* rad: a hand on a bar bends its wrist this far back (forward) before it goes round the bar instead, goes round so
+     far, and has the wrist bend on to HARD before it goes further (the knuckles come to what the bar is fixed to) */
+  const BAR = { back: 0.70, fwd: 0.50, round: 1.0, hard: 1.0 };
+  function barTurn(u) {                      // u: the wrist's bend if it does not go round at all
+    const s = u < 0 ? 1 : -1, d = s > 0 ? -u - BAR.back : u - BAR.fwd;
+    return d <= 0 ? 0 : s * (d <= BAR.round ? d : Math.max(BAR.round, Math.abs(u) - BAR.hard));
+  }
+  charArmTo.barTurn = barTurn;
   // the planted palm's world frame (+Y = the back of the hand = the surface
   // normal, -Z = the fingers, X = Y x Z) into _plQ, and the wrist crease that
   // puts its contact point on `point` into _plW
@@ -7822,17 +7822,26 @@
     if (ch.setHandPose) ch.setHandPose(arm, pose);
     else setBodyHandPose(ch, arm, pose);
     const side = hand.userData.side < 0 ? -1 : 1;
-    // Forearm arrival direction (wrist -> elbow): arrive cleanly behind the
-    // palm (-_plF, opposite the fingers) with a slight downward bias (-_plN)
-    // so the elbow always drops naturally beneath the shoulder-wrist line
-    // (never flips overhead when reaching forward to a ledge, never shoots
-    // sideways into wrist radial/ulnar deviation or 180-deg shoulder twist).
-    if (pose === "plant") {
-      _plT.copy(_plF).multiplyScalar(-0.98).addScaledVector(_plN, -0.20).normalize();
-    } else {
-      _plT.copy(_plF).multiplyScalar(-0.96).addScaledVector(_plN, -0.28).normalize();
+    const bar = !!H.POSES[pose].wrap, z0 = part.position.z, ex = low.rotation.x, ey = low.rotation.y, ez = low.rotation.z;
+    _plR.copy(part.quaternion);
+    for (let i = 0, round = 0; ; i++) {
+      // Forearm arrival direction (wrist -> elbow): arrive cleanly behind the
+      // palm (-_plF, opposite the fingers) with a slight downward bias (-_plN)
+      // so the elbow always drops naturally beneath the shoulder-wrist line
+      // (never flips overhead when reaching forward to a ledge, never shoots
+      // sideways into wrist radial/ulnar deviation or 180-deg shoulder twist).
+      const s = pose === "plant" ? 0.98 : 0.96;
+      _plT.copy(_plF).multiplyScalar(-s).addScaledVector(_plN, pose === "plant" ? -0.20 : -0.28).normalize();
+      charArmTo.wrist(ch, _plW, arm, _plT, w, _plAim);
+      if (!bar || i > 1) break;
+      _plA.copy(_awF).applyQuaternion(part.parent.getWorldQuaternion(_plLQ));        // the forearm of that solve, whatever w
+      const d = barTurn(Math.atan2(_plA.dot(_plN), _plA.dot(_plF)) - round) - round, c = Math.cos(d), n = Math.sin(d);
+      if (Math.abs(d) < 0.02) break;
+      round += d;
+      _plA.copy(_plN).multiplyScalar(c).addScaledVector(_plF, n); _plB.copy(_plF).multiplyScalar(c).addScaledVector(_plN, -n);
+      plantFrame(hand, low, point, _plA, _plB, pc);
+      part.quaternion.copy(_plR); part.position.z = z0; low.rotation.set(ex, ey, ez);
     }
-    charArmTo.wrist(ch, _plW, arm, _plT, w, { x: _plX, n: _plN, f: _plF });
     // the hand, on the surface (in the elbow frame), blended from its rest
     low.updateWorldMatrix(true, false);
     low.getWorldQuaternion(_plLQ);
@@ -7842,8 +7851,6 @@
       hand.userData._planted = true;
       hand.userData._plantedPose = pose;
     }
-    // a gun hold slides its hand down the wrist onto a socket; a touch keeps
-    // the hand ON its crease (the wrist solve above put the crease there)
     hand.position.set(0, hand.userData.fit.wristY, 0);
     if (w >= 1) hand.quaternion.copy(_plR); else hand.quaternion.slerp(_plR, w);
     ch._ikUsed = true;

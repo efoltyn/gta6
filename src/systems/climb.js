@@ -171,12 +171,18 @@
     // the sole level on the rung, the ball of the foot on the bar
     if (foot) foot.rotation.x += (-(th + k) + 0.08 - foot.rotation.x) * w;
   }
+  /* A HAND SHUT ROUND A BAR (character.js charArmTo.plant): `world` its middle, _hn where
+     the back of the hand is, _hf the way the fingers go over it. */
+  const _hn = new THREE.Vector3(), _hf = new THREE.Vector3();
   function armTo(ch, arm, world, w) {
     const A = CBZ.charArmTo;
-    if (!A || w <= 0) return;
-    try { A(ch, world, arm, w); } catch (e) {}
-    if (ch.setHandPose) ch.setHandPose(arm, w > 0.35 ? "grip" : "relaxed");
+    if (!A || !A.plant) return;
+    if (w > 0.01) A.plant(ch, world, arm, _hn, _hf, w, "grip");
+    else if (ch.setHandPose) ch.setHandPose(arm, "relaxed");
   }
+  function onRung(L) { _hn.set(L.nx, 0, L.nz); _hf.set(0, 1, 0); }
+  function onStile(L, s) { _hn.set(L.px * s, 0, L.pz * s); _hf.set(-L.nx, 0, -L.nz); }      // s: the side of the ladder it is on
+  function onRail(x, z) { _hn.set(0, 1, 0); _hf.set(x, 0, z); }                               // from above, the fingers going over it that way
   // which side of the ladder each limb is on, read off the rig itself (never
   // a guess about which way "left" is authored)
   function sidesOf(ch, L, C) {
@@ -204,8 +210,8 @@
     const nx = L.nx, nz = L.nz;
     if (slide) {
       const hy = L.y0 + s + 1.45, fy = L.y0 + s + 0.25;
-      _w.set(L.x + L.px * 0.24 * C.sRA + nx * 0.05, hy, L.z + L.pz * 0.24 * C.sRA + nz * 0.05); armTo(ch, "r", _w, w);
-      _w.set(L.x + L.px * 0.24 * C.sLA + nx * 0.05, hy + 0.12, L.z + L.pz * 0.24 * C.sLA + nz * 0.05); armTo(ch, "l", _w, w);
+      _w.set(L.x + L.px * 0.24 * C.sRA, hy, L.z + L.pz * 0.24 * C.sRA); onStile(L, C.sRA); armTo(ch, "r", _w, w);
+      _w.set(L.x + L.px * 0.24 * C.sLA, hy + 0.12, L.z + L.pz * 0.24 * C.sLA); onStile(L, C.sLA); armTo(ch, "l", _w, w);
       _w.set(L.x + L.px * 0.2 * C.sLL + nx * 0.16, fy, L.z + L.pz * 0.2 * C.sLL + nz * 0.16); legTo(ch, "ll", _w, w);
       _w.set(L.x + L.px * 0.2 * C.sRL + nx * 0.16, fy + 0.3, L.z + L.pz * 0.2 * C.sRL + nz * 0.16); legTo(ch, "rl", _w, w);
       return;
@@ -223,9 +229,10 @@
       _c.x += nx * (off + arc); _c.z += nz * (off + arc); _c.y += up;
       return _c;
     };
-    // hands: the wrist a touch below the bar and on the climber's side of it
-    armTo(ch, "r", limb(hA, grip(hA) * C.sRA, 0.05, -0.04, 0.11 * _pa.m), w);
-    armTo(ch, "l", limb(hB, grip(hB) * C.sLA, 0.05, -0.04, 0.11 * _pb.m), w);
+    if (hA > L.iMax) onStile(L, C.sRA); else onRung(L);
+    armTo(ch, "r", limb(hA, grip(hA) * C.sRA, 0, 0, 0.11 * _pa.m), w);
+    if (hB > L.iMax) onStile(L, C.sLA); else onRung(L);
+    armTo(ch, "l", limb(hB, grip(hB) * C.sLA, 0, 0, 0.11 * _pb.m), w);
     // feet: the ankle over the rung, the ball of the foot on it; the floor
     // (index -1) is stood on a pace back from the rails
     legTo(ch, "ll", limb(fA, 0.12 * C.sLL, fA < 0 ? 0.22 : 0.10, fA < 0 ? 0.09 : 0.085, 0.10 * _pa.m), w);
@@ -425,8 +432,9 @@
     foot("ll", _pa.i - 1, 0.10 * C.sLL, 0.02, 0.42, Math.min(dl * 0.72, L.stand + 0.34)); foot("rl", _pb.i, 0.10 * C.sRL, 0.48, 0.88, dl);
     ch.group.updateMatrixWorld(true);
     const hold = 1 - smooth((u - 0.42) / 0.3), hi = Math.min(L.iMax, Math.round(_pa.i) - 1 + HAND_UP);
-    rungPt(L, hi, 0.17 * C.sRA, _f0); _f0.x += L.nx * 0.05; _f0.z += L.nz * 0.05; _f0.y -= 0.04; armTo(ch, "r", _f0, hold);
-    rungPt(L, Math.max(0, hi - 1), 0.17 * C.sLA, _f0); _f0.x += L.nx * 0.05; _f0.z += L.nz * 0.05; _f0.y -= 0.04; armTo(ch, "l", _f0, hold);
+    onRung(L);
+    rungPt(L, hi, 0.17 * C.sRA, _f0); armTo(ch, "r", _f0, hold);
+    rungPt(L, Math.max(0, hi - 1), 0.17 * C.sLA, _f0); armTo(ch, "l", _f0, hold);
     if (a.isPlayer) { player.speed = 0; player.vy = 0; player.grounded = true; if (player._airT) player._airT = 0; }
   }
   function overTick(C, dt) {
@@ -458,8 +466,10 @@
       ch.group.updateMatrixWorld(true);
       // both hands on the rail; the one that moves is lifted off it on the way
       const mv = n === 1 || n === 2 ? 0.10 * Math.max(0, Math.sin(PI * clamp((k - 0.15) / 0.7, 0, 1))) : 0;
-      _hp.set(L.x + L.px * hr, L.y1 - 0.02 + (n === 1 ? mv : 0), L.z + L.pz * hr); armTo(ch, "r", _hp, hw);
-      _hp.set(L.x + L.px * hl, L.y1 - 0.02 + (n === 2 ? mv : 0), L.z + L.pz * hl); armTo(ch, "l", _hp, hw);
+      // (each takes it from the side he is on, and from the other once it has been across)
+      const sr = n > 1 || (n === 1 && k > 0.5) ? 1 : -1, sl = n > 2 || (n === 2 && k > 0.5) ? 1 : -1;
+      _hp.set(L.x + L.px * hr, L.y1 - 0.02 + (n === 1 ? mv : 0), L.z + L.pz * hr); onRail(L.nx * sr, L.nz * sr); armTo(ch, "r", _hp, hw);
+      _hp.set(L.x + L.px * hl, L.y1 - 0.02 + (n === 2 ? mv : 0), L.z + L.pz * hl); onRail(L.nx * sl, L.nz * sl); armTo(ch, "l", _hp, hw);
     } else {
       const H0 = Math.max(0, C.dropY - O.y), y = C.dropY - 4.9 * C.t * C.t, p = H0 > 0.01 ? clamp((C.dropY - y) / H0, 0, 1) : 1;
       const x0 = L.x - L.nx * 0.38, z0 = L.z - L.nz * 0.38, away = Math.sqrt(p);
@@ -574,7 +584,7 @@
       const A = C.near || L, F = A.far, rw = smooth(clamp(C.t / 0.25, 0, 1)) * (1 - smooth(clamp((C.t / (0.8 + 0.42 * Math.hypot(F.cx - A.cx, F.cz - A.cz)) - 0.4) / 0.14, 0, 1)));
       if (rw > 0.01) for (const arm of ["r", "l"]) {
         const lat = 0.24 * (arm === "r" ? C.nearR : -C.nearR);
-        _w.set(x + A.px * lat - A.nx * 0.24, A.y1 + A.rails - 0.02, z + A.pz * lat - A.nz * 0.24); armTo(ch, arm, _w, rw);
+        _w.set(x + A.px * lat - A.nx * 0.24, A.y1 + A.rails - 0.02, z + A.pz * lat - A.nz * 0.24); onRail(A.px * lat, A.pz * lat); armTo(ch, arm, _w, rw);
       }
     }
     poseLimbs(ch, L, C, C.s, w, C.slide);
@@ -795,7 +805,8 @@
         fpPlants reads this beside a vault's plants: [{arm, p, w}], the way
         the body faces, and the "grip" curl.
      ================================================================ */
-  const FP = { _plants: [{ arm: "r", p: new THREE.Vector3(), w: 0 }, { arm: "l", p: new THREE.Vector3(), w: 0 }], dirX: 0, dirZ: 1, curl: "grip" };
+  const FP = { _plants: ["r", "l"].map(function (arm) { return { arm: arm, p: new THREE.Vector3(), w: 0, bk: new THREE.Vector3(), fg: new THREE.Vector3(), pose: "grip" }; }), dirX: 0, dirZ: 1, curl: "grip" };
+  function fpHold(i) { FP._plants[i].bk.copy(_hn); FP._plants[i].fg.copy(_hf); }
   function fpSource() {
     const C = LIVE.get(PLAYER);
     if (!C || C.ph === "fall" || !(C.w > 0.05)) return null;
@@ -805,6 +816,7 @@
       const hy = L.y0 + C.s + 1.45;
       FP._plants[0].p.set(L.x + L.px * 0.24 * C.sRA, hy, L.z + L.pz * 0.24 * C.sRA);
       FP._plants[1].p.set(L.x + L.px * 0.24 * C.sLA, hy + 0.12, L.z + L.pz * 0.24 * C.sLA);
+      onStile(L, C.sRA); fpHold(0); onStile(L, C.sLA); fpHold(1);
     } else {
       pairIdx(C.s, 0, _pa); pairIdx(C.s, 0.3, _pb);
       const hA = Math.min(L.iMax, _pa.i - 1 + HAND_UP), hB = Math.min(L.iMax, _pb.i + HAND_UP);
@@ -816,6 +828,7 @@
       };
       set(FP._plants[0].p, hA, 0.17 * C.sRA, _pa.m);
       set(FP._plants[1].p, hB, 0.17 * C.sLA, _pb.m);
+      onRung(L); fpHold(0); fpHold(1);
     }
     FP._plants[0].w = FP._plants[1].w = C.w;
     return FP;

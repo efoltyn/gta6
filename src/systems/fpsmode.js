@@ -1514,7 +1514,15 @@
       _fpG.copy(_fpC).multiplyScalar(dR).applyMatrix4(_fpVI);              // the palm's point, vm space
       // the hand's frame: +Y the back of the hand, fingers (-Z); a vault's
       // palm is flat on the top with the fingers along the move; world -> camera -> vm
-      if (pl.bk && pl.fg) { _fpY.copy(pl.bk); _fpZ.copy(pl.fg).negate(); }
+      if (pl.bk && pl.fg) {
+        _fpY.copy(pl.bk); _fpZ.copy(pl.fg).negate();
+        const shut = FPH.POSES[pl.pose], turn = CBZ.charArmTo && CBZ.charArmTo.barTurn;
+        if (shut && shut.wrap && turn) {                                      // (round a bar to where the wrist is easy, as the body's)
+          _fpO.set(sh[0], sh[1], sh[2]); cam.localToWorld(_fpO); _fpX.copy(pl.p).sub(_fpO); _fpX.y += 0.3 * _fpX.length();
+          const d = turn(Math.atan2(_fpX.dot(_fpY), -_fpX.dot(_fpZ))), c = Math.cos(d), n = Math.sin(d);
+          _fpX.copy(_fpY); _fpY.multiplyScalar(c).addScaledVector(_fpZ, -n); _fpZ.multiplyScalar(c).addScaledVector(_fpX, n);
+        }
+      }
       else { _fpY.set(0, 1, 0); _fpZ.set(-(tp ? tp.dirX : 0), 0, -(tp ? tp.dirZ : 1)); }
       _fpZ.addScaledVector(_fpY, -_fpZ.dot(_fpY)).normalize();
       _fpX.crossVectors(_fpY, _fpZ);

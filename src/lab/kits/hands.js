@@ -40,10 +40,10 @@ CBZ.lab.kit("hands", {
       if (P.glove && CBZ.charGloves) CBZ.charGloves(ch, parseInt(P.glove, 16));
       if (P.door) {
         const steel = new THREE.MeshLambertMaterial({ color: 0x9aa0a6 }), put = function (geo, mat, x, y, z) { const m = new THREE.Mesh(geo, mat); m.position.set(ch.group.position.x + x, y, z); W.scene.add(m); return m; };
-        put(new THREE.BoxGeometry(0.95, 2.05, 0.045), new THREE.MeshLambertMaterial({ color: 0x6b4a32 }), 0.22, 1.025, 0.66);
-        put(new THREE.CylinderGeometry(0.0105, 0.0105, 0.13, 14), steel, -0.14, 1.03, 0.585).rotation.z = Math.PI / 2;
-        put(new THREE.CylinderGeometry(0.009, 0.009, 0.055, 12), steel, -0.20, 1.03, 0.612).rotation.x = Math.PI / 2;
-        put(new THREE.CylinderGeometry(0.026, 0.026, 0.008, 20), steel, -0.20, 1.03, 0.635).rotation.x = Math.PI / 2;
+        put(new THREE.BoxGeometry(0.95, 2.05, 0.045), new THREE.MeshLambertMaterial({ color: 0x6b4a32 }), 0.22, 1.025, 0.475);
+        put(new THREE.CylinderGeometry(0.0105, 0.0105, 0.13, 14), steel, -0.14, 1.03, 0.40).rotation.z = Math.PI / 2;
+        put(new THREE.CylinderGeometry(0.009, 0.009, 0.055, 12), steel, -0.20, 1.03, 0.427).rotation.x = Math.PI / 2;
+        put(new THREE.CylinderGeometry(0.026, 0.026, 0.008, 20), steel, -0.20, 1.03, 0.45).rotation.x = Math.PI / 2;
       }
       W.people.push({ ch: ch, gun: id, actor: { char: ch, group: ch.group, pos: ch.group.position, armed: id !== "none", weapon: id, hp: 100, maxHp: 100 } });
     }
@@ -63,7 +63,7 @@ CBZ.lab.kit("hands", {
           if (+P.pitch && CBZ.gunHold && CBZ.gunHold.pitchNpc) CBZ.gunHold.pitchNpc(p.ch, p.actor._weaponProp, +P.pitch);
           if (now) { CBZ.actorMuzzle(p.actor, from); to.x = from.x; CBZ.tracer(from, to, { shooter: p.actor, weapon: p.gun, muzzleScale: 0.9 }); }
         }
-        if (P.door) CBZ.verbs.touch(p.actor, { point: { x: p.ch.group.position.x - 0.13, y: 1.03, z: 0.585 }, normal: { x: 0, y: 0, z: -1 }, axis: { x: 1, y: 0, z: 0 }, kind: "handle", sustain: true, key: "door", step: false, arm: "r" });
+        if (P.door) CBZ.verbs.touch(p.actor, { point: { x: p.ch.group.position.x - 0.13, y: 1.03, z: 0.40 }, normal: { x: 0, y: 0, z: -1 }, axis: { x: 1, y: 0, z: 0 }, kind: "handle", sustain: true, key: "door", step: false, arm: "r" });
         if (P.lod != null && p.ch.setHandLod) p.ch.setHandLod(+P.lod);
       }
     });

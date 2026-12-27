@@ -85,7 +85,7 @@ function check(ok, msg) { checks++; if (!ok) { fails++; console.log("  FAIL " + 
 const HAND = T.HAND;
 function handGeos() {
   const out = [];
-  for (const p of ["relaxed", "fist", "open", "pistol", "grip", "trig34", "hold40", "plant", "point", "card"]) {
+  for (const p of ["relaxed", "fist", "open", "pistol", "grip", "hold28", "hold40", "plant", "point", "card"]) {
     if (!H.POSES[p]) continue;
     for (const sd of [1, -1]) {
       out.push(["fp " + p + " " + sd, H.handGeometry(sd, p), sd]);
