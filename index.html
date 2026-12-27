@@ -477,9 +477,13 @@ document.body.appendChild(b);}}catch(e){}})();
      MUST load AFTER terrain_overhaul.js (reads CBZ.terrainFogScale) and BEFORE
      city/biome_snow.js, which reads CBZ.mtn* at PARSE time. -->
 <script src="src/world/mountain_detail.js?v=ph1122+nat3"></script>
+<!-- The shape of the dunes and the look of sand, both worlds: pure maths, read by city/biome_desert.js, textures_surface.js and frontier/. -->
+<script src="src/world/dunes.js?v=sand1227b"></script>
+<script src="src/world/sand_look.js?v=sand1227b"></script>
 <!-- The massif SKIN: per-pixel snow/rock/forest shading on a lit Standard material.
      Reads CBZ.gfxRegisterPbr lazily; city/biome_snow.js calls CBZ.alpineSkin at build time. -->
-<script src="src/world/alpine_skin.js?v=wreal0929"></script>
+<script src="src/world/alpine_skin.js?v=snow1227"></script>
+<script src="src/world/snow_look.js?v=sand1227b"></script>
 
 <!-- ============================================================
      Game modules — loaded in dependency order. Each is a tiny
@@ -495,7 +499,7 @@ document.body.appendChild(b);}}catch(e){}})();
      Parses the URL only; with no slice every helper answers "keep". -->
 <script src="src/core/texfree.js?v=perf1224z+mem1220c+mem1220f+shell1222+keep1222"></script>
 <script src="src/core/drawcheck.js?v=r29e"></script>
-<script src="src/core/bakecache.js?v=r29e+airhz1220"></script>
+<script src="src/core/bakecache.js?v=sand1227b+airhz1220+sand1227"></script>
 <script src="src/core/rectgrid.js?v=phonefit1"></script>
 <script src="src/core/slice.js?v=feet-2+bld1122g+bld1123a+lo1123+front1221+shell1222"></script>
 <!-- WHAT THE CAMERA CAN SEE: the one fog/horizon + full-detail rule every spawner,
@@ -617,7 +621,7 @@ document.body.appendChild(b);}}catch(e){}})();
      (asphalt, concrete, plaster, metal, dirt, grass, sand, wood, glass grime).
      Needs core/seed.js for CBZ.hashN; bakes lazily on first request, so it only
      has to precede its first consumer — world/materials.js. -->
-<script src="src/world/textures_surface.js?v=dark1222a+grass1206+mem1220c"></script>
+<script src="src/world/textures_surface.js?v=sand1227b+grass1206+mem1220c+sand1227"></script>
 <script src="src/world/materials.js?v=roads-99+jail4"></script>
 <script src="src/world/fuel_station.js?v=whole-people+bld1122b+bld1122e+safe1203+regbag1208+gnd1209+real7873eb"></script>
 <script src="src/world/prisonkit.js?v=big1225+jail4"></script>
@@ -726,7 +730,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/entities/moves.js?v=r23b-nb1"></script>
 <!-- THE FEET PLANT (entities/gait.js): cadence, stride and the planted-foot
      leg solve every human walks with; animChar calls it (after moves.js). -->
-<script src="src/entities/gait.js?v=war1226a+floors1209+motion1226"></script>
+<script src="src/entities/gait.js?v=sand1227b+floors1209+motion1226+marks1227"></script>
 <!-- CBZ.bodyDoors: PEOPLE OPEN DOORS, every game. A body walking a route
      through a shut door opens it if cleared (the city door kit, the prison
      door registry), is refused if not, and it shuts behind them. Asked by
@@ -1084,7 +1088,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/difficulty.js?v=sharkmode1"></script>
 <script src="src/systems/reactions.js?v=people2+floors1209+fix1214"></script>
 <script src="src/systems/facial.js?v=perf1224n+fix1214"></script>
-<script src="src/systems/ambient.js?v=acoustic1225"></script>
+<script src="src/systems/ambient.js?v=sand1227b+marks1227"></script>
 <script src="src/systems/weather.js?v=main1225"></script>
 <script src="src/systems/compass.js"></script>
 <script src="src/systems/combat.js?v=wound1125e+acoustic1225"></script>
@@ -1442,15 +1446,15 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/expansion.js?v=roads-look+bld1122a+bld1122f+safe1203+shore1205+l3d2veh+grass1206+annexjob1220+front1221"></script>
 <!-- 4d-2. ARCHIPELAGO — worldmap registry + 3 islands + 4 biomes (worldmap.js
      MUST precede every island/biome; world.js runs them via CBZ.cityWorldGeo) -->
-<script src="src/city/worldmap.js?v=roads-look3+city1213&frontier1220"></script>
+<script src="src/city/worldmap.js?v=sand1227b+city1213&frontier1220"></script>
 <!-- Shared signed shoreline/depth/current oracle. Loaded immediately after
      the landmass registry so rendering, swimmers, boats and aquatic wildlife
      all consult the same coast instead of inventing separate radius tests. -->
 <script src="src/city/waterfield.js?v=sea1+sw3+mem1220b+mem1220e+sl1+tsn4"></script>
-<script src="src/city/highways.js?v=roads-look+roads1227"></script>
+<script src="src/city/highways.js?v=sand1227b+roads1227"></script>
 <!-- WHERE A NETWORK ROUTE CROSSES WATER: the bridge (approach fill, abutments,
      girders on pile bents, railings) and the lift highways.js gives the deck. -->
-<script src="src/city/roadbridges.js?v=roads-look+gnd1209+roads1227"></script>
+<script src="src/city/roadbridges.js?v=sand1227b+gnd1209+roads1227"></script>
 <!-- THE HIGHWAY NETWORK AS DATA: the named-route table +
      builder. Loads right after the ribbon builder it drives; registers its
      own landmass pass (order 91 — after every causeway, before the
@@ -1574,13 +1578,13 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE ONE BASE PLANNER + KIT (world/basekit.js): every military base's layout and its hangars, shelters, tower, fuel farm, HESCO. Before island_military (Fort Brandt is laid out by it). -->
 <script src="src/world/basekit.js?v=roads-99+sites3+step1220+mem1220b"></script>
 <!-- ONE ARMY (city/army.js): the door to NPC War's battle core, sim and unit kit. Only the API + loader ride the page; the unit files and the war engine load when a force or Fort Brandt's motor pool needs them. -->
-<script src="src/city/army.js?v=war1226a+career1226+dispatch1226+shops1226+aviation1226+wing1226"></script>
+<script src="src/city/army.js?v=sand1227b+career1226+dispatch1226+shops1226+aviation1226+wing1226"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
-<script src="src/city/unitmodels.js?v=spikes3b+career1226+wing1226"></script>
+<script src="src/city/unitmodels.js?v=sand1227b+career1226+wing1226+marks1227"></script>
 <!-- A parked launcher is one buffer a material until something moves it (city/parkpack.js) -->
 <script src="src/city/parkpack.js?v=base1224"></script>
 <script src="src/city/island_military.js?v=racks1+career1226+dispatch1226+aviation1226+freedom1226+command1226"></script>
-<script src="src/city/biome_desert.js?v=roads-look3+safe1203+l3d1205+nat1206+nat3+gnd1209+front1221+sign1226+career1226"></script>
+<script src="src/city/biome_desert.js?v=sand1227b+safe1203+l3d1205+nat1206+nat3+gnd1209+front1221+sign1226+career1226+sand1227"></script>
 <!-- Whoever is made at a base while he looks comes out of a tent or from behind a wall (city/comeout.js) -->
 <script src="src/city/comeout.js?v=base1224"></script>
 <!-- One fire for every drum, burner and flare (city/drumfire.js) -->
@@ -1595,8 +1599,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/basestores.js?v=word1223+career1226"></script>
 <script src="src/city/biome_forest.js?v=roads-look3+bld1122a+nat1206+mem1220e"></script>
 <script src="src/city/biome_farmland.js?v=roads-look3+bld1122a+l3d1205+l3d2veh+nat3"></script>
-<script src="src/city/biome_snow.js?v=roads-look3+bld1122a-ph5+l3d1205+nat3+farmtn3+gnd1209+front1221"></script>
-<script src="src/city/snowboard.js?v=word1223+motion1226"></script>
+<script src="src/city/biome_snow.js?v=farmtn3+gnd1209+front1221+snow1227"></script>
+<script src="src/city/snowboard.js?v=sand1227b"></script>
 <!-- STRATEGIC LAYER part 1 — hardened bunkers (Fort Brandt command shelter
      w/ the nuclear vault + mountain/desert finds). Landmass order 40: after
      the military island (22) and both biome height fields (30/31). -->
@@ -1618,18 +1622,18 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/wildlife_rig.js?v=shark1225+fa1221+sea1224f"></script>
 <script src="src/city/wildlife_species.js?v=attach1"></script>
 <script src="src/city/wildlife/beast_kit.js?v=horse1227+jaw1225"></script>
-<script src="src/city/wildlife/beast_move.js?v=roads-look3+jaw1225"></script>
+<script src="src/city/wildlife/beast_move.js?v=sand1227b+jaw1225+marks1227"></script>
 <!-- THE DOG FAMILY (units/kit/canid.js): every dog and wild canid in every
      mode is this one body, a breed or a species being a row of real
      measurements. Before the bestiary rows that build it; it reads
      units/kit/loft.js and gait.js (below) only when a body is built. -->
-<script src="src/units/kit/canid.js?v=main1225+fa1221+jaw1225"></script>
+<script src="src/units/kit/canid.js?v=sand1227b+fa1221+jaw1225+marks1227"></script>
 <script src="src/city/wildlife/animal_mesh.js?v=horse1226"></script>
 <script src="src/city/tack.js?v=horse1226"></script>
 <script src="src/city/wildlife/beast_bodies.js?v=horse1227+jaw1225"></script>
 <script src="src/city/horses.js?v=horse1226"></script>
 <script src="src/city/horse_sound.js?v=horse1226"></script>
-<script src="src/city/hoof_dirt.js?v=horse1226"></script>
+<script src="src/city/hoof_dirt.js?v=sand1227b+marks1227"></script>
 <!-- the two racing venues (CBZ.courses): what both are made of, the horse course, the dog track -->
 <script src="src/city/course_kit.js?v=roads-99"></script>
 <script src="src/city/course_horse.js?v=roads-99"></script>
@@ -1666,7 +1670,7 @@ document.body.appendChild(b);}}catch(e){}})();
      dog's protector rulebook (pure); dogs.js is the actor (pet / stray /
      guard / K9) and needs both before it. The body lofts with units/kit/
      loft.js and plants its feet with units/kit/gait.js, which load first. -->
-<script src="src/units/kit/gait.js?v=main1225"></script>
+<script src="src/units/kit/gait.js?v=sand1227b+marks1227"></script>
 <script src="src/units/kit/quadrig.js?v=war1225a"></script>
 <script src="src/units/kit/loft.js?v=war1225a"></script>
 <script src="src/city/dogmodel.js?v=dog1122a"></script>
@@ -1849,9 +1853,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/fuel_hazards.js?v=air1227+warm1222+crash4"></script>
 <!-- what runs out of a crashed car: a cooking engine, a slick others slide on, a fire with a cause -->
 <script src="src/city/carfluids.js?v=cars2+crash1"></script>
-<script src="src/systems/skidmarks.js?v=skid1"></script>
+<script src="src/systems/ground_marks.js?v=sand1227b"></script>
 <script src="src/systems/dustfx.js?v=smoke1224c"></script>
-<script src="src/city/groundgrip.js?v=drive1222+motion1226"></script>
+<script src="src/city/groundgrip.js?v=sand1227b+motion1226+marks1227"></script>
 <script src="src/city/cardyn.js?v=r44a+motion1226"></script>
 <!-- what a crash does: who goes where, how deep the metal folds, what falls over. Pure, read by vehicles.js. -->
 <script src="src/city/crashphys.js?v=cars2+chop1222+crash3"></script>
@@ -1859,11 +1863,11 @@ document.body.appendChild(b);}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=r55b"></script>
-<script src="src/city/vehicles.js?v=roads-look+jail4+tsn5-cab1+crash4+career1226+dispatch1226+raids1226+freedom1226+street1226+motion1226"></script>
+<script src="src/city/vehicles.js?v=sand1227b+jail4+tsn5-cab1+crash4+career1226+dispatch1226+raids1226+freedom1226+street1226+motion1226+marks1227"></script>
 <script src="src/city/carinstances.js?v=perf1224r+nat3+front1221"></script>
 <script src="src/city/carparks.js?v=l3d2veh+aptflow1209+bagbody1210"></script>
 <script src="src/city/playerair.js?v=fixes63+fx1029+aviation1226+motion1226+command1226"></script>
-<script src="src/city/playeraircraft.js?v=war1226a+r42a+bang1222a+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e+jail5+low1+wall6+brk1224+brk2+q1+q2+chase1226+aviation1226+wing1226+dawn1226"></script>
+<script src="src/city/playeraircraft.js?v=sand1227b+r42a+bang1222a+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e+jail5+low1+wall6+brk1224+brk2+q1+q2+chase1226+aviation1226+wing1226+dawn1226+marks1227"></script>
 <!-- COCKPIT: diegetic aircraft interiors. Airframes author ZERO lines — the
      spec generator derives ~40 numbers from what already exists, taking the
      eye point from geometry the artists already placed (the modelled captain's
@@ -2702,10 +2706,10 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <!-- multiplayer (host-your-own RP servers) — inert when offline/solo; loads
      after the whole city block so every CBZ hook it wraps already exists -->
-<script src="src/net/net.js?v=net94+net1224+career1226+dispatch1226+latency1226f+range1226+aviation1226+dawn1226"></script>
+<script src="src/net/net.js?v=sand1227b+net1224+career1226+dispatch1226+latency1226f+range1226+aviation1226+dawn1226"></script>
 <script src="src/net/netair.js?v=chase1226"></script>
 <script src="src/net/netpersist.js?v=crowds8+net1224+range1226+shops1226"></script>
-<script src="src/net/netactors.js?v=crowds8+net1224+career1226+dispatch1226+chase1226+climb4+range1226+shops1226+aviation1226+wing1226+motion1226"></script>
+<script src="src/net/netactors.js?v=sand1227b+net1224+career1226+dispatch1226+chase1226+climb4+range1226+shops1226+aviation1226+wing1226+motion1226"></script>
 <script src="src/net/networld.js?v=roads-look+net1224+career1226+latency1226c+chase1226"></script>
 <script src="src/net/netcases.js?v=career1226+chase1226+dawn1226"></script>
 <script src="src/net/netseen.js?v=seen1224+dispatch1226+chase1226+range1226"></script>
@@ -2993,7 +2997,7 @@ document.body.appendChild(b);}}catch(e){}})();
      and what they do about it. AFTER citystaff, garrison and propuse, whose posts,
      seats and cots they use. -->
 <script src="src/city/militantcamp.js?v=roads-look3"></script>
-<script src="src/city/militants.js?v=war1226a+freedom1226"></script>
+<script src="src/city/militants.js?v=sand1227b+sand1227+freedom1226"></script>
 <!-- ...and on the road: the one gun mount (technical.js's DShK on any bed or roof:
      COMBINE's GUN MOUNT, the chop shop and the army use the same), then their
      pickups, the checkpoint, the chase, the radio and the grudge. -->
@@ -3336,12 +3340,12 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/fxwarm.js?v=main-da7+mem1220d+mem1220e+mem1220j+book1224b+slice1224+net1224+pilot1226+climb4"></script>
 <script src="src/city/cctv.js?v=clock1224+mem1220l"></script>
 <script src="src/core/loop.js?v=crowds5+hd1220+mem1220i+mem1220j+net1224+latency1226c+motion1226"></script>
-<script src="src/frontier/world.js?v=roads-99+sea1224d&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224+jun1224+career1226+freedom1226"></script>
+<script src="src/frontier/world.js?v=sand1227b+sea1224d&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224+jun1224+career1226+freedom1226+sand1227"></script>
 <script src="src/frontier/far_roads.js?v=roads-99"></script>
-<script src="src/frontier/land.js?v=roads-99+sea1224d+jail4+ends1224+sl1+career1226"></script>
-<script src="src/frontier/flora.js?v=war1225f"></script>
-<script src="src/frontier/trees.js?v=air1227+brk2+jun1224+career1226"></script>
-<script src="src/frontier/brush.js?v=air1227"></script>
+<script src="src/frontier/land.js?v=sand1227b+sea1224d+jail4+ends1224+sl1+career1226+sand1227"></script>
+<script src="src/frontier/flora.js?v=sand1227b+marks1227"></script>
+<script src="src/frontier/trees.js?v=sand1227b+brk2+jun1224+career1226+marks1227"></script>
+<script src="src/frontier/brush.js?v=sand1227b+sand1227"></script>
 <script src="src/frontier/towns.js?v=horse1227+dawn1224+dawn1+jun1224+ends1224+career1226+harbor1226"></script>
 <script src="src/frontier/far_walls.js?v=juniper1224+dawn1224+jun1224+ends1224+career1226"></script>
 <script src="src/frontier/far_car_shapes.js?v=sp1224a+career1226"></script>
@@ -3382,7 +3386,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/airports.js?v=roads-99+dawn1+pieces1"></script>
 <script src="src/frontier/racing.js?v=race1226"></script>
 <script src="src/frontier/lands.js?v=war1226a+dawn1224+sl1+career1226"></script>
-<script src="src/frontier/mesas.js?v=war1226a"></script>
+<script src="src/frontier/mesas.js?v=sand1227b+sand1227"></script>
 <script src="src/frontier/nation.js?v=juniper1224+dawn1224+jun1224"></script>
 <script src="src/frontier/street.js?v=sp1224e+sl1+win1226+career1226"></script>
 <script src="src/frontier/street_hats.js?v=hats1"></script>
@@ -3394,7 +3398,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/carlots.js?v=nv1224b+win1226+career1226"></script>
 <script src="src/frontier/oil.js?v=roads-look3+win1226+career1226"></script>
 <script src="src/frontier/airstrip.js?v=sp1224e+win1226+career1226"></script>
-<script src="src/frontier/ski.js?v=roads-look3+motion1226"></script>
+<script src="src/frontier/ski.js?v=snow1227"></script>
 <script src="src/frontier/sawmill.js?v=sp1224e"></script>
 <script src="src/frontier/prison.js?v=roads-look3+jail4+wall6+visit2+win1226+career1226"></script>
 <!-- the jail of the jail game in Red Bluff: who is sentenced goes there and comes out into the same country -->
@@ -3450,7 +3454,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/town_wars.js?v=war1226a+war1223"></script>
 <!-- what countries do to each other: trade, a pact, a threat, war, peace; from his desk, by telephone, and by themselves -->
 <script src="src/frontier/town_arms.js?v=war1226a"></script>
-<script src="src/frontier/life.js?v=horse1227+dawn1224+air24+dawn1+stories1226+career1226+crs1226"></script>
+<script src="src/frontier/life.js?v=sand1227b+dawn1224+air24+dawn1+stories1226+career1226+crs1226+sand1227"></script>
 <script src="src/frontier/far_bases.js?v=feet-2+air24+dawn1"></script>
 <!-- a mayor's chair, a governor's, the President's (src/frontier/chair.js): after life.js, whose mayors it asks -->
 <script src="src/frontier/chair.js?v=war1226a+career1226"></script>

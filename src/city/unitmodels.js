@@ -105,6 +105,23 @@
       catch (e) { if (!veh._animErr) { veh._animErr = true; console.warn("[units] " + veh.unitId + ".animate threw:", e); } }
     } else sharedAnim(veh, dt);
     c.firing = null;
+    if (!veh.air && !veh.dead && c.agl < 0.6) rutsOf(veh);
+  }
+  /* WHAT IT LEAVES IN SAND, SNOW AND EARTH (systems/ground_marks.js): two tracks, or the ruts of its back
+     wheels, which run in those of the front. How far apart and how wide: the real machines'. */
+  const TRACKS = { m1_abrams: [1.425, 0.635], bradley_ifv: [1.23, 0.533] };
+  function rutsOf(veh) {
+    const M = CBZ.marks, G = CBZ.ground, v = veh.ds.v || 0; if (!M || !G || Math.abs(v) + Math.abs(veh.ds.w || 0) < 0.1) return;
+    const e = veh.group.matrixWorld.elements, x = e[12], z = e[14], cam = CBZ.camera && CBZ.camera.position; if (cam && (x - cam.x) * (x - cam.x) + (z - cam.z) * (z - cam.z) > 14400) return;
+    const R = veh._ruts || (veh._ruts = { a: -1, b: -1, x: 1e9, z: 1e9, soft: false });
+    if ((x - R.x) * (x - R.x) + (z - R.z) * (z - R.z) > 4) { R.x = x; R.z = z; const k = G.lying(G.at(x, z, e[13])); R.soft = k !== "asphalt" && k !== "setts" && k !== "grass"; }
+    if (!R.soft) { M.lift(R.a); M.lift(R.b); return; }
+    const T = TRACKS[veh.unitId], rig = veh.rig || {}, half = T ? T[0] : (rig.track || 2) / 2, wide = T ? T[1] : 0.36, back = T ? 0 : -(rig.wheelbase || 3.5) / 2, l = Math.hypot(e[8], e[10]) || 1, fx = e[8] / l, fz = e[10] / l;
+    const yaw = Math.atan2(fx, fz) + (v < 0 ? Math.PI : 0), who = veh.you ? 0 : 2;
+    for (let s = -1; s <= 1; s += 2) {
+      const k = s < 0 ? "a" : "b"; if (R[k] < 0 && (R[k] = M.slot(who)) < 0) continue;
+      if (M.line(R[k], T ? "track" : "tyre", x + fz * half * s + fx * back, NaN, z - fx * half * s + fz * back, yaw, wide, T ? 1 : 1.25, 0, who) == null) R[k] = -1;
+    }
   }
   CBZ.cityAnimateUnit = animateUnit;
   // the crew who are aboard: a hull you drive shows its crew at their posts
