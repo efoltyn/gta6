@@ -916,7 +916,10 @@
        forty milliseconds. What makes corners is put on this list instead and done after the plan, in its order, a few at a
        time (finish.steps): the same corners in the same places, in as many steps as it takes. */
     const later = [], kits = [];
-    const part = function (fn, tris, a, b2, c) { fn.w = tris; fn.s = Math.max(a * b2, a * c, b2 * c); later.push(fn); };
+    // (B.whole(fn): what fn draws is one thing that stands or goes together, so no small part of it is ever let go for the room's
+    //  weight: a rack kept its straps and lost the legs under them)
+    let whole = false;
+    const part = function (fn, tris, a, b2, c) { fn.w = tris; fn.s = whole ? 1 : Math.max(a * b2, a * c, b2 * c); later.push(fn); };
     const looseCols = [];
     const unitDoors = [], pendingDoors = [];
     let floorWindows;
@@ -1685,7 +1688,7 @@
       box: box, beam: beam, loft: loft, drape: drape, plane: plane, wall: wall, skin: skin,
       // a mesh the caller made (a venue's painted boards), freed with the floor; a screen of any size (S.big: metres it is watched from)
       own: function (m) { if (m) { FG.add(m); extra.push(m); } return m; },
-      screen: function (S) { screens.push(S); }, light: light, lamp: lamp, furn: furn, solid: solid, loose: loose,
+      screen: function (S) { screens.push(S); }, whole: function (fn) { const was = whole; whole = true; try { return fn(); } finally { whole = was; } }, light: light, lamp: lamp, furn: furn, solid: solid, loose: loose,
       shade: shade, lining: lining, runs: runs,
       unitDoor: function (rec) {
         const D = CBZ.cityUnitDoors;
