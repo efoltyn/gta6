@@ -16,6 +16,8 @@
      · Hair is cut at the hat's edge and pressed under it (HAIR UNDER THE
        HAT); what hangs lower still hangs. A beard is pressed under straps
        and cloth (beardUnder).
+     · A near face stands in its shade: what a brim, a shell or a hood keeps
+       of the sky from it lies in the skin's own record (shadeFace).
 
    COST: a shape is made once for a kind, a form, a variant and a distance.
    A hat is one to five meshes, all but the see-through glass pooled by
@@ -1957,7 +1959,7 @@
       [[0, 0.8], [0.14, thick * 0.86], [0.55, thick], [1, thick * 0.9]].forEach(([v, d], j) => { const q = S.skin(a, lerp(hi, lo, v)), z = S.n(q); G[j].push(V.add(q, V.mul(V.norm([z[0], z[1] * 0.25, z[2]]), d))); });
       const p = G[3][i], k = 1 - 0.13 * (1 - e); G[4].push([p[0] * k, p[1] - 4.5 * (1 - e) - 0.4, p[2] * k]);
     }
-    sheet(P("strap"), S, G, (i, j, p) => [p[0], 0, p[2]], { fab: FAB.cotton, sh: (i, j) => [0.8, 1, 1, 0.92, 0.6][j], sm: lod ? null : (i, j, p, q) => [Math.min(q.m, Math.abs(q.M - q.m - 7)), q.l, 3, -40] });
+    sheet(P("strap"), S, G, (i, j, p) => [p[0], 0, p[2]], { fab: FAB.cotton, sh: (i, j) => [0.8, 1, 1, 0.92, 0.6][j], sm: lod ? null : (i, j, p, q) => [Math.min(q.m, q.M - q.m - 7), q.l, 3, -40] });
   }
   /* THE HELMET OF A SOLDIER AND OF A SWAT TEAM. (none) the army's, cut to the middle of the ear, in a cover of the uniform's cloth,
      tucked and sewn in three panels, a bracket for his night glasses in front; swat: bare and cut high over the ears, rails along
@@ -2280,6 +2282,7 @@
     c = CACHE[key] = { kind: k, form: f, faced: faced, geos: geos, cover: out.cover, strap: strap, bare: faced === "*" ? out.P.bare : null };
     // the hair under it is pulled in under THIS geometry (lazily: a prop hat never needs it)
     // (tails: whether hanging tails show, i.e. over short hair; see fitHair)
+    if (!lod) out.cover.sky = () => skyRound(c);
     out.cover.shell = function (tails) {
       tails = !!(tails && geos.tail);
       return tails ? (c.shellT || (c.shellT = shellMap(geos, true))) : (c.shell || (c.shell = shellMap(geos, false)));
@@ -2640,7 +2643,86 @@
   function faceDress(rig) {
     const st = rig && rig._hw; if (!st) return;
     for (const o in st.layers) { const L = st.layers[o], entry = geometry(L.kind, rig.headForm || "m", L.variant, st.lod, L.beard); if (entry) redress(rig, L, entry, st.lod); }
-    faceMoves(rig); if (st.active && !st.lod) fitHair(rig);
+    faceMoves(rig); shadeFace(rig); if (st.active && !st.lod) fitHair(rig);
+  }
+  /* THE SKY A HAT KEEPS FROM A FACE. Under a brim a forehead is darker than the chin, sun or no sun, and a hat without that shade
+     hangs before a face instead of sitting on it. How much of the light from all round each place of the skin has lost to the
+     brim, the crown and the cloth beside it: once for a kind of hat, on its form's mean head, 0..1 */
+  const LETS_BY = { strap: 1, metal: 1, lamp: 1, smoke: 1, clear: 1, tail: 1, inside: 1, lip: 1, stain: 1 };      // (straps, glass, what lies inside)
+  const ROUND = 24, BANDS = [[-75, 30, 0.5], [-45, 30, 0.5], [-15, 30, 0.5], [7.5, 15, 1], [22.5, 15, 1], [37.5, 15, 1], [52.5, 15, 1], [67.5, 15, 1], [82.5, 15, 1]], EL = BANDS.length;      // (how high, how wide, how light: the ground gives half of what the sky does)
+  const EDGES = BANDS.map((b) => Math.tan((b[0] - b[1] / 2) * PI / 180));
+  // a way round, 0..ROUND: by the square, not the circle, which costs nothing
+  const roundOf = (x, z) => { const q = z / (Math.abs(x) + Math.abs(z) + 1e-6); return (x < 0 ? 1 + q : 3 - q) * ROUND / 4; };
+  let _from = null, _spots = Object.create(null);
+  // the skin of a form's mean head: the way each corner looks, and the places, a finger's breadth apart, they stand at
+  function skinSpots(f) {
+    if (_spots[f]) return _spots[f]; const L = FC.layout(0), F = FC.whole(FC.FORM[f], L, null), N = FC.normals(F, L.tri, L.nf), of = new Uint16Array(L.nf), at = new Map(), S = [];
+    for (let v = 0; v < L.nf; v++) {
+      const o = v * 3, l = 1 / (Math.hypot(N[o], N[o + 1], N[o + 2]) || 1), y = F[o + 1], w = y > 130 ? 11 : 22, k = (Math.round(F[o] / w) + 40) * 10000 + (Math.round(y / w) + 40) * 100 + Math.round(F[o + 2] / w) + 40 + (w > 11 ? 1e6 : 0);
+      for (let i = 0; i < 3; i++) N[o + i] *= l; if (y > 225) { of[v] = 65535; continue; }
+      let i = at.get(k); if (i == null) { at.set(k, i = S.length); S.push([0, 0, 0, 0, 0, 0, 0]); } of[v] = i; const s = S[i]; for (let q = 0; q < 3; q++) { s[q] += F[o + q]; s[q + 3] += N[o + q]; } s[6]++;
+    }
+    for (const s of S) { const l = 1 / (Math.hypot(s[3], s[4], s[5]) || 1); for (let i = 0; i < 3; i++) { s[i] /= s[6]; s[i + 3] *= l; } }
+    return (_spots[f] = { of, S, F, N, tri: L.tri });
+  }
+  function skyKept(E) {
+    if (E.sky) return E.sky;
+    if (!_from) { _from = []; const q = (t) => (t < 2 ? [Math.abs(t - 1) - 1, t - 1] : [1 - Math.abs(t - 3), 3 - t]); for (let b = 0; b < ROUND; b++) for (const [e, w, l] of BANDS) { const a = b / ROUND * 4, [x, z] = q(a + 2 / ROUND), h = Math.hypot(x, z), u = q(a), v = q(a + 4 / ROUND), t = e * PI / 180, c = Math.cos(t); _from.push(c * x / h, Math.sin(t), c * z / h, c * w * l * Math.abs(wrapA(Math.atan2(u[0], u[1]) - Math.atan2(v[0], v[1])))); } }
+    const U = FC.D.unit[E.form], { of, S, F, N, tri } = skinSpots(E.form), H = [], had = new Set(), low = new Float32Array(ROUND * EL), edge = new Float32Array(ROUND), shut = new Float32Array(S.length * ROUND * EL);
+    for (const r in E.geos) if (!LETS_BY[r]) { const p = E.geos[r].attributes.position.array; for (let i = 0; i < p.length; i += 3) { const x = p[i] * U[0], y = p[i + 1] * U[1], z = p[i + 2] * U[2]; if (y > 215) continue; const k = (Math.round(x / 17) + 50) * 10000 + (Math.round(y / 17) + 50) * 100 + Math.round(z / 17) + 50; if (!had.has(k)) { had.add(k); H.push(x, y, z); } } }
+    for (let s = 0; s < S.length; s++) {
+      const [x, y, z, nx, ny, nz] = S[s]; low.fill(99);      // (what lies along the skin, or behind it, takes nothing)
+      for (let i = 0; i < H.length; i += 3) { const dx = H[i] - x, dy = H[i + 1] - y, dz = H[i + 2] - z, r = dx * dx + dz * dz, out = dx * nx + dy * ny + dz * nz - 4; if (out < 0 || out * out < 0.03 * (r + dy * dy)) continue; const t = dy / Math.sqrt(r + 1); let j = EL - 1; while (j && t < EDGES[j]) j--; const k = Math.min(ROUND - 1, roundOf(dx, dz) | 0) * EL + j; if (t < low[k]) low[k] = t; }
+      // from straight up down to where the hat ends, whichever way one looks: over its edge all is hat
+      for (let b = 0; b < ROUND; b++) { let t = 99, gap = -9; for (let j = EL - 1; j >= (t < 99 ? 0 : 3) && gap < 2; j--) { const q = low[b * EL + j]; if (q < 99) { t = q; gap = 0; } else gap++; } edge[b] = t; }
+      for (let b = 0, d = s * ROUND * EL; b < ROUND; b++) { const e = Math.atan(Math.min(edge[b], Math.max(edge[(b + ROUND - 1) % ROUND], edge[(b + 1) % ROUND]))) * 180 / PI; for (const [mid, w] of BANDS) shut[d++] = cl01((mid - e) / w + 0.5); }
+    }
+    let sky = new Float32Array(of.length); const n = ROUND * EL;
+    for (let v = 0; v < sky.length; v++) {
+      if (of[v] === 65535) { sky[v] = 1; continue; } const nx = N[v * 3], ny = N[v * 3 + 1], nz = N[v * 3 + 2], d = of[v] * n; let all = 0, lost = 0;
+      for (let i = 0, q = 0; i < n; i++, q += 4) { const c = _from[q] * nx + _from[q + 1] * ny + _from[q + 2] * nz; if (c > 0) { const w = c * _from[q + 3]; all += w; lost += w * shut[d + i]; } }
+      sky[v] = lost / (all || 1);
+    }
+    for (let k = 0; k < 2; k++) { const a = new Float32Array(sky.length), w = new Float32Array(sky.length); for (let t = 0; t < tri.length; t += 3) { const m = (sky[tri[t]] + sky[tri[t + 1]] + sky[tri[t + 2]]) / 3; for (let i = 0; i < 3; i++) { a[tri[t + i]] += m; w[tri[t + i]]++; } } for (let v = 0; v < a.length; v++) a[v] = w[v] ? a[v] / w[v] : sky[v]; sky = a; }      // (a shade has no corners)
+    // (a face that is all in the shade, in a closed helmet, is looked at with other eyes: a third of it is seen)
+    let t = 0, c = 0; for (let v = 0; v < sky.length; v++) if (F[v * 3 + 2] > 40 && F[v * 3 + 1] > 15 && F[v * 3 + 1] < 150) { t += sky[v]; c++; } const seen = 1 - 0.65 * sm01((t / (c || 1) - 0.3) / 0.45); for (let v = 0; v < sky.length; v++) sky[v] *= seen;
+    return (E.sky = sky);
+  }
+  // the same by bearing and height, for the hair beside the skin: [what is lost, 24 round, 16 high from 130 mm under the chin up]
+  const RB = 24, RH = 16, RY = 22.5, R0 = -130;
+  function skyRound(E) {
+    if (E.round) return E.round; const sky = skyKept(E), F = skinSpots(E.form).F, a = new Float32Array(RB * RH), w = new Float32Array(RB * RH);
+    for (let v = 0; v < sky.length; v++) { const j = Math.floor((F[v * 3 + 1] - R0) / RY); if (j < 0 || j >= RH) continue; const q = j * RB + Math.floor((Math.atan2(F[v * 3], F[v * 3 + 2]) + PI) / TAU * RB) % RB; a[q] += sky[v]; w[q]++; }
+    for (let q = 0; q < a.length; q++) if (w[q]) a[q] /= w[q];
+    for (let more = true, n = 0; more && n < 24; n++) { more = false; const had = w.slice(); for (let j = 0; j < RH; j++) for (let b = 0; b < RB; b++) { const q = j * RB + b; if (had[q]) continue; let t = 0, c = 0; for (const [i, e] of [[(b + 1) % RB, j], [(b + RB - 1) % RB, j], [b, j + 1], [b, j - 1]]) if (e >= 0 && e < RH && had[e * RB + i]) { t += a[e * RB + i]; c++; } if (c) { a[q] = t / c; w[q] = 1; } else more = true; } }
+    return (E.round = a);
+  }
+  // hair in the shade of the brim over it
+  function shadeHair(g, cover, form, k) {
+    const M = cover.sky(), U = FC.D.unit[form], p = g.attributes.position.array, R = g.attributes.bodyFx.array.slice(), at = (b, j) => M[Math.max(0, Math.min(RH - 1, j)) * RB + (b + RB) % RB];
+    for (let i = 0, o = 0; i < p.length; i += 3, o += 4) {
+      const x = p[i] / k * U[0], y = p[i + 1] / k, z = p[i + 2] / k * U[2], b = (Math.atan2(x, z) + PI) / TAU * RB - 0.5, j = (y * U[1] - R0) / RY - 0.5, b0 = Math.floor(b), j0 = Math.floor(j), u = b - b0, v = j - j0;
+      let s = lerp(lerp(at(b0, j0), at(b0 + 1, j0), u), lerp(at(b0, j0 + 1), at(b0 + 1, j0 + 1), u), v); if (y > cover.band(Math.atan2(p[i], p[i + 2]))) s = Math.min(s, 0.45);      // (what one sees through an opening of it has light from there)
+      R[o] = Math.max(R[o], R[o] + (255 - R[o]) * 0.85 * s);
+    }
+    g.setAttribute("bodyFx", new THREE.BufferAttribute(R, 4, true));
+  }
+  // his own skin in that shade: a second record on the same corners and the same moving parts, so what he is doing with his face stays
+  function shadeFace(rig) {
+    const h = rig.head, st = rig._hw, g = h && h.geometry, own = g && g._cbzFace; if (!own) return;
+    const bare = g._cbzBare || g, L = st.active, E0 = L && L.group.visible && !st.lod ? geometry(L.kind, rig.headForm || "m", L.variant, 0, L.beard) : null, E = E0 && (E0.base || E0);
+    if (!E) { if (g !== bare) h.geometry = bare; return; }
+    if (CBZ.cutFirst) { if (!_spots[E.form]) CBZ.cutFirst(() => skinSpots(E.form)); if (!E.sky) CBZ.cutFirst(() => skyKept(E)); }
+    const o = own.get("under a hat " + bare.id, () => {
+      const c = new THREE.BufferGeometry(); for (const k in bare.attributes) c.setAttribute(k, bare.attributes[k]);
+      c.setIndex(bare.index); c.morphAttributes = bare.morphAttributes; c.morphTargetsRelative = true; c.boundingBox = bare.boundingBox; c.boundingSphere = bare.boundingSphere; c.parameters = bare.parameters; c.name = bare.name; c._cbzBare = bare; return c;
+    });
+    if (o._under !== E) {
+      const sky = skyKept(E), src = FC.layout(0).src, R = bare.attributes.bodyFx.array.slice();
+      for (let i = 0; i < src.length; i++) { const x = R[i * 4]; R[i * 4] = Math.max(x, Math.min(240, x + (255 - x) * sky[src[i]])); }      // (over .97 it is the inside of a mouth)
+      o.setAttribute("bodyFx", new THREE.BufferAttribute(R, 4, true)); o._under = E;
+    }
+    if (o !== g) h.geometry = o;
   }
   // what of it moves with his mouth (character.js facePose sets these with his beard's), and what stays on his neck (neckWeights)
   function faceMoves(rig) {
@@ -2668,7 +2750,7 @@
     // (character.js hairFollowSync then keeps every influence at 0)
     for (const n in src.attributes) out.setAttribute(n, n === "position" ? src.attributes.position.clone() : src.attributes[n]);
     out.setIndex(src.index); out.userData = Object.assign({}, geo.userData, { on: null }); out._shared = true;      // (on: which skin each corner lies on, faces.js carry)
-    if (pressed) out.attributes.position.applyMatrix4(unit.L); else { const on = +wide === 1 && !cut._few ? "+" + form : form, p = out.attributes.position; pressHair(p, cover, form, k, tails, on, !wide); offSkin(cut, p, cover, form, k, tails, on, !wide); }
+    if (pressed) out.attributes.position.applyMatrix4(unit.L); else { const on = +wide === 1 && !cut._few ? "+" + form : form, p = out.attributes.position; pressHair(p, cover, form, k, tails, on, !wide); offSkin(cut, p, cover, form, k, tails, on, !wide); if (cover.sky && cover.band && !cover.slice && !cut._few) shadeHair(out, cover, form, k); }
     FC.bounds(out);
     // (its middle tier draws the same corners by a shorter list: character.js hairMid)
     const mid = src._cbzMid ? CBZ.human.hairMid(out, src._cbzMid.index) : null;
@@ -2978,7 +3060,7 @@
       const L = st.layers[o];
       L.group.visible = L === best && !hidden;
     }
-    faceMoves(rig);
+    faceMoves(rig); shadeFace(rig);
     fitHair(rig);
     if (rig._ew && CBZ.eyewear) CBZ.eyewear.faceDress(rig);        // (a strap lies on what is on his head)
   }
