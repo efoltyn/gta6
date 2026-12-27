@@ -17,34 +17,82 @@
   const THREE = window.THREE, K = CR.kit, T = K.T, C = K.C, min = Math.min, max = Math.max, PI = Math.PI;
   const STONE = 0xb9ae98, ST2 = 0xa89d86, ST3 = 0xcfc6b2, SLATE = 0x4d535c, OAK = 0x6b4a2e, DARK = 0x2a2320;
 
-  // ---- the glass: four lancets and the rose --------------------------------------
+  // ---- the glass: eight windows, each in a tall cut and a short one, and the rose -------------------------------
+  const JEW = ["#1f4fa8", "#a81f2e", "#d99a22", "#1f7a4a", "#5a2f8f", "#2a86b8", "#c9502a"], LEAD = "#0b0d12", SKIN = "#e8c9a4", GOLD = "#e8b63a", PALE = "#efe8cf";
+  // ground, robe, cloak, hair, beard, what it carries, its name
+  const SAINTS = [["#173a86", "#efe8cf", "#1f7a4a", "#6a3f22", 1, "ship", "S BRENDAN"], ["#8a1a28", "#efe8cf", "#1f4fa8", "#5a3a20", 0, "lily", "S MARY"], ["#1a5a40", "#2a86b8", "#d99a22", "#d8d4c8", 1, "keys", "S PETER"],
+    ["#173a86", "#c9502a", "#efe8cf", "#7a4a26", 1, "lamb", "THE SHEPHERD"], ["#5a2f8f", "#efe8cf", "#d99a22", "#c98f3a", 0, "wings", "S MICHAEL"], ["#1f6f96", "#7a5232", "#5e3d24", "#3a2a1c", 1, "birds", "S FRANCIS"],
+    ["#8a1a28", "#1f7a4a", "#5a2f8f", "#b8b2a4", 1, "book", "S COLUMBA"], ["#1a5a40", "#a81f2e", "#e9dfb8", "#8a5a2a", 0, "harp", "S CECILIA"]];
+  // one lancet of leaded glass in the cell (x, y0, w, h)
+  function lancet(c, x, y0, w, h, k) {
+    const m = x + w / 2, S = SAINTS[k], tall = h > 400;
+    const edge = function () { c.beginPath(); c.moveTo(x, y0 + h); c.lineTo(x, y0 + w * 0.86); c.quadraticCurveTo(x, y0 + w * 0.32, m, y0); c.quadraticCurveTo(x + w, y0 + w * 0.32, x + w, y0 + w * 0.86); c.lineTo(x + w, y0 + h); c.closePath(); };
+    const cut = function (col, pts, lw) { c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 4) c.quadraticCurveTo(pts[i], pts[i + 1], pts[i + 2], pts[i + 3]); c.closePath(); c.fillStyle = col; c.fill(); if (lw !== 0) { c.strokeStyle = LEAD; c.lineWidth = lw || 2.6; c.stroke(); } };
+    const oval = function (col, X, Y, a, b, r, lw) { c.beginPath(); c.ellipse(X, Y, a, b, r || 0, 0, 7); c.fillStyle = col; c.fill(); if (lw !== 0) { c.strokeStyle = LEAD; c.lineWidth = lw || 2.2; c.stroke(); } };
+    const line = function (col, lw, pts) { c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); c.strokeStyle = col; c.lineWidth = lw; c.stroke(); };
+    c.save(); edge(); c.clip(); c.fillStyle = S[0]; c.fillRect(x, y0, w, h);
+    // the ground: small lozenges, no two of one tint
+    const dx = 15, dy = 22; for (let j = 0; j * dy / 2 < h + dy; j++) for (let i = 0; i <= w / dx + 1; i++) { const X = x + i * dx + (j % 2) * dx / 2, Y = y0 + j * dy / 2, q = (i * 7 + j * 13 + i * j) % 9; c.beginPath(); c.moveTo(X, Y - dy / 2); c.lineTo(X + dx / 2, Y); c.lineTo(X, Y + dy / 2); c.lineTo(X - dx / 2, Y); c.closePath(); c.fillStyle = q === 4 ? "rgba(240,200,90,0.55)" : q < 4 ? "rgba(0,0,0," + q * 0.07 + ")" : "rgba(255,255,255," + (q - 4) * 0.05 + ")"; c.fill(); c.strokeStyle = LEAD; c.lineWidth = 1.1; c.stroke(); }
+    // the border: a ribbon of two colours with white beads
+    for (const q of [[LEAD, 22, []], [JEW[(k + 1) % 7], 17, [17, 23]], [JEW[(k + 3) % 7], 17, [0, 20, 17, 3]], [PALE, 15, [0, 17.6, 1.8, 0.6]]]) { edge(); c.setLineDash(q[2]); c.strokeStyle = q[0]; c.lineWidth = q[1]; c.stroke(); } c.setLineDash([]);
+    // the scene at the foot, the scroll with the name
+    const by = y0 + h - 12, fy = tall ? y0 + h - 92 : y0 + h - 34, z = tall ? 1 : 0.76;
+    if (tall) {
+      cut(JEW[(k + 5) % 7], [m - 48, by, m - 48, by - 30, m - 44, by - 58, m, by - 66, m + 44, by - 58, m + 48, by - 30, m + 48, by]);
+      if (S[5] === "ship") { cut("#2a86b8", [m - 46, by, m - 46, by - 10, m - 46, by - 16, m - 22, by - 22, m, by - 15, m + 24, by - 9, m + 46, by - 17, m + 46, by - 8, m + 46, by]); cut("#7a4a26", [m - 26, by - 26, m, by - 16, m + 28, by - 28, m + 20, by - 8, m, by - 7, m - 20, by - 8, m - 26, by - 26]); cut(PALE, [m + 1, by - 58, m + 26, by - 44, m + 18, by - 28, m + 8, by - 30, m + 1, by - 28]); line(LEAD, 2.4, [m, by - 60, m, by - 16]); }
+      else if (k % 2) { for (let i = 0; i < 3; i++) { const X = m - 26 + i * 26; for (let p = 0; p < 6; p++) oval(i === 1 ? GOLD : PALE, X + 7 * Math.cos(p * 1.047), by - 30 + 7 * Math.sin(p * 1.047), 5, 5, 0, 1.4); oval(JEW[1], X, by - 30, 4, 4, 0, 1.4); line("#1f7a4a", 3, [X, by - 18, X, by - 3]); } }
+      else { cut(PALE, [m - 30, by - 34, m, by - 46, m + 30, by - 34, m, by - 10, m, by - 8, m, by - 10, m - 30, by - 34]); line(LEAD, 1.8, [m, by - 40, m, by - 10]); oval(GOLD, m, by - 52, 5, 5); }
+      // the canopy over the head on its two shafts
+      for (const e of [-1, 1]) { cut("#e9dfb8", [m + e * 38, fy, m + e * 38, fy - 120, m + e * 38, fy - 232, m + e * 42, fy - 236, m + e * 46, fy - 232, m + e * 46, fy - 120, m + e * 46, fy], 2); cut("#e9dfb8", [m + e * 42, fy - 292, m + e * 47, fy - 262, m + e * 47, fy - 232, m + e * 42, fy - 230, m + e * 37, fy - 232, m + e * 37, fy - 262, m + e * 42, fy - 292], 2); }
+      cut("#e9dfb8", [m - 38, fy - 232, m - 22, fy - 282, m, fy - 330, m + 22, fy - 282, m + 38, fy - 232, m + 30, fy - 268, m, fy - 280, m - 30, fy - 268, m - 38, fy - 232]); oval(JEW[(k + 1) % 7], m, fy - 294, 7, 7); oval(GOLD, m, fy - 334, 5, 7);
+    }
+    // ---- the saint, feet at the origin, 232 to the crown
+    c.save(); c.translate(m, fy); c.scale(z, z);
+    if (S[5] === "wings") for (const e of [-1, 1]) { cut("#d8e2ea", [e * 12, -176, e * 34, -236, e * 47, -200, e * 50, -140, e * 40, -64, e * 24, -110, e * 12, -150]); for (let i = 0; i < 5; i++) line(LEAD, 1.4, [e * (18 + i * 5), -182 + i * 6, e * (26 + i * 3.4), -100 + i * 8]); cut(JEW[1], [e * 12, -176, e * 34, -234, e * 46, -204, e * 30, -190, e * 14, -160], 2); }
+    oval(GOLD, 0, -207, 23, 23); oval(JEW[(k + 1) % 7], 0, -207, 17.5, 17.5, 0, 1.4);
+    for (const e of [-11, 11]) cut(SKIN, [e - 6, 0, e - 6, -8, e, -8, e + 6, -8, e + 7, 0], 1.8);                       // feet
+    cut(S[1], [-15, -180, -24, -176, -24, -150, -20, -90, -29, -6, 0, 3, 29, -6, 20, -90, 24, -150, 24, -176, 15, -180, 0, -172, -15, -180]);
+    for (const q of [-13, -4, 6, 14]) line("rgba(20,20,30,0.55)", 1.5, [q * 0.55, -118, q, -60, q * 1.35, -4]);
+    line(GOLD, 3.4, [-19, -118, 0, -112, 19, -118]);
+    // the cloak: over both shoulders, longer on one side, its fold turned back
+    cut(S[2], [-8, -184, -30, -178, -36, -140, -44, -70, -37, -10, -28, -4, -19, -12, -27, -80, -13, -130, -10, -160, -8, -184]); cut(S[2], [8, -184, 30, -178, 36, -138, 42, -80, 31, -34, 24, -30, 16, -40, 25, -90, 12, -130, 9, -160, 8, -184]);
+    line("rgba(255,255,255,0.5)", 1.8, [-31, -140, -33, -70, -30, -18]); line("rgba(255,255,255,0.5)", 1.8, [31, -138, 33, -84, 27, -42]); line(LEAD, 1.4, [-36, -110, -24, -60, -28, -10]); oval(GOLD, 0, -177, 5, 4.4, 0, 1.6);
+    // sleeves and hands
+    for (const e of [-1, 1]) { cut(S[2], [e * 26, -168, e * 40, -140, e * 32, -118, e * 18, -112, e * 8, -122, e * 12, -134, e * 20, -140, e * 20, -156, e * 26, -168], 2); oval(SKIN, e * 7, -126, 5.4, 7, e * 0.6, 1.6); }
+    // the head
+    cut(S[3], [-13, -204, -15, -224, 0, -226, 15, -224, 13, -204, 15, -190, 9, -186, 0, -196, -9, -186, -15, -190, -13, -204], 2); oval(SKIN, 0, -205, 9.6, 12.6, 0, 1.6);
+    if (S[4]) cut(S[3], [-9, -202, -10, -184, 0, -180, 10, -184, 9, -202, 0, -192, -9, -202], 1.4); else cut(k === 1 ? "#1f4fa8" : S[3], [-12, -200, -14, -222, 0, -223, 14, -222, 12, -200, 9, -216, 0, -215, -9, -216, -12, -200], 1.4);
+    for (const e of [-1, 1]) line("#33241a", 1.6, [e * 6, -207, e * 2.4, -207]); line("#7a4a34", 1.4, [0, -206, 1, -200]); line("#8a2f28", 1.4, [-3, -196.5, 3, -196.5]);
+    // what it carries
+    const T2 = S[5];
+    if (T2 === "ship" || T2 === "lamb") { line(LEAD, 6, [27, -4, 27, -196]); line(GOLD, 3.2, [27, -4, 27, -196]); c.beginPath(); c.arc(20, -198, 7, -2.6, 0.2); c.strokeStyle = LEAD; c.lineWidth = 6; c.stroke(); c.strokeStyle = GOLD; c.lineWidth = 3.2; c.stroke(); }
+    if (T2 === "lamb") { cut(PALE, [-20, -120, -22, -138, -4, -138, 14, -140, 16, -124, 12, -110, -2, -112, -18, -108, -20, -120], 2); oval(PALE, -22, -136, 7, 6, 0.5, 1.8); for (const q of [-12, -4, 6]) line(LEAD, 1.8, [q, -112, q - 1, -102]); }
+    if (T2 === "lily") { line("#1f7a4a", 3.4, [6, -112, 18, -190]); for (const q of [[18, -192], [11, -178], [24, -176]]) { oval(PALE, q[0], q[1], 6, 7.5, 0.3, 1.6); oval(GOLD, q[0], q[1], 2, 2.4, 0, 0); } }
+    if (T2 === "keys") for (const e of [-1, 1]) { line(LEAD, 6.4, [e * 3, -126, e * 13, -168]); line(e > 0 ? GOLD : PALE, 3.6, [e * 3, -126, e * 13, -168]); oval(e > 0 ? GOLD : PALE, e * 1.5, -118, 5.5, 5.5, 0, 2); line(e > 0 ? GOLD : PALE, 5, [e * 13, -167, e * 20, -164]); }
+    if (T2 === "wings") { line(LEAD, 6, [0, -30, 0, -168]); line("#dfe6ec", 3.4, [0, -30, 0, -138]); line(GOLD, 5, [-12, -138, 12, -138]); line(GOLD, 4, [0, -138, 0, -160]); }
+    if (T2 === "birds") for (const q of [[-34, -190, 1], [32, -176, -1], [-8, -140, 1], [30, -60, -1]]) { cut(PALE, [q[0] - 9 * q[2], q[1], q[0], q[1] - 11, q[0] + 8 * q[2], q[1] - 4, q[0] + 2 * q[2], q[1] + 6, q[0] - 9 * q[2], q[1]], 1.8); line(LEAD, 1.4, [q[0] - 2 * q[2], q[1] - 3, q[0] - 12 * q[2], q[1] - 12]); }
+    if (T2 === "book") { cut(JEW[1], [-14, -142, -14, -126, -13, -110, 0, -106, 13, -110, 14, -126, 14, -142, 0, -137, -14, -142]); line(GOLD, 2.4, [0, -134, 0, -112]); line(GOLD, 2.4, [-7, -126, 7, -126]); }
+    if (T2 === "harp") { cut("rgba(0,0,0,0)", [-14, -104, -22, -140, -12, -160, 4, -152, 16, -164, 14, -130, -14, -104], 7); c.strokeStyle = GOLD; c.lineWidth = 3.8; c.stroke(); for (let i = 0; i < 5; i++) line(PALE, 1.2, [-11 + i * 5, -152 + i * 2, -11 + i * 4.6, -110 - i * 5]); }
+    c.restore();
+    c.fillStyle = LEAD; c.fillRect(m - 47, fy + 3, 94, 17); c.fillStyle = PALE; c.fillRect(m - 45, fy + 5, 90, 13); V.words(c, S[6], m - 43, fy + 5, 86, 14, "#2a1a14", "Georgia, serif");
+    edge(); c.strokeStyle = LEAD; c.lineWidth = 5; c.stroke(); c.restore();
+  }
   let G2 = null;
   function glass() {
     if (G2) return G2;
-    const sh = V.sheet("church", 1024, 512, function (c) {
-      c.clearRect(0, 0, 1024, 512);
-      const jew = ["#1f4fa8", "#a81f2e", "#d99a22", "#1f7a4a", "#5a2f8f", "#2a86b8", "#c9502a"];
-      const lancet = function (x, w, h, k) {
-        c.save(); c.beginPath(); const y1 = 512, y0 = 512 - h, r = w; c.moveTo(x, y1); c.lineTo(x, y0 + r * 0.86); c.quadraticCurveTo(x, y0 + r * 0.32, x + w / 2, y0); c.quadraticCurveTo(x + w, y0 + r * 0.32, x + w, y0 + r * 0.86); c.lineTo(x + w, y1); c.closePath(); c.clip();
-        c.fillStyle = "#10131c"; c.fillRect(x, y0, w, h);
-        for (let j = 0; j < Math.ceil(h / 16); j++) for (let i = 0; i < Math.ceil(w / 14); i++) { c.fillStyle = jew[(i * 3 + j * 5 + k * 2 + ((i * j) % 4)) % jew.length]; c.globalAlpha = 0.55 + ((i * 7 + j * 3) % 5) * 0.08; c.fillRect(x + i * 14 + 1, y0 + j * 16 + 1, 12, 14); }
-        c.globalAlpha = 1; const m = x + w / 2, by = y0 + h * 0.42;
-        // the figure: robe, hands, halo, in a niche of white glass
-        c.fillStyle = "#e9e2c8"; c.beginPath(); c.ellipse(m, by + h * 0.12, w * 0.36, h * 0.25, 0, 0, 7); c.fill();
-        c.fillStyle = "#f2b838"; c.beginPath(); c.arc(m, by - h * 0.055, w * 0.17, 0, 7); c.fill(); c.fillStyle = "#e8c9a4"; c.beginPath(); c.arc(m, by - h * 0.05, w * 0.1, 0, 7); c.fill();
-        c.fillStyle = jew[k % 7]; c.beginPath(); c.moveTo(m, by - h * 0.02); c.lineTo(m + w * 0.28, by + h * 0.34); c.lineTo(m - w * 0.28, by + h * 0.34); c.fill(); c.fillStyle = jew[(k + 3) % 7]; c.beginPath(); c.moveTo(m, by); c.lineTo(m + w * 0.09, by + h * 0.34); c.lineTo(m - w * 0.09, by + h * 0.34); c.fill();
-        c.strokeStyle = "#0b0d12"; c.lineWidth = 3; for (let j = 1; j < 9; j++) { c.beginPath(); c.moveTo(x, y0 + j * h / 9); c.lineTo(x + w, y0 + j * h / 9); c.stroke(); } c.lineWidth = 5; c.strokeRect(x + 2, y0, w - 4, h);
-        c.restore();
-      };
-      for (let k = 0; k < 4; k++) lancet(k * 128 + 2, 124, 510, k);
+    const sh = V.sheet("church", 1536, 768, function (c) {
+      c.clearRect(0, 0, 1536, 768);
+      for (let k = 0; k < 8; k++) { V.cell(c, k * 128, 0, 128, 512, function () { lancet(c, k * 128 + 2, 1, 124, 510, k); }); V.cell(c, k * 128, 512, 128, 256, function () { lancet(c, k * 128 + 2, 513, 124, 254, k); }); }
       // the rose: twelve petals round an eye
-      c.save(); c.translate(768, 256); c.beginPath(); c.arc(0, 0, 252, 0, 7); c.clip(); c.fillStyle = "#10131c"; c.fillRect(-256, -256, 512, 512);
-      for (let i = 0; i < 12; i++) { c.save(); c.rotate(i * PI / 6); c.fillStyle = jew[i % 2 ? 0 : 1]; c.beginPath(); c.ellipse(0, -128, 36, 66, 0, 0, 7); c.fill(); c.fillStyle = jew[2]; c.beginPath(); c.arc(0, -128, 17, 0, 7); c.fill(); c.rotate(PI / 12); c.fillStyle = jew[i % 3 + 3]; c.beginPath(); c.arc(0, -212, 32, 0, 7); c.fill(); c.fillStyle = "#e9e2c8"; c.beginPath(); c.arc(0, -212, 11, 0, 7); c.fill(); c.restore(); }
-      c.fillStyle = jew[2]; c.beginPath(); c.arc(0, 0, 52, 0, 7); c.fill(); c.fillStyle = jew[1]; c.beginPath(); c.arc(0, 0, 30, 0, 7); c.fill(); c.strokeStyle = "#0b0d12"; c.lineWidth = 6; for (const r of [54, 196, 248]) { c.beginPath(); c.arc(0, 0, r, 0, 7); c.stroke(); } c.restore();
+      const jew = JEW; c.save(); c.translate(1280, 256); c.beginPath(); c.arc(0, 0, 252, 0, 7); c.clip(); c.fillStyle = "#10131c"; c.fillRect(-256, -256, 512, 512);
+      for (let i = 0; i < 12; i++) { c.save(); c.rotate(i * PI / 6); c.fillStyle = jew[i % 2 ? 0 : 1]; c.beginPath(); c.ellipse(0, -128, 36, 66, 0, 0, 7); c.fill(); c.fillStyle = jew[2]; c.beginPath(); c.arc(0, -128, 17, 0, 7); c.fill(); c.rotate(PI / 12); c.fillStyle = jew[i % 3 + 3]; c.beginPath(); c.arc(0, -212, 32, 0, 7); c.fill(); c.fillStyle = PALE; c.beginPath(); c.arc(0, -212, 11, 0, 7); c.fill(); c.restore(); }
+      c.fillStyle = jew[2]; c.beginPath(); c.arc(0, 0, 52, 0, 7); c.fill(); c.fillStyle = jew[1]; c.beginPath(); c.arc(0, 0, 30, 0, 7); c.fill(); c.strokeStyle = LEAD; c.lineWidth = 6; for (const r of [54, 196, 248]) { c.beginPath(); c.arc(0, 0, r, 0, 7); c.stroke(); } c.restore();
     }, { cut: true });
     return (G2 = V.daylit(sh));
   }
-  const LAN = function (k) { return [(k & 3) * 128, 0, 128, 512]; }, ROSE = [512, 0, 512, 512];
+  const LAN = function (k, low) { return low ? [(k & 7) * 128, 512, 128, 256] : [(k & 7) * 128, 0, 128, 512]; }, ROSE = [1024, 0, 512, 512];
+
+  const EAST = function (a) { return a < 0 ? 1 : a > 0 ? 4 : 0; };          // the great window: Mary, Brendan, Michael
 
   // a pointed ring in stone: opening w × h (h to the apex), t wide, dep deep, its foot at y 0
   function ogive(w, h, t) {
@@ -168,9 +216,9 @@
     // ---- the glass, seen from the room, in its splays; the way of the cross between
     const list = [], D = F.b ? 0 : 0; void D;
     const depth = F.along ? B.b.w : B.b.d, vOf = function (u) { return u * depth - (depth - F.Bi) / 2; };
-    for (const e of [-1, 1]) BAYS.concat([0.765, 0.905]).forEach(function (u, i) { const v = vOf(u); frame(P, e * (Ti - 0.02), v, LY, LW, min(LH, 3.0), -e, 0); list.push(pane(P, B, F, LAN(i + (e > 0 ? 2 : 0)), e * (Ti - 0.03), v, LY, LW, min(LH, 3.0), -e, 0)); if (i < 5) { const m = v + depth * 0.065; P.box(e * (Ti - 0.03), m, 1.7, 0.05, 0.62, 0.44, OAK); P.box(e * (Ti - 0.06), m, 1.75, 0.02, 0.52, 0.34, 0xd9c9a2); P.box(e * (Ti - 0.075), m, 1.84, 0.015, 0.34, 0.06, 0x6a3a2c); P.box(e * (Ti - 0.075), m, 2.04, 0.015, 0.05, 0.2, 0x6a3a2c); } });
-    for (const q of [[-1.9, 4.6], [0, 5.6], [1.9, 4.6]]) { frame(P, q[0], Bi - 0.02, 2.75, 1.5, q[1], 0, -1); list.push(pane(P, B, F, LAN(q[0] ? 1 : 2), q[0], Bi - 0.03, 2.75, 1.5, q[1], 0, -1)); }
-    for (const e of [-1, 1]) { frame(P, e * 4.75, w0 + 0.02, 4.3, 1.2, 1.9, 0, 1); list.push(pane(P, B, F, LAN(3), e * 4.75, w0 + 0.03, 4.3, 1.2, 1.9, 0, 1)); }
+    for (const e of [-1, 1]) BAYS.concat([0.765, 0.905]).forEach(function (u, i) { const v = vOf(u); frame(P, e * (Ti - 0.02), v, LY, LW, min(LH, 3.0), -e, 0); list.push(pane(P, B, F, LAN(i + (e > 0 ? 3 : 0), true), e * (Ti - 0.03), v, LY, LW, min(LH, 3.0), -e, 0)); if (i < 5) { const m = v + depth * 0.065; P.box(e * (Ti - 0.03), m, 1.7, 0.05, 0.62, 0.44, OAK); P.box(e * (Ti - 0.06), m, 1.75, 0.02, 0.52, 0.34, 0xd9c9a2); P.box(e * (Ti - 0.075), m, 1.84, 0.015, 0.34, 0.06, 0x6a3a2c); P.box(e * (Ti - 0.075), m, 2.04, 0.015, 0.05, 0.2, 0x6a3a2c); } });
+    for (const q of [[-1.9, 4.6], [0, 5.6], [1.9, 4.6]]) { frame(P, q[0], Bi - 0.02, 2.75, 1.5, q[1], 0, -1); list.push(pane(P, B, F, LAN(EAST(q[0])), q[0], Bi - 0.03, 2.75, 1.5, q[1], 0, -1)); }
+    for (const e of [-1, 1]) { frame(P, e * 4.75, w0 + 0.02, 4.3, 1.2, 1.9, 0, 1); list.push(pane(P, B, F, LAN(e > 0 ? 6 : 5, true), e * 4.75, w0 + 0.03, 4.3, 1.2, 1.9, 0, 1)); }
     if (G) B.own(V.boards(null, G.inside, list, "church-glass"));
     // ---- the narthex and the loft over it: the gallery front, the organ
     const LO = 3.5; P.box(0, (w0 + Q.nar) / 2, LO, 2 * Ti, 0.24, Q.nar - w0, 0x5a4030); P.box(0, Q.nar - 0.02, LO - 0.2, 2 * Ti, 0.42, 0.24, OAK);
@@ -237,9 +285,9 @@
     const s = r.side, f = V.faceOf(b, s), G = glass(), depth = s < 2 ? b.d : b.w, list = [], out = [];
     if (G) {
       for (const q of [2, 3, 0, 1]) {
-        if (q === s) { for (const e of [-1, 1]) out.push(V.boardOn(b, s, LAN(3), e * 4.75, 2.7 + 1.95, 0.17, 1.2, 3.9)); out.push(V.boardOn(b, s, ROSE, 0, 7.0, 1.0, 2.6, 2.6)); continue; }
-        if ((q ^ 1) === s) { for (const e of [[-1.9, 4.6], [0, 5.6], [1.9, 4.6]]) out.push(V.boardOn(b, q, LAN(e[0] ? 1 : 2), e[0], 2.6 + e[1] / 2, 0.17, 1.5, e[1])); continue; }
-        const fl = V.faceOf(b, q), o = V.side[s]; BAYS.concat([0.765, 0.905]).forEach(function (u, i) { const c = (0.5 - u) * depth; const p = fl.at(0, LY + LH / 2, 0.17); if (s < 2) p.z = o[1] * c; else p.x = o[0] * c; out.push({ px: LAN(i + (q === 3 ? 2 : 0)), x: p.x, y: p.y, z: p.z, w: LW, h: LH, yaw: fl.yaw }); });
+        if (q === s) { for (const e of [-1, 1]) out.push(V.boardOn(b, s, LAN(e > 0 ? 6 : 5), e * 4.75, 2.7 + 1.95, 0.17, 1.2, 3.9)); out.push(V.boardOn(b, s, ROSE, 0, 7.0, 1.0, 2.6, 2.6)); continue; }
+        if ((q ^ 1) === s) { for (const e of [[-1.9, 4.6], [0, 5.6], [1.9, 4.6]]) out.push(V.boardOn(b, q, LAN(EAST(-e[0])), e[0], 2.6 + e[1] / 2, 0.17, 1.5, e[1])); continue; }
+        const fl = V.faceOf(b, q), o = V.side[s]; BAYS.concat([0.765, 0.905]).forEach(function (u, i) { const c = (0.5 - u) * depth; const p = fl.at(0, LY + LH / 2, 0.17); if (s < 2) p.z = o[1] * c; else p.x = o[0] * c; out.push({ px: LAN(i + (q === 3 ? 3 : 0)), x: p.x, y: p.y, z: p.z, w: LW, h: LH, yaw: fl.yaw }); });
       }
       V.boards(b.group, G.outside, out, "church-glass");
     }
