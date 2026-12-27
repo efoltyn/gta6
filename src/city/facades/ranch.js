@@ -159,8 +159,8 @@
       H.doorColour(door);
       H.doorcase("casing", { col: trim, skin: SK, w: 0.14, lamp: { col: 0xffd79a, side: gS } });
       if (!H.noDoor && !H.driveIn) {
-        const pw = HP.clamp(S * 0.22, 2.6, 3.6), dep = 1.5;
-        const p = H.porch(df, -pw / 2, pw / 2, dep, { deckCol: 0xa8a59c, postCol: trim, post: 0.13, bay: pw, beamB: Math.min(2.6, base - 0.75), beamH: 0.2,
+        const pw = Math.max(HP.clamp(S * 0.22, 2.6, 3.6), H.doorW + 1.2), dep = 1.5;          // (wide enough for a post each side of a double door)
+        const p = H.porch(df, -pw / 2, pw / 2, dep, { deckCol: 0xa8a59c, postCol: trim, post: 0.13, bay: pw, beamB: Math.min(H.doorH + 0.32, base - 0.75), beamH: 0.2,
           ceilCol: trim, skirtCol: 0x8f8c84 });
         H.roofF(df, -pw / 2, pw / 2, 0, dep, { base: p.top, kind: "shed", pitch: 0.26, step: 0.1, eave: 0.2, rake: 0.15, roof: roof, roof2: HP.shade(roof, 0.9),
           soffit: trim, fascia: trim, rakeBoard: true, mat: "asphalt" });

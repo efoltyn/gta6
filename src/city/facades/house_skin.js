@@ -114,12 +114,19 @@
     "      float h = hsk1( c + 19.0 * fi ), h2 = hsk1( c.yx + 7.0 + 31.0 * fi ), t = 6.2832 * h, e = wear > 0.5 && fi > 1.5 && h2 > 0.84 ? 1.0 : 0.0; q = vec2( cos( t ) * q.x - sin( t ) * q.y, sin( t ) * q.x + cos( t ) * q.y );",
     "      float d = mix( abs( q.y ) - 0.31 * ( 1.0 - 4.0 * q.x * q.x ), length( q ) - 0.36, e ), hit = 1.0 - smoothstep( -0.02, 0.02 + 8.0 * s, d );",
     "      lf = mix( lf, mix( col * ( 0.22 + 0.07 * fi ) * ( 0.62 + 0.86 * h2 ) * ( 1.0 + 0.30 * ( 1.0 - smoothstep( 0.0, 0.05, abs( q.y ) ) ) ), fl * ( 0.6 + 1.4 * length( q ) ), e ), hit ); tl = mix( tl, vec2( h2 - 0.5, h - 0.5 ) * 1.3, hit ); }",
-    "    col = mix( mix( col * 0.24, fl, wear > 0.5 ? 0.06 : 0.0 ), lf, a ) * ( 1.0 + 0.3 * ( hskN( p * 2.1 ) - 0.5 ) ); b = tl * a; }",
+    "    col = mix( mix( col * 0.24, fl, wear > 0.5 ? 0.06 : 0.0 ), lf, a ) * ( 1.0 + 0.3 * ( hskN( p * 2.1 ) - 0.5 ) ); b = tl * a;",
+    // (a face of leaves looks every way at once, and most of them up)
+    "    nrm = normalize( nrm + 0.85 * ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ); }",
     "  else {",                                                                     // BOARDS, ROUGH
     "    float r = floor( p.y / 0.19 ), h = hskC( vec2( r, floor( p.x / 2.9 + hsk1( vec2( r, 4.0 ) ) ) ), 0.19, s ); k = 1.0 + 0.24 * ( h - 0.5 ) - 0.62 * hskL( p.y + 0.012, 0.19, 0.012, s ) - 0.45 * mid * hskL( p.x + 2.9 * hsk1( vec2( r, 4.0 ) ), 2.9, 0.007, s ) + mid * 0.16 * ( hskN( vec2( p.x * 2.4, p.y * 62.0 ) ) - 0.5 ); }",
     "  col *= k;",
-    // paint that has had its time: off the boards in flakes, the wood grey under it
-    "  if ( wear > 1.5 && ( id > 1.5 && id < 3.5 || id > 9.5 && id < 10.5 ) ) { float f = hskN( p * vec2( 2.2, 9.0 ) ) * 0.55 + hskN( p * vec2( 14.0, 60.0 ) ) * 0.45; col = mix( col, vec3( 0.44, 0.41, 0.37 ) * ( 0.7 + 0.5 * hskN( vec2( p.x * 3.0, p.y * 80.0 ) ) ), mid * 0.75 * smoothstep( 0.80 - 0.07 * wear, 0.88 - 0.07 * wear, f ) ); }",
+    // paint that has had its time: off the boards in flakes, the wood grey under it. It goes first where water stands,
+    // under a sill and at the wall's foot, and in a patch here and there where the sun has it
+    "  if ( wear > 1.5 && ( id > 1.5 && id < 3.5 || id > 9.5 && id < 10.5 ) )  {",
+    "    float wet = zone > 4.5 ? clamp( vHk.w, 0.0, 1.0 ) : zone > 2.5 && zone < 3.5 ? 1.0 - clamp( vHk.w, 0.0, 1.0 ) : 0.0;",
+    "    float where = max( 0.85 * wet, smoothstep( 0.62, 0.92, hskN( p * vec2( 0.47, 0.71 ) + 41.0 ) ) );",
+    "    float f = 0.50 * hskN( p * vec2( 3.1, 6.3 ) + 5.0 ) + 0.32 * hskN( p * vec2( 11.0, 23.0 ) ) + 0.18 * hskN( p * vec2( 37.0, 90.0 ) ), th = 0.94 - ( 0.22 + 0.06 * wear ) * where, off = smoothstep( th, th + 0.05 + 2.0 * s, f );",
+    "    col = mix( col, mix( vec3( 0.46, 0.43, 0.39 ), col, 0.22 ) * ( 0.8 + 0.35 * hskN( vec2( p.x * 3.0, p.y * 80.0 ) ) ), mid * 0.7 * off ); }",
     "  if ( zone > 0.5 ) { float t = clamp( vHk.w, 0.0, 1.0 );",
     "    if ( zone < 1.5 ) col *= 1.0 - 0.40 * t * t;",
     "    else if ( zone < 3.5 ) { float a = 1.0 - t + 0.45 * ( hskN( p * vec2( 2.6, 5.0 ) ) - 0.5 ); col = mix( col, col * vec3( 0.52, 0.47, 0.40 ), ( 0.42 + 0.14 * wear ) * smoothstep( 0.15, 1.0, a ) ); }",
@@ -156,7 +163,7 @@
       sh.fragmentShader = sh.fragmentShader.replace("void main() {", GLSL + "\nvoid main() {")
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n\thouseSkin( diffuseColor.rgb, normal );");
     };
-    m.customProgramCacheKey = function () { return "house-skin-5"; };
+    m.customProgramCacheKey = function () { return "house-skin-6"; };
     return (MATERIAL = CBZ.softEdge ? (CBZ.softEdge(m), m) : m);
   }
 

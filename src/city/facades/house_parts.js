@@ -187,13 +187,13 @@
     };
     return M;
   }
-  // a convex polygon of [u, v, y] kept where its axis (0 u, 1 v) is >= or <= at
+  // a convex polygon of [u, v, y, and whatever else a corner carries] kept where its axis (0 u, 1 v) is >= or <= at
   function clipPoly(pts, axis, at, keepAbove) {
     const out = [], ins = function (p) { return keepAbove ? p[axis] >= at - 1e-6 : p[axis] <= at + 1e-6; };
     for (let i = 0; i < pts.length; i++) {
       const a = pts[i], b = pts[(i + 1) % pts.length], ia = ins(a), ib = ins(b);
       if (ia) out.push(a);
-      if (ia !== ib) { const t = (at - a[axis]) / (b[axis] - a[axis]); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]); }
+      if (ia !== ib) { const t = (at - a[axis]) / (b[axis] - a[axis]); out.push(a.map(function (v, k) { return v + (b[k] - v) * t; })); }
     }
     return out;
   }
@@ -247,6 +247,7 @@
     H.publish = function (p) {
       if (ctx.grid || !isFinite(ctx.ox) || !isFinite(ctx.oz)) return;
       if (PAL.size > 20000) PAL.clear();
+      p.floors = H.floors;                                      // (filled as they are built; city/house_yard.js keeps its beds and its carport off them)
       PAL.set(palKey(ctx.ox, ctx.oz), p);
     };
     const emit = typeof ctx.lbox === "function" ? ctx.lbox : ctx.dbox;
@@ -371,7 +372,9 @@
     };
     H.tubeF = function (f, a, b, r, col, seg, cap) { if (H.free) mesh.tube(H.at(f, a[0], a[1], a[2]), H.at(f, b[0], b[1], b[2]), r, r, col, seg || 6, cap); };
     // a walk surface in face terms
+    H.floors = [];                                                 // every one of them that lies on the ground before a wall { s, t0, t1, o }
     H.platF = function (f, t0, t1, o0, o1, top) {
+      if (top < 0.6 && o1 > 0.3) H.floors.push({ s: f.s, t0: t0, t1: t1, o: o1 });
       if (!ctx.plat) return;
       const a = H.pt(f, t0, o0), b = H.pt(f, t1, o1);
       ctx.plat(Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.z, b.z), Math.max(a.z, b.z), top);
@@ -594,7 +597,7 @@
         if (H.free) mesh.poly([H.at(f, t0 - cw - x, y0 - 0.045, p), H.at(f, t1 + cw + x, y0 - 0.045, p), H.at(f, t1 + cw + x, y0 - 0.012, sk - 0.005), H.at(f, t0 - cw - x, y0 - 0.012, sk - 0.005)], [H.nrm(f)[0], 1, H.nrm(f)[2]], sc, 1.05);
       }
       if (o.apron) B(f, t0, t1, y0 - 0.42, y0 - 0.14, oA, sk + 0.018, col);
-      if (o.shut) {
+      if (o.shut && shutterRoom(op, f, cw, o.shut.w || 0.5)) {
         const S = o.shut, sw = clamp((op.t1 - op.t0) * (S.w || 0.5), 0.3, 0.7);
         const so0 = sk + 0.005, so1 = sk + 0.045, rc = S.rail != null ? S.rail : shade(S.col, 1.22), ym = (y0 + y1) / 2;
         for (const sg of [-1, 1]) {
@@ -616,6 +619,17 @@
           }
         }
       }
+    };
+    // is there wall enough on this face for every window's open shutters, with a hand of wall between one pair and the next?
+    // (all of a face's windows have them, or none; one over 1.7 m wide never does)
+    const shutterRoom = function (op, f, cw, frac) {
+      const L = (H.openings || []).filter(function (h) { return h.s === f.s; }), wide = function (h) { return !h.door && h.t1 - h.t0 <= 1.7; };
+      const leaf = function (h) { return wide(h) ? cw + 0.035 + clamp((h.t1 - h.t0) * frac, 0.3, 0.7) : cw; };
+      const fits = function (a) {
+        if (Math.min(a.t0 + f.span / 2, f.span / 2 - a.t1) < leaf(a) + 0.1) return false;
+        return !L.some(function (h) { return h !== a && h.y1 > a.y0 && h.y0 < a.y1 && Math.max(h.t0 - a.t1, a.t0 - h.t1) < leaf(a) + leaf(h) + 0.15; });
+      };
+      return L.length ? L.every(function (h) { return !wide(h) || fits(h); }) : fits(op);
     };
     // half a ring standing on the wall, springing from y: a fanlight's or a door's arch
     H.archBand = function (f, tc, y, r0, r1, oA, oB, col) {
@@ -806,6 +820,7 @@
     function slopes(at, R, o, g) {
       const mat = roofMat(o), roof = o.roof, uc = g.uc, vc = g.vc, A = g.A, C = g.C, base = g.base, pitch = g.pitch, drip = DRIP(pitch);
       const cap = o.ridge != null ? o.ridge : shade(roof, 0.86), fasc = o.fascia, metal = mat === "seam" || mat === "corrugated";
+      const shingled = mat === "slate" || mat === "asphalt" || mat === "shake", capCol = shade(roof, 0.93);
       const cut = function (pts) { for (const c of g.clips) { if (Math.abs(c[1]) < 1e8) pts = clipPoly(pts, c[0], c[1], c[2]); if (pts.length < 3) return null; } return pts; };
       const W = function (p) { return at(p[0], p[1], p[2]); };
       const dir = function (u, v, y) { const a = at(0, 0, 0), b = at(u, v, y); return [b[0] - a[0], b[1] - a[1], b[2] - a[2]]; };
@@ -814,7 +829,10 @@
         const L = q.map(W).filter(function (p, i, a) { return !near2(p, a[(i + 1) % a.length]); });
         if (L.length > 2) H.cover(L, dir(n[0], n[1], n[2]), m, col, { at: from ? W(from) : null, bare: bare });
       };
-      const face = function (pts, n, col, k) { const q = cut(pts); if (q) mesh.poly(q.map(W), dir(n[0], n[1], n[2]), col, k); };
+      const face = function (pts, n, col, k) {
+        const each = Array.isArray(k), q = cut(each ? pts.map(function (p, i) { return [p[0], p[1], p[2], k[i]]; }) : pts);
+        if (q) mesh.poly(q.map(W), dir(n[0], n[1], n[2]), col, each ? q.map(function (p) { return p[3]; }) : k);
+      };
       // a cap over the line p-q where two slopes with normals n1, n2 meet
       const ridgeCap = function (p, q, n1, n2, wid) {
         const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], l = Math.hypot(d[0], d[1], d[2]);
@@ -825,7 +843,8 @@
           const wl = Math.hypot(w[0], w[1], w[2]) || 1, dn = w[2] > 0 ? -1 : 1;              // down the slope
           w = [w[0] / wl * dn * wid, w[1] / wl * dn * wid, w[2] / wl * dn * wid];
           const up = 0.035, off = 0.014, e = [n[0] / nl * off, n[1] / nl * off, n[2] / nl * off];
-          face([[p[0], p[1], p[2] + up], [q[0], q[1], q[2] + up], [q[0] + w[0] + e[0], q[1] + w[1] + e[1], q[2] + w[2] + e[2]], [p[0] + w[0] + e[0], p[1] + w[1] + e[1], p[2] + w[2] + e[2]]], n, cap, [1.06, 1.06, 0.92, 0.92]);
+          const leaf = [[p[0], p[1], p[2] + up], [q[0], q[1], q[2] + up], [q[0] + w[0] + e[0], q[1] + w[1] + e[1], q[2] + w[2] + e[2]], [p[0] + w[0] + e[0], p[1] + w[1] + e[1], p[2] + w[2] + e[2]]];
+          if (shingled) cover(leaf, n, mat, capCol, null); else face(leaf, n, cap, [1.06, 1.06, 0.92, 0.92]);
         }
       };
       // the gutter along v = vo (sv: which way is out), and where a downpipe can leave it
@@ -1112,15 +1131,15 @@
     };
 
     /* ---- A PORCH on face f, t0..t1, `dep` deep. ---------------------------------
-       The deck's top is 3 cm UNDER the host's door threshold (0.13): the
-       door opens onto it, never into it. Posts at real spacing (o.bay,
+       The deck's top is level with the host's door threshold (0.13), and a
+       kerbed street's lawn is at 0.125: any lower and the grass covers it. Posts at real spacing (o.bay,
        ~2.4 m), never in the doorway; a beam; a roof (shed / hip / flat / none);
        a rail on the open bays (o.railCol); steps where the walk meets the
        door. o:
          deckCol, postCol, beamCol, post (width) | round (radius: a turned
          or classical column), beamB (beam underside), beamH, roof {...stack
          options, kind}, railCol, skirtCol, ceilCol, noSteps                  */
-    H.DECK = 0.10;
+    H.DECK = 0.135;
     H.porch = function (f, t0, t1, dep, o) {
       const deck = H.DECK;
       H.porches.push({ f: f, t0: t0, t1: t1, dep: dep });
@@ -1163,6 +1182,14 @@
           }
         }
         H.solidF(f, t - pw / 2, t + pw / 2, deck, beamB, po - pw / 2, po + pw / 2);
+      }
+      // no room for a post either side of the door: the roof is carried off the wall, on a knee brace at each end
+      if (!pts.length) for (const t of [t0 + 0.12, t1 - 0.12]) {
+        const w = 0.05, foot = beamB - Math.min(0.85, dep * 0.62), reach = Math.min(dep - 0.12, (beamB - foot) * 1.05);
+        H.fb(f, t - w, t + w, foot - 0.1, beamB, 0.02, 0.15, pc);
+        if (H.free) H.tubeF(f, [t, foot + 0.05, 0.13], [t, beamB - 0.02, reach], 0.052, pc, 4);
+        else H.fb(f, t - w, t + w, beamB - 0.35, beamB, 0.15, reach * 0.5, pc);
+        H.fb(f, t - w, t + w, beamB - 0.1, beamB, 0.15, dep - pw - 0.08, pc);
       }
       // a spindle frieze hung under the beam between the posts
       if (o.frieze != null) {
@@ -1266,10 +1293,11 @@
        went. Laid when the openings are known, clear of them and the porch. */
     H.downpipes = function (sk, o) {
       H.late(function (holes) {
-        // o { y, col }: no gutter to be seen, it lies behind the cornice: the pipe comes out under it
+        // o { y, col }: no gutter to be seen, it lies behind the cornice: the pipe comes out under it. o { only }: on that face alone
+        const only = o && o.only != null ? o.only : null; if (only != null) o = null;
         const R = o ? { kind: "hip", base: o.y, gutter: o.col } : H._main;
         if (!R || R.gutter == null) return;
-        const fs = H.faces.filter(function (f) { return R.kind !== "gable" || (R.axis === "x") === f.horiz; });
+        const fs = H.faces.filter(function (f) { return only != null ? f.s === only : R.kind !== "gable" || (R.axis === "x") === f.horiz; });
         const clear = function (f, t) {
           if (holes.some(function (h) { return h.s === f.s && t + 0.12 > h.t0 - 0.13 && t - 0.12 < h.t1 + 0.13; })) return false;
           if (H.busy.some(function (h) { return h.s === f.s && t + 0.1 > h.t0 && t - 0.1 < h.t1; })) return false;

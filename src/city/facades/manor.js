@@ -51,11 +51,13 @@
 
       // ---- THE PARTI: a main cross gable and a smaller nested one ----------------
       const gS = H.sign(0x3b06);
-      const g1w = HP.clamp(S * 0.36, 3.2, 5.6), g1t = gS * (S / 2 - g1w / 2 - 0.25);
-      const g2w = HP.clamp(S * 0.22, 2.4, 3.6), g2t = -gS * (H.DOOR_CLEAR + g2w / 2 + 0.2);
+      const g1w = HP.clamp(S * 0.36, 3.2, 8.4), g1t = gS * (S / 2 - g1w / 2 - 0.25);
+      const g2w = HP.clamp(S * 0.22, 2.4, 5.4), g2t = -gS * (H.DOOR_CLEAR + g2w / 2 + 0.2);
       const g2On = S >= 13 && !ctx.grid;
+      // the great chimney stands against a side wall, the one no garage is built on (by the door it stood in the hood)
       const chOn = !ctx.grid && S >= 10;
-      const chT = gS * (H.doorW / 2 + 0.95);              // the front chimney, beside the door, opposite the nested gable
+      const sides = H.faces.filter(function (f) { return f.horiz !== df.horiz; });
+      const chF = sides[H.plan && H.plan.garage >= 0 ? (H.plan.garage === sides[0].s ? 1 : 0) : gS > 0 ? 1 : 0], chT = df.out * chF.span * 0.16;
 
       // ---- THE OPENINGS: grouped casements --------------------------------------
       const holes = [];
@@ -65,7 +67,7 @@
         for (let k = 0; k < ST; k++) {
           const front = f.s === df.s;
           const row = H.row(f, k, { per: 3.3, w: front ? 1.6 : 1.3, sill: 0.85, head: 2.3, margin: 1.0,
-            skip: function (t, w) { return front && chOn && Math.abs(t - chT) < 0.75 + w / 2 + 0.15; } });
+            skip: function (t, w) { return chOn && f.s === chF.s && Math.abs(t - chT) < 0.75 + w / 2 + 0.15; } });
           for (const op of row) holes.push(op);
         }
       }
@@ -125,20 +127,29 @@
       const ro = { pitch: pitch, step: 0.14, eave: eave, rake: 0.32, roof: roof, roof2: HP.shade(roof, 0.88),
         soffit: timber, fascia: timber, ridge: HP.shade(roof, 0.8), rakeBoard: true };
       const r = H.roof(Object.assign({ kind: "gable", axis: ridgeX ? "x" : "z", base: base, core: stucco }, ro));
-      const gl = [{ t: g1t, w: g1w, j: 0.18 }];
+      // the main gable ends are half-timbered like the wall under them: studs, two rails and the barge's own rafter line
+      for (const f of H.faces) {
+        if (f.horiz === df.horiz) continue;
+        const half = f.span / 2, o0 = 0.1, o1 = 0.16, B = H.free ? H.mb : H.fb, under = function (t) { return base + (half - Math.abs(t)) * pitch + eave * pitch - 0.22; };
+        for (let i = 0, n = Math.round(f.span / 0.62); i <= n; i++) { const t = -half + 0.08 + (f.span - 0.16) * i / n; if (under(t) - base > 0.35) B(f, t - 0.08, t + 0.08, base + 0.12, under(t), o0, o1, timber); }
+        B(f, -half, half, base - 0.05, base + 0.14, o0, o1 + 0.03, timber);
+        for (const k of [0.34, 0.66]) { const y = base + (half * pitch) * k, e = (half - (y - base) / pitch) - 0.1; if (e > 0.6) B(f, -e, e, y, y + 0.16, o0, o1 + 0.012, timber); }
+      }
+      // (a deep house's roof is low: its gables keep their own steep pitch, and reach back until the slope takes them)
+      const gPitch = Math.max(0.95, pitch), gl = [{ t: g1t, w: g1w, j: 0.18 }];
       if (g2On) gl.push({ t: g2t, w: g2w, j: 0.0 });
       for (const g of gl) {
         // the gable stands a jetty proud of the wall below; its half-timbering
-        H.crossGable(df, g.t, g.w, df.halfN * 0.8, Object.assign({ base: base - (g.j ? 0.25 : 0), core: stucco, coreProj: 0.11 + g.j }, ro));
+        H.crossGable(df, g.t, g.w, Math.min(df.halfN, g.w / 2 * gPitch / pitch + 0.8), Object.assign({}, ro, { base: base - (g.j ? 0.25 : 0), core: stucco, coreProj: 0.11 + g.j, pitch: gPitch }));
         const gy0 = base - (g.j ? 0.25 : 0), half = g.w / 2;
         for (let i = 0; i < 9; i++) {
           const u = (i + 0.5) / 9 * 2 - 1, t = g.t + u * half * 0.92;
-          const yt = gy0 + (half - Math.abs(u) * half) * pitch - 0.2;
+          const yt = gy0 + (half - Math.abs(u) * half) * gPitch - 0.2;
           if (yt - gy0 > 0.3) H.fb(df, t - 0.08, t + 0.08, gy0 + 0.12, yt, 0.11 + g.j, 0.16 + g.j, timber);
         }
         H.fb(df, g.t - half - 0.1, g.t + half + 0.1, gy0 - 0.05, gy0 + 0.14, 0.11 + g.j - 0.02, 0.2 + g.j, timber);
         // a leaded attic casement in the gable
-        if (half * pitch > 1.6) {
+        if (half * gPitch > 1.6) {
           const ya = gy0 + 0.45;
           H.fb(df, g.t - 0.5, g.t + 0.5, ya, ya + 0.9, 0.16 + g.j, 0.19 + g.j, glass);
           for (const tt of [-0.5, 0, 0.5]) H.fb(df, g.t + tt - 0.05, g.t + tt + 0.05, ya, ya + 0.9, 0.16 + g.j, 0.22 + g.j, timber);
@@ -150,7 +161,7 @@
 
       // ---- THE CHIMNEY: a tall front stack with clustered flues -------------------
       if (chOn) {
-        H.chimney({ f: df, t: chT, w: 1.1, dp: 0.62, top: r.top + 0.9, brick: lower, cap: stone, pots: 3, shoulder: Math.max(1.6, base - 1.2) });
+        H.chimney({ f: chF, t: chT, w: 1.1, dp: 0.62, top: r.top + 0.9, brick: lower, cap: stone, pots: 3, shoulder: Math.max(1.6, base - 1.2) });
       }
 
       // ---- THE ENTRANCE: an arched stone surround, a stone step -------------------
