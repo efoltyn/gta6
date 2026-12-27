@@ -33,6 +33,8 @@ really easy to do... more like maps of actual places."
 | `src/warlord/war/maps/island.js` | the desert island, BAKED from desert.js | MAPS |
 | `tools/warlord-bake-island.mjs` | Node baker that writes maps/island.js | MAPS |
 | `src/warlord/war/sim.js` | the war simulation (pure JS, Node-runnable) | SIM |
+| `src/warlord/war/age.js` | what a campaign costs, on maps with an `age` block: bread, snow, elephants, sieges, ships, loyalty, orders from home, war aims, the triumph (Node-runnable) | SIM |
+| `src/warlord/war/tableau.js` | the pieces beside the armies: ships, elephants, carts, camps, siege works, the rider, the triumph | VIEW |
 | `src/warlord/war/ai.js` | faction AI, only calls sim's order API | SIM |
 | `tools/warlord-war-sim.mjs` | headless Node test/benchmark of sim+ai on real maps | SIM |
 | `src/warlord/war/view.js` | three.js 3D map: relief, sea, rivers, paint, towns, armies, camera | VIEW |
@@ -45,7 +47,7 @@ Everything is a classic-script IIFE (no ES modules; three.js is r128 global
 `sim.js`, `ai.js` and every map file MUST run in Node with no DOM and no THREE
 (`globalThis.CBZ`), so tools can test them.
 
-Load order on the page: mapkit.js, maps/*.js, sim.js, ai.js, view.js, ui.js, bridge.js.
+Load order on the page: mapkit.js, maps/*.js, sim.js, age.js, ai.js, tableau.js, view.js, ui.js, bridge.js.
 
 ## 1. Map data format (v1)
 
@@ -183,6 +185,11 @@ G.events: town {town,from,to} battle {phase:start|end, id, tile, att, def, attAr
           sally {town,army,men,against,owner} raise {army,town,men,owner} levy {army,town,men,owner}
           deserters {army,men,tile} destroyed {army,owner,men,tile} cut {army,owner,tile} sacked {town,by}
           war {a,b} peace {a,b} ally {a,b} offer {from,to} dead {faction} win {faction} lose {faction}
+With an age (G.age, else null) also: siege|lifted|works|hunger|fever|sortie|starved|key {town,by,owner}
+          defect {town,owner,to} pass {army,owner,men,eles,left} elephants {owner,by,n} amok {army,owner,n,men}
+          sail {army} storm {army,men} sea {army,a,b,winner,men} season {winter} consuls {owner,names}
+          order|kept|late {order} recall {army,old,name} triumph {owner}
+          and armies carry food (days), eles; order kind "siege" {town} until sim.storm(G, id)
 sim.step(G, days)          sim.takeDirty(G) -> tiles whose owner changed
 sim.order(G, ids, {kind: "move", to: tile} | {kind: "chase", target: armyId} | {kind: "hold"} | {kind: "raise", men?} | {kind: "idle"})
 sim.levy(G, townIndex, men?) -> army    sim.raise(G, armyId, men?)    sim.raisable(G, ti)

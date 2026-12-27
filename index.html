@@ -1,70 +1,73 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#111415"><title>Play Arcade — Browser games</title>
-<meta name="description" content="Play Disaster Survival, Prison Escape, NPC War and nine more free browser games.">
+<meta name="description" content="Play Disaster Survival, Prison Escape, NPC War and 11 more free browser games.">
 <link rel="stylesheet" href="css/fonts.css"><link rel="stylesheet" href="css/portal.css">
 </head><body><header><div class="bar"><a class="brand" href="./" aria-label="Play Arcade home"><i></i>PLAY<span>ARCADE</span></a>
 <nav aria-label="Main navigation"><a href="#spotlight">Spotlight</a><a href="#library">Game library</a></nav></div></header>
 <main><section id="spotlight" aria-label="Featured games"><h1 class="sr">Play Arcade</h1><article class="slide">
-      <img class="scene" src="assets/portal/disaster-survival.jpg" alt="" fetchpriority="high">
+      <img class="scene" src="assets/keyart/survival.jpg" alt="" fetchpriority="high">
       <div class="shade"></div><div class="feature-copy">
         <p class="eyebrow">Spotlight <span>/</span> Survival</p>
-        <h2>Disaster <strong>Survival</strong></h2><p class="intro">When the sea rises, the high ground gets crowded. Find shelter and outlast the island.</p>
+        <h2>Disaster <strong>Survival</strong></h2><p class="intro">When the sea rises, the high ground gets crowded. Find shelter and outlast the island.</p><p class="counts" data-count="survival" hidden></p>
         <a class="play" aria-label="Play Disaster Survival" href="disaster-survival.html"><i></i> Play game</a>
       </div></article><article class="slide" hidden>
-      <img class="scene" src="assets/portal/prison-escape.jpg" alt="" >
+      <img class="scene" src="assets/keyart/escape.jpg" alt="" >
       <div class="shade"></div><div class="feature-copy">
         <p class="eyebrow">Spotlight <span>/</span> Action</p>
-        <h2>Prison <strong>Escape</strong></h2><p class="intro">Find the keys. Get into the armory. Choose your way out of Cell Block Z.</p>
+        <h2>Prison <strong>Escape</strong></h2><p class="intro">Find the keys. Get into the armory. Choose your way out of Cell Block Z.</p><p class="counts" data-count="escape" hidden></p>
         <a class="play" aria-label="Play Prison Escape" href="prison-escape.html"><i></i> Play game</a>
       </div></article><article class="slide" hidden>
-      <img class="scene" src="assets/portal/npc-war.jpg" alt="" >
+      <img class="scene" src="assets/keyart/npcwar.jpg" alt="" >
       <div class="shade"></div><div class="feature-copy">
         <p class="eyebrow">Spotlight <span>/</span> Strategy</p>
-        <h2>NPC <strong>War</strong></h2><p class="intro">Choose two armies, follow the battle and take control of a soldier on the field.</p>
+        <h2>NPC <strong>War</strong></h2><p class="intro">Choose two armies, follow the battle and take control of a soldier on the field.</p><p class="counts" data-count="npcwar" hidden></p>
         <a class="play" aria-label="Play NPC War" href="games/battle.html"><i></i> Play game</a>
       </div></article>
 <div class="controls" hidden><button aria-label="Previous featured game">←</button><output aria-live="polite">01 / 03</output><button aria-label="Next featured game">→</button></div></section>
-<section id="library"><div class="library-head"><h2>Game library</h2><div class="filters" role="group" aria-label="Filter games by genre" hidden><button type="button" aria-pressed="true" data-filter="All">All</button><button type="button" aria-pressed="false" data-filter="Open world">Open world</button><button type="button" aria-pressed="false" data-filter="Survival">Survival</button><button type="button" aria-pressed="false" data-filter="Action">Action</button><button type="button" aria-pressed="false" data-filter="Strategy">Strategy</button><button type="button" aria-pressed="false" data-filter="Racing">Racing</button></div></div><div class="grid"><a class="card" data-genre="Open world" href="the-isles.html">
-    <div class="frame"><img loading="lazy" width="960" height="540" src="assets/portal/the-isles.jpg" alt=""></div>
+<section id="library"><div class="library-head"><h2>Game library</h2><p id="playingNow" class="live" hidden></p><div class="filters" role="group" aria-label="Filter games by genre" hidden><button type="button" aria-pressed="true" data-filter="All">All</button><button type="button" aria-pressed="false" data-filter="Open world">Open world</button><button type="button" aria-pressed="false" data-filter="Survival">Survival</button><button type="button" aria-pressed="false" data-filter="Action">Action</button><button type="button" aria-pressed="false" data-filter="Strategy">Strategy</button><button type="button" aria-pressed="false" data-filter="Racing">Racing</button></div></div><div class="grid"><a class="card" data-genre="Open world" href="the-isles.html">
+    <div class="frame"><img loading="lazy" width="960" height="540" src="assets/keyart/thumb/archipelago.jpg" srcset="assets/keyart/thumb/archipelago.jpg 512w, assets/keyart/archipelago.jpg 1600w" sizes="(max-width:680px) 92vw, (max-width:950px) 30vw, 340px" alt=""></div>
     <div class="info"><span class="genre">Open world</span>
-    <h3>The Isles <span aria-hidden="true">↗</span></h3><p>Sail between five islands and explore their ports.</p></div></a><a class="card" data-genre="Survival" href="shark-sim.html">
-    <div class="frame"><img loading="lazy" width="960" height="540" src="assets/portal/shark-sim.jpg" alt=""></div>
+    <h3>The Isles <span aria-hidden="true">↗</span></h3><p>Sail between five islands and explore their ports.</p><p class="counts" data-count="archipelago" hidden></p></div></a><a class="card" data-genre="Survival" href="shark-sim.html">
+    <div class="frame"><img loading="lazy" width="960" height="540" src="assets/keyart/thumb/sharksim.jpg" srcset="assets/keyart/thumb/sharksim.jpg 512w, assets/keyart/sharksim.jpg 1600w" sizes="(max-width:680px) 92vw, (max-width:950px) 30vw, 340px" alt=""></div>
     <div class="info"><span class="genre">Survival</span>
-    <h3>Shark Sim <span aria-hidden="true">↗</span></h3><p>Eat. Grow. Become the megalodon.</p></div></a><a class="card" data-genre="Survival" href="disaster-survival.html">
-    <div class="frame"><img loading="lazy" width="960" height="540" src="assets/portal/disaster-survival.jpg" alt=""></div>
+    <h3>Shark Sim <span aria-hidden="true">↗</span></h3><p>Eat. Grow. Become the megalodon.</p><p class="counts" data-count="sharksim" hidden></p></div></a><a class="card" data-genre="Survival" href="disaster-survival.html">
+    <div class="frame"><img loading="lazy" width="960" height="540" src="assets/keyart/thumb/survival.jpg" srcset="assets/keyart/thumb/survival.jpg 512w, assets/keyart/survival.jpg 1600w" sizes="(max-width:680px) 92vw, (max-width:950px) 30vw, 340px" alt=""></div>
     <div class="info"><span class="genre">Survival</span>
-    <h3>Disaster Survival <span aria-hidden="true">↗</span></h3><p>100 on an island. One disaster. Last one alive.</p></div></a><a class="card" data-genre="Action" href="prison-escape.html">
-    <div class="frame"><img loading="lazy" width="960" height="540" src="assets/portal/prison-escape.jpg" alt=""></div>
+    <h3>Disaster Survival <span aria-hidden="true">↗</span></h3><p>100 on an island. One disaster. Last one alive.</p><p class="counts" data-count="survival" hidden></p></div></a><a class="card" data-genre="Action" href="prison-escape.html">
+    <div class="frame"><img loading="lazy" width="960" height="540" src="assets/keyart/thumb/escape.jpg" srcset="assets/keyart/thumb/escape.jpg 512w, assets/keyart/escape.jpg 1600w" sizes="(max-width:680px) 92vw, (max-width:950px) 30vw, 340px" alt=""></div>
     <div class="info"><span class="genre">Action</span>
-    <h3>Prison Escape <span aria-hidden="true">↗</span></h3><p>Get the key, slip past the guards and escape Cell Block Z.</p></div></a><a class="card" data-genre="Open world" href="gang-city.html">
-    <div class="frame"><img loading="lazy" width="960" height="540" src="assets/portal/gang-city.jpg" alt=""></div>
+    <h3>Prison Escape <span aria-hidden="true">↗</span></h3><p>Get the key, slip past the guards and escape Cell Block Z.</p><p class="counts" data-count="escape" hidden></p></div></a><a class="card" data-genre="Open world" href="gang-city.html">
+    <div class="frame"><img loading="lazy" width="960" height="540" src="assets/keyart/thumb/city.jpg" srcset="assets/keyart/thumb/city.jpg 512w, assets/keyart/city.jpg 1600w" sizes="(max-width:680px) 92vw, (max-width:950px) 30vw, 340px" alt=""></div>
     <div class="info"><span class="genre">Open world · Desktop · 30 s load</span>
-    <h3>Gang City <span aria-hidden="true">↗</span></h3><p>Work the streets, get behind the wheel and take over turf.</p></div></a><a class="card" data-genre="Open world" href="frontier.html">
+    <h3>Gang City <span aria-hidden="true">↗</span></h3><p>Work the streets, get behind the wheel and take over turf.</p><p class="counts" data-count="city" hidden></p></div></a><a class="card" data-genre="Open world" href="frontier.html">
     <div class="frame"><img loading="lazy" width="960" height="540" src="assets/portal/frontier.jpg" alt=""></div>
     <div class="info"><span class="genre">Open world · Desktop · 30 s load</span>
-    <h3>Frontier <span aria-hidden="true">↗</span></h3><p>Buy land. Build the skyline. Drive across a country.</p></div></a><a class="card" data-genre="Open world" href="stick-city.html">
+    <h3>Frontier <span aria-hidden="true">↗</span></h3><p>Buy land. Build the skyline. Drive across a country.</p><p class="counts" data-count="frontier" hidden></p></div></a><a class="card" data-genre="Open world" href="stick-city.html">
     <div class="frame"><img loading="lazy" width="960" height="540" src="assets/portal/stick-city.jpg" alt=""></div>
     <div class="info"><span class="genre">Open world · Desktop · 30 s load</span>
-    <h3>Stick City <span aria-hidden="true">↗</span></h3><p>Everyone is a stickman. The hat is who you are.</p></div></a><a class="card" data-genre="Action" href="gun-game.html">
-    <div class="frame"><img loading="lazy" width="960" height="540" src="assets/portal/gun-game.jpg" alt=""></div>
+    <h3>Stick City <span aria-hidden="true">↗</span></h3><p>Everyone is a stickman. The hat is who you are.</p><p class="counts" data-count="stickcity" hidden></p></div></a><a class="card" data-genre="Action" href="gun-game.html">
+    <div class="frame"><img loading="lazy" width="960" height="540" src="assets/keyart/thumb/gungame.jpg" srcset="assets/keyart/thumb/gungame.jpg 512w, assets/keyart/gungame.jpg 1600w" sizes="(max-width:680px) 92vw, (max-width:950px) 30vw, 340px" alt=""></div>
     <div class="info"><span class="genre">Action</span>
-    <h3>Gun Game <span aria-hidden="true">↗</span></h3><p>Every kill climbs the ladder. The last rung is fists.</p></div></a><a class="card" data-genre="Strategy" href="games/battle.html">
-    <div class="frame"><img loading="lazy" width="960" height="540" src="assets/portal/npc-war.jpg" alt=""></div>
+    <h3>Gun Game <span aria-hidden="true">↗</span></h3><p>Every kill climbs the ladder. The last rung is fists.</p><p class="counts" data-count="gungame" hidden></p></div></a><a class="card" data-genre="Strategy" href="games/battle.html">
+    <div class="frame"><img loading="lazy" width="960" height="540" src="assets/keyart/thumb/npcwar.jpg" srcset="assets/keyart/thumb/npcwar.jpg 512w, assets/keyart/npcwar.jpg 1600w" sizes="(max-width:680px) 92vw, (max-width:950px) 30vw, 340px" alt=""></div>
     <div class="info"><span class="genre">Strategy</span>
-    <h3>NPC War <span aria-hidden="true">↗</span></h3><p>Build two armies, watch them clash or take control of a fighter.</p></div></a><a class="card" data-genre="Action" href="games/bomb-survivor.html">
-    <div class="frame"><img loading="lazy" width="960" height="540" src="assets/portal/bomb-survivor.jpg" alt=""></div>
+    <h3>NPC War <span aria-hidden="true">↗</span></h3><p>Build two armies, watch them clash or take control of a fighter.</p><p class="counts" data-count="npcwar" hidden></p></div></a><a class="card" data-genre="Action" href="games/bomb-survivor.html">
+    <div class="frame"><img loading="lazy" width="960" height="540" src="assets/keyart/thumb/bombsurvivor.jpg" srcset="assets/keyart/thumb/bombsurvivor.jpg 512w, assets/keyart/bombsurvivor.jpg 1600w" sizes="(max-width:680px) 92vw, (max-width:950px) 30vw, 340px" alt=""></div>
     <div class="info"><span class="genre">Action</span>
-    <h3>Bomb Survivor <span aria-hidden="true">↗</span></h3><p>Fly the bombing run, then switch sides and crew the flak guns.</p></div></a><a class="card" data-genre="Strategy" href="games/warlord.html">
-    <div class="frame"><img loading="lazy" width="960" height="540" src="assets/portal/desert-warlord.jpg" alt=""></div>
+    <h3>Bomb Survivor <span aria-hidden="true">↗</span></h3><p>Bomb the harbor tonight. Live in it tomorrow.</p><p class="counts" data-count="bombsurvivor" hidden></p></div></a><a class="card" data-genre="Strategy" href="games/warlord.html">
+    <div class="frame"><img loading="lazy" width="960" height="540" src="assets/keyart/thumb/warlord.jpg" srcset="assets/keyart/thumb/warlord.jpg 512w, assets/keyart/warlord.jpg 1600w" sizes="(max-width:680px) 92vw, (max-width:950px) 30vw, 340px" alt=""></div>
     <div class="info"><span class="genre">Strategy</span>
-    <h3>Desert Warlord <span aria-hidden="true">↗</span></h3><p>Recruit a desert army. Every fighter you lose stays behind.</p></div></a><a class="card" data-genre="Strategy" href="games/president.html">
-    <div class="frame"><img loading="lazy" width="960" height="540" src="assets/portal/president.jpg" alt=""></div>
+    <h3>Desert Warlord <span aria-hidden="true">↗</span></h3><p>Recruit a desert army. Every fighter you lose stays behind.</p><p class="counts" data-count="warlord" hidden></p></div></a><a class="card" data-genre="Strategy" href="games/president.html">
+    <div class="frame"><img loading="lazy" width="960" height="540" src="assets/keyart/thumb/president.jpg" srcset="assets/keyart/thumb/president.jpg 512w, assets/keyart/president.jpg 1600w" sizes="(max-width:680px) 92vw, (max-width:950px) 30vw, 340px" alt=""></div>
     <div class="info"><span class="genre">Strategy</span>
-    <h3>President <span aria-hidden="true">↗</span></h3><p>One office. The whole world. Stay in power.</p></div></a><a class="card" data-genre="Racing" href="games/race.html">
-    <div class="frame"><img loading="lazy" width="960" height="540" src="assets/portal/bullring.jpg" alt=""></div>
+    <h3>President <span aria-hidden="true">↗</span></h3><p>One office. The whole world. Stay in power.</p><p class="counts" data-count="president" hidden></p></div></a><a class="card" data-genre="Racing" href="games/race.html">
+    <div class="frame"><img loading="lazy" width="960" height="540" src="assets/keyart/thumb/race.jpg" srcset="assets/keyart/thumb/race.jpg 512w, assets/keyart/race.jpg 1600w" sizes="(max-width:680px) 92vw, (max-width:950px) 30vw, 340px" alt=""></div>
     <div class="info"><span class="genre">Racing</span>
-    <h3>Bullring <span aria-hidden="true">↗</span></h3><p>Ten stock cars. A half-mile bowl. Under the lights.</p></div></a></div></section></main>
+    <h3>Bullring <span aria-hidden="true">↗</span></h3><p>Ten stock cars. A half-mile bowl. Under the lights.</p><p class="counts" data-count="race" hidden></p></div></a><a class="card" data-genre="Survival" href="games/ocean.html">
+    <div class="frame"><img loading="lazy" width="960" height="540" src="assets/keyart/thumb/ocean.jpg" srcset="assets/keyart/thumb/ocean.jpg 512w, assets/keyart/ocean.jpg 1600w" sizes="(max-width:680px) 92vw, (max-width:950px) 30vw, 340px" alt=""></div>
+    <div class="info"><span class="genre">Survival</span>
+    <h3>Dead Water <span aria-hidden="true">↗</span></h3><p>Dive the wrecks. Haul up what you find. Something is listening.</p><p class="counts" data-count="deadwater" hidden></p></div></a></div></section></main>
 <footer><span>Play Arcade</span><a href="#spotlight">Back to top ↑</a></footer>
 <script>
 const slides = Array.from(document.querySelectorAll('.slide'));
@@ -85,4 +88,26 @@ filters.addEventListener('click', event => {
   filters.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === current));
   document.querySelectorAll('.card').forEach(card => card.hidden = current.dataset.filter !== 'All' && card.dataset.genre !== current.dataset.filter);
 });
-</script></body></html>
+/* HOW MANY: src/core/playcounts.js asks for the numbers of whatever this page
+   calls its menu, the first in the order first. What is not known is not shown. */
+(function () {
+  const lines = Array.from(document.querySelectorAll('[data-count]')), total = document.getElementById('playingNow');
+  const near = n => { const r = n.getBoundingClientRect(); return r.width ? Math.abs((r.top + r.bottom) / 2 - innerHeight / 2) : 1e9; };
+  const say = (n, one, more) => window.CBZ.playCounts.short(n) + ' ' + (n === 1 ? one : more);
+  window.CBZ = { menu: {
+    open: () => true, game: () => null,
+    order: () => [...new Set(lines.map(n => [near(n), n.dataset.count]).sort((a, b) => a[0] - b[0]).map(e => e[1]))],
+    paint: () => {
+      const C = window.CBZ.playCounts; if (!C) return;
+      let all = 0; const seen = {};
+      lines.forEach(n => {
+        const id = n.dataset.count, c = C.read(id), key = [c.now, c.plays, c.views].join();
+        if (!seen[id]) { seen[id] = 1; all += c.now || 0; }
+        if (n._is === key) return; n._is = key;
+        n.hidden = !c.now && !c.plays && !c.views;
+        n.innerHTML = (c.now ? '<b class="live">' + say(c.now, 'playing', 'playing') + '</b>' : '') + (c.plays ? '<b>' + say(c.plays, 'play', 'plays') + '</b>' : '') + (c.views ? '<b>' + say(c.views, 'view', 'views') + '</b>' : '');
+      });
+      total.hidden = !all; if (all) total.textContent = say(all, 'person playing now', 'people playing now');
+    } } };
+})();
+</script><script src="src/core/playcounts.js" defer></script></body></html>

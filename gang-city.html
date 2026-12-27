@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-<script>(function(w){var have=w.__cbzHave={},n={};w.__cbzLost=0;w.__cbzGot=function(u,k){if(k?have[k]:!w.__cbzLost)return;w.__cbzLost=0;n[u]=(n[u]||0)+1;if(n[u]<4){document.write('<script src="'+u+(u.indexOf("?")<0?"?":"&")+"again="+n[u]+'" onerror="__cbzLost=1"><\/script><script>__cbzGot("'+u+'","'+k+'")<\/script>');return;}w.stop();var d=document.createElement("div");d.id="cbzHalf";d.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;background:#0b0d10;color:#fff;font:600 19px/1.45 Fredoka,Arial,sans-serif;text-align:center";d.innerHTML='<div>Part of the game did not arrive.<br>Check your connection and try again.</div><button style="font:700 19px/1 Fredoka,Arial,sans-serif;padding:17px 34px;border:0;border-radius:999px;background:#39d16a;color:#06210f">Try again</button>';d.lastChild.onclick=function(){location.reload();};w.addEventListener("online",function(){location.reload();});(document.body||document.documentElement).appendChild(d);};})(window)</script><script src="bundles/gang-city-01.js?v=91a6f1879a03" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-01.js?v=91a6f1879a03","bundles/gang-city-01.js")</script>
+<script>(function(w){var have=w.__cbzHave={},n={};w.__cbzLost=0;w.__cbzGot=function(u,k){if(k?have[k]:!w.__cbzLost)return;w.__cbzLost=0;n[u]=(n[u]||0)+1;if(n[u]<4){document.write('<script src="'+u+(u.indexOf("?")<0?"?":"&")+"again="+n[u]+'" onerror="__cbzLost=1"><\/script><script>__cbzGot("'+u+'","'+k+'")<\/script>');return;}w.stop();var d=document.createElement("div");d.id="cbzHalf";d.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;background:#0b0d10;color:#fff;font:600 19px/1.45 Fredoka,Arial,sans-serif;text-align:center";d.innerHTML='<div>Part of the game did not arrive.<br>Check your connection and try again.</div><button style="font:700 19px/1 Fredoka,Arial,sans-serif;padding:17px 34px;border:0;border-radius:999px;background:#39d16a;color:#06210f">Try again</button>';d.lastChild.onclick=function(){location.reload();};w.addEventListener("online",function(){location.reload();});(document.body||document.documentElement).appendChild(d);};})(window)</script><script src="bundles/gang-city-01.js?v=e3a2886c196d" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-01.js?v=e3a2886c196d","bundles/gang-city-01.js")</script>
 
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="mobile-web-app-capable" content="yes" />
@@ -16,22 +16,23 @@
 
 
 <link rel="stylesheet" href="css/base.css">
-<link rel="stylesheet" href="css/hud.css?v=respawn1227+nukerocket1213+trunkped1214+fix1214+front1221+map1224+career1226+freedom1226+command1226">
+<link rel="stylesheet" href="css/hud.css?v=real1227b+nukerocket1213+trunkped1214+fix1214+front1221+map1224+career1226+freedom1226+command1226">
 <link rel="stylesheet" href="css/survival_hud.css?v=pace1015">
-<link rel="stylesheet" href="css/screens.css?v=answers1224">
-<link rel="stylesheet" href="css/shark_title.css?v=thumb1222b+frboot">
+<link rel="stylesheet" href="css/screens.css?v=real1227b">
+<link rel="stylesheet" href="css/shark_title.css?v=real1227b+frboot">
 <link rel="stylesheet" href="css/mobile.css?v=meter1227+thumb1222b+frboot+front1221">
 <link rel="stylesheet" href="css/inventory.css?v=haskbd1014">
 <link rel="stylesheet" href="css/city.css?v=one1224">
-<link rel="stylesheet" href="css/race_hud.css?v=rh1226">
+<link rel="stylesheet" href="css/race_hud.css?v=real1227b">
 <link rel="stylesheet" href="css/campaign.css?v=horse1227+street1226+motion1226">
 <link rel="stylesheet" href="css/interact_touch.css?v=meter1227">
-<link rel="stylesheet" href="css/title_hub.css?v=thumb1222b+frboot+stories1226+career1226+freedom1226b">
+<link rel="stylesheet" href="css/title_hub.css?v=real1227b+frboot+stories1226+career1226+freedom1226b">
 <link rel="stylesheet" href="css/gunsmith.css?v=range1226">
 <meta name="description" content="An open city with gangs, cops, cars, planes and boats. Pick a story and take over.">
 <script>window.CBZ=Object.assign(window.CBZ||{},{"START_MODE":"city"});</script>
 </head>
 <body class="campaign-build">
+<script src="src/core/loadscreen.js?v=real1227" onerror="__cbzLost=1"></script><script>__cbzGot("src/core/loadscreen.js?v=real1227","")</script>
 <script>
 /* FIRST PAINT IS THE RIGHT GAME. The #title markup below holds every game's
    card, and with no body.mode-* class the CSS shows the PRISON's (Cell Block
@@ -42,25 +43,33 @@
    same body classes state.js's setMode toggles go on now; setMode later
    re-applies them, so there is still one set of classes and one owner.
    The resolution mirrors src/config.js exactly (?mode= beats a page's
-   START_MODE, then the menu's remembered game); keep the two in step.
-   Shark pages also get html.boot-sharksim + the ocean boot screen
-   (css/shark_title.css; modes/shark_title.js takes it down): CrazyGames
-   rejected the build for "a quick shot of another game at the start". */
+   START_MODE, then the menu's remembered game, and Gang City for whoever has
+   none yet or whose last game has a page of its own); keep the two in step.
+   A page that goes straight into its game has no menu to show first: the shark's
+   (modes/shark_title.js; only a page that was asked for the shark: having played
+   it last is no reason to be dropped into it) and the President's
+   (city/president_game.js) are under their loading screen from the first paint.
+   CrazyGames rejected the build for "a quick shot of another game at the start". */
 (function(){try{var C=window.CBZ||{},m=null;
 try{m=new URLSearchParams(location.search).get("mode");}catch(e){}
 if(!m)m=C.START_MODE;
-if(C.FRONTIER || new URLSearchParams(location.search).get("frontier")==="1"){
+var asked=m,q=new URLSearchParams(location.search),front=C.FRONTIER||q.get("frontier")==="1";
+if(!m&&!front&&!q.has("president")&&!q.has("slice")){
+  try{m=localStorage.getItem("cbz.hub.last");}catch(e){}
+  // Frontier is this page with ?frontier=1: say so before anybody reads the address
+  if(m==="frontier"){front=true;m="city";q.set("frontier","1");history.replaceState(null,"",location.pathname+"?"+q+location.hash);}
+}
+if(front){
   document.body.classList.add("frontier-boot");
   document.title="Frontier";
   if(!m)m="city";
 }
-if(!m){try{m=localStorage.getItem("cbz.hub.last");}catch(e){}}
-var cls={city:["mode-city"],survival:["mode-survival"],gungame:["mode-gungame"],sharksim:["mode-survival","mode-sharksim"],archipelago:["mode-survival","mode-archipelago"],escape:[]}[m];
-if(!cls)return;
+var K={city:["mode-city"],survival:["mode-survival"],gungame:["mode-gungame"],sharksim:["mode-survival","mode-sharksim"],archipelago:["mode-survival","mode-archipelago"],escape:[]},cls=K[m]||K.city,L=C.loadScreen;
 for(var i=0;i<cls.length;i++)document.body.classList.add(cls[i]);
-if(m==="sharksim"){document.documentElement.classList.add("boot-sharksim");
-var b=document.createElement("div");b.id="sharkBoot";b.innerHTML='<div class="sb-mark">SHARK SIM</div><div class="sb-bar"><i></i></div>';
-document.body.appendChild(b);}}catch(e){}})();
+if(!L)return;
+if(q.get("president"))L.load("president",{cut:true,slot:"president.page",steps:[["page",6000],["rest",26000]]}).step("page");
+else if(asked==="sharksim"){L.load("sharksim",{cut:true,slot:"sharksim.page",steps:[["page",6000],["boot:reset",2500],["boot:frames",4000]]}).step("page");
+document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 </script>
 <div id="game"></div>
 
@@ -90,7 +99,6 @@ document.body.appendChild(b);}}catch(e){}})();
   <div id="compass" class="panel"><div id="compassArrow">▲</div><span id="compassDist">--</span></div>
 
   <canvas id="minimap" class="panel" width="112" height="168"></canvas>
-  <div id="simHud" class="panel"></div>
 
   
   <div id="survBars">
@@ -144,7 +152,7 @@ document.body.appendChild(b);}}catch(e){}})();
     <div class="hub-hero">
     
     <div class="mode-escape-only">
-      <div class="logo">CELL BLOCK <span class="z">Z</span></div>
+      <div class="logo">PRISON <span class="z">ESCAPE</span></div>
       <div id="roleSelect" class="role-select" aria-label="Choose role">
         <button class="role-btn active" type="button" data-role="inmate">
           <span>Inmate</span>
@@ -302,22 +310,11 @@ document.body.appendChild(b);}}catch(e){}})();
       <button class="new-life-btn mode-city-only" id="newLifeBtn" type="button"><span>New Life</span></button>
     </div>
     <a href="./" id="portalHome"><span aria-hidden="true">‹</span> All games</a></div>
-    <script>
-    // City menus paint while the rest of the scripts are still arriving.
-    (function(){
-      if(!document.body.classList.contains("mode-city"))return;
-      var play=document.getElementById("playBtn");
-      play.disabled=true; play.textContent="Loading…";
-      document.addEventListener("DOMContentLoaded",function(){
-        play.disabled=false; play.textContent="Play";
-      },{once:true});
-    })();
-    </script>
-
     
     <div id="modeSelect" class="mode-select" hidden><button class="mode-btn active" type="button" data-mode="city">Gang City</button></div>
   </div>
 </div>
+<script src="bundles/gang-city-02.js?v=b5aa0d9cf151" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-02.js?v=b5aa0d9cf151","bundles/gang-city-02.js")</script>
 
 
 <div id="pause" class="screen hidden">
@@ -377,28 +374,44 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <script src="src/vendor/noise.js" onerror="__cbzLost=1"></script><script>__cbzGot("src/vendor/noise.js","")</script>
 
-<script src="bundles/gang-city-02.js?v=4244caa12cbc" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-02.js?v=4244caa12cbc","bundles/gang-city-02.js")</script>
+<script src="bundles/gang-city-03.js?v=eda30bda71e8" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-03.js?v=eda30bda71e8","bundles/gang-city-03.js")</script>
 
-<script src="bundles/gang-city-03.js?v=bfd099cea3bc" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-03.js?v=bfd099cea3bc","bundles/gang-city-03.js")</script>
+<script src="bundles/gang-city-04.js?v=57f3e9c7f683" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-04.js?v=57f3e9c7f683","bundles/gang-city-04.js")</script>
+<script src="bundles/gang-city-05.js?v=a6466e8ca921" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-05.js?v=a6466e8ca921","bundles/gang-city-05.js")</script>
+<script src="bundles/gang-city-06.js?v=79123cf67bcf" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-06.js?v=79123cf67bcf","bundles/gang-city-06.js")</script>
+<script src="bundles/gang-city-07.js?v=4ebd7ed1f1cc" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-07.js?v=4ebd7ed1f1cc","bundles/gang-city-07.js")</script>
 
-<script src="bundles/gang-city-04.js?v=59647e161da7" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-04.js?v=59647e161da7","bundles/gang-city-04.js")</script>
 
 
-<script src="bundles/gang-city-05.js?v=96537cf3805a" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-05.js?v=96537cf3805a","bundles/gang-city-05.js")</script>
-<script src="bundles/gang-city-06.js?v=dc7c5ccce998" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-06.js?v=dc7c5ccce998","bundles/gang-city-06.js")</script>
-<script src="bundles/gang-city-07.js?v=ba5dd59798a6" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-07.js?v=ba5dd59798a6","bundles/gang-city-07.js")</script>
-<script src="bundles/gang-city-08.js?v=8bdf40dd8d6c" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-08.js?v=8bdf40dd8d6c","bundles/gang-city-08.js")</script>
-<script src="bundles/gang-city-09.js?v=57b825097b99" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-09.js?v=57b825097b99","bundles/gang-city-09.js")</script>
-<script src="bundles/gang-city-10.js?v=00af72f7d551" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-10.js?v=00af72f7d551","bundles/gang-city-10.js")</script>
-<script src="bundles/gang-city-11.js?v=f2c14c2c27c7" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-11.js?v=f2c14c2c27c7","bundles/gang-city-11.js")</script>
-<script src="bundles/gang-city-12.js?v=a250a62d7caf" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-12.js?v=a250a62d7caf","bundles/gang-city-12.js")</script>
-<script src="bundles/gang-city-13.js?v=fe90be49626d" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-13.js?v=fe90be49626d","bundles/gang-city-13.js")</script>
-<script src="bundles/gang-city-14.js?v=c348e047474c" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-14.js?v=c348e047474c","bundles/gang-city-14.js")</script>
-<script src="bundles/gang-city-15.js?v=8c06b3e60331" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-15.js?v=8c06b3e60331","bundles/gang-city-15.js")</script>
 
-<script src="bundles/gang-city-16.js?v=8a5122622e01" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-16.js?v=8a5122622e01","bundles/gang-city-16.js")</script>
+
+
+
+
+
+
+
+<script src="bundles/gang-city-08.js?v=e6a52ce15e90" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-08.js?v=e6a52ce15e90","bundles/gang-city-08.js")</script>
+<script src="bundles/gang-city-09.js?v=cd0de15e3f4d" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-09.js?v=cd0de15e3f4d","bundles/gang-city-09.js")</script>
+<script src="bundles/gang-city-10.js?v=aac6d0eb3efd" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-10.js?v=aac6d0eb3efd","bundles/gang-city-10.js")</script>
+<script src="bundles/gang-city-11.js?v=58b95cd41629" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-11.js?v=58b95cd41629","bundles/gang-city-11.js")</script>
+<script src="bundles/gang-city-12.js?v=ac19059b7c2b" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-12.js?v=ac19059b7c2b","bundles/gang-city-12.js")</script>
+<script src="bundles/gang-city-13.js?v=5845bf6f2034" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-13.js?v=5845bf6f2034","bundles/gang-city-13.js")</script>
+
+
+
+
+
+
+<script src="bundles/gang-city-14.js?v=21a5287884d2" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-14.js?v=21a5287884d2","bundles/gang-city-14.js")</script>
+<script src="bundles/gang-city-15.js?v=0e76b6520e81" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-15.js?v=0e76b6520e81","bundles/gang-city-15.js")</script>
+<script src="bundles/gang-city-16.js?v=f152c055f9f2" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-16.js?v=f152c055f9f2","bundles/gang-city-16.js")</script>
+
+
+<script src="bundles/gang-city-17.js?v=ed49e99ae384" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-17.js?v=ed49e99ae384","bundles/gang-city-17.js")</script>
+<script src="bundles/gang-city-18.js?v=468741082441" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-18.js?v=468741082441","bundles/gang-city-18.js")</script>
 <script src="src/frontier/far_things.js?v=real1227" onerror="__cbzLost=1"></script><script>__cbzGot("src/frontier/far_things.js?v=real1227","")</script>
-<script src="bundles/gang-city-17.js?v=1db5ac7bf526" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-17.js?v=1db5ac7bf526","bundles/gang-city-17.js")</script>
-<script src="bundles/gang-city-18.js?v=f609de37d9fc" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-18.js?v=f609de37d9fc","bundles/gang-city-18.js")</script>
+<script src="bundles/gang-city-19.js?v=1db5ac7bf526" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-19.js?v=1db5ac7bf526","bundles/gang-city-19.js")</script>
+<script src="bundles/gang-city-20.js?v=f8db278cfe4d" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-20.js?v=f8db278cfe4d","bundles/gang-city-20.js")</script>
 </body>
 </html>
