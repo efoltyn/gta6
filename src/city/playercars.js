@@ -1519,7 +1519,9 @@
     const front = seats.filter((s) => s.row === 0);
     const benchFront = front.length === 3;
     const lastZ = seats[seats.length - 1].z;
-    const bpZ = (zTR + zTF) * 0.5;
+    // the B-pillar stands behind the front door. Two doors: a slim one, at the shut line, or none where the roof ends before it
+    const fd = (o.doors || []).filter((d) => !d.row)[0], two = !!fd && !(o.doors || []).some((d) => d.row), bpD = two ? 0.05 : 0.10;
+    const bpZ = fd ? fd.z0 - bpD * 0.5 - 0.004 : (zTR + zTF) * 0.5, post = !two || bpZ - bpD * 0.5 > zTR;
     const RAKE = 0.42;
 
     // ---- THE BOX. Sealed on five sides; the sixth is the glass. -----------
@@ -1557,6 +1559,28 @@
     });
     const fwH = Math.max(0.12, dashTopY - 0.05 - floorY);
     A.box(cabW - 0.12, fwH, 0.07, 0, floorY + fwH * 0.5, zF - 0.05, TONE.struct);          // firewall
+    // where the box meets the holes of the doors: a wall at each end of the hole and a floor along its sill, from the
+    // jamb in to the box. Without them one sees the tyre past the end of the firewall, and the road beside the carpet
+    (o.doors || []).forEach(function (d) {
+      if (!d.jamb) return;
+      const s = d.side, xi = halfW - 0.075, pos = [], nor = [];
+      const quad = function (a, b, y0, y1, n) {
+        const c = [xi, y1 == null ? b[1] : y1, b[2]], e = [xi, y0 == null ? a[1] : y0, a[2]], u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [e[0] - a[0], e[1] - a[1], e[2] - a[2]];
+        const out = ((u[1] * w[2] - u[2] * w[1]) * n[0] + (u[2] * w[0] - u[0] * w[2]) * n[1] + (u[0] * w[1] - u[1] * w[0]) * n[2]) * s > 0;
+        (out ? [a, b, c, a, c, e] : [a, c, b, a, e, c]).forEach(function (q) { pos.push(q[0] * s, q[1], q[2]); nor.push(n[0], n[1], n[2]); });
+      };
+      // (all of it goes 3 cm on under the shut door, as its rubber does: the bare sill shone there like daylight)
+      const lip = 0.030, sillY = (q) => q[1] - floorY < 0.02 ? q[1] + 0.005 : floorY;      // (a higher sill has its own drop: carbody.js)
+      [[d.jamb[0], [0, 0, 1]], [d.jamb[1], [0, 0, -1]]].forEach(function (e) { const L = e[0].map((q) => [q[0] + lip, q[1], q[2] + e[1][2] * 0.004]); for (let i = 0; i + 1 < L.length; i++) if (L[i][0] > xi || L[i + 1][0] > xi) quad(L[i], L[i + 1], null, null, e[1]); });
+      const rub = d.jamb[2].map((q) => [q[0], q[1] + 0.005, q[2]]);
+      for (let i = 0; i + 1 < rub.length; i++) { const a = rub[i], b = rub[i + 1], A2 = [a[0] + lip, a[1], a[2]], B2 = [b[0] + lip, b[1], b[2]]; [[A2, a, b], [A2, b, B2]].forEach(function (t) { (s > 0 ? [t[0], t[1], t[2]] : [t[0], t[2], t[1]]).forEach(function (q) { pos.push(q[0] * s, q[1], q[2]); nor.push(0, 1, 0); }); }); }
+      for (let i = 0; i + 1 < d.jamb[2].length; i++) { const a = d.jamb[2][i], b = d.jamb[2][i + 1]; if (a[0] > xi || b[0] > xi) quad([a[0], sillY(a), a[2]], [b[0], sillY(b), b[2]], floorY - 0.012, floorY - 0.012, [0, 1, 0]); }
+      if (!pos.length) return;
+      const g = new THREE.BufferGeometry(), ix = [];
+      for (let i = 0; i < pos.length / 3; i++) ix.push(i);
+      g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(ix);
+      A.put(g, TONE.carpet);
+    });
     // a tailgate car's room runs on to the tail (carbody.js cutLid's box is its
     // cargo floor): no wall across it, or the open gate looks at a bulkhead
     if (!o.openRear) A.box(cabW - 0.12, wallH, 0.07, 0, floorY + wallH * 0.5, zR + 0.05, TONE.struct);      // rear bulkhead
@@ -1574,7 +1598,7 @@
       // from both front seats, as a second pale pillar floating in the glass a
       // hand's width from the body's own (measured in the car-showcase FP plates)
       if (roofed) A.bar([xIn, beltY - 0.02, zR + 0.05], [xTop, roofY - 0.065, zTR + 0.01], 0.07, 0.04, TONE.head);   // C-pillar
-      if (roofed && !spine) A.box(0.045, gh - 0.06, 0.10, s * ((halfW - 0.09) + (roofW * 0.5 - 0.07)) * 0.5, beltY + gh * 0.5 - 0.03, bpZ, TONE.head, 0, 0, s * Math.atan2((halfW - 0.09) - (roofW * 0.5 - 0.07), gh));   // B-pillar
+      if (roofed && !spine && post) A.box(0.045, gh - 0.06, bpD, s * ((halfW - 0.09) + (roofW * 0.5 - 0.07)) * 0.5, beltY + gh * 0.5 - 0.03, bpZ, TONE.head, 0, 0, s * Math.atan2((halfW - 0.09) - (roofW * 0.5 - 0.07), gh));   // B-pillar
       // grab handles over every passenger door
       seats.forEach(function (st) {
         if (st.side !== s || st.isDriver || !roofed || spine) return;
@@ -2661,6 +2685,8 @@
     // or an SUV's cargo floor (the third row lives there on a six-seater)
     // (a mid-engine car's glass stops at backGlassR: the room ends at the
     // engine bulkhead there, not under the painted cover behind it)
+    // the inside of a door's hole, from the sill up to the belt: [x, y, z] at its back edge, at its front edge, and along the sill
+    const jambOf = (d) => { const at = (z, i) => { const p = B.section(z).pts[i]; return [p[0] - (S.jamb || 0.09), p[1], z]; }, up = [P.R, P.F, P.M, P.S, P.G0]; return [up.map((i) => at(d.z0, i)), up.map((i) => at(d.z1, i)), [0, 0.25, 0.5, 0.75, 1].map((t) => at(d.z0 + (d.z1 - d.z0) * t, P.R))]; };
     const cabRear = (S.backGlassR != null && !S.flat ? Math.max(S.zDeck, S.backGlassR - 0.1) : S.zDeck) + 0.05;
     const spans = [];
     B.doors.forEach(function (D) { if (D.spec.side > 0) spans.push([D.spec.z0, D.spec.z1]); });
@@ -2683,7 +2709,7 @@
       zTR: S.zRoofR, zTF: S.zRoofF, roofW: (xRail - 0.05) * 2,
       beltY: midCab.yEdge, roofY: S.open ? midCab.yEdge + 0.52 : S.yRoof - S.roofCrown - 0.02,      // (an open car: the sky is where a head needs it)
       floorY: S.floorY, rows: b.rows, doorSpans: spans, seatLayout: b.seats || undefined,
-      doors: S.doors.map((d) => ({ id: d.id, side: d.side, row: d.row, z0: d.z0, z1: d.z1 })),
+      doors: S.doors.map((d) => ({ id: d.id, side: d.side, row: d.row, z0: d.z0, z1: d.z1, jamb: jambOf(d) })),
       // a tailgate opens onto the cargo floor (no back wall to the room)
       openRear: !!(B.lid && B.lid.kind === "gate"), open: !!S.open,
     });
