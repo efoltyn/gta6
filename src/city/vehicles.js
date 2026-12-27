@@ -3653,14 +3653,6 @@
     };
   };
 
-  // Per-model trim on the LEGACY BOX RIG. The branch table moved to
-  // city/carparts.js (applyBoxIdentity) — the same file that owns the brand
-  // design languages for the unified visuals — so all model identity lives in
-  // one place. Accepts both new fictional designStyles and old strings.
-  function addModelIdentity(grp, model, d) {
-    if (CBZ.carParts && CBZ.carParts.applyBoxIdentity) CBZ.carParts.applyBoxIdentity(grp, model, d);
-  }
-
   // Every named model has a stable body class. The old random fallback could
   // turn a Prius or a Yellow Cab into a pickup/van, which made the traffic mix
   // look broken rather than varied. Unknown models fall back to a normal sedan.
@@ -4095,7 +4087,6 @@
         intake.position.set(side * w * 0.505, 0.78 + (hullY - 0.72), -len * 0.05); grp.add(intake);
       });
     }
-    addModelIdentity(grp, model, { w, len, hullH, hullY, roofW, roofH, roofY, roofZ, paint, trim });
 
     // shared FRONT FASCIA: a dark grille + a slim bumper bar so every nose has a
     // face (and a chrome-ish bumper at the tail). Cheap boxes; one trim material.

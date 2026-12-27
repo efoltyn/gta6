@@ -51,7 +51,7 @@
           return m;
         }
         if (role === "lightFront") return cmat(0x222018, { emissive: 0xfff2cc, ei: 1.15 });
-        if (role === "lightTail") return cmat(0x220404, { emissive: 0xff2020, ei: 1.1 });
+        if (role === "lightTail") return cmat(0x220202, { emissive: 0xff0805, ei: 1.1 });
         const fallbackColor = {
           glass: 0x10161c, chrome: 0xc8ccd2, metal: 0xc8ccd2, rim: 0xb9bdc4, autoGlass: 0x10161c, wheel: 0x2a2c30,
           tire: 0x14161a, plastic: 0x1b1d20, interior: 0x0d0e10,
@@ -114,11 +114,28 @@
   });
   const _fv = new THREE.Vector3(), _fm = new THREE.Matrix4();
   const ENV_K_NIGHT = 0.1;
+  /* AND POLISHED METAL SEES A ROAD THE SUN LIES ON. The street in the baked picture is
+     dark, so that a flank has its line; chrome that faces ahead mirrored nothing else
+     and was black, and on a tier without the picture all of it was. What it mirrors
+     never falls under this: sky above, a dark line at the horizon, light asphalt nearer by. */
+  const METAL = [
+    "#ifdef STANDARD",
+    "{",
+    "  float cbzM = smoothstep( 0.6, 0.95, metalnessFactor ) * ( 1.0 - 0.55 * smoothstep( 0.12, 0.40, roughnessFactor ) );",
+    "  if ( cbzM > 0.0 ) {",
+    "    float cbzRy = dot( reflect( - normalize( vViewPosition ), normal ), viewMatrix[ 1 ].xyz );",
+    "    float cbzRoad = mix( 0.07, 0.40, smoothstep( 0.03, 0.75, - cbzRy ) );",
+    "    outgoingLight = max( outgoingLight, diffuseColor.rgb * mix( cbzRoad, 0.62, smoothstep( -0.03, 0.03, cbzRy ) ) * cbzM * cbzEnvK );",
+    "  }",
+    "}",
+    "#endif",
+    "#include <opaque_fragment>",
+  ].join("\n");
   function envHook(shader) {
     shader.uniforms.cbzEnvK = ENV_K;
     shader.fragmentShader = "uniform float cbzEnvK;\n" + shader.fragmentShader.replace(
       "#include <envmap_physical_pars_fragment>",
-      THREE.ShaderChunk.envmap_physical_pars_fragment.replace(/\* envMapIntensity;/g, "* envMapIntensity * cbzEnvK;"));
+      THREE.ShaderChunk.envmap_physical_pars_fragment.replace(/\* envMapIntensity;/g, "* envMapIntensity * cbzEnvK;")).replace("#include <opaque_fragment>", METAL);
   }
   /* ---- METALLIC PAINT: flop + flake (paint materials only) ----------------
      A metallic paint is not "a shinier solid". Its aluminium flakes lie
@@ -130,8 +147,21 @@
      solid and metallic paint share ONE program. The glint cell is 3 mm in
      the car's own frame and fades out by 3.5 m, before a cell drops under a
      pixel and turns into shimmer. No uv needed (the loft has none). */
+  /* CAR GLASS IS A DARK TINT WITH A PICTURE OF THE SKY LAID OVER IT. Blended as
+     one colour the picture is thinned by the very alpha the tint has and the
+     tint's own diffuse light lies over the seats as milk; divided by the alpha
+     first, the reflection adds to what is behind the pane at full strength. */
+  function glassHook(shader) {
+    envHook(shader);
+    shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>",
+      "#ifdef USE_TRANSMISSION\n\toutgoingLight /= max( diffuseColor.a, 0.25 );\n#endif\n#include <opaque_fragment>");
+  }
   function paintHook(shader) {
     envHook(shader);
+    shader.uniforms.cbzPearl = this._pearlU || (this._pearlU = { value: new THREE.Vector4(0, 0, 0, 0) });
+    // the coat mirrors, the colour under it is only lit: the sky's fill is held back and the sky's picture is not
+    shader.fragmentShader = shader.fragmentShader.replace("#include <lights_fragment_maps>",
+      "#include <lights_fragment_maps>\n#if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )\n\tiblIrradiance *= 0.72;\n\t#ifdef USE_CLEARCOAT\n\tclearcoatRadiance *= 2.1;\n\t#endif\n#endif");
     shader.uniforms.cbzFire = FIRE;
     shader.uniforms.cbzFlake = this._flakeU || (this._flakeU = { value: 0 });
     // (cbzDent: city/crashdeform.js writes it on folded metal; a body without it reads nought)
@@ -174,6 +204,10 @@
       "  float cbzG0 = cbzFire.w / ( 1.0 + cbzL2 * 0.30 ), cbzSh = pow( saturate( dot( reflect( - normalize( vViewPosition ), normal ), cbzL ) ), 22.0 );",
       "  outgoingLight += vec3( 1.0, 0.40, 0.11 ) * cbzG0 * ( ( diffuseColor.rgb * 0.85 + 0.03 ) * saturate( dot( normal, cbzL ) ) + 0.55 * cbzSh );",
       "}",
+      "if ( cbzPearl.w > 0.0 ) {",      // mica in the coat: another colour where the panel turns away
+      "  float cbzE = pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 1.5 ) * cbzPearl.w;",
+      "  outgoingLight += ( cbzPearl.rgb - diffuseColor.rgb ) * cbzE * ( reflectedLight.directDiffuse + reflectedLight.indirectDiffuse ) / max( diffuseColor.rgb, vec3( 0.03 ) );",
+      "}",
       "if ( cbzFlake > 0.0 ) {",
       "  vec3 cbzV = normalize( vViewPosition );",
       "  float cbzNV = saturate( dot( normal, cbzV ) );",
@@ -191,7 +225,7 @@
     const anchor = shader.fragmentShader.indexOf("#include <opaque_fragment>") >= 0
       ? "#include <opaque_fragment>"
       : "gl_FragColor = vec4( outgoingLight, diffuseColor.a );";
-    shader.fragmentShader = "uniform float cbzFlake;\nuniform vec4 cbzFire;\nvarying vec3 vCbzObj;\nvarying vec2 vCbzDent;\n" +
+    shader.fragmentShader = "uniform float cbzFlake;\nuniform vec4 cbzPearl;\nuniform vec4 cbzFire;\nvarying vec3 vCbzObj;\nvarying vec2 vCbzDent;\n" +
       "float cbzHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }\n" +
       "float cbzNoise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix( mix( mix( cbzHash(i), cbzHash(i + vec3(1.0, 0.0, 0.0)), f.x ), mix( cbzHash(i + vec3(0.0, 1.0, 0.0)), cbzHash(i + vec3(1.0, 1.0, 0.0)), f.x ), f.y ), mix( mix( cbzHash(i + vec3(0.0, 0.0, 1.0)), cbzHash(i + vec3(1.0, 0.0, 1.0)), f.x ), mix( cbzHash(i + vec3(0.0, 1.0, 1.0)), cbzHash(i + vec3(1.0)), f.x ), f.y ), f.z ); }\n" +
       shader.fragmentShader.replace(anchor, flopBlock + "\n" + anchor).replace("#include <color_fragment>", "#include <color_fragment>\n" + crease).replace("#include <clearcoat_normal_fragment_maps>", "#include <clearcoat_normal_fragment_maps>\n" + tip);
@@ -201,48 +235,61 @@
     if (this._cbzPaint) {
       c._cbzPaint = true;
       c._flakeU = { value: this._flakeU ? this._flakeU.value : 0 };
+      c._pearlU = { value: this._pearlU ? this._pearlU.value.clone() : new THREE.Vector4(0, 0, 0, 0) };
       c._paintResponse = this._paintResponse;
     }
+    c._cbzGlass = this._cbzGlass;
     return hookEnv(c);
   }
   function hookEnv(mat) {
     if (!mat || !("envMap" in mat)) return mat;
-    mat.onBeforeCompile = mat._cbzPaint ? paintHook : envHook;
+    mat.onBeforeCompile = mat._cbzPaint ? paintHook : mat._cbzGlass ? glassHook : envHook;
     mat.clone = hookedClone;
     return mat;
   }
-  /* WHICH PAINTS ARE METALLIC. Deterministic off the hex (multiplayer builds
-     identical cars): the neutrals a real lot is full of (silver, grey,
-     graphite, black, deep blue and green) are metallic, and a hash picks
-     roughly a third of the saturated colours. Solid paint keeps the authored
-     per-style response; metallic trades a little of the diffuse lobe for a
-     colour-tinted reflection, still under the washed-out ceiling below
-     (metalness x envMapIntensity <= 0.32). */
-  function isMetallicHex(hex) {
+  /* FOUR KINDS OF PAINT, told by the hex (multiplayer builds identical cars):
+       metallic  what a real lot is full of: silver, greys, graphite, deep blue
+                 and green, and a third of the bright colours
+       pearl     whites, and an eighth of the bright colours: mica in the coat,
+                 so the colour moves on where the panel turns away
+       satin     one dark neutral in eight, and army greens: hardly any coat
+       solid     the rest, with the response its style was authored with
+     Metalness x envMapIntensity stays under the ceiling below for all of them. */
+  function paintKind(hex) {
     const r = ((hex >> 16) & 255) / 255, g = ((hex >> 8) & 255) / 255, b = (hex & 255) / 255;
-    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), h = (Math.imul(hex >>> 0, 2654435761) >>> 29) & 7;
     const sat = mx > 0 ? (mx - mn) / mx : 0;
-    if (sat < 0.18) return true;                                    // silver / grey / black / white-pearl
-    if (mx < 0.42 && b >= r) return true;                           // deep blue / green / navy
-    return ((Math.imul(hex >>> 0, 2654435761) >>> 29) & 7) < 3;
+    if (sat < 0.18) return mx > 0.86 ? (h < 4 ? "pearl" : "solid") : mx < 0.40 && h === 5 ? "satin" : "metallic";
+    if (mx < 0.36 && g > b && r > b) return "satin";
+    if (mx < 0.42 && b >= r) return "metallic";
+    return h < 3 ? "metallic" : h === 3 ? "pearl" : "solid";
   }
+  const isMetallicHex = (hex) => paintKind(hex) === "metallic";
+  const _pc = new THREE.Color(), _ph = {};
   function carPaintFinish(m, hex) {
     if (!m || !m._cbzPaint) return m;
-    const P = m._paintResponse;
-    const metal = isMetallicHex(hex >>> 0);
+    const P = m._paintResponse, kind = paintKind(hex >>> 0);
     if (!m._flakeU) m._flakeU = { value: 0 };
-    if (metal) {
+    if (!m._pearlU) m._pearlU = { value: new THREE.Vector4(0, 0, 0, 0) };
+    m.clearcoat = 1; m._flakeU.value = 0; m._pearlU.value.w = 0;
+    if (kind === "metallic") {
       m.metalness = 0.42;
       m.roughness = 0.34;
       m.envMapIntensity = 0.55;
       m.clearcoatRoughness = 0.03;
       m._flakeU.value = 1;
+    } else if (kind === "satin") {
+      m.metalness = 0.10; m.roughness = 0.52; m.envMapIntensity = 0.85; m.clearcoat = 0.35; m.clearcoatRoughness = 0.34;
     } else if (P) {
       m.metalness = P.metalness; m.roughness = P.roughness;
       m.envMapIntensity = P.envMapIntensity; m.clearcoatRoughness = P.clearcoatRoughness;
-      m._flakeU.value = 0;
+      if (kind === "pearl") {
+        paintColor(hex).getHSL(_ph);
+        if (_ph.s < 0.12) _pc.setHSL(0.11, 0.55, 0.62); else _pc.setHSL((_ph.h + 0.055) % 1, _ph.s, Math.min(0.62, _ph.l * 1.25 + 0.06));
+        m._pearlU.value.set(_pc.r, _pc.g, _pc.b, _ph.s < 0.12 ? 0.45 : 0.6); m._flakeU.value = 0.35;
+      }
     }
-    m._metallic = metal;
+    m._metallic = kind === "metallic"; m._paintKind = kind;
     return m;
   }
   CBZ.carPaintFinish = carPaintFinish;
@@ -405,11 +452,12 @@
 
   // ---- shared material cache (one instance per role; NEVER for 'paint') ----
   const sharedCache = new Map();
-  function shared(role, make) {
+  function shared(role, make, mark) {
     let m = sharedCache.get(role);
     if (!m) {
       m = make();
       m._shared = true; // clearers must never dispose these
+      if (mark) m[mark] = true;
       sharedCache.set(role, m);
       registerForEnv(m);
       applyEnv(m); // in case ENV already exists
@@ -955,7 +1003,10 @@
        ~36% tint over a clear view. At night the env term is dimmed by
        cbzEnvK, so the pane goes back to plain dark tint: nothing glows.
 
-       Frost law: the tint 0x24435a sits inside crashdeform.js's isGlassMat
+       The tint itself is nearly black and hardly lit (glassHook above): what one
+       sees of a pane is the sky in it and the seats behind it.
+
+       Frost law: the tint sits inside crashdeform.js's isGlassMat
        window, and crashdeform's frost clone drops `transmission` so a crazed
        pane goes opaque (the hooked clone keeps the program shared). */
     if (role === "autoGlass") {
@@ -964,16 +1015,17 @@
         return new THREE.MeshPhysicalMaterial({
           color: tint,
           metalness: 0.0,
-          roughness: 0.04,
-          transmission: num(opts.transmission, 0.5),   // 0.64 read as pale grey-blue glass in daylight
+          roughness: 0.02,
+          ior: 1.72,                                   // (a mirror's share at a glance: 7 in a hundred head on)
+          transmission: num(opts.transmission, 0.46),
           transparent: true,
           opacity: 1.0,
           depthWrite: false,
           side: THREE.DoubleSide,
           envMap: CBZ.ENV || null,
-          envMapIntensity: num(opts.envMapIntensity, 1.5),
+          envMapIntensity: num(opts.envMapIntensity, 1.15),
         });
-      });
+      }, "_cbzGlass");
       if (carGlass.indexOf(m) < 0) carGlass.push(m);
       return m;
     }
@@ -1053,8 +1105,8 @@
     if (role === "lightTail") {
       return shared("lightTail", function () {
         return new THREE.MeshStandardMaterial({
-          color: 0x220404,
-          emissive: 0xff2020,
+          color: 0x220202,
+          emissive: 0xff0805,                          // (green and blue are lifted most on the way to the screen: more of them is pink)
           emissiveIntensity: num(opts.emissiveIntensity, 1.1),
           metalness: 0.0,
           roughness: 0.4,
@@ -1066,9 +1118,9 @@
       // black trim: SATIN, dielectric — a soft sheen, never a mirror
       return shared("plastic", function () {
         return new THREE.MeshStandardMaterial({
-          color: 0x17191c,
+          color: 0x0b0c0e,                             // (the renderer lifts it: this is what photographs as black plastic)
           metalness: num(opts.metalness, 0.0),
-          roughness: num(opts.roughness, 0.52),
+          roughness: num(opts.roughness, 0.46),
           envMap: CBZ.ENV || null,
           envMapIntensity: num(opts.envMapIntensity, 1.0),
         });
