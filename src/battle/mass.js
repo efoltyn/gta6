@@ -1212,6 +1212,16 @@ MASS.hurtGhost = function (g, dmg, imp) { if (!g.dead && !g.fled && !over) massH
 MASS.hurtPuppet = function (m, dmg, imp) { if (!m.dead && !m.fled && !over) massHurtRow(m.row, dmg, imp); };
 
 /* ---------------------------------------------------------------- the counts (morale, the win check, the HUD) */
+/* WHAT IT COST, by side: on their feet, wounded (down, or carried out of it), dead, taken prisoner, run off the field */
+MASS.toll = function () {
+  const C = STORE.cols, O = { red: { up: 0, hurt: 0, dead: DEADN.red, held: 0, ran: ARMY.red.fled }, blue: { up: 0, hurt: 0, dead: DEADN.blue, held: 0, ran: ARMY.blue.fled } };
+  for (let r = 0; r < STORE.rows; r++) {
+    if ((C.life[r] !== 1 && C.life[r] !== 2) || C.kind[r] !== 0) continue;
+    const q = C.side[r] ? O.blue : O.red, d = C.down ? C.down[r] : 0;
+    if (d === 2) q.held++; else if (d === 1 || (C.tied && C.tied[r] === 1)) q.hurt++; else q.up++;
+  }
+  return O;
+};
 MASS.count = function (fresh) {
   const C = STORE.cols, K = MASS.cnt;
   if (!fresh && K.at === simT) return K;
