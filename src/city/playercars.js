@@ -2215,7 +2215,7 @@
                    hoodC: 0.022, roofC: 0.025, winF: 0.04, winR: 0.03, eTN: 0.0, eTT: 0.0, archTrim: true, roll: 0.0, hoodBow: 0.0,
                    lid: "gate", ant: false, fuel: false, shIn: 0.020, shD: 0.018, cl: 0.0, seats: "rover4" },
     // the Spinnaker (city/carspinnaker.js): two metres of hood, no roof, a tail drawn in like a boat's
-    spinnaker:   { L: 5.92, W: 2.06, FO: 0.85, WB: 3.62, R: 0.415, WW: 0.260, gap: 0.036, yB: 0.185, nL: 0.05, tL: 0.15,
+    spinnaker:   { L: 5.92, W: 2.06, FO: 0.85, WB: 3.62, R: 0.415, WW: 0.260, gap: 0.036, yB: 0.185, nL: 0.05, tL: 0.08,
                    cowl: -1.30, rf: -1.82, rr: -3.60, deck: -3.62, yN: 0.955, yC: 1.040, yD: 0.985, yT: 0.800, roof: 1.440, cwD: 0.06,
                    tum: 0.86, rcN: 0.16, rcT: 0.42, bulge: 0.012, tuck: 0.010, doors: 1, sgR: -3.64, rows: 2,
                    hoodC: 0.045, deckC: 0.040, roofC: 0.030, winF: 0.12, winR: 0.3, eTN: 0.045, eTT: 0.17, roll: 0.02, hoodBow: 0.02,

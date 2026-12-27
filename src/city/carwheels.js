@@ -287,7 +287,7 @@
        band     [a, b] a white ring on the sidewall, shares of its height up from the rim
        bare     it draws what stands behind its spokes and its hub itself
        draw(k)  k: acc R rr h t yF yH rHub s0 s1 lathe spoke pt COL CH rgb phone */
-  for (const key in CBZ.carHero || {}) { const w = CBZ.carHero[key].wheel; if (w && w.name) STYLE[w.name] = w; }
+  for (const key in CBZ.carHero || {}) for (const w of [CBZ.carHero[key].wheel].concat(CBZ.carHero[key].wheels || [])) if (w && w.name) STYLE[w.name] = w;      // (wheels: others it can be ordered with, see swap)
   const SEG_SIDE = 24, SEG_RIM = 20, SEG_HUB = 10, SEG_ROTOR = 14, TREAD_N = 24;
 
   // rotor plane + thickness, shared by the wheel and the caliper so they agree
@@ -701,13 +701,16 @@
     return wheelMat._fb;
   }
 
+  // the same size of wheel in another style, on this one car
+  function swap(mesh, style) { for (const [k, g] of cache) if (g === mesh.geometry) { const p = k.split("|"); mesh.geometry = wheelGeo(+p[0], +p[1], style, +p[3]); return true; } return false; }
   CBZ.carWheels = {
     STYLES: Object.keys(STYLE),
     wheelGeo: wheelGeo,
     caliperGeo: caliperGeo,
     wheelMat: wheelMat,
     // this one has lost its trim: the steel wheel that was under it (city/carvista.js)
-    steel: function (mesh) { for (const [k, g] of cache) if (g === mesh.geometry) { const p = k.split("|"); mesh.geometry = wheelGeo(+p[0], +p[1], "steel", +p[3]); return true; } return false; },
+    steel: (mesh) => swap(mesh, "steel"),
+    swap: swap,
     tagSteer: tagSteer,
     steer: steerWheels,
   };

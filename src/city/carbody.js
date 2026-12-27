@@ -1055,7 +1055,7 @@
       const n = [side, -xy, -xz], l = Math.hypot(n[0], n[1], n[2]);
       return { p: [side * x, y, z], n: [n[0] / l, n[1] / l, n[2] / l] };
     }
-    const facePt = (x, y, z, dz) => ({ p: [x, y, z], n: [0, 0, dz] });
+    const facePt = (x, y, z, dz) => ({ p: [x, y, z + (S.sweep ? S.sweep(Math.abs(x), dz > 0 ? zN : zT) : 0)], n: [0, 0, dz] });      // (on the bow of the end, if it has one)
     // a thin strip along a path of surface samples, lifted OFF along the normal
     function strip(path, w, closed) {
       path = path.filter(Boolean);
