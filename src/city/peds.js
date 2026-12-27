@@ -5379,7 +5379,7 @@
         const t = res.target;
         if (att.dead || !t || t.dead) { res.reaction = "none"; return; }
         punchSfx(att, t);
-        // your guard is the city's parry/chip system (city/combat.js wraps
+        // your guard is the city's parry/chip system (city/combat.js cityGuardHurt, asked by
         // cityHurtPlayer): it gets the whole blow and takes its own cut
         hurtActor(att, t, (t.isPlayer && res.blocked) ? dmg : dmg * res.dmgMul, true, res);
       },
