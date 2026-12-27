@@ -31,6 +31,7 @@
       board(0, "THE LAST FERRY", "ALL SEATS $14   LATE SHOW 11"); board(96, "NOW SHOWING", "THE LAST FERRY");
       // the name along the canopy's top edge
       c.fillStyle = "#5c1722"; c.fillRect(0, 192, 768, 80); V.words(c, "MAJESTIC", 20, 196, 728, 74, "#ffe7a8", "Georgia, serif");
+      c.fillStyle = "#0f7a4a"; c.fillRect(772, 128, 120, 60); V.words(c, "EXIT", 780, 132, 104, 54, "#f4fff4", "Arial Black, Arial");
       // the blade: one letter over the other
       c.fillStyle = "#6d1a27"; c.fillRect(896, 0, 128, 512);
       c.strokeStyle = "#ffd27a"; c.lineWidth = 6; c.strokeRect(903, 7, 114, 498);
@@ -137,17 +138,18 @@
   }
   function build(P, Q, B) {
     const F = Q.F, Ti = Q.Ti, w0 = Q.w0, H = P.H, SH = sheet();
-    const WALL = { tint: 0xe7d9bd, h: H }, DARK = { tint: 0x4a2a30, h: H }, fc = 4.4;
+    // (a wall with a lining before it is laid in the finish that is not pulled toward the eye, or its joints show through as hairlines)
+    const WALL = { tint: 0xe7d9bd, h: H, mat: "set" }, SET = { mat: "set" }, DARK = { tint: 0x4a2a30, h: H }, fc = 4.4;
     // ---- THE FOYER
-    P.plane(-Ti, w0, Ti, FOY, "carpet", 0x8a3340); P.ceiling(-Ti, w0, Ti, FOY, 0xf1e6cd, fc);
-    P.box(0, (w0 + FOY) / 2, fc + 0.02, 2 * Ti, 0.1, FOY - w0, 0xd9caa8);
+    P.plane(-Ti, w0, Ti, FOY, "carpet", 0x8a3340); P.ceiling(-Ti, w0, Ti, FOY - T / 2, 0xf1e6cd, fc);
+    P.box(0, (w0 + FOY) / 2 - T / 2, fc + 0.02, 2 * Ti, 0.1, FOY - w0 - T, 0xd9caa8, SET);
     P.box(0, w0 + 1.0, 0.002, 3.0, 0.012, 1.6, 0x2b1a1c);
     for (const a of [-7.6, -2.6, 2.6, 7.6]) { P.box(a, 3.1, fc - 0.16, 3.4, 0.14, 3.4, 0xe0cfa6); P.box(a, 3.1, fc - 0.2, 3.0, 0.05, 3.0, 0xf6ead0); P.light(a, 3.1, { kind: "dome", y: B.fy + fc - 0.16, r: 6.5, i: 0.62, color: 0xffdca8 }); }
-    for (const v of [w0 + 0.03, FOY - T / 2 - 0.03]) { P.box(0, v, 3.5, 2 * Ti, 0.16, 0.05, GOLD); P.box(0, v, 3.25, 2 * Ti, 0.05, 0.04, WINE); }
+    for (const v of [w0 + 0.03, FOY - T / 2 - 0.03]) { P.box(0, v, 3.5, 2 * Ti, 0.16, 0.05, GOLD, SET); P.box(0, v, 3.25, 2 * Ti, 0.05, 0.04, WINE, SET); }
     const da = -8.0;                                                            // the doors to the picture
     P.wallA(FOY, -Ti, Ti, [{ c: da - 0.92, w: 1.7, h: 2.3, leaf: { hinge: -1, side: 1, color: 0x6b2730 } }, { c: da + 0.92, w: 1.7, h: 2.3, leaf: { hinge: 1, side: 1, color: 0x6b2730 } }, { c: Q.end + 1.6, w: 0.95, h: 2.1, leaf: { hinge: 1, side: 1, color: 0x6b2730 } }], WALL);
-    for (const a of [da - 2.1, da + 2.1]) { P.box(a, FOY - 0.12, 0, 0.34, 3.1, 0.12, GOLD); P.box(a, FOY - 0.2, 0.3, 0.16, 2.5, 0.06, WINE); }
-    P.box(da, FOY - 0.13, 2.56, 4.5, 0.5, 0.14, 0x5c1722);
+    for (const a of [da - 2.1, da + 2.1]) { P.box(a, FOY - 0.12, 0, 0.34, 3.1, 0.12, GOLD, SET); P.box(a, FOY - 0.2, 0.3, 0.16, 2.5, 0.06, WINE, SET); }
+    P.box(da, FOY - 0.13, 2.56, 4.5, 0.5, 0.14, 0x5c1722, SET);
     // the candy counter: a glass front with the boxes in it, the ticket till, the popper on the back bar
     const c0 = Q.counter, N = P.at(c0.a, c0.v, 0, -1), hl = c0.len / 2;
     N.box(0, 0, 0, c0.len, 0.32, 0.8, 0x5c1722); N.box(0, -0.12, 0.32, c0.len, 0.68, 0.5, 0x3a1b20); N.box(0, 0, 1.0, c0.len + 0.06, 0.05, 0.86, 0xe9dfc8);
@@ -180,9 +182,16 @@
     // side walls: a padded dado, fluted pilasters with a shaded lamp on each
     for (const e of [0, 1]) {
       const v = e ? v1 - 0.03 : v0 + 0.03, dv = e ? -1 : 1;
-      P.box((x0 + x1) / 2, v, 0, x1 - x0, H, 0.03, 0x6d2f38);
+      const ex = -7.4, FR = 0x8a6a34;                                             // the way out by the stage, where the street wall has its doors
+      const l = da - 1.86, m = da + 1.86; P.box((x0 + x1) / 2, v, 2.38, x1 - x0, H - 2.38, 0.03, 0x6d2f38);
+      if (e) P.box((x0 + x1) / 2, v, 0, x1 - x0, 2.38, 0.03, 0x5a2630); else { P.box((x0 + l) / 2, v, 0, l - x0, 2.38, 0.03, 0x5a2630); P.box((m + x1) / 2, v, 0, x1 - m, 2.38, 0.03, 0x5a2630); }
+      for (const q of e ? [[x0, ex - 1.0], [ex + 1.0, x1]] : [[x0, l], [m, x1]]) P.box((q[0] + q[1]) / 2, v + dv * 0.03, 2.34, q[1] - q[0], 0.09, 0.05, GOLD);
+      { const L = P.at(e ? ex : da, v + dv * 0.015, 0, dv), w = e ? 1.8 : 3.72, h = e ? 2.2 : 2.38;
+        for (const s of [-1, 1]) L.box(s * (w / 2 + 0.05), 0.04, 0, 0.12, h + 0.1, 0.1, FR); L.box(0, 0.04, h, w + 0.22, 0.12, 0.1, FR); if (!e) L.box(0, 0.03, 0, 0.18, h, 0.08, FR);
+        if (e) { L.box(0, 0.012, 0, w, h, 0.02, 0x15100f); for (const s of [-1, 1]) { L.box(s * 0.45, 0.035, 0.01, 0.86, h - 0.03, 0.045, 0x4c1a24); L.box(s * 0.45, 0.06, 1.35, 0.6, 0.6, 0.006, 0x3a141c); L.box(s * 0.45, 0.06, 0.2, 0.6, 0.62, 0.006, 0x3a141c); L.box(s * 0.45, 0.09, 0.98, 0.72, 0.05, 0.05, 0xb9bec4); } }
+        L.box(0, 0.08, h + 0.2, 0.68, 0.34, 0.12, 0x24282c); const q = L.a(0, 0.145), z = L.v(0, 0.145); board(P, B, F, SH, [772, 128, 120, 60], q, z, h + 0.37, 0.6, 0.28, 0, dv); }
       for (let i = 0; i < 6; i++) {
-        const a = x0 + 1.4 + i * (x1 - x0 - 2.0) / 5; if (!e && Math.abs(a - da) < 2.3) continue;
+        const a = x0 + 1.4 + i * (x1 - x0 - 2.0) / 5; if (Math.abs(a - (e ? -7.4 : da)) < (e ? 1.35 : 2.3)) continue;
         const y = max(0, (a - Q.r0) / PITCH) * RISE;
         P.box(a, v + dv * 0.07, y, 0.7, H - y - 0.45, 0.1, 0x8a5a48); for (const q of [-0.2, 0, 0.2]) P.box(a + q, v + dv * 0.13, y + 0.5, 0.08, H - y - 1.4, 0.03, GOLD);
         P.box(a, v + dv * 0.2, y + 2.2, 0.36, 0.3, 0.12, 0xffd9a0, { glow: true }); P.box(a, v + dv * 0.2, y + 2.16, 0.42, 0.04, 0.16, GOLD);
@@ -192,7 +201,7 @@
     // the screen: masking, the pleated tabs drawn back to either side, a pelmet, a low stage
     const sw = min(W - 2.6, 9.6), sh = sw / 2.2, sy = 1.25 + sh / 2, sa = x0 + 0.62;
     P.box(x0 + 0.02, vc, 0, 0.03, H, W, 0x1b1214); P.box(sa - 0.06, vc, 1.0, 0.08, sh + 0.5, sw + 0.5, 0x0c0c0e);
-    P.box(x0 + 0.75, vc, 0, 1.5, 0.55, W - 1.6, 0x2a1a1c); P.box(x0 + 0.75, vc, 0.55, 1.54, 0.05, W - 1.5, 0x4a3024); P.solid(x0, vc - W / 2 + 0.8, x0 + 1.5, vc + W / 2 - 0.8, 0, 0.6);
+    P.box(x0 + 0.75, vc, 0, 1.5, 0.55, W - 0.08, 0x2a1a1c); P.box(x0 + 0.75, vc, 0.55, 1.54, 0.05, W - 0.08, 0x4a3024); P.solid(x0, v0, x0 + 1.5, v1, 0, 0.6);
     for (const e of [-1, 1]) for (let i = 0; i < 12; i++) { const v = vc + e * (sw / 2 + 0.12 + i * 0.13); if (Math.abs(v - vc) < W / 2 - 0.05) P.box(sa + 0.12 + (i % 2) * 0.07, v, 0.62, 0.1, sh + 1.6, 0.15, i % 2 ? 0x8f2434 : 0xa82c3e); }
     for (let i = 0; i < 40; i++) P.box(sa + 0.2 + (i % 2) * 0.05, vc - W / 2 + (i + 0.5) * W / 40, 1.25 + sh + 0.35, 0.1, 0.8, W / 40, i % 2 ? 0x8f2434 : 0xa82c3e);
     P.box(sa + 0.24, vc, 1.25 + sh + 0.3, 0.06, 0.08, W, GOLD);
