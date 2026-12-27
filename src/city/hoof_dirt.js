@@ -50,7 +50,7 @@
     for (let k = 0; k < n; k++) {
       const i = at; at = (at + 1) % N; const back = .4 + R() * 4.2 * f, up = 1.4 + R() * R() * 5.4 * f + R() * 1.2, side = (R() - .5) * 2.8, c = K.c[(R() * 3) | 0], e = .8 + .4 * R(), j = i * 4;
       A.iFrom.array[j] = x + (R() - .5) * .14; A.iFrom.array[j + 1] = y + .04; A.iFrom.array[j + 2] = z + (R() - .5) * .14; A.iFrom.array[j + 3] = now + R() * .03;
-      A.iVel.array[j] = -fx * back - fz * side; A.iVel.array[j + 1] = up; A.iVel.array[j + 2] = -fz * back + fx * side; A.iVel.array[j + 3] = K.s * big * (.26 + 1.0 * Math.pow(R(), 3));
+      A.iVel.array[j] = -fx * back - fz * side; A.iVel.array[j + 1] = up; A.iVel.array[j + 2] = -fz * back + fx * side; A.iVel.array[j + 3] = K.s * big * (.22 + .62 * Math.pow(R(), 3));
       A.iCol.array[i * 3] = lin(c, 16) * e; A.iCol.array[i * 3 + 1] = lin(c, 8) * e; A.iCol.array[i * 3 + 2] = lin(c, 0) * e;
     }
     if (n) { A.iFrom.needsUpdate = A.iVel.needsUpdate = A.iCol.needsUpdate = true; last = now; mesh.visible = true; }
