@@ -1329,7 +1329,7 @@
     const K = Q(lod, 6, 3), M = []; for (let j = 0; j <= K; j++) M.push([]);
     A.forEach((a, i) => { const [x, w] = ring[i], nx = x / (Rx * Rx), nw = w / (Rw * Rw), l = Math.hypot(nx, nw), b = Math.max(0, -Math.cos(a)), f = Math.max(0, Math.cos(a)), W = 36 + 78 * Math.pow(b, 2.4) + 6 * f; let d = -1, y = 1; for (let j = 0; j <= K; j++) { M[j].push(H.at(x + nx / l * d, y, w + nw / l * d)); const s = (j + 0.5) / K, t = lerp(-0.30, -0.42, b) - 0.30 * s * (1 - f) + 0.20 * Math.pow(Math.abs(Math.sin(a)), 3) * s; d += Math.cos(t) * W / K; y += Math.sin(t) * W / K; } });
     for (const r of M) r[n] = r[0].slice();
-    leaf(P, S, M, { th: 4.4, wrap: true, fab: FAB.leather, round: Q(lod, 3, 2), roles: { top: "main", under: "trim", edge: "main" }, underSh: (i, j) => [0.6, 0.85][j] || 1 });
+    leaf(P, S, M, { th: 4.4, wrap: true, fab: FAB.leather, round: Q(lod, 3, 2), roles: { top: "main", under: "under", edge: "main" }, underSh: (i, j) => [0.6, 0.85][j] || 1 });
     hem(P("trim"), S, ring.map(([x, w]) => H.at(x * 0.98, -1.5, w * 0.98)), 2, { fab: FAB.leather }, 14);
     // the shield, and what holds it
     const z = V.norm([0, 0.34, 1]), p = H.at(0, 51, Rw * 0.92 + 5), L = both([[0, -46], [22, -40], [31, -30], [33, 6], [30, 30], [16, 38], [0, 34]]);
@@ -1350,9 +1350,9 @@
     sheet(P("main"), S, G, OUTM, { fab: FAB.shell, wrap: true, pole: true });
     // ribs: swelling out of the shell and going down into it again
     const over = (x, t) => { const f = lerp(-1.16, 1.22, t) , y = 150 + 130 * Math.cos(f), z = -130 * Math.sin(f); return H.drop([x, y, z], 0); };
-    for (const [x, w, h] of far ? [[0, 27, 8]] : [[0, 27, 8.5], [-33, 19, 4.6], [33, 19, 4.6]]) {
+    for (const [x, w, h] of far ? [[0, 34, 12]] : [[0, 27, 8.5], [-33, 19, 4.6], [33, 19, 4.6]]) {
       const K = Q(lod, 20, 9), C = Q(lod, 6, 4), R = []; for (let c = 0; c <= C; c++) R.push([]);
-      for (let k = 0; k <= K; k++) { const t = k / K, e = sm01(t / 0.10) * sm01((1 - t) / 0.10); for (let c = 0; c <= C; c++) { const u = c / C * 2 - 1, p = over(x + u * w / 2, t), q = V.norm(V.sub(p, MIDP)), d = h * e * Math.pow(Math.cos(u * PI / 2), 2) - 0.25; R[c].push([p[0] + q[0] * d, p[1] + q[1] * d, p[2] + q[2] * d]); } }
+      for (let k = 0; k <= K; k++) { const t = k / K, e = sm01(t / 0.10) * sm01((1 - t) / 0.10); for (let c = 0; c <= C; c++) { const u = c / C * 2 - 1, p = over(x + u * w / 2, t), q = V.norm(V.sub(p, MIDP)), d = h * e * Math.pow(Math.cos(u * PI / 2), 2) - (far ? 4 : 0.25); R[c].push([p[0] + q[0] * d, p[1] + q[1] * d, p[2] + q[2] * d]); } }
       sheet(P("main"), S, R, OUTM, PL);
     }
     // the gutter, and the peak
@@ -1480,7 +1480,7 @@
     }
     hem(P("under"), S, round(Q(lod, 36, 20), (a) => C.at(a, 0)), 1.1, { fab: FAB.satin, open: true });
     // the ties: wide and flat, twice round, one over the other at the brow, on the cloth and over its seam
-    for (const [f, up, o] of [[1, 0, 1.2], [-1, 7, 2.2]]) {
+    for (const [f, up, o] of [[1, 0, 1.2], [-1, 7, 3.0]]) {
       const G = [], K = Q(lod, 36, 18), F = lod ? [-1, 0, 1] : [-1, -0.94, 0, 0.94, 1];
       for (let j = -1; j <= F.length; j++) { const u = F[Math.max(0, Math.min(F.length - 1, j))], in_ = j < 0 || j === F.length, r = []; for (let k = 0; k <= K; k++) { const t = k / K, a = PI + f * t * TAU, h = 15 + up * Math.cos(a) * 0.6 + 6 * f * Math.sin(a) + u * (14 - 3.5 * bell((t - 0.5) * 2.4)), p = C.at(a, C.up(a, Math.max(0.4, h))); r.push(V.add(p, V.mul(V.norm(V.sub(p, MIDP)), in_ ? -0.5 : o))); } G.push(r); }
       sheet(P("main"), S, G, OUTM, { fab: FAB.satin, sh: 0.98 });
@@ -2665,22 +2665,23 @@
   /* ---- HAIR UNDER THE HAT ---------------------------------------------- */
   const HAIR_CACHE = new WeakMap();
   /* (a grown person's cut is one shape at every size of head: it is pressed once, and sized, character.js _cbzSize; its strands
-     keep the light they had. wide: onto the head the hat was cut on, for a crowd; else onto the mean one, from which hairOnFace
-     carries it to one man's own) */
+     keep the light they had. wide: 1, for a crowd: onto the widest head, as its hats are; 2, for cloth that lies on the crowd's own
+     faces, and for far hair, too coarse to go round the widest temples under a hat: onto the mean head in there, and clear of the
+     widest from the edge down; 0: onto the mean one, from which hairOnFace carries it to one man's own) */
   function compressHair(geo, cover, form, k, tails, wide) {
     if (!geo || !cover) return geo;
     let byCover = HAIR_CACHE.get(geo);
     if (!byCover) HAIR_CACHE.set(geo, byCover = new Map());
-    const ck = (wide ? "+" : "") + form + "|" + k.toFixed(4) + (tails ? "|t" : "");
+    const ck = (+wide || "") + form + "|" + k.toFixed(4) + (tails ? "|t" : "");
     let perForm = byCover.get(cover);
     if (!perForm) byCover.set(cover, perForm = Object.create(null));
     if (perForm[ck]) return perForm[ck];
-    const unit = geo._cbzSize, pressed = unit ? compressHair(unit.geo, cover, form, 1, tails, wide) : null, cut = !pressed && geo._cbzMid ? cutForHat(geo, cover, k, tails) : null, src = pressed || cut || geo, out = new THREE.BufferGeometry();
+    const unit = geo._cbzSize, pressed = unit ? compressHair(unit.geo, cover, form, 1, tails, wide) : null, cut = pressed ? null : cutForHat(geo, cover, k, tails), src = pressed || cut, out = new THREE.BufferGeometry();
     // a hat holds the hair still: no follow morphs on the compressed copy
     // (character.js hairFollowSync then keeps every influence at 0)
     for (const n in src.attributes) out.setAttribute(n, n === "position" ? src.attributes.position.clone() : src.attributes[n]);
     out.setIndex(src.index); out.userData = Object.assign({}, geo.userData, { on: null }); out._shared = true;      // (on: which skin each corner lies on, faces.js carry)
-    if (pressed) out.attributes.position.applyMatrix4(unit.L); else { pressHair(out.attributes.position, cover, form, k, tails, wide); if (cut) offSkin(cut, out.attributes.position, cover, form, k, tails, wide); }
+    if (pressed) out.attributes.position.applyMatrix4(unit.L); else { const on = +wide === 1 && !cut._few ? "+" + form : form, p = out.attributes.position; pressHair(p, cover, form, k, tails, on, !wide); offSkin(cut, p, cover, form, k, tails, on, !wide); }
     FC.bounds(out);
     // (its middle tier draws the same corners by a shorter list: character.js hairMid)
     const mid = src._cbzMid ? CBZ.human.hairMid(out, src._cbzMid.index) : null;
@@ -2690,6 +2691,7 @@
   /* THE HAIR A HAT SHUTS IN IS NOT DRAWN. shutIn: the directions in which the hat lies over the hair, and for 19 degrees round
      them too, so all that one can look in at, under an edge of it or through an opening, stays */
   const SHUT = new WeakMap(), SHA = 64, SHE = 32;
+  const shutAt = (x, y, z) => Math.min(SHE - 1, Math.floor((Math.atan2(y, Math.sqrt(x * x + z * z)) / PI + 0.5) * SHE)) * SHA + Math.min(SHA - 1, Math.floor((Math.atan2(x, z) + PI) / TAU * SHA));      // (from HC)
   function shutIn(shell) {
     let D = SHUT.get(shell); if (D) return D;
     SHUT.set(shell, D = new Uint8Array(SHA * SHE));
@@ -2701,15 +2703,30 @@
     }
     return D;
   }
+  // how far from the head's axis the inside of a hat's edge is, by bearing (9: none there). Hair that comes out from under it starts inside that
+  const HEMS = new WeakMap();
+  function hemOf(cover, shell) {
+    let W = HEMS.get(shell); if (W) return W;
+    HEMS.set(shell, W = new Float32Array(97));
+    for (let j = 0; j < 97; j++) {
+      const b = (j / 48 - 1) * PI, h = cover.band(b) + 0.012; let w = 0.27, s = 0;
+      for (let n = 0; n < 3; n++) { const X = Math.sin(b) * w, Z = Math.cos(b) * w; s = sphGet(shell, X, h, Z, false); if (!(s < Infinity)) break; w = s * w / Math.hypot(X, h - HC[1], Z); }
+      W[j] = s < Infinity && s > 0 ? w : 9;
+    }
+    return W;
+  }
+  const hemAt = (W, a) => W[Math.round((wrapA(a) / PI + 1) * 48)];
   /* A cut as it goes under a hat: without what the hat shuts in, and with a corner more just inside its edge and just outside of
      it wherever hair crosses that, so that it goes in there, and not through the hat a finger higher. A band round the head has
-     two such edges */
+     two such edges.
+     few: far hair, in triangles as long as a finger. Of that no more than a strip is left inside the hat, or it would lie across
+     its edge; and it is cut where it comes to lie, for what stands far out comes down on its way in */
   function cutForHat(geo, cover, k, tails) {
-    const P0 = geo.attributes.position.array, n0 = P0.length / 3, R = cover.slice, D = cover.shell && !R ? shutIn(cover.shell(tails)) : null, hid = new Uint8Array(n0), H = new Array(n0).fill(0);      // H: how high over the hat's edge, or a band's middle
+    const P0 = geo.attributes.position.array, n0 = P0.length / 3, few = n0 < 800, R = cover.slice, shell = cover.shell && !R ? cover.shell(tails) : null, D = shell ? shutIn(shell) : null, W = few && D && cover.band ? hemOf(cover, shell) : null, hid = new Uint8Array(n0), H = new Array(n0).fill(0);      // H: how high over the hat's edge, or a band's middle
     if (R) for (let i = 0; i < n0; i++) { const a = Math.atan2(P0[i * 3], P0[i * 3 + 2]); H[i] = P0[i * 3 + 1] / k - (R[0](a) + R[1](a)) / 2; }
     else if (D) for (let i = 0; i < n0; i++) {
-      const x = P0[i * 3] / k, y = P0[i * 3 + 1] / k, z = P0[i * 3 + 2] / k, dx = x - HC[0], dz = z - HC[2];
-      if (D[Math.min(SHE - 1, Math.floor((Math.atan2(y - HC[1], Math.sqrt(dx * dx + dz * dz)) / PI + 0.5) * SHE)) * SHA + Math.min(SHA - 1, Math.floor((Math.atan2(dx, dz) + PI) / TAU * SHA))]) hid[i] = H[i] = 1; else H[i] = y - cover.band(Math.atan2(x, z));
+      const x = P0[i * 3] / k, y = P0[i * 3 + 1] / k - HC[1], z = P0[i * 3 + 2] / k, a = Math.atan2(x, z);
+      hid[i] = D[shutAt(x, y, z)]; H[i] = HC[1] + y * (W ? Math.min(1, hemAt(W, a) / Math.sqrt(x * x + z * z)) : 1) - cover.band(a);
     }
     // corners that were not there: each between two that were, [one, other, how far]. It goes by the height at which hair is cut
     const born = []; let between = null, level = 0, F = H, G = null, only = null;      // F: H, or G, how far round from the middle of a cap's opening
@@ -2725,11 +2742,12 @@
       return o;
     };
     let L = [geo.index.array, CBZ.human.hairMidFlat(geo)].map((I) => { const o = []; for (let t = 0; t < I.length; t += 3) { const a = I[t], b = I[t + 1], c = I[t + 2]; if (!(hid[a] && hid[b] && hid[c])) o.push(a, b, c); } return o; });
-    const half = R ? (R[1](0) - R[0](0)) / 2 : 0;
-    for (const at of R ? [half + 0.012, half - 0.004, 0.004 - half, -half - 0.012] : D ? [0.003, -0.012] : []) { level = at; between = new Map(); L = L.map(cutAt); }
+    const half = R ? (R[1](0) - R[0](0)) / 2 : 0, STRIP = 0.045, at = (v, e) => { if (v < n0) return P0[v * 3 + e]; const o = (v - n0) * 3, p = at(born[o], e); return p + (at(born[o + 1], e) - p) * born[o + 2]; };
+    for (const at of R ? [half + 0.012, half - 0.004, 0.004 - half, -half - 0.012] : D ? (few ? [STRIP, 0.003, -0.012] : [0.003, -0.012]) : []) { level = at; between = new Map(); L = L.map(cutAt); }
+    if (D && few) L = L.map((I) => { const o = [], mid = (a, b, c, e) => (at(a, e) + at(b, e) + at(c, e)) / 3 / k - HC[e]; for (let t = 0; t < I.length; t += 3) { const a = I[t], b = I[t + 1], c = I[t + 2]; if (!(Math.min(H[a], H[b], H[c]) >= STRIP && D[shutAt(mid(a, b, c, 0), mid(a, b, c, 1), mid(a, b, c, 2))])) o.push(a, b, c); } return o; });
     // (what one sees through a cap's opening lies as close to the scalp as under the cap: in pieces small enough to go round it)
     if (D && cover.gap) {
-      const at = (v, e) => { if (v < n0) return P0[v * 3 + e]; const o = (v - n0) * 3, p = at(born[o], e); return p + (at(born[o + 1], e) - p) * born[o + 2]; }, over = (v) => H[v] > 0.0029 && Math.abs(G[v]) < 1.2;
+      const over = (v) => H[v] > 0.0029 && Math.abs(G[v]) < 1.2;
       G = H.map((h, v) => wrapA(Math.atan2(at(v, 0), at(v, 2)) - cover.gap[0])); only = (a, b, c) => over(a) && over(b) && over(c);
       for (const [Y, at] of cover.gap[1]) { F = Y ? H : G; level = at; between = new Map(); L = L.map(cutAt); }
     }
@@ -2742,8 +2760,8 @@
       g.setAttribute(name, new THREE.BufferAttribute(out, w, S.normalized));
     }
     // (hair cut close is drawn a millimetre nearer to the eye than it is, world/materials.js, and thin cloth lies closer over it than that: in there it counts as long)
-    if (D) { const F = g.attributes.bodyFx.array; for (let i = 0; i < from.length; i++) if (H[from[i]] > 0.0031) { const o = i * 4 + 2, x = F[o] / 127.5 - 1, y = (F[o + 1] - 128) / 63, l = Math.hypot(x, y); if (l < 0.8) { F[o] = Math.round(127.5 + 127.5 * (l > 0.02 ? x / l : 1) * 0.8); F[o + 1] = Math.round(128 + 63 * (l > 0.02 ? y / l : 0) * 0.8); } } }
-    g.setIndex(L[0]); CBZ.human.hairMid(g, L[1]); return g;
+    if (D) { const F = g.attributes.bodyFx.array; for (let i = 0; i < from.length; i++) if (H[from[i]] > 0.0031 || hid[from[i]]) { const o = i * 4 + 2, x = F[o] / 127.5 - 1, y = (F[o + 1] - 128) / 63, l = Math.hypot(x, y); if (l < 0.8) { F[o] = Math.round(127.5 + 127.5 * (l > 0.02 ? x / l : 1) * 0.8); F[o + 1] = Math.round(128 + 63 * (l > 0.02 ? y / l : 0) * 0.8); } } }
+    g.setIndex(L[0]); CBZ.human.hairMid(g, L[1]); g._few = few; return g;
   }
   // the hat's inner surface on that side. WIDE: as it stands to the mean head T, which hair is pressed on before it is carried to
   // his face: before the ears the two go apart from one another
@@ -2753,15 +2771,15 @@
   }
   // which way the upper half of an ear lies
   const earWay = (S) => V.norm([(S.ear.x + S.ear.out) / 2 * S.ux, (S.ear.top - 0.22 * S.ear.h) * UY - HC[1], S.ear.z * S.uz]);
-  function pressHair(pos, cover, form, k, tails, wide) {
-    const on = wide ? "+" + form : form, T = FC.solid(on).face, WIDE = wide ? null : FC.solid("+" + form).face, S = skullOf(form, !wide);
+  // (on: the head it is pressed on; own: it goes on to his own face from there)
+  function pressHair(pos, cover, form, k, tails, on, own) {
+    const T = FC.solid(on).face, WIDE = own ? FC.solid("+" + form).face : null, S = skullOf(form, on === form);
     const shell = cover.shell ? cover.shell(tails) : null, body = shell ? bodyMap(on) : null, ironed = shell ? S.cloth() : null;
     const e = earWay(S);
     /* HOW FAR HAIR MAY STAND OFF THE SCALP: under the hat what the hat leaves (`room`); below its edge a little more with
        every millimetre, as hair that was pressed flat up there comes out from under a band, not all of it at once in a shelf */
     const flare = (d) => (d <= 0.010 ? 0 : (d - 0.010) * (0.30 + 3.6 * (d - 0.010)));
-    // how far from the axis the hat's own edge is on that side: hair that comes out from under it starts inside that
-    const HEM = new Float32Array(97), hemAt = (a) => { const j = Math.round((wrapA(a) / PI + 1) * 48); if (!HEM[j]) { const b = (j / 48 - 1) * PI, h = cover.band(b) + 0.012; let w = 0.27, s = 0; for (let n = 0; n < 3; n++) { const X = Math.sin(b) * w, Z = Math.cos(b) * w, l = Math.hypot(X, h - HC[1], Z); s = sphGet(shell, X, h, Z, false); if (!(s < Infinity)) break; w = s * w / l; } HEM[j] = s < Infinity && s > 0 ? w : 9; } return HEM[j]; };
+    const W = shell && cover.band ? hemOf(cover, shell) : null;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i) / k, y = pos.getY(i) / k, z = pos.getZ(i) / k;
       const a = Math.atan2(x, z);
@@ -2776,7 +2794,7 @@
       }
       // it lies between `base` and `top`, and what lay over it still does: hair is many layers, and none of them comes out of the hat
       const q = cover.band(a) - y, more = flare(q), least = 0.003 + 0.09 * Math.max(0, q - 0.02), by = sm01((Math.abs(d[0]) * e[0] + d[1] * e[1] + d[2] * e[2] - 0.84) / 0.10) * sm01((q + 0.002) / 0.006), below = Math.max(sm01((q - 0.012) / 0.040), by);
-      const lid = shell && q > -0.004 && q < 0.13 ? (hemAt(a) - 0.003 + (q < 0.02 ? 0.12 * Math.max(0, q) : 0.34 * q - 0.0044)) / Math.max(0.3, Math.hypot(d[0], d[2])) : 9; let base = 0, top = Infinity;
+      const lid = shell && q > -0.004 && q < 0.13 ? (hemAt(W, a) - 0.003 + (q < 0.02 ? 0.12 * Math.max(0, q) : 0.34 * q - 0.0044)) / Math.max(0.3, Math.hypot(d[0], d[2])) : 9; let base = 0, top = Infinity;
       if (more < 0.5) {
         base = skinAt(T, d[0], d[1], d[2]);
         top = base + (cover.room ? cover.room(a, y) : HA_HAIR) + more;
@@ -2808,11 +2826,11 @@
     pos.needsUpdate = true;
   }
   // hair pressed this thin would cut through the skin between two of its corners, or let the rim of an ear out: up with them, as far as the hat lets them
-  function offSkin(g, pos, cover, form, k, tails, wide) {
-    const on = wide ? "+" + form : form, T = FC.solid(on).face, body = bodyMap(on), e = earWay(skullOf(form, !wide)), WIDE = wide ? null : FC.solid("+" + form).face, shell = cover.shell ? cover.shell(tails) : null, n = pos.count, P = new Float32Array(n * 3), up = new Float32Array(n), low = new Uint8Array(n), was = g.attributes.position.array;
+  function offSkin(g, pos, cover, form, k, tails, on, own) {
+    const T = FC.solid(on).face, body = bodyMap(on), e = earWay(skullOf(form, on === form)), WIDE = own ? FC.solid("+" + form).face : null, OUT = !own && on === form && cover.band ? FC.solid("+" + form).face : null, shell = cover.shell ? cover.shell(tails) : null, n = pos.count, P = new Float32Array(n * 3), up = new Float32Array(n), low = new Uint8Array(n), was = g.attributes.position.array;
     for (let i = 0; i < n; i++) { const x = P[i * 3] = pos.getX(i) / k - HC[0], y = P[i * 3 + 1] = pos.getY(i) / k - HC[1], z = P[i * 3 + 2] = pos.getZ(i) / k - HC[2], r = Math.sqrt(x * x + y * y + z * z); low[i] = (Math.abs(x) * e[0] + y * e[1] + z * e[2]) / r > 0.90 ? 2 : r - skinAt(T, x / r, y / r, z / r) < 0.012 ? 1 : 0; }
     const see = (a, b, c, u, v, w) => {
-      const x = P[a * 3] * u + P[b * 3] * v + P[c * 3] * w, y = P[a * 3 + 1] * u + P[b * 3 + 1] * v + P[c * 3 + 1] * w, z = P[a * 3 + 2] * u + P[b * 3 + 2] * v + P[c * 3 + 2] * w, r = Math.sqrt(x * x + y * y + z * z); let q = skinAt(T, x / r, y / r, z / r) + 0.0026 - r;
+      const x = P[a * 3] * u + P[b * 3] * v + P[c * 3] * w, y = P[a * 3 + 1] * u + P[b * 3 + 1] * v + P[c * 3 + 1] * w, z = P[a * 3 + 2] * u + P[b * 3 + 2] * v + P[c * 3 + 2] * w, r = Math.sqrt(x * x + y * y + z * z); let q = skinAt(OUT && y + HC[1] < cover.band(Math.atan2(x, z)) ? OUT : T, x / r, y / r, z / r) + 0.0026 - r;
       // (what lay over an ear still does; what is tied back behind it stays there)
       if (low[a] > 1 || low[b] > 1 || low[c] > 1) { const o = sphGet(body, x + HC[0], y + HC[1], z + HC[2], true) + 0.0055 - r; if (o < 0.026 && o > q) { const at = (e) => (was[a * 3 + e] * u + was[b * 3 + e] * v + was[c * 3 + e] * w) / k - HC[e]; if (Math.hypot(at(0), at(1), at(2)) > r + o - 0.0055) q = o; } }
       if (q > 0 && q < 0.03) { if (q > up[a]) up[a] = q; if (q > up[b]) up[b] = q; if (q > up[c]) up[c] = q; }
@@ -2837,7 +2855,7 @@
       const o = i * 3, r = Math.sqrt(P[o] * P[o] + P[o + 1] * P[o + 1] + P[o + 2] * P[o + 2]), d = [P[o] / r, P[o + 1] / r, P[o + 2] / r]; let to = r + up[i];
       if (down[i] > 0) { const q = Math.max(Math.min(r, skinAt(T, d[0], d[1], d[2]) + 0.0026), r - down[i]); pos.setXYZ(i, (HC[0] + d[0] * q) * k, (HC[1] + d[1] * q) * k, (HC[2] + d[2] * q) * k); continue; }
       // (over an ear that stands out further than the hat's edge above it, it goes with the ear)
-      if (shell && !(low[i] > 1 && cover.band && P[o + 1] + HC[1] < cover.band(Math.atan2(P[o], P[o + 2])) - 0.008 && sphCell(shell, P[o] + HC[0], P[o + 1] + HC[1] - 0.006, P[o + 2] + HC[2]) === Infinity)) { const s = lidOver(shell, WIDE, T, P[o] + HC[0], P[o + 1] + HC[1], P[o + 2] + HC[2], d); if (s < Infinity) to = Math.max(r, Math.min(to, Math.max(s - 0.0004 - 0.0031 * sm01((P[o + 2] + HC[2] - 0.02) / 0.08), skinAt(T, d[0], d[1], d[2]) + 0.0030))); }
+      if (shell && !(low[i] > 1 && cover.band && P[o + 1] + HC[1] < cover.band(Math.atan2(P[o], P[o + 2])) - 0.008 && sphCell(shell, P[o] + HC[0], P[o + 1] + HC[1] - 0.006, P[o + 2] + HC[2]) === Infinity)) { const s = lidOver(shell, WIDE, T, P[o] + HC[0], P[o + 1] + HC[1], P[o + 2] + HC[2], d); if (s < Infinity) to = Math.max(r, Math.min(to, Math.max(s - 0.0004 - 0.0031 * sm01((P[o + 2] + HC[2] - 0.02) / 0.08), g._few ? 0 : skinAt(T, d[0], d[1], d[2]) + 0.0030))); }
       pos.setXYZ(i, (HC[0] + d[0] * to) * k, (HC[1] + d[1] * to) * k, (HC[2] + d[2] * to) * k);
     }
   }
@@ -2871,7 +2889,7 @@
   }
   // styles that hang or stand off the scalp: the hanging tails of a cloth go behind them
   const styled = (id) => (CBZ.human && CBZ.human.hairInfo ? CBZ.human.hairInfo(id) : {});
-  // and what they are under a cloth that is tied down over all of them (cover.ties): rows, short curls, or combed back flat
+  // and what they are under a cloth that is tied down over all of them (cover.ties): rows, short curls, or gathered up
   const TIED = { locs: "cornrows", braids: "cornrows", afro: "curly", curls: "curly" };
   // hide / show a mesh for the hat without fighting the NPC detail LOD, which
   // re-shows its members unless they carry _cbzDetailSuppressed
@@ -2895,9 +2913,9 @@
     // the cover of each LOD's own geometry: near hair under the near hat, far under far
     const hide = !!(cover && cover.hide);
     // (the cut it is under this hat, if not his own. An afro stands through any crown, and so does what is tied up high)
-    const worn = (id) => { const s = styled(id); return !cover || cover.slice ? null : cover.ties && s.long ? TIED[id] || "slick" : s.hat; };
+    const worn = (id) => { const s = styled(id); return !cover || cover.slice ? null : cover.ties && s.long ? TIED[id] || "bun" : s.hat; };
     let longShown = false;
-    if (!hide) for (const m of hair) if (m && m.isMesh) { const id = m.userData.hairStyle, w = worn(id); if (styled(id).long && !(w && !styled(w).long && w !== "knot")) longShown = true; }
+    if (!hide && !(cover && cover.ties)) for (const m of hair) if (m && m.isMesh) { const id = m.userData.hairStyle, w = worn(id); if (styled(id).long && !(w && !styled(w).long && w !== "knot")) longShown = true; }
     for (let i = 0; i < hair.length; i++) {
       const m = hair[i];
       if (!m || !m.isMesh) continue;
@@ -2912,8 +2930,8 @@
       // even built for a body that never leaves the near tier).
       let pair = base;
       if (cover) {
-        const cv = (geometry(act.kind, form, act.variant, far ? 1 : 0, act.beard) || {}).cover || cover;
-        const own = !far && rig.faceRest && rig.faceRest.near && !rig.faceRest.mid, g = own ? hairOnFace(rig, base.near, cv, form, k, !longShown) : compressHair(far ? base.far : base.near, cv, form, k, !longShown, true);
+        const E = geometry(act.kind, form, act.variant, far ? 1 : 0, act.beard) || {}, cv = E.cover || cover;
+        const own = !far && rig.faceRest && rig.faceRest.near && !rig.faceRest.mid, g = own ? hairOnFace(rig, base.near, cv, form, k, !longShown) : compressHair(far ? base.far : base.near, cv, form, k, !longShown, E.faced === "*" ? 2 : 1);
         // (far, whatever fits is drawn as one)
         if (CBZ.bodyKin && far) CBZ.bodyKin(g, "hair " + ud.hairStyle + " far");
         pair = far ? { near: base.near, far: g } : { near: g, far: base.far };

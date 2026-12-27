@@ -591,17 +591,43 @@
     const x = (lo[0] + hi[0]) / 2, y = (lo[1] + hi[1]) / 2, z = (lo[2] + hi[2]) / 2; for (let i = 0; i < P.length; i += 3) { const a = P[i] - x, b = P[i + 1] - y, c = P[i + 2] - z, q = a * a + b * b + c * c; if (q > r) r = q; }
     G.boundingBox = new THREE.Box3(new THREE.Vector3(lo[0] - m, lo[1] - m, lo[2] - m), new THREE.Vector3(hi[0] + m, hi[1] + m, hi[2] + m)); G.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, y, z), Math.sqrt(r) + m); return G;
   }
-  function underOf(form) {                                                 // which of the near head's triangles lies out in a direction
-    if (_und[form]) return _und[form]; const n = 64, T = TRI[0], P = FORM[form], G = [0, 1].map(() => new Int16Array(n * n).fill(-1)), Z = [0, 1].map(() => new Float32Array(n * n));      // [front half, side] by (azimuth, height)
-    const ang = (x, y, z) => { const h = Math.hypot(x, z); return [Math.atan2(x, z) / Math.PI, Math.atan2(y, h) / Math.PI + 0.5]; };
-    for (let t = 0; t < T.length; t += 3) { if (KIND[T[t]] === 1 || KIND[T[t]] === 3) continue; const q = [0, 1, 2].map((k) => { const v = T[t + k] * 3; return [P[v], P[v + 1] - 90, P[v + 2] - 8]; }), a = q.map((p) => ang(p[0], p[1], p[2])), r = (Math.hypot(...q[0]) + Math.hypot(...q[1]) + Math.hypot(...q[2])) / 3, x0 = Math.floor(Math.min(a[0][0], a[1][0], a[2][0]) * n), x1 = Math.ceil(Math.max(a[0][0], a[1][0], a[2][0]) * n), y0 = Math.floor(Math.min(a[0][1], a[1][1], a[2][1]) * n), y1 = Math.ceil(Math.max(a[0][1], a[1][1], a[2][1]) * n); for (let y = Math.max(0, y0); y <= Math.min(n - 1, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(n - 1, x1); x++) { const o = y * n + x, cx = a[0][0] + a[1][0] + a[2][0], cy = a[0][1] + a[1][1] + a[2][1], d = -Math.hypot(cx / 3 * n - x, cy / 3 * n - y) + r * 0.02; if (G[0][o] < 0 || d > Z[0][o]) { G[0][o] = t; Z[0][o] = d; } } }
-    return (_und[form] = { G: G[0], n, ang });
+  /* Which of the near head's triangles (its right half, without ears and teeth) a direction from the middle of the face goes out
+     through, and how much of each of its corners is there: goes over from one triangle to the next without a step. base: "m", or
+     "+m", the widest head of that form. at(x, y, z) -> [triangle, a, b, c, how far out the skin is]; where it goes out through more
+     than one (a jaw over a neck) the one nearest to that point, past an edge the nearest edge */
+  function underOf(base) {
+    if (_und[base]) return _und[base];
+    const own = base[base.length - 1], B = base === own ? FORM[own] : widest(own), T = TRI[0], n = 48, M = new Float32Array(T.length * 3), G = Array.from({ length: n * n }, () => []);
+    const row = (x, z) => Math.min(n - 1, Math.atan2(Math.abs(x), z) / Math.PI * n | 0), col = (x, y, z) => Math.min(n - 1, (Math.atan2(y, Math.hypot(x, z)) / Math.PI + 0.5) * n | 0);
+    for (let t = 0; t < T.length; t += 3) {
+      if (KIND[T[t]] === 1 || KIND[T[t]] === 3) continue;
+      const c = [0, 1, 2].map((k) => { const v = T[t + k] * 3; return [B[v], B[v + 1] - 90, B[v + 2] - 8]; }), m = [0, 1, 2].map((k) => { const p = c[(k + 1) % 3], q = c[(k + 2) % 3]; return [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]]; }), det = c[0][0] * m[0][0] + c[0][1] * m[0][1] + c[0][2] * m[0][2]; if (Math.abs(det) < 1) continue;
+      for (let k = 0; k < 9; k++) M[t * 3 + k] = m[k / 3 | 0][k % 3] / det;
+      const X = c.map((p) => row(p[0], p[2])), Y = c.map((p) => col(p[0], p[1], p[2])), x0 = Math.min(...X), x1 = Math.max(...X), pole = x1 - x0 > n / 2, y0 = pole && c[0][1] < 0 ? 0 : Math.max(0, Math.min(...Y) - 1), y1 = pole && c[0][1] > 0 ? n - 1 : Math.min(n - 1, Math.max(...Y) + 1);
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) G[y * n + x].push(t);
+    }
+    const at = (x, y, z) => {
+      const X = row(x, z), Y = col(x, y, z), l = Math.hypot(x, y, z) || 1, o = [0, 1, 0, 0, l]; let best = 1e9;
+      for (let r = 0; r < 16 && best > 1e3; r++) for (let j = Math.max(0, Y - r); j <= Math.min(n - 1, Y + r); j++) for (let i = Math.max(0, X - r); i <= Math.min(n - 1, X + r); i++) {
+        if (Math.max(Math.abs(i - X), Math.abs(j - Y)) !== r) continue;
+        for (const t of G[j * n + i]) {
+          const q = t * 3, a = x * M[q] + y * M[q + 1] + z * M[q + 2], b = x * M[q + 3] + y * M[q + 4] + z * M[q + 5], c = x * M[q + 6] + y * M[q + 7] + z * M[q + 8], w = a + b + c; if (!(w > 1e-6)) continue;
+          const past = -Math.min(a, b, c) / w, d = past > 1e-4 ? 1e3 + past * 1e3 : Math.abs(l / w - l); if (d >= best) continue;
+          const A = Math.max(0, a), D = Math.max(0, b), C = Math.max(0, c), e = A + D + C; best = d; o[0] = t; o[1] = A / e; o[2] = D / e; o[3] = C / e; o[4] = past > 1e-4 ? 0 : l / w;
+        }
+      }
+      if (!o[4]) for (let k = 0; k < 3; k++) { const v = T[o[0] + k] * 3; o[4] += o[k + 1] * Math.hypot(B[v], B[v + 1] - 90, B[v + 2] - 8); }
+      return o;
+    };
+    return (_und[base] = { at });
   }
   function carry(g, form, id, alive, loose) {
-    const own = form[form.length - 1], K = solve(id), U = D.unit[own], B = form === own ? FORM[own] : widest(own), T = TRI[0], p = g.attributes.position, n = p.count, W = underOf(own), bind = g.userData.on || (g.userData.on = (() => {
-      const H = g.userData.hang, o = new Float32Array(n * 6); for (let i = 0; i < n; i++) {
-        const far = H && H[i * 4 + 3] >= 0 ? H[i * 4 + 3] : -1, x = Math.abs(far < 0 ? p.getX(i) : H[i * 4]) * U[0], y = (far < 0 ? p.getY(i) : H[i * 4 + 1]) * U[1] - 90, z = (far < 0 ? p.getZ(i) : H[i * 4 + 2]) * U[2] - 8, a = W.ang(x, y, z), cx = Math.max(0, Math.min(W.n - 1, a[0] * W.n | 0)), cy = Math.max(0, Math.min(W.n - 1, a[1] * W.n | 0)); let t = W.G[cy * W.n + cx]; for (let r = 1; t < 0 && r < 20; r++) for (let d = -r; d <= r && t < 0; d++) { const X = Math.max(0, Math.min(W.n - 1, cx + d)); t = W.G[Math.min(W.n - 1, cy + r) * W.n + X]; if (t < 0) t = W.G[Math.max(0, cy - r) * W.n + X]; }
-        let skin = 0; const l = Math.hypot(x, y, z) || 1, q = [0, 1, 2].map((k) => { const v = T[t + k] * 3, X = B[v], Y = B[v + 1] - 90, Z = B[v + 2] - 8, m = Math.hypot(X, Y, Z), e = Math.hypot(X / m - x / l, Y / m - y / l, Z / m - z / l), w = 1 / (e + 0.004); skin += w * m; return w; }), s = q[0] + q[1] + q[2], h = far >= 0 ? far : loose ? 1 - sm((l - skin / s - 8) / loose) : 1; for (let k = 0; k < 3; k++) { o[i * 6 + k] = T[t + k]; o[i * 6 + 3 + k] = q[k] / s * h; } } return o; })());
+    const own = form[form.length - 1], K = solve(id), U = D.unit[own], B = form === own ? FORM[own] : widest(own), T = TRI[0], p = g.attributes.position, n = p.count, bind = g.userData.on || (g.userData.on = (() => {
+      // (hang: [x, y, z, how much of it] what it hangs from, if not from where it is; loose: over how many mm off the skin it stops minding it)
+      const W = underOf(form), H = g.userData.hang, o = new Float32Array(n * 6); for (let i = 0; i < n; i++) {
+        const far = H && H[i * 4 + 3] >= 0 ? H[i * 4 + 3] : -1, x = Math.abs(far < 0 ? p.getX(i) : H[i * 4]) * U[0], y = (far < 0 ? p.getY(i) : H[i * 4 + 1]) * U[1] - 90, z = (far < 0 ? p.getZ(i) : H[i * 4 + 2]) * U[2] - 8, w = W.at(x, y, z), h = far >= 0 ? far : loose ? 1 - sm((Math.hypot(x, y, z) - w[4] - 8) / loose) : 1;
+        for (let k = 0; k < 3; k++) { o[i * 6 + k] = T[w[0] + k]; o[i * 6 + 3 + k] = w[1 + k] * h; }
+      } return o; })());
     const E = whole(K.P, layout(0), K.off), F = whole(B, layout(0), null), L = layout(0).left, P = new Float32Array(n * 3), go = (D1, scale) => { const A = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const right = p.getX(i) >= 0; for (let k = 0; k < 3; k++) { const v = bind[i * 6 + k], w = bind[i * 6 + 3 + k], o = (right ? v : L[v]) * 3; A[i * 3] += w * D1[o] / scale[0]; A[i * 3 + 1] += w * D1[o + 1] / scale[1]; A[i * 3 + 2] += w * D1[o + 2] / scale[2]; } } return A; };
     const D0 = new Float32Array(E.length); for (let i = 0; i < D0.length; i++) D0[i] = E[i] - F[i]; const A = go(D0, K.U); for (let i = 0; i < n; i++) { P[i * 3] = p.getX(i) + A[i * 3]; P[i * 3 + 1] = p.getY(i) + A[i * 3 + 1]; P[i * 3 + 2] = p.getZ(i) + A[i * 3 + 2]; }
     const G = new THREE.BufferGeometry(); for (const k in g.attributes) if (k !== "position") G.setAttribute(k, g.attributes[k]); G.setAttribute("position", attr(P, 3)); G.setIndex(g.index); G.userData = Object.assign({}, g.userData);
