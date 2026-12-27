@@ -750,7 +750,7 @@
     if (!t) { if (!told) bNotify("Couldn't get a fix on the target. Check the board again later."); return null; }
     const dk = districtNameAt(t.pos.x, t.pos.z);
     contract = {
-      id: o.id, tag: o.tag, reward: (t.bounty | 0) || o.reward, target: t,
+      id: o.id, kind: o.kind, tag: o.tag, reward: (t.bounty | 0) || o.reward, target: t,
       targetName: t.name || o.tag, expireT: CBZ.now + 8 * 60 * 1000, pingT: 12,
       lastSeen: { x: t.pos.x, z: t.pos.z }, massive: !!o.massive, _weSetBounty: o._weSetBounty,
     };

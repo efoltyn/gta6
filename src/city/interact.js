@@ -1755,9 +1755,11 @@
   // the fourth and Rob only on the wheel. A desk with no register (a bank
   // teller, the realtor, a civic counter) keeps it after everything else.
   const tillTrade = (lot) => !!(lot && CBZ.cityTillTrade && CBZ.cityTillTrade(lot.kind, lot));
+  // (a deputy at his desk has no till and no goods: there is nothing there to rob)
+  const lawDesk = (lot) => !!(CBZ.cityLawOffice && CBZ.cityLawOffice(lot));
   // (no unarmed "Rob" on a clerk: robbing the man behind the counter takes a
   //  drawn gun, and that menu is city/racket.js's ped:vendor:gp rows)
-  I.register("ped:vendor", { id: "vendor-rob-desk", slot: "i", bad: true, canShow: (v) => !isKo(v) && !!v.vendor && !v.vendor.demolished && !tillTrade(v.vendor), label: "Rob", onSelect: (v) => robRegister(v) });
+  I.register("ped:vendor", { id: "vendor-rob-desk", slot: "i", bad: true, canShow: (v) => !isKo(v) && !!v.vendor && !v.vendor.demolished && !tillTrade(v.vendor) && !lawDesk(v.vendor), label: "Rob", onSelect: (v) => robRegister(v) });
 
   // ---- CORPSE: explicit Loot (if still unlooted in reach) + take the fit ----
   I.register("corpse", {
