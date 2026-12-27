@@ -177,6 +177,9 @@
   // the plan's face letter ("n" is +z, "s" is -z, "e" +x, "w" -x)
   function frontOf(P, b, foot) {
     if (b.face === "n" || b.face === "s" || b.face === "e" || b.face === "w") return b.face;
+    // (the side its street front was drawn with a door on)
+    const drawn = CBZ.metroFabric && CBZ.metroFabric.doorFace ? CBZ.metroFabric.doorFace(P, b) : null;
+    if (drawn) return drawn;
     let C = SIDES.get(P); if (!C) { C = new Map(); SIDES.set(P, C); }
     if (C.has(b)) return C.get(b);
     let best = "s", bd = 1e9;
@@ -403,6 +406,8 @@
     const face = rTurn != null ? "n" : frontOf(P, b, foot), side = SIDE[face];
     const prog = programOf(vb);
     const opts = { fh: fh, dress: dressFor(P, vb, storeys) };
+    const paint = P.doorPaint && P.doorPaint[i];
+    if (paint) opts.doorPaint = [nearHex(paint[0]), nearHex(paint[1])];
     if (vb.roof === "flat") opts.openRoof = true;
     else if (vb.roof === "mansard") opts.openRoof = false;
     if (vb.shop || vb.type === "strip" || vb.type === "mall" || prog === "shop" || prog === "cornershop") opts.retail = true;
@@ -425,6 +430,7 @@
       if (!built || !built.group) return;
       built.metroWalkin = true;
       built.name = b.name || null;
+      if (opts.dress && MF.shellSign) MF.shellSign(b, built, opts.dress.style);
       const dr = doorOf(P, b);
       if (dr) built.door = { x: dr.x + dr.nx * 0.6, z: dr.z + dr.nz * 0.6, nx: dr.nx, nz: dr.nz };
       if (e.X) built.frameYaw = rTurn;
