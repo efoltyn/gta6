@@ -524,8 +524,9 @@
     ch.loadLean = cl(lean, -0.15, 0.16); ch.loadTip = cl(tip, -0.13, 0.13);
   }
 
-  function off(H) {
-    const ch = H.ch, L = ch._carry; if (!L) return; const i = L.indexOf(H); if (i >= 0) L.splice(i, 1); strapOff(H); lensOff(H); WHO.delete(H.obj);
+  // (from: the body he has now. One let go in his sleep is built again, city/peds.js rigRebuild, and H.ch is the one before)
+  function off(H, from) {
+    const ch = from || H.ch, L = ch._carry; if (!L) return; const i = L.indexOf(H); if (i >= 0) L.splice(i, 1); strapOff(H); lensOff(H); WHO.delete(H.obj);
     for (const k of ["la", "ra"]) if (H.on[k]) {
       const p = ch.parts && ch.parts[k]; if (!p) continue; const cap = p.userData.cap, was = H.on[k].free ? null : grabArm(ch, k);
       if (cap && !cap.userData._planted) CBZ.charSetHandPose(ch, k === "la" ? "l" : "r", "relaxed"); if (was) { was.k = 0; (ch._carryHome || (ch._carryHome = {}))[k] = was; }
@@ -542,7 +543,7 @@
   function pick(ch, w) { const L = ch && ch._carry; if (!L || !L.length) return null; if (w === "l" || w === "r") return taken(ch, w); if (w && w.isObject3D) return L.find((H) => H.obj === w) || null; return L[L.length - 1]; }
   carry.drop = function (ch, w, o) {
     if (w === "all") { let x = null; while (ch && ch._carry && ch._carry.length) x = carry.drop(ch, ch._carry[ch._carry.length - 1].obj, o); return x; }
-    const H = pick(ch, w); if (!H) return null; off(H);
+    const H = pick(ch, w); if (!H) return null; off(H, ch);
     if (o && o.leave) return H.obj;                                      // (whoever asks has it already)
     return free(H);
   };
@@ -846,7 +847,7 @@
     if (ch._phone) rings(ch, ch._phone);
     const L = ch._carry || NONE;
     for (let i = 0; i < L.length; i++) {
-      const H = L[i]; if (H.obj.parent !== H.par) { off(H); i--; if (!ch._carry) return; continue; }        // (somebody took it off him)
+      const H = L[i]; if (H.obj.parent !== H.par) { off(H, ch); i--; if (!ch._carry) return; continue; }        // (somebody took it off him)
       if (H.lid !== H.lidTo) { H.lid += cl(H.lidTo - H.lid, -dt * 2.4, dt * 2.4); const l = H.obj.userData.lid || H.obj.userData.hinge; if (l) l.rotation.z = -H.lid * (H.obj.userData.lidOpen || 1.92); }
       if (H.state === "gone") continue;
       if (H.head) toHead(ch, H);

@@ -902,16 +902,18 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <!-- 3b. actors that depend on economy -->
 <script src="src/entities/vision.js"></script>
+<!-- Who is in this prison: the heritages (skin range, hair, facial hair, ink,
+     jumpsuit tied at the waist). Rolled by npc.js and, for the officers and the
+     warden, by guards.js: BEFORE that one, a prison builder sees nothing that
+     came after its own tag (core/prisonlazy.js). The ink is painted by
+     city/clothes.js and the head atlas below. -->
+<script src="src/entities/heritage.js?v=air1224"></script>
 <script src="src/entities/guards.js?v=notice2+pr3+jail4"></script>
 <script src="src/entities/searchlight.js?v=dark1222e"></script>
 <script src="src/entities/keycard.js?v=day1122"></script>
 <!-- Shared NPC identity/placement layer: jail actors, city scenes and moving
      aircraft passengers request real actors through one reusable contract. -->
 <script src="src/entities/npclife.js?v=roads-look+slump1209-nb18+air24+career1226"></script>
-<!-- Who is in this prison: ten heritages (skin range, hair, facial hair, ink,
-     jumpsuit tied at the waist). Rolled by npc.js; the ink is painted by
-     city/clothes.js and the head atlas below. -->
-<script src="src/entities/heritage.js?v=air1224"></script>
 <!-- THE CARS: the yard sorts itself by race (heritage -> car), no colours.
      Before npc.js (its key holders are indexed by car) and ai.js. -->
 <script src="src/systems/prisoncars.js?v=big1225+jail4"></script>
