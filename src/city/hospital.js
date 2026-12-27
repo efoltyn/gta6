@@ -96,7 +96,7 @@
   }
   // (inside the house and not only on its plot: next door is a bedroom)
   const within = function (l, q) { const b = l.building || {}, a = +b.frameYaw || 0, c = Math.cos(a), s = Math.sin(a), dx = q.x - (Number.isFinite(b.ox) ? b.ox : l.cx), dz = q.z - (Number.isFinite(b.oz) ? b.oz : l.cz); return Math.abs(dx * c - dz * s) < (b.w || l.w || 24) / 2 && Math.abs(dx * s + dz * c) < (b.d || l.d || l.w || 24) / 2; }, hidden = function (q) { return !CBZ.leave || CBZ.leave.unseen({ x: q.x, y: q.y, z: q.z }); };
-  function person(o, q) { const s = o.pic || {}; return safe(function () { return CBZ.cityPostNpc(q.x, q.z, { src: "hospital", job: "resident", archetype: "resident", kind: "civilian", gender: o.g, name: o.n, floorY: q.y, rng: seeded(o.s), skin: s.skin, hair: s.hair, hairStyle: s.hairStyle, aggr: 0.1, wealth: 0.35 }); }, null); }
+  function person(o, q) { const s = o.pic || {}; return safe(function () { return CBZ.cityPostNpc(q.x, q.z, { src: "hospital", job: "resident", archetype: "resident", kind: "civilian", gender: o.g, name: o.n, floorY: q.y, rng: seeded(o.s), skin: s.skin, hair: s.hair, hairStyle: s.hairStyle, savedFace: s.own ? Object.assign({}, s.own, { hair: s.hair, hairStyle: s.hairStyle }) : undefined, aggr: 0.1, wealth: 0.35 }); }, null); }
   const lies = function (c) { return !!WARD && WARD.at.some(function (q) { return q.c === c; }); };
   // what one has on in here, and how one lies: on the back, the arms on the blanket (a dress came through the cloth, and an arm bent for the side stood up in the air)
   const FIT = { id: "pyjamas", name: "Hospital Pyjamas", tier: "civ", who: "the ward", price: 0, drip: 0, colors: { torso: 0xcfdfe4, arms: 0xcfdfe4, legs: 0xcfdfe4, collar: 0xa9c3cc, shoes: 0xe8e4dc } };
