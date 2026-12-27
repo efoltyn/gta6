@@ -3115,9 +3115,8 @@
   /* THE LIVE COCKPIT — only in the car the player sits in. Two needles on
      the cluster dials, the wheel turning with the steering input, and in
      driver first person a pair of forearms and hands ON the rim (the rig's
-     own arms are hidden there: its shoulders are at the lens). They are
-     dressed off the live body (fphands.dressOf, in playercars.js), so the
-     hands wear what he wears. */
+     own arms are hidden there: its shoulders are at the lens). They are his
+     body's own, mirrored (fphands.js). */
   const live = { car: null, needles: null, spin: null, hands: null };
   const _armInv = new THREE.Matrix4(), _armS = [new THREE.Vector3(), new THREE.Vector3()];
   function dropLive() {
@@ -3142,7 +3141,6 @@
       const steer = vis.getObjectByName(ci.steerName || "cabin_steer");
       live.spin = steer ? (steer.getObjectByName("cabin_steer_spin") || null) : null;
       if (live.spin && CBZ.carCabinHands && ch && ch.skinSlots) {
-        // dressed off the live body by fphands.dressOf (playercars.js)
         live.hands = CBZ.carCabinHands(ci.wheel && ci.wheel.r, ci.wheel && ci.wheel.tube);
         live.spin.add(live.hands);
         // the ARMS hang off the steer group: the rim turns, the shoulders do not

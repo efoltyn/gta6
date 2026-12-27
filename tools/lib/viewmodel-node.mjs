@@ -50,18 +50,18 @@ export function loadViewmodel(ROOT, opt) {
     vm.add(gun, fists, fpArms); fists.visible = false;
     ${cut("  // ---- the fight state of the two hands ----", "  /* ---- HANDS ON THE LEDGE, DOWN THE LENS")}
     ${cut("  /* ---- HANDS ON THE LEDGE, DOWN THE LENS", "  let aimHeld = false;")}
-    return { vm, camera, gun, fists, fistT, weaponModels, WEAPONS, fps, mat, fitOffHand, poseFpArms, armR, armL, handR, handL, wristOf, WRIST_LIM, HAND_PALM, HAND_K,
+    return { vm, camera, gun, fists, fistT, weaponModels, WEAPONS, fps, mat, fitOffHand, poseFpArms, armR, armL, handR, handL, wristOf, WRIST_LIM, HAND_PALM, HAND_K, foreR,
       animFists, triggerFistPunch, defaultPole, fpPlants, hipOf: (m, f, s) => fitHip(m, f, s),
       get guardK() { return guardK; }, guard(v) { guardHold = v; }, shoot(t) { sinceShot = t; }, dying(t) { ddT = t; } };`;
   const F = vm.runInContext("(function(){" + src + "})()", ctx, { filename: "fpsmode-blocks.js" });
 
   // what every arm was drawn from, in the lens' frame
   const drawArm = H.poseArm;
-  H.poseArm = function (arm, W, E, S, q, k, sleeved) {
+  H.poseArm = function (arm, W, E, S, q, k) {
     F.vm.updateMatrix();
     const at = (p) => p.clone().applyMatrix4(F.vm.matrix);
     arm.userData.at = { W: at(W), E: at(E), S: at(S), q: F.vm.quaternion.clone().multiply(q), k };
-    return drawArm.call(H, arm, W, E, S, q, k, sleeved);
+    return drawArm.call(H, arm, W, E, S, q, k);
   };
   const box = (parent, sx, sy, sz, m, x, y, z, rx, ry, rz) => { const o = new T.Mesh(new T.BoxGeometry(sx, sy, sz), m); o.position.set(x || 0, y || 0, z || 0); o.rotation.set(rx || 0, ry || 0, rz || 0); parent.add(o); return o; };
   const cyl = (parent, r, len, m, x, y, z, rx, ry, rz) => { const o = new T.Mesh(new T.CylinderGeometry(r, r, len, 12), m); o.position.set(x || 0, y || 0, z || 0); o.rotation.set(rx || 0, ry || 0, rz || 0); parent.add(o); return o; };

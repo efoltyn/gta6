@@ -60,13 +60,14 @@ CBZ.lab.kit("fpgun", {
     }
     return out;
   },
-  frame: function () {
+  frame: function (W) {
+    if (W.P && W.P.view === "tp") { const p = CBZ.playerChar.parts; return [p.ra.userData.cap, p.la.userData.cap]; }
     const m = CBZ.fpsWeaponModels && CBZ.fpsWeaponModels[CBZ.fps.weapon], u = m && m.userData;
     return u ? [u.fpFire, u.fpSupport].filter(function (o) { return o && o.visible; }) : [];
   },
   probe: function (W) {
     const m = CBZ.fpsWeaponModels && CBZ.fpsWeaponModels[CBZ.fps.weapon], u = (m && m.userData) || {}, tri = function (o) { const g = o && o.geometry; return g ? Math.round((g.index ? g.index.count : g.attributes.position.count) / 3) : 0; };
     const ms = W.ms.slice(10).sort(function (a, b) { return a - b; });
-    return { ok: !!CBZ.fps.active, summary: "first person " + !!CBZ.fps.active + ", " + (CBZ.currentGun() ? CBZ.currentGun().id || CBZ.currentGun().key : "no gun") + "; firing hand " + tri(u.fpFire) + " triangles, support " + (u.fpSupport && u.fpSupport.visible ? tri(u.fpSupport) : "away") + "; a frame " + (ms[ms.length >> 1] || 0).toFixed(1) + " ms" };
+    return { ok: !!CBZ.fps.active !== (W.P.view === "tp"), summary: "first person " + !!CBZ.fps.active + ", " + (CBZ.currentGun() ? CBZ.currentGun().id || CBZ.currentGun().key : "no gun") + "; firing hand " + tri(u.fpFire) + " triangles, support " + (u.fpSupport && u.fpSupport.visible ? tri(u.fpSupport) : "away") + "; a frame " + (ms[ms.length >> 1] || 0).toFixed(1) + " ms" };
   },
 });

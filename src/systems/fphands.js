@@ -238,39 +238,6 @@
 
   // ------------------------------------------------------------ geometry
   const _q = new THREE.Quaternion();
-  /* A CLOSED lathe along the hand's Z: rings [z, rx, ry, cy] from the bottom
-     up, each an ellipse (rx across X, ry across Y, centred at y = cy); a ring
-     with rx = 0 is an apex (one vertex), so a table that starts and ends on
-     an apex is a closed solid with no open end to look into. Outward winding,
-     smooth shared normals. The wrist stubs (first-person and body hands) and
-     nothing else. */
-  function lathe(parts, rings, sides, phase) {
-    const P = [], idx = [], start = [];
-    for (let i = 0; i < rings.length; i++) {
-      const r = rings[i];
-      start.push(P.length / 3);
-      if (!(r[1] > 0)) { P.push(0, r[3] || 0, r[0]); continue; }
-      for (let s = 0; s < sides; s++) {
-        const a = (phase || 0) + s / sides * Math.PI * 2;
-        P.push(r[1] * Math.cos(a), (r[3] || 0) + r[2] * Math.sin(a), r[0]);
-      }
-    }
-    const at = function (i, s) { return rings[i][1] > 0 ? start[i] + (s % sides) : start[i]; };
-    for (let i = 0; i < rings.length - 1; i++) {
-      const apA = !(rings[i][1] > 0), apB = !(rings[i + 1][1] > 0);
-      for (let s = 0; s < sides; s++) {
-        const a0 = at(i, s), a1 = at(i, s + 1), b0 = at(i + 1, s), b1 = at(i + 1, s + 1);
-        if (!apA) idx.push(a0, a1, b1);
-        if (!apB) idx.push(a0, b1, b0);
-      }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    parts.push(g);
-    return g;
-  }
   // ------------------------------------------------------------ the skin of the hand
   /* ---- THE SKIN CHART (entities/tattoo.js HAND layout) --------------------
      Finger columns of 1/8 width (index, middle, ring, little, thumb): u
@@ -936,166 +903,6 @@
     return GEO[key] || (GEO[key] = lod >= 2 ? farHand(side, pose, kind === "glove") : buildSkin(side, pose, lod, kind));
   }
   function handGeometry(side, pose, kind) { return bodyHandGeometry(side, pose, 0, kind); }
-  /* THE FIRST-PERSON FOREARM. Unit length: +Z from the wrist (z 0) to the
-     elbow (z 1), laid by poseArm with scale (k, k, lf). Section (metres at
-     hand scale 1): foreHalf(u). At the wrist it is the hand's own wrist
-     (WRIST) plus a few percent, so the stub's pivot dome hides just inside it
-     and there is no step either way; then the belly, then the elbow.
-
-     The wrist end is CLOSED: a shallow dome (FORE_DOME deep) under the
-     crease, inside the hand's stub, so a bent wrist shows skin, never the
-     hollow inside of a tube. Every caller poses the forearm at lf/k 0.23 ..
-     0.29 (fists 0.44/1.9, gun arms 0.265, car 0.27/1.08, bailout 0.48/1.7);
-     the dome and the cuff are authored at FORE_NOM and the dome's depth
-     varies with that ratio by +-15% (tools/wrist-seam-check.mjs sweeps it). */
-  const FORE_NOM = 0.25, FORE_DOME = 0.012;
-  function foreHalf(u) {
-    const belly = Math.sin(Math.min(1, Math.max(0, u) / 0.72) * Math.PI * 0.5);
-    const rx0 = WRIST.hw * 1.05, ry0 = WRIST.ht * 1.06;
-    return {
-      rx: rx0 + (0.046 - rx0) * belly - (u > 0.72 ? (u - 0.72) * 0.02 : 0),
-      ry: ry0 + (0.041 - ry0) * belly,
-    };
-  }
-  let FORE = null, UPPER = null, CUFF = null, ELBOW = null;
-  function foreGeo() {
-    if (FORE) return FORE;
-    // rings bottom-up: the dome's apex, two dome rings, then the tube
-    const rings = [], d = FORE_DOME / FORE_NOM;
-    const w = foreHalf(0);
-    rings.push([-d, 0, 0]);
-    for (let k = 2; k >= 1; k--) {
-      const th = Math.PI / 2 * k / 3;
-      rings.push([-d * Math.sin(th), w.rx * Math.cos(th), w.ry * Math.cos(th)]);
-    }
-    for (let i = 0; i <= 6; i++) {
-      const u = i / 6, s = foreHalf(u);
-      rings.push([u, s.rx, s.ry]);
-    }
-    // the elbow end stays open: the elbow ball covers it
-    const parts = [];
-    const g = lathe(parts, rings, 12, 0);
-    skinUV(g, rings, 12);
-    g._shared = true; g.userData._shared = true;
-    return (FORE = g);
-  }
-  /* THE FOREARM ON THE SKIN CHART (entities/tattoo.js "fore"): u = the
-     lathe's angle / 2pi from +x, v = wrist (0) -> elbow (1). The lathe
-     shares one vertex per ring position, so the u seam at +x would smear a
-     strip of triangles across the whole chart: the seam column is split off
-     into its own vertices (u = 1), normals kept welded. Apex rings (the
-     closed wrist dome) sit at the chart's wrist edge. */
-  function skinUV(g, rings, sides) {
-    const pos = g.attributes.position, nrm = g.attributes.normal, idx = g.index.array;
-    const nv = pos.count, uv = [], P = Array.from(pos.array), N = Array.from(nrm.array);
-    const zOf = function (z) { return Math.min(1, Math.max(0, z)); };
-    for (let i = 0; i < nv; i++) {
-      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-      const a = (Math.atan2(y, x) + Math.PI * 2) % (Math.PI * 2);
-      uv.push(Math.abs(x) + Math.abs(y) < 1e-9 ? 0.5 : a / (Math.PI * 2), zOf(z));
-    }
-    // duplicate every seam vertex (u 0) as a u 1 twin for triangles on the far side of it
-    const twin = new Map();
-    const out = Array.from(idx);
-    for (let t = 0; t < out.length; t += 3) {
-      const us = [uv[out[t] * 2], uv[out[t + 1] * 2], uv[out[t + 2] * 2]];
-      if (Math.max(us[0], us[1], us[2]) - Math.min(us[0], us[1], us[2]) < 0.5) continue;
-      for (let k = 0; k < 3; k++) {
-        const vi = out[t + k];
-        if (uv[vi * 2] > 0.25) continue;
-        let tw = twin.get(vi);
-        if (tw == null) {
-          tw = P.length / 3;
-          P.push(P[vi * 3], P[vi * 3 + 1], P[vi * 3 + 2]); N.push(N[vi * 3], N[vi * 3 + 1], N[vi * 3 + 2]);
-          uv.push(uv[vi * 2] + 1, uv[vi * 2 + 1]);
-          twin.set(vi, tw);
-        }
-        out[t + k] = tw;
-      }
-    }
-    g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
-    g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
-    g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-    g.setIndex(out);
-    void rings; void sides;
-    return g;
-  }
-  /* THE ELBOW IS ONE PIECE OF CLOTH (owner: "shirts are not going well over
-     joints"). It was three surfaces of the SAME radius meeting at the joint:
-     the forearm's open end (4.0-4.1 cm), the upper arm's open end (4.2 cm)
-     and a 10x8 ball of 4.3 cm whose flat facets sag 2 mm inside their own
-     radius. So the ball's facets dipped UNDER both tubes (the open tube ends
-     showed through as see-through notches round the bend) and where they did
-     not, three coincident surfaces in two materials z-fought: the torn,
-     two-tone elbow. Now the body's own law (character.js JOINTS): the joint
-     is a ball whose facets clear every tube end that meets it by >= 1.2 mm,
-     so both open ends always sit INSIDE it and the arm reads as one sleeve
-     over any bend. The upper arm is a closed solid: a dome over the shoulder
-     end, nothing to look into. */
-  const ELBOW_R = 0.0445, ELBOW_W = 16, ELBOW_H = 12;
-  const UPPER_R0 = 0.042, UPPER_R1 = 0.048, UPPER_NOM = 0.28;
-  function upperGeo() {
-    if (UPPER) return UPPER;
-    // rings [z, rx, ry]: the elbow end (open, inside the ball) up to the
-    // shoulder, then a dome authored at UPPER_NOM (posed with scale z = lu)
-    const rings = [];
-    for (let i = 0; i <= 4; i++) { const r = UPPER_R0 + (UPPER_R1 - UPPER_R0) * i / 4; rings.push([i / 4, r, r]); }
-    const D = UPPER_R1 * 0.8 / UPPER_NOM;
-    for (let k = 1; k <= 3; k++) {
-      const th = Math.PI / 2 * k / 4;
-      rings.push([1 + D * Math.sin(th), UPPER_R1 * Math.cos(th), UPPER_R1 * Math.cos(th)]);
-    }
-    rings.push([1 + D, 0, 0]);
-    const g = lathe([], rings, 12, 0);
-    g._shared = true; g.userData._shared = true;
-    return (UPPER = g);
-  }
-  /* THE SLEEVE CUFF. It was an OPEN 12-sided ring standing 4-8 mm off the
-     wrist (and inside the forearm at its top end): single-sided, so from
-     most angles it drew as a hollow band floating round the arm. Now it is
-     a closed solid of cloth wrapped ON the forearm: a closed profile swept
-     round the forearm's own section (foreHalf) — an inner wall under the
-     skin, a rolled lip at the wrist whose underside is a closed annulus the
-     hand comes out of, an outer band 3.5-5 mm proud, and a top edge that
-     feathers back onto the sleeve. Authored in hand metres at FORE_NOM and
-     posed with scale (k, k, lf / FORE_NOM), so it follows the forearm's
-     section exactly for any forearm length. Profile [z, offset off the
-     forearm's surface], walked inner-top -> down -> lip -> outer -> top. */
-  const CUFF_PROFILE = [
-    [0.058, -0.0035], [0.006, -0.0035], [0.0015, -0.0015], [0.0005, 0.0012], [0.0025, 0.0038],
-    [0.0065, 0.0048], [0.020, 0.0041], [0.046, 0.0035], [0.056, 0.0013], [0.059, 0.0002],
-  ];
-  function cuffGeo() {
-    if (CUFF) return CUFF;
-    const sides = 12, n = CUFF_PROFILE.length, P = [], idx = [];
-    for (let j = 0; j < n; j++) {
-      const z = CUFF_PROFILE[j][0], o = CUFF_PROFILE[j][1], s = foreHalf(z / FORE_NOM);
-      for (let i = 0; i < sides; i++) {
-        const a = i / sides * Math.PI * 2;
-        P.push((s.rx + o) * Math.cos(a), (s.ry + o) * Math.sin(a), z);
-      }
-    }
-    for (let j = 0; j < n; j++) {
-      const j1 = (j + 1) % n;              // the profile is a closed loop
-      for (let i = 0; i < sides; i++) {
-        const i1 = (i + 1) % sides;
-        const a0 = j * sides + i, a1 = j * sides + i1, b0 = j1 * sides + i, b1 = j1 * sides + i1;
-        idx.push(a0, a1, b1, a0, b1, b0);
-      }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    g._shared = true; g.userData._shared = true;
-    return (CUFF = g);
-  }
-  function elbowGeo() {
-    if (ELBOW) return ELBOW;
-    const g = new THREE.SphereGeometry(ELBOW_R, ELBOW_W, ELBOW_H);
-    g._shared = true; g.userData._shared = true;
-    return (ELBOW = g);
-  }
 
   // ------------------------------------------------------------ orientation
   const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _b = new THREE.Matrix4();
@@ -1135,23 +942,22 @@
   }
 
   // ------------------------------------------------------------ objects
-  // THE PLAYER'S INK (entities/tattoo.js): every first-person hand and
-  // forearm asks, as it is drawn, whether the skin under its material is bare
-  // and carries ink; tattoo.js swaps in a twin of the caller's material that
-  // wears the chart (next frame) and hands the caller's own back when not.
-  function fpInk(kind) {
-    return function () { const T = CBZ.tattoo; if (T && T.fpSync) T.fpSync(this, kind); };
-  }
-  const HAND_SKIN = fpInk("hand"), FORE_INK = fpInk("fore");
-  // whose hands the player's body has (character.js HANDS): his own kind, or gloves
+  /* A FIRST-PERSON HAND IS THE PLAYER'S OWN: the kind of hand, the skin, the glove and the ink his body has on now, asked
+     as it is drawn. `like`, the material it was made with, lends its render flags, and shows where there is no body. */
   function playerKind() {
     const c = CBZ.playerChar, p = c && c.parts && c.parts.ra, m = p && p.userData && p.userData.cap;
     return m && m.userData.handKind || "man";
   }
-  function HAND_INK() {
-    const k = playerKind(), u = this.userData;
-    if (u.kind !== k) { u.kind = k; this.geometry = handGeometry(u.side, u.pose, k); }
-    HAND_SKIN.call(this);
+  function wearBody(h) {
+    const k = playerKind(), u = h.userData;
+    if (u.kind !== k) { u.kind = k; h.geometry = handGeometry(u.side, u.pose, k); }
+    const want = bodyHandMaterial(u.side, u.like) || u.like, cur = h.material;
+    // (entities/tattoo.js puts its own twin over the one it found)
+    if (cur !== want && !(cur && cur.userData && cur.userData.cbzFp && u.inkBase === want)) h.material = want;
+  }
+  function AS_DRAWN() {
+    wearBody(this);
+    if (CBZ.tattoo && CBZ.tattoo.fpSync) CBZ.tattoo.fpSync(this);
   }
   function makeHand(side, pose, material) {
     const kind = playerKind(), m = new THREE.Mesh(handGeometry(side, pose, kind), material);
@@ -1159,8 +965,9 @@
     m.userData.side = side < 0 ? -1 : 1;
     m.userData.pose = pose;
     m.userData.kind = kind;
+    m.userData.like = material;
     m.castShadow = false;
-    m.onBeforeRender = HAND_INK;
+    m.onBeforeRender = AS_DRAWN;
     return m;
   }
   function setPose(hand, pose) {
@@ -1193,120 +1000,30 @@
     return h;
   }
 
-  /* ==== THE ARM IS THE BODY'S ARM ========================================
-     Owner: "make hands and arms look real holding the gun. The way they look
-     in third person and first person should look the same and realer."
+  /* ==== THE ARM BEHIND A FIRST-PERSON HAND ================================
+     The player rig's own arm, mirrored into two pivots, the shoulder (`sh`)
+     and the elbow (`lo`): the upper-arm loft, its bare piece under a short
+     sleeve, the forearm loft, the watch, the holes and wounds stamped on the
+     limb, an armband. The same geometry, and a twin of the same material
+     (bodyTwin), so both views show one arm. `like` lends the twins its render
+     flags (a material, or { fore: a material }).
 
-     Every first-person arm in the game (the gun arms, the fists, the car
-     cabin, the cockpit, the pickup lens, the bailout) used to be a private
-     lathe: a tapered tube of ONE flat Lambert colour per segment (dressOf
-     guessed the colour off the body), so down the lens a jumpsuit sleeve was
-     a fat yellow sausage while the chase camera showed the same sleeve as the
-     body's lofted cloth limb with its painted garment, cuff and shading.
-
-     Now the arm down the lens IS the body's arm. makeArm() keeps two pivots,
-     a shoulder (`sh`) and an elbow (`lo`), and every frame poseArm() mirrors
-     whatever hangs off the PLAYER RIG's own arm into them: the upper-arm loft,
-     its bare piece under a short sleeve, the forearm loft, the watch, the
-     holes and blood wounds.js stamped on the limb, a cuff or an armband: the
-     SAME geometry objects and a viewmodel twin of the SAME material (bodyTwin:
-     the body's own material, cloned once, with only the viewmodel's render
-     queue flags changed and its colour, map and opacity copied every frame,
-     so a hit flash, an ink chart or a redress shows on both). The hand and
-     anything in it stay the caller's (it is posed on the thing it holds).
-
-     SCALE. The arm is drawn at its REAL size: the caller's k is its units
-     per real metre (the first-person hand is a life-size hand at k), and
-     the rig's own scales give metres per rig unit (mpr), so the viewmodel's
-     2.56x world gets the body's arm at 2.56x, not a fatter tube — and not
-     the body hand's own exaggeration either (character.js may draw the body
-     hand larger than life for read at distance; the forearm loft is the
-     body's real forearm, whose wrist fits a life-size hand).
-
-     POSE. The caller still solves the arm (wrist, elbow, shoulder). The
-     forearm is laid from the wrist along the caller's forearm line at the
-     body's own forearm length; its loft is rolled so its front (the thumb
-     side, where the body's loft has its belly) follows the hand's thumb, which
-     is what character.js's wrist twist does in third person. The upper arm
-     runs from that elbow to the shoulder with the bicep toward the forearm;
-     where the shoulder is out of the body's reach the upper arm stretches (up
-     to 40%: it is the part the lens barely sees) and is anchored AT THE
-     ELBOW, so the joint never opens.
-
-     No body (a menu, a node tool, a mode without a player rig): the lathe
-     arm below draws instead, as before. */
-  function makeArm(mats, side) {
-    const g = new THREE.Group();
-    g.name = "fp_arm";
+     The caller solves the arm (poseArm: wrist, elbow, shoulder in the arm's
+     parent space, the hand's rotation there, k = units per metre). The
+     forearm lies along the caller's line at the body's own length and size,
+     its thumb side after the hand's; the upper arm runs from that elbow to
+     the shoulder with the bicep toward the forearm. Out of the body's reach
+     the upper arm stretches (up to 40%: the lens barely sees it), anchored at
+     the elbow. With no body there is no arm. */
+  function makeArm(like, side) {
+    const g = new THREE.Group(), sh = new THREE.Group(), lo = new THREE.Group();
+    g.name = "fp_arm"; sh.name = "fp_body_shoulder"; lo.name = "fp_body_elbow";
     if (side != null) g.userData.side = side < 0 ? -1 : 1;
-    const fore = new THREE.Mesh(foreGeo(), mats.fore);
-    fore.onBeforeRender = FORE_INK;
-    const cuff = new THREE.Mesh(cuffGeo(), mats.fore);
-    const upper = new THREE.Mesh(upperGeo(), mats.upper || mats.fore);
-    const elbow = new THREE.Mesh(elbowGeo(), mats.upper || mats.fore);
-    [fore, cuff, upper, elbow].forEach(function (m) { m.castShadow = false; g.add(m); });
-    cuff.visible = false;
-    g.userData.parts = { fore, cuff, upper, elbow };
-    // the body's arm: two pivots the rig's own limb pieces are mirrored into
-    const sh = new THREE.Group(), lo = new THREE.Group();
-    sh.name = "fp_body_shoulder"; lo.name = "fp_body_elbow";
     sh.visible = lo.visible = false;
     g.add(sh, lo);
-    g.userData.body = { sh: sh, lo: lo, map: new Map(), rig: null, like: mats.fore || null, frame: 0 };
-    g.userData.bodyOn = false;
+    g.userData.body = { sh: sh, lo: lo, map: new Map(), rig: null, like: like && like.fore || like || null, frame: 0 };
     return g;
   }
-  const _w = new THREE.Vector3(), _e = new THREE.Vector3(), _s = new THREE.Vector3(), _d = new THREE.Vector3();
-  const _hq = new THREE.Quaternion(), _fq = new THREE.Quaternion(), _hy = new THREE.Vector3();
-  function lookQuat(dirZ, upHint, out) {
-    _z.copy(dirZ).normalize();
-    _y.copy(upHint).addScaledVector(_z, -upHint.dot(_z));
-    if (_y.lengthSq() < 1e-8) _y.set(0, 1, 0).addScaledVector(_z, -_z.y);
-    if (_y.lengthSq() < 1e-8) _y.set(1, 0, 0);
-    _y.normalize();
-    _x.crossVectors(_y, _z);
-    _b.makeBasis(_x, _y, _z);
-    return out.setFromRotationMatrix(_b);
-  }
-  /* wrist, elbow, shoulder: Vector3 in the arm's parent space. handQ: the
-     hand's orientation there (its +Y = the back of the hand), so the forearm's
-     flat face rolls with the wrist. k = the hand's scale (units per hand
-     metre). With a player body the body's own arm is drawn (poseBodyArm);
-     the lathe parts are still laid (tools and the watch read their frame)
-     but hidden. */
-  function poseArm(arm, wrist, elbow, shoulder, handQ, k, sleeved) {
-    const P = arm.userData.parts;
-    arm.userData.sleeved = !!sleeved;
-    if (arm.userData.side == null) arm.userData.side = ((shoulder || elbow).x < 0) ? -1 : 1;
-    _hy.set(0, 1, 0).applyQuaternion(handQ);
-    _d.subVectors(elbow, wrist);
-    const lf = _d.length();
-    lookQuat(_d, _hy, _fq);
-    P.fore.position.copy(wrist);
-    P.fore.quaternion.copy(_fq);
-    P.fore.scale.set(k, k, lf);
-    P.cuff.visible = !!sleeved;
-    if (sleeved) { P.cuff.position.copy(wrist); P.cuff.quaternion.copy(_fq); P.cuff.scale.set(k, k, lf / FORE_NOM); }
-    P.elbow.position.copy(elbow);
-    P.elbow.scale.setScalar(k);
-    if (shoulder) {
-      _d.subVectors(shoulder, elbow);
-      const lu = _d.length();
-      lookQuat(_d, _hy, _fq);
-      P.upper.position.copy(elbow);
-      P.upper.quaternion.copy(_fq);
-      P.upper.scale.set(k, k, lu);
-      P.upper.visible = true;
-    } else P.upper.visible = false;
-    const on = poseBodyArm(arm, wrist, elbow, shoulder, handQ, k);
-    if (on !== arm.userData.bodyOn) {
-      arm.userData.bodyOn = on;
-      P.fore.visible = P.elbow.visible = !on;
-      if (on) P.cuff.visible = false;
-    }
-    if (on) { P.cuff.visible = false; P.upper.visible = false; }
-  }
-
   // ---- the body's arm, mirrored -------------------------------------------
   /* The player rig's arm on `side` (+1 right = rig.parts.ra, -1 = la):
      the shoulder pivot, the elbow pivot, the forearm loft, the hand and its
@@ -1402,6 +1119,7 @@
       m = src.clone();
       m.userData = Object.assign({}, src.userData, { cbzBodyTwin: true });
       m.transparent = tr; m.depthTest = dt; m.depthWrite = dw;
+      m._shared = m._cockpitShared = true;             // (a cabin taken down does not dispose of it)
       m.needsUpdate = true;
       per[key] = m;
     }
@@ -1536,12 +1254,11 @@
       if (o.children.length) mirrorInto(B, o, pivot, target, src, ro, stamp);
     }
   }
-  function poseBodyArm(arm, wrist, elbow, shoulder, handQ, k) {
+  function poseArm(arm, wrist, elbow, shoulder, handQ, k) {
     const B = arm.userData.body;
-    if (!B) return false;
-    const side = arm.userData.side < 0 ? -1 : 1;
-    const src = arm.userData.bodyOff ? null : bodyArmSource(CBZ.playerChar, side);
-    if (!src) { B.sh.visible = B.lo.visible = false; return false; }
+    if (arm.userData.side == null) arm.userData.side = (shoulder || elbow).x < 0 ? -1 : 1;
+    const side = arm.userData.side < 0 ? -1 : 1, src = bodyArmSource(CBZ.playerChar, side);
+    if (!src) { B.sh.visible = B.lo.visible = false; return; }
     if (B.rig !== src.part) {
       // a new body: drop every piece of the old one
       B.map.forEach(function (px) { if (px.parent) px.parent.remove(px); });
@@ -1584,7 +1301,7 @@
     } else B.sh.visible = false;
     // the pieces: everything the body's arm wears, this frame
     const stamp = ++B.frame;
-    const ro = arm.userData.parts.fore.renderOrder;     // (a Group's own order would order its whole subtree)
+    const ro = arm.userData.order || arm.renderOrder;   // (a Group's own order would order its whole subtree)
     mirrorInto(B, src.part, src.part, B.sh, src, ro, stamp);
     mirrorInto(B, src.low, src.low, B.lo, src, ro, stamp);
     const fore = B.map.get(src.lower);
@@ -1594,7 +1311,6 @@
       px.visible = false;
       if (!o.parent) { if (px.parent) px.parent.remove(px); B.map.delete(o); }   // gone from the body for good
     });
-    return true;
   }
 
   // ------------------------------------------------------------ GRASP
@@ -2204,9 +1920,9 @@
   }
   /* a knife, a bat, an axe (h, userData.grips.handle: { z the middle of the hand on it, w, h, round }): the blade out past
      the thumb, its edge the way the knuckles strike, the handle aslant across the palm so that the point leads */
-  const HANDLE_SLOPE = 0.70;
+  const HANDLE_SLOPE = 0.42;
   function handleGraspSpec(h, k) {
-    const s = k / 1000, a = HANDLE_SLOPE, r = Math.min(h.w, h.h) / 2, o = V3(0, h.y || 0, h.z), z = 0.094 - Math.min(0.020, 0.004 + r / k * 0.45);
+    const a = HANDLE_SLOPE, r = Math.min(h.w, h.h) / 2, o = V3(0, h.y || 0, h.z), z = 0.094 - Math.min(0.020, 0.004 + r / k * 0.45);
     return {
       side: 1, k: k, name: "handle:" + [h.z, h.y || 0, h.w, h.h, h.round ? 1 : 0, k.toFixed(3)].join("/"), kind: "handle",
       prism: { o: o, axis: V3(0, 0, -1), u: V3(1, 0, 0), hw: h.w / 2, hh: h.h / 2, rc: h.round ? r : r * 0.45, hl: Infinity },
@@ -2387,13 +2103,11 @@
     version: 2,
     POSES, PALM, FINGERS, THUMB, PLANT_CONTACT, CARD_PINCH,
     handGeometry, bodyHandGeometry, makeHand, setPose, trigPoses, attachGrip, placeGrip, gripCentre, contactOf,
-    orientGrip, orientAlong, makeArm, poseArm, dressOf, resolvePose,
+    orientGrip, orientAlong, makeArm, poseArm, wearBody, dressOf, resolvePose,
     bodyArmLens, bodyHandK, bodyTwin, bodyHandMaterial, bodyArmSource, bodyShoulder,
     grasp, graspHand, closeHand, fireGraspSpec, supportGraspSpec, handleGraspSpec, registerPose,
     solidsOf, solidsSdf, prismSdf, holdPose, hookPose, slabHold, HOLD_RADII, HOOK_RADII, TORCH, torchMount,
-    math: { solveElbow, fingerChain, segDist, clampFore, foreHalf },
-    WRIST, FORE_NOM, FORE_DOME, CUFF_PROFILE,
-    KINDS, ELBOW: { R: ELBOW_R, W: ELBOW_W, H: ELBOW_H }, UPPER_R0, UPPER_R1,
-    _geo: { upperGeo, elbowGeo, foreGeo },
+    math: { solveElbow, fingerChain, segDist, clampFore },
+    WRIST, KINDS,
   };
 })();

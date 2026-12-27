@@ -1444,7 +1444,7 @@
     }
     /* ---- A BLADE OR A CLUB: its handle in the fist (fphands handleGraspSpec), the wrist cocked toward the little
        finger, so that the point leads the forearm. It goes where the arm takes it. */
-    const COCK = 0.35;
+    const COCK = 0.50;
     const BLADE_Q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, 0, -1), V(-1, 0, 0), V(0, 1, 0)))
       .multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), -COCK));
     function handleOf(prop, k) {

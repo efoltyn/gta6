@@ -57,7 +57,7 @@ ctx.document = {
 };
 ctx.addEventListener = () => {};
 ctx.location = { search: "" };
-ctx.CBZ = { CONFIG: {}, game: {}, onAlways() {}, onUpdate() {}, on() {}, emit() {} };
+ctx.CBZ = { CONFIG: {}, game: {}, onAlways() {}, onUpdate() {}, onThird() {}, on() {}, emit() {} };
 ctx.CBZ.tattoo = { _mkCanvas: stubCanvas, lazy: false };
 for (const f of ["src/vendor/three.r187.js", "src/world/materials.js", "src/systems/fphands.js", "src/entities/tattoo.js",
   "src/entities/footwear.js", "src/entities/facedata.js", "src/entities/faces.js", "src/entities/character.js", "src/entities/headwear.js", "src/entities/heritage.js",
@@ -107,13 +107,17 @@ for (const [name, g] of handGeos()) {
 // u rising with x on the back of the hand for BOTH hands (letters read true)
 for (const lod of ["fp", 1]) for (const sd of [1, -1]) {
   const g = lod === "fp" ? H.handGeometry(sd, "open") : H.bodyHandGeometry(sd, "open", 1);
-  const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv;
+  const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, F = g.attributes.bodyFx;
+  // (the thumb's back is where its nail is, not the hand's)
+  const nail = new THREE.Vector3(), nv = new THREE.Vector3();
+  for (let i = 0; i < P.count; i++) if (F.getZ(i) > 0.85 && Math.floor(U.getX(i) / HAND.col) === 4) nail.add(nv.fromBufferAttribute(N, i));
+  nail.normalize();
   const cols = {};
   for (let i = 0; i < P.count; i++) {
     const u = U.getX(i), v = U.getY(i);
     if (u >= HAND.palmX || v < 1 - HAND.fingerH + 0.02) continue;          // the finger block only
-    if (N.getY(i) < 0.45) continue;                                         // the back of a finger
     const c = Math.floor(u / HAND.col);
+    if ((c === 4 ? nail.dot(nv.fromBufferAttribute(N, i)) : N.getY(i)) < 0.45) continue;       // the back of a finger
     (cols[c] = cols[c] || []).push([P.getX(i), u - c * HAND.col]);
   }
   const ks = Object.keys(cols).map(Number);
@@ -122,7 +126,7 @@ for (const lod of ["fp", 1]) for (const sd of [1, -1]) {
     const pts = cols[c];
     const mid = pts.reduce((a, p) => a + p[1], 0) / pts.length / HAND.col;
     check(Math.abs(mid - 0.5) < 0.2, `${lod} side ${sd} col ${c}: finger backs centred in the column (${mid.toFixed(2)})`);
-    if (pts.length >= 3) {
+    if (pts.length >= 3 && c < 4) {
       const mx = pts.reduce((a, p) => a + p[0], 0) / pts.length, mu = pts.reduce((a, p) => a + p[1], 0) / pts.length;
       let cov = 0; for (const p of pts) cov += (p[0] - mx) * (p[1] - mu);
       check(cov > 0, `${lod} side ${sd} col ${c}: u grows with x across the back (text reads true)`);
@@ -145,23 +149,6 @@ for (const lod of ["fp", 1]) for (const sd of [1, -1]) {
   check(under > 0 && underBlank / under > 0.97, `${lod} side ${sd}: the palm side reads blank skin (${underBlank}/${under})`);
   check(back > 0 && backPatch / back > 0.9, `${lod} side ${sd}: the back of the hand lands on its patch (${backPatch}/${back})`);
 }
-{
-  // first-person forearm: no triangle spans the u seam
-  const arm = H.makeArm({ fore: new THREE.MeshLambertMaterial({ color: 0xc08a5a }) }, 1);
-  const g = arm.userData.parts.fore.geometry, U = g.attributes.uv, I = g.index.array;
-  check(!!U, "FP forearm has a uv");
-  let worst = 0, vOk = true;
-  for (let t = 0; t < I.length; t += 3) {
-    const us = [U.getX(I[t]), U.getX(I[t + 1]), U.getX(I[t + 2])];
-    const vs = [U.getY(I[t]), U.getY(I[t + 1]), U.getY(I[t + 2])];
-    if (vs.some((v) => v < -1e-6 || v > 1 + 1e-6)) vOk = false;
-    if (Math.min(...vs) > 0.02) worst = Math.max(worst, Math.max(...us) - Math.min(...us));      // (the wrist dome's apex fan aside)
-  }
-  check(worst < 0.2, `FP forearm: no tube triangle smears across the u seam (widest ${worst.toFixed(3)})`);
-  check(vOk, "FP forearm: v runs wrist 0 .. elbow 1");
-  check(arm.userData.side === 1, "makeArm keeps its side");
-}
-
 // ------------------------------------------------------------ 2. PROFILES
 {
   const fams = ["chicano", "paisa", "dots", "block", "script", "teardrop", "web", "blackwork", "vory", "sleeve", "yant", "batok", "tribal", "chest", "trad", "fine", "armband", "color", "geo"];
@@ -312,23 +299,12 @@ function inmate(seed, fam, skin) {
   hand.onBeforeRender();
   check(hand.material !== base && hand.material.map && hand.material.map.userData.cbzInk === "fphand|hand:block:R:0:0", "FP right hand wears the player's right-hand chart");
   check(hand.material.transparent === true && hand.material.color.getHex() === skin, "the FP twin keeps the viewmodel's flags and colour");
-  base.color.setHex(0x111111);                                             // gloved
+  const cap = me.parts.ra.userData.cap, bare = cap.material;
+  cap.material = new THREE.MeshLambertMaterial({ color: 0x111111 });
   hand.onBeforeRender();
-  check(hand.material === base, "a gloved FP hand gets its own material back");
+  check(!T.isInk(hand.material) && !hand.material.map && hand.material.color.getHex() === 0x111111, "a gloved FP hand wears the glove, no ink");
+  cap.material = bare;
   base.color.setHex(skin);
-  const fore = new THREE.MeshLambertMaterial({ color: skin });
-  const arm = H.makeArm({ fore: fore, upper: fore }, -1);
-  const V = (x, y, z) => new THREE.Vector3(x, y, z);
-  H.poseArm(arm, V(-0.2, -0.2, -0.4), V(-0.25, -0.35, -0.1), V(-0.3, -0.4, 0.2), new THREE.Quaternion(), 1.9, false);
-  const f = arm.userData.parts.fore;
-  f.onBeforeRender();
-  if (prof.arm[0]) {
-    check(f.material !== fore && f.material.map && f.material.map.userData.cbzInk === "fore|" + prof.arm[0], "FP left forearm wears the player's left-arm piece at FP density");
-    check(f.material.map.wrapS === THREE.RepeatWrapping && Math.abs(f.material.map.offset.x - 0.125) < 1e-9, "FP forearm chart wraps, left offset");
-  }
-  H.poseArm(arm, V(-0.2, -0.2, -0.4), V(-0.25, -0.35, -0.1), V(-0.3, -0.4, 0.2), new THREE.Quaternion(), 1.9, true);
-  f.onBeforeRender();
-  check(f.material === fore, "a sleeved FP forearm shows its sleeve");
   CBZ.playerChar = null;
 }
 

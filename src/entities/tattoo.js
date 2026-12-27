@@ -17,8 +17,6 @@
                into y [0, ARM_SPLIT] and its forearm into [ARM_SPLIT, 1] (so
                one texture spans both and a web can sit ACROSS the elbow).
                u follows the loft's quadrants (front, +x, back, -x).
-        fore   first person only: the forearm alone at several times the density, laid
-               for fphands' real-proportioned forearm (lathe u = angle).
         head   character.js HEAD_ATLAS: front / side (both sides, mirrored) /
                back columns, skull y [0, .8], neck [.8, 1].
         hand   fphands' hand: four finger columns (knuckle -> tip) and the
@@ -56,9 +54,8 @@
    slot. Materials are shared per (skin tone x chart), charts per design
    key, so a yard of inked men is a handful of textures, not one per man.
 
-   FIRST PERSON: fphands' forearm and hands carry UVs for these charts and
-   call fpSync from onBeforeRender; the player's own profile is drawn at FP
-   density, so the ink down your lens is the ink the chase camera sees.
+   FIRST PERSON: the arm down your lens is the body's, with its chart; a
+   hand calls fpSync as it is drawn and gets its own at a higher density.
 
    API
      CBZ.tattoo.refresh(ch)        ink whatever skin is bare now (idempotent)
@@ -66,7 +63,7 @@
      CBZ.tattoo.assign(ch, fam, o) set a family explicitly (heritage.js)
      CBZ.tattoo.isInk(material)    true for an ink skin material
      CBZ.tattoo.skinOf(material)   the skin hex behind an ink material
-     CBZ.tattoo.fpSync(mesh, kind) first-person hand / forearm (fphands.js)
+     CBZ.tattoo.fpSync(mesh)       a first-person hand (fphands.js)
      CBZ.tattoo.paint(kind, key, canvas)  draw a chart (node previews)
      CBZ.tattoo.ARM_SPLIT          the upper/fore split of the arm chart
      CBZ.tattoo.sigOf(ch)          a short signature of his pieces (cache keys)
@@ -93,13 +90,12 @@
     arm: [320, 320],                   // body arm, both segments (~5x the old 64 x 40 arm row, each way)
     head: [448, 224],                  // the head atlas at 3.5x the old 128x64
     hand: [320, 160],                  // body hands
-    fore: [768, 768],                  // first-person forearm (not paged: one player)
-    fphand: [1024, 512],               // first-person hands
+    fphand: [1024, 512],               // first-person hands (not paged: one player)
   };
   // physical aspect (length / circumference) of each limb segment the chart
   // wraps: adult body loft (arm 0.30 wide, upper 0.44 long, forearm 0.32 with
-  // its overlap) and the first-person forearm (real metres, ~0.25 x 0.27)
-  const ASPECT = { up: 0.50, lo: 0.44, fp: 0.95 };
+  // its overlap)
+  const ASPECT = { up: 0.50, lo: 0.44 };
 
   // ---- deterministic randomness ----------------------------------------------
   function hash(str) {
@@ -1066,26 +1062,17 @@
     const L = side === "L";
     return { F: 0.125, O: L ? 0.375 : 0.875, B: 0.625, I: L ? 0.875 : 0.375 };
   }
-  function armPainter(ctx, W, H, pad, mode, fpScale) {
-    const segs = mode === "fore"
-      ? { lo: { y0: 0, y1: H, a: ASPECT.fp } }
-      : { up: { y0: 0, y1: H * ARM_SPLIT, a: ASPECT.up }, lo: { y0: H * ARM_SPLIT, y1: H, a: ASPECT.lo } };
-    const k = mode === "fore" ? (fpScale || 1.4) : 1;
-    // first person sees the WRIST half of its forearm (the elbow is under the
-    // lens), so a forearm piece rides nearer the wrist there; an elbow piece
-    // stays on the elbow
-    const fpT = mode === "fore" ? function (t) { return t < 0.12 ? t : 0.28 + 0.72 * t; } : function (t) { return t; };
+  function armPainter(ctx, W, H, pad) {
+    const segs = { up: { y0: 0, y1: H * ARM_SPLIT, a: ASPECT.up }, lo: { y0: H * ARM_SPLIT, y1: H, a: ASPECT.lo } };
     return {
-      mode: mode,
       // size: motif width as a share of the circumference; t: 0 top .. 1 bottom of the segment
       put: function (seg, u, t, size, fn, rot, sy) {
         const S = segs[seg];
-        if (!S) return;
-        const sx = W * size * k / 100, syy = (S.y1 - S.y0) / S.a * size * k / 100 * (sy || 1);
-        const y = S.y0 + fpT(t) * (S.y1 - S.y0), r = rot || 0, cr = Math.cos(r), sr = Math.sin(r);
+        const sx = W * size / 100, syy = (S.y1 - S.y0) / S.a * size / 100 * (sy || 1);
+        const y = S.y0 + t * (S.y1 - S.y0), r = rot || 0, cr = Math.cos(r), sr = Math.sin(r);
         for (let rep = -1; rep <= 1; rep++) {
           const x = pad + (u + rep) * W;
-          if (x + W * size * k < 0 || x - W * size * k > W + 2 * pad) continue;
+          if (x + W * size < 0 || x - W * size > W + 2 * pad) continue;
           ctx.save();
           ctx.setTransform(sx * cr, syy * sr, -sx * sr, syy * cr, x, y);
           fn(ctx);
@@ -1095,9 +1082,8 @@
       // a band round the whole limb at t (motif spans [-50, 50] = one full turn)
       band: function (seg, t, hPct, fn) {
         const S = segs[seg];
-        if (!S) return;
-        const sx = W / 100, syy = (S.y1 - S.y0) / S.a / 100 * (hPct || 1) * k;
-        const y = S.y0 + fpT(t) * (S.y1 - S.y0);
+        const sx = W / 100, syy = (S.y1 - S.y0) / S.a / 100 * (hPct || 1);
+        const y = S.y0 + t * (S.y1 - S.y0);
         for (let rep = -1; rep <= 1; rep++) {
           ctx.save();
           ctx.setTransform(sx, 0, 0, syy, pad + (0.5 + rep) * W, y);
@@ -1451,16 +1437,15 @@
   function paint(kind, key, canvas) {
     const d = parseKey(key);
     const W = canvas.width, H = canvas.height;
-    const wraps = kind === "arm" || kind === "fore";
-    const pad = wraps ? Math.round(W * 0.25) : 6;
+    const pad = kind === "arm" ? Math.round(W * 0.25) : 6;
     const layer = mkCanvas(W + 2 * pad, H);
     if (!layer) return canvas;
     const lc = layer.getContext("2d");
     const K = pen({ age: d.age, home: d.home, seed: key, color: d.fam === "trad" || d.fam === "color" || d.fam === "sleeve", lw: LINE[d.fam] || 1 });
     // everything drawn in density-independent units: a stroke of 2 units is
     // the same share of the motif whatever the chart's size
-    if (kind === "arm" || kind === "fore") {
-      const P = armPainter(lc, W, H, pad, kind);
+    if (kind === "arm") {
+      const P = armPainter(lc, W, H, pad);
       const fn = ARM[d.fam];
       if (fn) fn(P, K, d.side, d.v);
     } else if (kind === "head") {
@@ -1474,7 +1459,7 @@
     }
     // the ink spreads the same share of a stroke on every chart: the blur is
     // sized to the chart's density (a first-person chart is 2-3x a body one)
-    const L = inkPass(layer, K, kind === "fore" || kind === "fphand" ? 2 : W / 384);
+    const L = inkPass(layer, K, kind === "fphand" ? 2 : W / 384);
     const c = canvas.getContext("2d");
     c.save();
     c.setTransform(1, 0, 0, 1, 0, 0);
@@ -1624,13 +1609,6 @@
     t.name = "ink:" + id;
     t._shared = true;
     t.userData = { cbzInk: id };
-    if (kind === "fore") {
-      // fphands' forearm lathe runs u = angle / 2pi from +x; the chart runs
-      // from the loft's front. Right forearm: the thumb side (-x) is the
-      // chart's front; left: +x is. Repeat wrap carries the seam.
-      t.wrapS = THREE.RepeatWrapping;
-      t.offset.x = parseKey(key).side === "L" ? 0.125 : -0.375;
-    }
     const dispose = t.dispose;
     t.dispose = function () { t._cbzDead = true; TEX.delete(id); return dispose.apply(this, arguments); };
     TEX.set(id, t);
@@ -1809,38 +1787,31 @@
     return !!prof;
   }
 
-  /* ---- FIRST PERSON (fphands.js calls this from onBeforeRender) ----------
-     The caller owns the viewmodel's material and recolours it every frame
-     (dressOf). We keep it as the BASE and, while the skin under it is bare,
-     draw a twin of it that carries the player's chart at first-person
-     density, copying colour and the viewmodel's render flags each frame. A
-     material swap made here lands on the next frame. */
+  /* ---- FIRST PERSON (fphands.js calls this as it draws a hand) ------------
+     The hand's own material is the BASE; while the skin under it is bare, a
+     twin of it carries the player's chart, copying colour and render flags
+     each frame. A material swap made here lands on the next frame. */
   const FPM = new Map();
   function near(a, b) {
     const dr = ((a >> 16) & 255) - ((b >> 16) & 255), dg = ((a >> 8) & 255) - ((b >> 8) & 255), db = (a & 255) - (b & 255);
     return dr * dr + dg * dg + db * db < 300;
   }
-  function fpSync(mesh, kind) {
+  function fpSync(mesh) {
     const cur = mesh.material;
     if (!cur || Array.isArray(cur)) return;
     let base = mesh.userData.inkBase;
     if (!base || (cur !== base && !(cur.userData && cur.userData.cbzFp))) base = mesh.userData.inkBase = cur;
     const ch = CBZ.playerChar;
     let key = null;
-    if (ch && ch.skinSlots && base.color && !base.map) {                // (a textured viewmodel material is someone else's look)
+    if (ch && ch.skinSlots && base.color && (!base.map || base.map.userData.cbzInk)) {       // (any other picture is a glove's)
       const prof = profile(ch);
       if (prof) {
-        const arm = kind === "fore" ? mesh.parent : null;
-        const side = kind === "hand" ? mesh.userData.side : (arm && arm.userData ? arm.userData.side : 1);
-        const i = side < 0 ? 0 : 1;
-        const sleeved = !!(arm && arm.userData && arm.userData.sleeved);
-        const k = kind === "hand" ? prof.hand[i] : prof.arm[i];
-        if (k && !sleeved && near(base.color.getHex(), rigSkin(ch))) key = k;
+        const k = prof.hand[mesh.userData.side < 0 ? 0 : 1];
+        if (k && near(base.color.getHex(), rigSkin(ch))) key = k;
       }
     }
-    const fk = kind === "hand" ? "fphand" : "fore";
-    const tex = key ? ready(fk, key) : null;
-    if (ch && CBZ.lookTex) CBZ.lookTex.wear(ch, "ink-fp" + mesh.id, tex ? "ink:" + fk + "|" + key : null);
+    const tex = key ? ready("fphand", key) : null;
+    if (ch && CBZ.lookTex) CBZ.lookTex.wear(ch, "ink-fp" + mesh.id, tex ? "ink:fphand|" + key : null);
     if (!tex) { if (mesh.material !== base) mesh.material = base; return; }
     const id = base.uuid + "|" + tex.userData.cbzInk;
     let m = FPM.get(id);

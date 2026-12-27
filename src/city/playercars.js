@@ -1914,38 +1914,8 @@
      elbow down and out on its own side: they never cross. The hands group goes
      on the spin group, `userData.arms` on the steer group (it does not turn);
      `userData.tick(spin, shoulders)` poses both. */
-  /* WHAT THE DRIVER WEARS. The cabin arms used to borrow the RIG's own
-     materials (skinSlots.armsLower / arms / hands). A worn garment there is
-     clothes.js's painted ATLAS material — a canvas laid out for the body's
-     limb UVs — so on fphands' forearm chart, the upper-arm tube, the elbow
-     ball and the UV-less cuff it sampled four unrelated corners of the
-     atlas: white and grey patches that broke apart at the elbow. And
-     "sleeved" was an atlas's white vs the skin, decided once at build. Now
-     the car is what every other first-person arm already is (fpsmode,
-     cockpit, the pickup lens): its own flat materials, coloured every tick
-     from fphands.dressOf off the live body (gloves, heritage skin, a change
-     of clothes at the wheel all come through), sleeved by the same rule. */
-  const DRIVER_MATS = { skin: null, fore: null, upper: null, hex: [-1, -1, -1], sleeved: false };
-  function driverMats() {
-    if (!DRIVER_MATS.skin) ["skin", "fore", "upper"].forEach(function (k) {
-      const m = new THREE.MeshLambertMaterial({ color: 0xd2a68c });
-      if (CBZ.lookMat) CBZ.lookMat(m);
-      m._shared = true;                     // one set for every car: never disposed
-      DRIVER_MATS[k] = m;
-    });
-    return DRIVER_MATS;
-  }
-  function dressDriverArms() {
-    const FPH = CBZ.fpHands, M = driverMats();
-    const d = FPH && FPH.dressOf ? FPH.dressOf(CBZ.playerChar, { skin: 0xd2a68c, sleeve: 0x46503c }) : null;
-    if (!d) return M;
-    const want = [d.hand, d.fore, d.upper];
-    ["skin", "fore", "upper"].forEach(function (k, i) {
-      if (M.hex[i] !== want[i]) { M.hex[i] = want[i]; M[k].color.setHex(want[i]); }
-    });
-    M.sleeved = !!d.sleeved;
-    return M;
-  }
+  // (his hands and arms wear what his body wears: fphands.js)
+  let CABIN_SKIN = null;
   const RIM_TUBE = 0.024, RIM_AT = 0.22, RIM_UP = 1.15, RIM_DOWN = 0.44, RIM_SLOPE = 0.5, RIM_ROLL = [-0.6, 0.8];
   // the right hand on nine o'clock of a rim of radius R, seen from the driver's seat's front (-X is his right); the left is
   // its mirror. A rim of one size is solved once for every car that has it.
@@ -1972,10 +1942,11 @@
     arms.name = "cabin_arms";
     g.userData.arms = arms;
     if (!FPH || !FPH.grasp) return g;
-    const R = rimR || 0.18, MT = dressDriverArms(), handK = FPH.bodyHandK(), G = rimGrasp(FPH, R, rimTube || RIM_TUBE, handK);
+    if (!CABIN_SKIN) { CABIN_SKIN = CBZ.lookMat(new THREE.MeshLambertMaterial({ color: 0xd2a68c })); CABIN_SKIN._shared = true; }
+    const R = rimR || 0.18, handK = FPH.bodyHandK(), G = rimGrasp(FPH, R, rimTube || RIM_TUBE, handK);
     const rig = [-1, 1].map(function (x) {
       // x = car-local side; the driver's RIGHT is -X, so the right hand is on -X
-      const side = -x, hand = FPH.makeHand(side, G.pose, MT.skin), arm = FPH.makeArm({ fore: MT.fore, upper: MT.upper }, side);
+      const side = -x, hand = FPH.makeHand(side, G.pose, CABIN_SKIN), arm = FPH.makeArm(CABIN_SKIN, side);
       hand.scale.setScalar(handK);
       g.add(hand); arms.add(arm);
       return { x: x, side: side, hand: hand, arm: arm, roll: 0, p: new THREE.Vector3(G.p.x * side, G.p.y, G.p.z), q: new THREE.Quaternion(G.q.x, G.q.y * side, G.q.z * side, G.q.w) };
@@ -1984,7 +1955,7 @@
     const UP = new THREE.Vector3(0, 1, 0), FWD = new THREE.Vector3(0, 0, 1), Sa = [0, 0, 0], Wa = [0, 0, 0], pole = [0, -1, -0.3], bones = [0, 0];
     const feed = function (w) { return w > 0 ? RIM_UP * Math.tanh(w / RIM_UP) : RIM_DOWN * Math.tanh(w / RIM_DOWN); };
     g.userData.tick = function (spin, shoulders) {
-      const sleeved = dressDriverArms().sleeved, turn = spin.rotation.z;
+      const turn = spin.rotation.z;
       g.quaternion.copy(spin.quaternion).invert();
       for (let i = 0; i < rig.length; i++) {
         const r = rig[i], S = shoulders[r.x < 0 ? 0 : 1], a = RIM_AT + feed(r.x * turn);
@@ -2006,7 +1977,7 @@
           r.roll = Math.max(RIM_ROLL[0], Math.min(RIM_ROLL[1], r.roll + Math.atan2(A.cross(B).dot(T), A.set(0, 0, 1).applyQuaternion(Q).addScaledVector(T, -A.dot(T)).dot(B))));
         }
         r.hand.position.copy(W); r.hand.quaternion.copy(Q);
-        FPH.poseArm(r.arm, W, E, S, Q, 1, sleeved);
+        FPH.poseArm(r.arm, W, E, S, Q, 1);
       }
     };
     return g;

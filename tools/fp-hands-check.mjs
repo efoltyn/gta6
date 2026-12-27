@@ -36,6 +36,8 @@ function check(ok, msg) { checks++; if (!ok) { fails++; console.log("  FAIL " + 
 const V = (a) => new T.Vector3(a[0], a[1], a[2]);
 const arr = (v) => [v.x, v.y, v.z], DEG = 180 / Math.PI;
 const RAD_WRIST = 0.029, RAD_BELLY = 0.046;
+// an arm as it is drawn: its wrist crease and its elbow in its parent's frame, and its units per metre
+const laid = (arm) => { const lo = arm.userData.body.lo, s = H.bodyArmSource(CBZ.playerChar, arm.userData.side), k = lo.scale.x; return { W: arr(V([0, -s.L2 * k, 0]).applyQuaternion(lo.quaternion).add(lo.position)), E: arr(lo.position), k: k / s.mpr }; };
 
 // ---------------------------------------------------------------- 1. THE HAND
 const BUDGET = [3600, 1250, 80];          // triangles: your own, a body's near you, a body's far off
@@ -230,7 +232,7 @@ for (const [who, ch] of [["man", MAN], ["woman", WOMAN]]) for (const id of GUNS.
       // the firing forearm, a third of the way up it to the elbow, against the gun
       const inv = new T.Matrix4().multiplyMatrices(F.vm.matrix, toModel(model, F.vm)).invert(), w = R.W.clone().applyMatrix4(inv), e = R.E.clone().applyMatrix4(inv), kM = R.k * inv.getMaxScaleOnAxis();
       let clear = Infinity;
-      for (let u = 0.33; u <= 1.0001; u += 0.067) { if (outOfLens(R.W.clone().lerp(R.E, u), fov)) continue; const s = M.foreHalf(u); clear = Math.min(clear, solid(w.clone().lerp(e, u)) / kM - Math.max(s.rx, s.ry)); }
+      for (let u = 0.33; u <= 1.0001; u += 0.067) { if (outOfLens(R.W.clone().lerp(R.E, u), fov)) continue; clear = Math.min(clear, solid(w.clone().lerp(e, u)) / kM - F.foreR(u)); }
       check(clear > -0.004, `${t}: what is seen of the firing forearm is clear of the gun (${(clear * 1000).toFixed(1)} mm)`);
       for (const [nm, a, h, sd] of [["firing", R, fire, 1], ["off", L, sup, -1]]) {
         if (!a || !h) continue;
@@ -343,8 +345,7 @@ console.log("COCKPIT (the pilot's hands on stick / yoke / throttle)");
       if (rec.parts.yoke) rec.parts.yoke.rotation.z = -rl * (spec.stick.throwDeg || 22) * Math.PI / 180 * 2.4;
       if (rec.parts.lever && spec.lever) rec.parts.lever.rotation.x = -pw * (spec.lever.throwDeg || 36) * Math.PI / 180;
       CBZ.cockpitHands.pose(rec);
-      const seg = (h) => { const P = h.arm.userData.parts; return { W: arr(P.fore.position), E: arr(P.elbow.position), k: P.fore.scale.x }; };
-      const segs = hands.map(seg);
+      const segs = hands.map((h) => laid(h.arm));
       hands.forEach((h, i) => {
         const w = new T.Vector3(); for (let o = h.hand; o && o !== rec.root; o = o.parent) { o.updateMatrix(); w.applyMatrix4(o.matrix); }
         check(w.distanceTo(V(segs[i].W)) < 1e-6, `${tag}: the forearm grows out of the ${h.side > 0 ? "right" : "left"} wrist`);
@@ -370,13 +371,8 @@ console.log("COCKPIT (the pilot's hands on stick / yoke / throttle)");
 console.log("DRIVING (hands on the rim through full lock)");
 {
   const PC = read("src/city/playercars.js");
-  const src = "const THREE = window.THREE; const CBZ = window.CBZ;" + cut("  const DRIVER_MATS =", "  /* shadeCabin", PC) + "return { make: CBZ.carCabinHands, rimGrasp };";
+  const src = "const THREE = window.THREE; const CBZ = window.CBZ;" + cut("  let CABIN_SKIN = null;", "  /* shadeCabin", PC) + "return { make: CBZ.carCabinHands, rimGrasp };";
   const { make, rimGrasp } = vm.runInContext("(function(){" + src + "})()", ctx);
-  // the cabin dresses itself off the live body (fphands.dressOf), never off
-  // the rig's painted atlas materials: a sleeved body, then the colours checked
-  const flat = (hex) => [{ material: new T.MeshLambertMaterial({ color: hex }) }];
-  const prevChar = CBZ.playerChar;
-  CBZ.playerChar = { skinTone: 0xc08860, skinSlots: { hands: flat(0xc08860), armsLower: flat(0x223344), arms: flat(0x223344) } };
   const hands = make(0.18);
   const spin = new T.Group(); spin.add(hands);
   const S = [new T.Vector3(-0.20, 0.04, -0.50), new T.Vector3(0.20, 0.04, -0.50)];
@@ -390,15 +386,14 @@ console.log("DRIVING (hands on the rim through full lock)");
     hands.userData.tick(spin, S);
     const arms = hands.userData.arms.children;
     hands.children.forEach((h, i) => {
-      const p = arms[i].userData.parts;
-      const v = F.wristOf(h.userData.side, p.fore.position, p.elbow.position, h.quaternion, null).viol * DEG;
+      const p = laid(arms[i]);
+      const v = F.wristOf(h.userData.side, V(p.W), V(p.E), h.quaternion, null).viol * DEG;
       wrist = Math.max(wrist, v);
       check(v < 3, `wheel ${st.toFixed(1)}: the ${h.userData.side > 0 ? "right" : "left"} wrist is in its range (${v.toFixed(1)} deg past)`);
-      check(h.position.distanceTo(p.fore.position) < 1e-6, `wheel ${st.toFixed(1)}: the hand is on its forearm`);
+      check(h.position.distanceTo(V(p.W)) < 1e-6, `wheel ${st.toFixed(1)}: the hand is on its forearm`);
     });
     // arm 0 is the driver's RIGHT (-X), arm 1 the left
-    const seg = (a) => { const f = a.userData.parts.fore; const w = f.position.clone(); const e = new T.Vector3(0, 0, 1).applyQuaternion(f.quaternion).multiplyScalar(f.scale.z).add(w); return { W: arr(w), E: arr(e) }; };
-    const R = seg(arms[0]), L = seg(arms[1]);
+    const R = laid(arms[0]), L = laid(arms[1]);
     // the driver's right is -X: mirror X so "right" reads positive like the other checks
     const flip = (o) => ({ W: [-o.W[0], o.W[1], o.W[2]], E: [-o.E[0], o.E[1], o.E[2]] });
     const Rf = flip(R), Lf = flip(L);
@@ -408,11 +403,12 @@ console.log("DRIVING (hands on the rim through full lock)");
     minD = Math.min(minD, d);
   }
   console.log(`  closest forearm approach through lock-to-lock ${minD.toFixed(3)} m, wrists ${wrist.toFixed(1)} deg past their range`);
-  const P0 = hands.userData.arms.children[0].userData.parts;
-  check(!P0.fore.material.map && P0.fore.material.color.getHex() === 0x223344, "wheel: the forearm wears the body's sleeve colour, flat (no atlas)");
-  check(P0.elbow.material.color.getHex() === 0x223344 && P0.upper.material.color.getHex() === 0x223344, "wheel: elbow + upper arm wear the shirt");
-  check(P0.cuff.visible, "wheel: a sleeved driver's cuff is drawn");
-  CBZ.playerChar = prevChar;
+  hands.children.forEach((h, i) => {
+    const s = H.bodyArmSource(CBZ.playerChar, h.userData.side), fore = hands.userData.arms.children[i].userData.body.map.get(s.lower);
+    H.wearBody(h);
+    check(h.material !== h.userData.like && h.material.color.getHex() === s.cap.material.color.getHex(), "wheel: the driver's hand wears his body's skin");
+    check(!!fore && fore.visible, "wheel: his forearm is his body's");
+  });
 }
 
 // ---------------------------------------------------------------- HANDS ON THE LEDGE (first person)
@@ -472,51 +468,9 @@ console.log("HANDS ON THE LEDGE (fpPlants -> poseFpArms)");
   F.gun.visible = was; F.fists.visible = false;
 }
 
-// ---------------------------------------------------------------- THE ELBOW IS ONE CLOTH
-// Owner: "shirts are not going well over joints". Both open tube ends that
-// meet at the elbow (forearm z 1, upper arm z 0) must sit INSIDE the elbow
-// ball's flat facets with margin, so no bend shows a notch or z-fights; the
-// upper arm is closed (its shoulder end is a dome, no open rim).
-{
-  const E = H.ELBOW, g = H._geo;
-  const ball = g.elbowGeo(), bp = ball.attributes.position, bi = ball.index.array;
-  // the ball's inscribed radius: the nearest facet plane to its centre
-  let inR = Infinity;
-  const a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3(), n = new T.Vector3();
-  for (let i = 0; i < bi.length; i += 3) {
-    a.fromBufferAttribute(bp, bi[i]); b.fromBufferAttribute(bp, bi[i + 1]); c.fromBufferAttribute(bp, bi[i + 2]);
-    n.subVectors(c, b).cross(new T.Vector3().subVectors(a, b));
-    if (n.lengthSq() < 1e-16) continue;
-    n.normalize();
-    inR = Math.min(inR, Math.abs(n.dot(a)));
-  }
-  // the widest vertex of each tube within 1 mm of the joint
-  const endR = (geo, zJoint, zScale) => {
-    const p = geo.attributes.position; let r = 0;
-    for (let i = 0; i < p.count; i++) if (Math.abs(p.getZ(i) - zJoint) * zScale < 0.001) r = Math.max(r, Math.hypot(p.getX(i), p.getY(i)));
-    return r;
-  };
-  const foreEnd = endR(g.foreGeo(), 1, 0.27), upEnd = endR(g.upperGeo(), 0, 0.29);
-  check(foreEnd > 0 && inR - foreEnd >= 0.0012, `elbow: forearm end ${(foreEnd * 1000).toFixed(1)} mm inside the ball's facets (${(inR * 1000).toFixed(1)} mm)`);
-  check(upEnd > 0 && inR - upEnd >= 0.0012, `elbow: upper-arm end ${(upEnd * 1000).toFixed(1)} mm inside the ball's facets (${(inR * 1000).toFixed(1)} mm)`);
-  check(E.R > 0 && E.W >= 16, "elbow: ball fine enough to stay round");
-  // the upper arm is a closed solid past its elbow end: every edge used twice except the elbow rim
-  const ui = g.upperGeo().index.array, edges = new Map();
-  for (let i = 0; i < ui.length; i += 3) for (let k = 0; k < 3; k++) {
-    const p0 = ui[i + k], p1 = ui[i + (k + 1) % 3], key = Math.min(p0, p1) + ":" + Math.max(p0, p1);
-    edges.set(key, (edges.get(key) || 0) + 1);
-  }
-  const up = g.upperGeo().attributes.position;
-  let openAway = 0;
-  edges.forEach((cnt, key) => { if (cnt !== 1) return; const [p0, p1] = key.split(":").map(Number); if (Math.abs(up.getZ(p0)) > 1e-6 || Math.abs(up.getZ(p1)) > 1e-6) openAway++; });
-  check(openAway === 0, `upper arm: the only open rim is inside the elbow ball (${openAway} open edges elsewhere)`);
-  console.log(`  elbow: ball facets at ${(inR * 1000).toFixed(1)} mm; forearm end ${(foreEnd * 1000).toFixed(1)} mm, upper end ${(upEnd * 1000).toFixed(1)} mm`);
-}
-
 // ---------------------------------------------------------------- THE ARM IS THE BODY'S ARM
 /* Owner: "the way they look in third person and first person should look the
-   same." With a player body, every FP arm draws the RIG's own arm (fphands
-   poseBodyArm): the same limb geometry objects, a viewmodel twin of the same
+   same." Every FP arm draws the RIG's own arm (fphands poseArm): the same limb geometry objects, a viewmodel twin of the same
    materials, at the body's size next to the same hand, the forearm's crease
    ON the hand's wrist and the upper arm's elbow on the forearm's. Run on a
    real rig (character.js) in its own context. */
@@ -534,16 +488,16 @@ console.log("BODY ARM (the rig's own arm down the lens)");
       const src = BH.bodyArmSource(rig, side);
       check(!!src, `${tag} ${side}: the rig's arm is readable`);
       if (!src) continue;
-      const arm = BH.makeArm({ fore: like, upper: like }, side);
-      arm.traverse((o) => { o.renderOrder = 1000; });          // (as fpsmode draws its viewmodel)
+      const arm = BH.makeArm(like, side);
+      arm.userData.order = 1000;                               // (as fpsmode draws its viewmodel)
       const k = 2.56, lens = BH.bodyArmLens(k, rig, side);
       const W = V3(0.10 * side, -0.25, -1.0), S = V3(0.17 * side * k, -0.24 * k, 0.06 * k);
       const E = new BT.Vector3().fromArray(BH.math.solveElbow(S.toArray(), W.toArray(), [side * 0.5, -1, 0.2], lens[0], lens[1]));
       const hq = BH.orientAlong(side, W.clone().sub(E), 0.9, 0, new BT.Quaternion());
-      BH.poseArm(arm, W, E, S, hq, k, false);
+      BH.poseArm(arm, W, E, S, hq, k);
       arm.updateMatrixWorld(true);
-      const B = arm.userData.body, P = arm.userData.parts;
-      check(arm.userData.bodyOn === true && !P.fore.visible && !P.upper.visible, `${tag} ${side}: the body's arm draws, the stand-in lathe does not`);
+      const B = arm.userData.body;
+      check(B.lo.visible && B.sh.visible, `${tag} ${side}: the body's arm draws`);
       const px = [...B.map.entries()].filter(([, m]) => m.visible);
       const upper = B.map.get(src.part.userData.main), low = B.map.get(src.lower);
       check(!!upper && upper.visible && upper.geometry === src.part.userData.main.geometry, `${tag} ${side}: the upper arm IS the rig's`);
@@ -575,21 +529,21 @@ console.log("BODY ARM (the rig's own arm down the lens)");
       const lowerPx = B.map.get(src.lower);
       const was = src.lower.material;
       src.lower.material = BC.cmat(0x2050a0);
-      BH.poseArm(arm, W, E, S, hq, k, false);
+      BH.poseArm(arm, W, E, S, hq, k);
       check(lowerPx.material.color.getHex() === 0x2050a0, `${tag} ${side}: a redress follows down the lens`);
       src.lower.material = was;
       // the hand wears the body's hand
       const hm = BH.bodyHandMaterial(side, like, rig);
       check(!!hm && hm.color.getHex() === src.cap.material.color.getHex() && hm.transparent, `${tag} ${side}: the FP hand wears the body hand's material`);
-      // no body: the stand-in comes back
+      // no body, no arm
       BC.playerChar = null;
-      BH.poseArm(arm, W, E, S, hq, k, false);
-      check(arm.userData.bodyOn === false && P.fore.visible && !B.lo.visible, `${tag} ${side}: with no body the stand-in arm draws`);
+      BH.poseArm(arm, W, E, S, hq, k);
+      check(!B.lo.visible && !B.sh.visible, `${tag} ${side}: with no body there is no arm`);
       BC.playerChar = rig;
       // a new body replaces every piece of the old
       const rig2 = BC.makeCharacter(Object.assign({}, look, { arms: 0x203040 }));
       BC.playerChar = rig2;
-      BH.poseArm(arm, W, E, S, hq, k, false);
+      BH.poseArm(arm, W, E, S, hq, k);
       const old = [...B.map.keys()].some((so) => { for (let q = so; q; q = q.parent) if (q === src.part) return true; return false; });
       check(!old, `${tag} ${side}: a new body drops the old body's pieces`);
       BC.playerChar = rig;
