@@ -83,9 +83,9 @@
     },
   };
 
-  /* o: { THREE, core, officials, entries, liveries, scene, fx, sound(name,x,y,z,gain), cheer(s), hit(e, foe) } */
+  /* o: { THREE, core, officials, world (what lies on the track), entries, liveries, scene, fx, sound(name,x,y,z,gain), cheer(s), hit(e, foe) } */
   function build(o) {
-    const THREE = o.THREE, core = o.core, O = o.officials, PPL = R.people, fx = o.fx, D = core.DIMS, sound = o.sound || function () {}, geo = PPL.geo, cyl = PPL.cyl;
+    const THREE = o.THREE, core = o.core, O = o.officials, PPL = R.people, fx = o.fx, D = core.DIMS, parts = o.world, sound = o.sound || function () {}, geo = PPL.geo, cyl = PPL.cyl;
     const group = new THREE.Group(); group.name = "safety"; o.scene.add(group);
     const VEH = O.veh, NV = VEH.length;
 
@@ -417,7 +417,7 @@
     function cargo(dt) {                                                                           // shoved in, and along for the ride until the truck is back where it waits
       for (let i = CARGO.length - 1; i >= 0; i--) {
         const c = CARGO[i], o = c.o, v = VEH[c.k], f = F[c.k]; let n = 0; for (let j = 0; j < i; j++) if (CARGO[j].k === c.k) n++;
-        if (o.gone || !v.job && !v.hold && v.v < 0.1 && Math.abs(core.ds(v.s, v.home)) < 1.5) { if (c.d) S.world.sweep(o); else o.st = "gone"; CARGO.splice(i, 1); continue; }
+        if (o.gone || !v.job && !v.hold && v.v < 0.1 && Math.abs(core.ds(v.s, v.home)) < 1.5) { if (c.d) parts.sweep(o); else o.st = "gone"; CARGO.splice(i, 1); continue; }
         c.z += (-2.2 - c.z) * Math.min(1, 8 * dt); on(f, 0, 1.6 + 0.17 * n, c.z, _a); o.x = _a.x; o.y = _a.y; o.z = _a.z; if (c.d) o.yaw = f.yaw + c.turn; else { o.dir = f.yaw + c.turn; o.lie = Math.min(1, o.lie + dt * 4); }
       }
     }

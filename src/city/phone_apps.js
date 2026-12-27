@@ -2291,7 +2291,7 @@
     callBack: callBack, missed: missed,
     pending: function (id) { const p = pendingFor(id); return p ? { line: p.line, choices: p.choices.map(function (c) { return c.label; }) } : null; },
     recents: function () { return LOG.filter(function (e) { return e.dir === "missed" || e.dir === "text"; }).reverse().map(function (e) { return { name: e.name, text: e.text, kind: e.dir }; }); },
-    contacts: contacts, inmates, visitInmate, jailTargets, orderArrest, isPresident,
+    contacts: contacts, inmates, visitInmate, jailTargets, orderArrest,
     call: call, callPolice: dialPolice, choose: choose, hangup: hangup, conv: publicConv,
     ring: ring, ringing: ringing, answer: answer, decline: decline,
     unread: function () { const H = CBZ.holler, h = H ? H.unread().total : 0; return { news: UNREAD.news, calls: UNREAD.calls, social: h, total: UNREAD.news + UNREAD.calls + h + (RINGING ? 1 : 0) }; },

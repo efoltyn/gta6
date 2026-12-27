@@ -170,7 +170,7 @@
   let PIT = null, SAFE = null, SHOW = null, coming = false;                // (coming: they are on their way)
   function bringPeople() {
     coming = true;
-    const base = { THREE, core, officials: OFF, entries, liveries, scene, fx, sound, quality: QUALITY };
+    const base = { THREE, core, officials: OFF, world: SES.world, entries, liveries, scene, fx, sound, quality: QUALITY };
     R.people.load({ THREE, scene, camera, renderer }).then((ok) => {
       if (ok && venue.dress) venue.dress();
       PIT = R.pit.build(base); PIT.cast(me);

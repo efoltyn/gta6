@@ -106,7 +106,7 @@
     const ST = { wave: -1, wreck: null, leave: 0 }; let lull = 0, wreckT = 0, waves = 0;
     function stands(dt) {
       const quiet = S.phase === "race" && S.excite < 0.3 && !A; lull = quiet ? lull + dt : 0;
-      if (ST.wave >= 0) { ST.wave += dt * 3.9; if (ST.wave > 32 * 2 + 2 || S.excite > 0.75) ST.wave = -1; else ST.wave = ST.wave; }
+      if (ST.wave >= 0) { ST.wave += dt * 3.9; if (ST.wave > 32 * 2 + 2 || S.excite > 0.75) ST.wave = -1; }
       else if (lull > (O && O.state !== "green" ? 9 : 24) && waves < 3) { ST.wave = Math.random() * 30; waves++; lull = -30; }
       if (wreckT > 0) { wreckT -= dt; if (wreckT <= 0) ST.wreck = null; }
       if (A && A.t > 5) ST.leave += dt;
