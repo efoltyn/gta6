@@ -431,19 +431,31 @@
     drop: function (items) { for (const it of items) dropRec(it); },
   });
   let scanT = 0, NEAR = [];
-  function garageOf(px, pz, r) {
-    let best = null, bd = r * r;
-    for (const rec of NEAR) { if (!rec.doors || !rec.on || rec.down) continue; const q = (rec.gx - px) * (rec.gx - px) + (rec.gz - pz) * (rec.gz - pz); if (q < bd) { bd = q; best = rec; } }
+  // gx/gz is the driveway approach, 70 cm in front of the panels.
+  // Measure against each moving door and leave the divider solid.
+  function garageContact(p) {
+    let best = null, near = 1.6;
+    for (const rec of NEAR) {
+      if (!rec.doors || !rec.on || rec.down || rec.want > .5 || Math.abs(p.y - rec.y0) > 1.9) continue;
+      for (const door of rec.doors) {
+        const dx = p.x - door.x, dz = p.z - door.z;
+        const depth = dx * rec.nx + dz * rec.nz;
+        if (Math.abs(depth) >= near || Math.abs(dx * rec.nz - dz * rec.nx) > door.w / 2) continue;
+        near = Math.abs(depth);
+        best = { rec, x: p.x - depth * rec.nx, z: p.z - depth * rec.nz };
+      }
+    }
     return best;
   }
   function holdsKey(rec) { return !!(rec.lot && CBZ.cityHomeKey && CBZ.cityHomeKey(rec.lot)); }
   CBZ.garageDoorTry = function (kick) {
     const P=CBZ.player, p=P?.pos;
     if(!p||!NEAR.length||!CBZ.doorContact)return false;
-    const r=garageOf(p.x,p.z,1.6);
-    if(!r||r.want>.5||Math.abs(p.y-(r.y0||0))>1.9)return false;
+    const hit=garageContact(p);
+    if(!hit)return false;
+    const r=hit.rec;
     const key=holdsKey(r)||r.forced;
-    return CBZ.doorContact(r,r.gx,r.gz,kick,key,5,function(){
+    return CBZ.doorContact(r,hit.x,hit.z,kick,key,5,function(){
       if(!key){
         r.forced=true;
         CBZ.cityAlarm?.(r.gx,r.gz,22,.7,CBZ.city?.playerActor);
