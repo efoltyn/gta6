@@ -942,6 +942,10 @@
         ].join("\n"))
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n  normal = normalize(normal + (viewMatrix * vec4(-shSl.x, 0.0, -shSl.y, 0.0)).xyz * (1.0 - 0.9 * shFilm));")
         .replace("#include <tonemapping_fragment>", [
+          "#ifdef SH_STRIP",
+          // the sea over it lets it through at one strength (cbzWaterShade): the red that metres of water take is taken here
+          "  { float dw = uShoreY - vShW.y; if (dw > 2.0 && cameraPosition.y > uShoreY) gl_FragColor.rgb *= mix(vec3(1.0), exp(vec3(-0.335, 0.0, 0.017) * (dw * 2.2)), smoothstep(2.0, 3.4, dw)); }",
+          "#endif",
           "if (shK > 0.02 && shUp > -2.5) {",
           "  vec3 V = normalize(cameraPosition - vShW), Ng = normalize((vec4(normal, 0.0) * viewMatrix).xyz);",
           "  vec3 lit = gl_FragColor.rgb / max(diffuseColor.rgb, vec3(0.02));",            // the light that lies here, shadows and all

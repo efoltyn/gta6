@@ -741,7 +741,7 @@
     const h = +rec.heading || 0;
     const v = Math.abs(+rec.v || 0);
     pushFoam(rec.pos.x, rec.pos.z, Math.sin(h) * loa * 0.40, Math.cos(h) * loa * 0.40, beam * 0.5,
-      0.30 + Math.min(0.65, v * 0.06) * (moving ? 1 : 0.5));
+      0.06 + Math.min(0.85, v * 0.09) * (moving ? 1 : 0.5));      // (a moored hull has a wet line round it, not a wash)
   }
   const _occ = [];
   let occTick = 0, foamWait = 0;
@@ -2607,7 +2607,7 @@
         "    }",
         // the last metres: what lies under the sheet is the beach itself
         "    float still = cbzBeachStill(sF.x, sBk);",
-        "    depth = max(0.0, mix(still, depth, smoothstep(6.0, 34.0, sF.x)) + sfH);",
+        "    depth = max(0.0, mix(still, depth, smoothstep(" + (kind === "city" ? "60.0, 95.0" : "6.0, 34.0") + ", sF.x)) + sfH);",
         // (its edge is ragged, a hand's depth either way)
         "    float rag = cbzSNoise(sp * 0.83 + 2.7) * 0.6 + cbzSNoise(sp * 2.9) * 0.4 - 0.5;",
         "    thin = smoothstep(-0.01, 0.07, mix(still + sfH + rag * 0.20, 1.0, smoothstep(2.0, 5.0, sF.x)));",
