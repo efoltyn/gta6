@@ -58,6 +58,7 @@
       if (D.till && T.TILL && T.TILL[kk] == null) T.TILL[kk] = D.till;
       if (D.trade && T.TRADE && !T.TRADE[kk]) T.TRADE[kk] = D.trade;
       if (D.stock && E && E.SHOP_STOCK && !E.SHOP_STOCK[kk]) E.SHOP_STOCK[kk] = D.stock;
+      if (D.items && E && E.ITEMS) for (const n in D.items) if (!E.ITEMS[n]) E.ITEMS[n] = D.items[n];
       if (D.icon && M && M.kinds && !M.kinds[kk]) M.kinds[kk] = Object.assign({ poi: 1 }, D.icon, { g: typeof D.icon.g === "function" ? D.icon.g : (M.kinds[D.icon.g] || M.kinds._default).g });
     }
     if (CBZ.cityCounterAsk) CBZ.cityCounterAsk(function (v, lot, kind, addRow) {
@@ -132,7 +133,8 @@
     if (!r.lot && env.city && env.city.shopLots && lot.building.shop) env.city.shopLots.push(lot);
     LOTS.push(lot);
   }
-  const LOTS = [];
+  const LOTS = [], ZONES = [];
+  function zone(z) { ZONES.push(z); }
 
   /* A RAISED FLOOR INSIDE A SHELL (a rake, a chancel, a stage) you can walk
      on, for the life of the shell: plan-space rect, its top over the slab. */
@@ -246,9 +248,60 @@
     G.setIndex(idx);
     const m = new THREE.Mesh(G, (o && o.mat) || paint(o && o.glow));
     m.name = (o && o.name) || "venue-parts"; m.castShadow = !(o && (o.glow || o.shadow === false)); m.receiveShadow = !(o && o.glow); m._cbzExterior = true;
-    parent.add(m);
+    if (parent) parent.add(m);
     return m;
   }
+  // round limbs for a figure: a tapered bar between two points, a stretched ball
+  const UPV = new THREE.Vector3(0, 1, 0);
+  function limb(list, col, a, r0, b, r1, seg) {
+    const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), g = new THREE.CylinderGeometry(r1, r0, d.length(), seg || 8);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UPV, d.normalize())); list.push({ geo: g, color: col, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, z: (a[2] + b[2]) / 2 });
+  }
+  function orb(list, col, x, y, z, rx, ry, rz, seg) { const g = new THREE.SphereGeometry(1, seg || 10, Math.max(6, (seg || 10) - 3)); g.scale(rx, ry || rx, rz || rx); list.push({ geo: g, color: col, x: x, y: y, z: z }); }
+  /* A STATUE, robed, standing, its feet at (x, y, z), h tall, looking along yaw; k picks what it carries. */
+  function statue(list, col, x, y, z, h, yaw, k, seg) {
+    const n = seg || 9, u = h / 1.9, c = Math.cos(yaw), s = Math.sin(yaw), W = function (a, b, d) { return [x + (a * c + d * s) * u, y + b * u, z + (-a * s + d * c) * u]; };
+    const g = new THREE.LatheGeometry([[0.001, 0], [0.27, 0], [0.24, 0.22], [0.2, 0.62], [0.21, 0.95], [0.17, 1.14], [0.21, 1.36], [0.19, 1.48], [0.075, 1.56], [0.065, 1.62], [0.001, 1.62]].map(function (q) { return new THREE.Vector2(q[0] * u, q[1] * u); }), n);
+    g.scale(1, 1, 0.74); g.rotateY(yaw); list.push({ geo: g, color: col, x: x, y: y, z: z });
+    const hd = W(0, 1.74, 0.02); orb(list, col, hd[0], hd[1], hd[2], 0.09 * u, 0.125 * u, 0.1 * u, n);
+    for (let i = 0; i < 4; i++) { const a = -0.15 + i * 0.1; limb(list, col, W(a, 0.02, 0.18), 0.032 * u, W(a * 0.7 + 0.04, 1.1, 0.13), 0.02 * u, 4); }
+    const up = k % 3 === 1; limb(list, col, W(0.2, 1.42, 0), 0.065 * u, up ? W(0.34, 1.62, 0.12) : W(0.26, 1.14, 0.05), 0.05 * u, 6); limb(list, col, up ? W(0.34, 1.62, 0.12) : W(0.26, 1.14, 0.05), 0.05 * u, up ? W(0.33, 1.94, 0.18) : W(0.08, 1.08, 0.24), 0.035 * u, 6);
+    limb(list, col, W(-0.2, 1.42, 0), 0.065 * u, W(-0.28, 1.14, 0.04), 0.05 * u, 6); limb(list, col, W(-0.28, 1.14, 0.04), 0.05 * u, W(-0.2, 0.96, 0.24), 0.035 * u, 6);
+    if (k % 3 === 0) { const q = W(0.0, 1.1, 0.27), bk = new THREE.BoxGeometry(0.26 * u, 0.34 * u, 0.05 * u); bk.rotateX(-0.35); bk.rotateY(yaw); list.push({ geo: bk, color: col, x: q[0], y: q[1], z: q[2] }); }
+    if (k % 3 === 2) limb(list, col, W(-0.22, 0, 0.27), 0.02 * u, W(-0.2, 1.75, 0.24), 0.02 * u, 5);
+  }
+  /* A PILE OF PARTS ON A FACE: put(geometry, colour, t, y, n) and box(t, y, n, w, h, d, colour, lit) in the face's own
+     frame (n out of the wall, or out of the middle with { mid: 1 }), laid down as one mesh and one lit one by done(). */
+  function pile(b, side, o) {
+    const f = faceOf(b, side), hz = side < 2, half = o && o.mid ? (hz ? b.d : b.w) / 2 : 0, L = [], G = [];
+    const put = function (g, col, t, y, n, lit) { const q = f.at(t, y, n - half); if (f.yaw) g.rotateY(f.yaw); (lit ? G : L).push({ geo: g, color: col, x: q.x, y: y, z: q.z }); };
+    return { f: f, put: put,
+      box: function (t, y, n, w, h, d, col, lit) { const q = f.at(t, y, n - half); (lit ? G : L).push([q.x, y, q.z, hz ? w : d, h, hz ? d : w, col]); },
+      solid: function (t0, t1, n0, n1, y0, y1, x) { const p = f.at(t0, 0, n0 - half), q = f.at(t1, 0, n1 - half); return solid(b, b.ox + p.x, b.ox + q.x, b.oz + p.z, b.oz + q.z, y0, y1, x); },
+      deck: function (t0, t1, n0, n1, top) { const p = f.at(t0, 0, n0 - half), q = f.at(t1, 0, n1 - half); return deck(b, b.ox + p.x, b.ox + q.x, b.oz + p.z, b.oz + q.z, top); },
+      lamp: function (t, y, n, s, r) { const q = f.at(t, y, n - half); return { x: b.ox + q.x, y: y, z: b.oz + q.z, s: s || 1, gy: 0.14, r: r || 4 }; },
+      board: function (px, t, y, n, w, h, turn) { const q = f.at(t, y, n - half); return { px: px, x: q.x, y: y, z: q.z, w: w, h: h, yaw: f.yaw + (turn || 0) }; },
+      done: function (name) { boxes(b.group, L, { name: name }); boxes(b.group, G, { glow: true, name: name }); } };
+  }
+  /* THINGS WORTH STEALING. prize(B, P, F, { id, item, word, a, v, y, mesh, after, sev, days }): `mesh` is the thing (this
+     floor owns it), `after` what is left in its place. Taken, the alarm goes and it is gone for `days`; then it is replaced. */
+  const PRIZES = Object.create(null);
+  const sky = function () { return CBZ.dayTime ? CBZ.dayTime() : 0; };
+  function gone(q) { const t = CBZ.game && CBZ.game._venueTaken, at = t && t[q.id]; return at != null && sky() >= at && sky() - at < (q.days || 4); }
+  function prize(B, P, F, q) {
+    const r = Object.assign({}, q, { x: B.ox + F.X(q.a, q.v), z: B.oz + F.Z(q.a, q.v), y: B.fy + q.y });
+    B.own(q.mesh); if (q.after) B.own(q.after); PRIZES[q.id] = r; show(r); return r;
+  }
+  function show(r) { const g = gone(r); r.mesh.visible = !g; if (r.after) r.after.visible = g; }
+  zone({ id: "zone-prize", kind: "prize", label: "", prio: 14, near: 2.2,
+    find: function (px, pz, py) { let best = null, bd = 2.6; for (const k in PRIZES) { const r = PRIZES[k]; if (!r.mesh.parent || !r.mesh.parent.parent || !r.mesh.visible || r.y - py > 2.8 || r.y < py - 0.5) continue; const d = Math.hypot(px - r.x, pz - r.z); if (d < bd) { bd = d; best = r; } } return best; },
+    options: [{ id: "prize-take", slot: "e", label: function (r) { return r && r.word || "Take"; }, onSelect: function (r) {
+      const E = CBZ.cityEcon; if (!r || !E || !r.mesh.visible) return;
+      const T = CBZ.game._venueTaken || (CBZ.game._venueTaken = {}); T[r.id] = sky(); E.add(r.item, 1); show(r);
+      if (CBZ.sfx) CBZ.sfx(r.glass ? "glass" : "loot"); if (CBZ.city && CBZ.city.note) CBZ.city.note(r.item + " taken.", 1.9);
+      const me = CBZ.player; if (CBZ.cityAlarm) CBZ.cityAlarm(r.x, r.z, 24, r.sev > 200 ? 1.4 : 0.8, me); if (CBZ.cityCrime) CBZ.cityCrime(r.sev, { x: r.x, z: r.z, type: "burglary" });
+      for (const p of CBZ.cityPeds || []) if (p && !p.dead && p.staffPost && p.armed && p.pos && Math.hypot(p.pos.x - r.x, p.pos.z - r.z) < 22) { p.staffPost = null; p.mem = me; p.alarmed = 4; p.rage = me; p.state = "fight"; }
+    } }] });
   const PAINT = {};
   function paint(glow) {
     const k = glow ? "glow" : "flat";
@@ -280,8 +333,6 @@
   }
   function say(v, t) { if (v && !v.dead && CBZ.citySay) CBZ.citySay(v, t, null, { secs: 2.4, force: true }); }
   /* A SPOT YOU USE: find(px, pz) -> a target { x, z, pos } or null. One word on it. */
-  const ZONES = [];
-  function zone(z) { ZONES.push(z); }
   let zoned = false;
   if (CBZ.onUpdate) CBZ.onUpdate(99.64, function () {
     if (zoned || !CBZ.interactions || !CBZ.interactions.registerZone) return;
@@ -295,8 +346,8 @@
 
   CBZ.cityVenues = {
     kinds: KINDS, add: add, raise: raise, shopOf: shopOf, lots: LOTS, file: file, wire: wire, door: doorPoint, side: HSIDE,
-    sheet: sheet, daylit: daylit, boards: boards, boardOn: boardOn, faceOf: faceOf, words: words, boxes: boxes, paint: paint, solid: solid, deck: deck, lamps: lamps, floorAt: floorAt,
-    pay: pay, say: say, zone: zone,
+    sheet: sheet, daylit: daylit, boards: boards, boardOn: boardOn, faceOf: faceOf, words: words, boxes: boxes, limb: limb, orb: orb, statue: statue, paint: paint, solid: solid, deck: deck, lamps: lamps, floorAt: floorAt,
+    pay: pay, say: say, zone: zone, pile: pile, prize: prize,
     lotOf: function (kind) { for (const l of LOTS) if (l.building && l.building.venue === kind && !l.demolished) return l; return null; },
   };
 })();

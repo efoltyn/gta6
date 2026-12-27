@@ -203,8 +203,8 @@
     const ay = 0.46, av = Bi - 1.75; P.box(0, av, ay, 2.5, 0.92, 0.8, 0xe2dac6); for (let i = -2; i <= 2; i++) P.box(i * 0.5, av - 0.405, ay + 0.14, 0.34, 0.62, 0.02, 0xc2b9a5); P.box(0, av, ay + 0.92, 2.66, 0.05, 0.9, 0xf6f3ea); P.box(0, av - 0.46, ay + 0.52, 1.0, 0.44, 0.02, 0x7a2330); P.box(0, av - 0.473, ay + 0.6, 0.06, 0.28, 0.01, C.brass); P.box(0, av - 0.473, ay + 0.74, 0.2, 0.06, 0.01, C.brass); P.solid(-1.3, av - 0.45, 1.3, av + 0.45, ay, ay + 1);
     const rv = Bi - 0.45; P.box(0, rv, ay, 5.2, 1.7, 0.4, 0xc9bfa8); P.box(0, rv, ay + 1.7, 5.4, 0.14, 0.5, 0xe2dac6); for (let i = -4; i <= 4; i++) { P.box(i * 0.56, rv - 0.21, ay + 0.35, 0.4, 1.1, 0.02, i % 2 ? 0x24406e : 0x7a2330); P.box(i * 0.56, rv - 0.225, ay + 0.5, 0.14, 0.62, 0.02, 0xd9b45a); P.box(i * 0.56, rv - 0.23, ay + 1.12, 0.13, 0.13, 0.02, 0xe8c9a4); } P.solid(-2.6, rv - 0.25, 2.6, rv + 0.2, ay, ay + 1.8);
     P.box(0, rv - 0.05, ay + 1.84, 0.09, 1.0, 0.09, C.brass); P.box(0, rv - 0.05, ay + 2.4, 0.56, 0.09, 0.09, C.brass); for (const a of [-1.0, -0.75, -0.5, 0.5, 0.75, 1.0]) { P.cyl(a, av + 0.12, ay + 0.97, 0.1, 0.24, C.brass, { seg: 8 }); P.cyl(a, av + 0.12, ay + 1.21, 0.05, 0.3, 0xf6f0dc, { seg: 6 }); P.box(a, av + 0.12, ay + 1.51, 0.022, 0.06, 0.022, 0xffd88a, { glow: true }); }
-    P.cyl(0.15, av - 0.1, ay + 0.97, 0.11, 0.03, 0xe6d9a8, { seg: 10 }); P.cyl(0.15, av - 0.1, ay + 1.0, 0.03, 0.1, 0xe6d9a8, { seg: 8 }); P.cyl(0.15, av - 0.1, ay + 1.1, 0.1, 0.1, 0xe6d9a8, { seg: 10 });
-    B.loot(F.X(0.15, av - 0.1), F.Z(0.15, av - 0.1), "jewels", { items: ["Diamond Ring"], cash: 0 });
+    { const g = new THREE.LatheGeometry([[0.001, 0], [0.062, 0], [0.058, 0.012], [0.014, 0.03], [0.013, 0.07], [0.022, 0.082], [0.013, 0.094], [0.03, 0.115], [0.05, 0.14], [0.054, 0.2], [0.048, 0.2], [0.001, 0.13]].map(function (q) { return new THREE.Vector2(q[0], q[1]); }), 14), m = new THREE.Mesh(g, silver());
+      m.position.set(F.X(0.15, av - 0.1), B.fy + ay + 0.97, F.Z(0.15, av - 0.1)); V.prize(B, P, F, { id: "chalice", item: "Silver Chalice", a: 0.15, v: av - 0.1, y: ay + 0.97, mesh: m, sev: 110, days: 6 }); }
     for (const e of [-1, 1]) { P.beam(e * 1.9, Q.ch + 3.9, ay, e * 1.9, Q.ch + 3.9, ay + 1.5, 0.06, 0.06, C.brass); P.box(e * 1.9, Q.ch + 3.9, ay + 1.5, 0.09, 0.4, 0.09, 0xf6f0dc); P.box(e * 1.9, Q.ch + 3.9, ay + 1.9, 0.03, 0.08, 0.03, 0xffd88a, { glow: true }); }
     // ---- light: iron coronas in the nave, a warm wash on the altar
     for (let i = 0; i < 3; i++) { const v = piers[0] + (i + 0.75) * (Q.ch - Q.nar) / 3.4; P.cyl(0, v, 5.0, 1.5, 0.07, 0x33302c, { seg: 16 }); P.box(0, v, 5.07, 0.03, 2.0, 0.03, 0x33302c); for (let k = 0; k < 8; k++) { const t = k * PI / 4; P.cyl(Math.cos(t) * 0.68, v + Math.sin(t) * 0.68, 5.07, 0.05, 0.16, 0xf6f0dc, { seg: 6 }); P.box(Math.cos(t) * 0.68, v + Math.sin(t) * 0.68, 5.23, 0.03, 0.07, 0.03, 0xffd88a, { glow: true }); } P.light(0, v, { kind: "none", y: B.fy + 4.8, r: 8.5, i: 0.6, color: 0xffd9a0 }); }
@@ -216,6 +216,7 @@
       n.forEach(function (q, i) { const s = seats[q[0]]; if (!s) return; const a = s[0] * 2.45 + (q[1] - 2) * 0.6, x = F.X(a, s[1] + 0.02), z = F.Z(a, s[1] + 0.02); B.person({ x: x, z: z, face: P.yaw(0, 1), job: "visitor", seat: CBZ.propRegisterSeat ? CBZ.propRegisterSeat(B.ox + x, B.fy, B.oz + z, P.yaw(0, 1), "pew", null, { cushion: 0.45, floorBelow: 0 }) : null, when: i < 3 ? "day" : service }); });
     }
   }
+  let SILVER = null; const silver = function () { return SILVER || (SILVER = Object.assign(new THREE.MeshLambertMaterial({ color: 0xd9d2b8 }), { _shared: true })); };
   // morning and evening prayer
   const service = function () { const h = CBZ.citySunHour ? +CBZ.citySunHour() : 12; return h >= 9.5 && h < 11.5 || h >= 17.5 && h < 19; };
   function frame(P, a, v, y, w, h, da, dv) { const L = P.at(a, v, da, dv), r = w * 0.86, N = 5; L.box(0, 0.08, y - 0.14, w + 0.5, 0.14, 0.2, 0xd6cdb9); for (const e of [-1, 1]) { L.box(e * (w / 2 + 0.09), 0.05, y, 0.18, h - r, 0.12, 0xcdc4b0); for (let k = 0; k < N; k++) { const f = function (u) { const m = 1 - u, X = w / 2 + 0.09; return [m * m * X + 2 * m * u * X, h - r + 2 * m * u * r * 0.64 + u * u * (r + 0.1)]; }, p = f(k / N), q = f((k + 1) / N); L.beam(e * p[0], 0.05, y + p[1], e * q[0], 0.05, y + q[1], 0.18, 0.12, 0xcdc4b0); } } }
@@ -267,7 +268,7 @@
 
   V.add("church", {
     name: "St Brendan's Church", sign: 0x7a2330, w: 15, d: 28, storeys: 1, color: STONE, keeper: "Verger", civic: true, wear: 0x23262c,
-    hours: [7, 21], till: 0, trade: { cat: "service", cls: "civic" },
+    items: { "Silver Chalice": { value: 1800, tag: "valuable" } }, hours: [7, 21], till: 0, trade: { cat: "service", cls: "civic" },
     icon: { c: "#cdbb8a", r: 58, n: "Church", g: function (g) { g.fillRect(-1.1, -9, 2.2, 7); g.fillRect(-3.4, -7, 6.8, 2); g.beginPath(); g.moveTo(-7, 8); g.lineTo(-7, 1); g.lineTo(0, -3.4); g.lineTo(7, 1); g.lineTo(7, 8); g.lineTo(1.6, 8); g.lineTo(1.6, 4); g.lineTo(-1.6, 4); g.lineTo(-1.6, 8); g.fill(); } },
     shell: function () { return { fh: 9.0, dress: { style: "parishchurch" }, stairs: false }; },
     make: make, build: build, after: after,
