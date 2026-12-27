@@ -399,6 +399,8 @@
     if (!a._quakeDuck) A.ducked++;              // counted on the transition only
     a._quakeDuck = anchor;
     a._quakeDuckT = hold || 6;
+    // (a survivor of the island gets down on his own knees: entities/survivorlife.js)
+    if (CBZ.survLife && CBZ.survLife.poses(a)) return true;
     // fold: hips down, knees up, forearms over the skull. This IS the
     // telegraph — a player who sees three people dive under a table learns the
     // rule without a line of text.
@@ -424,6 +426,8 @@
     if (!a) return;
     a._quakeDuck = null; a._quakeDuckT = 0;
     a._qkX = null; a._qkZ = null;          // hand locomotion back to the brain
+    a._qkBrace = false;
+    if (CBZ.survLife && CBZ.survLife.poses(a)) return;
     const ch = a.char;
     if (ch && ch.parts) {
       const p = ch.parts;
@@ -2554,6 +2558,7 @@
     return false;
   }
   function brace(a, on) {
+    if (CBZ.survLife && CBZ.survLife.poses(a)) { a._qkBrace = !!on; return; }      // drop, cover, hold on: he does it himself
     const ch = a.char;
     if (!ch || !ch.parts) return;
     const p = ch.parts;

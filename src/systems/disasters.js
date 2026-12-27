@@ -306,6 +306,7 @@
       if (fl && fl.speed > 0.05) { cu = fl.x; cv = fl.z; }
       const RF = CBZ.tsuRunup && CBZ.tsuRunup.current ? CBZ.tsuRunup.current() : null;
       if (RF) { const r = RF.sample(a.pos.x, a.pos.z, _faRun); if (r.in > 0.5) { cu = r.u * 0.85; cv = r.v * 0.85; } }
+      if (CBZ.survLife && a.life && CBZ.survLife.water(a, cu, cv)) continue;       // he has hold of a tree, or of somebody's hand
       a.pos.x = a._survLX + (a.pos.x - a._survLX) * 0.55 + cu * dt;
       a.pos.z = a._survLZ + (a.pos.z - a._survLZ) * 0.55 + cv * dt;
       a._survLX = a.pos.x; a._survLZ = a.pos.z;
