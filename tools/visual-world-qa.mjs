@@ -427,12 +427,12 @@ try {
   await pose("mountain-east", `
     const r=CBZ.city.arena.regions.find(x=>x.name==="Greater Mercy Range"),cx=(r.minX+r.maxX)/2,cz=(r.minZ+r.maxZ)/2;
     window.__visualQaFogFar=3400;window.__visualQaPose=[r.maxX+420,380,r.maxZ+290,cx,115,cz,52];CBZ.player.pos.set(cx,CBZ.floorAt(cx,r.maxZ-80)||0,r.maxZ-80);if(CBZ.requestShadowUpdate)CBZ.requestShadowUpdate(true);
-    return {families:CBZ.greaterSnowMountainCount,lobes:CBZ.greaterSnowLobeCount};`);
+    return {summits:CBZ.mercy&&CBZ.mercy.summits.length};`);
 
   await pose("mountain-west", `
     const r=CBZ.city.arena.regions.find(x=>x.name==="Greater Mercy Range"),cx=(r.minX+r.maxX)/2,cz=(r.minZ+r.maxZ)/2;
     window.__visualQaFogFar=3400;window.__visualQaPose=[r.minX-420,360,r.maxZ+260,cx,105,cz,52];CBZ.player.pos.set(cx,CBZ.floorAt(cx,r.maxZ-80)||0,r.maxZ-80);if(CBZ.requestShadowUpdate)CBZ.requestShadowUpdate(true);
-    return {families:CBZ.greaterSnowMountainCount,lobes:CBZ.greaterSnowLobeCount};`);
+    return {summits:CBZ.mercy&&CBZ.mercy.summits.length};`);
 
   // Survey renders intentionally extend fog without changing production. They
   // expose land ownership, biome seams and material drift from several compass

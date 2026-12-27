@@ -1385,7 +1385,7 @@
       try {
         // water with its dye on tarmac: the road is darker for it, a breath of green where it stands thick, and it runs (fuel_hazards.js wetPatch)
         if (!CBZ.wetPatch) { poolDead = true; return null; }
-        const t = CBZ.wetPatch({ seed: 11, thick: [17, 25, 18, 0.60], thin: [20, 22, 21, 0.40], run: 1 }); if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
+        const t = CBZ.wetPatch({ seed: 11, thick: [17, 25, 18, 0.60], thin: [20, 22, 21, 0.40], run: 1 });
         poolGeo = new THREE.PlaneGeometry(2, 2); poolGeo.rotateX(-Math.PI / 2); poolGeo._shared = true;
 poolMat = new THREE.MeshPhongMaterial({ map: t, transparent: true, depthWrite: false, specular: 0x161817, shininess: 60, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
         poolMat.name = "coolant-film"; poolMat._shared = true;
