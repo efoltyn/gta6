@@ -1296,7 +1296,7 @@
     RB(root, paint, -hw, hw, wsB - 0.08, wsB, zWsB - 0.10, zWsB + 0.06, 0.02);               // the cowl
     put(root, rbGeo(A.W, A.top - wsT, 0.16, 0.03), paint, 0, (wsT + A.top) / 2, zWsT - 0.04, 0, 0, 0);   // the brow
     RB(root, paint, -hw, hw, A.top - 0.07, A.top, A.cabB, zWsT, 0.03);                        // cab roof
-    RB(root, paint, -hw + t, hw - t, A.bot, 1.15, A.cabB, A.hoodB, 0.01);                    // cab floor pan
+    RB(root, dark, -hw + t, hw - t, A.bot, 1.12, A.cabB, A.hoodB, 0.01);                     // cab floor pan (under the room's own floor, which ends at 1.15)
     const doors = [];
     sides(function (s) {
       doors.push(boxDoor(root, {

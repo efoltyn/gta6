@@ -44,7 +44,7 @@
       z = clamp(z, D.b, D.a); const u = (D.a - z) / D.n0, t = (z - D.b) / D.n1, e = (u < 1 ? Math.sqrt(Math.max(0, 1 - (1 - u) * (1 - u))) : 1) * (t < 1 ? Math.pow(clamp(t, 0, 1), 0.62) * (1.28 - 0.28 * t) * Math.min(1, 1) : 1), c = u < 1 ? D.tip : D.end, w = D.w(z), yc = D.c(z), yl = D.l(z), ym = lerp(yl, yc, 0.54); let x, y;
       if (v > 0.24 && v < 0.76) { const a = Math.PI * (1 - (v - 0.24) / 0.52), k = Math.cos(a); x = D.x(z) + Math.sign(k) * Math.pow(Math.abs(k), 0.92) * w; y = ym + (yc - ym) * Math.pow(Math.max(0, Math.sin(a)), 0.92); }
       else { const o = v >= 0.5 ? 1 : -1, k = o > 0 ? (v - 0.76) / 0.24 : (0.24 - v) / 0.24; x = D.x(z) + o * w * (1 - 0.16 * k * k); y = lerp(ym, yl, k); }
-      x = lerp(c[0], x, Math.min(1, e)); if (z > -1.25 && z < 0.56) x = Math.max(x, 0.704);      // (beside the room it ends in the skin: who sits there does not see the wing from behind)
+      x = lerp(c[0], x, Math.min(1, e)); if (D === REAR && z > -1.25) x = Math.max(x, 0.770);      // (beside the room it ends in the skin: who sits there does not see the wing from behind)
       return V(s * x, lerp(c[1], y, Math.min(1, e)), z);
     };
     const mid = (z) => { const q = at(z, 0), r = at(z, 1), c = at(z, 0.5); return V((q[0] + r[0]) / 2, lerp(c[1], (q[1] + r[1]) / 2, 0.55), z); };
