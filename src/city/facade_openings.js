@@ -549,7 +549,8 @@
       const cy = Math.max(top + 0.12, yb + 2.45);
       const CC = o.canopyCol != null ? o.canopyCol : 0x33373c;
       /* A steel marquee: a channel round three sides, a sheet let into it on cross ribs, a boarded soffit with the lamps in it, a
-         gutter lip in front, and two tie rods from plates on the wall down to the front corners, which is what holds it up. */
+         gutter lip in front, and what holds it up: two tie rods from plates on the wall down to the front corners, or, where
+         the wall over it ends too soon for them (o.rodTop: a window's sill), two tapered arms on its back. */
       const CD1 = shadeHex(CC, 0.7), CL = shadeHex(CC, 1.25), a = t - CW / 2, b = t + CW / 2;
       emitBox(E, f, a, b, cy - 0.06, cy + 0.14, CD - 0.07, CD, CC);                                       // the channel, its two flanges
       for (const y of [cy - 0.06, cy + 0.12]) emitBox(E, f, a - 0.012, b + 0.012, y, y + 0.02, CD - 0.07, CD + 0.018, CL);
@@ -557,8 +558,15 @@
       emitBox(E, f, a + 0.06, b - 0.06, cy + 0.05, cy + 0.075, 0, CD - 0.07, CD1);                      // the sheet, on its ribs
       for (let i = 1; i < 4; i++) { const x = a + CW * i / 4; emitBox(E, f, x - 0.022, x + 0.022, cy + 0.075, cy + 0.115, 0.02, CD - 0.08, CC); }
       emitBox(E, f, a + 0.06, b - 0.06, cy - 0.012, cy + 0.008, 0.01, CD - 0.07, shadeHex(CC, 1.7));      // the soffit
+      const hi = Math.min(cy + 1.02, o.rodTop != null ? o.rodTop : Infinity);
       for (const sg of [-1, 1]) {
-        const x = t + sg * (CW / 2 - 0.03), hi = cy + 1.02;
+        const x = t + sg * (CW / 2 - 0.03);
+        if (hi < cy + 0.5) {
+          if (!E.loft) continue;
+          const at = function (y, z, k) { const q = FO.at(f, x + k * 0.025, y, z, 0, 0, 0); return [q[0], q[1], q[2]]; }, rise = Math.max(0.10, Math.min(0.26, hi - cy - 0.14 + 0.09));
+          E.loft([at(cy + 0.13, 0, -1), at(cy + 0.13, 0, 1), at(cy + 0.14 + rise, 0, 1), at(cy + 0.14 + rise, 0, -1)], [at(cy + 0.13, CD - 0.1, -1), at(cy + 0.13, CD - 0.1, 1), at(cy + 0.18, CD - 0.1, 1), at(cy + 0.18, CD - 0.1, -1)], CD1);
+          continue;
+        }
         emitBox(E, f, x - 0.07, x + 0.07, hi - 0.09, hi + 0.09, 0, 0.022, CD1);
         emitBox(E, f, x - 0.018, x + 0.018, cy + 0.14, cy + 0.21, CD - 0.10, CD - 0.02, CD1);
         if (E.rod) E.rod(FO.at(f, x, hi, 0.03, 0, 0, 0), FO.at(f, x, cy + 0.18, CD - 0.06, 0, 0, 0), 0.026, CD1);

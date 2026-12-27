@@ -46,6 +46,8 @@ CBZ.lab.ingredient("building", {
     const opts = { district: o.district || (o.retail ? "commercial" : "core"), facade: "office" };
     if (o.retail) { opts.retail = true; opts.storefront = true; }
     if (style) opts.dress = { style: style };
+    if (o.office) opts.office = true;
+    if (o.sign) opts.nameOver = true;                    // (as cityBuildings says of a trade with a fascia)
     const minSb = o.setback != null ? +o.setback : 1.5;
     // fit:false = the shell sized from the parcel alone and no fence: how every
     // host built before 43abc8af, kept so the spill probe can be shown to bite

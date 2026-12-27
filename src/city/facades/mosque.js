@@ -75,7 +75,7 @@
     structure: "stone",
     skin: { field: "ashlar", trim: "stone" },
     crownsRoof: true,
-    canopy: false,
+    canopy: false, door: "timber",
     window: "lancet",
     build: function (ctx, F, spec) {
       const FH = ctx.FH, ST = Math.max(1, ctx.storeys | 0), H = ctx.rTop;
@@ -196,7 +196,7 @@
           const tc = -inner + (i + 0.5) * pitch;
           if (Math.abs(tc) < portalHalf + pitch * 0.4) continue;
           const span = pitch - 0.4, rise = Math.min(roofY - spring - 0.2, span * 0.55);
-          if (F.spandrel(ctx, f, tc, spring + 0.2, span, rise, roofY + 0.02, pitch / 2, 0.3, STONE, "pointed", OUT - 0.15)) continue;
+          if (F.spandrel(ctx, f, tc, spring + 0.2, span, rise, roofY + 0.02, pitch / 2, 0.3, STONE, "pointed", OUT - 0.15, ctx.lite ? 0 : 26)) continue;
           for (let s = 0; s < 4; s++) {
             const u = (s + 0.5) / 4, hw = (span / 2) * (1 - u * 0.9);
             for (const sg of [-1, 1]) F.box(ctx, f, tc + sg * (hw + (pitch / 2 - hw) / 2), spring + 0.2 + u * rise, pitch / 2 - hw, rise / 4 + 0.02, 0.3, STONE, OUT - 0.15);

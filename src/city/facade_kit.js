@@ -142,6 +142,8 @@
       // `canopy: false`: its portal is the shelter; the host hangs no steel one through it
       canopy: def.canopy !== false,
       portal: def.portal || null,
+      // what hangs in its street door: "timber" a panelled pair, "bronze" or none a glass one (buildings.js WAYIN)
+      door: def.door || null,
       // WHAT IS IT MADE OF. A key into city/collapse.js's MATERIALS table
       // ("masonry" | "brick" | "adobe" | "stone" | "concrete" | "steel" |
       // "glassbox" | "timber"). The grammar's AUTHOR knows this and nobody
@@ -347,7 +349,7 @@
   // the stones of an arch, `thick` deep, over that curve; and what fills it
   F.voussoirs = function (ctx, f, t, y, wid, rise, thick, proj, col, kind, inset, count) {
     if (!ctx.loft) return false;
-    const lite = ctx.lite, n = count || (kind === "pointed" ? (lite ? 4 : 8) : lite ? 5 : 9);
+    const lite = ctx.lite, n = count || (kind === "pointed" ? (lite ? 4 : 14) : lite ? 5 : 15);
     const a = F.curve(kind, wid, rise, n), b = F.curve(kind, wid + 2 * thick, rise + thick, n), at = (p) => [t + p[0], y + p[1]];
     for (let i = 0; i < a.length - 1; i++) F.plate(ctx, f, [at(a[i]), at(a[i + 1]), at(b[i + 1]), at(b[i])], proj, i % 2 ? col : F.shade(col, 0.95), inset, { kind: "render", sides: 2 });
     return true;
@@ -356,9 +358,9 @@
     return F.plate(ctx, f, F.curve(kind, wid, rise, ctx.lite ? 6 : 12).map((p) => [t + p[0], y + p[1]]), proj, col, inset, { sides: 0 });
   };
   // the wall over an arch: from its curve up to `top`, and out to `half` either side
-  F.spandrel = function (ctx, f, t, y, wid, rise, top, half, proj, col, kind, inset) {
+  F.spandrel = function (ctx, f, t, y, wid, rise, top, half, proj, col, kind, inset, count) {
     if (!ctx.loft) return false;
-    const c = F.curve(kind, wid, rise, ctx.lite ? 6 : 10), i = inset || 0;
+    const c = F.curve(kind, wid, rise, count || (ctx.lite ? 6 : 16)), i = inset || 0;
     for (let k = 0; k < c.length - 1; k++) F.plate(ctx, f, [[t + c[k][0], y + c[k][1]], [t + c[k + 1][0], y + c[k + 1][1]], [t + c[k + 1][0], top], [t + c[k][0], top]], proj, col, i, { sides: 2, kind: "render" });
     if (half - wid / 2 > 0.02) for (const sg of [-1, 1]) F.box(ctx, f, t + sg * (half + wid / 2) / 2, (y + top) / 2, half - wid / 2, top - y, proj, col, i);
     return true;
@@ -1515,7 +1517,7 @@
       if (!onFace || y0 > HH || y1 < 0 ||
           tC - tH > HW || tC + tH < -HW) {
         if (onFace && proud > deepest && proud < 6.5 &&
-            Math.abs(tC) < 2.2 + tH && y0 < 3.4 && y1 > 0.6) deepest = proud;   // a plaza or step under 0.6 m is walked over, not framed
+            Math.abs(tC) < HW + 0.28 + tH && y0 < HH - 0.3 && y1 > 0.6) deepest = proud;   // what the jamb stands against, and no portal further out (its jambs stood free in it like two half-open doors); a step under 0.6 m is walked over, not framed
         return realDbox.apply(this, arguments);
       }
       if (proud > deepest && proud < 6.5 && y1 > 0.6) deepest = proud;

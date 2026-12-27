@@ -157,12 +157,13 @@
     if (k === 0 && prog === "shop") shopLook(b, rec.info);
     return rec;
   };
-  // what its windows show from afar (city/interiorlight.js: shelves, or tables and a bar, or a desk and chairs)
-  const EATS = /diner|grill|caf|spoon|automat|deli|burger|pizza|noodle|kitchen|bar\b|club|tap\b|saloon|tavern|casino/i, DESK = /barber|bank|lodging|motel|hotel|security|realtor|hospital|gym|jewel|tattoo|salon|laundry|transit|cuts/i;
+  // what its windows show from afar (city/interiorlight.js shopColor: shelves, glass cases, a bar, a desk and chairs, a hall)
+  const EATS = /diner|grill|caf|spoon|automat|deli|burger|pizza|noodle|kitchen|bar\b|club|tap\b|saloon|tavern|casino/i, DESK = /barber|bank|lodging|motel|hotel|security|realtor|hospital|gym|tattoo|salon|laundry|transit|cuts/i,
+    CASES = /jewel|karat|pawn|electronic|eyewear|optic|phone|watch|gun|firearm/i, HALLS = /lodging|motel|hotel|hospital/i;
   function shopLook(b, info) {
     if (!CBZ.cityInteriorGlowLook || !info || b.ox == null) return;
     const w = (info.kind || "") + " " + (info.name || ""), h = Math.floor(h01(b.ox, b.oz, 0x9d2) * 3), hw = b.w / 2 + 0.3, hd = b.d / 2 + 0.3;
-    const look = DESK.test(w) ? 13 + h : EATS.test(w) || info.kind === "food" && !/grocer|market|mart|store|news|foods/i.test(w) ? 10 + h : Math.floor(h01(b.oz, b.ox, 0x9d2) * 10);
+    const look = CASES.test(w) ? 9 : HALLS.test(w) ? 15 : DESK.test(w) ? 13 + (h & 1) : EATS.test(w) || info.kind === "food" && !/grocer|market|mart|store|news|foods/i.test(w) ? 10 + h : Math.floor(h01(b.oz, b.ox, 0x9d2) * 9);
     CBZ.cityInteriorGlowLook(b.ox - hw, b.ox + hw, b.oz - hd, b.oz + hd, look);
   }
   // the same record for a whole building of one kind (a gang hideout, a

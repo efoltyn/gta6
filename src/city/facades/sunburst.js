@@ -70,7 +70,8 @@
     skin: { field: "brick", trim: "stone", dark: "stone" },
     crownsRoof: true,
     minStoreys: 14,
-    window: "deco",
+    window: "deco", door: "bronze",
+    canopy: false,
     build: function (ctx, F, spec) {
       const FH = ctx.FH, H = ctx.rTop, ST = Math.max(1, ctx.storeys | 0);
       const W2 = ctx.w / 2, D2 = ctx.d / 2;
