@@ -166,7 +166,7 @@
       0.060, K.fin("rubber"), { bevel: 0.003 });
 
     // the firing hand on the grip
-    K.hand(g, { at: [-0.040, -0.050], rake: R, gripW: 0.054, gripD: 0.076, trigger: [-0.058, -0.123] });
+    K.hand(g, { long: true, at: [-0.040, -0.050], rake: R, gripW: 0.054, gripD: 0.076, trigger: [-0.058, -0.123] });
 
     g.userData.muzzle = new THREE.Vector3(0, BORE, -0.783);
     // WHERE THE HANDS GO — see systems/gunhands.js for the contract.

@@ -250,7 +250,7 @@
       let R = GRASPS.get(key);
       if (R) return R;
       // (the fire grip is solved in its owner's own space: the taser builds it in a 0.82 group)
-      const gs = f ? H.fireGraspSpec(g.h, kk / g.sc, CBZ.holds.classOf(g.prop) === "long") : H.supportGraspSpec(g.hold, kk);
+      const gs = f ? H.fireGraspSpec(g.h, kk / g.sc) : H.supportGraspSpec(g.hold, kk);
       gs.solids = H.solidsOf(g.prop, f ? g.owner : g.prop);
       const G = H.grasp(gs), q = G.q.clone(), p = G.p.clone();
       let ks = G.k;

@@ -249,45 +249,24 @@
     return pts;
   }
 
-  /* THE FIRING HAND, CLOSED ON THIS GUN'S GRIP. systems/fphands.js's one
-     hand, GRASPED onto the grip that is actually modelled here instead of a
-     fixed "pistol" pose (the old table pose buried the fingers in a fat grip
-     and left them floating beside a thin one, and sized the hand per gun, so
-     the same hand shrank 22% when you swapped a pistol for the shotgun).
-
+  /* THE FIRING HAND'S GRIP: a record on the gun (userData.fireGrip), and the
+     hand that is drawn on it down your own lens.
        at      [y, z] of the top centre of the grip (model units)
        rake    grip angle back from vertical (radians)
        gripW   side-to-side width of the grip, gripD front-to-back depth
        trigger [y, z] of the trigger blade
-
-     The hand is ONE size on every gun: GUN_K model units per real metre (the
-     appearances are ~1.6-2.3x real; 2.0 is their middle), divided by the
-     parent's own scale (the taser builds inside a 0.82 group). The palm lies
-     flush on the right panel with the web as high as the tang allows, the
-     index knuckle level with the trigger, three fingers close round the
-     front strap until they touch it, the index finger's pad lands on the
-     trigger's face and the thumb wraps the back strap and rides forward along
-     the left flank. The hand's origin is the WRIST; it is flagged
-     userData.fpGripHand and carries userData.foreLocal (the straight-wrist
-     line) so fpsmode grows a forearm out of it that cannot kink the wrist. */
-  const GUN_K = 2.0;
+       long    a shouldered gun: the forearm climbs to the grip from below
+       stock   the grip is the wrist of a stock: the thumb goes over it
+     Whoever holds the gun closes a hand on it with systems/fphands.js
+     fireGraspSpec: fpsmode.js fitOffHand (the mesh made here), or the body in
+     third person (actorweapons.js CBZ.gunHold). */
   function hand(ctx, parent, h) {
-    // THE GRIP IS PART OF THE GUN even when no hand is drawn on it: a body
-    // that holds this prop in third person (systems/gunhands.js CBZ.gunHold)
-    // closes its OWN hand on exactly this grip, so the spec rides the model.
     if (parent && parent.userData) parent.userData.fireGrip = h;
-    // a rack/shop display has no hand; a caller whose rig draws its own
-    // hands (NPC props) passes ctx.noHand
-    if (ctx.display || ctx.noHand || !ctx.mat.skin) return null;
-    const FPH = CBZ.fpHands;
-    if (!FPH || !FPH.fireGraspSpec) return null;
-    const k = GUN_K / ((parent && parent.scale && parent.scale.x) || 1);
-    // the recipe is fphands' (fireGraspSpec): a body holding this gun in third
-    // person (actorweapons.js CBZ.gunHold) closes its hand by the same one
-    const spec = FPH.fireGraspSpec(h, k);
-    const hd = FPH.graspHand(parent, spec, ctx.mat.skin);
+    // no hand on a shop's rack, on a gun a body holds, or without skin to make it of
+    if (ctx.display || ctx.noHand || !ctx.mat.skin || !CBZ.fpHands) return null;
+    const hd = CBZ.fpHands.makeHand(1, "relaxed", ctx.mat.skin);
     hd.userData.fpGripHand = true;
-    hd.userData.foreLocal = new ctx.THREE.Vector3(0, 0, 1);                // a straight wrist
+    parent.add(hd);
     return hd;
   }
 

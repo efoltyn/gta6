@@ -179,7 +179,7 @@
       0.062, K.fin("rubber"), { bevel: 0.003 });
 
     // the firing hand on the A2 grip
-    K.hand(g, { at: [-0.040, -0.036], rake: R, gripW: 0.052, gripD: 0.074, trigger: [-0.060, -0.126] });
+    K.hand(g, { long: true, at: [-0.040, -0.036], rake: R, gripW: 0.052, gripD: 0.074, trigger: [-0.060, -0.126] });
 
     g.userData.muzzle = new THREE.Vector3(0, BORE, -1.16);
     // WHERE THE HANDS GO (systems/gunhands.js reads these; model space,

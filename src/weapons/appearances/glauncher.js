@@ -149,7 +149,7 @@
     const ax = [-Math.sin(R), -Math.cos(R)], nr = [Math.cos(R), -Math.sin(R)];
     const at = (t, u) => [gf[0] + ax[0] * gl * t - nr[0] * gd * u, gf[1] + ax[1] * gl * t - nr[1] * gd * u];
     const top = at(0.04, 0.5), trig = P(307, -90);
-    K.hand(g, { at: [top[1], -top[0]], rake: R, gripW: 32 * S, gripD: gd, trigger: [trig[1], -trig[0]] });
+    K.hand(g, { long: true, at: [top[1], -top[0]], rake: R, gripW: 32 * S, gripD: gd, trigger: [trig[1], -trig[0]] });
 
     const muzzle = [0, Y0, Z(778)];
     g.userData.muzzle = new THREE.Vector3(muzzle[0], muzzle[1], muzzle[2]);

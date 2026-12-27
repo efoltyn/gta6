@@ -2040,26 +2040,18 @@
     const d = F.d(x, y, z), h = 0.5, gx = F.d(x + h, y, z) - d, gy = F.d(x, y + h, z) - d, gz = F.d(x, y, z + h) - d, l = Math.hypot(gx, gy, gz);
     return l < 1e-6 ? null : [gx / l, gy / l, gz / l];
   }
-  /* A hand placed by a grasp: mesh at its wrist, pose attached. */
-  function graspHand(parent, spec, material) {
-    const G = grasp(spec), h = makeHand(G.side, G.pose, material);
-    h.scale.setScalar(G.k);
-    if (parent) parent.add(h);
-    return setGrasp(h, G, spec);
-  }
-  function setGrasp(h, G, spec) {
-    h.position.copy(G.p); h.quaternion.copy(G.q);
-    h.userData.grasp = G; h.userData.graspSpec = spec; h.userData.pose = G.pose;
-    h.geometry = handGeometry(G.side, G.pose, h.userData.kind);
+  // a hand mesh closed by a grasp: at its wrist, at its size, in its pose
+  function closeHand(h, spec) {
+    const G = grasp(spec);
+    h.scale.setScalar(G.k); h.position.copy(G.p); h.quaternion.copy(G.q);
+    h.userData.grasp = G; h.userData.graspSpec = spec;
+    setPose(h, G.pose);
     return h;
   }
-  /* A gun's builder closes the hand on its grip while the gun is still being
-     built: once it is whole, the hand is closed again on all of it. */
-  function regraspWithSolids(h, root) {
-    const spec = h && h.userData.graspSpec, sol = spec && h.parent ? solidsOf(root, h.parent) : null;
-    if (!sol || !sol.length) return h;
-    const s2 = Object.assign({}, spec, { solids: sol });
-    return setGrasp(h, grasp(s2), s2);
+  function graspHand(parent, spec, material) {
+    const h = makeHand(spec.side < 0 ? -1 : 1, "relaxed", material);
+    if (parent) parent.add(h);
+    return closeHand(h, spec);
   }
 
   /* ==== THE GUN'S GRIPS: ONE RECIPE, BOTH VIEWS ============================
@@ -2067,9 +2059,9 @@
      metre. The hand down your own lens (fpsmode, the kit) and a body's across
      the yard (CBZ.gunHold) take the same holds.
 
-     fireGraspSpec(h, k, long): the firing hand on a kit grip h = { at: [y, z] the
-       middle of its top, rake, gripW, gripD, trigger: [y, z], stock: the grip is
-       the wrist of a stock (the palm lies on its side, the thumb goes over it) }. The web is high
+     fireGraspSpec(h, k): the firing hand on a kit grip h = { at: [y, z] the
+       middle of its top, rake, gripW, gripD, trigger: [y, z], long, stock: the
+       grip is the wrist of a stock (the palm lies on its side, the thumb goes over it) }. The web is high
        on the back strap, the palm on the right panel, the index level with the
        frame over the trigger guard.
      supportGraspSpec(hold, k, fire): the off hand on userData.grips.hold
@@ -2085,15 +2077,15 @@
     const heading = V3(side * Math.sin(yaw) * Math.cos(rise), Math.sin(rise), -Math.cos(yaw) * Math.cos(rise)), n = V3().crossVectors(heading, axis).multiplyScalar(side).normalize();
     return { heading: heading, n: n };
   }
-  function fireGraspSpec(h, k, long) {
-    const R = h.rake || 0, s = k / 1000, axis = V3(0, Math.cos(R), -Math.sin(R)), u = V3(1, 0, 0), fwd = V3().crossVectors(axis, u);
+  function fireGraspSpec(h, k) {
+    const long = !!h.long, R = h.rake || 0, s = k / 1000, axis = V3(0, Math.cos(R), -Math.sin(R)), u = V3(1, 0, 0), fwd = V3().crossVectors(axis, u);
     const top = V3(0, h.at[0], h.at[1]), hw = h.gripW * 0.5, hh = h.gripD * 0.5, up = V3(0, 1, 0);
     // (nor so high that the straight index passes too far over the blade to come down on it)
     const web = top.clone().addScaledVector(axis, -12 * s).addScaledVector(fwd, 7 * s - hh);
     const reach = h.trigger ? Math.atan2(h.trigger[0] + 26 * s - web.y, web.z - h.trigger[1]) : 1;
     const L = lay(1, axis, long ? Math.min(LONG_RISE, LONG_SLOPE - R, reach) : Math.min(FIRE_RISE, GRIP_SLOPE - R), h.stock ? STOCK_YAW : long ? LONG_YAW : FIRE_YAW);
     return {
-      side: 1, k: k, name: "fire:" + [h.at, R.toFixed(3), h.gripW, h.gripD, h.trigger, k.toFixed(3), +!!long, +!!h.stock].join("/"), kind: "fire",
+      side: 1, k: k, name: "fire:" + [h.at, R.toFixed(3), h.gripW, h.gripD, h.trigger, k.toFixed(3), +long, +!!h.stock].join("/"), kind: "fire",
       prism: { o: top, axis: axis, u: u, hw: hw, hh: hh, rc: Math.min(h.gripW, h.gripD) * 0.22 },
       n: L.n, heading: L.heading, at: top.clone().addScaledVector(axis, -0.040 * k), bore: V3(0, 0, -1), thumb: h.stock ? "over" : "along", from: V3(16, 0, 32),
       // (the pad presses the front of the blade)
@@ -2139,8 +2131,29 @@
       };
     }
     if (hold || !fire || !fire.prism) return null;
-    return null;
+    // the cup: the palm on the bare left panel, the fingers round the firing fingers under the trigger guard
+    const P = fire.prism, axis = P.axis, fwd = V3().crossVectors(axis, u), J = fire.pose.joints, mid = fire.toM(J.fingers[1][1]);
+    const heading = V3(0, -Math.sin(CUP_DOWN), -Math.cos(CUP_DOWN)), n = V3(-1, -CUP_ROLL, 0).normalize();
+    return {
+      side: -1, k: k, name: "cup:" + fire.pose.name, kind: "cup", prism: P, caps: handCaps(fire),
+      n: n, heading: heading, at: P.o.clone().addScaledVector(axis, -0.040 * k), bore: V3(0, 0, -1), thumb: "along", from: V3(-40, -10, 14),
+      pins: [
+        [[4, -14, -52], V3(-P.hw - 1 * s, 0, 0), u, 1],
+        [INDEX_KNUCKLE, V3(0, mid.y + CUP_UP * s, 0), up, 0.8],
+        [[0, -10, -90], P.o.clone().addScaledVector(fwd, P.hh + CUP_FWD * s), fwd, 0.8],
+      ],
+    };
   }
+  const CUP_DOWN = 0.42, CUP_ROLL = 0.30, CUP_UP = 6, CUP_FWD = 8;
+  // a closed hand as capsules, in the space it was closed in: what another hand closes on
+  function handCaps(G) {
+    const out = [], J = G.pose.joints, k = G.k, v = function (p) { return G.toM(p).toArray(); }, add = function (a, b, r) { out.push([v(a), v(b), r * k]); };
+    J.fingers.forEach(function (f, i) { for (let j = 0; j < 3; j++) add(f[j], f[j + 1], FINGERS[i].r * (j < 2 ? 0.98 : 0.90)); });
+    for (let j = 0; j < 3; j++) add(J.thumb[j], J.thumb[j + 1], THUMB.r[j]);
+    [PALM_FLESH, PALM_FLESH2, PALM_FLESH3].forEach(function (c) { add(c[0].map(mm), c[1].map(mm), 0.0125); });
+    return out;
+  }
+  const mm = function (v) { return v / 1000; };
   /* A solved grasp as a named pose, so a BODY hand (character.js setHandPose
      takes POSES names; bodyHandGeometry caches per name and LOD, pedinstance
      pools by geometry) can wear exactly the fingers a grasp closed. Named by
@@ -2261,7 +2274,7 @@
     handGeometry, bodyHandGeometry, makeHand, setPose, attachGrip, placeGrip, gripCentre, contactOf,
     orientGrip, orientAlong, makeArm, poseArm, dressOf, resolvePose,
     bodyArmLens, bodyHandK, bodyTwin, bodyHandMaterial, bodyArmSource, bodyShoulder,
-    grasp, graspHand, regraspWithSolids, fireGraspSpec, supportGraspSpec, registerPose,
+    grasp, graspHand, closeHand, fireGraspSpec, supportGraspSpec, registerPose,
     solidsOf, solidsSdf, prismSdf, holdPose, slabHold, HOLD_RADII, TORCH, torchMount,
     math: { solveElbow, flexForWrap, fingerChain, segDist, clampFore, foreHalf, stubRings },
     WRIST, FORE_NOM, FORE_DOME, CUFF_PROFILE,

@@ -116,7 +116,7 @@
     K.prof(g, "870.pad", [[-0.440, 0.034], [-0.470, 0.034], [-0.470, -0.156], [-0.440, -0.154]], 0.070, K.fin("rubber"), { bevel: 0.004 });
 
     const R = 38 * Math.PI / 180;
-    K.hand(g, { at: [0.018, 0.026], rake: R, gripW: 0.062, gripD: 0.078, trigger: [-0.054, -0.058], stock: true });
+    K.hand(g, { long: true, at: [0.018, 0.026], rake: R, gripW: 0.062, gripD: 0.078, trigger: [-0.054, -0.058], stock: true });
 
     g.userData.muzzle = new THREE.Vector3(0, BORE, -1.106);
     g.userData.pump = pump;

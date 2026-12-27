@@ -438,7 +438,7 @@
   // lives here because fitOffHand reads it while the gun models are BUILT, at
   // load: declared after that loop it was a use-before-define that killed this
   // whole file on startup (no first person at all).
-  const WRIST_LIM = { ext: 60 * Math.PI / 180, flex: 60 * Math.PI / 180, uln: 30 * Math.PI / 180, rad: 20 * Math.PI / 180 };
+  const WRIST_LIM = { ext: 60 * Math.PI / 180, flex: 60 * Math.PI / 180, uln: 38 * Math.PI / 180, rad: 20 * Math.PI / 180 };
   /* THE HANDS ARE THE BODY'S SIZE. Every gun hand was closed at one life-size
      hand whatever body held it, so a woman's first-person hands were a man's.
      handKNow() is the player body's own hand against that standard hand
@@ -495,9 +495,11 @@
     return g;
   }
 
-  function buildWeaponModel(w) {
+  // (bare: without your hand on it, for a body that has its own)
+  const bareCtx = { THREE, box, cyl, mat: Object.create(mat, { skin: { value: null } }) };
+  function buildWeaponModel(w, bare) {
     const builder = CBZ.weaponAppearance && CBZ.weaponAppearance[w.appearanceFactory || w.key];
-    return builder ? builder(appearanceCtx) : fallbackAppearance();
+    return builder ? builder(bare ? bareCtx : appearanceCtx) : fallbackAppearance();
   }
 
   /* THE OFF HAND, IN FIRST PERSON — GRASPED onto the part it really holds.
@@ -604,30 +606,16 @@
       fire.userData.foreLocal = new THREE.Vector3(0, 0, 1);
     }
     model.userData.fpFire = fire;
-    /* A REAL HAND ON A REAL GUN. The gun kit closed every hand at ONE size
-       (2.0 model units per hand metre), but each gun is modelled at its own
-       scale (its anchors' k, userData.unitsPerMetre: the pistols 2.25-2.4,
-       the long guns 1.58-1.98), so the hand was 11-17% small on a pistol —
-       4-6 cm of bare grip under the little finger — and up to 27% large on a
-       rifle. The hand is re-closed at the gun's own scale: a life-size hand
-       on a life-size gun (and the arm, sized off the hand, follows). */
-    if (fire && fire.userData.graspSpec && model.userData.unitsPerMetre > 0 && fire.parent && fire.parent.userData.fireGrip) {
+    // the firing hand, closed on the finished gun: this body's hand on a gun at its own scale (its anchors' k)
+    const grip = fire && fire.parent && fire.parent.userData.fireGrip;
+    if (grip) {
       let ps = 1;
       for (let p = fire.parent; p && p !== model; p = p.parent) ps *= p.scale.x || 1;
-      const kWant = model.userData.unitsPerMetre / ps * hk;
+      const spec = FPH.fireGraspSpec(grip, (model.userData.unitsPerMetre || 2) / ps * hk);
+      spec.solids = FPH.solidsOf(model, fire.parent);
+      FPH.closeHand(fire, spec);
       fire.userData.handK = hk;
-      if (Math.abs(kWant - fire.userData.graspSpec.k) > 1e-4) {
-        fire.userData.graspSpec = FPH.fireGraspSpec(fire.parent.userData.fireGrip, kWant);
-        fire.scale.setScalar(kWant);
-        if (!fire.userData.grasp || !FPH.regraspWithSolids) {
-          const G = FPH.grasp(fire.userData.graspSpec);
-          fire.position.copy(G.p); fire.quaternion.copy(G.q); fire.userData.grasp = G;
-        }
-      }
-    }
-    if (fire && fire.userData.grasp) {
-      // the gun is finished now: the thumb re-closes on the whole of it
-      FPH.regraspWithSolids(fire, model);
+      fire.userData.foreLocal = new THREE.Vector3(0, 0, 1);              // a straight wrist
       clearFiringFore(model, fire);
     }
     // the firing hand's hold, for a bolt it leaves to work (fpReloadHands)
@@ -724,7 +712,7 @@
     weaponModels[i] = viewModel;
     gun.add(viewModel);
 
-    const carried = buildWeaponModel(w);
+    const carried = buildWeaponModel(w, true);
     if (!carried.userData.muzzle) carried.userData.muzzle = new THREE.Vector3(0, 0.05, -0.58);
     carried.visible = i === curSlot;
     // REAL-DIMENSION SIZING (weapons/weapon-scale.js): same law as every
@@ -1781,7 +1769,9 @@
     const k2 = fpSupportK(sup, dt);
     const w0 = WEAPONS[fps.weapon];
     // the hip carry where the body's arms hold this gun (fitHip), blended out down the sights
-    if (!(fps.reloading > 0)) applyHip(model, fire, (sup && sup === model.userData.fpSupport && CBZ.holds && w0 && CBZ.holds.hands(w0, { view: "fp", aimed: false }) >= 2) ? sup : null, CBZ.fpsAdsK ? CBZ.fpsAdsK() : 0);
+    const twoHip = !!(model && model.userData.fpSupport && CBZ.holds && w0 && CBZ.holds.hands(w0, { view: "fp", aimed: false }) >= 2);
+    stance = twoHip ? 1 : 0; overStock = CBZ.fpsAdsK ? CBZ.fpsAdsK() : 0;
+    if (!(fps.reloading > 0)) applyHip(model, fire, twoHip ? model.userData.fpSupport : null, overStock);
     armR.visible = !!fire;
     if (fire) gunArm(0, fire, armR);
     armL.visible = !!sup && k2 > 0.02;
@@ -1808,9 +1798,15 @@
     return fpSupEase;
   }
   const _aF = new THREE.Vector3(), _eArr = [0, 0, 0], _fArr = [0, 0, 0];
+  /* A LONG GUN IS HELD SIDE ON: the support shoulder comes forward round the
+     spine and the firing one goes back with the stock; down the sights the
+     head has come over the stock, so both are nearer the gun. */
+  const BLADE = 0.5, OVER_STOCK = [-0.10, 0.03];
+  let stance = 0, overStock = 0;             // this gun's: 0 a handgun, 1 a long gun; how far down its sights
   function armShoulderVm(i, k, out) {
     const s = (FPH && FPH.bodyShoulder && FPH.bodyShoulder(i === 0 ? 1 : -1)) || SHOULDER_BODY[i];   // the body's own (shoulderVm)
-    return out.set(s[0] * k, s[1] * k, s[2] * k).applyMatrix4(_vmInv);
+    const b = BLADE * stance, o = overStock * stance;
+    return out.set((s[0] * Math.cos(b) + OVER_STOCK[0] * o) * k, (s[1] + OVER_STOCK[1] * o) * k, (s[2] + s[0] * Math.sin(b)) * k).applyMatrix4(_vmInv);
   }
   /* An elbow (vm space) the lens never sees: below the shoulder line's
      height under the eye and out of the cone in front of it (ELBOW_DOWN
@@ -1944,65 +1940,84 @@
       Math.max(0, out.dev - L.rad) + Math.max(0, -out.dev - L.uln);
     return out;
   }
-  /* THE GUN AT THE HIP IS WHERE THE ARMS HOLD IT. The hip carry was a fixed
-     viewmodel spot authored with no body behind it: from a real shoulder the
-     firing wrist had to bend up to 90 degrees to reach a rifle's grip there,
-     and a long gun's handguard sat past the support arm's reach. So, once
-     per gun (and body), the hip carry is searched: the gun moved forward,
-     down, sideways and pitched by up to a few centimetres / degrees from the
-     authored spot, scored on both wrists' excess past their range
-     (wristOf), any arm out of reach, an elbow in the frame, and the size of
-     the move (the hip look stays as near as the arms allow). Applied at the
-     hip and blended out down the sights (the approved sight picture is
-     untouched). */
+  /* THE GUN AT THE HIP: WHERE THE ARMS HOLD IT AND THE EYE SEES IT. Looked for
+     once per gun and body, from the places men carry one: both wrists inside
+     their range, both arms in reach and their elbows out of the lens, the hands
+     in the frame, the end of a stock out of it, the barrel down-range and under
+     the middle of the view. Applied at the hip and blended out down the sights
+     (the sight picture is systems/sights.js's own). */
   const HIP_POS = [0.36, -0.34, -0.72], HIP_PITCH = -0.10;
-  // (real metres at the gun's scale: x right, y up, z back toward the eye)
-  const HIP_TRY = { dx: [0, -0.05, -0.10, -0.15, 0.05], dy: [0, -0.05, -0.10, -0.15], dz: [0, -0.06, -0.12, 0.06, 0.12, 0.18], pitch: [0, -0.15, 0.15, 0.3] };
-  /* A LONG GUN THE ARMS STILL CANNOT REACH (the pump gun: its fore-end sat 5-7%
-     past the support arm at every spot above) is carried the way one is: drawn
-     further back and across the body, the muzzle swung in toward the middle
-     (yaw). Searched only when the first search leaves an arm out of reach. */
-  const HIP_FAR = { dx: [0, -0.05, -0.10, -0.15, -0.20], dy: [0, -0.05, -0.10, -0.15], dz: [0.06, 0.12, 0.18, 0.24, 0.30], pitch: [0, -0.15, 0.15], yaw: [0.10, 0.20, 0.30] };
-  const _hpP = new THREE.Vector3(), _hpQ = new THREE.Quaternion(), _hpE = new THREE.Vector3();
-  let _hipOver = 0;                 // how far past reach the last hipScore's arms were (summed)
-  function hipScore(fire, sup) {
+  const HIP_TAN = Math.tan(75 * Math.PI / 360), HIP_WIDE = 1.6;     // the hip lens, a usual screen's shape
+  // where the firing wrist starts from (real metres at the gun's scale: x right, y up, z back toward the eye), then the gun's pitch and yaw
+  const HIP_FROM = { handgun: [[0.12, -0.17, -0.30, 0, 0.06], [0.09, -0.16, -0.34, 0, 0.10]], long: [[0.12, -0.21, -0.20, 0, 0.08], [0.09, -0.18, -0.28, 0, 0.12], [0.14, -0.24, -0.12, 0.04, 0.10]] };
+  const HIP_STEP = [0.04, 0.04, 0.05, 0.05, 0.05];
+  const _hpP = new THREE.Vector3(), _hpQ = new THREE.Quaternion(), _hpA = new THREE.Vector3(), _hpB = new THREE.Vector3(), _hpM = new THREE.Vector3();
+  const beyond = (v, lo, hi) => v < lo ? lo - v : v > hi ? v - hi : 0;
+  // a point of the gun or a hand in the hip lens: x across, y down (1 = the frame's edge), z how far ahead (real metres)
+  function inHipLens(obj, local, k, out) {
+    inVm(obj, local, out); out.applyMatrix4(vm.matrix);
+    const z = Math.max(0.01 * k, -out.z);
+    return out.set(out.x / (z * HIP_TAN * HIP_WIDE), -out.y / (z * HIP_TAN), -out.z / k);
+  }
+  function hipScore(model, fire, sup) {
+    const k = worldScaleInVm(fire), A = model.userData.anchors || {}, long = !!sup;
     let cost = 0;
-    _hipOver = 0;
-    const hands = sup ? [[0, fire, 1], [1, sup, -1]] : [[0, fire, 1]];
-    for (const h of hands) {
-      const k = armSolve(h[0], h[1]);
-      cost += wristOf(h[2], _aW, _aE, _aQ, null, h[1].userData.wristLim).viol * 4;
-      if (_aReach > REACH_MAX) { cost += (_aReach - REACH_MAX) * 100; _hipOver += _aReach - REACH_MAX; }   // an arm out of reach is not a hold
-      if (!elbowOk(_aE, k)) cost += 0.5;
+    for (let i = 0; i < (sup ? 2 : 1); i++) {
+      const h = i ? sup : fire, hk = armSolve(i, h);
+      cost += wristOf(i ? -1 : 1, _aW, _aE, _aQ, null, h.userData.wristLim).viol * 4 + Math.max(0, _aReach - REACH_MAX) * 60;
+      if (!elbowOk(_aE, hk)) cost += 0.5;
+      _hpM.set(h.userData.side * -0.012, 0.004, -0.092);                       // the knuckles
+      const s = inHipLens(h, _hpM, k, _hpA);
+      cost += (i ? 3 : long ? 0.8 : 3) * beyond(s.y, 0.2, i ? 0.62 : 0.70) + (i ? 2 * beyond(s.x, -0.6, 0.62) : 4 * beyond(s.x, 0.17, 0.40)) + (long ? 6 * beyond(s.z, 0.10, 0.70) : 8 * beyond(s.z, 0.30, 0.40));
     }
-    return cost;
+    // the end of the stock stays out of the frame
+    if (A.stock) {
+      const s = inHipLens(model, A.stock.pos, k, _hpA);
+      if (s.z > 0.02) cost += 4 * Math.max(0, Math.min(1.08 - Math.abs(s.x), 1.08 - s.y));
+    }
+    // the barrel: its mouth under the middle of the view, its line toward what is aimed at
+    const m = inHipLens(model, model.userData.muzzle, k, _hpA);
+    cost += 3 * beyond(m.y, 0.16, 0.55) + 3 * beyond(m.x, 0.03, 0.45);
+    if (A.sight) cost += 3 * Math.max(0, 0.30 - inHipLens(model, A.sight.rear, k, _hpA).y);
+    inVm(model, model.userData.muzzle, _hpA); _hpA.applyMatrix4(vm.matrix);
+    inVm(model, _hpM.copy(model.userData.muzzle).setZ(model.userData.muzzle.z + 0.5), _hpB); _hpB.applyMatrix4(vm.matrix);
+    _hpB.subVectors(_hpA, _hpB).normalize();
+    _hpM.set(0, 0, -9 * k).sub(_hpA).normalize();
+    return cost + 2.2 * Math.max(0, _hpB.angleTo(_hpM) - 0.05);
   }
   function fitHip(model, fire, sup) {
     const ud = model.userData;
     const sig = FPH.bodyShoulder ? String(FPH.bodyShoulder(1)) : "-";
     if (ud.fpHip && ud.fpHip.sig === sig) return ud.fpHip;
     _hpP.copy(vm.position); _hpQ.copy(vm.quaternion);
-    const km = worldScaleInVm(fire);                       // vm units per real metre
-    let best = null;
-    for (const dx of HIP_TRY.dx) for (const dy of HIP_TRY.dy) for (const dz of HIP_TRY.dz) for (const pt of HIP_TRY.pitch) {
-      vm.position.set(HIP_POS[0] + dx * km, HIP_POS[1] + dy * km, HIP_POS[2] + dz * km);
-      vm.rotation.set(HIP_PITCH + pt, 0, 0);
+    const over = overStock; overStock = 0;
+    const km = worldScaleInVm(fire), x = [0, 0, 0, 0, 0], g = new THREE.Vector3();
+    // (the wrist, with the gun turned so: what the gun is moved by comes out of where the wrist is wanted)
+    const place = function () {
+      vm.position.set(0, 0, 0); vm.rotation.set(HIP_PITCH + x[3], x[4], 0); vm.updateMatrix();
+      inVm(fire, null, g); g.applyMatrix4(vm.matrix);
+      vm.position.set(x[0] * km - g.x, x[1] * km - g.y, x[2] * km - g.z);
       vm.updateMatrix(); _vmInv.copy(vm.matrix).invert();
-      const c = hipScore(fire, sup) + 1.5 * (Math.abs(dx) + Math.abs(dy) + Math.abs(dz)) + 0.15 * Math.abs(pt);
-      if (!best || c < best.c) best = { c: c, dx: dx * km, dy: dy * km, dz: dz * km, pt: pt, yaw: 0, over: _hipOver };
-    }
-    if (best.over > 0) {
-      for (const yw of HIP_FAR.yaw) for (const dx of HIP_FAR.dx) for (const dy of HIP_FAR.dy) for (const dz of HIP_FAR.dz) for (const pt of HIP_FAR.pitch) {
-        vm.position.set(HIP_POS[0] + dx * km, HIP_POS[1] + dy * km, HIP_POS[2] + dz * km);
-        vm.rotation.set(HIP_PITCH + pt, yw, 0);
-        vm.updateMatrix(); _vmInv.copy(vm.matrix).invert();
-        const c = hipScore(fire, sup) + 1.5 * (Math.abs(dx) + Math.abs(dy) + Math.abs(dz)) + 0.15 * Math.abs(pt) + 0.3 * yw;
-        if (c < best.c) best = { c: c, dx: dx * km, dy: dy * km, dz: dz * km, pt: pt, yaw: yw, over: _hipOver };
+      return hipScore(model, fire, sup);
+    };
+    let best = null;
+    for (const from of HIP_FROM[sup ? "long" : "handgun"]) {
+      for (let a = 0; a < 5; a++) x[a] = from[a];
+      let c = place();
+      for (let h = 0; h < 4; h++) for (let n = 0, on = true; on && n < 6; n++) {
+        on = false;
+        for (let a = 0; a < 5; a++) for (let s = -1; s < 2; s += 2) {
+          const was = x[a];
+          x[a] += s * HIP_STEP[a] / (1 << h);
+          const e = place();
+          if (e < c - 1e-5) { c = e; on = true; } else x[a] = was;
+        }
       }
+      if (!best || c < best.c) { place(); best = { c: c, p: vm.position.clone(), pitch: x[3], yaw: x[4], x: x.slice() }; }
     }
-    vm.position.copy(_hpP); vm.quaternion.copy(_hpQ);
+    vm.position.copy(_hpP); vm.quaternion.copy(_hpQ); overStock = over;
     vm.updateMatrix(); _vmInv.copy(vm.matrix).invert();
-    ud.fpHip = { sig: sig, off: new THREE.Vector3(best.dx, best.dy, best.dz), pitch: best.pt, yaw: best.yaw };
+    ud.fpHip = { sig: sig, cost: best.c, wrist: best.x, off: best.p.sub(_hpA.fromArray(HIP_POS)), pitch: best.pitch, yaw: best.yaw };
     return ud.fpHip;
   }
   const _hipQ = new THREE.Quaternion(), _hipX = new THREE.Vector3(1, 0, 0), _hipY = new THREE.Vector3(0, 1, 0);

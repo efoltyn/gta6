@@ -88,7 +88,7 @@
 
     // the firing hand on the grip, the web up in the cut behind it
     const R = 14 * Math.PI / 180;
-    K.hand(g, { at: [-0.040, 0.017], rake: R, gripW: 0.074, gripD: 0.080, trigger: [-0.074, -0.058] });
+    K.hand(g, { long: true, at: [-0.040, 0.017], rake: R, gripW: 0.074, gripD: 0.080, trigger: [-0.074, -0.058] });
 
     g.userData.muzzle = new THREE.Vector3(0, BORE, -1.323);
     // WHERE THE HANDS GO — see systems/gunhands.js.

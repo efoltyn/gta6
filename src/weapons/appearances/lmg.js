@@ -236,7 +236,7 @@
       0.072, K.fin("rubber"), { bevel: 0.003 });
 
     // the firing hand on the grip
-    K.hand(g, { at: [-0.052, -0.052], rake: R, gripW: 0.056, gripD: 0.080, trigger: [-0.084, -0.121] });
+    K.hand(g, { long: true, at: [-0.052, -0.052], rake: R, gripW: 0.056, gripD: 0.080, trigger: [-0.084, -0.121] });
 
     g.userData.muzzle = new THREE.Vector3(0, BORE, -1.204);
     // WHERE THE HANDS GO — see systems/gunhands.js. A belt gun is reloaded

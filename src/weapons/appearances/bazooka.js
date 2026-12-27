@@ -268,7 +268,7 @@
 
     // ---- the firing hand on the pistol grip -------------------------------
     // top centre of the grip: front strap at z=-0.050, back at +0.050
-    K.hand(g, { at: [tubeBot - 0.032, 0.000], rake: R, gripW: 0.066, gripD: 0.100, trigger: [tubeBot - 0.068, -0.082] });
+    K.hand(g, { long: true, at: [tubeBot - 0.032, 0.000], rake: R, gripW: 0.066, gripD: 0.100, trigger: [tubeBot - 0.068, -0.082] });
 
     // The projectile leaves from the fuze tip — the round that flies IS the
     // round that was seated.
