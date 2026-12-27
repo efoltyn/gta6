@@ -6684,7 +6684,7 @@
     const veneerRecs = [];                        // the masonry veneer tiles, fixed planes for the resolver
     let kitDressedDef = null, kitDoorDrawn = false, kitGlass = null, kitBlind = null, kitFaced = null, kitShut = null, kitNumberY = 0;
     // the grammar's own window decisions (facade_kit F.windowStyle / F.windowFrame)
-    let kitWinStyle = null, kitWinFrame = null;
+    let kitWinStyle = null, kitWinFrame = null, kitNumber = null;
     // where the grammar built the trade's sign panel (F.signPanel): the shop's
     // painted name goes there instead of on the generic fascia (signAwning)
     let kitSign = null;
@@ -6942,7 +6942,9 @@
         ctxC.dbox = clipBox(ctxC.dbox);
         ctxC.lbox = clipBox(ctxC.lbox);
         ctxC.solid = clipBox(ctxC.solid);
-        for (const nm of ["ball", "column", "cone", "dome", "lamp", "flag"]) {
+        const flag0 = ctxC.flag;                        // (its fourth is a height, not a radius)
+        ctxC.flag = function (x, y, z) { return inside(x, z, 0.1) ? flag0.apply(this, arguments) : null; };
+        for (const nm of ["ball", "column", "cone", "dome", "lamp"]) {
           const fn0 = ctxC[nm];
           ctxC[nm] = function (x, y, z, r) { if (inside(x, z, r || 0)) return fn0.apply(this, arguments); };
         }
@@ -7020,6 +7022,7 @@
       kitShut = ctxC.__shut || null;
       kitNumberY = ctxC.__numberY || 0;
       kitWinStyle = ctxC.__winStyle || null;
+      kitNumber = ctxC.__number || null;
       kitFaced = ctxC.__faced || null;
       kitWinFrame = ctxC.__winFrame != null ? ctxC.__winFrame : null;
       kitSign = ctxC.__sign || null;
@@ -7803,7 +7806,7 @@
           step: !kitDoorDrawn || doorKind === "townhouse",   // a townhouse always gets its stoop
           lampSide: (h01b(0x1a3) < 0.5 ? 1 : -1),
           // (a deep portal has it on its pier, not in the shade behind that)
-          numberAt: kitDressedDef && kitDressedDef.portal && storeys >= 2 && doorKind !== "shop" ? kitDressedDef.portal : null,
+          numberAt: kitDressedDef && kitDressedDef.portal && storeys >= 2 && doorKind !== "shop" ? kitDressedDef.portal : kitNumber,
           canopy: opts.nameOver || kitDressedDef && kitDressedDef.canopy === false ? false : undefined,         // the host letters the wall over this door
           planters: (doorKind === "lobby" || doorKind === "office") && !opts.nameOver && !(kitDressedDef && (kitDressedDef.canopy === false || kitDressedDef.portal)) &&
             !(opts.reach != null && opts.reach < 1.2) && h01b(0x5e1) < 0.6 ? troughAt(f) : 0,

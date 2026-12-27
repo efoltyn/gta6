@@ -61,40 +61,7 @@
 
       // ---- THE WALLS: thick, battered, rounded --------------------------------------------
       if (H.free) {
-        // one skin of mud from the ground to the coping, its corners a hand's curve, swelling at the foot
-        const RC = 0.38, ext = SK - RC, bh = 0.84, bo = 0.13;
-        for (const f of H.faces) H.skin(f, -0.3, parTop - 0.25, holes, earth, SK, { mat: "adobe", ext: ext, eave: false, foot: false });
-        for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-          const cx = sx * (H.W / 2 - ext - 0.0 + 0) - sx * 0, cz = sz * (H.D / 2 - ext * 1);
-          const X = sx * (H.W / 2 + ext), Z = sz * (H.D / 2 + ext), n = 5, a0 = sx > 0 ? (sz > 0 ? 0 : -Math.PI / 2) : (sz > 0 ? Math.PI / 2 : Math.PI);
-          const P = function (i, r, y) { const a = a0 + Math.PI / 2 * i / n; return [X + Math.cos(a) * r, y, Z + Math.sin(a) * r]; };
-          for (let i = 0; i < n; i++) {
-            const m = a0 + Math.PI / 2 * (i + 0.5) / n, nn = [Math.cos(m), 0, Math.sin(m)];
-            H.cover([P(i, RC + bo, -0.02), P(i + 1, RC + bo, -0.02), P(i + 1, RC + 0.004, bh), P(i, RC + 0.004, bh)], [nn[0], 0.15, nn[2]], "adobe", earthD);
-            H.cover([P(i, RC, bh), P(i + 1, RC, bh), P(i + 1, RC, parTop + 0.24), P(i, RC, parTop + 0.24)], nn, "adobe", earth);
-            H.mesh.poly([P(i, RC, parTop + 0.24), P(i + 1, RC, parTop + 0.24), P(i + 1, RC - 0.12, parTop + 0.36), P(i, RC - 0.12, parTop + 0.36)], [nn[0], 1, nn[2]], earthL);
-          }
-          const cap = []; for (let i = 0; i <= n; i++) cap.push(P(i, RC - 0.12, parTop + 0.36)); cap.push([X, parTop + 0.37, Z]);
-          H.mesh.poly(cap, [0, 1, 0], earthL);
-          void cx; void cz;
-        }
-        for (const f of H.faces) {
-          const e = f.span / 2 + ext, nn = H.nrm(f), cuts = holes.filter(function (h) { return h.s === f.s && h.y0 < bh; }).map(function (h) { return [h.t0 - 0.02, h.t1 + 0.02]; });
-          for (const r of HP.spans(-e, e, cuts)) {
-            H.cover([H.at(f, r[0], -0.02, SK + bo), H.at(f, r[1], -0.02, SK + bo), H.at(f, r[1], bh, SK + 0.004), H.at(f, r[0], bh, SK + 0.004)], [nn[0], 0.15, nn[2]], "adobe", earthD);
-            for (const q of [0, 1]) if (Math.abs(Math.abs(r[q]) - e) > 0.05) H.mesh.poly([H.at(f, r[q], -0.02, SK + bo), H.at(f, r[q], bh, SK + 0.004), H.at(f, r[q], -0.02, SK - 0.01)], f.horiz ? [q ? 1 : -1, 0, 0] : [0, 0, q ? 1 : -1], earthD);
-          }
-          // the coping: no two feet of it level, rising to the corners and over the door, rounded over by hand
-          const N = Math.max(8, Math.round(f.span / 0.8)), yb = parTop - 0.25;
-          const yt = function (i) { const t = -e + 2 * e * i / N, u = Math.min(t + e, e - t); return parTop + 0.24 * Math.exp(-u * u * 1.3) + 0.16 * Math.exp(-t * t * 1.1) + (i > 0 && i < N ? 0.09 * (H.hash(0xad40 + f.s * 31 + i) - 0.5) : 0); };
-          for (let i = 0; i < N; i++) {
-            const a = -e + 2 * e * i / N, b = -e + 2 * e * (i + 1) / N, ya = yt(i), y2 = yt(i + 1), G = H.mesh;
-            H.cover([H.at(f, a, yb, SK), H.at(f, b, yb, SK), H.at(f, b, y2, SK), H.at(f, a, ya, SK)], nn, "adobe", earth, { at: [0, 0, 0] });
-            G.poly([H.at(f, a, ya, SK), H.at(f, b, y2, SK), H.at(f, b, y2 + 0.11, SK - 0.12), H.at(f, a, ya + 0.11, SK - 0.12)], [nn[0], 0.8, nn[2]], earth, 1.03);
-            G.poly([H.at(f, a, ya + 0.11, SK - 0.12), H.at(f, b, y2 + 0.11, SK - 0.12), H.at(f, b, y2 + 0.07, -0.16), H.at(f, a, ya + 0.07, -0.16)], [0, 1, 0], earthL);
-            G.poly([H.at(f, a, ya + 0.07, -0.16), H.at(f, b, y2 + 0.07, -0.16), H.at(f, b, yb - 0.2, -0.2), H.at(f, a, yb - 0.2, -0.2)], [-nn[0], 0.2, -nn[2]], earth, 0.9);
-          }
-        }
+        H.mudWalls(holes, SK, parTop, earth);
       } else {
         H.skinAll(1.3, parTop - 0.25, holes, earth, SK);
         H.skinAll(-0.3, 1.1, holes, earthD, SK + 0.1);             // the batter at the foot

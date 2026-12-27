@@ -220,7 +220,7 @@
       const lx = F.X(f.a, f.v), lz = F.Z(f.a, f.v), wx = (b.ox || 0) + lx, wz = (b.oz || 0) + lz;
       let id = CBZ.flags.nationAt ? CBZ.flags.nationAt(wx, wz) : "republic";
       if (f.kind === "city") { try { const c = CBZ.polity && CBZ.polity.of ? CBZ.polity.of(wx, wz) : null; if (c && c.id) id = "city:" + c.id; } catch (e) {} }
-      try { CBZ.flags.staff(root, { x: lx, y: y, z: lz, flyX: -F.inx, flyZ: -F.inz, id: id }); } catch (e) {}
+      try { CBZ.flags.staff(root, { x: lx, y: y, z: lz, flyX: f.fly ? F.tx * F.s * f.fly[0] + F.inx * f.fly[1] : -F.inx, flyZ: f.fly ? F.tz * F.s * f.fly[0] + F.inz * f.fly[1] : -F.inz, id: id }); } catch (e) {}
     }
   }
   // the storey over a hospital is its ward (a plate the ground plan fits);
@@ -666,7 +666,7 @@
   // a wall clock: a rim, a face, two hands (flat on the wall whose inner face is at f = 0)
   function wallClock(L, r, y) {
     L.hcylF(r, 0.02, y, 0.04, 0.36, 0x2a2d31, { seg: 16 }); L.hcylF(r, 0.043, y, 0.006, 0.31, 0xf4f2ea, { seg: 16 });
-    if (L.P && L.P.hang) L.P.hang(L.a(r, 0), L.v(r, 0), L.fa, L.fv, y, { r: 0.155, d1: 0.052, d2: 0.056, lh: 0.085, lm: 0.125, wh: 0.014, wm: 0.01, th: 0.003, col: 0x1c1d20 });
+    if (L.P && L.P.hang) L.P.hang(L.a(r, 0), L.v(r, 0), L.fa, L.fv, y, { r: 0.155, d1: 0.052, d2: 0.056, lh: 0.085, lm: 0.125, wh: 0.014, wm: 0.01, th: 0.003, col: 0x1c1d20, face: 0.048 });
   }
   // a standing-height writing desk: a top with a raised back, two leg frames, pens on chains, a rack of forms
   function writingDesk(L, len) {

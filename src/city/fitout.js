@@ -767,6 +767,17 @@
   const DECALS = Object.create(null);
   CBZ.fitoutMat = function (key, m) { MATS[key] = m; };             // a material of somebody else's as one more bucket (city/roomshade.js)
   CBZ.fitoutDecalTex = function (id, tex) { if (id && tex) DECALS[id] = tex; return DECALS[id] || null; };
+  // a wall clock's dial: twelve numerals, the minutes round them (clear outside its circle)
+  function dialTex() {
+    if (DECALS["clock-dial"] || typeof document === "undefined") return DECALS["clock-dial"] || null;
+    const c = canvas(256), x = c.getContext("2d"), M = 128;
+    x.fillStyle = "#f4f2ea"; x.beginPath(); x.arc(M, M, 127, 0, 7); x.fill();
+    x.fillStyle = "#1c1d20"; x.textAlign = "center"; x.textBaseline = "middle"; x.font = "bold 31px Arial";
+    for (let i = 0; i < 60; i++) { const a = i * Math.PI / 30, big = i % 5 === 0; x.save(); x.translate(M, M); x.rotate(a); x.fillRect(big ? -3 : -1, -121, big ? 6 : 2, big ? 14 : 8); x.restore(); }
+    for (let i = 1; i <= 12; i++) { const a = i * Math.PI / 6; x.fillText(String(i), M + Math.sin(a) * 88, M - Math.cos(a) * 88 + 2); }
+    const t = new THREE.CanvasTexture(c); t.anisotropy = 4;
+    return (DECALS["clock-dial"] = t);
+  }
   function texMat(key) {
     if (MATS[key]) return MATS[key];
     let m;
@@ -1800,8 +1811,10 @@
     };
 
     /* ---- A CLOCK'S HANDS: the face is a plate in the bake, its hands are not. (x, y, z) the face's centre in the
-       floor's own frame (y absolute), yaw the way it looks; core/clockface.js turns the hands of the nearest few. ---- */
+       floor's own frame (y absolute), yaw the way it looks; core/clockface.js turns the hands of the nearest few.
+       o.face: how far off that point the printed dial lies (its numerals and minutes; the plate behind it is the caller's). ---- */
     B.hang = function (x, y, z, yaw, o) {
+      if (o && o.face && dialTex()) { const nx = Math.round(Math.sin(yaw || 0)), nz = Math.round(Math.cos(yaw || 0)), k = o.face - 0.004; B.decalWall("clock-dial", x + nx * k, y, z + nz * k, o.r * 2, o.r * 2, nx, nz, 1); }
       if (!CBZ.clock || !CBZ.clock.hang) return null;
       return CBZ.clock.hang(Object.assign({ group: FG, x: x, y: y, z: z, yaw: yaw || 0 }, o || {}));
     };
