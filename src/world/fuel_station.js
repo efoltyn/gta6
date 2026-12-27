@@ -757,7 +757,17 @@
       // stays solid; the glass panes above GY0 own their own breakable colliders!
       solid(a, b, SZ0, SZ0 + 0.2, 0, realBreakGlass ? GY0 : GY1);
       const nm = Math.max(1, Math.round((b - a) / 1.6));
-      for (let i = 0; i <= nm; i++) bx("solid", a + (b - a) * i / nm, (GY0 + GY1) / 2, SZ0 + 0.1, 0.08, GY1 - GY0, 0.14, C.alum);
+      const pitch = (b - a) / nm;
+      for (let i = 0; i <= nm; i++) bx("solid", a + pitch * i, (GY0 + GY1) / 2, SZ0 + 0.1, 0.08, GY1 - GY0, 0.14, C.alum);
+      // Cut the glass to these exact posts. Independently dividing each
+      // run at 2 m left a mullion through the centre of a breakable pane.
+      if (realBreakGlass) for (let i = 0; i < nm; i++) {
+        CBZ.addBreakableGlass(group, {
+          x: a + pitch * (i + 0.5), y: (GY0 + GY1) / 2, z: SZ0 + 0.1,
+          w: pitch - 0.08, h: GY1 - GY0, d: 0.05, oy: oy, yaw: rotY,
+          worldPt: toW, solid: true, view: true, maxBayW: 0, role: "fuel-storefront",
+        });
+      }
     });
     bx("solid", sxc, GY1 + 0.04, SZ0 + 0.1, sw - 0.5, 0.08, 0.16, C.alum);             // head rail
     bx("solid", sxc, GY0 - 0.02, SZ0 + 0.1, sw - 0.5, 0.05, 0.16, C.alum);
@@ -767,13 +777,6 @@
     // glass: unified breakable Executive-grade panes in city mode, fallback merged mesh for islands
     const gl = [];
     if (realBreakGlass) {
-      [[SX0 + WALL, DOOR0 - 0.05], [DOOR1 + 0.05, SX1 - WALL]].forEach(function (s) {
-        CBZ.addBreakableGlass(group, {
-          x: (s[0] + s[1]) / 2, y: (GY0 + GY1) / 2, z: SZ0 + 0.1,
-          w: s[1] - s[0], h: GY1 - GY0, d: 0.05, oy: oy, yaw: rotY,
-          worldPt: toW, solid: true, view: true, maxBayW: 2.0,
-        });
-      });
       CBZ.addBreakableGlass(group, { x: DOOR0 - 0.4, y: fy + (GY1 - fy) / 2, z: SZ0 + 0.22, w: 0.95, h: GY1 - fy - 0.1, d: 0.04, oy: oy, yaw: rotY, worldPt: toW, solid: false, view: true });
       CBZ.addBreakableGlass(group, { x: DOOR1 + 0.4, y: fy + (GY1 - fy) / 2, z: SZ0 + 0.22, w: 0.95, h: GY1 - fy - 0.1, d: 0.04, oy: oy, yaw: rotY, worldPt: toW, solid: false, view: true });
     } else {

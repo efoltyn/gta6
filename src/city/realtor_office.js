@@ -910,12 +910,15 @@
     if (k && glazedFront) {
       const vD = V0 + 0.3;
       let seed = 0;
-      for (const side of [-1, 1]) for (const c of [3.0, 5.6, 8.2]) {
+      // Two displays flank a clear view into the sales floor on each
+      // side. Only the hanging acrylic cards are solid, never the air
+      // above or below them between the fine suspension wires.
+      for (const side of [-1, 1]) for (const c of [3.0, 8.2]) {
         if (c + 1.06 > Ti - 0.9) continue;
         if (!free(side * c, vD + 0.2, 0.2)) continue;
         at(side * c, vD, 0, -1);
         displayBay(k, sh, fy, ceil, 4, seed); seed += 5;
-        box(side * c, vD, fy, 2.1, 0.07, 0.012, C.char, Object.assign({ y0: fy, y1: fy + 2.3 }, SOLID));   // nobody walks through the cables
+        box(side * c, vD, fy, 2.1, 0.05, 0.012, C.char, Object.assign({ y0: fy + 0.665, y1: fy + 1.855 }, SOLID));
       }
     }
     // ---- reception: the counter the plan handed city/buildings.js ----
@@ -1032,10 +1035,23 @@
       // ---- the closing room: glass to the sales floor, the agency's name over it ----
       const dC = g * (MWh - 0.85), dW = 0.95, dH = GH;              // (a door as tall as the glass, to the head rail)
       const spans = [[G0, dC - dW / 2 - 0.06], [dC + dW / 2 + 0.06, G1]];           // either side of the door and its frame
-      for (let i = 0; i < spans.length; i++) {
-        const a = spans[i][0], c = spans[i][1];
+      // Take one pane out at a time. The floor channel used to carry an
+      // invisible 2.3 m collider across the entire closing room.
+      const liveGlass = b.group && CBZ.addBreakableGlass;
+      for (const [a, c] of spans) {
         if (c - a < 0.06) continue;
-        box((a + c) / 2, vP, slab, c - a, 0.13, 0.1, C.dark, { solid: true, cast: false, y0: slab, y1: slab + GH });   // the sill rail (its collider is the whole glass wall)
+        box((a + c) / 2, vP, slab, c - a, 0.13, 0.1, C.dark, { solid: true, cast: false, y0: slab, y1: slab + (liveGlass ? 0.1 : GH) });
+        if (!liveGlass) continue;
+        const n = Math.max(1, Math.round((c - a) / 1.2)), pw = (c - a) / n;
+        for (let j = 0; j <= n; j++) box(a + j * pw, vP, slab + 0.1, 0.05, 0.09, GH - 0.16, C.dark, SOLID);
+        for (let j = 0; j < n; j++) {
+          const u = a + (j + 0.5) * pw;
+          CBZ.addBreakableGlass(b.group, {
+            x: P.lx(u, vP), y: slab + GH / 2 + 0.02, z: P.lz(u, vP), ox: wx, oz: wz,
+            w: P.along ? 0.03 : pw - 0.05, h: GH - 0.16, d: P.along ? pw - 0.05 : 0.03,
+            role: "realtor-partition", tempered: true, maxBayW: 0,
+          });
+        }
       }
       box(0, vP, slab + GH, G1 - G0, T, H1 - slab - GH, C.wall, WALLO);                              // the bulkhead over the glass
       run(false, -MWh, vP + T / 2, vM + T / 2);
@@ -1045,8 +1061,7 @@
         at(0, vP, 0, -1);
         const FR = 0x1c1e22;
         k.box(0, slab + GH - 0.03, 0, G1 - G0, 0.06, 0.09, FR, "metal");                             // head rail
-        for (let i = 0; i < spans.length; i++) {
-          const a = spans[i][0], c = spans[i][1];
+        if (!liveGlass) for (const [a, c] of spans) {
           if (c - a < 0.06) continue;
           const n = Math.max(1, Math.round((c - a) / 1.2)), pw = (c - a) / n;
           for (let j = 0; j <= n; j++) k.box(a + j * pw, slab + GH / 2 + 0.02, 0, 0.05, GH - 0.1, 0.09, FR, "metal");   // mullions

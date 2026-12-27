@@ -699,8 +699,13 @@
       n = Math.max(12, Math.round((plan.tops[1] - plan.tops[0]) / 0.185));
       g = clamp((D - 1.1 - CW - 2 * PW - 2.5) / (n - 1), 0.225, 0.26);
       dS = 1.1; fD = dS + (n - 1) * g;
-      const c = snap(wins, ["lo", "hi"], fD + PW / 2, fD + PW / 2 - 0.25, fD + PW / 2 + 0.7, allK);
-      dS += c - PW / 2 - fD; fD = c - PW / 2;
+      // A narrow row house can meet a sash with the wall at the stair
+      // landing. Use the allowed tread range before leaving it in the glass.
+      const minEnd = Math.min(fD - 0.25, dS + (n - 1) * 0.225);
+      const c = snap(wins, ["lo", "hi"], fD + PW / 2, minEnd + PW / 2, fD + PW / 2 + 0.7, allK);
+      if (c < fD + PW / 2 - 0.25) g = clamp((c - PW / 2 - dS) / (n - 1), 0.225, g);
+      fD = c - PW / 2;
+      dS = fD - (n - 1) * g;
     } else {
       fD = clamp(D * 0.5, 3.6, 5.0);
       const cap = D - 2.9 - CW - 2 * PW;
@@ -756,9 +761,11 @@
       let foyerD = 0;
       if (narrow && ground && fD >= 3.5) {
         const wantF = fD >= 4.2 ? 1.55 : 1.35;
-        foyerD = snap(wins, [s > 0 ? "hi" : "lo"], wantF + PW / 2, wantF + PW / 2 - 0.2, wantF + PW / 2 + 0.25, [0]) - PW / 2;
-        foyerD = clamp(foyerD, 1.25, fD - 2.2);
-        if (fD - foyerD - PW < 2.2) foyerD = 0;
+        const side = s > 0 ? "hi" : "lo";
+        const limit = Math.min(2.2, fD - PW - 2.2);
+        const at = snap(wins, [side], wantF + PW / 2, 1.25 + PW / 2, limit + PW / 2, [0]);
+        // Where no pier can take the optional arch, keep the foyer open.
+        if (limit >= 1.25 && clearAt(wins, side, at, PW / 2, [0])) foyerD = at - PW / 2;
       }
       let foyerR = null;
       if (foyerD > 0) {

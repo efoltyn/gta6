@@ -925,6 +925,7 @@
       if (rec.worn) { rec = pinDetail(); c = rec.colors; }
       if (ch._skirtMesh) ch._skirtMesh.visible = false;
     }
+    if (ch.skinSlots.arms?.[1]?.material?.userData?.sleeveFlag) CBZ.combatKit?.sleeveFlag?.(ch, null);
     ch._wears = rec || null; ch._wearsIn = c;                 // (what he has on: net/networld.js dresses him the same on another player's machine)
     ch._dressN = (ch._dressN | 0) + 1;                      // (whoever is dressing him by pieces sees that somebody else has: peds.js THE TAILOR)
     const s = ch.skinSlots;
@@ -1058,7 +1059,13 @@
     // a second one.
     if (CBZ.combatKit) {
       if (rec && typeof rec.kit === "string" && ch !== CBZ.playerChar) CBZ.combatKit.wear(ch, { loadout: rec.kit, nation: rec.nation || "republic", seed: ch.group ? ch.group.id : 0 });
-      else if (ch._combatKit) CBZ.combatKit.strip(ch);
+      else {
+        if (ch._combatKit) CBZ.combatKit.strip(ch);
+        if (rec && (rec.id === "soldier" || rec.uniform === "general")) {
+          const posting = ch === CBZ.playerChar && !rec._claimOrg && CBZ.factions?.militaryCountry?.();
+          CBZ.combatKit.sleeveFlag?.(ch, posting || rec.nation || "republic");
+        }
+      }
     }
     // (a badge or an office is no place for a number on the throat; a hard life has its own ink)
     if (CBZ.tattoo && CBZ.tattoo.assign && ch !== CBZ.playerChar) {
@@ -2655,7 +2662,11 @@
       // no template available (a stripped catalog) → PLAIN, never an adult fit
       return null;
     }
-    return adultFitFor(spec);
+    const fit = adultFitFor(spec);
+    // Country belongs to this issue of the uniform, never the shared catalog.
+    if (spec.nation && (fit?.id === "soldier" || fit?.uniform === "general"))
+      return Object.assign({}, fit, { nation: spec.nation });
+    return fit;
   };
   // Private to the encounter. No civilian is cast into a crew on the
   // basis of their home, their clothing, or their appearance.
@@ -3427,6 +3438,7 @@
   function fitOf(ped) {
     return CBZ.cityOutfitFor({
       archetype: ped.archetype, affluent: !!ped.affluent, job: ped.job, gang: ped.gang, vendor: ped.vendor,
+      nation: ped.nation || CBZ.factions?.militaryCountry?.(ped),
       kind: ped.kind, cop: ped.kind === "cop", swat: ped.swat, rank: ped.copRank || ped.milRank, seed: pedSeed(ped),
       // the age/sex axes ride along on EVERY re-dress too (crowd promotion, the
       // hour recast, a schedule deal-in) — the grey-tycoon bug's age twin.
@@ -3600,6 +3612,8 @@
     if (rec) {
       if (!sampled) return rec;                // no rig to read — catalog truth
       const copy = Object.assign({}, rec);     // flags (cop/gang/drip/formal) ride along
+      const flag = p.char?.skinSlots?.arms?.[1]?.material?.userData?.sleeveFlag;
+      if (flag && (copy.id === "soldier" || copy.uniform === "general")) copy.nation = flag;
       copy.colors = Object.assign({}, rec.colors, sampled);  // belt/gloss kept, cloth sampled
       // a COMPOSITE fit (business blazer/shirt/tie): keep the item list so the
       // swap re-renders the real garment, but let the SAMPLED shirt color travel

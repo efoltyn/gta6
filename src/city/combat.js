@@ -1176,16 +1176,7 @@
       _spreadRC.ray.direction.set(nx, ny, nz);
       _spreadRC.near = 0; _spreadRC.far = dist;
       const hits = CBZ.losRaycast(_spreadRC, CBZ.losBlockers);
-      // first SOLID hit clips the streak — a shattered-pane hole passes the
-      // round through, exactly like los.js's blockedBy (breach/shoot-through).
-      if (hits) for (let i = 0; i < hits.length; i++) {
-        const h = hits[i];
-        if (h.distance >= dist) break;
-        const n = h.face && h.face.normal;
-        if (CBZ.cityShotHole && CBZ.cityShotHole(h.point.x, h.point.y, h.point.z, n ? n.x : 0, n ? n.z : 0)) continue;
-        end = h.distance * 0.98;
-        break;
-      }
+      if (hits && hits.length && hits[0].distance < dist) end = hits[0].distance * 0.98;
     }
     _jitTo.x = from.x + nx * end; _jitTo.y = from.y + ny * end; _jitTo.z = from.z + nz * end;
     return _jitTo;

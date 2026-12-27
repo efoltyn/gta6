@@ -1354,7 +1354,7 @@
     if (CBZ.cityOutfitFor && CBZ.cityRecolorRig) {
       // age/band ride along so the wardrobe can refuse to put a four-year-old
       // in a tailored suit or a hi-vis work vest. Absent = adult, as before.
-      const cast = CBZ.cityOutfitFor({ archetype, affluent, job: opts.job, gang: opts.gang, vendor: opts.vendor, rng: r, seed: fitSeed, sex: gender, age: ageYears, band: (ch && ch.band) || "adult", shirt: outfit }), fit = named && named.colors ? named : cast;
+      const cast = CBZ.cityOutfitFor({ archetype, affluent, job: opts.job, nation: opts.nation, rank: opts.milRank, gang: opts.gang, vendor: opts.vendor, rng: r, seed: fitSeed, sex: gender, age: ageYears, band: (ch && ch.band) || "adult", shirt: outfit }), fit = named && named.colors ? named : cast;
       if (fit && fit.colors) {
         if (ch && tailored(opts)) _tailorFit = fit;
         else if (ch) CBZ.cityRecolorRig(ch, fit.colors, fit);
@@ -5359,16 +5359,24 @@
       // (one count for everybody who is after you for your stars: a guard or a man of
       // the state's is not a third gun on top of the police's two. city/police.js)
       if (hit && tgt.isPlayer && CBZ.cityFireTurn && (att.kind === "security" || stateMan(att))) hit = CBZ.cityFireTurn(att);
-      if (CBZ.tracer) CBZ.tracer(from, to, { muzzleScale: 1.0, hit: hit, shooter: att, weapon: att.weapon, targetActor: tgt.isPlayer ? CBZ.player : tgt });
+      // The same pane that stops a player's round must stop the NPC's
+      // tracer, target damage and any secondary hit behind it.
+      const paneHit = {};
+      const lane = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
+      if (CBZ.cityShatterRay) CBZ.cityShatterRay(from.x, from.y, from.z, to.x - from.x, to.y - from.y, to.z - from.z, lane, true, {round: paneHit});
+      const held = paneHit.stoppedAt != null;
+      if (held) {
+        const t = paneHit.stoppedAt / Math.max(1e-6, lane);
+        to.x = from.x + t * (to.x - from.x);
+        to.y = from.y + t * (to.y - from.y);
+        to.z = from.z + t * (to.z - from.z);
+        hit = false;
+      }
+      if (CBZ.tracer) CBZ.tracer(from, to, { muzzleScale: 1.0, glassResolved: true, hit: held || hit, shooter: att, weapon: att.weapon, targetActor: held ? null : tgt.isPlayer ? CBZ.player : tgt });
       else if (CBZ.muzzleFlash) CBZ.muzzleFlash(from, {});
       // the shot SPEAKS its gun (AK bark vs pistol crack) and muffles with distance
       if (CBZ.gunVoice) CBZ.gunVoice(att.weapon, CBZ.player ? Math.hypot(from.x - CBZ.player.pos.x, from.z - CBZ.player.pos.z) : 0, from.x, from.z);
       else if (CBZ.sfx) CBZ.sfx("report");
-      // the round is REAL to glass: any intact pane across the lane bursts
-      // (force=true, exactly like player fire) — so an NPC's first shot
-      // through a showroom front or a half-broken window BREAKS it, and the
-      // follow-ups fly through the hole (cityShotHole lets LOS/tracers pass).
-      if (CBZ.cityShatterRay) CBZ.cityShatterRay(from.x, from.y, from.z, to.x - from.x, to.y - from.y, to.z - from.z, d3 + 0.6, true);
       if (hit) hurtActor(att, tgt, shot ? shot.dmg : baseDmg, false, null, from, to);
       shotsFired(att, tgt);
       // INCOMING IS A THING THAT HAPPENS TO YOU. A round that goes past an
@@ -5378,7 +5386,7 @@
       if (IQ && IQ.suppress && tgt.armed && !tgt.isPlayer) IQ.suppress(tgt, 1.4);
       // a round only catches a bystander when it actually traveled the lane (it had
       // LOS); a blocked shot never fires, so there's no phantom crossfire behind cover.
-      crossfire(att, tgt, !hit);
+      if (!held) crossfire(att, tgt, !hit);
       if (att.ammo <= 0) { att.armed = false; att.weapon = null; if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(att); }
     } else if (dh < 3.0) {
       // If the player holds a hostage at gunpoint, unarmed brawlers hold back

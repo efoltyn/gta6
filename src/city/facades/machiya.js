@@ -99,13 +99,13 @@
         H.fb(f, op.t0 - 0.1, op.t1 + 0.1, op.y0 - 0.12, op.y0 - 0.015, SK - 0.01, SK + 0.06, wood);
         const lo = SK + 0.05, hi = SK + 0.09;
         if (ground && f.s === df.s) {
-          // close vertical slats, a top and bottom rail, standing off the glass
+          // slide the lattice toward the jambs, preserving a clear centre, a top and bottom rail, standing off the glass
           H.fb(f, op.t0 - 0.06, op.t1 + 0.06, op.y1 - 0.05, op.y1 + 0.02, lo, hi + 0.01, woodL);
           H.fb(f, op.t0 - 0.06, op.t1 + 0.06, op.y0 - 0.02, op.y0 + 0.05, lo, hi + 0.01, woodL);
-          for (let t = op.t0 + 0.05; t < op.t1 - 0.03; t += 0.085) H.fb(f, t - 0.022, t + 0.022, op.y0 + 0.05, op.y1 - 0.05, lo, hi, woodL);
+          for (let t = op.t0 + 0.05; t < op.t1 - 0.03; t += 0.085) if (Math.min(t-op.t0,op.t1-t)<.30) H.fb(f, t - 0.022, t + 0.022, op.y0 + 0.05, op.y1 - 0.05, lo, hi, woodL);
         } else if (f.s === df.s) {
           // thick plastered slats
-          for (let t = op.t0 + 0.12; t < op.t1 - 0.06; t += 0.2) H.fb(f, t - 0.045, t + 0.045, op.y0, op.y1, lo, hi + 0.02, plaster);
+          for (let t = op.t0 + 0.12; t < op.t1 - 0.06; t += 0.2) if (Math.min(t-op.t0,op.t1-t)<.40) H.fb(f, t - 0.045, t + 0.045, op.y0, op.y1, lo, hi + 0.02, plaster);
         } else {
           H.fb(f, op.t0, op.t1, (op.y0 + op.y1) / 2 - 0.02, (op.y0 + op.y1) / 2 + 0.02, lo, hi, wood);
         }
