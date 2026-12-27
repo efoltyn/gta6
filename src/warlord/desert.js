@@ -594,10 +594,10 @@
          (quadCut), which is a function of the four heights alone. A brink
          running slantwise over the grid stays a line instead of a saw.
 
-     Level 0 reaches RING*CELL0 = 100 m from the camera; past that the ground is
-     drawn by ring `lv`, twice as coarse and twice as far each time and let down
-     a little: drawnAt(x, z) asks the ring that is under the point now, and past
-     the third (a man is four pixels there) the curve. Callers wanting the analytic truth (pathing, the map,
+     Level 0 reaches RING*CELL0 = 100 m from the camera (its rim goes over into the
+     next, see settle); past that the ground is drawn by ring `lv`, twice as coarse
+     and twice as far each time and let down a little: drawnAt(x, z) asks the ring
+     that is under the point now. Callers wanting the analytic truth (pathing, the map,
      spawn placement) must keep using heightAt: this is a RENDERING answer and it
      must never become the sim's. */
   // quads with corners a (x, z), b (+x), c (+z), d (+x +z): true = the cut runs a-d
@@ -607,9 +607,20 @@
     if (lv) return ringHeightAt(x, z, CELL0 * (1 << lv)) - DROP[lv];
     return ringHeightAt(x, z, CELL0);
   }
+  // the drawn ground, off the rings as they lie; the curve itself past the third (a man is four pixels there)
   function drawnAt(x, z) {
-    const c = CBZ.camera, d = c && !FLAG_FLATLOD ? Math.max(Math.abs(x - c.position.x), Math.abs(z - c.position.z)) / (RING * CELL0) : 0;
-    return d > 4 ? heightAt(x, z) : renderHeightAt(x, z, d < 1 ? 0 : d < 2 ? 1 : 2);
+    for (let i = 0; i < levels.length && i < 3; i++) {
+      const L = levels[i], u = (x - L.cx) / L.cell + RING, v = (z - L.cz) / L.cell + RING;
+      if (!(u >= 0 && v >= 0 && u < N && v < N)) continue;
+      const a = Math.floor(u), b = Math.floor(v), P = L.geo.attributes.position.array, o = (b * VN + a) * 3 + 1;
+      return inQuad(P[o], P[o + 3], P[o + VN * 3], P[o + VN * 3 + 3], u - a, v - b);
+    }
+    return heightAt(x, z);
+  }
+  function inQuad(ya, yb, yc, yd, u, v) {
+    if (quadCut(ya, yb, yc, yd)) return u > v ? ya + (yb - ya) * u + (yd - yb) * v : ya + (yc - ya) * v + (yd - yc) * u;
+    if (u + v <= 1) return ya + (yb - ya) * u + (yc - ya) * v;
+    return yd + (yc - yd) * (1 - u) + (yb - yd) * (1 - v);
   }
   function ringHeightAt(x, z, cell) {
     const gx = Math.floor(x / cell) * cell;
@@ -618,9 +629,7 @@
     coarse = cell;
     const ya = heightAt(gx, gz), yb = heightAt(gx + cell, gz), yc = heightAt(gx, gz + cell), yd = heightAt(gx + cell, gz + cell);
     coarse = 0;
-    if (quadCut(ya, yb, yc, yd)) return u > v ? ya + (yb - ya) * u + (yd - yb) * v : ya + (yc - ya) * v + (yd - yc) * u;
-    if (u + v <= 1) return ya + (yb - ya) * u + (yc - ya) * v;
-    return yd + (yc - yd) * (1 - u) + (yb - yd) * (1 - v);
+    return inQuad(ya, yb, yc, yd, u, v);
   }
 
   /* ============================================================ THE GROUND'S MATERIAL
@@ -686,7 +695,8 @@
     mesh.frustumCulled = false;          // it is centred on the camera; culling it is never right
     mesh.userData.terrain = true;
     mesh.renderOrder = -10 + i;
-    return { i: i, cell: cell, drop: FLAG_FLATLOD ? 0 : DROP[i], again: true, mesh: mesh, geo: geo, quads: Uint16Array.from(quads), h: new Float32Array(HB * HB), cx: NaN, cz: NaN };
+    return { i: i, cell: cell, drop: FLAG_FLATLOD ? 0 : DROP[i], again: true, mesh: mesh, geo: geo, quads: Uint16Array.from(quads), cx: NaN, cz: NaN,
+      h: new Float32Array(HB * HB), nor: new Float32Array(VN * VN * 3), hor: new Float32Array(VN * VN * 2) };   // its own land, before the rim
   }
 
   // move a W x W picture of n numbers a square by (dk, dj) squares
@@ -713,7 +723,7 @@
     return -1e9;
   }
   function horizonRow(L, j, k0, k1) {
-    const hor = L.geo.attributes.aHor.array, wz = L.cz + (j - RING) * L.cell;
+    const hor = L.hor, wz = L.cz + (j - RING) * L.cell;
     for (let k = k0; k < k1; k++) {
       const x = L.cx + (k - RING) * L.cell, y = L.h[(j + MARGIN) * HB + k + MARGIN], o = (j * VN + k) * 2;
       for (let s = 0; s < 2; s++) {
@@ -725,7 +735,45 @@
   }
   function horizons(L) {
     for (let j = 0; j < VN; j++) horizonRow(L, j, 0, VN);
-    L.again = false; L.geo.attributes.aHor.needsUpdate = true;
+    L.again = false; settle(L);
+  }
+
+  /* A RING AS IT IS DRAWN: its own land, let down by its drop, and toward the rim more
+     and more that of the ring outside it, which it meets there without a step in the
+     crests, the light or the long shadows. */
+  const RIM = 28;                                  // quads from the centre
+  // (the drop fades out toward the sea: a wadi's floor is two metres above it)
+  function down(y, drop) { return y - drop * (y > 9 ? 1 : y > 0 ? y / 9 : 0); }
+  function settle(L) {
+    const A = L.geo.attributes, pos = A.position.array, nor = A.normal.array, hor = A.aHor.array, h = L.h, up = levels[L.i + 1];
+    nor.set(L.nor); hor.set(L.hor);
+    // where this ring's middle lies on the next one's lattice, in its quads
+    const uk = up ? (L.cx - up.cx) / up.cell : NaN, uj = up ? (L.cz - up.cz) / up.cell : NaN, rim = Math.abs(uk) < 16 && Math.abs(uj) < 16;
+    for (let j = 0; j < VN; j++) for (let k = 0; k < VN; k++) {
+      const t = j * VN + k, o = t * 3 + 1;
+      pos[o] = down(h[(j + MARGIN) * HB + k + MARGIN], L.drop);
+      const m = Math.max(Math.abs(k - RING), Math.abs(j - RING));
+      if (!rim || m <= RIM) continue;
+      const w = sm((m - RIM) / (RING - 1 - RIM)), v = 1 - w;
+      const x = (k - RING) / 2 + uk + RING, z = (j - RING) / 2 + uj + RING, a = Math.floor(x), b = Math.floor(z), p = x > a ? 1 : 0, q = z > b ? 1 : 0;
+      // (its corners, edges' middles and centres are all this lattice has of the next one's quads)
+      const g = (b + MARGIN) * HB + a + MARGIN, H = up.h, f = b * VN + a;
+      let e1 = 0, e2 = p + q * VN;                   // the two of its corners this one lies between
+      let y = (H[g] + H[g + p + q * HB]) / 2;
+      if (p && q && !quadCut(H[g], H[g + 1], H[g + HB], H[g + HB + 1])) { y = (H[g + 1] + H[g + HB]) / 2; e1 = 1; e2 = VN; }
+      pos[o] = pos[o] * v + (down(y, up.drop) - (m === RING ? 0.02 : 0)) * w;
+      e1 += f; e2 += f;
+      for (let c = 0; c < 3; c++) nor[t * 3 + c] = nor[t * 3 + c] * v + (up.nor[e1 * 3 + c] + up.nor[e2 * 3 + c]) * 0.5 * w;
+      for (let c = 0; c < 2; c++) hor[t * 2 + c] = hor[t * 2 + c] * v + (up.hor[e1 * 2 + c] + up.hor[e2 * 2 + c]) * 0.5 * w;
+    }
+    A.position.needsUpdate = A.normal.needsUpdate = A.aHor.needsUpdate = true;
+    const Q = L.quads, I = L.geo.index.array;
+    for (let i = 0, w = 0; i < Q.length; i++) {
+      const a = Q[i], b = a + 1, c = a + VN, d = c + 1;
+      if (quadCut(pos[a * 3 + 1], pos[b * 3 + 1], pos[c * 3 + 1], pos[d * 3 + 1])) { I[w++] = a; I[w++] = c; I[w++] = d; I[w++] = a; I[w++] = d; I[w++] = b; }
+      else { I[w++] = a; I[w++] = c; I[w++] = b; I[w++] = b; I[w++] = c; I[w++] = d; }
+    }
+    L.geo.index.needsUpdate = true;
   }
 
   // centre a level on the camera; returns how many heights that took
@@ -734,8 +782,8 @@
     let dk = Math.round((cx - L.cx) / cell), dj = Math.round((cz - L.cz) / cell);
     const all = !(Math.abs(dk) < VN - 8 && Math.abs(dj) < VN - 8);
     L.cx = cx; L.cz = cz;
-    const A = L.geo.attributes, pos = A.position.array, nor = A.normal.array, col = A.color.array, sw = A.sandW.array, h = L.h;
-    if (!all) { scroll(h, HB, 1, dk, dj); scroll(nor, VN, 3, dk, dj); scroll(col, VN, 3, dk, dj); scroll(sw, VN, 2, dk, dj); scroll(A.aHor.array, VN, 2, dk, dj); } else { dk = dj = 0; L.again = true; }
+    const A = L.geo.attributes, nor = L.nor, col = A.color.array, sw = A.sandW.array, h = L.h;
+    if (!all) { scroll(h, HB, 1, dk, dj); scroll(nor, VN, 3, dk, dj); scroll(col, VN, 3, dk, dj); scroll(sw, VN, 2, dk, dj); scroll(L.hor, VN, 2, dk, dj); } else { dk = dj = 0; L.again = true; }
     let n = 0;
     coarse = cell;
     for (let j = 0; j < HB; j++) {
@@ -750,10 +798,8 @@
     for (let j = 0; j < VN; j++) {
       const old = !all && j + dj >= 0 && j + dj < VN, wz = cz + (j - RING) * cell;
       for (let k = 0; k < VN; k++) {
-        const t = j * VN + k, o = t * 3, q = (j + MARGIN) * HB + k + MARGIN, y = h[q];
-        // (the drop fades out toward the sea: a wadi's floor is two metres above it)
-        pos[o + 1] = y - L.drop * (y > 9 ? 1 : y > 0 ? y / 9 : 0);
         if (old && k + dk >= 0 && k + dk < VN) continue;
+        const t = j * VN + k, o = t * 3, q = (j + MARGIN) * HB + k + MARGIN, y = h[q];
         const gx = (h[q + 1] - h[q - 1]) * inv, gz = (h[q + HB] - h[q - HB]) * inv, l = 1 / Math.sqrt(1 + gx * gx + gz * gz);
         nor[o] = -gx * l; nor[o + 1] = l; nor[o + 2] = -gz * l;
         groundAt(cx + (k - RING) * cell, wz, y, Math.hypot(gx, gz), _c);
@@ -764,14 +810,8 @@
       }
       if (!L.again) { if (!old) horizonRow(L, j, 0, VN); else if (dk > 0) horizonRow(L, j, VN - dk, VN); else if (dk < 0) horizonRow(L, j, 0, -dk); }
     }
-    const Q = L.quads, I = L.geo.index.array;
-    for (let i = 0, w = 0; i < Q.length; i++) {
-      const a = Q[i], b = a + 1, c = a + VN, d = c + 1;
-      if (quadCut(pos[a * 3 + 1], pos[b * 3 + 1], pos[c * 3 + 1], pos[d * 3 + 1])) { I[w++] = a; I[w++] = c; I[w++] = d; I[w++] = a; I[w++] = d; I[w++] = b; }
-      else { I[w++] = a; I[w++] = c; I[w++] = b; I[w++] = b; I[w++] = c; I[w++] = d; }
-    }
-    for (const k in A) A[k].needsUpdate = true;
-    L.geo.index.needsUpdate = true;
+    A.color.needsUpdate = A.sandW.needsUpdate = true;
+    settle(L);
     L.mesh.position.set(cx, 0, cz);
     return n;
   }
@@ -1075,7 +1115,7 @@
     // feet is a man standing in the sky.
     const c = opts.at || { x: 0, z: 0 };
     for (let i = 0; i < levels.length; i++) fillLevel(levels[i], c.x, c.z);
-    for (let i = 0; i < levels.length; i++) horizons(levels[i]);
+    for (let i = levels.length - 1; i >= 0; i--) horizons(levels[i]);      // (a ring's rim asks the one outside it)
     shore.fill(c.x, c.z);
     CBZ.shoreUse(shore);
     mapCache = {};
@@ -1115,7 +1155,7 @@
       if (Math.abs(camX - L.cx) > half || Math.abs(camZ - L.cz) > half) n += fillLevel(L, camX, camZ);
     }
     // (after a jump: one ring's long shadows a frame, once the land that throws them is there)
-    if (!n) for (let i = 0; i < levels.length; i++) if (levels[i].again) { horizons(levels[i]); break; }
+    if (!n) for (let i = levels.length - 1; i >= 0; i--) if (levels[i].again) { horizons(levels[i]); break; }
     shore.tick(camX, camZ, 1.2);
   };
 

@@ -97,7 +97,7 @@ void cbzSand( inout vec3 alb, inout vec3 dN, vec3 wp, vec3 wn, float eye, float 
 // a grain's own face that throws the sun back, one in a hundred. fp: metres a pixel covers; H: halfway between the eye and the sun
 float cbzSandGlint( vec2 p, float fp, vec3 H ) {
   if ( fp > 0.03 ) return 0.0; vec2 q = floor( p / exp2( floor( log2( max( fp, 0.0015 ) ) ) ) ); if ( cbzSdH( q + 11.0 ) < 0.990 ) return 0.0;
-  return 0.28 * smoothstep( 0.985, 0.999, dot( normalize( vec3( cbzSdH( q + 3.3 ) - 0.5, 0.55, cbzSdH( q + 7.9 ) - 0.5 ) ), H ) ) * ( 1.0 - smoothstep( 0.004, 0.03, fp ) );
+  return 0.18 * smoothstep( 0.985, 0.999, dot( normalize( vec3( cbzSdH( q + 3.3 ) - 0.5, 0.55, cbzSdH( q + 7.9 ) - 0.5 ) ), H ) ) * ( 1.0 - smoothstep( 0.004, 0.03, fp ) );
 }
 // the sun over the edge of the land: hor, its height to the east and to the west (tangent); L, where the light comes from
 float cbzDuneShade( vec2 hor, vec3 L ) {

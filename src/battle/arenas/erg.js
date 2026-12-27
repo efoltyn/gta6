@@ -235,12 +235,18 @@ function anatomy(h, H, d, lee) {
   DS.trough = h < 0.6 ? 1 - h / 0.6 : 0;
   DS.frac = h / Math.max(0.5, H);
 }
-// (a battlefield's are smaller than a desert's and closer together: rows some seventy metres apart)
-const LOW = 0.62;
+/* A battlefield's dunes are smaller than a desert's and closer together, rows some seventy
+   metres apart, and the ends of their horns are gone. A crest is as sharp as the grid
+   it is drawn on lets it be (skinCell, metres). */
+const LOW = 0.62, HORN = 0.3;
+let skinCell = 1;
 function lowDune(u, v, amp) {
-  const h = CBZ.dunes.low(u / LOW, v / LOW, amp, _dl) * LOW;
+  let h = CBZ.dunes.low(u / LOW, v / LOW, amp, _dl) * LOW;
   _dl.d *= LOW; _dl.c *= LOW;
-  return h;
+  const r = Math.max(1.5, skinCell * 0.9), k = r - Math.abs(_dl.d);
+  if (k > 0) h -= Math.min(_dl.c * 0.35, 0.2 * k * k / r);
+  _dl.c = Math.max(0, _dl.c - HORN);
+  return Math.max(0, h - HORN);
 }
 function duneShape(x, z, amp) {
   const u = x * DUNE.wx + z * DUNE.wz - DUNE.phase, v = -x * DUNE.wz + z * DUNE.wx, h = lowDune(u, v, amp);
@@ -646,6 +652,7 @@ function ergSkin(world) {
   // anatomy (aD) per vertex, in the wind frame (u along, v across)
   function sample(c, R) {
     const n = Math.round(2 * R / c), N = n + 1;
+    skinCell = c;
     const h = new Float32Array(N * N), col = new Float32Array(N * N * 3), aD = new Float32Array(N * N * 4);
     for (let j = 0; j < N; j++) {
       const v = -R + j * c;
@@ -678,6 +685,7 @@ function ergSkin(world) {
         aD[k * 4] = lee; aD[k * 4 + 1] = cr; aD[k * 4 + 2] = tr; aD[k * 4 + 3] = roll ? bank : DS.frac;
       }
     }
+    skinCell = 1;
     return { c: c, R: R, n: n, N: N, h: h, col: col, aD: aD };
   }
   const outer = sample(SKIN.cellOut, DUNE.half);
