@@ -2454,7 +2454,7 @@
       const SOLID_TRUNKS = !(CBZ.CONFIG && CBZ.CONFIG.BIOME_SOLID_TRUNKS === false);
       function pineSolid(x, z, sc, topY) {
         if (!SOLID_TRUNKS) return;
-        const r = 0.32 * sc + 0.05;             // trunkG base radius 0.32
+        const r = 0.26 * sc + 0.05;             // (the bole at its foot)
         // y0 = 0 / y1 = the trunk's real top: on a mountain the ground is tens
         // of metres up, so this reads as full-height from the snow but still
         // lets anything ABOVE the treeline (a helicopter) pass cleanly.

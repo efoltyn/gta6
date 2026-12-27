@@ -876,7 +876,7 @@
   function spireCards(set, spec, rnd) {
     const R = spec.r, H = spec.h;
     const light = { axis: true, rx: R, up: 0.45 };
-    const levels = Math.max(7, Math.round((spec.levels || 13) * cardDensity())), NEEDLE = [0.24, 0.42, 0.33];
+    const levels = Math.max(7, Math.round((spec.levels || 13) * cardDensity())), NEEDLE = [0.28, 0.39, 0.31];
     let laid = 0;
     const per = cardDensity() < 0.75 ? 5 : 6;
     const span = H * 0.86;
