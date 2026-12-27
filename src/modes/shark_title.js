@@ -11,9 +11,8 @@
    HOW IT STAYS COMPATIBLE: nothing here is a new control surface. The big
    PLAY forwards to #playBtn (state.js's startRunPresented, gamepad.js's
    Start, every tool's `playBtn.click()`); the graphics segment forwards to
-   the .quality-btn set; the MORE GAMES row forwards to the .mode-btn set
-   and only appears when this page carries more than one mode. Attract
-   camera writes at onAlways(60) — after camera.js (50) and fpsmode (52),
+   the .quality-btn set. A page with more than one game does not get this
+   door at all. Attract camera writes at onAlways(60) — after camera.js (50) and fpsmode (52),
    which is the ordering the haul scene learned the hard way.
 ============================================================ */
 (function () {
@@ -34,7 +33,11 @@
 
   function build() {
     const title = document.getElementById("title");
-    if (!title || document.getElementById("sharkTitle")) return;
+    // among the other games Shark Sim is a tile of the one menu like the rest
+    // (systems/title_library.js); this door is a page that is Shark Sim alone
+    const rail = document.getElementById("modeSelect");
+    if (!title || document.getElementById("sharkTitle") || rail && !rail.hidden) return;
+    document.body.classList.add("shark-door");
     const root = el("div"); root.id = "sharkTitle";
 
     // ---- head: the mark, the promise ----
@@ -81,7 +84,7 @@
     if (originals.length) { q.appendChild(seg); mid.appendChild(q); }
     root.appendChild(mid);
 
-    // ---- foot: the keys, the other games ----
+    // ---- foot: the keys ----
     const foot = el("div", "st-foot");
     const keys = el("div", "st-keys");
     KEYS.forEach(([k, lab]) => {
@@ -100,20 +103,6 @@
     keys.appendChild(bite);
     foot.appendChild(keys);
 
-    const modeBtns = Array.from(document.querySelectorAll("#modeSelect .mode-btn"));
-    const others = modeBtns.filter((b) => b.dataset.mode !== "sharksim");
-    const modeSelect = document.getElementById("modeSelect");
-    if (others.length && modeSelect && !modeSelect.hidden) {
-      const more = el("div", "st-more on");
-      more.appendChild(el("span", null, "More games"));
-      others.forEach((o) => {
-        const b = el("button", null, (o.querySelector("span") || o).textContent.trim());
-        b.type = "button";
-        b.addEventListener("click", () => o.click());
-        more.appendChild(b);
-      });
-      foot.appendChild(more);
-    }
     root.appendChild(foot);
     title.appendChild(root);
   }
@@ -129,7 +118,7 @@
   function ensureWorld() {
     if (building) return;
     const g = CBZ.game, surv = CBZ.surv, m = CBZ.modes && CBZ.modes.survival;
-    if (!g || g.state !== "title" || g.mode !== "sharksim" || !CBZ.bootComplete) return;
+    if (!g || g.state !== "title" || g.mode !== "sharksim" || !CBZ.bootComplete || !document.body.classList.contains("shark-door")) return;
     if (!m || !m.build || (surv && surv.built)) return;
     building = true;
     requestAnimationFrame(function () { requestAnimationFrame(function () {
@@ -195,7 +184,7 @@
   }
   function attract(dt) {
     const g = CBZ.game;
-    if (!g || g.state !== "title" || g.mode !== "sharksim") { if (seeded) castOut(); seeded = false; return; }
+    if (!g || g.state !== "title" || g.mode !== "sharksim" || !document.body.classList.contains("shark-door")) { if (seeded) castOut(); seeded = false; return; }
     const A = CBZ.surv && CBZ.surv.arena, cam = CBZ.camera, T = window.THREE;
     if (!A || !A.center) { ensureWorld(); return; }
     if (!cam || !T) return;

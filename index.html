@@ -50,20 +50,27 @@
    START_MODE, then the menu's remembered game); keep the two in step.
    Shark pages also get html.boot-sharksim + the ocean boot screen
    (css/shark_title.css; modes/shark_title.js takes it down): CrazyGames
-   rejected the build for "a quick shot of another game at the start". */
+   rejected the build for "a quick shot of another game at the start". Only a
+   page that was asked for the shark: it starts the match by itself, and
+   having played it last is no reason to be dropped into it from the menu. */
 (function(){try{var C=window.CBZ||{},m=null;
 try{m=new URLSearchParams(location.search).get("mode");}catch(e){}
 if(!m)m=C.START_MODE;
-if(C.FRONTIER || new URLSearchParams(location.search).get("frontier")==="1"){
+var asked=m,q=new URLSearchParams(location.search),front=C.FRONTIER||q.get("frontier")==="1";
+if(!m&&!front&&!q.has("president")&&!q.has("slice")){
+  try{m=localStorage.getItem("cbz.hub.last");}catch(e){}
+  // Frontier is this page with ?frontier=1: say so before anybody reads the address
+  if(m==="frontier"){front=true;m="city";q.set("frontier","1");history.replaceState(null,"",location.pathname+"?"+q+location.hash);}
+}
+if(front){
   document.body.classList.add("frontier-boot");
   document.title="Frontier";
   if(!m)m="city";
 }
-if(!m){try{m=localStorage.getItem("cbz.hub.last");}catch(e){}}
-var cls={city:["mode-city"],survival:["mode-survival"],gungame:["mode-gungame"],sharksim:["mode-survival","mode-sharksim"],archipelago:["mode-survival","mode-archipelago"],escape:[]}[m];
-if(!cls)return;
+// (a game with a page of its own, or nothing: this page is Gang City's until a tile is pressed)
+var cls={city:["mode-city"],survival:["mode-survival"],gungame:["mode-gungame"],sharksim:["mode-survival","mode-sharksim"],archipelago:["mode-survival","mode-archipelago"],escape:[]}[m]||["mode-city"];
 for(var i=0;i<cls.length;i++)document.body.classList.add(cls[i]);
-if(m==="sharksim"){document.documentElement.classList.add("boot-sharksim");
+if(asked==="sharksim"){document.documentElement.classList.add("boot-sharksim");
 var b=document.createElement("div");b.id="sharkBoot";b.innerHTML='<div class="sb-mark">SHARK SIM</div><div class="sb-bar"><i></i></div>';
 document.body.appendChild(b);}}catch(e){}})();
 </script>
@@ -151,12 +158,11 @@ document.body.appendChild(b);}}catch(e){}})();
   <span id="waypointArrow">▲</span><span id="waypointDist">--</span><span id="waypointLabel">Waypoint</span><span class="waypoint-mapkey">[M] map</span>
 </div>
 
-<!-- Title: THE FRONT DOOR. One screen for every game on the build. The
-     selected game's key art fills the screen (css/title_hub.css keys it off
-     the body.mode-* class state.js already sets), its name and options sit
-     on the left, PLAY on the right, and every game is a photographed tile in
-     the rail along the bottom. The art is the engine's own: assets/keyart/
-     is written by tools/hub-keyart.sh from the *-product presets.
+<!-- Title: THE FRONT DOOR. One screen for every game of the site. The chosen
+     game's key art fills it (css/title_hub.css, by #title[data-game]), its
+     name, numbers and options on one side, PLAY, and every game as a tile.
+     src/systems/title_library.js runs it. The art is the engine's own:
+     assets/keyart/, written by tools/hub-keyart.sh.
 
      LOAD-BEARING HOOKS (none of these throw when broken, they just stop):
      #playBtn (+ class btn), #qualityPreset as its IMMEDIATE previous sibling,
@@ -170,7 +176,7 @@ document.body.appendChild(b);}}catch(e){}})();
     <div class="hub-hero">
     <!-- ESCAPE mode -->
     <div class="mode-escape-only">
-      <div class="logo">CELL BLOCK <span class="z">Z</span></div>
+      <div class="logo">PRISON <span class="z">ESCAPE</span></div>
       <div id="roleSelect" class="role-select" aria-label="Choose role">
         <button class="role-btn active" type="button" data-role="inmate">
           <span>Inmate</span>
@@ -224,8 +230,8 @@ document.body.appendChild(b);}}catch(e){}})();
       </details>
     </div>
 
-    <!-- SHARK SIM mode (its own front door is #sharkTitle, over the live sea;
-         this block is only what the hidden card would have said) -->
+    <!-- SHARK SIM mode (a page that is Shark Sim alone has a front door of its
+         own over the live sea, #sharkTitle, and does not show this) -->
     <div class="mode-sharksim-only">
       <div class="logo">SHARK <span class="z">SIM</span></div>
       <details class="controls">
@@ -357,36 +363,29 @@ document.body.appendChild(b);}}catch(e){}})();
       <button class="new-life-btn mode-city-only" id="newLifeBtn" type="button"><span>New Life</span></button>
     </div>
     </div><!-- /.title-actions -->
-    <script>
-    // City menus paint while the rest of the scripts are still arriving.
-    (function(){
-      if(!document.body.classList.contains("mode-city"))return;
-      var play=document.getElementById("playBtn");
-      play.disabled=true; play.textContent="Loading…";
-      document.addEventListener("DOMContentLoaded",function(){
-        play.disabled=false; play.textContent="Play";
-      },{once:true});
-    })();
-    </script>
-
-    <!-- THE GAMES. Every tile is the game's own key art. The five without
-         data-href are modes of this page (state.js setMode); the three with
-         data-href are whole games on their own pages, and state.js navigates
-         to them. src/systems/title_hub.js remembers the last one played. -->
+    <!-- THE GAMES. data-game is what a game is called everywhere (counters,
+         pictures); data-mode the mode of this page it is, if it is one;
+         data-href the page it has of its own. -->
     <div class="origin-label mode-strip-label">Games</div>
-    <div id="modeSelect" class="mode-select" aria-label="Choose a game">
-      <button class="mode-btn active" type="button" data-mode="city"><img class="mode-art" src="assets/keyart/city.jpg" alt="" loading="lazy" decoding="async"><span>Gang City</span></button>
-      <button class="mode-btn" type="button" data-mode="escape"><img class="mode-art" src="assets/keyart/escape.jpg" alt="" loading="lazy" decoding="async"><span>Prison Escape</span></button>
-      <button class="mode-btn" type="button" data-mode="survival"><img class="mode-art" src="assets/keyart/survival.jpg" alt="" loading="lazy" decoding="async"><span>Disaster Survival</span></button>
-      <button class="mode-btn" type="button" data-mode="gungame"><img class="mode-art" src="assets/keyart/gungame.jpg" alt="" loading="lazy" decoding="async"><span>Gun Game</span></button>
-      <button class="mode-btn" type="button" data-mode="sharksim"><img class="mode-art" src="assets/keyart/sharksim.jpg" alt="" loading="lazy" decoding="async"><span>Shark Sim</span></button>
-      <button class="mode-btn" type="button" data-mode="archipelago"><img class="mode-art" src="assets/keyart/survival.jpg" alt="" loading="lazy" decoding="async"><span>The Isles</span></button>
-      <button class="mode-btn mode-launch" type="button" data-mode="npcwar" data-href="games/battle.html"><img class="mode-art" src="assets/keyart/npcwar.jpg" alt="" loading="lazy" decoding="async"><span>NPC War</span></button>
-      <button class="mode-btn mode-launch" type="button" data-mode="warlord" data-href="games/warlord.html"><img class="mode-art" src="assets/keyart/warlord.jpg" alt="" loading="lazy" decoding="async"><span>Desert Warlord</span></button>
-      <button class="mode-btn mode-launch" type="button" data-mode="bombsurvivor" data-href="games/bomb-survivor.html"><img class="mode-art" src="assets/keyart/bombsurvivor.jpg" alt="" loading="lazy" decoding="async"><span>Bomb Survivor</span></button>
+    <div id="modeSelect" class="mode-select" role="radiogroup" aria-label="Games">
+      <button class="mode-btn active" type="button" role="radio" data-game="city" data-mode="city" data-logo="GANG |CITY"><img class="mode-art" src="assets/keyart/thumb/city.jpg" alt="" decoding="async"><span>Gang City</span></button>
+      <button class="mode-btn" type="button" role="radio" data-game="frontier" data-mode="frontier" data-href="index.html?frontier=1" data-logo="FRONT|IER"><img class="mode-art" src="assets/keyart/thumb/frontier.jpg" alt="" decoding="async"><span>Frontier</span></button>
+      <button class="mode-btn" type="button" role="radio" data-game="escape" data-mode="escape"><img class="mode-art" src="assets/keyart/thumb/escape.jpg" alt="" decoding="async"><span>Prison Escape</span></button>
+      <button class="mode-btn" type="button" role="radio" data-game="survival" data-mode="survival"><img class="mode-art" src="assets/keyart/thumb/survival.jpg" alt="" decoding="async"><span>Disaster Survival</span></button>
+      <button class="mode-btn" type="button" role="radio" data-game="sharksim" data-mode="sharksim"><img class="mode-art" src="assets/keyart/thumb/sharksim.jpg" alt="" decoding="async"><span>Shark Sim</span></button>
+      <button class="mode-btn" type="button" role="radio" data-game="gungame" data-mode="gungame"><img class="mode-art" src="assets/keyart/thumb/gungame.jpg" alt="" decoding="async"><span>Gun Game</span></button>
+      <button class="mode-btn" type="button" role="radio" data-game="president" data-mode="president" data-href="games/president.html" data-logo="PRESI|DENT"><img class="mode-art" src="assets/keyart/president.jpg" alt="" decoding="async"><span>President</span></button>
+      <button class="mode-btn" type="button" role="radio" data-game="race" data-mode="race" data-href="games/race.html" data-logo="BULL|RING"><img class="mode-art" src="assets/keyart/race.jpg" alt="" decoding="async"><span>Bullring</span></button>
+      <button class="mode-btn" type="button" role="radio" data-game="npcwar" data-mode="npcwar" data-href="games/battle.html" data-logo="NPC |WAR"><img class="mode-art" src="assets/keyart/thumb/npcwar.jpg" alt="" decoding="async"><span>NPC War</span></button>
+      <button class="mode-btn" type="button" role="radio" data-game="archipelago" data-mode="archipelago"><img class="mode-art" src="assets/keyart/archipelago.jpg" alt="" decoding="async"><span>The Isles</span></button>
+      <button class="mode-btn" type="button" role="radio" data-game="warlord" data-mode="warlord" data-href="games/warlord.html" data-logo="DESERT |WARLORD"><img class="mode-art" src="assets/keyart/thumb/warlord.jpg" alt="" decoding="async"><span>Desert Warlord</span></button>
+      <button class="mode-btn" type="button" role="radio" data-game="deadwater" data-mode="deadwater" data-href="games/ocean.html" data-logo="DEAD |WATER"><img class="mode-art" src="assets/keyart/ocean.jpg" alt="" decoding="async"><span>Dead Water</span></button>
+      <button class="mode-btn" type="button" role="radio" data-game="bombsurvivor" data-mode="bombsurvivor" data-href="games/bomb-survivor.html" data-logo="BOMB |SURVIVOR"><img class="mode-art" src="assets/keyart/thumb/bombsurvivor.jpg" alt="" decoding="async"><span>Bomb Survivor</span></button>
     </div>
   </div>
 </div>
+<script src="src/systems/title_library.js?v=real1227"></script>
+<script src="src/core/playcounts.js?v=real1227"></script>
 
 <!-- Pause -->
 <div id="pause" class="screen hidden">
