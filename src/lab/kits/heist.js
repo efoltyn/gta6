@@ -19,7 +19,7 @@
                             into the car at the door (model= its make; heap= dollars
                             loose on the hall floor too; shot= s: one of them is hit)
                   stow      a bag shouldered, put in the car, taken out again, put
-                            down, the lid shut
+                            down, the lid shut (van=1: the walk-in back of a van)
                   bags      one bag at every fill, open and zipped, in a row
                   safes     every grade of safe, shut and open
                   boxes     the strongroom's deposit boxes, with a bar (side= -1|1)
@@ -45,7 +45,7 @@ CBZ.lab.kit("heist", {
   uses: ["person", "player", "gun", "car"],
   files: ["src/city/economy.js", "src/city/shops.js", "src/city/bank.js", "src/city/bank_fitout.js", "src/city/boltwork.js", "src/city/boxwork.js", "src/city/tillwork.js", "src/city/inventory.js",
     "src/city/itemicons.js", "src/city/itemassets.js", "src/city/keepers.js", "src/city/keys.js", "src/city/stickup.js", "src/systems/interactions.js", "src/city/interactions.js",
-    "src/systems/fphands.js", "src/systems/verbs.js", "src/systems/verbs_pickup.js", "src/systems/verbs_work.js", "src/city/moneywork.js", "src/city/heldroom.js", "src/city/crewbags.js", "src/city/roomsafe.js", "src/city/cashstore.js", "src/city/carseats.js", "src/city/enginebay.js", "src/city/cartrunk.js", "src/systems/spatialgrid.js", "src/city/shopfloor.js", "src/city/gunstore.js", "src/entities/poses.js", "src/entities/carry.js", "src/entities/wornkit.js", "src/city/carryitems.js", "src/entities/npclife.js", "src/entities/footwear.js",
+    "src/systems/fphands.js", "src/systems/verbs.js", "src/systems/verbs_pickup.js", "src/systems/verbs_work.js", "src/city/moneywork.js", "src/city/heldroom.js", "src/city/crewbags.js", "src/city/roomsafe.js", "src/city/cashstore.js", "src/city/carseats.js", "src/city/enginebay.js", "src/city/cartrunk.js", "src/systems/platforms_moving.js", "src/city/vehicle_hold.js", "src/systems/spatialgrid.js", "src/city/shopfloor.js", "src/city/gunstore.js", "src/entities/poses.js", "src/entities/carry.js", "src/entities/wornkit.js", "src/city/carryitems.js", "src/entities/npclife.js", "src/entities/footwear.js",
     "src/systems/smokeair.js", "src/systems/smokebodies.js", "src/systems/volfx.js", "src/systems/breach.js", "src/systems/fpsmode.js", "src/systems/camera.js"],
   mode: "city",
   depth: 0,
@@ -148,7 +148,7 @@ CBZ.lab.kit("heist", {
     if (CBZ.cam) { CBZ.cam.yaw = (beat === "stow" ? -Math.PI : 0) + (counter && beat !== "room" && P.who !== "man" && !+P.over ? 0 : Math.PI) + (+P.yaw || 0); CBZ.cam.pitch = P.pitch != null ? +P.pitch : 0.35; }      // behind him, looking the way he stands
     if (+P.fp && CBZ.setFPS) CBZ.setFPS(true);
     if (beat === "crew" || beat === "stow") {
-      const c = W.add("car", { name: "car", at: [+P.carX || 0.6, -11.2], heading: P.carH != null ? +P.carH : 180, model: P.model || "Bison Vista" });
+      const c = W.add("car", { name: "car", at: [+P.carX || 0.6, +P.van ? -13.2 : -11.2], heading: P.carH != null ? +P.carH : 180, model: P.model || (+P.van ? "Bison Hauler" : "Bison Vista") });
       c.car.owned = true; W.car = c.car;
       if (beat === "stow") { W.sum0 = +P.amount || 260000; W.holds = function () { return 0; }; W.bag = CBZ.cashBags.spawn(0.95, 0, -7.75, W.sum0, { src: "lab", srcName: "Harbour Trust", rot: 1.5 }); }
       if (P.heap) CBZ.moneyWork.spill(-3.2, 0.4, -1.5, +P.heap, { srcName: "Harbour Trust" });
@@ -297,6 +297,16 @@ CBZ.lab.kit("heist", {
       }, null]);
       if (P.turn) s.push([+P.turn, function () { CBZ.cam.yaw += Math.PI; W.get("pistol").lower(); }, "turns his back on them"]);
       s.push([off, function () { W.put = true; W.get("pistol").lower(); T._covered = false; T.surrender = T.poseHandsUp = false; T.surrenderT = 0; T.state = "idle"; T.char.handsUp = false; }, "puts it away"]);
+    }
+    if (beat === "stow" && +P.van) {
+      const at = function (k, d) { return P[k] != null ? +P[k] : d; };
+      let hold = null;
+      s.push([0.1, function () { hold = CBZ.cityVehicleHoldAdopt && CBZ.cityVehicleHoldAdopt(W.car); if (!hold) { W.event("player", "the van has no hold"); return; } CBZ.cityVehicleHoldAdopt = function () { return hold; }; hold.open(); }, "the back of the van opens"]);
+      s.push([at("upAt", 1.2), function () { CBZ.cashBags.pickup(W.bag); }, "takes it up"]);
+      s.push([at("inAt", 3.6), function () { if (hold) { if (CBZ.cashBags.sling) CBZ.cashBags.sling(hold); else CBZ.vehicleHoldPut(hold, CBZ.cashBags.stow()); } }, "into the van"]);
+      s.push([at("outAt", 8), function () { CBZ.cashBags.pickup(W.bag); }, "out of it again"]);
+      s.push([at("lidAt", 12), function () { if (hold) hold.close(); }, "shuts it"]);
+      return s;
     }
     if (beat === "stow") {
       const at = function (k, d) { return P[k] != null ? +P[k] : d; };

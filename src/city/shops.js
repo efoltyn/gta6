@@ -2297,24 +2297,6 @@
     if (CBZ.cityCrime) CBZ.cityCrime(40, { x: d ? d.x : CBZ.player.pos.x, z: d ? d.z : CBZ.player.pos.z, type: "till grab" });
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
   }
-  // …and the SAFE behind the counter, which is the whole gradient: a drawer is
-  // pocket money and the drop safe is a job. It only surfaces on a counter
-  // nobody is watching, it takes real time to work, and it is the reason to
-  // case a place instead of hitting the first door you pass.
-  function crackSafe(lot) {
-    const r = CBZ.cityTill.take(lot, { point: "safe", by: "player", rob: true });
-    const d = lot.building && lot.building.door;
-    const x = d ? d.x : CBZ.player.pos.x, z = d ? d.z : CBZ.player.pos.z;
-    if (!(r.taken > 0)) { CBZ.city.note("Safe's already been emptied into the night deposit.", 2); return; }
-    toHands(lot, r.taken);
-    if (CBZ.sfx) CBZ.sfx("coin");
-    if (CBZ.cityCrime) CBZ.cityCrime(150, { x: x, z: z, type: "burglary" });
-    if (CBZ.cityAlarm) CBZ.cityAlarm(x, z, 20, 1, CBZ.city.playerActor);
-    CBZ.city.addRespect(3);
-    CBZ.city.big("Cracked the drop safe: " + fmt$(r.taken));
-    if (CBZ.cityHudDirty) CBZ.cityHudDirty();
-  }
-
   // a MECHANIC will only quote on a real wreck close enough to look at —
   // engine health is vehicles.js's master number (engineHp), fire excluded.
   function fixableCar(p) {
@@ -2402,7 +2384,7 @@
       };
     });
 
-    // ---- the UNWATCHED DROP SAFE (stores without a physical CBZ.cityStoreSafe) ----
+    // ---- an unwatched counter with no register standing on it (the islands) ----
     I.registerZone({
       id: "shop-counter-open", kind: "counter", radius: 4.2, islands: true, thumb: true, near: 2.6,
       find: function (px, pz) {
@@ -2427,15 +2409,6 @@
                           return "Rob " + fmt$(n); },
           canShow: (t) => !t.lot._regSite && canRobTill(t.lot.kind) && CBZ.cityTill.holds(t.lot, { point: "register" }).amount > 0,
           onSelect: (t) => quietTill(t.lot) },
-        // the drop safe behind the counter — the fat one, and it is on the
-        // shop's OWN deposit-run clock, so a place you cased is worth more.
-        { id: "till-safe", slot: "f", bad: true,
-          label: (t) => { const n = CBZ.cityTill.holds(t.lot, { point: "safe" }).amount;
-                          return "Crack " + fmt$(n); },
-          // (a shop whose drop safe is a real safe in its back room, city/gunstore.js, is cracked there)
-          canShow: (t) => CBZ.CONFIG.TILL_SAFE_POINTS && !t.lot._realSafe && !t.lot._safeSite && CBZ.cityTill.points(t.lot).indexOf("safe") >= 0 &&
-                          CBZ.cityTill.holds(t.lot, { point: "safe" }).amount > 0,
-          onSelect: (t) => crackSafe(t.lot) },
       ],
     });
     I.describe("counter", function (t) {
