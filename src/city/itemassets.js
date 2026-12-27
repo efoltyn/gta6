@@ -3516,6 +3516,40 @@
       for (const s of [-1, 1]) tb(g, red, "airTube" + s, [[s * 0.050, 0.044, 0], [s * 0.078, 0.070, 0], [s * 0.080, 0.120, 0], [s * 0.074, 0.176, 0], [s * 0.026, 0.194, 0]], 0.0064, 22);
       tb(g, iron, "bail", [[-0.080, 0.150, 0], [-0.086, 0.200, -0.030], [-0.050, 0.262, -0.052], [0, 0.280, -0.058], [0.050, 0.262, -0.052], [0.086, 0.200, -0.030], [0.080, 0.150, 0]], 0.0018, 30);
     },
+    // a canvas pack standing on its base: the bag, its lid buckled down, a pocket either side, the roll strapped under the lid
+    backpack: function (g) {
+      const can = S(0x5c6a43), canD = S(0x46512f), hide = S(0x7a4a28), brass = S(0xc09a4a), roll = S(0xa8542c), W = 0.300, H = 0.430, D = 0.170;
+      pw(g, can, W, H, D, 0, 0, 0, true); put(g, gRRect(W + 0.014, D + 0.020, 0.034, 0.052), canD, 0, H - 0.040, 0.004); bx(g, canD, W * 0.86, 0.120, 0.010, 0, H - 0.080, D / 2 + 0.006, -0.05);
+      pw(g, canD, 0.190, 0.165, 0.070, 0, 0.030, D / 2 + 0.012, true); bx(g, can, 0.176, 0.052, 0.010, 0, 0.172, D / 2 + 0.046, -0.10); for (const s of [-1, 1]) pw(g, canD, 0.060, 0.200, 0.120, s * (W / 2 + 0.012), 0.030, 0.004, true);
+      for (const s of [-1, 1]) { bx(g, hide, 0.022, 0.190, 0.005, s * 0.070, H - 0.125, D / 2 + 0.014, -0.05); bx(g, brass, 0.030, 0.022, 0.006, s * 0.070, H - 0.165, D / 2 + 0.018); bx(g, hide, 0.018, 0.070, 0.004, s * 0.045, 0.150, D / 2 + 0.054, -0.06);
+        tb(g, hide, "packStrap" + s, [[s * 0.060, H - 0.030, -D / 2], [s * 0.090, H - 0.110, -D / 2 - 0.050], [s * 0.110, 0.200, -D / 2 - 0.050], [s * 0.120, 0.050, -D / 2 - 0.004]], 0.0095, 18); }
+      cy(g, roll, 0.050, 0.050, W + 0.050, 0, H + 0.058, 0, 0, 0, LZ, 18); for (const s of [-1, 1]) { to(g, hide, 0.0510, 0.0050, s * 0.085, H + 0.058, 0, 0, LZ, 0); cy(g, canD, 0.034, 0.034, 0.004, s * (W / 2 + 0.026), H + 0.058, 0, 0, 0, LZ, 14); }
+      to(g, hide, 0.026, 0.0050, 0, H + 0.004, -D / 2 - 0.004, 0, 0, 0);
+    },
+    // a two-man tent in its sack: the drawn mouth, two straps, the poles and pegs down its side, the picture of it on the label
+    tentroll: function (g) {
+      const can = S(0xc87a2a), canD = S(0x9a5a1c), web = S(0x26282c), alu = S(0xc4c9ce), card = S(0xf2ecda), sky = S(0x9cc8dc), grass = S(0x5a8a42), tent = S(0xd8862e), L = 0.560, R = 0.088, y = R + 0.002;
+      cy(g, can, R, R, L, 0, y, 0, 0, 0, LZ, 22); cn(g, canD, R, 0.060, L / 2 + 0.030, y, 0, 0, 0, -LZ); cy(g, canD, R * 0.985, R * 0.92, 0.014, -L / 2 - 0.007, y, 0, 0, 0, LZ, 20); cy(g, web, 0.012, 0.018, 0.030, L / 2 + 0.066, y, 0, 0, 0, LZ, 10);
+      for (const x of [-0.165, 0.165]) { cy(g, web, R + 0.003, R + 0.003, 0.030, x, y, 0, 0, 0, LZ, 22); bx(g, alu, 0.036, 0.028, 0.008, x, y + 0.030, R - 0.002, -0.35); }
+      tb(g, web, "tentGrip", [[-0.150, y + R, 0], [-0.090, y + R + 0.045, 0], [0.090, y + R + 0.045, 0], [0.150, y + R, 0]], 0.0070, 18);
+      for (let i = 0; i < 4; i++) cy(g, alu, 0.0055, 0.0055, 0.430, 0.010, 0.012 + i * 0.012, -R + 0.006 - i * 0.004, 0, 0, LZ, 8);
+      const z = R - 0.001; bx(g, card, 0.190, 0.092, 0.004, 0, y, z); bx(g, sky, 0.176, 0.050, 0.002, 0, y + 0.014, z + 0.0025); bx(g, grass, 0.176, 0.018, 0.002, 0, y - 0.018, z + 0.0028); put(g, gFlat("tentPic", [[-0.052, 0], [0.052, 0], [0, 0.046]], 0.0020), tent, 0, y - 0.016, z + 0.0040); put(g, gFlat("tentDoor", [[-0.013, 0], [0.013, 0], [0, 0.030]], 0.0020), web, 0, y - 0.016, z + 0.0056);
+    },
+    // a quilted bag rolled tight: the spiral of it at either end, two ties
+    bedroll: function (g) {
+      const out = S(0x2f4f6e), lin = S(0xb8402f), tie = S(0xe0d6bc), L = 0.400, R = 0.100, y = R + 0.002;
+      cy(g, out, R, R, L, 0, y, 0, 0, 0, LZ, 24); for (let i = 0; i < 7; i++) to(g, out, R - 0.004, 0.0085, -L / 2 + 0.028 + i * (L - 0.056) / 6, y, 0, 0, LZ, 0);
+      for (const s of [-1, 1]) for (let k = 0; k < 5; k++) { const r = R - 0.010 - k * 0.018; to(g, k % 2 ? out : lin, r, 0.0085, s * (L / 2), y, 0, 0, LZ, 0); }
+      for (const x of [-0.100, 0.100]) { cy(g, tie, R + 0.007, R + 0.007, 0.014, x, y, 0, 0, 0, LZ, 24); bx(g, tie, 0.012, 0.050, 0.005, x + 0.012, y + 0.018, R + 0.006, 0, 0, 0.35); bx(g, tie, 0.012, 0.044, 0.005, x - 0.012, y + 0.016, R + 0.006, 0, 0, -0.40); }
+    },
+    // one burner on its bottle: the cartridge, the valve, the ring, three arms for the pot
+    campstove: function (g) {
+      const blue = S(0x2a5a9a), blueD = S(0x1d3f70), white = S(0xf2f0e8), steel = S(0xb4bac0), iron = S(0x3a3d42), brass = S(0xc09a4a), red = S(0xb8302a);
+      la(g, blue, "gasCan", [[0.0001, 0.0], [0.050, 0.0], [0.054, 0.006], [0.054, 0.070], [0.046, 0.086], [0.018, 0.094], [0.0001, 0.094]], 0, 0, 0, 22); cy(g, white, 0.0546, 0.0546, 0.026, 0, 0.040, 0, 0, 0, 0, 22); cy(g, blueD, 0.0550, 0.0550, 0.004, 0, 0.058, 0, 0, 0, 0, 22);
+      cy(g, brass, 0.012, 0.016, 0.026, 0, 0.106, 0, 0, 0, 0, 14); cy(g, steel, 0.004, 0.004, 0.050, 0.030, 0.108, 0, 0, 0, LZ, 8); cy(g, red, 0.014, 0.014, 0.008, 0.058, 0.108, 0, 0, 0, LZ, 12);
+      cy(g, steel, 0.030, 0.012, 0.026, 0, 0.132, 0, 0, 0, 0, 18); cy(g, iron, 0.031, 0.031, 0.008, 0, 0.148, 0, 0, 0, 0, 18); for (let i = 0; i < 10; i++) { const a = i * TAU / 10; cy(g, brass, 0.0024, 0.0024, 0.003, Math.cos(a) * 0.022, 0.1530, Math.sin(a) * 0.022, 0, 0, 0, 6); }
+      for (let i = 0; i < 3; i++) { const a = i * TAU / 3 + 0.5; tb(g, iron, "stoveArm" + i, [[Math.cos(a) * 0.012, 0.120, Math.sin(a) * 0.012], [Math.cos(a) * 0.060, 0.128, Math.sin(a) * 0.060], [Math.cos(a) * 0.074, 0.162, Math.sin(a) * 0.074], [Math.cos(a) * 0.030, 0.164, Math.sin(a) * 0.030]], 0.0032, 14); }
+    },
     // hide work gloves, one on the other
     gloves: function (g) {
       const hide = S(0xc9964c), hideD = S(0xa87634), cuff = S(0x4a6a86), stitch = S(0xf0e2c0), pad = S(0x8f5a2c);

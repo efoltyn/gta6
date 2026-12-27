@@ -1049,7 +1049,8 @@
       const bk = bucket(o.glow ? "glow" : o.glass ? "glass" : (o.mat || "flat"));
       if (!o.glow && !o.glass) shade(x - w / 2, x + w / 2, y - h / 2, y + h / 2, z - d / 2, z + d / 2, 0.8);
       const n = sidesOf((o.shape === "hcyl" ? Math.max(h, d) : Math.max(w, d) * Math.max(1, o.taper || 1)) / 2, Math.max(4, o.seg | 0 || 12)), f = o.faces == null ? 63 & ~hidden(y, h / 2) : o.faces, caps = o.shape === "hcyl" ? f & 3 : f & 12;
-      part(function () { primNow(bk, x, y, z, w, h, d, color, o, n, f); }, o.shape === "oct" ? 8 : n * (2 + bits(caps)), w, h, d);
+      const fn = function () { primNow(bk, x, y, z, w, h, d, color, o, fn.n, f); }, per = 2 + bits(caps);
+      part(fn, o.shape === "oct" ? 8 : n * per, w, h, d); fn.n = n; fn.per = o.shape === "oct" ? 0 : per; if (o.glow) fn.s = 9;
       return true;
     }
     function primNow(bk, x, y, z, w, h, d, color, o, n, faces) {
@@ -1836,11 +1837,14 @@
       let sum = 400; for (const f of later) sum += f.w || 60;
       for (const m of FG.children) if (m.isMesh && m.geometry) { const q = m.geometry; sum += (q.index ? q.index.count : q.attributes.position.count) / 3 * (m.isInstancedMesh ? m.count : 1); }
       if (sum <= ROOM_MOST) return;
-      const KIT = !LIGHT && CBZ.storeFixtureKit;
+      const KIT = CBZ.storeFixtureKit;
       if (KIT && KIT.coarse) for (const m of FG.children.slice()) if (m.name === "kit" && !m.material.map) {
-        const it = KIT.coarse(m, 0.011, 1500); let q = it.next(); while (!q.done) q = it.next(); if (!q.value) continue;
+        const it = KIT.coarse(m, LIGHT ? 0.05 : 0.011, LIGHT ? 300 : 1500); let q = it.next(); while (!q.done) q = it.next(); if (!q.value) continue;
         const f = q.value; sum -= (m.geometry.index.count - f.geometry.index.count) / 3; f.name = "kit"; FG.remove(m); FG.add(f); extra[extra.indexOf(m)] = f; m.geometry.dispose();
       }
+      const least = LIGHT ? 5 : 7;
+      // (first the small round ones lose a side or two, then the least of them go)
+      for (const f of later) if (sum > ROOM_MOST && f.per && f.s < SPARE && f.n > least) { sum -= (f.n - least) * f.per; f.n = least; f.w = least * f.per; }
       const can = []; for (let i = 0; i < later.length; i++) { const f = later[i]; if (f.w && f.s < SPARE) can.push(i); }
       can.sort(function (a, c) { return later[a].s / later[a].w - later[c].s / later[c].w || a - c; });
       for (let i = 0; i < can.length && sum > ROOM_MOST; i++) { sum -= later[can[i]].w; later[can[i]] = null; }

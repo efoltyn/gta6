@@ -429,7 +429,7 @@
     const n = Math.max(0, Math.min(prof.lanes, Math.floor((maxOuter - 1.6) / (2 * W + AIS))));
     if (!n) return out;
     const pitch = (maxOuter - 1.6) / n;
-    for (const s of [-1, 1]) {
+    for (const s of prof.laneSide ? [prof.laneSide] : [-1, 1]) {       // (one side only: the other half of the floor is the trade's own pieces)
       for (let k = 0; k < n; k++) {
         const c = s * (1.6 + pitch * (k + 0.5));
         if (c + W > aLo && c - W < aHi) continue;
