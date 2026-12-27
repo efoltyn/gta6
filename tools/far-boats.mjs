@@ -39,7 +39,7 @@ for (const key of requested.length ? requested : MH.keys()) {
         if (!one.length) continue;
         // a mast, a rail, a stay: a thin long thing would fall flat on the grid
         const V = one.flatMap((t) => t[0]), far = (a) => V.reduce((b, p) => Math.hypot(p[0] - a[0], p[1] - a[1], p[2] - a[2]) > Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) ? p : b, a), a = far(V[0]), b = far(a), ax = b.map((x, j) => x - a[j]), len = Math.hypot(...ax) || 1, u = ax.map((x) => x / len);
-        const off = Math.max(...V.map((p) => { const d = p.map((x, j) => x - a[j]), t = d[0] * u[0] + d[1] * u[1] + d[2] * u[2]; return Math.hypot(d[0] - t * u[0], d[1] - t * u[1], d[2] - t * u[2]); }));
+        const off = V.reduce((most, p) => { const d = p.map((x, j) => x - a[j]), t = d[0] * u[0] + d[1] * u[1] + d[2] * u[2]; return Math.max(most, Math.hypot(d[0] - t * u[0], d[1] - t * u[1], d[2] - t * u[2])); }, 0);
         if (len > cell * 3 && off < cell * 0.7) {
           const w = Math.max(off * 0.6, loa * 0.002, 0.025), n1 = Math.abs(u[1]) < 0.9 ? [u[2], 0, -u[0]] : [0, -u[2], u[1]], l1 = Math.hypot(...n1), v = n1.map((x) => x / l1 * w), q = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
           const rgb = col.map((x) => x / one.length), at = (e, s1, s2) => (e ? b : a).map((x, j) => x + s1 * v[j] + s2 * q[j]);

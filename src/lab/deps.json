@@ -1149,7 +1149,7 @@
 {"f":"src/frontier/far_roofs.js","k":"114a6c45e533","d":[],"s":[],"m":{},"h":{},"l":[],"o":1148,"x":0},
 {"f":"src/city/far_roofs.js","k":"abc57e6198b2","d":[],"s":[],"m":{},"h":{},"l":[],"o":1149,"x":0},
 {"f":"src/frontier/far_forms.js","k":"658936858c37","d":[],"s":[],"m":{},"h":{},"l":[],"o":1150,"x":0},
-{"f":"src/city/far_boat_shapes.js","k":"c0f378b7be4e","d":[],"s":[],"m":{},"h":{},"l":[],"o":1151,"x":0},
+{"f":"src/city/far_boat_shapes.js","k":"7aa511d4bde6","d":[],"s":[],"m":{},"h":{},"l":[],"o":1151,"x":0},
 {"f":"src/city/far_boats.js","k":"02f55e97bf7f","d":["farBoats"],"s":[],"m":{"farBoats":["keyOf","loa","stats","tick"]},"h":{"SIGHT_DITHER_GLSL":[]},"l":[],"o":1152,"x":0},
 {"f":"src/frontier/town_walks.js","k":"f2e208bf518a","d":[],"s":[],"m":{},"h":{},"l":[],"o":1153,"x":0},
 {"f":"src/frontier/locals.js","k":"87b4a1df8331","d":[],"s":[],"m":{},"h":{},"l":[],"o":1154,"x":0},
