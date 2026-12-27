@@ -472,7 +472,7 @@
         if (iron) {
           // cast-iron: a slim column each side of the door and at the ends of the glass, a beam on them
           const I = S0.iron, yb = FH - 0.98;
-          for (const t of [-half + 0.86, -1.32, 1.32, half - 0.86]) { B(df, t - 0.06, t + 0.06, 0.3, yb, 0.12, 0.24, I); B(df, t - 0.11, t + 0.11, 0, 0.32, 0.12, 0.29, I); B(df, t - 0.11, t + 0.11, yb - 0.2, yb, 0.12, 0.29, I); }
+          for (const t of [-half + 0.86, HB.doorT - 1.32, HB.doorT + 1.32, half - 0.86]) { B(df, t - 0.06, t + 0.06, 0.3, yb, 0.12, 0.24, I); B(df, t - 0.11, t + 0.11, 0, 0.32, 0.12, 0.29, I); B(df, t - 0.11, t + 0.11, yb - 0.2, yb, 0.12, 0.29, I); }
           B(df, inT0, inT1, yb, yb + 0.16, 0.12, 0.27, I);
         }
         if (kind === "stone" && !lite) for (const sg of [-1, 1]) for (let y = 0.6, r = 0; y < pierTop - 0.4; y += 0.46, r++) { const l = r % 2 ? 0.5 : 0.78; B(df, sg < 0 ? -half - PSK - 0.05 : half - l, sg < 0 ? -half + l : half + PSK + 0.05, y, y + 0.4, PP, PP + 0.04, r % 2 ? WL : TD); }

@@ -823,6 +823,14 @@
       if (Q.awn === false || !l.pick) D.awn = false;
       if (K.snow && h(41) < K.snow) D.snow = true;
 
+      /* THE DOOR IS TO ONE SIDE in a third of them, a pane or a pier from the corner, never on the same side as next door's. It goes
+         into the lot itself: whoever walks to it, stands by it or sets something down before it reads l.door. */
+      const wide = Math.max(8, across - 2 * K.gap), most = wide / 2 - 3.1;
+      if (kind !== "bank" && D.lay !== "barn" && most > 1 && h(61) < 0.42) {
+        const T = +(Math.min(most, wide * (0.2 + 0.08 * h(62))) * (was[0] && was[0].T ? -Math.sign(was[0].T) : h(63) < 0.5 ? -1 : 1)).toFixed(2);
+        got.T = T; if (nx) { l.door.z += T; l.laneTarget.z += T; } else { l.door.x += T; l.laneTarget.x += T; }
+      }
+
       // how far back: room for its walk, or for its eaves, and ten metres of shop left; never on the neighbour's line
       const room = (deep - 10) / 2, over = Q.s === "alpine" ? 1.35 : 0.6;
       let walk = Q.w && kind !== "bank" && h(42) < Q.w ? Math.min(any(Q.wd, 43), room - 0.2) : 0; if (walk < 1.45) walk = 0;
@@ -839,7 +847,7 @@
       l.front = { wall, w: nx ? d : w, d: nx ? w : d, st, fh, reach: set, walk, dress: D,
         roof: D.form === "hip" ? "hip" : Q.s === "alpine" || Q.s === "harbour" || D.form === "gable" ? "gable" : "flat",
         blade: [jut, st > 1 ? fh + 1.75 : 3.2, jut > 1.2 ? 0.1 : 0.85] };
-      const opts = Object.assign({}, l.pick ? l.pick.opts : { retail: true, stairs: false, vacant: true }, { dress: D, fh });
+      const opts = Object.assign({}, l.pick ? l.pick.opts : { retail: true, stairs: false, vacant: true }, { dress: D, fh }); if (got.T) opts.doorT = got.T;
       if (l.front.roof !== "flat" || Q.s === "seafront" || Q.s === "pueblo") opts.openRoof = false;
       if (l.pick) { l.pick.opts = opts; l.pick.storeys = st; } else l.front.opts = opts;
       // what of a side wall shows over the house next door (the grammar's painted adverts): [the lower side's roof, the higher's]

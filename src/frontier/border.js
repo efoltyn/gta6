@@ -91,7 +91,7 @@
       for(let d=15;d<at.half;d+=6){
         const z=s*(d+3),y=Math.min(F.height(X,Z+s*d),F.height(X,Z+s*(d+6)),F.height(X,Z+z))-.4,h=4.4+.25*(H(X,Z+z,0xd1)-.5),top=y+h;
         // (five sheets to a length, one lapped over the next, each rusted its own way; the folds pressed into them)
-        for(let k=0;k<5;k++){const u=z-2.4+k*1.2,r=H(u,X,0xd2),e=h+.16*(H(u,X,0xd3)-.5);K.box(SHEET[Math.floor(r*3.99)],k%2*.022,y+e/2,u,.05,e,1.24);if(C.deviceClass!=="phone")for(let q=0;q<3;q++)K.box(SHEET[Math.floor(r*3.99)]+"D",k%2*.022,y+e/2,u-.4+q*.4,.09,e-.06,.09);}
+        const nS=C.deviceClass==="phone"?2:5,wS=6/nS;for(let k=0;k<nS;k++){const u=z-3+(k+.5)*wS,r=H(u,X,0xd2),e=h+.16*(H(u,X,0xd3)-.5);K.box(SHEET[Math.floor(r*3.99)],k%2*.022,y+e/2,u,.05,e,wS+.04);if(C.deviceClass!=="phone")for(let q=0;q<3;q++)K.box(SHEET[Math.floor(r*3.99)]+"D",k%2*.022,y+e/2,u-.4+q*.4,.09,e-.06,.09);}
         K.box("post",-.12,y+h/2+.2,s*d,.2,h+.5,.2);for(const q of [.14,.86])K.box("post",-.1,y+h*q,z,.08,.12,5.9);if(k9(d))K.box("whiteB",.075,y+h*.52,z,.02,.6,.9),K.box("redB",.09,y+h*.52+.2,z,.012,.12,.8);
         for(let k=0;k<4;k++)K.box("wire",(k%2-.5)*.34,top+.22+(k>1?.24:0),z,.025,.025,6.05);for(let k=0;k<5;k++){K.box("wire",0,top+.33,z-2.6+k*1.3,.5,.025,.025,.7,0,.6);K.box("wire",0,top+.33,z-2.2+k*1.3,.5,.025,.025,-.7,0,-.6);}
         K.solid(-.25,.25,z-3.05,z+3.05,y,top+.4);

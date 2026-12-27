@@ -189,7 +189,7 @@
     const list = kind === "bank" || kind === "security" || kind === "jewelry" ? S.at.filter((w) => /bench|tub|banco|planter|slab|logs/.test(w)) : S.at;
     for (const s of [-1, 1]) {
       if (!list.length || h(3 + s) >= (l.pick ? 0.9 : 0.4)) continue;
-      const what = list[Math.floor(h(9 + s) * list.length)], [hw, make] = AT[what], lo = 1.95 + hw, hi = half - 0.45 - hw; if (hi < lo) continue;
+      const what = list[Math.floor(h(9 + s) * list.length)], [hw, make] = AT[what], lo = s * q.dt + 1.95 + hw, hi = half - 0.45 - hw; if (hi < lo) continue;
       const t = lo + (hi - lo) * h(15 + s); wall.T = s * t; make(wall);
       if (!l.pick || what === "logs" || hi - t <= hw + 1 || h(21 + s) >= (q.lite ? 0.3 : 0.65)) continue;
       const rest = list.filter((w) => w !== what), [hw2, make2] = AT[rest[Math.floor(h(27 + s) * rest.length)] || what], t2 = t + hw + 0.25 + hw2;
@@ -225,23 +225,23 @@
   }
   // at the kerb: its own strip, a hand's breadth in from the edge of the street
   function atKerb(q) {
-    const { l, h, S, lane, nx, nz, tx, tz, lite, out } = q; if (!S.kerb || !lane || l.laneGap <= 1.9 || h(31) >= S.share) return;
+    const { l, h, S, lane, nx, nz, tx, tz, lite, out, dt } = q; if (!S.kerb || !lane || l.laneGap <= 1.9 || h(31) >= S.share) return;
     const e = l.laneGap - 0.42, g = writer(q.K, l.door.x - q.x0, l.door.z - q.z0, nx, nz, 0, lite), X = (t) => l.door.x + tx * t + nx * e, Z = (t) => l.door.z + tz * t + nz * e;
     const free = (t, r) => q.clear(X(t), Z(t), r * 0.5, lane) && q.open(X(t), Z(t), 0.7) && out.every((o) => Math.hypot(o.x - X(t), o.z - Z(t)) > o.r + r), put = (t, r) => out.push({ x: X(t), z: Z(t), r });
     if (S.kerb === "hitch") {
       for (const s of h(33) < 0.5 ? [-1, 1] : [1, -1]) {
-        const t = s * Math.min(3.9, q.lotHalf - 1.7); if (Math.abs(t) < 3.1 || !free(t - 1.4, 0.4) || !free(t + 1.4, 0.4) || !free(t, 0.4)) continue;
+        const t = s * Math.min(3.9, q.lotHalf - 1.7 - s * dt); if (Math.abs(t) < 3.1 || !free(t - 1.4, 0.4) || !free(t + 1.4, 0.4) || !free(t, 0.4)) continue;
         g.T = t; hitchRail(g, e, S, lite); put(t, 1.7);
-        const u = -s * Math.min(4.2, q.lotHalf - 1.4); if (h(35) < 0.35 && Math.abs(u) > 3 && free(u, 1)) { g.T = u; trough(g, e); put(u, 1.1); }
+        const u = -s * Math.min(4.2, q.lotHalf - 1.4 + s * dt); if (h(35) < 0.35 && Math.abs(u) > 3 && free(u, 1)) { g.T = u; trough(g, e); put(u, 1.1); }
         break;
       }
     } else if (S.kerb === "tubs") {
       const w = writer(q.K, l.door.x - q.x0 + nx * (e - 0.45), l.door.z - q.z0 + nz * (e - 0.45), nx, nz, 0, lite);
-      for (const t of [-3.1, 3.1]) if (free(t, 0.5)) { w.T = t; AT.tub[1](w); put(t, 0.5); }
+      for (const t of [-3.1, 3.1]) if (Math.abs(t + dt) < q.lotHalf - 0.5 && free(t, 0.5)) { w.T = t; AT.tub[1](w); put(t, 0.5); }
     } else {
-      const line = SLUNG[S.kerb], pitch = line ? 1.9 : 1.7, m = Math.floor((q.lotHalf - 0.6) / pitch); let last = null;
+      const line = SLUNG[S.kerb], pitch = line ? 1.9 : 1.7, m = Math.floor((q.lotHalf - 0.6 + Math.abs(dt)) / pitch); let last = null;
       for (let i = -m; i <= m; i++) {
-        const t = i * pitch; if (Math.abs(t) < 1.3 || !free(t, 0.2)) { last = null; continue; }
+        const t = i * pitch; if (Math.abs(t) < 1.3 || Math.abs(t + dt) > q.lotHalf - 0.6 || !free(t, 0.2)) { last = null; continue; }
         g.T = t; POST[S.kerb](g, e, S.paint); put(t, 0.35);
         if (line && last != null) sling(g, e, last - t, line[0], line[1], lite);
         last = t;
@@ -286,7 +286,7 @@
       if (tired()) { yield; tired(true); }
       // one lot in its own terms: `at` is t along its front and n behind its middle, in the kit's frame
       const nx = l.door.nx, nz = l.door.nz, tx = -nz, tz = nx, cx = l.cx - town.x, cz = l.cz - town.z;
-      const q = { K, S, l, f, out, clear, open, lite, high, nx, nz, tx, tz, cx, cz, x0: town.x, z0: town.z, lane: lay.lanes.find((s) => s.name === l.street),
+      const q = { K, S, l, f, out, clear, open, lite, high, nx, nz, tx, tz, cx, cz, dt: (l.door.x - l.cx) * tx + (l.door.z - l.cz) * tz, x0: town.x, z0: town.z, lane: lay.lanes.find((s) => s.name === l.street),
         half: (nx ? f.d : f.w) / 2, deep: (nx ? f.w : f.d) / 2, lotHalf: (nx ? l.d : l.w) / 2, lotDeep: (nx ? l.w : l.d) / 2,
         h: (k) => H(l.cx + k * 0.77, l.cz - k * 1.9, 0x6b), at: (t, n) => [cx + tx * t - nx * n, cz + tz * t - nz * n] };
       byWall(q); atKerb(q); sideStubs(q); yard(q);

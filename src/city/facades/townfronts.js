@@ -132,8 +132,9 @@
   TP.walk = function (H, o) {
     const f = H.df, d = o.d, t0 = o.t0 != null ? o.t0 : -f.span / 2, t1 = o.t1 != null ? o.t1 : f.span / 2, y = o.y || 2.72, pw = o.post || 0.16, lite = H.ctx.lite;
     if (o.deck != null) { H.fb(f, t0, t1, -0.3, 0.1, 0.12, d, o.deck); if (o.kind !== "arcade") H.cover([H.at(f, t0, 0.108, 0.12), H.at(f, t1, 0.108, 0.12), H.at(f, t1, 0.108, d), H.at(f, t0, 0.108, d)], [0, 1, 0], "plank", o.deck, { bare: true }); H.platF(f, t0, t1, 0, d, 0.1); }
-    const n = Math.max(2, Math.round((t1 - t0) / (o.bay || 3))), po = d - pw / 2 - 0.05, ts = [], clr = H.doorW / 2 + 0.4 + pw / 2;
-    for (let i = 0; i <= n; i++) { let t = t0 + pw / 2 + 0.03 + (t1 - t0 - pw - 0.06) * i / n; if (Math.abs(t) < clr) { if (i === n / 2) { ts.push(-clr, clr); } continue; } ts.push(t); }
+    const n = Math.max(2, Math.round((t1 - t0) / (o.bay || 3))), po = d - pw / 2 - 0.05, ts = [], clr = H.doorW / 2 + 0.4 + pw / 2, dt = H.doorT; let split = false;
+    for (let i = 0; i <= n; i++) { let t = t0 + pw / 2 + 0.03 + (t1 - t0 - pw - 0.06) * i / n; if (Math.abs(t - dt) < clr) { if (!split && i && i < n) { split = true; for (const s of [dt - clr, dt + clr]) if (s > t0 + 0.9 && s < t1 - 0.9) ts.push(s); } continue; } ts.push(t); }
+    for (let i = ts.length - 2; i > 0; i--) if (split && Math.abs(Math.abs(ts[i] - dt) - clr) > 1e-6 && (ts[i + 1] - ts[i] < 0.9 || ts[i] - ts[i - 1] < 0.9)) ts.splice(i, 1);      // (two posts for the one in the way of the door, and none close by them)
     const floors = o.kind === "gallery" ? Math.min(2, H.ST) : 1, beam = o.beam || 0.24;
     if (o.kind === "arcade") {
       const th = Math.max(0.5, pw);

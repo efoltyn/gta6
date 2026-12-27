@@ -230,6 +230,7 @@
     H.doorSide = ctx.doorSide | 0;
     H.noDoor = !!ctx.noDoor;
     H.doorW = ctx.doorW || 1.6;
+    H.doorT = ctx.doorT || 0;                   // the door's place along its face, from the middle
     H.doorH = ctx.doorH || 2.25;
     H.driveIn = !!(ctx.showroom || ctx.garageGround);
     H.unit = Math.min(H.W, H.D);
@@ -440,7 +441,7 @@
     // the door's hole and the band a window must keep off it
     H.doorHole = function () {
       if (H.noDoor || H.driveIn) return null;
-      return { s: H.doorSide, f: H.df, k: -1, door: true, t: 0, w: H.doorW, t0: -H.doorW / 2 - 0.02, t1: H.doorW / 2 + 0.02, y0: -0.4, y1: H.doorH + 0.02 };
+      return { s: H.doorSide, f: H.df, k: -1, door: true, t: H.doorT, w: H.doorW, t0: H.doorT - H.doorW / 2 - 0.02, t1: H.doorT + H.doorW / 2 + 0.02, y0: -0.4, y1: H.doorH + 0.02 };
     };
     H.DOOR_CLEAR = H.doorW / 2 + 0.85;          // the host splits windows round +-(doorW/2 + 0.75)
     // the window width a storey of a face needs so the host never forces one

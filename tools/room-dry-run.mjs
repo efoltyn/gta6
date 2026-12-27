@@ -4,6 +4,7 @@
 //   node tools/room-dry-run.mjs                     every trade at 16x14, the civic halls at 26x24
 //   node tools/room-dry-run.mjs gym:IRON:20x18 "food:DOCKSIDE CHOWDER:16x14:1"
 //   ... --phone                                   as a phone builds it
+//   ... --doort=3.4                               its street door that far from the middle of its front (a Frontier town's)
 //   ... --shot DIR                                a rough PNG of each from inside the door, a front corner and the counter
 //                                                 (tools/room-raster.mjs: flat texture, baked light; the real look is tools/lab/run.mjs --kit shoproom)
 import { readFileSync } from "node:fs";
@@ -33,11 +34,12 @@ Array.from(new Set(res.files.concat(["src/systems/pushables.js", "src/city/fitou
 const boot = Date.now() - t0;
 const ALL = "food:SUNSET DINER;food:DOCKSIDE CHOWDER::1;food:LUCKY NOODLE HOUSE;food:MARIO PIZZA;food:TACO LOCO;food:CORNER CAFE;food:LE PETIT BISTRO;food:GELATO ROMA;food:THE BAKERY;food:DELI;food:PRIME BUTCHER;food:FISH MARKET;store:CORNER STORE;store:LIQUOR;store:SECOND STORY BOOKS;store:GENERAL STORE;hardware:HAMMER AND NAIL HARDWARE;hardware:AUTO PARTS;electronics:CELL PHONES;electronics:ISLAND OPTICS;electronics:CAMERA SHOP;electronics:VOLT ELECTRONICS;bar:THE ANCHOR PUB::1;bar:SILVER SPUR SALOON::1;bar:HARBOR LIGHT::1;bar:SUMMIT LODGE::1;bar:GRANGE HALL::1;barber:FRESH CUTS;pharmacy:CROWNHILL PHARMACY;hospital:CITY HOSPITAL:22x20;gym:IRON TEMPLE:20x18;gas:LAST FUEL::1;security:SHERIFF;eyewear:CLEAR VIEW;clothing:THREADS;guns:AMMO;jewelry:CARAT;pawn:LAST CHANCE PAWN;carlot:PRESTIGE AUTO:24x20;casino:LUCKY 7:26x22;chop:CHOP SHOP:18x16;drugs:THE HOUSE;bank:FIRST NATIONAL:22x20;cityhall:CITY HALL:24x22;courthouse:COURTHOUSE:26x24;postoffice:POST OFFICE:24x22;library:LIBRARY:26x24;firestation:ENGINE CO 7:24x24;dmv:DMV:24x22;federal:FEDERAL BUILDING:26x24;cityannex:CITY ANNEX:24x22;transit:TERMINAL:26x22;raceway:RACEWAY:26x22;lodging:HARBOR INN:18x16;realtor:REALTY:16x14";
 const si = process.argv.indexOf("--shot"), DIR = si > 0 ? process.argv[si + 1] : null;
-const args = process.argv.slice(2).filter((a, i) => a !== "-v" && a !== "--phone" && (si < 0 || (i + 2 !== si && i + 2 !== si + 1))), rooms = (args.length ? args.join(";") : ALL).split(";");
+const DT = +(process.argv.find((a) => a.startsWith("--doort=")) || "=0").split("=")[1];
+const args = process.argv.slice(2).filter((a, i) => a !== "-v" && !a.startsWith("--doort=") && a !== "--phone" && (si < 0 || (i + 2 !== si && i + 2 !== si + 1))), rooms = (args.length ? args.join(";") : ALL).split(";");
 let bad = 0;
 for (const r of rooms) {
   const w = { scene: C.CBZ.scene, _room: null }, n0 = errs.length, t = Date.now(); let p;
-  try { C.__w = w; C.__r = r; vm.runInContext("CBZ.lab.registry.kits.shoproom.setup(__w, { rooms: __r })", C, { timeout: 6000 }); p = C.CBZ.lab.registry.kits.shoproom.probe(w); } catch (e) { p = { ok: false, summary: r + " THREW " + e.stack.split("\n").slice(0, 4).join(" | ") }; }
+  try { C.__w = w; C.__r = r; C.__t = DT; vm.runInContext("CBZ.lab.registry.kits.shoproom.setup(__w, { rooms: __r, doort: __t })", C, { timeout: 6000 }); p = C.CBZ.lab.registry.kits.shoproom.probe(w); } catch (e) { p = { ok: false, summary: r + " THREW " + e.stack.split("\n").slice(0, 4).join(" | ") }; }
   if (DIR && w._room) { const q = r.split(":"), [W0, D0] = (q[2] || "16x14").split("x").map(Number), id = (q[0] + "_" + q[1]).replace(/\W+/g, "_").toLowerCase();
     const V = q[5] ? [q[5].split(",").map(Number)] : [[Math.min(1.2, W0 / 2 - 1), 1.7, D0 / 2 - 1.0, -W0 * 0.12, 1.15, -D0 * 0.3], [-(W0 / 2 - 1.6), 1.7, D0 / 2 - 1.4, W0 * 0.25, 1.15, -D0 * 0.35], [W0 / 2 - 1.2, 1.7, -D0 * 0.12, -W0 * 0.3, 1.15, D0 * 0.45]];
     V.forEach((v, i) => shoot(C.THREE, C.CBZ.scene, v.slice(0, 3), v.slice(3), DIR + "/" + id + "_" + i + ".png")); }
