@@ -1581,6 +1581,8 @@
     opts = opts || {};
     const G0 = CBZ.game;
     if (!G0 || G0.mode !== "escape" || G0.state !== "playing" || !(radius > 0)) return 0;
+    // running water or a machine beside it covers anything but a shot (systems/prisonsound.js)
+    if (CBZ.prisonNoiseMask && !/gun|explosion|alarm/.test(String(opts.type || ""))) radius *= CBZ.prisonNoiseMask(x, z);
     // every brain in earshot hears it (the yard scatters from a gunshot);
     // WHICH screws walk over is decided below
     if (CBZ.prisonBrain && CBZ.prisonBrain.noise) CBZ.prisonBrain.noise(x, z, radius, opts.type, opts.player ? player : null);

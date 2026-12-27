@@ -838,15 +838,6 @@
   CBZ.TOWER_DECK = TOWER_DECK;
   CBZ.guardTower = guardTower;
   CBZ.prisonTowers = towerRecs;   // entities/towerwatch.js posts an officer on each manned one
-  // the tower whose catwalk (x, z, y) is on, or null (towerwatch.js, capture.js)
-  CBZ.prisonTowerAt = function (x, z, y, pad) {
-    for (let i = 0; i < towerRecs.length; i++) {
-      const T = towerRecs[i];
-      if (y != null && (y < T.floor - 0.6 || y > T.floor + 3)) continue;
-      if (Math.hypot(x - T.x, z - T.z) < T.deckR + (pad || 0)) return T;
-    }
-    return null;
-  };
 
   /* ==========================================================
      6. CHAIN-LINK FENCE.
@@ -997,7 +988,6 @@
     root().add(m);
     return m;
   }
-  CBZ.prisonSign = signPlate;
 
   /* ==========================================================
      7. FLOODLIGHT MAST. 18 m, four heads on a crossarm, on the flood
@@ -1048,7 +1038,7 @@
         `program` names what the patch is for; the audit sums it.
      ========================================================== */
   const programs = [];
-  if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () { programs.length = fenceRuns.length = towerRecs.length = 0; for (const k of Array.from(MATS.keys())) if (/^lit:/.test(k)) MATS.delete(k); });          // (the jail is taken down: core/prisonlazy.js)
+  if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () { if (CBZ.prisonPlumbing) CBZ.prisonPlumbing.length = 0; programs.length = fenceRuns.length = towerRecs.length = 0; for (const k of Array.from(MATS.keys())) if (/^lit:/.test(k)) MATS.delete(k); });          // (the jail is taken down: core/prisonlazy.js)
   // THE ONE GROUND-LAYER RULE, shared by every flat patch in the prison
   // (world/ground.js's base/yard/walkway, world/southblock.js's apron, path
   // and court, and ground() below). Lower patch => pushed further back, so
@@ -1092,6 +1082,7 @@
     m.rotation.x = -Math.PI / 2; m.position.set(x, y, z);
     m.receiveShadow = true;
     m.userData.ground = kind;
+    if (kind === "turf") { mat.userData.prKind = 5; m.userData.dynamic = true; }      // worn where men walk (world/prisonlook.js)
     root().add(m);
     if (o.program) programs.push({ id: o.program, x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, m2: w * d });
     return m;
@@ -1106,7 +1097,6 @@
     c.setRGB((c.r * 0.7 + g * 0.3) * 0.84, (c.g * 0.7 + g * 0.3) * 0.84, (c.b * 0.7 + g * 0.3) * 0.84);
     return addBox(x, y != null ? y : 0.023, z, w, 0.004, d, c.getHex(), { cast: false });
   }
-  CBZ.prisonPaint = paint;
   function program(id, x0, x1, z0, z1) { programs.push({ id, x0, x1, z0, z1, m2: (x1 - x0) * (z1 - z0) }); }
 
   /* ==========================================================
@@ -1682,7 +1672,16 @@
      chase with the basin and push-button tap on top, the bowl with its
      rolled rim cantilevered off the front, no seat. (x, z) is the wall-face
      point it stands against; `face` is the unit direction into the room. */
+  /* EVERY FITTING WITH WATER IN IT (world/prisonworks.js runs them). A record:
+     x, z the unit, y its floor, out {x,z} into the room; bowl {x,y,z,r} the
+     pan at its water line, spout {x,y,z} + basinY where the stream lands,
+     head {x,y,z} a rose, btn / flushBtn where the finger goes, cell its cell,
+     valve true = a tap that stays on until it is shut. */
+  if (!CBZ.prisonPlumbing) CBZ.prisonPlumbing = [];
   function combi(x, z, fx, fz) {
+    const W = function (d, y, lat) { return { x: x + fx * d + fz * (lat || 0), y: y, z: z + fz * d - fx * (lat || 0) }; };
+    CBZ.prisonPlumbing.push({ x: x + fx * 0.2, z: z + fz * 0.2, y: 0, out: { x: fx, z: fz }, bowl: Object.assign(W(0.44, 0.402), { r: 0.165 }), spout: W(0.12, 1.17), basinY: 1.15,
+      btn: W(0.10, 1.24), flushBtn: W(0.275, 0.92, 0.18), cell: null });
     const ss = skin("steel", 0xc9ced3, 0.28), dark = skin("steel", 0x6b7480, 0.4);
     const ry = Math.atan2(fx, fz);
     rbox(x, z, ry, 0, 0.56, 0.13, 0.62, 1.12, 0.26, ss, { uv: 1 });              // the chase

@@ -80,11 +80,6 @@
                               Phone — what was taken off men on the way in.
      SEGREGATION              Contraband Map, in the one block nobody walks.
 
-   ---- FLAGS AND THE REVERT ----------------------------------------------
-   PRISON_WINGS_V1 = false  -> this file draws nothing and world/yard.js's
-   walls close back up (it reads the same flag for its four gate gaps), so
-   the compound is byte-for-byte the 1.8 ha it was. One line.
-
    Ratchet: CBZ.prisonWingsAudit() — `unreachable` (a locked thing with no
    route in the build) and `orphanGates` (a gap cut in a wall with no gate
    in it, i.e. a hole in the perimeter) and `doorsInWalls` (a leaf that
@@ -93,9 +88,6 @@
 (function () {
   "use strict";
   const CBZ = window.CBZ;
-  // This file's CONFIG defaults are published at parse: other files read
-  // them before (or without) the prison ever being built.
-  if (CBZ.CONFIG.PRISON_WINGS_V1 == null) CBZ.CONFIG.PRISON_WINGS_V1 = true;
   // Built when the prison is first needed, as if at this script's parse
   // point (core/prisonlazy.js). Body left at its old indent.
   CBZ.definePrison("world/prisonwings.js", function () {
@@ -104,12 +96,6 @@
   const { addBox } = CBZ;
   const ROOT = CBZ.prisonRoot || CBZ.scene;
   const PD = CBZ.prisonDress || null;              // world/cafeteria.js; degrade-safe
-
-  CBZ.CONFIG = CBZ.CONFIG || {};
-  // Declared with the idempotent `== null` idiom world/southblock.js documents:
-  // world/yard.js parses BEFORE this file and reads the same flag for its gate
-  // gaps, so whichever runs first sets it and the other no-ops.
-  if (!CBZ.CONFIG.PRISON_WINGS_V1) return;
 
   const OUT = CBZ.WORLD.wings || { x0: -124, x1: 124, z0: -116, z1: 128 };
   const N = CBZ.WORLD.northYard, S = CBZ.WORLD.southBlock;
@@ -295,41 +281,18 @@
     // the shut leaf: its own slab, floor to frame head (world/corridorkit.js
     // leafCollider), not the wall's whole depth to the sky
     d.collider = CK.leafCollider(d.set, a0, a1, 0, cfg.h || DH, leaf);
-    d.collider.door = true;
-    d._colSet = function (on) {
-      if (on) {
-        if (d._colIn) return;
-        if (CBZ.colliderAdd) CBZ.colliderAdd(d.collider);
-        else { CBZ.colliders.push(d.collider); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
-        d._colIn = true;
-      } else {
-        if (!d._colIn) return;
-        if (CBZ.colliderRemove) CBZ.colliderRemove(d.collider);
-        else { const ci = CBZ.colliders.indexOf(d.collider); if (ci >= 0) { CBZ.colliders.splice(ci, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
-        d._colIn = false;
-      }
-    };
-    d._colSet(true);
-    if (CBZ.losBlockers) for (const sl of d.slabs) CBZ.losBlockers.push(sl);
-    d.setOpen = function (v, quiet) {
+    CK.hang(d, { cols: [d.collider], slabs: d.slabs, pose: d.set.set });
+    d.setOpen = function (v, quiet, by) {
       v = !!v;
       if (v === d.open) return v;
       d.open = v;
-      // SOLID UNTIL IT HAS MOVED: an opening leaf keeps its collider until it
-      // has swung 40% clear (the tick below drops it); a blown one is a hole
-      // now, and a closing one is solid at once.
-      if (v && d.blown) d._colSet(false);
-      else if (!v) d._colSet(true);
-      if (CBZ.losBlockers) for (const sl of d.slabs) {
-        const li = CBZ.losBlockers.indexOf(sl);
-        if (v && li >= 0) CBZ.losBlockers.splice(li, 1);
-        else if (!v && li < 0) CBZ.losBlockers.push(sl);
-      }
+      d.shutHard = !v && by === "player";
+      d.go(v, quiet);
+      if (v && d.blown) d.solid(false);
       if (d.lamp) {
         d.lamp.material.color.setHex(v ? 0x39ff88 : 0xff3b3b);
         d.lamp.material.emissive.setHex(v ? 0x14c258 : 0xff0000);
       }
-      if (!quiet && CBZ.worldSfx) CBZ.worldSfx(v ? "door_open" : "door_close", d.x, d.z, { ref: 10 });
       if (!v) d.picked = 0;
       return v;
     };
@@ -349,7 +312,7 @@
           if (CBZ.breachBlowOut) CBZ.breachBlowOut(d.pivots, hit, { owner: "door:" + d.id, lb: hit && hit.lb });
           for (const p of d.pivots) p.visible = false;
           d.blown = true; d.setOpen(true);
-          d._colSet(false);
+          d.solid(false);
         },
       });
     }
@@ -385,7 +348,7 @@
         // a cage you picked open you may pull to again with the same pick
         return !!(d.pick && d.open && hasItem("Lockpick"));
       },
-      set: function (v) { d.setOpen(v); return d.open === !!v; },
+      set: function (v, by) { d.setOpen(v, false, by); return d.open === !!v; },
     });
     doors.push(d);
     return d;
@@ -396,8 +359,7 @@
         a bigger empty field.
 
         world/yard.js leaves a 6 m gap in each of the four inner boundary
-        walls when this flag is on (it reads PRISON_WINGS_V1, declared
-        above). This file is what stands in the gaps; if it did not, the
+        walls. This file is what stands in the gaps; if it did not, the
         compound would have four holes in it, which is why the audit counts
         exactly that (`orphanGates`).
 
@@ -1640,7 +1602,7 @@
      metre of service gap between them, vented doors, and the duty screens on
      their tops at reading height. (Where eight 3 m black slabs used to hang
      with nothing behind them.) */
-  const cab = K.skin("steel", 0x2a2f38, 0.5), vent = K.skin("steel", 0x1a1d22, 0.7);
+  const vent = K.skin("steel", 0x1a1d22, 0.7);
   for (let i = 0; i < 4; i++) {
     const x = -12.6 + i * 8.4;
     const c = addBox(x, 1.0, -107.2, 7.4, 2.0, 1.0, 0x2a2f38, { solid: true });
@@ -1748,15 +1710,7 @@
       for (let i = 0; i < doors.length; i++) if (doors[i].keys) CBZ.cityLockRegister(doors[i].id);
     }
     for (let i = 0; i < doors.length; i++) {
-      const d = doors[i];
-      const want = d.open ? 1 : 0;
-      if (d.t !== want) {
-        // (one leaf's weight for every door in the game: systems/bodydoors.js swing)
-        if (CBZ.bodyDoors && CBZ.bodyDoors.swing) CBZ.bodyDoors.swing(d, want, dt); else d.t += (want - d.t) * Math.min(1, dt * 4.4);
-        if (Math.abs(want - d.t) < 0.01 && !(want === 1 && Math.abs(d.tv || 0) > 0.12)) d.t = want;
-        d.set.set(d.t);
-        if (want === 1 && d.t >= 0.4 && d._colIn) d._colSet(false);
-      }
+      doors[i].move(dt);                     // one leaf's weight for every door (corridorkit.js hang)
     }
     if (g.state !== "playing") return;
     const P = CBZ.player && CBZ.player.pos;
@@ -1820,7 +1774,7 @@
       d.blown = false; d.picked = 0; d.shutT = 0;
       for (const p of d.pivots) p.visible = true;
       d.setOpen(false, true);
-      d.t = 0; d.set.set(0);
+      d.snap(false);
     }
     RELEASE.thrown = false;
     releaseLamp.material.color.setHex(0xff3b3b);

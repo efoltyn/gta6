@@ -1129,6 +1129,7 @@
   function doorPoint(s) { return dsafe(function () { return s.at(); }, null); }
   function doorIsOpen(s) { return dsafe(function () { return !!s.isOpen(); }, false); }
   function doorGone(s) { return dsafe(function () { return !!(s.permanent && s.permanent()); }, true); }
+  function gameT() { return (CBZ.game && CBZ.game.elapsed) || 0; }
   function doorCred(s) { return dsafe(function () { return !!s.canUse(); }, false); }
   function doorD2(s) {
     const p = doorPoint(s);
@@ -1155,9 +1156,13 @@
     // leaf to, a cell that is not yours, a seg door, a sally gate.
     if (want && !doorCred(s)) { doorDeny(s); return "denied"; } // the open path's own keys
     const spot = doorTouchSpot(s);                      // the leaf's face as it stood when the hand went to it
-    dsafe(function () { return s.set(want); }, false);
+    dsafe(function () { return s.set(want, "player"); }, false);
     if (doorIsOpen(s) !== want) return "refused";
     s._latch = !want;                                   // shutting it LATCHES it shut
+    // ...and an officer stood beside it does not card it open again in your
+    // face: the readers wait a few seconds after a door is shut on purpose
+    // (systems/bodydoors.js openerNear). One who walks INTO it still opens it.
+    s._shutBy = want ? 0 : gameT() + 4;
     handOnDoor(s, spot);
     // the block notices a door opened off the clock (systems/prisondoorwatch.js)
     if (CBZ.prisonDoorWatch && CBZ.prisonDoorWatch.acted) dsafe(function () { return CBZ.prisonDoorWatch.acted(s, want); }, null);
@@ -1315,6 +1320,98 @@
     if (!v) return null;
     return doorAct(t.s, !doorIsOpen(t.s));
   };
+  /* WHERE A DOOR IS, FOR A FINGER. The nearest slab of it on the floor plan
+     (a 2.4 m pair is as near as its near jamb, not its middle), and which
+     door's OPENING a ray goes through. A door that stands open is a hole with
+     its leaves folded out of the way: a tap on the doorway used to go through
+     it and land on a man or another door forty metres down the yard, so a door
+     you had opened could not be shut again. The opening is the door. Only the
+     one you are stood at (within `reach`), never one between you and the
+     camera behind your back. -> { s, t } with t the ray's own length. */
+  CBZ.prisonDoorDist = function (id) {
+    const s = doorById(id), P = player && player.pos;
+    if (!s || !P) return Infinity;
+    const b = doorBoxes(s);
+    let d = Infinity;
+    for (let i = 0; i < b.length; i++) d = Math.min(d, slabDist(b[i], P.x, P.z));
+    return d < Infinity ? d : Math.sqrt(doorD2(s));
+  };
+  const _rayAt = { x: 0, y: 0, z: 0 };
+  function rayBox(r, x0, y0, z0, x1, y1, z1) {
+    const o = r.origin, d = r.direction;
+    let a = 0, b = Infinity;
+    for (let k = 0; k < 3; k++) {
+      const oo = k === 0 ? o.x : k === 1 ? o.y : o.z, dd = k === 0 ? d.x : k === 1 ? d.y : d.z;
+      const lo = k === 0 ? x0 : k === 1 ? y0 : z0, hi = k === 0 ? x1 : k === 1 ? y1 : z1;
+      if (Math.abs(dd) < 1e-9) { if (oo < lo || oo > hi) return -1; continue; }
+      let p = (lo - oo) / dd, q = (hi - oo) / dd;
+      if (p > q) { const w = p; p = q; q = w; }
+      if (p > a) a = p;
+      if (q < b) b = q;
+      if (a > b) return -1;
+    }
+    return a;
+  }
+  CBZ.prisonDoorwayHit = function (ray, reach) {
+    const P = player && player.pos;
+    if (!P || !ray) return null;
+    reach = reach || 3.2;
+    let s = null, best = Infinity;
+    for (let i = 0; i < doorSpecs.length; i++) {
+      const q = doorSpecs[i];
+      if (doorGone(q)) continue;
+      const b = doorBoxes(q);
+      for (let j = 0; j < b.length; j++) {
+        const c = b[j];
+        if (slabDist(c, P.x, P.z) > reach) continue;
+        const fy = doorFloor(q, c);
+        if (Math.abs(fy - (P.y || 0)) > 1.2) continue;
+        const y1 = Math.min(fy + 3.2, c.y1 != null ? c.y1 : fy + 2.4);
+        const t = rayBox(ray, c.minX, fy, c.minZ, c.maxX, y1, c.maxZ);
+        if (t < 0 || t >= best) continue;
+        // on the far side of you from the lens, or you are standing in it
+        _rayAt.x = ray.origin.x + ray.direction.x * t - P.x;
+        _rayAt.z = ray.origin.z + ray.direction.z * t - P.z;
+        if (slabDist(c, P.x, P.z) > 0.35 && _rayAt.x * ray.direction.x + _rayAt.z * ray.direction.z < 0) continue;
+        best = t; s = q;
+      }
+    }
+    return s ? { s: s, t: best } : null;
+  };
+
+  /* ONE WAY TO ASK A DOOR ANYTHING, for everybody who is not the player's own
+     hand: the schedule, an officer on a round, a man on his way to work.
+       isOpen(id)          it stands open (or is a hole)
+       canPass(id, who)    may this body go through it now, opening it himself
+                           if he must (no `who`: the player)
+       open / close(id, who)  who opens it if he may; without a `who` it is
+                           the control room's release, which asks nobody.
+                           -> true when the door ends up as asked
+     The leaf, the steel, the sound and the sight line all follow from the
+     door's own body (world/corridorkit.js hang, world/cellblock.js runLeaf). */
+  function mayPass(s, who) {
+    if (doorGone(s) || doorIsOpen(s)) return true;
+    if (!who || who === player) return doorCred(s);
+    const B = CBZ.bodyDoors;
+    return !!(B && B.prisonMay && B.prisonMay(s, who));
+  }
+  function moveFor(id, want, who) {
+    const s = doorById(id);
+    if (!s) return false;
+    if (doorGone(s)) return want;
+    if (doorIsOpen(s) === want) return true;
+    if (who === player) { const r = doorAct(s, want); return r === "opened" || r === "closed"; }
+    if (want && who && !mayPass(s, who)) return false;
+    dsafe(function () { return s.npcSet ? s.npcSet(want) : s.set(want); }, false);
+    return doorIsOpen(s) === want;
+  }
+  CBZ.prisonDoors = {
+    get: doorById,
+    isOpen: function (id) { const s = doorById(id); return !!s && (doorGone(s) || doorIsOpen(s)); },
+    canPass: function (id, who) { const s = doorById(id); return !s || mayPass(s, who); },
+    open: function (id, who) { return moveFor(id, true, who); },
+    close: function (id, who) { return moveFor(id, false, who); },
+  };
   // what the leaf in front of you says right now (the census reads this)
   CBZ.prisonDoorTarget = function () {
     const t = doorTarget(true);
@@ -1323,7 +1420,7 @@
     return { id: t.s.id, d: t.d, at: t.at, verb: v ? v.verb : null, sub: v ? v.sub || "" : "" };
   };
   /* THE RATCHET. `doors` is every declared leaf; `closeable` is the number
-     that expose the verb RIGHT NOW (open, not blown, credential in hand) and
+     that expose the verb RIGHT NOW (open, not blown: closing takes no key) and
      is the number the owner asked to stop being zero. `latched` may only be
      non-zero while the player is stood at a door he shut himself. */
   CBZ.prisonDoorAudit = function () {
@@ -1336,7 +1433,7 @@
       if (g2) gone++;
       if (c) cred++;
       if (l) latched++;
-      if (o && !g2 && c) closeable++;
+      if (o && !g2) closeable++;                        // closing asks for no key (doorAct)
       // -1 = the spec declares no collider; otherwise 1 when the leaf is
       // solid right now. A closed door must read 1, an open one 0.
       let col = -1;
@@ -1970,20 +2067,8 @@
         readerLamp("lock", 0);
       }
     }
-    // THE LEAF TRAVELS BOTH WAYS NOW. It used to only ever rise (the `t < 1`
-    // ramp), because CBZ.closeDoor teleported it back to closedY — which is
-    // right for a lockdown SLAM and for the run reset, and wrong for a hand
-    // on the door. closeDoor(true) leaves t alone and this ramp lowers it at
-    // the same 1.6 rate it raises. Same authored pocket, one direction added.
-    {
-      const want = door.open ? 1 : 0;
-      if (door.t !== want) {
-        const step = dt * 1.6;
-        door.t = want > door.t ? Math.min(want, door.t + step) : Math.max(want, door.t - step);
-        if (door.drive) door.drive(door.t);
-        else door.mesh.position.y = door.closedY + door.t * (door.travel || 8);
-      }
-    }
+    // the pair swings, stops on a body, and lands (world/corridorkit.js hang)
+    door.move(dt);
 
     // ---- breaker box power sabotage ----
     const breaker = CBZ.breaker;

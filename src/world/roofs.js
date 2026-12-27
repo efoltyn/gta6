@@ -54,7 +54,6 @@
    — lit through the working day, dead at lights-out, dark under a breaker
    sabotage. Nobody had to edit those files, and nothing prints.
 
-   Flags PRISON_ROOFS_V1 (the lids) · PRISON_ROOF_LIGHTS (the fittings).
    Ratchet: CBZ.prisonRoofAudit().uncovered — indoor rooms with no ceiling
    — pinned at 0, and .unlit — roofed rooms with no scheduled fitting —
    pinned at 0 with it.
@@ -62,10 +61,6 @@
 (function () {
   "use strict";
   const CBZ = window.CBZ;
-  // This file's CONFIG defaults are published at parse: other files read
-  // them before (or without) the prison ever being built.
-  if (CBZ.CONFIG.PRISON_ROOFS_V1 == null) CBZ.CONFIG.PRISON_ROOFS_V1 = true;
-  if (CBZ.CONFIG.PRISON_ROOF_LIGHTS == null) CBZ.CONFIG.PRISON_ROOF_LIGHTS = true;
   // Built when the prison is first needed, as if at this script's parse
   // point (core/prisonlazy.js). Body left at its old indent.
   CBZ.definePrison("world/roofs.js", function () {
@@ -74,10 +69,6 @@
   const WORLD = CBZ.WORLD || {};
   const PD = CBZ.prisonDress || null;
   const KIT = CBZ.prisonKit || null;
-
-  CBZ.CONFIG = CBZ.CONFIG || {};
-  const ON = CBZ.CONFIG.PRISON_ROOFS_V1 !== false;
-  const LIT = CBZ.CONFIG.PRISON_ROOF_LIGHTS !== false;
 
   const T = 0.30;               // slab thickness (the cell roof's own RT)
   const C_SOFFIT = 0x6a727d;    // cellblock.js C_ROOF — the ceiling colour the
@@ -97,7 +88,7 @@
           plant  false = a bare deck (a hut), else a rooftop unit + stack
      ========================================================== */
   function prisonRoof(cfg) {
-    if (!ON || !cfg) return null;
+    if (!cfg) return null;
     const over = cfg.over != null ? cfg.over : 0.25;
     const x0 = Math.min(cfg.x0, cfg.x1) - over, x1 = Math.max(cfg.x0, cfg.x1) + over;
     const z0 = Math.min(cfg.z0, cfg.z1) - over, z1 = Math.max(cfg.z0, cfg.z1) + over;
@@ -228,7 +219,7 @@
        also how the fitting joins the schedule (world/cafeteria.js queues
        every emissive mesh the kit draws and §4 below flushes the queue). ---- */
   function fitOut(room, top) {
-    if (!LIT || !PD || typeof PD.strip !== "function") return 0;
+    if (!PD || typeof PD.strip !== "function") return 0;
     const n = room.lights | 0;
     if (n <= 0) return 0;
     const R = room.r;
@@ -278,6 +269,27 @@
     if (rec && rec.id === room.id) rec.lights = room.made;
   }
 
+  /* THE WING'S ROOF LIGHTS FROM OUTSIDE. Eight glazed panels light the hall
+     (world/cellblock.js ROOF_LIGHTS, the same numbers): on the deck each is a
+     concrete curb with a low pitched lantern on it, two slopes of wired glass
+     on steel bars and a lead ridge, seen from every tower and from the air. */
+  if (KIT) (function lanterns() {
+    const curb = KIT.skin("concrete", C_KERB), bar = KIT.skin("galv", 0x8e959c), glass = KIT.skin("steel", 0x2c3a44, 0.16);
+    const Y = WH + T, HX = 1.7, HZ = 2.3, RISE = 0.62, CH = 0.28, sl = Math.hypot(HX, RISE), ang = Math.atan2(RISE, HX), NC = { cast: false };
+    for (const z of [-33.75, -26.25, -18.75, -11.25]) for (const sx of [-3, 3]) {
+      for (const e of [-1, 1]) {
+        KIT.stat(new THREE.BoxGeometry(0.16, CH, 2 * HZ + 0.32), curb, sx + e * (HX + 0.08), Y + CH / 2, z, NC);
+        KIT.stat(new THREE.BoxGeometry(2 * HX, CH, 0.16), curb, sx, Y + CH / 2, z + e * (HZ + 0.08), NC);
+        const mx = sx + e * HX / 2, my = Y + CH + RISE / 2;
+        KIT.stat(new THREE.BoxGeometry(sl + 0.06, 0.02, 2 * HZ), glass, mx, my, z, { rz: -e * ang, cast: false });
+        for (let i = 0; i <= 4; i++) KIT.stat(new THREE.BoxGeometry(sl + 0.08, 0.045, 0.045), bar, mx, my + 0.02, z - HZ + i * HZ / 2, { rz: -e * ang, cast: false });
+        const tri = new THREE.Shape(); tri.moveTo(-HX, 0); tri.lineTo(HX, 0); tri.lineTo(0, RISE); tri.closePath();
+        KIT.stat(new THREE.ExtrudeGeometry(tri, { depth: 0.04, bevelEnabled: false }), bar, sx, Y + CH, z + e * HZ - 0.02, NC);   // gable end
+      }
+      KIT.stat(new THREE.BoxGeometry(0.2, 0.05, 2 * HZ + 0.1), bar, sx, Y + CH + RISE + 0.02, z, NC);                              // the ridge
+    }
+  })();
+
   /* ==========================================================
      3. THE ONE THING A LID REALLY DOES TAKE AWAY.
         The cell wing is 33 x 37 m of ceiling and its only fittings are the
@@ -289,7 +301,7 @@
         never pitch black, and prisonnight.js's LEVELS table already says
         so; the pitch-black answer is the breaker, which kills these too.)
      ========================================================== */
-  if (ON && LIT && PD && typeof PD.strip === "function") {
+  if (PD && typeof PD.strip === "function") {
     let n = 0;
     // 7.88, not 8.05: the wing's lid carries four lattice trusses now
     // (world/cellblock.js, bottom chord 7.95-8.15) and a fitting hangs UNDER
@@ -315,7 +327,7 @@
      ========================================================== */
   let flushed = 0, seenQueue = -1;
   function flush() {
-    if (!LIT || !PD || !PD.fixtures || !CBZ.prisonLights || !CBZ.prisonLights.register) return 0;
+    if (!PD || !PD.fixtures || !CBZ.prisonLights || !CBZ.prisonLights.register) return 0;
     let n = 0;
     for (let i = 0; i < PD.fixtures.length; i++) {
       const f = PD.fixtures[i];
@@ -327,7 +339,6 @@
     flushed += n;
     return n;
   }
-  CBZ.prisonRoofFlush = flush;
   CBZ.onUpdate(21.4, function () {          // just ahead of prisonnight's own driver
     // O(1) in the steady state: the queue only ever grows, so comparing its
     // LENGTH is enough to know whether a later builder added a fitting. (A
@@ -368,7 +379,6 @@
       }
     }
     return {
-      on: ON, lit: LIT,
       rooms: ROOMS.length, roofs: laid.length,
       uncovered: uncovered,                 // MUST be 0
       unlit: unlit,                         // MUST be 0

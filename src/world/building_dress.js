@@ -746,8 +746,6 @@
   // What these roofs get instead is the thing they were actually missing: a
   // coping band, so the top of the wall reads as an edge.
   CBZ.definePrison("world/building_dress.js#prisonFacade", function prisonFacade() {
-    const CFG = CBZ.CONFIG || {};
-    if (CFG.PRISON_DRESS_V2 === false) return;
     const shells = CBZ.prisonShells;
     const PD = CBZ.prisonDress;
     if (!shells || !shells.length || !PD || !CBZ.addBox) return;
