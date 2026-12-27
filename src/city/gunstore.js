@@ -1952,15 +1952,13 @@
     return Math.hypot(v.pos.x - G.x, v.pos.z - G.z) < 12 ? v : null;
   }
 
-  /* CAMERAS, THE DOOR CHIME, THE NOTICE. The city's own bullet camera
-     (city/cctv.js's head) in three corners of the sales floor and one in the
-     back room, each a feed on the desk monitors (CBZ.cctvCameras); a chime
-     box over the door that sounds when you walk in (tickStore). */
+  /* CAMERAS, THE DOOR CHIME, THE NOTICE. The city's own wall camera
+     (city/cctv.js) in three corners of the sales floor and one in the back
+     room, each a feed on the desk monitors (CBZ.cctvCameras); a chime box
+     over the door that sounds when you walk in (tickStore). */
   function cityWatch(S, group, k, at, FY) {
     const P = S.plan, sh = S.sheet, V0 = P.wt, CY = FY + 2.62;
     const uc = (P.ua + P.ub) / 2;
-    // Mount each camera's vertical wall plate 0.000 m flush against an actual
-    // interior wall face (yaw-only; headGeoWall pitches only the housing).
     // [mountU, mountV, outDu, outDv, aimU, aimV, label]
     const spots = [
       [P.ua + 0.55, V0, 0, 1, uc, P.cv - 1.5, "Sales Floor West"],
@@ -1969,58 +1967,15 @@
       [P.ua + 0.65, P.SD + P.T + P.BD, 0, -1, P.gateU, P.SD + P.T + 0.6, "Back Room"],
     ];
     S.cams = [];
-    const geos = [];
-    let head = null;
-    try { head = CBZ.cctvGeo && CBZ.cctvGeo.wall ? CBZ.cctvGeo.wall(-0.24) : null; } catch (e) { head = null; }
-    const o = new THREE.Object3D();
-    for (const sp of spots) {
-      const mount = P.w(sp[0], sp[1]);
-      const lens = P.w(sp[0] + sp[2] * 0.48, sp[1] + sp[3] * 0.48);
-      const aim = P.w(sp[4], sp[5]);
-      // city/cctv.js stands it: the head pans to what the feed watches, and
-      // the camera draws in the city's shared camera pools
-      if (CBZ.cctvWallCam) {
-        const yaw = P.yaw(sp[2], sp[3]);
-        const cam = CBZ.cctvWallCam({
-          mount: { x: mount.x, y: CY, z: mount.z }, normal: { x: Math.sin(yaw), z: Math.cos(yaw) },
-          aim: { x: aim.x, y: FY + 1.0, z: aim.z },
-          name: ((S.lot && S.lot.building && S.lot.building.name) || "Gun Store") + " · " + sp[6],
-          label: sp[6], kind: "guns", lot: S.lot || null,
-        });
-        if (cam) { S.cams.push(cam); continue; }
-      }
-      const dx = aim.x - lens.x, dz = aim.z - lens.z, d = Math.hypot(dx, dz) || 1;
-      const cam = {
-        id: "gunshop:" + Math.round(lens.x * 10) + "," + Math.round(lens.z * 10),
+    if (CBZ.cctvWallCam) for (const sp of spots) {
+      const mount = P.w(sp[0], sp[1]), aim = P.w(sp[4], sp[5]), yaw = P.yaw(sp[2], sp[3]);
+      const cam = CBZ.cctvWallCam({
+        mount: { x: mount.x, y: CY, z: mount.z }, normal: { x: Math.sin(yaw), z: Math.cos(yaw) },
+        aim: { x: aim.x, y: FY + 1.0, z: aim.z },
         name: ((S.lot && S.lot.building && S.lot.building.name) || "Gun Store") + " · " + sp[6],
-        kind: "guns",
-        lot: S.lot || null,
-        pos: { x: lens.x, y: CY + 0.12, z: lens.z },
-        mountKind: "wall",
-        mountPos: { x: mount.x, y: CY, z: mount.z },
-        aimYaw: Math.atan2(dx, dz),
-        aimPitch: -Math.atan2((CY + 0.12) - (FY + 1.0), d),
-      };
-      S.cams.push(cam);
-      if (CBZ.cctvCameras) CBZ.cctvCameras.push(cam);
-      if (head) {
-        o.position.set(mount.x, CY, mount.z);
-        o.rotation.set(0, P.yaw(sp[2], sp[3]), 0);
-        o.updateMatrix();
-        geos.push(head.clone().applyMatrix4(o.matrix));
-      }
-    }
-    if (geos.length) {
-      const BGU = THREE.BufferGeometryUtils;
-      let merged = null;
-      try { merged = BGU && BGU.mergeBufferGeometries ? BGU.mergeBufferGeometries(geos, false) : null; } catch (e) { merged = null; }
-      for (const gg of (merged ? [merged] : geos)) {
-        const m = new THREE.Mesh(gg, new THREE.MeshLambertMaterial({ vertexColors: !!gg.attributes.color }));
-        m.castShadow = false; m.matrixAutoUpdate = false; m.updateMatrix();
-        group.add(m);
-      }
-      if (merged) for (const gg of geos) gg.dispose();
-      head.dispose();
+        label: sp[6], kind: "guns", lot: S.lot || null,
+      });
+      if (cam) S.cams.push(cam);
     }
     // the chime box over the door, its contact on the frame
     at(P.doorU, V0, 0, 1);

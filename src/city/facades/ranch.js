@@ -132,8 +132,7 @@
         // a coach light each side
         for (const sg of [-1, 1]) {
           const t = sg < 0 ? gt0 - 0.4 : gt1 + 0.4;
-          H.fb(df, t - 0.06, t + 0.06, 1.75, 2.05, SK, SK + 0.04, 0x2a2a2a);
-          H.lamp(df, t, 1.85, SK + 0.12, 0.07, 0xffd79a);
+          H.fix(df, "lantern", t, 1.9, SK);
         }
       }
 
@@ -141,6 +140,8 @@
       const r = H.roof({ kind: hipped ? "hip" : "gable", axis: ridgeX ? "x" : "z", base: base, pitch: pitch, step: 0.13, eave: eave, rake: 0.5,
         roof: roof, roof2: HP.shade(roof, 0.9), core: body, soffit: trim, fascia: trim, fasciaH: 0.26, gutter: HP.shade(trim, 0.86),
         ridge: HP.shade(roof, 0.8), rakeBoard: true, hipCaps: true });
+      // each long gutter's downpipe, by the corner away from the garage and the one across from it
+      for (const f of H.faces) if (f.horiz === ridgeX) H.fix(f, "pipe", (f.s === df.s ? -gS : gS) * (f.span / 2 - 0.22), 0, SK + 0.04, { y1: base - 0.03, eave: eave + 0.05 - SK, tint: HP.shade(trim, 0.86), out: 0.3 });
       // gable vents
       if (!hipped) for (const f of H.faces) {
         if (f.horiz === ridgeX) continue;

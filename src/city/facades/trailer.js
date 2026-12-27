@@ -179,14 +179,10 @@
           roof: { kind: "flat", roof: ALU, h: 0.05, fascia: stripe } });
       }
 
-      // ---- A WINDOW AIR-CONDITIONER on an end wall, a PROPANE TANK by the other ------------
+      // ---- PROPANE CYLINDERS by an end wall ------------------------------------------------
       const ends = H.faces.filter(function (f) { return f.s !== df.s && f.s !== (df.s ^ 1); });
       if (ends.length === 2) {
-        const e0 = ends[H.hash(0x7109) < 0.5 ? 0 : 1], e1 = ends[e0 === ends[0] ? 1 : 0];
-        // the AC unit on a bracket, its grille to the yard
-        H.fb(e0, -0.35, 0.35, 1.15, 1.6, SK, SK + 0.55, 0xc9c6bb);
-        H.fb(e0, -0.3, 0.3, 1.2, 1.55, SK + 0.55, SK + 0.57, 0x6a6a66);
-        H.fb(e0, -0.32, 0.32, 1.06, 1.12, SK, SK + 0.5, ALU);
+        const e1 = ends[H.hash(0x7109) < 0.5 ? 1 : 0];
         // two propane cylinders on a slab, their valve caps, the pipe to the wall
         const gap = HP.spans(-e1.span/2+.08, e1.span/2-.08, holes
           .filter(h => h.s === e1.s).map(h => [h.t0-.06,h.t1+.06]))

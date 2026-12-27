@@ -1344,6 +1344,16 @@
   // foundation slab under a raw concrete soffit: it takes large tile and a
   // ceiling now, its pads standing 3 cm proud of the tile.)
   const NO_FLOOR = { chop: 1 };
+  // trades with nothing on the shelf worth a camera
+  const NO_CAMERA = { drugs: 1, food: 1, bar: 1, barber: 1, gym: 1, firestation: 1, chop: 1 };
+  // the small ceiling dome a shop hangs over its till: a white base, smoked glass drawing in under it
+  function domeCam(B, x, z) {
+    const y = B.ceil;
+    box(B, x, y - 0.036, z, 0.116, 0.036, 0.116, 0xe6e7e4, { shape: "cyl", seg: 18, faces: 8 });
+    box(B, x, y - 0.058, z, 0.088, 0.022, 0.088, 0x15181b, { shape: "cyl", seg: 14, faces: 0, taper: 0.9 });
+    box(B, x, y - 0.074, z, 0.0792, 0.016, 0.0792, 0x15181b, { shape: "cyl", seg: 14, faces: 0, taper: 0.7 });
+    box(B, x, y - 0.081, z, 0.0554, 0.007, 0.0554, 0x15181b, { shape: "cyl", seg: 14, faces: 8, taper: 0.4 });
+  }
   // (the trap house gets a real ceiling: an old storefront's drop ceiling, stained, its
   //  bare bulbs hanging from it; it used to show the raw slab over a concrete floor)
   const NO_CEILING = { chop: 1, firestation: 1, gym: 1 };   // (a garage shows its deck; it wore an office's ceiling tile)
@@ -1750,10 +1760,12 @@
         B.tv(F.x(la + 0.36, fv), F.z(la + 0.36, fv), Math.atan2(-inx, -inz), { w: 0.52, mount: "stand", base: y + 0.52, spill: false });
       }
     }
-    // ---- CCTV: a dome over the counter's customer side and one by the door
-    if (K && kind !== "drugs") {
+    // ---- CCTV: a dome over the counter's customer side and one inside the door. (A guarded trade's cameras are
+    // city/cctv.js's own, and work.)
+    const domes = !NO_CAMERA[kind] && !(CBZ.cctvGuards && CBZ.cctvGuards(kind));
+    if (K && domes) {
       const dx = F.x(cLat, cIn - hIn - 0.6), dz = F.z(cLat, cIn - hIn - 0.6);
-      if (!inHole(B, dx, dz, 0.3)) { box(B, dx, B.ceil - 0.025, dz, 0.2, 0.025, 0.2, C.white); box(B, dx, B.ceil - 0.1, dz, 0.13, 0.075, 0.13, 0x1c2026); }
+      if (!inHole(B, dx, dz, 0.3)) domeCam(B, dx, dz);
     }
     // (in a planned shop, b.shopPlan, the door opens into a sales ROOM: the
     //  door camera, the plant and the bin belong in that room's front
@@ -1761,14 +1773,9 @@
     const RMP = (b.shopPlan && b.shopPlan.kind === kind && b.shopPlan.ua != null && b.shopPlan.ub != null) ? b.shopPlan : null;
     const fLo = RMP ? Math.min(RMP.ua, RMP.ub) : -Ti, fHi = RMP ? Math.max(RMP.ua, RMP.ub) : Ti;
     const frontCorner = function (s, inset) { return s > 0 ? fHi - inset : fLo + inset; };
-    {
-      const s = (B.h(9, 1, 0x3c) < 0.5 ? -1 : 1);
-      const la = frontCorner(s, 0.35);
-      const dx = F.x(la, 0.9 + wt), dz = F.z(la, 0.9 + wt);
-      if (!inHole(B, dx, dz, 0.3)) {
-        box(B, dx, B.ceil - 0.12, dz, 0.06, 0.12, 0.06, C.white);
-        F.box(B, la, 0.9 + wt + 0.08, B.ceil - 0.2, 0.1, 0.09, 0.2, 0xe8e8e4);
-      }
+    if (domes) {
+      const la = frontCorner(B.h(9, 1, 0x3c) < 0.5 ? -1 : 1, 0.35), dx = F.x(la, 0.9 + wt), dz = F.z(la, 0.9 + wt);
+      if (!inHole(B, dx, dz, 0.3)) domeCam(B, dx, dz);
     }
     // a plant and a bin inside the door (the eager pair's gate never passes)
     if (!NO_FLOOR[kind]) {

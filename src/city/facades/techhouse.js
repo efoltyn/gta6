@@ -132,8 +132,8 @@
         const cy = Math.min(FH - 0.25, 2.95), cw = Math.max(H.doorW + 2.2, 3.4), cd = 1.6;
         H.fb(df, -cw / 2, cw / 2, cy, cy + 0.22, 0, cd, render === 0x3a3c3f ? 0xd8d6d0 : HP.shade(render, 0.95));
         H.fb(df, -cw / 2 + 0.04, cw / 2 - 0.04, cy - 0.03, cy, 0.02, cd - 0.04, timber);
-        H.lamp(df, -0.6, cy - 0.06, cd * 0.55, 0.06, 0xfff0d0);
-        H.lamp(df, 0.6, cy - 0.06, cd * 0.55, 0.06, 0xfff0d0);
+        H.fix(df, "downlight", -0.6, cy - 0.03, cd * 0.55);
+        H.fix(df, "downlight", 0.6, cy - 0.03, cd * 0.55);
         H.fb(df, -H.doorW / 2 - 0.5, H.doorW / 2 + 0.5, -0.3, H.DECK, 0, 1.2, 0x8a8a86);    // a concrete threshold slab
         H.platF(df, -H.doorW / 2 - 0.5, H.doorW / 2 + 0.5, 0, 1.2, H.DECK);
         H.fb(df, -H.doorW / 2 - 0.06, -H.doorW / 2 - 0.01, 0.1, H.doorH + 0.06, SK - 0.02, SK + 0.03, metal);

@@ -27,6 +27,8 @@
      E.glass(x, y, z, w, h, d, o)         one breakable pane (o: {tint, kind, role, win: the opening, face})
      E.glow(x, y, z, w, h, nrm, o)        the lit room behind a window (optional)
      E.lamp(x, y, z, w, h, d, col)        a self-lit fitting (optional)
+     E.fix(kind, x, y, z, nx, nz, o)      a fitting of world/wallfix.js (optional); o.flat: this far off the wall's plane,
+                                          and the host finds the surface that is really there
      E.number(x, y, z, nrm, text, h)      a house number (optional)
      E.plat(x0, x1, z0, z1, top)          a walk surface (optional)
 
@@ -530,10 +532,15 @@
         }
         out.push("light");
       }
-    } else if (E.lamp && o.light !== false) {
-      // a wall lantern beside the door: a backplate and a lit glass box
+    } else if ((E.fix || E.lamp) && o.light !== false) {
+      // a wall lantern beside the door: a plain cylinder where the door is an office's or a shop's
       const lt = t + (W / 2 + 0.34) * (o.lampSide || 1);
       const ly = Math.min(top + 0.12, yb + 2.0);
+      if (E.fix) {
+        const q = FO.at(f, lt, ly, 0.12, 0, 0, 0);
+        E.fix(kind === "shop" || kind === "office" || kind === "service" ? "sconce" : "lantern", q[0], q[1], q[2], f.horiz ? 0 : f.out, f.horiz ? f.out : 0, { flat: 0.12 });
+        out.push("light"); numberAt(); return out;
+      }
       emitBox(E, f, lt - 0.07, lt + 0.07, ly - 0.15, ly + 0.15, 0, 0.03, 0x24272b);
       const b = FO.at(f, lt, ly, 0.03 + 0.07, 0.13, 0.22, 0.14);
       E.lamp(b[0], b[1], b[2], b[3], b[4], b[5], o.lampCol != null ? o.lampCol : 0xffd79a);

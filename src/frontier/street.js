@@ -194,26 +194,34 @@
       if(i%3===0&&!l.grand&&l.pick.storeys<3){const b=at(0,-deep-3.2);if(free(x0+b[0],z0+b[1],2.4)){mine.push({x:x0+b[0],z:z0+b[1],r:2.7});THINGS.washing(thing(K,b[0],b[1],Math.atan2(nx,nz)),{n:i});}}
       if(i%4===2&&!l.grand&&l.pick.storeys<3){const s=h<.5?-1:1,b=at(s*(run+1.5),-1);if(free(x0+b[0],z0+b[1],1.2)){mine.push({x:x0+b[0],z:z0+b[1],r:1.6});THINGS.kennel(thing(K,b[0],b[1],Math.atan2(nx,nz)),{x0,z0,n:i});}}
     }
-    // ---- a shop's blank side: a drain, the meter, what came off the last truck
+    // ---- a shop's blank side: the roof's drain, the meter and its riser, what came off the last truck
+    const W=C.wallFix;
     for(const [i,l] of lay.lots.filter(l=>l.pick&&l.pick.shopKind&&l.pick.shopKind!=="gas").concat(lay.dead).entries()){
       if(tired()){yield;tired(true);}
-      const nx=l.door.nx,nz=l.door.nz,tx=-nz,tz=nx,sh=l.pick&&F.shellOf?F.shellOf(A,l):null,run=sh?(nx?sh.d:sh.w)/2:(nx?l.d:l.w)/2-(l.pick?.75:l.hulk?.55:.5),deep=(nx?l.w:l.d)/2,X=l.cx-x0,Z=l.cz-z0,h=H(l.cx,l.cz,0x62),top=l.front?l.front.st*l.front.fh-.12:(l.pick&&l.pick.storeys===2?6.6:3.4),face=l.front?.12:.02;
-      for(const s of [-1,1]){const T=thing(K,X+tx*s*(run+face),Z+tz*s*(run+face),Math.atan2(tx*s,tz*s));T.cyl("pipe",deep*.72,top/2,.08,.05,top,8);T.box("pipe",deep*.72,.1,.16,.1,.1,.22);T.box("meter",-deep*.3,1.45,.07,.34,.46,.14);T.cyl("pipe",-deep*.3,2.6,.05,.022,1.9,6);
-        const cx=l.cx+tx*s*(run+1.1),cz=l.cz+tz*s*(run+1.1);if((h+s*.25)%1>.3&&free(cx,cz,.7)){mine.push({x:cx,z:cz,r:1});const o=.9;for(const [a,y,w] of [[0,.3,.6],[.72,.26,.52],[.1,.82,.44]])for(let j=0;j<3;j++)T.box(j%2?"plank":"plankB",a,y-w*.33+j*w*.33,o,w,w*.29,w);T.cyl("rust",-.85,.44,o,.28,.86,12);T.solid(1.2,1.1,1);}
+      const nx=l.door.nx,nz=l.door.nz,tx=-nz,tz=nx,sh=l.pick&&F.shellOf?F.shellOf(A,l):null,deep=(nx?l.w:l.d)/2,h=H(l.cx,l.cz,0x62),lotB=(A.lots||[]).find(q=>q.cx===l.cx&&q.cz===l.cz),B=lotB&&lotB.building&&lotB.building.ox!=null&&lotB.building.w?lotB.building:null;
+      const run=B?(nx?B.d:B.w)/2:sh?(nx?sh.d:sh.w)/2:(nx?l.d:l.w)/2-(l.pick?.75:l.hulk?.55:.5),ex=B?B.ox:l.cx,ez=B?B.oz:l.cz,back=B?(nx?B.w:B.d)/2:deep-.75,face=l.front?.12:.02,top=l.front?l.front.st*l.front.fh-.12:B&&B.h?B.h-.12:l.pick&&l.pick.storeys===2?6.6:3.4;
+      for(const s of [-1,1]){const ux=tx*s,uz=tz*s,wx=ex+ux*(run+face),wz=ez+uz*(run+face);
+        // the first place from `a` toward the back of that wall with no glass within `r` of it (a: from the middle, + to the rear)
+        const spot=(a,r,y0,y1)=>{for(let k=0;k<14;k++,a+=.35){if(a>back-.55)return null;const px=wx-nx*a,pz=wz-nz*a;if(!B||!(B.windows||[]).some(p=>p.y+p.hh>y0&&p.y-p.hh<y1&&Math.abs(p.x-px)<p.hw+(ux?.4:r)&&Math.abs(p.z-pz)<p.hd+(ux?r:.4)))return[px,pz];}return null;};
+        if(W&&!(B&&B.party&&B.party.includes(ux?(ux>0?3:2):uz>0?1:0))){const d=spot(back*.62,.45,0,top),m=spot(-back*.3,.7,1.1,3.4);
+          if(d)W.fit(K.root,"pipe",d[0],.02,d[1],ux,uz,{y1:top});if(m)W.fit(K.root,"meter",m[0],1.45,m[1],ux,uz);}
+        const cx=ex+ux*(run+1.1),cz=ez+uz*(run+1.1);if((h+s*.25)%1>.3&&free(cx,cz,.7)){mine.push({x:cx,z:cz,r:1});const T=thing(K,wx-x0,wz-z0,Math.atan2(ux,uz)),o=.9;for(const [a,y,w] of [[0,.3,.6],[.72,.26,.52],[.1,.82,.44]])for(let j=0;j<3;j++)T.box(j%2?"plank":"plankB",a,y-w*.33+j*w*.33,o,w,w*.29,w);T.cyl("rust",-.85,.44,o,.28,.86,12);T.solid(1.2,1.1,1);}
       }
     }
     // ---- a bar's blade sign, BAR down its edge in tube, both ways along the street
     lay.lots.filter(l=>l.pick&&l.pick.shopKind==="bar").forEach((l,i)=>{
       const sh=F.shellOf?F.shellOf(A,l):{w:l.w-1.5,d:l.d-1.5};
       const B=l.front?l.front.blade:[0,l.pick.storeys===2?4.5:3.2,.85],nx=l.door.nx,nz=l.door.nz,tx=-nz,tz=nx,deep=(nx?sh.w:sh.d)/2+B[0],side=i%2?1:-1,run=(nx?sh.d:sh.w)/2-B[2],x=l.cx-x0+nx*(deep+.62)+tx*side*run,z=l.cz-z0+nz*(deep+.62)+tz*side*run,T=thing(K,x,z,Math.atan2(tx,tz)),y=B[1],k=i%2?"neonB":"neonA";
-      // Local +x points away from the wall. Both rails run into the
-      // masonry, past a gallery or a balcony too, even on the narrow corner lots.
+      // Local +x points away from the wall. It hangs from an iron arm; a rod into the masonry steadies its
+      // foot. Both reach back past a gallery or a balcony (B[0]), even on the narrow corner lots.
       T.box("dark",0,y,0,.82,2.2,.13);
-      for(const dy of [-1.12,1.12])T.box("steel",-.12-B[0]/2,y+dy,0,1.14+B[0],.06,.2);
+      if(W)W.fit(K.root,"signArm",x0+x-nx*(.62+B[0]),y+1.15,z0+z-nz*(.62+B[0]),nx,nz,{d:1.04+B[0]});
+      for(const a of [-.27,.27])T.box("dark",a,y+1.12,0,.03,.07,.02);T.cyl("steel",-.42-B[0]/2,y-1.0,0,.012,.5+B[0],8,0,Math.PI/2);
       for(const f of [1,-1]){const c=(a,b,w,h)=>T.box(k,a*f,y+b,f*.075,w,h,.02),L=(b,g)=>g.forEach(q=>c(q[0],b+q[1],q[2],q[3]));                 // strokes: x, y, w, h
         L(.68,[[-.15,0,.045,.5],[0,.24,.3,.045],[0,0,.3,.045],[0,-.24,.3,.045],[.16,.12,.045,.2],[.16,-.12,.045,.2]]);L(0,[[-.16,-.03,.045,.46],[.16,-.03,.045,.46],[0,.22,.3,.045],[0,-.02,.3,.045]]);L(-.68,[[-.15,0,.045,.5],[0,.24,.3,.045],[0,.01,.3,.045],[.16,.12,.045,.2],[.13,-.13,.045,.24]]);}
       F.lightAt(A,l.cx+nx*(deep+1.4)+tx*side*run,y-.6,l.cz+nz*(deep+1.4)+tz*side*run,0);
     });
+    if(W)W.flush();
     // ---- who is about
     const post=(id,x,z,face,o)=>C.cityStaffPost&&C.cityStaffPost(Object.assign({venue:"frontier"+town.id,id:"frontier"+town.id+":"+id,x,z,face,near:150,far:260},o));
     if(C.cityStaffVenue)C.cityStaffVenue("frontier"+town.id,{stations:(D.people||[]).length+2,note:"the people about in "+town.name});

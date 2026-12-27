@@ -2055,7 +2055,15 @@
       // utility vent and electric meters on the side-street wall (laundry is entered from the breezeway)
       const sdz = -hd + 5.2;
       S.box("grille", 0.03, 0.4, 0.6, -hw - 0.012, SL + 2.1, sdz + 2.0);
-      for (let k = 0; k < 3; k++) { S.rbox("galv", 0.12, 0.3, 0.22, 0.02, -hw - 0.06, SL + 1.3, sdz - 2.0 - k * 0.32); S.add(new THREE.CylinderGeometry(0.08, 0.08, 0.05, 10).rotateZ(Math.PI / 2), "glass", -hw - 0.13, SL + 1.36, sdz - 2.0 - k * 0.32); }
+      // (three sockets on nipples under a wire trough, its riser going up the wall to the eave; a meter is a glass jar on a steel ring over a dial)
+      S.rbox("galv", 0.11, 0.15, 1.0, 0.01, -hw - 0.055, SL + 1.86, sdz - 2.32);
+      S.add(new THREE.CylinderGeometry(0.03, 0.03, H - 2.15, 10), "galv", -hw - 0.045, SL + 1.93 + (H - 2.15) / 2, sdz - 2.0);
+      for (let k = 0; k < 3; k++) {
+        const mz = sdz - 2.0 - k * 0.32, my = SL + 1.42, turn = (r, l, n) => new THREE.CylinderGeometry(r, r, l, n).rotateZ(Math.PI / 2);
+        S.rbox("galv", 0.11, 0.42, 0.22, 0.012, -hw - 0.055, SL + 1.36, mz); S.add(new THREE.CylinderGeometry(0.024, 0.024, 0.24, 10), "galv", -hw - 0.055, SL + 1.68, mz);
+        S.add(turn(0.09, 0.025, 20), "galv", -hw - 0.122, my, mz); S.add(turn(0.062, 0.03, 18), "soffit", -hw - 0.145, my, mz);
+        S.add(new THREE.CylinderGeometry(0.07, 0.078, 0.075, 20).rotateZ(Math.PI / 2), "glass", -hw - 0.17, my, mz);
+      }
       M.frontage = { x0: -2.7, x1: 2.7 };
       // where the city's FOR SALE board and an owner's address post stand (city/plots.js): off the walk, at the lot line
       M.mouth = WL((kB + pXa) / 2 + 0.4, site.hd + 1.6);          // where one comes in off the road, on foot too

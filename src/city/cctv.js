@@ -70,12 +70,11 @@
   const OVERLAY_POOL = 16;
   const SEQ_SEC = 8;                   // a site with more cameras than channels sequences them
   const NET_CYCLE_SEC = 4.5;           // the city network wall steps through its cameras
-  const EXT_MOUNT_H = 3.4;             // facade cameras, above the door head
-  const SHOP_MOUNT_H = 3.56;           // clears a storefront fascia (2.48..3.23)
+  const EXT_MOUNT_H = 3.45;            // outside, on a wall that told nobody where its cornice is: over a shop's fascia (2.48..3.23)
   const IN_MOUNT_MAX = 3.0;            // interior wall cameras: faces stay readable
   const PENDANT_OVER = 3.4;            // ceilings higher than this get a pendant drop
   const PENDANT_TO = 3.1;              // ...down to this height over the floor
-  const STREET_CAM_H = 5.0;            // clamp height on a lamp shaft
+  const STREET_CAM_H = 5.0;            // the arm's height on a lamp shaft
   const STREET_CAM_MAX = 10;
   const STREET_SPACING = 140;          // metres between two junction cameras
   const POLE_H = 4.4;                  // free-standing site pole
@@ -174,14 +173,14 @@
     _e3.set(rx || 0, ry || 0, rz || 0); _q3.setFromEuler(_e3);
     return new THREE.Matrix4().compose(_p3.set(x, y, z), _q3, _s3);
   }
-  function Z(x, y, z) { return TR(Math.PI / 2, 0, 0, x, y, z); }
+  function Z(x, y, z) { return TR(Math.PI / 2, 0, 0, x, y, z); }      // (a thing made along +Y, laid along +Z)
 
+  // rgb: one colour, or a function of the corner in the part's own frame (what black glass shows of the sky is painted on)
   function bakePart(geo, mat4, rgb) {
     const g = geo.index ? geo.toNonIndexed() : geo;
-    g.applyMatrix4(mat4);
-    const n = g.attributes.position.count;
-    const c = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { c[i * 3] = rgb[0]; c[i * 3 + 1] = rgb[1]; c[i * 3 + 2] = rgb[2]; }
+    const p = g.attributes.position, n = p.count, c = new Float32Array(n * 3), f = typeof rgb === "function";
+    for (let i = 0; i < n; i++) { const q = f ? rgb(p.getX(i), p.getY(i), p.getZ(i)) : rgb; c[i * 3] = q[0]; c[i * 3 + 1] = q[1]; c[i * 3 + 2] = q[2]; }
+    if (mat4) g.applyMatrix4(mat4);
     g.setAttribute("color", new THREE.BufferAttribute(c, 3));
     return g;
   }
@@ -204,115 +203,239 @@
     for (const g of parts) g.dispose && g.dispose();
     return out;
   }
-  const C_BODY = col(0xd9dbd8), C_SHIELD = col(0xe8e9e6), C_DARK = col(0x1b1d21), C_BEZEL = col(0x2a2d32),
-    C_GLASS = col(0x1f4a5c), C_IR = col(0x4a1c1c), C_METAL = col(0x9aa0a6), C_STRAP = col(0x7e858c),
-    C_CABLE = col(0x141518), C_LED = col(0xd92e2e), C_DOME = col(0x23272c), C_WHITE = col(0xe4e5e2);
+  // a turned part: [[radius, height], ...] about +Y, listed from the bottom up
+  function lathe(prof, seg, rgb, mat4) {
+    return bakePart(new THREE.LatheGeometry(prof.map(function (q) { return new THREE.Vector2(q[0], q[1]); }), seg), mat4, rgb);
+  }
+  // a bent pipe or a cable through points
+  function pipe(pts, r, seg, steps, rgb) {
+    const c = new THREE.CatmullRomCurve3(pts.map(function (q) { return new THREE.Vector3(q[0], q[1], q[2]); }), false, "centripetal");
+    return bakePart(new THREE.TubeGeometry(c, steps, r, seg, false), null, rgb);
+  }
+  const disc = function (r, seg, mat4, rgb) { return bakePart(new THREE.CircleGeometry(r, seg), mat4, rgb); };
 
-  // The bullet head, built around its ball knuckle at the origin, looking +Z.
-  // `pitch` bakes a tilt in (only the merged gunstore camera uses it); the
-  // instanced heads get theirs from the instance matrix.
-  const HEAD_LENS = { x: 0, y: 0.11, z: 0.25 };   // lens glass, knuckle-relative, unrotated
-  function housingParts(pitch) {
-    const R = 0.075, L = 0.32;
-    const parts = [
-      bakePart(new THREE.CylinderGeometry(R, R, L, 14), Z(0, 0, 0.0), C_BODY),
-      bakePart(new THREE.CylinderGeometry(R * 1.02, R * 1.02, 0.035, 14), Z(0, 0, -L / 2 - 0.012), C_BEZEL),
-      bakePart(new THREE.CylinderGeometry(R * 1.03, R * 1.03, 0.03, 14), Z(0, 0, L / 2 + 0.01), C_BEZEL),
-      bakePart(new THREE.CylinderGeometry(R * 0.82, R * 0.82, 0.006, 14), Z(0, 0, L / 2 + 0.027), C_DARK),
-      bakePart(new THREE.CylinderGeometry(0.03, 0.034, 0.03, 12), Z(0, 0, L / 2 + 0.04), C_DARK),
-      bakePart(new THREE.CylinderGeometry(0.024, 0.024, 0.004, 12), Z(0, 0, L / 2 + 0.056), C_GLASS),
-      bakePart(new THREE.BoxGeometry(0.064, 0.022, 0.115), T(0, -0.082, -0.015), C_METAL),
-      bakePart(new THREE.CylinderGeometry(0.018, 0.018, 0.036, 8), T(0, -0.10, -0.015), C_METAL),
-      bakePart(new THREE.BoxGeometry(0.014, 0.014, 0.008), T(0.044, 0.044, L / 2 + 0.028), C_LED),
+  // White paint: a graphite camera is the same thing under instanceColor (TONES), so its black parts stay black.
+  const C_BODY = col(0xe6e7e4), C_SEAM = col(0x8f9290), C_ZINC = col(0x8b9197), C_SCREW = col(0x55595d),
+    C_CABLE = col(0x17181a), C_IRLED = col(0x2b1a1c), C_RING = col(0x33383d), C_LENS = col(0x0a1119), C_GLINT = col(0xa9bccb);
+  const TONES = [0xffffff, 0x4a4f55];
+  // black glass: darkest low down, with a band of sky across its upper part
+  function glass(r) {
+    return function (x, y) {
+      const u = Math.max(0, Math.min(1, (y + x * 0.35) / r * 0.5 + 0.5)), k = 0.035 + 0.13 * u * u;
+      return [k * 0.86, k * 0.96, k * 1.12];
+    };
+  }
+  function smoke(r) {
+    return function (x, y) {      // (a tinted bubble hanging from its rim: the light over it lies round the rim)
+      const u = Math.max(0, Math.min(1, 1 + y / r)), k = 0.05 + 0.17 * u * u * u;
+      return [k * 0.92, k * 0.98, k * 1.06];
+    };
+  }
+  // a lens behind its glass, facing +Z at the origin: a black barrel, the coated front element, one glint
+  function lensParts(r) {
+    return [
+      disc(r * 1.42, 16, T(0, 0, 0.0008), C_RING), disc(r * 1.2, 16, T(0, 0, 0.0014), col(0x0d0e10)),
+      disc(r, 14, T(0, 0, 0.002), function (x, y) { const k = Math.max(0, (y - x) / r); return [C_LENS[0] + 0.03 * k, C_LENS[1] + 0.07 * k, C_LENS[2] + 0.13 * k]; }),
+      disc(r * 0.24, 6, T(-r * 0.36, r * 0.4, 0.0026), C_GLINT),
     ];
-    for (let k = 0; k < 8; k++) {
-      const a = k * Math.PI / 4 + Math.PI / 8;
-      parts.push(bakePart(new THREE.CylinderGeometry(0.008, 0.008, 0.005, 6), Z(Math.cos(a) * 0.05, Math.sin(a) * 0.05, L / 2 + 0.03), C_IR));
+  }
+
+  /* THE BULLET. 72 mm across and 225 long over its sun shield, on a two-axis joint: the origin is the tilt axle, the
+     head looks along +Z, `pitch` bakes a tilt in (the instanced heads get theirs from the matrix). */
+  const HEAD_AXIS = 0.056;                                        // the body's middle over the axle
+  const HEAD_LENS = { x: 0, y: HEAD_AXIS, z: 0.16 };              // lens glass, knuckle-relative, unrotated
+  // the shield: a rolled strip `half` radians either side of the top, 2 mm thick, its brow longer than its cheeks
+  function visor(r, half, z0, z1, cut, rgb) {
+    const N = 12, t = 0.002, P = [], I = [], at = function (i, q, z) { const a = -half + 2 * half * i / N; return [Math.sin(a) * q, Math.cos(a) * q, z]; };
+    const brow = function (i) { const u = Math.abs(2 * i / N - 1); return z1 - cut * u * u; };
+    const quad = function (a, b, c, d) { const n = P.length / 3; P.push.apply(P, a.concat(b, c, d)); I.push(n, n + 1, n + 2, n, n + 2, n + 3); };
+    for (let i = 0; i < N; i++) {
+      quad(at(i, r, z0), at(i, r, brow(i)), at(i + 1, r, brow(i + 1)), at(i + 1, r, z0));
+      quad(at(i + 1, r - t, z0), at(i + 1, r - t, brow(i + 1)), at(i, r - t, brow(i)), at(i, r - t, z0));
+      quad(at(i, r - t, brow(i)), at(i + 1, r - t, brow(i + 1)), at(i + 1, r, brow(i + 1)), at(i, r, brow(i)));
+      quad(at(i + 1, r - t, z0), at(i, r - t, z0), at(i, r, z0), at(i + 1, r, z0));
     }
-    parts.push(bakePart(new THREE.CylinderGeometry(R + 0.014, R + 0.014, L + 0.07, 14, 1, true, Math.PI / 2, Math.PI), Z(0, 0, 0.035), C_SHIELD));
-    // saddle bottom (0,-0.11,-0.015) onto the knuckle, then the tilt
-    const M = new THREE.Matrix4().multiplyMatrices(TR(-(pitch || 0), 0, 0, 0, 0, 0), T(0, 0.11, 0.015));
-    for (let i = 0; i < parts.length; i++) parts[i].applyMatrix4(M);
+    // its lower edges are turned in to the body
+    quad(at(0, 0.0355, z0), at(0, 0.0355, brow(0)), at(0, r, brow(0)), at(0, r, z0));
+    quad(at(N, r, z0), at(N, r, brow(N)), at(N, 0.0355, brow(N)), at(N, 0.0355, z0));
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I);
+    const q = g.toNonIndexed(); q.computeVertexNormals();
+    // (rolled, not folded: the corners of the two skins take the roll's own direction)
+    const p = q.attributes.position, n = q.attributes.normal;
+    for (let i = 0; i < p.count; i++) {
+      const l = Math.hypot(p.getX(i), p.getY(i)) || 1, k = (n.getX(i) * p.getX(i) + n.getY(i) * p.getY(i)) / l;
+      if (Math.abs(k) > 0.8) n.setXYZ(i, Math.sign(k) * p.getX(i) / l, Math.sign(k) * p.getY(i) / l, 0);
+    }
+    return bakePart(q, null, rgb);
+  }
+  function housingParts(pitch) {
+    const up = T(0, HEAD_AXIS, 0), face = 0.1512, parts = [];
+    const on = function (g) { g.applyMatrix4(up); parts.push(g); };
+    on(lathe([[0, -0.047], [0.022, -0.047], [0.0305, -0.0435], [0.0345, -0.036], [0.036, -0.022], [0.036, 0.121], [0.0352, 0.1215]], 20, C_BODY, Z(0, 0, 0)));
+    on(lathe([[0.0352, 0.1215], [0.0352, 0.1235]], 20, C_SEAM, Z(0, 0, 0)));
+    on(lathe([[0.0352, 0.1235], [0.0368, 0.1245], [0.0375, 0.13], [0.0375, 0.147], [0.0367, 0.1525], [0.0348, 0.155], [0.0328, 0.1548], [0.0322, face]], 20, C_BODY, Z(0, 0, 0)));
+    on(disc(0.0324, 20, T(0, 0, face), glass(0.0324)));
+    for (let k = 0; k < 12; k++) {
+      const a = (k + 0.5) * Math.PI / 6;
+      on(disc(0.0031, 6, T(Math.cos(a) * 0.0232, Math.sin(a) * 0.0232, face + 0.0008), C_IRLED));
+    }
+    for (const g of lensParts(0.0098)) { g.applyMatrix4(T(0, 0, face)); on(g); }
+    on(visor(0.0405, 1.42, -0.034, 0.178, 0.026, C_BODY));
+    on(bakePart(new THREE.CylinderGeometry(0.0055, 0.0055, 0.003, 8), T(0, 0.0415, 0.05), C_SCREW));      // the shield's thumbscrew
+    // the foot cast under the body, down to the tilt axle and the cheek screws on it
+    parts.push(bakePart(new THREE.CylinderGeometry(0.0125, 0.0175, 0.026, 12), T(0, 0.0125, 0), C_BODY));
+    parts.push(bakePart(new THREE.BoxGeometry(0.026, 0.01, 0.056), T(0, 0.0215, 0.006), C_BODY));
+    parts.push(bakePart(new THREE.CylinderGeometry(0.0145, 0.0145, 0.033, 12), TR(0, 0, Math.PI / 2, 0, 0, 0), C_BODY));
+    parts.push(bakePart(new THREE.CylinderGeometry(0.0062, 0.0062, 0.053, 6), TR(0, 0, Math.PI / 2, 0, 0, 0), C_SCREW));
+    if (pitch) { const M = TR(-pitch, 0, 0, 0, 0, 0); for (const g of parts) g.applyMatrix4(M); }
     return parts;
   }
   function headGeo() { return mergeParts(housingParts(0)); }
 
   // Mounts. Origin = the contact with the support; +Z = away from it.
-  const KNUCKLE = { wall: { x: 0, y: 0.095, z: 0.285 }, clamp: { x: 0, y: 0.095, z: 0.39 }, pole: { x: 0, y: 0.168, z: 0 } };
+  const KNUCKLE = { wall: { x: 0, y: 0.034, z: 0.094 } };
+  // a round junction box on the wall, its arm, the pan joint the head turns on, and the cable down into the wall
   function wallMountParts() {
-    const P = [
-      bakePart(new THREE.BoxGeometry(0.14, 0.19, 0.022), T(0, 0, 0.011), C_METAL),
-      bakePart(new THREE.CylinderGeometry(0.019, 0.022, 0.27, 8), Z(0, 0, 0.15), C_METAL),
-      bakePart(new THREE.SphereGeometry(0.026, 10, 6), T(0, 0, 0.285), C_METAL),
-      bakePart(new THREE.CylinderGeometry(0.018, 0.02, 0.09, 8), T(0, 0.045, 0.285), C_METAL),
-      bakePart(new THREE.SphereGeometry(0.026, 10, 6), T(0, 0.095, 0.285), C_METAL),
-      bakePart(new THREE.CylinderGeometry(0.006, 0.006, 0.16, 6), TR(0.76, 0, 0, 0, 0.068, 0.088), C_CABLE),
+    const k = KNUCKLE.wall, P = [
+      lathe([[0.0565, 0], [0.0565, 0.026], [0.0545, 0.0315], [0.0495, 0.0345], [0.022, 0.0355], [0.0175, 0.04], [0.0155, 0.05], [0.0155, k.z]], 20, C_BODY, Z(0, 0, 0)),
+      lathe([[0.0572, 0.021], [0.0572, 0.0222]], 20, C_SEAM, Z(0, 0, 0)),
+      lathe([[0, -0.0195], [0.013, -0.0195], [0.018, -0.0165], [0.0195, -0.011], [0.0195, 0.004], [0.0185, 0.005]], 14, C_BODY, T(0, 0, k.z)),
+      lathe([[0.0178, 0.005], [0.0178, 0.0065]], 14, C_SEAM, T(0, 0, k.z)),
+      lathe([[0.0195, 0.0065], [0.0195, 0.017], [0.017, 0.0195], [0, 0.0195]], 14, C_BODY, T(0, 0, k.z)),
+      // gland, cable, and the plug where it goes in
+      bakePart(new THREE.CylinderGeometry(0.0085, 0.0085, 0.012, 6), T(0, -0.061, 0.0165), C_CABLE),
+      bakePart(new THREE.CylinderGeometry(0.006, 0.0075, 0.01, 8), T(0, -0.071, 0.0165), C_CABLE),
+      pipe([[0, -0.072, 0.0165], [0, -0.1, 0.018], [0.004, -0.118, 0.0195], [0.008, -0.113, 0.009], [0.009, -0.106, -0.004]], 0.0036, 6, 10, C_CABLE),
+      bakePart(new THREE.CylinderGeometry(0.0095, 0.011, 0.004, 10), Z(0.009, -0.107, 0.002), C_CABLE),
     ];
-    for (const sx of [-0.048, 0.048]) for (const sy of [-0.072, 0.072])
-      P.push(bakePart(new THREE.CylinderGeometry(0.008, 0.008, 0.01, 6), Z(sx, sy, 0.024), C_DARK));
+    for (const s of [-1, 1]) for (const y of [0.004, 0.013]) P.push(bakePart(new THREE.BoxGeometry(0.009, 0.014, 0.024), T(s * 0.0212, y + 0.0175, k.z), C_BODY));
+    for (let i = 0; i < 3; i++) { const a = i * Math.PI * 2 / 3 + Math.PI / 2; P.push(bakePart(new THREE.CylinderGeometry(0.004, 0.004, 0.002, 6), Z(Math.cos(a) * 0.04, Math.sin(a) * 0.04, 0.0355), C_SCREW)); }
     return P;
   }
-  function clampMountParts() {
-    const P = [
-      bakePart(new THREE.CylinderGeometry(0.132, 0.132, 0.034, 20), T(0, -0.062, 0), C_STRAP),
-      bakePart(new THREE.CylinderGeometry(0.130, 0.130, 0.034, 20), T(0, 0.062, 0), C_STRAP),
-      bakePart(new THREE.BoxGeometry(0.12, 0.19, 0.026), T(0, 0, 0.128), C_METAL),
-      bakePart(new THREE.CylinderGeometry(0.019, 0.022, 0.26, 8), Z(0, 0, 0.258), C_METAL),
-      bakePart(new THREE.SphereGeometry(0.026, 10, 6), T(0, 0, 0.39), C_METAL),
-      bakePart(new THREE.CylinderGeometry(0.018, 0.02, 0.09, 8), T(0, 0.045, 0.39), C_METAL),
-      bakePart(new THREE.SphereGeometry(0.026, 10, 6), T(0, 0.095, 0.39), C_METAL),
+
+  /* THE DOME. A cast ring 118 mm across, a smoked bubble under it. `y` is what it hangs from; the lens is a patch of its
+     own (eyeGeo) turned to what the camera watches. */
+  const DOME_R = 0.0435, DOME_DROP = 0.0405;
+  function domeParts(y, z) {
+    const M = T(0, y, z || 0);
+    return [
+      lathe([[0.0465, -0.0405], [0.0535, -0.04], [0.0572, -0.036], [0.059, -0.0285], [0.059, -0.006], [0.0575, 0]], 22, C_BODY, M),
+      lathe([[0.0432, -0.0425], [0.0465, -0.0425], [0.0468, -0.04]], 22, C_CABLE, M),
+      bakePart(new THREE.SphereGeometry(DOME_R, 20, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), T(0, y - DOME_DROP, z || 0), smoke(DOME_R)),
     ];
-    for (const sx of [-0.04, 0.04]) for (const sy of [-0.062, 0.062])
-      P.push(bakePart(new THREE.CylinderGeometry(0.008, 0.008, 0.01, 6), Z(sx, sy, 0.142), C_DARK));
+  }
+  function domeGeo() { return mergeParts(domeParts(0, 0)); }
+  // the lens seen through a bubble of radius 1, looking along +Z
+  function eyeGeo() {
+    const a = 0.3, cap = function (ang, r, rgb) {
+      const g = new THREE.SphereGeometry(r, 14, 3, 0, Math.PI * 2, 0, ang); return bakePart(g, Z(0, 0, 0), rgb);
+    };
+    return mergeParts([cap(a * 1.5, 1.012, col(0x24282c)), cap(a * 1.24, 1.02, col(0x0b0c0e)), cap(a, 1.028, col(0x0f1c29)),
+      bakePart(new THREE.CircleGeometry(0.07, 6), T(-0.1, 0.11, 1.03), C_GLINT)]);
+  }
+
+  // The gooseneck: a flange on the wall, a swept arm, a bell the dome screws up into.
+  const GOOSE = { y: -0.062, z: 0.205 };                         // where its dome hangs
+  function gooseArm(z0) {
+    return [
+      pipe([[0, 0, z0], [0, 0.004, z0 + 0.05], [0, 0.026, z0 + 0.115], [0, 0.034, z0 + 0.16], [0, 0.016, z0 + 0.192], [0, -0.022, z0 + 0.2]], 0.0165, 10, 14, C_BODY),
+      lathe([[0.057, -0.0625], [0.0595, -0.058], [0.0575, -0.05], [0.046, -0.04], [0.029, -0.032], [0.0215, -0.022], [0.0165, -0.018]], 20, C_BODY, T(0, 0, z0 + 0.2)),
+    ];
+  }
+  function gooseParts() {
+    const P = gooseArm(0.005).concat(domeParts(GOOSE.y, GOOSE.z));
+    P.push(lathe([[0.056, 0], [0.056, 0.007], [0.053, 0.0105], [0.032, 0.013], [0.022, 0.02], [0.0165, 0.032]], 20, C_BODY, Z(0, 0, 0)));
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; P.push(bakePart(new THREE.CylinderGeometry(0.0055, 0.0055, 0.004, 6), Z(Math.cos(a) * 0.043, Math.sin(a) * 0.043, 0.0125), C_ZINC)); }
     return P;
   }
-  function poleMountParts() {
-    const P = [
-      bakePart(new THREE.CylinderGeometry(0.078, 0.084, 0.026, 14), T(0, 0.013, 0), C_METAL),
-      bakePart(new THREE.CylinderGeometry(0.022, 0.026, 0.145, 10), T(0, 0.092, 0), C_METAL),
-      bakePart(new THREE.SphereGeometry(0.028, 10, 6), T(0, 0.168, 0), C_METAL),
-    ];
-    for (let k = 0; k < 4; k++) {
-      const a = k * Math.PI / 2 + Math.PI / 4;
-      P.push(bakePart(new THREE.CylinderGeometry(0.008, 0.008, 0.012, 6), T(Math.cos(a) * 0.056, 0.028, Math.sin(a) * 0.056), C_DARK));
+  /* ON A CORNER: a folded steel saddle lies on both walls, and the arm stands out of it on the diagonal. The origin is the
+     arris of the wall, +Z the diagonal between the two faces. */
+  const CORNER = { y: -0.062, z: 0.238 };
+  function cornerParts() {
+    const s = Math.SQRT1_2, P = [];
+    const plan = [[0.105 * s, -0.105 * s], [0.143 * s, -0.067 * s], [0.052, 0.036], [-0.052, 0.036], [-0.143 * s, -0.067 * s], [-0.105 * s, -0.105 * s], [0, 0]];
+    const S = new THREE.Shape(plan.map(function (q) { return new THREE.Vector2(q[0], -q[1]); }));
+    P.push(bakePart(new THREE.ExtrudeGeometry(S, { depth: 0.13, bevelEnabled: false }), TR(-Math.PI / 2, 0, 0, 0, -0.065, 0), C_BODY));
+    for (const k of [-1, 1]) {      // the ears it is bolted through, flat on either wall
+      const M = TR(0, k * Math.PI / 4, 0, k * 0.125 * s, 0, -0.125 * s).multiply(T(0, 0, 0.003));
+      P.push(bakePart(new THREE.BoxGeometry(0.09, 0.13, 0.006), M, C_BODY));
+      for (const y of [-0.045, 0.045]) P.push(bakePart(new THREE.CylinderGeometry(0.0065, 0.0065, 0.006, 6), M.clone().multiply(Z(k * 0.028, y, 0.005)), C_ZINC));
     }
-    return P;
+    P.push(lathe([[0.046, 0], [0.046, 0.005], [0.03, 0.009], [0.0165, 0.022]], 16, C_BODY, Z(0, 0, 0.036)));
+    return P.concat(gooseArm(0.038), domeParts(CORNER.y, CORNER.z));
   }
-  // Ceiling dome: origin = the ceiling contact, hangs 0.11 m down.
-  const DOME_LENS_Y = -0.085;
-  function domeGeo() {
-    const P = [
-      bakePart(new THREE.CylinderGeometry(0.1, 0.1, 0.018, 18), T(0, -0.009, 0), C_WHITE),
-      bakePart(new THREE.CylinderGeometry(0.088, 0.094, 0.038, 18), T(0, -0.037, 0), C_WHITE),
-      bakePart(new THREE.SphereGeometry(0.074, 16, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), T(0, -0.056, 0), C_DOME),
-      bakePart(new THREE.BoxGeometry(0.012, 0.008, 0.012), T(0.07, -0.05, 0.03), C_LED),
-    ];
-    return mergeParts(P);
-  }
-  // Pendant rod: unit length along -Y from the origin (instance scale.y = length).
-  function rodGeo() {
+
+  // The turret: a ring screwed to the wall or the ceiling (+Z away from it), and the ball that turns in it.
+  const TURRET = { z: 0.038, r: 0.0385 };
+  function turretGeo() {
     return mergeParts([
-      bakePart(new THREE.CylinderGeometry(0.05, 0.05, 0.02, 12), T(0, -0.01, 0), C_WHITE),          // ceiling canopy (scaled away with the rod — kept short)
-      bakePart(new THREE.CylinderGeometry(0.019, 0.019, 1.0, 8), T(0, -0.5, 0), C_WHITE),
+      lathe([[0.053, 0], [0.053, 0.018], [0.0505, 0.0245], [0.045, 0.028], [0.0402, 0.0282], [0.0385, 0.02]], 22, C_BODY, Z(0, 0, 0)),
+      lathe([[0.0537, 0.0125], [0.0537, 0.0138]], 22, C_SEAM, Z(0, 0, 0)),
     ]);
   }
-  function poleGeo() {
-    const POLE = col(0x8d9398), DARK = col(0x3a3f45), BOX = col(0xbfc3c4);
-    const P = [
-      bakePart(new THREE.BoxGeometry(0.36, 0.025, 0.36), T(0, 0.0125, 0), DARK),
-      bakePart(new THREE.CylinderGeometry(0.075, 0.1, POLE_H - 0.31, 12), T(0, (POLE_H - 0.31) / 2 + 0.025, 0), POLE),
-      bakePart(new THREE.CylinderGeometry(0.11, 0.11, 0.03, 12), T(0, POLE_H - 0.29, 0), POLE),
-      bakePart(new THREE.BoxGeometry(0.07, 0.14, 0.02), T(0, 0.55, 0.095), DARK),
-      bakePart(new THREE.BoxGeometry(0.26, 0.32, 0.14), T(0, 2.4, -0.16), BOX),
-      bakePart(new THREE.BoxGeometry(0.24, 0.02, 0.15), T(0, 2.57, -0.16), BOX),
-      bakePart(new THREE.CylinderGeometry(0.012, 0.012, 1.7, 5), T(0.0, 3.4, -0.105), DARK),
+  function ballGeo() {
+    const R = TURRET.r, f = 0.0315, a = Math.acos(f / R), P = [
+      bakePart(new THREE.SphereGeometry(R, 20, 10, 0, Math.PI * 2, a, Math.PI - a), Z(0, 0, 0), C_BODY),
+      lathe([[R * Math.sin(a), f], [R * Math.sin(a) - 0.0018, f + 0.0012], [R * Math.sin(a) - 0.003, f - 0.0004]], 20, C_BODY, Z(0, 0, 0)),
+      disc(R * Math.sin(a) - 0.0028, 20, T(0, 0, f), glass(0.022)),
     ];
-    for (const sx of [-0.14, 0.14]) for (const sz of [-0.14, 0.14])
-      P.push(bakePart(new THREE.CylinderGeometry(0.014, 0.014, 0.05, 6), T(sx, 0.045, sz), DARK));
-    for (const sy of [2.3, 2.5]) P.push(bakePart(new THREE.CylinderGeometry(0.092, 0.092, 0.02, 12), T(0, sy, 0), DARK));
+    for (const g of lensParts(0.0072)) { g.applyMatrix4(T(0, 0.004, f)); P.push(g); }
+    for (const s of [-1, 1]) P.push(disc(0.0036, 8, T(s * 0.0115, -0.0085, f + 0.0008), C_IRLED));
     return mergeParts(P);
   }
-  const POLE_CAP_Y = POLE_H - 0.275;
+
+  // Under a high ceiling a dome hangs on a pipe: unit length along -Y from the origin (instance scale.y = length).
+  function rodGeo() { return mergeParts([lathe([[0.0135, -1], [0.0135, 0]], 10, C_BODY)]); }
+  function capGeo() { return mergeParts([lathe([[0.0135, -0.03], [0.022, -0.026], [0.048, -0.008], [0.05, 0]], 18, C_BODY)]); }
+
+  /* THE STREET CAMERA: a pan-tilt dome under a sun shield, 210 mm across, hung from an arm that is banded to the pole, and
+     lower down the locked box with its power and its radio. The origin is the pole's own middle at the arm's height. */
+  const PTZ = { y: -0.33, z: 0.6, r: 0.078 };
+  function ptzParts() {
+    const dark = C_CABLE, M = T(0, 0, PTZ.z), y = PTZ.y;
+    return [
+      pipe([[0, 0, 0.14], [0, 0.03, 0.26], [0, 0.085, 0.42], [0, 0.092, 0.54], [0, 0.055, PTZ.z - 0.008], [0, -0.03, PTZ.z]], 0.024, 10, 16, C_BODY),
+      lathe([[0.04, -0.075], [0.043, -0.07], [0.043, -0.035], [0.036, -0.026], [0.024, -0.022]], 18, C_BODY, M),
+      lathe([[0.097, y + 0.105], [0.106, y + 0.105], [0.107, y + 0.112], [0.1, y + 0.17], [0.086, y + 0.215], [0.06, y + 0.242], [0.04, -0.08], [0.04, -0.072]], 22, C_BODY, M),
+      lathe([[0.076, y + 0.008], [0.0855, y + 0.008], [0.0885, y + 0.014], [0.0885, y + 0.08], [0.097, y + 0.105]], 22, C_BODY, M),
+      lathe([[0.0775, y], [0.0835, y], [0.0845, y + 0.008]], 22, dark, M),
+      bakePart(new THREE.SphereGeometry(PTZ.r, 22, 9, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), T(0, y, PTZ.z), smoke(PTZ.r)),
+    ];
+  }
+  // what is banded to the pole: the arm's saddle at 0, the box `down` metres under it, the conduit between
+  function bandedParts(r0, r1, down) {
+    const P = [], BOX = col(0xb9bdbc);
+    const band = function (y, r) { P.push(lathe([[r + 0.0015, y - 0.0095], [r + 0.0015, y + 0.0095]], 16, C_ZINC)); P.push(bakePart(new THREE.BoxGeometry(0.026, 0.026, 0.012), T(-r - 0.004, y, 0), C_ZINC)); };
+    band(0.055, r0); band(-0.055, r0);
+    P.push(bakePart(new THREE.BoxGeometry(0.11, 0.17, 0.05), T(0, 0, r0 + 0.018), C_BODY));
+    P.push(lathe([[0.044, 0.13], [0.044, 0.16], [0.032, 0.172], [0.024, 0.19]], 14, C_BODY, Z(0, 0, r0 - 0.11)));
+    const y = -down, z = r1 + 0.105;
+    band(y + 0.13, r1); band(y - 0.13, r1);
+    P.push(bakePart(new THREE.BoxGeometry(0.3, 0.4, 0.17), T(0, y, z), BOX));
+    P.push(bakePart(new THREE.BoxGeometry(0.284, 0.384, 0.012), T(0, y, z + 0.0885), col(0xc6cac8)));          // its door, in a gasket's gap
+    P.push(bakePart(new THREE.BoxGeometry(0.34, 0.012, 0.215), TR(0.06, 0, 0, 0, y + 0.211, z + 0.008), BOX));     // rain hood
+    P.push(bakePart(new THREE.BoxGeometry(0.018, 0.06, 0.012), T(0.115, y, z + 0.099), C_SCREW));                 // swing handle
+    for (const s of [-1, 1]) P.push(bakePart(new THREE.CylinderGeometry(0.006, 0.006, 0.04, 6), T(-0.144, y + s * 0.13, z + 0.09), C_SCREW));
+    for (const s of [-1, 1]) P.push(bakePart(new THREE.BoxGeometry(0.06, 0.035, 0.05), T(0, y + s * 0.13, r1 + 0.012), C_ZINC));
+    P.push(pipe([[0.09, y + 0.2, z - 0.03], [0.09, y + 0.3, z - 0.035], [0.075, y + 0.42, r0 + 0.012], [0.07, -0.16, r0 + 0.012], [0.045, -0.075, r0 + 0.02]], 0.0105, 7, 12, C_ZINC));
+    return P;
+  }
+  function lampArmGeo() { return mergeParts(ptzParts().concat(bandedParts(0.121, 0.13, 1.55))); }
+  // a pole of its own where there is no lamp to hang it on
+  const POLE_ARM_Y = POLE_H - 0.18;
+  function poleParts() {
+    const POLE = col(0x7d8388), DARK = col(0x4a4f54), P = [
+      bakePart(new THREE.BoxGeometry(0.34, 0.022, 0.34), T(0, 0.036, 0), DARK),
+      lathe([[0.215, 0], [0.215, 0.012], [0.2, 0.025], [0, 0.025]], 18, col(0x8b8880)),
+      lathe([[0.082, 0.047], [0.058, POLE_H], [0.052, POLE_H + 0.02], [0, POLE_H + 0.028]], 16, POLE),
+      lathe([[0.1, 0.047], [0.1, 0.062], [0.084, 0.085]], 16, POLE),
+      bakePart(new THREE.BoxGeometry(0.085, 0.17, 0.02), T(0, 0.62, -0.074), POLE), bakePart(new THREE.CylinderGeometry(0.006, 0.006, 0.006, 6), Z(0, 0.68, -0.086), DARK),
+    ];
+    for (const sx of [-0.13, 0.13]) for (const sz of [-0.13, 0.13]) P.push(bakePart(new THREE.CylinderGeometry(0.0125, 0.0125, 0.075, 6), T(sx, 0.06, sz), C_ZINC), bakePart(new THREE.CylinderGeometry(0.021, 0.021, 0.018, 6), T(sx, 0.056, sz), C_ZINC));
+    for (const g of ptzParts().concat(bandedParts(0.062, 0.072, 1.6))) { g.applyMatrix4(T(0, POLE_ARM_Y, 0)); P.push(g); }
+    return P;
+  }
+  function poleGeo() { return mergeParts(poleParts()); }
 
   // the merged straight-ahead wall camera other files stand themselves
   function headGeoWall(pitch) {
@@ -322,7 +445,14 @@
     for (const g of H) g.applyMatrix4(M);
     return mergeParts(P.concat(H));
   }
-  CBZ.cctvGeo = { wall: headGeoWall, poleGeo: poleGeo, POLE_H: POLE_H };
+  // a ceiling dome with its lens turned (yaw, pitch), merged: for whoever builds a room's own mesh of it
+  function domeOne(yaw, pitch) {
+    const e = eyeGeo(); e.applyMatrix4(new THREE.Matrix4().makeScale(DOME_R, DOME_R, DOME_R));
+    e.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-(pitch == null ? -0.8 : pitch), yaw || 0, 0, "YXZ"))); e.applyMatrix4(T(0, -DOME_DROP, 0));
+    return mergeParts(domeParts(0, 0).concat([e]));
+  }
+  CBZ.cctvGeo = { wall: headGeoWall, dome: domeOne, poleGeo: poleGeo, POLE_H: POLE_H,
+    goose: function () { return mergeParts(gooseParts()); }, corner: function () { return mergeParts(cornerParts()); }, lampArm: lampArmGeo, turret: turretGeo, ball: ballGeo };
 
   // ========================================================================
   //  WORLD HELPERS
@@ -394,183 +524,270 @@
   // ========================================================================
   //  CAMERA RECORDS + MESH POOLS
   // ========================================================================
-  // Every camera carries the mesh rows that draw it (cam._rows); the instanced
-  // pools are rebuilt from the live camera list, so dropping a camera drops
-  // its mount and head with it and nothing can be left floating.
+  // Every camera carries the pieces that draw it (cam._rows: [{ p: piece, x, y, z, yaw, pitch, s, tone }]); the
+  // instanced pools are rebuilt from the live camera list, so dropping a camera drops its mount and head with it and
+  // nothing can be left floating.
   let meshDirty = true;
   let camSerial = 0;
   function record(spec, rows) {
     const cam = Object.assign({
       id: "cctv" + (++camSerial), fov: FOV_DEFAULT, interior: false, network: true, ours: true,
     }, spec);
-    Object.defineProperty(cam, "_rows", { value: rows || {}, enumerable: false });
+    const tone = cam.tone || 0; delete cam.tone;
+    for (const r of rows) r.tone = tone;
+    Object.defineProperty(cam, "_rows", { value: rows, enumerable: false });
     CBZ.cctvCameras.push(cam);
     meshDirty = true;
     return cam;
   }
+  // metres right (x), up (y) and out (z) of a mount that faces `yaw`
+  function off(x, y, z, yaw, dx, dy, dz) {
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    return { x: x + dx * c + dz * s, y: y + dy, z: z - dx * s + dz * c };
+  }
 
-  // A bullet head on a mount. (mx,my,mz) = mount contact, mYaw = mount facing,
-  // target = what it watches. The head pans (never more than MAX_PAN off its
-  // wall) and tilts on the knuckle; the feed comes from its lens.
-  function bullet(kind, mountKind, mx, my, mz, mYaw, tx, ty, tz, spec, extraRows) {
-    const kn = KNUCKLE[mountKind];
-    const cy = Math.cos(mYaw), sy = Math.sin(mYaw);
-    const kx = mx + kn.x * cy + kn.z * sy, ky = my + kn.y, kz = mz - kn.x * sy + kn.z * cy;
-    const a = aimFrom(kx, ky + 0.11, kz, tx, ty, tz);
-    let yaw = a.yaw;
-    if (mountKind !== "pole") {
-      const d = wrapPi(yaw - mYaw);
-      if (d > MAX_PAN) yaw = mYaw + MAX_PAN; else if (d < -MAX_PAN) yaw = mYaw - MAX_PAN;
-    }
-    const pitch = Math.max(-1.2, Math.min(0.05, a.pitch));
-    const lens = rotYP(HEAD_LENS, yaw, pitch);
-    const rows = Object.assign({ head: { x: kx, y: ky, z: kz, yaw: yaw, pitch: pitch } }, extraRows || {});
-    rows[mountKind === "wall" ? "wall" : (mountKind === "clamp" ? "clamp" : "polecap")] = { x: mx, y: my, z: mz, yaw: mYaw };
+  // A bullet on a wall. (mx,my,mz) = mount contact, mYaw = mount facing, target = what it watches. The head pans (never
+  // more than MAX_PAN off its wall) and tilts on the knuckle; the feed comes from its lens.
+  function bullet(kind, mx, my, mz, mYaw, tx, ty, tz, spec, extra) {
+    const k = off(mx, my, mz, mYaw, KNUCKLE.wall.x, KNUCKLE.wall.y, KNUCKLE.wall.z);
+    const a = aimFrom(k.x, k.y + HEAD_LENS.y, k.z, tx, ty, tz);
+    const yaw = mYaw + Math.max(-MAX_PAN, Math.min(MAX_PAN, wrapPi(a.yaw - mYaw)));
+    const pitch = Math.max(-1.2, Math.min(0.05, a.pitch)), lens = rotYP(HEAD_LENS, yaw, pitch);
     return record(Object.assign({
-      kind: kind, mountKind: mountKind,
-      pos: { x: kx + lens.x, y: ky + lens.y, z: kz + lens.z },
-      aimYaw: yaw, aimPitch: pitch,
-      mountPos: { x: mx, y: my, z: mz },
+      kind: kind, mountKind: "wall",
+      pos: { x: k.x + lens.x, y: k.y + lens.y, z: k.z + lens.z },
+      aimYaw: yaw, aimPitch: pitch, mountPos: { x: mx, y: my, z: mz },
+    }, spec || {}), (extra || []).concat([{ p: "wall", x: mx, y: my, z: mz, yaw: mYaw }, { p: "head", x: k.x, y: k.y, z: k.z, yaw: yaw, pitch: pitch }]));
+  }
+  // A turret on a wall (or, up = true, on a ceiling): the ball turns in its ring.
+  function turret(kind, mx, my, mz, mYaw, up, tx, ty, tz, spec) {
+    const k = up ? { x: mx, y: my - TURRET.z, z: mz } : off(mx, my, mz, mYaw, 0, 0, TURRET.z);
+    const a = aimFrom(k.x, k.y, k.z, tx, ty, tz), pitch = Math.max(up ? -1.4 : -1.1, Math.min(up ? -0.12 : 0.05, a.pitch));
+    const yaw = up ? a.yaw : mYaw + Math.max(-1.1, Math.min(1.1, wrapPi(a.yaw - mYaw)));
+    const lens = rotYP({ x: 0, y: 0.004, z: TURRET.r }, yaw, pitch);
+    return record(Object.assign({
+      kind: kind, mountKind: "turret", pos: { x: k.x + lens.x, y: k.y + lens.y, z: k.z + lens.z },
+      aimYaw: yaw, aimPitch: pitch, mountPos: { x: mx, y: my, z: mz },
+    }, spec || {}), [{ p: "turret", x: mx, y: my, z: mz, yaw: up ? 0 : mYaw, pitch: up ? -Math.PI / 2 : 0 }, { p: "ball", x: k.x, y: k.y, z: k.z, yaw: yaw, pitch: pitch }]);
+  }
+  /* A dome: what it hangs from, and its bubble there (out, down, radius). The camera inside turns any way under the
+     horizon, so nothing here is ever clamped to its wall. */
+  const HUNG = {
+    ceiling: { p: "dome", z: 0, y: -DOME_DROP, r: DOME_R },
+    goose: { p: "goose", z: GOOSE.z, y: GOOSE.y - DOME_DROP, r: DOME_R },
+    corner: { p: "corner", z: CORNER.z, y: CORNER.y - DOME_DROP, r: DOME_R },
+    lamp: { p: "lamparm", z: PTZ.z, y: PTZ.y, r: PTZ.r },
+    pole: { p: "pole", z: PTZ.z, y: POLE_ARM_Y + PTZ.y, r: PTZ.r },
+  };
+  function dome(kind, how, mx, my, mz, mYaw, tx, ty, tz, spec, extra) {
+    const H = HUNG[how], b = off(mx, my, mz, mYaw, 0, H.y, H.z);
+    const a = aimFrom(b.x, b.y, b.z, tx, ty, tz), pitch = Math.max(-1.35, Math.min(-0.03, a.pitch));
+    const rows = (extra || []).concat([{ p: H.p, x: mx, y: my, z: mz, yaw: mYaw },
+      { p: "eye", x: b.x, y: b.y, z: b.z, yaw: a.yaw, pitch: Math.min(pitch, -0.42), s: H.r }]);      // (its ring hides a lens nearer the horizon)
+    return record(Object.assign({
+      kind: kind, mountKind: how, pos: { x: b.x, y: b.y - H.r * 0.5, z: b.z },
+      aimYaw: a.yaw, aimPitch: pitch, mountPos: { x: mx, y: my, z: mz },
     }, spec || {}), rows);
   }
-  // A ceiling dome (or a pendant dome under a tall ceiling).
-  function dome(kind, x, ceilY, floorY, z, tx, ty, tz, spec) {
-    let y = ceilY;
-    const rows = {};
-    if (ceilY - floorY > PENDANT_OVER) {
-      const drop = ceilY - (floorY + PENDANT_TO);
-      rows.rod = { x: x, y: ceilY, z: z, len: drop };
-      y = ceilY - drop;
-    }
-    rows.dome = { x: x, y: y, z: z };
-    const ly = y + DOME_LENS_Y;
-    const a = aimFrom(x, ly, z, tx, ty, tz);
-    return record(Object.assign({
-      kind: kind, mountKind: "dome",
-      pos: { x: x, y: ly - 0.02, z: z },
-      aimYaw: a.yaw, aimPitch: Math.max(-1.35, Math.min(0.0, a.pitch)),
-      mountPos: { x: x, y: ceilY, z: z },
-    }, spec || {}), rows);
+  // under a ceiling, or on a pipe down from one too high to read a face from
+  function ceilingDome(kind, x, ceilY, floorY, z, tx, ty, tz, spec) {
+    const drop = ceilY - floorY > PENDANT_OVER ? ceilY - (floorY + PENDANT_TO) : 0;
+    return dome(kind, "ceiling", x, ceilY - drop, z, 0, tx, ty, tz, spec, drop ? [{ p: "cap", x: x, y: ceilY, z: z }, { p: "cap", x: x, y: ceilY - drop + 0.03, z: z }, { p: "rod", x: x, y: ceilY, z: z, s: [1, Math.max(0.05, drop), 1] }] : null);
   }
-  // Another file's camera (the gun store's sales floor), stood by this file so
-  // its head aims where its feed looks and it draws in the shared pools.
-  //   { mount:{x,y,z}, normal:{x,z}, aim:{x,y,z}, name, label, kind, lot, fov }
+  // Another file's camera (the gun store's sales floor), stood by this file so its head aims where its feed looks and it
+  // draws in the shared pools: a turret on the wall inside a room, a bullet outside.
+  //   { mount:{x,y,z}, normal:{x,z}, aim:{x,y,z}, name, label, kind, lot, fov, interior }
   // The caller owns its lifetime: splicing it out of CBZ.cctvCameras removes it.
   CBZ.cctvWallCam = function (o) {
     if (!CBZ.CONFIG.CCTV_V1 || !o || !o.mount || !o.normal || !o.aim) return null;
-    return bullet(o.kind || "site", "wall", o.mount.x, o.mount.y, o.mount.z, Math.atan2(o.normal.x, o.normal.z),
-      o.aim.x, o.aim.y, o.aim.z, { name: o.name, label: o.label, lot: o.lot || null, interior: o.interior !== false,
-        network: false, fov: o.fov || FOV_IN, external: true });
+    const m = o.mount, a = o.aim, yaw = Math.atan2(o.normal.x, o.normal.z), inside = o.interior !== false;
+    const spec = { name: o.name, label: o.label, lot: o.lot || null, interior: inside, network: false, fov: o.fov || FOV_IN, external: true };
+    return inside ? turret(o.kind || "site", m.x, m.y, m.z, yaw, false, a.x, a.y, a.z, spec) : bullet(o.kind || "site", m.x, m.y, m.z, yaw, a.x, a.y, a.z, spec);
   };
   function standPole(kind, x, z, tx, ty, tz, spec) {
-    const y0 = groundAt(x, z);
-    const yaw = Math.atan2(tx - x, tz - z);
-    return bullet(kind, "pole", x, y0 + POLE_CAP_Y, z, yaw, tx, ty, tz, spec,
-      { pole: { x: x, y: y0, z: z, yaw: yaw + Math.PI } });   // junction box on the back
+    return dome(kind, "pole", x, groundAt(x, z), z, Math.atan2(tx - x, tz - z), tx, ty, tz, spec);
+  }
+
+  /* THE PIECES: each shape once, instanced. far: what it is from across the street on a phone (core/drawpack.js
+     plainForms), a tube or two in its own colours. */
+  const LIE = [Math.PI / 2, 0, 0], WHITE = 0xe6e7e4, BLACK = 0x15181b;
+  const domeFar = function (y, z) { return [{ tube: [0.058, 0.041], at: [0, y - 0.02, z], hex: WHITE }, { tube: [0.036, 0.034], at: [0, y - 0.058, z], hex: BLACK }]; };
+  const ptzFar = function (y) {
+    return [{ tube: [0.095, 0.2], at: [0, y + PTZ.y + 0.12, PTZ.z], hex: WHITE }, { tube: [0.066, 0.07], at: [0, y + PTZ.y - 0.03, PTZ.z], hex: BLACK },
+      { box: [0.045, 0.045, 0.5], at: [0, y + 0.05, 0.36], hex: WHITE }, { box: [0.3, 0.42, 0.18], at: [0, y - 1.57, 0.235], hex: 0xb9bdbc }];
+  };
+  const PIECES = {
+    wall: { name: "cctv-mount-wall", geo: function () { return mergeParts(wallMountParts()); }, far: { err: 0.012, reach: 0.11, r: 0.16, parts: [{ tube: [0.055, 0.036], at: [0, 0, 0.018], turn: LIE, hex: WHITE }, { box: [0.035, 0.05, 0.07], at: [0, 0.004, 0.075], hex: WHITE }] } },
+    head: { name: "cctv-head", geo: headGeo, far: { err: 0.012, reach: 0.12, r: 0.24, parts: [{ tube: [0.039, 0.205], at: [0, 0.058, 0.062], turn: LIE, hex: WHITE }, { tube: [0.033, 0.006], at: [0, 0.056, 0.165], turn: LIE, hex: BLACK }] } },
+    dome: { name: "cctv-dome", geo: domeGeo, far: { err: 0.012, reach: 0.1, r: 0.12, y: -0.04, parts: domeFar(0, 0) } },
+    eye: { name: "cctv-eye", geo: eyeGeo },
+    goose: { name: "cctv-goose", geo: function () { return mergeParts(gooseParts()); }, far: { err: 0.014, reach: 0.16, r: 0.3, parts: domeFar(GOOSE.y, GOOSE.z).concat([{ tube: [0.055, 0.014], at: [0, 0, 0.007], turn: LIE, hex: WHITE }, { box: [0.031, 0.034, 0.19], at: [0, 0.015, 0.1], hex: WHITE }, { tube: [0.017, 0.06], at: [0, -0.005, 0.2], hex: WHITE }]) } },
+    corner: { name: "cctv-corner", geo: function () { return mergeParts(cornerParts()); }, far: { err: 0.02, reach: 0.18, r: 0.36, parts: domeFar(CORNER.y, CORNER.z).concat([{ box: [0.12, 0.13, 0.05], at: [0, 0, 0.012], hex: WHITE }, { box: [0.031, 0.034, 0.19], at: [0, 0.015, 0.13], hex: WHITE }, { tube: [0.017, 0.06], at: [0, -0.005, 0.233], hex: WHITE }]) } },
+    turret: { name: "cctv-turret", geo: turretGeo },
+    ball: { name: "cctv-ball", geo: ballGeo },
+    rod: { name: "cctv-pendant", geo: rodGeo },
+    cap: { name: "cctv-pendant-cap", geo: capGeo },
+    lamparm: { name: "cctv-lamp-arm", geo: lampArmGeo, big: true, far: { err: 0.03, reach: 0.4, r: 1.4, y: -0.7, parts: ptzFar(0) } },
+    pole: { name: "cctv-pole", geo: poleGeo, big: true, far: { err: 0.03, reach: 1.2, r: 2.8, y: 2.2, parts: ptzFar(POLE_ARM_Y).concat([{ tube: [0.07, POLE_H], at: [0, POLE_H / 2, 0], hex: 0x7d8388 }, { tube: [0.2, 0.04], at: [0, 0.02, 0], hex: 0x8b8880, min: 0.1 }]) } },
+  };
+  // a phone keeps its normals and colours a byte each, and only on the GPU
+  function packed(geo) {
+    if (CBZ.deviceClass !== "phone") return geo;
+    for (const k of ["normal", "color"]) {
+      const a = geo.attributes[k], S = a.array, n = k === "normal", q = n ? new Int8Array(S.length) : new Uint8Array(S.length), m = n ? 127 : 255;
+      for (let i = 0; i < S.length; i++) q[i] = Math.max(n ? -127 : 0, Math.min(m, Math.round(S[i] * m)));
+      geo.setAttribute(k, new THREE.BufferAttribute(q, 3, true));
+    }
+    if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["normal", "color"]);
+    return geo;
   }
 
   let camRoot = null;
   let builtCount = -1;
+  const CCTV_CELL = 128;
   function buildCamMeshes() {
     meshDirty = false;
     builtCount = CBZ.cctvCameras.length;
-    const P_WALL = [], P_CLAMP = [], P_POLECAP = [], P_POLE = [], P_DOME = [], P_ROD = [], P_HEAD = [];
-    const L = CBZ.cctvCameras;
-    for (let i = 0; i < L.length; i++) {
-      const r = L[i] && L[i].ours && L[i]._rows;
-      if (!r) continue;
-      if (r.wall) P_WALL.push(r.wall);
-      if (r.clamp) P_CLAMP.push(r.clamp);
-      if (r.polecap) P_POLECAP.push(r.polecap);
-      if (r.pole) P_POLE.push(r.pole);
-      if (r.dome) P_DOME.push(r.dome);
-      if (r.rod) P_ROD.push(r.rod);
-      if (r.head) P_HEAD.push(r.head);
+    const lists = {};
+    poolCounts = {};
+    for (const c of CBZ.cctvCameras) {
+      const R = c && c.ours && c._rows;
+      if (R) for (const r of R) { (lists[r.p] || (lists[r.p] = [])).push(r); poolCounts[r.p] = (poolCounts[r.p] || 0) + 1; }
     }
-    poolCounts = { walls: P_WALL.length, clamps: P_CLAMP.length, poles: P_POLE.length, domes: P_DOME.length, heads: P_HEAD.length };
     if (!camRoot) { camRoot = new THREE.Group(); camRoot.name = "cctv-cams"; CBZ.scene.add(camRoot); }
     for (let i = camRoot.children.length - 1; i >= 0; i--) {
-      const m = camRoot.children[i]; camRoot.remove(m); if (m.geometry) m.geometry.dispose();
+      const m = camRoot.children[i]; camRoot.remove(m); m.dispose(); if (m.geometry) m.geometry.dispose();
     }
-    const mat = buildCamMeshes.mat || (buildCamMeshes.mat = new THREE.MeshLambertMaterial({ vertexColors: true }));
-    const o = new THREE.Object3D();
+    let mat = buildCamMeshes.mat;
+    if (!mat) {
+      // (moulded plastic and glass take a soft light; a phone draws them matt)
+      mat = buildCamMeshes.mat = CBZ.deviceClass === "phone" || !THREE.MeshPhongMaterial ? new THREE.MeshLambertMaterial({ vertexColors: true })
+        : new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x23262a, shininess: 34 });
+      if (CBZ.softEdge) CBZ.softEdge(mat);
+    }
+    const o = new THREE.Object3D(), tint = new THREE.Color();
     o.rotation.order = "YXZ";
-    const CCTV_CELL = 128;
-    const pool = function (name, geo, list, place) {
-      if (!list.length) { geo.dispose(); return; }
-      if (CBZ.deviceClass === "phone" && geo.attributes) {
-        const na = geo.attributes.normal;
-        if (na && na.array && !(na.array instanceof Int8Array)) {
-          const sa = na.array, qn = new Int8Array(sa.length);
-          for (let i = 0; i < sa.length; i++) {
-            const v = Math.round(sa[i] * 127);
-            qn[i] = v < -127 ? -127 : v > 127 ? 127 : v;
-          }
-          geo.setAttribute("normal", new THREE.BufferAttribute(qn, na.itemSize || 3, true));
-        }
-        const ca = geo.attributes.color;
-        if (ca && ca.array && !(ca.array instanceof Uint8Array)) {
-          const sa = ca.array, qc = new Uint8Array(sa.length);
-          for (let i = 0; i < sa.length; i++) {
-            const v = Math.round(sa[i] * 255);
-            qc[i] = v < 0 ? 0 : v > 255 ? 255 : v;
-          }
-          geo.setAttribute("color", new THREE.BufferAttribute(qc, ca.itemSize || 3, true));
-        }
-        if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["normal", "color", "uv"]);
-      }
-      geo._shared = true;
-      const byCell = new Map();
-      for (let i = 0; i < list.length; i++) {
-        const c = list[i];
-        const k = Math.floor((c.x || 0) / CCTV_CELL) + "," + Math.floor((c.z || 0) / CCTV_CELL);
-        let a = byCell.get(k); if (!a) { a = []; byCell.set(k, a); }
-        a.push(c);
+    for (const key in lists) {
+      const P = PIECES[key], list = lists[key], geo = packed(P.geo()), byCell = new Map();
+      geo._shared = true; geo.computeBoundingSphere();
+      const own = geo.boundingSphere;
+      for (const r of list) {
+        const k = Math.floor(r.x / CCTV_CELL) + "," + Math.floor(r.z / CCTV_CELL);
+        let a = byCell.get(k); if (!a) byCell.set(k, a = []);
+        a.push(r);
       }
       let first = true;
       byCell.forEach(function (sub) {
-        let g;
-        if (first) { g = geo; first = false; }
-        else {
-          g = new THREE.BufferGeometry();
-          for (const ak in geo.attributes) g.setAttribute(ak, geo.attributes[ak]);
-          if (geo.index) g.setIndex(geo.index);
-          g._shared = true;
-        }
-        let nx = 1e9, xx = -1e9, ny = 1e9, xy = -1e9, nz = 1e9, xz = -1e9;
-        for (let i = 0; i < sub.length; i++) {
-          const c = sub[i];
-          if (c.x < nx) nx = c.x; if (c.x > xx) xx = c.x;
-          if (c.y < ny) ny = c.y; if (c.y > xy) xy = c.y;
-          if (c.z < nz) nz = c.z; if (c.z > xz) xz = c.z;
-        }
-        g.boundingSphere = new THREE.Sphere(
-          new THREE.Vector3((nx + xx) * 0.5, (ny + xy) * 0.5, (nz + xz) * 0.5),
-          Math.hypot(xx - nx, xy - ny, xz - nz) * 0.5 + 2.5
-        );
+        let g = geo;
+        if (!first) { g = new THREE.BufferGeometry(); for (const ak in geo.attributes) g.setAttribute(ak, geo.attributes[ak]); g._shared = true; }
+        first = false;
+        g.boundingSphere = own;
         const m = new THREE.InstancedMesh(g, mat, sub.length);
-        m.name = name;
+        m.name = P.name;
         m.frustumCulled = true; m.castShadow = false; m.receiveShadow = false;
-        m.userData.drawDist = CBZ.isMobileDevice ? 55 : 85; if (CBZ.softEdge) CBZ.softEdge(mat);
+        m.userData.drawDist = (CBZ.isMobileDevice ? 55 : 85) * (P.big ? 1.8 : 1);
         for (let i = 0; i < sub.length; i++) {
-          o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1);
-          place(sub[i]);
+          const r = sub[i], s = r.s == null ? 1 : r.s;
+          o.position.set(r.x, r.y, r.z); o.rotation.set(-(r.pitch || 0), r.yaw || 0, 0);
+          if (Array.isArray(s)) o.scale.set(s[0], s[1], s[2]); else o.scale.setScalar(s);
           o.updateMatrix();
           m.setMatrixAt(i, o.matrix);
+          m.setColorAt(i, tint.setHex(TONES[r.tone] || TONES[0]));
         }
         m.instanceMatrix.needsUpdate = true;
+        const box = new THREE.Box3();
+        for (const r of sub) box.expandByPoint(_p3.set(r.x, r.y, r.z));
+        m._cbzCellSphere = m.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+        m.boundingSphere.radius += P.big ? 5 : 1;
         camRoot.add(m);
+        if (P.far && CBZ.plainForms) CBZ.plainForms.add(m, P.far);
       });
-    };
-    const yawOnly = function (c) { o.position.set(c.x, c.y, c.z); o.rotation.set(0, c.yaw || 0, 0); };
-    pool("cctv-mount-wall", mergeParts(wallMountParts()), P_WALL, yawOnly);
-    pool("cctv-mount-clamp", mergeParts(clampMountParts()), P_CLAMP, yawOnly);
-    pool("cctv-mount-pole", mergeParts(poleMountParts()), P_POLECAP, yawOnly);
-    pool("cctv-pole", poleGeo(), P_POLE, yawOnly);
-    pool("cctv-dome", domeGeo(), P_DOME, function (c) { o.position.set(c.x, c.y, c.z); });
-    pool("cctv-pendant", rodGeo(), P_ROD, function (c) { o.position.set(c.x, c.y, c.z); o.scale.set(1, Math.max(0.05, c.len), 1); });
-    pool("cctv-head", headGeo(), P_HEAD, function (c) { o.position.set(c.x, c.y, c.z); o.rotation.set(-c.pitch, c.yaw, 0); });
+    }
   }
+
+  // ========================================================================
+  //  WHERE A CAMERA CAN HANG ON A FRONT
+  // ========================================================================
+  /* Asked once by the shell's builder (city/buildings.js, opts.watched) while it still holds every box it drew: the four
+     corners of the building and a place on each wall beside each corner, right under the lowest cornice, on a flat piece
+     of what really covers the wall, with nothing standing where the arm would be. Building-local.
+       o: { lists: [[x0,x1,y0,y1,z0,z1]...], w, d, top, shared: [face], door: face, fascia: a shop sign is still to be hung }
+       → { corner: { "sx,sz": {x,y,z,nx,nz} }, wall: { "face,end": {x,y,z,nx,nz,arm} } }     faces: 0 -z, 1 +z, 2 -x, 3 +x
+     arm: how much farther out it has to hang to see past a ledge or a sign under it. */
+  CBZ.cctvSeats = function (o) {
+    const hw = o.w / 2, hd = o.d / 2, NEAR = 1.7, faces = [];
+    for (let s = 0; s < 4; s++) {
+      const alongX = s < 2, out = s % 2 ? 1 : -1, half = alongX ? hw : hd, plane = out * (alongX ? hd : hw), L = [];
+      if (!(o.shared && o.shared.indexOf(s) >= 0)) for (const list of o.lists) for (const r of list) {
+        if (r[2] > 6.4 || r[3] < 2.2) continue;
+        const a = alongX ? r[0] : r[4], b = alongX ? r[1] : r[5];
+        if (a > -half + NEAR && b < half - NEAR) continue;
+        const c = alongX ? r[4] : r[0], d = alongX ? r[5] : r[1], i = out > 0 ? c - plane : plane - d, q = out > 0 ? d - plane : plane - c;
+        if (q > -0.4 && i < 0.7) L.push([a, b, r[2], r[3], i, q]);
+      }
+      faces.push({ s: s, alongX: alongX, out: out, half: half, plane: plane, L: L, shared: !L.length });
+    }
+    // how far proud of the shell's plane the wall's own surface is at (t, y); null: no wall there
+    const skin = function (F, t, y) {
+      let q = null, more = true;
+      while (more) { more = false; for (const b of F.L) if (t > b[0] && t < b[1] && y > b[2] && y < b[3] && (q == null ? b[4] < 0.06 : b[5] > q + 0.001 && b[4] < q + 0.05)) { q = b[5]; more = true; } }
+      return q;
+    };
+    // the plane a plate a x b would lie on there: its outermost point, if the wall under it is flat to 4 cm
+    const flat = function (F, t, y, a, b) {
+      let hi = -9, lo = 9;
+      for (const e of [[0, 0], [-a, -b], [a, -b], [-a, b], [a, b]]) { const q = skin(F, t + e[0], y + e[1]); if (q == null) return null; hi = Math.max(hi, q); lo = Math.min(lo, q); }
+      return hi - lo < 0.04 ? hi : null;
+    };
+    const airy = function (F, t, y, q) {        // nothing in front of it that the arm, the dome or the view would run into
+      return !F.L.some(function (b) { return b[5] > q + 0.02 && b[4] < q + 0.34 && b[0] < t + 0.1 && b[1] > t - 0.1 && b[2] < y + 0.045 && b[3] > y - 0.24; });
+    };
+    const LOW = 2.75;
+    const levels = function (F, t) {            // under each course that projects over that spot, the lowest first; then plain heights
+      const floor = o.fascia && F.s === o.door ? 3.44 : LOW, H = [];
+      for (const b of F.L) if (t > b[0] && t < b[1] && b[1] - b[0] > 0.8 && b[2] > floor + 0.1 && b[2] < 5.4) { const q = skin(F, t, b[2] - 0.12); if (q != null && b[5] > q + 0.05) H.push(b[2] - 0.095); }
+      H.sort(function (a, b) { return a - b; });
+      const top = Math.min(o.top - 0.25, 5);
+      for (const y of [3.44, 3.6, 3.8, 3.3, 3.1, 2.95, 2.8, 4.1]) if (y >= floor && y < top) H.push(y);
+      return H;
+    };
+    // how far out what is under it along that wall comes: a camera over a ledge or a sign has to look past its edge
+    const ledge = function (F, t, y, q) {
+      let p = o.fascia && F.s === o.door ? 0.47 - q : 0;
+      for (const b of F.L) if (b[3] < y - 0.05 && b[3] > y - 1.6 && b[0] < t + 1.1 && b[1] > t - 1.1 && b[4] < q + 0.3) p = Math.max(p, b[5] - q);
+      return p;
+    };
+    const at = function (F, t, q, y) {
+      const c = F.plane + F.out * q, p = ledge(F, t, y, q), arm = p > 0.12 ? Math.min(0.55, p + 0.12 - 0.205) : 0;
+      return Object.assign(F.alongX ? { x: t, y: y, z: c, nx: 0, nz: F.out } : { x: c, y: y, z: t, nx: F.out, nz: 0 }, { arm: arm > 0.03 ? arm : 0, p: p });
+    };
+    const res = { corner: {}, wall: {}, fascia: !!o.fascia };
+    for (const F of faces) if (!F.shared) for (const e of [-1, 1]) {
+      let put = null, best = 9;                // the place with the least under it to look past, the nearest to the corner among equals
+      for (let k = 0; k < 8 && best > 0.12; k++) {
+        const t = e * (F.half - 0.24 - k * 0.12);
+        for (const y of levels(F, t)) {
+          const q = flat(F, t, y, 0.06, 0.065); if (q == null || !airy(F, t, y, q)) continue;
+          const c = at(F, t, q, y); if (c.p < best - 0.02) { best = c.p; put = c; } if (best <= 0.12) break;
+        }
+      }
+      if (put) res.wall[F.s + "," + e] = put;
+    }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const A = faces[sz > 0 ? 1 : 0], B = faces[sx > 0 ? 3 : 2]; if (A.shared || B.shared) continue;
+      const tA = sx * (hw - 0.07), tB = sz * (hd - 0.07);
+      for (const y of levels(A, tA).filter(function (q) { return !(o.fascia && (A.s === o.door || B.s === o.door)) || q >= 3.44; })) {
+        const a = flat(A, tA, y, 0.06, 0.065), b = flat(B, tB, y, 0.06, 0.065); if (a == null || b == null) continue;
+        if (!airy(A, sx * (hw + b - 0.08), y, a) || !airy(B, sz * (hd + a - 0.08), y, b) || Math.max(ledge(A, tA, y, a), ledge(B, tB, y, b)) > 0.14) continue;
+        res.corner[sx + "," + sz] = { x: sx * (hw + b), y: y, z: sz * (hd + a), nx: sx * Math.SQRT1_2, nz: sz * Math.SQRT1_2 };
+        break;
+      }
+    }
+    return res;
+  };
+  // a trade that is watched (asked by the builders before the shell is made)
+  const GUARDED = { bank: 1, guns: 1, jewelry: 1, pawn: 1, security: 1, casino: 1, cityhall: 1, courthouse: 1, federal: 1 };
+  CBZ.cctvGuards = function (kind) { return CBZ.CONFIG.CCTV_V1 !== false && !!GUARDED[kind]; };
 
   // ========================================================================
   //  SITE LAYOUT — a building's own cameras, from its own shell.
@@ -656,31 +873,22 @@
   // Is (x,y,z) open air (no wall, column or core in it)?
   function openAt(x, y, z) { return !colliderAt(x, y, z); }
 
-  // Mount a bullet on the inner/outer face of a wall near `p`, sliding along the
-  // wall toward `slideTo` (lat) until the plate has a wall behind it and the
-  // head has air in front of it.
-  // A building far from the player has its colliders PARKED by the streamer
-  // (core/citystream.js), so a wall search out there finds nothing. Every face
-  // asked for here is one the shell's own numbers put exactly (outer facade at
-  // depth 0 / D, inner faces at wt / D - wt), so when no collider answers at
-  // all, the shell's face is the face.
-  function wallBullet(F, kind, depth, lat, y, ox, oz, target, spec, slideDir) {
+  // Hang a dome on a bracket (or `make`: another mount) on the inner/outer face of a wall near (depth, lat), sliding along
+  // the wall until the plate has a wall behind it and the camera has air in front of it.
+  // A building far from the player has its colliders PARKED by the streamer (core/citystream.js), so a wall search out
+  // there finds nothing. Every face asked for here is one the shell's own numbers put exactly (outer facade at depth 0 / D,
+  // inner faces at wt / D - wt), so when no collider answers at all, the shell's face is the face.
+  function onWall(F, kind, depth, lat, y, ox, oz, target, spec, slideDir, make) {
+    const yaw = Math.atan2(ox, oz), hang = make || function (p) { return dome(kind, "goose", p.x, y, p.z, yaw, target.x, target.y, target.z, spec); };
     let sawWall = false;
-    for (let k = 0; k < 7; k++) {
-      const l = lat + (slideDir || 0) * k * 0.9;
-      const p = F.at(depth, l);
+    for (let pass = 0; pass < 2 && !sawWall; pass++) for (let k = 0; k < 7; k++) {
+      const p = F.at(depth, lat + (slideDir || 0) * k * 0.9);
       if (F.reserved(p.x + ox * 0.35, p.z + oz * 0.35, 0.5)) continue;
+      if (pass) return hang(p, yaw);
       const face = snapWall(p.x, y, p.z, ox, oz, 0.6, 0.3);
       if (!face) continue;
       sawWall = true;
-      if (!openAt(face.x + ox * 0.35, y + 0.1, face.z + oz * 0.35)) continue;
-      return bullet(kind, "wall", face.x, y, face.z, Math.atan2(ox, oz), target.x, target.y, target.z, spec);
-    }
-    if (sawWall) return null;
-    for (let k = 0; k < 7; k++) {
-      const p = F.at(depth, lat + (slideDir || 0) * k * 0.9);
-      if (F.reserved(p.x + ox * 0.35, p.z + oz * 0.35, 0.5)) continue;
-      return bullet(kind, "wall", p.x, y, p.z, Math.atan2(ox, oz), target.x, target.y, target.z, spec);
+      if (openAt(face.x + ox * 0.3, y - 0.05, face.z + oz * 0.3)) return hang(face, yaw);
     }
     return null;
   }
@@ -694,47 +902,86 @@
     return null;
   }
 
+  /* OUTSIDE, EVERY CAMERA HANGS AT A CORNER, under the cornice (cctvSeats, above, says where on this very front), and looks
+     along the wall: at the door, along the back, along the far side. A bank or a public building has domes on corner
+     brackets; a shop has bullets on the wall beside the corner. (dep, lat): which corner, in the door's frame. */
+  function atCorner(F, s, kind, front, lat, target, spec) {
+    const dep = front ? 0 : 2 * F.halfIn, c = F.at(dep, lat), S = s.seats, g = S ? S.y0 : 0;
+    const sx = Math.sign(c.x - F.bx), sz = Math.sign(c.z - F.bz), bullets = BULLETS[kind];
+    const w = function (q) { return { x: F.bx + q.x, y: g + q.y, z: F.bz + q.z }; };
+    // a wall face of that corner, the one the target can be seen from
+    const out = front ? { x: -F.nx, z: -F.nz } : { x: F.nx, z: F.nz }, side = { x: F.tx * Math.sign(lat), z: F.tz * Math.sign(lat) };
+    const faceOf = function (n) { return n.z < -0.5 ? 0 : n.z > 0.5 ? 1 : n.x < -0.5 ? 2 : 3; };
+    const flat = function (n) { const f = faceOf(n), q = S && S.wall[f + "," + (f < 2 ? sx : sz)]; return q ? Object.assign(w(q), { nx: q.nx, nz: q.nz, arm: q.arm }) : null; };
+    const sees = function (n) { const p = F.at(dep, lat); return (target.x - p.x) * n.x + (target.z - p.z) * n.z; };
+    const n = sees(side) > sees(out) + 0.5 ? side : out;
+    const far = Math.hypot(target.x - c.x, target.z - c.z);
+    spec.fov = Math.max(26, Math.min(FOV_EXT, 2 * Math.atan(3.4 / Math.max(3, far)) * 180 / Math.PI));      // (a lens for the distance: a face at a far door still fills some of the picture)
+    const k = S && S.corner[sx + "," + sz], q = flat(n) || flat(n === out ? side : out);
+    if (k && !bullets) { const p = w(k); return dome(kind, "corner", p.x, p.y, p.z, Math.atan2(k.nx, k.nz), target.x, target.y, target.z, spec); }
+    if (q) {
+      const yaw = Math.atan2(q.nx, q.nz), a = q.arm || 0, x = q.x + q.nx * a, z = q.z + q.nz * a;
+      const arm = a ? [{ p: "cap", x: q.x, y: q.y, z: q.z, yaw: yaw, pitch: Math.PI / 2 }, { p: "rod", x: q.x, y: q.y, z: q.z, yaw: yaw, pitch: Math.PI / 2, s: [1.2, a, 1.2] }] : null;
+      return bullets ? bullet(kind, x, q.y, z, yaw, target.x, target.y, target.z, spec, arm) : dome(kind, "goose", x, q.y, z, yaw, target.x, target.y, target.z, spec, arm);
+    }
+    if (S) return null;                                    // (its builder looked, and there is no place for one on that corner)
+    const l = Math.sign(lat) * (F.halfTan - 0.35);
+    return n === out ? onWall(F, kind, dep, l, F.floor0 + EXT_MOUNT_H, out.x, out.z, target, spec, -Math.sign(lat))
+      : onWall({ at: function (d, k2) { return F.at(d + k2, lat); }, reserved: function () { return false; } }, kind, front ? 0.35 : dep - 0.35, 0, F.floor0 + EXT_MOUNT_H, side.x, side.z, target, spec, front ? 1 : -1);
+  }
+  const BULLETS = { guns: 1, jewelry: 1, pawn: 1, security: 1 };
+
   function laySite(s) {
     s.laid = true;
     if (!s.lot) s.lot = lotOfBuilding(s.b);
     const lot = s.lot;
+    // a re-lay (its control room, or its shell, arrived after the first lay): start clean
+    if (s.cams.length) { for (const c of s.cams) dropCam(c); s.cams.length = 0; }
+    s.name = siteName(s);
+    const st = s.station = stationOf(s); s.seatsOf = seatsFor(s); s.down = !!(lot && lot.demolished);
+    if (s.down) return;
+    if (st) { layStation(s, st); return; }
+    if (s.b.gas || s.b.fuelStation) return;                  // (its forecourt is not built yet)
     // lay from the record that knows its floors (the shell), else any of them
     let b = s.b;
     for (const r of s.recs) if (Array.isArray(r.floorTops) && r.localDoor) { b = r; break; }
     const F = frameOf(b, lot);
     if (!F) return;
-    s.name = siteName(s);
+    const gy = b.group && b.group.position ? b.group.position.y : 0;
+    s.seats = s.seatsOf ? Object.assign({ y0: Number.isFinite(gy) ? gy : 0 }, s.seatsOf) : null;
     const kind = (lot && ((lot.building && lot.building.shop && lot.building.shop.kind) || lot.kind)) || "site";
     const isShop = !!(lot && lot.building && lot.building.shop);
+    const tone = CBZ.hash01 && CBZ.hash01(F.bx, F.bz, 0x0cc7) < 0.35 ? 1 : 0;
     const tag = function (label, interior) {
       return { name: s.name + " · " + label, label: label, site: s.id, lot: lot, interior: !!interior, network: !interior,
-        fov: interior ? FOV_IN : FOV_EXT };
+        fov: interior ? FOV_IN : FOV_EXT, tone: interior ? 0 : tone };
     };
-    const add = function (c) { if (c) s.cams.push(c); };
+    const add = function (c) { if (c) s.cams.push(c); return c; };
     const n = { x: F.nx, z: F.nz }, t = { x: F.tx, z: F.tz };
     const D = 2 * F.halfIn, inSpan = F.halfTan - F.wt;
-    // the long side of the facade, away from the door, is where the corner camera goes
-    const s1 = F.doorLat <= 0 ? 1 : -1;
+    const s1 = F.doorLat <= 0 ? 1 : -1;                    // the long side of the front, away from the door
 
-    // a re-lay (its control room arrived after the first lay): start clean
-    if (s.cams.length) { for (const c of s.cams) dropCam(c); s.cams.length = 0; }
-
-    // 1) FRONT ENTRANCE — facade, near the corner, looking along the wall at the door
+    // 1) FRONT ENTRANCE: from the corner nearer the door, unless that is right over it
     {
-      const lat = Math.max(-(F.halfTan - 0.7), Math.min(F.halfTan - 0.7, F.doorLat + s1 * Math.min(8, Math.max(3.5, F.halfTan * 0.6))));
-      const y = F.floor0 + (isShop ? SHOP_MOUNT_H : EXT_MOUNT_H);
-      const doorOut = F.at(-2.4, F.doorLat);
-      add(wallBullet(F, kind, 0, lat, y, -n.x, -n.z, { x: doorOut.x, y: F.ground + 1.0, z: doorOut.z }, tag("Front Entrance", false), -s1));
+      const doorOut = F.at(-2.2, F.doorLat), tgt = { x: doorOut.x, y: F.ground + 1.1, z: doorOut.z };
+      // (a shop's name hangs over the pavement at the + end of its front, buildings.js signAwning: not from behind that)
+      const want = s.seats && s.seats.fascia ? -Math.sign(F.tx + F.tz) : -s1, e = Math.abs(want * F.halfTan - F.doorLat) > 2.4 ? want : -want;
+      add(atCorner(F, s, kind, true, e * F.halfTan, tgt, tag("Front Entrance", false)) || atCorner(F, s, kind, true, -e * F.halfTan, tgt, tag("Front Entrance", false)));
     }
     if (s.interior) {
-      const ceil = F.ceil0, fl = F.floor0;
+      const ceil = F.ceil0, fl = F.floor0, low = ceil - fl <= PENDANT_OVER;
       const inH = fl + Math.min(IN_MOUNT_MAX, ceil - fl - 0.3);
-      // 2) ENTRANCE FROM INSIDE — a dome a few metres in, looking back at the door
+      // high in a corner of a room: on its ceiling, or on a bracket on its wall where the ceiling is too far up
+      const inCorner = function (depth, lat, slide, tgt, spec) {
+        const l = Math.sign(lat || 1) * Math.max(0, Math.abs(lat) - 0.05), p = low ? freeDome(F, depth - 0.45, l, inSpan, ceil, slide * 0.7) : null;
+        return p ? dome(kind, "ceiling", p.x, ceil, p.z, 0, tgt.x, tgt.y, tgt.z, spec) : onWall(F, kind, depth, lat, inH, -n.x, -n.z, tgt, spec, slide);
+      };
+      // 2) ENTRANCE FROM INSIDE: a dome a few metres in, looking back at the door
       {
         const dd = Math.min(4.8, D * 0.32);
         const p = freeDome(F, dd, F.doorLat + s1 * 1.3, inSpan, ceil, s1 * 0.8);
         const tgt = F.at(F.wt + 0.5, F.doorLat);
-        if (p) add(dome(kind, p.x, ceil, fl, p.z, tgt.x, fl + 1.55, tgt.z, tag("Lobby Entrance", true)));
+        if (p) add(ceilingDome(kind, p.x, ceil, fl, p.z, tgt.x, fl + 1.55, tgt.z, tag("Lobby Entrance", true)));
       }
       const v = lot && lot._vaultRoom;
       const vaultLat = (v && v.plx != null && b.ox != null) ? (b.ox + v.plx - F.bx) * t.x + (b.oz + v.plz - F.bz) * t.z : null;
@@ -742,23 +989,29 @@
       // the teller line and its back corner is the manager's office or the
       // stair, so its hall and teller cameras go where the plan says
       const BP = (lot && lot._bankPlan && (lot._bankPlan.full || lot._bankPlan.mid)) ? lot._bankPlan : null;
-      // 3) THE FLOOR — high in a back corner, across the whole room to the front
+      const SP = b.shopPlan && b.shopPlan.SD != null && b.shopPlan.ub != null ? b.shopPlan : null;      // (a trade in a room of its own: the sales floor ends at SD, not at the back wall)
+      // 3) THE FLOOR, from high in a back corner across the whole room to the front
       //    (a bank: the corner away from the strongroom, which would fill the view)
       if (BP) {
         // on the teller line's wall, toward the stair side, down the hall to the street door
         const lat = BP.s * (BP.hT - 2.4);
         const tgt = F.at(D * 0.1, -lat * 0.4);
-        add(wallBullet(F, kind, BP.cD - 0.1, lat, inH, -n.x, -n.z, { x: tgt.x, y: fl + 0.4, z: tgt.z }, tag("Banking Hall", true), -BP.s));
+        add(inCorner(BP.cD - 0.1, lat, -BP.s, { x: tgt.x, y: fl + 0.4, z: tgt.z }, tag("Banking Hall", true)));
       } else {
-        const side = vaultLat != null ? (vaultLat > 0 ? -1 : 1) : -s1;
-        const lat = side * (inSpan - 0.4);
-        const tgt = F.at(D * 0.28, -side * inSpan * 0.35);
         const HALL = { bank: "Banking Hall", casino: "Gaming Floor", jewelry: "Showroom", cityhall: "Public Hall",
           courthouse: "Public Hall", federal: "Public Hall", cityannex: "Public Hall", postoffice: "Public Hall", dmv: "Public Hall", security: "Front Office" };
         const hallName = HALL[kind] || (isShop ? "Sales Floor" : "Lobby");
-        add(wallBullet(F, kind, D - F.wt, lat, inH, -n.x, -n.z, { x: tgt.x, y: fl + 0.4, z: tgt.z }, tag(hallName, true), -side));
+        if (SP && SP.w) {
+          const u = Math.abs(SP.ua) > Math.abs(SP.ub) ? SP.ua + 0.5 : SP.ub - 0.5, p = SP.w(u, SP.SD - 0.45), q = SP.w((SP.ua + SP.ub) / 2 - Math.sign(u - (SP.ua + SP.ub) / 2) * (SP.ub - SP.ua) * 0.2, SP.wt + SP.SD * 0.25);
+          if (!F.reserved(p.x, p.z, 0.3)) add(ceilingDome(kind, p.x, ceil, fl, p.z, q.x, fl + 0.5, q.z, tag(hallName, true)));
+        } else {
+          const side = vaultLat != null ? (vaultLat > 0 ? -1 : 1) : -s1;
+          const lat = side * (inSpan - 0.4);
+          const tgt = F.at(D * 0.28, -side * inSpan * 0.35);
+          add(inCorner(D - F.wt, lat, -side, { x: tgt.x, y: fl + 0.4, z: tgt.z }, tag(hallName, true)));
+        }
       }
-      // 4) THE MONEY — a bank's teller line and its vault door
+      // 4) THE MONEY: a bank's teller line and its vault door
       if (vaultLat != null) {
         const px = b.ox + v.plx, pz = b.oz + v.plz;
         const partDepth = (px - F.bx) * n.x + (pz - F.bz) * n.z + F.halfIn;
@@ -769,43 +1022,72 @@
           const cust = F.at(BP.hall1 - 1.4, 0);
           // (a bank with no secure wall of its own: on the back wall instead)
           const lineMid = BP.s * (BP.lineU0 + BP.lineU1) / 2;
-          if (BP.w2 != null) add(wallBullet(F, kind, BP.w2 - 0.1, BP.s * BP.lineU1 * 0.5, inH, -n.x, -n.z, { x: cust.x, y: fl + 1.2, z: cust.z }, tag("Teller Line", true), BP.s));
-          else { const c2 = F.at(BP.hall1 - 1.4, lineMid); add(wallBullet(F, kind, D - F.wt, lineMid, inH, -n.x, -n.z, { x: c2.x, y: fl + 1.2, z: c2.z }, tag("Teller Line", true), -BP.s)); }
+          if (BP.w2 != null) add(inCorner(BP.w2 - 0.1, BP.s * BP.lineU1 * 0.5, BP.s, { x: cust.x, y: fl + 1.2, z: cust.z }, tag("Teller Line", true)));
+          else { const c2 = F.at(BP.hall1 - 1.4, lineMid); add(inCorner(D - F.wt, lineMid, -BP.s, { x: c2.x, y: fl + 1.2, z: c2.z }, tag("Teller Line", true))); }
         } else {
           const cust = F.at(partDepth - 3.6, tellerLat * 0.4);
-          add(wallBullet(F, kind, partDepth, tellerLat, inH, -n.x, -n.z, { x: cust.x, y: fl + 1.2, z: cust.z }, tag("Teller Line", true), vLat > 0 ? -1 : 1));
+          add(inCorner(partDepth, tellerLat, vLat > 0 ? -1 : 1, { x: cust.x, y: fl + 1.2, z: cust.z }, tag("Teller Line", true)));
         }
         // the vault door from the staff side of the counter, well off to one side
         const vp = freeDome(F, partDepth - 1.5, vLat + (vLat > 0 ? -3.4 : 3.4), inSpan, ceil, vLat > 0 ? -0.8 : 0.8);
         const vd = F.at(partDepth, vLat);
-        if (vp) add(dome(kind, vp.x, ceil, fl, vp.z, vd.x, fl + 1.1, vd.z, tag("Vault Door", true)));
+        if (vp) add(ceilingDome(kind, vp.x, ceil, fl, vp.z, vd.x, fl + 1.1, vd.z, tag("Vault Door", true)));
       }
       // 5) THE CONTROL ROOM watches itself (high on the monitor wall, over the operators)
       if (s.room && s.room.mount) {
         const R = s.room;
         const f = snapWall(R.mount.x, R.mount.y, R.mount.z, R.normal.x, R.normal.z, 0.7, 0.3) || R.mount;
-        add(bullet(kind, "wall", f.x, f.y, f.z, Math.atan2(R.normal.x, R.normal.z),
+        add(turret(kind, f.x, f.y, f.z, Math.atan2(R.normal.x, R.normal.z), false,
           R.aim.x, R.aim.y, R.aim.z, tag("Security Office", true)));
       }
     }
-    // 6) REAR — the back wall, from its corner, along the alley / loading side
+    // 6) REAR: from a back corner along the alley / loading side; 7) SIDE: from the other, forward along its wall
     {
-      const lat = s1 * (F.halfTan - 0.7);
-      const tgt = F.at(D + 6, -s1 * F.halfTan * 0.3);
-      add(wallBullet(F, kind, D, lat, F.floor0 + EXT_MOUNT_H, n.x, n.z, { x: tgt.x, y: F.ground + 0.6, z: tgt.z }, tag("Rear", false), -s1));
+      const r = F.at(D + 2.2, -s1 * F.halfTan * 0.3), q = F.at(Math.max(1.2, D * 0.3), -s1 * (F.halfTan + 2.2));
+      add(atCorner(F, s, kind, false, s1 * F.halfTan, { x: r.x, y: F.ground + 0.8, z: r.z }, tag("Rear", false)));
+      add(atCorner(F, s, kind, false, -s1 * F.halfTan, { x: q.x, y: F.ground + 0.8, z: q.z }, tag("Side", false)));
     }
-    // 7) SIDE — the far side wall near the back, looking forward along it
-    {
-      const q = -s1;
-      const p = F.at(D - 1.0, q * F.halfTan);
-      const face = snapWall(p.x, F.floor0 + EXT_MOUNT_H, p.z, q * t.x, q * t.z, 0.6, 0.3)
-        || { x: p.x, y: F.floor0 + EXT_MOUNT_H, z: p.z };
-      {
-        const tgt = F.at(1.2, q * (F.halfTan + 4.5));
-        add(bullet(kind, "wall", face.x, face.y, face.z, Math.atan2(q * t.x, q * t.z), tgt.x, F.ground + 0.6, tgt.z, tag("Side", false)));
-      }
+    numberCams(s);
+  }
+  function numberCams(s) { for (let i = 0; i < s.cams.length; i++) s.cams[i].channelCode = "CAM " + String(i + 1).padStart(2, "0"); }
+
+  /* A FILLING STATION (world/fuel_station.js) watches its pumps and its till: a dome under each end of the canopy's soffit
+     looking across the islands, one under the awning at the shop's door, one over the till. */
+  function stationOf(s) {
+    for (const r of [s.lot && s.lot.building].concat(s.recs)) if (r && r.stationRec && !r.stationRec.destroyed) return r.stationRec;
+    return null;
+  }
+  function layStation(s, st) {
+    const C = st.canopyCenter, SF = st.shopFloor, W = SF && SF.toWorld; if (!C || !W) return;
+    const tag = function (label, interior) { return { name: s.name + " · " + label, label: label, site: s.id, lot: s.lot, interior: !!interior, network: !interior, fov: interior ? FOV_IN : FOV_EXT, tone: 0 }; };
+    const kind = "gas", y = C.y;
+    for (const e of [-1, 1]) {
+      const p = W(C.lx + e * (C.w / 2 - 0.7), C.lz + C.d / 2 - 0.7), q = W(C.lx - e * C.w * 0.12, C.lz - C.d * 0.12);
+      s.cams.push(dome(kind, "ceiling", p.x, y, p.z, 0, q.x, C.y - C.h + 0.9, q.z, tag(e < 0 ? "Pumps West" : "Pumps East", false)));
     }
-    for (let i = 0; i < s.cams.length; i++) s.cams[i].channelCode = "CAM " + String(i + 1).padStart(2, "0");
+    const fy = SF.gy + SF.fy, d = st.door, c = W(SF.counter.x, SF.counter.z);
+    s.cams.push(dome(kind, "ceiling", d.x - d.nx * 0.85 - d.nz * 1.3, fy + 3.055, d.z - d.nz * 0.85 + d.nx * 1.3, 0, d.x + d.nx * 1.6, fy + 1.0, d.z + d.nz * 1.6, tag("Shop Door", false)));
+    // (over the shelves three metres before the till, at the clerk and whoever stands before him)
+    const mid = (SF.x0 + SF.x1) / 2, e = SF.counter.x > mid ? -1 : 1, m = W(SF.counter.x + e * 3.2, SF.counter.z);
+    s.cams.push(dome(kind, "ceiling", m.x, fy + 3.2, m.z, 0, c.x, fy + 1.3, c.z, tag("Till", true)));
+    numberCams(s);
+  }
+
+  /* WHAT STANDS CHANGES: a district's shells go up as one comes near (and only then know their own corners), a building
+     comes down, a filling station is built or burns. Once a second each site is asked, and laid again if it is so. */
+  function seatsFor(s) { for (const r of s.recs) if (r.camSeats) return r.camSeats; return null; }
+  function sweep() {
+    for (const st of CBZ.fuelStations || []) {
+      if (st.destroyed || !st.shopFloor) continue;
+      const b = (st.lot && st.lot.building) || st._watched || (st._watched = { stationRec: st, group: st.group, name: st.name });
+      if (!sites.has(b)) CBZ.cctvSite(b, st.lot ? { lot: st.lot } : null);
+    }
+    for (const s of uniqueSites()) {
+      if (!s.laid) continue;
+      const down = !!(s.lot && s.lot.demolished);
+      if (down === !!s.down && stationOf(s) === (s.station || null) && (seatsFor(s) === (s.seatsOf || null) || s.station)) continue;
+      s.laid = false; pendingSites.push(s);
+    }
   }
 
   function dropCam(c) {
@@ -827,15 +1109,10 @@
     for (const s of uniqueSites()) { s.cams.length = 0; if (s.laid) { s.laid = false; pendingSites.push(s); } }
     const cityCams = [];
 
-    // guarded trades are sites whether or not a control room was built over them
-    const GUARDED = { bank: 1, guns: 1, jewelry: 1, security: 1, casino: 1, cityhall: 1, courthouse: 1, federal: 1 };
-    const lots = arena.lots || [];
-    for (let i = 0; i < lots.length; i++) {
-      const lot = lots[i], b = lot && lot.building;
-      if (!b) continue;
-      const k = (b.shop && b.shop.kind) || lot.kind;
-      if (!GUARDED[k]) continue;
-      CBZ.cctvSite(b, { lot: lot, interior: k !== "guns" });
+    // guarded trades are sites whether or not a control room was built over them (the filling stations: sweep, below)
+    for (const lot of arena.lots || []) {
+      const b = lot && lot.building, k = b && ((b.shop && b.shop.kind) || lot.kind);
+      if (b && GUARDED[k]) CBZ.cctvSite(b, { lot: lot, interior: k !== "guns" });
     }
 
     // Precinct 13: on the pier beside the doors, watching the steps
@@ -848,7 +1125,7 @@
         const tx = -uz, tz = ux;
         const y0 = groundAt(st.x + ux * 2, st.z + uz * 2);
         const face = snapWall(st.x + tx * 2.55, y0 + 3.15, st.z + tz * 2.55, ux, uz) || { x: st.x + tx * 2.55, y: y0 + 3.15, z: st.z + tz * 2.55 };
-        cityCams.push(bullet("jail", "wall", face.x, face.y, face.z, Math.atan2(ux, uz),
+        cityCams.push(bullet("jail", face.x, face.y, face.z, Math.atan2(ux, uz),
           st.x + ux * 3.5, y0 + 1.0, st.z + uz * 3.5, { name: "Precinct 13 · Front Steps", fov: FOV_EXT }));
       }
     } catch (e) {}
@@ -863,7 +1140,7 @@
           const hbW = (mb.hangar && mb.hangar.door && mb.hangar.door.w) || 13;
           const lat = F.doorLat + (hbW / 2 + 1.1);
           const mouth = F.at(-5, F.doorLat);
-          const c = wallBullet(F, "exec", 0, lat, F.floor0 + 3.6, -F.nx, -F.nz, { x: mouth.x, y: F.ground + 1.0, z: mouth.z },
+          const c = onWall(F, "exec", 0, lat, F.floor0 + 3.6, -F.nx, -F.nz, { x: mouth.x, y: F.ground + 1.0, z: mouth.z },
             { name: (mb.name || "The Spire") + " · Hangar Apron", fov: FOV_EXT }, 1);
           if (c) cityCams.push(c);
         }
@@ -902,7 +1179,7 @@
           const y0 = groundAt(m.x, m.z);
           const face = snapWall(m.x + ax * 0.6, y0 + 7.5, m.z + az * 0.6, ax, az, 2.5, 1.0) || { x: m.x, y: y0 + 7.5, z: m.z };
           const stand = toW(g.lx, g.lz != null ? g.lz : ap.standZ);
-          cityCams.push(bullet("terminal", "wall", face.x, face.y, face.z, Math.atan2(ax, az), stand.x, y0 + 2.0, stand.z,
+          cityCams.push(dome("terminal", "goose", face.x, face.y, face.z, Math.atan2(ax, az), stand.x, y0 + 2.0, stand.z,
             { name: (ap.name || "Airport") + " · Stand " + (g.num || g.id || i + 1), fov: FOV_EXT }));
         }
         const k0 = toW(midLx, termZ1), kOut = toW(midLx, termZ1 + 10);
@@ -910,7 +1187,7 @@
         const km = toW(midLx - 30, termZ1), kt = toW(midLx + 10, termZ1 + 7);
         const ky = groundAt(km.x, km.z);
         const kf = snapWall(km.x - lx * 0.6, ky + 4.2, km.z - lz * 0.6, lx, lz, 2.5, 1.0) || { x: km.x, y: ky + 4.2, z: km.z };
-        cityCams.push(bullet("terminal", "wall", kf.x, kf.y, kf.z, Math.atan2(lx, lz), kt.x, ky + 1.0, kt.z,
+        cityCams.push(dome("terminal", "goose", kf.x, kf.y, kf.z, Math.atan2(lx, lz), kt.x, ky + 1.0, kt.z,
           { name: (ap.name || "Airport") + " · Departures Kerb", fov: FOV_EXT }));
       }
     } catch (e) {}
@@ -953,7 +1230,7 @@
       chosen.push(J);
       const y0 = groundAt(best.x, best.z);
       const yaw = Math.atan2(J.x - best.x, J.z - best.z);
-      cityCams.push(bullet("street", "clamp", best.x, y0 + STREET_CAM_H, best.z, yaw, J.x, groundAt(J.x, J.z) + 0.3, J.z,
+      cityCams.push(dome("street", "lamp", best.x, y0 + STREET_CAM_H, best.z, yaw, J.x, groundAt(J.x, J.z) + 0.3, J.z,
         { name: "Traffic Cam · Junction " + (chosen.length), fov: FOV_STREET }));
     }
   }
@@ -1043,7 +1320,7 @@
   // ========================================================================
   //  LIFECYCLE
   // ========================================================================
-  let placedArena = null;
+  let placedArena = null, sweepAt = -1e9;
   function ensureInit() {
     const city = CBZ.city, arena = city && city.arena;
     if (!arena || !arena.lots) return false;
@@ -1055,6 +1332,8 @@
       for (const s of pendingSites.slice()) if (!s.merged) canonical(s);
       placeCity(arena, city);
     }
+    const now = perfNow();
+    if (now - sweepAt > 1000) { sweepAt = now; sweep(); }
     while (pendingSites.length) {
       let s = pendingSites.shift();
       if (s.merged) continue;

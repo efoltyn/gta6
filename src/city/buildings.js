@@ -4869,7 +4869,7 @@
       if (pendingGlass.length) buildGlassPools();
       else if (pendingTrim.length) buildTrimPools();
       else if (pendingMasonry.length) buildMasonryPools();
-      else if (CBZ.facadeNumbersFlush) CBZ.facadeNumbersFlush();
+      else { if (CBZ.facadeNumbersFlush) CBZ.facadeNumbersFlush(); if (CBZ.wallFix) CBZ.wallFix.flush(); }
     } else CBZ.cityFlushPools();
     if (CBZ.game.mode !== "city") {
       if (glassNightOn) CBZ.cityGlassNight(false, true);
@@ -5775,7 +5775,7 @@
       pal: cw.mpal || { wall: wall, stone: shadeHex(wall, 0.72), dirt: 0x2a2420, kind: "brick", id: null },
       color: wall, TRIM: shadeHex(wall, 0.72), BASE: shadeHex(wall, 0.55), PIL: shadeHex(wall, 0.85), MULL: 0x262b31,
       hash: function (salt) { return CBZ.hash01 ? CBZ.hash01(ox, oz, salt) : 0.42; }, doorW: 1.6, doorH: 2.6,
-      dbox: box, lbox: box, beam: nop, solid: nop, flag: nop, plat: nop, ball: nop, column: nop, cone: nop, disc: nop, lamp: nop,
+      dbox: box, lbox: box, beam: nop, solid: nop, flag: nop, plat: nop, ball: nop, column: nop, cone: nop, disc: nop, lamp: nop, fix: nop,
       dome: nop, plaque: nop, seal: nop, frustum: nop, publishOrder: nop,
     };
     try { CBZ.dressFacade(ctx); } catch (e) { return null; }
@@ -6287,19 +6287,21 @@
     }
     const structBoxes = [];                       // [x0,x1,y0,y1,z0,z1] of every structural box
     const roundRecs = [];                         // the caps of round primitives (columns, cones), as thin boxes
+    const fixRecs = [];                           // what world/wallfix.js hangs here: in the way of a number or a camera, and of nothing else
+    const fix = function (kind, lx, ly, lz, nx, nz, o) { if (CBZ.wallFix) CBZ.wallFix.fit(bgroup, kind, ox + lx, ly, oz + lz, nx, nz, o, fixRecs, ox, oz); };
     /* THE HOUSE NUMBER LIES ON WHAT COVERS THE WALL. It was hung 12 cm out from
        every wall, before the front was dressed: on a bare wall a sheet of paper
        in the air, on a ranch or a trailer buried behind the siding, on a tower's
        recessed shop front in the open. Asked for by the door (facadeOpenings),
-       it is placed when the whole front stands: beside the door where it was
+       it (and the lantern on the door's other side) is placed when the whole front stands: beside the door where it was
        meant to be, or as much further along as it takes to find a flat piece of
        wall its own size. 3 cm proud. Nowhere flat: no number. */
     const numWant = [];
     function hangNumbers() {
-      const LISTS = [structBoxes, veneerRecs, roundRecs, trimLocal, decoFixed];
+      const LISTS = [structBoxes, veneerRecs, roundRecs, trimLocal, decoFixed, fixRecs];
       for (const q of numWant) {
         const nrm = q[3], alongX = Math.abs(nrm.z) > 0.5, s = alongX ? nrm.z : nrm.x, y = q[1], wall = (alongX ? q[2] : q[0]) - s * 0.12, t0 = alongX ? q[0] : q[2];
-        const hw = q[4].length * q[5] * 0.34 + 0.01, hh = q[5] / 2 + 0.01, away = Math.sign(t0 - (alongX ? localDoor.x : localDoor.z)) || 1;
+        const lamp = q[6], hw = lamp ? 0.06 : q[4].length * q[5] * 0.34 + 0.01, hh = q[5] / 2 + 0.01, away = Math.sign(t0 - (alongX ? localDoor.x : localDoor.z)) || 1;
         const near = [];            // [t0, t1, y0, y1, inner, outer] of every box about there
         const take = function (r) {
           if (r[2] > y + hh || r[3] < y - hh) return;
@@ -6325,8 +6327,9 @@
         for (let k = 0; k <= 12 && !put; k++) {
           const t = t0 + away * k * 0.1, f = face(t, y); if (f < -0.9) continue;
           if (near.some(function (b) { return b[5] > f + 0.026 && b[0] < t + hw && b[1] > t - hw && b[2] < y + hh && b[3] > y - hh; })) continue;      // (a lantern, a pilaster's edge: something in front of part of it)
-          if ([[-hw, -hh], [hw, -hh], [-hw, hh], [hw, hh], [-hw, 0], [hw, 0]].every(function (e) { return Math.abs(face(t + e[0], y + e[1]) - f) < 0.026; })) put = [t, wall + s * (f + 0.03)];
+          if ([[-hw, -hh], [hw, -hh], [-hw, hh], [hw, hh], [-hw, 0], [hw, 0]].every(function (e) { return Math.abs(face(t + e[0], y + e[1]) - f) < 0.026; })) put = [t, wall + s * (f + (lamp ? 0 : 0.03))];
         }
+        if (lamp) { const p = put || [t0, wall + s * 0.1]; fix(q[4], alongX ? p[0] : p[1], y, alongX ? p[1] : p[0], nrm.x, nrm.z, lamp); continue; }
         if (put && CBZ.facadeNumber) CBZ.facadeNumber(bgroup, ox + (alongX ? put[0] : put[1]), y, oz + (alongX ? put[1] : put[0]), nrm, q[4], q[5]);
       }
       numWant.length = 0;
@@ -6585,6 +6588,7 @@
           addMesh(new THREE.SphereGeometry(r, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), col, lx, ly, lz);
         },
         lamp: function (lx, ly, lz, r, col) { addMesh(new THREE.SphereGeometry(r, 8, 6), col, lx, ly, lz, true); },
+        fix: fix,
         // a sculpted architectural clock face on one side of a clock stage:
         // solid ivory backing (visible at all LOD distances), 3D bronze outer
         // torus bezel, antique brass inner fillet ring, crisp Roman-numeral
@@ -6713,6 +6717,7 @@
           const fr0 = ctxC.frustum;
           ctxC.frustum = function (x, y, z, rTop, rBot) { if (inside(x, z, Math.max(rTop || 0, rBot || 0))) return fr0.apply(this, arguments); };
         }
+        ctxC.fix = function (kind, x, y, z, nx, nz, o) { const r = o && o.out || 0.25; if (inside(x, z, 0) && inside(x + nx * r, z + nz * r, 0)) fix.apply(null, arguments); };
         const plat0 = ctxC.plat;
         ctxC.plat = function (x0, x1, z0, z1, top, ramp) {
           const a0 = Math.max(-LXn, x0), a1 = Math.min(LXp, x1), b0 = Math.max(-LZn, z0), b1 = Math.min(LZp, z1);
@@ -7291,6 +7296,7 @@
         if (CBZ.cityInteriorGlow) CBZ.cityInteriorGlow(bgroup, ox + x, y, oz + z, ww, hh, nrm, o);
       },
       lamp: function (x, y, z, bw, bh, bd, col) { lbox(x, y, z, bw, bh, bd, col, { mat: doorLampMat(col, 1.25), cast: false }); },
+      fix: function (kind, x, y, z, nx, nz, o) { if (o && o.flat) numWant.push([x, y, z, { x: nx, z: nz }, kind, 0.2, o]); else fix(kind, x, y, z, nx, nz, o); },
       number: function (x, y, z, nrm, text, hh) { numWant.push([x, y, z, nrm, String(text), hh || 0.18]); },      // (hung when the front is finished: hangNumbers)
       plat: function (x0, x1, z0, z1, top) {
         const p = { minX: ox + x0, maxX: ox + x1, minZ: oz + z0, maxZ: oz + z1, top: top };
@@ -7435,17 +7441,15 @@
       // the shutter: a closed curtain of slats in the reveal, its guides, a
       // hood box over it, a floodlight and two bollards on the apron
       const f = FACES[roller.s], t0 = roller.t0, t1 = roller.t1, RH = roller.y1;
-      const SH = 0x7b8086, SDK = 0x5d6268;
+      const SH = 0x8b9096, SDK = 0x6d7278;
       // a shutter in its reveal sits back in the hole; a face-fixed one on the wall
       const oS0 = roller.face ? 0.0 : -0.26, oS1 = roller.face ? 0.06 : -0.2;
-      FO.box(E, f, t0, t1, 0.15, RH, oS0, oS1, SH);      // from the slab's top: never in its face
-      const nS = Math.max(6, Math.round(RH / 0.22));
-      for (let i = 1; i < nS; i++) { const y = RH * i / nS; FO.box(E, f, t0 + 0.02, t1 - 0.02, y - 0.012, y + 0.012, oS1, oS1 + 0.025, SDK); }
-      FO.box(E, f, t0, t0 + 0.1, 0.15, RH, oS1, roller.face ? 0.14 : -0.04, SDK);
-      FO.box(E, f, t1 - 0.1, t1, 0.15, RH, oS1, roller.face ? 0.14 : -0.04, SDK);
-      FO.box(E, f, t0 - 0.2, t1 + 0.2, RH, RH + 0.42, 0, 0.36, SDK);
-      for (const tb of [t0 - 0.45, t1 + 0.45]) FO.box(E, f, tb - 0.09, tb + 0.09, 0, 1.0, 0.25, 0.43, 0xe0b81e);
-      { const bl = FO.at(f, (t0 + t1) / 2, RH + 0.62, 0.2, 0.5, 0.12, 0.2); E.lamp(bl[0], bl[1], bl[2], bl[3], bl[4], bl[5], 0xfff0c8); }
+      FO.box(E, f, t0, t1, 0.15, RH, oS0, oS1 - 0.02, SH);      // from the slab's top: never in its face
+      const put = function (kind, t, y, n, o) { const q = FO.at(f, t, y, n, 0, 0, 0); E.fix(kind, q[0], q[1], q[2], f.horiz ? 0 : f.out, f.horiz ? f.out : 0, o); };
+      put("shutter", (t0 + t1) / 2, 0.15, oS1 - 0.02, { w: t1 - t0, h: RH - 0.15, tint: SH });
+      put("rollBox", (t0 + t1) / 2, RH, 0, { w: t1 - t0 + 0.4, tint: SDK });
+      for (const tb of [t0 - 0.45, t1 + 0.45]) put("bollard", tb, 0, 0.34);
+      put("wallpack", (t0 + t1) / 2, RH + 0.62, 0);
       if (roller.face) continue;                  // the wall behind it is the body
       const c0 = FO.at(f, (t0 + t1) / 2, RH / 2, (oS0 + oS1) / 2, t1 - t0, RH, 0.3);
       const c = { minX: ox + c0[0] - c0[3] / 2, maxX: ox + c0[0] + c0[3] / 2, minZ: oz + c0[2] - c0[5] / 2, maxZ: oz + c0[2] + c0[5] / 2, y0: 0, y1: RH, ref: null, noBreach: true };
@@ -7890,7 +7894,8 @@
        lbox's 21 MB). Their one reader, flushDeco, ran above; fixedPlanes
        holds its own copy when it was asked for. */
     if (numWant.length) hangNumbers();
-    structBoxes.length = 0; veneerRecs.length = 0; roundRecs.length = 0; trimLocal.length = 0; decoFixed.length = 0;
+    if (opts.watched && CBZ.cctvSeats) built.camSeats = CBZ.cctvSeats({ lists: [structBoxes, veneerRecs, roundRecs, trimLocal, decoFixed, fixRecs], w: w, d: d, top: storeys * FH + pp, shared: opts.party, door: doorSide, fascia: !!opts.nameOver && !kitSign });
+    structBoxes.length = 0; veneerRecs.length = 0; roundRecs.length = 0; trimLocal.length = 0; decoFixed.length = 0; fixRecs.length = 0;
     return built;
   }
   // The connected island district reuses the exact same enterable shell and
@@ -10795,6 +10800,7 @@
     if (pendingTrim.length) buildTrimPools();
     if (pendingMasonry.length) buildMasonryPools();
     if (CBZ.facadeNumbersFlush) CBZ.facadeNumbersFlush();
+    if (CBZ.wallFix) CBZ.wallFix.flush();
   };
   // the module lists a streamed job writes to (freed with it)
   if (CBZ.streamBus) {
@@ -11520,7 +11526,7 @@
           apparatus: engines ? { w: 3.7, h: 4.2 } : null, fh: engines ? 4.6 : undefined,
           retail: !!shop.retail, facade: specialFacade, district: dk,
           civic: civicSpec, dress: shopDress,
-          storefront: !porticoLive, nameOver: !porticoLive, houseNumber: addrNum, wallAir: CBZ.cityWallAir(city.lots, lot, lot.cx, lot.cz, w, d),
+          storefront: !porticoLive, nameOver: !porticoLive, watched: !!CBZ.cctvGuards && CBZ.cctvGuards(shop.kind), houseNumber: addrNum, wallAir: CBZ.cityWallAir(city.lots, lot, lot.cx, lot.cz, w, d),
         };
         standBack(shopStoreys, shopOpts);
         shopOpts.reach = setback;
@@ -12519,13 +12525,14 @@
       const bOut = fasDepth + 0.62;
       const bx = di.x + onx * bOut + tx * bOff, bz = di.z + onz * bOut + tz * bOff;
       const bladeW = 1.05, bladeH = 0.56, bladeT = 0.09;
-      // Steel mounting bracket back to the fascia
-      const brk = new THREE.Mesh(new THREE.BoxGeometry(...fx(0.06, 0.08, 0.64)), mat(0x20242b));
-      brk.position.set(di.x + onx * (fasDepth + 0.31) + tx * bOff, fasC, di.z + onz * (fasDepth + 0.31) + tz * bOff);
-      b.group.add(brk);
+      if (CBZ.wallFix) {               // it hangs from an iron arm on the wall, over the fascia's cap
+        const arm = new THREE.Mesh(CBZ.wallFix.proto("bladeArm"), CBZ.wallFix.material());
+        arm.position.set(di.x + tx * bOff, fasC + bladeH / 2 + 0.17, di.z + tz * bOff); arm.rotation.y = Math.atan2(onx, onz);
+        arm.castShadow = false; arm.receiveShadow = true; b.group.add(arm); b._nameBlade.push(arm);
+      }
       const cab = new THREE.Mesh(new THREE.BoxGeometry(...fx(bladeT, bladeH + 0.06, bladeW + 0.06)), mat(0x1b2028));
       cab.position.set(bx, fasC, bz);
-      b.group.add(cab); b._nameBlade.push(brk, cab);
+      b.group.add(cab); b._nameBlade.push(cab);
       const bMat = new THREE.MeshBasicMaterial({
         map: signFaceTex(name, color, { compact: true }),
         polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,

@@ -909,9 +909,11 @@
       }
       for (const x of d.doors) {
         for (const sx of [-1, 1]) kI.box(x + sx * (DW / 2 + 0.03), DH / 2, WT + 0.06, 0.08, DH, 0.1, 0x6e7378, "metal");   // guides
-        kI.box(x, DH + 0.26, WT + 0.22, DW + 0.3, 0.42, 0.42, 0x7a8087, "metal");             // the roll's housing
-        kI.box(x, DH + 0.34, -0.07, 0.36, 0.13, 0.12, 0x2e3237, "metal");                     // bulkhead lamp over the door
-        kI.box(x, DH + 0.262, -0.08, 0.28, 0.03, 0.09, 0xfff0c8, "glow");
+        kI.cyl(x, DH + 0.27, WT + 0.22, 0.2, 0.2, DW + 0.2, 0x7a8087, "metal", 0, 0, Math.PI / 2, 20);   // the roll in its end plates
+        for (const sx of [-1, 1]) kI.box(x + sx * (DW / 2 + 0.11), DH + 0.27, WT + 0.21, 0.012, 0.46, 0.44, 0x5f656b, "metal");
+        kI.cyl(x, DH + 0.31, -0.02, 0.115, 0.115, 0.04, 0x2e3237, "metal", Math.PI / 2, 0, 0, 18);     // a bulkhead lamp over the door: base, glass, guard
+        kI.cyl(x, DH + 0.31, -0.073, 0.095, 0.06, 0.07, 0xfff0c8, "glow", Math.PI / 2, 0, 0, 18);
+        kI.box(x, DH + 0.31, -0.074, 0.2, 0.014, 0.088, 0x2e3237, "metal"); kI.box(x, DH + 0.31, -0.074, 0.014, 0.2, 0.088, 0x2e3237, "metal");
       }
       // the rack: a board on the back wall with two rows of pegs
       const rz = D - WT - 0.024;
