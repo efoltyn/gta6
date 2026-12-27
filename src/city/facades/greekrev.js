@@ -46,7 +46,7 @@
       const dep = HP.clamp(H.unit * 0.21, 2.2, 3.0);
       const axis = df.horiz ? "z" : "x";                     // the ridge runs back from the street
 
-      H.publish({ body: white, trim: white, roof: roof, flat: false });
+      H.publish({ body: white, trim: white, roof: roof, flat: false, mat: "lap" });
 
       // ---- THE OPENINGS -------------------------------------------------------------
       const holes = [];
@@ -64,8 +64,8 @@
       const pitch = Math.min(0.42, 4.2 / across), eave = 0.35;
       const base = H.eaveBase(pitch, eave);
       const entH = HP.clamp(FH * 0.24, 0.65, 0.95);           // the entablature's height
-      H.skinAll(0.45, base - 0.02, holes, white, SK);
-      for (const f of H.faces) H.courses(f, 0.45, base - entH - 0.1, holes, 0.22, 0.025, SK + 0.016, whiteD);
+      H.skinAll(0.45, base - 0.02, holes, white, SK, { mat: "lap", foot: true, eave: false });
+      if (!H.free) for (const f of H.faces) H.courses(f, 0.45, base - entH - 0.1, holes, 0.22, 0.025, SK + 0.016, whiteD);
       H.belt(-0.3, 0.45, holes, SK + 0.1, HP.shade(white, 0.82));                     // the stylobate
       H.belt(0.45, 0.55, holes, SK + 0.12, white);
       // the entablature, round the whole house

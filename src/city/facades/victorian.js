@@ -144,13 +144,13 @@
         // the shell's parapet inside it
         const mh = HP.clamp(FH * 0.92, 2.5, 3.1);
         const lower = H.roof({ kind: "hip", axis: axis, base: rB, pitch: 3.4, step: 0.15, eave: cd * 0.35, maxH: mh,
-          roof: slate, roof2: HP.shade(slate, 1.12), soffit: null, fascia: null, gutter: null, ridge: trimD, hipCaps: true });
+          roof: slate, roof2: HP.shade(slate, 1.12), soffit: null, fascia: null, gutter: null, ridge: trimD, hipCaps: true, capMetal: true });
         const ru = lower.huTop, rv = lower.hvTop;
         const rect = axis === "x" ? { x0: -ru, x1: ru, z0: -rv, z1: rv } : { x0: -rv, x1: rv, z0: -ru, z1: ru };
         const yU = rB + Math.round(mh / 0.15) * 0.15;
         H.ab(rect.x0 - 0.1, rect.x1 + 0.1, yU, yU + 0.14, rect.z0 - 0.1, rect.z1 + 0.1, trim);       // the curb moulding
         const up = H.roof({ kind: "hip", axis: axis, rect: rect, base: yU + 0.14, pitch: 0.3, step: 0.1, eave: 0.0,
-          roof: HP.shade(slate, 0.92), roof2: HP.shade(slate, 0.85), ridge: iron });
+          roof: HP.shade(slate, 0.92), roof2: HP.shade(slate, 0.85), ridge: iron, capMetal: true });
         topY = up.top;
         // iron cresting round the curb
         for (const sx of [0, 1]) {

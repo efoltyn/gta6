@@ -374,7 +374,7 @@
     // a walk surface in face terms
     H.floors = [];                                                 // every one of them that lies on the ground before a wall { s, t0, t1, o }
     H.platF = function (f, t0, t1, o0, o1, top) {
-      if (top < 0.6 && o1 > 0.3) H.floors.push({ s: f.s, t0: t0, t1: t1, o: o1 });
+      if (top > 0.1 && top < 0.6 && o1 > 0.3) H.floors.push({ s: f.s, t0: t0, t1: t1, o: o1 });
       if (!ctx.plat) return;
       const a = H.pt(f, t0, o0), b = H.pt(f, t1, o1);
       ctx.plat(Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.z, b.z), Math.max(a.z, b.z), top);
@@ -820,7 +820,8 @@
     function slopes(at, R, o, g) {
       const mat = roofMat(o), roof = o.roof, uc = g.uc, vc = g.vc, A = g.A, C = g.C, base = g.base, pitch = g.pitch, drip = DRIP(pitch);
       const cap = o.ridge != null ? o.ridge : shade(roof, 0.86), fasc = o.fascia, metal = mat === "seam" || mat === "corrugated";
-      const shingled = mat === "slate" || mat === "asphalt" || mat === "shake", capCol = shade(roof, 0.93);
+      // (the hips and the ridge are capped in the roof's own shingles; o.capMetal: in rolled lead or zinc, the ridge colour)
+      const shingled = !o.capMetal && (mat === "slate" || mat === "asphalt" || mat === "shake"), capCol = shade(roof, 0.93);
       const cut = function (pts) { for (const c of g.clips) { if (Math.abs(c[1]) < 1e8) pts = clipPoly(pts, c[0], c[1], c[2]); if (pts.length < 3) return null; } return pts; };
       const W = function (p) { return at(p[0], p[1], p[2]); };
       const dir = function (u, v, y) { const a = at(0, 0, 0), b = at(u, v, y); return [b[0] - a[0], b[1] - a[1], b[2] - a[2]]; };
@@ -1131,15 +1132,15 @@
     };
 
     /* ---- A PORCH on face f, t0..t1, `dep` deep. ---------------------------------
-       The deck's top is level with the host's door threshold (0.13), and a
-       kerbed street's lawn is at 0.125: any lower and the grass covers it. Posts at real spacing (o.bay,
+       The deck's top is a finger over the host's door sill (0.13; the leaf
+       swings in) and over a kerbed street's lawn (0.125), which else covers it. Posts at real spacing (o.bay,
        ~2.4 m), never in the doorway; a beam; a roof (shed / hip / flat / none);
        a rail on the open bays (o.railCol); steps where the walk meets the
        door. o:
          deckCol, postCol, beamCol, post (width) | round (radius: a turned
          or classical column), beamB (beam underside), beamH, roof {...stack
          options, kind}, railCol, skirtCol, ceilCol, noSteps                  */
-    H.DECK = 0.135;
+    H.DECK = 0.15;
     H.porch = function (f, t0, t1, dep, o) {
       const deck = H.DECK;
       H.porches.push({ f: f, t0: t0, t1: t1, dep: dep });

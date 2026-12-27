@@ -47,7 +47,7 @@
       const SK = 0.06;
       const upFrom = ST >= 2 ? FH : FH * 0.55;             // half-timbering from here up
 
-      H.publish({ body: lower, trim: timber, roof: roof, flat: false });
+      H.publish({ body: lower, trim: timber, roof: roof, flat: false, mat: stoneWalls ? "stone" : "brick" });
 
       // ---- THE PARTI: a main cross gable and a smaller nested one ----------------
       const gS = H.sign(0x3b06);
@@ -80,12 +80,14 @@
       const ridgeX = df.horiz;
 
       // ---- THE WALLS: brick/stone below, stucco and timber above -----------------
-      H.skinAll(0.3, Math.min(upFrom, base), holes, lower, SK);
-      if (!stoneWalls) for (const f of H.faces) H.courses(f, 0.3, Math.min(upFrom, base), holes, 0.45, 0.03, SK + 0.015, HP.shade(lower, 0.86));
-      else for (const f of H.faces) H.courses(f, 0.3, Math.min(upFrom, base), holes, 0.32, 0.04, SK + 0.02, HP.shade(lower, 0.88), { alt: HP.shade(lower, 1.08) });
+      H.skinAll(0.3, Math.min(upFrom, base), holes, lower, SK, { mat: stoneWalls ? "stone" : "brick", foot: true, eave: false });
+      if (!H.free) for (const f of H.faces) {
+        if (!stoneWalls) H.courses(f, 0.3, Math.min(upFrom, base), holes, 0.45, 0.03, SK + 0.015, HP.shade(lower, 0.86));
+        else H.courses(f, 0.3, Math.min(upFrom, base), holes, 0.32, 0.04, SK + 0.02, HP.shade(lower, 0.88), { alt: HP.shade(lower, 1.08) });
+      }
       H.belt(-0.3, 0.3, holes, SK + 0.05, HP.shade(lower, 0.8));
       if (upFrom < base) {
-        H.skinAll(upFrom + 0.12, base - 0.02, holes, stucco, SK + 0.02);
+        H.skinAll(upFrom + 0.12, base - 0.02, holes, stucco, SK + 0.02, { mat: "stucco", foot: false, eave: true });
         // the jetty: the upper storey oversails the lower by a beam
         H.belt(upFrom - 0.08, upFrom + 0.14, holes, SK + 0.12, timber);
         timbering(upFrom + 0.14, base - 0.03);

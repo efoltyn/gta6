@@ -55,7 +55,7 @@
       const arcT0 = towerSide < 0 ? -S / 2 + towW + 0.1 : -S / 2 + 0.3, arcT1 = towerSide > 0 ? S / 2 - towW - 0.1 : S / 2 - 0.3;
       const arcDep = HP.clamp(H.unit * 0.17, 1.8, 2.4);
 
-      H.publish({ body: stucco, trim: wood, roof: tile, flat: false });
+      H.publish({ body: stucco, trim: wood, roof: tile, flat: false, mat: "stucco" });
 
       // ---- THE OPENINGS: small and deep ------------------------------------------
       const holes = [];
@@ -74,7 +74,7 @@
       const ridgeX = df.horiz;
 
       // ---- THE WALLS: thick stucco, a plinth, nothing else on the wall ------------
-      H.skinAll(0.35, base - 0.02, holes, stucco, SK);
+      H.skinAll(0.35, base - 0.02, holes, stucco, SK, { mat: "stucco", foot: true, eave: true });
       H.belt(-0.3, 0.35, holes, SK + 0.05, stuccoD);
       for (const op of holes) {
         if (op.door) continue;

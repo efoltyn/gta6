@@ -47,7 +47,7 @@
       const towOn = !ctx.grid && S >= 12 && H.hash(0x4e04) < 0.5;
       const towS = H.sign(0x4e05), towW = HP.clamp(H.unit * 0.3, 3.2, 4.4);
 
-      H.publish({ body: stucco, trim: stone, roof: tile, flat: false });
+      H.publish({ body: stucco, trim: stone, roof: tile, flat: false, mat: "stucco" });
 
       // ---- THE OPENINGS: few, small, high on the street; fuller elsewhere -------
       const holes = [];
@@ -64,7 +64,7 @@
       // ---- THE WALLS --------------------------------------------------------------------
       const pitch = 0.36, eave = 0.4;
       const base = H.eaveBase(pitch, eave);
-      H.skinAll(1.05, base - 0.02, holes, stucco, SK);
+      H.skinAll(1.05, base - 0.02, holes, stucco, SK, { mat: "stucco", foot: false, eave: true });
       H.skinAll(0.2, 1.05, holes, dado, SK + 0.02);                                // the red dado
       H.belt(1.0, 1.12, holes, SK + 0.06, stone);
       H.belt(-0.3, 0.2, holes, SK + 0.06, HP.shade(stone, 0.8));

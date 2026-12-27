@@ -645,6 +645,7 @@
     // GROUND THAT IS TAKEN, [t0, t1, a0, a1]: the house, its porches, the garage, whatever is poured. Nothing is planted or stood there
     const face0 = alongX ? (nz > 0 ? 1 : 0) : (nx > 0 ? 3 : 2), fsg = face0 === 1 || face0 === 2 ? 1 : -1;            // (fsg: which way that face's own t runs against the lot's)
     const porches = (pal.floors || []).filter(function (f) { return f.s === face0; }).map(function (f) { const a = p.t - fsg * f.t0, b = p.t - fsg * f.t1; return { t0: Math.min(a, b), t1: Math.max(a, b), a1: hA1 + f.o }; });
+    const stoopA = porches.reduce(function (m, f) { return doorT > f.t0 - 0.3 && doorT < f.t1 + 0.3 ? Math.max(m, f.a1) : m; }, hA1);        // where the ground begins before the door
     const taken = [[hT0, hT1, hA0, hA1]];
     for (const f of porches) taken.push([f.t0, f.t1, hA1, f.a1]);
     const clear = function (t, a, r) { return !taken.some(function (q) { return t + r > q[0] && t - r < q[1] && a + r > q[2] && a - r < q[3]; }); };
@@ -659,7 +660,7 @@
     const walk = function (t0, a0, t1, a1, w, col) {
       const along = Math.abs(t1 - t0) > Math.abs(a1 - a0), lo = along ? Math.min(t0, t1) : Math.min(a0, a1), hi = along ? Math.max(t0, t1) : Math.max(a0, a1), n = Math.max(1, Math.round((hi - lo) / w));
       for (let i = 0; i < n; i++) {
-        const u = lo + (hi - lo) * i / n, v = lo + (hi - lo) * (i + 1) / n - 0.02, c = K.vary(col, h01(p.cx + i, p.cz + lo, 0x7eb), 0.05), y = y0 + 0.05 + (kept ? 0 : 0.012 * h01(p.cx, p.cz + i, 0x7ed));
+        const u = lo + (hi - lo) * i / n, v = lo + (hi - lo) * (i + 1) / n - 0.02, c = K.vary(col, h01(p.cx + i, p.cz + lo, 0x7eb), 0.05), y = y0 + 0.02 + (kept ? 0 : 0.012 * h01(p.cx, p.cz + i, 0x7ed));
         if (along) pour(u, v, a0 - w / 2, a0 + w / 2, y, c); else pour(t0 - w / 2, t0 + w / 2, u, v, y, c);
       }
     };
@@ -1089,14 +1090,14 @@
     const walkHits = Math.abs(doorT - dC) < driveHalf + 0.6;     // the door is on the drive: the drive is the walk
     if (!walkHits && halfA - hA1 > 1.0) {
       const walkVerge = p.walkVerge != null ? p.walkVerge : (p.verge || 0);
-      walk(doorT, hA1 + 0.45, doorT, halfA - 0.05 + walkVerge, tier === "rich" ? 1.5 : 1.2, tier === "rich" ? COL.pavers : COL.concrete);
+      walk(doorT, Math.max(hA1 + 0.45, stoopA + 0.02), doorT, halfA - 0.05 + walkVerge, tier === "rich" ? 1.5 : 1.2, tier === "rich" ? COL.pavers : COL.concrete);
       // a leg along the house front to the drive, so the drive also reaches the door
       const dEdge = dC + Math.sign(doorT - dC) * (driveHalf - 0.05);
       if (tier === "rich" && p.front >= 5.4 && Math.abs(doorT-dEdge)>1.35) {
         // Join the drive to the front walk beyond the entrance planters.
         // The old link ran through the flowerbed or was missing altogether.
-        const turn = hA1+2.82, lo = Math.min(dEdge,doorT), hi = Math.max(dEdge,doorT);
-        bx(A.mason, lo, hi, y0-.035,y0+.061, turn-.67,turn+.67, COL.pavers, {});
+        const turn = Math.max(hA1+2.82, stoopA+0.75), lo = Math.min(dEdge,doorT), hi = Math.max(dEdge,doorT);
+        bx(A.mason, lo, hi, y0-.035,y0+.028, turn-.67,turn+.67, COL.pavers, {});
         taken.push([lo, hi, turn-.67, turn+.67]);
         for (const sd of [-1,1]) {
           const t = dC + sd*(driveHalf-.12);
@@ -1108,10 +1109,16 @@
             cypress(treeT,a,3.45+hs*.8);
           }
         }
-      } else if (h01(p.cx, p.cz, 0x7d6) < 0.6 && Math.abs(doorT - dEdge) > 1.2) walk(doorT + Math.sign(dEdge - doorT) * 0.62, hA1 + 1.0, dEdge, hA1 + 1.0, 1.0, COL.concrete);
+      } else {
+        // (outside the beds, and past the porch)
+        const la = Math.max(hA1 + 1.75, stoopA + 0.6);
+        if (h01(p.cx, p.cz, 0x7d6) < 0.6 && Math.abs(doorT - dEdge) > 1.2 && la + 1.2 < halfA) walk(doorT + Math.sign(dEdge - doorT) * 0.62, la, dEdge, la, 1.0, COL.concrete);
+      }
       if (tier === "rich") {
         // low lanterns either side of the walk
-        for (const aa of [hA1 + 1.4, (hA1 + halfA) / 2, halfA - 1.2]) for (const sd of [-1, 1]) {
+        const la0 = Math.max(hA1 + 1.4, stoopA + 0.5);
+        for (const aa of [la0, (la0 + halfA - 1.2) / 2, halfA - 1.2]) for (const sd of [-1, 1]) {
+          if (!clear(doorT + sd * 1.0, aa, 0.08)) continue;
           const q = W(doorT + sd * 1.0, aa);
           K.cylY(A.paint, q[0], y0, q[1], 0.035, 0.035, 0.55, 6, COL.steelDark, { ao: y0 });
           K.box(A.lens, q[0], y0 + 0.62, q[1], 0.12, 0.14, 0.12, 0, [0.9, 0.82, 0.6], {});
@@ -1433,8 +1440,9 @@
       if (tier !== "rich" && depth >= 2.0) {
         // a washing line: two posts and the lines between them, shirts on it
         const wa = yd0 + Math.min(0.9, depth * 0.35);
-        const w0 = shed && shedT < 0 ? shedT+1.25 : -halfT+1.6;
-        const w1 = Math.min(w0+4.8, hT0+3, tier==="mid" && diningA-wa<1.45 ? mid-2.25 : halfT-.5);
+        // (clear of the shed, or of what a poor house left out the back)
+        const w0 = shed && shedT < 0 ? shedT+1.25 : tier === "poor" && dC > 0 ? -halfT + 4.2 : -halfT+1.6;
+        const w1 = Math.min(w0+4.8, Math.max(hT0+3, back ? exit-1.4 : -1e3), tier==="mid" && diningA-wa<1.45 ? mid-2.25 : halfT-.5);
         if (w1 - w0 > 2.2) {
           const P = W(w0, wa), Q = W(w1, wa);
           for (const q of [P, Q]) { K.cylY(A.paint, q[0], y0 - 0.1, q[1], 0.03, 0.03, 1.95, 6, COL.galv, { ao: y0 }); K.addCol(q[0] - 0.05, q[0] + 0.05, q[1] - 0.05, q[1] + 0.05, y0, y0 + 1.85, "post"); }
@@ -1457,7 +1465,9 @@
         tyre(jt, ja, y0); tyre(jt + 0.04, ja + 0.03, y0 + 0.2); tyre(jt + 0.62, ja + 0.5, y0);
         const r = W(jt + 1.3, ja + 0.2);
         K.cylY(A.paint, r[0], y0, r[1], 0.29, 0.29, 0.86, 10, [0.3, 0.13, 0.06], { ao: y0 });
-        bx(A.wood, jt - 1.7, jt - 0.7, y0, y0 + 0.14, ja - 0.4, ja + 0.4, K.shade(COL.timberGrey, 1.4), {});
+        const pal2 = K.shade(COL.timberGrey, 1.4);
+        for (const e of [-0.36, 0, 0.36]) bx(A.wood, jt - 1.7, jt - 0.7, y0, y0 + 0.11, ja + e - 0.045, ja + e + 0.045, K.shade(pal2, 0.8), {});
+        for (let i = 0; i < 6; i++) bx(A.wood, jt - 1.7 + i * 0.18, jt - 1.6 + i * 0.18, y0 + 0.11, y0 + 0.13, ja - 0.42, ja + 0.42, K.vary(pal2, h01(p.cx + i, p.cz, 0x7f3), 0.12), {});
         K.addCol(q[0] - 0.35, q[0] + 0.35, q[1] - 0.35, q[1] + 0.35, y0, y0 + 0.4, "junk");
         K.addCol(r[0] - 0.3, r[0] + 0.3, r[1] - 0.3, r[1] + 0.3, y0, y0 + 0.86, "junk");
       }

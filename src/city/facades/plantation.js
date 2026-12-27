@@ -45,7 +45,7 @@
       const dep = HP.clamp(H.unit * 0.2, 2.2, 3.0);
       const gST = Math.min(2, ST);                          // the gallery's storeys
 
-      H.publish({ body: white, trim: white, roof: roof, flat: false });
+      H.publish({ body: white, trim: white, roof: roof, flat: false, mat: "lap" });
 
       // ---- THE OPENINGS: tall, floor-length, symmetric ---------------------------
       const holes = [];
@@ -69,8 +69,8 @@
       }
 
       // ---- THE WALLS: painted weatherboard -----------------------------------------
-      H.skinAll(0.4, base - 0.02, holes, white, SK);
-      for (const f of H.faces) H.courses(f, 0.4, base - 0.4, holes, 0.22, 0.025, SK + 0.016, whiteD);
+      H.skinAll(0.4, base - 0.02, holes, white, SK, { mat: "lap", foot: true, eave: false });
+      if (!H.free) for (const f of H.faces) H.courses(f, 0.4, base - 0.4, holes, 0.22, 0.025, SK + 0.016, whiteD);
       H.belt(-0.3, 0.4, holes, SK + 0.08, HP.mix(0x8a4a36, white, 0.15));        // brick piers' plinth
       H.cornerBoards(0.4, base - 0.02, 0.22, SK + 0.04, white);
       H.belt(base - 0.45, base - 0.03, [], SK + 0.05, white);                     // the frieze board
