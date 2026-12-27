@@ -110,9 +110,11 @@
   // the lips touch along their seam whatever has been done to them
   function closeLips(P) {
     const [U, L] = D.seam, at = (l, x) => { let s = 0, w = 0; for (const v of l) { const g = gs(P[v * 3] - x, 2.6); s += g * P[v * 3 + 1]; w += g; } return s / Math.max(w, 1e-6); };
+    for (let once = 0; once < 2; once++) {
     const base = (l, x) => { let s = 0, w = 0; for (const v of l) { const g = gs(M0[v * 3] - x, 2.6); s += g * M0[v * 3 + 1]; w += g; } return s / Math.max(w, 1e-6); }, G = [];
     for (let i = 0; i <= 12; i++) { const x = i * 2.2, x0 = x; G.push((at(U, x) - at(L, x)) - (base(U, x0) - base(L, x0))); }
-    for (let v = 0; v < N; v++) { const y = M0[v * 3 + 1], x = M0[v * 3]; if (M0[v * 3 + 2] < 95 || y < 34 || y > 58 || x > 27) continue; const g = G[Math.min(12, Math.round(P[v * 3] / 2.2))], d = Math.abs(y - 45); P[v * 3 + 1] += (y > 45 ? -0.5 : 0.5) * g * (1 - sm(d / 9)); }
+    for (let v = 0; v < N; v++) { const y = M0[v * 3 + 1], x = M0[v * 3]; if (M0[v * 3 + 2] < 95 || y < 34 || y > 58 || x > 27) continue; const q = Math.min(11.99, P[v * 3] / 2.2), g = lerp(G[q | 0], G[(q | 0) + 1], q % 1), d = Math.abs(y - 45); P[v * 3 + 1] += (y > 45 ? -0.5 : 0.5) * g * (1 - sm(d / 9)); }
+    }
   }
 
   // ==================================================================================================== the mesh

@@ -1808,7 +1808,7 @@
      that such skin and hair are found in (entities/heritage.js; the ladder below is
      for a page that has not got it). The same look is the same person everywhere. */
   function kinOf(c, skinHex, hairHex) {
-    if (c.heritage) return c.heritage; if (c.faceId != null) return FC.partsOf(c.faceId).heritage;
+    if (c.heritage) return c.heritage; if (c.faceId != null) return FC.HER[FC.partsOf(c.faceId).her];
     const h = hashN(skinHex ^ bodySalt(c), hairHex ^ 0x3b1), L = lumOf(skinHex); if (CBZ.heritageLike) return CBZ.heritageLike(skinHex, hairHex, h);
     return L < 0.42 ? "black" : L < 0.56 ? "mixed" : L < 0.68 ? "latino" : "white";
   }
