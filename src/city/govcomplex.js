@@ -3686,6 +3686,8 @@
     // ---- THE GROUND ------------------------------------------------------
     const padM = pad(root, c.rect, M.lawn, spec.name || (c.site && c.site.id) || "estate", "lawn");
     layout.pad = padM ? padM.name : null;
+    // (this pad IS the lawn one walks on: laid at YP, feet hung 4 cm over it between the stripes)
+    if (padM) { padM.position.y = YG - 0.008; padM.updateMatrix(); }
     // clipped lawn: mown stripes running from the house to the gate
     if (spec.stripes !== false) {
       const SW = 6.0;

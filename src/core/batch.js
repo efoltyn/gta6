@@ -1734,7 +1734,7 @@
 
     if (doomed.size) {
       const parents = new Set();
-      doomed.forEach((m) => parents.add(m.parent));
+      doomed.forEach((m) => { if (m.parent) parents.add(m.parent); });      // (a merge takes several frames: his district may have been put away meanwhile)
       if (tired()) { yield; tired(true); }
       for (const p of parents) {
         p.children = p.children.filter((c) => !doomed.has(c));
@@ -3222,7 +3222,7 @@
     }
     if (doomed.size) {
       const parents = new Set();
-      doomed.forEach((m) => parents.add(m.parent));
+      doomed.forEach((m) => { if (m.parent) parents.add(m.parent); });      // (a merge takes several frames: his district may have been put away meanwhile)
       parents.forEach((p) => { p.children = p.children.filter((c) => !doomed.has(c)); });
       doomed.forEach((m) => { m.parent = null; m.dispatchEvent({ type: "removed" }); });
     }

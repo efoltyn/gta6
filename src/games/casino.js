@@ -1123,12 +1123,12 @@
     // the floor and ceiling this room really has (the shell's slab, the
     // fit-out ceiling plane) so feet, felts and lamp drops all land
     const tops = bld && bld.floorTops;
-    const ff = tops && tops[0] != null ? tops[0] + 0.03 : 0.02;
+    const ff = tops && tops[0] != null ? tops[0] + 0.012 : 0.012;
     const ceil = tops && tops[1] != null ? tops[1] - 0.212 : ff + 3.4;
     V.ff = ff;
     {
       hxCarpet = ROOMX; hzCarpet = ROOMZ;
-      const carpet = new THREE.Mesh(new THREE.PlaneGeometry(ROOMX * 2, ROOMZ * 2), new THREE.MeshLambertMaterial({ map: carpetTex(ctx) }));
+      const carpet = new THREE.Mesh(new THREE.PlaneGeometry(ROOMX * 2, ROOMZ * 2), new THREE.MeshLambertMaterial({ map: carpetTex(ctx), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
       carpet.rotation.x = -Math.PI / 2; carpet.position.y = ff - 0.005; carpet.receiveShadow = true; g.add(carpet);
     }
     if (venue.kind === "dev") ctx.light(0, 4.5, 0, 0xffca72, 1.1, 18);
