@@ -172,7 +172,7 @@
     "\tif ( ha > 0.0 ) { float w = 1.0 - smoothstep( 0.35, 1.2, fine * 1500.0 ), d = w > 0.0 ? mix( 0.5, smoothstep( -0.25, 0.55, cbzGrain( vBodyP * 3900.0 ) ), w * near ) : 0.5; c = mix( c, c * vec3( 0.44, 0.45, 0.50 ), min( 1.0, ha * ( 0.40 + 1.2 * d ) ) ); }\n" +
     "\tc *= mix( vec3( 1.0 ), mix( vec3( 1.01, 0.90, 0.88 ), vec3( 1.05, 0.79, 0.76 ), fair ), bl * ( 1.0 - lip ) );\n" +
     // lips are thin skin, redder the more blood is in them: a fair one's red, a dark one's browner and only a little lighter underneath; over a half of blood they are painted
-    "\tif ( lip > 0.0 ) c = mix( c, mix( c * mix( vec3( 1.0 ), mix( vec3( 1.02, 0.84, 0.86 ), vec3( 0.90, 0.63, 0.62 ), fair ), 0.58 + 0.42 * smoothstep( 0.05, 0.32, bl ) ), mix( c * vec3( 0.78, 0.40, 0.42 ), vec3( 0.26, 0.07, 0.10 ), smoothstep( 0.6, 0.85, bl ) ), 0.80 * smoothstep( 0.42, 0.56, bl ) ), lip );\n" +
+    "\tif ( lip > 0.0 ) c = mix( c, mix( c * mix( vec3( 1.0 ), mix( vec3( 1.00, 0.83, 0.88 ), vec3( 0.90, 0.62, 0.66 ), fair ), 0.58 + 0.42 * smoothstep( 0.05, 0.32, bl ) ), mix( c * vec3( 0.78, 0.40, 0.42 ), vec3( 0.26, 0.07, 0.10 ), smoothstep( 0.6, 0.85, bl ) ), 0.80 * smoothstep( 0.42, 0.56, bl ) ), lip );\n" +
     "\tc = mix( c, vec3( 0.22, 0.07, 0.07 ), step( 0.975, vBodyFx.x ) );\n" +
     "\treturn pow( max( c, vec3( 0.0 ) ), vec3( 1.0 + 0.60 * vBodyFx.x ) ) * ( vec3( 1.0 ) - vec3( 0.38, 0.42, 0.42 ) * vBodyFx.x );\n}\n#endif\n" +
     "vec3 cbzSurface( vec3 c, float dist ) {\n" +

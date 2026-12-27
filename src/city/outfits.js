@@ -1137,7 +1137,8 @@
   let aheadOf = false;
   const aheadSteps = function* () {
     const HU = CBZ.human, HW = CBZ.headwear;
-    if (HU && HU.skinAhead) { for (const f of ["m", "f", "t"]) for (const tier of [2, 0]) yield* HU.skinAhead(f, tier); for (const f of ["m", "f"]) for (const n of [0, 1, 2]) { HU.geometry.head(f, n, 2, 0); yield; } }
+    // the heads a street is full of (a near face is one man's own, and made for him)
+    if (HU && HU.geometry && CBZ.faces) for (const tier of [1, 2]) for (const form of ["m", "f", "t"]) for (const heritage of CBZ.faces.HER) { HU.geometry.head(CBZ.faces.idOf({ form, heritage, seed: 61 }), 0, tier, 0, 0); yield; }
     if (HW && HW.ahead) yield* HW.ahead(CBZ.deviceClass === "phone" ? HATS_AHEAD.slice(0, 9) : HATS_AHEAD);
   };
   CBZ.cityHatsAhead = aheadSteps;
@@ -2517,6 +2518,7 @@
       if (band === "toddler") return pickBy(["pigtail", "bob", "bob"], seed, 131);
       if (band === "child" || band === "preteen") return pickBy(["pigtail", "bob", "pony", "bun", "pony"], seed, 137);
       if (TIED_BACK.test(job) || SHORN.test(served(spec)) || spec.cop) return pickBy(["bun", "pony"], seed, 139);
+      if (spec.heritage && CBZ.heritageCut) return CBZ.heritageCut(spec.heritage, seed, { fem: true });      // (how her people's hair grows: entities/heritage.js)
       if (deepSkin(spec.skin)) return pickBy(["curly", "afro", "locs", "bun", "curly", "long", "pony", "bob"], seed, 141);
       // adults + teens: long/pony/bun dominate — the silhouette cue — with a
       // bob for variety and a rare crop so short-haired women exist too.
@@ -2524,6 +2526,7 @@
     }
     if (band !== "adult") return pickBy(["crop", "crop", "short", "buzz"], seed, 143);
     if (SHORN.test(served(spec)) || spec.cop || spec.kind === "cop" || spec.swat) return "buzz";
+    if (spec.heritage && CBZ.heritageCut) return CBZ.heritageCut(spec.heritage, seed);
     if (deepSkin(spec.skin)) return pickBy(["buzz", "curly", "buzz", "afro", "crop", "locs"], seed, 149);
     return pickBy(["short", "short", "short", "crop", "crop", "crop", "buzz", "curly"], seed, 149);
   }
@@ -2545,6 +2548,7 @@
   };
   CBZ.cityBeardFor = function (spec) {                       // c.beard for makeCharacter, or nothing (two in five have a day's growth anyway)
     if (!spec || isFem(spec) || bandOf(spec) !== "adult" || spec.cop || spec.kind === "cop" || SHORN.test(served(spec)) || /chef|cook|nurse|doctor|pilot|secret service|butler|valet|president|minister|senator|mayor|official|anchor/i.test(spec.job || "")) return undefined;
+    if (spec.heritage && CBZ.heritageBeard) return CBZ.heritageBeard(spec.heritage, spec.seed | 0);
     const k = rollBy(Math.abs(spec.seed | 0), 263); return k < 4 ? "full" : k < 9 ? "boxed" : k < 16 ? "goatee" : k < 21 ? "moustache" : k < 29 ? "stubble" : undefined;
   };
 

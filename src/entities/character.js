@@ -1804,10 +1804,17 @@
      same man on every machine: his heritage (heritage.js rolls it, and `face`,
      which of the brothers he is), his age, how heavy he is. A look that names no
      heritage is read off its skin and hair. */
+  /* WHOSE CHILD HE IS: his heritage by its name, else his face's, else one of those
+     that such skin and hair are found in (entities/heritage.js; the ladder below is
+     for a page that has not got it). The same look is the same person everywhere. */
+  function kinOf(c, skinHex, hairHex) {
+    if (c.heritage) return c.heritage; if (c.faceId != null) return FC.partsOf(c.faceId).heritage;
+    const h = hashN(skinHex ^ bodySalt(c), hairHex ^ 0x3b1), L = lumOf(skinHex); if (CBZ.heritageLike) return CBZ.heritageLike(skinHex, hairHex, h);
+    return L < 0.42 ? "black" : L < 0.56 ? "mixed" : L < 0.68 ? "latino" : "white";
+  }
   function faceIdOf(c, form, P, skinHex, hairHex) {
     if (c.faceId != null) return c.faceId;
-    const h = hashN(skinHex ^ bodySalt(c), hairHex ^ 0x3b1), L = lumOf(skinHex), q = (h >>> 9) % 10;
-    const her = c.heritage || (L < 0.42 ? (q < 7 ? "black" : "caribbean") : L < 0.56 ? ["carlatino", "southasian", "mixed", "islander", "latino"][q >> 1] : L < 0.68 ? ["latino", "mexican", "mideast", "southasian", "filipino"][q >> 1] : lumOf(hairHex) < 0.16 && q < 3 ? ["eastasian", "latino", "mideast"][q] : q < 8 ? "white" : "easteuro");
+    const h = hashN(skinHex ^ bodySalt(c), hairHex ^ 0x3b1), her = kinOf(c, skinHex, hairHex);
     const weight = { slim: -1, athletic: 0, muscular: 0, big: 1, stocky: 1, heavy: 1 + (h >>> 16 & 1), obese: 2 }[P.physique], lean = weight != null ? weight : [0, 0, -1, 0, 1][(h >>> 16) % 5];
     return FC.idOf({ form, heritage: her, seed: c.face != null ? (c.face | 0) % 61 : (h >>> 20) % 61, weight: lean, years: c.years != null ? c.years | 0 : c.age >= 55 ? 2 : c.age >= 38 ? 1 : 0, paint: form !== "f" ? 0 : c.lip != null ? 2 + (lumOf(c.lip) < 0.22 ? 1 : 0) : [0, 0, 1, 1, 1, 2][(h >>> 5) % 6] });
   }
@@ -1930,6 +1937,21 @@
     if (bd && R.beard && bd.geometry && bd.geometry._shared) fit(bd, t === 0 ? nearFace(R.id).beard(R.beard) : crowdBeard(R.beard, R.id, R.form, t));
     if (t === 0) facePose(rig, REST_POSE);
     rig._tierN = (rig._tierN | 0) + 1;             // (pedinstance.js: his parts changed, walk him)
+  }
+  /* ANOTHER MAN IN THE SAME BODY. A street has a few dozen bodies and lends one to
+     whoever walks up (city/streetlife.js paintRig, entities/crowd.js): his skin
+     and hair went over it, and the face of the last one stayed. c: a look
+     (skin, hair, and heritage, face, faceId, eye where he has them). */
+  function faceAs(rig, c) {
+    const R = rig && rig.faceRest, f = rig && rig.face, M = rig && rig.mouthIn, N = rig && rig.faceNodes; if (!R || !R.v2 || !f || !N) return false;
+    const skin = c.skin != null ? c.skin : rig.skinTone, hair = c.hair != null ? c.hair : 0x2a2018, id = faceIdOf(c, R.form, rig.profile, skin, hair); if (id === R.id) return false;
+    const K = FC.solve(id), eye = c.eye != null ? c.eye : defaultEye(skin, hair, c), was = R.look;
+    R.id = id; R.K = K; R.eyeX = K.eye[0] / K.U[0]; R.eyeY = K.eye[1] / K.U[1] - 0.30; R.eyeZ = K.eye[2] / K.U[2]; R.look = was;
+    f.eyeL.material = f.eyeR.material = eyeMat(eye); f.brow.material = browMat(browTone(hair, skin));
+    N.farEyes.geometry = crowdEyes(lumOf(eye) > 0.33); FC.eyesAt(N.farEyes, FC.solve(FC.midOf(id)));
+    if (M && M.teethUp) M.teethUp.position.z = FC.teethZ(K);
+    if (R.near && facesLater()) R.mid = true;
+    faceDress(rig); return true;
   }
   function crowdBeard(style, id, form, tier) { const k = tier === 1 ? FC.farOf(id) : FC.midOf(id), st = beardStyle(style); return shared("beard|" + st + "|" + k, () => FC.carry(beardGeometry(st, form), form, k, false)); }
   /* The tier. near: a head with eyes in it; far: the light one, face at rest.
@@ -2132,11 +2154,10 @@
     const ar = a >> 16 & 255, ag = a >> 8 & 255, ab = a & 255, br = b >> 16 & 255, bg = b >> 8 & 255, bb = b & 255;
     return (Math.round(ar + (br - ar) * t) << 16) | (Math.round(ag + (bg - ag) * t) << 8) | Math.round(ab + (bb - ab) * t);
   }
-  function defaultEye(skin, hair) {
-    const L = lumOf(skin), h = hashN(skin, hair) % 100;
-    if (L < 0.55) return h < 80 ? EYE_COLOURS.dark : EYE_COLOURS.brown;
-    if (L < 0.70) return h < 70 ? EYE_COLOURS.brown : (h < 88 ? EYE_COLOURS.hazel : EYE_COLOURS.amber);
-    return h < 38 ? EYE_COLOURS.brown : h < 56 ? EYE_COLOURS.hazel : h < 80 ? EYE_COLOURS.blue : h < 91 ? EYE_COLOURS.green : EYE_COLOURS.grey;
+  // his eyes: his people's (a black-haired Korean had blue ones by the lightness of his skin)
+  function defaultEye(skin, hair, c) {
+    const h = hashN(skin ^ (c ? bodySalt(c) : 0), hair), her = kinOf(c || {}, skin, hair);
+    return EYE_COLOURS[CBZ.heritageEye ? CBZ.heritageEye(her, h) : her === "white" ? ["brown", "hazel", "blue", "green", "grey"][h % 5] : h % 5 ? "dark" : "brown"];
   }
   function browTone(hair, skin) { const h = lumOf(hair) > 0.35 ? mixHex(hair, 0x2a1f16, 0.35) : hair; return mixHex(h, skin, 0.16); }     // (the skin shows between the hairs)
 
@@ -5483,7 +5504,7 @@
     for (const g of [eyesNear, eyesFar]) { g.position.y = headSize / 2; g.scale.setScalar(hk); }
     eyesNear.name = "eyesNear"; eyesFar.name = "eyesFar"; eyesNear.visible = !later; eyesFar.visible = later;
     neck.add(eyesNear, eyesFar);
-    const eyeHex = c.eye != null ? c.eye : defaultEye(skinHex, hairHex), em = eyeMat(eyeHex), ball = eyeballGeometry(), E = later ? null : nearFace(faceId);
+    const eyeHex = c.eye != null ? c.eye : defaultEye(skinHex, hairHex, c), em = eyeMat(eyeHex), ball = eyeballGeometry(), E = later ? null : nearFace(faceId);
     const le = new THREE.Mesh(ball, em), re = new THREE.Mesh(ball, em);      // (le at -x)
     le.matrixAutoUpdate = re.matrixAutoUpdate = false;                       // (facePose writes them: a true ball in a head drawn narrow, faces.js ballAt)
     FC.ballAt(le.matrix, K, -1, 0, -EYE_DOWN); FC.ballAt(re.matrix, K, 1, 0, -EYE_DOWN);
@@ -12138,7 +12159,7 @@
     const t = L(s.torso), f = rig && rig.face;
     return {
       head: L(s.head),
-      face: f ? L([f.eyeL, f.eyeR, f.lidUp, f.lidLow, f.brow, f.mouth, f.lipLow]) : [],
+      face: f ? L([f.eyeL, f.eyeR, f.lashes, f.brow, rig.faceNodes && rig.faceNodes.farEyes]) : [],
       hair: L(s.hair).concat(L(s.beard)),
       torso: t.slice(0, 1).concat(L(s.collar)),
       waist: t.slice(1),
@@ -12217,6 +12238,7 @@
     facePose: facePose,
     faceLod: faceLod,
     faceMid: faceMid,
+    faceAs: faceAs,
     faceRestPose: REST_POSE,
     faceExpressions: ["n"].concat(MOUTHS),
   };

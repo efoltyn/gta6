@@ -929,9 +929,8 @@
     relin(s.hands, false);
     relin(s.hair, false);
     const f = ch.face;
-    // the eyeballs are a painted texture (no tone to move); the lids follow the
-    // head's tone on their own (systems/facial.js)
-    if (f) relin([f.brow, f.mouth, f.lipLow], true);
+    // (the eyeballs are a painted texture, no tone to move; lids and lips are the head's own skin)
+    if (f) relin([f.brow], true);
   }
 
   /* THE ATLAS IS sRGB BYTES AND NEVER SAID SO. city/clothes.js paints its
@@ -1051,29 +1050,15 @@
     if (CBZ.CONFIG && CBZ.CONFIG.CHAR_YOKE_CLEAR === false) return 0;
     return (CBZ.CHAR_YOKE_CLEAR != null) ? CBZ.CHAR_YOKE_CLEAR : 0.01;
   }
-  /* The fallback fractions ARE the measured numbers above, so a rig with no
-     face group (the harness's stubs, or any future rig that stops building
-     one) is dressed to the same line rather than to a second opinion. */
-  const FACE_F = { mouthTop: 0.31667, eyeBot: 0.43333, eyeTop: 0.70000, browTop: 0.81667 };
-  function boxH(m) { const p = m && m.geometry && m.geometry.parameters; return (p && p.height) || 0; }
+  /* A face's four lines, as parts of the head's height from the chin: read off
+     the head being dressed (character.js charHeadSurface), so a child's hat is
+     not measured against an adult's brow. FACE_F is a man's, for a rig without. */
+  const FACE_F = { mouthTop: 0.242, eyeBot: 0.498, eyeTop: 0.543, browTop: 0.625 };
   function faceLine(ch, H) {
-    const f = ch && ch.face;
-    const e = f && f.eyeL, par = e && e.parent;
-    if (!e || !par) {
-      return { eyeBot: H * FACE_F.eyeBot, eyeTop: H * FACE_F.eyeTop,
-               browTop: H * FACE_F.browTop, mouthTop: H * FACE_F.mouthTop };
-    }
-    // the face group is SCALED (headSize/0.60) and OFFSET on the neck; both
-    // have to come across or a child's hat lands on an adult's brow line.
-    const k = par.scale && par.scale.y ? par.scale.y : 1;
-    const y0 = par.position ? par.position.y : 0;
-    const top = function (m) { return y0 + (m.position.y + boxH(m) / 2) * k; };
-    const bot = function (m) { return y0 + (m.position.y - boxH(m) / 2) * k; };
-    return {
-      eyeBot: bot(e), eyeTop: top(e),
-      browTop: f.brow ? top(f.brow) : H * FACE_F.browTop,
-      mouthTop: f.mouth ? top(f.mouth) : H * FACE_F.mouthTop,
-    };
+    const S = ch && ch.faceRest && CBZ.charHeadSurface ? CBZ.charHeadSurface(ch) : null, e = S ? S.eye.y / 0.60 : 0;
+    if (!S) return { eyeBot: H * FACE_F.eyeBot, eyeTop: H * FACE_F.eyeTop, browTop: H * FACE_F.browTop, mouthTop: H * FACE_F.mouthTop };
+    // (an open eye is a quarter of the ball, a hair more over its middle than under)
+    return { eyeBot: H * (e - 0.017), eyeTop: H * (e + 0.028), browTop: H * (S.brow.y0 / 0.60 + 0.022), mouthTop: H * FACE_F.mouthTop };
   }
   function headSizeOf(ch) {
     if (ch && ch.profile && ch.profile.headSize > 0) return ch.profile.headSize;

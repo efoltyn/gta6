@@ -1188,8 +1188,8 @@
      EYES, in the first-person camera's frame (+x right, +y up, -z ahead) and
      in HAND METRES (the caller scales by its hand scale k, as it does the
      bones), measured off the rig itself: the arm pivot (rig.parts.ra / la,
-     the joint the upper-arm loft hangs from) against the midpoint of the two
-     eyeballs (rig.face.eyeL / eyeR), through the rig's REST transforms
+     the joint the upper-arm loft hangs from) against the point between his
+     two eyes (character.js charHeadSurface), through the rig's REST transforms
      (positions and scales; no animated rotation of the neck, head or arms),
      so a man, a woman and a child each see their arms from where their own
      shoulders are. null with no body (the caller keeps its constants).
@@ -1203,14 +1203,13 @@
   function bodyShoulder(side, ch) {
     ch = ch === undefined ? CBZ.playerChar : ch;
     const src = bodyArmSource(ch, side < 0 ? -1 : 1);
-    const f = ch && ch.face, body = src && src.part.parent;
-    if (!src || !f || !f.eyeL || !f.eyeR || !body) return null;
+    const S = ch && ch.faceRest && CBZ.charHeadSurface ? CBZ.charHeadSurface(ch) : null, body = src && src.part.parent;
+    if (!src || !S || !ch.neck || !body) return null;
     const key = "_fpShoulder" + (side < 0 ? "L" : "R");
     const c = ch[key];
     if (c && c.part === src.part && c.s === src.mpr) return c.v;
-    // the eyes' midpoint and the shoulder joint, both in the body's frame (rig units)
-    const e = _shV.set(0, 0, 0).applyMatrix4(restTo(f.eyeL, body, _shM)).clone();
-    e.add(new THREE.Vector3().applyMatrix4(restTo(f.eyeR, body, _shM))).multiplyScalar(0.5);
+    // the point between the eyes (in the neck's frame) and the shoulder joint, both in the body's frame (rig units)
+    const e = _shV.set(0, S.eye.y * S.hk, (S.eye.front - S.eye.r) * S.hk).applyMatrix4(restTo(ch.neck, body, _shM)).clone();
     const sp = src.part.position.clone();          // the arm pivot sits in the body's frame
     const d = sp.sub(e).multiplyScalar(src.mpr);        // rig units -> metres (the caller's k is per metre)
     // body frame: +X the body's left (the semantic right arm is at -X), +Z

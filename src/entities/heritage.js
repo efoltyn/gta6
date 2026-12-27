@@ -314,6 +314,62 @@
     if (inkSeed && look.inkSeed == null) look.inkSeed = inkSeed;
     return look;
   }
+  /* ---- WHO LIVES IN A TOWN -------------------------------------------------
+     The weights above are a prison's. Out in the street a person used to be a
+     skin off one list and hair off another, a side parting, a name off a third:
+     copper hair on the darkest face, a Priya who was a Viking. Now he is
+     somebody's child first, and skin, hair, cut, beard, face and name follow. */
+  const TOWN = { black: 21, caribbean: 5, white: 35, easteuro: 6, latino: 8, centralam: 3, carlatino: 6, mexican: 4, eastasian: 5, seasian: 3, filipino: 2.5, native: 1.5, islander: 1, mideast: 3, southasian: 4, mixed: 4 };
+  const lum = (h) => (0.30 * (h >> 16 & 255) + 0.59 * (h >> 8 & 255) + 0.11 * (h & 255)) / 255;
+  const greyHair = (h) => { const r = h >> 16 & 255, b = h & 255; return lum(h) > 0.42 && Math.abs(r - b) < 26; };
+  const unit = (n) => { let t = Math.imul((n | 0) ^ 0x9e3779b9, 0x85ebca6b); t ^= t >>> 13; t = Math.imul(t, 0xc2b2ae35); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; };
+  for (const id of IDS) { H[id]._l = H[id].skins.map(lum); H[id]._h = H[id].hair.map(lum); }
+  /* WHOSE SKIN IS THIS. He may be no more than two colours (a face of the far
+     crowd, of the stands, of an old save): then his heritage is one of those such
+     skin and hair are found in, the likelier the more of them there are. The same
+     colours and the same number `n` are the same man on every machine. `home`:
+     the heritages of the country he stands in. */
+  function heritageLike(skin, hair, n, home) {
+    const L = lum(skin), h = hair == null || greyHair(hair) ? null : lum(hair), W = []; let sum = 0;
+    for (const id of IDS) {
+      let w = 0; for (const l of H[id]._l) { const d = (L - l) / 0.05; w += Math.exp(-0.5 * d * d); } w /= H[id]._l.length;
+      if (h != null) { let k = 0; for (const l of H[id]._h) if (Math.abs(l - h) < 0.075) k++; w *= Math.max(0.004, k / H[id]._h.length); }
+      W.push(w = (w + 1e-9) * TOWN[id] * (home && home.indexOf(id) >= 0 ? 40 : 1)); sum += w;
+    }
+    let x = unit(n) * sum; for (let i = 0; i < IDS.length; i++) if ((x -= W[i]) <= 0) return IDS[i];
+    return "mixed";
+  }
+  /* somebody of the town, of two numbers 0..1: {heritage, skin, hair}. tone: his
+     skin off the one ramp (a far crowd has a palette of 256 colours for all). */
+  let townW = 0; for (const id of IDS) townW += TOWN[id];
+  const toneOf = (hex) => { const l = lum(hex); let b = SKIN_TONES[0], d = 9; for (const t of SKIN_TONES) { const e = Math.abs(lum(t) - l); if (e < d) { d = e; b = t; } } return b; };
+  function townLook(u, v, tone) {
+    let x = u * townW, id = "white"; for (const k of IDS) { if (x < TOWN[k]) { id = k; x /= TOWN[k]; break; } x -= TOWN[k]; }
+    return heritageLook(id, x, v, tone);
+  }
+  // one of a heritage, of two numbers 0..1
+  function heritageLook(id, u, v, tone) {
+    const d = H[id] || H.mixed, skin = pick(d.skins, u);
+    return { heritage: H[id] ? id : "mixed", skin: tone ? toneOf(skin) : skin, hair: pick(d.hair, v) };
+  }
+  // his hair's colour, of a number 0..1; how he has it cut; what grows on his chin (a man out in the world is no convict: fewer shaved heads)
+  const heritageHair = (id, u) => pick((H[id] || H.mixed).hair, u);
+  // ..gone grey (1) or white (2): never one flat white, what he had is still in it
+  function heritageGrey(hex, k) {
+    const g = k > 1 ? [0xc4, 0xbf, 0xb6] : [0x8c, 0x87, 0x80], t = k > 1 ? 0.88 : 0.66, m = (s, i) => Math.round((hex >> s & 255) * (1 - t) + g[i] * t);
+    return m(16, 0) << 16 | m(8, 1) << 8 | m(0, 2);
+  }
+  function heritageCut(id, n, o) {
+    const d = H[id] || H.mixed, fem = !!(o && o.fem);
+    if (o && o.kid) return pickW((fem ? GIRL : BOY)[d.her] || (fem ? GIRL : BOY).any, unit(n));
+    return pickW(fem ? HERS[d.her] : d.styles.map((q) => [q[0], q[0] === "buzz" ? q[1] * 0.45 : q[1]]), unit(n));
+  }
+  const heritageEye = (id, n) => pickW((H[id] || H.mixed).eyes, unit(n ^ 0x3779));      // (a name out of CBZ.human.eyeColours)
+  function heritageBeard(id, n) {
+    const B = (H[id] || H.mixed).beard; let k = 0;
+    for (const b in B) if (unit(n + 7919 * ++k) < B[b] * 0.8) return b === "full" && unit(n ^ 0x5bd1) < 0.6 ? "boxed" : b;
+    return undefined;
+  }
   // a man of a CAR: the heritage inside the car by weight, then the look
   function heritageRollCar(car, rng, over) {
     const r = toRng(rng);
@@ -388,6 +444,60 @@
     const r = toRng(rng);
     return pool[Math.floor(r() * pool.length) % pool.length];
   }
+  /* ..AND IN THE STREET HE HAS TWO NAMES, both of one people. A row is a people
+     (a heritage may be several): men, women, surnames. */
+  const N3 = (m, f, l) => [m.split(" "), f.split(" "), l.split(" ")];
+  const PEOPLES = {
+    black: [N3("Marcus Andre Terrell Darius Jamal Reggie Lamar Deshawn Curtis Malik Byron Quentin Tyrell Dwight Roland Trey Otis", "Keisha Tasha Monique Ebony Simone Jasmine Tanya Denise Nia Imani Renee Yolanda Danielle Brianna Charisse Kiara Dee", "Booker Mosley Gadsden Pruitt Hollis Broadnax Merriweather Sykes Whitlock Bolden Raines Lockhart Dupree Stokes Pettiford Teague Gantt Tolliver")],
+    caribbean: [N3("Delroy Clive Errol Fitzroy Winston Desmond Leroy Neville Garfield Orville", "Marcia Claudette Shanice Sherine Beverley Paulette Denisha Cyd Sonia Norma", "Facey Morrison Bogle Whyte Gayle Gilzean Pinnock Hylton Blackwood Grizzle"),
+      N3("Wilner Fabrice Evens Jean-Marc Ronald Frantz Emmanuel Yves", "Fabiola Mirlande Natacha Yolette Roseline Nadege Solange Guerline", "Baptiste Desir Toussaint Laguerre Etienne Estime Dorvil Charlemagne")],
+    white: [N3("Travis Cody Wyatt Garrett Dale Trevor Hank Rex Clint Randy Duane Wade", "Heather Tess Bree Laurel Holly Shannon Paige Beth Dolly Wren Ada June", "Dobbs Kessler Hendricks Fletcher Sutter Whitfield Pike Haskell Mercer Tolbert Crane Wexler Hobbs Ashby"),
+      N3("Kevin Brian Keith Scott Connor Neil Patrick Gary Dean Owen Fergus Vince", "Megan Erin Caitlin Allison Claire Molly Colleen Maeve Nora Fiona Sheila Kelly", "Halloran Mulcahy Rourke Kinsella Loughran Garrity Scanlon Feeney Shaughnessy Brannigan Dunleavy Hartigan"),
+      N3("Nils Anders Erik Karl Otto Emil Walter Sven", "Astrid Greta Ingrid Elsa Britt Hanna Liv Helga", "Lindgren Vogel Engel Keller Dahlberg Lundquist Ostrander Hauser Reinholt Steiger"),
+      N3("Sal Vinnie Carmine Dominic Gino Paulie Rocco Enzo", "Gina Carla Bianca Lucia Donna Angela Rita Loretta", "Rossi Marino Bianchi Ferrante Caruso Lombardi Pellegrino Santoro")],
+    easteuro: [N3("Bogdan Oleg Andrei Pavel Viktor Yuri Anton Maxim", "Irina Oksana Katya Svetlana Ludmila Natasha Daria Kira", "Sydorenko Kovalenko Marchenko Zadorov Bondar Lysenko Moroz Tkach"),
+      N3("Marek Tomasz Piotr Janusz Zoran Dragan Goran Milan", "Dorota Magda Zofia Anka Vesna Milena Jadwiga Mira", "Kowalczyk Wozniak Dudek Novak Horvat Vukelic Moravec Zajac")],
+    latino: [N3("Hector Ruben Rudy Gilbert Chuy Beto Raul Javier Ernie Ramon Manny Danny", "Marisol Veronica Yesenia Leticia Graciela Monica Araceli Brenda Maribel Reyna Elena Lola", "Ortiz Gallegos Medina Cisneros Navarro Arredondo Villarreal Zamora Trujillo Escobedo Montoya Delgadillo Cantu Barrientos Ibarra Quintero")],
+    centralam: [N3("Wilber Nelson Mauricio Edwin Melvin Osmin Elmer Walter Selvin Franklin", "Reina Blanca Dinora Glenda Suyapa Xiomara Mirna Karla Evelin Marlene", "Quintanilla Melgar Ayala Orellana Bonilla Portillo Alvarenga Zelaya Chicas Menjivar Tobar")],
+    carlatino: [N3("Yunior Wilfredo Papo Rafael Orlando Hiram Edgardo Luis Ariel Nico", "Yadira Marisela Ivelisse Damaris Wanda Zoraida Milagros Yanira Lissette Idalia", "Cintron Rivera Santiago Rosario Figueroa Maldonado Cordero Peralta Almonte Valdes Morejon Torres")],
+    mexican: [N3("Chava Pancho Tomas Nacho Lupe Rogelio Efrain Jacinto Genaro Martin Cosme", "Guadalupe Socorro Ofelia Lourdes Esperanza Alma Consuelo Rocio Irma Adela Josefina", "Ochoa Zavala Rangel Barajas Zepeda Quezada Cardenas Becerra Tapia Magana Olvera Covarrubias")],
+    eastasian: [N3("Wei Jian Tao Feng Ming Hao Norman Gang", "Mei Ling Xia Lan Vivian Yan Fang Joy", "Chen Wong Liu Guo Huang Lin Tang Zhou"),
+      N3("Kyungho Taesik Jinho Munsu Byung Chulsoo Hoon Dongwon", "Soojin Hyejin Eunji Haneul Miran Kyungja Yeonhee Boram", "Park Kim Lee Choi Kang Yoon Shin Bae"),
+      N3("Kenji Hiro Takeshi Daiki Ryo Shoji Goro Tetsuo", "Aiko Yumi Hana Rina Emi Naoko Keiko Suki", "Kuroda Hoshino Nishida Fujiwara Okabe Tsukada Hamano Shimizu")],
+    seasian: [N3("Bao Duc Minh Tuan Hung Khanh Long Vinh", "Linh Thuy Lan Huong Trang Mai Nga Hanh", "Tran Nguyen Pham Phan Vo Dang Bui Ngo"),
+      N3("Sok Dara Vanna Kong Tou Chue Pao Sovann", "Bopha Sreymom Kalia Mee Chan Sophea Paj Maly", "Chea Sok Vang Xiong Yang Keo Thao Lor")],
+    filipino: [N3("Jun Rommel Dindo Arnel Boyet Nonoy Jayson Reynaldo Edsel Ferdie", "Maricel Analyn Divina Rowena Cherry Marites Luzviminda Jocelyn Aileen Tessie", "Santos Bautista Mendoza Villanueva Ramos Macaraeg Dimaculangan Pangilinan Salonga Catacutan")],
+    native: [N3("Ray Wilson Leland Virgil Emerson Lyle Delbert Vernon Tate Marvin", "Lorinda Verna Shawna Winona Charlene Raelene Tansy Delphine Marlena Dawn", "Begay Yazzie Tsosie Benally Redcloud Littlewolf Whitehorse Nez Runningwater Skenandore")],
+    islander: [N3("Tavita Sione Kalani Keoni Mahe Ioane Semisi Fetu Manu Lopaka", "Leilani Mele Sina Tiare Malia Losa Nalani Talia Fetia Lupe", "Faleolo Fonoti Leota Moala Kealoha Mahoe Vainuku Taufa Seumalo Aumua")],
+    mideast: [N3("Rami Farouk Aziz Karim Nabil Samir Tarek Walid Hassan Yusuf", "Layla Yara Noor Rania Dalia Samira Hala Zeina Farah Nadia", "Haddad Nasser Khalil Barakat Mansour Khoury Shaheen Sayegh Najjar Qasim")],
+    southasian: [N3("Raj Vikram Arjun Rohan Deepak Suresh Harpreet Imran Nikhil Ashwin", "Priya Meera Anjali Kavita Sunita Pooja Divya Gita Asha Simran", "Singh Patel Sandhu Sharma Bains Rao Nair Chatterjee Alvi Kaul")],
+    mixed: [N3("Cam Jax Jordan Devin Elliot Julian Miles Theo Marlo Dante", "Ivy Zola Val Trish Mona Coco Nyla Suze Fawn Jade", "Brooks Reed Cole Monroe Ellis Dorsey Quinn Carter Lang Marsh Bishop Hale")],
+  };
+  // a people of his: [men's names, women's, surnames], n the same number his face has
+  const heritagePeople = (id, n) => { const L = PEOPLES[id] || PEOPLES.mixed; return L[Math.min(L.length - 1, (unit(n ^ 0x71c9) * L.length) | 0)]; };
+  CBZ.heritagePeople = heritagePeople;
+  // "First Last" of somebody of the town, of two numbers 0..1; or of a heritage, and his number
+  CBZ.townName = function (u, v, fem, id, n) {
+    if (!id) { let x = u * townW; id = "white"; for (const k of IDS) { if (x < TOWN[k]) { id = k; u = x / TOWN[k]; break; } x -= TOWN[k]; } n = (u * 4096) | 0; u = (u * 7) % 1; }
+    const P = heritagePeople(id, n), F = P[fem ? 1 : 0], i = Math.min(P[2].length - 1, (v * P[2].length) | 0), first = pick(F, u);
+    return CBZ.cityNamePair ? CBZ.cityNamePair(first, P[2], i) : first + " " + P[2][i];
+  };
+  /* AND THE OTHER WAY ROUND: somebody who comes with a name (a shopkeeper, a
+     contact, a widow) is the child of the people whose name it is. The surname
+     says it, a first name if that says nothing; null for a name of no people. */
+  const ALSO = { latino: "Reyes Delgado Silva Salazar Diaz Vega Cruz Lopez Garcia Martinez Hernandez Gonzalez Perez Ramirez Moreno Serrano Rojas Fuentes Duarte Carlos Miguel Jorge Diego Mateo Sofia Rosa", black: "Okafor Adeyemi Mensah Abara Okonkwo Osei Banda Ndlovu Diallo Chukwu Mwangi Kamau Jefferson Robinson Jackson Kwame Kofi Amara Esi", easteuro: "Volkov Petrov Kowalski Ivanov Sokolov Dmitri Sergei Boris Vladimir Ivan Olga", eastasian: "Watanabe Takahashi Lee Wei Sakura Yui", mideast: "Hassan Omar Ali Ahmed Fatima", southasian: "Kaur Gupta Reddy Iyer Kapoor Ravi Sanjay Anil", white: "Dimitriou Fontaine Murphy Walsh Kelly Sullivan Marchetti Moretti Andersson Fischer Weber Schmidt Karlsson" };
+  let whose = null;
+  CBZ.heritageOfName = function (name) {
+    if (!name) return null;
+    if (!whose) {
+      whose = { first: new Map(), last: new Map() }; const put = (M, w, id) => { if (!M.has(w)) M.set(w, id); };
+      for (const id in PEOPLES) for (const P of PEOPLES[id]) { for (const w of P[2]) put(whose.last, w, id); for (const k of [0, 1]) for (const w of P[k]) put(whose.first, w, id); }
+      for (const id in ALSO) for (const w of ALSO[id].split(" ")) { put(whose.last, w, id); put(whose.first, w, id); }
+      for (const id in NAMES) for (const w of NAMES[id]) { put(whose.last, w, id); put(whose.first, w, id); }
+    }
+    const w = String(name).replace(/[^A-Za-z' -]/g, " ").trim().split(/\s+/), last = w.length > 1 ? w[w.length - 1] : "";
+    return (last && whose.last.get(last)) || whose.first.get(w[0]) || (w.length === 1 && whose.last.get(w[0])) || null;
+  };
   CBZ.heritageName = heritageName;
   CBZ.HERITAGE_NAMES = NAMES;
 
@@ -398,6 +508,14 @@
   CBZ.heritageCar = heritageCar;
   CBZ.heritagesOfCar = heritagesOfCar;
   CBZ.heritageRoll = heritageRoll;
+  CBZ.heritageLike = heritageLike;
+  CBZ.townLook = townLook;
+  CBZ.heritageLook = heritageLook;
+  CBZ.heritageHair = heritageHair;
+  CBZ.heritageGrey = heritageGrey;
+  CBZ.heritageCut = heritageCut;
+  CBZ.heritageBeard = heritageBeard;
+  CBZ.heritageEye = heritageEye;
   CBZ.heritageRollCar = heritageRollCar;
   CBZ.heritageApply = heritageApply;
   CBZ.heritageSeeded = seeded;

@@ -930,8 +930,6 @@
   }
 
   // ================================================================ looks
-  const SKINS = [0xf1c9a5, 0xe0a878, 0xc68642, 0x8d5524, 0xeec09a, 0xa66a3c];
-  const HAIRS = [0x1a1410, 0x2a2018, 0x3b2a1a, 0x6b4a2a, 0x8a6a3a, 0x101010, 0x55524e, 0x4a3520];
   const CASUAL = [0x2c3e5c, 0x6e2b33, 0x33573b, 0xc9a23a, 0x444a52, 0x23262b, 0x8a939c, 0x3a5a7c, 0xe8e6e0, 0x356b9a];
   const BRIGHT = [0xe8e4da, 0xe2574c, 0x4fa3e0, 0xe8c84a, 0xd96bb0];
   const WORKGEAR = [0xe8821a, 0xc6d435, 0x4e453a, 0x5a5e52];
@@ -953,12 +951,19 @@
     const was = SEED, f = who ? CBZ.residents.face(who.h, who.i) : null; if (f) SEED = (Math.imul(f.seed, 2654435761) ^ 0x51eec5) >>> 0;
     try { return dressed(kind, fem, kid, f ? mixOf(who.h) : mix, f ? 13 : h, f); } finally { if (f) SEED = was; }
   }
-  const fromHim = function (L, u) { return L[Math.min(L.length - 1, (u * L.length) | 0)]; };
+  // skin and hair of one person, of two numbers (entities/heritage.js): dark hair on a dark face, and grey on one head in nine
+  const COLOURS = { skin: 0, hair: 0 };
+  function coloursOf(profile, a, b) {
+    const T = profile || !CBZ.townLook ? null : CBZ.townLook(a, b < 0.89 ? b / 0.89 : 0.5, true);
+    COLOURS.skin = profile ? profile.skin(a) : T ? T.skin : 0xba8b6f; COLOURS.hair = b >= 0.89 ? (b < 0.96 ? 0x55524e : 0xb9b1a6) : profile ? profile.hair(b / 0.89) : T ? T.hair : 0x1a1410;
+    if (profile && b < 0.89 && CBZ.cityHairColorFor) COLOURS.hair = CBZ.cityHairColorFor(COLOURS.hair, COLOURS.skin, (b * 37) % 1);
+    return COLOURS;
+  }
   function dressed(kind, fem, kid, mix, h, f) {
     // Visitors use this street's mix, residents keep their own even when dressed at home.
     // Keep the same two random draws for anonymous walkers and none for named residents.
     const profile = f ? f.profile : mix.profile, a = f ? f.a : rnd(), b = f ? f.b : rnd();
-    const skin = profile ? profile.skin(a) : fromHim(SKINS, a), hair = profile ? profile.hair(b) : fromHim(HAIRS, b);
+    const skin = coloursOf(profile, a, b).skin, hair = COLOURS.hair;
     if (f) kind = KIND.SOLO;
     let shirt, pants, shoes = rnd() < 0.3 ? 0xd8d8d8 : 0x2b2b2b, sleeve;
     const night = inH(h, 20, 5);
@@ -2420,6 +2425,7 @@
     // his skin: painted AND recorded (ch.skinTone), or the first hit snaps
     // the face back to the pooled rig's placeholder tan (CBZ.charSetSkin)
     if (CBZ.charSetSkin) CBZ.charSetSkin(ch, L.skin);
+    if (CBZ.human && CBZ.human.faceAs) CBZ.human.faceAs(ch, { skin: L.skin, hair: L.hair, bodySeed: look * 40503 });       // (and a face that goes with it)
     ped.skin = L.skin;
     C.dressRig(ch, look);
     if (CBZ.cityLookShape && !ch.child) CBZ.cityLookShape(ch, L);
