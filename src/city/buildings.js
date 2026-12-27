@@ -10064,118 +10064,18 @@
       const lob = dressFloorWith(b, baseY, "lobby", { flavor: "residential" });
       if (lob) return;
     }
-    return bounded(b, "apartment", function () { return furnishApartmentFloorBody(b, baseY, idx); });
+    return bounded(b, "apartment", function () { return furnishApartmentFloorBody(b, baseY); });
   }
-  function furnishApartmentFloorBody(b, baseY, idx) {
-    const W = b.w, D = b.d, Y = baseY || 0;
-    const lvl = floorIdx(b, baseY);
-    idx = idx | 0;
-    // INTERIORS INTENTIONALITY: one building is ONE design. The plan/palette
-    // key stops rotating per storey — every floor of a tower repeats the SAME
-    // flat exactly (the sanctioned monotony); variety lives BETWEEN buildings
-    // via a per-building hash. And a slice of towers is simply VACANT: every
-    // under-floor an intentionally empty, lit shell — clean floor, windows,
-    // light, nothing else — instead of a scatter pretending to be a home.
-    // (The listed top-floor HOME and pool floors are dressed elsewhere and
-    // keep their tier program.) Seed-stable; flag-off restores idx rotation.
-    const doctrine = CBZ.CONFIG.INTERIORS_INTENTIONAL_V1 !== false && CBZ.hash01;
-    const vacant = doctrine && CBZ.hash01(b.ox || 0, b.oz || 0, 0x0A97) < 0.34;
-    if (doctrine) idx = (CBZ.hash01(b.ox || 0, b.oz || 0, 0x0A98) * 4) | 0;
-    function put(x, y, z, w, h, d, color, pad) {
-      if (!b.clearFloorPoint || b.clearFloorPoint(x, z, pad, lvl)) { b.lbox(x, Y + y, z, w, h, d, color, { cast: false }); return true; }
-      return false;
-    }
-    const LINEN = [0x6b7da0, 0x7a6f8c, 0x5a6f9a, 0x6f8a7a];
-    const SOFA = [0x8a5a2b, 0x55606e, 0x6b4a3a, 0x4a5a6b];
-    const linen = LINEN[idx & 3], sofa = SOFA[(idx + 1) & 3];
-
-    const k = roomKit(b, baseY);
-    // emissive CEILING fixture so the flat reads lit (one rare emissive piece),
-    // FLUSH with the slab underside: walked into, the fit-out's plaster
-    // ceiling covers it and its own fittings light the rooms (it used to hang
-    // 13 cm under that ceiling as a glowing plank).
+  /* A plate the flats' program has no hall for: its stair, a landing, and the
+     flat or two the stair leaves, drawn when you come near (fitout_plans.js
+     "flat"). One building in three of them stands empty. */
+  function furnishApartmentFloorBody(b, baseY) {
+    const Y = baseY || 0, k = roomKit(b, baseY), lv = Math.round(Y / (b.FH || FH));
+    // what the street sees of it until then: a light against the slab
     b.lbox((k.xLo + k.xHi) / 2, Y + (b.FH || FH) - 0.205, 0, 1.8, 0.01, 0.5, 0xffd9a0, { emissive: 0xffd9a0, ei: 0.4, cast: false });
-    // tinted hardwood FLOOR slab over the solid plate (-x stair strip stays open).
-    b.lbox((k.xLo + k.xHi) / 2, Y + 0.02, 0, Math.max(1, k.xHi - k.xLo), 0.04, k.zHi - k.zLo, 0x33373f, { cast: false });
-    // VACANT building: the shell above (light + finished floor) IS the design.
-    if (CBZ.fitoutDeclare) CBZ.fitoutDeclare(b, Y, "flat", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, Math.round(Y / (b.FH || FH))) : null,
-      { vacant: !!vacant, idx: idx, door: b.localDoor });
-    if (vacant) return;
-
-    // ---- PROGRAMMED FLAT (only when the plate is big enough to zone) ----------
-    // 1 vertical + 1 horizontal partition split the solid half into: entry/hall
-    // by the door, a living room facing the facade glass, a kitchen+small dining
-    // strip across the back (+z), an enclosed bedroom in the back +x corner, and a
-    // small bath nook beside it. Doorways keep every room reachable (≥1.6u gaps).
-    if (k.xHi - k.xLo >= 10 && k.zHi - k.zLo >= 10) {
-      const midX = k.xLo + (k.xHi - k.xLo) * 0.46;   // vertical split: living (left) | private wing (right)
-      const midZ = (idx & 1) ? k.zLo + (k.zHi - k.zLo) * 0.58 : k.zLo + (k.zHi - k.zLo) * 0.42;  // horizontal split rotates by idx
-      // bedroom corner rotates by idx so stacked flats don't read cloned
-      const bedTop = (idx & 2) === 0;
-      const bedZ0 = bedTop ? k.zLo : midZ, bedZ1 = bedTop ? midZ : k.zHi;
-      const bathZ0 = bedTop ? midZ : k.zLo, bathZ1 = bedTop ? k.zHi : midZ;
-      // VERTICAL partition (along Z) at midX, doorway into the private wing
-      k.wallZ(midX, k.zLo, k.zHi, (bedZ0 + bedZ1) / 2, 1.7);
-      // split the private wing into bedroom + bath where the two meet (it stood across the
-      // middle of the bedroom, and its end in the middle of that doorway: two slots of
-      // 0.77 m, and half the floor, or the stair of a tower, behind them)
-      k.wallX(midZ, midX, k.xHi, (midX + k.xHi) / 2, 1.6);
-      // LIVING fills the left (facade) band; KITCHEN+DINING share the back strip
-      const livR = { x0: k.xLo, x1: midX - 0.3, z0: k.zLo + 0.3, z1: midZ - 0.3 };
-      const dinR = { x0: k.xLo, x1: midX - 0.3, z0: midZ + 0.3, z1: k.zHi };
-      const bedR = { x0: midX + 0.3, x1: k.xHi, z0: bedZ0 + 0.3, z1: bedZ1 - 0.3 };
-      const bathR = { x0: midX + 0.3, x1: k.xHi, z0: bathZ0 + 0.3, z1: bathZ1 - 0.3 };
-      // INTERIOR_ROOMPLAN: the two rooms that are ROOMS (as opposed to a
-      // counter run and a tiled nook) go through the layout planner, which is
-      // also what finally gives a flat's sofa and bed real propuse cushions.
-      // Seeded off the building only, so every storey of one tower plans the
-      // identical flat — the monotony this function already enforces.
-      // `idx` is already the per-BUILDING palette key under the intentionality
-      // doctrine, so it picks the plan's tone too: one coherent palette per
-      // tower, four towers apart, and not one new colour bucket.
-      const ftone = ["warm", "cool", "exec", "clinic"][idx & 3];
-      const livPlan = planSet(b, Y, livR, "lounge", { x: midX, z: (livR.z0 + livR.z1) / 2 }, ftone);
-      if (livPlan) planMediaWall(b, Y, livR, livPlan);
-      else setLiving(k, livR, sofa);
-      setKitchen(k, dinR);
-      if (!planSet(b, Y, bedR, "bedroom", { x: midX, z: (bedR.z0 + bedR.z1) / 2 }, ftone)) setBedroom(k, bedR, linen);
-      if (bathR.z1 - bathR.z0 >= 2.2) setBath(k, bathR);
-      if (CBZ.fitoutSiteOf) {
-        const fs = CBZ.fitoutSiteOf(b), fk = fs && fs.floors[Math.round(Y / (b.FH || FH))];
-        if (fk && fk.info) fk.info.zones = { liv: livR, din: dinR, bed: bedR, bath: bathR, midX: midX, midZ: midZ };
-      }
-      return;
-    }
-
-    // ---- OPEN-PLAN FALLBACK (tiny plates) — the original studio dressing -------
-    // PROPS_PURPOSE: bed enlarged (lie axis 1.3→2.2) + registered sleepable.
-    const abx = b.ox != null ? b.ox : 0, abz = b.oz != null ? b.oz : 0;
-    const bx = W / 2 - 2.0, bz = -D / 2 + 2.6;
-    // KIT BED, yaw PI so the pillow end is the -z end the old boxes used.
-    if (!kitPiece(k, "bed", bx, bz, Math.PI, { len: 2.2, wide: 1.8, tone: { linen: linen } }, 1.1)) {
-      if (put(bx, 0.35, bz, 1.9, 0.4, 2.2, 0x4a4036, 1.1)) {
-        if (put(bx, 0.62, bz, 1.8, 0.2, 2.1, linen, 1.1) && CBZ.propRegisterBed)
-          CBZ.propRegisterBed(abx + bx, Y, abz + bz, 0, -1, 2.1, Y + 0.72, "bed", null);   // head at the -z pillow end
-        put(bx, 0.8, bz - 0.75, 1.74, 0.2, 0.5, 0xe8e8ee, 1.1);
-      }
-    }
-    const kw = Math.min(W * 0.32, 3.6), kz = D / 2 - 1.6;
-    if (put(W / 2 - 2.6, 0.5, kz, kw, 1.0, 0.9, 0x55606e, 1.0))
-      put(W / 2 - 2.6, 1.06, kz, kw + 0.1, 0.08, 1.0, 0xe6e8ee, 1.0);
-    put(1.2, RUG_Y, 0.2, 3.0, RUG_H, 2.4, 0x4a3f55, 1.6);
-    // KIT SOFA (back at +z → the sitters look -z, unchanged) and a KIT coffee
-    // table at the real 0.40 instead of a 0.46-topped slab.
-    if (!kitPiece(k, "sofa", 1.2, 1.0, Math.PI, { len: 2.2, tone: { cloth: sofa } }, 1.2)) {
-      if (put(1.2, 0.42, 1.0, 2.2, 0.55, 0.9, sofa, 1.2)) {
-        put(1.2, 0.85, 1.35, 2.2, 0.5, 0.22, sofa, 1.2);
-        if (CBZ.propRegisterSeat) for (const sx of [-0.65, 0.65])          // couch back at +z → faces -z
-          CBZ.propRegisterSeat(abx + 1.2 + sx, Y, abz + 1.0, Math.PI, "sofa", null);
-      }
-    }
-    if (!kitPiece(k, "coffee", 1.2, -0.5, 0, { len: 1.1, deep: 0.7 }, 0.9))
-      put(1.2, 0.3, -0.5, 1.1, 0.32, 0.7, 0x6b4a2a, 0.9);
-    if (put(W / 2 - 1.2, 0.7, -0.6, 0.12, 1.4, 0.12, 0x2a2f37, 0.7))
-      put(W / 2 - 1.2, 1.5, -0.6, 0.42, 0.3, 0.42, 0xffe6b0, 0.7);
+    if (!CBZ.fitoutDeclare) return;
+    CBZ.fitoutDeclare(b, Y, "flat", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, lv) : null, { vacant: CBZ.hash01(b.ox || 0, b.oz || 0, 0x0A97) < 0.34 });
+    if (CBZ.fitoutSmallDoors) CBZ.fitoutSmallDoors(b, lv, Y);
   }
   // the island annex (city/expansion.js) builds shells through cityMakeBuilding
   // but has no dresser of its own — this is its furnishing hook.
