@@ -115,13 +115,13 @@
     const t=new THREE.CanvasTexture(c);t.wrapS=THREE.RepeatWrapping;return WIRE=new THREE.MeshLambertMaterial({map:t,alphaTest:.32,side:THREE.DoubleSide,name:"border wire"});};
   function maker(){
     const P=[],NN=[],U=[],K=[],quad=(a,b,c,d,n,uv,s)=>{for(const k of [0,1,2,0,2,3]){const p=[a,b,c,d][k];P.push(p[0],p[1],p[2]);NN.push(n[0],n[1],n[2]);U.push(uv[k][0],uv[k][1]);K.push(s,s,s);}};
-    /* a box along the wall: at its middle, l long, t thick, from y0 (or its two ends' feet) to y1 and y2 (their tops); su: the picture across it */
-    const box=(x,z,tx,tz,l,t,y0,y1,y2,s,su,top,h)=>{const nx=-tz,nz=tx,a=l/2,b=t/2,g=y0.length?y0[0]:y0,f=y0.length?y0[1]:y0,p=(i,j,y)=>[x+tx*a*i+nx*b*j,y,z+tz*a*i+nz*b*j],v=y=>1-(top-y)/h,q=[[su[0],v(g)],[su[1],v(f)],[su[1],v(y2)],[su[0],v(y1)]],e=[[su[0],v(g)],[su[0]+.06,v(g)],[su[0]+.06,v(y1)],[su[0],v(y1)]],o=[[su[0],.96],[su[1],.96],[su[1],.98],[su[0],.98]];
-      quad(p(-1,1,g),p(1,1,f),p(1,1,y2),p(-1,1,y1),[nx,0,nz],q,s);quad(p(1,-1,f),p(-1,-1,g),p(-1,-1,y1),p(1,-1,y2),[-nx,0,-nz],[[su[1],v(f)],[su[0],v(g)],[su[0],v(y1)],[su[1],v(y2)]],s);
+    /* a box along the wall: at its middle, l long, t thick, from y0 (or its two ends' feet) to y1 and y2 (their tops); su: the picture across it, top: where the picture ends, for the box or for each end */
+    const box=(x,z,tx,tz,l,t,y0,y1,y2,s,su,top,h)=>{const nx=-tz,nz=tx,a=l/2,b=t/2,g=y0.length?y0[0]:y0,f=y0.length?y0[1]:y0,p=(i,j,y)=>[x+tx*a*i+nx*b*j,y,z+tz*a*i+nz*b*j],v=(y,k)=>1-((top.length?top[k?1:0]:top)-y)/h,q=[[su[0],v(g)],[su[1],v(f,1)],[su[1],v(y2,1)],[su[0],v(y1)]],e=[[su[0],v(g)],[su[0]+.06,v(g)],[su[0]+.06,v(y1)],[su[0],v(y1)]],o=[[su[0],.96],[su[1],.96],[su[1],.98],[su[0],.98]];
+      quad(p(-1,1,g),p(1,1,f),p(1,1,y2),p(-1,1,y1),[nx,0,nz],q,s);quad(p(1,-1,f),p(-1,-1,g),p(-1,-1,y1),p(1,-1,y2),[-nx,0,-nz],[[su[1],v(f,1)],[su[0],v(g)],[su[0],v(y1)],[su[1],v(y2,1)]],s);
       quad(p(-1,1,y1),p(1,1,y2),p(1,-1,y2),p(-1,-1,y1),[0,1,0],o,s*1.12);quad(p(1,1,f),p(1,-1,f),p(1,-1,y2),p(1,1,y2),[tx,0,tz],e,s*.92);quad(p(-1,-1,g),p(-1,1,g),p(-1,1,y1),p(-1,-1,y1),[-tx,0,-tz],e,s*.92);};
     return{box,quad,geo(){const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(P,3));g.setAttribute("normal",new THREE.Float32BufferAttribute(NN,3));g.setAttribute("uv",new THREE.Float32BufferAttribute(U,2));g.setAttribute("color",new THREE.Float32BufferAttribute(K,3));g.computeBoundingSphere();return P.length?g:null;}};}
   function piece(M,WM,k,s,state,seen){
-    const D=KIND[k],l=hypot(s.u-s.x,s.v-s.z),tx=(s.u-s.x)/l,tz=(s.v-s.z)/l,mx=(s.x+s.u)/2,mz=(s.z+s.v)/2,top=s.hi+D.h,y0=s.lo-1.4,c=.86+.2*H(s.x,s.z,0x5e1),box=(d,o,L,t,a,b,b2,f,su)=>M.box(mx+tx*d-tz*o,mz+tz*d+tx*o,tx,tz,L,t,a,b,b2,c*f,su||[.1,.2],top,D.h);
+    const D=KIND[k],l=hypot(s.u-s.x,s.v-s.z),tx=(s.u-s.x)/l,tz=(s.v-s.z)/l,mx=(s.x+s.u)/2,mz=(s.z+s.v)/2,top=s.hi+D.h,y0=s.lo-1.4,c=.86+.2*H(s.x,s.z,0x5e1),box=(d,o,L,t,a,b,b2,f,su,to)=>M.box(mx+tx*d-tz*o,mz+tz*d+tx*o,tx,tz,L,t,a,b,b2,c*f,su||[.1,.2],to||top,D.h);
     // the pier between two pieces is there first
     const pier=()=>{if(k==="concrete"){box(-l/2,0,1.1,1.5,y0,top+.25,top+.25,.82);box(-l/2,0,1.7,2.3,y0,s.lo+1.1,s.lo+1.1,.75);}else if(k==="steel"){box(-l/2,.16,.24,.3,y0,s.y0+D.h+.5,s.y0+D.h+.5,.55);box(-l/2,1,.18,.18,y0,s.lo+.4,s.lo+.4,.55);}else box(-l/2,.42,.4,.4,y0,s.y0+D.h+.35,s.y0+D.h+.35,.7);};
     if(state==="post"){pier();return;}
@@ -130,7 +130,7 @@
       box(-l*.36,0,l*.28,D.t,y0,s.lo+D.h*(.55+.4*g(1)),s.lo+D.h*(.12+.2*g(2)),.95,[0,.28]);box(l*.38,0,l*.24,D.t,y0,s.lo+D.h*(.08+.16*g(3)),s.lo+D.h*(.5+.4*g(4)),.95,[.76,1]);
       for(let n=0;n<16;n++){const a=(g(n+5)-.5)*l*1.1,o=(g(n+30)-.5)*7,z=.35+1.3*g(n+60)*g(n+61),b=g(n+90)*PI,h=F.height(mx+tx*a-tz*o,mz+tz*a+tx*o);M.box(mx+tx*a-tz*o,mz+tz*a+tx*o,cos(b),sin(b),z*1.5,z,h-.25,h+z*(.3+.5*g(n+120)),h+z*(.1+.5*g(n+150)),.7+.4*g(n+9),[.3,.3+z*.1],top,D.h);}
       return;}
-    pier();if(k==="concrete")box(0,0,l+.05,D.t,y0,top,top,1,[0,1]);else box(0,0,l+.05,D.t,y0,s.y0+D.h,s.y1+D.h,1,[0,1]);      // (slabs stand level and step down a slope, logs and sheets go with it)
+    pier();if(k==="concrete")box(0,0,l+.05,D.t,y0,top,top,1,[0,1]);else box(0,0,l+.05,D.t,y0,s.y0+D.h,s.y1+D.h,1,[0,1],[s.y0+D.h,s.y1+D.h]);      // (slabs stand level and step down a slope; logs, their rails and sheets go with it)
     if(k==="concrete"){box(0,0,l+.05,1.15,top,top+.35,top+.35,1.05,[.1,.6]);box(0,0,l+.05,1.3,y0,s.lo+.55,s.lo+.55,.72,[0,.5]);}
     else if(k==="steel"){for(const h of [.3,.75]){const a=s.y0+D.h*h,b=s.y1+D.h*h;box(0,.16,l,.14,[a,b],a+.16,b+.16,.5);}}
     if(k!=="log"){const y=k==="concrete"?top+.35:s.y0+D.h,w=k==="concrete"?y:s.y1+D.h,n=[-tz,0,tx],e=l/2;for(const o of [-.34,.34])WM.quad([mx-tx*e-tz*o,y,mz-tz*e+tx*o],[mx+tx*e-tz*o,w,mz+tz*e+tx*o],[mx+tx*e+tz*o,w+.95,mz+tz*e-tx*o],[mx-tx*e+tz*o,y+.95,mz-tz*e-tx*o],[n[0]*.5,.85,n[2]*.5],[[0,0],[1,0],[1,1],[0,1]],1);}

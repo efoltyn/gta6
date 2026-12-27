@@ -148,6 +148,7 @@
   const BAKE_VS = [
     "uniform mat4 uPart;",
     "uniform mat3 uPartN;",
+    "uniform vec3 uEye;",
     "varying vec2 vUv;",
     "varying vec3 vCol;",
     "varying vec3 vN;",
@@ -159,9 +160,16 @@
     "#else",
     "  vCol = vec3( 1.0 );",
     "#endif",
+    "  vec3 p = position;",
+    "#ifdef BAKE_TURN",
+    "  vN = uPartN * normal;",
+    "  if ( uv.y <= 0.667 ) vN += BAKE_TURN * normalize( vec3( uEye.x, 0.001, uEye.z ) );",
+    "  else p.xz *= smoothstep( 0.10, 0.42, uEye.y );",
+    "#else",
     "  vN = normalize( uPartN * normal );",
-    "  vL = ( uPart * vec4( position, 1.0 ) ).xyz;",
-    "  gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );",
+    "#endif",
+    "  vL = ( uPart * vec4( p, 1.0 ) ).xyz;",
+    "  gl_Position = projectionMatrix * modelViewMatrix * vec4( p, 1.0 );",
     "}",
   ].join("\n");
   const BAKE_FS_HEAD = [
@@ -225,12 +233,13 @@
         uSlot: { value: new THREE.Vector2(part.slot === 0 ? 1 : 0, part.slot === 1 ? 1 : 0) },
         uPart: { value: part.matrix },
         uPartN: { value: new THREE.Matrix3().getNormalMatrix(part.matrix) },
+        uEye: { value: new THREE.Vector3(0, 1, 0) },
       },
       vertexShader: BAKE_VS,
       fragmentShader: normalPass ? BAKE_FS_NORMAL : BAKE_FS_ALBEDO,
       vertexColors: vc,
       side: src && src.side != null ? src.side : THREE.FrontSide,
-      defines: flat ? { BAKE_FLAT: 1 } : part.twoSided ? { BAKE_TWO: 1 } : {},
+      defines: flat ? { BAKE_FLAT: 1 } : part.turn ? { BAKE_TURN: part.turn.toFixed(3) } : part.twoSided ? { BAKE_TWO: 1 } : {},
     });
     m.extensions.derivatives = true;
     m.toneMapped = false;
@@ -270,6 +279,7 @@
     const meshes = [];
     const albedoMats = rec.parts.map(function (p) { return bakeMaterial(p.material, p, false); });
     const normalMats = rec.parts.map(function (p) { return bakeMaterial(p.material, p, true); });
+    const turned = function (eye, a, b, c, d, m) { m.uniforms.uEye.value.copy(eye); m.uniformsNeedUpdate = true; };
     const fm = new THREE.Matrix4();
     for (let i = 0; i < FRAMES; i++) {
       for (let j = 0; j < FRAMES; j++) {
@@ -289,6 +299,7 @@
           mesh.matrixWorld.copy(mesh.matrix);
           mesh.frustumCulled = false;
           mesh.userData.k = k;
+          if (p.turn) mesh.onBeforeRender = turned.bind(null, _fd.clone());
           scene.add(mesh);
           meshes.push(mesh);
         }
@@ -344,9 +355,13 @@
 
   /* bake(key, parts, opts) -> rec | null
        parts: [{ geometry, material, matrix (THREE.Matrix4, part -> tree
-       space; the tree's ground point is the origin, +Y up), slot }]
+       space; the tree's ground point is the origin, +Y up), slot, turn }]
        slot 0 = wears the instance's tint A (instanceColor: the crown),
-       1 = tint B (the bark), -1 = its own baked colour only. */
+       1 = tint B (the bark), -1 = its own baked colour only.
+       turn: the crown is leaf cards that their own shader turns to the eye,
+       by so much, and whose roofs it folds away from the side (frontier/
+       trees.js round): each frame is painted as that shader shows it there,
+       else a far tree takes more light than the near one it stands for. */
   function bake(key, parts, opts) {
     if (!impostorsOn) return null;
     if (bakes.has(key)) return bakes.get(key);
@@ -374,7 +389,7 @@
     // bake lazily on first visible use instead of all variants eagerly at boot.
     const size = CBZ.isMobileDevice ? Math.min(256, opts.size || 256) : (opts.size || 512);
     const rec = {
-      key: key, parts: parts.map(function (p) { return { geometry: p.geometry, material: p.material, matrix: p.matrix.clone(), slot: p.slot == null ? -1 : p.slot, twoSided: !!p.twoSided }; }),
+      key: key, parts: parts.map(function (p) { return { geometry: p.geometry, material: p.material, matrix: p.matrix.clone(), slot: p.slot == null ? -1 : p.slot, twoSided: !!p.twoSided, turn: p.turn || 0 }; }),
       center: center, radius: rad, size: size,
       albedo: null, normal: null, baked: false, uni: null,
     };

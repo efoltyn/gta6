@@ -103,10 +103,11 @@
     const x = X - DX, z = Z - DZ, h = relief(X, Z), wide = 0.10 * sm(60, 150, h) + 0.03 * sm(0.25, 0.7, hill(x, z, h, 0));
     return sm(0.39, 0.50, 0.6 * N(x, z, 170, 101) + 0.28 * N(x, z, 64, 102) + 0.12 * N(x, z, 23, 103) - wide);
   }
-  // how much snow a place is given, however steep it is
+  // how much snow a place is given, however steep it is. (It thins out in patches before the range ends: the plain has none)
   function given(x, z, h, gx, gz, flow, cold) {
     const on = hill(x, z, h, flow), line = mix(360, 45, cold) + 110 * (N(x, z, 190, 61) - 0.5) - 80 * flow; if (h < line - 120) return on;
-    const l = hypot(gx, gz) + 1e-4, sun = max(0, -gz / l), lee = -(gx * 0.94 + gz * 0.34) / l; return max(on, sm(-70, 70, h - line - 60 * sun * (1 - cold * 0.6) + 45 * lee));
+    const l = hypot(gx, gz) + 1e-4, sun = max(0, -gz / l), lee = -(gx * 0.94 + gz * 0.34) / l, foot = sm(0.4, 7, h) * sm(2, 30, h + 26 * (N(x, z, 60, 98) - 0.5) + 14 * (N(x, z, 19, 99) - 0.5));
+    return max(on, foot * sm(-70, 70, h - line - 60 * sun * (1 - cold * 0.6) + 45 * lee));
   }
   const SPEC = { x0: X0 - 10, z0: Z0 - 10, w: 3220, d: 3140, salt: 47, tilt: beds,
     lift(x, z, o) {
@@ -144,7 +145,7 @@
   function sign(lots) {
     if (!C.bakeSig) return null;
     const g = []; for (let z = Z0; z < Z0 + G.d; z += 160) for (let x = X0; x < X0 + G.w; x += 160) { SPEC.lift(x, z, OUT); g.push(OUT.up, OUT.hard, OUT.line, room(x, z)); }
-    return C.bakeSig("mercy-ground|3|" + C.bakeHash({ l: lots, r: RUN, j: JUMPS, i: LIFT }) + "|" + C.bakeHashArr(new Float32Array(g)));
+    return C.bakeSig("mercy-ground|4|" + C.bakeHash({ l: lots, r: RUN, j: JUMPS, i: LIFT }) + "|" + C.bakeHashArr(new Float32Array(g)));
   }
   const OUT = { h: 0, rock: 0, scree: 0, flow: 0, snow: 0, up: 0, hard: 0, near: 0, bed: 0, line: 0 };
   function* carve(lots) {
@@ -197,7 +198,7 @@
     const high = [new THREE.Color(0x6d6c4a), new THREE.Color(0x6b665a)], low = new THREE.Color(0x5b6b43), t = new THREE.Color();
     yield* LAND.lay(root, {}, (col, x, z) => {
       const h = here(x, z), n = N(x, z, 90, 95); if (C.countryToneAt && C.countryToneAt(x, z, t)) col.copy(t).convertLinearToSRGB(); else col.copy(low);
-      col.lerp(high[0], 0.85 * sm(14, 110, h + 50 * (n - 0.5) + 24 * (N(x, z, 33, 96) - 0.5))).lerp(high[1], sm(120, 260, h)); return 0;
+      col.lerp(high[0], 0.85 * sm(14, 110, h + sm(3, 40, h) * (50 * (n - 0.5) + 24 * (N(x, z, 33, 96) - 0.5)))).lerp(high[1], sm(120, 260, h)); return 0;
     });
     C.countryToneAt = null; M.look = LAND.look; M.shade = LAND.shade;
   }
@@ -208,7 +209,9 @@
      from near to far (world/treelod.js). list: [{ x, y, z, h }]. o.solid: one cannot walk through it, o.site: world/treeaudit.js */
   function* plant(root, name, list, o) {
     const K = C.vegetationKit, n = list.length; o = o || {}; if (!K || !n) return;
-    const leaf = K.leaves(K.geometry("conifer-spire")), bole = new THREE.InstancedMesh(K.geometry("conifer-wood"), K.material("conifer-wood"), n), crown = new THREE.InstancedMesh(leaf.geometry, leaf.material, n);
+    // (a slope in the mountain's shade has its firs in it)
+    const shady = (m, was) => { const own = was.onBeforeCompile, key = was.customProgramCacheKey; m.onBeforeCompile = function (sh, r) { own.call(this, sh, r); LAND.shade.foot(sh); }; m.customProgramCacheKey = function () { return key.call(this) + "|mercy-shade"; }; m.userData = Object.assign({}, was.userData, { shady: true }); return m; }, lit = (m) => (LAND ? shady(m.clone(), m) : m);
+    const leaf = K.leaves(K.geometry("conifer-spire")), bole = new THREE.InstancedMesh(K.geometry("conifer-wood"), lit(K.material("conifer-wood")), n), crown = new THREE.InstancedMesh(leaf.geometry, lit(leaf.material), n);
     const cB = new Float32Array(n * 3), cC = new Float32Array(n * 3), feet = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), col = new THREE.Color(), L = C.forestLook;
     const box = (g) => { if (!g.boundingBox) g.computeBoundingBox(); return g.boundingBox; }, boxes = [box(bole.geometry), box(crown.geometry)];
     const part = (P, b) => C.treeAabbPush(P, m, b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z);
@@ -218,7 +221,7 @@
       q.setFromAxisAngle(Y, H(x, z, 0x92) * 2 * PI);
       m.compose(p.set(x, under - 0.3, z), q, s.set(w, (y + h * 0.97 - under + 0.3) / 28, w)); bole.setMatrixAt(i, m); if (P) part(P, boxes[0]);
       m.compose(p.set(x, y + h * 0.05, z), q, s.set(r, h * 0.95 / 23, r)); crown.setMatrixAt(i, m); if (P) { part(P, boxes[1]); C.treeRegisterTree(o.site, under, P); }
-      const white = 0.34 * snowAt(x, z); if (L) { L.tint(col, x, z, { conifer: true, closure: 0.8, alt: cl(h < 12 ? 1 : 0.4), sun: 0.5, site: "mountain" }); } else col.setRGB(0.13, 0.30, 0.22);
+      const white = 0.34 * snowAt(x, z); if (L) { L.tint(col, x, z, { conifer: true, closure: 0.8, alt: cl(h < 12 ? 1 : 0.4), sun: 0.5, site: "mountain" }); col.r *= 1.5; col.g *= 0.62; } else col.setRGB(0.13, 0.30, 0.22);      // (a dark, dull green up here)
       cC.set([mix(col.r, 0.62, white), mix(col.g, 0.68, white), mix(col.b, 0.74, white)], i * 3);
       if (L) L.bark(col, x, z, { conifer: true }); else col.setRGB(0.26, 0.21, 0.17); cB.set([col.r, col.g, col.b], i * 3);
       feet.push(x, y, z, max(1.2, r * 3.15 * 0.9), 0);
@@ -227,7 +230,8 @@
     bole.instanceColor = new THREE.InstancedBufferAttribute(cB, 3); crown.instanceColor = new THREE.InstancedBufferAttribute(cC, 3); crown.customDepthMaterial = K.depthMaterial("conifer-spire") || undefined;
     for (const [I, k] of [[bole, "boles"], [crown, "crowns"]]) { I.name = name + "-" + k; I.castShadow = true; I.receiveShadow = true; I.frustumCulled = false; I.userData.sceneryScale = true; I.userData.forestBelt = name; root.add(I); }
     yield;
-    if (C.treeLod) C.treeLod.adopt({ parts: [{ im: bole, slot: 1, mid: K.midGeometry("conifer-wood") }, { im: crown, slot: 0 }], name, key: "mercy-firs", root, size: 256 });
+    const far = C.treeLod && C.treeLod.adopt({ parts: [{ im: bole, slot: 1, mid: K.midGeometry("conifer-wood") }, { im: crown, slot: 0 }], name, key: "mercy-firs", root, size: 256 }), fm = far && far.imp && far.imp.material;
+    if (fm && LAND && !fm.userData.shady) shady(fm, fm).needsUpdate = true;
     if (C.treeFoot) C.treeFoot.add(root, feet, { name, heightAt: height, fogScale: 0.08 });
   }
   /* THE WOOD OF THE RANGE, where the picture has it painted: thick at the foot, small and far apart toward the line where it ends.

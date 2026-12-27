@@ -176,6 +176,16 @@ float rangeShade(vec3 p,float eye){
   q+=${`vec2(${(.5/W20).toFixed(7)},${(.5/D20).toFixed(7)})`}; float h=dot(textureLod(uRgD,q,0.0),uRgWA)+dot(textureLod(uRgE,q,0.0),uRgWB); return mix(1.0,smoothstep(h-0.03,h+0.045,uRgSun.w),k);
 }
 `};
+  // for what stands on it in many copies, a wood or a heath: each is in the sun or in the shade by its foot. shift: what that shader calls the country's own
+  shade.foot=(sh,shift)=>{
+    if(sh.vertexShader.indexOf("#include <project_vertex>")<0||sh.fragmentShader.indexOf("#include <aomap_fragment>")<0)return;Object.assign(sh.uniforms,SHADE);
+    sh.vertexShader="varying float vHillSun;\n"+shade.glsl+sh.vertexShader.replace("#include <project_vertex>",`#include <project_vertex>
+vHillSun=1.0;
+#ifdef USE_INSTANCING
+{ vec3 ft=(modelMatrix*vec4(instanceMatrix[3].xyz,1.0)).xyz; vHillSun=rangeShade(ft${shift?"-"+shift:""},distance(ft,cameraPosition)); }
+#endif`);
+    sh.fragmentShader="varying float vHillSun;\n"+sh.fragmentShader.replace("#include <aomap_fragment>","#include <aomap_fragment>\nreflectedLight.directDiffuse*=vHillSun;");
+  };
   const DECL=`
 uniform sampler2D uRgA,uRgB,uRgC,uRgR,uRgS;
 vec3 rgN=vec3(0.0,1.0,0.0); vec3 rgLit=vec3(1.0,1.0,0.0); float rgHem=0.0;               // which way it faces; the sun it gets, the sky, snow on it; still the country's own ground

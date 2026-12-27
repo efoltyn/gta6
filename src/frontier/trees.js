@@ -71,22 +71,14 @@
   // (what a leaf or a needle tree looks like near by is painted: flora.js. The palm, the dead one, the cactus and the ground cover are solids)
   const FL=F.flora||{},KIND={palm,sage,dead,bloom};for(const k in FL)KIND[k]=()=>FL[k].geo();
   const own={};
-  // what stands in the mountain's shadow, by its foot (range_land.js)
-  const shaded=F.inHillShade=sh=>{
-    const S=F.rangeShade;if(!S||sh.vertexShader.indexOf("#include <project_vertex>")<0||sh.fragmentShader.indexOf("#include <aomap_fragment>")<0)return;Object.assign(sh.uniforms,S.uniforms);
-    sh.vertexShader="varying float vHillSun;\n"+S.glsl+sh.vertexShader.replace("#include <project_vertex>",`#include <project_vertex>
-vHillSun=1.0;
-#ifdef USE_INSTANCING
-{ vec3 ft=(modelMatrix*vec4(instanceMatrix[3].xyz,1.0)).xyz; vHillSun=rangeShade(ft-uShift,distance(ft,cameraPosition)); }
-#endif`);
-    sh.fragmentShader="varying float vHillSun;\n"+sh.fragmentShader.replace("#include <aomap_fragment>","#include <aomap_fragment>\nreflectedLight.directDiffuse*=vHillSun;");
-  };
+  // what stands in the mountain's shadow, by its foot (world/range_land.js)
+  const shaded=F.inHillShade=sh=>F.rangeShade?.foot(sh,"uShift");
   /* a crown is round for the light: what one sees of any card is turned to the eye as well, so no card's edge shows where two cross.
      Its roofs are for whoever looks down on it, or up into it: from the side one would see the facets of a tent */
-  const round=sh=>{sh.vertexShader=sh.vertexShader.replace("#include <beginnormal_vertex>",`#include <beginnormal_vertex>
+  const TURN=.55,round=sh=>{sh.vertexShader=sh.vertexShader.replace("#include <beginnormal_vertex>",`#include <beginnormal_vertex>
 #if defined(USE_INSTANCING) && defined(USE_MAP)
 vec3 toEye=cameraPosition-(modelMatrix*vec4(instanceMatrix[3].xyz,1.0)).xyz; toEye.y-=0.6*instanceMatrix[1].y; float lookDown=abs(toEye.y)/(length(toEye)+0.001);
-if(uv.y<=0.667)objectNormal+=0.55*normalize(vec3(toEye.x,0.001,toEye.z)*mat3(instanceMatrix));
+if(uv.y<=0.667)objectNormal+=${TURN}*normalize(vec3(toEye.x,0.001,toEye.z)*mat3(instanceMatrix));
 #endif`).replace("#include <normal_vertex>",`#include <normal_vertex>
 #if defined(USE_INSTANCING) && defined(USE_MAP)
 vNormal=transformedNormal;                          // (made one long in the picture, not here: at the stem two cards would differ, a line down the crown)
@@ -116,7 +108,7 @@ if(smoothstep(0.16,0.44,side)<fract(sin(dot(floor(vMapUv*vec2(46.0,110.0)),vec2(
   const PIC={},ALL={value:1};
   function picture(kind){
     if(PIC[kind]!==undefined)return PIC[kind];
-    const TL=C.treeLod,m=nearOf(kind),rec=TL&&TL.bake("frontier "+kind,[{geometry:shape(kind),material:m,matrix:new THREE.Matrix4(),slot:0,twoSided:!FL[kind]}],{size:512});
+    const TL=C.treeLod,m=nearOf(kind),rec=TL&&TL.bake("frontier "+kind,[{geometry:shape(kind),material:m,matrix:new THREE.Matrix4(),slot:0,twoSided:!FL[kind],turn:FL[kind]?TURN:0}],{size:512});
     if(rec)TL.ready(rec);const g=rec&&TL.quad(rec);if(g)g._shared=true;return PIC[kind]=g?{rec,g}:null;
   }
   const FARMAT=new Map();

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-/* tools/range-shots.mjs: the two mountain ranges as a player sees them, always from the same ten places.
+/* tools/range-shots.mjs: the two mountain ranges as a player sees them, always from the same twelve places.
 
-     node tools/range-shots.mjs                                   all ten, into tools/shots/range
-     node tools/range-shots.mjs --only drive,city-road --out DIR
+     node tools/range-shots.mjs                                   all twelve, into tools/shots/range
+     node tools/range-shots.mjs --only drive,city-town --out DIR     these, in this order
      node tools/range-shots.mjs --root ../other-checkout --out DIR    the same places in another checkout
      --phone     a phone's settings and its picture, and what a frame costs there
 
@@ -22,13 +22,15 @@ const [W, H] = PHONE ? [844, 390] : [1280, 720];
 // eye: metres over the ground under the lens. stand: where the player is, when it is not under the lens
 const WORLDS = [
   { query: "mode=city&frontier=1&seed=90210", cams: [
+    { id: "juniper", pos: [8, 0, -1010], eye: 2.1, look: [-160, 190, -2300], fov: 50 },
+    { id: "horn", pos: [430, 0, -1330], eye: 2, look: [880, 260, -1990], fov: 56 },
     { id: "drive", pos: [62, 0, -1500], eye: 2.1, look: [-150, 140, -2350], fov: 60 },
     { id: "pass", pos: [20, 0, -2080], eye: 2.1, look: [-460, 330, -2300], fov: 66 },
-    { id: "pinecrest", pos: [20, 0, -2872], eye: 1.9, look: [-430, 220, -2480], fov: 62 },
+    { id: "town", pos: [-190, 0, -2830], eye: 1.8, look: [-520, 150, -2560], fov: 60 },
     { id: "run", pos: [-560, 0, -2578], eye: 1.8, look: [-880, 470, -2250], fov: 66 },
-    { id: "iron", pos: [1216, 0, -2790], eye: 1.9, look: [1240, 150, -2300], fov: 68 },
     { id: "red", pos: [2300, 0, -2905], eye: 1.9, look: [1800, 190, -2560], fov: 66 },
     { id: "heli", pos: [-60, 190, -1500], look: [-400, 190, -2300], fov: 60, stand: [30, -1600] },
+    { id: "westair", pos: [-2700, 520, -1250], look: [-1100, 230, -2400], fov: 55, stand: [-2400, -1500] },
   ] },
   { query: "mode=city&seed=90210&slice=mercy", cams: [
     { id: "city-town", pos: [585, 0, -3575], eye: 1.8, look: [400, 150, -4200], fov: 64 },
@@ -85,7 +87,7 @@ const SHOOT = async function (c, time) {
 
 let failed = 0;
 for (const w of WORLDS) {
-  const cams = w.cams.filter((c) => (!ONLY || ONLY.includes(c.id)) && !fs.existsSync(path.join(OUT, c.id + ".jpg"))); if (!cams.length) continue;
+  const cams = (ONLY ? ONLY.map((id) => w.cams.find((c) => c.id === id)) : w.cams).filter((c) => c && !fs.existsSync(path.join(OUT, c.id + ".jpg"))); if (!cams.length) continue;
   const rig = await launch({ rafBudget: 0, window: W + "," + (H + 90) });
   try {
     await rig.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
