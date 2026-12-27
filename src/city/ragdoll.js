@@ -329,7 +329,7 @@
       const L = s.len;
       put(2 + k, 0, L[2 + k] * 0.5 - 0.02 * s.k, 0, D.arm * 1.15, 0.7);       // the shoulder's cap
       put(2 + k, 0, -L[2 + k] * 0.5, 0, D.arm, 0.7);                          // elbow
-      put(4 + k, s.pl[(7 + k) * 3], s.pl[(7 + k) * 3 + 1], s.pl[(7 + k) * 3 + 2], D.fore * 1.45, 0.6);   // the hand
+      s.hc[k] = n; put(4 + k, s.pl[(7 + k) * 3], s.pl[(7 + k) * 3 + 1], s.pl[(7 + k) * 3 + 2], D.fore * 1.45, 0.6);   // the hand
       put(6 + k, 0, -L[6 + k] * 0.5, 0, D.thigh, 0.75);                       // knee
       s.tc[k] = n; put(8 + k, 0, 0, 0, Math.min(D.sole, 0.05 * s.k), 0.9); put(8 + k, 0, 0, 0, Math.min(D.sole, 0.05 * s.k), 0.9);
       footAt(s, D, k);
@@ -387,6 +387,10 @@
     // each point as a place on its bone, and each joint as a place on two
     const local = (b, wx, wy, wz) => back(s.r, b, wx - x[b * 3], wy - x[b * 3 + 1], wz - x[b * 3 + 2]);
     for (let i = 0; i < 13; i++) { local(PB[i], _w[i * 3], _w[i * 3 + 1], _w[i * 3 + 2]); s.pl[i * 3] = O[0]; s.pl[i * 3 + 1] = O[1]; s.pl[i * 3 + 2] = O[2]; }
+    for (let n = 0; n < 2; n++) {                            // the creases of his wrists, and how big his hands are
+      const cap = handOf(s, n, ch); if (!cap) continue;
+      const m = cap.matrixWorld.elements; local(4 + n, m[12], m[13], m[14]); s.hp.set(O, n * 4); s.hp[n * 4 + 3] = Math.hypot(m[0], m[1], m[2]);
+    }
     const e = ch.neck.matrixWorld.elements, at = [null, 1, 2, 5, 6, 3, 4, 9, 10];
     for (let j = 0; j < NJ; j++) {
       const wx = j ? _w[at[j] * 3] : e[12], wy = j ? _w[at[j] * 3 + 1] : e[13], wz = j ? _w[at[j] * 3 + 2] : e[14];
@@ -999,7 +1003,7 @@
   /* HOW THIS MAN GOES DOWN, from where he was hit, how hard, how fast he was going, and his own dice. */
   function manner(s, zone, m, speed) {
     const r = rnd(s), big = m >= 10;
-    if (zone === "head") return CUT;
+    if (zone === "head" || zone === "limp") return CUT;
     if (zone === "leg") return speed > 2.2 ? REEL : LEG;
     if (zone === "neck") return r < 0.4 ? CUT : r < 0.8 ? SINK : REEL;
     if (speed > 2.2) return r < 0.3 ? DROP : REEL;
@@ -1032,7 +1036,7 @@
     if (how !== CUT && (small || _crowd > (PHONE ? 1 : 9) + rnd(s) * 8)) how = DROP;       // (too far off to see, or one of a whole rank going down at once)
     d.how = how; d.on = false; d.age = 0; d.run = speed;
     if (how === CUT) {
-      crumple(s, 2.2, 1); s.w[3] += o.dz * 2.5; s.w[5] -= o.dx * 2.5;      // the head goes the way the round went, the rest of him just goes
+      crumple(s, 2.2, 1); if (o.zone !== "limp") { s.w[3] += o.dz * 2.5; s.w[5] -= o.dx * 2.5; }      // the head goes the way the round went, the rest of him just goes
       return;
     }
     d.on = true; d.mass = 0; for (let b = 0; b < NB; b++) d.mass += 1 / s.im[b];
@@ -1206,12 +1210,20 @@
         shove(s, u, ex, ey, ez, O[0] / l, 0, O[2] / l, f * h);
       }
     }
-    if (!s.onT) return;
+    turn(s.r, TRK, 0, 1, 0); const bent = Math.abs(O[1]) < 0.6 && s.cy - s.supportY > 0.26 * k;
+    if (!s.onT && !bent) return;
     turn(s.r, TRK, 1, 0, 0); const ax = O[0], az = O[2], al = Math.hypot(ax, az); if (al < 0.4) return;
+    // chest down and his seat still up on his knees: they go out from under him, both to one side
+    if (bent) for (let n = 0; n < 2; n++) {
+      const b = 6 + n, i = (9 + n) * 3; turn(s.r, b, L[i], L[i + 1], L[i + 2]);
+      if (-O[1] < 0.1 * k || s.x[b * 3 + 1] + O[1] - s.supportY > 0.2 * k) continue;
+      shove(s, b, O[0], O[1], O[2], ax / al * side, 0, az / al * side, 75 * k * k * k * h); shove(s, TRK, 0, 0, 0, -ax / al * side, 0, -az / al * side, 40 * k * k * k * h);
+    }
+    if (!s.onT) return;
     for (let n = 0; n < 2; n++) {
       const b = 6 + n, i = (9 + n) * 3; turn(s.r, b, L[i], L[i + 1], L[i + 2]);
       const up = s.x[b * 3 + 1] + O[1] - s.supportY; if (up < 0.2 * k) continue;
-      const e = apart ? (n ? 1 : -1) : side, f = Math.min(1, (up - 0.2 * k) / (0.15 * k)) * 42 * k * k * k;
+      const e = apart ? (n ? 1 : -1) : side, f = Math.min(1, (up - 0.2 * k) / (0.15 * k)) * 42 * (1 + 3 * cl(s.life - 0.9, 0, 1)) * k * k * k;
       if (up > 0.25 * k) s.kneesUp = true;
       shove(s, b, O[0], O[1], O[2], ax / al * e, 0, az / al * e, f * h);
     }
@@ -1283,7 +1295,7 @@
     /* LYING, his hips turn on his chest: his legs go over to one side and his shoulders stay where they are. The trunk is one
        bone here, so the turn of the spine is given to the thighs. */
     s.twist = cl(s.twist + (s.onT && !s.live && !s.pin ? 2.5 : -1.2) * dt, 0, 0.36);
-    const flat = 1 - Math.exp(-6 * h), dead = Math.exp(-22 * h), soft = Math.exp(-9 * h), lie = Math.exp(-(1.2 + 7 * s.calm) * h), settle = Math.min(0.8, 0.30 * s.calm * s.calm), grip = Math.exp(-5 * h);
+    const flat = 1 - Math.exp(-6 * h), dead = Math.exp(-22 * h), soft = Math.exp(-9 * h), lie = Math.exp(-(1.2 + 7 * s.calm) * h), settle = Math.min(0.94, 0.30 * s.calm * s.calm), grip = Math.exp(-5 * h);
     let hard = 0; s.kneesUp = false;
     if (s.live && s.ped && s.ped.dead) s.live = false;        // he died in the air, or of the landing: nobody holds on any more
     if (s.airT > 0.3) s.thud = false;                         // (off the ledge he touched: the street is still to come)
@@ -1397,7 +1409,7 @@
         w[P] += px * J; w[P + 1] += py * J; w[P + 2] += pz * J;
       }
       // a body on the floor stops rolling, and lies still in the end: a back is broad and flat, it does not go over and over like a log
-      if (s.onT) {
+      if (s.onT || s.corpseT > 0.3 || s.calm > 0.4) {
         w[0] *= lie; w[1] *= lie; w[2] *= lie;
         // ..and nothing in it lifts again: what the fall had left goes into the flesh, not into a hip or a knee swinging up
         if (!s.live && !pin && v[0] * v[0] + v[2] * v[2] < 6) {
@@ -1409,7 +1421,7 @@
       if (s.out && s.out.t >= s.out.T) loose(s);
       if (pin) { const c = PB[pin.pts[0]] * 3, k = Math.exp(-5 * h); w[c] *= k; w[c + 1] *= k; w[c + 2] *= k; }      // (hands on him: he swings, and stops)
       // ..and nothing he meets on the way down turns him like a top: shoes and cloth drag on the ground he turns over
-      if (s.onN) w[1] *= grip;
+      if (s.wallT > 0) w[1] *= grip * grip; else if (s.onN) w[1] *= grip;
       // ---- twice a frame the points meet the walls, the car, the holder and the other dead
       if (sub === (n >> 1) - 1 || sub === n - 1) meet(s, sub === n - 1 ? 1 : 0, hh, dt);
     }
@@ -1473,7 +1485,7 @@
     s.pw.set(p); s.qw.set(q);
     let any = false;
     if (s.strike && CBZ.carStrike) { CBZ.carStrike.substep(s, p, q, p0, hh, half, dt, RAD); any = true; }
-    if (corpsePass(s, p, q, sk)) any = true;
+    if (corpsePass(s, p, q, sk, hh)) any = true;
     if (any && pushPoints(s, hh)) pullPoints(s, hh);
     if (s.nearWall > 0) s.nearWall -= hh;
     if (s.strike && CBZ.carStrike) offTheCar(s, hh);
@@ -1508,6 +1520,20 @@
     }
     CS.measure(s, RAD);
   }
+  /* NOTHING HOLDS A DEAD BACK UP. The trunk is one rod here, and a rod on its end balances; a spine folds. Sat up on his
+     heels, a step or somebody else, he goes over at once, the way he leans. */
+  function goOver(s, dt) {
+    if (s.wallT > 0 || s.wet || s.out || s.strike || s.life < 0.2 || Math.abs(s.v[1]) > 1.2 || !(s.onN || s.touchT > 0)) return;
+    turn(s.r, TRK, 0, 1, 0); const up = O[1]; if (up < 0.3) return;
+    let dx = O[0], dz = O[2]; const l = Math.hypot(dx, dz);
+    if (l < 0.12) { if (!s.pushSd) s.pushSd = rnd(s) < 0.5 ? -1 : 1; turn(s.r, TRK, 0.8 * s.pushSd, 0, 0.6); const m = Math.hypot(O[0], O[2]) || 1; dx = O[0] / m; dz = O[2] / m; } else { dx /= l; dz /= l; }
+    turn(s.r, TRK, 0, -s.com0, 0);
+    const hx = s.x[0] + O[0], hy = s.x[1] + O[1], hz = s.x[2] + O[2], a = 11 * Math.min(1, (up - 0.3) / 0.4) * dt, wx = dz * a, wz = -dx * a;
+    for (let b = 0; b < 6; b++) {
+      const c = b * 3, rx = s.x[c] - hx, ry = s.x[c + 1] - hy, rz = s.x[c + 2] - hz;
+      s.w[c] += wx; s.w[c + 2] += wz; s.v[c] -= wz * ry; s.v[c + 1] += wz * rx - wx * rz; s.v[c + 2] += wx * ry;
+    }
+  }
   /* AT REST. A limp body has nothing to hold its chest up but what it leans on:
      the chest's height over the floor says whether he is DOWN; one held up by
      a wall, a car or another body keeps its lean. Once he is down the flesh
@@ -1517,9 +1543,10 @@
     if (s.wallT > 0) s.wallT -= dt;
     if (s.press > 0) s.press = Math.max(0, s.press - dt * 3);
     if (s.corpseT > 0) s.corpseT -= dt;
+    if (s.touchT > 0) s.touchT -= dt;
     turn(s.r, TRK, 0, 1, 0);
     const chest = s.x[1] + O[1] * (s.len[0] * 0.8 - s.com0) - s.supportY, pel = s.cy - s.supportY;
-    s.down = s.wet || s.corpseT > 0 || (chest < 0.34 * s.k && pel < 0.31 * s.k);        // (0.17 flat; an arm or a knee can be under him)
+    s.down = s.wet || (s.corpseT > 0 && (s.life > 3 || ((Math.abs(O[1]) < 0.55 || chest < 0.36 * s.k) && pel < 0.40 * s.k))) || (chest < 0.34 * s.k && pel < 0.31 * s.k);        // (0.17 flat; an arm or a knee can be under him)
     s.airT = s.onN ? 0 : s.airT + dt;
     if (s.onT) s.floorT += dt;
     // sat against a wall is a rest too, once his seat is on the floor; halfway down it is not
@@ -1535,7 +1562,8 @@
        slow. `down` is not that: it is also anybody who touches another body,
        and in a crowd men were stopped on their feet. */
     s.lies = e < 1.2 && (s.corpseT > 0 ? chest < 0.75 * s.k && pel < 0.7 * s.k : chest < 0.42 * s.k && pel < 0.42 * s.k);
-    s.calm = s.wet || s.dy.on || (s.kneesUp && s.life < 3.5) ? 0 : cl(s.calm + (held && s.onN && e < 2.2 ? dt / 0.8 : -dt * 3), 0, 2);
+    const heap = s.corpseT > 0;
+    s.calm = s.wet || s.dy.on || (s.kneesUp && !heap && s.life < 3.5) ? 0 : cl(s.calm + (held && (s.onN || heap) && e < (heap ? 6 : 2.2) ? dt / (heap ? (e < 0.4 ? 0.18 : 0.3) : e < 0.4 ? 0.25 : 0.55) : -dt * 3), 0, 2);
     /* STILL is a question about places, not speeds: has any part of him gone
        anywhere in the last SLEEP_T? (An arm pressed between the floor and its
        own shoulder shimmers a tenth of a millimetre for ever, and its speed
@@ -1544,9 +1572,10 @@
     if (s.still >= SLEEP_T) {
       let far = 0; const p = s.p, z = s.ps;
       for (let i = 0; i < 39; i++) { const d = Math.abs(p[i] - z[i]); if (d > far) far = d; z[i] = p[i]; }
-      s.quiet = far < SLEEP_D * (s.life > 3.2 ? 2.5 : 1); s.still = 0;
+      s.quiet = far < SLEEP_D * (1 + 1.5 * cl((s.life - (heap ? 0.8 : 1.2)) / 0.8, 0, 1)); s.still = 0;
     }
     if (s.pin || s.dy.on) return;
+    if (!held && !s.live) goOver(s, dt);
     if (s.live) {
       // in the water he swims; the rest of it is the swimmer's
       if (s.wet && s.life > 0.45) { intoWater(s); return; }
@@ -1559,7 +1588,7 @@
     /* PROPPED ON HIS OWN ARM, half up, or sat bolt upright between two of them:
        no muscle holds that. He goes over the way he already leans (straight up:
        onto his back), arms and all, harder each time he has to be told. */
-    if (!held && ((s.quiet && s.life > 0.8) || (s.onN && e < 0.25 && s.life > 1.3 + 0.45 * s.props))) {
+    if (!held && !(heap && s.life < 2.5) && ((s.quiet && s.life > 0.8) || (s.onN && e < 0.25 && s.life > 1.3 + 0.45 * s.props))) {
       turn(s.r, TRK, 0, 1, 0);
       const l = Math.hypot(O[0], O[2]), up = l < 0.3; let dx = up ? 0 : O[0] / l, dz = up ? 0 : O[2] / l;
       if (up) { turn(s.r, TRK, s.props & 1 ? (rnd(s) < 0.5 ? -0.8 : 0.8) : 0, 0, -1); const m = Math.hypot(O[0], O[2]) || 1; dx = O[0] / m; dz = O[2] / m; }
@@ -1576,7 +1605,7 @@
       for (let b = 2; b < NB; b++) { turn(s.r, b, (b < 6 ? -1 : 1) * 2.2, 0, 0); s.w[b * 3] += O[0]; s.w[b * 3 + 1] += O[1]; s.w[b * 3 + 2] += O[2]; }
       s.quiet = false; s.ps.fill(1e9);
     }
-    if ((s.quiet && s.press <= 0 && held && !(s.kneesUp && pel > 0.2 * s.k && s.life < 3)) || (s.life > MAX_LIFE && !s.wet)) { s.asleep = true; s.v.fill(0); s.w.fill(0); restFit(s); }
+    if ((s.quiet && s.press <= 0 && held && !(s.kneesUp && !heap && pel > 0.2 * s.k && s.life < 3)) || (s.life > MAX_LIFE && !s.wet)) { s.asleep = true; s.v.fill(0); s.w.fill(0); restFit(s); }
   }
   function makeSlot(idx) {
     return {
@@ -1596,13 +1625,13 @@
       W: new Float64Array(WMAX * 8), nW: 0, wh: new Float64Array(WHITS * 4), nH: 0,
       nc: 0, nb: 0, nf: 0, rough: false, ux: 0, uz: 0, sunk: 0, cb: new Uint8Array(NC), cl: new Float64Array(NC * 3), cr: new Float64Array(NC), cm: new Float64Array(NC),
       gx: new Float64Array(NC), gy: new Float64Array(NC), gz: new Float64Array(NC), vn: new Float64Array(NC), on: new Uint8Array(NC), sl: new Float64Array(NC),
-      tc: [0, 0], ft: [0, 0], dim: null, fresh: true, solid: true, gcx: 0, gcz: 0, nearWall: 0, tol: new Float64Array(9), tolN: 0,        // the heels' places in that list, the ankles, his measures
+      tc: [0, 0], ft: [0, 0], hc: [0, 0], hw: [0, 0], hs: [0, 0], hp: new Float64Array(8), hr: [new THREE.Quaternion(), new THREE.Quaternion()], dim: null, fresh: true, solid: true, gcx: 0, gcz: 0, nearWall: 0, tol: new Float64Array(9), tolN: 0,        // the heels' places in that list, the ankles, his measures
       gn: [0, 1, 0], g0: 0, supportY: 0, onN: 0, onT: 0, airT: 0, floorT: 0, calm: 0,
       dy: newDying(), kneesUp: false, twist: 0, rd: 0, gf: 0,                                 // what is left of his strength, and the gravity he falls at (0: the game's)
       rs: 1, slump: 0, drop: 0, hitV: 0, hitX: 0, hitZ: 0, v0x: 0, v0z: 0, again: false, second: false, whip: false, wgx: 0, wgz: 0, trunkOn: false,
       k: 1, fwx: 0, fwz: 1, hk: 0.95, noBeat: false,         // his size, the way he faced, his hip height
       pin: null, wet: false, sea: false, seaY: 0, seaDy: 0,
-      down: false, lies: false, lain: false, press: 0, owed: 0, wallT: 0, corpseT: 0, props: 0, pushSd: 0,     // chest on the floor / wall / resting on another corpse
+      down: false, lies: false, lain: false, press: 0, owed: 0, wallT: 0, corpseT: 0, touchT: 0, inIt: 0, inOut: 0, inNew: false, props: 0, pushSd: 0,     // chest on the floor / wall / resting on another corpse
       live: false,                           // a LIVING body: gets up after (liveHandoff)
       strike: null,                          // the car this body is in contact with (city/carstrike.js)
       bk: null, bkT: 0, bkV: 0, flatT: 0,              // his broken joints, and how hard he came down on them
@@ -1655,7 +1684,7 @@
 
   function releaseSlot(s) {
     if (s.ped) {
-      angles(s.ch);
+      angles(s.ch); for (let n = 0; n < 2; n++) if (s.hw[n]) handBack(s, n);
       if (s.ped._ragSlot === s.idx) s.ped._ragSlot = null;
       s.ped._ragActive = false;
       if (s.ch && s.ch.parts && s.ch.parts.la) s.ch.parts.la._solved = s.ch.parts.ra._solved = s.ch.neck._solved = false;
@@ -1736,7 +1765,8 @@
      breadth a second, the part it struck by a little more, and what brings him
      down is what it broke. A blast or a car moves all of him, and turns him
      slowly: the ground was under his feet and the push is above or below his middle.
-       under 20       a round (~6 a pistol, ~11 a rifle, ~16 a close shotgun)
+       under 14       a round (~6 a pistol, ~11 a rifle, 13 a close shotgun)
+       14 .. 19       a shove (an animal, a wing, a fender): limp as it takes him
        20 .. 34       a blast: out more than up. */
   let _why = null;                                           // what the caller of ragdollDie knows of it
   function kick(s, point, dir, imp) {
@@ -1758,6 +1788,12 @@
       const tip = (rnd(s) < 0.35 ? -1 : 1) * Math.min(10.5, 6.283 * (0.16 + 0.90 * near * near) * (0.85 + 0.3 * rnd(s)) / air), roll = (rnd(s) - 0.5) * 3;
       heave(s, dx * out * vary, Math.max(0, dy) * out * 0.5 + up, dz * out * vary, dz * tip + dx * roll, (rnd(s) - 0.5) * 1.6, -dx * tip + dz * roll);
       flail(s, dx, dz, out * 0.55, 1);
+      s.dy.on = false; s.gf = 0; wake(s);
+      return;
+    }
+    if (m >= 14 && standing && !s.live) {
+      const go = 0.09 * m, tip = 0.10 * m * (0.8 + 0.4 * rnd(s));
+      fold(s, 2.4 + 0.6 * rnd(s), 1.8 + 0.6 * rnd(s)); heave(s, dx * go, 0, dz * go, dz * tip, 0, -dx * tip); flail(s, dx, dz, go * 0.3, 0.7);
       s.dy.on = false; s.gf = 0; wake(s);
       return;
     }
@@ -1902,13 +1938,14 @@
     s.used = true; s.lost = 0; s.lostN = 0; s.ped = target; s.ch = ch; s.isPlayer = !!target.isPlayer && target.netKind !== "player";      // (another player's body is a body like any other: only mine goes with CBZ.player)
     s.live = !target.dead; s.flung = false; s.strike = null; s.anyMode = !!anyMode;
     s.age = ++seq; s.still = 0; s.asleep = false; s.life = 0; s.thud = false;
-    s.dy.on = false; s.gf = 0; s.twist = 0; s.slump = 0; s.again = s.whip = s.second = false; s.bkT = s.bkV = s.flatT = 0; if (!target.dead) target._bk = null; s.bk = target._bk || null; s.calm = 0; s.airT = 0; s.floorT = 0; s.liftN = 0; s.wallT = 0; s.corpseT = 0; s.props = 0; s.quiet = false; s.nearWall = 0; s.ps.fill(1e9);
+    s.dy.on = false; s.gf = 0; s.twist = 0; s.slump = 0; s.again = s.whip = s.second = false; s.bkT = s.bkV = s.flatT = 0; if (!target.dead) target._bk = null; s.bk = target._bk || null; s.calm = 0; s.airT = 0; s.floorT = 0; s.liftN = 0; s.wallT = 0; s.corpseT = 0; s.inIt = 0; s.inNew = true; s.props = 0; s.quiet = false; s.nearWall = 0; s.ps.fill(1e9);
     seedDice(s, target);
     s.cx = grp.position.x; s.cy = grp.position.y; s.cz = grp.position.z;
     target._ragSlot = s.idx; target._ragActive = true;
     if (s.isPlayer) CBZ.player._ragOn = true;
     // strip pose extras once so our absolute writes sit on a clean rig
     const P = ch.parts;
+    if (CBZ.charArmTo && CBZ.charArmTo.plantRelease) CBZ.charArmTo.plantRelease(ch, "both");
     if (P.la) P.la.position.z = 0;
     if (P.ra) P.ra.position.z = 0;
     // (his legs hang from his hips. Sitting, leaning or swimming they were moved to wherever those were, and stayed there)
@@ -2136,16 +2173,36 @@
           (CBZ.bodyParts.sphereVsCorpses) — so thrown corpses pile ON TOP OF or
           slide cleanly OFF lying corpses instead of interpenetrating! */
   const _crHit = { depth: 0, nx: 0, ny: 1, nz: 0, sx: 0, sy: 0, sz: 0, part: -1, actor: null };
-  function corpsePass(s, p, q, sk) {
-    let hit = false, supported = false;
+  /* ONE POINT ON ANOTHER BODY. It is stopped as far as it came in this half frame; what was in there already goes out
+     at a walk, down to the three centimetres that flesh gives. Cloth holds cloth: he does not slide off him,
+     up to a slope of some forty degrees. A part that was in him when this one died (he stood over him) stays as it is
+     until it is out. -> did it touch */
+  function onBody(s, p, q, i, dep, nx, ny, nz, w, hh) {
+    const bit = 1 << i;
+    if (s.inNew && dep > 0.012) { s.inIt |= bit; return false; }
+    if (s.inIt & bit) { s.inOut &= ~bit; return false; }
+    const x = i * 3, y = x + 1, z = x + 2, vx = p[x] - q[x], vy = p[y] - q[y], vz = p[z] - q[z], vn = vx * nx + vy * ny + vz * nz;
+    const push = Math.min(0.05, dep, (vn < 0 ? -vn : 0) + Math.min(0.8 * hh, 0.25 * Math.max(0, dep - 0.03))) * w;
+    let tx = vx - nx * vn, ty = vy - ny * vn, tz = vz - nz * vn;
+    const lt = Math.sqrt(tx * tx + ty * ty + tz * tz), f = lt > 1e-7 ? Math.min(1, 0.9 * push / lt) : 0;
+    p[x] += nx * push - tx * f; p[y] += ny * push - ty * f; p[z] += nz * push - tz * f;
+    const up = vn > 0 ? vn : 0, k = 0.55 * (1 - f);         // (being moved clear is not a speed)
+    q[x] = p[x] - tx * k - nx * up * 0.55; q[y] = p[y] - ty * k - ny * up * 0.55; q[z] = p[z] - tz * k - nz * up * 0.55;
+    return true;
+  }
+  function corpsePass(s, p, q, sk, hh) {
+    let hit = false, supported = false; s.inOut = 0x1fff;
     const scx = (p[9] + p[12]) * 0.5, scy = (p[10] + p[13]) * 0.5, scz = (p[11] + p[14]) * 0.5;
+    const sink = s.live ? 1 : 1 - cl((s.life - 0.35) / 0.45, 0, 1) * cl((s.cy - s.supportY - 0.2 * sk) / (0.1 * sk), 0, 1);      // (high on a heap he goes down in between them)
     // 1) Against all other live/frozen ragdoll slots
     for (let j = 0; j < slots.length; j++) {
       const t = slots[j];
       if (!t.used || t === s || !t.ped) continue;
       const dx0 = scx - t.cx, dy0 = scy - t.cy, dz0 = scz - t.cz;
       if (dx0 * dx0 + dy0 * dy0 + dz0 * dz0 > 2.6 * 2.6) continue;
-      const tp = t.p, tsk = t.k || 1;
+      // (a heap does not stack like bricks: whoever lies on others gives way, and the next one comes to lie among them)
+      const tp = t.p, tk = t.k || 1, tsk = t.asleep ? tk * cl(1 - (t.cy - t.supportY - 0.14 * tk) / (0.17 * tk), 0, 1) * sink : tk;
+      if (tsk <= 0) { if (t.asleep && dx0 * dx0 + dz0 * dz0 < 0.6 * sk * sk) s.corpseT = Math.max(s.corpseT, 0.6); continue; }
       // two bodies still falling each give half; one that has settled lies there
       const wS = !t.asleep && !t.pin ? 0.55 : 1;
       for (let i = 0; i < 13; i++) {
@@ -2173,15 +2230,9 @@
           else { bnx = 0; bny = 1; bnz = 0; }
         }
         if (bestDep <= 0.002) continue;
+        if (!onBody(s, p, q, i, bestDep, bnx, bny, bnz, wS, hh)) continue;
         hit = true;
         if (i <= 4 && bny > 0.45) supported = true;
-        const push = Math.min(0.05, bestDep) * wS;
-        // Cloth-on-cloth friction (being moved clear is not a speed)
-        let vx = p[ix] - q[ix], vy = p[iy] - q[iy], vz = p[iz] - q[iz];
-        p[ix] += bnx * push; p[iy] += bny * push; p[iz] += bnz * push;
-        const vn = vx * bnx + vy * bny + vz * bnz;
-        if (vn < 0) { vx -= bnx * vn; vy -= bny * vn; vz -= bnz * vn; }
-        q[ix] = p[ix] - vx * 0.55; q[iy] = p[iy] - vy * 0.55; q[iz] = p[iz] - vz * 0.55;
       }
     }
     // 2) Against nearby non-ragdoll (bodyfall / lying) corpses via CBZ.bodyParts
@@ -2194,17 +2245,13 @@
         // Skip ragdolls already resolved above
         if (_crHit.actor && _crHit.actor._ragSlot != null) continue;
         if (_crHit.depth <= 0.002) continue;
+        if (!onBody(s, p, q, i, _crHit.depth, _crHit.nx, _crHit.ny, _crHit.nz, 1, hh)) continue;
         hit = true;
         if (i <= 4 && _crHit.ny > 0.45) supported = true;
-        const push = Math.min(0.05, _crHit.depth);
-        let vx = p[ix] - q[ix], vy = p[iy] - q[iy], vz = p[iz] - q[iz];
-        p[ix] += _crHit.nx * push; p[iy] += _crHit.ny * push; p[iz] += _crHit.nz * push;
-        const vn = vx * _crHit.nx + vy * _crHit.ny + vz * _crHit.nz;
-        if (vn < 0) { vx -= _crHit.nx * vn; vy -= _crHit.ny * vn; vz -= _crHit.nz * vn; }
-        q[ix] = p[ix] - vx * 0.55; q[iy] = p[iy] - vy * 0.55; q[iz] = p[iz] - vz * 0.55;
       }
     }
-    if (supported) s.corpseT = 0.5;
+    s.inIt &= ~s.inOut; s.inNew = false; if (hit) s.touchT = 0.1;
+    if (supported) s.corpseT = 1.2;
     return hit;
   }
 
@@ -2314,8 +2361,49 @@
     poseNode(r, P.la, 2, TRK); poseNode(r, P.ra, 3, TRK); poseNode(r, P.ll, 6, TRK); poseNode(r, P.rl, 7, TRK);
     poseNode(r, L.la, 4, 2); poseNode(r, L.ra, 5, 3); poseNode(r, L.ll, 8, 6); poseNode(r, L.rl, 9, 7);
     for (let n = 0; n < 2; n++) { const f = (n ? P.rl : P.ll).userData.foot; if (f) f.rotation.set(s.ft[n], 0, f.rotation.z * 0.85); }
+    if (clothDt && !s.asleep) layHands(s, clothDt);
     if (clothDt && CBZ.drapeClothing && (ch._skirtMesh?.visible || ch._wornKit?.visible) && eye(ch) >= 6.5)
       CBZ.drapeClothing(ch, s, clothDt, clothContact);
+  }
+  /* A DEAD HAND LIES FLAT. The solver's arm ends at the wrist, and the hand beyond it stayed as it hangs from a standing
+     man: on its edge, three centimetres in the floor. Coming down it rolls onto its palm or its back, whichever is
+     nearer, and the wrist gives until the fingers touch: curled under it, or open to the sky. */
+  const _hq = new THREE.Quaternion(), _hv = new THREE.Vector3(), _hy = new THREE.Vector3(), REACH = new WeakMap();
+  function handOf(s, n, ch) { ch = ch || s.ch; const p = ch && ch.parts && (n ? ch.parts.ra : ch.parts.la), c = p && p.userData.cap; return c && c.userData.fit ? c : null; }
+  // how far its fingers point up (+) or down when the lowest of this hand is `h` below its wrist (palm down: sg 1; up: -1)
+  function handTilt(geo, sg, h) {
+    let T = REACH.get(geo);
+    if (!T) {
+      T = new Float32Array(20).fill(9); const P = geo.attributes.position;
+      for (let j = 0; j < 10; j++) { const c = Math.cos((j - 4) * 0.175), d = Math.sin((j - 4) * 0.175); for (let i = 0; i < P.count; i++) { const y = P.getY(i) * c, f = -P.getZ(i) * d; if (f + y < T[j]) T[j] = f + y; if (f - y < T[10 + j]) T[10 + j] = f - y; } }
+      REACH.set(geo, T);
+    }
+    const o = sg > 0 ? 0 : 10;
+    for (let j = 1; j < 8; j++) if (T[o + j] >= -h) return (j - 4 - cl((T[o + j] + h) / Math.max(1e-4, T[o + j] - T[o + j - 1]), 0, 1)) * 0.175;
+    return 0.6;
+  }
+  function layHands(s, dt) {
+    for (let n = 0; n < 2; n++) {
+      const cap = handOf(s, n), i = s.hc[n]; if (!cap || cap.userData._planted || s.lost >> (4 + n) & 1) continue;
+      const g = s.gy[i], high = g > -1e8 ? s.p[(7 + n) * 3 + 1] - g - s.cr[i] : 9, want = 1 - cl((high - 0.02) / 0.09, 0, 1), w0 = s.hw[n];
+      const w = s.hw[n] = w0 + cl(want - w0, -9 * dt, 9 * dt); if (!w) { if (w0) handBack(s, n); continue; }
+      if (!w0) { s.hs[n] = 0; s.hr[n].copy(cap.quaternion); }
+      // the ground's way up in the forearm's frame, and the back of the hand as it hangs
+      const q = (4 + n) * 4, r = s.r; _hq.set(-r[q], -r[q + 1], -r[q + 2], r[q + 3]); _hv.set(s.gn[0], s.gn[1], s.gn[2]).applyQuaternion(_hq); _hy.set(0, 1, 0).applyQuaternion(s.hr[n]);
+      const across = Math.hypot(_hv.x, _hv.z); if (across < 0.25) continue;                 // (the forearm stands on end)
+      if (!s.hs[n]) s.hs[n] = _hy.x * _hv.x + _hy.z * _hv.z < 0 ? -1 : 1;
+      let roll = Math.atan2(_hv.x * s.hs[n], _hv.z * s.hs[n]) - Math.atan2(_hy.x, _hy.z); roll -= 2 * Math.PI * Math.round(roll / (2 * Math.PI));
+      _hq.setFromAxisAngle(_hy.set(0, 1, 0), cl(roll, -1.9, 1.9) * w); cap.quaternion.copy(s.hr[n]).premultiply(_hq);
+      // the fingers go down the forearm: up or down by so much, about the hand's own width
+      turn(r, 4 + n, s.hp[n * 4], s.hp[n * 4 + 1], s.hp[n * 4 + 2]);
+      const off = s.x[(4 + n) * 3 + 1] + O[1] - g, lean = handTilt(cap.geometry, s.hs[n], off / (s.hp[n * 4 + 3] || 1));
+      const tip = cl(Math.asin(cl(-_hv.y, -1, 1)) - lean, -1.1, 1.1) * w * s.hs[n]; _hq.setFromAxisAngle(_hy.set(1, 0, 0), -tip); cap.quaternion.multiply(_hq);
+      if (CBZ.charWristTwist) CBZ.charWristTwist(s.ch, n ? "r" : "l");
+    }
+  }
+  function handBack(s, n) {
+    s.hw[n] = 0; const cap = handOf(s, n); if (!cap || cap.userData._planted) return;
+    cap.quaternion.copy(s.hr[n]); const f = (n ? s.ch.parts.ra : s.ch.parts.la).userData.lower; if (f) f.rotation.y = 0;
   }
   // the same turns as angles, for whoever has him next
   function angles(ch) {
@@ -2507,6 +2595,14 @@
     return true;
   };
 
+  // the same body, kept under another record while he comes back in a new one (systems/bodyfall.js keep)
+  CBZ.ragdollGive = function (from, to) {
+    const s = from && from._ragSlot != null ? slots[from._ragSlot] : null;
+    if (!s || !s.used || s.ped !== from) return false;
+    s.ped = to; to._ragSlot = s.idx; to._ragActive = from._ragActive; from._ragSlot = null; from._ragActive = false;
+    return true;
+  };
+
   /* WHAT THE SOLVER IS ACTUALLY DOING — the same shape quadRagdollAudit
      returns, so a probe can read both skeletons the same way. */
   CBZ.ragdollSlot = function (t) { return t && t._ragSlot != null ? slots[t._ragSlot] : null; };
@@ -2522,10 +2618,11 @@
 
   CBZ.cityRagdoll = function (target, point, dir, imp) { return start(target, point, dir, imp, false); };
   /* KILLED WHERE HE STOOD, in any game. o = { zone head|neck|chest|belly|arm|leg|bled (or none: the point says),
-     point, dir, imp (~6 a pistol, ~11 a rifle, ~16 a close shotgun), how } */
+     point, dir, imp (~6 a pistol, ~11 a rifle, 13 a close shotgun), how } */
   CBZ.ragdollDie = function (target, o) {
+    if (!target || !target.group || !target.group.parent) return false;
     _why = o || null;
-    const ok = start(target, o && o.point || null, o && o.dir || null, Math.min(19, o && o.imp || 6), false, false, true);
+    const ok = start(target, o && o.point || null, o && o.dir || null, Math.min(13, o && o.imp || 6), false, false, true);
     _why = null;
     return ok;
   };

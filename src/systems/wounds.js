@@ -255,8 +255,9 @@
     put(0, S[0][1]);
     let v = 1, maxR = 0;
     for (let s = 1; s < n; s++) for (let i = 0; i <= SEG; i++, v++) {
-      const j = i % SEG, a = j / SEG * Math.PI * 2; let o = fray[j] * 0.09;
+      const j = i % SEG, a = j / SEG * Math.PI * 2, up = Math.sin(a); let o = 0;
       for (let k = 0; k < 8; k++) o += 0.105 / Math.sqrt(k + 2) * Math.sin(a * (k + 2) + ph[k]);
+      o = fray[j] * 0.09 + (up > 0 ? o * (1 - 0.75 * up) - 0.3 * up * up : o);      // (+y is up: it hardly climbs)
       const r = S[s][0] * (1 + o * Math.pow(S[s][0], 0.7));
       pos[v * 3] = Math.cos(a) * r; pos[v * 3 + 1] = Math.sin(a) * r; if (r > maxR) maxR = r;
       put(v, S[s][1]);
@@ -564,6 +565,13 @@
   });
   MAT_CLOTH._shared = true; if (CBZ.smokeAir) CBZ.smokeAir.own(MAT_CLOTH);
   const MAT_RING = MAT_CLOTH.clone(); MAT_RING._shared = true; MAT_RING.polygonOffsetFactor = MAT_RING.polygonOffsetUnits = -1; if (CBZ.smokeAir) CBZ.smokeAir.own(MAT_RING);
+  /* The wet cloth lies ON the cloth: its corners are on the shirt, its
+     triangles are chords across the folds, and a fold stood dry out of the
+     middle of a wet chest. Every point is tested a centimetre nearer the eye
+     (along the line of sight: it stays where it is on the screen). */
+  const NEARER = "#include <project_vertex>\n  gl_Position = projectionMatrix * vec4( mvPosition.xyz * ( 1.0 - 0.011 / max( 0.05, length( mvPosition.xyz ) ) ), 1.0 );";
+  MAT_RING.onBeforeCompile = function (sh) { sh.vertexShader = sh.vertexShader.replace("#include <project_vertex>", NEARER); };
+  MAT_RING.customProgramCacheKey = function () { return "wound-ring"; };
   const RO_CLOTH = 0.15;              // over its soak, under the flesh it shows
   /* WHAT THE FIRST WOUND DRAWS, ready before it (core/fxwarm.js, THE DECLARED
      WARM SETS). Every scrap is one of two shaders, flesh or torn cloth, each

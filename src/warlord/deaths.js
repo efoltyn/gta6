@@ -422,7 +422,7 @@
        weapon-data's own damage column, an unattributed death is 7. */
     const w = (by && by.wid && CBZ.weaponById) ? CBZ.weaponById(by.wid) : null;
     let energy = 7;
-    if (w) energy = w.pellets ? 15 : Math.max(5, Math.min(13, (w.damage || 20) * 0.35));
+    if (w) energy = w.pellets ? 13 : Math.max(5, Math.min(13, (w.damage || 20) * 0.35));
 
     const f = m.fall = {
       t: 0,

@@ -519,9 +519,9 @@
     _dieDir.x = dx; _dieDir.z = dz;
     const c = o.cause || "", gun = o.cal > 0 || !!o.wkey, d = o.dist != null ? o.dist : 9;
     _die.zone = /bled|chok|froz|starv|thirst|asphyx/.test(c) || o.style === "fold" ? "bled" : /stab|knife|slash/.test(c) ? "stab" : o.style === "drop" ? "head"
-      : o.zone === "head" ? "head" : o.zone === "legL" || o.zone === "legR" ? "leg" : o.zone === "armL" || o.zone === "armR" ? "arm" : "";
+      : o.zone === "head" ? "head" : o.zone === "legL" || o.zone === "legR" ? "leg" : o.zone === "armL" || o.zone === "armR" ? "arm" : gun || o.point || c ? "" : "limp";      // (nobody says of what: he goes limp where he is)
     _die.point = o.point && o.point.x != null ? o.point : null;
-    _die.imp = o.wkey === "shotgun" ? (d < 5 ? 16 : d < 14 ? 11 : 7) : gun ? Math.min(16, 6.2 * (o.cal > 0 ? o.cal : 1)) : 4;
+    _die.imp = o.wkey === "shotgun" ? (d < 5 ? 13 : d < 14 ? 11 : 7) : gun ? Math.min(16, 6.2 * (o.cal > 0 ? o.cal : 1)) : 4;
     return !!CBZ.ragdollDie(a, _die);
   }
 
@@ -1608,6 +1608,7 @@
       }
     });
   }
+  const OFF_HIM = ["_severedKeys", "_decapped", "_cuts", "_bk"];
   function keep(src, opts) {
     opts = opts || {};
     const ch = rigOf(src), g = grpOf(src);
@@ -1617,8 +1618,9 @@
       _bf: src._bf || null, _deathSeed: src._deathSeed, tag: opts.tag || "", name: src.name,
     };
     src._bf = null;
+    for (const k of OFF_HIM) if (src[k] != null) { r[k] = src[k]; src[k] = null; }      // (what he lost, he lost with this body)
     // not started yet (a body that died out of reach of the fall): start it here
-    if (!r._bf || !r._bf.on) start(r, { dirX: opts.dirX, dirZ: opts.dirZ, force: opts.force || 0, dead: true, hold: true });
+    if (!(CBZ.ragdollGive && CBZ.ragdollGive(src, r)) && (!r._bf || !r._bf.on)) start(r, { dirX: opts.dirX, dirZ: opts.dirZ, force: opts.force || 0, dead: true, hold: true });
     KEPT.push(r);
     return r;
   }
@@ -1785,7 +1787,7 @@
   CBZ.bodyFall = {
     plan, start, dies, tick, getUp, poke, clear, resume, unwall, floorOnly, mine, drag, roundOf, mindStep, tuck: applyArmTuck,
     active(a) { return !!(a && a._bf && a._bf.on); },
-    asleep(a) { return !!(a && a._bf && a._bf.on && a._bf.asleep); },
+    asleep(a) { return !!(a && (a._bf && a._bf.on ? a._bf.asleep : CBZ.ragdollStill && CBZ.ragdollStill(a))); },
     FALL_DRIFT,
   };
 })();

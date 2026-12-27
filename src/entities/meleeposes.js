@@ -2178,9 +2178,12 @@
   /* ============================================================
      THE HURT BODY — a man who was hit and lives moves like it, all the time,
      not for one beat. ch._hurt is written every tick by systems/vitals.js
-     from his open wounds: { on, gut, chest, armL, armR, weak, flinch } (0..1).
-       · a hole in the gut or the chest: he hunches over it and one hand is
-         pressed on it (the hand on the other side when an arm is hit too);
+     from his open wounds: { on, gut, chest, neck, armL, armR, weak, flinch,
+     press } (0..1) and hold, the hole he has a hand on { obj, lp }.
+       · a palm lies ON that hole, wherever it is (holdAt): the belly (both
+         hands on a bad one), the chest, the throat, the other arm; he hunches
+         over it (a hand on the thigh of a bad leg is character.js holdLeg:
+         that arm is taken);
        · a hole in an arm: that arm hangs, the hand is useless;
        · blood loss: the head droops, the arms go slack, the trunk sags;
        · flinch: rounds going past him, or a fresh one in him: the shoulders
@@ -2191,40 +2194,77 @@
      the gait from where they were, so they are LERPED toward a target here
      (a fixed point between the gait's pose and the hurt one: bounded). A
      gun hold (systems/actorweapons.js, after this) keeps the arms it needs. */
+  const _hP = new THREE.Vector3(), _hN = new THREE.Vector3(), _hF = new THREE.Vector3();
+  /* THE PALM FOR THIS HOLE (s: +1 his left hand, -1 his right), in the world:
+     _hP on his clothes, _hN off them, _hF the way the fingers lie. */
+  function holdAt(ch, hold, s) {
+    const o = hold.obj, D = dims(ch), CA = CBZ.charArmTo, B = ch.body;
+    let at = B;
+    B.updateWorldMatrix(true, false);
+    if (hold.zone === "neck") {
+      _hP.copy(hold.lp); o.updateWorldMatrix(true, false); o.localToWorld(_hP); B.worldToLocal(_hP);
+      const N = ch.neck ? ch.neck.position : _hP, a = clamp(Math.atan2(_hP.x - N.x, _hP.z - N.z), -1.2, 1.2), back = a * s > 0.4 ? s : -s;
+      _hN.set(Math.sin(a), 0, Math.cos(a)); _hP.set(N.x, N.y + 0.05, N.z).addScaledVector(_hN, 0.095);
+      _hF.set(back * Math.cos(a), 0.25, -back * Math.sin(a));
+    } else if (o === B) {
+      const w = D.torsoW * 0.5, u = (hold.lp.y - D.hipY) / Math.max(0.2, D.shY - D.hipY);
+      _hP.set(clamp(hold.lp.x, -0.72 * w, 0.72 * w), clamp(hold.lp.y, D.hipY + 0.04, D.shY - 0.08), 0);
+      const z = CA.bodyFront(ch, _hP.x, _hP.y), q = _hP.x / w; _hP.z = (z != null ? z : D.torsoD * 0.5);
+      _hN.set(q / w, 0, Math.sqrt(Math.max(0.2, 1 - q * q)) / Math.max(0.08, _hP.z)).normalize();
+      _hF.set(-s, u > 0.5 ? 0.45 : -0.2, 0);
+    } else {                                                   // the other arm: in its own frame, from the side a hand gets to
+      at = o; o.updateWorldMatrix(true, false);
+      _hN.set(-0.75 * s, 0, 0.65);
+      _hP.set(0, hold.lp.y, 0).addScaledVector(_hN, clamp(Math.hypot(hold.lp.x, hold.lp.z), 0.06, 0.095));
+      _hF.set(-0.65 * s, -0.1, -0.75);
+    }
+    at.localToWorld(_hP); _hN.transformDirection(at.matrixWorld); _hF.transformDirection(at.matrixWorld);
+  }
+  // ch._hand: his hands that lie on a hole { l, r: how far they are there (0..1) }
+  function letGo(ch, arm, mdt) {
+    const G = ch._hand; if (!G || !(G[arm] > 0)) return;
+    G[arm] = Math.max(0, G[arm] - (mdt || 0.016) * 5);
+    if (G[arm] === 0) CBZ.charArmTo.plantRelease(ch, arm);
+  }
+  function press(ch, hold, arm, over, k, mdt) {
+    const G = ch._hand || (ch._hand = { l: 0, r: 0 }), s = arm === "l" ? 1 : -1;
+    G[arm] = Math.min(1, G[arm] + mdt * 4.5);
+    holdAt(ch, hold, s);
+    if (over) _hP.addScaledVector(_hN, 0.026).addScaledVector(_hF, 0.02);
+    CBZ.charArmTo.plant(ch, _hP, arm, _hN, _hF, k * (0.25 + 0.75 * G[arm]), "plant");
+    if (G[arm] >= 1 && CBZ.bloodHand) CBZ.bloodHand(ch, arm, hold.rate0 || hold.rate || 0);
+  }
   function hurtPose(ch, mdt, moving) {
     const H = ch._hurt;
-    if (!H || !H.on || ch.sitting || ch.lying || ch.mount || ch.cuffed) return;
+    if (!H || !H.on || ch.sitting || ch.lying || ch.mount || ch.cuffed) { if (ch._hand) { letGo(ch, "l", mdt); letGo(ch, "r", mdt); } return; }
     const P = ch.parts, LO = ch.low || {};
     const busy = ch.punchT > 0 || ch.kickT > 0 || ch.blockT > 0 || !!(ch.hitReact && ch.hitReact.on);
     const gut = H.gut || 0, chest = H.chest || 0, weak = H.weak || 0, fl = H.flinch || 0;
-    ch.body.rotation.x += 0.22 * gut + 0.10 * chest + 0.12 * weak + 0.14 * fl;
+    const hold = H.hold && H.hold.obj && H.hold.lp && CBZ.charArmTo && CBZ.charArmTo.plant ? H.hold : null, z = hold ? hold.zone : "";
+    ch.body.rotation.x += 0.26 * gut + 0.10 * chest + 0.12 * weak + 0.14 * fl;
     if (ch.neck) ch.neck.rotation.x = lerp(ch.neck.rotation.x, 0.4, Math.min(0.8, 0.35 * weak + 0.25 * gut + 0.6 * fl));
-    if (busy) return;
+    if (busy) { letGo(ch, "l", mdt); letGo(ch, "r", mdt); return; }
     const aL = H.armL || 0, aR = H.armR || 0;
     // a dead arm hangs
     if (aL > 0 && P.la) { P.la.rotation.x = lerp(P.la.rotation.x, 0.06, 0.75 * aL); P.la.rotation.z = lerp(P.la.rotation.z, 0.04, 0.75 * aL); if (LO.la) LO.la.rotation.x = lerp(LO.la.rotation.x, -0.1, 0.75 * aL); }
     if (aR > 0 && P.ra) { P.ra.rotation.x = lerp(P.ra.rotation.x, 0.06, 0.75 * aR); P.ra.rotation.z = lerp(P.ra.rotation.z, -0.04, 0.75 * aR); if (LO.ra) LO.ra.rotation.x = lerp(LO.ra.rotation.x, -0.1, 0.75 * aR); }
-    // the hand pressed on the hole in the trunk
-    const trunk = Math.max(gut, chest);
-    const useL = aL < 0.3, useR = aR < 0.3 && !useL;
-    if (trunk > 0.05 && (useL || useR)) {
-      const arm = useL ? P.la : P.ra, lo = useL ? LO.la : LO.ra, inS = useL ? -1 : 1;
-      const hi = chest > gut;
-      const k = Math.min(0.85, 0.3 + 0.6 * trunk) * (moving ? 0.8 : 1);
-      if (arm) { arm.rotation.x = lerp(arm.rotation.x, hi ? -1.0 : -0.72, k); arm.rotation.z = lerp(arm.rotation.z, inS * (hi ? 0.38 : 0.30), k); }
-      if (lo) lo.rotation.x = lerp(lo.rotation.x, hi ? -1.85 : -1.55, k);
-    }
+    // the hand on the hole
+    const thigh = ch._hgK > 0.05 ? ch._hgS : 0, freeL = aL < 0.3 && !(thigh > 0) && z !== "armL", freeR = aR < 0.3 && !(thigh < 0) && z !== "armR";
+    const both = z === "abdomen" && H.press > 0.6 && !moving && freeL && freeR, useL = !!hold && freeL, useR = !!hold && freeR && (both || !freeL);
+    const k = moving ? 0.85 : 0.96;
+    if (useL) press(ch, hold, "l", false, k, mdt); else letGo(ch, "l", mdt);
+    if (useR) press(ch, hold, "r", both, k, mdt); else letGo(ch, "r", mdt);
     // slack with the blood going
     if (weak > 0.05) {
       const k = 0.35 * weak;
-      if (P.la && aL <= 0 && !(trunk > 0.05 && useL)) { P.la.rotation.x = lerp(P.la.rotation.x, 0.05, k); if (LO.la) LO.la.rotation.x = lerp(LO.la.rotation.x, -0.12, k); }
-      if (P.ra && aR <= 0 && !(trunk > 0.05 && useR)) { P.ra.rotation.x = lerp(P.ra.rotation.x, 0.05, k); if (LO.ra) LO.ra.rotation.x = lerp(LO.ra.rotation.x, -0.12, k); }
+      if (P.la && aL <= 0 && !useL) { P.la.rotation.x = lerp(P.la.rotation.x, 0.05, k); if (LO.la) LO.la.rotation.x = lerp(LO.la.rotation.x, -0.12, k); }
+      if (P.ra && aR <= 0 && !useR) { P.ra.rotation.x = lerp(P.ra.rotation.x, 0.05, k); if (LO.ra) LO.ra.rotation.x = lerp(LO.ra.rotation.x, -0.12, k); }
     }
     // the flinch: hands in, shoulders up
     if (fl > 0.05) {
       const k = 0.7 * fl;
-      if (P.la && aL <= 0) { P.la.rotation.x = lerp(P.la.rotation.x, -0.55, k); P.la.rotation.z = lerp(P.la.rotation.z, -0.12, k); if (LO.la) LO.la.rotation.x = lerp(LO.la.rotation.x, -1.7, k); }
-      if (P.ra && aR <= 0) { P.ra.rotation.x = lerp(P.ra.rotation.x, -0.55, k); P.ra.rotation.z = lerp(P.ra.rotation.z, 0.12, k); if (LO.ra) LO.ra.rotation.x = lerp(LO.ra.rotation.x, -1.7, k); }
+      if (P.la && aL <= 0 && !useL) { P.la.rotation.x = lerp(P.la.rotation.x, -0.55, k); P.la.rotation.z = lerp(P.la.rotation.z, -0.12, k); if (LO.la) LO.la.rotation.x = lerp(LO.la.rotation.x, -1.7, k); }
+      if (P.ra && aR <= 0 && !useR) { P.ra.rotation.x = lerp(P.ra.rotation.x, -0.55, k); P.ra.rotation.z = lerp(P.ra.rotation.z, 0.12, k); if (LO.ra) LO.ra.rotation.x = lerp(LO.ra.rotation.x, -1.7, k); }
     }
   }
 
