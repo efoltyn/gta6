@@ -81,22 +81,40 @@
   const _p = [], _n = [], _a = [];                                                     // scratch vectors, made once THREE is here
   function scratch() { if (!_p.length) for (let i = 0; i < 2; i++) { _p.push(new THREE.Vector3()); _n.push(new THREE.Vector3()); _a.push(new THREE.Vector3()); } }
 
-  /* both feet stay under him, the knees go out in front and the hips come down.
-     Near you the legs are then solved onto the feet where they stand (gait.js);
-     these angles are the same squat for a body too far off for that. */
+  /* DOWN ON FLAT FEET: the shins lean as far as an ankle gives (13 degrees),
+     the knees fold and the hips go back, as you sit down on a low box. With the
+     hips kept over the ankles the shins had to lean 30 and more, the heels
+     came up for it, and he hung there on his toes. Near you the legs are then
+     solved onto the feet where they stand (gait.js); these angles are the same
+     squat for a body too far off for that. */
   function squatLegs(ch, q) {
     const g = CBZ.gait && CBZ.gait.geo ? CBZ.gait.geo(ch) : null, P = ch.parts; if (!P || !P.ll || !P.rl) { _sink.y = _sink.z = 0; return _sink; }
     const t = g ? g.T : 0.46, s = g ? g.S : 0.46, k = g ? g.s : 1;
-    const a = q * 1.25;                                                                // the thigh
-    const b = Math.asin(clamp(t * Math.sin(a) / s, -0.98, 0.98)) * 0.86;               // the shin: the ankle a little ahead of the hip's plumb line, or he sits down backward
+    const a0 = q * 1.25, b0 = Math.asin(clamp(t * Math.sin(a0) / s, -0.98, 0.98)) * 0.86, drop = t + s - t * Math.cos(a0) - s * Math.cos(b0);        // how far down
+    const b = Math.min(b0, 0.23), a = Math.acos(clamp((t + s - drop - s * Math.cos(b)) / t, -0.5, 1));                                                    // the shin, and the thigh that makes up the rest
     for (const side of ["ll", "rl"]) {
       const leg = P[side], low = leg.userData.low; leg.rotation.x = -a; leg.rotation.z = (side === "ll" ? 1 : -1) * (0.05 + 0.16 * q); if (low) low.rotation.x = a + b;
       const f = leg.userData.foot; if (f) f.rotation.x = -b;
     }
-    _sink.y = ((t + s) - (t * Math.cos(a) + s * Math.cos(b))) * k; _sink.z = (t * Math.sin(a) - s * Math.sin(b)) * k;
+    _sink.y = drop * k; _sink.z = (t * Math.sin(a) - s * Math.sin(b)) * k;
     return _sink;
   }
   const _sink = { y: 0, z: 0 };                                                         // how far the hips came down, and back: the feet do not move
+  /* THE BACK GOES WHERE THE HANDS HAVE TO BE. A job says what the hands are on
+     and roughly how he stands to it; what is still missing to the longer of the
+     two arms he bends for. -> radians on top of his lean */
+  function stoop(M, ch, down) {
+    const g = CBZ.gait && CBZ.gait.geo ? CBZ.gait.geo(ch) : null; if (!g || M._kn > 0) return 0;
+    const la = ch.parts.la, low = la && la.userData.low, cap = la && la.userData.cap; if (!low || !cap) return 0;
+    const A = (Math.abs(low.position.y) + Math.abs(cap.position.y)) * g.s + 0.04, H = (la.position.y - g.hipY) * g.s, X = Math.abs(la.position.x) * g.s, hy = g.hipY * g.s - down.y;
+    let best = 0, miss = 1e9;
+    for (let n = 0; n < 16; n++) {
+      const l = M._lean + n * 0.07, sy = hy + H * Math.cos(l), sz = H * Math.sin(l) - down.z; let w = 0;
+      for (let i = 0; i < 2; i++) { const h = M.hands[i]; if (h.k > 0.02) w = Math.max(w, Math.hypot(h.x - (i ? -X : X), h.y - sy, h.z - sz) - A); }
+      if (w > miss - 1e-4) break; miss = w; best = l - M._lean; if (w <= 0 || l > 1.3) break;
+    }
+    return best;
+  }
   const JOB = "raceHands";
   /* the arms (and everything the arms hang from), called by animChar in the
      middle of its own frame: the legs are already where the gait put them */
@@ -104,12 +122,14 @@
     const M = ch._rw; if (!M) return;
     dt = Math.min(dt, 0.1); speed = speed || 0;
     const P = ch.parts, still = 1 - clamp((speed - 0.25) / 0.9, 0, 1);
+    _sink.y = _sink.z = 0;
     if (M._sq > 0.01 && !(ch.kneelB > 0)) { const d = squatLegs(ch, M._sq * still); if (ch.model) { ch.model.position.y = (ch.model.userData._raceY || 0) - d.y; ch.model.position.z = -d.z; M._sunk = true; } }
     for (let i = 0; i < 2; i++) {
       const g = M.legs[i], leg = i ? P.rl : P.ll, low = leg && leg.userData.low; if (!(g.k > 0.01) || !low) continue;
       leg.rotation.x += (-g.x - leg.rotation.x) * g.k; leg.rotation.z += ((i ? -1 : 1) * g.z - leg.rotation.z) * g.k; low.rotation.x += (g.low - low.rotation.x) * g.k;
     }
-    ch.body.rotation.x = M._lean; ch.body.rotation.y = M._twist; ch.body.rotation.z = M._side || 0;
+    M._stoop += (stoop(M, ch, _sink) * still - M._stoop) * Math.min(1, 11 * dt);
+    ch.body.rotation.x = M._lean + M._stoop; ch.body.rotation.y = M._twist; ch.body.rotation.z = M._side || 0;
     if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);
     ch.body.updateWorldMatrix(true, false);
     const run = clamp(speed / 4.5, 0, 1);
@@ -147,7 +167,7 @@
   function body(ch, g) {
     const M = {
       ch, g, x: 0, y: 0, z: 0, yaw: 0, speed: 0, kneel: 0, squat: 0, lean: 0, twist: 0, tuck: 0, nod: 0, turn: 0, vis: true,
-      _kn: 0, _sq: 0, _lean: 0, _twist: 0, _tuck: 0, _nod: 0, _turn: 0, _px: null, _pz: 0, _side: 0, _sunk: false,
+      _kn: 0, _sq: 0, _lean: 0, _twist: 0, _tuck: 0, _nod: 0, _turn: 0, _px: null, _pz: 0, _side: 0, _stoop: 0, _sunk: false,
       hands: [Hand(), Hand()], legs: [Leg(), Leg()], act: "", hatOn: true,
       leg(side, x, z, low) { const g = M.legs[side === "r" ? 1 : 0]; g.on = true; g.tx = x; g.tz = z; g.tl = low; },
       hat(on) { if (on === M.hatOn) return; M.hatOn = on; if (CBZ.headwear) CBZ.headwear.setHidden(ch, "off", !on); },
@@ -188,7 +208,7 @@
         if (u > 0.02) for (const s of ["ll", "rl"]) {                                    // off the ground: the knees come up, one ahead of the other
           const leg = P[s], low = leg.userData.low, lead = s === "ll" ? 1 : 0.62; leg.rotation.x = leg.rotation.x * (1 - u) - 1.35 * lead * u; if (low) low.rotation.x = low.rotation.x * (1 - u) + 1.5 * lead * u;
         }
-        if (ch.neck) { ch.neck.rotation.x = -M._lean * 0.62 + M._nod; ch.neck.rotation.y = clamp(M._turn - M._twist, -1.25, 1.25); }
+        if (ch.neck) { ch.neck.rotation.x = -(M._lean + M._stoop) * 0.62 + M._nod; ch.neck.rotation.y = clamp(M._turn - M._twist, -1.25, 1.25); }
       },
       step(dt) {
         if (!(dt > 0)) return;

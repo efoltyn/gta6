@@ -248,7 +248,7 @@
       } else {
         const side = b.z === "left" ? 1 : -1, p = fr || b.z === "rear" ? car(S, -0.45, sg * 3.02) : car(S, side * 1.45, 0.15), f = fr ? Math.PI : b.z === "rear" ? 0 : side > 0 ? -HALF : HALF;
         if (b.how === "tape") { const lift = smooth(k / 0.28), on = k > 0.3 ? (k - 0.3) / 0.7 * 4 : 0; go(m, p.x, p.z, f, "bend", by, { squat: lerp(0.8, 0.5, lift), lean: lerp(0.75, 0.55, lift), twist: k > 0.3 ? 0.2 * Math.sin(on * Math.PI) : 0 }); m.k = on % 1; m.on = lift; }
-        else { go(m, p.x, p.z, f, "bend", by, { squat: 0.5, lean: 0.42 + 0.28 * w }); m.k = w; }
+        else { go(m, p.x, p.z, f, "bend", by, { squat: 0.55, lean: 0.62 - 0.26 * w }); m.k = w; }
       }
     }
     // the bumper in both hands: to the wall, a swing, and over it
