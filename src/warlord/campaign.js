@@ -1473,6 +1473,8 @@
       g.fillRect(p.x - 3.5, p.y - 3.5, 7, 7);
       g.fillStyle = "rgba(255,255,255,.85)"; g.fillText(o.name, p.x + 6, p.y + 3);
     }
+    // what somebody told you about, in the pencil he used
+    for (let i = 0; i < C.mapMarks.length; i++) { const L = C.mapMarks[i](); for (let k = 0; k < L.length; k++) { const p = P(L[k].x, L[k].z), r = L[k].big ? 5.5 : 3.5; g.strokeStyle = L[k].big ? "#e8c27a" : "rgba(232,210,170,.8)"; g.lineWidth = L[k].big ? 2.4 : 1.6; g.beginPath(); g.moveTo(p.x - r, p.y - r); g.lineTo(p.x + r, p.y + r); g.moveTo(p.x + r, p.y - r); g.lineTo(p.x - r, p.y + r); g.stroke(); } }
     for (let i = 0; i < S.bands.length; i++) {
       const b = S.bands[i], p = P(b.x, b.z);
       // RADIUS CARRIES THE SIZE on the map exactly as the banner does in the
@@ -3568,6 +3570,7 @@
     return out;
   };
   C.folkMan = folkMan;
+  C.mapMarks = [];               // fn() -> [{x, z, big}]: crosses on the map
   C.outpostGroup = function (o) {
     const i = S.outposts.indexOf(o);
     return i < 0 ? null : (outpostGroups[i] || null);

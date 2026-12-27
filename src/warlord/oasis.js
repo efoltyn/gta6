@@ -411,6 +411,7 @@
     const lie = r.fear > 34 && r.fond < 10 ? -1 : 1;
     L.forEach(function (b, i) { const dx = (b.x - o.x) * lie, dz = (b.z - o.z) * lie, near = dist(b, o) < 1800, n = b.men.length; rows.push([h, (b.warlordId ? title(b.name) + ". " : "") + cap(M.count(Math.round(n / 5) * 5 || n)) + (b.warlordId ? "" : " of them") + ", " + (near ? "close, " : "") + "to the " + M.bearing(dx, dz) + (r.fond > 25 && W.yourPower() < W.bandPower(b) ? ". Don't meet them." : "."), i ? "sitTalk" : "sitTea"]); });
     if (!rows.length) rows.push([h, "Nobody. Goats. It's been restful.", "sitTalk"]);
+    const old = lie > 0 && r.fond > -10 && W.finds ? W.finds.rumor(o) : null; if (old) rows.push([h, old, "sitTalk"]);
     const s = W.air && W.air.front && W.air.front(); if (s && s.hours > 0 && s.hours < 9) rows.push([h, "And my knee says there's a wall of sand coming. My knee is never wrong.", "sitTalk"]);
     lines(rows, menu);
   }
@@ -431,12 +432,11 @@
   }
   // five of yours down in it, throwing sand up over the rim
   function lend() {
-    const h = T.head, r = T.r, o = T.o, L = S.army.filter(function (s) { return !s.wounded && !s.captain && !C.away[s.id] && M.where(s.id); }).slice(0, 5), w = at(9.5, -4.5);
+    const h = T.head, r = T.r, o = T.o, L = M.detail(5), w = at(9.5, -4.5);
     if (!L.length) return menu();
     let left = L.length; r.dug = S.day;
-    L.forEach(function (s, i) {
-      const p = M.where(s.id); C.away[s.id] = 1;
-      const a = X.man({ key: "a" + s.id, s: s, x: p.x, z: p.z, yaw: p.yaw, group: "fetch" }), y = T.yaw + i * TAU / 5 + 0.4, x = w.x + Math.sin(y) * 2.9, z = w.z + Math.cos(y) * 2.9; a.rush = 3;
+    L.forEach(function (a, i) {
+      const y = T.yaw + i * TAU / 5 + 0.4, x = w.x + Math.sin(y) * 2.9, z = w.z + Math.cos(y) * 2.9;
       X.run(a, [{ x: x, z: z, yaw: y + Math.PI, act: "dig", secs: 40 + i * 2, beat: function (q) { X.snd("dig", q.x, q.z); } }, { act: "stretch", secs: 2.4 }], function () { if (W.camp) W.camp.release(a); if (--left === 0) { like(o, 22); r.st = clamp(r.st + 6, 0, 100); M.refill(M.cap()); nudge(1.5, "they dug out a well"); if (T && T.o === o) X.say(T.head, "Sweet water! Taste it. Taste it!", { important: true }); } });
     });
     M.after(6, function () { if (T) X.say(X.of("fetch").find(function (a) { return a.act === "dig"; }), "I joined up to get away from digging."); });

@@ -131,7 +131,7 @@
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _z = new THREE.Vector3(0, 0, 1), _s = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
   const gy = function (x, z) { const D = W.desert; return D.renderHeightAt ? D.renderHeightAt(x, z) : D.heightAt(x, z); };
   C = W.campaign;
-  M.bagAt = function (k) { return bag[k] || null; };
+  M.bagAt = function (k) { const b = k < F().camels ? bag[k] : null; return b && Math.abs(b.x - S.you.x) < 160 && Math.abs(b.z - S.you.z) < 160 ? b : null; };
   function drawBaggage(dt) {
     const n = F().camels, inCamp = W.camp && W.camp.on && W.camp.on();
     let r = 0;
@@ -296,6 +296,19 @@
   const beats = [];
   function after(t, f) { beats.push({ t: t, f: f }); }
   M.after = after;
+  /* A DETAIL: so many sound men out of the column to do a job. They are off it
+     until somebody sends them home (camp.js release). */
+  const fit = function (s) { return !s.wounded && !s.captain && !C.away[s.id] && !!at[s.id]; };
+  M.idle = function () { let n = 0; for (let i = 0; i < S.army.length; i++) if (fit(S.army[i])) n++; return n; };
+  M.detail = function (n) {
+    const L = [];
+    for (let i = 0; i < S.army.length && L.length < n; i++) {
+      const s = S.army[i]; if (!fit(s)) continue;
+      const p = at[s.id], a = X.man({ key: "a" + s.id, s: s, x: p.x, z: p.z, yaw: p.yaw, group: "fetch" });
+      C.away[s.id] = 1; a.rush = 3; a.gait = 1.4; L.push(a);
+    }
+    return L;
+  };
 
   /* ============================================================ TO THE WATER
      Three men with skins, down to the edge, on their knees, and back up. The

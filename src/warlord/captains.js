@@ -745,6 +745,7 @@
       });
     }
   }
+  Q.grave = function (x, z, yaw, name) { addGrave(x, z, yaw, name); };
   function addGrave(x, z, yaw, name) { const f = F(); f.graves.push({ x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, y: Math.round(yaw * 100) / 100, n: name, d: S.day }); if (f.graves.length > 60) f.graves.shift(); mounds = null; }
   /* mounds with a ring of stones and a board at the head: three meshes for all
      of them, rebuilt when one is added or when you have ridden somewhere else */
@@ -755,7 +756,7 @@
     for (let i = 0; i < G.length; i++) if (Math.hypot(G[i].x - S.you.x, G[i].z - S.you.z) < 700) near.push(G[i]);
     const key = near.map(function (g) { return g.x + "," + g.z; }).join("|");
     if (mounds && mounds.key === key) {
-      if (near.length && S.day - passed > 1 && C.speed() > 2) { const g = near.find(function (q) { return S.day > q.d && Math.hypot(q.x - S.you.x, q.z - S.you.z) < 45; }); if (g) { passed = S.day; M.voice("That's where we put " + g.n.split(" ")[0] + "."); if (W.events && W.events.nudge) W.events.nudge(0.8, "they saw the graves"); } }
+      if (near.length && S.day - passed > 1 && C.speed() > 2) { const g = near.find(function (q) { return S.day > q.d && Math.hypot(q.x - S.you.x, q.z - S.you.z) < 45; }); if (g) { passed = S.day; M.voice(g.n === "a stranger" ? "Those are the ones nobody knew." : "That's where we put " + g.n.split(" ")[0] + "."); if (W.events && W.events.nudge) W.events.nudge(0.8, "they saw the graves"); } }
       return;
     }
     if (mounds) { CBZ.scene.remove(mounds.g); mounds.g.traverse(function (o) { if (o.isInstancedMesh) o.dispose(); }); }
