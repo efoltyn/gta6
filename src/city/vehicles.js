@@ -2971,11 +2971,12 @@
        became the first person to be had: a woman in a blue jacket turned into a bald man in red, and back
        again at thirty-eight. Whoever is taken is of the painted one's sex, and gets his skin, hair and clothes. */
     const look = occLook(c, seat);
-    let ped = null, spawned = false;
+    let ped = null, spawned = false, from = null;
     if (CBZ.npcLife.claimCity) {
-      try { ped = CBZ.npcLife.claimCity("carOccupant", place, function (p) { return (!look || !p.gender || (p.gender === "f") === look.f) && occDraftOk(p, c); }); } catch (e) { ped = null; }
+      try { ped = CBZ.npcLife.claimCity("carOccupant", place, function (p) { if (look && p.gender && (p.gender === "f") !== look.f || !occDraftOk(p, c)) return false; from = { x: p.pos.x, y: p.pos.y, z: p.pos.z }; return true; }); } catch (e) { ped = null; }
     }
     if (ped) {
+      ped._occFrom = from;
       // claimCity already attached it; finish the seat bookkeeping by hand.
       seat.ped = ped; ped.inCar = c; ped.controlled = true;
       ped._occCar = c; ped._occSeat = seat;
@@ -3032,6 +3033,17 @@
     if (n && !c._occRigged) { c._occRigged = true; occRigCars++; }
     return n;
   }
+  /* WHOEVER WAS BORROWED FROM A PAVEMENT GOES BACK TO ONE. He was let go where his car happened to be: in the fast lane at
+     sixty, on foot, and the whole highway stood behind him. Where he came from, if nobody is looking there; else any
+     pavement nobody is looking at. */
+  function occHome(p) {
+    const A = CBZ.city && CBZ.city.arena, unseen = function (q) { return !CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(q.x, q.z, { minDistance: 24, maxDistance: 1e9, occlusion: true }); };
+    let q = p._occFrom; p._occFrom = null; if (!p.pos || p.dead) return;
+    for (let i = 0; i < 8 && !(q && unseen(q)) && A && A.randomSidewalkPoint; i++) q = A.randomSidewalkPoint();
+    if (!q) return;
+    p.pos.set(q.x, q.y || 0, q.z); p.path = null; if (p.target && p.target.set) p.target.set(q.x, 0, q.z);
+    if (CBZ.bodyTeleported) CBZ.bodyTeleported(p);
+  }
   // HAND THE BODIES BACK. Off-camera inside occRigForce(), or cleanly once past
   // occRigForce() (where the sculpted occGeo matches the real rig through glass)
   // so distant cars in front of the camera never permanently deadlock the budget.
@@ -3054,7 +3066,7 @@
       if (p.dead || p.hostage || p._dbRole || p._inUnitSeat || p.kind === "cop" || st.frozen) { left++; continue; }
       try {
         if (st.spawned && CBZ.npcLife.destroyCity) CBZ.npcLife.destroyCity(p);
-        else if (CBZ.npcLife.release) CBZ.npcLife.release(p, { state: "walk" });
+        else if (CBZ.npcLife.release) { CBZ.npcLife.release(p, { state: "walk" }); occHome(p); }
       } catch (e) { left++; continue; }
       p.inCar = null; p.controlled = false; p._occCar = null; p._occSeat = null;
       st.ped = null; st.spawned = false;
@@ -4704,6 +4716,7 @@
     // never scrap the car under the player — hand the seat back first
     if (car.player && CBZ.cityExitVehicle) { try { CBZ.cityExitVehicle(); } catch (e) {} }
     if (CBZ.cityDemotePlayerCar) { try { CBZ.cityDemotePlayerCar(car); } catch (e) {} }
+    if (car._occRigged) { try { occDemote(car, true); } catch (e) {} }      // (whoever sat in it stayed behind, sitting in the road)
     if (car._heldBy && CBZ.vehicleHoldRelease) { try { CBZ.vehicleHoldRelease(car); } catch (e) {} }
     const i = CBZ.cityCars.indexOf(car);
     if (i >= 0) CBZ.cityCars.splice(i, 1);
@@ -9608,6 +9621,8 @@
       if (c.player || c.wreckT > 0 || (c._crash && c._crash.on)) { const v = carVel(c); setVel(c, v.x + tx * sg * m, v.z + tz * sg * m, (c.player ? c._yawRate || 0 : c.spin || 0) + 0.9 * dt * (((px - c.pos.x) * tz - (pz - c.pos.z) * tx) > 0 ? 1 : -1) * sg); }
     }
   }
+  // (who drives over a bridge neither runs into nor waits for whoever drives under it)
+  function level(a, b) { return Math.abs((a.group ? a.group.position.y : a.pos.y || 0) - (b.group ? b.group.position.y : b.pos.y || 0)) < 3.2; }
   function resolveCars(dt) {
     const cars = activeCars(), n = cars.length;
     if (!n) return;
@@ -9665,7 +9680,7 @@
           const b = cars[j]; if (!solidCar(b)) continue;
           const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d2 = dx * dx + dz * dz;
           const broadHit = collisionBound(a) + collisionBound(b);
-          if (d2 > broadHit * broadHit) continue;
+          if (d2 > broadHit * broadHit || !level(a, b)) continue;
           /* BOX AGAINST BOX. The old narrow phase measured both hulls along the
              line between their CENTRES — right for two cars nose to nose,
              wrong for everything else: two saloons side by side, one a metre
@@ -12826,6 +12841,23 @@
   // so BOTH paths run byte-identical per-candidate math. _caTest(c,o,...) folds
   // one candidate `o` into the best-so-far and returns the new bumper gap.
   let _caBest = null, _caBg = 1e9, _caAlong = 0;
+  /* ROUND A BEND WHOEVER IS AHEAD IS NOT IN FRONT OF THE NOSE. In a curve of sixty metres one saw him at sixteen, going fifty:
+     every queue in it was run into. So he is measured along the curve, if he is on it (or past it) in the same lane; and he
+     of the next lane, who is in front of the nose, is not ahead. -> metres, 1e9 for one of another lane, -1 not on it */
+  let _caCurve = null, _caTo = 0;
+  function curveOf(c, look) {
+    _caCurve = c.turning && c.turning.poly ? c.turning : null; _caTo = 0; if (_caCurve) return;
+    const r = c.road; if (!r || r.district !== "highway" || c.turning || !CBZ.roadBendFor || r.len / 2 - ((r.vertical ? c.pos.z - r.z : c.pos.x - r.x) * c.dirSign) > 400) return;
+    const e = CBZ.roadBendFor(r, c.dirSign), d = e && !e.own ? (e.along - (r.vertical ? c.pos.z : c.pos.x)) * c.dirSign : -1;
+    if (d >= 0 && d < look) { _caCurve = e; _caTo = d; }
+  }
+  function onCurve(c, o) {
+    const T = _caCurve, U = o.turning, mine = c.turning === T, X = mine ? T.road : T.exit, dir = mine ? T.dirSign : T.exitDir, idx = c.laneIdx | 0;
+    if (o._crash && o._crash.on || o._round || c._round) return -1;
+    if (U && U.poly) { if (U.road !== X || U.dirSign !== dir) return -1; if ((o.laneIdx | 0) !== idx) return 1e9; const a = mine ? T.len * (1 - T.t) - U.len * (1 - U.t) : _caTo + U.len * U.t; return a > 0 ? a : 1e9; }
+    if (mine && o.road === X && o.dirSign === dir && (o.laneIdx | 0) === idx && !U) { const a = ((X.vertical ? o.pos.z - T.P2.z : o.pos.x - T.P2.x)) * dir; return a >= 0 ? T.len * (1 - T.t) + a : -1; }
+    return -1;
+  }
   function _caConsider(c, o, fx, fz, myHalf, look) {
     // `_husk` — a burnt-out wreck standing in the lane IS the car ahead. It is
     // `dead`, but traffic.js already knows what to do with a stationary
@@ -12834,10 +12866,12 @@
     // the queue goes round.
     if (o === c || (o.dead && !o._husk)) return;
     const dx = o.pos.x - c.pos.x, dz = o.pos.z - c.pos.z;   // LIVE pos (same as old full scan)
-    const along = dx * fx + dz * fz;
+    let along = _caCurve ? onCurve(c, o) : -1; const line = along >= 0;      // (round a bend: along the bend)
+    if (!line) along = dx * fx + dz * fz;
     if (along <= 0 || along > look) return;
-    const lat = Math.abs(dx * fz - dz * fx);
+    const lat = line ? 0 : Math.abs(dx * fz - dz * fx);
     if (lat > (c._round || o._round ? Math.min(2.3, myHalfW(c) + vehicleDims(o).width * 0.5 + 0.12) : 2.3)) return;          // (one who steers past something sees how narrow it really is)
+    if (!level(c, o)) return;
     const bumperGap = along - myHalf - vehicleDims(o).length * 0.5;
     if (bumperGap < _caBg) { _caBg = bumperGap; _caBest = o; _caAlong = along; }
   }
@@ -12845,7 +12879,7 @@
     const fx = Math.sin(c.heading), fz = Math.cos(c.heading);
     const myHalf = vehicleDims(c).length * 0.5;
     const look = 8 + Math.abs(c.v) * 1.1;          // speed-scaled lookahead
-    _caBest = null; _caBg = 1e9; _caAlong = 0;
+    _caBest = null; _caBg = 1e9; _caAlong = 0; curveOf(c, look);
     if (CARAHEAD_GRID && _carGrid) {
       // Visit only the cells the lookahead box can reach. Padding by `look` on
       // every side (floor/ceil over the radius — the standard variable-radius

@@ -440,7 +440,7 @@
   // healthy, idle street traffic that may be relocated
   function takeable(c) {
     if (!c.ai || c.dead || c.owned || c.player || !c.road || c._patrolCar || !here(c)) return false;   // never yank a police patrol cruiser
-    if (c.abandoned || c.wreckT > 0 || c.turning || c.npcDriver || c.pullover || c.roadRageTarget || c._routeDrive || c._driveby || (c._rageT || 0) > 0 || c._round || c._drvOut || c._knock || c._uturn) return false;
+    if (c.abandoned || c.wreckT > 0 || c.turning && !(c._rush && c.turning.poly) || c.npcDriver || c.pullover || c.roadRageTarget || c._routeDrive || c._driveby || (c._rageT || 0) > 0 || c._round || c._drvOut || c._knock || c._uturn) return false;
     if ((c.crumple || 0) > 0.05 || c._onFire || c._smoking) return false;   // don't teleport visible wrecks
     // NEVER TELEPORT A CAR WITH PEOPLE IN IT (vehicles.js CAR_OCCUPANCY_REAL).
     // A car near enough to hold real seated rigs is by definition near the
@@ -672,7 +672,7 @@
 
   /* ---- RUSH HOUR: THE HIGHWAY IS FULL ------------------------------------
      From half past six to ten and from half past three to eight (fullest from half past seven to nine and from half past
-     four to seven) every lane of the highway one is on carries a car each twenty metres (of the others one sees, each fifty): whoever is on the way to work.
+     four to seven) every lane of the highway one is on carries a car each twenty metres (where they come from; of those who drive off a quarter, on the others one sees a fifth): whoever is on the way to work.
      They are cars like any other: they follow, change lanes, brake, crash and can be stolen. What makes so many of them cheap:
        - only those within a hundred metres have a body (vehicles.js byForm), the others are drawn by their far form, all of
          them in one draw;
@@ -682,8 +682,8 @@
      A lane is filled where it has a hole of `gap` both ways, whatever made it: he drives on, they turn off, the light is red.
      (random places with a least gap end up a third further apart than that: hence 0.75.)
      ?cfg_RUSH_HOUR=1 is always, 0 is never. CBZ.rushAudit() says what there is. */
-  const RUSH_MOST = { phone: 260, tablet: 320, desktop: 420 }[CBZ.deviceClass] || 420, RUSH_GAP = 20, RUSH_TICK = 0.25;
-  const rushLane = new Map(), rushSeg = [], rushEye = [], rushNear = [], rushFree = [], rushSpot = {};
+  const RUSH_MOST = { phone: 300, tablet: 320, desktop: 420 }[CBZ.deviceClass] || 420, RUSH_GAP = 20, RUSH_TICK = 0.25;
+  const rushLane = new Map(), rushSeg = [], rushEye = [], rushNear = [], rushFree = [], rushTail = [], rushSpot = {};
   let rushT = 0, rushN = 0, rushKm = 0, rushGap = 0, rushPut = 0, rushGone = 0;
   // (on a highway full of people nobody goes over the middle to get past, nor turns round on it: two who did stood across both sides)
   function fullRoad(c) { return rushN > 40 && c.road.district === "highway" && lanesPerDir(c.road) > 1; }
@@ -696,17 +696,26 @@
   function rush(A, ring) {
     const level = rushLevel(), MOST = +CBZ.CONFIG.RUSH_MOST || RUSH_MOST; if (!level && !rushN) return;
     // whose road it is: where he looks from, and where each guest stands
-    const cam = CBZ.camera.position, P = CBZ.player.pos, card = !!CBZ.cardUp; rushEye.length = rushSeg.length = rushFree.length = 0; rushLane.clear(); rushKm = 0;
+    const cam = CBZ.camera.position, P = CBZ.player.pos, card = !!CBZ.cardUp; rushEye.length = rushSeg.length = rushFree.length = rushTail.length = 0; rushLane.clear(); rushKm = 0;
     rushEye.push([cam.x, cam.z, ring.drawR + ring.pad + 90]);
     if (CBZ.net && CBZ.net.isHost && CBZ.net.isHost() && CBZ.netRemoteList) for (const Q of CBZ.netRemoteList([])) if (Q.pos) rushEye.push([Q.pos.x, Q.pos.z, 500]);
     if (level) for (const e of rushEye) {
-      const x = e[0], z = e[1], R = e[2];
-      for (const r of CBZ.roadsNear(x, z, R, rushNear)) {
+      const x = e[0], z = e[1], R = e[2], feed = new Map(), near = CBZ.roadsNear(x, z, R, rushNear);
+      // (who comes round a bend onto the road one is on comes from the road before the bend: that side of it is full as well)
+      for (const r of near) if (r && r.district === "highway" && CBZ.roadBendFor && Math.abs(r.vertical ? x - r.x : z - r.z) < 90) for (let d = -1; d < 2; d += 2) { const b = CBZ.roadBendFor(r, d); if (b && !b.own) feed.set(b.exit, -b.exitDir); }
+      for (const r of near) {
         if (!r || r.district !== "highway" || r.len < 200 || lanesPerDir(r) < 2 || CBZ.roadOpen && !CBZ.roadOpen(r)) continue;
         const off = r.vertical ? x - r.x : z - r.z; if (Math.abs(off) >= R) continue;
-        const c = r.vertical ? r.z : r.x, half = r.len / 2 - 12, ch = Math.sqrt(R * R - off * off), at = r.vertical ? z : x, lo = Math.max(c - half, at - ch), hi = Math.min(c + half, at + ch);
-        if (hi - lo < 20 || rushSeg.some(function (s) { return s.r === r && s.lo <= lo + 1 && s.hi >= hi - 1; })) continue;      // (the list may have it twice)
-        const n = lanesPerDir(r), w = Math.abs(off) < 90 ? 1 : 0.4; rushSeg.push({ r, lo, hi, n, w }); rushKm += (hi - lo) * n * 2 * w / 1000;
+        // (its record goes on past where the asphalt bends away: whoever was put there stood across the bend, against those who came round it)
+        const c = r.vertical ? r.z : r.x, half = r.len / 2 - 12, ch = Math.sqrt(R * R - off * off), at = r.vertical ? z : x, B = CBZ.roadBendFor, b0 = B && B(r, -1), b1 = B && B(r, 1),
+          lo = Math.max(c - half, at - ch, b0 && !b0.own ? b0.along + 8 : -1e9), hi = Math.min(c + half, at + ch, b1 && !b1.own ? b1.along - 8 : 1e9);
+        /* (full where one can tell the cars apart, and all the way out on the side they COME from: nobody can be put on in
+           view, so what drives past him is what was put on out there. Those who drive away thin out; a fifth on the others) */
+        const n = lanesPerDir(r), on = Math.abs(off) < 90;
+        for (let d = -1; d < 2; d += 2) for (const [a, b, w] of on ? [[Math.max(lo, at - 350), Math.min(hi, at + 350), 1], [lo, Math.min(hi, at - 350), d > 0 ? 1 : 0.25], [Math.max(lo, at + 350), hi, d < 0 ? 1 : 0.25]] : [[lo, hi, feed.get(r) === d ? 1 : 0.2]]) {
+          if (b - a < 20 || rushSeg.some(function (s) { return s.r === r && s.d === d && s.lo <= a + 1 && s.hi >= b - 1; })) continue;      // (the list may have it twice)
+          rushSeg.push({ r, d, lo: a, hi: b, n, w }); rushKm += (b - a) * n * w / 1000;
+        }
         if (!rushLane.has(r)) rushLane.set(r, Array.from({ length: n * 2 }, function () { const q = []; q.slow = []; return q; }));
       }
     }
@@ -720,16 +729,22 @@
       let near = false; for (const e of rushEye) { const dx = c.pos.x - e[0], dz = c.pos.z - e[1], R = L ? e[2] + 40 : ring.floor; if (dx * dx + dz * dz < R * R) { near = true; break; } }
       // (and whoever has stood for half a minute with nobody looking, dented or not, is off the road again: he held up all behind him)
       c._rushStood = (c.v || 0) < 0.5 ? (c._rushStood || 0) + RUSH_TICK : 0;
-      if (!near && takeable(c) && hiddenCar(c, ring)) rushFree.push(c);
-      else if (c._rushStood > 30 && !c.owned && !c.player && !c._occRigged && ((c.crumple || 0) > 0.03 || !c.road) && hiddenCar(c, ring)) c._rushOff = true;
+      const off = c._rushStood > 30 && !c.owned && !c.player && !c._occRigged && ((c.crumple || 0) > 0.03 || !c.road);
+      // (his road ends in a town ahead of him: he has arrived. All of them turned round there, or went up one narrow street)
+      const r = c.road, there = L && level && r.len / 2 - (r.vertical ? c.pos.z - r.z : c.pos.x - r.x) * c.dirSign < 130 && !(CBZ.roadContinuation && CBZ.roadContinuation(r, c.dirSign)) && !(CBZ.roadBendFor && CBZ.roadBendFor(r, c.dirSign));
+      if ((!near || there) && takeable(c) && hiddenCar(c, ring)) rushFree.push(c);
+      else if (off) { if (hiddenCar(c, ring)) c._rushOff = true; }
+      // (who stands unseen at a light two hundred metres off is worth more on the empty road before one: the queues at both ends had them all)
+      // (and so is he who drives away and can be seen from nowhere any more)
+      else if (level && takeable(c) && !rushEye.some(function (e) { const dx = c.pos.x - e[0], dz = c.pos.z - e[1], d = Math.hypot(dx, dz); return d < 200 || (c.v || 0) >= 4 && (d < ring.drawR + ring.pad || dx * Math.sin(c.heading) + dz * Math.cos(c.heading) < 0); }) && hiddenCar(c, ring)) rushTail.push(c);
     }
     // his gaps
     rushGap = level && rushKm ? Math.max(RUSH_GAP / level, rushKm * 1000 / MOST) : 1e9;
     let left = card ? MOST : 8;
     if (rushGap < 1000) for (let s = 0, k = (Math.random() * rushSeg.length) | 0; s < rushSeg.length && left > 0; s++) {
-      const S = rushSeg[(s + k) % rushSeg.length], r = S.r, L = rushLane.get(r), least = rushGap / S.w * 0.75;      // (the one he is on is full; those further off carry two fifths of that)
-      for (let li = 0; li < L.length && left > 0; li++) {
-        const Q = L[li], d = li < S.n ? 1 : -1, idx = li % S.n, lane = CBZ.roadLaneCenter(r, d, idx); Q.sort(function (a, b) { return a - b; });
+      const S = rushSeg[(s + k) % rushSeg.length], r = S.r, L = rushLane.get(r), least = rushGap / S.w * 0.75;      // (by its share: see above)
+      for (let idx = 0; idx < S.n && left > 0; idx++) {
+        const d = S.d, Q = L[d > 0 ? idx : S.n + idx], lane = CBZ.roadLaneCenter(r, d, idx); Q.sort(function (a, b) { return a - b; });
         let q = 0, at = S.lo + Math.random() * least;
         while (at < S.hi && left > 0) {
           while (q < Q.length && Q[q] <= at - least) q++;
@@ -750,7 +765,7 @@
     if (rushN) for (let i = CBZ.cityCars.length - 1; i >= 0; i--) { const c = CBZ.cityCars[i]; if (c && c._rushOff) { c._rushOff = false; rushN--; rushGone++; CBZ.cityScrapCar(c); } }
   }
   function rushPutOne(r, x, z, lane, idx, d, ring) {
-    let c = rushFree.pop(); const h = r.vertical ? (d > 0 ? 0 : Math.PI) : (d > 0 ? Math.PI / 2 : -Math.PI / 2);
+    let c = rushFree.pop() || (rushN >= (+CBZ.CONFIG.RUSH_MOST || RUSH_MOST) ? rushTail.pop() : null); const h = r.vertical ? (d > 0 ? 0 : Math.PI) : (d > 0 ? Math.PI / 2 : -Math.PI / 2);
     if (!c) {
       if (rushN >= (+CBZ.CONFIG.RUSH_MOST || RUSH_MOST) || !CBZ.cityMakeCarNote) return false;
       const E = CBZ.cityEcon; try { c = CBZ.cityMakeCarNote(x, z, h, !!r.vertical, E && E.pickCar ? E.pickCar(Math.random() < 0.08) : null, 0.15 + Math.random() * 0.3); } catch (e) { return false; }
@@ -758,7 +773,7 @@
       c._rush = true; c.ai = true; c._cruiseTuned = true; rushN++;
     }
     const S = rushSpot; S.road = r; S.vertical = !!r.vertical; S.dirSign = d; S.lane = lane; S.laneIdx = idx; S.x = x; S.z = z; S.heading = h;
-    c.baseV = 13 + 2 * (lanesPerDir(r) - 1 - idx) + Math.random() * 1.6;      // (the lane by the median goes fastest)
+    c.baseV = 11.5 + 1.8 * (lanesPerDir(r) - 1 - idx) + Math.random() * 1.6;      // (the lane by the median goes fastest)
     CBZ.roadPlace(c, S); c.v = c.baseV * 0.9; c.reckless = false;
     if (CBZ.carOccupancyReseat) CBZ.carOccupancyReseat(c);
     logSpawn(S, "rush", ring); rushPut++;
