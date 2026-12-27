@@ -193,6 +193,7 @@
     A.seat0 = R.seat[A.j.key]; if (!A.seat0) return;
     while (true) {
       yield 1 + rnd(); A.tired = tiredOf(A); A.pace = A.tired > 0.75 ? 1.35 : 1.65;
+      if (A.gone && TEAM[A.j.key] !== A) return;
       if (A.gone || A.lent) { if (A.lent && (A.lentT = (A.lentT || 0) + 1.5) > 110) A.lent = false; continue; }
       if (!CC.live(A)) { A.st = "off"; clear(A); if (hours(A) && CC.near(A.seat0, 46, 9)) yield* arrive(A); else yield 3; continue; }
       if (!CC.fit(A)) { yield 2; continue; }
@@ -210,7 +211,7 @@
       if (r < 0.10) yield* sip(A);
       else if (r < 0.20 && A.j.key !== "front") yield* errand(A);
       else if (r < 0.30 && A.j.key !== "front" && !CHAT) { const B = partner(A); if (B) { CHAT = CC.run(function* () { yield* chat(A, B); }, { name: "talk", keep: function () { return CC.quiet(); }, off: function () { CHAT = null; A.busy = null; B.busy = null; } }); yield [function () { return !CHAT; }, 90]; } }
-      else if (r < 0.34 && A.j.key === "front" && CC.near(A.p.pos, 7)) { yield* CC.standS(A); CC.turn(A, CBZ.player.pos); CC.say(A, pick(["Good to see you, Mr. President.", "Mr. President."])); yield 3; }
+      else if (r < 0.34 && A.j.key === "front" && CC.near(A.p.pos, 7) && (CBZ.now || 0) > (A.met || 0)) { A.met = (CBZ.now || 0) + 300000; yield* CC.standS(A); CC.turn(A, CBZ.player.pos); CC.say(A, pick(["Good to see you, Mr. President.", "Mr. President."])); yield 3; }
     }
   }
   let CHAT = null;
@@ -234,7 +235,7 @@
   function news() {
     const S = W(), M = PG.me(), L = []; if (!S) return null;
     for (let i = S.log.length - 1; i >= 0 && L.length < 6; i--) {
-      const e = S.log[i]; if (S.day - e.d > 40) break; const n = function (id) { const c = S.c[id]; return c ? (/^(USA|UK|UAE)$/.test(c.short) ? "the " : "") + (c.short || c.name) : "them"; };
+      const e = S.log[i]; if (S.day - e.d > 40) break; const n = function (id) { return CC.named(S.c[id]); };
       if (e.k === "war" && (e.c === M || e.t === M)) L.push(["We are at war with " + n(e.c === M ? e.t : e.c) + ".", { people: "My brother is nineteen.", votes: "Wars are popular until they are not.", order: "Then somebody has to do the paper for it.", truth: "I have to say why at two o'clock." }]);
       else if (e.k === "crackdown" && e.c === M) L.push(["They cleared the square last night.", { people: "I know people who were in that square.", votes: "Nobody forgets a picture like that.", order: "It is quiet this morning.", truth: "They want me to say nobody was hurt." }]);
       else if (e.k === "tariff" && e.c === M && e.v > 0) L.push(["He taxed everything from " + n(e.t) + ".", { people: "My groceries went up on Monday.", votes: "The factory towns will love it.", order: "Three phones, all day.", truth: "They ask who pays it. I know who pays it." }]);
@@ -244,11 +245,15 @@
       else if (e.k === "deal" && (e.c === M || e.t === M)) L.push(["They signed with " + n(e.c === M ? e.t : e.c) + ".", { people: "Good. Something good.", votes: "Nobody votes on a trade deal.", order: "Four hundred pages. I read them.", truth: "I get to say something nice today." }]);
       else if (e.k === "war" && e.c !== M) L.push([cap(n(e.c)) + " went into " + n(e.t) + ".", { people: "Those poor people.", votes: "Are we in it?", order: "The phones start in ten minutes.", truth: "Ask me at two." }]);
     }
-    const c = me(); if (c && c.approval < 36) L.push(["Thirty-" + (Math.round(c.approval) % 10) + ". That is the number.", { people: "They are not wrong.", votes: "Do not say it out loud.", order: "Numbers go up and down.", truth: "I can't make that sound good." }]);
+    const c = me(); if (c && c.approval < 36) L.push([Math.round(c.approval) + " percent. That is the number.", { people: "They are not wrong.", votes: "Do not say it out loud.", order: "Numbers go up and down.", truth: "I can't make that sound good." }]);
     if (c && c.approval > 60) L.push(["Did you see the poll?", { people: "He's doing something right.", votes: "I had it framed.", order: "Don't jinx it.", truth: "For once they ask nice questions." }]);
     const wk = [["What time did you leave last night?", { people: "I didn't.", votes: "Ask me after the vote.", order: "Eleven. I was the last.", truth: "What day is it?" }], ["Is the coffee new?", { people: "It was new on Tuesday.", votes: "It is coffee.", order: "I put the date on it.", truth: "No comment." }]];
-    return L.length && rnd() < 0.75 ? pick(L.slice(0, 4)) : pick(wk);
+    wk.push(["Do you still have my stapler?", { people: "You can have it back.", votes: "It is the government's stapler.", order: "It is signed out to you.", truth: "I will neither confirm nor deny." }], ["My mother asked me what I do here.", { people: "Mine tells people I'm a teacher.", votes: "Tell her it polls well.", order: "Tell her you file.", truth: "Tell her it's all true." }], ["You have somewhere to be tonight?", { people: "My daughter's play. I'll miss it.", votes: "A dinner. Two hundred plates.", order: "Here.", truth: "Bed. In theory." }]);
+    // (what they talked about last time is not news)
+    const go = L.length && rnd() < 0.75 ? L.slice(0, 5) : wk, key = function (t) { return t[0].replace(/\d+/g, ""); }, fr = go.filter(function (t) { return SPOKEN.indexOf(key(t)) < 0; }), T = pick(fr.length ? fr : wk); SPOKEN.push(key(T)); if (SPOKEN.length > 5) SPOKEN.shift(); return T;
   }
+  const SPOKEN = [];
+  const ROWS = [["That is easy for you to say.", ["I have not been home since Sunday. Nothing is easy.", "Somebody in here has to say it."], "Then say it to him, not to me."], ["You always do that.", ["Do what? Read what is on the page?", "And you never do."], "Fine. Fine. Put it in writing."], ["Whose side are you on?", ["The side that has to answer the phone.", "There are sides now?"], "Keep your voice down."]];
   /* TWO OF THEM IN THE OUTER OFFICE. One goes over, the other gets up; close together,
      low. When you come in they stop, straighten, and go back to work. */
   function* chat(A, B) {
@@ -256,14 +261,15 @@
     yield* CC.standS(A); yield* CC.standS(B); let there = 0; CC.walk(A, { x: q.x, y: R.y, z: q.z, face: Math.PI / 2 }, function () { there++; }); CC.walk(B, { x: q.x + 0.92, y: R.y, z: q.z, face: -Math.PI / 2 }, function () { there++; }); yield [function () { return there >= 2; }, 45];
     if (!CC.fit(A) || !CC.fit(B) || CC.hyp(A.p.pos, B.p.pos) > 2) return; CC.turn(A, B.p.pos); CC.turn(B, A.p.pos); yield 0.7;
     const L = [[A, T[0]], [B, T[1][B.j.view]]];
-    if (quarrel) L.push([A, "That is easy for you to say."], [B, pick(["I have not been home since Sunday. Nothing is easy.", "Somebody in here has to say it."])], [A, "Then say it to him, not to me."]); else L.push([A, T[1][A.j.view]]);
+    const row = quarrel ? CC.vary("row", ROWS) : null; if (row) L.push([A, row[0]], [B, pick(row[1])], [A, row[2]]); else L.push([A, T[1][A.j.view]]);
     if (quarrel) { CC.pose(A, "foldarms"); face(A, "angry"); face(B, "angry"); }
     let hushed = false;
     for (const l of L) {
       const P = CBZ.player.pos; if (CC.near(A.p.pos, 4.6) && !CC.busy()) { hushed = true; break; } void P;
       if (!CC.fit(l[0])) return; if (heard(A)) CC.say(l[0], l[1]); yield CC.talkT(l[1]) + 0.35;
     }
-    if (hushed) { CC.pose(A, null); CC.turn(A, CBZ.player.pos); CC.turn(B, CBZ.player.pos); CC.pulse(B, "presTug", 0.6); yield 0.5; CC.say(pick([A, B]), pick(["Mr. President.", "Sir."])); yield 1.6; }
+    if (!CC.fit(A) || !CC.fit(B)) return;
+    if (hushed) { CC.pose(A, null); CC.turn(A, CBZ.player.pos); CC.turn(B, CBZ.player.pos); CC.pulse(B, "presTug", 0.6); yield 0.5; CC.say(pick([A, B]), pick(["Mr. President.", "Sir."])); yield 1.6; if (!CC.live(A) || !CC.live(B)) return; }
     else if (quarrel) { CC.pose(A, null); CC.turn(A, B.p.pos.x < A.p.pos.x ? Math.PI / 2 : -Math.PI / 2); yield 0.6; }
     CC.pose(A, null); CC.pose(B, null);
   }
@@ -279,9 +285,9 @@
       for (const k in TEAM) { const A = TEAM[k], d = COST[A.j.view][e.k]; if (d) { A.faith = Math.max(0, Math.min(1, A.faith + d)); if (d < -0.1) A.why = e.k; } }
     }
     SEEN.n = top; const c = me();
-    for (const k in TEAM) { const A = TEAM[k]; if (c.approval < 28) A.faith -= 0.0035; else if (A.faith < 0.8 && c.approval > 52) A.faith += 0.002; if (A.faith < 0.16 && !A.quit && !A.gone && !LEAVER) { A.quit = true; LEAVER = A; } }
+    for (const k in TEAM) { const A = TEAM[k]; if (c.approval < 28) A.faith -= 0.0015; else if (A.faith < 0.8 && c.approval > 52) A.faith += 0.002; if (A.faith < 0.16 && !A.quit && !A.gone && !LEAVER && (CBZ.now || 0) > QUIET) { A.quit = true; LEAVER = A; } }
   }
-  let LEAVER = null;
+  let LEAVER = null, QUIET = 0;                    // (one empty desk at a time: the others stay until somebody is found)
   const WHY = { crackdown: "I saw what they did in that square.", martial: "There are soldiers on my street, sir.", war: "I wrote the words that sent them. I can't write the next ones.", postponed: "You don't get to move an election.", cancelled: "There was supposed to be a vote.", nuke: "I can't look at that map any more.", default: "People lost what they saved. We told them it was safe." };
   /* A LETTER INSTEAD OF A FOLDER */
   function* resign(A) {
@@ -291,12 +297,12 @@
       let q = null; for (const k of [[0, -1.12], [-0.4, -1.14], [0.45, -1.14]]) { const w = onDesk(k[0], 0, k[1]); if (w && PO().standableAt(w.x, w.z, R.y, 0.28)) { q = { x: w.x, y: R.y, z: w.z }; break; } }
       if (!q || !(yield* CC.walkS(A, q))) return; const at = onDesk(0.0, 0.004, -0.40); CC.turn(A, at); yield 0.6; if (!CC.here()) return;
       let L = null; CC.layDown(A.p, at, deskYaw() + Math.PI, { leave: true, touch: function (m) { L = m; } }); yield 1.5; CC.turn(A, CBZ.player.pos);
-      yield* CC.sayS(A, WHY[A.why] || "I don't recognize this place any more."); let r = null, open = true; const UI = CBZ.campaignUI;
+      yield* CC.sayS(A, WHY[A.why] || CC.vary("why", ["I don't recognize this place any more.", "I can't defend it at dinner any more, sir.", "I came here to do some good, sir. I don't think I am."])); let r = null, open = true; const UI = CBZ.campaignUI;
       if (UI && UI.say) { let p = null; try { p = UI.say(A.name, "That's my resignation, sir.", [{ id: "stay", dir: "left", label: "Stay" }, { id: "go", dir: "right", label: "Let them go" }], { actor: A.p, timeout: false }); } catch (e) {} if (p && p.then) { p.then(function (c) { r = c; open = false; }); yield [function () { return !open || !CC.here(); }, 45]; if (open && UI.clearDialogue) UI.clearDialogue(); } }
-      A.quit = false; if (LEAVER === A) LEAVER = null;
+      A.quit = false; if (LEAVER === A) LEAVER = null; QUIET = (CBZ.now || 0) + 720000;
       if (r === "stay" && A.faith + 0.012 * me().approval + 0.2 * (1 - A.hot) > 0.62) { A.faith = 0.42; yield* CC.sayS(A, "Until the end of the month. Not a day more."); let ok = 0; CC.take(A.p, at, deskYaw() + Math.PI, "folder:manila", { touch: function () { if (L) CC.free(L); L = null; }, end: function () { ok = 1; } }); yield [function () { return ok; }, 3]; return; }
       yield* CC.sayS(A, r === "stay" ? "I can't, sir. I'm sorry." : "Thank you, sir. Good luck."); const m = L; CC.run(function* () { yield 90; }, { off: function () { if (m) CC.free(m); } });
-      if (PG.news) PG.news("White House " + A.title.toLowerCase() + " " + A.name + " quits", { cat: "WASHINGTON" }); try { CBZ.politics && CBZ.politics.event && CBZ.politics.event("staff-quit", {}); } catch (e) {}
+      if (PG.news) PG.news("White House " + A.title.toLowerCase() + " " + A.name + " quits", { cat: String(me().capital || "Washington").toUpperCase() }); try { CBZ.politics && CBZ.politics.event && CBZ.politics.event("staff-quit", {}); } catch (e) {}
       yield* pack(A);
     } finally { if (CC.live(A) && CC.holding(A.p) !== "box") CC.drop(A.p); A.busy = null; A.quit = false; if (LEAVER === A) LEAVER = null; }
   }
@@ -305,10 +311,11 @@
     A.leaving = true; A.busy = "pack"; const s = A.seat0, F = { x: Math.sin(s.face), z: Math.cos(s.face) }; yield* CC.standS(A);
     let q = null; for (const k of [[1.5, 0], [1.45, 0.45], [1.45, -0.45], [0.15, 0.95], [0.15, -0.95]]) { const x = s.x + F.x * k[0] + F.z * k[1], z = s.z + F.z * k[0] - F.x * k[1]; if (PO().standableAt(x, z, s.y, 0.28)) { q = { x: x, y: s.y, z: z }; break; } }
     if (q) yield* CC.walkS(A, q); if (!CC.fit(A)) return; CC.turn(A, { x: s.x + F.x * 0.7, z: s.z + F.z * 0.7 }); yield 0.6;
-    const bx = { x: s.x + F.x * 0.86, y: topY(s), z: s.z + F.z * 0.86 }, box = CC.put("box", bx, s.face), f = CC.fwd(A.p);
+    // (the box on the part of the desk he can reach from where he stands)
+    const dx = s.x + F.x * 0.7 - A.p.pos.x, dz = s.z + F.z * 0.7 - A.p.pos.z, dl = Math.hypot(dx, dz) || 1, dk = Math.min(dl, 0.60) / dl, bx = { x: A.p.pos.x + dx * dk, y: topY(s), z: A.p.pos.z + dz * dk }, box = CC.put("box", bx, s.face), f = CC.fwd(A.p);
     for (let i = 0; i < 3; i++) {                    // the picture, the mug, the last drawer
-      const side = (i - 1) * 0.42; let ok = 0;
-      CC.touch(A.p, { arm: i % 2 ? "l" : "r", into: 0.5, hold: 0.25, out: 0.5, grip: "grip", at: { x: bx.x - F.x * 0.25 + F.z * side, y: bx.y + 0.05, z: bx.z - F.z * 0.25 - F.x * side }, n: { x: 0, y: 1, z: 0 }, f: { x: f.x, y: -0.4, z: f.z }, touch: function () { CC.sfx(i === 1 ? "paper" : "cloth", bx, 0.4); if (i === 1 && A.desk) clear(A); }, end: function () { ok = 1; } }); yield [function () { return ok; }, 3]; yield 0.15;
+      const side = (i % 2 ? 1 : -1) * (0.26 + i * 0.05); let ok = 0;
+      CC.touch(A.p, { arm: i % 2 ? "l" : "r", into: 0.5, hold: 0.25, out: 0.5, grip: "grip", at: { x: bx.x - f.x * 0.06 + f.z * side, y: bx.y + 0.05, z: bx.z - f.z * 0.06 - f.x * side }, n: { x: 0, y: 1, z: 0 }, f: { x: f.x, y: -0.4, z: f.z }, touch: function () { CC.sfx(i === 1 ? "paper" : "cloth", bx, 0.4); if (i === 1 && A.desk) clear(A); }, end: function () { ok = 1; } }); yield [function () { return ok; }, 3]; yield 0.15;
     }
     clear(A); CC.free(box); CC.carry(A.p, "box"); CC.sfx("cloth", bx, 0.4); yield 0.8;
     const B = partner(A); if (B && CC.fit(B)) { CC.pose(B, "presTable"); yield 0.6; if (heard(A)) { CC.say(B, pick(["You were good at this, " + first(A.name) + ".", "Call me when you land somewhere.", "I can't believe it."])); yield 2.2; CC.say(A, pick(["Look after yourself.", "Turn the light off when you go."])); yield 1.6; } }
@@ -351,7 +358,7 @@
     team(); if ((wT -= 1) <= 0) { wT = 4; weigh(); }
     for (const k in TEAM) {
       const A = TEAM[k];
-      if (A.gone && !CC.live(A) && today() >= A.back) { TEAM[k] = fresh(A.j, (A.n | 0) + 1); RUN[k] = null; }
+      if (A.gone && !CC.live(A) && today() >= A.back) { TEAM[k] = fresh(A.j, (A.n | 0) + 1); if (RUN[k] && !RUN[k].done) RUN[k].stop("replaced"); RUN[k] = null; }
       if (!RUN[k] || RUN[k].done) { const B = TEAM[k]; if (CC.near(R.oval, 60, 12) || CC.live(B)) RUN[k] = CC.run(function* () { yield* life(B); yield 5; }, { name: "life:" + k, off: function () { B.busy = null; } }); }
     }
     // nothing waits for ever on somebody's arm

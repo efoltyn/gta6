@@ -530,6 +530,16 @@
   function* standS(A) { if (A.st !== "sit") return; stand(A); yield [function () { return upYet(A); }, 5]; }
   function* sayS(A, line, extra) { say(A, line); yield talkT(line) + (extra || 0); }
 
+  /* A COUNTRY, AS PEOPLE SAY IT: the map's short names are cut to fit a map. */
+  const LONG = [[/^N\. /, "North "], [/^S\. /, "South "], [/^W\. /, "West "], [/^Eq\. /, "Equatorial "], [/ Rep\.$/, " Republic"], [/ Is\.$/, " Islands"], [/^New Hamp\.$/, "New Hampshire"], [/^CAR$/, "Central African Republic"], [/^PNG$/, "Papua New Guinea"]];
+  function named(c) {
+    if (!c) return "them"; let n = c.short || c.name; for (const k of LONG) n = n.replace(k[0], k[1]);
+    return (/^(USA|UK|UAE|Philippines|Netherlands|Maldives|Bahamas|Gambia|Central African|.* Republic$|.* Islands$)/.test(n) && !/^Czech/.test(n) ? "the " : "") + n;
+  }
+  // one of these, and not the one it was last time
+  const LAST = {};
+  function vary(key, L) { let i = Math.floor(Math.random() * L.length) % L.length; if (L.length > 1 && LAST[key] === L[i]) i = (i + 1) % L.length; LAST[key] = L[i]; return L[i]; }
+
   // =============================================================== WHERE
   let RM = null;
   function room(key, y) {
@@ -558,7 +568,7 @@
 
   CBZ.presCast = {
     run: run, walkS: walkS, sitS: sitS, standS: standS, sayS: sayS, hire: hire, mint: mint, come: come, adopt: adopt, release: release, vanish: vanish, go: go, walk: walk, turn: turn, sit: sit, stand: stand, upYet: upYet,
-    pose: setPose, pulse: pulse, say: say, talkT: talkT, live: live, fit: fit, carry: carry, drop: drop, holding: holding, layDown: layDown, take: take, give: give, knock: knock, shake: shake, touch: touch, point: point, setDown: setDown, wipe: wipe, chOf: chOf,
+    pose: setPose, pulse: pulse, say: say, talkT: talkT, live: live, fit: fit, carry: carry, drop: drop, holding: holding, layDown: layDown, take: take, give: give, knock: knock, shake: shake, touch: touch, point: point, setDown: setDown, wipe: wipe, chOf: chOf, named: named, vary: vary,
     thing: thing, free: free, put: put, room: room, seats: seats, near: near, unseen: unseen, seated: seated, quiet: quiet, busy: busy, here: here, sfx: sfx, hyp: hyp, playing: playing, fwd: fwd,
     list: LIST, log: LOG, tasks: function () { return TASKS.map(function (t) { return t.name + ":" + t.t.toFixed(0); }); }, handErr: function () { return REACH.map(function (r) { return r.err; }); }, KINDS: Object.keys(HELD), POSES: Object.keys(SPEC),
     audit: function () { return { cast: LIST.map(function (A) { return [A.key, A.st, A.p ? [+A.p.pos.x.toFixed(1), +(A.p.pos.y || 0).toFixed(1), +A.p.pos.z.toFixed(1)] : null, holding(A.p)]; }), tasks: TASKS.map(function (t) { return t.name; }), props: made, reach: REACH.length }; },

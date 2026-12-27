@@ -34,7 +34,7 @@
   const W = function () { return PG.state(); }, me = function () { const S = W(); return S ? S.c[PG.me()] : null; };
   const hour = function () { return CBZ.citySunHour ? CBZ.citySunHour() : 12; }, today = function () { return CBZ.dayCount ? CBZ.dayCount() | 0 : 0; };
   const rnd = Math.random, pick = function (a) { return a[Math.floor(rnd() * a.length) % a.length]; }, LIGHT = !!CBZ.touchMode, cap = function (s) { return s.charAt(0).toUpperCase() + s.slice(1); };
-  const cname = function (id) { const c = W().c[id], n = c ? c.short || c.name : "them"; return (/^(USA|UK|UAE)$/.test(n) ? "the " : "") + n; }, place = function (p) { const q = W().p[p]; return q ? q.name : "the coast"; };
+  const cname = function (id) { return CC.named(W().c[id]); }, place = function (p) { const q = W().p[p]; return q ? q.name : "the coast"; };
   const men = function (n) { n = Math.max(0, Math.round(n)); if (n < 100) return String(n); const k = n < 10000 ? 50 : 1000; return String(Math.round(n / k) * k).replace(/\B(?=(\d{3})+$)/g, ","); };
 
   // ---- the room, as presidency.js built it
@@ -135,7 +135,7 @@
       L.push("We have lost " + men(u.dead) + " people. They have lost " + men(F.dead) + "."); const g = S.log.filter(function (x) { return x.k === "took" && ((x.c === u.id && x.from === F.id) || (x.from === u.id && x.c === F.id)); }), last = g[g.length - 1];
       if (last) L.push(told(last)); else L.push("Nobody has moved the line yet."); if (u.div < 2 || u.supply < 0.7) L.push(u.supply < 0.7 ? "The army is short of everything, sir." : "There is not much army left to send."); return L;
     }
-    if (c.e) { const l = told(c.e); if (l) L.push(l); } if (F) { const r = Math.round(S.rel[u.id][F.id]); L.push(r < -50 ? "They have hated us for a while. This is not an accident." : r < 0 ? "They have not said a word about it." : "Their man in Washington says it was a mistake."); if (F.nukes) L.push("And they have the bomb. I would keep that in mind."); } return L;
+    if (c.e) { const l = told(c.e); if (l) L.push(l); } if (F) { const r = Math.round(S.rel[u.id][F.id]); L.push(r < -50 ? "They have hated us for a while. This is not an accident." : r < 0 ? "They have not said a word about it." : "Their ambassador says it was a mistake."); if (F.nukes) L.push("And they have the bomb. I would keep that in mind."); } return L;
   }
   function choice(c) {
     const u = me(), t = c.foe, F = W().c[t], gen = u.cab.general, hawk = gen ? gen.hawk : 0.5;
@@ -171,9 +171,10 @@
     if (T && pickUp(T)) {
       yield 1.4; CC.say(T, pick(["Say again. Slowly.", "Go ahead, I'm writing.", "Who confirmed it?", "How many?"])); yield 2.4; hangUp(T); yield 1.4;
       if (G && G.st === "stand") {
-        const f = front(T.chair, 0.92, -0.05), back = { x: T.chair.x - Math.sin(T.chair.face) * 0.95, y: R.y, z: T.chair.z - Math.cos(T.chair.face) * 0.95 }, q = PO().standableAt(back.x, back.z, R.y, 0.28) ? back : null; void f;
+        // (at her shoulder, on the side the telephone is not; behind the chair if there is no room there)
+        const by = [[-0.58, 0.46], [-0.66, 0.30], [-0.40, 0.66], [-0.86, 0.12]].map(function (k) { const w = front(T.chair, k[0], k[1]); return { x: w.x, y: R.y, z: w.z }; }), q = by.find(function (w) { return PO().standableAt(w.x, w.z, R.y, 0.26); }) || null;
         if (q && (yield* CC.walkS(G, q, { speed: 2.1 })) && CC.fit(T)) {
-          CC.turn(G, T.chair); CC.say(T, ev.k === "nuke" || ev.k === "war" ? "Now. Go." : "For the front."); yield 0.4; let ok = 0; const hand = { x: T.chair.x + Math.cos(T.chair.face) * 0.36, y: R.top + 0.10, z: T.chair.z - Math.sin(T.chair.face) * 0.36 };
+          CC.turn(G, T.chair); CC.say(T, ev.k === "nuke" || ev.k === "war" ? "Now. Go." : ev.k === "peace" || ev.k === "capitulated" ? "Read it twice. It's real." : ev.k === "incident" ? "He won't like this one." : /^We lost|hit /.test(ev.line) ? CC.vary("legs", ["It's bad. Take it.", "Straight to him."]) : CC.vary("legs", ["Take him this.", "It's confirmed. Go."])); yield 0.4; let ok = 0; const hand = Object.assign(front(T.chair, 0.02, 0.40), { y: R.top + 0.16 });
           CC.take(G.p, hand, T.chair.face, "folder:red", { end: function () { ok = 1; } }); yield [function () { return ok; }, 3];
           const n = { x: L.p.pos.x - R.c.x, z: L.p.pos.z - R.c.z }, l = Math.hypot(n.x, n.z) || 1, near = [{ x: L.p.pos.x - n.x / l * 0.95, z: L.p.pos.z - n.z / l * 0.95 }, { x: L.p.pos.x - n.z / l * 0.95, z: L.p.pos.z + n.x / l * 0.95 }, { x: L.p.pos.x + n.z / l * 0.95, z: L.p.pos.z - n.x / l * 0.95 }].find(function (k) { return PO().standableAt(k.x, k.z, R.y, 0.28); });
           if (near && CC.fit(L) && (yield* CC.walkS(G, { x: near.x, y: R.y, z: near.z }, { speed: 2.1 })) && CC.fit(L)) { CC.turn(G, L.p.pos); CC.turn(L, G.p.pos); yield 0.45; let g2 = 0; CC.drop(L.p); CC.give(G.p, L.p, { end: function () { g2 = 1; } }); yield [function () { return g2; }, 4]; yield 1.0; }
@@ -206,9 +207,11 @@
 
   // ================================================================ YOU ARE WANTED
   const LINES = { war: "It's war, sir. They want you in the Situation Room.", nuke: "Somebody used a bomb, sir. Situation Room. Now.", strike: "They hit us, sir. Situation Room.", incident: "Something happened, sir. The watch wants you downstairs in the Residence.", coupFailed: "Part of the army moved last night, sir. The General is waiting downstairs." };
+  const WHAT = ["There was shooting on the line, sir.", "The Bureau found a spy ring, sir.", "Somebody took one of our ships, sir.", "We lost a drone, sir. It didn't fall down by itself."];
   function fetch(c) {
-    c.fetched = true; const O = PO(); if (!O) return; MEM.asked[c.k + ":" + c.foe] = today();
-    const ask = function (V) { if (C !== c || c.done) return; O.offer({ id: "house:watch:" + c.k + ":" + c.day, topic: "security", via: "aide", urgent: true, who: { name: V ? V.name : "Your aide", role: "aide" }, body: V && V.p || undefined, expires: 90, line: LINES[c.k] || LINES.incident,
+    c.fetched = true; if (c.k === "incident" && MEM.last && (CBZ.now || 0) - MEM.last < 540000) return; MEM.last = CBZ.now || 0;      // (small things wait for the next time you go down)
+    const O = PO(); if (!O) return; MEM.asked[c.k + ":" + c.foe] = today();
+    const ask = function (V) { if (C !== c || c.done) return; O.offer({ id: "house:watch:" + c.k + ":" + c.day, topic: "security", via: "aide", urgent: true, who: { name: V ? V.name : "Your aide", role: "aide" }, body: V && V.p || undefined, expires: 90, line: c.k === "incident" && c.e && WHAT[c.e.kind | 0] ? WHAT[c.e.kind | 0] + " The watch has it downstairs." : LINES[c.k] || LINES.incident,
       yes: { label: "I'm coming", reply: "They're all in there, sir.", run: function () {} }, no: { label: "Tell the General to handle it", reply: "I'll tell him.", run: function () { c.brief = true; } } }); };
     if (CBZ.presWing && CC.here()) CBZ.presWing.fetch(ask); else ask(null);
   }

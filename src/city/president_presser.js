@@ -30,7 +30,7 @@
   const W = function () { return PG.state(); }, me = function () { const S = W(); return S ? S.c[PG.me()] : null; };
   const hour = function () { return CBZ.citySunHour ? CBZ.citySunHour() : 12; }, today = function () { return CBZ.dayCount ? CBZ.dayCount() | 0 : 0; };
   const rnd = Math.random, pick = function (a) { return a[Math.floor(rnd() * a.length) % a.length]; }, LIGHT = !!CBZ.touchMode;
-  const cname = function (id) { const c = W().c[id]; const n = c ? c.short || c.name : "them"; return (/^(USA|UK|UAE)$/.test(n) ? "the " : "") + n; }, cap = function (s) { return s.charAt(0).toUpperCase() + s.slice(1); };
+  const cname = function (id) { return CC.named(W().c[id]); }, cap = function (s) { return s.charAt(0).toUpperCase() + s.slice(1); };
 
   // who they are: what each one asks about first, and how hard
   const CORPS = [
@@ -116,10 +116,11 @@
       if (b.you) {
         if (!atPod(1.9)) { if ((b.gone += 0.2) > 1.6) break; } else b.gone = 0;
         if (b.floor) { const A = b.floor; b.floor = null; b.idle = 0; yield* question(A, b); b.n++; raise(b, true); continue; }
-        if (b.idle > 11) { b.idle = 2; const A = pick(b.reps.filter(up)) || null; if (A) { CC.say(A, pick(["Mr. President!", "Sir! Over here!", "Mr. President, one question!"])); A.skip += 0.2; } }
+        if (!b.reps.some(function (A) { return A.hand && CC.fit(A); })) { if (b.idle > 1.6) break; continue; }                    // (nobody has anything left to ask)
+        if (b.idle > 11) { b.idle = 2; if ((b.nag = (b.nag || 0) + 1) > 4) break; const A = pick(b.reps.filter(up)) || null; if (A) { CC.say(A, pick(["Mr. President!", "Sir! Over here!", "Mr. President, one question!"])); A.skip += 0.2; } }
       } else {
         if (atPod(1.5)) { b.you = true; if (b.boss) { CC.say(b.boss, "I'll let him tell you himself."); CC.walk(b.boss, R.aside); } b.idle = 0; continue; }         // (you walked in on her: it is yours)
-        if (b.idle > 2.2) { const A = b.reps.filter(up)[0]; b.idle = 0; if (A) { yield* hers(A, b); } b.n++; raise(b, true); }
+        if (b.idle > 2.2) { const A = b.reps.filter(up)[0]; b.idle = 0; if (!A) break; yield* hers(A, b); b.n++; raise(b, true); }
       }
     }
     b.st = "end"; raise(b, false);
@@ -195,8 +196,8 @@
   // hers: what she is allowed to say
   function* hers(A, b) {
     const Q = questions(A)[0], S = b.boss; if (!Q || !S || !CC.fit(S)) return; hush(b, A); A.done = true; b.used[Q.k] = 1; CC.turn(S, A.p.pos); CC.say(S, A.name.split(" ")[0] + "."); yield 1.0; CC.stand(A); CC.carry(A.p, "pad"); yield 1.3; yield* CC.sayS(A, Q.q, 0.4);
-    CC.turn(S, room().spot.face); yield* CC.sayS(S, pick(["The President is aware of it.", "I'd refer you to what he said last week.", "He is focused on the country.", "I don't have anything on that.", "He'll have something for you soon."]), 0.3);
-    if (A.bite > 0.6) { yield* CC.sayS(A, pick(["Where is he?", "Why isn't he here?", "Is he in the building?"]), 0.2); yield* CC.sayS(S, pick(["Working.", "Next."]), 0.2); } A.like = Math.max(0, A.like - 0.03); b.ans.push({ k: Q.k, st: "hers", q: Q.q, by: A }); yield* seatAgain(A);
+    CC.turn(S, room().spot.face); yield* CC.sayS(S, CC.vary("hers", ["The President is aware of it.", "I'd refer you to what he said last week.", "He is focused on the country.", "I don't have anything on that.", "He'll have something for you soon."]), 0.3);
+    if (A.bite > 0.6) { yield* CC.sayS(A, CC.vary("where", ["Where is he?", "Why isn't he here?", "Is he in the building?"]), 0.2); yield* CC.sayS(S, pick(["Working.", "Next."]), 0.2); } A.like = Math.max(0, A.like - 0.03); b.ans.push({ k: Q.k, st: "hers", q: Q.q, by: A }); yield* seatAgain(A);
   }
   // you have turned your back: they are all up
   function* shout(b) {
@@ -210,7 +211,7 @@
     if (!PG.news || !W()) return; let t = null; const L = b ? b.ans : [];
     const duck = L.filter(function (x) { return x.st === "duck"; }), flip = L.find(function (x) { return x.flip === "deny" || x.flip === "own"; }), loud = L.find(function (x) { return x.label && (x.st === "hard" || x.st === "deny"); }), kind = L.find(function (x) { return x.label; });
     if (!b || !b.you) t = "President stays upstairs as the press waits"; else if (flip) t = flip.flip === "deny" ? "President denies his own words to the press" : "President changes his answer: \"" + flip.label + "\""; else if (duck.length >= 2) t = "President ducks " + duck.length + " questions in one hour"; else if (loud) t = "\"" + loud.label + "\": the President faces the press"; else if (kind) t = "President to the press: \"" + kind.label + "\"";
-    if (t) PG.news(t, { cat: "WASHINGTON" });
+    if (t) PG.news(t, { cat: String(me().capital || "Washington").toUpperCase() });
   }
   function over(why) {
     const b = B; if (!b) return; B = null; if (b.asking && UI() && UI().clearDialogue) { try { UI().clearDialogue(); } catch (e) {} }

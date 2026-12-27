@@ -81,6 +81,9 @@
       if (floor && inO && door) { const dx = door.door.x - p.x, dz = door.door.z - p.z, l = Math.hypot(dx, dz) || 1, q = { x: p.x + dx / l * Math.min(1.8, l * 0.5), y: D.y, z: p.z + dz / l * Math.min(1.8, l * 0.5) }; if (Math.hypot(q.x - D.x, q.z - D.z) > 1.0) { goTo(q, 3.4, function () { halt("guard", 6); D.face = door.door; bark(3); }); return; } halt("guard", 4); D.face = door.door; bark(2 + (rnd() * 3 | 0)); return; }
       if (floor && pd > 2.4) { goTo(near(p, 1.2) || { x: p.x, y: D.y, z: p.z }, 3.6, function () { halt("guard", 4); D.face = null; bark(2); }); return; } halt("guard", 4); return;
     }
+    // at a table with people talking, or before the press, he knows to lie down
+    const K = CBZ.presCabinet && CBZ.presCabinet.state(), hush = (K && K.st === "talk") || (CBZ.presPresser && CBZ.presPresser.on()) || (CBZ.presSitroom && CBZ.presSitroom.on() && CBZ.presSitroom.inside());
+    if (hush && floor && pd < 9) { if (pd > 2.3) { const q = near(p, 1.5); if (q && goTo(q, 1.1, function () { halt("lie", 20); })) return; } halt("lie", 16); return; }
     // somebody has come in: he goes and finds out who
     if (!night && D.st !== "sleep") for (const A of CC.list) {
       const a = A.p; if (!a || a.dead || !a.pos || D.met[A.key] === today() || Math.abs((a.pos.y || 0) - D.y) > 1.2 || Math.hypot(a.pos.x - D.x, a.pos.z - D.z) > 5.2) continue; D.met[A.key] = today(); const bad = sour(A);
@@ -100,13 +103,16 @@
     if (r < 0.45) { const q = spotBy(D, D.y, 1.2, 3.4, 0.4); if (q && goTo(q, 0.9, function () { halt("sniff", 2.5 + rnd() * 2); })) return; } halt(r < 0.75 ? "lie" : "sit", 8 + rnd() * 14);
   }
   function near(q, r) { const y = Math.abs((q.y || D.y) - D.y) < 1.6 ? D.y : q.y; return spotBy(q, y, r, r + 0.5, 0.34); }
-  function pet() {
-    if (!D) return; D.petT = 2.6; D.happyT = 5; D.love = Math.min(1, D.love + 0.09); D.bore = 0; D.growl = 0; if (D.st === "go") { D.path = null; } halt("sit", 6); D.face = P().pos; CC.sfx("cloth", D, 0.25);
+  function pet(again) {
+    if (!D) return; const p0 = P().pos, away = Math.hypot(p0.x - D.x, p0.z - D.z);
+    // out of your reach he comes to your hand first
+    if (away > 0.95 && !again) { const q = near(p0, 0.62); if (q && Math.hypot(q.x - p0.x, q.z - p0.z) < 1.05 && goTo(q, 2.2, function () { halt("sit", 5); D.face = P().pos; if (Math.hypot(P().pos.x - D.x, P().pos.z - D.z) < 1.35) pet(true); })) { D.happyT = 3; return; } if (away > 1.35) { D.face = p0; D.happyT = 2; return; } }
+    D.petT = 2.6; D.happyT = 5; D.love = Math.min(1, D.love + 0.09); D.bore = 0; D.growl = 0; if (D.st === "go") { D.path = null; } halt("sit", 6); D.face = P().pos; CC.sfx("cloth", D, 0.25);
     const c = CBZ.playerChar; if (c && c.group) { const b = { pos: P().pos, char: c, group: c.group }, dx = D.x - b.pos.x, dz = D.z - b.pos.z, l = Math.hypot(dx, dz) || 1, F = { x: dx / l, y: -0.5, z: dz / l }; CC.touch(b, { arm: "r", into: 0.45, hold: 1.3, out: 0.5, grip: "plant", n: { x: 0, y: 1, z: 0 }, f: F, at: function (out, R) { const q = dHead(), u = Math.max(0, R.t - R.into); out.set(q.x - Math.cos(D.h) * 0.16 * (0.5 + 0.5 * Math.sin(u * 5)), q.y + 0.08, q.z - Math.sin(D.h) * 0.16 * (0.5 + 0.5 * Math.sin(u * 5))); } }); }
   }
-  let dT = 0;
+  let dT = 0, T0 = null;
   function tickDog(dt) {
-    if (!D) { if ((dT -= dt) > 0) return; dT = 2; const o = oval(); if (o && CC.near(o, 26, 7) && CC.seated() && (CC.unseen({ x: o.x, y: o.floorY, z: o.z }) || CC.near(o, 7, 2))) make(); return; }
+    if (!D) { if ((dT -= dt) > 0) return; dT = 2; const o = oval(); if (!o || !CC.seated()) return; const q = { x: o.x, y: o.floorY, z: o.z }; if (T0 == null) T0 = CBZ.now || 0; if (CC.near(q, 26, 7) && ((CBZ.now || 0) - T0 < 9000 || CC.unseen(q))) make(); return; }      // (he is there when you first sit down, and never arrives out of the air)
     const pd = Math.hypot(P().pos.x - D.x, P().pos.z - D.z); if (pd > 70) { if ((D.off = (D.off || 0) + dt) > 20 && D.st !== "sleep") { const q = hearth(); if (q && CC.unseen(D)) { D.x = q.x; D.y = q.y; D.z = q.z; halt("lie", 20); } D.off = 0; } D.rig.group.visible = pd < 110; return; }
     D.rig.group.visible = true; D.off = 0;
     if (D.st !== "go" && (D.t -= dt) <= 0) { D.t = 0.6; think(); } move(dt);
@@ -120,7 +126,7 @@
   }
   const I = CBZ.interactions, DT = { x: 0, y: 0, z: 0, kind: "presdog" };
   if (I && I.registerZone) I.registerZone({ id: "pres-dog", kind: "presdog", radius: 2.3, prio: 6, thumb: true, campaignSafe: true, find: function (px, pz) { if (!D || CC.busy() || D.st === "guard" || Math.abs(P().pos.y - D.y) > 1.4 || Math.hypot(D.x - px, D.z - pz) > 2.3) return null; DT.x = D.x; DT.y = D.y + 0.6; DT.z = D.z; return DT; },
-    options: [{ id: "pres-dog-pet", slot: "e", prio: 6, campaignSafe: true, label: function () { return "Pet " + (D ? D.name : ""); }, onSelect: pet }, { id: "pres-dog-stay", slot: "i", prio: 5, campaignSafe: true, label: function () { return D && D.stay ? "Come" : "Stay"; }, onSelect: function () { if (!D) return; D.stay = !D.stay; if (D.stay) { halt("sit", 12); D.face = P().pos; } else { D.t = 0; D.happyT = 2; } } }] });
+    options: [{ id: "pres-dog-pet", slot: "e", prio: 6, campaignSafe: true, label: function () { return "Pet " + (D ? D.name : ""); }, onSelect: function () { pet(); } }, { id: "pres-dog-stay", slot: "i", prio: 5, campaignSafe: true, label: function () { return D && D.stay ? "Come" : "Stay"; }, onSelect: function () { if (!D) return; D.stay = !D.stay; if (D.stay) { halt("sit", 12); D.face = P().pos; } else { D.t = 0; D.happyT = 2; } } }] });
 
   // ================================================================ THE STEWARD
   const CUP = { m: null, at: null, day: -1, t: 0, full: false, kind: "Coffee" }, SV = { done: {}, left: 0, task: null };
@@ -139,7 +145,7 @@
       const was = CUP.full, m = CUP.m; let ok = 0; if (was) SV.left++; else SV.left = 0; CC.say(A, was ? (SV.left > 1 ? "You never drink it, sir." : "This one's gone cold, sir.") : "I'll take that, sir."); CC.setDown(A.p, m, CUP.at, onT(-0.02), { fetch: true, end: function () { ok = 1; } }); yield [function () { return ok; }, 4]; CUP.m = null; pour(m, true); CC.free(m); yield 0.3;
     }
     const spot = cupSpot() || at, m2 = CC.put("mug", onT(0.06), w.deskYaw()), cup = T && T.children; pour(m2, true); let ok = 0; void cup; CC.setDown(A.p, m2, onT(0.06), spot, { end: function () { ok = 1; } }); yield 0.7; const k = SV.left > 1 && kind === "Coffee" ? "Tea" : kind;
-    if (CC.near(A.p.pos, 7)) CC.say(A, k !== kind ? "Tea today, sir. You leave the coffee." : hour() > 12 ? "Something warm, sir. It's a long one today." : me().approval < 38 ? "Coffee, sir. I made it strong." : "Your coffee, sir."); yield [function () { return ok; }, 4]; CUP.m = m2; CUP.at = { x: spot.x, y: spot.y, z: spot.z }; CUP.kind = k; CUP.t = 0; CUP.full = true;
+    if (CC.near(A.p.pos, 7)) CC.say(A, k !== kind ? "Tea today, sir. You leave the coffee." : hour() > 12 ? "Something warm, sir. It's a long one today." : me().approval < 38 ? "Coffee, sir. I made it strong." : "Your coffee, sir."); yield [function () { return ok; }, 4]; CUP.m = m2; CUP.at = spot; CUP.kind = k; CUP.t = 0; CUP.full = true;
     if (D && Math.hypot(D.x - A.p.pos.x, D.z - A.p.pos.z) < 3 && rnd() < 0.6) { yield 1.4; CC.turn(A, D); CC.say(A, "Not for you, " + D.name + "."); yield 1.4; } yield 0.5; yield* CC.walkS(A, wait);
   }
   // (one tray and one folder at the desk's end at a time)
@@ -209,6 +215,6 @@
     if ((h > 19.9 || h < 1) && CM.day !== d && !(CM.wait > 0) && !clean && CC.near(R.oval, 40, 9)) cleanUp();
   });
   const FIRST = today();
-  CBZ.presHouse = { dog: function () { return D; }, steward: steward, cleaner: cleaner, pet: pet, drink: drink, _coffee: coffee, _clean: cleanUp, _make: make, _tops: tops,
+  CBZ.presHouse = { dog: function () { return D; }, steward: steward, cleaner: cleaner, pet: function () { pet(); }, drink: drink, _coffee: coffee, _clean: cleanUp, _make: make, _tops: tops,
     audit: function () { return { dog: D ? [D.name, D.st, D.pose, +D.x.toFixed(1), +D.y.toFixed(1), +D.z.toFixed(1), +D.love.toFixed(2)] : null, cup: CUP.m ? [CUP.kind, CUP.full, +CUP.t.toFixed(0)] : null, steward: ST ? ST.st : null, cleaner: CL ? CL.st : null, rake: G.task ? G.n : null }; } };
 })();

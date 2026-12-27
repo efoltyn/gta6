@@ -31,7 +31,7 @@
   const W = function () { return PG.state(); }, me = function () { const S = W(); return S ? S.c[PG.me()] : null; };
   const hour = function () { return CBZ.citySunHour ? CBZ.citySunHour() : 12; }, today = function () { return CBZ.dayCount ? CBZ.dayCount() | 0 : 0; };
   const pct = function (v) { return (Math.round(v * 10) / 10).toString().replace(/\.0$/, ""); };
-  const cname = function (id) { const c = W().c[id]; return c ? (/^(USA|UK|UAE)$/.test(c.short) ? "the " : "") + (c.short || c.name) : "them"; };
+  const cname = function (id) { return CC.named(W().c[id]); };
 
   // ---- the room, measured off the house itself
   let RM = null;
@@ -126,7 +126,7 @@
     MEM.met = today();
     const items = agenda(); if (!items.length) return false;
     if (!you && !close(34)) { settle(items, true); return true; }           // (nobody is near enough to see or hear it: it is held all the same)
-    M = { st: "gather", you: !!you, at: {}, lent: {}, items: items, props: [], left: [], hot: null, t0: 0, spots: [] };
+    M = { st: "gather", you: !!you, promised: !!you, at: {}, lent: {}, items: items, props: [], left: [], hot: null, t0: 0, spots: [] };
     M.task = CC.run(meeting, { name: "cabinet", keep: function () { return CC.quiet(); }, off: over });
     return true;
   }
@@ -197,7 +197,7 @@
     sitAll(all); yield [function () { return all.filter(function (A) { return A.st === "sit"; }).length >= Math.min(3, all.length); }, 14];
     M.st = "talk"; M.you = inside(CBZ.player.pos, 1.2);
     const V = M.at.vp, C = M.at.chief || V, lead = M.you ? C : V || C;
-    if (lead) yield* CC.sayS(lead, M.you ? "Everybody is here, Mr. President. I'll keep them short." : "The President asked us to start. Let's be quick.");
+    if (lead) yield* CC.sayS(lead, M.you ? "Everybody is here, Mr. President. I'll keep them short." : M.promised ? CC.vary("late", ["He isn't coming. Let's start.", "We have waited long enough. Let's start."]) : "The President asked us to start. Let's be quick.");
     let left = 0;
     for (let i = 0; i < M.items.length; i++) {
       const I = M.items[i];
@@ -341,7 +341,7 @@
         onSelect: function () { MEM.asked = today(); CC.say(ch, "Right away, sir. Downstairs."); CC.run(function* () { yield 5; begin(true); }, { name: "call" }); } });
     }
     if (M || !CC.quiet() || MEM.met === today() || MEM.asked === today()) return;
-    const h = hour(), from = today() === FIRST ? 11 : 9.5; if (h < from || h > from + 5 || CC.busy()) return; invite();
+    const h = hour(), from = today() === FIRST ? 11 : 9.5; if (h < from || h > from + 5 || CC.busy() || (CBZ.presPresser && CBZ.presPresser.on()) || (CBZ.presSitroom && CBZ.presSitroom.inside())) return; invite();
   });
   const FIRST = today();
 
