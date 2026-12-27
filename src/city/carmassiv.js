@@ -121,7 +121,7 @@
 
   let set = null, slim = null;
   function mats(trim) {
-    if (!set) set = { deep: K.matte(0x040506), rib: K.matte(0x15171a), dark: K.matte(0x0e1012), flare: K.matte(0x0a0b0d), beam: K.matte(0x0d0f11), rope: K.matte(0x6b5a34), gloss: K.lacquer(0x0c0d0f), bright: K.metal(0xc6ccd2), steel: K.metal(0x8b9095), brush: K.metal(0x8f9296), red: K.lacquer(0xa01510), amber: K.lacquer(0xb85a08), white: K.lacquer(0xc9ced2), glass: K.lacquer(0x6d7a84), hide: K.dye(0x4a210c), thread: K.dye(0x7c3a12), bottle: K.dye(0x0c2413) };
+    if (!set) set = { deep: K.matte(0x040506), rib: K.matte(0x15171a), dark: K.matte(0x0e1012), flare: K.matte(0x0a0b0d), beam: K.matte(0x0d0f11), rope: K.matte(0x6b5a34), gloss: K.lacquer(0x0c0d0f), bright: K.metal(0xc6ccd2), steel: K.metal(0x8b9095), brush: K.metal(0x8f9296), red: K.lacquer(0xa01510), amber: K.lacquer(0xb85a08), white: K.lacquer(0xc9ced2), glass: K.lacquer(0x6d7a84), hide: K.dye(0x4a210c), bottle: K.dye(0x0c2413) };
     if (thin && !slim) slim = Object.assign({}, set); if (thin && trim) for (const k of ["deep", "rib", "dark", "flare", "beam", "rope"]) slim[k] = trim; return thin ? slim : set;
   }
   CBZ.carHero.massiv = {

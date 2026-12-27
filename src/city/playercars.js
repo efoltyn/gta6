@@ -21,15 +21,6 @@
   const THREE = window.THREE;
   const CFG = (CBZ.CONFIG = CBZ.CONFIG || {});
 
-  /* CAR_CABIN_V2 — every drivable body style gets ONE real cabin: a sealed
-     interior tub (floor pan, door cards, firewall, rear bulkhead, headliner)
-     dressed with seats, a console, a dash and a wheel you can read through the
-     glass, plus the anchors a seated body and a first-person eye need. OFF →
-     the pre-V2 dressing (a seat deck and four slabs on the road cars, NOTHING
-     on the SUV, van and cybertruck) and no seat/eye anchors, which is the
-     one-line revert. See dressCabin() below for the why. */
-  if (CFG.CAR_CABIN_V2 == null) CFG.CAR_CABIN_V2 = true;
-
   /* ============================================================
      FREIGHT YOU CAN WALK INTO — SEMI_TRUCK_V1 / VAN_HOLD_V1
      ============================================================
@@ -314,7 +305,6 @@
     mats.set(key, m);
     return m;
   }
-  const _dir = new THREE.Vector3(), _zAxis = new THREE.Vector3(0, 0, 1);
 
   // ---- ROLE materials, cached & SHINY (via carfx vmat) ---------------------
   // Per-STYLE body PAINT: a fresh shiny clearcoat material, tagged _bodyPaint so
@@ -794,7 +784,7 @@
   const stuff = (hex, k) => ({ r: (hex >> 16 & 255) / 255, g: (hex >> 8 & 255) / 255, b: (hex & 255) / 255, k: k || 0 });
   const CAB_DAY = { value: 1 }, CAB_NIGHT = { value: 0 };
   CBZ.cabinDay = CAB_DAY;                          // (city/carbench.js: the hide of a hero car's own pieces goes dark with it)
-  if (CBZ.onAlways) CBZ.onAlways(95.3, function () { const n = Math.max(0, Math.min(1, CBZ.nightAmount || 0)); CAB_NIGHT.value = n; CAB_DAY.value = 1 - 0.955 * n; });
+  if (CBZ.onAlways) CBZ.onAlways(95.3, function () { const n = Math.max(0, Math.min(1, CBZ.nightAmount || 0)); CAB_NIGHT.value = n; CAB_DAY.value = 1 - 0.94 * n; });
   function cabinHook(sh) {
     sh.uniforms.cabDay = CAB_DAY; sh.uniforms.cabNight = CAB_NIGHT;
     sh.vertexShader = "varying vec2 vCab;\nvarying vec3 vCabP;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n\tvCab = uv; vCabP = position;");
@@ -836,7 +826,7 @@
 		float cabB = smoothstep( - 0.32, 0.06, cabY ) * ( 1.0 - 0.84 * smoothstep( 0.26, 0.60, cabY ) );
 		float cabR = mix( 0.34 + 0.40 * smoothstep( - 0.8, 0.5, cabY ), cabB * 1.25, cabS.z );
 		vec3 cabSky = ( vec3( 0.80, 0.90, 1.0 ) * ( 0.85 * cabDay + 0.012 ) + vec3( 1.0, 0.60, 0.28 ) * 0.045 * cabNight ) * cabR * ( 0.25 + 0.75 * cabO );
-		vec3 cabG = vec3( 1.0, 0.56, 0.24 ) * vCab.y * cabNight * 0.55;
+		vec3 cabG = vec3( 1.0, 0.56, 0.24 ) * vCab.y * cabNight * 0.72;
 		if ( cabK == 8.0 ) totalEmissiveRadiance = cabA * 0.95;
 		else if ( cabK == 9.0 ) totalEmissiveRadiance = cabA * ( emissive * cabDay + 0.85 * cabNight );
 		else if ( cabK == 5.0 ) totalEmissiveRadiance = cabA * ( emissive * cabDay * 0.35 + cabG + cabSky * 1.15 );
@@ -854,8 +844,6 @@
     return m;
   };
   // the body builders still read these two (roof tumble, pillar trims)
-  if (CFG.CAR_CABIN_V3 == null) CFG.CAR_CABIN_V3 = true;
-  const cabinV3 = () => CFG.CAR_CABIN_V3 !== false;
   // which style dressCabin is dressing right now (makeProcedural sets it), so
   // a body that does not pass `seatLayout` still gets its class's seats
   let _cabinStyle = null;
@@ -874,7 +862,7 @@
        door doorTop doorMid   the cards: below, along the glass, the panel in the middle
        carpet head belt metal badge
      Whatever a row leaves out comes from DEFAULT. */
-  const BLACK = 0x1d1d1f, DEFAULT = {
+  const DEFAULT = {
     chair: "soft", fill: "plain", hide: stuff(0x3a3b3e, CLOTH), insert: stuff(0x4b4d52, CLOTH), back: stuff(0x222326), thread: stuff(0x5a5c60, THREAD),
     top: stuff(0x232427), low: stuff(0x35363a), band: stuff(0x9a9da3, METAL), gauge: "pod", vent: "slot", mid: "stack", con: "tunnel", wheel: "three",
     rim: stuff(0x1b1b1d, HIDE), door: stuff(0x35363a), doorTop: stuff(0x232427), carpet: stuff(0x26272a, CLOTH), head: stuff(0xb9b6ae, CLOTH), belt: stuff(0x1c1d20, CLOTH),
@@ -1178,7 +1166,7 @@
     return putMesh(root, arcBandGeo(R, width, thick, a0, a1, seg), mat, x, y, z);
   }
   const SHAPE = { loftGeo: seLoftGeo, arcBandGeo, cylGeo: cylGeoK, put: putMesh, RBX, CYLX, rod: rodBetween, bar: barBetween, loft: addLoft, arc: addArc };
-  const _cm = new THREE.Matrix4(), _cq = new THREE.Quaternion(), _ce = new THREE.Euler(), _cs = new THREE.Vector3(1, 1, 1), _cp = new THREE.Vector3();
+  const _cq = new THREE.Quaternion(), _ce = new THREE.Euler(), _cs = new THREE.Vector3(1, 1, 1), _cp = new THREE.Vector3();
   function mtx(x, y, z, rx, ry, rz) {
     _ce.set(rx || 0, ry || 0, rz || 0, "XYZ");
     _cq.setFromEuler(_ce);
@@ -1494,7 +1482,7 @@
     if (!A.q || o.bare) return;
     const at = (u, v) => { const z = z0 + L * u, y = y0 + H * v; return [side * (Math.min(o.max || 9, skin(z, y)) - out(u, v)), y, z]; }, turn = -side * Math.PI / 2;
     // the voice of it: a ring, a mesh, its small brother at the glass
-    { const p = at(0.80, 0.235), r = Math.min(0.074, L * 0.13); A.ring(r, 0.0055, R.metal, mtx(p[0] - side * 0.002, p[1], p[2], 0, turn, 0)); A.disc(r, r, stuff(0x1a1b1d, CLOTH), mtx(p[0] - side * 0.003, p[1], p[2], 0, turn, 0)); }
+    { const r = Math.min(0.074, L * 0.13), p = at(0.80, 0.235); for (let k = 0; k < 8; k++) { const c = at(0.80 + Math.cos(k * 0.785) * r / L, 0.235 + Math.sin(k * 0.785) * r / H); if (Math.abs(c[0]) < Math.abs(p[0])) p[0] = c[0]; } A.ring(r, 0.0055, R.metal, mtx(p[0] - side * 0.002, p[1], p[2], 0, turn, 0)); A.disc(r, r, stuff(0x1a1b1d, CLOTH), mtx(p[0] - side * 0.003, p[1], p[2], 0, turn, 0)); }
     // what opens it, in its cup; what one pulls it shut by
     { const p = at(Math.min(0.88, a1 + 0.12), 0.70); A.pillow(0.012, 0.050, 0.120, 0.4, DARK, mtx(p[0], p[1], p[2]), 12, 5); A.sweep([[p[0] - side * 0.006, p[1] + 0.004, p[2] + 0.050], [p[0] - side * 0.020, p[1] + 0.004, p[2] + 0.020], [p[0] - side * 0.018, p[1] + 0.002, p[2] - 0.045]], [[-0.009, -0.0025], [0.009, -0.0025], [0.009, 0.0025], [-0.009, 0.0025]], R.metal, { side: [0, 1, 0], cap: R.metal }); }
     if (A.q > 1) { const p = at(a1 - 0.10, 0.60), n = o.row ? 1 : 4; A.pillow(0.042, 0.010, 0.10, 0.3, stuff(0x121315, GLOSS), mtx(p[0] + side * 0.018, y0 + H * 0.612 + 0.003, p[2]), 14, 4); for (let i = 0; i < n; i++) A.pillow(0.014, 0.008, 0.018, 0.4, stuff(0x34363a), mtx(p[0] + side * (n > 1 ? (i & 1 ? 0.028 : 0.009) : 0.018), y0 + H * 0.612 + 0.009, p[2] + (n > 1 ? (i > 1 ? 0.022 : -0.014) : 0)), 8, 4); }
