@@ -94,7 +94,9 @@
     armored: { box: 1, z0: 1.735, z1: 2.99, zw: 1.76, ze: 2.98, cut: [[1.7, 1.26], [3.1, 1.41]], xo: 0.97, pow: 4,
       ring: [[1.70, 1.20, 0.95, 0.47], [2.55, 1.18, 0.93, 0.42], [3.08, 1.12, 0.88, 0.34]], wall: 0.80, low: 0.78, floor: 0.80, axle: 2.30 },
     bearcat: { z0: 1.60, z1: 2.84, zw: 1.56, ze: 2.89, xo: 0.93, flat: [[1.5, 1.74], [2.91, 1.56], [3.05, 1.42]], wall: 0.96, low: 0.86, floor: 1.05, axle: 2.10 },
-    tanker: { z0: 3.38, z1: 4.50, zw: 3.33, ze: 4.55, xo: 0.80, flat: [[3.2, 1.98], [4.66, 1.98]], wall: 0.86, low: 0.76, floor: 1.50, axle: 3.9 },
+    // (the semi's tractor on the tanker's frame: a shorter hood, the same section)
+    tanker: { box: 1, bare: 1, tilt: 1, z0: 3.215, z1: 4.746, zw: 3.25, ze: 4.42, cut: [[3.1, 0.925], [4.8, 0.925]], xo: 0.665,
+      ring: [[3.19, 1.48, 0.64, 0.56], [4.29, 1.47, 0.61, 0.55], [4.74, 1.46, 0.585, 0.54]], wall: 0.55, low: 0.52, floor: 0.60, rail: 0.45, axle: 3.92 },
   };
   function pw(tab, z, k) {
     k = k || 1;
