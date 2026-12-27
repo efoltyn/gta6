@@ -20,7 +20,7 @@
   // ---- how he has it -----------------------------------------------------------------
   //                fl    ab    yaw    pitch  roll
   const UP =      [0.74, 0.24, -0.03, -0.05, 0.02], LOW =   [0.06, 0.20, 1.16, 0.02, 0.40], RUN = [0.34, 0.16, 0.72, 0.10, 0.20],
-        CROUCH =  [0.56, 0.24, -0.02, -0.02, 0.00], GUN =   [0.61, 0.62, 0.10, -0.04, 0.02], LOWGUN = [0.10, 0.24, 1.02, 0.02, 0.34], LAY = [0.12, 0.08, 0.04, 0.02, 0.02];
+        CROUCH =  [1.30, 0.20, -0.02, -0.08, 0.00], GUN =   [0.61, 0.62, 0.10, -0.04, 0.02], LOWGUN = [0.10, 0.24, 1.02, 0.02, 0.34], LAY = [0.12, 0.08, 0.04, 0.02, 0.02];
   /* THE BLOWS (p 0..1, the shared clock of entities/meleeposes.js: it arrives at 0.43). Each: wound up, out, and
      what the body does with it is its row there. pz: the shoulder goes with it (m). */
   const BLOWS = RS.BLOWS = {
@@ -226,8 +226,12 @@
   }
   const near = (H, o, d, reach) => { const p = H.ch.group.position, x = p.x - o.x, y = p.y + 1.1 - o.y, z = p.z - o.z, t = cl(x * d.x + y * d.y + z * d.z, 0, reach); return (x - d.x * t) ** 2 + (y - d.y * t) ** 2 + (z - d.z * t) ** 2 < 2.2; };
   const _best = { H: null, S: null, t: 0, s: 0, y: 0, front: true, point: new V3(), normal: new V3() };
-  RS.ray = function (o, d, reach, skip) {
-    let got = null; for (const H of LIVE) { if (H.ch === skip || !H.ch.group || !near(H, o, d, reach)) continue; H.ch.group.updateWorldMatrix(true, false); H.obj.updateWorldMatrix(true, false); const h = cross(H.S, o, d, got ? got.t : reach, 0, _hit); if (h) { got = _best; got.H = H; got.S = h.S; got.t = h.t; got.s = h.s; got.y = h.y; got.front = h.front; got.point.copy(h.point); got.normal.copy(h.normal); } }
+  /* man: whoever the round would meet at reach. A gun's idea of a body is wider than the body and stands out before his
+     sheet, so his own is looked for as far as the middle of him. */
+  RS.ray = function (o, d, far, skip, man) {
+    let got = null; for (const H of LIVE) { if (H.ch === skip || !H.ch.group) continue; let reach = far;
+      if (man && (H.own === man || H.ch === man.char)) { const p = H.ch.group.position, w = d.x * d.x + d.z * d.z; if (w > 0.01) reach = Math.max(far, ((p.x - o.x) * d.x + (p.z - o.z) * d.z) / w); }
+      if (!near(H, o, d, reach)) continue; H.ch.group.updateWorldMatrix(true, false); H.obj.updateWorldMatrix(true, false); const h = cross(H.S, o, d, got ? Math.min(got.t, reach) : reach, 0, _hit); if (h) { got = _best; got.H = H; got.S = h.S; got.t = h.t; got.s = h.s; got.y = h.y; got.front = h.front; got.point.copy(h.point); got.normal.copy(h.normal); } }
     return got;
   };
   // the step a fist, a bat's end, a bottle has just made (a to b), r wide

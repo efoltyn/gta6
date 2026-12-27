@@ -4836,7 +4836,7 @@
   /* THE SHEET OF SOMEBODY'S RIOT SHIELD, on the same line: it stops there, or goes on to him with what is left of it (hit.thru). */
   function onShield(hit, o, d, reach, w) {
     const RS = CBZ.riotShield; if (!RS || !RS.live.length || !w || w.flame) return hit;
-    const h = RS.ray(o, d, hit.dist == null ? reach : Math.min(reach, hit.dist), CBZ.playerChar); if (!h) return hit;
+    const h = RS.ray(o, d, hit.dist == null ? reach : Math.min(reach, hit.dist), CBZ.playerChar, hit.actor); if (!h) return hit;
     const k = w.nonlethal ? (RS.hit(h.H, { s: h.s, y: h.y, melee: "rock", force: w.key === "taser" ? 0.1 : 1, dir: d }), 0) : RS.hit(h.H, { s: h.s, y: h.y, round: w.id || w.key, pellets: 1, dir: d });
     const who = h.H.own; if (who && who.kind === "cop" && !who.netKind && CBZ.game.mode === "city" && CBZ.cityHurtCop) CBZ.cityHurtCop(who, 1e-4, { sheet: true, byPlayer: true, fromX: o.x, fromZ: o.z, force: 0 });      // (a shot at an officer, wherever it stopped)
     if (k > 0) { hit.thru = k; return hit; }
