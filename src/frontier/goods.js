@@ -12,6 +12,7 @@
    A crate's own: goods = { id: one of F.GOODS, or w + q: a ware of the shops and how many; name; mine; sold: to whom; t0 }
 
      L.look(goods)               what one weighs and how big it is in the arms (entities/carry.js)
+     L.model(goods)              one of it by itself, for the eyes of the one who carries it
      F.crates                    { near, at, sell(lot), offer(lot), unload(car), fill(i, car), harm(b), stands }          */
 (function(C){
   "use strict";
@@ -64,6 +65,7 @@
   const FAR={apples:0xa66a40,fish:0xa9bcc4,planks:0xb8925b,jars:0xb8843c,rounds:0xc49a50,scrap:0x6f5646,drum:0x2b527d,chest:0x454c32,bottles:0x9d8048,keg:0x5a4030,carton:0xa98358,case:0},FARD=phone?25:45,farTone=(gd,how)=>{const c=gd.id&&G[gd.id].tone||FAR[how]||0xb0a890;return col.setHex(c).multiplyScalar(gd.burnt?.25:1);};
   const KG={apples:12,fish:14,planks:16,jars:12,rounds:12,case:14,scrap:22,drum:24,chest:20,bottles:14,keg:18,carton:9},BOX={drum:[.40,TALL,.40],keg:[.37,TALL,.37],carton:[.50,.34,.36]};
   L.look=gd=>{const k=howOf(gd);return{kg:KG[k]||12,box:BOX[k]||[W,TALL,D],disc:k==="drum"||k==="keg"?1:0};};
+  const TINT={};L.model=gd=>{const q=im(howOf(gd)),c=toneOf(gd,0),k=c.getHexString(),m=TINT[k]||(TINT[k]=MAT.clone());m.color.copy(c);return new THREE.Mesh(q.g,m);};
   const howOf=gd=>gd.how||(gd.id&&G[gd.id].how)||"carton",shown=o=>{for(let q=o;q;q=q.parent)if(q.visible===false)return false;return true;};
   // where crate k stands on a stand's two pallets: two by two on each, then the next four
   const pile=(S,k,o)=>{const l=(k/8)|0,i=k%8,x=(i<4?-.7:.7)+((i%2)-.5)*.6,z=(((i%4)/2|0)-.5)*.44,j=(H(k,S.i,0xe2)-.5)*.09,c=Math.cos(S.ry),s=Math.sin(S.ry);o.x=S.x+x*c+z*s;o.z=S.z-x*s+z*c;o.y=S.y+.13+l*L.H;o.rot=S.ry+j;return o;};
@@ -73,8 +75,7 @@
     for(const b of L.all()){
       const gd=b.goods;if(!gd||!b.mesh||b.dead)continue;if(!b.carried&&Math.abs(b.x-cx)+Math.abs(b.z-cz)>NEAR*1.4&&!b.car)continue;const o=b.mesh;
       if(!o.visible)continue;o.updateWorldMatrix(true,false);v0.setFromMatrixPosition(o.matrixWorld);const dd=hyp(v0.x-cx,v0.z-cz);if(dd>NEAR||behind(v0.x,v0.z,dd))continue;
-      if(b.carried&&!shown(o)){                          // through your own eyes: the top of it, before you
-        if(b.by||!C.camera)continue;const y=C.cam?C.cam.yaw:0;m0.compose(v0.set(cam.x-Math.sin(y)*.62,cam.y-.86,cam.z-Math.cos(y)*.62),q0.setFromAxisAngle(UP,y),one);put(howOf(gd),m0,toneOf(gd,b.x));any++;continue;}
+      if(b.carried&&!shown(o))continue;                  // (through his own eyes: L.model)
       if(dd>FARD&&!(gd.lit>0)){put("far",o.matrixWorld,farTone(gd,howOf(gd)));any++;continue;}
       put(howOf(gd),o.matrixWorld,toneOf(gd,parseInt(b.id.slice(3),10)||0));any++;
       if(gd.lit>0&&(gd.lit*14|0)%2){m1.copy(o.matrixWorld);put("spark",m1,col.setHex(0xffffff).multiplyScalar(1.6));}

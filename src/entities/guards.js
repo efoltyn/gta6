@@ -95,22 +95,29 @@
   const CO_NAMES = ["Diaz", "Kowalski", "Brennan", "Okafor", "Reyes", "Haskell", "Morrow", "Pruitt", "Nguyen", "Castellano",
     "Doyle", "Whitaker", "Boone", "Ferris", "Lindqvist", "Tate", "Mendez", "Harlan", "Sutter", "Greer", "Dunleavy", "Abernathy",
     "Rourke", "Vasquez", "Bell", "Kincaid", "Oduya", "Marsh", "Tillman", "Soto"];
+  /* THE TORCH IN HIS FIST (systems/playerflashlight.js torchHold: one grip and one arm for anybody with
+     a light): held up beside the jaw with the lens ahead and down, or where the arm swings when he is
+     running a man down. */
   function addFlashlight(ch) {
-    // ONE MODEL at every scale: weapons/flashlight.js also feeds the physical
-    // death drop and the inventory thumbnail.  Its +Z is the light direction;
-    // rotate that axis onto the hand socket's -Y (down the forearm), so the
-    // reflector sits beyond the fingers and the parented beam leaves the lens.
-    const group = CBZ.buildFlashlight ? CBZ.buildFlashlight() : new THREE.Group();
-    group.position.set(0.01, -0.025, 0.025);
-    group.rotation.x = Math.PI / 2;
-    // the model is life-size now (weapons/flashlight.js); the rig socket draws
-    // at ~0.7x, so undo that or a guard carries a pen light
-    group.scale.setScalar(1 / 0.70);
+    const group = CBZ.buildFlashlight ? CBZ.buildFlashlight() : new THREE.Group(), cap = ch.parts.ra.userData.cap, H = group.userData.handle;
     const lens = group.userData.lens || null;
     const lensMat = group.userData.lensMat || (lens && lens.material) || CBZ.mat(0xe8f6ff, { emissive: 0x000000, ei: 0 });
     group.visible = false;
-    ch.sockets.rightHand.add(group);
-    return { group, lens, lensMat };
+    (cap || ch.sockets.rightHand).add(group);
+    if (cap && H && CBZ.fpHands && CBZ.fpHands.torchMount) CBZ.fpHands.torchMount(1, H, group.position, group.quaternion);
+    return { group, lens, lensMat, held: false, k: 0 };
+  }
+  const TORCH_ARM2 = 55 * 55;                                // (prisonnight.js draws no beam farther off)
+  const _tC = new THREE.Vector3(), _tD = new THREE.Vector3(), _tE = new THREE.Vector3();
+  function holdTorch(g, on, present, dt) {
+    const F = g.flashlight, T = CBZ.torchHold, ch = g.char; if (!F || !ch) return;
+    F.group.visible = on;
+    if (!on) { if (F.held) { F.held = false; F.k = 0; if (T) T.release(ch, 1); } return; }
+    F.k += ((present ? 1 : 0) - F.k) * (dt == null ? 1 : 1 - Math.exp(-10 * dt));
+    const p = ch.group.position, c = CBZ.camera && CBZ.camera.position, yaw = ch.group.rotation.y;
+    if (c && (c.x - p.x) * (c.x - p.x) + (c.z - p.z) * (c.z - p.z) > TORCH_ARM2) return;
+    _tD.set(Math.sin(yaw) * 0.963, -0.27, Math.cos(yaw) * 0.963);
+    if (T && T.carry(ch, 1, yaw, _tC, _tE)) F.held = !!T.hand(ch, 1, _tC, _tD, _tE, F.k, F.group);
   }
 
   function makeGuard(waypoints, speed, viewDist, half, opts) {
@@ -392,21 +399,14 @@
     const black = !!(on && SB && SB.enabled && SB.enabled() && SB.is("blackout"));
     if (g.wedge) g.wedge.visible = on && !black;
     if (g.flashlight) {
-      g.flashlight.group.visible = on;
       g.flashlight.lensMat.emissive.setHex(on ? 0xcff6ff : 0x000000);
       g.flashlight.lensMat.emissiveIntensity = on ? 1.6 : 0;
+      holdTorch(g, on, present, dt);
     }
     if (!on && g.wedge && g.wedge.material) {
       g.wedge.material.opacity = 0;
     }
     if (g.char && g.kind !== "warden") g.char.standWay = present ? "easy" : "belt";      // (the arm with the torch in it is not on his belt)
-    if (present && g.char && g.char.parts && g.char.parts.ra) {
-      const r = g.char.parts.ra.rotation;
-      const k = dt == null ? 1 : (1 - Math.exp(-14 * dt));
-      r.x += (-1.05 - r.x) * k;
-      r.y += (0.02 - r.y) * k;
-      r.z += (-0.12 - r.z) * k;
-    }
     if (!on) return;
     const m = g.wedge.material;
     if (g.hunt > 0) {

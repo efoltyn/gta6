@@ -2459,7 +2459,11 @@
       const len = v.rd - 1.55, mid = (v.rd - 0.15) / 2, half = v.rw / 2 - 0.15;
       if (len > 1.2) for (const sd of [-1, 1]) {
         k.frame(sd * half, 0, -mid, sd > 0 ? -Math.PI / 2 : Math.PI / 2);
-        BK.depositWall(k, len, Math.min(2.3, (v.wallH || 3) - 0.5));
+        const maxH = Math.min(2.3, (v.wallH || 3) - 0.5);
+        BK.depositWall(k, len, maxH);
+        // what is forced of it stands open in front of it (city/boxwork.js)
+        const W = CBZ.boxWork && CBZ.boxWork.wall({ parent: grp, x: sd * half, z: -mid, yaw: sd > 0 ? -Math.PI / 2 : Math.PI / 2, len: len, maxH: maxH, id: v.id + sd, book: function () { const S = v.stock, B = S && (S.boxes || (S.boxes = {})); return B ? B[sd] || (B[sd] = {}) : {}; } });
+        if (W) { W.vault = v; (v.walls = v.walls || []).push(W); }
       }
     }
     const g2 = new THREE.Group();
@@ -3101,6 +3105,7 @@
         CBZ.boltwork.stand(v);
         releaseVaultDoor(v);
         renderCash(v);
+        if (v.walls) v.walls.forEach(CBZ.boxWork.redraw);
       }
     } else v.trays = null;
     VTALLY.built++;
@@ -3215,7 +3220,7 @@
     }
   }
   function sealTrays(v) {
-    const TL = CBZ.cityTill, amount = vaultHolds(v).amount;
+    const TL = CBZ.cityTill; TL.lay?.(v.till.src); const amount = vaultHolds(v).amount;
     const cycle = TL.nextClear?.(v.till.src, "vault");
     const n = Math.min(v.trays.length, Math.max(1, Math.min(v.bays + 1, Math.ceil(amount / 80000)),
       Math.ceil(amount / CBZ.cashBags.BAG_FILL)));
@@ -3295,9 +3300,9 @@
     const v = t.v, src = v.till.src, point = v.till.point || "vault";
     // rob:true would clear the whole ledger even for a partial withdrawal.
     const amount = CBZ.cityTill.take(src, { max: Math.min(want, v.stock.cash[t.id]), point, by: "player" }).taken;
-    v.stock.cash[t.id] = amount ? v.stock.cash[t.id] - amount : 0;
+    if (!amount) { t.dry = true; return 0; }
+    v.stock.cash[t.id] -= amount;
     renderCash(v);
-    if (!amount) return 0;
     CBZ.cityStickup?.took(src, amount, point);
     if (!(CBZ.now - v._crimeT < 9000)) { v._crimeT = CBZ.now || 0; CBZ.cityCrime?.(180, { type: "armed-robbery", x: t.x, z: t.z }); }
     return amount;
@@ -3319,7 +3324,7 @@
   }
   function available(t) {
     const v = t.v;
-    if (!v.stock || !v.stock.cash[t.id] || v.trays[t.id] !== t) return false;
+    if (!v.stock || !v.stock.cash[t.id] || t.dry || v.trays[t.id] !== t) return false;
     // Stacked trays share a footprint. Only offer the next one there.
     return !v.trays.some(p => p.id < t.id && p.lat === t.lat && p.deep === t.deep && v.stock.cash[p.id]);
   }
@@ -3338,10 +3343,10 @@
     return true;
   };
   // the next tray for somebody at (x, z): the nearest that nobody else is at
-  function nextTray(v, x, z, reach, who) {
+  function nextTray(v, x, z, reach, who, not) {
     let best = null, bd = reach;
     if (v.stock) for (const t of v.trays) {
-      if (!available(t) || t.by && t.by !== who && !t.by.dead) continue;
+      if (!available(t) || t.by && t.by !== who && !t.by.dead || not && not(t)) continue;
       let d = Math.hypot(t.x - x, t.z - z);
       if (v.trays.some(function (o) { return o !== t && o.by && o.by !== who && Math.hypot(o.x - t.x, o.z - t.z) < 0.95; })) d += 3;       // not shoulder to shoulder with him
       if (d < bd) { bd = d; best = t; }
@@ -3367,7 +3372,9 @@
     if (J) t.by = actor;
     return J;
   }
-  CBZ.cityVaultTray = function (v, x, z, reach, who) { return v && v.open && v.swing > 1 ? nextTray(v, x, z, reach == null ? 99 : reach, who) : null; };
+  CBZ.cityVaultTray = function (v, x, z, reach, who, not) { return v && v.open && v.swing > 1 ? nextTray(v, x, z, reach == null ? 99 : reach, who, not) : null; };
+  // where somebody coming from there stands to work on it
+  CBZ.cityVaultStand = function (t, from) { const S = trayStore(t, from); return { x: S.x - S.fx * (S.edge + 0.62), z: S.z - S.fz * (S.edge + 0.62) }; };
   CBZ.cityVaultPackBy = packTray;
 
   /* THE MOMENT THE DOOR COMES OFF. Every consequence in here is a call to a
@@ -3641,6 +3648,7 @@
       }
     }
     if (v.cashMesh) v.cashMesh.dispose?.();
+    if (v.walls) v.walls.forEach(CBZ.boxWork.drop);
     if (v.group && v.group.parent) v.group.parent.remove(v.group);
     if (v.lot && v.lot._vaultRoom === v) v.lot._vaultRoom = null;
     return true;
@@ -3699,37 +3707,16 @@
     }
     return Math.floor(sf._bal);
   }
-  /* A SAFE IS A SAFE (city/itemassets.js's CBZ.safeParts): a steel tube of a
-     carcass with a real opening, a door leaf inset in it on barrel hinges,
-     bolts in the lock edge, the dial, the handle, felt inside. It used to be
-     five boxes and a door-sized box on the front with a disc on it. */
   CBZ.citySafe = function (spec) {
-    if (!spec || !spec.parent || !THREE || !CBZ.safeParts) return null;
+    if (!spec || !spec.parent || !CBZ.boltwork) return null;
     const G = SAFE_GRADE[spec.grade] || SAFE_GRADE.floor;
     const yaw = spec.yaw || 0;
     const toW = spec.toWorld || function (x, z) { return { x: x, z: z }; };
     const w = G.w, h = G.h, d = G.d;
-    const SP = CBZ.safeParts({ w: w, h: h, d: d, grade: spec.grade || "floor" });
-    if (!SP) return null;
-    const t = SP.t;
-    const grp = new THREE.Group();
-    grp.position.set(spec.lx, spec.ly, spec.lz);
-    grp.rotation.y = yaw;
-    grp.name = "safe-" + (spec.grade || "floor");
-    const carcass = new THREE.Mesh(SP.body, SP.mat);
-    carcass.castShadow = false; carcass.receiveShadow = true;
-    grp.add(carcass);
-    // the door, hung on its left edge
-    const pivot = new THREE.Group();
-    pivot.position.set(-w / 2, 0, d / 2);
-    grp.add(pivot);
-    const leaf = new THREE.Mesh(SP.door, SP.mat);
-    leaf.castShadow = false; leaf.receiveShadow = true;
-    pivot.add(leaf);
-    // Two draws while it is shut: every shop has one, and they are drawn through
-    // the walls. What a hand works comes off the leaf when a hand is on it, and
-    // what is inside is put there when the door comes open (city/boltwork.js).
-    spec.parent.add(grp);
+    // What a hand works comes off the leaf when a hand is on it, and what is
+    // inside is put there when the door comes open (city/boltwork.js).
+    const B = CBZ.boltwork.box(spec.parent, { x: spec.lx, y: spec.ly, z: spec.lz, yaw: yaw, w: w, h: h, d: d, grade: spec.grade || "floor" });
+    if (!B) return null;
     // where it is in the world
     const c = toW(spec.lx, spec.lz);
     const fx = Math.sin(yaw), fz = Math.cos(yaw);
@@ -3741,9 +3728,9 @@
       floorY: spec.floorY != null ? spec.floorY : (spec.gy || 0) + spec.ly,
       of: Math.max(0, Math.round(spec.of || 0)), refillDays: spec.refillDays || 3,
       _bal: Math.max(0, Math.round(spec.of || 0)), _t: null,
-      hp0: G.hp, hp: G.hp, sev: G.sev,
+      hp0: G.hp, hp: G.hp, sev: G.sev, own: spec.keeps || null,
       open: false, opening: 0, swing: 0, openT: 0,
-      group: grp, pivot: pivot, leaf: leaf, dims: { w: w, h: h, d: d }, col: null, _breachReg: null,
+      group: B.group, pivot: B.pivot, leaf: B.leaf, dims: B.dims, col: null, _breachReg: null,
     };
     if (G.solid) {
       // its footprint in the world (a quarter-turn building, so a box stays a box)
@@ -3836,13 +3823,31 @@
     if (sf.told || safeInsider(sf)) return "insider";      // (told: somebody gave him the numbers)
     return null;
   }
+  // beside the money in one of three lies something of worth; once it is taken, not before the safe has filled up again
+  const KEEPS = ["Rolex", "Gold Chain", "Diamond Ring", "Gold Bar"], keptGone = new Map();
+  function safeKeeps(sf) {
+    const t = keptGone.get(sf.id), h = CBZ.hash01 ? CBZ.hash01(sf.x, sf.z, 331) : 1;
+    if (t != null && paceNow() - t < sf.refillDays) return null;
+    return sf.own || (h < 0.34 ? KEEPS[Math.floor(h / 0.34 * KEEPS.length)] : null);
+  }
+  function safeThing(sf) {
+    const m = sf.stock && sf.stock.thing, MW = CBZ.moneyWork; if (!m || busyAt(sf)) return;
+    const st = sf.stock, K = CBZ.boltwork.lies(sf, m.position, m.quaternion);
+    MW.root().attach(m);
+    const J = MW.thing(m, K, true, { took: function () {
+      st.thing = null; sf.keeps = null; keptGone.set(sf.id, paceNow());
+      CBZ.cityEcon.add(m.userData.item, 1); if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+      if (sf.how !== "owner" && CBZ.cityCrime) { try { CBZ.cityCrime(45, { x: sf.x, z: sf.z, type: "burglary" }); } catch (e) {} }
+    }, done: function () { if (st.thing) { if (sf.stock === st) sf.group.attach(m); else if (m.parent) m.parent.remove(m); } } });
+    if (J) sf.job = J; else sf.group.attach(m);
+  }
   /* IT IS OPEN, and what was in it is still in it: on its shelves, as much as
      the books say, until somebody takes it out by hand (safeEmpty). */
   function safeOpen(sf, how) {
     if (!sf || sf.open) return false;
     const loud = how === "blast", forced = loud || how === "pry" || how === "drill", amount = safeHolds(sf);
     sf.open = true; sf.opening = 1; sf.hit = 0; sf.openT = paceNow(); sf.hp = 0; sf.how = how; sf.breached = loud; sf._crimeT = null;
-    CBZ.boltwork.fill(sf, amount);
+    sf.keeps = safeKeeps(sf); CBZ.boltwork.fill(sf, amount);
     if (loud) {
       CBZ.boltwork.blow(sf);
       if (CBZ.cityAlarm && CBZ.city) { try { CBZ.cityAlarm(sf.x, sf.z, 30, 1.4, CBZ.city.playerActor); } catch (e) {} }
@@ -3928,6 +3933,20 @@
   function wireSafeFixtures() {
     if (safeWired || !CBZ.interactions || !CBZ.interactions.registerFixtures) return;
     safeWired = true;
+    // the deposit boxes up both sides of it, with a bar (city/boxwork.js): the next one in reach on each side
+    CBZ.interactions.registerFixtures({
+      id: "deposit-box", kind: "deposit-box", prio: 9, islands: true, thumb: true,
+      list: function () {
+        for (const v of VAULTS) if (v.walls && inVault(v)) return v.walls.filter(function (W) {
+          const BX = CBZ.boxWork, i = W.job && !W.job.done ? -1 : BX.next(W, CBZ.player.pos); if (i < 0) return false;
+          BX.at(W, i, W); W.ay = W.y; W.ar = 0.2; return true;
+        });
+        return null;
+      },
+      reach: function () { return 2.0; }, dot: function () { return 0.55; }, name: function () { return "Deposit boxes"; },
+      verbs: [{ id: "box-force", slot: "e", prio: 5, bad: true, label: "Force a box", canShow: function () { return carries("Crowbar"); },
+        onSelect: function (W) { CBZ.boxWork.force(null, W, { took: function (n) { CBZ.cityEcon.add(n, 1); if (CBZ.cityHudDirty) CBZ.cityHudDirty(); } }); } }],
+    });
     CBZ.interactions.registerFixtures({
       id: "vault-cash", kind: "vault-cash", prio: 12, islands: true, thumb: true,
       list: function () {
@@ -3963,6 +3982,8 @@
           label: function (sf) { return "Take $" + safeLeft(sf).toLocaleString("en-US"); },
           canShow: function (sf) { const r = safeRoute(sf); return (r === "open" || r === "hand") && safeLeft(sf) > 0 && !busyAt(sf); },
           onSelect: function (sf) { if (sf.open) safeEmpty(sf); else safeWork(null, sf, "hand", function (cut) { if (!cut) safeEmpty(sf); }); } },
+        { id: "safe-thing", slot: "e", prio: 6, bad: true, label: function (sf) { return "Take the " + (sf.keeps === "Rolex" ? "watch" : sf.keeps.toLowerCase()); },
+          canShow: function (sf) { return !!(sf.open && sf.stock && sf.stock.thing && CBZ.cityEcon) && !busyAt(sf); }, onSelect: safeThing },
         { id: "safe-key", slot: "e", prio: 7, bad: true, label: "Unlock",
           canShow: function (sf) { return safeRoute(sf) === "key" && !busyAt(sf); },
           onSelect: function (sf) { safeWork(null, sf, "key"); } },
@@ -4046,7 +4067,7 @@
     }
     if (st.wasOpen && paceNow() - st.openT < 1) {
       sf.open = true; sf.openT = st.openT; sf.hp = 0; sf.how = "hand"; sf.breached = !!st.breached;
-      CBZ.boltwork.stand(sf); CBZ.boltwork.fill(sf, safeHolds(sf));
+      sf.keeps = safeKeeps(sf); CBZ.boltwork.stand(sf); CBZ.boltwork.fill(sf, safeHolds(sf));
     }
     lot._realSafe = sf;
     return sf;
@@ -4860,6 +4881,7 @@
           v.hp = v.hp0;
           v.bags.length = 0;
           v.cashMesh.visible = false;
+          if (v.walls) v.walls.forEach(CBZ.boxWork.redraw);
           CBZ.boltwork.shut(v);
           if (CBZ.colliders && !CBZ.colliders.includes(v.col)) {
             CBZ.colliders.push(v.col);

@@ -151,21 +151,13 @@
      builders, when CBZ.city.arena does not exist yet — the same reason
      marina.js defers its own moored hulls.
      ----------------------------------------------------------------------- */
-  let rodGeo = null, restGeo = null, rodMat = null, restMat = null;
-  function rodStock() {
-    if (rodGeo || !THREE) return;
-    rodGeo = new THREE.BoxGeometry(0.045, 2.4, 0.045); rodGeo._shared = true;
-    restGeo = new THREE.BoxGeometry(0.16, 0.5, 0.16); restGeo._shared = true;
-    const m = CBZ.cmat || CBZ.mat;
-    rodMat = m ? m(0x5e4a30) : new THREE.MeshLambertMaterial({ color: 0x5e4a30 });
-    restMat = m ? m(0x3a3f44) : new THREE.MeshLambertMaterial({ color: 0x3a3f44 });
-  }
+  // the rod and its rest (city/carryitems.js); far or near it is the one model
+  const model = function (k, o) { return CBZ.itemAssetBaked ? CBZ.itemAssetBaked(null, null, null, Object.assign({ kind: k }, o)) : null; };
   function buildProps() {
     if (propsDone || !THREE) return;
     const root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
     if (!root) return;
     propsDone = true;
-    rodStock();
     for (let i = 0; i < spots.length; i++) {
       const s = spots[i];
       if (!s.rod || s.mesh) continue;
@@ -173,12 +165,10 @@
       g.position.set(s.x + Math.sin(s.face) * 0.5, s.y, s.z + Math.cos(s.face) * 0.5);
       g.rotation.y = s.face;
       g.userData.dynamic = true;          // never bake a usable prop into the batch
-      const rest = new THREE.Mesh(restGeo, restMat);
-      rest.position.set(0, 0.25, 0); rest.castShadow = false; g.add(rest);
-      const rod = new THREE.Mesh(rodGeo, rodMat);
-      rod.position.set(0, 1.1, 0.35); rod.rotation.x = -0.55; rod.castShadow = false; g.add(rod);
+      const rest = model("rodrest"), rod = model("fishrod", { lod: 0.6 }); if (!rest || !rod) continue;
+      rest.castShadow = rod.castShadow = false; rod.position.set(0, 0.856, 0.170); rod.rotation.x = 0.5; g.add(rest, rod);
       root.add(g);
-      s.mesh = g;
+      s.mesh = g; s.rodMesh = rod;
     }
   }
 
@@ -207,9 +197,9 @@
   /* ==========================================================================
      2. THE PEOPLE WHO FISH.
 
-     One mesh and one angle. The BODY is somebody else's — city/citystaff.js
-     posted it, peds.js's posted-staff brain holds it, poses.js's `table` pose
-     put the forearms out. All this adds is the rod in them and the fact that
+     The BODY is somebody else's — city/citystaff.js posted it, peds.js's
+     posted-staff brain holds it. All this adds is the rod in both his hands
+     (entities/carry.js holds it for him) and the fact that
      it moves.
 
      The cycle is deliberately slow and mostly still: settle, settle, settle,
@@ -227,19 +217,22 @@
       const s = nearestSpot(ped.pos.x, ped.pos.z);
       if (s) spot = s;
     }
-    rodStock();
-    const mesh = new THREE.Mesh(rodGeo, rodMat);
-    // held out in front at hand height; the rig's own arms are already there
-    mesh.position.set(0.22, 1.12, 0.46);
-    mesh.rotation.x = -0.6;
-    mesh.castShadow = false;
-    mesh.userData.dynamic = true;
-    ped.group.add(mesh);
+    const mesh = model("fishrod", { lod: 0.6 });
+    if (!mesh || !CBZ.carry || !ped.char || !CBZ.carry(ped.char, mesh, { side: "r", now: true })) return null;
     const rec = { ped: ped, spot: (spot && spot.water) ? spot : null, mesh: mesh, t: 2 + Math.random() * 9, phase: "settle" };
     rods.push(rec);
     if (rec.spot) rec.spot.worker = ped;
     return rec;
   };
+
+  // the rod's tip this far up from how he stands with it (down: less than 0), his hands with it
+  const TIP = { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0 };
+  function tip(ch, rod, a, lens) {
+    if (a) { TIP.pitch = -a; TIP.y = Math.max(0, a) * 0.10; TIP.z = -Math.max(0, a) * 0.05; }
+    CBZ.carry.sway(ch, rod, a ? TIP : null, lens);
+  }
+  // out of his hands and out of the world (one that fell to the ground lies there: entities/carry.js)
+  function lay(ch, rod) { if (!rod || !ch || !CBZ.carry.has(ch, rod)) return; CBZ.carry.drop(ch, rod, { leave: true }); if (rod.parent) rod.parent.remove(rod); }
 
   function stepRods(dt) {
     for (let i = rods.length - 1; i >= 0; i--) {
@@ -250,23 +243,20 @@
       // (asleep or a far record on a phone, city/peds.js `_dormant`, is still
       // the angler: his rod waits for him)
       if (p && !p.dead && p._dormant) continue;
-      if (!p || p.dead || !p.group || !p.group.parent || (CBZ.cityPeds && CBZ.cityPeds.indexOf(p) < 0)) {
-        if (r.mesh && r.mesh.parent) r.mesh.parent.remove(r.mesh);
+      if (!p || p.dead || !p.group || !p.group.parent || !CBZ.carry.has(p.char, r.mesh) || (CBZ.cityPeds && CBZ.cityPeds.indexOf(p) < 0)) {
+        lay(p && p.char, r.mesh);
         if (r.spot && r.spot.worker === p) r.spot.worker = null;
         rods.splice(i, 1);
         continue;
       }
       r.t -= dt;
       if (r.phase === "settle") {
-        // a rod at rest breathes with the swell, it does not wave
-        r.mesh.rotation.x = -0.60 + Math.sin((CBZ.now || 0) * 0.0011 + i) * 0.035;
         if (r.t <= 0) { r.phase = "haul"; r.t = 1.5; npcHauls++; }
       } else if (r.phase === "haul") {
         // one honest arc: lift, hold, lower. 1.5s of the whole minute.
         const u = 1 - Math.max(0, r.t) / 1.5;
-        const lift = Math.sin(Math.min(1, u) * Math.PI);
-        r.mesh.rotation.x = -0.60 - lift * 0.85;
-        if (r.t <= 0) { r.phase = "settle"; r.t = 8 + Math.random() * 14; }
+        if (r.t > 0) { if (p.group.visible !== false && !(CBZ.camera && Math.hypot(CBZ.camera.position.x - p.pos.x, CBZ.camera.position.z - p.pos.z) > 45)) tip(p.char, r.mesh, 0.62 * Math.sin(u * Math.PI)); }
+        else { tip(p.char, r.mesh, 0); r.phase = "settle"; r.t = 8 + Math.random() * 14; }
       }
     }
   }
@@ -280,6 +270,26 @@
      line in, so this can never own the player.
      ========================================================================== */
   let line = null;               // { spot, phase, t, wait }
+  let mine = null;               // the rod in his own hands: { ch, rod, spot, t, end }
+  // the rod out of its rest and into his hands; back into it when he is done
+  function take(spot) {
+    const ch = CBZ.playerChar, C = CBZ.carry; if (!ch || !C || (mine && mine.end == null)) return; if (mine) back();
+    const rod = model("fishrod"); if (!rod || (CBZ.cityHasGun && CBZ.cityHasGun())) return;
+    if (spot.rodMesh) { const r = spot.rodMesh; r.updateWorldMatrix(true, false); r.matrixWorld.decompose(rod.position, rod.quaternion, rod.scale); (CBZ.scene || r.parent).add(rod); r.visible = false; }
+    if (!C(ch, rod, { side: "r", keep: true })) { if (rod.parent) rod.parent.remove(rod); if (spot.rodMesh) spot.rodMesh.visible = true; return; }
+    mine = { ch: ch, rod: rod, spot: spot, t: 0, end: null };
+  }
+  function back() { const m = mine; mine = null; if (!m) return; lay(m.ch, m.rod); if (m.spot.rodMesh) m.spot.rodMesh.visible = true; }
+  const s01 = function (a, b, v) { v = Math.max(0, Math.min(1, (v - a) / (b - a))); return v * v * (3 - 2 * v); };
+  // back over his shoulder and out; a nod at the tip when something is on it; up when he strikes
+  function stepMine(dt) {
+    const m = mine; if (!m) return; m.t += dt; const P = CBZ.player, lens = !!(CBZ.fps && CBZ.fps.active);
+    if (!CBZ.carry.has(m.ch, m.rod) || m.ch !== CBZ.playerChar || !P || P.dead || P.driving || (CBZ.cityHasGun && CBZ.cityHasGun())) { if (line) line = null; back(); return; }
+    if (!line && m.end == null) m.end = 0;
+    if (m.end != null) { m.end += dt; if (m.end >= 0.85) { back(); return; } tip(m.ch, m.rod, (m.struck ? 0.80 : 0.20) * s01(0, 0.26, m.end) * (1 - s01(0.5, 0.85, m.end)), lens); return; }
+    const t = m.t - 0.35, a = line.phase === "cast" ? 1.25 * s01(0, 0.30, t) * (1 - s01(0.32, 0.52, t)) - 0.28 * s01(0.32, 0.50, t) * (1 - s01(0.52, 0.85, t)) : line.phase === "bite" ? -0.09 * Math.abs(Math.sin(line.t * 13)) : 0;
+    tip(m.ch, m.rod, a, lens);
+  }
   function playerOn() { return on() && CFG.CITY_FISHING_PLAYER !== false; }
   function drop(msg) {
     if (!line) return;
@@ -384,12 +394,13 @@
       // A station whose worker is standing at it is HIS rod; you take the
       // other one. There is always the rod on the rest, so this never refuses.
       line = { spot: spot, phase: "cast", t: CAST_T, wait: 0 };
+      take(spot);
       sfx("whoosh");
       return;
     }
     if (line.phase === "bite") {
       const s = line.spot;
-      line = null;
+      line = null; if (mine) mine.struck = true;
       land(s);
       return;
     }
@@ -462,7 +473,7 @@
   if (CBZ.onUpdate) CBZ.onUpdate(41.9, function (dt) {
     if (!on()) return;
     if (!wired) wireZone();
-    if (!CBZ.game || CBZ.game.mode !== "city") { if (line) line = null; return; }
+    if (!CBZ.game || CBZ.game.mode !== "city") { if (line) line = null; back(); return; }
     // A REBUILT ARENA is a new scene graph: the rod props we drew belong to a
     // root that has been thrown away, so drop the references and draw them
     // again. The stations themselves survive (they are coordinates), and the
@@ -477,7 +488,7 @@
     if (!propsDone) buildProps();
     if (!anchorDone) buildAnchor();
     if (rods.length) stepRods(dt);
-    stepLine(dt);
+    stepLine(dt); stepMine(dt);
   });
 
   /* ==========================================================================

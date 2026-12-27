@@ -45,6 +45,7 @@
   let squeezeT = -1, squeezeFired = false;
   let throwGone = 0;        // the frag has left the hand; a fresh one comes up after
   let ghostPl = null;       // this frame's placement under the look
+  let lockPl = null;        // where it was as the button went down: he steps up to that place
   let lastMode = "";
   const hinted = new Set();
 
@@ -82,7 +83,7 @@
     // the roll leaves your hand: whatever wrap was going stops there
     if (held === "bandage" && wrapping() && CBZ.vitals) CBZ.vitals.cancelBandage(CBZ.player);
     held = k;
-    ghostPl = lastPl = null;
+    ghostPl = lockPl = lastPl = null;
     down = false; downT = 0; squeezeT = -1; squeezeFired = false; throwGone = 0; pressedT = 0;
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
   }
@@ -128,7 +129,7 @@
     if (P.driving) return false;           // the brick and the frag want both feet on the ground
     if (placeable()) {
       if (throwGone > 0 || pressedT > 0) return true;
-      if (isDown && !down) { down = true; downT = 0; }
+      if (isDown && !down) { down = true; downT = 0; lockPl = ghostPl && (ghostPl.stick === "wall" || ghostPl.stick === "ground") ? ghostPl : null; }
       else if (!isDown && down) {
         // A completed press consumes down in tick(). Release cannot also throw it.
         down = false;
@@ -150,7 +151,7 @@
   /* THE THROW, one movement in both views: the free hand takes the ring and pulls it away (PIN), the arm goes
      up and back behind the ear as long as the button is held, and on letting go comes over and
      through: the thing leaves the hand at LEAVE, the arm runs out downward and across. */
-  const PRESS = 0.8, _pv = new THREE.Vector3(); let lastPl = null;      // the hands stay on it that long
+  const PRESS = 0.8; let lastPl = null;      // the hands stay on it that long
   function pressAt() { return down ? ghostPl : pressedT > 0 ? lastPl : null; }
   const PIN = 0.3, THROW = 0.62, LEAVE = 0.13;
   let pinned = false, throwPow = 1, flown = false;
@@ -257,7 +258,7 @@
   /* IN HIS HAND, in either view: entities/carry.js has it there and draws it down the lens as well. What it is
      used for moves it: pressed on, the throw, the squeeze, the wrap. */
   let now = null;                                   // { kind, obj, ch, H }
-  function putAway() { const n = now; now = null; if (!n) return; CBZ.carry.toward(n.ch, n.obj, null); CBZ.carry.drop(n.ch, n.obj, { leave: true }); if (n.obj.parent) n.obj.parent.remove(n.obj); }
+  function putAway() { const n = now; now = null; if (!n) return; stoopOff(); CBZ.carry.toward(n.ch, n.obj, null); CBZ.carry.drop(n.ch, n.obj, { leave: true }); if (n.obj.parent) n.obj.parent.remove(n.obj); }
   function handFree(ch) {
     const C = CBZ.carry, o = C && C.of(ch, "r"); if (!o || (now && now.obj === o)) return true;
     const H = C.slot(ch, o); return !C.busy(ch, "l") && !!H.live && H.kind !== "pull" && !!C(ch, o, { side: "l", keep: H.keep });      // (what hangs from that hand goes over to the other)
@@ -279,12 +280,12 @@
     if (held === "detonator" && squeezeT >= 0 && squeezeT < 0.6) { if (squeezeT > 0.03 && squeezeT < 0.42) H.pose = C.grip(ch, HOLD.squeezed, "r").pose; }
     // pressed on to where it goes: the thing is laid there with the flat of the hand, and the other smooths the tape down
     const at = placeable() && !winding() ? pressAt() : null, e = !at ? 0 : down ? s01(0.10, M.PLACE_HOLD, downT) : s01(0, 0.3, pressedT);
-    if (e > 0.004) { pressOn(ch, o, at, e, !down); if (seen()) { const low = Math.max(0, Math.min(1, (1.0 - (at.pos.y - P.pos.y)) / 0.9)); if (low > 0.02 && CBZ.verbs && CBZ.verbs.stoop) CBZ.verbs.stoop(ch, low, e); else stoopOff(ch); } return; }
-    stoopOff(ch); if (H.near) C.toward(ch, o, null);
+    if (e > 0.004) { if (seen() && CBZ.verbs && CBZ.verbs.stoop) CBZ.verbs.stoop(P, at.pos, e); pressOn(ch, o, at, e, !down); return; }
+    stoopOff(); if (H.near) C.toward(ch, o, null);
     if (winding() && (down || throwGone > 0)) { throwArm(ch, P, H); return; }
     if (held === "bandage") wrapArms(ch, H, dt);
   }
-  function stoopOff(ch) { if (CBZ.verbs && CBZ.verbs.stoop) CBZ.verbs.stoop(ch, 0, 0); }
+  function stoopOff() { if (CBZ.verbs && CBZ.verbs.stoop) CBZ.verbs.stoop(null, null, 0); }
   function pressOn(ch, o, at, k, tape) {
     const n = _n.set(at.normal.x, at.normal.y, at.normal.z), q = _pq.setFromUnitVectors(_up, n).clone(), x = new THREE.Vector3(at.pos.x, at.pos.y, at.pos.z), yaw = ch.group.rotation.y, half = held === "mine" ? 0.024 : 0.039;
     // the fingers up a wall, or away from him over the ground
@@ -303,12 +304,12 @@
     const yaw = ch.group.rotation.y, bx = Math.sin(yaw), bz = Math.cos(yaw), w = Math.max(q.wind, q.go) * k;
     if (w > 0.002) {
       const b = ch.body.rotation; b.y += (-0.46 * back + 0.44 * q.go - b.y) * w; b.x += (-0.12 * back + 0.24 * q.go - b.x) * w; if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);      // (the whole trunk is in it)
-      const reach = 0.36 - 0.62 * back + 0.32 * q.go - 0.12 * run, up = 1.18 + 0.62 * back + 0.42 * q.go - 0.75 * run, side = 0.16 + 0.14 * back - 0.22 * q.go;
+      const reach = 0.36 - 0.62 * back + 0.32 * q.go - 0.12 * run, up = 1.18 + 0.62 * back + 0.42 * q.go - 0.75 * run, side = 0.17 + 0.14 * back - 0.05 * q.go - 0.24 * run;
       _hand.set(P.pos.x + bx * reach - bz * side, P.pos.y + up, P.pos.z + bz * reach + bx * side); CBZ.charArmTo(ch, _hand, "r", w);
     }
     if (q.pin > 0.03 && now.obj.userData.ring) {
       const B = CBZ.carry.measure(ch), p = ch.body.worldToLocal(now.obj.userData.ring.localToWorld(_hand.copy(RING).setX(RING.x + 0.09 * q.pull)).clone()).multiplyScalar(B.k);
-      const A = CBZ.carry.solve(B, 1, { p: p.toArray(), n: [0.62, 0.72, -0.10], f: [-0.66, 0.10, 0.74], pose: "card", e: [0.62, -0.30, -0.72], give: 0.9 }); if (A) { CBZ.carry.poseArm(ch, "l", A, q.pin); if (ch.setHandPose) ch.setHandPose("l", "card"); }
+      const A = CBZ.carry.solve(B, 1, { p: p.toArray(), n: [0.62, 0.72, -0.10], f: [-0.66, 0.10, 0.74], pose: "card", e: [0.62, -0.30, -0.72], give: 0.9 }); if (A) { if (ch.setHandPose) ch.setHandPose("l", "card"); CBZ.carry.poseArm(ch, "l", A, q.pin); }
     }
   }
   /* THE WRAP: the left forearm held across him, the hand with the roll going round it. */
@@ -481,12 +482,14 @@
     if (!canPlace()) return;
     cam.getWorldPosition(_eye); cam.getWorldDirection(_dir);
     const cx = P.pos.x, cy = (P.pos.y || 0) + 1.3, cz = P.pos.z;
+    const far = (p) => Math.hypot(p.x - cx, p.y - cy, p.z - cz) > M.REACH || Math.hypot(p.x - cx, p.z - cz) > M.STEP + 0.6;
+    if (down && lockPl) { if (!far(lockPl.pos) && _n.copy(lockPl.pos).sub(_eye).normalize().dot(_dir) > 0.8) { ghostPl = lockPl; return; } lockPl = null; }
     const back = Math.hypot(_eye.x - cx, _eye.y - cy, _eye.z - cz);
     _o.x = _eye.x; _o.y = _eye.y; _o.z = _eye.z; _d.x = _dir.x; _d.y = _dir.y; _d.z = _dir.z;
     const hit = surface(_o, _d, M.REACH + back, 0, 0);
     if (!hit) return;
     // the charge goes where YOUR HAND can reach, not where the camera can
-    if (Math.hypot(hit.point.x - cx, hit.point.y - cy, hit.point.z - cz) > M.REACH) return;
+    if (far(hit.point)) return;
     // never onto yourself
     if (hit.kind === "person" && hit.ref === CBZ.player) return;
     ghostPl = M.placement(hit, M.REACH + back, ensureGhost()?.userData.thick);

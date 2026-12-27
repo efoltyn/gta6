@@ -351,29 +351,30 @@
   // (z = 0, doors facing +Z). Three sizes of box, small at the top: each door
   // has its hinge edge, a number plate and the two keyholes (yours and the
   // bank's). Returns the height it stands to.
-  K.depositWall = function (k, len, maxH) {
-    const DEEP = 0.5, COLW = 0.27, FACE = 0xb4bac1, EDGE = 0x767d85;
-    const cols = Math.max(2, Math.floor((len - 0.06) / COLW));
-    const W = cols * COLW;
-    const TIERS = [[0.3, 2], [0.2, 2], [0.13, 4], [0.09, 5]];
+  // where each door is, for whoever forces one (city/boxwork.js): its middle, w, h
+  K.depositPlan = function (len, maxH) {
+    const COLW = 0.27, cols = Math.max(2, Math.floor((len - 0.06) / COLW)), boxes = [];
     let y = 0.1;
+    for (const t of [[0.3, 2], [0.2, 2], [0.13, 4], [0.09, 5]]) for (let i = 0; i < t[1]; i++) {
+      if (y + t[0] > (maxH || 2.2) - 0.04) break;
+      for (let c = 0; c < cols; c++) boxes.push({ x: (c + 0.5 - cols / 2) * COLW, y: y + t[0] / 2, w: COLW, h: t[0] });
+      y += t[0];
+    }
+    return { deep: 0.5, w: cols * COLW, top: y, boxes: boxes };
+  };
+  K.depositWall = function (k, len, maxH) {
+    const P = K.depositPlan(len, maxH), DEEP = P.deep, COLW = 0.27, FACE = 0xb4bac1, EDGE = 0x767d85, W = P.w, top = P.top;
     k.box(0, 0.05, DEEP / 2 - 0.02, W + 0.06, 0.1, DEEP - 0.04, DARK, "gloss");
-    const rows = [];
-    for (const t of TIERS) for (let i = 0; i < t[1]; i++) { if (y + t[0] > (maxH || 2.2) - 0.04) break; rows.push([y, t[0]]); y += t[0]; }
-    const top = y;
     k.box(0, (0.1 + top) / 2, DEEP / 2 - 0.006, W + 0.04, top - 0.1, DEEP - 0.012, EDGE, "solid");
     k.box(0, top + 0.02, DEEP / 2, W + 0.08, 0.04, DEEP + 0.02, STEELD, "metal");
     for (const sx of [-1, 1]) k.box(sx * (W / 2 + 0.03), (0.1 + top) / 2, DEEP / 2, 0.03, top - 0.1, DEEP + 0.01, STEELD, "metal");
-    for (const r of rows) {
-      const cy = r[0] + r[1] / 2, h = r[1];
-      for (let c = 0; c < cols; c++) {
-        const x = -W / 2 + (c + 0.5) * COLW;
-        k.box(x, cy, DEEP + 0.004, COLW - 0.016, h - 0.014, 0.012, FACE, "metal");
-        k.box(x - COLW / 2 + 0.014, cy, DEEP + 0.012, 0.008, h - 0.03, 0.006, EDGE, "solid");          // hinge edge
-        k.box(x + 0.01, cy + Math.min(0.03, h * 0.22), DEEP + 0.012, 0.07, Math.min(0.022, h * 0.2), 0.004, 0x23262b, "solid");   // number plate
-        k.box(x + COLW / 2 - 0.05, cy - Math.min(0.02, h * 0.16), DEEP + 0.013, 0.016, 0.016, 0.006, BRASS, "metal");
-        k.box(x + COLW / 2 - 0.085, cy - Math.min(0.02, h * 0.16), DEEP + 0.013, 0.016, 0.016, 0.006, CHROME, "metal");
-      }
+    for (const b of P.boxes) {
+      const x = b.x, cy = b.y, h = b.h;
+      k.box(x, cy, DEEP + 0.004, COLW - 0.016, h - 0.014, 0.012, FACE, "metal");
+      k.box(x - COLW / 2 + 0.014, cy, DEEP + 0.012, 0.008, h - 0.03, 0.006, EDGE, "solid");          // hinge edge
+      k.box(x + 0.01, cy + Math.min(0.03, h * 0.22), DEEP + 0.012, 0.07, Math.min(0.022, h * 0.2), 0.004, 0x23262b, "solid");   // number plate
+      k.box(x + COLW / 2 - 0.05, cy - Math.min(0.02, h * 0.16), DEEP + 0.013, 0.016, 0.016, 0.006, BRASS, "metal");
+      k.box(x + COLW / 2 - 0.085, cy - Math.min(0.02, h * 0.16), DEEP + 0.013, 0.016, 0.016, 0.006, CHROME, "metal");
     }
     return top + 0.04;
   };

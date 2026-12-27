@@ -1152,25 +1152,16 @@
     setPose(ped, "pubFlag");
     if (CBZ.heldPropWatch) { try { CBZ.heldPropWatch(ped); } catch (e) {} }
   }
-  // THE BULLHORN: a protest leader's megaphone. Origin = the fist on the
-  // handle, +z = the way the horn speaks; poses.js pubBullhorn holds it at
-  // the mouth every frame (mob.js draws the same thing instanced)
-  let _bhHorn = null, _bhGrip = null;
+  // THE BULLHORN: a protest leader's megaphone (city/carryitems.js), at his mouth in his right hand
+  // (entities/carry.js; mob.js draws the same model instanced)
   function giveBullhorn(ped) {
-    if (!ped || !ped.group) return;
-    if (!_bhHorn) {
-      _bhHorn = new THREE.CylinderGeometry(0.105, 0.045, 0.28, 10);
-      _bhHorn.rotateX(Math.PI / 2);                 // the wide mouth to +z
-      _bhGrip = new THREE.BoxGeometry(0.035, 0.12, 0.045);
-    }
-    const pr = new THREE.Group();
+    const pr = ped && ped.group && CBZ.carry ? CBZ.carry.model("bullhorn") : null, ch = pr && ped.char;
+    if (!pr) return;
     pr.name = "bullhorn";
-    const horn = new THREE.Mesh(_bhHorn, cm(0xe6e1d3)); horn.position.set(0, 0.075, 0.13); pr.add(horn);
-    const grip = new THREE.Mesh(_bhGrip, cm(0x26282c)); grip.position.set(0, 0.0, 0.05); pr.add(grip);
-    pr.position.set(0, 1.5, 0.3);
-    ped.group.add(pr);
+    if (!ch) { pr.position.set(0, 1.5, 0.3); ped.group.add(pr); }
+    else if (!CBZ.carry(ch, pr, { side: "r", now: true, onDrop: function () { return !!(CBZ.dropHeldProp && CBZ.dropHeldProp(ped, null)); } })) return;
     ped._pubProp = pr;
-    if (ped.char) { ped.char._pubProp = pr; ped.char._pubPropKind = "bullhorn"; ped.char._pubPh = Math.random() * 6; }
+    if (ch) { ch._pubProp = pr; ch._pubPropKind = "bullhorn"; ch._pubPh = Math.random() * 6; }
     setPose(ped, "pubBullhorn");
     if (CBZ.heldPropWatch) { try { CBZ.heldPropWatch(ped); } catch (e) {} }
   }

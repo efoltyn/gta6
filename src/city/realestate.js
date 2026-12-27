@@ -541,15 +541,19 @@
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     return true;
   }
+  // by hand, at the safe itself (city/roomsafe.js); with nobody standing at it, the books
+  const homeSafe = function (lot) { return CBZ.cashStore && CBZ.cashStore.homeSafe ? CBZ.cashStore.homeSafe(lot) : null; };
   function cashIn(lot) {
-    const n = Math.floor(g.cash || 0);
+    const n = Math.floor(g.cash || 0), S = homeSafe(lot);
+    if (n >= 1 && S && S.put(n)) return true;
     if (n < 1 || !(CBZ.city && CBZ.city.spend && CBZ.city.spend(n))) return false;
     stashOf(lot).cash += n; delete stashOf(lot).hit; sfx("coin"); commit();
     return true;
   }
   function cashOut(lot) {
-    const S = stashOf(lot), n = Math.floor(S.cash || 0);
+    const S = stashOf(lot), n = Math.floor(S.cash || 0), K = homeSafe(lot);
     if (n < 1) return false;
+    if (K && K.take()) return true;
     S.cash = 0;
     if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(n); else g.cash = (g.cash || 0) + n;
     sfx("coin"); commit();
@@ -957,7 +961,7 @@
       return L;
     };
     const openSet = function (t) {
-      const L = [];
+      const L = [], K = homeSafe(t.lot); if (K && K.busy()) return L;
       if (Math.floor(g.cash || 0) >= 1) L.push(w("home-safe-in", "Put in " + money(Math.floor(g.cash || 0)), function () { cashIn(t.lot); }));
       if (stashOf(t.lot).cash >= 1) L.push(w("home-safe-out", "Take out " + money(stashOf(t.lot).cash), function () { cashOut(t.lot); }));
       const b = bags(t); if (b && b.st.bags > 0) L.push(w("home-safe-bags", "Bag", null, function () { return bagSet(t); }));

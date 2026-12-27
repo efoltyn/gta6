@@ -481,7 +481,7 @@
       if (typeof ch.setHandPose === "function" && !kick) {
         const full = handFull(ch);
         if (kind === "shove") ch.setHandPose(full ? "l" : "both", "open");
-        else if (!full || S.arm === "l") ch.setHandPose(S.arm, S.weapon ? "grip" : "fist");
+        else if (!full || S.arm === "l") ch.setHandPose(S.arm, S.weapon ? CBZ.carry && CBZ.carry.wielding(ch) || "grip" : "fist");
       }
       if (!kick) { ch.knifeOut = isShiv(S.weapon) ? 1 : 0; ch.armedR = S.weapon ? 1 : 0; }
     }
@@ -1438,6 +1438,7 @@
     const yaw = B.yaw(), c = Math.cos(yaw), s = Math.sin(yaw);
     const dx = dir ? dir.x : -Math.sin(yaw), dz = dir ? dir.z : -Math.cos(yaw);
     hr.lx = dx * c - dz * s; hr.lz = dx * s + dz * c;
+    if (ch._carry && power > 0.35 && !o.still && CBZ.carry) CBZ.carry.spill(ch, { x: dx * power * 1.6, z: dz * power * 1.6 });
     const was = hr.on ? hr.kind : null, wasT = hr.t;
     hr.t = 0; hr.on = true; hr.amt = (0.5 + 0.7 * power) * (o.still ? 0.4 : 1);
     const k = kindOf(o.kind);
@@ -1698,7 +1699,7 @@
   const _nh = new THREE.Vector3();
   function noteHole(ch, zone, P) {
     const H = ch.hole || (ch.hole = { arm: 0, leg: 0, low: false, x: 0, y: 0, z: 0, nx: 0, n: 0 }), D = MPf().dims(ch);
-    H.n++; H.low = false; H.x = 0;
+    H.n++; H.low = H.neck = false; H.x = 0;
     H.arm = zone === "armL" ? 1 : zone === "armR" ? -1 : 0;
     H.leg = zone === "legL" ? 1 : zone === "legR" ? -1 : 0;
     const part = H.arm ? (H.arm > 0 ? ch.parts.la : ch.parts.ra) : H.leg ? (H.leg > 0 ? ch.parts.rl : ch.parts.ll) : ch.body, known = !!P && P.x === P.x && P.x != null, lim = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -1713,11 +1714,12 @@
       H.y = known ? lim(_nh.y, -D.g1 * 0.72, -D.g1 * 0.34) : -D.g1 * 0.55;
     } else {
       H.x = known ? lim(_nh.x, -D.torsoW * 0.46, D.torsoW * 0.46) : (H.n * 7 % 5 - 2) * 0.05;
+      H.neck = zone === "neck" || (known && _nh.y > D.shY + 0.01);
       H.y = known ? lim(_nh.y, D.hipY + 0.04, D.shY - 0.06) : D.hipY + 0.20 + (H.n * 3 % 4) * 0.12;
       // (how far out his front is there, in whatever he has on, and which way it faces)
       const f = CBZ.charArmTo && CBZ.charArmTo.bodyFront, z = f ? f(ch, H.x, H.y) : null, l = f ? f(ch, H.x - 0.07, H.y) : null, r = f ? f(ch, H.x + 0.07, H.y) : null;
       H.z = z != null ? z : D.torsoD * 0.5;
-      H.nx = l != null && r != null ? lim((l - r) / 0.14, -1.2, 1.2) : 0;
+      H.nx = H.neck ? (known ? lim(_nh.x / 0.07, -1, 1) : 0) : l != null && r != null ? lim((l - r) / 0.14, -1.2, 1.2) : 0;
     }
   }
   V.noteHole = function (t, zone, P) { const B = bod(t); if (B && B.ch && MPf()) noteHole(B.ch, zone, P); };
@@ -1782,6 +1784,7 @@
     const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
     R.load = Math.max(0, R.load - (clock - R.loadT) * SHOT_DECAY) + body;
     R.loadT = clock;
+    if (ch._carry && CBZ.carry) CBZ.carry.spill(ch, { x: dx * Math.min(2, E), z: dz * Math.min(2, E) });
     const noKo = !koMode();
     const f = ch.fall;
     const kk = E > 1.6 ? 1.6 : E;

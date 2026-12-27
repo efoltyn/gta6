@@ -2512,6 +2512,7 @@
     ent.row = r; ent.g = g; ent.gs = g >= 0 ? gSer[g] : 0;
     mRig[r] = POOL.indexOf(ent);
     ped._parked = false; ped.dead = false; ped.deadT = 0; ped.ko = 0; ped.culled = false; ped.collected = false; ped.needsPickup = false;
+    if (ped.char && ped.char._carry && CBZ.carry) CBZ.carry.clear(ped.char);
     if (ped.maxHp) ped.hp = ped.maxHp;
     if (CBZ.vitals && CBZ.vitals.reset) { try { CBZ.vitals.reset(ped); } catch (e) {} }
     if (CBZ.woundsForget) { try { CBZ.woundsForget(ped); } catch (e) {} }

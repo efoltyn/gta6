@@ -94,7 +94,7 @@
     const t = { p: p, ap: ap, k: k, v: 1.15 + H(k, 3, 0x63) * 0.4, bag: H(k, 5, 0x64) < 0.8 ? { c: Math.floor(H(k, 7, 0x65) * 6), at: 0 } : null, st: "", w: 0, own: true, y: y || 0 }; L.push(t); high(t); return t;
   }
   function drop(t, free) {
-    const i = L.indexOf(t); if (i >= 0) L.splice(i, 1); leaveLines(t); const p = t.p; if (t.seat) { if (p._propSeat && CBZ.propStand) CBZ.propStand(p); t.seat = null; }
+    const i = L.indexOf(t); if (i >= 0) L.splice(i, 1); leaveLines(t); const p = t.p; if (free && t.bag && t.bag.on) CBZ.carry.spill(p.char, null, t.bag.obj); else if (free && t.bag && t.bag.down) CBZ.carry.leave(t.bag.obj, 90); else away(t); if (t.seat) { if (p._propSeat && CBZ.propStand) CBZ.propStand(p); t.seat = null; }
     if (p.dead) return; p.moveOrder = null; p._keepThrough = false; if (t.y > 0.2 || p._occupyY) p._floorReal = true;      // (his own again up there: he runs on the floor that is there)
     if (free) { if (E()) E().free(p); else p.controlled = false; p._occupySrc = null; } else if (t.own) { if (CBZ.cityUnpostNpc) CBZ.cityUnpostNpc(p); } else if (CBZ.npcLife && CBZ.npcLife.release) { CBZ.npcLife.release(p); if (E()) E().free(p); }
   }
@@ -200,7 +200,7 @@
       const l = t.ap.toLocal(f.x, f.z); route(t, [[t.g[0], W.p.z0 - 2.5], [t.g[0], W.p.z0 - 8], [l.lx + 1.4, l.lz + 11], [l.lx + 0.6, l.lz + 0.4]], "foot"); t.st = "walk"; t.rec = s.rec; return;
     }
     if (t.st === "foot") {
-      if (t.rec && !t.rec._underway && CBZ.cityEmplane && CBZ.cityEmplane(t.rec, p)) { const i = L.indexOf(t); if (i >= 0) L.splice(i, 1); return; }
+      if (t.rec && !t.rec._underway && CBZ.cityEmplane && CBZ.cityEmplane(t.rec, p)) { away(t); const i = L.indexOf(t); if (i >= 0) L.splice(i, 1); return; }
       if (t.br) { const b = t.br; t.br = null; route(t, tunnel(W, b).reverse().slice(1).concat([[b.ax, W.p.z0 + 2, W.y]]), "lounge"); t.g = [b.ax]; t.dep = flight(t.ap, true); t.st = "walk"; return; }
       const l = t.ap.toLocal(p.pos.x, p.pos.z); route(t, [[l.lx + 2, W.p.z0 - 8], [W.gates[1], W.p.z0 - 4], [W.gates[1], W.p.z0 + 2]], "lounge"); t.g = [W.gates[1]]; t.dep = flight(t.ap, true); t.st = "walk"; return;
     }
@@ -266,19 +266,33 @@
     }
   }
 
-  // ---- their cases: one box on wheels, one draw. Behind him as he walks, beside him as he stands, on the belt at the arch
-  let cases = null; const COL = [0x23272e, 0x1f3355, 0x5a1f24, 0x3d4a34, 0x6f7378, 0x7a5a34];
+  /* ---- THEIR CASES. Near the eye each has his own in his left hand (entities/carry.js): behind him on its wheels as he walks,
+     upright beside him with his hand on it as he stands, before his chair as he sits. Further off, and on the belt at the
+     arch, the same case, one draw for all of them. */
+  let cases = null; const COL = [0x23272e, 0x1f3355, 0x5a1f24, 0x3d4a34, 0x6f7378, 0x7a5a34], SMALL = CBZ.deviceClass === "phone", BY = SMALL ? 17 : 32, OWN = SMALL ? 6 : 18; let own = 0;
+  function inHand(t, near) {
+    const b = t.bag, p = t.p, C = CBZ.carry, ch = p.char, has = !!(b.obj && C && C.who(b.obj) === ch);
+    if (b.on && !has) { t.bag = null; return true; }                                               // (it was knocked out of his hand, or he let go of it: there it lies)
+    if (!near || !C || !ch) { away(t); return false; }
+    if (!b.obj && !(b.obj = C.model("suitcase", { up: 1, hex: COL[b.c], lod: SMALL ? 0.5 : 1 }))) return false;
+    if (p._propSeat) {
+      if (!b.down) { const h = p.group.rotation.y, s = Math.sin(h), c = Math.cos(h); b.on = false; b.down = true; C.put(b.obj, CBZ.city.arena.root, p.pos.x + s * 0.5 + c * 0.33, p.pos.y || 0, p.pos.z + c * 0.5 - s * 0.33, h - Math.PI / 2); } return true;
+    }
+    if (!has) { if (C.busy(ch, "l") || !C(ch, b.obj, { how: "pull", side: "l", now: !b.down })) return false; b.on = true; b.down = false; } return true;
+  }
+  function away(t) { const b = t.bag, C = CBZ.carry; if (!b || !b.obj) return; if (b.on) C.drop(t.p.char, b.obj, { leave: true }); b.on = b.down = false; if (b.obj.parent) b.obj.parent.remove(b.obj); }
   function bags(ap) {
     const TH = window.THREE; if (!TH) return; const n = L.length; if (!cases) {
-      if (!n) return; const P = CBZ.airfieldParts, b = function (w, h, d, x, y, z) { return new TH.BoxGeometry(w, h, d).translate(x, y, z); }; const geo = P && P.mergeGeos ? P.mergeGeos([b(0.36, 0.52, 0.22, 0, 0.33, 0), b(0.3, 0.44, 0.03, 0, 0.33, 0.12), b(0.02, 0.42, 0.02, -0.1, 0.8, -0.06), b(0.02, 0.42, 0.02, 0.1, 0.8, -0.06), b(0.24, 0.03, 0.03, 0, 1.01, -0.06), b(0.05, 0.07, 0.04, -0.14, 0.035, -0.07), b(0.05, 0.07, 0.04, 0.14, 0.035, -0.07)]) : b(0.36, 0.52, 0.22, 0, 0.33, 0);
-      const m = new TH.InstancedMesh(geo, new TH.MeshLambertMaterial({ color: 0xffffff }), MOST + 24); m.name = "airport cases"; m.frustumCulled = false; m.castShadow = CBZ.deviceClass !== "phone"; m.userData.dynamic = true; m.raycast = function () {}; cases = { m: m, o: new TH.Object3D(), c: new TH.Color() }; cases.o.rotation.order = "YXZ";
+      if (!n) return; const q = CBZ.itemAssetBaked && CBZ.itemAssetBaked(null, null, null, { kind: "suitcase", up: 1, hex: 0xffffff, lod: 0.35 }); if (!q) return;
+      const m = new TH.InstancedMesh(q.geometry, q.material, MOST + 24); m.name = "airport cases"; m.frustumCulled = false; m.castShadow = !SMALL; m.userData.dynamic = true; m.raycast = function () {}; cases = { m: m, o: new TH.Object3D(), c: new TH.Color() }; cases.o.rotation.order = "YXZ";
     }
-    const root = CBZ.city.arena.root; if (cases.m.parent !== root) root.add(cases.m); let k = 0; const o = cases.o;
+    const root = CBZ.city.arena.root, cam = CBZ.camera && CBZ.camera.position; if (cases.m.parent !== root) root.add(cases.m); let k = 0; const o = cases.o, had = own; own = 0;
     for (const t of L) {
-      const b = t.bag, p = t.p; if (!b || p.dead || !p.group || !p.group.visible || k >= MOST + 24) continue; const h = p.group.rotation.y, s = Math.sin(h), c = Math.cos(h), y = p.pos.y || 0;
-      if (b.belt && t.x != null) { const W = ways(t.ap), w = wp(t.ap, t.x - 2.11, W.line + 3.9 - b.belt * 7.8); o.position.set(w.x, W.y + 0.9, w.z); o.rotation.set(-Math.PI / 2, t.ap.yaw, 0); b.at = 1; }
-      else { const go = p.moveOrder ? 1 : 0; b.at += (go - b.at) * 0.12; const back = 0.32 + 0.36 * b.at, side = 0.34 - 0.12 * b.at; o.position.set(p.pos.x - s * back + c * side, y, p.pos.z - c * back - s * side); o.rotation.set(0.62 * b.at, h, 0); }
-      o.updateMatrix(); cases.m.setMatrixAt(k, o.matrix); cases.m.setColorAt(k, cases.c.setHex(COL[b.c])); k++;
+      const b = t.bag, p = t.p; if (!b || p.dead || !p.group || !p.group.visible || k >= MOST + 24) continue; const h = p.group.rotation.y, s = Math.sin(h), c = Math.cos(h), y = p.pos.y || 0, mine = b.on || b.down;
+      if (inHand(t, !b.belt && cam && own < OWN && (mine || had < OWN) && hyp(p.pos.x - cam.x, p.pos.z - cam.z) < BY + (mine ? 3 : 0))) { own++; continue; }
+      if (b.belt && t.x != null) { const W = ways(t.ap), w = wp(t.ap, t.x - 2.11, W.line + 3.9 - b.belt * 7.8); o.position.set(w.x, W.y + 0.9, w.z); o.rotation.set(0, t.ap.yaw + Math.PI / 2, Math.PI / 2); b.at = 1; }
+      else { const go = p.moveOrder ? 1 : 0; b.at += (go - b.at) * 0.12; const back = 0.08 + 0.55 * b.at; o.position.set(p.pos.x - s * back + c * 0.34, y + 0.05 * b.at, p.pos.z - c * back - s * 0.34); o.rotation.set(0, h + Math.PI / 2, 0.62 * b.at); }
+      o.updateMatrix(); cases.m.setMatrixAt(k, o.matrix); cases.m.setColorAt(k, cases.c.setHex(COL[b.c]).convertSRGBToLinear()); k++;
     }
     cases.m.count = k; cases.m.visible = k > 0; if (k) { cases.m.instanceMatrix.needsUpdate = true; if (cases.m.instanceColor) cases.m.instanceColor.needsUpdate = true; }
   }

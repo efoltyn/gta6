@@ -151,11 +151,13 @@ const CASES = [
   ["player: meteor", "player-throw", (a, d) => hurt(a, Object.assign({ cause: "flattened by a meteor", fling: 12 }, from(d, 3)))],
 ];
 /* What a person can do, and what the eye forgives. A throw by a meteor may
-   lift him a couple of metres; nothing without a push lifts him at all. */
+   lift him a couple of metres; nothing without a push lifts him at all. A man
+   who is dying on his feet flinches, sinks or sits, sways, goes over and rolls:
+   that is up to a whole turn in all, and seven or eight seconds. */
 const LIMIT = {
-  drop:  { rise: 0.05, spin: 1.2, turns: 0.75, joint: 6, pop: 16, snap: 26, deep: 6, float: 7, rest: 4.0, jitter: 0.6 },
+  drop:  { rise: 0.05, spin: 1.2, turns: 1.00, joint: 6, pop: 16, snap: 26, deep: 6, float: 7, rest: 8.0, jitter: 0.6 },
   throw: { rise: 2.60, spin: 2.0, turns: 2.6,  joint: 6, pop: 30, snap: 34, deep: 8, float: 10, rest: 5.2, jitter: 0.6 },    // (float: a man lying on his own arm is an arm's thickness up)
-  shove: { rise: 0.08, spin: 2.0, turns: 1.2,  joint: 6, pop: 22, snap: 32, deep: 8, float: 10, rest: 5.2, jitter: 0.6 },   // knocked off his feet along the ground
+  shove: { rise: 0.08, spin: 2.0, turns: 1.2,  joint: 6, pop: 22, snap: 32, deep: 8, float: 10, rest: 8.0, jitter: 0.6 },   // knocked off his feet along the ground
   // (alive: the same flight, then he gets up. Knocked down only: never faster than a fall)
   live:  { rise: 1.30, spin: 2.0, turns: 2.6,  joint: 6, pop: 30, snap: 34, deep: 8, float: 99, rest: 99, jitter: 99 },
   down:  { rise: 0.05, spin: 1.2, turns: 1.2,  joint: 6, pop: 16, snap: 26, deep: 8, float: 99, rest: 99, jitter: 99 },
@@ -197,7 +199,7 @@ function runOne(kind, act, d, build, k) {
   act(a, d);
   const under = [0, 0];
   const R = { rise: 0, spin: 0, turns: 0, joint: 0, pop: 0, snap: 0, deep: 0, float: 0, rest: 0, jitter: 0, note: {} };
-  const N = 60 * 6;
+  const N = 60 * (/drop|shove/.test(kind) ? 10 : 6);        // (dying on his feet takes seconds)
   let J1 = readJoints(ch), J2 = null, Q1 = jointQuats(ch), T1 = wq(ch.body, new THREE.Quaternion()).clone();
   const com = (J) => { let y = 0, m = 0; for (let i = 0; i < 13; i++) { y += J[i][1] * MASS[i]; m += MASS[i]; } return y / m; };
   const c0 = com(J1), win = [], frames = [];

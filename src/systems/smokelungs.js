@@ -71,7 +71,7 @@
     const ch = CBZ.playerChar; if (ch && CBZ.setCharPose) { const want = arm > 0.3 && !P.driving && !(CBZ.fpsArmed && CBZ.fpsArmed()) && !(CBZ.heldItem && CBZ.heldItem.current()) && !ch.sitting; if (want && !ch.pose) { CBZ.setCharPose(ch, "sleeve"); if (ch.setHandPose) ch.setHandPose("l", "fist"); } else if (!want && ch.pose === "sleeve") { CBZ.setCharPose(ch, null); if (ch.setHandPose) ch.setHandPose("l", "relaxed"); } if (ch.pose === "sleeve") ch._fit = clamp(me.f * 2, 0, 1); }
   }
   out.fpArm = function (F) {
-    const T = F && F[1]; if (!T || arm < 0.03 || (CBZ.fpsArmed && CBZ.fpsArmed()) || (T.vis && T.curl === "hold022")) return; const s = me.f > 0 ? Math.sin(me.f * 20) * 0.018 : 0;
+    const T = F && F[1]; if (!T || arm < 0.03 || (CBZ.fpsArmed && CBZ.fpsArmed()) || T.handW > 0) return; const s = me.f > 0 ? Math.sin(me.f * 20) * 0.018 : 0;
     T.vis = true; T.hook = 0; T.curl = "relaxed"; T.x = -0.36 + 0.16 * arm; T.y = -0.42 + 0.46 * arm + s; T.z = 0.12 + 0.14 * arm; T.roll = 1.25 * arm; T.bend = 0.35 * arm;
   };
   let acc = 0;
