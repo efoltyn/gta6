@@ -109,20 +109,22 @@
   const strapMat = new THREE.MeshLambertMaterial({ color: 0x173a63 });
   const pts = [[0, -CH / 2 + 0.013], [0.004, -CH / 2 - 0.01], [0.03, -CH / 2 - 0.05], [0.085, -CH / 2 - 0.07],
     [0.13, -CH / 2 - 0.045], [0.16, -CH / 2], [0.2, -CH / 2 + 0.03], [0.26, -CH / 2 + 0.035]];
+  const loose = new THREE.Group(), tied = pts[0][1];              // tied at the slot (systems/verbs_pickup.js: it hangs)
+  loose.position.z = tied; loose.userData.hangs = [1, 0, 0]; grp.add(loose);
   for (let i = 0; i < pts.length - 1; i++) {
-    const x0 = pts[i][0], z0 = pts[i][1], x1 = pts[i + 1][0], z1 = pts[i + 1][1];
+    const x0 = pts[i][0], z0 = pts[i][1] - tied, x1 = pts[i + 1][0], z1 = pts[i + 1][1] - tied;
     const len = Math.hypot(x1 - x0, z1 - z0);
     const seg = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.0015, len + 0.004), strapMat);
     seg.position.set((x0 + x1) / 2, i === 0 ? CT + 0.001 : 0.00075, (z0 + z1) / 2);
     seg.rotation.y = Math.atan2(x1 - x0, z1 - z0);
-    grp.add(seg);
+    loose.add(seg);
   }
   const steel = new THREE.MeshLambertMaterial({ color: 0x9aa3ad });
   const clip = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.006, 0.018), steel);
-  clip.position.set(0.272, 0.003, -CH / 2 + 0.035);
+  clip.position.set(0.272, 0.003, -CH / 2 + 0.035 - tied); loose.add(clip);
   const ringM = new THREE.Mesh(new THREE.TorusGeometry(0.008, 0.0016, 4, 10), steel);
   ringM.rotation.x = Math.PI / 2; ringM.position.set(0, CT + 0.002, -CH / 2 + 0.013);
-  grp.add(clip, ringM);
+  grp.add(ringM);
 
   grp.position.set(KX, REST_Y, KZ);            // SE corner, past the indoor guard
   grp.rotation.y = 0.42;                       // set down at an angle, not squared up

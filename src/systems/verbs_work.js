@@ -15,7 +15,7 @@
                           ("moved" | "gun" | "hurt" | "down" | "far" | "stopped") or null
        spec.keep          true: his feet may take him away (carrying as he goes)
        spec.broken(J)     a reason of the caller's own to stop, or null
-     J.body   {kneel 0..1, drop m, stride rad (how far his feet are apart, one ahead), lean rad, leanMax rad, twist rad | null, roll rad, look Vector3 | null}
+     J.body   {kneel 0..1, both (on both knees, nothing of him ahead of them), drop m, stride rad (how far his feet are apart, one ahead), lean rad, leanMax rad, twist rad | null, roll rad, look Vector3 | null}
               lean is the least he bends; he bends further if a hand does not reach
               (arms: how much of his reach he is content to use, 0.86;
               own: the trunk and the legs stay his animation's, the hands are the job's)
@@ -83,14 +83,17 @@
   Hand.prototype.off = function () { this.on = false; return this; };
   Hand.prototype.step = function (dt) {
     const J = this.J, ch = J.B.ch;
-    if (this.own && ch && ch.parts) {
-      const leg = this.side === "l" ? ch.parts.ll : ch.parts.rl, low = leg && leg.userData && leg.userData.low;
+    if (this.own && ch && ch.parts && ch.parts.ll && ch.parts.rl) {
+      // the leg on this side of him, whatever the rig calls it: its knee if that is up, else the middle of the thigh
+      const y = ch.group.rotation.y, s = Math.sin(y), c = Math.cos(y);
+      ch.parts.ll.getWorldPosition(_v); ch.parts.rl.getWorldPosition(_w);
+      const leg = ((_v.x - _w.x) * c - (_v.z - _w.z) * s > 0) === (this.side === "l") ? ch.parts.ll : ch.parts.rl, low = leg.userData && leg.userData.low;
       if (low) {
-        const y = ch.group.rotation.y;
         low.getWorldPosition(this.p);
-        this.p.x += Math.sin(y) * 0.03; this.p.z += Math.cos(y) * 0.03; this.p.y += 0.055;
-        this.n.set(Math.sin(y) * 0.35, 1, Math.cos(y) * 0.35).normalize();
-        this.f.set(Math.sin(y), -0.45, Math.cos(y)).normalize();
+        const up = this.p.y - (J.B.pos.y || 0) > 0.26; if (!up) { leg.getWorldPosition(_v); this.p.lerp(_v, 0.45); }
+        this.p.x += s * (up ? 0.02 : 0.06); this.p.z += c * (up ? 0.02 : 0.06); this.p.y += up ? 0.062 : 0.02;
+        this.n.set(s * (up ? 0.35 : 1), up ? 1 : 0.35, c * (up ? 0.35 : 1)).normalize();
+        this.f.set(s, up ? -0.45 : -1, c).normalize();
       }
     }
     if (this.on && this.w <= 0.001) { this.q.copy(this.p); this.qn.copy(this.n); this.qf.copy(this.f); }
@@ -100,23 +103,27 @@
     this.rec.w = smooth(this.w); this.rec.pose = this.pose;
   };
 
+  // from his hip up to his shoulder's joint, as this body is built
+  function trunk(B) { const a = B.ch && B.ch.parts && B.ch.parts.ra; return a && B.scale ? Math.max(0.2, a.position.y * B.scale - (B.hipY || 0.889)) : 0.5; }
+
   /* ---- the reach: how far he bends so that both hands get there ---- */
   function leanFor(J, B, drop, sink) {
     const b = J.body, lo = b.lean || 0, hi = b.leanMax != null ? b.leanMax : 1.15;
     const ch = B.ch, CA = CBZ.charArmTo;
     if (!ch || !CA || !CA.palmSpan) return lo;
-    const Lt = (B.shoulderY || 1.29) - (B.hipY || 0.665), hipY = (B.hipY || 0.665) - drop + sink;
-    const yaw = ch.group.rotation.y + J.c.twist, sy = Math.sin(yaw), cy = Math.cos(yaw), px = B.pos.x, py = B.pos.y || 0, pz = B.pos.z;
+    const Lt = trunk(B), hipY = (B.hipY || 0.889) - drop + sink, k = B.scale || 0.7;
+    const yaw = ch.group.rotation.y, sy = Math.sin(yaw), cy = Math.cos(yaw), st = Math.sin(J.c.twist), ct = Math.cos(J.c.twist), px = B.pos.x, py = B.pos.y || 0, pz = B.pos.z;
     const R = CA.palmSpan(ch, "r") * (b.arms || 0.86);
     let best = lo, worst = 1e9;
     for (let th = lo; th <= hi + 1e-6; th += 0.08) {
-      const fx = Lt * Math.sin(th), hy = hipY + Lt * Math.cos(th);
+      const s = Math.sin(th), c = Math.cos(th);
       let m = -1e9;
       for (let i = 0; i < 2; i++) {
         const h = i ? J.r : J.l;
         if (!h.on || h.own) continue;
-        const dx = h.p.x - px, dz = h.p.z - pz, f = dx * sy + dz * cy, l = Math.abs(dx * cy - dz * sy) - 0.19;
-        m = Math.max(m, Math.hypot(f - fx, h.p.y - py - hy, l) - R);
+        // this shoulder: turned about his spine, then bent over with it
+        const dx = h.p.x - px, dz = h.p.z - pz, sx = ch.parts[i ? "ra" : "la"].position.x * k, z = -sx * st;
+        m = Math.max(m, Math.hypot(dx * cy - dz * sy - sx * ct, h.p.y - py - hipY - (Lt * c - z * s), dx * sy + dz * cy - (Lt * s + z * c)) - R);
       }
       if (m < worst - 1e-4) { worst = m; best = th; }
       if (m <= 0) return th;
@@ -138,6 +145,7 @@
     const CA = CBZ.charArmTo, low = ch.low || {};
     if (!again) {
       ch.kneelB = c.kneel > 0.002 ? smooth(c.kneel) : 0;        // animChar puts the legs and the hips there
+      ch.kneelBoth = ch.kneelB > 0 ? smooth(c.both) : 0;
       J.knelt = ch.kneelB > 0;
       const drop = c.drop.x * w * (1 - c.kneel);
       if (J.body.own) { c.lean.x = ch.body.rotation.x; c.lean.v = 0; }        // (where the job's stance would take over from)
@@ -188,6 +196,7 @@
   function stance(J, dt) {
     const B = J.B, ch = B.ch, b = J.body, c = J.c;
     c.kneel = clamp(c.kneel + (!J.leaving && b.kneel > 0.5 ? dt / 0.42 : -dt / 0.38), 0, 1);
+    if (!J.leaving) c.both = c.kneel < 0.4 ? (b.both ? 1 : 0) : clamp(c.both + (b.both ? dt : -dt) / 0.36, 0, 1);
     spring(c.drop, J.leaving ? 0 : b.drop || 0, 12, dt);
     spring(c.roll, J.leaving ? 0 : b.roll || 0, 10, dt);
     if (!ch || !ch.group || !B.pos) return;
@@ -207,8 +216,8 @@
     let nx = 0.1, ny = 0;
     if (b.look && !J.leaving) {
       const dx = b.look.x - B.pos.x, dz = b.look.z - B.pos.z, yaw = ch.group.rotation.y + c.tw.x;
-      const Lt = (B.shoulderY || 1.29) - (B.hipY || 0.665), out = (Lt + 0.2) * Math.sin(c.lean.x);
-      const hy = (B.pos.y || 0) + (B.hipY || 0.665) + c.sink + (Lt + 0.2) * Math.cos(c.lean.x);
+      const Lt = trunk(B) + 0.32, out = Lt * Math.sin(c.lean.x);
+      const hy = (B.pos.y || 0) + (B.hipY || 0.889) + c.sink + Lt * Math.cos(c.lean.x);
       nx = clamp(Math.atan2(hy - b.look.y, Math.max(0.16, Math.hypot(dx, dz) - out)) - c.lean.x, -0.75, 0.6);
       ny = clamp(turn(yaw, Math.atan2(dx, dz)), -0.95, 0.95) * 0.85;
     }
@@ -283,15 +292,23 @@
     const J = {
       actor: pl ? CBZ.player : actor, isP: pl, B: B, spec: spec, key: spec.key || "work", t: 0, w: 0, done: false, leaving: false,
       at: spec.at || null, there: !spec.at, near: true, focus: spec.focus || null, side: null, lensOff: false, lensY: null, lensP: 0, lensF: false, hp: pl ? CBZ.player.hp : actor.hp, hadCtl: null, knelt: false, sunk: false, quick: 0, stuck: 0,
-      body: { kneel: 0, drop: 0, stride: 0, lean: 0.05, leanMax: 1.15, twist: null, roll: 0, look: null, own: false },
-      c: { kneel: 0, drop: S(), lean: S(), tw: S(), roll: S(), nx: S(), ny: S(), twist: 0, sink: 0 },
+      body: { kneel: 0, both: 0, drop: 0, stride: 0, lean: 0.05, leanMax: 1.15, twist: null, roll: 0, look: null, own: false },
+      c: { kneel: 0, both: 0, drop: S(), lean: S(), tw: S(), roll: S(), nx: S(), ny: S(), twist: 0, sink: 0 },
       l: null, r: null, stop: null, seed: 0,
     };
     J.l = new Hand(J, "l"); J.r = new Hand(J, "r");
     const ch = B.ch;
-    if (ch && ch.body) { J.c.lean.x = ch.body.rotation.x; if (ch.kneelB > 0) J.c.kneel = Math.min(1, ch.kneelB); }
+    if (ch && ch.body) { J.c.lean.x = ch.body.rotation.x; if (ch.kneelB > 0) { J.c.kneel = Math.min(1, ch.kneelB); J.c.both = +ch.kneelBoth || 0; } }
+    // one thing after another: this begins with the body as the last one has it
+    for (let i = jobs.length - 1; i >= 0; i--) {
+      const O = jobs[i]; if (!O.done || !ch || O.B.ch !== ch) continue;
+      J.c = O.c; J.w = O.w; J.knelt = O.knelt; J.sunk = O.sunk; J.lensOff = O.lensOff;
+      for (const k of ["l", "r"]) { const a = J[k], b = O[k]; a.w = b.w; a.posed = b.posed; for (const v of ["p", "n", "f", "q", "qn", "qf"]) a[v].copy(b[v]); a.pose = b.pose; }
+      jobs.splice(i, 1);
+    }
     if (!pl) { J.hadCtl = !!actor.controlled; actor.controlled = true; actor.path = null; actor.moveOrder = null; actor.speed = 0; }
     J.stop = function (w) { finish(J, w || "stopped"); };
+    push(ch, 0.08);
     jobs.push(J);
     return J;
   };
@@ -309,12 +326,16 @@
     const dx = B.pos.x - cam.position.x, dz = B.pos.z - cam.position.z;
     return dx * dx + dz * dz < NEAR2;
   }
+  let turnNo = 0;
   function update(dt) {
     if (!jobs.length && !(CBZ.cam && CBZ.cam.work > 0)) return;
     dt = Math.min(0.1, Math.max(0, dt || 0));
     boom(V.workOf(CBZ.player), dt);
+    turnNo++;
     for (let i = jobs.length - 1; i >= 0; i--) {
       const J = jobs[i];
+      if (J.turn === turnNo) continue;
+      J.turn = turnNo;
       if (!J.isP && J.actor.char && J.B.ch !== J.actor.char) J.B = bodyOf(J.actor) || J.B;       // a rig handed back or lent anew
       J.near = near(J);
       if (!J.done) {
@@ -327,6 +348,7 @@
           if (!over) try { over = J.spec.tick(J, dt) === true; } catch (e) { console.error("[work " + J.key + "]", e); over = true; }
           if (over) finish(J, null);
         }
+        if (jobs[i] !== J) { i = jobs.length; continue; }      // (what he went on to has his body now)
       }
       J.w = clamp(J.w + (J.leaving ? -dt / OUT : dt / IN), 0, 1);
       if (J.isP) lens(J, dt);
@@ -334,12 +356,14 @@
       if (J.leaving && (!J.near || (J.w <= 0 && J.c.kneel <= 0 && J.l.w <= 0 && J.r.w <= 0))) { letGo(J); jobs.splice(i, 1); }
     }
   }
+  // how far an arm may pull its shoulder out of the coat: the back does the rest
+  function push(ch, m) { if (ch && ch.parts) for (const k of ["la", "ra"]) if (ch.parts[k]) ch.parts[k].userData.pushMax = m; }
   function letGo(J) {
     const ch = J.B.ch;
     if (!ch) return;
     // whoever has the body next (another job on the same man) keeps what it set
     for (let i = 0; i < jobs.length; i++) if (jobs[i] !== J && jobs[i].B.ch === ch) return;
-    ch.kneelB = 0;
+    ch.kneelB = ch.kneelBoth = 0; push(ch, 0);
     if (J.sunk && ch.model) ch.model.position.y = 0;
     if (CBZ.charArmTo && CBZ.charArmTo.contactRelease) for (const h of [J.l, J.r]) if (h.posed) CBZ.charArmTo.contactRelease(ch, h.side, "relaxed");
   }

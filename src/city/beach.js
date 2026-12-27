@@ -1292,10 +1292,8 @@
       bench(pierX - 2.2, top, headZ1 + 4.8, Math.PI, 2.0);
       // two rods leaning on the head rail mark real fishing stations
       for (const rx of [pierX - headW / 2 + 1.2, pierX + headW / 2 - 2.0]) {
-        const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.025, 2.6, 5), cmat(0x2a2f36));
-        rod.position.set(rx, top + 1.2, headZ1 + 0.7); rod.rotation.x = -0.5; rod.castShadow = false;
-        rod.userData.beach = "rod";
-        root.add(rod);
+        const rod = CBZ.itemAssetBaked && CBZ.itemAssetBaked(null, null, null, { kind: "fishrod", lod: 0.6 });
+        if (rod) { rod.position.set(rx, top + 0.37, headZ1 + 1.15); rod.rotation.x = -0.5; rod.castShadow = false; rod.userData.beach = "rod"; root.add(rod); }
         anglerSpots.push({ x: rx, z: headZ1 + 1.5, face: Math.PI, y: top });
         if (CBZ.fishSpotRegister) {
           CBZ.fishSpotRegister(rx, headZ1 + 1.5, {

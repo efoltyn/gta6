@@ -682,8 +682,9 @@
     function recordGrip(C, ch, b) {
       if (!C.grip || !CBZ.charGripAt) return;
       ch.group.updateMatrixWorld(true);
-      // (a telephone: its own middle)
-      const gp = C.id === "film" && CBZ.carry ? CBZ.carry.still(ch, "film", "r") : CBZ.charGripAt(ch, C.grip, new THREE.Vector3());
+      // (a telephone, a bullhorn: the thing's own middle)
+      const how = CBZ.carry && (C.id === "film" ? "film" : C.id === "bullhorn" ? "horn" : ""), horn = how === "horn" ? CBZ.carry.model("bullhorn") : null;
+      const gp = how ? CBZ.carry.still(ch, how, "r", horn ? horn.userData.hold : undefined) : CBZ.charGripAt(ch, C.grip, new THREE.Vector3());
       if (!gp) return;
       ch.group.worldToLocal(gp);
       const rec = { x: gp.x, y: gp.y, z: gp.z };

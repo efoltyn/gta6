@@ -167,6 +167,32 @@ else {
     done([a]);
   }
 }
+/* ---- SHOT WHERE HE STANDS: he takes his time about it, and then it is over ---- */
+if (CBZ.ragdollDie) {
+  const K = Math.max(4, Math.min(12, Math.round(N / 10)));
+  for (const [zone, y, cal] of [["head", 1.62, 1.3], ["neck", 1.45, 1], ["chest", 1.3, 1.8], ["belly", 1.05, 1], ["leg", 0.6, 1], ["arm", 1.25, 1]]) {
+    let down = 0, still = 0, rise = 0, creep = 0, late = 0, high = 0;
+    for (let n = 0; n < K; n++) {
+      const a = spawn(1, false)[0], q = rnd() * Math.PI * 2, d = { x: Math.sin(q), y: 0, z: Math.cos(q) };
+      a.dead = true;
+      CBZ.bodyFall.dies(a, { zone, dir: d, dirX: d.x, dirZ: d.z, point: { x: -d.x * 0.12, y, z: -d.z * 0.12 }, cal, dist: 12 });
+      let t0 = -1, t1 = -1, low = 9, at = null;
+      for (let i = 1; i < 60 * 12 && !(at && i / 60 > t1 + 1); i++) {
+        v.frame(1 / 60);
+        const m = measure(a), h = (m.neck + hipsOf(a)) / 2, g = a.group.position;
+        if (t0 < 0 && m.neck < 0.45) { t0 = i / 60; low = h; }
+        if (t0 > 0) { low = Math.min(low, h); rise = Math.max(rise, h - low); }
+        if (t1 < 0 && CBZ.ragdollAudit().frozen === 1) { t1 = i / 60; at = g.clone(); high = Math.max(high, m.neck); }
+        else if (at) creep = Math.max(creep, Math.abs(g.x - at.x) + Math.abs(g.z - at.z));
+      }
+      if (t1 < 0) late++;
+      down = Math.max(down, t0); still = Math.max(still, t1);
+      done([a]);
+    }
+    check(`shot in the ${zone}, ${K} men`, !late && down > 0 && down < 5.5 && still < 8 && rise < 0.2 && creep < 0.01 && high < 0.45,
+      `down after ${down.toFixed(1)} s at most, still after ${still.toFixed(1)} s, rose ${rise.toFixed(2)} m again, went on ${(creep * 100).toFixed(1)} cm, neck at ${high.toFixed(2)} m, ${late} never still`);
+  }
+}
 if (v.errors.length) { console.log("errors:\n  " + v.errors.slice(0, 5).join("\n  ")); fails++; }
 const pass = sit === 0 && !unfrozen && !crowdNone && !crowdSit && !fails;
 console.log(pass ? "ragdoll-settle: PASS" : "ragdoll-settle: FAIL");

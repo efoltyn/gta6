@@ -1637,11 +1637,11 @@
   let _riderMoves = new Uint8Array(128);
   function riders(rig, ch) {
     const N = rig.q, Q = rig.qr, J = rig.joints || (rig.joints = jointsOf(ch)), face = ch.faceRest && ch.faceRest.near && !ch.faceRest.mid;
-    const n = N.length;
+    const n = N.length, grip = (ch._carry || ch._carryHome) && CBZ.carry && CBZ.carry.joints ? CBZ.carry.joints(ch) : null;      // (the wrists of whoever holds something, and the thing)
     _riderAt.clear();
     if (_riderMoves.length < n) _riderMoves = new Uint8Array(Math.max(n, _riderMoves.length * 2));
     const at = _riderAt, moves = _riderMoves;
-    for (let i = 0; i < n; i++) { at.set(N[i], i); moves[i] = J.has(N[i]) || face || (N[i].isMesh && !Q[i]) ? 1 : 0; }
+    for (let i = 0; i < n; i++) { at.set(N[i], i); moves[i] = J.has(N[i]) || face || (N[i].isMesh && !Q[i]) || (grip && grip.has(N[i])) ? 1 : 0; }
     // (a plain group with a joint hanging in it is on the way to that joint)
     for (let i = n - 1; i >= 0; i--) if (moves[i]) { const p = at.get(N[i].parent); if (p !== undefined) moves[p] = 1; }
     const M = rig.mv || (rig.mv = []), P = rig.rd || (rig.rd = []), B = rig.rb || (rig.rb = []);

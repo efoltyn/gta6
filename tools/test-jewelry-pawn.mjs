@@ -40,7 +40,7 @@ assert.ok(first<price && first>=.7*price);
 assert.ok(C.cityPawnSell(names[0]));
 assert.equal(g.cash,first);
 assert.equal(C.cityPawnSell(names[0]),false);
-C.verbs.pickup=(actor,model,o)=>o.onTaken();
+C.verbs.pickup=(actor,model,o)=>{o.onTaken();o.onDone?.();};
 C.player.pos.set(cases[2].x,.2,1.7);
 assert.ok(C.cityJewelrySmash(2));
 assert.ok(C.cityJewelryScoop(2));

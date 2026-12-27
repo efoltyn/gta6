@@ -542,11 +542,13 @@
     "attribute vec4 aClip;",
     "uniform float uTime;",
     "varying vec2 vUv;",
+    "varying vec2 vB;",        // where its cell starts, 1 = a smear
     "varying vec4 vS;",        // threshold, dry, alpha, thickness
     "varying vec3 vN; varying vec3 vTx; varying vec3 vTy; varying vec3 vView;",
     "varying vec2 vF; varying vec4 vC; varying vec4 vG;",      // vG: the ground's metres, half a quad in metres, aCell.z
     "void main() {",
     "  vUv = aCell.z < -9.0 ? uv : aCell.xy + (aCell.y > 0.49 ? 0.5 : 0.25) * uv;",
+    "  vB = vec2(aCell.x, aCell.z > -9.0 && aCell.y < 0.01 && abs(aCell.x - 0.375) > 0.3 ? 1.0 : 0.0);",
     "  float age = max(0.0, uTime - aTime.x);",
     "  float g = aTime.y > 0.0 ? clamp(age / aTime.y, 0.0, 1.0) : 1.0;",
     "  g = aTime.w + (1.0 - aTime.w) * (1.0 - pow(1.0 - g, 2.2));",   // gush, then a slow creep, then stop
@@ -580,16 +582,19 @@
   const LD_FS = [
     "uniform sampler2D uMap; uniform vec3 uSun;",
     "uniform float uLight;",
-    "varying vec2 vUv; varying vec4 vS;",
+    "varying vec2 vUv; varying vec2 vB; varying vec4 vS;",
     "varying vec3 vN; varying vec3 vTx; varying vec3 vTy; varying vec3 vView;",
     "varying vec2 vF; varying vec4 vC; varying vec4 vG;",
     "void main() {",
-    "  vec4 t = texture2D(uMap, vUv);",
     // every lookup before the discard/branches: implicit-lod reads want uniform flow
-    "  float gx = texture2D(uMap, vUv + vec2(1.0 / 256.0, 0.0)).r - t.r;",
-    "  float gy = texture2D(uMap, vUv + vec2(0.0, 1.0 / 256.0)).r - t.r;",
     "  float grit = texture2D(uMap, vG.xy * 1.7).g;",
     "  float n1 = texture2D(uMap, vG.xy * 0.42).b - 0.5, n2 = texture2D(uMap, vG.xy * 1.9 + 0.37).b - 0.5, n3 = texture2D(uMap, vG.xy * 6.3 + 0.71).b - 0.5;",
+    // nobody is dragged along a ruler: a smear wanders over its ground, swells and thins (it is drawn narrower for it)
+    "  float lu = (vUv.x - vB.x) * 8.0 - 1.0;",
+    "  vec2 at = vUv + vec2(vB.y * 0.125 * (clamp(lu * (1.6 + 1.2 * n2) + 0.7 * n1 + 0.6 * n2, -0.98, 0.98) - lu), 0.0);",
+    "  vec4 t = texture2D(uMap, at);",
+    "  float gx = texture2D(uMap, at + vec2(1.0 / 256.0, 0.0)).r - t.r;",
+    "  float gy = texture2D(uMap, at + vec2(0.0, 1.0 / 256.0)).r - t.r;",
     "  float specks = step(vG.w, -9.0), thr = vS.x, f = mix(t.r, t.a, specks), hq = max(vG.z, 0.004);",
     "  float pool = step(0.5, vG.w), soak = pool > 0.5 ? vG.w - 1.0 : -vG.w - 10.0 * specks;",
     // the ground's shape in the pool's edge: bays a hand deep, tongues of two
@@ -647,7 +652,7 @@
     "    float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);",
     "    float lip = pool * smoothstep(0.05, 0.4, rim) * (1.0 - smoothstep(0.4, 1.0, rim));",
     // the sky in it, more the lower you look across it
-    "    float sky = wet * c * smoothstep(0.0, 0.6, body) * (0.09 + 1.1 * fres * fres + 0.75 * fres) * mix(0.3, 2.2, smoothstep(0.46, 0.6, mir));",
+    "    float sky = wet * c * mix(smoothstep(0.0, 0.6, body), 0.45 + 0.55 * rim, pool) * min(0.34, (0.05 + 1.1 * fres * fres + 0.5 * fres) * mix(0.35, 1.6, smoothstep(0.42, 0.7, mir)));",
     "    addGlint = (wet * c * (vec3(0.95, 0.86, 0.78) * spec + vec3(0.068, 0.05, 0.045) * lip) + vec3(0.62, 0.68, 0.74) * sky) * uLight;",
     "  }",
     // (light on light adds as light does, not as paint: a sheen greys the red, it does not turn it pink)
@@ -2259,9 +2264,11 @@
          the floor, a wall face, a frame, a top, an underside, sized by the
          drop and its impact speed, stretched by its impact angle, tail
          pointing the way it was going.
-       * MIST is a soft gaussian puff thrown down the shot line, dragged to a
-         stop in centimetres and gone in 0.2-0.4 s. Gunshots only. A puff
-         that reaches a surface stops at it and leaves a fine speckle.
+       * MIST is thrown down the shot line, dragged to a stop within a metre
+         and gone in 0.2-0.4 s. Each puff is drawn from the hole to where it
+         has got to, narrow behind and wide in front, and tears into shreds
+         as it ages. A puff that reaches a surface stops at it and leaves a
+         fine speckle.
        * A JET (an opened artery's beat, A WOUND BLEEDS) is a run of drops
          left in one beat; each drop's streak is stretched to meet the next
          (trail0), so it reads as one stream, and the stretch relaxes over
@@ -2373,10 +2380,11 @@
         vertexShader: [
           "attribute vec4 iPos;",    // xyz where the drop IS, w radius (m)
           "attribute vec4 iVel;",    // xyz velocity (m/s), w seconds of it to draw behind (shutter)
-          "attribute vec2 iMisc;",   // x alpha, y kind (0 drop, 1..2 mist: the rest is which cloud it is)
+          "attribute vec2 iMisc;",   // x alpha, y kind (0 drop, 1..2 mist: which of 32 clouds it is, and between two of them its age)
           "uniform float uPx;",      // one pixel, in NDC-y units
-          "varying vec2 vQ; varying float vLen; varying float vA; varying float vK;",
+          "varying vec2 vQ; varying float vLen; varying float vA; varying float vK; varying float vAge;",
           "void main() {",
+          "  float cl = max(0.0, iMisc.y - 1.0) * 32.0; vAge = fract(cl);",
           "  vec4 vh = modelViewMatrix * vec4(iPos.xyz, 1.0);",
           "  vec4 vt = modelViewMatrix * vec4(iPos.xyz - iVel.xyz * iVel.w, 1.0);",
           "  if (vh.z > -0.06) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vA = 0.0; vQ = vec2(9.0); vLen = 0.0; vK = 0.0; return; }",
@@ -2406,7 +2414,7 @@
           "  float smear = clamp(2.0 * rad / (L + 2.0 * rad), 0.6, 1.0);",
           "  float far = 1.0 - smoothstep(45.0, 70.0, -vh.z);",
           "  vA = iMisc.x * far * (iMisc.y > 0.5 ? 1.0 : cov * smear);",
-          "  vK = iMisc.y;",
+          "  vK = iMisc.y > 0.5 ? 1.0 + floor(cl) / 32.0 : 0.0;",
           // (a cloud the lens is inside of is not drawn over the whole view)
           "  if (vK > 0.5) vA *= smoothstep(0.35, 1.3, -vh.z);",
           "  float w = mix(ct.w, ch.w, along);",
@@ -2417,12 +2425,12 @@
         ].join("\n"),
         fragmentShader: [
           "uniform sampler2D uMap; uniform vec3 kDrop; uniform vec3 kMist;",
-          "varying vec2 vQ; varying float vLen; varying float vA; varying float vK;",
+          "varying vec2 vQ; varying float vLen; varying float vA; varying float vK; varying float vAge;",
           "void main() {",
           // distance to the streak's axis segment, in radii: 0 on it, 1 at the rim
           "  float d = length(vec2(vQ.x, vQ.y - clamp(vQ.y, 0.0, vLen)));",
-          "  vec2 at = vec2(fract(vK * 7.13), fract(vK * 3.71));",
-          "  float n = texture2D(uMap, vQ * 0.052 + at).b, m = texture2D(uMap, vQ * 0.13 + at.yx).b;",
+          "  vec2 at = vec2(fract(vK * 7.13), fract(vK * 3.71)), g = vQ * vec2(1.0, 1.0 / (1.0 + 0.7 * vLen));",   // (drawn out along its flight)
+          "  float n = texture2D(uMap, g * 0.052 + at).b, m = texture2D(uMap, g * 0.13 + at.yx).b;",
           "  float c; vec3 K;",
           "  if (vK < 0.5) {",
           "    c = 1.0 - smoothstep(0.55, 1.0, d);",
@@ -2430,10 +2438,12 @@
           "    c *= vLen > 0.01 ? 0.6 + 0.4 * clamp(vQ.y / vLen, 0.0, 1.0) : 1.0;",
           "    K = kDrop;",
           "  } else {",
-          // a cloud has holes and rags in it, and no rim
-          "    float w = texture2D(uMap, vQ * 0.31 + at).b;",
-          "    float e = max(0.0, 1.0 - d * (0.80 + 0.9 * (0.5 - n) + 0.55 * (0.5 - m))) * (1.0 - smoothstep(0.55, 0.98, d));",
-          "    c = e * e * (0.06 + 2.1 * smoothstep(0.30, 0.78, n * 0.40 + m * 0.34 + w * 0.26 + e * 0.12));",
+          // a cloud has holes and rags in it, and no rim; it is thickest at the hole it came from,
+          // and the older it is the more of it is holes
+          "    float w = texture2D(uMap, g * 0.31 + at).b;",
+          "    float far = clamp((vQ.y + 1.0) / (vLen + 1.0), 0.0, 1.0); d /= mix(0.42, 1.0, far);",
+          "    float e = max(0.0, 1.0 - d * (0.80 + 1.3 * (0.5 - n) + 1.1 * (0.5 - m) + 0.7 * (0.5 - w))) * (1.0 - smoothstep(0.5, 0.98, d));",
+          "    c = e * mix(1.0, 0.55, far) * (0.04 * (1.0 - vAge) + 1.7 * smoothstep(0.36 + 0.22 * vAge, 0.74 - 0.02 * vAge, n * 0.32 + m * 0.34 + w * 0.34 + e * 0.14));",
           "    K = kMist;",
           "  }",
           "  c *= vA;",
@@ -2537,7 +2547,8 @@
     ATR[i] = 0; ABRK[i] = 0; AKIND[i] = 1; AMARK[i] = 0; AMG[i] = 0; AMK[i] = 1; AVV[i] = -1; AVG[i] = 0;
     // swept like a drop while it still moves: aerosol that reaches a wall
     // stops there (mistStop) instead of drifting through it
-    AFL[i] = Math.random(); AFT[i] = 0; AFX[i] = x; AFZ[i] = z; ASEA[i] = 0; APX[i] = x; APY[i] = y; APZ[i] = z; ASW[i] = 0; AVOL[i] = 0;
+    AFL[i] = Math.random(); AFX[i] = x; AFT[i] = y; AFZ[i] = z; ASEA[i] = 0;            // (where it left the hole)
+     APX[i] = x; APY[i] = y; APZ[i] = z; ASW[i] = 0; AVOL[i] = 0;
     AIR_AUDIT.mist++;
     return i;
   }
@@ -2884,8 +2895,8 @@
     const big = (head ? 1.3 : 1) * (pop ? 1.35 : 1) * (0.7 + 0.35 * Math.min(1.4, amt));
     const nXM = lod < 0.35 ? 2 : Math.round((5 + 3 * Math.min(1.4, amt) + (head ? 3 : 0) + (pop ? 4 : 0)) * (lod < 1 ? 0.6 : 1));
     for (let i = 0; i < nXM; i++) {
-      // the first of them hang at the hole, the last go farthest down the line
-      const q = (i + Math.random()) / nXM, sp = 0.8 + 11 * q * q, v = gcone(dx, dy + 0.03, dz, 0.13 + 0.1 * (1 - q));
+      // a fan: the widest go least far, the last go farthest down the line
+      const q = (i + Math.random()) / nXM, sp = 3 + 10 * q * q, v = gcone(dx, dy + 0.03, dz, 0.16 + 0.26 * (1 - q));
       airMist(ex, ey, ez, v.x * sp, v.y * sp, v.z * sp,
         0.02, (0.075 + 0.1 * q + Math.random() * 0.05) * big, 0.2 + Math.random() * 0.34, (0.42 - 0.2 * q) * (head ? 1.15 : 1));
     }
@@ -3236,9 +3247,9 @@
       if (AKIND[i] === 1) {
         const f = t / AL[i], q = 1 - f;
         ap[o + 3] = AR[i] + (AS1[i] - AR[i]) * (1 - q * q * q);   // opens fast, then hangs
-        av[o + 3] = 0.035;                                         // smeared a little down its flight
+        av[o] = AX[i] - AFX[i]; av[o + 1] = AY[i] - AFT[i]; av[o + 2] = AZ[i] - AFZ[i]; av[o + 3] = 0.72;   // from near the hole to where it is
         am[o2] = AA[i] * q * Math.sqrt(q) * (t < 0.03 ? t / 0.03 : 1);
-        am[o2 + 1] = 1 + AFL[i] * 0.99;                            // which cloud it is
+        am[o2 + 1] = 1 + (Math.floor(AFL[i] * 32) + Math.min(0.97, f)) / 32;
       } else {
         let tr = airShutter;
         // a stream drop holds its full stretch (joined to the next) for the
@@ -3579,14 +3590,25 @@
   function wipeFloor(w, fy, dt, out) {
     const a = w.actor, down = !!a && w.y - fy < 0.24 && (a._ragActive || a._ragOn || a.ko > 0 || a.downed || a.crawling || bodyDead(a));
     w.wipe = Math.min(1, (w.wipe == null ? 1 : w.wipe) + dt * (0.3 + 0.16 * Math.min(6, out || 0)));
-    if (!down || w.lx == null) { w.lx = w.x; w.lz = w.z; w.slid = 0; return; }
+    if (!down || w.lx == null) { w.lx = w.x; w.lz = w.z; w.slid = 0; w.run = null; return; }
     const mx = w.x - w.lx, mz = w.z - w.lz, l = Math.hypot(mx, mz);
     if (l < 0.09 + Math.min(0.26, 0.13 * w.slid)) return;
     const x = (w.x + w.lx) / 2, z = (w.z + w.lz) / 2; w.lx = w.x; w.lz = w.z; w.slid += l;
-    if (w.wipe < 0.2 || l > 1.2 || dist2Cam(x, z) > 50 * 50) return;
-    w.wipe -= 0.04 + 0.35 * l;
-    const sy0 = seatY, ss0 = seatSolid; seatY = fy + 0.05; seatSolid = true;
-    try { layStain(x, z, CELL_WIPE, 0.09 + Math.random() * 0.06 + 0.1 * Math.min(1, w.out / 300), l * 1.7 + 0.1, mx / l, mz / l, { growT: 0.05, grow0: 0.6, dryT: 26, thick: 0.3 + 0.5 * w.wipe, thr: 0.08 + 0.5 * (1 - w.wipe), alpha: 0.9, broken: 0.15 }); } finally { seatY = sy0; seatSolid = ss0; }
+    if (w.wipe < 0.05 || l > 1.2 || dist2Cam(x, z) > 50 * 50) return;
+    const ink = w.wipe; w.wipe *= Math.exp(-0.42 * l);
+    const sy0 = seatY, ss0 = seatSolid, q = w.run; seatY = fy + 0.05; seatSolid = true;
+    try {
+      // straight on, it is one long mark and not a row of short ones
+      const X = q ? w.x - q.x0 : 0, Z = q ? w.z - q.z0 : 0, L = Math.hypot(X, Z);
+      if (q && q.rec.slot >= 0 && Math.abs(q.fy - fy) < 0.03 && L > q.L && L < 1.1 && (X * q.dx + Z * q.dz) / L > 0.985 && (mx * q.dx + mz * q.dz) / l > 0.95) {
+        q.L = L; q.dx = X / L; q.dz = Z / L; drawOut(q.rec, (w.x + q.x0) / 2, (w.z + q.z0) / 2, q.w, L * 1.4 + 0.16, q.dx, q.dz);
+      } else {
+        const wide = 0.14 + Math.random() * 0.09 + 0.14 * Math.min(1, w.out / 300);
+        const rec = layStain(x, z, CELL_WIPE, wide, l * 1.4 + 0.16,      // (its ends fray over a third of it)
+          mx / l, mz / l, { growT: 0.05, grow0: 0.6, dryT: 26, thick: 0.2 + 0.6 * ink, thr: 0.08 + 0.55 * (1 - ink), alpha: 0.55 + 0.4 * ink, broken: 0.15 });
+        w.run = rec ? { rec, x0: w.x - mx, z0: w.z - mz, L: l, dx: mx / l, dz: mz / l, w: wide, fy } : null;
+      }
+    } finally { seatY = sy0; seatSolid = ss0; }
     WOUND_AUDIT.smears++;
   }
   let _woundFrame = 0;
@@ -4779,6 +4801,20 @@
     e.wetAdd = 0;
     e.dryAt = plumeClock;
   }
+  // WHAT A POOL HAS SPREAD OVER IS IN IT: the drops and the little pools under it are its own blood now
+  // (each kept its rim, and lay in the big one like a ring on a table)
+  function drown(e, out, along) {
+    const nx = e.edge ? e.enx : 1, nz = e.edge ? e.enz : 0;
+    for (let i = 0; i < glHi; i++) {
+      const gr = GLR[i]; if (gr < 0 || gr > out * 0.7 || i === e.i) continue;
+      const dx = GLX[i] - e.cx, dz = GLZ[i] - e.cz, u = (dx * nx + dz * nz) / (out - gr), w = (dz * nx - dx * nz) / (along - gr);
+      if (u * u + w * w > 0.9) continue;
+      const o = GL[i], old = o.rec;
+      if (!glLive(o) || Math.abs(o.y - e.y) > 0.03 || (o.corpsePool && o.actor && o.actor !== e.actor)) continue;
+      e.v += o.v; glOff(o);
+      const k = splats.indexOf(old); if (k >= 0) { freeSlick(old); splats.splice(k, 1); }
+    }
+  }
   // a spot's drawn shape from its volume (and the slope it is on)
   function glShape(e) {
     if (e.edge) return edgeShape(e);
@@ -4838,7 +4874,7 @@
       for (let w = 0, best = R * 0.95; w < 4; w++) if (STOP.k[w] === 2 && STOP.d[w] < best) { best = STOP.d[w]; e.edgeW = w; e.edgeD = STOP.d[w]; e.edgeY = STOP.h[w]; }
     }
     rec.grow = rec.max = R;
-    e.r = R; e.cx = cx; e.cz = cz; e.k = k; glPut(e);
+    e.r = R; e.cx = cx; e.cz = cz; e.k = k; glPut(e); drown(e, R, R);
     GROUND_AUDIT.resized++;
     // past STEEP the slope does not hold it: what it will not hold runs on down
     // (ground that drinks takes it in where it lies: only a hard slope sheds a run)
@@ -4880,7 +4916,7 @@
       clipGroundSlot(rec.slot, cx, cz, m.position.y - landLift(s), rad, rad, s, true);
     }
     rec.grow = rec.max = R;
-    e.r = R; e.ro = ro; e.k = EDGE_LONG; e.cx = cx; e.cz = cz; glPut(e);
+    e.r = R; e.ro = ro; e.k = EDGE_LONG; e.cx = cx; e.cz = cz; glPut(e); drown(e, ro, along);
     GROUND_AUDIT.resized++;
   }
   // turn a single drop's spot into a pool (its mark's slot goes back, the pool takes one)
@@ -5301,7 +5337,7 @@
       len = lo;
       if (len < 0.4) return null;
     }
-    return layStain(x0 + dx * len * 0.5, z0 + dz * len * 0.5, CELL_SMEAR, (width || 0.55 + Math.random() * 0.25) / 0.85, len / 0.96, dx, dz,
+    return layStain(x0 + dx * len * 0.5, z0 + dz * len * 0.5, CELL_SMEAR, (width || 0.55 + Math.random() * 0.25) / 0.65, len / 0.96, dx, dz,
       { streak: true, growT: Math.min(0.45, len * 0.12), grow0: 0, dryT: 30, thick: 0.85, thr: 0.06, broken: 0.25, len: len, x0: x0, z0: z0 });
   }
   /* layStain(x, z, cell, w, l, dx, dz, o) — one mark of a given shape, w wide
@@ -5327,6 +5363,14 @@
     };
     splats.push(rec);
     return rec;
+  }
+
+  // the same mark, longer
+  function drawOut(rec, x, z, w, l, dx, dz) {
+    const s = slopeOn() ? groundGrad(x, z) : null, m = rec.m;
+    seatDecal(m, x, z, Math.atan2(-dx, -dz), landLift(s), s); m.scale.set(w, l, 1); m.updateMatrix(); ldSetMatrix(rec.slot, m.matrix);
+    rec.grow = rec.max = l; rec.dx = dx; rec.dz = dz;
+    clipGroundSlot(rec.slot, x, z, m.position.y - landLift(s), (Math.abs(dx) * l + Math.abs(dz) * w) * 0.5, (Math.abs(dz) * l + Math.abs(dx) * w) * 0.5, s, l > 0.7);
   }
 
   // is this collider's struck face a PANE (intact glass, a door's vision
@@ -5968,13 +6012,13 @@
   const VD_VS = [
     "uniform vec4 uCell; uniform vec4 uT; uniform vec4 uFx;",
     "uniform vec3 uTx; uniform vec3 uTy; uniform float uTime;",
-    "varying vec2 vUv; varying vec4 vS;",
+    "varying vec2 vUv; varying vec2 vB; varying vec4 vS;",
     "varying vec3 vN; varying vec3 vTx; varying vec3 vTy; varying vec3 vView;",
     // LD_FS's wall clip: a projected piece is already cut to its host's triangles
     "varying vec2 vF; varying vec4 vC; varying vec4 vG;",
     "void main() {",
     "  vF = vec2(0.0); vC = vec4(-1e4, 1e4, -1e4, 1e4); vG = vec4(position.xz + position.yy, 0.2, 0.0);",
-    "  vUv = uCell.xy + uCell.zw * uv;",
+    "  vUv = uCell.xy + uCell.zw * uv; vB = vec2(0.0);",
     "  float age = max(0.0, uTime - uT.x);",
     "  float g = uT.y > 0.0 ? clamp(age / uT.y, 0.0, 1.0) : 1.0;",
     "  g = uT.w + (1.0 - uT.w) * (1.0 - pow(1.0 - g, 2.2));",
@@ -7418,7 +7462,10 @@
   function within(L) { return loopAt(L.x.map((x) => L.cx + (x - L.cx) * 0.88), L.y.map((y) => L.cy + (y - L.cy) * 0.4 - 0.008), L.z.map((z) => L.cz + (z - L.cz) * 0.88)); }
   function loopAround(r) { const x = [], y = [], z = []; for (let i = 0; i < 16; i++) { x.push(Math.cos(i / 16 * TAU) * r); y.push(0); z.push(Math.sin(i / 16 * TAU) * r); } return loopAt(x, y, z); }
   // one joint, two holders: whatever poses the part that is gone poses what is left of it
-  function rideJoint(stub, part) { for (const k of ["position", "rotation", "quaternion"]) Object.defineProperty(stub, k, { configurable: true, enumerable: true, value: part[k] }); }
+  function rideJoint(stub, part) {
+    for (const k of ["position", "rotation", "quaternion", "scale"]) Object.defineProperty(stub, k, { configurable: true, enumerable: true, value: part[k] });
+    stub.updateMatrix = function () { part.updateMatrix(); this.matrix.copy(part.matrix); this.matrixWorldNeedsUpdate = true; };
+  }
   function holdsOwn(actor, ch) { for (let i = 0; i < severed.length; i++) if (severed[i].actor === actor && severed[i].ch === ch) return severed[i]; return null; }
   // the record of what this body has lost, made (and an old far one given back) when there is none -> null: no room
   function severRecord(actor, ch) {
@@ -7667,7 +7714,7 @@
     const sp = Math.hypot(V[0], V[2]), dx = sp > 0.05 ? V[0] / sp : 1, dz = sp > 0.05 ? V[2] / sp : 0;
     if (!e.lay) { e.lay = 1; e.ox = P[0]; e.oz = P[2]; layStain(P[0] + dx * 0.05, P[2] + dz * 0.05, CELL_SPLAT[0], 0.20 + 0.05 * Math.min(3, e.hit), 0.26 + 0.09 * Math.min(4, sp + e.hit * 0.5), dx, dz, { growT: 0.1, grow0: 0.4, dryT: 30, thick: 0.75 }); return; }
     const gx = P[0] - e.ox, gz = P[2] - e.oz, gone = Math.hypot(gx, gz);
-    if (gone > 0.22 && e.lay < 9) { e.lay++; layStain((P[0] + e.ox) / 2, (P[2] + e.oz) / 2, CELL_SMEAR, 0.07 + 0.05 * Math.random(), gone * 1.5, gx / gone, gz / gone, { growT: 0.1, grow0: 0.3, dryT: 26, thick: 0.6, thr: 0.07, broken: 0.4 }); e.ox = P[0]; e.oz = P[2]; }
+    if (gone > 0.22 && e.lay < 9) { e.lay++; layStain((P[0] + e.ox) / 2, (P[2] + e.oz) / 2, CELL_SMEAR, 0.10 + 0.07 * Math.random(), gone * 1.5, gx / gone, gz / gone, { growT: 0.1, grow0: 0.3, dryT: 26, thick: 0.6, thr: 0.07, broken: 0.4 }); e.ox = P[0]; e.oz = P[2]; }
   }
 
   /* ---- SCRAPS: skull, scalp, rags, plaster -----------------------------------
@@ -8192,9 +8239,11 @@
     const cause = ctx ? ("" + (ctx.cause || "")).toLowerCase() : "";
     const boom = !!opts.explosion || cause === "explosion";
     const fallCause = !!opts.fall || cause === "fall" || cause === "fell";
+    // killed in a car, or of leaving one: the wheel, the post and the glass did it, no round (what they open: city/carstrike.js, wounds.js glassCuts)
+    const crashed = cause === "killed in the crash" || cause === "thrown from the car";
     // (thrown down, he is not over the spot his feet are: at a slant his root is a leg's length from him, and the
     // blood burst out of the road a metre beside him. It comes from under his chest.)
-    const fallen = fallCause && ctx && ctx.ped ? actorChar(ctx.ped) : null;
+    const fallen = (fallCause || crashed) && ctx && ctx.ped ? actorChar(ctx.ped) : null;
     if (fallen && fallen.neck && fallen.parts && fallen.parts.ll && fallen.neck.matrixWorld) {
       const a = fallen.neck.matrixWorld.elements, b = fallen.parts.ll.matrixWorld.elements;
       if (Math.abs(a[12] - x) + Math.abs(a[14] - z) < 6) { x = a[12] * 0.65 + b[12] * 0.35; y = a[13] * 0.65 + b[13] * 0.35; z = a[14] * 0.65 + b[14] * 0.35; }
@@ -8228,7 +8277,7 @@
     // already knows WHO died and HOW, so kills arriving from ANY pipeline
     // (player, ped-vs-ped, cops) stamp an entry wound + clothing soak with
     // zero changes at the kill sites. Guarded + self-gating (distance/caps).
-    if (ctx && ctx.ped && CBZ.bodyWound && !bledOut && !boom && !fallCause && !ranOver) {      // (none of the three leaves a bullet hole)
+    if (ctx && ctx.ped && CBZ.bodyWound && !bledOut && !boom && !fallCause && !crashed && !ranOver) {      // (none of them leaves a bullet hole)
       // ANCHOR AT THE REAL IMPACT POINT: the kill impulse carries the actual ray
       // hit point (fpsmode threads imp.point) and caliber, so seat the wound THERE
       // on the struck body part — not at the generic gore centre (ped.pos + 1.0)
@@ -8374,7 +8423,7 @@
       }
       else if (fallCause) { const V = opts.vel || opts.dir; fallBlood(x, y, z, opts.speed || (ctx && ctx.imp && ctx.imp.speed) || 14, V ? V.x : 0, V ? V.z : 0, victim, al); }
       else if (ranOver && hasDir) carBlood(x, y, z, dx, dz, (ctx && ctx.imp && ctx.imp.car && Math.abs(ctx.imp.car.v || 0)) || ((ctx && ctx.imp && ctx.imp.fling) || 4) * 1.6, al);
-      else if (blunt || bledOut || bitten) { /* the blows and the wounds already did it */ }
+      else if (blunt || bledOut || bitten || crashed) { /* the blows and the wounds already did it */ }
       else if (!hasDir) omniBlood(x, y + 0.35, z, amt, al);
       else {
         const hy = head ? 1.1 : 0.35;

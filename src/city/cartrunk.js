@@ -701,7 +701,7 @@
     }
     if (open && CBZ.carThings && CBZ.carThings.boot(car).length) return CBZ.carThings.take(car);
     if (!T.lid) return false;
-    lid(car, !open);
+    if (!(CBZ.moneyWork && CBZ.moneyWork.lid && CBZ.moneyWork.lid(CBZ.player, car, !open))) lid(car, !open);
     // lifting a lid on a man in front of people is the moment they see him
     if (!open && st && st.peds.length && CBZ.cityCrime && car.pos) {
       try { CBZ.cityCrime(40, { x: car.pos.x, z: car.pos.z, type: "kidnapping" }); } catch (e) {}

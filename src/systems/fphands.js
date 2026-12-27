@@ -118,6 +118,9 @@
        the hand bends at the crease. */
     plant:   { flex: [[0.10, 0.12, 0.08], [0.09, 0.11, 0.07], [0.10, 0.12, 0.08], [0.12, 0.14, 0.09]], splay: 1.6,
                thumb: [[-0.85, 0.00, -0.52], [-0.72, 0.03, -0.69], [-0.58, 0.03, -0.81]], cup: 0.0015 },
+    // the same hand pressed on a wound: the fingers together, the thumb lying along them
+    press:   { flex: [[0.12, 0.16, 0.10], [0.11, 0.15, 0.09], [0.13, 0.17, 0.10], [0.16, 0.20, 0.12]], splay: 0.7,
+               thumb: [[-0.62, -0.06, -0.78], [-0.26, -0.03, -0.96], [-0.08, 0.00, -1.00]], cup: 0.002 },
     /* ONE FINGER ON A BUTTON (a lift call, a floor button, a keypad): the
        index straight out, the other three closed into the palm and the thumb
        laid over them. CBZ.verbs.touch puts the index PAD (contactOf "point")
@@ -1919,17 +1922,6 @@
       ],
     };
   }
-  /* a knife, a bat, an axe (h, userData.grips.handle: { z the middle of the hand on it, w, h, round }): the blade out past
-     the thumb, its edge the way the knuckles strike, the handle aslant across the palm so that the point leads */
-  const HANDLE_SLOPE = 0.42;
-  function handleGraspSpec(h, k) {
-    const a = HANDLE_SLOPE, r = Math.min(h.w, h.h) / 2, o = V3(0, h.y || 0, h.z), z = 0.094 - Math.min(0.020, 0.004 + r / k * 0.45);
-    return {
-      side: 1, k: k, name: "handle:" + [h.z, h.y || 0, h.w, h.h, h.round ? 1 : 0, k.toFixed(3)].join("/"), kind: "handle",
-      prism: { o: o, axis: V3(0, 0, -1), u: V3(1, 0, 0), hw: h.w / 2, hh: h.h / 2, rc: h.round ? r : r * 0.45, hl: Infinity },
-      n: V3(1, 0, 0), heading: V3(0, -Math.cos(a), -Math.sin(a)), at: o, palm: [-0.004, -PALM.th * 0.5, -z], thumb: "wrap", meet: true,
-    };
-  }
   const FINGER_CONVERGE = 0.16;             // rad between neighbouring closed fingers
   const GUARD_YAW = 0.62, GUARD_NX = 0.30, GUARD_RISE = -0.30;
   function supportGraspSpec(hold, k, fire, o) {
@@ -2039,7 +2031,7 @@
          segment pressing along +X into the switch.
      torchMount() is placeGrip() inverted: where a torch goes in a hand's
      frame so its handle sits in that hand's grip. */
-  const TORCH = { R: 0.015, tailX: -0.050, headX: 0.045, padR: 0.0085 };
+  const TORCH = { R: 0.015, tailX: -0.044, headX: 0.051, padR: 0.0085 };
   const _tmO = new THREE.Object3D(), _tmM = new THREE.Matrix4(), _tmS = new THREE.Vector3();
   const _tmA = new THREE.Vector3(), _tmUp = new THREE.Vector3(0, 1, 0);
   POSES.torch = { name: "torch", wrap: TORCH.R, cup: 0.006, solve: function (pose) {
@@ -2106,7 +2098,7 @@
     handGeometry, bodyHandGeometry, makeHand, setPose, trigPoses, attachGrip, placeGrip, gripCentre, contactOf,
     orientGrip, orientAlong, makeArm, poseArm, wearBody, dressOf, resolvePose,
     bodyArmLens, bodyHandK, bodyTwin, bodyHandMaterial, bodyArmSource, bodyShoulder,
-    grasp, graspHand, closeHand, fireGraspSpec, supportGraspSpec, handleGraspSpec, registerPose,
+    grasp, graspHand, closeHand, fireGraspSpec, supportGraspSpec, registerPose,
     solidsOf, solidsSdf, prismSdf, holdPose, hookPose, slabHold, HOLD_RADII, HOOK_RADII, TORCH, torchMount,
     math: { solveElbow, fingerChain, segDist, clampFore },
     WRIST, KINDS,

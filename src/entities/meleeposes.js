@@ -1838,10 +1838,18 @@
       _pn.set(H && !H.arm ? H.nx : 0, 0, 1).normalize();
       // (the one on top a little lower or higher, its fingers across the other's)
       if (i) { _pp.addScaledVector(_pn, 0.034); _pp.y += 0.03; _pp.x += sg * 0.03; }
-      if (CBZ.spine) CBZ.spine.place(ch, _pp, _pn);
-      _pf.set(-sg * _pn.z, i ? 0.10 : 0.32, sg * _pn.x);
+      if (H && H.neck && ch.neck) {
+        // his throat: the palm round it from the front, the fingers to the back of his neck
+        const N = ch.neck.position, a = clamp(H.nx, -0.9, 0.9) - sg * 0.25;
+        _pn.set(Math.sin(a), 0, Math.cos(a)); _pp.set(N.x, N.y + (i ? 0.02 : 0.05), N.z).addScaledVector(_pn, 0.095 + 0.03 * i);
+        _pf.set(-sg * _pn.z, 0.25, sg * _pn.x);
+      } else {
+        if (CBZ.spine) CBZ.spine.place(ch, _pp, _pn);
+        _pf.set(-sg * _pn.z, i ? 0.10 : 0.32, sg * _pn.x);
+      }
       b.localToWorld(_pp); _pn.transformDirection(b.matrixWorld); _pf.transformDirection(b.matrixWorld);
-      CA.plant(ch, _pp, L ? "l" : "r", _pn, _pf, k);
+      CA.plant(ch, _pp, L ? "l" : "r", _pn, _pf, k, "press");
+      if (k > 0.9 && ch._hurt && ch._hurt.on && CBZ.bloodHand) CBZ.bloodHand(ch, L ? "l" : "r");
       ch._press |= bit;
     }
   }
@@ -1913,7 +1921,7 @@
      Doubled over it, his knees going every few breaths; when the worst is past he keeps one
      hand on it for as long as it bleeds (ch._hurt). */
   function clutch(ch, D, k, passive, mv, mdt) {
-    const U = ch._clU == null ? 1 : ch._clU, z = ch.clutchZ || (ch._hurt && ch._hurt.chest > ch._hurt.gut ? "hole" : "gut"), H = ch.hole, u = (passive ? k : k * (ch.clutchW || 0.5)) * U, sw = Math.sin((ch.breath || 0) * 3.4);
+    const U = ch._clU == null ? 1 : ch._clU, H = ch.hole, z = ch.clutchZ || (ch._hurt && H && !H.leg ? "hole" : "gut"), u = (passive ? k : k * (ch.clutchW || 0.5)) * U, sw = Math.sin((ch.breath || 0) * 3.4);
     if (z === "hole" && H) {
       const sag = Math.pow(Math.max(0, Math.sin((ch.breath || 0) * 0.9 + (ch.phase || 0))), 6) * (1 - mv);
       const free = passive && !(ch.hitReact && ch.hitReact.on);
@@ -2264,6 +2272,7 @@
     return ROUND[b.kind] ? { style: "spun", side: b.arm === "l" ? 1 : -1 } : { style: "stiff", side: b.arm === "l" ? -1 : 1 };
   };
   MP.startFall = function (ch, o) {
+    if (ch._carry && CBZ.carry) CBZ.carry.spill(ch);
     // A second knockdown reuses the fall object. Discard the old request to rise.
     if (ch._searchTake) ch._searchTake.rise = null;
     o = o || {};

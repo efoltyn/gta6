@@ -100,6 +100,7 @@
   const HOME_CAP = 12;
   const REACH_SALE = 7.0;      // the sale office counter / for-sale board
   const REACH_DOCK = 16.0;     // "unload here" — a truck's length from the dock
+  const REACH_RACK = 2.4;      // an arm and a step from a place on the racks
   const REACH_SAFE = 3.6;      // standing at a home safe
   const HOME_NEAR = 60;        // how close before a home safe is built/visible
 
@@ -153,7 +154,7 @@
     const s = S();
     return {
       owned: !!s.owned, escrow: s.escrow | 0,
-      bags: s.bags.map(function (b) { return { a: b.a | 0, dyed: !!b.dyed }; }),
+      bags: s.bags.map(function (b) { return { a: b.a | 0, dyed: !!b.dyed, at: b.at }; }),
       homes: (function () {
         const o = {};
         for (const k in s.homes) {
@@ -193,7 +194,7 @@
     s.crewDebt = src.crewDebt | 0; s.crewPaid = src.crewPaid | 0;
     s.banked = src.banked | 0; s.deposits = src.deposits | 0;
     s.stainedSunk = src.stainedSunk | 0;
-    if (Array.isArray(src.bags)) s.bags = src.bags.map(function (b) { return { a: b.a | 0, dyed: !!b.dyed }; });
+    if (Array.isArray(src.bags)) s.bags = src.bags.map(function (b) { return { a: b.a | 0, dyed: !!b.dyed, at: b.at }; });
     if (src.homes) {
       s.homes = {};
       for (const k in src.homes) {
@@ -344,37 +345,8 @@
      THE MESHES — one duffel on one shelf per stored bag.
      ============================================================ */
   let _meshes = [], _meshRoot = null, _dirty = true;
-  function bagMesh(rec) {
-    let m = null;
-    // baked (city/itemassets.js): one draw call a duffel, so a full rack is
-    // a dozen draws, not seven hundred
-    const mk = CBZ.itemAssetBaked || (CBZ.itemAsset && function (k, n, r, o) { return CBZ.itemAsset(n, r, o); });
-    if (mk) {
-      try {
-        m = mk(null, null, null, {
-          kind: "moneybag",
-          canvas: rec.dyed ? 0x7a2a26 : 0x2f3a2c,
-          dyed: !!rec.dyed,
-          flash: 0xc9a227,
-        });
-      } catch (e) { m = null; }
-    }
-    if (!m && THREE) {
-      // degrade: still a bag-shaped object, never an invisible pile
-      m = new THREE.Group();
-      const mat = CBZ.cmat ? CBZ.cmat(rec.dyed ? 0x7a2a26 : 0x2f3a2c) : new THREE.MeshLambertMaterial({ color: 0x2f3a2c });
-      const b = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.30, 0.72), mat);
-      b.position.y = 0.16; m.add(b);
-    }
-    if (m) {
-      // the same log scale inventory.js gives a live bag, so a fat duffel on
-      // the rack reads as the fat duffel you carried in.
-      const k = Math.max(0.86, Math.min(1.30, 0.86 + 0.13 * Math.log10(Math.max(1, rec.a) / 50000 + 1) * 2));
-      m.scale.setScalar(k);
-      m.userData.transient = true;
-    }
-    return m;
-  }
+  // the bag he put there: the same canvas, as full (city/inventory.js)
+  function bagMesh(rec) { return CBZ.cashBags && CBZ.cashBags.mesh ? CBZ.cashBags.mesh(rec.a, { zipped: true, dyed: !!rec.dyed }) : null; }
   function clearMeshes() {
     for (let i = 0; i < _meshes.length; i++) {
       const m = _meshes[i];
@@ -390,16 +362,36 @@
     clearMeshes();
     if (!W || !owned()) return;
     const s = S(), slots = W.shelves || [];
-    for (let i = 0; i < s.bags.length && i < slots.length; i++) {
-      const sl = slots[i];
-      const m = bagMesh(s.bags[i]);
+    seatOnRacks(s.bags, slots.length);
+    for (let i = 0; i < s.bags.length; i++) {
+      const sl = slots[s.bags[i].at], m = sl && bagMesh(s.bags[i]);
       if (!m) continue;
       m.position.set(sl.x, sl.y, sl.z);
-      // alternate the lie of the duffel so a full rack is not a comb
-      m.rotation.y = (i % 2) ? 0.12 : -0.09;
+      m.rotation.y = rackLie(s.bags[i].at);
       root.add(m);
       _meshes.push(m);
     }
+  }
+  const rackLie = function (i) { return (i % 2) ? 0.12 : -0.09; };       // (a full rack is not a comb)
+  // each bag has its own place; one that has none (an old save, a bulk unloading) gets the first that is free
+  function seatOnRacks(L, cap) {
+    const by = {};
+    for (const b of L) { if (b.at != null && (b.at >= cap || by[b.at])) b.at = null; if (b.at != null) by[b.at] = b; }
+    let i = 0;
+    for (const b of L) if (b.at == null) { while (by[i]) i++; if (i >= cap) break; b.at = i; by[i] = b; }
+    return by;
+  }
+  // the rack place a man at (x, z) would use: the nearest that is free (or, `full`, that has a bag on it), low before high
+  function rackAt(x, z, full) {
+    const W = wh(), slots = W && W.shelves || [], by = seatOnRacks(S().bags, slots.length); let best = -1, bd = 1e9;
+    for (let i = 0; i < slots.length; i++) {
+      if (!!by[i] !== !!full) continue;
+      const d = Math.hypot(slots[i].x - x, slots[i].z - z); if (d > REACH_RACK) continue;
+      if (d + slots[i].y * 0.6 < bd) { bd = d + slots[i].y * 0.6; best = i; }
+    }
+    if (best < 0) return null;
+    const sl = slots[best];
+    return { i: best, bag: by[best] || null, x: sl.x, y: sl.y, z: sl.z, rot: rackLie(best), dx: 0, dz: z >= sl.z ? 1 : -1 };
   }
 
   /* ---- the HOME safe: a steel box just inside the door of a house you
@@ -418,41 +410,36 @@
     dx /= d; dz /= d;
     return { x: h.x + dx * 2.6, z: h.z + dz * 2.6, fx: dx, fz: dz };
   }
+  // bag i beside it: three to a layer, their ends to the room
+  function homePlace(h, i) {
+    const a = homeAnchor(h), y = a.y != null ? a.y : floorY(a.x, a.z), yaw = Math.atan2(-a.fx, -a.fz), c = Math.cos(yaw), s = Math.sin(yaw), lx = 0.60 + (i % 3) * 0.40, lz = 0.10 + 0.04 * (i % 2);
+    return { x: a.x + lx * c + lz * s, y: y + Math.floor(i / 3) * 0.30, z: a.z - lx * s + lz * c, rot: yaw + ((i * 7) % 5 - 2) * 0.05, dx: -a.fx, dz: -a.fz };
+  }
   function buildHomeVisual(h) {
     const root = arenaRoot(); if (!root || !THREE) return;
-    dropHomeVisual();
     // (the house's own answer carries its floor: a flat's safe is up in the flat)
-    const a = homeAnchor(h), y = a.y != null ? a.y : floorY(a.x, a.z);
-    const grp = new THREE.Group();
-    grp.position.set(a.x, y, a.z);
-    // FACE THE DOOR. `a.fx/fz` points from the threshold into the room, so the
-    // group's +Z (the face the dial is on) turns back the way you came in —
-    // otherwise you walk up to the blank back of your own safe.
-    grp.rotation.y = Math.atan2(-a.fx, -a.fz);
-    grp.userData.transient = true;
-    // a real safe (city/itemassets.js's `safe`: feet, door in its gap line,
-    // hinges, dial and three-spoke handle), not a steel cube with a disc on it
-    let safe = null;
-    if (CBZ.itemAssetBaked) { try { safe = CBZ.itemAssetBaked(null, null, null, { kind: "safe" }); } catch (e) { safe = null; } }
-    if (!safe) {
-      const steel = CBZ.cmat ? CBZ.cmat(0x3c4046) : new THREE.MeshLambertMaterial({ color: 0x3c4046 });
-      safe = new THREE.Mesh(CBZ.boxGeom ? CBZ.boxGeom(0.62, 0.8, 0.56) : new THREE.BoxGeometry(0.62, 0.8, 0.56), steel);
-      safe.position.y = 0.4;
+    const a = homeAnchor(h), y = a.y != null ? a.y : floorY(a.x, a.z), V = _homeVis, list = homeList(h.id);
+    const same = V && V.id === h.id && V.grp.parent === root && Math.abs(V.ax - a.x) + Math.abs(V.ay - y) + Math.abs(V.az - a.z) < 0.25;
+    if (!same) {
+      dropHomeVisual();
+      const grp = new THREE.Group(); grp.name = "home-safe"; grp.userData.transient = true; root.add(grp);
+      // its face the way you come in; what goes in and out of it goes by hand (city/roomsafe.js)
+      const book = function () { return CBZ.cityHome && CBZ.cityHome.stash ? CBZ.cityHome.stash(h.lot) : { cash: 0 }; };
+      const safe = CBZ.ownSafe ? CBZ.ownSafe({ parent: grp, x: a.x, y: y, z: a.z, yaw: Math.atan2(-a.fx, -a.fz), w: 0.62, h: 0.8, d: 0.56, grade: "floor", id: "home:" + h.id, name: "the safe",
+        held: function () { return Math.floor(book().cash || 0); }, put: function (n) { const b = book(); b.cash = (b.cash || 0) + n; delete b.hit; }, take: function (n) { const b = book(); n = Math.min(n, Math.floor(b.cash || 0)); b.cash -= n; return n; }, hit: function () { return !!book().hit; },
+        done: function () { if (CBZ.cityWorldCommit) { try { CBZ.cityWorldCommit(); } catch (e) {} } } }) : null;
+      _homeVis = { id: h.id, grp: grp, safe: safe, bags: [], n: 0, ax: a.x, ay: y, az: a.z };
     }
-    grp.add(safe);
-    const list = S().homes[h.id] || [];
+    for (const m of _homeVis.bags) if (m.parent) m.parent.remove(m);
+    _homeVis.bags.length = 0; _homeVis.n = list.length;
     for (let i = 0; i < list.length && i < HOME_CAP; i++) {
-      const m = bagMesh(list[i]);
-      if (!m) continue;
-      const col = i % 3, row = Math.floor(i / 3);
-      m.position.set(0.68 + col * 0.36, row * 0.24, -0.14 + (col % 2) * 0.22);
-      m.rotation.y = 0.4 + i * 0.3;
-      grp.add(m);
+      const m = bagMesh(list[i]), K = homePlace(h, i); if (!m) continue;
+      m.position.set(K.x, K.y, K.z); m.rotation.y = K.rot;
+      _homeVis.grp.add(m); _homeVis.bags.push(m);
     }
-    root.add(grp);
-    _homeVis = { id: h.id, grp: grp, n: list.length, ax: a.x, ay: y, az: a.z };
   }
   function dropHomeVisual() {
+    if (_homeVis && _homeVis.safe) _homeVis.safe.drop();
     if (_homeVis && _homeVis.grp && _homeVis.grp.parent) _homeVis.grp.parent.remove(_homeVis.grp);
     _homeVis = null;
   }
@@ -530,7 +517,8 @@
       }
       if (inside(x, z)) {
         if (S().bags.length >= shelfCap()) return { kind: "full" };
-        return { kind: "shelf" };
+        const K = rackAt(x, z, false);
+        return K ? { kind: "shelf", at: K } : null;
       }
       if (atDock(x, z)) return { kind: "dock" };
     }
@@ -573,18 +561,24 @@
     if (t.kind === "homefull") { note("The floor safe only takes " + HOME_CAP + " bags. The yard takes the rest.", 2.6); return false; }
     if (t.kind === "dock") { CBg.drop(); note("On the dock. Carry it inside to bank it.", 2.0); return true; }
     if (t.kind === "vaultfull") { note("Every shelf is taken. Wire some of it out and come back.", 2.6); return false; }
-    const dyed = !!bag.dyed;
-    const amt = CBg.take(bag) | 0;        // the bag leaves the world, for a value
-    if (amt <= 0) return false;
-    if (t.kind === "vault") return CBZ.cityPropVault.put(t.vault.propId, amt, dyed);
-    if (t.kind === "escrow") return payEscrow(amt, dyed);
-    if (t.kind === "home") return putHome(t.home, amt, dyed);
-    return putShelf(amt, dyed);
+    // the bag leaves the world, for a value, where his hands let go of it
+    const PV = CBZ.cityPropVault, MW = CBZ.moneyWork;
+    const K = t.kind === "vault" ? PV.place(t.vault.propId) : t.kind === "home" ? homePlace(t.home, homeList(t.home.id).length) : t.kind === "shelf" ? t.at : null;
+    const book = function (b) {
+      const dyed = !!b.dyed, amt = CBg.take(b) | 0;
+      if (amt <= 0) return false;
+      if (t.kind === "vault") return PV.put(t.vault.propId, amt, dyed);
+      if (t.kind === "escrow") return payEscrow(amt, dyed);
+      if (t.kind === "home") return putHome(t.home, amt, dyed);
+      return putShelf(amt, dyed, t.at.i);
+    };
+    if (K && MW && MW.shelve && MW.shelve(bag, K, { take: book })) return true;
+    return book(bag);
   }
 
-  function putShelf(amt, dyed) {
+  function putShelf(amt, dyed, at) {
     const s = S();
-    s.bags.push({ a: amt, dyed: !!dyed });
+    s.bags.push({ a: amt, dyed: !!dyed, at: at });
     s.deposits++;
     _dirty = true;
     sfx("coin");
@@ -659,21 +653,12 @@
   // rack as a real bag in the world, exactly the object that went on.
   function pullBag() {
     if (!on() || !owned()) return false;
-    const s = S();
-    if (!s.bags.length) { note("The racks are empty.", 1.6); return false; }
-    const P = CBZ.player; if (!P || !P.pos) return false;
-    const CBg = CBZ.cashBags;
-    const rec = s.bags.pop();
-    _dirty = true;
-    if (CBg && CBg.spawn) {
-      const yaw = (CBZ.cam && CBZ.cam.yaw) || 0;
-      const x = P.pos.x - Math.sin(yaw) * 1.1, z = P.pos.z - Math.cos(yaw) * 1.1;
-      const b = CBg.spawn(x, floorY(x, z), z, rec.a, { src: "freeport", srcName: "your stash", dyed: rec.dyed });
-      if (!b) { s.bags.push(rec); note("No room for another loose bag out here.", 2.0); return false; }
-    } else if (CBZ.city && CBZ.city.addCash) {
-      CBZ.city.addCash(rec.a);            // degrade: no bag system, no bag
-    }
-    note("Off the rack: " + money(rec.a) + (rec.dyed ? " · stained notes." : "."), 2.2);
+    const s = S(), P = CBZ.player, CBg = CBZ.cashBags, MW = CBZ.moneyWork;
+    if (!s.bags.length || !P || !P.pos || !CBg || !MW || CBg.full()) return false;
+    const K = rackAt(P.pos.x, P.pos.z, true); if (!K) return false;
+    const rec = K.bag, i = s.bags.indexOf(rec);
+    if (!MW.offShelf(rec, K, { src: "freeport", srcName: "your stash" })) { note("No room for another loose bag out here.", 2.0); return false; }
+    s.bags.splice(i, 1); _dirty = true;
     persist();
     return true;
   }
@@ -792,18 +777,12 @@
     return moved;
   }
   function homePull(h) {
-    const L = homeList(h.id);
+    const L = homeList(h.id), CBg = CBZ.cashBags, MW = CBZ.moneyWork;
     if (!L.length) { note("The safe is empty.", 1.6); return false; }
-    const P = CBZ.player; if (!P || !P.pos) return false;
-    const rec = L.pop();
-    const CBg = CBZ.cashBags;
-    if (CBg && CBg.spawn) {
-      const a = homeAnchor(h);
-      const sy = P.pos.y != null ? P.pos.y : (a.y != null ? a.y : floorY(P.pos.x, P.pos.z));
-      const b = CBg.spawn(P.pos.x, sy, P.pos.z, rec.a, { src: "homesafe", srcName: "the safe", dyed: rec.dyed });
-      if (!b) { L.push(rec); return false; }
-    } else if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(rec.a);
-    note("Out of the safe: " + money(rec.a) + ".", 2.0);
+    if (!CBg || !MW || CBg.full()) return false;
+    const rec = L[L.length - 1];
+    if (!MW.offShelf(rec, homePlace(h, L.length - 1), { src: "homesafe", srcName: "the safe" })) return false;
+    L.pop();
     persist();
     buildHomeVisual(h);
     return true;
@@ -945,9 +924,8 @@
     if (!P || !P.pos) return;
     const h = homeNear(P.pos.x, P.pos.z, HOME_NEAR);
     if (h) {
-      const a = homeAnchor(h), ay = a.y != null ? a.y : floorY(a.x, a.z);
-      const moved = !_homeVis || Math.abs((_homeVis.ay || 0) - ay) > 0.25 || Math.abs((_homeVis.ax || 0) - a.x) > 0.25 || Math.abs((_homeVis.az || 0) - a.z) > 0.25;
-      if (!_homeVis || _homeVis.id !== h.id || _homeVis.n !== homeList(h.id).length || moved) buildHomeVisual(h);
+      const a = homeAnchor(h), ay = a.y != null ? a.y : floorY(a.x, a.z), V = _homeVis;
+      if (!V || V.id !== h.id || V.n !== homeList(h.id).length || Math.abs(V.ay - ay) + Math.abs(V.ax - a.x) + Math.abs(V.az - a.z) > 0.25) buildHomeVisual(h);
     }
     else if (_homeVis) dropHomeVisual();
   });
@@ -978,6 +956,8 @@
     stowTarget: stowTarget, stowLabel: stowLabel, stow: stowCarried,
     unloadHere: unloadHere, pullBag: pullBag, bankIt: bankIt,
     homeAt: homeAt, homeForLot: homeForLot,
+    // the safe itself, where it stands: S.put(n), S.take() by hand (city/roomsafe.js), or null
+    homeSafe: function (lot) { const h = homeForLot(lot); return h && _homeVis && _homeVis.id === h.id ? _homeVis.safe : null; },
     homeStored: function (id) { const L = homeList(id); return { bags: L.length, cap: HOME_CAP, value: valueOf(L), stained: stainedOf(L) }; },
     homeBank: homeBank, homeCashOut: homeCashOut, homeMove: homeMove, homePull: homePull,
     homeCarBags: homeCarBags, unloadHomeCar: unloadHomeCar,

@@ -145,7 +145,7 @@ function manDeathPhysics(m, imp) {
      14 and over is a launch. A bullet does not move a man: an M4 round carries
      4 N s and he weighs 80 kg, so what a rifle does to a body is let go of it.
      It gets the push that reads as a hit (5 a pistol, 8 a rifle, 10 a machine
-     gun), never the launch; only a shotgun inside six metres shoves him back.
+     gun), never the launch, a shotgun inside six metres included.
      A blast, a hull, a charging animal throw by the speed they gave him. */
   const cause = imp && imp.cause;
   const w = (by && by.wid) ? CBZ.weaponById(by.wid) : null;
@@ -153,7 +153,7 @@ function manDeathPhysics(m, imp) {
   if (cause === "wounds" || (imp && imp.core && !by && !(imp.J > 0))) energy = 1.5;      // he bled out: he sags
   else if (by && by.beast) energy = 9;                    // teeth: a maul, not a round
   else if (by && by.fists) energy = 4;                    // a fist drops you where you stand
-  else if (w && w.pellets) energy = by.pos && Math.hypot(m.pos.x - by.pos.x, m.pos.z - by.pos.z) < 6 ? 15 : 8;
+  else if (w && w.pellets) energy = by.pos && Math.hypot(m.pos.x - by.pos.x, m.pos.z - by.pos.z) < 6 ? 13 : 8;
   else if (w) energy = Math.max(5, Math.min(10, (w.damage || 20) * 0.3));
   if (lying) energy = Math.min(energy, 3);                // on the ground already: he goes slack
   const dv = deathDv(m, imp);
