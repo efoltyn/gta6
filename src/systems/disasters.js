@@ -627,7 +627,7 @@
 
     // ---- LIGHTNING STORM: telegraphed strikes that instakill ----
     storm: {
-      name: "LIGHTNING STORM", emoji: "", warnSecs: 4, gap: 6, cause: "struck by lightning", tint: 0x3a4150,
+      name: "LIGHTNING STORM", emoji: "", warnSecs: 7, gap: 6, cause: "struck by lightning", tint: 0x3a4150,
       /* A STORM HAS A SIZE, AND THE SIZE IS A PLACE (2026-08-29).
          Every occurrence used to be the same storm: 16 s, rain pinned at 0.92,
          a bolt a second, and 70% of strikes teleported to within 10 m of an
@@ -669,6 +669,8 @@
         ctx.st.cellVx = ctx.st.wx * spd; ctx.st.cellVz = ctx.st.wz * spd;
         // the first thunder comes FROM the cell, however far away that is
         soundAt("thunder", ctx.st.cellX, ctx.st.cellZ);
+        // its air, its ice and what its bolts leave behind (systems/stormcell.js)
+        CBZ.stormcell.begin(ctx, { fire: function () { return wfService(ctx, 0.2); }, sheltered: sheltered });
       },
       // how much the cell owns the sky over the island right now, 0..1 —
       // every ambience number below reads this, so a distant cell is a bruise
@@ -683,7 +685,11 @@
         const k = 1 - dir.t / (this.warnSecs || 1);
         ctx.st.cellX += ctx.st.cellVx * dt; ctx.st.cellZ += ctx.st.cellVz * dt;
         const m = Math.max(0.1, this._mood(ctx));
-        weather({ rain: k * (0.08 + 0.72 * m), wind: 3 + k * 7 * (0.4 + 0.6 * m), windDir: { x: ctx.st.wx, z: ctx.st.wz }, fog: k * 0.45 * m, fogColor: 0x3a4150 });
+        const air = ctx.st.air || (ctx.st.air = { windDir: { x: 0, z: 0 }, fogColor: 0x3a4150 });
+        // the sky closes first; the rain is behind the front
+        air.deck = k * (0.35 + 0.65 * m); air.rain = Math.max(0, k * 1.6 - 0.6) * (0.08 + 0.72 * m); air.fog = k * 0.45 * m; air.lightning = 0;
+        CBZ.stormcell.air(dt, ctx, m, air);
+        weather(air);
         ctx.env.sunInt *= 1 - (0.08 + 0.3 * m) * k;
         ctx.env.deckDark = 0.55 + 0.4 * m * k;
         if (rnd() < dt * (0.3 + k) * (0.4 + 0.6 * (ctx.st.mag == null ? 0.6 : ctx.st.mag))) soundAt("thunder", ctx.st.cellX, ctx.st.cellZ);
@@ -702,7 +708,10 @@
         ctx.env.fogNear = 200 - 165 * mood; ctx.env.fogFar = 760 - 400 * mood;
         ctx.env.sunInt = 0.9 - 0.66 * mood; ctx.env.hemiInt = 0.78 - 0.16 * mood; ctx.env.hemiColor = 0x9fb0c6;
         ctx.env.deckDark = 0.6 + 0.38 * mood; ctx.env.gS = -0.10 * mood; ctx.env.gB = 0.03 * mood; ctx.env.gR = -0.02 * mood;
-        weather({ rain: 0.08 + 0.84 * mood, wind: 3 + 7 * mood, windDir: { x: ctx.st.wx, z: ctx.st.wz }, fog: 0.5 * mood, fogColor: 0x3a4150, lightning: 0.25 + 0.75 * mood });
+        const air = ctx.st.air || (ctx.st.air = { windDir: { x: 0, z: 0 }, fogColor: 0x3a4150 });
+        air.deck = 0; air.rain = 0.08 + 0.84 * mood; air.fog = 0.5 * mood; air.lightning = 0.25 + 0.75 * mood;
+        CBZ.stormcell.air(dt, ctx, mood, air);
+        weather(air);
         /* IN-CLOUD FLICKER. Most of a real storm's flashes never reach the
            ground: a soft strobe off the cell with no bolt under it, and the
            rumble arriving from the cell at the speed of sound. This is what a
@@ -760,7 +769,8 @@
              not change by a line. systems/lightningfx.js is loaded on every
              page that loads this file. */
           const tele = CBZ.lightningLeader(tx, tz);
-          ctx.st.pending.push({ x: tx, z: tz, t: 0.95, m: tele, at: at });
+          const p0 = { x: tx, z: tz, t: 0.95, m: tele, at: at };
+          ctx.st.pending.push(p0); CBZ.stormcell.charge(p0);
         }
         for (let i = ctx.st.pending.length - 1; i >= 0; i--) {
           const p = ctx.st.pending[i]; p.t -= dt; p.m.set(1 - p.t / 0.95);
@@ -768,8 +778,8 @@
         }
       },
       // the renderer pools its own meshes and hands them back through its reset
-      end(ctx) { weatherOff(); (ctx.st.pending || []).forEach((p) => p.m.dispose()); CBZ.lightningFxReset(); },
-      threat(x, z, ctx) { let t = 0.1; (ctx.st.pending || []).forEach((p) => { const d = Math.hypot(x - p.x, z - p.z); if (d < 7) t = Math.max(t, 0.95 * (1 - d / 7)); }); return t; },
+      end(ctx) { weatherOff(); (ctx.st.pending || []).forEach((p) => p.m.dispose()); CBZ.lightningFxReset(); CBZ.stormcell.end(); },
+      threat(x, z, ctx) { let t = Math.max(0.1, CBZ.stormcell.threat(x, z)); (ctx.st.pending || []).forEach((p) => { const d = Math.hypot(x - p.x, z - p.z); if (d < 7) t = Math.max(t, 0.95 * (1 - d / 7)); }); return t; },
       // in the sirens the smart move is OFF the exposed high ground and out of
       // the open, so the crowd visibly scatters toward the town before the
       // first bolt lands
@@ -1735,7 +1745,7 @@
     // ---- NUKE: the finale. Blinding flash, expanding lethal shockwave ----
     nuke: {
       name: "NUCLEAR STRIKE", emoji: "", warnSecs: 7, activeSecs: 12, gap: 8, cause: "vaporized by the nuclear blast", tint: 0x2a2a30,
-      // THE SIREN AND THE MARKED GROUND ZERO ARE THE WHOLE WARNING. A siren is
+      // THE SIREN IS THE WHOLE WARNING. A siren is
       // a diegetic object — something in the world is making that noise — so it
       // stays; the "INCOMING" toast and the pulsing banner over it were the
       // same fact, said twice, in the HUD's voice.
@@ -1744,7 +1754,6 @@
         narrate("banner", "NUCLEAR STRIKE INCOMING");
         ctx.st.gx = ctx.cx; ctx.st.gz = ctx.cz;
         soundAt("siren", ctx.st.gx, ctx.st.gz);
-        ctx.st.warnMk = CBZ.fx.groundMarker(ctx.st.gx, ctx.st.gz, 8, 0xff3020); ctx.st.warnMk.set(1);
       },
       warnTick(dt, ctx) {
         const k = 1 - dir.t / (this.warnSecs || 1);
@@ -1763,7 +1772,6 @@
         return { x: dx / d, z: dz / d };
       },
       start(ctx) {
-        if (ctx.st.warnMk) ctx.st.warnMk.dispose();
         /* THE ORDNANCE BUS DRAWS THE BOMB. `nuke` is a real row
            (systems/impactbus.js) with city/nukefx.js registered as its FX
            composer — the actual mushroom cloud, the flash, the ground shock
@@ -4271,6 +4279,8 @@
   function collapse(b, ctx, opts) {
     if (!b || b.fallen) return; b.fallen = true;
     b._dmg = 1.2;
+    CBZ.carAlarm.shake(b.x, b.z, 30 + b.h * 1.5, 0.75);
+    if (CBZ.omens) CBZ.omens.scare(b.x, b.z, 45 + b.h * 1.5);
     opts = opts || {};
 
     /* ---- THE ISLAND USED TO SINK ITS BUILDINGS INTO THE GROUND -----------
@@ -4726,6 +4736,7 @@
       if (t && t.trunk && t.trunk.material) t.trunk.material.color.setHex(0x2a1c10);
     }
     conduct(at, ctx);
+    CBZ.stormcell.struck(at, ctx.st && ctx.st.e, ctx);
   }
 
   /* ============================================================
@@ -4972,7 +4983,7 @@
      seeded stream, an impact is priced by survBlast's kinetic `meteor` row
      exactly as before, and the airburst's annulus damage runs on the mode's
      own actor roster via the damage callbacks handed to CBZ.meteor.begin().
-     Ground strikes keep their marker telegraph (the bolide's shadow) so
+     Ground strikes keep their telegraph (the light they throw ahead) so
      threat()/safeDir() still answer honestly; an airburst is not dodgeable,
      which is the point of an airburst — it wounds and knocks down rather
      than instakills.
@@ -5012,6 +5023,7 @@
           // vaporise you; a ground impact's near field does far worse.
           front(x, z, r0, r1, k) {
             const c = mCtx; if (!c || !surv().forEachActor) return;
+            if (k > 0.08) { CBZ.carAlarm.shake(x, z, r1, 0.10 * Math.min(1, k * 2)); if (CBZ.omens) CBZ.omens.scare(x, z, r1); }
             surv().forEachActor((a) => {
               const dx = a.pos.x - x, dz = a.pos.z - z, d = Math.hypot(dx, dz);
               if (d < r0 || d >= r1) return;
@@ -5095,11 +5107,11 @@
         const eta = 3.2;
         CBZ.meteor.strike({ x: p.x, z: p.z, cls, eta });
         ctx.st.headline = { cls, x: p.x, z: p.z };
-        // an impact's shadow is a place you can run from: marked at 2.5 crater radii
+        // an impact is a place you can run from: it lights 2.5 crater radii of ground
         if (cls === "impact") {
           const C = CBZ.meteor.law.CLASSES.impact, cr = CBZ.meteor.law.craterOf(C.L, C.dens, C.v, 0.8);
           const r = Math.min(18, cr.R) * 2.5;
-          ctx.st.pending.push({ x: p.x, z: p.z, r, t: eta, t0: eta, m: CBZ.fx.groundMarker(p.x, p.z, r, 0xff5030) });
+          ctx.st.pending.push({ x: p.x, z: p.z, r, t: eta, t0: eta, m: CBZ.fx.skylight(p.x, p.z, r) });
         }
       }
       // the splash has landed: the round closes and the sea is the next link
@@ -5120,7 +5132,7 @@
         ctx.st.first = true;
         let p = ctx.arena.randomPoint(0, ctx.R * 0.9);
         // an exposed player draws one ground strike in four (8-16 m off, the
-        // marker gives ~1.7 s to move), so the roof is the answer you FEEL
+        // light gives ~1.7 s to move), so the roof is the answer you FEEL
         const PL = CBZ.player;
         const hunt = ground && !PL.dead && !underRoof(PL.pos.x, PL.pos.z, PL.pos.y) && rnd() < 0.25;
         if (hunt) { const a4 = rnd() * 6.28, d4 = 8 + rnd() * 8; p = { x: PL.pos.x + Math.cos(a4) * d4, z: PL.pos.z + Math.sin(a4) * d4 }; }
@@ -5132,9 +5144,9 @@
         }
         const eta = 1.5 + rnd() * 0.6;
         CBZ.meteor.strike({ x: p.x, z: p.z, cls: ground ? "small" : "pop", alt: 30 + 45 * rnd(), eta, r });
-        // the marker is the bolide's shadow — ground strikes only; you
-        // cannot stand clear of an airburst and the map should not pretend
-        if (ground) ctx.st.pending.push({ x: p.x, z: p.z, r, t: eta, t0: eta, m: CBZ.fx.groundMarker(p.x, p.z, r, 0xff5030) });
+        // its light on the ground: ground strikes only, you cannot stand
+        // clear of an airburst
+        if (ground) ctx.st.pending.push({ x: p.x, z: p.z, r, t: eta, t0: eta, m: CBZ.fx.skylight(p.x, p.z, r) });
       }
       for (let i = ctx.st.pending.length - 1; i >= 0; i--) {
         const p = ctx.st.pending[i]; p.t -= dt; p.m.set(1 - p.t / (p.t0 || 1.2));
@@ -5611,6 +5623,8 @@
       // the tornado's journal: every roof, wall, tree and car it moved goes
       // back, its debris, hail and scar are cleared, the siren stops
       if (CBZ.tornado && CBZ.tornado.restoreWorld) { try { CBZ.tornado.restoreWorld(); } catch (e) {} }
+      // ice in the gutter, cars still crying, boulders in the road: the last match's
+      CBZ.stormcell.clear(); CBZ.carAlarm.clear(); CBZ.rockfall.clear();
       // the quake's ground (cracks, sand boils, ponded water), its downed live
       // lines and felled poles, its pieces and the last event's building scan
       // (systems/quake.js reset): nothing ever reset them between matches, so
@@ -5784,6 +5798,9 @@
        floods uphill before the sea comes back. A player who has never read a
        word of UI learns the tsunami from a hundred people running past him. */
     fleeVector(x, z) {
+      // a boulder coming at him is what he deals with first, whatever else it is
+      const rk = CBZ.rockfall.threat(x, z);
+      if (rk > 0.2) { const q = CBZ.rockfall.dodge(x, z); if (q) return { x: q.x, z: q.z, w: Math.max(0.75, rk) }; }
       if (dir.state === "idle" || !dir.cur || !curCtx) return null;
       const t = liveThreat(x, z);
       if (t < 0.15) return null;
@@ -5926,6 +5943,7 @@
       if (!A || !dir.cur) return [];
       const id = dir.curId, st = dir.st, out = [];
       const warn = dir.state === "warn";
+      const rocks = CBZ.rockfall.moving(); for (let i = 0; i < rocks.length; i++) out.push(rocks[i]);
       if (id === "tornado") {
         if (!warn && st.x != null) out.push({ x: st.x, z: st.z, r: st.r ? Math.max(10, st.r * 1.4) : 18 });
       } else if (id === "volcano") {

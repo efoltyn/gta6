@@ -2928,6 +2928,8 @@
     duckUnder: duckUnder, standUp: standUp, underRoof: underRoof,
     // secondary killers
     gasFire: gasFire, dropLine: dropLine, poleNear: poleNear, poleAdd: poleAdd,
+    // every pole of ours, and the crossarm on it in the pole's own frame (a bird's place to sit)
+    poles: function () { return poles; }, ARM: { y: ARM_Y + 0.05, z: 0.19, half: ARM_SPAN / 2 },
     /* WHERE THE SECONDARY HAZARDS ACTUALLY ARE. The same shape
        CBZ.disasters.hazards() publishes ({x, z, r}), each with the OUTWARD
        bearing it faces, so a minimap, an AI or a camera reads one answer. */

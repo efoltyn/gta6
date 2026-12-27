@@ -1288,6 +1288,19 @@ document.body.appendChild(b);}}catch(e){}})();
      systems/snowpack.js is the snow itself (depth, drifts, ice, tracks). -->
 <script src="src/systems/snowpack.js?v=real1227"></script>
 <script src="src/systems/blizzard.js?v=pace1015+real787918"></script>
+<!-- seam:storm — systems/stormcell.js is the thunderstorm round the bolts (its
+     cold front, its hail core, the charge before a strike and what a strike
+     leaves); systems/hail.js drops the ice for it and for the tornado;
+     systems/car_alarms.js is every parked car that cries about any of it. -->
+<script src="src/systems/hail.js?v=real1227"></script>
+<script src="src/systems/car_alarms.js?v=real1227"></script>
+<script src="src/systems/stormcell.js?v=real1227"></script>
+<!-- seam:rockfall — systems/rockfall.js: boulders off the hills in a quake, an
+     eruption or a flash flood, rolling on the real ground, left where they stop -->
+<script src="src/systems/rockfall.js?v=real1227"></script>
+<!-- systems/disaster_omens.js: the island's birds and dogs, which know first
+     (world/birdkit.js draws them, looked up when a match starts) -->
+<script src="src/systems/disaster_omens.js?v=real1227"></script>
 <!-- seam:meteor — systems/meteor.js owns the radiant, the bolides, their plasma
      and smoke trains, fragmentation, airbursts and ground impacts, the
      pressure front (one overpressure law: glass, trees, cars, buildings) and
