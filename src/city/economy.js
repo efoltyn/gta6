@@ -334,6 +334,7 @@
     "FPV Drone":   { value: 400, tag: "tool", fly: 1 },   // the same with a warhead under it: it does not come back
     Wingsuit:      { value: 2400, tag: "tool", worn: 1 },  // flown from an aircraft or a roof (city/bailout.js); a parachute comes with it
     Parachute:     { value: 600, tag: "tool", worn: 1 },   // an aircraft has one for everybody; this one is his, for roofs
+    Snowboard:     { value: 320, tag: "tool" },          // on the bar like a gun; taken out on snow or sand he is on it (city/snowboard.js)
     Ladder:        { value: 90,  tag: "tool" },          // a double one, with hooks: over a wall and down the other side (frontier/breach.js)
   };
 
@@ -536,7 +537,7 @@
                   "Batteries", "Painkillers", "Bandage", "First Aid Kit", "Flashlight"],
     drugs:       ["Weed", "Pills"],
     hardware:    ["Deadbolt", "Steel Door", "Crowbar", "Flashlight", "Lantern", "Batteries", "Duct Tape", "Zip Ties", "Rope", "Work Gloves", "Power Drill", "Toolbox", "Hatchet",
-                  "Pickaxe", "Shovel", "Ladder", "Gas Can", "Motor Oil", "First Aid Kit"],
+                  "Pickaxe", "Shovel", "Ladder", "Snowboard", "Gas Can", "Motor Oil", "First Aid Kit"],
     electronics: ["Phone", "Laptop", "Burner Phone", "Phone Charger", "Batteries", "Camera", "Scout Drone", "FPV Drone", "Game Console", "Speakers",
                   "Boombox", "Flat TV"],
     gym:         ["Water", "Energy Drink", "Banana", "Tee", "Tracksuit", "Sneakers", "Beach Towel"],

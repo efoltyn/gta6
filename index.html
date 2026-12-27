@@ -835,7 +835,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- Generator, hydraulics, a truck idling, a launch near and far (systems/heavyvoice.js) -->
 <script src="src/systems/heavyvoice.js?v=war1226a"></script>
 <script src="src/systems/hud.js?v=noobj1022"></script>
-<script src="src/systems/economy.js?v=real1227b+real788b66+jail4"></script>
+<script src="src/systems/economy.js?v=board-101b+real788b66+jail4"></script>
 
 <!-- weapon tuning/appearances are data-only and also feed the armory room -->
 <script src="src/weapons/weapon-data.js?v=hold1122+range1226"></script>
@@ -1150,7 +1150,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/systems/prisondoorwatch.js?v=real1227b+jail4"></script>
 <!-- playing the officer: the shift he works, the men on it -->
 <script src="src/systems/prisonshift.js?v=real1227"></script>
-<script src="src/systems/prisonshift_men.js?v=real1227"></script>
+<script src="src/systems/prisonshift_men.js?v=board-101c"></script>
 <!-- THE LIFT, AS A MACHINE (no THREE, no DOM): call / go / park, the doors'
      holds. city/elevators.js and world/disaster_arena.js are its two bodies;
      both load after this. -->
@@ -1171,9 +1171,9 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      before every consumer: systems/inventory.js, city/hud.js, charpanel.js,
      city/inventory.js. Only needs CBZ + CBZ.CONFIG. -->
 <script src="src/city/itemicons.js?v=gauges1227+front1220+book1224+shops1226+motion1226"></script>
-<script src="src/systems/hotbar_model.js?v=goods1022"></script>
-<script src="src/systems/helditem_model.js?v=real1227"></script>
-<script src="src/systems/inventory.js?v=real1227e"></script>
+<script src="src/systems/hotbar_model.js?v=board-101b"></script>
+<script src="src/systems/helditem_model.js?v=board-101b"></script>
+<script src="src/systems/inventory.js?v=board-101b"></script>
 <!-- LOADING METER: the boot card's percentage, drawn on a worker thread so it
      keeps counting through the 20-30 s synchronous world build (the main
      thread cannot repaint during that). Must load BEFORE state.js, which
@@ -1711,8 +1711,9 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/basestores.js?v=word1223+career1226"></script>
 <script src="src/city/biome_forest.js?v=real1227+bld1122a+nat1206+mem1220e"></script>
 <script src="src/city/biome_farmland.js?v=real1227+bld1122a+l3d1205+l3d2veh+nat3"></script>
-<script src="src/city/biome_snow.js?v=real1227+gnd1209+front1221+snow1227"></script>
-<script src="src/city/snowboard.js?v=sand1227b"></script>
+<script src="src/city/biome_snow.js?v=steal-102+gnd1209+front1221+snow1227"></script>
+<script src="src/city/board_rack.js?v=steal-102"></script>
+<script src="src/city/snowboard.js?v=steal-102"></script>
 <!-- STRATEGIC LAYER part 1 — hardened bunkers (Fort Brandt command shelter
      w/ the nuclear vault + mountain/desert finds). Landmass order 40: after
      the military island (22) and both biome height fields (30/31). -->
@@ -1777,7 +1778,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- an animal is a solid body measured off its mesh, and it can jump -->
 <script src="src/city/animal_body.js?v=roads-look3"></script>
 <!-- TWO ANIMALS MEET (CBZ.animalFight): what a bear does about a dog and the dog about the bear. wildlife.js and dogs.js ask its step() first. -->
-<script src="src/city/animal_fight.js?v=anim1225+jaw1225"></script>
+<script src="src/city/animal_fight.js?v=steal-102+jaw1225"></script>
 <!-- THE ONE DOG: city/dogmodel.js is the dog API (CBZ.dogModel) over the dog
      family's body (units/kit/canid.js, above); city/dogbrain.js is the loyal
      dog's protector rulebook (pure); dogs.js is the actor (pet / stray /
@@ -1830,8 +1831,8 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/adboard.js?v=word1223"></script>
 <script src="src/city/wallads.js?v=real1227+sign1226+career1226"></script>
 <script src="src/city/mode.js?v=book1+l3d3tw+fall1208+airhz1220+mem1220m+front1221+mn2+book1224+shops1226+street1226"></script>
-<script src="src/city/economy.js?v=arms1227c+career1226+range1226+shops1226+freedom1226+motion1226"></script>
-<script src="src/city/trades.js?v=trades1227"></script>
+<script src="src/city/economy.js?v=board-101b+career1226+range1226+shops1226+freedom1226+motion1226"></script>
+<script src="src/city/trades.js?v=board-101b"></script>
 <script src="src/city/clothes.js?v=real1227+neck1213+armourhats1213+career1226+shops1226+motion1226"></script>
 <script src="src/city/outfits.js?v=real1227e+own1+blast1224+career1226+shops1226+raids1226+motion1226"></script>
 <script src="src/entities/dutykit.js?v=real1227e"></script>
@@ -1988,7 +1989,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/carfluids.js?v=cars2+crash1"></script>
 <script src="src/systems/ground_marks.js?v=sand1227b"></script>
 <script src="src/systems/dustfx.js?v=smoke1224c"></script>
-<script src="src/city/groundgrip.js?v=sand1227b+motion1226+marks1227"></script>
+<script src="src/city/groundgrip.js?v=board-101b+motion1226+marks1227"></script>
 <script src="src/city/cardyn.js?v=real1227+motion1226"></script>
 <!-- what a crash does: who goes where, how deep the metal folds, what falls over. Pure, read by vehicles.js. -->
 <script src="src/city/crashphys.js?v=real1227+chop1222+crash3"></script>
@@ -2148,7 +2149,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/metro_promote.js?v=r24b+bld1122g+l3d3m"></script>
 <script src="src/city/house_metro.js?v=real1227+l3d3m"></script>
 <script src="src/city/metro_walkin.js?v=real1227"></script>
-<script src="src/city/shops.js?v=arms1227c+career1226+range1226+shops1226+freedom1226+motion1226"></script>
+<script src="src/city/shops.js?v=board-101b+career1226+range1226+shops1226+freedom1226+motion1226"></script>
 <!-- city/shopfloor.js: what every counter shop shares (the clerk, the till of
      goods in your hands not yet paid for, hot goods, the islands' shop rooms
      and showcase glass). Before gunstore.js, jewelry.js, pawnshop.js. -->
@@ -2327,7 +2328,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/throwns.js?v=smoke1+career1226"></script>
 <script src="src/city/getout.js?v=smoke1"></script>
 <script src="src/city/explosives.js?v=smoke1224a+career1226"></script>
-<script src="src/systems/helditems.js?v=real1227e"></script>
+<script src="src/systems/helditems.js?v=board-101b"></script>
 <script src="src/city/armored.js?v=gauges1227"></script>
 <script src="src/city/buses.js?v=gauges1227"></script>
 <script src="src/city/kill_replay.js?v=career1226+dispatch1226"></script>
@@ -2541,7 +2542,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/market_square.js?v=mk2205"></script>
 <!-- PEOPLE ON THE STREETS OF THE COUNTRY'S TOWNS (city/town_pavements.js): each built town hands its footways, crossings and doors to the street crowd (streetlife.js), as the Frontier's towns do. -->
 <script src="src/city/town_pavements.js?v=mk2203"></script>
-<script src="src/city/metro_fabric.js?v=real1227+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
+<script src="src/city/metro_fabric.js?v=board-101c+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
 <script src="src/city/metro_ground.js?v=roads-look+grass1206+gnd1209"></script>
 <script src="src/city/metro.js?v=now1227d+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221"></script>
 <!-- THE METRO RIVERS ARE EMBANKED (city/riverwalls.js): the river wall, the riverside walk on it as a deck over the water, its parapet, lamps, benches and ladders, through Kingsport and Karvel; metro.js calls it. -->
@@ -3617,7 +3618,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/frontier/carlots.js?v=real1227+win1226+career1226"></script>
 <script src="src/frontier/oil.js?v=real1227+win1226+career1226"></script>
 <script src="src/frontier/airstrip.js?v=sp1224e+win1226+career1226"></script>
-<script src="src/frontier/ski.js?v=snow1227"></script>
+<script src="src/frontier/ski.js?v=steal-102"></script>
 <script src="src/frontier/sawmill.js?v=real1227"></script>
 <script src="src/frontier/prison.js?v=real1227+jail4+wall6+visit2+win1226+career1226"></script>
 <!-- the jail of the jail game in Red Bluff: who is sentenced goes there and comes out into the same country -->

@@ -1993,7 +1993,7 @@
 
   /* A SHOP'S FRONT AS IT IS SEEN FROM ABOVE: its fascia and its awning in the trade's colour (city/buildings.js signAwning: the board from 2.3
      to 3.12, the canvas from 2.42 out over the pavement), from pier to pier. */
-  function awning(b, k) {
+  function shopAwning(b, k) {
     const f = FK[k], hw = b.w / 2, hd = b.d / 2, L = faceLen(k, hw, hd), a = 0.75, z = L - 0.75, o = 0.72;
     const at = function (t, out) { return [b.x + f.lx * hw + f.rx * t + f.nx * out, b.z + f.lz * hd + f.rz * t + f.nz * out]; };
     const p = at(a, 0.06), q = at(z, 0.06), r = at(a, o), s = at(z, o);
@@ -2025,7 +2025,7 @@
       if (b.v && b.v.sides && !(bSide = b.v.sides[k])) bFl |= F_BLANK;
     });
     VOFF = GY;
-    if (b.v && b.v.awn != null && doorFace >= 0) awning(b, doorFace);
+    if (b.v && b.v.awn != null && doorFace >= 0) shopAwning(b, doorFace);
     let top = y1 + par;
     if (mans) top = mansardRoof(b.x, b.z, hw, hd, y1 + par, seed, (b.v && b.v.slate) || PAL.slate[(hq(b.x, b.z, 673) * PAL.slate.length) | 0], true);
     else {
