@@ -88,7 +88,7 @@
     const k = info.floor | 0, fl = plan.floors[k];
     if (!fl) return;
     const F = plan.F, fy = B.fy, y0 = B.y0, ceil = B.ceil;
-    const T = TIERS[plan.tier] || TIERS.mid, CL = T.cls, FK = CBZ.forms;
+    const T = TIERS[plan.tier] || TIERS.mid, CL = T.cls, FK = CBZ.forms; B.home(CL);
     const G = FP.frame(F.U);                              // the same frame, as the flat's parts take it
     const salt = Math.round(plan.ox * 3.1 + plan.oz * 7.7) + k * 13;
     const pick = function (arr, s) { return arr[(H(plan.ox + s, plan.oz - s * 0.7, 0x7E50 + s) * arr.length) | 0]; };
