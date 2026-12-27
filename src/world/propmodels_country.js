@@ -142,15 +142,19 @@
   };
   /* TWO ORE TUBS on a length of their own track: spiked rails on sleepers, a riveted tub with a round belly on its frame, four
      flanged wheels, a hook and a link between them. */
-  X.tubs = function (b) {
-    const RAIL = 0x66605a; for (let i = 0; i < 8; i++) b.box(1.15, 0.09, 0.17, plank(0x54443a, i, 3), (R(i, 4) - 0.5) * 0.06, 0.045, -2.38 + i * 0.68, 0, (R(i, 5) - 0.5) * 0.05, 0);
-    for (const s of [-0.32, 0.32]) { b.box(0.075, 0.012, 5.2, RAIL, s, 0.096, 0, 0, 0, 0, GV); b.box(0.016, 0.05, 5.2, RAIL, s, 0.125, 0, 0, 0, 0, GV); b.box(0.042, 0.02, 5.2, 0x8a857e, s, 0.158, 0, 0, 0, 0, ST); }
-    for (const e of [[-1.18, 0x6f4a33, 1], [1.18, 0x565b5e, 2]]) { b.at(0, 0, e[0]); const C = e[1], paint = function (x, y, z) { return R(Math.round(x * 8) + Math.round(z * 5) * 7 + Math.round(y * 6) * 3, e[2]) < 0.45 ? mix(C, RUST, 0.7) : C; };
+  const oreTub = function (b, C, n) {
+    const paint = function (x, y, z) { return R(Math.round(x * 8) + Math.round(z * 5) * 7 + Math.round(y * 6) * 3, n) < 0.45 ? mix(C, RUST, 0.7) : C; };
       const belly = [[-0.45, 1.06], [-0.45, 0.70]].concat(arc(-0.20, 0.66, 0, 0.25, PI, PI * 1.5, 4), arc(0.20, 0.66, 0, 0.25, -HP, 0, 4), [[0.45, 0.70], [0.45, 1.06]]).map(function (p) { return [p[0], p[1]]; }), inn = belly.map(function (p) { return [p[0] * 0.94, p[1] + (p[1] < 1 ? 0.025 : 0)]; }).reverse();
       b.slab(belly.concat(inn), 1.44, paint, 0, 0, 0, 0, 0, 0, { g: 0.25 }); for (const s of [-1, 1]) b.slab(belly, 0.03, paint, 0, 0, s * 0.72, 0, 0, 0, { g: 0.25, b: 0.006 }); for (const s of [-1, 1]) { b.box(0.05, 0.035, 1.56, dim(C, 0.8), s * 0.455, 1.06, 0, 0, 0, 0, GV); b.box(0.94, 0.035, 0.05, dim(C, 0.8), 0, 1.06, s * 0.755, 0, 0, 0, GV); for (let i = 0; i < 6; i++) b.bolt(0.016, dim(C, 0.75), s * 0.45, 0.99, -0.6 + i * 0.24, 0, 0, -s * HP); }
       for (const s of [-1, 1]) { b.box(0.07, 0.10, 1.66, 0x3a3532, s * 0.23, 0.38, 0, 0, 0, 0, P); for (const q of [-0.46, 0.46]) { b.lathe([[0.03, -0.045], [0.155, -0.045], [0.155, 0.02], [0.185, 0.03], [0.185, 0.045], [0.13, 0.03], [0.05, 0.05], [0, 0.055]], 12, 0x55504b, s * 0.33, 0.323, q, 0, 0, s * HP, { g: G.iron }); b.box(0.06, 0.10, 0.11, 0x3a3532, s * 0.23, 0.33, q, 0, 0, 0, P); } } for (const q of [-0.46, 0.46]) b.rod(-0.32, 0.323, q, 0.32, 0.323, q, 0.024, 7, 0x4a4541, GV);
       for (const s of [-1, 1]) { b.box(0.46, 0.09, 0.07, 0x3a3532, 0, 0.38, s * 0.83, 0, 0, 0, P); b.tube(arc(0, 0.38, s * 0.90, 0.035, -0.6, PI * 1.2, 6, "zy"), 0.011, 5, 0x6a655f, GV); }
-      mound(b, 0.40, 0.66, 0.20, 0x5e5348, e[2] + 3, 0, 0); b.back(); b.at(0, 0.98, e[0]); lumps(b, 18, 0.36, 0.60, 0.20, 0.06, 0.14, function (i) { return [0x7a6a58, 0x6a5c4e, 0x8c7a5c, 0x57504a][i % 4]; }, 70 + e[2] * 9); b.back(); }
+      mound(b, 0.40, 0.66, 0.20, 0x5e5348, n + 3, 0, 0); b.at(0, 0.98, 0); lumps(b, 18, 0.36, 0.60, 0.20, 0.06, 0.14, function (i) { return [0x7a6a58, 0x6a5c4e, 0x8c7a5c, 0x57504a][i % 4]; }, 70 + n * 9); b.back();
+  };
+  X.oreTub = function (b, o) { b.at(0, -0.168, 0); oreTub(b, o.hex || 0x6f4a33, o.n || 1); b.back(); };
+  X.tubs = function (b) {
+    const RAIL = 0x66605a; for (let i = 0; i < 8; i++) b.box(1.15, 0.09, 0.17, plank(0x54443a, i, 3), (R(i, 4) - 0.5) * 0.06, 0.045, -2.38 + i * 0.68, 0, (R(i, 5) - 0.5) * 0.05, 0);
+    for (const s of [-0.32, 0.32]) { b.box(0.075, 0.012, 5.2, RAIL, s, 0.096, 0, 0, 0, 0, GV); b.box(0.016, 0.05, 5.2, RAIL, s, 0.125, 0, 0, 0, 0, GV); b.box(0.042, 0.02, 5.2, 0x8a857e, s, 0.158, 0, 0, 0, 0, ST); }
+    for (const e of [[-1.18, 0x6f4a33, 1], [1.18, 0x565b5e, 2]]) { b.at(0, 0, e[0]); oreTub(b, e[1], e[2]); b.back(); }
   };
   /* WASHING ON A LINE: two tees and a prop, three lines, a week's clothes pegged by the shoulders and the hems. o.snow: stiff as boards.
      o.w how far apart the posts are, 4.8; o.pipe: a yard's own, two lines on steel tees */
@@ -350,6 +354,32 @@
   const tray = function (b, w, h, d, s, fill) { const C = 0xa88a5e; b.box(w, 0.015, d, dim(C, 0.7), 0, 0.012, 0, 0, 0, 0, CL); for (const e of [-1, 1]) { for (let i = 0; i < 2; i++) { b.box(w, h * 0.42, 0.014, plank(C, s++), 0, h * (0.25 + i * 0.5), e * (d / 2 - 0.007), 0, 0, 0, CL); b.box(0.014, h * 0.42, d - 0.03, plank(C, s++), e * (w / 2 - 0.007), h * (0.25 + i * 0.5), 0, 0, 0, 0, CL); } for (const q of [-1, 1]) b.box(0.03, h, 0.03, plank(C, s++), e * (w / 2 - 0.028), h / 2, q * (d / 2 - 0.028), 0, 0, 0, CL); } if (fill) { const F = fill, nx = Math.max(2, Math.floor((w - 0.05) / (F.r * 1.95 * (F.sx || 1)))), nz = Math.max(2, Math.floor((d - 0.05) / (F.r * 1.95))); b.box(w - 0.04, 0.02, d - 0.04, dim(F.c[0], 0.55), 0, h - F.r * 0.9, 0, 0, 0, 0, CL); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const x = (i + 0.5) / nx - 0.5, z = (j + 0.5) / nz - 0.5; fruit(b, x * (w - 0.05), h - F.r * 0.35 + 0.05 * (0.5 - x * x * 2 - z * z * 2) + 0.01 * R(i * 7 + j, s), z * (d - 0.05), F.r, F.c[(i * 3 + j * 5 + Math.floor(R(i + j * 9, s) * 2)) % F.c.length], F.sx); } } };
   const FILL = [{ r: 0.042, c: [0xb5342a, 0xc24a30, 0xa82f28] }, { r: 0.045, c: [0xd98a2a, 0xe09a38] }, { r: 0.04, c: [0x6f9440, 0x83a54a] }, { r: 0.05, c: [0xb59a68, 0xa88c5c], sx: 1.35 }, { r: 0.05, c: [0x5e3a5e, 0x6b4168] , sx: 1.5 }, { r: 0.034, c: [0xd0bf4a, 0xd9c95c], sx: 1.2 }];
   X.applecrates = function (b, o) { for (let i = 0; i < 8; i++) { const c = i % 4, j = (i / 4) | 0, top = j || (c + (o.n || 0)) % 2; if (j && (c + (o.n || 0)) % 4 === 2) continue; b.at((c - 1.5) * 0.66, j * 0.30, (R(i, 3) - 0.5) * 0.05, 0, (R(i, 4) - 0.5) * 0.08, 0); tray(b, 0.60, 0.29, 0.42, i * 13, top || !j ? FILL[i % 3 === 1 ? 2 : 0] : null); b.back(); } };
+  /* A FARM STAND'S COUNTER, o.w long: four trays tipped to whoever stops, what each is by its colour and shape, the price stuck in it;
+     a dial scale, the tin the money goes in, paper bags. Its top on y 0. */
+  X.farmCounter = function (b, o) {
+    const W = o.w || 4; for (let k = 0; k < 4; k++) {
+      b.at(-W / 2 + 0.62 + k * (W - 1.24) / 3, 0.075, 0.10, 0.30, 0, 0); if (k !== 2) tray(b, 0.72, 0.20, 0.50, k * 13 + 3, [FILL[0], { r: 0.046, c: [0xc8452c, 0xb93a26, 0xd25a34] }, null, FILL[3]][k]); else {
+        tray(b, 0.72, 0.20, 0.50, 29, null); for (let i = 0; i < 14; i++) { const x = -0.27 + (i % 7) * 0.09, z = (i > 6 ? 0.02 : -0.02) + (R(i, 6) - 0.5) * 0.04, y = i > 6 ? 0.205 : 0.13; b.at(x, y, z, HP + (R(i, 7) - 0.5) * 0.2, 0, (R(i, 8) - 0.5) * 0.24); b.lathe([[0.012, -0.12], [0.026, -0.09], [0.027, 0.02], [0.018, 0.09], [0, 0.12]], 7, 0xd9b948, 0, 0, 0, 0, 0, 0, CL); b.lathe([[0.010, -0.14], [0.033, -0.10], [0.034, -0.02], [0.028, 0.0]], 6, 0x7f9a4a, 0, 0, 0, 0, 0, 0, CL); b.back(); } }
+      b.box(0.004, 0.20, 0.004, 0x9a7a4e, 0.24, 0.29, 0.10, 0, 0, 0, CL); b.box(0.13, 0.085, 0.004, 0xe0dac8, 0.24, 0.36, 0.104, 0, 0, 0, CL); b.text(["$2", "$3", "2/$1", "$4"][k], 0.045, 0x2a2622, 0.24, 0.36, 0.108); b.back();
+    }
+    b.at(-W / 2 + 0.55, 0, -0.27); b.box(0.24, 0.11, 0.20, 0x9aa0a3, 0, 0.055, 0, 0, 0, 0, { g: 0.4, b: 0.012, clean: true }); b.cyl(0.02, 0.02, 0.05, 8, 0x8a9093, 0, 0.13, 0, 0, 0, 0, GV); b.lathe([[0.02, 0.15], [0.14, 0.165], [0.15, 0.19], [0.14, 0.175], [0, 0.16]], 14, 0xa5abad, 0, 0, 0, 0, 0, 0, ST); b.cyl(0.075, 0.075, 0.012, 16, 0xe3dfd2, 0, 0.062, -0.106, HP, 0, 0, CL); b.box(0.005, 0.055, 0.004, 0xa82f28, 0.01, 0.08, -0.115, 0, 0, 0.5, CL); b.back();
+    b.at(W / 2 - 0.5, 0, -0.27); b.box(0.28, 0.10, 0.20, 0x3b5a45, 0, 0.05, 0, 0, 0, 0, { g: 0.4, b: 0.008, clean: true }); b.box(0.285, 0.012, 0.205, 0x2f4a38, 0, 0.082, 0, 0, 0, 0, CL); b.tube(arc(0, 0.10, 0, 0.035, 0, PI, 5), 0.005, 5, 0x8a9093, ST); b.back(); for (let i = 0; i < 3; i++) b.box(0.20, 0.018, 0.30, plank(0xb99a6c, i, 4), W / 2 - 0.95, 0.010 + i * 0.019, -0.26, 0, (R(i, 9) - 0.5) * 0.12, 0, CL);
+  };
+  /* A SHELF OF PRESERVES, o.w long: jars with their lids and labels, baskets between them. Its board on y 0. */
+  X.preserves = function (b, o) {
+    const W = o.w || 4, n = Math.floor(W / 0.115), C = [0x9c2b26, 0xc9973a, 0x6b3a55, 0xa85c30, 0x5f7a3c]; for (let i = 0; i < n; i++) { const g = i % 11, x = -W / 2 + (i + 0.5) * W / n; if (g > 7) { if (g === 9) { b.lathe([[0, 0.004], [0.12, 0.004], [0.165, 0.15], [0.175, 0.155], [0.165, 0.165], [0.11, 0.03], [0, 0.03]], 12, function (a, y, c) { return plank(0xb8935a, Math.round(Math.atan2(a, c) * 6) + Math.round(y * 60) * 5, 3); }, x, 0, 0, 0, 0, 0, CL); b.tube(arc(x, 0.15, 0, 0.158, 0, PI, 8), 0.008, 5, 0x9a7646, CL); for (let k = 0; k < 7; k++) fruit(b, x + cos(k * 2.4) * 0.07, 0.10 + 0.02 * (k % 2), sin(k * 2.4) * 0.07, 0.042, (o.n || 0) % 2 ? 0xd9b28a : 0xb5342a); } continue; }
+      const h = 0.115 + 0.03 * (g % 3 === 1), z = (R(i, 2) - 0.5) * 0.08; b.lathe([[0.036, 0.004], [0.040, 0.010], [0.040, h - 0.022], [0.030, h - 0.006], [0.030, h]], 9, C[(((i / 11) | 0) + (g >> 2)) % 5], x, 0, z, 0, 0, 0, { g: G.glass, clean: true }); b.lathe([[0.034, h - 0.004], [0.034, h + 0.012], [0, h + 0.014]], 9, 0xc9b98a, x, 0, z, 0, 0, 0, { g: 0.6, clean: true }); b.box(0.045, 0.035, 0.004, 0xe0d8c2, x, h * 0.45, z + 0.040, 0, 0, 0, CL); }
+  };
+  /* PUMPKINS set out on the ground: ribbed, a little flat, no two one size, on their stalks. */
+  X.pumpkins = function (b) {
+    [[0, 0, 0.21], [0.46, 0.18, 0.16], [0.86, -0.06, 0.24], [-0.44, 0.14, 0.18], [0.40, -0.26, 0.12], [-0.86, -0.04, 0.15]].forEach(function (q, i) { const r = q[2], n = 9 + i % 3; b.at(q[0], r * 0.74, q[1], (R(i, 1) - 0.5) * 0.3, R(i, 2) * 6, (R(i, 3) - 0.5) * 0.3);
+      b.blob(n * 2, 8, function (x, y, z) { const a = Math.atan2(x, z), k = 1 - 0.10 * Math.pow(Math.abs(sin(a * n / 2 + 0.785)), 0.7) * Math.sqrt(1 - y * y), d = Math.pow(Math.abs(y), 6) * 0.22; return [x * r * k, (y - Math.sign(y) * d) * r * 0.78, z * r * k]; }, function (x, y, z) { return mix([0xc8641c, 0xd2782a, 0xba5414][i % 3], 0x8f6a2a, Math.abs(y) / r > 0.7 ? 0.35 : 0); }, 0, 0, 0, 0, 0, 0, { g: 0.25, clean: true }); b.tube([[0, r * 0.56, 0], [0.004, r * 0.76, 0.004], [0.022, r * 0.96, 0.012]], [0.020, 0.013, 0.016], 6, 0x6b6a3a, CL); b.back(); });
+  };
+  /* A BLACKBOARD ON AN EASEL at the roadside: a frame on two legs, a prop behind, a tray for the chalk. o.lines what is written on it */
+  X.easel = function (b, o) {
+    const W = 0x7a5d3f; b.at(0, 0, 0, -0.16, 0, 0); for (const s of [-1, 1]) b.box(0.04, 1.38, 0.028, plank(W, s + 3), s * 0.33, 0.69, 0, 0, 0, 0, CL); b.box(0.62, 0.80, 0.014, 0x232b27, 0, 0.90, 0.010, 0, 0, 0, CL); for (const y of [0.485, 1.315]) b.box(0.70, 0.045, 0.030, plank(W, y * 9), 0, y, 0.012, 0, 0, 0, CL); b.box(0.66, 0.014, 0.05, plank(W, 7), 0, 0.515, 0.035, 0, 0, 0, CL); b.box(0.05, 0.012, 0.012, 0xe6e4da, 0.12, 0.53, 0.042, 0, 0.2, 0, CL);
+    (o.lines || ["SWEET", "CORN", "APPLES", "JAM"]).forEach(function (t, i) { b.text(t, i ? 0.10 : 0.115, i % 2 ? 0xe2c36a : 0xdcdad0, 0, 1.19 - i * 0.165, 0.019, 0, 0, (R(i, 5) - 0.5) * 0.04, { fit: 0.54, w: 0.013 }); }); b.back(); b.bar([0, 1.30, -0.20], [0, 0.0, -0.62], 0.035, 0.025, plank(W, 5), CL); b.tube([[0, 0.45, -0.07], [0.01, 0.38, -0.26], [0, 0.42, -0.48]], 0.003, 4, 0xb9b4a6, CL);
+  };
   /* A MARKET STALL: a trestle under an awning striped on a frame of poles, its valance cut in tongues, trays tipped to the buyer with
      their prices stuck in them, a scale, things hung along the back. */
   X.stall = function (b, o) {
