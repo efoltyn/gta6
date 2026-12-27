@@ -344,7 +344,7 @@
         const y0 = H.rTop + 0.15, y1 = Math.min(ridge - 0.75, y0 + 1.7);
         if (y1 - y0 > 0.9 && V === "tin") {
           H.fb(df, -0.95, 0.95, y0, y1, P, P + 0.05, acc); for (const s of [-1, 0, 1]) H.fb(df, s * 0.95 - 0.05, s * 0.95 + 0.05, y0, y1, P + 0.04, P + 0.09, TRIM); H.fb(df, -1.05, 1.05, y1, y1 + 0.14, P, P + 0.12, TRIM);
-          H.fb(df, -0.1, 0.1, ridge - 0.5, ridge - 0.28, 0, 1.35, 0x3a3a3c); H.fb(df, -0.07, 0.07, ridge - 0.86, ridge - 0.5, 1.12, 1.26, IRON); H.fb(df, -0.015, 0.015, y1 - 0.4, ridge - 0.86, 1.17, 1.21, IRON);
+          const o = Math.min(1.35, get(spec, "reach", 1.4) - 0.05); if (o > 0.75) { H.fb(df, -0.1, 0.1, ridge - 0.5, ridge - 0.28, 0, o, 0x3a3a3c); H.fb(df, -0.07, 0.07, ridge - 0.86, ridge - 0.5, o - 0.23, o - 0.09, IRON); H.fb(df, -0.015, 0.015, y1 - 0.4, ridge - 0.86, o - 0.18, o - 0.14, IRON); }
         } else if (y1 - y0 > 0.8) { H.fb(df, -0.5, 0.5, y0 + 0.3, y0 + 1.2, P, P + 0.05, TRIM); for (let y = y0 + 0.38; y < y0 + 1.1; y += 0.14) H.fb(df, -0.4, 0.4, y, y + 0.08, P + 0.04, P + 0.08, shade(TRIM, 0.7)); }
         if (V === "tin" && H.ST === 1 && !W) { yS = null; const yb = up + 0.36, h = 0.7; TP.sign(H, { y0: yb, y1: yb + h, w: Math.min(2 * half - 1.2, 8), at: P + 0.02, paint: paint, awn: awn }); }
       }

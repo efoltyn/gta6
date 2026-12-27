@@ -679,7 +679,7 @@
   };
   const LOOK = {
     // Juniper: the capital's stone and pressed brick, arcades round the Capitol
-    0: { over: true, gap: 0.15, set: [0.45, 0.8], sign: SIGNS.trade, of: [
+    0: { over: true, gap: 0.15, set: [0.6, 0.95], sign: SIGNS.trade, of: [
       { n: 5, s: "mainstreet", m: "stone", st: [2, 3, 3], c: [0xb0a68e, 0x9f9786, 0xbcae92, 0xa89a80], shape: ["balustrade", "pediment", "flat"], w: 0.5, wk: ["arcade"], wd: [2.1, 2.4], awn: false },
       { n: 4, s: "mainstreet", m: "brick", st: [2, 3], c: [0x74352a, 0x864a36, 0x6a3c30], k: [0xb8ae98, 0x3c4640], i: [0x2c4438, 0x2a2f33, 0x4a2420], w: 0.2, wk: ["arcade"], wd: [2.1] },
       { n: 2, s: "mainstreet", m: "painted", st: [2, 3], c: [0xc4b68e, 0xa9b0a4, 0xbf9f7c], i: [0x2a2f33, 0x2c4438] }] },
@@ -693,7 +693,7 @@
       { n: 4, s: "alpine", v: ["lodge"], st: [2, 2, 3], c: [0x7d776c, 0x8f8676], u: [0x44302a, 0x2f4036, 0x6e2f26], t: [0xb8a47e, 0x2a201a], r: [0x3c4a44, 0x4a4844], w: 0.35, wd: [1.8, 2.1] },
       { n: 2, s: "mainstreet", m: "timber", st: [1, 2], c: [0x74382a, 0x4c5f50, 0x8a6a42], t: [0xd8ceb4], r: [0x4a4844, 0x5c4232], form: "gable", shape: ["gable", "square"], w: 0.8, wd: [1.8, 2.1] }] },
     // Westhaven: a county town in red brick, tin cornices, canvas, adverts on the ends
-    3: { gap: 0.15, set: [0.45, 0.75], sign: SIGNS.trade, of: [
+    3: { gap: 0.15, set: [0.6, 0.95], sign: SIGNS.trade, of: [
       { n: 6, s: "mainstreet", m: "brick", st: [1, 2, 2, 3], c: [0x7f3a28, 0x6c3426, 0x95513a, 0xa07a54, 0x5e3a30], k: [0xc9c0a8, 0x3a463e, 0x5a2a22], i: [0x2c4438, 0x7a2e24, 0x2a2f33], shape: ["flat", "stepped", "pediment", "panel"] },
       { n: 3, s: "mainstreet", m: "painted", st: [1, 2], c: [0xc8bb92, 0x7f9382, 0xa9b4b8, 0xb98a78], i: [0x3a2a24, 0x2f4a5a] },
       { n: 1, s: "mainstreet", m: "timber", st: [1, 2], c: [0xd0c9b8, 0x8a3c2c], form: "gable", w: 1, wd: [1.8], r: [0x7a7d7e] }] },
@@ -720,12 +720,12 @@
       { n: 5, s: "mainstreet", m: "stone", st: [2, 1, 2], c: [0x93492f, 0xa25a3a, 0x844030, 0xaf6d4a], t: [0xc99a74, 0xb8845c], shape: ["pediment", "flat", "stepped"], w: 0.5, wd: [1.9, 2.2], r: [0x7a5a48] },
       { n: 5, s: "mainstreet", m: "timber", st: [1, 2, 1], c: [0x8a6a48, 0x6a4a34, 0xa88a5c, 0x7c4434, 0x6e7468], t: [0xc8b48c, 0x4a3426], r: [0x7a4a38, 0x6e6a64], form: "gable", shape: ["square", "stepped", "gable", "crest"], w: 0.9, wk: ["shed", "shed", "gallery"], wd: [1.9, 2.3] }] },
     // Iron Pass: company brick black with soot, clapboard false fronts, rust
-    9: { gap: 0.45, set: [0.5, 1.0], sign: SIGNS.west, of: [
+    9: { gap: 0.45, set: [0.6, 1.0], sign: SIGNS.west, of: [
       { n: 5, s: "mainstreet", m: "timber", st: [1, 2, 1], c: [0x6f7068, 0x5f4a3a, 0x7c6a4c, 0x4f5c5a, 0x8a7f6c], t: [0xb4aa92, 0x3a3029], r: [0x6e4634, 0x5c5a56, 0x7c5a44], form: "gable", shape: ["square", "crest", "stepped"], w: 0.75, wd: [1.8, 2.1] },
       { n: 4, s: "mainstreet", m: "brick", st: [2, 2, 3, 1], c: [0x4e2e26, 0x5c382c, 0x463430], k: [0x2f3230, 0x5a4a3c], f: [0x2a2f33, 0x4a5a52], i: [0x23282b, 0x3a3029], shape: ["flat", "stepped", "panel"] },
       { n: 2, s: "harbour", v: ["tin"], st: [1, 2], c: [0x6c6a64, 0x7a6456], t: [0x33383a], r: [0x7c4a34, 0x5c5a56], a: [0x6a4a2a, 0x4a5a52] }] },
     // Marigold: gold money, painted fronts with bracketed cornices, iron galleries
-    10: { gap: 0.3, set: [0.5, 0.9], sign: SIGNS.west, of: [
+    10: { gap: 0.3, set: [0.6, 0.95], sign: SIGNS.west, of: [
       { n: 7, s: "mainstreet", m: "painted", st: [2, 2, 3, 1], c: [0xc9963e, 0x7f8f7a, 0xa8574a, 0xd8c48e, 0x6f8494, 0xb8735a, 0x8d6a82], t: [0xe6dcc0], k: [0xe2d4a8, 0x5a2a22, 0x2f4a44], shape: ["pediment", "stepped", "crest", "flat"], w: 0.6, wk: ["gallery", "flat", "shed"], wd: [1.9, 2.2], r: [0x8a5a44, 0x7a7d7a] },
       { n: 3, s: "mainstreet", m: "timber", st: [1, 2], c: [0xd2bf94, 0x8a3f30, 0x74867a], t: [0xe6dcc0, 0x5a3a2a], r: [0x8a5a44], form: "gable", shape: ["gable", "crest"], w: 0.9, wd: [1.9, 2.3] }] },
     // Copper Bend: what is left when the copper is gone: silver boards, rust
@@ -742,7 +742,7 @@
       { n: 5, s: "harbour", v: ["shingle"], st: [1, 2], c: [0xd8d5c8, 0xcfd2be, 0xd9cda4], t: [0x3f5f48, 0xeceadf, 0x4a3a2e], r: [0x5c6a60, 0x6e5a4c, 0x7e8486], ridge: ["in", "along"], w: 1, wd: [2.0, 2.3] },
       { n: 3, s: "mainstreet", m: "timber", st: [1, 2], c: [0x8a3226, 0xd8d5c8], t: [0xe6e2d4], r: [0x7e8486, 0x5c6a60], form: "gable", shape: ["gable", "stepped"], w: 1, wd: [2.0] }] },
     // Rivergate: river trade, tall brick lofts with iron fronts, painted stone on the square
-    14: { over: true, gap: 0.15, set: [0.45, 0.8], sign: SIGNS.trade, of: [
+    14: { over: true, gap: 0.15, set: [0.6, 0.95], sign: SIGNS.trade, of: [
       { n: 6, s: "mainstreet", m: "brick", st: [2, 3, 3, 1], c: [0x6a3428, 0x7f4632, 0x8f6446, 0x573a32, 0x9a5a40], k: [0x2f3a36, 0xb8ae98, 0x4f4b44], f: [0x23292e, 0x2f3a33, 0xd8d2c2], i: [0x23282b, 0x2c4438, 0x5a2a22], shape: ["flat", "stepped", "pediment", "panel"] },
       { n: 3, s: "mainstreet", m: "painted", st: [2, 3, 2], c: [0xb8ac8e, 0x7d8f94, 0xa88a72, 0x98a58c], i: [0x2a2f33, 0x5a2a22], w: 0.25, wk: ["flat"], wd: [1.9], r: [0x3a4448] },
       { n: 2, s: "mainstreet", m: "stone", st: [3, 2], c: [0xa59a84, 0x918a7c], shape: ["balustrade", "flat"], w: 0.4, wk: ["arcade"], wd: [2.2], awn: false }] },
@@ -784,13 +784,13 @@
       if (Q.form) D.form = Array.isArray(Q.form) ? one(Q.form, 40, "form") : Q.form;
       if (K.snow && h(41) < K.snow) D.snow = true;
       // the walk: as deep as leaves ten metres of shop
-      let walk = 0; if (Q.w && kind !== "bank" && h(42) < Q.w) { walk = Math.min(Q.wd[Math.floor(h(43) * Q.wd.length)], (deep - 10) / 2 - 0.2); if (walk < 1.45) walk = 0; }
-      if (walk) { D.walk = { d: +walk.toFixed(2) }; if (Q.wk) { const k = Q.wk[Math.floor(h(44) * Q.wk.length)]; D.walk.kind = k === "gallery" && m.st < 2 ? "shed" : k; } }
-      const gap = K.gap; let set = kind === "bank" ? 0.75 : walk ? walk + 0.2 : Math.min(m.set, (deep - 10) / 2); if (was[0] && Math.abs(was[0].face - set) < 0.15) set += set > 1.6 ? -0.2 : 0.25; m.face = set; D.side = gap + 0.4;
-      if (Q.s === "alpine" && !walk) D.reach = set + 0.5;
+      let walk = 0; if (Q.w && kind !== "bank" && h(42) < Q.w) { walk = Math.min(Q.wd[Math.floor(h(43) * Q.wd.length)], (deep - 10) / 2 - 0.2); walk = walk < 1.45 ? 0 : +walk.toFixed(2); }
+      const gap = K.gap, eave = Q.s === "alpine" ? 1.35 : 0.6;                             // (its eaves or cornice stay on its own ground)
+      let set = Math.max(eave, kind === "bank" ? 0.75 : walk ? walk + 0.2 : Math.min(m.set, (deep - 10) / 2)); if (was[0] && Math.abs(was[0].face - set) < 0.15) { set = was[0].face + (walk ? -0.25 : 0.25); if (walk) walk = +(set - 0.2).toFixed(2); } m.face = set; D.side = gap + 0.4; D.reach = set;
+      D.walk = walk ? { d: walk } : false; if (walk && Q.wk) { const k = Q.wk[Math.floor(h(44) * Q.wk.length)]; D.walk.kind = k === "gallery" && m.st < 2 ? "shed" : k; }
       const gal = walk && m.st > 1 && (Q.s === "alpine" || m.v === "gallery" || (Q.s === "mainstreet" && D.walk.kind === "gallery")), jut = gal ? walk : Q.s === "alpine" && m.st > 1 ? 1.1 : m.v === "frame" && m.st > 1 ? 0.9 : m.v === "fins" || m.v === "screen" ? 0.42 : 0;
-      const pitched = Q.s === "alpine" || Q.s === "harbour" || D.form === "gable", w = Math.max(8, across - 2 * gap), d = Math.max(8, deep - 2 * Math.max(0.3, set));
-      l.front = { wall: m.c, w: l.door.nx ? d : w, d: l.door.nx ? w : d, reach: Math.max(set, D.reach || 0, 1), roof: D.form === "hip" || (Q.s === "harbour" && Q.v[0] === "gallery" && D.form !== "gable") ? "hip" : pitched ? "gable" : "flat", walk, st: m.st, fh: m.fh, dress: D,
+      const pitched = Q.s === "alpine" || Q.s === "harbour" || D.form === "gable", w = Math.max(8, across - 2 * gap), d = Math.max(8, deep - 2 * set);
+      l.front = { wall: m.c, w: l.door.nx ? d : w, d: l.door.nx ? w : d, reach: set, roof: D.form === "hip" || (Q.s === "harbour" && Q.v[0] === "gallery" && D.form !== "gable") ? "hip" : pitched ? "gable" : "flat", walk, st: m.st, fh: m.fh, dress: D,
         // where a blade sign hangs: how far the front juts out there, how high, how far in from its end
         blade: [jut, m.st > 1 ? m.fh + 1.75 : 3.2, jut > 1.2 ? 0.1 : 0.85] };
       const opts = Object.assign({}, p ? p.opts : { retail: true, stairs: false }, { dress: D, fh: m.fh }); if (pitched || Q.s === "seafront" || Q.s === "pueblo") opts.openRoof = false;
