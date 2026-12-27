@@ -662,6 +662,8 @@
     if ((n._lawHeldT || 0) > 0) n._lawHeldT -= dt;
     // PEPPER SPRAY IN HIS EYES (systems/prisonforce.js)
     if (CBZ.prisonForce) { const oc = CBZ.prisonForce.think(n, dt); if (oc != null) return oc; }
+    // HIS CELL IS BEING SEARCHED (systems/celltoss.js): out, and hands on the bars
+    if (n._toss && CBZ.cellToss) { const ct = CBZ.cellToss.inmate(n, dt); if (ct != null) return ct; }
     // KEPT IN: walked to his cell by a screw, he stays there a while
     if ((n._confineT || 0) > 0) {
       n._confineT -= dt;

@@ -330,6 +330,11 @@
     litter.push({ o: o, vx: vx || 0, vy: vy || 0, vz: vz || 0, f: floor || 0, t: secs || 60, rx: 3 + Math.random() * 5, rz: 2 + Math.random() * 4, down: false, rest: o.userData.rest || 0.036 });
     if (litter.length > 14) { const L = litter.shift(); if (B && L.o.userData.kind) B.give(L.o); else if (L.o.parent) L.o.parent.remove(L.o); }
   }
+  // whatever lies within r of here is cleared up
+  function tidy(x, z, r) {
+    const B = OB();
+    for (let i = litter.length - 1; i >= 0; i--) { const o = litter[i].o; if (Math.hypot(o.position.x - x, o.position.z - z) > r) continue; litter.splice(i, 1); if (B && o.userData.kind) B.give(o); else if (o.parent) o.parent.remove(o); }
+  }
   function dropMug(g) {
     const B = OB(), s = B.on(g, "mug"); if (!s || !s.o3) return;
     _o3.set(0, 0, 0); s.o3.updateWorldMatrix(true, false); s.o3.localToWorld(_o3);
@@ -528,5 +533,5 @@
   if (CBZ.onPrisonDown) CBZ.onPrisonDown(reset);
 
   CBZ.officers = { temper: temper, able: able, free: free, nearest: nearest, call: call, answers: answers, later: later, say: say, postStep: postStep, jobStep: jobStep, dropJob: dropJob, endPost: endPost,
-    relieve: relieve, fetch: fetch, drop: drop, atDoor: atDoor, begin: begin, reset: reset, DESK: DESK, MEN: MEN };
+    relieve: relieve, fetch: fetch, tidy: tidy, drop: drop, atDoor: atDoor, begin: begin, reset: reset, DESK: DESK, MEN: MEN };
 })();

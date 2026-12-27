@@ -177,8 +177,8 @@
   // between walking somewhere, holding a post, and a visible in-place task.
   function calmForRoutine(n, imp) {
     const s = n.aiState;
-    return !imp && !n.dead && !(n.ko > 0) && !n.rage && !n._demand && !n.intimidMode &&
-
+    // (_toss: an officer has him stood out of his cell, systems/celltoss.js; _ocT: he cannot see)
+    return !imp && !n.dead && !(n.ko > 0) && !n.rage && !n._demand && !n.intimidMode && !n._toss && !(n._ocT > 0) &&
       (!s || s === "wander");
   }
 

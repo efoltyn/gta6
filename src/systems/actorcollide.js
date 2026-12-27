@@ -43,7 +43,7 @@
   function standing(a) { return !a.dead && !(a.ko > 0) && !a.escaped; }
   function inVerb(a) { return !!(CBZ.verbs && CBZ.verbs.sessionOf && CBZ.verbs.sessionOf(a)); }
   function posOf(a) { return a._p ? a.pos : a.group.position; }
-  function radOf(a) { return a._p ? a.r : R; }
+  function radOf(a) { return a._p ? a.r : a._slim || R; }   // (_slim: an officer leaned in over a bed, systems/celltoss.js)
 
   /* A BODY THE FURNITURE OWNS IS NOT A COLLISION CANDIDATE (SIT_PHYS_V1).
      It is parked at an authored anchor — a stool, a bench, a bunk edge —

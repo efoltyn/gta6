@@ -833,6 +833,18 @@
     g.group.rotation.y = m.yaw;
     if (g.group.visible) animChar(g.char, Math.min(m.gs, m.speed + 0.4), dt);
   }
+  /* THE LAST PACE, side-stepped: straight to a mark with no route, his front
+     kept on (fx, fz). A man working along a bed or closing up a rank does not
+     turn and walk a metre and turn back. */
+  function sidle(g, tx, tz, sp, fx, fz, dt) {
+    const M = CBZ.moves, m = M.motor(g), O = GMV, p = g.group.position;
+    O.speed = sp; O.stop = 0.05; O.leg = false; O.face = Math.atan2(fx - p.x, fz - p.z); O.strafe = true;
+    O.accel = 0; O.turnRate = 0; O.nbrs = null; O.nbrN = 0; O.lod = 1;
+    M.step(m, p, g.group.rotation.y, tx, tz, O, dt);
+    g.group.rotation.y = m.yaw; O.face = null; O.strafe = false;
+    if (g.group.visible) animChar(g.char, Math.min(m.gs, m.speed + 0.4), dt);
+    return Math.hypot(tx - p.x, tz - p.z);
+  }
   // another system owns the body (a corpse, a bunk, an escort): forget motion
   function still(g) { CBZ.moves.reset(CBZ.moves.motor(g), g.group.position); }
   /* Turn the body toward a point at a man's rate. `k` was the old lerp
@@ -1738,6 +1750,7 @@
   CBZ.guardFaceTo = function (g, x, z, k, dt) { faceTo(g, x, z, k, dt); };
   CBZ.guardIdle = function (g, dt) { animChar(g.char, 0, dt); };
   CBZ.guardStand = stand;
+  CBZ.guardSidle = sidle;
   CBZ.guardLookAt = lookAtPoint;
   CBZ.spawnGuard = makeGuard;   // systems/reinforcements.js spawns extra patrols
 

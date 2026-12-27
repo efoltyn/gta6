@@ -349,8 +349,11 @@
           else if (S.h[arm].on) letGo(S, arm);
         }
         S.want.bx = ease(S.want.bx, S.o.lean || 0, 6, dt); S.want.nx = ease(S.want.nx, S.o.nod || 0, 6, dt); S.want.by = ease(S.want.by, S.o.turn || 0, 6, dt);
+        // (down on his haunches to it: the rig's own crouch)
+        const low = !!S.o.low && S.rel < 0; if (low !== !!S.low) { S.low = low; S.ch.crouch = low; }
         return !(S.o.secs && S.t > S.o.secs);
       },
+      end(S) { if (S.low) { S.low = false; S.ch.crouch = false; } },
     },
     oc: {
       arms: "r", in: 0.20, out: 0.30,
@@ -658,7 +661,7 @@
 
   CBZ.officerBody = {
     start: start, stop: stop, on: on, clear: clear, live: live, ACTS: ACTS,
-    take: take, give: give, seat: seat, beltPt: beltPt, bp: bp, bd: bd, upm: upm, shoulderY: shoulderY, frontZ: frontZ,
+    take: take, give: give, seat: seat, BUILD: BUILD, kit: { geo: geo, merged: merged, box: box, cyl: cyl, vc: vc }, beltPt: beltPt, bp: bp, bd: bd, upm: upm, shoulderY: shoulderY, frontZ: frontZ,
     click: click, hiss: hiss, jingle: jingle, OC_AT: OC_AT,
   };
 })();
