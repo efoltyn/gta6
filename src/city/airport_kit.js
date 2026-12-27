@@ -2669,7 +2669,7 @@
       pen.box("yellow", 3.7, 0.012, 0.1, wx, 0.1, wz - 1.85);
       pen.box("frame", 0.12, 1.6, 0.12, wx + 2.3, 0.8, wz - 1.6);
       pen.box("frame", 0.6, 0.4, 0.12, wx + 2.3, 1.75, wz - 1.6);
-      pen.box("screen", 0.5, 0.28, 0.01, wx + 2.3, 1.75, wz - 1.53);
+      pen.screen("depart", 0.5, 0.28, 0.01, wx + 2.3, 1.75, wz - 1.53);
     }
     // ---- THE MACHINES: two forklifts and a cargo tug
     const fork = function (x, z, yaw) {
@@ -2707,7 +2707,7 @@
       rack: P.steelMat(0x2d5b8c), orange: cmat(0xd2661c), pallet: P.woodMat(0x9a7a52), carton: cmat(0xa9865a), wrap: cmat(0xc9cfd3),
       drum: cmat(0x2c4f7a), yellow: cmat(0xe0b020), rubber: cmat(0x17191c), roller: P.steelMat(0xb8bec4), net: cmat(0x2a2d30),
       uld: P.cladMat(0xb9bfc5), wall: P.plasterMat(0x9c9a92), glass: P.glassMat(0.4), wood: P.woodMat(0xa68461), dark: cmat(0x2b3037),
-      pad: cmat(0x22252a), door: cmat(0x34506b), lit: mat(0xfff4dc, { emissive: 0xfff4dc, ei: 0.6 }), screen: mat(0x8fe0a0, { emissive: 0x8fe0a0, ei: 0.6 }) };
+      pad: cmat(0x22252a), door: cmat(0x34506b), lit: mat(0xfff4dc, { emissive: 0xfff4dc, ei: 0.6 }), screen: mat(0x8fe0a0, { emissive: 0x8fe0a0, ei: 0.6 }), pic: CBZ.screens ? CBZ.screens.mat() : null };
     for (const k of Object.keys(B)) yield* merged(g, B[k], HM[k] || cmat(0x808080), { cast: k !== "glass" && k !== "slab" && k !== "lit" });
     return plats;
   });

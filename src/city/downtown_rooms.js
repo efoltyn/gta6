@@ -242,7 +242,7 @@
     if (B.person) B.person({ x: F.X(wins[0].c, VB + 1.15), z: F.Z(wins[0].c, VB + 1.15), face: P.yaw(0, -1), job: "ticket clerk" });
     { const Dk = P.at(tkc + 0.2, Bi - 1.5, 0, -1);
       Dk.box(0, 0, 0.72, 2.4, 0.04, 0.8, 0x3a3e46); for (const e of [-1.15, 1.15]) Dk.box(e, 0, 0, 0.05, 0.72, 0.74, 0x2a2d31); Dk.box(0, 0.36, 0.2, 2.2, 0.5, 0.03, 0x2a2d31);
-      for (let i = -1; i <= 1; i++) { Dk.box(i * 0.7, 0.2, 0.76, 0.2, 0.015, 0.16, C.dark); Dk.box(i * 0.7, 0.2, 0.775, 0.03, 0.1, 0.03, C.dark); Dk.box(i * 0.7, 0.22, 0.86, 0.62, 0.36, 0.03, C.dark); Dk.box(i * 0.7, 0.203, 0.875, 0.58, 0.32, 0.004, i ? C.screen : 0x3f8f6f, { glow: true }); }
+      for (let i = -1; i <= 1; i++) { Dk.box(i * 0.7, 0.2, 0.76, 0.2, 0.015, 0.16, C.dark); Dk.box(i * 0.7, 0.2, 0.775, 0.03, 0.1, 0.03, C.dark); Dk.box(i * 0.7, 0.22, 0.86, 0.62, 0.36, 0.03, C.dark); Dk.box(i * 0.7, 0.203, 0.875, 0.58, 0.32, 0.004, i ? C.screen : 0x3f8f6f, { glow: true, screen: ["cctv", "map", "sheet"][i + 1] }); }
       Dk.box(-0.3, -0.15, 0.76, 0.44, 0.016, 0.14, 0x2a2d31); Dk.box(0.6, -0.12, 0.76, 0.2, 0.09, 0.16, 0x1c1e22); Dk.cyl(0.74, -0.12, 0.85, 0.012, 0.22, 0x1c1e22, { seg: 6 });   // keyboard, the radio and its aerial
       Dk.solid(-1.2, -0.4, 1.2, 0.4, 0, 0.76); Dk.furn("taskChair", 0, -0.85, 0, 1, {}); }
     K.shelving(P.at(tk0 + 0.01, VB + (Bi - VB) * 0.6, 1, 0), min(2.6, Bi - VB - 4.2), "mail", 23);                         // lost property, on the shop's wall
@@ -567,7 +567,7 @@
       for (let i = 0; i < 3; i++) { Tr.box(0, 0, 0.1 + i * 0.4, 0.84, 0.03, 0.46, C.oak); for (let k = 0; k < 4; k++) Tr.box(-0.3 + k * 0.2, 0, 0.13 + i * 0.4, 0.16, 0.26, 0.3, [0x6b1f24, 0x1b2a44, 0x1f3a2a, 0x8a6a2a][(i + k) % 4]); }
       for (const e of [-0.41, 0.41]) Tr.box(e, 0, 0.1, 0.03, 1.1, 0.46, C.oak); Tr.solid(-0.44, -0.25, 0.44, 0.25, 0, 1.2); }
     { const Ct = P.at(-1.9, 5.6, 0, -1); Ct.box(0, 0, 1.0, 1.6, 0.04, 0.5, C.oak); for (const e of [-0.74, 0.74]) Ct.box(e, 0, 0, 0.05, 1.0, 0.44, 0x6a6e76);
-      for (const e of [-0.4, 0.4]) { Ct.box(e, 0.05, 1.06, 0.4, 0.28, 0.03, C.dark); Ct.box(e, 0.033, 1.075, 0.36, 0.24, 0.004, C.screen, { glow: true }); Ct.box(e, -0.14, 1.04, 0.34, 0.016, 0.12, 0x2a2d31); }
+      for (const e of [-0.4, 0.4]) { Ct.box(e, 0.05, 1.06, 0.4, 0.28, 0.03, C.dark); Ct.box(e, 0.033, 1.075, 0.36, 0.24, 0.004, C.screen, { glow: true, screen: e < 0 ? "login" : "desk" }); Ct.box(e, -0.14, 1.04, 0.34, 0.016, 0.12, 0x2a2d31); }
       Ct.solid(-0.8, -0.25, 0.8, 0.25, 0, 1.05); }
     // the papers: armchairs round a low table in the front corner, the day's papers on a rack
     const pa = -Ti + 3.0;
@@ -743,7 +743,7 @@
     { const Dk = P.at((Q.tk0 + cR) / 2, Bi - 1.0, 0, -1);
       Dk.box(0, 0, 0.72, min(2.4, Q.WO - 1.2), 0.04, 0.8, 0x3a3e46); for (const e of [-1, 1]) Dk.box(e * (min(2.4, Q.WO - 1.2) / 2 - 0.05), 0, 0, 0.05, 0.72, 0.74, 0x2a2d31);
       Dk.box(-0.5, 0.2, 0.76, 0.5, 0.14, 0.3, 0x1c1e22); Dk.box(-0.5, 0.05, 0.8, 0.4, 0.06, 0.004, 0x58e0a0, { glow: true });   // the base station radio
-      Dk.cyl(-0.3, 0.1, 0.76, 0.012, 0.3, 0x1c1e22, { seg: 6 }); Dk.box(0.4, 0.2, 0.76, 0.5, 0.32, 0.04, C.dark); Dk.box(0.4, 0.178, 0.775, 0.46, 0.28, 0.004, C.screen, { glow: true });
+      Dk.cyl(-0.3, 0.1, 0.76, 0.012, 0.3, 0x1c1e22, { seg: 6 }); Dk.box(0.4, 0.2, 0.76, 0.5, 0.32, 0.04, C.dark); Dk.box(0.4, 0.178, 0.775, 0.46, 0.28, 0.004, C.screen, { glow: true, screen: "map" });
       Dk.box(0, 0.36, 1.2, min(2.2, Q.WO - 1.4), 0.9, 0.03, 0xf2f2ee);                                                  // the run board over it
       for (let i = 0; i < 5; i++) Dk.box(-0.6 + i * 0.3, 0.37, 1.35 + (i % 3) * 0.22, 0.22, 0.12, 0.004, i % 2 ? RED : 0x2f5fa8);
       Dk.solid(-1.2, -0.4, 1.2, 0.4, 0, 0.76); Dk.furn("taskChair", 0, -0.85, 0, 1, {}); }

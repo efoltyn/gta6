@@ -308,7 +308,7 @@
     P.span(B, 0.05, 0.69, 0.04, 0.66, y, 0.92, 0xd4d6d4, { solid: true });       // body
     P.span(B, 0.07, 0.67, 0.08, 0.6, y + 0.92, 0.07, 0x9a9ea2);                   // scanner lid
     P.span(B, 0.5, 0.66, 0.5, 0.64, y + 0.92, 0.03, C.dark);                      // control panel
-    P.span(B, 0.52, 0.62, 0.53, 0.61, y + 0.95, 0.008, C.screen, { glow: true });  // its screen
+    P.span(B, 0.52, 0.62, 0.53, 0.61, y + 0.95, 0.008, C.screen, { glow: true, screen: "login" });  // its screen
     P.span(B, 0.1, 0.4, 0.66, 0.9, y + 0.62, 0.02, 0x9a9ea2);                     // output tray
     P.span(B, 0.12, 0.38, 0.68, 0.88, y + 0.64, 0.03, C.paper);                   // printed sheets
     P.span(B, 0.08, 0.66, 0.66, 0.67, y + 0.12, 0.62, 0xbfc2c0);                  // drawer faces
@@ -1884,7 +1884,7 @@
       const cu = du - st.s * 0.75;
       B.furn("chair", F.x(cu, dv), F.z(cu, dv), F.yaw(st.s, 0), {});
       F.box(B, du + st.s * 0.12, dv, y + 0.76, 0.06, 0.36, 0.56, C.dark);                       // the monitor
-      F.box(B, du + st.s * 0.08, dv, y + 0.8, 0.005, 0.3, 0.5, 0x3f6e58, { glow: true });         // four camera feeds
+      F.box(B, du + st.s * 0.08, dv, y + 0.8, 0.005, 0.3, 0.5, 0x3f6e58, { glow: true, screen: "cctv" });         // four camera feeds
       F.box(B, du, dv - 0.45, y + 0.745, 0.3, 0.02, 0.22, C.paper);                              // the transfer book
       // filing cabinets and a gun safe on the front wall (its windows: low pieces only)
       const fu = st.s > 0 ? st.u0 + 1.5 : st.u1 - 1.5;

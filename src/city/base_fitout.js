@@ -61,7 +61,7 @@
       door: cmat(0x55604a), glass: P.glassMat(0.34), floor: cmat(0x6b6e66), mat: cmat(0x3b3f3a),
       brass: cmat(0x9c7a35), paper: cmat(0xe9e5d8), blue: cmat(0x2c4a6b), kit: P.steelMat(0xa9aeb2),
       white: cmat(0xd8d8d2), conc: P.concreteMat(),
-      lit: LAMP, screen: SCREEN,
+      lit: LAMP, screen: SCREEN, pic: CBZ.screens ? CBZ.screens.mat() : SCREEN,
     };
     return MATS;
   }
@@ -231,11 +231,11 @@
     if (o.papers !== false) { p.box("paper", 0.21, 0.012, 0.3, -W / 2 + 0.3, 0.765, -0.05, 0.2); p.box("dark", 0.17, 0.05, 0.12, W / 2 - 0.25, 0.79, 0.2); }
     if (o.chair !== false) { p.push(o.mx || 0, 0, -D / 2 - 0.4, 0); chair(p); p.pop(); }
   }
-  function monitorFace(p, w) {
+  function monitorFace(p, w, pic) {
     p.box("frame", 0.2, 0.012, 0.16, 0, 0.006, 0);
     p.box("frame", 0.03, 0.14, 0.02, 0, 0.08, -0.02);
     p.box("frame", w, w * 0.6, 0.03, 0, 0.14 + w * 0.3, 0);
-    p.box("screen", w - 0.04, w * 0.6 - 0.04, 0.006, 0, 0.14 + w * 0.3, 0.017);
+    p.screen(pic || "doc", w - 0.04, w * 0.6 - 0.04, 0.006, 0, 0.14 + w * 0.3, 0.017);
   }
   // a five-star office chair facing +z
   function chair(p) {
@@ -490,7 +490,7 @@
       // the briefing room across the front: a screen, a lectern, rows of chairs
       wallX(job, 9.0, -hw, hw, H2, [{ a: -1.2, b: 0.2 }]);
       doorX(job, -0.5, 9.0, 1.0, "BRIEFING", true);
-      prop(job, 0, 0.1, 0, function (p) { p.box("frame", 3.6, 2.1, 0.06, 0, 1.6, 0); p.box("screen", 3.4, 1.9, 0.01, 0, 1.6, 0.035); });
+      prop(job, 0, 0.1, 0, function (p) { p.box("frame", 3.6, 2.1, 0.06, 0, 1.6, 0); p.screen("slide", 3.4, 1.9, 0.01, 0, 1.6, 0.035); });
       prop(job, 2.8, 1.4, Math.PI, function (p) { p.box("woodD", 0.6, 1.1, 0.45, 0, 0.55, 0); p.box("woodD", 0.7, 0.04, 0.5, 0, 1.12, 0, 0, -0.2); }, 0.6, 0.45, 1.15);
       for (let r = 0; r < 3; r++) for (let i = -6; i <= 6; i++) { if (i === 0) continue; prop(job, i * 0.75, 3.4 + r * 1.3, Math.PI, plainChair); }
       // offices behind
@@ -742,13 +742,13 @@
       for (const x of [-1.0, 1.0]) { p.push(x, 0, 0.95, Math.PI); chair(p); p.pop(); }
     }, 4.1, 1.1, 1.1);
     prop(job, 0, 9.0, Math.PI, function (p) {                                               // the status boards behind it
-      for (const x of [-1.8, 0, 1.8]) { p.box("frame", 1.7, 1.2, 0.05, x, 1.7, 0); p.box("screen", 1.6, 1.1, 0.01, x, 1.7, 0.03); }
+      for (const x of [-1.8, 0, 1.8]) { p.box("frame", 1.7, 1.2, 0.05, x, 1.7, 0); p.screen(x < 0 ? "map" : x > 0 ? "net" : "world", 1.6, 1.1, 0.01, x, 1.7, 0.03); }
       p.box("steel", 5.4, 0.05, 0.2, 0, 1.05, 0);
     });
     // briefing room on the left
     wallZ(job, 5.0, 0, D, H, [{ a: 2.0, b: 3.0 }]);
     doorZ(job, 5.0, 2.5, 1.0, "BRIEFING", true);
-    prop(job, hw - 0.1, D / 2, -Math.PI / 2, function (p) { p.box("frame", 3.2, 1.9, 0.06, 0, 1.6, 0); p.box("screen", 3.0, 1.7, 0.01, 0, 1.6, 0.035); });
+    prop(job, hw - 0.1, D / 2, -Math.PI / 2, function (p) { p.box("frame", 3.2, 1.9, 0.06, 0, 1.6, 0); p.screen("slide", 3.0, 1.7, 0.01, 0, 1.6, 0.035); });
     for (let r = 0; r < 4; r++) for (let i = -2; i <= 2; i++) prop(job, hw - 3.0 - r * 1.2, D / 2 + i * 0.85, Math.PI / 2, plainChair);
     // planning tables and the map wall on the right
     for (const z of [3.5, 8.5]) if (f.clear(-9, -3, z - 1.5, z + 1.5)) prop(job, -6.0, z, 0, function (p) {
@@ -779,7 +779,7 @@
       p.box("lam", 3.2, 0.04, 0.7, 0, 0.9, 0);
       p.box("grey", 3.1, 0.86, 0.04, 0, 0.45, 0.33);
       for (const sx of [-1, 1]) p.box("grey", 0.04, 0.88, 0.68, sx * 1.58, 0.44, 0);
-      for (let i = 0; i < 3; i++) { p.push(-0.9 + i * 0.6, 0.92, 0.2, Math.PI); monitorFace(p, 0.42); p.pop(); }
+      for (let i = 0; i < 3; i++) { p.push(-0.9 + i * 0.6, 0.92, 0.2, Math.PI); monitorFace(p, 0.42, ["cam1", "cctv", "cam2"][i]); p.pop(); }
       p.box("dark", 0.4, 0.06, 0.2, 0.8, 0.95, -0.05);                                        // the barrier control
       p.box("red", 0.06, 0.03, 0.06, 0.7, 0.99, -0.05); p.box("green", 0.06, 0.03, 0.06, 0.9, 0.99, -0.05);
       p.box("paper", 0.32, 0.02, 0.24, 1.15, 0.93, 0.0);
@@ -818,14 +818,14 @@
       pen.box("frame", 1.9, 0.82, 0.7, 0, 0.41, 0);
       pen.box("dark", 1.95, 0.04, 0.78, 0, 0.84, 0.02);
       pen.box("frame", 1.9, 0.3, 0.3, 0, 1.0, -0.22, 0, 0.5);                                 // the raked panel
-      for (const x of [-0.5, 0.45]) { pen.box("frame", 0.6, 0.4, 0.04, x, 1.2, -0.32, 0, -0.25); pen.box("screen", 0.56, 0.36, 0.01, x, 1.2, -0.296, 0, -0.25); }
+      for (const x of [-0.5, 0.45]) { pen.box("frame", 0.6, 0.4, 0.04, x, 1.2, -0.32, 0, -0.25); pen.screen(x < 0 ? "radar" : "depart", 0.56, 0.36, 0.01, x, 1.2, -0.296, 0, -0.25); }
       pen.box("dark", 0.5, 0.02, 0.18, 0, 0.87, 0.15);
       pen.pop();
     }
     // the supervisor's raised desk in the middle with the radar repeater
     pen.box("frame", 1.3, 0.75, 0.8, 0, 0.375, 0.6);
     pen.box("dark", 1.35, 0.04, 0.85, 0, 0.77, 0.6);
-    pen.push(0, 0.79, 0.45, Math.PI); monitorFace(pen, 0.6); pen.pop();
+    pen.push(0, 0.79, 0.45, Math.PI); monitorFace(pen, 0.6, "radar"); pen.pop();
     // binoculars on a stand (by the glass on the far side when the stair comes up there)
     { const bx = inWell(1.1, -1.0, 0.4) ? -1.1 : 1.1, bz = inWell(bx, -1.0, 0.4) ? 1.6 : -1.0;
       pen.cyl("frame", 0.18, 0.22, 0.05, bx, 0.025, bz, 10); pen.cyl("steel", 0.02, 0.02, 1.2, bx, 0.62, bz, 6);

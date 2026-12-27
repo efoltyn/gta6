@@ -6343,11 +6343,15 @@
       // fake-AO vertex shading on structural LOS surfaces (walls/roofs/rims) —
       // exactly the meshes batch.js spares, so the colour attribute survives
       let mm;
-      if (o.emissive) mm = emisMat(col, o.emissive, o.ei || 0.5, !!o.los);
+      // o.screen / o.print: a picture off city/screens.js on the box (a monitor's glass, a framed print)
+      const pic = CBZ.screens && (o.screen || o.print);
+      if (pic) mm = o.screen ? CBZ.screens.mat() : CBZ.screens.print();
+      else if (o.emissive) mm = emisMat(col, o.emissive, o.ei || 0.5, !!o.los);
       // the shell's own paint is graded (gradeHex); a caller furnishing the
       // inside through the record's lbox (o.raw, see `built.lbox`) keeps its swatch
       else { const gc = o.raw ? col : gradeHex(col); mm = o.mat || (o.los ? vcMat(gc) : CBZ.cmat(gc)); }
-      const m = CBZ.Piece ? new CBZ.Piece(unitBoxGeo(!!o.los, ly - bh / 2 <= 0.2), mm, lx, ly, lz, bw, bh, bd) : new THREE.Mesh(unitBoxGeo(!!o.los, ly - bh / 2 <= 0.2), mm);      // (core/piece.js: hidden once it is merged)
+      const bgeo = pic ? CBZ.screens.box(pic) : unitBoxGeo(!!o.los, ly - bh / 2 <= 0.2);
+      const m = CBZ.Piece && !pic ? new CBZ.Piece(bgeo, mm, lx, ly, lz, bw, bh, bd) : new THREE.Mesh(bgeo, mm);      // (core/piece.js: hidden once it is merged)
       if (!m.isPiece) { m.position.set(lx, ly, lz); m.scale.set(bw, bh, bd); }
       // o.shrink [-x, +x, -y, +y, -z, +z]: the DRAWN box stands that far in
       // from the solid one on each side (the collider keeps the full box). A

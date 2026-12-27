@@ -65,6 +65,9 @@
   const CBZ = window.CBZ;
   if (!CBZ) return;
 
+  // what is on the screen that stands at x, z (city/screens.js)
+  function pictureFor(x, z, set) { return CBZ.screens ? CBZ.screens.pick(x, z, set) : null; }
+
   // ---- the ONE palette (existing colour buckets; constant everywhere —
   // uniformity across every program floor IS the dystopian read) ----------
   const P = {
@@ -1835,7 +1838,7 @@
     function eb(x, z, ly, bw, bh, bd, col, o) {
       if (!inRect(r, x, z, 0.35) || !h.clear(x, z, (o && o.pad) || 0.5)) return false;
       h.b.lbox(x, y + ly + bh / 2, z, bw, bh, bd, col,
-        (o && o.emissive) ? { emissive: o.emissive, ei: o.ei || 0.5, cast: false } : { cast: false });
+        (o && o.emissive) ? { emissive: o.emissive, ei: o.ei || 0.5, cast: false, screen: o.screen } : { cast: false });
       return true;
     }
     // a real, sittable chair from the ONE furniture vocabulary. Thinned to
@@ -1896,7 +1899,7 @@
           eb(dx, dz - 0.37, 0.76, 0.05, 0.1, 0.03, P.bezel, { pad: 0.05 });
           eb(dx, dz - 0.34, 0.86, 0.62, 0.38, 0.025, P.bezel, { pad: 0.05 });
           eb(dx, dz - 0.34 + 0.0175, 0.8775, 0.59, 0.33, 0.004, P.screen,
-            { emissive: P.screen, ei: 0.55, pad: 0.05 });  // glass 3 mm proud of the bezel
+            { emissive: P.screen, ei: 0.55, pad: 0.05, screen: pictureFor(dx, dz, "office") });  // glass 3 mm proud of the bezel
         }
       }
       // a chair on its side, drawn as what a tipped chair actually is: the pad
@@ -2020,7 +2023,7 @@
       L(dx, y + 0.81, pz - 0.03, 0.05, 0.1, 0.03, P.bezel, lo);                    // monitor neck
       L(dx, y + 1.05, pz, 0.62, 0.38, 0.025, P.bezel, lo);                         // panel 0.86..1.24
       const screenZ = pz + 0.0125 + 0.003 + 0.002;
-      L(dx, y + 1.06, screenZ, 0.59, 0.33, 0.004, P.screen, lo);                   // glass
+      L(dx, y + 1.06, screenZ, 0.59, 0.33, 0.004, P.screen, { cast: false, screen: pictureFor(h.ox + dx, h.oz + pz, "office") });   // glass
       taskChair(h, dx, y, seatZ, 0, -1);
       anchors.push({
         x: h.ox + dx, y: y, z: h.oz + seatZ, face: Math.PI, lx: dx, lz: seatZ,
@@ -2164,7 +2167,7 @@
     const screenOff = 0.02 + 0.003 + 0.002;
     h.b.lbox(alongX ? fx - Math.sign(din.nx) * screenOff : fx, y + 1.64,
       alongX ? fz : fz - Math.sign(din.nz) * screenOff,
-      alongX ? 0.004 : 2.22, 1.2, alongX ? 2.22 : 0.004, P.glow, { emissive: P.glow, ei: 0.4, cast: false });
+      alongX ? 0.004 : 2.22, 1.2, alongX ? 2.22 : 0.004, P.glow, { emissive: P.glow, ei: 0.4, cast: false, screen: "sheet" });
     ceilingStrip(h.b.lbox(mx2, y + ceilOff(h, y), mz2, alongX ? 0.34 : TL * 0.8, 0.01, alongX ? TL * 0.8 : 0.34, P.light,
       { emissive: P.light, ei: 0.3, cast: false }));
     // THE WAITING LOUNGE in front of the boardroom: a sofa and two armchairs
@@ -2519,7 +2522,7 @@
       // monitor (neck, panel, glass toward the chair), keyboard, phone
       obox(at(dIn + 0.12, -0.45), 0.81, 0.05, 0.1, 0.05, DARK);
       obox(at(dIn + 0.13, -0.45), 1.03, 0.56, 0.34, 0.03, DARK);
-      obox(at(dIn + 0.148, -0.45), 1.04, 0.52, 0.3, 0.004, P.screen, { cast: false, emissive: P.screen, ei: 0.35 });
+      obox(at(dIn + 0.148, -0.45), 1.04, 0.52, 0.3, 0.004, P.screen, { cast: false, emissive: P.screen, ei: 0.35, screen: "login" });
       obox(at(dIn + 0.42, -0.45), 0.77, 0.44, 0.02, 0.15, 0x2a2d31);
       obox(at(dIn + 0.4, 0.55), 0.785, 0.2, 0.05, 0.18, 0x2f3338);
       // on the ledge: a brass bell and the visitors' book
@@ -2620,7 +2623,7 @@
     function obox(p, ly, across, hh, deep, c, o) {
       if (!inRect(r, p.x, p.z, 0.12) || !h.clear(p.x, p.z, o && o.pad != null ? o.pad : 0.5)) return false;
       h.b.lbox(p.x, y + ly, p.z, along ? deep : across, hh, along ? across : deep, c,
-        (o && o.emissive) ? { emissive: o.emissive, ei: o.ei || 0.45, cast: false } : { cast: false, solid: !!(o && o.solid) });
+        (o && o.emissive) ? { emissive: o.emissive, ei: o.ei || 0.45, cast: false, screen: o.screen } : { cast: false, solid: !!(o && o.solid), screen: o && o.screen, print: o && o.print });
       return true;
     }
     // Built-in architecture is allowed on a reserved perimeter or partition.
@@ -2886,7 +2889,10 @@
       if (twoRoom) {
         A.obox(A.at(dv - 0.14, -half + 1.9), 1.55, 2.0, 1.05, 0.07, P.bezel, { pad: 0.4 });
         A.obox(A.at(dv - 0.175 - SCREEN_GAP - 0.015, -half + 1.9),
-          1.55, 1.75, 0.85, 0.03, P.glow, { emissive: P.glow, ei: 0.5, pad: 0.4 });
+          1.55, 1.9, 0.95, 0.03, 0x07080a, { pad: 0.4 });
+        // the set itself (city/television.js): on a channel, or off, like any other
+        const tq = A.at(dv - 0.175 - SCREEN_GAP - 0.033, -half + 1.9);
+        if (CBZ.tv && CBZ.tv.spot && h.b.group) CBZ.tv.spot({ host: h.b.group, x: tq.x, y: y + 1.55, z: tq.z, nx: -A.nx, nz: -A.nz, w: 1.86, h: 0.92, kind: "home" });
       }
       // the kitchen run down one wall + a warm pendant over the table
       // THE KITCHEN RUN, joinery not furniture, against the side wall: a
@@ -3021,7 +3027,7 @@
     // three pictures ON the far wall, over the desk
     for (let i = -1; i <= 1; i++) {
       const pp = A.at(farD - 0.005, i * 1.5);
-      if (OK3) OK3.picture(h.b.lbox, pp.x, y, pp.z, -A.nx, -A.nz, { w: 0.7, h: 0.5, yb: 1.85, art: [0x3a5a6a, 0x6a2f2c, 0x4f5b3a][i + 1] });
+      if (OK3) OK3.picture(h.b.lbox, pp.x, y, pp.z, -A.nx, -A.nz, { w: 0.7, h: 0.5, yb: 1.85, art: ["art0", "art3", "art2"][i + 1] });
       else A.obox(A.at(dep - 0.34, i * 1.5), 2.0, 0.62, 0.46, 0.05, P.gold, { pad: 0.35 });
     }
     // one warm lamp over the desk, one over the aquarium
@@ -3786,7 +3792,7 @@
       for (let cl = 0; cl < cols; cl++) {
         const sl = (cl - (cols - 1) / 2) * pitchX;
         A.fitbox(A.at(wallD - 0.05, sl), sy, mw, mh, 0.05, P.bezel);
-        A.fitbox(A.at(wallD - 0.085, sl), sy, mw - 0.07, mh - 0.07, 0.014, P.glow, { emissive: P.glow, ei: 0.35 });
+        A.fitbox(A.at(wallD - 0.085, sl), sy, mw - 0.07, mh - 0.07, 0.014, P.glow, { emissive: P.glow, ei: 0.35, screen: ["cam1", "cam2", "cctv"][chIdx % 3] });
         if (CBZ.cctvAddScreen) {
           const sp = A.at(wallD - 0.095, sl);
           CBZ.cctvAddScreen(h.ox + sp.x, y + sy, h.oz + sp.z, -A.nx, -A.nz, {
@@ -3815,7 +3821,7 @@
           A.obox(mp, 0.81, 0.06, 0.12, 0.05, P.bezel, { pad: 0.25 });
           A.obox(mp, 1.04, 0.58, 0.36, 0.04, P.bezel, { pad: 0.25 });
           const mg = A.at(deskD + 0.17, ml);
-          A.obox(mg, 1.04, 0.52, 0.30, 0.012, P.screen, { pad: 0.25 });
+          A.obox(mg, 1.04, 0.52, 0.30, 0.012, P.screen, { pad: 0.25, screen: "cctv" });
           if (CBZ.cctvAddScreen) {
             const sp = A.at(deskD + 0.16, ml);
             CBZ.cctvAddScreen(h.ox + sp.x, y + 1.04, h.oz + sp.z, -A.nx, -A.nz, {
@@ -7822,7 +7828,7 @@
       o = o || {};
       if (!p || !inRect(r, p.x, p.z, o.edge == null ? 0.05 : o.edge)) return null;
       if (o.clear && !h.clear(p.x, p.z, o.clear)) return null;
-      const lo = o.emit ? { emissive: o.emit, ei: o.ei || 0.6, cast: false } : { cast: false, solid: !!o.solid, los: !!o.los, inner: !!o.inner };
+      const lo = o.emit ? { emissive: o.emit, ei: o.ei || 0.6, cast: false } : { cast: false, solid: !!o.solid, los: !!o.los, inner: !!o.inner, screen: o.screen, print: o.print };
       return h.b.lbox(p.x, r.y + yb + hh / 2, p.z, A.along ? deep : across, hh, A.along ? across : deep, c, lo);
     }
     function lit(p, yb, across, hh, deep, c, ei) {
@@ -7995,7 +8001,7 @@
       // the operator's screen on a post beside the tunnel, and his stool
       B(A.at(DS, xl - 0.95), 0, 0.08, 1.10, 0.08, P.steel);
       B(A.at(DS, xl - 0.95), 1.10, 0.10, 0.34, 0.46, P.bezel);
-      B(A.at(DS, xl - 0.89), 1.14, 0.02, 0.26, 0.38, P.screen);
+      B(A.at(DS, xl - 0.89), 1.14, 0.02, 0.26, 0.38, P.screen, { screen: "bag" });
       const st = F.piece("stool", DS, xl - 1.55, Math.atan2(A.tx, A.tz));
       if (st && st.seats) F.seatAnchor(anchors, st.seats[0]);
     }
@@ -8024,7 +8030,7 @@
       B(A.at(dd + 0.55, dl), 0.74, 3.5, 0.03, 0.74, P.worktop);
       for (let i = -1; i <= 1; i++) {                                               // the camera wall of monitors
         B(A.at(dd + 0.40, dl + i * 0.95), 0.77, 0.62, 0.40, 0.06, P.bezel);
-        B(A.at(dd + 0.43, dl + i * 0.95), 0.80, 0.54, 0.32, 0.02, P.screen);
+        B(A.at(dd + 0.43, dl + i * 0.95), 0.80, 0.54, 0.32, 0.02, P.screen, { screen: ["cam2", "cctv", "cam1"][i + 1] });
         if (CBZ.cctvAddScreen) {
           // the guard at the door watches THIS building's cameras
           if (i === -1 && CBZ.cctvSite) CBZ.cctvSite(h.b);
@@ -8121,13 +8127,13 @@
     const vwH = Math.min(3.0, F.ceil - 0.95), vwY = 0.85, vwD = D1 - 0.32, vwW = Math.min(W - 2.4, 18);
     B(A.at(vwD + 0.1, 0), 0, vwW + 0.8, vwY, 0.34, P.bezel, { solid: true });       // the plinth under it
     B(A.at(vwD, 0), vwY, vwW + 0.3, vwH + 0.3, 0.16, P.bezel);                       // the frame
-    F.lit(A.at(vwD - 0.09, 0), vwY + 0.15, vwW, vwH, 0.02, P.glow, 0.42);            // the field (one draw)
+    B(A.at(vwD - 0.09, 0), vwY + 0.15, vwW, vwH, 0.02, 0x0b0f14);                    // the wall, dark between its pictures
+    // what is on it: the city's map over four panels, and one panel each of everything they watch
+    { const PW = vwW / 6, PH = vwH / 3, on = function (c, r, cs, rs, name) { B(A.at(vwD - 0.105, -vwW / 2 + PW * (c + cs / 2)), vwY + 0.15 + PH * r + 0.02, PW * cs - 0.05, PH * rs - 0.04, 0.012, P.screen, { screen: name }); };
+      on(1, 1, 2, 2, "world"); on(3, 1, 2, 2, "map"); [[0, 0, "cam1"], [1, 0, "sheet"], [2, 0, "cam2"], [3, 0, "chart"], [4, 0, "net"], [5, 0, "cctv"], [0, 1, "net"], [0, 2, "radar"], [5, 1, "cam2"], [5, 2, "chart"]].forEach(function (q) { on(q[0], q[1], 1, 1, q[2]); }); }
     // tile seams: 6 across, 3 high
     for (let i = 1; i < 6; i++) B(A.at(vwD - 0.11, -vwW / 2 + vwW * i / 6), vwY + 0.15, 0.04, vwH, 0.02, P.bezel);
     for (let j = 1; j < 3; j++) B(A.at(vwD - 0.11, 0), vwY + 0.15 + vwH * j / 3 - 0.02, vwW, 0.04, 0.02, P.bezel);
-    // two live feeds, brighter than the field (the map on the left, a camera right)
-    F.lit(A.at(vwD - 0.12, -vwW / 2 + vwW * 1.5 / 6), vwY + 0.15 + vwH / 3 + 0.03, vwW * 2 / 6 - 0.1, vwH * 2 / 3 - 0.08, 0.02, P.screen, 0.5);
-    F.lit(A.at(vwD - 0.12, vwW / 2 - vwW / 12), vwY + 0.19, vwW / 6 - 0.1, vwH / 3 - 0.08, 0.02, P.screen, 0.5);
     // Register 6 distinct live multi-channel CCTV feeds across the big video wall
     if (CBZ.cctvAddScreen) {
       const tileW = vwW / 6 - 0.12, tileH = vwH / 3 - 0.10;
@@ -8162,7 +8168,7 @@
           B(A.at(d + 0.26, sl + s * 0.33), 0.75, 0.10, 0.10, 0.10, P.bezel);        // the foot
           B(A.at(d + 0.26, sl + s * 0.33), 0.85, 0.05, 0.14, 0.05, P.bezel);        // the neck
           B(A.at(d + 0.24, sl + s * 0.33), 0.99, 0.60, 0.38, 0.05, P.bezel);        // the panel
-          B(A.at(d + 0.21, sl + s * 0.33), 1.02, 0.54, 0.32, 0.01, P.screen);       // the picture
+          B(A.at(d + 0.21, sl + s * 0.33), 1.02, 0.54, 0.32, 0.01, P.screen, { screen: pictureFor(d, sl + s, "ops") });       // the picture
         }
         B(A.at(d - 0.18, sl), 0.75, 0.46, 0.02, 0.16, P.bezel);                     // keyboard
         const c = A.at(d - 0.9, sl);
@@ -8205,7 +8211,7 @@
     B(A.at(sd + 0.08, 0), 0, sw + 1.2, 0.80, 0.44, P.table, { solid: true });          // the credenza under it
     B(A.at(sd + 0.08, 0), 0.80, sw + 1.3, 0.04, 0.48, P.marble);
     B(A.at(sd, 0), sy, sw + 0.16, sh + 0.16, 0.08, P.bezel);
-    F.lit(A.at(sd - 0.05, 0), sy + 0.08, sw, sh, 0.02, P.glow, 0.45);
+    B(A.at(sd - 0.05, 0), sy + 0.08, sw, sh, 0.02, P.glow, { screen: "slide" });
     const ll = Math.min(wh - 1.2, sw / 2 + 1.1);
     B(A.at(sd - 1.5, ll), 0, 0.62, 1.12, 0.48, P.table, { solid: true });            // the lectern
     B(A.at(sd - 1.5, ll), 1.12, 0.66, 0.04, 0.56, P.wood);

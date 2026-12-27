@@ -963,7 +963,7 @@
     p.put(lat, top + 0.10, fwd + 0.03, wide * 0.55, hgt * 0.62, 0.035, P.bezel, { round: 0.014 });   // rear housing
     p.put(lat, top + 0.08, fwd, wide, hgt, 0.022, P.bezel, { round: 0.006 });                       // the panel
     p.put(lat, top + 0.08 + 0.028, fwd - 0.011 - 0.003 - 0.002, wide - 0.03, hgt - 0.045, 0.004, P.screen,
-      { emissive: P.screen, ei: 0.35 });                                         // glass, chin below it
+      { emissive: P.screen, ei: 0.35, screen: CBZ.screens && CBZ.screens.pick(p.wx(lat, fwd), p.wz(lat, fwd), "office") });                                         // glass, chin below it
   }
 
   // DESK — worktop 0.74, drawer pedestal, modesty panel, monitor facing the
@@ -1111,7 +1111,7 @@
     if (DT) for (let a = -1; a <= 1; a += 2) p.put(a * (L / 2 - 0.15), 0.6, D / 2 + 0.025, 0.03, 0.03, 0.06, P.shelf, { round: 0.01 });   // its stand-offs, from the body to the rail
     p.put(L / 2 - 0.42, 0.92, -0.05, 0.34, 0.22, 0.28, P.bezel, DT ? { round: 0.02 } : null);             // till
     p.put(L / 2 - 0.42, 0.96, -0.19 - SCREEN_GAP - 0.01, 0.26, 0.14, 0.02, P.screen,
-      { emissive: P.screen, ei: 0.35 });                                  // staff-facing glass
+      { emissive: P.screen, ei: 0.35, screen: "till" });                                  // staff-facing glass
     if (opts.stools) {
       const n = Math.max(1, Math.floor(L / 0.9));
       const so = sub(opts, p);

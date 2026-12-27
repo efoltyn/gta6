@@ -421,7 +421,7 @@
     k.box(x, y + 0.008, z, 0.22, 0.016, 0.17, C.dark, "gloss", 0, ry);
     k.box(x + 0.03 * s, y + 0.1, z + 0.03 * c, 0.035, 0.19, 0.03, C.char, "metal", 0, ry);
     k.box(x, y + 0.11 + h / 2, z, w, h, 0.028, 0x15171a, "gloss", 0, ry);
-    k.box(x - 0.0165 * s, y + 0.11 + h / 2, z - 0.0165 * c, w - 0.03, h - 0.03, 0.004, SCREEN, "glow", 0, ry);
+    k.box(x - 0.0165 * s, y + 0.11 + h / 2, z - 0.0165 * c, w - 0.03, h - 0.03, 0.004, CBZ.screens ? CBZ.screens.pick(x, z, ["mail", "sheet", "desk", "doc"]) : SCREEN, CBZ.screens ? "screen" : "glow", 0, ry);
   }
   // a framed print hung on a wall: frame, mount, the print (z = 0 is the wall face)
   function framed(k, sh, cell, x, y, w, h, frameCol, kind) {
@@ -1088,9 +1088,11 @@
         at(tvU, mc, g, 0);
         k.box(0, fy + 1.55, 0.03, 0.3, 0.3, 0.06, 0x2b2f33, "metal");                                // bracket
         k.box(0, fy + 1.55, 0.075, 1.46, 0.84, 0.03, 0x101214, "gloss");                             // the screen
-        k.box(0, fy + 1.55, 0.0915, 1.4, 0.78, 0.004, 0x1c2f42, "glow");
+        k.box(0, fy + 1.55, 0.0915, 1.4, 0.78, 0.004, CBZ.screens ? "plan" : 0x1c2f42, CBZ.screens ? "screen" : "glow");
+        if (!CBZ.screens) {
         k.box(-0.35, fy + 1.66, 0.094, 0.5, 0.36, 0.002, 0x6f93ad, "glow");                          // a listing up on it
         for (let i = 0; i < 4; i++) k.box(0.32, fy + 1.78 - i * 0.1, 0.094, 0.52 - (i % 2) * 0.14, 0.03, 0.002, 0x9aa9b4, "glow");
+        }
         at(0, mc, 0, -1);
         k.cyl(0, fy + 0.765, 0, 0.11, 0.13, 0.05, 0x1b1d21, "gloss", 0, 0, 0, 3);                    // the conference phone
         for (const sx of [-1, 1]) { k.box(sx * 0.75, fy + 0.745, 0, 0.3, 0.008, 0.21, 0xf7f5ef); k.cyl(sx * 0.75 + 0.2, fy + 0.752, 0.02, 0.005, 0.005, 0.14, 0x1a2a55, "solid", Math.PI / 2, 0, 0.5); }

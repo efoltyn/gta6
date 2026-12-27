@@ -604,6 +604,7 @@
       m = new THREE.MeshLambertMaterial({ map: DECALS[key.slice(6)] || null, vertexColors: true, alphaTest: 0.5 });
     } else if (key === "flat" || key === "set") m = new THREE.MeshLambertMaterial({ vertexColors: true });
     else if (key === "glow") m = new THREE.MeshBasicMaterial({ vertexColors: true });
+    else if (key === "screen") return (MATS[key] = CBZ.screens.mat());
     else if (key === "glass") m = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.28, depthWrite: false });
     else {
       const baseSz = TEX_SIZE[key] || 256;
@@ -775,7 +776,8 @@
         if (SHAFTS.length && hits(SHAFTS, x - rx, x + rx, z - rz, z + rz)) return null;
         if (MOUTHS.length && h > 0.05 && hits(MOUTHS, x - rx, x + rx, z - rz, z + rz)) return null;
       }
-      const key = o.glow ? "glow" : o.glass ? "glass" : (o.mat || "flat");
+      const pic = CBZ.screens && o.screen ? CBZ.screens.uv(o.screen) : null;
+      const key = pic ? "screen" : o.glow ? "glow" : o.glass ? "glass" : (o.mat || "flat");
       const bk = bucket(key);
       const hw = w / 2, hh = h / 2, hd = d / 2;
       later.push(function () {
@@ -806,7 +808,8 @@
           bk.pos.push(px, py, pz);
           bk.nor.push(nx, ny, nz);
           bk.col.push(c[0], c[1], c[2]);
-          if (bk.tex) {
+          if (pic) bk.uv.push(su < 0 ? pic[0] : pic[2], sv < 0 ? pic[1] : pic[3]);
+          else if (bk.tex) {
             // world-scaled UVs: the texture keeps its real size on any box
             const wu = (px + ox) * ux + py * ua[1] + (pz + oz) * uz;
             const wv = (px + ox) * vx + py * va[1] + (pz + oz) * vz;
@@ -1441,7 +1444,7 @@
         const qn = small ? new Int8Array(n * 3) : null, qc = small ? new Uint8Array(n * 3) : null;
         for (let a = 0; a < n; a += 600) {
           const e = Math.min(n, a + 600);
-          if (key !== "glow") bake(pos, nor, col, a, e, lit, fy, ceil, amb);
+          if (key !== "glow" && key !== "screen") bake(pos, nor, col, a, e, lit, fy, ceil, amb);
           if (small) for (let qi = a * 3; qi < e * 3; qi++) {
             const nv = Math.round(nor[qi] * 127); qn[qi] = nv < -127 ? -127 : (nv > 127 ? 127 : nv);
             const cv = Math.round(col[qi] * 255); qc[qi] = cv < 0 ? 0 : (cv > 255 ? 255 : cv);
@@ -1457,7 +1460,7 @@
         geo.computeBoundingSphere();
         if (small && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["position", "normal", "color", "uv", "index"]);
         const m = new THREE.Mesh(geo, texMat(key));
-        m.castShadow = false; m.receiveShadow = key !== "glow" && key !== "glass";
+        m.castShadow = false; m.receiveShadow = key !== "glow" && key !== "screen" && key !== "glass";
         m.matrixAutoUpdate = false;
         if (small) m.raycast = _noopRaycast;
         if (key === "glass") m.renderOrder = 2;

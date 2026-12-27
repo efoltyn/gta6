@@ -373,7 +373,7 @@
     C.B(d - 0.2, l - 0.1, 0.74, 0.22, 0.012, 0.16, P.bezel);
     C.B(d - 0.22, l - 0.1, 0.75, 0.04, 0.14, 0.03, P.bezel);
     C.B(d - 0.2, l - 0.1, 0.86, 0.58, 0.36, 0.025, P.bezel);
-    C.B(d - 0.184, l - 0.1, 0.88, 0.54, 0.32, 0.006, P.screen);
+    C.B(d - 0.184, l - 0.1, 0.88, 0.54, 0.32, 0.006, P.screen, { screen: CBZ.screens && CBZ.screens.pick(d + C.gl, l, "office") });
     C.B(d + 0.12, l - 0.1, 0.74, 0.42, 0.015, 0.14, P.bezel);
     const ch = C.put("taskChair", d + 0.82, l - 0.1, C.yS, { keep: 0.3 });
     return ch;
@@ -382,14 +382,14 @@
   function board(C, wall, u, len, dark) {
     const W = onWall(C, wall), P = C.K.P;
     W(u, 0.03, 0.95, len, 1.15, 0.03, dark ? P.bezel : P.shelf);
-    W(u, 0.05, 1.0, len - 0.1, 1.05, 0.012, dark ? P.glow : P.worktop);
+    W(u, 0.05, 1.0, len - 0.1, 1.05, 0.012, dark ? P.glow : P.worktop, { print: dark ? "pins" : "wboard" });
     W(u, 0.07, 0.93, len * 0.6, 0.03, 0.07, P.shelf);
   }
   // a wall screen: bezel and a lit-panel tint (no emissive: batch-safe)
   function screen(C, wall, u, len, hh) {
     const W = onWall(C, wall), P = C.K.P;
     W(u, 0.04, 1.05, len, hh, 0.05, P.bezel);
-    W(u, 0.07, 1.09, len - 0.08, hh - 0.08, 0.012, P.glow);
+    W(u, 0.07, 1.09, len - 0.08, hh - 0.08, 0.012, P.glow, { screen: CBZ.screens && CBZ.screens.pick(u, len, "ops") });
   }
   // open steel shelving: a run of bays along the room's depth at lateral l
   function racks(C, l, d0, d1, cap, load) {
@@ -595,7 +595,7 @@
       const w = C.sd > 0 ? "e" : "w", W = onWall(C, w), u = C.dep * 0.55;
       W(u, 0.4, 0, 2.6, 0.72, 0.8, P.desk, { solid: true });
       W(u, 0.42, 0.72, 2.7, 0.04, 0.86, P.worktop);
-      for (let i = -1; i <= 1; i++) { W(u + i * 0.85, 0.16, 0.86, 0.7, 0.42, 0.05, P.bezel); W(u + i * 0.85, 0.19, 0.89, 0.62, 0.36, 0.012, P.screen); }
+      for (let i = -1; i <= 1; i++) { W(u + i * 0.85, 0.16, 0.86, 0.7, 0.42, 0.05, P.bezel); W(u + i * 0.85, 0.19, 0.89, 0.62, 0.36, 0.012, P.screen, { screen: ["map", "cctv", "net"][i + 1] }); }
       for (const e of [-0.6, 0.6]) {
         const p = C.A.at(u + e, C.sd * (C.half - 1.35));
         if (!C.h.clear(p.x, p.z, 0.4)) continue;
