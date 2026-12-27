@@ -21,12 +21,17 @@ for (const [name, hw, st] of [
     assert(P.edge(s) < P.width(s), name + " edge line on asphalt");
     const w = P.walkAt(s); if (w) assert(w[0] >= st.half - 1e-9 && w[0] > P.edge(s) && w[1] >= w[0] - 1e-9, name + " pavement in the carriageway at " + s);
   }
+  // no waist: asphalt and what stands beside it, outer edge to outer edge, go one way
+  const out = (s) => { const w = P.walkAt(s); return Math.max(P.width(s) + 0.7, w ? w[1] : 0); };
+  near(P.width(L), st.half, name + " ends at the street's width");
+  for (let s = 0.25; s <= P.Lt; s += 0.25) assert((P.width(s) - P.width(s - 0.25)) * (st.half - hw.half) >= -1e-9, name + " has a waist at " + s);
+  if (st.foot) for (let s = P.Lt + 0.25; s <= L; s += 0.25) assert(out(s) >= out(s - 0.25) - 1e-9, name + " pavement narrows at " + s);
   if (st.foot) { near(P.kerb(P.Lt), 0, "kerb starts flush"); near(P.kerb(L > 25 ? L : P.Lt + 2.2), 1, "kerb at height"); const w = P.walkAt(L); near(w[0], st.half, "kerb meets the street's"); assert(w[1] >= P.width(L), name + " leaves bare deck"); }
   for (let k = st.lanes; k < hw.lanes; k++) { const sp = P.laneSpan(k); assert(sp && P.edge(sp[1]) - P.lane(k, sp[1]) > 2.2 && sp[1] < L, name + " lane " + k + " runs out"); }
 }
-for (const [h, R] of [[4.4, 6], [3, 4.5], [9, 7]]) {
-  const P = teePlan({ h, R, from: 6.65, line: 7.35, to: 17 });
-  near(P.width(P.from), h + R, "mouth"); near(P.width(P.to), h, "throat");
+for (const [h, R] of [[4.4, 5], [3, 3], [9, 7]]) {
+  const P = teePlan({ h, R, from: 7.2, line: 7.35, to: 17 });
+  near(P.width(P.from), h + R, "mouth"); near(P.width(P.to), h, "throat"); assert(P.from >= 7.2, "touches the lanes");
   let was = P.width(P.line); for (let v = P.line; v <= P.to; v += 0.05) { const w = P.width(v); assert(w <= was + 1e-9, "corner turns back"); was = w; }
 }
 console.log("road joins: shapes hold");

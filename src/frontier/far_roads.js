@@ -67,7 +67,7 @@
     }
     for(const [pts,half,kind] of LINES){for(let i=1;i<pts.length;i++)seg(pts[i-1][0],pts[i-1][1],pts[i][0],pts[i][1],thick(half),kind);yield;}
     // the highways as their builder has them: on their own line, as wide as their deck (their records say 22 metres, the deck is 20.4)
-    const decked=new Set();for(const h of C.cityHighways?C.cityHighways():[]){const q=h&&h.spec;if(!q||!q.path||q.isDirt)continue;for(const r of h.roads||[])decked.add(r);for(let i=1;i<q.path.length;i++)seg(q.path[i-1].x,q.path[i-1].z,q.path[i].x,q.path[i].z,thick(h.half),0);yield;}
+    const decked=new Set();for(const h of C.cityHighways?C.cityHighways():[]){const q=h&&h.spec;if(!q||!q.path||q.isDirt)continue;for(const r of h.roads||[])decked.add(r);for(const [a,b,u,v,w] of C.roadJoins?C.roadJoins.picture(h):[])seg(a,b,u,v,w<h.half?w:thick(w),0);yield;}
     for(const r of A.roads||[]){if(!r||!(r.len>0)||decked.has(r)||own.has(r.district))continue;const h=r.len/2,w=thick((r.w||12)/2);r.chord?seg(r.ax,r.az,r.bx,r.bz,w-1.5,0):r.vertical?seg(r.x,r.z-h,r.x,r.z+h,w,0):seg(r.x-h,r.z,r.x+h,r.z,w,0);yield;}
     return d;
   }

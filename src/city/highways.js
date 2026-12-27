@@ -559,7 +559,8 @@
         const latOf = function (v) { return vert ? (v - c) * a.nx : (v - c) * a.nz; };
         const l0 = latOf(r0), l1 = latOf(r1);
         gaps.push({ road: r, s: s, s0: s - gh, s1: s + gh, neg: Math.min(l0, l1) < -1, pos: Math.max(l0, l1) > 1,
-          m0: s - gh - 20, m1: s + gh + 20, cross: Math.min(l0, l1) < 1 && Math.max(l0, l1) > -1 });
+          m0: s - gh - 20, m1: s + gh + 20, cross: Math.min(l0, l1) < 1 && Math.max(l0, l1) > -1,
+          side: s - gh > 0 && s + gh < st[st.length - 1].s && ((r.w || 18) / 2 + 1 < S.half || !(Math.min(l0, l1) < -1 && Math.max(l0, l1) > 1)) });
       }
     }
     // Also check all other built/planned highways directly (catches angled/causeway/endpoint
@@ -596,7 +597,8 @@
           const l0 = latOf(minL), l1 = latOf(maxL);
           const neg = Math.min(l0, l1) < -1 || Math.min(l0, l1) <= oh + 2;
           const pos = Math.max(l0, l1) > 1 || Math.max(l0, l1) >= -(oh + 2);
-          gaps.push({ s0: s - gh, s1: s + gh, neg: neg, pos: pos, m0: s - gh - 18, m1: s + gh + 18, cross: true });
+          gaps.push({ s0: s - gh, s1: s + gh, neg: neg, pos: pos, m0: s - gh - 18, m1: s + gh + 18, cross: true,
+            side: s - gh > 0 && s + gh < st[st.length - 1].s && !(Math.min(l0, l1) < -2 && Math.max(l0, l1) > 2) });
         }
       }
     }
@@ -670,7 +672,11 @@
     const L = st[st.length - 1].s, len = Math.min(TOWN_END, L / 3);
     for (const e of [[st[0], -1, S.headA || S.taperA], [st[st.length - 1], 1, S.headB || S.taperB]]) {
       if (e[2]) continue;
-      const p = e[0], dx = p.tx * e[1], dz = p.tz * e[1], meets = meetsAhead(rec, p.x, p.z, dx, dz, city);
+      const p = e[0], dx = p.tx * e[1], dz = p.tz * e[1];
+      // (city/road_joins.js lays the last metres itself, on the way to the street's width: this deck stops where that begins)
+      const most = Math.min(45, L * 0.45), own = CBZ.roadJoins && CBZ.roadJoins.claim ? CBZ.roadJoins.claim(rec, { end: e[1] > 0 ? 1 : 0, x: p.x, z: p.z, dx: dx, dz: dz, L: most }, city) : null;
+      if (own) { out.push({ p: p, dx: dx, dz: dz, meets: own, len: own.L, join: true, s0: e[1] < 0 ? -1 : L - own.L, s1: e[1] < 0 ? own.L : L + 1 }); continue; }
+      const meets = meetsAhead(rec, p.x, p.z, dx, dz, city);
       if (meets) out.push({ p: p, dx: dx, dz: dz, meets: meets, len: len, s0: e[1] < 0 ? -1 : L - len, s1: e[1] < 0 ? len : L + 1 });
     }
     return out;
@@ -692,7 +698,7 @@
       const base = { shoulder: S.half - S.trav, trav: S.trav, lanesPerDir: S.lanesPerDir, laneW: S.laneW, median: S.median ? S.medianW : 0, rec: rec };
       const yOf = function (p, lat) { return rec.yAt ? rec.yAt(p, lat) : (S.heightAt ? S.heightAt(p.x + p.nx * lat, p.z + p.nz * lat) : 0) + S.deckY; };
       for (const e of rec.townEnds || townEnds(rec, st, city)) out.push(Object.assign({ kind: "end", x: e.p.x, z: e.p.z, dirX: e.dx, dirZ: e.dz, halfW: S.half,
-        len: e.len, y: yOf(e.p, 0), road: typeof e.meets === "object" ? e.meets : null }, base));
+        len: e.len, y: yOf(e.p, 0), road: !e.join && typeof e.meets === "object" ? e.meets : null }, base));
       const L = st[st.length - 1].s;
       for (const g of junctionGaps(rec, st, straightRuns(st), city ? city.roads : null)) {
         if (!g.road || g.road.district === "highway" || g.road.elevated || g.s < 0 || g.s > L) continue;
@@ -739,6 +745,7 @@
     const KIND = S.lanesPerDir < 2 && S.route ? "country" : "highway";     // (the network's two-lane roads: older, paler)
     const ENDS = rec.townEnds = townEnds(rec, st, city);
     function inEnd(sq) { for (const e of ENDS) if (sq > e.s0 && sq < e.s1) return true; return false; }
+    function gone(sq) { for (const e of ENDS) if (e.join && sq > e.s0 && sq < e.s1) return true; return false; }
     // what the interchange pass attached to this record, as it stood when the
     // highway was built: a chunk built later (city streaming) must draw the
     // same furniture gaps the full-city build drew
@@ -934,19 +941,23 @@
        which sides gravel lies against its edge. */
     function stretch(a, b) {
       const mid = (a.s + b.s) / 2, end = inEnd(mid), span = !!(BR && BR.onSpan(mid));
-      let jn = false, jp = false;
-      for (const g of gaps) if (mid >= g.s0 && mid <= g.s1) { jn = jn || g.neg; jp = jp || g.pos; }
+      let jn = false, jp = false, box = false;
+      for (const g of gaps) if (mid >= g.s0 && mid <= g.s1) { jn = jn || g.neg; jp = jp || g.pos; box = box || !g.side; }
       const nA = a.cutN || end ? S.trav : half, nB = b.cutN || end ? S.trav : half, pA = a.cutP || end ? S.trav : half, pB = b.cutP || end ? S.trav : half;
       const lats = [[-nA, -nB]];
       if (Math.abs((a.e || 0) - (b.e || 0)) > 1e-6) lats.push([-half / 2, -half / 2], [0, 0], [half / 2, half / 2]);
-      else if (jn !== jp) lats.push([0, 0]);
+      // (a side road opens the shoulder and nothing else: the lanes run on)
+      else if ((jn || jp) && !box && !S.isDirt) {
+        if (jn) lats.push([-Math.min(S.trav, nA), -Math.min(S.trav, nB)]);
+        if (jp) lats.push([Math.min(S.trav, pA), Math.min(S.trav, pB)]);
+      } else if (jn !== jp) lats.push([0, 0]);
       lats.push([pA, pB]);
       const lipOf = function (side, joined, ca, cb) {
         if (S.isDirt || end || span || joined || ca || cb) return false;
         if ((a.e > 0 || b.e > 0) && (a.out || b.out) === side) return false;       // the bank's own slope is there
         return !(BR && (BR.grade(a.s) > 0.02 || BR.grade(b.s) > 0.02));            // and the bridge's
       };
-      return { end: end, span: span, jn: jn, jp: jp, lats: lats, lipN: lipOf(-1, jn, a.cutN, b.cutN), lipP: lipOf(1, jp, a.cutP, b.cutP) };
+      return { gone: gone(mid), box: box, end: end, span: span, jn: jn, jp: jp, lats: lats, lipN: lipOf(-1, jn, a.cutN, b.cutN), lipP: lipOf(1, jp, a.cutP, b.cutP) };
     }
     // the foot of the gravel: on the ground, a finger into it
     function foot(p, lat) { const m = p.mit || 1, x = p.x + p.nx * lat * m, z = p.z + p.nz * lat * m; return [x, groundAt(x, z) - 0.02, z]; }
@@ -970,6 +981,7 @@
       };
       for (let i = 0; i < deckPts.length - 1; i++) {
         const a = deckPts[i], b = deckPts[i + 1], D = stretch(a, b), Z = D.lats.length - 1;
+        if (D.gone) { flush(); continue; }
         const eN = D.lats[0], eP = D.lats[Z];
         const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz);
         if (L > 1e-6 && eN[0] === eN[1] && eP[0] === eP[1] && flatAt(a) && flatAt(b)) {
@@ -1024,12 +1036,13 @@
     runN = 0;
 
     // ---- DECK --------------------------------------------------------------
-    // A JUNCTION BOX IS PLAIN ASPHALT on the side the other road comes in: no
-    // rumble, no lane paint, no markers. The deck is split exactly at every
+    // A JUNCTION BOX, where two highways cross, IS PLAIN ASPHALT on the side the
+    // other comes in: no rumble, no lane paint, no markers. (A side road opens
+    // the shoulder only.) The deck is split exactly at every
     // box boundary so the rumble stops square, not on a station; the far side
     // of a T runs on as if nothing were there.
     function inBox(sq, side) {
-      for (const g of gaps) if (sq >= g.s0 && sq <= g.s1 && (side == null || (side < 0 ? g.neg : g.pos))) return true;
+      for (const g of gaps) if (!g.side && sq >= g.s0 && sq <= g.s1 && (side == null || (side < 0 ? g.neg : g.pos))) return true;
       return false;
     }
     // toward a town the asphalt becomes the town's, and out of a freeway's end it is still the freeway's
@@ -1038,7 +1051,7 @@
       if (S.isDirt) return DIRT_TRACK_RGB;                       // groundSkin reads the soil tone off the vertex
       let t = 0;
       for (const T of TAPERS) if (sq > T.s0 - 0.01 && sq < T.s1 + 0.01) { const k = 1 + (WIDER - 1) * (1 - Math.abs(sq - T.wideS) / (T.s1 - T.s0)); return [k, k, k]; }
-      for (const e of ENDS) if (sq > e.s0 - 0.01 && sq < e.s1 + 0.01) t = Math.max(t, 1 - Math.abs(sq - (e.s0 < 0 ? 0 : totalS)) / e.len);
+      for (const e of ENDS) if (!e.join && sq > e.s0 - 0.01 && sq < e.s1 + 0.01) t = Math.max(t, 1 - Math.abs(sq - (e.s0 < 0 ? 0 : totalS)) / e.len);
       if (!(t > 0)) return null;
       const k = 1 + (TOWN - 1) * t; return [k, k, k];
     }
@@ -1046,15 +1059,21 @@
       if ((i & 63) === 63) yield;
       const a = deckPts[i], b = deckPts[i + 1], C = chunkOf((a.s + b.s) / 2);
       if (C.off) continue;
-      const D = stretch(a, b), va = a.s, vb = b.s, ca = tone(a.s), cb = tone(b.s), sa = cb || WHITE3;
+      const D = stretch(a, b);
+      if (D.gone) continue;
+      const va = a.s, vb = b.s, ca = tone(a.s), cb = tone(b.s);
       for (let k = 0; k + 1 < D.lats.length; k++) {
         const L = D.lats[k], R = D.lats[k + 1], sd = L[0] + R[0];
-        const joined = sd < -1e-6 ? D.jn : sd > 1e-6 ? D.jp : D.jn || D.jp;
+        const lanes = !D.box && Math.abs(sd) / 2 < S.trav && Math.max(Math.abs(L[0]), Math.abs(R[0])) <= S.trav + 1e-6;
+        const joined = lanes ? false : sd < -1e-6 ? D.jn : sd > 1e-6 ? D.jp : D.box && (D.jn || D.jp);
         const eo = S.isDirt || joined || D.end ? 1e4 : S.trav, ei = S.median && !S.isDirt && !joined && !D.end ? S.medHalf : 0;
         const la = S.isDirt ? [0, S.laneW, 0, half] : [joined ? 0 : S.medHalf, S.laneW, joined ? 0 : S.lanesPerDir, joined || D.span ? 0 : half];
+        // (in a side road's mouth the shoulder is driven on: as dark as the lanes)
+        const mouth = joined && !D.box && CBZ.roadJoins ? CBZ.roadJoins.worn : 1, dim = function (c) { return mouth === 1 ? c : (c || WHITE3).map(function (v) { return v * mouth; }); };
+        const xa = dim(ca), sa = dim(cb) || WHITE3;
         const aL = P3(a, L[0]), aR = P3(a, R[0]), bL = P3(b, L[1]), bR = P3(b, R[1]);
-        C.deck.tri(aL, aR, bR, ca, true, [L[0], va, eo, ei], [R[0], va, eo, ei], [R[1], vb, eo, ei], la, ca || WHITE3, sa);
-        C.deck.tri(aL, bR, bL, ca, true, [L[0], va, eo, ei], [R[1], vb, eo, ei], [L[1], vb, eo, ei], la, sa, sa);
+        C.deck.tri(aL, aR, bR, xa, true, [L[0], va, eo, ei], [R[0], va, eo, ei], [R[1], vb, eo, ei], la, xa || WHITE3, sa);
+        C.deck.tri(aL, bR, bL, xa, true, [L[0], va, eo, ei], [R[1], vb, eo, ei], [L[1], vb, eo, ei], la, sa, sa);
       }
       // THE EDGE IS NOT A KNIFE'S: gravel lies against it, down to the land
       for (const side of [-1, 1]) if (side < 0 ? D.lipN : D.lipP) lip(C, lipQuad(a, b, side), va, vb);
@@ -1162,7 +1181,7 @@
           const lat = side * (S.medHalf + k * S.laneW);
           yield;
           for (let s = 6; s + LK.dash < totalS - endPad; s += LK.cycle) {
-            if (inBox(s, side) || inBox(s + LK.dash, side)) continue;
+            if (inBox(s, side) || inBox(s + LK.dash, side) || gone(s) || gone(s + LK.dash)) continue;
             const C = chunkOf(s + LK.dash / 2);
             if (C.off) continue;
             const a = at(s), b = at(s + LK.dash), h = CBZ.hash01 ? CBZ.hash01(Math.round(a.x), Math.round(a.z), 41) : 0.5;
@@ -1176,7 +1195,7 @@
       // undivided: double yellow in the middle, up to the very end (a divided
       // road's last metres have no centre line: where its median goes is the join's)
       const mid = (LK.gapDouble + LW) / 2;
-      for (const r of yield* runsSteps(function (s) { return !S.median && !inGap(s, 0, true); }, 0, totalS, 2)) {
+      for (const r of yield* runsSteps(function (s) { return !S.median && !gone(s) && !(inGap(s, 0, true) && inBox(s)); }, 0, totalS, 2)) {
         if (r[1] - r[0] < 1) continue;
         stripe(r[0], r[1], -mid, LW, YELLOW); stripe(r[0], r[1], mid, LW, YELLOW);
       }
