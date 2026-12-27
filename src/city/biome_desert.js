@@ -24,9 +24,9 @@
    z-330, the circle center 470,-330 r200). Registered as its own
    thin walkable rect so you can drive/walk the land-bridge.
 
-   The terrain, roads, real buildings and authored saguaro field stay. The
+   The terrain, roads, real buildings and town stay; the saguaros are gone: the sand is bare. The
    former filler layer — rocks, scrub, tumbleweeds, poles and bones — is
-   opt-in; barren terrain between cacti is not a surface to fill with props.
+   opt-in; barren terrain is not a surface to fill with props.
 
    Local seeded RNG → the same desert every run.
 ============================================================ */
@@ -744,7 +744,7 @@
     const _side = { nx: 0, nz: 0, up: 0 };
     /* THE MESH, near (st 1) and far (st 3) alike: nx x nz squares from lattice point (i0, j0). Only where it has a shape: a triangle under a butte, or
        flat ground (past the dune field, on a bench) that no dune shades, is left to the plate, which is the same sand there. 24 bytes a point. */
-    function ergGeometry(i0, j0, nx, nz, st, yAt, dAt, nAt) {
+    function* ergGeometry(i0, j0, nx, nz, st, yAt, dAt, nAt) {
       const nv = (nx + 1) * (nz + 1), P = [], N = [], S = [], I = [], x0 = MINX + i0 * STEP_X, z0 = MINZ + j0 * STEP_Z, x1 = x0 + nx * st * STEP_X, z1 = z0 + nz * st * STEP_Z;
       const near = BUTTE_BOX.filter(function (b) { return b.maxX > x0 && b.minX < x1 && b.maxZ > z0 && b.minZ < z1; }), out = new Uint8Array(nv), b8 = function (v) { return Math.round(Math.min(1, v) * 255); };
       const n3 = [0, 0, 0], NONE = [0, 0];
@@ -763,7 +763,7 @@
         const G = DN.G, a = p === 5 ? 2 : p === 7 ? 1 : 0, q = id[a] * 4; G.x = -N[q] / Math.max(1, N[q + 1]); G.z = -N[q + 2] / Math.max(1, N[q + 1]); DN.slope(NOTE, 0, NOTE.c * _gate, slip, 7 * st);
         const l = 1 / Math.hypot(G.x, 1, G.z); v = point(x, y, z, [s16(-G.x * l), s16(l), s16(-G.z * l)], horizonAt(x, z)[0], HOR[1]); crest.set(key, v); return v;
       };
-      for (let row = 0; row < nz; row++) for (let col = 0; col < nx; col++) {
+      for (let row = 0; row < nz; row++) { if (row % (st > 1 ? 4 : 12) === 0) yield; for (let col = 0; col < nx; col++) {
         const a = row * w1 + col, b = a + 1, d = a + w1, e = d + 1; if (out[a] && out[b] && out[d] && out[e]) continue;
         id[0] = a; id[1] = b; id[2] = d; id[3] = e;
         const i = i0 + col * st, j = j0 + row * st, D = [dAt(a), dAt(b), dAt(d), dAt(e)], n = square(i, j, st, yAt(a), D[0], yAt(b), D[1], yAt(d), D[2], yAt(e), D[3]);
@@ -777,7 +777,7 @@
           let slip = false; for (let k = 2; k >= 0; k--) if (T[t + k] < 4) slip = D[T[t + k]] > 0;
           for (let k = 0; k < 3; k++) { const p = T[t + k]; I.push(p < 4 ? id[p] : onCrest(i, j, p, slip, X[p], Z[p], Y[p])); }
         }
-      }
+      } }
       if (st > 1) {                                                                                // (a hem, or the sky shows where a far tile meets a near one)
         const hem = function (a, b) { const q = [a, b].map(function (v) { return point(P[v * 3], P[v * 3 + 1] - 4, P[v * 3 + 2], [N[v * 4], N[v * 4 + 1], N[v * 4 + 2]], S[v * 4] / 255, S[v * 4 + 1] / 255); }); I.push(a, b, q[0], b, q[1], q[0], a, q[0], b, b, q[0], q[1]); };
         for (let k = 0; k < nx; k++) { if (!(out[k] && out[k + 1])) hem(k, k + 1); const q = nz * w1 + k; if (!(out[q] && out[q + 1])) hem(q, q + 1); }
@@ -800,7 +800,7 @@
         const steps = function* () {
           if (!rec.full) { yield* fillTile(rec); rec.full = true; }
           for (let j = Math.floor(rec.h0 / FST); j <= Math.min(FZ, (rec.h0 + GSEG_Z) / FST); j++) { for (let i = Math.floor(rec.g0 / FST); i <= Math.min(FX, (rec.g0 + GSEG_X) / FST); i++) farHorizon(j * (FX + 1) + i); if (j & 1) yield; }
-          const geo = ergGeometry(rec.g0, rec.h0, GSEG_X, GSEG_Z, 1, function (v) { return rec.y[v]; }, function (v) { return rec.d[v]; }, function (v, o) { o[0] = rec.n[v * 3]; o[1] = rec.n[v * 3 + 1]; o[2] = rec.n[v * 3 + 2]; });
+          const geo = yield* ergGeometry(rec.g0, rec.h0, GSEG_X, GSEG_Z, 1, function (v) { return rec.y[v]; }, function (v) { return rec.d[v]; }, function (v, o) { o[0] = rec.n[v * 3]; o[1] = rec.n[v * 3 + 1]; o[2] = rec.n[v * 3 + 2]; });
           if (geo) dressErg(NEAR_ERG[k] = new THREE.Mesh(geo, duneMat), k, T * T);
         }, job = function () { for (const it = steps(); !it.next().done;); };
         if (streamed) CBZ.sliceAt({ minX: x0, maxX: x0 + TW, minZ: z0, maxZ: z0 + TD }, job, { name: "desert erg " + ti + "," + tj, gen: steps }); else job();
@@ -817,7 +817,7 @@
       const at = function (v) { return (fj + Math.floor(v / w1)) * (FX + 1) + fi + v % w1; };
       for (let j = Math.max(0, fj - 1); j <= Math.min(FZ, fj + nz + 1); j++) for (let i = Math.max(0, fi - 1); i <= Math.min(FX, fi + nx + 1); i++) { farPoint(i, j); if (!(i & 7)) yield; }
       for (let v = 0; v < w1 * (nz + 1); v++) { farHorizon(at(v)); if (!(v & 7)) yield; }
-      const geo = ergGeometry(fi * FST, fj * FST, nx, nz, FST, function (v) { return FY[at(v)]; }, function (v) { return FD[at(v)]; }, function (v, o) {
+      const geo = yield* ergGeometry(fi * FST, fj * FST, nx, nz, FST, function (v) { return FY[at(v)]; }, function (v) { return FD[at(v)]; }, function (v, o) {
         const q = at(v), i = q % (FX + 1), j = (q / (FX + 1)) | 0, G = DN.G, y = function (a, b) { return FY[Math.max(0, Math.min(FZ, b)) * (FX + 1) + Math.max(0, Math.min(FX, a))]; };
         G.x = (y(i + 1, j) - y(i - 1, j)) / (2 * FST * STEP_X); G.z = (y(i, j + 1) - y(i, j - 1)) / (2 * FST * STEP_Z);
         if (FD[q] !== NOB && FD[q] !== KEPT) { _side.nx = FS[q * 3]; _side.nz = FS[q * 3 + 1]; _side.up = FS[q * 3 + 2]; DN.slope(_side, FD[q] / FIFTH, 9, FD[q] > 0, 21); }
@@ -1685,4 +1685,5 @@
 
   }
   CBZ.addLandmass(buildDesert, 31);
+  if (DN && CBZ.onAlways) CBZ.onAlways(91.9, DN.smoke);     // (both worlds': it asks dunes.field, which each world sets)
 })();

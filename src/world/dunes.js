@@ -16,6 +16,7 @@
                                       o: { d, c, lee, nx, nz, wx, wz, big } where the nearest brink is (below)
      dunes.at(x,z)                    { d, c, lee, firm } of the world one is in, or null off the sand. One record, used again
      dunes.brinks(x,z,r,out,max)      points on the great crests near by, [x, z, height, ...]
+     dunes.smoke(dt)                  sand blown off the brinks near by in a high wind
      dunes.field(x,z,o)               set by the world: o.big, o.small at a place                                                     */
 (function (C) {
   "use strict";
@@ -157,4 +158,20 @@
     G.x += (up * nx - l * nz - G.x) * w; G.z += (up * nz + l * nx - G.z) * w; return G;
   }
   const D = C.dunes = { WIND, SMALL_WIND: SW, TS, height, at, brinks, cell, slope, G, field: null };
+
+  /* A CREST SMOKES. In a wind of seven metres a second and more that comes over the backs (within sixty degrees of the wind that made them) a thin sheet of
+     sand leaves the brinks near by and falls down the lee. At most five puffs a second, of the game's one particle engine; nothing is made for one. */
+  const NEAR = 120, PTS = new Float32Array(3 * 40), PUFF = { x: 0, y: 0, z: 0, n: 1, r: 0.9, rUp: 0.2, vx: 0, vy: 0, vz: 0, vr: 0.5, life: 2.2, lifeR: 0.7, size: 0.7, grow: 4.5, color: 0xdcc096, op: 0.1, drag: 0.35, buoy: -0.25, turb: 0.5, ground: 0 };
+  let pn = 0, px = 1e9, pz = 1e9, wait = 0, turn = 0;
+  D.smoke = (dt) => {                                  // (every frame: city/biome_desert.js, this file is read before the clock is)
+    const P = D.field && C.gpuParticles && C.gpuParticles.on !== undefined && C.camera && C.camera.position; if (!P || (wait -= dt) > 0) return; wait = 0.2;
+    const w = C.weatherWind && C.weatherWind(); if (!w || !(w.speed > 7)) return;
+    const l = Math.hypot(w.x, w.z) || 1; if ((w.x * WIND.x + w.z * WIND.z) / l < 0.5) return;
+    if (Math.hypot(P.x - px, P.z - pz) > 25) { px = P.x; pz = P.z; pn = brinks(px, pz, NEAR, PTS, 40); }
+    if (!pn) return;
+    const q = floor(h1(++turn, 77) * pn) * 3, x = PTS[q] + (h1(turn, 78) - 0.5) * 3, z = PTS[q + 1] + (h1(turn, 79) - 0.5) * 3, y = C.floorAt ? +C.floorAt(PTS[q], PTS[q + 1]) : NaN; if (y !== y || y > P.y + 60) return;
+    const v = min(16, w.speed) * 0.7 / l;
+    PUFF.x = x; PUFF.y = y + 0.25; PUFF.z = z; PUFF.vx = w.x * v; PUFF.vz = w.z * v; PUFF.vy = 0.5; PUFF.ground = y - 6; PUFF.op = min(0.12, 0.05 + (w.speed - 7) * 0.01);
+    C.gpuParticles.emit("dust", PUFF);
+  };
 })(window.CBZ || (window.CBZ = {}));
