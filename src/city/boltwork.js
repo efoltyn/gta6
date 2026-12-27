@@ -542,7 +542,13 @@
           lend(J.l, n, R);
           if (ear) {                                          // his ear to the steel, his eyes on nothing
             b.lean = b.leanMax = earAt.th; b.roll = 0.12; b.twist = 0.35;
-            look.set(J.B.pos.x - R.x * 2 - n.x * 0.4, pt.y + 0.2, J.B.pos.z - R.z * 2 - n.z * 0.4);
+            look.set(J.B.pos.x - R.x * 2 - n.x * 0.4, pt.y - 0.22, J.B.pos.z - R.z * 2 - n.z * 0.4);
+            const hd = J.B.ch && J.B.ch.head;
+            if (hd && J.there && J.near) {                    // as near as this body's own neck needs
+              const e = hd.matrixWorld.elements; D.at(0, 0, W.face, _p);
+              earAt.x = clamp(earAt.x - clamp((e[12] - _p.x) * n.x + (e[14] - _p.z) * n.z - 0.088, -0.35 * dt, 0.35 * dt), 0.45, 1.1);
+              stand(spot.x + 0.04, W.face + earAt.x);
+            }
           }
           if (!J.there || J.t < (low ? 0.55 : 0.3)) return false;
           const r = lock.step(dt * (o.pace || 1));

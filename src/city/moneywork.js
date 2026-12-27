@@ -2,15 +2,14 @@
 
    Every place that has money in it is a STORE: a tray in a strongroom, a
    safe's shelf, a pile on a counter, the back of a truck, a rack of your own.
-   This file is the body that empties one into a bag, or a bag into one, an
-   armful at a time, and the few hundred loose bundles that are between the
-   two. Whoever owns a store owns its ledger: money leaves it when the hands
-   close (store.take), is in the hands (moneyWork.held), and is in the bag when
-   the hands open (cashBags.put). A man who is stopped half way drops what he
-   holds, and it lies there, worth what it was.
+   This file is the body that empties one into a bag, an armful at a time, and
+   the few hundred loose bundles that are between the two. Whoever owns a store
+   owns its ledger: money leaves it when the hands close (store.take), is in the
+   hands (moneyWork.held), and is in the bag when the hands open (cashBags.put).
+   A man who is stopped half way drops what he holds, and it lies there, worth
+   what it was.
 
      CBZ.moneyWork.load(actor, store, opts) -> job | null
-     CBZ.moneyWork.unload(actor, bag, store, opts) -> job | null
      CBZ.moneyWork.zip(actor, bag, done)       press it down, close it
      CBZ.moneyWork.gather(actor, pile)         loose money off the floor
      CBZ.moneyWork.pocket(actor, store)        a pocketful of it, by hand
@@ -32,7 +31,6 @@
               slot(j, m)  bundle j as a world matrix
               block(n, want)  how many go in one armful (optional)
               take(k)     k bundles off the end -> dollars that really left
-              give(k, d)  d dollars onto the end (stores that can be filled)
               landed(d)   d dollars came to rest in a bag;  mark(bag, d)  this bag holds them
               purse(d)    d dollars went into the player's jacket
               stand       he does not go down on a knee for it, low as it is
@@ -266,8 +264,8 @@
      THE MAN BETWEEN A STORE AND A BAG
      ============================================================ */
   const SIDE = 0.35;                                       // the bag's middle, to his left
-  function Mover(actor, S, bag, dir, o) {
-    this.S = S; this.bag = bag; this.dir = dir; this.o = o; this.k = 0; this.dollars = 0; this.note = 1; this.unit = UNIT;
+  function Mover(actor, S, bag, o) {
+    this.S = S; this.bag = bag; this.o = o; this.k = 0; this.dollars = 0; this.note = 1; this.unit = UNIT;
     this.mat = []; for (let i = 0; i < 16; i++) this.mat.push(new THREE.Matrix4());
     this.src = []; for (let i = 0; i < 16; i++) this.src.push(new THREE.Matrix4());
     this.C = new V3(); this.C0 = new V3(); this.D = new V3(); this.look = new V3(); this.hw = 0.1; this.hw0 = 0.1; this.roll = null;
@@ -321,9 +319,9 @@
   Mover.prototype.want = function (left, all) {
     if (this.one) return Math.min(left, all > 14 ? 4 : 3);
     const w = clamp(Math.ceil(all / 5), 5, 16);
-    return Math.min(left, 16, this.S.block && this.dir > 0 ? this.S.block(left, w) : w);
+    return Math.min(left, 16, this.S.block ? this.S.block(left, w) : w);
   };
-  // the block of bundles he is about to lift, or put down: its middle and how wide it is
+  // the block of bundles he is about to lift: its middle and how wide it is
   Mover.prototype.block = function (mats, k) {
     this.C0.set(0, 0, 0);
     for (let i = 0; i < k; i++) { _p.setFromMatrixPosition(mats[i]); this.C0.add(_p); }
@@ -373,10 +371,6 @@
     _p.set(b.x + c * sd * 0.128 + s * z, this.mouth() + 0.02, b.z - s * sd * 0.128 + c * z);
     J.L.to(_p.x, _p.y, _p.z, nx * 0.7, 0.75, nz * 0.7, -nx * 0.5, -0.8, -nz * 0.5, "card");
   };
-  Mover.prototype.done = function () { return (this.dir > 0 ? this.S.n() : bagCount(this.bag)) <= 0; };
-
-  // where bundle j of a store, or of the bag, is
-  Mover.prototype.srcSlot = function (j, total, out) { return this.dir > 0 ? this.S.slot(j, out) : heapOf(this.bag, j, total, out); };
 
   Mover.prototype.tick = function (J, dt) {
     const S = this.S, B = bags(), b = J.body, look = this.look, P = J.B.pos;
@@ -448,31 +442,29 @@
       if (this.trips % 3 === 2 && u < 0.62) look.set(P.x - this.lx * 2.4 - this.fx * 0.6, this.floor + 1.5, P.z - this.lz * 2.4 - this.fz * 0.6);
       else look.copy(this.C0);
       if (this.one) this.oneHand(J, lerp(0.09, 0.036, e), C.y + 0.02, "scoop", true);
-      if (this.dir < 0) b.drop = this.kneel ? 0 : 0.12;
       if (u >= 1) this.close(J);
       return false;
     }
     if (this.ph === "close") {
       this.C.copy(this.C0); look.copy(this.C0);
-      if (this.dir < 0) b.drop = this.kneel ? 0 : 0.12;
       if (this.one) this.oneHand(J, 0.036, this.C.y + 0.012, "clasp", true); else
       this.hands(J, this.hw0, this.C.y, 0.012 * (1 - e), "clasp");
       if (this.k > 0) this.carry(0, this.src);
       if (u >= 1) {
         if (this.k <= 0) return true;
-        if (this.dir > 0) this.aim(); else this.shelfPlace();
-        this.go("carry", this.one ? 0.26 : this.dir > 0 ? 0.36 : 0.40);
+        this.aim();
+        this.go("carry", this.one ? 0.26 : 0.36);
       }
       return false;
     }
     if (this.ph === "carry") {
-      const C = this.C, D = this.dir > 0 ? this.D : this.E, back = 0.13 * Math.sin(Math.PI * u);
+      const C = this.C, D = this.D, back = 0.13 * Math.sin(Math.PI * u);
       C.set(lerp(this.C0.x, D.x, e) - this.fx * back, lerp(this.C0.y, D.y, e) + 0.10 * Math.sin(Math.PI * Math.min(1, u * 1.1)), lerp(this.C0.z, D.z, e) - this.fz * back);
       this.carry(smooth(u / 0.45), this.src);
       if (this.one) this.oneHand(J, 0.035, C.y + 0.006, "clasp", true); else
       this.hands(J, lerp(this.hw0, this.handW(this.k), smooth(u / 0.45)), C.y, 0, "clasp");
       look.set(D.x, D.y - 0.1, D.z);
-      if (!this.kneel) b.drop = this.dir > 0 ? 0.16 * e : 0.12 * (1 - e);
+      if (!this.kneel) b.drop = 0.16 * e;
       if (u >= 1) { this.release(J); this.go("drop", 0.10); }
       return false;
     }
@@ -480,10 +472,10 @@
       look.set(this.C.x, this.C.y - 0.15, this.C.z);
       if (this.one) this.oneHand(J, 0.04 + 0.03 * e, this.C.y + 0.04 * e, "scoop", true); else
       this.hands(J, this.handW(8), this.C.y + 0.05 * e, 0.035 * e, "scoop");
-      if (!this.kneel && this.dir > 0) b.drop = 0.16;
+      if (!this.kneel) b.drop = 0.16;
       if (u >= 1) {
         this.trips++;
-        if (this.done() || this.stopping || this.dir > 0 && bags().fill(this.bag) >= 1 || this.dir < 0 && S.room && S.room() <= 0) return true;
+        if (S.n() <= 0 || this.stopping || bags().fill(this.bag) >= 1) return true;
         this.reach();
       }
       return false;
@@ -492,58 +484,39 @@
   };
   // the next armful: which bundles, and where his hands start from
   Mover.prototype.reach = function () {
-    const total = this.dir > 0 ? this.S.n() : bagCount(this.bag);
-    if (this.all == null) { this.all = total; this.one = this.dir > 0 && (this.S.one || !!this.tuck || total <= 12); }
-    this.k0 = this.want(total, this.all);
-    if (this.dir > 0) {                                     // (only what still fits)
-      const room = bags().BAG_FILL - this.bag.amount;
-      this.k0 = Math.min(this.k0, Math.max(1, Math.ceil(room / this.S.unit())));
-    } else if (this.S.room) this.k0 = Math.min(this.k0, this.S.room());
-    for (let i = 0; i < this.k0; i++) this.srcSlot(total - this.k0 + i, total, this.src[i]);
+    const total = this.S.n();
+    if (this.all == null) { this.all = total; this.one = this.S.one || !!this.tuck || total <= 12; }
+    this.k0 = Math.min(this.want(total, this.all), Math.max(1, Math.ceil((bags().BAG_FILL - this.bag.amount) / this.S.unit())));      // (only what still fits)
+    for (let i = 0; i < this.k0; i++) this.S.slot(total - this.k0 + i, this.src[i]);
     this.block(this.src, this.k0);
     this.from = this.from || new V3();
-    if (this.trips || this.ph === "drop") this.from.copy(this.C); else { if (this.dir > 0) { this.aim(); this.from.copy(this.D); } else this.from.copy(this.C0); this.from.y = this.floor + (this.kneel ? 0.62 : 0.9); }
+    if (this.trips || this.ph === "drop") this.from.copy(this.C); else { this.aim(); this.from.copy(this.D); this.from.y = this.floor + (this.kneel ? 0.62 : 0.9); }
     this.hwf = 0.12;
     this.go("reach", this.one ? 0.24 : this.trips ? 0.30 : 0.36);
   };
   // the hands close: it has left the store and is his
   Mover.prototype.close = function (J) {
     const k = this.k0;
-    let got = 0;
-    this.unit = this.dir > 0 ? this.S.unit() : this.bag.unit || UNIT;
-    this.note = this.dir > 0 ? (this.S.note ? this.S.note() : 1) : (this.bag.note == null ? 1 : this.bag.note);
-    if (this.dir > 0) got = this.S.take(k, J.actor) | 0;
-    else { const total = bagCount(this.bag); got = bags().draw(this.bag, Math.max(0, this.bag.amount - (total - k) * this.unit)); }
+    this.unit = this.S.unit();
+    this.note = this.S.note ? this.S.note() : 1;
+    const got = this.S.take(k, J.actor) | 0;
     this.dollars = got; this.k = got > 0 ? k : 0;
     this.go("close", 0.09);
     sfx("paper", this.C0.x, this.C0.z, 0.7);
-  };
-  // going up onto a shelf: their places on it, and the middle of those
-  Mover.prototype.shelfPlace = function () {
-    const n0 = this.S.n(); this.dst = this.dst || this.mat.map(function () { return new THREE.Matrix4(); });
-    for (let i = 0; i < this.k; i++) this.S.slot(n0 + i, this.dst[i]);
-    this.E = this.E || new V3(); this.E.set(0, 0, 0);
-    for (let i = 0; i < this.k; i++) { _p.setFromMatrixPosition(this.dst[i]); this.E.add(_p); }
-    this.E.multiplyScalar(1 / this.k); this.E.y += 0.012;
   };
   // the hands open
   Mover.prototype.release = function (J) {
     const B = bags(), d = this.dollars, k = this.k;
     this.dollars = 0; this.k = 0; this.moved += d;
-    if (this.dir > 0) {
-      const had = bagCount(this.bag);
-      B.put(this.bag, d);
-      const now = bagCount(this.bag), nf = Math.min(k, now - had);
-      if (J.near) for (let i = 0; i < nf; i++) fall(this.bag, had + i, this.mat[k - 1 - i], this.note, i * 0.014);
-      if (this.S.landed) this.S.landed(d, J.actor);
-      if (this.S.mark) this.S.mark(this.bag, d);
-      // now and then one slips a note out of its strap
-      if (J.near && this.trips % 2 && hash(this.trips, this.id) < 0.55) MW.notes(this.D.x, this.D.y + 0.05, this.D.z, 1 + Math.round(hash(this.trips, 4) * 2), { spread: 0.6, up: 0.6, note: this.note, floorY: this.floor });
-    } else {
-      const over = d - (this.S.give(k, d, J.actor) | 0);
-      if (over > 0) B.put(this.bag, over);
-    }
-    sfx(this.dir > 0 ? "paper" : "cloth", this.C.x, this.C.z);
+    const had = bagCount(this.bag);
+    B.put(this.bag, d);
+    const nf = Math.min(k, bagCount(this.bag) - had);
+    if (J.near) for (let i = 0; i < nf; i++) fall(this.bag, had + i, this.mat[k - 1 - i], this.note, i * 0.014);
+    if (this.S.landed) this.S.landed(d, J.actor);
+    if (this.S.mark) this.S.mark(this.bag, d);
+    // now and then one slips a note out of its strap
+    if (J.near && this.trips % 2 && hash(this.trips, this.id) < 0.55) MW.notes(this.D.x, this.D.y + 0.05, this.D.z, 1 + Math.round(hash(this.trips, 4) * 2), { spread: 0.6, up: 0.6, note: this.note, floorY: this.floor });
+    sfx("paper", this.C.x, this.C.z);
   };
   Mover.prototype.showRoll = function (J) {
     if (!J.near) return;
@@ -581,14 +554,14 @@
     if (this.o.done) this.o.done(this.bag, cut, this);
   };
 
-  function start(actor, S, bag, dir, o) {
+  function start(actor, S, bag, o) {
     const V = CBZ.verbs, pl = !actor || actor.isPlayer || actor === CBZ.player;
     if (!V || !V.work || !S || !CBZ.moneyBundles) return null;
     const pos = pl ? CBZ.player.pos : actor.pos;
     o = Object.assign({ floorY: pos.y || 0 }, o || {});
-    const M = new Mover(actor, S, bag, dir, o);
+    const M = new Mover(actor, S, bag, o);
     const J = V.work(actor, {
-      key: o.key || (dir > 0 ? "load" : "unload"), at: { x: M.sx, z: M.sz, yaw: M.yaw, speed: o.speed }, calm: true, broken: o.broken, focus: M.focus,
+      key: o.key || "load", at: { x: M.sx, z: M.sz, yaw: M.yaw, speed: o.speed }, calm: true, broken: o.broken, focus: M.focus,
       tick: function (J, dt) { return M.tick(J, dt); }, end: function (J, cut) { M.end(J, cut); },
     });
     if (!J) return null;
@@ -614,11 +587,7 @@
     const pos = !actor || actor.isPlayer ? CBZ.player.pos : actor.pos;
     const bag = o.bag || MW.bagBy(actor, pos.x, pos.z, 2.6, pos.y || 0);
     if (!bag && !(bags() && bags().canSpawn())) return null;
-    return start(actor, S, bag, 1, o);
-  };
-  MW.unload = function (actor, bag, S, o) {
-    if (!bag || bag.dead) return null;
-    return start(actor, S, bag, -1, o);
+    return start(actor, S, bag, o);
   };
 
   /* ---- a heap on the floor is a store like any other ---- */
