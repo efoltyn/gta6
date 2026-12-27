@@ -34,7 +34,7 @@
     const day = today(), out = [], sold = S.book().sold;
     d.deals.forEach((q, i) => {
       const home = text(d.id) + i * 131, stay = 3 + S.mix(home, 7) % 4, late = S.mix(home, 8) % stay, turn = Math.floor((day + late) / stay), key = d.id + ":" + i + ":" + turn;
-      if (sold[key]) return;
+      if (sold[key] != null) return;
       let e = d.kept.get(key);
       if (!e) {
         const seed = S.mix(home, turn), rec = S.roll(Object.assign({ seed }, q)), wait = (day + late) % stay;
@@ -61,7 +61,7 @@
   /* ---- THE DEAL ------------------------------------------------------------ */
   // the brass plate off its halter, for you to write on. Enter keeps the name on it
   let plate = null;
-  const unplate = () => { if (plate) { plate.remove(); plate = null; } };
+  const unplate = () => { const p = plate; plate = null; if (p) p.remove(); };
   function rename(h) {
     if (typeof document === "undefined" || !document.body || !document.body.appendChild) return; unplate();
     const f = plate = document.createElement("form"), i = document.createElement("input"), screw = "radial-gradient(circle at 40% 35%,#fff2c4 0 1px,#8a6420 2px 3px,transparent 4px)";
@@ -185,7 +185,7 @@
       x.fillStyle = wild ? "#2f5137" : "#7a2320"; x.fillRect(8, 8, CW - 16, 26); x.fillStyle = "#f6efdc"; x.font = "bold 16px Georgia, serif"; x.fillText(e ? (wild ? "FOR ADOPTION" : "FOR SALE") : "GONE", CW / 2, 27);
       if (e) {
         const T = lines(e, d), fit = (s, px, y, f) => { x.font = f + px + "px Georgia, serif"; let p = px; while (p > 9 && x.measureText(s).width > CW - 30) { p--; x.font = f + p + "px Georgia, serif"; } x.fillText(s, CW / 2, y); };
-        x.fillStyle = "#2a1c12"; fit(T[0], 29, 65, "bold "); fit(T[1], 17, 88, ""); fit(T[2], 15, 109, "italic "); if (T[3]) fit(T[3], 14, 127, ""); x.fillStyle = wild ? "#2f5137" : "#7a2320"; fit(T[4], 33, 168, "bold ");
+        x.fillStyle = "#1c1009"; fit(T[0], 30, 63, "bold "); fit(T[1], 19, 88, "bold "); fit(T[2], 18, 111, "bold "); if (T[3]) fit(T[3], 15, 130, "bold "); x.fillStyle = wild ? "#2f5137" : "#7a2320"; fit(T[4], 33, 168, "bold ");
       }
       x.restore();
     }
@@ -227,7 +227,7 @@
         { id: "horse-look", slot: "e", prio: 5, label: "Look over", canShow: (s) => !!S.canLook(s.e.rec), onSelect: (s) => { const r = S.lookOver(s.e.rec); note(r ? cap(r.line) + "." : "You can see no more from here.", 3.2); } },
         { id: "horse-try", slot: "e", prio: 4, label: "Ride", canShow: (s) => s.d.kind === "sale", onSelect: (s) => tryOut(s.d, s.key) },
       ] });
-    I.describe("horse-sale", (s) => { const T = lines(s.e, s.d); return { label: T[0], note: T[1] + ". " + T[2] + (T[3] ? " " + T[3] + "." : "") }; });
+    I.describe("horse-sale", (s) => { const T = lines(s.e, s.d); return { label: T[0] + ", " + T[1], note: T[2] }; });
     const desk = new Map(), at = (d) => { let q = desk.get(d.id); if (!q || q.d !== d) desk.set(d.id, q = { d, x: d.desk.x, z: d.desk.z, y: (d.y || 0) + 1, ay: 1, ar: .5 }); return q; };
     I.registerFixtures({ id: "horse-desk", kind: "horse-desk", prio: 7, thumb: true,
       list: (c, x, z) => { for (const d of DEALERS.values()) if (d.on && d.kind === "sale" && Math.hypot(d.desk.x - x, d.desk.z - z) < 5) return [at(d)]; return null; },
