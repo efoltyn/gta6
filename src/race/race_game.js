@@ -7,9 +7,13 @@
      race_session  the rules: grid, lights, laps, flag, standings (shared
                    with Gang City's Bullring, city/speedway_race.js)
      race_physics  every car's dynamics, walls and contact
-     race_ai       the nine other drivers
+     race_ai       how a car is driven
+     race_wear     tires, fuel, motor, damage, debris, the groove (real:true)
+     race_men      the nine other drivers, their tempers and their pit stops
      race_car      the car you see (and the cockpit you sit in)
-     race_track    racing surface, walls, fence, tyre marks
+     race_cabin    the man in it: hands, head, wheel, net
+     race_track    racing surface, walls, fence
+     race_scars    tire marks, the groove, paint on the wall, scraps
      race_venue    stands + crowd, pit road, gantry lights, pylon
      race_audio    the engine you hear
      ui/race_hud   place, time, lap, the map, the lamps, the result
@@ -128,7 +132,7 @@
   // ---- the field: the rules are race_session.js (shared with Gang City's Bullring) ----
   const HUD = CBZ.raceHud;                      // what every race shows (ui/race_hud.js); this page adds the speed
   const SES = R.session.create({
-    field: 10, laps: LAPS, playerSlot: PLAYER_SLOT, playerNumber: 17, auto: AUTO, coolPlayer: true,
+    real: true, field: 10, laps: LAPS, playerSlot: PLAYER_SLOT, playerNumber: 17, auto: AUTO, coolPlayer: true,
     on: {
       lights(n, green) { venue.setLights(n, green); HUD.lights(n, green); if (R.audio && (n || green)) R.audio.beep(green); },
       flash(text, kind) { if (kind === "yellow" || kind === "green") HUD.say(text, kind === "yellow" ? "warn" : "green"); },
@@ -137,11 +141,13 @@
     },
   });
   const liveries = R.car.liveries(SES.field);
-  const entries = SES.entries;
+  const entries = SES.entries, paintOf = (id) => liveries[id] ? liveries[id].suitHex : 0x888888;
   for (const e of entries) {
-    e.visual = R.car.build(THREE, { number: e.number, livery: liveries[e.i], player: e.player, quality: QUALITY, fx });
+    e.visual = R.car.build(THREE, { number: e.number, livery: liveries[e.i], player: e.player, quality: QUALITY, fx, real: true, paintOf });
     scene.add(e.visual.group);
   }
+  const FIELD = []; const field = () => { FIELD.length = 0; for (const e of entries) if (e.car) FIELD.push(e.car); return FIELD; };
+  const scars = R.scars.build(THREE, core, { track, scene, world: SES.world, cars: field, paintOf, quality: QUALITY });
   const me = SES.me;
 
   // ---- input: keyboard, gamepad, touch ----------------------------------------------
@@ -257,24 +263,16 @@
     camera.position.copy(camPos);
     camera.up.set(0, 1, 0);
     camera.lookAt(camLook);
+    R.cabin.knock(camera, c, dt);
     const fov = lerp(60, 74, clamp(sp / 75, 0, 1));
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
   }
-  const _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, "YXZ");
-  let shake = 0, lastImpact = 0;
-  function cockpitCam(e, dt) {
-    const eye = e.visual.eye;
+  // your own head: race_cabin.js throws it about, race_car.js puts the eye there
+  function cockpitCam(e) {
+    const eye = e.visual.eye, sp = Math.abs(e.car.speed);
     e.visual.group.updateMatrixWorld(true);
     eye.getWorldPosition(camera.position);
-    eye.getWorldQuaternion(_q);
-    camera.quaternion.copy(_q);
-    // the head: a little road buzz with speed, a jolt on contact
-    const c = e.car, sp = Math.abs(c.speed);
-    shake *= Math.exp(-dt * 6);
-    if (c.fx && c.fx.impactSeq !== lastImpact) { lastImpact = c.fx.impactSeq; if (c.fx.impact) shake = Math.max(shake, clamp(c.fx.impact.mag / 25, 0, 1)); }
-    const t = performance.now() / 1000, b = 0.0012 * clamp(sp / 60, 0, 1) + shake * 0.02;
-    _e.set(Math.sin(t * 37) * b, Math.sin(t * 29) * b, 0);
-    _q.setFromEuler(_e); camera.quaternion.multiply(_q);
+    eye.getWorldQuaternion(camera.quaternion);
     const fov = lerp(70, 78, clamp(sp / 75, 0, 1));
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
     camInit = false;
@@ -301,7 +299,7 @@
   }
   function rows() {
     return SES.board().rows.map((r) => ({ key: r.slot, place: r.place, label: r.name, you: r.slot === me.i, best: r.best > 0 ? r.best : 0,
-      time: !r.finish ? "" : r.place === 1 ? r.finish : r.gap }));
+      time: !r.finish ? (r.gap === "OUT" ? "OUT" : "") : r.place === 1 ? r.finish : r.gap }));
   }
   let hudAcc = 0, rowsT = 0;
   function updateHud(dt) {
@@ -361,23 +359,6 @@
   $("again").addEventListener("click", restart);
   $("go").addEventListener("click", begin);
 
-  // ---- tyre marks and the pylon ---------------------------------------------------
-  const lastMark = [];
-  function marks(e) {
-    const c = e.car, w = c.wheels;
-    if (!w || !track.skid) return;
-    const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw);
-    for (let k = 2; k < 4; k++) {                       // the driven (rear) wheels lay the rubber
-      const wl = w[k]; if (!wl || wl.slip < 0.45 || Math.abs(c.speed) < 4) { lastMark[e.i * 4 + k] = null; continue; }
-      const side = k === 2 ? 0.86 : -0.86;
-      const x = c.pos.x + cy * side - sy * 1.4, z = c.pos.z - sy * side - cy * 1.4;
-      const lm = lastMark[e.i * 4 + k];
-      if (lm && Math.hypot(x - lm.x, z - lm.z) < 0.7) continue;
-      track.skid(x, c.pos.y + 0.02, z, c.yaw, 0.3, clamp((wl.slip - 0.45) * 2, 0.15, 1));
-      lastMark[e.i * 4 + k] = { x, z };
-    }
-  }
-
   // ---- the loop ----------------------------------------------------------------------
   let last = performance.now(), acc = 0;
   const DT = 1 / 60;
@@ -396,11 +377,11 @@
     for (const e of entries) {
       if (!e.car) continue;
       e.visual.update(e.car, dt, camera, e.player && cockpit);
-      if (SES.phase === "race") marks(e);
     }
+    if (dt > 0) scars.update(dt);
     if (fx) fx.update(dt, camera, renderer.domElement.clientHeight || window.innerHeight);
     if (S.phase === "intro") orbitCam(dt);
-    else if (CAMS[camMode] === "cockpit") cockpitCam(me, dt);
+    else if (CAMS[camMode] === "cockpit") cockpitCam(me);
     else chaseCam(me, dt, CAMS[camMode] === "far");
     if (S.phase === "run") updateHud(dt);
     if (SES.phase === "race") {

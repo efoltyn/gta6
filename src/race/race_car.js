@@ -1028,6 +1028,15 @@
     return m;
   }
 
+  /* where a loose thing (race_wear.js debris) lies: turned, tipped, and flat to the banking under it */
+  let _lie = null;
+  function lieOn(THREE, core, q, lift, pos, quat) {
+    const k = _lie || (_lie = { q: new THREE.Quaternion(), up: new THREE.Vector3(0, 1, 0), n: new THREE.Vector3(), e: new THREE.Euler(), f: {} });
+    const f = core.frame(q.s, k.f), b = q.u > core.DIMS.INNER ? f.bank : 0, sb = Math.sin(b);
+    k.q.setFromUnitVectors(k.up, k.n.set(-f.nx * sb, Math.cos(b), -f.nz * sb));
+    quat.setFromEuler(k.e.set(q.tip, q.yaw, 0, "YXZ")).premultiply(k.q); pos.set(q.x, q.y, q.z).addScaledVector(k.n, lift);
+  }
+
   // ---- BUILD ---------------------------------------------------------------------------------
   function build(THREE, o) {
     o = o || {};
@@ -1332,7 +1341,6 @@
       }
     }
     // ---- bits: hanging, and on the road
-    const _qs = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0), _n = new THREE.Vector3(), _fr = {};
     function bits(car, v) {
       for (let k = 0; k < parts.length; k++) {
         const pt = parts[k], s = car.parts[pt.key], P3 = pt.pivot;
@@ -1358,9 +1366,7 @@
         }
         const q = pt.rec; if (!q || !P3.visible) continue;
         if (q.gone) { P3.visible = false; continue; }
-        const f = core.frame(q.s, _fr), b = q.u > core.DIMS.INNER ? f.bank : 0, sb = Math.sin(b);
-        _qs.setFromUnitVectors(_up, _n.set(-f.nx * sb, Math.cos(b), -f.nz * sb));
-        _e.set(q.tip, q.yaw, 0, "YXZ"); P3.quaternion.setFromEuler(_e).premultiply(_qs); P3.position.set(q.x, q.y + pt.lift, q.z);
+        lieOn(THREE, core, q, pt.lift, P3.position, P3.quaternion);
         if (q.y < car.pos.y + 6 && q.vx * q.vx + q.vz * q.vz > 60 && q.still === 0 && fx.rand() < 0.35) fx.spark(q.x, q.y, q.z, q.vx * 0.7, q.vz * 0.7, q.y - 0.03);
       }
     }
@@ -1686,7 +1692,7 @@
     return fx;
   }
 
-  const api = { build, liveries, liveryFor, createFx, DIMS, TEAMS, _profile: profile };
+  const api = { build, liveries, liveryFor, createFx, lieOn, DIMS, TEAMS, _profile: profile };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (root) {
     const CBZ = root.CBZ = root.CBZ || {};

@@ -323,7 +323,19 @@
     return { group, mesh, sway, update, reset, turn: () => wheelA, dispose() { mat.dispose(); skel.dispose(); if (group.parent) group.parent.remove(group); } };
   }
 
-  const api = { rig, WHEEL };
+  /* the camera behind the car is on something too: it takes the big hits with it */
+  let amp = 0, kc = null, ks = 0, kt = 0;
+  function knock(cam, car, dt) {
+    if (car !== kc) { kc = car; ks = car.hitSeq || 0; amp = 0; }
+    kt += dt; amp *= Math.exp(-dt * 5.5);
+    if (car.hits) for (let i = Math.max(ks, car.hitSeq - 4); i < car.hitSeq; i++) { const h = car.hits[i % car.hits.length]; if (h && !h.scrape) amp = Math.min(0.32, amp + h.mag * 0.011); }
+    ks = car.hitSeq || 0;
+    const W = car.wheels, sl = W ? Math.max(W[2].slip, W[3].slip) : 0, v = Math.abs(car.speed || 0), a = amp + 0.004 * clamp(v / 60, 0, 1) + (sl > 0.5 && v > 8 ? (sl - 0.5) * 0.02 : 0);
+    cam.position.x += Math.sin(kt * 61) * a * 0.7; cam.position.y += Math.sin(kt * 53 + 1) * a; cam.position.z += Math.sin(kt * 47 + 2) * a * 0.7;
+    cam.rotateZ(Math.sin(kt * 43) * amp * 0.05);
+  }
+
+  const api = { rig, knock, WHEEL };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (root) { const CBZ = root.CBZ = root.CBZ || {}; CBZ.race = CBZ.race || {}; CBZ.race.cabin = api; }
 })(typeof window !== "undefined" ? window : null);

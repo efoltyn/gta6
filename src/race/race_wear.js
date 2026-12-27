@@ -305,7 +305,7 @@
     if (!car.out && (broke > 0 || Dm.front + Dm.rear + Dm.left + Dm.right > 2.1)) car.out = "crash";
     this.fatigue = Math.min(1, this.fatigue + dt * (0.35 + Math.abs(car.g.lat) * 0.25) / 1500);
   };
-  const HEAT = 3.05e-4, WEAR = 1.35e-8;     // measured: tools/race-check-wear.mjs holds both to lap numbers
+  const HEAT = 3.05e-4, WEAR = 1.35e-8;     // set so a set lasts world.stint laps driven hard
 
   // ---- the world ---------------------------------------------------------------
   const _f = {}, _n = {};
