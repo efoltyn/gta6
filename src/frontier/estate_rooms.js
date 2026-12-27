@@ -17,14 +17,16 @@
   /* A SEAT OR A SPOT SOMEBODY MAY HAVE: the lot's own people(bag, room, tag, spot) says who (frontier/renner.js) */
   const seat=(k,r,tag,piece,i)=>{const L=k.plan.lot,s=piece&&piece.seats&&piece.seats[i||0];if(L&&L.people&&s&&s.rec)L.people(k,r,tag,{x:s.x-k.B.ox,z:s.z-k.B.oz,face:s.face,seat:s.rec});};
   const stand=(k,r,tag,d,t,dd,dt,up)=>{const L=k.plan.lot;if(!L||!L.people)return;const p=k.F.P(d,t);L.people(k,r,tag,{x:p.x,z:p.z,face:k.F.yaw(dd,dt),up:up||0});};
-  // a ring of light on chains, over a hall or a table for sixteen
-  const crown=(k,d,t,w,y,n,r)=>{for(let i=0;i<n;i++){const a=i/n*6.2832,p=[d+Math.cos(a)*w/2,t+Math.sin(a)*w/2];round(k,p[0],y+.09,p[1],.045,.16,0xf6efe0);round(k,p[0],y+.2,p[1],.05,.08,0xfff0c8,{glow:true});}
-    for(let i=0;i<16;i++){const a=(i+.5)/16*6.2832,q=k.F.P(d+Math.cos(a)*w/2,t+Math.sin(a)*w/2);k.B.box(q.x,y,q.z,w*.2,.05,.05,BRASS,{yaw:Math.PI/2-(k.F.alongX?Math.atan2(Math.cos(a)*k.F.nz,Math.sin(a)):Math.atan2(Math.sin(a),Math.cos(a)*k.F.nx)),free:true});}
-    k.hb(d,(y+k.ceil)/2,t,.02,k.ceil-y,.02,DARK);round(k,d,k.ceil-.03,t,.3,.05,BRASS);k.hb(d,y+.02,t,w,.025,.025,BRASS);k.hb(d,y+.02,t,.025,.025,w,BRASS);const p=k.F.P(d,t);k.B.light(p.x,p.z,{kind:"none",y:y+.1,r:r||7,i:.85});};
-  // a framed canvas of flat colours, `bars` as [a, y, wide, high, colour] on it
-  const canvas=(k,r,w,a,y,wide,high,ground,bars)=>{k.rw(r,w,a,y,.02,wide+.14,high+.14,.04,BRASS);k.rw(r,w,a,y,.042,wide,high,.006,ground);(bars||[]).forEach((b,i)=>k.rw(r,w,a+b[0],y+b[1],.047+i*.0004,b[2],b[3],.004,b[4]));};
+  // a chandelier `w` across, its candles n to the ring and the ring at height y
+  const crown=(k,d,t,w,y,n,r)=>{const p=k.F.P(d,t),top=k.ceil-k.fy;k.FP.chandelier(k.FP.pen(k.B,p.x,p.z,0,{y:k.fy,free:true}),top,Math.max(.06,k.ceil-y-.34),BRASS,{grand:n>6,wide:w,n});k.FP.rose(k.B,p.x,p.z,.7,0xf6f3ec);k.B.light(p.x,p.z,{kind:"none",y:y+.1,r:r||7,i:.85});};
+  // a canvas of flat colours in a gilt frame, `bars` as [a, y, wide, high, colour] on it: on a pen at its middle, or on a wall
+  const canvasOn=(f,wide,high,ground,bars,s)=>{s=s||1;f.form(C.forms.panel(wide*s+.12,high*s+.12,.042,{rail:.066,deep:.024,bev:.03,open:true}),0,0,.012,0xb8924a);f(0,0,.0135,wide*s+.02,high*s+.02,.003,ground,{faces:16});
+    (bars||[]).forEach((b,i)=>f(b[0]*s,b[1]*s,.0165+i*.0025,b[2]*s,b[3]*s,.003,b[4],{faces:16}));};
+  const canvas=(k,r,w,a,y,...of)=>canvasOn(k.wp(r,w,a).at(0,0,0,y-k.fy),...of);
+  // the same over a mantel, as large as the breast has room for
+  const mantel=(k,r,w,a,wide,high,ground,bars)=>k.fireplace(r,w,a,{over:(f,h)=>canvasOn(f,wide,high,ground,bars,Math.min(1,(h-.12)/high))});
   const ship=(k,d,y,t,l)=>{const T=(o,q,h,w,b,c)=>k.hb(d,y+q,t+o,b,h,w,c);T(0,.05,.1,l,.17,0x7c2a22);T(0,.13,.07,l*1.03,.19,0x20262c);for(let i=0;i<9;i++)for(let j=0;j<(i%3?2:1);j++)T(-l*.40+i*l*.078,.2+j*.062,.058,l*.07,.16,CARGO[(i*5+j*3)%6]);T(l*.39,.29,.24,l*.09,.15,0xeceae4);T(l*.45,.34,.12,l*.03,.05,0xb8432e);};
-  const bottles=(k,r,w,a,y,len,off)=>{const n=Math.floor(len/.11);for(let i=0;i<n;i++){const p=k.at(r,w,a-len/2+.06+i*.11,off),h=.2+(i*7%5)*.022;round(k,p.d,y+h/2,p.t,.066,h,[0x3a5a2e,0x6b3a16,0x9a6a22,0x2c3a4a,0xb9c4c0][i*3%5],{seg:7});round(k,p.d,y+h+.04,p.t,.024,.09,0x2a2a2a,{seg:6});}};
+  const bottles=(k,r,w,a,y,len,off)=>{const n=Math.floor(len/.11),f=k.wp(r,w,a);for(let i=0;i<n;i++)k.TH.bottle(f,-len/2+.06+i*.11,y-k.fy,off,[0x3a5a2e,0x6b3a16,0x9a6a22,0x2c3a4a,0xb9c4c0][i*3%5],.29+(i*7%5)*.02);};
 
   // ---- the hall: marble, one ring of light, a table with flowers, the first ship he owned in a glass case
   R.greathall=(r,k)=>{
@@ -36,15 +38,15 @@
   };
   R.pantry=(r,k)=>{for(const w of ["front","back","lo","hi"]){const s=k.put(r,w,null,2,.45,.7,{noWin:true,tall:1.9});if(!s)continue;for(const e of [-1,1])k.rw(r,w,s.a+e*.97,k.fy+.95,.24,.05,1.9,.44,OAK);for(let j=0;j<5;j++){const y=k.fy+.12+j*.42;k.rw(r,w,s.a,y,.24,1.9,.03,.44,OAK);if(j===4)break;if(j>1)bottles(k,r,w,s.a,y+.015,1.7,.2);else for(let i=0;i<5;i++)k.rw(r,w,s.a-.74+i*.37,y+.14,.24,.3,.22+.05*(i%2),.34,[0xb58a55,0xd9d0bc,0x7a5a3a,0x8a3b34][(i+j)%4]);}const q=k.F.R(s.R.d0,s.R.d1,s.R.t0,s.R.t1);k.B.solid(q.x0,q.x1,q.z0,q.z1,k.fy,k.fy+1.9);}};
   // ---- the kitchen has a second line of work down the middle, pans over it
-  R.island=(r,k)=>{const c={d:(r.d0+r.d1)/2-.2,t:(r.t0+r.t1)/2+.6};if(!k.free(r,{d0:c.d-1.7,d1:c.d+1.7,t0:c.t-1,t1:c.t+1}))c.t-=1.2;keep(r,c.d,c.t,1.5,.6);k.hb(c.d,k.fy+.44,c.t,2.7,.88,.86,0xe3ddd0);k.hb(c.d,k.fy+.91,c.t,2.9,.05,1.04,0x3b3a38,{mat:"marble"});const p=k.F.R(c.d-1.45,c.d+1.45,c.t-.52,c.t+.52);k.B.solid(p.x0,p.x1,p.z0,p.z1,k.fy,k.fy+.94);
+  R.island=(r,k)=>{const c={d:(r.d0+r.d1)/2-.2,t:(r.t0+r.t1)/2+.6};if(!k.free(r,{d0:c.d-1.7,d1:c.d+1.7,t0:c.t-1,t1:c.t+1}))c.t-=1.2;keep(r,c.d,c.t,1.5,.6);k.FP.islandUnit(k.fp(c.d,c.t,0,1),2.8,{tier:"rich",seed:k.salt});
     k.hb(c.d,k.ceil-.72,c.t,2.3,.03,.5,STEEL);for(const e of [-1,1])k.hb(c.d+e*1.1,k.ceil-.36,c.t,.02,.72,.02,STEEL);for(let i=0;i<7;i++){const d=c.d-.95+i*.32,w=.2+.05*(i%3);round(k,d,k.ceil-.95,c.t+(i%2?.14:-.14),w,.13,i%3?0x9a5a34:0x4a4d50);k.hb(d,k.ceil-.82,c.t+(i%2?.14:-.14),.02,.18,.02,DARK);}
-    k.hb(c.d-.7,k.fy+.955,c.t,.5,.03,.34,0xb58a55);round(k,c.d+.5,k.fy+.99,c.t+.1,.34,.11,0xe4ded0);for(let i=0;i<5;i++)round(k,c.d+.44+.07*(i%3),k.fy+1.07,c.t+.06+.06*(i%2),.08,.08,i%2?0xc99a3a:0xa8452e,{shape:"oct"});stand(k,r,"island",c.d+.1,c.t-1.05,0,1);over(k,c.d,c.t-1.8,{kind:"dome",r:6});over(k,c.d,c.t+2.2,{kind:"dome",r:6});};
+    stand(k,r,"island",c.d+.1,c.t-1.05,0,1);over(k,c.d,c.t-1.8,{kind:"dome",r:6});over(k,c.d,c.t+2.2,{kind:"dome",r:6});};
   // ---- the men's own table, a rail with their jackets, a board of keys
   R.staffroom=(r,k)=>{const c=mid(r);const T=k.tableSet(r,c.d-.4,c.t,1.9,.85,6,true);seat(k,r,"seat",T&&T.piece,1);over(k,c.d-.4,c.t,{kind:"pendant",drop:.7});const l=k.put(r,"lo",null,1.7,.5,.7,{noWin:true});if(l)k.kit("locker",l,{n:4});const s=k.put(r,"hi",null,1.5,.45,.6,{noWin:true});if(s){k.kit("credenza",s,{len:1.5,h:.86,deep:.45,tone:k.tone});k.hb(s.d,k.fy+1.03,s.t,.3,.32,.26,0x2a2c2e);k.hb(s.d+.45,k.fy+.93,s.t,.24,.12,.2,0xe9e4da);}};
 
   // ---- a table for sixteen, laid; his chair at the head has arms
   R.dining16=(r,k)=>{
-    const c=mid(r),l=Math.min(6.8,r.t1-r.t0-3.2),n=7;keep(r,c.d,c.t,1.6,l/2+1.1);k.rug(c.d,c.t,3.3,l+1.9,0x3a2a30);k.rug(c.d,c.t,3,l+1.6,0x7a3b34);k.hb(c.d,k.fy+.74,c.t,1.3,.06,l,OAK,{mat:"wood"});k.hb(c.d,k.fy+.66,c.t,1.06,.1,l-.3,shadeOf(k,OAK));for(const e of [-1,0,1]){k.hb(c.d,k.fy+.34,c.t+e*(l/2-.8),.5,.6,.16,OAK);k.hb(c.d,k.fy+.03,c.t+e*(l/2-.8),.9,.06,.24,OAK);}const p=k.F.R(c.d-.65,c.d+.65,c.t-l/2,c.t+l/2);k.B.solid(p.x0,p.x1,p.z0,p.z1,k.fy,k.fy+.77);
+    const c=mid(r),l=Math.min(6.8,r.t1-r.t0-3.2),n=7;keep(r,c.d,c.t,1.6,l/2+1.1);k.rug(c.d,c.t,3.3,l+1.9,0x3a2a30);k.rug(c.d,c.t,3,l+1.6,0x7a3b34);k.hb(c.d,k.fy+.74,c.t,1.3,.06,l,OAK,{mat:"grain"});k.hb(c.d,k.fy+.66,c.t,1.06,.1,l-.3,shadeOf(k,OAK));for(const e of [-1,0,1]){k.hb(c.d,k.fy+.34,c.t+e*(l/2-.8),.5,.6,.16,OAK);k.hb(c.d,k.fy+.03,c.t+e*(l/2-.8),.9,.06,.24,OAK);}const p=k.F.R(c.d-.65,c.d+.65,c.t-l/2,c.t+l/2);k.B.solid(p.x0,p.x1,p.z0,p.z1,k.fy,k.fy+.77);
     const lay=(d,t,a)=>{round(k,d,k.fy+.776,t,.27,.012,0xf4f1ea,{seg:12});const o=a?[.17,0]:[0,.17];for(const s of [-1,1])k.hb(d+s*o[0],k.fy+.776,t+s*o[1],a?.018:.19,.008,a?.19:.018,0xb9bdc0);};
     for(let i=0;i<n;i++){const t=c.t-l/2+.55+i*(l-1.1)/(n-1);for(const s of [-1,1]){furn(k,"chair",c.d+s*.93,t,-s,0,{tone:k.tone});lay(c.d+s*.44,t,0);round(k,c.d+s*.22,k.fy+.86,t+.13,.055,.17,0xdfe8ea,{glass:true,seg:8});}}
     seat(k,r,"head",furn(k,"armchair",c.d,c.t+l/2+.72,0,-1,{tone:k.tone}));stand(k,r,"stand",c.d-2.3,c.t+l/2-.4,1,.2);furn(k,"chair",c.d,c.t-l/2-.5,0,1,{tone:k.tone});lay(c.d,c.t+l/2-.3,1);lay(c.d,c.t-l/2+.3,1);
@@ -54,7 +56,7 @@
   const shadeOf=(k,c)=>k.shade(c,.8);
   // ---- where he sits in the evening: two sofas at a fire, and chairs turned to the ships
   R.lounge=(r,k)=>{
-    const c=mid(r),t=r.t1-3.1;k.rug(c.d,t,4.2,3.6,0x2f3f4a);k.rug(c.d,t,3.9,3.3,0x8a7a62);k.fireplace(r,"hi",c.d);keep(r,c.d,r.t1,1.1,.9);canvas(k,r,"hi",c.d,k.fy+2.15,1.5,.95,0xb7c4c4,[[0,-.3,1.5,.34,0x2f5f86],[-.3,-.04,.5,.3,0x6b7a5a],[.35,.12,.1,.5,0x8a8f93],[.42,.34,.42,.05,0x8a8f93]]);
+    const c=mid(r),t=r.t1-3.1;k.rug(c.d,t,4.2,3.6,0x2f3f4a);k.rug(c.d,t,3.9,3.3,0x8a7a62);mantel(k,r,"hi",c.d,1.5,.95,0xb7c4c4,[[0,-.3,1.5,.34,0x2f5f86],[-.3,-.04,.5,.3,0x6b7a5a],[.35,.12,.1,.5,0x8a8f93],[.42,.34,.42,.05,0x8a8f93]]);keep(r,c.d,r.t1,1.1,.9);
     for(const s of [-1,1]){const q=furn(k,"sofa",c.d+s*1.75,t,-s,0,{len:2.5,tone:k.tone});if(s<0)seat(k,r,"sofa",q,1);}furn(k,"coffee",c.d,t,0,1,{len:1.5,deep:.8,tone:k.tone});keep(r,c.d,t,2.4,1.5);k.hb(c.d+.3,k.fy+.45,t,.32,.05,.24,0x7b2f2a);round(k,c.d-.35,k.fy+.5,t+.1,.12,.18,0x9a6a22,{glass:true});for(const s of [-.1,.12])round(k,c.d-.2,k.fy+.46,t+s,.07,.09,0xe9eef0,{glass:true,seg:8});
     for(const q of [r.t0+1.6,r.t0+3.4]){furn(k,"armchair",r.d1-1.5,q,1,0,{tone:k.tone});keep(r,r.d1-1.5,q,.7,.7);}round(k,r.d1-1.35,k.fy+.5,r.t0+2.5,.5,.04,OAK);round(k,r.d1-1.35,k.fy+.25,r.t0+2.5,.06,.5,OAK);
     // the glass he watches the channel through
@@ -82,14 +84,14 @@
   R.master=(r,k)=>{
     const c=mid(r),t=r.t0+3.1,L=2.1;k.rug(r.d0+1.9,t,2.9,4.2,0x3f4a52);k.rug(r.d0+1.9,t,2.6,3.9,0x9a8f7e);const p=k.F.P(r.d0+.2+L/2,t);const bd=k.B.furn("bed",p.x,p.z,k.F.yaw(-1,0),{len:L,wide:2,tone:{linen:0xf0ece2,duvet:0x2f3f4a,frame:OAK}}),lot=k.plan.lot;if(lot&&lot.people&&bd&&bd.beds&&bd.beds[0])lot.people(k,r,"bed",{x:p.x,z:p.z,face:k.F.yaw(-1,0),bed:bd.beds[0]});k.B.loot(p.x,p.z,"mattress");k.rw(r,"front",t,k.fy+.8,.05,2.7,1.5,.09,0x4a3528);for(let i=0;i<5;i++)k.rw(r,"front",t-1.06+i*.53,k.fy+.95,.11,.48,1.1,.05,0x8a7a62);keep(r,r.d0+1.2,t,1.4,1.8);
     for(const s of [-1,1]){const d=r.d0+.36,q=t+s*1.45,v=k.F.P(d,q);k.hb(d,k.fy+.26,q,.44,.5,.5,OAK);k.FP.tableLamp(k.B,v.x,v.z,k.fy+.51,{r:3,i:.45,rect:k.loc(r)});}furn(k,"bench",r.d0+2.75,t,1,0,{len:1.5,tone:k.tone});keep(r,r.d0+2.75,t,.4,.9);
-    for(const q of [r.t1-3.1,r.t1-1.5])furn(k,"armchair",r.d1-1.6,q,1,0,{tone:k.tone});keep(r,r.d1-1.6,r.t1-2.3,.6,1.5);k.fireplace(r,"hi",r.d0+2.6);keep(r,r.d0+2.6,r.t1,1.1,.9);canvas(k,r,"hi",r.d0+2.6,k.fy+2,1.2,.8,0xc9b8a0,[[0,-.05,.4,.62,0x5a3a34],[0,.18,.2,.24,0xdcb894]]);
+    for(const q of [r.t1-3.1,r.t1-1.5])furn(k,"armchair",r.d1-1.6,q,1,0,{tone:k.tone});keep(r,r.d1-1.6,r.t1-2.3,.6,1.5);mantel(k,r,"hi",r.d0+2.6,1.2,.8,0xc9b8a0,[[0,-.05,.4,.62,0x5a3a34],[0,.18,.2,.24,0xdcb894]]);keep(r,r.d0+2.6,r.t1,1.1,.9);
     const s=k.put(r,"lo",r.d1-1.8,1.6,.5,.7);if(s)k.kit("credenza",s,{len:1.6,h:.9,deep:.46,n:3,tone:k.tone});crown(k,c.d,c.t,1.1,k.ceil-.7,8,7);
   };
   R.wardrobe=(r,k)=>{for(const w of ["lo","hi"])for(let i=0;i<4;i++){const s=k.put(r,w,r.d0+1+i*1.4,1.3,.6,.8);if(s)k.kit("wardrobe",s,{len:1.3,h:2.3,deep:.58,tone:{wood:0xe4dccb}});}const c=mid(r);k.hb(c.d,k.fy+.45,c.t,1.5,.9,.7,OAK);k.hb(c.d,k.fy+.92,c.t,1.6,.04,.8,0xdfeaea);{const p=k.F.R(c.d-.8,c.d+.8,c.t-.4,c.t+.4);k.B.solid(p.x0,p.x1,p.z0,p.z1,k.fy,k.fy+.94);}for(let i=0;i<6;i++){round(k,c.d-.55+i*.22,k.fy+.965,c.t,.09,.03,i%2?BRASS:0xc9cdd1,{seg:10});k.hb(c.d-.55+i*.22,k.fy+.95,c.t,.05,.02,.3,i%3?0x3a2a20:0x1d1f22);}over(k,c.d,c.t,{kind:"dome",r:5});};
 
   // ---- the salon: a floor to dance on, a bar along the hill side, sofas to the water, a stage for four
   R.party=(r,k)=>{
-    const c=mid(r),W=r.t1-r.t0,b=c.t+1,len=9;k.rw(r,"back",b,k.fy+.52,1.5,len,1.04,.5,DARK);k.rw(r,"back",b,k.fy+1.07,1.48,len+.2,.06,.7,0x3b3a38,{mat:"marble"});k.rw(r,"back",b,k.fy+.12,1.79,len-.2,.05,.05,BRASS);const bp=k.F.R(r.d1-1.8,r.d1-1.15,b-len/2,b+len/2);k.B.solid(bp.x0,bp.x1,bp.z0,bp.z1,k.fy,k.fy+1.1);
+    const c=mid(r),W=r.t1-r.t0,b=c.t+1,len=9;k.rw(r,"back",b,k.fy+.52,1.5,len,1.04,.5,DARK);k.rw(r,"back",b,k.fy+1.07,1.48,len+.2,.06,.7,0x3b3a38,{mat:"stone"});k.rw(r,"back",b,k.fy+.12,1.79,len-.2,.05,.05,BRASS);const bp=k.F.R(r.d1-1.8,r.d1-1.15,b-len/2,b+len/2);k.B.solid(bp.x0,bp.x1,bp.z0,bp.z1,k.fy,k.fy+1.1);
     for(let j=0;j<3;j++){const y=k.fy+1.15+j*.42;k.rw(r,"back",b,y,.18,len-1,.04,.3,OAK);k.rw(r,"back",b,y-.03,.3,len-1,.02,.02,0xffd592,{glow:true});bottles(k,r,"back",b,y+.02,len-1.3,.16);}k.rw(r,"back",b,k.fy+.45,.24,len-1,.9,.46,OAK);k.rw(r,"back",b,k.fy+1.6,.02,len-1,1.4,.03,0x6b7a80);
     for(let i=0;i<9;i++){const q=furn(k,"stool",r.d1-2.15,b-len/2+.6+i*(len-1.2)/8,1,0,{h:.76,tone:k.tone});if(i%2)seat(k,r,"stool"+(i>>1),q);}keep(r,r.d1-1.3,b,1.3,len/2+.4);stand(k,r,"barman",r.d1-.72,b+1,-1,0);stand(k,r,"waiter",c.d+2.6,r.t0+6,-1,.3);stand(k,r,"bar",r.d1-2.6,b-len/2-.7,-.6,.4);
     // the stage in the west corner, four stands and a drum
@@ -121,5 +123,5 @@
     over(k,c.d,c.t-.8,{kind:"strip",len:1.4,r:5});over(k,c.d,c.t+1,{kind:"strip",len:1.4,r:5});
   };
   void far;
-  if(C.frontier)C.frontier.roomKit={mid,over,keep,furn,plant,round,crown,canvas,ship,bottles,seat,stand,OAK,DARK,BRASS,STEEL,PAPER};          // (the next house draws with the same hands: vane_rooms.js)
+  if(C.frontier)C.frontier.roomKit={mid,over,keep,furn,plant,round,crown,canvas,canvasOn,ship,bottles,seat,stand,OAK,DARK,BRASS,STEEL,PAPER};          // (the next house draws with the same hands: vane_rooms.js)
 })(window.CBZ);

@@ -306,7 +306,7 @@
             const gA2 = [tA[0], TOE, tA[1]], gB2 = [tB[0], TOE, tB[1]];
             A.quad(vA, uA, uB, vB, FILL_D, true);
             A.quad(uA, gA2, gB2, uB, FILL, true);
-            surf(vA, uA, uB, vB); surf(uA, gA2, gB2, uB);
+            surf(vA, uA, uB, vB, 2); surf(uA, gA2, gB2, uB, 0);
           }
         }
         // under the deck itself the fill's top is the road bed: nothing to draw

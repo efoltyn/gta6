@@ -324,6 +324,8 @@
     [0, 1, 2, 1], [0, 2, 1, -1], [1, 2, 0, 1], [1, 0, 2, -1], [2, 0, 1, 1], [2, 1, 0, -1],
   ];
   // bent: (p [x, y, z]) moves a corner; the same piece after it was hit
+  // (a phone's chair: bars of three and four sides, an edge finer than 3 cm square)
+  const LIGHT = CBZ.deviceClass === "phone";
   function recordGeo(key, build, bent) {
     if (GEO.has(key)) return GEO.get(key);
     const THREE = window.THREE;
@@ -335,7 +337,7 @@
       C.setHex(hex >>> 0);
       // a SHAPED box (city/furniture.js: a rounded cushion, a turned leg) bakes
       // its real geometry, which fits the same extents, instead of six faces
-      const SG = shape && CBZ.furnishShape ? CBZ.furnishShape(shape, w, h, d) : null;
+      const SG = shape && !(LIGHT && (shape.round > 0 && shape.round < 0.03 || Math.max(w, h, d) < 0.05)) && CBZ.furnishShape ? CBZ.furnishShape(shape, w, h, d) : null;
       if (SG) {
         const sp = SG.attributes.position.array, sn = SG.attributes.normal.array, b0 = pos.length / 3;
         for (let i = 0; i < sp.length; i += 3) {
@@ -374,15 +376,47 @@
       z0 = Math.min(z0, z - d / 2); z1 = Math.max(z1, z + d / 2);
       y1 = Math.max(y1, y + h / 2);
     };
+    // a round bar bent through points [[x, y, z], ...]: a hoop back, a tubular frame, a splayed leg. r: one radius, or one a point
+    box.tube = function (P, r, hex, seg) {
+      if (LIGHT) { seg = Math.max.apply(null, r.length ? r : [r]) > 0.013 ? 4 : 3; if (P.length > 6) { const keep = function (q, i, L) { return i === L.length - 1 || i % 3 === 0; }; if (r.length) r = r.filter(keep); P = P.filter(keep); }
+        // (a leg turned or raked by less than its own width is a straight one)
+        const e = P.length - 1, A = P[0], Z = P[e], off = function (q) { const t = ((q[0] - A[0]) * (Z[0] - A[0]) + (q[1] - A[1]) * (Z[1] - A[1]) + (q[2] - A[2]) * (Z[2] - A[2])) / (Math.pow(Z[0] - A[0], 2) + Math.pow(Z[1] - A[1], 2) + Math.pow(Z[2] - A[2], 2) || 1); return Math.hypot(q[0] - A[0] - t * (Z[0] - A[0]), q[1] - A[1] - t * (Z[1] - A[1]), q[2] - A[2] - t * (Z[2] - A[2])); };
+        if (e > 1 && P.every(function (q) { return off(q) < 0.03; })) { P = [A, Z]; if (r.length) r = [r[0], r[r.length - 1]]; } }
+      const n = seg || 6, b0 = pos.length / 3, m = P.length, V = function (i) { return new THREE.Vector3(P[i][0], P[i][1], P[i][2]); };
+      C.setHex(hex >>> 0); let side = null;
+      for (let k = 0; k < m; k++) {
+        const c = V(k), t = V(Math.min(m - 1, k + 1)).sub(V(Math.max(0, k - 1))).normalize(), rr = r.length ? r[k] : r;
+        side = side || new THREE.Vector3(Math.abs(t.x) > 0.8 ? 0 : 1, 0, Math.abs(t.x) > 0.8 ? 1 : 0); side.addScaledVector(t, -side.dot(t)).normalize();
+        const up = t.clone().cross(side);
+        for (let i = 0; i < n; i++) {
+          const a = i / n * 2 * Math.PI, nx = side.x * Math.cos(a) + up.x * Math.sin(a), ny = side.y * Math.cos(a) + up.y * Math.sin(a), nz = side.z * Math.cos(a) + up.z * Math.sin(a);
+          const x = c.x + nx * rr, y = c.y + ny * rr, z = c.z + nz * rr;
+          pos.push(x, y, z); nor.push(nx, ny, nz); col.push(C.r, C.g, C.b);
+          x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); y1 = Math.max(y1, y);
+        }
+      }
+      for (let k = 0; k + 1 < m; k++) for (let i = 0; i < n; i++) { const a = b0 + k * n + i, b = b0 + k * n + (i + 1) % n; idx.push(a, b, b + n, a, b + n, a + n); }
+    };
+    // a finished mesh (a fixture kit's piece), its own colours and place kept
+    box.mesh = function (m) {
+      m.updateMatrix(); const g = m.geometry, a = g.attributes, b0 = pos.length / 3, v = new THREE.Vector3(), n3 = new THREE.Matrix3().getNormalMatrix(m.matrix), c = m.material.color || C.setHex(0xffffff);
+      for (let i = 0; i < a.position.count; i++) {
+        v.fromBufferAttribute(a.position, i).applyMatrix4(m.matrix); pos.push(v.x, v.y, v.z); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); z0 = Math.min(z0, v.z); z1 = Math.max(z1, v.z); y1 = Math.max(y1, v.y);
+        v.fromBufferAttribute(a.normal, i).applyMatrix3(n3).normalize(); nor.push(v.x, v.y, v.z); if (a.color) col.push(a.color.getX(i) * c.r, a.color.getY(i) * c.g, a.color.getZ(i) * c.b); else col.push(c.r, c.g, c.b);
+      }
+      if (g.index) for (let i = 0; i < g.index.count; i++) idx.push(b0 + g.index.getX(i)); else for (let i = 0; i < a.position.count; i++) idx.push(b0 + i);
+    };
     try { build(box); } catch (e) { if (window.console) console.warn("[pushables] piece " + key + " build failed", e); }
     if (!pos.length) { GEO.set(key, null); return null; }
     if (bent) { const p = [0, 0, 0]; for (let i = 0; i < pos.length; i += 3) { p[0] = pos[i]; p[1] = pos[i + 1]; p[2] = pos[i + 2]; bent(p); pos[i] = p[0]; pos[i + 1] = p[1]; pos[i + 2] = p[2]; } }
-    const g = new THREE.BufferGeometry();
+    let g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
     g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
     g.setIndex(idx); if (bent) g.computeVertexNormals();
     g.computeBoundingSphere();
+    const KIT = LIGHT && !bent && CBZ.storeFixtureKit;
+    if (KIT && KIT.coarse && idx.length > 660) for (const cell of [0.036, 0.05, 0.065]) { const it = KIT.coarse(new THREE.Mesh(g), cell, 150); let q = it.next(); while (!q.done) q = it.next(); if (q.value) { g.dispose(); g = q.value.geometry; break; } }
     g._shared = true;                   // survives any host teardown traversal
     const G = { geo: g, x0: x0, x1: x1, z0: z0, z1: z1, h: y1, boxes: pos.length / 24 };
     GEO.set(key, G);

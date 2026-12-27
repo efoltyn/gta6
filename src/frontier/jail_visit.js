@@ -123,7 +123,7 @@
   /* ---- THE MIDDLE DOOR AND WHO GOES THROUGH IT. A walk is { b, way, end }: points he goes to one after the other on the
      city's own mover, the first or the last of them behind the leaf. It opens while somebody is about to pass. */
   const E=()=>C.cityErrand,W=[],BACK=150,SHIFT=h=>h>=7&&h<19?1:0,door={k:0,want:0};let shift=null,none=0,dead=0,astray=0;
-  const at=(q,x,z)=>({x:q.x+x,z:q.z+F.prisonPlan.d+z}),IN=q=>at(q,0,5.9),OUT=q=>at(q,0,8.9),off=(b,p)=>Math.hypot(b.pos.x-p.x,b.pos.z-p.z);
+  const at=(q,x,z)=>({x:q.x+x,z:q.z+F.prisonPlan.d+z}),IN=q=>at(q,0,F.prisonPlan.leaf-1.1),OUT=q=>at(q,0,8.9),off=(b,p)=>Math.hypot(b.pos.x-p.x,b.pos.z-p.z);
   const own=b=>b&&b.pos&&!b.dead&&!(b.ko>0)&&!b.surrender&&!b.rage&&!b.restraint&&!b._keepFree&&!(b.alarmed>0);
   // out of the dark behind the leaf, where nobody has seen him come to be
   function come(q,o,way,end){
@@ -136,7 +136,7 @@
     let want=0;for(let i=W.length-1;i>=0;i--){
       const w=W[i],b=w.b;if(!own(b)||(C.cityPeds||[]).indexOf(b)<0||(w.t+=t)>30){W.splice(i,1);if(b&&!b.dead&&E())E().free(b);continue;}
       const p=w.way[0];if(off(b,p)<.55){if(w.shut&&w.way.length<2&&door.k>0){E().stand(b);continue;}w.t=0;w.way.shift();if(!w.way.length){W.splice(i,1);w.end&&w.end(b);}continue;}      // (shut: not gone before the door is)
-      const z=b.pos.z-q.z-F.prisonPlan.d,inside=z<7.7,goes=p.z-q.z-F.prisonPlan.d<7;if(Math.abs(b.pos.x-q.x)<2.4&&(inside&&!goes||goes&&z<10.2&&z>6.6)){want=1;if(door.k<.7&&!open.has(0)){E().stand(b);continue;}}
+      const D=F.prisonPlan.d+F.prisonPlan.leaf,z=b.pos.z-q.z-D,inside=z<.7,goes=p.z-q.z-D<0;if(Math.abs(b.pos.x-q.x)<2.4&&(inside&&!goes||goes&&z<3.2&&z>-.4)){want=1;if(door.k<.7&&!open.has(0)){E().stand(b);continue;}}
       E().through(b,p,1.35);
     }
     door.want=want;
@@ -163,7 +163,7 @@
   }
   C.onUpdate(41.95,dt=>{
     if(g.mode!=="city"||door.k===door.want||open.has(0)&&!door.k)return;const q=J();if(!q)return;const was=door.k;door.k=door.want?Math.min(1,was+dt*1.6):Math.max(0,was-dt*1.3);
-    if(open.has(0)){door.k=0;return;}F.portDoor(q,1,false,door.k*door.k*(3-2*door.k));if(!was&&C.worldSfx)try{C.worldSfx("door_open",q.x,q.z+F.prisonPlan.d+7,{ref:6,volume:.6});}catch(e){}
+    if(open.has(0)){door.k=0;return;}F.portDoor(q,1,false,door.k*door.k*(3-2*door.k));if(!was&&C.worldSfx)try{C.worldSfx("door_open",q.x,q.z+F.prisonPlan.d+F.prisonPlan.leaf,{ref:6,volume:.6});}catch(e){}
   });
   // a charge on an outer door: it stands open for three minutes, and one walks in
   const open=new Map();let wired=false,hook=false,acc=0;
@@ -177,7 +177,7 @@
     for(const [X,s] of open){if(s<=t&&far){open.delete(X);F.portDoor(q,PORTS.indexOf(X),false);continue;}open.set(X,Math.max(0,s-t));if(free&&Math.abs(P.pos.x-q.o.x-X)<1.3&&Math.abs(P.pos.z-q.o.z-FACE)<1.1){go({as:"intruder",at:{x:X,z:118}});return;}}
     walks(q,t);officers(q,t);outs(q,t);
     // (and behind whoever comes out, before the leaf falls shut)
-    if(free&&door.k>.5&&Math.abs(lx)<.75&&lz<F.prisonPlan.d+6.8&&lz>F.prisonPlan.d+4){go({as:"intruder",at:{x:0,z:118}});return;}
+    if(free&&door.k>.5&&Math.abs(lx)<.75&&lz<F.prisonPlan.d+F.prisonPlan.leaf-.2&&lz>F.prisonPlan.d+F.prisonPlan.leaf-2.1){go({as:"intruder",at:{x:0,z:118}});return;}
     // through the wall where it is down: a step past its line, and he stands where he stands
     if(free&&q.hole&&Math.abs(lx)<F.prisonPlan.w-.4&&Math.abs(lz)<F.prisonPlan.d-.4)go({as:"intruder",at:{x:Math.max(-122,Math.min(122,P.pos.x-q.o.x)),z:Math.max(-114,Math.min(126,P.pos.z-q.o.z))}});
   });

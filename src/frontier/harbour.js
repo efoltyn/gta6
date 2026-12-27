@@ -113,8 +113,7 @@
     function post(t,light){
       K.box("white",x(t),.95,z(t),.09,1.1,.09);
       if(!light)return;
-      K.box("steel",x(t),2.4,z(t),.08,2.6,.08);
-      K.box("lampOn",x(t),3.78,z(t),.26,.26,.26);
+      F.stand(K,"pierLamp",{h:3.5,hex:0x9b988c},x(t),.4,z(t));K.box("lampOn",x(t),3.715,z(t),.14,.21,.14);
       F.lightAt?.(A,X+x(t),4.2,Z+z(t),0);
     }
     function rail(a,b){
@@ -148,14 +147,13 @@
     };};
     // ---- the quay: a coping of dressed stone where the ground stops, its wall going down, bollards, ladders, tyres
     const rim=D.beach||D.port?[]:F.rim(lay).map(p=>[p[0]-x0,p[1]-z0]);
-    let run=0;
     for(let i=0;i+1<rim.length;i++){
       if(tired()){yield;tired(true);}
       const [ax,az]=rim[i],[cx,cz]=rim[i+1],L=Math.hypot(cx-ax,cz-az),ry=Math.atan2(-(cz-az),cx-ax),mx=(ax+cx)/2,mz=(az+cz)/2,T=thing(mx,mz,ry,0);
       T.box("stone",0,.09,0,L+.05,.3,1.25);T.box("stoneB",0,-1.75,.5,L+.05,3.4,.35);K.plat(mx-L/2,mx+L/2,mz-.625,mz+.625,.24,ry);                       // (+z is the water: the street goes round it clockwise)
-      run+=L;if(i%4===1){T.cyl("iron",0,.45,.1,.15,.5,12);T.cyl("iron",0,.7,.1,.22,.09,12);}
-      if(i%6===3){for(const s of [-.2,.2])T.box("iron",s,-1.1,.72,.05,2.7,.05);for(let k=0;k<7;k++)T.box("iron",0,-.05-k*.36,.72,.4,.04,.04);}
-      if(i%3===0)T.ring("tyre",.3,-.42,.78,.36,.13,0,0);
+      if(i%4===1){const c=Math.cos(ry),q=Math.sin(ry),bx=mx+.1*q,bz=mz+.1*c;F.stand(K,"quayBollard",i%8===1?{rope:1}:null,bx,.24,bz,ry);K.solid(bx-.28,bx+.28,bz-.28,bz+.28,.24,.86);}
+      if(i%6===3){for(const s of [-.2,.2]){T.cyl("iron",s,-1.1,.76,.022,2.9,7);T.box("iron",s,.2,.62,.05,.02,.3);}for(let k=0;k<9;k++)T.cyl("iron",0,.1-k*.3,.76,.014,.4,6,0,Math.PI/2);}
+      if(i%3===0){const c=Math.cos(ry),q=Math.sin(ry),a=.3,b=.71;F.stand(K,"oneTyre",null,mx+a*c+b*q,-.42,mz-a*q+b*c,ry,Math.PI/2);T.cyl("rope",a,-.02,.74,.014,.5,5);}
     }
     if(D.kerbs)yield* kerbs(K,lay,x0,z0,tired);
     // ---- out of the water for the winter: on blocks and shored up, the ladder still against her
@@ -187,8 +185,8 @@
           K.cyl("tideweed",x,-.5,z,.165,.2,.5,9);for(let j=0;j<4;j++){const h=H(x*7+j,z*5,0xc1),a=h*19;K.cyl("mussel",x+Math.sin(a)*.07,-.85-j*.32-h*.2,z+Math.cos(a)*.07,.15+.05*h,.17+.04*h,.3,7);}K.solid(x-.17,x+.17,z-.17,z+.17,top,up?1.2:top+.02);}}
       const xa=px+dx*-1,xb=px+dx*len,za=pz+dz*-1,zb=pz+dz*len;K.plat(Math.min(xa,xb)-(dx?0:w/2),Math.max(xa,xb)+(dx?0:w/2),Math.min(za,zb)-(dz?0:w/2),Math.max(za,zb)+(dz?0:w/2),top);
       K.box("joist",px+dx*-.7,.14,pz+dz*-.7,dx?1.1:w,.28,dz?1.1:w);
-      for(const t of [len*.35,len*.8]){if(!clear(1,t))continue;K.box("fishbox",px+dx*t+(dz?w/2-.5:0),top+.17,pz+dz*t+(dx?w/2-.5:0),.75,.34,.5);}
-      F.lightAt?.(A,x0+px+dx*(len-2),4.2,z0+pz+dz*(len-2),0);K.cyl("pile",px+dx*(len-1.2)+(dz?1.3:0),2.4,pz+dz*(len-1.2)+(dx?1.3:0),.07,.08,4.2,8);K.box("lampOn",px+dx*(len-1.2)+(dz?1.3:0),4.4,pz+dz*(len-1.2)+(dx?1.3:0),.28,.26,.28);
+      for(const t of [len*.35,len*.8]){if(!clear(1,t))continue;const x=px+dx*t+(dz?w/2-.42:0),z=pz+dz*t+(dx?w/2-.42:0),k=t>len*.5;F.stand(K,k?"ropeCoil":"fishboxes",k?null:{n:i},x,top,z,dz?Math.PI/2:0);if(!k)K.solid(x-(dz?.3:1.3),x+(dz?.3:1.3),z-(dx?.3:1.3),z+(dx?.3:1.3),top,top+.6);}
+      F.lightAt?.(A,x0+px+dx*(len-2),4.2,z0+pz+dz*(len-2),0);{const x=px+dx*(len-1.2)+(dz?1.3:0),z=pz+dz*(len-1.2)+(dx?1.3:0);F.stand(K,"pierLamp",{h:4.1},x,top,z);K.box("lampOn",x,top+3.915,z,.14,.21,.14);}
     }
     // a pleasure pier: a rail and a string of lamps down both sides
     for(const [i,q] of (D.piers||[]).entries())if(q[5]&&q[5]<20)for(const s of [-1,1]){

@@ -15,7 +15,7 @@
   // Compact two-tone slide, scalloped dust cover and a flared magazine pad.
   builds.kestrel = function (ctx) {
     const { THREE, box, cyl, mat } = ctx, K = CBZ.gunKit(ctx), g = new THREE.Group();
-    const steel = K.fin("edge"), frame = K.fin("royalBlue"), black = mat.black;
+    const steel = K.fin("stainless"), frame = K.fin("royalBlue"), black = mat.black;
     const R = 0.229, k = 2.30, tip = 0.35;
     const slide = m => K.tag(m, "part_slide");
     slide(K.prof(g, "k9.slide", [[-0.048, 0.008], [0.331, 0.008], [0.344, 0.020], [0.344, 0.053],
@@ -51,6 +51,12 @@
     }
     slide(box(g, 0.010, 0.019, 0.022, black, 0, 0.077, -0.300));
     slide(box(g, 0.006, 0.009, 0.002, K.fin("redInsert"), 0, 0.081, -0.289));
+    if (K.fine) {
+      K.prof(g, "k9.stop", [[0.112, -0.004], [0.196, -0.002], [0.202, -0.010], [0.194, -0.016], [0.112, -0.016]], 0.0060, black, { bevel: 0.0012, x: -0.0310 });
+      K.prof(g, "k9.catch", [[0.066, -0.076], [0.084, -0.072], [0.082, -0.058], [0.064, -0.062]], 0.0064, black, { bevel: 0.0012, x: -0.0350 });
+      K.heads(g, "k9", [[0.090, -0.012, 0.0048, 0.0295], [0.218, -0.012, 0.0048, 0.0295]], K.fin("parker"));
+      box(g, 0.0540, 0.006, 0.100, black, 0, -0.012, -0.246);
+    }
     K.hand(g, { at: [-0.030, -0.037], rake: R, gripW: 0.068, gripD: 0.114, trigger: [-0.060, -0.117] });
     const down = t => [0, -0.029 - Math.cos(R) * t, -0.037 + Math.sin(R) * t];
     g.userData.grips = { support: new THREE.Vector3(-0.084, -0.148, -0.020),
@@ -85,6 +91,10 @@
     cyl(g, 0.009, 0.066, mat.black, 0, -0.024, -0.216, 0, 0, Math.PI / 2);
     cyl(g, 0.011, 0.069, mat.steel, 0, -0.017, -0.045, 0, 0, Math.PI / 2);
     box(g, 0.01, 0.013, 0.049, mat.black, -0.036, -0.023, -0.031, -0.42);
+    if (K.fine) {
+      K.heads(g, "range", [[0.352, -0.012, 0.0062, 0.0305], [-0.040, -0.010, 0.0062, 0.0305], [0.106, -0.016, 0.0046, 0.0305], [0.166, -0.010, 0.0046, 0.0305]], K.fin("blued"));
+      K.prof(g, "range.panel", K.panel(K.grip(0.077, -0.05, 0.078, 0.182, RAKE, { grooves: 3, swellB: 0.006 }), 1, 7, 0.16, 0.84), 0.0552, K.fin("checkered"), { bevel: 0.0008 });
+    }
   }
 
   function rifleRig(ctx, g, K, o) {

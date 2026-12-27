@@ -72,6 +72,8 @@
     couronne: { own: true, kg: 1995, h: 0.44, t: 1.74, K: 1.62, b: 0.45 },
     artiglio: { own: true, kg: 1340, h: 0.38, t: 1.74, K: 1.66, b: 0.40 },
     halcyon:  { own: true, kg: 2180, h: 0.50, t: 1.56, K: 0.85, b: 0.50 },
+    maratona: { own: true, kg: 960, h: 0.44, t: 1.44, K: 0.62, b: 0.44 },
+    meridian: { own: true, kg: 1690, h: 0.45, t: 1.68, K: 1.35, b: 0.46, bare: true },
   };
   const DEF = BODY.sedan;
   const body = (kind) => BODY[kind] || DEF;

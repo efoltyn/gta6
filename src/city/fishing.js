@@ -151,21 +151,24 @@
      builders, when CBZ.city.arena does not exist yet — the same reason
      marina.js defers its own moored hulls.
      ----------------------------------------------------------------------- */
-  let rodGeo = null, restGeo = null, rodMat = null, restMat = null;
-  function rodStock() {
-    if (rodGeo || !THREE) return;
-    rodGeo = new THREE.BoxGeometry(0.045, 2.4, 0.045); rodGeo._shared = true;
-    restGeo = new THREE.BoxGeometry(0.16, 0.5, 0.16); restGeo._shared = true;
-    const m = CBZ.cmat || CBZ.mat;
-    rodMat = m ? m(0x5e4a30) : new THREE.MeshLambertMaterial({ color: 0x5e4a30 });
-    restMat = m ? m(0x3a3f44) : new THREE.MeshLambertMaterial({ color: 0x3a3f44 });
+  // one baked mesh each (city/itemassets.js fishrod, rodrest), shared by every angler and every rest
+  function stock(kind) { return CBZ.itemAssetBaked ? CBZ.itemAssetBaked(kind, null, null, { kind: kind, lod: CBZ.isMobileDevice ? 0.3 : 0.7 }) : null; }
+  // the line off the tip: a child of the rod, so it lifts out of the water with a haul
+  const LEAN = 0.95, TIP = 2.146;
+  let lineGeo = null, lineMat = null;
+  function hangLine(rod) {
+    if (!lineGeo) {
+      const c = Math.cos(LEAN), n = Math.sin(LEAN), P = []; for (let i = 0; i <= 6; i++) { const t = i / 6, y = -5.6 * t, z = 1.1 * t * t; P.push(0, TIP + y * c + z * n, 0.004 - y * n + z * c); }
+      lineGeo = new THREE.BufferGeometry(); lineGeo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); lineGeo._shared = true;
+      lineMat = new THREE.LineBasicMaterial({ color: 0xdfe8e4, transparent: true, opacity: 0.45, depthWrite: false }); lineMat._shared = true;
+    }
+    rod.add(new THREE.Line(lineGeo, lineMat));
   }
   function buildProps() {
     if (propsDone || !THREE) return;
     const root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
     if (!root) return;
     propsDone = true;
-    rodStock();
     for (let i = 0; i < spots.length; i++) {
       const s = spots[i];
       if (!s.rod || s.mesh) continue;
@@ -173,10 +176,11 @@
       g.position.set(s.x + Math.sin(s.face) * 0.5, s.y, s.z + Math.cos(s.face) * 0.5);
       g.rotation.y = s.face;
       g.userData.dynamic = true;          // never bake a usable prop into the batch
-      const rest = new THREE.Mesh(restGeo, restMat);
-      rest.position.set(0, 0.25, 0); rest.castShadow = false; g.add(rest);
-      const rod = new THREE.Mesh(rodGeo, rodMat);
-      rod.position.set(0, 1.1, 0.35); rod.rotation.x = -0.55; rod.castShadow = false; g.add(rod);
+      const rest = stock("rodrest"), rod = stock("fishrod");
+      if (!rest || !rod) return;
+      // butt in the cup, the rod over the fork, the tip out over the water
+      rest.castShadow = false; g.add(rest);
+      rod.position.set(0, 0.384, -0.077); rod.rotation.x = 0.80; rod.castShadow = false; g.add(rod);
       root.add(g);
       s.mesh = g;
     }
@@ -227,11 +231,12 @@
       const s = nearestSpot(ped.pos.x, ped.pos.z);
       if (s) spot = s;
     }
-    rodStock();
-    const mesh = new THREE.Mesh(rodGeo, rodMat);
-    // held out in front at hand height; the rig's own arms are already there
+    const mesh = stock("fishrod");
+    if (!mesh) return null;
+    hangLine(mesh);
+    // the reel seat in the right hand, out in front; the rig's own arms are already there
     mesh.position.set(0.22, 1.12, 0.46);
-    mesh.rotation.x = -0.6;
+    mesh.rotation.x = LEAN;
     mesh.castShadow = false;
     mesh.userData.dynamic = true;
     ped.group.add(mesh);
@@ -259,13 +264,13 @@
       r.t -= dt;
       if (r.phase === "settle") {
         // a rod at rest breathes with the swell, it does not wave
-        r.mesh.rotation.x = -0.60 + Math.sin((CBZ.now || 0) * 0.0011 + i) * 0.035;
+        r.mesh.rotation.x = LEAN + Math.sin((CBZ.now || 0) * 0.0011 + i) * 0.035;
         if (r.t <= 0) { r.phase = "haul"; r.t = 1.5; npcHauls++; }
       } else if (r.phase === "haul") {
         // one honest arc: lift, hold, lower. 1.5s of the whole minute.
         const u = 1 - Math.max(0, r.t) / 1.5;
         const lift = Math.sin(Math.min(1, u) * Math.PI);
-        r.mesh.rotation.x = -0.60 - lift * 0.85;
+        r.mesh.rotation.x = LEAN - lift * 0.70;
         if (r.t <= 0) { r.phase = "settle"; r.t = 8 + Math.random() * 14; }
       }
     }

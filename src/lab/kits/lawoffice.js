@@ -12,7 +12,7 @@ CBZ.lab.kit("lawoffice", {
   about: "a small town's law office with its rooms; open=1 shows the plan from above",
   uses: ["street", "building"],
   files: ["src/city/lawoffice.js", "src/city/civic_rooms.js", "src/city/fitout.js", "src/city/fitout_plans.js", "src/city/furniture.js",
-    "src/city/interior_programs.js", "src/city/flags.js", "src/city/propuse.js"],
+    "src/city/interior_programs.js", "src/city/flags.js", "src/city/propuse.js", "src/city/buildings_civic.js"],
   params: { lot: "20x18", name: "TEST SHERIFF" },
   duration: 0.5,
   setup: function (W, P) {

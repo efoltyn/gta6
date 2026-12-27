@@ -133,7 +133,7 @@
       return null;
     }
     const SIZE={stock:2.05,skis:1.8,snowman:1,crushed:2.7,logs:3.4,fire:2,plough:5.1,wreck:2.7,tyres:1.6,junk:1.9,coal:2.5,tubs:2.8,washing:2.7,bench:1.4,board:1.4,kennel:1.6,drums:1.4,mast:.7,pots:1.9,nets:2.1,fishboxes:1.5,upturned:2.3,anchor:1.5,crane:2.4,gulls:2.3,stall:1.9,luggage:1.3,umbrella:2.1,lifeguard:1.9,surfboards:1.9,volley:6.2,icecart:1.3,tractor:2.2,bales:2.5,applecrates:1.6,scarecrow:1.2,hydrant:.5,dumpster:1.6,newsstand:1.7,statue:2.1,fountain:3,gatehouse:1.9,shanty:1.9,burnt:5.2};
-    let n=0;
+    let n=0;(F.putDown=F.putDown||{})[town.id]=mine;        // (what was set down and how much ground it takes: tools/lab/inside.js looks whether any of it stands in a wall)
     // ---- where somebody lives rough (F.campsOf): a drum fire with free ground round it, two shelters, what they own
     for(const [cx,cz] of D.camps||[]){
       const X=x0+cx,Z=z0+cz,o={A,x0,z0,n:n++,ry:0,snow};mine.push({x:X,z:Z,r:4.9});THINGS.fire(thing(K,cx,cz,0),o);
@@ -142,7 +142,7 @@
     for(const q of (D.life||[]).concat(F.tradeLife?F.tradeLife(town.id,lay):[])){
       if(tired()){yield;tired(true);}
       const [what,street,at,side,turn,tag,away]=q,r=SIZE[what]||2,p=street.startsWith("by:")?beside(street.slice(3),at,r):find(street,at,side||1,r,away||(what==="bench"||what==="board"?.3:.6));
-      if(!p)continue;const ry=p.ry+(turn||0),o={A,x0,z0,n:n++,ry,snow,town:town.id};mine.push({x:p.x,z:p.z,r});
+      if(!p)continue;const ry=p.ry+(turn||0),o={A,x0,z0,n:n++,ry,snow,town:town.id};mine.push({x:p.x,z:p.z,r,what});
       THINGS[what](thing(K,p.x-x0,p.z-z0,ry),o);if(tag)spots[tag]={x:p.x,z:p.z,ry,seats:o.seats};
     }
     // ---- round every house: wood by the wall, washing, a dog (its fence comes with it: city/house_yard.js)

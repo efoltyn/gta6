@@ -100,7 +100,7 @@
      them served the old arrays. A shipped bake lives for a whole release, so
      every input it reads has to be in here. */
   let _sigBase = null;
-  const TERRAIN_FILES = /\/(continent|river|waterfield|worldmap|worldplan|forestlook|textures_surface|biome_[a-z]+|terrain[a-z_]*|mountain_detail|alpine_skin|rockscliffs|layout|seed|cityground|highwaynet|highways|settlements|landscape[a-z_]*|water_survival|config|beach)\.js/;   // beach: city/beach.js shapes the south shoreline (CBZ.cityBeachBulge)
+  const TERRAIN_FILES = /\/(continent|river|waterfield|worldmap|worldplan|forestlook|textures_surface|biome_[a-z]+|terrain[a-z_]*|mountain_detail|alpine_skin|rockscliffs|layout|seed|cityground|highwaynet|highways|settlements|landscape[a-z_]*|dunes|water_survival|config|beach)\.js/;   // beach: city/beach.js shapes the south shoreline (CBZ.cityBeachBulge)
   // config.js carries runtime/perf toggles whose ?v= query string bumps
   // without changing terrain geometry; terrain-shaping CBZ.CONFIG values are
   // hashed separately by each builder via CBZ.bakeHash({ cfg: CFG }).
