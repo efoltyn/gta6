@@ -255,6 +255,7 @@
       /* the handset comes off its hook (systems/prisonlife.js puts it to a
          man's ear): its own mesh a phone, the grip at the origin */
       const hs = [new THREE.CylinderGeometry(0.019, 0.019, 0.2, 8), new THREE.CylinderGeometry(0.034, 0.038, 0.045, 12).rotateX(Math.PI / 2).translate(0, 0.102, 0.014), new THREE.CylinderGeometry(0.034, 0.038, 0.045, 12).rotateX(Math.PI / 2).translate(0, -0.102, 0.014)];
+      const black = K.skin("steel", 0x1c1e22, 0.6);
       CBZ.prisonPhones = [];
       for (let i = -1; i <= 1; i++) {
         const px = x + i * 1.15;
