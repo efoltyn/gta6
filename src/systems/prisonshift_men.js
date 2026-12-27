@@ -831,7 +831,7 @@
     });
   }
   // a man you killed (entities/ai.js kill, before it wipes what he was doing)
-  function killed(v) {
+  function killedByYou(v) {
     if (!live() || S().over) return;
     if (v.kind === "guard" || v.kind === "warden") return SH().takeYou(null);
     if (!inmate(v)) return;
@@ -992,7 +992,7 @@
 
   CBZ.prisonShiftMen = {
     KEYS: KEYS, set: set, done: done, brew: brew, informant: informant, test: test, verbs: verbs, staff: staff, search: search, take: takeIt, write: write, bribe: bribe, letGo: letGo, spray: spray, burned: burned, gotKeys: gotKeys,
-    spread: spread, stepBack: stepBack, hear: hear, think: think, order: order, hurt: hurt, force: force, shot: shot, complaint: complaint, killed: killed, log: log,
+    spread: spread, stepBack: stepBack, hear: hear, think: think, order: order, hurt: hurt, force: force, shot: shot, complaint: complaint, killed: killedByYou, log: log,
     hit: function () { return HIT; }, tip: function () { return TIP; }, tester: function () { return TEST; }, jump: function () { return JUMP; },
     // the man worth watching: whoever is carrying steel, the boldest first
     watch: function () { const C = (CBZ.npcs || []).filter(function (n) { return alive(n) && inmate(n) && steel(n) && n.data && !/^an? /.test(n.data.name || ""); }); C.sort(function (a, b) { return nerve(b) - nerve(a); }); return C[0] || null; },
