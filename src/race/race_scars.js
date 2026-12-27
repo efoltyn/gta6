@@ -50,10 +50,12 @@
           sh.fragmentShader.replace("#include <map_fragment>", ["#include <map_fragment>",
             "{ vec2 rd = vec2(vMapUv.x * " + REP.toFixed(1) + ", vMapUv.y * 19.0);",                        // metres along, metres up from the bottom line
             "  wornAt = texture2D(uWorn, vec2(rd.x / " + L.toFixed(3) + ", vMapUv.y));",
-            "  float rub = wornAt.r * 2.0, lines = 0.62 + 0.38 * wN(vec2(rd.x * 0.05, rd.y * 9.0)) + 0.22 * (wN(vec2(rd.x * 0.4, rd.y * 34.0)) - 0.5);",
-            "  diffuseColor.rgb *= 1.0 - clamp(rub * 0.46 * lines, 0.0, 0.80);",
-            "  float far = clamp(fwidth(rd.y) * 14.0, 0.0, 1.0), crumb = step(1.0 - wornAt.g * 0.16, wH(floor(rd * vec2(11.0, 15.0))));",
-            "  diffuseColor.rgb *= 1.0 - mix(crumb * 0.80, wornAt.g * 0.20, far);",
+            "  float rub = wornAt.r * 2.0, lines = 0.74 + 0.36 * wN(vec2(rd.x * 0.05, rd.y * 7.0)) + 0.12 * (wN(vec2(rd.x * 0.4, rd.y * 26.0)) - 0.5) * (1.0 - clamp(fwidth(rd.y) * 26.0, 0.0, 1.0));",
+            "  float pale = smoothstep(0.02, 0.30, dot(diffuseColor.rgb, vec3(0.333)));",                       // rubber shows on concrete; blacktop is black already
+            "  diffuseColor.rgb *= 1.0 - clamp(rub * mix(0.20, 0.42, pale) * lines, 0.0, 0.62);",
+            "  vec2 cq = vec2(mod(rd.x, 64.0), rd.y) * vec2(24.0, 32.0), ci = floor(cq); float far = clamp(max(fwidth(cq.x), fwidth(cq.y)) * 1.1 - 0.15, 0.0, 1.0);",
+            "  float crumb = step(1.0 - wornAt.g * 0.13, wH(ci)) * (1.0 - smoothstep(0.22, 0.42, length(fract(cq) - 0.5 + 0.3 * (vec2(wH(ci + 3.1), wH(ci + 7.7)) - 0.5))));",
+            "  diffuseColor.rgb *= 1.0 - mix(crumb * 0.62, wornAt.g * 0.07, far);",
             "  float oil = smoothstep(0.10, 0.55, wornAt.b * (0.55 + 0.9 * wN(rd * vec2(0.35, 1.3))));",
             "  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.010, 0.010, 0.012), oil * 0.86); wornAt.b = oil; }"].join("\n"))
             // oil shines, and rubber laid thick shines a little: the lamps are all round the bowl, so what it returns is the angle

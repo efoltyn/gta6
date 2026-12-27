@@ -726,20 +726,20 @@
     kit.box(EYE.x, 0.86, -0.43, 0.3, 0.07, 0.24, 0x1a1a1a);                                     // HANS
     return acc.build();
   }
-  function cockpitGeo(THREE) {
+  function cockpitGeo(THREE, glass) {                                                        // glass: the centre mirror is a real one, hung by buildCockpit
     const acc = new Acc(THREE), kit = Kit(THREE, acc);
     cage(kit, true); cabinShell(kit, false); windowNet(kit);
+    // (the panels lean back, top away from you: they are read from above)
     // dash panel housing + switch panel + column + shifter + mirrors + pedal box cover
-    kit.box(EYE.x, 0.84, 0.36, 0.36, 0.14, 0.05, 0x151618, -0.45, 0, 0);
-    kit.box(-0.08, 0.78, 0.44, 0.34, 0.2, 0.04, 0x1d1f22, -0.35, 0, 0);
+    kit.box(EYE.x, 0.84, 0.36, 0.36, 0.14, 0.05, 0x151618, 0.45, 0, 0);
+    kit.box(-0.08, 0.78, 0.44, 0.34, 0.2, 0.04, 0x1d1f22, 0.35, 0, 0);
     const sw = [0xd22b2b, 0xe3b21a, 0x2f8f3a, 0xe8e8e8, 0x2f6fd2, 0xd22b2b];
-    for (let k = 0; k < 12; k++) kit.box(-0.2 + (k % 6) * 0.045, 0.83 - Math.floor(k / 6) * 0.06, 0.415, 0.022, 0.022, 0.02, sw[k % 6], -0.35, 0, 0);
+    for (let k = 0; k < 12; k++) kit.box(-0.2 + (k % 6) * 0.045, 0.83 - Math.floor(k / 6) * 0.06, 0.43 - Math.floor(k / 6) * 0.022, 0.022, 0.022, 0.02, sw[k % 6], 0.35, 0, 0);
     kit.tube([EYE.x, 0.79, 0.14], [EYE.x, 0.66, 0.66], 0.022, 0x2a2c30, 8);
     kit.tube([0.03, 0.2, -0.08], [0.02, 0.58, -0.02], 0.012, 0x9a9da3, 6);
     kit.sphere(0.02, 0.6, -0.02, 0.028, 0.03, 0.028, 0x111111, 8);
     kit.box(0.02, 0.2, -0.08, 0.1, 0.05, 0.14, 0x202225);
-    kit.box(0.0, 1.17, 0.1, 0.34, 0.07, 0.015, 0x0b0d10, 0.2, 0, 0);                             // centre mirror
-    kit.box(0.0, 1.17, 0.108, 0.36, 0.08, 0.01, 0x2a2c30, 0.2, 0, 0);
+    if (!glass) { kit.box(0.0, 1.17, 0.1, 0.34, 0.07, 0.015, 0x0b0d10, 0.2, 0, 0); kit.box(0.0, 1.17, 0.108, 0.36, 0.08, 0.01, 0x2a2c30, 0.2, 0, 0); }          // centre mirror
     kit.box(-0.42, 1.14, 0.12, 0.2, 0.06, 0.015, 0x0b0d10, 0.2, -0.3, 0);                        // spotter mirror
     kit.box(0.30, 0.34, 0.62, 0.5, 0.18, 0.2, 0x1a1b1d, -0.5, 0, 0);                              // pedal box cover
     return acc.build();
@@ -1002,6 +1002,11 @@
     ctx.textAlign = "left"; ctx.fillText("MPH", 12, 114); ctx.textAlign = "right"; ctx.fillText("RPM", 246, 114);
     const M = car.motor; if (!M) return;                                   // the gauges a real one has to watch
     const f1 = Math.round(M.water * 1.8 + 32), hot = M.water > 124, warm = M.water > 114, blink = hot && ((Date.now() / 160) | 0) % 2 === 0, laps = car.fuelLaps ? car.fuelLaps() : 9;
+    if (car.wheels) for (let i = 0; i < 4; i++) {                                                         // the four of them: how much is left, and how hot
+      const w = car.wheels[i], x = i & 1 ? 171 : 74, y = i < 2 ? 66 : 94, dT = (w.temp || 80) - (i & 1 ? 94 : 70), h = 22 * clamp(1 - (w.wear || 0), 0.06, 1);
+      ctx.fillStyle = "#24272b"; ctx.fillRect(x, y, 11, 22);
+      ctx.fillStyle = w.flat ? (((Date.now() / 160) | 0) % 2 ? "#ff2a1a" : "#24272b") : dT < -24 ? "#4aa3ff" : dT < 16 ? "#27d34a" : dT < 30 ? "#ffb21a" : "#ff2a1a"; ctx.fillRect(x, w.flat ? y : y + 22 - h, 11, w.flat ? 22 : h);
+    }
     ctx.fillStyle = blink ? "#ffffff" : hot ? "#ff2a1a" : warm ? "#ffb21a" : "#5fd37a"; ctx.textAlign = "left"; ctx.fillText("H2O " + f1, 12, 54);
     ctx.fillStyle = laps < 2 ? "#ff2a1a" : laps < 4 ? "#ffb21a" : "#5fd37a"; ctx.textAlign = "right"; ctx.fillText("FUEL " + (car.fuel * 0.2642).toFixed(1), 246, 54);
   }
@@ -1145,10 +1150,21 @@
     // eye + cockpit (player)
     let eye = null, cockpit = null, cockpitOn = false;
     if (player) { eye = new THREE.Object3D(); eye.name = "driverEye"; eye.position.set(EYE.x, EYE.y, EYE.z); eye.rotation.set(0, Math.PI, 0, "YXZ"); near.add(eye); }     // (a camera looks down its own -z, and the car goes +z)
+    /* THE MIRROR over the dash: who is behind you, drawn from the tail of the
+       car every other frame (reflect(), the page calls it) */
+    function mirror() {
+      const g = new THREE.Group(), hi = !lo, rt = new THREE.WebGLRenderTarget(hi ? 640 : 256, hi ? 120 : 48, { type: THREE.HalfFloatType });
+      const face = new THREE.PlaneGeometry(0.325, 0.061), uv = face.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setX(k, 1 - uv.getX(k));
+      const mat = new THREE.MeshBasicMaterial({ map: rt.texture, color: 0xdfe4ea, fog: false }), back = new THREE.BoxGeometry(0.35, 0.082, 0.014);
+      const shell = new THREE.Mesh(back, S.mats.trimPlain || (S.mats.trimPlain = new THREE.MeshLambertMaterial({ color: 0x1c1e21 }))); shell.position.z = -0.0085;
+      g.add(new THREE.Mesh(face, mat), shell); g.position.set(0, 1.165, 0.10); g.rotation.set(0.2, Math.PI - 0.27, 0, "YXZ");                                   // turned to the driver, tipped down at him
+      const cam = new THREE.PerspectiveCamera(13.5, 0.325 / 0.061, 0.3, hi ? 420 : 160); cam.position.set(0, 1.12, -2.62); cam.rotation.set(-0.035, 0, 0); near.add(cam);
+      return { grp: g, rt, cam, n: 0, dispose() { rt.dispose(); face.dispose(); mat.dispose(); back.dispose(); } };
+    }
     function buildCockpit() {
       if (cockpit) return cockpit;
       const grp = new THREE.Group();
-      const inner = new THREE.Mesh(cockpitGeo(THREE), S.mats.trim);
+      const inner = new THREE.Mesh(cockpitGeo(THREE, real), S.mats.trim);
       const col_ = new THREE.Group(); col_.position.set(EYE.x, 0.79, 0.12); col_.rotation.x = 0.22;                       // square to the column: the top of the rim is the far side
       const wheel = new THREE.Mesh(steeringGeo(THREE), S.mats.trim); col_.add(wheel);
       const dc = makeCanvas(256, 128);
@@ -1156,11 +1172,12 @@
       if (dc) { dtex = new THREE.CanvasTexture(dc.c); dtex.colorSpace = THREE.SRGBColorSpace; }
       const dmat = new THREE.MeshBasicMaterial({ map: dtex, color: dtex ? 0xffffff : 0x0a0b0c, toneMapped: false });
       const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.19, 0.095), dmat);
-      screen.position.set(EYE.x, 0.868, 0.335); screen.rotation.set(-0.45, Math.PI, 0, "YXZ");
+      screen.position.set(EYE.x, 0.854, 0.332); screen.rotation.set(-0.45, Math.PI, 0, "YXZ");
       grp.add(inner, col_, screen);
       const body = manned ? RACE.cabin.rig(THREE, Object.assign({ fp: true }, wears)) : null; if (body) grp.add(body.group);
+      const glass = real ? mirror() : null; if (glass) grp.add(glass.grp);
       near.add(grp);
-      cockpit = { grp, inner, wheel, screen, dc, dtex, dmat, body, t: 1 };
+      cockpit = { grp, inner, wheel, screen, dc, dtex, dmat, body, glass, t: 1 };
       return cockpit;
     }
     function setCockpit(on) {
@@ -1316,8 +1333,9 @@
         }
       }
       for (let k = 0; k < disp.length; k += 3) {
-        const m = Math.abs(rest[k + 2]) < 1.85 ? 0.15 : 0.28;                             // the wheels and the cage stop it at the sides
-        disp[k] = clamp(disp[k], -m, m); disp[k + 1] = clamp(disp[k + 1], -0.12, 0.20); disp[k + 2] = clamp(disp[k + 2], -0.38, 0.38);
+        const az = Math.abs(rest[k + 2]), ax = Math.abs(rest[k]), m = az < 1.85 ? 0.15 : 0.28;                             // the wheels and the cage stop it at the sides
+        const inn = az < 0.95 && rest[k + 1] < 0.9 && ax > 0.9 ? Math.max(0, ax - 0.925) : m;                              // and the inner skin of the door
+        disp[k] = rest[k] > 0 ? clamp(disp[k], -inn, m) : clamp(disp[k], -m, inn); disp[k + 1] = clamp(disp[k + 1], -0.12, 0.20); disp[k + 2] = clamp(disp[k + 2], -0.38, 0.38);
       }
       shellDirty = true;
     }
@@ -1455,6 +1473,13 @@
     const handle = {
       group, eye, livery: L, dims: DIMS, parts,
       setCockpit,
+      // what is behind, into the mirror; hide = what a phone need not draw twice
+      reflect(renderer, scene, hide) {
+        const m = cockpitOn && cockpit && cockpit.glass; if (!m || m.n++ % (lo ? 3 : 2)) return;
+        const was = renderer.getRenderTarget(), seen = hide && hide.visible; group.visible = false; if (hide) hide.visible = false;
+        renderer.setRenderTarget(m.rt); renderer.render(scene, m.cam); renderer.setRenderTarget(was);
+        group.visible = true; if (hide) hide.visible = seen;
+      },
       setVisible(v) { group.visible = !!v; },
       update(car, dt, camera, cockpitMode) {
         dt = Math.min(dt || 0, 0.1);
@@ -1580,7 +1605,7 @@
         [shells[0], shells[1], shells[2], shells[3], farShell, liteGeo].forEach((g) => g.dispose());
         if (man) man.dispose(); if (cockpit && cockpit.body) cockpit.body.dispose();
         bodyMat.dispose(); if (tex) tex.dispose(); hubMats.forEach((m) => m.dispose());
-        if (cockpit) { cockpit.inner.geometry.dispose(); cockpit.wheel.geometry.dispose(); cockpit.screen.geometry.dispose(); cockpit.dmat.dispose(); if (cockpit.dtex) cockpit.dtex.dispose(); }
+        if (cockpit) { if (cockpit.glass) cockpit.glass.dispose(); cockpit.inner.geometry.dispose(); cockpit.wheel.geometry.dispose(); cockpit.screen.geometry.dispose(); cockpit.dmat.dispose(); if (cockpit.dtex) cockpit.dtex.dispose(); }
       },
     };
     function visibleChain(o_, top) { for (let q = o_; q && q !== top; q = q.parent) if (!q.visible) return false; return true; }

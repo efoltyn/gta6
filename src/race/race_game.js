@@ -396,6 +396,7 @@
     venue.update(dt, { board:S.board, trigger:SES.trigger, focusS:SES.focusS, excite: SES.excite, flag: SES.flag, leaderNumber: SES.leader ? SES.leader.number : 0, camera });
     if (track.update) track.update(dt, camera);
     if (R.audio && me.car) R.audio.update(me.car, entries, camera, dt);
+    if (cockpit) me.visual.reflect(renderer, scene, QUALITY === "low" ? venue.group : null);
     renderer.render(scene, camera);
   }
 
