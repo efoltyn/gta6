@@ -3855,7 +3855,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
      cabin, its wheels, the grids of its face. In one go it was 60 to 600 ms on the Mac
      (own bench of the 26 street models, 2026-12-22), in the step a new model came down
      the street. Whoever wants it at once has it at once (makeProcedural). */
-  CBZ.cityCarTemplateSteps = function* (style) { if (!procTemplates.has(style)) yield* templateSteps(style); };
+  CBZ.cityCarTemplateSteps = function* (style, model) { if (style === "motorcycle" && CBZ.motorbikes) style = CBZ.motorbikes.designOf(model); if (!procTemplates.has(style)) yield* templateSteps(style); };
   function* templateSteps(style) {
       let template = null;
       _cabinStyle = style;                 // dressCabin: which seat model to upholster

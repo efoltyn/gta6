@@ -86,7 +86,7 @@
     map.minFilter = map.magFilter = THREE.LinearFilter; map.generateMipmaps = false; map.unpackAlignment = 1; map.name = "sign-letters";
     const tab = new THREE.DataTexture(row, COLS, ROWS, THREE.RGBAFormat, THREE.FloatType);
     tab.minFilter = tab.magFilter = THREE.NearestFilter; tab.generateMipmaps = false; tab.name = "sign-table";
-    const P = { data: data, row: row, map: map, tab: tab, x: 0, y: 0, n: 1, mat: null, full: false };
+    const P = { data: data, row: row, map: map, tab: tab, x: 0, y: 0, n: 1, rows: new Map(), mat: null, full: false };
     P.mat = material(P); pages.push(P); return P;
   }
   // the strip of one name: where it lies, how long it is, in points
@@ -271,24 +271,30 @@
 
   function mesh(o) {
     const style = STYLE[o.style] != null ? o.style : "box", text = String(o.text || "").toUpperCase();
-    const S = strip(text, FONT[o.font] ? o.font : FACE_OF[style], o.lines || 1), P = S.P;
-    const room = o.maxText || o.w - 0.3, k = Math.min((o.letter || 0.3) / S.cap, room / S.wide, (o.h - 0.08) / S.tall);      // metres a point
-    const id = P.n < ROWS ? P.n++ : ROWS - 1, R = P.row, i = id * COLS * 4;
-    const deep = style === "letters" ? 0.07 : style === "pin" ? 0.032 : 0;
-    const rgb = function (at, hex) { R[at] = (hex >> 16 & 255) / 255; R[at + 1] = (hex >> 8 & 255) / 255; R[at + 2] = (hex & 255) / 255; };
-    R[i] = (S.x + S.w / 2) / AW; R[i + 1] = (S.y + ROW / 2) / AH; R[i + 2] = 1 / (k * AW); R[i + 3] = -1 / (k * AH);
-    R[i + 4] = o.w; R[i + 5] = o.h; R[i + 6] = deep; R[i + 7] = STYLE[style];
-    rgb(i + 8, o.face); R[i + 11] = CBZ.hash01 ? CBZ.hash01(text.length * 7.3, text.charCodeAt(0) || 1, 0x516) : 0.5;
-    rgb(i + 12, o.panel); R[i + 15] = 2 * REACH * k;
-    rgb(i + 16, o.trim); R[i + 19] = 0;
-    R[i + 20] = (S.w / 2 - 0.5) / AW; R[i + 21] = (ROW / 2 - 0.5) / AH; R[i + 22] = 0; R[i + 23] = style === "board" ? o.lamps || 0 : style === "box" ? (o.bar ? 1 : 0) : 0;
-    P.tab.needsUpdate = true;
+    const font = FONT[o.font] ? o.font : FACE_OF[style], lines = o.lines || 1, deep = style === "letters" ? 0.07 : style === "pin" ? 0.032 : 0;
+    const end = style === "board" ? o.lamps || 0 : style === "box" ? (o.bar ? 1 : 0) : 0, room = o.maxText || o.w - 0.3;
+    // ONE ROW FOR ALL SIGNS THAT ARE ALIKE. A town is raised anew each time one comes back to it, and a row a sign used the table up:
+    // from then on every shop bore the name of the last one. A page whose rows are gone is full, as one without room for letters is.
+    const same = [text, font, lines, style, o.w, o.h, o.letter || 0.3, room, o.face, o.panel, o.trim, end].join("|");
+    let S = strip(text, font, lines), P = S.P, id = P.rows.get(same);
+    if (id == null && P.n >= ROWS) { P.full = true; strips.delete(font + "|" + lines + "|" + text); S = strip(text, font, lines); P = S.P; id = P.rows.get(same); }
+    const k = Math.min((o.letter || 0.3) / S.cap, room / S.wide, (o.h - 0.08) / S.tall);      // metres a point
+    if (id == null) {
+      P.rows.set(same, id = P.n++);
+      const R = P.row, i = id * COLS * 4;
+      const rgb = function (at, hex) { R[at] = (hex >> 16 & 255) / 255; R[at + 1] = (hex >> 8 & 255) / 255; R[at + 2] = (hex & 255) / 255; };
+      R[i] = (S.x + S.w / 2) / AW; R[i + 1] = (S.y + ROW / 2) / AH; R[i + 2] = 1 / (k * AW); R[i + 3] = -1 / (k * AH);
+      R[i + 4] = o.w; R[i + 5] = o.h; R[i + 6] = deep; R[i + 7] = STYLE[style];
+      rgb(i + 8, o.face); R[i + 11] = CBZ.hash01 ? CBZ.hash01(text.length * 7.3, text.charCodeAt(0) || 1, 0x516) : 0.5;
+      rgb(i + 12, o.panel); R[i + 15] = 2 * REACH * k;
+      rgb(i + 16, o.trim); R[i + 19] = 0;
+      R[i + 20] = (S.w / 2 - 0.5) / AW; R[i + 21] = (ROW / 2 - 0.5) / AH; R[i + 22] = 0; R[i + 23] = end;
+      P.tab.needsUpdate = true;
+    }
     const Q = { id: id, two: o.two || 0 };
     const m = new THREE.Mesh(box(o.w, o.h, Q, o.back || 0), P.mat);
     m.castShadow = false; m.receiveShadow = true;
     m.userData.textWidth = S.wide * k;
-    // the same name on a narrower board
-    m.userData.cutTo = function (w) { R[i + 4] = w; P.tab.needsUpdate = true; m.geometry.dispose(); m.geometry = box(w, o.h, Q, o.back || 0); return w; };
     return m;
   }
 

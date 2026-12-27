@@ -180,6 +180,7 @@ const CITY_SHARED_CORE = new Set([
   'src/city/structural.js',
   'src/city/stuntjumps.js',
   'src/city/forms.js',
+  'src/city/machinekit.js',
   'src/city/furniture.js',
   'src/city/roomshade.js',
   'src/city/fitout.js',
@@ -188,6 +189,11 @@ const CITY_SHARED_CORE = new Set([
 
 // Car & vehicle subsystem (needed by escape getaway cars & survival island vehicles)
 const CITY_VEHICLE_KIT = [
+  'src/city/motorbikes.js',
+  'src/city/apronkit.js',
+  'src/city/buses.js',
+  'src/city/caratelier.js',
+  'src/city/carbench.js',
   'src/city/carlamps.js',
   'src/city/carparts.js',
   'src/city/carbody.js',

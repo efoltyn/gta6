@@ -158,7 +158,7 @@
         const wx = fpos.getX(i) + CX, wz = fpos.getZ(i) + CZ;
         const lakeD = Math.hypot(wx - LAKE_X, wz - LAKE_Z);
         // (an estate lays its own lawns: the floor of the wood goes under them)
-        if (CBZ.mansionLand && CBZ.mansionLand(wx, wz, -0.5)) fpos.setY(i, -0.4);
+        if (CBZ.mansionLand && CBZ.mansionLand(wx, wz, -0.5)) fpos.setY(i, -0.08);      // (no deeper: it slopes up to the next corner ten metres outside the wall)
         if (lakeD <= LAKE_R) {
           // A real basin exposes the ONE world-ocean mesh below. Keep every
           // underwater vertex beneath the lowest 0.355m swell so green ground

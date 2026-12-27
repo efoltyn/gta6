@@ -3741,7 +3741,7 @@
   const lookJobs = new Map();                  // key -> the job at it
   const lookWait = [];                         // cars whose cell has come and whose look has not (wakeSlice)
   function* lookSteps(model, style, key) {
-    if (CBZ.cityCarTemplateSteps) { yield* CBZ.cityCarTemplateSteps(style); yield; }
+    if (CBZ.cityCarTemplateSteps) { yield* CBZ.cityCarTemplateSteps(style, model); yield; }
     if (_bodyTpl.has(key)) return true;
     const tpl = yield* finishSteps(style, model);
     if (!_bodyTpl.has(key)) _bodyTpl.set(key, tpl);

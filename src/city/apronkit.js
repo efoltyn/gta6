@@ -290,9 +290,9 @@
   // a street body's loose meshes folded together, its wheels left live
   function fold(root) {
     const wheels = [], by = new Map(); root.traverse((o) => { if (o.userData && o.userData.playerWheel) wheels.push(o); });
-    for (const o of root.children.slice()) { if (!o.isMesh || o.children.length || !o.visible || Array.isArray(o.material) || wheels.indexOf(o) >= 0) continue; const k = o.material.id + "|" + (o.castShadow ? 1 : 0) + "|" + o.renderOrder + "|" + Object.keys(o.geometry.attributes).sort(); (by.get(k) || by.set(k, []).get(k)).push(o); }
+    for (const o of root.children.slice()) { if (!o.isMesh || o.geometry._cbzFar || o.children.length || !o.visible || Array.isArray(o.material) || wheels.indexOf(o) >= 0) continue; const k = o.material.id + "|" + (o.castShadow ? 1 : 0) + "|" + o.renderOrder + "|" + Object.keys(o.geometry.attributes).sort(); (by.get(k) || by.set(k, []).get(k)).push(o); }
     const U = THREE.BufferGeometryUtils; for (const L of by.values()) {
-      if (L.length < 2 || !U) continue; const g = U.mergeBufferGeometries(L.map((o) => { o.updateMatrix(); const q = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); return q.applyMatrix4(o.matrix); })); if (!g) continue; g._shared = true;
+      if (L.length < 2 || !U) continue; const g = U.mergeBufferGeometries(L.map((o) => { o.updateMatrix(); const q = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); return q.applyMatrix4(o.matrix); })); if (!g) continue;      // (its own, so it goes when the airfield is put away; the two cabins of a body, near and far, stay two)
       const m = new THREE.Mesh(g, L[0].material); m.castShadow = L[0].castShadow; m.renderOrder = L[0].renderOrder; m.userData.airsidePart = true; for (const o of L) root.remove(o); root.add(m);
     }
     return wheels;

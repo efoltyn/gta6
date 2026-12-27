@@ -1177,14 +1177,15 @@ export const IN_PAGE_STUDIO = String.raw`(function () {
       try { CBZ.streamTick(true); } catch (_) {}
     }
     // Let streamed houses / storage units / farcull / sun shadow frustum settle cleanly
-    M.setRenderHold(false);
+    // (the game steps, nothing is drawn while it does: a drawn frame costs a second or more without a graphics card, and seven a home made it an hour for one city)
+    M.setRenderHold(true);
     let needSteps = 4;
     if (storagePropId && CBZ.cityStorage && CBZ.cityStorage.unit) {
       const u = CBZ.cityStorage.unit(storagePropId);
       if (u && (!u.resolved || !u.built)) needSteps = 22;
     }
     // Step smoothly; if storage needs ~2s of readyT, run synthetic ticks if possible or short frames
-    await M.waitFrames(Math.min(needSteps, 8));
+    const from0 = Date.now(); await M.waitFrames(Math.min(needSteps, 8)); while (Date.now() - from0 < 900) await M.waitFrames(2);
     if (storagePropId && CBZ.cityStorage && CBZ.cityStorage.unit) {
       const u = CBZ.cityStorage.unit(storagePropId);
       if (u && (!u.resolved || !u.built)) {
@@ -1197,8 +1198,7 @@ export const IN_PAGE_STUDIO = String.raw`(function () {
     if (CBZ.streamTick) {
       try { CBZ.streamTick(true); } catch (_) {}
     }
-    await M.waitFrames(2);
-    M.setRenderHold(true);
+    M.setRenderHold(false); await M.waitFrames(2); M.setRenderHold(true);      // one drawn: what fades, sorts and files itself in the draw does so
 
     // Re-hide any newly streamed cars/peds that spawned nearby
     const cars = CBZ.cityCars || [];
