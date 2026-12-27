@@ -115,8 +115,8 @@
     const s = new THREE.Scene(), q = V.box, n = V.out, yaw = Math.atan2(n.x, n.z);
     s.background = new THREE.Color(0xa9cfe8);
     s.fog = new THREE.Fog(0xbdd8e6, V.dist * 2.2, V.dist * 9);
-    s.add(new THREE.HemisphereLight(0xffffff, 0xffe3cb, 1.8));
-    const sun = new THREE.DirectionalLight(0xfff4df, 2);
+    s.add(new THREE.HemisphereLight(0xdce8f4, 0x9a927c, 0.62));
+    const sun = new THREE.DirectionalLight(0xfff1da, 0.85);
     sun.position.set(n.x + n.z, 1.6, n.z - n.x); s.add(sun);
     const depth = (Math.abs(n.x) * q.w + Math.abs(n.z) * q.d) / 2, g = new THREE.Group();
     g.position.set(q.x, q.y, q.z); g.rotation.y = yaw; s.add(g);
@@ -143,10 +143,10 @@
     if (!m) { cam.near = Math.max(0.2, V.dist - r * 1.9); if (!live) cam.far = V.dist + r * 1.4; cam.updateProjectionMatrix(); }
     const scene = m ? studio(V) : CBZ.scene;
     if (m) scene.add(m);
-    const target = new THREE.WebGLRenderTarget(W, H), was = R.getRenderTarget(), auto = R.autoClear, vis = b.group && b.group.visible;
+    // through the screen's own tone curve, so it looks like the street and links nothing new
+    const target = THREE.screenTarget(new THREE.WebGLRenderTarget(W, H)), was = R.getRenderTarget(), auto = R.autoClear, vis = b.group && b.group.visible;
     let out = null;
     try {
-      target.texture.colorSpace = THREE.SRGBColorSpace;
       if (m && !ready && CBZ.shaderAskScene) { link.set(k, CBZ.shaderAskScene(scene, cam, target)); return "wait"; }
       link.delete(k);
       if (!m) b.group.visible = true;
