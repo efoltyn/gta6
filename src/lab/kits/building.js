@@ -9,6 +9,8 @@
      door     0 -z | 1 +z (default) | 2 -x | 3 +x
      setback  the street's build line (default 1.5)
      retail   1 = a storefront ground storey
+     sky      day | dusk | night: the city's own light at that hour (core/lights.js's tables; default the lab's stage light),
+              the lamps on in the rooms behind the windows after dark
      fit      0 = size the shell from the parcel alone, no fence (the pre-43abc8af
               build): the spill probe must then FAIL a deep grammar
 
@@ -36,6 +38,16 @@ CBZ.lab.kit("building", {
       // color=8a3b26 — the street's wall colour (buildings.js STREET_STYLE.walls)
       color: P.color ? parseInt(String(P.color).replace(/^#|^0x/, ""), 16) : undefined,
     });
+    const SKY = { day: [1.77, 0xfff4e0, 0.50, 0xdcecff, 0x8b8a72, 0x9fc0e6, 0], dusk: [0.36, 0xff8a3a, 0.50, 0xe0b0a0, 0x5a4c48, 0xc89a86, 0.8], night: [0.10, 0x7d93c8, 0.22, 0x2c3c62, 0x161c2c, 0x0a1020, 1] }[P.sky];
+    if (SKY) {
+      const THREE = window.THREE, R = CBZ.renderer;
+      if (CBZ.micro.sun !== CBZ.sun) { CBZ.micro.sun.intensity = 0; if (CBZ.micro.hemiLight) CBZ.micro.hemiLight.intensity = 0; }      // (the stage's own two)
+      CBZ.sun.intensity = SKY[0]; CBZ.sun.color.setHex(SKY[1]); CBZ.hemi.intensity = SKY[2]; CBZ.hemi.color.setHex(SKY[3]); CBZ.hemi.groundColor.setHex(SKY[4]);
+      const T = CBZ.sun.target.position; CBZ.sun.position.set(T.x + 38, T.y + 52, T.z + 34);
+      CBZ.scene.background = new THREE.Color(SKY[5]); if (CBZ.micro.skyDome) CBZ.micro.skyDome.visible = false;
+      if (R) R.toneMappingExposure = 1.16;
+      CBZ.game.mode = "city"; CBZ.nightAmount = CBZ.litAmount = SKY[6];
+    }
   },
   // frame the building and its lot, not the whole street ring
   frame: function (W) { return [W.get("building").root]; },

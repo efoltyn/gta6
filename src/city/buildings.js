@@ -205,6 +205,7 @@
     if (k === _lift || (n > 0 && n < 1 && Math.abs(k - _lift) < 0.01)) return;
     _lift = k;
     for (let i = 0; i < _selfLitMats.length; i++) _selfLitMats[i].emissiveIntensity = _selfLitMats[i]._cbzDayEi * k;
+    if (CBZ.windowGlass) CBZ.windowGlass.night(n);
   }
 
   /* GLASS SITS IN ITS FRAME, AT EVERY RANGE. A pane is 2 cm thick and the
@@ -246,6 +247,7 @@
     ];
     _tintMats.forEach(seatGlass);
     _tintMats.forEach(selfLit);
+    if (CBZ.windowGlass) for (const m of _tintMats) { CBZ.windowGlass.wear(m); if (m._cbzTwin) CBZ.windowGlass.wear(m._cbzTwin); }      // (the sky and the houses opposite in it: city/window_glass.js)
     return _tintMats;
   }
   // VIEW glass: the pane you stand behind to look at the city. The default
@@ -317,6 +319,7 @@
   function turnedGlass(m) {
     let q = _turned.get(m); if (q) return q;
     q = CBZ.shape.paneMat(m); _turned.set(m, q);
+    if (m._cbzGlassWorn) CBZ.windowGlass.wear(q);
     if (m._cbzDayEi != null) { q.emissiveIntensity = m._cbzDayEi; selfLit(q); }
     return q;
   }
@@ -2548,7 +2551,8 @@
     return m;
   }
   const _vcMats = new Map();
-  function vcMat(col) {
+  function vcMat(col, kind) {
+    if (kind && CBZ.wallSkin) return CBZ.wallSkin.mat(col, kind, true);
     let m = _vcMats.get(col);
     if (!m) {
       m = new THREE.MeshLambertMaterial({ color: col, vertexColors: true });
@@ -2698,6 +2702,41 @@
     brick: ["brick", "brick"], masonry: ["brick", "brick"], stone: ["ashlar", "rock"],
     adobe: [null, "dirt"], timber: [null, "wood"],
   };
+  /* WHAT EACH BOX OF A FRONT IS MADE OF (core/wallskin.js draws it: bond, courses, joints, weather). A grammar says it in two
+     words, skin: { field, trim } beside its structure: the field is the wall between the windows, the trim what is laid on it.
+     Which of the two a box is goes by its colour (the field's own, in any shade), what is dark or gilt is metal, and which way
+     its joints run by its shape: a pier is laid in drums, a course is butted end to end, a block too small for a joint has none. */
+  const FIELD_OF = { brick: "brick", masonry: "ashlar", stone: "ashlar", concrete: "concrete", steel: "metal", glassbox: "metal" };
+  function surfacesOf(def, refs, bare) {
+    const WS = CBZ.wallSkin; if (!WS) return null;
+    const K = WS.KIND, say = def && def.skin || null, house = !!(def && def.ownDoor);
+    const field = say && say.field || (def ? FIELD_OF[def.structure] : bare) || "render";
+    const trim = say && say.trim || (house || field === "render" ? "render" : field === "metal" ? "metal" : "stone");
+    const hues = [];
+    for (const h of refs) if (h != null) { const l = skinLum(h) || 0.004; hues.push([((h >> 16) & 255) / 255 / l, ((h >> 8) & 255) / 255 / l, (h & 255) / 255 / l, l]); }
+    const known = new Map();
+    const sort = function (col) {                  // 0 the field, 1 the trim, 2 metal
+      let q = known.get(col); if (q != null) return q;
+      const r = ((col >> 16) & 255) / 255, g = ((col >> 8) & 255) / 255, b = (col & 255) / 255, l = skinLum(col) || 0.004;
+      const own = hues.some(function (h) { return Math.abs(r / l - h[0]) + Math.abs(g / l - h[1]) + Math.abs(b / l - h[2]) < 0.34 && l / h[3] > 0.5 && l / h[3] < 1.9; });
+      const gilt = r > g && g > b && b < r * 0.55 && g > r * 0.66 && l > 0.3;
+      q = own ? 0 : !house && (l < 0.2 || gilt) ? 2 : 1;
+      known.set(col, q); return q;
+    };
+    const kind = function (col, bw, bh, bd) {
+      const L = Math.max(bw, bd), q = sort(col), what = q === 2 ? "metal" : q ? trim : field;
+      if (what === "metal") return K.metal;
+      if (what === "render" || Math.max(L, bh) < 0.4) return K.render;
+      if (what === "brick") return bh < 0.07 ? K.render : K.brick;
+      if (what === "concrete") return bh < 0.3 ? K.render : K.concrete;
+      if (L < 0.9) return bh > 1.2 ? K.pier : K.render;
+      return bh > 0.9 ? K.ashlar : K.band;
+    };
+    kind.wall = K[field] || K.render;
+    return kind;
+  }
+  function skinMat(col, kind) { return kind && CBZ.wallSkin ? CBZ.wallSkin.mat(gradeHex(col), kind) : CBZ.cmat ? CBZ.cmat(gradeHex(col)) : mat(gradeHex(col)); }
+
   /* The skin material of building b at world (wx, wz) — the face nearest the
      point — or its dominant skin with no point. null = no skin recorded (the
      shell is what shows): keep the caller's own material. */
@@ -6103,6 +6142,7 @@
        `wid` across it in the face, `dep` along the face normal (nx, nz).
        Merged per colour into one mesh at the flush, like the deco boxes. */
     const beamList = [];
+    let surf = null;                              // which material a box of the front is (surfacesOf), once the facade has run
     function beam(x0, y0, z0, x1, y1, z1, wid, dep, nx, nz, col) {
       if (!(wid > 0) || !(dep > 0) || !Number.isFinite(x0 + y0 + z0 + x1 + y1 + z1)) return;
       if (Math.hypot(x1 - x0, y1 - y0, z1 - z0) < 0.02) return;
@@ -6127,7 +6167,7 @@
       }
       beamList.length = 0;
       byCol.forEach(function (geos, col) {
-        const matD = CBZ.cmat ? CBZ.cmat(gradeHex(col)) : mat(gradeHex(col));
+        const matD = skinMat(col, surf ? surf(col, 9, 0.2, 9) : 0);
         const geo = (BGU && BGU.mergeBufferGeometries && geos.length > 1) ? BGU.mergeBufferGeometries(geos) : null;
         const list = geo ? [geo] : geos;
         for (const g of list) {
@@ -6145,14 +6185,15 @@
       if (CBZ.facadeOpenings && decoList.length) { yield* paced(CBZ.facadeOpenings.resolveCoplanarSteps(decoList, fixed || null, undefined, late), pace); if (late()) { yield; pace(true); } }
       const decoGeos = new Map();
       for (const r of decoList) {
-        let arr = decoGeos.get(r[6]);
-        if (!arr) { arr = []; decoGeos.set(r[6], arr); }
+        const key = r[6] * 8 + (surf ? surf(r[6], r[3], r[4], r[5]) : 0);
+        let arr = decoGeos.get(key);
+        if (!arr) { arr = []; decoGeos.set(key, arr); }
         arr.push(r[0], r[1], r[2], r[3], r[4], r[5]);
       }
       for (const r of decoList) decoFixed.push([r[0] - r[3] / 2, r[0] + r[3] / 2, r[1] - r[4] / 2, r[1] + r[4] / 2, r[2] - r[5] / 2, r[2] + r[5] / 2]);
       decoList.length = 0;
-      decoGeos.forEach(function (boxes, col) {
-        const matD = CBZ.cmat ? CBZ.cmat(gradeHex(col)) : mat(gradeHex(col));
+      decoGeos.forEach(function (boxes, key) {
+        const matD = skinMat(Math.floor(key / 8), key % 8);
         const n = boxes.length / 6;
         if (BGU && BGU.mergeBufferGeometries && n > 1) {
           const m = new THREE.Mesh(mergedBoxGeometry(boxes, n), matD);
@@ -6346,7 +6387,7 @@
       if (o.emissive) mm = emisMat(col, o.emissive, o.ei || 0.5, !!o.los);
       // the shell's own paint is graded (gradeHex); a caller furnishing the
       // inside through the record's lbox (o.raw, see `built.lbox`) keeps its swatch
-      else { const gc = o.raw ? col : gradeHex(col); mm = o.mat || (o.los ? vcMat(gc) : CBZ.cmat(gc)); }
+      else { const gc = o.raw ? col : gradeHex(col); mm = o.mat || (o.los ? vcMat(gc, o.skin) : CBZ.cmat(gc)); }
       const m = CBZ.Piece ? new CBZ.Piece(unitBoxGeo(!!o.los, ly - bh / 2 <= 0.2), mm, lx, ly, lz, bw, bh, bd) : new THREE.Mesh(unitBoxGeo(!!o.los, ly - bh / 2 <= 0.2), mm);      // (core/piece.js: hidden once it is merged)
       if (!m.isPiece) { m.position.set(lx, ly, lz); m.scale.set(bw, bh, bd); }
       // o.shrink [-x, +x, -y, +y, -z, +z]: the DRAWN box stands that far in
@@ -6465,7 +6506,7 @@
     let roofCrowned = false, dressedId = null, crownBoxesOut = [];
     // the visible wall skin (see THE SKIN). A masonry shell with its textured
     // veneer: every face is that brick/ashlar; the facade kit overrides below.
-    let skin = null;
+    let skin = null, frontHex = null;
     if (MPAL) {
       const mk = MPAL.kind === "ashlar" ? "ashlar" : "brick";
       const sw = gradeHex(MPAL.wall);
@@ -6473,10 +6514,12 @@
         kind: mk === "ashlar" ? "rock" : "brick", masonry: VENEER_ON ? MPAL.id : null };
     }
     let civicOrderRec = null;
+    const bareWall = MPAL ? (MPAL.kind === "ashlar" ? "ashlar" : "brick") : civicF ? "ashlar" : "render";
+    surf = surfacesOf(dressDef, [color], bareWall);       // (for what is stood up while the facade runs; the boxes are told apart by the front it made)
     {
       const bhash = (salt) => (CBZ.hash01 ? CBZ.hash01(ox, oz, salt) : 0.42);
       const addMesh = (geo, col, lx, ly, lz, emissive) => {
-        const mm = emissive ? doorLampMat(col, 1.2) : (CBZ.cmat ? CBZ.cmat(gradeHex(col)) : mat(gradeHex(col)));
+        const mm = emissive ? doorLampMat(col, 1.2) : skinMat(col, surf ? surf(col, 0.5, 3, 0.5) : 0);
         const m = new THREE.Mesh(geo, mm);
         m.position.set(lx, ly, lz);
         m._cbzExterior = true;
@@ -6769,6 +6812,7 @@
       if (dressed) {
         const pk = skinPick(skinAcc, w, d, storeys * FH);
         if (pk) {
+          frontHex = pk.hex;
           const sm = SKIN_OF_STRUCTURE[dressed.structure] || [null, "concrete"];
           skin = { faces: pk.faces.map(function (c) { return c == null ? null : gradeHex(c); }), hex: gradeHex(pk.hex), pattern: sm[0], kind: sm[1], masonry: null,
             mean: skinMean(skinAcc, w, d, storeys * FH, gradeHex(color)) };
@@ -6838,6 +6882,8 @@
     }
 
     const dressedKit = kitDressedDef;
+    surf = surfacesOf(dressedKit, [frontHex, color], bareWall);
+    if (surf) wallOpt.skin = surf.wall;
 
     if (late()) { yield; pace(true); }
     // ---- 2. THE OPENINGS ------------------------------------------------------
@@ -7183,8 +7229,9 @@
     const doorHole = (!opts.garageGround && !opts.showroom) ? { s: doorSide, k: 0, t0: -DOORW / 2, t1: DOORW / 2, y0: 0, y1: doorTop, door: true } : null;
     function wallPiece(f, a0, a1, y0, y1) {
       const n = f.out * (f.halfN - WT / 2);
-      if (f.horiz) lbox((a0 + a1) / 2, (y0 + y1) / 2, n, a1 - a0, y1 - y0, WT, color, wallOpt);
-      else lbox(n, (y0 + y1) / 2, (a0 + a1) / 2, WT, y1 - y0, a1 - a0, color, wallOpt);
+      const m = f.horiz ? lbox((a0 + a1) / 2, (y0 + y1) / 2, n, a1 - a0, y1 - y0, WT, color, wallOpt)
+        : lbox(n, (y0 + y1) / 2, (a0 + a1) / 2, WT, y1 - y0, a1 - a0, color, wallOpt);
+      m._cbzWallOut = f.s;                         // (core/batch.js: the side towards the room is plaster)
       const nlo = f.out > 0 ? f.halfN - WT : -f.halfN, nhi = nlo + WT;
       wallBoxes.push(f.horiz ? [a0, a1, y0, y1, nlo, nhi] : [nlo, nhi, y0, y1, a0, a1]);
     }
@@ -7491,10 +7538,10 @@
     const PARC = shadeHex(color, 0.94), FLASHC = 0x4d4a45, TBAR = 0x7c8084;
     // The +-z runs are FULL building width: they used to span only the slab,
     // which left a WT x WT notch out of the parapet at all four corners.
-    lbox(0, rTop + pp / 2, d / 2 - WT / 2, w, pp, WT, PARC, { los: true });
-    lbox(w / 2 - WT / 2, rTop + pp / 2, slabCz, WT, pp, slabD, PARC, { los: true });
-    lbox(0, rTop + pp / 2, -d / 2 + WT / 2, w, pp, WT, PARC, { los: true });
-    lbox(-w / 2 + WT / 2, rTop + pp / 2, slabCz, WT, pp, slabD, PARC, { los: true });
+    lbox(0, rTop + pp / 2, d / 2 - WT / 2, w, pp, WT, PARC, { los: true, skin: wallOpt.skin });
+    lbox(w / 2 - WT / 2, rTop + pp / 2, slabCz, WT, pp, slabD, PARC, { los: true, skin: wallOpt.skin });
+    lbox(0, rTop + pp / 2, -d / 2 + WT / 2, w, pp, WT, PARC, { los: true, skin: wallOpt.skin });
+    lbox(-w / 2 + WT / 2, rTop + pp / 2, slabCz, WT, pp, slabD, PARC, { los: true, skin: wallOpt.skin });
     dbox(0, rTop + pp + 0.05, d / 2 - WT / 2, w + 0.16, 0.1, WT + 0.16, TRIM);
     dbox(w / 2 - WT / 2, rTop + pp + 0.05, slabCz, WT + 0.16, 0.1, slabD + 0.1, TRIM);
     dbox(0, rTop + pp + 0.05, -d / 2 + WT / 2, w + 0.16, 0.1, WT + 0.16, TRIM);
