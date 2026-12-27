@@ -138,7 +138,7 @@
     for (let j = 0; j <= nv * 2; j++) for (let i = 0; i <= nu; i++) {
       const cu = i + (j & 1 ? 0.5 : 0), cv = j / 2, c = [[cu + 0.5, cv], [cu, cv + 0.5], [cu - 0.5, cv], [cu, cv - 0.5]]; if (c.some((q) => q[0] < -0.001 || q[1] < -0.001 || q[0] > nu + 0.001 || q[1] > nv + 0.001) || (inside && !inside(cu, cv))) continue;
       const n = typeof out === "function" ? out(cu, cv) : out, top = lay(cu, cv, h), E = c.map((q) => lay(q[0], q[1], 0.0005)), M = c.map((q) => lay(lerp(cu, q[0], 0.80), lerp(cv, q[1], 0.80), h * 0.72));
-      for (let e = 0; e < 4; e++) { const f = (e + 1) % 4, w = unit(add(n, unit(sub(mixV(E[e], E[f], 0.5), at(cu, cv))), 0.42)), ne = unit(add(n, unit(sub(E[e], at(cu, cv))), 0.30)), nf = unit(add(n, unit(sub(E[f], at(cu, cv))), 0.30)); B.tri(hide, top, M[e], M[f], n, n, ne, nf); if (!thin) B.quad(dark, M[e], M[f], E[f], E[e], w); if (thread && !thin && (e === 0 || e === 1)) for (const t of [0.2, 0.5, 0.8]) { const a = mixV(M[e], M[f], t - 0.09), b = mixV(M[e], M[f], t + 0.09); B.ribbon(thread, add(a, n, 0.0012), add(b, n, 0.0012), 0.0016, n); } }
+      for (let e = 0; e < 4; e++) { const f = (e + 1) % 4, w = unit(add(n, unit(sub(mixV(E[e], E[f], 0.5), at(cu, cv))), 0.42)), ne = unit(add(n, unit(sub(E[e], at(cu, cv))), 0.30)), nf = unit(add(n, unit(sub(E[f], at(cu, cv))), 0.30)); B.tri(hide, top, M[e], M[f], n, n, ne, nf); if (!thin) B.quad(dark, M[e], M[f], E[f], E[e], w); if (thread && !thin && (e === 0 || e === 1)) for (const t of [0.29, 0.71]) { const a = mixV(M[e], M[f], t - 0.13), b = mixV(M[e], M[f], t + 0.13); B.ribbon(thread, add(a, n, 0.0012), add(b, n, 0.0012), 0.0016, n); } }
     }
   }
 

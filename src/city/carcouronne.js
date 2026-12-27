@@ -203,7 +203,7 @@
 
   let set = null, slim = null;
   function mats(trim, glass) {
-    if (!set) set = { deep: K.matte(0x040506), rib: K.matte(0x1d2024), dark: K.matte(0x0c0e11), carbon: K.lacquer(0x101216), second: K.lacquer(0x0b111b), bright: K.metal(0xd2d6da), mirror: K.metal(0x9fb0bf), polish: K.metal(0xd6d8d9), steel: K.metal(0x8f9499), heat: K.metal(0xa37b4c), enamel: K.lacquer(0x16356f), cognac: K.dye(0x8a4a1f), brown: K.dye(0x4b2712), thread: K.dye(0xe2c69c), dial: K.dye(0x101114), ivory: K.dye(0xe8e2d2), needle: K.dye(0xd2401c), lens: K.lens(), glint: K.glint() };
+    if (!set) set = { deep: K.matte(0x040506), rib: K.matte(0x1d2024), dark: K.matte(0x0c0e11), carbon: K.lacquer(0x101216), second: K.lacquer(0x0b111b), bright: K.metal(0xd2d6da), mirror: K.metal(0x9fb0bf), polish: K.metal(0xd6d8d9), steel: K.metal(0x8f9499), heat: K.metal(0xa37b4c), enamel: K.lacquer(0x16356f), cognac: K.dye(0x5f2c10), brown: K.dye(0x4b2712), thread: K.dye(0xb8966a), dial: K.dye(0x101114), ivory: K.dye(0xe8e2d2), needle: K.dye(0xd2401c), lens: K.lens(), glint: K.glint() };
     if (!phone) return set; if (!slim) slim = Object.assign({}, set, { lens: null, glint: null }); if (trim) slim.deep = slim.rib = slim.dark = trim; void glass; return slim;
   }
   let room = null;
