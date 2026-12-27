@@ -1329,8 +1329,9 @@
   function lipSheets(S) {
     const o = S.roofLip, K = shellTop(S), z0 = S.zRoofR, w = K.sec(z0).pts[K.P.R1][0] * o.w, d = o.d, e = (x) => 1 - Math.pow(Math.abs(x) / w, 4) * 0.35;
     const y0 = (x) => K.at(x, z0 + 0.045)[1], fall = Math.min(0, (K.at(0, z0 + 0.045)[1] - K.at(0, z0 + 0.3)[1]) / 0.255) * 0.7;
-    // (its two ends come down and close on the pillars)
-    const end = (x, q) => { const u = clampN((Math.abs(x) / w - 0.72) / 0.28, 0, 1), z = z0 + q[0]; return u && q[0] < 0 ? u * u * Math.max(-0.10, Math.min(0, K.at(x, z)[1] - y0(x))) : 0; };
+    // (its two ends come down and close on the pillars; over an upright gate there is nothing under them to close on: they stay level)
+    const upright = K.at(0, z0 - d)[1] - y0(0) < -0.13;
+    const end = (x, q) => { const u = clampN((Math.abs(x) / w - 0.72) / 0.28, 0, 1), z = z0 + q[0]; return u && q[0] < 0 ? u * u * (upright ? -0.015 : Math.max(-0.10, Math.min(0, K.at(x, z)[1] - y0(x)))) : 0; };
     const row = (x, L, k) => L.map((q) => [x, y0(x) + end(x, q) + (0.045 - q[0]) * fall + q[1], z0 + q[0] + (q[0] < -0.1 ? k : 0)]);
     return { w: w,
       top: (x) => row(x, [[0.045, 0.002], [0, 0.010], [-d * 0.5 * e(x), 0.013], [-d * e(x), 0.006]], 0),

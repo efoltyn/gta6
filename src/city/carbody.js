@@ -1381,16 +1381,16 @@
 
     /* -- THE DUCT ahead of the rear wheel of a mid-engined car: the skin between
        F and M is left out there (S.holes) and this is what is behind it: a ramp
-       that leaves the door's rear edge flush and runs in, a sill and a lid to it,
-       and at its deep end the black mouth */
+       that leaves the door's rear edge flush and runs in, its sill and a lid, all but the
+       lid black as the mouth at its deep end (the sill in paint caught the sky and read as a shard) */
     if (S.duct) {
       const D = S.duct, cols = zs.filter((z) => z > D.z0 - 1e-4 && z < D.z1 + 1e-4).reverse(), deep = D.depth || 0.10;
       [1, -1].forEach(function (sd) {
         const at = (z, i, k) => { const p = sec(z).pts, u = sstep((D.z1 - z) / (D.z1 - D.z0) * 1.15), a = p[i]; return [sd * (a[0] - (k ? deep * u : 0)), a[1] + (k ? (i === P.F ? 0.012 : -0.012) * u : 0), z]; };
         for (let i = 0; i + 1 < cols.length; i++) {
           const a = cols[i], b = cols[i + 1], F0 = at(a, P.F, 1), F1 = at(b, P.F, 1), M0 = at(a, P.M, 1), M1 = at(b, P.M, 1);
-          quadDir(inner, F0, F1, M1, M0, [sd, 0, 0]);
-          quadDir(inner, at(a, P.F, 0), at(b, P.F, 0), F1, F0, [0, 1, 0]); quadDir(inner, at(a, P.M, 0), at(b, P.M, 0), M1, M0, [0, -1, 0]);
+          quadDir(out, F0, F1, M1, M0, [sd, 0, 0]);
+          quadDir(out, at(a, P.F, 0), at(b, P.F, 0), F1, F0, [0, 1, 0]); quadDir(inner, at(a, P.M, 0), at(b, P.M, 0), M1, M0, [0, -1, 0]);
         }
         const z = cols[cols.length - 1], f = at(z, P.F, 1), m = at(z, P.M, 1), fo = at(z, P.F, 0), mo = at(z, P.M, 0), e = 0.012;
         quadDir(out, [f[0], f[1], z + e], [fo[0], fo[1], z + e], [mo[0], mo[1], z + e], [m[0], m[1], z + e], [0, 0, 1]);
