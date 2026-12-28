@@ -202,8 +202,57 @@
   }
 
   // ---- build the static registry once, memoised on the arena -----------------
-  CBZ.cityClearParcel = function (A, lots, landLots, cx, cz, w, d, skipRoad) {
+  // A search tries thousands of frontages against the same road network.
+  // Keep a local index for that pass only, including the new plots as they
+  // are claimed. Use the original exact overlap checks *before* asking for
+  // nine water samples and five floor heights on an already occupied site.
+  CBZ.cityParcelFilter = function (A, lots, landLots) {
+    const cells = new Map();
+    const cell = n => Math.floor(n / 96);
+    const key = (i, j) => i * 65536 + j;
+    const add = (x, z, w, d, road) => {
+      if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(w) || !Number.isFinite(d)) return;
+      const box = { x, z, w, d, road };
+      for (let i = cell(x - w); i <= cell(x + w); i++) {
+        for (let j = cell(z - d); j <= cell(z + d); j++) {
+          const k = key(i, j);
+          let list = cells.get(k);
+          if (!list) cells.set(k, list = []);
+          list.push(box);
+        }
+      }
+    };
+    for (const r of A.roads || []) {
+      const half = (r.w || 14) / 2 + 3, length = (r.len || 100) / 2 + 3;
+      add(r.x, r.z, r.vertical ? half : length, r.vertical ? length : half, r);
+    }
+    let placed = 0;
+    return function (cx, cz, w, d, skipRoad) {
+      if (!Number.isFinite(cx) || !Number.isFinite(cz) || !Number.isFinite(w) || !Number.isFinite(d)) return false;
+      while (placed < lots.length) {
+        const l = lots[placed++];
+        add(l.cx, l.cz, (l.w || 24) / 2 + 3, (l.d || 24) / 2 + 3, null);
+      }
       const hw = w / 2 + 4, hd = d / 2 + 4;
+      for (let i = cell(cx - hw); i <= cell(cx + hw); i++) {
+        for (let j = cell(cz - hd); j <= cell(cz + hd); j++) {
+          const list = cells.get(key(i, j));
+          if (!list) continue;
+          for (const b of list) {
+            if (b.road && b.road === skipRoad) continue;
+            if (Math.abs(cx - b.x) < hw + b.w && Math.abs(cz - b.z) < hd + b.d) return false;
+          }
+        }
+      }
+      for (const r of A.regions || []) {
+        if (!r || r.kind !== "rect") continue;
+        if (r.biome === "airport" || r.biome === "military" || r.biome === "prison" || r.biome === "speedway") {
+          if (cx + hw > r.minX - 10 && cx - hw < r.maxX + 10 && cz + hd > r.minZ - 10 && cz - hd < r.maxZ + 10) return false;
+        }
+      }
+      for (const l of landLots) {
+        if (Math.abs(cx - l.cx) < hw + l.w / 2 + 12 && Math.abs(cz - l.cz) < hd + l.d / 2 + 12) return false;
+      }
       if (CBZ.cityWaterAt) {
         try {
           for (const sx of [-1, 0, 1]) for (const sz of [-1, 0, 1]) {
@@ -221,26 +270,12 @@
           }
         } catch (e) {}
       }
-      for (const r of A.roads || []) {
-        if (r === skipRoad) continue;
-        const rhx = r.vertical ? (r.w || 14) / 2 + 3 : (r.len || 100) / 2 + 3;
-        const rhz = r.vertical ? (r.len || 100) / 2 + 3 : (r.w || 14) / 2 + 3;
-        if (Math.abs(cx - r.x) < hw + rhx && Math.abs(cz - r.z) < hd + rhz) return false;
-      }
-      for (const r of A.regions || []) {
-        if (!r || r.kind !== "rect") continue;
-        if (r.biome === "airport" || r.biome === "military" || r.biome === "prison" || r.biome === "speedway") {
-          if (cx + hw > r.minX - 10 && cx - hw < r.maxX + 10 && cz + hd > r.minZ - 10 && cz - hd < r.maxZ + 10) return false;
-        }
-      }
-      for (const l of lots) {
-        if (Math.abs(cx - l.cx) < hw + (l.w || 24) / 2 + 3 && Math.abs(cz - l.cz) < hd + (l.d || 24) / 2 + 3) return false;
-      }
-      for (const l of landLots) {
-        if (Math.abs(cx - l.cx) < hw + l.w / 2 + 12 && Math.abs(cz - l.cz) < hd + l.d / 2 + 12) return false;
-      }
       return true;
     };
+  };
+  CBZ.cityClearParcel = function (A, lots, landLots, cx, cz, w, d, skipRoad) {
+    return CBZ.cityParcelFilter(A, lots, landLots)(cx, cz, w, d, skipRoad);
+  };
 
   function ensureRegistry() {
     const A = CBZ.city && CBZ.city.arena;
@@ -364,7 +399,7 @@
     // suburb parcels) so players can buy raw land and immediately build a hangar,
     // garage, helipad, or full compound with zero demolition needed.
     const landLots = [];
-    const landOk = (cx,cz,w,d,skipRoad) => CBZ.cityClearParcel(A,lots,landLots,cx,cz,w,d,skipRoad);
+    const landOk = CBZ.cityParcelFilter(A, lots, landLots);
     const addLandParcel = function (idKey, name, addr, cx, cz, w, d, price, blurb, side) {
       if (byId[idKey]) return;
       const lot = {

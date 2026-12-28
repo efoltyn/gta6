@@ -449,11 +449,11 @@
      POLE, or charArmTo leaves the hand off target, solveArm below does it
      exactly. Returns the hand point's residual in metres. */
   const _hp = new THREE.Vector3(), _hs = new THREE.Vector3(), _ht = new THREE.Vector3();
-  function handTo(ch, arm, point, k, pole) {
+  function handTo(ch, arm, point, k, pole, steady) {
     if (!ch.parts) return null;
     const part = arm === "l" ? ch.parts.la : ch.parts.ra;
     if (!part) return null;
-    if (!pole && CBZ.charArmTo) {
+    if (!steady && !pole && CBZ.charArmTo) {
       const sock = ch.sockets && (arm === "l" ? ch.sockets.leftHand : ch.sockets.rightHand);
       const ud = part.userData, old = ud._armRestZ;
       ud._armRestZ = ud.pushMax && ud.pushFrom != null ? ud.pushFrom : part.position.z;      // (from where the shoulder sat, not from where the last solve left it)
@@ -1132,7 +1132,9 @@
         // Release the striking wrist. His other hand still pulls at the grip.
         S.handsA2[1] = "jaw"; S.mixA[1] = b.drive;
         if (b.t < 0.43) S.gA[1] = "fist";
-        S.kT[0] *= 1 - smooth(b.t / 0.08) * (1 - smooth((b.t - 0.42) / 0.13));
+        // Move his freed hand up to protect the cheek. Blending the wrist
+        // IK out to idle here used to fling the whole arm to his side.
+        b.guard = smooth(b.t / 0.115) * (1 - smooth((b.t - 0.38) / 0.17));
       }
     },
     place(S, o) {
@@ -2304,6 +2306,7 @@
     const reachMax = lunge ? S.work + CBZ.arrest.LUNGE.REACH
       : def.pull ? (def.pullReach || 8) : S.work + (def.close || 1.0) + (def.needDown || ground ? 1.8 : 0) + (opts.far ? (opts.far > 1 ? +opts.far : 2.6) : 0);
     if (!from && ll > reachMax) return null;
+    if (verb === "grab" && V.strikeOf?.(a)) V.cancelStrike(a);
     if (lunge) lungeBegin(S);
     if (ground) groundPrep(S);
     // the ring line on his wrists, measured once, so the arms are solved to
@@ -2330,6 +2333,7 @@
     if (ph === "align" || (ph === "drive" && S.from)) {
       // from here on the verb has him: capture where he was so align can blend
       const T = S.T;
+      if (S.verb === "grab" && V.strikeOf?.(S.t)) V.cancelStrike(S.t);
       if (S.wasDown && !S.ground) rootToHeels(T);
       S.x0.x = T.pos.x; S.x0.y = T.pos.y; S.x0.z = T.pos.z; S.x0.yaw = T.yaw();
       const g = T.ch.group;
@@ -2697,10 +2701,25 @@
         S.resT[h] = -1;
         if (!name || S.tFree || !(S.kT[h] > 0.001)) continue;
         contactPoint(A.ch, name, S.pT[h], true);
-        S.resT[h] = handTo(T.ch, h === 0 ? "l" : "r", S.pT[h], S.kT[h]);
+        if (h === 0 && S.gripHit?.guard) {
+          const yaw = T.yaw(), co = Math.cos(yaw), si = Math.sin(yaw);
+          contactPoint(T.ch, "collarL", _V, true);
+          _V.x += co * 0.16 + si * 0.09;
+          _V.y += 0.10;
+          _V.z += co * 0.09 - si * 0.16;
+          S.pT[h].lerp(_V, S.gripHit.guard);
+          S.onT[h] = false;
+        }
+        S.resT[h] = handTo(T.ch, h === 0 ? "l" : "r", S.pT[h], S.kT[h], null, S.verb === "grab");
       }
     }
     if (CBZ.lockCharacterHips) { CBZ.lockCharacterHips(A.ch); if (!S.tFree) CBZ.lockCharacterHips(T.ch); }
+    // The contact pose twists the waist after locomotion has placed the
+    // thighs. Reattach both sides to the final pelvis before rendering.
+    if (CBZ.charLegRoots && S.verb === "grab") {
+      CBZ.charLegRoots(A.ch);
+      if (!S.tFree) CBZ.charLegRoots(T.ch);
+    }
     if (A.ch.verbHold) { A.ch.verbHold.k = Math.max(S.kA[0], S.kA[1]); }
     if (T.ch.verbHold) { T.ch.verbHold.k = Math.max(S.kA[0], S.kA[1]); }
   }

@@ -342,6 +342,17 @@
         out.push(cur); cur = words[i];
         if (out.length === max) { cur = ""; break; }
       } else cur = t;
+      // News can include player-entered names wider than a whole column.
+      if (max === Infinity && cur === words[i] && ctx.measureText(cur).width > maxW) {
+        let part = "";
+        for (const ch of cur) {
+          if (part && ctx.measureText(part + ch).width > maxW) {
+            out.push(part); part = "";
+          }
+          part += ch;
+        }
+        cur = part;
+      }
     }
     if (cur && out.length < max) out.push(cur);
     return out;
@@ -649,8 +660,8 @@
         if (big) { framed(pic.cv, 24, y + h, CW - 48, 250, 20); h += 266; }
         const w = CW - 56 - (pic && !big ? 150 : 0), x = 28; tag(s, x, y + h); h += 30;
         font(big ? 36 : 28, "800"); ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.textBaseline = "top"; const lh = big ? 43 : 35;
-        lines(s.h, w, 3).forEach(function (l) { ctx.fillText(l, x, y + h); h += lh; });
-        if (s.sub) { font(24, "500"); ctx.fillStyle = C.dim; lines(s.sub, w, 2).forEach(function (l) { ctx.fillText(l, x, y + h + 2); h += 31; }); }
+        lines(s.h, w, Infinity).forEach(function (l) { ctx.fillText(l, x, y + h); h += lh; });
+        if (s.sub) { font(24, "500"); ctx.fillStyle = C.dim; lines(s.sub, w, Infinity).forEach(function (l) { ctx.fillText(l, x, y + h + 2); h += 31; }); }
         if (pic && !big) { framed(pic.cv, CW - 24 - 134, y + 20, 134, 108, 14); h = Math.max(h, 134); }
         h += 18; ctx.fillStyle = C.line; ctx.fillRect(28, y + h - 1, CW - 56, 2); return h;
       };

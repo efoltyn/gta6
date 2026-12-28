@@ -367,6 +367,7 @@
      (a new life used to inherit a pending arrest or an impeachment) and never
      wiped until a later frame's hydrate happens to notice the ledger. */
   function reset() {
+    _lastPresCrimeT = -1e9;
     g.presWorld = fresh(); teardownRoom();
     _hydrated = null;
     hydrate();
@@ -4299,7 +4300,13 @@
     if (S.impeached || S.arrestArmed) return false;
     return inCountry(h.rec, x, z);
   }
-  let _lastPresCrimeT = -1e9, _lastPresCrimeBannerT = -1e9;
+  let _lastPresCrimeT = -1e9;
+  function reportWarrant(S, lead) {
+    const reason = String(S.arrestWhy || "crimes in office").trim();
+    const charge = reason.charAt(0).toLowerCase() + reason.slice(1);
+    CBZ.news?.push?.(lead, { kind:"breaking", rank:3, cat:"POLITICS", look:"politics",
+      sub:"Former president charged with " + charge, phone:true });
+  }
   // Smart political & institutional consequences when the sitting President
   // commits a witnessed crime inside their own country — replacing GTA street
   // wanted stars with scandal, approval shock, Secret Service & police loyalty
@@ -4359,23 +4366,20 @@
     const serious = isKill || isCopHit || stars >= 2;
     if (serious && nowMs - _lastPresCrimeT > 4500) {
       _lastPresCrimeT = nowMs;
-      const headline = isCopKill ? "President implicated in shooting of police officer"
-        : isKill ? "Eyewitnesses report President involved in fatal shooting"
-        : isCopHit ? "President clashes with law enforcement"
-        : "Scandal erupts after presidential " + label.toLowerCase();
-      const subLine = "Scandal " + Math.round((p && p.scandal) || 0) + "% · Approval " + Math.round(h.rec.approval || 0) + "%";
-      emitEvent("act", {
-        verb: isKill ? "kill" : "scandal", by: "self", agent: "the President", count: 1,
-        news: true, breaking: isKill || isCopHit, headline: headline,
-        sub: subLine,
-        reactions: [],
-      });
-      if (nowMs - _lastPresCrimeBannerT > 7000) {
-        _lastPresCrimeBannerT = nowMs;
-        big(isCopKill ? "CONSTITUTIONAL CRISIS — OFFICER KILLED"
-          : isKill ? "SCANDAL — PUBLIC KILLING"
-          : "SCANDAL — " + label.toUpperCase());
-        news(headline + " (" + subLine + ")");
+      // Death records carry the actual weapon, place and count. Don't turn
+      // every reported death into gunfire or publish the internal scandal score.
+      const firing = type === "shots-fired";
+      const lead = type === "grand-theft-police" ? "President steals police cruiser"
+        : type === "assault-officer" ? "President accused of assaulting police officer"
+        : type === "aircraft-hijacking" ? "President accused of hijacking aircraft"
+        : type === "kidnapping" ? "President faces kidnapping allegations" : null;
+      emitEvent("act", { verb:isKill ? "kill" : "scandal", by:"self", agent:"the President",
+        count:1, news:!!lead, breaking:isCopHit, headline:lead, reactions:[] });
+      if (firing && !CBZ.news?.stories?.().some(s => s.tag === "pres:shots" && s.casualties && CBZ.news.age(s) < 90)) {
+        const r = mansionSite()?.rect;
+        const at = r && info.x > r.minX - 35 && info.x < r.maxX + 35 && info.z > r.minZ - 35 && info.z < r.maxZ + 35;
+        CBZ.news?.push?.("Witnesses report president opening fire" + (at ? " near the White House" : ""),
+          { tag:"pres:shots", kind:"breaking", cat:"NATION", rank:2, look:"police", at:{x:info.x,z:info.z} });
       }
     }
     // 3) Real-time institutional escalation (impeachment & emergency removal)
@@ -4387,8 +4391,7 @@
     const d = day();
     if (!auth && S.impeachDay == null && (sc >= 55 || congImp >= 30 || ssL < 45 || polL < 45 || violent >= 2)) {
       S.impeachDay = d + 2;
-      emitEvent("impeach", { day: S.impeachDay, scandal: sc, approval: h.rec.approval || 0 });
-      big("ARTICLES OF IMPEACHMENT FILED");
+      emitEvent("impeach", { day: S.impeachDay, scandal: sc, approval: h.rec.approval || 0, emergency:true });
       orders("Chief of Staff", "Congress just filed emergency articles after what happened, sir. The Secret Service and police are wavering.", 2);
     }
     // Breaking point: Emergency 25th Amendment / Cabinet & Marshals removal
@@ -4401,12 +4404,10 @@
       rec.office.holder = rec.office.deputy || null;
       rec.office.deputy = null;
       rec.vacuum = rec.office.holder ? null : d;      // the Vice President has it: no vacuum
-      big(auth ? "INSTITUTIONAL REVOLT — DEPOSED" : "REMOVED FROM OFFICE — WARRANT ISSUED");
-      news(auth ? "Security forces refuse orders and depose the ruler. A warrant is issued."
-        : "Emergency removal invoked. Secret Service stands down; federal marshals move to arrest the former President.");
       S.arrestArmed = true; S.arrestT = 0;
       S.arrestWhy = isCopKill ? "Murder of a police officer" : "High crimes in office";
       S.arrestTitle = auth ? "DEPOSED" : "REMOVED FROM OFFICE";
+      reportWarrant(S, auth ? "Security forces depose leader" : "Cabinet removes president from office");
       orders("Marshals Service", "You are stripped of office. Surrender or flee — the warrant is live.", 2);
     }
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
@@ -4442,7 +4443,6 @@
       if (bad && S.impeachDay == null) {
         S.impeachDay = d + 2;
         emitEvent("impeach", { day: S.impeachDay, scandal: scandal, approval: approval });
-        big("ARTICLES OF IMPEACHMENT FILED");
         orders("Chief of Staff", "They've filed articles, sir. The Senate votes " + inWords(2) + ".", 2);
       } else if (S.impeachDay != null && !bad) {
         S.impeachDay = null;
@@ -4464,9 +4464,8 @@
         rec.office.holder = rec.office.deputy || null;
         rec.office.deputy = null;
         rec.vacuum = rec.office.holder ? null : d;      // the Vice President has it: no vacuum
-        big("CONVICTED, REMOVED FROM OFFICE");
-        news("The Senate convicts. The presidency is stripped; the marshals have a warrant.");
         S.arrestArmed = true; S.arrestT = 0; S.arrestWhy = "Corruption in office";
+        reportWarrant(S, "Senate votes to convict and remove impeached president");
         orders("Marshals Service", "You have " + ARREST_GRACE_SEC + " seconds to surrender at the Mansion. Cross the border and you are a fugitive instead.", 2);
       }
     } else if (S.wasPresident && S.lastSeatId && CBZ.polity && CBZ.polity.get) {
@@ -5139,6 +5138,7 @@
       if (S.arrestArmed) return false;
       S.arrestArmed = true; S.arrestT = 0; S.arrestWhy = why || "Crimes in office"; S.arrestTitle = title || null;
       if (impeached) S.impeached = true;
+      reportWarrant(S, impeached ? "Senate votes to convict and remove impeached president" : "Warrant issued for former president’s arrest");
       if (!S.lastSeatId) { const h = seat(); if (h) S.lastSeatId = h.id; }
       orders("Marshals Service", "You have " + ARREST_GRACE_SEC + " seconds to surrender. Cross the border and you are a fugitive instead.", 2);
       return true;

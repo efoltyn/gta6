@@ -1134,8 +1134,9 @@
      are out when you arrive have theirs, but the first man to put on his hard hat, or
      the first patrol to turn up in helmets, had it cut and fitted while you looked
      (27 ms in one step, phone profile). One already made costs nothing here. */
-  if (CBZ.beforePlay) [["hardhat", "m"], ["peaked", "m", "police"], ["peaked", "f", "police"], ["ballistic", "m"], ["milcap", "m"],
-    ["peaked", "m", "chauffeur"], ["beanie", "m"], ["hood", "m"]].forEach(function (h) {
+  // Civilian hats are already cut in pieces before their wearers are
+  // revealed. Only warm the immediate work and response uniforms here.
+  if (CBZ.beforePlay) [["hardhat", "m"], ["peaked", "m", "police"], ["peaked", "f", "police"], ["ballistic", "m"], ["milcap", "m"]].forEach(function (h) {
     for (const far of [1, 0]) CBZ.beforePlay(function () { if (CBZ.headwear && CBZ.economyMode && CBZ.economyMode()) CBZ.headwear.geometry(h[0], h[1], h[2] || "", far); });
   });
 
@@ -1150,7 +1151,7 @@
     const HU = CBZ.human, HW = CBZ.headwear;
     // the heads a street is full of (a near face is one man's own, and made for him)
     if (HU && HU.geometry && CBZ.faces) for (const tier of [1, 2]) for (const form of ["m", "f", "t"]) for (const heritage of CBZ.faces.HER) { HU.geometry.head(CBZ.faces.idOf({ form, heritage, seed: 61 }), 0, tier, 0, 0); yield; }
-    if (HW && HW.ahead) yield* HW.ahead(CBZ.deviceClass === "phone" ? HATS_AHEAD.slice(0, 9) : HATS_AHEAD);
+    if (HW && HW.ahead) yield* HW.ahead(CBZ.deviceClass === "phone" ? HATS_AHEAD.slice(0, 10) : HATS_AHEAD);
   };
   CBZ.cityHatsAhead = aheadSteps;
   if (CBZ.onUpdate) CBZ.onUpdate(34.86, function () {

@@ -37,7 +37,7 @@
 <link rel="stylesheet" href="css/gunsmith.css?v=range1226">
 </head>
 <body class="campaign-build">
-<script src="src/core/loadscreen.js?v=real1227"></script>
+<script src="src/core/loadscreen.js?v=real1227+speed2"></script>
 <script>
 /* FIRST PAINT IS THE RIGHT GAME. The #title markup below holds every game's
    card, and with no body.mode-* class the CSS shows the PRISON's (Cell Block
@@ -482,7 +482,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- mountains carved by water, ice and rockfall, their skin and their drawing: Frontier's Frostback Range and Gang City's Mercy Range -->
 <script src="src/world/mountain_carve.js?v=mtn1227"></script>
 <script src="src/world/land_skin.js?v=mtn1227"></script>
-<script src="src/world/range_land.js?v=mtn1227"></script>
+<script src="src/world/range_land.js?v=mtn1227+speed2"></script>
 <!-- Gang City's own: Mount Mercy and the high range behind it (city/biome_snow.js builds the resort on them) -->
 <script src="src/city/snow_range.js?v=mtn1227"></script>
 
@@ -493,9 +493,9 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 ============================================================ -->
 
 <!-- 0. namespace + constants -->
-<script src="src/config.js?v=real1228+pop1209+debug1212+hd1220+mem1220j&frontier1220+guard1220+night1222a+sl1+stories1226+career1226+liftoff1"></script>
+<script src="src/config.js?v=real1228+pop1209+debug1212+hd1220+mem1220j&frontier1220+guard1220+night1222a+sl1+stories1226+career1226+liftoff1+speed2"></script>
 <!-- the programs of the last visit, linked before the world asks for them (core/programbook.js): behind config.js, its book is on the way while the rest is read -->
-<script src="src/core/programbook.js?v=book1224b+liftoff1"></script>
+<script src="src/core/programbook.js?v=book1224b+liftoff1+speed2"></script>
 <!-- CITY SLICES (?slice=name|x,z,r): one piece of Gang City booted as its own world.
      Parses the URL only; with no slice every helper answers "keep". -->
 <script src="src/core/texfree.js?v=perf1224z+mem1220c+mem1220f+shell1222+keep1222"></script>
@@ -550,7 +550,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      tree spawner lays beside its own pools (CBZ.treeFoot) -->
 <script src="src/world/treefoot.js?v=roads-look3"></script>
 <!-- what stands far off until the real thing is built: a streamed place's trees, the snow country's mountains -->
-<script src="src/world/far_stand.js?v=real1227"></script>
+<script src="src/world/far_stand.js?v=real1227+speed2"></script>
 <script src="src/world/forestlook.js?v=wreal0929"></script>
 <script src="src/core/prio.js?v=arch2"></script>
 <script src="src/core/lightpin.js?v=smoke1224a"></script>
@@ -653,7 +653,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      television.js: every set in the game, its channel, its sound, switching it
      over; channels.js, programmes.js: what is on. Before world/lounge.js (the prison dayroom
      set) and every city/ room that hangs a TV. -->
-<script src="src/city/newsroom.js?v=res1224b+motion1226+command1226"></script>
+<script src="src/city/newsroom.js?v=res1224b+motion1226+command1226+speed2"></script>
 <script src="src/city/aerial.js?v=tv1223d+motion1226"></script>
 <script src="src/city/newsstudio.js?v=real1228+gov3"></script>
 <script src="src/city/television.js?v=real1227e"></script>
@@ -703,14 +703,14 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
   <!-- ink in skin: tattoo charts for arms / hands / head, profiles, the FP sync; before character.js (its arm UVs read the chart split) -->
   <script src="src/entities/tattoo.js?v=real1228"></script>
   <!-- shoes by role + the ankle they hang on; before character.js (it fits them at build) -->
-  <script src="src/entities/footwear.js?v=real1228"></script>
+  <script src="src/entities/footwear.js?v=real1228+speed2"></script>
   <script src="src/entities/facedata.js?v=faces1227"></script>
   <script src="src/entities/faces.js?v=faces1227"></script>
-  <script src="src/entities/character.js?v=real1228+sea1224f+career1226+motion1226"></script>
+  <script src="src/entities/character.js?v=real1228+sea1224f+career1226+motion1226+speed2"></script>
   <!-- a back that bends: hips and chest apart, the trunk's cloth laid along the curve between them; after character.js -->
   <script src="src/entities/spine.js?v=1"></script>
   <script src="src/entities/salute.js?v=phone1222a"></script>
-  <script src="src/entities/headwear.js?v=real1228+liftoff1"></script>
+  <script src="src/entities/headwear.js?v=real1228+liftoff1+speed2"></script>
   <!-- real jewelry (PBR metal, brilliants, draped link chains, pendants): before watch.js (its metals) and bling.js -->
   <script src="src/entities/jewelry_kit.js?v=real1228+mem1220b+freedom1226"></script>
   <!-- sunglasses FITTED to the head they are worn on (every pair: bling, the detail kit, the portrait, warlord); after character.js + jewelry_kit.js (its street environment) -->
@@ -738,7 +738,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/entities/moves.js?v=real1228"></script>
 <!-- THE FEET PLANT (entities/gait.js): cadence, stride and the planted-foot
      leg solve every human walks with; animChar calls it (after moves.js). -->
-<script src="src/entities/gait.js?v=real1228+floors1209+motion1226+marks1227"></script>
+<script src="src/entities/gait.js?v=real1228+floors1209+motion1226+marks1227+speed2"></script>
 <script src="src/entities/jostle.js?v=war1226a+floors1209+motion1226"></script>
 <!-- CBZ.bodyDoors: PEOPLE OPEN DOORS, every game. A body walking a route
      through a shut door opens it if cleared (the city door kit, the prison
@@ -758,7 +758,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      body; and what the kit stops (systems/armour.js, CBZ.armour.resolve). -->
 <script src="src/warlord/camo.js?v=slices1+slice1224"></script>
 <script src="src/systems/armour.js?v=inf1028c+range1226"></script>
-<script src="src/entities/combatkit.js?v=real1228+motion1226"></script>
+<script src="src/entities/combatkit.js?v=real1228+motion1226+speed2"></script>
 <!-- NPC War's country table (pure data, no DOM): with it combatKit.nation(id)
      answers for every real army's issue kit, so a city character can wear any
      of them (city/hitman_m_army.js dresses a private army in one). -->
@@ -768,12 +768,12 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      with its clips baked into a bone texture; LOD1/LOD2 are the rig's own
      tiers, LOD3 impostors rendered from it. mob.js, the arena seats and the
      race grandstands draw through it. Lazy: bakes on first use. -->
-<script src="src/entities/crowdgpu.js?v=real1228+mem1220b"></script>
+<script src="src/entities/crowdgpu.js?v=real1228+mem1220b+speed2"></script>
 <!-- THE ONE CROWD STORE (entities/crowdstore.js): every crowd member is a row
      of typed arrays (position, clip, look, affiliation, alive/hurt/dead). It
      draws through crowdgpu.js, takes every blast, round, car and nuke through
      one damage path, and counts the dead for the news. After crowdgpu. -->
-<script src="src/entities/crowdstore.js?v=real1228+blast1224+crs1226"></script>
+<script src="src/entities/crowdstore.js?v=real1228+blast1224+crs1226+speed2"></script>
 <!-- CBZ.verbs: THE ONE library of what two people do to each other with their
      hands, for every game: grab, carry, throw, shove, tackle, cuff, frisk,
      drag, escort, choke, shield, mug (verbs.js), the bodies both of them wear
@@ -784,7 +784,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      size), the cuffs the cuff verb closes on a wrist, the open pair in an
      officer's hand and the case on a cop's / prison officer's duty belt. -->
 <script src="src/entities/handcuffs.js?v=real1227d"></script>
-<script src="src/systems/verbs.js?v=real1228+fix1214+career1226+motion1226"></script>
+<script src="src/systems/verbs.js?v=real1228+fix1214+career1226+motion1226+speed2"></script>
 <!-- CBZ.arrest: getting arrested is a contest, not a cutscene. The one rule
      (compliant / subdued / outnumbered-from-behind), the struggle's odds, the
      committed tackle lunge, the taser, and the one physical take of the
@@ -799,9 +799,9 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- a hurt man's own hands (ribs, a sling, on his knees), and hands on a litter -->
 <script src="src/entities/hurtposes.js?v=real1227"></script>
 <script src="src/entities/prisonposes.js?v=real1228"></script>
-<script src="src/entities/meleeposes.js?v=real1228+motion1226"></script>
+<script src="src/entities/meleeposes.js?v=real1228+motion1226+speed2"></script>
 <script src="src/entities/officerbody.js?v=real1228"></script>
-<script src="src/systems/verbs_strike.js?v=real1228+beach1207+fall1208+mem1220e+career1226+shops1226+motion1226"></script>
+<script src="src/systems/verbs_strike.js?v=real1228+beach1207+fall1208+mem1220e+career1226+shops1226+motion1226+speed2"></script>
 <script src="src/systems/wrestle.js?v=real1228"></script>
 <script src="src/entities/riflefight.js?v=h2h1225"></script>
 <script src="src/entities/bladefight.js?v=war1225f"></script>
@@ -881,7 +881,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- ONE prison flashlight model: held guard tool, physical death drop and
      inventory thumbnail all consume this factory. -->
 <script src="src/weapons/flashlight.js?v=dark1222e"></script>
-<script src="src/systems/actorweapons.js?v=real1228+floors1209+fix1214+range1226"></script>
+<script src="src/systems/actorweapons.js?v=real1228+floors1209+fix1214+range1226+speed2"></script>
 <script src="src/city/weapon_thumbnails.js?v=stall1022"></script>
 <script src="src/systems/holsterprops.js?v=real1228+arms1208"></script>
 <!-- THE OFF HAND ACTUALLY HOLDS THE GUN, AND RELOADS IT. Solves the
@@ -924,7 +924,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/entities/keycard.js?v=real1228"></script>
 <!-- Shared NPC identity/placement layer: jail actors, city scenes and moving
      aircraft passengers request real actors through one reusable contract. -->
-<script src="src/entities/npclife.js?v=real1228+slump1209-nb18+air24+career1226"></script>
+<script src="src/entities/npclife.js?v=real1228+slump1209-nb18+air24+career1226+speed2"></script>
 <!-- THE CARS: the yard sorts itself by race (heritage -> car), no colours.
      Before npc.js (its key holders are indexed by car) and ai.js. -->
 <script src="src/systems/prisoncars.js?v=real1227b+jail4"></script>
@@ -1198,7 +1198,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      thread cannot repaint during that). Must load BEFORE state.js, which
      shows it, and before the city modules that call CBZ.bootStep(). -->
 <script src="src/systems/bootprogress.js?v=real1227b+career1226"></script>
-<script src="src/systems/state.js?v=real1227b+net1224+stories1226+career1226+freedom1226+liftoff1"></script>
+<script src="src/systems/state.js?v=real1227b+net1224+stories1226+career1226+freedom1226+liftoff1+speed2"></script>
 <!-- AN APP GETS INTERRUPTED AND A TAB DOES NOT. WKWebView drops the WebGL
      context under memory pressure and hands it back later; three.js rebuilds
      its own GL resources, but nothing told the GAME, so a hundred survivors
@@ -1240,7 +1240,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      per-frame poll joins the updater sort; feeds the same CBZ.keys/CBZ.cam
      the keyboard + touch layers use. -->
 <script src="src/systems/gamepad.js?v=real1228"></script>
-<script src="src/systems/fpsmode.js?v=real1228+ride2+acoustic1225+career1226+range1226+shops1226+motion1226+liftoff1"></script>
+<script src="src/systems/fpsmode.js?v=real1228+ride2+acoustic1225+career1226+range1226+shops1226+motion1226+liftoff1+speed2"></script>
 <script src="src/systems/surfacehit.js?v=real1227e+mem1220b+mem1220j"></script>
 <script src="src/systems/gunfx.js?v=real1228+range1226"></script>
 <script src="src/systems/intimidate.js?v=big1225+jail4"></script>
@@ -1294,7 +1294,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- SHARK SIM's own front door: hides the shared card in shark mode, lays
      PLAY over the live sea, proxies every original control by id. -->
 <script src="src/modes/shark_title.js?v=real1227b"></script>
-<script src="src/systems/title_hub.js?v=real1228+career1226"></script>
+<script src="src/systems/title_hub.js?v=real1228+career1226+speed2"></script>
 <!-- GUN GAME borrows worlds it never builds: the prison (escape), the disaster
      island (survival). Loads AFTER both so their builders exist. -->
 <script src="src/modes/gungame_docks.js?v=real1227"></script>
@@ -1437,7 +1437,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      shared water shading chunks. MUST load before city/world.js (its buildSea
      reads this) and before city/waterfield.js (its surfaceY delegates here). -->
 <script src="src/world/water_planar.js?v=cityoptics1"></script>
-<script src="src/world/water_spec.js?v=real1228+fl2302+nat1206+city1213+airhz1220+real786ff5+sea1224e+tsn1+cityoptics1"></script>
+<script src="src/world/water_spec.js?v=real1228+fl2302+nat1206+city1213+airhz1220+real786ff5+sea1224e+tsn1+cityoptics1+speed2"></script>
 <script src="src/world/water_shore.js?v=shore1"></script>
 <!-- the tsunami kit shared by the island and the city: the run-up (the flood on the land as a shallow-water flow), the entrained debris, the flood hitting buildings, the drawdown seabed and the aftermath mud -->
 <script src="src/world/tsunami_runup.js?v=sea1+tsn4"></script>
@@ -1456,7 +1456,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/world.js?v=real1228+dts3+gnd1209+city1213+mem1220c&frontier1220+career1226"></script>
 <!-- ONE FLAG SYSTEM (city/flags.js): every nation's design, the cloth shader, poles, staffs, banners, the President's flag designer. Before every file that hangs a flag. -->
 <script src="src/city/flags.js?v=perf1224v+career1226"></script>
-<script src="src/city/country_setup.js?v=country1226+career1226"></script>
+<script src="src/city/country_setup.js?v=country1226+career1226+speed2"></script>
 <script src="src/city/interior_programs.js?v=gauges1227+career1226+harbor1226"></script>
 <!-- office equipment built from its parts (server racks, the drinks machine, ...): interior_programs.js asks for them at build time -->
 <script src="src/city/office_kit.js?v=gauges1227+cash1210"></script>
@@ -1479,8 +1479,8 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      the-hole rects, the facade scan + cut, the no-shared-plane pass and the
      house numbers. Before buildings.js and world/disaster_arena.js (both build
      with it at build time). -->
-<script src="src/city/facade_openings.js?v=real1227+house1122+shops1226"></script>
-<script src="src/city/buildings.js?v=real1228+impact1220b+mem1220k+mem1220l+glass1222+thin1222+riser1222-nb4+slide1224+map1224+career1226+shops1226+harbor1226+crs1226"></script>
+<script src="src/city/facade_openings.js?v=real1227+house1122+shops1226+speed2"></script>
+<script src="src/city/buildings.js?v=real1228+impact1220b+mem1220k+mem1220l+glass1222+thin1222+riser1222-nb4+slide1224+map1224+career1226+shops1226+harbor1226+crs1226+speed2"></script>
 <script src="src/city/helideck.js?v=fac2+roof1206+mrg1206"></script>
 <!-- THE FACADE KIT. facade_kit.js is the registry + the shared vocabulary and
      the seam buildings.js calls (CBZ.dressFacade); city/facades/*.js each
@@ -1851,11 +1851,11 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/systems/bedcover.js?v=real1227b"></script>
 <script src="src/city/adboard.js?v=word1223"></script>
 <script src="src/city/wallads.js?v=real1227+sign1226+career1226"></script>
-<script src="src/city/mode.js?v=real1228+l3d3tw+fall1208+airhz1220+mem1220m+front1221+mn2+book1224+shops1226+street1226+liftoff1"></script>
+<script src="src/city/mode.js?v=real1228+l3d3tw+fall1208+airhz1220+mem1220m+front1221+mn2+book1224+shops1226+street1226+liftoff1+speed2"></script>
 <script src="src/city/economy.js?v=real1228+career1226+range1226+shops1226+freedom1226+motion1226"></script>
 <script src="src/city/trades.js?v=board-101b"></script>
 <script src="src/city/clothes.js?v=real1228+neck1213+armourhats1213+career1226+shops1226+motion1226"></script>
-<script src="src/city/outfits.js?v=real1228+own1+blast1224+career1226+shops1226+raids1226+motion1226"></script>
+<script src="src/city/outfits.js?v=real1228+own1+blast1224+career1226+shops1226+raids1226+motion1226+speed2"></script>
 <script src="src/entities/dutykit.js?v=real1228"></script>
 <script src="src/entities/wornkit.js?v=real1228+book1224+career1226+motion1226"></script>
 <script src="src/entities/chaps.js?v=horse1226"></script>
@@ -1864,7 +1864,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      ladder (warn/order/cuff), witness reports -> wanted, and the "city-law"
      act executor. Pure logic; wanted.js and police.js bind into it. -->
 <script src="src/city/law.js?v=notice1+copcar1209+fc1221-nb11+career1226"></script>
-<script src="src/city/wanted.js?v=real1228+r41d+copcar1209+floors1209-nb18+jail4+blast1224+career1226+range1226"></script>
+<script src="src/city/wanted.js?v=real1228+r41d+copcar1209+floors1209-nb18+jail4+blast1224+career1226+range1226+speed2"></script>
 <script src="src/city/jurisdiction.js?v=career1226"></script>
 <script src="src/city/identity.js?v=perm1+pr4"></script>
 <script src="src/city/worldstate.js?v=r44b+pr4+mem1220h+mem1220m&frontier1220-nb10+range1226+shops1226+freedom1226+street1226+liftoff1"></script>
@@ -1882,7 +1882,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/ownhouse.js?v=ob1227"></script>
 <!-- you hit one of your own (city/ownblow.js) -->
 <script src="src/city/ownblow.js?v=ob1227"></script>
-<script src="src/city/peds.js?v=rush1228+ride3+acoustic1225+career1226+dispatch1226+shops1226+raids1226+freedom1226+motion1226"></script>
+<script src="src/city/peds.js?v=rush1228+ride3+acoustic1225+career1226+dispatch1226+shops1226+raids1226+freedom1226+motion1226+speed2"></script>
 <!-- THE STREET AS A CONFIGURATION OF CBZ.brain: bystanders become witnesses
      (social.crime), react on their own delay through threat.respond, gangs
      retaliate proportionally and rout on brain morale, gang standing is
@@ -2020,7 +2020,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=r55b"></script>
-<script src="src/city/vehicles.js?v=rush1228c+jail4+tsn5-cab1+crash4+career1226+dispatch1226+raids1226+freedom1226+street1226+motion1226+marks1227"></script>
+<script src="src/city/vehicles.js?v=rush1228c+jail4+tsn5-cab1+crash4+career1226+dispatch1226+raids1226+freedom1226+street1226+motion1226+marks1227+speed2"></script>
 <script src="src/city/carinstances.js?v=now1227d+nat3+front1221"></script>
 <script src="src/city/carparks.js?v=real1227+aptflow1209+bagbody1210"></script>
 <script src="src/city/playerair.js?v=fixes63+fx1029+aviation1226+motion1226+command1226"></script>
@@ -2252,7 +2252,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      before interactions.js, whose row renderer prints through it. -->
 <script src="src/city/verbword.js?v=r49c"></script>
 <script src="src/city/interactions.js?v=real1228+ride2+career1226"></script>
-<script src="src/city/peoplewords.js?v=office1+career1226+motion1226"></script>
+<script src="src/city/peoplewords.js?v=office1+career1226+motion1226+speed2"></script>
 <!-- FUEL. The world has been generating "Pump & Go Fuel" lots since long
      before this file — they just had nothing to sell, because no vehicle had
      a tank. Player vehicle only (a hundred NPC cars silently running dry is a
@@ -2339,7 +2339,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/cartrunk.js?v=real1228"></script>
 <script src="src/city/carthings.js?v=r27a"></script>
 <script src="src/city/custody.js?v=real1228+gangvans1208+jail4+career1226"></script>
-<script src="src/city/combat.js?v=real1228+floors1209+glass1213+fix1214+acoustic1225+career1226+range1226+motion1226"></script>
+<script src="src/city/combat.js?v=real1228+floors1209+glass1213+fix1214+acoustic1225+career1226+range1226+motion1226+speed2"></script>
 <!-- B7 — RESOURCES: harvest nodes (needs CBZ.assets/placement/CBZ.CITY
      already loaded, and CBZ.cityEcon's Wood/Stone/Scrap/Hatchet/Pickaxe
      entries above). Loads right after city/combat.js, whose lightAttack/
@@ -2361,7 +2361,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/camera.js?v=deathcam1009"></script>
 <script src="src/city/ragdoll.js?v=real1228+corpse1213+mem1220e+career1226+motion1226"></script>
 <script src="src/city/carstrike.js?v=real1228+chop1222"></script>
-<script src="src/city/zillow.js?v=real1227+civ3+aptflow1209+bagbody1210+city1213&frontier1220+front1221+career1226"></script>
+<script src="src/city/zillow.js?v=real1227+civ3+aptflow1209+bagbody1210+city1213&frontier1220+front1221+career1226+speed2"></script>
 <!-- why-chain storefronts (walk-in, contextual prompts; loaded after their econ/clothes/zillow deps, before core/loop.js + main.js) -->
 <script src="src/city/bank.js?v=real1228+phone3+regbag1208+glass1210+cash1210+aptflow1209+bagbody1210+glass1213+mem1220c-shelf+career1226+freedom1226"></script>
 <!-- WHAT A BANK IS FURNISHED WITH (city/bank_fitout.js, CBZ.bankKit): queue posts
@@ -2699,7 +2699,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- THE PHOTO BOOTH: one offscreen rig that photographs any body in the
      outfit it is ACTUALLY wearing (CBZ.cityMugshot). The hitman contract
      card on the phone shows the mark instead of describing him. -->
-<script src="src/city/mugshot.js?v=real1228"></script>
+<script src="src/city/mugshot.js?v=real1228+speed2"></script>
 <!-- WHAT YOU DROP AND STASH (CBZ.CONFIG.INVENTORY_V2): world item-drop
      pickups, chests you set down and fill by hand (verbs on the chest, no
      grid, no screen), cash bags, and the gun that leaves your hand when you
@@ -2712,12 +2712,12 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      act); phone.js draws it in 3D on a canvas screen and routes taps onto
      the glass. Also the city's one text sink (CBZ.cityPhoneNotify). -->
 <script src="src/city/phone_meet.js?v=invites1"></script>
-<script src="src/city/phone_apps.js?v=real1227e+phone1226+career1226+raids1226+calls1226+dawn1226+motion1226+command1226+liftoff1"></script>
+<script src="src/city/phone_apps.js?v=real1227e+phone1226+career1226+raids1226+calls1226+dawn1226+motion1226+command1226+liftoff1+speed2"></script>
 <script src="src/city/hardware.js?v=r49c+hot1222"></script>
 <!-- HOLLER: who says what about what happened, and what comes of what he says (holler.js); drawn on the phone (holler_screen.js) -->
 <script src="src/city/holler.js?v=real1228"></script>
 <script src="src/city/holler_screen.js?v=war1226a"></script>
-<script src="src/city/phone.js?v=real1228+assist1212+city1213+front1221+fc1221+book1224+citysound1+phone1226+career1226+raids1226+calls1226+dawn1226+freedom1226+liftoff1"></script>
+<script src="src/city/phone.js?v=real1228+assist1212+city1213+front1221+fc1221+book1224+citysound1+phone1226+career1226+raids1226+calls1226+dawn1226+freedom1226+liftoff1+speed2"></script>
 <!-- YOUR ASSISTANT (city/assistant.js): the Assistant contact brings a car you
      own to the kerb near you (a real person drives it in on the road network,
      gets out, walks off) or your helicopter to the nearest pad (a pilot flies
@@ -2729,7 +2729,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/taxi.js?v=gauges1227"></script>
 <!-- A POLICE STATION THAT IS OPEN: who sits and waits, the eyes at the counter, the radio (city/stationlife.js) -->
 <script src="src/city/stationlife.js?v=real1227"></script>
-<script src="src/city/killfeed.js?v=blast1227+career1226"></script>
+<script src="src/city/killfeed.js?v=blast1227+career1226+speed2"></script>
 <!-- THE MORGUE (DEATH_DROPS_V2 / CORPSE_PERSIST / EMS_RESPONSE): what a death
      leaves behind and who comes for it. Wraps cityKillPed + cityHurtCop the
      same way killfeed.js does — so it loads AFTER killfeed, leaving the feed
@@ -2796,7 +2796,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/campaign_ui.js?v=perf1224h"></script>
 <script src="src/city/campaign.js?v=r49c&frontier1220+aviation1226+liftoff1"></script>
 <script src="src/city/cinematics.js?v=real1227d+acoustic1225"></script>
-<script src="src/systems/humancontact.js?v=real1228+fall1208+arms1208+corpse1213-forget-nb20+career1226"></script>
+<script src="src/systems/humancontact.js?v=real1228+fall1208+arms1208+corpse1213-forget-nb20+career1226+speed2"></script>
 <!-- THE ONE ROAD ROUTER (systems/roadgraph.js): the motorcade, the map arrows
      (navigation.js) and every military column (systems/convoy.js, CBZ.convoy:
      the army's "route" order) route on it. Pure maths, loads first. -->
@@ -2817,7 +2817,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      for over 1.5 s at a time. The window is 320 m around the player (peds stop
      drawing at 95 m), marked across frames so a rebuild is never a hitch. -->
 <script src="src/city/pednav.js?v=b2jump1227+chop1222"></script>
-<script src="src/systems/fullmap.js?v=real1227e+sl1+slice1224+map1224-cab1+career1226+freedom1226+command1226"></script>
+<script src="src/systems/fullmap.js?v=real1227e+sl1+slice1224+map1224-cab1+career1226+freedom1226+command1226+speed2"></script>
 
 <!-- cinematic death gore — shared by both games; loads before loop.js so its
      always-updater is in the sort -->
@@ -3056,7 +3056,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- LOWPORT'S HARBOUR (city/lowport_harbour.js): the quay, slipway, jetties and moored boats, fish market and chandlery on the coast east of Lowport, its Harbour Road off the town's main street (landmass order 36; built from kingsport_docks.js's harbour kit). -->
 <script src="src/city/lowport_harbour.js?v=real1227+lo1123+l3d3tp+gnd1209"></script>
 <!-- WHOSE GROUND IS THIS (city/borders.js): every point to one country, derived from the claims the world already makes; CBZ.countryAt / CBZ.countryList / CBZ.countryBorders for the map, the radar and every rule that cares. -->
-<script src="src/city/borders.js?v=spikes3+lands1224+sl1+career1226"></script>
+<script src="src/city/borders.js?v=spikes3+lands1224+sl1+career1226+speed2"></script>
 <script src="src/city/passport.js?v=career1226"></script>
 <!-- REAL CASINOS — order-90 dress pass over every casino lot (mainland Golden
      Ace + composed town casinos): marquee/mast exterior, felt tables with
@@ -3298,7 +3298,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      jail's transport). AFTER govcomplex.js (reads CBZ.govComplexes); every
      other read is feature-detected and lazily retried.
      Revert with ?cfg_PRESIDENCY_V1=0. -->
-<script src="src/city/presidency.js?v=gauges1227+career1226+motion1226+command1226"></script>
+<script src="src/city/presidency.js?v=gauges1227+career1226+motion1226+command1226+speed2"></script>
 <script src="src/city/politics.js?v=r49c+pop1209+city1213"></script>
 <!-- THE PRESIDENT'S WORLD (2026-09-27 rework) — no HUD strip, no mission
      list, no button console. In load order: the office (desk phone that rings
@@ -3309,7 +3309,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      the Mansion when the republic falls. Security (the detail, the gate
      checkpoint, counter-snipers, the panic protocol) lives in protection.js. -->
 <script src="src/city/desk_handset.js?v=1"></script>
-<script src="src/city/president_office.js?v=real1227c+odoor1222b+citysound1+career1226+motion1226+liftoff1"></script>
+<script src="src/city/president_office.js?v=real1227c+odoor1222b+citysound1+career1226+motion1226+liftoff1+speed2"></script>
 <script src="src/city/motorcade.js?v=real1227+gov3+career1226"></script>
 <!-- THE PRESIDENT'S PEOPLE: the office comes staffed; Dismiss is on the
      person (or "I need your resignation" by phone) and costs news, approval,
@@ -3367,8 +3367,8 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/hiding.js?v=fl2312"></script>
 <!-- a street lamp lights the wall behind it: one mesh for all of them (city/lampwall.js) -->
 <script src="src/city/lampwall.js?v=real1227"></script>
-<script src="src/city/perimeter.js?v=crowds2"></script>
-<script src="src/city/president_public.js?v=real1228"></script>
+<script src="src/city/perimeter.js?v=crowds2+speed2"></script>
+<script src="src/city/president_public.js?v=real1228+speed2"></script>
 <script src="src/city/president_show.js?v=r49c"></script>
 <!-- THE COUNTRY TURNS ON ITS PRESIDENT, AND YOU SEE IT COMING (city/dissent.js):
      unrest, an organised movement with a leader, generals meeting, troops
@@ -3382,7 +3382,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      breaches. The one mass crowd for every political crowd (the gate protest,
      a rally the President calls, the Capitol march): everybody in it is a whole
      person, so many as the device carries. -->
-<script src="src/city/mob.js?v=real1228+acoustic1225+turn1226+career1226+shops1226"></script>
+<script src="src/city/mob.js?v=real1228+acoustic1225+turn1226+career1226+shops1226+speed2"></script>
 <script src="src/net/netcrowd.js?v=real1227"></script>
 <!-- THE ORDER TO FIRE ON THE CROWD (city/fireorder.js): you in uniform, a
      crowd (mob.js in Gang City; the town hall on the islands), your officer's
@@ -3585,17 +3585,17 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/core/gfx.js?v=real1227"></script>
 <script src="src/city/localinst.js?v=build1+nat3+lazyint1220+rule1220b+latency1226c"></script>
 <script src="src/core/profile.js?v=real1227d"></script>
-<script src="src/core/fxwarm.js?v=blast1227+mem1220d+mem1220e+mem1220j+book1224b+slice1224+net1224+pilot1226+climb4+cityoptics1+liftoff1"></script>
+<script src="src/core/fxwarm.js?v=blast1227+mem1220d+mem1220e+mem1220j+book1224b+slice1224+net1224+pilot1226+climb4+cityoptics1+liftoff1+speed2"></script>
 <script src="src/city/cctv.js?v=real1227+mem1220l"></script>
 <script src="src/core/city_optics.js?v=cityoptics1"></script>
 <script src="src/core/loop.js?v=now1227d+hd1220+mem1220i+mem1220j+net1224+latency1226c+motion1226+cityoptics1+liftoff1"></script>
-<script src="src/frontier/world.js?v=real1228+sea1224d&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224+jun1224+career1226+freedom1226+sand1227+liftoff1"></script>
+<script src="src/frontier/world.js?v=real1228+sea1224d&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224+jun1224+career1226+freedom1226+sand1227+liftoff1+speed2"></script>
 <script src="src/frontier/far_roads.js?v=blast1227"></script>
-<script src="src/frontier/land.js?v=real1229+sea1224d+jail4+ends1224+sl1+career1226+sand1227"></script>
+<script src="src/frontier/land.js?v=real1229+sea1224d+jail4+ends1224+sl1+career1226+sand1227+speed2"></script>
 <script src="src/frontier/flora.js?v=real1228+marks1227"></script>
 <script src="src/frontier/trees.js?v=real1228+brk2+jun1224+career1226+marks1227"></script>
 <script src="src/frontier/brush.js?v=real1228+sand1227"></script>
-<script src="src/frontier/towns.js?v=real1228+dawn1224+dawn1+jun1224+ends1224+career1226+harbor1226"></script>
+<script src="src/frontier/towns.js?v=real1228+dawn1224+dawn1+jun1224+ends1224+career1226+harbor1226+speed2"></script>
 <script src="src/frontier/far_walls.js?v=real1227+dawn1224+jun1224+ends1224+career1226"></script>
 <script src="src/frontier/far_car_shapes.js?v=real1227+career1226"></script>
 <script src="src/frontier/far_motel.js?v=real1227+career1226"></script>
@@ -3648,7 +3648,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/frontier/nation.js?v=juniper1224+dawn1224+jun1224"></script>
 <script src="src/frontier/kerbside.js?v=1"></script>
 <script src="src/frontier/street.js?v=real1227+sl1+win1226+career1226"></script>
-<script src="src/frontier/street_hats.js?v=hats1"></script>
+<script src="src/frontier/street_hats.js?v=hats1+speed2"></script>
 <script src="src/frontier/harbour.js?v=real1227+dawn1224+sea1224e+sl1+harbor1226"></script>
 <script src="src/frontier/marina.js?v=+sea1224e+sl1+win1226+career1226+harbor1226"></script>
 <script src="src/frontier/hulks.js?v=real1227+win1226+career1226"></script>
@@ -3667,7 +3667,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- into the prison from outside: a visit, a colleague, a charge on the door; and whoever is held there -->
 <script src="src/frontier/jail_visit.js?v=real1227+jail4+wall6+visit2+career1226"></script>
 <script src="src/frontier/port.js?v=real1227+win1226+career1226"></script>
-<script src="src/frontier/dress.js?v=real1227+sl1+motion1226"></script>
+<script src="src/frontier/dress.js?v=real1227+sl1+motion1226+speed2"></script>
 <script src="src/frontier/yards.js?v=real1227"></script>
 <script src="src/frontier/thrift.js?v=perf1224r"></script>
 <script src="src/frontier/law.js?v=real1227+mn3-nb4+dawn1224+career1226"></script>

@@ -216,9 +216,18 @@
       CBZ.captureNewsFrame = null;
     };
   }
+  // Dispatch and HUD notices use these labels. Keep them out of both the
+  // ticker and the phone's notification history, including the star prefix.
+  function statusLine(text) {
+    return /^[\s★☆⭐*]*(?:wanted(?: level)?|crime reported|public crisis|misconduct)(?:$|[ ,:!+*★0-9-])/i.test(text) ||
+      /^(?:bounty|alert|scandal|manhunt)(?:[ ,:!+*★0-9-]*)$/i.test(text);
+  }
   function push(headline, opts) {
     opts = opts || {};
-    const h = short(headline, 76).replace(/([^.])\.$/, "$1");
+    // Keep the actual copy for the scrolling phone. TV has a fixed strap.
+    const full = clean(headline).replace(/([^.])\.$/, "$1");
+    if (statusLine(full)) return false;
+    const h = short(full, 76);
     if (!h || h.length < 4) return false;
     if (opts.key && seenKey(opts.key, opts.hold != null ? opts.hold : 60)) return false;
     const up = h.toUpperCase();
@@ -230,7 +239,7 @@
     }
     if (opts.key) N.keys[opts.key] = CLOCK;
     const s = {
-      h: h, sub: short(opts.sub || "", 80), cat: clean(opts.cat || "").toUpperCase().slice(0, 12),
+      h: h, full, detail: clean(opts.sub), casualties:!!opts.casualties, sub: short(opts.sub || "", 80), cat: clean(opts.cat || "").toUpperCase().slice(0, 12),
       kind: opts.kind === "breaking" ? "breaking" : "story", look: opts.look || null, t: CLOCK, day: day(), tag: opts.tag || null,
       place: opts.place ? short(opts.place, 56) : null, hour: hour(), say: opts.say ? clean(opts.say) : null, here: opts.here ? clean(opts.here) : null, rank: opts.rank != null ? opts.rank | 0 : (opts.kind === "breaking" ? 1 : 0),
       at: whereOf(opts, h), who: opts.who || null, photo: opts.photo || null, flag: opts.flag || null,
@@ -551,15 +560,10 @@
     if (/jail-escape|escape|breakout/.test(t)) return escaped(d);
     if (/^arrest$/.test(t)) SEEN.arrestAt = CLOCK;
     if (/^arrest$/.test(t) && !d.title) return caught(d);
-    if (/^crime$/.test(t) && crimeTold(d)) return true;
-    if (/crime-reported|^crime$/.test(t)) {
-      const lb = clean(d.crime || d.label || "");
-      if (!lb || /trespass|loiter|jaywalk|noise|speeding/i.test(lb)) return false;
-      return aggregate("crime:" + lb.toLowerCase(), d, 90, function (a, first) {
-        if (!first) return;
-        push(cap(lb.toLowerCase()) + " reported" + (a.place ? " in " + a.place : ""), { cat: "CRIME", look: "police", key: "crime:" + lb + a.t0, hold: 5 });
-      });
-    }
+    // Dispatch sends another record whenever a witness finishes calling.
+    // Use the incident or death record. A charge alone has no new facts.
+    if (t === "crime-reported" || t === "wanted") return false;
+    if (t === "crime") return crimeTold(d);
     if (/terror-threat/.test(t)) return push("Terror alert raised in " + homeCity().name, { cat: "SECURITY", look: "police", key: "terror", hold: 180 });
     if (/counterterror/.test(t)) return push("Police move on a terror cell", { cat: "SECURITY", look: "police", key: "ct", hold: 120 });
     if (/emergency/.test(t)) return push("State of emergency declared", { kind: "breaking", cat: "NATION", look: "politics", key: "emerg", hold: 300 });
@@ -570,7 +574,9 @@
       return push("Serious crash" + loc, { cat: "TRAFFIC", look: "traffic", key: "crash", hold: 90 });
     }
     // ---- anything else that carries its own words
-    const own = d.headline || d.title || d.label || null;
+    // A label is the name of a mechanic. Only accept deliberate copy
+    // from an otherwise unrecognised event.
+    const own = d.headline || null;
     if (own && typeof own === "string" && own.length > 6 && !/logged|contract|accepted|completed|\+\$/i.test(own)) {
       return push(own, { kind: d.breaking ? "breaking" : "story", cat: d.cat || "", key: "ev:" + t + ":" + own, hold: 60 });
     }
@@ -639,8 +645,6 @@
     const m = s.match(/^(.+?[.!?])\s+(.+)$/);
     let h = m ? m[1] : s, sub = m ? m[2] : "";
     h = h.replace(/[.]$/, "");
-    if (h.length > 44 && h.indexOf(":") > 8) { sub = h.slice(h.indexOf(":") + 1).trim(); h = h.slice(0, h.indexOf(":")); }
-    if (h.length > 54 && h.indexOf(",") > 8) { sub = h.slice(h.indexOf(",") + 1).trim(); h = h.slice(0, h.indexOf(",")); }
     const lc = s.toLowerCase();
     const look = /war|strike|bomb|army|troops|soldier/.test(lc) ? "war" : /police|arrest|raid|murder|shot|robbed|cell/.test(lc) ? "police"
       : /falls to|district|turf|crew|gang/.test(lc) ? "turf" : /president|mayor|election|vote|senate|court/.test(lc) ? "politics" : null;
@@ -724,18 +728,19 @@
     if (!SEEN.deathInit) {                     // history before we looked is not news
       SEEN.deathInit = true;
       SEEN.deathT = CBZ.now || 0;
-      if (D) for (let i = 0; i < D.length; i++) if (D[i] && D[i].t > SEEN.deathT) SEEN.deathT = D[i].t;
+      if (D) for (const e of D) if (e) { LIVE_DEATHS.add(e); SEEN.deathT = Math.max(e.t, SEEN.deathT); }
     } else if (D && D.length) {
       const by = Object.create(null);
       let newest = SEEN.deathT;
       for (let i = 0; i < D.length; i++) {
         const e = D[i];
-        if (!e || e.you || !(e.t > SEEN.deathT)) continue;
+        if (!e || e.you || LIVE_DEATHS.has(e) || e.t < SEEN.deathT) continue;
+        LIVE_DEATHS.add(e);
         if (e.t > newest) newest = e.t;
         if (e.mass) { if (!intoIncident(e.mass)) massStory(e.mass); continue; }
         const c = e.cause || "unknown";
         // a few rigs dying in the same blast as a crowd are already in its count
-        if (CLOCK - (MASS_AT[c] || -1e9) < 90) continue;
+        if (WARCAUSE.test(c) && CLOCK - (MASS_AT[c] || -1e9) < 90) continue;
         if (WARCAUSE.test(c)) (by[c] = by[c] || []).push(e); else dying(e);
       }
       for (const c in by) deathStory(c, by[c]);
@@ -752,35 +757,82 @@
   const MASS_AT = Object.create(null);
   function num(n) { return String(Math.round(+n || 0)).replace(/\B(?=(\d{3})+$)/g, ","); }
   const CROWD_WORD = { rally: "rally", march: "march", protest: "protest", riot: "riot", stadium: "fight night", race: "race" };
+  function whiteHouseSite() {
+    const sites = CBZ.govComplexes;
+    if (sites) for (const site of sites) if (site?.id === "execmansion" && site.rect) return site;
+    return null;
+  }
+  function casualtyPlace(x, z, place) {
+    const named = /^(?:the )?(?:executive )?(?:mansion|white house)$/i.test(place || "");
+    const r = whiteHouseSite()?.rect;
+    if (r && Number.isFinite(x) && Number.isFinite(z)) {
+      if (x >= r.minX - 35 && x <= r.maxX + 35 && z >= r.minZ - 35 && z <= r.maxZ + 35) return "the White House";
+      if (named) return districtAt(x, z); // the march may have left the gate
+    }
+    return named ? "the White House" : place || districtAt(x, z);
+  }
+  function casualtyAt(place, x, z, spoken) {
+    if (!place) return "";
+    if (place !== "the White House") return (/^(?:downtown|uptown)$/i.test(place) ? " " + place.toLowerCase() : " in " + place);
+    const site = whiteHouseSite(), r = site?.rect, house = spoken ? "the White House" : "White House";
+    if (!r || !Number.isFinite(x) || !Number.isFinite(z)) return " at " + house;
+    if (x < r.minX || x > r.maxX || z < r.minZ || z > r.maxZ) return " outside " + house;
+    // The fence encloses the lawns too. The estate builder publishes the
+    // main building in local coordinates, rotated with the gate.
+    const layout = site.layout, h = layout?.house;
+    if (h && layout.frameFn) {
+      const c = layout.frameFn(h.u,h.v), swap = layout.frame?.side >= 2;
+      if (Math.abs(x-c.x) < (swap ? h.d : h.w)/2 && Math.abs(z-c.z) < (swap ? h.w : h.d)/2) return " inside " + house;
+    }
+    return " on White House grounds";
+  }
+  function presidentialHead(kind, ordered, dead, hurt, protesters, place, cops, x, z) {
+    const at = casualtyAt(place,x,z);
+    const role = cops && dead === cops ? "officer" : protesters && dead === protesters ? "protester" : "person";
+    const people = dead === 1 ? role === "person" ? "one person" : role === "officer" ? "an officer" : "a protester"
+      : num(dead) + (role === "person" ? " people" : " " + role + "s");
+    const injured = hurt ? ", " + num(hurt) + " injured" : "";
+    if (ordered) {
+      const force = ordered === "army" ? "Troops" : ordered === "security" ? "Guards" : "Police";
+      return force + (dead ? " kill " + people : " open fire") + at + " on president's orders" + injured;
+    }
+    if (kind === "run") {
+      if (dead === 1 && !hurt) return "President strikes and kills " + (role === "person" ? "a pedestrian" : people) + at;
+      return "President drives into " + (cops && cops === dead ? "officers" : "crowd") + at +
+        (dead ? ", killing " + num(dead) + (hurt ? " and injuring " + num(hurt) : "") : ", injuring " + num(hurt));
+    }
+    if (kind === "shots") return "President " + (dead ? "shoots and kills " + people : "opens fire") + at + injured;
+    return "President kills " + people + at;
+  }
   function massHeadline(M) {
     const dead = M.dead | 0, hurt = M.hurt | 0;
-    const where = M.place || null;
-    const crowdW = CROWD_WORD[M.crowd] || null;
-    // "Liberty Square rally" / "the Mansion protest" / "a rally"
-    const at = where ? (crowdW ? " at " : " in ") : " at ";
-    const target = where && crowdW ? where + " " + crowdW : where ? where : crowdW ? "a " + crowdW : "a crowd";
-    const tally = hurt > 0 ? (dead > 0 ? num(dead) + " dead, " + num(hurt) + " injured" : num(hurt) + " injured") : num(dead) + " dead";
-    const kills = dead > 0 ? " kills " + num(dead) + (hurt > 0 ? ", " + num(hurt) + " injured" : "") : ", " + num(hurt) + " injured";
-    const who = M.who || (M.crowd === "rally" ? "supporters" : "protesters");
+    const where = casualtyPlace(M.x, M.z, M.place);
+    if ((M.president || M.ordered) && /^(shooting|car)$/.test(M.family)) {
+      return presidentialHead(M.family === "car" ? "run" : "shots", M.ordered && (M.by || "police"), dead, hurt, M.crowd === "protest" ? dead : 0, where, 0, M.x, M.z);
+    }
+    const at = casualtyAt(where,M.x,M.z);
+    const crowd = CROWD_WORD[M.crowd];
+    const scene = crowd ? " at " + crowd + at : at;
+    const toll = dead ? " kills " + num(dead) + (hurt ? ", injures " + num(hurt) : "") : " injures " + num(hurt);
+    const who = M.who || (M.crowd === "rally" ? "supporters" : M.crowd === "protest" ? "protesters" : "crowd");
     switch (M.family) {
-      case "nuke":
-        return "Nuclear strike on " + (M.city || where || homeCity().name) + ": " + num(dead) + " dead";
-      case "blast":
-        if (/air|missile|rocket/.test(M.cause || "")) return "Airstrike on " + target + kills;
-        return where || crowdW ? (M.byPlayer || M.crowd ? "Bombing" : "Explosion") + at + target + kills : "Explosion" + kills;
-      case "down": return "Building collapse" + (where ? " in " + where : "") + kills;
-      case "crash": return "Plane crash" + (where ? " in " + where : "") + kills;
+      case "nuke": return "Nuclear strike on " + (M.city || where || homeCity().name) + toll;
+      case "blast": return (/air|missile|rocket/.test(M.cause || "") ? "Airstrike" : /bomb|terror|c4/.test(M.cause || "") ? "Bombing" : "Explosion") + scene + toll;
+      case "down": return "Building collapse" + at + toll;
+      case "crash": return "Plane crash" + at + toll;
       case "shooting":
-        if (M.by === "police") return "Police open fire on " + who + (where ? " at " + where : "") + ": " + tally;
-        if (M.by === "army") return (M.crowd === "rally" || M.crowd === "protest" || M.crowd === "march" || M.crowd === "riot" ? "Soldiers" : "Troops") + " open fire on " + who + (where ? " at " + where : "") + ": " + tally;
-        if (M.byPlayer) return "Gunman opens fire on " + target + ": " + tally;
-        return "Shooting at " + target + ": " + tally;
+        if (M.by === "police" || M.by === "army") {
+          const force = M.by === "army" ? "Soldiers" : "Police";
+          if (dead === 1 && !hurt) return force + " shoot and kill " + (M.crowd === "protest" ? "a protester" : "one person") + at;
+          return force + " open fire on " + who + at + (dead ? ", killing " + num(dead) + (hurt ? " and injuring " + num(hurt) : "") : ", injuring " + num(hurt));
+        }
+        return "Shooting" + scene + toll;
       case "car":
-        return "Car ploughs into " + (where ? "crowd at " + where : "a crowd") + ": " + tally;
-      case "stampede":
-        return "Stampede at " + target + ": " + tally;
-      default:
-        return (where ? "Violence at " + where : "Violence in the streets") + ": " + tally;
+        if (dead === 1 && !hurt) return "Driver strikes and kills a pedestrian" + at;
+        return "Driver hits " + (dead + hurt === 1 ? "pedestrian" : "crowd") + at +
+        (dead ? ", killing " + num(dead) + (hurt ? " and injuring " + num(hurt) : "") : ", injuring " + num(hurt));
+      case "stampede": return "Stampede" + scene + toll;
+      default: return "Violence" + (scene || " in the streets") + toll;
     }
   }
   function massSub(M) {
@@ -790,10 +842,25 @@
       return (M.hurt > 0 ? num(M.hurt) + " injured. " : "") + (close ? num(close) + " in the fireball's reach" : "Radiation warning for the area");
     }
     if (M.trampled > 0 && M.family !== "stampede") return num(M.trampled) + " hurt in the crush to get away";
-    return M.byPlayer ? "Police are looking for the attacker" : "";
+    return "";
   }
   // the bomb he set off is a story already (3b): it learns who died, and there is no second one beside it
   function intoIncident(M) {
+    if ((M.president || M.ordered) && /^(shooting|car)$/.test(M.family) && M.x != null) {
+      const kind = M.family === "car" ? "run" : "shots";
+      const I = openInc(kind, M.x, M.z, { you: M.byPlayer, president: true, ordered: M.ordered && (M.by || "police") });
+      I.place = casualtyPlace(M.x, M.z, M.place);
+      // Crowd reports are snapshots. Fold only the change since this roll's
+      // previous bulletin into the individual deaths counted by cityKillPed.
+      const parts = I.parts || (I.parts = Object.create(null)), last = parts[M.id];
+      const delta = M.dead - (last ? last.dead : 0);
+      I.dead += delta;
+      I.hurt = (I.hurt || 0) + (M.hurt || 0) - (last ? last.hurt : 0);
+      if (M.crowd === "protest") I.protesters = (I.protesters || 0) + delta;
+      parts[M.id] = { dead: M.dead, hurt: M.hurt || 0 };
+      I.dirty = true;
+      return true;
+    }
     if (!/^(blast|down)$/.test(M.family) || M.crowd || M.x == null) return false;
     for (const I of INC) if (/^(blast|bomb|fire)$/.test(I.kind) && CLOCK - I.t < 90 && Math.hypot(I.x - M.x, I.z - M.z) < 200) { I.dead = Math.max(I.dead, M.dead); I.names = M.names; I.dirty = true; I.t = CLOCK; return true; }
     return false;
@@ -801,7 +868,7 @@
   function massStory(M) {
     if (!M || !((M.dead | 0) + (M.hurt | 0) > 0)) return false;
     const cause = M.family === "nuke" ? "nuclear blast" : M.family === "blast" ? (/air|missile|rocket/.test(M.cause || "") ? "airstrike" : "explosion") : M.family === "shooting" ? "gunfire" : M.family === "car" ? "car crash" : M.family;
-    MASS_AT[cause] = CLOCK; if (cause === "gunfire") MASS_AT.murder = MASS_AT.police = CLOCK; if (cause === "explosion") MASS_AT["terrorist attack"] = MASS_AT.airstrike = CLOCK;
+    MASS_AT[cause] = CLOCK; if (cause === "explosion") MASS_AT["terrorist attack"] = MASS_AT.airstrike = CLOCK;
     // Update the same bulletin as the toll comes in. Retain the order,
     // the location and the recorded frame even if the reporter knows names.
     if (M.x != null && (M.family === "nuke" || M.family === "blast")) {
@@ -811,7 +878,7 @@
         if (CLOCK - s.t > 75) break;
         if (!s.at || s.at.about || !s.tag || !/^(sortie|operation):/.test(s.tag) || s.look !== (nuclear ? "nuke" : "strike")) continue;
         if (Math.hypot(M.x - s.at.x, M.z - s.at.z) > (nuclear ? 450 : 85)) continue;
-        s.sub = short([s.place, M.dead && num(M.dead) + " dead", M.hurt && num(M.hurt) + " injured", nuclear && "Radiation warning"].filter(Boolean).join(" · "), 80);
+        s.detail = s.sub = short([s.place, M.dead && num(M.dead) + " dead", M.hurt && num(M.hurt) + " injured", nuclear && "Radiation warning"].filter(Boolean).join(" · "), 80);
         return true;
       }
     }
@@ -882,7 +949,7 @@
   function aOrAn(w) { return /^[aeiou]/i.test(w) ? "an " : "a "; }
   function manWord(S) {
     if (!S) return "a suspect";
-    if (S.y && S.y.charAt(0) !== "@") return S.y;
+    if (!S.mask && S.y && S.y.charAt(0) !== "@") return S.y;
     return (S.fem ? "a woman" : "a man") + (S.w ? " " + S.w : "") + (S.c ? ", driving " + aOrAn(S.c) + S.c + " car" : "");
   }
   const INC = []; let incSeq = 0;
@@ -890,9 +957,16 @@
   function openInc(kind, x, z, o) {
     o = o || {};
     let I = null;
-    for (let i = INC.length - 1; i >= 0; i--) if (CLOCK - INC[i].t < 90 && Math.hypot(INC[i].x - x, INC[i].z - z) < 90 && (o.you == null || !!o.you === INC[i].you)) { I = INC[i]; break; }
+    for (let i = INC.length - 1; i >= 0; i--) {
+      const a = INC[i];
+      if (CLOCK - a.t0 > 600) continue;
+      if (!!a.president !== !!o.president || (o.president && (a.kind !== kind || a.ordered !== (o.ordered || null)))) continue;
+      if (a.kind !== kind && (a.kind === "run" || kind === "run")) continue;
+      if (CLOCK - a.t < 90 && Math.hypot(a.x - x, a.z - z) < 90 && (o.you == null || !!o.you === a.you)) { I = a; break; }
+    }
     if (I) { if ((WORSE[kind] || 0) > (WORSE[I.kind] || 0)) { I.kind = kind; I.dirty = true; } if (o.you && !I.you) { I.you = true; I.dirty = true; } if (o.venue && !I.venue) I.venue = o.venue; I.t = CLOCK; return I; }
     I = { id: ++incSeq, kind: kind, x: x, z: z, t0: CLOCK, t: CLOCK, dead: 0, cops: 0, fem: 0, male: 0, kids: 0, you: !!o.you, venue: o.venue || (kind === "rob" || kind === "bomb" ? venueAt(x, z) : null), place: districtAt(x, z), said: -1e9, dirty: true, first: true };
+    I.president = !!o.president; I.ordered = o.ordered || null;
     INC.push(I); if (INC.length > 6) INC.shift();
     return I;
   }
@@ -901,9 +975,9 @@
   const cap1 = function (x) { return x.charAt(0).toUpperCase() + x.slice(1); };
   function lookFor(S) { return "Police are looking for " + manWord(S) + "."; }
   function incWords(I) {
-    const n = I.dead, at = I.place ? " in " + I.place : "", v = I.venue, S = I.you ? suspectNow({ x: I.x, z: I.z }) : null;
-    const who = I.cops ? "A police officer" : I.kids ? "A child" : I.fem && !I.male ? "A woman" : "A man", many = cap1(numw(n)) + " people";
-    const tail = I.you ? (S ? " " + lookFor(S) : " Police have no description of the man.") : "";
+    const n = I.dead, at = casualtyAt(I.place,I.x,I.z,true), v = I.venue, S = I.you ? suspectNow({ x: I.x, z: I.z }) : null;
+    const who = I.cops ? "A police officer" : I.kids ? "A child" : I.fem && !I.male ? "A woman" : "One person", many = cap1(numw(n)) + " people";
+    const tail = I.you && S ? " " + lookFor(S) : "";
     let say, here;
     switch (I.kind) {
       case "shots":
@@ -918,7 +992,7 @@
       case "rob": say = (v ? v + " was" : "A shop was") + " robbed at gunpoint" + (v ? at : at) + "."; here = (v ? v : "The shop behind me") + " was robbed here {when}."; break;
       case "car": say = "A car was taken at gunpoint" + at + "."; here = "A driver was forced out of a car here {when}."; break;
       case "crash": say = n <= 1 ? "One person died in a crash" + at + "." : many + " died in a crash" + at + "."; here = n <= 1 ? "One person died in a crash here {when}." : many + " died in a crash here {when}."; break;
-      case "run": say = who + " was run down" + at + "."; here = who + " was run down here {when}."; break;
+      case "run": say = (n > 1 ? many + " were" : who + " was") + " struck and killed" + at + "."; here = (n > 1 ? many + " were" : who + " was") + " struck and killed here {when}."; break;
       case "fire": say = n ? many + " died in a fire" + at + "." : "There is a fire" + at + "."; here = n ? many + " died in a fire here {when}." : "There is a fire here."; break;
       case "beaten": say = who + " was beaten to death" + at + "."; here = who + " was beaten to death here {when}."; break;
       default: say = (n <= 1 ? "One person is dead" : many + " are dead") + at + "."; here = n <= 1 ? "One person is dead here." : many + " are dead here.";
@@ -926,21 +1000,25 @@
     return { say: say + tail, here: here + tail.replace(/^ Police have no description of the man\.$/, " Police have no description.") };
   }
   function incHead(I) {
-    const where = I.place ? " in " + I.place : "", n = I.dead, v = I.venue;
+    const where = casualtyAt(I.place,I.x,I.z), n = I.dead, v = I.venue;
     let h, sub = "", brk = false, rank = 0;
-    const one = I.cops ? "Police officer" : I.kids ? "Child" : I.fem && !I.male ? "Woman" : "Man";
+    const one = I.cops ? "Police officer" : I.kids ? "Child" : I.fem && !I.male ? "Woman" : "One person";
     switch (I.kind) {
       case "shots":
         if (n === 0) h = "Shots fired" + where;
         else if (n === 1) h = one + " shot dead" + where;
-        else if (n >= 5) h = "Shooting" + where + " leaves " + numw(n) + " dead";
-        else h = "Shots" + where + ", " + numw(n) + " dead";
+        else {
+          const witness = I.you && suspectNow({ x:I.x, z:I.z });
+          h = witness?.y && !witness.mask && !/^@|^you$/i.test(witness.y)
+            ? witness.y + " shoots and kills " + num(n) + " people" + where
+            : "Shooting" + where + " kills " + num(n);
+        }
         break;
       case "blast": h = n === 0 ? "Explosion" + where : n === 1 ? "One dead after explosion" + where : "Explosion" + where + ", " + numw(n) + " dead"; brk = true; break;
       case "bomb": h = "Bomb" + (v ? " at " + v : where) + (n ? ", " + numw(n) + " dead" : ""); brk = true; sub = ""; break;
       case "rob": h = (I.you ? "Armed robbery" : "Robbery") + (v ? " at " + v : where) + (n ? ", " + numw(n) + " dead" : ""); sub = ""; break;
       case "car": h = "Car taken at gunpoint" + where + (n ? ", " + numw(n) + " dead" : ""); break;
-      case "run": h = n <= 1 ? one + " run down" + where : numw(n) + " run down" + where; break;
+      case "run": h = n <= 1 ? one + " struck and killed" + where : "Driver strikes and kills " + num(n) + " people" + where; break;
       case "crash": h = n <= 1 ? "One dead in crash" + where : "Crash" + where + ", " + numw(n) + " dead"; break;
       case "fire": h = n ? numw(n) + " dead in a fire" + where : "Fire" + where; break;
       case "beaten": h = n <= 1 ? one + " beaten to death" + where : numw(n) + " beaten to death" + where; break;
@@ -951,7 +1029,7 @@
     if (I.names && n) sub = I.names;
     else if (I.cops && n >= 2) sub = "A police officer is among the dead";
     else if (I.cops) sub = "";
-    if (I.you && !sub) { const S = suspectNow({ x: I.x, z: I.z }); sub = S ? "Police are looking for " + manWord(S) : "Police have no description yet"; }
+    if (I.you && !sub) { const S = suspectNow({ x: I.x, z: I.z }); sub = S ? "Police are looking for " + manWord(S) : ""; }
     if (!sub && v && I.place) sub = I.place;
     h = h.charAt(0).toUpperCase() + h.slice(1);
     const W = incWords(I);
@@ -963,21 +1041,44 @@
       const I = INC[i];
       if (!I.dirty || CLOCK - I.said < (I.first ? 0 : 3)) continue;
       if (CLOCK - I.t0 > 600) continue;
-      const w = incHead(I); I.dirty = false; I.first = false; I.said = CLOCK;
+      I.dirty = false; I.first = false; I.said = CLOCK;
+      if (I.president) {
+        const h = presidentialHead(I.kind, I.ordered, I.dead, I.hurt || 0, I.protesters, I.place, I.cops, I.x, I.z);
+        push(h, { kind: "breaking", cat: "NATION", rank: 2, look: "police", at: {x:I.x,z:I.z}, place: I.place,
+          tag: "pres:" + (I.ordered ? "order" : I.kind), casualties: true, phone: true, say: h + "." });
+        continue;
+      }
+      const w = incHead(I);
       push(w.h, { kind: w.brk ? "breaking" : "story", rank: w.rank, cat: I.kind === "rob" || I.kind === "car" ? "CRIME" : I.kind === "blast" || I.kind === "bomb" ? "SECURITY" : I.kind === "run" ? "TRAFFIC" : "CRIME", look: I.kind === "blast" || I.kind === "bomb" || I.kind === "fire" ? "fire" : "police", sub: w.sub, say: w.say, here: w.here, at: { x: I.x, z: I.z }, place: I.venue || I.place || null, tag: "inc:" + I.id, phone: I.dead >= 3 });
     }
   }
+  // The HUD retains twelve entries. A burst can exceed that before the next
+  // two-second poll. Count these at the ledger, then publish once per poll.
+  const LIVE_DEATHS = new WeakSet();
+  function recordDeath(e) {
+    if (!e || e.you || LIVE_DEATHS.has(e)) return;
+    if (e.mass) {
+      if (!intoIncident(e.mass)) return;
+    } else if ((e.president || e.ordered) && e.x != null) dying(e);
+    else return;
+    LIVE_DEATHS.add(e);
+  }
   // somebody died (the ledger): it joins the incident at its place, or opens one
   function dying(e) {
-    const c = String(e.cause || ""), p = pedNamed(e.name), P = player();
-    let at = p && p.pos && isFinite(p.pos.x) ? { x: p.pos.x, z: p.pos.z } : e.by === "You" && P && P.pos ? { x: P.pos.x, z: P.pos.z } : null;
+    const c = String(e.cause || ""), p = e.president || e.ordered ? null : pedNamed(e.name), P = player();
+    let at = point(e) || (p && p.pos && isFinite(p.pos.x) ? { x: p.pos.x, z: p.pos.z } : e.by === "You" && P && P.pos ? { x: P.pos.x, z: P.pos.z } : null);
     if (!at) { const last = INC[INC.length - 1]; if (last && CLOCK - last.t < 150) at = { x: last.x, z: last.z }; }
     if (!at) return;
-    if (e.by !== "You" && P && P.pos && Math.hypot(at.x - P.pos.x, at.z - P.pos.z) > 900 && !INC.some(function (q) { return CLOCK - q.t < 90 && Math.hypot(q.x - at.x, q.z - at.z) < 90; })) return;   // (a fight across the map is not this desk's evening)
-    const kind = /gun|shot|murder|police/.test(c) ? "shots" : /explos|blast/.test(c) ? "blast" : /car crash/.test(c) ? "crash" : /run|vehicle/.test(c) ? "run" : /fire|burn/.test(c) ? "fire" : /beat|punch|stab|knife/.test(c) ? "beaten" : "dead";
-    const I = openInc(kind, at.x, at.z, { you: e.by === "You" ? true : e.by ? false : undefined });
+    if (!e.ordered && e.by !== "You" && P && P.pos && Math.hypot(at.x - P.pos.x, at.z - P.pos.z) > 900 && !INC.some(function (q) { return CLOCK - q.t < 90 && Math.hypot(q.x - at.x, q.z - at.z) < 90; })) return;   // (a fight across the map is not this desk's evening)
+    const kind = e.ran ? "run" : /gun|shot|murder|police/.test(c) ? "shots" : /explos|blast/.test(c) ? "blast" : /car crash/.test(c) ? "crash" : /run|vehicle/.test(c) ? "run" : /fire|burn/.test(c) ? "fire" : /beat|punch|stab|knife/.test(c) ? "beaten" : "dead";
+    const president = !!(e.president || e.ordered);
+    const I = openInc(kind, at.x, at.z, { you: e.by === "You" ? true : e.by ? false : undefined, president, ordered: e.ordered });
+    I.place = casualtyPlace(at.x, at.z, e.place);
+    if (president) {
+      if (e.crowd === "protest") I.protesters = (I.protesters || 0) + 1;
+    }
     I.dead++; I.dirty = true; I.t = CLOCK;
-    if (isCop(p)) I.cops++; else if (p && (p.child || (p.band != null && p.band !== "adult"))) I.kids++; else if (p && p.gender === "f") I.fem++; else I.male++;
+    if (e.cop || isCop(p)) I.cops++; else if (p && (p.child || (p.band != null && p.band !== "adult"))) I.kids++; else if (p && p.gender === "f") I.fem++; else I.male++;
     if (e.by === "You") I.you = true;
   }
   // a crime of his (or anybody's, wanted.js crime event / aigoals.js): the first word at the place
@@ -985,48 +1086,52 @@
     const ty = String(d.type || "").toLowerCase(), lb = String(d.crime || "").toLowerCase(), q = point(d) || FROM, you = !!d.you;
     if (!q) return false;
     const key = ty || lb;
-    let kind = /murder|_copkill|shots-fired|attempted|assault-officer|shooting/.test(key) ? "shots" : /vehicular|hit-and-run/.test(key) ? "run" : /robbery|mugging|till grab|burglary|^robbery$/.test(key) ? "rob" : /carjack|boosting|^gta$|grand theft auto|grand-theft-police/.test(key) ? "car" : /bombing|planting-explosives|terror/.test(key) ? "bomb" : null;
+    // A murder charge has no weapon information. The death ledger does.
+    if (/murder|_copkill|attempted|assault-officer/.test(key)) return true;
+    if (you && /shots-fired|shooting|vehicular|hit-and-run/.test(key) && CBZ.presidency?.seat?.()) return true;
+    let kind = /shots-fired|shooting/.test(key) ? "shots" : /vehicular|hit-and-run/.test(key) ? "run" : /robbery|mugging|till grab|burglary|^robbery$/.test(key) ? "rob" : /carjack|boosting|^gta$|grand theft auto|grand-theft-police/.test(key) ? "car" : /bombing|planting-explosives|terror/.test(key) ? "bomb" : null;
     if (!kind) return false;
     if (kind === "run" && !d.dead) return false;                 // (the dead make it a story)
     const I = openInc(kind, q.x, q.z, { you: you });
-    if (kind === "shots" && /_copkill/.test(key)) I.cops = Math.max(I.cops, I.dead ? 1 : 0);
     I.dirty = true; incidents();
     return true;
   }
 
-  // ---- the man they want: ONE running story from the first star to the end
-  const RUN = { on: false, stars: 0, id: 0, wordAt: -1e9, escaped: -1e9, arrested: -1e9, known: null };
+  // One developing search. A HUD star alone has no witness, location,
+  // charge, pursuit or outcome to report.
+  const RUN = { on:false, stars:0, id:0, arrested:-1e9, escaped:-1e9, bounty:0, announced:0, army:false };
   function lastSeen(P) {
     const l = g.cityLastKnown, q = l && isFinite(l.x) && isFinite(l.z) ? l : P && P.pos ? P.pos : null;
     return q ? { x: q.x, z: q.z, name: districtAt(q.x, q.z) } : null;
   }
-  function the_(S, man) { return RUN.known ? (S && S.fem ? "The woman" : "The man") : cap(man); }
-  function runWord(h, sub, brk, rank, at, say, here) { RUN.wordAt = CLOCK; if (/ a (man|woman)\b/.test(" " + h + " " + sub)) RUN.known = true; push(h, { kind: brk ? "breaking" : "story", rank: rank | 0, cat: "CRIME", look: "police", sub: sub || "", at: at ? { x: at.x, z: at.z } : null, say: say, here: here, tag: "run:" + RUN.id, phone: !!brk }); }
   function run(wv, P) {
-    const dead = !!(P && P.dead) || !!g.dead;
-    if (wv > 0 && !dead) {
-      const L = lastSeen(P), S = suspectNow(L), man = manWord(S), at = L && L.name ? " in " + L.name : "", seen = L && L.name ? "Last seen in " + L.name : "";
-      if (!RUN.on) { RUN.on = true; RUN.id++; RUN.stars = 0; RUN.wordAt = -1e9; RUN.known = null; }
-      if (wv > RUN.stars) {
-        RUN.stars = wv;
-        const esc = CLOCK - RUN.escaped < 120;
-        if (wv >= 5) runWord("Army joins the manhunt" + at, "Police are looking for " + man, true, 1, L, "The army has joined the manhunt" + at + ". Police are looking for " + man + ".", "The army has joined the manhunt. Police are looking for " + man + ".");
-        else if (wv === 4) runWord("Manhunt" + at, "Police helicopters overhead. Looking for " + man, true, 1, L, "A manhunt is under way" + at + ". Police helicopters are overhead, and officers are looking for " + man + ".", "Police helicopters are overhead. Officers are looking for " + man + ".");
-        else if (wv === 3) runWord("Police search" + at + " for " + man, esc ? "He broke out of jail" : "More units called in", true, 0, L, "Police are searching" + (L && L.name ? " " + L.name : " the area") + " for " + man + ". More units have been called in.", "Police are searching this area for " + man + ". More units have been called in.");
-        else if (wv === 2) runWord("Police chase " + man, seen, true, 0, L, "Police are chasing " + man + "." + (L && L.name ? " He was last seen in " + L.name + "." : ""), "Police are chasing " + man + " through here.");
-        else runWord("Police are looking for " + man + (L && L.name ? ", last seen in " + L.name : ""), "", false, 0, L, "Police are looking for " + man + (L && L.name ? ". He was last seen in " + L.name : "") + ".", "Police are looking for " + man + ". He was last seen near here.");
-      } else if (CLOCK - RUN.wordAt > 45 && wv > 0) {
-        runWord(the_(S, man) + " is still on the run", (seen || "") + (wv >= 4 ? ". Police helicopters overhead" : ""), false, 0, L, (S && S.fem ? "The woman" : "The man") + " is still on the run." + (L && L.name ? " " + (S && S.fem ? "She" : "He") + " was last seen in " + L.name + "." : ""), (S && S.fem ? "She" : "He") + " is still on the run. Police are still looking.");
-      }
-    } else if (RUN.on) {
-      RUN.on = false;
-      if (!dead && CLOCK - RUN.arrested > 10 && RUN.stars >= 1) {
-        const L = lastSeen(P), S = suspectNow(null), man = manWord(S);
-        runWord(the_(S, man) + " gets away from police" + (L && L.name ? " in " + L.name : ""), "Police have stopped the search", RUN.stars >= 3, 0, L, (S && S.fem ? "The woman" : "The man") + " got away from police" + (L && L.name ? " in " + L.name : "") + ". Police have stopped looking.", (S && S.fem ? "She" : "He") + " got away. Police have stopped looking.");
-      }
-      RUN.stars = 0; SEEN.wantedPeak = 0;
+    const cash = Math.floor(g.cityBounty || 0);
+    if (cash < RUN.announced) RUN.announced = cash;
+    if (wv <= 0 || !P || P.dead || g.dead || g.busted) { RUN.on = false; return; }
+    if (!RUN.on) {
+      RUN.on = true; RUN.id++; RUN.stars = 0; RUN.bounty = 0; RUN.army = false;
     }
-    SEEN.wanted = wv;
+    RUN.stars = Math.max(RUN.stars, wv);
+    const soldiers = wv >= 5 && CBZ.armyHunt?.near?.() > 0;
+    // A bounty persists between searches. Don't re-announce it for a
+    // parking offence or claim reinforcements before they actually arrive.
+    const reward = wv >= 3 && cash >= 10000 && cash > RUN.announced;
+    if (!reward && !(soldiers && !RUN.army)) return;
+    const L = lastSeen(P), at = L?.name ? " in " + L.name : "";
+    const amount = "$" + cash.toLocaleString("en-US");
+    const h = soldiers ? "Army joins police search" + at : amount + " reward offered for capture of suspect" + at;
+    const sub = soldiers && cash ? "Reward for the suspect’s capture reaches " + amount : "";
+    push(h, { sub, kind:"breaking", rank:1, cat:"CRIME", look:"police", at:L, tag:"run:" + RUN.id, phone:!RUN.bounty });
+    RUN.bounty = cash; RUN.announced = cash; RUN.army = RUN.army || !!soldiers;
+  }
+  function evaded() {
+    if (!RUN.on || RUN.stars < 2 || g.busted || g.escapedConvict || player()?.dead) return;
+    RUN.on = false;
+    const L = lastSeen(player()), id = suspectNow(L);
+    const who = id ? id.fem ? "Woman" : "Man" : "Suspect";
+    const at = L?.name ? " in " + L.name : "";
+    const sub = RUN.bounty && g.cityBounty ? "The $" + Math.floor(g.cityBounty).toLocaleString("en-US") + " reward remains in effect" : "";
+    push(who + " eludes police after search" + at, { sub, kind:"story", cat:"CRIME", look:"police", at:L, tag:"run:" + RUN.id });
   }
   function caught(d) {
     const P = player(), S = suspectNow(null), man = manWord(S), at = here(), jail = d && d.debt > 0;
@@ -1060,8 +1165,9 @@
     push: push, on: function (f) { if (typeof f === "function") HEAR.push(f); },
     event: event, connect: hook,
     where: districtAt,
+    recordDeath,
     massHeadline: massHeadline,     // the words for a crowdstore.js casualty event
-    wire: wire,
+    wire: wire, statusLine: statusLine, evaded: evaded,
     turn: function () { rotate(); return N.cur || fallback(); },          // the bulletin goes on when its time is over
     current: function () { return N.cur || fallback(); },
     breaking: function () { return !!(N.cur && N.cur.kind === "breaking" && CLOCK < N.breakingUntil); },

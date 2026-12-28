@@ -287,7 +287,7 @@
     let G = ch._gv;
     if (!G) {
       G = ch._gv = {
-        px: null, pz: null, py: 0, pyaw: 0, vx: 0, vz: 0, v: 0, vf: 0, acc: 0, yawRate: 0,
+        px: null, pz: null, py: 0, pyaw: 0, vx: 0, vz: 0, v: 0, vf: 0, acc: 0, yawRate: 0, bend: 0,
         tread: false, still: 0, ox: 0, oz: 0, carried: false, grad: 0,
         moving: false, init: false, w: 0, drop: 0, shx: 0, shy: 0, restT: 0,
         jx: 0, jz: 0, jy: 0, jxv: 0, jzv: 0, jyv: 0, jOn: false, acL: 0, acS: 0, vl0: 0, vs0: 0,
@@ -384,7 +384,26 @@
     }
     let dx = x - G.px, dz = z - G.pz;
     const d2 = dx * dx + dz * dz;
-    if (d2 > 9 || Math.abs(y - G.py) > 2.5) { G.init = false; dx = dz = 0; G.vx = G.vz = 0; }  // a teleport is not a stride
+    // A grab snap, respawn or network correction can be well under 3 m.
+    // Carry both contact histories through the correction instead of turning
+    // it into a one-frame sprint. Keep actual elapsed travel on a slow tick.
+    const limit = Math.max(0.33, dt * Math.max(13, (speed || 0) * 1.6));
+    if (d2 > limit * limit || Math.abs(y - G.py) > 2.5) {
+      if (d2 > 9 || Math.abs(y - G.py) > 0.45) {
+        G.init = false; dx = dz = 0; G.vx = G.vz = G.bend = 0;
+      } else {
+        const px = speed > 0.2 ? G.vx * dt : 0, pz = speed > 0.2 ? G.vz * dt : 0;
+        for (const F of G.feet) {
+          F.x += dx - px; F.z += dz - pz;
+          F.sx += dx - px; F.sz += dz - pz;
+          F.tx += dx - px; F.tz += dz - pz;
+          F.ax += dx - px; F.az += dz - pz;
+          F.tyOk = false;
+          if (F.hx != null) { F.hx += dx - px; F.hz += dz - pz; }
+        }
+        dx = px; dz = pz;
+      }
+    }
     if (gone > 0.12 && d2 > 0.04) G.init = false;        // (nor is a walk nobody drew: his feet are put down under him where he is now)
     const dyaw = wrap(yaw - G.pyaw);
     G.yawRate = damp(G.yawRate, clamp(dyaw / dt, -9, 9), 14, dt);
@@ -437,6 +456,11 @@
     if (away) dt = seen;
     G.dtB = dt;
     const k = away ? 1 : 1 - Math.exp(-22 * dt);
+    // Estimate path curvature from travel, independent of camera yaw.
+    // A strafe with the camera rotating still travels along a straight line.
+    const bend = !away && G.v > 0.45 && vx*vx + vz*vz > 0.20 ?
+      Math.atan2(vx*G.vz - vz*G.vx, vx*G.vx + vz*G.vz) * k / dt : 0;
+    G.bend = damp(G.bend, clamp(bend, -9, 9), 18, dt);
     G.vx += (vx - G.vx) * k; G.vz += (vz - G.vz) * k;
     const v = Math.hypot(G.vx, G.vz);
     // the share of the motion that is forward / sideways / backward (body frame)
@@ -838,8 +862,23 @@
       const v0 = Math.max(0.05, Math.hypot(G.vx, G.vz)), a = Math.min(8, -G.acc), t = Math.min(tRem, v0 / a);
       go = t - 0.5 * a * t * t / v0; ahead *= clamp01(1 - a * tRem / v0);
     }
-    let rx = grp.position.x + G.ox + G.vx * go + vx * ahead;
-    let rz = grp.position.z + G.oz + G.vz * go + vz * ahead;
+    // Integrate the tangent to touchdown as a circular arc. The smoothed
+    // velocity trails the turn by (1-k)/k samples. Compensate that delay,
+    // then lead along the tangent at landing instead of across the bend.
+    let dx = G.vx * go, dz = G.vz * go;
+    if (G.moving && Math.abs(G.bend) > 0.25) {
+      const arc = clamp(G.bend * go, -2.4, 2.4), a = 0.5 * arc;
+      const lag = G.bend * 0.043;
+      const scale = go * (a ? Math.sin(a) / a : 1);
+      const ca = Math.cos(a+lag), sa = Math.sin(a+lag);
+      dx = (G.vx * ca + G.vz * sa) * scale;
+      dz = (G.vz * ca - G.vx * sa) * scale;
+      const cb = Math.cos(arc+lag), sb = Math.sin(arc+lag);
+      vx = G.vx * cb + G.vz * sb; vz = G.vz * cb - G.vx * sb;
+    }
+    F.travelX = dx; F.travelZ = dz;
+    let rx = grp.position.x + G.ox + dx + vx * ahead;
+    let rz = grp.position.z + G.oz + dz + vz * ahead;
     // sideways travel is less of a lead (a side-step does not reach as far)
     if (G.moving && G.lat > 0.05) {
       const lr = (vx * c - vz * s) * ahead;               // lateral share of the lead
@@ -1449,7 +1488,8 @@
         }
         if (worst >= 0) {
           const F = G.feet[worst];
-          liftFoot(F, (stance ? 0.22 : 0.30) * Math.sqrt(g.Lw / 0.665), F.psi);
+          const pivot = sstep(1.5, 6, Math.abs(G.yawRate));
+          liftFoot(F, lerp(stance ? 0.22 : 0.30, 0.135, pivot) * Math.sqrt(g.Lw / 0.665), F.psi);
           F.idle = true; F.ur = 1 / F.dur;
           G.restT = 0;
         }
@@ -1473,8 +1513,7 @@
         const psi0 = tdPsi(M, dir * alongK), psiT = F.idle ? 0 : sd > 0 ? lerp(psi0, 0.36, sd) : G.stair ? Math.max(psi0, G.tdp || 0) : psi0; F.psT = psiT; F.psL = sd > 0.5 ? psiT : 0;
         ankleFrom(g, F.tx, F.ty, F.tz, F.tyaw, psiT, _ank);
         // (the landing as it will lie under the hips when they get there: REACH lets them down to it in good time)
-        const go = moving && !F.idle ? tRem : 0;
-        F.lx = _ank.x - G.vx * go; F.ly = _ank.y; F.lz = _ank.z - G.vz * go;
+        F.lx = _ank.x - (F.idle ? 0 : F.travelX); F.ly = _ank.y; F.lz = _ank.z - (F.idle ? 0 : F.travelZ);
         // a run's foot stays back early in the swing (the heel folds up
         // behind) and whips through late; a walk carries it evenly
         const dly = F.idle ? 0 : 0.14 * wR, walk = F.idle || dir < 0 ? 0 : (1 - wR) * alongK;
@@ -1571,6 +1610,43 @@
       }
     }
 
+    // A turn tighter than one stride can carry the outside ankle across
+    // the standing leg. Pivot on the ball at the limit of a natural stance.
+    // Move the contact with it so the rocker and wall solves agree.
+    // During a figure eight, instantaneous yaw passes through zero while
+    // the foot is still swinging across the old arc. Release the constraint
+    // over a step, not in the middle of the direction change.
+    const turning = Math.max(Math.abs(G.yawRate), Math.abs(G.bend));
+    G.pivot = Math.max(turning, (G.pivot || 0) - 9 * dt);
+    const pivot = sstep(1.3, 3.3, G.pivot);
+    if (pivot > 0 && !G.stair) {
+      const cy = Math.cos(yaw), sy = Math.sin(yaw);
+      for (let i = 0; i < 2; i++) {
+        const F = G.feet[i], side = SIDE[i];
+        const dx = F.ax - grp.position.x - G.ox, dz = F.az - grp.position.z - G.oz;
+        const lateral = dx * cy - dz * sy, fore = dx * sy + dz * cy;
+        let x = lerp(lateral, clamp(lateral * side, 0.065*g.Lw, 0.245*g.Lw) * side, pivot), z = fore;
+        // Reaching for a rapidly moving target can put the whole step into
+        // the last two samples. Limit the ankle path before solving the
+        // knee, keeping the contact height for the stance and floor checks.
+        if (dt > 0 && F.turnAt === ch._gvN && F.turnX != null) {
+          const vx = x - F.turnX, vz = z - F.turnZ;
+          const len2 = vx*vx + vz*vz, maxStep = dt * (4 + Math.min(G.v, 8) * 1.23);
+          if (len2 > maxStep * maxStep) {
+            const scale = maxStep / Math.sqrt(len2);
+            x = F.turnX + vx * scale; z = F.turnZ + vz * scale;
+          }
+        }
+        F.turnAt = (ch._gvN | 0) + 1; F.turnX = x; F.turnZ = z;
+        const mx = cy * (x - lateral) + sy * (z - fore);
+        const mz = cy * (z - fore) - sy * (x - lateral);
+        F.ax += mx; F.az += mz;
+        if (!F.sw) {
+          F.cx += mx; F.cz += mz;
+          F.x += mx; F.z += mz;
+        }
+      }
+    }
     const cam = CBZ.camera?.position;
     const walls = CBZ.game?.mode === "city" && CBZ.sweepCircle && want && !G.tread &&
       (ch === CBZ.playerChar || !cam || grp.position.distanceToSquared(cam) < 24 * 24) &&
@@ -1787,7 +1863,11 @@
         const back = Math.abs(wrap(_ik.th - LEG_LIMITS.ext)) + (F.th > -0.79 ? 0 : 0.7), fore = Math.abs(wrap(_ik.th + LEG_LIMITS.flex)) + (F.th > -0.79 ? 0.7 : 0);
         th = back < fore ? LEG_LIMITS.ext : -LEG_LIMITS.flex;
       }
-      const ab = clamp(_ik.ph * SIDE[i], -LEG_LIMITS.add, LEG_LIMITS.abd) * SIDE[i];
+      let ab = clamp(_ik.ph * SIDE[i], -LEG_LIMITS.add, LEG_LIMITS.abd) * SIDE[i];
+      // A short-radius reversal can flip the requested abduction in a
+      // single sample, even though the knee and forward swing have limits.
+      if (pivot && fresh && F.ab != null) ab = clamp(ab, F.ab - 13 * dt, F.ab + 13 * dt);
+      F.ab = ab;
       let kn = clamp(_ik.k, 0, LEG_LIMITS.knee);
       /* A KNEE HAS A TOP SPEED. A leg at full stretch is a corner of the solve:
          the foot goes three centimetres and the knee has to go thirty degrees,
@@ -1803,7 +1883,8 @@
         }
       }
       // (and a hip its own: a sprinter's thigh goes ~14 rad/s, this is twice that)
-      if (fresh && F.th != null && Math.abs(th - F.th) > 28 * dt) th = F.th + Math.sign(th - F.th) * 28 * dt;
+      const thighStep = 28 * dt;
+      if (fresh && F.th != null) th = clamp(th, F.th - thighStep, F.th + thighStep);
       F.kn = kn; F.knAt = ch._gvN; F.th = th;
       // the hip's yaw is outermost (about the vertical at the joint): YXZ.
       // With no yaw the two orders are the same rotation, so a writer that
@@ -1905,7 +1986,7 @@
     if (!G) return;
     if (ch.body && (G.shx || G.shy)) { ch.body.position.x -= G.shx; ch.body.position.y -= G.shy; }
     G.shx = G.shy = 0;
-    G.init = false; G.px = null; G.vx = 0; G.vz = 0; G.v = 0; G.vf = 0;
+    G.init = false; G.px = null; G.vx = 0; G.vz = 0; G.v = 0; G.vf = 0; G.pivot = G.bend = G.yawRate = 0;
     G.still = 0; G.tread = false; G.ox = 0; G.oz = 0; G.moving = false; G.drop = 0; G.far = false;
   }
 

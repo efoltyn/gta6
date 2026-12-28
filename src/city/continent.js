@@ -812,7 +812,8 @@
       // work (this field runs for all 224k plate vertices, several times).
       let SB = b._segBox;
       if (!SB || SB.p !== p || SB.n !== p.length || SB.h !== b.half) {
-        SB = { p: p, n: p.length, h: b.half, box: new Float64Array((p.length - 1) * 5) };
+        SB = { p: p, n: p.length, h: b.half, box: new Float64Array((p.length - 1) * 5),
+          blocks: new Float64Array(Math.ceil((p.length - 1) / 8) * 5) };
         // non-enumerable: a cache, never data (the slice manifest clones bodies)
         Object.defineProperty(b, "_segBox", { value: SB, writable: true, configurable: true, enumerable: false });
         for (let i = 0; i + 1 < p.length; i++) {
@@ -821,17 +822,41 @@
           SB.box[o] = Math.min(p[i].x, p[i + 1].x); SB.box[o + 1] = Math.max(p[i].x, p[i + 1].x);
           SB.box[o + 2] = Math.min(p[i].z, p[i + 1].z); SB.box[o + 3] = Math.max(p[i].z, p[i + 1].z);
           SB.box[o + 4] = Math.max(hA, hB);
+          const k = (i >> 3) * 5, G = SB.blocks;
+          if (!(i & 7)) {
+            for (let j = 0; j < 5; j++) G[k + j] = SB.box[o + j];
+          } else {
+            G[k] = Math.min(G[k], SB.box[o]); G[k + 1] = Math.max(G[k + 1], SB.box[o + 1]);
+            G[k + 2] = Math.min(G[k + 2], SB.box[o + 2]); G[k + 3] = Math.max(G[k + 3], SB.box[o + 3]);
+            G[k + 4] = Math.max(G[k + 4], SB.box[o + 4]);
+          }
         }
       }
-      const BX = SB.box;
+      const BX = SB.box, G = SB.blocks;
+      // A point on the centreline is an upper bound on distance to
+      // water. Start with one such bound, so points near the mouth don't
+      // project against every segment from the source down. Still visit
+      // candidates in the original order, including variable-width bends.
+      let upper2 = Infinity;
+      for (let i = 0; i < p.length; i += 8) {
+        const dx = p[i].x - x, dz = p[i].z - z, d2 = dx * dx + dz * dz;
+        if (d2 < upper2) upper2 = d2;
+      }
+      const upper = Math.sqrt(upper2) + 0.001;
       let best = Infinity;
       for (let i = 0; i + 1 < p.length; i++) {
-        if (best < Infinity) {
+        const limit = Math.min(best, upper);
+        if (!(i & 7)) {
+          const k = (i >> 3) * 5, h = G[k + 4];
+          const ex = Math.max(G[k] - x, 0, x - G[k + 1]), ez = Math.max(G[k + 2] - z, 0, z - G[k + 3]);
+          if (ex - h >= limit || ez - h >= limit || Math.sqrt(ex * ex + ez * ez) - h >= limit) { i += 7; continue; }
+        }
+        {
           const o = i * 5;
           const ex = BX[o] - x > 0 ? BX[o] - x : (x - BX[o + 1] > 0 ? x - BX[o + 1] : 0);
           const ez = BX[o + 2] - z > 0 ? BX[o + 2] - z : (z - BX[o + 3] > 0 ? z - BX[o + 3] : 0);
           // hypot(ex, ez) - maxHalf is a lower bound on this segment's d
-          if (ex - BX[o + 4] >= best || ez - BX[o + 4] >= best || Math.sqrt(ex * ex + ez * ez) - BX[o + 4] >= best) continue;
+          if (ex - BX[o + 4] >= limit || ez - BX[o + 4] >= limit || Math.sqrt(ex * ex + ez * ez) - BX[o + 4] >= limit) continue;
         }
         const ax = p[i].x, az = p[i].z, bx = p[i + 1].x, bz = p[i + 1].z;
         const vx = bx - ax, vz = bz - az;
@@ -922,6 +947,11 @@
       let nearest = Infinity;
       for (let i = 0; i < waterBodies.length; i++) {
         const b = waterBodies[i];
+        if (nearest < Infinity && b && b.kind !== "path") {
+          if (b.kind === "circle") {
+            if (Math.max(Math.abs(b.cx - x), Math.abs(b.cz - z)) - b.r >= nearest) continue;
+          } else if (Math.max(b.minX - x, x - b.maxX, b.minZ - z, z - b.maxZ) >= nearest) continue;
+        }
         if (b && b.kind === "path" && b.bbox && nearest < Infinity) {
           const bb = b.bbox;
           const ox = Math.max(bb.minX - x, 0, x - bb.maxX), oz = Math.max(bb.minZ - z, 0, z - bb.maxZ);

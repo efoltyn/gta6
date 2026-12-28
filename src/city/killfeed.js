@@ -103,6 +103,14 @@
     if (opts.you) e.you = true;
     if (opts.gang) e.gang = opts.gang;
     if (opts.ran) e.ran = true;                  // (under somebody's wheels: only then did he "run over" anybody)
+    // Keep the scene and office at impact, before a ragdoll travels, a
+    // president loses office, or another actor with the same name arrives.
+    if (Number.isFinite(opts.x) && Number.isFinite(opts.z)) { e.x = opts.x; e.z = opts.z; }
+    if (opts.crowd) e.crowd = opts.crowd;
+    if (opts.place) e.place = opts.place;
+    if (opts.ordered) e.ordered = opts.ordered;
+    if (opts.cop) e.cop = true;
+    if (opts.by === "You" && !opts.mass && g.mode === "city") e.president = opts.direct !== false && (opts.inOffice ?? !!CBZ.presidency?.seat?.());
     if (opts.by) e.by = opts.by;                 // the KILLER, for "X killed Y"
     // A MASS CASUALTY (entities/crowdstore.js): ONE entry carrying the count
     // (`n` new dead since the last word on it) and the event record `mass`
@@ -111,6 +119,9 @@
     if (opts.roll) e.roll = opts.roll;
     const a = CBZ.cityRecentDeaths;
     a.push(e);
+    if (e.president || e.ordered || e.mass?.president || e.mass?.ordered) {
+      try { CBZ.news?.recordDeath?.(e); } catch (err) { /* retried by the ordinary newsroom poll */ }
+    }
     if (a.length > CAP) a.splice(0, a.length - CAP);
     // Deaths stay available as diegetic city news. The population counter still
     // pulses immediately, while the old red/white kill prose never paints over
@@ -118,7 +129,7 @@
     // City deaths only: a survival match is 99 eliminations in ten minutes and
     // routing those to the phone's news app would bury every real notification
     // the player has under a casualty list they are already watching happen.
-    if (!e.you && !e.mass && g && g.mode === "city" && typeof CBZ.cityPhoneNotify === "function") {
+    if (!e.you && !e.mass && !e.president && !e.ordered && g && g.mode === "city" && typeof CBZ.cityPhoneNotify === "function") {
       CBZ.cityPhoneNotify({
         app: "news",
         from: "City Desk",
@@ -184,14 +195,16 @@
     const a = CBZ.cityRecentDeaths; for (let i = a.length - 1; i >= 0; i--) if (a[i].roll === r.id) a.splice(i, 1);
     log(who, r.cause, { by: by, n: Math.max(0, fresh), mass: M, roll: r.id });
     // the phone: the first word, and the last if there were more of them in the end
-    if (c.dead && (r.words === 1 || last) && typeof CBZ.cityPhoneNotify === "function") CBZ.cityPhoneNotify({ app: "news", from: "City Desk", tv: false, text: (N && N.massHeadline ? N.massHeadline(M) + ". " : "Killed: ") + who + "." });
+    if (c.dead && !(M.president && /^(shooting|car)$/.test(M.family)) && !M.ordered && (r.words === 1 || last) && typeof CBZ.cityPhoneNotify === "function") CBZ.cityPhoneNotify({ app: "news", from: "City Desk", tv: false, text: (N && N.massHeadline ? N.massHeadline(M) + ". " : "Killed: ") + who + "." });
   }
   CBZ.onAlways(46.9, function () {
     if (!ROLLS.length) return; if (!g || g.mode !== "city") { ROLLS.length = 0; return; }
     const t = secs();
     for (let i = ROLLS.length - 1; i >= 0; i--) {
       const r = ROLLS[i], idle = t - r.t1, c = counted(r);
-      const more = !r.words || c.dead >= r.said * 1.25 + 1 || c.hurt >= (r.hurtSaid | 0) * 1.5 + 5;
+      const incident = c.top && (c.top.ordered || c.top.president && /^(shooting|car)$/.test(c.top.family));
+      const more = !r.words || c.dead >= r.said * 1.25 + 1 || c.hurt >= (r.hurtSaid | 0) * 1.5 + 5 ||
+        incident && (c.dead !== r.said || c.hurt !== r.hurtSaid);
       if (more && (idle > 1.5 || t - Math.max(r.t0, r.at || 0) > 6)) { r.at = t; speak(r, false); }
       if (idle > 12 && !r.end) { r.end = true; if (r.words && c.dead !== r.said) speak(r, true); }
       if (idle > 45) ROLLS.splice(i, 1); else if (idle <= 12) r.end = false;
@@ -238,13 +251,20 @@
     if (CBZ.cityKillPed._kfWrapped) return true;
     const orig = CBZ.cityKillPed;
     CBZ.cityKillPed = function (ped, imp, cause) {
+      // A witnessed homicide can remove the President inside the wrapped
+      // call. Attribute this death to the office held at the instant of impact.
+      const inOffice = g.mode === "city" && !!CBZ.presidency?.seat?.();
+      const attacker = imp && imp.attacker, cmd = attacker && (attacker._cmdOrder || attacker._order);
+      const targeted = cmd && cmd.target === ped && (cmd.kind === "attack" || cmd.kind === "kill");
+      const ordered = ped && (ped._lineOrder || (targeted && inOffice ? "security" : null));
+      const x = ped?.pos?.x, z = ped?.pos?.z;
       const wasDead = !ped || ped.dead;          // already dead → orig no-ops, don't double-log
       const r = orig.apply(this, arguments);
       if (!wasDead && ped && ped.dead) {
         imp = imp || {};
         // a deliberate PLAYER kill with a gun reads as "murder"; other gunfire stays "gunfire"
         // (peds.js & modshop.js pass attacker: playerActor alongside byPlayer: true — recognize that as You!)
-        const attIsPlayer = !!(imp.attacker && imp.attacker.isPlayer && imp.attacker.netKind !== "player");
+        const attIsPlayer = !!(imp.attacker && (imp.attacker === CBZ.player || imp.attacker === CBZ.city?.playerActor || imp.attacker.isPlayer && imp.attacker.netKind !== "player"));
         const byPlayer = (imp.byPlayer !== false && (!imp.attacker || attIsPlayer)) || (imp.byPlayer === true && attIsPlayer);
         let label = normCause(cause, imp);
         if (label === "gunfire" && byPlayer) label = "murder";
@@ -257,7 +277,14 @@
           : (ped.name || crowdName());
         if (CBZ.residents) { if (ped._res) CBZ.residents.gone(ped._res); else if (ped._leased || ped._home && ped._home.id) CBZ.residents.died(ped._leased || ped._home.id, ped.name); }
         if (g && g.mode === "city" && AREA_CAUSE.test(label)) CBZ.cityRoll({ cause: label, street: !!ped._crowd && !ped._res, x: ped.pos && ped.pos.x, z: ped.pos && ped.pos.z, names: [{ name: ped.name && / /.test(ped.name) ? ped.name : vicName === "Soldier" || vicName === "Police" ? "" : vicName, rank: rankOf(ped) }], byPlayer: byPlayer, by: by });
-        else log(vicName, label, { gang: ped.gang || null, by: by, ran: RAN.test(cause || "") });
+        else {
+          const group = ped._mob && CBZ.mob?.group?.(ped._mob);
+          const direct = !!(attIsPlayer || imp.byPlayer || (imp.car?.player && !CBZ.cityPaxAboard?.(imp.car)));
+          log(vicName, label, { gang: ped.gang || null, by, x, z, ordered, direct, inOffice,
+            crowd: group && ped.kind !== "cop" ? group.kind : null, place: group && group.place,
+            ran: !!imp.ran || RAN.test(cause || "") });
+        }
+        if (ped._mob) ped._mobLogged = true;
       }
       return r;
     };
@@ -272,10 +299,15 @@
     if (CBZ.cityHurtCop._kfWrapped) return true;
     const orig = CBZ.cityHurtCop;
     CBZ.cityHurtCop = function (cop, dmg, imp) {
+      const inOffice = g.mode === "city" && !!imp?.byPlayer && !!CBZ.presidency?.seat?.();
       const was = !cop || cop.dead, r = orig.apply(this, arguments);
       if (!was && cop.dead && imp && g && g.mode === "city") {
-        const c = imp.kind === "nuke" ? "nuclear blast" : imp.cause ? normCause(imp.cause, imp) : "";
+        const c = imp.kind === "nuke" ? "nuclear blast" : imp.cause ? normCause(imp.cause, imp) : imp.shot || imp.wkey || imp.cal > 0 ? "gunfire" : "killed";
         if (AREA_CAUSE.test(c)) CBZ.cityRoll({ cause: c, x: cop.pos && cop.pos.x, z: cop.pos && cop.pos.z, names: [{ name: cop.name && / /.test(cop.name) ? cop.name : "", rank: cop.nameKnown ? 4 : 1 }], byPlayer: !!imp.byPlayer });
+        else if (imp.byPlayer || imp.attacker) log(cop.name || "Officer", c, {
+          by: imp.byPlayer ? "You" : imp.attacker?.name, inOffice, cop: true, ran: RAN.test(imp.cause || ""), x: cop.pos?.x, z: cop.pos?.z
+        });
+        if (cop._mob && (AREA_CAUSE.test(c) || imp.byPlayer || imp.attacker)) cop._mobLogged = true;
       }
       return r;
     };

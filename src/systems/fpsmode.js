@@ -1215,7 +1215,12 @@
     const kind = fromBody ? (ch.punchKind || "jab") : "jab";
     const side = fromBody ? (ch.punchArm === "l" ? -1 : 1) : 1;
     const dur = fromBody && ch.punchDur > 0 ? ch.punchDur : PUNCH_DUR;
-    swing = { t: dur, dur, kind, side, silent: !!silent };
+    const chain = !!(fromBody && swing && punchT > 0);
+    if (chain) for (let i = 0; i < 2; i++) {
+      copyPose(fistT[i], fistFrom[i]);
+      fistFrom[i].hook = fistT[i].hook;
+    }
+    swing = { t: dur, dur, kind, side, silent: !!silent, chain };
     punchT = dur;
     vmPunch = 0.5;                    // small viewmodel kick
     guardHold = Math.max(guardHold, 2.5);
@@ -1307,6 +1312,7 @@
     { x: 0, y: 0, z: 0, roll: 0, bend: 0, vis: false, curl: "fist", hook: 0 },
   ];
 
+  const fistFrom = [{}, {}];
   function animFists(dt) {
     if (punchT > 0) punchT = Math.max(0, punchT - dt);
     if (impactT > 0) impactT = Math.max(0, impactT - dt);
@@ -1405,6 +1411,16 @@
       }
     }
 
+    // A quick follow-up starts at both wrists' actual positions and
+    // finishes the blend during windup, before the next contact.
+    if (swing?.chain && prog < 0.24) {
+      const u = prog / 0.24, k = u * u * (3 - 2 * u);
+      for (let i = 0; i < 2; i++) {
+        const T = fistT[i], old = fistFrom[i];
+        lerpPose(T, old, T, k);
+        T.hook = old.hook + (T.hook - old.hook) * k;
+      }
+    }
     // the lens rolls with the torso: a spring toward the swing's own roll
     const rollTarget = (strikeSide !== 0 ? -strikeSide * rollAmt(swing.kind) * drive : 0);
     fpRollV += (rollTarget - fpRoll) * 140 * dt;

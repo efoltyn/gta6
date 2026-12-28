@@ -99,9 +99,10 @@
   const STREET = {
     of: ["order-call-off", MONEY, "ped-put-in-work", ORDERS, EVERYONE, JOIN, MATE, DEAL, BRING, BRIBE, ONHIM, ROB, "threaten", "rs-hand-grab"],
     groups: [
-      G("rough", ROUGH, ["rob", "threaten"]),
-      G("rough", ROUGH, ["rough", "rob", "threaten", "onhim"]),
-      G("rough", ROUGH, ["rough", "rob", "threaten", "onhim", "rs-hand-grab"], [G("hands", "Lay hands", ["rob", "rs-hand-grab"])]),
+      // A folded street row must keep the grab beside Rob and Threaten.
+      // Holding E still works, even with the submenu closed.
+      G("rough", ROUGH, ["rob", "threaten", "rs-hand-grab"]),
+      G("lean", him("Deal with"), ["rough", "rob", "threaten", "onhim", "rs-hand-grab"]),
       // the General (city/presidency.js), the captain at the gate (city/president_public.js), the broker (city/boatyard.js),
       // the council (games/government.js), Mona on the quay (games/ocean.js): people with a whole trade of their own
       G("buy-jets", "Buy", ["pres-buy-jet", "pres-buy-heavy", "pres-buy-b2", "pres-buy-warhead", "pres-buy-mop"], [G("bombers", "Bombers", ["pres-buy-heavy", "pres-buy-b2"]), G("bombs", "Bombs", ["pres-buy-warhead", "pres-buy-mop"])]),

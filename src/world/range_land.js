@@ -44,28 +44,45 @@
      and end in a step one could stand on; and all of it chipped, scoop against scoop with a sharp edge between, in three sizes */
   let ROCK=null,STONE=null;
   const hash=(i,j,s)=>{let v=Math.imul(i+s*131,1376312589)^Math.imul(j-s*57,1013904223);v=Math.imul(v^v>>>16,2246822519);return((v^v>>>13)>>>0)/4294967296;},mod=(a,n)=>(a%n+n)%n,fade=t=>(t=t<0?0:t>1?1:t,t*t*(3-2*t));
-  const waves=(u,v,p,s)=>{u*=p;v*=p;const i=floor(u),j=floor(v),a=fade(u-i),b=fade(v-j),i0=mod(i,p),i1=mod(i+1,p),j0=mod(j,p),j1=mod(j+1,p);return mix(mix(hash(i0,j0,s),hash(i1,j0,s),a),mix(hash(i0,j1,s),hash(i1,j1,s),a),b)-.5;};
+  const waves=(u,v,p,s)=>{u*=p;v*=p;const i=floor(u),j=floor(v),a=fade(u-i),b=fade(v-j),i0=i,i1=i+1===p?0:i+1,j0=j,j1=j+1===p?0:j+1;return mix(mix(hash(i0,j0,s),hash(i1,j0,s),a),mix(hash(i0,j1,s),hash(i1,j1,s),a),b)-.5;};
   // a picture of heights H and tones T that repeats: its slopes (r, g), its height (b), its tone (a)
   function tile(N,H,T,steep){
     const B=new Uint8Array(N*N*4),byte=v=>v<0?0:v>255?255:v;let lo=9,hi=-9;for(const z of H){lo=min(lo,z);hi=max(hi,z);}
     for(let y=0;y<N;y++)for(let x=0;x<N;x++){const k=y*N+x,l=y*N;B[k*4]=byte(127.5+(H[l+(x+1)%N]-H[l+(x+N-1)%N])*steep);B[k*4+1]=byte(127.5+(H[(y+1)%N*N+x]-H[(y+N-1)%N*N+x])*steep);B[k*4+2]=255*(H[k]-lo)/(hi-lo);B[k*4+3]=byte(127.5+T[k]*150);}
     return B;
   }
+  // A cell's shape and colour are fixed across thousands of texels. The
+  // warp moves a sample by less than one cell. Repeat two rows/columns at
+  // each edge for the 3x3 neighbourhood, without rehashing or wrapping it.
+  function cells(w,h,build){
+    const table=[];
+    for(let y=-2;y<h+2;y++)for(let x=-2;x<w+2;x++)table.push(build(mod(x,w),mod(y,h)));
+    return table;
+  }
   function rockTile(){
     if(ROCK)return ROCK;
     const N=256,H=new Float32Array(N*N),T=new Float32Array(N*N),h=hash,vn=waves;
     const BED=[0,.13,.21,.38,.47,.60,.76,.84,1],CUT=[[5,6,.42,1.5],[11,14,.20,1.6],[25,30,.09,1.7]];
+    const chips=CUT.map(([p,q,amp,bend],c)=>{
+      const s=20+c*9;
+      return {p,q,amp,bend,grid:cells(p,q,(i,j)=>({x:h(i,j,s),y:h(i,j,s+1),base:(h(i,j,s+2)-.5)*.7,
+        dx:(h(i,j,s+3)-.5)*1.9,dy:(h(i,j,s+4)-.55)*1.9,tone:(h(i,j,s+6)-.5)*(c?.30:.45)}))};
+    });
     // the joints of every bed: where its blocks end
     const J=BED.slice(1).map((_,j)=>{const n=3+floor(h(j,0,70)*3),L=[];for(let i=0;i<n;i++)L.push((i+.2+.6*h(j,i,71))/n);return L;});
     for(let y=0;y<N;y++)for(let x=0;x<N;x++){
       const u=x/N,v=y/N,U=u+vn(u,v,5,1)*.05+vn(u,v,13,3)*.022,V=mod(v+vn(u,v,3,2)*.05+vn(u,v,9,4)*.022,1);let z=0,t=0;
       let j=0;while(BED[j+1]<=V)j++;const L=J[j],n=L.length,w=mod(U,1);let i=0;while(i<n&&L[i]<=w)i++;const a=L[mod(i-1,n)]-(i===0?1:0),b=L[mod(i,n)]+(i===n?1:0),k=mod(i,n),f=(V-BED[j])/(BED[j+1]-BED[j]),e=min(w-a,b-w)*N;
       const lip=.10+.12*h(j,k,72);z+=.55*(h(j,k,73)-.5)+(f<1-lip?.34*f*(BED[j+1]-BED[j])/.13:.34*(1-(f-1+lip)/lip*1.5)*(BED[j+1]-BED[j])/.13)-(h(j,k,74)<.7?.30*(1-fade(e/2.2)):0);t+=(h(j,k,75)-.5)*.8;
-      CUT.forEach(([p,q,amp,bend],c)=>{
-        const A=U*p,D=V*q,i=floor(A),j=floor(D),s=20+c*9;let d=9,ci=0,cj=0;
-        for(let l=-1;l<2;l++)for(let k=-1;k<2;k++){const mi=mod(i+k,p),mj=mod(j+l,q),ex=A-i-k-h(mi,mj,s),ey=D-j-l-h(mi,mj,s+1),r=(h(mi,mj,s+2)-.5)*.7+(h(mi,mj,s+3)-.5)*1.9*ex+(h(mi,mj,s+4)-.55)*1.9*ey+bend*(ex*ex+ey*ey);if(r<d){d=r;ci=mi;cj=mj;}}
-        z+=amp*d*2.1;t+=(h(ci,cj,s+6)-.5)*(c?.30:.45);
-      });
+      for(let c=0;c<chips.length;c++){
+        const {p,q,amp,bend,grid}=chips[c],A=U*p,D=V*q,i=floor(A),j=floor(D);let d=9,tone=grid[2*(p+4)+2].tone;
+        for(let l=-1;l<2;l++)for(let k=-1;k<2;k++){
+          const cell=grid[(j+l+2)*(p+4)+i+k+2],ex=A-i-k-cell.x,ey=D-j-l-cell.y;
+          const r=cell.base+cell.dx*ex+cell.dy*ey+bend*(ex*ex+ey*ey);
+          if(r<d){d=r;tone=cell.tone;}
+        }
+        z+=amp*d*2.1;t+=tone;
+      }
       H[y*N+x]=z+.26*(vn(u,v,18,50)*1.1+vn(u,v,37,51)*.8+vn(u,v,79,52)*.55);T[y*N+x]=t+vn(u,v,6,55)*.6;
     }
     return ROCK=tile(N,H,T,560);
@@ -75,16 +92,27 @@
   function stoneTile(){
     if(STONE)return STONE;
     const N=256,H=new Float32Array(N*N),T=new Float32Array(N*N),SIZE=[[5,.34,1,.45],[11,.80,.56,.7],[25,1,.29,.9]];
+    const stones=SIZE.map(([p,much,a,tone],c)=>{
+      const s=90+c*9;
+      return {p,a,grid:cells(p,p,(i,j)=>{
+        if(hash(i,j,s)>much)return null;
+        const w=hash(i,j,s+3)*3.14,fade=hash(i,j,s+7)-.5;
+        return {x:hash(i,j,s+1),y:hash(i,j,s+2),co:cos(w),si:sin(w),ratio:1.1+.7*hash(i,j,s+4),
+          r:.38+.32*hash(i,j,s+5),base:.34+.42*hash(i,j,s+6),dx:fade*.75,dy:(hash(i,j,s+8)-.5)*.75,tone:fade*tone};
+      })};
+    });
     for(let y=0;y<N;y++)for(let x=0;x<N;x++){
       const u=x/N,v=y/N,U=u+waves(u,v,9,81)*.02,V=v+waves(u,v,9,82)*.02;let z=.10*waves(u,v,12,83)+.10*waves(u,v,53,84)-.05,t=-.10+.3*waves(u,v,30,85);
-      SIZE.forEach(([p,much,a,tone],c)=>{
-        const A=U*p,D=V*p,i=floor(A),j=floor(D),s=90+c*9;
+      for(let c=0;c<stones.length;c++){
+        const {p,a,grid}=stones[c],A=U*p,D=V*p,i=floor(A),j=floor(D);
         for(let l=-1;l<2;l++)for(let k=-1;k<2;k++){
-          const mi=mod(i+k,p),mj=mod(j+l,p),ex=A-i-k-hash(mi,mj,s+1),ey=D-j-l-hash(mi,mj,s+2);if(ex*ex+ey*ey>.66||hash(mi,mj,s)>much)continue;const w=hash(mi,mj,s+3)*3.14,co=Math.cos(w),si=Math.sin(w),p1=ex*co+ey*si,p2=(ey*co-ex*si)*(1.1+.7*hash(mi,mj,s+4)),r=.38+.32*hash(mi,mj,s+5);
-          const q=max(Math.abs(p1),Math.abs(p2),(Math.abs(p1)+Math.abs(p2))*.76)/r;if(q>=1)continue;
-          const top=a*((.34+.42*hash(mi,mj,s+6))*min(1,(1-q)*3.4)+(hash(mi,mj,s+7)-.5)*.75*p1+(hash(mi,mj,s+8)-.5)*.75*p2)+.05*waves(u,v,41,86);if(top>z){z=top;t=(hash(mi,mj,s+7)-.5)*tone;}
+          const cell=grid[(j+l+2)*(p+4)+i+k+2];if(!cell)continue;
+          const ex=A-i-k-cell.x,ey=D-j-l-cell.y;if(ex*ex+ey*ey>.66)continue;
+          const p1=ex*cell.co+ey*cell.si,p2=(ey*cell.co-ex*cell.si)*cell.ratio;
+          const q=max(abs(p1),abs(p2),(abs(p1)+abs(p2))*.76)/cell.r;if(q>=1)continue;
+          const top=a*(cell.base*min(1,(1-q)*3.4)+cell.dx*p1+cell.dy*p2)+.05*waves(u,v,41,86);if(top>z){z=top;t=cell.tone;}
         }
-      });
+      }
       H[y*N+x]=z;T[y*N+x]=t+.3*waves(u,v,6,87);
     }
     return STONE=tile(N,H,T,420);
@@ -104,7 +132,7 @@
       for(let j=0;j<=FN;j++)for(let i=0;i<=FN;i++){const e=min(i,j,FN-i,FN-j);if(e<1||e>4)continue;const a=p*FN+i,b=r*FN+j;H[b*NX+a]=host.height(G.x0+a*G.fine,G.z0+b*G.fine);}
     }
     yield;
-    const A=PIC.A=new Uint8Array(W5*D5*4),B=PIC.B=new Uint8Array(W10*D10*4),K=PIC.C=new Uint8Array(W20*D20*4),D=PIC.D=new Uint8Array(W20*D20*4),E=PIC.E=new Uint8Array(W20*D20*4),wood=PIC.wood=new Uint8Array(W10*D10),at=(i,j)=>H[(j<0?0:j>=NZ?NZ-1:j)*NX+(i<0?0:i>=NX?NX-1:i)];
+    const A=PIC.A=new Uint8Array(W5*D5*4),at=(i,j)=>H[(j<0?0:j>=NZ?NZ-1:j)*NX+(i<0?0:i>=NX?NX-1:i)];
     for(let j=0;j<D5;j++){
       for(let i=0;i<W5;i++){
         const k=j*NX+i,o=(j*W5+i)*4,y=H[k],e=at(i+1,j),w=at(i-1,j),s=at(i,j+1),n=at(i,j-1),gx=(e-w)/10,gz=(s-n)/10,q=1/sqrt(1+gx*gx+gz*gz);
@@ -113,6 +141,18 @@
       }
       if(!(j&31))yield;
     }
+    // The 5 m normals above are cheaper to rebuild than to store. The
+    // climate, horizon and rock textures below are expensive and compact.
+    // Only Frontier currently supplies a versioned source key.
+    const key=G.lightKey, saved=key&&C.bakeGet("frontier-range-light",key);
+    const wood=PIC.wood=new Uint8Array(W10*D10);
+    if(saved&&["B","C","D","E","R","S"].every(k=>saved[k] instanceof Uint8Array&&
+        saved[k].length===4*(k==="B"?wood.length:k==="R"||k==="S"?256*256:W20*D20))){
+      for(const k of ["B","C","D","E","R","S"])PIC[k]=saved[k];
+      for(let i=0;i<wood.length;i++)wood[i]=PIC.B[i*4+1];
+      return;
+    }
+    const B=PIC.B=new Uint8Array(W10*D10*4),K=PIC.C=new Uint8Array(W20*D20*4),D=PIC.D=new Uint8Array(W20*D20*4),E=PIC.E=new Uint8Array(W20*D20*4);
     // the colour of the ground, and the weather, a point every twenty metres
     const cold=new Float32Array((W20+1)*(D20+1)),lies=new Float32Array((W20+1)*(D20+1)),hems=new Float32Array((W20+1)*(D20+1)),col=new THREE.Color();
     for(let j=0;j<=D20;j++){
@@ -133,11 +173,17 @@
     }
     // how high the land stands in the way, to eight sides
     const far=[1,2,3,5,8,12,18,26,38,56,80],low=(i,j)=>i<0||j<0||i>W20||j>D20?0:H[j*4*NX+i*4];
+    // Every origin is an integer grid point. These 88 offsets round the
+    // same way at every origin, in all eight compass directions.
+    const rays=Array.from({length:8},(_,q)=>{
+      const dx=cos(q*PI/4),dz=sin(q*PI/4);
+      return far.map(d=>({dx:Math.round(dx*d),dz:Math.round(dz*d),distance:d*20}));
+    });
     for(let j=0;j<D20;j++){
       for(let i=0;i<W20;i++){
         const y=low(i,j)+1,o=(j*W20+i)*4;let sky=0;
         for(let q=0;q<8;q++){
-          const dx=cos(q*PI/4),dz=sin(q*PI/4);let t=0;for(const d of far){const v=(low(Math.round(i+dx*d),Math.round(j+dz*d))-y)/(d*20);if(v>t)t=v;}
+          const ray=rays[q];let t=0;for(let k=0;k<ray.length;k++){const r=ray[k],v=(low(i+r.dx,j+r.dz)-y)/r.distance;if(v>t)t=v;}
           const a=atan2(t,1);(q<4?D:E)[o+q%4]=a/(PI/2)*255;sky+=cos(a)*cos(a)/8;
         }
         const hem=hems[j*(W20+1)+i];K[o+3]=hem>0?127.5+127.5*hem:127.5*sky;
@@ -145,6 +191,7 @@
       if(!(j&7))yield;
     }
     PIC.R=rockTile();yield;PIC.S=stoneTile();
+    if(key)C.bakePut("frontier-range-light",key,{B,C:K,D,E,R:PIC.R,S:PIC.S});
   }
   /* THE WOOD: to a line that the cold and the ground move, thinner and thinner below it, out of the chutes where the snow comes
      down, off loose stone and off what is too steep, in stands with clearings between. */

@@ -763,9 +763,9 @@
     const f = R[2] + R[1] + m(t, 0), k = R[2] - R[1] - m(t, Math.PI);          // the front and the back of the section
     return { hx: (R[0] + m(t, Math.PI / 2)) * L.sx, hz: (f - k) / 2 * L.sz, cz: (f + k) / 2 * L.sz };
   }
-  function limbMesh(spec, color) {
-    spec.lod = 1;
-    const m = new THREE.Mesh(limbBake(spec, 1, null), cmat(color));
+  function limbMesh(spec, color, lod) {
+    spec.lod = lod;
+    const m = new THREE.Mesh(limbBake(spec, lod, null), cmat(color));
     m.userData.limb = spec;
     m.castShadow = m.receiveShadow = true;
     return m;
@@ -804,13 +804,13 @@
      inside it. `kind` "arm" | "leg"; vUp / vLo "bare" | "cloth"; side: which way
      its outer side lies (x). The boxes these replaced are still the spec
      (w x upperH, 0.9w x lowerH+0.06). */
-  function limb(kind, w, upperH, lowerH, d, color, lowerColor, vUp, vLo, lowK, P, side) {
+  function limb(kind, w, upperH, lowerH, d, color, lowerColor, vUp, vLo, lowK, P, side, lod) {
     const grp = new THREE.Group(), arm = kind === "arm", sex = P.child ? "" : P.fem ? "F" : "M", lv = "+" + limbDef(P);
     const bu = vUp === "bare", bl = vLo === "bare", kid = { up: arm || bu ? vUp + lv : bl ? "shorts" : undefined, lo: vLo + (bl ? lv : "") };
     const N = sex ? limbNames(arm, sex, lv, bu, bl) : kid;
     const us = { kind: kind + "Up", variant: vUp, shape: N.up, skin: bu, side: sex ? side : 0, w, d, len: upperH - LIMB_TUCK, y0: upperH / 2, boxH: upperH };
     if (sex) Object.assign(us, { sex, lv, cut: N.cut || undefined }); else if (arm) us.cut = [0, KID_SLEEVE_T, 1];
-    const upper = limbMesh(us, color);
+    const upper = limbMesh(us, color, lod);
     upper.position.y = -upperH / 2;
     grp.add(upper);
     grp.userData.main = upper;
@@ -823,7 +823,7 @@
     const lw = w * (lowK || 0.9), ld = d * (lowK || 0.9);     // (lowK: a slimmer shin, P.shinK)
     const fitK = sex ? 100 : Math.round(90 / (lowK || 0.9));  // (a child's tables are authored at 0.9)
     const lower = limbMesh({ kind: kind + "Lo", variant: vLo, shape: N.lo + (fitK !== 100 ? "@" + fitK : ""), lv, skin: bl, side: sex ? side : 0, w: lw, d: ld, len: lowerH, y0: (lowerH - LIMB_OVERLAP) / 2, boxH: lowerH + LIMB_OVERLAP },
-      lowerColor != null ? lowerColor : color);
+      lowerColor != null ? lowerColor : color, lod);
     lower.position.y = (LIMB_OVERLAP - lowerH) / 2;
     low.add(lower);
     grp.userData.lower = lower;
@@ -1066,19 +1066,19 @@
     const u = m.userData;
     m.geometry = CBZ.fpHands.bodyHandGeometry(u.side, u.handPose, u.handLod, u.handKind);
   }
-  function makeBodyHand(side, fit, color, kind) {
+  function makeBodyHand(side, fit, color, kind, lod) {
     const H = CBZ.fpHands;
     if (!H || !H.bodyHandGeometry) {
       if (!_handWarned && typeof console !== "undefined") console.warn("character.js: systems/fphands.js not loaded before makeCharacter — bodies have no hands");
       _handWarned = true;
       return null;
     }
-    const m = new THREE.Mesh(H.bodyHandGeometry(side, "relaxed", 1, kind), cmat(color != null ? color : 0xc99b80));
+    const m = new THREE.Mesh(H.bodyHandGeometry(side, "relaxed", lod, kind), cmat(color != null ? color : 0xc99b80));
     m.name = side < 0 ? "hand_l" : "hand_r";
     m.userData.side = side < 0 ? -1 : 1;
     m.userData.fit = fit;
     m.userData.handPose = "relaxed";
-    m.userData.handLod = 1;
+    m.userData.handLod = lod;
     m.userData.handKind = m.userData.bareKind = kind;
     m.scale.setScalar(fit.s);
     m.castShadow = false;
@@ -2389,7 +2389,7 @@
      below) poses it. The sole's bottom sits exactly on the floor when the
      leg is straight: hip -> knee is legUp - LIMB_TUCK, knee -> sole is
      legLo + LIMB_TUCK, so hip -> sole = legUp + legLo = hipY. */
-  function addFoot(leg, P) {
+  function addFoot(leg, P, lod) {
     const lw = P.legW * (P.shinK || 0.9);
     const H = P.shoeH * 0.8 + 0.03;
     const sole = -(P.legLo + LIMB_TUCK);                   // the sole's bottom, knee frame
@@ -2399,7 +2399,7 @@
     foot.position.set(0, sole + aY * H, 0);
     foot.userData.dims = { W: lw * 1.06, H: H, D: lw * 1.62, sole: sole };
     foot.userData.flex = [-0.35, 0.7];
-    foot.userData.lod = 1;
+    foot.userData.lod = lod;
     leg.userData.low.add(foot);
     leg.userData.foot = foot;
     return foot;
@@ -6385,8 +6385,9 @@
     const flat = m.userData._cbzFlat; if (flat && flat.g && flat.g.userData && flat.g.userData.torso) flat.g = torsoBake(n, n.lod, null);
     if (m.geometry && m.geometry.userData && m.geometry.userData.torso) m.geometry = partGeometry(m);
   }
-  function partMesh(spec, material) {
-    const m = new THREE.Mesh(torsoBake(spec, 1, null), material);
+  function partMesh(spec, material, lod) {
+    spec.lod = lod;
+    const m = new THREE.Mesh(torsoBake(spec, lod, null), material);
     m.userData.torsoPart = spec;
     m.castShadow = m.receiveShadow = true;
     return m;
@@ -6642,7 +6643,7 @@
     const y0 = opts.y0 != null ? opts.y0 : S.base, y1 = opts.y1 != null ? opts.y1 : S.yTop;
     const box = opts.box || { w: S.W * 2, h: y1 - y0, d: S.D * 2, y: (y0 + y1) / 2 };
     return partSpec(S, kind, box, opts.origin != null ? opts.origin : 0,
-      { y0, y1, off: opts.off != null ? opts.off : 0.03 * S.vs, flat: opts.flat || 0, lapel: opts.lapel || null, short: !!opts.short });
+      { lod:kind === "jacket" && rig._hairLod === 2 ? 2 : 1, y0, y1, off: opts.off != null ? opts.off : 0.03 * S.vs, flat: opts.flat || 0, lapel: opts.lapel || null, short: !!opts.short });
   }
   CBZ.humanShellSpec = shellSpec;
 
@@ -6749,7 +6750,11 @@
     } },
   });
   function rigRecord(o) { const r = new Rig(); for (const k in o) r[k] = o[k]; return r; }
-  function makeCharacter(c) {
+  function makeCharacter(c, initialLod) {
+    // A city pedestrian first seen in the distance can use the normal
+    // second tier from the first cut. Keep this off the appearance record:
+    // the same person may be right beside a different player's camera.
+    const lod = initialLod === 2 ? 2 : 1;
     if (CBZ.stickLook && CBZ.stickSpec) c = CBZ.stickSpec(c);   // STICK CITY (entities/stickman.js): the skeleton without the look
     const g = new THREE.Group();
     // Keep the world/physics root at scale 1: ragdoll, KO, child rigs and mode
@@ -6851,11 +6856,11 @@
     const skinC = c.skin != null ? c.skin : 0xc99b80;
     const vOf = (hex) => (hex != null && hex === skinC ? "bare" : "cloth");
     const shinC = c.shins != null ? c.shins : c.legs;
-    const ll = limb("leg", P.legW, P.legUp, P.legLo, P.legW, c.legs, c.shins, vOf(c.legs), vOf(shinC), P.shinK, P, -1);
-    const rl = limb("leg", P.legW, P.legUp, P.legLo, P.legW, c.legs, c.shins, vOf(c.legs), vOf(shinC), P.shinK, P, 1);
+    const ll = limb("leg", P.legW, P.legUp, P.legLo, P.legW, c.legs, c.shins, vOf(c.legs), vOf(shinC), P.shinK, P, -1, lod);
+    const rl = limb("leg", P.legW, P.legUp, P.legLo, P.legW, c.legs, c.shins, vOf(c.legs), vOf(shinC), P.shinK, P, 1, lod);
     // the ANKLE (addFoot): the shoe itself is entities/footwear.js's, fitted
     // once the rig exists (CBZ.footwear.dress below), by role
-    addFoot(ll, P); addFoot(rl, P);
+    addFoot(ll, P, lod); addFoot(rl, P, lod);
     ll.position.set(-P.hipX, hipY, 0); rl.position.set(P.hipX, hipY, 0);
     // STEP WIDTH, from frame zero. animChar damps this channel toward the same
     // value every frame, but a rig that never animates (the charpanel portrait,
@@ -6883,7 +6888,7 @@
     // thighs, or hips in a cloth of their own, wear the brief's cut
     const briefCut = c.legs === skinC || (c.pelvis != null && c.pelvis !== c.legs && c.pelvis !== skinC);
     const pelvis = partMesh(partSpec(TS, "pelvis", { w: P.pelvisW, h: P.pelvisH, d: P.pelvisD, y: pelvisY }, pelvisY, { brief: briefCut }),
-      cmat(c.pelvis != null ? c.pelvis : c.legs));
+      cmat(c.pelvis != null ? c.pelvis : c.legs), lod);
     pelvis.position.set(0, pelvisY, 0);
     pelvis._cbzPelvRig = { body, ll, rl };
     if (pelvis.geometry && pelvis.geometry.userData && pelvis.geometry.userData.pelvisFollow) {
@@ -6909,7 +6914,7 @@
     const chestY = chestBot + chestH / 2;
     const bareX = (hex) => ({ skin: skinC, skinny: hex === skinC });
     const neckBare = (c.collar != null ? c.collar : c.torso) === skinC && !TS.kid;
-    const torso = partMesh(partSpec(TS, "chest", { w: P.torsoW, h: chestH, d: P.torsoD, y: chestY }, chestY, Object.assign(bareX(c.torso), { crew: neckBare, close: !TS.kid && c.arms === skinC && c.torso !== skinC, crop: !TS.kid && c.waist === skinC && c.torso !== skinC })), cmat(c.torso));
+    const torso = partMesh(partSpec(TS, "chest", { w: P.torsoW, h: chestH, d: P.torsoD, y: chestY }, chestY, Object.assign(bareX(c.torso), { crew: neckBare, close: !TS.kid && c.arms === skinC && c.torso !== skinC, crop: !TS.kid && c.waist === skinC && c.torso !== skinC })), cmat(c.torso), lod);
     torso.position.y = chestY;
     body.add(torso);
     // THE WAIST is the highest-value cheap female cue at gameplay distance, and
@@ -6919,7 +6924,7 @@
       // c.waist: the midriff in its own colour (a bikini top's bare middle).
       const wy = base + (waistH + WAIST_TUCK) / 2;
       waist = partMesh(partSpec(TS, "waist", { w: P.waistW, h: waistH + WAIST_TUCK, d: P.waistD, y: wy }, wy, bareX(c.waist != null ? c.waist : c.torso)),
-        cmat(c.waist != null ? c.waist : c.torso));
+        cmat(c.waist != null ? c.waist : c.torso), lod);
       waist.position.y = wy;
       body.add(waist);
     }
@@ -6934,7 +6939,7 @@
        knot at the throat); flat, it is c.collar (a jumpsuit's lighter collar). */
     const collarBox = { w: 2 * (TS.nRx + 0.022 * TS.vs) * 1.07, h: 0.108 * TS.vs, d: 2 * (TS.nRz + 0.022 * TS.vs) * 1.07, y: TS.yN };
     const collarHex = c.collar != null ? c.collar : c.torso;
-    const collar = partMesh(partSpec(TS, "collar", collarBox, TS.yN, { bare: collarHex === skinC }), cmat(c.collar || c.torso));
+    const collar = partMesh(partSpec(TS, "collar", collarBox, TS.yN, { bare: collarHex === skinC }), cmat(c.collar || c.torso), lod);
     collar.castShadow = false;
     collar.position.y = TS.yN;
     body.add(collar);
@@ -6948,8 +6953,8 @@
     const foreH = P.armLo - P.handH;
     const foreC = c.shortSleeve ? c.skin : null;
     const vFore = vOf(foreC != null ? foreC : c.arms);
-    const la = limb("arm", P.armW, P.armUp, foreH, P.armW, c.arms, foreC, vOf(c.arms), vFore, P.foreW ? 0.9 * P.foreW / P.armW : undefined, P, 1);
-    const ra = limb("arm", P.armW, P.armUp, foreH, P.armW, c.arms, foreC, vOf(c.arms), vFore, P.foreW ? 0.9 * P.foreW / P.armW : undefined, P, -1);
+    const la = limb("arm", P.armW, P.armUp, foreH, P.armW, c.arms, foreC, vOf(c.arms), vFore, P.foreW ? 0.9 * P.foreW / P.armW : undefined, P, 1, lod);
+    const ra = limb("arm", P.armW, P.armUp, foreH, P.armW, c.arms, foreC, vOf(c.arms), vFore, P.foreW ? 0.9 * P.foreW / P.armW : undefined, P, -1, lod);
     // The chase camera sees the old +X "right" socket on the player's visible
     // left flank. Mirror the arm roots so the semantic right hand — and every
     // weapon attached to it — is actually on the player's right in third person.
@@ -6969,8 +6974,8 @@
     rightHand.add(thirdPersonWeapon);
     // HANDS: the first-person hand, hung at the wrist crease (HANDS block).
     const handFit = bodyHandFit(P);
-    const handL = makeBodyHand(-1, handFit, c.skin, handKind(P, c));
-    const handR = makeBodyHand(1, handFit, c.skin, handKind(P, c));
+    const handL = makeBodyHand(-1, handFit, c.skin, handKind(P, c), lod);
+    const handR = makeBodyHand(1, handFit, c.skin, handKind(P, c), lod);
     wristFit(la, handFit); wristFit(ra, handFit);
     if (handL) { la.userData.low.add(handL); la.userData.cap = handL; ownSockets(handL, leftHand); }
     if (handR) { ra.userData.low.add(handR); ra.userData.cap = handR; ownSockets(handR, rightHand, thirdPersonWeapon); }
@@ -7065,7 +7070,7 @@
     if (c.stripes) for (let i = 0; i < 3; i++) {
       const yc = base + (1.18 + i * 0.28 - 0.945) / 0.95 * P.torsoH, hh = 0.06 * TS.vs;
       const sp = partSpec(TS, "band", { w: P.torsoW + 0.03, h: 2 * hh, d: P.torsoD + 0.03, y: yc }, yc, { y0: yc - hh, y1: yc + hh, off: 0.012 * TS.vs });
-      const s = partMesh(sp, cmat(c.stripes));
+      const s = partMesh(sp, cmat(c.stripes), lod);
       s.castShadow = false;
       s.position.y = yc; body.add(s);
       (body.userData.stripes || (body.userData.stripes = [])).push(s);
@@ -7286,7 +7291,7 @@
        sees them. Worn once and taken off again, it is there. `keep`: he goes on
        in it (one of a crowd: the near few put on the full one when they are
        first seen, not the other ninety the light one). */
-    let lodTick = (Math.random() * 24) | 0, lodNow = 1, handNow = 1;
+    let lodTick = (Math.random() * 24) | 0, lodNow = lod, handNow = lod;
     rig.bakeLight = function (keep) {
       setBodyHandLod(rig, 2); setLimbLod(rig, 2); setHairLod(rig, 2); setTorsoLod(rig, 2); faceMid(rig, true);
       if (keep) { lodNow = handNow = 2; return; }
@@ -7325,6 +7330,7 @@
     // "peaked" when unsaid — the police/guard cap every c.cap caller wanted)
     // and a civilian's hat over the hair (c.hat "sun" | "cap", c.hatColor).
     // skinSlots.cap is kept filled with the role hat's meshes (headwear.js).
+    if (lod === 2) setHairLod(rig, lod);
     const HW = CBZ.headwear;
     if (HW) {
       if (c.cap) HW.wear(rig, c.capKind || "peaked:police", { owner: "outfit", color: c.cap, accent: c.capAccent,
@@ -13097,8 +13103,8 @@
     return true;
   };
 
-  CBZ.makeCharacter = function (c) {
-    const ch = makeCharacter(c);
+  CBZ.makeCharacter = function (c, initialLod) {
+    const ch = makeCharacter(c, initialLod);
     if (ch) { ch.personId = ++personN; RIGS.add(weak(ch)); }
     return ch;
   };

@@ -116,10 +116,10 @@
     const r = CBZ.renderer, sc = CBZ.scene, cam = CBZ.camera;
     if (!r || typeof r.compile !== "function" || !sc || !cam) { warmed = key; return; }
     if (CBZ.cardUp) { cardPrewarm(sc); return; }
-    // On mobile, throttle play-start shader prewarm to 6 programs/frame (max 4
-    // in flight) so Frame 1 / card drop never triggers a synchronous full-scene
-    // pipeline spike. Desktop MP uses the single non-blocking async pass below.
-    if (CBZ.isMobileDevice) {
+    // Even compileAsync walks the full city and submits every hidden variant
+    // synchronously. Use the bounded queue on desktop solo as well, so the
+    // first live frame doesn't pay for everything left behind the card.
+    if (CBZ.isMobileDevice || (key === "city" && !intoRoom())) {
       if (warmMobileKey !== key) { warmMobileKey = key; warmMobileFrames = 0; }
       // (never a line the next thing one meets has to stand behind: four with the
       // driver, and the cars' sets before what is hidden)
@@ -144,7 +144,7 @@
      filling up meanwhile, so the scene is walked again: every frame while there is
      something to ask for, every tenth once there was not. */
   const CARD_FLIGHT = 24;
-  let cardClean = false, cardAll = false, cardWalk = 0;
+  let cardClean = false, cardAll = false, cardWalk = 0, nextDepth = 0;
   function cardPrewarm(sc) {
     const room = CARD_FLIGHT - OPEN.length;
     if (room > 0 && (!cardClean || frameNo >= cardWalk)) {
@@ -155,7 +155,15 @@
       cardWalk = frameNo + 10;
     }
     if (cardClean && !OPEN.length) cardAll = true;
-    if (cardAll && OPEN.length < 6 && frameNo % 3 === 0) lastReport = queue(sc, { depth: true, limit: 6 - OPEN.length });
+    if (cardAll && OPEN.length < 6) {
+      // While the world is paused frameNo cannot advance. A modulo check
+      // there either floods the driver or never submits a single shadow.
+      if (CBZ.cardStill) {
+        if (CBZ.isMobileDevice || intoRoom() || performance.now() < nextDepth) return;
+        nextDepth = performance.now() + 150;
+      } else if (frameNo % 3) return;
+      lastReport = queue(sc, { depth: true, limit: 6 - OPEN.length });
+    }
   }
   /* WHAT THE DRIVER STILL HOLDS: every program is put on this list as it is built (THE
      LEDGER) and leaves it when the driver says it is linked. The question never
@@ -233,7 +241,7 @@
   }
   CBZ.onAlways(1.21, function () {
     countHeld();
-    if (CBZ.cardUp) { pollOpen(48, 3); drawAhead(); }
+    if (CBZ.cardUp) { pollOpen(64, 24, performance.now() + 20); drawAhead(); }
     else { cardClean = cardAll = false; if (aheadSet) { for (const q of aheadSet.L) CBZ.scene.remove(q); aheadSet = null; aheadDone = true; } if (OPEN.length) pollOpen(8, 1); }
   });
   // the picture stands still and only the driver works (core/loop.js, CBZ.cardStill)
@@ -243,13 +251,24 @@
      as many are taken over as fit into a twentieth of a second, and the picture is drawn
      when there is nothing left to take, or three times a second.) -> true: draw it */
   let stillDrawn = -1e9, looked = true;
+  // The far-scene queue and the shader queue are independent. While the
+  // first picture is still current, consume available work in the same
+  // bounded turns as portraits and map setup, without a redundant draw.
+  CBZ.warmCitySlice = function () {
+    if (!CBZ.cardWarming || !CBZ.scene || !LAZY) return;
+    pollOpen(96, 64, performance.now() + 12);
+    if (!cardClean && OPEN.length < CARD_FLIGHT) cardPrewarm(CBZ.scene);
+    if (CBZ.farStand?.queue.length) CBZ.farStand.tick(0);
+  };
   CBZ.programsTick = function () {
     frameNo++;
     const t = performance.now();
     if (looked) countHeld();                       // (only a picture that was drawn says what is left out of it)
     pollOpen(200, 200, t + 50);
     if (CBZ.scene && !intoRoom()) { try { cardPrewarm(CBZ.scene); } catch (e) { console.error("[fxwarm]", e); } drawAhead(); }
-    looked = !OPEN.length || t - stillDrawn > 330;
+    // Repeating an already complete, static view cannot finish a driver
+    // job. Only count frames actually drawn and always render ahead props.
+    looked = (!OPEN.length && (whole < 2 || !!aheadSet || !cardClean)) || t - stillDrawn > 330;
     if (looked) stillDrawn = t;
     return looked;
   };
@@ -1591,10 +1610,15 @@
     // (CBZ.shaderDeferHold: a tool is about to photograph this frame)
     // (into a room, on a computer: behind the card a draw waits for its program. One look at everything in view costs less there than ten at what there is so far)
     if (r) r.cbzDeferUnlinked = !(CBZ.cardUp && !CBZ.isMobileDevice && intoRoom()) && cfg.SHADER_DEFER !== false && cfg.RENDER_FRAMES !== false && (playFrames > 2 || !!CBZ.cardUp) && CBZ.shaderDeferHold !== true;
-    // NEW PROGRAMS COME A FEW A FRAME (tools/three/build.mjs, THE OLD PROGRAM STANDS IN): two in play, where the old
-    // one stands in meanwhile. Behind the card for all there are: a hundred and twenty taken into use in its first
-    // picture were five seconds in which the page answered nobody.
-    if (r) { r.cbzFreshAll = !!CBZ.cardUp; r.cbzFreshMax = CBZ.cardUp ? 4 : 2; }
+    // While the card is up, the renderer still needs to draw each new
+    // program once. Four per picture made a desktop redraw the whole city
+    // forty times. Keep the first draw small and batch the linked ones
+    // after it. Both the link checks and the in-play budget still apply.
+    if (r) {
+      r.cbzFreshAll = !!CBZ.cardUp;
+      const city = CBZ.cardUp === 2 && g.mode === "city" && !intoRoom();
+      r.cbzFreshMax = city ? (CBZ.isMobileDevice ? 12 : 24) : CBZ.cardUp ? 4 : 2;
+    }
     if (cfg.SHADER_WARM === false || cfg.RENDER_FRAMES === false || !r || typeof r.compile !== "function" || !r.isWebGLRenderer) return;
     const pilot = KHR && g.mode === "city" && CBZ.player?._aircraft &&
       !CBZ.cardUp && playFrames > 2 && cfg.AIR_MASK_WARM !== false;

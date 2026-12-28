@@ -61,12 +61,12 @@
        F.onWay(x,z)    a point of the straight line -> the same one on the road
        F.roadGap(x,z)  how far off the nearest road is
        F.roadLegs()    the roads as short straight pieces [x,z,u,v], wherever F.routes used to be asked where the asphalt is */
-  let WAYS=null,waysKey="",waysBusy=false;
+  let WAYS=null,wayRoutes=-1,waySites=-1,wayPlots=-1,waysBusy=false;
   const ease=u=>u*u*u*(u*(u*6-15)+10),TIGHT=1150,GRID=4;
   function ways(){
-    const key=F.routes.length+"|"+(F.reserved||[]).length+"|"+F.plots.length;
-    if(WAYS&&waysKey===key||waysBusy)return WAYS||(WAYS=F.routes.map(line));
-    waysBusy=true;waysKey=key;
+    const sites=F.reserved?.length||0;
+    if(WAYS&&wayRoutes===F.routes.length&&waySites===sites&&wayPlots===F.plots.length||waysBusy)return WAYS||(WAYS=F.routes.map(line));
+    waysBusy=true;wayRoutes=F.routes.length;waySites=sites;wayPlots=F.plots.length;
     const L=F.routes.map(line),M=F.motels||F.motelSites(),K=[],box=(x,z,hx,hz)=>K.push([x,z,hx,hz==null?hx:hz]);
     F.places.forEach(([,x,z],i)=>{const lay=F.hasLayout?.(i)&&F.layoutOf(i),r=lay&&lay.rect;if(r)box((r.minX+r.maxX)/2,(r.minZ+r.maxZ)/2,(r.maxX-r.minX)/2+20,(r.maxZ-r.minZ)/2+20);if(!i||!r)box(x,z,i?120:185,i?120:135);else box(x,z,135);});
     for(const m of M)box(m.x,m.z,36);{const was=F.motels;F.motels=M;for(const c of F.crewLots||F.crewSites())box(c.x,c.z,30);F.motels=was;}
@@ -258,6 +258,38 @@
   };
   F.climGLSL="uniform sampler2D uClim;\nvec2 climate(vec2 p){vec2 c=texture2D(uClim,(p-vec2("+CB[0]+".0,"+CB[1]+".0))/vec2("+CB[2]+".0,"+CB[3]+".0)).rg;return vec2(400.0+c.r*2200.0,-2800.0+c.g*1600.0);}\n";
   F.greenIsle=(x,z)=>x<5000||!F.places[16]?0:smooth((x-5000)/250)*smooth((60-z)/200)*.9;
+  // Each reserved plot is a rectangle or a circle. Its signed distance can
+  // change by at most a metre per metre travelled. A whole cell can ignore
+  // anything farther than the nearest site plus one cell diagonal, measured
+  // from the centre. Retain the original distance formula at every sample.
+  const SITE_SIZE=200;
+  let sites=null;
+  function siteGap(q,x,z){
+    return q.circle?Math.hypot(x-q.x,z-q.z)-q.circle+11:max(abs(x-q.x)-q.hx,abs(z-q.z)-q.hz)-q.rim;
+  }
+  function makeSites(){
+    const group=[],boxes=(list,rim)=>{for(const q of list)group.push({x:q.x,z:q.z,hx:0,hz:0,rim,circle:0});};
+    boxes(F.plots,40);
+    for(const q of F.reserved||[])if(q.flat)group.push({x:q.x,z:q.z,hx:q.hx,hz:q.hz,rim:13,circle:q.hx?0:q.flat});
+    boxes(F.motels||(F.motels=F.motelSites()),30);
+    boxes(F.crewLots||(F.crewLots=F.crewSites()),24);
+    return {group,cells:new Map(),reserved:F.reserved?.length,plots:F.plots.length,motels:F.motels,crews:F.crewLots};
+  }
+  function closestSite(x,z,dist){
+    if(!sites||sites.reserved!==F.reserved?.length||sites.plots!==F.plots.length||
+       sites.motels!==F.motels||sites.crews!==F.crewLots)sites=makeSites();
+    const i=floor(x/SITE_SIZE),j=floor(z/SITE_SIZE),key=i*65536+j;
+    let near=sites.cells.get(key);
+    if(!near){
+      const a=(i+.5)*SITE_SIZE,b=(j+.5)*SITE_SIZE;
+      let d=Infinity;
+      for(const q of sites.group)d=min(d,siteGap(q,a,b));
+      near=sites.group.filter(q=>siteGap(q,a,b)<=d+SITE_SIZE*1.415);
+      sites.cells.set(key,near);
+    }
+    for(let k=0;k<near.length;k++)dist=min(dist,siteGap(near[k],x,z));
+    return dist;
+  }
   function clearance(x,z) {
     let dist=F.roadGap(x,z);
     // (a town with streets of its own keeps the hills at its back doors: towns.js)
@@ -269,14 +301,10 @@
       if(own)dist=min(dist,F.townReach(i,x,z,dist));
     }
     for(const k in F.government){const p=F.government[k];dist=min(dist,max(abs(x-p[0])-175,abs(z-p[1])-190));}
-    for(const p of F.plots)dist=min(dist,max(abs(x-p.x),abs(z-p.z))-40);
-    // (ground kept for a camp or a base is level in its middle, the dunes left standing round it: places.js F.reserved)
-    for(const q of F.reserved||[])if(q.flat)dist=min(dist,q.hx?max(abs(x-q.x)-q.hx,abs(z-q.z)-q.hz)-13:Math.hypot(x-q.x,z-q.z)-q.flat+11);                      // (24 m past it: the heights between two points of the grid are a slope)
+    dist=closestSite(x,z,dist);
     if(F.vaneReach)dist=min(dist,F.vaneReach(x,z));
     if(F.viewReach)dist=min(dist,F.viewReach(x,z));                                                               // (the open meadow before the White House: first_hour.js)
     if(F.rennerReach)dist=min(dist,F.rennerReach(x,z)+6);                                                          // (the cove: estate_south.js)
-    for(const m of F.motels||(F.motels=F.motelSites()))dist=min(dist,max(abs(x-m.x),abs(z-m.z))-30);
-    for(const c of F.crewLots||(F.crewLots=F.crewSites()))dist=min(dist,max(abs(x-c.x),abs(z-c.z))-24);
     dist=min(dist,max(abs(x+224)-55,abs(z+1046)-44));
     return min(dist,max(abs(x+3160)-260,abs(z+2350)-270));
   }
@@ -691,23 +719,26 @@
   const NOTE={d:0,c:0,lee:0,nx:0,nz:0,up:0,big:0},FAR=[2,4,7,11,16,23,33,47,66];
   // (and the ground beside them, three squares to the east and west: their shadows lie on it, and only this mesh knows of them)
   const sandy=(i,j)=>{for(let k=0;k<4;k++)if(cut(i+k,j)>=0||cut(i-k,j)>=0)return i>=DI0&&i<DI1&&j>=DJ0&&j<DJ1;return false;};
-  function sandTile(bx,bz,K20,mat){
+  function sandTile(bx,bz,K20,mat,lighting){
     const list=[];for(let j=0;j<20;j++)for(let i=0;i<20;i++)if(sandy(bx+i,bz+j))list.push(i,j);if(!list.length)return null;
     const at=new Map(),P=[],N=[],C4=[],Ho=[],I=[],b1=v=>v<0?0:v>1?255:Math.round(v*255),s2=v=>Math.round(v*32767);
     const point=(a,b,y,drop,lee)=>{                                                       // (a, b: five-metre steps in the tile; a point on a brink stands between two; lee: on its slip face)
       const edge=a%1||b%1,key=edge?1e6+(floor(b)*81+floor(a))*2+(a%1?1:0)+(lee?1e6:0):(b*81+a)*2+(drop?1:0);let n=at.get(key);if(n!==undefined)return n;n=P.length/3;at.set(key,n);
       const I5=bx*4+a,J5=bz*4+b,x=I5*5,z=J5*5;P.push(x,y-.01-(drop?.5:0),z);
+      const i=min(19,floor(a/4)),j=min(19,floor(b/4));
+      if(!lighting){
       let gx=edge?slope(I5,J5,1,0):(V5(I5+1,J5)-V5(I5-1,J5))/10,gz=edge?slope(I5,J5,0,1):(V5(I5,J5+1)-V5(I5,J5-1))/10,big=0,small=0;
-      const i=min(19,floor(a/4)),j=min(19,floor(b/4));corners(bx+i,bz+j);{const u=(a-i*4)/4,v=(b-j*4)/4,q=k=>(K[k]*(1-u)+K[4+k]*u)*(1-v)+(K[8+k]*(1-u)+K[12+k]*u)*v;big=q(2);small=q(3);const Q=q(1);
+      corners(bx+i,bz+j);{const u=(a-i*4)/4,v=(b-j*4)/4,q=k=>(K[k]*(1-u)+K[4+k]*u)*(1-v)+(K[8+k]*(1-u)+K[12+k]*u)*v;big=q(2);small=q(3);const Q=q(1);
         if((big>0||small>0)&&Q>.5){
           // (across a brink the slope between two points is neither side's: up to it the back's own, behind it that of sand at rest)
           D.height(x,z,big,small,NOTE);const c=NOTE.c*Q,d=edge?0:NOTE.d,slip=edge?lee:d>0;
           D.G.x=gx;D.G.z=gz;D.slope(NOTE,d,c,slip,5);gx=D.G.x;gz=D.G.z;}}
       const l=1/Math.hypot(gx,1,gz);N.push(s2(-gx*l),s2(l),s2(-gz*l),0);
-      // (the colours of the survey, straight between its points)
-      {const u=a/4-i,v=b/4-j,o=(j*21+i)*4;for(let k=0;k<4;k++)C4.push(b1(((K20[o+k]*(1-u)+K20[o+4+k]*u)*(1-v)+(K20[o+84+k]*(1-u)+K20[o+88+k]*u)*v)/65535));}
       let e=0,w=0;const V=edge?mid:V5;for(let k=0;k<FAR.length;k++){const f=FAR[k];e=max(e,(V(I5+f,J5)-y)/(f*5));w=max(w,(V(I5-f,J5)-y)/(f*5));}
       Ho.push(b1(e),b1(w),0,0);
+      }
+      // (the colours of the survey, straight between its points)
+      {const u=a/4-i,v=b/4-j,o=(j*21+i)*4;for(let k=0;k<4;k++)C4.push(b1(((K20[o+k]*(1-u)+K20[o+4+k]*u)*(1-v)+(K20[o+84+k]*(1-u)+K20[o+88+k]*u)*v)/65535));}
       return n;
     };
     for(let q=0;q<list.length;q+=2){
@@ -726,14 +757,20 @@
         const k=k=>[i*4+(k&1)*4,j*4+(k>>1)*4],y=k=>h[(k>>1)*n*w+(k&1)*n],a=k(p),b=k(r),A=point(a[0],a[1],y(p)),B=point(b[0],b[1],y(r)),G=point(a[0],a[1],y(p),1),H=point(b[0],b[1],y(r),1);I.push(A,B,G,B,H,G,A,G,B,B,G,H);}
     }
     const g=new THREE.BufferGeometry(),set=(k,T,L,n,norm)=>g.setAttribute(k,new THREE.BufferAttribute(new T(L),n,norm));
+    if(lighting){
+      if(lighting.length!==P.length/3*4)return sandTile(bx,bz,K20,mat,null);
+      for(let i=0;i<lighting.length;i+=4){
+        N.push(lighting[i],lighting[i+1],lighting[i+2],0);
+        Ho.push(lighting[i+3]&255,lighting[i+3]>>>8&255,0,0);
+      }
+    }
     set("position",Float32Array,P,3,false);set("normal",Int16Array,N,4,true);set("color",Uint8Array,C4,4,true);set("aHor",Uint8Array,Ho,4,true);g.setIndex(I);
     const m=new THREE.Mesh(g,mat);m.receiveShadow=true;m.userData.terrain=true;m.name="Frontier land";return m;
   }
   // Frontier's old survey cache covers the mountains only. On the plains
   // a returning player still paid for the coast, climate, ground clearance,
   // albedo and dune seeds at every grid point. Reuse only those exact
-  // samples. Dune edge splits still run in order because they populate RAW,
-  // the same five-metre heights that light the mesh.
+  // samples. The split triangles and their lighting are cached separately.
   const LAND_X=-280,LAND_Z=-220,LAND_COLS=31,LAND_ROWS=20,TILE_COLOR=21*21*4;
   function lowlandKey(){
     const key=RANGE?.key;
@@ -743,7 +780,7 @@
     const versions=[];
     for(const t of document.getElementsByTagName("script")){
       const src=t.getAttribute("src")||"";
-      if(src.includes("/frontier/"))versions.push(src);
+      if(src.includes("/frontier/")||/\/world\/(dunes|range_land|land_skin)\.js/.test(src))versions.push(src);
     }
     const reserved=F.reserved?.map(q=>[q.x,q.z,q.hx,q.hz,q.r,q.flat]);
     return key+"|lowland1|"+C.bakeHash([versions,!!F.landSkin,!!C.groundLinear,F.expanded,F.routes,F.plots.map(p=>[p.x,p.z]),reserved,F.cuts?.length]);
@@ -756,6 +793,39 @@
       a.paint instanceof Uint16Array&&a.paint.length===TILE_COLOR*LAND_COLS*LAND_ROWS))return null;
     grid.set(a.heights);
     return a;
+  }
+  // Keep the same split cells for collision and rendering. Only heights
+  // and light survive a visit. Faces, positions and colours are rebuilt.
+  function readDunes(key){
+    const t=C.bakeGet("frontier-dunes",key);
+    if(!(t?.cut instanceof Int8Array&&t.cut.length===CUT.length&&t.cells instanceof Uint16Array&&
+      t.sizes instanceof Uint8Array&&t.sizes.length===t.cells.length&&t.data instanceof Float32Array))return null;
+    let off=0;
+    for(let i=0;i<t.sizes.length;i++){
+      const n=t.sizes[i];
+      if((n!==9&&n!==25&&n!==130)||t.cells[i]>=CUT.length)return null;
+      off+=n;
+    }
+    if(off!==t.data.length)return null;
+    CUT.set(t.cut);
+    for(let i=0,start=0;i<t.sizes.length;i++){
+      const end=start+t.sizes[i];PATCH.set(t.cells[i],t.data.subarray(start,end));start=end;
+    }
+    return t;
+  }
+  function keepDunes(key,t){
+    const sizes=new Uint8Array(PATCH.size),cells=new Uint16Array(PATCH.size);
+    let n=0,k=0;
+    for(const [i,q] of PATCH){cells[k]=i;sizes[k++]=q.length;n+=q.length;}
+    const data=new Float32Array(n);
+    let start=0;
+    for(const q of PATCH.values()){data.set(q,start);start+=q.length;}
+    C.bakePut("frontier-dunes",key,{...t,sizes,cells,data,cut:CUT.slice()});
+  }
+  function packLight(g){
+    const normal=g.attributes.normal.array,horizon=g.attributes.aHor.array,out=normal.slice();
+    for(let k=0;k<out.length;k+=4)out[k+3]=horizon[k]|horizon[k+1]<<8;
+    return out;
   }
   const ground=C.steps(function*(A) {                                        // (a strip of land at a time)
     A.mapTerrain={shoreAt:coast,heightAt:F.height,colorAt:F.colorAt,bounds:{minX:-5500,maxX:6800,minZ:-4400,maxZ:3500}};
@@ -771,9 +841,10 @@
     const tex=new THREE.CanvasTexture(surf);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
     const mat=F.landSkin?F.landSkin({map:tex}):new THREE.MeshLambertMaterial({vertexColors:true,map:tex}),sandMat=F.landSkin?F.landSkin({},false,true):new THREE.MeshLambertMaterial({vertexColors:true});
     const key=lowlandKey();let cached=readLowlands(key);
+    const duneKey=key&&key+"|dunes1",duneCache=duneKey&&readDunes(duneKey),lights=duneKey&&!duneCache?{}:null;
     let paintTiles=cached?.paint||(key?new Uint16Array(TILE_COLOR*LAND_COLS*LAND_ROWS):null);
     REC=cached?.sand||new Float32Array((DW+1)*(DH+1)*4).fill(NaN);
-    RAW=new Float32Array(RAWW*(DH*4+1)).fill(NaN);
+    RAW=duneCache?null:new Float32Array(RAWW*(DH*4+1)).fill(NaN);
     // Shade gullies and dune faces at the survey resolution. No grass meshes.
     const col=new THREE.Color();
     const ix=[],wet=C.waterCausticMaterial?C.waterCausticMaterial(mat):mat,have=new Set();                  // (wet: the same ground with the sun's moving light on it under water)
@@ -824,20 +895,30 @@
       const g=new THREE.BufferGeometry();
       g.setAttribute("position",new THREE.BufferAttribute(pos,3));g.setAttribute("uv",new THREE.BufferAttribute(uv,2));g.setAttribute("color",new THREE.BufferAttribute(colors,4,true));
       // (what has dunes in it is a mesh of its own, over the same points)
-      const dunes=D?sandTile(bx,bz,colors,sandMat):null;let own=ix;
+      const id=tx*LAND_ROWS+tz,light=duneCache?.[id];
+      const dunes=D?sandTile(bx,bz,colors,sandMat,light instanceof Int16Array?light:null):null;let own=ix;
+      if(lights&&dunes)lights[id]=packLight(dunes.geometry);
       if(dunes){A.root.add(dunes);own=[];for(let i=0;i<20;i++)for(let j=0;j<20;j++)if(!sandy(bx+i,bz+j)){const a=21*j+i;own.push(a,a+21,a+1,a+1,a+21,a+22);}yield;}
       if(!own.length)continue;
-      g.setIndex(own);g.computeVertexNormals();
+      g.setIndex(own);
+      const edge=duneCache?.["edge"+id];
+      if(dunes&&edge instanceof Float32Array&&edge.length===pos.length)g.setAttribute("normal",new THREE.BufferAttribute(edge,3));
+      else{
+      g.computeVertexNormals();
       if(dunes){                                                               // (and along the line between the two the light is one)
         const nn=g.attributes.normal;for(let j=0;j<=20;j++)for(let i=0;i<=20;i++){const u=bx+i,v=bz+j;if(!(sandy(u,v)||sandy(u-1,v)||sandy(u,v-1)||sandy(u-1,v-1)))continue;
           const gx=(V5(u*4+1,v*4)-V5(u*4-1,v*4))/10,gz=(V5(u*4,v*4+1)-V5(u*4,v*4-1))/10,l=1/Math.hypot(gx,1,gz);nn.setXYZ(j*21+i,-gx*l,l,-gz*l);}
       }
+      if(lights&&dunes)lights["edge"+id]=g.attributes.normal.array.slice();
+      }
       const mesh=new THREE.Mesh(g,under?wet:mat);mesh.receiveShadow=true;mesh.userData.terrain=true;mesh.name="Frontier land";A.root.add(mesh);
     }}
+    if(lights)keepDunes(duneKey,lights);
     if(key&&!cached)C.bakePut("frontier-lowlands",key,{heights:grid.slice(),sand:REC,paint:paintTiles});
     REC=RAW=cached=paintTiles=null;
     yield;deep(A,wet,have);if(ranged){for(let r=0;r<PZ;r++)for(let p=0;p<PX;p++)rugged(p,r);keep();}
     // (the ground of the range between its trees and under its snow: the lowland's own at the foot, then grass, heath, stony ground)
+    G5.lightKey=key&&RANGE.fine?key+"|light1|"+RANGE.fine:null;
     if(ranged)yield* F.rangeLand(A,{map:tex},(c,x,z,y)=>{
       const n=noise(x,z,185)*.62+noise(x,z,54)*.28+seed(floor(x/step),floor(z/step))*.1;paint(c,x,z,min(y,18),n,0,0,0,.8,true);
       const k=smooth((y-16)/46),lies=WHITE*(1-smooth((y-20)/50));if(k>0){PAL.hill||=[0x5d683b,0x6d6547,0x7a7261].map(h=>new THREE.Color(h));c.lerp(PAL.sc.copy(PAL.hill[0]).lerp(PAL.hill[1],smooth((y-95-100*n)/110)).lerp(PAL.hill[2],smooth((y-215-90*n)/130)).lerp(PAL.dry,.35*northOf(x,z)),k);}

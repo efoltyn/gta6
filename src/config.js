@@ -2082,7 +2082,13 @@
     } catch (e) { beforeIt = null; console.error("[beforePlay]", e); }
     return beforePlayQ.length + (beforeIt ? 1 : 0);
   };
-  CBZ.beforePlayDrop = function () { beforePlayQ.length = 0; beforeIt = null; };      // (the card is going up)
+  CBZ.beforePlayDrop = function () {
+    // A paused generator can own temporary world state (collapse.dryRun
+    // overrides floorAt). Run its cleanup if the loading budget expires.
+    try { beforeIt?.return?.(); }
+    catch (e) { console.error("[beforePlay cleanup]", e); }
+    finally { beforeIt = null; beforePlayQ.length = 0; }
+  };
   CBZ.beforePlay = function (fn, first) { if (first) beforePlayQ.unshift(fn); else beforePlayQ.push(fn); };      // (first: it costs most in play)
 
   /* ROUND THE PLACE WHERE HE WILL STAND. Some of the world is built by the first call of

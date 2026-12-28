@@ -2874,6 +2874,9 @@
         const rate = (CBZ.CITY.heatDecay + (g.heat || 0) * 0.011) * EVADE_RATE[Math.min(5, stars)];
         g.heat = Math.max(0, g.heat - rate * dt);
         g.wanted = starsFromHeat(g.heat);
+        // Only the disappearance of the last star through evasion counts.
+        // Resets, crossing borders, death and surrender aren't escapes.
+        if (stars > 0 && !g.wanted && !g.escapedConvict) CBZ.news?.evaded?.();
         if (g.heat <= 0) {
           g.cityMurders = 0; g.cityCopKills = 0; g.cityCrimeLabel = null;   // cleared, fresh slate
           if (!g.escapedConvict && CBZ.city && CBZ.city.note) CBZ.city.note("The heat is off. The police have given up the search.", 2.6);

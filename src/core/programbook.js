@@ -136,13 +136,17 @@
 
   /* ---- ahead: the rows in their order, as many with the driver as it may hold ---- */
   let rows = [], at = 0, soon = 0, opening = 0, polled = 0; const OUT = [];                                       // OUT: { p, i, t } with the driver
-  // Gang City has 385 startup programs. A cold driver with 96 links in
+  // The cities ship more than 350 desktop programs each. A cold driver with 96 links in
   // flight can stall unrelated world-building work for seconds. Limit that
   // queue for new desktop lives. Returning players can use the warm path.
   function flight() {
     if (begun) return 2;
-    if (PHONE) return 32;
-    return WORLD === "city_-_desktop" && !CBZ.game?.cityWorld?.originPlayed ? 24 : 96;
+    if (PHONE) return WORLD === "city_frontier_phone" && !CBZ.game?.cityWorld?.originPlayed ? 16 : 32;
+    if (!CBZ.game?.cityWorld?.originPlayed) {
+      if (WORLD === "city_frontier_desktop") return 16;
+      if (WORLD === "city_-_desktop") return 28;
+    }
+    return 96;
   }
   function linkAhead(n, v, f, first, i) {
     const p = gl.createProgram(), vs = gl.createShader(gl.VERTEX_SHADER), fs = gl.createShader(gl.FRAGMENT_SHADER);

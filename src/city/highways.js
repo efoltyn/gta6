@@ -244,9 +244,14 @@
     // Deduplicate identical vertices into an indexed Uint16 (or Uint32 if >65535)
     // mesh with Int8 normalized normals and Uint8 normalized colors.
     const idxArr = new Uint32Array(nv);
-    const vmap = new Map();
-    const uP = [], uN = [], uC = [];
-    const uSec = hasSec ? [] : null, uLane = hasSec ? [] : null;
+    // Bucket by quantized position. Compare every channel against the FIRST
+    // vertex in a bucket entry before welding: a stripe or lane boundary can
+    // share all three coordinates with the deck. Numeric collisions therefore
+    // cannot merge distinct vertices. No per-vertex strings or Map entries.
+    const head = new Uint32Array(1 << Math.ceil(Math.log2(nv)));
+    const next = new Uint32Array(nv), source = new Uint32Array(nv);
+    const uP = new Float32Array(nv * 3), uN = new Int8Array(nv * 3), uC = new Uint8Array(nv * 3);
+    const uSec = hasSec ? new Float32Array(nv * 4) : null, uLane = hasSec ? new Float32Array(nv * 4) : null;
     let unique = 0;
     for (let i = 0; i < nv; i++) {
       if ((i & 511) === 511) yield;
@@ -258,36 +263,46 @@
       const r = Math.max(0, Math.min(255, Math.round(cSrc[i3] * 255)));
       const gg = Math.max(0, Math.min(255, Math.round(cSrc[i3 + 1] * 255)));
       const b = Math.max(0, Math.min(255, Math.round(cSrc[i3 + 2] * 255)));
-      let key = Math.round(x * 200) + "," + Math.round(y * 200) + "," + Math.round(z * 200) +
-        "|" + nx + "," + ny + "," + nz + "|" + r + "," + gg + "," + b;
-      let s0 = 0, s1 = 0, s2 = 0, s3 = 0, l0 = 0, l1 = 0, l2 = 0, l3 = 0;
-      if (hasSec) {
-        const i4 = i * 4;
-        s0 = secSrc[i4]; s1 = secSrc[i4 + 1]; s2 = secSrc[i4 + 2]; s3 = secSrc[i4 + 3];
-        l0 = laneSrc[i4]; l1 = laneSrc[i4 + 1]; l2 = laneSrc[i4 + 2]; l3 = laneSrc[i4 + 3];
-        key += "|" + Math.round(s0 * 100) + "," + Math.round(s1 * 100) + "," + Math.round(s2 * 100) + "," + Math.round(s3 * 100) +
-          "|" + Math.round(l0 * 100) + "," + Math.round(l1 * 100) + "," + Math.round(l2 * 10) + "," + Math.round(l3 * 100);
+      const qx = Math.round(x * 200), qy = Math.round(y * 200), qz = Math.round(z * 200);
+      const h = Math.imul(qx, 73856093) ^ Math.imul(qy, 19349663) ^ Math.imul(qz, 83492791);
+      const slot = (h ^ (h >>> 16)) & (head.length - 1);
+      let id = -1;
+      scan: for (let k = head[slot] - 1; k >= 0; k = next[k] - 1) {
+        const i0 = source[k] * 3, j = k * 3;
+        if (Math.round(pSrc[i0] * 200) !== qx || Math.round(pSrc[i0 + 1] * 200) !== qy || Math.round(pSrc[i0 + 2] * 200) !== qz ||
+            uN[j] !== nx || uN[j + 1] !== ny || uN[j + 2] !== nz ||
+            uC[j] !== r || uC[j + 1] !== gg || uC[j + 2] !== b) continue;
+        if (hasSec) {
+          for (let q = 0; q < 4; q++) {
+            const a = i * 4 + q, c = source[k] * 4 + q, m = q === 2 ? 10 : 100;
+            if (Math.round(secSrc[a] * 100) !== Math.round(secSrc[c] * 100) ||
+                Math.round(laneSrc[a] * m) !== Math.round(laneSrc[c] * m)) continue scan;
+          }
+        }
+        id = k; break;
       }
-      let id = vmap.get(key);
-      if (id === undefined) {
+      if (id < 0) {
         id = unique++;
-        vmap.set(key, id);
-        uP.push(x, y, z);
-        uN.push(nx, ny, nz);
-        uC.push(r, gg, b);
-        if (hasSec) { uSec.push(s0, s1, s2, s3); uLane.push(l0, l1, l2, l3); }
+        next[id] = head[slot]; head[slot] = id + 1; source[id] = i;
+        const j = id * 3;
+        uP[j] = x; uP[j + 1] = y; uP[j + 2] = z;
+        uN[j] = nx; uN[j + 1] = ny; uN[j + 2] = nz;
+        uC[j] = r; uC[j + 1] = gg; uC[j + 2] = b;
+        if (hasSec) for (let q = 0; q < 4; q++) {
+          uSec[id * 4 + q] = secSrc[i * 4 + q]; uLane[id * 4 + q] = laneSrc[i * 4 + q];
+        }
       }
       idxArr[i] = id;
     }
     const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(uP), 3));
-    g.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(uN), 3, true));
-    g.setAttribute("color", new THREE.BufferAttribute(new Uint8Array(uC), 3, true));
+    g.setAttribute("position", new THREE.BufferAttribute(uP.slice(0, unique * 3), 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(uN.slice(0, unique * 3), 3, true));
+    g.setAttribute("color", new THREE.BufferAttribute(uC.slice(0, unique * 3), 3, true));
     g.setIndex(new THREE.BufferAttribute(unique <= 65535 ? new Uint16Array(idxArr) : idxArr, 1));
     if (hasSec) {
       // (road_look.js: the attribute contract. surfacehit.js knows a road by asphaltLane)
-      g.setAttribute("aSec", new THREE.BufferAttribute(new Float32Array(uSec), 4));
-      g.setAttribute("asphaltLane", new THREE.BufferAttribute(new Float32Array(uLane), 4));
+      g.setAttribute("aSec", new THREE.BufferAttribute(uSec.slice(0, unique * 4), 4));
+      g.setAttribute("asphaltLane", new THREE.BufferAttribute(uLane.slice(0, unique * 4), 4));
     }
     g.computeBoundingSphere();
     if (CBZ.gpuOnlyAttrs) {

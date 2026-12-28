@@ -121,12 +121,14 @@
     if (!CBZ.cityMakePed) return null;
     const p = resolve(id, overrides);
     const rng = placement.rng || Math.random;
+    if (placement._preResetRoll) p.actor._preResetRoll = true;
     const x = placement.x == null ? 0 : placement.x;
     const z = placement.z == null ? 0 : placement.z;
     let actor = null;
     try { actor = CBZ.cityMakePed(x, z, rng, p.actor); }
     catch (_) { return null; }
     if (!actor) return null;
+    if (placement._preResetRoll) return actor;
     // A caller that had to grow the roster (rather than temporarily claim an
     // existing citizen) can later tear down exactly that owned fallback.  Do
     // not infer ownership from `_npcProfile`: claimed citizens have profiles
@@ -393,14 +395,39 @@
     const entries = Array.isArray(def.entries) ? def.entries.slice() : [];
     const pop = populations[id] = {
       id: id, root: def.root, entries: entries, actors: new Array(entries.length), cursor: 0,
+      office: typeof id === "string" && id.indexOf("interior:office:") === 0,
     };
     populationIds.push(id);
-    fillPopulation(pop, Math.min(2, entries.length));
+    // The initial airport, dock and office casts are registered BEFORE
+    // spawnCityPeds clears the roster. Keep their original seed consumption
+    // without building rigs only to dismantle them in the next load step.
+    // Venues streamed after the reset still get their first workers now.
+    const initial = CBZ.city && CBZ.city.buildingArena && !CBZ.frontier &&
+      (pop.office || id === "airport-authored" || id === "marina-authored");
+    if (initial || !pop.office || officeLive(pop, cityRoot()))
+      fillPopulation(pop, Math.min(2, entries.length), initial);
+    if (initial) pop.cursor = 0;
     return pop;
   }
 
   const POP_NEAR_M = 320;
-  function fillPopulation(pop, budget) {
+  let officeOrigin;
+  function officeLive(pop, liveRoot) {
+    if (!liveRoot || (CBZ.net && CBZ.net.noSim && CBZ.net.noSim())) return false;
+    // A reset leaves a desk parented to its old building. Check the whole
+    // parent chain. Its anchors are local points, not world coordinates.
+    let root = pop.root;
+    while (root && root !== liveRoot) root = root.parent;
+    if (!root) return false;
+    const P = CBZ.player && CBZ.player.pos;
+    if (!P || CBZ.CONFIG.POP_NEAR_LAZY === false) return true;
+    if (!officeOrigin) officeOrigin = new THREE.Vector3();
+    pop.root.getWorldPosition(officeOrigin);
+    const dx = officeOrigin.x - P.x, dz = officeOrigin.z - P.z;
+    const near = CBZ.isMobileDevice ? POP_NEAR_M : 480;
+    return dx * dx + dz * dz <= near * near;
+  }
+  function fillPopulation(pop, budget, rollOnly) {
     if (!pop || !pop.root || !pop.root.parent || !budget) return 0;
     const roster = CBZ.cityPeds || [];
     let made = 0, scanned = 0, n = pop.entries.length;
@@ -423,8 +450,10 @@
       }
       pop.actors[i] = null;
       const placement = merge(e.placement, { parent: (e.placement && e.placement.parent) || pop.root });
+      if (rollOnly) placement._preResetRoll = true;
       const a = spawnCity(e.profile || "cityResident", placement, e.overrides);
       if (!a) continue;
+      if (rollOnly) { made++; continue; }
       a._npcPopulation = pop.id;
       a._npcPopulationSlot = i;
       pop.actors[i] = a;
@@ -435,14 +464,14 @@
   }
 
   function tickPopulations() {
-    if (!populationIds.length || CBZ.citySpawnDraining || !CBZ.player || !CBZ.player.pos) return;
+    if (!populationIds.length || CBZ.city?.buildingArena || CBZ.citySpawnDraining || !CBZ.player || !CBZ.player.pos) return;
     const liveRoot = cityRoot();
     // At most 1 fresh rig build per tick so authored populations never cause 30 ms spikes
     let budget = 1, checked = 0;
     while (budget > 0 && checked < populationIds.length) {
       if (populationCursor >= populationIds.length) populationCursor = 0;
       const pop = populations[populationIds[populationCursor++]]; checked++;
-      if (!pop || pop.root !== liveRoot || !pop.root.parent) continue;
+      if (!pop || !pop.root.parent || (pop.office ? !officeLive(pop, liveRoot) : pop.root !== liveRoot)) continue;
       budget -= fillPopulation(pop, 1);
     }
   }

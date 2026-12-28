@@ -339,7 +339,10 @@
   function shown(o, root) { for (let p = o; p && p !== root.parent; p = p.parent) if (p.visible === false) return false; return true; }
   // one LOD state of the rig -> merged geometry arrays
   function mergeRig(ch, bones, regionOf, far) {
-    const pos = [], nrm = [], col = [], part = [], idx = [];
+    // Count once per shape. Fill the final typed buffers directly instead
+    // of growing five arrays of boxed numbers and copying every vertex.
+    const pieces = [];
+    let vertices = 0, indices = 0;
     const skip = { teeth: 1 };
     ch.group.updateMatrixWorld(true);
     for (let b = 0; b < bones.length; b++) {
@@ -353,13 +356,23 @@
       // (hair: its closed shape. The near one is strands cut out by the hair's own shader, which nobody here has)
       const shapes = ud.cgCuts || [(ud.hairLods && ud.hairLods.far) || m.geometry];
       for (let q = 0; q < shapes.length; q++) {
-      let geo = shapes[q];
-      if (!geo || !geo.attributes || !geo.attributes.position) continue;
-      if (!geo.attributes.normal) { geo = geo.clone(); geo.computeVertexNormals(); }
-      const P = geo.attributes.position, N = geo.attributes.normal, base = pos.length / 3;
-      // GEAR (see gear()): a part only some people wear carries its class in
-      // the slot's high bits (slot + 16 * class); the colour slot is the low bits
-      const slot = (ud.cgSlot != null ? ud.cgSlot : slotOf(m, region)) + 16 * (ud.cgCuts ? HAIR + (1 << q) + (ud.cgGear === 3 ? 64 : 0) : ud.cgGear | 0);
+        let geo = shapes[q];
+        if (!geo || !geo.attributes || !geo.attributes.position) continue;
+        if (!geo.attributes.normal) { geo = geo.clone(); geo.computeVertexNormals(); }
+        // GEAR (see gear()): a part only some people wear carries its class in
+        // the slot's high bits (slot + 16 * class); the colour slot is the low bits
+        const slot = (ud.cgSlot != null ? ud.cgSlot : slotOf(m, region)) + 16 * (ud.cgCuts ? HAIR + (1 << q) + (ud.cgGear === 3 ? 64 : 0) : ud.cgGear | 0);
+        pieces.push({ geo, mat, slot, b });
+        vertices += geo.attributes.position.count;
+        indices += geo.index ? geo.index.count : geo.attributes.position.count;
+      }
+    }
+    const pos = new Float32Array(vertices * 3), nrm = new Float32Array(vertices * 3);
+    const col = new Float32Array(vertices * 3), part = new Float32Array(vertices * 2);
+    const idx = vertices > 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
+    let base = 0, next = 0;
+    for (const {geo, mat, slot, b} of pieces) {
+      const P = geo.attributes.position, N = geo.attributes.normal;
       let c = mat.color ? mat.color : new THREE.Color(1, 1, 1);
       // a decal's white base colour means "the texture decides": the eye line is dark
       if ((slot & 15) === S_FIXED && mat.map && c.r > 0.9 && c.g > 0.9 && c.b > 0.9) c = new THREE.Color(0x2a2220);
@@ -371,22 +384,21 @@
       const FX = (slot & 15) === S_SKIN ? geo.attributes.bodyFx : null, plain = (slot & 15) === S_SKIN || (slot & 15) === S_SLEEVE, HX = (slot & 15) === S_HAIR ? geo.attributes.bodyFx : null;
 
       for (let v = 0; v < P.count; v++) {
-        pos.push(P.getX(v), P.getY(v), P.getZ(v));
-        nrm.push(N.getX(v), N.getY(v), N.getZ(v));
-        if (VC) col.push(VC.getX(v), VC.getY(v), VC.getZ(v));
-        else if (FX && FX.getW(v) > 0.01 && FX.getW(v) < 0.26) col.push(FX.getX(v), FX.getY(v), FX.getZ(v));
-        else if (plain) col.push(0, 0.5, 0.3); else if ((slot & 15) === S_HAIR) col.push(HX ? HX.getX(v) : 0, HX ? HX.getY(v) : 0, 0); else col.push(c.r, c.g, c.b);
-        part.push(b, slot);
+        const i = 3 * (base + v), j = 2 * (base + v);
+        pos[i] = P.getX(v); pos[i + 1] = P.getY(v); pos[i + 2] = P.getZ(v);
+        nrm[i] = N.getX(v); nrm[i + 1] = N.getY(v); nrm[i + 2] = N.getZ(v);
+        const color = VC || (FX && FX.getW(v) > 0.01 && FX.getW(v) < 0.26 ? FX : null);
+        if (color) { col[i] = color.getX(v); col[i + 1] = color.getY(v); col[i + 2] = color.getZ(v); }
+        else if (plain) { col[i + 1] = 0.5; col[i + 2] = 0.3; }
+        else if ((slot & 15) === S_HAIR) { if (HX) { col[i] = HX.getX(v); col[i + 1] = HX.getY(v); } }
+        else { col[i] = c.r; col[i + 1] = c.g; col[i + 2] = c.b; }
+        part[j] = b; part[j + 1] = slot;
       }
-      if (geo.index) { const I = geo.index; for (let k = 0; k < I.count; k++) idx.push(base + I.getX(k)); }
-      else for (let k = 0; k < P.count; k++) idx.push(base + k);
-      }
+      if (geo.index) { const I = geo.index; for (let k = 0; k < I.count; k++) idx[next++] = base + I.getX(k); }
+      else for (let k = 0; k < P.count; k++) idx[next++] = base + k;
+      base += P.count;
     }
-    return {
-      position: new Float32Array(pos), normal: new Float32Array(nrm), color: new Float32Array(col),
-      part: new Float32Array(part), index: (pos.length / 3) > 65535 ? new Uint32Array(idx) : new Uint16Array(idx),
-      verts: pos.length / 3, tris: idx.length / 3,
-    };
+    return { position: pos, normal: nrm, color: col, part, index: idx, verts: vertices, tris: indices / 3 };
   }
   // which of its body's cuts a part of the hair is
   const cutOf = function (slot) { return Math.round(Math.log2(Math.floor(slot / 16 + 0.001) & 63)); }, CLOSE = { buzz: 0.026, balding: 0.030, bun: 0.034, pixie: 0.040, short: 0.040 };
@@ -605,9 +617,12 @@
     const HW = CBZ.headwear; if (!HW || !ch.neck) return;
     for (let k = 0; k < HATS.length; k++) {
       try {
-        if (HW.setLod) HW.setLod(ch, 2);
-        const g = HW.wear(ch, HATS[k], { owner: "outfit", color: 0x808080 }); if (!g) continue;
-        HW.wear(ch, null, { owner: "outfit" }); ch.neck.add(g); g.visible = true;
+        // These are independent meshes with a per-instance visibility bit.
+        // The wearer path would re-cut hair under a hat we detach immediately.
+        const lod = k || ch._hw || HAT ? 1 : 0;
+        const g = HW.build(HATS[k], { form: ch.headForm, lod, color: 0x808080 }); if (!g) continue;
+        ch.neck.add(g);
+        g.scale.setScalar(((ch.profile && ch.profile.headSize) || 0.6) / 0.6);
         g.traverse(function (o) { if (o.isMesh) { o.visible = true; o.userData.cgGear = 9 + k; o.userData.cgSlot = S_GEAR; } });
         g.scale.multiplyScalar(1.03);
       } catch (e) { BAKE_WHY = "hat: " + (e && e.message); }
@@ -707,10 +722,14 @@
       for (let c = 0; c < CLIPS.length; c++) {
         yield;
         const C = CLIPS[c], row0 = b * ROWS + C.row0;
+        // Only the unrecorded second for settling a stationary pose can
+        // use larger steps. Gait uses planted feet and a 60 Hz phase probe.
+        // Keep every output frame on the original clip clock.
+        const settle = C.gait ? 60 : 12, dt0 = 1 / settle;
         if (C.make) {
           ch.pose = null; ch.sitting = false; ch.seatRef = null; ch.soldier = null; ch.crouch = false; ch.pronePose = false; ch.phase = 0;
           if (CBZ.gait && CBZ.gait.reset) CBZ.gait.reset(ch);
-          for (let w = 0; w < 60; w++) CBZ.animChar(ch, 0, 1 / 60);
+          for (let w = 0; w < settle; w++) CBZ.animChar(ch, 0, dt0);
           try { for (let k = 0; k < C.n; k++) { C.make(ch, C.once ? k / (C.n - 1) : k / C.n); record(R, row0 + k, null); } }
           catch (e) { BAKE_WHY = "clip " + C.id + ": " + (e && e.message); }
           ch.fall = null; ch.soldier = null; ch.pose = null; ch.crouch = false; ch.pronePose = false;
@@ -728,8 +747,7 @@
         const like = C.like ? C.like[b] : "easy", WS = CBZ.walkStyle;
         if (WS) { ch._wsR = 0.2; WS.know(ch, { style: like }); }
         const speed = C.gait ? (C.speed || (WS ? WS.list[like].pace : 1.3)) : 0;
-        const dt0 = 1 / 60;
-        for (let w = 0; w < 60; w++) {         // 1 s: every damp (rate >= 9) settles into the cycle
+        for (let w = 0; w < settle; w++) {
           CBZ.animChar(ch, speed, dt0);
           if (C.overlay) snapPose(ch, C.overlay, ch._pubT + dt0, speed);
           if (C.sit && C.pose) snapPose(ch, C.pose, ch._pubT + dt0, 0);

@@ -156,6 +156,13 @@
   /* GROUND LOST. A crowd shoving at the racks wins the strip behind them a
      metre at a time (city/mob.js, the barrier): the no-go strip in front of the
      fence is that much narrower, until there is only the fence. */
+  // The line loses ground section by section. A standing rack beside
+  // a fallen one still stops the people directly behind it.
+  const RACKS = Object.create(null);
+  function bindRacks(id, pieces) {
+    if (pieces && pieces.length) RACKS[id] = pieces;
+    else delete RACKS[id];
+  }
   const LOST = Object.create(null);     // siteId -> metres of the strip that are the crowd's now
   function yieldPen(siteId, d) { const id = siteId || "execmansion"; d = Math.max(0, +d || 0); if (Math.abs((LOST[id] || 0) - d) < 0.02 && (d > 0) === (LOST[id] > 0)) return; LOST[id] = d; _pensDirty = true; }
   let _pensDirty = true;
@@ -207,27 +214,33 @@
     }
     const PL = pens();
     for (let i = 0; i < PL.length; i++) {
-      const q = PL[i], A = q.apron, R = q.rect;
-      if (inRect(A, o.x, o.z, 0.3)) {
-        // out of the apron goes OUT, toward the pen, never in through the gate
-        // (as far as it is still the guards': what the crowd has won is the crowd's)
-        const g0 = q.gate, a = (o.x - g0.x) * q.out.x + (o.z - g0.z) * q.out.z, lim = q.barricadeD + 0.9 - q.lost;
-        if (a < lim) { o.x += q.out.x * (lim - a); o.z += q.out.z * (lim - a); o.moved = true; }
+      const q = PL[i], dx = o.x - q.gate.x, dz = o.z - q.gate.z;
+      const d = dx * q.out.x + dz * q.out.z, full = q.barricadeD + 0.9;
+      if (d < -0.5 || d >= full) continue;
+      const u = dx * q.along.x + dz * q.along.z, side = q.half + 4.6 - Math.abs(u);
+      if (side <= 0) continue;
+      let front = Math.max(PAD, full - q.lost);
+      const racks = q.lost > 0 && RACKS[q.id];
+      if (racks) for (let j = 0; j < racks.length; j++) {
+        const r = racks[j];
+        if (r._over || r.flat || (r.b && r.b.flat)) continue;
+        const rx = (r.ux ?? r.x) - q.gate.x, rz = (r.uz ?? r.z) - q.gate.z;
+        if (rx * q.out.x + rz * q.out.z < q.barricadeD - 0.5) continue; // side returns
+        const across = rx * q.along.x + rz * q.along.z;
+        // Ease into the opening rather than teleporting at its edges.
+        front = Math.max(front, full - Math.max(0, Math.abs(across - u) - RACK * .5 - .42));
+        if (front >= full) break;
       }
-      if (R) {
-        // gate.z + 7.4 while the racks stand: in front of the gate and the officers at its ends. Further along there is the fence,
-        // and nobody between it and them (the whole front was kept clear, and from the drive they stood across the road)
-        const lat = Math.abs((o.x - q.gate.x) * q.along.x + (o.z - q.gate.z) * q.along.z), F = lat > q.half + 4.6 ? PAD : Math.max(PAD, 7.4 - q.lost);
-        if (q.out.z > 0 && o.x >= R.minX - PAD && o.x <= R.maxX + PAD && o.z >= q.gate.z - 0.5 && o.z < q.gate.z + F) {
-          o.z = q.gate.z + F; o.moved = true;
-        } else if (q.out.z < 0 && o.x >= R.minX - PAD && o.x <= R.maxX + PAD && o.z <= q.gate.z + 0.5 && o.z > q.gate.z - F) {
-          o.z = q.gate.z - F; o.moved = true;
-        } else if (q.out.x > 0 && o.z >= R.minZ - PAD && o.z <= R.maxZ + PAD && o.x >= q.gate.x - 0.5 && o.x < q.gate.x + F) {
-          o.x = q.gate.x + F; o.moved = true;
-        } else if (q.out.x < 0 && o.z >= R.minZ - PAD && o.z <= R.maxZ + PAD && o.x <= q.gate.x + 0.5 && o.x > q.gate.x - F) {
-          o.x = q.gate.x - F; o.moved = true;
-        }
+      if (d >= front) continue;
+      // A person brushing an end from the side stays on that side.
+      // Projecting every entrant to the front once moved them 6 m in one step.
+      if (side < front - d) {
+        const delta = Math.sign(u) * (side + 0.001);
+        o.x += q.along.x * delta; o.z += q.along.z * delta;
+      } else {
+        o.x += q.out.x * (front - d); o.z += q.out.z * (front - d);
       }
+      o.moved = true;
     }
     return o;
   }
@@ -267,6 +280,7 @@
     penOpen: penOpen,
     breachPen: breachPen,
     yieldPen: yieldPen,
+    bindRacks: bindRacks,
     keepBack: keepBack,
     penBreached: function (siteId) { return !!BREACHED[siteId || "execmansion"]; },
     PAD: PAD,

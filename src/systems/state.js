@@ -78,8 +78,30 @@
     } else if (b.textContent === "Continue") b.textContent = "Play";
   }
 
+  // A solo trip from Pause to the title leaves a complete, playable scene
+  // in this document. Freeze it exactly like the menu prebuild. A reload,
+  // another character or a room still goes through the saved-world path.
+  let heldCity = null;
+  function canHoldCity() {
+    return g.mode === "city" && CBZ.city?.built && CBZ.city.arena && !CBZ.cardUp && !bootBusy &&
+      !g._citySaveBlocked && !g._cityGameOver && !g.busted && !CBZ.player.dead && CBZ.player.hp > 0 &&
+      !CBZ.net?.joining && !CBZ.net?.active && !CBZ.jailHost?.on && !CBZ.presGame?.on &&
+      !CBZ.cityCampaignActive?.() && CBZ.cityWorldCanSwitch?.() && !CBZ.renderer?.getContext?.()?.isContextLost?.();
+  }
+  function sameCity() {
+    return heldCity && CBZ.bootComplete && g.state === "title" && !CBZ.menu?.away?.() && !looked && MB.hold && CBZ.loopHold && canHoldCity() &&
+      !g.cityOriginPicked && !g.cityOriginPlanePicked && g.cityOrigin === heldCity.origin &&
+      heldCity.arena === CBZ.city.arena && heldCity.world === g.cityWorld && heldCity.world === CBZ.cityWorldPreview() &&
+      CBZ.cityContinueOrigin() === heldCity.origin && !CBZ.countrySetup?.hasDraft?.();
+  }
   function setState(s) {
-    if (s === "title" && g.mode === "city" && (g.state === "paused" || g.state === "playing")) CBZ.cityContinueSave?.();
+    if (s === "title" && g.mode === "city" && (g.state === "paused" || g.state === "playing")) {
+      const saved = CBZ.cityContinueSave?.();
+      if (saved && g.state === "paused" && canHoldCity() && !CBZ.loopHold && !padThere()) {
+        heldCity = {arena:CBZ.city.arena, world:g.cityWorld, origin:g.cityOrigin};
+        menuHold();
+      }
+    } else if (s !== "title") heldCity = null;
     if (s !== "title") menuFree();
     else if (CBZ.jailHost && CBZ.jailHost.on) CBZ.jailHost.leave();
     if (s === "paused" && g.state !== "paused") pausedAt = performance.now();
@@ -861,6 +883,7 @@
         do { left = CBZ.beforePlayStep(); } while (left && performance.now() - begin < 32);
       } catch (e) { left = 0; console.error("[beforePlay]", e); }
       spent += performance.now() - begin;
+      CBZ.warmCitySlice?.();
       if (left && spent < 3000 && CBZ.cardUp === 2 && g.state === "playing" && performance.now() < deadline) {
         setTimeout(warmTurn, 0);
       } else {
@@ -887,15 +910,19 @@
       if (left && spent < 3000) { do left = CBZ.beforePlayStep(); while (left && performance.now() - t < 60); prev = performance.now(); spent += prev - t; if (left && t < deadline) { requestAnimationFrame(tick); return; } }
       // (the people of the town are still coming in: city/peds.js)
       if (t < deadline && CBZ.citySpawnBusy && CBZ.citySpawnBusy()) { cheap = still = last8.length = 0; requestAnimationFrame(tick); return; }
-      if (CBZ.cardStill || settle || room && n >= 2 || (cheap >= 3 && n >= 4) || (V2 && calm && n >= 5) || (info && (V2 ? still >= 4 && n >= 5 : still >= 5 && n >= 6)) || t > deadline) {
+      // Once the first few city pictures are up, link pending programs
+      // without another complete simulation between batches. Run real frames
+      // again before exposing controls, including on slower desktops.
+      const city = V2 && g.mode === "city" && !room;
+      if (CBZ.cardStill || settle || room && n >= 2 || city && n >= 3 || (cheap >= 3 && n >= 4) || (V2 && calm && n >= 5) || (info && (V2 ? still >= 4 && n >= 5 : still >= 5 && n >= 6)) || t > deadline) {
         if (g.state === "playing" && !(settle > 0) && CBZ.programsReady && !CBZ.programsReady(t - since)) { CBZ.cardStill = true; step("boot:look"); requestAnimationFrame(tick); return; }
         /* AND ITS FIRST SECOND. While everything stood still for the driver nothing was brought in; with the first steps after
            it the streets, the rooms and the people of a second came at once, five hundred buffers a picture, in eleven pictures
            of a tenth of a second and more, and he watched that (looks/r162, 0 to 1.2 s). Those steps are made here: till three
            of them run are cheap or as cheap as this device gets, two seconds at the most. Then the driver is asked once more. */
-        if (g.state === "playing" && CBZ.isMobileDevice && settle >= 0) {
+        if (g.state === "playing" && (CBZ.isMobileDevice || city) && settle >= 0) {
           if (CBZ.cardStill || !settle) { step("boot:look"); CBZ.cardStill = false; settle = t; sn = 0; last8.length = 0; cheap = 0; requestAnimationFrame(tick); return; }
-          if (++sn < 6 || !(cheap >= 3 && Math.max.apply(null, last8.slice(-3)) < 45 || sn > 9 && Math.max.apply(null, last8.slice(-3)) <= Math.min.apply(null, last8) * 1.3) && t - settle < 2000) { requestAnimationFrame(tick); return; }
+          if (++sn < (CBZ.isMobileDevice ? 6 : 4) || !(cheap >= 3 && Math.max.apply(null, last8.slice(-3)) < 45 || sn >= 5 && calm) && t - settle < 2000) { requestAnimationFrame(tick); return; }
           settle = -1; requestAnimationFrame(tick); return;
         }
         CBZ.cardUp = 0; CBZ.cardStill = false; if (CBZ.beforePlayDrop) CBZ.beforePlayDrop(); done(); return; }
@@ -1017,6 +1044,7 @@
       return;
     }
     if (MB.state !== "built" && MB.state !== "ready" || g.state !== "title") return;
+    if (heldCity) { if (padThere()) menuFree(); return; }
     if (!menuOn()) { if (padThere() || g.mode !== "city" && !looked) menuFree(); setTimeout(menuTurn, 500); return; }
     menuHold();
     if (MB.state === "ready") {
@@ -1096,7 +1124,15 @@
 
   // The presented start: paint, then build. Same guards as startRun so a tap
   // during boot still can't build a half-registered world.
-  function startRunPresented() { startPresented(g.mode, startRun); }
+  function startRunPresented() {
+    if (sameCity()) {
+      CBZ.initAudio();
+      setState("playing");
+      CBZ.requestLock();
+      return;
+    }
+    startPresented(g.mode, startRun);
+  }
   // into a room (net/netui.js), from whatever game stands on this page
   /* (somebody waits there: neither the shipped ground nor the save is waited for before the
      building begins. The ground is used if it comes in time, the save is in before he is put
@@ -1105,6 +1141,7 @@
   CBZ.enterRoom = function () { startPresented("city", CBZ.steps(function* () { if (g.mode !== "city") yield* setMode.steps("city"); yield* startRun.steps(true); }), true); };
   function startPresented(mode, run, now) {
     if (!CBZ.bootComplete || bootBusy || mode === "city" && g._citySaveBlocked) return;
+    heldCity = null;
     // THE PERMISSIONS ARE TAKEN INSIDE THE TAP. Everything below defers the
     // start (two frames for the meter, the save store, a 30 s build), and
     // iOS Safari only opens an AudioContext, and a browser only grants
