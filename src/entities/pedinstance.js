@@ -201,8 +201,8 @@
   /* HOW MANY SETS THERE MAY BE. Past it a body that needs a new one draws itself WHOLE (see placeRig), and that is the dearest way
      there is: every joint walked by the renderer, every part asked about by itself. It was 1024, when a set was a draw call. Now all
      of them go in some twenty draws (core/drawpack.js), and a street where everybody has a cut of his own (793 shapes on 270 people,
-     28 Dec 2026) wants 1200 to 1350: after a minute's walk through Gang City up to 116 people stood outside, three to eight
-     milliseconds a picture. It is there against a leak, not against a crowd. */
+     28 Dec 2026) wants 1200 to 1350: after some minutes in Gang City 116 people stood outside. (Ninety-four of them, in turns on
+     one street: 6.6 ms a picture more, of 41, and 139 draws.) It is there against a leak, not against a crowd. */
   const MAX_POOLS = 4096;
   const START_CAP = 16;     // initial instance capacity (doubles on demand); most combos hold a few bodies
   // Per-pool ceiling. With the unit-box remap a single pool legitimately
