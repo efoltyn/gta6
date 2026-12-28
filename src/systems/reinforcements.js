@@ -54,15 +54,14 @@
   }
   function armed(M, g) {                                            // shield up and stick out, for as long as he is in it
     const B = OB(); if (!B || M.lead) return;
-    if (!M.sh || M.sh.rel >= 0) M.sh = B.on(g, "shield") || B.start(g, "shield", { keep: (q) => !!q._squad });
+    if (M.sh && CBZ.riotShield && !CBZ.riotShield.held(g)) M.lost = true;                                          // (broken, or torn off his arm: the stick is what he has)
+    if (!M.lost && (!M.sh || M.sh.rel >= 0)) M.sh = B.on(g, "shield") || B.start(g, "shield", { seed: 3 + (M.i || 0) * 5, keep: (q) => !!q._squad });
     if (PF() && (M.stT = (M.stT || 0) - 0.016) <= 0) { M.stT = 0.5; PF().stickOut(g, 2.5); }
   }
   function bare(g) { const B = OB(); if (B) { B.stop(g, "shield"); B.stop(g, "hands"); } if (g._stick != null && PF()) PF().stickIn(g); }
   // it goes on the floor where he stands, and stays there
   function letFall(g) {
-    const B = OB(), s = B && B.on(g, "shield"); if (!s) return;
-    if (s.o3) s.o3.visible = false; B.stop(g, "shield"); const o = B.take("shield"), p = pos(g), y = g.group.rotation.y; o.userData.rest = 0.05; o.userData.sfx = "crash"; o.rotation.set(0, y, 0);
-    OF().drop(o, p.x + Math.sin(y) * 0.5, (p.y || 0) + 1.0, p.z + Math.cos(y) * 0.5, Math.sin(y) * 0.6, 0, Math.cos(y) * 0.6, p.y || 0, 90);
+    const y = g.group.rotation.y; if (CBZ.riotShield) CBZ.riotShield.drop(g, { x: Math.sin(y) * 0.6, z: Math.cos(y) * 0.6 }); const B = OB(); if (B) B.stop(g, "shield");
   }
 
   // ---------------------------------------------------------------- CALLED
@@ -213,7 +212,6 @@
     if (g._spraying) { CBZ.guardStand(g, dt); return; }
     if (V && (V.sessionOf && V.sessionOf(g) || V.strikeOf && V.strikeOf(g))) return;          // (the blow has his feet)
     if (M.push) { M.push.t += dt; if (!M.push.hit && M.push.t > 0.20) { M.push.hit = true; shoved(M, g, M.push.n); } if (M.push.t > 0.62) M.push = null; }
-    if (M.sh) M.sh.brace = !!M.push || S.st === "hold" && S.near < 5;
     if (d > 1.7) CBZ.guardWalkTo(g, q.x, q.z, 2.6, dt, 0.12);
     else if (d > 0.05) CBZ.guardSidle(g, q.x, q.z, M.push ? 2.6 : Math.min(1.6, 0.4 + d * 3), p.x + S.f.x * 5, p.z + S.f.z * 5, dt);
     else { CBZ.guardStand(g, dt); CBZ.guardFaceTo(g, p.x + S.f.x * 5, p.z + S.f.z * 5, 0.0008, dt); }
@@ -242,7 +240,7 @@
     const p = pos(g), you = n === CBZ.player, q = you ? CBZ.player.pos : n.group && pos(n), BI = CBZ.bodyImpact; if (!q || !BI) return;
     const al = (q.x - p.x) * S.f.x + (q.z - p.z) * S.f.z; if (al > 1.55 || al < 0) return;           // (he was not there any more)
     if (CBZ.worldSfx) CBZ.worldSfx("armor_hit", q.x, q.z, { ref: 8, volume: 0.7, gap: 0.05 }); if (CBZ.worldSfx) CBZ.worldSfx("thud", q.x, q.z, { ref: 8, volume: 1, gap: 0.05 });
-    if (you) { BI.apply(CBZ.player, BI.SHOVE, { nx: S.f.x, nz: S.f.z, dv: 1.7, e: 1.8, source: g }); return; }
+    if (you) { const k = CBZ.riotShield && CBZ.riotShield.stops(CBZ.player, q.x - S.f.x * 0.3, (q.y || 0) + 1.1, q.z - S.f.z * 0.3, S.f.x, 0, S.f.z, "shield", 1) ? 0.5 : 1; BI.apply(CBZ.player, BI.SHOVE, { nx: S.f.x, nz: S.f.z, dv: 1.7 * k, e: 1.8 * k, source: g }); return; }
     const was = fighting(n); n._shN = was ? (n._shN || 0) + 1 : 0;
     if (!was) { BI.apply(n, BI.SHOVE, { nx: S.f.x, nz: S.f.z, dv: 1.4, e: 1.6, source: g }); if (n.aiState === "wander" && n.target && n.target.set) { n.aiState = "flee"; n.fleeT = 1.6; n.pause = 0; } return; }
     // put back; and if he comes again, put down, and that is the fight out of him
@@ -261,7 +259,8 @@
       if (!b) continue; any = true; M.cd = 1.1 + 0.5 * Math.random();
       // the ones who like a stick use the stick
       if (b !== CBZ.player && fighting(b) && b._shN && PF() && OF().temper(M.g).name !== "easy" && ((M.g.id | 0) + (b.id | 0)) % 2 && PF().baton(M.g, b, { blows: 1 })) continue;
-      M.push = { t: 0, n: b }; if (b === CBZ.player && S.tt - (S.toldYou || -9) > 5) { S.toldYou = S.tt; say(M.g, pick(["Get back!", "Move! Back!"]), 1.3); }
+      M.push = { t: 0, n: b }; if (CBZ.riotShield && CBZ.riotShield.held(M.g)) { const h = M.g.char; h.punchKind = (M.bn = (M.bn | 0) + 1) % 3 ? "shieldFace" : "shieldEdge"; h.punchDur = h.punchT = 0.58; h.punchLandP = -1; h.punchArm = "l"; }
+      if (b === CBZ.player && S.tt - (S.toldYou || -9) > 5) { S.toldYou = S.tt; say(M.g, pick(["Get back!", "Move! Back!"]), 1.3); }
     }
     return any;
   }

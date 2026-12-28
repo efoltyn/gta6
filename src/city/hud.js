@@ -142,60 +142,60 @@
   // saturated colour stays reserved for territory + threats)
   const DIST_TINT = { core: "#39404d", commercial: "#383f48", residential: "#3a443d", projects: "#454039", industrial: "#413d43" };
   const radarEdge = () => 2.5, RADAR_ST = "#aab1bb";
-  function drawRadar() {
-    if (!radar) return;
-    const ctx = radar.getContext("2d"); if (!ctx) return;
-    const P = CBZ.player;
-    const A = CBZ.city && CBZ.city.arena; if (!A) return;
-    // ZOOM FEEL: on foot you care about the block (tight); in a car you care
-    // about the next turns; in an aircraft the radar opens wide enough to spot
-    // 5★ chasing fighter jets and incoming missiles hundreds of metres out.
-    const air = P && P._aircraft && !P._aircraft.destroyed ? P._aircraft : null;
-    const car = !air && P.driving && P._vehicle;
-    const spd = air ? Math.abs(air.speed || 0) : ((car && Math.abs(car.v || 0)) || 0);
-    const targetR = air
-      ? (air.kind === "heli" ? Math.min(340, 220 + spd * 1.4) : Math.min(680, 380 + spd * 1.1))
-      : (car ? Math.min(190, 130 + spd) : 96);
-    viewR += (targetR - viewR) * 0.16;
-    const R = viewR;
-    const W = radar.width, H = radar.height;
-    const sc = (W / 2) / R, cx = W / 2, cy = H / 2;
-    const px = P.pos.x, pz = P.pos.z;
-    const g = CBZ.game, now = CBZ.now || 0;
-    // wanted stars through the public accessor when present (guard-called — the
-    // wanted system owns it); falls back to game.wanted. MAP_V2 default-on.
-    let wanted = (g && g.wanted) || 0;
-    try { if (CBZ.cityStars) wanted = CBZ.cityStars() | 0; } catch (e) {}
-    const pulse = 0.5 + 0.5 * Math.sin(now * 6);
-    // heading-up rotation: rotMap === camera yaw makes the player's forward
-    // point to screen-up (derivation in commit msg). Blips rotate as POINTS in
-    // JS (not the canvas) so every icon/label stays upright while the map turns;
-    // the geometric base below uses a rotated CONTEXT instead (see note there).
-    const yaw = CBZ.cam ? CBZ.cam.yaw : 0;
-    const cosR = Math.cos(yaw), sinR = Math.sin(yaw);
-    const _p = [0, 0];
-    function S(wx, wz, out) {
-      const dx = (wx - px) * sc, dy = (wz - pz) * sc;
-      out = out || _p; out[0] = cx + dx * cosR - dy * sinR; out[1] = cy + dx * sinR + dy * cosR; return out;
+  /* ============================================================
+     THE CITY MAP, PAINTED ONCE FOR EVERYBODY WHO SHOWS ONE: the radar, the
+     screen in a dash (city/cardash.js), a helm's plotter, an airliner's
+     navigation display. Land, water, regions, streets, blocks, borders and
+     the route you set on [M], turned by `yaw` about (x, z).
+       ctx  the canvas; the CALLER clips to its glass and lays the sea first
+            (CBZ.cityMapPaint.SEA)
+       view { x, z    the middle of the view in the world
+              yaw     how far the map is turned (camera yaw: heading up)
+              R       how far to look, metres (cull)
+              sc      pixels a metre
+              cx, cy  where that middle is on the canvas
+              turf    the crews' wash over their blocks
+              route   the way to the marker
+              wanted  stars: a closed bridge is red }
+     ============================================================ */
+  /* THE WATER, WHERE IT IS. The land under the map is rectangles and circles
+     (the regions), so a harbour, a channel or the open sea inside one was
+     painted as dry ground. This lays the real sea over them, read off its own
+     bed (CBZ.citySeaBedDepth): tiles of 32 x 32 cells, 8 m a cell close in and
+     coarser on a wide view, filled a few cells a paint and then kept. */
+  const WT = { map: new Map(), arena: null }, WCELLS = 300;
+  function waterOver(ctx, A, px, pz, e, sc, u, v) {
+    if (!CBZ.citySeaBedDepth) return; if (WT.arena !== A) { WT.arena = A; WT.map.clear(); }
+    const g = sc > 0.55 ? 8 : sc > 0.22 ? 16 : 32, T = g * 32; let left = WCELLS; ctx.imageSmoothingEnabled = true;
+    const i0 = Math.floor((px - e) / T), i1 = Math.floor((px + e) / T), j0 = Math.floor((pz - e) / T), j1 = Math.floor((pz + e) / T), L = [];
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) L.push([i, j, Math.hypot((i + 0.5) * T - px, (j + 0.5) * T - pz)]);
+    L.sort((a, b) => a[2] - b[2]);
+    for (const q of L) {
+      const k = g + "|" + q[0] + "|" + q[1]; let t = WT.map.get(k);
+      if (!t) { if (left <= 0) continue; if (WT.map.size > 140) WT.map.delete(WT.map.keys().next().value); t = { n: 0, wet: false, cv: null, px: new Uint8ClampedArray(34 * 34 * 4) }; WT.map.set(k, t); }
+      while (t.n < 34 * 34 && left > 0) {                      // (a cell more on every side, so two tiles meet without a line)
+        const a = t.n % 34 - 1, b = ((t.n / 34) | 0) - 1, d = CBZ.citySeaBedDepth((q[0] * 32 + a + 0.5) * g, (q[1] * 32 + b + 0.5) * g), o = t.n * 4, s = Math.max(0, 1 - d / 5);
+        t.px[o] = 20 + 16 * s; t.px[o + 1] = 43 + 34 * s; t.px[o + 2] = 56 + 38 * s; if (d > 0.05) { t.px[o + 3] = 255; t.wet = true; } t.n++; left--;
+      }
+      if (t.n < 34 * 34 || !t.wet) continue;
+      if (!t.cv) { t.cv = document.createElement("canvas"); t.cv.width = t.cv.height = 34; const c = t.cv.getContext("2d"), im = c.createImageData(34, 34); im.data.set(t.px); c.putImageData(im, 0, 0); t.px = null; }
+      ctx.drawImage(t.cv, 1, 1, 32, 32, u(q[0] * T), v(q[1] * T), T * sc + 0.5, T * sc + 0.5);
     }
-    ctx.clearRect(0, 0, W, H);
-    ctx.save();
-    ctx.beginPath(); ctx.arc(cx, cy, W / 2 - 1, 0, 6.28); ctx.closePath();
-    // SEA base — anything past the seawall reads as water, distinctly cool
-    ctx.fillStyle = "#142b38"; ctx.fill();
-    ctx.clip();
-
+  }
+  function paintMap(ctx, view) {
+    const A = CBZ.city && CBZ.city.arena; if (!A) return false;
+    const px = view.x, pz = view.z, yaw = view.yaw || 0, R = view.R, sc = view.sc, cx = view.cx, cy = view.cy, wanted = view.wanted || 0;
     // territory ownership (crew wash over the blocks) — the only "colour =
     // meaning" on the base layer, so you sense whose turf you're standing in
     const owner = new Map();
-    if (CBZ.cityGangs) for (const gg of CBZ.cityGangs) {
+    if (view.turf && CBZ.cityGangs) for (const gg of CBZ.cityGangs) {
       if (!gg || !gg.turf) continue; const oc = gg.isPlayer ? 0xffd451 : gg.color;
       for (const lot of gg.turf) owner.set(lot, oc);
     }
     // the RACKET wash (city/racket.js, feature-detected): storefronts paying
     // protection carry their crew's colour too, so the radar reads the whole
     // territory war — blocks AND the businesses on them.
-    if (CBZ.cityRacketOwnerFill) CBZ.cityRacketOwnerFill(owner);
+    if (view.turf && CBZ.cityRacketOwnerFill) CBZ.cityRacketOwnerFill(owner);
     const R2 = (R + 26) * (R + 26);
     const DQ = A.districts || [];
 
@@ -253,6 +253,7 @@
       }
       if (here) drawReg(here);
     }
+    if (!GR) waterOver(ctx, A, px, pz, R + 30, sc, u, v);
     // ---- THE PLANNED CITIES (CBZ.metroCities): streets, river, parks and
     //      building footprints from the plan, ONLY what is inside the view —
     //      the 200 m plan index (worldmap.js CBZ.metroEach) hands back a few
@@ -386,10 +387,10 @@
     }
     // ---- GPS ROUTE ON THE MINIMAP: draw the active street directions right
     //      onto the rotated road grid so you can follow turns without reopening [M]. ----
-    const navRoute = CBZ.fullMap && CBZ.fullMap.route && CBZ.fullMap.route();
+    const navRoute = view.route !== false && CBZ.fullMap && CBZ.fullMap.route && CBZ.fullMap.route();
     if (navRoute && navRoute.points && navRoute.points.length >= 2) {
       const pts = navRoute.points;
-      const pr = CBZ.navigation && CBZ.navigation.next ? CBZ.navigation.next(navRoute, P.pos) : null;
+      const pr = CBZ.navigation && CBZ.navigation.next ? CBZ.navigation.next(navRoute, view) : null;
       const startIdx = pr ? Math.max(0, Math.min(pts.length - 1, pr.index)) : 0;
       ctx.save();
       ctx.lineCap = "round";
@@ -409,7 +410,56 @@
       }
       ctx.restore();
     }
-    ctx.restore();   // drop rotation — blips/labels draw upright from here
+    ctx.restore();
+    return true;
+  }
+  paintMap.SEA = "#142b38";
+  CBZ.cityMapPaint = paintMap;
+
+  function drawRadar() {
+    if (!radar) return;
+    const ctx = radar.getContext("2d"); if (!ctx) return;
+    const P = CBZ.player;
+    const A = CBZ.city && CBZ.city.arena; if (!A) return;
+    // ZOOM FEEL: on foot you care about the block (tight); in a car you care
+    // about the next turns; in an aircraft the radar opens wide enough to spot
+    // 5★ chasing fighter jets and incoming missiles hundreds of metres out.
+    const air = P && P._aircraft && !P._aircraft.destroyed ? P._aircraft : null;
+    const car = !air && P.driving && P._vehicle;
+    const spd = air ? Math.abs(air.speed || 0) : ((car && Math.abs(car.v || 0)) || 0);
+    const targetR = air
+      ? (air.kind === "heli" ? Math.min(340, 220 + spd * 1.4) : Math.min(680, 380 + spd * 1.1))
+      : (car ? Math.min(190, 130 + spd) : 96);
+    viewR += (targetR - viewR) * 0.16;
+    const R = viewR;
+    const W = radar.width, H = radar.height;
+    const sc = (W / 2) / R, cx = W / 2, cy = H / 2;
+    const px = P.pos.x, pz = P.pos.z;
+    const g = CBZ.game, now = CBZ.now || 0;
+    // wanted stars through the public accessor when present (guard-called — the
+    // wanted system owns it); falls back to game.wanted. MAP_V2 default-on.
+    let wanted = (g && g.wanted) || 0;
+    try { if (CBZ.cityStars) wanted = CBZ.cityStars() | 0; } catch (e) {}
+    const pulse = 0.5 + 0.5 * Math.sin(now * 6);
+    // heading-up rotation: rotMap === camera yaw makes the player's forward
+    // point to screen-up (derivation in commit msg). Blips rotate as POINTS in
+    // JS (not the canvas) so every icon/label stays upright while the map turns;
+    // the geometric base below uses a rotated CONTEXT instead (see note there).
+    const yaw = CBZ.cam ? CBZ.cam.yaw : 0;
+    const cosR = Math.cos(yaw), sinR = Math.sin(yaw);
+    const _p = [0, 0];
+    function S(wx, wz, out) {
+      const dx = (wx - px) * sc, dy = (wz - pz) * sc;
+      out = out || _p; out[0] = cx + dx * cosR - dy * sinR; out[1] = cy + dx * sinR + dy * cosR; return out;
+    }
+    ctx.clearRect(0, 0, W, H);
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, W / 2 - 1, 0, 6.28); ctx.closePath();
+    // SEA base — anything past the seawall reads as water, distinctly cool
+    ctx.fillStyle = paintMap.SEA; ctx.fill();
+    ctx.clip();
+
+    paintMap(ctx, { x: px, z: pz, yaw: yaw, R: R, sc: sc, cx: cx, cy: cy, turf: true, wanted: wanted });   // (blips/labels draw upright from here)
 
     // soft vignette: the rim darkens so the centre (you) carries the eye — the
     // RDR2 aged-instrument read in our palette. Under the blip layers so threats
@@ -500,7 +550,7 @@
     // carrying a gun or wearing gang colours is not the same thing as attacking.
     if (CBZ.cityPeds) for (const pd of CBZ.cityPeds) {
       if (pd.dead || pd.gang === "player" || pd.companion) continue;
-      const dx = pd.pos.x - px, dz = pd.pos.z - pz; const d2 = dx * dx + dz * dz; if (d2 > R2) continue;
+      const dx = pd.pos.x - px, dz = pd.pos.z - pz; const d2 = dx * dx + dz * dz; if (d2 > (R + 26) * (R + 26)) continue;
       if (pd.isBoss || pd.rank === "boss") { blip(pd.pos.x, pd.pos.z, (x, y) => diamond(x, y, "#ffd451", 4 + pulse), true); continue; }
       if (CBZ.cityTargetsPlayer && CBZ.cityTargetsPlayer(pd)) { blip(pd.pos.x, pd.pos.z, (x, y) => tri(x, y, "#ff3b35", 4), true); continue; }
     }

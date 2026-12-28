@@ -11,7 +11,8 @@
      fall(o)      the wall of dust of a house that comes down: { x, y, z, R, power,
                   color } (city/collapse.js, every landing)
      gas(o)       a canister of tear gas: { x, z, r, ttl } (city/mob.js) -> handle
-     bank(o)      a smoke grenade: { x, y, z, color, ttl } (city/throwns.js) -> handle
+     bank(o)      a smoke grenade: { x, y, z, color, ttl; R, H, k: how wide, high,
+                  thick } (city/throwns.js; the dye in a bag of money, city/stickup.js) -> handle
      ash(fall, dark, wx, wz)   the ash falling where the eye is (systems/disasters.js)
      clearAll()
 
@@ -142,7 +143,7 @@
     return b;
   }
   const COLOURS = { white: [0.88, 0.88, 0.87], red: [0.56, 0.11, 0.085], yellow: [0.80, 0.58, 0.05], green: [0.10, 0.42, 0.12], violet: [0.32, 0.10, 0.48], blue: [0.07, 0.17, 0.52], orange: [0.80, 0.26, 0.03] };
-  const bank = (o) => bankOf(Object.assign({ ttl: 72 }, o), 1.9, o.R || 6.2, 2.7, 4.2, Array.isArray(o.color) ? o.color : COLOURS[o.color] || COLOURS.white, 1.25, "screen");
+  const bank = (o) => bankOf(Object.assign({ ttl: 72 }, o), o.k || 1.9, o.R || 6.2, o.H || 2.7, 4.2, Array.isArray(o.color) ? o.color : COLOURS[o.color] || COLOURS.white, 1.25, "screen");
   const gas = (o) => bankOf(Object.assign({ ttl: 20 }, o), 0.62, (o.r || 6.5) * 1.05, 2.5, 3.6, [0.80, 0.79, 0.71], 1.15, "gas");
 
   // ------------------------------------------------------------------ a room that fills

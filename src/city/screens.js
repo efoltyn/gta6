@@ -19,7 +19,7 @@
   if (!CBZ || !THREE) return;
   const CW = 384, CH = 240, COLS = 4, ROWS = 13, MH = 96, W = CW * COLS, H = CH * ROWS + MH;
   const CELLS = ["desk", "sheet", "mail", "doc", "chart", "map", "cctv", "net", "cam1", "cam2", "radar", "vitals", "bag", "film", "till", "atm",
-    "slot0", "slot1", "slot2", "slot3", "art0", "art1", "art2", "art3", "pays", "login", "plan", "world", "slide", "depart", "wboard", "pins"];
+    "slot0", "slot1", "slot2", "slot3", "art0", "art1", "art2", "art3", "pays", "login", "plan", "world", "slide", "wboard", "pins"];
   const TOPS = ["top0", "top1", "top2", "top3"];
   // name: [column, row, columns, rows]. "rlfelt" is a roulette layout, drawn for the 1.52 x 1.04 m of cloth it covers
   const MORE = { rlfelt: [0, 8, 2, 2], ticket: [2, 8, 1, 1], panel: [3, 8, 1, 1], scope: [2, 9, 1, 1], pump: [3, 9, 1, 1],
@@ -52,7 +52,8 @@
   function taskbar(g) {
     box(g, "#1d2733", 0, CH - 16, CW, 16); box(g, "#3f86d8", 4, CH - 13, 10, 10);
     for (let i = 0; i < 5; i++) box(g, ["#e0a030", "#4aa46a", "#c2584a", "#5a8ad0", "#9aa4b0"][i], 24 + i * 16, CH - 12, 9, 8);
-    text(g, "10:42", CW - 8, CH - 5, "#dfe7ef", "10px sans-serif", "right");
+    // (no time on it, nor on anything else on this sheet: a printed clock is wrong all day but once. The ones that run: core/daynight.js CBZ.clock)
+    for (let i = 0; i < 3; i++) box(g, "#8fa0b2", CW - 40 + i * 12, CH - 11, 7, 6);
   }
   // a room seen from the corner of its ceiling: floor, two walls, what stands in it
   function camView(g, x, y, w, h, kind, r) {
@@ -81,7 +82,7 @@
     for (let i = 0; i < 120; i += 3) box(g, "rgba(0,0,0,0.10)", 0, i, 192, 1);
     for (let i = 0; i < 160; i++) box(g, "rgba(255,255,255," + (r() * 0.07).toFixed(3) + ")", r() * 192, r() * 120, 2, 1);
     g.restore();
-    text(g, "CAM " + (kind + 1), x + 6, y + 13, "#f2f6f4", "600 10px monospace"); text(g, "22:41:0" + (3 + kind), x + w - 6, y + h - 6, "#f2f6f4", "600 10px monospace", "right");
+    text(g, "CAM " + (kind + 1), x + 6, y + 13, "#f2f6f4", "600 10px monospace");
     disc(g, "#e0453a", x + w - 10, y + 9, 3);
   }
   function reel(g, x, y, w, h, syms) {
@@ -217,7 +218,7 @@
       [[10, "$ 48,216.07"], [202, "$ 3,940.55"]].forEach(function (q) { box(g, "#0a0608", q[0], 42, 172, 40); g.strokeStyle = "#d9b04a"; g.lineWidth = 2; g.strokeRect(q[0], 42, 172, 40); text(g, q[1], q[0] + 86, 71, "#ff9a4a", "700 23px monospace", "center"); });
       [["7", "500"], ["D", "250"], ["B", "100"], ["L", "50"], ["C", "25"], ["A", "10"]].forEach(function (q, i) { const x = 14 + (i % 2) * 192, y = 94 + ((i / 2) | 0) * 48; box(g, "rgba(255,255,255,0.07)", x - 4, y, 172, 43); for (let k = 0; k < 3; k++) symbol(g, q[0], x + 16 + k * 33, y + 22, 13); text(g, q[1], x + 160, y + 29, "#ffe9a8", "900 21px Georgia, serif", "right"); });
     },
-    login: function (g) { const gr = g.createLinearGradient(0, 0, CW, CH); gr.addColorStop(0, "#10202e"); gr.addColorStop(1, "#274a5e"); g.fillStyle = gr; g.fillRect(0, 0, CW, CH); text(g, "10:42", CW / 2, 74, "#ffffff", "300 46px sans-serif", "center"); text(g, "Tuesday", CW / 2, 96, "#cfdde6", "14px sans-serif", "center"); disc(g, "#8aa4b4", CW / 2, 136, 20); disc(g, "#dfe9ef", CW / 2, 131, 7); g.fillStyle = "#dfe9ef"; g.beginPath(); g.arc(CW / 2, 152, 12, Math.PI, 0); g.fill(); box(g, "rgba(255,255,255,0.92)", 122, 168, 140, 20); for (let i = 0; i < 7; i++) disc(g, "#33475a", 134 + i * 10, 178, 2.6); box(g, "#3f86d8", 242, 168, 20, 20); },
+    login: function (g) { const gr = g.createLinearGradient(0, 0, CW, CH); gr.addColorStop(0, "#10202e"); gr.addColorStop(1, "#274a5e"); g.fillStyle = gr; g.fillRect(0, 0, CW, CH); text(g, "Welcome", CW / 2, 84, "#ffffff", "300 40px sans-serif", "center"); disc(g, "#8aa4b4", CW / 2, 136, 20); disc(g, "#dfe9ef", CW / 2, 131, 7); g.fillStyle = "#dfe9ef"; g.beginPath(); g.arc(CW / 2, 152, 12, Math.PI, 0); g.fill(); box(g, "rgba(255,255,255,0.92)", 122, 168, 140, 20); for (let i = 0; i < 7; i++) disc(g, "#33475a", 134 + i * 10, 178, 2.6); box(g, "#3f86d8", 242, 168, 20, 20); },
     plan: function (g) {
       box(g, "#e9edf0", 0, 0, CW, CH); for (let i = 0; i < 40; i++) { box(g, "#d5dde2", i * 10, 0, 1, CH); if (i < 24) box(g, "#d5dde2", 0, i * 10, CW, 1); } const w = function (p) { line(g, "#23384c", 4, p); }; w([[30, 26], [300, 26], [300, 214], [30, 214], [30, 26]]); w([[30, 90], [96, 90]]); w([[122, 90], [190, 90], [190, 26]]); w([[190, 90], [190, 122]]); w([[190, 148], [190, 214]]); w([[190, 150], [236, 150]]); w([[260, 150], [300, 150]]); w([[96, 150], [30, 150]]); w([[96, 214], [96, 176]]);
       g.strokeStyle = "#23384c"; g.lineWidth = 1.2; [[96, 90, 26, 0, 1.57], [190, 122, 26, 0, 1.57], [236, 150, 24, -1.57, 0]].forEach(function (q) { g.beginPath(); g.arc(q[0], q[1], q[2], q[3], q[4]); g.stroke(); }); disc(g, "#23384c", 246, 58, 15); disc(g, "#e9edf0", 246, 58, 11); line(g, "#c22f24", 2.6, [[64, 236], [64, 184], [142, 184], [142, 120], [212, 120], [212, 62], [226, 60]]); g.strokeStyle = "#c22f24"; g.lineWidth = 3; g.beginPath(); g.arc(246, 58, 25, 0, 7); g.stroke();
@@ -229,19 +230,14 @@
       const L = [[62, 68, 44, 26], [84, 96, 20, 18], [48, 50, 40, 14], [104, 146, 19, 40], [100, 126, 22, 16], [130, 38, 16, 14], [196, 70, 26, 18], [200, 126, 24, 38], [190, 106, 28, 16], [264, 62, 62, 26], [250, 92, 26, 18], [286, 98, 26, 20], [330, 60, 26, 18], [332, 166, 26, 17], [308, 128, 18, 8]];
       for (let y = 22; y < 206; y += 6) for (let x = 8; x < 378; x += 6) if (L.some(function (q) { return Math.pow((x - q[0]) / q[2], 2) + Math.pow((y - q[1]) / q[3], 2) < 0.9 + r() * 0.22; })) box(g, "#2f7a9a", x, y, 4, 4);
       [[74, 80, 196, 66], [196, 66, 266, 88], [266, 88, 328, 162], [74, 80, 106, 150]].forEach(function (q) { g.strokeStyle = "#ffb84a"; g.lineWidth = 1.6; g.beginPath(); g.moveTo(q[0], q[1]); g.quadraticCurveTo((q[0] + q[2]) / 2, Math.min(q[1], q[3]) - 34, q[2], q[3]); g.stroke(); }); [[74, 80], [196, 66], [266, 88], [328, 162], [106, 150]].forEach(function (q, i) { disc(g, i === 2 ? "#ff5a4a" : "#ffd98a", q[0], q[1], 4); g.strokeStyle = i === 2 ? "#ff5a4a" : "#ffb84a"; g.lineWidth = 1.2; g.beginPath(); g.arc(q[0], q[1], 9, 0, 7); g.stroke(); });
-      box(g, "#0c1c2a", 0, 0, CW, 18); text(g, "WATCH", 8, 13, "#dfeaf3", "700 11px sans-serif"); text(g, "14:41 Z", 376, 13, "#ffb84a", "700 11px monospace", "right"); box(g, "#0c1c2a", 0, 214, CW, 26); for (let i = 0; i < 5; i++) { disc(g, i === 2 ? "#ff5a4a" : "#4ad08a", 14 + i * 76, 227, 4); box(g, "#7f9ab0", 24 + i * 76, 225, 44, 4); }
+      box(g, "#0c1c2a", 0, 0, CW, 18); text(g, "WATCH", 8, 13, "#dfeaf3", "700 11px sans-serif"); text(g, "5 STATIONS", 376, 13, "#ffb84a", "700 11px sans-serif", "right"); box(g, "#0c1c2a", 0, 214, CW, 26); for (let i = 0; i < 5; i++) { disc(g, i === 2 ? "#ff5a4a" : "#4ad08a", 14 + i * 76, 227, 4); box(g, "#7f9ab0", 24 + i * 76, 225, 44, 4); }
     },
-    // a briefing slide, a departures board, a whiteboard somebody has been at, a board of an investigation
+    // a briefing slide, a whiteboard somebody has been at, a board of an investigation
     slide: function (g, r) {
       box(g, "#0e2238", 0, 0, CW, CH); box(g, "#c9a24a", 0, 36, CW, 2); text(g, "OPERATION NORTH QUAY", 16, 25, "#ffffff", "700 16px sans-serif"); text(g, "2 / 9", 368, 25, "#8fa8bd", "11px sans-serif", "right");
       box(g, "#1b3a55", 16, 52, 168, 150); for (let i = 0; i < 6; i++) for (let j = 0; j < 5; j++) if (r() < 0.8) box(g, "#28506f", 20 + i * 27, 57 + j * 29, 19 + r() * 4, 20 + r() * 4);
       line(g, "#ff6a4a", 3, [[30, 190], [86, 190], [86, 130], [140, 130], [140, 84]]); disc(g, "#ff6a4a", 140, 82, 7); g.strokeStyle = "#ff6a4a"; g.lineWidth = 2; g.beginPath(); g.arc(140, 82, 14, 0, 7); g.stroke();
       ["Entry at the loading dock", "Two teams, one vehicle", "Hold the east stairwell", "Channel 6 throughout"].forEach(function (t, i) { box(g, "#c9a24a", 200, 66 + i * 34, 6, 6); text(g, t, 214, 74 + i * 34, "#e6eef5", "13px sans-serif"); }); text(g, "06:30", 200, 206, "#ffb84a", "700 22px monospace");
-    },
-    depart: function (g) {
-      box(g, "#0a0d14", 0, 0, CW, CH); box(g, "#e8b820", 0, 0, CW, 26); text(g, "Departures", 10, 19, "#0a0d14", "700 16px sans-serif"); text(g, "10:42", 374, 19, "#0a0d14", "700 15px monospace", "right");
-      [["10:55", "PORT HAVEN", "HA 214", "B4", "BOARDING"], ["11:05", "CAPE ORLO", "CG 07", "A2", "GO TO GATE"], ["11:20", "NEW ALDER", "FD 903", "C1", "ON TIME"], ["11:35", "SANTA RUIZ", "HA 88", "B1", "ON TIME"], ["11:50", "NORTHMERE", "TR 510", "A6", "DELAYED"], ["12:10", "KEEL ISLAND", "HA 12", "C3", "ON TIME"], ["12:25", "PORT HAVEN", "FD 66", "B2", "ON TIME"], ["12:40", "VALE CITY", "CG 41", "A1", "ON TIME"]].forEach(function (q, i) {
-        const y = 32 + i * 26; if (i % 2 === 0) box(g, "#141a26", 0, y - 4, CW, 26); text(g, q[0], 10, y + 13, "#ffd95a", "700 13px monospace"); text(g, q[1], 64, y + 13, "#ffffff", "700 12px sans-serif"); text(g, q[2], 186, y + 13, "#b8c4d2", "12px monospace"); text(g, q[3], 250, y + 13, "#ffd95a", "700 13px monospace"); text(g, q[4], 374, y + 13, i < 2 ? "#58e08a" : i === 4 ? "#ff6a5a" : "#b8c4d2", "700 11px sans-serif", "right"); });
     },
     wboard: function (g, r) {
       box(g, "#f7f8f6", 0, 0, CW, CH); g.globalAlpha = 0.05; for (let i = 0; i < 14; i++) { g.strokeStyle = "#2a4a8a"; g.lineWidth = 16; g.beginPath(); g.moveTo(r() * CW, r() * CH); g.lineTo(r() * CW, r() * CH); g.stroke(); } g.globalAlpha = 1;
@@ -268,7 +264,7 @@
       ["1-18", "EVEN", "", "", "ODD", "19-36"].forEach(function (t, i) { const x = -0.2 + i * cw * 2, mx = X(x + cw), my = Y(0.42); cell(x, 0.33, x + cw * 2, 0.51); if (t) { g.fillStyle = LN; g.font = "700 28px " + F; g.fillText(t, mx, my); } else { g.fillStyle = i === 2 ? "#a51c1c" : "#131315"; g.beginPath(); g.moveTo(mx - 44, my); g.lineTo(mx, my - 30); g.lineTo(mx + 44, my); g.lineTo(mx, my + 30); g.closePath(); g.fill(); g.strokeStyle = LN; g.lineWidth = 2; g.stroke(); } });
     },
     ticket: function (g) {
-      box(g, "#0f3a66", 0, 0, CW, CH); box(g, "#ffffff", 0, 0, CW, 34); disc(g, "#0f6fc0", 22, 17, 11); text(g, "M", 22, 22, "#ffffff", "800 14px sans-serif", "center"); text(g, "Tickets", 42, 23, "#123a66", "700 17px sans-serif"); text(g, "14:20", CW - 10, 23, "#123a66", "600 14px sans-serif", "right");
+      box(g, "#0f3a66", 0, 0, CW, CH); box(g, "#ffffff", 0, 0, CW, 34); disc(g, "#0f6fc0", 22, 17, 11); text(g, "M", 22, 22, "#ffffff", "800 14px sans-serif", "center"); text(g, "Tickets", 42, 23, "#123a66", "700 17px sans-serif");
       [["Single ride", "$2.75", "#1f8a4c"], ["Day pass", "$8.00", "#c2571a"], ["Week pass", "$29.00", "#7a2f9a"], ["Top up card", "", "#1f6fb0"]].forEach(function (t, i) { const x = 14 + (i % 2) * 182, y = 48 + ((i / 2) | 0) * 78; box(g, "rgba(0,0,0,0.3)", x + 3, y + 3, 172, 66); box(g, t[2], x, y, 172, 66); text(g, t[0], x + 12, y + 28, "#ffffff", "700 17px sans-serif"); text(g, t[1] || "Touch to add", x + 12, y + 52, "rgba(255,255,255,0.9)", "600 15px sans-serif"); });
       box(g, "#0a2746", 0, CH - 30, CW, 30); text(g, "Cards and notes taken. Change is given in coins.", 14, CH - 11, "#cfe2f4", "12px sans-serif");
     },

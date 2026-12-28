@@ -784,12 +784,11 @@
       for (let i = 0; i < 3; i++) { const u = -L / 2 + 0.45 + i * 0.7, v = i % 2 ? -0.2 : 0.2; if (u > L / 2 - 0.3) break; k.lathe(u, 0.76, v, [[0, 0.002], [0.07, 0.002], [0.12, 0.016], [0.124, 0.022], [0.118, 0.022], [0.07, 0.008], [0, 0.008]], 0xf0eee6, "gloss", sg); k.cyl(u + 0.18, 0.8, v * 0.8, 0.036, 0.032, 0.085, 0x3a5a7a, "gloss", 0, 0, 0, 12); k.box(u - 0.15, 0.763, v, 0.012, 0.004, 0.17, 0xc4c9ce, "metal"); } k.lathe(0.12, 0.76, 0, [[0, 0], [0.055, 0], [0.066, 0.05], [0.05, 0.16], [0.055, 0.21], [0.05, 0.21], [0.045, 0.16], [0, 0.15]], 0xa8c6d2, "gloss", sg);
     }, x, y, z, face(fx, fz), [[0, 0, 0, L, 0.76, 0.76], [0, 0.66, 0, L, 0.45, 0.28], [0, -0.66, 0, L, 0.45, 0.28]]);
   }
-  // a wall clock, 0.36 across, its centre at `y`; hr is the hour it shows
+  // a wall clock's case and face, 0.36 across, its centre at `y`; its hands are hung by whoever places it (CBZ.clock.hang, r 0.16, d1 0.027)
   function wallclock(box, x, y, z, fx, fz, o) {
-    const hr = ((!o || o.hour == null ? 10.15 : o.hour) % 12 + 12) % 12;
-    return !!stand(box, "clock" + hr.toFixed(2), function (k) {
+    return !!stand(box, "clock", function (k) {
       const sg = few() ? 18 : 32, D = 0x15171a; k.lathe(0, 0, 0, [[0.18, 0], [0.182, 0.03], [0.176, 0.04], [0.166, 0.038], [0.164, 0.024]], D, "gloss", sg, Math.PI / 2); k.cyl(0, 0, 0.022, 0.166, 0.166, 0.004, 0xffffff, "gloss", Math.PI / 2, 0, 0, sg);
-      for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, r = 0.143, l = i % 3 ? 0.018 : 0.03; k.box(Math.sin(a) * r, Math.cos(a) * r, 0.0248, i % 3 ? 0.005 : 0.009, l, 0.001, D, "solid", 0, 0, -a); } const hand = function (a, l, w, zz, c) { k.box(Math.sin(a) * l * 0.4, Math.cos(a) * l * 0.4, zz, w, l, 0.002, c, "solid", 0, 0, -a); }; hand(hr * Math.PI / 6, 0.1, 0.011, 0.027, D); hand((hr % 1) * Math.PI * 2, 0.145, 0.008, 0.029, D); hand(2.2, 0.15, 0.003, 0.031, 0xc22f24); k.cyl(0, 0, 0.03, 0.008, 0.008, 0.008, D, "gloss", Math.PI / 2, 0, 0, 12);
+      for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, r = 0.143, l = i % 3 ? 0.018 : 0.03; k.box(Math.sin(a) * r, Math.cos(a) * r, 0.0248, i % 3 ? 0.005 : 0.009, l, 0.001, D, "solid", 0, 0, -a); } k.cyl(0, 0, 0.03, 0.008, 0.008, 0.008, D, "gloss", Math.PI / 2, 0, 0, 12);
     }, x, y, z, face(fx, fz), null);
   }
   // a board table `len` along x: a boat-shaped veneered top with a dark edge,

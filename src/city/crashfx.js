@@ -113,7 +113,7 @@
     tank:     T({ fire: 1.45, core: 1.35, fireSize: 1.2, rise: 1.35, smoke: 1.25, tone: [0.16, 0.15, 0.138],
                   dust: 1.75, frag: 1.5, sparks: 1.65, embers: 1.1, column: 0, mushroom: true, fires: 0, decal: 1.0, light: 1.55 }),
     grenade:  T({ fire: 0.85, core: 1.05, fireSize: 0.86, rise: 0.72, smoke: 0.68, tone: [0.135, 0.135, 0.142],
-                  dust: 1.45, frag: 1.85, sparks: 2.0, embers: 0.85, column: 0, fires: 0, decal: 0.7, light: 0.9 }),
+                  dust: 1.45, frag: 1.85, sparks: 0.6, embers: 0.85, column: 0, fires: 0, decal: 0.7, light: 0.9 }),
     c4:       T({ fire: 1.25, core: 1.35, fireSize: 1.08, smoke: 1.2, tone: [0.14, 0.136, 0.132], dust: 1.55, frag: 1.4, sparks: 1.65, dirK: 1.3, column: 0, fires: 0,
                   decal: 1.0, light: 1.4 }),
     car:      T({ fire: 1.7, core: 1.2, fireSize: 1.18, rise: 1.75, smoke: 1.55, tone: [0.042, 0.039, 0.037],
@@ -1610,7 +1610,7 @@
         const eR = L && volKg > 0 && L.ejectaR ? L.ejectaR(volKg) : (2.0 + 1.4 * S);
         const nClod = heavy
           ? Math.round(Math.min(110, (24 + 12 * sc) * (0.5 + 0.5 * q)))
-          : Math.round(Math.min(54, (14 + 14 * S * Math.max(0.7, K.frag)) * (0.5 + 0.5 * q)));
+          : Math.round(Math.min(90, (24 + 24 * S * Math.max(0.7, K.frag)) * (0.5 + 0.5 * q)));
         const wall = o.snrm || o.nrm;
         const isFiery = isFuel || isAircraft || isCar;
         V.clods(x, cy, z, nClod, {
@@ -1620,7 +1620,7 @@
           floorY: gy,
           nrm: wall && Math.abs(wall.y) < 0.7 ? wall : null,
           cone: o.elevated ? 0.22 : (isGrenade ? 0.42 : (isFiery ? 0.68 : 0.46)),
-          hot: isFiery ? (isFuel ? 0.72 : 0.58) : (isC4 ? 0.24 : 0.28),
+          hot: isFiery ? (isFuel ? 0.72 : 0.58) : isGrenade ? 0.03 : (isC4 ? 0.24 : 0.28),
         });
       }
       // Crisp streaking sparks & burning fragments
@@ -2252,6 +2252,7 @@
     const B = CBZ.body, R1 = Math.min(R, LR + 6), R2 = Math.min(2 * R, LR + 14), phone = CBZ.deviceClass === "phone";
     if (!B || !B.knockdown || !(R1 > 0)) return;
     y = y == null ? floorAt(x, z) : y;
+    const heft = 0.4 + 0.6 * (CBZ.blastHeft ? CBZ.blastHeft(R) : 1);
     const L = [], see = function (a, me, cop) {
       if (!me && CBZ.isProtectedActor && CBZ.isProtectedActor(a)) return;      // (systems/childsafe.js childrenAway has him)
       if (!a || a.dead || !a.pos || a.inCar || a._npcAttached || a._parked || a.culled || a.animal) return;
@@ -2279,18 +2280,21 @@
           if (v.cop) { if (CBZ.cityHurtCop) CBZ.cityHurtCop(a, dmg, { fromX: x, fromZ: z, force: 2, fling: 0, byPlayer: byPlayer, cause: cause }); }
           else {
             if (a.hp != null) a.hp -= dmg;
-            // what flew: one hole, in a leg or an arm mostly
-            if (CBZ.vitals && k > 0.35) { const u = rng(); try { CBZ.vitals.wound(a, { kind: "blast", zone: u < 0.3 ? "legL" : u < 0.6 ? "legR" : u < 0.75 ? "armL" : u < 0.9 ? "armR" : "abdomen", cal: 0.6, critical: a.hp != null && a.hp <= 0, by: byPlayer ? pa : null, fromX: x, fromZ: z, dirX: v.ux, dirZ: v.uz }); } catch (e) {} }
+            // what flew: a hole that counts, in a leg or an arm mostly; the nearest are not getting up from it, they drag themselves off
+            if (CBZ.vitals && k > 0.35) { const u = rng(), bad = (a.hp != null && a.hp <= 0) || (v.d < LR * 1.5 && rng() < 0.6); try { CBZ.vitals.wound(a, { kind: "blast", zone: u < 0.3 ? "legL" : u < 0.6 ? "legR" : u < 0.75 ? "armL" : u < 0.9 ? "armR" : "abdomen", cal: 0.6, critical: bad, by: byPlayer ? pa : null, fromX: x, fromZ: z, dirX: v.ux, dirZ: v.uz }); } catch (e) {} }
             if (!a.dead && a.hp != null && a.hp <= 0) a.hp = 1;                 // (down and bleeding: vitals has him)
           }
           if (a.dead) return;
+          if (CBZ.blastMarks) { try { CBZ.blastMarks(a, { x: x, y: y + 0.12, z: z, q: v.d * 6 / Math.max(3, R) }); } catch (e) { console.error(e); } }
         }
         // off his feet and over: so much of a turn as the time in the air allows
-        const up = (2.6 + 2.6 * k) * j, out = (2.8 + 3.4 * k) * j, air = (up + Math.sqrt(up * up + 31)) / 22, w = Math.min(9, 6.283 * (0.25 + 0.65 * k) / air) * (rng() < 0.35 ? -1 : 1);
+        const up = (2.6 + 2.6 * k) * j * heft, out = (2.8 + 3.4 * k) * j * heft, air = (up + Math.sqrt(up * up + 31)) / 22, w = Math.min(9, 6.283 * (0.22 + 0.68 * k * heft * heft) / air) * (rng() < 0.35 ? -1 : 1);
         const vel = { vx: v.ux * out, vy: up, vz: v.uz * out, wx: v.uz * w, wz: -v.ux * w, loose: 1.6 + 1.6 * k };
         let ok = false;
         if (v.me ? !!CBZ.playerThrow : (thrown < (phone ? 2 : 10) && CBZ.ragdollThrow)) { try { ok = v.me ? CBZ.playerThrow(vel) : CBZ.ragdollThrow(a, vel); } catch (e) { ok = false; } }
         if (ok) thrown++; else B.hit(a, { dir: { x: v.ux, z: v.uz }, force: out, fling: up });
+        // (the wind knocked out of him: it is a while before he can so much as get to his knees)
+        if (!v.me) { a.ko = Math.max(a.ko || 0, 1.6 + 3.2 * k * (0.7 + 0.6 * rng())); if (CBZ.vitals && CBZ.vitals.shock) CBZ.vitals.shock(a, a.ko); }
       } else if (v.me ? v.d < R * 1.5 : true) {
         B.knockdown(a, { dir: { x: v.ux, z: v.uz }, force: 3 + 2 * rng(), t: v.me ? 1.2 : 1.8 + 2.2 * rng(), fall: { ko: false }, forceDown: v.me });
       }
@@ -2350,7 +2354,7 @@
     tD = stg("dmg.crowds", tD);
     // THE WAR (city/army.js): the battle sim's own blast on its soldiers, hulls and rows
     if (CBZ.army && CBZ.army.ready) { try { CBZ.army.blast(x, z, R, power, { cause: cause, byPlayer: byPlayer }); } catch (e) {} tD = stg("dmg.army", tD); }
-    const LR = R * 0.55, LR2 = LR * LR;
+    const LR = R * 0.55, LR2 = LR * LR, heft = CBZ.blastHeft ? CBZ.blastHeft(R) : 1;
     // CITY ROSTERS ONLY. The prison arena overlaps the city's coordinate space
     // around the origin — the same overlap city/mode.js stamps `_city` on its
     // colliders to fix — so a blast in the yard sitting on top of a stale
@@ -2378,7 +2382,7 @@
         const d = Math.hypot(v.pos.x - x, v.pos.z - z) / Math.max(0.5, LR);
         // (no two alike: a row of them at one height, like birds, is what one and the same push makes of a front rank)
         const j = v._mob ? 0.35 + 0.75 * rng() : 1, up = v._mob ? 0.1 + 0.75 * rng() * rng() : 1;
-        return { fromX: x + (v._mob ? (rng() - 0.5) * 5 : 0), fromZ: z + (v._mob ? (rng() - 0.5) * 5 : 0), force: Math.min(v._mob ? 12 : 1e3, force * (1.9 - 1.5 * Math.min(1, d)) * j), fling: fling * up, byPlayer: byPlayer, cause: cause };
+        return { fromX: x + (v._mob ? (rng() - 0.5) * 5 : 0), fromZ: z + (v._mob ? (rng() - 0.5) * 5 : 0), fromY: y, blastR: R, force: Math.min(v._mob ? 12 : 1e3, force * heft * (1.9 - 1.5 * Math.min(1, d)) * j), fling: fling * up, byPlayer: byPlayer, cause: cause };
       };
       // (whoever stands in a crowd stands behind others: the crowd's own measure, entities/crowdstore.js lethalR)
       const crowdR = CBZ.crowds && CBZ.crowds.lethalR ? Math.min(LR, CBZ.crowds.lethalR(R) * 1.25) : LR, LRm2 = crowdR * crowdR;

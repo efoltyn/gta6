@@ -135,6 +135,16 @@
     g.add(m);
     return m;
   }
+  // A PART THAT TELLS THE TIME (a watch's hands, a phone's clock) changes: it
+  // is never baked, it hangs on the baked piece as itself (section 4b)
+  function live(m) { m.userData.live = true; m.castShadow = false; return m; }
+  const HANDS = Object.create(null);
+  // a hand w wide reaching l from the middle of a dial that looks up (+Y, twelve at -Z)
+  function gHand(k, w, l) {
+    if (HANDS[k]) return HANDS[k];
+    const g = new THREE.BoxGeometry(w, 0.0008, l + 0.003); g.translate(0, 0, 0.0015 - l / 2); g._shared = true;
+    return (HANDS[k] = CBZ.clock.turn(g, { axis: "y", hands: [[0, g.attributes.position.count, k]] }));
+  }
   function bx(g, mat, w, h, d, x, y, z, rx, ry, rz) { return put(g, gBox(w, h, d), mat, x, y, z, rx, ry, rz); }
   function cy(g, mat, rt, rb, h, x, y, z, rx, ry, rz, seg) { return put(g, gCyl(rt, rb, h, seg), mat, x, y, z, rx, ry, rz); }
   function wg(g, mat, r, h, ts, tl, x, y, z, rx, ry, rz) { return put(g, gCyl(r, r, h, 18, ts, tl), mat, x, y, z, rx, ry, rz); }
@@ -164,9 +174,11 @@
   function oc(g, mat, r, x, y, z) { return put(g, gOct(r), mat, x, y, z); }
   // A TUBE along a smooth path (a charger cable, a rope's tail, a wire). The
   // points are [x,y,z] triples; the key names the path so it is built once.
+  // (the same name on another size of the thing is another shape: the points are in the key)
+  const byPts = function (pts) { let s = ""; for (const p of pts) for (const v of p) s += "," + Math.round(v * 1e4); return s; };
   function gTube(key, pts, r, seg) {
     seg = sg(seg || 32, 8); const rs = sg(6, 4);
-    return G("u" + key + "," + r + "," + seg + "," + rs, function () {
+    return G("u" + key + "," + r + "," + seg + "," + rs + byPts(pts), function () {
       const v = pts.map(function (p) { return new THREE.Vector3(p[0], p[1], p[2]); });
       return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(v), seg, r, rs, false);
     });
@@ -183,10 +195,39 @@
       : [[-x, 0], [x, 0], [x, 0.024], [0.046, h], [-0.046, h], [-x, 0.024]], len, bevel);
   }
   function tb(g, mat, key, pts, r, seg) { return put(g, gTube(key, pts, r, seg), mat, 0, 0, 0); }
+  // WEBBING: a flat band w wide and t thick along the same kind of path. `across`
+  // is the direction its width runs in, or `out` the way its flat side faces.
+  // every part of a thing moved by one rule, in the thing's own frame
+  function warp(g, fn) {
+    g.updateMatrixWorld(true); const M = new THREE.Matrix4(), I = new THREE.Matrix4(), root = new THREE.Matrix4().copy(g.matrixWorld).invert(), p = new THREE.Vector3();
+    g.traverse(function (o) {
+      if (!o.isMesh) return; const q = o.geometry = o.geometry.clone(), P = q.attributes.position; q._shared = false; M.multiplyMatrices(root, o.matrixWorld); I.copy(M).invert();
+      for (let i = 0; i < P.count; i++) { p.fromBufferAttribute(P, i).applyMatrix4(M); fn(p); p.applyMatrix4(I); P.setXYZ(i, p.x, p.y, p.z); }
+      q.computeVertexNormals(); q.computeBoundingBox(); q.computeBoundingSphere();
+    });
+  }
+  function wb(g, mat, key, pts, w, t, across, out, seg) {
+    seg = sg(seg || 18, 8);
+    return put(g, G("w" + key + "," + w + "," + seg + byPts(pts), function () {
+      const c = new THREE.CatmullRomCurve3(pts.map(function (p) { return new THREE.Vector3(p[0], p[1], p[2]); }));
+      const pos = [], idx = [], P = new THREE.Vector3(), T = new THREE.Vector3(), B = new THREE.Vector3(), N = new THREE.Vector3(), O = out ? new THREE.Vector3(out[0], out[1], out[2]) : null;
+      for (let i = 0; i <= seg; i++) {
+        c.getPointAt(i / seg, P); c.getTangentAt(i / seg, T);
+        if (across) B.set(across[0], across[1], across[2]); else B.crossVectors(O, T);
+        B.addScaledVector(T, -B.dot(T)).normalize(); N.crossVectors(T, B).normalize();
+        const q = [[-1, -1], [1, -1], [1, -1], [1, 1], [1, 1], [-1, 1], [-1, 1], [-1, -1]];          // four sides, each with its own edge
+        for (let k = 0; k < 8; k++) pos.push(P.x + B.x * q[k][0] * w / 2 + N.x * q[k][1] * t / 2, P.y + B.y * q[k][0] * w / 2 + N.y * q[k][1] * t / 2, P.z + B.z * q[k][0] * w / 2 + N.z * q[k][1] * t / 2);
+      }
+      for (let i = 0; i < seg; i++) for (let k = 0; k < 8; k += 2) { const a = i * 8 + k, b = a + 1, e = a + 8, d = e + 1; idx.push(a, b, e, b, d, e); }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+      return geo;
+    }), mat, 0, 0, 0);
+  }
   // A FLAT OUTLINE lying on XZ, base at y=0, extruded h up: [x, z] pairs. The
   // one shape a toothed blade or a SIM card's clipped corner needs.
   function gFlat(key, pts, h) {
-    return G("f" + key + "," + h, function () {
+    return G("f" + key + "," + h + byPts(pts), function () {
       const s = new THREE.Shape();
       s.moveTo(pts[0][0], -pts[0][1]);
       for (let i = 1; i < pts.length; i++) s.lineTo(pts[i][0], -pts[i][1]);
@@ -201,7 +242,7 @@
   // segment count is the caller's to keep honest (12-16 reads as round).
   function gLathe(key, pts, seg) {
     seg = sg(seg || 14, 6);
-    return G("l" + key + "," + (seg || 14), function () {
+    return G("l" + key + "," + (seg || 14) + byPts(pts), function () {
       return new THREE.LatheGeometry(pts.map(function (p) { return new THREE.Vector2(Math.max(0.0001, p[0]), p[1]); }), seg || 14);
     });
   }
@@ -373,27 +414,38 @@
   // the tint a note's paper is multiplied by: clean, and a dye pack gone off
   const BILL = { tint: 0xffffff, paper: 0xc3c7b3 };
   const BILL_DYED = { tint: 0xd27a70, paper: 0xa0645c };
-  // THE ATLAS: the top half carries the money, the bottom half is pure white,
-  // so a part of a baked money asset that is not paper (a duffel's canvas, a
-  // safe's steel) samples white at every mip level a visible object uses.
+  // THE ATLAS: three rows of money (a note's face, the edge of a counted stack,
+  // the paper band of its denomination) round one row of pure white, so a part
+  // of a baked money asset that is not paper (a duffel's canvas, a safe's
+  // steel) samples white at every mip level a visible object uses.
   let ATLAS = null, ATLAS_VC = null, TOOL_CTX = null;
   const ATLAS_MAT = new Map();
-  const AW = 1024, AH = 512;
+  const AW = 1024, AH = 1024;
+  // y: the row. num: printed on the note; sum/band: the strap a bank puts
+  // round a hundred of them (ABA colours). worn: how long they have been round.
+  const NOTES = [
+    { y: 0, num: "100", sum: "$10,000", band: "#c9a13a", bandD: "#8c6a1e", bandT: "#3a2a0c", paper: "#d9dccb", ink: "#2f3d33", wash: null, worn: 0 },
+    { y: 512, num: "20", sum: "$2,000", band: "#8465a6", bandD: "#57407a", bandT: "#1f1430", paper: "#cdd2ba", ink: "#33463a", wash: "rgba(216,158,112,0.20)", worn: 1 },
+    { y: 768, num: "50", sum: "$5,000", band: "#86603c", bandD: "#583b20", bandT: "#23150a", paper: "#d3d3c4", ink: "#3b3f45", wash: "rgba(196,112,128,0.16)", worn: 0.55 },
+  ];
   function rgn(x, y, w, h) {             // canvas pixels -> uv rect (flipY), 3 px in from the edges
     return { u0: (x + 3) / AW, u1: (x + w - 3) / AW, v0: 1 - (y + h - 3) / AH, v1: 1 - (y + 3) / AH, k: x + "_" + y + "_" + w + "_" + h };
   }
   const R_FACE = rgn(0, 0, 600, 254), R_EDGE = rgn(608, 0, 208, 254),
         R_STRAP = rgn(824, 0, 200, 120), R_STRAPS = rgn(824, 134, 200, 120);
-  const WHITE_U = 0.5, WHITE_V = 0.25;
+  const WHITE_U = 0.5, WHITE_V = 0.625;
   function subR(r, a, b) { const du = r.u1 - r.u0; return { u0: r.u0 + du * a, u1: r.u0 + du * b, v0: r.v0, v1: r.v1, k: r.k + "s" + a + "," + b }; }
-  function paintAtlas(x) {
-    let seed = 1234567;
-    const rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-    x.fillStyle = "#ffffff"; x.fillRect(0, 0, AW, AH);
+  // the same region on another denomination's row
+  function noteR(r, note) { const dv = NOTES[note || 0].y / AH; return dv ? { u0: r.u0, u1: r.u1, v0: r.v0 - dv, v1: r.v1 - dv, k: r.k + "n" + note } : r; }
+  function paintNote(x, N, rnd) {
+    const hund = N.num === "100";
+    x.save();
+    x.translate(0, N.y);
     // ---- THE FACE (600 x 254 for 156 x 66 mm) ----
     x.save();
     x.beginPath(); x.rect(0, 0, 600, 254); x.clip();
-    x.fillStyle = "#d9dccb"; x.fillRect(0, 0, 600, 254);
+    x.fillStyle = N.paper; x.fillRect(0, 0, 600, 254);
+    if (N.wash) { const w = x.createLinearGradient(0, 0, 600, 0); w.addColorStop(0, "rgba(0,0,0,0)"); w.addColorStop(0.35, N.wash); w.addColorStop(0.75, N.wash); w.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = w; x.fillRect(0, 0, 600, 254); }
     for (let i = 0; i < 2600; i++) {                                  // rag paper: fibres and tone
       x.fillStyle = rnd() < 0.5 ? "rgba(90,100,80,0.07)" : "rgba(255,255,245,0.10)";
       x.fillRect(rnd() * 600, rnd() * 254, 1 + rnd() * 2, 1);
@@ -402,9 +454,9 @@
     x.strokeStyle = "rgba(70,95,75,0.22)"; x.lineWidth = 0.8;
     for (const cx of [110, 470]) for (let r = 8; r < 92; r += 4) { x.beginPath(); x.arc(cx, 132, r, 0, Math.PI * 2); x.stroke(); }
     // the printed border: two rules and fine guilloche between them
-    x.strokeStyle = "#2f3d33"; x.lineWidth = 3; x.strokeRect(9, 9, 582, 236);
+    x.strokeStyle = N.ink; x.lineWidth = 3; x.strokeRect(9, 9, 582, 236);
     x.lineWidth = 1.3; x.strokeRect(19, 19, 562, 216);
-    x.lineWidth = 0.8; x.strokeStyle = "rgba(47,61,51,0.85)";
+    x.lineWidth = 0.8; x.globalAlpha = 0.85;
     for (let k = 0; k < 2; k++) {
       x.beginPath();
       for (let s = 0; s <= 1600; s++) {
@@ -419,6 +471,7 @@
       }
       x.stroke();
     }
+    x.globalAlpha = 1;
     // the portrait in its oval, line-engraved
     x.save();
     x.beginPath(); x.ellipse(268, 126, 64, 84, 0, 0, Math.PI * 2); x.clip();
@@ -432,21 +485,27 @@
     x.fillStyle = "#64735f";
     x.beginPath(); x.ellipse(268, 112, 29, 37, 0, 0, Math.PI * 2); x.fill();          // the head
     x.fillStyle = "#56664f";
-    x.beginPath(); x.ellipse(268, 96, 33, 26, 0, Math.PI, Math.PI * 2); x.fill();    // hair
+    x.beginPath(); x.ellipse(268, hund ? 96 : 90, 33, hund ? 26 : 30, 0, Math.PI, Math.PI * 2); x.fill();    // hair
+    if (!hund) { x.beginPath(); x.ellipse(268, 142, 21, 14, 0, 0, Math.PI); x.fill(); }                       // a beard
     x.fillStyle = "rgba(220,224,206,0.35)";
     x.beginPath(); x.ellipse(260, 116, 10, 18, 0, 0, Math.PI * 2); x.fill();          // the lit side of the face
     x.restore();
-    x.strokeStyle = "#2b3a30"; x.lineWidth = 3.2;
+    x.strokeStyle = N.ink; x.lineWidth = 3.2;
     x.beginPath(); x.ellipse(268, 126, 64, 84, 0, 0, Math.PI * 2); x.stroke();
     x.lineWidth = 1; x.beginPath(); x.ellipse(268, 126, 70, 90, 0, 0, Math.PI * 2); x.stroke();
-    // the blue security ribbon woven through the paper, right of the portrait
-    x.fillStyle = "#3f68ad"; x.fillRect(352, 19, 9, 216);
-    x.fillStyle = "rgba(220,230,255,0.55)";
-    for (let y = 26; y < 232; y += 14) x.fillRect(353, y, 7, 5);
-    // the copper inkwell with its bell
-    x.fillStyle = "#9a6a3a"; x.fillRect(392, 116, 46, 58);
-    x.fillStyle = "#b9844a"; x.beginPath(); x.ellipse(415, 140, 13, 15, 0, 0, Math.PI * 2); x.fill();
-    x.fillStyle = "#7a4e28"; x.fillRect(404, 154, 22, 4);
+    if (hund) {
+      // the blue security ribbon woven through the paper, right of the portrait
+      x.fillStyle = "#3f68ad"; x.fillRect(352, 19, 9, 216);
+      x.fillStyle = "rgba(220,230,255,0.55)";
+      for (let y = 26; y < 232; y += 14) x.fillRect(353, y, 7, 5);
+      // the copper inkwell with its bell
+      x.fillStyle = "#9a6a3a"; x.fillRect(392, 116, 46, 58);
+      x.fillStyle = "#b9844a"; x.beginPath(); x.ellipse(415, 140, 13, 15, 0, 0, Math.PI * 2); x.fill();
+      x.fillStyle = "#7a4e28"; x.fillRect(404, 154, 22, 4);
+    } else {
+      // the shield behind the numerals
+      x.fillStyle = "rgba(70,96,120,0.30)"; x.beginPath(); x.moveTo(382, 92); x.lineTo(442, 92); x.lineTo(438, 142); x.lineTo(412, 172); x.lineTo(386, 142); x.closePath(); x.fill();
+    }
     // the seals: a black one left, a green one right
     x.strokeStyle = "#1f2724"; x.lineWidth = 2.2;
     x.beginPath(); x.arc(118, 140, 27, 0, Math.PI * 2); x.stroke();
@@ -461,33 +520,45 @@
     // the numerals: the four corners, and the big one bottom right
     x.fillStyle = "#24332a"; x.textBaseline = "middle"; x.textAlign = "center";
     x.font = "bold 30px Georgia, 'Times New Roman', serif";
-    x.fillText("100", 62, 48); x.fillText("100", 538, 48); x.fillText("100", 62, 208);
+    x.fillText(N.num, 62, 48); x.fillText(N.num, 538, 48); x.fillText(N.num, 62, 208);
     x.fillStyle = "#264a3a"; x.font = "bold 64px Georgia, 'Times New Roman', serif";
-    x.fillText("100", 510, 196);
+    x.fillText(N.num, 510, 196);
     // the serial numbers, twice, in green
     x.fillStyle = "#2f6a43"; x.font = "bold 15px 'Courier New', monospace";
     x.fillText("LB 07261984 K", 150, 74); x.fillText("LB 07261984 K", 470, 140);
+    if (N.worn) {                                                     // folded in a thousand pockets: the creases, the grime at the rim
+      x.fillStyle = "rgba(96,86,60," + 0.10 * N.worn + ")"; x.fillRect(0, 0, 600, 254);
+      for (const cx of [150, 300, 450]) { x.fillStyle = "rgba(60,58,44," + 0.30 * N.worn + ")"; x.fillRect(cx, 0, 1.6, 254); x.fillStyle = "rgba(240,240,226," + 0.35 * N.worn + ")"; x.fillRect(cx + 2, 0, 1.6, 254); }
+      x.strokeStyle = "rgba(70,62,44," + 0.34 * N.worn + ")"; x.lineWidth = 9; x.strokeRect(2, 2, 596, 250);
+    }
     x.restore();
     // ---- THE EDGE of a counted stack: sheet on sheet, never two the same ----
-    x.fillStyle = "#e1e3d5"; x.fillRect(608, 0, 208, 254);
+    x.fillStyle = N.worn ? "#cfcfbb" : "#e1e3d5"; x.fillRect(608, 0, 208, 254);
     for (let y = 0; y < 254; y += 2 + Math.floor(rnd() * 3)) {
-      const l = 200 + Math.floor(rnd() * 34);
-      x.fillStyle = "rgb(" + l + "," + (l + 3) + "," + (l - 12) + ")";
+      const l = 200 - 26 * N.worn + Math.floor(rnd() * 34);
+      x.fillStyle = "rgb(" + Math.round(l) + "," + Math.round(l + 3) + "," + Math.round(l - 12 - 8 * N.worn) + ")";
       x.fillRect(608, y, 208, 2);
-      if (rnd() < 0.45) { x.fillStyle = "rgba(70,85,65,0.22)"; x.fillRect(608, y, 208, 1); }
+      if (rnd() < 0.45 + 0.2 * N.worn) { x.fillStyle = "rgba(70,85,65," + (0.22 + 0.12 * N.worn) + ")"; x.fillRect(608, y, 208, 1); }
     }
     for (let i = 0; i < 900; i++) { x.fillStyle = "rgba(60,80,60,0.10)"; x.fillRect(608 + rnd() * 208, rnd() * 254, 2 + rnd() * 6, 1); }
-    // ---- THE STRAP: an ABA mustard $10,000 band, printed top, plain sides ----
+    // ---- THE STRAP: printed top, plain sides ----
     for (const r of [[824, 0, 120], [824, 134, 120]]) {
-      x.fillStyle = "#c9a13a"; x.fillRect(r[0], r[1], 200, r[2]);
-      for (let i = 0; i < 400; i++) { x.fillStyle = rnd() < 0.5 ? "rgba(120,80,10,0.10)" : "rgba(255,240,190,0.10)"; x.fillRect(r[0] + rnd() * 200, r[1] + rnd() * r[2], 2, 1); }
+      x.fillStyle = N.band; x.fillRect(r[0], r[1], 200, r[2]);
+      for (let i = 0; i < 400; i++) { x.fillStyle = rnd() < 0.5 ? "rgba(60,40,10,0.10)" : "rgba(255,240,220,0.10)"; x.fillRect(r[0] + rnd() * 200, r[1] + rnd() * r[2], 2, 1); }
     }
-    x.fillStyle = "#8c6a1e";
+    x.fillStyle = N.bandD;
     x.fillRect(824, 6, 200, 4); x.fillRect(824, 110, 200, 4);
     x.fillRect(830, 134, 4, 120); x.fillRect(1014, 134, 4, 120);
-    x.fillStyle = "#3a2a0c"; x.font = "bold 40px Arial, Helvetica, sans-serif";
+    x.fillStyle = N.bandT; x.font = "bold 40px Arial, Helvetica, sans-serif";
     x.textAlign = "center"; x.textBaseline = "middle";
-    x.fillText("$10,000", 924, 61);
+    x.fillText(N.sum, 924, 61);
+    x.restore();
+  }
+  function paintAtlas(x) {
+    let seed = 1234567;
+    const rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    x.fillStyle = "#ffffff"; x.fillRect(0, 0, AW, AH);
+    for (let i = 0; i < NOTES.length; i++) paintNote(x, NOTES[i], rnd);
   }
   function atlas() {
     if (ATLAS) return ATLAS;
@@ -502,6 +573,7 @@
     t.anisotropy = 4;
     if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
     t._shared = true;
+    t.userData.sheet = { u: WHITE_U, v: WHITE_V, material: atlasVcMat };
     ATLAS = t;
     return t;
   }
@@ -545,20 +617,91 @@
       return geo;
     });
   }
-  // a strapped stack of `bills` notes; returns its height. The count is
-  // never a machined block: the upper half rides a hair off the lower.
-  function billStack(g, x, y, z, ry, bills, strapKind, pal) {
+  // a strapped stack of `bills` notes (note: 0 hundreds, 1 twenties, 2 fifties);
+  // returns its height. The count is never a machined block: the upper half
+  // rides a hair off the lower.
+  function billStack(g, x, y, z, ry, bills, note, pal) {
     pal = pal || BILL;
     const s = new THREE.Group();
     s.position.set(x, y, z); s.rotation.y = ry || 0; g.add(s);
     const t = Math.max(0.003, bills * 0.00011), m = MA(pal.tint);
-    const t1 = t * 0.5, t2 = t - t1;
-    put(s, gMoneyBox(BILL_W, t1, BILL_L, R_FACE, R_EDGE, R_EDGE), m, 0, 0.0004 + t1 / 2, 0);
-    put(s, gMoneyBox(BILL_W, t2, BILL_L, R_FACE, R_EDGE, R_EDGE), m, 0.0005, 0.0004 + t1 + t2 / 2, -0.0007, 0, 0.012, 0);
-    put(s, gMoneyBox(BILL_W + 0.0016, t + 0.0008, 0.038, R_STRAP, R_STRAPS, R_STRAPS, true), m, 0.0002, (t + 0.0008) / 2, 0);
-    void strapKind;
+    const t1 = t * 0.5, t2 = t - t1, F = noteR(R_FACE, note), E = noteR(R_EDGE, note), SS = noteR(R_STRAPS, note);
+    put(s, gMoneyBox(BILL_W, t1, BILL_L, F, E, E), m, 0, 0.0004 + t1 / 2, 0);
+    put(s, gMoneyBox(BILL_W, t2, BILL_L, F, E, E), m, 0.0005, 0.0004 + t1 + t2 / 2, -0.0007, 0, 0.012, 0);
+    put(s, gMoneyBox(BILL_W + 0.0016, t + 0.0008, 0.038, noteR(R_STRAP, note), SS, SS, true), m, 0.0002, (t + 0.0008) / 2, 0);
     return t + 0.0008;
   }
+  /* MONEY BY THE HUNDREDWEIGHT. One InstancedMesh of strapped bundles (or of
+     single notes), one draw however many: which denomination each one is rides
+     on the instance. A vault's racks, a safe's shelves, a bag's open mouth and
+     the bundles between a man's hands are all this.
+       CBZ.moneyBundles(cap)  -> InstancedMesh, .setNote(i, note): 0 hundreds,
+                                 1 twenties, 2 fifties; 3, 4, 5 the same, a
+                                 thinner wad with no strap (BILL.thick(note))
+       CBZ.moneyNotes(cap)    -> the same for loose notes (both sides printed)
+     Frame of one: lying flat, base at y = 0, its long side along Z. */
+  let BUNDLE_GEO = null, NOTE_GEO = null, BUNDLE_MAT = null, NOTE_MAT = null;
+  // aNote: the denomination's row of the atlas, and 2 more for a wad with no
+  // strap round it (its strap, right of 0.8 in the atlas, shrinks to nothing;
+  // what is left is WAD of a full bundle's height)
+  const WAD = 0.4;
+  function noteMat(two) {
+    const m = new THREE.MeshLambertMaterial({ color: 0xffffff, map: atlas(), side: two ? THREE.DoubleSide : THREE.FrontSide });
+    m._shared = true;
+    m.onBeforeCompile = function (sh) {
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "attribute float aNote;\n#include <common>")
+        .replace("#include <uv_vertex>", "#include <uv_vertex>\n#ifdef USE_MAP\n\tvMapUv.y -= aNote - 2.0 * step(1.5, aNote);\n#endif")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\n\ttransformed *= 1.0 - step(1.5, aNote) * step(0.8, uv.x);\n\ttransformed.y *= 1.0 - " + (1 - WAD).toFixed(2) + " * step(1.5, aNote);");
+    };
+    m.customProgramCacheKey = function () { return "money-note"; };
+    return m;
+  }
+  function noteInstances(src, mat, cap) {
+    const geo = new THREE.BufferGeometry();
+    geo.setIndex(src.index);
+    for (const k of ["position", "normal", "uv"]) geo.setAttribute(k, src.attributes[k]);
+    const a = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);
+    geo.setAttribute("aNote", a);
+    geo.boundingBox = src.boundingBox; geo.boundingSphere = src.boundingSphere;
+    const mesh = new THREE.InstancedMesh(geo, mat, cap);
+    mesh.count = 0;
+    mesh.userData.dynamic = true;
+    mesh.setNote = function (i, note) { const v = NOTES[(note || 0) % 3].y / AH + (note > 2 ? 2 : 0); if (a.array[i] !== v) { a.array[i] = v; a.needsUpdate = true; } };
+    return mesh;
+  }
+  CBZ.moneyBundles = function (cap) {
+    if (!BUNDLE_GEO) {
+      const parts = [gMoneyBox(BILL_W, 0.0114, BILL_L, R_FACE, R_EDGE, R_EDGE), gMoneyBox(BILL_W + 0.0014, 0.0124, 0.038, R_STRAP, R_STRAPS, R_STRAPS, true)];
+      const pos = [], nrm = [], uv = [], idx = [];
+      for (let k = 0; k < 2; k++) {
+        const g = parts[k], P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, at = pos.length / 3, dy = k ? 0.0062 : 0.0063;
+        for (let i = 0; i < P.count; i++) { pos.push(P.getX(i), P.getY(i) + dy, P.getZ(i)); nrm.push(N.getX(i), N.getY(i), N.getZ(i)); uv.push(U.getX(i), U.getY(i)); }
+        for (let i = 0; i < g.index.count; i++) idx.push(at + g.index.getX(i));
+      }
+      const o = BUNDLE_GEO = new THREE.BufferGeometry();
+      o.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); o.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
+      o.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); o.setIndex(idx);
+      o.computeBoundingBox(); o.computeBoundingSphere();
+      BUNDLE_MAT = noteMat(false);
+    }
+    return noteInstances(BUNDLE_GEO, BUNDLE_MAT, cap);
+  };
+  CBZ.moneyNotes = function (cap) {
+    if (!NOTE_GEO) {
+      const o = NOTE_GEO = new THREE.PlaneGeometry(BILL_W, BILL_L, 1, 4);
+      o.rotateX(-Math.PI / 2);
+      const P = o.attributes.position, U = o.attributes.uv, r = R_FACE;
+      for (let i = 0; i < P.count; i++) {
+        const z = P.getZ(i) / BILL_L + 0.5, x = P.getX(i) / BILL_W + 0.5;
+        P.setY(i, 0.0015 + 0.055 * (z - 0.42) * (z - 0.42));                  // paper is never flat
+        U.setXY(i, r.u0 + z * (r.u1 - r.u0), r.v0 + x * (r.v1 - r.v0));
+      }
+      o.computeVertexNormals(); o.computeBoundingBox(); o.computeBoundingSphere();
+      NOTE_MAT = noteMat(true);
+    }
+    return noteInstances(NOTE_GEO, NOTE_MAT, cap);
+  };
+  CBZ.BILL = { W: BILL_W, L: BILL_L, T: 0.0126, WORTH: [10000, 2000, 5000], thick: function (note) { return note > 2 ? 0.0126 * WAD : 0.0126; } };      // one bundle: metres, and dollars by note
   // one loose note, one end curling up off whatever it lies on
   function looseBill(g, x, y, z, ry, pal) {
     pal = pal || BILL;
@@ -578,6 +721,141 @@
     const leaf = new THREE.Group();
     leaf.position.set(0, 0.0052, -H / 2); leaf.rotation.x = -0.06; s.add(leaf);
     put(leaf, gMoneyBox(BILL_W, 0.0005, H, subR(R_FACE, 0, 0.5), R_EDGE, R_EDGE), m, 0, 0.00025, H / 2);
+  }
+
+  /* THE HOLDALL'S SHAPE, at any fill. s: -1..1 along it, th: 0 the crown,
+     PI/2 the +X flank, PI the floor. Everything sewn to the bag (webbing,
+     welts, zip, handles) and everything put into it reads the same surface. */
+  const BAG_MOUTH = 0.74;                                  // the zip's half length, of the bag's
+  CBZ.moneyBagShape = function (fill, open) {
+    const f = Math.max(0, Math.min(1, fill || 0));
+    const H = open ? 0.185 + 0.140 * Math.pow(f, 0.8) : 0.125 + 0.205 * Math.pow(f, 0.62);
+    return { fill: f, open: !!open, H: H, W: 0.198 - 0.022 * f, L: 0.365,
+      mouthY: H * 0.93, mouthX: 0.118, mouthZ: BAG_MOUTH * 0.365, top: bagTop(f, 1e9) };
+  };
+  // how high the money stands in it
+  function bagTop(f, n) { return 0.022 + Math.max(0.0135 * Math.min(3, Math.ceil(n / 9)), (0.185 + 0.140 * Math.pow(f, 0.8) - 0.075) * f); }
+  /* Bundle `i` of `n` in an open bag at `fill`, as a matrix in the bag's own
+     frame: nine to a layer, thrown in, not laid. Only the last 27 show. */
+  const _sq = new THREE.Quaternion(), _se = new THREE.Euler(), _sp = new THREE.Vector3(), _s1 = new THREE.Vector3(1, 1, 1), _sm = new THREE.Matrix4();
+  CBZ.moneyBagSlot = function (fill, i, n, out) {
+    const c = i % 9, l = Math.floor(i / 9), nl = Math.ceil(n / 9);
+    const h = function (k) { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
+    const cross = h(1) < 0.28, top = bagTop(Math.max(0, Math.min(1, fill || 0)), n);
+    _sp.set((c % 3 - 1) * 0.074 + (h(2) - 0.5) * 0.024, top - (nl - l) * 0.0135 + (cross ? 0.006 : 0), (Math.floor(c / 3) - 1) * 0.158 + (h(3) - 0.5) * 0.036);
+    _se.set((h(4) - 0.5) * 0.26, (cross ? 1.25 : 0) + (h(5) - 0.5) * 0.9, (h(6) - 0.5) * 0.30);
+    return out.compose(_sp, _sq.setFromEuler(_se), _s1);
+  };
+  function bagPoint(S0, s, th) {
+    const f = S0.fill, as = Math.abs(s), e = 1 - f;
+    const end = Math.pow(Math.max(0.0001, 1 - Math.pow(as, 5.2)), 0.24);
+    const swell = 1 + (0.03 + 0.06 * f) * Math.cos(s * Math.PI * 0.5);
+    // drawn in where the webbing goes round it
+    const cinch = -(0.005 + 0.008 * f) * (Math.exp(-Math.pow((s - 0.335) / 0.062, 2)) + Math.exp(-Math.pow((s + 0.335) / 0.062, 2)));
+    const sx = Math.sin(th), cc = Math.cos(th), p = 2.25 + 0.25 * f;
+    const mag = Math.pow(Math.pow(Math.abs(sx), p) + Math.pow(Math.abs(cc), p), 1 / p) || 1;
+    const ux = sx / mag, uy = cc / mag;
+    const rx = (S0.W * end * swell + cinch) * (1 + Math.max(0, -uy) * (0.10 + 0.10 * e));
+    // an empty crown hangs between its ends
+    const sag = S0.open ? 0 : 0.034 * e * Math.cos(s * Math.PI * 0.5) * Math.max(0, uy);
+    const ry = S0.H * 0.5 * end * (0.95 + 0.06 * Math.cos(s * Math.PI * 0.5)) + cinch * 0.5;
+    // creases: long and deep in slack canvas, short and tight in a full one
+    const env = (1 - Math.pow(as, 3.4)) * Math.max(0, 1 - Math.max(0, -uy - 0.55) * 2.2);
+    const slack = (0.0060 * Math.sin(s * 9.2 + th * 2.0 + 0.7) + 0.0052 * Math.sin(s * 17.0 - th * 3.1) + 0.0044 * Math.sin(s * 5.1 + th * 5.2 + 1.3)) * (0.35 + 1.25 * e);
+    const lump = 0.0052 * f * Math.max(0, Math.sin(s * 21 + th * 4.0) * Math.sin(th * 9.0 - s * 6.0));
+    const fold = slack * env * (0.35 + 0.65 * Math.abs(sx)) + lump * env;
+    const x = ux * (rx + fold);
+    let y = S0.H * 0.5 + 0.008 + uy * (ry + fold * 0.7) - sag;
+    if (y < 0.010) y = 0.008 + (y - 0.010) * 0.12;
+    return { x: x, y: y, z: s * S0.L, fold: fold, cinch: cinch, as: as, uy: uy };
+  }
+  // where the mouth's edge is at s: the angle whose surface is the lip
+  function bagLip(S0, s) {
+    const u = s / BAG_MOUTH;
+    if (!S0.open || Math.abs(u) >= 1) return 0;
+    const m = S0.mouthX * Math.pow(1 - u * u, 0.55);
+    let a = 0, b = Math.PI * 0.5;
+    for (let i = 0; i < 12; i++) { const t = (a + b) / 2; if (Math.abs(bagPoint(S0, s, t).x) < m) a = t; else b = t; }
+    return (a + b) / 2;
+  }
+  /* What a dye pack does to canvas of colour `base`: a function (x, y, z, up, k,
+     out) that pushes the vertex colour, up 0..1 from where it lies to where the
+     pack was, k the shade; `soak` 0..1 how far it has got. */
+  function stain(base, soak) {
+    const r = 0.64 / Math.max(0.05, (base >> 16 & 255) / 255), gb = [0.075 / Math.max(0.05, (base >> 8 & 255) / 255), 0.065 / Math.max(0.05, (base & 255) / 255)];
+    return function (x, y, z, up, k, out) {
+      const n = Math.sin(x * 23 + z * 9 + 1.3) * 0.5 + Math.sin(z * 31 - y * 17 + 0.6) * 0.35 + Math.sin(y * 41 + x * 13 - z * 12) * 0.3;
+      let t = Math.max(0, Math.min(1, (up + 0.27 * n - 1.30 + 0.86 * soak) / 0.16)); t = t * t * (3 - 2 * t) * (0.86 + 0.14 * n);
+      out.push(k * (1 + (r - 1) * t), k * (1 + (gb[0] - 1) * t), k * (1 + (gb[1] - 1) * t));
+    };
+  }
+  function bagHull(S0, key, red) {
+    return G("duffel_" + key + "_" + sg(24, 12), function () {
+      const NZ = sg(28, 14), NT = sg(30, 14), pos = [], col = [], idx = [];
+      const at = function (s, th, lip) {
+        const p = bagPoint(S0, s, th);
+        let k = 0.95 + Math.max(-0.16, Math.min(0.10, p.fold * 12)) + p.cinch * 11;
+        if (p.y < 0.055) k *= 0.66 + 0.34 * (p.y / 0.055);
+        if (p.as > 0.89) k *= 0.86;
+        if (lip) { p.y += 0.004; k *= 1.10; }
+        k = Math.max(0.3, k);
+        pos.push(p.x, p.y, p.z);
+        if (red) red(p.x, p.y, p.z, (p.y - 0.02) / (S0.H - 0.02) - 0.22 * p.as * p.as, k, col); else col.push(k, k, k);
+      };
+      for (let i = 0; i <= NZ; i++) {
+        const s = 2 * i / NZ - 1, a = bagLip(S0, s);
+        for (let j = 0; j <= NT; j++) at(s, a + (Math.PI * 2 - 2 * a) * j / NT, S0.open && a > 0 && (j === 0 || j === NT));
+      }
+      const w = NT + 1;
+      for (let i = 0; i < NZ; i++) for (let j = 0; j < NT; j++) { const a = i * w + j, b = a + 1, c = a + w, d = c + 1; idx.push(a, c, b, b, c, d); }
+      // the stitched end panels, a little sunk when there is nothing behind them
+      for (const e of [0, NZ]) {
+        const o = pos.length / 3; pos.push(0, S0.H * 0.5, (e ? 1 : -1) * (0.372 - 0.02 * (1 - S0.fill))); col.push(0.82, 0.82, 0.82);
+        for (let j = 0; j < NT; j++) { const a = e * w + j; if (e) idx.push(o, a + 1, a); else idx.push(o, a, a + 1); }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+      geo.setIndex(idx); geo.computeVertexNormals();
+      return geo;
+    });
+  }
+  // the lining, from the lips down to the floor, and the money under the money
+  function bagInside(S0, key) {
+    return G("duffel_in_" + key, function () {
+      const NZ = 18, NT = 8, pos = [], col = [], idx = [];
+      const lv = S0.fill > 0.12 ? S0.top - 0.046 : 0;
+      for (const sd of [1, -1]) {
+        const o = pos.length / 3;
+        for (let i = 0; i <= NZ; i++) {
+          const s = (2 * i / NZ - 1) * 0.95, a = bagLip(S0, s);
+          for (let j = 0; j <= NT; j++) {
+            const u = j / NT, th = a + (Math.PI - a) * u, p = bagPoint(S0, s, sd > 0 ? th : Math.PI * 2 - th), k = 1 - 0.018 * (a > 0 ? Math.min(1, u * 5) : 1) / Math.max(0.05, S0.W);
+            const y = Math.max(0.016, p.y - 0.006 * (a > 0 ? Math.min(1, u * 4) : 1)), dk1 = Math.max(0.3, 1.55 - 1.25 * Math.min(1, (S0.mouthY - y) / Math.max(0.05, S0.mouthY - 0.02)) - (a > 0 ? 0 : 0.8));
+            pos.push(p.x * k, y, p.z); col.push(dk1, dk1, dk1);
+          }
+        }
+        const w = NT + 1;
+        for (let i = 0; i < NZ; i++) for (let j = 0; j < NT; j++) { const a = o + i * w + j, b = a + 1, c = a + w, d = c + 1; if (sd > 0) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d); }
+        for (const e of [0, NZ]) {
+          const q = pos.length / 3; pos.push(0, S0.H * 0.4, (e ? 1 : -1) * 0.95 * S0.L); col.push(0.4, 0.4, 0.4);
+          for (let j = 0; j < NT; j++) { const a = o + e * w + j; if ((e > 0) === (sd > 0)) idx.push(q, a, a + 1); else idx.push(q, a + 1, a); }
+        }
+      }
+      if (lv > 0.02) {                                       // the heap below the ones that are drawn
+        const o = pos.length / 3, NX = 6, NL = 12;
+        for (let i = 0; i <= NL; i++) for (let j = 0; j <= NX; j++) {
+          const s = (2 * i / NL - 1) * 0.80, x = (2 * j / NX - 1) * (S0.W - 0.016) * Math.pow(Math.max(0.05, 1 - Math.pow(Math.abs(s), 5)), 0.3);
+          const n = Math.sin(i * 7.3 + j * 3.1) * 0.5 + Math.sin(i * 2.1 - j * 5.7) * 0.5, k = 2.6 + 0.9 * n;
+          pos.push(x, lv + 0.006 * n, s * S0.L); col.push(k, k * 1.02, k * 0.86);
+        }
+        const w = NX + 1;
+        for (let i = 0; i < NL; i++) for (let j = 0; j < NX; j++) { const a = o + i * w + j, b = a + 1, c = a + w, d = c + 1; idx.push(a, c, b, b, c, d); }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+      geo.setIndex(idx); geo.computeVertexNormals();
+      return geo;
+    });
   }
 
   // ---- THE SAFE: ONE MODEL FOR EVERY SAFE IN THE GAME ------------------------
@@ -644,11 +922,14 @@
     return { t: t, td: td, g: 0.003, proud: 0.003 };
   }
   // -> { body: Group, door: Group (hinge frame), t, td, zc (the interior's z centre) }
-  function buildSafeParts(w, h, d, grade) {
+  /* `split`: what a hand works (the dial, the handle, the bolts) is left off the
+     door and comes back on its own, with where it goes (city/boltwork.js). */
+  function buildSafeParts(w, h, d, grade, split) {
     const D0 = safeDims(w, h, d), t = D0.t, td = D0.td, g = D0.g, proud = D0.proud;
     const C = SAFE_C, mob = !!CBZ.isMobileDevice;
     const body = new THREE.Group(), door = new THREE.Group();
     const small = grade === "box";
+    const bolts = split ? new THREE.Group() : door, works = { x0: 0, w: 0, h: 0, cy: h / 2, face: proud, back: proud - td, ext: t * 0.65, dial: null, handle: null, pad: null, key: null };
     // ---- the carcass
     put(body, gSafeShell(w, h, d, t, Math.min(0.025, w * 0.05)), M(C.body), 0, 0, 0);
     bx(body, M(C.body), w - 2 * t + 0.001, h - 2 * t + 0.001, t, 0, h / 2, -d / 2 + t / 2);       // back plate
@@ -682,6 +963,7 @@
     bx(door, M(C.door), LW, LH, td, cx, cyy, proud - td / 2);
     bx(door, M(C.cover), LW - 0.03, LH - 0.03, 0.004, cx, cyy, proud - td - 0.002);                 // the cover plate inside
     let PF = proud;
+    works.x0 = lx0; works.w = LW; works.h = LH;
     if (!small) {
       const m = Math.max(0.015, Math.min(0.05, LW * 0.06));
       put(door, gSafePanel(LW - 2 * m, LH - 2 * m, 0.01), M(C.panel), cx, cyy, proud);
@@ -692,19 +974,22 @@
     const nb = small ? 0 : Math.max(2, Math.min(5, Math.round(LH / 0.22)));
     for (let i = 0; i < nb; i++) {
       const by = cyy + (nb === 1 ? 0 : (i / (nb - 1) - 0.5) * LH * 0.7);
-      cy(door, M(C.chrome), rb, rb, ext + 0.006, lx0 + LW + ext / 2 - 0.003, by, proud - td / 2, 0, 0, LZ, 12);
+      cy(bolts, M(C.chrome), rb, rb, ext + 0.006 + (split ? 0.03 : 0), lx0 + LW + ext / 2 - 0.003 - (split ? 0.015 : 0), by, proud - td / 2, 0, 0, LZ, 12);
     }
     if (grade === "strong") for (const sy of [-1, 1]) for (const fx of [-0.25, 0.25]) {
       cy(door, M(C.chrome), rb, rb, ext + 0.006, cx + fx * LW, cyy + sy * (LH / 2 + ext / 2 - 0.003), proud - td / 2, 0, 0, 0, 12);
     }
     // ---- the hardware on the face
+    works.face = PF;
     const keyLock = function (kx, ky, z) {
+      works.key = { x: kx, y: ky, z: z + 0.008 };
       cy(door, M(C.chrome), 0.013, 0.0145, 0.006, kx, ky, z + 0.003, LZ, 0, 0, 16);
       bx(door, M(C.black), 0.0028, 0.011, 0.002, kx, ky, z + 0.0065);
     };
     if (small) {
       keyLock(cx + LW * 0.3, cyy, PF);
       bx(door, M(C.chromeD), Math.min(0.07, LW * 0.3), 0.012, 0.008, cx - LW * 0.15, cyy, PF + 0.004);   // the pull
+      works.pull = { x: cx - LW * 0.15, y: cyy, z: PF + 0.012 };
     } else if (grade === "wall") {
       // a keypad: plate, display, twelve keys; a lever below it
       const kx = cx, ky = cyy + LH * 0.14;
@@ -713,9 +998,12 @@
       for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) bx(door, M(C.keys), 0.015, 0.011, 0.004, kx + (c - 1) * 0.021, ky + 0.01 - r * 0.0165, PF + 0.013);
       const hx = cx - 0.03, hy = cyy - LH * 0.2;
       cy(door, M(C.chromeD), 0.026, 0.028, 0.006, hx, hy, PF + 0.003, LZ, 0, 0, 18);
-      cy(door, M(C.chrome), 0.016, 0.018, 0.026, hx, hy, PF + 0.016, LZ, 0, 0, 14);
-      bx(door, M(C.chrome), 0.09, 0.016, 0.014, hx + 0.045, hy, PF + 0.028);
-      shl(door, M(C.chrome), 0.011, hx + 0.09, hy, PF + 0.028);
+      const H = split ? new THREE.Group() : door, ox = split ? 0 : hx, oy = split ? 0 : hy, oz = split ? 0 : PF;
+      cy(H, M(C.chrome), 0.016, 0.018, 0.026, ox, oy, oz + 0.016, LZ, 0, 0, 14);
+      bx(H, M(C.chrome), 0.09, 0.016, 0.014, ox + 0.045, oy, oz + 0.028);
+      shl(H, M(C.chrome), 0.011, ox + 0.09, oy, oz + 0.028);
+      works.pad = { x: kx, y: ky + 0.01, z: PF + 0.016, px: 0.021, py: 0.0165 };
+      works.handle = { x: hx, y: hy, z: PF, L: 0.075, n: 1, a0: 0, turn: -1.05, g: split ? H : null };
     } else {
       // THE COMBINATION DIAL: a bevelled chrome ring with its index mark, the
       // black dial with its graduations, the knurled knob
@@ -723,30 +1011,35 @@
       const dx = cx, dy = cyy + LH * 0.16;
       cy(door, M(C.chrome), R * 1.3, R * 1.44, 0.008, dx, dy, PF + 0.004, LZ, 0, 0, 32);
       bx(door, M(C.tick), 0.003, 0.012, 0.002, dx, dy + R * 1.37, PF + 0.0085);
-      cy(door, M(C.black), R, R * 1.04, 0.014, dx, dy, PF + 0.015, LZ, 0, 0, 32);
-      const nT = mob ? 25 : 50;
+      works.dial = { x: dx, y: dy, z: PF + 0.008, r: R };
+      if (!split) cy(door, M(C.black), R, R * 1.04, 0.014, dx, dy, PF + 0.015, LZ, 0, 0, 32);
+      const nT = split ? 0 : mob ? 25 : 50;
       for (let i = 0; i < nT; i++) {
         const a = i / nT * TAU, long = i % 5 === 0, len = long ? R * 0.2 : R * 0.11;
         const rr = R - 0.002 - len / 2;
         bx(door, M(C.tick), 0.0016, len, 0.001, dx + Math.sin(a) * rr, dy + Math.cos(a) * rr, PF + 0.0225, 0, 0, -a);
       }
-      cy(door, M(C.black), R * 0.46, R * 0.52, 0.022, dx, dy, PF + 0.033, LZ, 0, 0, 20);
-      cy(door, M(0x101114), R * 0.5, R * 0.5, 0.014, dx, dy, PF + 0.03, LZ, 0, 0, 10);     // the knurl's flats
-      cy(door, M(C.chrome), R * 0.16, R * 0.16, 0.002, dx, dy, PF + 0.0445, LZ, 0, 0, 12);
+      if (!split) {
+        cy(door, M(C.black), R * 0.46, R * 0.52, 0.022, dx, dy, PF + 0.033, LZ, 0, 0, 20);
+        cy(door, M(0x101114), R * 0.5, R * 0.5, 0.014, dx, dy, PF + 0.03, LZ, 0, 0, 10);     // the knurl's flats
+        cy(door, M(C.chrome), R * 0.16, R * 0.16, 0.002, dx, dy, PF + 0.0445, LZ, 0, 0, 12);
+      }
       // THE HANDLE: a boss plate, a hub, three spokes (five on a strongbox)
       // with ball ends, right of the dial and below it
       const hx = cx + Math.min(LW * 0.26, 0.2), hy = dy - Math.max(0.1, LH * 0.15);
       const Ls = Math.max(0.06, Math.min(0.11, LW * 0.14)), nS = grade === "strong" ? 5 : 3;
       cy(door, M(C.chromeD), 0.034, 0.037, 0.006, hx, hy, PF + 0.003, LZ, 0, 0, 20);
-      cy(door, M(C.chrome), 0.021, 0.024, 0.032, hx, hy, PF + 0.016, LZ, 0, 0, 16);
+      const H = split ? new THREE.Group() : door, ox = split ? 0 : hx, oy = split ? 0 : hy, oz = split ? 0 : PF;
+      cy(H, M(C.chrome), 0.021, 0.024, 0.032, ox, oy, oz + 0.016, LZ, 0, 0, 16);
       for (let i = 0; i < nS; i++) {
         const a = -Math.PI / 2 + i * TAU / nS;
-        cy(door, M(C.chrome), 0.0065, 0.0065, Ls, hx + Math.cos(a) * Ls / 2, hy + Math.sin(a) * Ls / 2, PF + 0.03, 0, 0, a - Math.PI / 2, 10);
-        shl(door, M(C.chrome), 0.013, hx + Math.cos(a) * Ls, hy + Math.sin(a) * Ls, PF + 0.03);
+        cy(H, M(C.chrome), 0.0065, 0.0065, Ls, ox + Math.cos(a) * Ls / 2, oy + Math.sin(a) * Ls / 2, oz + 0.03, 0, 0, a - Math.PI / 2, 10);
+        shl(H, M(C.chrome), 0.013, ox + Math.cos(a) * Ls, oy + Math.sin(a) * Ls, oz + 0.03);
       }
+      works.handle = { x: hx, y: hy, z: PF, L: Ls, n: nS, a0: -Math.PI / 2 + TAU / nS, turn: -1.25, g: split ? H : null };
       if (grade !== "floor" || LW > 0.4) keyLock(cx - Math.min(LW * 0.26, 0.2), hy, PF);
     }
-    return { body: body, door: door, t: t, td: td, zc: zc };
+    return { body: body, door: door, bolts: split && nb ? bolts : null, works: works, t: t, td: td, zc: zc };
   }
   // BAKED for the callers that place safes by the hundred (CBZ.citySafe):
   // the body and the door, one vertex-coloured geometry each, cached per size.
@@ -754,15 +1047,17 @@
   CBZ.safeParts = function (spec) {
     spec = spec || {};
     const w = spec.w || 0.62, h = spec.h || 0.8, d = spec.d || 0.62, grade = spec.grade || "floor";
-    const key = w + "," + h + "," + d + "," + grade + (CBZ.isMobileDevice ? "m" : "");
+    const key = w + "," + h + "," + d + "," + grade + (CBZ.isMobileDevice ? "m" : "") + (spec.split ? "s" : "");
     let e = SAFE_BAKED.get(key);
     if (!e) {
-      const P = buildSafeParts(w, h, d, grade);
-      e = { body: bakeGroup(P.body), door: bakeGroup(P.door), t: P.t, td: P.td, zc: P.zc };
-      if (!e.body || !e.door) return null;
+      const P = buildSafeParts(w, h, d, grade, !!spec.split), H = P.works.handle;
+      e = { body: spec.split ? null : bakeGroup(P.body), door: bakeGroup(P.door), t: P.t, td: P.td, zc: P.zc, works: P.works,
+        bolts: P.bolts ? bakeGroup(P.bolts) : null, handle: H && H.g ? bakeGroup(H.g) : null };
+      if (H) H.g = null;
+      if (!e.door || !e.body && !spec.split) return null;
       SAFE_BAKED.set(key, e);
     }
-    return { body: e.body, door: e.door, mat: vcMat(), t: e.t, td: e.td, zc: e.zc };
+    return { body: e.body, door: e.door, bolts: e.bolts, handle: e.handle, works: e.works, mat: vcMat(), t: e.t, td: e.td, zc: e.zc };
   };
 
   // ============================================================
@@ -1099,22 +1394,8 @@
       const b = new THREE.Box3().setFromObject(model);
       if (isFinite(b.min.y)) model.position.y = -b.min.y;
     },
-    /* A BLADE, A BAT, A PICK: the one the hand holds (weapons/appearances/
-       shank.js), at its real length, laid flat on its side with its working
-       end along +Z. A name with no model of its own takes the nearest. */
-    melee: function (g, C, name) {
-      const n = String(name || "").toLowerCase();
-      const id = /hatchet|\baxe\b/.test(n) ? "hatchet" : /pickaxe|\bpick\b/.test(n) ? "pickaxe" : /katana/.test(n) ? "katana" : /sword/.test(n) ? "sword" : /machete/.test(n) ? "machete" : /shovel|spade/.test(n) ? "shovel"
-        : /crowbar/.test(n) ? "crowbar" : /baton/.test(n) ? "baton" : /shiv|shank|hacksaw/.test(n) ? "shank" : /knife|blade|cleaver|razor/.test(n) ? "knife" : "bat";
-      const build = CBZ.weaponAppearance && CBZ.weaponAppearance[id];
-      if (!build) { cy(g, M(/bat/.test(n) ? 0x7a4d2a : STEEL), 0.030, 0.015, 0.640, 0, 0.030, 0, LZ); return; }
-      const model = build(toolCtx());
-      const lie = new THREE.Group(); lie.add(model); g.add(lie);
-      const b = new THREE.Box3().setFromObject(model), len = b.max.z - b.min.z;
-      const k = (CBZ.weaponWorldScale && CBZ.weaponWorldScale(id)) || (len > 0 ? (id === "shovel" ? 1.0 : 0.6) / len : 1);
-      model.rotation.set(0, Math.PI, id === "shovel" ? 0 : Math.PI / 2); model.scale.setScalar(k);
-      b.setFromObject(model); model.position.set(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
-    },
+    // what is swung lies here as it is held: weapons/appearances/handtools.js
+    melee: function (g, C, name) { const T = CBZ.handTools; if (T) g.add(T.lying(T.of(name))); },
     // AN AMMO CAN: the olive steel .50-cal can, the hinged lid with its
     // latch, the folding handle, the yellow stencil. 28 x 18 x 10 cm.
     ammo: function (g) {
@@ -1203,9 +1484,11 @@
       K.prof(g, "tool.wrench", out, 0.0084, K.fin("honed"), { axis: "z", bevel: 0.0014, holes: [ring], rx: Math.PI / 2, y: 0.0042 });
       K.prof(g, "tool.groove", [[-0.0042, -0.070], [0.0042, -0.070], [0.0042, 0.052], [0, 0.058], [-0.0042, 0.052]], 0.0087, K.fin("parker"), { axis: "z", bevel: 0, rx: Math.PI / 2, y: 0.0042 });
     },
+    // the very shield he holds (entities/riotshield.js), stood for a hand
+    shield: function (g, kit, name) { const RS = CBZ.riotShield; if (RS) { const o = RS.model(/ballistic/i.test(name || "") ? "ballistic" : "clear", { word: "POLICE", seed: 5 }); o.position.y = 0.46; g.add(o); } },
     // the very board he rides (city/snowboard.js)
     board: function (g) { const b = CBZ.createSnowboard && CBZ.createSnowboard(); if (b) g.add(b); },
-    crowbar: function (g, C) { BUILD.melee(g, C, "crowbar"); },
+    crowbar: function (g) { if (CBZ.handTools) g.add(CBZ.handTools.lying("crowbar")); },
     pick: function (g, C) {                                   // a lockpick fold
       bx(g, M(LEATH), 0.076, 0.011, 0.112, 0, 0.006, 0);
       bx(g, M(dk(LEATH, 0.72)), 0.078, 0.004, 0.030, 0, 0.013, -0.040);
@@ -1242,10 +1525,10 @@
     },
     // A KEYCARD: a CR80 card (85.6 x 54 mm, rounded corners) face-up, the
     // issuer's colour stripe across the top, a head-and-shoulders PHOTO, two
-    // printed lines, the gold contact chip — clipped to a badge reel and a
-    // lanyard lying in a loose loop. Every one of those is a thing a real
-    // access card has; together they are what make it read as "somebody's
-    // pass" and not "a white tile".
+    // printed lines, the gold contact chip — clipped to a badge reel with a
+    // short wrist cord. Every one of those is a thing a real access card has;
+    // together they are what make it read as "somebody's pass" and not "a
+    // white tile".
     keycard: function (g, C) {
       const white = M(0xf1f1ec), stripe = C.mD, stripeD = C.mF;
       const skin = M(0xc49a74), hair = M(0x2e241e), shirt = M(0x3d4a5c), photoBg = M(0xb9c4cf);
@@ -1264,11 +1547,11 @@
       bx(g, chipD, 0.0110, 0.0002, 0.0008, 0.0125, T + 0.0005, -0.0110);
       bx(g, chipD, 0.0008, 0.0002, 0.0090, 0.0125, T + 0.0005, -0.0110);
       bx(g, M(0x6b7078), 0.010, 0.0004, 0.0025, 0, T + 0.0002, 0.0395);   // the slot punched for the clip
-      // badge-reel strap + clip, then the lanyard in a loose loop on the ground
+      // badge-reel strap + clip, and the cord that goes round a wrist
       bx(g, M(0x8e969e), 0.007, 0.0012, 0.018, 0, 0.0006, 0.0500);
       bx(g, M(STEEL), 0.012, 0.0030, 0.014, 0, 0.0015, 0.0620);
-      const loop = to(g, stripeD, 0.034, 0.0022, 0, 0.0022, 0.100, LZ, 0, 0);
-      loop.scale.set(1, 1.35, 1);                                          // an oval, the way a dropped lanyard lies
+      const loop = to(g, stripeD, 0.0095, 0.0014, 0, 0.0014, 0.0850, LZ, 0, 0);
+      loop.scale.set(1, 2.0, 1);
     },
     // MOVED here out of city/inventory.js's buildChestMesh — SAME dimensions
     // and SAME palette, so a placed chest is byte-identical to the one that
@@ -1398,341 +1681,157 @@
       const t = 0.011 + 0.0008;                 // one strapped stack's height (billStack)
       for (let i = 0; i < n; i++) {
         const top = i >= 5, p = top ? TOP[i - 5] : LOW[i];
-        billStack(g, p[0], top ? t : 0, p[1], p[2], 100, i % 3 === 1 ? 1 : 0);
+        billStack(g, p[0], top ? t : 0, p[1], p[2], 100, amt >= 40000 ? 0 : 1);
       }
       if (n <= 3) { looseBill(g, 0.110, 0, 0.060, 0.8); looseBill(g, -0.100, 0, -0.080, -0.4); }
     },
-    // AN ATTACHE CASE, 46 x 33 x 11 cm, on its feet: two eased leather shells either side of the bronze frame they close on, the
-    // combination latches and the padded handle on the top edge. opts.small: the slim one.
-    briefcase: function (g, C, name, row, opts) {
-      const small = !!(opts && opts.small), L = small ? 0.40 : 0.46, H = small ? 0.29 : 0.33, T = small ? 0.070 : 0.108, y = H / 2 + 0.006;
-      const hide = S(0x4a2c1a), hideD = S(0x331d10), brass = S(0xc2a04e), dark = S(0x1b1714), t = T / 2 - 0.004;
-      for (const s of [-1, 1]) {
-        put(g, gPuck(L, H, t, 0.026, 0.009), hide, 0, y, s * 0.004, s * LZ, 0, 0);
-        put(g, gPuck(L - 0.075, H - 0.075, 0.0035, 0.014, 0.0012), hideD, 0, y, s * (0.004 + t - 0.0012), s * LZ, 0, 0);        // the panel set into the leather
-        put(g, gPuck(L - 0.083, H - 0.083, 0.0040, 0.012, 0.0012), hide, 0, y, s * (0.004 + t - 0.0010), s * LZ, 0, 0);
-        for (const e of [-1, 1]) cy(g, brass, 0.0075, 0.0085, 0.008, e * (L / 2 - 0.045), 0.004, s * T * 0.27, 0, 0, 0, 12);   // feet
-      }
-      put(g, gPuck(L + 0.003, H + 0.003, 0.010, 0.027, 0.0015), brass, 0, y, -0.005, LZ, 0, 0);                              // the frame
-      const top = y + H / 2;
-      for (const e of [-1, 1]) {
-        put(g, gPuck(0.052, 0.026, 0.0055, 0.005, 0.0012), brass, e * L * 0.31, top - 0.0005, 0); bx(g, dark, 0.020, 0.0010, 0.0100, e * L * 0.31 - 0.010, top + 0.0050, 0);
-        for (let i = 0; i < 3; i++) cy(g, brass, 0.0038, 0.0038, 0.0038, e * L * 0.31 - 0.016 + i * 0.0062, top + 0.0044, 0, 0, 0, LZ, 10);
-        put(g, gPuck(0.016, 0.016, 0.0030, 0.004, 0.0010), brass, e * L * 0.31 + 0.014, top + 0.0046, 0);
-        put(g, gTor(0.0085, 0.0021, 12), brass, e * 0.060, top + 0.0075, 0, 0, Math.PI / 2, 0); put(g, gPuck(0.020, 0.024, 0.0030, 0.004, 0.0010), brass, e * 0.060, top - 0.0005, 0);
-      }
-      const grip = [[-0.060, top + 0.012, 0], [-0.054, top + 0.027, 0], [-0.030, top + 0.034, 0], [0.030, top + 0.034, 0], [0.054, top + 0.027, 0], [0.060, top + 0.012, 0]];
-      tb(g, hideD, "caseGrip" + small, grip, 0.0072, 24).scale.set(1, 1, 1);
-    },
-    // THE MONEY BAG — heavy-duty sculpted canvas/cordura heist duffel (~0.74 m
-    // long, 0.36 m wide, 0.34 m tall). Built as a single continuous parametric
-    // soft-body holdall hull with realistic gravity settle, strap-cinch creases,
-    // stitched end-cap gusset piping, wrap-around ballistic-nylon webbing,
-    // arched tubular handles with leather grips, end D-rings with a catenary-
-    // draped padded shoulder strap, side zip pocket, brass zipper track, and
-    // tightly packed banded dollar stacks inside a deeply recessed mouth.
+    // THE MONEY BAG: a canvas holdall, 73 cm long, and how much is in it shows.
+    // opts.fill 0..1 (canvas slumps and creases when it is empty, stands and
+    // strains when it is full), opts.open (the zip run back, the lips parted, a
+    // dark inside you look down into), opts.bare (open, but the money in it is
+    // drawn by whoever is filling it: CBZ.moneyBagSlot), opts.folded (empty,
+    // rolled up to be carried in), opts.worn (shut: "hung", both handles in one
+    // fist; "slung", its strap on a shoulder: entities/carry.js draws that).
+    // The old opts.state still reads.
     moneybag: function (g, C, name, row, opts) {
       const o = opts || {};
-      const state = o.state || "open";
-      const dyed = !!o.dyed;
-      const base = o.canvas != null ? o.canvas : 0x364234;        // dark tactical olive/charcoal canvas
-      const canvas = M(base);
-      const trim = M(dk(base, 0.48));
-      const strap = M(0x1b1d1f);                                  // heavy black nylon webbing
-      const leather = M(0x2d2118);                                // stitched dark leather handle wrap
-      const lining = M(0x16181a);                                 // dark interior liner
-      const brass = M(0xc2a352);                                  // aged brass hardware & zipper teeth
-      const steel = M(0x7c838b);                                  // D-rings / clips
-      const empty = state === "empty";
-
-      // Parametric continuous holdall hull with baked cloth-fold & AO vertex colors
-      function hullSurface(s, th, isOpen, isEmpty) {
-        // s in [-1, 1] along Z; th in [0, 2*PI) with th=0 at top (+Y), PI/2 at +X
-        const L = 0.365;
-        const z = s * L;
-        const as = Math.abs(s);
-        // Rounded-boxy holdall length taper: full body tapering cleanly into stitched end gussets
-        const endTaper = Math.pow(Math.max(0.0001, 1 - Math.pow(as, 5.2)), 0.24);
-        const midSwell = 1.0 + 0.065 * Math.cos(s * Math.PI * 0.5);
-        // Subtle inward cinch right where the two wrap-around webbing straps pull on the canvas
-        const cinch = -0.011 * (Math.exp(-Math.pow((s - 0.335) / 0.062, 2)) + Math.exp(-Math.pow((s + 0.335) / 0.062, 2)));
-
-        const sx = Math.sin(th), cy = Math.cos(th);
-        // Superellipse rounded-holdall cross section: flat bottom settling wide under weight
-        const pExp = 2.45;
-        const mag = Math.pow(Math.pow(Math.abs(sx), pExp) + Math.pow(Math.abs(cy), pExp), 1 / pExp) || 1;
-        const ux = sx / mag, uy = cy / mag;
-
-        // Gravity sag: lower flanks belly outward slightly more than the upper crown
-        const sagX = 1.0 + Math.max(0, -uy) * 0.14 + (isEmpty ? 0.11 : 0);
-        const rx = (0.172 * endTaper * midSwell + cinch) * sagX;
-        const hFull = isEmpty ? 0.155 : 0.325;
-        const ry = (hFull * 0.50 * endTaper * (0.96 + 0.05 * Math.cos(s * Math.PI * 0.5))) + cinch * 0.55;
-        const yMid = hFull * 0.50 + 0.008;
-
-        // Subtle organic fabric folds & tension wrinkles fading cleanly to 0 at bottom & end seams
-        const env = (1 - Math.pow(as, 3.4)) * Math.max(0, 1 - Math.max(0, -uy - 0.55) * 2.2);
-        let fold = (0.0048 * Math.sin(s * 10.5 + th * 2.0) * Math.abs(sx)
-                  + 0.0034 * Math.cos(s * 15.0 - th * 3.0) * (1 - Math.abs(cy) * 0.55)
-                  + 0.0028 * Math.sin(s * 6.0 - th * 4.0)) * env;
-        if (isEmpty) fold += -0.014 * Math.pow(Math.max(0, cy), 1.6) * (0.5 + 0.5 * Math.cos(s * 8.5)) * env;
-
-        let x = ux * (rx + fold);
-        let y = yMid + uy * (ry + fold * 0.7);
-        // Flat load-bearing bottom resting solidly on y = 0.008
-        if (y < 0.010) y = 0.008 + (y - 0.010) * 0.12;
-
-        // Open mouth recess + curled-back canvas lip flaps along top crown
-        let mouthDepth = 0, lipBoost = 0;
-        if (isOpen && as < 0.73) {
-          const zMask = Math.pow(Math.max(0, 1 - Math.pow(as / 0.73, 4)), 0.7);
-          const a = Math.min(th, Math.PI * 2 - th);               // angular distance from top center
-          if (a < 0.52) {
-            const inner = Math.cos((a / 0.52) * Math.PI * 0.5);
-            mouthDepth = inner * zMask;
-            y -= (isEmpty ? 0.045 : 0.088) * mouthDepth;
-            x *= 1 - 0.08 * mouthDepth;
-          } else if (a < 0.84) {
-            const lip = Math.sin(((a - 0.52) / 0.32) * Math.PI);
-            lipBoost = lip * zMask;
-            y += (isEmpty ? 0.007 : 0.015) * lipBoost;
-            x += Math.sign(sx) * (isEmpty ? 0.006 : 0.013) * lipBoost;
+      const dyed = +o.dyed || 0;
+      const base = o.canvas != null ? o.canvas : 0x364234;
+      const canvas = M(base), trim = M(dk(base, 0.48)), strap = M(0x1b1d1f), leather = M(0x2d2118);
+      const brass = M(0xc2a352), steel = M(0x7c838b), tape = M(0x16181a);
+      if (o.folded) {
+        // rolled round its own handles, the shoulder strap wound over it
+        const rl = G("duffel_roll", function () {
+          const geo = new THREE.CylinderGeometry(0.058, 0.062, 0.40, sg(18, 9), 5), P = geo.attributes.position;
+          for (let i = 0; i < P.count; i++) {
+            const x = P.getX(i), z = P.getZ(i), a = Math.atan2(z, x), y = P.getY(i), k = 1 + 0.05 * Math.sin(a * 5 + y * 30) + 0.03 * Math.sin(y * 52);
+            P.setX(i, x * k * 1.18); P.setZ(i, z * k * 0.84);
           }
-        }
-        return { x, y, z, cinch, fold, mouthDepth, lipBoost, as, uy };
+          geo.rotateX(Math.PI / 2); geo.computeVertexNormals();
+          return geo;
+        });
+        put(g, rl, canvas, 0, 0.052, 0);
+        for (const z of [-0.1, 0.09]) { const t = to(g, strap, 0.062, 0.008, 0, 0.052, z); t.scale.set(1.2, 0.86, 2.0); }
+        tb(g, strap, "duf_roll_h", [[0.02, 0.10, -0.07], [0.035, 0.135, -0.02], [0.03, 0.135, 0.03], [0.01, 0.10, 0.075]], 0.009, 12);
+        return;
       }
+      const hung = o.worn === "hung", open = o.open != null ? !!o.open : o.state !== "closed" && !o.worn;
+      const fill = o.fill != null ? Math.max(0, Math.min(1, +o.fill)) : o.state === "empty" ? 0 : 0.82;
+      const S0 = CBZ.moneyBagShape(fill, open), key = fill.toFixed(2) + (open ? "o" : "z") + (dyed ? "d" + base.toString(16) + "_" + dyed : "");
+      put(g, bagHull(S0, key, dyed && stain(base, dyed)), canvas, 0, 0, 0);
+      g.userData.hold = { kg: 2 + 9 * fill, how: "sling", grip: [0, S0.H + (hung ? 0.125 : 0.105), 0], r: hung ? 0.0185 : 0.0155, up: [0, 1, 0], long: [0, 0, 1], box: [S0.W * 2, S0.H, 0.73], mid: [0, S0.H / 2, 0], plain: 1, soft: 1, rings: 0.75 };
+      if (open) put(g, bagInside(S0, key), M(0x1f211f), 0, 0, 0);
 
-      const hullGeo = G("duffel_hull_" + state + (dyed ? "_d" : "") + "_" + sg(24, 12), function () {
-        const NZ = sg(26, 12), NT = sg(30, 14);
-        const isOpen = state !== "closed";
-        const isEmpty = state === "empty";
-        const rings = [];
-        for (let i = 0; i <= NZ; i++) {
-          const s = (2 * i) / NZ - 1;
-          const ring = [];
-          for (let j = 0; j < NT; j++) {
-            const th = (j / NT) * Math.PI * 2;
-            ring.push(hullSurface(s, th, isOpen, isEmpty));
-          }
-          rings.push(ring);
-        }
-        const pos = [], col = [];
-        function shadeOf(p) {
-          // Baked fabric micro-AO: floor shadow, strap grooves, cloth creases, deep dark mouth interior
-          let shd = 0.94 + Math.max(-0.08, Math.min(0.08, p.fold * 11.0));
-          shd += p.cinch * 12.0;                                  // crease darkening right under straps
-          if (p.y < 0.055) shd *= 0.70 + 0.30 * (p.y / 0.055);    // floor contact AO
-          if (p.as > 0.89) shd *= 0.86;                           // end-gusset stitched seam welt
-          if (p.lipBoost > 0.1) shd *= 1.0 + 0.08 * p.lipBoost;   // folded canvas lip catches light
-          if (p.mouthDepth > 0.05) shd *= (1 - 0.72 * p.mouthDepth);
-          // Dye-pack burst stains upper mouth & shoulders crimson while lower canvas stays dark
-          if (dyed) {
-            const stain = Math.max(0, Math.min(1, p.mouthDepth * 1.1 + p.lipBoost * 0.9 + Math.max(0, (p.y - 0.17) / 0.16) * (1 - p.as * 0.5) * 0.75));
-            return [shd * (1 + stain * 0.45), shd * (1 - stain * 0.52), shd * (1 - stain * 0.55)];
-          }
-          return [shd, shd, shd];
-        }
-        function pushTri(a, b, c) {
-          const sa = shadeOf(a), sb = shadeOf(b), sc = shadeOf(c);
-          pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
-          col.push(sa[0], sa[1], sa[2], sb[0], sb[1], sb[2], sc[0], sc[1], sc[2]);
-        }
-        for (let i = 0; i < NZ; i++) {
-          const r0 = rings[i], r1 = rings[i + 1];
-          for (let j = 0; j < NT; j++) {
-            const jn = (j + 1) % NT;
-            const a = r0[j], b = r0[jn], c = r1[j], d = r1[jn];
-            // Outward winding: (c - a) x (b - a) = +Z x +theta = outward
-            pushTri(a, c, b);
-            pushTri(b, c, d);
-          }
-        }
-        // Stitched end-panel gusset caps at -Z and +Z
-        const yCap = empty ? 0.082 : 0.168;
-        const cNeg = { x: 0, y: yCap, z: -0.370, cinch: 0, fold: -0.002, mouthDepth: 0, lipBoost: 0, as: 0.96, uy: 0 };
-        const cPos = { x: 0, y: yCap, z: 0.370, cinch: 0, fold: -0.002, mouthDepth: 0, lipBoost: 0, as: 0.96, uy: 0 };
-        for (let j = 0; j < NT; j++) {
-          const jn = (j + 1) % NT;
-          pushTri(cNeg, rings[0][j], rings[0][jn]);
-          pushTri(cPos, rings[NZ][jn], rings[NZ][j]);
-        }
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-        geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-        geo.computeVertexNormals();
-        return geo;
-      });
-      put(g, hullGeo, canvas, 0, 0, 0);
-
-      // Reinforced ballistic base skid rails + 4 low brass feet studs
-      bx(g, trim, 0.22, 0.010, 0.56, 0, 0.005, 0);
-      for (const sx of [-0.082, 0.082]) {
+      // the base: two skid rails and four studs (nobody sees it lie on them when he has it on him)
+      if (!o.worn) bx(g, trim, 0.22, 0.010, 0.56, 0, 0.005, 0);
+      if (!o.worn) for (const sx of [-0.082, 0.082]) {
         bx(g, strap, 0.022, 0.011, 0.52, sx, 0.0055, 0);
         for (const sz of [-0.21, 0.21]) cy(g, brass, 0.011, 0.013, 0.008, sx, 0.004, sz, 0, 0, 0, 8);
       }
-
-      // Stitched corded welt piping rings framing both end gusset panels
+      // the welt round each end panel
       for (const sz of [-0.336, 0.336]) {
-        const pipePts = [];
-        for (let j = 0; j <= 20; j++) {
-          const th = (j / 20) * Math.PI * 2;
-          const p = hullSurface(sz / 0.365, th, false, empty);
-          pipePts.push([p.x * 1.015, p.y, sz]);
-        }
-        tb(g, trim, "duf_pipe_" + (empty ? "e" : "f") + (sz > 0 ? "p" : "n"), pipePts, 0.0075, 22);
+        const pts = [];
+        for (let j = 0; j <= 20; j++) { const p = bagPoint(S0, sz / 0.365, j / 20 * Math.PI * 2); pts.push([p.x * 1.015, p.y, sz]); }
+        tb(g, trim, "duf_pipe_" + key + (sz > 0 ? "p" : "n"), pts, 0.0065, 22);
       }
-
-      // Wrap-around heavy nylon webbing harness straps hugging the hull at z = +/-0.122
-      for (const sz of [-0.122, 0.122]) {
-        const sVal = sz / 0.365;
-        const ptsL = [], ptsR = [];
-        const steps = 11;
-        for (let k = 0; k <= steps; k++) {
-          const t = k / steps;
-          const thR = 0.62 + t * (Math.PI - 0.62);                 // top-right shoulder down to bottom
-          const pR = hullSurface(sVal, thR, false, empty);
-          ptsR.push([pR.x * 1.022, Math.max(0.010, pR.y), sz]);
-          const thL = (Math.PI * 2 - 0.62) - t * (Math.PI - 0.62); // top-left shoulder down to bottom
-          const pL = hullSurface(sVal, thL, false, empty);
-          ptsL.push([pL.x * 1.022, Math.max(0.010, pL.y), sz]);
+      // the harness: webbing round the belly, box-stitched at the top
+      const root = [];
+      for (const sz of [-0.122, 0.122]) for (const sd of [1, -1]) {
+        const pts = [], th0 = S0.open ? bagLip(S0, sz / 0.365) + 0.16 : 0.62;
+        for (let k = 0; k <= 11; k++) {
+          const th = th0 + k / 11 * (Math.PI - th0), p = bagPoint(S0, sz / 0.365, sd > 0 ? th : Math.PI * 2 - th);
+          pts.push([p.x * 1.02 + sd * 0.002, Math.max(0.010, p.y + (k ? 0 : 0.003)), sz]);
         }
-        tb(g, strap, "duf_webR_" + (empty ? "e" : "f") + (sz > 0 ? "p" : "n"), ptsR, 0.011, 14);
-        tb(g, strap, "duf_webL_" + (empty ? "e" : "f") + (sz > 0 ? "p" : "n"), ptsL, 0.011, 14);
-        // Stitched box-X anchor patches + brass rivets at strap roots
-        const pTopR = ptsR[0], pTopL = ptsL[0];
-        for (const pt of [pTopR, pTopL]) {
-          const sgn = pt[0] >= 0 ? 1 : -1;
-          bx(g, leather, 0.012, 0.036, 0.036, pt[0] - sgn * 0.002, pt[1] - 0.006, sz, 0, 0, -sgn * 0.48);
-          cy(g, brass, 0.0045, 0.0045, 0.008, pt[0] + sgn * 0.003, pt[1] - 0.006, sz, 0, 0, Math.PI / 2, 6);
-        }
+        wb(g, strap, "duf_web_" + key + sd + (sz > 0 ? "p" : "n"), pts, 0.036, 0.005, [0, 0, 1], null, 14);
+        const t = pts[0];
+        bx(g, leather, 0.012, 0.036, 0.036, t[0] - sd * 0.002, t[1] - 0.006, sz, 0, 0, -sd * 0.48);
+        cy(g, brass, 0.0045, 0.0045, 0.008, t[0] + sd * 0.003, t[1] - 0.006, sz, 0, 0, Math.PI / 2, 6);
+        root.push(t);
       }
-
-      // Curved arched carry handles (one on each side of the mouth) + leather grip wraps
-      if (empty) {
-        // Flopped relaxed handles lying across the slumped canvas
-        tb(g, strap, "duf_h_eR", [[0.115, 0.140, -0.122], [0.165, 0.132, -0.055], [0.178, 0.118, 0.010], [0.160, 0.130, 0.068], [0.115, 0.140, 0.122]], 0.0095, 16);
-        tb(g, strap, "duf_h_eL", [[-0.115, 0.140, -0.122], [-0.155, 0.138, -0.045], [-0.162, 0.126, 0.025], [-0.145, 0.134, 0.080], [-0.115, 0.140, 0.122]], 0.0095, 16);
-      } else {
-        for (const sx of [-1, 1]) {
-          const bx0 = sx * 0.106, by0 = 0.282, archX = sx * 0.084, archY = 0.422;
-          tb(g, strap, "duf_h_" + (sx > 0 ? "R" : "L"), [
-            [bx0, by0, -0.122],
-            [sx * 0.112, by0 + 0.068, -0.104],
-            [archX, archY, -0.052],
-            [archX, archY + 0.008, 0],
-            [archX, archY, 0.052],
-            [sx * 0.112, by0 + 0.068, 0.104],
-            [bx0, by0, 0.122],
-          ], 0.0105, 18);
-          // Stitched leather grip pad wrapped around the top of each handle
-          cy(g, leather, 0.0155, 0.0155, 0.105, archX, archY + 0.006, 0, Math.PI / 2, 0, 0, 10);
-          for (const rz of [-0.046, 0.046]) cy(g, brass, 0.016, 0.016, 0.005, archX, archY + 0.006, rz, Math.PI / 2, 0, 0, 10);
+      // the two handles: up over the zip when it is shut, fallen down the
+      // flanks when it stands open
+      for (const sd of [1, -1]) {
+        const t = root[sd > 0 ? 0 : 1], y0 = t[1], x0 = t[0], H = S0.H;
+        let pts, gx, gy;
+        if (S0.open) {
+          const p = bagPoint(S0, 0, sd > 0 ? 1.45 : Math.PI * 2 - 1.45), y1 = Math.max(0.05, y0 - 0.15 - 0.05 * fill);
+          gx = p.x + sd * 0.028; gy = y1;
+          pts = [[x0, y0, -0.122], [p.x + sd * 0.018, (y0 + y1) / 2 + 0.03, -0.105], [gx, y1 + 0.012, -0.055], [gx, y1, 0], [gx, y1 + 0.012, 0.055], [p.x + sd * 0.018, (y0 + y1) / 2 + 0.03, 0.105], [x0, y0, 0.122]];
+        } else {
+          const w = hung ? 0.016 : 0.052, x1 = x0 * (hung ? 0.72 : 1); gx = sd * (hung ? 0.0085 : 0.030); gy = H + (hung ? 0.125 : 0.105);
+          pts = [[x0, y0, -0.122], [x1, y0 + 0.055, -0.108], [sd * w, gy - 0.028, -0.062], [gx, gy, 0], [sd * w, gy - 0.028, 0.062], [x1, y0 + 0.055, 0.108], [x0, y0, 0.122]];
         }
+        wb(g, strap, "duf_h_" + key + (hung ? "h" : "") + sd, pts, 0.030, 0.007, null, [sd, S0.open ? 0.35 : 0.15, 0], 20);
+        cy(g, leather, 0.0150, 0.0150, 0.105, gx, gy, 0, Math.PI / 2, 0, 0, 10);
+        for (const rz of [-0.046, 0.046]) cy(g, brass, 0.0155, 0.0155, 0.005, gx, gy, rz, Math.PI / 2, 0, 0, 10);
       }
-
-      // End-mounted webbing tabs, steel D-rings, swivel clasps & catenary-draped shoulder strap
-      const yRing = empty ? 0.095 : 0.195;
+      // D-rings, clasps, the shoulder strap lying where it fell
+      const yr = S0.H * 0.56;
       for (const sz of [-1, 1]) {
-        bx(g, leather, 0.036, 0.044, 0.014, 0, yRing, sz * 0.365);
-        cy(g, brass, 0.005, 0.005, 0.012, 0, yRing - 0.008, sz * 0.371, Math.PI / 2, 0, 0, 6);
-        to(g, steel, 0.016, 0.0038, 0, yRing + 0.004, sz * 0.378, 0, Math.PI / 2, 0);
-        bx(g, steel, 0.012, 0.022, 0.016, 0.020, yRing, sz * 0.376, 0, 0, 0.4);
+        bx(g, leather, 0.036, 0.044, 0.014, 0, yr, sz * 0.365);
+        cy(g, brass, 0.005, 0.005, 0.012, 0, yr - 0.008, sz * 0.371, Math.PI / 2, 0, 0, 6);
+        to(g, steel, 0.016, 0.0038, 0, yr + 0.004, sz * 0.378, 0, Math.PI / 2, 0);
+        bx(g, steel, 0.012, 0.022, 0.016, 0.020, yr, sz * 0.376, 0, 0, 0.4);
       }
-      if (empty) {
-        tb(g, strap, "duf_sh_e", [[0.022, yRing, -0.374], [0.185, 0.030, -0.22], [0.220, 0.012, 0.0], [0.185, 0.028, 0.22], [0.022, yRing, 0.374]], 0.011, 18);
-      } else {
-        tb(g, strap, "duf_sh_f", [
-          [0.024, yRing, -0.374],
-          [0.145, 0.160, -0.295],
-          [0.192, 0.118, -0.140],
-          [0.200, 0.104, 0.0],
-          [0.192, 0.120, 0.140],
-          [0.145, 0.162, 0.295],
-          [0.024, yRing, 0.374],
-        ], 0.0115, 22);
-        // Contoured padded shoulder cushion sliding on the strap's flank drape
-        bx(g, leather, 0.022, 0.044, 0.165, 0.200, 0.106, 0.010, 0, 0, 0.14);
-        for (const pz of [-0.055, 0.055]) bx(g, strap, 0.024, 0.046, 0.012, 0.200, 0.106, 0.010 + pz, 0, 0, 0.14);
+      const wide = S0.W * 1.03;
+      if (hung) wb(g, strap, "duf_sh_" + key + "h", [
+        [0.024, yr, -0.376], [wide * 0.62, yr * 0.50, -0.362], [wide + 0.012, yr * 0.05, -0.235], [wide + 0.018, -0.062, -0.050],
+        [wide + 0.018, -0.066, 0.060], [wide + 0.012, yr * 0.05, 0.240], [wide * 0.62, yr * 0.50, 0.362], [0.024, yr, 0.376],
+      ], 0.038, 0.005, null, [1, 0.12, 0], 26);
+      else if (o.worn !== "slung") {
+        wb(g, strap, "duf_sh_" + key, [
+          [0.024, yr, -0.376], [wide * 0.72, yr * 0.62, -0.352], [wide + 0.022, 0.016, -0.215], [wide + 0.058, 0.006, -0.05],
+          [wide + 0.040, 0.008, 0.110], [wide * 0.86, 0.022, 0.318], [wide * 0.42, yr * 0.7, 0.372], [0.024, yr, 0.376],
+        ], 0.038, 0.005, null, [0.12, 1, 0], 26);
+        bx(g, leather, 0.056, 0.016, 0.165, wide + 0.056, 0.012, 0.010, 0, 0.08, 0);
       }
-
-      // Side zippered utility pocket on the -X flank + realistic woven bank/courier ID tag
-      if (!empty) {
-        bx(g, trim, 0.018, 0.135, 0.275, -0.175, 0.150, 0.010, 0, 0, -0.06);
-        bx(g, lining, 0.008, 0.010, 0.255, -0.184, 0.204, 0.010);              // side pocket zipper track
-        bx(g, brass, 0.014, 0.012, 0.022, -0.187, 0.204, 0.110);               // pocket zipper pull
+      // the side pocket and the bank's tag
+      {
+        const p = bagPoint(S0, 0.03, Math.PI * 2 - 1.62), ph = Math.min(0.135, S0.H * 0.48), py = Math.max(ph / 2 + 0.02, S0.H * 0.46), lean = -0.06 - 0.25 * (1 - fill);
+        bx(g, trim, 0.018, ph, 0.275, p.x + 0.004, py, 0.010, 0, 0, lean);
+        bx(g, tape, 0.008, 0.010, 0.255, p.x - 0.005 - lean * -ph * 0.4, py + ph * 0.42, 0.010);
+        bx(g, brass, 0.014, 0.012, 0.022, p.x - 0.008 - lean * -ph * 0.4, py + ph * 0.42, 0.110);
         if (o.flash !== false) {
-          // Small realistic stitched courier/bank ID patch with dark border (never a giant neon block)
-          bx(g, strap, 0.008, 0.044, 0.098, -0.185, 0.155, -0.020);
-          bx(g, M(o.flash != null ? o.flash : 0xc9a227), 0.009, 0.030, 0.084, -0.186, 0.155, -0.020);
-          bx(g, M(0xebe5d5), 0.010, 0.010, 0.056, -0.187, 0.155, -0.020);
+          bx(g, strap, 0.008, 0.044, 0.098, p.x - 0.007, py, -0.020, 0, 0, lean);
+          bx(g, M(o.flash != null ? o.flash : 0xc9a227), 0.009, 0.030, 0.084, p.x - 0.008, py, -0.020, 0, 0, lean);
+          bx(g, M(0xebe5d5), 0.010, 0.010, 0.056, p.x - 0.009, py, -0.020, 0, 0, lean);
         }
       }
-
-      // Zipper crown / open recessed mouth + densely packed real banded dollar stacks
-      if (state === "closed") {
-        tb(g, lining, "duf_zip_c", [
-          [0, 0.295, -0.295], [0, 0.326, -0.180], [0, 0.338, 0], [0, 0.326, 0.180], [0, 0.295, 0.295],
-        ], 0.0085, 16);
-        tb(g, brass, "duf_zip_ct", [
-          [0, 0.299, -0.285], [0, 0.330, -0.175], [0, 0.342, 0], [0, 0.330, 0.175], [0, 0.299, 0.285],
-        ], 0.0038, 16);
-        bx(g, brass, 0.018, 0.012, 0.024, 0, 0.346, 0.065);
-        bx(g, leather, 0.010, 0.005, 0.036, 0.010, 0.348, 0.088, 0, 0.35, 0);
+      // the zip
+      if (!open) {
+        const z1 = [], z2 = [];
+        for (let i = 0; i <= 10; i++) { const s = (i / 10 * 2 - 1) * 0.80, y = bagPoint(S0, s, 0).y; z1.push([0, y + 0.001, s * 0.365]); z2.push([0, y + 0.0055, s * 0.365]); }
+        tb(g, tape, "duf_zip_" + key, z1, 0.0085, 20);
+        tb(g, brass, "duf_zipt_" + key, z2, 0.0036, 20);
+        const y = bagPoint(S0, 0.62, 0).y;
+        bx(g, brass, 0.018, 0.012, 0.024, 0, y + 0.009, 0.226);
+        bx(g, leather, 0.010, 0.005, 0.036, 0.010, y + 0.011, 0.250, 0, 0.35, 0);
       } else {
-        const my = empty ? 0.118 : 0.252;
-        // Dark canvas interior floor at bottom of recessed mouth
-        bx(g, lining, 0.145, 0.016, 0.455, 0, my - 0.010, 0);
-        // Curved brass zipper teeth running along both folded open lips
-        for (const sx of [-1, 1]) {
-          tb(g, brass, "duf_ziplip_" + (empty ? "e" : "f") + (sx > 0 ? "R" : "L"), [
-            [sx * 0.012, my + 0.032, -0.245],
-            [sx * 0.086, my + 0.054, -0.145],
-            [sx * 0.098, my + 0.060, 0],
-            [sx * 0.086, my + 0.054, 0.145],
-            [sx * 0.012, my + 0.032, 0.245],
-          ], 0.0036, 14);
-        }
-        // Dual brass zipper sliders & leather pull tabs parked at mouth ends
-        for (const sz of [-0.246, 0.246]) {
-          bx(g, brass, 0.022, 0.016, 0.022, 0, my + 0.034, sz);
-          bx(g, leather, 0.010, 0.005, 0.028, 0, my + 0.030, sz + Math.sign(sz) * 0.022, Math.sign(sz) * 0.35, 0, 0);
-        }
-        if (state === "open") {
-          // 11 tightly packed, naturally angled banded cash stacks bursting out of the open mouth
-          const pal = dyed ? BILL_DYED : null;
-          const low = [
-            [-0.034, my + 0.002, -0.155, 0.18, 0],
-            [0.034,  my + 0.002, -0.135, -0.22, 1],
-            [-0.036, my + 0.002, -0.022, -0.12, 1],
-            [0.036,  my + 0.002, -0.005, 0.16, 0],
-            [-0.030, my + 0.002,  0.125, 0.24, 0],
-            [0.034,  my + 0.002,  0.140, -0.15, 1],
-          ];
-          const mid = [
-            [-0.022, my + 0.024, -0.110, -0.28, 1],
-            [0.024,  my + 0.024, -0.045, 0.34, 0],
-            [-0.026, my + 0.024,  0.055, 0.14, 0],
-            [0.026,  my + 0.024,  0.105, -0.32, 1],
-            [0.002,  my + 0.044,  0.008, 0.48, 0],
-          ];
-          for (let i = 0; i < low.length; i++) {
-            const p = low[i];
-            billStack(g, p[0], p[1], p[2], p[3], 180, p[4], pal);
+        for (const sd of [1, -1]) {
+          const a = [], b = [];
+          for (let i = 0; i <= 14; i++) {
+            const s = (i / 14 * 2 - 1) * BAG_MOUTH, th = bagLip(S0, s), p = bagPoint(S0, s, sd > 0 ? th : Math.PI * 2 - th);
+            a.push([p.x - sd * 0.002, p.y + 0.002, s * 0.365]); b.push([p.x - sd * 0.007, p.y + 0.004, s * 0.365]);
           }
-          for (let i = 0; i < mid.length; i++) {
-            const p = mid[i];
-            const st = new THREE.Group();
-            st.position.set(p[0], p[1], p[2]);
-            st.rotation.set((i % 2 ? 0.10 : -0.08), p[3], (i % 3 - 1) * 0.07);
-            g.add(st);
-            billStack(st, 0, 0, 0, 0, 150, p[4], pal);
-          }
-          // Two loose slightly-curled bills peeking above the stacks
-          const lb1 = new THREE.Group(); lb1.position.set(-0.018, my + 0.058, -0.075); lb1.rotation.set(0.14, 0.42, -0.10); g.add(lb1);
-          looseBill(lb1, 0, 0, 0, 0, pal);
-          const lb2 = new THREE.Group(); lb2.position.set(0.022, my + 0.054, 0.085); lb2.rotation.set(-0.12, -0.55, 0.12); g.add(lb2);
-          looseBill(lb2, 0, 0, 0, 0, pal);
+          tb(g, tape, "duf_lipt_" + key + sd, a, 0.0065, 24);
+          tb(g, brass, "duf_lipz_" + key + sd, b, 0.0030, 24);
         }
+        const y = bagPoint(S0, BAG_MOUTH, 0).y;
+        bx(g, brass, 0.020, 0.014, 0.022, 0, y + 0.008, BAG_MOUTH * 0.365 + 0.006);
+        bx(g, leather, 0.010, 0.005, 0.034, 0, y + 0.010, BAG_MOUTH * 0.365 + 0.032, 0.3, 0.2, 0);
+        if (!o.bare && fill > 0) {
+          // shown full on its own (a rack, a shop shelf): the top of the heap
+          for (let i = 0; i < 18; i++) {
+            CBZ.moneyBagSlot(fill, i, 18, _sm);
+            const st = new THREE.Group(); st.position.setFromMatrixPosition(_sm); st.quaternion.setFromRotationMatrix(_sm); g.add(st);
+            billStack(st, 0, 0, 0, 0, 100, 1, dyed ? BILL_DYED : null);
+          }
+        }
+      }
+      // by its handles: canvas with nothing in it hangs down at both its ends
+      if (hung) {
+        const drop = 0.018 + 0.165 * Math.pow(1 - fill, 1.5);
+        warp(g, function (p) { const u = Math.max(0, Math.abs(p.z) - 0.10) / 0.265, d = drop * Math.pow(u, 1.5); p.y -= d; p.z -= Math.sign(p.z) * d * u * 0.42; });
       }
     },
     // TIED CANVAS BANK CASH SACK (~0.34 m wide, 0.44 m tall) — heavy unbleached
@@ -1741,7 +1840,7 @@
     // bank stripe, and crimped lead security seal + wired inventory tag.
     banksack: function (g, C, name, row, opts) {
       const o = opts || {};
-      const dyed = !!o.dyed;
+      const dyed = +o.dyed || 0;
       const base = o.canvas != null ? o.canvas : 0xc4b596;         // heavy natural cotton duck canvas
       const canvas = M(base);
       const stripe = M(o.flash != null ? o.flash : 0x22385c);      // muted bank treasury navy stripe
@@ -1750,7 +1849,8 @@
       const tagCol = M(0xf0ead8);                                  // cream manifest tag
       const ink = M(0x8e2c26);
 
-      const sackGeo = G("banksack_hull" + (dyed ? "_d" : "") + "_" + sg(22, 10), function () {
+      const sackGeo = G("banksack_hull" + (dyed ? "_d" + base.toString(16) + "_" + dyed : "") + "_" + sg(22, 10), function () {
+        const red = dyed ? stain(base, dyed) : null;
         const NY = sg(22, 10), NT = sg(28, 12);
         const rings = [];
         const H = 0.43;
@@ -1792,11 +1892,9 @@
           // Subtle vertical side stitch seam along +/-X
           const seam = Math.min(Math.abs(Math.cos(p.th)), 1);
           if (seam < 0.08 && p.t < 0.72) s *= 0.88;
-          if (dyed && p.t > 0.45) {
-            const st = Math.min(1, (p.t - 0.45) * 1.8);
-            return [s * (1 + st * 0.35), s * (1 - st * 0.55), s * (1 - st * 0.58)];
-          }
-          return [s, s, s];
+          const c = [s, s, s];
+          if (red) { c.length = 0; red(p.x, p.y, p.z, p.t * 1.05, s, c); }
+          return c;
         }
         function pushTri(a, b, c) {
           const sa = shadeOf(a), sb = shadeOf(b), sc = shadeOf(c);
@@ -1893,36 +1991,6 @@
       g.add(P.body);
       const pv = new THREE.Group(); pv.position.set(-w / 2, 0, d / 2); pv.add(P.door); g.add(pv);
     },
-    // A HARD CASE (the black waterproof kind people keep guns and money in),
-    // long axis along Z, latches and carry handle on the +X face. opts.open
-    // swings the lid back on its rear hinge and shows the empty foam: that
-    // is what a stash looks like after somebody got to it first.
-    stashcase: function (g, C, name, row, opts) {
-      const o = opts || {};
-      const shellHex = o.shell != null ? o.shell : 0x1d1f22;
-      const shell = M(shellHex), seam = M(dk(shellHex, 0.6)), rib = M(lt(shellHex, 0.08));
-      const latch = M(0x4b5057), foam = M(0x34363a), cut = M(0x121315);
-      const W = 0.36, L = 0.56, HB = 0.150, HL = 0.070, F = 0.012;
-      for (const fx of [-0.14, 0.14]) for (const fz of [-0.22, 0.22]) bx(g, seam, 0.05, F, 0.05, fx, F / 2, fz);
-      bx(g, shell, W, HB, L, 0, F + HB / 2, 0);
-      bx(g, seam, W + 0.008, 0.012, L + 0.008, 0, F + HB - 0.006, 0);   // the parting-line flange
-      for (const lz of [-0.15, 0.15]) bx(g, latch, 0.016, 0.060, 0.070, W / 2 + 0.008, F + HB - 0.008, lz);
-      bx(g, latch, 0.022, 0.020, 0.150, W / 2 + 0.020, F + HB - 0.040, 0);   // carry handle
-      bx(g, latch, 0.020, 0.030, 0.014, W / 2 + 0.010, F + HB - 0.040, 0.068);
-      bx(g, latch, 0.020, 0.030, 0.014, W / 2 + 0.010, F + HB - 0.040, -0.068);
-      const lid = new THREE.Group();
-      lid.position.set(-W / 2, F + HB, 0);                              // hinged along the rear (-X) edge
-      g.add(lid);
-      bx(lid, shell, W, HL, L, W / 2, HL / 2, 0);
-      for (const rz of [-0.14, 0.14]) bx(lid, rib, W - 0.06, 0.012, 0.040, W / 2, HL + 0.006, rz);
-      if (o.open) {
-        lid.rotation.z = 1.95;                                          // swung back past vertical
-        bx(lid, foam, W - 0.03, 0.006, L - 0.03, W / 2, -0.003, 0);      // lid-side egg-crate foam
-        bx(g, foam, W - 0.03, 0.006, L - 0.03, 0, F + HB - 0.004, 0);    // pick-and-pluck foam, plucked empty
-        bx(g, cut, 0.14, 0.004, 0.22, -0.06, F + HB - 0.001, -0.10);
-        bx(g, cut, 0.10, 0.004, 0.16, 0.08, F + HB - 0.001, 0.12);
-      }
-    },
     // THE INGOT. A 4-segment cylinder is a square prism and a tapered one is the
     // trapezoid every gold bar has. The square is squared by thetaStart (pi/4),
     // NOT by yawing the mesh — a yaw would be applied AFTER the non-uniform
@@ -1945,25 +2013,6 @@
       cy(g, C.mS, 0.026, 0.044, 0.048, 0, 0.108, 0);          // gathered neck
       to(g, C.mD, 0.029, 0.0075, 0, 0.104, 0, LZ, 0, 0);      // drawstring
       cy(g, C.mD, 0.0035, 0.0035, 0.050, 0.036, 0.112, 0.012, 0, 0, 1.1);
-    },
-    // A SMARTPHONE face up, 71.5 x 147 x 7.8 mm: the rounded graphite frame,
-    // the glass with its lit lock screen, the island at the top, the side keys.
-    phone: function (g) {
-      const frame = S(0x3a3d44), glass = S(0x0b0d10), wall = S(0x23406e), wallL = S(0x5a7fb8), key = S(0x2a2d33), clock = S(0xe8eef6);
-      const W = 0.0715, L = 0.147, T = 0.0078;
-      put(g, gRRect(W, L, 0.010, T), frame, 0, 0, 0);
-      put(g, gRRect(W - 0.0026, L - 0.0026, 0.009, 0.0006), glass, 0, T, 0);
-      put(g, gRRect(W - 0.0066, L - 0.0066, 0.007, 0.0004), wall, 0, T + 0.0003, 0);
-      // its home page: the time over two rows and three of icons, the dock along the foot
-      const y = T + 0.0007, APP = [0x3fb35a, 0x2f7de0, 0xe8a02c, 0xd8483c, 0x8a55d0, 0xf2f2ee, 0x26a6a0, 0xe0609a, 0x4a4f58, 0x59b8e8, 0xf0c73c, 0x3a5cc8, 0xc8d0d8, 0xd86a34, 0x2c9a6a, 0x7c828c, 0xb03a60, 0x4478a8, 0x9ac23c, 0x5a48b0];
-      const digit = function (x, z, h, on) { [[0, -1, 1], [1, -0.5, 0], [1, 0.5, 0], [0, 1, 1], [-1, 0.5, 0], [-1, -0.5, 0], [0, 0, 1]].forEach(function (q, i) { if (on >> i & 1) bx(g, clock, q[2] ? h * 0.42 : h * 0.09, 0.0003, q[2] ? h * 0.09 : h * 0.42, x + q[0] * h * 0.23, y, z + q[1] * h * 0.46); }); };
-      digit(-0.0135, -0.0490, 0.0105, 6); digit(-0.0070, -0.0490, 0.0105, 91); bx(g, clock, 0.0011, 0.0003, 0.0011, -0.0002, y, -0.0508); bx(g, clock, 0.0011, 0.0003, 0.0011, -0.0002, y, -0.0472); digit(0.0066, -0.0490, 0.0105, 79); digit(0.0133, -0.0490, 0.0105, 63);
-      put(g, gRRect(W - 0.0110, 0.0165, 0.0055, 0.0003), wallL, 0, y - 0.0002, 0.0600);
-      for (let i = 0; i < 20; i++) { const r = i / 4 | 0; put(g, gRRect(0.0108, 0.0108, 0.0028, 0.0003), S(APP[i]), -0.0231 + (i % 4) * 0.0154, y, r === 4 ? 0.0600 : -0.0290 + r * 0.0185); }
-      put(g, gRRect(0.020, 0.0012, 0.0005, 0.0002), clock, 0, y, 0.0700);
-      put(g, gRRect(0.018, 0.005, 0.0024, 0.0004), glass, 0, T + 0.0009, -0.0655);   // the island
-      bx(g, key, 0.0012, 0.0035, 0.020, W / 2 + 0.0004, T / 2, -0.030);          // power
-      for (const z of [-0.045, -0.026]) bx(g, key, 0.0012, 0.0035, 0.012, -W / 2 - 0.0004, T / 2, z);
     },
     // A LAPTOP, 30 x 21 cm, open: the aluminium deck, the keyboard well and
     // its keys, the trackpad, the lid back past upright with the lit panel.
@@ -2181,8 +2230,7 @@
       bd(g, metalD, 0.0215, 0.003, 0.0185, 24);                                        // the bezel ring
       cy(g, dial, 0.0175, 0.0175, 0.001, 0, 0.0185, 0, 0, 0, 0, 24);                  // the dial
       for (let i = 0; i < 12; i++) { const a = i * TAU / 12; bx(g, hand, 0.0012, 0.0006, 0.0035, Math.sin(a) * 0.0148, 0.0192, Math.cos(a) * 0.0148, 0, a, 0); }
-      bx(g, hand, 0.0014, 0.0008, 0.012, 0.003, 0.0196, -0.004, 0, 0.6, 0);            // the hands
-      bx(g, hand, 0.0012, 0.0008, 0.016, -0.004, 0.0198, -0.005, 0, -0.85, 0);
+      live(put(g, gHand("h", 0.0016, 0.0085), hand, 0, 0.0196, 0)); live(put(g, gHand("m", 0.0012, 0.0135), hand, 0, 0.0200, 0));   // the hands
       cy(g, metalD, 0.0035, 0.0035, 0.004, 0.0235, 0.012, 0, 0, 0, Math.PI / 2, 10);  // the crown
       for (const s of [-1, 1]) for (let i = 0; i < 6; i++)                              // the bracelet, links lying out
         bx(g, i % 2 ? metalD : metal, 0.020 - i * 0.0004, 0.0045, 0.0088, 0, 0.0035, s * (0.025 + i * 0.0092));
@@ -2503,8 +2551,7 @@
       bx(g, steel, 0.0070, 0.0024, 0.0040, 0.0045, 0.0026, 0.0225);            // the bit
       bx(g, steelD, 0.0090, 0.0012, 0.0022, 0, 0.0026, -0.006);                // the collar
     },
-    // the baton an officer swings
-    baton: function (g, C) { BUILD.melee(g, C, "baton"); },
+    baton: function (g) { if (CBZ.handTools) g.add(CBZ.handTools.lying("baton")); },
     // THE SHANK: weapons/appearances/shank.js, the exact blade a man draws
     // and stabs with (systems/actorweapons.js owns it) — never the shop knife.
     shank: function (g, C) { BUILD.gun(g, C, "Shiv", { gun: "Shiv" }); },
@@ -2537,14 +2584,6 @@
       loop("wrapB", [[0, 0.004, -z], [0, H * 0.5, -z], [0, y - q, -z], [0, y, -z + q], [0, y, 0], [0, y, z - q], [0, y - q, z], [0, H * 0.5, z], [0, 0.004, z]]);
       sh(g, string, 0.0052, 0, y + 0.002, 0, 1.3, 0.8, 1); for (const e of [-1, 1]) loop("wrapTail" + e, [[0, y + 0.002, 0], [e * 0.014, y + 0.006, 0.008], [e * 0.026, y + 0.001, 0.018]]);
       loop("wrapGrip", [[0, y, -0.044], [0, y + 0.034, -0.030], [0, y + 0.048, 0], [0, y + 0.034, 0.030], [0, y, 0.044]]);
-    },
-    // A POCKET NOTEBOOK standing on its foot: black boards with a round spine, the block of pages, the elastic and the ribbon.
-    notebook: function (g) {
-      const bd1 = S(0x1d1f24), page = S(0xf0ede2), H = 0.142, W = 0.092, T = 0.017;
-      for (const s of [-1, 1]) put(g, gPuck(H, W, 0.0022, 0.006, 0.0006), bd1, s * T / 2 - (s > 0 ? 0.0022 : 0), H / 2, 0, 0, 0, -LZ);
-      put(g, gPuck(H - 0.006, W - 0.005, T - 0.0044, 0.004, 0.0004), page, -T / 2 + 0.0022, H / 2, -0.0005, 0, 0, -LZ);
-      const sp1 = cy(g, bd1, T / 2, T / 2, H, 0, H / 2, -W / 2 + 0.001, 0, 0, 0, 14); sp1.scale.set(1, 1, 0.42);
-      for (const s of [-1, 1]) bx(g, S(0x3a3d44), 0.0008, H + 0.001, 0.0050, s * (T / 2 + 0.0003), H / 2, W / 2 - 0.014); bx(g, S(0x3a3d44), T, 0.0008, 0.0050, 0, H + 0.0003, W / 2 - 0.014); bx(g, S(0xa8231f), 0.0030, 0.020, 0.0006, 0.002, -0.006, -0.020, 0.2, 0, 0);
     },
     // THE FOOTBALL, in two parts for the one hinge (city/warroom.js): an aluminium case in a black leather jacket, its handle at the origin.
     // "base": the tray with what is in it and the handle; "lid": from its hinge up. Thickness across x, 46 cm along z.
@@ -2642,17 +2681,6 @@
       cy(g, aluD, 0.0262, 0.0262, 0.002, 0, 0.1205, 0, 0, 0, 0, 12);
       bx(g, alu, 0.010, 0.0012, 0.020, 0, 0.1225, 0.006);
       cy(g, aluD, 0.003, 0.003, 0.0012, 0, 0.1226, -0.008, 0, 0, 0, 8);
-    },
-    // A COFFEE: the 12 oz paper cup, the corrugated sleeve and the sip lid.
-    coffeecup: function (g) {
-      const cup = S(0xf4f1ea), sleeve = S(0xb4844e), sleeveD = S(0x8e6538), lid = S(0x26282c);
-      cy(g, cup, 0.044, 0.031, 0.112, 0, 0.056, 0, 0, 0, 0, 14);
-      bd(g, sleeve, 0.0425, 0.046, 0.060, 14, 0.0365);
-      bd(g, sleeveD, 0.0428, 0.004, 0.081, 14);
-      bd(g, cup, 0.0455, 0.004, 0.112, 14);                                  // the rolled rim
-      bd(g, lid, 0.0465, 0.008, 0.118, 14, 0.0460);
-      cy(g, lid, 0.0385, 0.0420, 0.009, 0, 0.1265, 0, 0, 0, 0, 14);
-      bx(g, S(0x111214), 0.010, 0.002, 0.004, 0, 0.1312, 0.030);          // the sip slot
     },
     // A SANDWICH: one wedge, standing on its crust, the CUT FACE to the front
     // (+Z): bread, lettuce, ham, cheese, bread, in a card base with a label.
@@ -2792,25 +2820,6 @@
       bx(g, labelD, W - 0.030, 0.020, 0.0014, 0, 0.110, D / 2 + 0.0008);
       bx(g, S(0xb92a24), W - 0.030, 0.010, 0.0014, 0, 0.060, D / 2 + 0.0008);
       bx(g, S(0x3a3d44), 0.008, 0.120, D * 0.6, W / 2 - 0.006, 0.090, 0);         // the level window
-    },
-    // A GAS CAN: the red 2-gallon plastic can, the moulded handle over the
-    // top, the yellow flex spout and its cap. 30 cm long.
-    gascan: function (g) {
-      const red = S(0xc8261e), redD = S(0x9a1a14), black = S(0x1c1d20), spout = S(0xe8c21e), lbl = S(0xf2efe6);
-      const W = 0.150, H = 0.235, L = 0.300;
-      bx(g, red, W, H, L, 0, H / 2, 0);
-      bx(g, redD, W + 0.002, 0.012, L + 0.002, 0, 0.006, 0);                    // the foot
-      for (const s of [-1, 1]) {                                                 // the stiffening X on each side
-        bx(g, redD, 0.004, 0.012, 0.300, s * (W / 2 + 0.001), H * 0.5, 0, 0.62, 0, 0);
-        bx(g, redD, 0.004, 0.012, 0.300, s * (W / 2 + 0.001), H * 0.5, 0, -0.62, 0, 0);
-      }
-      for (const z of [-0.095, 0.065]) bx(g, red, 0.036, 0.052, 0.026, 0, H + 0.026, z);   // the handle's posts
-      bx(g, black, 0.040, 0.022, 0.186, 0, H + 0.062, -0.015);                  // the grip, a hand's gap under it
-      cy(g, red, 0.022, 0.024, 0.030, 0, H + 0.012, 0.118, 0, 0, 0, 12);        // the fill neck
-      cy(g, spout, 0.012, 0.016, 0.110, 0, H + 0.060, 0.150, 0.75, 0, 0, 10);    // the spout, raised
-      cy(g, black, 0.014, 0.014, 0.014, 0, H + 0.098, 0.190, 0.75, 0, 0, 10);
-      bx(g, lbl, 0.0012, 0.080, 0.120, W / 2 + 0.0008, H * 0.55, -0.040);        // the warning label
-      bx(g, lbl, 0.0012, 0.080, 0.120, -W / 2 - 0.0008, H * 0.55, -0.040);
     },
     // BATTERIES: four AAs in a blister on a hang card, the card standing.
     batteries: function (g) {
@@ -3087,22 +3096,6 @@
         sh(g, dome, 0.012, x, 0.200, 0.106, 1, 1, 0.5);
       }
     },
-    // A DESIGNER BAG: the structured tote, the front flap with its gold
-    // turn-lock, two rolled handles arching over it.
-    handbag: function (g) {
-      const leather = S(0x8a4f2a), leatherD = S(0x5e3218), gold = S(0xd8b04a), stitch = S(0xe8d8b8);
-      const W = 0.300, H = 0.210, D = 0.130;
-      const b = put(g, gCyl(0.42, 0.5, 1, 4, Math.PI / 4), leather, 0, H / 2, 0);   // a tapered box: narrower at the top
-      b.scale.set(W * 1.414, H, D * 1.414);
-      bx(g, leatherD, W * 0.84, 0.090, 0.006, 0, H - 0.045, D / 2 - 0.001);        // the flap
-      bx(g, stitch, W * 0.80, 0.002, 0.007, 0, H - 0.088, D / 2 - 0.0005);
-      bx(g, gold, 0.030, 0.022, 0.008, 0, H - 0.086, D / 2 + 0.003);               // the turn-lock
-      for (const z of [-0.035, 0.035]) {
-        const h = put(g, gTorArc(0.075, 0.0065, Math.PI, 12), leatherD, 0, H, z);
-        h.scale.set(1, 0.9, 1);
-      }
-      for (const s of [-1, 1]) for (const z of [-0.035, 0.035]) bx(g, gold, 0.012, 0.010, 0.008, s * 0.075, H + 0.004, z);
-    },
     // A POWER DRILL standing on its battery: the yellow motor housing along
     // Z, the black grip, the trigger, the chuck and the bit.
     drill: function (g) {
@@ -3139,12 +3132,14 @@
     /* A SPINNING ROD, 2.6 m, standing: y = 0 is the reel seat, where the hand
        closes; the butt is 45 cm under it, the reel and the rings on +Z, the side
        that hangs under the rod when it is tipped forward. city/fishing.js puts it
-       in an angler's hands and on the rests, city/beach.js on the pier's rail. */
+       in an angler's hands and on the rests, city/beach.js on the pier's rail.
+       lean: how far he tips it out over the water. crank: its knob, for the other hand (+X, his left). */
     fishrod: function (g) {
+      g.userData.hold = { kg: 0.5, how: "rod", grip: [0, 0.004, 0], r: 0.0118, box: [0.12, 2.6, 0.2], lean: 0.95, crank: [0.060, -0.006, 0.109], tip: [0, 2.146, 0.0046] };
       const K = toolKit(), blank = S(0x2c3a36), cork = S(0xb98d5c), black = S(0x17181a), chrome = S(0xb4bac0), wrap = S(0x8c2f26), TIP = 2.150;
       if (!K || PHONE) {
         cy(g, blank, 0.0020, 0.0070, TIP - 0.2, 0, 0.2 + (TIP - 0.2) / 2, 0, 0, 0, 0, 4); cy(g, cork, 0.0120, 0.0150, 0.660, 0, -0.122, 0, 0, 0, 0, 5);
-        cy(g, black, 0.0240, 0.0240, 0.058, 0, 0.040, 0.050, 0, 0, 0, 6); bx(g, chrome, 0.060, 0.008, 0.046, -0.030, -0.006, 0.075);
+        cy(g, black, 0.0240, 0.0240, 0.058, 0, 0.040, 0.050, 0, 0, 0, 6); bx(g, chrome, 0.060, 0.008, 0.046, 0.030, -0.006, 0.075);
         return;
       }
       const turned = function (key, pts, seg, m) { seg = sg(seg, 5); K.lathe(g, "rod." + key + seg, pts, seg, m, 0, 0, 0, { axis: "y" }); };
@@ -3169,7 +3164,7 @@
       reel("spool", [[0.0140, 0.036], [0.0220, 0.040], [0.0200, 0.043], [0.0196, 0.060], [0.0224, 0.063], [0.0216, 0.067], [0.0120, 0.068], [0, 0.072]], 18, chrome);
       reel("line", [[0.0201, 0.0435], [0.0206, 0.0440], [0.0206, 0.0590], [0.0201, 0.0595]], 18, S(0xb7cf6a));
       { const b = to(g, chrome, 0.0300, 0.0011, 0, 0.046, 0.0620, 0, Math.PI / 2, 0); if (b) b.rotation.set(0.5, Math.PI / 2, 0); }
-      cy(g, chrome, 0.0034, 0.0034, 0.0340, -0.0290, -0.006, 0.0620, 0, 0, Math.PI / 2, 8); bx(g, chrome, 0.0060, 0.0090, 0.0540, -0.0450, -0.006, 0.0860); cy(g, black, 0.0080, 0.0070, 0.0260, -0.0600, -0.006, 0.1090, 0, 0, Math.PI / 2, 12);
+      cy(g, chrome, 0.0034, 0.0034, 0.0340, 0.0290, -0.006, 0.0620, 0, 0, Math.PI / 2, 8); bx(g, chrome, 0.0060, 0.0090, 0.0540, 0.0450, -0.006, 0.0860); cy(g, black, 0.0070, 0.0080, 0.0260, 0.0600, -0.006, 0.1090, 0, 0, Math.PI / 2, 12);
       // the line itself, off the spool and up through the rings
       put(g, gTube("rodline", [[0, 0.060, 0.0820], [0, 0.62, 0.0360], [0, 0.98, 0.0260], [0, 1.54, 0.0148], [0, TIP - 0.004, 0.0046]], 0.0005, 14), S(0xc9dc8c));
     },
@@ -3724,17 +3719,6 @@
       for (const s of [-1, 1]) tb(g, red, "airTube" + s, [[s * 0.050, 0.044, 0], [s * 0.078, 0.070, 0], [s * 0.080, 0.120, 0], [s * 0.074, 0.176, 0], [s * 0.026, 0.194, 0]], 0.0064, 22);
       tb(g, iron, "bail", [[-0.080, 0.150, 0], [-0.086, 0.200, -0.030], [-0.050, 0.262, -0.052], [0, 0.280, -0.058], [0.050, 0.262, -0.052], [0.086, 0.200, -0.030], [0.080, 0.150, 0]], 0.0018, 30);
     },
-    // (also what a dropped thing with no model of its own lies in: city/inventory.js makeBackpack)
-    // a canvas pack standing on its base: the bag, its lid buckled down, a pocket either side, the roll strapped under the lid
-    backpack: function (g) {
-      const can = S(0x5c6a43), canD = S(0x46512f), hide = S(0x7a4a28), brass = S(0xc09a4a), roll = S(0xa8542c), W = 0.300, H = 0.430, D = 0.170;
-      pw(g, can, W, H, D, 0, 0, 0, true); put(g, gRRect(W + 0.014, D + 0.020, 0.034, 0.052), canD, 0, H - 0.040, 0.004); bx(g, canD, W * 0.86, 0.120, 0.010, 0, H - 0.080, D / 2 + 0.006, -0.05);
-      pw(g, canD, 0.190, 0.165, 0.070, 0, 0.030, D / 2 + 0.012, true); bx(g, can, 0.176, 0.052, 0.010, 0, 0.172, D / 2 + 0.046, -0.10); for (const s of [-1, 1]) pw(g, canD, 0.060, 0.200, 0.120, s * (W / 2 + 0.012), 0.030, 0.004, true);
-      for (const s of [-1, 1]) { bx(g, hide, 0.022, 0.190, 0.005, s * 0.070, H - 0.125, D / 2 + 0.014, -0.05); bx(g, brass, 0.030, 0.022, 0.006, s * 0.070, H - 0.165, D / 2 + 0.018); bx(g, hide, 0.018, 0.070, 0.004, s * 0.045, 0.150, D / 2 + 0.054, -0.06);
-        tb(g, hide, "packStrap" + s, [[s * 0.060, H - 0.030, -D / 2], [s * 0.090, H - 0.110, -D / 2 - 0.050], [s * 0.110, 0.200, -D / 2 - 0.050], [s * 0.120, 0.050, -D / 2 - 0.004]], 0.0095, 18); }
-      cy(g, roll, 0.050, 0.050, W + 0.050, 0, H + 0.058, 0, 0, 0, LZ, 18); for (const s of [-1, 1]) { to(g, hide, 0.0510, 0.0050, s * 0.085, H + 0.058, 0, 0, LZ, 0); cy(g, canD, 0.034, 0.034, 0.004, s * (W / 2 + 0.026), H + 0.058, 0, 0, 0, LZ, 14); }
-      to(g, hide, 0.026, 0.0050, 0, H + 0.004, -D / 2 - 0.004, 0, 0, 0);
-    },
     // a two-man tent in its sack: the drawn mouth, two straps, the poles and pegs down its side, the picture of it on the label
     tentroll: function (g) {
       const can = S(0xc87a2a), canD = S(0x9a5a1c), web = S(0x26282c), alu = S(0xc4c9ce), card = S(0xf2ecda), sky = S(0x9cc8dc), grass = S(0x5a8a42), tent = S(0xd8862e), L = 0.560, R = 0.088, y = R + 0.002;
@@ -4054,14 +4038,6 @@
       for (let i = 0; i < 7; i++) for (let j = 0; j < 4; j++) { const x = -0.123 + i * 0.041, z = -0.058 + j * 0.0387; cy(g, white, 0.0115, 0.0115, 0.0010, x, y + 0.0022, z, 0, 0, 0, 12); cy(g, C, 0.0065, 0.0065, 0.0012, x, y + 0.0028, z, 0, 0, 0, 10); }
       bx(g, white, 0.050, 0.0006, 0.032, 0.112, y + 0.0040, 0.080, 0, 0.2, 0); bx(g, C, 0.030, 0.0008, 0.0040, 0.112, y + 0.0044, 0.080, 0, 0.2, 0);
     },
-
-    // A CARTON: the flaps meeting under a run of tape, a shipping label with its bars, a hand hole in each end.
-    parcel: function (g, C) {
-      const tape = S(0xcaa97a), white = S(0xf2f0ea), ink = S(0x1a1a1c), dark = S(0x2a2018);
-      put(g, gPuck(0.150, 0.110, 0.104, 0.0022, 0.0012), C.sA, 0, 0, 0); bx(g, C.sAS, 0.1480, 0.0006, 0.0012, 0, 0.1041, 0);
-      bx(g, tape, 0.1512, 0.0008, 0.024, 0, 0.1042, 0); for (const s of [-1, 1]) { bx(g, tape, 0.0008, 0.030, 0.024, s * 0.0752, 0.0890, 0); put(g, gPuck(0.034, 0.013, 0.0008, 0.006, 0.0002), dark, s * 0.0752, 0.058, 0, 0, 0, LZ).rotation.set(LZ, 0, -s * LZ); }
-      bx(g, white, 0.062, 0.0008, 0.030, 0.034, 0.1044, 0.034); for (let i = 0; i < 9; i++) bx(g, ink, i % 3 ? 0.0012 : 0.0024, 0.0004, 0.011, 0.012 + i * 0.0045, 0.1050, 0.041); for (let i = 0; i < 3; i++) bx(g, ink, 0.030 - i * 0.006, 0.0004, 0.0013, 0.022 - i * 0.003, 0.1050, 0.024 + i * 0.0036);
-    },
   };
 
   // ============================================================
@@ -4119,17 +4095,19 @@
     root.updateMatrixWorld(true);
     _bi.copy(root.matrixWorld).invert();
     const pos = [], nrm = [], col = [], uvs = [];
-    // a group with money in it bakes the atlas uv too (every other part
-    // samples the atlas's white half, so its vertex colour is its colour)
-    let paper = false;
-    if (ATLAS) root.traverse(function (o) { if (o.isMesh && o.material && o.material.map === ATLAS) paper = true; });
+    // a group with something printed in it (money, a label, a lit phone) bakes
+    // that sheet's uv too: every other part samples the white of the sheet, so
+    // its vertex colour is its colour (texture.userData.sheet { u, v, material })
+    let map = null;
+    root.traverse(function (o) { if (!map && o.isMesh && o.material && o.material.map && o.material.map.userData && o.material.map.userData.sheet) map = o.material.map; });
+    const paper = map ? map.userData.sheet : null;
     root.traverse(function (o) {
-      if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+      if (!o.isMesh || o.userData.live || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
       for (let p = o; p && p !== root; p = p.parent) if (!p.visible) return;
       const src = o.geometry, geo = src.index ? src.toNonIndexed() : src;
       if (!geo.attributes.normal) geo.computeVertexNormals();
       const P = geo.attributes.position, N = geo.attributes.normal, VC = geo.attributes.color;
-      const UVA = paper && o.material && o.material.map === ATLAS ? geo.attributes.uv : null;
+      const UVA = paper && o.material && o.material.map === map ? geo.attributes.uv : null;
       _bm.multiplyMatrices(_bi, o.matrixWorld);
       _bn.getNormalMatrix(_bm);
       const mirrored = _bm.determinant() < 0;
@@ -4158,7 +4136,7 @@
           nrm.push(_bw.x, _bw.y, _bw.z);
           if (VC) col.push(Math.min(1, c.r * VC.getX(i)), Math.min(1, c.g * VC.getY(i)), Math.min(1, c.b * VC.getZ(i)));
           else col.push(c.r, c.g, c.b);
-          if (paper) { if (UVA) uvs.push(UVA.getX(i), UVA.getY(i)); else uvs.push(WHITE_U, WHITE_V); }
+          if (paper) { if (UVA) uvs.push(UVA.getX(i), UVA.getY(i)); else uvs.push(paper.u, paper.v); }
         }
       }
       if (geo !== src) geo.dispose();
@@ -4168,12 +4146,21 @@
     out.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     out.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
     out.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-    if (paper) { out.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2)); out.userData.paper = true; }
+    if (paper) { out.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2)); out.userData.paper = paper.material; }
     out.computeBoundingBox(); out.computeBoundingSphere();
     out._shared = true;
     return out;
   }
+  // the live parts of a group, seated in its own frame: what every copy of its bake carries
+  function livesOf(root) {
+    let out = null;
+    root.updateMatrixWorld(true); _bi.copy(root.matrixWorld).invert();
+    root.traverse(function (o) { if (o.isMesh && o.userData.live) { const m = new THREE.Mesh(o.geometry, o.material); m.userData.live = true; m.applyMatrix4(_bm.multiplyMatrices(_bi, o.matrixWorld)); (out = out || []).push(m); } });
+    return out;
+  }
   const BAKED = new Map();
+  // how a body holds it (city/carryitems.js): what its builder said, else what its kind is known for, else its size
+  function holdOf(grp, geo) { const h = grp.userData.hold; return h || (CBZ.itemHold ? CBZ.itemHold(grp.userData.itemAsset, geo.boundingBox) : null); }
   function bakeKey(name, opts) {
     let k = String(name == null ? "" : name) + "|";
     if (opts) { try { k += JSON.stringify(opts); } catch (e) { k += "?"; } }
@@ -4190,7 +4177,7 @@
     const at = function (f) { const lod0 = LOD; LOD = lod; try { return f(); } finally { LOD = lod0; } };
     const grp = at(function () { return CBZ.itemAsset(name, null, opts); }); if (!grp) return; yield;
     const geo = BAKED.has(k) ? null : at(function () { return bakeGroup(grp); });
-    if (geo) BAKED.set(k, { geo: geo, kind: grp.userData.itemAsset, name: grp.userData.itemName });
+    if (geo) BAKED.set(k, { geo: geo, live: livesOf(grp), kind: grp.userData.itemAsset, name: grp.userData.itemName, hold: holdOf(grp, geo) });
   };
   CBZ.itemAssetBaked = function (key, name, row, opts) {
     const k = key || bakeKey(name, opts);
@@ -4202,13 +4189,15 @@
       try { grp = CBZ.itemAsset(name, row, opts); geo = grp ? bakeGroup(grp) : null; } finally { LOD = lod0; }
       if (!grp) return null;
       if (!geo) return null;
-      e = { geo: geo, kind: grp.userData.itemAsset, name: grp.userData.itemName };
+      e = { geo: geo, live: livesOf(grp), kind: grp.userData.itemAsset, name: grp.userData.itemName, hold: holdOf(grp, geo) };
       BAKED.set(k, e);
     }
-    const m = new THREE.Mesh(e.geo, e.geo.userData.paper ? atlasVcMat() : vcMat());
+    const m = new THREE.Mesh(e.geo, e.geo.userData.paper ? e.geo.userData.paper() : vcMat());
     m.castShadow = true; m.receiveShadow = true;
     m.userData.itemAsset = e.kind;
     m.userData.itemName = e.name;
+    if (e.live) for (const q of e.live) m.add(q.clone());
+    m.userData.hold = e.hold;
     return m;
   };
   // for callers that author their own group (systems/resources.js's scrap pile)
@@ -4230,16 +4219,7 @@
   // except the NO_SCALE world furniture (a gun is the model every armed NPC
   // carries; a chest/case/duffel/safe is the same object on a shelf).
   const PICK_MIN = 0.06, PICK_MIN_K = 1.6, PICK_MAX = 1.05;
-  const NO_SCALE = { gun: 1, chest: 1, briefcase: 1, backpack: 1, moneybag: 1, banksack: 1, safe: 1, stashcase: 1 };
-  // The same object hung from a hand (entities/character.js handCarry): its handle, the top of it, at the origin, its long side fore and aft.
-  CBZ.itemCarried = function (kind, opts) {
-    const o = CBZ.itemAssetBaked(null, null, null, Object.assign({ kind: kind }, opts)); if (!o) return null;
-    const w = new THREE.Group(); w.add(o); if (opts && opts.scale) o.scale.setScalar(opts.scale);
-    let b = new THREE.Box3().setFromObject(o); if (b.max.x - b.min.x > b.max.z - b.min.z) { o.rotation.y = Math.PI / 2; b = new THREE.Box3().setFromObject(o); }
-    o.position.set(-(b.min.x + b.max.x) / 2, 0.008 - b.max.y, -(b.min.z + b.max.z) / 2);
-    w.userData.foot = b.max.y - b.min.y - 0.008;               // how far under the grip its foot is: what to stand it at
-    return w;
-  };
+  const NO_SCALE = { gun: 1, chest: 1, briefcase: 1, backpack: 1, moneybag: 1, banksack: 1, safe: 1, stashcase: 1, duffel: 1, fishrod: 1 };
   CBZ.itemAssetPickup = function (name, row, opts) {
     // everything but a gun is BAKED: one draw call, one shared geometry per
     // variant, however many of them are lying around. (A gun stays a live
@@ -4265,7 +4245,15 @@
     w.add(o);
     w.userData.itemAsset = o.userData.itemAsset;
     w.userData.itemName = o.userData.itemName;
+    w.userData.hold = o.userData.hold;
     return w;
+  };
+
+  // the workshop, for the files that build more kinds with it (city/carryitems.js)
+  CBZ.itemAssetKit = {
+    G: G, S: S, M: M, sg: sg, dk: dk, lt: lt, put: put, bx: bx, cy: cy, wg: wg, bd: bd, sh: sh, shl: shl, cn: cn, to: to, oc: oc, tb: tb, la: la, pw: pw,
+    gCyl: gCyl, gRRect: gRRect, gFlat: gFlat, gTorArc: gTorArc, live: live,
+    build: function (kind, make) { BUILD[kind] = make; },
   };
 
   // ============================================================

@@ -64,8 +64,9 @@
   function pedMeta(p, isCop) {
     return {
       l: lookOf(p) || undefined, g: p.weapon || undefined, mb: p._mob && CBZ.mobNet ? CBZ.mobNet.tag(p) : undefined,      // (one of a crowd: which, and which one of it)
+      rs: CBZ.riotShield && CBZ.riotShield.of(p) ? CBZ.riotShield.of(p).S.kind : undefined,
       i: p.nid, nm: isCop ? (CBZ.cityBadgeName && CBZ.cityBadgeName(p) || p.name || "Officer") : (p.name || "Citizen"),
-      o: p.outfit != null ? p.outfit : 0x555a66, s: p.skin != null ? p.skin : 0xc68642,
+      o: p.outfit != null ? p.outfit : 0x555a66, s: p.skin != null ? p.skin : 0xba8b6f,
       c: isCop ? 1 : 0, sw: p.swat ? 1 : 0,
     };
   }
@@ -553,7 +554,7 @@
     if (!a || a.dead) return;
     if (!m.melee && !m.nl && Array.isArray(m.p) && a.group && CBZ.bodyWound) try { net.woundFrom = m.id; CBZ.bodyWound(a, net.offBody(a, m.p), { cal: m.c, head: !!m.head, wkey: m.k, fromX: fx, fromZ: fz, exact: true }); } catch (e) {} finally { net.woundFrom = 0; }
     if (m.k === "cop") {
-      if (CBZ.cityHurtCop) CBZ.cityHurtCop(a, m.dmg, { byPlayer:false, attacker:R, fromX: fx, fromZ: fz });
+      if (CBZ.cityHurtCop) CBZ.cityHurtCop(a, m.dmg, { byPlayer:false, attacker:R, fromX: fx, fromZ: fz, sheet: true });      // (his own machine met the shield)
     } else if (m.nl) {
       if (CBZ.cityKOPed) CBZ.cityKOPed(a, fx, fz);
     } else {
@@ -627,7 +628,10 @@
   // ---- physics events out to guests ----------------------------------------
   // A body going ragdoll on the host is broadcast so every screen sees the
   // same launch (ragdoll.js calls this); nid rides in BOTH id and nid — the
-  // relay stamps the sender into id on broadcast evs.
+  // relay stamps the sender into id on broadcast evs. How he falls is dice (his
+  // own seed), where he stood, which way he faced and where it hit him: all of
+  // it goes along, or he falls on his back here and on his face there, and
+  // nothing ever puts that right. p, d: 0 where there was no point or line.
   const _rp = [0, 0, 0], _rd = [0, 0, 0];
   function pack3(v, out) {
     if (!v) { out[0] = out[1] = out[2] = 0; return out; }
@@ -636,9 +640,10 @@
     return out;
   }
   function r2(n) { return Math.round((n || 0) * 100) / 100; }
-  CBZ.netRagEmit = function (a, p, d, imp) {
+  CBZ.netRagEmit = function (a, p, d, imp, zone) {
     if (!net.isHost() || !a || !a.nid) return;
-    net.sendEv({ e: "rag", id: a.nid, nid: a.nid, p: pack3(p, _rp), d: pack3(d, _rd), imp: r2(imp) });
+    const g0 = a.group && a.group.position;
+    net.sendEv({ e: "rag", id: a.nid, nid: a.nid, p: p ? pack3(p, _rp) : 0, d: d ? pack3(d, _rd) : 0, imp: r2(imp), sd: a._deathSeed, h: a.group ? r2(a.group.rotation.y) : null, at: g0 ? [r2(g0.x), r2(g0.y), r2(g0.z)] : 0, z: zone || 0 });
   };
 
   // every fresh wall hole on the host replicates (cityFracture lands in
@@ -682,14 +687,14 @@
 
   function* dressSteps(ch, look) {
     if (!look || !CBZ.cityRecolorRig) return;
-    if (look.k && CBZ.paintPerson && CBZ.crowdGPU && !same(ch._paint, look.k)) { try { CBZ.paintPerson({ char: ch }, CBZ.crowdGPU.look(look.k)); } catch (e) { console.error("[net] paint", e); } ch._paint = look.k; yield; }
+    if (look.k && CBZ.paintPerson && CBZ.crowdGPU && !same(ch._paint, look.k)) { try { CBZ.paintPerson({ char: ch, nameKnown: true }, CBZ.crowdGPU.look(look.k), null, 0, look.k.n); } catch (e) { console.error("[net] paint", e); } ch._paint = look.k; yield; }
     const fit = !look.f ? null : look.f === 1 ? CBZ.cityLookFit(ch._lookOn || look.k, !!(ch.profile && ch.profile.fem)) : typeof look.f === "object" ? look.f : CBZ.cityOutfitCatalog ? CBZ.cityOutfitCatalog()[look.f] : null, c = fit && fit.colors || look.c;
     if (c) try { if (CBZ.cityDressSteps) yield* CBZ.cityDressSteps(ch, c, fit); else CBZ.cityRecolorRig(ch, c, fit); } catch (e) { console.error("[net] clothes", e); }
   }
   const whole = function (it) { let q; do q = it.next(); while (!q.done); return q.value; };
   function dress(ch, look) { whole(dressSteps(ch, look)); }
   const same = function (a, b) { return a === b || JSON.stringify(a) === JSON.stringify(b); };
-  const NOBODY = { nm: "Someone", o: 0x555a66, s: 0xc68642, c: 0 };
+  const NOBODY = { nm: "Someone", o: 0x555a66, s: 0xba8b6f, c: 0 };
   /* THE STREET CHANGES HANDS ALL DAY: who walks out of my sight there is another when he comes back (city/streetlife.js), in the
      same body. So here: whoever has gone leaves his to the next of his build, who is painted and dressed and no more. */
   const SPARE = [];
@@ -729,6 +734,7 @@
     const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
     if (root) root.add(ch.group);
     if (info.mb && CBZ.mobNet) { P.mb = info.mb; P.mbOn = CBZ.mobNet.body(P.mb, P); }
+    if (info.rs && CBZ.riotShield && CBZ.riotShield.take(P, info.rs, { up: true, seed: 5 + nid * 7919 })) CBZ.riotShield.guard(P, true);
     pup.peds.set(nid, P);
     return P;
   }
@@ -852,8 +858,10 @@
     if (!P) return;
     P.dead = true;      // the rag ev outruns the snapshot row that flips the flag
     P.netRag = true;    // physics owns the body now — interp lets go
+    if (m.at && P.group) { P.group.position.set(m.at[0], m.at[1], m.at[2]); if (m.h != null) P.group.rotation.y = m.h; }
+    if (m.sd != null) P._deathSeed = m.sd;
     let ok = false;
-    if (CBZ.cityRagdollNet) try { ok = !!CBZ.cityRagdollNet(P, m.p, m.d, m.imp || 0); } catch (e) {}
+    if (CBZ.cityRagdollNet) try { ok = !!CBZ.cityRagdollNet(P, m.p, m.d, m.imp || 0, m.z); } catch (e) {}
     if (!ok && P.ch && CBZ.cityRagdoll && m.p && m.d) {
       _rv1.set(m.p[0] || 0, m.p[1] || 0, m.p[2] || 0);
       _rv2.set(m.d[0] || 0, m.d[1] || 0, m.d[2] || 0);
@@ -901,6 +909,7 @@
     const fl = r[5] | 0;
     P.hp = r[6];
     P.ko = (fl & 4) ? 1 : 0;
+    P.koAt = P.ko ? P.koAt || performance.now() : 0;
     if (P.armed !== !!(fl & 8)) { P.armed = !!(fl & 8); if (CBZ.syncActorWeapon) try { CBZ.syncActorWeapon(P); } catch (e) {} }      // (the gun in his hand)
     if (P.ch) P.ch.handsUp = !!(fl & 2);
     // (how he fell comes in its own word, net/netseen.js "down" and "rag"; who was dead before I came lies there)
@@ -1027,7 +1036,9 @@
     const wdt = CBZ.wallDt == null ? dt : Math.min(0.1, CBZ.wallDt);        // (a hit-stop here is none where they walk)
     let fallStarts = 0;
     for (const P of pup.peds.values()) {
-      if (P.netRag) continue; // ragdoll physics owns this body now
+      // ragdoll physics owns this body now, for as long as it has a place for it (a phone has three: whoever lost his
+      // falls the plain way from there, or he stood frozen half way down)
+      if (P.netRag) { if (P._ragSlot != null) continue; P.netRag = false; P.lies = !!(CBZ.bodyFall && CBZ.bodyFall.active(P)); }
       const q = P.way.last();
       if (!q) continue;
       const qdx = q.x - cx, qdz = q.z - cz, qd2 = qdx * qdx + qdz * qdz;
@@ -1038,11 +1049,12 @@
         P.group.visible = false;
         continue;
       }
-      if (P.dead && !P.lies && CBZ.bodyFall && now - P.deadAt > 350) {
+      const downAt = P.dead ? P.deadAt : P.koAt;                      // (dead, or shot down and alive: either way he lies there)
+      if (downAt && !P.lies && CBZ.bodyFall && now - downAt > 350) {
         if ((!P._fallTried || now >= P._fallRetryAt) && fallStarts < 1) {
           fallStarts++;
           P.group.position.set(q.x, q.y || 0, q.z);
-          const started = !!CBZ.bodyFall.start(P, { dead: true, hold: true, force: 0, alreadyLying: now - P.deadAt > 5000 });
+          const started = !!CBZ.bodyFall.start(P, { dead: !!P.dead, ko: !P.dead, hold: true, force: 0, alreadyLying: now - downAt > 5000 });
           P.lies = started;
           if (!started) { P._fallTried = true; P._fallRetryAt = now + 1000; }
           else { P._fallTried = false; }

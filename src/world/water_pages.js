@@ -16,7 +16,7 @@
    page's. What it hands over is the MATERIAL:
 
      CBZ.waterAdoptSea(mesh, { seaY, opaque, clip:[cx, cz, half], depthWrite,
-                               renderOrder, horizonFuse, color, name })
+                               renderOrder, horizonFuse, color, name, pond })
 
    re-shades `mesh` with the one water material in "external" mode (the
    page's displaced vertices and normals are used as given), registers it to
@@ -50,6 +50,9 @@
     U.fixedSeaY = true;                 // the page's sea level, not the city's
     if (CBZ.waterPageSeaY) CBZ.waterPageSeaY(y);   // what CBZ.waterSurfaceAt answers on this page
     U.uCauSeaY = { value: y };          // seabed caustics measure depth from it
+    // a small water beside the page's sea: the bed and the shore are lit by that one, no swell gets
+    // in, and the wind has no room to raise more than a ripple
+    if (o.pond) { U.pond = true; U.uPond.value = 1; U.uSeaMul.value.set(0, 0.34, 0, 1.6); }
     if (o.opaque) U.noClarity = true;   // nothing is drawn under it: no see-through
     if (o.clip) U.uClip.value.set(+o.clip[0] || 0, +o.clip[1] || 0, +o.clip[2] || -1, 1);
     if (o.color != null) U.uSeaColor.value.set(o.color);

@@ -1534,34 +1534,51 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
       A.box(0.030, 0.004, 0.13, 0, top + 0.004, sh + 0.02, DARK); A.tube([[0, top, sh + 0.015], [0, top + 0.055, sh + 0.004]], 0.007, R.metal); A.pillow(0.046, 0.046, 0.062, 0.6, R.rim, mtx(0, top + 0.078, sh, -0.2)); A.pillow(0.012, 0.018, 0.012, 0.6, R.metal, mtx(0.024, top + 0.080, sh + 0.006), 6, 4);
     }
   }
-  // the middle of the dash: gives the picture that stands there back, or null
+  // what stands in the middle of the dash, and the computer of who drives for a living: [w, h, cell, where] or null
+  const bandOf = (R) => (R.line ? 0.030 : R.bandH || 0.052);
+  function midOf(R, T, fz, cabW) {
+    if (R.mid === "tablet") { const w = Math.min(0.36, cabW * 0.225), h = w * 0.62; return [w, h, ATLAS.wide, mtx(0, T + 0.080 - h / 2, fz - 0.052, -0.10, 0, 0).multiply(mtx(0, 0, -0.0088))]; }
+    if (R.mid === "stack") { const w = R.own ? Math.min(0.28, cabW * 0.16) : Math.min(0.235, cabW * 0.14), h = w * 0.6; return [w, h, ATLAS.map, mtx(0, R.own ? T - 0.075 - h * 0.1 : T - 0.064 - h / 2, fz - (R.own ? 0.044 : 0.020), -0.12, R.own ? -0.15 : 0, 0).multiply(mtx(0, 0, -0.0092))]; }      // (a hero car's own pieces stand round the place the screen always had)
+    if (R.mid === "radio") { const bh = bandOf(R); return [0.190, 0.058, ATLAS.radio, mtx(0, T - 0.066 - bh * 0.5 - (bh > 0.05 ? 0 : 0.052), fz - 0.0142)]; }
+    return null;
+  }
+  const dutyOf = (R, T, fz) => (R.duty ? [0.21, 0.107, ATLAS.box, mtx(-0.02, T - 0.040, fz - 0.080, -0.18, -0.35, 0).multiply(mtx(0, 0, -0.0125))] : null);
+  /* THE INSTRUMENTS of a room, as plain numbers a clone of the body carries: what each shows, how large, where. city/cardash.js puts live
+     glass and real needles on every one of them. */
+  function dashOf(style, R, D) {
+    const P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), G = gaugesOf(R, D), T = D.dashTopY, fz = D.dashFaceZ, on = [];
+    for (const g of G.list.concat([midOf(R, T, fz, D.cabW), dutyOf(R, T, fz)])) if (g) { g[3].decompose(P, Q, S); on.push({ cell: g[2].cell, w: g[0], h: g[1], round: !!g[4], p: P.toArray(), q: Q.toArray() }); }
+    return { look: CBZ.carDash.lookOf(style), on: on, own: G.own ? G.dials : null };
+  }
+  // the middle of the dash
   function dashMiddle(A, R, F, pic) {
     const T = F.dashTopY, fz = F.fz, bh = F.bandH, y1 = T - 0.066 - bh;
+    const at = midOf(R, T, fz, F.cabW), sw = at && at[0]; if (at) pic.push(at);
     if (R.mid === "tablet") {      // a sheet of glass on a foot, free of the dash
-      const w = Math.min(0.36, F.cabW * 0.225), h = w * 0.62, y = T + 0.052 - h / 2 + 0.028, z = fz - 0.052, M = mtx(0, y, z, -0.10, 0, 0);
+      const w = at[0], h = at[1], y = T + 0.080 - h / 2, z = fz - 0.052, M = mtx(0, y, z, -0.10, 0, 0);
       A.pillow(w + 0.016, h + 0.016, 0.014, 0.14, stuff(0x0d0e10, GLOSS), M, A.pick(8, 16, 24), A.pick(3, 4, 6)); if (A.q) A.box(0.10, 0.05, 0.05, 0, y - 0.02, z + 0.03, DARK); else A.put(quadGeo(w, h), stuff(R.glow, LIT), M.clone().multiply(mtx(0, 0, -0.009)));
-      pic.push([w, h, ATLAS.wide, M.clone().multiply(mtx(0, 0, -0.0088))]); return { w: w, h: h, M: M };
+      return;
     }
-    const own = R.own, sw = own ? Math.min(0.28, F.cabW * 0.16) : Math.min(0.235, F.cabW * 0.14);      // (a hero car's own pieces stand round the place the screen always had)
     if (R.mid === "stack") {
-      const h = sw * 0.6, y = own ? T - 0.075 - h * 0.1 : T - 0.064 - h / 2, z = fz - (own ? 0.044 : 0.020), M = mtx(0, y, z, -0.12, own ? -0.15 : 0, 0); A.pillow(sw + 0.026, h + 0.022, 0.05, 0.16, stuff(0x0f1012, GLOSS), M.clone().multiply(mtx(0, 0, 0.018)), A.pick(8, 16, 24), A.pick(3, 4, 6));
-      if (!A.q) A.put(quadGeo(sw, h), stuff(R.glow, LIT), M.clone().multiply(mtx(0, 0, -0.0095))); pic.push([sw, h, ATLAS.map, M.clone().multiply(mtx(0, 0, -0.0092))]);
+      const own = R.own, h = at[1], y = own ? T - 0.075 - h * 0.1 : T - 0.064 - h / 2, z = fz - (own ? 0.044 : 0.020), M = mtx(0, y, z, -0.12, own ? -0.15 : 0, 0); A.pillow(sw + 0.026, h + 0.022, 0.05, 0.16, stuff(0x0f1012, GLOSS), M.clone().multiply(mtx(0, 0, 0.018)), A.pick(8, 16, 24), A.pick(3, 4, 6));
+      if (!A.q) A.put(quadGeo(sw, h), stuff(R.glow, LIT), M.clone().multiply(mtx(0, 0, -0.0095)));
       if (A.q) { const ky = Math.min(y1 - 0.012, y - h / 2 - 0.036); A.pillow(sw * 0.98, 0.046, 0.018, 0.2, stuff(0x141517, GLOSS), mtx(0, ky, fz - 0.006, -0.1), 16, 4); for (const e of [-1, 1]) { A.tube([[e * sw * 0.36, ky, fz - 0.012], [e * sw * 0.36, ky - 0.001, fz - 0.028]], 0.015, R.metal, { n: A.pick(4, 10, 16) }); } if (A.q > 1) for (let k = -2; k <= 2; k++) A.pillow(0.018, 0.014, 0.008, 0.4, k ? stuff(0x2a2b2e) : RED, mtx(k * 0.022, ky, fz - 0.017), 8, 4); }
-      return null;
+      return;
     }
     if (R.mid === "radio") {
-      const w = 0.190, h = 0.058, y = T - 0.066 - bh * 0.5 - (bh > 0.05 ? 0 : 0.052), z = fz - 0.009; A.rbox(w + 0.014, h + 0.012, 0.016, 0.005, 0, y, z + 0.004, R.metal); pic.push([w, h, ATLAS.radio, mtx(0, y, z - 0.0052)]);
+      const w = at[0], h = at[1], y = T - 0.066 - bh * 0.5 - (bh > 0.05 ? 0 : 0.052), z = fz - 0.009; A.rbox(w + 0.014, h + 0.012, 0.016, 0.005, 0, y, z + 0.004, R.metal);
       if (A.q) { for (const e of [-1, 1]) A.tube([[e * (w / 2 + 0.028), y, fz - 0.002], [e * (w / 2 + 0.028), y, fz - 0.026]], 0.013, R.metal, { n: A.pick(4, 10, 16) }); if (A.q > 1) for (let k = 0; k < 3; k++) { A.box(0.13, 0.004, 0.004, 0, y - 0.052 - k * 0.015, fz + 0.001, DARK); A.box(0.012, 0.011, 0.010, -0.035 + k * 0.032, y - 0.052 - k * 0.015, fz - 0.004, R.metal); } }
       else A.box(w, h, 0.004, 0, y, z - 0.004, stuff(R.glow, LIT));
     }
-    return null;
   }
   const quadGeo = (w, h) => shapeCached("cabq|" + kf([w, h]), () => new THREE.PlaneGeometry(w, h).rotateY(Math.PI));
 
   // ---- THE WHEEL, in its own frame: the driver looks along +z at it
+  // how thick the rim is: his hands close on it (carCabinHands)
+  const rimTube = (R) => R.wheel === "wood" || R.wheel === "thin" ? 0.0135 : 0.0175;
   function steeringWheel(A, R, r) {
     if (typeof R.wheel === "function") { R.wheel(A, r, R, { mtx: mtx, stuff: (hex, name) => stuff(hex, KINDS_OF_STUFF[name]) }); return; }
-    const kind = R.wheel, thin = kind === "wood" || kind === "thin", t = thin ? 0.0135 : 0.0175, flat = kind === "sport" ? 0.80 : 9, n = A.pick(10, 18, 28), k = A.pick(3, 5, 7), sec = [], hub = stuff(0x1a1b1d);
+    const kind = R.wheel, thin = kind === "wood" || kind === "thin", t = rimTube(R), flat = kind === "sport" ? 0.80 : 9, n = A.pick(10, 18, 28), k = A.pick(3, 5, 7), sec = [], hub = stuff(0x1a1b1d);
     for (let i = 0; i < k; i++) { const a = k === 7 ? (i < 4 ? i : i - 7) * 0.99 : i / k * Math.PI * 2; sec.push([Math.cos(a) * t, Math.sin(a) * t * (thin ? 1 : 1.10)]); }      // (the seam's own side is a narrow one)
     const pt = (a) => { const y = Math.sin(a) * r, m = -flat * r; return [Math.cos(a) * r, y < m ? m + (y - m) * 0.25 : y, 0]; }, path = []; for (let j = 0; j < n; j++) path.push(pt(j / n * Math.PI * 2));
     const seamAt = Math.floor(k / 2);      // (the inside of the rim, where the hide is sewn)
@@ -1639,45 +1656,17 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
     for (let i = 0; i < A.P.length; i += 3) { A.P[i] -= o.hx; A.P[i + 2] -= o.hz; }
     const m = new THREE.Mesh(bakeCabin(A), cabinMat()); m.castShadow = false; m.userData.noSeal = true; return m;
   }
-  /* ---- THE PICTURES: one canvas for the whole fleet, 1024 x 512 (a phone: half as wide and high).
-     Two clusters (a quiet one, and a sporting one with the rev counter in the middle), the faces of two loose dials, a map,
-     the wide sheet of a car that has no dials, a radio, a call box. No brand, no clock, no number the game does not know: the
-     needles are live meshes, in the car he sits in (vehicles.js seatDriver). */
-  const A0 = Math.PI * 1.25, A1 = -Math.PI * 0.25;
-  const ATLAS = { W: 1024, H: 512, quiet: [0, 0, 512, 163], sport: [512, 0, 512, 163], map: [0, 168, 400, 240], wide: [404, 168, 440, 275], speedo: [848, 168, 172, 172], tach: [848, 340, 172, 172], radio: [0, 412, 200, 100], box: [204, 412, 196, 100], keys: [404, 446, 440, 66],
-    dials: { quiet: [{ cx: 128, cy: 84, r: 70, kind: "speed", max: 160 }, { cx: 384, cy: 84, r: 70, kind: "tach", max: 8 }], sport: [{ cx: 256, cy: 82, r: 76, kind: "tach", max: 8 }, { cx: 82, cy: 92, r: 58, kind: "speed", max: 160 }],
-      wide: [{ cx: 76, cy: 84, r: 58, kind: "speed", max: 160 }], speedo: [{ cx: 86, cy: 86, r: 78, kind: "speed", max: 160 }], tach: [{ cx: 86, cy: 86, r: 78, kind: "tach", max: 8 }] } };
-  let _atlasMat = null;
+  /* ---- THE GLASS WITH THE KEY OUT: one canvas for the whole fleet, 1024 x 512 (a phone: half as wide and high). Dials one can just make
+     out, their needles on the stops, and plain black screens (city/cardash.js off paints it, on the same measures it lights them by). The
+     car he sits in, and a running one beside him, get live glass over it: nothing here says a number. */
+  const ATLAS = { W: 1024, H: 512, quiet: [0, 0, 512, 163], sport: [512, 0, 512, 163], map: [0, 168, 400, 240], wide: [404, 168, 440, 275], speedo: [848, 168, 172, 172], tach: [848, 340, 172, 172], radio: [0, 412, 200, 61], box: [204, 412, 196, 100], keys: [404, 446, 440, 66],
+    glass: [16, 180, 368, 117] };      // (a piece of the map's black: the pod of an electric one is a screen)
+  for (const k in ATLAS) if (Array.isArray(ATLAS[k])) ATLAS[k].cell = k;
   function drawAtlas(ctx) {
-    const at = (cell, fn) => { const r = ATLAS[cell]; ctx.save(); ctx.beginPath(); ctx.rect(r[0], r[1], r[2], r[3]); ctx.clip(); ctx.translate(r[0], r[1]); fn(r[2], r[3]); ctx.restore(); }, text = (s, x, y, px, col, w, al) => { ctx.fillStyle = col; ctx.font = (w || "bold") + " " + px + "px sans-serif"; ctx.textAlign = al || "center"; ctx.textBaseline = "middle"; ctx.fillText(s, x, y); };
-    const fill = (col, x, y, w, h) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); }, line = (col, w, pts) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineJoin = ctx.lineCap = "round"; ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke(); };
-    // ink: face, ring, marks, numbers, red, word
-    const dial = function (d, ink, light) {
-      ctx.fillStyle = ink[0]; ctx.beginPath(); ctx.arc(d.cx, d.cy, d.r + 2, 0, 7); ctx.fill(); if (light) { const g = ctx.createRadialGradient(d.cx, d.cy, d.r * 0.2, d.cx, d.cy, d.r); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, light); ctx.fillStyle = g; ctx.fill(); }
-      ctx.strokeStyle = ink[1]; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(d.cx, d.cy, d.r, 0, 7); ctx.stroke();
-      const n = d.kind === "speed" ? 32 : 32, big = d.kind === "speed" ? 4 : 4;
-      for (let i = 0; i <= n; i++) {
-        const t = i / n, a = A0 + (A1 - A0) * t, c = Math.cos(a), s = Math.sin(a), b = i % big === 0, red = d.kind === "tach" && t * d.max >= 6.5, l = b ? 0.17 : 0.09; ctx.strokeStyle = red ? ink[4] : ink[2]; ctx.lineWidth = (b ? 3.2 : 1.4) * d.r / 70; ctx.beginPath(); ctx.moveTo(d.cx + c * d.r * (0.94 - l), d.cy - s * d.r * (0.94 - l)); ctx.lineTo(d.cx + c * d.r * 0.94, d.cy - s * d.r * 0.94); ctx.stroke();
-        if (b) text(String(Math.round(t * d.max)), d.cx + c * d.r * 0.61, d.cy - s * d.r * 0.61, Math.round(d.r * (d.kind === "tach" ? 0.21 : 0.165)), red ? ink[4] : ink[3]);
-      }
-      if (d.kind === "tach") { ctx.strokeStyle = ink[4]; ctx.lineWidth = d.r * 0.05; ctx.beginPath(); ctx.arc(d.cx, d.cy, d.r * 0.955, -(A0 + (A1 - A0) * (6.5 / 8)), -A1); ctx.stroke(); }
-      text(d.kind === "speed" ? "MPH" : "RPM x1000", d.cx, d.cy + d.r * 0.52, Math.round(d.r * 0.14), ink[5]); ctx.fillStyle = "#101214"; ctx.beginPath(); ctx.arc(d.cx, d.cy, d.r * 0.12, 0, 7); ctx.fill();
-    };
-    const streets = function (x0, y0, w, h, ground, road, wide_, green, sea) {
-      ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, w, h); ctx.clip(); fill(ground, x0, y0, w, h); fill(sea, x0 - 10, y0 + h * 0.74, w * 0.5, h * 0.4); fill(green, x0 + w * 0.60, y0 + h * 0.12, w * 0.24, h * 0.22);
-      for (let i = 0; i < 9; i++) { line(road, i % 3 ? 3 : wide_, [[x0 + (i / 7.5) * w, y0 - 5], [x0 + (i / 7.5) * w - w * 0.12, y0 + h + 5]]); line(road, i % 3 === 1 ? wide_ : 3, [[x0 - 5, y0 + (i / 6.5) * h], [x0 + w + 5, y0 + (i / 6.5) * h + h * 0.06]]); }
-      line("#2f8fff", 7, [[x0 + w * 0.46, y0 + h * 0.86], [x0 + w * 0.51, y0 + h * 0.58], [x0 + w * 0.76, y0 + h * 0.62], [x0 + w * 0.84, y0 + h * 0.20]]); ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.moveTo(x0 + w * 0.46, y0 + h * 0.80); ctx.lineTo(x0 + w * 0.435, y0 + h * 0.90); ctx.lineTo(x0 + w * 0.485, y0 + h * 0.90); ctx.fill(); ctx.restore();
-    };
+    const at = (cell, fn) => { const r = ATLAS[cell]; ctx.save(); ctx.beginPath(); ctx.rect(r[0], r[1], r[2], r[3]); ctx.clip(); ctx.translate(r[0], r[1]); fn(r[2], r[3]); ctx.restore(); }, fill = (col, x, y, w, h) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
     fill("#030405", 0, 0, ATLAS.W, ATLAS.H);
-    const cool = ["#070a0d", "#66727c", "#c9d2d9", "#e9eef2", "#ff4a3a", "#7d8a94"], warm = ["#0b0a09", "#a79b86", "#efe3c6", "#f6ecd4", "#ff4a2a", "#b7a888"];
-    at("quiet", function () { fill("#040608", 0, 0, 512, 163); for (const d of ATLAS.dials.quiet) dial(d, cool, "rgba(40,96,130,0.35)"); text("D", 256, 66, 30, "#f0f4f6"); text("P  R  N", 256, 96, 11, "#6c7880"); ctx.strokeStyle = "#5c6a74"; ctx.lineWidth = 1.5; ctx.strokeRect(222, 124, 68, 9); fill("#dfe7ec", 224, 126, 44, 5); });
-    at("sport", function () { fill("#050505", 0, 0, 512, 163); dial(ATLAS.dials.sport[1], cool); dial(ATLAS.dials.sport[0], ["#d9a713", "#f1e9d2", "#141210", "#141210", "#c01810", "#3a2c06"]); ctx.strokeStyle = "#6e767c"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(430, 92, 58, 0, 7); ctx.stroke(); line("#3a4249", 1.5, [[380, 92], [480, 92]]); line("#3a4249", 1.5, [[430, 42], [430, 142]]); ctx.strokeStyle = "#3a4249"; ctx.beginPath(); ctx.arc(430, 92, 30, 0, 7); ctx.stroke(); ctx.fillStyle = "#e6463a"; ctx.beginPath(); ctx.arc(441, 84, 6, 0, 7); ctx.fill(); });
-    at("map", function (w, h) { streets(0, 0, w, h - 34, "#11161b", "#2b353e", 8, "#173223", "#10293c"); fill("#07090b", 0, h - 34, w, 34); for (let i = 0; i < 5; i++) { ctx.fillStyle = i === 1 ? "#2f8fff" : "#87929b"; ctx.beginPath(); ctx.arc(w * (0.14 + i * 0.18), h - 17, 7, 0, 7); ctx.fill(); } fill("rgba(8,11,14,0.86)", 12, 12, 130, 42); line("#e8edf1", 5, [[30, 44], [30, 26], [48, 26]]); line("#e8edf1", 5, [[42, 19], [50, 26], [42, 33]]); fill("#c6ced5", 64, 22, 62, 7); fill("#6d7882", 64, 36, 44, 6); });
-    at("wide", function (w, h) { fill("#0e1114", 0, 0, w, h); streets(156, 0, w - 156, h - 30, "#191e23", "#38424b", 9, "#1c3d2a", "#143247"); dial(ATLAS.dials.wide[0], ["#0e1114", "#39434c", "#aab4bc", "#dfe6eb", "#ff5a48", "#7c8790"]); text("P   R   N   D", 76, 160, 13, "#8b96a0"); fill("#dfe6eb", 97, 170, 14, 3); /* the car, seen from behind, and its lane */ line("#2f8fff", 3, [[48, 238], [62, 184]]); line("#2f8fff", 3, [[104, 238], [90, 184]]); ctx.fillStyle = "#c9d0d6"; ctx.beginPath(); ctx.moveTo(58, 226); ctx.lineTo(94, 226); ctx.lineTo(91, 206); ctx.lineTo(61, 206); ctx.fill(); fill("#b2261d", 60, 215, 7, 4); fill("#b2261d", 85, 215, 7, 4); fill("#050607", 0, h - 30, w, 30); for (let i = 0; i < 7; i++) { ctx.fillStyle = ["#59c063", "#2f8fff", "#d6dce1", "#87929b", "#d99a2b", "#87929b", "#87929b"][i]; ctx.beginPath(); ctx.arc(w * (0.2 + i * 0.1), h - 15, 7.5, 0, 7); ctx.fill(); } });
-    at("speedo", function () { fill("#050505", 0, 0, 172, 172); dial(ATLAS.dials.speedo[0], warm, "rgba(120,84,30,0.25)"); }); at("tach", function () { fill("#050505", 0, 0, 172, 172); dial(ATLAS.dials.tach[0], warm, "rgba(120,84,30,0.25)"); });
-    at("radio", function (w, h) { fill("#121314", 0, 0, w, h); fill("#2a1d08", 14, 12, w - 28, 40); fill("#d9a24a", 14, 33, w - 28, 1.5); for (let i = 0; i <= 22; i++) fill("#e6b765", 20 + i * 7.2, i % 5 ? 28 : 22, 1.6, i % 5 ? 6 : 12); text("55  60  70  80  100  120  140  160", w / 2, 44, 9, "#f0cf90"); fill("#ff5a2a", 118, 14, 2.5, 36); for (let i = 0; i < 5; i++) { fill("#3a3d40", 18 + i * 34, 64, 28, 22); fill("#8d9296", 18 + i * 34, 64, 28, 2); } });
+    for (const k of ["quiet", "sport", "speedo", "tach", "map", "wide", "radio", "box"]) at(k, (w, h) => CBZ.carDash.off(ctx, k, w, h));
     at("keys", function (w, h) { fill("#0b0c0d", 0, 0, w, h); for (let r = 0; r < 4; r++) for (let k = 0; k < 13; k++) { if (r === 3 && k > 3 && k < 9) { if (k === 4) fill("#4d5258", 4 + 4 * 33.4, 2 + r * 16, 5 * 33.4 - 5, 12); continue; } fill("#33373b", 4 + k * 33.4, 2 + r * 16, 28, 12); fill("#8f979e", 14 + k * 33.4, 6 + r * 16, 6, 4); } });
-    at("box", function (w, h) { fill("#0a0f0c", 0, 0, w, h); for (let i = 0; i < 6; i++) { fill("#1f5a34", 10, 12 + i * 14, 28, 6); fill(i === 1 ? "#d9a24a" : "#2f8a52", 46, 12 + i * 14, 60 + ((i * 37) % 70), 6); } });
   }
   let _pics = null;
   function cabinPictures() {
@@ -1703,6 +1692,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
      The renderer asks __cbzFar for every mesh whose geometry carries _cbzFar (vendor/three.r187.js projectObject). A whole
      piece ({ up: how many parents to the car's body }) is drawn inside CABIN_FAR, the light room ({ lite, up }) whenever
      the whole one is not. Distances are those of a lens of sixty degrees: through a scope the car is as near as it looks.
+     ({ out, in }: metres of its own, from where it stands: a boat's wheel, the set cardash.js lays over a dash.)
      What stands in an instanced pool is not judged here (its object sits at the origin): carinstances.js takes one or
      the other when it takes the car, by the same rule (CBZ.cabinFar.whole). */
   const CABIN_FAR = CBZ.deviceClass === "phone" ? { out: 14, in: 11 } : { out: 26, in: 22 };
@@ -1710,7 +1700,8 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
   CBZ.cabinFar = CABIN_FAR;
   self.__cbzFar = function (o, cam) {
     if (o.isInstancedMesh) return false;
-    const f = o.geometry._cbzFar; let v = o; for (let i = 0; i < f.up && v.parent; i++) v = v.parent;
+    const f = o.geometry._cbzFar; if (f.out) { const a = o.matrixWorld.elements, b = cam.matrixWorld.elements, x = a[12] - b[12], y = a[13] - b[13], z = a[14] - b[14], r = o._farOut ? f.in : f.out; return (o._farOut = x * x + y * y + z * z > r * r); }
+    let v = o; for (let i = 0; i < f.up && v.parent; i++) v = v.parent;
     const e = v.matrixWorld.elements, c = cam.matrixWorld.elements, dx = e[12] - c[12], dy = e[13] - c[13], dz = e[14] - c[14], u = v.userData;
     const near = v._cabNear = !!u._cabinBuilt && CABIN_FAR.whole(dx * dx + dy * dy + dz * dz, v._cabNear === true, cam);
     return f.lite ? near : !near;
@@ -1738,14 +1729,28 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
     const R = S.wheelR + (S.archGap || 0.05), at = sec(S.zCowl - 0.002).pts, H = { z: r(z), ring: ring, cowl: { z: r(S.zCowl - 0.002), top: at.slice(P.RC - 4, P.RC + 1).map((g) => [r(Math.max(0, g[0])), r(g[1] - 0.014)]) }, z0: r(z0), back: back, pan: pan, edge: edge, arch: [r(S.trackHalf - S.wheelW / 2 - 0.062), r(S.wheelR + R + 0.022), r(S.axles[1] + R + 0.012)], wells: [r(S.trackHalf - S.wheelW / 2 - 0.054), S.wheelR, R, S.axles[0], S.axles[1]], skin: S.open ? null : { z0: r(zR), dz: (S.zCowl - zR) / 12, at: Array.from({ length: 13 }, (_, i) => sec(lerpN(zR, S.zCowl, i / 12)).pts.slice(P.G0, P.RC + 1).map((g) => [r(g[0]), r(g[1])])) } };
     if (!(H.arch[2] > zR + 0.08)) H.arch = null; return H;
   }
+  /* HOW FAR UNDER THE TOP OF THE DASH A FACE HANGS SO THAT IT IS READ THROUGH THE WHEEL: his eye, the rim's inside, the dials. They used to
+     stand level with the dash, and the rim ran across the top of every one of them. at(dy): [x, y, r] of each when it hangs dy lower */
+  function underRim(D, z, at) {
+    const E = [D.wheelX, D.eyeY, D.seatZ + 0.06], u = [Math.cos(RAKE), Math.sin(RAKE)], dz = z - E[2], n = -u[1] * (D.wheelY - E[1]) + u[0] * (D.wheelZ - E[2]); let best = 0, least = 99;
+    for (let dy = 0; dy <= 0.046; dy += 0.002) {
+      let hid = 0; for (const [x, y, r] of at(dy)) for (let i = 0; i <= 12; i++) {
+        const a = Math.PI * (1.25 - i / 8), dx = x - Math.cos(a) * r * 0.86 - E[0], Y = y + Math.sin(a) * r * 0.86 - E[1], t = n / (-u[1] * Y + u[0] * dz), h = (E[1] + Y * t - D.wheelY) * u[0] + (E[2] + dz * t - D.wheelZ) * u[1], q = Math.hypot(dx * t, h);
+        if (q > D.wheelR - 0.020 || h < 0.026 && Math.abs(dx * t) < 0.10) hid++;
+      }
+      if (hid < least) { least = hid; best = dy; } if (!hid) break;
+    }
+    return best;
+  }
   // where the dials are and which cell shows them, from the room's own numbers alone (the needles stand on them)
   function gaugesOf(R, D) {
     const T = D.dashTopY, fz = D.dashFaceZ, list = [], dials = [];
-    const add = function (cell, w, h, x, y, z, M, round) { const c = ATLAS[cell]; for (const d of ATLAS.dials[cell]) { const p = new THREE.Vector3((0.5 - d.cx / c[2]) * w, (0.5 - d.cy / c[3]) * h, -0.004); if (M) p.applyMatrix4(M); else p.add(new THREE.Vector3(x, y, z)); dials.push({ kind: d.kind, max: d.max, a0: A0, a1: A1, x: p.x, y: p.y, z: p.z, r: d.r / c[2] * w }); } list.push([w, h, c, M || mtx(x, y, z), round]); };
-    if (R.gauge === "twin") { const r = Math.min(0.062, D.cabW * 0.034); for (const [cell, e] of [["speedo", 1], ["tach", -1]]) add(cell, r * 2, r * 2, D.wheelX + e * (r + 0.016), T - 0.004, fz - 0.030, null, true); return { list, dials, r, w: r * 4 + 0.032, h: r * 2, y: T - 0.004, z: fz - 0.030 }; }
-    if (R.gauge === "own") { for (const [kind, dx, dy, r] of R.clocks || []) if (kind) dials.push({ kind: kind, max: kind === "speed" ? 160 : 8, a0: A0, a1: A1, x: D.wheelX + dx, y: T + dy, z: fz - 0.0495, r: r }); return { list, dials, own: true, w: 0.3, h: 0, y: T - 0.03, z: fz - 0.04 }; }
-    if (R.gauge === "none") { const w = Math.min(0.36, D.cabW * 0.225), h = w * 0.62, M = mtx(0, T + 0.080 - h / 2, fz - 0.052, -0.10, 0, 0), c = ATLAS.wide; for (const d of ATLAS.dials.wide) { const p = new THREE.Vector3((0.5 - d.cx / c[2]) * w, (0.5 - d.cy / c[3]) * h, -0.0125).applyMatrix4(M); dials.push({ kind: d.kind, max: d.max, a0: A0, a1: A1, x: p.x, y: p.y, z: p.z, r: d.r / c[2] * w }); } return { list, dials, w: 0, h: 0, y: T, z: fz }; }
-    const w = Math.min(0.32, D.cabW * 0.19), h = w * 0.32, y = T - h * 0.1, z = fz - 0.052; add(R.gauge === "sport" ? "sport" : "quiet", w, h, D.wheelX, y, z); return { list, dials, w, h, y, z };
+    const add = function (cell, w, h, x, y, z, round) { list.push([w, h, ATLAS[cell], mtx(x, y, z), round]); for (const d of CBZ.carDash.dialsOf(cell)) if (d.kind === "speed" || d.kind === "tach") dials.push({ kind: d.kind, x: x + (0.5 - d.x) * w, y: y + (0.5 - d.y) * h, z: z - 0.004, r: d.r * w }); };
+    if (R.gauge === "twin") { const r = Math.min(0.062, D.cabW * 0.034, D.wheelR * 0.36), z = fz - 0.030, y = T - 0.004 - underRim(D, z, (dy) => [1, -1].map((e) => [D.wheelX + e * (r + 0.016), T - 0.004 - dy, r])); for (const [cell, e] of [["speedo", 1], ["tach", -1]]) add(cell, r * 2, r * 2, D.wheelX + e * (r + 0.016), y, z, true); return { list, dials, r, w: r * 4 + 0.032, h: r * 2, y, z }; }
+    if (R.gauge === "own") { for (const [kind, dx, dy, r] of R.clocks || []) if (kind) dials.push({ kind: kind, max: kind === "speed" ? 160 : 8, x: D.wheelX + dx, y: T + dy, z: fz - 0.0495, r: r }); return { list, dials, own: true, w: 0.3, h: 0, y: T - 0.03, z: fz - 0.04 }; }
+    if (R.gauge === "none") return { list, dials, w: 0, h: 0, y: T, z: fz };      // (how fast it goes stands on the glass in the middle)
+    const cell = R.gauge === "sport" ? "sport" : R.line ? "glass" : "quiet", w = Math.min(0.32, D.cabW * 0.19, D.wheelR * 1.78), h = w * 0.32, z = fz - 0.052, F = CBZ.carDash.dialsOf(cell === "glass" ? "quiet" : cell);
+    const y = T - h * 0.1 - underRim(D, z, (dy) => F.map((d) => [D.wheelX + (0.5 - d.x) * w, T - h * 0.1 - dy + (0.5 - d.y) * h, d.r * w])); add(cell, w, h, D.wheelX, y, z); return { list, dials, w, h, y, z };
   }
 
   /* dressCabin(root, o) -> cabinInfo (also written to root.userData.cabinInfo)
@@ -1772,8 +1777,8 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
       floorY: D.floorY, roofY: D.roofY, beltY: D.beltY,
       zRear: D.zR, zFront: D.zF, rows: Lay.rows, kind: Lay.kind, zRoofRear: D.zTR,
       cushionY: D.cushionY, seatX: D.seatX, seatZ: D.seatZ, rearSeatZ: rear ? rear.z : null,
-      wheel: { x: D.wheelX, y: D.wheelY, z: D.wheelZ, r: D.wheelR, rake: RAKE },
-      steerName: "cabin_steer", cluster: { dials: gaugesOf(R, D).dials },
+      wheel: { x: D.wheelX, y: D.wheelY, z: D.wheelZ, r: D.wheelR, tube: rimTube(R), rake: RAKE },
+      steerName: "cabin_steer", cluster: { dials: gaugesOf(R, D).dials }, dash: dashOf(style, R, D),
       dashFaceZ: D.dashFaceZ, dashTopY: D.dashTopY,
       eye: { x: driver.eye.x, y: driver.eye.y, z: driver.eye.z },
       doorX: D.halfW, windowTopY: D.roofY - 0.05,
@@ -1882,7 +1887,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
     }
     yield;
     // ---- THE FRONT of the room
-    const F = { dashTopY: T, fz: fz, zF: zF, dW: cabW - 0.12, bandH: R.line ? 0.030 : R.bandH || 0.052, floorY: floorY, wheelX: wheelX, cabW: cabW, driver: driver }, benchFront = front.length === 3;
+    const F = { dashTopY: T, fz: fz, zF: zF, dW: cabW - 0.12, bandH: bandOf(R), floorY: floorY, wheelX: wheelX, cabW: cabW, driver: driver }, benchFront = front.length === 3;
     A.onto([0, 0.3, -1], () => dashBoard(A, R, F));
     if (R.gauge === "twin") for (const e of [1, -1]) { const x = wheelX + e * (G.r + 0.016), w = G.r * 2 + 0.030; pod(A, x, G.y, w, w, fz + 0.07, fz - 0.056, G.z + 0.002, R.top, 2); if (q) A.ring(G.r + 0.004, 0.004, R.metal, mtx(x, G.y, G.z - 0.003, 0, Math.PI, 0), A.pick(8, 16, 26)); }
     else if (G.own) { if (!q) for (const c of R.clocks || []) { A.ring(c[3] * 1.06, c[3] * 0.10, R.metal, mtx(wheelX + c[1], T + c[2], fz - 0.012, 0, Math.PI, 0)); A.disc(c[3], c[3], R.face || DARK, mtx(wheelX + c[1], T + c[2], fz - 0.014, 0, Math.PI, 0)); } }
@@ -1906,7 +1911,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
     }
     if (R.duty) {      // who drives for a living has a computer: its screen before the dash, a board of keys under it, on an arm as thick as a wrist out of the console
       const w = 0.21, h = 0.107, yaw = -0.35, M = mtx(-0.02, T - 0.040, fz - 0.080, -0.18, yaw, 0), K = mtx(-0.025, T - 0.122, fz - 0.122, 0.10, yaw, 0), arm = stuff(0x232427);
-      A.pillow(w + 0.02, h + 0.02, 0.022, 0.18, stuff(0x17181a), M, A.pick(8, 14, 18), A.pick(3, 4, 5)); pic.push([w, h, ATLAS.box, M.clone().multiply(mtx(0, 0, -0.0125))]);
+      A.pillow(w + 0.02, h + 0.02, 0.022, 0.18, stuff(0x17181a), M, A.pick(8, 14, 18), A.pick(3, 4, 5)); pic.push(dutyOf(R, T, fz));
       if (q) {
         A.pillow(w + 0.02, 0.016, 0.105, 0.2, stuff(0x1d1e20), K, 14, 4); pic.push([0.200, 0.084, ATLAS.keys, K.clone().multiply(mtx(0, 0.0092, 0, Math.PI / 2, 0, 0))]);
         A.tube([[-0.005, cushionY + 0.02, fz - 0.045], [-0.008, T - 0.175, fz - 0.052]], 0.019, arm, { n: A.pick(5, 8, 12) }); A.pillow(0.050, 0.050, 0.050, 0.9, arm, mtx(-0.008, T - 0.170, fz - 0.054), 10, 6); A.tube([[-0.008, T - 0.170, fz - 0.054], [-0.022, T - 0.128, fz - 0.100]], 0.014, arm, { n: 8 }); A.tube([[-0.010, T - 0.160, fz - 0.050], [-0.018, T - 0.050, fz - 0.062]], 0.012, arm, { n: 8 });
@@ -1994,7 +1999,6 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
 
   /* LIVE PARTS for the car the player sits in (city/vehicles.js hangs these
      on the cabin while he is in it and takes them off when he leaves):
-       needles  two thin lit bars, pivoting on the cluster dials
        hands    systems/fphands.js's hands closed on the rim, parented to the
                 wheel's spin group so they turn with it; the ARMS are not —
                 they hang off the steer group and are solved every tick from
@@ -2007,108 +2011,86 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
     if (style) _cabinStyle = style;
     try { return dressCabin(root, o); } finally { _cabinStyle = was; }
   };
-  const needleMat = () => sharedMat("cabin-needle", 0x330c0c, { emissive: 0xff5a3a, ei: 1.0 });
-  CBZ.carCabinNeedles = function (ci) {
-    if (!ci || !ci.cluster || !ci.cluster.dials) return null;
-    const g = new THREE.Group();
-    g.name = "cabin_needles";
-    ci.cluster.dials.forEach(function (d) {
-      const piv = new THREE.Group();
-      piv.position.set(d.x, d.y, d.z);
-      const len = d.r * 0.86;
-      const geo = new THREE.BoxGeometry(len, Math.max(0.002, d.r * 0.07), 0.003);
-      geo.translate(len * 0.5, 0, 0);
-      const m = new THREE.Mesh(geo, needleMat());
-      m.castShadow = false;
-      piv.add(m);
-      piv.userData.dial = { kind: d.kind, max: d.max, a0: d.a0, a1: d.a1 };
-      g.add(piv);
-    });
-    return g;
+  // a wheel for a cab somebody else built (cardash.js fit): a lorry's, hung as every cabin hangs its own
+  let _lorryWheel = null;
+  CBZ.carSteerWheel = function (W) {
+    if (!_lorryWheel) { const A = cabinAcc({ floorY: -0.7, roofY: 0.55, dashTopY: 9, dashFaceZ: 9, cushionY: -9, glow: [[0, 0.10, 0.12, 0.40]] }, CBZ.isMobileDevice ? 1 : 2); A.bend *= 0.45; steeringWheel(A, roomOf("semi"), 0.2); _lorryWheel = bakeCabin(A); }
+    const steer = new THREE.Group(), spin = new THREE.Group(), m = new THREE.Mesh(_lorryWheel, cabinMat()); m.castShadow = false; m.userData.noSeal = true; spin.scale.setScalar(W.r / 0.2);
+    steer.name = "cabin_steer"; steer.position.set(W.x, W.y, W.z); steer.rotation.x = Number.isFinite(W.rake) ? W.rake : RAKE; spin.name = "cabin_steer_spin"; spin.add(m); steer.add(spin); return steer;
   };
-  /* THE DRIVER'S HANDS. They used to be a rounded box on the rim with a
-     forearm box parented to the SPINNING wheel group, so the whole arm turned
-     with the rim like a clock hand — at full lock the right elbow stood up in
-     the windscreen. Now: fphands' real hands closed round the rim (they DO
-     turn with it), and two arms that do NOT — each is solved every tick from
-     the driver's shoulder to the wrist with the elbow down and out on its own
-     side, so the forearms follow the hands round the wheel and never cross.
-     Returns the hands group (goes on the spin group); `userData.arms` goes on
-     the steer group; `userData.tick(spin, shoulders)` poses the arms. */
-  const WHEEL_POSE = { wrap: 0.021, thumb: [[-0.34, -0.66, -0.67], [-0.12, -0.96, -0.24], [0.18, -0.62, -0.76]], cup: 0.005, name: "rim" };
-  /* WHAT THE DRIVER WEARS. The cabin arms used to borrow the RIG's own
-     materials (skinSlots.armsLower / arms / hands). A worn garment there is
-     clothes.js's painted ATLAS material — a canvas laid out for the body's
-     limb UVs — so on fphands' forearm chart, the upper-arm tube, the elbow
-     ball and the UV-less cuff it sampled four unrelated corners of the
-     atlas: white and grey patches that broke apart at the elbow. And
-     "sleeved" was an atlas's white vs the skin, decided once at build. Now
-     the car is what every other first-person arm already is (fpsmode,
-     cockpit, the pickup lens): its own flat materials, coloured every tick
-     from fphands.dressOf off the live body (gloves, heritage skin, a change
-     of clothes at the wheel all come through), sleeved by the same rule. */
-  const DRIVER_MATS = { skin: null, fore: null, upper: null, hex: [-1, -1, -1], sleeved: false };
-  function driverMats() {
-    if (!DRIVER_MATS.skin) ["skin", "fore", "upper"].forEach(function (k) {
-      const m = new THREE.MeshLambertMaterial({ color: 0xd6a57e });
-      m._shared = true;                     // one set for every car: never disposed
-      DRIVER_MATS[k] = m;
+  /* THE DRIVER'S HANDS: fphands' own, closed on the arc of the rim, the wrist
+     behind it and below, in line with the forearm. They go with the rim for the
+     first part of a turn, then it runs through them (no wrist follows a wheel
+     round a half turn), and each rolls round the tube as far as its arm asks.
+     Every tick an arm is solved from the driver's shoulder to each wrist, the
+     elbow down and out on its own side: they never cross. The hands group goes
+     on the spin group, `userData.arms` on the steer group (it does not turn);
+     `userData.tick(spin, shoulders)` poses both. */
+  // (his hands and arms wear what his body wears: fphands.js)
+  let CABIN_SKIN = null;
+  const RIM_TUBE = 0.024, RIM_AT = 0.22, RIM_UP = 1.15, RIM_DOWN = 0.44, RIM_SLOPE = 0.5, RIM_ROLL = [-0.6, 0.8];
+  // the right hand on nine o'clock of a rim of radius R, seen from the driver's seat's front (-X is his right); the left is
+  // its mirror. A rim of one size is solved once for every car that has it.
+  const RIM_HELD = new Map();
+  function rimGrasp(FPH, R, tube, k) {
+    const key = [R.toFixed(3), tube, k.toFixed(3)].join("/");
+    let G = RIM_HELD.get(key);
+    if (G) return G;
+    const V = function (a, b, c) { return new THREE.Vector3(a, b, c); }, caps = [], n = 6, half = 0.07 / R;
+    const arc = function (i) { const a = -half + 2 * half * i / n; return [-R * Math.cos(a), R * Math.sin(a), 0]; };
+    for (let i = 0; i < n; i++) caps.push([arc(i), arc(i + 1), tube]);
+    G = FPH.grasp({
+      side: 1, k: k, name: "rim:" + key, prism: { o: V(-R, 0, 0), axis: V(0, 1, 0), u: V(1, 0, 0), hw: tube, hh: tube, rc: tube, hl: 0.004 }, caps: caps,
+      n: V(-1, 0, 0.35), heading: V(0, Math.sin(RIM_SLOPE), Math.cos(RIM_SLOPE)), at: V(-R, 0, 0), thumb: "along", lay: V(1, 0.6, 0),
     });
-    return DRIVER_MATS;
+    RIM_HELD.set(key, G);
+    return G;
   }
-  function dressDriverArms() {
-    const FPH = CBZ.fpHands, M = driverMats();
-    const d = FPH && FPH.dressOf ? FPH.dressOf(CBZ.playerChar, { skin: 0xd6a57e, sleeve: 0x46503c }) : null;
-    if (!d) return M;
-    const want = [d.hand, d.fore, d.upper];
-    ["skin", "fore", "upper"].forEach(function (k, i) {
-      if (M.hex[i] !== want[i]) { M.hex[i] = want[i]; M[k].color.setHex(want[i]); }
-    });
-    M.sleeved = !!d.sleeved;
-    return M;
-  }
-  CBZ.carCabinHands = function (rimR) {
+  CBZ.carCabinHands = function (rimR, rimTube) {
     const FPH = CBZ.fpHands;
     const g = new THREE.Group();
     g.name = "cabin_hands";
     const arms = new THREE.Group();
     arms.name = "cabin_arms";
     g.userData.arms = arms;
-    if (!FPH) return g;
-    const R = rimR || 0.18, K = 1.08, TH = 0.22;
-    const MT = dressDriverArms(), skin = MT.skin;
-    const rig = [];
-    [-1, 1].forEach(function (x) {
+    if (!FPH || !FPH.grasp) return g;
+    if (!CABIN_SKIN) { CABIN_SKIN = CBZ.lookMat(new THREE.MeshLambertMaterial({ color: 0xd2a68c })); CABIN_SKIN._shared = true; }
+    const R = rimR || 0.18, handK = FPH.bodyHandK(), G = rimGrasp(FPH, R, rimTube || RIM_TUBE, handK);
+    const rig = [-1, 1].map(function (x) {
       // x = car-local side; the driver's RIGHT is -X, so the right hand is on -X
-      const side = x < 0 ? 1 : -1;
-      const c = Math.cos(TH), s = Math.sin(TH);
-      const radial = new THREE.Vector3(x * c, s, 0);
-      const tangentUp = new THREE.Vector3(-x * s, c, 0);
-      // back of the hand OUTWARD and a touch forward: the fingers then run forward
-      // over the rim from the outside and the wrist sits behind it, toward the driver
-      const dorsal = radial.clone().add(new THREE.Vector3(0, 0.05, 0.2));
-      const hand = FPH.attachGrip(g, {
-        side: side, pose: WHEEL_POSE, scale: K,
-        center: new THREE.Vector3(x * R * c, R * s, 0), axis: tangentUp, dorsal: dorsal,
-      }, skin);
-      hand.castShadow = false;
-      const arm = FPH.makeArm({ fore: MT.fore, upper: MT.upper }, side);
-      arms.add(arm);
-      rig.push({ x: x, side: side, hand: hand, arm: arm });
+      const side = -x, hand = FPH.makeHand(side, G.pose, CABIN_SKIN), arm = FPH.makeArm(CABIN_SKIN, side);
+      hand.scale.setScalar(handK);
+      g.add(hand); arms.add(arm);
+      return { x: x, side: side, hand: hand, arm: arm, roll: 0, p: new THREE.Vector3(G.p.x * side, G.p.y, G.p.z), q: new THREE.Quaternion(G.q.x, G.q.y * side, G.q.z * side, G.q.w) };
     });
-    const W = new THREE.Vector3(), E = new THREE.Vector3(), Q = new THREE.Quaternion();
-    const Sa = [0, 0, 0], Wa = [0, 0, 0], pole = [0, -1, -0.3];
+    const W = new THREE.Vector3(), E = new THREE.Vector3(), Q = new THREE.Quaternion(), T = new THREE.Vector3(), A = new THREE.Vector3(), B = new THREE.Vector3(), O = new THREE.Vector3(), qa = new THREE.Quaternion(), qr = new THREE.Quaternion();
+    const UP = new THREE.Vector3(0, 1, 0), FWD = new THREE.Vector3(0, 0, 1), Sa = [0, 0, 0], Wa = [0, 0, 0], pole = [0, -1, -0.3], bones = [0, 0];
+    const feed = function (w) { return w > 0 ? RIM_UP * Math.tanh(w / RIM_UP) : RIM_DOWN * Math.tanh(w / RIM_DOWN); };
     g.userData.tick = function (spin, shoulders) {
-      const sleeved = dressDriverArms().sleeved;
+      const turn = spin.rotation.z;
+      g.quaternion.copy(spin.quaternion).invert();
       for (let i = 0; i < rig.length; i++) {
-        const r = rig[i], S = shoulders[r.x < 0 ? 0 : 1];
-        W.copy(r.hand.position).applyQuaternion(spin.quaternion);
-        Q.copy(spin.quaternion).multiply(r.hand.quaternion);
-        Sa[0] = S.x; Sa[1] = S.y; Sa[2] = S.z; Wa[0] = W.x; Wa[1] = W.y; Wa[2] = W.z;
-        pole[0] = r.x * 0.8;
-        const e = FPH.math.solveElbow(Sa, Wa, pole, 0.29, 0.27);
-        E.set(e[0], e[1], e[2]);
-        FPH.poseArm(r.arm, W, E, S, Q, K, sleeved);
+        const r = rig[i], S = shoulders[r.x < 0 ? 0 : 1], a = RIM_AT + feed(r.x * turn);
+        FPH.bodyArmLens(1, undefined, r.side, bones);
+        qa.setFromAxisAngle(FWD, r.x * a);
+        O.set(r.x * R, 0, 0); T.copy(UP).applyQuaternion(qa);
+        Sa[0] = S.x; Sa[1] = S.y; Sa[2] = S.z; pole[0] = r.x * 0.8;
+        for (let n = 0; ; n++) {
+          qr.setFromAxisAngle(UP, r.roll);
+          W.copy(r.p).sub(O).applyQuaternion(qr).add(O).applyQuaternion(qa);
+          Q.copy(qa).multiply(qr).multiply(r.q);
+          Wa[0] = W.x; Wa[1] = W.y; Wa[2] = W.z;
+          const e = FPH.math.solveElbow(Sa, Wa, pole, bones[0], bones[1]);
+          E.set(e[0], e[1], e[2]);
+          if (n === 3) break;
+          // the hand's own line and its forearm's, seen down the rim
+          A.set(0, 0, 1).applyQuaternion(Q); A.addScaledVector(T, -A.dot(T));
+          B.subVectors(E, W); B.addScaledVector(T, -B.dot(T));
+          r.roll = Math.max(RIM_ROLL[0], Math.min(RIM_ROLL[1], r.roll + Math.atan2(A.cross(B).dot(T), A.set(0, 0, 1).applyQuaternion(Q).addScaledVector(T, -A.dot(T)).dot(B))));
+        }
+        r.hand.position.copy(W); r.hand.quaternion.copy(Q);
+        FPH.wearBody(r.hand);
+        FPH.poseArm(r.arm, W, E, S, Q, 1);
       }
     };
     return g;
@@ -3195,7 +3177,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
       beltY: belt, roofY: 2.90,
       floorY: floor + 0.28, rows: 1, seatLayout: "cab2",
       doorSpans: [[DZ0, DZ1]], doors: [1, -1].map((s) => ({ id: s > 0 ? "FL" : "FR", side: s, row: 0, z0: DZ0, z1: DZ1 })),
-    });
+    }, { style: "semi" });        // (named: a tanker is built while other bodies are, and took the dash of whichever car that was)
   }
   /* THE TRACTOR, rebuilt (2026-10-31, Opus 5.5). A 4x2 long-nose day cab of
      the Peterbilt 389 / Kenworth W900 school, at real metric scale:

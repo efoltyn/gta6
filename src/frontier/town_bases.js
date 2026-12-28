@@ -110,7 +110,7 @@ return mix(1.,.84+.32*bn(vec2(u*34.,v*2.2))*.7+.32*bn(vec2(u*2.2,v*34.))*.3,fd(m
     const k=m*6+far*2+mir;if(POOL[k]&&POOL[k].parent===ROOT)return POOL[k];const G=geometry(m),g=new THREE.BufferGeometry();for(const a in G.A)g.setAttribute(a,G.A[a]);g.setIndex([G.near,G.far,G.air][far]);const st=new THREE.InstancedBufferAttribute(new Float32Array(32),2);st.setUsage(THREE.DynamicDrawUsage);g.setAttribute("aSt",st);
     g.boundingSphere=new THREE.Sphere(new THREE.Vector3(G.mid[0],4,G.mid[1]),G.r+20);g.boundingBox=new THREE.Box3(new THREE.Vector3(-12,0,-17),new THREE.Vector3(G.mid[0]*2,24,G.mid[1]*2));
     const M=new THREE.InstancedMesh(g,material(),16);M.name="town bases, "+MOD[m]+["",", far",", from the air"][far]+(mir?", mirrored":"");M.instanceMatrix.setUsage(THREE.DynamicDrawUsage);M.frustumCulled=false;M.matrixAutoUpdate=false;M.userData.dynamic=true;M.userData.keepFar=true;M.count=0;M.visible=false;M.raycast=()=>{};M.receiveShadow=!far;M.castShadow=!far&&C.deviceClass!=="phone";M.customDepthMaterial=DEP;
-    if(mir){M.matrix.makeScale(-1,1,1);}M.matrixWorld.copy(M.matrix);ROOT.add(M);POOL[k]=M;return M;
+    if(mir){M.matrix.makeScale(-1,1,1);}M.matrixWorld.multiplyMatrices(ROOT.matrixWorld,M.matrix);ROOT.add(M);POOL[k]=M;return M;
   }
   const pv=THREE&&THREE.Matrix4?new THREE.Matrix4():null;let shown=0,was="";const LIST=Array.from({length:18},()=>[]);
   function draw(){

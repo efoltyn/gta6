@@ -102,16 +102,14 @@
   }
 
   /* Only cars. Aircraft have real diegetic instruments (city/cockpit*.js) and
-     a second readout fighting them would be worse than none; boats get the
-     helm's own feedback. */
+     a second readout fighting them would be worse than none. A boat has this
+     one too, in knots. */
   function clusterCar() {
     const P = CBZ.player;
     if (!P || !P.driving || P.dead) return null;
     const car = P._vehicle;
     if (!car) return null;
     if (CBZ.cityPaxNpcRide && CBZ.cityPaxNpcRide(car)) return null;     // the tank is the business of whoever drives
-    const feel = car._playerCarFeel;
-    if (feel && feel.class === "marine") return null;
     if (P._aircraft || car.isAircraft) return null;
     return car;
   }
@@ -135,7 +133,8 @@
     const kmh = CBZ.CONFIG.CAR_CLUSTER_UNIT === "kmh";
     const read = CBZ.speedRead ? CBZ.speedRead(car.v) : null;
     const mph = read ? read.mph : Math.abs(car.v || 0) * MPH_PER_UNIT;
-    const shown = read ? read.n : Math.max(0, Math.round(kmh ? mph * 1.609 : mph));
+    const boat = !!(car._playerCarFeel && car._playerCarFeel.marine), unit = boat ? "KN" : read ? read.unit : (kmh ? "KM/H" : "MPH");
+    const shown = boat ? Math.round(Math.abs(car.v || 0) / 0.514444) : read ? read.n : Math.max(0, Math.round(kmh ? mph * 1.609 : mph));
 
     const nowS = performance.now() / 1000;
     if (car !== wasCar) { wasCar = car; gotIn = nowS; }
@@ -156,20 +155,21 @@
       const pct = Math.round(f.frac * 100);
       let near = null;
       if ((f.low || f.empty) && CBZ.nearestFuelStation && car.pos) {
-        near = CBZ.nearestFuelStation(car.pos.x, car.pos.z);
+        near = boat ? null : CBZ.nearestFuelStation(car.pos.x, car.pos.z);
+        if (boat && CBZ.nearestBoatFuel) { const q = CBZ.nearestBoatFuel(car, car.pos.x, car.pos.z, 9000); if (q) near = { dist: Math.hypot(q.x - car.pos.x, q.z - car.pos.z) }; }
       }
-      const dTxt = near ? (" · GAS " + Math.round(near.dist / 10) * 10 + "m") : "";
+      const dTxt = near ? ((boat ? " · FUEL DOCK " : " · GAS ") + Math.round(near.dist / 10) * 10 + "m") : "";
       fuelLabel = f.empty ? ("OUT OF GAS" + dTxt) : f.low ? ("LOW FUEL " + pct + "%" + dTxt) : ("FUEL " + pct + "%");
     }
 
     const fp = shown + "|" +
                (f ? Math.round(f.frac * 60) : -1) + "|" + fuelLabel + "|" + gearTxt + "|" + (handoff ? 1 : 0) +
-               "|" + (read ? read.unit : (kmh ? "KM/H" : "MPH"));
+               "|" + unit;
     if (fp === lastFP) return;
     lastFP = fp;
 
     elSpeed.textContent = String(shown);
-    elUnit.textContent = read ? read.unit : (kmh ? "KM/H" : "MPH");
+    elUnit.textContent = unit;
     elGear.textContent = gearTxt;
     el.classList.toggle("handoff", handoff);
 

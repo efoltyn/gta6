@@ -318,6 +318,7 @@
 
       if (!lb && edge(pad, B.B) && CBZ.fpsReload) CBZ.fpsReload();   // reload
       if (edge(pad, B.RB) && CBZ.fpsPrevWeapon) CBZ.fpsPrevWeapon(); // prev weapon
+      if (edge(pad, B.RS) && CBZ.melee && CBZ.melee.bash) CBZ.melee.bash();     // the riot shield's bash with a pistol out
       // THE KEYBOARD MAP ON A PAD: Y = F (get in / get out of anything),
       // D-pad right = E held as long as the button is (use the thing; a hold
       // is the grab), D-pad left = Q (the verb wheel: a person's I J K L and

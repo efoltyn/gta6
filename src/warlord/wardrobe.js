@@ -819,6 +819,7 @@
     put(s.torso, c.torso); put(s.collar, c.collar != null ? c.collar : c.torso);
     put(s.arms, c.arms != null ? c.arms : c.torso); put(s.armsLower, c.arms != null ? c.arms : c.torso);
     put(s.shoes, c.shoes != null ? c.shoes : 0x2b2b2b);
+    if (CBZ.humanDressed) CBZ.humanDressed(rig);
   }
   /* Which hats outfits.js owns and which this file owns. Its ladder is the
      army's ladder (a rag, a shemagh, a ball cap, a beret, a helmet) and there
@@ -1205,7 +1206,7 @@
   F("rag_tank", { name: "Ribbed Tank", group: "rag", rank: R_RIDER,
     note: "bare arms, fatigue trousers, a wrap against the sun.",
     paint: "wifebeater", family: "irregular", role: "line",
-    colors: { legs: 0x4a4d38, torso: 0xe6e3d9, collar: 0xe6e3d9, arms: 0xcf9a72, shoes: 0x3a3227 },
+    colors: { legs: 0x4a4d38, torso: 0xe6e3d9, collar: 0xe6e3d9, arms: 0xc99b80, shoes: 0x3a3227 },
     kit: { head: "shemagh", headColor: 0xc8b891, trim: 0x8a7c5c, belt: 0x2f2a1e } });
   F("rag_hoodie_sand", { name: "Sand Hoodie", group: "rag", rank: R_RIDER,
     note: "a hood is shade. that is the whole argument.",
@@ -1484,6 +1485,7 @@
     if (!g) return null;
     p.scene.add(g);
     const m = { group: g, rig: g.userData.charRig };
+    if (m.rig && CBZ.human && CBZ.human.faceMid) CBZ.human.faceMid(m.rig, false);      // (a camera of its own: his own face, asked for here)
     /* A SOFT CONTACT SHADOW. Without it a mannequin floats over nothing and
        every fit reads as a sticker rather than a man standing up. One
        transparent disc, no shadow map, no light cost. */

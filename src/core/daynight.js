@@ -121,8 +121,9 @@
        CBZ.clock.hands(h?)     { h, m, s } angles in radians, clockwise from 12
        CBZ.clock.minute()      whole game minutes since midnight (changes
                                once a game minute: repaint on it)
-       CBZ.clock.hang(site)    a wall/tower clock face asks for its hands
-                               (core/clockface.js turns them)
+       CBZ.clock.hang(site)    a wall/tower clock face asks for its hands,
+                               or puts up a lit one (core/clockface.js: also
+                               digits, screen and turn)
      ============================================================ */
   function clockHour() {
     const p = CBZ.dayPhase ? CBZ.dayPhase() : 0.1667;      // no sky: ten past ten

@@ -59,10 +59,8 @@
     const M = CBZ.milModels, root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root; if (!M || !M.has("truck") || !root || !CBZ.cityRegisterVehicle) return null;
     const made = M.truck({ seed: seed }); if (!made || !made.group) return null; const g = made.group;
     g.position.set(x, 0, z); g.rotation.y = yaw; g.userData.dynamic = true; g.userData.milName = "Army Lorry"; root.add(g);
-    const dims = { width: 2.44, length: 6.93, height: 3.1, wheelbase: 4.17 }, cab = { cabW: 2.1, zR: 1.46, zF: 3.3, beltY: 2.08, roofY: 2.86, floorY: 1.42 };
-    const SL = CBZ.carSeats ? CBZ.carSeats.layout(cab, "cab2") : null, D = SL && SL.drive, one = SL && SL.seats[0];
-    if (D) g.userData.cabinInfo = { dressed: true, baseY: 2.08, peakY: 0.78, cx: 2.38, w: 2.1, beltY: 2.08, roofY: 2.86, floorY: D.floorY, zRear: 1.46, zFront: 3.3, zRoofRear: D.zTR, rows: 1, kind: SL.kind, cushionY: D.cushionY, seatX: D.seatX, seatZ: D.seatZ, rearSeatZ: null,
-      wheel: { x: D.wheelX, y: D.wheelY, z: D.wheelZ, r: D.wheelR, rake: 0.42 }, eye: { x: one.eye.x, y: one.eye.y, z: one.eye.z }, doorX: 1.17, windowTopY: 2.8, seatLayout: { kind: SL.kind, rows: SL.rows, seats: SL.seats, doors: SL.doors } };
+    const dims = { width: 2.44, length: 6.93, height: 3.1, wheelbase: 4.17 };
+    if (g.userData.cabSeat) g.userData.cabinInfo = g.userData.cabSeat;
     const c = CBZ.cityRegisterVehicle(g, { body: "truck", style: "armylorry", heading: yaw, persist: true, color: 0x4a5238, dims: dims, model: { name: "Army Lorry", value: 78000, rarity: 0.3, body: "truck", s: 1 } });
     if (!c) { root.remove(g); return null; }
     c.ai = false; c.parked = true; c.stolen = false; c._propParked = true; c._arenaRoot = root; c._papers = false; c.name = "Army Lorry"; c._unit = made.veh; shape(c, false); return c;

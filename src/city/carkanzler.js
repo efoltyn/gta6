@@ -167,7 +167,7 @@
       for (const x of [x1 - 0.075, 0.215 + 0.03]) { const o = V(s * x, y, z - 0.012); if (Math.abs(s * x - I.wheel.x) < 0.16 && x < 0.4) continue; B.tube(C.bright, add(o, [0, 0, 0.012]), add(o, [0, 0, -0.010]), 0.034, 0.031, 18); B.tube(C.bright, add(o, [0, 0, -0.010]), add(o, [0, 0, 0.004]), 0.031, 0.026, 18, true); B.disc(C.pit, add(o, [0, 0, 0.003]), me, 0.027, 14); for (let i = -1; i <= 1; i++) B.bar(C.bright, add(o, [-0.024, i * 0.013, -0.002]), add(o, [0.024, i * 0.013, -0.002]), 0.003, 0.010, me); B.disc(C.bright, add(o, [0, 0, -0.012]), me, 0.006, 8, 0.004); } }
     // the clock, in a little house of its own over the middle
     { const o = V(0, yd + 0.030, fz - 0.004), n = unit([0, 0.16, -1]); B.tube(C.bright, add(o, n, -0.03), add(o, n, 0.006), 0.036, 0.034, 20); B.disc(C.dial, add(o, n, 0.001), n, 0.031, 20); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.2832, u = unit(cross(up, n)), v = cross(n, u), at = (r) => add(add(add(o, u, Math.sin(a) * r), v, Math.cos(a) * r), n, 0.0024); B.bar(C.thread, at(0.022), at(0.028), i % 3 ? 0.0016 : 0.0032, 0.001, n); }
-      for (const [name, len, w] of [["hand_h", 0.015, 0.0036], ["hand_m", 0.024, 0.0022]]) { const h = new Bench(), g = new THREE.Group(); h.bar(C.thread, V(0, -0.004, 0), V(0, len, 0), w, 0.0012, [0, 0, 1]); h.hang(g); g.name = name; const p = add(o, n, name === "hand_h" ? 0.0036 : 0.0048); g.position.set(p[0], p[1], p[2]); g.rotation.set(Math.atan2(n[1], -n[2]), Math.PI, 0, "YXZ"); G.add(g); } B.disc(C.bright, add(o, n, 0.005), n, 0.003, 8, 0.001); }
+      K.clockHands(G, C.thread, o, n, 0.004, [[0.015, 0.0036, 0.0036], [0.024, 0.0022, 0.0048]]); B.disc(C.bright, add(o, n, 0.005), n, 0.003, 8, 0.001); }
     // before the lever: a lid of walnut, four keys, and a knob of cut glass to turn
     { const y = I.cushionY + 0.0745, z0 = fz - 0.188, z1 = F[0].z + 0.225; B.quad(C.burr, V(-0.112, y, z0), V(0.112, y, z0), V(0.112, y, z1), V(-0.112, y, z1), up); for (const s of [1, -1]) B.bar(C.bright, V(s * 0.114, y - 0.002, z0), V(s * 0.114, y - 0.002, z1), 0.005, 0.012, up); B.bar(C.bright, V(-0.114, y - 0.002, z1), V(0.114, y - 0.002, z1), 0.005, 0.012, up); const k = V(0, y, (z0 + z1) / 2 + 0.03); B.tube(C.bright, k, add(k, [0, 0.010, 0]), 0.034, 0.032, 18); B.tube(C.cut, add(k, [0, 0.010, 0]), add(k, [0, 0.026, 0]), 0.027, 0.025, 8); B.gem(C.cut, C.cut, add(k, [0, 0.026, 0]), up, 0.025, 0.008); for (const s of [1, -1]) for (const d of [-0.055, -0.090]) B.bar(C.bright, add(k, [s * 0.030, 0.003, d]), add(k, [s * 0.078, 0.003, d]), 0.018, 0.008, up); }
     salonRear(B, I, C); B.hang(G); return G;
@@ -202,8 +202,6 @@
     { const zb = R[0].z - 0.36, y0 = I.floorY, xo = I.w / 2 - 0.075;
       B.skin(C.hide, [0, 0.5, 1].map((t) => [-xo, -0.3, 0, 0.3, xo].map((x) => V(x, lerp(y0, I.beltY - 0.02, t), zb - 0.13 * t))), () => [0, 0, 1]); for (const x of [-0.10, 0, 0.10]) B.bar(C.thread, V(x, y0 + 0.3, zb - 0.045), V(x, I.beltY - 0.03, zb - 0.124), 0.004, 0.004, [0, 0, 1]); }
   }
-  let when = -1, hour = 12;
-  function live(pit) { const u = pit.userData; if (!u.hands) u.hands = [pit.getObjectByName("hand_h"), pit.getObjectByName("hand_m")]; const now = CBZ.now || 0; if (now !== when) { when = now; hour = CBZ.clock ? CBZ.clock.hour() : 12; } if (u.hands[0]) { u.hands[0].rotation.z = -(hour % 12) / 12 * Math.PI * 2; u.hands[1].rotation.z = -(hour % 1) * Math.PI * 2; } }
 
   const HERO = CBZ.carHero;
   HERO.kanzler = { rear: salonRear, handles: true,
@@ -216,7 +214,7 @@
     // cream hide, a black dash, walnut, thread the colour of tea
     cabin: { chair: "lounge", fill: "pleat", hide: [0xddc7a0, "hide"], insert: [0xd3bb92, "hide"], back: [0xcdb58c, "hide"], thread: [0x6e4a26, "thread"], pipe: [0x6e4a26, "hide"], top: [0x2b2320, "hide"], low: [0xc9b189, "hide"], band: [0x7d4423, "wood"],
       gauge: "quiet", vent: "slot", mid: "stack", con: "tunnel", wheel: "four", rim: [0x2b2320, "hide"], rimTop: [0x7d4423, "wood"], door: [0xd0b98f, "hide"], doorTop: [0x2b2320, "hide"], doorMid: [0x7d4423, "wood"], carpet: [0x75593c, "cloth"], head: [0xdccbb0, "cloth"], belt: [0x5b4630, "cloth"], badge: { sides: 12, tone: [0xd3d6da, "metal"] } },
-    pit: (I) => salon(I, mats()), live: live,
+    pit: (I) => salon(I, mats()), live: K.readHands,
     voice: "limo", door: ["door_open", "car_door_soft"],
     spec: function (S, b) { S.sculpt = sculpt; S.sweep = sweep; S.soft = true; S.openNose = true; S.sillPaint = S.round = true; S.beltIn = 0.012; S.hoodXk = 0.86; S.hoodLip = 0.10; S.lidCut = { y: 0.535, x: 0.440 }; S.extraStations = [zq(S), S.zCowl - 0.3]; },
     dress: function (root, S, loft, M) {

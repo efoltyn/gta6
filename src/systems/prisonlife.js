@@ -892,10 +892,10 @@
       B = LP.play(n, "phone"); B.p.at = V(F.hx, 1.4, F.hz); B.p.lean = F.lean; B.p.k = 0;
       B.after = (b) => {
         const h = b.hands.l; if (!mine) return;
-        if (b.p.set && b.p.k > 0.62 && CBZ.human && CBZ.human.phoneSeat && b.phone > 0.5) {
-          const cap = n.char.parts.la.userData.cap;
-          if (cap) { if (!F.sc) { cap.getWorldScale(_s); F.sc = 1 / (_s.x || 1); } CBZ.human.phoneSeat(n.char, F.set, { arm: "l", scale: F.sc }); return; }
-        }
+        if (b.p.set && b.phone > 0 && CBZ.carry) {                       // up to his ear, and there
+          if (!F.set.userData.hold) F.set.userData.hold = CBZ.carry.receiver(0.038, 0.25, 0.038, 0.0175);
+          if (CBZ.carry.phone(n.char, "ear", { prop: F.set, side: "l" })) return;
+        } else if (CBZ.carry) CBZ.carry.drop(n.char, F.set, { leave: true });
         if (F.set.parent !== root()) { root().add(F.set); F.set.scale.setScalar(1); }
         F.set.position.copy(h.p); F.set.quaternion.setFromAxisAngle(UP, Math.PI);
       };
@@ -919,7 +919,7 @@
       if (bad) { LP.stop(n); hold(L, F.x, F.z, Math.PI); yield 1.2; }
     } finally { const i = F.q.indexOf(n); if (i >= 0) F.q.splice(i, 1); if (B) B.after = null; if (mine) home(F); }
   }
-  function home(F) { if (F.set.parent !== root()) root().add(F.set); F.set.scale.setScalar(1); F.set.position.set(F.hx, 1.4, F.hz); F.set.quaternion.identity(); }
+  function home(F) { const w = CBZ.carry && CBZ.carry.who(F.set); if (w) CBZ.carry.drop(w, F.set, { leave: true }); if (F.set.parent !== root()) root().add(F.set); F.set.scale.setScalar(1); F.set.position.set(F.hx, 1.4, F.hz); F.set.quaternion.identity(); }
 
   /* ---- THE MOP --------------------------------------------------------------
      Out of the bucket, wrung, then long passes walking backwards down the lane,

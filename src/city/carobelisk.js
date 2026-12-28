@@ -130,7 +130,7 @@
     // the gallery: its floor black, three ranges of hills, glass before it, a thread of steel round it
     for (const [x0, x1] of [[hw - 0.004, I.wheel.x + 0.175], [I.wheel.x - 0.175, -hw + 0.004]]) { B.quad(C.deep, V(x0, y - h, z), V(x1, y - h, z), V(x1, y + h, z), V(x0, y + h, z), me); const n = Math.max(3, Math.round(Math.abs(x1 - x0) / (thin ? 0.10 : 0.035))); [[C.hillA, 0.020, 0.72, 5.1], [C.hillB, 0.034, 0.44, 7.7], [C.hillC, 0.020, 0.18, 11.3]].forEach(([mat, amp, base, fr], k) => { const top = (x) => y - h + 2 * h * base + amp * (Math.sin(x * fr + k * 1.7) * 0.6 + Math.sin(x * fr * 2.3 + k) * 0.4); for (let i = 0; i < n; i++) { const a = lerp(x0, x1, i / n), b = lerp(x0, x1, (i + 1) / n), d = z - 0.004 - k * 0.004; B.quad(mat, V(a, y - h, d), V(b, y - h, d), V(b, top(b), d), V(a, top(a), d), me); } }); B.loop(C.bright, [V(x0, y - h, z - 0.018), V(x1, y - h, z - 0.018), V(x1, y + h, z - 0.018), V(x0, y + h, z - 0.018)], 0.006, 0.010, me); if (C.lens) B.quad(C.lens, V(x0, y - h, z - 0.017), V(x1, y - h, z - 0.017), V(x1, y + h, z - 0.017), V(x0, y + h, z - 0.017), me); }
     // the clock
-    { const o = V(-0.02, y, z - 0.014), n = me; B.lathe(C.bright, o, n, [[0.050, -0.01], [0.050, 0.010], [0.042, 0.012]], thin ? 14 : 28); B.disc(C.dial, add(o, n, 0.006), n, 0.042, thin ? 14 : 28); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.28319, q = (r) => V(o[0] - Math.sin(a) * r, o[1] + Math.cos(a) * r, o[2] - 0.0075); B.bar(C.thread, q(0.031), q(0.038), i % 3 ? 0.0018 : 0.0036, 0.001, n); } for (const [name, len, w] of [["hand_h", 0.021, 0.0042], ["hand_m", 0.034, 0.0026]]) { const e = new Bench(), g = new THREE.Group(); e.bar(C.thread, V(0, -0.005, 0), V(0, len, 0), w, 0.0012, [0, 0, 1]); e.hang(g); g.name = name; g.position.set(o[0], o[1], o[2] - (name === "hand_h" ? 0.0088 : 0.0100)); g.rotation.set(0, Math.PI, 0, "YXZ"); G.add(g); } }
+    { const o = V(-0.02, y, z - 0.014), n = me; B.lathe(C.bright, o, n, [[0.050, -0.01], [0.050, 0.010], [0.042, 0.012]], thin ? 14 : 28); B.disc(C.dial, add(o, n, 0.006), n, 0.042, thin ? 14 : 28); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.28319, q = (r) => V(o[0] - Math.sin(a) * r, o[1] + Math.cos(a) * r, o[2] - 0.0075); B.bar(C.thread, q(0.031), q(0.038), i % 3 ? 0.0018 : 0.0036, 0.001, n); } K.clockHands(G, C.thread, o, n, 0.005, [[0.021, 0.0042, 0.0088], [0.034, 0.0026, 0.0100]]); }
     // four vents like the stops of an organ; one pulls them
     for (const x of [hw - 0.075, 0.150, -0.190, -hw + 0.075]) { const o = V(x, y - 0.110, fz - 0.026); B.lathe(C.bright, o, me, [[0.036, -0.02], [0.036, 0.006], [0.028, 0.008]], thin ? 10 : 20); B.disc(C.deep, add(o, me, 0.002), me, 0.029, thin ? 10 : 16); B.lathe(C.bright, V(x + 0.052, o[1] - 0.004, o[2]), me, [[0.004, 0], [0.004, 0.022], [0.011, 0.026], [0.009, 0.034], [0, 0.036]], 8); }
     // the lid before the lever: burr, inlaid with a line of steel; a knob, four keys
@@ -138,8 +138,6 @@
     CBZ.carHero.kanzler.rear(B, I, C, { thin: thin });
     B.hang(G); return G;
   }
-  let when = -1, hour = 12;
-  function live(pit) { const u = pit.userData; if (!u.hands) u.hands = [pit.getObjectByName("hand_h"), pit.getObjectByName("hand_m")]; const now = CBZ.now || 0; if (now !== when) { when = now; hour = CBZ.clock ? CBZ.clock.hour() : 12; } if (u.hands[0]) { u.hands[0].rotation.z = -(hour % 12) / 12 * 6.28319; u.hands[1].rotation.z = -(hour % 1) * 6.28319; } }
 
   let set = null, slim = null;
   function mats(trim) {
@@ -150,7 +148,7 @@
     if (thin && !slim) slim = Object.assign({}, set, { lens: null, glint: null }); if (thin && trim) slim.deep = slim.dark = slim.rib = trim; return thin ? slim : set;
   }
   CBZ.carHero.obelisk = {
-    pit: (I) => room(I, mats()), live: live, voice: "hush", door: ["door_open", "car_door_soft"], plateY: 0.432, handles: true,
+    pit: (I) => room(I, mats()), live: K.readHands, voice: "hush", door: ["door_open", "car_door_soft"], plateY: 0.432, handles: true,
     // ivory hide with oxblood under it and between
     cabin: { chair: "lounge", fill: "plain", hide: [0xeae0c8, "hide"], insert: [0xe3d7bc, "hide"], back: [0x5b1c1f, "hide"], thread: [0x7a1f24, "thread"], pipe: [0x6b1c21, "hide"], top: [0x541a1d, "hide"], low: [0xdccfb2, "hide"], band: [0x4a2a1c, "wood"],
       gauge: "quiet", vent: "none", mid: "bare", con: "tunnel", wheel: "thin", rim: [0x541a1d, "hide"], door: [0xe0d4b9, "hide"], doorTop: [0x541a1d, "hide"], doorMid: [0x4a2a1c, "wood"], carpet: [0x571a1d, "cloth"], head: [0x1a1826, "stars"], belt: [0x571a1d, "cloth"], badge: { sides: 4, tone: [0xd3d6da, "metal"] } },

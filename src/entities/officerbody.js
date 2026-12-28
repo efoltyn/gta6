@@ -153,40 +153,14 @@
     },
     mug: () => new THREE.Mesh(geo("mug", () => merged([[cyl(0.036, 0.092, 0, 0, 0, 14, 0.038), 0xe9e6dc], [cyl(0.0325, 0.002, 0, 0.0395, 0, 14), 0x3a2212], [new THREE.TorusGeometry(0.024, 0.0055, 6, 12).translate(0.052, 0, 0), 0xe9e6dc]])), vc()),
     bag: () => new THREE.Mesh(geo("bag", () => merged([[box(0.10, 0.13, 0.012, 0, 0, 0), 0xcfd5d6], [box(0.10, 0.012, 0.014, 0, 0.062, 0), 0xb3362a], [box(0.05, 0.03, 0.016, 0, -0.02, 0), 0x3b3f45]])), vc()),
-    shield: function () {
-      /* the standard 24 x 36 in curved polycarbonate body shield (world/
-         armorykit.js draws the ones in the gun room's rack): its convex face
-         out (+z), origin at the grip behind it */
-      const R = 0.95, W = 0.61, H = 0.915, half = W / 2 / R, gy = 0.42;
-      const root = new THREE.Group();
-      const pane = new THREE.Mesh(geo("shieldpane", () => new THREE.CylinderGeometry(R, R, H, 14, 1, true, -half, half * 2).translate(0, H / 2 - gy, -R + 0.077)),
-        mat("poly", { color: 0xcfe0e6, transparent: true, opacity: 0.26, side: THREE.DoubleSide, depthWrite: false }));
-      const word = new THREE.Mesh(geo("shieldword", () => new THREE.CylinderGeometry(R + 0.002, R + 0.002, 0.10, 8, 1, true, -0.20, 0.40).translate(0, 0.76 - gy, -R + 0.077)), wordMat());
-      const rim = new THREE.Mesh(geo("shieldrim", () => {
-        const P = [];
-        for (const y of [0.006, H - 0.006]) { const a = new THREE.TorusGeometry(R, 0.009, 5, 14, half * 2); a.rotateX(Math.PI / 2); a.rotateY(half - Math.PI / 2); a.translate(0, y - gy, -R + 0.077); P.push([a, 0x121315]); }
-        for (const s of [-1, 1]) P.push([cyl(0.009, H, Math.sin(s * half) * R, H / 2 - gy, Math.cos(half) * R - R + 0.077, 6), 0x121315]);
-        P.push([box(0.04, 0.30, 0.01, 0, 0, 0.065), 0x6d737a], [box(0.03, 0.03, 0.06, 0, -0.09, 0.035), 0x6d737a], [box(0.03, 0.03, 0.06, 0, 0.09, 0.035), 0x6d737a], [cyl(0.016, 0.21, 0, 0, 0, 8), 0x1a1a1a], [box(0.14, 0.06, 0.025, 0, 0.20, 0.052), 0x1b1c1e]);
-        return merged(P);
-      }), vc());
-      root.add(pane, word, rim); return root;
-    },
   };
   function mergedKeep(list) { const U = THREE.BufferGeometryUtils || CBZ.BGU, f = U && (U.mergeGeometries || U.mergeBufferGeometries); return f ? f.call(U, list) : list[0]; }
-  let _word = null;
-  function wordMat() {
-    if (_word) return _word;
-    const c = document.createElement("canvas"); c.width = 256; c.height = 64; const x = c.getContext("2d");
-    x.fillStyle = "#f4f6f8"; x.font = "bold 46px Arial, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("CERT", 128, 34);
-    _word = new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(c), transparent: true, side: THREE.DoubleSide, depthWrite: false }); _word._shared = true;
-    return _word;
-  }
   const POOL = {};
   function take(kind) {
     const L = POOL[kind] || (POOL[kind] = []);
     const o = L.pop() || BUILD[kind]();
     o.userData.kind = kind; o.userData.dynamic = true; o.visible = true;
-    o.traverse(function (m) { if (m.isMesh) { m.castShadow = kind === "shield" || kind === "board"; m.userData.dynamic = true; } });
+    o.traverse(function (m) { if (m.isMesh) { m.castShadow = kind === "board"; m.userData.dynamic = true; } });
     return o;
   }
   function give(o) {
@@ -518,28 +492,22 @@
       },
       end(S) { give(S.pen); S.pen = null; },
     },
+    // a riot shield on his arm (entities/shieldarm.js holds it, and lets go of it when he goes down): up or low, the stick beaten on its edge
     shield: {
       arms: "l", in: 0.35, out: 0.3, hold: true,
-      begin(S) { S.o3 = take("shield"); S.up = 0; S.tk = 0; S.tap = function () { S.tk = 0.34; S.hit = false; }; },
+      begin(S) { const RS = CBZ.riotShield; if (RS && !RS.held(S.ch)) RS.take(S.a, S.o.obj || "clear", { word: "CERT", seed: S.o.seed || 3 }); S.up = 0; S.tk = 0; S.tap = function () { S.tk = 0.34; S.hit = false; }; },
       step(S, dt) {
-        const ch = S.ch, m = upm(ch), sh = shoulderY(ch), O = S.o3, run = (ch._abSpd || 0) > 2.6;
-        S.up = ease(S.up, run || S.low ? 0 : 1, 6, dt); const k = S.up, bob = Math.sin((ch.phase || 0) * 2) * 0.010 * m;
+        const ch = S.ch, m = upm(ch), sh = shoulderY(ch), H = CBZ.riotShield.held(ch), run = (ch._abSpd || 0) > 2.6; if (!H) return false;
+        CBZ.riotShield.guard(ch, !(run || S.low)); S.up = H.up;
         if (S.tk > 0) { S.tk -= dt; if (S.tk < 0.17 && !S.hit) { S.hit = true; at(S.a, "thud", { ref: 9, volume: 0.8, gap: 0.05 }); } }
-        carry(ch, O);
-        const y = sh - (0.30 - 0.02 * k) * m;
-        O.position.set((0.17 - 0.07 * k) * m, y + bob, frontZ(ch, 0, y) + (0.20 + 0.06 * k + 0.16 * Math.sin(Math.PI * Math.min(1, S.kick || 0))) * m);
-        O.quaternion.setFromEuler(_e.set(-0.10 + (S.brace ? 0.08 : 0), 0.18 * (1 - k) + 0.05, 0));
-        ch.body.updateWorldMatrix(true, true);
-        O.localToWorld(_p.set(0, 0, 0)); _n.set(1, 0, 0).transformDirection(O.matrixWorld); _f.set(0, 0.1, 1).transformDirection(O.matrixWorld);
-        hand(S, "l", _p, _n, _f, "grip");
-        // the stick: up beside his ear, and onto the shield's edge to the step
+        // the stick: up beside his ear, and on to the shield's edge to the step
         const t = S.tk > 0 ? Math.sin(Math.PI * (1 - S.tk / 0.34)) : 0;
         bp(ch, (-0.27 + 0.14 * t) * m, sh + (0.02 - 0.05 * t) * m, frontZ(ch, 0, sh) + (0.08 + 0.13 * t) * m, _p);
         if (!run && !(S.a._vbS && S.a._vbS.st)) CBZ.charArmTo(ch, _p, "r", 0.35 * S.w);
-        S.want.bx = S.brace ? 0.12 : 0.05; S.want.nx = 0.02;
+        S.want.bx = 0.05; S.want.nx = 0.02;
         return true;
       },
-      end(S) { give(S.o3); S.o3 = null; },
+      end(S) { if (CBZ.riotShield) CBZ.riotShield.clear(S.ch); },
     },
     show: {                                                                         // what came out of his pocket, up where they can both see it
       arms: "r", in: 0.28, out: 0.32, eye: 0.42,

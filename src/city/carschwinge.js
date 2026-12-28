@@ -211,7 +211,6 @@
      two of them as big as plates. Bucket seats in the cloth of a lap rug. A lever in an open
      gate; a plate riveted beside it that says which one of the two this is. The dials are
      true: revolutions, speed, and the small ones petrol, water, oil. */
-  const DIAL = [["rpm", 0.094, 0.0, 9, 7], ["speed", 0.0, 0.0, 9, 3], ["water", -0.0, 0.0, 5, 0], ["oil", 0.0, 0.0, 5, 0], ["fuel", 0.0, 0.0, 5, 0]];
   function room(I, C) {
     const G = new THREE.Group(), B = new Bench(), W = I.wheel, fz = I.dashFaceZ, yd = I.dashTopY, hw = I.w / 2 - 0.085, z = fz - 0.034, n = thin ? 16 : 32;
     // the panel: painted like the car, a roll of hide over it
@@ -222,9 +221,9 @@
       const o = V(x, y, z - 0.004); B.lathe(C.bright, o, AFT, [[r * 1.17, 0], [r * 1.17, 0.014], [r * 1.07, 0.021], [r * 0.985, 0.012]], n); B.disc(C.dial, add(o, AFT, 0.003), AFT, r, n);
       const at = (a, q, h) => V(o[0] + Math.sin(a) * q, o[1] + Math.cos(a) * q, o[2] - (h || 0.004)), A = (t) => 2.36 - t * 4.712, sub5 = r > 0.05 && !thin ? 5 : 2;
       for (let i = 0; i <= m * sub5; i++) { const a = A(i / (m * sub5)), big = i % sub5 === 0; B.bar(name === "rpm" && i / (m * sub5) > 0.78 ? C.redInk : C.ink, at(a, r * (big ? 0.76 : 0.85)), at(a, r * 0.94), big ? r * 0.040 : r * 0.018, 0.001, AFT); }
-      if (r > 0.05 && !thin) for (let i = 0; i <= m; i++) { const c = at(A(i / m), r * 0.62); B.bar(C.ink, add(c, [0.0042, 0, 0]), add(c, [-0.0042, 0, 0]), 0.0085, 0.001, AFT); B.bar(C.dial, add(c, [0.0022, 0, -0.0004]), add(c, [-0.0022, 0, -0.0004]), 0.0040, 0.001, AFT); }      // (numerals, as big as one can read them)
       const h = new Bench(), g = new THREE.Group(); h.tri(C.ink, V(-r * 0.045, 0, 0), V(r * 0.045, 0, 0), V(0, r * 0.86, 0), AFT); h.tri(C.ink, V(-r * 0.045, 0, 0), V(r * 0.045, 0, 0), V(0, -r * 0.24, 0), AFT); h.lathe(C.ink, V(0, 0, 0), AFT, [[r * 0.11, 0], [r * 0.09, 0.005], [0, 0.006]], thin ? 7 : 12); h.hang(g); g.name = "hand_" + name; g.position.set(o[0], o[1], o[2] - 0.0065); G.add(g);
     }
+    if (!thin) { const T = { rpm: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"], speed: ["0", "20", "40", "60", "80", "100", "120", "140", "160", "180", "200"], water: ["40", "", "85", "", "130"], oil: ["0", "", "", "", "H"], fuel: ["E", "", "1/2", "", "F"] }, N = { rpm: "RPM x1000", speed: "MPH", water: "WATER \u00b0C", oil: "OIL", fuel: "FUEL" }; K.figures(G, "schwinge-figures", "#f2efe4", P5.map((q) => ({ o: V(q[1], q[2], z - 0.0086), r: q[3], text: T[q[0]], what: N[q[0]] }))); }
     // switches with a round end, a key, a horn-pull, the starter
     for (let i = 0; i < 5; i++) { const o = V(-0.215 - i * 0.036, yd - 0.072, z); if (o[0] < -hw + 0.03) break; B.lathe(C.bright, o, AFT, [[0.010, 0], [0.009, 0.006], [0.0035, 0.007], [0.0055, 0.024], [0, 0.028]], thin ? 6 : 10); } B.lathe(C.redInk, V(-0.222, yd - 0.030, z), AFT, [[0.013, 0], [0.013, 0.008], [0, 0.010]], thin ? 8 : 14); B.lathe(C.bright, V(-0.262, yd - 0.030, z), AFT, [[0.014, 0], [0.012, 0.010], [0, 0.011]], thin ? 8 : 14); B.bar(C.bright, V(-0.262, yd - 0.030, z - 0.010), V(-0.262, yd - 0.030, z - 0.036), 0.004, 0.018, UP);
     // THE PLATE: number two
@@ -242,12 +241,7 @@
   // a figure two, h high, drawn with one stroke: o its middle, u to the right as one reads it, n out
   function two(B, mat, o, h, u, n, w) { const at = (x, y) => add(add(o, u, x * h), UP, y * h), L = []; for (let i = 0; i <= 8; i++) { const a = 2.75 - i / 8 * 3.35; L.push(at(Math.cos(a) * 0.25, 0.24 + Math.sin(a) * 0.25)); } L.push(at(-0.27, -0.46), at(0.28, -0.46)); for (let i = 0; i + 1 < L.length; i++) B.bar(mat, L[i], L[i + 1], w, 0.0012, n); }
 
-  function live(pit, car) {
-    const u = pit.userData; if (!u.h) u.h = DIAL.map((d) => pit.getObjectByName("hand_" + d[0])); if (!u.h[0] || !car) return;
-    const F = CBZ.vehicleFuel ? CBZ.vehicleFuel(car) : null, full = F && (F.capacity || F.max || 60), Q = car._parts, runs = !!car.player || (car.v || 0) !== 0;
-    const T = [runs ? 0.10 + clamp(car._rev || 0, 0, 1) * 0.80 : 0, clamp(Math.abs(car.v || 0) / 90, 0, 1), runs ? 0.48 + (Q ? Q.cool || 0 : 0) * 0.5 : 0.04, runs ? 0.62 * (1 - (Q ? Q.oil || 0 : 0)) : 0, F && full ? (F.litres != null ? F.litres : full) / full : 0.7];
-    for (let i = 0; i < 5; i++) if (u.h[i]) u.h[i].rotation.z = -(2.36 - clamp(T[i], 0, 1) * 4.712);
-  }
+  const live = (pit, car) => K.readHands(pit, car, { rpm: 10, speed: 200 });
 
   /* ---- THE ENGINE: eight in a row, laid over to the right so that the hood could close.
      Along its left the inlet: eight bent trumpets out of one long drum of alloy. */

@@ -437,7 +437,7 @@
     }
     // the cockpit inside: coaming, panel (one big touchscreen), the US16E seat, the pilot in a Gen III HMDS helmet
     put("body", [at(box(0.70, 0.14, 0.45), 0, 2.36, 4.55), at(box(0.62, 0.30, 0.06), 0, 2.30, 4.33, 0.35)], C.dark);
-    put("body", at(box(0.52, 0.17, 0.03), 0, 2.33, 4.30, 0.35), 0x203040, "lamp");
+    put("body", at(box(0.52, 0.17, 0.03), 0, 2.33, 4.30, 0.35), 0x06090c);      // (dark: nobody is flying her)
     put("body", [at(box(0.54, 0.12, 0.56), 0, 2.02, 3.40), at(box(0.54, 0.80, 0.15), 0, 2.42, 3.02, -0.22), at(box(0.40, 0.22, 0.18), 0, 2.76, 2.92, -0.22),
       at(box(0.06, 0.36, 0.5), 0.29, 2.20, 3.30), at(box(0.06, 0.36, 0.5), -0.29, 2.20, 3.30)], C.seat);
     for (const side of [-1, 1]) {

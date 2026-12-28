@@ -85,7 +85,9 @@ for (const online of [false, true]) {
 // A sustained crouch used to pass the pose-change test and become the
 // reference stride for unrelated people of the same build and speed.
 function runner() {
-  return C.makeCharacter({build:"f", skin:0xaa7755, torso:0x233973, arms:0x233973, legs:0x333333, shoes:0x111111});
+  const ch = C.makeCharacter({build:"f", skin:0xaa7755, torso:0x233973, arms:0x233973, legs:0x333333, shoes:0x111111});
+  C.walkStyle.know(ch, {style:"easy", seed:1});             // (a stride is lent between people who walk alike)
+  return ch;
 }
 const ch = runner();
 const speed = 6.3;

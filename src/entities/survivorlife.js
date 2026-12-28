@@ -157,7 +157,6 @@
     L.act = null; b._held = false;
     if (D.end) D.end(b, L, a);
     if (b.isMe) return;                                    // (you get up by yourself)
-    if (L.phone) phoneAway(b);
     if (!now && !D.stands && a.k !== "rise") { L.act = { k: "rise", t: 0, pose: "rise", kk: 0, dur: 0.55 + 0.5 * L.seed + (L.limp > 0.2 ? 0.5 : 0) }; b.target.set(b.pos.x, 0, b.pos.z); }
     else { BP.release(b.char); if (b.char && D.stands) b.char.pose = null; L.offT = C.T; }
   }
@@ -1479,11 +1478,12 @@
       const d = Math.min(b._poseDt, 0.1);
       if (ch.legHurt) { L.stash = ch.legHurt; ch.legHurt = null; }
       ch._svP = L.seed * 6.283;
-      if (D.stands) { BP.release(ch); ch.pose = a.row; if (L.stash && a.k === "carried") { ch.legHurt = L.stash; L.stash = null; } CBZ.animChar(ch, b.speed, d); BP.finish(ch, d); if (a.row === "svTell") phoneUp(b, L, ch); }
+      if (D.stands) { BP.release(ch); ch.pose = a.row; if (L.stash && a.k === "carried") { ch.legHurt = L.stash; L.stash = null; } if (a.row === "svTell") phoneUp(b, ch, "ear"); CBZ.animChar(ch, b.speed, d); BP.finish(ch, d); }
       else {
         O.speed = b.speed; O.seed = L.seed; O.t = a.t; O.k = a.kk; O.side = a.k === "comfort" ? a.side : L.limpSide || 1; O.look = 0; O.phase = a.phase || 0; O.rate = 0; O.lift = 0; O.lh = a.lh || null; O.rh = a.rh || null;
         BP(ch, a.pose, d, O);
-        if (a.pose === "phone") { phoneUp(b, L, ch); const H = CBZ.human && CBZ.human.phoneHold; if (H) H(ch, "ear", { arm: "r", k: Math.min(1, d * 9) }); }
+        if (a.pose === "phone") phoneUp(b, ch, "ear");
+        if (ch._carry || ch._carryHome) { CBZ.carry.arms(ch, d, 0); CBZ.carry.frame(ch, d); }            // (nobody else animates him now)
       }
     }
     return true;
@@ -1508,8 +1508,7 @@
     else if ((!want || want === "svWade") && L.bond && L.bond.kind !== "friends" && !b.swim) want = inHand(b, L, ch) || want;
     if (!want && L.old && !b.swim && b.state !== "flee") want = "svOld";
     if (want) { ch.pose = L.posed = want; } else if (L.posed) { if (ch.pose === L.posed) ch.pose = null; L.posed = null; }
-    if (want !== "svFilm" && L.phone) phoneAway(b);
-    if (want === "svFilm") phoneUp(b, L, ch);
+    if (want === "svFilm") phoneUp(b, ch, "film");
   }
   // his arm over the head of whoever he is with: the far shoulder of them
   function overHim(b, L, ch) {
@@ -1548,21 +1547,12 @@
     ch.body.rotation.y = damp(ch.body.rotation.y, clamp(r, -0.45, 0.45) * beat, 7, Math.max(dt, 1 / 60));
   }
 
-  // ---- the phone ------------------------------------------------------------
-  const pool = [];
-  function phoneUp(b, L, ch) {
-    if (L.phone || !CBZ.human || !CBZ.human.phoneSeat) return;
-    const c = CBZ.camera && CBZ.camera.position; if (c && Math.hypot(c.x - b.pos.x, c.z - b.pos.z) > 45) return;
-    let p = pool.find((q) => !q.parent);
-    if (!p) {
-      if (pool.length >= 10) return;
-      if (CBZ.phoneBuildProp) { try { p = CBZ.phoneBuildProp(); } catch (e) { p = null; } }
-      if (!p) { p = new THREE.Group(); const body = new THREE.Mesh(CBZ.boxGeom(0.105, 0.215, 0.013), CBZ.cmat(0x17181c)), glass = new THREE.Mesh(CBZ.boxGeom(0.095, 0.2, 0.003), CBZ.cmat(0x9fb6c9, { emissive: 0x6f8ba3, ei: 0.7 })); glass.position.z = 0.008; p.add(body, glass); }
-      pool.push(p);
-    }
-    p.visible = true; L.phone = p; CBZ.human.phoneSeat(ch, p, { arm: "r" });
+  // ---- the phone: his own (entities/carry.js), asked for on every step it is wanted ------------------------------------------------
+  function phoneUp(b, ch, how) {
+    const c = CBZ.camera && CBZ.camera.position; if (!CBZ.carry || !CBZ.carry.phone || (c && Math.hypot(c.x - b.pos.x, c.z - b.pos.z) > 45)) return;
+    CBZ.carry.phone(ch, how, { side: "r" });
   }
-  function phoneAway(b) { const L = b.life, p = L.phone; L.phone = null; if (p && p.parent) p.parent.remove(p); if (b.char && CBZ.human && CBZ.human.phoneHold && CBZ.human.phoneHold.release) CBZ.human.phoneHold.release(b.char, "r"); }
+  function phoneAway(ch) { if (ch && ch._phone && CBZ.carry) CBZ.carry.drop(ch, ch._phone.obj, { leave: true }); }
 
   // ---- struck down, or dead: nothing of what he was doing is left on him -------
   function knocked(b) {
@@ -1570,7 +1560,7 @@
     if (!L.wasBusy) { L.wasBusy = true; L.knockT = C.T; }
     if (L.go) dropGo(L);
     L.then = null; L.sup = null; L.pose = null;
-    if (L.phone) phoneAway(b);
+    phoneAway(b.char);
     if (L.act) {
       if (L.act.k === "pinned" && !b.dead) { if (b._phys) { b._phys.down = 0; b._phys.air = false; b._phys.kx = b._phys.kz = 0; } if (CBZ.bodyFall && CBZ.bodyFall.clear) CBZ.bodyFall.clear(b); return; }
       stop(b, true); if (L.act) stop(b, true);
@@ -1608,7 +1598,7 @@
   function clean(b) {
     const L = b.life, ch = b.char;
     untie(b);
-    if (L && L.phone) phoneAway(b);
+    phoneAway(ch);
     if (ch) {
       if (L && L.act || BP.on(ch)) BP.wipe(ch);
       ch.pose = null; clearHands(ch); ch._svK = ch._svWf = ch._svWs = undefined; if (ch.legHurt && ch.legHurt._sv) ch.legHurt = null; ch._svLk = 0;

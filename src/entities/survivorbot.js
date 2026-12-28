@@ -129,8 +129,9 @@
     g.position.copy(b.pos); g.rotation.set(0, b.group.rotation.y, 0); g.visible = true;
     b._rigSlot = slot; b.char = slot.ch; b.group = g; b.pos = g.position;
     if (root && g.parent !== root) root.add(g);
-    // the same person every match has the same stride: nobody marches in step
+    // the same person every match has the same stride and his own walk: nobody marches in step
     slot.ch.phase = b.reactivity * 6.283;
+    if (CBZ.walkStyle) CBZ.walkStyle.know(slot.ch, { seed: b.reactivity * 997 });
     return slot;
   }
   /* A rig goes back in the closet only as it was made. A body that fell, was
@@ -320,16 +321,11 @@
 
   // what a hundred people on a holiday island have on: worn cotton and denim,
   // with the odd loud shirt (it was fourteen neons, top and trousers alike)
-  const SKIN = [0xf0c39a, 0xe8b58c, 0xc08a5a, 0x8a5a3a, 0x6b4a32, 0xd8a177, 0xf2cbb0];
-  const HAIR = [0x2a2018, 0x4a3526, 0x121315, 0x7a4a2e, 0x222222, 0x3a261a, 0x94764e, 0x743c24, 0xb9b1a6];
   const OUTFIT = [0xd4d1c8, 0xe0d4ba, 0x989b9e, 0x3b3e43, 0x1f2023, 0x243049, 0x4b6584, 0x7a9dbd, 0x5b5f3a, 0x2f4d3a,
                   0x2f6f73, 0x6d2430, 0x9c2f2b, 0xa4532f, 0xbf8f35, 0x553a5c, 0xb87f86, 0xd9772b];
   const PANTS = [0x3a4f6e, 0x2a374f, 0x1f2738, 0x202124, 0x57595d, 0x94805d, 0x4c4b38, 0x4a3a2c];
   function pick(a, r) { return a[(r * a.length) | 0]; }
-  // half the island is women: it was a hundred men, thirty of them called Mia
-  const WOMEN = new Set(["Mia", "Ava", "Zoe", "Ivy", "Ada", "Cleo", "Yuki", "Nina", "Wren", "Iris", "Vera", "Luna", "Ona", "Lux", "Esme", "Faye",
-    "Indira", "Pia", "Suki", "Mara", "Tess", "Anya", "Lena", "Quinn", "Dahlia", "Noor", "Vivi", "Saoirse", "Wynn", "Sol"]);
-  const HAIR_F = ["long", "long", "pony", "bob", "bun"], BEARD = ["stubble", "stubble", "full", "goatee"];
+  // half the island is women: it was a hundred men, thirty of them called Mia (whose name: entities/heritage.js nameIsHers, and he is of the people it is from)
 
   // ---- survivor NAMES (so the lobby reads like 100 real players, not props) ----
   const FIRST = [
@@ -345,14 +341,9 @@
 
   function makeBot(x, z, r, root) {
     const outfit = pick(OUTFIT, r());
-    const skin = pick(SKIN, r());
-    const name = pickName(r), fem = WOMEN.has(name.split(" ")[0]);
-    const swim = CBZ.beachSwimwear ? CBZ.beachSwimwear(r, skin, HAIR) : null;   // Shark Sim: swimwear (city/beach.js)
-    const spec = swim || {
-      legs: pick(PANTS, r()), torso: outfit, collar: outfit, arms: outfit,
-      skin: skin, hair: pick(HAIR, r()), shoes: 0x2b2b2b, build: fem ? "f" : "m",
-      hairStyle: fem ? pick(HAIR_F, r()) : undefined, beard: !fem && r() < 0.3 ? pick(BEARD, r()) : undefined,
-    };
+    const name = pickName(r), who = CBZ.somebody((r() * 0x7fffffff) | 0, { name: name, fem: CBZ.nameIsHers(name), age: [19, 66] }), skin = who.skin;
+    const swim = CBZ.beachSwimwear ? CBZ.beachSwimwear(r, who) : null;   // Shark Sim: swimwear (city/beach.js)
+    const spec = swim || Object.assign({ legs: pick(PANTS, r()), torso: outfit, collar: outfit, arms: outfit, shoes: 0x2b2b2b }, who);
     const gy = CBZ.surv ? CBZ.surv.floorAt(x, z) : 0;
     const at = new THREE.Group();                    // where he stands until his own rig carries it (wearRig, below)
     at.position.set(x, gy, z);
@@ -374,7 +365,9 @@
     if (!swim && CBZ.survWear) {
       // real garments, dealt by his own hash (no draw of the match's stream). The flat colours are the same
       // cloth, for the shoulders and the gore; whoever is dressed as a pensioner is one.
-      const h = hmix(hidOf(b), 23), id = CBZ.survWear.pick(h, fem, SKIN.indexOf(skin)), rec = CBZ.survWear.rec(id);
+      const h = hmix(hidOf(b), 23), ramp = CBZ.SKIN_TONES || [skin], lum = (c) => (c >> 16 & 255) * 0.3 + (c >> 8 & 255) * 0.59 + (c & 255) * 0.11;
+      let tone = 0; for (let i = 1; i < ramp.length; i++) if (Math.abs(lum(ramp[i]) - lum(skin)) < Math.abs(lum(ramp[tone]) - lum(skin))) tone = i;
+      const id = CBZ.survWear.pick(h, who.build === "f", tone), rec = CBZ.survWear.rec(id); if (CBZ.survWear.bare(id)) spec.skin = b.skin = ramp[tone];
       if (rec) {
         const c = rec.colors;
         spec.fit = id; spec.torso = spec.arms = b.outfit = c.torso; spec.collar = c.collar; spec.legs = c.legs; spec.shoes = c.shoes;
@@ -572,8 +565,12 @@
     if (CBZ.survLife && survOn()) CBZ.survLife.begin(CBZ.bots);               // who came with whom (entities/survivorlife.js)
     crowdReset();
     for (let i = 0; i < CBZ.bots.length; i++) joinBrain(CBZ.bots[i]);
-    // one spare body of every build among them practises the walks (gait.js practise)
-    if (CBZ.gait && CBZ.gait.practise) for (let i = 0; i < CBZ.bots.length; i++) if (CBZ.gait.shareKey(CBZ.bots[i].char)) CBZ.gait.practise(makeCharacter(CBZ.bots[i]._spec));
+    // spare bodies practise the walks most of them have (gait.js practise; the rest are learnt from the crowd)
+    if (CBZ.gait && CBZ.gait.practise) {
+      const many = new Map();
+      for (const b of CBZ.bots) { const k = CBZ.gait.shareKey(b.char); if (k) { const m = many.get(k); if (m) m.n++; else many.set(k, { n: 1, b }); } }
+      for (const m of [...many.values()].sort((p, q) => q.n - p.n).slice(0, 4)) CBZ.gait.practise(makeCharacter(m.b._spec), m.b.char.gait);
+    }
     CBZ.crowdReady(350);
     woundsReady();
   };
@@ -718,7 +715,7 @@
      clock says you plainly cannot get there, which is what stops a body
      walking into a rock for the rest of the match). */
   function committed(b) {
-    if (b.pause < -45) return false;                 // gave up: it cannot get there
+    if (b.pause < -75) return false;                 // gave up: it cannot get there
     const dx = b.target.x - b.pos.x, dz = b.target.z - b.pos.z;
     return dx * dx + dz * dz >= 1;                   // still on its way
   }
@@ -1395,55 +1392,24 @@
         const ring = CBZ.sharkSimShoreRing;   // shark sim: the crowd lives on the sand
         const a = brnd() * 6.28;
         if (ring) {
-          /* ONE DRAW, SHAPED, THREE BANDS. Uniform across the whole band put as
-             many people out at the deep edge as on the dry sand, which reads as
-             a crowd that has waded into the sea for no reason. Still exactly ONE
-             brnd(): the draw COUNT is match state (see above), so the shape may
-             change and the count may not.
+          /* ONE DRAW, SHAPED, THREE BANDS: the dry sand, the shallows as far as the
+             ring's end (r1, mid-thigh at the deepest) and, for the top of the draw, a
+             swim past the shelf at a radius searched for against the depth oracle the
+             mover steers by. Exactly ONE brnd(): the draw COUNT is match state.
 
-             THE THIRD BAND IS NEW AND IT IS THE POINT. The published ring stops
-             at r1 = waterline + 9 m, and this foreshore is 0.83 m deep at
-             waterline + 8 — so the deepest anyone ever stood was mid-thigh and
-             NOT ONE PERSON IN THIS MODE COULD EVER HAVE BEEN SWIMMING, whatever
-             the mover underneath them did. A beach where nobody is out of their
-             depth is not a beach, and a shark game whose entire larder is
-             standing in a foot of water has no sea in it. So the top of the
-             draw goes swimming — 1% of it for a body that is already wet,
-             0.1% for one on the sand — at a radius searched for against the same
-             depth oracle the mover steers by rather than guessed.
-
-             WHO SWIMS DEPENDS ON WHETHER THEY ARE ALREADY WET, which is both
-             the obvious human fact and the only version of this that WORKS. A
-             flat 1% across the whole crowd was measured on a real match: three
-             outstanding swim legs and ONE person actually off their feet in
-             sixty seconds, because the pick is spread over ninety-nine bodies
-             of whom eighty are on dry sand thirty metres from water they would
-             have to walk to. Somebody standing waist-deep is six metres from
-             the shelf and has already made the decision, so the wet band draws
-             it at 5% and the towels at 0.5%.
-
-             THOSE TWO NUMBERS ARE A RATE, NOT A SHARE, and they were solved
-             against the measured crowd rather than picked. With legs that now
-             run to completion a body decides about once every eight seconds,
-             so forty survivors make ~5 decisions a second, a quarter of them
-             from bodies already in the water: 1.25*0.05 + 3.75*0.005 = 0.08
-             swim legs a second. A round trip out past the shelf and back is
-             about fifty seconds, so the sea holds ~4 swimmers at a time — a
-             handful off a busy beach. The first cut of this used a SEVENTH of
-             every draw and made the whole beach a regatta.
-
-             AND THE SHARE IS SELF-LIMITING, which matters because a swim leg is
-             not like any other: every other leg is abandoned and re-rolled
-             inside ~1.7 s, while a swim leg HOLDS until the body arrives (see
-             committed()) and the round trip is most of a minute. So a small
-             share of the DRAW is a large share of the SEA — the first cut of
-             this used a seventh and turned the whole beach into a regatta.
-             The dry/wet split below (0.66) is the number that was already here. */
+             WHO SWIMS DEPENDS ON WHETHER HE IS WET ALREADY: he stands six metres from
+             the shelf, the man on his towel thirty from the water. The two shares are a
+             RATE: at a stroll a leg lasts about twelve seconds, so forty survivors
+             decide some 3.4 times a second, a quarter of them wet: 0.85 * 0.075 + 2.55 *
+             0.0075 = 0.08 swim legs a second, and a round trip of fifty seconds keeps
+             about four people in the sea. A swim leg is held until he arrives
+             (committed()), every other one can be dropped, so a small share of the draw
+             is a large share of the sea. */
           const u = brnd();
           const wl = ring.wl != null ? ring.wl : ring.r1;
           const dry = Math.max(0.5, wl - 0.5 - ring.r0);
           const wet = Math.max(0.5, ring.r1 - wl + 0.5);
-          const swimU = b.wet ? 0.95 : 0.995;     // see above: wet bodies swim
+          const swimU = b.wet ? 0.925 : 0.9925;     // see above: wet bodies swim
           /* THE BEARING IS RELATIVE TO THE BODY, NOT TO THE ISLAND, and this is
              the other half of the arrival fix below.
 
@@ -1533,7 +1499,8 @@
     // body with a shark behind it is at the top of that scale by definition.
     const running = b.state === "flee" || b.state === "panic";
     // (a job in hand has its own pace: systems/surv_crew.js. A bad leg slows that too)
-    const spd = (b._errand ? b._errand.speed : running ? b.baseSpeed * (1.55 + 0.6 * (b.urg || 0)) : (b.state === "move" ? b.baseSpeed * 1.25 : b.baseSpeed)) * (life ? life.pace(b) : 1);
+    const spd = (b._errand ? b._errand.speed : running ? b.baseSpeed * (1.55 + 0.6 * (b.urg || 0)) : b.state === "move" ? b.baseSpeed * 1.25
+      : CBZ.walkStyle && b.char ? CBZ.walkStyle.stroll(b.char, b.baseSpeed) : b.baseSpeed) * (life ? life.pace(b) : 1);      // nowhere to be: his own walk (entities/gait.js)
     if (botTraverse(b, dt, spd)) { MV.reset(m, b.pos); return; }
     const dx = b.target.x - b.pos.x, dz = b.target.z - b.pos.z;
     const dist = Math.hypot(dx, dz);
@@ -1910,7 +1877,12 @@
   function prepare() {
     if (!CBZ.gait || !CBZ.gait.practise) return;
     _titleT++;
-    if (_titleT === 41 || _titleT === 42) { CBZ.gait.practise(makeCharacter({ build: _titleT === 41 ? "m" : "f", torso: 0x445566, arms: 0x445566, legs: 0x223344, shoes: 0x2b2b2b, skin: 0xc08a5a, hair: 0x221a14 })); return; }
+    if (_titleT === 41 || _titleT === 42) {
+      // (the plain walk of each build: it stands in for every other until that one is known)
+      const ch = makeCharacter({ build: _titleT === 41 ? "m" : "f", torso: 0x445566, arms: 0x445566, legs: 0x223344, shoes: 0x2b2b2b, skin: 0xba8b6f, hair: 0x221a14 });
+      if (CBZ.walkStyle) CBZ.walkStyle.know(ch, { style: "easy", seed: 1 });
+      CBZ.gait.practise(ch); return;
+    }
     // the falls first: the first blast has nobody to borrow one from
     if (rehearseFall()) return;
     if (!CBZ.gait.practiseStep(24)) _titleT = -1;

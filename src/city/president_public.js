@@ -1152,25 +1152,16 @@
     setPose(ped, "pubFlag");
     if (CBZ.heldPropWatch) { try { CBZ.heldPropWatch(ped); } catch (e) {} }
   }
-  // THE BULLHORN: a protest leader's megaphone. Origin = the fist on the
-  // handle, +z = the way the horn speaks; poses.js pubBullhorn holds it at
-  // the mouth every frame (mob.js draws the same thing instanced)
-  let _bhHorn = null, _bhGrip = null;
+  // THE BULLHORN: a protest leader's megaphone (city/carryitems.js), at his mouth in his right hand
+  // (entities/carry.js; mob.js draws the same model instanced)
   function giveBullhorn(ped) {
-    if (!ped || !ped.group) return;
-    if (!_bhHorn) {
-      _bhHorn = new THREE.CylinderGeometry(0.105, 0.045, 0.28, 10);
-      _bhHorn.rotateX(Math.PI / 2);                 // the wide mouth to +z
-      _bhGrip = new THREE.BoxGeometry(0.035, 0.12, 0.045);
-    }
-    const pr = new THREE.Group();
+    const pr = ped && ped.group && CBZ.carry ? CBZ.carry.model("bullhorn") : null, ch = pr && ped.char;
+    if (!pr) return;
     pr.name = "bullhorn";
-    const horn = new THREE.Mesh(_bhHorn, cm(0xe6e1d3)); horn.position.set(0, 0.075, 0.13); pr.add(horn);
-    const grip = new THREE.Mesh(_bhGrip, cm(0x26282c)); grip.position.set(0, 0.0, 0.05); pr.add(grip);
-    pr.position.set(0, 1.5, 0.3);
-    ped.group.add(pr);
+    if (!ch) { pr.position.set(0, 1.5, 0.3); ped.group.add(pr); }
+    else if (!CBZ.carry(ch, pr, { side: "r", now: true, onDrop: function () { return !!(CBZ.dropHeldProp && CBZ.dropHeldProp(ped, null)); } })) return;
     ped._pubProp = pr;
-    if (ped.char) { ped.char._pubProp = pr; ped.char._pubPropKind = "bullhorn"; ped.char._pubPh = Math.random() * 6; }
+    if (ch) { ch._pubProp = pr; ch._pubPropKind = "bullhorn"; ch._pubPh = Math.random() * 6; }
     setPose(ped, "pubBullhorn");
     if (CBZ.heldPropWatch) { try { CBZ.heldPropWatch(ped); } catch (e) {} }
   }
@@ -4374,7 +4365,45 @@
   // ============================================================
   //  §9  DEATH, PANIC, EVACUATION
   // ============================================================
-  function evacuate() {
+  /* OFF THE STAGE ON HIS OWN LEGS. An NPC President under fire is got out of there by
+     his people (city/brain_protection.js has the body man's hands on him, the rest
+     round the two of them): away from the shot, over ground that is open, and back
+     behind his desk once he is out of everybody's sight. */
+  const OUT = { ped: null, x: 0, z: 0, t: 0 };
+  function getOut(ped, at) {
+    const PR = CBZ.protection, p = ped && ped.pos;
+    if (!p || ped.dead || !PR || !PR.order || (p.y || 0) > 1.2 || !CBZ.queryCollidersInto) return false;
+    const base = at && (at.x || at.z) ? Math.atan2(p.x - at.x, p.z - at.z) : (ped.group ? ped.group.rotation.y : 0) + Math.PI, hit = [];
+    let best = null, bs = 0;
+    for (let i = 0; i < 9; i++) {
+      const a = base + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.35, sx = Math.sin(a), sz = Math.cos(a);
+      let d = 2;
+      for (; d < 46; d += 2.5) {
+        const x = p.x + sx * d, z = p.z + sz * d;
+        hit.length = 0;
+        if (CBZ.cityWaterAt && CBZ.cityWaterAt(x, z)) break;
+        CBZ.queryCollidersInto(x, z, 1.4, hit);
+        if (hit.some(function (c) { return x > c.minX - 0.6 && x < c.maxX + 0.6 && z > c.minZ - 0.6 && z < c.maxZ + 0.6 && (c.y0 == null || (c.y0 < 1.6 && c.y1 > 0.35)); })) break;
+      }
+      const s = d - Math.abs(i) * 1.2;
+      if (s > bs) { bs = s; best = { x: p.x + sx * Math.max(1, d - 3), z: p.z + sz * Math.max(1, d - 3) }; }
+    }
+    if (!best || bs < 9) return false;
+    OUT.ped = ped; OUT.x = best.x; OUT.z = best.z; OUT.t = 0;
+    ped.staffPost = null; ped.controlled = true; ped.state = "walk"; ped.path = null;
+    return true;
+  }
+  function tickOut(dt) {
+    const q = OUT.ped, PR = CBZ.protection;
+    OUT.t += dt;
+    if (!q || q.dead || !NPCP.away || !PR) { OUT.ped = null; return; }
+    if (OUT.t > 16 || (OUT.t > 3 && PR.offstage && PR.offstage(q.pos.x, q.pos.z, q.pos.y || 0, false))) { OUT.ped = null; PR.release(q); q.speed = 0; npcHome(); return; }
+    // (down where he stands for a second first, with a man over him)
+    if (OUT.t < 1.1) { PR.order(q, q.pos.x, q.pos.z, 0.4, null); return; }
+    q.state = "walk";
+    PR.order(q, OUT.x, OUT.z, distXZ(q.pos, OUT.x, OUT.z) > 1.5 ? 3.9 : 1.2, null);
+  }
+  function evacuate(why, from) {
     const L = APP.live;
     const P = CBZ.player;
     if (L) {
@@ -4382,7 +4411,7 @@
       if (L.item.kind === "speech") {
         if (st) panicAll(st.x, st.z);
         if (L.who === "player" && P && P.pos && onBalcony(P.pos)) movePlayer(B.inside.x, B.inside.y + 0.02, B.inside.z, Math.PI);
-        if (L.who === "npc" && L.npcPlaced) npcHome();
+        if (L.who === "npc" && L.npcPlaced) { L.npcPlaced = false; if (!getOut(L.ped || NPCP.ped, from)) npcHome(); }
       }
       endLive("panic", "evacuate");
       return true;
@@ -4442,6 +4471,7 @@
     tickCrowdPoses(dt);
     if (WALKING.length) tickWalkIn(dt);
     if (PANIC.length) tickPanic(dt);
+    if (OUT.ped) tickOut(dt);
     if (APP.live) tickLive(dt);
     if (T4 > 0) return;
     const step = 0.25 - T4;

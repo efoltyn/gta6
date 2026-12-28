@@ -141,7 +141,7 @@
   function pit(I, C) {
     const B = new Bench(), g = new THREE.Group(), n = phone ? 12 : 30, o = V(0, I.dashTopY + 0.026, I.dashFaceZ + 0.010), d = unit([0, 0.25, -1]), hand = (a) => unit([Math.sin(a), Math.cos(a), Math.cos(a) * 0.25]);
     B.lathe(C.champ, V(0, I.dashTopY - 0.022, o[2] + 0.012), [0, 1, 0], [[0.030, 0], [0.026, 0.010], [0.014, 0.022]], n); B.lathe(C.champ, o, d, [[0.030, -0.040], [0.044, -0.026], [0.049, 0.004], [0.045, 0.011], [0.041, 0.007]], n); B.disc(C.dial, add(o, d, 0.005), d, 0.041, n);
-    for (let i = 0; i < 12; i++) { const a = hand(i / 12 * 6.28319), c = add(o, d, 0.0062); B.bar(C.white, add(c, a, 0.031), add(c, a, 0.038), i % 3 ? 0.0018 : 0.0036, 0.0008, d); } for (const [a, r] of [[-0.95, 0.020], [1.05, 0.030]]) { const c = add(o, d, 0.0075); B.bar(C.white, c, add(c, hand(a), r), 0.0026, 0.0008, d); }
+    for (let i = 0; i < 12; i++) { const a = hand(i / 12 * 6.28319), c = add(o, d, 0.0062); B.bar(C.white, add(c, a, 0.031), add(c, a, 0.038), i % 3 ? 0.0018 : 0.0036, 0.0008, d); } K.clockHands(g, C.white, o, d, 0.004, [[0.020, 0.0030, 0.0075], [0.030, 0.0022, 0.0088]]);
     B.hang(g); return g;
   }
 
@@ -164,7 +164,7 @@
     gauge: "twin", lip: [0xcfc3a4, "metal"], vent: "round", mid: "bare", con: "bridge", gate: false, wheel: "three", rim: [0x14271f, "hide"], spokes: [0xcfc3a4, "metal"], door: [0x8a5528, "hide"], doorTop: [0x14271f, "hide"], doorMid: [0x9a6534, "quilt"],
     carpet: [0x15261f, "cloth"], head: [0x8a5528, "hide"], belt: [0x6b4322, "cloth"], metal: [0xcfc3a4, "metal"], badge: { sides: 24, tone: [0x0c1f3a, "gloss"] } };
   CBZ.carHero.meridian = {
-    wheel: wheel, motor: { kind: "v12" }, pit: (I) => pit(I, mats()), voice: "v12", plateY: 0.505, caliper: 0xa88a4a, handles: true, cabin: room, mine: weather, near: (p, car, body) => weather(car, body),
+    wheel: wheel, motor: { kind: "v12" }, pit: (I) => pit(I, mats()), live: K.readHands, voice: "v12", plateY: 0.505, caliper: 0xa88a4a, handles: true, cabin: room, mine: weather, near: (p, car, body) => weather(car, body),
     spec: function (S, b) {
       S.open = true; S.sculpt = sculpt; S.sweep = sweep; S.soft = S.round = true; S.openNose = true; S.hoodXk = 0.86; S.hoodLip = 0.44; S.lidCut = { y: 0.575, x: 0.560 }; S.trackHalf = 0.972 - 0.022 - b.WW / 2; S.wipers = false; S.sillPaint = true;
       S.hoodKeys = [[1.48, 0.822], [1.95, 0.752], [2.24, 0.688]]; S.beltKeys = [[-0.05, 0.892], [-0.60, 0.900], [-1.42, 0.930]]; S.deckKeys = [[-2.20, 0.895]];

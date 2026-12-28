@@ -447,27 +447,22 @@
     pg.rotation.y = 0.5;
     B.group.add(pg);
     mesh(roundBox(0.07, 0.011, 0.145, 0.0045, 2), mats().black, pg, 0, 0, 0);
-    const scr = new THREE.MeshBasicMaterial({ color: 0x222222, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
-    scr.toneMapped = false;
+    // painted when it rings, stops, or the minute turns (core/clockface.js)
+    const ph = B.phone = { g: pg, scr: null, ringing: false, from: "", onAnswer: null, t: 0, base: { x: PHONE_AT.x, z: PHONE_AT.z, ry: 0.5 } };
+    const scr = ph.scr = CBZ.clock.screen(360, 740, function (cc) {
+      const K = paperKit();
+      if (K && K.phone) K.phone({ state: ph.ringing ? "ringing" : "idle", from: ph.from }, { canvas: cc.canvas });
+      else { cc.fillStyle = "#050607"; cc.fillRect(0, 0, 360, 740); }
+    }, { toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    scr.map.anisotropy = aniso();
     B.ownMats.push(scr);
     const sm = mesh(new THREE.PlaneGeometry(0.062, 0.128), scr, pg, 0, 0.0075, 0, -Math.PI / 2, 0, 0);
     sm.receiveShadow = false;
-    B.phone = { g: pg, scr: scr, tex: null, ringing: false, from: "", onAnswer: null, t: 0, base: { x: PHONE_AT.x, z: PHONE_AT.z, ry: 0.5 } };
-    phoneScreen("idle");
+    phoneScreen();
   }
-  function phoneScreen(state) {
-    const K = paperKit(), ph = B && B.phone;
-    if (!ph) return;
-    let c = null;
-    if (K && K.phone) { try { c = K.phone({ state: state, from: ph.from }, { canvas: ph.canvas || undefined }); } catch (e) { c = null; } }
-    if (!c) { c = cv(36, 74); const cc = c.getContext("2d"); cc.fillStyle = state === "ringing" ? "#1f6a3c" : "#050607"; cc.fillRect(0, 0, 36, 74); }
-    if (ph.tex && ph.canvas === c) ph.tex.needsUpdate = true;
-    else {
-      if (ph.tex) ph.tex.dispose();
-      ph.tex = paperTex(c); ph.canvas = c;
-      ph.scr.map = ph.tex; ph.scr.needsUpdate = true;
-    }
-    ph.scr.color.setHex(state === "ringing" ? 0xffffff : 0x3a3a3a);
+  function phoneScreen() {
+    const ph = B.phone;
+    ph.scr.stale(); ph.scr.color.setHex(ph.ringing ? 0xffffff : 0x3a3a3a);
   }
   // the buzz: a motor rattle synthesised on the game's own AudioContext
   // (systems/audio.js has no vibration sample), scaled by distance, and fed
@@ -809,7 +804,7 @@
     for (let i = 0; i < B.geos.length; i++) { try { B.geos[i].dispose(); } catch (e) {} }
     for (let i = 0; i < B.ownMats.length; i++) { try { B.ownMats[i].dispose(); } catch (e) {} }
     for (let i = 0; i < B.ownTex.length; i++) { try { B.ownTex[i].dispose(); } catch (e) {} }
-    if (B.phone && B.phone.tex) B.phone.tex.dispose();
+    if (B.phone) B.phone.scr.map.dispose();
     B = null;
     if (CBZ.cityMotelRoom) { try { CBZ.cityMotelRoom(false); } catch (e) {} }
   }
@@ -1343,7 +1338,7 @@
     if (!B.phone) return null;
     const ph = B.phone;
     ph.ringing = true; ph.from = opts.from || "Unknown"; ph.onAnswer = opts.onAnswer || null; ph.t = 0; ph.pulse = -1;
-    phoneScreen("ringing");
+    phoneScreen();
     return { stop: stopRing, ringing: function () { return !!(B && B.phone && B.phone.ringing); } };
   }
   function stopRing() {
@@ -1354,7 +1349,7 @@
     ph.ringing = false; ph.onAnswer = null;
     ph.g.position.set(ph.base.x, BED.top + 0.021, ph.base.z);
     ph.g.rotation.set(0, ph.base.ry, 0);
-    phoneScreen("idle");
+    phoneScreen();
   }
   function answerPhone() {
     if (!B || !B.phone || !B.phone.ringing) return;

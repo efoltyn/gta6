@@ -580,6 +580,7 @@
   }
   function body(id, a, dt) {
     const R = men[id], j = R.j, act = S.activity[id];
+    if (act === ACT.FIGHT && a._boxing) { if (R.pl) show(R, a, null); return; }      // (real blows: entities/crowd.js)
     if (act === ACT.FIGHT) {                       // hands up and throwing, not two arms pumping
       const B = show(R, a, "shadow"); if (B) { R.fk = (R.fk || 0) + dt / 1.15; if (R.fk > 1) R.fk = -0.12 - rnd() * 0.3; B.p.k = Math.max(0, R.fk); }
       return;

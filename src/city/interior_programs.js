@@ -8129,7 +8129,7 @@
     F.rug((D0 + D1) / 2, 0, W - 0.3, D1 - D0 - 0.3, FED.carpet);
     // ---- THE VIDEO WALL on the far wall, facing the room -----------------------
     const vwH = Math.min(3.0, F.ceil - 0.95), vwY = 0.85, vwD = D1 - 0.32, vwW = Math.min(W - 2.4, 18);
-    B(A.at(vwD + 0.1, 0), 0, vwW + 0.8, vwY, 0.34, P.bezel, { solid: true });       // the plinth under it
+    B(A.at(vwD + 0.1, 0), 0, vwW + 1.8, vwY, 0.34, P.bezel, { solid: true });       // the plinth under it
     B(A.at(vwD, 0), vwY, vwW + 0.3, vwH + 0.3, 0.16, P.bezel);                       // the frame
     B(A.at(vwD - 0.09, 0), vwY + 0.15, vwW, vwH, 0.02, 0x0b0f14);                    // the wall, dark between its pictures
     // what is on it: the city's map over four panels, and one panel each of everything they watch
@@ -8149,9 +8149,11 @@
         CBZ.cctvAddScreen(h.ox + sp.x, r.y + ty, h.oz + sp.z, -A.nx, -A.nz, { w: tileW, h: tileH, channel: col });
       }
     }
-    // the clock row over the wall: six faces, no words
-    if (F.ceil - (vwY + vwH + 0.3) > 0.5) for (let i = 0; i < 6; i++) {
-      F.kit("wallclock", vwD - 0.02, -vwW / 2 + vwW * (i + 0.5) / 6, "out", { up: vwY + vwH + 0.38, hour: [4.2, 7.2, 10.2, 1.2, 5.7, 9.2][i], edge: -0.3 });
+    // a clock over the wall at either end of it (the hands: core/clockface.js)
+    if (F.ceil - (vwY + vwH + 0.3) > 0.5) for (const e of [-1, 1]) {
+      const cl = e * vwW * 5 / 12, up = vwY + vwH + 0.38, p = A.at(vwD - 0.02, cl);
+      F.kit("wallclock", vwD - 0.02, cl, "out", { up: up, edge: -0.3 });
+      CBZ.clock.hang({ group: h.b.group, x: p.x, y: r.y + up, z: p.z, yaw: Math.atan2(-A.nx, -A.nz), r: 0.16, d1: 0.027, d2: 0.030 });
     }
     // ---- CONSOLE ROWS facing the wall ------------------------------------------
     const rowLen = Math.min(W - 3.4, 16), seat = 1.6;

@@ -195,7 +195,7 @@
       panel: { w: 1.52, h: 0.52, dist: 0.86, drop: 0.44, tilt: 0.22 },
       // the 737-style glareshield is a real physical SHELF carrying the mode
       // control panel — deep, and it casts the shadow line that reads "deck"
-      glare: { depth: 0.34, rise: 0.16, w: 1.72 },
+      glare: { depth: 0.24, rise: 0.16, w: 1.72 },
       tub: { w: 2.10, h: 1.55, d: 2.05, floorDrop: 1.10 },
       frame: { railY: 0.42, railHalfW: 0.92, bows: 2, bowR: 0.045, postW: 0.11, windscreenTilt: 0.40 },
       consoleL: { w: 0.26, h: 0.22, d: 0.66, x: -0.86, y: -0.48, z: 0.20 },
@@ -215,7 +215,7 @@
       // heads-down by design and deliberately dark: the B-2's cockpit lighting
       // is kept low so nothing shows from outside. Small faceted windows.
       panel: { w: 1.10, h: 0.46, dist: 0.76, drop: 0.40, tilt: 0.26 },
-      glare: { depth: 0.32, rise: 0.14, w: 1.24 },
+      glare: { depth: 0.22, rise: 0.14, w: 1.24 },
       tub: { w: 1.80, h: 1.36, d: 1.90, floorDrop: 1.06 },
       frame: { railY: 0.34, railHalfW: 0.80, bows: 3, bowR: 0.050, postW: 0.14, windscreenTilt: 0.72 },
       consoleL: { w: 0.26, h: 0.20, d: 0.70, x: -0.70, y: -0.46, z: 0.24 },
@@ -603,7 +603,7 @@
   //  something to be tuned back into agreement later.
   // ============================================================
   const _px = new THREE.Vector3(), _py = new THREE.Vector3(), _pz = new THREE.Vector3();
-  const _state = {};
+  const _state = {}, NONE = [], NIL = {};
 
   CBZ.cockpitFlightState = function (craft, out) {
     const S = out || _state;
@@ -660,18 +660,18 @@
       while (dh > 180) dh -= 360;
       while (dh < -180) dh += 360;
       const yawRate = (dh * D2R) / dtG;
+      rec.turn = fin(rec.turn, 0) + (clamp(dh / dtG, -40, 40) - fin(rec.turn, 0)) * Math.min(1, dtG * 4);
       slip = clamp((Math.tan(clamp(bankRad, -1.2, 1.2)) - yawRate * tas / 9.81) * 0.6, -1, 1);
       rec._hPrev = hdgDeg;
       rec.slip = fin(rec.slip, 0) + (slip - fin(rec.slip, 0)) * Math.min(1, dtG * 5);
       slip = rec.slip;
     }
 
-    // ---- rotor / engine (helicopter). rotorRate is the eased spin-up the
-    // flight model already keeps; autorotation drops the engine needle away
-    // from the rotor needle, which is exactly what the married needles are
-    // FOR — the split IS the emergency.
-    // The flight step uses radians per second, nominally 30 at flight RPM.
-    const rotorRate = clamp(fin(craft.rotorRate, craft.onGround ? 0 : 30) / 30, 0, 1.2);
+    // ---- the rotor turns at craft.rotorRate (radians a second, 30 in flight);
+    // the engines are their own (playeraircraft.js enginesStep). When they stop
+    // in the air their needle falls away from the rotor's, and that split IS
+    // the emergency: nothing here acts it out.
+    const rotorRate = clamp(fin(craft.rotorRate, 0) / 30, 0, 1.2);
     const auto = !!craft.autorotating;
     const thr01 = craft.collective != null ? clamp(fin(craft.collective, 0), 0, 1)
       : craft.thr != null ? clamp(fin(craft.thr, 0), 0, 1)
@@ -690,14 +690,45 @@
     S.roll = bankRad;
     S.aoa = fin(craft.aoa, 0);
     S.slip = slip;
-    S.slipDeg = slip * 8;
+    S.turn = rec && tas > 4 ? fin(rec.turn, 0) : 0;      // degrees a second
+    // how far she really goes sideways of her nose (a helicopter does; a plane here does not)
+    { const h = craft.heading || 0, vx = fin(craft.vx, 0), vz = fin(craft.vz, 0), f = vx * Math.sin(h) + vz * Math.cos(h), r = -vx * Math.cos(h) + vz * Math.sin(h);
+      S.slipDeg = Math.hypot(f, r) > 3 ? Math.atan2(r, f) * R2D : 0; }
     S.g = rec ? fin(rec.g, 1) : 1;
     S.thr = thr01;
-    S.rpm = clamp(0.18 + thr01 * 0.72, 0, 1);
-    S.rotor = auto ? clamp(rotorRate * 0.94, 0, 1.2) : rotorRate;
-    S.ng = auto ? 0.12 : clamp(0.62 + thr01 * 0.42, 0, 1.2);
-    S.torque = auto ? 0.05 : clamp(0.15 + thr01 * 0.85, 0, 1.2);
-    S.fuel = clamp(fin(craft.fuel, 1), 0, 1);
+    S.rotor = rotorRate;
+    // ---- engines and tanks, as they are
+    const udE = (craft.group && craft.group.userData) || NIL, E = udE.airEngines || null, W = craft.wnd;
+    S.eng = E ? E.list : NONE; S.engType = E ? E.type : "fan";
+    let nSum = 0; for (let i = 0; i < S.eng.length; i++) nSum += S.eng[i].n;
+    S.ng = S.eng.length ? nSum / S.eng.length : 0;
+    S.torque = E ? E.torque : 0;
+    // (a fixed propeller is wound up a little by the air it flies into)
+    S.rpm = 2700 * S.ng * (0.87 + 0.13 * clamp(tas / 110, 0, 1));
+    S.burner = fin(craft.afterburner, 0);
+    const F = CBZ.aircraftFuel ? CBZ.aircraftFuel(craft) : null, hour = CBZ.hourSeconds ? CBZ.hourSeconds() : 120;
+    S.fuel = F ? F.frac : 0; S.fuelKg = F ? F.litres * F.kg : 0; S.fuelCapKg = F ? F.capacity * F.kg : 0; S.fuelL = F ? F.litres : 0;
+    S.flowKg = F ? F.flow * F.kg * hour : 0; S.flowL = F ? F.flow * hour : 0;      // an hour of the clock beside it
+    S.left = F ? F.left / hour : 0; S.running = !!(F && F.flow > 0);
+    S.kgH = F ? F.kg * hour : 0; S.lowFrac = F ? F.lowFrac : 0;
+    S.fuelLow = !!(F && F.low); S.fuelOut = !!(F && F.empty);
+    S.fuelLeak = !!(W && W.fuel);
+    // ---- the time, the one clock everybody has
+    const K = CBZ.clock;
+    S.clock = K ? K.text() : ""; S.hands = K ? K.hands() : null;
+    S.emptyAt = F && F.flow > 0 && K ? K.textIn(F.left) : "";
+    // ---- where she is, and who else
+    S.x = craft.pos ? craft.pos.x : 0; S.y = y; S.z = craft.pos ? craft.pos.z : 0;
+    S.fire = false; for (let i = 0; i < S.eng.length; i++) if (S.eng[i].fire) S.fire = true;
+    S.warn = W && W.word ? W.word : "";
+    S.profile = craft.flightProfile || "";
+    // ---- what is on board to fire
+    S.gun = fin(craft.gun, 0); S.flares = fin(craft.flares, 0); S.maxFlares = craft.armed ? 8 : 0; S.hasGun = craft.airClass === "jet" && craft.armed !== false;
+    const row = craft.armed !== false && CBZ.munitionTable ? CBZ.munitionTable.get(craft.kind === "heli" ? "atgm" : "aam") : null;
+    S.wpn = row ? row.name : "";
+    S.stores = CBZ.strategicStores ? CBZ.strategicStores() || NONE : NONE;
+    const T = S.threats = !craft.onGround && craft.armed !== false && CBZ.cityAirThreats ? CBZ.cityAirThreats() : null;
+    S.inbound = false; if (T) for (const m of T.missiles) if (m && m.inbound) S.inbound = true;
     S.hp = craft.maxHp > 0 ? clamp(craft.hp / craft.maxHp, 0, 1) : 1;
     S.ammo = fin(craft.ammo, 0);
     S.maxAmmo = fin(craft.maxAmmo, 0);
@@ -869,37 +900,17 @@
   //  side (they never cross), within the wrist's limit off the hand's line.
   //  Which hand goes where follows the costume: a lever takes the hand on
   //  its side, the stick or yoke the other; a yoke with no lever to hold
-  //  (the light single's plunger) takes both. Cost: two shared hand
-  //  geometries and two arms, three module-shared Lambert materials, no
-  //  lights. The hands are the pilot's, not the airframe: tagged seeThrough
-  //  so cockpitSightAudit keeps measuring structure.
+  //  (the light single's plunger) takes both. The hands and arms are his
+  //  body's (fphands.js), not the airframe's: tagged seeThrough so
+  //  cockpitSightAudit keeps measuring structure.
   // ============================================================
-  const HAND_MATS = { skin: null, fore: null, upper: null, hex: [-1, -1, -1] };
-  function handMats() {
-    if (!HAND_MATS.skin) {
-      ["skin", "fore", "upper"].forEach(function (k) {
-        const m = new THREE.MeshLambertMaterial({ color: 0xd6a57e });
-        m._cockpitShared = true;              // one set for every cockpit: never disposed
-        HAND_MATS[k] = m;
-      });
-    }
-    return HAND_MATS;
-  }
-  function dressHands(rec) {
-    const FPH = CBZ.fpHands, M = handMats();
-    const d = FPH.dressOf(CBZ.playerChar, { skin: 0xd6a57e, sleeve: 0x46503c });
-    const want = [d.hand, d.fore, d.upper];
-    ["skin", "fore", "upper"].forEach(function (k, i) {
-      if (M.hex[i] !== want[i]) { M.hex[i] = want[i]; M[k].color.setHex(want[i]); }
-    });
-    rec.handsSleeved = !!d.sleeved;
-  }
+  let HAND_SKIN = null;
   const _hv = new THREE.Vector3();
   function buildHands(rec) {
     const FPH = CBZ.fpHands, p = rec.parts, grips = p.handGrips;
     rec.hands = null;
     if (!FPH || !FPH.graspHand || !grips || !grips.length) return;
-    const M = handMats();
+    if (!HAND_SKIN) { HAND_SKIN = CBZ.lookMat(new THREE.MeshLambertMaterial({ color: 0xd2a68c })); HAND_SKIN._cockpitShared = true; }
     const k = +rec.spec.scale > 0 ? +rec.spec.scale : 1;   // the controls are drawn at the cockpit's scale
     // who holds what: +X is the pilot's LEFT
     const lever = grips.filter(function (g) { return g.part === "lever"; })[0] || null;
@@ -948,20 +959,18 @@
           side: w.side, k: k, name: "cockpit:" + rec.spec.id + ":" + g.part + ":" + w.side,
           prism: { o: o, axis: axis, u: u, hw: g.hw, hh: g.hh, rc: g.rc, hl: g.hl },
           n: n, heading: heading, at: at, thumbAim: thumbAim,
-        }, M.skin);
+        }, HAND_SKIN);
       } catch (e) { hand = null; }
       if (!hand) return;
       hand.castShadow = false;
       hand.userData.seeThrough = true;
-      const arm = FPH.makeArm({ fore: M.fore, upper: M.upper });
-      arm.userData.side = w.side;              // entities/watch.js: the watch goes on the LEFT arm
-      arm.traverse(function (o2) { if (o2.isMesh) { o2.userData.seeThrough = true; o2.castShadow = false; } });
+      const arm = FPH.makeArm(HAND_SKIN, w.side);
+      arm.userData.seeThrough = true;
       rec.root.add(arm);
       hands.push({ hand: hand, arm: arm, side: w.side });
     });
     rec.hands = hands.length ? hands : null;
     rec.handK = k;
-    if (rec.hands) dressHands(rec);
   }
   // every frame the seat is seen: each arm from its shoulder to its wrist
   const _hW = new THREE.Vector3(), _hE = new THREE.Vector3(), _hS = new THREE.Vector3(), _hQ = new THREE.Quaternion();
@@ -969,7 +978,6 @@
   function poseHands(rec) {
     const FPH = CBZ.fpHands;
     if (!rec.hands || !FPH) return;
-    dressHands(rec);
     const eye = rec.spec.eye, k = rec.handK;
     for (let i = 0; i < rec.hands.length; i++) {
       const h = rec.hands[i], hand = h.hand;
@@ -992,7 +1000,8 @@
       _hC[0] = _hF.x; _hC[1] = _hF.y; _hC[2] = _hF.z;
       e = FPH.math.clampFore(_hB, e, _hC, 0.75, 0.265 * k);
       _hE.set(e[0], e[1], e[2]);
-      FPH.poseArm(h.arm, _hW, _hE, _hS, _hQ, k, rec.handsSleeved);
+      FPH.wearBody(hand);
+      FPH.poseArm(h.arm, _hW, _hE, _hS, _hQ, k);
     }
   }
   // the same two functions, for tools/fp-hands-check.mjs (plain node, no aircraft)
@@ -1255,7 +1264,7 @@
   //               it is the real build and not a table of intentions.
   //               **MAY ONLY GO DOWN.** Baseline before COCKPIT_CLEAN_V2:
   //               fighter 29 · heli 31 · airliner 30 · bomber 37 · prop 26,
-  //               total 153. With V2: 16 · 17 · 18 · 19 · 16, total 86.
+  //               total 153. With V2: 16 · 17 · 18 · 18 · 16, total 85.
   //  overBudget — costumes above the V2 prop budget (cockpit_shapes CLEAN_MAX).
   //               Pinned at ZERO: a new costume, or props growing back into an
   //               old one, is what this catches.
@@ -1374,8 +1383,8 @@
     root.updateWorldMatrix(true, true);
     root.traverse(function (o) {
       if (!o.isMesh || !o.geometry) return;
-      const ud = o.userData || {};
-      if (ud.glass || ud.seeThrough) return;
+      if (o.userData.glass) return;
+      for (let p = o; p && p !== root; p = p.parent) if (p.userData.seeThrough) return;
       const m = o.material;
       const arr = Array.isArray(m) ? m : [m];
       for (let i = 0; i < arr.length; i++) {

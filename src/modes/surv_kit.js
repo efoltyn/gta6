@@ -44,7 +44,13 @@
       B.cyl(0.068, 0.34, 0, -0.27, 0, 0xb3161b); B.ball(0.068, 0, -0.10, 0, 0xb3161b, 0.45); B.cyl(0.070, 0.02, 0, -0.44, 0, 0x2a2a2a);
       B.cyl(0.022, 0.05, 0, -0.06, 0, 0x1d1f22); B.box(0.026, 0.014, 0.15, 0, 0, 0.02, 0x1d1f22); B.box(0.024, 0.010, 0.15, 0, 0.035, 0.025, 0x1d1f22, -0.16);
       B.box(0.070, 0.13, 0.004, 0, -0.27, 0.068, 0xf2efe6); B.cyl(0.016, 0.012, 0.030, -0.05, 0.02, 0xe9e2c8, 0, 0, Math.PI / 2);
-      B.rod(0.012, -0.02, -0.06, 0, -0.10, -0.10, 0.02, 0x17181a); B.rod(0.012, -0.10, -0.10, 0.02, -0.10, -0.30, 0.03, 0x17181a);
+    },
+    // its hose, clipped down its side; and out in front of him, the horn in his other hand
+    hose(B) { B.rod(0.010, 0.02, -0.065, 0, 0.078, -0.105, 0.012, 0x17181a); B.rod(0.010, 0.078, -0.105, 0.012, 0.080, -0.30, 0.016, 0x17181a); B.rod(0.014, 0.080, -0.30, 0.016, 0.080, -0.38, 0.018, 0x101113); },
+    horn(B) {
+      const L = [[0.02, -0.065, 0], [0.070, -0.105, 0.030], [0.115, -0.120, 0.095], [0.150, -0.090, 0.165], [0.165, -0.040, 0.225], [0.168, -0.005, 0.265]];
+      for (let i = 1; i < L.length; i++) B.rod(0.010, ...L[i - 1], ...L[i], 0x17181a);
+      B.rod(0.0145, 0.168, -0.005, 0.265, 0.170, 0.012, 0.375, 0x101113); B.rod(0.021, 0.170, 0.012, 0.375, 0.171, 0.018, 0.415, 0x101113);
     },
     crowbar(B) {
       const s = 0x20567a; B.rod(0.011, 0, 0, -0.20, 0, 0, 0.32, s); B.rod(0.011, 0, 0, 0.32, 0, 0.035, 0.365, s); B.rod(0.011, 0, 0.035, 0.365, 0, 0.085, 0.36, s);
@@ -88,6 +94,8 @@
     for (const s of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) if (Math.abs(C.ground(x + ax * s[0], z + az * s[1]) - gy) > 0.10) return false;
     const L = (C.arena() && C.arena().fragile) || [];
     for (const q of L) if (q !== own && Math.abs(q.x - x) < q.w / 2 + 1.4 && Math.abs(q.z - z) < q.d / 2 + 1.4) return false;
+    const beds = CBZ.islandDressing && CBZ.islandDressing.current && CBZ.islandDressing.current.beds || [];      // (nor in the flowers under the windows)
+    for (const q of beds) if (Math.abs(q[0] - x) < q[2] + ax + 0.15 && Math.abs(q[1] - z) < q[3] + az + 0.15) return false;
     const cols = CBZ.queryCollidersNear ? CBZ.queryCollidersNear(x, z, 1.4, _near) : [];
     for (const c of cols) {
       if (!c || (c.y0 != null && (c.y0 > gy + 1.3 || c.y1 < gy + 0.04))) continue;
@@ -105,7 +113,9 @@
       const q = TRY[i ^ first]; if (Math.abs(q[0]) > lw / 2 + off + 0.01 || (Math.abs(q[2]) === Math.PI && Math.abs(q[0]) + W / 2 > lw / 2 - 0.1)) continue;
       const x = cx + q[0] * c + q[1] * s, z = cz - q[0] * s + q[1] * c, h = yaw + q[2], along = Math.abs(Math.cos(h)) > 0.7;
       if (Math.abs(Math.sin(2 * h)) > 0.2) continue;          // (a house at an odd angle: its box would not stand against the wall)
-      if (clearSpot(x, z, along ? W / 2 : D / 2, along ? D / 2 : W / 2, y, b)) return { x, z, h, y: C.ground(x, z), along };
+      // (and room to stand in front of it, not a hedge or the garden wall)
+      const fx = x + Math.sin(h) * 0.72, fz = z + Math.cos(h) * 0.72;
+      if (clearSpot(x, z, along ? W / 2 : D / 2, along ? D / 2 : W / 2, y, b) && clearSpot(fx, fz, 0.36, 0.36, y, b)) return { x, z, h, y: C.ground(x, z), along };
     }
     return null;
   }
@@ -227,7 +237,7 @@
     if (!act || (CBZ.fps && CBZ.fps.active)) return;
     const ch = CBZ.playerChar, p = P(), q = act.q; if (!ch) return;
     const yaw = ch.group.rotation.y, u = act.t / act.dur, fx = Math.sin(q.h), fz = Math.cos(q.h), low = Math.sin(Math.PI * clamp(act.kind === "lid" ? u : act.t / 0.8, 0, 1));
-    ch.body.rotation.x += 0.52 * low; ch.group.updateMatrixWorld(true);
+    ch.body.rotation.x += 0.52 * low; if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch); ch.group.updateMatrixWorld(true);
     if (act.kind === "lid") {                                              // the front edge of it, and up with it
       const a = smooth(q.open) * 1.62, r = D + 0.03, k = Math.min(1, act.t / 0.2) * (1 - smooth((u - 0.8) / 0.2));
       const l = Math.cos(a) * r - D / 2, y = q.y + H + 0.03 + Math.sin(a) * r;
@@ -297,36 +307,49 @@
     else if (sip.on && ok) { sip.t = 0.001; sip.got = false; }
     sip.k = sip.t > 0 ? smooth(sip.t / 0.42) * (1 - smooth((sip.t - 0.85) / 0.38)) : 0;
   }
+  /* where he has it: metres to his left, up from his feet and ahead of him, turned with him */
+  const _hq = new THREE.Quaternion(), _hx = new THREE.Vector3(), UPY = new THREE.Vector3(0, 1, 0), XAX = new THREE.Vector3(1, 0, 0), _tq = new THREE.Quaternion();
+  function before(ch, x, y, z, pitch) {
+    const p = P(); _hq.setFromAxisAngle(UPY, ch.group.rotation.y); _hx.set(x, y, z).applyQuaternion(_hq).add(p.pos);
+    return { x: _hx.clone(), q: _hq.clone().multiply(_tq.setFromAxisAngle(XAX, pitch || 0)) };
+  }
+  // a hand on a point of it (the thing's own metres; the way its back looks and its fingers go in his own frame)
+  function on2(W, at, n, f, e, pose, give) {
+    const v = (a) => new THREE.Vector3(a[0], a[1], a[2]).applyQuaternion(_hq);
+    return { p: new THREE.Vector3(at[0], at[1], at[2]).applyQuaternion(W.q).add(W.x), n: v(n), f: v(f), e: v(e), pose, give: give || 1 };
+  }
   function define() {
-    const HI = CBZ.heldItem; if (!HI || !HI.define) return;
-    const FLAT = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+    const HI = CBZ.heldItem; if (!HI || !HI.define) return; const F = CBZ.fpHands, hook = (r) => (F && F.hookPose ? F.hookPose(r / 0.98) : "grip"), wrap = (r) => (F && F.holdPose ? F.holdPose("hold", r / 0.98) : "grip");
     HI.define("extinguisher", {
-      build: () => held("extinguisher"), have: () => g.mode === "survival" && on.ext > 0, plumb: true, grip: { pose: "hold034", basis: FLAT, off: [0, 0, 0] },
+      build() { const o = held("extinguisher"); o.userData.hose = thing("hose"); o.userData.horn = thing("horn"); o.userData.horn.visible = false; o.add(o.userData.hose, o.userData.horn); return o; },
+      have: () => g.mode === "survival" && on.ext > 0,
+      hold: { kg: 5, how: "hang", grip: [0, 0.006, 0.02], r: 0.0125, up: [0, 1, 0], long: [0, 0, 1], box: [0.15, 0.47, 0.17], mid: [0, -0.215, 0.01] },
       use(d) { spray.on = d && on.ext > 0; if (d) spray.pin = 0; return true; },
-      fp(Tr, Tl) {
-        const k = spray.k, pull = spray.on && on.pin ? Math.sin(clamp(spray.pin / 0.42, 0, 1) * Math.PI) : 0, j = k * 0.004 * Math.sin(performance.now() * 0.05);
-        Tr.x = 0.17; Tr.y = -0.10 + j; Tr.z = 0.05; Tr.roll = 0.25; Tr.bend = 0.1;
-        if (Tl) { Tl.vis = true; Tl.hook = 0; Tl.curl = "hold022"; Tl.x = -0.05 + 0.13 * pull; Tl.y = -0.15 + 0.05 * k + 0.05 * pull + j; Tl.z = -0.02 - 0.10 * k + 0.06 * pull; Tl.roll = 0.5; Tl.bend = 0.1; }
-      },
-      tp(ch, prop, h, yaw) {                                              // hung from his right hand, the horn in his left, out in front
-        const p = P(), fx = Math.sin(yaw), fz = Math.cos(yaw), k = Math.max(spray.k, spray.on ? 0.6 : 0), j = spray.k * 0.006 * Math.sin(performance.now() * 0.05);
-        h.set(p.pos.x + fx * (0.12 + 0.16 * k) - fz * 0.26, p.pos.y + 0.94 + 0.12 * k + j, p.pos.z + fz * (0.12 + 0.16 * k) + fx * 0.26);
-        if (k > 0.02) { _w.set(p.pos.x + fx * 0.50 + fz * 0.05, p.pos.y + 1.10 + j, p.pos.z + fz * 0.50 - fx * 0.05); if (CBZ.charArmTo) CBZ.charArmTo(ch, _w, "l", k); if (ch.setHandPose) ch.setHandPose("l", "grip"); }
+      // at his side by its handle; used, up before him, that hand on the levers and the horn in the other
+      tick(ch, o, H, dt, seen) {
+        const k = smooth(clamp(H.aim = clamp((H.aim || 0) + (spray.on || spray.k > 0.02 ? dt * 4.5 : -dt * 3.2), 0, 1), 0, 1)); o.userData.horn.visible = k > 0.3; o.userData.hose.visible = !(k > 0.3);
+        if (k <= 0) { if (H.near) CBZ.carry.toward(ch, o, null); return; }
+        const j = spray.k * 0.004 * Math.sin(performance.now() * 0.05), pull = on.pin ? Math.sin(clamp(spray.pin / 0.42, 0, 1) * Math.PI) : 0, W = before(ch, -0.180, 1.03 + j, 0.25, -0.10);
+        CBZ.carry.toward(ch, o, { how: "hang", side: "r", x: W.x, q: W.q,
+          ra: on2(W, [0, 0.012, 0.0], [-0.42, 0.86, 0.28], [0.62, -0.34, 0.70], [-0.30, 0.10, -0.95], hook(0.013), 1.0),
+          la: on2(W, pull > 0.02 ? [0.05 * pull, 0.03, 0.03] : [0.169, 0.004, 0.32], [0.30, -0.78, 0.55], [-0.90, 0.10, 0.42], [0.62, -0.30, -0.72], wrap(0.015), 1.1) }, k, !seen);
       },
     });
     HI.define("crowbar", {
-      build: () => held("crowbar"), have: () => g.mode === "survival" && on.bar, grip: { pose: "hold022", basis: [[0, 1, 0], [0, 0, 1], [1, 0, 0]], off: [0, 0, 0] },
+      build: () => (CBZ.handTools ? CBZ.handTools.lying("crowbar") : held("crowbar")), have: () => g.mode === "survival" && on.bar,
+      hold: { kg: 2.2, how: "hang", grip: [0, 0.0095, -0.02], r: 0.0095, up: [0, 1, 0], long: [0, 0, 1], box: [0.03, 0.08, 0.62], mid: [0, 0.03, 0] },
       use(d) { return !!(d && CBZ.survLife && CBZ.survLife.lift()); },      // under the slab with it, if there is one
-      tp(ch, prop, h, yaw) { const p = P(), fx = Math.sin(yaw), fz = Math.cos(yaw), s = Math.sin((ch.phase || 0)) * 0.05; h.set(p.pos.x + fx * (0.16 + s) - fz * 0.24, p.pos.y + 0.86, p.pos.z + fz * (0.16 + s) + fx * 0.24); },
     });
     HI.define("water", {
-      build: () => held("water"), have: () => g.mode === "survival" && (on.sips > 0 || sip.t > 0), grip: { pose: "hold034", basis: [[0, 0, 1], [1, 0, 0], [0, 1, 0]], off: [0, 0, 0] },
+      build: () => (CBZ.carry && CBZ.carry.model("waterbottle")) || held("water"), have: () => g.mode === "survival" && (on.sips > 0 || sip.t > 0),
       use(d) { sip.on = d; return true; },
-      fp(Tr) { const k = sip.k; Tr.x += (0.02 - Tr.x) * k; Tr.y += (0.03 - Tr.y) * k; Tr.z += (0.16 - Tr.z) * k; Tr.bend += (-0.9 - Tr.bend) * k; Tr.roll += (0.9 - Tr.roll) * k; },
-      tp(ch, prop, h, yaw) {
-        const k = sip.k; if (k <= 0) return;
-        const V = CBZ.verbs; if (V && V.contactPoint && V.contactPoint(ch, "headCenter", _w)) { _w.x += Math.sin(yaw) * 0.15; _w.z += Math.cos(yaw) * 0.15; _w.y -= 0.03; h.lerp(_w, k); }
-        if (ch.neck) ch.neck.rotation.x = -0.32 * k;
+      // to his mouth, its base up as it empties, his head a little back
+      tick(ch, o, H, dt, seen) {
+        const k = sip.k; if (k <= 0.001 || !CBZ.charMouthAt) { if (H.near) CBZ.carry.toward(ch, o, null); return; }
+        const tip = 0.35 + 0.45 * (1 - on.sips / 3); if (ch.neck && seen) { ch.neck.rotation.x = -0.26 * k; ch.neck.updateMatrix(); }
+        _hq.setFromAxisAngle(UPY, ch.group.rotation.y); CBZ.charMouthAt(ch, _w); ch.body.localToWorld(_w);
+        const W = { q: _hq.clone().multiply(_tq.setFromAxisAngle(XAX, -(Math.PI / 2 + tip))), x: null }; W.x = _w.clone().sub(_hx.set(0, 0.207, 0).applyQuaternion(W.q));
+        CBZ.carry.toward(ch, o, { how: "neck", side: "r", x: W.x, q: W.q, la: null, ra: on2(W, [0, 0.080, 0], [-0.94, -0.10, 0.32], [0.30, 0.92, -0.25], [-0.40, -0.90, 0.10], wrap(0.033), 1.0) }, k, !seen);
       },
     });
   }

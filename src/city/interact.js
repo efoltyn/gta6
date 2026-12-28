@@ -33,7 +33,7 @@
   CBZ.CONFIG = CBZ.CONFIG || {};
   if (CBZ.CONFIG.PROPS_WIRED_V1 == null) CBZ.CONFIG.PROPS_WIRED_V1 = true;
 
-  function dist(a, x, z) { return Math.hypot(a.pos.x - x, a.pos.z - z); }
+  function dist(a, x, z) { const s = CBZ.ragdollHips && CBZ.ragdollHips(a); return s ? Math.hypot(s.cx - x, s.cz - z) : Math.hypot(a.pos.x - x, a.pos.z - z); }      // (a body: to its middle)
   function nearest(list, x, z, test) { let best = null, bd = REACH; for (const p of list) { if (!test(p)) continue; const d = dist(p, x, z); if (d < bd) { bd = d; best = p; } } return best; }
   // EVERY body in reach is a candidate, not only the nearest one: which person
   // you MEAN is the one you are looking at (city/interactions.js scoreOf), and
@@ -1099,8 +1099,7 @@
   I.registerZone({
     id: "zone-bank-drawer", thumb: "armed", near: 2.2, kind: "bankdrawer", prio: 7, driving: false,
     find: function (px, pz, ctx) {
-      if (!CBZ.cityBankDrawerAt) return null;
-      return CBZ.cityBankDrawerAt(px, pz, REACH, ctx.pos.y);
+      return CBZ.cityBankDrawerReach ? CBZ.cityBankDrawerReach(px, pz, REACH, ctx.pos.y) : null;
     },
     options: [{
       id: "bank-drawer-take", slot: "e", bad: true,
@@ -1219,7 +1218,7 @@
      at prio 41, so the moment a duffel is on your back it owns the whole panel
      — which means the van's own "Lower the tailgate" verb (prio 6) is
      unreachable exactly when you need it. One adaptive row fixes both halves:
-     shut door → open it; open door → the bag goes in and is strapped to the
+     ramp up: let it down; ramp down: the bag is slung in and strapped to the
      deck by city/vehicle_hold.js, the same latch that chains a tank down. */
   function holdAtHand() {
     if (!CBZ.vehicleHoldNear) return null;
@@ -1266,22 +1265,15 @@
     canShow: function () {
       const t = loadTarget();
       if (!t) return false;
-      if (t.hold) return true;
-      if (t.where === "trunk" && CBZ.cashBags.lidShut(t.car)) return true;
-      return !cargoFull(t);
+      return t.hold ? true : !cargoFull(t);
     },
     label: function () {
       const t = loadTarget();
       if (!t) return "";
       // the hold is under the label; the button is what your hands do to it
       if (t.hold) return t.hold.open ? "Load" : "Open";
-      if (t.where === "trunk") {
-        const w = trunkWord(t.car);
-        if (CBZ.cashBags.lidShut(t.car)) return "Open " + w;
-        if (cargoFull(t)) return "Full";
-        return w === "bed" ? "Load bed" : w === "tailgate" ? "Load back" : "Load trunk";
-      }
       if (cargoFull(t)) return "Full";
+      if (t.where === "trunk") { const w = trunkWord(t.car); return w === "bed" ? "Load bed" : w === "tailgate" ? "Load back" : "Load trunk"; }
       const C = CBZ.cashBags.cargoOf(t.car);
       return C && C.cab.kind === "back" ? "Load back" : "Put on seat";
     },
@@ -1289,38 +1281,14 @@
       const t = loadTarget();
       if (!t) return false;
       if (t.hold) { const H = t.hold._hold; return !!H && H.phase !== "opening" && H.phase !== "closing"; }
-      if (t.where === "trunk" && CBZ.cashBags.lidShut(t.car)) return true;
       return !cargoFull(t);
     },
-    onSelect: function (bag) {
+    onSelect: function () {
       const t = loadTarget(); if (!t) return;
       _ltT = -1;
-      const amt = bag ? (bag.amount | 0) : 0;
-      if (t.hold) {
-        const h = t.hold;
-        if (!h.open) { h.openRamp(); return; }
-        const b = CBZ.cashBags && CBZ.cashBags.stow ? CBZ.cashBags.stow() : null;
-        if (!b) return;
-        if (CBZ.vehicleHoldPut && CBZ.vehicleHoldPut(h, b)) {
-          CBZ.city.note("$" + amt.toLocaleString() + " strapped into the " + (h.label || "hold").toLowerCase() + ".", 2);
-          if (CBZ.sfx) { try { CBZ.sfx("thud"); } catch (e) {} }
-        } else {
-          CBZ.city.note("It wouldn't go in. Set it down and push it in.", 2);
-        }
-        return;
-      }
-      // a lid down over the box: the free hand lifts it first
-      if (t.where === "trunk" && CBZ.cashBags.lidShut(t.car)) {
-        if (CBZ.carTrunk && CBZ.carTrunk.lid) CBZ.carTrunk.lid(t.car, 1);
-        return;
-      }
+      if (t.hold) { if (!t.hold.open) t.hold.openRamp(); else CBZ.cashBags.sling(t.hold); return; }
       const r = CBZ.cashBags.load(t.car, t.where);
-      if (r === true) {
-        const n = CBZ.cashBags.inVehicle(t.car).length;
-        CBZ.city.note("$" + amt.toLocaleString() + " " + (t.where === "trunk" ? "in the " + trunkWord(t.car) : "inside") +
-          (n > 1 ? " · " + n + " bags in it now." : "."), 2);
-        if (CBZ.sfx) { try { CBZ.sfx("thud"); } catch (e) {} }
-      } else if (r === "body") {
+      if (r === "body") {
         CBZ.city.note("There's somebody in there already.", 1.8);
       } else if (r === "full") {
         CBZ.city.note("No room for another one.", 1.6);

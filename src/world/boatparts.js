@@ -1,13 +1,15 @@
 /* ============================================================
    world/boatparts.js: WHAT IS BOLTED TO A SMALL BOAT. Motors, seats, consoles, screens, cleats, drawn into a bag of
-   city/machinekit.js so a boat's fittings are one mesh (plus its glass and its lit displays).
+   city/machinekit.js so a boat's fittings are one mesh (plus its glass, its displays and the wheel that turns).
 
    Everything is placed in hull metres, bow +z, y 0 the waterline, port +x.
      const f = CBZ.boatParts.fit(root, M);     // M: world/water_hulls.js's materials
      f.outboard(x, y, z, hp) -> { propAt, top, scale }     y is the anti-ventilation plate
      f.sterndrive(x, y, z, hp) -> the same
      f.bucket(x, y, z, floor)   a helm chair, y the top of its cushion       f.cushion(w, h, d, x, y, z, o)
-     f.wheel(x, y, z, r, rx, from)   f.levers(x, y, z, n)   f.display(x, y, z, w, h, rx)   f.cleat(x, y, z, ry)
+     f.wheel(x, y, z, r, rx, from)   f.levers(x, y, z, n)   f.cleat(x, y, z, ry)
+     f.display(x, y, z, w, h, rx)   f.dial(x, y, z, r, rx, kind)   f.compass(x, y, z, r)   dark glass, a needle on its stop: what they read comes
+                                on when somebody takes the helm (world/water_dash.js, off the lists the root keeps)
      f.helm({ x, y, z, w, d, h, wheels, n, mon, F, levers })   a whole console stood on floor y, its aft face at z, a wheel at each x in wheels
      f.windscreen(half, h, lean)   half: its foot from the middle to its port end, [[x, y, z], ...]
      f.well(z0, z1, x, floor, topAt)   the moulded lining of an open cockpit
@@ -75,12 +77,22 @@
     };
 
     // ---- WHAT THE HELM REACHES -------------------------------------------
-    f.wheel = function (x, y, z, r, rx, from) {                          // rx: 0 lies flat like a bus's, -PI/2 stands it up facing astern
-      if (from) b.rod("alloy", from, [x, y, z], 0.03, 0.024, 10); b.push(x, y, z, rx); b.torus("black", r, 0.013, 0, 0, 0, "y", { seg: 24 }); for (let i = 0; i < 3; i++) { const t = i * 2.0944 + PI / 2; b.bar("chrome", [0, 0, 0], [r * Math.cos(t), 0, r * Math.sin(t)], 0.022, 0.008, 0.002); } b.lathe("black", [[0.045, -0.02], [0.045, 0.004], [0.03, 0.014], [0, 0.016]], 0, 0, 0, "y", { seg: 14 }); b.pop();
+    f.wheel = function (x, y, z, r, rx, from) {                          // rx: 0 lies flat like a bus's, -PI/2 stands it up facing astern. It turns, so it is a mesh of its own
+      if (from) b.rod("alloy", from, [x, y, z], 0.03, 0.024, 10); const w = MK.bag({ lean: MK.few() }), at = new THREE.Group(), g = new THREE.Group();
+      w.torus("black", r, 0.013, 0, 0, 0, "y", { seg: 24 }); for (let i = 0; i < 3; i++) { const t = i * 2.0944 + PI / 2; w.bar("chrome", [0, 0, 0], [r * Math.cos(t), 0, r * Math.sin(t)], 0.022, 0.008, 0.002); } w.lathe("black", [[0.045, -0.02], [0.045, 0.004], [0.03, 0.014], [0, 0.016]], 0, 0, 0, "y", { seg: 14 });
+      w.build(g, {}, { name: "helm_rim", cast: false }); g.name = "helm_wheel"; g.traverse((o) => { o.userData.noMerge = true; if (o.isMesh) o.geometry._cbzFar = { out: 70, in: 60 }; });
+      b.M[b.M.length - 1].decompose(at.position, at.quaternion, at.scale); at.position.copy(new THREE.Vector3(x, y, z).applyMatrix4(b.M[b.M.length - 1])); at.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), rx)); at.name = "helm_column"; at.userData.noMerge = true; at.add(g); root.add(at);
     };
+    // where the bag is drawing now, in the root's metres, for whoever lights it: the way a face looks is -z, turned by yaw and leaning back by pitch
+    const spot = function (list, x, y, z, rx, more) { const m = b.M[b.M.length - 1], p = new THREE.Vector3(x, y, z).applyMatrix4(m), n = new THREE.Vector3(0, Math.sin(rx || 0), -Math.cos(rx || 0)).transformDirection(m), D = root.userData; (D[list] || (D[list] = [])).push(Object.assign({ x: p.x, y: p.y, z: p.z, yaw: Math.atan2(-n.x, -n.z) || 0, pitch: Math.asin(clamp(n.y, -1, 1)) }, more)); };
     f.levers = function (x, y, z, n) { b.box("black", 0.075 + 0.03 * (n || 1), 0.08, 0.13, x, y, z, { r: 0.018 }); for (let i = 0; i < (n || 1); i++) { const q = x + (i - ((n || 1) - 1) / 2) * 0.05; b.bar("chrome", [q, y + 0.03, z], [q, y + 0.16, z + 0.05], 0.014, 0.022, 0.004); b.limb("black", [q - 0.016, y + 0.165, z + 0.052], [q + 0.016, y + 0.165, z + 0.052], 0.019, 0.019, 8); } };
-    f.display = function (x, y, z, w, h, rx) { b.push(x, y, z, rx); b.box("black", w + 0.036, h + 0.036, 0.03, 0, 0, 0, { r: 0.01 }); b.box("screen", w, h, 0.004, 0, 0, -0.0155, { r: 0 }); b.box("black", w * 0.5, 0.006, 0.006, 0, -h / 2 - 0.009, -0.016, { r: 0 }); b.pop(); };        // it is read from astern
-    f.dial = function (x, y, z, r, rx) { b.push(x, y, z, rx); b.torus("chrome", r, 0.0045, 0, 0, -0.003, "z", { seg: 16, tube: 4 }); b.cyl([0xe6e7e2, "satin"], r, 0.006, 0, 0, 0, "z", { seg: 16 }); b.box([0xa3201b, "gloss"], 0.003, r * 0.85, 0.002, r * 0.18, r * 0.18, -0.0045, { r: 0, rz: -0.7 }); b.pop(); };
+    f.display = function (x, y, z, w, h, rx) { spot("helmGlass", x, y, z, rx, { w: w, h: h }); b.push(x, y, z, rx); b.box("black", w + 0.036, h + 0.036, 0.03, 0, 0, 0, { r: 0.01 }); b.box("screen", w, h, 0.004, 0, 0, -0.0155, { r: 0 }); b.box("black", w * 0.5, 0.006, 0.006, 0, -h / 2 - 0.009, -0.016, { r: 0 }); b.pop(); };        // it is read from astern
+    f.dial = function (x, y, z, r, rx, kind) {
+      spot("helmDials", x, y, z, rx, { r: r, kind: kind }); b.push(x, y, z, rx); b.torus("chrome", r, 0.0045, 0, 0, -0.003, "z", { seg: 16, tube: 4 }); b.cyl([0xe6e7e2, "satin"], r, 0.006, 0, 0, 0, "z", { seg: 16 });
+      if (!b.lean) for (let i = 0; i < 7; i++) { const a = PI * (1.25 - i * 0.25); b.box("black", 0.002, r * 0.16, 0.0012, -Math.cos(a) * r * 0.80, Math.sin(a) * r * 0.80, -0.0034, { r: 0, rz: PI / 2 - a + PI }); } b.box([0xa3201b, "gloss"], 0.0026, r * 0.72, 0.0016, r * 0.25, -r * 0.25, -0.0042, { r: 0, rz: -PI * 0.75 }); b.pop();
+    };
+    // a compass in a bowl: its card is laid in when somebody steers by it, and stands still in the world
+    f.compass = function (x, y, z, r) { b.lathe("black", [[r * 1.16, 0], [r * 1.16, 0.026], [r * 1.02, 0.032], [r, 0.024], [0, 0.024]], x, y, z, "y", { seg: 18 }); b.torus("chrome", r * 1.09, 0.004, x, y + 0.031, z, "y", { seg: 18, tube: 4 }); const p = new THREE.Vector3(x, y + 0.0275, z).applyMatrix4(b.M[b.M.length - 1]); (root.userData.helmCards || (root.userData.helmCards = [])).push({ x: p.x, y: p.y, z: p.z, r: r * 0.98, tilt: 0 }); };
     f.switches = function (x, y, z, n, rx) { b.push(x, y, z, rx); b.box("black", n * 0.036 + 0.02, 0.05, 0.012, 0, 0, 0, { r: 0.004 }); for (let i = 0; i < n; i++) b.box(i % 3 ? "steel" : "red", 0.016, 0.026, 0.012, (i - (n - 1) / 2) * 0.036, 0, -0.006, { r: 0 }); b.pop(); };
 
     // one bent pane with its frame; lean: how far it falls back a metre of height
@@ -92,9 +104,9 @@
       { const q = at(0.5, 0.002); b.push(0, q[0], q[1], a); b.box(D, w - 0.07, 0.31, 0.014, 0, 0, 0, { r: 0.006 }); b.pop(); } b.box(D, w - 0.03, 0.045, o.d - 0.2, 0, h + 0.018, 0.18 + (o.d - 0.2) / 2, { r: 0.018 }); b.limb(D, [-w / 2 + 0.05, h + 0.025, 0.17], [w / 2 - 0.05, h + 0.025, 0.17], 0.036, 0.036, 10);
       const m = Math.max(1, Math.round(w / 0.62)), pw = (w - 0.1) / m; for (let i = 0; i < m; i++) { const x = -w / 2 + 0.05 + pw * (i + 0.5), ph = h - 0.31 - 0.13 - 0.07, py = 0.165 + ph / 2; b.box("hole", pw - 0.05, ph, 0.005, x, py, -0.001, { r: 0 }); b.box(F, pw - 0.064, ph - 0.014, 0.014, x, py, -0.004, { r: 0.004 }); b.cyl("chrome", 0.017, 0.012, x + (i % 2 ? -1 : 1) * (pw / 2 - 0.075), py + ph * 0.3, -0.014, "z", { seg: 12 }); }
       for (const x of wheels) {
-        const c = at(0.3, 0.17); f.wheel(x, c[0], c[1], o.r || 0.185, a - PI / 2, [x, at(0.3, 0)[0], at(0.3, 0)[1]]); for (const s of [-1, 1]) f.dial(x + s * 0.07, at(0.83, 0.014)[0], at(0.83, 0.014)[1], 0.038, a);
+        const c = at(0.3, 0.17); f.wheel(x, c[0], c[1], o.r || 0.185, a - PI / 2, [x, at(0.3, 0)[0], at(0.3, 0)[1]]); for (const s of [-1, 1]) f.dial(x + s * ((o.r || 0.185) + 0.062), at(0.85, 0.014)[0], at(0.85, 0.014)[1], 0.038, a, s < 0 ? "fuel" : "rpm");      // (beside the rim: over it the wheel hid them)
         const q = at(0.2, 0.014); if (w > 1.2) f.switches(x - 0.36, q[0], q[1], 5, a); if (o.levers !== 0) f.levers(x + 0.31, h + 0.075, 0.25, o.levers || 2); b.rod("chrome", [x - 0.24, 0.24, -0.1], [x + 0.24, 0.24, -0.1], 0.014, 0.014, 8); for (const s of [-1, 1]) b.rod("chrome", [x + s * 0.2, 0.24, -0.1], [x + s * 0.2, 0.24, 0], 0.01, 0.01, 6);
-        b.lathe("black", [[0.055, 0], [0.055, 0.03], [0.047, 0.055], [0.028, 0.075], [0, 0.082]], x, h + 0.036, 0.27, "y", { seg: 14 }); b.torus("chrome", 0.055, 0.005, x, h + 0.044, 0.27, "y", { seg: 14, tube: 4 });
+        f.compass(x, h + 0.036, 0.27, 0.05);
       }
       const slot = (w - 0.12) / Math.max(1, n); for (let i = 0; i < n; i++) {
         const x = -w / 2 + 0.06 + slot * (i + 0.5), near = wheels.some((q) => Math.abs(q - x) < 0.14 + Math.min(0.42, slot * 0.8) / 2); if (o.mon) { const mw = Math.min(0.8, slot * 0.82), mh = Math.min(0.36, mw * 0.56); b.box("castDk", 0.07, 0.12, 0.05, x, h + 0.07, 0.34, { r: 0.006 }); f.display(x, h + 0.12 + mh / 2, 0.31, mw, mh, 0.12); }

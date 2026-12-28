@@ -100,6 +100,9 @@
      table nobody would maintain. playercars.js publishes `_playerCarFeel`
      with a class; everything else falls back on physical size, which is a
      decent proxy for how much fuel a thing carries. */
+  // (a hull's class is "boat", and it says it is one on its feel; "marine" was never a class, so no boat had a boat's tank or could fill it)
+  const afloat = (car) => !!car && !!((car._playerCarFeel && car._playerCarFeel.marine) || (CBZ.isMarineHull && CBZ.isMarineHull(car)));
+  const hullOf = (car) => car._hullSpec || (CBZ.marineHulls && CBZ.marineHulls.specFor ? CBZ.marineHulls.specFor(car) : null);
   function capacityOf(car) {
     if (!car) return 55;
     if (car.style === "tanker" || car._isFuelTanker) return 260;
@@ -109,7 +112,10 @@
     if (cls === "muscle") return 76;
     if (cls === "suv" || cls === "truck") return 95;
     if (cls === "motorcycle") return 17;
-    if (cls === "marine") return 340;          // hulls drink; water_hulls.js owns the class
+    if (afloat(car)) {                          // by what she weighs: a jet ski 65 L, a runabout 230, a flybridge cruiser 1,700, a ship what a ship holds
+      const S = hullOf(car); if (S && S.engine === false) return 0;
+      return Math.round(150 * Math.pow(Math.max(0.2, (S && S.massT) || 1.6), 0.88));
+    }
     const d = car.dims;
     if (d && d.w && d.l) {
       const bulk = Math.max(0.4, (d.w * d.l) / 8);
@@ -119,8 +125,9 @@
   }
 
   function ensureTank(car) {
-    if (!car || car._fuelCap != null) return car && car._fuelCap != null;
+    if (!car || car._fuelCap != null) return !!(car && car._fuelCap);
     car._fuelCap = capacityOf(car);
+    if (!car._fuelCap) return false;             // (a kayak is paddled)
     if (car._fuel == null) {
       if (car._ownedByPlayer || car.owned || car._bought) {
         car._fuel = car._fuelCap;
@@ -166,8 +173,7 @@
 
   /* ---- THE ONE READ ---------------------------------------------------- */
   CBZ.vehicleFuel = function (car) {
-    if (!car || !on()) return null;
-    ensureTank(car);
+    if (!car || !on() || !ensureTank(car)) return null;
     const cap = car._fuelCap || 55;
     const lit = Math.max(0, Math.min(cap, car._fuel == null ? cap : car._fuel));
     const frac = cap > 0 ? lit / cap : 0;
@@ -192,7 +198,7 @@
      coast to a stop. */
   CBZ.fuelStarved = function (car) {
     if (!car || !on()) return false;
-    if (car._fuelCap == null) return false;      // never asked for a tank; don't mint one here
+    if (!car._fuelCap) return false;             // never asked for a tank (don't mint one here), or has none
     if (car._fuel <= 0) return true;
     return !!car._fuelSputter;
   };
@@ -210,7 +216,7 @@
     const P = CBZ.player;
     if (!P || !P.driving || !P._vehicle || P.dead) { lastCar = null; return; }
     const car = P._vehicle;
-    ensureTank(car);
+    if (!ensureTank(car)) { lastCar = null; return; }
     const v = Math.abs(car.v || 0);
     const a = lastCar === car ? (v - lastV) / dt : 0;
     lastCar = car; lastV = v;
@@ -311,6 +317,14 @@
     if (!f) return 0;
     return Math.ceil((f.capacity - f.litres) * PRICE());
   }
+  // a boat fills afloat: a pump on a pier (src/frontier/marina.js), the fuel dock of a marina, any berth laid out for it
+  CBZ.nearestBoatFuel = (car, x, z, r) => boatPump(car, x, z, r);
+  function boatPump(car, x, z, far) {
+    const S = hullOf(car), r = far || 12 + ((S && S.loa) || 6) / 2, F = CBZ.frontier, p = F && F.marinaPump ? F.marinaPump(x, z, r) : null; if (p) return p;
+    const M = CBZ.cityMarina, L = [M && M.fuelDock ? M.fuelDock() : null].concat(M && M.berths ? M.berths().filter((b) => b && b.kind === "fuel") : []);
+    let best = null, bd = r; for (const q of L) if (q) { const d = Math.hypot(q.x - x, q.z - z); if (d < bd) { bd = d; best = q; } }
+    return best;
+  }
 
   if (CBZ.interactions && CBZ.interactions.registerZone) {
     CBZ.interactions.registerZone({
@@ -322,8 +336,7 @@
         const P = CBZ.player;
         if (!P || !P.driving || !P._vehicle) return null;   // pull IN to the forecourt
         const car = P._vehicle;
-        // (a boat fills at a pier: src/frontier/marina.js)
-        const lot = car._playerCarFeel && car._playerCarFeel.class === "marine" ? (CBZ.frontier && CBZ.frontier.marinaPump ? CBZ.frontier.marinaPump(px, pz, 12) : null) : nearestPump(px, pz);
+        const lot = afloat(car) ? boatPump(car, px, pz) : nearestPump(px, pz);
         if (!lot) return null;
         const f = CBZ.vehicleFuel(car);
         if (!f || f.frac >= 0.999) return null;             // already brimmed: no prompt
@@ -346,25 +359,210 @@
           if (!f) return;
           const cost = priceFor(car);
           const wallet = CBZ.city;
-          if (cost > 0 && wallet && wallet.canAfford && !wallet.canAfford(cost)) {
-            if (wallet.note) wallet.note("Not enough cash for a full tank.", 2.4, { from: "Pump & Go", app: "messages" });
-            return;
+          let pay = cost, full = true;
+          if (cost > 0 && wallet && wallet.canAfford && !wallet.canAfford(cost)) {       // what he has, then
+            let lo = 0, hi = cost; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (wallet.canAfford(m)) lo = m; else hi = m; }
+            if (lo < 1) { if (wallet.note) wallet.note("Not enough cash for fuel.", 2.4, { from: "Pump & Go", app: "messages" }); return; }
+            pay = lo; full = false;
           }
-          if (cost > 0 && wallet && wallet.spend) { if (!wallet.spend(cost)) return; }
-          car._fuel = f.capacity;
+          if (pay > 0 && wallet && wallet.spend) { if (!wallet.spend(pay)) return; }
+          car._fuel = full ? f.capacity : Math.min(f.capacity, f.litres + pay / PRICE());
           car._fuelSputter = false;
           car._fuelToldEmpty = false;
           if (CBZ.sfx) { try { CBZ.sfx("blip"); } catch (e) {} }
-          if (wallet && wallet.note) wallet.note("Tank full. -$" + cost, 2.6, { from: "Pump & Go", app: "messages" });
+          if (wallet && wallet.note) wallet.note((full ? "Tank full. -$" : "$" + pay + " of fuel. -$") + pay, 2.6, { from: "Pump & Go", app: "messages" });
         },
       }],
     });
   }
 
+  /* ============================================================
+     THE AIRCRAFT YOU FLY.
+
+     Until now no aircraft had a tank: the cockpit's fuel needle read a field
+     nobody wrote and stood on F. One tank per AIRFRAME (it hangs on the
+     model's userData, so it is as you left it when you climb back in), and
+     only the machine you fly yourself burns it: traffic, base pilots and a
+     pilot who flies you do not.
+
+     A tank is a TIME here, not a distance: an aeroplane is throttled by
+     power, so the row says how many real minutes a full tank lasts at cruise
+     power, and the engines (playeraircraft.js) say what power they make.
+     In a clock hour (two real minutes) that comes out near the real figures:
+     a B-52 burns 8,300 kg an hour, an airliner 1,100.
+
+       share of the cruise burn = 0.2 + 0.8 x power / 0.7   (0.2 at idle, 1 at
+       70%, 1.34 flat out), and up to 2 with the burner fully lit.
+     ============================================================ */
+  // litres (the real internal fuel) and real minutes at cruise power
+  const AIR_TANKS = {
+    prop: [212, 30], turboprop: [6250, 35], bizjet: [8000, 35], airliner: [24200, 35], widebody: [126000, 35],
+    cargo: [63500, 35], bomber: [181600, 35], spirit: [94500, 35],
+    jet: [10300, 20], f16: [3985, 20], f15: [7836, 20], rafale: [5900, 20], harrier: [4160, 20],
+    heli: [700, 25], "heli-vip": [1150, 25], uh60_black_hawk: [1360, 25], ah64_apache: [1420, 25],
+  };
+  const AIR_IDLE = 0.2, AIR_CRUISE = 0.7, AIR_BURNER = 2;
+  const AIR_LOW_S = 270;                 // the LOW light: four and a half minutes of cruise left
+  const AIR_FILL_S = 7;                  // an empty tank fills in this many seconds
+  // kerosene by the truckload, against a litre at the street pump. The bigger the
+  // tank the cheaper the litre: at one price a stolen airliner took $17,000 to fill
+  // and a B-52 $130,000, and nobody would ever have flown one twice. (Full from dry,
+  // at the ordinary pump price: a helicopter $500, an F-35 $3,200, an airliner
+  // $4,500, a B-52 $10,000; a Cessna, on petrol, $510)
+  const jetA = (cap) => 0.3 * Math.min(1, Math.pow(2500 / cap, 0.6));
+  const flown = [];                      // the tanks somebody has flown on (to find the parked machine again)
+
+  // what the engines ask of a tank, L/s: power 0..1 dry, burner 0..1
+  function airFlow(t, power, burner) {
+    const dry = AIR_IDLE + (1 - AIR_IDLE) * Math.max(0, Math.min(1.15, power)) / AIR_CRUISE;
+    return t.capacity / (t.mins * 60) * (dry + (burner > 0 ? (AIR_BURNER - dry) * Math.min(1, burner) : 0));
+  }
+  CBZ.airFlow = airFlow;
+
+  /* The tank of this airframe; made the first time somebody takes the controls.
+     Yours is full; one you find standing holds 55 to 95 percent, the same every
+     time for the same stand. `least`: a machine handed to you in the air. */
+  CBZ.aircraftTank = function (craft, least) {
+    if (!craft || !craft.group) return null;
+    const ud = craft.group.userData, rec = craft.sourceRec;
+    let t = ud.airTank;
+    if (!t) {
+      const row = AIR_TANKS[craft.flightProfile] || AIR_TANKS[craft.kind === "heli" ? "heli" : "jet"];
+      const found = rec && (rec.hot || !rec.owned), p = (rec && rec.pos) || craft.pos;
+      const share = found ? 0.55 + 0.40 * (CBZ.hash01 ? CBZ.hash01(Math.round(p.x), Math.round(p.z), 0xa1f0) : 0.5) : 1;
+      t = ud.airTank = { capacity: row[0], litres: row[0] * share, mins: row[1], kg: craft.flightProfile === "prop" ? 0.72 : 0.80, flow: 0, due: 0, paid: 0, x: 0, z: 0 };
+      flown.push(t);
+    }
+    if (least) t.litres = Math.max(t.litres, t.capacity * least);
+    t.craft = craft;                     // (climbing back in makes a new flight record on the same airframe)
+    return (craft.fuel = t);
+  };
+  /* THE ONE READ: litres, share, flow (L/s), how long that lasts (real seconds;
+     at cruise power when nothing is running), and the two lights. */
+  CBZ.aircraftFuel = function (craft) {
+    const t = craft && craft.fuel;
+    if (!t) return null;
+    const cruise = t.capacity / (t.mins * 60);
+    return { litres: t.litres, capacity: t.capacity, frac: t.litres / t.capacity, flow: t.flow, kg: t.kg,
+      left: t.litres / (t.flow > 0 ? t.flow : cruise), low: t.litres < cruise * AIR_LOW_S, lowFrac: AIR_LOW_S / (t.mins * 60), empty: t.litres <= 0 };
+  };
+  // Gang City only: the disaster island, the isles and the jail break hand you a machine for one flight.
+  function airBurns(craft) {
+    const g = CBZ.game, P = CBZ.player;
+    return on() && !!g && g.mode === "city" && !(CBZ.jailHost && CBZ.jailHost.on) && !!P && P._aircraft === craft && !craft._auto && !craft._ferry;
+  }
+  // the engines have drawn `flow` L/s for dt. A holed wing tank (airbreak.js: the white thread of fuel) loses its own.
+  CBZ.aircraftBurn = function (craft, flow, dt) {
+    const t = craft && craft.fuel;
+    if (!t) return;
+    t.flow = flow;
+    if (!airBurns(craft)) return;
+    if (craft.wnd && craft.wnd.fuel && !craft.onGround) flow += t.capacity * 0.004;
+    t.litres = Math.max(0, t.litres - flow * dt);
+  };
+
+  /* WHERE THERE IS FUEL. Your own pad and hangar, and a base (nobody there
+     sends a bill), for nothing; an airfield, any helicopter pad, and for the
+     small ones a filling station, for money. All of an airfield counts, the
+     runway too: whoever rolls out on it with dry tanks can not taxi. */
+  function near2(x, z, p, r) { const dx = x - p.x, dz = z - p.z; return dx * dx + dz * dz <= r * r; }
+  function airService(craft) {
+    const x = craft.pos.x, z = craft.pos.z, y = craft.pos.y;
+    const T = CBZ.cityMegaTower && CBZ.cityMegaTower(), own = CBZ.game && (CBZ.game.cityOwnsHeli || CBZ.game.cityOwnsHangar);
+    const on2 = function (p, r) { return !!p && near2(x, z, p, r) && (p.y == null || Math.abs(y - p.y) < 6); };
+    if (own && T && (on2(T.helipad, 14) || on2(T.hangar, 16))) return "own";
+    if (CBZ.cityStorageHangarHit && CBZ.cityStorageHangarHit(x, z)) return "own";
+    const K = CBZ.compoundKit, mine = K && K.helipads ? K.helipads() : null;
+    if (mine) for (const p of mine) if (on2(p, (p.r || 8) + 6)) return "own";
+    const B = CBZ._militaryBase, F = CBZ.FRONTIER && CBZ.frontier;
+    if (B && x >= B.minX && x <= B.maxX && z >= B.minZ && z <= B.maxZ) return "base";
+    if (F && F.baseAt && F.baseAt(x, z) >= 0) return "base";
+    for (const a of CBZ.airports || []) {
+      const c = Math.cos(a.yaw || 0), s = Math.sin(a.yaw || 0), dx = x - a.x, dz = z - a.z;
+      if (Math.abs(dx * c - dz * s) < a.runway.len / 2 + 60 && Math.abs(dx * s + dz * c) < 330) return "field";
+    }
+    if (F && F.airfields) for (const f of F.airfields) if (near2(x, z, { x: f.broker[0], z: f.broker[1] }, 280)) return "field";
+    if (CBZ.cityHelipads) for (const p of CBZ.cityHelipads()) if (on2(p, (p.r || 8) + 6)) return "field";
+    if (craft.kind === "heli" || craft.flightProfile === "prop") {
+      const q = CBZ.nearestFuelStation(x, z);
+      if (q && q.dist < 45) return "field";
+    }
+    return "";
+  }
+  CBZ.aircraftFuelHere = airService;
+  // at home it is filled while you sit there, as it is rearmed; true while fuel goes in
+  CBZ.aircraftTopUp = function (craft, dt) {
+    const t = craft && craft.fuel;
+    if (!t || t.litres >= t.capacity || airService(craft) !== "own") return false;
+    t.litres = Math.min(t.capacity, t.litres + t.capacity * dt / AIR_FILL_S);
+    return true;
+  };
+
+  function litrePrice(t) { return airService(t.craft) === "field" ? PRICE() * (t.kg < 0.75 ? 1 : jetA(t.capacity)) : 0; }
+  // what goes in for the money he has: { litres, cost }
+  function airOrder(t) {
+    const need = t.capacity - t.litres, one = litrePrice(t), cash = (CBZ.game && CBZ.game.cash) || 0;
+    const litres = one > 0 ? Math.min(need, cash / one) : need;
+    return { litres: litres, cost: Math.ceil(litres * one) };
+  }
+  function airNote(text) { if (CBZ.city && CBZ.city.note) CBZ.city.note(text, 2.6, { from: "Fuel truck", app: "messages" }); }
+
+  /* AT THE CONTROLS Q AND E ARE THE RUDDER and nothing may ask for a key
+     (interactions.js), so you get out and stand by it, as a pilot does. */
+  if (CBZ.interactions && CBZ.interactions.registerZone) {
+    CBZ.interactions.registerZone({
+      id: "air-refuel", kind: "airfuel", prio: 14, thumb: true, driving: false,
+      find: function (px, pz) {
+        if (!on()) return null;
+        let best = null, bd = 1e9;
+        for (let i = flown.length - 1; i >= 0; i--) {
+          const t = flown[i], c = t.craft, grp = c && c.group;
+          if (!grp || !grp.parent || c.destroyed) { flown.splice(i, 1); continue; }
+          if (t.due > 0 || t.litres > t.capacity * 0.985 || !c.onGround || !grp.visible) continue;
+          const dims = grp.userData.aircraftDims, reach = Math.max(6, dims ? Math.max(dims.length || 0, (dims.span || 0) * 0.6) * 0.5 + 3 : 6);
+          const dx = px - c.pos.x, dz = pz - c.pos.z, d = Math.hypot(dx, dz);
+          if (d > reach || d >= bd || !airService(c)) continue;
+          bd = d; best = t;
+          // (the prompt stands on the hull towards him, not in the middle of an airliner)
+          const k = Math.min(1, 1.6 / Math.max(0.1, d)); t.x = px - dx * k; t.z = pz - dz * k;
+        }
+        return best;
+      },
+      options: [{
+        id: "air-fill", slot: "e",
+        label: function (t) { const o = airOrder(t); return o.cost > 0 ? "Refuel $" + o.cost.toLocaleString("en-US") : "Refuel"; },
+        onSelect: function (t) {
+          if (t.due > 0) return;      // (the row outlives the press by a moment: a second press bought a second fill over the first)
+          const o = airOrder(t);
+          if (o.litres < t.capacity * 0.01) { airNote("Not enough cash for fuel."); return; }
+          if (o.cost > 0 && CBZ.city && CBZ.city.spend && !CBZ.city.spend(o.cost)) return;
+          t.due = o.litres; t.paid = o.cost; t.one = o.cost / o.litres;
+          if (CBZ.sfx) { try { CBZ.sfx("blip"); } catch (e) {} }
+        },
+      }],
+    });
+  }
+  // the truck pumps; whoever takes off before it is done gets the rest of his money back
+  CBZ.onUpdate(17.7, function (dt) {
+    for (let i = 0; i < flown.length; i++) {
+      const t = flown[i];
+      if (!(t.due > 0)) continue;
+      const gone = !t.craft.onGround || t.craft.destroyed || !t.craft.group.parent, q = gone ? 0 : Math.min(t.due, t.capacity * dt / AIR_FILL_S);
+      t.litres = Math.min(t.capacity, t.litres + q); t.due -= q;
+      if (gone) { const back = Math.floor(t.due * t.one); t.due = 0; if (back > 0 && CBZ.city && CBZ.city.addCash) CBZ.city.addCash(back); }
+      else if (t.due <= 1e-6) { t.due = 0; airNote((t.litres > t.capacity * 0.985 ? "Tanks full." : Math.round(t.litres / t.capacity * 100) + "% in the tanks.") + (t.paid > 0 ? " -$" + t.paid.toLocaleString("en-US") : "")); }
+    }
+  });
+
   /* A CAN POURED IN (city/itemicons.js's "Pour" verb on a Gas Can): up to
      `litres` into the tank, never past full. Returns the litres that went in. */
   CBZ.fuelPour = function (car, litres) {
     if (!car || !on()) return 0;
+    if (car.fuel && car.fuel.capacity) {         // (an aircraft: its one tank, above)
+      const t = car.fuel, was = t.litres;
+      t.litres = Math.min(t.capacity, was + Math.max(0, litres || 0));
+      return t.litres - was;
+    }
     ensureTank(car);
     const cap = car._fuelCap || 55, before = Math.max(0, car._fuel || 0);
     car._fuel = Math.min(cap, before + Math.max(0, litres || 0));

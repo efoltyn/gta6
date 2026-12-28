@@ -147,7 +147,7 @@
 
   /* ---- THE ROOM. Hide the colour of cognac, sewn in diamonds; metal one can see the wheel of the
      polisher in. The spine goes on inside: over the dash, down between the seats. */
-  function cockpit(B, I, C) {
+  function cockpit(B, I, C, G) {
     const fz = I.dashFaceZ, yd = I.dashTopY, hw = I.w / 2 - 0.06, me = [0, 0, -1], D = I.cluster.dials, at0 = (x, y, d) => V(x * hw, y, fz + d + 0.045 * Math.pow(Math.abs(x), 5));
     for (const d of D) B.lathe(C.polish, V(d.x, d.y, d.z - 0.002), me, [[d.r * 1.16, 0], [d.r * 1.13, 0.012], [d.r * 1.03, 0.006]], phone ? 14 : 30);
     // round vents of turned metal, two at the doors and one for who sits beside
@@ -158,7 +158,7 @@
     const at = (t, x, h) => { const f = t * (curve.length - 1), i = Math.min(curve.length - 2, Math.floor(f)), k = f - i, n = nrm(Math.round(f)); return add(V(x, lerp(curve[i][1], curve[i + 1][1], k), lerp(curve[i][0], curve[i + 1][0], k)), n, h); }, half = (t) => 0.034 + 0.022 * ease((t - 0.25) / 0.25) - 0.020 * ease((t - 0.72) / 0.25);
     const N = phone ? 14 : 34, rows = []; for (let i = 0; i <= N; i++) { const t = i / N, w = half(t); rows.push([[-w - 0.004, -0.030], [-w, -0.003], [-w * 0.8, 0], [w * 0.8, 0], [w, -0.003], [w + 0.004, -0.030]].map(([x, h]) => at(t, x, h))); } B.skin(C.polish, rows, (q) => { let b = 0, m = 9; for (let i = 0; i <= N; i++) { const c = at(i / N, 0, 0), e = Math.hypot(c[1] - q[1], c[2] - q[2]); if (e < m) { m = e; b = i; } } return add(nrm(b), [q[0] * 6, 0, 0]); });
     { const T = [], S0 = []; for (let i = 0; i <= N; i++) { const t = i / N; if (t < 0.40) continue; const w = half(t) + 0.004; T.push([at(t, -w, -0.004), at(t, -w - 0.030, -0.018), at(t, -w - 0.034, -0.12)]); S0.push([at(t, w, -0.004), at(t, w + 0.030, -0.018), at(t, w + 0.034, -0.12)]); } B.skin(C.cognac, T, () => [-1, 0.6, 0]); B.skin(C.cognac, S0, () => [1, 0.6, 0]); }
-    const slot = [0.215, 0.268, 0.321, 0.374]; for (const t of slot) { const c = at(t, 0, 0.001), n = nrm(Math.round(t * N)); B.lathe(C.polish, c, n, [[0.0245, -0.004], [0.025, 0.007], [0.0205, 0.009]], phone ? 10 : 22); B.disc(C.dial, add(c, n, 0.0045), n, 0.0205, phone ? 10 : 22); const u = unit(sub(at(t - 0.02, 0, 0), at(t + 0.02, 0, 0))); if (!phone) for (let i = 0; i < 9; i++) { const a = -2.2 + i * 0.55, d = add([Math.sin(a), 0, 0], u, Math.cos(a)); B.ribbon(C.ivory, add(add(c, n, 0.0055), d, 0.0145), add(add(c, n, 0.0055), d, 0.0185), 0.0014, n); } { const a = -1.2 + slot.indexOf(t) * 0.7, d = add([Math.sin(a), 0, 0], u, Math.cos(a)); B.ribbon(C.needle, add(add(c, n, 0.0062), d, -0.004), add(add(c, n, 0.0062), d, 0.0160), 0.0018, n); } }
+    const slot = [0.215, 0.268, 0.321, 0.374]; for (const t of slot) { const c = at(t, 0, 0.001), n = nrm(Math.round(t * N)); B.lathe(C.polish, c, n, [[0.0245, -0.004], [0.025, 0.007], [0.0205, 0.009]], phone ? 10 : 22); B.disc(C.dial, add(c, n, 0.0045), n, 0.0205, phone ? 10 : 22); const u = unit(sub(at(t - 0.02, 0, 0), at(t + 0.02, 0, 0))); if (!phone) for (let i = 0; i < 9; i++) { const a = -2.356 + i * 0.589, d = add([Math.sin(a), 0, 0], u, Math.cos(a)); B.ribbon(C.ivory, add(add(c, n, 0.0055), d, 0.0145), add(add(c, n, 0.0055), d, 0.0185), 0.0014, n); } K.clockHands(G, C.needle, c, n, 0.004, [[0.0160, 0.0018, 0.0066]], [["water", "oil", "boost", "fuel"][slot.indexOf(t)]]); }
     { const o = at(0.56, 0, 0), n = nrm(Math.round(0.56 * N)); B.lathe(C.polish, o, n, [[0.030, 0], [0.028, 0.008], [0.012, 0.012], [0.009, 0.050], [0.0155, 0.062], [0.0185, 0.078], [0.0150, 0.093], [0, 0.098]], phone ? 10 : 22); const p = at(0.66, 0, 0.001); B.lathe(C.polish, p, nrm(Math.round(0.66 * N)), [[0.022, 0], [0.022, 0.008], [0.017, 0.010]], 16); B.disc(C.enamel, add(p, nrm(Math.round(0.66 * N)), 0.008), nrm(Math.round(0.66 * N)), 0.0172, 16, 0.002); }
   }
 
@@ -198,7 +198,7 @@
   let room = null;
   const inside = () => { if (!phone) return mats(); if (!room) { const ink = K.dye(0x0d0f12); room = Object.assign({}, mats(), { deep: ink, rib: ink, dark: ink }); } return room; };      // (a phone draws the cockpit's darks with its hides)
   CBZ.carHero.couronne = {
-    wheel: WHEEL, motor: MOTOR, pit: function (I) { const B = new Bench(), g = new THREE.Group(); cockpit(B, I, inside()); B.hang(g); return g; },
+    wheel: WHEEL, motor: MOTOR, pit: function (I) { const B = new Bench(), g = new THREE.Group(); cockpit(B, I, inside(), g); B.hang(g); return g; }, live: K.readHands,
     well: "couronne_well", voice: "w16", plateY: 0.535, caliper: 0x0f3a70, spokes: 2,
     engine: { kind: "mid16w", fit: function (m, z) { m.scale.setScalar(Math.min(1, 0.52 / z.h, 0.98 / z.w)); m.position.set(0, 0.405, -1.385); } },
     // cognac sewn in diamonds, brown over it, everything that is metal polished

@@ -601,56 +601,99 @@
      to the right of someone facing it; y = up from the floor; f = out of its
      front): boxes, turned profiles and rods into ONE vertex-coloured mesh for
      the whole room, with the civic rooms' cast seal (CBZ.govRooms.seal) in
-     it. Console panels, phones and lamps share a texture atlas. The
-     broadcast screens use the same channels as the other TVs in town. */
-  const ATLAS_W = 1024, ATLAS_H = 512;
-  // the atlas, [x, y, w, h] in pixels: four 16:9 pictures, the two small
-  // displays, four lamp colours
+     it. Console panels, phones and lamps share two pictures: what never
+     changes, and what goes by the clock (LIVE). The broadcast screens use the
+     same channels as the other TVs in town. */
+  const STILL_W = 768, STILL_H = 200, LIVE_W = 480, LIVE_H = 412, MAP_BAR = 16;
+  // [x, y, w, h] in pixels, `live` on the second picture. The map screen is
+  // two pieces, its title bar with the hour on it and the map under it
   const SCR = {
-    map: [4, 4, 336, 189],
-    vtc: [4, 198, 336, 189], data: [344, 198, 336, 189], log: [684, 198, 336, 189],
-    phone: [8, 400, 120, 60], reader: [144, 400, 80, 56],
-    ledG: [240, 404, 12, 12], ledR: [260, 404, 12, 12], ledA: [280, 404, 12, 12], ledB: [300, 404, 12, 12],
+    map: [4, 4, 336, 173], vtc: [344, 4, 336, 189], reader: [684, 4, 80, 56],
+    ledG: [688, 68, 12, 12], ledR: [708, 68, 12, 12], ledA: [728, 68, 12, 12], ledB: [748, 68, 12, 12],
+    mapBar: [4, 4, 336, MAP_BAR], data: [4, 24, 336, 189], log: [4, 218, 336, 189], phone: [348, 4, 120, 60],
   };
-  // Static instrument panels for the consoles and small displays.
+  for (const k of ["mapBar", "data", "log", "phone"]) SCR[k].live = true;
+  function scrPen(cc) {
+    cc.textAlign = "left"; cc.textBaseline = "alphabetic";
+    return {
+      fill: function (x, y, w, h, col) { cc.fillStyle = col; cc.fillRect(x, y, w, h); },
+      text: function (t, x, y, px, col, bold) { cc.font = (bold ? "bold " : "") + px + "px monospace"; cc.fillStyle = col; cc.fillText(t, x, y); },
+      line: function (x0, y0, x1, y1) { cc.beginPath(); cc.moveTo(x0, y0); cc.lineTo(x1, y1); cc.stroke(); },
+    };
+  }
+  // WHAT GOES BY THE CLOCK, painted once a game minute while it is in view
+  const LOG_WORDS = ["CABLE", "FLASH", "PRIORITY", "ROUTINE", "OPS", "SIGINT", "ACK", "RELAY", "EMBASSY", "PATROL", "CONTACT", "BRIEF", "RECALL", "NAVAL"];
+  function paintLive(cc) {
+    const K = scrPen(cc), fill = K.fill, text = K.text, time = CBZ.clock.text();
+    fill(0, 0, LIVE_W, LIVE_H, "#05070a");
+    // the map's title bar
+    let r = SCR.mapBar, x = r[0], y = r[1], w = r[2], h = r[3];
+    fill(x, y, w, h, "#0d2b4a"); text("GLOBAL SITUATION", x + 6, y + 12, 11, "#9cc9ff", true);
+    cc.textAlign = "right"; text(time, x + w - 6, y + 12, 11, "#9cc9ff", true); cc.textAlign = "left";
+    // THE READINESS BOARD: the republic's own forces and its war (city/polwar.js)
+    r = SCR.data; x = r[0]; y = r[1]; w = r[2]; h = r[3];
+    const PW = CBZ.polwar, mil = PW ? PW.militaryOf("republic") : null, war = PW ? PW.activeWarFor("republic") : null, foe = war ? war.sides[war.sides[0] === "republic" ? 1 : 0] : null;
+    fill(x, y, w, h, "#0a1220"); text("READINESS", x + 8, y + 18, 13, "#8fc1ff", true);
+    if (mil) {
+      const pc = Math.round(100 * mil.readiness), col = pc >= 60 ? "#3fd0c0" : pc >= 35 ? "#ffcc33" : "#ff6a5a";
+      text(pc + "%", x + 8, y + 62, 40, col, true);
+      fill(x + 120, y + 34, w - 132, 26, "#16233a"); fill(x + 120, y + 34, (w - 132) * mil.readiness, 26, col);
+      [["SOLDIERS", mil.soldiers], ["AIRCRAFT", mil.planes], ["MISSILES", mil.missiles], ["WARHEADS", mil.warheads]].forEach(function (q, i) {
+        const yy = y + 88 + i * 18; text(q[0], x + 8, yy, 13, "#8fc1ff");
+        cc.textAlign = "right"; text(String(Math.round(q[1] || 0)), x + 190, yy, 13, "#ffffff", true); cc.textAlign = "left";
+      });
+      fill(x, y + h - 26, w, 26, foe ? "#5a1512" : "#0f2a1a"); text(foe ? "AT WAR: " + polName(foe).toUpperCase() : "AT PEACE", x + 8, y + h - 8, 14, foe ? "#ff9a8a" : "#7dffa8", true);
+    }
+    // THE SIGNALS LOG: one signal in every seven minutes of the day, the latest at the foot
+    r = SCR.log; x = r[0]; y = r[1]; w = r[2]; h = r[3];
+    fill(x, y, w, h, "#030806"); fill(x, y, w, 14, "#0f2a1a"); text("SIGNALS LOG", x + 6, y + 11, 10, "#7dffa8", true);
+    const now = (CBZ.dayCount ? CBZ.dayCount() : 0) * 1440 + 1440 + CBZ.clock.minute();
+    for (let k = 0; k < 13; k++) {
+      const slot = Math.floor(now / 7) - 12 + k; let sd = Math.imul(slot, 2654435761) >>> 0, s = CBZ.clock.textAt((slot * 7 % 1440) / 60).padStart(8) + "  ";
+      const rnd = function () { sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0; return sd / 4294967296; };
+      for (let q = 3 + (rnd() * 3 | 0); q > 0; q--) s += LOG_WORDS[rnd() * LOG_WORDS.length | 0] + " ";
+      text(s, x + 6, y + 27 + k * 12, 10, s.indexOf("FLASH") > 0 ? "#ffd166" : "#7dffa8");
+    }
+    // a desk phone's display
+    r = SCR.phone; x = r[0]; y = r[1]; w = r[2]; h = r[3];
+    fill(x, y, w, h, "#a9c7a0"); text("LINE 1  SECURE", x + 4, y + 14, 10, "#1b2a1b", true); text(time, x + 4, y + 34, 16, "#1b2a1b", true);
+    fill(x + 4, y + 41, w - 8, 1, "#1b2a1b"); text("DIR HOLD CONF", x + 4, y + 54, 9, "#1b2a1b");
+  }
+  // What never changes: the map, the call, the reader, the lamps.
   function paintScreens(cc) {
     let sd = 90731;
     const rnd = function () { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
-    const fill = function (x, y, w, h, col) { cc.fillStyle = col; cc.fillRect(x, y, w, h); };
-    const text = function (t, x, y, px, col, bold) { cc.font = (bold ? "bold " : "") + px + "px monospace"; cc.fillStyle = col; cc.fillText(t, x, y); };
-    const line = function (x0, y0, x1, y1) { cc.beginPath(); cc.moveTo(x0, y0); cc.lineTo(x1, y1); cc.stroke(); };
+    const K = scrPen(cc), fill = K.fill, text = K.text, line = K.line;
     const oval = function (x, y, rx, ry) { cc.beginPath(); cc.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); cc.fill(); };
     const dome = function (x, y, rx, ry) { cc.beginPath(); cc.ellipse(x, y, rx, ry, 0, Math.PI, 0); cc.fill(); };
-    cc.textAlign = "left"; cc.textBaseline = "alphabetic";
-    fill(0, 0, ATLAS_W, ATLAS_H, "#05070a");
+    fill(0, 0, STILL_W, STILL_H, "#05070a");
     // THE MAP
     let r = SCR.map, x = r[0], y = r[1], w = r[2], h = r[3];
     fill(x, y, w, h, "#071a2c");
     cc.strokeStyle = "rgba(90,150,210,0.22)"; cc.lineWidth = 1;
-    for (let i = 1; i < 12; i++) line(x + i * w / 12, y + 18, x + i * w / 12, y + h);
-    for (let j = 1; j < 6; j++) line(x, y + 18 + j * (h - 18) / 6, x + w, y + 18 + j * (h - 18) / 6);
+    for (let i = 1; i < 12; i++) line(x + i * w / 12, y, x + i * w / 12, y + h);
+    for (let j = 1; j < 6; j++) line(x, y + j * h / 6, x + w, y + j * h / 6);
     cc.fillStyle = "#2a5a44";
     for (const L of [[0.17, 0.36, 0.12], [0.26, 0.74, 0.08], [0.49, 0.32, 0.11], [0.55, 0.66, 0.09], [0.75, 0.38, 0.15], [0.86, 0.78, 0.06]]) {
       cc.beginPath();
       for (let k = 0; k < 16; k++) {
         const a = k / 16 * Math.PI * 2, rr = L[2] * w * (0.7 + 0.5 * rnd());
-        const px = x + L[0] * w + Math.cos(a) * rr, py = y + 18 + L[1] * (h - 18) + Math.sin(a) * rr * 0.6;
+        const px = x + L[0] * w + Math.cos(a) * rr, py = y + L[1] * h + Math.sin(a) * rr * 0.6;
         if (k) cc.lineTo(px, py); else cc.moveTo(px, py);
       }
       cc.closePath(); cc.fill();
     }
     cc.setLineDash([4, 3]); cc.strokeStyle = "#f2c14e"; cc.lineWidth = 1.5;
     for (let k = 0; k < 4; k++) {
-      const ax = x + w * (0.12 + rnd() * 0.3), ay = y + 30 + rnd() * (h - 50), bx = x + w * (0.55 + rnd() * 0.35), by = y + 30 + rnd() * (h - 50);
+      const ax = x + w * (0.12 + rnd() * 0.3), ay = y + 12 + rnd() * (h - 34), bx = x + w * (0.55 + rnd() * 0.35), by = y + 12 + rnd() * (h - 34);
       cc.beginPath(); cc.moveTo(ax, ay); cc.quadraticCurveTo((ax + bx) / 2, Math.min(ay, by) - 30, bx, by); cc.stroke();
     }
     cc.setLineDash([]); cc.lineWidth = 1;
     for (let k = 0; k < 9; k++) {
-      const px = x + 12 + rnd() * (w - 24), py = y + 28 + rnd() * (h - 40);
+      const px = x + 12 + rnd() * (w - 24), py = y + 10 + rnd() * (h - 24);
       cc.fillStyle = cc.strokeStyle = k % 3 ? "#ff5a4e" : "#58a6ff";
       oval(px, py, 3, 3); cc.beginPath(); cc.arc(px, py, 7, 0, Math.PI * 2); cc.stroke();
     }
-    fill(x, y, w, 16, "#0d2b4a"); text("GLOBAL SITUATION", x + 6, y + 12, 11, "#9cc9ff", true); text("1432Z", x + w - 44, y + 12, 11, "#9cc9ff", true);
     // THE CALL: four principals, each in his own office
     r = SCR.vtc; x = r[0]; y = r[1]; w = r[2]; h = r[3];
     fill(x, y, w, h, "#0b0d10");
@@ -665,81 +708,54 @@
       fill(tx, ty + th - 14, tw, 14, "rgba(0,0,0,0.55)"); text(T[2], tx + 4, ty + th - 4, 10, "#ffffff", true);
       cc.restore();
     }
-    // THE READINESS BOARD: two trends, a bar chart, the alert state
-    r = SCR.data; x = r[0]; y = r[1]; w = r[2]; h = r[3];
-    fill(x, y, w, h, "#0a1220"); text("READINESS", x + 8, y + 16, 11, "#8fc1ff", true);
-    const chart = function (x0, y0, cw, ch, col, bars) {
-      cc.strokeStyle = "rgba(140,170,210,0.28)"; cc.lineWidth = 1; cc.strokeRect(x0, y0, cw, ch);
-      for (let s = 1; s < 4; s++) line(x0, y0 + s * ch / 4, x0 + cw, y0 + s * ch / 4);
-      if (bars) {
-        cc.fillStyle = col;
-        for (let k = 0; k < 10; k++) { const v = 0.2 + 0.75 * rnd(); cc.fillRect(x0 + 4 + k * (cw - 8) / 10, y0 + ch - v * ch, (cw - 8) / 10 - 3, v * ch); }
-        return;
-      }
-      cc.strokeStyle = col; cc.lineWidth = 2; cc.beginPath();
-      let v = 0.5;
-      for (let k = 0; k <= 24; k++) {
-        v = Math.max(0.08, Math.min(0.92, v + (rnd() - 0.5) * 0.25));
-        if (k) cc.lineTo(x0 + k * cw / 24, y0 + ch - v * ch); else cc.moveTo(x0, y0 + ch - v * ch);
-      }
-      cc.stroke();
-    };
-    chart(x + 8, y + 26, 152, 70, "#f29d38", false); chart(x + 176, y + 26, 152, 70, "#3fd0c0", false); chart(x + 8, y + 110, 152, 70, "#5a9cff", true);
-    text("DEFCON", x + 180, y + 124, 11, "#8fc1ff", true); text("3", x + 182, y + 170, 42, "#ffcc33", true);
-    text("ALERT", x + 240, y + 124, 11, "#8fc1ff", true); text("72%", x + 240, y + 162, 24, "#ff6a5a", true);
-    // THE SIGNALS LOG
-    r = SCR.log; x = r[0]; y = r[1]; w = r[2]; h = r[3];
-    fill(x, y, w, h, "#030806"); fill(x, y, w, 14, "#0f2a1a"); text("SIGNALS LOG", x + 6, y + 11, 10, "#7dffa8", true);
-    const words = ["CABLE", "FLASH", "PRIORITY", "ROUTINE", "OPS", "SIGINT", "ACK", "RELAY", "EMBASSY", "PATROL", "CONTACT", "BRIEF", "RECALL", "NAVAL"];
-    for (let k = 0; k < 13; k++) {
-      let s = String(900 + k * 7) + "Z ";
-      for (let q = 3 + (rnd() * 4 | 0); q > 0; q--) s += words[rnd() * words.length | 0] + " ";
-      text(s, x + 6, y + 27 + k * 12, 10, k === 9 ? "#ffd166" : "#7dffa8");
-    }
-    // a desk phone's display, the reader's, the lamps
-    r = SCR.phone; x = r[0]; y = r[1]; w = r[2]; h = r[3];
-    fill(x, y, w, h, "#a9c7a0"); text("LINE 1  SECURE", x + 4, y + 14, 10, "#1b2a1b", true); text("14:32", x + 4, y + 34, 16, "#1b2a1b", true);
-    fill(x + 4, y + 41, w - 8, 1, "#1b2a1b"); text("DIR HOLD CONF", x + 4, y + 54, 9, "#1b2a1b");
+    // the reader's display, the lamps
     r = SCR.reader; x = r[0]; y = r[1]; w = r[2]; h = r[3];
     fill(x, y, w, h, "#06120c"); text("PRESENT", x + 5, y + 15, 9, "#7dffa8", true); text("CARD", x + 5, y + 27, 9, "#7dffa8", true);
     cc.strokeStyle = "#7dffa8"; cc.lineWidth = 2; cc.strokeRect(x + 52, y + 8, 20, 28); text("PIN ----", x + 5, y + 48, 9, "#4fbf7a");
     for (const k of [["ledG", "#46ff8c"], ["ledR", "#ff3b30"], ["ledA", "#ffb020"], ["ledB", "#5aa8ff"]]) { r = SCR[k[0]]; fill(r[0], r[1], r[2], r[3], k[1]); }
   }
-  // the atlas's material: painted when it is first drawn (canvasTexLive: a
-  // room nobody has walked into holds no canvas), once a session
-  let SCREEN_MAT = null;
-  function screenMat() {
-    if (SCREEN_MAT) return SCREEN_MAT;
-    const A = canvasTexLive(ATLAS_W, ATLAS_H);
+  // [the still picture's material, the live one's]: each painted when it is
+  // first drawn (a room nobody has walked into holds no canvas)
+  let SCREEN_MATS = null;
+  function screenMats() {
+    if (SCREEN_MATS) return SCREEN_MATS;
+    const A = canvasTexLive(STILL_W, STILL_H);
     if (A.paintWith) A.paintWith(function () { paintScreens(A.cc); });
     else { paintScreens(A.cc); A.paint(); }
-    SCREEN_MAT = new THREE.MeshBasicMaterial({ map: A.tex });
-    return SCREEN_MAT;
+    return (SCREEN_MATS = [new THREE.MeshBasicMaterial({ map: A.tex }), CBZ.clock.screen(LIVE_W, LIVE_H, paintLive)]);
   }
   // the lit faces, as quads into one geometry. add(P, a, y, f, psi, tilt, w, h, key):
   // centred on pen P's (a, y, f), turned psi more than the pen, tilted back by
-  // tilt (its top away from the viewer), w x h, showing atlas panel `key`
+  // tilt (its top away from the viewer), w x h, showing panel `key`
   function srLitList() {
-    const pos = [], uv = [], idx = [];
+    const pos = [], uv = [], idx = [[], []];
+    // (up: the piece's middle, this far up the face from its centre)
+    const quad = function (P, a, y, f, psi, tilt, w, h, key, up) {
+      const yaw = P.yaw + (psi || 0), t = tilt || 0;
+      const ax = Math.cos(yaw), az = -Math.sin(yaw), fx = Math.sin(yaw), fz = Math.cos(yaw);
+      const ux = -fx * Math.sin(t), uy = Math.cos(t), uz = -fz * Math.sin(t);
+      const cx = P.wx(a, f), cy = P.y + y, cz = P.wz(a, f), hw = w / 2, hh = h / 2, n = pos.length / 3;
+      for (const c of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const v = up + c[1] * hh; pos.push(cx + ax * c[0] * hw + ux * v, cy + uy * v, cz + az * c[0] * hw + uz * v); }
+      const r = SCR[key], W = r.live ? LIVE_W : STILL_W, H = r.live ? LIVE_H : STILL_H;
+      const u0 = (r[0] + 1) / W, u1 = (r[0] + r[2] - 1) / W, v0 = 1 - (r[1] + r[3] - 1) / H, v1 = 1 - (r[1] + 1) / H;
+      uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
+      idx[r.live ? 1 : 0].push(n, n + 1, n + 2, n, n + 2, n + 3);
+    };
     return {
       add: function (P, a, y, f, psi, tilt, w, h, key) {
-        const yaw = P.yaw + (psi || 0), t = tilt || 0;
-        const ax = Math.cos(yaw), az = -Math.sin(yaw), fx = Math.sin(yaw), fz = Math.cos(yaw);
-        const ux = -fx * Math.sin(t), uy = Math.cos(t), uz = -fz * Math.sin(t);
-        const cx = P.wx(a, f), cy = P.y + y, cz = P.wz(a, f), hw = w / 2, hh = h / 2, n = pos.length / 3;
-        for (const c of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) pos.push(cx + ax * c[0] * hw + ux * c[1] * hh, cy + uy * c[1] * hh, cz + az * c[0] * hw + uz * c[1] * hh);
-        const r = SCR[key], u0 = (r[0] + 1) / ATLAS_W, u1 = (r[0] + r[2] - 1) / ATLAS_W, v0 = 1 - (r[1] + r[3] - 1) / ATLAS_H, v1 = 1 - (r[1] + 1) / ATLAS_H;
-        uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
-        idx.push(n, n + 1, n + 2, n, n + 2, n + 3);
+        if (key !== "map") return quad(P, a, y, f, psi, tilt, w, h, key, 0);
+        const bar = h * MAP_BAR / (MAP_BAR + SCR.map[3]);
+        quad(P, a, y, f, psi, tilt, w, bar, "mapBar", (h - bar) / 2); quad(P, a, y, f, psi, tilt, w, h - bar, "map", -bar / 2);
       },
       mesh: function () {
-        if (!idx.length) return null;
+        if (!pos.length) return null;
         const geo = new THREE.BufferGeometry();
         geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
         geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-        geo.setIndex(idx);
+        geo.setIndex(idx[0].concat(idx[1]));
+        geo.addGroup(0, idx[0].length, 0); geo.addGroup(idx[0].length, idx[1].length, 1);
         geo.computeBoundingSphere();
-        const m = new THREE.Mesh(geo, screenMat());
+        const m = new THREE.Mesh(geo, screenMats());
         m.name = "situation-room-screens";
         m.matrixAutoUpdate = false; m.updateMatrix();
         return m;

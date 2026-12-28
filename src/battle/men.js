@@ -192,6 +192,7 @@ function makeMan(teamId, i) {
   else if (tr.id === "pro") man.kind = "guard";
   else if (tr.id === "thug") man.aggr = 0.92;
   if (gun && CBZ.syncActorWeapon) CBZ.syncActorWeapon(man);
+  if (tr.id === "swat" && wid === "sidearm" && CBZ.riotShield && CBZ.riotShield.take && !HOST.water) CBZ.riotShield.take(man, "ballistic", { word: "", seed: i * 13 + (teamId === "red" ? 1 : 2) });
   if (HOST.water) { man.swimD = cruiseDepth(man); man.pos.y = HOST.bodyY(man, at.x, at.z); }
   // CREW: a man the roster put in a vehicle's seat rides inside it, off the
   // field, until he gets out (src/battle/vehicles.js)

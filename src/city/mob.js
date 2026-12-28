@@ -140,7 +140,13 @@
   const COOL = 0.0025, JOLT_FADE = 0.0016;     // anger lost a second when there is less to be angry about; a provocation forgotten a second
   // gait phase per metre (rad/m), replaced by the real rig's measured stride
   // once the crowd is baked (crowdgpu clip radPerM)
-  const GAIT = { walk: 4.4, run: 2.3, cough: 3.6, read: false };
+  const GAIT = { walk: 4.4, run: 2.3, cough: 3.6, held: 4.4, read: false };
+  // the walk of this one (entities/crowdgpu.js walkOf); with a sign, a flag or a torch over it they all go as the thing lets them
+  const HIS = { index: 1, radPerM: 4.4, like: "easy" };
+  function walkOf(i) {
+    const r = arole[i], G = CBZ.crowdGPU, w = r !== ROLE.sign && r !== ROLE.flag && r !== ROLE.torch && alook[i] >= 0 && G && G.walkOf ? G.walkOf(alook[i]) : null;
+    if (w) return w; HIS.index = r === ROLE.sign ? "signWalk" : r === ROLE.flag || r === ROLE.torch ? "flagWalk" : "walk"; HIS.radPerM = r === ROLE.sign || r === ROLE.flag || r === ROLE.torch ? GAIT.held : GAIT.walk; return HIS;
+  }
 
   // ---------------------------------------------------------------- helpers
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
@@ -322,8 +328,8 @@
   }
 
   // ---------------------------------------------------------------- dress
-  const SKINS = [0xf1c9a5, 0xe0a878, 0xc68642, 0x8d5524, 0xeec09a, 0xa66a3c, 0x6b4226];
-  const HAIRS = [0x2a1d16, 0x3a2a1f, 0x5c4430, 0x86694a, 0x1a1a1a, 0xa8a196, 0x6b3f28];
+  const aher = [];                                // whose people he is of (entities/heritage.js): his face and the cut of his hair
+  const FOLK = (u, v) => (CBZ.townFolk ? CBZ.townFolk(u, v) : { skin: 0xba8b6f, hair: 0x2a2018 });       // (entities/heritage.js)
   const PANTS = [0x2a3446, 0x3b3f47, 0x1f2226, 0x4a4036, 0x5a6270, 0x2d3a52, 0x334463, 0x6d6654, 0x23262c, 0x3a4a63, 0x514a42, 0x1b1d22];
   /* WHAT PEOPLE REALLY HAVE ON IN THE STREET: dark and washed out, grey, navy, black, olive, brown, now and then something
      light, seldom a colour. Eight plain ones with a pure red, a blue and a mustard among them made a crowd of toys. */
@@ -352,8 +358,7 @@
     for (let j = 0; j < G.length; j++) { acc += Math.max(0.01, +G[j].share || 1) / tot; if (r <= acc) { gi = j; break; } gi = j; }
     const grp = G[gi];
     const col = hexOf(grp.color, hexOf(mob.color, 0x6e2b33));
-    askin[i] = SKINS[(h01(k, mob.seed, 12) * SKINS.length) | 0];
-    ahair[i] = HAIRS[(h01(k, mob.seed, 13) * HAIRS.length) | 0];
+    const who = FOLK(h01(k, mob.seed, 12), h01(k, mob.seed, 13)); askin[i] = who.skin; ahair[i] = who.hair; aher[i] = who.heritage || null;
     apants[i] = PANTS[(h01(k, mob.seed, 14) * PANTS.length) | 0];
     const w = h01(k, mob.seed, 15);
     // (their colour in three washes: nobody bought them all in one shop)
@@ -377,7 +382,7 @@
     return gi;
   }
   function dressOfficer(i, kind) {
-    askin[i] = SKINS[(h01(i, 7, 21) * SKINS.length) | 0];
+    { const who = FOLK(h01(i, 7, 21), 0.5); askin[i] = who.skin; aher[i] = who.heritage || null; }
     if (kind === "army" || kind === "guard") { ashirt[i] = 0x4b5236; apants[i] = 0x434a31; ahair[i] = 0x3b4229; }
     else { ashirt[i] = 0x1b2436; apants[i] = 0x161c28; ahair[i] = 0x10141c; }
     ahat[i] = 0; S.gear[i] = 0; S.scale[i] = 0.97 + 0.06 * h01(i, 7, 38); S.girth[i] = 1.04; abody[i] = 0; ashoes[i] = 0x141414; asleeve[i] = ashirt[i];
@@ -400,7 +405,7 @@
   // colours the full rig is painted with when this agent is promoted
   function lookOf(i) {
     const G = CBZ.crowdGPU;
-    S.look[i] = G ? G.look({ civilian: !aside[i], hatted: !!ahat[i], build: abody[i] ? "f" : "m", skin: askin[i], shirt: ashirt[i], pants: apants[i], hair: ahair[i], shoes: ashoes[i], sleeve: asleeve[i] }) : -1;
+    S.look[i] = G ? G.look({ civilian: !aside[i], hatted: !!ahat[i], build: abody[i] ? "f" : "m", skin: askin[i], shirt: ashirt[i], pants: apants[i], hair: ahair[i], shoes: ashoes[i], sleeve: asleeve[i], heritage: aher[i] }) : -1;
   }
 
   // ---------------------------------------------------------------- mobs
@@ -2002,7 +2007,7 @@
       else if ((aact[i] === ACT.wait || aact[i] === ACT.cover) && (S.panicT[i] > 0 || m.fleeFrom || m.alarm > 0)) { const f = S.panicT[i] > 0 ? { x: S.fleeX[i], z: S.fleeZ[i] } : m.fleeFrom || { x: m.alarmX, z: m.alarmZ }; ahd[i] += (((Math.atan2(f.x - ax[i], f.z - az[i]) - ahd[i] + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, ddt * (3 + 3 * h01(i, 9, 118))); }
       else if (m.stage === "rally" || m.hold || (m.bar && m.stage === "confront")) { const want = faceOf(i, m); ahd[i] += (((want - ahd[i] + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, ddt * 2); }
       else if (L && aside[i] === 0) ahd[i] = Math.atan2(-L.nx, -L.nz);
-      aph[i] += ddt * (sp > 0.15 ? sp * (sp > RUN_AT ? GAIT.run : aact[i] === ACT.flee && GAS.length && S.panicT[i] <= 0 ? GAIT.cough : GAIT.walk) : 0);     // the baked stride: feet do not skate
+      aph[i] += ddt * (sp > 0.15 ? sp * (sp > RUN_AT ? GAIT.run : aact[i] === ACT.flee && GAS.length && S.panicT[i] <= 0 ? GAIT.cough : walkOf(i).radPerM) : 0);     // the baked stride: feet do not skate
       S.posT[i] = ST.clock();
       if (aclimb[i] > 0 && (arole[i] !== ROLE.climber || !L || (m.bar && m.give > 0.15) || (m.clash && m.clash.on))) aclimb[i] = Math.max(0, aclimb[i] - ddt * 1.2);
       if (aact[i] === ACT.climb && !(aclimb[i] > 0)) aact[i] = 0;
@@ -2238,6 +2243,7 @@
           // and in step: the stride carries on from the crowd's gait phase
           const wc = G.clip("walk");
           if (wc) ped.char.phase = wc.phase0 + aph[i];
+          if (CBZ.walkStyle && !cop) { ped.char._wsWho = ped; CBZ.walkStyle.know(ped.char, { style: walkOf(i).like, seed: i }); }
         }
       }
     } catch (e) { ped = null; }
@@ -2264,19 +2270,11 @@
     STATS.peakRigs = Math.max(STATS.peakRigs, rigCount(false));
     return true;
   }
-  let _shieldGeo = null, _shieldMat = null;
+  // (entities/riotshield.js, held by entities/shieldarm.js: raised behind a line, and it stops what hits it)
+  let shieldN = 0;
   function giveShield(ped) {
-    if (!ped || !ped.group) return;
-    if (!_shieldGeo) {
-      _shieldGeo = new THREE.BoxGeometry(0.62, 1.05, 0.04);
-      _shieldMat = new THREE.MeshLambertMaterial({ color: 0xc8d6e2, transparent: true, opacity: 0.55, depthWrite: false });
-      _shieldMat._shared = true;
-    }
-    const s = new THREE.Mesh(_shieldGeo, _shieldMat);
-    s.position.set(-0.12, 1.05, 0.42);
-    s.userData.mobShield = true;
-    ped.group.add(s);
-    ped._mobShield = s;
+    const RS = CBZ.riotShield; if (!ped || !ped.char || !RS) return;
+    const H = RS.take(ped, "clear", { word: "POLICE", up: true, seed: 3 + (shieldN++ % 7) }); ped._mobShield = H && H.obj;
   }
   function dropRig(i) {
     const k = arig[i]; arig[i] = -1;
@@ -3006,7 +3004,7 @@
   const PROP_PHYS_R = 90;
   const PHYS_PER_S = ({ desktop: 30, tablet: 16, phone: 8 })[DEVICE] || 30;
   const FALLEN_CAP = ({ desktop: 1500, tablet: 600, phone: 240 })[DEVICE] || 1500;
-  const FALLEN = [];                 // {k: "sign"|"flag"|"shield", x, y, z, h, text, support, flag, t}
+  const FALLEN = [];                 // {k: "sign"|"flag", x, y, z, h, text, support, flag, t}
   const LAID = [];                   // rig props laid flat with no rigid-body sim (capped)
   const DROPS = { phys: 0, flat: 0, laid: 0, physT: 0, physN: 0 };
   let fallenTtl = 0;
@@ -3065,6 +3063,7 @@
     const pr = ped._pubProp, sh = ped._mobShield;
     if (!pr && !sh) return false;
     ped._pubProp = null; ped._mobShield = null;
+    if (pr && ped.char && CBZ.carry) CBZ.carry.drop(ped.char, pr);      // (out of his hand, where it is)
     if (ped.char) {
       ped.char._pubProp = null;
       if (!ped.dead && CBZ.setCharPose) { try { CBZ.setCharPose(ped.char, "stand"); } catch (e) {} }
@@ -3081,7 +3080,7 @@
     // (a big flag on its pole goes over like a pole, and lies: as one stiff body it came to rest on the cloth, standing up)
     const fl = pr && pr.userData.bigFlag; if (fl) { const p = ped.group ? ped.group.position : ped.pos; if (pr.parent) pr.parent.remove(pr); FALLEN.push({ k: "flag", x: p.x, y: floorAt(p.x, p.z), z: p.z, h: Math.atan2(vx, vz), flag: fl, t: CLOCK }); if (FALLEN.length > FALLEN_CAP) FALLEN.shift(); DROPS.flat++; }
     else if (pr) loosen(pr, vx, vz);
-    if (sh) loosen(sh, vx * 0.6, vz * 0.6);
+    if (sh && CBZ.riotShield && CBZ.riotShield.of(ped)) CBZ.riotShield.drop(ped, { x: vx * 0.6, z: vz * 0.6 });
     return true;
   }
   // THE STREET GETS SWEPT. Real dropped boards (debris rubble, owner
@@ -3240,7 +3239,7 @@
   // (the dropped boards lying in the road) and what is in flight.
   const PROP_CAP = Math.min(2048, CAP >> 2), STICK_CAP = Math.min(4096, CAP);
   const R_ = { built: false, root: null, parts: null, signs: Object.create(null), flags: Object.create(null), shots: null, horn: null };
-  const PARTS = ["shield", "stick"];
+  const PARTS = ["stick"];
   function instanced(geo, mat, cap) {
     const m = new THREE.InstancedMesh(geo, mat, cap);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -3252,7 +3251,8 @@
   let SH_ = null;
   function shared() {
     if (SH_) return SH_;
-    const hg = new THREE.CylinderGeometry(0.105, 0.045, 0.28, 8); hg.rotateX(Math.PI / 2);
+    // (a page without the item shapes, the disaster island's: a plain cone)
+    const horn = CBZ.itemAssetBaked ? CBZ.itemAssetBaked(null, null, null, { kind: "bullhorn", lod: 0.35 }) : new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.30, 12).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xdfe3e6 }));
     // a flag's cloth: hoist at x = 0, fly toward -X (0.44 x 0.25 x 0.012),
     // matching giveFlag; the two printed faces (+z/-z, slot 0) and four edges (slot 1)
     const fg = new THREE.BoxGeometry(0.44, 0.25, 0.012);
@@ -3262,10 +3262,9 @@
     for (let i = 0; i < 24; i++) idx.push(fi[i]);
     fg.setIndex(idx); fg.clearGroups(); fg.addGroup(0, 12, 0); fg.addGroup(12, 24, 1);
     SH_ = {
-      box: new THREE.BoxGeometry(1, 1, 1), horn: hg, flag: fg,
-      shield: new THREE.MeshLambertMaterial({ color: 0xc8d6e2, transparent: true, opacity: 0.55, depthWrite: false }),
+      box: new THREE.BoxGeometry(1, 1, 1), horn: horn.geometry, flag: fg,
       stick: new THREE.MeshLambertMaterial({ color: 0x8a6a44 }),
-      hornM: new THREE.MeshLambertMaterial({ color: 0xe6e1d3 }),
+      hornM: horn.material,
       signMats: Object.create(null), flagMats: Object.create(null),
     };
     for (const k in SH_) if (SH_[k] && SH_[k].isMaterial) SH_[k]._shared = true;
@@ -3276,7 +3275,7 @@
     const grp = new THREE.Group(); grp.name = name; grp.userData.dynamic = true;
     parent.add(grp);
     const P = {};
-    P.shield = instanced(X.box, X.shield, 120);
+
     P.stick = instanced(X.box, X.stick, STICK_CAP);
     for (const k of PARTS) grp.add(P[k]);
     const set = { root: grp, parts: P, signs: Object.create(null), flags: Object.create(null), horn: null };
@@ -3360,7 +3359,7 @@
     const w = CBZ.crowdGPU.clip("walk"), r = CBZ.crowdGPU.clip("run");
     if (w && w.radPerM > 0) GAIT.walk = w.radPerM;
     if (r && r.radPerM > 0) GAIT.run = r.radPerM;
-    { const c = CBZ.crowdGPU.clip("coughWalk"); GAIT.cough = c && c.radPerM > 0 ? c.radPerM : GAIT.walk; }
+    { const c = CBZ.crowdGPU.clip("coughWalk"), h = CBZ.crowdGPU.clip("signWalk"); GAIT.cough = c && c.radPerM > 0 ? c.radPerM : GAIT.walk; GAIT.held = h && h.radPerM > 0 ? h.radPerM : GAIT.walk; }
     GAIT.read = true;
   }
   // THE SAME PLACARD THE RIGS HOLD (president_public.js placardGeo: stick +
@@ -3456,10 +3455,9 @@
       const f = FALLEN[k];
       const dx = f.x - cx, dz = f.z - cz;
       if (dx * dx + dz * dz > NEAR2) continue;
-      // a bullhorn lies on its side, the mouth along where he was facing
-      if (f.k === "horn") { base(f.h, 0); if (R_.horn && R_.horn.count < R_.horn.instanceMatrix.count) putBox(R_.horn, R_.horn.count++, f.x, f.y + 0.1, f.z, 0, 0, 0, 0, 0, 1, 1, 1); continue; }
+      // a bullhorn stands on its bell, as it is put down
+      if (f.k === "horn") { base(f.h, Math.PI / 2); if (R_.horn && R_.horn.count < R_.horn.instanceMatrix.count) putBox(R_.horn, R_.horn.count++, f.x, f.y + 0.251, f.z, 0, 0, 0, 0, 0, 1, 1, 1); continue; }
       base(f.h, -Math.PI / 2);
-      if (f.k === "shield") { if (P.shield.count < P.shield.instanceMatrix.count) { putBox(P.shield, P.shield.count++, f.x, f.y, f.z, 0.3, 0.5, 0.03, 0, 0, 0.6, 1.0, 0.04); } continue; }
       if (f.k === "sign") {
         // face up, the board resting on its own stick (the laid rig prop's frame)
         const sm = signMesh(R_, f.text, f.support);

@@ -127,7 +127,7 @@
   const TELE_EPS = 1.2;                       // metres in one tick
   const TALLY = {
     boarded: 0, alighted: 0, arcsRun: 0, arcsFailed: 0, teleports: 0,
-    ordersServed: 0, bagsCarriedByNpcs: 0, bagsStowed: 0, npcDrives: 0,
+    ordersServed: 0, npcDrives: 0,
     scareAborts: 0, seatFull: 0,
   };
   /* Move a body and COUNT it if the step was not a step. `soft` marks the one
@@ -147,7 +147,6 @@
   //  GEOMETRY — local frames, world points, and the cabin query
   // ============================================================
   const _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
-  const _mp = new THREE.Vector3(), _mq = new THREE.Quaternion(), _ms = new THREE.Vector3();
 
   /* The frame every anchor in this file is expressed in. For a car that is
      `carVisual` when one exists (vehicles.js:1299 does the same and says why),
@@ -674,7 +673,7 @@
       try { CBZ.cityRelShift(ped, "ranWork", 0.35); } catch (e) {}
     }
     // whatever they were carrying comes aboard with them
-    stowCarriedBag(ped, veh);
+    if (CBZ.crewBags) CBZ.crewBags.aboard(ped, veh);
     return true;
   }
 
@@ -1126,7 +1125,7 @@
       ok = true;
     } else if (verb === "bags") {
       ped._cbzWait = null;
-      ped._cbzBag = { job: "seek", bag: null, to: opts.to || null };
+      ped._cbzBag = { job: "seek", to: opts.to || null, lot: opts.lot || null };
       ok = true;
     } else if (verb === "drive") {
       ok = orderDrive(ped, opts);
@@ -1990,117 +1989,6 @@
   if (!wrapExit()) { const iv2 = setInterval(function () { if (wrapExit()) clearInterval(iv2); }, 0); }
 
   // ============================================================
-  //  CARRYING THE BAGS — the heist half of the ask.
-  //  `CBZ.cashBags` is player-only by construction (one global `_carried`,
-  //  mounted on `CBZ.playerChar`), so we do not pretend otherwise: we claim a
-  //  loose bag with its own public `carried` flag — which is exactly the flag
-  //  the bag physics loop already skips on — and mount it on the NPC's rig
-  //  with the same shoulder solve inventory.js uses. Nothing is minted, no
-  //  value moves, and the bag is still the same physical object.
-  // ============================================================
-  function bagList() {
-    if (!CBZ.cashBags || !CBZ.cashBags.list) return [];
-    try { return CBZ.cashBags.list(); } catch (e) { return []; }
-  }
-  function freeBagNear(x, z, r) {
-    const list = bagList();
-    let best = null, bd = r * r;
-    for (let i = 0; i < list.length; i++) {
-      const b = list[i];
-      // (b.car: packed in a vehicle — it rides the car, a crewman doesn't grab it back out)
-      if (!b || b.carried || b.air || b.dead || b._cbzBy || b.car) continue;
-      const dx = b.x - x, dz = b.z - z, dd = dx * dx + dz * dz;
-      if (dd < bd) { bd = dd; best = b; }
-    }
-    return best;
-  }
-  function mountBag(ped, bag) {
-    const ch = ped.char;
-    const host = (ch && ch.body) || (ch && ch.group) || null;
-    if (!host || !bag.mesh) return false;
-    host.add(bag.mesh);
-    if (ch.group) ch.group.updateMatrixWorld(true); else host.updateMatrixWorld(true);
-    host.matrixWorld.decompose(_mp, _mq, _ms);
-    const declared = (ch.group && ch.group.userData && ch.group.userData.humanScale) || 0;
-    const hostScale = declared > 0.01 ? declared : (Math.abs(_ms.x) > 1e-4 ? _ms.x : 1);
-    bag.mesh.scale.setScalar((bag.mesh.userData._bagScale || 1) / hostScale);
-    const sh = ch && ch.parts && ch.parts.ra;
-    if (sh) {
-      sh.getWorldPosition(_v);
-      host.worldToLocal(_v);
-      const side = _v.x >= 0 ? 1 : -1;
-      bag.mesh.position.set(_v.x + side * 0.12 / hostScale, _v.y - 0.34 / hostScale, _v.z - 0.20 / hostScale);
-    } else {
-      bag.mesh.position.set(0.30 / hostScale, 0.95 / hostScale, -0.10 / hostScale);
-    }
-    bag.mesh.rotation.set(0.08, -0.20, -0.46);
-    return true;
-  }
-  /* HE PICKS IT UP WITH HIS HAND (systems/verbs_pickup.js): the bag is his
-     the moment he reaches for it (nobody else goes for it), he bends to it,
-     it comes off the ground in his hand, and it goes up onto his shoulder
-     when the lift ends. His bag duty waits while his hand is on it. */
-  function takeBag(ped, bag) {
-    if (!bag || bag.carried || bag._cbzBy || ped._cbzTaking) return false;
-    if (!ped.char || !bag.mesh) return false;
-    bag.carried = true; bag.held = true; bag.air = false;
-    bag._cbzBy = ped;
-    ped._cbzTaking = bag;
-    const shoulder = function () {
-      ped._cbzTaking = null;
-      if (bag._cbzBy !== ped || bag.dead) return;
-      bag.mesh.visible = true;
-      if (ped.dead || !mountBag(ped, bag)) {
-        // he went down (or has no body): the bag stays where it lay
-        bag.carried = false; bag.held = false; bag._cbzBy = null;
-        return;
-      }
-      ped._cbzHeldBag = bag;
-      if (CBZ.setCharPose) { try { CBZ.setCharPose(ped.char, "haul"); } catch (e) {} }
-      TALLY.bagsCarriedByNpcs++;
-    };
-    if (CBZ.verbs && CBZ.verbs.pickup) CBZ.verbs.pickup(ped, bag.mesh, { pose: "grip", keep: true, onDone: shoulder });
-    else shoulder();
-    return true;
-  }
-  /* Board with a bag and the bag rides too. A hold takes it as real freight
-     (`latchCargo` re-asserts the pose from the host's live world matrix, so a
-     duffel in a cargo plane pitches WITH the aeroplane); a car without a hold
-     gets it parented to the body shell at the footwell, which is the same
-     picture for a tenth of the machinery. */
-  function stowCarriedBag(ped, veh) {
-    const bag = ped && ped._cbzHeldBag;
-    if (!bag) return false;
-    const hold = CBZ.vehicleHoldOf ? CBZ.vehicleHoldOf(veh) : null;
-    if (bag.mesh && bag.mesh.parent) bag.mesh.parent.remove(bag.mesh);
-    if (hold && hold.latchCargo) {
-      const f = hold._hold && hold._hold.floor;
-      const w = f ? worldOf(veh, f.x || 0, f.top + 0.14, (f.z || 0) + (TALLY.bagsStowed % 5) * 0.8 - 1.6, _v) : null;
-      const root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
-      if (root) root.add(bag.mesh);
-      if (w) { bag.x = w.x; bag.y = w.y; bag.z = w.z; bag.mesh.position.set(w.x, w.y, w.z); }
-      bag.mesh.scale.setScalar(bag.mesh.userData._bagScale || 1);
-      bag.carried = false; bag.held = true;
-      try { hold.latchCargo(bag); } catch (e) {}
-    } else {
-      const grp = veh.group || veh;
-      const seat = ped._cbzSeat && ped._cbzSeat.seat;
-      grp.add(bag.mesh);
-      bag.mesh.scale.setScalar(bag.mesh.userData._bagScale || 1);
-      bag.mesh.position.set(seat ? seat.x * 0.5 : 0, seat ? Math.max(0.06, seat.y - 0.34) : 0.28, seat ? seat.z - 0.22 : -0.6);
-      bag.mesh.rotation.set(0, 0, 0);
-      bag.carried = true;                       // the bag loop skips it; we mirror x/z below
-      bag._cbzStowed = veh;
-    }
-    bag._cbzBy = null;
-    ped._cbzHeldBag = null;
-    if (CBZ.setCharPose) { try { CBZ.setCharPose(ped.char, "stand"); } catch (e) {} }
-    TALLY.bagsStowed++;
-    if (CBZ.cityRelShift) { try { CBZ.cityRelShift(ped, "ranWork", 0.6); } catch (e) {} }
-    return true;
-  }
-
-  // ============================================================
   //  ORDERS ON A PERSON: "tell someone to do something to someone else"
   //  (owner, 2026-08-26: "interaction options are dumb BECAUSE THEY ARE ALL
   //  1V1"). You are the principal: your man walks over and does it with his
@@ -2307,45 +2195,8 @@
         continue;
       }
 
-      // --- BAG DUTY: pick one up, carry it to the ride -------------------
-      const job = p._cbzBag;
-      if (job && p._cbzTaking) { p.state = "idle"; p.speed = 0; continue; }   // his hand is on a bag
-      if (job && !p._cbzArc) {
-        if (p._cbzHeldBag) {
-          const veh = job.to || vehOf(null) || nearestBoardable(P.pos.x, P.pos.z, 40);
-          if (!veh) { p._cbzBag = null; continue; }
-          const hold = CBZ.vehicleHoldOf ? CBZ.vehicleHoldOf(veh) : null;
-          const drop = hold && hold._hold && hold._hold.ramp
-            ? worldOf(veh, hold._hold.ramp.x, 0, hold._hold.ramp.sillZ + hold._hold.ramp.dir * (hold._hold.ramp.len + 1.4), _v)
-            : worldOf(veh, 0, 0, 0, _v);
-          const d = Math.hypot(drop.x - p.pos.x, drop.z - p.pos.z);
-          p.state = "walk"; p._boardRun = false;
-          if (p.target) p.target.set(drop.x, 0, drop.z);
-          if (d < 2.6) {
-            if (hold) { stowCarriedBag(p, veh); job.job = "seek"; }
-            else if (orderBoard(p, roleOf(p), { veh: veh })) job.job = "riding";
-            else { stowCarriedBag(p, veh); job.job = "seek"; }
-          }
-          continue;
-        }
-        const bag = job.bag && !job.bag.dead && !job.bag._cbzBy ? job.bag : freeBagNear(p.pos.x, p.pos.z, 44);
-        if (!bag) { p._cbzBag = null; continue; }
-        job.bag = bag;
-        const d = Math.hypot(bag.x - p.pos.x, bag.z - p.pos.z);
-        p.state = "walk"; p._boardRun = d > 8;
-        if (p.target) p.target.set(bag.x, 0, bag.z);
-        if (d < 1.5) { takeBag(p, bag); job.bag = null; }
-        continue;
-      }
-    }
-    // stowed bags keep an honest world position so `nearest` never lies
-    const bags = bagList();
-    for (let i = 0; i < bags.length; i++) {
-      const b = bags[i];
-      if (b && b._cbzStowed && b.mesh && b.mesh.parent) {
-        b.mesh.getWorldPosition(_v);
-        b.x = _v.x; b.y = _v.y; b.z = _v.z;
-      }
+      // --- BAG DUTY: city/crewbags.js --------------------------------------
+      if (p._cbzBag && !p._cbzArc && !(CBZ.crewBags && CBZ.crewBags.tick(p, p._cbzBag, dt))) p._cbzBag = null;
     }
   });
 
@@ -2520,14 +2371,14 @@
       const bag = f && f.userData && f.userData._cbzDoorLeaves;
       if (bag) for (const k in bag) leaves++;
     }
-    const bags = bagList();
-    for (let i = 0; i < bags.length; i++) if (bags[i] && (bags[i]._cbzStowed || bags[i]._cbzBy)) stowed++;
+    const bags = CBZ.cashBags && CBZ.cashBags.list ? CBZ.cashBags.list() : [], moved = (CBZ.crewBags && CBZ.crewBags.tally) || { carried: 0, stowed: 0 };
+    for (let i = 0; i < bags.length; i++) if (bags[i].car || bags[i]._cbzBy) stowed++;
     return {
       boarded: TALLY.boarded, alighted: TALLY.alighted,
       arcsRun: TALLY.arcsRun, arcsFailed: TALLY.arcsFailed, arcsLive: arcs.length,
       teleports: TALLY.teleports,             // PINNED AT 0
       ordersServed: TALLY.ordersServed,
-      bagsCarriedByNpcs: TALLY.bagsCarriedByNpcs, bagsStowed: TALLY.bagsStowed,
+      bagsCarriedByNpcs: moved.carried, bagsStowed: moved.stowed,
       npcDrives: TALLY.npcDrives, drivesLive: driving.length,
       scareAborts: TALLY.scareAborts, seatFull: TALLY.seatFull,
       seatedNow: seated, waitingNow: waiting, haulingNow: hauling,

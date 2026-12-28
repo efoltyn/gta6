@@ -184,8 +184,6 @@
     const u = pit.userData; if (!u.stage) { u.stage = pit.getObjectByName("stage"); u.run = pit.getObjectByName("bench"); u.backs = [pit.getObjectByName("backL"), pit.getObjectByName("backR")]; } if (!u.stage) return;
     const t = CBZ.carLidOpenT ? CBZ.carLidOpenT(car) : 0; if (t === u.t) return; u.t = t; u.stage.visible = t > 0.02; u.run.position.z = 0.60 * (1 - ease((t - 0.45) / 0.40)); for (const b of u.backs) b.rotation.x = -1.50 * (1 - ease((t - 0.75) / 0.25));
   }
-  let when = -1, hour = 12;
-  function live(pit) { const u = pit.userData; if (!u.hands) u.hands = [pit.getObjectByName("hand_h"), pit.getObjectByName("hand_m")]; const now = CBZ.now || 0; if (now !== when) { when = now; hour = CBZ.clock ? CBZ.clock.hour() : 12; } if (u.hands[0]) { u.hands[0].rotation.z = (hour % 12) / 12 * 6.28319; u.hands[1].rotation.z = (hour % 1) * 6.28319; } }
 
   // THE WHEEL: seven slabs of polished stone standing round a hub that never turns its needle over
   const WHEEL = {
@@ -210,7 +208,7 @@
   }
 
   CBZ.carHero.menhir = {
-    pit: (I) => room(I, mats()), live: live, sway: sway, voice: "menhir", door: ["door_open", "car_door_soft"], plateY: 0.810, handles: true, wheel: WHEEL, motor: { kind: "v12" },
+    pit: (I) => room(I, mats()), live: K.readHands, sway: sway, voice: "menhir", door: ["door_open", "car_door_soft"], plateY: 0.810, handles: true, wheel: WHEEL, motor: { kind: "v12" },
     // aubergine and stone, open wood, a night sky overhead
     cabin: { chair: "lounge", fill: "plain", hide: [0x4a2539, "hide"], insert: [0xb9a898, "hide"], back: [0x42261a, "wood"], thread: [0xcfc2ae, "thread"], pipe: [0x6e3b57, "hide"], top: [0x2b1622, "hide"], low: [0x432236, "hide"], band: [0x52301c, "wood"], bandH: 0.124, gauge: "quiet", vent: "none", mid: "bare", con: "bridge", gate: true,
       wheel: "four", rim: [0x2b1622, "hide"], door: [0xa99589, "hide"], doorTop: [0x2b1622, "hide"], doorMid: [0x52301c, "wood"], carpet: [0x2f1a28, "cloth"], head: [0x100e19, "stars"], belt: [0x4a2539, "cloth"], metal: [0xccd2d7, "metal"], badge: { sides: 4, tone: [0xd8dce0, "metal"] } },

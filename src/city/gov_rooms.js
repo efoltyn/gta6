@@ -363,7 +363,7 @@
     P.box(ground, 0, cy, 0.012, cw, chh, 0.012);
     if (chh >= cw * 0.95) {
       // a portrait: coat, collar, head, a pale column of light behind
-      const coat = [0x1f2630, 0x2b1d1a, 0x1e2a22, 0x30281c, 0x241f2e][k], skin = [0xc9a184, 0xb98f70, 0xd2ac8e, 0xa97f62, 0xc4997a][k];
+      const coat = [0x1f2630, 0x2b1d1a, 0x1e2a22, 0x30281c, 0x241f2e][k], skin = [0xcd9f85, 0xbc8e71, 0xd6aa92, 0xac7e61, 0xc6987c][k];
       P.box(shade(ground, 1.35), cw * 0.2, cy + chh * 0.25, 0.014, cw * 0.28, chh * 0.7, 0.012);
       P.geo(coat, gExtrude("bustsil", [[-0.5, 0], [0.5, 0], [0.42, 0.34], [0.2, 0.47], [-0.2, 0.47], [-0.42, 0.34]], 0.01), 0, cy, 0.018, cw * 0.82, chh, 1);
       P.box(0xe8e2d4, 0, cy + chh * 0.4, 0.024, cw * 0.1, chh * 0.09, 0.006);

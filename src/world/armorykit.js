@@ -19,15 +19,14 @@
      • a WALL HOOK — the carrier alone, hung by its drag handle off a J-hook,
        back plate to the wall (a carrier is a shell; it holds its shape);
      • a SHELF — a helmet resting on its own lowest point, strap tucked.
-   Plus the armory hardware that is not worn: riot shields (24 x 36 in clear
-   polycarbonate, curved, rubber edge trim, rear handle + arm pads) in a
-   floor rack, M2A1 ammo cans, angle-post steel shelving and a gear-locker
+   Plus the armory hardware that is not worn: a floor rack for riot shields
+   (entities/riotshield.js), M2A1 ammo cans, angle-post steel shelving and a gear-locker
    bank. Everything real-dimension (see the reference rows by each builder).
 
    COST. Nothing here is live: every piece goes into a Bin, and a Bin merges
    by material at flush() — the whole armory display is a handful of static
    meshes (carrier kit, mannequin cloth, each helmet role, the vertex-colour
-   steel, the clear polycarbonate), and core/batch.js may fold the opaque
+   steel), and core/batch.js may fold the opaque
    ones further. The reference rig is built once, never added to a scene.
 
    API (CBZ.armoryKit)
@@ -35,7 +34,6 @@
      mannequin(bin, x, z, yaw, spec)        spec {loadout, nation, helmet:{kind,variant,color}}
      hungCarrier(bin, x, y, z, yaw, spec)   hook point on the wall face, carrier faces yaw
      helmet(bin, x, y, z, yaw, hspec)       resting on a surface whose top is y
-     riotShield(bin, x, y, z, yaw)          bottom edge at y, convex face toward yaw
      shieldRack(bin, x, z, yaw, n)          a floor rack holding n shields; returns footprint
      ammoCan(bin, x, y, z, yaw, o)          an M2A1 can on a surface at y
      shelving(bin, x, z, yaw, o)            angle-post steel shelving; returns shelf tops
@@ -61,15 +59,6 @@
   function vcMat() {
     if (!VC) { VC = new THREE.MeshLambertMaterial({ vertexColors: true }); VC.name = "armory-vc"; VC._shared = true; }
     return VC;
-  }
-  let PC = null;
-  function polyMat() {
-    if (!PC) {
-      PC = new THREE.MeshPhongMaterial({ color: 0xd8e4ea, specular: 0xffffff, shininess: 90, transparent: true,
-        opacity: 0.26, depthWrite: false, side: THREE.DoubleSide });
-      PC.name = "armory-polycarbonate"; PC._shared = true;
-    }
-    return PC;
   }
   function clean(geo, keepColor) {
     let g = geo.index ? geo.toNonIndexed() : geo.clone();
@@ -165,7 +154,7 @@
     const H = CBZ.human;
     if (!H || typeof H.build !== "function" || !CBZ.combatKit) return REF;
     try {
-      const ch = H.build({ torso: 0x3a3c40, collar: 0x3a3c40, arms: 0x3a3c40, legs: 0x3a3c40, skin: 0xcf9a72, hair: 0x2a2420, shoes: 0x1c1c1c });
+      const ch = H.build({ torso: 0x3a3c40, collar: 0x3a3c40, arms: 0x3a3c40, legs: 0x3a3c40, skin: 0xc99b80, hair: 0x2a2420, shoes: 0x1c1c1c });
       if (!ch || !ch.group || !ch.torsoShape) return REF;
       ch.group.position.set(0, 0, 0);
       ch.group.rotation.set(0, 0, 0);
@@ -315,71 +304,20 @@
     return { w: bb.max.x - bb.min.x, d: bb.max.z - bb.min.z, h: bb.max.y - bb.min.y };
   }
 
-  /* ==========================================================
-     THE RIOT SHIELD. Reference: the standard 24 x 36 in (610 x 915 mm)
-     4-6 mm clear polycarbonate body shield (Defense Technology Peacekeeper,
-     Pro-Gard, Battle Steel 24x36), curved across its width, a black rubber
-     U-channel round the whole edge, a rear handle on an aluminium mount
-     with two foam arm pads above it. Built standing: bottom edge at local
-     y 0, convex face toward +z.
-     ========================================================== */
-  const SH = { w: 0.61, h: 0.915, R: 0.95, t: 0.005 };
-  let SHIELD = null;
-  function shieldGeo() {
-    if (SHIELD) return SHIELD;
-    const half = SH.w / 2 / SH.R;
-    const sheet = new THREE.CylinderGeometry(SH.R, SH.R, SH.h, 20, 1, true, -half, half * 2);
-    sheet.translate(0, SH.h / 2, -SH.R);
-    // the trim + the back hardware, local to the curved sheet
-    const parts = [];
-    const add = (g, col) => parts.push([g, col]);
-    const RUB = 0x121315, AL = 0x6d737a, FOAM = 0x1b1c1e;
-    for (const yy of [0.006, SH.h - 0.006]) {                         // top + bottom channel
-      const arc = new THREE.TorusGeometry(SH.R, 0.008, 5, 20, half * 2);
-      arc.rotateX(Math.PI / 2);
-      arc.rotateY(half - Math.PI / 2);
-      arc.translate(0, yy, -SH.R);
-      add(arc, RUB);
-    }
-    for (const s of [-1, 1]) {                                        // side channels
-      const a = s * half, g = new THREE.CylinderGeometry(0.008, 0.008, SH.h, 6);
-      g.translate(Math.sin(a) * SH.R, SH.h / 2, Math.cos(a) * SH.R - SH.R);
-      add(g, RUB);
-    }
-    const back = -0.012;                                              // behind the sheet's centre
-    add(new THREE.BoxGeometry(0.04, 0.3, 0.01).translate(0, 0.42, back), AL);          // handle mount rail
-    add(new THREE.BoxGeometry(0.03, 0.03, 0.06).translate(0, 0.33, back - 0.03), AL);  // standoffs
-    add(new THREE.BoxGeometry(0.03, 0.03, 0.06).translate(0, 0.51, back - 0.03), AL);
-    const grip = new THREE.CylinderGeometry(0.016, 0.016, 0.21, 10);
-    grip.translate(0, 0.42, back - 0.065);
-    add(grip, 0x1a1a1a);                                              // the vertical grip
-    for (const yy of [0.62, 0.72]) add(new THREE.BoxGeometry(0.14, 0.06, 0.025).translate(0, yy, back - 0.012), FOAM);  // arm pads
-    add(new THREE.BoxGeometry(0.03, 0.12, 0.012).translate(0.07, 0.67, back - 0.02), 0x2a2b2d);   // arm strap
-    SHIELD = { sheet: sheet, parts: parts };
-    return SHIELD;
-  }
-  function riotShield(bin, x, y, z, yaw) {
-    const S = shieldGeo();
-    const M = yawM(x, y, z, yaw);
-    bin.add(S.sheet, polyMat(), M);
-    for (const p of S.parts) vc(bin, p[0].clone(), p[1], M, { cast: true });
-  }
   /* A FLOOR SHIELD RACK: a steel base channel with a slot per shield and a
      top rail with matching fingers, the shields standing in it face to
      face. Runs along local x; n shields at 11 cm pitch; the rack faces +z
-     (a shield's convex face). Returns its footprint half-extents. */
-  function shieldRack(bin, x, z, yaw, n) {
+     (a shield's convex face). The shields are entities/riotshield.js's own, to
+     be taken out one by one. Returns its footprint half-extents and them. */
+  function shieldRack(bin, x, z, yaw, n, root, kind, word) {
     n = n || 5;
-    const pitch = 0.13, L = (n - 1) * pitch + 0.2, Dd = SH.w + 0.08;
+    const RS = CBZ.riotShield, SH = RS.KINDS[kind || "clear"], pitch = 0.13, L = (n - 1) * pitch + 0.2, Dd = SH.w + 0.08, stand = [];
     const M = yawM(x, 0, z, yaw), P = new Pen(bin, M, true), STEEL = 0x3b424b, PAD = 0x17191b;
-    const S = shieldGeo();
     // the shields stand across the rack: each one a quarter turn (convex face
     // toward local +x, its width along the rack's depth), stepped along the run
     for (let i = 0; i < n; i++) {
       const lx = -((n - 1) * pitch) / 2 + i * pitch + 0.03;
-      const C = new THREE.Matrix4().multiplyMatrices(M, yawM(lx, 0.035, 0, Math.PI / 2));
-      bin.add(S.sheet, polyMat(), C);
-      for (const p of S.parts) vc(bin, p[0].clone(), p[1], C, { cast: true });
+      stand.push(new THREE.Matrix4().multiplyMatrices(M, yawM(lx, 0.045 + SH.h / 2, 0, Math.PI / 2)));
     }
     P.box(0, 0.015, 0, L, 0.03, Dd, STEEL);                          // base channel
     P.box(0, 0.033, 0, L - 0.04, 0.006, Dd - 0.06, PAD);              // its rubber liner
@@ -392,7 +330,7 @@
       const lx = -((n - 1) * pitch) / 2 + i * pitch;
       for (const dx of [0.02, -0.065]) P.box(lx + 0.03 + dx, 0.86, -Dd / 2 + 0.06, 0.006, 0.05, 0.08, PAD);   // rubber fingers either side of each shield
     }
-    return { hx: L / 2, hz: Dd / 2 };
+    return { hx: L / 2, hz: Dd / 2, rack: RS.rack(root, kind || "clear", word, stand) };
   }
 
   /* ==========================================================
@@ -558,11 +496,10 @@
     crate: crate,
     version: 1,
     bin: function () { return new Bin(); },
-    Pen: Pen, vc: vc, yawM: yawM, vcMat: vcMat, polyMat: polyMat,
+    Pen: Pen, vc: vc, yawM: yawM, vcMat: vcMat,
     ref: ref, carrier: carrier, lid: lid,
     mannequin: mannequin, hungCarrier: hungCarrier, helmet: helmet,
-    riotShield: riotShield, shieldRack: shieldRack,
+    shieldRack: shieldRack,
     ammoCan: ammoCan, shelving: shelving, lockers: lockers,
-    SHIELD: SH,
   };
 })();

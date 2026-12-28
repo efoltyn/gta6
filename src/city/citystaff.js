@@ -385,6 +385,7 @@
     ped._venueStaff = p.venue; p.came = false;
     if (p.job) ped.job = p.job;               // TRUTHFUL job: the Lv.N pill reads it
     if (p.pose && CBZ.setCharPose && ped.char) { try { CBZ.setCharPose(ped.char, p.pose); } catch (e) {} }
+    if (p.job === "waiter" && ped.char && CBZ.carry) CBZ.carry(ped.char, CBZ.carry.model("tray"), { side: "r", now: true });
 
     // (b) put them IN the furniture / the machine they work.
     let placed = true;

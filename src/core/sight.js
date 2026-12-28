@@ -53,8 +53,10 @@
    A system asks:
      CBZ.sight()                     -> { far, horizon, near, detail, reach,
                                           horizonReach, build, camFar,
-                                          airborne, x, y, z (eye), px, pz
-                                          (player), eyeOff }
+                                          airborne (in the air, or so high on a
+                                          mountain that the haze lies below:
+                                          then onHill too), x, y, z (eye),
+                                          px, pz (player), eyeOff }
      CBZ.sightSees(x, z, r)          could a thing of radius r at x,z still be
                                      a pixel short of full fog (within reach)?
      CBZ.sightNeedsDetail(x, z, r)   ... inside detail?
@@ -143,7 +145,7 @@
     return +v > 1 ? +v : AIR_HORIZON;
   }
 
-  const S = { far: 1000, horizon: 1000, near: 160, detail: 1036, reach: 1400, horizonReach: 1400, build: 1400, camFar: 1400, airborne: false, x: 0, y: 0, z: 0, px: 0, pz: 0, eyeOff: 0 };
+  const S = { far: 1000, horizon: 1000, near: 160, detail: 1036, reach: 1400, horizonReach: 1400, build: 1400, camFar: 1400, airborne: false, onHill: false, x: 0, y: 0, z: 0, px: 0, pz: 0, eyeOff: 0 };
   let _airSince = 0;
 
   /* THE AIR OPENS, IT DOES NOT JUMP. "In the air" is a yes or a no (24 m over the ground), and
@@ -213,7 +215,12 @@
        "falling", he had no aircraft any more, and the sea went white to the horizon in the very moment of the crash
        (film air_two_liner, 2026-12-24). In the air is whoever was in the air and has not come down on anything. */
     const still = S.airborne && !!(pos && pos.y > 24 && (!P.grounded || P.dead) && !inLift && !inOriginIntro && pos.y - (CBZ.surfaceTopAt ? Math.max(CBZ.floorAt ? +CBZ.floorAt(pos.x, pos.z) || 0 : 0, +CBZ.surfaceTopAt(pos.x, pos.z, pos.y + 1, 0) || 0) : 0) > 6);
-    S.airborne = !!(pos && ((pos.y > 24 && (P._aircraft || chuting || falling)) || lifted || still));
+    // On a mountain he stands over the valley's haze as surely as in a plane (Frontier's range: src/frontier/world.js F.height).
+    const F = CBZ.frontier, hill = S.airborne ? 70 : 90;
+    const summit = !!(pos && F && F.height && pos.y > hill && !inLift && F.height(pos.x, pos.z) > hill - 25);
+    const flies = !!(pos && ((pos.y > 24 && (P._aircraft || chuting || falling)) || lifted || still));
+    S.airborne = flies || summit;
+    S.onHill = summit && !flies;            // (his haze is the plane's; what is beside him is not)
     const g = groundFar();
     const eyeY = Math.max(ey, pos ? pos.y : 0);
     const isPhone = CBZ.deviceClass === "phone";

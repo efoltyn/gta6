@@ -242,14 +242,14 @@ head("The people in it");
   let kills = [], thrown = [], belts = 0; const Vec = THREE.Vector3;
   CBZ.hash01 = (x, z, salt) => (salt >= 960 && salt < 1040 ? (belts ? 0 : 0.99) : 0.5);
   CBZ.cityKillPed = (p, o, why) => { p.dead = true; p.hp = 0; kills.push([p.name, why]); }; CBZ.cityUnseat = (p) => { p._npcAttached = false; if (p.group.parent) p.group.parent.remove(p.group); CBZ.scene.add(p.group); };
-  CBZ.ragdollThrow = (p, v, at) => { thrown.push({ p, v, at: at.clone(), inCar: p.inCar, held: p.controlled, ko: p.ko, world: p.group.parent === CBZ.scene }); return true; };
+  CBZ.ragdollOut = (p, car, o) => { thrown.push({ p, car, o, v: Math.hypot(o.vx, o.vz), inCar: p.inCar, held: p.controlled, world: !!p.group && p.group.parent === CBZ.scene, seen: !!p.group && p.group.visible }); return true; };
   const man = (car, slot, o) => { const S = CBZ.carSeats.seat(car, slot), p = Object.assign({ name: slot, hp: 100, maxHp: 100, dead: false, ko: 0, fear: 0, pos: new Vec(), group: new THREE.Group(), inCar: car, controlled: true, _npcAttached: true, _occCar: car }, o); car.group.add(p.group); const st = { slot, side: S.side, row: S.row, ped: p, blob: null }; p._occSeat = st; car.occ.seats.push(st); car.occ.rigs++; if (slot === "driver") { car.npcDriver = p; car._occOwnsDriver = true; } return p; };
   const full = (v, set) => { const c = put("Bison Vista", 0, 0), L = c.dims.length / 2; c._propParked = false; c.ai = true; c.occ = { hx: 3, hz: 4, seats: [], rigs: 0 }; const who = set(c); cols = [{ minX: -9, maxX: 9, minZ: L + 0.3, maxZ: L + 2 }]; go(c, 0, v); c._runaway = true; kills = []; thrown = []; run(0.5); return { c, who }; };
   belts = 1; let r = full(16, (c) => [man(c, "driver"), man(c, "shotgun")]);
   ok("both belted at 36 mph: nobody dies, nobody leaves the car", kills.length === 0 && thrown.length === 0 && r.who.every((p) => p.inCar === r.c), kills.length + " dead, " + thrown.length + " thrown, hp " + r.who.map((p) => f(p.hp, 0)).join(" ")); clear();
   belts = 0; r = full(16, (c) => [man(c, "driver"), man(c, "shotgun")]); const t = thrown[0];
-  ok("neither belted: both go through the screen, at the speed the car had", thrown.length === 2 && t.v.vz > 11 && t.v.vz <= 16 && t.v.vy > 0, thrown.length + " thrown" + (t ? ", " + f(t.v.vz, 1) + " m/s" : ""));
-  ok("let go by the car in every record, in the world, over its hood and not in the wall", !!t && !t.inCar && !t.held && t.world && !r.c.npcDriver && t.at.y > 0.9 && t.at.z + 0.45 < r.c.dims.length / 2 + 0.3, t ? f(t.at.y) + " m up, " + f(t.at.z - r.c.pos.z) + " m ahead of its middle" : ""); clear();
+  ok("neither belted: both go through the screen, at the speed the car had", thrown.length === 2 && thrown.every((q) => q.o.pane === "windshield" && q.v > 11 && q.v <= 16.5), thrown.length + " thrown" + (t ? ", " + f(t.v, 1) + " m/s, " + t.o.pane : ""));
+  ok("let go by the car in every record, in the world, seen, and it knows which car he leaves", !!t && t.car === r.c && !t.inCar && !t.held && t.world && t.seen && !r.c.npcDriver && r.c.abandoned === true); clear();
   r = full(16, (c) => [man(c, "driver", { child: true }), man(c, "rearL"), man(c, "rearR")]); ok("never a child, whatever happened", !r.who[0].dead && r.who[0].hp >= 60 && !thrown.some((q) => q.p.child), "hp " + f(r.who[0].hp, 0)); clear();
   belts = 1; r = full(33, (c) => [man(c, "driver"), man(c, "shotgun")]); ok("74 mph is the end of the driver, belt or not, and he stays where he sat", r.who[0].dead && thrown.length === 0, kills.map((k) => k.join(": ")).join("; ")); clear();
   // over, and out
@@ -258,9 +258,9 @@ head("The people in it");
   { const c = put("Bison Vista", 0, 0); c._propParked = false; c.ai = true; c.occ = { hx: 3, hz: 4, seats: [], rigs: 0 }; const who = [man(c, "driver"), man(c, "shotgun"), man(c, "rearL")]; const sc = CBZ.CONFIG.CAR_COOKOFF_V2; CBZ.CONFIG.CAR_COOKOFF_V2 = true; CBZ.cityCarIgnite(c, false, { crash: true, fuse: 20, burnsOut: true }); run(4); CBZ.CONFIG.CAR_COOKOFF_V2 = sc;
     ok("a car on fire empties, the passengers too", who.every((p) => !p.inCar), who.map((p) => p.name + (p.inCar ? " inside" : " out")).join(", ")); clear(); }
   // you
-  const P = CBZ.player, you = (sec) => { const c = put("Bison Vista", 0, 0), L = c.dims.length / 2; c._propParked = false; c.player = true; P.driving = true; P._vehicle = c; P.dead = false; P.pos = new Vec(); c.v = c.vz = 14; c._beltT = sec; cols = [{ minX: -9, maxX: 9, minZ: L + 0.3, maxZ: L + 2 }]; let hurt = 0, flung = 0; CBZ.cityHurtPlayer = (d) => { hurt += d; }; CBZ.body = { fling: () => { flung++; } }; CBZ.cityExitVehicle = () => { P.driving = false; P._vehicle = null; c.player = false; }; run(0.6); P.driving = false; P._vehicle = null; c.player = false; clear(); return { hurt, flung }; };
+  const P = CBZ.player, you = (sec) => { const c = put("Bison Vista", 0, 0), L = c.dims.length / 2; c._propParked = false; c.player = true; P.driving = true; P._vehicle = c; P.dead = false; P.pos = new Vec(); c.v = c.vz = 14; c._beltT = sec; cols = [{ minX: -9, maxX: 9, minZ: L + 0.3, maxZ: L + 2 }]; let hurt = 0, flung = 0; CBZ.cityHurtPlayer = (d) => { hurt += d; }; CBZ.ragdollOut = (p) => { if (p.isPlayer) flung++; return true; }; CBZ.cityExitVehicle = () => { P.driving = false; P._vehicle = null; c.player = false; }; run(0.6); P.driving = false; P._vehicle = null; c.player = false; clear(); return { hurt, flung }; };
   const strapped = you(20), loose = you(0); ok("you, at 31 mph, belted: shaken at worst", strapped.hurt < 25 && !strapped.flung, strapped.hurt + " hurt"); ok("jumped in and floored it: out through the screen", loose.flung === 1 && loose.hurt > strapped.hurt, loose.hurt + " hurt, thrown " + loose.flung);
-  CBZ.hash01 = null; CBZ.ragdollThrow = null; CBZ.cityKillPed = null;
+  CBZ.hash01 = null; CBZ.ragdollOut = null; CBZ.cityKillPed = null;
 }
 
 head("what a crash shows for the first time was painted before it (core/fxwarm.js warmSets)");

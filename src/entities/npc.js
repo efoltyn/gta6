@@ -127,8 +127,9 @@
     nbrs: null, nbrN: 0, lod: 0, accel: 0 };
   const _nbrs = [];
   // inmates (the shared npcgrid index) plus the screws inside 4 m — a guard's
-  // `_mv` carries his velocity, so a man passing one in a doorway keeps right
-  function jailNbrs(p, out) {
+  // `_mv` carries his velocity, so a man passing one in a doorway keeps right;
+  // and you (withYou), for whoever is not on his way to you
+  function jailNbrs(p, out, withYou) {
     if (CBZ.queryNpcsNear) CBZ.queryNpcsNear(p.x, p.z, 4, out); else out.length = 0;
     // not the dead (crowd.js parks its free rigs as `dead` at their last x/z),
     // not the escaped, not a man lying in his rack
@@ -146,6 +147,8 @@
       const q = g.group.position, dx = q.x - p.x, dz = q.z - p.z;
       if (dx * dx + dz * dz < 16) out.push(g);
     }
+    const P = CBZ.player;
+    if (withYou && P && !P.dead && P.pos) { const dx = P.pos.x - p.x, dz = P.pos.z - p.z; if (dx * dx + dz * dz < 49) out.push(P); }
     return out.length;
   }
   CBZ.jailNbrs = jailNbrs;
@@ -224,7 +227,7 @@
     if (er && !(er.until < ((CBZ.game && CBZ.game.elapsed) || 0))) {
       n._lifeActivity = null; n._lifeT = 0;
       n.activityState = "errand";
-      return speed * 0.85;
+      return speed;
     }
     n._lifeT = Math.max(0, (n._lifeT || 0) - dt);
     // A ROUTE IS NOT AN ARRIVAL. systems/prisonnav.js hands this mover one
@@ -241,7 +244,24 @@
       n._faceYaw = n._lifeHeading; n._faceTTL = 0.25;    // the mover turns him, at a man's rate
       return 0;
     }
-    return speed * 0.78;                   // calm transit, not perpetual sprinting
+    return speed;
+  }
+  /* HIS OWN WALK (entities/gait.js). A man with nowhere to be goes at the pace his body and
+     his nerve give him; his speed in the cast list only says how brisk he is among them.
+     `hurry`: told to go in, he does not dawdle. Who keeps up with you goes as fast as you. */
+  const CALM = { wander: 1, socialize: 1, rumorHuddle: 1 }, WITH_YOU = { shadowPlayer: 1, tailPlayer: 1 };
+  function strollOf(n, v, hurry) {
+    const WS = CBZ.walkStyle, ch = n.char;
+    if (!WS || !ch || !(v > 0)) return v;
+    if (ch._wsWho !== n) meet(n);
+    return hurry ? Math.min(v, WS.pace(ch) * 1.35) : WS.stroll(ch, v);
+  }
+  function meet(n) {
+    const WS = CBZ.walkStyle, ch = n.char, r = n.ratings, B = n.behavior;
+    if (!WS || !ch) return;
+    ch._wsWho = n;
+    WS.know(ch, { seed: (ch.skinTone || 0) % 9973 + CBZ.npcs.indexOf(n) * 7, age: n.role === "merchant" && n.gang == null ? 66 : 0,
+      tough: Math.max((n.personality && n.personality.nerve) || 0, r && r.fighting ? r.fighting / 125 : 0, B === "predator" || B === "bully" || B === "hothead" ? 0.6 : 0) });
   }
 
   function updateNpc(n, dt, cx, cz) {
@@ -432,6 +452,13 @@
     }
 
     speed = purposefulRoutine(n, dt, speed, gp, imp, curfew);
+    if (speed > 0 && !(n.huntPlayer > 0) && !n.rage) {
+      const st = n.aiState || "wander", P = CBZ.player;
+      if (curfew) speed = strollOf(n, speed, true);
+      else if (CALM[st]) speed = strollOf(n, speed);
+      else if (WITH_YOU[st]) speed = Math.min(speed, Math.max(strollOf(n, speed, true), Math.hypot(P._velX || 0, P._velZ || 0) + 0.5));
+    }
+    if (n._work && n.activityState !== "activity") CBZ.npcLife.rest(n);
 
     /* HOW TO GET THERE, asked once everybody has finished saying WHERE.
        The brain (order 18), the cell leash (21.9), the night muster and the bed
@@ -474,6 +501,7 @@
       const VT = CBZ.vitals;
       const busy = !!(VT && VT.busy(n));
       if (VT && speed > 0) speed *= VT.speedMul(n);
+      if (n.char && n.char.loadKg > 2 && CBZ.gait) speed *= CBZ.gait.loadMul(n.char);
       const paused = n.pause > 0 || busy;
       if (n.pause > 0) n.pause -= dt;
       const pdx = gp.x - CBZ.player.pos.x, pdz = gp.z - CBZ.player.pos.z;
@@ -490,7 +518,7 @@
         O.stop = n._life ? n._life.stop : 0.3;     // (his place in the chow line is a place, not an area)
         O.leg = onLeg(n);
         O.accel = O.speed > 3 ? 5.2 : 0;           // a man breaking into a run gets going harder
-        if (O.lod === 0 && O.speed > 0) { O.nbrN = jailNbrs(gp, _nbrs); O.nbrs = _nbrs; }
+        if (O.lod === 0 && O.speed > 0) { O.nbrN = jailNbrs(gp, _nbrs, !(n.huntPlayer > 0) && (!n.aiState || n.aiState === "wander" || n.aiState === "socialize")); O.nbrs = _nbrs; }
         // another level (systems/climb.js nav link): walk to the ladder first
         let gx = n.target.x, gz = n.target.z;
         if (CBZ.climb && CBZ.climb.list.length) {
@@ -512,6 +540,7 @@
       }
       n.group.rotation.y = m.yaw;
       n._vx = m.vx; n._vz = m.vz;                  // world/cellblock.js's lounge reads these
+      if (near && n.activityState === "activity" && m.arrived && CBZ.npcLife.work) CBZ.npcLife.work(n, n.slice * 31 + (n.char.skinTone || 0) % 101, dt);
       // legs: the ground covered, never faster than the body is being driven
       // (a knockback shove is ground moving under him, not strides)
       if (near) animChar(n.char, Math.min(m.gs, m.speed + 0.4), dt);
@@ -533,7 +562,7 @@
   makeNpc({
     pos: [-22, 30], region: [-27, -15, 24, 40], role: "merchant", speed: 1.4,
     tagText: "Old Timer", tagColor: "#ffd451",
-    skin: jump("white", "the Old Timer", { hair: 0xdedede, hairStyle: "short", bald: false, beard: "full", ink: "", tank: false }),
+    skin: jump("white", "the Old Timer", { hair: 0xdedede, hairStyle: "balding", bald: false, beard: "full", ink: "", tank: false }),
     data: {
       name: "the Old Timer", pool: "goods", offer: econ.pickOffer("goods"),
       tip: "Came in under Carter. Still here.",
@@ -622,12 +651,12 @@
     const base = { legs: 0xff7a1a, torso: 0xff7a1a, collar: 0xff9747, arms: 0xff7a1a, stripes: 0xc85c00, shoes: 0x2b2b2b };
     if (typeof heritage === "number") return Object.assign(base, { skin: heritage, hair: name }, over || {});
     const look = CBZ.heritageRoll ? CBZ.heritageRoll(heritage, typeof name === "string" ? name : undefined, over)
-      : Object.assign({ skin: 0xc08a5a, hair: 0x2a2018 }, over || {});
+      : Object.assign({ skin: 0xba8b6f, hair: 0x2a2018 }, over || {});
     return Object.assign(base, look);
   }
   // the crowd's roll: heritage by weight, then the look — one seeded stream
   function crowdLook(rr) {
-    if (!CBZ.heritageRoll) return jump(0xc08a5a, 0x2a2018);
+    if (!CBZ.heritageRoll) return jump(0xba8b6f, 0x2a2018);
     return Object.assign({ legs: 0xff7a1a, torso: 0xff7a1a, collar: 0xff9747, arms: 0xff7a1a, stripes: 0xc85c00, shoes: 0x2b2b2b },
       CBZ.heritageRoll(null, rr));
   }
@@ -639,7 +668,7 @@
     { name: "Mad Dog Mickey", tag: "Mad Dog", color: "#ff9a7a", pos: [4, 30], box: [-12, 14, 22, 44], role: "inmate", neutral: true, speed: 2.7,
       behavior: "predator", ratings: { fighting: 34, toughness: 36, speed: 64, cunning: 22 }, skin: jump("white", "Mad Dog Mickey", { hairStyle: "buzz", ink: "web", tank: true }) },
     { name: "the Professor", tag: "the Professor", color: "#b9e6ff", pos: [-9, 40], box: [-16, -2, 32, 48], role: "inmate", neutral: true, speed: 1.5,
-      behavior: "pacifist", ratings: { fighting: 16, toughness: 28, speed: 40, cunning: 97, stealth: 72 }, skin: jump("white", "the Professor", { hair: 0xb9b1a6, hairStyle: "short", beard: "full", bald: false, ink: "", tank: false }) },
+      behavior: "pacifist", ratings: { fighting: 16, toughness: 28, speed: 40, cunning: 97, stealth: 72 }, skin: jump("white", "the Professor", { hair: 0xb9b1a6, hairStyle: "receding", beard: "full", bald: false, ink: "", tank: false }) },
 
     // ===== extra north-yard background convicts (gang fodder) =====
     { name: "Vince", tag: "Inmate", color: "#cfe9ff", pos: [10, 36], box: [2, 16, 28, 46], role: "inmate", speed: 2.0,
@@ -670,7 +699,7 @@
       behavior: "pacifist", ratings: { fighting: 28, toughness: 46, cunning: 90, stealth: 55 }, skin: jump("white", "Doc Mercer", { hair: 0xcfcfcf, bald: false, ink: "", tank: false, torso: 0xeef2f5, arms: 0xeef2f5, legs: 0xeef2f5, collar: 0xeef2f5, stripes: 0x000000 }),
       data: { name: "Doc Mercer", pool: "med", tip: "Let me see that cut." } },
     { name: "Patient Zero", tag: "Infirmary", color: "#9fe6c0", pos: [29, 100], box: [25, 40, 90, 104], role: "inmate", neutral: true, speed: 1.5,
-      behavior: "unpredictable", ratings: { fighting: 22, toughness: 26, speed: 30 }, skin: jump("white", "Patient Zero", { skin: 0xeebd98, hair: 0x6a6a6a, beard: "stubble", tank: false }) },
+      behavior: "unpredictable", ratings: { fighting: 22, toughness: 26, speed: 30 }, skin: jump("white", "Patient Zero", { skin: 0xe5bfad, hair: 0x6a6a6a, beard: "stubble", tank: false }) },
     { name: "Orderly Pratt", tag: "Infirmary", outfit: "orderly", color: "#9fe6c0", pos: [37, 100], box: [28, 42, 90, 104], role: "inmate", neutral: true, speed: 1.9,
       behavior: "defensive", ratings: { fighting: 56, toughness: 64 }, skin: jump("white", "Orderly Pratt", { ink: "", tank: false, torso: 0xeef2f5, arms: 0xeef2f5 }) },
     { name: "Orderly Kemp", tag: "Infirmary", outfit: "orderly", color: "#9fe6c0", pos: [35, 98], box: [28, 42, 92, 103], role: "inmate", neutral: true, speed: 1.9,

@@ -1875,7 +1875,7 @@
        floor's own frame (y absolute), yaw the way it looks; core/clockface.js turns the hands of the nearest few.
        o.face: how far off that point the printed dial lies (its numerals and minutes; the plate behind it is the caller's). ---- */
     B.hang = function (x, y, z, yaw, o) {
-      if (o && o.face && dialTex()) { const nx = Math.round(Math.sin(yaw || 0)), nz = Math.round(Math.cos(yaw || 0)), k = o.face - 0.004; B.decalWall("clock-dial", x + nx * k, y, z + nz * k, o.r * 2, o.r * 2, nx, nz, 1); }
+      if (o && typeof o.face === "number" && dialTex()) { const nx = Math.round(Math.sin(yaw || 0)), nz = Math.round(Math.cos(yaw || 0)), k = o.face - 0.004; B.decalWall("clock-dial", x + nx * k, y, z + nz * k, o.r * 2, o.r * 2, nx, nz, 1); }
       if (!CBZ.clock || !CBZ.clock.hang) return null;
       return CBZ.clock.hang(Object.assign({ group: FG, x: x, y: y, z: z, yaw: yaw || 0 }, o || {}));
     };

@@ -116,7 +116,12 @@
       vx: 0, vz: 0, yaw: null, gs: 0, speed: 0, gait: "idle", arrived: false,
       lx: null, lz: null,            // position at the previous step (achieved-speed probe)
       ax: 0, az: 0,                  // low-passed avoidance push
-      stuckT: 0, stuckN: 0, goodT: 0, detourT: 0, detourS: 1, passS: 0, passT: 0,
+      avA: 0, avD: 0, avV: null, slip: 0, tailT: 0, slim: false,   // the way round people, held (avoid)
+      wx: 0, wz: 0, ex: null, ez: 0,   // how hard a wall holds him off (m/s, away from it), and where he left himself
+      restT: 0, setT: 0,             // how long he has stood; how long he has been setting off
+      kx: 0, kz: 0, at: -1e9,        // what somebody else has sent him off at (push); when he was last stepped
+      offT: 0,                       // how long he stays where a push has put him before he goes back to his place
+      stuckT: 0, stuckN: 0, goodT: 0, detourT: 0, detourS: 1,
       gx: null, gz: null,            // the goal the arrival latch belongs to
       ldt: 0,                        // how long the last step was
       id: (motor._seq = (motor._seq || 0) + 1),
@@ -129,7 +134,7 @@
   // forget motion (teleport, spawn, seat, death): the next step starts from rest
   function reset(m, pos) {
     if (!m) return;
-    m.vx = m.vz = 0; m.speed = 0; m.gs = 0; m.arrived = false; m.ax = m.az = 0;
+    m.vx = m.vz = 0; m.speed = 0; m.gs = 0; m.arrived = false; m.ax = m.az = 0; m.avA = m.avD = 0; m.avV = null; m.slip = m.tailT = 0; m.slim = false; m.wx = m.wz = 0; m.ex = null; m.setT = 0; m.kx = m.kz = m.offT = 0;
     m.stuckT = 0; m.stuckN = 0; m.goodT = 0; m.detourT = 0; m.fhx = null; m.fhz = null;
     m.lx = pos ? pos.x : null; m.lz = pos ? pos.z : null; m.ldt = 0;
   }
@@ -139,81 +144,104 @@
     speed: 1.4, stop: 0.3, accel: 3.6, decel: 3.2, radius: 0.32,
   };
 
-  // scratch for neighbour avoidance (no allocation)
-  const _av = { x: 0, z: 0, follow: Infinity };
-
-  /* PREDICTIVE AVOIDANCE. For each neighbour: time of closest approach under
-     current velocities (clamped to a 2.2 s horizon); if the pass would come
-     closer than the two radii plus a comfort margin, push sideways off the
-     line — harder the sooner it is. A head-on pass (closest point near the
-     centreline) is resolved by the KEEP-RIGHT rule, identical for both, so
-     two people meeting in a corridor each step to their own right and pass
-     cleanly instead of mirroring each other. Overlap gets plain separation.
-     Also reports the along-track speed of a slower walker directly ahead so
-     the caller can FOLLOW instead of bumping (`_av.follow`). */
-  function avoid(m, pos, hx, hz, want, nbrs, nbrN, getPos, radius) {
-    _av.x = 0; _av.z = 0; _av.follow = Infinity;
+  /* ---- PEOPLE IN THE WAY ---------------------------------------------------------
+     Somebody walking looks for the way that takes him furthest toward where he is
+     going before he would touch anyone (Moussaid, Helbing & Theraulaz, PNAS 2011: two
+     rules that give the lanes, the early side-step and the slowing of a real pavement):
+     a fan of headings, how far each is clear with everybody walking on as they are
+     walking now, and the one that leaves him nearest his goal. He sees people 7 m ahead,
+     so what he does about them is a few degrees, early. Level, he keeps right; what he
+     has chosen he holds, and he slows only when no way is clear for half a second.
+     Where there is no way past for a man with square shoulders he turns one and goes
+     where a turned man can (SLIM: a passage, a door with a crowd in it); and what a
+     wall takes off a heading is not there to be walked.
+     _av: a     how far off his heading (rad, + to his right)
+          v     the most speed that is clear that way (m/s)
+          x, z  away from whoever is inside his reach already
+          slip  somebody is about to pass at his shoulder: how close (0..1), + on his right */
+  const SEE = 7, FAN = 6, FAN_A = [0, 0.10, 0.21, 0.36, 0.58, 0.88, 1.25], TAU_B = 0.55, NB = 12, SLIM = 0.85;
+  const _av = { a: 0, v: Infinity, x: 0, z: 0, slip: 0 };
+  const _nx = new Float64Array(NB), _nz = new Float64Array(NB), _nvx = new Float64Array(NB), _nvz = new Float64Array(NB), _nr = new Float64Array(NB);
+  function avoid(m, pos, hx, hz, want, nbrs, nbrN, getPos, radius, dist, dt) {
+    _av.a = 0; _av.v = Infinity; _av.x = 0; _av.z = 0; _av.slip = 0;
     if (!nbrs || !nbrN) return _av;
-    const vx = m.vx, vz = m.vz;
-    for (let i = 0; i < nbrN; i++) {
+    const rgx = -hz, rgz = hx;                          // his right (yaw = atan2(x, z))
+    let n = 0, tight = 0;
+    for (let i = 0; i < nbrN && n < NB; i++) {
       const o = nbrs[i];
       if (!o) continue;
       const op = getPos ? getPos(o) : (o.pos || (o.group && o.group.position));
       if (!op || op === pos) continue;
       const om = o._mv;
       if (om === m) continue;
-      const rx = op.x - pos.x, rz = op.z - pos.z;
-      const d2 = rx * rx + rz * rz;
-      if (d2 > 16 || d2 < 1e-6) continue;             // 4 m sense radius
-      const d = Math.sqrt(d2);
-      const R = radius + ((om && om.radius) || radius) + 0.18;
-      const ovx = om ? om.vx : 0, ovz = om ? om.vz : 0;
-      // relative motion of the other in my frame
-      const wx = ovx - vx, wz = ovz - vz, w2 = wx * wx + wz * wz;
-      let t = w2 > 1e-4 ? -(rx * wx + rz * wz) / w2 : 0;
-      t = clamp(t, 0, 2.2);
-      const cx = rx + wx * t, cz = rz + wz * t;       // his position relative to me at closest approach
-      const cd = Math.hypot(cx, cz);
-      // overlap now: plain separation (strong, short)
-      if (d < R) {
-        const k = (R - d) / R * 2.2;
-        _av.x -= (rx / d) * k; _av.z -= (rz / d) * k;
-      }
-      // ahead of me along my heading?
-      const ahead = rx * hx + rz * hz;
-      if (ahead <= 0 && d > R) continue;
-      if (cd < R + 0.25 && t > 0) {
-        const urg = (1 - t / 2.2) * (1 - Math.max(0, cd - R * 0.6) / (R * 0.8 + 0.25));
-        if (urg > 0) {
-          // side: away from where he will be; near the centreline, KEEP RIGHT.
-          // right of heading (hx,hz) in this yaw convention (yaw = atan2(x,z)) is (-hz, hx)
-          const lat = cx * -hz + cz * hx;               // + = he'll be on my right
-          // A COMMITTED SIDE: the choice is held for a beat (m.passS/passT),
-          // so a neighbour drifting across the centreline cannot flip it
-          // frame to frame. A fresh choice keeps right unless he is clearly
-          // already on my right.
-          let side;
-          if (m.passT > 0 && m.passS && lat * m.passS < 0.35) side = m.passS;
-          else side = lat > 0.3 ? -1 : lat < -0.3 ? 1 : (m.passS || 1);
-          if (side !== m.passS || m.passT <= 0) { m.passS = side; m.passT = 0.9; }
-          const k = clamp(urg, 0, 1) * 1.25;
-          _av.x += -hz * side * k; _av.z += hx * side * k;
+      const rx = op.x - pos.x, rz = op.z - pos.z, d2 = rx * rx + rz * rz;
+      if (d2 > SEE * SEE || d2 < 1e-6) continue;
+      const d = Math.sqrt(d2), ahead = rx * hx + rz * hz, R = radius + ((om && om.radius) || radius);
+      let ovx = om ? om.vx : 0, ovz = om ? om.vz : 0;
+      if (!om) { if (o.vel) { ovx = o.vel.x || 0; ovz = o.vel.z || 0; } else if (o._velX || o._velZ) { ovx = o._velX || 0; ovz = o._velZ || 0; } }     // (you: systems/physics.js)
+      if (d < 2) tight++;
+      const near = m.slim ? R * SLIM + 0.03 : R + 0.06;
+      if (d < near) { const k = (near - d) / R * 2.4; _av.x -= rx / d * k; _av.z -= rz / d * k; }
+      // (whoever is behind his shoulder is that one's business)
+      if (ahead < -0.2 * d) continue;
+      // PASSING AT HIS SHOULDER: how near, how soon, going by the way they both walk
+      const wx = ovx - m.vx, wz = ovz - m.vz, w2 = wx * wx + wz * wz;
+      if (w2 > 0.2 && d < 2.2) {
+        const t = -(rx * wx + rz * wz) / w2;
+        if (t > -0.05 && t < 0.75) {
+          const cx = rx + wx * t, cz = rz + wz * t, side = cx * rgx + cz * rgz, k = clamp((R + 0.20 - Math.hypot(cx, cz)) / 0.30, 0, 1) * clamp((0.75 - t) / 0.3, 0, 1);
+          if (k > Math.abs(_av.slip)) _av.slip = side >= 0 ? k : -k;
         }
       }
-      // near-contact comfort: anyone within arm's length who is not overlapping
-      // yet still gets a gentle push apart (side-by-side walkers converging on
-      // one goal never register a closing time)
-      if (d >= R && d < R + 0.3) {
-        const k = (R + 0.3 - d) / 0.3 * 0.45;
-        _av.x -= (rx / d) * k; _av.z -= (rz / d) * k;
-      }
-      // a slower body in my lane, going my way: follow at his pace (checked
-      // whatever the closing speed — once matched, the gap must hold)
-      if (ahead > 0 && Math.abs(rx * -hz + rz * hx) < R && d < 2.4) {
-        const along = ovx * hx + ovz * hz;
-        if (along > 0.3 && along < want) _av.follow = Math.min(_av.follow, Math.max(0, along) + Math.max(0, d - R - 0.15) * 0.9);
-      }
+      _nx[n] = rx; _nz[n] = rz; _nvx[n] = ovx; _nvz[n] = ovz; _nr[n] = R; n++;
     }
+    if (!n) return _av;
+    // how far the way is clear along each heading; the nearest to the goal it leaves him
+    const H = clamp(dist, 1.2, SEE), v = Math.max(want, 0.3), room = tight > 3 ? 0 : tight > 1 ? 0.07 : 0.15, was = m.avA || 0;
+    const wall = Math.sqrt(m.wx * m.wx + m.wz * m.wz), nx = wall > 0.12 ? m.wx / wall : 0, nz = wall > 0.12 ? m.wz / wall : 0, SQUEEZE = m.slim ? 0.05 : 0.14;
+    let best = Infinity, bestA = 0, bestF = H, slim = false;
+    for (let s = -FAN; s <= FAN; s++) {
+      const a = s < 0 ? -FAN_A[-s] : FAN_A[s], c = Math.cos(a), q = Math.sin(a); let ux = (hx * c + rgx * q) * v, uz = (hz * c + rgz * q) * v;
+      const into = ux * nx + uz * nz; if (into < 0) { ux -= into * nx; uz -= into * nz; }          // (along the wall is what is left of it)
+      let f = H, g = H;                                     // clear for a man with his shoulders square; with one turned
+      for (let i = 0; i < n; i++) {
+        const wx = _nvx[i] - ux, wz = _nvz[i] - uz, b = _nx[i] * wx + _nz[i] * wz;
+        if (b >= 0) continue;                             // going apart
+        const w2 = wx * wx + wz * wz, n2 = _nx[i] * _nx[i] + _nz[i] * _nz[i], R = _nr[i] + room, T = _nr[i] * (n2 > 2.2 ? SLIM + 0.04 : SLIM - 0.05), cc = n2 - R * R;      // (planned with a hand to spare)
+        const D = b * b - w2 * cc; if (cc > 0 && D <= 0) continue;
+        const go = cc <= 0 ? 0 : v * (-b - Math.sqrt(D)) / w2; if (go < f) f = go;
+        const ct = n2 - T * T, E = b * b - w2 * ct; if (ct > 0 && E <= 0) continue;
+        const gt = ct <= 0 ? 0 : v * (-b - Math.sqrt(E)) / w2; if (gt < g) g = gt;
+        if (!(g > 0)) break;
+      }
+      let cf, cg;
+      if (into < 0) {                                       // how near it brings him, and how briskly
+        const u2 = ux * ux + uz * uz, on = ux * hx + uz * hz, t = on > 0 ? H * on / Math.max(1e-6, u2) : 0, tf = Math.min(t, f / v), tg = Math.min(t, g / v), slow = 1 + 0.06 * (1 - Math.sqrt(u2) / v);
+        cf = slow + (tf * tf * u2 - 2 * H * tf * on) / (H * H); cg = slow + (tg * tg * u2 - 2 * H * tg * on) / (H * H);
+      } else { cf = (H * H + f * f - 2 * H * f * c) / (H * H); cg = (H * H + g * g - 2 * H * g * c) / (H * H); }
+      const own = (s < 0 ? 0.04 : 0) + 0.05 * Math.abs(a - was); cf += own; cg += own + SQUEEZE;
+      if (cf < best) { best = cf; bestA = a; bestF = f; slim = false; }
+      if (cg < best) { best = cg; bestA = a; bestF = g; slim = true; }
+    }
+    m.slim = slim;
+    if (bestF < H) _av.v = bestF / TAU_B;
+    // BEHIND SOMEBODY WHO GOES THE SAME WAY: at his pace, a step off his heels (in a press,
+    // half of one). Who has tried to get past for a second and is still there stays there a while
+    const heel = tight > 3 ? 0.60 : 0.98, tail = m.tailT < 0, wide = slim ? 0.62 : 0.8;
+    let behind = false, lim = Infinity;
+    if (tail) bestA = 0;
+    const c = Math.cos(bestA), q = Math.sin(bestA), ux = hx * c + rgx * q, uz = hz * c + rgz * q;
+    for (let i = 0; i < n; i++) {
+      const al = _nx[i] * ux + _nz[i] * uz, on = _nx[i] * hx + _nz[i] * hz;
+      if (on > 0 && on < 1.25 && Math.abs(_nx[i] * hz - _nz[i] * hx) < _nr[i] * 0.9 && _nvx[i] * hx + _nvz[i] * hz > 0.15) behind = true;
+      if (al <= 0 || al > 2.2 || Math.abs(_nx[i] * uz - _nz[i] * ux) > _nr[i] * (tail && !slim ? 1 : wide)) continue;
+      const his = _nvx[i] * ux + _nvz[i] * uz;
+      if (his > 0.15) lim = Math.min(lim, his + (al - heel) * 1.3);
+    }
+    m.tailT = tail ? Math.min(0, m.tailT + dt) : behind ? m.tailT + dt : Math.max(0, m.tailT - dt);
+    if (m.tailT > 1.1) m.tailT = -2.2;
+    if (lim < _av.v || tail && lim < Infinity) _av.v = Math.max(0, lim);
+    _av.a = bestA;
     return _av;
   }
 
@@ -245,9 +273,14 @@
     const lod = o.lod | 0;
     const speedMax = o.speed != null ? o.speed : DEF.speed;
     const stop = o.stop != null ? o.stop : DEF.stop;
-    const accel = o.accel || DEF.accel, decel = o.decel || DEF.decel;
+    let accel = o.accel || DEF.accel, decel = o.decel || DEF.decel;
+    /* NOBODY'S HURRY. A walk is set off on with the trunk (he leans, then the foot goes)
+       and pulled up from over two steps: 1.4 m/s in two thirds of a second, not in one
+       third. A runner, a fighter, a man on an order that says how hard, goes as told. */
+    const calm = lod === 0 && speedMax < 2.1 && accel <= DEF.accel && !o.strafe && !o.vffX && !o.vffZ;
+    if (calm) { accel = 2.4; decel = 1.8; }
     const radius = o.radius || DEF.radius;
-    m.radius = radius;
+    m.radius = radius; m.at = CBZ.now || 0;
     if (m.yaw == null || yaw != null) m.yaw = yaw != null ? yaw : (m.yaw || 0);
 
     // ---- measured ground speed (what the body ACTUALLY did since last step)
@@ -263,6 +296,11 @@
     // measured start-to-start, so the probe sees our own step AND whatever the
     // wall resolver / a shove did to it after we wrote it
     m.lx = pos.x; m.lz = pos.z;
+    // (what was done to him since he stepped, held a while: a wall he walks along is felt only when he leans on it)
+    if (m.ex != null && lod === 0) {
+      const px = (pos.x - m.ex) / dt, pz = (pos.z - m.ez) / dt, on = px * px + pz * pz > 0.01 && px * px + pz * pz < 36, k = 1 - Math.exp(-(on ? 12 : 1.6) * dt);
+      m.wx += ((on ? px : 0) - m.wx) * k; m.wz += ((on ? pz : 0) - m.wz) * k;
+    }
 
     const vffX = o.vffX || 0, vffZ = o.vffZ || 0;
     const vff = Math.hypot(vffX, vffZ);
@@ -270,10 +308,11 @@
     const dist = Math.hypot(dx, dz);
 
     // ---- arrival latch (hysteresis) --------------------------------------
+    if (m.offT > 0) m.offT -= dt;
     if (m.arrived) {
       const moved = m.gx == null ? 0 : Math.hypot(tx - m.gx, tz - m.gz);
       // (a point on the way is nobody's place: whoever stood within a step of the first of them never set out)
-      if (vff > 0.25 || dist > stop + REARM || moved > REARM || (o.leg && speedMax > 0.05 && dist > 0.12)) m.arrived = false;
+      if (vff > 0.25 || dist > stop + (m.offT > 0 ? 1.6 : REARM) || moved > REARM || (o.leg && speedMax > 0.05 && dist > 0.12)) m.arrived = false;
     }
     if (!m.arrived && !o.leg && vff < 0.25 && dist <= stop && Math.hypot(m.vx, m.vz) < 0.6) {
       m.arrived = true; m.gx = tx; m.gz = tz;
@@ -330,6 +369,12 @@
         const nx = hx * c - hz * s, nz = hx * s + hz * c;
         hx = nx; hz = nz;
       }
+      // (a drunk goes where he is falling: entities/gait.js reelOf)
+      const dk = lod === 0 && m.actor && m.actor.char;
+      if (dk && dk.gait && dk.gait.reel && want > 0.3 && want < 2.2 && dist > 1.2 && CBZ.gait) {
+        const r = CBZ.gait.reelOf(dk), a = 0.5 * r, c = Math.cos(a), q = Math.sin(a), nx = hx * c - hz * q, nz = hz * c + hx * q;
+        hx = nx; hz = nz; want *= 1 - 0.3 * Math.abs(r);
+      }
       wx = hx * want; wz = hz * want;
       // feed-forward (formations): his velocity plus our correction
       if (vff > 0) {
@@ -340,18 +385,17 @@
         if (want > 1e-4) { hx = wx / want; hz = wz / want; }
       }
       // ---- local avoidance ------------------------------------------------
-      if (m.passT > 0) m.passT -= dt;
       if (lod === 0 && o.nbrs && want > 0.05) {
-        const av = avoid(m, pos, hx, hz, want, o.nbrs, o.nbrN != null ? o.nbrN : o.nbrs.length, o.getPos, radius);
-        m.ax = damp(m.ax, av.x, 5, dt); m.az = damp(m.az, av.z, 5, dt);
-        if (av.follow < want) {
-          const f = Math.max(av.follow, want * 0.25);
-          wx *= f / want; wz *= f / want; want = f;
-        }
-      } else { m.ax = damp(m.ax, 0, 7, dt); m.az = damp(m.az, 0, 7, dt); }
-      if (lod === 0 && (m.ax || m.az)) {
-        // bend the desired DIRECTION, keep its magnitude (avoidance steers, it does not brake)
-        let nx = hx + m.ax, nz = hz + m.az;
+        const av = avoid(m, pos, hx, hz, want, o.nbrs, o.nbrN != null ? o.nbrN : o.nbrs.length, o.getPos, radius, dist, dt);
+        // (asked every frame, held between: a quarter of the way there at once, so it is a curve and not a corner)
+        m.avA = av.a; m.avD = damp(m.avD || 0, av.a, 7, dt); m.avV = damp(m.avV == null ? want : m.avV, Math.min(want, av.v), av.v < want ? 6 : 3, dt); m.slip = av.slip;
+        m.ax = damp(m.ax, av.x, 9, dt); m.az = damp(m.az, av.z, 9, dt);
+        const go = Math.max(m.avV, want * 0.22);
+        if (go < want) { wx *= go / want; wz *= go / want; want = go; }
+      } else { m.avA = 0; m.avD = m.avD ? damp(m.avD, 0, 5, dt) : 0; m.avV = want; m.slip = 0; m.ax = damp(m.ax, 0, 7, dt); m.az = damp(m.az, 0, 7, dt); }
+      if (lod === 0 && (m.avD || m.ax || m.az)) {
+        const c = Math.cos(m.avD), q = Math.sin(m.avD);
+        let nx = hx * c - hz * q + m.ax, nz = hz * c + hx * q + m.az;
         const nl = Math.hypot(nx, nz);
         if (nl > 1e-4) { nx /= nl; nz /= nl; wx = nx * want; wz = nz * want; }
       }
@@ -388,7 +432,10 @@
     }
     else faceWant = m.yaw;
     if (faceWant !== m.yaw) m.fhSet = false;
-    const rate = (o.turnRate || turnRate(vNow)) * dt;
+    // his head is round before his feet are, and near somebody's shoulder his own gives way (character.js)
+    const rig = lod === 0 && m.actor && m.actor.char;
+    if (rig) { rig._turnTo = wrap(faceWant - m.yaw); rig._slip = m.arrived ? 0 : m.slip; }
+    const rate = (o.turnRate || turnRate(vNow) * (calm ? 0.72 : 1)) * dt;
     if (lod >= 2 && !o.face) m.yaw = want > 0.05 ? turnToward(m.yaw, faceWant, rate * 2) : m.yaw;
     else m.yaw = turnToward(m.yaw, faceWant, rate);
 
@@ -399,6 +446,22 @@
       const g = clamp((Math.cos(e) - 0.15) / 0.75, 0, 1);
       wx *= g; wz *= g; wantG = want * g;
     }
+
+    // SENT OFF BY SOMEBODY (push): his feet are busy catching it, his own errand waits
+    let kx = 0, kz = 0;
+    if (m.kx || m.kz) {
+      const k = Math.hypot(m.kx, m.kz), left = Math.max(0, k - CATCH * dt) / k, will = 1 - clamp(k / 0.9, 0, 1);
+      kx = m.kx * dt; kz = m.kz * dt; m.kx *= left; m.kz *= left;
+      if (k < 0.05) m.kx = m.kz = 0;
+      wx *= will; wz *= will; wantG *= will; m.restT = 0; m.stuckT = 0;
+    }
+
+    // SETTING OFF: the trunk goes first, a sixth of a second later the foot
+    if (wantG > 0.3 && vNow < 0.12) {
+      if (calm && m.restT > 0.35) { m.setT = 0.2; if (rig && CBZ.gait && CBZ.gait.jolt) CBZ.gait.jolt(rig, 0, 1.3, 0); }
+      m.restT = 0;
+    } else if (vNow < 0.12) m.restT += dt; else m.restT = 0;
+    if (m.setT > 0) { m.setT -= dt; const k = 0.19 / Math.max(0.19, wantG); wx *= k; wz *= k; }      // (over his toes, both feet still down: under what the legs call walking)
 
     // ---- velocity with acceleration limits --------------------------------
     let ex = wx - m.vx, ez = wz - m.vz;
@@ -426,13 +489,13 @@
       const r2 = (pos.x + sx - tx) ** 2 + (pos.z + sz - tz) ** 2;
       if (r2 > (stop + 0.05) * (stop + 0.05)) { sx = 0; sz = 0; m.vx = 0; m.vz = 0; }
     }
-    pos.x += sx; pos.z += sz;
+    pos.x += sx + kx; pos.z += sz + kz;
     // ---- BODIES DO NOT PASS THROUGH BODIES (near tier): after the step, any
     // neighbour closer than two shoulder radii gets half the overlap resolved
     // from this side (he resolves his half on his own step), and the velocity
     // component driving into him is dropped. Positional, so it cannot ring.
     if (lod === 0 && o.nbrs) {
-      const nN = o.nbrN != null ? o.nbrN : o.nbrs.length, HARD = radius * 2 * 0.82;
+      const nN = o.nbrN != null ? o.nbrN : o.nbrs.length, HARD = radius * 2 * (m.slim ? 0.80 : 0.82);
       for (let i = 0; i < nN; i++) {
         const q = o.nbrs[i];
         if (!q || q._mv === m) continue;
@@ -446,7 +509,7 @@
         if (into < 0) { m.vx -= nx * into; m.vz -= nz * into; }
       }
     }
-    m.speed = Math.hypot(m.vx, m.vz);
+    m.speed = Math.hypot(m.vx, m.vz); m.ex = pos.x; m.ez = pos.z;
 
     // ---- stuck recovery ---------------------------------------------------
     const trying = !m.arrived && wantG > 0.3 && dist > stop + 0.5 && m.speed > wantG * 0.5;
@@ -465,6 +528,20 @@
 
     m.gait = gaitOf(m.gs);
     return m;
+  }
+
+  /* PUSHED: somebody ran into him and gave him (vx, vz) m/s. He goes on his feet, a step
+     or three, until they have taken it off him again (a man stops himself at about
+     CATCH). False when nobody is stepping this body: whoever pushed has to move it. */
+  const CATCH = 3.3;
+  function push(m, vx, vz) {
+    if (!m || !((CBZ.now || 0) - m.at < 90)) return false;
+    // (his own way into it is gone too: he does not walk on through the man who stopped him)
+    const v = Math.hypot(vx, vz), into = v > 1e-6 ? (m.vx * vx + m.vz * vz) / v : 0;
+    if (into < 0) { const k = Math.min(-into, v) / v; m.vx += vx * k; m.vz += vz * k; vx -= vx * k; vz -= vz * k; }
+    m.kx += vx; m.kz += vz;
+    if (m.arrived) m.offT = 2.5 + (m.id * 0.37) % 2.5;
+    return true;
   }
 
   // a held CBZ.moves.crouch (moves_posture.js recOf: state "crouch") ends
@@ -707,9 +784,30 @@
     return g;
   }
 
+  /* ONE KNEE DOWN. The left knee on the floor with the shin laid back along
+     it; the right foot planted ahead with the thigh near level. Solved from
+     THIS rig's own segments so the knee lands on the floor and the forward
+     sole on the floor, not a pose typed for one body. (Here, not with the
+     sitting and lying in moves_posture.js: a soldier kneels on pages that have
+     no furniture.) */
+  function kneelLegs(ch, out) {
+    out = out || {};
+    const hs = (ch && ch.group && ch.group.userData && ch.group.userData.humanScale) || 1, pf = ch && ch.profile;
+    const THIGH = (pf ? pf.legUp : 0.46) * hs;
+    const SHIN = (pf ? pf.legLo + 0.03 : 0.50) * hs;
+    const ak = 0.10;                                   // kneeling thigh, a hair forward of vertical
+    const kk = ak + 1.48;                              // shin laid back along the floor
+    const hip = THIGH * Math.cos(ak) + 0.045 * hs;     // knee cap + thigh
+    const af = 1.40;                                   // the planted leg's thigh, near level
+    const s = Math.acos(Math.max(-1, Math.min(1, (hip - 0.03 * hs - THIGH * Math.cos(af)) / SHIN)));
+    out.hip = hip; out.hipStand = (ch && ch.hipY > 0 ? ch.hipY : 0.95) * hs; out.sink = hip - out.hipStand;
+    out.ak = ak; out.kk = kk; out.af = af; out.kf = af + s;
+    return out;
+  }
+
   CBZ.moves = Object.assign(CBZ.moves || {}, {
-    GAIT, gaitOf, turnRate, motor, reset, step, face, faceAt, look, lookRelax, lodFor,
-    phaseDelta, formation, wrap, turnToward, ground, feet,
+    GAIT, gaitOf, turnRate, motor, reset, step, push, face, faceAt, look, lookRelax, lodFor,
+    phaseDelta, formation, wrap, turnToward, ground, feet, kneelLegs,
     // collide() band for an AI body: the player's own feet clearance, so a
     // stair's soffit under a climber and a riser box are stood on, not walls
     FEET_CLEAR: 0.42, BODY_H: 1.7,

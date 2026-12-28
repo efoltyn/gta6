@@ -58,7 +58,6 @@
   const rng = CBZ.seedStream ? CBZ.seedStream("kites") : (function () { let s = 7; return function () { s = (s * 16807) % 2147483647; return s / 2147483647; }; })();
   function pick(a) { return a[Math.min(a.length - 1, (rng() * a.length) | 0)]; }
   function PA() { return (CBZ.city && CBZ.city.playerActor) || (CBZ.playerActor && CBZ.playerActor()) || CBZ.player || null; }
-  function wrap(a) { while (a > PI) a -= 2 * PI; while (a < -PI) a += 2 * PI; return a; }
   function say(ped, line, o) { if (ped && !ped.dead && line && CBZ.speech) CBZ.speech.say(ped, line, Object.assign({ ear: 60 }, o || {})); }
   function event(what, d) {
     const e = Object.assign({ what: what, t: S.t }, d || {});
@@ -364,7 +363,6 @@
       if (ped.hp < m.hp - 0.5) { m.hp = ped.hp; raise(c, killerOf(ped), "shot"); }
       else if (ped.hp > m.hp) m.hp = ped.hp;
       if (!c.up && ped.rage && !ped.rage.dead && ped.rage.organization !== ORG) raise(c, ped.rage, "fight");
-      if (ped.char) { const low = c.up && !!ped._iqDuck && !!ped._post && !(m.gun && m.gun.on); if (!!ped.char.crouch !== low && (low || ped._iqLow)) { ped.char.crouch = low; ped._iqLow = low; } }     // behind the bags while it is somebody else's turn
       if (ped.pos && P) ped._farDraw = Math.hypot(ped.pos.x - P.x, ped.pos.z - P.z) < 150;      // (they shoot at a hundred metres and a phone drew them at fifty: you were shot at by an empty yard)
       if (m.via) past(c, m);
       if (!c.up) shift(c, m);
@@ -385,7 +383,7 @@
     }
     if (c.up) {
       if (c.foe && c.foe !== you && c.foe.pos && !c.foe.dead && c.men.some(function (m) { return m.ped && !m.ped.dead && Math.hypot(m.ped.pos.x - c.foe.pos.x, m.ped.pos.z - c.foe.pos.z) < 90; })) c.seenT = S.t;
-      if (c.foe && (c.foe.dead || c.foe.removed)) { c.foe = null; }
+      if (c.foe && (c.foe.dead || c.foe.removed || c.foe !== you && c.foe.ko > 0)) { c.foe = null; }
       if (!c.foe) { const o = others(c); if (o) { c.foe = o; c.seenT = S.t; } else if (saw && !member() && P && (Math.hypot(P.x - c.x, P.z - c.z) < FAR + 12 || CBZ.cityHasGun && CBZ.cityHasGun())) c.foe = you; }          // (somebody shot at them, and there you stand)
       if (S.t - Math.max(c.seenT, c.upT) > 45) standDown(c);
       return;
@@ -412,7 +410,7 @@
     for (const L of [CBZ.cityCops, CBZ.cityPeds]) {
       if (!L) continue;
       for (let i = 0; i < L.length; i++) {
-        const a = L[i]; if (!a || a.dead || !a.pos || a.organization === ORG || a._kiteHeld) continue;
+        const a = L[i]; if (!a || a.dead || a.ko > 0 || !a.pos || a.organization === ORG || a._kiteHeld) continue;
         const dx = a.pos.x - c.x, dz = a.pos.z - c.z, d2 = dx * dx + dz * dz;
         if (d2 > bd) continue;
         if (L === CBZ.cityCops || a.milRank || a.organization === "military" || a.swat || a.rage && a.rage.organization === ORG) { bd = d2; best = a; }

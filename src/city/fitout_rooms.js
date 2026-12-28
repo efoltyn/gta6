@@ -375,7 +375,7 @@
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t); CBZ.fitoutDecalTex("shoppage", t); return true;
   }
   /* THE SECOND PAGE: what a public hall and an office have written up. The departures are to the towns this map has. */
-  const HCELL = { board: [0, 0, 1024, 384], bail: [0, 384, 512, 192], terms: [512, 384, 192, 256], danger: [704, 384, 320, 192], eyes: [704, 576, 128, 192], lineup: [832, 576, 192, 128], docket: [0, 576, 256, 192], reception: [256, 576, 256, 64], triage: [256, 640, 256, 64], waiting: [256, 704, 256, 64],
+  const HCELL = { bail: [0, 384, 512, 192], terms: [512, 384, 192, 256], danger: [704, 384, 320, 192], eyes: [704, 576, 128, 192], lineup: [832, 576, 192, 128], docket: [0, 576, 256, 192], reception: [256, 576, 256, 64], triage: [256, 640, 256, 64], waiting: [256, 704, 256, 64],
     keep: [512, 640, 192, 128], size: [832, 704, 192, 64], ward: [0, 768, 384, 256], refl: [384, 768, 256, 256], recall: [640, 768, 192, 256], hand: [832, 768, 192, 256] };
   const HUV = {}; for (const k in HCELL) { const c = HCELL[k]; HUV[k] = [(c[0] + 1.5) / 1024, 1 - (c[1] + c[3] - 1.5) / 1024, (c[0] + c[2] - 1.5) / 1024, 1 - (c[1] + 1.5) / 1024]; }
   function hallPage() {
@@ -386,13 +386,6 @@
     const T = function (t, X, Y, f, c, al, w) { x.font = f; x.fillStyle = c; x.textAlign = al || "center"; x.fillText(t, X, Y, w || 999); };
     const cell = function (k, bg, fn) { const c = HCELL[k]; x.save(); x.beginPath(); x.rect(c[0], c[1], c[2], c[3]); x.clip(); x.translate(c[0], c[1]); x.fillStyle = bg; x.fillRect(0, 0, c[2], c[3]); fn(c[2], c[3]); x.restore(); };
     const rows = function (X, Y, W, n, h, c) { x.fillStyle = c; for (let i = 0; i < n; i++) x.fillRect(X, Y + i * h, W * (0.62 + 0.38 * (((i * 7 + 3) % 5) / 4)), Math.max(1.5, h * 0.2)); };
-    cell("board", "#0c0e10", function (W) {
-      x.fillStyle = "#15181b"; x.fillRect(0, 0, W, 58); T("DEPARTURES", 24, 31, "bold 34px sans-serif", "#f2efe4", "left"); T("BAY", 706, 31, "bold 22px sans-serif", "#a8a698"); T("STATUS", 800, 31, "bold 22px sans-serif", "#a8a698", "left");
-      let P = ((CBZ.worldPlan && CBZ.worldPlan.towns) || []).map(function (t) { return t && (t.name || t.label); }).filter(function (n) { return typeof n === "string" && n.length > 2 && n.length < 20; });
-      if (P.length < 7) P = P.concat(["Airport", "Harbor", "Downtown", "County Line", "Fort Brandt", "The Saltlands", "Dry Gulch"]);
-      const st = Math.max(1, Math.floor(P.length / 7)), ST2 = ["On time", "Boarding", "On time", "On time", "Late 12", "On time", "On time"], MIN = [5, 20, 32, 45, 58, 70, 90];
-      for (let i = 0; i < 7; i++) { const y = 82 + i * 45; if (i % 2) { x.fillStyle = "#111417"; x.fillRect(0, y - 22, W, 45); } const m = 9 * 60 + MIN[i], c = "#ffc04a";
-        T(((m / 60) | 0) + ":" + ("0" + (m % 60)).slice(-2), 24, y, "bold 34px monospace", c, "left"); T(P[(i * st) % P.length].toUpperCase(), 170, y, "bold 34px monospace", c, "left", 480); T(String(1 + (i * 3) % 8), 706, y, "bold 34px monospace", c); T(ST2[i], 800, y, "bold 28px monospace", i === 1 ? "#6ae8a4" : i === 4 ? "#ff7a5a" : c, "left", 210); } });
     cell("bail", "#f2c832", function (W, H) { x.strokeStyle = "#1c1a16"; x.lineWidth = 8; x.strokeRect(8, 8, W - 16, H - 16); T("BAIL BONDS", W / 2, 74, "bold 74px sans-serif", "#1c1a16", "center", W - 50); T("DAY OR NIGHT  ·  TEN PER CENT", W / 2, 142, "bold 27px sans-serif", "#a02018", "center", W - 60); });
     cell("terms", "#f8f4e6", function (W) { T("TERMS", W / 2, 28, "bold 28px serif", "#2a2622"); const L = [["$500", "$50"], ["$1,000", "$100"], ["$2,500", "$250"], ["$5,000", "$500"], ["$10,000", "$1,000"]]; L.forEach(function (r, i) { T(r[0], 18, 68 + i * 26, "19px serif", "#2a2622", "left"); T(r[1], W - 18, 68 + i * 26, "bold 19px serif", "#a02018", "right"); }); T("MISS COURT AND", W / 2, 206, "bold 15px serif", "#2a2622"); T("WE COME FOR YOU", W / 2, 228, "bold 15px serif", "#2a2622"); });
     cell("danger", "#d8602a", function (W, H) { x.fillStyle = "#16130f"; x.fillRect(0, 0, W, 66); T("DANGER", W / 2, 35, "bold 54px sans-serif", "#f4ecd8"); T("EXPLOSIVES", W / 2, 106, "bold 44px sans-serif", "#16130f"); T("NO SMOKING · NO OPEN FLAME", W / 2, 156, "bold 18px sans-serif", "#16130f"); void H; });

@@ -36,6 +36,8 @@
 
   // ---- THE SENSE
   const lies = R.lies = (p) => !!(p.dead || (p.ko || 0) > 0 || p._needsMedic);
+  // (the men on her own deck are not in a craft's way)
+  const aboard = (p, c) => { let o = p._npcAttached && p._npcAttached.parent; for (let i = 0; o && i < 8; i++, o = o.parent) if (o === c.group) return true; return false; };
   const there = (p) => !!(p && p.pos && !p.inCar && !p._cbzSeat && !p._inTrunk && !p.collected && !p.culled && !p._carried);
   const pool = [], _rsRem = []; let poolAt = -1, poolTick = -2, _rsFrame = 0, _rsRemAt = -1, _rsRemN = 0;
   // everybody on foot, refreshed every 2nd frame, in the order of x: a car looks only at those abreast of its way
@@ -98,7 +100,7 @@
     // (the slice of the street its way runs through)
     const x0 = c.pos.x + Math.min(0, fx * (len + h.l)) - 3, x1 = c.pos.x + Math.max(0, fx * (len + h.l)) + 3; let lo = 0, hi = L.length; while (lo < hi) { const m = (lo + hi) >> 1; if (L[m].pos.x < x0) lo = m + 1; else hi = m; }
     let best = 1e9, who = null, down = false, wl = 0; for (let i = lo; i < L.length && L[i].pos.x <= x1; i++) { const p = L[i]; if (!there(p)) continue; const dx = p.pos.x - c.pos.x, dz = p.pos.z - c.pos.z, a = dx * fx + dz * fz - h.l; if (a < -h.l || a > len || a >= best) continue; const dn = lies(p); if (Math.abs(dx * fz - dz * fx) > h.w + (dn ? (c._round && c._round.p === p ? 0.55 : 0.75) : 0.60)) continue;          // (already steering by him: his real breadth)
-      if (Math.abs((p.pos.y || 0) - y) > 2.6 || p === c.npcDriver || (c._routeDrive && p === c._routeDrive.target)) continue; best = a; who = p; down = dn; wl = Math.abs(dx * fz - dz * fx); }
+      if (Math.abs((p.pos.y || 0) - y) > 2.6 || p === c.npcDriver || (c._routeDrive && p === c._routeDrive.target) || aboard(p, c)) continue; best = a; who = p; down = dn; wl = Math.abs(dx * fz - dz * fx); }
     let crowd = false; if (CBZ.crowds && CBZ.crowds.ahead) { const a = CBZ.crowds.ahead(c.pos.x + fx * (h.l - 1), c.pos.z + fz * (h.l - 1), fx, fz, Math.min(best, len) + 1, h.w + 0.6) - 1; if (a < best) { best = a; who = null; down = false; crowd = true; } }
     if (best > len) return null; const mul = c._mul || 1, gap = down ? GAP.down : GAP.up; W.d = Math.max(0, best); W.p = who; W.down = down; W.crowd = crowd; W.gap = gap; W.cap = Math.sqrt(2 * BRAKE * mul * Math.max(0, W.d - gap)); if (W.cap < 0.35) W.cap = 0;
     // (going round him he creeps, or he would never get the nose out)

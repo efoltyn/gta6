@@ -287,8 +287,9 @@
     D.done(root);
     const seats = S.seats(), d = seats[0];
     root.userData.cabinInfo = { baseY: S.belt, peakY: S.head - S.belt, cx: -0.4, w: S.hw * 2 - 0.12, floorY: S.floor, roofY: S.ceil, beltY: S.belt, zRear: -S.L / 2 + 0.3, zFront: S.L / 2 - 0.3, rows: S.rows, kind: S.kind, zRoofRear: -S.L / 2 + 0.3, cushionY: d.cushionY, seatX: d.x, seatZ: d.z, rearSeatZ: seats[1].z,
-      wheel: { x: d.x, y: S.wheel.y, z: S.wheel.z, r: S.wheel.r, rake: S.wheel.rake }, steerName: "cabin_steer", cluster: { dials: [] }, dashFaceZ: S.dash.z, dashTopY: S.dash.y, eye: { x: d.x, y: d.eye.y, z: d.eye.z }, doorX: S.hw, windowTopY: S.head - 0.06,
+      wheel: { x: d.x, y: S.wheel.y, z: S.wheel.z, r: S.wheel.r, tube: 0.016, rake: S.wheel.rake }, steerName: "cabin_steer", cluster: { dials: [] }, board: S.board, dashFaceZ: S.dash.z, dashTopY: S.dash.y, eye: { x: d.x, y: d.eye.y, z: d.eye.z }, doorX: S.hw, windowTopY: S.head - 0.06,
       seatLayout: { kind: S.kind, rows: S.rows, seats: seats, doors: [{ id: "FR", side: -1, row: 0, z0: S.doors[0].z0, z1: S.doors[0].z1, virtual: true }] }, dressed: true };
+    if (CBZ.carDash) CBZ.carDash.fit(root, root.userData.cabinInfo);                              // the hooded board before him: its dials are real (city/cardash.js)
     root.userData._cabinBuilt = true; root.userData.loftBody = true;
     root.userData.vehicleDims = { width: S.hw * 2, length: S.L, height: S.height, wheelbase: S.zF - S.zR[0] };
     return root;
@@ -386,8 +387,8 @@
     // ---- the driver's place: a half wall and a pane behind him, a door to it, the board, the machine that takes the fare
     const dx = 0.70; D.box(room, 0.14, 1.20, LOW, 1.45, 3.92, 3.96, S.lining, "xy"); D.box(B.glass, 0.18, 1.18, 1.45, 2.32, 3.935, 3.945); D.rod(room, [[0.14, LOW, 3.94], [0.14, S.ceil, 3.94]], 0.018, YELLOW, 8); D.box(room, 0.12, 0.16, 0.62, 1.32, 3.98, 4.72, S.lining); D.rod(room, [[0.14, 1.34, 3.98], [0.14, 1.34, 4.72]], 0.016, YELLOW, 6);
     D.box(room, dx - 0.10, dx + 0.10, LOW, 0.90, 4.30, 4.52, 0x2a2e31, "yY"); D.rbox(room, dx - 0.25, dx + 0.25, 0.88, 0.98, 4.18, 4.68, 0.04, 0x2b3034); D.rbox(room, dx - 0.24, dx + 0.24, 0.98, 1.66, 4.06, 4.18, 0.045, 0x2b3034); D.rbox(room, dx - 0.14, dx + 0.14, 1.68, 1.88, 4.07, 4.16, 0.03, 0x2b3034);
-    D.rbox(room, 0.10, 1.08, 0.80, 1.02, 5.06, 5.86, 0.06, 0x24282b); D.rbox(room, 0.36, 1.04, 0.98, 1.24, 5.08, 5.34, 0.05, 0x1d2124); D.rbox(room, -1.06, 0.10, 0.80, 0.96, 5.36, 5.86, 0.05, 0x24282b); for (const [x, c] of [[0.56, 0x9fd0d8], [0.84, 0x9fd0d8], [0.70, 0xe8a23a]]) D.box(room, x - 0.07, x + 0.07, 1.125, 1.21, 5.074, 5.078, c, "xXyYZ");
-    B.steer(dx, S.wheel.y, S.wheel.z, S.wheel.r, S.wheel.rake); D.rbox(room, -0.02, 0.14, 1.10, 1.42, 4.74, 4.94, 0.03, 0x2f6f8a); D.box(room, 0.02, 0.10, 0.36, 1.10, 4.80, 4.88, 0x3a3f44, "yY"); D.box(room, 0.01, 0.11, 1.28, 1.38, 4.734, 4.738, 0xbfe3c8, "xXyYZ");
+    D.rbox(room, 0.10, 1.08, 0.80, 1.02, 5.06, 5.86, 0.06, 0x24282b); D.rbox(room, 0.36, 1.04, 0.98, 1.24, 5.08, 5.34, 0.05, 0x1d2124); D.rbox(room, -1.06, 0.10, 0.80, 0.96, 5.36, 5.86, 0.05, 0x24282b);
+    B.steer(dx, S.wheel.y, S.wheel.z, S.wheel.r, S.wheel.rake); D.rbox(room, -0.02, 0.14, 1.10, 1.42, 4.74, 4.94, 0.03, 0x2f6f8a); D.box(room, 0.02, 0.10, 0.36, 1.10, 4.80, 4.88, 0x3a3f44, "yY"); D.box(room, 0.01, 0.11, 1.28, 1.38, 4.734, 4.738, 0x0b0d0e, "xXyYZ");
     D.box(room, 0.5, 1.18, 2.06, 2.26, 5.18, 5.20, 0x2a2e31);                                     // (his sun blind)
   }
 

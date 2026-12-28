@@ -129,11 +129,12 @@
      firing hand brings the gun for the work (body space, at torso scale 1;
      the player's right is -X), work = which way the muzzle points meanwhile
      (body space; systems/holsterprops.js turns the gun onto it). First
-     person: fp = [dx, dy, dz, yaw, roll] the viewmodel comes by for the work
-     (in toward the chest, turned and canted toward the off hand; fpsmode
-     eases it in with the reload envelope, RL.fpWork). A shotgun
-     re-arms fps.reloading per shell, so its whole row set runs again for
-     each shell. */
+     person: fp = [part, x, y, z, pitch, yaw, roll]: the part being worked
+     comes up to x y z before the eye (camera space, hand metres) with the gun
+     turned to the off hand (fpsmode's applyWork eases it in and out); fpShort
+     the same for a handgun; fpCharge: how far it is pushed out again while the
+     handle is drawn. A shotgun re-arms fps.reloading per shell, so its
+     whole row set runs again for each shell. */
   const RECIPES = {
     // box magazine: rifles, SMGs, pistols (the empty drops free, a fresh one
     // comes up from the pouch, the handle or slide is run)
@@ -152,7 +153,8 @@
       eject: 0.18, grab: 0.50, seat: 0.82, charge: [0.87, 0.93], carry: "l", fresh: "mag",
       // Keep the pistol base clear of the chest during insertion and the
       // rear charging handle clear of the shoulder during the rack.
-      at: [0.00, 1.53, 0.70], atCharge: [0.05, 1.46, 0.85], work: [0.50, -0.30, 0.81], fp: [-0.14, 0, 0.10, 0.30, 0.30],
+      at: [0.00, 1.53, 0.70], atCharge: [0.05, 1.46, 0.85], work: [0.50, -0.30, 0.81],
+      fp: ["well", 0.02, -0.20, -0.43, 0.30, 0.14, -0.42], fpShort: ["well", 0.05, -0.21, -0.43, 0.50, 0.18, -0.38], fpCharge: 0.13,
     },
     // pump gun: one shell at a time up into the loading port under the
     // receiver; the pump racks when the last one is in (fpsmode pumpT)
@@ -165,7 +167,7 @@
         [0.84, 1.00, "port", "support", 0.05],
       ],
       grab: 0.34, seat: 0.82, carry: "l", fresh: "shell",
-      at: [-0.08, 1.54, 0.58], work: [0.42, -0.22, 0.88], fp: [-0.06, 0, 0.04, 0.15, 0.35],
+      at: [-0.08, 1.54, 0.58], work: [0.42, -0.22, 0.88], fp: ["port", 0.03, -0.19, -0.43, 0.24, 0.12, -0.62],
     },
     // revolver / revolving drum: swing it out, dump the empties, speedloader
     // into the chambers, swing it shut
@@ -181,7 +183,8 @@
         [0.92, 1.00, "cyl", "support", 0.04],
       ],
       eject: 0.24, grab: 0.50, seat: 0.82, open: [0.12, 0.20, 0.84, 0.90], carry: "l", fresh: "loader",
-      at: [-0.18, 1.50, 0.71], work: [0.45, -0.12, 0.88], fp: [-0.10, 0.02, 0.08, 0.25, 0.45],
+      at: [-0.18, 1.50, 0.71], work: [0.45, -0.12, 0.88],
+      fp: ["cyl", 0.02, -0.18, -0.45, 0.24, 0.12, -0.30], fpShort: ["cyl", 0.04, -0.15, -0.43, 0.42, 0.16, -0.30],
     },
     // belt-fed: cover up, empty box off, full box on, belt laid in, cover down
     belt: {
@@ -200,7 +203,7 @@
         [0.95, 1.00, "latch", "support", 0.04],
       ],
       eject: 0.36, grab: 0.58, seat: 0.82, cover: [0.10, 0.20, 0.90, 0.95], carry: "l", fresh: "box",
-      at: [-0.06, 1.40, 0.82], work: [0.40, -0.18, 0.90], fp: [-0.06, 0, 0.04, 0.12, 0.15],
+      at: [-0.06, 1.40, 0.82], work: [0.40, -0.18, 0.90], fp: ["tray", 0.04, -0.19, -0.44, 0.14, 0.10, -0.16],
     },
     // a rocket goes in the FRONT of the tube
     rocket: {
@@ -212,7 +215,7 @@
         [0.86, 1.00, "round", "support", 0.06],
       ],
       grab: 0.36, seat: 0.84, carry: "l", fresh: "spare",
-      at: [-0.22, 1.40, 0.40], work: [0.82, -0.30, 0.49], fp: [-0.30, -0.04, 0.30, 1.25, 0.10],
+      at: [-0.22, 1.40, 0.40], work: [0.82, -0.30, 0.49], fp: ["round", -0.05, -0.17, -0.46, 0.10, 1.15, 0.10],
     },
     // BOLT ACTION (the M24): the support hand keeps the rifle; the FIRING
     // hand leaves the grip, lifts the bolt and draws it back, thumbs the
@@ -231,7 +234,7 @@
         [0.94, 1.00, "bolt", "grip", 0.03],
       ],
       grab: 0.45, seat: 0.78, bolt: [0.08, 0.13, 0.13, 0.20, 0.86, 0.91, 0.91, 0.94], carry: "r", fresh: "clip",
-      at: [-0.08, 1.46, 0.84], work: [0.25, -0.25, 0.93], fp: [0, 0, 0.04, 0, -0.20],
+      at: [-0.08, 1.46, 0.78], work: [0.25, -0.25, 0.93], fp: ["port", 0.06, -0.17, -0.40, 0.10, 0.06, -0.16],
     },
   };
   // between shots (CBZ.fpsBoltCycle, 0..1): up, back, forward, down
@@ -245,6 +248,39 @@
       bolt: [0.18, 0.30, 0.30, 0.48, 0.48, 0.64, 0.64, 0.74],
     },
   };
+  /* HOW A HAND LIES AT EACH OF THEM, in the gun's own frame (bore -Z, up +Y,
+     the shooter's right +X): the way its fingers point, the way its back faces,
+     the finger pose. The left hand takes a rifle's magazine from its near side
+     with the fingers round the front of it, a pistol's under the baseplate; it
+     draws a slide or a handle between thumb and forefinger from behind. */
+  const LIE = {
+    l: {
+      well: [[0.15, 0.22, -0.96], [-0.97, -0.12, -0.18], "hold22"], wellShort: [[0.62, 0.42, -0.66], [-0.05, -0.86, -0.50], "relaxed"],
+      charge: [[0.56, 0.28, -0.78], [-0.62, 0.72, -0.30], "card"], chargeShort: [[0.56, 0.12, -0.82], [-0.52, 0.80, -0.26], "card"],
+      port: [[0.50, 0.42, -0.76], [-0.40, -0.76, -0.50], "card"],
+      cyl: [[0.80, 0.48, -0.36], [0.30, -0.84, -0.45], "relaxed"], cylFace: [[0.34, -0.12, -0.93], [-0.50, 0.82, -0.28], "card"],
+      latch: [[0.58, 0.32, -0.75], [-0.52, 0.80, -0.30], "card"], tray: [[0.84, -0.40, -0.36], [0.38, 0.92, -0.10], "card"],
+      box: [[0.24, 0.10, -0.97], [-0.96, 0.18, -0.22], "relaxed"], round: [[0.80, 0.34, -0.50], [0.24, -0.94, -0.24], "relaxed"],
+    },
+    r: {
+      bolt: [[-0.62, 0.02, -0.78], [0.42, 0.84, -0.32], "card"],
+      port: [[-0.42, -0.62, -0.66], [0.44, 0.50, -0.75], "card"],
+    },
+  };
+  LIE.l.below = LIE.l.well; LIE.l.belowShort = LIE.l.wellShort; LIE.l.portBelow = LIE.l.port; LIE.l.cylBack = LIE.l.cylFace; LIE.l.boxBelow = LIE.l.box; LIE.l.roundOut = LIE.l.round;
+  LIE.r.portAbove = LIE.r.port;
+  const _lx = new THREE.Vector3(), _ly = new THREE.Vector3(), _lz = new THREE.Vector3(), _lm = new THREE.Matrix4();
+  // lie("l" | "r", key, handgun) -> { q: the hand's frame in the gun's, pose }, or null where the hold itself says
+  function lie(side, key, handgun) {
+    const T = LIE[side], L = (handgun && T[key + "Short"]) || T[key];
+    if (!L) return null;
+    if (!L.q) {
+      _lz.fromArray(L[0]).normalize().negate(); _ly.fromArray(L[1]);
+      _ly.addScaledVector(_lz, -_ly.dot(_lz)).normalize(); _lx.crossVectors(_ly, _lz);
+      L.q = new THREE.Quaternion().setFromRotationMatrix(_lm.makeBasis(_lx, _ly, _lz)); L.pose = L[2];
+    }
+    return L;
+  }
   // a mag-fed gun whose magazine is not tagged still reloads (the old
   // points), and an unknown style is a magazine
   function styleOf(model) {
@@ -721,17 +757,17 @@
     styleOf: styleOf,
     recipe: function (model) { return model ? RECIPES[styleOf(model)] : null; },
     cycle: function (model) { return model ? CYCLES[styleOf(model)] || null : null; },
-    rig: rig, point: point, seg: seg, pose: pose, ejectObject: ejectObject,
-    // the viewmodel's reload offset at progress p: [dx, dy, dz, yaw, roll]
-    // scaled by the same 12% ease the third-person envelope uses
-    fpWork: function (model, p, out) {
-      const r = RECIPES[styleOf(model)], f = r && r.fp;
-      const w = p >= 0 ? smooth(clamp01(Math.min(p / 0.12, (1 - p) / 0.12))) : 0;
-      for (let i = 0; i < 5; i++) out[i] = f ? f[i] * w : 0;
-      return out;
+    rig: rig, point: point, seg: seg, lie: lie, pose: pose, ejectObject: ejectObject,
+    // where first person works this gun: { p: the part (model space, at home), at, turn: [pitch, yaw, roll], rec }
+    fpWork: function (model, handgun) {
+      const R = rig(model);
+      if (R.work !== undefined) return R.work;
+      const rec = RECIPES[R.style], f = (handgun && rec.fpShort) || rec.fp;
+      const d = f && (R.pts[f[0]] || R.pts.support);
+      return (R.work = d && d.p ? { p: d.p, at: f.slice(1, 4), turn: f.slice(4), rec: rec } : null);
     },
     // the pump's stroke at rack phase t (0..1): back and home (shotgun.js contract)
-    rackAt: function (t) { return Math.sin(clamp01(t) * Math.PI) * 0.22; },
+    rackAt: function (t) { return Math.sin(clamp01(t) * Math.PI) * 0.14; },
     // parts actually found on this model, by name (for the checks)
     parts: function (model) { return rig(model).pv; },
   };
@@ -797,10 +833,11 @@
   };
   /* Published for systems/holsterprops.js, which owns the drawn gun's world
      orientation: a gun being reloaded is not a gun being aimed. */
+  const RP_OUT = { active: false, p: 0, weight: 0, cant: 0, dip: 0, style: null, work: null };
   CBZ.gunReloadPose = function () {
-    return R.active
-      ? { active: true, p: R.p, weight: R.w, cant: R.cant, dip: R.dip, style: R.style, work: R.work }
-      : { active: false, p: 0, weight: 0, cant: 0, dip: 0, style: null, work: null };
+    const o = RP_OUT, on = R.active;
+    o.active = !!on; o.p = on ? R.p : 0; o.weight = on ? R.w : 0; o.cant = on ? R.cant : 0; o.dip = on ? R.dip : 0; o.style = on ? R.style : null; o.work = on ? R.work : null;
+    return o;
   };
 
   function reloadRow() {
@@ -993,6 +1030,12 @@
        the firing side, body space) and holsterprops turns it across the body
        and cants it (rec.work, gunReloadPose), which is what a real reload
        does: the well comes to the hand, not the hand out to the well. */
+    // behind a riot shield the off hand stays where it is, round its bar: the gun goes to it (entities/shieldarm.js)
+    const RS = CBZ.riotShield, shd = !cycling && RS && RS.held ? RS.held(ch) : null, mB = shd && CBZ.carry && CBZ.carry.measure(ch);
+    if (shd && mB) {
+      if (aw > 0) { _t.set(shd.A.W.x - 0.15, shd.A.W.y - 0.03, shd.A.W.z - 0.05).multiplyScalar(mB.u); ch.body.localToWorld(_t); CBZ.charArmTo.rest(ch, "r", 0); CBZ.charArmTo(ch, _t, "r", aw); if (CBZ.tpHandWeaponRelock) CBZ.tpHandWeaponRelock(); }
+      ch.aimingPose = true; ch.carryPose = false; RS.again(ch); return true;
+    }
     if (rec.at && ch.parts.ra && aw > 0) {
       const sc = torsoScale(ch);
       // (the charging handle sits back by the face: the gun goes out and
@@ -1035,6 +1078,23 @@
      exactly where the fist had it — the support hand has it — and the fresh
      magazine / shell / speedloader / round is put in the hand carrying it. */
   const _gw = new THREE.Matrix4(), _gl = new THREE.Matrix4(), _gs = new THREE.Vector3();
+  const _wq = new THREE.Quaternion(), _wa = new THREE.Quaternion(), _wb = new THREE.Quaternion(), _wd = new THREE.Vector3(), _we = new THREE.Vector3(), _ws = new THREE.Vector3();
+  // the firing hand to a place on its own gun, the elbow out and down: swung across the chest, the shoulder stops it short
+  function workHand(ch, at, w) {
+    const part = ch.parts.ra, low = part.userData.low, sock = ch.sockets.rightHand;
+    _wa.copy(part.quaternion); _wb.copy(low.quaternion);
+    CBZ.charArmTo.rest(ch, "r", 0);
+    _wd.set(-0.45, -0.60, -0.55).applyQuaternion(ch.body.getWorldQuaternion(_wq));
+    CBZ.charArmTo.crease(ch, "r", _we);
+    for (let n = 0; n < 8; n++) {
+      sock.updateWorldMatrix(true, false);
+      _ws.subVectors(at, sock.getWorldPosition(_ws));
+      if (n && _ws.lengthSq() < 4e-6) break;
+      _we.addScaledVector(_ws, 0.65);                     // (the hand swings with the forearm: a full step overshoots)
+      CBZ.charArmTo.wrist(ch, _we, "r", _wd, 1);
+    }
+    if (w < 1) { part.quaternion.copy(_wa.slerp(part.quaternion, w)); low.quaternion.copy(_wb.slerp(low.quaternion, w)); }
+  }
   let partsProp = null;
   function reloadParts(dt) {
     const ch = CBZ.playerChar;
@@ -1057,7 +1117,8 @@
       if (prop.userData._reloadRig) RL.pose(prop, -1);
       return;
     }
-    const p = reloading ? R.p : -1;
+    // (behind a riot shield the fresh one goes in against his body, out of sight: no hand is seen bringing it)
+    const shd = reloading && CBZ.riotShield && CBZ.riotShield.held && CBZ.riotShield.held(ch), p = !reloading ? -1 : shd && R.p > rec.grab && R.p < rec.seat ? rec.grab - 0.001 : R.p;
     // the empty leaves as a real body, from where it sits in the gun this frame
     if (reloading && !R.ejected && rec.eject != null && R.p >= rec.eject) {
       R.ejected = true;
@@ -1074,9 +1135,8 @@
       ch.sockets.rightHand.updateWorldMatrix(true, false);
       ch.sockets.rightHand.getWorldPosition(_hm);          // the fist on the grip: this hand's home
       const s = pathWorld(ch, prop, gripsOf(prop), rows, reloading ? R.p : cyc, _hm, _t, -1);
-      CBZ.charArmTo.rest(ch, "r", 0);
-      CBZ.charArmTo(ch, _t, "r", reloading ? armWeight() : 1);
       if (ch.setHandPose) ch.setHandPose("r", s.dwell ? "grip" : "relaxed");
+      workHand(ch, _t, reloading ? armWeight() : 1);
       // the gun does not follow the hand off its grip: it stays where it was
       if (prop.parent) {
         prop.parent.updateWorldMatrix(true, false);
@@ -1086,7 +1146,7 @@
       }
       seen.bolt = s.i;
     }
-    if (!reloading) return;
+    if (!reloading || shd) return;
     // the fresh one rides the hand that fetched it
     const sock = rec.carry === "r" ? ch.sockets.rightHand : ch.sockets.leftHand;
     sock.updateWorldMatrix(true, false);
@@ -1104,9 +1164,8 @@
      be, and everything below is about when that is and is not reachable. */
   let blend = 0, drove = false;
   const seen = { pass: 0, drive: 0, why: "never ran" };
-  const LANDED = 0.03;                     // 3 cm — a fist's worth of slop
   const _sh = new THREE.Vector3(), _fwd = new THREE.Vector3();
-  const _rt = new THREE.Vector3(), _ext = new THREE.Vector3(), _sp = new THREE.Vector3();
+  const _rt = new THREE.Vector3(), _ext = new THREE.Vector3(), _sp = new THREE.Vector3(), _sp0 = new THREE.Vector3();
   function release(ch) {
     blend = 0;
     // hand the off hand back ONCE: a per-frame "relaxed" here fought every
@@ -1201,9 +1260,8 @@
         GH.lowReady(ch, prop);
         seen.why = "low ready";
       }
-      // where the solve put the gun (the support hand is on it there)
-      prop.updateWorldMatrix(true, false);
-      _m0.copy(prop.matrixWorld);
+      // where the solve has the support hand on the gun
+      GH.supportPoint(ch, prop, _sp0);
       /* OFF THE GROUND WITH THE HANDS. The cached hold knows nothing about
          the floor; entities/character.js gunGroundRest measures how far the
          drawn gun must come up to clear it and publishes the lift. Spend it
@@ -1211,14 +1269,10 @@
          hand re-lands below because the gun has moved. */
       const lift = ch._gunRestY || 0;
       if (lift > 1e-4) {
-        // straight up at the wrist, the forearm kept on its own line (not a
-        // fresh fist solve: that re-seats the whole hold and, switched on and
-        // off at a threshold, walked the gun 3 cm every few frames)
+        // straight up, the hand as it lies
         CBZ.charArmTo.crease(ch, "r", _a);
         _a.y += lift;
-        ch.parts.ra.userData.low.getWorldQuaternion(_eq);
-        _t.set(0, 1, 0).applyQuaternion(_eq);
-        CBZ.charArmTo.wrist(ch, _a, "r", _t, 1);
+        GH.moveHand(ch, "r", _a);
       }
       // presenting, exactly onto the crosshair: the last half-degree the
       // pitch table leaves, turned into the gun and the fist together
@@ -1230,18 +1284,16 @@
          (actorweapons.js seatBlended) and that turn can tip the stock 1-2 cm
          into the chest on a steep down-aim (gun-hold-check, aim-down). */
       gunOffBody(ch, prop, aimed, false);
-      /* THE SUPPORT HAND STAYS WHERE THE SOLVE PUT IT unless the gun really
-         moved (the trim is a fraction of a degree: the hand is still on the
-         gun). Only a stand-off off the chest re-lands it: a fresh solve from
-         here finds a worse local answer than the cached one. */
-      prop.updateWorldMatrix(true, false);
-      _tp.setFromMatrixPosition(prop.matrixWorld);
-      _t.setFromMatrixPosition(_m0);
-      if ((_tp.distanceTo(_t) > 0.012 || Math.abs(prop.userData._pumpDz || 0) > 0.002) && GH.specOf(prop) && GH.specOf(prop).sup) {
-        GH.supportPoint(ch, prop, _sp);
+      /* THE SUPPORT HAND STAYS WHERE THE SOLVE PUT IT unless its place on the
+         gun really moved: a stand-off off the chest, a barrel swung round
+         ahead of a body that is still turning. A fresh solve from here finds a
+         worse local answer than the cached one, so a trim of a fraction of a
+         degree leaves the hand alone. */
+      GH.supportPoint(ch, prop, _sp);
+      if ((_sp.distanceTo(_sp0) > 0.012 || Math.abs(prop.userData._pumpDz || 0) > 0.002) && spec.sup) {
         const floorY = floorUnder(_sp);
         const gap = GH.support(ch, prop, 1, 0, 3, floorY);
-        if (gap != null && gap > LANDED) { GH.supportLand(ch, prop, 1, LANDED, 4, floorY); seen.slid = 1; }
+        if (gap != null && gap > GH.LANDED) { GH.supportLand(ch, prop, 1, GH.LANDED, 6, floorY); seen.slid = 1; }
       }
       seen.residual = GH.last.supGap; seen.placed = aimed ? 2 : 3;
       easeArms(ch, blend);
@@ -1285,9 +1337,9 @@
        and the off arm goes back to the walk. (The old answer, tucking a
        hanging pistol inboard for the other hand, parked the gun and both
        forearms inside the belly — tools/gun-hold-check.mjs.) */
-    if (!ch.aimingPose && gap != null && gap > LANDED) {
-      if (blend > 0.9) { gap = GH.supportLand(ch, prop, blend, LANDED, 4, floorY); seen.slid = 1; }
-      if (gap > LANDED) {
+    if (!ch.aimingPose && gap != null && gap > GH.LANDED) {
+      if (blend > 0.9) { gap = GH.supportLand(ch, prop, blend, GH.LANDED, 6, floorY); seen.slid = 1; }
+      if (gap > GH.LANDED) {
         snapRestoreArm("l");
         release(ch);
         seen.why = "carry: support grip out of reach — off hand at rest";
@@ -1333,7 +1385,7 @@
            sliding back along the handguard when the gun is long, the butt
            goes where a shooter puts it: the hollow in front of the firing
            shoulder, a little above the joint, and the head comes down onto
-           the comb (bladeTick, CHEEK_PITCH).) */
+           the comb (bladeTick, GH.weld).) */
         _rt.lerp(_sh, POCKET_IN);
         _rt.y += POCKET_UP;
         // the pocket is the chest's FRONT surface, not the shoulder joint's
@@ -1369,8 +1421,8 @@
        the weapon FURTHER BACK rather than floating off the end of it: walk the
        grip along the gun toward the receiver until the hand lands (bisection
        on the MEASURED gap, so it needs no notion of reach at all). */
-    if (blend > 0.9 && gap != null && gap > LANDED) {
-      gap = GH.supportLand(ch, prop, blend, LANDED, 4, floorY);
+    if (blend > 0.9 && gap != null && gap > GH.LANDED) {
+      gap = GH.supportLand(ch, prop, blend, GH.LANDED, 6, floorY);
       seen.slid = 1;
     }
     seen.residual = gap;
@@ -1379,7 +1431,7 @@
   /* The hold is laid over the animated arms: while it is coming in (blend
      rising from 0 as the gun comes up) the arms travel there from where the
      animation had them this frame, instead of snapping. */
-  const _eq = new THREE.Quaternion(), _m0 = new THREE.Matrix4();
+  const _eq = new THREE.Quaternion();
   /* THE BARREL ON THE CROSSHAIR, WITHOUT RE-SOLVING THE ARM. The pitch table
      (gunHold.pitchNpc, 0.05 rad levels blended) and the camera's parallax
      leave the barrel a fraction of a degree off the aim; turn the gun about
@@ -1498,10 +1550,6 @@
      turned body in the same frame. */
   const BLADE = GH.BLADE, BLADE_NECK = GH.BLADE_NECK;   // the NPC ready pose blades the same
   const POCKET_IN = 0.14, POCKET_UP = 0.08;    // the butt's pocket: as actorweapons' ready solve (POCKET_IN / POCKET_Y)
-  // the cheek weld: the head nods down onto the stock while a long gun is presented
-  // (0.55 rad slid the head forward off the neck: a skin stump stood up behind
-  // the skull in third person. A real weld is a small nod; the gun comes up.)
-  const CHEEK_PITCH = 0.2;
   let bladeK = 0, bladeRig = null, proneK = 0;
   const PRONE_BLADE = 0.44;
   /* ---- THE HOLD IS AN OVERLAY ON THE ANIMATION, NOT AN INPUT TO IT --------
@@ -1564,11 +1612,6 @@
     snap.by = ch.body.rotation.y;
     return true;
   }
-  // the cheek nod comes off before the pose runs (bladeTick lays it on again)
-  if (CBZ.onUpdate) CBZ.onUpdate(9.985, function () {
-    const ch = CBZ.playerChar;
-    if (ch && ch.neck && ch._bladeNod) { ch.neck.rotation.x -= ch._bladeNod; ch._bladeNod = 0; }
-  });
   if (CBZ.onUpdate) CBZ.onUpdate(9.99, function () {
     if (snap.live) snapRestore();
     ranUpdate = true;
@@ -1582,8 +1625,8 @@
     snap.live = !!(snapTake(ch) && CBZ.tpHandWeapon && CBZ.tpHandWeapon());
     if (bladeRig && bladeRig !== ch) {        // a rig swap: back the neck out of the old one
       if (bladeRig.neck && bladeRig._bladeNeck) bladeRig.neck.rotation.y -= bladeRig._bladeNeck;
-      if (bladeRig.neck && bladeRig._bladeNod) bladeRig.neck.rotation.x -= bladeRig._bladeNod;
-      if (bladeRig) { bladeRig._bladeNeck = 0; bladeRig._bladeNod = 0; }
+      GH.weld(bladeRig, 0);
+      bladeRig._bladeNeck = 0;
       bladeK = 0;
     }
     bladeRig = ch || null;
@@ -1617,12 +1660,6 @@
       const want = -a * BLADE_NECK;
       ch.neck.rotation.y += want - (ch._bladeNeck || 0);
       ch._bladeNeck = want;
-      // (the pose DAMPS the neck's pitch toward its own target each frame, so
-      // the nod is laid on here and lifted off again before the pose runs
-      // (unNod, onUpdate 9.985): the pose never sees it, it never builds up)
-      const nod = CHEEK_PITCH * bladeK;
-      ch.neck.rotation.x += nod;
-      ch._bladeNod = nod;
     }
   }
 

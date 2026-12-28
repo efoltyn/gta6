@@ -170,9 +170,9 @@
   function comes(q) {
     const g = gate(), A = CBZ.city && CBZ.city.arena; if (!g || !A || !CBZ.cityPostNpc) return;
     const p = CBZ.cityPostNpc(g.x, g.z, { src: "war:mother", parent: A.root, job: "resident", archetype: "resident", kind: "civilian", gender: "f", aggr: 0.1, hp: 90, face: g.face }); if (!p) return;
-    p.name = (safe(function () { return CBZ.cityMintName(seeded("mother:" + q.n), "f"); }, "Rosa X")).split(" ")[0] + " " + q.n.split(" ").slice(1).join(" ");
+    p.name = safe(function () { return CBZ.kinName(seeded("mother:" + q.n), true, q.n); }, "Rosa " + q.n.split(" ").slice(1).join(" "));
     if (CBZ.cityPostStand) CBZ.cityPostStand(p, { x: g.x, z: g.z, face: g.face, kind: "guard", radius: 0.6, relaxed: true, senses: 8, tag: "war:mother", job: "resident" });
-    if (CBZ.itemCarried && CBZ.handCarry && p.char) safe(function () { const F = CBZ.itemCarried("frame", { portrait: true }); if (F) CBZ.handCarry(p.char, F, "r"); });          // his picture
+    if (CBZ.carry && p.char) safe(function () { const F = CBZ.carry.model("portrait"); if (F) CBZ.carry(p.char, F); });
     her = { p: p, q: q, told: 0 }; const I = CBZ.interactions; if (!I || !I.registerFor) return; const pres = function () { return !!seat() && !p.dead && !!her && her.p === p; };
     I.registerFor(p, { id: "war-mother-hear", slot: "i", prio: 44, campaignSafe: true, label: "Listen", canShow: function () { return !p.dead && !!her && her.p === p && her.told < 2 && !her.asking; }, onSelect: function () { say(her.told++ ? (seat() ? "You sent him. I want you to know his name." : "They sent me a letter. It had his name spelled wrong.") : "My " + q.n.split(" ")[0] + " had " + q.shop + ". He was no soldier."); } });
     I.registerFor(p, { id: "war-mother-sorry", slot: "j", prio: 43, campaignSafe: true, label: "Apologize", canShow: function () { return pres() && (her.cold || !UI()); }, onSelect: sorry });

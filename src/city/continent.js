@@ -496,6 +496,17 @@
     };
   };
 
+  /* The colour of the plate at a place (linear albedo), as its triangles have it: what rises out of the plate wears it at its foot
+     (city/snow_range.js, which lets go of it: it holds the plate's colours). */
+  function toneOf(rgb, x0, z0, sx, sz, seg) {
+    return function (x, z, out) {
+      const u = (x - x0) * sx, v = (z - z0) * sz; if (!(u >= 0 && v >= 0 && u < seg && v < seg)) return null;
+      const i = u | 0, j = v | 0, a = u - i, b = v - j, k = (j * (seg + 1) + i) * 3, d = (seg + 1) * 3, low = a + b <= 1;
+      const at = (c) => (low ? rgb[k + c] * (1 - a - b) + rgb[k + 3 + c] * a + rgb[k + d + c] * b : rgb[k + d + 3 + c] * (a + b - 1) + rgb[k + d + c] * (1 - a) + rgb[k + 3 + c] * (1 - b)) / 255;
+      return out.setRGB(at(0), at(1), at(2));
+    };
+  }
+
   CBZ.addLandmass(CBZ.steps(function* (city) {                                  // (a build that can stop: config.js)
     if (CFG.CITY_CONTINENT === false) return;
     const T_BUILD0 = (typeof performance !== "undefined" && performance.now) ? performance.now() : 0;
@@ -1666,8 +1677,6 @@
     const cGrass = new THREE.Color(0x56683a), cDry = new THREE.Color(0x857a57);
     const cDirt = new THREE.Color(0x6f5d4a), cScrub = new THREE.Color(0x565d40);
     const cLush = new THREE.Color(0x40613a);                 // moist shore band
-    const cSand = new THREE.Color(0xc4b08a), cWet = new THREE.Color(0x9c8a66);
-    const cBed = new THREE.Color(0x8a8a6b);                  // submerged seabed
     // LAND USE seen from the air: woodland floor under the forest's own
     // stands (forestlook's stand mask, so the dark ground is where the trees
     // are), and farm country as a mosaic of parcels, each its own crop
@@ -1811,14 +1820,16 @@
     function blendSmooth(v) { return v * v * (3 - 2 * v); }
     const DESERT_TINT = typeof CBZ.desertPlateTint === "function" ? CBZ.desertPlateTint : null;
     const cx0 = (minX + maxX) / 2, cz0 = (minZ + maxZ) / 2;
-    const GROUND_Y = -0.06;                                   // interior land level
-    const SEA_Y = CBZ.SEA_Y != null ? CBZ.SEA_Y : -0.48;
-    // world.js's current swell reaches ±0.355m. Keep submerged coast vertices
-    // below the *real* trough with margin; the stale 0.18m offset let every
-    // trough reveal the continent mesh through the water.
-    const SUBMERGED_Y = SEA_Y - 0.44;
-    // cache the shore field per vertex — the foam pass re-reads it below
-    const sGrid = COAST ? new Float32Array(pos.count) : null;
+    // the land's own level: drawn a finger under where one stands (at six centimetres feet
+    // hung over the grass). Whatever lies on it wins by the plate's push back in depth, and
+    // the beach comes up to the same level (TOP in world/water_shore.js).
+    const GROUND_Y = -0.01;
+    /* THE COAST IS CUT BY THE PIXEL, not by the corner (CBZ.shoreLand,
+       world/water_shore.js): a cell here is fifty metres. The plate keeps the
+       country's own level out past the waterline and ends exactly on it; the
+       beach or the bank in front of it is the coast strip's. The shore field
+       per corner, in metres, says which cells the coast runs through. */
+    const sGrid = COAST ? new Int8Array(pos.count) : null;
     // cache the relief per vertex too: the strata/aspect pass below derives its
     // slope from the NEIGHBOURING grid samples instead of re-evaluating
     // countryHeightAt four more times per vertex (that would have quintupled
@@ -1832,30 +1843,29 @@
        it reads and the derived built-ground grid. Same inputs: last visit's
        arrays. Anything different: computed exactly as before. */
     let PLATE_SIG = null, PLATE_BAKE = null;
-    // the shore field per vertex is read again only by the legacy foam pass
-    const PLATE_KEEP_SHORE = !!(COAST && CFG.SEA_OVERHAUL === false);
     CBZ._plateSig = null;
     if (CBZ.bakeSig && CBZ.bakeGet) {
       try {
         // (plate2: the record holds the FINISHED plate only, see the put below;
         //  plate3: the cut is CBZ.plateCarve's, and each footprint in `asb`
         //  carries whether it may cut, so a pad that streams and the same pad
-        //  built at boot are different plates)
-        PLATE_SIG = CBZ.bakeSig("plate3|" + PLAN.signature() + "|" + CBZ.bakeHash({ W: W, D: D, SEG: SEG, cx0: cx0, cz0: cz0, COAST: COAST, HARBOR: HARBOR,
+        //  built at boot are different plates; plate4: the coast is cut by the
+        //  pixel, and the record says how far each corner is from it)
+        PLATE_SIG = CBZ.bakeSig("plate4|" + PLAN.signature() + "|" + CBZ.bakeHash({ W: W, D: D, SEG: SEG, cx0: cx0, cz0: cz0, COAST: COAST, HARBOR: HARBOR,
           regs: regs, water: waterBodies, blends: CBZ._biomeBlendSpecs || null, asb: authoredSurfaceBounds, gr: gradedRegs.slice(0, gradedN),
           annex: city.annex ? { cx: city.annex.cx, cz: city.annex.cz, r: city.annex.radius } : null, cfg: CFG }) + "|" + CBZ.bakeHashArr(dgHas) + CBZ.bakeHashArr(dgBox));
         CBZ._plateSig = PLATE_SIG;            // the backdrop's inputs start here
         PLATE_BAKE = CBZ.bakeGet("continent-plate", PLATE_SIG);
         if (PLATE_BAKE && !(PLATE_BAKE.y && PLATE_BAKE.y.length === pos.count && PLATE_BAKE.r && PLATE_BAKE.r.length === pos.count &&
           PLATE_BAKE.fc && PLATE_BAKE.fc.length === colors.length && geo.index && PLATE_BAKE.fk && PLATE_BAKE.fk.length === Math.ceil(geo.index.count / 24) && PLATE_BAKE.carved &&
-          (!PLATE_KEEP_SHORE || (PLATE_BAKE.s && PLATE_BAKE.s.length === pos.count)))) PLATE_BAKE = null;
+          (!COAST || (PLATE_BAKE.s && PLATE_BAKE.s.length === pos.count)))) PLATE_BAKE = null;
       } catch (e) { PLATE_SIG = null; PLATE_BAKE = null; }
     }
     if (PLATE_BAKE) {
       const Y = PLATE_BAKE.y;
       for (let i = 0; i < pos.count; i++) pos.setY(i, Y[i]);
       rGrid.set(PLATE_BAKE.r);
-      if (sGrid && PLATE_BAKE.s && PLATE_BAKE.s.length === pos.count) sGrid.set(PLATE_BAKE.s);
+      if (sGrid) sGrid.set(PLATE_BAKE.s);
     }
     for (let i = PLATE_BAKE ? pos.count : 0; i < pos.count; i++) {
       if (!(i & 4095)) yield;
@@ -1913,44 +1923,12 @@
       if (DESERT_TINT) DESERT_TINT(c, wx, wz);
       const reliefY = countryHeightAt(wx, wz);
       rGrid[i] = reliefY;
-      let y = GROUND_Y + reliefY;
       if (COAST) {
-        const inl = inlandWaterField(wx, wz);
-        const s = shoreFieldWith(wx, wz, inl);
-        sGrid[i] = s;
-        // A RIVER OR LAKE HAS A BANK, NOT A BEACH (owner: "Kings Lake ... with
-        // a white rim"): sand is for the sea; fresh water meets mud and reeds.
-        const fresh = inl <= s + 0.5;
-        if (s < 0) {
-          // Underwater: begin below the lowest swell, then slope into a real
-          // seabed. The former -0.44 start sat above the mean sea and caused
-          // the filmed checkerboard as waves crossed it.
-          const t = Math.min(1, -s / 9);
-          y = SUBMERGED_Y - t * 1.15;
-          c.copy(cWet).lerp(cBed, t);
-        } else if (s < 26) {
-          // Shore rim: the exact zero crossing starts safely under the moving
-          // surface, then rises through wet/dry sand onto solid country. Wave
-          // wash can cover the first metres without exposing a coplanar slab.
-          y = SUBMERGED_Y + sm(Math.min(1, s / 26)) * (GROUND_Y + reliefY - SUBMERGED_Y);
-          if (fresh) {
-            // a river bank is grass and sedge down to a strip of wet mud at
-            // the water, not 26 m of bare tan earth (the banks read as two
-            // sand ribbons laid along every river)
-            // (the plate's cells are 38 m: whatever the first dry vertex is
-            // painted spreads over a whole cell, so mud is kept to it alone)
-            c2.copy(c).lerp(cLush, 0.55);
-            c.copy(c2).lerp(cDirt, (1 - sm(Math.min(1, s / 7))) * 0.55);
-          }
-          else if (s < 6) c.copy(cWet).lerp(cSand, sm(s / 6));
-          else if (s < 15) c.copy(cSand);
-          else c2.copy(c), c.copy(cSand).lerp(c2, sm((s - 15) / 11));
-        } else if (s < 52) {
-          // moist band just behind the sand — the coast reads vegetated
-          c.lerp(cLush, (1 - (s - 26) / 26) * 0.35);
-        }
+        const s = shoreField(wx, wz);
+        sGrid[i] = Math.max(-127, Math.min(127, Math.round(s)));
+        if (s < 52) c.lerp(cLush, (1 - Math.max(0, s - 12) / 40) * 0.35);       // moist ground behind the shore
       }
-      pos.setY(i, y);
+      pos.setY(i, GROUND_Y + reliefY);
       colors[i * 3] = c.r * shade; colors[i * 3 + 1] = c.g * shade; colors[i * 3 + 2] = c.b * shade;
     }
     // the loop's own heights, kept for the combined bake below (a hit sets
@@ -2120,14 +2098,13 @@
     if (!FIN && (COAST || CFG.CONTINENT_RELIEF_V1 !== false)) geo.computeVertexNormals(); // coast + country slopes want real shading
     if (!FIN && PLATE_SIG && CBZ.bakePut && geo.index && keptMask) {
       // the finished plate, one record: the loop's heights and relief, the
-      // final colours, the carve and the normals (and the shore field only
-      // where the legacy foam still reads it)
+      // final colours, the shore, the carve and the normals
       const Y2 = PLATE_Y ? null : new Float32Array(pos.count);
       if (Y2) for (let i = 0; i < pos.count; i++) Y2[i] = pos.getY(i);
       const nrm = geo.attributes.normal;
       const rec = { y: PLATE_Y || Y2, r: rGrid, fc: colors, fk: keptMask,
         fn: nrm ? nrm.array : new Float32Array(0), carved: new Float64Array([carvedTriangles]) };
-      if (PLATE_KEEP_SHORE && sGrid) rec.s = sGrid;
+      if (sGrid) rec.s = sGrid;
       CBZ.bakePut("continent-plate", PLATE_SIG, rec);
     }
     // Pack continent-underlay normals (Int8 normalized) + colors (Uint8 normalized),
@@ -2152,6 +2129,8 @@
         }
         geo.setAttribute("color", new THREE.BufferAttribute(cU8, 3, true));
       }
+      const packed = geo.attributes.color && geo.attributes.color.array;
+      CBZ.countryToneAt = packed instanceof Uint8Array ? toneOf(packed, RMINX, RMINZ, RINVDX, RINVDZ, SEG) : null;
       if (geo.attributes.uv) geo.deleteAttribute("uv");
       // (gpuOnlyAttrs runs right after the 6x6 spatial tile index split below
       //  so the split reads CPU index/position before dropping GPU-only buffers.)
@@ -2169,15 +2148,18 @@
       // the same aircraft-distance depth value as a runway or road.
       polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 8,
     };
-    let plateMat = CBZ.groundSkin
-      ? CBZ.groundSkin({ name: "continent-ground", extra: plateParams, far: 520,
-          // the plate's relief is gentle backcountry: rock on real banks only
-          rockSlope: [0.26, 0.48], sandY: [-0.35, -0.1],
-          // (the vertex colours are already linear, decoded below); the
-          // distant metros' streets and blocks come from city/metro.js's
-          // land-use atlas
-          cityMap: true })
-      : new THREE.MeshLambertMaterial(plateParams);
+    const skin = function () {
+      return CBZ.groundSkin
+        ? CBZ.groundSkin({ name: "continent-ground", extra: plateParams, far: 520,
+            // the plate's relief is gentle backcountry: rock on real banks only
+            // (and no sand of its own: the coast's is CBZ.shoreLand's)
+            rockSlope: [0.26, 0.48], sandY: [-9, -8],
+            // (the vertex colours are already linear, decoded below); the
+            // distant metros' streets and blocks come from city/metro.js's
+            // land-use atlas
+            cityMap: true })
+        : new THREE.MeshLambertMaterial(plateParams);
+    };
     // Keep the dry continent's colour identity through aerial haze. Normal fog
     // made every point beyond the short city fog wall equal the sky's cyan and
     // therefore indistinguishable from flat water. This retains atmospheric
@@ -2189,21 +2171,27 @@
     // light atmospheric veil while preserving an unmistakably dry hue.
     // (terrainFogScale also lays the AIR the scale leaves out: kilometres of
     // country recede blue-grey with their contrast cut — aerialHaze)
-    if (CBZ.terrainFogScale) plateMat = CBZ.terrainFogScale(plateMat, 0.08);
-    // Drawn a finger under where one stands: at the six centimetres its vertices keep, feet
-    // hung over the grass. Whatever lies on it wins by the plate's own push back in depth.
-    // (the shore fades back to its old height: at the water a raised bed would come up through the swell)
-    const plateY = 0;
-    { const p = geo.attributes.position, up = -0.01 - GROUND_Y;
-      for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > SUBMERGED_Y) p.setY(i, y + up * Math.min(1, (y - SUBMERGED_Y) / (GROUND_Y - SUBMERGED_Y))); } }
+    const air = function (m) { return CBZ.terrainFogScale ? CBZ.terrainFogScale(m, 0.08) : m; };
+    const plateMat = air(skin());
+    // the cells the coast runs through, in a program that knows where it runs
+    const coastMat = COAST && CBZ.shoreLand ? air(CBZ.shoreLand(skin(), { sand: CBZ.SEA_SAND })) : plateMat;
     // TIER-1 CHUNKED TERRAIN: split the single 457k-tri continent-underlay into
     // a 6x6 spatial tile grid of index-only sub-meshes SHARING the exact same
     // vertex buffers (position/normal/color — ZERO extra vertex VRAM, ZERO seams).
     // At street level walking/driving, ~75-85% of behind-camera & out-of-frustum
     // continent triangles cull immediately instead of rasterizing 458k tris/frame.
-    const plate = new THREE.Group();
-    plate.position.set(cx0, plateY, cz0);
+    const plate = new THREE.Group(), shore = new THREE.Group();
+    plate.position.set(cx0, 0, cz0); shore.position.copy(plate.position);
     const tileIndexGeos = [];
+    const underlayMesh = function (g, m, name, to) {
+      const tm = new THREE.Mesh(g, m);
+      tm.name = name;
+      tm.receiveShadow = true;
+      tm.renderOrder = -10;
+      tm.userData.terrain = true;
+      tm.userData.underlay = true;
+      to.add(tm);
+    };
     {
       const srcIdx = geo.index ? geo.index.array : null;
       const pAttr = geo.attributes.position;
@@ -2213,16 +2201,22 @@
         const GRID = 6;
         const spanX = Math.max(1, maxX - minX), spanZ = Math.max(1, maxZ - minZ);
         const invCellX = GRID / spanX, invCellZ = GRID / spanZ;
-        const NCELL = GRID * GRID;
+        const NTILE = GRID * GRID, NCELL = NTILE * 2;            // the country's tiles, then the coast's
         const counts = new Int32Array(NCELL);
         const triCell = new Uint8Array(srcIdx.length / 3);
         for (let t = 0, i = 0; i < srcIdx.length; t++, i += 3) {
           const ia = srcIdx[i], ib = srcIdx[i + 1], ic = srcIdx[i + 2];
+          let sea = 0;
+          if (sGrid) {
+            const sa = sGrid[ia], sb = sGrid[ib], sc = sGrid[ic];
+            if (Math.max(sa, sb, sc) < -60) { triCell[t] = 255; continue; }        // all of it open water
+            if (Math.min(sa, sb, sc) < 64) sea = NTILE;
+          }
           const mx = (pAttr.getX(ia) + pAttr.getX(ib) + pAttr.getX(ic)) * (1 / 3) + cx0;
           const mz = (pAttr.getZ(ia) + pAttr.getZ(ib) + pAttr.getZ(ic)) * (1 / 3) + cz0;
           let gx = Math.floor((mx - minX) * invCellX); if (gx < 0) gx = 0; else if (gx >= GRID) gx = GRID - 1;
           let gz = Math.floor((mz - minZ) * invCellZ); if (gz < 0) gz = 0; else if (gz >= GRID) gz = GRID - 1;
-          const cid = gz * GRID + gx;
+          const cid = sea + gz * GRID + gx;
           triCell[t] = cid;
           counts[cid] += 3;
         }
@@ -2235,6 +2229,7 @@
         for (let c = 0; c < NCELL; c++) if (counts[c] > 0) bufs[c] = new IdxCtor(counts[c]);
         for (let t = 0, i = 0; i < srcIdx.length; t++, i += 3) {
           const cid = triCell[t];
+          if (cid === 255) continue;
           const b = bufs[cid];
           let w = curs[cid];
           for (let k = 0; k < 3; k++) {
@@ -2260,26 +2255,12 @@
           );
           tg.boundingSphere = new THREE.Sphere();
           tg.boundingBox.getBoundingSphere(tg.boundingSphere);
-          const tm = new THREE.Mesh(tg, plateMat);
-          tm.name = "continent-underlay-t" + c;
-          tm.receiveShadow = true;
-          tm.frustumCulled = true;
-          tm.renderOrder = -10;
-          tm.userData.terrain = true;
-          tm.userData.underlay = true;
-          plate.add(tm);
+          if (c < NTILE) underlayMesh(tg, plateMat, "continent-underlay-t" + c, plate);
+          else underlayMesh(tg, coastMat, "continent-coast-t" + (c - NTILE), shore);
           tileIndexGeos.push(tg);
         }
         geo.setIndex(null);
-      } else {
-        const single = new THREE.Mesh(geo, plateMat);
-        single.name = "continent-underlay";
-        single.receiveShadow = true;
-        single.renderOrder = -10;
-        single.userData.terrain = true;
-        single.userData.underlay = true;
-        plate.add(single);
-      }
+      } else underlayMesh(geo, coastMat, "continent-underlay", plate);
     }
     if (CBZ.gpuOnlyAttrs) {
       CBZ.gpuOnlyAttrs(geo, CBZ.isMobileDevice ? ["position", "normal"] : ["normal"]);
@@ -2352,7 +2333,9 @@
     plate.userData.authoredSurfaceBounds = authoredSurfaceBounds.map(function (b) {
       return { name: b.name, geometry: b.geometry, minX: b.minX, maxX: b.maxX, minZ: b.minZ, maxZ: b.maxZ, carve: b.carve };
     });
-    city.root.add(plate);
+    shore.name = "continent-coast";
+    shore.userData.terrain = shore.userData.underlay = true;
+    city.root.add(plate, shore);
 
     /* ==================================================================
        CBZ.groundMatchAudit() — DOES THE GROUND YOU SEE EXIST TO PHYSICS?
@@ -2408,7 +2391,7 @@
       let samples = 0, sum = 0, maxErr = 0, worstAt = null;
       for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
         const wx = RMINX + (i + 0.5) * W / N, wz = RMINZ + (j + 0.5) * D / N;
-        if (COAST && shoreField(wx, wz) < 26) continue;   // carved coast: the sea owns it
+        if (COAST && shoreField(wx, wz) < 14) continue;   // the strip's, and the sea's
         const my = plateYAt(wx, wz);
         if (my == null) continue;
         const e = Math.abs(my - reliefAt(wx, wz));
@@ -2597,89 +2580,6 @@
       plateMs: Math.round(((typeof performance !== "undefined" && performance.now) ? performance.now() : 0) - T_BUILD0),
       landformMs: Math.round(landformMs),
     };
-
-    yield;
-    // ---- FOAM BREAKERS: marched along the true coast ----------------------
-    // Scan the plate grid for zero crossings of the cached shore field and
-    // drop a small white dash at each, oriented along the coast (perpendicular
-    // to the field gradient). One merged mesh, one Basic material whose
-    // opacity pulses in onAlways — the shoreline visibly breathes.
-    let foamMat = null;
-    // The overhauled ocean shader already owns shore wash/whitecaps using the
-    // same signed field. A second transparent foam mesh was literally another
-    // water-looking surface at a fixed height and crossed the moving waves.
-    // Retain it only for the explicitly selected legacy sea.
-    if (COAST && CBZ.hash01 && CFG.SEA_OVERHAUL === false) (function foam() {
-      const wCells = SEG + 1;
-      const quads = [];
-      function vAt(ix, iz) { return iz * wCells + ix; }
-      function crossing(iA, iB) {
-        const sA = sGrid[iA], sB = sGrid[iB];
-        if (!((sA < 0) !== (sB < 0))) return null;
-        const t = sA / (sA - sB);
-        return {
-          x: pos.getX(iA) + (pos.getX(iB) - pos.getX(iA)) * t + cx0,
-          z: pos.getZ(iA) + (pos.getZ(iB) - pos.getZ(iA)) * t + cz0,
-        };
-      }
-      for (let iz = 0; iz < wCells - 1 && quads.length < 2600; iz++) {
-        for (let ix = 0; ix < wCells - 1; ix++) {
-          const i00 = vAt(ix, iz);
-          const pH = crossing(i00, vAt(ix + 1, iz));
-          const pV = crossing(i00, vAt(ix, iz + 1));
-          for (const p of [pH, pV]) {
-            if (!p) continue;
-            // coast tangent = perpendicular of the shore-field gradient
-            const eps = 6;
-            const gx = shoreField(p.x + eps, p.z) - shoreField(p.x - eps, p.z);
-            const gz = shoreField(p.x, p.z + eps) - shoreField(p.x, p.z - eps);
-            const gl = Math.hypot(gx, gz) || 1;
-            const tx = -gz / gl, tz = gx / gl;
-            // jitter length/offset a touch so the dashes read as surf
-            const j = CBZ.hash01(p.x, p.z, 8813);
-            quads.push({ x: p.x, z: p.z, tx, tz, L: 2.2 + j * 2.4, Wd: 0.9 + j * 0.8 });
-            if (quads.length >= 2600) break;
-          }
-        }
-      }
-      if (!quads.length) return;
-      const fpos = new Float32Array(quads.length * 18);
-      let fp = 0;
-      const FY = -0.40;                    // just above the sea's wave crests
-      for (const q of quads) {
-        const hx = q.tx * q.L / 2, hz = q.tz * q.L / 2;      // along the coast
-        const wx = -q.tz * q.Wd / 2, wz = q.tx * q.Wd / 2;   // across it
-        const ax = q.x - hx - wx, az = q.z - hz - wz;
-        const bx = q.x + hx - wx, bz = q.z + hz - wz;
-        const cxq = q.x + hx + wx, czq = q.z + hz + wz;
-        const dx = q.x - hx + wx, dz = q.z - hz + wz;
-        fpos[fp++] = ax; fpos[fp++] = FY; fpos[fp++] = az;
-        fpos[fp++] = bx; fpos[fp++] = FY; fpos[fp++] = bz;
-        fpos[fp++] = cxq; fpos[fp++] = FY; fpos[fp++] = czq;
-        fpos[fp++] = ax; fpos[fp++] = FY; fpos[fp++] = az;
-        fpos[fp++] = cxq; fpos[fp++] = FY; fpos[fp++] = czq;
-        fpos[fp++] = dx; fpos[fp++] = FY; fpos[fp++] = dz;
-      }
-      const fgeo = new THREE.BufferGeometry();
-      fgeo.setAttribute("position", new THREE.BufferAttribute(fpos, 3));
-      foamMat = new THREE.MeshBasicMaterial({
-        color: 0xeef6f2, transparent: true, opacity: 0.4,
-        depthWrite: false, fog: true,
-      });
-      const foamMesh = new THREE.Mesh(fgeo, foamMat);
-      foamMesh.name = "legacy-continent-foam";
-      foamMesh.renderOrder = 2;
-      foamMesh.frustumCulled = false;
-      foamMesh.matrixAutoUpdate = false;
-      foamMesh.userData.terrain = true;
-      city.root.add(foamMesh);
-      const cityRoot = city.root;
-      CBZ.onAlways(93.7, function () {     // runtime-only FX — Math-free pulse
-        if (!cityRoot.visible || !foamMat) return;
-        const tNow = (typeof performance !== "undefined" ? performance.now() : Date.now()) * 0.001;
-        foamMat.opacity = 0.3 + 0.14 * Math.sin(tNow * 1.25);
-      });
-    })();
 
     yield;
     // ---- dressing: trees + rocks, instanced -------------------------------

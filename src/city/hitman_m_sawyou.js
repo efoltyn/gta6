@@ -311,33 +311,19 @@
     removeNow(p);
   }
 
-  /* the case, hanging by its handle from the left fist of whoever has it (entities/character.js handCarry) */
-  function buildCase() {
-    const c = CBZ.itemCarried ? CBZ.itemCarried("briefcase") : null; if (c) c.userData.transient = true;
-    return c;
-  }
-  function caseLetGo(M) { const ch = M.caseWith && M.caseWith.char; if (ch && ch.handCarry && ch.handCarry.obj === M.caseG) CBZ.handCarry(ch, null); M.caseWith = null; }
-  function caseTo(M, ped) {
-    if (!M.caseG || !CBZ.handCarry || !ped || !ped.char) return;
-    caseLetGo(M);
-    if (CBZ.handCarry(ped.char, M.caseG, "l")) M.caseWith = ped;
+  /* the grey case (city/carryitems.js), in the left hand of whoever has it: entities/carry.js */
+  const buildCase = function () { return CBZ.carry && CBZ.carry.model("stashcase", { metal: 1, W: 0.33, L: 0.45, HB: 0.085, HL: 0.045, kg: 6 }); };
+  function caseTo(M, ped, how) {
+    if (!M.caseG || !ped || !ped.char || !CBZ.carry) return;
+    CBZ.carry(ped.char, M.caseG, how ? { how: how, keep: true } : { side: "l", keep: true }); M.caseWith = ped; M.caseHow = how || "";
   }
   function caseDrop(M) {
-    const c = M.caseG; if (!c || !c.parent) return;
-    const A = arena(), w = new THREE.Vector3();
-    c.getWorldPosition(w); caseLetGo(M); c.parent.remove(c);
-    if (A && A.root) { c.scale.setScalar(1); A.root.add(c); c.position.set(w.x, groundY(w.x, w.z, w.y) + 0.06, w.z); c.rotation.set(0, 0.4, Math.PI / 2, "YXZ"); }     // on its side
+    const p = M.caseWith; M.caseWith = null; if (p && p.char && M.caseG && CBZ.carry && CBZ.carry.who(M.caseG) === p.char) CBZ.carry.spill(p.char, null, M.caseG);
   }
   function blade(ped) {
     const sock = ped && ped.char && ped.char.sockets ? ped.char.sockets.rightHand : null;
-    if (!sock || ped._hmBlade) return;
-    let k = null;
-    try { k = CBZ.buildActorWeapon ? CBZ.buildActorWeapon("shank") : null; } catch (e) { k = null; }
-    if (!k || !k.isObject3D) {
-      k = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.2, 0.004), new THREE.MeshStandardMaterial({ color: 0xc9ced2, metalness: 0.9, roughness: 0.25 }));
-      k.position.set(0, -0.12, 0.02);
-    }
-    sock.add(k);
+    if (!sock || ped._hmBlade || !CBZ.buildActorWeapon) return;
+    const k = CBZ.buildActorWeapon("shank"); sock.add(k); if (CBZ.carry) CBZ.carry.wield(ped.char, k);
     ped._hmBlade = k; ped.blade = true;
   }
 
@@ -564,7 +550,7 @@
     const tx = pl0.tx, tz = pl0.tz;                            // across your line of sight
     const face0 = Math.atan2(tx, tz);                          // the two of them face each other, in profile to the roof
     const seed = ((CBZ.WORLD_SEED | 0) ^ (today() * 7919) ^ 0x51a7) >>> 0;
-    const coat = 0x2b2e34, legs = 0x22252b, skin = 0xd9b08c;
+    const coat = 0x2b2e34, legs = 0x22252b, skin = 0xd9af98;
     const mark = spawn(NAME, m.x - tx * 0.62, m.z - tz * 0.62, seed + 1, { outfit: coat, skin: skin, hp: 125 });
     const buyer = spawn("the buyer", m.x + tx * 0.62, m.z + tz * 0.62, seed + 2, { outfit: coat, skin: skin });
     if (!mark || !buyer) { release(mark, true); release(buyer, true); return null; }
@@ -613,7 +599,7 @@
   function end(M, hard) {
     if (LIVE && LIVE.M === M) LIVE = null;
     if (M.ride && M.ride.cancel) { try { M.ride.cancel(); } catch (e) {} }
-    if (M.caseG) { caseLetGo(M); if (M.caseG.parent) M.caseG.parent.remove(M.caseG); M.caseG = null; }
+    if (M.caseG) { if (M.caseWith && M.caseWith.char) CBZ.carry.drop(M.caseWith.char, M.caseG, { leave: true }); if (M.caseG.parent) M.caseG.parent.remove(M.caseG); M.caseG = null; }
     release(M.mark, hard); release(M.buyer, hard);
   }
   // the buyer is nobody: when it goes wrong he takes the case and runs
@@ -763,11 +749,7 @@
         M.handT += dt;
         hold(mark, ax, az, M.face0); if (buyer && !buyer.dead) hold(buyer, bx, bz, M.face0 + Math.PI);
         // the buyer holds it out; Reiss takes it
-        if (buyer && !buyer.dead && buyer.char && buyer.char.parts && buyer.char.parts.la) {
-          const k = ease(M.handT / 0.8) * (1 - ease((M.handT - 1.6) / 0.6));
-          buyer.char.parts.la.rotation.x += (-1.1 - buyer.char.parts.la.rotation.x) * k;
-          if (mark.char && mark.char.parts && mark.char.parts.la) mark.char.parts.la.rotation.x += (-0.9 - mark.char.parts.la.rotation.x) * k;
-        }
+        if (buyer && !buyer.dead && M.caseWith === buyer && !M.caseHow) caseTo(M, buyer, "present");
         if (M.handT > 1.2 && M.caseWith !== mark) caseTo(M, mark);
         if (M.handT > 2.6) { M.hand = 2; M.handT = 0; job.pay = PAY; M.notes.push("The case changed hands. The one carrying it now."); }
       } else {

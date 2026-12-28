@@ -288,9 +288,9 @@
   const C = {
     seam: 0x55595d, frame: 0x24282b, gunmetal: 0x3a3d40, black: 0x0c0d0e, rubber: 0x161718, steel: 0x7a7f83,
     interior: 0x56604f, floor: 0x2f3234, roller: 0x8a8d8f, seat: 0x7a2a22, webbing: 0x6a5a3a,
-    panel: 0x18191a, screen: 0x1b2a2e, prop: 0x2a2d30, propEdge: 0x6b6e70, intake: 0x101112, soot: 0x2a2624,
+    panel: 0x18191a, screen: 0x06090c, prop: 0x2a2d30, propEdge: 0x6b6e70, intake: 0x101112, soot: 0x2a2624,
     canopy: 0x5c5b40, line: 0x9a9680, crate: 0x5b5640, strap: 0x2f2b20, pallet: 0x7a6a4a,
-    suit: 0x5b6050, vest: 0x4a4c3c, helmet: 0x4a4e3e, visor: 0x101213, skin: 0xa77f63, glove: 0x2a2924, boot: 0x3e3428,
+    suit: 0x5b6050, vest: 0x4a4c3c, helmet: 0x4a4e3e, visor: 0x101213, skin: 0xac7d61, glove: 0x2a2924, boot: 0x3e3428,
   };
   const PAINT = 0x6f767c;           // the grey every Atlas operator flies (RAL 7001-ish)
   const BURNT = 0x2b2927;

@@ -45,7 +45,6 @@
   const damp = (c, t, r, dt) => c + (t - c) * (1 - Math.exp(-r * dt));
   const mj = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * u * (10 - 15 * u + 6 * u * u));   // a hand's way from A to B
   const gauss = () => { let s = 0; for (let i = 0; i < 4; i++) s += rand(); return (s - 2) * 1.732; };
-  const pick = (a) => a[(rand() * a.length) | 0];
   const YOU = gg.playerTarget;
 
   // The distance each gun is fought at: closes to the far edge of its band,
@@ -68,25 +67,33 @@
        bash   would sooner hit you with the gun */
   const PEOPLE = [
     { name: "Walt", hab: { react: 0.26, hand: 0.8, pull: 0.75, nerve: 0.65, push: 0.2, flank: 0.1, camp: 0.95, cover: 0.8, hop: 0.03, look: 0.5, show: 0.15, hunt: 0.1, pace: 0.3, burst: 0.8, bash: 0 },
-      look: { build: "m", age: 57, physique: "heavy", stature: 1.0, skin: 0xe8b58c, hair: 0x8f8b86, hairStyle: "short", beard: "full", torso: 0x5d4a33, collar: 0x5d4a33, arms: 0x5d4a33, legs: 0x2e3b52, shoes: 0x3a3129, hat: "flatcap", hatColor: 0x4b4a44 } },
+      look: { build: "m", age: 57, heritage: "white", physique: "heavy", stature: 1.0, hair: 0x8f8b86, hairStyle: "short", beard: "full", torso: 0x5d4a33, collar: 0x5d4a33, arms: 0x5d4a33, legs: 0x2e3b52, shoes: 0x3a3129, hat: "flatcap", hatColor: 0x4b4a44 } },
     { name: "Tasha", hab: { react: 0.2, hand: 1.12, pull: 0.25, nerve: 0.85, push: 0.95, flank: 0.2, camp: 0, cover: 0.1, hop: 0.9, look: 0.15, show: 0.6, hunt: 0.4, pace: 1, burst: 1.2, bash: 0.2 },
-      look: { build: "f", age: 24, physique: "athletic", stature: 0.98, skin: 0x8a5a3a, hair: 0x17130f, hairStyle: "pony", torso: 0xb0402e, collar: 0xb0402e, arms: 0x8a5a3a, legs: 0x1e1f22, shoes: 0xc9c5bc } },
+      look: { build: "f", age: 24, heritage: "black", physique: "athletic", stature: 0.98, hair: 0x17130f, hairStyle: "pony", torso: 0xb0402e, collar: 0xb0402e, arms: 0x8a5a3a, legs: 0x1e1f22, shoes: 0xc9c5bc } },
     { name: "Imre", hab: { react: 0.25, hand: 1.0, pull: 0.55, nerve: 0.6, push: 0.45, flank: 0.95, camp: 0.1, cover: 0.5, hop: 0.25, look: 0.6, show: 0.1, hunt: 0.3, pace: 0.7, burst: 0.9, bash: 0.1 },
-      look: { build: "m", age: 38, physique: "slim", stature: 1.03, skin: 0xf0c39a, hair: 0x4a3526, hairStyle: "short", beard: "stubble", torso: 0x2b3b36, collar: 0x2b3b36, arms: 0x2b3b36, legs: 0x33302b, shoes: 0x1f1d1b, hat: "beanie", hatColor: 0x24282c } },
+      look: { build: "m", age: 38, heritage: "easteuro", physique: "slim", stature: 1.03, hair: 0x4a3526, hairStyle: "short", beard: "stubble", torso: 0x2b3b36, collar: 0x2b3b36, arms: 0x2b3b36, legs: 0x33302b, shoes: 0x1f1d1b, hat: "beanie", hatColor: 0x24282c } },
     { name: "Benny", hab: { react: 0.19, hand: 1.25, pull: 0.05, nerve: 0.08, push: 0.3, flank: 0.2, camp: 0.3, cover: 0.65, hop: 0.45, look: 0.95, show: 0, hunt: 0, pace: 0.65, burst: 1.9, bash: 0 },
-      look: { build: "m", age: 21, physique: "slim", stature: 0.95, skin: 0xf2cbb0, hair: 0x7a4a2e, hairStyle: "curly", torso: 0x7f8f98, collar: 0x7f8f98, arms: 0x7f8f98, legs: 0x5f5543, shoes: 0x55595e, hat: "cap", hatColor: 0x3b5470, hatBack: true } },
+      look: { build: "m", age: 21, heritage: "white", physique: "slim", stature: 0.95, hair: 0x7a4a2e, hairStyle: "curly", torso: 0x7f8f98, collar: 0x7f8f98, arms: 0x7f8f98, legs: 0x5f5543, shoes: 0x55595e, hat: "cap", hatColor: 0x3b5470, hatBack: true } },
     { name: "Nora", hab: { react: 0.29, hand: 0.72, pull: 0.95, nerve: 0.95, push: 0.4, flank: 0.3, camp: 0.35, cover: 0.45, hop: 0, look: 0.4, show: 0, hunt: 0.3, pace: 0.4, burst: 0.6, bash: 0 },
-      look: { build: "f", age: 43, physique: "average", stature: 1.02, skin: 0xf0c39a, hair: 0x6b5a48, hairStyle: "bun", torso: 0x3f4a2a, collar: 0x3f4a2a, arms: 0x3f4a2a, legs: 0x46494e, shoes: 0x3a3129 }, eyes: "eyepro" },
+      look: { build: "f", age: 43, heritage: "white", physique: "average", stature: 1.02, hair: 0x6b5a48, hairStyle: "bun", torso: 0x3f4a2a, collar: 0x3f4a2a, arms: 0x3f4a2a, legs: 0x46494e, shoes: 0x3a3129 }, eyes: "eyepro" },
     { name: "Dez", hab: { react: 0.23, hand: 1.0, pull: 0.45, nerve: 0.75, push: 0.7, flank: 0.4, camp: 0, cover: 0.3, hop: 0.6, look: 0.3, show: 1, hunt: 1, pace: 0.85, burst: 1.1, bash: 0.3 },
-      look: { build: "m", age: 29, physique: "muscular", stature: 1.04, skin: 0x6b4a32, hair: 0x121315, hairStyle: "locs", beard: "goatee", torso: 0x1f2a3a, collar: 0xb9862f, arms: 0x1f2a3a, legs: 0x1e1f22, shoes: 0xb9b4a8 }, kit: ["softVest"] },
+      look: { build: "m", age: 29, heritage: "caribbean", physique: "muscular", stature: 1.04, hair: 0x121315, hairStyle: "locs", beard: "goatee", torso: 0x1f2a3a, collar: 0xb9862f, arms: 0x1f2a3a, legs: 0x1e1f22, shoes: 0xb9b4a8 }, kit: ["softVest"] },
     { name: "Paulie", hab: { react: 0.27, hand: 1.25, pull: 0.3, nerve: 0.9, push: 0.85, flank: 0.25, camp: 0, cover: 0.1, hop: 0.1, look: 0.15, show: 0.8, hunt: 0.5, pace: 0.8, burst: 1.3, bash: 1 },
-      look: { build: "m", age: 45, physique: "big", stature: 1.02, skin: 0xd8a177, hair: 0x2a2018, bald: true, beard: "goatee", torso: 0xcfcabf, collar: 0xcfcabf, arms: 0xd8a177, legs: 0x3a4456, shoes: 0x1f1d1b } },
+      look: { build: "m", age: 45, heritage: "carlatino", physique: "big", stature: 1.02, hair: 0x2a2018, bald: true, beard: "goatee", torso: 0xcfcabf, collar: 0xcfcabf, arms: 0xd8a177, legs: 0x3a4456, shoes: 0x1f1d1b } },
     { name: "Wen", hab: { react: 0.21, hand: 0.82, pull: 0.55, nerve: 0.62, push: 0.45, flank: 0.35, camp: 0.25, cover: 1, hop: 0.15, look: 0.65, show: 0.1, hunt: 0.2, pace: 0.55, burst: 0.9, bash: 0 },
-      look: { build: "f", age: 31, physique: "slim", stature: 0.96, skin: 0xe6b98f, hair: 0x121315, hairStyle: "bob", torso: 0x4f3a5c, collar: 0x4f3a5c, arms: 0x4f3a5c, legs: 0x28303f, shoes: 0x2f3236 }, eyes: "round" },
+      look: { build: "f", age: 31, heritage: "eastasian", physique: "slim", stature: 0.96, hair: 0x121315, hairStyle: "bob", torso: 0x4f3a5c, collar: 0x4f3a5c, arms: 0x4f3a5c, legs: 0x28303f, shoes: 0x2f3236 }, eyes: "round" },
     { name: "Cole", hab: { react: 0.21, hand: 0.8, pull: 0.6, nerve: 0.7, push: 0.6, flank: 0.5, camp: 0.1, cover: 0.6, hop: 0.5, look: 0.5, show: 0.3, hunt: 0.5, pace: 0.75, burst: 1.0, bash: 0.1 },
-      look: { build: "m", age: 34, physique: "athletic", stature: 1.0, skin: 0xc08a5a, hair: 0x2a2018, hairStyle: "crop", beard: "stubble", torso: 0x4b5320, collar: 0x4b5320, arms: 0x4b5320, legs: 0x6b5b3e, shoes: 0x5a4a36 }, kit: ["plateCarrier", "helmet"] },
+      look: { build: "m", age: 34, heritage: "mixed", physique: "athletic", stature: 1.0, hair: 0x2a2018, hairStyle: "crop", beard: "stubble", torso: 0x4b5320, collar: 0x4b5320, arms: 0x4b5320, legs: 0x6b5b3e, shoes: 0x5a4a36 }, kit: ["plateCarrier", "helmet"] },
   ];
-  // a bigger table than nine: strangers with one of the nine's habits
+  /* THE FACE that goes with the name: his skin, his skull, his eyes and, unless it is said above, his hair, all of one people
+     (entities/heritage.js CBZ.somebody), the same on every machine and in every match. */
+  function faced(name, look) {
+    if (look.skin != null) return look;
+    const W = CBZ.somebody ? CBZ.somebody("gungame|" + name, { heritage: look.heritage, fem: look.build === "f", age: [look.age, look.age] }) : { skin: 0xd8a177, hair: 0x2a2018 };
+    for (const k in W) if (look[k] == null) look[k] = W[k];
+    return look;
+  }
+  // a bigger table than nine: strangers with one of the nine's habits and his clothes, and nobody's face but their own
   const MORE = ["Gil", "Rosa", "Otis", "Ines", "Hank", "Lena", "Omar", "June", "Pete", "Mara"];
   let cast = PEOPLE;
   function dealCast(n) {
@@ -94,7 +101,8 @@
     for (let i = cast.length - 1; i > 0; i--) { const j = (rand() * (i + 1)) | 0, t = cast[i]; cast[i] = cast[j]; cast[j] = t; }
     for (let i = cast.length; i < n; i++) {
       const src = PEOPLE[i % PEOPLE.length], alt = PEOPLE[(i * 5 + 2) % PEOPLE.length];
-      const look = Object.assign({}, src.look, { torso: alt.look.torso, collar: alt.look.torso, arms: alt.look.torso, hair: alt.look.hair, skin: pick(PEOPLE).look.skin, hat: null });
+      const who = MORE[(i - PEOPLE.length) % MORE.length], S = src.look;
+      const look = { build: /a$|^Ines|^June/.test(who) ? "f" : "m", age: 21 + ((i * 17) % 34), physique: S.physique, stature: S.stature, torso: alt.look.torso, collar: alt.look.torso, arms: alt.look.torso, legs: S.legs, shoes: S.shoes, heritage: CBZ.heritageOfName ? CBZ.heritageOfName(who) : null };
       cast.push({ name: MORE[(i - PEOPLE.length) % MORE.length] + (i - PEOPLE.length >= MORE.length ? " " + (i - 8) : ""), hab: src.hab, look: look, kit: alt.kit });
     }
   }
@@ -208,7 +216,7 @@
   }
   function make(i, x, z) {
     const who = cast[i % cast.length];
-    const ch = CBZ.makeCharacter(who.look);
+    const ch = CBZ.makeCharacter(faced(who.name, who.look));
     ch.group.position.set(x, C.mapFloor(x, z), z);
     ch.group.rotation.y = rand() * TAU;
     const b = {

@@ -706,7 +706,6 @@
                       agree to the digit.
        Texture     -> the texture, marked sRGB, so the GPU decodes the canvas
                       (the painted layout keeps its per-texel colours).  */
-  CBZ.GROUND_LIN_GLSL = SRGB_GLSL;       // the same decode for a shader of its own (alpine_skin.js)
   CBZ.groundLinear = function (x, out) {       // out: decode INTO this Color (no allocation)
     if (x && x.isTexture) {
       if (THREE.SRGBColorSpace && x.colorSpace !== THREE.SRGBColorSpace) { x.colorSpace = THREE.SRGBColorSpace; x.needsUpdate = true; }

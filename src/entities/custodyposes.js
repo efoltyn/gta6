@@ -244,10 +244,7 @@
     lean(ch, dt, L ? 0.34 : 0.10, null); nod(ch, (L ? -0.18 : 0.02) + (ch._custHead || 0), 4, dt);
     if (L) handTo(ch, "l", L.x + L.nx * 0.012, L.y, L.z + L.nz * 0.012, L.nx, 0, L.nz, 0, 1, 0, 7, dt, "plant");
     else if (C) handTo(ch, "l", C.x + C.fz * 0.14 + C.fx * 0.05, C.y + 0.014, C.z - C.fx * 0.14 + C.fz * 0.05, 0, 1, 0, C.fx * 0.8, 0, C.fz * 0.8, 8, dt, "plant");
-    // the handset along his jaw: the rig's own telephone hold, eased up to it
-    const now = CBZ.game && CBZ.game.elapsed || 0; if (ch._cuEarT == null || now - ch._cuEarT > 0.3 || now < ch._cuEarT) ch._cuEar = 0;
-    ch._cuEarT = now; const k = ch._cuEar = Math.min(1, ch._cuEar + dt / 0.55);
-    if (CBZ.human && CBZ.human.phoneHold) { CBZ.human.phoneHold(ch, "ear", { arm: "r", k: k * k * (3 - 2 * k) }); ch._ikUsed = true; ch._ikPose = ch.sitPose || "custPhone"; }
+    // (the handset at his other ear: systems/prisonboard.js, entities/carry.js phone)
   });
   // ch._custAt = the slot's sill and the way out through it; ch._custOut 0..1 how far his hands have gone
   own("custSlot", ["twist"], function (ch, dt) {

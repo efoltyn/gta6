@@ -266,7 +266,7 @@
       helm: {
         x: 0,
         y: S.deckY[Math.max(1, S.tiers - 1)] + 1.66,
-        z: S.supZ1[Math.max(1, S.tiers - 1)] - clamp(0.032 * L, 1.65, 4.25) - 0.9,
+        z: S.supZ1[Math.max(1, S.tiers - 1)] - clamp(0.032 * L, 1.65, 4.25) - 1.32,
       },
       wakeScale: 5.0 * (S.beam / 7.6),
       audio: "truck",
@@ -1870,7 +1870,7 @@
     K.addCyl(b, 0.10, 0.90, -0.51, SHEER + 0.22, -2.60, chrome, 10);
     const wheel = K.addWheel ? K.addWheel(b, "helm-wheel", 0.36, -0.51, SHEER + 0.65, -2.60, chrome, 5) : K.markFixture(b, K.addCyl(b, 0.36, 0.06, -0.51, SHEER + 0.65, -2.60, chrome, 14), "helm-wheel");
     wheel.rotation.x = Math.PI / 2;
-    K.addCyl(b, 0.11, 0.12, -0.51, SHEER + 0.65, -2.42, dark, 10);                // compass dome
+    if (K.addCompass) K.addCompass(b, -0.51, SHEER + 0.745, -2.50, 0.10, 0.12); else K.addCyl(b, 0.11, 0.12, -0.51, SHEER + 0.65, -2.42, dark, 10);
     K.addFixtureBox(b, "engine-control", 0.05, 0.24, 0.05, -0.35, SHEER + 0.34, -2.42, chrome);
     K.addScreen(b, -0.69, SHEER + 0.40, -2.44, 0.20, 0.14, 0, screen);
     K.addBox(b, 1.40, 0.16, 2.20, 0, 1.15, -5.82, teak);          // stern seat / sugar scoop
@@ -2090,7 +2090,7 @@
         deckY: 1.48, boardY: 0.35, sternOffset: 6.6,
         // a convertible is driven from the FLYBRIDGE (sole SHEER+2.20, twin
         // seats at z -0.4) — seated eye up on the perch, not in the saloon
-        helm: { x: 0, y: 4.68, z: -0.4 },
+        helm: { x: 0, y: 4.90, z: 0.62 },
         wakeScale: 2.0, audio: "truck",
       },
       feel: { accel: 0.60, top: 0.82, turn: 0.50, drift: 1.15, roll: 0.5 },

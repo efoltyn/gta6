@@ -46,7 +46,7 @@
   if (!CBZ || !THREE || !CBZ.carWorth) return;
   const W = CBZ.carWorth, g = CBZ.game, V3 = THREE.Vector3;
   const shops = new Map(), UP = 1.0, LOW = 0.5;            // working height; what a car without wheels is left standing at
-  const _v = new V3(), _b = new THREE.Box3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _hit = { hit: false, t: 0 };
+  const _v = new V3(), _b = new THREE.Box3(), _q = new THREE.Quaternion(), _hit = { hit: false, t: 0 };
   const money = (n) => "$" + Math.round(n).toLocaleString("en-US");
   const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
   const note = (s, t) => { if (CBZ.city && CBZ.city.note) CBZ.city.note(s, t || 2); };
@@ -206,25 +206,22 @@
       const d = Math.hypot(L.x - c0.x, L.z - c0.z); yield* wait(S, d / 0.8, (t) => hang(c0.x + (L.x - c0.x) * ease(t), top, c0.z + (L.z - c0.z) * ease(t)));
       yield* wait(S, 2.2, (t) => hang(L.x, top + (L.y - top) * ease(t), L.z)); if (C) C.visible = false;
     } else if (m && !far(S) && within(m, c0, 3.4)) {                      // (you came back halfway: he takes hold only of what he stands at)
-      const E = CBZ.cityErrand, away = 0.75; take(S, m, o, M);
-      const dx = L.x - S.bay.x, dz = L.z - S.bay.z, d = Math.hypot(dx, dz) || 1, tx = L.x - dx / d * away, tz = L.z - dz / d * away; yield* walk(S, tx, tz); void E; face(m, L.x, L.z); S.carry = null; pose(m, "tend"); from = _v.copy(M.c).multiply(o.scale).applyQuaternion(o.quaternion).add(o.position).clone(); const q2 = o.quaternion.clone();
+      const away = 0.75; take(S, m, o, M, kind);
+      const dx = L.x - S.bay.x, dz = L.z - S.bay.z, d = Math.hypot(dx, dz) || 1, tx = L.x - dx / d * away, tz = L.z - dz / d * away; yield* walk(S, tx, tz); face(m, L.x, L.z); setDown(S); pose(m, "tend"); from = _v.copy(M.c).multiply(o.scale).applyQuaternion(o.quaternion).add(o.position).clone(); const q2 = o.quaternion.clone();
       yield* wait(S, 0.7, (k) => place(o, M, from.x + (L.x - from.x) * k, from.y + (L.y - from.y) * k, from.z + (L.z - from.z) * k, _q.copy(q2).slerp(q1, ease(k)))); pose(m);
     }
     place(o, M, L.x, L.y, L.z, q1); o.updateMatrixWorld(true); sfx("thud", { volume: 0.4 }); return L.i;
   }
   const within = (m, p, r) => Math.hypot(m.pos.x - p.x, m.pos.z - p.z) < r;
-  // he takes hold of it (half a second: from where it is into his arms) and it goes where he goes
-  function take(S, m, o, M) { S.carry = { o: o, M: M, m: m, rel: m.group.quaternion.clone().invert().multiply(o.quaternion), q0: o.quaternion.clone(), c0: _v.copy(M.c).multiply(o.scale).applyQuaternion(o.quaternion).add(o.position).clone(), k: 0 }; pose(m, "carryPart"); }
-  function carryStep(S) {
-    const C = S.carry; if (!C) return; const m = C.m, y = m.group.rotation.y, k = ease(C.k = Math.min(1, C.k + S.dt / 0.7)), c = C.c0;
-    _q.copy(C.q0).slerp(_q2.copy(m.group.quaternion).multiply(C.rel), k);
-    place(C.o, C.M, c.x + (m.pos.x + Math.sin(y) * 0.52 - c.x) * k, c.y + ((m.pos.y || S.bay.y) + 0.98 - c.y) * k, c.z + (m.pos.z + Math.cos(y) * 0.52 - c.z) * k, _q);
+  /* HE TAKES HOLD OF IT (entities/carry.js) and it goes where he goes: a wheel against the belly, a door or a
+     hood at his side by its lower edge, a bumper on the shoulder, whatever is small in both arms. */
+  function take(S, m, o, M, kind, kg) {
+    const C = CBZ.carry, s = M.s, a = [s.x * o.scale.x, s.y * o.scale.y, s.z * o.scale.z], n = a.slice().sort((p, q) => p - q), z = o.scale.x || 1; if (!C || !m.char) return;
+    const how = kind === "bump" || n[2] > 1.2 && n[1] < 0.5 ? "shoulder" : n[1] > 0.52 && kind !== "wheel" ? "sheet" : "arms";
+    if (C(m.char, o, { how: how, keep: true, scale: z, hold: { kg: Math.min(24, kg || { wheel: 19, door: 22, hood: 16, bump: 8 }[kind] || 5), box: [s.x, s.y, s.z], mid: [M.c.x, M.c.y, M.c.z], disc: kind === "wheel" ? 1 : 0 } })) S.carry = { o: o, m: m };
   }
-  // both forearms out level, whatever lies on them
-  if (CBZ.charPoses && !CBZ.charPoses.carryPart) CBZ.charPoses.carryPart = function (ch, dt) {
-    const k = 1 - Math.exp(-12 * dt), J = ch.low || {}, la = ch.parts && ch.parts.la, ra = ch.parts && ch.parts.ra, to = (o, a, v) => { if (o) o.rotation[a] += (v - o.rotation[a]) * k; };
-    to(la, "x", -0.55); to(la, "z", 0.12); to(ra, "x", -0.55); to(ra, "z", -0.12); to(J.la, "x", -1.05); to(J.ra, "x", -1.05);
-  };
+  // out of his arms, lying in the air where they had it
+  function setDown(S) { const c = S.carry; S.carry = null; if (c && CBZ.carry.has(c.m.char, c.o)) { CBZ.carry.drop(c.m.char, c.o); if (c.o.parent !== world()) world().attach(c.o); } }
   let chainG = null, chainM = null;
   function hoist(S) {
     if (S.chain && S.chain.parent) return S.chain;
@@ -311,8 +308,8 @@
     if (!it && f.steps) {                                    // a job in pieces: each cut, carried and fixed by itself
       for (const q of f.steps(c, J.tier)) {
         if (S.halt || !S.car) break; const m = manOf(S), s = spotOf(S, q.at); let o = null, M = null; yield* walk(S, bench.x, bench.z); try { o = q.piece ? q.piece() : null; } catch (e) { o = null; }
-        if (o) { M = measure(o); world().add(o); S.loose = o; place(o, M, bench.x, S.bay.y + 0.8, bench.z, o.quaternion.clone()); if (m && !far(S) && within(m, bench, 3)) take(S, m, o, M); }
-        yield* walk(S, s.sx, s.sz); S.carry = null; if (!S.car) { if (o && o.parent) o.parent.remove(o); return; }
+        if (o) { M = measure(o); world().add(o); S.loose = o; place(o, M, bench.x, S.bay.y + 0.8, bench.z, o.quaternion.clone()); if (m && !far(S) && within(m, bench, 3)) take(S, m, o, M, "piece", 6); }
+        yield* walk(S, s.sx, s.sz); setDown(S); if (!S.car) { if (o && o.parent) o.parent.remove(o); return; }
         q.put(); const g = c._plateG && o && c._plateG[o.userData.plate]; if (o) { if (g) yield* seatIt(S, o, M, g); if (o.parent) o.parent.remove(o); drop3(o); }
         yield* labour(S, q.at, q.sec, f.how || "wrench");
       }
@@ -325,8 +322,8 @@
     if (it) { const i = S.floor.indexOf(it); if (i >= 0) S.floor.splice(i, 1); restack(S, it.spot); keep(S); }
     const s = spotOf(S, f.at || f.place), m = manOf(S);
     if (o) { S.loose = o; M = measure(o); if (!o.parent) { world().add(o); place(o, M, bench.x, S.bay.y + 0.6, bench.z, o.quaternion.clone()); }
-      if (m && !far(S) && within(m, bench, 3)) take(S, m, o, M); }
-    yield* walk(S, s.sx, s.sz); S.carry = null;
+      if (m && !far(S) && within(m, bench, 3)) take(S, m, o, M, "piece", f.kg); }
+    yield* walk(S, s.sx, s.sz); setDown(S);
     if (o) { const c0 = _v.copy(M.c).multiply(o.scale).applyQuaternion(o.quaternion).add(o.position).clone(), y = S.bay.y + S.h + s.y; yield* wait(S, 0.8, (t) => place(o, M, c0.x + (s.x - c0.x) * t, c0.y + (y - c0.y) * t, c0.z + (s.z - c0.z) * t, o.quaternion)); if (o.parent) o.parent.remove(o); if (!it) drop3(o); }
     if (!S.car) return;
     if (it && f.back) f.back(c, it.stuff); else f.put(c, J.tier);
@@ -393,7 +390,7 @@
   }
   function stop(S) { if (S.job) S.halt = true; }
   // the piece that was on its way when a job was broken off: it does not hang in the air
-  function litter(S) { const o = S.loose; S.loose = null; S.carry = null; if (o && o.parent && !S.floor.some((p) => p.obj === o)) o.parent.remove(o); if (S.chain) S.chain.visible = false; }
+  function litter(S) { const o = S.loose; S.loose = null; setDown(S); if (o && o.parent && !S.floor.some((p) => p.obj === o)) o.parent.remove(o); if (S.chain) S.chain.visible = false; }
   function endJob(S) { const m = manOf(S); litter(S); if (S.chain) S.chain.visible = false; S.run = null; S.job = null; S.halt = false; pose(m); if (m && CBZ.cityErrand && m.controlled) homeward(S, m); if (S.car && S.h <= 0.05) S.car._cineLocked = false; }
   // back behind his counter, and then he is the keeper again
   function homeward(S, m) { const v = S.lot.building.vendorSpot; if (!v) { atPost(m, null); return; } S.home = { m: m, x: v.x, z: v.z, t: 0, face: v.face, way: round(S, m.pos, v.x, v.z) }; const q = S.home.way[0]; send(m, q.x, q.z); }
@@ -436,7 +433,7 @@
     else if (S.run) {
       if (!m && S.job.kind !== "wait" && S.lot.building.vendor && S.lot.building.vendor.dead) S.halt = true;
       let r = null; try { r = S.run.next(); } catch (e) { console.error("[chop shop]", e); r = { done: true }; }
-      if (r.done) endJob(S); else carryStep(S);
+      if (r.done) endJob(S);
     }
     if (S.car) { seat(S); watch(S, dt); if (S.car.dead || !S.car.group || !S.car.group.parent) { S.run = null; S.job = null; release(S); } }
     // what is his goes when nobody can see it go

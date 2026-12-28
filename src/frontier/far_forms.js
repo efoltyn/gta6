@@ -104,7 +104,7 @@
         .replace("#include <project_vertex>","#include <project_vertex>\n{vec4 cq=projectionMatrix*vec4(mvPosition.xy,min(mvPosition.z+.35,-.2),1.);gl_Position.z=cq.z/cq.w*gl_Position.w;}");
       s.fragmentShader="varying vec3 vCar,vLamp;varying float vSoft;\n"+C.SIGHT_DITHER_GLSL+s.fragmentShader.replace("#include <clipping_planes_fragment>","#include <clipping_planes_fragment>\nif(vSoft<.999&&cbzDither(gl_FragCoord.xy)>=vSoft)discard;").replace("#include <color_fragment>","diffuseColor.rgb=vCar;").replace("#include <emissivemap_fragment>","totalEmissiveRadiance+=vLamp;");};
     m.customProgramCacheKey=()=>"far-cars-4";
-    M=new THREE.InstancedMesh(G,m,PLACES);M.instanceMatrix.setUsage(THREE.DynamicDrawUsage);M.name="cars down the road";M.frustumCulled=false;M.matrixAutoUpdate=false;M.userData.dynamic=true;M.count=0;M.visible=false;M.raycast=()=>{};root.add(M);
+    M=new THREE.InstancedMesh(G,m,PLACES);M.instanceMatrix.setUsage(THREE.DynamicDrawUsage);M.name="cars down the road";M.frustumCulled=false;M.matrixAutoUpdate=false;M.userData.dynamic=true;M.count=0;M.visible=false;M.raycast=()=>{};root.add(M);M.matrixWorld.copy(root.matrixWorld);   // (the country may stand shifted: jail.js)
     return M;
   }
   let MAT=null,pass=0,shown=0,held=0,_ffFrame=0,_carsAllFar=false,_herdAllFar=false;const NONE=[],IN=[],OUT=[],pv=new THREE.Matrix4(),near=(a,b)=>a._farD-b._farD;
@@ -166,7 +166,7 @@
     const G=new THREE.BufferGeometry();G.setAttribute("position",new THREE.BufferAttribute(new Float32Array(P),3));G.setAttribute("normal",new THREE.BufferAttribute(new Int8Array(N),3,true));G.setAttribute("color",new THREE.BufferAttribute(new Uint8Array(K),3,true));G.setAttribute("aGlow",new THREE.BufferAttribute(new Uint8Array(Gw),3,true));
     const m=new THREE.MeshLambertMaterial({vertexColors:true,name:"frontier-far-motels"});NT={value:0};
     m.onBeforeCompile=s=>{s.uniforms.uLit=NT;s.vertexShader="attribute vec3 aGlow;varying vec3 vGlow;\n"+s.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvGlow=aGlow;");s.fragmentShader="uniform float uLit;varying vec3 vGlow;\n"+s.fragmentShader.replace("#include <emissivemap_fragment>","#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vGlow*(.06+.7*uLit);");};m.customProgramCacheKey=()=>"frontier-far-motels";
-    L=new THREE.InstancedMesh(G,m,F.motels.length);L.name="motels down the road";L.frustumCulled=false;L.matrixAutoUpdate=false;L.userData.dynamic=true;L.count=0;L.visible=false;L.raycast=()=>{};root.add(L);return L;
+    L=new THREE.InstancedMesh(G,m,F.motels.length);L.name="motels down the road";L.frustumCulled=false;L.matrixAutoUpdate=false;L.userData.dynamic=true;L.count=0;L.visible=false;L.raycast=()=>{};root.add(L);L.matrixWorld.copy(root.matrixWorld);return L;
   }
   const stands=(o,root)=>{for(;o;o=o.parent){if(!o.visible)return false;if(o===root)return true;}return false;};
   let wasHash = 0, wasN = -1;
@@ -199,10 +199,10 @@
       for(let j=0;j<9;j+=3){N[o+j]=x*l;N[o+j+1]=y*l;N[o+j+2]=z*l;K[o+j]=((c>>10&31)/31)**2*65535;K[o+j+1]=((c>>5&31)/31)**2*65535;K[o+j+2]=((c&31)/31)**2*65535;I[(o+j)/3]=k;}}});
     const G=new THREE.BufferGeometry();G.setAttribute("position",new THREE.BufferAttribute(P,3));G.setAttribute("normal",new THREE.BufferAttribute(N,3,true));G.setAttribute("color",new THREE.BufferAttribute(K,3,true));G.setAttribute("aFarId",new THREE.BufferAttribute(I,1));G.computeBoundingSphere();
     const R=new Uint8Array(L.length*4),tex=new THREE.DataTexture(R,L.length,1,THREE.RGBAFormat,THREE.UnsignedByteType);tex.magFilter=tex.minFilter=THREE.NearestFilter;tex.generateMipmaps=false;tex.needsUpdate=true;
-    const m=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,name:"frontier-far-things"});C.sightFade(m,"far",{cover:true,readyMap:{map:{value:tex},size:{value:new THREE.Vector2(L.length,1)},attr:"aFarId"}});
+    const m=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,name:"frontier-far-things"});F?.highAir?.(m,null,"frontier-far-things");C.sightFade(m,"far",{cover:true,readyMap:{map:{value:tex},size:{value:new THREE.Vector2(L.length,1)},attr:"aFarId"}});
     if(W){W.m.geometry.dispose();}FELL.clear();
     at.push(n*3);W={m:new THREE.Mesh(G,F?m:[m]),at,R,tex,t:0,S:L.map(q=>({name:q[0],x:q[1],z:q[2],kind:/^(street|dead shop|town lot|gov site|place|the Kites|lm:.*)/.exec(q[0])[0],job:null,probe:null,main:q[0].startsWith("gov site"),ready:0,gone:false}))};
-    W.m.name="what stands in the country";W.m.matrixAutoUpdate=false;W.m.userData.dynamic=true;W.m.raycast=()=>{};root.add(W.m);return W;
+    W.m.name="what stands in the country";W.m.matrixAutoUpdate=false;W.m.userData.dynamic=true;W.m.raycast=()=>{};root.add(W.m);W.m.matrixWorld.copy(root.matrixWorld);return W;
   }
   // (a seat of government goes by its main house, the highest: its lawn is seen farther than the house is, and with the lawn there and the
   //  house put away neither drew the Capitol's dome from two hundred metres to six hundred)

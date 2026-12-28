@@ -2669,7 +2669,7 @@
       pen.box("yellow", 3.7, 0.012, 0.1, wx, 0.1, wz - 1.85);
       pen.box("frame", 0.12, 1.6, 0.12, wx + 2.3, 0.8, wz - 1.6);
       pen.box("frame", 0.6, 0.4, 0.12, wx + 2.3, 1.75, wz - 1.6);
-      pen.screen("depart", 0.5, 0.28, 0.01, wx + 2.3, 1.75, wz - 1.53);
+      pen.screen("sheet", 0.5, 0.28, 0.01, wx + 2.3, 1.75, wz - 1.53);
     }
     // ---- THE MACHINES (city/apronkit.js): two forklifts and a cargo tractor
     const stand = function (rig, x, z, yaw, w, d, y1) { rig.grp.position.set(x, 0.06, z); rig.grp.rotation.y = yaw; g.add(rig.grp); cols.push([x, z, w, d, yaw, 0, y1]); };

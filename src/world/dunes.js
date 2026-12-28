@@ -14,6 +14,8 @@
      dunes.height(x,z,big,small,o,bx,bz)   metres. (bx, bz: how `big` changes a metre to the east and to the south, if anybody knows: the slip faces are laid by it.) big, small: 0..1, how much of the great and of the little dunes there is there. That goes into the
                                       HEIGHT of a ridge and not onto the finished ground: a dune that is pressed flat has no slip face
                                       o: { d, c, lee, nx, nz, wx, wz, big } where the nearest brink is (below)
+     dunes.low(u,v,amount,o)          the little ones alone and everywhere, for a field with a wind of its own (NPC War's): u metres down that
+                                      wind, v across it. o: { h, d, c, m }: the ridge's height is c, its line is turned by m (a sine)
      dunes.at(x,z)                    { d, c, lee, firm } of the world one is in, or null off the sand. One record, used again
      dunes.smoke(dt)                  sand blown off the brinks near by in a high wind
      dunes.field(x,z,o)               set by the world: o.big, o.small at a place                                                     */
@@ -143,7 +145,7 @@
     const nx = o.nx, nz = o.nz, l = max(-0.5, min(0.5, -G.x * nz + G.z * nx)), up = slip ? -sqrt(TS * TS - l * l) : o.up;
     G.x += (up * nx - l * nz - G.x) * w; G.z += (up * nz + l * nx - G.z) * w; return G;
   }
-  const D = C.dunes = { WIND, SMALL_WIND: SW, TS, height, at, cell, slope, G, field: null };
+  const D = C.dunes = { WIND, SMALL_WIND: SW, TS, height, low: (u, v, amount, o) => crescents(u, v, LOW, amount, o), at, cell, slope, G, field: null };
 
   /* A CREST SMOKES. In a wind of seven metres a second and more that comes over the backs (within sixty degrees of the wind that made them) a thin sheet of
      sand leaves the brinks near by and falls down the lee. At most five puffs a second, of the game's one particle engine; nothing is made for one. */

@@ -10,8 +10,8 @@
         non-box geometry object (head, hair, brows, beard, shoe) — the
         pedinstance.js pooling precondition — and box parts stay true
         1-segment BoxGeometry,
-     4. the face is wired: eyes/irises/brow/mouth parented under the neck's
-        face node, irises under the eyes, rig.faceRest present, the head keeps
+     4. the face is wired: eyes, lashes and brows in the head's own frame under
+        the neck, the teeth away while his mouth is shut, the head keeps
         its own (unshared) material, the head's UVs sit inside the ink atlas,
      5. CBZ.human.regions / dress / setHandPose answer,
      6. the shoe's sole plane is where the old box cap's was (feet planted).
@@ -32,7 +32,7 @@ vm.runInContext(read("src/vendor/three.r187.js"), ctx, { filename: "three" });
 // the stub below was three calls behind it and every build threw
 ctx.CBZ.onAlways = ctx.CBZ.onUpdate = ctx.CBZ.on = () => {};
 vm.runInContext(read("src/world/materials.js"), ctx, { filename: "src/world/materials.js" });
-for (const f of ["src/systems/fphands.js", "src/entities/footwear.js", "src/entities/character.js", "src/entities/heritage.js"]) {
+for (const f of ["src/systems/fphands.js", "src/entities/footwear.js", "src/entities/facedata.js", "src/entities/faces.js", "src/entities/character.js", "src/entities/heritage.js"]) {
   try { vm.runInContext(read(f), ctx, { filename: f }); }
   catch (e) { if (f.includes("fphands")) console.log("  (fphands.js not loadable here: " + e.message + ")"); else throw e; }
 }
@@ -82,12 +82,11 @@ for (const id of ids) for (const b of bodies) for (const seed of ["a", "b"]) {
   check(ms.length >= 24 && ms.length <= 36, `${id}/${b.tag} mesh count ${ms.length} in the 24-36 band (+2 sole units)`);
   // face wiring (entities/character.js THE FACE)
   const f = rig.face;
-  check(f && f.eyeL && f.eyeR && f.lidUp && f.lidLow && f.lashes && f.brow && f.mouth && f.lipLow, `${id}/${b.tag} face parts present`);
-  check(f.brow.parent.parent === rig.neck && f.eyeL.parent === rig.faceNodes.near && rig.faceNodes.near.parent === rig.neck, `${id}/${b.tag} face nodes under the neck`);
-  check(f.eyeL.parent.scale.y === f.brow.parent.scale.y && f.eyeL.parent.position.y === f.brow.parent.position.y, `${id}/${b.tag} eye node and face node share one frame (outfits.js faceLine)`);
-  check(f.lashes.parent === f.lidUp, `${id}/${b.tag} lashes ride the upper lid`);
-  check(rig.mouthIn && !rig.mouthIn.cavity.visible && !rig.mouthIn.teethUp.visible && !rig.mouthIn.teethLow.visible, `${id}/${b.tag} mouth built shut`);
-  check(rig.faceRest && rig.faceRest.v2 && rig.faceRest.eyeY > 0.27 && rig.faceRest.eyeY < 0.32 && rig.faceRest.mouthY > 0.10 && rig.faceRest.mouthY < 0.14, `${id}/${b.tag} faceRest`);
+  check(f && f.eyeL && f.eyeR && f.lashes && f.brow && rig.faceNodes.farEyes, `${id}/${b.tag} face parts present`);
+  check([f.eyeL, f.eyeR, f.lashes, f.brow].every((m) => m.parent === rig.faceNodes.near) && rig.faceNodes.near.parent === rig.neck && rig.faceNodes.far.parent === rig.neck, `${id}/${b.tag} face nodes under the neck`);
+  check(rig.faceNodes.near.scale.y === rig.head.scale.y && rig.faceNodes.near.position.y === rig.head.position.y, `${id}/${b.tag} the eyes are in the head's own frame`);
+  check(rig.mouthIn && !rig.mouthIn.teethUp.visible && !rig.mouthIn.teethLow.visible, `${id}/${b.tag} mouth built shut`);
+  check(rig.faceRest && rig.faceRest.v2 && rig.faceRest.K.eye[1] / rig.faceRest.K.U[1] > 0.26 && rig.faceRest.K.eye[1] / rig.faceRest.K.U[1] < 0.32, `${id}/${b.tag} his eyes are at half his head`);
   check(rig.head.material && (rig.head.material._shared ? !!rig.head.material._cbzTint : true), `${id}/${b.tag} head wears its skin tone's shared tint, or a material of its own`);
   check(rig.skinSlots.shoes.length === 2 && rig.skinSlots.torso[0] && rig.skinSlots.arms.length === 2 && rig.skinSlots.legs.length === 2, `${id}/${b.tag} slot shapes`);
   // box parts that clothes.js paints stay true boxes with their tags
@@ -123,7 +122,7 @@ for (const id of ids) for (const b of bodies) for (const seed of ["a", "b"]) {
   check(uv.every((x) => x >= 0 && x <= 1), `${id}/${b.tag} head uv in atlas`);
   // regions
   const R = CBZ.human.regions(rig);
-  check(R.head.length === 1 && R.shoes.length === 2 && R.legsUpper.length === 2 && R.armsUpper.length === 2 && R.face.length === 7, `${id}/${b.tag} regions`);
+  check(R.head.length === 1 && R.shoes.length === 2 && R.legsUpper.length === 2 && R.armsUpper.length === 2 && R.face.length === 5, `${id}/${b.tag} regions`);
 }
 // NO PER-BODY GEOMETRY: rebuild each (heritage, body) twice with identical input
 {
@@ -136,7 +135,7 @@ for (const id of ids) for (const b of bodies) for (const seed of ["a", "b"]) {
   check(fresh.length === 0, `every geometry is a shared cache entry (${fresh.length} fresh: ${fresh.map((g) => g.type).join(",")})`);
   // different people of one form still share the head geometry (nose variant aside)
   const m1 = CBZ.human.build({ torso: 1, arms: 1, legs: 1, skin: 0x6b4a32, hair: 0x111111, nose: 1, shoes: 1, footwear: "sneaker" }), m2 = CBZ.human.build({ torso: 1, arms: 1, legs: 1, skin: 0xf0c39a, hair: 0x7a4a2e, nose: 1, shoes: 1, footwear: "sneaker" });
-  check(m1.head.geometry === m2.head.geometry || m1.faceRest.shade !== m2.faceRest.shade, "two men with one nose variant (and one shave) share one head geometry");
+  check(CBZ.faces.partsOf(m1.faceRest.id).her !== CBZ.faces.partsOf(m2.faceRest.id).her && m1.head.geometry !== m2.head.geometry, "a black man and a white one do not share a head");
   check(m1.head.material !== m2.head.material, "…but not one head material");
   check(m1.skinSlots.shoes[0].geometry === m2.skinSlots.shoes[0].geometry, "one shoe geometry per style, shared by everyone");
 }

@@ -932,6 +932,15 @@
     }
     return best ? best.handle : null;
   };
+  // A ROW ON THE DECK, not a pile in one spot: the nth load steps across the
+  // bay and then back along it, so two duffels are two duffels on camera.
+  CBZ.vehicleHoldSpot = function (h, n) {
+    const H = h && h._hold;
+    if (!H || !H.rig) return null;
+    const F = H.floor, pitch = 0.82;
+    const cols = Math.max(1, Math.floor(Math.max(0.1, F.w - 0.5) / pitch));
+    return H.rig.worldOf(F.x + ((n % cols) - (cols - 1) / 2) * pitch, F.top + 0.14, F.z - F.d / 2 + 0.7 + Math.floor(n / cols) * pitch, {});
+  };
   CBZ.vehicleHoldPut = function (target, obj) {
     if (!on() || !obj) return false;
     const h = (target && target._hold) ? target : CBZ.vehicleHoldOf(target);
@@ -939,15 +948,7 @@
     if (!H || !H.rig || !H.grp) return false;
     const grp = cargoGroup(obj);
     if (!grp) return false;
-    // A ROW ON THE DECK, not a pile in one spot: the nth load steps across the
-    // bay and then back along it, so two duffels are two duffels on camera.
-    const F = H.floor;
-    const n = H.cargo.length;
-    const pitch = 0.82;
-    const cols = Math.max(1, Math.floor(Math.max(0.1, F.w - 0.5) / pitch));
-    const lx = F.x + (((n % cols) - (cols - 1) / 2) * pitch);
-    const lz = F.z - F.d / 2 + 0.7 + Math.floor(n / cols) * pitch;
-    const w = H.rig.worldOf(lx, F.top + 0.14, lz, {});
+    const w = CBZ.vehicleHoldSpot(h, H.cargo.length);
     const root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
     if (grp.parent !== root && root) { grp.parent && grp.parent.remove(grp); root.add(grp); }
     if (obj.isObject3D) grp.position.set(w.x, w.y, w.z);
@@ -956,7 +957,7 @@
       obj.air = false; obj.carried = false;
       if (obj.vx != null) { obj.vx = 0; obj.vy = 0; obj.vz = 0; }
       grp.position.set(w.x, w.y, w.z);
-      if (grp.scale && grp.userData && grp.userData._bagScale) grp.scale.setScalar(grp.userData._bagScale);
+      if (grp.userData && grp.userData.size && CBZ.cashBags) CBZ.cashBags.fit(obj);
     }
     grp.updateMatrixWorld(true);
     return !!latchCargo(H, obj);

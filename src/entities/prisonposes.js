@@ -649,7 +649,6 @@
   function letGo(B) {
     const ch = B.n.char;
     if (CBZ.charArmTo && ch) for (const s of ["l", "r"]) if (B.hands[s].w > 0) { B.hands[s].w = 0; CBZ.charArmTo.contactRelease(ch, s); }
-    if (B.phoned) { B.phoned = false; if (CBZ.human && CBZ.human.phoneHold) CBZ.human.phoneHold.release(ch, "l"); }
     if (B.fisted) { B.fisted = false; if (ch.setHandPose) { ch.setHandPose("l", "relaxed"); ch.setHandPose("r", "relaxed"); } }
   }
   function drop(n) {
@@ -691,12 +690,13 @@
       ft.rotation.x = a; ft.rotation.y = 0; ft.rotation.z = Math.max(-0.2, Math.min(0.2, -leg.rotation.z));
     }
   }
-  const HANDS = ["l", "r"], _ph = { arm: "l", k: 1 };
+  const HANDS = ["l", "r"];
   function hands(B, ch, dt) {
     const A = CBZ.charArmTo;
     if (!A || !A.plant) return;
     for (let i = 0; i < 2; i++) {
       const s = HANDS[i], h = B.hands[s], want = B.fn && h.on ? h.k : 0;
+      if (h.w > 0 && ch._carry && CBZ.carry.busy(ch, s)) { h.w = 0; A.contactRelease(ch, s); }
       const was = h.w;
       h.w = want > h.w ? Math.min(want, h.w + dt * 7) : Math.max(want, h.w - dt * 6);
       if (h.w > 0.001) {
@@ -704,9 +704,7 @@
         h.err = r == null ? 9 : r;
       } else if (was > 0.001) A.contactRelease(ch, s);
     }
-    const PH = CBZ.human && CBZ.human.phoneHold;
-    if (B.phone && PH) { _ph.k = B.phone; PH(ch, "ear", _ph); B.phoned = true; }
-    else if (B.phoned && PH) { PH.release(ch, "l"); B.phoned = false; }
+    if (ch._carry && CBZ.carry) CBZ.carry.again(ch);          // (what he carries has the last word about the hand it is in: the receiver at his ear)
     if (B.fist && !B.fisted && ch.setHandPose) { B.fisted = true; ch.setHandPose("l", "fist"); ch.setHandPose("r", "fist"); }
   }
   function ride(dt) {

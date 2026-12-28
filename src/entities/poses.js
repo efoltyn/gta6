@@ -50,6 +50,11 @@
     if (ra) { ra.rotation.x = damp(ra.rotation.x, rx, 12, dt); ra.rotation.z = damp(ra.rotation.z, rz, 12, dt); }
     elbow(J.la, el, dt, 12); elbow(J.ra, er, dt, 12);
   }
+  // a telephone, in his own hand (entities/carry.js); dt >= 1 is the crowd's bake: the arms of it alone
+  function telephone(ch, dt, how) {
+    const C = CBZ.carry; if (!C) return crowdArms(ch, dt, -0.05, 0.08, -0.55, -0.42, -0.15, -2.35);
+    if (dt >= 1) C.still(ch, how, "r"); else C.phone(ch, how);
+  }
   // rhythmic body weight shift for dance/groove poses: bob (negative = knee dip),
   // lateral hip/torso sway, forward lean, slight shoulder yaw, and subtle head nod.
   // Works for both live rigs (animChar calls lockCharacterHips at the end) and
@@ -150,46 +155,29 @@
   // the placard's grip in the body frame (rig units): the stick a forearm out
   // in front of the chest, the left fist below shoulder line, the right above it
   const PLACARD = { z: 0.50, lo: -0.32, hi: -0.04 };
-  const _plA = new THREE.Quaternion(), _plB = new THREE.Quaternion(), _Z = new THREE.Vector3(0, 0, 1);
-  /* ---- A CIGARETTE. People outside an office and by a wall raised a hand to their
-     faces every five seconds, two hands' breadth from the mouth and with nothing in
-     it. The fist goes to the mouth itself (the lips of THIS face), and the first time it
-     is there the cigarette is laid into it, filter at the lips: so the filter is at
-     his mouth every time his hand is. (He begins with his hand on its way up.) */
-  // the right arm with the fist at the lips (shoulder x, twist, out; elbow) and with it at the waist. The first was searched
-  // for on the drawn body: the grip 4.6 cm in front of the lips, no skin in the face, the elbow 9 cm under the shoulder.
-  const SMK_UP = [-1.386, 0.447, 0.317, -2.134], SMK_LOW = [-0.30, 0.06, -0.20, -0.95];
-  const CIG = 0.125, _mo = new THREE.Vector3(), _mA = new THREE.Vector3(), _mX = new THREE.Vector3(), _mY = new THREE.Vector3(), _mM = new THREE.Matrix4(), _mI = new THREE.Matrix4();
+  const _Z = new THREE.Vector3(0, 0, 1);
+  /* ---- A CIGARETTE, between the first two fingers of the right hand (entities/carry.js cig), its filter at its own
+     origin: his hand brings that to his lips (carry.raise). */
+  const CIG = { L: 0.092, r: 0.0042, HOLD: { kg: 0.002, how: "cig", r: 0.0042, grip: [0, 0.026, 0], box: [0.009, 0.092, 0.009], mid: [0, 0.046, 0] } };
   function mouthAt(ch, out) { const R = ch.faceRest; ch.neck.updateMatrix(); return out.set(0, R.mouthY, R.lipZ + 0.004).applyMatrix4(ch.neck.matrix); }
-  function smokeArm(ch, dt, up) {
-    const s = sideOf(ch, "r"); if (!ch.neck || !ch.faceRest || !ch.body || !ch.parts) return false;
-    const la = ch.parts && ch.parts.la, J = ch.low || {}, u = up * up * (3 - 2 * up);
-    if (la) { la.rotation.x = damp(la.rotation.x, -0.05, 12, dt); la.rotation.z = damp(la.rotation.z, 0.08, 12, dt); } elbow(J.la, -0.2, dt, 12);
-    const ra = ch.parts.ra; if (!ra) return false;
-    const L = function (k) { return SMK_LOW[k] + (SMK_UP[k] - SMK_LOW[k]) * u; };
-    ra.rotation.x = damp(ra.rotation.x, L(0), 16, dt); ra.rotation.y = damp(ra.rotation.y, L(1) * -s, 16, dt); ra.rotation.z = damp(ra.rotation.z, L(2) * -s, 16, dt); elbow(J.ra, L(3), dt, 16);
-    return true;
-  }
   let cigG = null, cigM = null, embG = null, embM = null;
   function light(ch) {
-    const sock = ch.sockets && ch.sockets.rightHand, ra = ch.parts && ch.parts.ra, lo = ch.low && ch.low.ra; if (!sock || !ra || !lo) return null;
+    if (!CBZ.carry || CBZ.carry.busy(ch, "r")) return null;
     if (!cigG) {
-      const part = function (r, y0, y1, c) { const g = new THREE.CylinderGeometry(r, r, y1 - y0, 6, 1, false); g.translate(0, (y0 + y1) / 2, 0); const n = g.attributes.position.count, C = new Float32Array(n * 3); for (let i = 0; i < n; i++) { C[i * 3] = c[0]; C[i * 3 + 1] = c[1]; C[i * 3 + 2] = c[2]; } g.setAttribute("color", new THREE.BufferAttribute(C, 3)); return g; };
-      const a = [part(0.0066, 0, 0.034, [0.62, 0.33, 0.12]), part(0.0064, 0.034, CIG - 0.012, [0.93, 0.92, 0.88]), part(0.0062, CIG - 0.012, CIG - 0.003, [0.30, 0.29, 0.28])], U = THREE.BufferGeometryUtils || CBZ.BGU;
-      const mg = U && (U.mergeGeometries || U.mergeBufferGeometries); cigG = mg ? mg(a) : a[1]; cigM = new THREE.MeshLambertMaterial({ vertexColors: true }); cigM._shared = true;
-      embG = new THREE.SphereGeometry(0.0068, 6, 4); embM = new THREE.MeshBasicMaterial({ color: 0xff5a1c }); embM._shared = true;
+      const P = [], N = [], C = [], round = function (i) { const a = i / 7 * Math.PI * 2; return [Math.sin(a), Math.cos(a)]; };
+      const v = function (x, y, z, nx, ny, nz, c) { P.push(x, y, z); N.push(nx, ny, nz); C.push(c[0], c[1], c[2]); };
+      const part = function (r, y0, y1, c) { for (let i = 0; i < 7; i++) { const p = round(i), q = round(i + 1); for (const e of [[p, y0], [q, y0], [q, y1], [p, y0], [q, y1], [p, y1]]) v(e[0][0] * r, e[1], e[0][1] * r, e[0][0], 0, e[0][1], c); } };
+      const L = CIG.L, r = CIG.r; part(r * 1.03, 0, 0.025, [0.66, 0.38, 0.16]); part(r, 0.025, L - 0.010, [0.93, 0.92, 0.88]); part(r * 0.96, L - 0.010, L - 0.001, [0.33, 0.32, 0.31]);
+      for (let i = 0; i < 7; i++) for (const e of [[0, 0], round(i + 1), round(i)]) v(e[0] * r, 0, e[1] * r, 0, -1, 0, [0.80, 0.76, 0.66]);
+      cigG = new THREE.BufferGeometry(); cigG.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); cigG.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); cigG.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); cigG._shared = true;
+      cigM = new THREE.MeshLambertMaterial({ vertexColors: true }); cigM._shared = true; embG = new THREE.SphereGeometry(r * 1.02, 7, 4); embG._shared = true; embM = new THREE.MeshBasicMaterial({ color: 0xff5a1c }); embM._shared = true;
     }
-    // (his fist is at his mouth now, as it was drawn: the arm's range has had its say)
-    ch.body.updateWorldMatrix(true, true); sock.updateWorldMatrix(true, false);
-    mouthAt(ch, _mo); const w = ch.body.matrixWorld; _mo.applyMatrix4(w); _mA.set(0.34 * sideOf(ch, "r"), -0.12, 1).transformDirection(w);
-    // (from the lips out through the hand that holds it)
-    if (gripAt(ch, "r", _mX)) { _mX.sub(_mo).normalize(); const a = _mX.dot(_mA); if (a > 0.2) _mA.lerp(_mX, a > 0.6 ? 1 : 0.6).normalize(); } _mX.set(0, 1, 0).cross(_mA).normalize(); _mY.crossVectors(_mX, _mA).normalize();
-    const k = w.getMaxScaleOnAxis(); _mM.makeBasis(_mX.multiplyScalar(k), _mA.multiplyScalar(k), _mY.multiplyScalar(k)).setPosition(_mo); _mI.copy(sock.matrixWorld).invert().multiply(_mM);
-    const root = new THREE.Group(), body = new THREE.Mesh(cigG, cigM), ember = new THREE.Mesh(embG, embM); body.name = "cigarette"; ember.name = "ember"; ember.position.y = CIG - 0.003; body.castShadow = ember.castShadow = false; root.add(body, ember); _mI.decompose(root.position, root.quaternion, root.scale); sock.add(root);
+    const root = new THREE.Group(), body = new THREE.Mesh(cigG, cigM), ember = new THREE.Mesh(embG, embM); body.name = "cigarette"; ember.name = "ember"; ember.position.y = CIG.L - 0.002; body.castShadow = ember.castShadow = false; root.add(body, ember); root.userData.hold = CIG.HOLD;
+    if (!CBZ.carry(ch, root, { side: "r", onDrop: function (o) { if (o.parent) o.parent.remove(o); return true; } })) return null;
     return (ch._cig = { root: root, ember: ember, n: null });
   }
   // (animChar: he does something else with that hand)
-  CBZ.cigOut = function (ch) { const c = ch && ch._cig; if (ch) ch._cigA = null; if (!c) return; if (c.root.parent) c.root.parent.remove(c.root); ch._cig = null; };
+  CBZ.cigOut = function (ch) { const c = ch && ch._cig; if (!c) return; ch._cig = null; if (CBZ.carry.has(ch, c.root)) CBZ.carry.drop(ch, c.root, { leave: true }); if (c.root.parent) c.root.parent.remove(c.root); };
   // the body's own measures (rig units, body frame)
   function M(ch) {
     const S = ch.torsoShape, P = ch.profile || {};
@@ -303,12 +291,13 @@
           0.95 * s, 0.08, 0.28, -0.26 * s, 0.14, 0.95);
       } else {
         const w = Math.sin(t * (hype ? 7.0 : 2.2) + ph) * (hype ? 0.22 : 0.08);
-        const gx = s * (0.34 - w * 0.12);
-        const gy = m.sh + 0.08 + (hype ? 0.08 * Math.abs(Math.sin(t * 7.0 + ph)) : 0);
-        gripPole(ch, "r", gx, gy, 0.52, 12, dt,
+        // (before his shoulder, the elbow down at his ribs, the pole a little back over him)
+        const gx = s * (0.33 - w * 0.12);
+        const gy = m.sh - 0.16 + (hype ? 0.10 * Math.abs(Math.sin(t * 7.0 + ph)) : 0);
+        gripPole(ch, "r", gx, gy, 0.44, 12, dt,
           0.95 * s * Math.cos(w) - 0.08 * Math.sin(w),
           0.08 * Math.cos(w) + 0.95 * s * Math.sin(w),
-          0.28, -0.26 * s, 0.16, 0.95);
+          0.28, -0.26 * s, 0.36, 0.90);
         const la = ch.parts && ch.parts.la, J = ch.low || {};
         if (la) { la.rotation.x = damp(la.rotation.x, -0.1, 10, dt); la.rotation.z = damp(la.rotation.z, ch.armOutZ != null ? ch.armOutZ : 0.105, 10, dt); la.rotation.y = damp(la.rotation.y, 0, 10, dt); }
         elbow(J.la, -0.25, dt, 10);
@@ -341,41 +330,19 @@
       const beat = b0 * b0 * (3 - 2 * b0);              // eased, no kink at the bottom of the beat
       crowdArms(ch, dt, -0.15, ch.armOutZ || 0.08, -2.25 - beat * 0.6, -0.12, -0.35, -1.1 + beat * 0.9);
     },
-    // THE BULLHORN (a protest's leaders, city/mob.js): the right fist round
-    // the handle at the mouth, the horn out in front of the face; the free
-    // arm punches the beat of the chant. The prop (president_public.js
-    // giveBullhorn: origin = the grip, +z = the horn's mouth) rides the fist.
+    // THE BULLHORN (a protest's leaders, city/mob.js), at his mouth in the right hand (entities/carry.js horn);
+    // the free arm punches the beat of the chant
     pubBullhorn(ch, dt, speed) {
       ch._pubT = (ch._pubT || 0) + dt;
-      const m = M(ch);
-      const b0 = Math.max(0, Math.sin(ch._pubT * 5 + (ch._pubPh || 0)));
-      const beat = b0 * b0 * (3 - 2 * b0);
-      const J = ch.low || {};
+      const b0 = Math.max(0, Math.sin(ch._pubT * 5 + (ch._pubPh || 0))), beat = b0 * b0 * (3 - 2 * b0), J = ch.low || {}, la = ch.parts && ch.parts.la;
       if (!(speed > 0.2)) {
-        const la = ch.parts && ch.parts.la;
         if (la) { la.rotation.x = damp(la.rotation.x, -1.55 - beat * 0.75, 12, dt); la.rotation.z = damp(la.rotation.z, 0.14, 12, dt); la.rotation.y = damp(la.rotation.y, 0, 12, dt); }
         elbow(J.la, -1.0 + beat * 0.8, dt, 12);
       }
-      if (!m || !ch.body) { const ra = ch.parts && ch.parts.ra; if (ra) { ra.rotation.x = damp(ra.rotation.x, -1.5, 12, dt); ra.rotation.z = damp(ra.rotation.z, -0.35, 12, dt); } elbow(J.ra, -2.0, dt, 12); return; }
-      gripPole(ch, "r", sideOf(ch, "r") * 0.05, m.sh + 0.24, 0.30, 14, dt);
-      const pr = ch._pubProp;
-      if (pr && pr.parent && gripAt(ch, "r", _ikW)) {
-        pr.parent.updateWorldMatrix(true, false);
-        pr.position.copy(pr.parent.worldToLocal(_ikW));
-        ch.body.getWorldQuaternion(_plA); pr.parent.getWorldQuaternion(_plB);
-        pr.quaternion.copy(_plB.invert().multiply(_plA));
-      }
+      const C = CBZ.carry; if (dt >= 1 && C && !C.busy(ch, "r")) { const m = C.model("bullhorn"); if (m) C.still(ch, "horn", "r", m.userData.hold); }      // (the crowd's bake)
     },
-    // FILMING: a phone held up in front of the face, screen to the eyes,
-    // the other arm easy (a fight in the street, a crowd's ring round it)
-    film(ch, dt) {
-      const m = M(ch), J = ch.low || {};
-      const la = ch.parts && ch.parts.la;
-      if (la) { la.rotation.x = damp(la.rotation.x, -0.1, 10, dt); la.rotation.z = damp(la.rotation.z, 0.08, 10, dt); }
-      elbow(J.la, -0.3, dt, 10);
-      if (!m || !ch.body) { const ra = ch.parts && ch.parts.ra; if (ra) { ra.rotation.x = damp(ra.rotation.x, -1.45, 12, dt); ra.rotation.z = damp(ra.rotation.z, -0.2, 12, dt); } elbow(J.ra, -1.1, dt, 12); return; }
-      gripPole(ch, "r", sideOf(ch, "r") * 0.08, m.sh + 0.16, 0.44, 12, dt);
-    },
+    // FILMING (a fight in the street, a crowd's ring round it)
+    film(ch, dt) { telephone(ch, dt, "film"); },
     // ---- THE STREET'S ARMS (city/streetlife.js). People on a pavement talk
     // with their hands, hold a phone to the ear, smoke outside the office.
     // Rows here for the same reason as the crowd's: crowdgpu.js BAKES them, so
@@ -397,22 +364,17 @@
       if (ra) { ra.rotation.x = damp(ra.rotation.x, -0.62, 12, dt); ra.rotation.z = damp(ra.rotation.z, -0.16, 12, dt); }
       elbow(J.ra, -1.2, dt, 12);
     },
-    // a phone held to the right ear, the left arm easy
     // the right fist up beside the shoulder, its back to whoever it is meant for
     finger(ch, dt) {
       const ra = ch.parts && ch.parts.ra, J = ch.low || {};
       if (ra) { ra.rotation.x = damp(ra.rotation.x, -1.42, 13, dt); ra.rotation.y = damp(ra.rotation.y, 0, 13, dt); ra.rotation.z = damp(ra.rotation.z, -0.34, 13, dt); }
       elbow(J.ra, -1.72, dt, 13);
     },
-    phone(ch, dt) {
-      crowdArms(ch, dt, -0.05, 0.08, -0.55, -0.42, -0.15, -2.35);
-    },
-    // walking on the phone: the right hand stays at the ear, the left swings
-    phoneWalk(ch, dt) {
-      const ra = ch.parts && ch.parts.ra, J = ch.low || {};
-      if (ra) { ra.rotation.x = damp(ra.rotation.x, -0.55, 12, dt); ra.rotation.z = damp(ra.rotation.z, -0.42, 12, dt); }
-      elbow(J.ra, -2.35, dt, 12);
-    },
+    // on the telephone, standing or on his way
+    phone(ch, dt) { telephone(ch, dt, "ear"); },
+    phoneWalk(ch, dt) { telephone(ch, dt, "ear"); },
+    // walking with his eyes on it
+    readWalk(ch, dt) { telephone(ch, dt, "read"); },
     // DEAF: something went off beside him. Both hands flat on the ears, elbows
     // out, walking or standing (city/peds.js cityDeafen)
     ears(ch, dt) {
@@ -438,13 +400,12 @@
     // seconds, rests at the waist between
     smoke(ch, dt) {
       ch._pubT = (ch._pubT || 0) + dt;
-      const t = ((ch._pubT + (ch._pubPh || 0)) % 5.2) / 5.2;
-      const up = t < 0.12 ? t / 0.12 : t < 0.32 ? 1 : t < 0.44 ? 1 - (t - 0.32) / 0.12 : 0;
-      if (dt < 1 && !ch._cig) { if (ch._cigA !== ch.pose) { ch._cigA = ch.pose; ch._pubT = -(ch._pubPh || 0); } else if (t > 0.20 && t < 0.31) light(ch); }
-      if (!smokeArm(ch, dt, up)) { crowdArms(ch, dt, -0.05, 0.08, -0.35 - up * 0.45, -0.2 - up * 0.2, -0.2, -0.85 - up * 1.45); return; }
-      if (dt >= 1) return;                                 // (the crowd's bake: the arm, not the cigarette)
-      const c = ch._cig; if (!c) return;
-      c.ember.scale.setScalar(t > 0.14 && t < 0.31 ? 1.45 : 1);                       // (it glows while he draws on it)
+      const t = ((ch._pubT + (ch._pubPh || 0)) % 5.2) / 5.2, up = t < 0.12 ? t / 0.12 : t < 0.32 ? 1 : t < 0.44 ? 1 - (t - 0.32) / 0.12 : 0;
+      if (dt >= 1) { if (CBZ.carry) CBZ.carry.still(ch, "cig", "r", CIG.HOLD, up * up * (3 - 2 * up)); return; }                       // (the crowd's bake: the arm, not the cigarette)
+      if (!CBZ.carry || !CBZ.carry.busy(ch, "l")) { const la = ch.parts && ch.parts.la, J = ch.low || {}; if (la) { la.rotation.x = damp(la.rotation.x, -0.05, 12, dt); la.rotation.z = damp(la.rotation.z, 0.08, 12, dt); } elbow(J.la, -0.2, dt, 12); }
+      if (ch._cig && !CBZ.carry.has(ch, ch._cig.root)) ch._cig = null;                     // (knocked out of his hand)
+      const c = ch._cig || light(ch); if (!c) return;
+      CBZ.carry.raise(ch, c.root, up); c.ember.scale.setScalar(t > 0.14 && t < 0.31 ? 1.25 : 0.96);                                    // (it glows while he draws on it)
       const cam = CBZ.camera; c.root.getWorldPosition(_ikW); const near = !cam || cam.position.distanceToSquared(_ikW) < 20 * 20; c.root.visible = near;
       // and out it comes, a breath after the hand is down
       const n = Math.floor((ch._pubT + (ch._pubPh || 0)) / 5.2 + 0.52);
@@ -554,6 +515,7 @@
   POSES.foldarms.twist = true;           // owns shoulder twist (animChar leaves rotation.y to it)
   POSES.pubPlacard.twist = true;
   POSES.ears.carry = true; POSES.gasp.carry = true;
+  for (const p of [POSES.talkWalk, POSES.phoneWalk, POSES.readWalk]) { p.carry = true; p.oneArm = "r"; }
   POSES.pubPlacard.carry = true;
   POSES.pubFlag.twist = true;
   POSES.pubFlag.carry = true;
@@ -571,8 +533,8 @@
      parade. The weight goes over ONE leg; that hip comes up and out over the
      foot, the other knee gives and its foot stands a little in front, turned
      out; and after a while he changes legs. What the hands do meanwhile is the
-     man himself: ch.standWay names a row of STANDS, and city/tells.js deals the
-     rows by temper, age and purse.
+     man himself: ch.standWay names a row of STANDS, dealt once a person (wayOf:
+     city/tells.js in the city, CBZ.walkStyle.know everywhere else).
        w      how much of the weight goes over (1 = all of it)
        still  seconds until he changes legs, about
        out    each foot that much further out, body units
@@ -591,6 +553,24 @@
     you: { w: 0.8, still: 18, from: 2.5 },
     belt: { w: 0.7, still: 22, out: 0.03, pose: "handsBelt" },
   };
+  // WHO STANDS HOW, by his years, sex, temper and purse (h: his own dice, 0..1)
+  const WHO = {
+    kid:     [["easy", 0.62], ["pocket", 0.14], ["back", 0.14], ["front", 0.10]],
+    oldMan:  [["back", 0.46], ["front", 0.18], ["pocket", 0.14], ["folded", 0.10], ["easy", 0.12]],
+    oldWoman:[["front", 0.50], ["folded", 0.20], ["easy", 0.20], ["back", 0.10]],
+    broke:   [["pockets", 0.60], ["folded", 0.22], ["easy", 0.18]],
+    hot:     [["wide", 0.40], ["folded", 0.28], ["hip", 0.14], ["pockets", 0.18]],
+    manMid:  [["folded", 0.28], ["pocket", 0.24], ["pockets", 0.18], ["easy", 0.16], ["hip", 0.14]],
+    womanMid:[["folded", 0.30], ["hip", 0.28], ["easy", 0.22], ["pocket", 0.20]],
+    manMild: [["easy", 0.28], ["pocket", 0.24], ["pockets", 0.18], ["front", 0.14], ["back", 0.16]],
+    womanMild:[["easy", 0.28], ["front", 0.28], ["folded", 0.16], ["hip", 0.14], ["pocket", 0.14]],
+  };
+  function wayOf(h, q) {
+    const age = q.age || 0, hot = q.hot || 0, f = q.f;
+    const row = q.kid || (age > 0 && age < 13) ? "kid" : age >= 55 ? (f ? "oldWoman" : "oldMan") : hot >= 0.55 ? "hot" : q.broke ? "broke" : hot >= 0.3 ? (f ? "womanMid" : "manMid") : (f ? "womanMild" : "manMild");
+    for (const w of WHO[row]) if ((h -= w[1]) < 0) return w[0];
+    return "easy";
+  }
   // HANDS THAT ARE PUT SOMEWHERE ON HIMSELF. Where the wrist goes (body units; m: his
   // measures, s: +1 the left arm, -1 the right), the way from there up the forearm, and
   // how the hand lies: [its back, its fingers]. Solved once per body (charArmTo: his own
@@ -704,6 +684,39 @@
     armsTo(ch, dt, 12, 0.07, -0.05, 0.215 + roll, -0.38 - roll * 0.4, 0.07, 0.05, -0.215 + roll, -0.38 + roll * 0.4);
   };
   POSES.swagger.twist = true;
+  /* EXERCISE (entities/npclife.js work): knee bends, ten of them and a breather, the arms
+     coming up in front as he goes down; and stretching: over to one side and the other with
+     an arm overhead, the arms round in circles, the trunk turned left and right. His own
+     dice (ch._wsR) say where in it he is, so no two are at the same count. */
+  const _ez = (k) => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
+  POSES.squats = function (ch, dt) {
+    ch._pubT = (ch._pubT || 0) + dt;
+    const T = 2.5, t = (ch._pubT + (ch._wsR || 0) * 60) % (T * 10 + 7), on = t < T * 10, k = on ? 0.5 - 0.5 * Math.cos(t / T * 2 * Math.PI) : 0, puff = on ? 0 : Math.sin((t - T * 10) * 3.4) * 0.03;
+    ch._sqK = _ez(k);
+    armsTo(ch, dt, 11, -0.06 - 1.34 * k, -0.05, 0.11 - 0.06 * k, -0.24 + 0.1 * k + puff, -0.06 - 1.34 * k, 0.05, -0.11 + 0.06 * k, -0.24 + 0.1 * k + puff);
+    if (ch.neck) ch.neck.rotation.x = damp(ch.neck.rotation.x || 0, -0.16 * k, 10, dt);
+  };
+  POSES.squats.twist = true;
+  POSES.squats.crouch = (ch) => ch._sqK || 0;
+  POSES.stretch = function (ch, dt) {
+    ch._pubT = (ch._pubT || 0) + dt;
+    const t = (ch._pubT + (ch._wsR || 0) * 60) % 19;
+    if (t < 8) {                                  // side to side, one arm over the head, the other on the hip
+      const u = (t % 4) / 4, s = t < 4 ? 1 : -1, k = _ez(Math.min(u / 0.28, (1 - u) / 0.22)), up = -3.0 * k, tw = 1.35 * k, over = -0.22 - 0.62 * k, back = 0.46 * k - 0.05, out = 0.12 + 0.46 * k, bent = -0.24 - 1.30 * k;
+      if (s > 0) armsTo(ch, dt, 7, up, -tw, 0.1 - 0.1 * k, over, back, 0.5 * k, -out, bent);
+      else armsTo(ch, dt, 7, back, -0.5 * k, out, bent, up, tw, 0.1 * k - 0.1, over);
+      crowdWeight(ch, dt, 0, s * 0.36 * k, 0.02, 0, 0.05);
+    } else if (t < 13) {                          // round and round
+      const w = (t - 8) * 3.6, k = _ez(Math.min((t - 8) / 0.7, (13 - t) / 0.7)), c = Math.cos(w) * 0.30, q = Math.sin(w) * 0.30;
+      armsTo(ch, dt, 10, q * k - 0.05, 0, (1.42 + c) * k + 0.1, -0.16, q * k - 0.05, 0, -(1.42 + c) * k - 0.1, -0.16);
+      crowdWeight(ch, dt, 0, 0, 0, 0, 0);
+    } else {                                      // the trunk turned, the arms before the chest
+      const w = (t - 13) / 6, k = _ez(Math.min(w / 0.14, (1 - w) / 0.14)), y = Math.sin(w * 6 * Math.PI) * 0.62 * k;
+      armsTo(ch, dt, 9, -1.05 * k, -0.5 * k, 0.42 * k + 0.1, -1.75 * k - 0.2, -1.05 * k, 0.5 * k, -0.42 * k - 0.1, -1.75 * k - 0.2);
+      crowdWeight(ch, dt, 0, 0, 0.02, y, 0);
+    }
+  };
+  POSES.stretch.twist = true;
   // (held by people who only wait: their weight is on one leg as well)
   for (const k of ["foldarms", "phone", "smoke", "talk", "film", "pockets", "pocket", "handHip", "handsFront", "handsBack", "handsBelt", "swagger"]) POSES[k].wait = true;
 
@@ -713,13 +726,14 @@
   function standStep(ch, dt, idle, free) {
     if (CBZ.now - ch._wtAt > 250) standClear(ch, 0);                    // (he was sitting, down, or carried since: he begins again)
     ch._wtAt = CBZ.now;
-    const W = STANDS[ch.standWay] || STANDS.easy, t = ch._stT = idle ? (ch._stT || 0) + dt : 0;
+    // (who spins on his heel is not at rest, and who has only just stopped keeps his arms for a second or two)
+    const W = STANDS[ch.standWay] || STANDS.easy, turns = ch._gv && Math.abs(ch._gv.yawRate) > 1.8, t = ch._stT = idle && !turns ? (ch._stT || 0) + dt : 0;
     if (!(t > (W.from || 0.45))) ch._wtS = 0;
     else if (!ch._wtS || (ch._wtN -= dt) < 0) { ch._wtS = ch._wtL = -(ch._wtL || ch.standSide || 1); ch._wtN = W.still * (0.6 + 0.8 * frac((ch.breath || 0) * 7.13)); }
     const to = ch._wtS * W.w, was = ch._wt || 0, most = (idle ? 0.95 : 5) * dt;
     ch._wt = dt >= 1 ? to : was + Math.max(-most, Math.min(most, to - was));
     ch._wtO = ch._wtS ? W.out || 0 : 0;
-    return free && W.pose && ch.standWay && t > 0.6 ? POSES[W.pose] : null;
+    return free && W.pose && ch.standWay && t > 0.8 + 1.8 * frac((ch._wsR || 0.4) * 7.3) ? POSES[W.pose] : null;
   }
   // his hands are his own again (animChar, once a frame while they are not)
   function handsBackAgain(ch, dt) { if (CBZ.now !== ch._stHf && ch._stA) handsTurn(ch, ch._stA, ch.aimingPose || ch.carryPose ? 0 : Math.max(0, ch._stHk - dt * 5)); }
@@ -727,7 +741,7 @@
   function standClear(ch, side) {
     if (ch._stHk > 0 && ch._stA) handsTurn(ch, ch._stA, 0);
     const W = side ? STANDS[ch.standWay] : null;
-    ch._stT = W ? 1 : 0; ch._wtS = W ? side : 0; ch._wtL = side || ch._wtL; ch._wtN = W ? W.still : 0; ch._wt = W ? side * W.w : 0; ch._wtO = W ? W.out || 0 : 0;
+    ch._stT = W ? 9 : 0; ch._wtS = W ? side : 0; ch._wtL = side || ch._wtL; ch._wtN = W ? W.still : 0; ch._wt = W ? side * W.w : 0; ch._wtO = W ? W.out || 0 : 0;
   }
   /* ---- ONE HAND GOES WITH THE WORDS ---------------------------------------------
      Whoever speaks near you uses a hand (systems/speech.js says what kind of thing it
@@ -759,11 +773,11 @@
     tell:     { hand: "open", a: K(0.27, 0.29, 0.13, [0.35, 0.05, -0.93], [0.75, -0.62, 0.05, -0.1, 0.12, 1]), b: K(0.23, 0.39, 0.22, [0.38, -0.20, -0.9], [0.75, -0.62, 0.05, -0.1, 0.18, 1]), beat: (u) => 0.15 + 0.85 * Math.max(pulse(u % 0.95, 0.05, 0.38), 0.6 * pulse(u % 0.95, 0.50, 0.30)) },
   };
   // which arm: not the one that is full, in a pocket or in plaster; else the right
-  const ARM_HAS = { phone: -1, smoke: -1, film: -1, showPicture: -1, pubBullhorn: -1, tend: 2, deal: 2, table: 0, ears: 2, gasp: -1, coverHead: 2, carryBox: 2, carryPart: 2, pubPlacard: 2, pubFlag: -1, pubFlagCarry: -1 };
+  const ARM_HAS = { phone: -1, smoke: -1, film: -1, pubBullhorn: -1, tend: 2, deal: 2, table: 0, ears: 2, gasp: -1, coverHead: 2, pubPlacard: 2, pubFlag: -1, pubFlagCarry: -1 };
   function speakArm(ch) {
     const p = ch.pose && ARM_HAS[ch.pose], one = ch._stHk > 0 && ch._stA && !(ch._stA.la && ch._stA.ra) ? (ch._stA.la ? 1 : -1) : 0;
     if (p === 2) return 0;
-    let no = p || one; const H = ch.handCarry; if (H) no = H.side === "r" ? -1 : 1;
+    let no = p || one; if (ch._carry) { const l = CBZ.carry.busy(ch, "l"), r = CBZ.carry.busy(ch, "r"); if (l && r) return 0; if (l || r) no = r ? -1 : 1; }
     if (ch.badArm) no = ch.badArm;
     return no === -1 ? 1 : -1;
   }
@@ -811,7 +825,7 @@
   }
   CBZ.sayHand = { on: sayOn, off: sayOff, KINDS: SAYING };
 
-  CBZ.stands = { WAYS: STANDS, step: standStep, handsOff: handsBackAgain, clear: standClear };
+  CBZ.stands = { WAYS: STANDS, wayOf, step: standStep, handsOff: handsBackAgain, clear: standClear };
 
   // contract-vocabulary aliases so packages/ped brains can name poses naturally
   POSES.handsOnTable = POSES.table;
@@ -821,6 +835,8 @@
   POSES.groove = POSES.danceB;
 
   CBZ.charPoses = POSES;
+  // his measures with the edges of what he wears; the lips of this face; the arm that hangs (entities/carry.js)
+  CBZ.charMeasure = measured; CBZ.charMouthAt = mouthAt; CBZ.charArmRest = armRest;
   // where a rig's fist grip is, world (crowdgpu.js measures a held prop's
   // place from the bake rig with it, so the instanced copy holds it there)
   CBZ.charGripAt = function (ch, arm, out) { return gripAt(ch, arm, out) ? out : null; };

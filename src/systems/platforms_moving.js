@@ -345,6 +345,13 @@
     }
     return top;
   };
+  // Is he on a deck that can sail or drive off with him? (not a flyover, which is this file's kind of floor too: spec.fixed)
+  CBZ.mpSails = function (x, z, y) {
+    if (!CF.MOVING_PLATFORMS || !nDeck || !activeMode()) return false;
+    let top = -Infinity, on = null;
+    for (let i = 0; i < rigs.length; i++) { const r = rigs[i]; if (!r.active || r.detached || !r.decks) continue; const t = rigTopAt(r, r.pose, x, z, y + 0.3); if (t > top) { top = t; on = r; } }
+    return !!on && on.riders && !on.fixed && top > y - 0.6;
+  };
 
   // ============================================================
   //  SEAM 2 — systems/physics.js collide()
@@ -683,6 +690,7 @@
   //         off  true = stowed (not a floor yet); flip it live via handle.deck()
   //     walls  [{x, z, w, d, y0, y1}]     LOCAL-space solid boxes (optional)
   //     riders  true    carry standing bodies                (default true)
+  //     fixed   false   it never moves: a flyover. A dead man on it is solved like one on any ground (ragdollDie)
   //     yaw     true    revolve riders about the pivot       (default true)
   //     camYaw  false   ALSO rotate the player's camera yaw  (default FALSE)
   //     bodyYaw true    rotate the rider's body facing       (default true)
@@ -776,6 +784,7 @@
       scratch: fn ? { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 } : null,
       decks: decks, walls: walls,
       riders: spec.riders !== false,
+      fixed: spec.fixed === true,
       yaw: spec.yaw !== false,
       camYaw: spec.camYaw === true,
       bodyYaw: spec.bodyYaw !== false,

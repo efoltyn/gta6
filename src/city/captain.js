@@ -500,25 +500,11 @@
     legs.position.y = 0.39; grp.add(legs);
     const top = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.06, 0.66), cm(0x6f5a3c));
     top.position.y = 0.81; grp.add(top);
-    // the chart itself — one-shot canvas (ctx.canvasTex's exact shape),
-    // deterministic strokes off hash01 so every client draws the same sea.
+    // the chart itself: the water he is about to sail, sounded from its own bed
+    // (world/water_dash.js), with the harbour in the middle of it.
     try {
-      const cv = document.createElement("canvas"); cv.width = 256; cv.height = 176;
-      const cc = cv.getContext("2d");
-      cc.fillStyle = "#e8dfc8"; cc.fillRect(0, 0, 256, 176);
-      cc.strokeStyle = "#7d94a6"; cc.lineWidth = 2;
-      for (let i = 0; i < 5; i++) {
-        cc.beginPath();
-        for (let x = 0; x <= 256; x += 16) {
-          const y = 30 + i * 28 + h01(x, i, 771) * 18;
-          if (x === 0) cc.moveTo(x, y); else cc.lineTo(x, y);
-        }
-        cc.stroke();
-      }
-      cc.fillStyle = "#31506b"; cc.font = "bold 13px monospace";
-      cc.fillText("CAPE HARBOR APPROACHES", 12, 18);
-      cc.fillStyle = "#8a2f2f";
-      for (let i = 0; i < 7; i++) cc.fillText(String(3 + ((h01(i, 9, 772) * 40) | 0)), 18 + i * 34, 150);
+      const cv = document.createElement("canvas"); cv.width = 640; cv.height = 427;
+      if (CBZ.waterDash) CBZ.waterDash.paper(cv.getContext("2d"), 640, 427, { x: car.pos.x, z: car.pos.z, R: 1100, title: "GANG CITY HARBOR" });
       const tex = new THREE.CanvasTexture(cv);
       const chart = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.56),
         new THREE.MeshLambertMaterial({ map: tex }));
@@ -742,7 +728,13 @@
       if (rec) { rec.mesh.visible = true; if (fishRods.indexOf(rec) < 0) fishRods.push(rec); }
     } else {
       p._captFishing = false;
-      for (const r of fishRods) if (r.ped === p && r.mesh) r.mesh.visible = false;
+      // (out of his hands, not only out of sight: his arms would go on holding it)
+      for (let i = fishRods.length - 1; i >= 0; i--) {
+        const r = fishRods[i]; if (r.ped !== p) continue;
+        fishRods.splice(i, 1); if (!r.mesh) continue;
+        if (CBZ.carry) CBZ.carry.drop(p.char, r.mesh, { leave: true });
+        if (r.mesh.parent) r.mesh.parent.remove(r.mesh);
+      }
       const R = roster();
       const st = p._captStation || R[R.length - 1].st;
       stationPed(p, st, !!p._captSit);

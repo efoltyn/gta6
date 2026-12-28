@@ -8,9 +8,8 @@
    Plain node, no browser, no captures. Runs the REAL three.js r128 + rig +
    weapon kit and appearances + actorweapons + holsterprops + gunhands (third
    person: animChar and every onAlways pass in the game's order, the reload
-   clock driven exactly as fpsmode drives fps.reloading), and fpsmode's own
-   first-person arm block (fitOffHand + fpReloadHands + poseFpArms, cut out
-   by their markers like tools/fp-hands-check.mjs), for every gun.
+   clock driven exactly as fpsmode drives fps.reloading), and the game's own
+   first-person viewmodel (tools/lib/viewmodel-node.mjs), for every gun.
 
    Per gun, both views, it walks one full reload (and the bolt gun's cycle
    between shots) and asserts at the path's key moments — every dwell row of
@@ -34,6 +33,7 @@
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { fakeDocument } from "./lib/fake-canvas.mjs";
+import { loadViewmodel } from "./lib/viewmodel-node.mjs";
 
 const ROOT = new URL("../", import.meta.url);
 const read = (f) => readFileSync(new URL(f, ROOT), "utf8");
@@ -68,7 +68,7 @@ ctx.navigator = { userAgent: "node" }; ctx.location = { search: "", href: "" };
 ctx.localStorage = { getItem() { return null; }, setItem() {}, removeItem() {} };
 const hooks = { always: [], update: [] };
 ctx.CBZ = { CONFIG: {}, onAlways(o, f) { hooks.always.push([o, f]); }, onUpdate(o, f) { hooks.update.push([o, f]); }, on() {} };
-for (const f of ["src/vendor/three.r187.js", "src/world/materials.js", "src/systems/fphands.js", "src/weapons/optics.js", "src/entities/footwear.js", "src/entities/character.js",
+for (const f of ["src/vendor/three.r187.js", "src/world/materials.js", "src/systems/fphands.js", "src/weapons/optics.js", "src/entities/footwear.js", "src/entities/facedata.js", "src/entities/faces.js", "src/entities/character.js",
   "src/weapons/weapon-data.js", "src/weapons/weapon-scale.js", ...APPEAR.map((n) => `src/weapons/appearances/${n}.js`),
   "src/systems/actorweapons.js", "src/systems/holsterprops.js", "src/systems/gunhands.js"]) {
   vm.runInContext(read(f), ctx, { filename: f });
@@ -319,51 +319,14 @@ function tpCase(id, B) {
 for (const B of BODIES) for (const id of GUNS) tpCase(id, B);
 
 // ================================================================ FIRST PERSON
-const fctx = vm.createContext({ console, Math });
-fctx.window = fctx; fctx.self = fctx;
-fctx.CBZ = { CONFIG: {}, weaponAppearance: {} };
-for (const f of ["src/vendor/three.r187.js", "src/systems/fphands.js", "src/weapons/optics.js", ...APPEAR.map((n) => `src/weapons/appearances/${n}.js`),
-  "src/entities/watch.js", "src/systems/gunhands.js"]) {
-  vm.runInContext(read(f), fctx, { filename: f });
-}
-const FT = fctx.THREE, FC = fctx.CBZ, FRL = FC.gunReload;
-function block(src, from, to) {
-  const a = src.indexOf(from), b = src.indexOf(to, a + 1);
-  if (!(a >= 0 && b > a)) throw new Error(`markers ${from} .. ${to}`);
-  return src.slice(a, b);
-}
-const FPS = read("src/systems/fpsmode.js");
-let reloadP = -1;
-FC.gunReloadPose = () => reloadP >= 0 ? { active: true, p: reloadP } : { active: false };
-const armSrc = `
-  const THREE = window.THREE; const CBZ = window.CBZ;
-  const lookMat = CBZ.lookMat || (m => m);
-  const mat = { skin: new THREE.MeshLambertMaterial() };
-  const camera = new THREE.Group(); CBZ.camera = camera;
-  const vm = new THREE.Group(); camera.add(vm);
-  const gun = new THREE.Group();
-  const weaponModels = [];
-  let ddT = -1; const fps = { weapon: 0 }; const WEAPONS = [];
-  let punchT = 0, vmPunch = 0, guardK = 0;
-  const fistT = [{ vis: false }, { vis: false }];
-` + block(FPS, "  const WRIST_LIM = ", "  const weaponModels = new Array(")
-  + block(FPS, "  const FPH = CBZ.fpHands || null;", "  /* EVERY GUN IS BUILT WHEN IT IS FIRST NEEDED")
-  + block(FPS, "  const fists = new THREE.Group();", "  vm.add(gun, fists, fpArms);")
-  + `  vm.add(gun, fists, fpArms); fists.visible = false;`
-  + block(FPS, "  /* ---- THE ARMS, SOLVED EVERY FRAME", "  let aimHeld = false;")
-  + `
-  return { vm, gun, weaponModels, mat, fitOffHand, poseFpArms, armR, armL, ARM_BODY, worldScaleInVm, HAND_PALM };`;
-const A = vm.runInContext("(function(){" + armSrc + "})()", fctx);
-const box = (parent, sx, sy, sz, m, x, y, z, rx, ry, rz) => { const o = new FT.Mesh(new FT.BoxGeometry(sx, sy, sz), m); o.position.set(x || 0, y || 0, z || 0); o.rotation.set(rx || 0, ry || 0, rz || 0); parent.add(o); return o; };
-const cyl = (parent, r, len, m, x, y, z, rx, ry, rz) => { const o = new FT.Mesh(new FT.CylinderGeometry(r, r, len, 8), m); o.position.set(x || 0, y || 0, z || 0); o.rotation.set(rx || 0, ry || 0, rz || 0); parent.add(o); return o; };
-const mats = {};
-for (const k of ["dark", "black", "bore", "steel", "worn", "tan", "polymer", "brass", "redShell", "wood"]) mats[k] = new FT.MeshLambertMaterial();
-mats.skin = A.mat.skin;
-const actx = { THREE: FT, box, cyl, mat: mats };
+// (the game's own viewmodel: tools/lib/viewmodel-node.mjs)
+const V = loadViewmodel(ROOT), FT = V.T, FC = V.CBZ, FRL = FC.gunReload, A = V.F;
+V.body();
 const rowsFP = [];
 // model space helpers
 const toModel = (o, model) => { const m = new FT.Matrix4(); for (let p = o; p && p !== model; p = p.parent) { p.updateMatrix(); m.premultiply(p.matrix); } return m; };
-const palmOf = (model, hand) => { hand.updateMatrix(); return new FT.Vector3(hand.userData.side * A.HAND_PALM[0], A.HAND_PALM[1], A.HAND_PALM[2]).applyMatrix4(hand.matrix).applyMatrix4(toModel(hand.parent, model)); };
+// (where this hand takes hold as it is closed now: fpsmode fpWalk)
+const palmOf = (model, hand) => { hand.updateMatrix(); return (hand.userData.palm ? hand.userData.palm.clone() : new FT.Vector3(hand.userData.side * A.HAND_PALM[0], A.HAND_PALM[1], A.HAND_PALM[2])).applyMatrix4(hand.matrix).applyMatrix4(toModel(hand.parent, model)); };
 function partTrisM(model, obj) {
   const tris = [];
   if (!obj) return tris;
@@ -383,45 +346,28 @@ function partForF(model, key) {
   if (key === "round") return model.userData.warhead || null;
   return (name && R.pv[name]) || null;
 }
-// THE REACH: the wrist within the arm's two bones of its shoulder (the
-// viewmodel's upper arm is a sleeve spanning elbow -> shoulder, so its drawn
-// length says nothing; the shoulder-to-wrist distance does)
-function reachOf(arm, k) {
-  const P = arm.userData.parts;
-  const S = P.upper.position.clone().add(new FT.Vector3(0, 0, 1).applyQuaternion(P.upper.quaternion).multiplyScalar(P.upper.scale.z));
-  return P.fore.position.distanceTo(S) / ((A.ARM_BODY[0] + A.ARM_BODY[1]) * k);
+// THE REACH: the wrist against the arm's two bones, from the shoulder it was drawn from
+function reachOf(side) {
+  const a = V.arm(side); if (!a) return 0;
+  const [up, lo] = V.H.bodyArmLens(a.k, FC.playerChar, side === "l" ? -1 : 1);
+  return a.W.distanceTo(a.S) / (up + lo);
 }
 function fpCase(id) {
-  const model = FC.weaponAppearance[id](actx);
-  model.scale.setScalar(1.28);
-  A.fitOffHand(model, {});
-  A.weaponModels.length = 0; A.weaponModels.push(model);
-  A.gun.children.slice().forEach((c) => A.gun.remove(c)); A.gun.add(model);
-  A.vm.visible = true; A.gun.visible = true;
+  const model = V.take(id);
   const tag = `fp/${id}`;
   const fire = model.userData.fpFire, sup0 = model.userData.fpSupport || model.userData.fpReloadHand;
   check(!!fire && !!sup0, `${tag}: a firing hand and an off hand for the reload`);
   if (!fire || !sup0) return;
   const R = FRL.rig(model), rec = FRL.recipe(model);
   const out = { tag, style: R.style, worst: 0, worstSurf: 0, carry: 0, stretch: 0, parts: Object.keys(R.pv).join("+") };
-  const kM = (h) => { let k = 1; for (let p = h; p && p !== model; p = p.parent) k *= p.scale.x; return k; };   // hand model units per real metre
-  // the reload pose of the viewmodel (fpsmode's dip)
-  A.vm.position.set(0.36, -0.47, -0.72); A.vm.rotation.set(0.004, 0, 0);
-  reloadP = -1; FC.fpsBoltCycle = -1;
-  // the hold's own reach (the viewmodel's rifles are held out at arm's length)
-  A.poseFpArms(1 / 60);
-  let holdReach = 0;
-  for (const [arm, h] of [[A.armR, fire], [A.armL, model.userData.fpSupport]]) if (arm.visible && h) holdReach = Math.max(holdReach, reachOf(arm, A.worldScaleInVm(h)));
+  FC.fpsBoltCycle = -1;
+  V.pose("hip");
+  const holdReach = Math.max(reachOf("r"), reachOf("l"));
   out.holdReach = holdReach;
   let worstAt = "";
   let fellAway = 0, gone = false, boltBack = 0;
-  const fw = [0, 0, 0, 0, 0];
   for (let p = 0.005; p < 1; p += 0.01) {
-    reloadP = p;
-    // the viewmodel's reload pose, as fpsmode sets it (the dip + the style's work offset)
-    FRL.fpWork(model, p, fw);
-    A.vm.position.set(0.36 + fw[0], -0.47 + fw[1], -0.72 + fw[2]); A.vm.rotation.set(0.004, fw[3], fw[4]);
-    A.poseFpArms(1 / 60);
+    V.pose(p, 1);
     for (const hand of ["l", "r"]) {
       const rows = rec[hand];
       if (!rows) continue;
@@ -459,14 +405,9 @@ function fpCase(id) {
     }
     if (R.pv.bolt) boltBack = Math.max(boltBack, R.pv.bolt.position.z - R.pv.bolt.userData.homeP.z);
     // the arms: every wrist within its arm's reach of its shoulder
-    for (const [arm, h] of [[A.armR, fire], [A.armL, model.userData.fpSupport || model.userData.fpReloadHand]]) {
-      if (!arm.visible || !h) continue;
-      const rc = reachOf(arm, A.worldScaleInVm(h));
-      if (rc > out.stretch) { out.stretch = rc; worstAt = (arm === A.armR ? "r" : "l") + "@" + p.toFixed(2); }
-    }
+    for (const sd of ["r", "l"]) { const rc = reachOf(sd); if (rc > out.stretch) { out.stretch = rc; worstAt = sd + "@" + p.toFixed(2); } }
   }
-  reloadP = -1;
-  A.poseFpArms(1 / 60);
+  V.pose("hip");
   for (const k in R.pv) check(R.pv[k].position.distanceTo(R.pv[k].userData.homeP) < 1e-6 && R.pv[k].quaternion.angleTo(R.pv[k].userData.homeQ) < 1e-6, `${tag}: ${k} home after the reload`);
   check(fire.position.distanceTo(fire.userData.basePos) < 1e-9, `${tag}: the firing hand back on its grip`);
   if (rec.eject != null && !R.made && R.style !== "rocket" && R.fresh) {
@@ -483,13 +424,13 @@ function fpCase(id) {
     let back = 0, onKnob = 0, n = 0;
     for (let u = 0; u <= 1.0001; u += 0.02) {
       FC.fpsBoltCycle = Math.min(1, u);
-      A.poseFpArms(1 / 60);
+      V.pose("hip", 1);
       back = Math.max(back, R.pv.bolt.position.z - R.pv.bolt.userData.homeP.z);
       const s = FRL.seg(FRL.cycle(model).r, u);
       if (s.dwell && s.u > 0.3 && s.u < 0.7) { onKnob = Math.max(onKnob, FRL.point(model, "bolt", new FT.Vector3()).distanceTo(palmOf(model, fire)) / GUN_K); n++; }
     }
     FC.fpsBoltCycle = -1;
-    A.poseFpArms(1 / 60);
+    V.pose("hip", 1);
     check(back > R.boltTravel * 0.8, `${tag}: between shots the bolt is worked back (${back.toFixed(3)})`);
     check(n > 0 && onKnob < TOL, `${tag}: between shots the firing palm is on the knob (${(onKnob * 100).toFixed(1)} cm)`);
     check(fire.position.distanceTo(fire.userData.basePos) < 1e-9, `${tag}: the firing hand back on the grip after the cycle`);

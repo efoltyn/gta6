@@ -57,6 +57,8 @@
       const p = P(lx, lz);
       return B.box(p.x, fy + y, p.z, len, dia, dia, col, Object.assign({ shape: "hcyl", yaw: yaw, seg: 10 }, o || {}));
     };
+    // a clock's hands or a lit face, looking out of the front (o as CBZ.clock.hang)
+    f.hang = function (lx, y, lz, o) { const p = P(lx, lz); return B.hang ? B.hang(p.x, fy + y, p.z, yaw, o) : null; };
     f.solid = function (hw, hd, h, lz) {
       const p = P(0, lz || 0), sw = Math.abs(s) > 0.7;
       B.solid(p.x - (sw ? hd : hw), p.x + (sw ? hd : hw), p.z - (sw ? hw : hd), p.z + (sw ? hw : hd), fy, fy + h);
@@ -194,7 +196,7 @@
     for (let k = 0; k < 2; k++) {
       const cx = -0.17 + k * 0.34;
       f.disc(cx - 0.06, 0.97, 0.344, 0.06, 0.02, 0xc9cdd0);
-      f(cx + 0.05, 0.97, 0.341, 0.09, 0.03, 0.003, 0x9fe6b8, { glow: true });
+      f(cx + 0.05, 0.97, 0.341, 0.09, 0.034, 0.003, 0x0a0c0d); f.hang(cx + 0.05, 0.97, 0.344, { face: CBZ.clock.digits(0x9fe6b8), w: 0.082 });
     }
     f(0, 1.9, 0.1, 0.5, 0.04, 0.3, 0x9aa0a5);                                                // exhaust collar
     f.post(0, 2.05, -0.1, 0.16, 0.34, 0xb4b9bd);

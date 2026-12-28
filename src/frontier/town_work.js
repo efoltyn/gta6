@@ -53,26 +53,24 @@
       const W=F.streetWay(i,q[0],q[1],at.x,at.z);if(!W||W.length<4)continue;let len=0;for(let k=1;k<W.length;k++)len+=hyp(W[k].x-W[k-1].x,W[k].z-W[k-1].z);if(len>420)continue;const b=W[1];if(!safe(b.x,b.z,35))continue;return{x:b.x,z:b.z,face:Math.atan2(W[2].x-b.x,W[2].z-b.z)};}
     return null;
   }
-  // ---------------------------------------------------------------- the box, and his arms under it
-  if(!window.THREE)return;const THREE=window.THREE;let CARD=null,TAPE=null;
-  const box=(k)=>{CARD=CARD||new THREE.MeshLambertMaterial({color:0xa98358});TAPE=TAPE||new THREE.MeshLambertMaterial({color:0xc9b48a});const o=new THREE.Group(),w=.46+.08*H(k,3,1),h=.32+.08*H(k,5,2),a=new THREE.Mesh(new THREE.BoxGeometry(w,h,.36),CARD),b=new THREE.Mesh(new THREE.BoxGeometry(w+.004,h+.004,.06),TAPE);a.castShadow=false;o.add(a,b);o.userData.h=h;return o;};
-  const damp=(a,b,r,dt)=>a+(b-a)*(1-Math.exp(-r*dt));
-  if(C.charPoses&&!C.charPoses.carryBox){const f=C.charPoses.carryBox=(ch,dt)=>{const J=ch.low||{},p=ch.parts||{},r=15;for(const [a,s] of [["la",1],["ra",-1]]){const q=p[a];if(q){q.rotation.x=damp(q.rotation.x,-.62,r,dt);q.rotation.y=damp(q.rotation.y,0,r,dt);q.rotation.z=damp(q.rotation.z,.10*s,r,dt);}if(J[a])J[a].rotation.x=damp(J[a].rotation.x,-1.02,r,dt);}};f.carry=true;}
+  // ---------------------------------------------------------------- the box: one of a few, in his arms (entities/carry.js)
+  if(!window.THREE)return;
+  const box=(k,small)=>{if(!C.carry)return null;const i=k%5,z=small?.72:1,w=+((.46+.08*H(i,3,1))*z).toFixed(3),h=+((.32+.08*H(i,5,2))*z).toFixed(3),o=C.carry.model("cardbox",{w,h,d:+(.36*z).toFixed(3),seed:i+1,label:1,kg:small?3:8});if(o)o.userData.h=h;return o;};
   /* ONE ERRAND WITH A CAR: it comes, stops, they get out, do what they came for, get in, and it goes. `VISIT`: people
      with something to buy; else the van with its boxes.                                                          */
   function errand(VISIT){
   const V=blank(VISIT?16:7),MODELS=["Kotori Pip","Bison Vista","Bison Vista","Kotori Kaze","Bison Frontier","Bison Rampart"],PAINT=[0x7a2f2a,0x2f4a63,0xb9b8b0,0x2c2e31,0x55624a,0x9a8a68];
-  const take=m=>{const ch=m.char,b=ch&&ch.body;if(!b)return;V.box=box(++V.n);if(!(C.inArms&&C.inArms(ch,V.box))){V.box.position.set(0,1.7,.56);b.add(V.box);}else V.box.position.y+=V.box.userData.h/2/.72;if(C.setCharPose)C.setCharPose(ch,"carryBox");};
+  const take=(m,small,at)=>{const b=m.char&&box(++V.n,small),A=C.city&&C.city.arena;if(!b)return;if(at&&A)C.carry.put(b,A.root,at.x,F.height(at.x,at.z)+.95,at.z,m.group?m.group.rotation.y:0);if(C.carry(m.char,b,{keep:true}))V.box=b;else if(b.parent)b.parent.remove(b);};
   function put(m){
-    const b=V.box;if(m&&m.char&&C.setCharPose&&m.char.pose==="carryBox")C.setCharPose(m.char,"stand");if(!b)return;V.box=null;if(b.parent)b.parent.remove(b);
-    const D=V.job&&(V.job.drop||V.job.door),A=C.city&&C.city.arena;if(VISIT||!D||!A||V.phase!=="carry")return;const k=V.stack.length,x=D.x-D.nx*.55-D.nz*(.62+.52*(k%2)),z=D.z-D.nz*.55+D.nx*(.62+.52*(k%2)),y=F.height(x,z)+(k>1?V.stack[k-2].position.y-F.height(x,z)+V.stack[k-2].userData.h/2:0)+b.userData.h/2;
-    b.scale.setScalar(1);b.position.set(x,y,z);b.rotation.set(0,Math.atan2(D.nx,D.nz)+(H(k,V.n,7)-.5)*.3,0);b.name="a box at the door";A.root.add(b);V.stack.push(b);
+    const b=V.box;if(!b)return;V.box=null;const D=V.job&&(V.job.drop||V.job.door),A=C.city&&C.city.arena;if(VISIT||!D||!A||V.phase!=="carry"){const ch=C.carry.who(b);if(ch)C.carry.drop(ch,b,{leave:true});if(b.parent)b.parent.remove(b);return;}
+    const k=V.stack.length,x=D.x-D.nx*.55-D.nz*(.62+.52*(k%2)),z=D.z-D.nz*.55+D.nx*(.62+.52*(k%2)),y=k>1?V.stack[k-2].position.y+V.stack[k-2].userData.h:F.height(x,z),yaw=Math.atan2(D.nx,D.nz)+Math.PI/2+(H(k,V.n,7)-.5)*.3;
+    b.name="a box at the door";V.stack.push(b);if(!(m&&!m.dead&&C.verbs&&C.verbs.putDown&&C.verbs.putDown(m,b,{x,y,z,yaw,root:A.root},{carry:true})))C.carry.put(b,A.root,x,y,z,yaw);
   }
   // ---------------------------------------------------------------- the errand
   const say=(p,t)=>{if(p&&!p.dead&&C.citySay)F.speak(p,t,3);},upset=m=>m.dead||m.ko>0||m.rage||m.state==="flee"||m.state==="fight"||m.state==="surrender"||m.restraint||m._gone;
   const release=m=>{if(m&&m._post&&C.cityPostRelease){try{C.cityPostRelease(m,"done");}catch(e){}}};
   const go=(m,x,z)=>{if(!m._post||!C.cityPostStand){if(C.cityPostStand){m.controlled=false;C.cityPostStand(m,{x,z,kind:"watch",relaxed:true,minStars:9,tag:VISIT?"a visitor":"the van",radius:.45});}return;}m._post.x=x;m._post.z=z;};
-  function end(s){release(V.man);release(V.two);if(V.box)put(V.man);if(V.man&&V.man.char&&V.man.char.pose==="carryBox"&&C.setCharPose)C.setCharPose(V.man.char,"stand");V.left={man:V.man,two:V.two,car:V.car,mine:V.car&&!V.car.stolen&&!V.car.player};V.why=s;V.car=V.man=V.two=V.job=null;V.phase="";V.wait=(VISIT?14:26)+50*H(V.n,hour()*3|0,0xa2);}
+  function end(s){release(V.man);release(V.two);if(V.box)put(V.man);V.left={man:V.man,two:V.two,car:V.car,mine:V.car&&!V.car.stolen&&!V.car.player};V.why=s;V.car=V.man=V.two=V.job=null;V.phase="";V.wait=(VISIT?14:26)+50*H(V.n,hour()*3|0,0xa2);}
   function begin(i,p){
     const j=F.vanJob(i,p,V);if(!j)return;const c0=corner(i,j.via,p,55,320);if(!c0||!C.cityAddParkedCar||!C.cityPostNpc||!C.boarding)return;V.n++;
     const c=C.cityAddParkedCar(c0.x,c0.z,c0.face,{modelName:VISIT?MODELS[(H(j.x,V.n*3.3,0xa5)*MODELS.length)|0]:"Bison Hauler",color:VISIT?PAINT[(H(V.n,j.z,0xa6)*PAINT.length)|0]:[0xe6e3da,0x3f6b57,0x8d3b2e,0x35506e,0xc9a23a][(H(j.x,j.z,0xa3)*5)|0],force:true});if(!c||!c.pos)return;c._persist=true;
@@ -116,7 +114,7 @@
     if(V.phase==="stop"){
       if(!crew(true)){if(V.t>9)leave("nobody got out");return;}const q=V.man;V.phase="out";V.t=0;if(q._occCar===c&&C.carOccupantStepOut)C.carOccupantStepOut(c,q,{stumble:false,leaveOpen:false});if(V.two&&V.two._occCar===c&&C.carOccupantStepOut)C.carOccupantStepOut(c,V.two,{stumble:false,leaveOpen:false});return;
     }
-    const back={x:c.pos.x-Math.sin(c.heading||0)*3.5,z:c.pos.z-Math.cos(c.heading||0)*3.5};
+    const back={x:c.pos.x-Math.sin(c.heading||0)*3.5,z:c.pos.z-Math.cos(c.heading||0)*3.5};const tail={x:c.pos.x-Math.sin(c.heading||0)*2.7,z:c.pos.z-Math.cos(c.heading||0)*2.7};
     if(V.phase==="out"){
       if(F.kerbAfoot(m)&&F.kerbAfoot(V.two)&&V.t>.6){
         c._crewIn=false;m.inCar=null;if(V.two)V.two.inCar=null;
@@ -131,7 +129,7 @@
       if(!V.warned&&V.leg&&hyp(m.pos.x-p.x,m.pos.z-p.z)<2){V.warned=true;say(m,"Mind your back.");}
       if(d>1.1){V.at=0;if(V.t>45){put(m);V.phase="last";}return;}
       if((V.at=(V.at||0)+dt)<(V.leg?1.1:1.6))return;V.at=0;V.t=0;
-      if(!V.leg){if(V.trip>=V.trips)V.phase="last";else{take(m);V.leg=1;}}else{put(m);V.leg=0;V.trip++;}return;
+      if(!V.leg){if(V.trip>=V.trips)V.phase="last";else{take(m,false,tail);V.leg=1;}}else{put(m);V.leg=0;V.trip++;}return;
     }
     if(V.phase==="last"){release(m);m.controlled=true;if(V.two){release(V.two);V.two.controlled=true;}V.phase="in2";V.t=0;V.again=0;}
   }
@@ -142,7 +140,7 @@
     let there=true;all.forEach((q,k)=>{const t=to(k,V.leg);go(q,t.x,t.z);if(hyp(q.pos.x-t.x,q.pos.z-t.z)>1.05)there=false;});
     if(!there){V.at=0;if(V.t>50){V.phase="last";if(V.box)put(V.box.userData.who);}return;}
     if((V.at+=dt)<(V.leg===1?22+30*H(V.n,3,0xaa):.35))return;V.at=0;V.t=0;
-    if(V.leg===1&&V.buys&&!V.box){const w=V.two||m;take(w);if(V.box){V.box.scale.multiplyScalar(.72);V.box.userData.who=w;}}
+    if(V.leg===1&&V.buys&&!V.box){const w=V.two||m;take(w,true);if(V.box)V.box.userData.who=w;}
     if(V.leg===3){if(V.box)put(V.box.userData.who);V.phase="last";V.shop=null;}else V.leg++;
   }
   // what is left behind goes when nobody looks: the man on foot and the van that nobody took

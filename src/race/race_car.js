@@ -981,9 +981,10 @@
   }
 
   // ---- dash display --------------------------------------------------------------------------
+  // its one screen, twice as fine as it is laid out. car.motor and car.fuel: the race's own (race_wear.js), or the city's for one that is driven there (city/speedway_race.js)
   function drawDash(ctx, car, redline) {
     const W = 256, H = 128;
-    ctx.fillStyle = "#040506"; ctx.fillRect(0, 0, W, H);
+    ctx.setTransform(2, 0, 0, 2, 0, 0); ctx.fillStyle = "#040506"; ctx.fillRect(0, 0, W, H);
     const rpm = car.rpm || 0, f = clamp((rpm / redline - 0.55) / 0.43, 0, 1), lit = Math.round(f * 12);
     const flash = rpm > redline * 0.975 && ((Date.now() / 90) | 0) % 2 === 0;
     for (let k = 0; k < 12; k++) {
@@ -1173,7 +1174,7 @@
       const inner = new THREE.Mesh(cockpitGeo(THREE, real), S.mats.trim);
       const col_ = new THREE.Group(); col_.position.set(EYE.x, 0.79, 0.12); col_.rotation.x = 0.22;                       // square to the column: the top of the rim is the far side
       const wheel = new THREE.Mesh(steeringGeo(THREE), S.mats.trim); col_.add(wheel);
-      const dc = makeCanvas(256, 128);
+      const dc = makeCanvas(512, 256);
       let dtex = null;
       if (dc) { dtex = new THREE.CanvasTexture(dc.c); dtex.colorSpace = THREE.SRGBColorSpace; }
       const dmat = new THREE.MeshBasicMaterial({ map: dtex, color: dtex ? 0xffffff : 0x0a0b0c, toneMapped: false });

@@ -300,8 +300,8 @@
       // built inside makeCharacter
       // eyes.js: how that body SEES when it is hurt (heavy lids, a flinch),
       // the one answer every game has instead of a red screen
-      files: ["systems/fphands.js", "entities/footwear.js", "entities/character.js", "entities/headwear.js", "entities/eyewear.js", "entities/watch.js", "entities/moves.js", "entities/gait.js", "entities/heritage.js", "entities/poses.js", "entities/soldier.js", "warlord/camo.js", "systems/armour.js", "entities/combatkit.js", "entities/crowdgpu.js", "entities/crowdstore.js", "systems/bodymass.js", "systems/eyes.js"],
-      publishes: ["human", "makeCharacter", "headwear", "eyewear", "heritageRoll", "animChar", "moves", "gait", "charPoses", "soldier", "camo", "armour", "combatKit", "crowdGPU", "crowds", "bodyMass", "meleeScale", "eyes"],
+      files: ["systems/fphands.js", "entities/footwear.js", "entities/facedata.js", "entities/faces.js", "entities/character.js", "entities/spine.js", "entities/headwear.js", "entities/eyewear.js", "entities/watch.js", "entities/moves.js", "entities/gait.js", "entities/heritage.js", "entities/poses.js", "entities/carry.js", "entities/soldier.js", "warlord/camo.js", "systems/armour.js", "entities/combatkit.js", "entities/crowdgpu.js", "entities/crowdstore.js", "systems/bodymass.js", "systems/eyes.js"],
+      publishes: ["human", "makeCharacter", "headwear", "eyewear", "heritageRoll", "animChar", "moves", "gait", "charPoses", "carry", "soldier", "camo", "armour", "combatKit", "crowdGPU", "crowds", "bodyMass", "meleeScale", "eyes"],
     },
 
     // ---- two people, hands on each other -------------------------------------
@@ -315,8 +315,8 @@
       needs: ["people"],
       // melee.js: who throws what (the fighter, the ring, the one control
       // grammar) on top of verbs_strike.js (how a blow lands)
-      files: ["entities/handcuffs.js", "systems/verbs.js", "entities/verbposes.js", "entities/meleeposes.js", "systems/verbs_strike.js", "systems/wrestle.js", "entities/riflefight.js", "entities/bladefight.js", "systems/melee.js", "systems/bodyfall.js", "systems/verbs_pickup.js"],
-      publishes: ["verbs", "verbPoses", "meleePoses", "melee"],
+      files: ["entities/riotshield.js", "entities/shieldarm.js", "entities/handcuffs.js", "systems/verbs.js", "entities/verbposes.js", "entities/meleeposes.js", "systems/verbs_strike.js", "systems/wrestle.js", "entities/riflefight.js", "entities/bladefight.js", "systems/melee.js", "systems/bodyfall.js", "systems/verbs_pickup.js"],
+      publishes: ["verbs", "verbPoses", "meleePoses", "melee", "riotShield"],
     },
 
     ragdoll: {
@@ -820,6 +820,12 @@
     },
 
     // ---- what things look like when they break -----------------------------
+    sand: {
+      gives: "the one sand (a beach, a desert, what lies where it is thin) and the shape of a dune",
+      needs: ["boot"],
+      files: ["world/dunes.js", "world/sand_look.js"],
+      publishes: ["sandLook", "dunes"],
+    },
     /* THE ONE WATER. world/water_spec.js is every sea in the game (the
        spectrum, the CPU height query, the one sea material); water_pages.js
        re-shades a page's own sea sheets with it (NPC War's plate and OPEN
@@ -831,10 +837,10 @@
              "height/slope/orbital query, and the one sea material (sky " +
              "reflection, depth colour, foam, caustics, Snell's window) for " +
              "any sheet a page owns",
-      needs: ["boot"],
+      needs: ["boot", "sand"],
       // + the wake field every sea samples (idle and free until something
       //   on the page disturbs the water through CBZ.waterWakeFor/Stamp)
-      files: ["world/water_spec.js", "world/water_pages.js", "world/water_wake.js", "world/water_wakefield.js"],
+      files: ["world/water_spec.js", "world/water_shore.js", "world/water_pages.js", "world/water_wake.js", "world/water_wakefield.js"],
       publishes: ["waterSeaMaterial", "waterWaveHeight", "waterAdoptSea"],
     },
     fx: {

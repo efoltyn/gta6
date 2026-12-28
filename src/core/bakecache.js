@@ -53,6 +53,10 @@
   const ship = new Map();         // key -> { sig, arrays }   (the shipped file's records)
   const verifyMem = new Map();
   const VERIFY = mode === "verify";
+  // What no builder asks for any more goes off the player's disk (each start read all of it into memory, for good): the
+  // mountains as they were before 2026-12-27. And the mountains of the other map stay on the disk.
+  const GONE = /^(mount-mercy|mercy-axes|greater-(axes|range)|snow-belt-\d+)$/;
+  const elsewhere = function (key) { return CBZ.FRONTIER ? /^mercy-/.test(key) : /^frontier-/.test(key); };
   const stats = { log: [], loaded: 0, hits: 0, misses: 0, puts: 0, ready: false, ms: 0, bytes: 0, err: null, shipHits: 0, ship: { state: "off" } };
   CBZ.bakeStats = stats;
 
@@ -72,16 +76,27 @@
     idbDone = dbp.then(function (db) {
       return new Promise(function (done) {
         if (mode === "clear") { try { db.transaction(STORE, "readwrite").objectStore(STORE).clear(); } catch (e) {} stats.ready = true; done(); return; }
-        const tx = db.transaction(STORE, "readonly"), st = tx.objectStore(STORE);
-        const cur = st.openCursor();
-        cur.onsuccess = function () {
-          const c = cur.result;
-          if (!c) { stats.ready = true; stats.ms = +(performance.now() - t0).toFixed(1); done(); return; }
-          const v = c.value;
+        const st = db.transaction(STORE, "readwrite").objectStore(STORE);
+        const cur = st.openKeyCursor();
+        const take = function (key, v) {
           if (v && v.sig && v.arrays) {
             v.sig = normConfigSig(v.sig);
-            mem.set(c.key, v); stats.loaded++;
+            mem.set(key, v); stats.loaded++;
             for (const k in v.arrays) if (v.arrays[k] && v.arrays[k].byteLength) stats.bytes += v.arrays[k].byteLength;
+          }
+        };
+        let left = 1;                                            // (the keys first; only what this page can use is read)
+        const over = function () { if (--left) return; stats.ready = true; stats.ms = +(performance.now() - t0).toFixed(1); done(); };
+        cur.onsuccess = function () {
+          const c = cur.result;
+          if (!c) { over(); return; }
+          const key = c.key;
+          if (GONE.test(key)) st.delete(key);
+          else if (!elsewhere(key)) {
+            left++;
+            const q = st.get(key);
+            q.onsuccess = function () { take(key, q.result); over(); };
+            q.onerror = over;
           }
           c.continue();
         };
@@ -100,7 +115,7 @@
      them served the old arrays. A shipped bake lives for a whole release, so
      every input it reads has to be in here. */
   let _sigBase = null;
-  const TERRAIN_FILES = /\/(continent|river|waterfield|worldmap|worldplan|forestlook|textures_surface|biome_[a-z]+|terrain[a-z_]*|mountain_detail|alpine_skin|rockscliffs|layout|seed|cityground|highwaynet|highways|settlements|landscape[a-z_]*|dunes|water_survival|config|beach)\.js/;   // beach: city/beach.js shapes the south shoreline (CBZ.cityBeachBulge)
+  const TERRAIN_FILES = /\/(continent|river|waterfield|worldmap|worldplan|forestlook|textures_surface|biome_[a-z]+|terrain[a-z_]*|mountain_detail|mountain_carve|snow_range|rockscliffs|layout|seed|cityground|highwaynet|highways|settlements|landscape[a-z_]*|dunes|water_survival|config|beach)\.js/;   // beach: city/beach.js shapes the south shoreline (CBZ.cityBeachBulge)
   // config.js carries runtime/perf toggles whose ?v= query string bumps
   // without changing terrain geometry; terrain-shaping CBZ.CONFIG values are
   // hashed separately by each builder via CBZ.bakeHash({ cfg: CFG }).

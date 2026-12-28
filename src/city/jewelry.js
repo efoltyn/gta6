@@ -23,8 +23,8 @@
    • LOUD — a bullet, a swing or [Smash] breaks the glass (Gang City's panes
      are city glass, CBZ.cityRegisterGlass; the islands' are CBZ.islandGlass,
      the same rounds break both). The alarm screams, the burglary is
-     reported (CBZ.cityCrime: the clerk is an eyewitness), and [Grab] scoops
-     the case. Everything taken this way is hot.
+     reported (CBZ.cityCrime: the clerk is an eyewitness), and [Grab] takes
+     piece after piece while you stand there. All of it is hot.
    • QUIET — at night, on a case the clerk can't see, a slow pry takes one
      piece without the alarm; every pull risks him turning round.
    Cases restock on a ~10-minute timer.
@@ -160,6 +160,7 @@
         piece.geometry._shared = true;
         piece.applyMatrix4(o.matrixWorld);
         piece.position.y -= base;
+        if (o.userData.live) piece.userData.live = true;          // (a watch's hands: city/itemassets.js bakes the rest)
         prop.add(piece);
       });
       prop.userData.jewelDisplay = kind;
@@ -401,7 +402,7 @@
   function piecesLeft(cs) { let n = 0; for (const p of cs.pieces) if (!p.taken) n++; return n; }
   function caseEmptied(cs) { cs.restockT = RESTOCK * (0.9 + Math.random() * 0.3); }
   function restock(cs) {
-    cs.restockT = 0; cs.smashed = false; cs.charged = false;
+    cs.restockT = 0; cs.smashed = cs.charged = cs._taking = false;
     mendPane(cs.store, cs);
     for (const p of cs.pieces) {
       // the $5M showpiece only SOMETIMES returns — scarcity keeps it a jackpot
@@ -485,36 +486,41 @@
     return true;
   }
 
-  // ---- LOUD: scoop a smashed case (TAKEN WITH A HAND, systems/verbs_pickup.js)
+  // ---- LOUD: a smashed case, one piece after another for as long as he stays at it (systems/verbs_pickup.js)
   function scoop(cs) {
-    const e = econ();
-    if (!e || piecesLeft(cs) === 0 || cs._taking) return;
-    let first = null;
-    for (const p of cs.pieces) if (!p.taken && p.model) { first = p; break; }
+    const S = cs.store, P = CBZ.player, V = CBZ.verbs;
+    if (!econ() || cs._taking || piecesLeft(cs) === 0) return;
+    let at = P.pos, worth = 0;
     cs._taking = true;
-    const took = function () { cs._taking = false; scoopNow(cs); };
-    if (CBZ.verbs && CBZ.verbs.pickup) CBZ.verbs.pickup(CBZ.player, first ? first.model : null, { pose: "grip", onTaken: took });
-    else took();
+    const over = function () {
+      cs._taking = false; if (!worth) return;
+      if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(worth >= 90000 ? 8 : 3);   // the grab IS the flex
+      if (CBZ.cityBlingPlayerDirty) CBZ.cityBlingPlayerDirty();
+    };
+    const next = function () {
+      let p = null, bd = 1e9;                                                              // the one beside the last
+      if (!S.dead && cs.pane?.shattered && !P.dead && !P.driving && Math.hypot(P.pos.x - cs.x, P.pos.z - cs.z) < REACH)
+        for (const q of cs.pieces) if (!q.taken && q.model) { const d = Math.hypot(q.model.position.x - at.x, q.model.position.z - at.z); if (d < bd) { bd = d; p = q; } }
+      if (!p) return over();
+      at = p.model.position;
+      const took = function () { worth += grab(cs, p); };
+      if (V && V.pickup) V.pickup(P, p.model, { pose: "grip", dur: 0.34, onTaken: took, onDone: function (T) { if (T && T.cancelled) over(); else next(); } }); else { took(); next(); }
+    };
+    next();
   }
-  function scoopNow(cs) {
+  function grab(cs, p) {
     const e = econ(), S = cs.store;
-    if (!e || S.dead || !cs.pane?.shattered || piecesLeft(cs) === 0) return;
+    if (!e || S.dead || p.taken) return 0;
     // grabbing from someone ELSE's broken case is still theft if you weren't
     // already charged for the smash (witnesses decide, as always)
     chargeCase(S, cs, 90, "theft");
-    let total = 0;
-    for (const p of cs.pieces) {
-      if (p.taken) continue;
-      setTaken(p, true);
-      e.add(p.name, 1);
-      if (CBZ.cityMarkHot) CBZ.cityMarkHot(p.name, 1, S.where);
-      total += p.value;
-    }
-    if (CBZ.sfx) CBZ.sfx("coin");
-    if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(total >= 90000 ? 8 : 3);   // the grab IS the flex
-    if (CBZ.cityBlingPlayerDirty) CBZ.cityBlingPlayerDirty();
-    caseEmptied(cs);
+    setTaken(p, true);
+    e.add(p.name, 1);
+    if (CBZ.cityMarkHot) CBZ.cityMarkHot(p.name, 1, S.where);
+    if (CBZ.sfx) CBZ.sfx("pickup");
+    if (piecesLeft(cs) === 0) caseEmptied(cs);
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+    return p.value;
   }
 
   // ---- QUIET: the slow pry ----------------------------------------------------

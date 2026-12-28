@@ -64,7 +64,7 @@
     const n = 13; for (let i = 0; i < n; i++) box(C.steel, 2.4, MAIN + (UP - MAIN) * (i + 0.9) / n, -16 + 4 * (i + 0.5) / n, 1.3, 0.06, 0.34); for (const s of [-1, 1]) box(C.white, 2.4 + s * 0.7, (MAIN + UP) / 2 + 0.55, -14, 0.06, 0.08, Math.hypot(4, UP - MAIN), -Math.atan2(UP - MAIN, 4));
     // ---- the wheelhouse: glass all round over a low wall, open behind
     const H = UP + 2.35; box(C.white, 0, H, 5.0, 4.9, 0.16, 4.3); box(C.white, 0, UP + 0.5, 6.7, 4.4, 1.0, 0.1); for (const s of [-1, 1]) { box(C.white, s * 2.2, UP + 0.5, 5.0, 0.1, 1.0, 3.5); for (const z of [3.3, 5.0, 6.7]) box(C.white, s * 2.2, UP + 1.65, z, 0.12, 1.4, 0.12); box(C.white, s * 1.6, UP + 1.17, 3.3, 1.2, 2.34, 0.1); box(C.white, s * 0.75, UP + 1.65, 6.7, 0.1, 1.4, 0.1); }
-    box(C.dark, 0, UP + 0.55, 6.2, 2.6, 1.1, 0.7); box(C.steel, 0, UP + 1.13, 6.15, 2.4, 0.05, 0.6); box(C.wood, 0, UP + 1.08, 5.72, 0.66, 0.66, 0.06); box(C.white, 0, UP + 1.08, 5.68, 0.4, 0.4, 0.06);
+    box(C.dark, 0, UP + 0.55, 6.2, 2.6, 1.1, 0.7); box(C.steel, 0, UP + 1.13, 6.15, 2.4, 0.05, 0.6); box(C.steel, 0, UP + 1.02, 5.78, 0.07, 0.07, 0.2);
     box(C.steel, 0, H + 1.7, 4.2, 0.12, 3.4, 0.12); box(C.steel, 0, H + 1.5, 4.2, 1.6, 0.08, 0.1); box(C.white, 0, H + 0.6, 4.7, 1.7, 0.16, 0.3); box(C.orange, 0, H + 3.4, 4.2, 0.2, 0.2, 0.2);
     // the anchor's windlass on the foredeck, bitts
     box(C.dark, 0, MAIN + 0.35, 12.6, 1.1, 0.7, 0.8); for (const s of [-1, 1]) for (const z of [-15.6, 11]) box(C.dark, s * Math.min(3.4, half(z) - 0.8), MAIN + 0.25, z, 0.25, 0.5, 0.5);
@@ -72,6 +72,13 @@
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
     const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, name: "ferry" })); m.name = "ferry hull"; m.castShadow = m.receiveShadow = true; b.add(m);
     const w = new THREE.Mesh(new THREE.BoxGeometry(4.3, 1.3, 0.03), new THREE.MeshLambertMaterial({ color: C.glass, transparent: true, opacity: 0.32, name: "ferry glass" })); w.position.set(0, UP + 1.65, 6.72); w.name = "ferry glass"; b.add(w);
+    // her helm: a wheel that turns, three panes and a compass (world/water_dash.js)
+    const kit = CBZ.marineHulls && CBZ.marineHulls.kit;
+    if (kit && kit.addScreen) {
+      kit.addWheel(b, "helm-wheel", 0.27, 0, UP + 1.02, 5.66, kit.M.dark(), 5).rotation.x = Math.PI / 2 - 0.12;
+      for (const x of [-0.74, 0, 0.74]) kit.addScreen(b, x, UP + 1.36, 6.08, 0.58, 0.30, 0, kit.M.screen(), 0.3);
+      kit.addCompass(b, 0.42, UP + 1.24, 5.96, 0.07, 0.1); kit.mergeByMaterial(b);
+    }
     b.userData.vehicleDims = { width: B * 2, length: L, height: 6 }; b.userData.wheels = [];
     return b;
   }

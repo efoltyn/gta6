@@ -18,7 +18,7 @@ const sb = { console, Math, Date, JSON, Object, Array, Number, String, Set, Map,
 sb.window = sb; sb.location = { search: "?mode=city&frontier=1&seed=90210" }; sb.localStorage = { getItem: () => null, setItem() {} }; sb.document = { querySelector: () => null, createElement: () => ({ getContext: () => null }) }; vm.createContext(sb);
 const load = (f) => vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"), sb, { filename: f }), ups = [];
 const C = sb.CBZ = { steps, stepped, FRONTIER: true, CONFIG: {}, CITY: {}, onUpdateSorted() {}, onUpdate(o, f) { ups.push([o, f]); }, game: { mode: "city", wanted: 0, heat: 0 }, player: { pos: { x: 0, y: 0, z: 0 } }, now: 0 }, g = C.game, P = C.player.pos;
-load("src/core/seed.js"); load("src/world/mountain_detail.js"); for (const f of ["world", "land", "trees", "towns", "places"]) load("src/frontier/" + f + ".js");
+load("src/core/seed.js"); load("src/world/mountain_detail.js"); load("src/world/land_skin.js"); for (const f of ["world", "land", "trees", "towns", "places"]) load("src/frontier/" + f + ".js");
 const F = C.frontier; F.motels = F.motelSites(); F.crewLots = F.crewSites(); ups.length = 0;
 const D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), v3 = (x, z) => ({ x, y: 0, z, set(a, b, c) { this.x = a; this.y = b; this.z = c; } });
 const houses = F.places.flatMap((q, i) => { const L = F.layoutOf(i); return L ? L.lots.concat(L.dead) : []; });

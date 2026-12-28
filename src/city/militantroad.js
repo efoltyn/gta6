@@ -335,7 +335,7 @@
   }
   function huntStep(g, dt) {
     const f = g.foe; g.t += dt;
-    if (!f || f.dead) { event("won", { group: g.id }); calm(g); return; }
+    if (!f || f.dead || f !== PA() && f.ko > 0) { event("won", { group: g.id }); calm(g); return; }
     let saw = false;
     g.eye = ((g.eye || 0) + 1) % 8;
     for (const t of g.trucks) { const p = t.crew[(g.eye + t.i) % Math.max(1, t.crew.length)]; if (p && !p.dead && K.sees(p, f, { range: 120, wide: true })) { saw = true; break; } }
@@ -536,7 +536,7 @@
   // they are not blind to a man with a gun out, or to the law
   function watch(g, P) {
     if ((g.wT = (g.wT || 0) - 0.2) > 0) return; g.wT = 1;
-    const L = CBZ.cityCops; if (L) for (let i = 0; i < L.length; i++) { const a = L[i]; if (a && !a.dead && a.pos && Math.hypot(a.pos.x - g.x, a.pos.z - g.z) < 70) { hostile(g, a, "police"); return; } }
+    const L = CBZ.cityCops; if (L) for (let i = 0; i < L.length; i++) { const a = L[i]; if (a && !a.dead && !(a.ko > 0) && a.pos && Math.hypot(a.pos.x - g.x, a.pos.z - g.z) < 70) { hostile(g, a, "police"); return; } }
     for (let i = 0; i < GR.length; i++) { const o = GR[i]; if (o !== g && o.real && CBZ.militantDeeds && CBZ.militantDeeds.feud(g.id, o.id) && Math.hypot(o.x - g.x, o.z - g.z) < 95) { const t = o.trucks.find(function (q) { return q.car && q.crew.some(function (p) { return !p.dead; }); }), p = t && t.crew.find(function (q) { return !q.dead; }); if (p) { event("feud", { a: g.id, b: o.id }); hostile(g, p, "feud"); return; } } }
     if (g.state === "patrol" && !K.member?.() && T0.t > (T0.pass || 0) && dist(P, g) < 34 && !CBZ.player.driving && CBZ.cityHasGun && CBZ.cityHasGun()) { const p = g.trucks[0].crew[0]; if (p && K.sees(p, PA(), { range: 60, wide: true })) hostile(g, PA(), "armed"); }
   }

@@ -244,9 +244,10 @@
       // A pooled walker may have been recoloured since construction. Save the
       // worn face and build, never references to the rig, materials or scene.
       const ch = t.char || {}, made = t._made || {}, L = ch.look || made.look || {}, face = {};
-      for (const k of ["hair","hairStyle","longHair","beard","eye","eyeShape","nose","heritage","age","physique","stature"]) {
+      for (const k of ["hair","hairStyle","longHair","beard","eye","heritage","face","years","age","physique","stature"]) {
         if (["string","boolean","number"].includes(typeof L[k])) face[k] = L[k];
       }
+      if (ch.faceRest) face.faceId = ch.faceRest.id;
       if (ch.physique) face.physique = ch.physique;
       if (ch.stature) face.stature = ch.stature;
       const worn = ch._lookOn, style = CBZ.charHairStyle && safe(function () { return CBZ.charHairStyle(ch); });
@@ -513,7 +514,7 @@
   function prune(j) {
     for (let i = j.officers.length - 1; i >= 0; i--) {
       const o = j.officers[i];
-      if (o && !o.dead && o._custodyJob === j.id && inWorld(o)) continue;
+      if (o && !o.dead && !(o.ko > 0) && o._custodyJob === j.id && inWorld(o)) continue;
       if (o && o._custodyJob === j.id) releaseOfficer(j, o);
       j.officers.splice(i, 1);
     }

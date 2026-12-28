@@ -193,9 +193,9 @@
       const [V0, R0, H0, F0, B0] = CELLS;
       scale(V0, 32, 4, (t) => String(Math.round(t * 160))); word(V0, "ALBION", 0, -0.30, 17); word(V0, "miles an hour", 0, 0.36, 14);
       scale(R0, 32, 4, (t) => String(Math.round(t * 8)), 0.72); word(R0, "ALBION", 0, -0.30, 17); word(R0, "revolutions", 0, 0.32, 14); word(R0, "in thousands", 0, 0.46, 12);
-      ringed(H0); for (let i = 0; i < 60; i++) mark(H0, Math.PI / 2 - i / 60 * 6.2832, i % 5 ? 0.88 : 0.82, 0.95, i % 5 ? 1 : 3); for (const [t, a] of [["XII", 0], ["III", 3], ["VI", 6], ["IX", 9]]) { const p = at(H0, Math.PI / 2 - a / 12 * 6.2832, 0.64); c.fillStyle = INK; c.font = "600 17px Georgia, serif"; c.fillText(t, p[0], p[1]); } mark(H0, 2.42, -0.12, 0.44, 5); mark(H0, 0.52, -0.16, 0.76, 3);
-      scale(F0, 8, 4, (t) => (t < 0.1 ? "E" : t > 0.9 ? "F" : "½")); word(F0, "petrol", 0, 0.44, 13); mark(F0, A0 + SWEEP * 0.72, -0.16, 0.72, 3, RED);
-      scale(B0, 12, 3, (t) => String(Math.round(t * 12)), 0.76); word(B0, "blower", 0, 0.42, 13); word(B0, "lb", 0, 0.60, 11); mark(B0, A0, -0.16, 0.72, 3, RED);
+      ringed(H0); for (let i = 0; i < 60; i++) mark(H0, Math.PI / 2 - i / 60 * 6.2832, i % 5 ? 0.88 : 0.82, 0.95, i % 5 ? 1 : 3); for (const [t, a] of [["XII", 0], ["III", 3], ["VI", 6], ["IX", 9]]) { const p = at(H0, Math.PI / 2 - a / 12 * 6.2832, 0.64); c.fillStyle = INK; c.font = "600 17px Georgia, serif"; c.fillText(t, p[0], p[1]); }
+      scale(F0, 8, 4, (t) => (t < 0.1 ? "E" : t > 0.9 ? "F" : "½")); word(F0, "petrol", 0, 0.44, 13);
+      scale(B0, 12, 3, (t) => String(Math.round(t * 12)), 0.76); word(B0, "blower", 0, 0.42, 13); word(B0, "lb", 0, 0.60, 11);
     }, { roughness: 0.34, metalness: 0, envMapIntensity: 0.35 });
     if (!mat.emissiveMap) { mat.emissiveMap = mat.map; mat.emissive.setHex(0x3a3222); }      // a lamp behind the rim, for the night
     return mat;
@@ -205,6 +205,7 @@
     B.skin(C.turned, [y0 + 0.064, y0, y0 - 0.064].map((y) => xs.map((x) => face(x, y))), () => me); for (const k of [0.066, -0.066]) A.rod(B, C.bright, xs.map((x) => face(x, y0 + k, -0.002)), 0.008, { raw: true, k: 6 });
     // five clocks, each in a cup of chrome: speed and revs before the wheel, where the needles turn; then the hour, the fuel, the blower's breath
     const F = []; for (const d of D) F.push([V(d.x, d.y, d.z + 0.0035), d.r * 1.10, d.kind === "speed" ? 0 : 1]); [-0.02, -0.135, -0.250].forEach((x, i) => F.push([V(x, y0, fz - 0.040), 0.040, i + 2]));
+    K.clockHands(g, C.deep, F[2][0], me, 0.0045, [[0.018, 0.0024, 0.0030], [0.030, 0.0015, 0.0044]]); for (const [i, k] of [[3, "fuel"], [4, "boost"]]) K.clockHands(g, C.deep, F[i][0], me, 0.006, [[0.029, 0.0016, 0.0030]], [k]);
     const pos = [], nor = [], uv = [], m = phone ? 12 : 24;
     for (const [o, r, k] of F) {
       const c = CELLS[k], deep = fz - 0.008 - o[2]; B.lathe(C.bright, o, me, [[r * 1.15, -deep], [r * 1.15, 0.004], [r * 1.09, 0.013], [r * 1.005, 0.008], [r * 0.99, -0.002]], n);
@@ -262,7 +263,7 @@
   let room = null;
   const inside = () => { if (!phone) return mats(); if (!room) { const ink = K.dye(0x0d0f12); room = Object.assign({}, mats(), { deep: ink, dark: ink }); } return room; };      // (a phone draws the cockpit's darks with its hides)
   CBZ.carHero.halcyon = {
-    wheel: WHEEL, motor: MOTOR, pit: (I) => cockpit(I, inside()), voice: "blown8", door: ["door_open", "car_door_soft"], plateY: 0.415, handles: true,
+    wheel: WHEEL, motor: MOTOR, pit: (I) => cockpit(I, inside()), live: K.readHands, voice: "blown8", door: ["door_open", "car_door_soft"], plateY: 0.415, handles: true,
     // cream hide in fat rolls corded with claret, turned steel before them, oxblood wool below
     cabin: { chair: "lounge", short: 0.50, fill: "pleat", hide: [0xd8c294, "hide"], insert: [0xdecb9f, "hide"], back: [0xc9b283, "hide"], thread: [0x7a2230, "thread"], pipe: [0x5a1420, "hide"], top: [0xcdb584, "hide"], low: [0xc6ae7e, "hide"], band: [0xb9bdc1, "metal"], bandH: 0.130,
       gauge: "own", clocks: [["speed", 0.064, -0.131, 0.046], ["tach", -0.064, -0.131, 0.046]], face: [0xe3d6b2, "strip"], vent: "none", mid: "bare", con: "tunnel", gate: true, panel: [0x4e151e, "cloth"], wheel: banjo, rim: [0xe8dbb6, "gloss"], door: [0xd2bb8c, "hide"], doorTop: [0x5a1420, "hide"], doorMid: [0xdecb9f, "hide"],

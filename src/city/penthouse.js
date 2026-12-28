@@ -281,7 +281,7 @@
         K.front(f, dx, 0.23, D, w, 0.24, col, Object.assign({}, FR, { style: "slab", pull: "bar" })); K.front(f, dx, H - 0.24, D, w, 0.46, col, Object.assign({}, FR, { side: 1, hy: -0.12, pull: "knob" }));
         for (let k = 0; k < 2; k++) {
           const y = 0.68 + k * 0.62; f.put({ round: 0.006 }, dx, y, D + 0.01, w - 0.02, 0.59, 0.022, 0x1a1c1e); f(dx, y - 0.05, D + 0.0225, w - 0.16, 0.34, 0.003, 0x2b3237); f.bar(dx, y + 0.17, D + 0.06, w - 0.16, 0.018, CHROME);
-          for (const e of [-1, 1]) f(dx + e * (w / 2 - 0.11), y + 0.17, D + 0.035, 0.012, 0.012, 0.05, CHROME); f(dx, y + 0.245, D + 0.0225, 0.14, 0.03, 0.003, 0x9fe6b8, { glow: true });
+          for (const e of [-1, 1]) f(dx + e * (w / 2 - 0.11), y + 0.17, D + 0.035, 0.012, 0.012, 0.05, CHROME); f(dx, y + 0.245, D + 0.0225, 0.14, 0.036, 0.003, 0x0a0c0d); if (k) f.hang(dx, y + 0.245, D + 0.0255, { face: CBZ.clock.digits(0x9fe6b8), w: 0.09 });
           for (const e of [-1, 1]) f.disc(dx + e * 0.17, y + 0.245, D + 0.032, 0.036, 0.024, CHROME);
         }
       } else if (niche) {

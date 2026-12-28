@@ -116,7 +116,7 @@
     K.prof(g, "ak.buttplate", [[-0.470, 0.000], [-0.488, 0.000], [-0.488, -0.190], [-0.470, -0.194]], 0.068, steel, { bevel: 0.003 });
 
     // the firing hand on the grip
-    K.hand(g, { at: [-0.050, -0.056], rake: R, gripW: 0.056, gripD: 0.078, trigger: [-0.066, -0.146] });
+    K.hand(g, { long: true, at: [-0.050, -0.056], rake: R, gripW: 0.056, gripD: 0.078, trigger: [-0.066, -0.146] });
 
     g.userData.muzzle = new THREE.Vector3(0, BORE, -1.25);
     // WHERE THE HANDS GO — see systems/gunhands.js for the contract.

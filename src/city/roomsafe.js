@@ -34,6 +34,7 @@
                  back in your pocket
 
    API  CBZ.cityRoomSafe { cash(), state(), put(), take(), night(), home(lot, sure) }
+        CBZ.ownSafe(o) -> { put(n), take(n), gunIn(id), gunOut(), busy(), drop() }
 ============================================================ */
 (function () {
   "use strict";
@@ -42,6 +43,88 @@
   const g = CBZ.game, SPOT = { x: 1.87, z: -2.72 };             // in the room's own metres: the closet floor under city/motel.js LAY.RAIL, its door to the room (-x)
   const W = 0.42, H = 0.36, D = 0.38;
   let R = null;                                                 // { key, lot, label, forced, night }: the room that is yours now
+
+  /* YOUR OWN SAFE, wherever it stands: this closet, or the study at home
+     (city/cashstore.js). What goes in or out of it goes by hand: the number, the
+     leaf, the shelf, the leaf again (city/boltwork.js, city/moneywork.js). Broken
+     off half way it stands open, with what is in it.
+     o: { parent, x, y, z, yaw, w, h, d, grade, id, name, held(), put(n), take(n),
+          guns(), hit() (somebody was in it: true, or "forced"), done() }: held, put
+     and take are the books it is on */
+  const OWN = [];
+  CBZ.ownSafe = function (o) {
+    const BW = CBZ.boltwork, MW = CBZ.moneyWork, B = BW && MW && CBZ.verbs && CBZ.verbs.work ? BW.box(o.parent, o) : null; if (!B) return null;
+    B.group.updateWorldMatrix(true, false);
+    const c = new THREE.Vector3().setFromMatrixPosition(B.group.matrixWorld), arms = o.guns || function () { return []; }, lie = [];
+    const sf = Object.assign(B, { id: o.id, grade: o.grade, name: o.name, x: c.x, y: c.y, z: c.z, h: o.h, floorY: c.y, open: false, opening: 0, swing: 0, sw: 0, hit: 0, aside: arms().length ? 1 : 0 });
+    const busy = function () { return !!(sf.job && !sf.job.done); }, done = function () { if (o.done) o.done(); };
+    // a pistol stands on its grip along the right wall, the first at the front of it
+    const place = function (i) {
+      return BW.lies(sf, new THREE.Vector3(o.w / 2 - 0.062 - i * 0.036, 0.155, 0.02 - i * 0.01), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI, -0.16)));
+    };
+    const root = function () { return MW.root(); };
+    const show = function () {
+      for (const m of lie.splice(0)) if (m.parent) m.parent.remove(m);
+      arms().forEach(function (id, i) { const m = gunMesh(id), K = place(i); if (!m) return; m.position.set(K.x, K.y, K.z); m.quaternion.copy(K.q); root().add(m); lie.push(m); });
+    };
+    const opened = function (room) { sf.open = true; sf.opening = 1; sf.hit = 0; BW.fill(sf, o.held(), room); show(); };
+    const shut = function () { if (sf.open) BW.close(CBZ.player, sf, { pace: 1.2, done: function () { if (!sf.open) for (const m of lie.splice(0)) if (m.parent) m.parent.remove(m); } }); };
+    // act(then) -> what his hands do in there, once it is open
+    const go = function (act, room, books) {
+      if (busy()) return true;
+      const at = function (cut) {
+        if (cut === "far" && books) { books(); done(); return; }                    // (the bed is in his way: at once, as it always went)
+        if (cut || !sf.open) return;
+        const J = act(function (cut) { if (cut === "far" && books) { books(); BW.shut(sf); sf.open = false; } done(); if (!cut) shut(); }); if (J) sf.job = J; else shut();
+      };
+      if (sf.open) { if (!sf.stock || room > (sf.stock.all - BW.left(sf)) * sf.stock.unit) { BW.fill(sf, o.held(), room); show(); } at(null); return true; }
+      return !!BW.safe(CBZ.player, sf, { how: "dial", pace: 1.7, open: function () { opened(room); }, done: at });
+    };
+    const S = {
+      sf: sf, busy: busy, x: c.x, y: c.y, z: c.z,
+      put: function (n) {
+        let laid = 0;
+        return go(function (then) {
+          const T = BW.store(sf, function () { return 0; }, null, true), give = T.give; T.give = function (d) { give(d); o.put(d); laid += d; };
+          return MW.lay(T, n, { out: function (d) { return CBZ.city && CBZ.city.spend && CBZ.city.spend(d) ? d : 0; }, done: then });
+        }, n, function () { const left = Math.min(n - laid, Math.floor(g.cash || 0)); if (left > 0 && CBZ.city.spend(left)) o.put(left); });
+      },
+      take: function () { return go(function (then) { return MW.pocket(CBZ.player, BW.store(sf, o.take), { done: function (b, cut) { then(cut); } }); }, 0, function () { const m = o.take(Math.floor(o.held())); if (m > 0) CBZ.city.addCash(m); }); },
+      gunIn: function (id) {
+        sf.aside = 1;
+        return go(function (then) {
+          const m = gunMesh(id), K = place(arms().length); if (!m || !CBZ.lockWeapon || !CBZ.lockWeapon(id)) return null;
+          root().add(m); if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+          return MW.thing(m, K, false, { laid: function () { arms().push(id); lie.push(m); }, done: function (cut, his) { if (his) CBZ.unlockWeapon(id, { select: true }); then(cut); } });
+        }, 0);
+      },
+      gunOut: function () {
+        return go(function (then) {
+          const i = arms().length - 1, m = lie[i]; if (!m) return null;
+          return MW.thing(m, place(i), true, { took: function () { lie.splice(i, 1); const id = arms().splice(i, 1)[0]; CBZ.unlockWeapon(id, { select: true }); if (CBZ.cityHudDirty) CBZ.cityHudDirty(); }, done: then });
+        }, 0);
+      },
+      drop: function () {
+        const i = OWN.indexOf(S); if (i >= 0) OWN.splice(i, 1); if (busy()) sf.job.stop("stopped");
+        BW.empty(sf); for (const m of lie.splice(0)) if (m.parent) m.parent.remove(m); if (B.group.parent) B.group.parent.remove(B.group);
+      },
+      // somebody has been in it: as he left it
+      tick: function (dt) {
+        if (sf.opening > 0) BW.tick(sf, dt);
+        const h = !sf.open && o.hit && o.hit(); if (h) { opened(0); sf.torn = h === "forced"; BW.stand(sf); }
+      },
+    };
+    OWN.push(S);
+    return S;
+  };
+  CBZ.onUpdate(38.46, function (dt) { for (let i = 0; i < OWN.length; i++) OWN[i].tick(dt); });
+  const LONG = {};
+  function gunMesh(id) {
+    let m = null; try { m = CBZ.buildActorWeapon ? CBZ.buildActorWeapon(id) : null; } catch (e) { m = null; } if (!m) return null;
+    m.scale.setScalar((CBZ.weaponWorldScale && CBZ.weaponWorldScale((m.userData && m.userData.weaponId) || id)) || 1); return m;
+  }
+  // how long it is: a rifle does not go into a box of this size
+  function long(id) { if (LONG[id] == null) { const m = THREE ? gunMesh(id) : null, b = m && new THREE.Box3().setFromObject(m); LONG[id] = b ? Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z) : 0; } return LONG[id]; }
 
   const ledger = function () { return g.cityHomeStash || (g.cityHomeStash = {}); };
   const keyOf = function (lot, label) { return "room:" + Math.round(lot.cx) + "," + Math.round(lot.cz) + ":" + label; };
@@ -62,23 +145,29 @@
   const GUNS = 3;
   const gunsOn = function () { return (CBZ.weaponInventory || []).filter(function (id) { return id && id !== "fists" && id !== "fist" && id !== "hands"; }); };
   const gunName = function (id) { const T = CBZ.WEAPONS || CBZ.weaponData, w = T && T[id]; return (w && w.name) || String(id || "gun").replace(/^\w/, function (c) { return c.toUpperCase(); }); };
-  const heldGun = function () { const id = CBZ.currentWeaponId, L = gunsOn(); return id && L.indexOf(id) >= 0 && !g.cityHolstered ? id : L[0] || null; };
+  const heldGun = function () { const id = CBZ.currentWeaponId, L = gunsOn().filter(function (k) { return long(k) < D; }); return id && L.indexOf(id) >= 0 && !g.cityHolstered ? id : L[0] || null; };
   const guns = function () { const S = R ? box(R.key) : null; return S ? S.guns || (S.guns = []) : []; };
   function gunIn() {
-    const id = heldGun(); if (!R || R.forced || !id || guns().length >= GUNS || !CBZ.lockWeapon || !CBZ.lockWeapon(id)) return false;
+    const id = heldGun(); if (!R || R.forced || !id || guns().length >= GUNS || !CBZ.lockWeapon) return false;
+    if (safe && safe.gunIn(id)) return true;
+    if (!CBZ.lockWeapon(id)) return false;
     guns().push(id); if (CBZ.sfx) CBZ.sfx("pickup"); if (CBZ.cityHudDirty) CBZ.cityHudDirty(); save(); return true;
   }
   function gunOut() {
     if (!R || !guns().length || !CBZ.unlockWeapon) return false;
+    if (safe && safe.gunOut()) return true;
     CBZ.unlockWeapon(guns().pop(), { select: true }); if (CBZ.sfx) CBZ.sfx("pickup"); if (CBZ.cityHudDirty) CBZ.cityHudDirty(); save(); return true;
   }
   const handBack = function (S) { if (S && S.guns && CBZ.unlockWeapon) for (const id of S.guns.splice(0)) CBZ.unlockWeapon(id, {}); };
   function put() {
-    const n = Math.floor(g.cash || 0); if (!R || R.forced || n < 1 || !(CBZ.city && CBZ.city.spend && CBZ.city.spend(n))) return 0;
+    const n = Math.floor(g.cash || 0); if (!R || R.forced || n < 1 || !(CBZ.city && CBZ.city.spend)) return 0;
+    if (safe && safe.put(n)) return n;
+    if (!CBZ.city.spend(n)) return 0;
     box(R.key).cash += n; if (CBZ.sfx) CBZ.sfx("coin"); save(); return n;
   }
   function take() {
     if (!R) return 0; const S = box(R.key), n = Math.floor(S.cash || 0); if (n < 1) return 0;
+    if (safe && safe.take()) return n;
     S.cash = 0; CBZ.city.addCash(n); if (CBZ.sfx) CBZ.sfx("coin"); save(); return n;
   }
   // the room is somebody else's now. `swap`: he has just taken another one and is
@@ -158,27 +247,19 @@
 
   /* ================================================================ THE THING ITSELF
      Two draws, and only while you are near the room. */
-  let mesh = null, col = null;
+  let safe = null, col = null;
   function show(at) {
-    if (!at) { if (mesh) mesh.visible = false; if (col) { const C = CBZ.colliders || [], i = C.indexOf(col); if (i >= 0) C.splice(i, 1); col = null; if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } return; }
-    if (!mesh) {
-      const P = CBZ.safeParts ? CBZ.safeParts({ w: W, h: H, d: D, grade: "floor" }) : null;
-      if (!P || !THREE) return;
-      mesh = new THREE.Group(); mesh.name = "room-safe";
-      const body = new THREE.Mesh(P.body, P.mat), door = new THREE.Mesh(P.door, P.mat);
-      body.receiveShadow = true; mesh.add(body); mesh.add(door); mesh.userData.door = door;
-      if (P.zc != null) mesh.userData.hinge = P;
+    if (safe && (!at || Math.abs(safe.x - at.x) + Math.abs(safe.z - at.z) > 0.01)) {
+      safe.drop(); safe = null; const C = CBZ.colliders || [], i = C.indexOf(col); if (i >= 0) C.splice(i, 1); col = null; if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     }
-    const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root; if (root && mesh.parent !== root) root.add(mesh);
-    if (mesh.position.x !== at.x || mesh.position.z !== at.z) { mesh.position.set(at.x, at.y, at.z); mesh.rotation.y = at.yaw; }
-    mesh.userData.door.visible = !(R && R.forced);             // (forced: the door is off)
-    mesh.visible = true;
-    if (!col || col._x !== at.x || col._z !== at.z) {
-      show(null); mesh.visible = true;
-      const a = Math.abs(Math.sin(at.yaw)) > 0.5, hw = (a ? D : W) / 2, hd = (a ? W : D) / 2;
-      col = { minX: at.x - hw, maxX: at.x + hw, minZ: at.z - hd, maxZ: at.z + hd, y0: at.y, y1: at.y + H, ref: mesh, _x: at.x, _z: at.z, noStep: true };
-      (CBZ.colliders = CBZ.colliders || []).push(col); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
-    }
+    const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root; if (!at || safe || !root || !THREE) return;
+    const key = R.key;
+    safe = CBZ.ownSafe({ parent: root, x: at.x, y: at.y, z: at.z, yaw: at.yaw, w: W, h: H, d: D, grade: "floor", id: key, name: "the safe", guns: function () { return R && R.key === key ? guns() : []; }, hit: function () { return R && R.forced ? "forced" : null; }, done: save,
+      held: function () { return Math.floor(box(key).cash || 0); }, put: function (n) { box(key).cash += n; }, take: function (n) { const S = box(key); n = Math.min(n, Math.floor(S.cash || 0)); S.cash -= n; return n; } });
+    if (!safe) return;
+    const a = Math.abs(Math.sin(at.yaw)) > 0.5, hw = (a ? D : W) / 2, hd = (a ? W : D) / 2;
+    col = { minX: at.x - hw, maxX: at.x + hw, minZ: at.z - hd, maxZ: at.z + hd, y0: at.y, y1: at.y + H, ref: safe.sf.group, noStep: true };
+    (CBZ.colliders = CBZ.colliders || []).push(col); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
   }
 
   function look() {
@@ -187,6 +268,7 @@
     if (R.saw && there && !R.told) { R.told = true; const M = CBZ.fullMap; if (M && M.setWaypoint) { try { M.setWaypoint(w.pos.x, w.pos.z, w.name); } catch (e) {} } }
     return say;
   }
+  const at_it = function () { return !!(safe && safe.busy()); };
   let wired = false;
   const tgt = { pos: { x: 0, y: 0, z: 0 }, x: 0, z: 0 };
   const money = function (n) { return "$" + Math.floor(n).toLocaleString("en-US"); };
@@ -201,11 +283,11 @@
         tgt.x = tgt.pos.x = at.x; tgt.z = tgt.pos.z = at.z; tgt.pos.y = at.y + 0.3; return tgt;
       },
       options: [
-        { id: "room-safe-in", slot: "e", prio: 5, campaignSafe: true, canShow: function () { return !!R && !R.forced && Math.floor(g.cash || 0) >= 1; }, label: function () { return "Put in " + money(g.cash || 0); }, onSelect: put },
-        { id: "room-safe-out", slot: "e", hold: true, prio: 5, campaignSafe: true, canShow: function () { return !!R && box(R.key).cash >= 1; }, label: function () { return "Take out " + money(R ? box(R.key).cash : 0); }, onSelect: take },
+        { id: "room-safe-in", slot: "e", prio: 5, campaignSafe: true, canShow: function () { return !!R && !R.forced && !at_it() && Math.floor(g.cash || 0) >= 1; }, label: function () { return "Put in " + money(g.cash || 0); }, onSelect: put },
+        { id: "room-safe-out", slot: "e", hold: true, prio: 5, campaignSafe: true, canShow: function () { return !!R && !at_it() && box(R.key).cash >= 1; }, label: function () { return "Take out " + money(R ? box(R.key).cash : 0); }, onSelect: take },
         { id: "room-safe-look", slot: "e", prio: 4, campaignSafe: true, canShow: function () { return !!R && !!R.forced; }, label: "Look", onSelect: look },
-        { id: "room-safe-gun-in", slot: "i", prio: 5, campaignSafe: true, canShow: function () { return !!R && !R.forced && guns().length < GUNS && !!heldGun(); }, label: function () { return "Put the " + gunName(heldGun()) + " in"; }, onSelect: gunIn },
-        { id: "room-safe-gun-out", slot: "i", hold: true, prio: 5, campaignSafe: true, canShow: function () { return !!R && guns().length > 0; }, label: function () { const G = guns(); return "Take the " + gunName(G[G.length - 1]); }, onSelect: gunOut },
+        { id: "room-safe-gun-in", slot: "i", prio: 5, campaignSafe: true, canShow: function () { return !!R && !R.forced && !at_it() && guns().length < GUNS && !!heldGun(); }, label: function () { return "Put the " + gunName(heldGun()) + " in"; }, onSelect: gunIn },
+        { id: "room-safe-gun-out", slot: "i", hold: true, prio: 5, campaignSafe: true, canShow: function () { return !!R && !at_it() && guns().length > 0; }, label: function () { const G = guns(); return "Take the " + gunName(G[G.length - 1]); }, onSelect: gunOut },
       ],
     });
     if (I.describe) I.describe("roomsafe", function () { const c = R ? box(R.key).cash : 0, n = guns().length; return { label: "Safe", note: R && R.forced ? "forced open" : (c >= 1 ? money(c) : n ? "" : "empty") + (n ? (c >= 1 ? ", " : "") + n + (n > 1 ? " guns" : " gun") : "") }; });

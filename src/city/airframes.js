@@ -88,7 +88,11 @@
       shell: sh(lam(0x8f969f)),
       panel: sh(lam(0x2a2e34)),
       wood: sh(lam(0x5a3d28)),
-      screen: CBZ.screens ? CBZ.screens.plain() : sh(cmat(0x0b1622, { emissive: 0x12304a, ei: 0.85 })),
+      // glass with nothing behind it: nobody is flying her, so no screen is on
+      // (the pilot's own panel is the live one, city/cockpit.js). No shine: the
+      // cabin's light on a glossy black came out mid grey
+      off: sh(lam(0x030405)),
+      screen: CBZ.screens ? CBZ.screens.plain() : sh(cmat(0x0b1622, { emissive: 0x12304a, ei: 0.85 })),      // (what plays in the cabin)
       clight: sh(cmat(0xfff3dc, { emissive: 0xffeac4, ei: 0.8 })),
       blade: sh(vmat("metal", 0x24292f)),
       navR: basic(0xff2a1e), navG: basic(0x1eff4a), navW: basic(0xf4f8ff),
@@ -728,7 +732,7 @@
     };
     D.put("panel", onPanel(KT.rbox(pw, pH, PD, 0.03, 2), 0, 0, -PD / 2));
     // the displays: PFD and ND in front of each pilot, the engine display in
-    // the middle when there are five or more. Each is a lit screen in a
+    // the middle when there are five or more. Each is a dark screen in a
     // raised bezel with its row of knobs under it.
     const sz = Math.min(0.2, pH * 0.72), lim = pw / 2 - sz / 2 - 0.03;
     const scr = [];
@@ -739,7 +743,7 @@
     if ((dk.screens || 6) >= 5) scr.push(0);
     for (const x of scr) {
       D.put("dark", onPanel(new THREE.BoxGeometry(sz + 0.05, sz + 0.05, 0.025), x, 0.02, 0.0125));
-      D.put("screen", onPanel(shows(x === 0 || (scr.length < 5 && x === scr[3]) ? "eicas" : x === scr[0] || x === scr[2] ? "pfd" : "nd", new THREE.PlaneGeometry(sz, sz).rotateY(Math.PI)), x, 0.02, 0.026));
+      D.put("off", onPanel(new THREE.PlaneGeometry(sz, sz).rotateY(Math.PI), x, 0.02, 0.026));
       for (let k = 0; k < 4; k++) D.put("shell", onPanel(new THREE.BoxGeometry(0.022, 0.016, 0.018), x - sz * 0.36 + k * sz * 0.24, 0.02 - sz / 2 - 0.045, 0.009));
     }
     // ---- glareshield: the hood over the panel, its autopilot strip and knobs
@@ -796,7 +800,7 @@
       const pz0 = zK, pz1 = dk.zSeat + 0.1, len = pz0 - pz1, top = F + 0.64;
       D.put("panel", KT.xf(KT.rbox(0.42, top - F, len, 0.03, 2), 0, (F + top) / 2, (pz0 + pz1) / 2));
       for (const s of [1, -1]) {
-        D.put("screen", KT.xf(shows("radio", new THREE.PlaneGeometry(0.13, 0.09).rotateZ(Math.PI)), s * 0.1, top + 0.012, pz0 - 0.1, -HP));
+        D.put("off", KT.xf(new THREE.PlaneGeometry(0.13, 0.09), s * 0.1, top + 0.012, pz0 - 0.1, -HP));
         D.put("dark", KT.xf(new THREE.BoxGeometry(0.16, 0.02, 0.26), s * 0.1, top + 0.005, pz0 - 0.16));
         for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) {
           D.put("shell", KT.xf(new THREE.BoxGeometry(0.022, 0.012, 0.018), s * 0.1 - 0.045 + c * 0.03, top + 0.017, pz0 - 0.18 - r * 0.03));
@@ -2010,10 +2014,11 @@
         return g.translate(x, y, -offset).rotateX(-0.12).translate(0, CY + 0.2, zd(1.78));
       };
       D.put("dark", dash(new THREE.BoxGeometry(0.324, 0.23, 0.02), sd * 0.255, 0.006, 0.068));
-      D.put("screen", dash(shows(sd > 0 ? "pfd" : "nd", new THREE.PlaneGeometry(0.29, 0.192).rotateY(Math.PI)), sd * 0.255, 0.009, 0.08));
+      D.put("off", dash(new THREE.PlaneGeometry(0.29, 0.192).rotateY(Math.PI), sd * 0.255, 0.009, 0.08));
       D.put("metal", dash(new THREE.CircleGeometry(0.046, 12).rotateY(Math.PI), 0, 0.06 * sd, 0.075));
-      D.put("dark", dash(new THREE.CircleGeometry(0.039, 12).rotateY(Math.PI), 0, 0.06 * sd, 0.078));
-      D.put("metal", dash(new THREE.BoxGeometry(0.005, 0.038, 0.003).rotateZ(sd * 0.51), 0.005, 0.06 * sd + 0.01, 0.081));
+      D.put("off", dash(new THREE.CircleGeometry(0.039, 12).rotateY(Math.PI), 0, 0.06 * sd, 0.078));
+      // (its hand on the stop at half past seven: nothing drives it)
+      D.put("metal", dash(new THREE.BoxGeometry(0.005, 0.03, 0.003).rotateZ(Math.PI / 4), 0.0095, 0.06 * sd - 0.0095, 0.081));
       for (let i = 0; i < 5; i++) D.put("metal", dash(new THREE.BoxGeometry(0.023, 0.015, 0.015), sd * (0.14 + i * 0.056), -0.125, 0.075));
       D.put("dark", KT.tube([[sd * 0.25, CY + 0.12, zd(1.86)], [sd * 0.25, CY + 0.12, zd(2.1)]], 0.015, 2, 6));
       D.put("dark", KT.xf(new THREE.TorusGeometry(0.1, 0.014, 5, 14, Math.PI), sd * 0.25, CY + 0.05, zd(2.12)));
@@ -2361,14 +2366,14 @@
       D.put("panel", onP(KT.rbox(1.2, 0.34, PDp, 0.03, 2), 0, 0, -PDp / 2));
       for (const x of [0.42, 0.15, -0.15, -0.42]) {
         D.put("dark", onP(new THREE.BoxGeometry(0.21, 0.19, 0.02), x, 0.02, 0.01));
-        D.put("screen", onP(shows(Math.abs(x) > 0.3 ? "pfd" : x > 0 ? "nd" : "eicas", new THREE.PlaneGeometry(0.17, 0.15).rotateY(Math.PI)), x, 0.02, 0.021));
+        D.put("off", onP(new THREE.PlaneGeometry(0.17, 0.15).rotateY(Math.PI), x, 0.02, 0.021));
         for (let k = 0; k < 3; k++) D.put("shell", onP(new THREE.BoxGeometry(0.02, 0.014, 0.016), x - 0.05 + k * 0.05, -0.115, 0.008));
       }
       D.put("dark", KT.xf(KT.rbox(1.24, 0.06, 0.26, 0.025, 2), 0, PY + 0.19, PZ + 0.02));
       // centre console from the panel down to the floor, radios on its top
       D.put("panel", KT.xf(KT.rbox(0.22, 0.5, 0.63, 0.03, 2), 0, -0.25, 2.235));
       for (const z of [2.42, 2.2]) {
-        D.put("screen", KT.xf(shows("radio", new THREE.PlaneGeometry(0.14, 0.07).rotateZ(Math.PI)), 0, 0.006, z, -HP));
+        D.put("off", KT.xf(new THREE.PlaneGeometry(0.14, 0.07), 0, 0.006, z, -HP));
         for (const x of [-0.06, 0.06]) D.put("shell", KT.xf(new THREE.CylinderGeometry(0.012, 0.012, 0.02, 8), x, 0.01, z - 0.07));
       }
       for (const s of [1, -1]) {
@@ -2708,7 +2713,7 @@
     }
     // props, fans and rotors spin with power; blur discs take over the blades
     const power = s.power || 0;
-    st.spin += dt * (s.running === false ? 0 : (6 + 60 * power));
+    st.spin += dt * (s.turn != null ? 66 * s.turn : s.running === false ? 0 : (6 + 60 * power));      // (turn: what the engine really does, 0..1)
     const blurA = s.running === false ? 0 : clamp((power - 0.08) * 1.6, 0, 0.42);
     for (let i = 0; i < rig.props.length; i++) {
       rig.props[i].rotation.z = st.spin * (i % 2 ? -1 : 1);

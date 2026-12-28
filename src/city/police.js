@@ -510,9 +510,10 @@
   // CBZ.gunDiscipline): once a gun is out it stays out its hold time past the
   // last real trigger. This is called every calm frame, so it simply lands
   // the frame the discipline stands down; a fresh cop (no record) holsters now.
-  function holsterGun(c) {
+  // (`now`: he needs the hand, whatever is going on round him)
+  function holsterGun(c, now) {
     if (c.dead || !c.armed) return;
-    if (CBZ.gunDiscipline && !CBZ.gunDiscipline.mayHolster(c)) return;
+    if (!now && CBZ.gunDiscipline && !CBZ.gunDiscipline.mayHolster(c)) return;
     c._beltGun = c.weapon || (c.swat ? "SMG" : "Pistol");   // remember what rides the belt
     c.armed = false;
     if (c._weaponProp) c._weaponProp.visible = false;
@@ -878,7 +879,7 @@
     this._bcAt = this._bcCon = this._bcConT = this._bcDown = this._bcFresh = this._bcGoing = this._bcMass = this._bcSess = this._bcSkip = this._bcT =
     this._bcVx = this._bcVz = this._bcWith = this._bcX = this._bcX0 = this._bcZ = this._bcZ0 = this._bf = this._contactGrudge = this._contactIndex =
     this._deathSeed = this._downBy = this._downT = this._fallSeen = this._gd = this._lastContact = this._phys = this._vb = this._weaponProp =
-    this._outN = this._armorKit = this._armorKitMap = this._armorMax = this._armorMeshes = this._sweepAt = this._bnTp = this._rankShown = this._mass =
+    this._sheet = this._file = this._fileAt = this._lead2 = this._drill = this._drillAt = this._outN = this._armorKit = this._armorKitMap = this._armorMax = this._armorMeshes = this._sweepAt = this._bnTp = this._rankShown = this._mass =
     this._checkpoint = this._aimElevCur = this._office = this._carHitUntil = this._morgueDeathAt = this._fell = this._morgueInScene = this._morgueD2 =
     this._askT = this._vipDetail = this._approachT = this._arrT = this._beat = this._bnHitF = this._bnNx = this._bnNz = this._castNight =
     this._combatFace = this._deathPush = this._dripKey = this._dtBank = this._faceHold = this._faceYaw = this._feetT = this._feetX = this._feetY =
@@ -914,19 +915,20 @@
   }
   Cop.prototype = Object.prototype;
   function copRecord(o) { const c = new Cop(); for (const k in o) c[k] = o[k]; return c; }
+  /* WHO SERVES (entities/heritage.js somebody). One skin and one hair were typed in here, and the whole force was one man. */
+  let served = 0;
+  const recruit = (swat) => CBZ.somebody ? CBZ.somebody("officer|" + (CBZ.WORLD_SEED | 0) + "|" + served++, { fem: swat ? 4 : 22, age: swat ? [24, 44] : [22, 57], duty: true }) : { skin: 0xba8b6f, hair: 0x2a2018 };
   function makeCop(x, z, swat, ambient) {
     // SWAT silhouette (city-swat-redesign): dark-OLIVE carrier over graphite
     // fatigues — distinct from police navy at a glance, and consistent with
     // clothes.js PAINT.swat + the outfits.js catalog (the redress sweep paints
     // the same two-tone over these flat colors within a beat).
-    const look = swat && swatRedesign() ? {
-      legs: 0x2e332b, torso: 0x3a4034, collar: 0x22261f, arms: 0x33382e,
-      skin: 0xe8b58c, hair: 0x121315, shoes: 0x101216,
+    const who = recruit(swat), look = Object.assign(swat && swatRedesign() ? {
+      legs: 0x2e332b, torso: 0x3a4034, collar: 0x22261f, arms: 0x33382e, shoes: 0x101216,
     } : {
       legs: swat ? 0x23262c : 0x1b2a44, torso: swat ? 0x2b2f36 : 0x24407a,
-      collar: swat ? 0x14161a : 0x16264a, arms: swat ? 0x2b2f36 : 0x24407a,
-      skin: 0xe8b58c, hair: 0x121315, shoes: 0x101216,
-    }, ch = makeCharacter(look);
+      collar: swat ? 0x14161a : 0x16264a, arms: swat ? 0x2b2f36 : 0x24407a, shoes: 0x101216,
+    }, who), ch = makeCharacter(look);
     ch.group.position.set(x, 0, z);
     // Uniforms identify officers. The dossier carries exact identity/level;
     // there is never a world-space board hovering over a person's head.
@@ -945,6 +947,7 @@
       npcTarget: null, patrolGoal: null, retarget: 0, armed: true, weapon: isSwatSniper ? "Sniper" : (swat ? "SMG" : "Pistol"),
     });
     cop._made = { look: look, seed: null };          // (the same officer on another player's machine: net/networld.js)
+    cop.gender = who.build || "m"; cop.skin = who.skin;
     // THE STRIPES. One line, off the roster slot — see §THE DEPARTMENT IS AN
     // ORG WITH RUNGS. A SWAT operator gets a rung too (a tactical team has
     // NCOs); his TITLE still reads "SWAT", because that is the louder read on
@@ -961,11 +964,10 @@
     // The clothes.js PAINT.swat painted plate-vest stays underneath; this is the
     // real 3D armor layer on top.
     if (CBZ.cityArmorDressPed) {
-      // SWAT carry visible plate + helmet only. The old cosmetic riot shield
-      // was retired: its forearm mount fought every firearm pose.
       if (swat) CBZ.cityArmorDressPed(cop, ["swatVest", "helmet"]);
       else if (rng() < 0.5) CBZ.cityArmorDressPed(cop, ["softVest"]);
     }
+    if (swat && !isSwatSniper && !(CBZ.cityCops || []).some((q) => q && q.swat && !q.dead && q._sheet && !q.giveUp && Math.hypot(q.pos.x - x, q.pos.z - z) < 60 && (q._file || 0).length !== FILE)) giveSheet(cop);
     // cops ride blob shadows (city/blobshadows.js) — swept AFTER the weapon
     // sync so the holstered gun mesh leaves the sun shadow pass too.
     ch.group.traverse(function (o) { if (o.isMesh) o.castShadow = false; });
@@ -2647,9 +2649,26 @@
     return n;
   }
 
+  /* A GUNMAN'S ROUND THAT RUNS HIM OUT puts an officer on the floor, awake and
+     bleeding, the same as anybody else on the street (systems/vitals.js),
+     unless it found the head or the heart or he has taken too many. Yours kill
+     him: that is the crime you are booked for. True = he is down and alive. */
+  const _sdO = { kind: "bullet", zone: "", point: null, by: null, critical: true, cal: 1, fromX: 0, fromZ: 0, dirX: 0, dirZ: 0, noKill: true };
+  function shotDown(cop, imp) {
+    const V = CBZ.vitals, by = imp && imp.attacker;
+    if (!V || !by || !by.pos || !imp.shot || imp.cause || imp.headshot || imp.byPlayer !== false || by === CBZ.city.playerActor) return false;
+    if (cop._airPilot || cop._milPilot || cop._swatPassenger || cop._npcAttached || cop.inCar || cop._inUnitSeat) return false;   // (nobody drops out of a seat: he dies in it)
+    _sdO.point = imp.point || null; _sdO.by = by; _sdO.cal = imp.cal || 1; _sdO.fromX = by.pos.x; _sdO.fromZ = by.pos.z;
+    _sdO.dirX = cop.pos.x - by.pos.x; _sdO.dirZ = cop.pos.z - by.pos.z;
+    cop.hp = 1;
+    if (V.wound(cop, _sdO).outcome !== "dead") return true;
+    cop.hp = 0; return false;
+  }
+
   // damage a cop; killing one spikes player heat + drops the cop's gun
   CBZ.cityHurtCop = function (cop, dmg, imp) {
     if (!cop || cop.dead) return;
+    if (imp && !imp.sheet && dmg > 0 && CBZ.riotShield) { const k = CBZ.riotShield.against(cop, imp.fromX, imp.fromZ, imp.shot ? "shot" : imp.cause, imp.attacker, imp); if (!(k > 0)) return; dmg *= k; }
     // ---- ARREST-FIRST SIGNALS (city-arrest-first): the player striking an
     // officer — bullet OR melee, even one the armor stops — marks THIS cop and
     // the whole force as FIRED UPON, which is what flips the arrest posture
@@ -2689,6 +2708,7 @@
     }
     cop.hp -= dmg;
     if (cop.hp <= 0) {
+      if (shotDown(cop, imp)) return;
       cop.dead = true; cop.deadT = 0;
       // A COMMANDER'S CHAIR STAYS EMPTY. Killing the Chief lapses the whole
       // department's stand-down order until a successor is appointed — see
@@ -2734,10 +2754,9 @@
       // ONLY WHAT THROWS A BODY GETS THE LIMP VERLET ONE (a car, a blast: the
       // callers that pass a fling). A shot officer collapses in the one fall
       // (systems/bodyfall.js via the knockdown below), legs first, no spin.
-      // (a round carries a fling too, for the old tumble; only a point-blank
-      // shotgun blast counts as a launch among shots)
+      // (a round carries a fling too, for the old tumble)
       const copShot = !!(imp && (imp.wkey || imp.shot || imp.cal || imp.point));
-      const copLaunch = !!(imp && imp.fling != null && imp.fling > 0 && (!copShot || imp.fling >= 6));
+      const copLaunch = !!(imp && imp.fling != null && imp.fling > 0 && !copShot);
       if (CBZ.cityRagdoll && imp && copLaunch) {
         let rx, ry, rz;
         if (imp.dir) { rx = imp.dir.x || 0; ry = imp.dir.y || 0; rz = imp.dir.z || 0; }
@@ -3150,9 +3169,9 @@
         const team = v._swatTeam || [];
         let exited = false;
         while (v._swatDeployIdx < team.length) {
-          const idx = v._swatDeployIdx++;
+          const first = Math.max(0, team.findIndex((q) => q && q._sheet)), n = v._swatDeployIdx++, idx = n === 0 ? first : n <= first ? n - 1 : n;      // (the shield goes first)
           if (deployOneSwat(v, idx)) {
-            if (idx === 0 && CBZ.sfxAt) CBZ.sfxAt("door_open", v.pos.x, v.pos.z);
+            if (n === 0 && CBZ.sfxAt) CBZ.sfxAt("door_open", v.pos.x, v.pos.z);
             exited = true;
             break;
           }
@@ -3988,6 +4007,7 @@
       c.arrestT = 0; c._radioT = 0; c._duty = null; c.sees = false; c.retarget = 0; c.lostT = 0;
       c._gunLowered = false; c._gunHidden = false; c.chaseCar = null; c._coverT = 0;
       LAW.release(c); c._firedUponT = null;   // fresh arrest slate
+      if (CBZ.carry) CBZ.carry.clear(c.char);
       // re-issue armor on a recycled officer (refills the soak pool, re-mounts the
       // vest/helmet if the kill stripped them, clears the prior corpse loot stamp)
       c._armorLoot = null;
@@ -4368,6 +4388,70 @@
     c.retarget = 1.2 + LAW.jitter(c, 2) * 0.4;
   };
 
+  /* ---- OFFICER DOWN ---------------------------------------------------------
+     The nearest of the others who can be spared goes to him, bent low, takes
+     him by the collar, pulls him behind the nearest thing that stops a round
+     and wraps the wound there (peds.js CBZ.cityAid: the same hands as anybody's
+     on the street); the rest go on shooting meanwhile. While somebody shoots
+     and there is nobody left to keep his head down, nobody goes. */
+  const _bentLow = { stance: "rush", down: true };
+  let _mateT = 0;
+  function spared(c) {
+    return !c.dead && !(c.ko > 0) && !c._aidTo && !c._post && !c._airPilot && !c._swatPassenger && !c._seizing && !c._arresting && !c._custodyJob &&
+      !c._pulling && !c._inUnitSeat && !c._exitingCar && !c.gunstop && !c.giveUp && !c.restraint;
+  }
+  function matesDown(dt) {
+    if ((_mateT -= dt) > 0) return;
+    _mateT = 0.5;
+    const V = CBZ.vitals, L = CBZ.cityCops, AID = CBZ.cityAid; if (!V || !AID) return;
+    for (let i = 0; i < L.length; i++) {
+      const q = L[i]; if (q.dead || !(q.ko > 0) || !q._vt || V.state(q) !== "down" || !(V.unbandaged(q) > 0) || AID.helped(q)) continue;
+      let best = null, bd = 24, up = 0;
+      for (let j = 0; j < L.length; j++) {
+        const c = L[j]; if (c === q || !spared(c)) continue;
+        const d = Math.hypot(c.pos.x - q.pos.x, c.pos.z - q.pos.z);
+        if (d < 40) up++;
+        if (d < bd && Math.abs(c.pos.y - q.pos.y) < 1.4) { bd = d; best = c; }
+      }
+      if (best && (up > 1 || !(best.npcTarget || best.curTarget))) { best._aidTo = q; q._aidBy = best; best._aidWait = 0.35 + rng() * 0.5; }
+    }
+  }
+  /* WHERE TO WITH HIM: a body's length past the thing between him and the gun,
+     round the nearer end of it, else straight away from the gun; null = nothing
+     can hit him where he lies. */
+  function outOfTheLine(c, q) {
+    const foe = c.npcTarget || c.curTarget, M = IQ();
+    if (!foe || foe.dead || !foe.pos) return undefined;
+    const fx = foe.pos.x, fz = foe.pos.z, y = q.pos.y || 0;
+    if (CBZ.clearLineOfFire && !CBZ.clearLineOfFire(q.pos.x, y + 0.45, q.pos.z, fx, (foe.pos.y || 0) + 1.4, fz)) return null;
+    const h = M && M.cover ? M.cover(c, fx, fz, { force: true, range: 12 }) : null, x = h ? h.x : q.pos.x, z = h ? h.z : q.pos.z;
+    const d = Math.hypot(x - fx, z - fz) || 1, ux = (x - fx) / d, uz = (z - fz) / d, on = h ? 1.3 : 7, tx = x + ux * on, tz = z + uz * on;
+    let via = null;
+    if (h && M.geom.walkBlocked(q.pos.x, q.pos.z, tx, tz, c, y)) {
+      const b = h.ref, mx = (b.minX + b.maxX) / 2, mz = (b.minZ + b.maxZ) / 2, half = (Math.abs(uz) * (b.maxX - b.minX) + Math.abs(ux) * (b.maxZ - b.minZ)) / 2 + 0.95; let bd = 1e9;
+      for (let s = -1; s <= 1; s += 2) { const vx = mx - uz * half * s, vz = mz + ux * half * s, l = Math.hypot(vx - q.pos.x, vz - q.pos.z); if (l < bd && !M.geom.pointBlocked(vx, vz, c, y)) { bd = l; via = { x: vx, z: vz }; } }
+    }
+    return { x: tx, z: tz, via: via, v: 1.35 };
+  }
+  function helpMate(c, dt, near) {
+    const q = c._aidTo, M = IQ();
+    if (c._aidWait > 0) { c._aidWait -= dt; return false; }
+    const r = CBZ.cityAid.tend(c, q, outOfTheLine);
+    if (M && M.drill) M.drill(c, r === "go" ? _bentLow : null);
+    if (!r) return false;
+    c.sees = false;
+    const dx = q.pos.x - c.pos.x, dz = q.pos.z - c.pos.z;
+    if (r === "go") { stepTo(c, dx, dz, c.baseSpeed * 1.1, dt, near); return true; }
+    if (c.armed) holsterGun(c, true);
+    c.state = "patrol";
+    if (c.controlled) {                                      // he has him by the collar: the verb walks them, the legs go at that pace
+      const v = c._aidX == null || !(dt > 0) ? 0 : Math.min(3, Math.hypot(c.pos.x - c._aidX, c.pos.z - c._aidZ) / dt);
+      c._aidX = c.pos.x; c._aidZ = c.pos.z; c.speed = v;
+      if (near) animChar(c.char, v, dt);
+    } else { c._aidX = null; holdFace(c, dx, dz, dt, near); }
+    return true;
+  }
+
   // ---- per-frame update --------------------------------------------------
   CBZ.onUpdate(35, function (frameDt) {
     if (!econ()) return;
@@ -4382,6 +4466,7 @@
     _uniformTrust = !!(CBZ.cityOutfitCopTrust && CBZ.cityOutfitCopTrust());
     const A = arenaW();
     const cops = CBZ.cityCops;
+    matesDown(frameDt);
     for (let i = cops.length - 1; i >= 0; i--) {
       const c = cops[i];
       let dt = frameDt;
@@ -4470,6 +4555,7 @@
       // wrapping his own wound once it is quiet (systems/vitals.js)
       if (c._vt && CBZ.vitals && CBZ.vitals.busy(c)) { c.speed = 0; c.sees = false; if (_near) animChar(c.char, 0, dt); continue; }
       if (CBZ.body && CBZ.body.busy && CBZ.body.busy(c)) { c.sees = false; continue; }
+      if (c._aidTo && helpMate(c, dt, _near)) continue;      // a partner on the ground (§OFFICER DOWN)
       // a cop running a GUN STOP is driven by updateGunStop() — keep him out of the
       // normal hunt/arrest logic so he just stands you down over the weapon.
       if (c.gunstop) { c.sees = false; continue; }
@@ -4771,13 +4857,27 @@
         // a target he had actually been tracking for a second.
         if (M && M.aimTick && c.sees) M.aimTick(c, tgt, dt);
         if (isPlayer) c._eyeT = c.sees ? (c._eyeT || 0) + dt : 0;      // how long he has had you, without a break (clean)
+        if (c.swat && wantShoot && shieldDrill(c, tgt, isPlayer, dx, dz, dist, dt, near)) continue;
         // THE SHOOTER TOKEN — the anti-chaos, applied to the police too. Six
         // responding units used to unload simultaneously the instant they had a
         // line; at most two (three for a SWAT stack) hold fire authority on one
         // mark now, and the rest work angles or hold cover. NOBODY got weaker:
         // the same officers put out the same rounds, they take turns doing it.
         let mayShoot = true;
-        if (M && M.slot && wantShoot && c.sees) {
+        /* POSITIONS FOR THE POLICE (combat_iq 3b, NPC_IQ_COP_POSITIONS). An officer
+           with lethal authority, in the firing envelope and with eyes on (or in his
+           place behind something, where he may lose them for a moment), fights the
+           way every other gun in the city does: posture() says where he stands, when
+           he is down behind it and when it is his turn to come up. Beyond 28 m, or
+           with no sight, the hunt below closes first (breach, doors, corners). */
+        const posOn = !!(M && M.posture && CBZ.CONFIG.NPC_IQ_POSITIONS !== false && CBZ.CONFIG.NPC_IQ_COP_POSITIONS !== false);
+        let placed = null;
+        if (posOn && wantShoot && dist > 3 && dist < 28 && (c.sees || (M.dug && M.dug(c)))) {
+          // posture() steers a .target the cop rig never had (a plain vector with the one method it calls)
+          if (!c.target) c.target = { x: c.pos.x, y: 0, z: c.pos.z, set(nx, ny, nz) { this.x = nx; this.y = ny; this.z = nz; } };
+          placed = c._iqSlot = M.posture(c, tgt, dt) || "fire";
+          mayShoot = placed === "fire" || placed === "peek" || dist < 6;
+        } else if (M && M.slot && wantShoot && c.sees) {
           const sl = M.slot(c, tgt, dt);
           mayShoot = (sl === "fire");
           c._iqSlot = sl;
@@ -4791,14 +4891,13 @@
           // fires standing (or nearly), at point blank, or — the escape valve
           // — after holding his trigger through 2.5 s of movement with a live
           // line, so a dry position pocket can never mute the police.
-          const posLive = M && CBZ.CONFIG.NPC_IQ_POSITIONS !== false && CBZ.CONFIG.NPC_IQ_COP_POSITIONS !== false;
-          const setFeet = !posLive || (c.speed || 0) < 1.2 || dist < 6 || (c._holdFireT || 0) > 2.5;
+          const setFeet = !posOn || (c.speed || 0) < 1.2 || dist < 6 || (c._holdFireT || 0) > 2.5;
           if (c.shootCD <= 0 && setFeet) {
             c._holdFireT = 0;
             c.shootCD = (c.swat ? 0.16 : 0.5) + rng() * 0.3;   // fireAt overwrites this when the tier layer is live
             fireAt(c, tgt, dist, dt);   // fireAt does the final muzzle→target clearLineOfFire gate
             // after a burst, an armed target may make a cop break to cover briefly
-            if (isPlayer && stars >= 2 && playerArmed() && rng() < (c.swat ? 0.12 : 0.28)) AT.coverArm(c, { dur: 1.0 + rng(), rng });
+            if (!placed && isPlayer && stars >= 2 && playerArmed() && rng() < (c.swat ? 0.12 : 0.28)) AT.coverArm(c, { dur: 1.0 + rng(), rng });
           } else if (c.shootCD <= 0) {
             c._holdFireT = (c._holdFireT || 0) + dt;           // withholding on the move
           }
@@ -4815,9 +4914,9 @@
         //      twitch the position wave removes from the gangs. Skips: close
         //      quarters (arrest footwork), active cover-peek beats, wounded
         //      officers (the cover-hold branch below owns them), flag-off.
-        if (M && M.moveGate && wantShoot && c.sees && dist > 2.6 && !(c._coverT > 0) &&
-            !(c.hp != null && c.maxHp && c.hp < c.maxHp * 0.34)) {
-          const mg = M.moveGate(c, tgt, dist, mayShoot ? "fire" : (c._iqSlot || ""));
+        if (M && M.moveGate && wantShoot && (c.sees || placed) && dist > 2.6 && (placed || !(c._coverT > 0) &&
+            !(c.hp != null && c.maxHp && c.hp < c.maxHp * 0.34))) {
+          const mg = M.moveGate(c, tgt, dist, placed || (mayShoot ? "fire" : (c._iqSlot || "")));
           if (mg && mg.halt) { holdFace(c, dx, dz, dt, near); continue; }
         }
 
@@ -4828,7 +4927,7 @@
         //      player collides with, so anything solid enough to stop a body is
         //      solid enough to stop a round. Falls straight through to the
         //      perpendicular sidestep below when there is nothing to hide behind.
-        if (M && M.cover && wantShoot && (c._iqSlot === "cover" || (c.hp != null && c.maxHp && c.hp < c.maxHp * 0.34))) {
+        if (!placed && M && M.cover && wantShoot && (c._iqSlot === "cover" || (c.hp != null && c.maxHp && c.hp < c.maxHp * 0.34))) {
           const cv = M.cover(c, tx, tz);
           if (cv) {
             const cdx = cv.x - c.pos.x, cdz = cv.z - c.pos.z;
@@ -4840,6 +4939,13 @@
 
         // the army is coming: he closes the street and waits for it (ring)
         if (isPlayer && wantShoot && ring(c, dx, dz, dist, dt, near)) continue;
+
+        if (placed) {
+          const gx = c.target.x - c.pos.x, gz = c.target.z - c.pos.z;
+          if (Math.hypot(gx, gz) < M.arrive(c)) holdFace(c, dx, dz, dt, near);
+          else stepTo(c, gx, gz, c.baseSpeed * (c.sees ? 1 : 1.12), dt, near);
+          continue;
+        }
 
         // taking cover: sidestep perpendicular to the target, then peek back out
         // (shared cover-peek cycle — systems/aitactics.js)
@@ -4879,40 +4985,6 @@
         if (wantShoot && !c.sees && dist < 42) {
           const step = AT.blindFlank(c, dx, dz, dist, dt, { period: 1.2, periodJitter: 0.8, sideAmt: 5, closeBias: 0.35, rng });
           stepTo(c, step.x, step.z, c.baseSpeed * 1.05, dt, near);
-          continue;
-        }
-
-        // ---- POSITIONS FOR THE POLICE (combat_iq 3b, NPC_IQ_COP_POSITIONS).
-        //      The final shoot-posture walk used to be a flank-offset march to
-        //      a 4-9 m stop — run-and-gun with a badge. An officer with lethal
-        //      authority now takes a POSITION like every other gun in the
-        //      city: picked for a real chest-height firing lane, wall-
-        //      projected, committed, PLANTED — with the cover tuck, the
-        //      corner peek and the token discipline posture() already owns.
-        //      Everything above this block — arrest-first, challenges, the
-        //      tackle, gun-stops, cover-peek beats, glass breach, door
-        //      routing, blind flanks — runs exactly as before and `continue`s
-        //      past this when active; the legacy approach below remains the
-        //      fall-through for close quarters and for either flag off.
-        //      Bounded to the firing envelope (3..28 m): beyond it posture's
-        //      own LOS window (the weapon band + 8) is narrower than the
-        //      cop hunt's 48 m and would call a hunting officer "blind";
-        //      the legacy approach below closes the gap first, as ever.
-        if (M && M.posture && wantShoot && dist > 3 && dist < 28 &&
-            CBZ.CONFIG.NPC_IQ_POSITIONS !== false && CBZ.CONFIG.NPC_IQ_COP_POSITIONS !== false) {
-          // posture() steers a .target the cop rig never had — a plain vector
-          // with the one method posture calls (no THREE dependency).
-          if (!c.target) c.target = { x: c.pos.x, y: 0, z: c.pos.z, set(nx, ny, nz) { this.x = nx; this.y = ny; this.z = nz; } };
-          const pSlot = M.posture(c, tgt, dt) || "fire";
-          c._iqSlot = pSlot;
-          const gx2 = c.target.x - c.pos.x, gz2 = c.target.z - c.pos.z;
-          const gd2 = Math.hypot(gx2, gz2);
-          const mg2 = M.moveGate ? M.moveGate(c, tgt, dist, pSlot) : null;
-          if ((mg2 && mg2.halt) || gd2 < 0.9) {
-            holdFace(c, dx, dz, dt, near);
-          } else {
-            stepTo(c, gx2, gz2, c.baseSpeed * (c.sees ? 1 : 1.12), dt, near);
-          }
           continue;
         }
 
@@ -4961,6 +5033,7 @@
       // hunt starts with a fresh FREEZE and full patience, gun un-lowered)
       if (c._challenged || (c._law && c._law.suspect)) { LAW.release(c); c._gunLowered = false; }
       // calm streets: after a few quiet seconds the sidearm goes back on the belt
+      if (c._sheet && CBZ.riotShield.held(c)) CBZ.riotShield.sling(c, true);
       if (stars === 0 && !c.swat && c.armed) { c._calmT = (c._calmT || 0) + dt; if (c._calmT > 2.5) holsterGun(c); }
 
       if (c._call) { if (stars >= 2) callDone(c); else { onCall(c, dt, near); continue; } }
@@ -5258,6 +5331,36 @@
   // hunt. A drawn officer who cannot see his man now carries at LOW READY,
   // muzzle down, and only aims on a mark: systems/actorweapons.js
   // CBZ.gunDiscipline.)
+
+  /* THE SHIELD MAN AND THE FILE BEHIND HIM (entities/shieldarm.js). One of a SWAT team has the ballistic shield and a pistol: he
+     walks at his man with it up, shooting past its edge, and up to three of the others come along behind him, one hand's breadth off;
+     from six metres they spread out to both sides and he goes in and puts it in his face. */
+  const FILE = 3, IN = 6, BACK = [0.92, 1.85, 2.85], SIDE = [0.34, -0.32, 0.12], SHOVES = ["shieldFace", "shieldEdge", "shieldSweep"];
+  function giveSheet(c) { const RS = CBZ.riotShield; if (!RS || !RS.take || !RS.take(c, "ballistic", { word: "POLICE", seed: served * 7 + 3 })) return; c._sheet = true; c.weapon = "Pistol"; if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(c); }
+  function shieldDrill(c, tgt, isPlayer, dx, dz, dist, dt, near) {
+    const RS = CBZ.riotShield; if (!RS || (isPlayer && (CBZ.player.driving || ringed()))) return false;
+    if (c._sheet) c._sheet = !!RS.of(c); if (c._sheet) {
+      if (RS.of(c).slung) RS.sling(c, false);
+      RS.guard(c, c.sees || dist < 30); if (!c.sees || dist > 26) return false;
+      c._drill = tgt; c._drillAt = copClock; const F = c._file; if (F) for (let i = F.length - 1; i >= 0; i--) if (F[i].dead || F[i].ko > 0 || copClock - F[i]._fileAt > 0.6) F.splice(i, 1);
+      if (c.shootCD <= 0 && dist > 2) fireAt(c, tgt, dist, dt);
+      if (dist < 2.1 && !(c._shoveT > copClock) && CBZ.verbs && CBZ.verbs.strike) { c._shoveT = copClock + 1.9 + rng() * 1.2; c._shoveN = (c._shoveN | 0) + 1; CBZ.verbs.strike(c, isPlayer && CBZ.verbs.playerActor ? CBZ.verbs.playerActor() : tgt, { kind: SHOVES[c._shoveN % 3], heavy: true, rng, onLand: shoveLand }); }
+      if (dist > 1.5) stepTo(c, dx, dz, dist > 14 ? 3.0 : dist > IN ? 1.9 : 2.6, dt, near); else holdFace(c, dx, dz, dt, near);
+      return true;
+    }
+    if (dist < IN + (c._fileAt === copClock - dt ? -0.6 : 0.6)) return false;
+    let L = c._lead2; if (!(L && L._drill === tgt && copClock - L._drillAt < 0.5 && !L.dead && RS.held(L))) { L = null; for (const q of CBZ.cityCops) if (q._sheet && q !== c && q._drill === tgt && copClock - q._drillAt < 0.5 && !q.dead && RS.held(q) && Math.hypot(q.pos.x - c.pos.x, q.pos.z - c.pos.z) < 14 && (q._file || (q._file = [])).length < FILE) { L = q; break; } c._lead2 = L; if (!L) return false; }
+    const F = L._file || (L._file = []); let n = F.indexOf(c); if (n < 0) { if (F.length >= FILE) { c._lead2 = null; return false; } n = F.push(c) - 1; } c._fileAt = copClock;
+    const lx = tgt.pos.x - L.pos.x, lz = tgt.pos.z - L.pos.z, l = Math.hypot(lx, lz) || 1, fx = lx / l, fz = lz / l, gx = L.pos.x - fx * BACK[n] - fz * SIDE[n] - c.pos.x, gz = L.pos.z - fz * BACK[n] + fx * SIDE[n] - c.pos.z, d = Math.hypot(gx, gz);
+    if (n < 2 && c.sees && c.shootCD <= 0 && d < 1 && dist < 28) fireAt(c, tgt, dist, dt);
+    if (d > 0.22) stepTo(c, gx, gz, Math.min(c.baseSpeed, 1.2 + d * 2.4), dt, near); else holdFace(c, dx, dz, dt, near);
+    return true;
+  }
+  function shoveLand(res) {
+    const c = res.attacker, t = res.target; if (!t || t.dead) return; const at = c ? c.pos : res.from || t.pos, dmg = (9 + rng() * 6) * (res.dmgMul || 1);
+    if (CBZ.worldSfx) CBZ.worldSfx("thud", t.pos.x, t.pos.z, { volume: 0.9, pitch: 0.8 });
+    if (t.isPlayer && !t.netHurt) CBZ.cityHurtPlayer && CBZ.cityHurtPlayer(dmg, at.x, at.z, "beaten by police", false, c || null); else if (t.netHurt) t.netHurt(dmg, at.x, at.z, "beaten by police"); else if (res.shield) return; else if (CBZ.cityHurtPed) CBZ.cityHurtPed(t, dmg, { fromX: at.x, fromZ: at.z, cause: "beaten", attacker: c, sheet: true, force: 0 });
+  }
 
   const _copWP = { x: 0, y: 0, z: 0 };   // where an officer's round lands on a ped (reused)
   // fireAt(c, tgt, dist, dt) — dt is optional and only used by the competence

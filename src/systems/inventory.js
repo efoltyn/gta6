@@ -77,6 +77,7 @@
       case "gun":
         return img(tryCall(CBZ.itemIconGun, e.id) || tryCall(CBZ.weaponThumbnail, e.id));
       case "melee":
+      case "shield":
       case "board":
         return img(tryCall(CBZ.itemIcon, e.name, itemRow(e.name)));
       case "flashlight":
@@ -246,6 +247,7 @@
       held: CBZ.currentWeaponId || null,
       holstered: holstered(),
       melee: meleeState(),
+      shields: CBZ.shieldHand ? CBZ.shieldHand.cells() : null,
       board: boardState(),
       items: heldCells(),
       bandage: bandageState(),
@@ -364,6 +366,7 @@
       return okSel;
     }
     if (e.kind === "melee") return city() ? useMelee(e) : false;
+    if (e.kind === "shield") return !!(CBZ.shieldHand && CBZ.shieldHand.select(e.name));
     if (e.kind === "flashlight") {
       const F = CBZ.playerFlashlight;
       if (F && F.toggle) { F.toggle(); return true; }
@@ -405,6 +408,7 @@
   bar.addEventListener("touchstart", function (ev) {
     const t = ev.changedTouches && ev.changedTouches[0];
     if (t) sw = { x: t.clientX, y: t.clientY, el: ev.target.closest && ev.target.closest(".hb") };
+    const e = sw && sw.el ? shown[+sw.el.dataset.i] : null; if (e && e.kind === "shield" && CBZ.shieldHand && !cuffed() && !blocked()) { CBZ.shieldHand.press(e.name); sw.shield = true; }
   }, { passive: true });
   bar.addEventListener("touchend", function (ev) {
     const s = sw; sw = null;
@@ -412,6 +416,7 @@
     if (!s || !t) return;
     ev.preventDefault();
     const entry = s.el ? shown[+s.el.dataset.i] : null;
+    if (s.shield) { CBZ.shieldHand.release(); refresh(); return; }
     if (blocked()) return;
     const dx = t.clientX - s.x, dy = t.clientY - s.y;
     if (!blocked() && Math.abs(dx) > 28 && Math.abs(dx) > Math.abs(dy)) { stepGun(dx < 0 ? 1 : -1); refresh(); return; }
@@ -429,6 +434,7 @@
     const e = M.selectableAt(entries(), d - 1);
     // the roll's digit, held, is the use input held (systems/helditems.js)
     if (e && e.kind === "bandage" && CBZ.heldItem && CBZ.heldItem.keyHold) { if (CBZ.heldItem.keyHold("bandage", ev.code || ev.key)) ev.preventDefault(); return; }
+    if (e && e.kind === "shield" && CBZ.shieldHand && !cuffed()) { CBZ.shieldHand.key(e.name, ev.code || ev.key); ev.preventDefault(); return; }      // (held: set down)
     if (e && pick(e)) { ev.preventDefault(); refresh(); }
   });
 

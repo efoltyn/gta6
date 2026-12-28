@@ -136,6 +136,8 @@
     else if (w < 0.7) { leg(ch, R, true, 0.56, R.ha + 0.02, 0.14); leg(ch, R, false, 0.36, R.ha, 0.10); }
     else { leg(ch, R, true, 0.35, R.ha, 0.12); leg(ch, R, false, 0.60, R.ha + 0.02, 0.18); }
   }
+  // a man on his feet, bent a little further: his hips stay over his legs
+  function bow(ch, a) { ch.body.rotation.x += a; CBZ.lockCharacterHips(ch); }
   function knee(ch, R, left, out) { return out.setFromMatrixPosition(ch.low[left ? R.lf : R.rt].matrixWorld); }
   function joint(o, out) { return out.setFromMatrixPosition(o.matrixWorld); }
   // where the hole is, on him: the contact names of core/infantry.js's zones (1 head .. 7 right leg)
@@ -518,7 +520,7 @@
     ch.neck.rotation.set(0.28, 0.10 * Math.sin(t * 0.9 + r), 0);
     up(ch); headHands(m, ch, 1);
   };
-  POSE[ACT.marched] = function (m, ch, R, r, t) { ch.body.rotation.x += 0.07; ch.neck.rotation.set(0.30, 0.12 * Math.sin(t * 0.6 + r), 0); up(ch); headHands(m, ch, 1); };
+  POSE[ACT.marched] = function (m, ch, R, r, t) { bow(ch, 0.07); ch.neck.rotation.set(0.30, 0.12 * Math.sin(t * 0.6 + r), 0); up(ch); headHands(m, ch, 1); };
   POSE[ACT.seated] = function (m, ch, R, r, t) {
     const down = ss(6, 9, t);                                  // (after a while nobody minds where his hands are)
     sit(ch, R, 0.28 + 0.14 * down + Math.sin(t * 1.3 + r) * 0.015, r, true);
@@ -562,7 +564,7 @@
   POSE[ACT.walk] = function (m, ch, R, r, t, T, o, C) {
     const z = C.hz[r], l = z !== 4;                              // (the hand that holds it)
     stow(m, "back");
-    ch.body.rotation.x += 0.16; ch.neck.rotation.set(0.24, 0.1 * Math.sin(t * 0.7), z === 5 ? 0.08 : -0.08);
+    bow(ch, 0.16); ch.neck.rotation.set(0.24, 0.1 * Math.sin(t * 0.7), z === 5 ? 0.08 : -0.08);
     if (z === 4 || z === 5) { arm(ch, !l, -0.35, 0.05, -1.45, -0.85); grip(m, !l, "fist"); }
     up(ch); hole(ch, z, A1); touch(m, l, A1, "grip", 1, 0.4, -0.9, 0.2);
   };
@@ -610,7 +612,7 @@
   POSE[ACT.take] = function (m, ch, R, r, t, T, o, C) {
     const A = m._act, mate = A.v !== 2, p = C.actO[r], u = (t % 1.7) / 1.7, get = ss(0.05, 0.35, u) * (1 - ss(0.45, 0.80, u)), n = (t / 1.7) | 0;
     if (p < 0) return;
-    if (!mate) kneel(ch, R, 0.74, 0); else ch.body.rotation.x += 0.12;
+    if (!mate) kneel(ch, R, 0.74, 0); else bow(ch, 0.12);
     ch.neck.rotation.set(mate ? 0.16 : 0.32, 0, 0);
     up(ch);
     if (mate && o) { on(o.char, "chest", A1); on(ch, "chest", A2); A1.lerp(A2, 0.45); A1.y -= 0.05; }
@@ -773,7 +775,7 @@
   };
   POSE[ACT.count] = function (m, ch, R, r, t, T, o, C) {
     const u = t / (T || 2.4), q = C.actO[r], in_ = ss(0.05, 0.30, u) * (1 - ss(0.72, 0.95, u)), low = q >= 0 && (C.post[q] > 0 || C.down[q]), nod = Math.max(0, Math.sin(t * 5)) * ss(0.45, 0.5, u) * (1 - ss(0.75, 0.8, u));
-    if (low) kneel(ch, R, 0.26, 0); else ch.body.rotation.x += 0.05;
+    if (low) kneel(ch, R, 0.26, 0); else bow(ch, 0.05);
     ch.neck.rotation.set((low ? 0.2 : 0.06) + 0.13 * nod, 0, 0);
     up(ch);
     if (o && nearer(ch, o.char, "shoulderTopR", "shoulderTopL", A1)) { A1.y += 0.02; ground(m, A1, 0.34, 0.60); loc(ch, 0.22, 0.55, 0.20, A3); A3.lerp(A1, in_); touch(m, true, A3, "open", 1, 0.6, -0.8, -0.2); }

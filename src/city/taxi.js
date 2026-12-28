@@ -396,15 +396,25 @@
     // he has got into one that stood there (at the lights, in the rank): it is his
     if (!S && P().driving && P()._vehicle && isCab(P()._vehicle) && C.cityPaxNpcRide && C.cityPaxNpcRide(P()._vehicle)) { const c = P()._vehicle; S = { car: c, phase: "wait", t: 0, moved: 0, out: true, lit: false, aboard: false, price: 0, paid: false, run: 0, at: { x: 0, z: 0 }, was: { persist: c._persist, baseV: c.baseV } }; c._persist = true; c._cab = S; c.onStopAsked = stopAsked; }
     if (S) step(dt); try { bring(dt); } catch (e) { if (!bring.e) { bring.e = true; console.error("[taxi] bring", e); } B = null; } if ((acc += dt) > 1.1) { fleet(acc); acc = 0; }
-    if ((lampAcc += dt) > 0.4) { lampAcc = 0; const L = C.cityCars || [], q = C.camera && C.camera.position; for (let i = 0; i < L.length; i++) { const c = L[i]; if (!isCab(c) || c.dead || c._deferred || !q || hyp(c.pos.x - q.x, c.pos.z - q.z) > 130) continue; lamp(c, free(c)); if (!S || S.car !== c) { if (c._cabTick) blink(c, 0); } meterFace(c); } }
+    if ((lampAcc += dt) > 0.4) { const gone = lampAcc; lampAcc = 0; const L = C.cityCars || [], q = C.camera && C.camera.position; for (let i = 0; i < L.length; i++) { const c = L[i]; if (!isCab(c) || c.dead || c._deferred || !q || hyp(c.pos.x - q.x, c.pos.z - q.z) > 130) continue; lamp(c, free(c)); if (!S || S.car !== c) { if (c._cabTick) blink(c, 0); } meterFace(c, gone); } }
   });
 
-  // the meter on his dashboard: the figures of the one he sits in
-  let face = null;
-  function meterFace(c) {
-    if (!S || S.car !== c || !S.aboard || !window.THREE || typeof document === "undefined") { if (face && face.parent && (!S || !S.aboard)) face.parent.remove(face); return; } const TH = window.THREE, v = c.group && c.group.userData && c.group.userData.carVisual || c.group, m = C.carSeats && C.carSeats.of(c), I = m && m.ci; if (!v || !I) return;
-    if (!face) { const cv = document.createElement("canvas"); cv.width = 128; cv.height = 48; const tx = new TH.CanvasTexture(cv); if (TH.SRGBColorSpace) tx.colorSpace = TH.SRGBColorSpace; face = new TH.Mesh(new TH.PlaneGeometry(0.15, 0.056), new TH.MeshBasicMaterial({ map: tx })); face.name = "cab_meter"; face.rotation.y = Math.PI; face.userData.cv = cv; face.userData.tx = tx; }
-    if (face.parent !== v) { face.position.set(0, I.dashTopY + 0.052, I.dashFaceZ - 0.012); v.add(face); face.userData.n = null; } const n = meter(); if (face.userData.n === n) return; face.userData.n = n; const x = face.userData.cv.getContext("2d"); x.fillStyle = "#0a0c0b"; x.fillRect(0, 0, 128, 48); x.fillStyle = "#ff5a3c"; x.font = "700 38px 'Courier New', monospace"; x.textAlign = "right"; x.textBaseline = "middle"; x.fillText(n + ".00", 122, 26); face.userData.tx.needsUpdate = true;
+  /* THE METER ON THE DASHBOARD, of every cab near enough to read: nought and FREE while nobody has it, and once it
+     is taken what the road since then comes to, at the same price a kilometre he is charged (T.fare). */
+  const FACES = [], READ = 15;
+  function meterFace(c, dt) {
+    const his = S && S.car === c, own = !his && !!P().driving && P()._vehicle === c, on = his || own || driven(c), idle = his ? !S.aboard && S.phase !== "ride" : own || free(c); c._fareM = idle ? 0 : (c._fareM || 0) + Math.abs(c.v || 0) * dt;
+    const q = C.camera && C.camera.position, near = !!q && !!window.THREE && !!C.carDash && hyp(c.pos.x - q.x, c.pos.z - q.z) < READ; let f = FACES.find(function (o) { return o.car === c; });
+    if (!near) { if (f) { if (f.m.parent) f.m.parent.remove(f.m); f.car = null; } return; } const v = c.group && c.group.userData && c.group.userData.carVisual || c.group, m = C.carSeats && C.carSeats.of(c), I = m && m.ci; if (!v || !I) return;
+    if (!f) f = FACES.find(function (o) { return !o.car || o.car.dead || !o.m.parent; }) || (FACES.length < 4 ? newFace() : null); if (!f) return;
+    if (f.car !== c || f.m.parent !== v) { f.car = c; f.is = null; f.m.position.set(0, I.dashTopY + 0.052, I.dashFaceZ - 0.0015); v.add(f.m); }
+    const say = (!on ? "off" : idle ? "free" : "$" + (his ? meter() : T.fare(c._fareM))); if (say === f.is) return; f.is = say; const x = f.x; x.fillStyle = "#0a0504"; x.fillRect(0, 0, 160, 60); if (!on) { f.t.needsUpdate = true; return; }
+    C.carDash.seg(x, idle ? "0.00" : say.slice(1) + ".00", 150, 9, 34, "#ff4a30", "rgba(255,74,48,.05)"); x.font = "700 11px Arial, sans-serif"; x.textBaseline = "middle"; x.textAlign = "left";
+    x.fillStyle = idle ? "#3fe07a" : "#1c2a20"; x.fillText("FREE", 10, 52); x.fillStyle = idle ? "#2c1a12" : "#ffb030"; x.fillText("HIRED", 48, 52); f.t.needsUpdate = true;
+  }
+  function newFace() {
+    const TH = window.THREE, cv = document.createElement("canvas"); cv.width = 160; cv.height = 60; const t = new TH.CanvasTexture(cv); if (TH.SRGBColorSpace) t.colorSpace = TH.SRGBColorSpace;
+    const m = new TH.Mesh(new TH.PlaneGeometry(0.158, 0.0593), new TH.MeshBasicMaterial({ map: t })); m.name = "cab_meter"; m.rotation.y = Math.PI; m.userData.noSeal = true; const f = { car: null, m: m, t: t, x: cv.getContext("2d"), is: null }; FACES.push(f); return f;
   }
 
   // ================================================================ THE WORDS

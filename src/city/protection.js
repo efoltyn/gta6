@@ -864,7 +864,7 @@
   // sight (THE SERVICE'S ROSTER below).
   // memberCount stays the "bigger detail" order's (statecraft guard deploy).
   const PRES_BASE = 6;
-  const POSTS_NEAR = 180, POSTS_FAR = 260;
+  const POSTS_NEAR = 180;
   const CALM_DECAY = 30;             // seconds of quiet before a posture stands down
   const SNIPER_RANGE = 250;
   const GUNFIRE_R = 60, DRAWN_R = 15;
@@ -1173,7 +1173,6 @@
     for (let i = 0; i < HIREDS.length; i++) if (HIREDS[i].memberPedRefs.indexOf(p) >= 0) return true;
     return false;
   }
-  function longGunName(w) { return /rifle|carbine|ak|sniper|lmg|shotgun|rocket|bazooka|launcher/i.test(String(w || "")); }
   function playerLongGunOut() {
     if (!(CBZ.cityHasGun && CBZ.cityHasGun())) return false;
     const w = CBZ.currentGun ? CBZ.currentGun() : (CBZ.equippedWeapon ? CBZ.equippedWeapon() : null);
@@ -2300,7 +2299,7 @@
     // EVAC: whoever owns his body right now takes him out of here
     const now = publicNow();
     if (now && CBZ.presidentPublic && typeof CBZ.presidentPublic.evacuate === "function") {
-      try { CBZ.presidentPublic.evacuate(ps.reason || "security"); return; } catch (e) {}
+      try { CBZ.presidentPublic.evacuate(ps.reason || "security", ps.at); return; } catch (e) {}
     }
     const mc = motorcadeLive();
     if (mc && CBZ.motorcade && typeof CBZ.motorcade.evacuate === "function") {

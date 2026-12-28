@@ -1039,7 +1039,7 @@
       // An untouched bank vault always holds real working reserves rather than
       // hashing to $0 right after a weekly/quarterly cycle boundary.
       if ((s.vault == null || s.vault > now) && (src.kind === "bank" || src.kind === "casino")) hrs = Math.max(hrs, vaultCycleH(src) * 0.30);
-      const amt = vaultAmount(src, hrs, flowOf(src) * Math.max(0, hrs));
+      const amt = s.vaultLaid && s.vaultLaid.ws === ws ? s.vaultLaid.amt : vaultAmount(src, hrs, flowOf(src) * Math.max(0, hrs));
       if (s.vaultMark !== ws) { s.vaultTook = 0; s.vaultMark = ws; }
       out.of = Math.round(amt);
       out.amount = Math.max(0, Math.round(amt - s.vaultTook));
@@ -1290,7 +1290,7 @@
       // THE SHOP ONLY REMEMBERS BEING ROBBED. `opts.rob` is what arms the
       // drop-more-often response, so collecting a wage out of the same drawer
       // does not make the keeper start banking hourly.
-      if (opts.rob && (h.point === "register" || h.point === "safe")) {
+      if ((opts.rob || opts.hit || opts.hand === 1) && (h.point === "register" || h.point === "safe")) {
         const h = hitsNow(src);
         if (s.hitAt <= shiftOf(src, now)) { s.hits0 = s.hits; s.hitAt0 = s.hitAt; }      // (what it remembered when this shift began)
         s.hits = Math.min(6, h + 1); s.hitAt = now;
@@ -1302,12 +1302,19 @@
     // teller's window, a vault, a truck. They all pass through this line and
     // nowhere else, so this is where city/stickup.js hears of it: the take
     // is hot until you are clear, and the men who were in on it are owed.
-    if (opts.by === "player" && (opts.rob || (src._tillSpec && src._tillSpec.kind === "armored")) && CBZ.cityStickup) {
+    if (opts.by === "player" && (opts.rob || opts.hand || (src._tillSpec && src._tillSpec.kind === "armored")) && CBZ.cityStickup) {
       try { CBZ.cityStickup.took(src, want, h.point); } catch (e) {}
     }
     _audit.takes++; _audit.taken += want;
     res.taken = want; res.emptied = want >= h.amount;
     return res;
+  }
+  // Its door is open and the money lies there to be seen: from now to the next
+  // clearing it holds what it held, less what is taken, whatever trade does.
+  function lay(src) {
+    if (!src || src._tillSpec || !CBZ.CONFIG.TILL_IS_BALANCE) return;
+    const of = holds(src, { point: "vault" }).of, s = cashState(src);
+    s.vaultLaid = { ws: s.vaultMark, amt: of };
   }
   function deplete(src, amount, opts) { return take(src, Object.assign({}, opts || {}, { max: amount })); }
 
@@ -1327,7 +1334,7 @@
   // (does this trade's counter keep a register you can rob: city/interact.js)
   CBZ.cityTillTrade = canRobTill;
   CBZ.cityTill = {
-    holds: holds, take: take, deplete: deplete, declare: declare,
+    holds: holds, take: take, deplete: deplete, declare: declare, lay: lay,
     points: pointsOf, flow: flowOf, hits: hitsNow, districtCash: districtCash,
     districtOf: tillDistrict, demand: demandOf, clockReset: tillClockReset,
     now: absH,
@@ -1768,7 +1775,7 @@
         Explosives: { Charges: ["C4 Charge", "Proximity Mine", "Car Bomb"], Grenades: { "": ["Grenade"], Smoke: { "": ["Smoke Grenade"], "Red or green": ["Red Smoke", "Green Smoke"], "Violet or yellow": ["Violet Smoke", "Yellow Smoke"] } },
           Launchers: { "": ["Grenade Launcher", "Bazooka"], Rockets: ["Rocket Launcher", "Air-to-Ground Missile"] } } },
       Blades: { "": ["Knife", "Bat"], Swords: ["Machete", "Sword", "Katana"] },
-      Armor: { "": ["Body Armor", "Ammo Box"], Guard: ["Baton", "Handcuffs"] } },
+      Armor: { "": ["Body Armor", "Ammo Box"], Guard: ["Baton", "Handcuffs"], Shields: ["Riot Shield", "Ballistic Shield"] } },
     Goods: {
       Health: { Medicine: { "": ["Bandage", "Painkillers"], Kit: ["First Aid Kit", "Medkit"] }, Toiletries: { Hair: ["Comb", "Pomade", "Shampoo"], "": ["Safety Razor"], Skin: ["Sunscreen", "Perfume"] } },
       Hardware: { Tools: { Small: ["Crowbar", "Lockpick", "Work Gloves"], Heavy: { Garden: ["Shovel", "Seed Packet"], "": ["Hatchet", "Pickaxe"] }, Workshop: ["Toolbox", "Power Drill", "Ladder"] },
@@ -1935,236 +1942,29 @@
 
   /* ==========================================================================
      PHYSICAL CASH REGISTERS  [CBZ.cityRegisters]
-     Every shop register (and bank teller drawer) gets a real sliding steel cash
-     drawer stocked with 5 compartments of green US dollar stacks, spring bill
-     hold-down clips, and 4 front coin cups. Built lazily within 42 m (0 distant
-     draw calls). Pop it with [E], hold up the clerk, or shoot the register to
-     spring the drawer open and visibly clean out the bills inside.
+     Every shop register, and every teller's window, has a drawer that is there:
+     its body and the hands in it are city/tillwork.js, what it holds is the
+     ledger above. This is where each one is, and what opens it.
      ========================================================================== */
   // (a drawer deep in the shop stands before the window shows the shop: city/interiorlight.js THE VEIL)
   const REG_IN = Math.max(42, ((CBZ.roomVeil && CBZ.roomVeil.far) || 0) + 22), REG_OUT = REG_IN + 26;
-  const REG_SLIDE = 0.255;          // drawer travel out toward clerk (metres)
   const REG_SITES = [];             // active register site records for current arena
   const KIT_POINTS = [];            // world points published by KIT.till / downtown_rooms
-  let _regArena = null, _regScanT = -1, _regMats = null, _regId = 1;
+  let _regArena = null, _regScanT = -1, _regId = 1;
+  const TWK = function () { return CBZ.tillWork; };
+  // (off the city, the Isles, it is the place he stands in and not the city that is kept behind it)
+  const regRoot = function () { return (g && g.mode === "city" && CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || (CBZ.moneyWork && CBZ.moneyWork.root()) || CBZ.scene; };
+  function regShow(rec) { const W = TWK(); if (W && !rec.mesh) W.show(rec, regRoot()); }
+  function regHide(rec) { const W = TWK(); if (W && rec) W.hide(rec); }
 
-  function regMats() {
-    const THREE = window.THREE;
-    if (!THREE) return null;
-    if (_regMats) return _regMats;
-    const mkL = function (hex) { const m = new THREE.MeshLambertMaterial({ color: hex }); m._shared = true; return m; };
-    const mkP = function (hex, spec, shin) { const m = new THREE.MeshPhongMaterial({ color: hex, specular: spec || 0x888e96, shininess: shin || 70 }); m._shared = true; return m; };
-    _regMats = {
-      steel:   mkP(0x1f2328, 0x626872, 48),
-      face:    mkP(0x272b31, 0x6a707a, 55),
-      tray:    mkL(0x111317),
-      div:     mkL(0x1d2026),
-      chrome:  mkP(0xc5cbd2, 0xffffff, 110),
-      brass:   mkP(0xc5a24a, 0xffe8a4, 95),
-      dark:    mkL(0x090a0c),
-      paper:   mkL(0xd9d4be),
-      bill100: mkL(0x527a57),
-      bill50:  mkL(0x57754e),
-      bill20:  mkL(0x4a7345),
-      bill10:  mkL(0x5e764d),
-      bill5:   mkL(0x54704c),
-      ink:     mkL(0x274226),
-      inkMid:  mkL(0x365934),
-      band100: mkL(0xd9a83c),
-      band50:  mkL(0x9f4a44),
-      band20:  mkL(0xcbb77a),
-      silver:  mkP(0xd2d6dc, 0xffffff, 120),
-      copper:  mkP(0xb86e3d, 0xf2b586, 85),
-    };
-    return _regMats;
+  function forget(rec) {
+    regHide(rec);
+    for (const q of KIT_POINTS) if (q._claimed && (q._claimed === rec.lot || q._claimed === rec.bankDrawer)) q._claimed = null;
+    if (rec.lot && rec.lot._regSite === rec) rec.lot._regSite = null;
+    if (rec.bankDrawer && rec.bankDrawer._regSite === rec) rec.bankDrawer._regSite = null;
   }
-
-  function rBox(parent, w, h, d, mat, x, y, z, rx, ry, rz) {
-    const THREE = window.THREE;
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-    m.position.set(x || 0, y || 0, z || 0);
-    if (rx || ry || rz) m.rotation.set(rx || 0, ry || 0, rz || 0);
-    m.castShadow = false; m.receiveShadow = false;
-    parent.add(m);
-    return m;
-  }
-  function rCyl(parent, rt, rb, h, mat, x, y, z, rx, ry, rz, seg) {
-    const THREE = window.THREE;
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg || 10), mat);
-    m.position.set(x || 0, y || 0, z || 0);
-    if (rx || ry || rz) m.rotation.set(rx || 0, ry || 0, rz || 0);
-    m.castShadow = false; m.receiveShadow = false;
-    parent.add(m);
-    return m;
-  }
-
-  // Build one physical sliding cash drawer in local frame:
-  //   origin (0, 0, 0) = center of closed drawer faceplate on clerk side
-  //   +Z = direction the drawer slides OUT (toward the clerk)
-  //   +Y = up, +X = across counter width
-  function buildDrawerRig(rec) {
-    const THREE = window.THREE;
-    if (!THREE) return null;
-    const M = regMats();
-    const W = rec.width || 0.40, H = rec.height || 0.10, D = rec.depth || 0.34;
-    const root = new THREE.Group();
-    root.name = "cash-register-drawer";
-    root.position.set(rec.x, rec.y, rec.z);
-    root.rotation.y = Math.atan2(rec.outX, rec.outZ);
-    root.userData.transient = true;
-    root.userData.dynamic = true;
-    root.updateMatrixWorld(true);
-
-    const slider = new THREE.Group();
-    slider.name = "drawer-slider";
-    root.add(slider);
-
-    // ---- Front faceplate + recessed handle + key cylinder lock (always visible) ----
-    const fz = 0.008;
-    rBox(slider, W - 0.006, H - 0.008, 0.016, M.face, 0, 0, fz);
-    rBox(slider, W - 0.022, 0.010, 0.006, M.dark, 0, -H * 0.24, fz + 0.007);               // handle recess
-    rBox(slider, 0.115, 0.012, 0.012, M.chrome, 0, -H * 0.22, fz + 0.012);                 // chrome pull lip
-    rBox(slider, 0.095, 0.005, 0.004, M.dark, -W * 0.26, H * 0.22, fz + 0.008);            // check/bill drop slot
-    rCyl(slider, 0.013, 0.013, 0.008, M.chrome, W * 0.28, H * 0.14, fz + 0.009, Math.PI / 2, 0, 0, 12); // lock bezel
-    rCyl(slider, 0.0085, 0.0085, 0.010, M.brass, W * 0.28, H * 0.14, fz + 0.010, Math.PI / 2, 0, 0, 10); // brass plug
-    rBox(slider, 0.0025, 0.010, 0.004, M.dark, W * 0.28, H * 0.14, fz + 0.014);            // keyhole
-
-    // ---- Inner sliding till tray (hidden while closed so it never clips behind counter) ----
-    const tray = new THREE.Group();
-    tray.name = "drawer-tray";
-    tray.visible = false;
-    slider.add(tray);
-
-    const td = D - 0.03;
-    const tw = W - 0.024;
-    const th = H - 0.018;
-    const floorY = -th / 2 + 0.007;
-    const trayZ = -td / 2;
-
-    // outer steel drawer rails + molded dark ABS tray walls & floor
-    rBox(tray, tw + 0.008, 0.010, td, M.steel, 0, -th / 2 + 0.002, trayZ);
-    rBox(tray, 0.009, th, td, M.steel, -tw / 2, 0, trayZ);
-    rBox(tray, 0.009, th, td, M.steel,  tw / 2, 0, trayZ);
-    rBox(tray, tw, th, 0.010, M.tray, 0, 0, -td + 0.005);
-    rBox(tray, tw - 0.014, 0.006, td - 0.014, M.tray, 0, floorY, trayZ);
-
-    // horizontal divider separating back 5 bill slots from front 4 coin cups
-    const coinLen = Math.min(0.105, td * 0.34);
-    const splitZ = -coinLen;
-    const billLen = td - coinLen - 0.016;
-    const billMidZ = splitZ - billLen / 2 - 0.004;
-    const coinMidZ = -coinLen / 2;
-    rBox(tray, tw - 0.016, th * 0.78, 0.008, M.div, 0, -th * 0.08, splitZ);
-
-    // 4 bill-compartment vertical dividers -> 5 crisp slots
-    const nBills = 5;
-    const slotW = (tw - 0.020) / nBills;
-    for (let i = 1; i < nBills; i++) {
-      const dx = -((tw - 0.020) / 2) + i * slotW;
-      rBox(tray, 0.006, th * 0.80, billLen, M.div, dx, -th * 0.06, billMidZ);
-    }
-    // 3 coin-cup vertical dividers -> 4 coin cups
-    const nCoins = 4;
-    const cupW = (tw - 0.020) / nCoins;
-    for (let i = 1; i < nCoins; i++) {
-      const dx = -((tw - 0.020) / 2) + i * cupW;
-      rBox(tray, 0.006, th * 0.68, coinLen - 0.008, M.div, dx, -th * 0.12, coinMidZ);
-    }
-
-    // ---- CASH GROUP: 5 realistic green US dollar stacks + 4 coin piles ----
-    const cashGroup = new THREE.Group();
-    cashGroup.name = "drawer-cash";
-    tray.add(cashGroup);
-
-    const fullClips = new THREE.Group();
-    fullClips.name = "clips-full";
-    tray.add(fullClips);
-
-    const emptyClips = new THREE.Group();
-    emptyClips.name = "clips-empty";
-    emptyClips.visible = false;
-    tray.add(emptyClips);
-
-    const billMats = [M.bill100, M.bill50, M.bill20, M.bill10, M.bill5];
-    const billH = rec.bankDrawer
-      ? [0.044, 0.046, 0.050, 0.044, 0.040]
-      : [0.028, 0.032, 0.044, 0.038, 0.034];
-    const bandMats = [M.band100, M.band50, M.band20, null, null];
-    const bw = slotW - 0.011;
-    const bl = Math.min(0.156, billLen - 0.014);
-    const clipBackZ = -td + 0.016;
-
-    for (let i = 0; i < nBills; i++) {
-      const sx = -((tw - 0.020) / 2) + (i + 0.5) * slotW;
-      const sh = Math.min(th - 0.014, billH[i]);
-      const sy = floorY + 0.003 + sh / 2;
-      // pale cream paper ream body (authentic note edges!)
-      rBox(cashGroup, bw, sh, bl, M.paper, sx, sy, billMidZ);
-      // subtle dark horizontal striation line midway up the ream
-      rBox(cashGroup, bw + 0.0008, 0.0025, bl + 0.0008, M.inkMid, sx, sy, billMidZ);
-      // printed green US bill top face with crisp pale margin around all 4 sides
-      const topY = floorY + 0.003 + sh + 0.0012;
-      rBox(cashGroup, bw - 0.005, 0.0022, bl - 0.007, billMats[i], sx, topY, billMidZ);
-      // dark engraved inner rectangle border + oval portrait medallion
-      rBox(cashGroup, bw - 0.011, 0.0012, bl - 0.016, M.inkMid, sx, topY + 0.0012, billMidZ);
-      rBox(cashGroup, bw - 0.016, 0.0012, bl - 0.024, billMats[i], sx, topY + 0.0018, billMidZ);
-      rCyl(cashGroup, bw * 0.24, bw * 0.24, 0.0016, M.ink, sx, topY + 0.0022, billMidZ, 0, 0, 0, 10);
-      // currency strap on high-denomination stacks ($100, $50, $20 — or all slots in bank teller drawers)
-      const bm = rec.bankDrawer ? (bandMats[i] || M.band20) : bandMats[i];
-      if (bm) {
-        rBox(cashGroup, bw + 0.0018, sh + 0.0035, 0.026, bm, sx, sy + 0.0008, billMidZ);
-      }
-      // one slightly angled loose top bill on slot 2 & 3 for natural realism
-      if (i === 2 || i === 3) {
-        rBox(cashGroup, bw - 0.004, 0.0016, bl - 0.006, billMats[i], sx + (i === 2 ? 0.002 : -0.002), topY + 0.0030, billMidZ + 0.004, 0.015, i === 2 ? 0.055 : -0.045, 0);
-      }
-      // spring bill-weight clip resting ON TOP of bills (full state)
-      const clipTopY = topY + 0.005;
-      const clipLen = bl * 0.56;
-      rBox(fullClips, 0.004, 0.0035, clipLen, M.steel, sx, clipTopY, clipBackZ + clipLen / 2, 0.08, 0, 0);
-      rCyl(fullClips, 0.005, 0.005, 0.022, M.chrome, sx, clipTopY - 0.002, clipBackZ + clipLen, 0, 0, Math.PI / 2, 8);
-      // lowered spring clip resting on bare black tray floor (empty state!)
-      const emptyY = floorY + 0.010;
-      rBox(emptyClips, 0.004, 0.0035, clipLen, M.steel, sx, emptyY + 0.004, clipBackZ + clipLen / 2, 0.16, 0, 0);
-      rCyl(emptyClips, 0.005, 0.005, 0.022, M.chrome, sx, emptyY, clipBackZ + clipLen, 0, 0, Math.PI / 2, 8);
-    }
-
-    // 4 front coin cups: quarters, dimes, nickels, copper pennies
-    const coinSpec = [
-      { r: 0.012, mat: M.silver, stacks: [[-0.014, -0.010, 0.024], [0.012, 0.008, 0.018], [-0.002, 0.016, 0.014]] },
-      { r: 0.009, mat: M.silver, stacks: [[-0.012, 0.005, 0.020], [0.010, -0.009, 0.016], [0.002, 0.014, 0.014]] },
-      { r: 0.0105, mat: M.silver, stacks: [[-0.010, -0.008, 0.022], [0.013, 0.006, 0.015]] },
-      { r: 0.0095, mat: M.copper, stacks: [[-0.013, 0.006, 0.024], [0.010, -0.008, 0.020], [0.002, 0.012, 0.016]] },
-    ];
-    for (let i = 0; i < nCoins; i++) {
-      const cx = -((tw - 0.020) / 2) + (i + 0.5) * cupW;
-      const cs = coinSpec[i];
-      for (let j = 0; j < cs.stacks.length; j++) {
-        const st = cs.stacks[j];
-        rCyl(cashGroup, cs.r, cs.r, st[2], cs.mat, cx + st[0], floorY + 0.003 + st[2] / 2, coinMidZ + st[1], 0, 0, 0, 10);
-      }
-    }
-
-    rec.mesh = root;
-    rec.slider = slider;
-    rec.tray = tray;
-    rec.cashGroup = cashGroup;
-    rec.fullClips = fullClips;
-    rec.emptyClips = emptyClips;
-    return root;
-  }
-
-  function disposeRegMesh(rec) {
-    if (!rec || !rec.mesh) return;
-    if (rec.mesh.parent) rec.mesh.parent.remove(rec.mesh);
-    rec.mesh.traverse(function (o) {
-      if (o.geometry && !o.geometry._shared && o.geometry.dispose) o.geometry.dispose();
-    });
-    rec.mesh = rec.slider = rec.tray = rec.cashGroup = rec.fullClips = rec.emptyClips = null;
-  }
-
   function clearRegisters(keepKit) {
-    for (let i = 0; i < REG_SITES.length; i++) disposeRegMesh(REG_SITES[i]);
+    for (let i = 0; i < REG_SITES.length; i++) forget(REG_SITES[i]);
     REG_SITES.length = 0;
     if (!keepKit) KIT_POINTS.length = 0;
     _regArena = null;
@@ -2178,17 +1978,11 @@
     if (!rec.lot || !canRobTill(rec.lot.kind, rec.lot)) return 0;
     try { return holds(rec.lot, { point: "register" }).amount || 0; } catch (e) { return 0; }
   }
-
-  function syncRegVisual(rec) {
-    if (!rec || !rec.mesh) return;
-    const amt = regHasCash(rec);
-    const full = amt > 0;
-    if (rec.cashGroup) rec.cashGroup.visible = full;
-    if (rec.fullClips) rec.fullClips.visible = full;
-    if (rec.emptyClips) rec.emptyClips.visible = !full;
-    const travel = Math.max(0, rec.slide) * REG_SLIDE;
-    if (rec.slider) rec.slider.position.z = travel;
-    if (rec.tray) rec.tray.visible = rec.slide > 0.015;
+  // handful n of a robbery, out of it into somebody's hand (yours, or the clerk's at your gun)
+  function regTake(want, n) {
+    const rec = this;
+    if (rec.bankDrawer) return take(rec.bankDrawer, { max: want, by: "player", rob: true }).taken;
+    return rec.lot ? take(rec.lot, { point: "register", max: want, by: "player", hand: n }).taken : 0;
   }
 
   function findSiteForLot(lot) {
@@ -2210,8 +2004,10 @@
       outX: ox, outZ: oz,
       width: spec.width || 0.40, height: spec.height || 0.10, depth: spec.depth || 0.34,
       underCounter: !!spec.underCounter,
-      open: false, slide: 0, vel: 0,
-      mesh: null, slider: null, tray: null, cashGroup: null, fullClips: null, emptyClips: null,
+      open: false, slide: 0, vel: 0, mesh: null,
+      left: function () { return regHasCash(this); }, take: regTake, bank: !!spec.bank, spotAt: spec.spotAt || null,
+      src: spec.lot || (spec.bankDrawer && spec.bankDrawer.lot) || null,
+      srcName: (spec.lot && spec.lot.building && spec.lot.building.name) || (spec.bank ? "the window" : "the till"),
     };
     REG_SITES.push(rec);
     if (spec.lot) spec.lot._regSite = rec;
@@ -2351,13 +2147,7 @@
 
   function popRegister(rec, fromShot) {
     if (!rec || isRegDown(rec)) return false;
-    if (!rec.mesh && window.THREE) {
-      const root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
-      if (root) {
-        buildDrawerRig(rec);
-        if (rec.mesh) root.add(rec.mesh);
-      }
-    }
+    regShow(rec);
     const wasOpen = !!rec.open;
     rec.open = true;
     if (!wasOpen) {
@@ -2365,40 +2155,29 @@
       if (CBZ.sfx) { try { CBZ.sfx("click"); } catch (e) {} }
       if (rec.lot) alertClerkOnRegister(rec.lot, rec.x, rec.z, !!fromShot);
     }
-    syncRegVisual(rec);
     return !wasOpen;
   }
-
-  function grabRegisterCash(rec) {
-    if (!rec) return false;
-    if (rec.bankDrawer) {
-      popRegister(rec, false);
-      if (CBZ.cityBankDrawerTake) return CBZ.cityBankDrawerTake(rec.bankDrawer);
-      return false;
-    }
-    const lot = rec.lot;
-    if (!lot) return false;
+  // your hand to the drawer first: it springs open under it
+  function openRegister(rec) {
+    const V = CBZ.verbs, at = { x: rec.x + rec.outX * 0.03, y: rec.y, z: rec.z + rec.outZ * 0.03 };
+    if (!rec.open && V && V.touch && V.touch(CBZ.player, { key: "till", point: at, normal: { x: rec.outX, y: 0.3, z: rec.outZ }, kind: "press", hold: 0.05, onTouch: function () { popRegister(rec, false); } })) return;
     popRegister(rec, false);
-    const finish = function () {
-      const r = CBZ.cityTill.take(lot, { point: "register", frac: 1, by: "player", rob: true });
-      const d = lot.building && lot.building.door;
-      syncRegVisual(rec);
-      if (!(r.taken > 0)) {
-        CBZ.city.note("Drawer's empty, nothing left in it.", 1.7);
-        return;
-      }
-      toHands(lot, r.taken);
-      if (CBZ.sfx) CBZ.sfx("coin");
-      if (CBZ.cityCrime) CBZ.cityCrime(55, { x: d ? d.x : rec.x, z: d ? d.z : rec.z, type: "till grab" });
-      CBZ.city.note("Cleaned the register · " + fmt$(r.taken) + ".", 2.0);
-      if (CBZ.cityHudDirty) CBZ.cityHudDirty();
-    };
-    const V = CBZ.verbs;
-    if (V && V.pickup && rec.cashGroup && rec.mesh) {
-      try { V.pickup(CBZ.player, rec.cashGroup, { pose: "grip", keep: true, onTaken: finish }); return true; } catch (e) {}
-    }
-    finish();
-    return true;
+  }
+
+  /* Your own hands in it. Each handful is out of the ledger as they close on
+     it; stop half way and the rest is still in the drawer. */
+  function grabRegisterCash(rec) {
+    if (!rec || rec.job) return false;
+    const lot = rec.lot, d = lot && lot.building && lot.building.door;
+    popRegister(rec, false);
+    if (!(regHasCash(rec) > 0)) { CBZ.city.note("Drawer's empty, nothing left in it.", 1.7); return false; }
+    const crime = function () { if (rec.heard) rec.heard(); else if (rec.bank) { if (CBZ.cityBankDrawerAlarm) CBZ.cityBankDrawerAlarm(rec.bankDrawer); } else if (CBZ.cityCrime) CBZ.cityCrime(55, { x: d ? d.x : rec.x, z: d ? d.z : rec.z, type: "till grab" }); };
+    const W = TWK(), J = W && W.grab ? W.grab(CBZ.player, rec, { done: function (bag, cut, M) { if (CBZ.cityHudDirty) CBZ.cityHudDirty(); if (bag && !cut && !bag.dead && !(regHasCash(rec) > 0)) CBZ.moneyWork.haul(CBZ.player, bag); } }) : null;
+    crime();
+    if (J) return true;
+    const n = rec.take(regHasCash(rec), 1);
+    if (n > 0) { toHands(lot, n); if (CBZ.sfx) CBZ.sfx("coin"); if (CBZ.cityHudDirty) CBZ.cityHudDirty(); }
+    return n > 0;
   }
 
   // Publish an exact register faceplate position from a fixture builder (KIT.till / downtown_rooms)
@@ -2429,11 +2208,8 @@
           const l = Math.hypot(outX || 0, outZ || 0) || 1;
           rs.outX = (outX || 0) / l; rs.outZ = (outZ || 0) / l;
           rs.width = pt.width; rs.height = pt.height; rs.depth = pt.depth; rs.underCounter = pt.underCounter;
-          if (rs.mesh) {
-            disposeRegMesh(rs);
-            const root = A.root || CBZ.scene;
-            if (root && buildDrawerRig(rs)) { root.add(rs.mesh); syncRegVisual(rs); }
-          }
+          rs._ctr = rs.spotAt = null;
+          if (rs.mesh) { regHide(rs); regShow(rs); }
         }
         break;
       }
@@ -2451,9 +2227,30 @@
     },
     addBankDrawer: function (dr, x, y, z, outX, outZ) {
       if (!dr || dr._regSite) return dr && dr._regSite;
-      return addRegSite({ bankDrawer: dr, x: x, y: y, z: z, outX: outX, outZ: outZ,
+      return addRegSite({ bankDrawer: dr, bank: true, x: x, y: y, z: z, outX: outX, outZ: outZ, spotAt: dr.spotAt,
         width: 0.44, height: 0.11, depth: 0.34, underCounter: true });
     },
+    forBankDrawer: function (dr) { const p = dr && dr.drawerPos; return !dr ? null : dr._regSite || (p ? CBZ.cityRegisters.addBankDrawer(dr, p.x, p.y, p.z, p.outX, p.outZ) : null); },
+    /* A till that is a balance of its own (an island shop's: cityTill.declare).
+       t.drawerPos says where its drawer is; else the one the counter kit drew
+       there, else under the edge of the counter on the clerk's side (cx, cz). */
+    forSource: function (t, cx, cz) {
+      if (!t) return null;
+      if (t._regSite) return t._regSite;
+      let q = t.drawerPos || null;
+      for (let i = 0; !q && i < KIT_POINTS.length; i++) { const p = KIT_POINTS[i]; if (!p._claimed && Math.hypot(p.x - t.x, p.z - t.z) < 0.9 && Math.abs(p.y - t.y) < 0.6) { p._claimed = t; q = p; } }
+      if (!q && isFinite(cx) && isFinite(cz)) {
+        const dx = cx - t.x, dz = cz - t.z, alongX = Math.abs(dx) > Math.abs(dz), ox = alongX ? Math.sign(dx) : 0, oz = alongX ? 0 : Math.sign(dz) || 1, near = [];
+        const L = CBZ.queryCollidersNear ? CBZ.queryCollidersNear(t.x, t.z, 0.3, near) || near : [];
+        for (const c of L) if (c && c.y1 != null && Math.abs(c.y1 - t.y) < 0.2 && t.x > c.minX - 0.1 && t.x < c.maxX + 0.1 && t.z > c.minZ - 0.1 && t.z < c.maxZ + 0.1)
+          q = { x: ox ? (ox > 0 ? c.maxX : c.minX) + ox * 0.006 : t.x, z: oz ? (oz > 0 ? c.maxZ : c.minZ) + oz * 0.006 : t.z, y: c.y1 - 0.10, outX: ox, outZ: oz, underCounter: true };
+      }
+      if (!q) return null;
+      const rec = addRegSite({ bankDrawer: t, x: q.x, y: q.y, z: q.z, outX: q.outX, outZ: q.outZ, spotAt: q.spotAt, width: q.width || 0.40, height: q.height || 0.10, depth: q.depth || 0.34, underCounter: !!q.underCounter });
+      if (rec) rec.srcName = t.name || rec.srcName;
+      return rec;
+    },
+    grab: grabRegisterCash,
     popBankDrawer: function (dr) {
       if (!dr || !dr._regSite) return false;
       return popRegister(dr._regSite, false);
@@ -2491,7 +2288,17 @@
   };
 
   if (CBZ.onUpdate) CBZ.onUpdate(38.55, function (dt) {
-    if (!g || g.mode !== "city") { if (REG_SITES.length) clearRegisters(); return; }
+    if (!g || g.mode !== "city") {
+      // no shops to walk past here, but on the Isles a clerk's till is made when it is asked for (forSource) and lasts while
+      // somebody is by it. (All of them went on every frame: his hands were in a drawer that was gone, and he had nothing for you.)
+      const p = CBZ.player && CBZ.player.pos, shops = !!(g && p && CBZ.economyMode && CBZ.economyMode(g.mode));
+      for (let i = REG_SITES.length - 1; i >= 0; i--) {
+        const r = REG_SITES[i];
+        if (!shops || r.lot || (!r.job && Math.hypot(r.x - p.x, r.z - p.z) > REG_OUT)) { forget(r); REG_SITES.splice(i, 1); }
+      }
+      _regArena = null;
+      return;
+    }
     const A = CBZ.cityArenaLive ? CBZ.cityArenaLive() : (CBZ.city && CBZ.city.arena);
     if (!A) return;
     if (A !== _regArena) {
@@ -2503,29 +2310,10 @@
     if (!P || !P.pos) return;
     const px = P.pos.x, pz = P.pos.z;
 
-    // Animate spring-popping cash drawers every frame (only active nearby meshes)
-    const step = Math.min(0.05, dt || 0.016);
-    for (let i = 0; i < REG_SITES.length; i++) {
-      const r = REG_SITES[i];
-      if (!r.mesh) continue;
-      const target = r.open ? 1 : 0;
-      if (Math.abs(r.slide - target) > 0.001 || Math.abs(r.vel) > 0.01) {
-        const kSpring = r.open ? 95 : 70;
-        const damp = r.open ? 11.5 : 13;
-        r.vel += ((target - r.slide) * kSpring - r.vel * damp) * step;
-        r.slide += r.vel * step;
-        if (r.slide < 0) { r.slide = 0; r.vel = 0; }
-        if (r.slide > 1.09) { r.slide = 1.09; r.vel *= -0.25; }
-        if (Math.abs(r.slide - target) < 0.002 && Math.abs(r.vel) < 0.02) { r.slide = target; r.vel = 0; }
-      }
-      syncRegVisual(r);
-    }
-
     // Lazy proximity discovery + mesh build/teardown (~3 Hz)
     const tn = (typeof performance !== "undefined" ? performance.now() : Date.now());
     if (tn < _regScanT) return;
     _regScanT = tn + 340;
-    const root = A.root || CBZ.scene;
     if (A.shopLots) {
       for (let i = 0; i < A.shopLots.length; i++) {
         const lot = A.shopLots[i];
@@ -2548,14 +2336,10 @@
     }
     for (let i = REG_SITES.length - 1; i >= 0; i--) {
       const r = REG_SITES[i];
-      if (isRegDown(r)) { disposeRegMesh(r); if (r.lot && r.lot._regSite === r) r.lot._regSite = null; REG_SITES.splice(i, 1); continue; }
+      if (isRegDown(r)) { forget(r); REG_SITES.splice(i, 1); continue; }
       const dx = r.x - px, dz = r.z - pz, d2 = dx * dx + dz * dz;
-      if (!r.mesh && d2 < REG_IN * REG_IN && root && window.THREE) {
-        buildDrawerRig(r);
-        if (r.mesh) { root.add(r.mesh); syncRegVisual(r); }
-      } else if (r.mesh && d2 > REG_OUT * REG_OUT) {
-        disposeRegMesh(r);
-      }
+      if (!r.mesh && d2 < REG_IN * REG_IN) regShow(r);
+      else if (r.mesh && !r.job && d2 > REG_OUT * REG_OUT) regHide(r);
     }
   });
   if (CBZ.onBuildingDown) CBZ.onBuildingDown(function (lot, b, realB) {
@@ -2570,46 +2354,23 @@
           Math.abs(r.z - (refB.oz != null ? refB.oz : (lot ? lot.cz : 0))) <= (refB.d || 16) * 0.5 + 2) ||
         isRegDown(r);
       if (match) {
-        disposeRegMesh(r);
-        if (r.lot && r.lot._regSite === r) r.lot._regSite = null;
+        forget(r);
         REG_SITES.splice(i, 1);
       }
     }
   });
 
   function quietTill(lot) {
-    const rec = CBZ.cityRegisters && CBZ.cityRegisters.popForLot ? CBZ.cityRegisters.popForLot(lot) : null;
-    const r = CBZ.cityTill.take(lot, { point: "register", frac: 1, by: "player", rob: true });
-    if (rec) syncRegVisual(rec);
+    const rec = CBZ.cityRegisters.popForLot(lot);
+    if (rec) { grabRegisterCash(rec); return; }
+    const r = take(lot, { point: "register", frac: 1, by: "player", rob: true });
     const d = lot.building && lot.building.door;
-    if (!(r.taken > 0)) {
-      CBZ.city.note("Drawer's empty, nothing in it to take.", 1.8);
-      return;
-    }
+    if (!(r.taken > 0)) { CBZ.city.note("Drawer's empty, nothing in it to take.", 1.8); return; }
     toHands(lot, r.taken);
     if (CBZ.sfx) CBZ.sfx("coin");
     if (CBZ.cityCrime) CBZ.cityCrime(40, { x: d ? d.x : CBZ.player.pos.x, z: d ? d.z : CBZ.player.pos.z, type: "till grab" });
-    CBZ.city.note("Cleaned the drawer · " + fmt$(r.taken) + ". Nobody watching.", 2);
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
   }
-  // …and the SAFE behind the counter, which is the whole gradient: a drawer is
-  // pocket money and the drop safe is a job. It only surfaces on a counter
-  // nobody is watching, it takes real time to work, and it is the reason to
-  // case a place instead of hitting the first door you pass.
-  function crackSafe(lot) {
-    const r = CBZ.cityTill.take(lot, { point: "safe", by: "player", rob: true });
-    const d = lot.building && lot.building.door;
-    const x = d ? d.x : CBZ.player.pos.x, z = d ? d.z : CBZ.player.pos.z;
-    if (!(r.taken > 0)) { CBZ.city.note("Safe's already been emptied into the night deposit.", 2); return; }
-    toHands(lot, r.taken);
-    if (CBZ.sfx) CBZ.sfx("coin");
-    if (CBZ.cityCrime) CBZ.cityCrime(150, { x: x, z: z, type: "burglary" });
-    if (CBZ.cityAlarm) CBZ.cityAlarm(x, z, 20, 1, CBZ.city.playerActor);
-    CBZ.city.addRespect(3);
-    CBZ.city.big("Cracked the drop safe: " + fmt$(r.taken));
-    if (CBZ.cityHudDirty) CBZ.cityHudDirty();
-  }
-
   // a MECHANIC will only quote on a real wreck close enough to look at —
   // engine health is vehicles.js's master number (engineHp), fire excluded.
   function fixableCar(p) {
@@ -2664,7 +2425,7 @@
           const behindCounter = (dx * r.outX + dz * r.outZ) >= 0.05 && d <= 2.1;
           if (!free && !r.open && !behindCounter) continue;
           const amt = regHasCash(r);
-          if (r.open && !(amt > 0)) continue;            // visibly open & empty: no verb
+          if (r.job || r.open && !(amt > 0)) continue;   // (somebody's hands are in it; or open and empty: no verb)
           out.push(r);
         }
         return out.length ? out : null;
@@ -2679,16 +2440,11 @@
         { id: "reg-open", slot: "e", prio: 14, bad: true,
           label: "Open register",
           canShow: function (r) { return !r.open; },
-          onSelect: function (r) {
-            popRegister(r, false);
-            const amt = regHasCash(r);
-            if (amt > 0) CBZ.city.note("Drawer popped — " + fmt$(amt) + " in bills.", 1.6);
-            else CBZ.city.note("Drawer popped open — empty.", 1.6);
-          } },
+          onSelect: openRegister },
         { id: "reg-take", slot: "e", prio: 15, bad: true,
           label: function (r) { return "Take " + fmt$(regHasCash(r)); },
-          canShow: function (r) { return !!r.open && regHasCash(r) > 0; },
-          onSelect: function (r) { grabRegisterCash(r); } },
+          canShow: function (r) { return !!r.open && !r.job && regHasCash(r) > 0; },
+          onSelect: grabRegisterCash },
       ],
     });
     I.describe("register", function (r) {
@@ -2702,7 +2458,7 @@
       };
     });
 
-    // ---- the UNWATCHED DROP SAFE (stores without a physical CBZ.cityStoreSafe) ----
+    // ---- an unwatched counter with no register standing on it (the islands) ----
     I.registerZone({
       id: "shop-counter-open", kind: "counter", radius: 4.2, islands: true, thumb: true, near: 2.6,
       find: function (px, pz) {
@@ -2727,15 +2483,6 @@
                           return "Rob " + fmt$(n); },
           canShow: (t) => !t.lot._regSite && canRobTill(t.lot.kind, t.lot) && CBZ.cityTill.holds(t.lot, { point: "register" }).amount > 0,
           onSelect: (t) => quietTill(t.lot) },
-        // the drop safe behind the counter — the fat one, and it is on the
-        // shop's OWN deposit-run clock, so a place you cased is worth more.
-        { id: "till-safe", slot: "f", bad: true,
-          label: (t) => { const n = CBZ.cityTill.holds(t.lot, { point: "safe" }).amount;
-                          return "Crack " + fmt$(n); },
-          // (a shop whose drop safe is a real safe in its back room, city/gunstore.js, is cracked there)
-          canShow: (t) => CBZ.CONFIG.TILL_SAFE_POINTS && !t.lot._realSafe && !t.lot._safeSite && CBZ.cityTill.points(t.lot).indexOf("safe") >= 0 &&
-                          CBZ.cityTill.holds(t.lot, { point: "safe" }).amount > 0,
-          onSelect: (t) => crackSafe(t.lot) },
       ],
     });
     I.describe("counter", function (t) {

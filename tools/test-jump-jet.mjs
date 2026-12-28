@@ -34,6 +34,7 @@ function make(type,start) {
   assert.ok(c && C.cityIsFighter(c));
   assert.equal(c.flightProfile,type==='f35'?'jet':type);
   assert.equal(C.cockpitSpec(c).id,'fighter');
+  if(!start) run(60,5);      // boarded cold: the engine starts first
   return c;
 }
 function run(hz,s,keys={}) {

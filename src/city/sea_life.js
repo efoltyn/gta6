@@ -186,7 +186,7 @@
   // ---- THE BOTTOM ------------------------------------------------------------
   const REACH = PHONE ? 46 : 66, CELL = PHONE ? 7.5 : 6.5;
   const U = { uSeaT: { value: 0 }, uSeaReach: { value: REACH } };
-  let mat = null, P = null, root = null, lastX = 1e9, lastZ = 1e9;
+  let mat = null, P = null, root = null, lastX = 1e9, lastZ = 1e9, laid = -1;
   function material() {
     if (mat) return mat;
     const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
@@ -370,6 +370,7 @@
     const im = P[k]; if (im.count >= im.instanceMatrix.count) return;
     q4.setFromEuler(e3.set(tilt || 0, yaw, (tilt || 0) * 0.6)); im.setMatrixAt(im.count, tmp.compose(v3.set(x, y, z), q4, s3.set(sx, sy, sx))); im.setColorAt(im.count, col.setRGB(r, g, b)); im.count++;
   }
+  const _sh = {};
   const PAINT = [[0.85, 0.42, 0.34], [0.95, 0.72, 0.36], [0.72, 0.5, 0.78], [0.9, 0.86, 0.74], [0.5, 0.66, 0.42]];
   function dress(cx, cz) {
     for (const k of ["weed", "kelp", "horn", "dome", "stone"]) P[k].count = 0;
@@ -381,20 +382,22 @@
       if ((x0 - cx) * (x0 - cx) + (z0 - cz) * (z0 - cz) > REACH * REACH) continue;
       const s = shore(x0, z0); if (s > -1.5) continue;
       const d = depthAt(x0, z0); if (d > 40) continue;
+      // (where waves break nothing takes root, and the sand is clean till past them)
+      const wave = CBZ.shoreAt && CBZ.shoreAt(x0, z0, _sh).e0 > 0.12 ? 1.4 : 0;
       const meadow = land && land.meadowAt ? land.meadowAt(x0, z0) : patch(x0, z0, 38, 71), reef = patch(x0, z0, 46, 83), rough = patch(x0, z0, 52, 97);
       const at = function (n) { return [x0 + H(i, j, 200 + n) * CELL, z0 + H(i, j, 300 + n) * CELL]; };
-      if (d > 0.9 && d < 17 && meadow > 0.5) for (let n = 0; n < (meadow > 0.62 ? 5 : 3); n++) {
+      if (d > 0.9 + wave && d < 17 && meadow > 0.5) for (let n = 0; n < (meadow > 0.62 ? 5 : 3); n++) {
         const p = at(n), h = (0.45 + 0.7 * H(i, j, 400 + n)) * Math.min(1, d / 2), g = 0.75 + 0.5 * H(i, j, 500 + n);
         add("weed", p[0], bedY(p[0], p[1]) - 0.05, p[1], n + i, 1 + H(i, j, 520 + n), h * 1.5, g * 0.9, g, g * 0.8);
       }
       if (d > 5 && d < 20 && meadow < 0.46 && rough > 0.5 && (ice || rough > 0.6) && H(i, j, 610) < 0.7) {
         const p = at(11), h = Math.min(d - 1.2, 3.5 + 6 * H(i, j, 620)); add("kelp", p[0], bedY(p[0], p[1]) - 0.1, p[1], j, 1.6 + h * 0.18, h, 1, 1, 1);
       }
-      if (!ice && d > 1.8 && d < 21 && reef > 0.58) for (let n = 0; n < 2; n++) {
+      if (!ice && d > 1.8 + wave && d < 21 && reef > 0.58) for (let n = 0; n < 2; n++) {
         const p = at(20 + n), c = PAINT[(H(i, j, 700 + n) * 5) | 0], w = 0.55 + 0.9 * H(i, j, 710 + n), f = 1 - Math.min(0.55, d / 34);
         add(H(i, j, 720 + n) < 0.5 ? "horn" : "dome", p[0], bedY(p[0], p[1]) - 0.06, p[1], H(i, j, 730 + n) * 6.28, w, w * (0.8 + 0.5 * H(i, j, 740 + n)), c[0] * f, c[1] * f, c[2] * f);
       }
-      if ((rough > 0.55 || reef > 0.6) && H(i, j, 800) < 0.42) {
+      if (d > wave * 1.6 && (rough > 0.55 || reef > 0.6) && H(i, j, 800) < 0.42) {
         const p = at(30), w = 0.35 + 1.5 * Math.pow(H(i, j, 810), 3), g = 0.8 + 0.5 * H(i, j, 820); add("stone", p[0], bedY(p[0], p[1]) - 0.12 * w, p[1], H(i, j, 830) * 6.28, w, w * (0.7 + 0.6 * H(i, j, 840)), g, g, g * 0.95, 0.12);
       }
     }
@@ -439,7 +442,7 @@
       if (s > 4 || s < -10 || (CBZ.mansionLand && CBZ.mansionLand(nx, nz))) { o.a += 2.4; o.v = 0; } else { o.x = nx; o.z = nz; }
       const y = shore(o.x, o.z) < 0 ? bedY(o.x, o.z) : Math.max(bedY(o.x, o.z), CBZ.floorAt ? CBZ.floorAt(o.x, o.z) : 0), n = im.count++;
       q4.setFromEuler(e3.set(0, -o.a, o.v ? 0.08 * Math.sin(t * 26 + i) : 0));
-      const w = 1 + 0.7 * H(i, 3, 56); im.setMatrixAt(n, tmp.compose(v3.set(o.x, y + 0.01, o.z), q4, s3.set(w, w, w))); im.setColorAt(n, col.setRGB(1, 1, 1));
+      const w = 0.42 + 0.34 * H(i, 3, 56); im.setMatrixAt(n, tmp.compose(v3.set(o.x, y + 0.01, o.z), q4, s3.set(w, w, w))); im.setColorAt(n, col.setRGB(1, 1, 1));
     }
     im.visible = im.count > 0; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true;
   }
@@ -505,7 +508,8 @@
     if (!(CBZ.game.state === "playing")) return;
     const t = CBZ.waterClock ? CBZ.waterClock() : performance.now() / 1000;
     U.uSeaT.value = t;
-    if (hyp(c.x - lastX, c.z - lastZ) > 3.5) { lastX = c.x; lastZ = c.z; dress(c.x, c.z); wreck(c); }
+    const lie = CBZ.cityShore ? CBZ.cityShore.version : 0;           // (the sand under it is laid as he comes)
+    if (hyp(c.x - lastX, c.z - lastZ) > 3.5 || lie !== laid) { lastX = c.x; lastZ = c.z; laid = lie; dress(c.x, c.z); wreck(c); }
     drift(c, Math.min(0.1, dt || 0.016), t); scuttle(c, Math.min(0.1, dt || 0.016), t);
   });
   (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "sea-bottom", order: 60, ready: function () { return !!P; }, make: function () { return P ? [P.weed] : []; } });

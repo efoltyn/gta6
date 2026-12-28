@@ -274,6 +274,8 @@
     const m = new THREE.Mesh(concatGeos(parts), material);
     m.position.set(x || 0, y || 0, z || 0);
     m.castShadow = false;
+    // it turns (world/water_dash.js), so it is a mesh of its own, and not drawn from where nobody could tell
+    m.name = "helm_wheel"; m.userData.noMerge = true; m.geometry._cbzFar = { out: 70, in: 60 };
     root.add(m);
     return markFixture(root, m, kind || "helm-wheel");
   }
@@ -303,12 +305,23 @@
     const sx = x - w / 2 + 0.34; addBox(root, 0.38, 0.012, 0.28, sx, y + 0.953, z, C); addBox(root, 0.30, 0.008, 0.20, sx, y + 0.963, z, D);
     addTubeBetween(root, [sx, y + 0.95, z + 0.17], [sx, y + 1.16, z + 0.17], 0.014, C, 6); addTubeBetween(root, [sx, y + 1.16, z + 0.17], [sx, y + 1.14, z + 0.04], 0.012, C, 6);
   }
-  // read from astern. what: the picture on it (city/screens.js); at a helm, the chart and the echo sounder
+  /* A SCREEN. `what`, a number: a pane at a helm, dark glass leaning back so far to whoever stands over it, and the hull keeps
+     a list of those (userData.helmGlass): world/water_dash.js puts live ones over the ones round the station somebody is at.
+     A name: a picture that runs on it (city/screens.js), a television in a saloon. It looks aft (-z), turned by yaw. */
   function addScreen(root, x, y, z, w, h, yaw, material, what) {
-    const SC = CBZ.screens, s = Math.sin(yaw || 0), c = Math.cos(yaw || 0), m = SC ? new THREE.Mesh(SC.box(what || (w / h < 2 && x > 0 ? "sounder" : "plotter")), SC.plain()) : addBox(root, w, h, 0.02, 0, 0, 0, material);
-    if (SC) { m.scale.set(w, h, 0.02); root.add(m); } m.position.set(x, y, z); m.rotation.y = yaw || 0; m.castShadow = false;
-    addBox(root, w + 0.03, h + 0.03, 0.035, x + s * 0.016, y, z + c * 0.016, M.dark()).rotation.y = yaw || 0;
+    const SC = typeof what === "string" ? CBZ.screens : null, pitch = SC ? 0 : +what || 0;
+    const m = SC ? new THREE.Mesh(SC.box(what), SC.plain()) : addBox(root, w, h, 0.035, 0, 0, 0, material); if (SC) { m.scale.set(w, h, 0.035); root.add(m); }
+    m.position.set(x, y, z); m.rotation.set(pitch, yaw || 0, 0, "YXZ"); m.castShadow = false;
+    const b = addBox(root, w + 0.05, h + 0.05, 0.055, 0, 0, 0.025, M.dark()); b.position.applyEuler(m.rotation).add(m.position); b.rotation.copy(m.rotation);
+    if (!SC) (root.userData.helmGlass || (root.userData.helmGlass = [])).push({ x: x, y: y, z: z, w: w, h: h, yaw: yaw || 0, pitch: pitch });
     return markFixture(root, m, "display");
+  }
+  // a steering compass: a dark bowl, and its card (which is alive whether or not she has power)
+  function addCompass(root, x, y, z, r, tilt) {
+    const t = tilt || 0, c = Math.cos(t), s = Math.sin(t), at = (k) => [x, y + c * r * k, z - s * r * k], put = (R, h, k, m) => { const q = at(k), o = addCyl(root, r * R, r * h, q[0], q[1], q[2], m, 18); o.rotation.x = -t; return o; };
+    const bowl = put(1.18, 0.9, -0.47, M.dark()); put(1.27, 0.12, -0.09, M.chrome()); const q = at(0.03);
+    (root.userData.helmCards || (root.userData.helmCards = [])).push({ x: q[0], y: q[1], z: q[2], r: r, tilt: t });
+    return bowl;
   }
   // Thin sea-glass, one visible face in either direction. A solid box of
   // double-sided car glass applied its transmission twice per pane, and two
@@ -509,6 +522,7 @@
     // procedural clones instead of turning every Captain trawler black.
     root.userData.marineLivery = true;
     root.userData.marineRooms = (body.userData.marineRooms || []).slice();
+    for (const k of ["helmGlass", "helmDials", "helmCards"]) if (body.userData[k]) root.userData[k] = body.userData[k];
     root.userData.marineFixtureCount = body.userData.marineFixtureCount || 0;
     root.userData.marineRigAudit = Object.assign({ anchors: 0, segments: 0, gaps: 0 }, body.userData.marineRigAudit || {});
     const prop = body.getObjectByName("boat_prop");
@@ -976,7 +990,7 @@
     pad: () => sharedMat("mh-pad", 0xd8dde4, { emissive: 0x363b42, ei: 0.30 }),
     liner: () => sharedMat("mh-liner", 0xe7e0d2, { emissive: 0x4a4336, ei: 0.34, double: true }),
     wood: () => sharedMat("mh-wood", 0x6f4b30, { emissive: 0x24150b, ei: 0.22 }),
-    screen: () => sharedMat("mh-screen", 0x183b50, { emissive: 0x0d5f7a, ei: 0.72 }),
+    screen: () => sharedMat("mh-screen", 0x05080b, { emissive: 0x05090c, ei: 1 }),      // (off. What a live one says is world/water_dash.js)
     warm: () => sharedMat("mh-warm", 0xe8c889, { emissive: 0x9a6830, ei: 0.28 }),
     dark: () => sharedMat("mh-dark", 0x101317),
     grey: () => sharedMat("mh-grey", 0x6d757e, { emissive: 0x121519, ei: 0.18 }),
@@ -1725,7 +1739,7 @@
     addTubeBetween: addTubeBetween,
     declareRoom: declareRoom, markFixture: markFixture,
     addFixtureBox: addFixtureBox, addFixtureCyl: addFixtureCyl, addWheel: addWheel,
-    addSeat: addSeat, fittings: PARTS, tone: tone, addTable: addTable, addCabinet: addCabinet, addScreen: addScreen,
+    addSeat: addSeat, fittings: PARTS, tone: tone, addTable: addTable, addCabinet: addCabinet, addScreen: addScreen, addCompass: addCompass,
     addCabinShell: addCabinShell,
     addSettee: addSettee, placed: placed,
     addRail: addRail, addStairs: addStairs, stairDecks: stairDecks, addSlab: addSlab,
@@ -2045,7 +2059,7 @@
     const cz = 0.34;
     B.plate(GEL, [[.10, SOLE], [.07, .55], [.035, .68], [.145, .885], [.24, .90], [.42, .82], [.56, .62], [.60, SOLE]], 0, 0.54, { bevel: 0.045 });
     B.push(0, .782, .076, 0.49); B.box(BLK, 0.47, 0.19, 0.02, 0, 0, 0, { r: 0.008 }); B.pop();
-    f.display(0.13, .80, .062, 0.16, 0.11, 0.49); f.dial(-0.17, .835, .078, 0.032, 0.49); f.dial(-0.17, .745, .031, 0.026, 0.49); f.switches(0.13, .70, .010, 4, 0.49);
+    f.display(0.13, .80, .062, 0.16, 0.11, 0.49); f.dial(-0.17, .835, .078, 0.032, 0.49, "rpm"); f.dial(-0.17, .745, .031, 0.026, 0.49, "fuel"); f.switches(0.13, .70, .010, 4, 0.49);
     f.wheel(-0.02, .80, -.055, 0.155, -1.12, [-0.02, .77, .06]); f.levers(0.225, .915, .19, 1); B.rod("steel", [-.215, .60, .052], [-.215, .60, .03], 0.012, 0.012, 8, true);
     f.windscreen([[0, .845, .43], [.15, .85, .40], [.235, .875, .28], [.25, .885, .18]], 0.27, 0.5, { rim: "black", foot: "black" });
     B.tube("chrome", [[-.30, .52, .40], [-.30, .90, .30], [-.27, 1.14, .16], [-.12, 1.175, .30], [0, 1.18, .325], [.12, 1.175, .30], [.27, 1.14, .16], [.30, .90, .30], [.30, .52, .40]], 0.015, { n: 30, seg: 7 }); for (const q of [-1, 1]) B.cyl("chrome", 0.028, 0.04, q * .285, .52, .40, "x", { seg: 10 });
@@ -2135,7 +2149,7 @@
     B.plate(GEL, [[1.10, SOLE], [1.10, 0.79], [0.98, 0.845], [0.52, 0.945], [0.38, 0.935], [0.325, 0.89], [0.275, 0.72], [0.31, 0.68], [0.47, 0.60], [0.54, SOLE]], 0, CK.halfW * 2 - 0.05, { bevel: 0.02 });
     B.push(0, 0.952, 0.50, 0.10); B.box([0x23272c, "side"], 1.36, 0.035, 0.36, 0, 0, 0, { r: 0.014 }); B.pop(); B.box([0x23272c, "side"], 0.50, 0.075, 0.24, -0.42, 0.985, 0.455, { r: 0.034 });
     const rx = 0.286; B.push(-0.42, 0.815, 0.298, rx); B.box(BLK, 0.52, 0.17, 0.02, 0, 0, 0, { r: 0.006 }); B.pop();
-    for (let i = 0; i < 4; i++) f.dial(-0.60 + i * 0.12, 0.842, 0.295, i % 3 ? 0.044 : 0.033, rx); f.switches(-0.42, 0.765, 0.272, 6, rx);
+    for (let i = 0; i < 4; i++) f.dial(-0.60 + i * 0.12, 0.842, 0.295, i % 3 ? 0.044 : 0.033, rx, ["fuel", "rpm", "speed", "temp"][3 - i]); f.switches(-0.42, 0.765, 0.272, 6, rx);
     f.display(0.02, 0.86, 0.301, 0.24, 0.115, rx); B.push(0.42, 0.80, 0.293, rx); B.box("black", 0.40, 0.13, 0.006, 0, 0, 0, { r: 0 }); B.box(GEL, 0.388, 0.118, 0.012, 0, 0, -0.002, { r: 0.004 }); B.box("chrome", 0.05, 0.016, 0.014, 0, 0.035, -0.011, { r: 0.003 }); B.pop(); B.tube("chrome", [[0.26, 0.905, 0.325], [0.28, 0.925, 0.265], [0.56, 0.925, 0.265], [0.58, 0.905, 0.325]], 0.011, { n: 10, seg: 6 });
     f.wheel(-0.42, 0.925, 0.155, 0.172, -1.16, [-0.42, 0.83, 0.30]); f.levers(-0.08, 0.985, 0.40, 1);
     f.windscreen([[0, .79, 1.10], [.26, .785, 1.075], [.50, .77, .97], [.70, .745, .76], [.80, .705, .45], [.815, .69, .06]], [.40, .40, .39, .36, .31, .22], 0.62, { posts: [0, .30, .70, 1] });
@@ -2216,7 +2230,7 @@
     const cz = -0.15;
     B.plate(GEL, [[-.56, SOLE], [-.56, 1.06], [-.50, 1.13], [-.355, 1.375], [-.27, 1.42], [0, 1.40], [.17, 1.30], [.25, 1.05], [.27, SOLE]], 0, 0.80, { bevel: 0.05 });
     B.push(0, 1.255, -.436, 0.534); B.box(BLK, 0.70, 0.24, 0.02, 0, 0, 0, { r: 0.008 }); B.pop();
-    f.display(0.17, 1.27, -.440, 0.30, 0.17, 0.534); for (let i = 0; i < 2; i++) f.dial(-.27 + i * .10, 1.325, -.408, 0.036, 0.534); f.switches(-.22, 1.185, -.492, 6, 0.534); f.levers(0.31, 1.145, -.545, 2);
+    f.display(0.17, 1.27, -.440, 0.30, 0.17, 0.534); for (let i = 0; i < 2; i++) f.dial(-.27 + i * .10, 1.325, -.408, 0.036, 0.534, i ? "rpm" : "fuel"); f.switches(-.22, 1.185, -.492, 6, 0.534); f.levers(0.31, 1.145, -.545, 2);
     f.wheel(-0.14, 1.20, -.665, 0.19, -1.02, [-0.14, 1.13, -.50]); B.box("black", 0.44, 0.66, 0.006, 0, 0.68, -.6125, { r: 0 }); B.box(LINER, 0.42, 0.64, 0.014, 0, 0.68, -.614, { r: 0.006 }); B.box("chrome", 0.03, 0.09, 0.014, 0.16, 0.70, -.626, { r: 0.004 }); for (const y of [.46, .90]) B.box("chrome", 0.02, 0.07, 0.012, -.215, y, -.622, { r: 0 });
     f.windscreen([[0, 1.36, .115], [.20, 1.365, .085], [.345, 1.38, -.03], [.385, 1.395, -.24]], [.40, .40, .37, .28], 0.34);
     B.box(GEL, 0.66, 0.36, 0.34, 0, 0.46, .43, { r: 0.04 }); f.cushion(0.66, 0.10, 0.36, 0, 0.69, .43, { n: 4, panel: SLATE }); f.cushion(0.60, 0.08, 0.36, 0, 0.95, .305, { rx: 1.5, n: 4, panel: SLATE });
@@ -3484,6 +3498,7 @@
       addBox(b, ww, 1.1, 0.12, side * wx, yB + 0.55, BZF - 0.26, white);
       addBox(b, 0.12, 1.1, 3.4, side * (x1 - 0.06), yB + 0.55, BZF - 1.9, white);
       addBox(b, 0.5, 1.2, 0.5, side * (x1 - 0.5), yB + 0.6, BZF - 1.0, grey);   // wing console
+      addScreen(b, side * (x1 - 0.5), yB + 1.24, BZF - 1.02, 0.40, 0.25, 0, screen, 0.95);
       yield;
     }
     yield;
@@ -3913,7 +3928,7 @@
       heelSign: -1, heelGain: 0.055, maxHeel: 0.42,    // leans hard into a turn
       rideAbove: 0.03, waveGain: 1.15, slamV: 2.2,
       deckY: 0.42, boardY: 0.26, sternOffset: 1.65,
-      helm: { x: 0, y: 1.34, z: 0.16 },                // seated at the bars
+      helm: { x: 0, y: 1.32, z: -0.08 },               // seated at the bars
       wakeScale: 0.55, audio: "bike",
       stab: {
         gm: 0.25, phiV: 1.00, freeboard: 0.30, swampT: 4, crew: 2,
@@ -4151,12 +4166,12 @@
       heelSign: -1, heelGain: 0.020, maxHeel: 0.16,
       rideAbove: 0.05, waveGain: 0.65, slamV: 4.0,
       deckY: 0.59, boardY: 0.28, sternOffset: 6.0,
-      helm: { x: -0.62, y: DIVE.house + 1.46, z: 3.1 },              // seated in the wheelhouse chair
+      helm: { x: -0.62, y: DIVE.house + 1.50, z: 2.66 },              // stood at the wheel, clear of the chair
       wakeScale: 1.8, audio: "truck",
       stab: {
         gm: 1.10, phiV: 1.35, freeboard: 1.10, swampT: 45, crew: 8,
         seats: [
-          { x: -0.62, y: DIVE.house + 0.52, z: 3.1, yaw: 0, floor: DIVE.house },   // skipper
+          { x: -0.62, y: DIVE.house + 0.52, z: 2.46, yaw: 0, floor: DIVE.house },   // skipper
           { x: 1.20, y: 1.04, z: -4.2, yaw: -Math.PI / 2, floor: 0.59 },
           { x: -1.20, y: 1.04, z: -4.2, yaw: Math.PI / 2, floor: 0.59 },
           { x: 1.20, y: 1.04, z: -2.9, yaw: -Math.PI / 2, floor: 0.59 },

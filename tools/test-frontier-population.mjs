@@ -76,13 +76,14 @@ console.log("Census fixture, same 1,700 homes",old,"->",now);
 for(const h of RS.homes()){
   const face=RS.face(h,0),key=RS.key(h,0),a=looks[SL.lookOf(key)];
   assert.equal(a.skin,profileOf(h.town).skin(face.a));
-  assert.equal(a.hair,profileOf(h.town).hair(face.b));
+  // (one head in nine is grey, the rest have the hair of their town)
+  if(face.b>=.89)assert.ok(a.hair===0x55524e||a.hair===0xb9b1a6);else assert.equal(a.hair,profileOf(h.town).hair(face.b/.89));
   C.dayCount=()=>7;
   const b=looks[SL.lookOf(key)];
   assert.equal(a.skin,b.skin);assert.equal(a.hair,b.hair);
   C.dayCount=()=>0;
 }
-load("world/materials","systems/fphands","entities/footwear","entities/character","entities/watch","city/outfits","city/peds");
+load("world/materials","systems/fphands","entities/footwear","entities/facedata","entities/faces","entities/character","entities/heritage","entities/watch","city/outfits","city/peds");
 const spawn=(i,opts)=>{
   F.lands={at:()=>i};
   const rng=C.seedStream("local");
@@ -91,7 +92,9 @@ const spawn=(i,opts)=>{
 };
 const north=spawn(2,{}),south=spawn(16,{});
 assert.notEqual(north.skin,south.skin);
-assert.deepEqual({...north,skin:0},{...south,skin:0});
+// Another palette is another person, with his own people's name; never another job, purse or draw.
+for(const k of ["job","cash","next"])assert.equal(north[k],south[k]);
+assert.match(north.name,/^\S+ \S+$/);
 assert.equal(spawn(16,{skin:0x123456}).skin,0x123456);
 assert.deepEqual(spawn(2,{name:"Named person"}),spawn(16,{name:"Named person"}));
 console.log("PASS",north,south);

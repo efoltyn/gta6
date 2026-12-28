@@ -168,7 +168,7 @@
   function rideUp(D, a) {
     if (a.up || D.dogs || a.q.ride) return; a.up = true; if (!CBZ.makeCharacter) return;
     let ch = MEN.pop(); if (!ch) {
-      const r = dice(a.q.seed + 5); ch = CBZ.makeCharacter({ skin: [0xf0c9a4, 0xc68642, 0x8d5524, 0xe0ac69][(r() * 4) | 0], hair: 0x2a1d16, shirt: a.q.silks ? a.q.silks.body : 0xb3202c, pants: 0xf2efe6, build: r() < .3 ? "f" : "m" }); if (!ch) return; ch.group.scale.setScalar(.63);
+      ch = CBZ.makeCharacter(Object.assign({ shirt: a.q.silks ? a.q.silks.body : 0xb3202c, pants: 0xf2efe6 }, CBZ.somebody("jockey|" + a.q.seed, { fem: 30, age: [19, 44], duty: true }))); if (!ch) return; ch.group.scale.setScalar(.63);
     }
     a.ch = ch; ch.group.visible = true; if (CBZ.tack && CBZ.tack.dressJockey) CBZ.tack.dressJockey(ch, a.q.silks); a.H.rider(ch, "jockey");
   }

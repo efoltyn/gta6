@@ -168,10 +168,10 @@
       return { post: 1.1, kb: 1.1, bleed: 0.95, reach: 0.86, name: "blade", kind: "sword", sever: true };
     if (n.indexOf("machete") >= 0)
       return { post: 0.95, kb: 0.95, bleed: 0.85, reach: 0.48, name: "blade", kind: "machete", sever: true };
-    if (n.indexOf("hatchet") >= 0 || n.indexOf("axe") >= 0)
-      return { post: 1.4, kb: 1.3, bleed: 0.75, reach: 0.34, name: "blade", kind: "hatchet", sever: true };
     if (n.indexOf("pickaxe") >= 0)
       return { post: 1.6, kb: 1.4, bleed: 0.55, reach: 0.60, name: "blade", kind: "pickaxe", sever: false };
+    if (n.indexOf("hatchet") >= 0 || n.indexOf("axe") >= 0)
+      return { post: 1.4, kb: 1.3, bleed: 0.75, reach: 0.34, name: "blade", kind: "hatchet", sever: true };
     if (n.indexOf("knife") >= 0 || n.indexOf("blade") >= 0 || n.indexOf("shank") >= 0 || n.indexOf("shiv") >= 0)
       return { post: 0.7, kb: 0.8, bleed: 0.6, reach: 0.16, name: "blade", kind: "knife", sever: false };
     if (n.indexOf("baton") >= 0)
@@ -365,9 +365,10 @@
       onLand: function (res) { landCity(res, scaledDmg, tier, kind); },
       onBlocked: function (res) { blockedCity(res, scaledDmg, kind); },
       onBeat: special ? function () { landSpecial(special, scaledDmg, tier); } : null,
+      onWorld: spec && spec.shield ? function () { swingAtWorld(true); } : null,
     });
     if (!S) return null;
-    if (CBZ.fpsPunchAnim) CBZ.fpsPunchAnim();   // the first-person fist runs the same beat off the rig's clock
+    if (CBZ.fpsPunchAnim && !(spec && spec.shield)) CBZ.fpsPunchAnim();   // the first-person fist runs the same beat off the rig's clock
     const T = S.aimT;
     if (T && !heavy && isTough(T) && !(T._broken > 0) && !(T.ko > 0) && !(T.hp <= (T.maxHp || 100) * 0.3) &&
         !(CBZ.body && CBZ.body.busy && CBZ.body.busy(T))) {
@@ -412,14 +413,6 @@
     return best;
   }
 
-  // a clean, GTA-style stagger pop on the player when you eat a block/counter
-  function selfStagger(t) {
-    staggerT = Math.max(staggerT, t);
-    P.stun = Math.max(P.stun || 0, t * 0.8);
-    if (CBZ.shake) CBZ.shake(0.28);
-    if (CBZ.sfx) CBZ.sfx("step");
-  }
-
   // build the PLAYER's posture (eating blocks, counters, heavy blows). Cap it
   // and YOUR guard shatters: you drop, exposed, for BROKEN_TIME — the same
   // win-condition your foes face, applied to you. Stamina cushions it: a fresh
@@ -446,6 +439,7 @@
   // rebound comes back up your arm
   function blockedCity(res, dmg, kind) {
     const t = res.target;
+    if (res.shield) { if (CBZ.shake) CBZ.shake(0.14); lastTarget = t; const pa0 = CBZ.city && CBZ.city.playerActor; if (pa0 && t && !t.dead && t.kind !== "cop" && CBZ.cityStruck) CBZ.cityStruck(pa0, t, false); return; }
     if (!t || t.dead || g.mode !== "city") return;
     dmg *= CBZ.careerBuild?.stats().strength || 1;
     if (t.meleeHit) t.meleeHit(res, dmg * res.dmgMul, "blocked");
@@ -814,8 +808,18 @@
   }
 
   // ---- LIGHT attack: chains jab → cross → hook (3rd = finisher) -----------
+  /* THE SHIELD'S BLOWS (systems/melee.js picks which). No finisher and no kneeling on a man behind one: a door,
+     whoever is before it, or the glass there. */
+  function bash(spec) {
+    if (!aimTarget(2.4, 0.3) && CBZ.doorStrike?.()) return true;
+    markFighting(); combo = 0; comboT = 0;
+    const base = 16 * (spec.kind === "shieldCharge" || spec.kind === "shieldDrop" ? 1.7 : spec.heavy ? 1.6 : spec.kind === "shieldEdge" ? 1.25 : 1.0);
+    if (!swing(spec.kind, spec.heavy ? "heavy" : "light", Math.round(base), spec)) return false;
+    spend(spec.kind === "shieldCharge" ? 14 : spec.heavy ? 10 : 6); return true;
+  }
   function lightAttack(spec) {
     if (pBrokenT > 0 || staggerT > 0) return false;
+    if (spec && spec.shield) return bash(spec);
     // on top of him already: the next blow goes into him
     if (P._gnpOn && !P._gnpOn.dead && groundPound(P._gnpOn)) return true;
     const fin = finisherTarget();
@@ -842,6 +846,8 @@
   // ---- HEAVY attack: slow, costly, staggers/knocks down -------------------
   function heavyAttack(spec) {
     if (pBrokenT > 0 || staggerT > 0) return false;
+    if (!spec && CBZ.riotShield && CBZ.riotShield.held(P)) spec = { kind: "shieldFace", heavy: true, shield: true, lunge: 1 };
+    if (spec && spec.shield) return bash(spec);
     if (P._gnpOn && !P._gnpOn.dead && groundPound(P._gnpOn, "gnpElbow")) return true;
     const fin = finisherTarget();
     if (fin) {
@@ -883,71 +889,62 @@
 
   // ============================================================
   //  GUARD / PARRY: holding RMB (with no gun) raises a block.
-  //  We intercept incoming melee damage so a guard chips, and a
-  //  fresh guard (parry window) negates the blow AND counters.
-  //  cityHurtPlayer is wrapped (call-through preserved).
+  //  A guard chips a melee blow, and a fresh guard (parry window) negates it
+  //  AND counters. What of a hurt gets past what you hold up: city/death.js
+  //  cityHurtPlayer asks this first, for everything that is not a car's plate.
+  //  -> the damage left, 0 for none.
   // ============================================================
-  const _origHurt = CBZ.cityHurtPlayer;
-  if (typeof _origHurt === "function") {
-    CBZ.cityHurtPlayer = function (dmg, fromX, fromZ, reason, headshot, attacker, nonlethal, hit) {
-      // NPC-fire LOS gate: an armed NPC whose muzzle was walled off this shot
-      // can't land a round on you through the building. Their gun got lowered in
-      // the actorMuzzle wrap; here we make the damage agree with the visual.
-      if (attacker && attacker._losBlocked && fromX != null && !attacker.isPlayer) return;
-      // Only actual MELEE blows are parryable/blockable — never point-blank gunshots or cars!
-      const meleeRange = (fromX != null) && (Math.hypot((fromX) - P.pos.x, (fromZ) - P.pos.z) < 2.25);
-      const rLow = ("" + (reason || "")).toLowerCase();
-      const isMeleeHit = meleeRange && !(attacker && attacker.isCar) && !(hit && (hit.shot || hit.wkey || hit.cal)) &&
-        (!!(hit && hit.melee) || /beat|punch|melee|cage|stab|slash|kick|elbow|knee|headbutt|brawl/.test(rLow) ||
-         (attacker && !attacker.armed && rLow.indexOf("shot") < 0 && rLow.indexOf("gun") < 0 && rLow.indexOf("blast") < 0));
-      if (guardT > 0 && !headshot && isMeleeHit && !P.dead && pBrokenT <= 0) {
-        if (parryT > 0) {
-          // PERFECT PARRY / DEFLECT → negate, slam the attacker's POSTURE (Sekiro:
-          // a deflect barely dents you but wrecks them), riposte, bullet-time.
-          parryT = 0; guardT = Math.max(guardT, 0.25);
-          pPosture = Math.max(0, pPosture - 20);     // a clean deflect steadies you
-          // (no toast — the hitstop + slowmo + riposte SELL the parry)
-          if (CBZ.sfx) { CBZ.sfx("hit"); }
-          if (CBZ.shake) CBZ.shake(0.4);
-          if (CBZ.doHitstop) CBZ.doHitstop(0.08);
-          if (CBZ.doSlowmo) CBZ.doSlowmo(0.22);
-          if (CBZ.playerChar) CBZ.playerChar.blockHitT = 0.2;   // it came off your forearms
-          if (attacker && attacker.pos && !attacker.dead) {
-            attacker._windup = 0;                     // their swing is spent
-            // a deflect alone deals heavy posture damage — repeated parries break them
-            addPosture(attacker, 38 + weaponFeel().post * 18);
-            // THE RIPOSTE IS A REAL HOOK, thrown into the opening: it lands where
-            // the fist meets him (it is a blow, not a number applied on the parry)
-            const base = (it() && it().dmg) || 16, rdmg = Math.round(base * 1.8);
-            const V = CBZ.verbs, pa = playerActor();
-            if (V && V.strike && pa) {
-              V.strike(pa, attacker, { kind: "hook", heavy: true,
-                onLand: function (res) { landCity(res, rdmg, "heavy", "hook"); },
-                onBlocked: function (res) { blockedCity(res, rdmg, "hook"); } });
-              if (CBZ.fpsPunchAnim) CBZ.fpsPunchAnim();
-            }
+  CBZ.cityGuardHurt = function (dmg, fromX, fromZ, reason, headshot, attacker, hit) {
+    const meleeRange = (fromX != null) && (Math.hypot((fromX) - P.pos.x, (fromZ) - P.pos.z) < 2.25);
+    // an armed NPC whose muzzle was walled off this shot cannot land a round on you through the building
+    if (!meleeRange && attacker && attacker._losBlocked && fromX != null && !attacker.isPlayer) return 0;
+    const RS = CBZ.riotShield;
+    if (RS && dmg > 0 && !(hit && hit.sheet)) { dmg *= RS.against(P, fromX, fromZ, reason, attacker, hit); if (!(dmg > 0)) return 0; }
+    // Only actual MELEE blows are parryable/blockable — never point-blank gunshots or cars!
+    const rLow = ("" + (reason || "")).toLowerCase();
+    const isMeleeHit = meleeRange && !(attacker && attacker.isCar) && !(hit && (hit.shot || hit.wkey || hit.cal)) &&
+      (!!(hit && hit.melee) || /beat|punch|melee|cage|stab|slash|kick|elbow|knee|headbutt|brawl/.test(rLow) ||
+       (attacker && !attacker.armed && rLow.indexOf("shot") < 0 && rLow.indexOf("gun") < 0 && rLow.indexOf("blast") < 0));
+    if (guardT > 0 && !headshot && isMeleeHit && !P.dead && pBrokenT <= 0) {
+      if (parryT > 0) {
+        // PERFECT PARRY / DEFLECT → negate, slam the attacker's POSTURE (Sekiro:
+        // a deflect barely dents you but wrecks them), riposte, bullet-time.
+        parryT = 0; guardT = Math.max(guardT, 0.25);
+        pPosture = Math.max(0, pPosture - 20);     // a clean deflect steadies you
+        // (no toast — the hitstop + slowmo + riposte SELL the parry)
+        if (CBZ.sfx) { CBZ.sfx("hit"); }
+        if (CBZ.shake) CBZ.shake(0.4);
+        if (CBZ.doHitstop) CBZ.doHitstop(0.08);
+        if (CBZ.doSlowmo) CBZ.doSlowmo(0.22);
+        if (CBZ.playerChar) CBZ.playerChar.blockHitT = 0.2;   // it came off your forearms
+        if (attacker && attacker.pos && !attacker.dead) {
+          attacker._windup = 0;                     // their swing is spent
+          // a deflect alone deals heavy posture damage — repeated parries break them
+          addPosture(attacker, 38 + weaponFeel().post * 18);
+          // THE RIPOSTE IS A REAL HOOK, thrown into the opening: it lands where
+          // the fist meets him (it is a blow, not a number applied on the parry)
+          const base = (it() && it().dmg) || 16, rdmg = Math.round(base * 1.8);
+          const V = CBZ.verbs, pa = playerActor();
+          if (V && V.strike && pa) {
+            V.strike(pa, attacker, { kind: "hook", heavy: true,
+              onLand: function (res) { landCity(res, rdmg, "heavy", "hook"); },
+              onBlocked: function (res) { blockedCity(res, rdmg, "hook"); } });
+            if (CBZ.fpsPunchAnim) CBZ.fpsPunchAnim();
           }
-          return;   // blow fully negated
         }
-        // normal BLOCK → big chip reduction + no knockdown, costs stamina, and
-        // it builds YOUR posture (a held guard erodes — you must parry, not turtle).
-        if (CBZ.playerChar) CBZ.playerChar.blockHitT = 0.2;     // the forearms give with it
-        dmg *= 0.3; spend(10);
-        if (hit) hit.power = (hit.power != null ? hit.power : 0.6) * 0.3;   // the forearms took the daze too
-        addSelfPosture(16 + dmg * 0.25);
-        if (CBZ.shake) CBZ.shake(0.2);
-        if (CBZ.sfx) CBZ.sfx("hit");
-        // (reduced dmg falls through to the original handler below)
-      } else if (meleeRange && !headshot && attacker && attacker.pos && !attacker.isCar && pBrokenT <= 0 && dmg < 40) {
-        // an unguarded ped/cop melee hit (not a car/heavy source) nudges your
-        // posture, so a sustained flurry can break your guard even if you don't block.
-        addSelfPosture(8);
+        return 0;   // blow fully negated
       }
-      // taking damage while guard-broken stings extra (you're reeling, exposed)
-      if (pBrokenT > 0 && meleeRange && !headshot) dmg *= 1.35;
-      return _origHurt.call(this, dmg, fromX, fromZ, reason, headshot, attacker, nonlethal, hit);
-    };
-  }
+      // normal BLOCK → big chip reduction + no knockdown, costs stamina, and
+      // it builds YOUR posture (a held guard erodes — you must parry, not turtle).
+      if (CBZ.playerChar) CBZ.playerChar.blockHitT = 0.2;     // the forearms give with it
+      dmg *= 0.3; spend(10);
+      if (hit) hit.power = (hit.power != null ? hit.power : 0.6) * 0.3;   // the forearms took the daze too
+      addSelfPosture(16 + dmg * 0.25);
+      if (CBZ.shake) CBZ.shake(0.2);
+      if (CBZ.sfx) CBZ.sfx("hit");
+    }
+    return dmg;
+  };
 
   // ============================================================
   //  NPC-FIRE LINE-OF-SIGHT GATE (city)
@@ -1088,7 +1085,10 @@
     if (!t) return 0;
     const hd = Math.hypot(t.pos.x - a.pos.x, t.pos.z - a.pos.z) || 0.001;
     const ty = (t.pos.y || 0) + (t.isPlayer ? 1.05 : 0.91);  // target chest height × HUMAN_SCALE (was 1.5 / 1.3)
-    let armC = -Math.atan2(ty - ((a.pos.y || 0) + AIM_SHOULDER_Y), hd);
+    // (from where his shoulders are: a man on one knee, or leaning into his gun, holds it level all the same)
+    const ch = a.char;
+    let armC = -Math.atan2(ty - ((a.pos.y || 0) + AIM_SHOULDER_Y - (CBZ.soldier && ch ? CBZ.soldier.sunk(ch) : 0)), hd);
+    if (ch && ch.body && !ch.pronePose) armC -= ch.body.rotation.x;
     if (armC > AIM_ELEV_MAX) armC = AIM_ELEV_MAX;
     else if (armC < -AIM_ELEV_MAX) armC = -AIM_ELEV_MAX;
     return armC;

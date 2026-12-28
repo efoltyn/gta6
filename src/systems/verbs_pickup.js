@@ -29,6 +29,10 @@
                keep        true: the thing ends up held (a gun you now carry),
                            the hand brings it to the chest; false (default): it
                            goes into a pocket
+               carry       what CBZ.carry takes ({ how, side, ... }): the THING
+                           ITSELF goes into his hands and stays there. One hand
+                           to its handle or both to its sides, the knees first
+                           for a heavy one; putDown takes `true` (as he has it)
                leave       true: the world object is NOT hidden (taking one
                            from a pile that stays)
                (the handle's P.cancel() ends it early and still takes;
@@ -188,6 +192,7 @@
     c.position.copy(o.position); c.quaternion.copy(o.quaternion); c.scale.copy(o.scale);
     c.visible = o.visible;
     c.castShadow = false; c.receiveShadow = false;
+    if (o.userData.hangs) c.userData.hangs = o.userData.hangs;
     for (let i = 0; i < o.children.length; i++) {
       const k = copyNode(o.children[i]);
       if (k) c.add(k);
@@ -326,9 +331,12 @@
   }
   function start(actor, item, opts, put) {
     opts = opts || {};
-    const doneNow = function () {
-      if (put) { const o = item && (item.isObject3D ? item : item.obj); if (o && o.isObject3D) o.visible = true; fire(opts.onPlaced); fire(opts.onDone); return null; }
-      return instant(item, opts);
+    // nothing can play it: it is on him, or down where it belongs, all the same
+    const doneNow = function (B) {
+      const it = item && (item.isObject3D ? item : item.obj), o = it && it.isObject3D ? it : null, C = opts.carry && o ? CBZ.carry : null, s = opts.spot;
+      if (put) { if (C && s && s.x != null) C.put(o, s.root || CBZ.scene, +s.x || 0, +s.y || 0, +s.z || 0, s.yaw || 0); else if (o) o.visible = true; fire(opts.onPlaced); fire(opts.onDone); return null; }
+      const on = C && B && B.ch && !actorDead(actor, B) && C(B.ch, o, Object.assign({ now: true }, opts.carry === true ? null : opts.carry));
+      return instant(item, on ? Object.assign({}, opts, { leave: true }) : opts);
     };
     if (!item) { if (put) { fire(opts.onPlaced); fire(opts.onDone); } else { fire(opts.onTaken); fire(opts.onDone); } return null; }
     actor = actor || CBZ.player;
@@ -342,7 +350,7 @@
     const lens = player && !fpActive() && lensWanted(opts) && !!CBZ.fpHands;
     const fp = player && (fpActive() || lens);
     if (!B || opts.instant || actorDead(actor, B) || (player && playerBusy()) || (!fp && !(B.ch && B.ch.parts && B.ch.body))) {
-      return doneNow();
+      return doneNow(B);
     }
     // one take per actor: a new one finishes the old one first (its onTaken fires)
     for (let i = active.length - 1; i >= 0; i--) if (sameActor(active[i], B)) finish(active[i], true);
@@ -355,10 +363,14 @@
     P.moving = player && !fp && !put && !!(CBZ.player && (CBZ.player.speed || 0) > MOVING);
     measureItem(P);
     if (put && opts.spot && opts.spot.x != null) P.point.set(+opts.spot.x || 0, +opts.spot.y || 0, +opts.spot.z || 0);
-    P.hand = opts.hand === "l" || opts.hand === "r" ? opts.hand : (P.armed && !fp ? "l" : "r");
+    // (the hand that is free: not the one round his gun, or round a handle)
+    const full = function (k) { return !!(CBZ.carry && B.ch && CBZ.carry.busy(B.ch, k)); };
+    P.hand = opts.hand === "l" || opts.hand === "r" ? opts.hand : (P.armed && !fp) || (full("r") && !full("l")) ? "l" : "r";
     P.side = P.hand === "l" ? -1 : 1;
     P.pose = opts.pose === "open" ? "grip" : (opts.pose || (P.thin || P.size < 0.1 ? "card" : "grip"));
-    if (P.fp) {
+    if (opts.carry) carryPlan(P);
+    if (P.C) carryTimes(P);
+    else if (P.fp) {
       const dur = opts.dur > 0 ? +opts.dur : (put ? 0.42 : 0.36);
       P.T.lower = P.armed ? ARM_DIP : 0;
       P.T.reach = dur * FP_SPLIT[0]; P.T.close = dur * FP_SPLIT[1]; P.T.lift = dur * FP_SPLIT[2];
@@ -370,13 +382,12 @@
       const dur = opts.dur > 0 ? +opts.dur : (P.moving ? base * 0.6 : base);
       P.T.reach = dur * TP_SPLIT[0]; P.T.close = dur * TP_SPLIT[1]; P.T.lift = dur * TP_SPLIT[2];
     }
-    if (put) beginPut(P);
+    if (put && !P.C) beginPut(P);
     P.total = P.T.lower + P.T.reach + P.T.close + P.T.lift + P.T.raise;
     P.phase = P.T.lower > 0 ? "lower" : "reach";
     if (P.ch && P.ch.parts) {
       const m = handMesh(P.ch, P.hand);
       P.handPose0 = m ? m.userData.handPose : null;
-      P.ch.pickupHand = P.hand;          // other hand writers can see the hand is taken
     }
     active.push(P);
     return P;
@@ -479,11 +490,13 @@
     const dx = P.point.x - pos.x, dz = P.point.z - pos.z;
     const dh = Math.hypot(dx, dz);
     const yRel = P.point.y - pos.y;
-    const hipY = B.hipY || 0.665, shY = B.shoulderY || 1.29;
+    // (his shoulder's own joint: the core's number is the top of his trunk, 10 cm over it)
+    const hipY = B.hipY || 0.665, jt = ch.parts && ch.parts.ra, shY = jt && B.scale ? Math.max(hipY + 0.2, jt.position.y * B.scale) : B.shoulderY || 1.29;
     const Lt = shY - hipY;
     P.heightKind = yRel < hipY * 0.62 ? "floor" : (yRel < shY - 0.12 ? "table" : "shelf");
     // stand where the hand can work: a desk keeps the body off its edge
-    const workD = P.opts.workD > 0 ? +P.opts.workD : (P.heightKind === "floor" ? 0.40 : P.heightKind === "table" ? 0.58 : 0.45);
+    const H = P.C, hv = H ? clamp01(H.G.kg / 14) : 0, two = !!(H && H.two);
+    const workD = P.opts.workD > 0 ? +P.opts.workD : two ? Math.max(0.40, Math.min(0.62, H.G.deep / 2 + 0.25)) : H && P.heightKind === "floor" ? 0.33 : (P.heightKind === "floor" ? 0.40 : P.heightKind === "table" ? 0.58 : 0.45);
     const maxStep = B.isPlayer ? 0.8 : 1.2;
     P.stepFrom.set(pos.x, pos.y, pos.z);
     P.stepLen = 0;
@@ -493,7 +506,7 @@
     } else P.step.set(0, 0, 0);
     const dAfter = Math.max(0.05, dh - P.stepLen);
     // face so the thing is in front of the REACHING shoulder, not the chest
-    const sx = shoulderLateral(ch, P.hand) * 0.6;   // a little across the body is natural
+    const sx = two ? 0 : shoulderLateral(ch, P.hand) * (H ? 1 : 0.6);   // a little across the body is natural
     const bearing = Math.atan2(dx, dz);
     const ratio = Math.max(-0.9, Math.min(0.9, sx / Math.max(dAfter, 0.3)));
     P.yaw0 = ch.group ? ch.group.rotation.y : 0;
@@ -503,8 +516,10 @@
     let best = null, bestCost = 1e9;
     // nobody takes a thing off a desk bolt upright: the waist goes by the height
     const leanMin = P.heightKind === "table" ? 0.22 + 0.45 * clamp01((shY - 0.2 - yRel) / 0.6) : (P.heightKind === "floor" ? 0.3 : 0);
-    const hMin = P.heightKind === "floor" ? 0.30 : 0;
-    const hMax = P.heightKind === "floor" ? 0.60 : (P.heightKind === "table" ? 0.18 : 0);
+    const hMin = P.heightKind === "floor" ? (H && yRel > 0.22 ? 0.06 + 0.12 * hv : 0.30) : 0;
+    const hMax = P.heightKind === "floor" ? (H ? 0.62 : 0.60) : (P.heightKind === "table" ? 0.18 + 0.10 * hv : 0);
+    // (the heavier it is, the more of it is knees and the less is back)
+    const ck = 1.6 - 0.9 * hv, cl = 0.9 + 0.9 * hv;
     for (let hi = 0; hi <= 6; hi++) {
       const hk = hMin + (hMax - hMin) * hi / 6;
       const h = hk * hipY;
@@ -512,7 +527,7 @@
         const th = Math.max(leanMin, li * 0.1);
         const sxF = Lt * Math.sin(th), syF = hipY - h + Lt * Math.cos(th);
         const d = Math.hypot(df - sxF, yRel - syF);
-        const cost = hk * 1.6 + th * 0.9 + Math.max(0, d - reachR) * 12;
+        const cost = hk * ck + th * cl + Math.max(0, d - reachR) * 12;
         if (cost < bestCost) { bestCost = cost; best = [h, th]; }
       }
     }
@@ -524,25 +539,64 @@
   function bodyWeight(P) {
     const T = P.T, t = P.t;
     const tr = T.lower, tc = tr + T.reach, tl = tc + T.close, te = tl + T.lift;
+    // (what he takes in both hands comes in against him before he stands up with it)
+    if (P.C && !P.put && t >= tl) return 1 - smooth(((t - tl) / (te - tl) - (P.C.two ? 0.24 : 0.06)) / (P.C.two ? 0.74 : 0.86));
     if (t < tr) return 0;
     if (t < tc) return smooth((t - tr) / T.reach);
     if (t < tl) return 1;
     return 1 - smooth((t - tl) / (te - tl) / 0.95);
   }
 
-  const _tgt = new THREE.Vector3(), _pk = new THREE.Vector3(), _hp = new THREE.Vector3();
-  function legSolve(ch, dropW) {
+  const _tgt = new THREE.Vector3(), _pk = new THREE.Vector3(), _hp = new THREE.Vector3(), PUSH = 0.08;
+  function legSolve(ch, dropW, backW) {
     const P = ch.profile || {};
     const s = (ch.group && ch.group.userData && ch.group.userData.humanScale) || 0.7;
     const Lu = P.legUp || 0.46, Ll = P.legLo || 0.49;
-    const hip = ch.hipY || (Lu + Ll);
-    const D = Math.max(0.35 * (Lu + Ll), Math.min(Lu + Ll - 1e-4, hip - dropW / s));
+    const hip = ch.hipY || (Lu + Ll), back = (backW || 0) / s, down = hip - dropW / s;
+    const D = Math.max(0.35 * (Lu + Ll), Math.min(Lu + Ll - 1e-4, Math.hypot(back, down)));
     const a = Math.acos(Math.max(-1, Math.min(1, (Lu * Lu + D * D - Ll * Ll) / (2 * Lu * D))));
     const k = Math.PI - Math.acos(Math.max(-1, Math.min(1, (Lu * Lu + Ll * Ll - D * D) / (2 * Lu * Ll))));
-    return [a, k];
+    return [a + Math.atan2(back, down), k];
   }
 
-  // write the body: lean, hips down, knees, head; then the arm onto its target
+  // lean, hips down, knees, head
+  function bend(P, w) {
+    const ch = P.ch;
+    if (w > 0.001 || P.wroteModel) {
+      const drop = P.drop * w, back = P.C ? 0.36 * drop : 0;            // (what he lifts is before him: his hips go behind his heels)
+      const lk = legSolve(ch, drop, back);
+      const J = ch.low || {};
+      const ll = ch.parts.ll, rl = ch.parts.rl;
+      // the leg on the reaching side steps a touch forward, the other stays under
+      const fwd = 0.10 * w * (P.drop > 0 && !(P.C && P.C.two) ? 1 : 0), wide = P.C && P.C.two ? 0.06 + 0.16 * Math.min(1, P.drop / 0.4) : 0.06;
+      if (ll) { ll.rotation.x = lerp(ll.rotation.x, -lk[0] - (P.hand === "l" ? fwd : -fwd * 0.5), w); ll.rotation.z = lerp(ll.rotation.z, wide, w * (P.C ? 1 : 0.6)); }
+      if (rl) { rl.rotation.x = lerp(rl.rotation.x, -lk[0] - (P.hand === "r" ? fwd : -fwd * 0.5), w); rl.rotation.z = lerp(rl.rotation.z, -wide, w * (P.C ? 1 : 0.6)); }
+      if (J.ll) J.ll.rotation.x = lerp(J.ll.rotation.x, lk[1], w);
+      if (J.rl) J.rl.rotation.x = lerp(J.rl.rotation.x, lk[1], w);
+      if (ch.model) { ch.model.position.y = w > 0.001 ? -drop : 0; if (P.C) ch.model.position.z = w > 0.001 ? -back : 0; P.wroteModel = w > 0.001; }
+      const b = ch.body.rotation;
+      b.x = lerp(b.x, P.lean, w);
+      if (P.C) b.y = lerp(b.y, 0, w);
+      b.z = lerp(b.z, P.C && P.C.two ? 0 : 0.05 * P.side * (P.lean > 0.2 ? 1 : 0), w);
+      if (ch.neck) ch.neck.rotation.x = lerp(ch.neck.rotation.x, Math.max(0.05, 0.42 - P.lean * 0.35), w);
+      if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);
+    }
+  }
+  /* UP TO A PLACE AND DOWN TO IT, for a thing that is put on there by hand (systems/helditems.js): at, a point in
+     the world, w of the way; w 0: up again. Before the arm is put to it. */
+  let ST = null;
+  V.stoop = function (actor, at, w) {
+    if (!(w > 0) || !at) { if (ST && ST.wroteModel) bend(ST, 0); ST = null; return; }
+    if (!ST || ST.actor !== actor || Math.hypot(ST.point.x - at.x, ST.point.y - at.y, ST.point.z - at.z) > 0.25) {
+      const B = bodyOf(actor), was = ST; if (!B || !B.ch || !B.pos) return;
+      ST = { actor, B, ch: B.ch, C: { two: false, G: { kg: 2, deep: 0.1 } }, hand: "r", side: -1, opts: {}, moving: (actor.speed || 0) > MOVING, point: new THREE.Vector3(at.x, at.y, at.z), step: new THREE.Vector3(), stepFrom: new THREE.Vector3(), stepLen: 0, yaw0: 0, yawT: 0, drop: 0, lean: 0, u: was ? 1 : 0, wroteModel: !!was && was.wroteModel };
+      planBody(ST);
+    }
+    const u = smooth(Math.min(1, w / 0.85)), g = ST.ch.group, p = ST.B.pos;
+    if (u > ST.u) { const d = u - ST.u; p.x += ST.step.x * d; p.z += ST.step.z * d; if (g.position !== p) { g.position.x += ST.step.x * d; g.position.z += ST.step.z * d; } g.rotation.y += angDiff(ST.yaw0, ST.yawT) * d; ST.u = u; }
+    bend(ST, w); ST.ch.group.updateMatrixWorld(true);
+  };
+  // write the body, then the arm onto its target
   function poseBody(P, reassert) {
     const ch = P.ch;
     if (!ch || !ch.body || !ch.parts) return;
@@ -560,23 +614,8 @@
       }
       if (ch.group) ch.group.rotation.y = P.yaw0 + angDiff(P.yaw0, P.yawT) * u;
     }
-    if (w > 0.001 || P.wroteModel) {
-      const drop = P.drop * w;
-      const lk = legSolve(ch, drop);
-      const J = ch.low || {};
-      const ll = ch.parts.ll, rl = ch.parts.rl;
-      // the leg on the reaching side steps a touch forward, the other stays under
-      const fwd = 0.10 * w * (P.drop > 0 ? 1 : 0);
-      if (ll) { ll.rotation.x = lerp(ll.rotation.x, -lk[0] - (P.hand === "l" ? fwd : -fwd * 0.5), w); ll.rotation.z = lerp(ll.rotation.z, 0.06, w * 0.6); }
-      if (rl) { rl.rotation.x = lerp(rl.rotation.x, -lk[0] - (P.hand === "r" ? fwd : -fwd * 0.5), w); rl.rotation.z = lerp(rl.rotation.z, -0.06, w * 0.6); }
-      if (J.ll) J.ll.rotation.x = lerp(J.ll.rotation.x, lk[1], w);
-      if (J.rl) J.rl.rotation.x = lerp(J.rl.rotation.x, lk[1], w);
-      if (ch.model) { ch.model.position.y = w > 0.001 ? -drop : 0; P.wroteModel = w > 0.001; }
-      ch.body.rotation.x = lerp(ch.body.rotation.x, P.lean, w);
-      ch.body.rotation.z = lerp(ch.body.rotation.z, 0.05 * P.side * (P.lean > 0.2 ? 1 : 0), w);
-      if (ch.neck) ch.neck.rotation.x = lerp(ch.neck.rotation.x, Math.max(0.05, 0.42 - P.lean * 0.35), w);
-      if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);
-    }
+    bend(P, w);
+    if (P.C) { carryArms(P); return; }
     // THE ARM
     const tr = T.lower;
     let k = 0, pose = null;
@@ -614,6 +653,10 @@
       pose = u < POCKET_U ? P.pose : "relaxed";
     }
     if (pose) setHand(ch, P.hand, pose);
+    // the back and the knees take him there; the shoulder leads by 8 cm at most
+    const jt = P.hand === "l" ? ch.parts.la : ch.parts.ra, ju = jt.userData, jm = ju.pushMax;
+    P.jz = P.jz == null ? jt.position.z : Math.min(P.jz, jt.position.z);      // (the pose under it lets an old lead go over some frames: not every frame another one on top)
+    ju.pushMax = PUSH / (P.B.scale || 0.7); ju.pushFrom = P.jz;
     if (k > 0.001) {
       // aim so the GRIP point (the pinch, the palm) lands on the thing: the
       // solver places its own hand point, so carry the difference over
@@ -636,6 +679,7 @@
         }
       }
     }
+    ju.pushMax = jm; ju.pushFrom = null;
   }
   // where the hand ends: a hip pocket, or the chest when the thing is kept
   function pocketPoint(P, out) {
@@ -650,10 +694,112 @@
   }
 
   /* ============================================================
+     WHAT HE WALKS OFF WITH (opts.carry). No copy and no pocket: the thing
+     itself. entities/carry.js says where he takes hold of it as it lies
+     (CBZ.carry.grips) and what his arms are then (aim, solved once, on the
+     body bent as it will be); from the grab on it is in his hands, and they
+     stay on it while it comes up with him to the way he carries it.
+     Setting it down is the same backwards.
+     ============================================================ */
+  const _hx = new THREE.Vector3(), _hr = new THREE.Quaternion(), _hs = new THREE.Vector3(), _hd = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+  function carryPlan(P) {
+    const C = CBZ.carry, ch = P.ch, obj = P.obj, o = P.opts, pos = P.B.pos;
+    if (!C || !C.grips || !obj || !pos || !ch || !ch.body || !ch.parts || !ch.low || (ch.aimingPose && !P.fp)) return;
+    const has = C.slot(ch, obj), spec = Object.assign({}, o.carry === true ? null : o.carry);
+    if (P.put) {
+      const q = o.spot || pos, root = q.root || null;
+      if (has) { spec.how = has.how; spec.side = has.side; spec.hold = has.h; }
+      const lay = () => { _m4.compose(_hx.set(+q.x || 0, +q.y || 0, +q.z || 0), _hr.setFromAxisAngle(_up, P.setYaw), _hs.set(1, 1, 1)); if (root) _m4.premultiply(root.matrixWorld); };
+      P.setYaw = q.yaw || 0; if (root) root.updateWorldMatrix(true, false); lay();
+      if (has && has.h.plain) {                               // such a thing is the same the other way round: whichever is less of a turn in his hands
+        obj.getWorldQuaternion(_hr); _hd.set(0, 0, 1).applyQuaternion(_hr); let at = Math.atan2(_hd.x, _hd.z) - ch.group.rotation.y; _m4.decompose(_hx, _hr, _hs); at += Math.atan2(_hx.x - pos.x, _hx.z - pos.z); _hd.set(0, 0, 1).applyQuaternion(_hr);
+        if (_hd.x * Math.sin(at) + _hd.z * Math.cos(at) < 0) { P.setYaw += Math.PI; lay(); }
+      }
+    } else { obj.updateWorldMatrix(true, false); _m4.copy(obj.matrixWorld); }
+    P.itemMat.copy(_m4); _m4.decompose(_hx, _hr, _hs);
+    _hd.set(_hx.x - pos.x, 0, _hx.z - pos.z);
+    if (_hd.length() < 0.05) _hd.set(Math.sin(ch.group.rotation.y), 0, Math.cos(ch.group.rotation.y));
+    if (P.armed && !P.fp) spec.side = "l";
+    const G = C.grips(ch, obj, spec, _hx, _hr, _hd.normalize());
+    if (!G) return;
+    if (P.armed && !P.fp) G.ra = null;                       // (his gun is in that one)
+    if (!G.la && !G.ra) return;
+    P.C = { G: G, R: null, spec: spec, two: !!(G.la && G.ra), H: null, put: null };
+    if (P.put && !has && !C(ch, obj, Object.assign({ now: true, keep: true }, spec))) { P.C = null; return; }
+    P.hand = G.la && G.ra ? G.side : G.la ? "l" : "r"; P.side = P.hand === "l" ? -1 : 1;
+    if (P.C.two) P.point.copy(G.la.p).add(G.ra.p).multiplyScalar(0.5); else P.point.copy((G.la || G.ra).p);
+    if (G.kg >= 5) P.moving = false;
+  }
+  function carryTimes(P) {
+    const kg = P.C.G.kg, slow = 1 + Math.min(0.7, kg / 28), dur = P.opts.dur > 0 ? +P.opts.dur : 0;
+    if (P.fp) { const y = P.point.y - P.B.pos.y; P.heightKind = y < 0.6 ? "floor" : "table"; P.dip = clamp01((0.95 - y) / 0.85) * (P.C.two ? 0.72 : 0.62); P.T.lower = P.armed ? ARM_DIP : 0; P.T.raise = P.armed ? ARM_RAISE : 0; }
+    else { planBody(P); carryAim(P); }
+    const low = P.heightKind === "floor", go = P.moving ? 0.6 : 1, sum = dur || ((low ? 1.05 : 0.72) * slow * go);
+    P.T.reach = sum * (P.put ? 0.52 : 0.42); P.T.close = sum * 0.07; P.T.lift = sum * (P.put ? 0.41 : 0.51);
+    if (P.put && !P.fp && P.C.R) CBZ.carry.lower(P.ch, P.obj, P.C.R, P.T.reach);
+    const H = P.put && CBZ.carry.slot(P.ch, P.obj); if (H) { P.C.H = H; H.own = !P.fp; H.bent = 0; H.bent0 = P.lean; }
+  }
+  // his arms on it, from the body as it will be when he is down to it; then all is put back
+  function carryAim(P) {
+    const ch = P.ch, g = ch.group, m = ch.model, b = ch.body, L = ch.parts, J = ch.low;
+    const was = [g.position.x, g.position.z, g.rotation.y, m ? m.position.y : 0, m ? m.position.z : 0, b.position.x, b.position.y, b.position.z, b.rotation.x, b.rotation.y, b.rotation.z,
+      ch._hipCompX || 0, ch._hipCompY || 0, ch._hipCompZ || 0, ch.neck ? ch.neck.rotation.x : 0, L.ll.rotation.x, L.ll.rotation.z, L.rl.rotation.x, L.rl.rotation.z, J.ll.rotation.x, J.rl.rotation.x];
+    g.position.x += P.step.x; g.position.z += P.step.z; g.rotation.y = P.yawT;
+    bend(P, 1);
+    g.updateMatrixWorld(true);
+    P.C.R = CBZ.carry.aim(ch, P.obj, P.C.G);
+    if (P.C.two) {                                                      // his hands just clear of its two sides: they come there first, and leave that way
+      const G = P.C.G, O = Object.assign({}, G); for (const key of ["la", "ra"]) O[key] = Object.assign({}, G[key], { p: G[key].p.clone().addScaledVector(G[key].n, 0.075), pose: "open" });
+      P.C.O = CBZ.carry.aim(ch, P.obj, O);
+    }
+    g.position.x = was[0]; g.position.z = was[1]; g.rotation.y = was[2]; if (m) { m.position.y = was[3]; m.position.z = was[4]; } b.position.set(was[5], was[6], was[7]); b.rotation.set(was[8], was[9], was[10]);
+    ch._hipCompX = was[11]; ch._hipCompY = was[12]; ch._hipCompZ = was[13]; if (ch.neck) ch.neck.rotation.x = was[14];
+    L.ll.rotation.x = was[15]; L.ll.rotation.z = was[16]; L.rl.rotation.x = was[17]; L.rl.rotation.z = was[18]; J.ll.rotation.x = was[19]; J.rl.rotation.x = was[20];
+    P.wroteModel = false; g.updateMatrixWorld(true);
+  }
+  const MID = { q: new THREE.Quaternion(), h: new THREE.Quaternion(), e: 0, pz: 0 };
+  function between(a, b, u) { MID.q.copy(a.q).slerp(b.q, u); MID.h.copy(a.h).slerp(b.h, u); MID.e = a.e + (b.e - a.e) * u; MID.pz = a.pz + (b.pz - a.pz) * u; return MID; }
+  // the hands, this step: on their way to it, on it, on their way home
+  function carryArms(P) {
+    const C = CBZ.carry, ch = P.ch, K = P.C, T = P.T, t = P.t, tc = T.lower + T.reach, tl = tc + T.close, te = tl + T.lift, R = K.R;
+    if (K.H) {                                                          // it is in his hands
+      const u = P.put ? 1 - clamp01((t - T.lower) / T.reach) : clamp01((t - tl) / (T.lift * 0.86));
+      K.H.k = P.put ? clamp01(u * 1.06) : u; K.H.bent = P.lean * bodyWeight(P);
+      if (K.H.live) C.again(ch);
+      // (carried in one hand: the other one helps it up and lets go, or comes to help it down)
+      if (R) for (const key of ["la", "ra"]) if (R[key] && !K.H.on[key]) {
+        const side = key === "la" ? "l" : "r", O = K.O && K.O[key], g = P.put ? smooth((t - T.lower) / T.reach / 0.92) : 1 - smooth((t - tl) / (T.lift * 0.5)); if (g < 0.001) continue;
+        setHand(ch, side, P.put ? (t < tc - T.close ? "open" : R[key].pose) : t < tl ? R[key].pose : "relaxed");
+        C.poseArm(ch, side, O ? between(R[key], O, P.put ? 1 - smooth((t - tc) / (T.reach * 0.30) + 1) : smooth((t - tl) / (T.lift * 0.25))) : R[key], g);
+      }
+      return;
+    }
+    if (!R) return;
+    const O = K.O, v = (t - tl) / (te - tl), w = !O ? 0 : P.put ? smooth((t - tc) / (T.close + T.lift * 0.22)) : 1 - smooth((t - tc) / (T.reach * 0.30) + 1), k = P.put ? 1 - smooth((O ? v - 0.04 : v) / 0.56) : t < tc ? smooth((t - T.lower) / T.reach / 0.92) : 1;
+    for (const key of ["la", "ra"]) if (R[key]) {
+      const side = key === "la" ? "l" : "r";
+      setHand(ch, side, P.put ? (t >= tl ? "relaxed" : O ? R[key].pose : "open") : t < tc - T.close ? "open" : R[key].pose);      // (first: new fingers put the wrist straight)
+      if (k > 0.001) C.poseArm(ch, side, w > 0 && O[key] ? between(R[key], O[key], w) : R[key], k);
+    }
+  }
+  function carryGrab(P) {
+    const C = CBZ.carry, K = P.C; P.grabbed = true;
+    const H = C(P.ch, P.obj, Object.assign({}, K.spec, { how: K.G.how, side: K.G.side, grab: K.R ? K.G : null, now: P.fp }));
+    if (H) { K.H = H; if (!P.fp) { H.k = 0; H.own = true; H.bent = H.bent0 = P.lean; } } else if (!P.opts.leave) { P.obj.visible = false; P.hidObj = true; }
+    P.proxyGone = true; take(P);
+  }
+  function carryPlace(P) {
+    const s = P.opts.spot || P.B.pos, K = P.C; P.grabbed = true; if (K.H) K.H.own = false; K.H = null;
+    CBZ.carry.put(P.obj, s.root || CBZ.scene, +s.x || 0, +s.y || 0, +s.z || 0, P.setYaw);
+    if (K.R && !P.fp) carryArms(P); P.proxyGone = true; if (!P.taken) { P.taken = true; fire(P.opts.onPlaced, P); }
+  }
+
+  /* ============================================================
      THE GRAB FRAME
      ============================================================ */
   function grab(P) {
     if (P.grabbed) return;
+    if (P.C) { carryGrab(P); return; }
     P.grabbed = true;
     const obj = P.obj;
     if (P.opts.copy === false) {
@@ -719,6 +865,7 @@
     const tl = P.T.lower + P.T.reach;
     const u = smooth((P.t - tl) / (P.T.close * (P.moving ? 3.5 : 1.6)));
     c.position.copy(P.seatFrom).addScaledVector(P.seatDelta, u);
+    dangle(P, smooth((P.t - tl - P.T.close) / 0.22));
   }
 
   /* ============================================================
@@ -747,6 +894,13 @@
     P.fpReady = false;
   }
   const _rp = new THREE.Vector3(), _rq = new THREE.Quaternion(), _rs = new THREE.Vector3();
+  /* What of it hangs loose (a card's lanyard: userData.hangs is the way it runs from where it is tied, in its own
+     frame) hangs down from it as it comes up off the table. */
+  const _dn = new THREE.Vector3(), _hw = new THREE.Quaternion();
+  function dangle(P, k) {
+    const c = P.proxy; if (!c || !P.grabbed) return;
+    for (const o of c.children) { const a = o.userData.hangs; if (!a) continue; c.updateWorldMatrix(true, false); c.getWorldQuaternion(_hw).invert(); _dn.set(0, -1, 0).applyQuaternion(_hw); _hw.setFromUnitVectors(_v.fromArray(a), _dn); o.quaternion.identity().slerp(_hw, clamp01(k)); }
+  }
   function seatPutTP(P) {
     const c = P.proxy;
     if (!c || !P.put || P.fp || P.grabbed || !c.parent) return;
@@ -765,6 +919,7 @@
   }
   function place(P) {
     if (P.grabbed) return;
+    if (P.C) { carryPlace(P); return; }
     P.grabbed = true;
     disposeCopy(P);
     P.proxyGone = true;
@@ -781,7 +936,24 @@
   const _W = new THREE.Vector3(), _show = new THREE.Vector3(), _pocket = new THREE.Vector3();
   const _vmInv = new THREE.Matrix4(), _Hf = new THREE.Matrix4(), _M0 = new THREE.Matrix4(), _one = new THREE.Vector3(1, 1, 1);
   const _eye = new THREE.Vector3(), _hq = new THREE.Quaternion(), _pos = new THREE.Vector3(), _scl = new THREE.Vector3();
-  const FP_OUT = { hands: false, gunDip: 0, phase: "" };
+  const FP_OUT = { hands: false, gunDip: 0, phase: "", side: "r", carry: false };
+  // what he is to walk off with: his hands to it, then the thing and they together (entities/carry.js fp)
+  function fpCarry(P, vmObj, fistT, handR, handL) {
+    const C = CBZ.carry, K = P.C, T = P.T, t = P.t, tc = T.lower + T.reach, tl = tc + T.close, te = tl + T.lift, on = K.on || (K.on = { H: null, W: P.itemMat, G: K.G, k: 0, on: null });
+    on.H = K.H || (P.put ? C.slot(P.ch, P.obj) : null);
+    if (P.armed) for (let i = 0; i < 2; i++) if (!K.G[i ? "la" : "ra"] && fistT[i]) fistT[i].vis = false;
+    if (P.put) {
+      if (!P.grabbed) { on.k = 1 - clamp01((t - T.lower) / T.reach); C.fp(vmObj, fistT, handR, handL, on); }
+      else C.fpReach(vmObj, fistT, handR, handL, on, 1 - smooth((t - tl) / (te - tl)));
+    } else if (!P.grabbed) C.fpReach(vmObj, fistT, handR, handL, on, smooth((t - T.lower) / T.reach));
+    else { on.k = clamp01((t - tl) / T.lift); C.fp(vmObj, fistT, handR, handL, on); }
+  }
+  /* HIS EYES GO DOWN TO IT with the rest of him (metres off his eye height, this frame) */
+  V.fpDip = function () {
+    let d = 0;
+    for (let i = 0; i < active.length; i++) { const P = active[i]; if (P.fp && !P.done && !P.lens && P.C) d = Math.max(d, P.dip * bodyWeight(P)); }
+    return d;
+  };
   const LOW = { x: 0.30, y: -0.72, z: 0.12 };      // a hand below the frame (vm space)
 
   // camera-space point -> vm space
@@ -802,11 +974,12 @@
     if (!cam) return null;
     const T = P.T, t = P.t;
     const tr = T.lower, tc = tr + T.reach, tl = tc + T.close, te = tl + T.lift, tf = te + T.raise;
-    FP_OUT.phase = P.phase;
+    FP_OUT.phase = P.phase; FP_OUT.side = P.C && P.C.two ? "both" : P.hand; FP_OUT.carry = !!P.C;
     // the gun: down before, up after
     FP_OUT.gunDip = !P.armed ? 0 : (t < tr ? smooth(t / T.lower) : t < te ? 1 : 1 - smooth((t - te) / T.raise));
     FP_OUT.hands = !P.armed || (t >= tr && t < te);
     if (!FP_OUT.hands) return FP_OUT;
+    if (P.C) { fpCarry(P, vmObj, fistT, handR, handL); return FP_OUT; }
 
     const i = P.side < 0 ? 1 : 0;
     const F = fistT[i], other = fistT[1 - i];
@@ -949,6 +1122,7 @@
       _M0.makeTranslation(P.fpSeat.x * us2, P.fpSeat.y * us2, P.fpSeat.z * us2).multiply(P.fpRel);
       _M0.premultiply(_Hf);
       _M0.decompose(P.proxy.position, P.proxy.quaternion, P.proxy.scale);
+      dangle(P, smooth((t - tl) / 0.16));
       // into the pocket, under the frame: gone (the moment it leaves the frame)
       if (t >= tl) {
         P.proxy.updateMatrixWorld(true);
@@ -977,25 +1151,29 @@
       if (P.put) place(P);               // cut short: it is set down all the same
       else {
         // cut short before the hand got there: the take still happens
-        if (P.obj && !P.opts.leave) P.obj.visible = false;
-        P.grabbed = true;
-        take(P);
+        if (P.C) { P.C.R = null; carryGrab(P); }
+        else {
+          if (P.obj && !P.opts.leave) P.obj.visible = false;
+          P.grabbed = true;
+          take(P);
+        }
       }
     }
     disposeCopy(P);
     P.proxyGone = true;
     const ch = P.ch;
     if (ch && !P.fp) {
-      if (P.wroteModel && ch.model) ch.model.position.y = 0;
+      if (P.wroteModel && ch.model) { ch.model.position.y = 0; if (P.C) ch.model.position.z = 0; }
       P.wroteModel = false;
-      setHand(ch, P.hand, P.handPose0 || "relaxed");
+      if (!P.C) setHand(ch, P.hand, P.handPose0 || "relaxed");
+      else for (const k of P.C.two ? ["l", "r"] : [P.hand]) if (!CBZ.carry.busy(ch, k)) setHand(ch, k, "relaxed");
     }
+    if (P.C && P.C.H) P.C.H.own = false;
     if (P.opts.search?._searchTake === P) {
       const body = P.opts.search;
       body._searchTake = null;
       if (P.rise && body.fall === P.rise && body.fall.on) CBZ.meleePoses?.getUp(body);
     }
-    if (ch && ch.pickupHand === P.hand) ch.pickupHand = null;
     P.done = true;
     P.cancelled = !!cut;
     P.phase = "done";
@@ -1047,23 +1225,21 @@
      fpsmode uses, on its own small viewmodel under the camera, posed by the
      same fpPickup maths. Built on first use, hidden when no take needs it.
      ============================================================ */
-  const LENS = { vm: null, hR: null, hL: null, aR: null, aL: null, T: null, mats: null };
+  const LENS = { vm: null, hR: null, hL: null, aR: null, aL: null, T: null };
   const LENS_REST = { x: 0.30, y: -0.72, z: 0.12, roll: 0.95, bend: -0.2 };
   function lensBuild() {
     const H = CBZ.fpHands, cam = CBZ.camera;
     if (LENS.vm || !H || !cam) return !!LENS.vm;
     // skin and cloth show as authored, like the body's (world/materials.js)
     const lookMat = CBZ.lookMat || function (m) { return m; };
-    const skin = lookMat(new THREE.MeshLambertMaterial({ color: 0xd6a57e }));
-    const fore = lookMat(new THREE.MeshLambertMaterial({ color: 0x3a4048 }));
-    const upper = lookMat(new THREE.MeshLambertMaterial({ color: 0x3a4048 }));
-    LENS.mats = { skin: skin, fore: fore, upper: upper };
+    // (see-through by name only: the hand AND its sleeve are drawn after the depth clear below; fphands.js bodyTwin copies the flag)
+    const skin = lookMat(new THREE.MeshLambertMaterial({ color: 0xd2a68c, transparent: true }));
     const vm = new THREE.Group();
     vm.name = "pickup_lens_vm";
     vm.position.set(0.12, -0.30, -0.66);
     LENS.hR = H.makeHand(1, "relaxed", skin); LENS.hL = H.makeHand(-1, "relaxed", skin);
     LENS.hR.scale.setScalar(1.9); LENS.hL.scale.setScalar(1.9);
-    LENS.aR = H.makeArm({ fore: fore, upper: upper }, 1); LENS.aL = H.makeArm({ fore: fore, upper: upper }, -1);
+    LENS.aR = H.makeArm(skin, 1); LENS.aL = H.makeArm(skin, -1);
     vm.add(LENS.hR, LENS.hL, LENS.aR, LENS.aL);
     vm.traverse(function (o) {
       o.renderOrder = 1000; o.frustumCulled = false;
@@ -1096,9 +1272,6 @@
     const out = V.fpPickup(LENS.vm, LENS.T, LENS.hR, LENS.hL, false);
     LENS.vm.visible = !!(out && out.hands);
     if (!LENS.vm.visible) return;
-    // the body's dress on the lens arms
-    const d = H.dressOf ? H.dressOf(CBZ.playerChar, {}) : null;
-    if (d) { LENS.mats.skin.color.setHex(d.hand); LENS.mats.fore.color.setHex(d.fore); LENS.mats.upper.color.setHex(d.upper); }
     LENS.vm.updateMatrix();
     _vmInv.copy(LENS.vm.matrix).invert();
     for (let i = 0; i < 2; i++) {
@@ -1117,7 +1290,7 @@
       _lA.subVectors(_lW, _lE);
       H.orientAlong(side, _lA, T.roll || 0, T.bend || 0, hand.quaternion);
       hand.position.copy(_lW);
-      H.poseArm(arm, _lW, _lE, _lS, hand.quaternion, 1.9, !!(d && d.sleeved));
+      H.poseArm(arm, _lW, _lE, _lS, hand.quaternion, 1.9);
     }
   }
   V.pickupLens = LENS;
@@ -1375,7 +1548,7 @@
     if (CBZ.officerBody && CBZ.officerBody.arm(pl ? CBZ.player : actor, arm)) return "act";      // entities/officerbody.js
     for (let i = 0; i < active.length; i++) {
       const P = active[i];
-      if (P.done || P.hand !== arm) continue;
+      if (P.done || (P.hand !== arm && !(P.C && P.C.two))) continue;
       if (pl ? (P.B && P.B.isPlayer) : (P.actor === actor || (ch && P.ch === ch))) return "pickup";
     }
     for (let i = 0; i < touches.length; i++) {

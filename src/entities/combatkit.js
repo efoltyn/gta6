@@ -990,6 +990,7 @@
     const put = (list, mt) => { if (list && mt) for (const x of list) if (x && x.material) x.material = mt; };
     put(s.torso, shirtMat); put(s.collar, shirtMat); put(s.arms, shirtMat); put(s.armsLower, shirtMat);
     put(s.legs, legMat); put(s.legsLower, legMat); put(s.pelvis, legMat);
+    if (CBZ.humanDressed) CBZ.humanDressed(ch);
   }
   function boots(ch, hex) {
     const FW = CBZ.footwear;
@@ -1003,9 +1004,7 @@
     ch._fw.style = "combat";
   }
   function gloves(ch, hex) {
-    const hands = ch.skinSlots && ch.skinSlots.hands;
-    if (!hands) return;
-    for (const h of hands) if (h && h.material && CBZ.cmat) h.material = hex != null ? cm(hex) : (CBZ.bodyMat || CBZ.cmat)(ch.skinTone != null ? ch.skinTone : 0xcf9a72);
+    if (CBZ.charGloves) CBZ.charGloves(ch, hex != null ? lin(hex) : null);
   }
 
   // militia: what he has (a shemagh, a beanie, a ball cap, or his own hair)
@@ -1073,7 +1072,7 @@
     if (g) {
       const mesh = new THREE.Mesh(g, material());
       mesh.name = "combat-kit";
-      mesh.castShadow = false; mesh.receiveShadow = false;
+      mesh.castShadow = false; mesh.receiveShadow = true;
       mesh.userData.combatKit = true;
       ch.body.add(mesh);
       K.meshes.push(mesh); K.carrier = mesh;

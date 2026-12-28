@@ -2015,8 +2015,9 @@ function startCageFight(){
   if(CBZ.player&&CBZ.player.dead){ return; }
   var c=careerState(), card=bookedOpp(false);
   var cx=CGX, cz=CGZ, cy=CGY, rad=CAGE_FIGHT;
-  var opp=CBZ.makeCharacter({legs:0x111111,torso:0x40342a,collar:0x40342a,arms:0x40342a,
-    skin:0xc89878,hair:0x0a0a0a,shoes:0x222222});
+  // he looks like the man whose name is on the card (entities/heritage.js), the same every time he is booked
+  var who=CBZ.somebody?CBZ.somebody("fighter|"+card.name,{name:card.name,fem:false,age:[21,37],duty:true}):{skin:0xba8b6f,hair:0x2a2018};
+  var opp=CBZ.makeCharacter(Object.assign({legs:0x111111,torso:0x40342a,collar:0x40342a,arms:0x40342a,shoes:0x222222,physique:"athletic"},who));
   opp.group.position.set(cx+rad*0.7,cy,cz);
   arenaRoot.add(opp.group);
   // Put the player ON the deck, not through it: the cage mat is a real

@@ -1801,7 +1801,7 @@
       osolid(2.86, CZ0 - 0.5, 3.34, CZ0, 0, 0.5, { noStep: true });
       // wall clock on the back office wall
       S.add(new THREE.CylinderGeometry(0.15, 0.15, 0.03, 20).rotateX(Math.PI / 2), "ceramic", -0.4, 2.2, -hz + 0.015);
-      S.box("black", 0.012, 0.1, 0.006, -0.4, 2.24, -hz + 0.033); S.box("black", 0.012, 0.07, 0.006, -0.37, 2.2, -hz + 0.033, 0, 0, -1.2);
+      if (CBZ.clock && CBZ.clock.hang) { const p = toLot(-0.4, -hz + 0.03); CBZ.clock.hang({ group: G, x: p[0], y: SL + 2.2, z: p[1], r: 0.15, d1: 0.004, d2: 0.007 }); }
       // the public side: a chair and a low table under the side window, a chair under the shop window, a rack of leaflets by the door, a plant behind it
       chair(S, -3.3, 2.52, -Math.PI / 2); chair(S, -2.35, hz - 0.32, 0);
       S.rbox("oak", 0.45, 0.03, 0.45, 0.01, -3.35, 0.45, 1.89); S.box("oak", 0.05, 0.44, 0.05, -3.35, 0.22, 1.89);

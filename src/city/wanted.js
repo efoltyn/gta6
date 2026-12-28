@@ -923,7 +923,7 @@
         // is loose in the cuffs, which is not a crime of his.
         if (why !== "struggle" && sc && !sc.finished && (sc.take === hh || !sc.take)) {
           sc.take = null; sc._goal = null;
-          const c = sc.cop && !sc.cop.dead ? sc.cop : nearestCop(26);
+          const c = sc.cop && !sc.cop.dead && !(sc.cop.ko > 0) ? sc.cop : nearestCop(26);
           if (c) { sc.cop = c; c._arrestingPlayer = true; return; }
           abortArc("broke");
           return;
@@ -1859,10 +1859,10 @@
     if (sc.total > ARC_MAX) { bookIn(sc); return; }
     // the arresting officer can be shot out from under the arc — the nearest
     // other unit takes over rather than the scene stalling on a corpse.
-    if (!c || c.dead) {
+    if (!c || c.dead || c.ko > 0) {
       let alt = null, bd = 26;
       for (const o of CBZ.cityCops || []) {
-        if (!o || o.dead || !P) continue;
+        if (!o || o.dead || o.ko > 0 || !P) continue;
         const d = Math.hypot(o.pos.x - P.pos.x, o.pos.z - P.pos.z);
         if (d < bd) { bd = d; alt = o; }
       }

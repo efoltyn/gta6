@@ -127,7 +127,7 @@
     B.quad(C.alloy, V(-hw, y0 - 0.052, z), V(hw, y0 - 0.052, z), V(hw, y0 + 0.052, z), V(-hw, y0 + 0.052, z), me); if (!thin) for (let i = 0; i < 26; i++) for (let j = 0; j < 2; j++) { const x = lerp(-hw + 0.03, hw - 0.03, (i + j * 0.5) / 26); if (Math.abs(x - W.x) < 0.20) continue; B.lathe(C.steel, V(x, y0 - 0.026 + j * 0.052, z - 0.0006), me, [[0.0225, 0], [0.0195, 0.0003]], 14); } for (const k of [-0.055, 0.055]) B.bar(C.bright, V(-hw, y0 + k, z - 0.002), V(hw, y0 + k, z - 0.002), 0.006, 0.006, me);
     { const R = [[yd + 0.004, 0.09], [yd + 0.006, 0.00], [yd - 0.006, -0.034], [yd - 0.022, -0.030]].map(([y, d]) => [-hw, -hw / 2, 0, hw / 2, hw].map((x) => V(x, y, fz + d))); B.skin(C.hide, R, () => [0, 0.8, -0.6]); }
     for (const d of D) { B.lathe(C.bright, V(d.x, d.y, d.z - 0.004), me, [[d.r * 1.20, 0], [d.r * 1.17, 0.018], [d.r * 1.04, 0.012]], n); }
-    const small = [[-0.005, "fuel"], [-0.105, "water"], [-0.205, "oil"]].map(([x, k]) => { const o = V(x, y0, z - 0.004), r = 0.037; B.lathe(C.bright, o, me, [[r * 1.16, 0], [r * 1.12, 0.014], [r * 0.98, 0.010]], n); B.disc(C.dial, add(o, me, 0.003), me, r, n); for (let i = 0; i <= 4; i++) { const a = 2.36 - i / 4 * 4.71, v = (q) => add(o, [-Math.sin(-a) * q * -1, Math.cos(a) * q, -0.004]); B.bar(i === 0 || i === 4 ? C.red : C.white, v(r * 0.70), v(r * 0.90), 0.0030, 0.001, me); } const h = new Bench(), g = new THREE.Group(); h.bar(C.white, V(0, -r * 0.2, 0), V(0, r * 0.78, 0), 0.0032, 0.0012, me); if (!thin) h.disc(C.dark, V(0, 0, -0.001), me, 0.005, 8, 0.002); h.hang(g); g.name = "hand_" + k; g.position.set(o[0], o[1], o[2] - 0.0055); G.add(g); return g; }); void small;
+    const small = [[-0.005, "fuel"], [-0.105, "water"], [-0.205, "oil"]].map(([x, k]) => { const o = V(x, y0, z - 0.004), r = 0.037; B.lathe(C.bright, o, me, [[r * 1.16, 0], [r * 1.12, 0.014], [r * 0.98, 0.010]], n); B.disc(C.dial, add(o, me, 0.003), me, r, n); for (let i = 0; i <= 4; i++) { const a = 2.36 - i / 4 * 4.71, v = (q) => add(o, [-Math.sin(-a) * q * -1, Math.cos(a) * q, -0.004]); B.bar(i === (k === "water" ? 0 : 4) ? C.red : C.white, v(r * 0.70), v(r * 0.90), 0.0030, 0.001, me); } const h = new Bench(), g = new THREE.Group(); h.bar(C.white, V(0, -r * 0.2, 0), V(0, r * 0.78, 0), 0.0032, 0.0012, me); if (!thin) h.disc(C.dark, V(0, 0, -0.001), me, 0.005, 8, 0.002); h.hang(g); g.name = "hand_" + k; g.position.set(o[0], o[1], o[2] - 0.0055); G.add(g); return g; }); void small;
     // switches, the key, a pull for the lamps
     for (let i = 0; i < 6; i++) { const o = V(-0.285 - i * 0.034, y0 - 0.022, z - 0.002); if (o[0] < -hw + 0.05) continue; B.lathe(C.bright, o, me, [[0.009, 0], [0.008, 0.006], [0.0035, 0.007], [0.0045, 0.026], [0, 0.028]], 8); } B.lathe(C.bright, V(-0.33, y0 + 0.022, z), me, [[0.014, 0], [0.012, 0.012], [0, 0.013]], 12); B.bar(C.bright, V(-0.33, y0 + 0.022, z - 0.012), V(-0.33, y0 + 0.022, z - 0.040), 0.004, 0.020, up); for (const x of [-0.375, -0.415]) if (x > -hw + 0.03) B.lathe(C.hide, V(x, y0 + 0.022, z), me, [[0.005, 0], [0.005, 0.02], [0.013, 0.024], [0.011, 0.036], [0, 0.038]], 10);
     // a handle to hold on by, for whoever is not driving
@@ -138,19 +138,13 @@
       B.tube(C.bright, V(-0.090, y - 0.04, cz - 0.10), V(-0.086, y + 0.055, cz + 0.05), 0.008, 0.008, 8); B.tube(C.dark, V(-0.0885, y + 0.0, cz - 0.037), V(-0.086, y + 0.055, cz + 0.05), 0.012, 0.012, 8); }
     B.hang(G); return G;
   }
-  const HAND = (t) => -(2.36 - clamp(t, 0, 1) * 4.71) * -1;
-  function live(pit, car) {
-    const u = pit.userData; if (!u.h) u.h = ["fuel", "water", "oil"].map((k) => pit.getObjectByName("hand_" + k)); if (!u.h[0] || !car) return; const F = CBZ.vehicleFuel ? CBZ.vehicleFuel(car) : null, Q = car._parts, full = F && (F.capacity || F.max || 60), runs = !!car.player || (car.v || 0) !== 0;
-    const L = [F && full ? (F.litres != null ? F.litres : full) / full : 0.7, runs ? 0.5 + (Q ? Q.cool || 0 : 0) * 0.5 : 0.06, runs ? 0.62 * (1 - (Q ? Q.oil || 0 : 0)) : 0]; for (let i = 0; i < 3; i++) if (u.h[i]) u.h[i].rotation.z = HAND(L[i]);
-  }
-
   let set = null, slim = null;
   function mats(trim) {
     if (!set) set = { deep: K.matte(0x040506), rib: K.matte(0x1c2025), dark: K.matte(0x0b0c0e), hide: K.matte(0x2f140a), cloth: K.matte(0x14100d), bright: K.metal(0xd2d7dc), silver: K.lacquer(0xaab2b8), steel: K.metal(0xa9aeb3), alloy: K.metal(0xb4b9be), gold: K.metal(0xc0913a), red: K.lacquer(0x9c0f0d), ruby: K.lacquer(0x5e050b), amber: K.lacquer(0xc05a08), dial: K.dye(0x050505), white: K.dye(0xf2efe4), lens: K.lens(), glint: K.glint() };
     if (thin && !slim) slim = Object.assign({}, set, { lens: null, glint: null }); if (thin && trim) slim.deep = slim.dark = slim.rib = trim; return thin ? slim : set;
   }
   CBZ.carHero.lido = {
-    pit: (I) => cockpit(I, mats()), live: live, voice: "spyder", plateY: 0.402, handles: !thin,
+    pit: (I) => cockpit(I, mats()), live: K.readHands, voice: "spyder", plateY: 0.402, handles: !thin,
     // hide the colour of a good cigar, a rim of mahogany, no screen, no heads on the seats
     cabin: { chair: "flat", short: 0.42, fill: "pleat", hide: [0x9c5326, "hide"], insert: [0x8f4a20, "hide"], back: [0x8a4720, "hide"], thread: [0xe9d9b8, "thread"], pipe: [0xe9d9b8, "hide"], top: [0x43261a, "hide"], low: [0x7f421e, "hide"], band: [0xc3c6c9, "metal"],
       gauge: "quiet", vent: "none", mid: "bare", gate: true, con: "tunnel", wheel: "wood", rim: [0x7c3818, "wood"], spokes: [0xd6d9dc, "metal"], door: [0x94501f, "hide"], doorTop: [0x43261a, "hide"], carpet: [0x5c2219, "cloth"], badge: { sides: 16, tone: [0xe2b43a, "gloss"] } },

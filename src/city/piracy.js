@@ -1675,7 +1675,7 @@
       src: "piracy:crew", parent: (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || null,
       kind: "gang",
       archetype: "skiffCrew", name: first+" "+last, gender:"m", rng:rnd,
-      skin:[0x754934,0x89583c,0x603a2a,0x966346,0x573726,0x724831][Math.floor(rnd()*6)%6],
+      skin:[0x6f4c38,0x825b43,0x593d2f,0x90664c,0x52392c,0x6c4a37][Math.floor(rnd()*6)%6], heritage:"black",
       job: PIRATE_JOBS[rankKey] || "boat crew",
       armed: true, weapon: weapon, controlled: true,
       aggr: clamp(0.62 + LADDER.indexOf(rung) * 0.07, 0, 0.95),

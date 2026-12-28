@@ -113,7 +113,10 @@
   button.addEventListener("click",()=>{
     if(g.mode!=="city" || g.state!=="title") return;
     const choices=C.playerLookChoices(), female=C.getPlayerBuild()==="f";
-    const initial=C.readPlayerLook() || [female?1:0,2,female?9:0,1,0,1,0,1,0];
+    const initial=C.readPlayerLook() || [female?1:0,2,female?9:0,1,0,1,0,0,0];
+    // (a save from before there were faces: the one his skin gives him, by name)
+    const FIRST=3, roots=C.faces?C.faces.HER:[];
+    if(initial[6]<FIRST && roots.length) initial[6]=FIRST+Math.max(0,roots.indexOf(C.playerLookOptions(initial).heritage));
     let draft=initial.slice(), frame="bust", timer, request=0, busy=false;
     const dialog=document.createElement("dialog");
     dialog.id="lookEditor";
@@ -122,10 +125,11 @@
       '<section><aside><div class="portrait"><img alt="Character preview" hidden><span role="status">Preparing portrait…</span></div><button type="button" data-frame>Show body</button></aside>'+
       '<div class="features"><div id="careerBuild"></div></div></section><footer><button type="button" data-shuffle>Shuffle</button><button type="button" data-save>Save &amp; reload</button></footer>';
     const el=s=>dialog.querySelector(s), image=el("img"), status=el('[role="status"]');
-    const names=["Body","Skin tone","Haircut","Hair color","Facial hair","Eye color","Eye shape","Nose"];
-    const labels=[["Male","Female"],null,["Short","Buzz","Crop","Curly","Afro","Locs","Bob","Bun","Ponytail","Long","Pigtails"],null,
+    const names=["Body","Skin tone","Haircut","Hair color","Facial hair","Eye color","Heritage","Face"];
+    const labels=[["Male","Female"],null,["Short","Buzz","Crop","Curly","Afro","Locs","Bob","Bun","Ponytail","Long","Pigtails",
+      "Fade","Swept over","Slicked back","Messy","Cornrows","Receding","Balding","Long, straight","Waves","Long curls","Braids","Pixie","Low ponytail","Low bun"],null,
       ["Clean shave","Stubble","Moustache","Goatee","Boxed","Full beard","Handlebar"],["Dark brown","Brown","Hazel","Green","Blue","Grey","Amber"],
-      ["Round","Almond","Hooded"],["Narrow","Medium","Broad"]];
+      choices[6].map(id=>typeof id==="string"?(C.HERITAGE&&C.HERITAGE[id]?C.HERITAGE[id].name.replace(/ \(.*/,""):id):null),choices[7].map(k=>"Face "+(k+1))];
     const controls=[], swatches=[];
     for(const i of [0,1,2,3,4,5,6,7]){
       const field=document.createElement("div");
@@ -147,7 +151,7 @@
       } else {
         const sel=document.createElement("select"); controls[i]=sel;
         name.htmlFor=sel.id="lookChoice"+i;
-        labels[i].forEach((label,k)=>sel.add(new Option(label,k)));
+        labels[i].forEach((label,k)=>{if(label)sel.add(new Option(label,k));});
         sel.onchange=()=>{draft[i]=Number(sel.value);update();};
         field.appendChild(sel);
       }
@@ -176,7 +180,11 @@
       clearTimeout(timer);
       timer=setTimeout(preview,100);
     }
-    el("[data-shuffle]").onclick=()=>{draft=choices.map((a,i)=>i<names.length?Math.floor(Math.random()*a.length):0);update();};
+    el("[data-shuffle]").onclick=()=>{draft=choices.map((a,i)=>i<names.length?Math.floor(Math.random()*a.length):0);
+      // (skin and hair that go with whose face it is)
+      if(roots.length){draft[6]=FIRST+Math.floor(Math.random()*roots.length);const H=C.HERITAGE&&C.HERITAGE[roots[draft[6]-FIRST]],near=(row,hex)=>{let b=0,d=1e9;row.forEach((x,k)=>{const e=Math.abs((x>>16&255)-(hex>>16&255))+Math.abs((x>>8&255)-(hex>>8&255))+Math.abs((x&255)-(hex&255));if(e<d){d=e;b=k;}});return b;},one=L=>L[Math.floor(Math.random()*L.length)];
+        if(H){draft[1]=near(choices[1],one(H.skins));draft[3]=near(choices[3],one(H.hair));}}
+      update();};
     el("[data-frame]").onclick=e=>{frame=frame==="body"?"bust":"body"; e.currentTarget.textContent=frame==="body"?"Show face":"Show body";update();};
     el("#careerBuild").addEventListener("input",()=>{
       frame="body";

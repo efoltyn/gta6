@@ -20,11 +20,11 @@
        EXACT same cityExplosion chain everything else uses; we listen on
        that chain (wrap cityExplosion) and feed the blast straight into the
        truck's armored health. Enough boom = the doors blow → CRACKED.
-     • REALISTIC HAUL — a cracked truck SPILLS cash on the street. The haul
-       is scaled to real reporting (see RESEARCH below): a typical robbed
-       truck mid-route carries several hundred K to ~$1.5M; a full-route
-       "fat" truck can approach the insurance-limit ~$2M. The player walks
-       over the spilled cash to loot it (auto-collect, like a pickup).
+     • THE LOAD IS IN THE BACK OF IT. The doors are blown out on their hinges
+       and what it carried stands on the deck behind them, as bundles; it
+       leaves by hand, into a bag (city/moneywork.js). The size of it is real
+       reporting (see RESEARCH below): several hundred K to ~$1.5M mid-route;
+       a full-route truck comes near the insurance limit of ~$2M.
      • ARMED ROBBERY = HEAT — cracking it is a loud, reported armed robbery:
        an instant armed-robbery report + a hard star spike, so the whole
        block lights up. There is no quiet way to take it.
@@ -41,9 +41,9 @@
    rolls $1.6M–$2.0M and carries a bigger guard detail. Concrete, grounded.
 
    PERF / SAFETY:
-     • ONE truck alive at a time in Gang City, two in Frontier (one on a phone):
-       trucks[]. Each comes on a cooldown, only while the player is on the
-       street and far from where it starts. It IS an ordinary traffic car (CBZ.cityMakeCar), so the
+     • ONE truck alive at a time in Gang City, two in Frontier (one on a phone), spawned on a long cooldown only
+       when the player is on the street and far from one — so it's an event,
+       not a fixture. It IS an ordinary traffic car (CBZ.cityMakeCar), so the
        existing traffic AI drives it for free; we add only a handful of
        armored detail boxes + a beacon to its group (draw-call-cheap, all
        merged-adjacent shared material where possible).
@@ -81,7 +81,6 @@
     haulFullMin: 1600000,      // a rarer "FULL ROUTE" truck...
     haulFullMax: 2000000,      // ...up to the ~$2M insurance-limit street load
     fullRouteChance: 0.22,     // chance any given truck is a fat full-route run
-    lootRange: 3.2,            // walk this close to spilled cash to grab it
     despawnFar: 360,           // cull an untouched truck that drives way off
   };
 
@@ -103,8 +102,7 @@
   function ri(lo, hi) { return lo + rng() * (hi - lo); }
 
   /* FRONTIER: a land of sixteen banks is served by a fleet. One truck two or three times a day was one nobody met. Two are on the
-     roads round you (one on a phone), a new one a few minutes after the last has gone; and what is on the asphalt somewhere
-     behind you does not keep the next one in its garage. */
+     roads round you (one on a phone), a new one a few minutes after the last has gone. */
   if (CBZ.FRONTIER) { TUNE.maxAlive = CBZ.isMobileDevice ? 1 : 2; TUNE.spawnEvery = [70, 190]; TUNE.firstDelay = 25; }
   const trucks = [];           // the live armored-truck car records
   let nextSpawnT = TUNE.firstDelay;   // seconds of in-mode time until the next spawn attempt
@@ -128,13 +126,15 @@
        box      radiused armoured body: plate seams and rivet lines, two gun
                 ports a side and two in the back, the curb-side crew door
                 with its hinges and port, double rear doors with hinge
-                knuckles, lock box and handles, a bumper step, roof hatch,
+                knuckles, lock box and handles that swing (openBack) before
+                a strong compartment, a bumper step, roof hatch,
                 the body A/C unit, the company stripe and name
        lights   headlamps, cab markers, box clearance markers, round tails,
                 and the amber beacon in a Group named "armored_beacon" that
                 spawnTruck finds and the update loop blinks
      Nose +Z; ground y = 0. */
   const AT = { L: 6.60, W: 2.40, R: 0.48, zF: 2.30, zR: -1.75, cabB: 0.30, cabF: 1.72, hoodF: 3.08, top: 2.97, boxB: -3.24, boxBot: 0.98 };
+  const BAY = { x: 0.98, y0: 1.08, y1: 2.77, deep: 1.05, hinge: 1.30 };      // the rear opening, how deep the compartment behind it is, and the leaves' lower hinge
   let _liveryMat = null;
   function liveryMat() {
     if (_liveryMat) return _liveryMat;
@@ -248,11 +248,24 @@
       zTR: A.cabB + 0.12, zTF: 1.36, roofW: (cx - 0.12) * 2,
       beltY: 1.80, roofY: 2.44, floorY: 1.26, rows: 1, seatLayout: "cab2",
       doorSpans: [DZ], doors: [1, -1].map((s) => ({ id: s > 0 ? "FL" : "FR", side: s, row: 0, z0: DZ[0], z1: DZ[1] })),
-    });
+    }, { style: "armored" });
 
     /* ---- THE ARMOURED BOX ---- */
     const bF = A.cabB - 0.04, bB = A.boxB, bm = (bF + bB) / 2;
-    RBX(root, paint, -hw, hw, A.boxBot, A.top, bB, bF, 0.09);
+    RBX(root, paint, -hw, hw, A.top - 0.12, A.top, bB, bF, 0.055);                       // roof, deck, the wall to the cab
+    RBX(root, paint, -hw, hw, A.boxBot, BAY.y0, bB, bF, 0.045);
+    RBX(root, paint, -hw + 0.05, hw - 0.05, A.boxBot + 0.05, A.top - 0.05, bF - 0.10, bF, 0.02);
+    RBX(root, paint, -hw, hw, BAY.y1, A.top, bB, bB + 0.16, 0.055);
+    sides(function (s) {
+      RBX(root, paint, s * (hw - 0.12), s * hw, A.boxBot, A.top, bB, bF, 0.055);
+      RBX(root, paint, s * BAY.x, s * hw, A.boxBot, A.top, bB, bB + 0.16, 0.055);
+      // in the back: a rack down each side, and the boxes the tills go out in
+      [1.50, 2.06].forEach(function (y, l) {
+        RBX(root, plate, s * 0.60, s * (hw - 0.11), y - 0.02, y, bB + 0.36, bB + BAY.deep, 0.004);
+        for (let i = 0; i < 3; i++) RBX(root, (i + l) % 3 ? dark : gold, s * (0.63 + 0.145 * i), s * (0.76 + 0.145 * i), y, y + 0.20, bB + 0.42 + 0.03 * ((i * 2 + l) % 3), bB + BAY.deep - 0.05, 0.012);
+      });
+    });
+    RBX(root, plate, -hw + 0.11, hw - 0.11, BAY.y0, A.top - 0.11, bB + BAY.deep, bB + BAY.deep + 0.04, 0.01);
     RBX(root, dark, -hw + 0.1, hw - 0.1, 0.80, A.boxBot + 0.02, bB + 0.1, bF - 0.1, 0.01);  // sub-frame
     // steel angle up its four corners and round its roof, a skirt rail at its foot
     sides(function (s) {
@@ -305,21 +318,29 @@
       RBX(root, chrome, x - 0.03, x, 1.60, 1.66, z0 + 0.08, z0 + 0.24, 0.01);
       RBX(root, plate, -hw - 0.14, -hw + 0.02, 0.70, 0.75, z0, z1, 0.01);               // step
     })();
-    // the rear: double doors, hinge knuckles, lock box, ports, handles, tails
+    // the rear: the lamps on its posts, and two leaves of plate between them
     const rz = bB - 0.006;
-    RBX(root, dark, -0.012, 0.012, A.boxBot + 0.06, A.top - 0.10, rz - 0.004, rz + 0.004, 0.002);
     sides(function (s) {
-      [1.30, 2.05, 2.70].forEach(function (y) { CYLX(root, plate, 0.035, 0.16, s * (hw - 0.06), y, rz - 0.02, "y", 10); });
-      CYLX(root, plate, 0.07, 0.03, s * 0.55, 2.0, rz - 0.01, "z", 18);
-      CYLX(root, dark, 0.04, 0.035, s * 0.55, 2.0, rz - 0.015, "z", 14);
-      RBX(root, chrome, s * 0.08, s * 0.30, 1.58, 1.64, rz - 0.04, rz, 0.01);
-      CYLX(root, tail, 0.07, 0.03, s * (hw - 0.22), 1.20, rz - 0.015, "z", 16);
-      CYLX(root, amber, 0.055, 0.03, s * (hw - 0.22), 1.04, rz - 0.015, "z", 14);
-      CYLX(root, head, 0.04, 0.03, s * (hw - 0.40), 1.12, rz - 0.015, "z", 12);
+      const px = s * (BAY.x + hw) / 2;
+      CYLX(root, tail, 0.07, 0.03, px, 1.20, rz - 0.015, "z", 16);
+      CYLX(root, amber, 0.055, 0.03, px, 1.04, rz - 0.015, "z", 14);
+      CYLX(root, head, 0.04, 0.03, px, 1.35, rz - 0.015, "z", 12);
       RBX(root, amber, s * (hw - 0.14), s * (hw - 0.04), A.top - 0.12, A.top - 0.06, rz - 0.02, rz, 0.01);
+      RBX(root, gold, s * BAY.x, s * (hw - 0.02), 2.62, 2.72, rz - 0.01, rz, 0.003);
+      const D = new THREE.Group(), X = function (x) { return s * (x - BAY.x); }, Y = function (y) { return y - BAY.hinge; };      // (x from the middle of the truck, y from the road)
+      D.name = s > 0 ? "cit_door_L" : "cit_door_R"; D.position.set(s * BAY.x, BAY.hinge, bB + 0.045); root.add(D);
+      RBX(D, paint, X(0.006), X(BAY.x - 0.004), Y(BAY.y0 + 0.008), Y(BAY.y1 - 0.008), -0.045, 0.045, 0.012);
+      RBX(D, gold, X(0.006), X(BAY.x - 0.004), Y(2.62), Y(2.72), -0.055, -0.045, 0.003);
+      [1.30, 2.05, 2.56].forEach(function (y) { CYLX(D, plate, 0.032, 0.15, 0, Y(y), -0.050, "y", 10); });
+      CYLX(D, plate, 0.07, 0.03, X(0.55), Y(2.0), -0.055, "z", 18);
+      CYLX(D, dark, 0.04, 0.035, X(0.55), Y(2.0), -0.060, "z", 14);
+      RBX(D, chrome, X(0.24), X(0.46), Y(1.58), Y(1.64), -0.085, -0.045, 0.01);
+      if (s < 0) RBX(D, plate, X(-0.20), X(0.20), Y(1.44), Y(1.76), -0.105, -0.045, 0.02);     // the lock, on the leaf that shuts last
+      // its inside: the bar that draws the bolts, and the bolts
+      RBX(D, plate, X(0.10), X(BAY.x - 0.08), Y(1.56), Y(1.66), 0.045, 0.062, 0.004);
+      rod(D, chrome, [X(0.08), Y(1.13), 0.066], [X(0.08), Y(2.72), 0.066], 0.014);
+      for (const m of D.children) { m.castShadow = false; m.userData.noSeal = true; }
     });
-    RBX(root, plate, -0.20, 0.20, 1.44, 1.76, rz - 0.06, rz, 0.02);                      // lock box
-    RBX(root, gold, -hw + 0.02, hw - 0.02, 2.62, 2.72, rz - 0.01, rz, 0.003);
     RBX(root, plate, -hw + 0.06, hw - 0.06, 0.50, 0.70, bB - 0.22, bB + 0.05, 0.02);     // bumper step
     for (let i = 0; i < 6; i++) RBX(root, dark, -0.9 + i * 0.36, -0.9 + i * 0.36 + 0.2, 0.70, 0.705, bB - 0.2, bB - 0.02, 0.002);
     // roof: escape hatch, body A/C, the beacon
@@ -391,65 +412,48 @@
       tries++;
     } while (tries < 10 && Math.hypot(x - P.pos.x, z - P.pos.z) < TUNE.spawnFarFrom);
 
-    const c = CBZ.cityMakeCar(x, z, heading, r.vertical, TRUCK_MODEL, 0.18);
+    const c = makeTruck(x, z, heading, r.vertical);
     if (!c) return;
     // slot it into traffic exactly like spawnCityTraffic does so the AI drives it
     c.road = r; c.lane = lane; c.laneIdx = laneIdx; c.dirSign = dirSign;
     const cruise = (CBZ.CITY && CBZ.CITY.traf && CBZ.CITY.traf.cruise) || [7, 12];
     c.baseV = (cruise[0] + rng() * (cruise[1] - cruise[0])) * 0.85;   // a heavy truck cruises a touch slower
     c.v = c.baseV * 0.6;
-    // armored-truck identity + a big armored-health pool that explosives chew
-    c.armoredTruck = true;
-    c.armoredHull = TUNE.hullHp;
-    c.armoredCracked = false;
-    c.armoredGuardsOut = false;
-    c.armoredGuards = [];
-    c.armoredAggroed = false;
-    c.armor = 0.32;                          // its engineHp also resists (van-class), but the wrap is what makes it tank
-    c.fullRoute = rng() < TUNE.fullRouteChance;
-    c.armoredHaul = c.fullRoute
-      ? Math.round(ri(TUNE.haulFullMin, TUNE.haulFullMax) / 1000) * 1000
-      : Math.round(ri(TUNE.haulMin, TUNE.haulMax) / 1000) * 1000;
-    // A TAKE IS A TRANSFER (city/shops.js's CBZ.cityTill). Two things change,
-    // and the second is the one that matters:
-    //  (1) A TRUCK CARRIES WHAT THE NEIGHBOURHOOD BANKS. The researched
-    //      $260k-$2M band above is a real-world load and stays the SCALE, but
-    //      a truck working the projects and a truck working the island were
-    //      the same roll. The load now rides the ratio of this district's
-    //      actual cash flow to the citywide mean — the same districtCash() a
-    //      bank vault is derived from, so the two can never disagree.
-    //  (2) IT IS A REAL BALANCE. Declared as a cash point, so the spilled
-    //      piles are TAKES out of it, an already-looted truck holds what is
-    //      left, and CBZ.cityHolds/cityTake can answer for it like anything
-    //      else in the world.
-    const TL = CBZ.cityTill;
-    if (TL && TL.districtCash && TL.districtOf) {
-      try {
-        const dk = TL.districtOf({ cx: x, cz: z });
-        const here = TL.districtCash(dk).cash;
-        let tot = 0, n = 0;
-        const E = CBZ.cityEcon;
-        const keys = (E && E.DISTRICTS) ? Object.keys(E.DISTRICTS) : [dk];
-        for (let i = 0; i < keys.length; i++) { const v = TL.districtCash(keys[i]).cash; if (v > 0) { tot += v; n++; } }
-        const mean = n > 0 ? tot / n : 0;
-        // clamped to a half..double band: a route crosses several districts,
-        // so where it happens to be is a lean, not the whole story.
-        if (mean > 0 && here > 0) c.armoredHaul = Math.round(c.armoredHaul * Math.max(0.5, Math.min(2, here / mean)) / 1000) * 1000;
-      } catch (e) { /* no ledger yet — the researched roll stands */ }
-    }
-    if (TL && TL.declare) {
-      TL.declare(c, { name: "Agent Brinks truck", kind: "armored", point: "vault", amount: c.armoredHaul });
-    }
-    if (c.fullRoute) c.armoredHull = Math.round(TUNE.hullHp * 1.25);   // fat trucks are even tougher
-
-    try { dressTruck(c.group); } catch (e) { /* dressing is cosmetic — a failure must not lose the truck */ }
-
     trucks.push(c);
     return true;
   }
+  // one of them, anywhere, with its load on the books
+  function makeTruck(x, z, heading, vertical) {
+    const c = CBZ.cityMakeCar(x, z, heading, vertical, TRUCK_MODEL, 0.18);
+    if (!c) return null;
+    c.armoredTruck = true;
+    c.armoredCracked = c.armoredGuardsOut = c.armoredAggroed = false;
+    c.armoredGuards = [];
+    c.armor = 0.32;                          // its engineHp also resists (van-class), but the wrap is what makes it tank
+    c.fullRoute = rng() < TUNE.fullRouteChance;
+    c.armoredHull = Math.round(TUNE.hullHp * (c.fullRoute ? 1.25 : 1));
+    c.armoredHaul = c.fullRoute ? ri(TUNE.haulFullMin, TUNE.haulFullMax) : ri(TUNE.haulMin, TUNE.haulMax);
+    /* A TRUCK CARRIES WHAT THE NEIGHBOURHOOD BANKS: the same districtCash() a
+       bank's vault is derived from, against the citywide mean, held to a half
+       and a double (a route crosses several districts). It is a balance like
+       any other (city/shops.js CBZ.cityTill): what leaves it, leaves it once. */
+    const TL = CBZ.cityTill;
+    if (TL && TL.districtCash && TL.districtOf) {
+      try {
+        const dk = TL.districtOf({ cx: x, cz: z }), here = TL.districtCash(dk).cash, E = CBZ.cityEcon;
+        let tot = 0, n = 0;
+        for (const k of (E && E.DISTRICTS) ? Object.keys(E.DISTRICTS) : [dk]) { const v = TL.districtCash(k).cash; if (v > 0) { tot += v; n++; } }
+        if (tot > 0 && here > 0) c.armoredHaul *= Math.max(0.5, Math.min(2, here * n / tot));
+      } catch (e) { /* no ledger yet: the roll stands */ }
+    }
+    c.armoredHaul = Math.round(c.armoredHaul / 1000) * 1000;
+    if (TL && TL.declare) TL.declare(c, { name: "Agent Brinks truck", kind: "armored", point: "vault", amount: c.armoredHaul });
+    try { dressTruck(c.group); } catch (e) { /* dressing is cosmetic: a failure must not lose the truck */ }
+    return c;
+  }
 
   // ---- guards: a crew bails out and fights when the truck is attacked/cracked --
-  function deployGuards(truck, reason) {
+  function deployGuards(truck) {
     if (!truck || truck.armoredGuardsOut || !CBZ.citySpawnCop) return;
     truck.armoredGuardsOut = true;
     const n = truck.fullRoute ? TUNE.guardsFull : TUNE.guardsBase;
@@ -469,7 +473,6 @@
     }
     // armed crew engaging IS a reported armed robbery in progress — light it up
     spikeHeat(truck);
-    if (CBZ.city && CBZ.city.note) CBZ.city.note("Armored crew bailing out, they're shooting back!", 2.2);
   }
 
   // ---- the heat spike: armed robbery of an armored truck ----------------------
@@ -483,159 +486,95 @@
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
   }
 
-  // ---- CRACK: enough explosive damage blew the doors → spill the cash ---------
+  // ---- CRACK: enough explosive damage, and the back of it is open -------------
   function crackTruck(truck) {
     if (!truck || truck.armoredCracked || g.mode !== "city") return;
     truck.armoredCracked = true;
-    const x = truck.pos.x, z = truck.pos.z;
-    // the truck is now a dead, smoking shell on the road — kill its engine through
-    // the normal car chain so it stops + smokes + can burn out like any wreck.
-    if (CBZ.cityDamageCar) CBZ.cityDamageCar(truck, 999, { byPlayer: true });
-    deployGuards(truck, "crack");                       // any guards not already out pile out now (also spikes heat)
+    if (CBZ.cityEngineWear) CBZ.cityEngineWear(truck, 1e4);      // it rolls to a stop and smokes (not a fire: there is a man at the back of it)
+    deployGuards(truck);                       // any guards not already out pile out now (also spikes heat)
     spikeHeat(truck);                          // ensure a 4★ armed-robbery spike even if guards were already out
-    // the doors are open, so the load LEAVES the truck's balance and lands on
-    // the street as piles you can walk to. A truck that has already been
-    // partly emptied spills only what is still aboard — the take can never
-    // exceed the load, by construction rather than by a clamp.
-    const TL = CBZ.cityTill;
-    const spill = (TL && TL.take) ? TL.take(truck, { by: "player" }).taken : truck.armoredHaul;
-    truck.armoredHaul = spill;
-    spillCash(x, z, spill);
     if (CBZ.sfx) CBZ.sfx("explosion");
-    if (CBZ.city && CBZ.city.note) CBZ.city.note("Armored truck cracked open. $" + fmt(truck.armoredHaul) + " loose on the street.", 3, { from: "Scanner", app: "news" });
-    if (CBZ.city && CBZ.city.note) CBZ.city.note("Doors are open. Grab it and go, sirens already rolling.", 3, { from: "UNKNOWN NUMBER" });
+    const t = truck;
+    if (t._deferred && CBZ.cityWhenCarBuilt) CBZ.cityWhenCarBuilt(t, function () { openBack(t, false); });      // (no body yet, a phone: it stands open from the moment it has one)
+    else openBack(t, true);
+    if (CBZ.city && CBZ.city.note) CBZ.city.note("Armored truck blown open in the street.", 3, { from: "Scanner", app: "news" });
   }
+
+  /* ============================================================
+     ITS BACK. Two leaves hang where they were thrown, the load stands on the
+     deck behind them, in the truck's own books (CBZ.cityTill) until a hand
+     takes it, and it goes with the truck if the truck goes.
+     ============================================================ */
+  const backs = [];            // one for every truck that stands open
+  const backOf = function (t) { for (const b of backs) if (b.t === t) return b; return null; };
+  const _w = new THREE.Vector3();
+  function openBack(t, blown) {
+    const BW = CBZ.boltwork, TL = CBZ.cityTill, L = t && t.group && t.group.getObjectByName("cit_door_L"), R = L && t.group.getObjectByName("cit_door_R");
+    if (!BW || !TL || !R) return null;
+    const old = backOf(t); if (old) shutBooks(old);
+    const G = new THREE.Group(), d = 0.60;
+    G.name = "cit-load"; G.position.set(0, BAY.y0, AT.boxB + 0.12 + d / 2); G.rotation.y = Math.PI; L.parent.add(G); t.group.updateWorldMatrix(true, true);
+    const b = { t: t, group: G, dims: { w: 1.0, h: 0.5, d: d }, grade: "box", open: true, id: "armored", name: "Agent Brinks truck", job: null, x: 0, y: 0, z: 0,
+      doors: [{ g: L, s: 1, a: Math.abs(L.rotation.y), w: blown ? 9 : 0, to: 2.75, sag: 0.02 }, { g: R, s: -1, a: Math.abs(R.rotation.y), w: blown ? 6.5 : 0, to: 2.05, sag: 0.075 }] };
+    const at = standing(b), nx = -Math.sin(t.heading || 0), nz = -Math.cos(t.heading || 0);       // (out of the back of it)
+    if (blown) {
+      const MW = CBZ.moneyWork, y = at.y + 0.5, floor = CBZ.floorAt ? CBZ.floorAt(b.x + nx * 1.6, b.z + nz * 1.6, at.y) || 0 : 0;
+      // what the blast took with it: a few bundles in the road, and paper in the air
+      if (MW) for (let i = 0; i < 3; i++) {
+        const cap = Math.min(40000, Math.floor(inBack(b) * 0.02 / 10000) * 10000), n = cap > 0 ? TL.take(t, { max: cap, by: "player" }).taken || 0 : 0, a = 1.3 + i * 0.75, l = (i - 1) * 0.8;
+        if (n > 0) MW.spill(b.x + nx * a - nz * l, floor + 0.3, b.z + nz * a + nx * l, n, { src: "armored", srcName: b.name, note: 0, unit: 10000, by: "player" });
+      }
+      if (MW && MW.notes) MW.notes(b.x + nx * 0.2, y, b.z + nz * 0.2, 80, { spread: 1.5, up: 2.6, vx: nx * 2.6, vz: nz * 2.6, life: 70, floorY: floor, note: 0 });
+      if (CBZ.volfx) CBZ.volfx.sparks(b.x + nx * 0.1, y, b.z + nz * 0.1, 40, { speed: 8, nrm: { x: nx, y: 0.3, z: nz }, floorY: floor, ember: 0.4, life: 0.9 });
+    } else for (const D of b.doors) { D.a = D.to - 0.6; hang(D); }
+    BW.fill(b, inBack(b)); backs.push(b);
+    return b;
+  }
+  function standing(b) { _w.set(0, 0, b.dims.d / 2).applyMatrix4(b.group.matrixWorld); b.x = _w.x; b.y = _w.y; b.z = _w.z; return b; }
+  function inBack(b) { return CBZ.cityTill.holds(b.t, {}).amount || 0; }
+  function hang(D) { D.g.rotation.set(0, -D.s * D.a, D.s * D.sag * Math.min(1, D.a)); }
+  function shutBooks(b) { const i = backs.indexOf(b); if (i < 0) return; backs.splice(i, 1); if (b.job && !b.job.done) b.job.stop("stopped"); CBZ.boltwork.empty(b); if (b.group.parent) b.group.parent.remove(b.group); }
+  function tickBack(b, dt) {
+    const t = b.t, P = CBZ.player && CBZ.player.pos;
+    for (const D of b.doors) {
+      if (!D.w) continue;
+      D.w *= Math.exp(-1.5 * dt); D.a += D.w * dt;
+      if (D.a > D.to) { D.a = D.to; D.w *= -0.15; if (CBZ.sfx && Math.abs(D.w) > 0.3) CBZ.sfx("car_metal", { dist: P ? Math.hypot(P.x - b.x, P.z - b.z) : 0 }); }
+      if (Math.abs(D.w) < 0.04) D.w = 0;
+      hang(D);
+    }
+    // gone up or taken away, with whatever was still in it
+    if (!t.group || !t.group.parent || t._exploded || t._husk) { if (CBZ.moneyWork && b.stock && b.stock.left > 0) CBZ.moneyWork.notes(b.x, b.y + 0.6, b.z, 60, { spread: 2, up: 3.5, life: 50 }); shutBooks(b); return; }
+    b.group.updateWorldMatrix(true, false); standing(b);
+    if (b.stock && b.stock.left <= 0 && !(b.job && !b.job.done)) shutBooks(b);
+  }
+  // by hand: into the bag by him, or one he shakes out
+  function loadFrom(b, actor) {
+    const S = CBZ.boltwork.store(b, function (want) { return CBZ.cityTill.take(b.t, { max: want, by: "player" }).taken || 0; }, function (bag, n) { if (CBZ.cityStickup) CBZ.cityStickup.bagged(bag, n, false); });
+    if (!S || !S.n()) return null;
+    S.edge += 0.06; S.brace = null; S.roof = null;                // (his thighs at the bumper step; nothing over his head)
+    return b.job = CBZ.moneyWork.empty(actor || CBZ.player, S, { front: false });      // (the bag beside him: the step is in front)
+  }
+  if (CBZ.interactions && CBZ.interactions.registerFixtures) CBZ.interactions.registerFixtures({
+    id: "truck-load", kind: "truck-load", prio: 12, thumb: true,
+    list: function (ctx, px, pz) { for (const b of backs) if (b.stock && b.stock.left > 0 && Math.abs(b.x - px) < 4 && Math.abs(b.z - pz) < 4) return [b]; return null; },
+    reach: function () { return 2.3; }, dot: function () { return 0.3; }, name: function () { return "Armored truck"; },
+    verbs: [{ id: "truck-take", slot: "e", prio: 9, bad: true, label: function (b) { return "Take $" + fmt(b.stock.left); },
+      canShow: function (b) { return !(b.job && !b.job.done); }, onSelect: function (b) { loadFrom(b); } }],
+  });
 
   function fmt(n) { return (n | 0).toLocaleString ? (n | 0).toLocaleString("en-US") : ("" + (n | 0)); }
 
-  // ---- spilled cash: a few duffel/banknote piles the player walks over to grab -
-  let CASH_GEO = null, DUFFEL_GEO = null, CASH_MAT = null, DUFFEL_MAT = null;
-  const loot = [];   // { mesh, x, z, amount }
-  function lootAssets() {
-    if (CASH_GEO) return;
-    CASH_GEO = new THREE.BoxGeometry(0.4, 0.16, 0.26);
-    DUFFEL_GEO = new THREE.BoxGeometry(0.7, 0.32, 0.42);
-    CASH_MAT = new THREE.MeshLambertMaterial({ color: 0x6fae5a });   // banded notes
-    DUFFEL_MAT = new THREE.MeshLambertMaterial({ color: 0x2b2f36 }); // crew duffel
-    CASH_GEO._shared = DUFFEL_GEO._shared = CASH_MAT._shared = DUFFEL_MAT._shared = true;
-  }
-  /* CASH_BAGS_V1 — THE LOAD IS PHYSICAL NOW, AND IT WAS ALREADY HALF-WAY THERE.
-     This file has always spilled real duffel meshes on the tarmac; the lie was
-     `grabLoot`, which walked over them and converted them to wallet cash on
-     CONTACT. That is the same abstraction wearing a mesh, and the owner's ask
-     ("bags that the player can pick up and throw… and put into the back of a
-     truck") is precisely the thing the contact-grab prevented.
-     So the spill now goes through city/inventory.js's ONE physicalisation call
-     and the piles become carryable duffels. ARMORED_INSTANT_CASH is the
-     one-line way back to the shipped walk-over-it-and-it's-yours behaviour.  */
-  if (CBZ.CONFIG.ARMORED_INSTANT_CASH == null) CBZ.CONFIG.ARMORED_INSTANT_CASH = false;
-  function bagsLive() {
-    return CBZ.CONFIG.ARMORED_INSTANT_CASH !== true && !!(CBZ.cashBags && CBZ.cashBags.payout);
-  }
-  function bagsOnGround() {
-    if (!CBZ.cashBags || !CBZ.cashBags.list) return false;
-    const L = CBZ.cashBags.list(), P = CBZ.player && CBZ.player.pos;
-    for (let i = 0; i < L.length; i++) if (L[i].src === "armored" && !(CBZ.FRONTIER && P && L[i].x != null && Math.hypot(L[i].x - P.x, L[i].z - P.z) > 90)) return true;
-    return false;
-  }
-  function bagsValue() {
-    if (!CBZ.cashBags || !CBZ.cashBags.list) return 0;
-    const L = CBZ.cashBags.list();
-    let s = 0;
-    for (let i = 0; i < L.length; i++) if (L[i].src === "armored") s += L[i].amount;
-    return s;
-  }
-  function spillCash(x, z, total) {
-    if (bagsLive()) {
-      const fy = (CBZ.floorAt ? CBZ.floorAt(x, z) : 0) || 0;
-      CBZ.cashBags.payout(x, fy, z, total, {
-        src: "armored", srcName: "Agent Brinks", spread: 2.6, cap: 6,
-        canvas: 0x2b2f36, flash: 0xd9a520,
-      });
-      return;
-    }
-    lootAssets();
-    const piles = 3 + (rng() * 2 | 0);          // 3–4 grabbable piles
-    const per = Math.round(total / piles);
-    let left = total;
-    const root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
-    for (let i = 0; i < piles; i++) {
-      const a = rng() * 6.2832, d = 0.8 + rng() * 2.4;
-      const px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
-      const fy = (CBZ.floorAt ? CBZ.floorAt(px, pz) : 0) || 0;
-      const grp = new THREE.Group();
-      // an open crew duffel with banded stacks spilled beside it (the real
-      // assets from city/itemassets.js); the boxes are only the degrade
-      const realBag = CBZ.itemAssetBaked ? CBZ.itemAssetBaked(null, null, null, { kind: "moneybag", canvas: 0x2b2f36, flash: 0xd9a520 }) : null;
-      const realCash = CBZ.itemAssetBaked ? CBZ.itemAssetBaked(null, null, null, { kind: "cashpile", amount: 6000 }) : null;
-      if (realBag && realCash) {
-        grp.add(realBag);
-        realCash.position.set(0.34, 0, 0.1); realCash.rotation.y = rng() * 6.28; grp.add(realCash);
-      } else {
-        const bag = new THREE.Mesh(DUFFEL_GEO, DUFFEL_MAT);
-        bag.position.y = 0.18; grp.add(bag);
-        for (let k = 0; k < 3; k++) {
-          const note = new THREE.Mesh(CASH_GEO, CASH_MAT);
-          note.position.set((rng() - 0.5) * 0.5, 0.1 + k * 0.05, (rng() - 0.5) * 0.5);
-          note.rotation.y = rng() * 6.28; grp.add(note);
-        }
-      }
-      grp.position.set(px, fy + (realBag ? 0 : 0.04), pz);
-      grp.rotation.y = rng() * 6.28;
-      if (root) root.add(grp);
-      const amt = (i === piles - 1) ? left : per;
-      left -= amt;
-      loot.push({ mesh: grp, x: px, z: pz, amount: amt });
-    }
-  }
-  function clearLoot() {
-    for (const l of loot) {
-      if (l.mesh && l.mesh.parent) l.mesh.parent.remove(l.mesh);
-      if (l.mesh) l.mesh.traverse(function (o) {
-        if (o.geometry && !o.geometry._shared && o.geometry.dispose) o.geometry.dispose();
-        if (o.material && !o.material._shared && o.material.dispose) o.material.dispose();
-      });
-    }
-    loot.length = 0;
-  }
-  function grabLoot() {
-    if (!loot.length) return;
-    const P = CBZ.player; if (!P || P.dead) return;
-    const V = CBZ.verbs;
-    if (V && V.pickupOf && V.pickupOf(P)) return;     // one duffel at a time, hand by hand
-    for (let i = loot.length - 1; i >= 0; i--) {
-      const l = loot[i];
-      if (l._taking || Math.hypot(l.x - P.pos.x, l.z - P.pos.z) > TUNE.lootRange) continue;
-      // TAKEN WITH A HAND (systems/verbs_pickup.js): the money is yours on the
-      // grab frame, the duffel leaves the road in the hand
-      l._taking = true;
-      const took = function () {
-        if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(l.amount);
-        if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(4);
-        if (CBZ.sfx) CBZ.sfx("coin");
-        if (CBZ.city && CBZ.city.note) CBZ.city.note("Grabbed $" + fmt(l.amount) + " from the truck haul.", 1.8);
-        if (l.mesh && l.mesh.parent) l.mesh.parent.remove(l.mesh);
-        const j = loot.indexOf(l);
-        if (j >= 0) loot.splice(j, 1);
-        if (CBZ.cityHudDirty) CBZ.cityHudDirty();
-      };
-      if (V && V.pickup) V.pickup(P, l.mesh || { x: l.x, y: l.y || 0, z: l.z, kind: "bag" }, { pose: "grip", onTaken: took });
-      else took();
-      break;
-    }
-  }
-
   // ---- teardown of a spent truck (cracked + looted, or driven off, or mode change) --
   function dropTruck(t) {
-    // the wreck itself rejoins the normal car lifecycle (it was cityDamageCar'd
-    // dead on crack); we just release our handle and dressing reference.
+    // the wreck itself rejoins the normal car lifecycle; we just release our handle and dressing reference
     const i = trucks.indexOf(t); if (i < 0) return;
     t.armoredTruck = false;         // stop the damage wrap from treating it special once spent
     trucks.splice(i, 1);
   }
   function fullReset() {
     for (const t of trucks.slice()) dropTruck(t);
-    clearLoot();
+    for (const b of backs.slice()) shutBooks(b);
     nextSpawnT = TUNE.firstDelay;
   }
 
@@ -644,6 +583,15 @@
   // explosives are handled separately (WRAP 2). Everything that ISN'T the live
   // armored truck passes straight through to the original, unchanged.
   // ============================================================
+  // a blast guts its motor and opens its back; it does not set fire to the load, nor does anything once it stands open
+  const live = function (car) { return !!car && car.armoredTruck && trucks.includes(car); };
+  const soft = function (car, o) { return live(car) && (car.armoredCracked || o && (o.blast || o.direct)) ? Object.assign({}, o, { crash: true }) : o; };
+  function installFireWrap() {
+    const orig = CBZ.cityCarIgnite;
+    if (typeof orig !== "function" || orig._armoredWrapped) return;
+    CBZ.cityCarIgnite = function (car, byPlayer, opts) { if (live(car) && !opts) return; return orig.apply(this, arguments); };      // (a blast's own roll, systems/impactbus.js: it gives no opts)
+    CBZ.cityCarIgnite._armoredWrapped = true;
+  }
   function installDamageWrap() {
     const orig = CBZ.cityDamageCar;
     if (typeof orig !== "function" || orig._armoredWrapped) return;
@@ -651,18 +599,18 @@
       // The live, un-cracked armored truck tanks small-arms + rams. EXPLOSIVE
       // energy never arrives here as car-damage — it couples through WRAP 2
       // (cityExplosion → hitHull), so cracking only ever happens via a blast.
-      if (car && car.armoredTruck && trucks.includes(car) && !car.armoredCracked) {
+      if (live(car) && !car.armoredCracked) {
         // a bullet or a ram on the hull: the crew notices and bails out.
         if (opts && opts.byPlayer && !car.armoredAggroed) {
           car.armoredAggroed = true;
-          deployGuards(car, "attack");
+          deployGuards(car);
         }
         const ram = !opts || (!opts.point && !opts.crumple);   // crash path passes no point
         const scaled = amount * (ram ? TUNE.ramShrug : TUNE.bulletShrug);
         // still let the tire shot / impact decal play (cosmetic) on a tiny scale
-        return orig.call(this, car, scaled, opts);
+        return orig.call(this, car, scaled, soft(car, opts));
       }
-      return orig.call(this, car, amount, opts);
+      return orig.call(this, car, amount, soft(car, opts));
     };
     CBZ.cityDamageCar._armoredWrapped = true;
     CBZ.cityDamageCar._origArmored = orig;
@@ -673,15 +621,13 @@
     if (!car || car.armoredCracked) return;
     if (byPlayer) car._burnByPlayer = true;
     car.armoredHull -= dmg;
-    if (!car.armoredAggroed) { car.armoredAggroed = true; deployGuards(car, "attack"); }
+    if (!car.armoredAggroed) { car.armoredAggroed = true; deployGuards(car); }
     if (car.armoredHull <= 0) crackTruck(car);
-    else {
-      // a non-lethal blast still rocks it + alerts the crew — tell the player it held
-      if (CBZ.city && CBZ.city.note && byPlayer) {
-        const pct = Math.max(0, Math.round(car.armoredHull / (car.fullRoute ? TUNE.hullHp * 1.25 : TUNE.hullHp) * 100));
-        CBZ.city.note("Hull holding (" + pct + "%), hit it with more explosives.", 1.6);
-      }
-    }
+    else sprung(car, 1 - car.armoredHull / (TUNE.hullHp * (car.fullRoute ? 1.25 : 1)));
+  }
+  // it held, but its doors no longer meet: how far says how much more it will take
+  function sprung(car, k) {
+    for (const s of [1, -1]) { const g = car.group && car.group.getObjectByName(s > 0 ? "cit_door_L" : "cit_door_R"); if (g) g.rotation.set(0, -s * (0.02 + 0.10 * k) * (s > 0 ? 1 : 0.55), s * 0.02 * k); }
   }
 
   // ============================================================
@@ -727,10 +673,13 @@
 
   // (re)install both wraps — lazy, since vehicles.js/crashfx.js may load after us
   function ensureWraps() {
-    installDamageWrap();
+    installDamageWrap(); installFireWrap();
     installExplosionWrap();
   }
 
+  // opened ones nobody waits for any more: the wreck is fetched once he is far away
+  const spent = [];
+  const away = function (p) { const P = CBZ.player; return !!P && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) > TUNE.despawnFar; };
   // ---- per-frame manager ----------------------------------------------------
   CBZ.onUpdate(54.3, function (dt) {
     // fresh-run / hot-reload rewind detection (same trick explosives.js uses)
@@ -741,17 +690,20 @@
     ensureWraps();   // cheap idempotent re-check; survives load-order + hot reloads
 
     if (g.mode !== "city") {
-      if (trucks.length || loot.length) fullReset();
+      if (trucks.length || backs.length) fullReset();
       return;
     }
     if (g.state !== "playing") return;
+    for (const b of backs.slice()) tickBack(b, dt);
+    for (let i = spent.length - 1; i >= 0; i--) {
+      const c = spent[i];
+      if (c.dead || c.player || c.stolen || CBZ.cityCars.indexOf(c) < 0) spent.splice(i, 1);
+      else if (away(c.pos) && !backOf(c)) { spent.splice(i, 1); if (CBZ.cityScrapCar) CBZ.cityScrapCar(c); }
+    }
 
     // ---- spawn cadence: only while there is room for one more and the timer's up --------
     if (trucks.length < TUNE.maxAlive) {
-      // don't roll a new truck while a haul's still on the ground — and with
-      // CASH_BAGS_V1 the haul IS bags, so the same rule has to see them or a
-      // second truck rolls while the first one's money is still in the road.
-      if (loot.length === 0 && !bagsOnGround()) {
+      if (backs.every(away)) {                   // (not while one still stands open beside him with money in it)
         nextSpawnT -= dt;
         if (nextSpawnT <= 0) {
           nextSpawnT = spawnTruck() === false ? 9 : ri(TUNE.spawnEvery[0], TUNE.spawnEvery[1]);         // (no such road just now: look again soon)
@@ -763,7 +715,9 @@
       // it died/exploded through the car system (rammed off a cliff, burned out
       // before crack, reaped) → if it wasn't cracked, no haul; release the handle.
       if (t.dead || t._reap || CBZ.cityCars.indexOf(t) < 0) {
-        dropTruck(t);       // (a cracked wreck is the car system's)
+        dropTruck(t);
+      } else if (t.armoredCracked && (!backOf(t) && !t._deferred || away(t.pos))) {
+        spent.push(t); dropTruck(t);             // emptied, or left behind with what is in it: the next one may come
       } else {
         // blink the beacon
         const dress = t.group && t.group.userData && t.group.userData._armoredDress;
@@ -786,9 +740,6 @@
       }
     }
 
-    // ---- loot pickup (auto-collect on proximity) -----------------------------
-    if (loot.length) grabLoot();
-
   });
 
   // headless / debug / tool handles
@@ -797,9 +748,8 @@
     truck: function (p) { p = p || CBZ.player && CBZ.player.pos; let b = null, bd = 1e18; for (const t of trucks) { const d = p ? Math.hypot(t.pos.x - p.x, t.pos.z - p.z) : 0; if (d < bd) { bd = d; b = t; } } return b; },
     trucks: function () { return trucks.slice(); },
     spawn: spawnTruck,
-    crack: function (t) { crackTruck(t || CBZ.cityArmored.truck()); },
-    haulOnGround: function () { let s = bagsValue(); for (const l of loot) s += l.amount; return s; },
-    bagged: bagsLive,
+    make: makeTruck, open: openBack, crack: function (t) { crackTruck(t || CBZ.cityArmored.truck()); },
+    back: function (t) { return t ? backOf(t) : backs[backs.length - 1] || null; }, take: loadFrom,
     active: function () { return trucks.length > 0; },
     _tune: TUNE,
   };

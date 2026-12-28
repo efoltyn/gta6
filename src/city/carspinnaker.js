@@ -222,6 +222,7 @@
     // on the board that runs from door to door (the room's own band: bandH) two rails, three dials
     const y0 = yd - 0.231, y1 = yd - 0.066, X = thin ? [-1, -0.7, 0.7, 1] : [-1, -0.92, -0.8, -0.6, 0.6, 0.8, 0.92, 1]; for (const y of [y0, y1]) for (let i = 0; i + 1 < X.length; i++) { const at = (u) => V(u * (hw + 0.018), y, z + 0.045 * Math.pow(Math.abs(u), 5)); B.bar(C.bright, at(X[i]), at(X[i + 1]), 0.006, 0.010, AFT); }
     dial(B, G, C, V(W.x + 0.086, Y - 0.056, z - 0.002), 0.066, "rpm", 8, n); dial(B, G, C, V(W.x - 0.086, Y - 0.056, z - 0.002), 0.066, "speed", 8, n); dial(B, G, C, V(W.x - 0.205, Y - 0.072, z - 0.002), 0.036, "fuel", 4, n);
+    if (!thin) K.figures(G, "spinnaker-figures", "#14233c", [{ o: V(W.x + 0.086, Y - 0.056, z - 0.0046), r: 0.066, text: ["0", "1", "2", "3", "4", "5", "6", "7", "8"], what: "RPM x1000" }, { o: V(W.x - 0.086, Y - 0.056, z - 0.0046), r: 0.066, text: ["0", "20", "40", "60", "80", "100", "120", "140", "160"], what: "MPH" }, { o: V(W.x - 0.205, Y - 0.072, z - 0.0046), r: 0.036, text: ["E", "", "1/2", "", "F"], what: "FUEL" }]);
     // THE CLOCK: its face cut on a rose engine, so it shimmers when one leans
     { const o = V(-0.045, Y - 0.070, z - 0.004), r = 0.062, m = thin ? 18 : 48; B.lathe(C.bright, o, AFT, [[r * 1.22, 0], [r * 1.20, 0.014], [r * 1.05, 0.019], [r * 0.99, 0.008]], n); if (!thin) for (let i = 0; i < 60; i++) { const a = i / 60 * 6.28319; B.bar(C.steel, V(o[0] + Math.cos(a) * r * 1.215, o[1] + Math.sin(a) * r * 1.215, o[2] - 0.004), V(o[0] + Math.cos(a) * r * 1.215, o[1] + Math.sin(a) * r * 1.215, o[2] - 0.013), 0.0022, 0.0022, UP); }
       const q = (a, k, h) => V(o[0] + Math.sin(a) * r * k, o[1] + Math.cos(a) * r * k, o[2] - (h || 0.002)); for (let i = 0; i < m; i++) { const a = i / m * 6.28319, b = (i + 1) / m * 6.28319, c = (i + 0.5) / m * 6.28319; B.tri(i & 1 ? C.roseA : C.roseB, q(c, 0), q(a, 0.60), q(b, 0.60), AFT); B.quad(i & 1 ? C.roseB : C.roseA, q(a, 0.60), q(b, 0.60), q(b, 0.72), q(a, 0.72), AFT); B.quad(C.ivory, q(a, 0.72), q(b, 0.72), q(b, 1), q(a, 1), AFT); }
@@ -257,11 +258,7 @@
     const t = CBZ.carLidOpenT ? CBZ.carLidOpenT(car) : 0; if (t === u.t) return; u.t = t; u.stage.visible = t > 0.02;
     const up = ease((t - 0.45) / 0.35), open = ease((t - 0.70) / 0.30); u.pole.position.y = lerp(0.62, 2.05, up); u.pole.scale.y = lerp(0.20, 1, up); u.can.scale.set(lerp(0.05, 1, open), lerp(1.7, 1, open), lerp(0.05, 1, open)); u.can.visible = up > 0.05;
   }
-  let when = -1, hour = 12;
-  function live(pit, car) {
-    const u = pit.userData; if (!u.h) u.h = ["rpm", "speed", "fuel", "h", "m"].map((k) => pit.getObjectByName("hand_" + k)); if (!u.h[0]) return; const now = CBZ.now || 0; if (now !== when) { when = now; hour = CBZ.clock ? CBZ.clock.hour() : 12; } u.h[3].rotation.z = (hour % 12) / 12 * 6.28319; u.h[4].rotation.z = (hour % 1) * 6.28319; if (!car) return;
-    const F = CBZ.vehicleFuel ? CBZ.vehicleFuel(car) : null, full = F && (F.capacity || F.max || 60), runs = !!car.player || (car.v || 0) !== 0, T = [runs ? 0.10 + clamp(car._rev || 0, 0, 1) * 0.80 : 0, clamp(Math.abs(car.v || 0) / 80, 0, 1), F && full ? (F.litres != null ? F.litres : full) / full : 0.7]; for (let i = 0; i < 3; i++) u.h[i].rotation.z = -(2.36 - clamp(T[i], 0, 1) * 4.712);
-  }
+  const live = (pit, car) => K.readHands(pit, car, { rpm: 8, speed: 160 });
 
   /* ---- THE WHEEL: nine sails round a hub, polished, and a white wall. The dark hulls were
      ordered without it. */

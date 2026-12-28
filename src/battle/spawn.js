@@ -39,7 +39,10 @@ function gunChoiceAt(team, i) {
   const s = segOf(team, i), w = (s && s.gun) || (team === "red" ? SET.redW : SET.blueW), C = CBZ.countries;
   if (!C || w === "fists") return w;
   const nat = nationOf(team), own = C.ancient(nat);
-  return own ? own.sword : w === "gladius" ? (C.rifle(nat) || { gun: "ak47" }).gun : w;
+  if (own) return own.sword;
+  // (one special forces man in eight is the shield man: a pistol, and the ballistic shield that goes with it, men.js)
+  if (i % 8 === 3 && CBZ.riotShield && w !== "sniper" && w !== "lmg" && w !== "bazooka" && w !== "glauncher" && trainAt(team, i) === "swat" && !HOST.water) return "sidearm";
+  return w === "gladius" ? (C.rifle(nat) || { gun: "ak47" }).gun : w;
 }
 /* A body that belongs to a booked force carries the force and its order
    (ai/orders.js reads m.order); a hold, move or withdrawal puts it on the

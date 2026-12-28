@@ -60,6 +60,8 @@ const ARMOURY = [
   "world/hull_loft.js",        // the game's own lofted boat hulls (OPEN WATER's fleet)
   "city/flags.js",             // the one flag system: an army fights under its nation's flag
   "world/textures_surface.js", // groundTurf: the one grass shader (OPEN FIELDS' pasture)
+  "world/dunes.js",            // the shape of a dune, and
+  "world/sand_look.js",        // the one sand (THE ERG)
   // BATTLE PHYSICS (src/battle/physics.js) reuses two engine blocks rather
   // than growing its own: a hull that runs a man down drives his ragdoll
   // with its real profile (carstrike, on the ragdoll pack's solver), and a

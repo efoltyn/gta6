@@ -199,8 +199,40 @@
       if (F.well) F.well.visible = !open; if (show && (!F.on || F.stage !== st)) { if (F.on) v.remove(F.on); const m = engineFor(H, style, st); F.on = m ? m.clone() : null; F.stage = st; if (F.on) { F.on.name = "hero_engine"; F.on.userData.engineBay = true; v.add(F.on); } } else if (!show && F.on) { v.remove(F.on); F.on = null; F.stage = -1; }
     }
   }
-  let tendT = 0; if (CBZ.onUpdate) CBZ.onUpdate(37.94, function (dt) { for (const c of alive) { const F = c._hero, H = F && F.pit && HERO[c.group && c.group.userData.carStyle]; if (H && H.sway) H.sway(F.pit, c, dt); if (H && H.live && c.player) H.live(F.pit, c); }      // (whoever drives sees its needles move, not step)
+  let tendT = 0; if (CBZ.onUpdate) CBZ.onUpdate(37.94, function (dt) { for (const c of alive) { const F = c._hero, H = F && F.pit && HERO[c.group && c.group.userData.carStyle]; if (H && H.sway) H.sway(F.pit, c, dt); if (H && H.live) H.live(F.pit, c.player ? c : null); }      // (a clock is right for anybody; whoever drives sees its needles move, not step)
     if ((tendT -= dt) > 0 || !CBZ.camera) return; tendT = 0.25; tend(CBZ.camera.position); });
 
-  CBZ.carBench = { P: P, line: line, lerp: lerp, clamp: clamp, ease: ease, V: V, sub: sub, add: add, cross: cross, dot: dot, unit: unit, mixV: mixV, Bench: Bench, comb: comb, flip: flip, orderRing: orderRing, round: round, seam: seam, strip: strip, pocket: pocket, atY: atY, std: std, flat: flat, dye: dye, chrome: chrome, bright: bright, tone: tone, metal: metal, lacquer: lacquer, matte: matte, phone: PHONE, lens: lensMat, glint: glintMat, tend: tend };
+  /* THE HANDS OF A DIAL A CAR'S OWN FILE DRAWS. Each is a group called hand_ and what it reads: h and m the time (CBZ.clock); fuel, water, oil,
+     boost, rpm and speed the car, off the one reading of it (city/cardash.js). Nought stands at his lower left, all of it at his lower right;
+     top says where the figures of rpm (thousands) and speed (mph) end. readHands is a hero's live().
+     clockHands lays them on a dial at o that looks along n (back at the seats): [length, width, how far off o] each, with a tail behind the pin. */
+  function clockHands(G, mat, o, n, tail, two, names) {
+    two.forEach(([len, w, off], i) => { const b = new Bench(), g = new THREE.Group(), p = add(o, n, off); b.bar(mat, V(0, -tail, 0), V(0, len, 0), w, 0.0012, [0, 0, 1]); b.hang(g); g.name = "hand_" + (names || ["h", "m"])[i]; g.position.set(p[0], p[1], p[2]); g.rotation.x = Math.atan2(n[1], -n[2]); G.add(g); });      // (no half turn: a clone keeps the turn as a quaternion, and read back that one comes out upside down)
+  }
+  const PART = {
+    fuel: (s) => (s.on ? s.fuel : 0), water: (s) => (s.on ? (s.temp - 40) / 90 : 0), oil: (s) => (s.run ? s.oil * (0.24 + 0.5 * clamp((s.rpm - 600) / 3400, 0, 1)) : 0),
+    boost: (s) => (s.run ? 0.76 * s.thr * clamp((s.rpm - 1100) / Math.max(1, s.red * 0.8 - 1100), 0, 1) : 0), rpm: (s, top) => s.rpm / 1000 / (top || 8), speed: (s, top) => s.mph / (top || 160),
+  };
+  function readHands(pit, car, top) {
+    const u = pit.userData; if (!u.handsOf) { u.handsOf = []; pit.traverse((o) => { if (o.name.slice(0, 5) === "hand_") u.handsOf.push(o); }); }
+    const H = CBZ.clock.hands(); let s = null;
+    for (const g of u.handsOf) {
+      const k = g.name.slice(5), f = PART[k]; if (f && !s) s = car && CBZ.carDash ? CBZ.carDash.read(car) : null; if (f && !s) continue;
+      const a = f ? clamp(f(s, top && top[k]), 0, 1) * 4.712 - 2.356 : k === "h" ? H.h : H.m; g.rotation.z = f ? g.rotation.z + (a - g.rotation.z) * 0.35 : a;
+    }
+  }
+  // the figures on such a dial: list of { o, r, text }, o the middle of a face that looks aft. They are printed, all on one small sheet
+  const prints = new Map();
+  function figures(G, name, ink, list) {
+    const n = list.length, S = CBZ.isMobileDevice ? 128 : 256; let m = prints.get(name);
+    if (!m) {
+      const c = document.createElement("canvas"); c.width = S * n; c.height = S; const x = c.getContext("2d"); x.fillStyle = ink; x.textAlign = "center"; x.textBaseline = "middle";
+      list.forEach((d, i) => { x.font = "700 " + Math.round(S * 0.085) + "px 'Helvetica Neue', Arial, sans-serif"; d.text.forEach((t, j) => { const a = 2.356 - j / (d.text.length - 1) * 4.712; x.fillText(t, S * (i + 0.5) - Math.sin(a) * S * 0.31, S * 0.5 - Math.cos(a) * S * 0.31); }); x.font = "600 " + Math.round(S * 0.062) + "px 'Helvetica Neue', Arial, sans-serif"; x.fillText(d.what, S * (i + 0.5), S * 0.80); });
+      const t = new THREE.CanvasTexture(c); t.anisotropy = 4; m = new THREE.MeshLambertMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }); m.name = "hero-" + name; m._shared = true; prints.set(name, m);
+    }
+    const pos = [], nor = [], uv = [], idx = []; list.forEach((d, i) => { const k = i * 4; for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { pos.push(d.o[0] + (0.5 - u) * 2 * d.r, d.o[1] + (v - 0.5) * 2 * d.r, d.o[2]); nor.push(0, 0, -1); uv.push((i + u) / n, v); } idx.push(k, k + 1, k + 2, k, k + 2, k + 3); });
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); const q = new THREE.Mesh(g, m); q.castShadow = false; q.userData.noSeal = true; q.renderOrder = 1; G.add(q);
+  }
+
+  CBZ.carBench = { clockHands: clockHands, readHands: readHands, figures: figures, P: P, line: line, lerp: lerp, clamp: clamp, ease: ease, V: V, sub: sub, add: add, cross: cross, dot: dot, unit: unit, mixV: mixV, Bench: Bench, comb: comb, flip: flip, orderRing: orderRing, round: round, seam: seam, strip: strip, pocket: pocket, atY: atY, std: std, flat: flat, dye: dye, chrome: chrome, bright: bright, tone: tone, metal: metal, lacquer: lacquer, matte: matte, phone: PHONE, lens: lensMat, glint: glintMat, tend: tend };
 })();

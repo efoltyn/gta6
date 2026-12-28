@@ -1047,7 +1047,8 @@
     k.box(xm, fy + 1.04, 0.24, 0.48, 0.28, 0.36, 0x2b2f33);
     k.box(xm - 0.06, fy + 1.04, 0.422, 0.3, 0.2, 0.006, 0x101214, "gloss");
     k.box(xm + 0.18, fy + 1.04, 0.422, 0.08, 0.22, 0.006, 0x3a3f45);
-    k.box(xm + 0.18, fy + 1.1, 0.426, 0.05, 0.02, 0.004, 0x7fd6a0, "glow");
+    k.box(xm + 0.17, fy + 1.1, 0.426, 0.12, 0.045, 0.004, 0x101214);                    // its clock
+    k.hang(fy + 1.1, Object.assign(k.world(xm + 0.17, 0.4295), { face: CBZ.clock.digits(0x7fd6a0), w: 0.11 }));
     const xk = xb + 0.2;
     k.cyl(xk, fy + 1.0, 0.3, 0.07, 0.085, 0.2, 0xd8dadc, "metal");
     k.torus(xk + 0.1, fy + 1.0, 0.3, 0.05, 0.01, 0x1b1d21, "solid", 0, 0, 0, null, 10);

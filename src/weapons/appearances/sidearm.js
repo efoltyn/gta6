@@ -330,56 +330,6 @@
     return place(ctx, parent, geo, material, x, y, z, o.rx, o.ry, o.rz);
   }
 
-  /* A BENT BAR: a section carried along a path in the side view. `path` is
-     [[forward, up, half width across, half height], ...]; `sides` 6 is hex
-     stock, 10 and more round. Closed at both ends. */
-  function bar(ctx, parent, key, path, sides, material, o) {
-    o = o || {};
-    const THREE = ctx.THREE;
-    const geo = cachedGeo("bar:" + key, function () {
-      const ring = path.map(function (p, i) {
-        const a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, tx = (b[0] - a[0]) / l, ty = (b[1] - a[1]) / l, R = [];
-        for (let k = 0; k < sides; k++) { const q = (k + 0.5) / sides * Math.PI * 2, w = Math.cos(q) * p[2], h = Math.sin(q) * p[3]; R.push([w, p[1] + tx * h, -(p[0] - ty * h)]); }
-        return R;
-      });
-      const v = [], tri = function (a, b, c) { v.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); };
-      for (let i = 0; i + 1 < ring.length; i++) for (let k = 0; k < sides; k++) { const n = (k + 1) % sides, A = ring[i], B = ring[i + 1]; tri(A[k], B[n], A[n]); tri(A[k], B[k], B[n]); }
-      const F = ring[0], L = ring[ring.length - 1]; for (let k = 1; k + 1 < sides; k++) { tri(F[0], F[k], F[k + 1]); tri(L[0], L[k + 1], L[k]); }
-      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(v), 3));
-      softNormals(g); flatUV(g);
-      return g;
-    });
-    return place(ctx, parent, geo, material, o.x, o.y, o.z, o.rx, o.ry, o.rz);
-  }
-
-  /* A BLADE. `secs` run from the guard to the point: [forward, spine, grind
-     line, edge, half thickness at the spine, at the grind line (same if left
-     out)]. The flat and the ground strip meet in the grind line and are two
-     meshes, `flat` and `honed`, so the edge is bright all along and nothing
-     lies over anything. For a two-edged blade call it twice, the spine at the
-     middle, the second time upside down. */
-  function blade(ctx, parent, key, secs, flat, honed) {
-    const THREE = ctx.THREE, make = function (part) {
-      return cachedGeo("blade" + part + ":" + key, function () {
-        const v = [], quad = function (a, b, c, d, s) { for (const q of s > 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c]) v.push(q[0], q[1], -q[2]); };
-        const down = secs[0][3] < secs[0][1] ? 1 : -1;
-        for (let i = 0; i + 1 < secs.length; i++) {
-          const A = secs[i], B = secs[i + 1], wa = A[5] == null ? A[4] : A[5], wb = B[5] == null ? B[4] : B[5];
-          for (const s of [-1, 1]) {
-            if (part) quad([s * wa, A[2], A[0]], [s * 0.0002, A[3], A[0]], [s * 0.0002, B[3], B[0]], [s * wb, B[2], B[0]], -s * down);
-            else quad([s * A[4], A[1], A[0]], [s * wa, A[2], A[0]], [s * wb, B[2], B[0]], [s * B[4], B[1], B[0]], -s * down);
-          }
-          if (!part) quad([-A[4], A[1], A[0]], [A[4], A[1], A[0]], [B[4], B[1], B[0]], [-B[4], B[1], B[0]], -down);
-        }
-        const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(v), 3));
-        softNormals(g); flatUV(g);
-        return g;
-      });
-    };
-    place(ctx, parent, make(1), honed, 0, 0, 0);
-    return place(ctx, parent, make(0), flat, 0, 0, 0);
-  }
-
   /* SCREW AND PIN HEADS on both flanks, all of one gun's in one mesh. `list`
      is [[forward, up, radius, half width of the part there, slot], ...]; a
      slot is cut as a dark bar over the head. Phones leave them out. */
@@ -450,45 +400,24 @@
     return pts;
   }
 
-  /* THE FIRING HAND, CLOSED ON THIS GUN'S GRIP. systems/fphands.js's one
-     hand, GRASPED onto the grip that is actually modelled here instead of a
-     fixed "pistol" pose (the old table pose buried the fingers in a fat grip
-     and left them floating beside a thin one, and sized the hand per gun, so
-     the same hand shrank 22% when you swapped a pistol for the shotgun).
-
+  /* THE FIRING HAND'S GRIP: a record on the gun (userData.fireGrip), and the
+     hand that is drawn on it down your own lens.
        at      [y, z] of the top centre of the grip (model units)
        rake    grip angle back from vertical (radians)
        gripW   side-to-side width of the grip, gripD front-to-back depth
        trigger [y, z] of the trigger blade
-
-     The hand is ONE size on every gun: GUN_K model units per real metre (the
-     appearances are ~1.6-2.3x real; 2.0 is their middle), divided by the
-     parent's own scale (the taser builds inside a 0.82 group). The palm lies
-     flush on the right panel with the web as high as the tang allows, the
-     index knuckle level with the trigger, three fingers close round the
-     front strap until they touch it, the index finger's pad lands on the
-     trigger's face and the thumb wraps the back strap and rides forward along
-     the left flank. The hand's origin is the WRIST; it is flagged
-     userData.fpGripHand and carries userData.foreLocal (the straight-wrist
-     line) so fpsmode grows a forearm out of it that cannot kink the wrist. */
-  const GUN_K = 2.0;
+       long    a shouldered gun: the forearm climbs to the grip from below
+       stock   the grip is the wrist of a stock: the thumb goes over it
+     Whoever holds the gun closes a hand on it with systems/fphands.js
+     fireGraspSpec: fpsmode.js fitOffHand (the mesh made here), or the body in
+     third person (actorweapons.js CBZ.gunHold). */
   function hand(ctx, parent, h) {
-    // THE GRIP IS PART OF THE GUN even when no hand is drawn on it: a body
-    // that holds this prop in third person (systems/gunhands.js CBZ.gunHold)
-    // closes its OWN hand on exactly this grip, so the spec rides the model.
     if (parent && parent.userData) parent.userData.fireGrip = h;
-    // a rack/shop display has no hand; a caller whose rig draws its own
-    // hands (NPC props) passes ctx.noHand
-    if (ctx.display || ctx.noHand || !ctx.mat.skin) return null;
-    const FPH = CBZ.fpHands;
-    if (!FPH || !FPH.fireGraspSpec) return null;
-    const k = GUN_K / ((parent && parent.scale && parent.scale.x) || 1);
-    // the recipe is fphands' (fireGraspSpec): a body holding this gun in third
-    // person (actorweapons.js CBZ.gunHold) closes its hand by the same one
-    const spec = FPH.fireGraspSpec(h, k);
-    const hd = FPH.graspHand(parent, spec, ctx.mat.skin);
+    // no hand on a shop's rack, on a gun a body holds, or without skin to make it of
+    if (ctx.display || ctx.noHand || !ctx.mat.skin || !CBZ.fpHands) return null;
+    const hd = CBZ.fpHands.makeHand(1, "relaxed", ctx.mat.skin);
     hd.userData.fpGripHand = true;
-    hd.userData.foreLocal = new ctx.THREE.Vector3(0, 0, 1);                // a straight wrist
+    parent.add(hd);
     return hd;
   }
 
@@ -676,6 +605,7 @@
         if (U) geo.setAttribute("uv", new THREE.BufferAttribute(U, 2));
         geo.computeBoundingBox(); geo.computeBoundingSphere();
         geo._shared = true;
+        geo.userData.parts = list.map(function (o) { return { g: o.geometry, m: o.matrix.clone() }; });     // what it was made of (fphands solidsOf: a hand closes on the parts)
         merged.push({ geo: geo, material: material });
       });
       BAKED.set(sig, merged);
@@ -738,8 +668,6 @@
       prof: function (parent, key, outlines, width, material, o) { return prof(ctx, parent, key, outlines, width, material, plain ? Object.assign({}, o, { bevel: 0 }) : o); },
       tube: function (parent, rF, rB, len, segs, material, x, y, z) { return tube(ctx, parent, rF, rB, len, few(segs), material, x, y, z); },
       lathe: function (parent, key, pts, segs, material, x, y, z, o) { return lathe(ctx, parent, key, pts, few(segs), material, x, y, z, o); },
-      bar: function (parent, key, path, sides, material, o) { return bar(ctx, parent, key, path, sides, material, o); },
-      blade: function (parent, key, secs, flat, honed) { return blade(ctx, parent, key, secs, flat, honed); },
       heads: function (parent, key, list, material, dark) { return heads(ctx, parent, key, list, material, dark); },
       fine: FINE,
       seg: function (n) { return FINE ? n : Math.max(6, Math.round(n * 0.6)); },      // facets round a turned part

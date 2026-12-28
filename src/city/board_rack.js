@@ -58,7 +58,7 @@
   }
   function over() {
     const h = hunt; hunt = null; if (!h) return;
-    if (h.arm) h.arm.parent && h.arm.parent.remove(h.arm);
+    if (h.arm) { if (CBZ.carry && h.p.char) CBZ.carry.drop(h.p.char, h.arm, { leave: true }); if (h.arm.parent) h.arm.parent.remove(h.arm); }
     h.p.baseSpeed = h.base; if (h.aggr != null) h.p.aggr = h.aggr; if (h.p.dead) return;
     if (h.post) h.p.staffPost = h.post; if (E()) E().free(h.p);
   }
@@ -88,7 +88,8 @@
       if (d < 1.25 && !fast && Math.abs((p.pos.y || 0) - P.pos.y) < 1.6) {
         CBZ.cityEcon.take(NAME, 1); if (CBZ.cityHotDrop) CBZ.cityHotDrop(NAME, 1); if (CBZ.heldItem && CBZ.heldItem.current() === "board") CBZ.heldItem.clear();
         if (CBZ.sfx) CBZ.sfx("hit", { volume: .5 }); if (CBZ.shake) CBZ.shake(.25);
-        const G = p.char && p.char.group || p.group, m = h.arm = CBZ.createSnowboard(); m.position.set(-.33, .90, .06); m.rotation.set(.10, 0, Math.PI / 2); G.add(m);
+        const m = h.arm = CBZ.heldItem && CBZ.heldItem.thing("board");                                      // (under his arm: entities/carry.js)
+        if (m && p.char && CBZ.carry) CBZ.carry(p.char, m, { keep: true });
         home("Mine."); return;
       }
       if (h.go <= 0) { h.go = d > 12 ? .4 : .12; e.go(p, P.pos.x, P.pos.z, true); }

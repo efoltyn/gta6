@@ -8678,7 +8678,7 @@
   // slid / narrowed along its wall onto the run clear of the reserved stair
   // core and lift chase. doorNx: the door's inward x normal (0 = door on a
   // ±z wall, so the counter runs along x). Shared by city + town shops.
-  /* THE STORE'S SAFE (city/bank.js CBZ.cityStoreSafeSite): some trades keep
+  /* THE STORE'S SAFE (city/bank.js CBZ.cityStoreSafeSite): these trades keep
      a floor safe, and it is built INTO THE BACK OF THE COUNTER at the end
      away from the register: its back to the counter's front panel, its door
      to the clerk, hidden from the shop floor by the counter itself. (It used
@@ -8687,14 +8687,10 @@
      filling station always has one (in the clerk's corner,
      world/fuel_station.js), and it is the one that stocks its shelves with
      real goods (city/storegoods.js). */
-  const SAFE_TRADES = { gas: 1, store: 0.75, food: 0.55, hardware: 0.65, electronics: 0.8, drugs: 0.9, transit: 0.5, barber: 0.35, eyewear: 0.4, gym: 0.3, pharmacy: 0.7 };
+  const SAFE_TRADES = { gas: 1, store: 1, food: 1, hardware: 1, electronics: 1, drugs: 1, transit: 1, barber: 1, eyewear: 1, gym: 1, pharmacy: 1 };
   function storeSafeBehindCounter(b, lot, kind, door, ccx, ccz, cw, cd) {
-    const odds = SAFE_TRADES[kind];
-    if (!odds || !CBZ.cityStoreSafeSite || !b || !b.group) return null;
-    // (a planned parcel that says whether it keeps one is believed: moving a
-    // shop must not lose its safe to a coin on its new position)
-    if (lot.plan && lot.plan.safe != null) { if (!lot.plan.safe) return null; }
-    else if (CBZ.hash01 && CBZ.hash01(lot.cx, lot.cz, 77) > odds) return null;
+    if (!SAFE_TRADES[kind] || !CBZ.cityStoreSafeSite || !b || !b.group) return null;
+    if (lot.plan && lot.plan.safe === false) return null;
     const inx = door.nx, inz = door.nz, tx = -inz, tz = inx;
     const halfIn = (inx ? b.w : b.d) / 2, wt = b.wt != null ? b.wt : WT;
     const hLat = (inx ? cd : cw) / 2;

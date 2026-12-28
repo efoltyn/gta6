@@ -64,14 +64,15 @@ for(const fps of [30,60,120]){
    }
  }
  console.log({fps,progress:pos.z+1.8,peak,jerks,stall,closest,peakNpc});
- if(!observed){assert(pos.z>6 && pos.z<10.3);assert.equal(jerks,0);assert.equal(stall,0);assert(closest>.56);}
+ if(!observed){assert(pos.z>6 && pos.z<10.3);assert.equal(jerks,0);assert.equal(stall,0);assert(closest>.44);}      // (two trunks: 41 cm deep, 50 across)
 }
-// Promotion can also create the police line. It must keep the usual clearance.
-if(!observed) for(const variant of [{kind:"cop",_mob:1},{kind:"civilian"},{kind:"civilian",_mob:1,state:"fight"}]){
+// Promotion can also create the police line and the man who comes at you. Nobody is
+// stood in, and whoever is after you comes up to the distance a fight is had at.
+if(!observed) for(const variant of [{kind:"cop",_mob:1},{kind:"civilian"},{kind:"civilian",_mob:1,state:"fight"},{kind:"cop",_mob:1,huntPlayer:5},{kind:"civilian",_mob:1,state:"fight",char:{fightStance:true,group:{rotation:{y:0}}}}]){
  const {C,pos,ticks}=setup(["systems/spatialgrid","systems/humancontact"]);
  pos.z=0;
- const other={...variant,pos:new THREE.Vector3(0,0,.68),radius:.36};
+ const other={...variant,pos:new THREE.Vector3(0,0,.3),radius:.36},after=other.huntPlayer||other.char;
  C.cityPeds.push(other);
- ticks[38](.07);
- assert(pos.distanceTo(other.pos)>.9,"non-marchers retain standing clearance");
+ for(let i=0;i<12;i++)ticks[38](.07);
+ assert(pos.distanceTo(other.pos)>(after?.9:.44),(after?"whoever is after you keeps the fighting distance ":"nobody is stood in ")+pos.distanceTo(other.pos).toFixed(3));
 }

@@ -1116,8 +1116,8 @@
     if (c.wave && (c.st === "warn" || c.st === "spent" || c.st === "hurt" || b._lostOf)) {
       const q = Math.sin(BD.t * 6.5 + c.react * 9); TW.set(POSE.stand);
       TW[LAX] = -2.9; TW[RAX] = -2.9; TW[LAZ] = 0.32 + q * 0.34; TW[RAZ] = -0.32 + q * 0.34; TW[EL] = TW[ER] = -0.25; want = TW; w = 1;
-    } else if (c.wind > 0 && b.speed < 0.3) { c.wind -= dt; want = POSE.winded; w = 1; if (ch.body) ch.body.rotation.x += (0.7 + Math.sin(BD.t * 5.5) * 0.05 - ch.body.rotation.x) * c.aw; }
-    else if (c.stoop > 0) { c.stoop -= dt; const k = Math.sin(clamp(1 - c.stoop / 0.55, 0, 1) * Math.PI); if (ch.body) ch.body.rotation.x += (0.95 - ch.body.rotation.x) * k; want = POSE.reach; w = k; }
+    } else if (c.wind > 0 && b.speed < 0.3) { c.wind -= dt; want = POSE.winded; w = 1; if (ch.body) { ch.body.rotation.x += (0.7 + Math.sin(BD.t * 5.5) * 0.05 - ch.body.rotation.x) * c.aw; CBZ.lockCharacterHips(ch); } }
+    else if (c.stoop > 0) { c.stoop -= dt; const k = Math.sin(clamp(1 - c.stoop / 0.55, 0, 1) * Math.PI); if (ch.body) { ch.body.rotation.x += (0.95 - ch.body.rotation.x) * k; CBZ.lockCharacterHips(ch); } want = POSE.reach; w = k; }
     else if (c.flick > 0) {                                  // a handful of water at whoever he is with
       const was = c.flick; c.flick -= dt; TW.set(POSE.stand); const k = 1 - c.flick / 0.7; TW[RAX] = k < 0.45 ? 0.5 : -1.5; TW[ER] = -0.4; want = TW; w = 0.9;
       if (was > 0.36 && c.flick <= 0.36) { const y = b.group.rotation.y; splashAt(b.pos.x + Math.sin(y) * 0.8, b.pos.z + Math.cos(y) * 0.8, 5, 2); }
@@ -1163,7 +1163,7 @@
     const p = L[c.leg], len = Math.hypot(q.x - p.x, q.z - p.z) || 1, v = c.leg === 0 ? 1.5 : 1.15;
     c.at += v * dt; const k = Math.min(1, c.at / len), yaw = Math.atan2(q.x - p.x, q.z - p.z);
     place(b, p.x + (q.x - p.x) * k, p.y + (q.y - p.y) * k, p.z + (q.z - p.z) * k, c.yaw + clamp(wrap(yaw - c.yaw), -5 * dt, 5 * dt), 0, 0, dt);
-    if (near) { CBZ.animChar(b.char, v, dt); if (c.leg === 0 && b.char.body) b.char.body.rotation.x += 0.16; b._poseHeld = false; }
+    if (near) { CBZ.animChar(b.char, v, dt); if (c.leg === 0 && b.char.body) { b.char.body.rotation.x += 0.16; CBZ.lockCharacterHips(b.char); } b._poseHeld = false; }
     if (k >= 1) { c.leg++; c.at = 0; }
   };
   ACT.tower = function (b, c, dt, near) {

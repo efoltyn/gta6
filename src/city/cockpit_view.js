@@ -222,7 +222,8 @@
     if (r.spec.minimal) CBZ.airframes?.hideDeck(r.craft.group, false);
     if (r.anchor && r.root.parent !== r.anchor) r.anchor.add(r.root);
     const pilot = r.craft && r.craft.group && r.craft.group.userData && r.craft.group.userData.pilot;
-    if (pilot && r._pilotWas != null) { pilot.visible = r._pilotWas; r._pilotWas = null; }
+    // (you who got out while looking through his eyes left a second you in the seat)
+    if (pilot && r._pilotWas != null) { pilot.visible = r._pilotWas && !!CBZ.player && CBZ.player._aircraft === r.craft; r._pilotWas = null; }
     const shell = r.craft && r.craft.group && r.craft.group.userData && r.craft.group.userData.cabinShell;
     if (shell && r._shellWas != null) { shell.visible = r._shellWas; r._shellWas = null; }
   }
@@ -321,10 +322,11 @@
     if (craft.airClass === "heli") {
       // a helicopter's whole airframe buzzes at rotor rate — the single most
       // recognisable thing about sitting in one
-      amp = 0.0032 * clamp(fin(craft.rotorRate, 1), 0, 1.2) * sc;
+      amp = 0.0032 * clamp(fin(craft.rotorRate, 0) / 30, 0, 1.2) * sc;      // (it was radians a second against 1.2: a standing rotor shook as hard as a flying one)
       freq = 26;
     } else {
-      amp = 0.0011 * clamp(fin(craft.thr, 0.3), 0, 1) * sc;
+      const E = craft.group && craft.group.userData.airEngines;
+      amp = 0.0011 * (E ? clamp(E.list[0].n, 0, 1) : 0) * sc;      // (the engine's own speed: stopped, she is still)
       freq = 48;
     }
     if (S.stalled) { amp += 0.010 * sc; freq = 17; }        // the buffet is a WARNING

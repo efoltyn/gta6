@@ -199,15 +199,18 @@ export async function bootCity(opts = {}) {
     if (src) {
       const f = src.split("?")[0];
       if (opts.skip && opts.skip.test(f)) continue;
-      document.currentScript = { src: "http://localhost/" + src, getAttribute: (k) => (k === "src" ? src : null), dataset: {} };
+      document.currentScript = { src: "http://localhost/" + src, getAttribute: (k) => (k === "src" ? src : null), dataset: {}, before() {}, after() {}, remove() {} };
       const file = path.join(ROOT, f);
       if (!fs.existsSync(file)) { errors.push({ where: f, e: new Error("missing file") }); continue; }
       run(fs.readFileSync(file, "utf8"), f);
       if (f === "src/config.js" && opts.config) opts.config(sb.CBZ);
       if (f.endsWith("three.r187.js") && sb.THREE && opts.render !== true) {
         // nothing is drawn: a frame's render walk is the one cost with no answer in it
-        const RP = sb.THREE.WebGLRenderer;
-        sb.THREE.WebGLRenderer = function (o) { const r = new RP(o); r.render = function (scene, camera) { r.info.render.frame++; }; r.compile = function () { return new Set(); }; r.compileAsync = function () { return Promise.resolve(); }; return r; };
+        // (the page's own comes from tools/three/entry.js's switch, a portrait's straight from the class)
+        const T = sb.THREE, RP = T.WebGLRenderer, make = T.createRenderer;
+        const still = (r) => { r.render = function () { r.info.render.frame++; }; r.compile = function () { return new Set(); }; r.compileAsync = function () { return Promise.resolve(); }; return r; };
+        T.WebGLRenderer = function (o) { return still(new RP(o)); };
+        if (make) T.createRenderer = function (o) { return still(make.call(T, o)); };
       }
     } else run(m[2], "inline@" + m.index);
   }

@@ -88,6 +88,11 @@ function hurtMan(m, dmg, imp) {
   // a hull answers with its armour first (src/battle/vehicles.js)
   if (m && m.vehicle) { hurtVehicle(m, dmg, imp); return null; }
   if (!m || m.dead || m.fled || !(dmg > 0) || over) return null;
+  if (imp && m.char && m.char._rsh && CBZ.riotShield) {                 // (the shield on his arm: entities/shieldarm.js)
+    const at = imp.by && imp.by.pos, shot = imp.bullet || imp.kind === "bullet", bang = imp.cause === "bomb" || imp.cause === "explosion";
+    if (shot || bang) dmg *= CBZ.riotShield.against(m, bang && imp.fromX != null ? imp.fromX : at ? at.x : imp.fromX, bang && imp.fromZ != null ? imp.fromZ : at ? at.z : imp.fromZ, shot ? "shot" : "explosion", imp.by, { wkey: imp.wid || (imp.by && imp.by.wid) });
+    if (!(dmg > 0)) return null;
+  }
   let res = null;
   const kind = hitKind(imp);
   if (kind && !m.beast && CBZ.armour) {

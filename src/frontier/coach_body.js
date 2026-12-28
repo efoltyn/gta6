@@ -24,7 +24,7 @@
   const S={
     kind:"coach",L:M.L,hw:M.hw,y0:.42,belt:M.belt,head:M.head,yr:2.70,top:M.top,crown:.06,rF:.5,rB:.34,lean:.30,bow:.10,zF:M.zF,zR:[M.zR],R:M.R,Ra:.60,floor:M.floor,ceil:2.42,height:M.top+.16,rows:M.rows+1,plateY:.80,plateOff:.03,lining:LINING,
     doors:[{side:-1,z0:M.door[0],z1:M.door[1]}],windows:{L:[[3.5,4.86]].concat(panes),R:[[2.5,3.84]].concat(panes.slice(1))},
-    screen:{half:1.0,y0:1.62,y1:2.46,split:true},cornerPane:true,back:{half:.82,y0:1.86,y1:2.42},mirror:{y:2.42},wheel:{y:1.86,z:4.70,r:.23,rake:.9},dash:{z:4.86,y:1.78},
+    screen:{half:1.0,y0:1.62,y1:2.46,split:true},cornerPane:true,back:{half:.82,y0:1.86,y1:2.42},mirror:{y:2.42},wheel:{y:1.86,z:4.70,r:.23,rake:.9},dash:{z:4.86,y:1.78},board:{y:1.90,z:4.84,w:.32,rx:.45},
     strips:[[-.09,.09,-4.9,3.4]],seats,dress,
     mats:K=>{const green=K.paintMat("coach",0x2f5a4c,{metalness:.2,roughness:.4,envMapIntensity:.8}),cream=K.sharedMat("coach-cream",0xded5ba);return{high:cream,post:cream,bright:K.chromeMat(),coats:[[1.08,green],[1.15,cream],[9,green]]};},
   };
@@ -71,7 +71,7 @@
       if(q.window){D.box(room,q.side*.24,q.side*1.18,1.28,1.32,q.z-.04,q.z,STEEL);D.box(room,q.side*.22,q.side*.255,1.62,1.655,q.z-.22,q.z+.18,DARK);}
     }
     // ---- where he drives: the board, its dials, the wheel; the gangway's side of it is lower
-    D.rbox(room,.12,1.02,1.30,1.62,4.84,5.30,.06,DARK);D.rbox(room,.38,1.06,1.55,1.80,4.86,5.08,.05,0x1b1e20);D.rbox(room,-1.0,.12,1.36,1.58,4.95,5.30,.05,DARK);for(const [x,c] of [[.58,0xd8cfae],[.86,0xd8cfae],[.72,0xd8cfae]])D.box(room,x-.055,x+.055,1.66,1.77,4.852,4.857,c,"xXyYZ");
+    D.rbox(room,.12,1.02,1.30,1.62,4.84,5.30,.06,DARK);D.rbox(room,.38,1.06,1.55,1.80,4.86,5.08,.05,0x1b1e20);D.rbox(room,-1.0,.12,1.36,1.58,4.95,5.30,.05,DARK);
     B.steer(.72,1.86,4.70,.23,.9);D.rod(room,[[.38,M.floor,4.55],[.38,1.62,4.50]],.014,STEEL,6);D.rbox(room,.35,.41,1.60,1.68,4.47,4.53,.02,DARK);
     // ---- the door: one leaf of glass in a green frame, it goes back along the flank (coach.js slides this group)
     { const g=new THREE.Group(),E=B.pen(),z0=d0+.02,z1=d1-.02,X=-hw+.03,p=(m,y0,y1,a,b,t)=>E.rbox(m,X-(t||.05)/2,X+(t||.05)/2,y0,y1,a,b,.012);
