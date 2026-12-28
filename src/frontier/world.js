@@ -232,13 +232,20 @@
      { e, s }  WHERE A PLACE WOULD LIE if the lines were still straight: e, how far east it is by its rain (desert from 1650), s, how
                far north by its cold (snow under -2000). Whatever used to ask x or z for the weather asks these.              */
   const CLIM={e:0,s:0};
-  F.climate=(x,z)=>{
-    const w=noise(x+3100,z-900,1350)-.5,q=noise(x-700,z+2300,560)-.5,f=noise(x+77,z-41,190)-.5,sea=1-smooth(coast(x,z)/520);
+  F.climate=(x,z,edge=coast(x,z))=>{
+    const w=noise(x+3100,z-900,1350)-.5,q=noise(x-700,z+2300,560)-.5,f=noise(x+77,z-41,190)-.5,sea=1-smooth(edge/520);
     CLIM.e=x+(z-560)*.17+760*w+430*q+120*f-260*sea-150*smooth(1-abs(z+1650)/700);
     const crest=z+2380+310*sin(x/770)+180*cos(x/350),in_=smooth((x+3500)/900)*smooth((3300-x)/900);
     CLIM.s=mix(z,crest-2050,in_*.72)+330*q+130*f+190*sea*(z>-3300?1:.2)+520*smooth((CLIM.e-1750)/350)*smooth((-z-900)/500);      // (the driest corner, behind the range's east end: no snow falls there, and the sand goes on to its foot)
     // (a town was drawn for one weather: it keeps it to its last house)
-    for(let i=0;i<F.places.length;i++){const p=F.places[i],d=Math.hypot(x-p[1],z-p[2]);if(d<760){const k=1-smooth((d-360)/400);CLIM.e=mix(CLIM.e,p[1]+(i===11?700:i===16?0:0),k);CLIM.s=mix(CLIM.s,p[2],k);}}
+    // The terrain asks at every survey point. Only towns inside this
+    // envelope can influence the sample, and their order stays the same.
+    for(let i=0;i<F.places.length;i++){
+      const p=F.places[i],dx=x-p[1];if(abs(dx)>=760)continue;
+      const dz=z-p[2];if(abs(dz)>=760)continue;
+      const d=Math.hypot(dx,dz);if(d>=760)continue;
+      const k=1-smooth((d-360)/400);CLIM.e=mix(CLIM.e,p[1]+(i===11?700:0),k);CLIM.s=mix(CLIM.s,p[2],k);
+    }
     if(x>5000)CLIM.e=mix(CLIM.e,700,F.greenIsle(x,z));                                                       // (the isle off the desert is green)
     return CLIM;
   };
@@ -254,8 +261,14 @@
   function clearance(x,z) {
     let dist=F.roadGap(x,z);
     // (a town with streets of its own keeps the hills at its back doors: towns.js)
-    F.places.forEach(([,u,v],i)=>{if(max(abs(x-u),abs(z-v))-(F.townSpan?F.townSpan(i):420)<dist){if(!i||!F.hasLayout?.(i))dist=min(dist,max(abs(x-u),abs(z-v))-180);if(F.hasLayout?.(i))dist=min(dist,F.townReach(i,x,z,dist));}});
-    for(const [u,v] of Object.values(F.government))dist=min(dist,max(abs(x-u)-175,abs(z-v)-190));
+    for(let i=0;i<F.places.length;i++){
+      const p=F.places[i],gap=max(abs(x-p[1]),abs(z-p[2]));
+      if(gap-(F.townSpan?F.townSpan(i):420)>=dist)continue;
+      const own=F.hasLayout?.(i);
+      if(!i||!own)dist=min(dist,gap-180);
+      if(own)dist=min(dist,F.townReach(i,x,z,dist));
+    }
+    for(const k in F.government){const p=F.government[k];dist=min(dist,max(abs(x-p[0])-175,abs(z-p[1])-190));}
     for(const p of F.plots)dist=min(dist,max(abs(x-p.x),abs(z-p.z))-40);
     // (ground kept for a camp or a base is level in its middle, the dunes left standing round it: places.js F.reserved)
     for(const q of F.reserved||[])if(q.flat)dist=min(dist,q.hx?max(abs(x-q.x)-q.hx,abs(z-q.z)-q.hz)-13:Math.hypot(x-q.x,z-q.z)-q.flat+11);                      // (24 m past it: the heights between two points of the grid are a slope)
@@ -313,7 +326,7 @@
     const reach=farOff(x,z);
     const k=smooth((reach-35)/160)*smooth(edge/100),hill=(F.knollAt?F.knollAt(x,z)*smooth((reach-38)/75):0)+(F.rennerRim?F.rennerRim(x,z):0)+(F.vaneRock?F.vaneRock(x,z):0);
     if(!k)return hill;
-    const cl=F.climate(x,z),e=cl.e,cold=cl.s;if(D&&e>1500)dunes(e,cold,reach,edge,x,z);
+    const cl=F.climate(x,z,edge),e=cl.e,cold=cl.s;if(D&&e>1500)dunes(e,cold,reach,edge,x,z);
     const hills=4+30*noise(x,z,480)+5*noise(x,z,110),floor_=3+6*noise(x,z,320);          // (floor_: what the dunes stand on, a gravel plain that hardly rolls)
     return hill+k*mix(hills,floor_,smooth((e-1050)/600)*(1-smooth((-cold-1400)/400)));
   }
@@ -325,7 +338,14 @@
        F.range()       the range: .at(x, z, out) -> out.h, .rock, .scree, .flow                                             */
   const RX=-3600,RZ=-4000,RW=6800,RD=3200,HORNS=[[-1500,-1830,1,330],[-1090,-2060,.75,260],[-655,-2255,.95,300],[-700,-1690,.8,280],[-1990,-2330,.7,280],[-1850,-1560,.5,240],
     [520,-2300,.8,260],[900,-1990,.9,300],[1480,-2130,.8,280],[1960,-2290,.85,300],[720,-3330,.5,240],[1330,-3380,.55,240],[1760,-3420,.4,220]];
-  const horn=(x,z)=>{let m=0;for(const [a,b,s,r] of HORNS){const d=((x-a)*(x-a)+(z-b)*(z-b))/(r*r);if(d<2.5){const v=s*Math.exp(-d*1.6);m+=v-m*v;}}return m;};
+  const horn=(x,z)=>{
+    let m=0;
+    for(const h of HORNS){
+      const dx=x-h[0],dz=z-h[1],d=(dx*dx+dz*dz)/(h[3]*h[3]);
+      if(d<2.5){const v=h[2]*Math.exp(-d*1.6);m+=v-m*v;}
+    }
+    return m;
+  };
   const beds=(x,z)=>x*.21-z*.12+40*C.mtnGrain(x,z,300,9);
   // where the rock is broken: straight lines across the range, some of them through a crest. Water finds them, and they are its gullies
   function broken(x,z){
@@ -389,7 +409,7 @@
       granite:new THREE.Color(0x4a4946),graniteDark:new THREE.Color(0x1e2326),alpine:new THREE.Color(0x5a5349),
       scree:new THREE.Color(0x6d6659),snow:new THREE.Color(0xf4f6f8),coldSnow:new THREE.Color(0xd2dde2),
       shadeSnow:new THREE.Color(0xbac9d0),rc:new THREE.Color(),sc:new THREE.Color()});
-    const cl=F.climate(x,z),east=cl.e,north=smooth((-cl.s-1730+230*n)/590);
+    const edge=coast(x,z),cl=F.climate(x,z,edge),east=cl.e,north=smooth((-cl.s-1730+230*n)/590);
     // lowland: forest in the hollows of the mottle, meadow on the open ground
     col.copy(P.forest).lerp(P.meadow,smooth((n-.22)/.5));
     const sand=1-F.greenIsle(x,z);                                              // (Port Dawn lies off the desert, and rain falls on it)
@@ -435,7 +455,7 @@
       }
     }
     // the beach
-    return col.lerp(P.beach,1-smooth(coast(x,z)/70));
+    return col.lerp(P.beach,1-smooth(edge/70));
   }
   // relief terms off any height sampler (the map's; the mesh has its own grid)
   function relief(x,z,y,out){
@@ -709,6 +729,34 @@
     set("position",Float32Array,P,3,false);set("normal",Int16Array,N,4,true);set("color",Uint8Array,C4,4,true);set("aHor",Uint8Array,Ho,4,true);g.setIndex(I);
     const m=new THREE.Mesh(g,mat);m.receiveShadow=true;m.userData.terrain=true;m.name="Frontier land";return m;
   }
+  // Frontier's old survey cache covers the mountains only. On the plains
+  // a returning player still paid for the coast, climate, ground clearance,
+  // albedo and dune seeds at every grid point. Reuse only those exact
+  // samples. Dune edge splits still run in order because they populate RAW,
+  // the same five-metre heights that light the mesh.
+  const LAND_X=-280,LAND_Z=-220,LAND_COLS=31,LAND_ROWS=20,TILE_COLOR=21*21*4;
+  function lowlandKey(){
+    const key=RANGE?.key;
+    if(!key||!C.bakeGet||!C.bakePut||!C.bakeHash||!D||/^(0|off)$/.test(params.get("bake"))||typeof indexedDB==="undefined")return null;
+    // RANGE.key already includes seed, terrain code and the mountain inputs.
+    // The lowlands also depend on plot reservations, road cuts and shorelines.
+    const versions=[];
+    for(const t of document.getElementsByTagName("script")){
+      const src=t.getAttribute("src")||"";
+      if(src.includes("/frontier/"))versions.push(src);
+    }
+    const reserved=F.reserved?.map(q=>[q.x,q.z,q.hx,q.hz,q.r,q.flat]);
+    return key+"|lowland1|"+C.bakeHash([versions,!!F.landSkin,!!C.groundLinear,F.expanded,F.routes,F.plots.map(p=>[p.x,p.z]),reserved,F.cuts?.length]);
+  }
+  function readLowlands(key){
+    if(!key)return null;
+    const a=C.bakeGet("frontier-lowlands",key);
+    if(!(a?.heights instanceof Float32Array&&a.heights.length===grid.length&&
+      a.sand instanceof Float32Array&&a.sand.length===(DW+1)*(DH+1)*4&&
+      a.paint instanceof Uint16Array&&a.paint.length===TILE_COLOR*LAND_COLS*LAND_ROWS))return null;
+    grid.set(a.heights);
+    return a;
+  }
   const ground=C.steps(function*(A) {                                        // (a strip of land at a time)
     A.mapTerrain={shoreAt:coast,heightAt:F.height,colorAt:F.colorAt,bounds:{minX:-5500,maxX:6800,minZ:-4400,maxZ:3500}};
     C.registerCityGroundHeight(F.height);
@@ -722,19 +770,28 @@
     ctx.putImageData(pix,0,0);
     const tex=new THREE.CanvasTexture(surf);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
     const mat=F.landSkin?F.landSkin({map:tex}):new THREE.MeshLambertMaterial({vertexColors:true,map:tex}),sandMat=F.landSkin?F.landSkin({},false,true):new THREE.MeshLambertMaterial({vertexColors:true});
-    REC=new Float32Array((DW+1)*(DH+1)*4).fill(NaN);RAW=new Float32Array(RAWW*(DH*4+1)).fill(NaN);
+    const key=lowlandKey();let cached=readLowlands(key);
+    let paintTiles=cached?.paint||(key?new Uint16Array(TILE_COLOR*LAND_COLS*LAND_ROWS):null);
+    REC=cached?.sand||new Float32Array((DW+1)*(DH+1)*4).fill(NaN);
+    RAW=new Float32Array(RAWW*(DH*4+1)).fill(NaN);
     // Shade gullies and dune faces at the survey resolution. No grass meshes.
     const col=new THREE.Color();
     const ix=[],wet=C.waterCausticMaterial?C.waterCausticMaterial(mat):mat,have=new Set();                  // (wet: the same ground with the sun's moving light on it under water)
     for(let i=0;i<20;i++)for(let j=0;j<20;j++){const a=21*j+i;ix.push(a,a+21,a+1,a+1,a+21,a+22);}
     const ranged=!!(F.rangeLand&&C.renderer);
-    for(let bx=-280;bx<340;bx+=20){yield;for(let bz=-220;bz<180;bz+=20){
+    for(let tx=0;tx<LAND_COLS;tx++){yield;for(let tz=0;tz<LAND_ROWS;tz++){
+      const bx=LAND_X+tx*20,bz=LAND_Z+tz*20;
       if(coast(bx*step+200,bz*step+200)<-480)continue;
       yield;have.add(bx/20+","+bz/20);let under=false;
       if(ranged&&bx*step>=RX&&bz*step>=RZ&&bx*step<RX+RW&&bz*step<RZ+RD&&rugged((bx*step-RX)/PARCEL,(bz*step-RZ)/PARCEL))continue;                 // (range_land.js)
-      const pos=[],colors=new Uint16Array(1764),uv=[];
+      const offset=(tx*LAND_ROWS+tz)*TILE_COLOR;
+      const pos=new Float32Array(21*21*3),colors=new Uint16Array(TILE_COLOR),uv=new Float32Array(21*21*2);
+      if(cached)colors.set(paintTiles.subarray(offset,offset+TILE_COLOR));
       for(let j=0;j<=20;j++)for(let i=0;i<=20;i++){
-        const u=bx+i,v=bz+j,x=u*step,z=v*step,y=vertex(u,v);
+        const u=bx+i,v=bz+j,x=u*step,z=v*step,y=vertex(u,v),k=j*21+i;
+        pos[k*3]=x;pos[k*3+1]=drawn(y);pos[k*3+2]=z;uv[k*2]=x/12;uv[k*2+1]=z/12;
+        if(y<-1)under=true;
+        if(cached)continue;
         const n=noise(x,z,185)*.62+noise(x,z,54)*.28+seed(u,v)*.1;
         // the relief terms off the survey grid itself (memo reads): slope and
         // sun on the face at one cell, concavity and landform slope at two
@@ -758,12 +815,14 @@
         // range rendered pastel. Gang City's ground and the alpine skin decode
         // through the same CBZ.groundLinear; the old paint here darkened by
         // hand instead (x0.45-0.73, x0.55-1.2) and the hues stayed neon.
-        if(y<-1){under=true;WHITE=0;bedPaint(col,x,z,y);}
+        if(y<-1){WHITE=0;bedPaint(col,x,z,y);}
         if(C.groundLinear)C.groundLinear(col,col);
-        pos.push(x,drawn(y),z);colors.set([65535*min(1,col.r),65535*min(1,col.g),65535*min(1,col.b),65535*(1-WHITE)],(j*21+i)*4);uv.push(x/12,z/12);        // (a fourth: how bare it is of snow)
+        colors[k*4]=65535*min(1,col.r);colors[k*4+1]=65535*min(1,col.g);colors[k*4+2]=65535*min(1,col.b);
+        colors[k*4+3]=65535*(1-WHITE);
       }
+      if(!cached&&paintTiles)paintTiles.set(colors,offset);
       const g=new THREE.BufferGeometry();
-      for(const [k,p,n] of [["position",pos,3],["uv",uv,2]])g.setAttribute(k,new THREE.Float32BufferAttribute(p,n));g.setAttribute("color",new THREE.BufferAttribute(colors,4,true));
+      g.setAttribute("position",new THREE.BufferAttribute(pos,3));g.setAttribute("uv",new THREE.BufferAttribute(uv,2));g.setAttribute("color",new THREE.BufferAttribute(colors,4,true));
       // (what has dunes in it is a mesh of its own, over the same points)
       const dunes=D?sandTile(bx,bz,colors,sandMat):null;let own=ix;
       if(dunes){A.root.add(dunes);own=[];for(let i=0;i<20;i++)for(let j=0;j<20;j++)if(!sandy(bx+i,bz+j)){const a=21*j+i;own.push(a,a+21,a+1,a+1,a+21,a+22);}yield;}
@@ -775,7 +834,8 @@
       }
       const mesh=new THREE.Mesh(g,under?wet:mat);mesh.receiveShadow=true;mesh.userData.terrain=true;mesh.name="Frontier land";A.root.add(mesh);
     }}
-    REC=RAW=null;
+    if(key&&!cached)C.bakePut("frontier-lowlands",key,{heights:grid.slice(),sand:REC,paint:paintTiles});
+    REC=RAW=cached=paintTiles=null;
     yield;deep(A,wet,have);if(ranged){for(let r=0;r<PZ;r++)for(let p=0;p<PX;p++)rugged(p,r);keep();}
     // (the ground of the range between its trees and under its snow: the lowland's own at the foot, then grass, heath, stony ground)
     if(ranged)yield* F.rangeLand(A,{map:tex},(c,x,z,y)=>{

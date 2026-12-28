@@ -27,8 +27,9 @@
    away is the decline, and it is remembered (intent.leave). The unshown
    answers still work: punch him mid-line and combat owns the body.
 
-   MET CONTACTS CALL BACK. Taking work files the person into g.cityContacts
-   (add-only data, no ped refs); later, rarely (>=1 game day per contact, <=2
+   MET CONTACTS CALL BACK. Taking work or earning someone's trust files
+   the person into g.cityContacts (plain data, no ped refs). Work contacts
+   call back rarely (>=1 game day per contact, <=2
    pings a day, >=4 real minutes apart), they text with the next job, which is
    itself accept/decline on the phone's CONTACTS card.
 
@@ -172,15 +173,30 @@
       rec = { id: id, name: nm(p), why: why, org: org || null, day: day(), x: p.pos ? Math.round(p.pos.x) : 0, z: p.pos ? Math.round(p.pos.z) : 0, lastPingDay: -99, pings: 0, declines: 0, friend: false, pending: null };
       list.push(rec);
     }
-    if (why === "friend") rec.friend = true;
+    if (why === "friend") {
+      mem(p).friend = true;
+      if (!rec.friend) {
+        rec.friend = true;
+        CBZ.cityWorldMarkDirty?.();
+      }
+    }
     if (org) rec.org = org;
     liveContact[id] = p;
     return rec;
   }
   function contactPed(rec) {
+    // A rebuilt rig after Continue can still be this person. Match a
+    // durable id, or the same spawn key AND name as sentmen.js does.
+    // Never seed a stranger's identity from their current location.
+    const matches = q => !!(q && q.pos && !q.dead && !q._gone &&
+      (q._identityId != null ? "id:" + q._identityId === rec.id :
+        q._roleSeedX != null && q.name === rec.name && contactId(q) === rec.id));
     const p = liveContact[rec.id];
-    if (p && !p.dead && p.pos) return p;
-    return null;
+    if (matches(p) && (p._dormant || CBZ.cityPeds?.includes(p))) return p;
+    if (!/^(id|px):/.test(rec.id)) return null;
+    const found = CBZ.cityPersonsEach ? CBZ.cityPersonsEach(matches) : CBZ.cityPeds?.find(matches);
+    if (found) liveContact[rec.id] = found;
+    return found || null;
   }
 
   /* ==========================================================================
@@ -570,6 +586,11 @@
     beat: function (p, pose, dur) { tailBeat(p, pose, dur); },
     intentOf: function (p) { const it = p ? castIntent(p) : null; return it ? it.id : null; },   // probe surface
     contacts: contacts,
+    contactPed: contactPed,
+    befriend: function (p) {
+      if (CFG.DIALOGUE_CONTACTS === false || !p?.name || !p.pos || p.dead || p._gone) return;
+      contactAdd(p, "friend");
+    },
     phoneAnswer: phoneAnswer,
     phoneThreat: function (id) {
       const rec = contacts().find(c => c.id === id);
@@ -577,6 +598,7 @@
       const friend = !!rec.friend, p = contactPed(rec);
       rec.friend = false; rec.pending = null; rec.declines++; rec.lastPingDay = day();
       if (p) { const m = mem(p); m.friend = false; m.declines++; m.lastDay = day(); relShift(p, "threatened", 1); }
+      CBZ.cityWorldMarkDirty?.();
       return friend;
     },
   };

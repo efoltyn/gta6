@@ -7,7 +7,8 @@ import vm from "node:vm";
 
 const read = f => readFileSync(new URL("../" + f, import.meta.url), "utf8");
 const html = read("index.html"), state = read("src/systems/state.js"), registry = read("src/city/origins.js");
-const picker = state.slice(state.indexOf("  const originButtons ="), state.indexOf("  function bindButton("));
+const picker = state.slice(state.indexOf("  function refreshContinue("),state.indexOf("  function setState(")) +
+  state.slice(state.indexOf("  const originButtons ="), state.indexOf("  function bindButton("));
 const expected = ["exec", "pilot", "president", "hustler", "debtor", "wick"];
 const city = ["contract", "exec", "pilot", "racer", "captain", "president", "hustler", "debtor", "wick", "barfly", "tenant", "random"];
 const cards = source => [...source.matchAll(/data-origin="(\w+)"><b>([^<]+)<\/b>/g)].map(m => ({ id: m[1], name: m[2] }));
@@ -48,7 +49,7 @@ if (process.argv[2]) {
 function test(frontier, save, early) {
   const children = {}, handlers = [], rows = frontier ? frontierCards : cityCards;
   const element = () => ({
-    style: {}, children: [], classList: { toggle() {} },
+    style: {}, children: [], classList: { toggle() {} }, getAttribute() { return null; },
     appendChild(e) { this.children.push(e); return e; }, addEventListener(type, fn) { this[type] = fn; },
   });
   const buttons = rows.map(({ id }) => ({ ...element(), dataset: { origin: id }, querySelector(sel) {
@@ -59,6 +60,7 @@ function test(frontier, save, early) {
     querySelectorAll: () => buttons, createElement: element, body: { appendChild(e) { children[e.id] = e; } },
     getElementById: id => children[id] ||= element(), addEventListener(type, fn) { if (type === "keydown") handlers.push(fn); },
   };
+  const play = document.getElementById("playBtn"); play.textContent = "Play";
   const ledger = { version: 2, originPlayed: true, origin: save, cash: 341 };
   const localStorage = { getItem: key => key === (frontier ? "CBZ_FRONTIER_WORLD_V2" : "CBZ_CITY_WORLD_V2") ? JSON.stringify(ledger) : null };
   const g = { mode: "city", state: "playing", cityWorld: ledger };
@@ -69,7 +71,9 @@ function test(frontier, save, early) {
   if (early) buttons.find(b => b.dataset.origin === early).click();
   vm.runInContext(registry, win, { filename: "origins.js" });
   const want = early || (rows.some(c => c.id === save) ? save : "exec");
+  win.refreshContinue(true);
   assert.equal(g.cityOrigin, want);
+  assert.equal(play.textContent, early ? "Play" : "Continue");
   CBZ.cityOriginMarks(); CBZ.cityOriginMarks();
   if (want === save) {
     const active = buttons.find(b => b.dataset.origin === want);
@@ -98,5 +102,6 @@ function test(frontier, save, early) {
 for (const id of expected) test(true, id);
 test(true, "captain");
 test(true, "pilot", "wick");
-test(false, "exec");
+for (const id of city.filter(id => id !== "random")) test(false,id);
+test(false, "president", "captain");
 console.log("PASS Frontier and Gang City rosters, picker clicks, aircraft, six saved starts, early pick and in-game switcher" + (process.argv[2] ? ", packaged HTML" : ""));

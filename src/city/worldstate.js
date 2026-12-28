@@ -39,6 +39,7 @@
     for (const gang of (CBZ.CITY && CBZ.CITY.gangs) || []) factions[gang.id] = 0;
     return {
       version: 2,
+      originPlayed: false,
       cash: ((CBZ.CITY && CBZ.CITY.econ && CBZ.CITY.econ.startCash) || 30),
       bank: 0,
       debt: 0,
@@ -179,11 +180,18 @@
   function saveNowMs() { return (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now(); }
 
   function save(w) {
-    if (!w) return;
+    if (!w) return false;
     // PERMADEATH (city/death.js): once the run is declared over and the slot
     // wiped, nothing may write it back — the 5s autosave would otherwise
     // resurrect the erased world between the GAME OVER card and the reload.
-    if (g._cityGameOver || g._citySaveBlocked) return;
+    if (g._cityGameOver || g._citySaveBlocked || newerWorld) return false;
+    // An unresolved read can already report isAvailable() while sqlite is
+    // still fetching its blobs. Do not advance even the mirror timestamp:
+    // a newer stamp would win on reload and hide the real character.
+    if (readingStore) {
+      if (runBegun && w === g.cityWorld) pendingSave = w;
+      return false;
+    }
     w.lastSaved = now();
     let json = null;
     try { json = JSON.stringify(w); }
@@ -206,16 +214,20 @@
     const sqlite = CBZ.sqlitedb;
     const usingSqlite = !!(sqlite && sqlite.saveWorld && sqlite.saveWorld(w, json));
     if (!usingSqlite && sqlite && typeof sqlite.ready === "function" && !storePromise) {
-      // Lazily warm SQLite on the first actual save (never at script parse time)
-      try { CBZ.cityWorldStoreReady(); } catch (e) {}
+      // Schedule outside the synchronous save. A single switch may write
+      // both slots in this turn and must not be interrupted by its own warmup.
+      scheduleStoreWarm(0);
     }
+    let saved = usingSqlite;
     try {
-      if (window.localStorage) localStorage.setItem(STORE_KEY, json);
+      if (window.localStorage) { localStorage.setItem(STORE_KEY, json); saved = true; }
     } catch (e) {
       if (usingSqlite && sqlite.warnMirrorSkipOnce) sqlite.warnMirrorSkipOnce(e);
     }
+    if (!saved) return false;
     saveDirty = false;
     lastSaveAt = saveNowMs();
+    return true;
   }
 
   /* THE SAVE STORE COMES UP BEFORE THE RUN DOES. sqlite (src/net/sqlitedb.js)
@@ -231,14 +243,21 @@
      systems/state.js), and a ledger read from the mirror before the store
      settled is dropped when it does, as long as no run has started on it. */
   let fromMirror = false, runBegun = false, storeSettled = false;
-  function storePending() {
-    const S = CBZ.sqlitedb;
-    return !!(S && typeof S.ready === "function" && !storeSettled);
-  }
+  let readingStore = false, pendingSave = null, newerWorld = null, original = null;
+  CBZ.cityWorldCanSwitch = function () {
+    return !readingStore && !newerWorld && !g._cityGameOver && !g._citySaveBlocked;
+  };
+  // Only the next reset may replace the player's ledger mid-session. The
+  // title can preview it immediately without mixing two characters' stats.
+  CBZ.cityWorldPreview = function () { return newerWorld || ensure(); };
   function ensure() {
     if (!g.cityWorld || g.cityWorld.version !== 2) {
-      fromMirror = storePending();
-      g.cityWorld = load() || fresh();
+      // origins.js reads the title's character BEFORE sqlitedb.js has even
+      // parsed. That is a provisional read too, until the primary settles.
+      fromMirror = !storeSettled;
+      const w = load();
+      if (fromMirror) original = w && { stamp: +w.lastSaved || 0, origin: w.origin };
+      g.cityWorld = w || fresh();
     }
     return g.cityWorld;
   }
@@ -250,35 +269,53 @@
      character. Picking a new story with sqlite up resumed the old life. The
      slot now changes hands in both stores at once; null mints a fresh one. */
   CBZ.cityWorldSet = function (w) {
-    g.cityWorld = (w && w.version === 2) ? w : fresh();
+    const next = (w && w.version === 2) ? w : fresh();
+    if (!save(next)) return null;
     fromMirror = false;
-    save(g.cityWorld);
-    return g.cityWorld;
+    g.cityWorld = next;
+    return next;
   };
   let storePromise = null;
   let storeWarmTimer = null;
-  function scheduleStoreWarm() {
+  function scheduleStoreWarm(delay = 4000) {
     if (storePromise || storeWarmTimer) return;
     storeWarmTimer = setTimeout(function () {
       storeWarmTimer = null;
       try { CBZ.cityWorldStoreReady(); } catch (e) {}
-    }, 4000);
+    }, delay);
   }
   CBZ.cityWorldStoreReady = function (timeoutMs) {
     if (storeWarmTimer) { clearTimeout(storeWarmTimer); storeWarmTimer = null; }
     if (!storePromise) {
       const S = CBZ.sqlitedb;
-      const init = (S && typeof S.ready === "function") ? Promise.resolve().then(function () { return S.ready(); }).catch(function () { return null; }) : Promise.resolve(null);
+      readingStore = typeof S?.ready === "function";
+      const init = readingStore ? Promise.resolve().then(function () { return S.ready(); }).catch(function () { return null; }) : Promise.resolve(null);
       storePromise = init.then(function () {
         storeSettled = true;
-        // a mirror ledger nobody has played on yet: read it again from the store
-        if (fromMirror && !runBegun && g.cityWorld && S && S.isAvailable && S.isAvailable() && S.cachedWorld && S.cachedWorld()) {
-          g.cityWorld = null;
-          fromMirror = false;
+        readingStore = false;
+        const pending = pendingSave;
+        pendingSave = null;
+        if (g._cityGameOver || g._citySaveBlocked) return true;
+        const primary = fromMirror && S?.isAvailable?.() && S.cachedWorld?.();
+        if (primary?.version === 2) {
+          if (!runBegun) g.cityWorld = null; // ensure() now chooses the latest copy
+          else if (!original || (+primary.lastSaved || 0) > original.stamp ||
+              ((+primary.lastSaved || 0) === original.stamp && primary.origin !== original.origin)) {
+            // The bounded start wait expired and the player is already
+            // moving. Never put that provisional run over a newer save.
+            newerWorld = primary;
+            saveDirty = false;
+            CBZ.city?.note?.("Newer save found. Return to the menu to continue it.", 7);
+          }
         }
+        fromMirror = false;
+        original = null;
+        if (pending && pending === g.cityWorld && !newerWorld) save(pending);
         return true;
       });
     }
+    // Title observers don't hold up Play and should see even a late result.
+    if (timeoutMs === 0) return storePromise;
     const t = timeoutMs > 0 ? timeoutMs : 6000;
     return Promise.race([storePromise, new Promise(function (res) { setTimeout(function () { res(false); }, t); })]);
   };
@@ -377,6 +414,9 @@
 
   function commit() {
     const w = ensure();
+    // Autosave and multiplayer collection call this inner function directly.
+    // A wrapper on the public commit alone missed both paths.
+    CBZ.cityContinueCapture?.(w);
     walletOut(w);
     CBZ.citySaveYachtGuests?.();
     // dialogue.js CONTACTS — people you met in person who may text/call later.
@@ -439,10 +479,14 @@
     }
   };
 
-  function applyToGame() {
+  function beginLedger() {
     runBegun = true;
     scheduleStoreWarm();
-    const w = ensure();
+    if (newerWorld) { g.cityWorld = newerWorld; newerWorld = null; }
+    return ensure();
+  }
+  function applyToGame() {
+    const w = beginLedger();
     walletIn(w);
     g.cityContacts = copy(w.cityContacts || []);
     // ---- property ladder + gang identity (LEDGER GAP fix). Restoring these
@@ -499,9 +543,7 @@
   CBZ.cityWorldIsles = {
     read: function () { const w = ensure(); return w.isles ? copy(w.isles) : null; },
     begin: function () {
-      runBegun = true;
-      scheduleStoreWarm();
-      const w = ensure();
+      const w = beginLedger();
       walletIn(w);
       if (CBZ.cityWardrobeHydrate) { try { CBZ.cityWardrobeHydrate(); } catch (e) {} }
       if (CBZ.cityHudDirty) CBZ.cityHudDirty();
@@ -752,13 +794,31 @@
     saveT += dt;
     if (saveT > 5 || (saveDirty && saveT >= 1.5 && (saveNowMs() - lastSaveAt) >= 1500)) { saveT = 0; saveDirty = false; commit(); }
   });
+  // A walk need not have raised any event since the last autosave. Commit
+  // the live character (including the wardrobe and other module snapshots)
+  // synchronously while the browser will still accept a localStorage write.
+  CBZ.cityContinueSave = function () {
+    if (!runBegun || newerWorld || g.mode !== "city" || (g.state !== "playing" && g.state !== "paused") ||
+        !g.cityWorld?.originPlayed || g._cityGameOver || g._citySaveBlocked ||
+        !CBZ.player || CBZ.player.dead || CBZ.player.hp <= 0 || g.busted) return false;
+    CBZ.cityWorldCommit();
+    return true;
+  };
   if (typeof window !== "undefined" && window.addEventListener) {
-    const flushDirty = function () {
-      if (saveDirty && g.cityWorld && !g._cityGameOver && !g._citySaveBlocked) save(g.cityWorld);
-    };
-    window.addEventListener("pagehide", flushDirty);
+    let hiddenSaved = false;
+    function flush() {
+      if (g._cityGameOver || g._citySaveBlocked) return;
+      if (!hiddenSaved && CBZ.cityContinueSave()) hiddenSaved = true;
+      else if (saveDirty && g.cityWorld) save(g.cityWorld);
+    }
+    // Either order is possible. Avoid a second full snapshot on the same
+    // suspension, including a return through the back-forward cache.
+    window.addEventListener("pagehide", flush);
+    window.addEventListener("pageshow", function () { hiddenSaved = false; });
     if (typeof document !== "undefined" && document.addEventListener) {
-      document.addEventListener("visibilitychange", function () { if (document.hidden) flushDirty(); });
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden) flush(); else hiddenSaved = false;
+      });
     }
   }
 })();

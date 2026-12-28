@@ -189,7 +189,7 @@
   function meetingChoice(cid) {
     if (!canAsk(cid)) return null;
     const sid = HS().of(cid).sid;
-    return {id:"come",label:"Let's meet",run:function () {
+    return {id:"come",meeting:true,label:"Let's meet",run:function () {
       if (!canAsk(cid) || HS().of(cid).sid !== sid) return {ok:false,why:"That invitation is no longer open."};
       const opts = balance(cid).options, venues = ["home","away","neutral"];
       if (opts.minister) venues.push("minister","envoy");

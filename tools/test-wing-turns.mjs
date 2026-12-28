@@ -111,7 +111,27 @@ for (const [type, speed] of Object.entries(speeds)) {
     jet.x = 55;
     trim();
     const tracking = run(30, 0.5, 0, true);
-    check(tracking < -0.25, 'gentle aim assist near centre');
+    check(Math.abs(tracking) < 0.001, 'an idle stick cannot turn toward another aircraft');
+    check(C.airFightView(1/30, false, false) == null, 'no automatic target camera');
+    trim();
+    check(Math.abs(run(30, 1, 0.2, true) - fine) < 0.001, 'small stick corrections stay manual');
+    // Hold the gun sight just outside the F-35 hit volume. Inspect the
+    // launch direction before physical dispersion and aircraft velocity.
+    const fire = C.airFight.fire;
+    const rounds = [];
+    C.airFight.fire = shot => rounds.push([shot.dx, shot.dy, shot.dz]);
+    jet.x = 7;
+    C.now += 100;
+    trim();
+    c.trig = true;
+    run(30, 0.25, 0, flag('phone'));
+    c.trig = false;
+    C.airFight.fire = fire;
+    check(rounds.length > 0 && rounds.every(([x,y,z]) => Math.abs(x)+Math.abs(y)+Math.abs(z-1)<1e-6),
+      'the cannon fires straight along the nose, even on a close miss');
+    check(C.airFightView(1/30,false,true)?.k > 0, 'the held look control still shows the fighter');
+    results[type].idle = tracking;
+    results[type].rounds = rounds.length;
     C.cityAirThreats = threats;
     C.now += 100;
   }

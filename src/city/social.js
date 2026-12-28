@@ -362,6 +362,7 @@
     return (r.grudge > 30) || (r.fear > 60);
   };
 
+  const LIKES_YOU = 0.4;
   // a friendly text read for HUD/interact ("loves you", "wants you dead", …).
   CBZ.cityRelLabel = function (ped) {
     const r = CBZ.cityRel(ped); const b = bondOf(ped);
@@ -375,7 +376,7 @@
       if (st <= -25) return "crew wants you gone";
     }
     if (b > 1.0) return "loves you";
-    if (b > 0.4) return "likes you";
+    if (b > LIKES_YOU) return "likes you";
     if (r.fear > 55) return "terrified of you";
     if (r.respect > 45) return "respects you";
     if (b < -0.3) return "hates you";
@@ -719,6 +720,12 @@
     ped.mood = Math.max(ped.mood || 0, 0.6);
     // raise faction standing — a fraction of the per-ped gain (owned by gangs.js)
     if (CBZ.cityGangAddStanding) CBZ.cityGangAddStanding(ped.gang, gain * 6);
+    // He gives you his number once he personally likes you. The people
+    // nearby who heard about the favour don't become contacts.
+    if (bond > LIKES_YOU && r.grudge <= 30 && r.fear <= 55 && !ped.rage &&
+        (CBZ.cityGangStanding?.(ped.gang) || 0) > -25) {
+      CBZ.cityDialogue?.befriend?.(ped);
+    }
     // your name spreads through the gang's clique via the 3-hop gossip web
     if (ped.pos) CBZ.cityGossip(ped.pos.x, ped.pos.z, "gangFavor", 0.5);
     if (CBZ.city) {

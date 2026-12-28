@@ -264,7 +264,7 @@
      CALLS
      ======================================================================== */
   function contacts() {
-    const out = [{ id: POLICE, name: "Police", kind: "service" }];
+    const out = [{ id: POLICE, name: "Police", kind: "service" }, ...(CBZ.netMeet?.contacts() || [])];
     if (CBZ.jailVisits) {
       const facilities = new Set(inmates().map(facilityName));
       for (const name of facilities) out.push({ id: "facility:" + name, name, kind: "service" });
@@ -378,7 +378,7 @@
       const ok = /^(now|later|sends|coming)$/.test(a.verdict);
       return { ok: ok, line: a.line, why: a.line || "He hung up.", meeting: a.verdict };
     };
-    return { id: "come", label: label || "Summon", run: function () {
+    return { id: "come", label: label || "Invite", run: function () {
       const a = T.ask(id);
       if (a.verdict !== "price") return done(a);
       return { ok: false, pending: true, why: a.line, choices: [
@@ -461,6 +461,7 @@
   // what a person says when you ring him, and what you can say back; to a
   // President, the first thing he can say is "Come to my office"
   function script(id) {
+    if (id.startsWith("peer:")) return CBZ.netMeet?.script(id) || {line:"Unavailable.", choices:[]};
     const s = scriptOf(id), sm = summon(id, id.indexOf("leader:") === 0 ? "Send me your ambassador" : null);
     // A head of state and an ambassador are separate appointments. Larger
     // menus scroll, so adding an action must never displace an existing one.
@@ -530,7 +531,7 @@
       const ch = PS && PS.vpTask ? [job("speak", "Speak for me"), job("hill", "Work Congress")] : [];
       // HE RINGS THEM for you: three names of the hour, not the list of thirty (city/president_rings.js)
       const RG = CBZ.presidentRings, T3 = Meet();
-      if (RG && T3) ch.unshift({ id: "getme", label: "Summon someone", run: function () {
+      if (RG && T3) ch.unshift({ id: "getme", label: "Invite someone", run: function () {
         const L = RG.three(); if (!L.length) return { ok: false, why: "There is nobody left to ask today." };
         return { ok: false, pending: true, why: "Who do you want? They can say no.", choices: L.map(function (P) { return { id: "get:" + P.id, label: RG.label(P), run: function () {
           const o = summon(P.id), r = o ? o.run() : null; if (!r) return { ok: false, why: "Nobody picks up." };
@@ -604,7 +605,7 @@
       const cid = id.slice(4), D = CBZ.cityDialogue;
       let c = null;
       try { const l = D && D.contacts ? D.contacts() : []; for (let i = 0; i < l.length; i++) if (l[i].id === cid) c = l[i]; } catch (e) { c = null; }
-      if (!c || !c.pending) return { line: "Hey. Nothing for you right now.", choices: [] };
+      if (!c || !c.pending) return { line: c?.friend ? "Hey! What’s up?" : "Hello?", choices: [] };
       return metOffer(c);
     }
     if (id === "assistant" && CBZ.cityAssistant) return CBZ.cityAssistant.script();
@@ -685,7 +686,7 @@
   const PENDING = {};
   const PENDING_SECS = 180;
   function keepPending(id, line, choices) {
-    if (!id || id.indexOf("desk:") === 0 || id.indexOf("met:") === 0 || !choices || !choices.length) return;
+    if (!id || id.startsWith("peer:") || id.indexOf("desk:") === 0 || id.indexOf("met:") === 0 || !choices || !choices.length) return;
     PENDING[id] = { line: clean(line), choices: choices, until: CLOCK + PENDING_SECS };
   }
   function pendingFor(id) {
@@ -755,6 +756,39 @@
       id === "jet" ? "Ground crew's standing down. Call back when you're calm." :
       id === "assistant" ? "Get your own car for a while." : isStaff(id) || id.startsWith("staff:") ? "I'll be taking my calls later, sir." : "I'm blocking your calls for a while." };
   }
+  // The desk is a shortcut into Calls. Services, group orders and jail
+  // bookings still use their own verbs and never appear as dinner guests.
+  function canInvite(id) {
+    if (id.startsWith("peer:")) return !!CBZ.netMeet?.has(id);
+    return id.startsWith("pw:") || isStaff(id) || /^(crowd|reporter|rival|assistant|gun:fitch)$|^(sen|gov|biz|leader|gang|met|staff|land|opp):/.test(id);
+  }
+  function offerMeeting(c, id) {
+    if (!canInvite(id) || id.startsWith("peer:") || id.startsWith("pw:")) return;
+    const state = /^(leader|land):/.test(id);
+    const has = key => c.choices.some(choice => choice.id === key);
+    if (state) {
+      // The diplomatic menu owns the head of state. An invitation to
+      // their ambassador is a separate action and cannot replace it.
+      if (c.choices.some(o=>o.meeting)) return;
+      const cid = id.startsWith("land:") ? CBZ.frontier?.realm?.id(+id.slice(5)) : id.slice(7);
+      const meet = cid && CBZ.stateVisit?.meetingChoice?.(cid);
+      c.choices = [meet || {id:"meet",label:"Ask to meet",run:()=>({ok:false,
+        why:cid && CBZ.stateVisit?.plan?.()?.cid===cid ? CBZ.stateVisit.reminder(cid) : "I can't arrange a visit right now."})},
+        ...c.choices.map(v => v.id==="come" ? {...v,id:"ambassador"} : v)];
+      return;
+    }
+    const invite = has("come") ? null : summon(id);
+    const visit = come => () => CBZ.phoneMeet?.visit(id,c.name,come) || {ok:false,why:"I can't meet today."};
+    const add = [];
+    if (!has("come")) add.push(invite || {id:"come",label:"Invite here",run:visit(true)});
+    if (!has("visit")) add.push({id:"visit",label:"Ask to visit",run:visit(false)});
+    const choices = c.choices.slice();
+    const at = choices.findIndex(o=>o.id==="come");
+    // Return calls keep the question and its original replies together.
+    const urgent = c.incoming || c.matter || choices[0]?.id==="resign";
+    choices.splice(urgent ? choices.length : at+1,0,...add);
+    c.choices = choices;
+  }
   function startConv(o) {
     CONV = { id: o.id, name: clean(o.name), role: clean(o.role || ""), line: clean(o.line), choices: o.choices || [], incoming: !!o.incoming,
       state: "talk", t0: CLOCK, reply: "", onDrop: o.onDrop || null, matter: !!o.matter };
@@ -764,7 +798,8 @@
     // Nomination calls are keyed to the vacant office, not to the caller.
     const speaker = o.id.startsWith("names:") && STAFF.find(s => s.role === o.role);
     const id = o.alt || (speaker && speaker.id) || o.id;
-    if (!o.unanswered && o.id !== "army-command" && !CONV.choices.some(c => c.label === "Threaten")) {
+    if (!o.unanswered) offerMeeting(CONV, id);
+    if (!o.unanswered && !id.startsWith("peer:") && o.id !== "army-command" && !CONV.choices.some(c => c.label === "Threaten")) {
       CONV.choices = CONV.choices.slice();
       CONV.choices.splice(Math.min(3, CONV.choices.length), 0, { id: "threaten", label: "Threaten", run() {
         delete PENDING[o.id];
@@ -833,6 +868,7 @@
     if (CONV && CONV.state === "talk") return publicConv();
     if (!id) return null;
     const c = contactById(id) || (who && who.alt ? contactById(who.alt) : null);
+    if (id.startsWith("peer:") && !c) return null;
     const name = (who && who.name) || (c && c.name), role = (who && who.role) || (c && c.role) || "";
     if (!name) return null;
     let line = null, choices = [], onDrop = null, matter = false;
@@ -875,7 +911,7 @@
     }
     if (line == null) {
       const s = script((c && c.id) || id);
-      line = (who && who.missed) ? handled() : s.line;
+      line = (who?.missed && !id.startsWith("peer:")) ? handled() : s.line;
       choices = s.choices || [];
     }
     returned(id);
@@ -918,7 +954,7 @@
     const line = clean(said(r));
     // he said "Sir?": the line stays open on the same question
     // (and a man who wants something first puts two new answers under it)
-    if (r && r.pending) { CONV.reply = line; if (r.choices) { CONV.choices = CONV.callbackChoices = r.choices; CONV.line = line; } speak(line); return { ok: false, line: line, result: r, pending: true }; }
+    if (r && r.pending) { CONV.idleEnd = 0; CONV.reply = line; if (r.choices) { CONV.choices = CONV.callbackChoices = r.choices; CONV.line = line; } speak(line); return { ok: false, line: line, result: r, pending: true }; }
     CONV.state = "done"; CONV.reply = line; CONV.endAt = CLOCK + END_HOLD; CONV.result = r; CONV.onDrop = null;
     speak(line);
     emit("phone-call", { text: "Call with " + CONV.name + ": " + ch.label, with: CONV.id, choice: choiceId, ok: !!(r && r.ok) });
@@ -1143,7 +1179,9 @@
     // ringing: one at a time, a gap between, unanswered = missed
     if (RINGING && CLOCK - RINGING.t > RING_SECS) decline();
     // a call queued by someone who has since left his post never rings
-    const gone = function (r) { return !!r && STAFF.some(function (s) { return s.id === r.id; }) && !staffPerson(r.id); };
+    const gone = function (r) {
+      if (r?.id?.startsWith("peer:")) return !CBZ.netMeet?.live(r.key);
+      return !!r && STAFF.some(function (s) { return s.id === r.id; }) && !staffPerson(r.id); };
     if (gone(RINGING)) { RINGING = null; lastRingEnd = CLOCK; }
     while (QUEUE.length && gone(QUEUE[0])) QUEUE.shift();
     if (!RINGING && QUEUE.length && !(CONV && CONV.state === "talk") && CLOCK - lastRingEnd > RING_GAP) {
@@ -2287,7 +2325,7 @@
         const id = e.id || targetOfName(e.name);
         // a staffer you let go is not on the other end any more
         if (id && isStaff(id) && !staffPerson(id)) continue;
-        out.push({ n: e.n, dir: e.dir, id: id, name: e.name, role: e.role, text: e.text, when: whenText(e), missed: e.dir === "missed" && !e.returned, callable: !!id });
+        out.push({ n: e.n, dir: e.dir, id: id, name: e.name, role: e.role, text: e.text, when: whenText(e), missed: e.dir === "missed" && !e.returned, callable: !!id && (!id.startsWith("peer:") || !!CBZ.netMeet?.has(id)) });
       }
       return out;
     },
@@ -2295,7 +2333,7 @@
     callBack: callBack, missed: missed,
     pending: function (id) { const p = pendingFor(id); return p ? { line: p.line, choices: p.choices.map(function (c) { return c.label; }) } : null; },
     recents: function () { return LOG.filter(function (e) { return e.dir === "missed" || e.dir === "text"; }).reverse().map(function (e) { return { name: e.name, text: e.text, kind: e.dir }; }); },
-    contacts: contacts, inmates, visitInmate, jailTargets, orderArrest,
+    contacts: contacts, canInvite, inmates, visitInmate, jailTargets, orderArrest,
     call: call, callPolice: dialPolice, choose: choose, hangup: hangup, conv: publicConv,
     ring: ring, ringing: ringing, answer: answer, decline: decline,
     unread: function () { const H = CBZ.holler, h = H ? H.unread().total : 0; return { news: UNREAD.news, calls: UNREAD.calls, social: h, total: UNREAD.news + UNREAD.calls + h + (RINGING ? 1 : 0) }; },

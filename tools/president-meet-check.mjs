@@ -53,7 +53,7 @@ function seatWorld(led) {
   const P = { pos: new V3(0, 0, 0), dead: false, name: "Eli Foltyn" };
   const CBZ = {
     CONFIG: {}, game: { mode: "city", state: "playing", cityWorld: led || {} }, player: P, cityPeds: [], colliders: [], platforms: [], govComplexes: [],
-    onUpdate: (o, fn) => upd.push({ o: typeof o === "number" ? o : 0, fn: typeof o === "function" ? o : fn }), onAlways() {}, onNewDay: (fn) => days.push(fn),
+    paceWords: d=>d+" days", onThird: (o,fn) => upd.push({o,fn}), onThirdDriving: (o,fn) => upd.push({o,fn}), onUpdate: (o, fn) => upd.push({ o: typeof o === "number" ? o : 0, fn: typeof o === "function" ? o : fn }), onAlways() {}, onNewDay: (fn) => days.push(fn),
     seedStream: stream, cityMintName: mintName, hash01: (a, b, s) => { const v = Math.sin(a * 12.9898 + b * 78.233 + (s || 0) * 0.123) * 43758.5453; return v - Math.floor(v); },
     cityPedStash: (o) => { if (!o._sid) o._sid = "p" + (++seq); pages[o._sid] = { sid: o._sid, name: o.name, job: o.job, sex: o.gender === "f" ? 1 : 0 }; },
     cityLedgerEntry: (sid) => pages[sid] || null, cityLedgerLive: () => null,
@@ -184,7 +184,7 @@ for (const k in NM) PS_.cab[k] = { name: NM[k], sid: "sid_" + k, gender: "m", de
 const held = [];
 const CBZ = {
   game: { mode: "city", state: "playing", cash: 5000 }, player: P, CONFIG: {}, cityPeds: peds, cityGangs: gangs, economyMode: () => true,
-  onUpdate: (o, fn) => upd.push({ o, fn }), onAlways: (o, fn) => upd.push({ o, fn }), onNewDay: (fn) => newDay.push(fn),
+  paceWords: d=>d+" days", onThird: (o,fn) => upd.push({o,fn}), onThirdDriving: (o,fn) => upd.push({o,fn}), onUpdate: (o, fn) => upd.push({ o, fn }), onAlways: (o, fn) => upd.push({ o, fn }), onNewDay: (fn) => newDay.push(fn),
   worldDay: () => day, citySunHour: () => hour, dayTime: () => day + phase, dayCycleSeconds: () => 2880, seedStream: stream, cityMintName: mintName,
   gov: { holds: () => (country.office.holder === "player" ? { kind: "country", id: "republic", rec: country } : null) },
   polity: { get: (id) => ({ republic: country, kesh, liberty: states[0], costa: states[1] }[id] || null), list: (k) => (k === "country" ? [country, kesh] : k === "state" ? states : []) },
@@ -288,13 +288,13 @@ ok(a.verdict === "no", "with nothing in the treasury there is nothing to offer h
 
 // ---- the phone: two taps to ask, his answer on the line
 calm(); A.hangup();
-const cs = A.contacts(); ok(cs[0].id === "vp" && cs.some((c) => c.id === gov) && cs.some((c) => c.id === "biz:c1") && cs.some((c) => c.id === "reporter"), "the Calls list opens with the Vice President and has the rest: " + cs.map((c) => c.name).slice(0, 4).join(", ") + " ... " + cs.length);
-let c = A.call("vp"); ok(c && c.choices[0].label === "Summon" && c.choices.length <= 5, "ring him: \"" + c.line + "\" [" + c.choices.map((x) => x.label).join(" / ") + "]");
+const cs = A.contacts(); ok(cs[0].id === "police-dispatch" && cs.filter(x=>A.canInvite(x.id))[0].id === "vp" && cs.some((c) => c.id === gov) && cs.some((c) => c.id === "biz:c1") && cs.some((c) => c.id === "reporter"), "the Invite list opens with the Vice President and has the rest: " + cs.map((c) => c.name).slice(0, 4).join(", ") + " ... " + cs.length);
+let c = A.call("vp"); ok(c && c.choices.some(x=>x.label==="Invite") && c.choices.some(x=>x.label==="Ask to visit"), "ring him: \"" + c.line + "\" [" + c.choices.map((x) => x.label).join(" / ") + "]");
 let r = A.choose("come"); ok(r && r.ok && /\w/.test(r.line) && !!MT.expected("vp"), "he answers on the line: " + r.line); A.hangup();
 PS_.cab.general.loyalty = 25; c = A.call("general"); r = A.choose("come");
 ok(r && r.pending && A.conv().choices.length === 2, "a sour General asks something first, and the call stays open: " + r.line + " [" + A.conv().choices.map((x) => x.label).join(" / ") + "]");
 r = A.choose("pay"); ok(r && r.ok && !!MT.expected("general") && PS_.cab.general.loyalty > 25, "you say it, he comes: " + r.line); A.hangup();
-c = A.call("leader:kesh"); ok(c && c.choices[0].label === "Send me your ambassador", "a foreign leader sends his ambassador"); A.hangup();
+c = A.call("leader:kesh"); ok(c && c.choices.some(x=>x.id==="ambassador" && x.label==="Send me your ambassador") && c.choices.some(x=>x.id==="meet"), "a foreign leader sends his ambassador"); A.hangup();
 ok(["sen", "gov", "biz", "gang"].every((k) => { const i = MT.people().find((p) => p.kind === k); const q = A.call(i.id); const has = q && q.choices.some((x) => x.id === "come"); A.hangup(); return has; }), "a senator, a governor, an owner and a boss can all be asked");
 
 // ---- the talk: every choice does something real

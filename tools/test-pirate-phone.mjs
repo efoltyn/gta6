@@ -25,8 +25,16 @@ document.createElement=(tag,...args)=>{
   if(tag==='canvas') el.getContext('2d').fillText=(s)=>printed.push(s);
   return el;
 };
-const key=G.listeners.find(([t,f])=>t==='keydown'&&String(f).includes('campaignLive'))[1];
-const press=k=>key({key:k,preventDefault(){},stopImmediatePropagation(){}});
+// input.js wraps keyboard callbacks to protect editable fields. Send the
+// event through the same registered listeners, including that guard.
+const press=k=>{
+ let stopped=false;
+ const e={key:k,code:k==='p'?'KeyP':k,target:document.body,preventDefault(){},stopPropagation(){},stopImmediatePropagation(){stopped=true;}};
+ for (const [type,fn] of G.listeners) {
+   if (type==='keydown') fn(e);
+   if (stopped) break;
+ }
+};
 const toggle=()=>phone?C.inventory.selectKind('phone'):press('p');
 const state=C.always.find(t=>t.order===50.4&&String(t.fn).includes('RINGING')).fn;
 const render=C.always.find(t=>t.order===52.2&&String(t.fn).includes('wasRinging')).fn;
@@ -120,4 +128,23 @@ C.marinePolice.assist=b=>{assert.equal(b,boat);units++;return true;};
 pressGlass(call);tick(4);pressGlass("Hang up");tick(15);assert.equal(units,0);
 pressGlass(call);tick(11);assert.equal(units,1);assert.equal(app.conv().name,"Police");assert.equal(calls,6);
 C.phoneClose();
+// The President's shortcut uses the existing glass, with people only.
+// Closing it restores the full Calls directory, including dispatch.
+const oldNet=C.netMeet;
+let invited=0;
+C.netMeet={
+  contacts:()=>[{id:"peer:716",name:"Alex",kind:"player"}],
+  has:id=>id==="peer:716",
+  script:()=>({line:"Where should we meet?",choices:[
+    {id:"invite",label:"Invite here",run(){invited++;return {ok:true,line:"Sent."};}},
+    {id:"visit",label:"Ask to visit"}
+  ]})
+};
+assert(C.phoneOpen("calls",{invite:true}));tick();
+assert(!find(call));pressGlass("Call Alex");tick();
+assert(find("Ask to visit"));pressGlass("Invite here");tick();
+assert.equal(invited,1);C.phoneClose();tick(18);
+assert(C.phoneOpen("calls"));tick();
+assert(find(call) && find("Call Alex"));
+C.phoneClose();C.netMeet=oldNet;
 G.print(JSON.stringify({phone,frontier,wide,calls,cancels,passed:true}));

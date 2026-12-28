@@ -249,7 +249,7 @@
     if (seat === "air") CBZ.cockpitSetView(false); else if (seat === "car") CBZ.carFpSetView(false);
     seat = "";
   }
-  function open(app) {
+  function open(app, opts) {
     if (!playing() || campaignLive()) return false;
     const P = CBZ.player;
     if (!P || P.dead) return false;
@@ -272,6 +272,11 @@
     if (document.exitPointerLock) { try { document.exitPointerLock(); } catch (e) {} }
     const Ap = A();
     if (app && app !== ST.app) ST.toast = null;
+    ST.inviting = app === "calls" && !!opts?.invite;
+    if (ST.inviting) {
+      ST.scroll.calls = 0;
+      if (Ap?.conv?.()?.state === "done") Ap.hangup();
+    }
     if (app) ST.app = app;
     if (ST.app !== "home" && Ap && Ap.markRead) Ap.markRead(ST.app);
     ST.dirty = true;
@@ -377,7 +382,7 @@
     rr(CW / 2 - 80, 990, 160, 9, 5); ctx.fill();
     hit(CW / 2 - 150, 970, 300, 54, function () { if (ST.app === "home") close(); else goHome(); });
   }
-  function goHome() { ST.app = "home"; ST.zSel = null; ST.cSel = null; ST.sSel = null; ST.sPicker = false; ST.dirty = true; }
+  function goHome() { ST.inviting = false; ST.app = "home"; ST.zSel = null; ST.cSel = null; ST.sSel = null; ST.sPicker = false; ST.dirty = true; }
   function setApp(a) {
     ST.arrestTarget = null;
     if (a === "social" && CBZ.hollerScreen) CBZ.hollerScreen.open(CBZ.holler && CBZ.holler.live().on ? "live" : "home");
@@ -711,10 +716,10 @@
     list(ST.app, rows);
   }
   function drawCalls() {
-    header("Calls");
+    header(ST.inviting ? "Invite" : "Calls");
     const Ap = A();
-    const log = Ap && Ap.log ? Ap.log().slice(0, 12) : [];
-    const cs = Ap ? Ap.contacts() : [];
+    const log = !ST.inviting && Ap && Ap.log ? Ap.log().slice(0, 12) : [];
+    const cs = Ap ? Ap.contacts().filter(c => !ST.inviting || Ap.canInvite(c.id)) : [];
     const nMiss = Ap && Ap.missedCount ? Ap.missedCount() : 0;
     const rows = [];
     const dial = r => { if (r?.dialing) dialTone(); if (r) ST.dirty = true; };

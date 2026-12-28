@@ -683,6 +683,7 @@
                                      loading card asks this).
      One ticket a program, not a mesh; an answer is asked of the driver once a frame. */
   const TICKETS = new Map();
+  CBZ.programTicketsEnabled = () => LAZY && KHR && CBZ.CONFIG?.RENDER_FRAMES !== false && CBZ.CONFIG?.SHADER_DEFER !== false;
   CBZ.programTicket = function (o) {
     const r = CBZ.renderer, sc = CBZ.scene, cam = CBZ.camera, m = o && o.material;
     if (!LAZY || !KHR || !r || !r.isWebGLRenderer || !r.properties || !sc || !cam || !m || !m.isMaterial || !o.geometry) return null;

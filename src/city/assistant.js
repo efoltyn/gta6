@@ -918,6 +918,7 @@
   }
   /* ---------------- the phone call --------------------------------------- */
   function script() {
+    if (CBZ.phoneMeet?.active("assistant")) return {line:"We’re still meeting, right?",choices:[]};
     const who = nameOf("assistant");
     const busy = current();
     if (busy) {
@@ -1010,6 +1011,15 @@
     script: script, vehicles: vehicles, busy: function () { return !!current(); }, cancel: cancel,
     deliverNew: deliverNew, deliverHeli: deliverHeli, sendHeli: sendHeli, dropNear: dropNear, isHeli: isHeliSpec,
     name: function () { return nameOf("assistant"); },
+    meet: function () {
+      if (current()) return {refusal:"I'm on a delivery."};
+      const active = LEAVING.find(l=>l.p?._yours==="assistant" && !l.p.dead);
+      if (active) LEAVING.splice(LEAVING.indexOf(active),1);
+      const at = !active && here(), q = at && mintSpotFor({pos:at});
+      const p = active?.p || (q && mint("assistant",q.x,q.z,floorAt(q.x,q.z)));
+      if (p) p.staffPost = null;
+      return p ? {ped:p, name:p.name, exit:goes} : null;
+    },
     errands: function () { return ERR.map(function (e) { return { id: e.id, kind: e.kind, who: e.who, phase: e.phase, label: e.label, spot: e.spot, pad: e.pad, car: e.car || null, t: e.t }; }); },
     stats: function () { return Object.assign({}, STATS, { live: ERR.length, leaving: LEAVING.length }); },
   };

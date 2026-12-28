@@ -82,7 +82,7 @@
     const s = document.querySelector("script[src*='city/president_game.js']");
     return s ? s.src.replace(/city\/president_game\.js.*$/, "") : "src/";
   }
-  const BUST = (function () { const s = document.querySelector("script[src*='city/president_game.js']"); const m = s && /\?v=([^&]+)/.exec(s.src); return m ? "?v=" + m[1] : ""; })();
+  const BUST = (function () { const s = document.querySelector("script[src*='city/president_game.js']"); const m = s && /\?v=([^&]+)/.exec(s.src); return m ? "?v=" + m[1] : "?v=liftoff1"; })();
   function loadSeq(list) {
     return list.reduce(function (p, rel) {
       return p.then(function () {
@@ -220,6 +220,11 @@
     for (const e of S.log) {
       if (!(e.n > A.lastN)) continue;
       A.lastN = e.n;
+      if (e.k === "bilateral" && (e.c === ME || e.t === ME)) {
+        const line = S.c[e.c].short + " hosts talks with " + S.c[e.t].short;
+        news(line, {cat:"WORLD"});
+        CBZ.city?.note?.(line, 3);
+      }
       if (e.c === ME && e.k === "refused") refused(e);
       if (e.c === ME && e.k === "fall") end(e.why);
       if (e.t === ME && (e.k === "strike" || e.k === "nuke")) warComesHome(e);
@@ -360,29 +365,127 @@
   }
 
   // ---- a room of presidents: the same world, one clock (the host's)
+  function country(id) {
+    const q = S?.c[A.seats?.[id]?.c];
+    return q?.alive && !q.out && q.human === String(id) && (id !== A.net.id || (!A.ended && q.id === ME)) ? q : null;
+  }
+  function startTalks(id, host, n, by) {
+    const t = country(id);
+    if (t) submit({type:"bilateral", t:t.id, other:t.human, host:host ? ME : t.id, n, by:String(by)});
+  }
+  // These are real proposals. The other participant still has to approve
+  // the deal at their own desk, even after agreeing to meet.
+  function agenda(id, available) {
+    const t = country(id), me = c(), a = me.bilateral;
+    const current = () => {
+      const peer = country(id), mine = c().bilateral;
+      return peer && a && mine && mine.until === a.until && a.until > S.day &&
+        a.t === peer.id && a.other === peer.human && peer.bilateral?.t === ME && peer.bilateral.other === c().human;
+    };
+    if (!current()) return null;
+    const choices = [], line = S.c[a.host].short + " hosts talks with " + (a.host === ME ? t : me).short;
+    function proposal(type, label, terms, key = terms || type) {
+      if (t.matters.some(m => m.kind === "offer" && m.data.t === ME && m.data.kind === type)) return;
+      choices.push({id:key, label, run() {
+        if (!available() || !current()) return {ok:false, why:"Talks ended."};
+        submit({type, t:t.id, terms});
+        return {ok:true, line:"Proposal sent."};
+      }});
+    }
+    if (me.war.includes(t.id)) {
+      proposal("peace", "Withdraw both sides", "white");
+      proposal("peace", "Ceasefire in place", "truce");
+    } else {
+      if (!me.deals.includes(t.id)) proposal("deal", "Propose free trade");
+      if (!me.allies.includes(t.id)) proposal("alliance", "Propose alliance");
+      if (!t.matters.some(m => m.kind === "package" && m.data.t === ME)) {
+        for (const {terms} of PW().menu(S, ME, t.id)) {
+          if (choices.length >= 4) break;
+          if (terms.length === 1 && ["deal","pact"].includes(terms[0].k)) continue;
+          const label = CBZ.presPhone.paper(S, terms, ME);
+          if (label) proposal("offer", label, terms, "package" + choices.length);
+        }
+      }
+    }
+    return {line, choices};
+  }
   function joinRoom() {
     const N = CBZ.presNet; if (!N) return;
     const name = Q.get("pname") || "President";
     let tries = 0;
+    A.seats = {};
     const go = function () {
       const relay = Q.get("relay") || null;
-      A.net = HOST ? N.host({ name: name, code: ROOM, relay: relay }) : N.join(ROOM, { name: name, relay: relay });
-      A.net.on("error", function () { A.net = null; if (++tries < 20) setTimeout(go, 1500); });
-      if (HOST) {
-        A.seats = {};
-        A.net.on("seat", function (d) { A.seats[d.from] = { c: d.c, name: d.name }; if (S) PW().apply(S, { type: "seat", c: d.c, who: String(d.from) }); });
-        A.net.on("need", function () { if (S) A.net.snapshot(S, { seats: A.seats }); });
-        A.net.on("act", function (d) { const st = A.seats[d.from]; if (!st || !d.a) return; d.a.c = st.c; A.pending.push(d.a); });
-      } else {
-        A.net.on("open", function () { A.net.seat(CBZ.presScenarios.members(SCEN).findIndex(function (n) { return n.id === KEY; }), name); A.net.need(); });
-        A.net.on("snap", function (d) { if (!A.started) { if (seated()) begin(d.S); else A.snapWaiting = d.S; return; } S = d.S; A.ver++; });
-        A.net.on("tick", function (d) {
-          if (!S) return;
-          if (d.day !== S.day) { if (d.day > S.day) A.net.need(); return; }
-          if (d.hold) { for (const a of d.acts || []) PW().apply(S, a); afterStep(); return; }
-          PW().step(S, d.acts || []); afterStep();
-        });
+      const net = A.net = HOST ? N.host({ name, code: ROOM, relay }) : N.join(ROOM, { name, relay });
+      CBZ.netMeet?.presidents(net, {country, start:startTalks, agenda});
+      const hosting = () => A.net === net && net.open && net.role === "host";
+      const snapshot = to => { if (hosting() && S) net.snapshot(S, {seats:A.seats}, to); };
+      function assign(id, index) {
+        const row = net.list.find(p => p.id === id), o = S?.c[index];
+        if (!row || !Number.isInteger(index) || !o?.alive || o.out || A.seats[id] ||
+            Object.values(A.seats).some(st => st.c === index)) return false;
+        A.seats[id] = {c:index, name:row.name, former:o.leader.name};
+        o.leader.name = row.name;
+        PW().apply(S, {type:"seat", c:index, who:String(id)});
+        return true;
       }
+      function elect() {
+        if (hosting()) {
+          if (!S) begin(null);
+          assign(net.id, ME);
+          if (net.list.length > 1) snapshot();
+        } else if (!A.seats[net.id]) {
+          net.seat(CBZ.presScenarios.members(SCEN).findIndex(n => n.id === KEY), name);
+        }
+      }
+      net.on("open", elect);
+      net.on("host", elect);
+      net.on("error", function () {
+        if (A.net !== net || A.retrying) return;
+        if (++tries < 20) {
+          A.retrying = true;
+          setTimeout(function () { A.retrying = false; if (A.net === net) go(); }, 1500);
+        }
+      });
+      net.on("seat", function (d) {
+        if (!hosting() || !assign(d.from,d.c)) return;
+        // Only the newcomer needs the whole Earth. Other presidents take
+        // the one seat change in order with their next day's actions.
+        net.seated(d.from, d.c);
+        snapshot(d.from);
+      });
+      net.on("seated", function (d) { if (A.net === net && S && !hosting()) assign(d.id,d.c); });
+      net.on("need", function (d) { if (!d.hello && A.seats[d.from]) snapshot(d.from); });
+      net.on("leave", function (id) {
+        const st = A.seats[id];
+        if (A.net !== net || !st) return;
+        delete A.seats[id];
+        A.pending = A.pending.filter(a => a.c !== st.c && (a.t !== st.c || !["bilateral","offer","alliance","deal","peace"].includes(a.type)));
+        const o = S?.c[st.c];
+        if (o) {
+          o.leader.name = st.former;
+          delete o.bilateral;
+          delete o.talkRequest;
+          PW().apply(S, {type:"seat", c:st.c, who:null});
+        }
+      });
+      net.on("act", function (d) {
+        if (!hosting() || !d.a || typeof d.a.type !== "string" || d.a.type === "seat") return;
+        const actor = country(d.from);
+        if (actor) A.pending.push({...d.a, c:actor.id});
+      });
+      net.on("snap", function (d) {
+        if (hosting() || A.net !== net || !d.S || d.S.c[d.seats?.[net.id]?.c]?.key !== KEY) return;
+        A.seats = d.seats;
+        if (!A.started) { if (seated()) begin(d.S); else A.snapWaiting = d.S; return; }
+        S = d.S; A.ver++;
+      });
+      net.on("tick", function (d) {
+        if (hosting() || A.net !== net || !S) return;
+        if (d.day !== S.day) { if (d.day > S.day) net.need(); return; }
+        if (d.hold) { for (const a of d.acts || []) PW().apply(S, a); afterStep(); return; }
+        PW().step(S, d.acts || []); afterStep();
+      });
     };
     go();
   }
@@ -414,7 +517,7 @@
     if (!A.started) {
       if (g.mode === "city" && g.state === "playing" && seated()) {
         if (ROOM && !A.net) joinRoom();
-        if (!ROOM || HOST) begin(null);
+        if (!ROOM) begin(null);
         else if (A.snapWaiting) begin(A.snapWaiting);
       }
       return;

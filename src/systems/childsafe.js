@@ -518,8 +518,7 @@
      FINDING FROM THE CENSUS: lockon.js's gatherCandidates() only ever
      enumerates VEHICLES and AIRCRAFT (cityCars, cityMilitaryVehicles, the
      *EnumTargets craft registries). It has never had a ped in its candidate
-     pool, so a child cannot be acquired today and CBZ.lockonCandidateScreen
-     (touch aim-assist) cannot magnetise onto one either.
+     pool, so a child cannot be acquired today.
 
      These two wraps are therefore defence-in-depth against a future change
      that adds infantry lock: if the red lock resolves to a protected actor,
@@ -712,19 +711,9 @@
     "CBZ.gore(opts.actor), explicit-victim gore",
     "CBZ.lockonFireTarget / lockonMissileSeek, guided-weapon lock",
     "CBZ.predatorHunt / predatorSeize, the stalk and the grab",
-    // Closed from the OTHER side, which is the pattern worth copying when a
-    // path is module-private: fpsmode.js consumes CBZ.isProtectedActor itself
-    // rather than this file trying to reach in. Under AIM_CHILD_NO_ASSIST a
-    // protected actor gets NO inflated aim-assist radii (raw silhouette only),
-    // is never a soft aim-lock candidate (lockValid — the surface that writes
-    // cam.yaw/pitch, and it also RELEASES a held lock), and never lights the
-    // hot reticle. The old OPEN entry proposed `continue` in the scan; that was
-    // rejected on purpose — it would make children ghosts you fire THROUGH,
-    // and this file's own doctrine is that the shot still cracks and the impact
-    // still lands. So the bullet stays physical and only the ASSISTANCE is
-    // withdrawn. Audit: CBZ.aimAssistAudit().
-    "fpsmode.js findActorHit + lockValid + hot reticle, the aim-assist/crosshair " +
-      "magnetism stack (targeting, not damage)",
+    // Bodies still stop rounds. Protected actors get neither extended melee
+    // reach nor a hot reticle. Audit: CBZ.aimAssistAudit().
+    "fpsmode.js findActorHit + hot reticle, physical hits on protected actors",
   ];
 
   // THE NUMBER. A plain integer so the math gate can pin it in one line.

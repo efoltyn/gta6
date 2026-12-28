@@ -41,7 +41,12 @@
   // level ground: [x, z, half width, half depth, the metres it takes to be mountain again] or, round, [x, z, radius, 0, metres]
   const LEVEL = [[LAKE.x, LAKE.z, LAKE.r, 0, 35], [360, -1250, 31, 25, 34], [640, -1230, 146, 106, 90], [470, -1125, 9, 114, 30], [500, -1230, 39, 9, 30], [415, -1230, 63, 10, 24], [CABIN.x, CABIN.z, 18, 15, 24], [LIFT.bx, LIFT.bz, 26, 22, 28]];
   let level = LEVEL;
-  const off = (f, x, z) => (f[3] ? hypot(max(0, abs(x - f[0]) - f[2]), max(0, abs(z - f[1]) - f[3])) : max(0, hypot(x - f[0], z - f[1]) - f[2]));
+  // Outside the current radius even on one axis, this lot cannot limit the slope.
+  function off(f, x, z, limit) {
+    const dx = abs(x - f[0]), dz = abs(z - f[1]);
+    if (dx - f[2] >= limit || dz - (f[3] || f[2]) >= limit) return Infinity;
+    return f[3] ? hypot(max(0, dx - f[2]), max(0, dz - f[3])) : max(0, hypot(dx, dz) - f[2]);
+  }
 
   const smax = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return max(a, b) + h * h * k * 0.25; };
 
@@ -56,7 +61,26 @@
   const line = (a, b) => [HORNS[a][0], HORNS[a][1], HORNS[b][0], HORNS[b][1]];
   const SPINE = [line(4, 5), line(5, 7), line(6, 5), line(7, 8), line(7, 9), line(9, 10), line(5, 11), line(11, 12), line(7, 12), line(12, 13), line(9, 13)];
   const ARMS = [[345, -1830, 215, -1720], [215, -1720, 110, -1540], [345, -1830, 120, -1880], [120, -1880, -70, -1800], [440, -1850, 470, -1720], [470, -1720, 470, -1410], [345, -1830, 440, -1850], [440, -1850, 610, -1830], [610, -1830, 700, -1690], [700, -1690, 770, -1570], [610, -1830, 740, -1910], [400, -1840, 330, -2010], [610, -1830, 640, -1980]];
-  function from(lines, x, z) { let d = 1e9; for (const [a, b, c, e] of lines) { const ux = c - a, uz = e - b, t = cl(((x - a) * ux + (z - b) * uz) / (ux * ux + uz * uz)); d = min(d, hypot(x - a - ux * t, z - b - uz * t)); } return d; }
+  // The same ridges are tested at each of the 411k survey points. Compute
+  // the line vectors once. Only take a length if it can beat the closest
+  // one so far, keeping the original projection and Math.hypot precision.
+  function segments(lines) {
+    return lines.map(([x, z, x1, z1]) => {
+      const ux = x1 - x, uz = z1 - z;
+      return { x, z, ux, uz, length2: ux * ux + uz * uz };
+    });
+  }
+  const SPINE_SEG = segments(SPINE), ARM_SEG = segments(ARMS);
+  function from(lines, x, z) {
+    let d = 1e9;
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i], ax = x - l.x, az = z - l.z;
+      const t = cl((ax * l.ux + az * l.uz) / l.length2);
+      const dx = ax - t * l.ux, dz = az - t * l.uz;
+      if (abs(dx) < d && abs(dz) < d) d = min(d, hypot(dx, dz));
+    }
+    return d;
+  }
   // where the rock is broken: straight lines across the range, some through a crest. Water finds them, and they are its gullies
   function broken(x, z) {
     let m = 0; const w = 60 * (N(x, z, 260, 51) - 0.5);
@@ -66,14 +90,17 @@
     }
     return m;
   }
-  const crest = (x, z) => { const d = from(SPINE, x, z) / 150; return exp(-d * d) * (0.7 + 0.6 * N(x, z, 300, 84)); };
+  const crest = (x, z) => { const d = from(SPINE_SEG, x, z) / 150; return exp(-d * d) * (0.7 + 0.6 * N(x, z, 300, 84)); };
   const horn = (x, z) => { let m = 0; for (const [a, b, s, r] of HORNS) { const d = ((x - a) * (x - a) + (z - b) * (z - b)) / (r * r); if (d < 2.5) m += s * exp(-d * 1.6); } return m; };
   const beds = (x, z) => x * -0.17 + z * 0.15 + 40 * N(x, z, 300, 79);
   // 0 in the bed of a valley .. 1 on the land between two; its head is high ground
   function between(x, z) {
     let m = 1; const wx = x + 90 * (N(x, z, 260, 81) - 0.5), wz = z + 90 * (N(x, z, 260, 82) - 0.5);
     for (const V of VALES) { const n = V.length / 2 - 1; for (let i = 0; i < n; i++) {
-      const a = V[i * 2], b = V[i * 2 + 1], ux = V[i * 2 + 2] - a, uz = V[i * 2 + 3] - b, t = cl(((wx - a) * ux + (wz - b) * uz) / (ux * ux + uz * uz)), up = (i + t) / n, d = hypot(wx - a - ux * t, wz - b - uz * t);
+      const a = V[i * 2], b = V[i * 2 + 1], ux = V[i * 2 + 2] - a, uz = V[i * 2 + 3] - b, t = cl(((wx - a) * ux + (wz - b) * uz) / (ux * ux + uz * uz));
+      const dx = wx - a - ux * t, dz = wz - b - uz * t;
+      if (abs(dx) >= 230 || abs(dz) >= 230) continue;
+      const up = (i + t) / n, d = hypot(dx, dz);
       if (d < 230) m = min(m, mix(sm(20, 230 - 60 * up, d), 1, up * up * 0.55));
     } }
     return m;
@@ -83,9 +110,9 @@
   // how many metres inside the ground the range has for itself
   function room(x, z) {
     const w = 340 * N(x, z, 520, 71) + 90 * (N(x, z, 190, 72) - 0.5), wx = x + 70 * (N(x, z, 210, 63) - 0.5), wz = z + 70 * (N(x, z, 210, 64) - 0.5);
-    const great = min(min(x - GREAT.x0, GREAT.x1 - x, z - GREAT.z0) - 20 - w, 330 + 420 * N(x, z, 540, 73) - from(SPINE, x, z), -1870 - w * 0.6 - z - 130 * behind(x)), mercy = min(110 + 170 * N(x, z, 250, 74) + 60 * sm(-1560, -1760, z) - from(ARMS, wx, wz), min(x - MERCY.x0, MERCY.x1 - x) - 170 * N(x, z, 170, 65));
+    const great = min(min(x - GREAT.x0, GREAT.x1 - x, z - GREAT.z0) - 20 - w, 330 + 420 * N(x, z, 540, 73) - from(SPINE_SEG, x, z), -1870 - w * 0.6 - z - 130 * behind(x)), mercy = min(110 + 170 * N(x, z, 250, 74) + 60 * sm(-1560, -1760, z) - from(ARM_SEG, wx, wz), min(x - MERCY.x0, MERCY.x1 - x) - 170 * N(x, z, 170, 65));
     let r = smax(great, mercy, 90);
-    for (const f of level) { const d = off(f, x, z) - 9; if (d < r) r = d; }
+    for (const f of level) { const d = off(f, x, z, r + 9) - 9; if (d < r) r = d; }
     return r;
   }
   // how cold it is, 0..1: the south faces over the village the least
@@ -157,7 +184,7 @@
       for (let j = 0; j < NZ; j++) {
         for (let i = 0; i < NX; i++) {
           const x = X0 + i * FINE, z = Z0 + j * FINE, k = j * NX + i, r = room(x, z); if (r < -60) { REL[k] = -14; continue; }
-          let on = 1; R.at(x, z, OUT); let h = works(x, z, OUT.h); for (const f of level) { const d = off(f, x, z); if (d < f[4]) on *= sm(0, f[4], d); } on = max(on, (1 - sm(RUN.half + 2, RUN.half + mix(20, 70, sm(-1330, -1410, z)), abs(x - runX(z)))) * sm(-1254, -1276, z)); h *= on;
+          let on = 1; R.at(x, z, OUT); let h = works(x, z, OUT.h); for (const f of level) { const d = off(f, x, z, f[4]); if (d < f[4]) on *= sm(0, f[4], d); } on = max(on, (1 - sm(RUN.half + 2, RUN.half + mix(20, 70, sm(-1330, -1410, z)), abs(x - runX(z)))) * sm(-1254, -1276, z)); h *= on;
           REL[k] = h > 0.6 || r > 25 ? h : mix(h, max(-14, min(-0.4, r * 0.22)), 1 - sm(0.05, 0.6, h));                      // (where it ends it goes on under the plate)
           G.snow[k] = 255 * OUT.snow * on; if (!((i | j) & 1)) { const e = (j >> 1) * HX + (i >> 1); G.scree[e] = 255 * OUT.scree * on; G.flow[e] = 255 * OUT.flow * on; }
         }
