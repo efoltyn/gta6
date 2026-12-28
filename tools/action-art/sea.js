@@ -8,9 +8,6 @@ window.ActionArt.sea = function (S) {
     if (boat) boat.add(rig.group);
     return rig;
   }
-  function lamp(s,x,y,z,color,power,range) {
-    s.add(new s.T.PointLight(color,power,range,2),x,y,z);
-  }
   // Whitecaps start at the stem, split off on the chines, then trail back at
   // the side of the wake. Keep their surface level independent of vessel roll.
   function wake(s,b,key,intensity) {
@@ -56,7 +53,7 @@ window.ActionArt.sea = function (S) {
   function hull(s,key,x,z,h=0,speed=0) {
     const g=s.C.marineHulls.build(key);
     if(!g)throw Error('Missing hull '+key);
-    s.add(g,x,0,z,h);
+    s.add(g,x,s.surface(x,z),z,h);
     if(speed) wake(s,g,key,speed);
     return g;
   }
@@ -87,8 +84,6 @@ window.ActionArt.sea = function (S) {
     const boat=hull(s,'yacht88',0,0,0,.40);
     const pad=boat.userData.yacht.pads[0];
     const heli=lift(s,-1.5,pad.y+4.72,pad.z+1,.13,'vip');
-    lamp(s,-1,pad.y+3,pad.z+1,0xffdda4,15,12);
-    lamp(s,-5,pad.y+3,pad.z+6,0xffd59e,22,14);
     crew(s,boat,-4.2,pad.y-.33,pad.z-3,.6,{role:'suit',seed:51});
     crew(s,boat,3.9,pad.y-.33,pad.z-4,-.58,{role:'guard',seed:17});
     hull(s,'yacht46',38,-49,-.37,.72);
@@ -101,7 +96,6 @@ window.ActionArt.sea = function (S) {
     skiff(s,0,0,.21,0,true);
     skiff(s,4.9,-.4,.24,1,false);
     skiff(s,-4.8,6,.17,2,false);
-    lamp(s,-1,2,2,0xff8f37,7,5);
   }
   function landing(s) {
     const b=hull(s,'landing',0,0,0,.28), incline=.168;
@@ -111,15 +105,12 @@ window.ActionArt.sea = function (S) {
     const tank=s.add(made.group,0,.95+.085-(14-11.8)*Math.tan(incline),14);
     tank.rotation.x=incline;
     made.rig.turret.rotation.y=-.32;
-    const beach=s.box(0,-.42,63,175,1,98,0xd0b881);
-    beach.rotation.x=-.022;
-    beach.position.y+=.022*49;
     for (let j=0;j<4;j++) {
       const a=j%2?-1:1;
       crew(s,b,a*2.47,.96,j<2?10.35:7,.16*a,{role:'soldier',seed:16+j,gun:'Rifle',pose:'run'});
     }
-    crew(s,null,3.4,.19,18,.38,{role:'soldier',seed:1,gun:'Rifle',pose:'aim'});
-    crew(s,null,-3.1,.17,16.8,-.31,{role:'soldier',seed:10,gun:'Rifle',pose:'run'});
+    crew(s,null,3.4,s.bed(3.4,18),18,.38,{role:'soldier',seed:1,gun:'Rifle',pose:'aim'});
+    crew(s,null,-3.1,s.bed(-3.1,16.8),16.8,-.31,{role:'soldier',seed:10,gun:'Rifle',pose:'run'});
     const escort=hull(s,'patrol',-28,-8,.22,.94);gun(s,escort,-.35);
     const second=hull(s,'landing',34,-5,-.24,.7);
     gun(s,second,.64);
@@ -134,16 +125,16 @@ window.ActionArt.sea = function (S) {
     crew(s,lead,-.76,1.1,-4.44,-.45,{role:'cop',seed:8,outfit:'swat',gun:'Rifle'});
     const cutter=hull(s,'cutter',1,-42,.31,.65);
     gun(s,cutter,.52);
-    lift(s,-.73,6.55,-10,.1,'police');
+    lift(s,-.73,7.85,-10,.1,'police');
   }
-  S.shot('offshore',{sky:'sunset',ground:'sea',eye:[-5.4,2.5,-4.15],at:[.9,1.97,2.85],fov:37,
+  S.shot('offshore',{eye:[-5.4,2.5,-4.15],at:[.9,1.97,2.85],fov:37,
     portrait:{eye:[-6,3.3,-8.25],at:[.32,2.3,1.8],fov:50}},chase);
-  S.shot('departure',{sky:'day',ground:'sea',eye:[-11.5,9.6,38],at:[0,8.98,29],fov:36,
+  S.shot('departure',{eye:[-11.5,9.6,38],at:[0,8.98,29],fov:36,
     portrait:{eye:[-12,11,53],at:[0,8.6,29],fov:57}},departure);
-  S.shot('beachhead',{sky:'day',ground:'sea',eye:[-9,3.5,22.8],at:[0,2.22,13.25],fov:32,
+  S.shot('beachhead',{eye:[-9,3.5,22.8],at:[0,2.22,13.25],fov:32,
     portrait:{eye:[-7,4.3,27.5],at:[0,2.6,13.3],fov:55}},landing);
-  S.shot('intercept',{sky:'dusk',ground:'sea',eye:[-9,3.4,11.9],at:[-.05,3.1,-1.9],fov:36,
+  S.shot('intercept',{eye:[-9,3.4,11.9],at:[-.05,3.1,-1.9],fov:36,
     portrait:{eye:[-4.2,3.5,19],at:[0,4,-1],fov:58}},intercept);
-  S.shot('tender',{sky:'sunset',ground:'sea',eye:[-24,12,43],at:[0,8.2,22],fov:28,
+  S.shot('tender',{eye:[-24,12,43],at:[0,8.2,22],fov:28,
     portrait:{eye:[-19,17,62],at:[0,10,29],fov:51}},departure);
 };

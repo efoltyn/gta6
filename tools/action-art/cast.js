@@ -28,8 +28,6 @@
     for (let i=0; i<8; ++i) spark(.04+.045*(i%3), .014, i*2.39, .05+.018*(i%4), 0xff9d37);
     spark(.26, .047, 0, 0, 0xffbd60);
     spark(.16, .035, 0, 0, 0xfff6da);
-    const light = new T.PointLight(0xff9747, 1.8, 2.2);
-    fire.add(light);
   }
   function lean(ch,radians) {
     // Torso pivot is at the soles, both thighs are separate siblings.
@@ -40,7 +38,7 @@
     ch.body.rotation.x=radians;
   }
   function actor(x,y,z,yaw=0,o={}) {
-    const { C, T } = this, role = o.role || 'civilian';
+    const { C } = this, role = o.role || 'civilian';
     const n = Math.abs(o.seed|0), cat = C.cityOutfitCatalog();
     const pose = o.pose || (o.gun ? 'aim' : 'idle');
     let outfit = cat[o.outfit || wardrobe[role]] || cat.street;
@@ -134,56 +132,13 @@
     register(S);
   };
 
-  function light(s,x,y,z,color,power,range=5){
-    return s.add(new s.T.PointLight(color,power,range),x,y,z);
-  }
-  function neon(s,x,y,z,w,h,d,color,glow) {
-    const m = s.box(x,y,z,w,h,d,new s.T.MeshBasicMaterial({color,toneMapped:false}));
-    if (glow) s.glow(x,y,z+d*.6,glow,color,.75);
-    return m;
-  }
-  function stone(s,x,z) {
-    const {T}=s;
-    for (const [height,y,radius] of [[5,2.5,.36],[.25,.125,.48],[.11,.31,.42],[.085,.405,.397],[.16,4.85,.45]]) {
-      const mat=new T.MeshStandardMaterial({color:0xfff2df,roughness:.68});
-      s.add(new T.Mesh(new T.CylinderGeometry(radius*.97,radius,height,32),mat),x,y,z);
-    }
-  }
-  function splinters(s,x,y,z) {
-    const {T,rand}=s;
-    for(let i=0;i<43;i++){
-      const a=2*Math.PI*rand(), r=.06+rand()*.63;
-      const p=s.add(new T.Mesh(new T.TetrahedronGeometry(.009+rand()*.036), new T.MeshStandardMaterial({color:0xffeccc})),
-        x+Math.cos(a)*r,y+Math.sin(a)*r,z+.62*r+rand()*.3);
-      p.rotation.set(rand()*3,a,rand()*3);
-    }
-    s.glow(x,y,z+.11,.88,0xffbe82,.83);
-  }
   // Keep the sight line on the lens despite the hero's gun being in his
   // right hand, displaced from centre. The other two cover the sides.
   function lastWord(s) {
-    const {T}=s;
-    s.actor(.115,0,0,.05,{role:'suit',seed:15,gun:'Pistol',pitch:-.116,
+    s.actor(.115,0,0,.05,{role:'suit',seed:15,gun:'Pistol',pitch:.074,
       look:{age:49,beard:'boxed',hairStyle:'slick',hair:0x262021},expression:{mouth:'grimace',open:.009}});
-    s.actor(-.75,0,-.45,.388,{role:'suit',seed:8,gun:'SMG',pitch:-.085,sunglasses:true,look:{beard:'full',hairStyle:'fade'}});
-    s.actor(.88,0,-.4,-.315,{role:'suit',seed:12,gun:'Pistol',pitch:-.094,look:{age:36,hairStyle:'crop'}});
-    s.box(0,-.092,0,12,.18,10,0x25233b);
-    // A gold-and-onyx penthouse open to the skyline.
-    for (const side of [-1,1]) {
-      s.box(2.72*side,2,-3.4,1.9,4,.45,0x110e19);
-      for (let i=0;i<12;i++) {
-        const gold = new T.MeshStandardMaterial({color:0xeaa259,metalness:.62,roughness:.23});
-        s.box((1.78+i*.09)*side,2,-3.1,.041,4,.12,gold);
-      }
-      neon(s,1.737*side,2,-3.16,.03,4,.08,0xffbb63,.58);
-      s.box(.89*side,2,-3.45,.042,4,.1,0x211b23);
-    }
-    s.box(0,.52,-3.42,6,1.04,.26,0x130f18);
-    s.box(0,1.07,-3.42,6,.045,.31,0xda9c62);
-    for(const y of [3.2,3.29,3.38]) neon(s,0,y,-3.05,7,.032,.032,0xffb35b);
-    light(s,-1.32,1.82,-.53,0x42acff,2.9);
-    light(s,1.46,1.7,-.38,0xff3412,4.8);
-    light(s,-.54,2.21,1.21,0xffdfba,1.2);
+    s.actor(-.74,0,-.45,.253,{role:'suit',seed:8,pose:'guard',gun:'SMG',pitch:-.085,sunglasses:true,look:{beard:'full',hairStyle:'fade'}});
+    s.actor(.88,0,-.4,-.315,{role:'suit',seed:12,gun:'Pistol',pitch:-.025,look:{age:36,hairStyle:'crop'}});
   }
   function standoff(s) {
     // Leave air between the two muzzles. Offset the rifles in depth so
@@ -191,16 +146,6 @@
     s.actor(-1.09,0,-.14,1.37,{role:'soldier',seed:3,gun:'Rifle',pitch:.046,scale:1.05});
     s.actor(1.06,0,.14,-1.37,{role:'insurgent',seed:7,gun:'AK-47',pitch:-.019,veil:true,look:{beard:''}});
     const {T,rand}=s;
-    // A far line of wind-swept dunes, with a shallow sun-facing slope.
-    const dune=new T.PlaneGeometry(260,72,100,40);
-    dune.rotateX(-Math.PI/2);
-    const pos=dune.attributes.position;
-    for(let i=0;i<pos.count;i++){
-      const x=pos.getX(i),z=pos.getZ(i);
-      pos.setY(i,(1.65+1.6*Math.cos(x*.16+z*.06)+.53*Math.sin(x*.265+z*.14))*Math.sin(Math.PI*(z+36)/72)-.06);
-    }
-    dune.computeVertexNormals();
-    s.add(new T.Mesh(dune,new T.MeshStandardMaterial({color:0xce9868})),0,0,-49);
     // Blowing grit in the strip of light between the rifles.
     for(let i=0;i<68;i++) {
       const p=s.add(new T.Mesh(new T.TetrahedronGeometry(.0015+.006*rand()),new T.MeshBasicMaterial({color:0xffce7d})),
@@ -208,8 +153,6 @@
       p.scale.x=1+rand()*4;
       p.rotation.z=.35*rand();
     }
-    light(s,.2,2.3,1.1,0xffc393,1.15);
-    light(s,0,1.3,-1.6,0xff7523,10);
   }
   function detail(s) {
     s.actor(-.92,0,.25,.63,{role:'guard',gun:'SMG',flash:true,pitch:.022,seed:5,sunglasses:true});
@@ -218,22 +161,6 @@
     const escort=s.actor(.69,0,-.37,-.15,{role:'guard',seed:3,pose:'run',headYaw:-.5,sunglasses:true});
     s.C.charArmTo(escort,new s.T.Vector3(.29,1.28,-.13),'r',1);
     s.actor(1.21,0,-.09,.13,{role:'guard',seed:7,gun:'Pistol',pitch:.045,flash:true});
-    for(const side of [-1,1]){
-      stone(s,2.35*side,-1.98);
-      stone(s,4.41*side,-1.98);
-      s.box(2.18*side,2.5,-4.76,2.54,5,.26,0xf6e7ce);
-      s.box(.49*side,1.7,-4.56,.98,3.4,.15,0x211c21);
-      for(let i=0;i<2;i++) for(let j=0;j<4;j++){
-        s.box((.264+i*.443)*side,.5+j*.795,-4.472,.355,.699,.035,0x413137);
-      }
-      s.C.flags.banner(s.scene,{x:1.78*side,y:4,z:-4.53,id:'republic',width:1.23,length:3.73});
-    }
-    splinters(s,2.19,1.41,-1.68);
-    s.box(0,4.16,-4.72,4.2,1.55,.28,0xf6e7ce);
-    s.box(0,.012,-1.95,1.92,.023,5.83,0x922d2f);
-    for(const side of [-1,1]) s.box(.88*side,.027,-1.95,.031,.006,5.8,0xdbac59);
-    light(s,-.23,2.5,.4,0xffdab1,.9);
-    light(s,1.97,1.31,.51,0x9dcaff,1.4);
   }
   function lockdown(s) {
     const {C,T}=s;
@@ -255,10 +182,7 @@
       const col=side>0?0xff202d:0x3689ff;
       const v=bar.localToWorld(new T.Vector3(side*.33,.088,.12));
       s.glow(v.x,v.y+.06,v.z+.16,1.12,col);
-      light(s,v.x,v.y+.22,v.z+.24,col,9,4);
-      light(s,1.62*side,1.37,.16,col,6,3.5);
     }
-    light(s,-.34,2.25,1.12,0xffdcc5,2.2,3.68);
   }
   // Sculpted festival masks, attached in head-local space. Tapered ridges
   // follow the brow, wrap around the jaw and curve into the horns.
@@ -322,32 +246,18 @@
     mask(s,center,0xac1218,0xffe375,1);
     mask(s,left,0xf5e0bf,0xe20818,0);
     mask(s,right,0x1f1728,0x91f7ff,2);
-    s.box(0,-.052,-1,12,.1,18,0x321022);
-    s.box(0,2,-8,15,12,.25,0x040208);
-    s.box(0,2.95,-3,9,.2,12,0x110e19);
-    for(let i=0;i<6;i++){
-      const z=-.95-i*1.35;
-      for(const side of [-1,1]){
-        s.box(1.8*side,1.5,z,.13,3,.21,0x161720);
-        neon(s,1.718*side,1.5,z+.14,.049,3,.053,0xff2035,1.2);
-      }
-      neon(s,0,2.81,z+.06,3.4,.041,.045,0xff2048,1.64);
-    }
-    light(s,-1.19,1.6,-.41,0xff2434,5.6);
-    light(s,1.45,1.82,-.28,0x18deff,5.8);
-    light(s,-.33,1.11,.61,0xff6e36,1.21);
     s.glow(-.01,1.96,-1.77,2.81,0xfb1b34,.68);
   }
   function register(S) {
-    S.shot('nightmares',{sky:'night',ground:'none',eye:[0,1.283,2.02],at:[.015,1.472,0],fov:31,roll:.045,
-      fill:.34,power:.72,env:.17,rim:.8,portrait:{eye:[.12,1.28,3.48],at:[.06,1.23,0],fov:53}},nightmares);
-    S.shot('last-word',{sky:'night',ground:'city',eye:[0,1.16,2.2],at:[0,1.421,0],fov:30,roll:-.048,
-      elevation:28,fill:.62,portrait:{eye:[.05,1.02,3.53],at:[.06,1.16,0],fov:56}},lastWord);
-    S.shot('red-line',{sky:'sunset',ground:'sand',eye:[0,1.14,3.07],at:[0,1.433,0],fov:30,roll:-.033,
-      fog:.025,portrait:{eye:[-2.9,1.35,3.55],at:[-.28,1.22,.09],fov:59}},standoff);
-    S.shot('the-detail',{sky:'day',ground:'city',eye:[-.34,1.11,3.93],at:[.04,1.21,-.03],fov:32,roll:.074,
+    S.shot('nightmares',{eye:[0,1.283,2.02],at:[.015,1.472,0],fov:31,roll:.045,
+      portrait:{eye:[.12,1.28,3.48],at:[.06,1.23,0],fov:53}},nightmares);
+    S.shot('last-word',{eye:[0,1.59,2.42],at:[0,1.39,0],fov:30,roll:-.048,
+      portrait:{eye:[.1,1.5,3.39],at:[.06,1.2,0],fov:56}},lastWord);
+    S.shot('red-line',{eye:[0,1.14,3.07],at:[0,1.433,0],fov:30,roll:-.033,
+      portrait:{eye:[-.82,1.47,4.05],at:[.01,1.31,.05],fov:69}},standoff);
+    S.shot('the-detail',{eye:[-.34,1.11,3.93],at:[.04,1.21,-.03],fov:32,roll:.074,
       portrait:{eye:[-.46,.99,4.3],at:[-.15,1.01,-.14],fov:51}},detail);
-    S.shot('lockdown',{sky:'night',ground:'road',eye:[.75,.83,2.71],at:[.01,1.12,0],fov:36,roll:-.057,
+    S.shot('lockdown',{eye:[.75,.83,2.71],at:[.01,1.12,0],fov:36,roll:-.057,
       portrait:{eye:[.72,.83,2.84],at:[-.08,1.03,0],fov:47}},lockdown);
   }
 })();

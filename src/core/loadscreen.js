@@ -300,11 +300,11 @@
   if (icon && ["broken-arrow","last-word","offshore","night-run","dust-run","lockdown","departure","nightmares","sea-hawks"].includes(icon)) {
     for (const link of document.querySelectorAll('link[rel="icon"],link[rel="apple-touch-icon"]')) {
       link.dataset.chosen = "yes";
-      link.href = ROOT + "assets/action/" + icon + ".png";
+      link.href = ROOT + "assets/action/" + icon + ".png?v=location1";
     }
   }
   const cover = {}, selection = {};
-  const url = (name, shape) => ROOT + "assets/action/" + name + "-" + shape + ".webp";
+  const url = (name, shape) => ROOT + "assets/action/" + name + "-" + shape + ".webp?v=location1";
   function choose(pool, previous) {
     const n = Math.floor(Math.random() * pool.length);
     return pool[n] === previous ? pool[(n + 1) % pool.length] : pool[n];
@@ -374,7 +374,7 @@
         if (el.view !== view || view.firstChild) return;
         img.onerror = null;
         src.remove();
-        img.src = ROOT + (id === "city" ? "assets/keyart/city.jpg" : "assets/portal/frontier.jpg");
+        img.src = ROOT + (id === "city" ? "assets/keyart/city.jpg" : "assets/portal/frontier.jpg") + "?v=location1";
       };
       img.src = url(name,"w");
     }

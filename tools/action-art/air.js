@@ -40,7 +40,6 @@ window.ActionArt.air = function (S) {
     }
     function flash(p,size){
       fog(p,size*4,0xff610f,.79,true);fog(p,size,0xffed7e,1,true);fog(p,size*.6,0xffffff,1,true);
-      s.add(new T.PointLight(0xff8b31,size*22,6*size),p.x,p.y,p.z);
     }
     function flares(g,span,z,side,count){
       for(let j=1;j<=count;j++){
@@ -62,52 +61,19 @@ window.ActionArt.air = function (S) {
     return {fly,flash,flares,fog,ray,rnd,v};
   }
 
-  function fireball(f,x,y,z){
-    const {v,rnd,fog}=f;
-    fog(v(x,y+44,z-6),120,0xff6824,.9,true);
-    // Ground burst, stem, anvil and rising cells. Light from below heats the
-    // underside of each rolling cloud, leaving a cooler ash cap.
-    for(let i=0;i<100;i++){
-      let a=i*2.4,rad=16+rnd()*25;
-      fog(v(x+Math.sin(a)*rad,y+3+rnd()*5,z+Math.cos(a)*rad),18+rnd()*20,0xc37650,.54,false,.5);
-    }
-    for(let i=0;i<96;i++){
-      let h=rnd()*42,a=i*2.4,r=2+rnd()*5+Math.abs(18-h)*.25;
-      fog(v(x+Math.sin(a)*r,y+h+4,z+Math.cos(a)*r),11+rnd()*14,i%2?0xd65a23:0x91351c,.75);
-    }
-    for(let i=0;i<165;i++){
-      let a=i*2.4, r=Math.sqrt(rnd())*29, h=53-r*r*.012+rnd()*9;
-      let p=v(x+Math.sin(a)*r,y+h,z+Math.cos(a)*r), k=10+rnd()*16;
-      fog(p,k,h>54?0x45393a:h>48?0x883a22:0xb44019,.96);
-      fog(p.clone().add(v(0,-.24*k,1)),k*.78,0xff6815,.82,true);
-      fog(p.clone().add(v(.2*k,.1*k,0)),k*.7,0x392520,.66);
-    }
-    fog(v(x,y+36,z+11),61,0xff610b,.95,true,.55);
-    fog(v(x,y+3,z+19),62,0xff9214,1,true,.32);
-  }
-
-  S.shot('broken-arrow',{sky:'dusk',ground:'sea',eye:[0,110,60],at:[0,77,0],fov:33,
-    exposure:.81,fill:.78,power:.88,env:.36,roll:-.05,
+  S.shot('broken-arrow',{eye:[0,110,60],at:[0,77,0],fov:33,roll:-.05,
     portrait:{eye:[0,136,67],at:[0,77,0],fov:55}},s=>{
     const f=frame(s);
-    if(!s.opts.badge)fireball(f,-48,0,-86);
     const bomber=f.fly('b2_spirit',[-3,73,0],-.25,-.11,.34);
-    if(!s.opts.badge)f.fly('f15',[17,80,-20],-.57,.08,.49);
+    f.fly('f15',[17,80,-20],-.57,.08,.49);
     const bay=bomber.rig.state.bays[0];
-    for(let j=0;j<3&&!s.opts.badge;j++){
+    for(let j=0;j<3;j++){
       const bomb=bay.bombs[j].mesh.clone();bomb.visible=true;
       s.add(bomb,-4+3.5*j,68-j*4,-j*6,-.48);
       bomb.rotation.set(.34+j*.18,-.48,0,'YXZ');
     }
-    if(!s.opts.badge)s.add(new s.T.PointLight(0xff7925,35,80),-28,82,-17);
-    bomber.group.traverse(o=>{
-      if(o.material?.map?.image?._cbzKeepSize) o.material=new s.T.MeshStandardMaterial({
-        map:o.material.map,metalness:.12,roughness:.81,side:o.material.side
-      });
-    });
   });
-  S.shot('fox-two',{sky:'storm',ground:'sea',eye:[0,66,22.5],at:[0,60,0],fov:39,
-    exposure:.78,fill:.66,env:.28,rim:2.5,roll:.05,
+  S.shot('fox-two',{eye:[0,66,22.5],at:[0,60,0],fov:39,roll:.05,
     portrait:{eye:[-3,71,36],at:[-2,60,0],fov:61}},s=>{
     const f=frame(s);
     const jet=f.fly('f35',[-1.7,57.5,0],2.09,-.04,.77);
@@ -119,8 +85,7 @@ window.ActionArt.air = function (S) {
     }
     f.fog(jet.group.localToWorld(f.v(0,1.8,-8.4)),3.4,0xff640d,.79,true);
   });
-  S.shot('dust-run',{sky:'sunset',ground:'sand',eye:[0,1.47,7.6],at:[0,2.4,0],fov:42,
-    roll:-.05,exposure:.76,fill:.65,rim:1.75,env:.42,power:.98,
+  S.shot('dust-run',{eye:[0,1.47,7.6],at:[0,2.4,0],fov:42,roll:-.05,
     portrait:{eye:[0,1.15,12],at:[.9,3.0,0],fov:59}},s=>{
     const f=frame(s),{C,T}=s;
     const m=C.milModels.build('technical',{seed:3,ground:'sand',side:'red',nation:'black'});
@@ -139,17 +104,11 @@ window.ActionArt.air = function (S) {
       const t=f.rnd();
       f.fog(f.v(1+t*11+f.rnd(),f.rnd()*(.4+t*1.9),-.4-t*5+f.rnd()*2),1+t*4,0xe9a869,.14);
     }
-    for(let j=0;j<43;j++){
-      const x=100*(f.rnd()-.5),r=13+10*f.rnd();
-      const hill=new T.Mesh(new T.IcosahedronGeometry(r,1),new T.MeshStandardMaterial({color:0xb38361,flatShading:true}));
-      s.add(hill,x,-r*.77,-48-f.rnd()*20,j);
-    }
     const target=f.v(8.45,8.15,-16);
     for(const u of [.12,.36,.65]) f.ray(p.clone().lerp(target,u),p.clone().lerp(target,u+.055),.016,0xffeabe);
   });
-  S.shot('sea-hawks',{sky:'day',ground:'sea',eye:[0,10.1,20],at:[0,8.5,0],fov:32,
-    exposure:.73,fill:.72,rim:2.1,env:.4,power:.88,
-    portrait:{eye:[-2,9,28],at:[-2,9,0],fov:49}},s=>{
+  S.shot('sea-hawks',{eye:[0,10.1,20],at:[0,8.5,0],fov:32,
+    portrait:{eye:[-.5,10,32],at:[1.55,9,0],fov:56}},s=>{
     const f=frame(s), aim=[-14,1,18];
     const lead=f.fly('ah64_apache',[-2,5.35,0],-.73,-.01,-.24,aim);
     f.fly('ah64_apache',[10,10,-14],-.34,.11,.14,aim);
