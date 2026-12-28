@@ -835,7 +835,7 @@
     if (!list) return;
     for (let i = 0; i < list.length; i++) {
       const m = list[i];
-      if (!m || !m.material || !m.material.emissive || !m.material.emissive.setHex) continue;
+      if (!m || !m.material || !m.material.emissive || !m.material.emissive.setHex || m.userData.scan) continue;      // (a photographed shoe has its own shine)
       const want = on ? 0x3a3f4c : 0x000000, wi = on ? 0.10 : 1;
       if (m.material.emissive.getHex() === want && m.material.emissiveIntensity === wi) continue;
       const o = CBZ.ownMaterial(m);

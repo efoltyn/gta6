@@ -130,6 +130,7 @@
     attach(R.group);
     if (R.garment) CBZ.cityRecolorRig?.(ch, R.garment.colors, R.garment);
     if (R.displayArmor?.length) dressRemoteArmor(R, R.displayArmor);
+    if (R.wears) R.worn = CBZ.cityWearItems?.(ch, R.wears) || null;
   }
 
   function attach(group) {
@@ -140,6 +141,7 @@
   function dropRig(R) {
     if (R.board) CBZ.snowboardNet.off(R);
     if (R.armorForm) dressRemoteArmor(R, []);
+    if (R.worn) { CBZ.cityWearItems(null, null, R.worn); R.worn = null; }
     if (R.group && R.group.parent) R.group.parent.remove(R.group);
     R.ch = R.char = null; R.group = null; R._mass = 0;
   }
@@ -392,7 +394,20 @@
     sentArmor = k;
   });
   let lastWardrobe = -1, lastLook = "";
-  function resendWardrobe() { sentArmor = -1; lastWardrobe = -1; lastLook = ""; }
+  // his watch, his shades, his chain, his hat and his shoes, by their names (city/bling.js)
+  net.onEv?.("wears", function (m) {
+    if (g.mode !== "city" || m.id === net.id || !net.players.has(m.id) || !Array.isArray(m.w)) return;
+    const R = getR(m.id), w = m.w.slice(0, 12), key = JSON.stringify(w); if (key === R.wearsKey) return;
+    R.wearsKey = key; R.wears = w; if (R.ch && CBZ.cityWearItems) R.worn = CBZ.cityWearItems(R.ch, w, R.worn);
+  });
+  let sentWears = "[0,0,0,0,0,0,0,0,0,0]", wearsT = 0;
+  CBZ.onAlways?.(52.17, function (dt) {
+    if ((wearsT -= dt || 0.016) > 0) return; wearsT = 0.5;
+    if (!net.active || g.mode !== "city" || !net.players.size || !CBZ.cityWornItems) return;
+    const w = CBZ.cityWornItems(), key = JSON.stringify(w); if (!w.length || key === sentWears) return;
+    net.sendEv({ e: "wears", w }); sentWears = key;
+  });
+  function resendWardrobe() { sentArmor = -1; lastWardrobe = -1; lastLook = ""; sentWears = "[0,0,0,0,0,0,0,0,0,0]"; }
   net.on("join", resendWardrobe);
   net.on("welcome", resendWardrobe);
   net.onEv?.("wardrobe", function (m) {

@@ -706,6 +706,7 @@
   function paintMesh(m, hex) {
     const cur = m && m.material;
     if (!cur || Array.isArray(cur) || !cur.color || hex == null) return;
+    if (m.userData.scan && CBZ.footwear && CBZ.footwear.paint(m, hex)) return;      // (a photographed shoe has its own colours)
     hex = Math.floor(hex) & 0xffffff;
     if (cur.color.getHex() === hex) return;
     const t = tintOf(cur, hex);

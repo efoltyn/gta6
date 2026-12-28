@@ -300,7 +300,7 @@
 
   const TRADE = {
     bar: "neon", casino: "neon", food: "letters", gas: "box", pharmacy: "letters", electronics: "letters", gym: "letters", pawn: "box", hardware: "board",
-    guns: "board", barber: "board", jewelry: "pin", clothing: "pin", eyewear: "pin", realtor: "pin", bank: "pin", hospital: "letters", security: "letters",
+    guns: "board", barber: "board", jewelry: "pin", clothing: "pin", eyewear: "pin", shoes: "pin", realtor: "pin", bank: "pin", hospital: "letters", security: "letters",
     cityhall: "pin", courthouse: "pin", federal: "pin", dmv: "pin", postoffice: "pin", transit: "letters", carlot: "letters", chop: "board", barbershop: "board", motel: "neon",
   };
   CBZ.shopSign = {

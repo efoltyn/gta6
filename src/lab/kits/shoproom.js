@@ -51,7 +51,9 @@
     if (!civ && kind !== "bank" && kind !== "guns" && kind !== "realtor") b.lbox(K.ccx, 0.6, K.ccz, K.cw, 1.2, K.cd, 0x6b4a2a, { solid: true });
     if (CBZ.cityFurnishInterior) CBZ.cityFurnishInterior(b, kind, door);
     for (const q of (CBZ.furnishLater || []).splice(0)) while (!q.next().done) { /* what the city furnishes in parts as one walks up, all at once */ }
-    if (CBZ.storeGoodsMount && !civ) { b.counterLocal = lot.building.counterLocal = { x: K.ccx, z: K.ccz, w: K.cw, d: K.cd }; const s = CBZ.storeGoodsMount(lot); if (s && s.plan) CBZ.storeGoodsBuildNow(s.plan); }
+    // a downtown shop whose room is one of several in its building (city/downtown_rooms.js): its shelves stand in that room
+    if (civ && civ.onLot) { civ.onLot(lot, b); const shim = lot.building.goodsShim, s = shim && CBZ.storeGoodsMount && CBZ.storeGoodsMount(shim); if (s && s.plan) { CBZ.storeGoodsBuildNow(s.plan); b._goods = s.plan; } }
+    if (CBZ.storeGoodsMount && !civ) { b.counterLocal = lot.building.counterLocal = { x: K.ccx, z: K.ccz, w: K.cw, d: K.cd }; const s = CBZ.storeGoodsMount(lot); if (s && s.plan) { CBZ.storeGoodsBuildNow(s.plan); b._goods = s.plan; } }
     CBZ.fitoutDeclare(b, 0, civ ? "civicroom" : "shop", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, 0) : null,
       { kind: kind, name: name, town: town, counter: { x: K.ccx, z: K.ccz, w: K.cw, d: K.cd }, door: b.localDoor, flags: { retail: true } });
     const site = CBZ.fitoutSiteOf(b); if (site) site.lot = lot;
@@ -66,7 +68,8 @@
       if ((RP && kind !== "security") || kind === "bank" || kind === "casino" || club || chop) {
         CBZ.city = CBZ.city || {}; CBZ.city.arena = { root: root, lots: [lot], shopLots: [lot], homeLots: [], clubLot: club ? lot : null, chopShop: chop ? lot : null }; lot.town = "Lab";
         CBZ.player = CBZ.player || {}; CBZ.player.pos = Object.assign(CBZ.player.pos || {}, { x: ox, y: 0.2, z: d / 2 - 2 }); CBZ.cityArenaLive = function () { return true; }; CBZ.now = (CBZ.now || 0) + 5000;
-        const hooks = (CBZ.updaters || []).slice(); for (let k = 0; k < 12; k++) for (const h of hooks) { try { h.fn(0.5); } catch (e) { if (!h._said) { h._said = 1; W0(e); } } }
+        CBZ.inPieces = null; const hooks = (CBZ.updaters || []).slice();        // (nothing here is spread over frames)
+        for (let k = 0; k < 12; k++) for (const h of hooks) { try { h.fn(0.5); } catch (e) { if (!h._said) { h._said = 1; W0(e); } } }
       }
     } catch (e) { W0(e); }
     // the lab has no canopy of its own sky inside: what the painted panes hide is not wanted here
@@ -97,7 +100,7 @@
       if (!blocked.length && best > 1) blocked.push("no nearer to the till than " + best.toFixed(1) + " m, at " + at);
     }
     const st = CBZ.fitoutAudit().stats;
-    return { ok: !st.errors && !blocked.length, summary: R.name + " " + b.w + "x" + b.d + " fit " + Math.round(tris) + " tris, " + draws + " draws, " + L.cols.length + " colliders" +
+    return { ok: !st.errors && !blocked.length, summary: R.name + " " + b.w + "x" + b.d + " fit " + Math.round(tris) + " tris, " + draws + " draws, " + (b._goods ? b._goods.units + " goods of " + Math.round(b._goods.tris) + " tris, " : "") + L.cols.length + " colliders" +
       (blocked.length ? ", WALK BLOCKED at " + JSON.stringify(blocked.slice(0, 4)) : R.civ ? "" : ", walk clear") + (st.errors ? ", PLAN ERROR " + st.lastError : ""), data: by };
   }
 CBZ.lab.kit("shoproom", {
@@ -108,11 +111,15 @@ CBZ.lab.kit("shoproom", {
     "src/city/interior_programs.js", "src/systems/pushables.js", "src/city/screens.js", "src/city/office_kit.js", "src/city/rec_kit.js", "src/city/furniture.js", "src/city/propuse.js", "src/city/television.js",
     "src/city/fitout.js", "src/city/fitout_work.js", "src/city/fitout_trades.js", "src/city/fitout_rooms.js", "src/city/shopfloor.js", "src/city/gunstore.js", "src/city/shopplans.js",
     "src/city/civic_rooms.js", "src/city/civic_upper.js", "src/city/downtown_rooms.js",
-    "src/city/casino.js", "src/city/club.js", "src/city/modshop.js", "src/city/chopshop.js", "src/city/bank.js", "src/city/bank_fitout.js", "src/city/clothingstore.js", "src/city/jewelry.js", "src/city/pawnshop.js", "src/city/realtor_office.js", "src/city/homephoto.js"],
+    "src/city/casino.js", "src/city/club.js", "src/city/modshop.js", "src/city/chopshop.js", "src/city/bank.js", "src/city/bank_fitout.js", "src/city/clothingstore.js", "src/city/jewelry.js", "src/city/pawnshop.js", "src/city/realtor_office.js", "src/city/homephoto.js",
+    "src/entities/shoepack.js", "src/entities/eyewear.js", "src/entities/jewelry_kit.js", "src/entities/watch.js"],
   depth: 1,
   duration: 0.1,
-  setup: function (W, P) {
+  setup: async function (W, P) {
+    if (CBZ.shoepack) await new Promise(function (f) { CBZ.shoepack.whenReady(f); });          // (the shoes on its shelves are scans)
+    if (CBZ.wristwatch) await new Promise(function (f) { CBZ.wristwatch.whenSheet(f); });
     const root = new window.THREE.Group(); W.scene.add(root); W._room = root;
+    W.scene.onBeforeRender = function (r, s, cam) { if (!cam || !cam.isPerspectiveCamera) return; if (CBZ.storeGoodsNearer) CBZ.storeGoodsNearer(cam.position); if (CBZ.cityJewelryNearer) CBZ.cityJewelryNearer(cam.position); s.updateMatrixWorld(); };
     CBZ.game = CBZ.game || {}; CBZ.game.mode = "city";
     // rooms=kind:NAME:WxD[:town];...  each 60 m along x from the last; or the one room of shop, name, size, town
     const list = P.rooms ? String(P.rooms).split(";").filter(Boolean).map(function (r) { const q = r.split(":"); return { shop: q[0], name: q[1], size: q[2], town: q[3], storeys: q[4], style: q[5], doort: P.doort }; })

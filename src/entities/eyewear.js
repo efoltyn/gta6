@@ -379,6 +379,8 @@
   /* ================================================================ SHAPES
      A part is a list of corners, each with a colour and a finish [metal,
      rough, tortoise]. Corners shared by two faces shine as one round edge. */
+  /* ON A SHELF, among two hundred others, a pair has the same parts in a quarter of the triangles (few is set while one is cut) */
+  let few = 0; const nn_ = (n, k) => few ? Math.max(4, Math.round(n * (k || 0.4) * [0, 1, 0.62, 0.44][few])) : n;           // (2: on a phone; 3: across the shop, frame and lenses one solid shape)
   function Part() { this.p = []; this.c = []; this.x = []; this.i = []; this.n = []; }        // (n: the normal of a corner that knows its own, [x, y, z] or nothing)
   Part.prototype.v = function (q, L) { this.p.push(q[0], q[1], q[2]); this.c.push(L.c[0], L.c[1], L.c[2], L.a == null ? 1 : L.a); this.x.push(L.x[0], L.x[1], L.x[2]); return this.p.length / 3 - 1; };
   Part.prototype.t = function (a, b, c) { this.i.push(a, b, c); };
@@ -412,10 +414,11 @@
     for (let k = 0; k < n; k++) { const T = norm(sub(line[(k + 1) % n], line[(k + n - 1) % n])), o = at(k), a = norm(add3(o, T, -dot(o, T))), b = cross(T, a); G.push(sec.map(([s, t]) => add3(add3(line[k], a, s), b, t))); }
     G.push(G[0]); rows(P, G, L, true);
   }
-  const disc = (r, n, k) => { const s = []; for (let j = 0; j < n; j++) { const t = j / n * TAU; s.push([r * Math.cos(t), r * (k || 1) * Math.sin(t)]); } return s; };
-  const slab = (w, h, c) => { c = Math.min(c || 1, w * 0.9, h * 0.9); const d = c * 0.3; return [[w, -h + c], [w, h - c], [w - d, h - d], [w - c, h], [-w + c, h], [-w + d, h - d], [-w, h - c], [-w, -h + c], [-w + d, -h + d], [-w + c, -h], [w - c, -h], [w - d, -h + d]]; };
+  const disc = (r, n, k) => { if (few) n = Math.max(few > 1 ? 3 : 4, Math.round(n * (few > 1 ? 0.4 : 0.55))); const s = []; for (let j = 0; j < n; j++) { const t = j / n * TAU; s.push([r * Math.cos(t), r * (k || 1) * Math.sin(t)]); } return s; };
+  const slab = (w, h, c) => { c = Math.min(c || 1, w * 0.9, h * 0.9); const d = c * 0.3; if (few > 1) return [[w, -h], [w, h], [-w, h], [-w, -h]]; if (few) return [[w, -h + c], [w, h - c], [w - c, h], [-w + c, h], [-w, h - c], [-w, -h + c], [-w + c, -h], [w - c, -h]]; return [[w, -h + c], [w, h - c], [w - d, h - d], [w - c, h], [-w + c, h], [-w + d, h - d], [-w, h - c], [-w, -h + c], [-w + d, -h + d], [-w + c, -h], [w - c, -h], [w - d, -h + d]]; };
   // an egg: its middle and three half axes
   function egg(P, c, u, v, w, L, nu, nv) {
+    if (few > 2) return; if (few) { nu = few > 1 ? 4 : Math.min(nu, 5); nv = few > 1 ? 2 : 3; }
     const G = []; for (let i = 0; i <= nv; i++) { const f = -PI / 2 + PI * i / nv, r = []; for (let j = 0; j < nu; j++) { const t = j / nu * TAU, k = Math.cos(f) + 1e-4; r.push(add3(add3(add3(c, u, Math.cos(t) * k), v, Math.sin(t) * k), w, Math.sin(f))); } G.push(r); }
     rows(P, G, L, true);
   }
@@ -435,12 +438,12 @@
   }
 
   /* ---- THE GLASS: a pane a millimetre and a half thick, its edge seen where no rim hides it */
-  function glassLook(g, y, top, low) { const t = sm((top - y) / Math.max(1, top - low)), a = rgb(g.top[0]), b = rgb(g.low[0]); return { c: [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)], a: lerp(g.top[1], g.low[1], t), x: [0, 0, 0] }; }
+  function glassLook(g, y, top, low) { if (few > 2) { few = 2; const q = glassLook(g, y, top, low); few = 3; return { c: q.c.map((v) => lerp(0.80, v, q.a) + 0.02), x: [0, 0.05, 0] }; } const t = sm((top - y) / Math.max(1, top - low)), a = rgb(g.top[0]), b = rgb(g.low[0]); return { c: [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)], a: lerp(g.top[1], g.low[1], t), x: [0, 0, 0] }; }
   function lensOf(G, Fi, glass, bare) {
-    const SH = Fi.SH, O = outlineOf(SH, 40), top = Math.max(...O.map((p) => p[1])), low = -Math.max(...O.map((p) => -p[1])), at = (p, k, up) => Fi.on(Fi.lx + p[0] * k, Fi.ly + p[1] * k, SH.bulge * (1 - k * k) + up);
+    const SH = Fi.SH, O = outlineOf(SH, nn_(40, SH.rim.wire ? 0.7 : 0.6)), top = Math.max(...O.map((p) => p[1])), low = -Math.max(...O.map((p) => -p[1])), at = (p, k, up) => Fi.on(Fi.lx + p[0] * k, Fi.ly + p[1] * k, SH.bulge * (1 - k * k) + up);
     const lay = (p, k, L) => { const i = G.v(at(p, k, 0), L), r = Math.hypot(p[0], p[1]) || 1; G.n[i] = norm(add3(Fi.nrm(Fi.lx + p[0] * k, Fi.ly + p[1] * k), [p[0] / r, p[1] / r, 0], 2 * SH.bulge * k / r)); return i; };
-    const R = [0.32, 0.62, 0.86, 1], ix = R.map((k) => O.map((p) => lay(p, k, glassLook(glass, p[1] * k, top, low)))), c = lay([0, 0], 0, glassLook(glass, 0, top, low));
-    for (let i = 0; i < O.length; i++) { const j = (i + 1) % O.length; G.t(c, ix[0][i], ix[0][j]); for (let k = 0; k < 3; k++) G.q(ix[k][i], ix[k + 1][i], ix[k + 1][j], ix[k][j]); }
+    const R = few > 1 ? [1] : few ? [0.66, 1] : [0.32, 0.62, 0.86, 1], ix = R.map((k) => O.map((p) => lay(p, k, glassLook(glass, p[1] * k, top, low)))), c = lay([0, 0], 0, glassLook(glass, 0, top, low));
+    for (let i = 0; i < O.length; i++) { const j = (i + 1) % O.length; G.t(c, ix[0][i], ix[0][j]); for (let k = 0; k + 1 < R.length; k++) G.q(ix[k][i], ix[k + 1][i], ix[k + 1][j], ix[k][j]); }
     if (bare) { const e = O.map((p) => glassLook(glass, p[1], top, low)), a = O.map((p, i) => G.v(at(p, 1, 0), Object.assign({}, e[i], { a: 0.96 }))), b = O.map((p, i) => G.v(at(p, 1, -2.0), Object.assign({}, e[i], { a: 0.96 }))); for (let i = 0; i < O.length; i++) { const j = (i + 1) % O.length; G.q(a[i], b[i], b[j], a[j]); } }
   }
   /* ---- THE SHADE it throws on him: a soft dark film on the skin round the rim (more of it below, light comes from above),
@@ -474,11 +477,11 @@
   }
   // a pane from temple to temple: the edges of its right half, the lower one cut out round this nose
   function paneOf(Fi) {
-    const SH = Fi.SH, F = Fi.F, src = SH.pane || SH.goggle, P = smooth(src, 19, true), gap = SH.goggle ? 8 : 1.0;
+    const SH = Fi.SH, F = Fi.F, src = SH.pane || SH.goggle, P = smooth(src, few ? 11 : 19, true), gap = SH.goggle ? 8 : 1.0;
     return P.map(([x, b, t]) => { x = Math.max(0, x); let lo = Fi.ly + b; const hi = Fi.ly + t; if (x < 19) { let y = hi - 7; while (y > lo && F.z(x, y) + gap < Fi.zf(x, y) - 1.4) y -= 0.5; lo = Math.max(lo, y); } return [x, lo, hi]; });
   }
   function paneLens(G, Fi, glass, E, bare) {
-    const M = 6, top = Math.max(...E.map((e) => e[2])), low = Math.min(...E.map((e) => e[1])), pt = (e, k, up) => { const y = lerp(e[1], e[2], k); return Fi.on(e[0], y, up); };
+    const M = few > 1 ? 2 : few ? 3 : 6, top = Math.max(...E.map((e) => e[2])), low = Math.min(...E.map((e) => e[1])), pt = (e, k, up) => { const y = lerp(e[1], e[2], k); return Fi.on(e[0], y, up); };
     const ix = E.map((e) => Array.from({ length: M + 1 }, (_, j) => { const y = lerp(e[1], e[2], j / M), i = G.v(pt(e, j / M, 0), glassLook(glass, y, top, low)); G.n[i] = Fi.nrm(e[0], y); return i; }));
     for (let i = 0; i + 1 < E.length; i++) for (let j = 0; j < M; j++) G.q(ix[i][j], ix[i + 1][j], ix[i + 1][j + 1], ix[i][j + 1]);
     if (bare) { const L = (e) => Object.assign(glassLook(glass, e[1], top, low), { a: 0.96 }), a = E.map((e) => G.v(pt(e, 0, 0), L(e))), b = E.map((e) => G.v(pt(e, 0, -2.2), L(e))); for (let i = 0; i + 1 < E.length; i++) G.q(a[i], b[i], b[i + 1], a[i + 1]); }
@@ -486,7 +489,7 @@
 
   /* ---- A FRAME OF WIRE */
   function wireFrame(P, Fi, L) {
-    const SH = Fi.SH, r = SH.rim.wire, O = outlineOf(SH, 40), N = outward(O), n = O.length, F = Fi.F;
+    const SH = Fi.SH, r = SH.rim.wire, O = outlineOf(SH, nn_(40, 0.7)), N = outward(O), n = O.length, F = Fi.F;
     const rim = O.map((p, i) => Fi.on(Fi.lx + p[0] + N[i][0] * r, Fi.ly + p[1] + N[i][1] * r, 0)), flat = [N.map((q) => [q[0], q[1], 0])][0];
     loop(P, rim, [[r, -0.55], [r, 0.55], [0.2, 1.05], [-r, 0.6], [-r, -0.6], [0.2, -1.05]], L, (i) => flat[i]);
     const near = (x, y) => { let b = 0, d = 1e9; for (let i = 0; i < n; i++) { const q = Math.hypot(O[i][0] - x, O[i][1] - y); if (q < d) { d = q; b = i; } } return rim[b]; };
@@ -500,13 +503,13 @@
     egg(P, g, u, v, pd.n.map((q) => q * 1.1), silk, 10, 6);
     const A = near(-w, pd.p[1] - Fi.ly + 5), B = add3(g, pd.n, 1.6);
     const wire = smooth([A, [A[0] - 0.9, A[1] - 0.4, A[2] - 2.2], [lerp(A[0], B[0], 0.55) - 0.4, lerp(A[1], B[1], 0.6), Math.min(A[2], B[2]) + 0.8], B, add3(g, pd.n, 0.4)], 9, true).map((q, i) => (i < 7 ? [q[0], q[1], Math.max(q[2], F.z(q[0], q[1]) + 0.9)] : q));
-    sweep(P, wire, disc(0.5, 5), L, () => ({ a: [0, 1, 0] }), false, true);
+    if (few < 3) sweep(P, wire, disc(0.5, 5), L, () => ({ a: [0, 1, 0] }), false, true);
     // the lug and the hinge
     const Hh = Fi.arm[0], C = near(...[Fi.h[0] - Fi.lx, Fi.h[1] - Fi.ly]);
     sweep(P, [[C[0] - 0.6, Hh[1], C[2]], [Hh[0] - 0.2, Hh[1], C[2] - 0.4], [Hh[0] + 0.1, Hh[1], C[2] - 2.2], [Hh[0], Hh[1], Hh[2]]], slab(0.8, 1.9, 0.5), L, (k, p, T) => ({ a: Math.abs(T[2]) > 0.7 ? [1, 0, 0] : [0, 0, 1] }), true, true);
-    sweep(P, [[Hh[0] - 1.0, Hh[1] - 2.4, Hh[2] - 0.6], [Hh[0] - 1.0, Hh[1] + 2.4, Hh[2] - 0.6]], disc(1.0, 7), L, () => ({ a: [1, 0, 0] }), true, true);
+    if (few < 3) sweep(P, [[Hh[0] - 1.0, Hh[1] - 2.4, Hh[2] - 0.6], [Hh[0] - 1.0, Hh[1] + 2.4, Hh[2] - 0.6]], disc(1.0, 7), L, () => ({ a: [1, 0, 0] }), true, true);
     // the arm: wire, then a sleeve of plastic over the ear and down
-    const Q = smooth(Fi.arm, 34, true), len = [0]; for (let i = 1; i < Q.length; i++) len.push(len[i - 1] + Math.hypot(...sub(Q[i], Q[i - 1])));
+    const Q = smooth(Fi.arm, nn_(34, 0.4), true), len = [0]; for (let i = 1; i < Q.length; i++) len.push(len[i - 1] + Math.hypot(...sub(Q[i], Q[i - 1])));
     const total = len[len.length - 1], cut = len.findIndex((s) => s > total - SH.arm.sleeve), aw = SH.arm.wire, side = () => ({ a: [1, 0, 0] });
     sweep(P, Q.slice(0, cut + 2), disc(aw, 8, 1.6), L, side, true, false);
     const S = Q.slice(cut), m = S.length - 1;
@@ -515,7 +518,7 @@
 
   /* ---- A FRAME CUT FROM A SHEET of acetate: the front in one piece, bridge and all */
   function plateFrame(P, Fi, L) {
-    const SH = Fi.SH, R = SH.rim, F = Fi.F, O = outlineOf(SH, 56), N = outward(O), n = O.length, h = R.thick / 2, lx = Fi.lx, ly = Fi.ly;
+    const SH = Fi.SH, R = SH.rim, F = Fi.F, O = outlineOf(SH, nn_(56, 0.5)), N = outward(O), n = O.length, h = R.thick / 2, lx = Fi.lx, ly = Fi.ly;
     const Q = O.map((p, i) => { const w = rimWidth(R, N[i]); return [lx + p[0] + N[i][0] * w, ly + p[1] + N[i][1] * w]; });
     // where the bridge leaves the rim, above and below
     let a = -1, b = -1, sa = 1e9, sb = 1e9; const yTop = Math.max(...Q.map((q) => q[1]));
@@ -533,9 +536,9 @@
     const strip = (A, B, closed) => { for (let i = 0; i < (closed ? A.length : A.length - 1); i++) { const j = (i + 1) % A.length; P.q(A[i], A[j], B[j], B[i]); } };
     // outside, front to back: the face, a rounded edge, the flat of the edge, a rounded edge, the back
     const o0 = put(e1, h), o1 = put(e2, h - 0.35), o2 = put(line, h - 1.1), o3 = put(line, -h + 0.8), o4 = put(e1, -h);
-    strip(o0, o1); strip(o1, o2); strip(o2, o3); strip(o3, o4);
+    if (few > 1) strip(o0, o4); else if (few) { strip(o0, o2); strip(o2, o4); } else { strip(o0, o1); strip(o1, o2); strip(o2, o3); strip(o3, o4); }
     const i0 = put(hole(0.9), h), i1 = put(hole(0.25), h - 0.4), i2 = put(hole(0), h - 1.2), i3 = put(hole(0), -h + 0.6), i4 = put(hole(0.6), -h);
-    strip(i0, i1, true); strip(i1, i2, true); strip(i2, i3, true); strip(i3, i4, true);
+    if (few > 1) strip(i0, i4, true); else if (few) { strip(i0, i2, true); strip(i2, i4, true); } else { strip(i0, i1, true); strip(i1, i2, true); strip(i2, i3, true); strip(i3, i4, true); }
     // (the outer line runs clockwise: closed over the seam in the middle)
     zip(P, i0, o0.slice().reverse(), true); zip(P, i4, o4.slice().reverse(), false);
     // moulded pads: from the inside of the rim to the side of the nose, however far that is
@@ -545,10 +548,10 @@
     // two pins hold each hinge, and shine on the front and on the arm
     const H = Fi.arm[0], hx = Fi.h[0], pin = look("pin");
     if (SH.pins) for (const s of [-1, 1]) { const x = hx - 5.2, y = H[1] + s * 1.7, c = Fi.on(x, y, h), nn = Fi.nrm(x, y); egg(P, c, [1.5, 0, -1.5 * nn[0]], [0, 0.85, 0], nn.map((v) => v * 0.4), pin, 7, 4); }
-    const A = SH.arm, T = smooth(Fi.arm, 36, true), len = [0]; for (let i = 1; i < T.length; i++) len.push(len[i - 1] + Math.hypot(...sub(T[i], T[i - 1])));
+    const A = SH.arm, T = smooth(Fi.arm, nn_(36, 0.34), true), len = [0]; for (let i = 1; i < T.length; i++) len.push(len[i - 1] + Math.hypot(...sub(T[i], T[i - 1])));
     const total = len[len.length - 1], sec = slab(1, 1, 0.42);
     sweep(P, T, sec, L, (k) => { const s = len[k], e = total - s, hh = lerp(A.h0, A.h1, sm(s / 88)) * (e < 30 ? 1 + 0.32 * sm((30 - e) / 26) : 1), z = Math.sqrt(cl((e + 0.4) / 5)); return { a: [1, 0, 0], ka: A.t * (0.35 + 0.65 * z) * (e < 40 ? 0.92 : 1), kb: hh * (0.30 + 0.70 * z) }; }, true, true);
-    if (SH.pins) for (const s of [-1, 1]) { const c = add3(add3(T[2], [0, s * 1.7, 0], 1), [1, 0, 0], A.t); egg(P, c, [0, 0, -1.5], [0, 0.85, 0], [0.4, 0, 0], pin, 7, 4); }
+    if (SH.pins) for (const s of few ? [] : [-1, 1]) { const c = add3(add3(T[2], [0, s * 1.7, 0], 1), [1, 0, 0], A.t); egg(P, c, [0, 0, -1.5], [0, 0.85, 0], [0.4, 0, 0], pin, 7, 4); }
   }
 
   /* ---- A HALF RIM: one bar from the nose over the lens, round the corner and back over the ear */
@@ -628,11 +631,11 @@
     // the arm of the frame that takes the strap, the strap with its two printed lines, and the slider that sets its length
     const Q = strapLine(Fi, lies, 18), a0 = on(E.length - 1, 3.0, -2.6); let from = 0; while (from < 8 && Q[from][2] > a0[2] - 13) from++;
     const run = [[a0[0], a0[1], a0[2]]].concat(Q.slice(from)); run[0][1] = lerp(a0[1], Q[from][1], 0.6); run[run.length - 1][0] = 0;
-    const T = smooth(run, 30, true), side = (p) => norm([p[0], 0, p[2] + 6]), flat = (k, p) => ({ a: side(p) }); T[T.length - 1][0] = 0; for (const q of T) q[0] = Math.max(0, q[0]);
+    const T = smooth(run, few > 2 ? 11 : nn_(30, 0.7), true), side = (p) => norm([p[0], 0, p[2] + 6]), flat = (k, p) => ({ a: side(p) }); T[T.length - 1][0] = 0; for (const q of T) q[0] = Math.max(0, q[0]);
     sweep(P, T, slab(0.9, STRAP, 0.5), band, flat, true, false, 1);
-    for (const y of [-11, 11]) sweep(P, T, slab(1.2, 1.5, 0.3).map(([a, b]) => [a, b + y]), L, flat, false, false, 3);
+    for (const y of few > 2 ? [] : [-11, 11]) sweep(P, T, slab(1.2, 1.5, 0.3).map(([a, b]) => [a, b + y]), L, flat, false, false, 3);
     sweep(P, T, slab(1.9, STRAP + 1.2, 0.9), L, (k, p) => ({ a: side(p), kb: [0.64, 0.92, 1, 1, 1][k] }), true, true, 0, 5);
-    const w = T[15], o = add3(w, side(w), 1.2); sweep(P, [add3(o, [0, 1, 0], -STRAP - 1.6), add3(o, [0, 1, 0], STRAP + 1.6)], slab(1.0, 5, 0.6), foam, () => ({ a: side(w) }), true, true);
+    const w = T[T.length >> 1], o = add3(w, side(w), 1.2); sweep(P, [add3(o, [0, 1, 0], -STRAP - 1.6), add3(o, [0, 1, 0], STRAP + 1.6)], slab(1.0, 5, 0.6), foam, () => ({ a: side(w) }), true, true);
   }
 
   /* ---- IN A CROWD: the front as two dark lenses in a rim, two bars for arms */
@@ -680,15 +683,27 @@
     if (far) { crowdPair(P, Fi, st); g = bake([P], Fi.F.U, true); }
     else {
       const E = SH.o ? null : paneOf(Fi);
-      shades(G, Fi, glass, E);
-      if (SH.goggle) { goggles(P, Fi, L, E, lies); paneLens(G, Fi, glass, E); }
-      else if (SH.rim.half) { halfFrame(P, Fi, L, E); if (E) paneLens(G, Fi, glass, E, true); else lensOf(G, Fi, glass, true); }
-      else { if (SH.rim.wire) wireFrame(P, Fi, L); else plateFrame(P, Fi, L); lensOf(G, Fi, glass); }
+      const lens = few < 3 || !glass.clear; if (!few) shades(G, Fi, glass, E);            // (nobody's face is behind it)
+      if (SH.goggle) { goggles(P, Fi, L, E, lies); if (lens) paneLens(G, Fi, glass, E); }
+      else if (SH.rim.half) { halfFrame(P, Fi, L, E); if (!lens) { /* seen through */ } else if (E) paneLens(G, Fi, glass, E, true); else lensOf(G, Fi, glass, true); }
+      else { if (SH.rim.wire) wireFrame(P, Fi, L); else plateFrame(P, Fi, L); if (lens) lensOf(G, Fi, glass); }
       if (lies && lies.under) tuck(P, Fi, lies.under);
       g = bake([P, G], Fi.F.U);
     }
     g.userData.eyewear = id; g.name = "eyewear-" + id + (far ? "-far" : "");
     return g;
+  }
+  // what lies on a shelf: straightened to metres, front to +z, its feet on y 0, frame and glass; far: across the shop, one solid shape
+  const _shelf = Object.create(null);
+  function shelf(name, far) {
+    const id = styleFor(name); if (!id || !CBZ.faces || !CBZ.charHeadSurface) return null;
+    const key = far ? id + "|far" : id; if (_shelf[key]) return _shelf[key];
+    const near = far ? shelf(name).geo.userData.set : null;
+    few = far ? 3 : CBZ.deviceClass === "phone" || CBZ.lowPowerGPU ? 2 : 1; let g; try { g = cut(id, "m", false); } finally { few = 0; }
+    const U = CBZ.faces.D.unit.m, k = 0.001 * (SHAPES[STYLES[id].shape].goggle ? 0.94 : 1.03); g.scale(U[0] * k, U[1] * k, U[2] * k); g.computeBoundingBox();
+    const b = g.boundingBox, set = g.userData.set = near || [-b.min.y, -(b.max.z + b.min.z) / 2]; g.translate(0, set[0], set[1]); g.computeBoundingBox(); g.computeBoundingSphere(); g._shared = true;
+    if (far) g.clearGroups();
+    return (_shelf[key] = { geo: g, mat: far ? frameMat() : materials(id) });
   }
   // (a form's own face, and everybody in a crowd: kept. One man's: with his face, character.js nearFace)
   const _geos = Object.create(null);
@@ -717,6 +732,8 @@ float ewNoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 
 	low = mix(low, vec3(dot(low, vec3(0.3333))), 0.6);
 	float w = 0.02 + rough * 0.55, n = ewNoise(vec3(normalize(d.xz + vec2(1e-4)) * 4.5, 7.3).xzy), roof = 0.03 + 0.34 * n * n;
 	vec3 air = mix(sky * 1.10, sky * vec3(0.60, 0.72, 0.92), smoothstep(0.05, 0.9, d.y)), wall = low * 0.34 + sky * 0.07, road = low * mix(0.78, 0.26, smoothstep(0.0, -0.7, d.y));
+	// (the bright edge of a cloud, a lit ceiling: the streak along every polished edge and across every lens)
+	float lit = 0.60 + 0.08 * sin(atan(d.z, d.x) * 2.0 + 0.7); air += sky * (1.7 - 1.5 * smoothstep(0.1, 0.6, rough)) * smoothstep(0.10 + rough * 0.5, 0.015, abs(d.y - lit));
 	return mix(road, mix(wall, air, smoothstep(roof - w, roof + w, d.y)), smoothstep(-w, w, d.y));
 }
 `;
@@ -731,14 +748,16 @@ float ewNoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = vEw.y;")
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vEw.x;")
       .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\n\tmaterial.specularF90 = mix(0.42, 1.0, metalnessFactor); material.specularColor = vec3(mix(0.075, 0.020, smoothstep(0.2, 0.7, vEw.y))); material.specularColorBlended = mix(material.specularColor, diffuseColor.rgb, metalnessFactor);")
-      .replace("#include <lights_fragment_maps>", THROWN);
+      .replace("#include <lights_fragment_maps>", THROWN + `
+	// (coloured acetate lets the light through where it is thin: along its edges)
+	if (metalnessFactor < 0.5) reflectedLight.indirectDiffuse += diffuseColor.rgb * pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 1.5) * 0.9 * (1.0 - smoothstep(0.3, 0.7, vEw.y));`);
   }
   const kept = (m, name) => { m._shared = true; m.name = name; return m; };
   let _frame = null;
   function frameMat() {
     if (_frame) return _frame;
     _frame = kept(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, metalness: 1, roughness: 1 }), "eyewear-frame");
-    _frame.onBeforeCompile = frameShader; _frame.customProgramCacheKey = () => "cbzEyewearFrame2";
+    _frame.onBeforeCompile = frameShader; _frame.customProgramCacheKey = () => "cbzEyewearFrame3";
     return _frame;
   }
   // (a corner of the shade, x = 1, is a film on the skin: it is moved 3 mm to the eye in depth alone, over a cheek that lifts)
@@ -764,7 +783,7 @@ float ewNoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 
     const g = GLASS[name] || GLASS.smoke, tint = (h) => new THREE.Vector3(...rgb(h)).multiplyScalar(g.f0);
     const m = kept(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, metalness: 0, roughness: 0.06, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }), "eyewear-glass-" + name);
     m._ew = { back: { value: tint(g.back) }, aslant: { value: tint(g.aslant == null ? g.back : g.aslant) } };
-    m.onBeforeCompile = glassShader; m.customProgramCacheKey = () => "cbzEyewearGlass3";
+    m.onBeforeCompile = glassShader; m.customProgramCacheKey = () => "cbzEyewearGlass4";
     return (_glass[name] = m);
   }
   let _crowd = null;
@@ -856,7 +875,7 @@ float ewNoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 
   }
 
   CBZ.eyewear = {
-    version: 3, LOOK_STYLE, sync, specs, display, icon, STYLES, SHAPES, styleFor, make, faceDress, geometry, materials, fit,
+    version: 3, LOOK_STYLE, sync, specs, display, shelf, icon, STYLES, SHAPES, styleFor, make, faceDress, geometry, materials, fit,
     // for tools/eyewear-check.mjs
     _face: faceOf,
   };

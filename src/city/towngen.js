@@ -53,7 +53,7 @@
   // the town trades whose ground floor gets the walk-in fit-out (the
   // everyday shops; the flagship trades and the civic halls are dressed
   // by their own files)
-  const TOWN_FIT = { food: 1, bar: 1, gym: 1, hardware: 1, store: 1, electronics: 1, barber: 1, eyewear: 1, transit: 1, liquor: 1, casino: 1, security: 1, carlot: 1 };
+  const TOWN_FIT = { food: 1, bar: 1, gym: 1, hardware: 1, store: 1, electronics: 1, barber: 1, eyewear: 1, shoes: 1, transit: 1, liquor: 1, casino: 1, security: 1, carlot: 1 };
   // the trades whose town shop is the downtown flagship's room (CBZ.shopRoomPlan),
   // and the security trade's front office: a firm that sells its kit or an
   // authority's office (city/shopplans.js)

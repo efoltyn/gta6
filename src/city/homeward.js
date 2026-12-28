@@ -185,7 +185,7 @@
 
   /* AT WORK. The keeper of a shop is there anyhow (city/keepers.js). Whoever else works in it stands in it, two at the
      most, while it is open and he has his hours, for as long as the player is near enough to look in. */
-  const HANDS = /^(food|store|bar|clothing|electronics|hardware|pharmacy|pawn|guns|barber|gym|chop|jewelry|eyewear)$/, SHIFT = new Map();
+  const HANDS = /^(food|store|bar|clothing|electronics|hardware|pharmacy|pawn|guns|barber|gym|chop|jewelry|eyewear|shoes)$/, SHIFT = new Map();
   function crew(lot, L) {
     const b = lot.building, w = E().wayIn(lot); if (!w || !b.door) return L; const K = RS.staffOf(lot).filter(function (q) { return RS.alive(q[0], q[1]); }).slice(0, 2);
     const W = frame(b), spots = []; for (const m of [1.6, 2.6, 3.6]) for (const s of [2, -2, 3, -3, 1.2, -1.2]) spots.push({ x: w.inside.x + w.nx * m - w.nz * s, z: w.inside.z + w.nz * m + w.nx * s, s: s });

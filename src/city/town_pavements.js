@@ -19,7 +19,7 @@
   "use strict";
   const CBZ = window.CBZ; if (!CBZ || !CBZ.onUpdate || CBZ.frontier) return;
   const TOWNS = CBZ.walkTowns = [];                    // (streetlife asks this list, and leaves parcels alone where there is one)
-  const HOURS = { food: [6, 23], bar: [9, 4], casino: [9, 4], bank: [9, 16], clothing: [7, 21], electronics: [7, 21], jewelry: [7, 21], hardware: [7, 21], pawn: [7, 21], guns: [7, 21], barber: [7, 21], pharmacy: [7, 21], store: [7, 21], eyewear: [7, 21], gym: [7, 21] };
+  const HOURS = { food: [6, 23], bar: [9, 4], casino: [9, 4], bank: [9, 16], clothing: [7, 21], electronics: [7, 21], jewelry: [7, 21], hardware: [7, 21], pawn: [7, 21], guns: [7, 21], barber: [7, 21], pharmacy: [7, 21], store: [7, 21], eyewear: [7, 21], shoes: [7, 21], gym: [7, 21] };
   const at = function (L) { return function (h) { for (const q of L) if (h >= q[0] && h < q[1]) return { kind: q[2], n: q[3], pull: true }; return null; }; };
   const BUSY = { bank: at([[8.8, 9.6, "QUEUE", 4], [12, 13.3, "QUEUE", 4]]), bar: at([[17, 19, "CHAT", 3], [19, 24, "SMOKE", 3], [0, 1.6, "SMOKE", 3]]) };
   const FARM = { s: [0x8a3b32, 0x4f6a45, 0x5a6f8a, 0xd8cfb4, 0x7a5a3a], p: [0x36507a, 0x4a4035, 0x3d4a3a], coat: 0.4 }, CLOTH = { s: [0xd9c9a3, 0xa33a2c, 0x2c5a7c, 0xe6e0d0, 0xc98a2c, 0x3f6a4a], p: [0x5a4a36, 0x8a7550, 0x3a4a5a], coat: 0.15 };

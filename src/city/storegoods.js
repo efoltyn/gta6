@@ -96,7 +96,7 @@
   // three stores live on a strip that is a frame a phone cannot draw. With the
   // shelf LOD (half the round segments) 420k faces about as many units as the
   // old 760k did; phones and low-power GPUs target 110k.
-  const TRI_BUDGET = isLow ? 110000 : 420000;
+  const TRI_BUDGET = isLow ? 110000 : 420000, FINE_BUDGET = isLow ? 170000 : 420000;
 
   /* ---- THE PLAN, PER TRADE ------------------------------------------------
      walls     which side walls get a run of bays (+1 / -1 on the tangent)
@@ -123,7 +123,8 @@
     hospital:    { walls: [1], wallStart: 12.6, lanes: 0, cooler: 0, coffee: false },
     gym:         { walls: [1], wallStart: 10.6, lanes: 0, cooler: 3, coffee: false, maxBays: 5 },
     barber:      { walls: [1], wallStart: 8.2, lanes: 0, cooler: 0, coffee: false, maxBays: 3 },
-    eyewear:     { walls: [-1, 1], wallStart: 3.4, lanes: 1, cooler: 0, coffee: false },
+    eyewear:     { walls: [-1, 1], wallStart: 1.6, lanes: 0, cooler: 0, coffee: false },
+    shoes:       { walls: [-1, 1], wallStart: 1.6, lanes: 0, cooler: 0, coffee: false },
     arena:       { walls: [-1, 1], wallStart: 3.4, lanes: 2, cooler: 4, coffee: true, warmer: true },
     paintball:   { walls: [-1, 1], wallStart: 3.4, lanes: 2, cooler: 3, coffee: false },
     airfield:    { walls: [-1, 1], wallStart: 3.4, lanes: 2, cooler: 4, coffee: true },
@@ -153,6 +154,15 @@
   const WALL = { deep: 0.47, h: 2.2, top: 2.46, levels: [0.14, 0.56, 0.96, 1.50, 1.90] };
   const GOND = { half: 0.50, h: 1.60, levels: [0.14, 0.56, 0.96, 1.30], cap: 0.40 };
   const COOL = { deep: 0.82, h: 2.25, levels: [0.2, 0.56, 0.92, 1.28, 1.62] };
+  /* THE FINE SHOPS: a wall of slim lit ledges over a cabinet, one thing beside the next, the way an optician and a shoe shop
+     stand theirs. deep: the whole unit; sd: a ledge; pitch: from one thing to the next. */
+  const FINE = {
+    eyewear: { deep: 0.36, sd: 0.21, base: 0.70, h: 2.02, top: 2.3, levels: [0.78, 0.95, 1.12, 1.29, 1.46, 1.63, 1.80], pitch: 0.2, ledge: 0xf7f5f0, back: 0xe9e4da, cab: 0x7a5a40, frame: 0xb9a07a, table: { len: 1.9, wid: 0.84, top: 0.92 } },
+    shoes: { deep: 0.42, sd: 0.27, base: 0.55, h: 2.06, top: 2.36, levels: [0.60, 0.88, 1.16, 1.44, 1.72], pitch: 0.36, one: true, ledge: 0xa9794c, back: 0xe6e3dc, cab: 0x2b2927, frame: 0x26262a, table: { len: 2.1, wid: 1.0, top: 0.52 } },
+  };
+  // a colour as the eye should see it (the game's own hexes go to the card as light, and come out pale)
+  const seen = function (h) { const f = function (v) { v /= 255; return Math.round(255 * (v < 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4))); }; return f(h >> 16 & 255) << 16 | f(h >> 8 & 255) << 8 | f(h & 255); };
+  for (const k in FINE) for (const c of ["ledge", "back", "cab", "frame"]) FINE[k][c] = seen(FINE[k][c]);
   const REAL_LEVEL = 2;                                 // index into WALL.levels: the 0.96 board
   const COL = {
     body: 0xdcddd8, upright: 0xb7b9b6, board: 0xe9e9e4, kick: 0x4c5056,
@@ -215,9 +225,10 @@
     // instanced through this one material. It takes the fit-out's night share
     // like the fixtures, so a lit shop's goods are lit with it.
     const stock = litHook(new THREE.MeshLambertMaterial({ vertexColors: true }));
+    const wt = CBZ.fitoutTex ? CBZ.fitoutTex("veneer") : null, wood = litHook(new THREE.MeshLambertMaterial({ vertexColors: true, map: wt }));
     const block = litHook(new THREE.MeshLambertMaterial({ color: 0xffffff }));      // (a unit from across the street: plainOf)
-    for (const m of [fix, perf, glass, glow, stock, block]) m._shared = true;
-    _mats = { fix: fix, perf: perf, glass: glass, glow: glow, stock: stock, block: block };
+    for (const m of [fix, perf, wood, glass, glow, stock, block]) m._shared = true;
+    _mats = { fix: fix, perf: perf, wood: wood, glass: glass, glow: glow, stock: stock, block: block };
     return _mats;
   }
 
@@ -231,11 +242,42 @@
      once (one geometry, vertex colours) and re-seated with its base at y = 0
      and centred on its footprint, at its REAL size: a water bottle is 21 cm
      tall on the shelf because it is 21 cm tall in your hand. */
+  // what is made of its own stuff (geo.userData.paper: a scanned shoe, a pair of glasses, a watch) keeps it, lit like the rest of the shop
+  const OWN = new Map(), photo = function (sh) { sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\n\tdiffuseColor.rgb = pow(diffuseColor.rgb, vec3(2.0));"); };
+  function stockMat(geo) {
+    const f = geo.userData.paper; if (!f) return mats().stock;
+    const lit = function (m) {
+      if (!m.isMeshLambertMaterial) return m;
+      let l = OWN.get(m); if (!l) { l = litHook(new THREE.MeshLambertMaterial({ map: m.map, vertexColors: m.vertexColors }), photo); l._shared = true; l.name = (m.name || "goods") + " on a shelf"; OWN.set(m, l); }
+      return l;
+    }, m = f();
+    return Array.isArray(m) ? m.map(lit) : lit(m);
+  }
   const PROTO = Object.create(null);           // name -> { geo, w, h, d, tris } | null
   (CBZ.heldShelves = CBZ.heldShelves || []).push(PROTO);        // (core/heldpack.js: what waits here unread is packed)
-  function protoOf(name) {
-    if (PROTO[name] !== undefined) return PROTO[name];
+  const shoeId = function (name) { const e = econ(), it = e && e.ITEMS[name]; return (it && it.shoe) || null; };
+  const glassesId = function (name) { const e = econ(), it = e && e.ITEMS[name]; return !!it && it.slot === "glasses"; };
+  // form "one": a single shoe, seen from its side, as it stands on a ledge
+  function protoOf(name, form) {
+    const key = form ? name + "|" + form : name;
+    if (PROTO[key] !== undefined) return PROTO[key];
+    if (form) {
+      const id = shoeId(name), src = id && CBZ.shoepack && CBZ.shoepack.ready() && CBZ.shoepack.shape(id, true);
+      if (!src) return (PROTO[key] = protoOf(name));
+      const of = function (few) { const g = CBZ.shoepack.shape(id, few).clone(); g.rotateY(-Math.PI / 2); g.userData = { paper: CBZ.shoepack.material }; return g; };
+      return (PROTO[key] = seated(of(true), name, of(false)));
+    }
     PROTO[name] = null;
+    const E = CBZ.eyewear, eye = E && E.shelf && glassesId(name) && E.shelf(name, true);
+    if (eye) {
+      const of = function (q) { const g = q.geo.clone(); g.userData = { paper: function () { return q.mat; } }; return g; };
+      return (PROTO[name] = seated(of(eye), name, of(E.shelf(name))));
+    }
+    const W = CBZ.wristwatch, row = econ() && econ().ITEMS[name];
+    if (row && row.slot === "watch" && W && W.shelf) {
+      const of = function (far) { const q = W.shelf(W.named(name, row), far, 0x756c5e), g = q.geo.clone(); g.userData = { paper: function () { return q.mat; } }; return g; };
+      return (PROTO[name] = seated(of(true), name, of(false)));
+    }
     if (!CBZ.itemAssetBaked) return null;
     let m = null;
     // the shelf copy: the same model at half the round segments (itemassets.js
@@ -247,13 +289,15 @@
     const bb = src.boundingBox;
     if (!isFinite(bb.min.x) || !isFinite(bb.max.x)) return null;
     const geo = src.clone();
-    if (FACE_OUT[name]) { geo.rotateX(1.38); geo.computeBoundingBox(); bb.copy(geo.boundingBox); }      // (modelled lying on its back, its head at -Z)
-    geo.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2);
-    geo.computeBoundingBox(); geo.computeBoundingSphere();
-    geo._shared = true;
-    PROTO[name] = { geo: geo, w: bb.max.x - bb.min.x, h: bb.max.y - bb.min.y, d: bb.max.z - bb.min.z,
-      tris: (geo.attributes.position.count / 3) | 0 };
-    return PROTO[name];
+    if (FACE_OUT[name]) geo.rotateX(1.38);      // (modelled lying on its back, its head at -Z)
+    return (PROTO[name] = seated(geo, name, shoeId(name) && CBZ.shoepack.ready() ? (function () { const g = CBZ.shoepack.pair(shoeId(name)).clone(); g.userData = { paper: CBZ.shoepack.material }; return g; })() : null));
+  }
+  // its base on y 0, the middle of its footprint on the origin; near: the same thing as it is seen from an arm's length (nearer, below)
+  function seated(geo, name, near) {
+    geo.computeBoundingBox(); const bb = geo.boundingBox.clone(), id = shoeId(name), I = id && CBZ.shoepack && CBZ.shoepack.info(id);
+    for (const g of near ? [geo, near] : [geo]) { g.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2); g.computeBoundingBox(); g.computeBoundingSphere(); g._shared = true; }
+    return { geo: geo, near: near || null, w: bb.max.x - bb.min.x, h: bb.max.y - bb.min.y, d: bb.max.z - bb.min.z, tone: I ? I.main : null,
+      tris: ((geo.index ? geo.index.count : geo.attributes.position.count) / 3) | 0 };
   }
 
   /* ============================================================
@@ -293,7 +337,10 @@
           if (ny === 0) { const up = py - fy; if (up < 0.3) s = 0.7 + 0.3 * Math.max(0, up / 0.3); }
           else if (ny < 0) s = 0.78;
           k.col.push(HC.r * s, HC.g * s, HC.b * s);
-          if (key === "perf") {
+          if (key === "wood") {                                             // (the grain along the longer way of the face)
+            const U = nx ? pz : px, V = ny ? pz : py, s2 = uh >= vh;
+            k.uv.push((s2 ? V : U) / 1.6 + x * 0.37, (s2 ? U : V) / 1.6 + y * 0.61);
+          } else if (key === "perf") {
             const U = nx ? pz : px, V = ny ? pz : py;
             k.uv.push(U / 0.3, V / 0.3);
           }
@@ -310,7 +357,7 @@
         g.setAttribute("position", new THREE.Float32BufferAttribute(k.pos, 3));
         g.setAttribute("normal", new THREE.Float32BufferAttribute(k.nor, 3));
         g.setAttribute("color", new THREE.Float32BufferAttribute(k.col, 3));
-        if (key === "perf") g.setAttribute("uv", new THREE.Float32BufferAttribute(k.uv, 2));
+        if (key === "perf" || key === "wood") g.setAttribute("uv", new THREE.Float32BufferAttribute(k.uv, 2));
         const n = k.pos.length / 3;
         g.setIndex(n > 65535 ? new THREE.BufferAttribute(new Uint32Array(k.idx), 1) : new THREE.BufferAttribute(new Uint16Array(k.idx), 1));
         g.computeBoundingSphere();
@@ -370,7 +417,7 @@
   function planWalls(plan, prof, F, b, K) {
     const out = [];
     const H = b.planHints || {};
-    const end = Math.min(2 * F.halfIn - (H.backKeep != null ? H.backKeep : 5.0), K ? K.cIn - K.hIn - 1.8 : 1e9);
+    const end = Math.min(2 * F.halfIn - (H.backKeep != null ? H.backKeep : 5.0), K && !H.past ? K.cIn - K.hIn - 1.8 : 1e9);      // (past: a room so wide its walls run on either side of the counter)
     for (let si = 0; si < prof.walls.length; si++) {
       const s = prof.walls[si];
       const L0 = H.wallStart != null ? H.wallStart : prof.wallStart, n = Math.floor((end - L0) / BAY);
@@ -378,8 +425,8 @@
       // test each bay: centre + both ends, with the unit's half-depth as pad
       const ok = [];
       for (let i = 0; i < n; i++) {
-        const dc = L0 + (i + 0.5) * BAY, lc = s * (F.Ti - WALL.deep / 2);
-        const pad = WALL.deep / 2 - 0.06;
+        const dc = L0 + (i + 0.5) * BAY, lc = s * (F.Ti - plan.wall.deep / 2);
+        const pad = plan.wall.deep / 2 - 0.06;
         ok.push(clearAt(b, F, dc, lc, pad) && clearAt(b, F, dc - BAY / 2 + 0.08, lc, pad) && clearAt(b, F, dc + BAY / 2 - 0.08, lc, pad));
       }
       let i = 0;
@@ -460,9 +507,10 @@
      a waist-high table either side of the walk from the door to the till,
      the real stock on its top facing the aisle. Only when the shop asks
      (b.planHints.tables) and only where the floor is clear. */
-  const TABLE = { len: 1.6, wid: 0.8, top: 0.9 };
+  const PLAIN_TABLE = { len: 1.6, wid: 0.8, top: 0.9 };
   function planTables(plan, F, b, K) {
-    const n = (b.planHints && b.planHints.tables) | 0, out = [];
+    const TABLE = plan.table, n = (b.planHints && b.planHints.tables) | 0, out = [];
+    if (plan.fine) return fineFloor(plan, F, b, K);
     if (!n) return out;
     const d0 = 2.2, d1 = K ? K.cIn - K.hIn - 1.2 : 2 * F.halfIn - 3;
     if (d1 - d0 < TABLE.len) return out;
@@ -480,16 +528,31 @@
     return out;
   }
 
+  /* A fine shop's floor: display tables in rows either side of the walk to the till, an aisle round every one; in a shoe shop
+     the row by the wall is the benches people try them on at. */
+  function fineFloor(plan, F, b, K) {
+    const T = plan.table, out = [], aisle = 1.3, edge = F.Ti - (plan.runs.length ? plan.wall.deep + 1.05 : 0.9), d0 = 2.3, d1 = K ? K.cIn - K.hIn - 1.7 : 2 * F.halfIn - 3;
+    const rows = Math.min(4, Math.floor((d1 - d0 + aisle) / (T.len + aisle))); if (rows < 1) return out;       // (a hall gets room between them, not a hundred of them)
+    const pitch = rows > 1 ? (d1 - d0 - T.len) / (rows - 1) : 0, first = rows > 1 ? d0 + T.len / 2 : (d0 + d1) / 2;
+    for (let q = 0; q < rows; q++) for (const s of [1, -1]) for (let c = 1.4 + T.wid / 2, col = 0; c + T.wid / 2 <= edge && col < 2; c += T.wid + aisle + Math.max(0, Math.min(1.2, (edge - 6) * 0.2)), col++) {
+      const d = first + q * pitch, bench = plan.kind === "shoes" && col > 0, half = bench ? 0.27 : T.wid / 2; let ok = true;
+      for (const u of [-0.5, 0, 0.5]) for (const w of [-1, 1]) if (!clearAt(b, F, d + u * T.len, s * c + w * half, 0.1)) ok = false;
+      if (!ok) continue;
+      if (bench) plan.benches.push({ c: s * c, d0: d - 0.8, d1: d + 0.8 }); else out.push({ c: s * c, d0: d - T.len / 2, d1: d + T.len / 2, fd: -s });
+    }
+    return out;
+  }
+
   // The ledge stands just inside an actual pane. Choose a span in the
   // door frame, not world X (towns can rotate the entire building).
   const WINDOW_TRADES = {
     store: 0x366954, food: 0x9d4839, pharmacy: 0x347965, gas: 0xa53434,
-    hardware: 0xa4582b, electronics: 0x254453, eyewear: 0x4b4142, clothing: 0x432e26,
+    hardware: 0xa4582b, electronics: 0x254453, eyewear: 0x4b4142, shoes: 0x2b2927, clothing: 0x432e26,
     boutique: 0x342734, pawn: 0x67503c, security: 0x364352, transit: 0x384458,
   };
   function windowCase(plan, b) {
     const F = plan.F, accent = WINDOW_TRADES[plan.kind];
-    if (!accent || !b.shopBays || plan.tables.length || F.Bi < 6) return null;
+    if (!accent || !b.shopBays || plan.tables.length && !plan.fine || F.Bi < 6) return null;
     const dir = F.along ? F.tz : F.tx;
     const d0 = F.wt + 0.12, d1 = d0 + 0.62;
     for (const bay of b.shopBays) {
@@ -510,6 +573,13 @@
     return null;
   }
 
+  /* A SHOP THAT SELLS SHOES IS PLANNED WHEN THE SCANS ARE HERE (entities/shoepack.js), at once if they are. */
+  const SHOELESS = new Set();
+  function waitShoes(lot) {
+    const K = CBZ.shoepack; if (!K || K.ready() || !K.coming() || lot.island) return false;      // (an island's shop is made as he comes up to it: what is there then is on its shelves)
+    if (!SHOELESS.size) K.whenReady(function () { const L = Array.from(SHOELESS); SHOELESS.clear(); for (const l of L) CBZ.storeGoodsPlan(l); });
+    SHOELESS.add(lot); return true;
+  }
   function planLot(lot) {
     const e = econ(), b = lot && lot.building;
     if (!e || !b) return null;
@@ -526,7 +596,9 @@
     //  front office sells over its desk, it has no gondolas through its walls)
     if (b.shopPlan && b.shopPlan.kind === kind) return null;
     // (an island trade names its own: the chandlery's torches and first aid)
-    const stock = (e.stockFor(kind, lot) || []).filter(function (n) { return !!e.ITEMS[n] && !MADE[n]; });
+    let stock = (e.stockFor(kind, lot) || []).filter(function (n) { return !!e.ITEMS[n] && !MADE[n]; });
+    if (stock.some(shoeId) && waitShoes(lot)) return null;
+    if (CBZ.shoepack && CBZ.shoepack.coming()) stock = stock.filter(function (n) { return !shoeId(n); });
     if (!stock.length) return null;
     // (a FIXED floor, b.fixedPlan, is laid out by the shell that owns it: a
     //  filling station's store, CBZ.storeGoodsStation below)
@@ -542,7 +614,7 @@
 
     const plan = {
       lot: lot, kind: kind, prof: prof, F: F, K: K, FY: FY, cx: lot.cx, cz: lot.cz,
-      runs: [], lanes: [], cooler: null, coffee: null, warmer: null,
+      runs: [], lanes: [], cooler: null, coffee: null, warmer: null, benches: [], table: (!b.fixedPlan && FINE[kind] && FINE[kind].table) || PLAIN_TABLE, fine: b.fixedPlan ? null : FINE[kind] || null, wall: b.fixedPlan ? WALL : FINE[kind] || WALL,
       boards: [], tickets: [], slots: [], names: [], rects: [],
       group: null, built: false, meshes: [], cols: [], prod: Object.create(null), units: 0, tris: 0,
     };
@@ -611,11 +683,12 @@
       plan.rects.push({ x0: Math.min(xa, xb), x1: Math.max(xa, xb), z0: Math.min(za, zb), z1: Math.max(za, zb),
         d0: Math.min(dA, dB), d1: Math.max(dA, dB), wall: !!wall });
     };
-    for (const r of plan.runs) R(r.d0, r.d1, r.s * F.Ti, r.s * (F.Ti - WALL.deep - 0.03), true);
+    for (const r of plan.runs) R(r.d0, r.d1, r.s * F.Ti, r.s * (F.Ti - plan.wall.deep - 0.03), true);
     if (plan.cooler) R(plan.cooler.d0, plan.cooler.d1, plan.cooler.s * F.Ti, plan.cooler.s * (F.Ti - COOL.deep - 0.05), true);
     if (plan.coffee) R(plan.coffee.d0, plan.coffee.d1, plan.coffee.s * F.Ti, plan.coffee.s * (F.Ti - 0.7), true);
+    for (const q of plan.benches) R(q.d0, q.d1, q.c - 0.27, q.c + 0.27, false);
     for (const g of plan.lanes) R(g.d0, g.d1, g.c - GOND.half - 0.02, g.c + GOND.half + 0.02, false);
-    for (const t of plan.tables) R(t.d0, t.d1, t.c - TABLE.wid / 2, t.c + TABLE.wid / 2, false);
+    for (const t of plan.tables) R(t.d0, t.d1, t.c - plan.table.wid / 2, t.c + plan.table.wid / 2, false);
     if (plan.window) {
       const v = plan.window;
       R(v.d0, v.d1 + 0.86, v.l - v.len/2, v.l + v.len/2, false);
@@ -632,7 +705,14 @@
     const F = plan.F, FY = plan.FY;
     // wall bays
     for (const r of plan.runs) {
-      const s = r.s, L = r.d1 - r.d0, dm = (r.d0 + r.d1) / 2;
+      const s = r.s, L = r.d1 - r.d0, dm = (r.d0 + r.d1) / 2, N = plan.fine;
+      if (N) {
+        N.levels.forEach(function (lv, k) {
+          board(plan, { kind: "wall", run: r, d: dm, l: s * (F.Ti - 0.03 - N.sd), ax: "in", len: L - 0.1, fd: -s, sd: N.sd,
+            y: FY + lv, clr: (N.levels[k + 1] || N.h) - lv - 0.03, level: k });
+        });
+        continue;
+      }
       for (let k = 0; k < WALL.levels.length; k++) {
         const dep = k === 0 ? WALL.deep - 0.02 : (k <= 2 ? WALL.deep - 0.05 : WALL.deep - 0.11);
         const clr = (k + 1 < WALL.levels.length ? WALL.levels[k + 1] - 0.028 : WALL.h + 0.02) - WALL.levels[k] - 0.02;
@@ -656,8 +736,11 @@
       }
     }
     // the display tables: one board each, the top, facing the main aisle
+    const TABLE = plan.table;
     for (const t of plan.tables || []) {
-      board(plan, { kind: "table", d: (t.d0 + t.d1) / 2, l: t.c + t.fd * (TABLE.wid / 2 - 0.04), ax: "in", len: TABLE.len - 0.12,
+      if (plan.fine) for (const e of [-1, 1])                  // (served from both sides)
+        board(plan, { kind: "table", d: (t.d0 + t.d1) / 2, l: t.c + e * (TABLE.wid / 2 - 0.05), ax: "in", len: TABLE.len - 0.16, fd: e, sd: TABLE.wid / 2 - 0.08, y: FY + TABLE.top, clr: 0.5, level: REAL_LEVEL });
+      else board(plan, { kind: "table", d: (t.d0 + t.d1) / 2, l: t.c + t.fd * (TABLE.wid / 2 - 0.04), ax: "in", len: TABLE.len - 0.12,
         fd: t.fd, sd: TABLE.wid - 0.16, y: FY + TABLE.top, clr: 0.5, level: REAL_LEVEL });
     }
     for (const r of plan.racks || []) board(plan, Object.assign({ kind: "rack", level: 0 }, r, { y: FY + r.y }));
@@ -704,13 +787,13 @@
   const GAP = 0.006;                         // between facings
   const LOOSE = { Banana: 1, Orange: 1, Apple: 1, Newspaper: 1, Tomato: 1, Carrot: 1, Corn: 1, Croissant: 1, Doughnut: 1, Taco: 1, Burrito: 1, Steak: 1, Sausages: 1,
     "Fresh Fish": 1, "Fried Fish": 1, Prawns: 1, Crab: 1, Comb: 1, "Safety Razor": 1, Compass: 1, "Work Gloves": 1, "Leather belt": 1, "Tooled belt, silver buckle": 1 };   // laid out, never stacked
-  function newSlot(plan, name, bo, units) {
-    const sl = { plan: plan, lot: plan.lot, name: name, units: units, left: units.length, held: 0, day: -1,
+  function newSlot(plan, name, bo, units, form) {
+    const sl = { plan: plan, lot: plan.lot, name: name, form: form || "", units: units, left: units.length, held: 0, day: -1,
       clr: bo ? bo.clr : 0.3, x: 0, y: 0, z: 0 };
     plan.slots.push(sl);
     if (plan.names.indexOf(name) < 0) plan.names.push(name);
     plan.units += units.length;
-    plan.tris += units.length * (protoOf(name) ? protoOf(name).tris : 0);
+    plan.tris += units.length * (protoOf(name, form) ? protoOf(name, form).tris : 0);
     return sl;
   }
   // a product's footprint on a board: along the board (fw), into it (fd),
@@ -834,6 +917,32 @@
     }
   }
 
+  /* A FINE SHOP'S LEDGES: one of everything, then one of everything again, an even step apart from end to end, and no two of
+     a kind over each other. What the store may draw decides the step, so the last ledge is as full as the first. */
+  function stockFine(plan, pool, names) {
+    const N = plan.fine, F = plan.F, TABLE = N.one ? 0.36 : 0.27, tables = pool.filter(function (bo) { return bo.kind === "table"; }).reduce(function (n, bo) { return n + bo.len; }, 0), room = pool.reduce(function (n, bo) { return n + bo.len; }, 0) - tables;
+    const form = function (bo) { return N.one && bo.kind === "wall" ? "one" : ""; };
+    let each = 0; for (const n of names) each += protoOf(n, N.one ? "one" : "").tris / names.length;
+    // (the tables are filled first: what lies on them is what he bends over)
+    const onTables = tables / TABLE * each * (N.one ? 2 : 1), step = Math.max(N.pitch, room * each / Math.max(FINE_BUDGET * 0.3, FINE_BUDGET * 0.94 - onTables), room / (UNIT_BUDGET * 0.8));
+    // (what is over a thing is another, and so is what is over that: each ledge starts seven on from the one under it)
+    const L = names.length, ys = Array.from(new Set(pool.filter(function (bo) { return bo.kind === "wall"; }).map(function (bo) { return bo.y; }))).sort(function (a, b) { return a - b; }), walls = Array.from(new Set(pool.filter(function (bo) { return bo.kind === "wall"; }).map(function (bo) { return bo.d + "|" + bo.l; })));
+    let laid = 0;
+    for (const bo of pool) {
+      const f = form(bo), wide = bo.kind === "table" ? TABLE : f || !N.one ? step : Math.max(step, 0.27), n = Math.max(1, Math.floor(bo.len / wide)), w = bo.len / n;
+      let at = bo.kind === "wall" ? ys.indexOf(bo.y) * Math.min(7, n) + walls.indexOf(bo.d + "|" + bo.l) * 10 : laid;
+      for (let i = 0; i < n; i++) for (let miss = 0; miss < names.length; miss++) {
+        const name = names[at++ % names.length], P = protoOf(name, f), fit = fitOn(P, bo);
+        if (!fit || fit.fw > w - 0.01) continue;
+        const t = -bo.len / 2 + (i + 0.5) * w, p = boardPt(F, bo, t, 0.012 + fit.fd / 2), h = hash01(p.x * 7.1, p.z * 3.3 + bo.y, 0x9ab3) - 0.5;
+        newSlot(plan, name, bo, [{ lx: p.x, ly: bo.y + 0.001, lz: p.z, yaw: faceYaw(F, bo) + fit.turn + (f ? 0.16 : 0) + h * 0.10 }], f);
+        break;
+      }
+      if (bo.kind !== "wall") laid = at;
+    }
+    // one it had no room for is still sold over the counter
+  }
+
   function stockShelves(plan, stock) {
     const F = plan.F, e = econ();
     const has = function (n) { return !!(e && e.ITEMS[n]) && !!protoOf(n); };
@@ -883,25 +992,16 @@
       const ra = a.kind === "table" ? -1 : (RANK[a.kind] || [])[a.level], rc = c.kind === "table" ? -1 : (RANK[c.kind] || [])[c.level];
       return (ra == null ? 9 : ra) - (rc == null ? 9 : rc) || (a.kind === "cap") - (c.kind === "cap") || a.d - c.d;
     });
-    if (plan.kind === "eyewear" && dry.length) {
-      // One facing per stand. Space them around the showroom at hand
-      // height instead of stacking glasses in piles like packaged goods.
-      const displays = pool.filter(bo => bo.kind === "table" || (bo.y-plan.FY > .6 && bo.y-plan.FY < 1.6));
-      const racks = displays.length ? displays : pool;
-      const span = racks.reduce((sum,bo)=>sum+bo.len,0);
-      const pitch = Math.max(.30,span / (dry.length*8));
+    if (plan.fine && dry.length) stockFine(plan, pool, dry);
+    else if (plan.kind === "eyewear" && dry.length) {
+      // (a shell that laid its own floor: one facing per stand, spaced round the room)
+      const span = pool.reduce(function (n, bo) { return n + bo.len; }, 0), pitch = Math.max(.2, span / (dry.length * 8));
       let cursor = 0;
-      for (const bo of racks) {
-        const n = Math.max(1, Math.round(bo.len/pitch));
-        for (let i=0; i<n && !overBudget(plan,1); i++) {
-          const name = dry[cursor%dry.length], fit = fitOn(protoOf(name),bo);
-          if (!fit || fit.fw+.02>bo.len/n) continue;
-          const left = -bo.len/2 + (i+.5)*bo.len/n - fit.fw/2;
-          placeBlock(plan,bo,left,name,fit,1,1);
-          cursor++;
-        }
+      for (const bo of pool) for (let i = 0, n = Math.max(1, Math.round(bo.len / pitch)); i < n && !overBudget(plan, 1); i++) {
+        const name = dry[cursor % dry.length], fit = fitOn(protoOf(name), bo);
+        if (!fit || fit.fw + .02 > bo.len / n) continue;
+        placeBlock(plan, bo, -bo.len / 2 + (i + .5) * bo.len / n - fit.fw / 2, name, fit, 1, 1); cursor++;
       }
-      // The clerk sells any pair too big for a small store's fixtures.
     } else {
       // A long floor (fixedPlan.aisles, the names each lane carries under its sign): one deep, the lanes that are
       // cheap to draw first and each a fair share of what is left, so the boards are full from end to end.
@@ -938,7 +1038,7 @@
     }
     for (let i = 0; i < plan.slots.length; i++) {
       const sl = plan.slots[i], w = plan.toWorld(sl.lx, sl.ly, sl.lz);
-      const P = protoOf(sl.name), h = (P && P.h) ? P.h : 0.14;
+      const P = protoOf(sl.name, sl.form), h = (P && P.h) ? P.h : 0.14;
       sl.x = w.x; sl.y = w.y; sl.z = w.z;
       // Anchor the interaction prompt directly at the product's physical center
       // (without `ay`, anchorOf adds +0.9m on top of shelf height, floating the
@@ -1038,8 +1138,9 @@
       for (const y of [0.38, 0.86]) fbox(kit, F, "fix", mid, v.l, FY + y, 0.62, v.len, 0.05, 0xbc946b);
       fbox(kit, F, "glow", v.d1 - 0.08, v.l, FY + 0.845, 0.048, v.len - 0.15, 0.015, COL.warmLight);
     }
+    if (plan.fine) { for (const r of plan.runs) drawFineWall(plan, kit, r); drawFineFloor(plan, kit); }
     // ---- wall bays ----
-    for (let ri = 0; ri < plan.runs.length; ri++) {
+    for (let ri = 0; ri < (plan.fine ? 0 : plan.runs.length); ri++) {
       const r = plan.runs[ri], s = r.s, L = r.d1 - r.d0, dm = (r.d0 + r.d1) / 2, UD = WALL.deep;
       fbox(kit, F, "perf", dm, s * (F.Ti - 0.013), FY, L, 0.024, WALL.top, COL.perf);                // back panel
       const hc = HEADER[(Math.abs(Math.round(dm * 3 + s * 7)) + ri) % HEADER.length];
@@ -1143,7 +1244,8 @@
       for (let i = 0; i < 3; i++) fbox(kit, F, "fix", C.d0 + 1.83 + i * 0.12, s * (F.Ti - 0.28), FY + 1.34, 0.09, 0.09, 0.16, 0xf4f1ea);
     }
     // ---- display tables: a lacquered top on a plinth with a lit edge ----
-    for (const t of plan.tables || []) {
+    const TABLE = plan.table;
+    for (const t of plan.fine ? [] : plan.tables || []) {
       const dm = (t.d0 + t.d1) / 2, L = t.d1 - t.d0, W = TABLE.wid;
       fbox(kit, F, "fix", dm, t.c, FY + 0.1, L - 0.3, W - 0.3, TABLE.top - 0.14, COL.black);               // plinth
       fbox(kit, F, "fix", dm, t.c, FY, L - 0.24, W - 0.24, 0.1, COL.kick);                                  // kick
@@ -1175,6 +1277,89 @@
     }
   }
 
+  // ---- a fine shop's wall: cabinets below, slim ledges above, a line of light under each, a lit fascia over it all ----
+  const BOXES = [0xf2f0ea, 0xc79a63, 0x1d1d1f, 0xd8562a, 0xf2f0ea, 0x9fb4c4, 0xc79a63, 0x7a1f24, 0x35523f].map(seen);
+  function shoeBoxes(plan, kit, d0, d1, l, fd, y, rows, deep) {        // real boxes, end on, their labels to the room; now and then one is out
+    const F = plan.F, w = 0.205, h = 0.128, n = Math.floor((d1 - d0) / w);
+    for (let i = 0; i < n; i++) for (let k = 0; k < rows; k++) {
+      const d = d0 + (i + 0.5) * (d1 - d0) / n, r = hash01(d * 9.1 + k, l * 5.3, 0x51c3); if (k === rows - 1 && r < 0.14) continue;
+      const hex = BOXES[Math.floor(r * 997) % BOXES.length], in_ = (hash01(d, k + l, 0x77a1)) * 0.012;
+      fbox(kit, F, "fix", d, l - fd * (deep / 2 + in_), y + k * h, w - 0.007, deep, h - 0.032, hex);
+      fbox(kit, F, "fix", d, l - fd * (deep / 2 + in_ - 0.003), y + k * h + h - 0.032, w - 0.002, deep, 0.029, hex);        // the lid
+      fbox(kit, F, "fix", d + 0.045, l - fd * (in_ - 0.001), y + k * h + 0.022, 0.07, 0.003, 0.044, seen(0xf7f7f2));
+    }
+  }
+  function drawFineWall(plan, kit, r) {
+    const F = plan.F, FY = plan.FY, N = plan.fine, s = r.s, L = r.d1 - r.d0, dm = (r.d0 + r.d1) / 2, at = function (off) { return s * (F.Ti - off); }, shoes = plan.kind === "shoes";
+    fbox(kit, F, "fix", dm, at(0.012), FY + N.base, L, 0.022, N.top - N.base, N.back);
+    // the cabinet
+    fbox(kit, F, "fix", dm, at(N.deep / 2 - 0.03), FY, L, N.deep - 0.06, 0.07, seen(0x1a1817));
+    fbox(kit, F, shoes ? "wood" : "fix", dm, at(N.deep / 2), FY + N.base - 0.03, L, N.deep, 0.03, N.ledge);
+    if (shoes) {
+      fbox(kit, F, "fix", dm, at(0.03), FY + 0.07, L, 0.04, N.base - 0.1, N.cab); fbox(kit, F, "fix", dm, at(N.deep / 2), FY + 0.07, L, N.deep - 0.02, 0.02, N.cab);
+    } else fbox(kit, F, "wood", dm, at(N.deep / 2 - 0.01), FY + 0.07, L, N.deep - 0.02, N.base - 0.1, N.cab);
+    for (let i = 0; i < r.bays; i++) {
+      const a = r.d0 + i * BAY, m = a + BAY / 2;
+      if (shoes) shoeBoxes(plan, kit, a + 0.03, a + BAY - 0.03, at(N.deep - 0.03), -s, FY + 0.09, 3, 0.31);
+      else for (let q = 0; q < 2; q++) for (let k = 0; k < 3; k++) {         // two stacks of drawers a bay, a thin gap round each, a brass pull
+        const d = m + (q - 0.5) * BAY / 2, h = (N.base - 0.12) / 3;
+        fbox(kit, F, "wood", d, at(N.deep - 0.004), FY + 0.08 + k * h, BAY / 2 - 0.014, 0.012, h - 0.012, seen(0x8a684a));
+        fbox(kit, F, "fix", d, at(N.deep + 0.010), FY + 0.08 + (k + 0.66) * h, 0.13, 0.012, 0.012, N.frame);
+      }
+    }
+    for (let i = 0; i <= r.bays; i++) {
+      const d = Math.min(r.d1 - 0.012, Math.max(r.d0 + 0.012, r.d0 + i * BAY)), end = i === 0 || i === r.bays;
+      fbox(kit, F, "fix", d, at(end ? N.deep / 2 : 0.03), end ? FY : FY + N.base, end ? 0.024 : 0.016, end ? N.deep : 0.02, end ? N.h + 0.02 : N.h - N.base, N.frame);
+    }
+    // the ledges: a board, a bright lip, the light under it that falls on the one below
+    N.levels.forEach(function (lv, k) {
+      if (k) {
+        fbox(kit, F, shoes ? "wood" : "fix", dm, at(0.022 + N.sd / 2), FY + lv - 0.016, L - 0.05, N.sd + 0.012, 0.016, N.ledge);
+        fbox(kit, F, "glow", dm, at(N.sd - 0.004), FY + lv - 0.022, L - 0.07, 0.012, 0.006, 0xfff4e0);
+      }
+      // (light lies on the wall over a ledge and falls off down it)
+      const up = (N.levels[k + 1] || N.h) - lv;
+      fbox(kit, F, "fix", dm, at(0.025), FY + lv + up * 0.62, L - 0.05, 0.006, up * 0.38 - 0.018, seen(0xfffaf0));
+    });
+    fbox(kit, F, "fix", dm, at(0.022 + N.sd / 2), FY + N.h - 0.016, L, N.sd + 0.02, 0.022, N.frame);
+    fbox(kit, F, "glow", dm, at(N.sd - 0.004), FY + N.h - 0.024, L - 0.07, 0.014, 0.008, 0xfff4e0);
+    fbox(kit, F, "fix", dm, at(0.10), FY + N.h + 0.006, L, 0.16, N.top - N.h - 0.02, N.cab);
+    fbox(kit, F, "glow", dm, at(0.184), FY + N.h + 0.03, L - 0.12, 0.006, 0.014, 0xffe2b4);
+  }
+  function drawFineFloor(plan, kit) {
+    const F = plan.F, FY = plan.FY, N = plan.fine, T = plan.table, shoes = plan.kind === "shoes";
+    for (const t of plan.tables) {
+      const dm = (t.d0 + t.d1) / 2, L = T.len, W = T.wid, y = FY + T.top;
+      if (shoes) {
+        // a low oak table on black steel, boxes on the shelf under it
+        fbox(kit, F, "wood", dm, t.c, y - 0.045, L, W, 0.045, seen(0xa9794c));
+        for (const a of [-1, 1]) for (const c of [-1, 1]) fbox(kit, F, "fix", dm + a * (L / 2 - 0.05), t.c + c * (W / 2 - 0.05), FY, 0.04, 0.04, T.top - 0.045, N.frame);
+        fbox(kit, F, "fix", dm, t.c, FY + 0.10, L - 0.08, W - 0.08, 0.025, N.frame);
+        for (const c of [-1, 1]) shoeBoxes(plan, kit, dm - L / 2 + 0.12, dm + L / 2 - 0.12, t.c + c * (W / 2 - 0.08), c, FY + 0.125, 2, 0.31);
+      } else {
+        // a walnut cabinet, a white top with a felt inlay under each row, a mirror to turn to
+        fbox(kit, F, "fix", dm, t.c, FY, L - 0.16, W - 0.16, 0.08, seen(0x1a1817));
+        fbox(kit, F, "wood", dm, t.c, FY + 0.08, L - 0.06, W - 0.06, T.top - 0.12, N.cab);
+        for (const c of [-1, 1]) for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) {
+          const d = dm + (i - 1) * (L - 0.1) / 3, h = (T.top - 0.16) / 3;
+          fbox(kit, F, "wood", d, t.c + c * (W / 2 - 0.028), FY + 0.095 + k * h, (L - 0.1) / 3 - 0.012, 0.012, h - 0.012, seen(0x8a684a));
+          fbox(kit, F, "fix", d, t.c + c * (W / 2 - 0.018), FY + 0.095 + (k + 0.62) * h, 0.12, 0.014, 0.012, N.frame);
+        }
+        fbox(kit, F, "fix", dm, t.c, y - 0.04, L, W, 0.036, seen(0xf4f1ea));
+        for (const c of [-1, 1]) fbox(kit, F, "fix", dm, t.c + c * (W / 4 - 0.005), y - 0.004, L - 0.08, W / 2 - 0.07, 0.004, seen(0x55606b));
+        fbox(kit, F, "fix", dm, t.c, y, 0.16, 0.05, 0.012, N.frame); fbox(kit, F, "fix", dm, t.c, y + 0.012, 0.012, 0.012, 0.06, N.frame);
+        fbox(kit, F, "fix", dm, t.c, y + 0.07, 0.22, 0.012, 0.30, N.frame); for (const c of [-1, 1]) fbox(kit, F, "fix", dm, t.c + c * 0.007, y + 0.08, 0.20, 0.002, 0.28, seen(0xc4d6de));
+      }
+    }
+    for (const q of plan.benches) {                       // where they are tried on: a leather bench, a sloped foot rest, a mirror to stand before
+      const dm = (q.d0 + q.d1) / 2, L = q.d1 - q.d0;
+      fbox(kit, F, "fix", dm, q.c, FY + 0.34, L, 0.5, 0.045, seen(0x2a1d14)); fbox(kit, F, "fix", dm, q.c, FY + 0.385, L - 0.02, 0.49, 0.075, seen(0x6d4227));
+      for (const u of [-1, 0, 1]) if (u) fbox(kit, F, "fix", dm + u * L / 6, q.c, FY + 0.46, 0.008, 0.485, 0.003, seen(0x4d2c18));
+      for (const a of [-1, 1]) for (const c of [-1, 1]) fbox(kit, F, "fix", dm + a * (L / 2 - 0.06), q.c + c * 0.2, FY, 0.035, 0.035, 0.34, N.frame);
+      fbox(kit, F, "fix", q.d1 + 0.22, q.c, FY, 0.05, 0.62, 0.03, N.frame); fbox(kit, F, "fix", q.d1 + 0.22, q.c, FY + 0.03, 0.03, 0.56, 0.86, N.frame); fbox(kit, F, "fix", q.d1 + 0.203, q.c, FY + 0.06, 0.004, 0.50, 0.80, seen(0xc4d6de));
+    }
+  }
+
   // the fixtures are SOLID while the store is live
   function fixtureCols(plan) {
     const F = plan.F, cols = [];
@@ -1185,11 +1370,12 @@
       cols.push({ minX: Math.min(ax, c.x), maxX: Math.max(ax, c.x), minZ: Math.min(az, c.z), maxZ: Math.max(az, c.z),
         y0: ay - 0.1, y1: ay + h, ref: plan.group, _storegoods: true });
     };
-    for (const r of plan.runs) add(r.d0, r.d1, r.s * F.Ti, r.s * (F.Ti - WALL.deep), WALL.top);
+    for (const r of plan.runs) add(r.d0, r.d1, r.s * F.Ti, r.s * (F.Ti - plan.wall.deep), plan.wall.top);
     for (const g of plan.lanes) add(g.d0, g.d1, g.c - GOND.half, g.c + GOND.half, GOND.h);
     if (plan.cooler) add(plan.cooler.d0, plan.cooler.d1, plan.cooler.s * F.Ti, plan.cooler.s * (F.Ti - COOL.deep), COOL.h);
     if (plan.coffee) add(plan.coffee.d0, plan.coffee.d1, plan.coffee.s * F.Ti, plan.coffee.s * (F.Ti - 0.64), 0.92);
-    for (const t of plan.tables || []) add(t.d0, t.d1, t.c - TABLE.wid / 2, t.c + TABLE.wid / 2, TABLE.top);
+    for (const t of plan.tables || []) add(t.d0, t.d1, t.c - plan.table.wid / 2, t.c + plan.table.wid / 2, plan.table.top);
+    for (const q of plan.benches || []) add(q.d0, q.d1, q.c - 0.25, q.c + 0.25, 0.46);
     if (plan.window) {
       const v = plan.window;
       add(v.d0, v.d1, v.l - v.len/2, v.l + v.len/2, 0.91);
@@ -1219,11 +1405,37 @@
     return out.compose(_v, _q, _s);
   }
   function syncSlot(sl) {
-    const pr = sl.plan && sl.plan.prod[sl.name];
+    const pr = sl.plan && sl.plan.prod[sl.form ? sl.name + "|" + sl.form : sl.name];
     if (!pr || !pr.mesh || sl.base == null) return;
     const left = onShelf(sl), n = sl.units.length;
-    for (let k = 0; k < n; k++) pr.mesh.setMatrixAt(sl.base + k, k >= n - left ? unitMatrix(sl.units[k], _m4) : ZERO);
+    for (let k = 0; k < n; k++) pr.mesh.setMatrixAt(sl.base + k, k >= n - left && !sl.units[k].near ? unitMatrix(sl.units[k], _m4) : ZERO);
     pr.mesh.instanceMatrix.needsUpdate = true;
+    if (pr.close && pr.close.of.length) closeUp(pr);
+  }
+  /* WITHIN AN ARM'S LENGTH OR TWO a pair of glasses or a shoe is the fine one: the CLOSE_N units nearest the eye leave the
+     shelf's mesh for a second one of the same product. The same shape in the same place, so nothing is seen to change. */
+  const CLOSE_R = isLow ? 2.6 : 3.6, CLOSE_N = isLow ? 34 : 70, CLOSE_EACH = 16;
+  function closeUp(pr) {
+    const im = pr.close.mesh; let n = 0;
+    for (const c of pr.close.of) { const sl = c[0], k = c[1]; if (k >= sl.units.length - onShelf(sl)) im.setMatrixAt(n++, unitMatrix(sl.units[k], _m4)); }
+    im.count = n; im.visible = n > 0; im.instanceMatrix.needsUpdate = true;
+  }
+  const _eye = new THREE.Vector3(), _inv = new THREE.Matrix4();
+  function nearer(plan, eye) {
+    const g = plan.goodsGroup; if (!g) return;
+    _eye.set(eye.x, eye.y, eye.z).applyMatrix4(_inv.copy(g.matrixWorld).invert());
+    const at = plan.closeAt; if (at && Math.hypot(at.x - _eye.x, at.y - _eye.y, at.z - _eye.z) < 0.25) return; plan.closeAt = { x: _eye.x, y: _eye.y, z: _eye.z };
+    const c = [];
+    for (const key in plan.prod) { const pr = plan.prod[key]; if (pr.close) for (const sl of pr.slots) for (let k = 0; k < sl.units.length; k++) { const u = sl.units[k], d = Math.hypot(u.lx - _eye.x, u.ly - _eye.y, u.lz - _eye.z); if (d < CLOSE_R) c.push([d, pr, sl, k]); } }
+    c.sort(function (a, b) { return a[0] - b[0]; }); if (c.length > CLOSE_N) c.length = CLOSE_N;
+    for (const key in plan.prod) { const pr = plan.prod[key]; if (pr.close) { pr.close.was = pr.close.of; pr.close.of = []; } }
+    for (const q of c) if (q[1].close.of.length < CLOSE_EACH) q[1].close.of.push([q[2], q[3]]);
+    for (const key in plan.prod) {
+      const pr = plan.prod[key], C = pr.close; if (!C) continue; const id = function (l) { return l.map(function (o) { return o[0].base + o[1]; }).sort().join(); };
+      if (id(C.was) === id(C.of)) continue;
+      const slots = new Set(); for (const o of C.was) { o[0].units[o[1]].near = false; slots.add(o[0]); } for (const o of C.of) { o[0].units[o[1]].near = true; slots.add(o[0]); }
+      closeUp(pr); for (const sl of slots) syncSlot(sl);
+    }
   }
   /* ON A PHONE, PAST TWENTY METRES a tin on a shelf is a mark of two pixels: it is drawn as a block of its size in its own
      colour, all the blocks of all the shops in one draw (core/drawpack.js plainForms), so three shops across a street cost
@@ -1231,34 +1443,39 @@
   let UNIT = null;
   function plainOf(P) {
     if (P.plain) return P.plain;
-    const c = P.geo.attributes.color, a = P.geo.attributes.position, n = a.count, sum = [0, 0, 0]; let all = 0;
     if (!UNIT) UNIT = new THREE.BoxGeometry(1, 1, 1);
+    const plain = function (rgb) { return (P.plain = { err: 0.06, r: Math.hypot(P.w, P.h, P.d) / 2, y: P.h / 2, parts: [{ key: "goods", geo: UNIT, mat: mats().block, box: [P.w, P.h, P.d], at: [0, P.h / 2, 0], rgb: rgb }] }); };
+    if (P.tone != null) { HC.setHex(P.tone); return plain([HC.r, HC.g, HC.b]); }
+    const c = P.geo.attributes.color, a = P.geo.attributes.position, n = a.count, sum = [0, 0, 0]; let all = 0;
     for (let i = 0; i + 2 < n; i += 3) {                    // (its models are loose triangles: each by its size)
       const ux = a.getX(i + 1) - a.getX(i), uy = a.getY(i + 1) - a.getY(i), uz = a.getZ(i + 1) - a.getZ(i), vx = a.getX(i + 2) - a.getX(i), vy = a.getY(i + 2) - a.getY(i), vz = a.getZ(i + 2) - a.getZ(i);
       const S = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) + 1e-9; all += S;
       if (c) { sum[0] += c.getX(i) * S; sum[1] += c.getY(i) * S; sum[2] += c.getZ(i) * S; } else { sum[0] += S; sum[1] += S; sum[2] += S; }
     }
-    return P.plain = { err: 0.06, r: Math.hypot(P.w, P.h, P.d) / 2, y: P.h / 2,
-      parts: [{ key: "goods", geo: UNIT, mat: mats().block, box: [P.w, P.h, P.d], at: [0, P.h / 2, 0], rgb: [sum[0] / all, sum[1] / all, sum[2] / all] }] };
+    return plain([sum[0] / all, sum[1] / all, sum[2] / all]);
   }
   function* drawStock(plan, group) {
-    const M = mats(), out = [];
+    const out = [];
     const by = Object.create(null);
-    for (const sl of plan.slots) (by[sl.name] || (by[sl.name] = [])).push(sl);
-    for (const name in by) {
-      const P = protoOf(name), list = by[name];
+    for (const sl of plan.slots) { const k = sl.form ? sl.name + "|" + sl.form : sl.name; (by[k] || (by[k] = [])).push(sl); }
+    for (const key in by) {
+      const list = by[key], name = list[0].name, P = protoOf(name, list[0].form);
       if (!P) continue;
       let count = 0;
       for (const sl of list) { sl.base = count; count += sl.units.length; }
-      const im = new THREE.InstancedMesh(P.geo, M.stock, count);
+      const im = new THREE.InstancedMesh(P.geo, stockMat(P.geo), count);
       im.frustumCulled = false;                 // the instances span the store; the geometry's sphere does not
       im.castShadow = false; im.receiveShadow = false;
       im.matrixAutoUpdate = false; im.updateMatrix();
       im.userData.storeGood = name;
-      plan.prod[name] = { mesh: im, slots: list, day: today() };
-      for (const sl of list) syncSlot(sl);
+      const pr = plan.prod[key] = { mesh: im, slots: list, day: today(), close: null };
+      for (const sl of list) { for (const u of sl.units) u.near = false; syncSlot(sl); }
       group.add(im); out.push(im);
-      if (isLow && CBZ.plainForms && !P.geo.index) CBZ.plainForms.add(im, plainOf(P));
+      if (P.near && plan.fine) {
+        const cm = new THREE.InstancedMesh(P.near, stockMat(P.near), Math.min(count, CLOSE_EACH)); cm.frustumCulled = false; cm.castShadow = cm.receiveShadow = false; cm.matrixAutoUpdate = false; cm.updateMatrix();
+        cm.userData.storeGood = name; cm.count = 0; cm.visible = false; pr.close = { mesh: cm, of: [] }; group.add(cm); out.push(cm); plan.closeAt = null;
+      }
+      if (isLow && CBZ.plainForms && (!P.geo.index || P.tone != null)) CBZ.plainForms.add(im, plainOf(P));
       yield;
     }
     return out;
@@ -1367,6 +1584,8 @@
       const night = CBZ.nightAmount == null ? 0 : CBZ.nightAmount;
       LIT.value = 0.12 + 0.42 * Math.max(0, Math.min(1, night));
     }
+    S.closeT = (S.closeT || 0) - dt;
+    if (S.closeT <= 0) { S.closeT = 0.1; const E = CBZ.sight ? CBZ.sight() : null; if (E) for (const p of S.live) if (p.fine && p.built && (p.off || 0) < 9) nearer(p, E); }
     S.scanT -= dt;
     if (S.scanT > 0) return;
     S.scanT = 0.4;
@@ -1632,7 +1851,7 @@
      on that grab frame its instance goes to zero. The stand-up is hidden (the
      shelf still draws the unit) until the hand has it. */
   function slotObject(sl) {
-    const p = sl.plan, P = protoOf(sl.name), u = frontUnit(sl);
+    const p = sl.plan, P = protoOf(sl.name, sl.form), u = frontUnit(sl);
     const parent = p && (p.goodsGroup || p.group);
     if (!P || !parent || !u) return null;
     const g = new THREE.Group();
@@ -1847,6 +2066,7 @@
   };
   // the lab's handle (tools/lab/storeshelf.js): stand a mounted plan up now,
   // with no player and no tick, so a turntable can photograph a shop floor
+  CBZ.storeGoodsNearer = function (eye) { for (const p of PLANS.concat(S.live)) if (p.fine && p.built) nearer(p, eye); };       // (the lab: no loop runs there)
   CBZ.storeGoodsBuildNow = function (plan) {
     if (!plan) return false;
     refreshWorld(plan);

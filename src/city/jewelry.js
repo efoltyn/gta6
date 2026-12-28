@@ -57,15 +57,19 @@
   const ALARM_TIME = 18;     // how long the alarm screams after a smash
   const CASE_W = 1.35, CASE_D = 0.85;   // glass case footprint (long side faces the aisle)
 
-  // What each case HOLDS, value-tiered front → vault. Two kinds of slot:
-  //   { id }   — a BUYABLE catalog piece (visualId from cityEcon jewelry tag)
-  //   { loot } — a steal-ONLY jackpot (a $250k necklace / $5M rock isn't on the
-  //              retail floor): smash-and-grab or pry only, fenced at the pawn.
+  /* What each case HOLDS, by its number (an anchor's `stock`): 0 1 the front pair, 2 the feature island, 3 the vault, 4 to 7 the
+     rest of the side cases of a bigger shop. rows: from the front glass back, what lies in each, side by side, as many of each as fit
+     (visualIds of the cityEcon jewelry tag: every one is for sale). back: what stands along the back, one of each.
+     { loot }: a steal-ONLY jackpot (a $250k necklace, a $5M rock isn't on the retail floor), fenced at the pawn. */
   const STOCK = [
-    [{ id: "watch_steel" }, { id: "chain_gold" }, { id: "ring_diamond" }, { id: "ring_monarch" }],   // front: entry retail
-    [{ id: "watch_diver" }, { id: "grill_diamond" }, { id: "chain_iced" }, { id: "chain_regent" }],  // front: sport + iced retail
-    [{ id: "watch_gold" }, { id: "watch_iced" }, { id: "watch_bluewater" }, { id: "watch_repeater" }],                            // feature island: the headline watches
-    [{ loot: "Diamond Necklace" }, { loot: "Diamond Tiara" }, { loot: "Engagement Ring" }],  // the VAULT (steal-only)
+    { rows: [["watch_steel", "watch_black"], ["watch_chrono", "watch_twotone"], ["watch_diver", "watch_blue"]], back: ["watch_gmt", "watch_steel", "watch_gmt", "watch_diver", "watch_gmt"] },
+    { rows: [["ring_diamond"], ["ring_diamond"]], back: ["chain_gold", "grill_diamond", "chain_iced", "ring_monarch", "chain_regent"] },
+    { rows: [["watch_gold", "watch_octagon"], ["watch_thin", "watch_moon"], ["watch_iced", "watch_tonneau"]], back: ["watch_bluewater", "watch_iced", "watch_repeater"] },
+    { back: [{ loot: "Diamond Necklace" }, { loot: "Diamond Tiara" }, { loot: "Engagement Ring" }] },
+    { rows: [["watch_field", "watch_mesh"], ["watch_pilot", "watch_field"], ["watch_mesh", "watch_pilot"]], back: ["watch_pilot", "watch_field", "watch_mesh", "watch_pilot"] },
+    { rows: [["watch_digital", "watch_shock"], ["watch_smart"], ["watch_shock", "watch_digital"]], back: ["watch_smart", "watch_shock", "watch_smart", "watch_shock"] },
+    { rows: [["watch_dress", "watch_tank"], ["watch_moon", "watch_dress"], ["watch_tank", "watch_twotone"]], back: ["watch_thin", "watch_moon", "watch_tank", "watch_dress"] },
+    { rows: [["ring_diamond"], ["ring_diamond"]], back: ["chain_iced", "chain_gold", "chain_gold", "chain_iced"] },
   ];
   const RING_RESTOCK_ODDS = 0.35;   // the $5M rock returns to the vault this often
 
@@ -88,6 +92,7 @@
   }
   function resolvePiece(slot) {
     const e = econ(); if (!e) return null;
+    if (typeof slot === "string") slot = { id: slot };
     if (slot && slot.id) {
       const cat = catalog(); const rec = cat && cat[slot.id];
       if (!rec) return null;
@@ -107,11 +112,10 @@
   const DISPLAY = 1.2;
   const PI = Math.PI;
   const PR = 0.03;
-  const DISPLAY_STYLE = { watch_steel: "steel", watch_diver: "diver", watch_gold: "gold", watch_iced: "iced",
-                          watch_repeater: "repeater", watch_bluewater: "bluewater" };
-  function buildWatch(visualId, grp) {
+  function watchLook(kind) { const cat = catalog(), it = cat && cat[kind]; return it && it.slot === "watch" ? it.blingLook : null; }
+  function buildWatch(kind, grp) {
     const W = CBZ.wristwatch;
-    if (W && W.display) grp.add(W.display(DISPLAY_STYLE[visualId] || "steel", PR, 35 * PI / 180));
+    if (W && W.display) grp.add(W.display(watchLook(kind) || "steel", PR, 35 * PI / 180));
     return grp;
   }
   const DISPLAY_KIT = {
@@ -123,7 +127,7 @@
   function buildPiece(kind) {
     const grp = new THREE.Group();
     const D = CBZ.jewel && CBZ.jewel.display, how = DISPLAY_KIT[kind] || ["ring", "pinky"];
-    if (DISPLAY_STYLE[kind]) buildWatch(kind, grp);
+    if (watchLook(kind)) buildWatch(kind, grp);
     else if (D) {
       if (how[0] === "necklace") grp.add(D.necklace(how[1], 0.036 / DISPLAY));
       else if (how[0] === "ring") grp.add(D.ring(how[1]));
@@ -137,21 +141,19 @@
 
   /* ---- THE CASE: a counter-height showcase ------------------------------- */
   const DECK = 0.68, GLASS_H = 0.34, STEP_H = 0.05, STEP_D = 0.3, STEP_Z = -0.14;
-  const MOUNT = { chain_regent: "neck", ring_monarch: "finger", watch_repeater: "watch", watch_bluewater: "watch",
-                  chain_gold: "neck", chain_iced: "neck", "Diamond Necklace": "neck", ring_diamond: "finger",
-                  "Engagement Ring": "finger", "Diamond Tiara": "pillow", grill_diamond: "pillow",
-                  watch_steel: "watch", watch_diver: "watch", watch_gold: "watch", watch_iced: "watch" };
+  const MOUNTS = { chain_regent: "neck", ring_monarch: "finger", chain_gold: "neck", chain_iced: "neck", "Diamond Necklace": "neck", ring_diamond: "finger", "Engagement Ring": "finger", "Diamond Tiara": "pillow", grill_diamond: "pillow" };
+  const mountOf = function (kind) { return MOUNTS[kind] || (watchLook(kind) ? "watch" : null); };
   // Loose pieces at the pawn counter use the same dies and movements as
   // the showcase. Share their immutable geometry across every subsequent
   // offer, without retaining any animation handles or a wearer.
   const looseModels = new Map();
   CBZ.cityJewelryLoose = function (kind) {
-    if (!MOUNT[kind]) return null;
+    if (!mountOf(kind)) return null;
     if (!looseModels.has(kind)) {
       const src = buildPiece(kind);
       if (!src.children.length) return null;
       src.scale.setScalar(1);
-      if (MOUNT[kind] === "finger") src.rotation.x = -PI / 2;
+      if (mountOf(kind) === "finger") src.rotation.x = -PI / 2;
       src.updateMatrixWorld(true);
       const prop = new THREE.Group(), base = new THREE.Box3().setFromObject(src, true).min.y;
       src.traverse(o => {
@@ -168,29 +170,71 @@
     }
     return looseModels.get(kind).clone();
   };
-  function buildMount(k, kind, x, y, z, vault) {
-    const mk = MOUNT[kind] || "pillow";
-    const VEL = vault ? 0x141016 : 0x2a1016, IVORY = 0xe6e0d2;
+  const VELVET = 0x1d1b22, PILLOW = 0x756c5e;
+  // what a piece stands on (a watch lies round its own pillow); where the piece itself goes
+  function buildMount(k, kind, x, y, z) {
+    const mk = mountOf(kind) || "pillow";
     if (mk === "neck") {
-      k.box(x, y + 0.006, z, 0.16, 0.012, 0.09, VEL);
-      k.cyl(x, y + 0.062, z, 0.05, 0.1, 0.1, VEL, "solid", 0, 0, 0, 18);
-      k.cyl(x, y + 0.165, z, 0.034, 0.042, 0.11, VEL, "solid", 0, 0, 0, 16);
-      k.cyl(x, y + 0.224, z, 0.03, 0.034, 0.008, VEL, "solid", 0, 0, 0, 16);
+      k.box(x, y + 0.006, z, 0.16, 0.012, 0.09, VELVET);
+      k.cyl(x, y + 0.062, z, 0.05, 0.1, 0.1, VELVET, "solid", 0, 0, 0, 24);
+      k.cyl(x, y + 0.165, z, 0.034, 0.042, 0.11, VELVET, "solid", 0, 0, 0, 20);
+      k.cyl(x, y + 0.224, z, 0.03, 0.034, 0.008, VELVET, "solid", 0, 0, 0, 20);
       return { y: y + 0.17, z: z };
     }
     if (mk === "finger") {
-      k.cyl(x, y + 0.005, z, 0.022, 0.024, 0.01, 0x1a1a1c, "gloss");
-      k.cyl(x, y + 0.04, z, 0.0085, 0.0145, 0.06, IVORY, "solid", 0, 0, 0, 14);
+      k.cyl(x, y + 0.005, z, 0.017, 0.019, 0.01, 0x1a1a1c, "gloss");
+      k.cyl(x, y + 0.04, z, 0.0085, 0.0145, 0.06, PILLOW, "solid", 0, 0, 0, 14);
       return { y: y + 0.042, z: z };
     }
-    if (mk === "watch") {
-      const ax = y + 0.047;
-      for (const s of [-1, 1]) k.box(x + s * 0.0435, y + 0.026, z, 0.012, 0.052, 0.05, 0x1a1a1c, "gloss");
-      k.cyl(x, ax, z, PR * DISPLAY, PR * DISPLAY, 0.075, VEL, "solid", 0, 0, PI / 2, 16);
-      return { y: ax, z: z };
-    }
-    k.cyl(x, y + 0.012, z, 0.07, 0.072, 0.024, VEL, "solid", 0, 0, 0, 20);
+    if (mk === "watch") return { y: y - 0.002, z: z };
+    k.cyl(x, y + 0.012, z, 0.07, 0.072, 0.024, VELVET, "solid", 0, 0, 0, 24);
     return { y: y + 0.024, z: z };
+  }
+
+  /* ---- WHAT IS IN THE CASES IS DRAWN BY KIND ----------------------------------
+     All the steel watches of a shop are one mesh drawn many times: a light one across the shop, the whole of it (its hands, its
+     crystal, each link: entities/watch.js shelf) for the few in front of him. A piece is a place (S.stock), not an object; it
+     becomes one (thing) when a hand takes it. */
+  const MODELS = Object.create(null), ZERO = new THREE.Matrix4().makeScale(0, 0, 0), LEAN = -0.34;       // (a watch leans back on its pillow, to whoever looks down on it)
+  const CLOSE_R = 2.1, CLOSE_N = function () { return CBZ.isMobileDevice ? 6 : 18; }, MID_R = function () { return CBZ.isMobileDevice ? 2.2 : 3.4; };
+  function modelOf(kind) {
+    if (MODELS[kind]) return MODELS[kind];
+    const W = CBZ.wristwatch, look = watchLook(kind), of = function (q) { return [{ geo: q.geo, mat: q.mat, m: null }]; };
+    if (look && W && W.shelf) return (MODELS[kind] = { levels: [of(W.shelf(look, 2, PILLOW)), of(W.shelf(look, true, PILLOW)), of(W.shelf(look, false, PILLOW))], watch: true });
+    const g = buildPiece(kind), far = []; g.updateMatrixWorld(true);
+    g.traverse(function (o) { if (o.isMesh) { o.geometry._shared = true; far.push({ geo: o.geometry, mat: o.material, m: o.matrixWorld.clone() }); } });
+    return (MODELS[kind] = { levels: [far], watch: false });
+  }
+  const _sm = new THREE.Matrix4(), _sp = new THREE.Vector3(), _sq = new THREE.Quaternion(), _se = new THREE.Euler(), _ss = new THREE.Vector3();
+  // how much of a piece is drawn: 0 across the shop, 1 a few steps off, 2 (the whole of it) in front of the eye
+  function standStock(S) {
+    const by = Object.create(null); S.stock = by;
+    for (const cs of S.cases) for (const p of cs.pieces) { const e = by[p.kind] || (by[p.kind] = { items: [], levels: [] }); p.set = e; p.level = 0; e.items.push(p); }
+    for (const kind in by) {
+      const e = by[kind], M = modelOf(kind); e.levels = M.levels.map(function (qs, i) { return qs.map(function (q) {
+        const m = new THREE.InstancedMesh(q.geo, q.mat, i === 2 ? Math.min(e.items.length, CLOSE_N()) : e.items.length); m.castShadow = m.receiveShadow = false; m.userData.q = q; m.name = "jewels"; m.count = 0; m.visible = false; S.group.add(m); return m;
+      }); });
+      syncStock(e);
+    }
+  }
+  function syncStock(e) {
+    e.levels.forEach(function (ms, i) {
+      const L = e.items.filter(function (p) { return !p.taken && !p.held && Math.min(p.level, e.levels.length - 1) === i; });
+      for (const m of ms) { const q = m.userData.q.m; for (let j = 0; j < L.length; j++) m.setMatrixAt(j, q ? _sm.multiplyMatrices(L[j].m, q) : L[j].m); m.count = L.length; m.visible = L.length > 0; m.instanceMatrix.needsUpdate = true; m.boundingSphere = null; }
+    });
+  }
+  function closer(S, eye) {
+    if (!S.stock || (S.eye && S.eye.distanceToSquared(eye) < 0.02)) return; S.eye = (S.eye || new THREE.Vector3()).copy(eye);
+    const L = []; for (const kind in S.stock) { const e = S.stock[kind]; if (e.levels.length > 1) for (const p of e.items) { p.d = p.at.distanceTo(eye); p.next = p.d < MID_R() ? 1 : 0; if (p.d < CLOSE_R && !p.taken) L.push(p); } }
+    L.sort(function (a, b) { return a.d - b.d; }); for (let i = Math.min(L.length, CLOSE_N()) - 1; i >= 0; i--) L[i].next = 2;
+    for (const kind in S.stock) { const e = S.stock[kind]; if (e.levels.length < 2) continue; let turned = false; for (const p of e.items) if (p.level !== p.next) { p.level = p.next; turned = true; } if (turned) syncStock(e); }
+  }
+  CBZ.cityJewelryNearer = function (eye) { for (const S of STORES) if (S.dressed) closer(S, eye); };       // (the lab's camera)
+  // the piece itself, for a hand to take: it stands where its place in the case was
+  function thing(p, S) {
+    if (p.model) return p.model;
+    const g = buildPiece(p.kind), M = modelOf(p.kind); p.m.decompose(g.position, g.quaternion, _ss); if (M.watch) { g.position.y += 0.036 * DISPLAY; }
+    S.group.add(g); p.model = g; p.held = true; syncStock(p.set); return g;
   }
 
   // the dressed jewellery counter: walnut cladding, brass trim, a white stone
@@ -201,7 +245,7 @@
     const C = S.C;
     if (!C || !K) return;
     const L = Math.max(C.w, C.d), D = Math.min(C.w, C.d);
-    const k = K.create().frame(C.x, 0, C.z, K.yawOf(C.tx, C.tz));
+    const k = K.create({ seen: true }).frame(C.x, 0, C.z, K.yawOf(C.tx, C.tz));
     const top = K.dressCounter(k, L, D, C.top, FY, { clad: 0x3a2618, trim: 0xc9a44a, work: 0xe9e5dc, kick: 0x151210 });
     K.till(k, -L / 2 + 0.55, top, D);
     k.box(0.15, top + 0.003, 0.1, 0.42, 0.006, 0.3, 0x14101a);                             // service mat
@@ -240,18 +284,15 @@
      blasts, the re-glaze). The islands' are CBZ.islandGlass panes
      (city/shopfloor.js): the same rounds break them (fpsmode calls
      CBZ.islandGlassRay where the city calls cityShatterRay). */
-  let ISLE_GLASS_MAT = null;
-  function isleGlassMat() {
-    if (!ISLE_GLASS_MAT) {
-      ISLE_GLASS_MAT = new THREE.MeshPhongMaterial({ color: 0xdcecf2, specular: 0xffffff, shininess: 120, transparent: true, opacity: 0.16, depthWrite: false });
-      ISLE_GLASS_MAT._shared = true;
-    }
-    return ISLE_GLASS_MAT;
+  let CASE_GLASS = null;                          // (clear, as a showcase's is: a street front's throws the sky back and hides what is in it)
+  function caseGlass() {
+    if (!CASE_GLASS) { CASE_GLASS = new THREE.MeshPhongMaterial({ color: 0xdcecf2, specular: 0x9aa4aa, shininess: 160, transparent: true, opacity: 0.07, depthWrite: false }); CASE_GLASS._shared = true; CASE_GLASS.name = "showcase"; }
+    return CASE_GLASS;
   }
   function addPane(S, group, x, y, z, w, h, d) {
-    if (S.kind === "city") return CBZ.cityRegisterGlass ? CBZ.cityRegisterGlass(group, x, y, z, w, h, d, 0, 0, null) : null;
+    if (S.kind === "city") { const r = CBZ.cityRegisterGlass ? CBZ.cityRegisterGlass(group, x, y, z, w, h, d, 0, 0, null) : null; if (r && r.mesh) r.mesh.material = caseGlass(); return r; }
     if (!CBZ.islandGlass) return null;
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), isleGlassMat());
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), caseGlass());
     m.position.set(x, y, z); m.renderOrder = 1; m.castShadow = false;
     group.add(m);
     const rec = CBZ.islandGlass.add({ x: x, y: y, z: z, hw: w / 2, hh: h / 2, hd: d / 2, mesh: m });
@@ -295,10 +336,32 @@
     if (S.group) { if (S.group.parent) S.group.parent.remove(S.group); if (SF()) SF().disposeTree(S.group); }
     if (SF()) SF().dropCols(S.cols);
     if (S.clerk && S.clerk.dispose) S.clerk.dispose();
-    S.group = null; S.cases = [];
+    S.group = null; S.cases = []; S.stock = null;
   }
 
-  // ---- build the four cases once per store ----------------------------------
+  /* A CABINET ON THE WALL behind the counter: glass shelves lit from above, a row of watches on each at the height of the eye. */
+  const WALL_D = 0.30, WALL_Y = 1.02, WALL_H = 1.12;
+  function* wallCase(S, cs, k, rows, lay, yawA, few) {
+    const FY = S.FY, W = CASE_W, y0 = FY + WALL_Y, y1 = y0 + WALL_H, zb = -WALL_D / 2, zf = WALL_D / 2, WOOD = 0x4a3020, BRASS = 0xc9a44a, n = few ? 7 : 10, step = WALL_H / Math.max(1, rows.length);
+    k.box(0, (y0 + y1) / 2, zb + 0.01, W, WALL_H, 0.02, 0x2a2c33);
+    for (const sx of [-1, 1]) k.box(sx * (W / 2 + 0.02), (y0 + y1) / 2, 0, 0.04, WALL_H + 0.08, WALL_D, WOOD);
+    for (const y of [y0 - 0.02, y1 + 0.02]) k.box(0, y, 0, W, 0.04, WALL_D, WOOD);
+    for (const sx of [-1, 1]) k.box(sx * (W / 2 - 0.004), (y0 + y1) / 2, zf - 0.006, 0.012, WALL_H, 0.014, BRASS, "metal");
+    for (const y of [y0 + 0.006, y1 - 0.006]) k.box(0, y, zf - 0.006, W, 0.012, 0.014, BRASS, "metal");
+    cs.ay = (y0 + y1) / 2;
+    for (let r = 0; r < rows.length; r++) {
+      yield;
+      const y = y0 + 0.012 + r * step, ids = rows[r].map(resolvePiece).filter(Boolean); if (!ids.length) continue;
+      if (r) k.box(0, y - 0.005, 0, W - 0.01, 0.01, WALL_D - 0.05, 0xdfeaec, "gloss");
+      k.box(0, y + step - 0.026, zf - 0.04, W - 0.05, 0.008, 0.016, 0xfff2d8, "glow");
+      for (let i = 0; i < n; i++) lay(ids[Math.floor(i * ids.length / n)], (i - (n - 1) / 2) * ((W - 0.17) / (n - 1)), y, -0.005, null, [0, 0.16, 0.34][r] || 0);
+      cs.props += ids.length;
+    }
+    const f = k.world(0, zf - 0.004), a = Math.abs(Math.sin(yawA)) > 0.5;
+    cs.pane = addPane(S, S.group, f.x, (y0 + y1) / 2, f.z, a ? 0.012 : W - 0.02, WALL_H - 0.02, a ? W - 0.02 : 0.012);
+  }
+
+  // ---- build the cases once per store ----------------------------------
   function* buildDisplays(S) {
     const jw = S.jw;
     const group = new THREE.Group();
@@ -311,8 +374,8 @@
     const yaw = KIT.yawOf(tx, tz);
     // long side of every case faces the aisle (the counter's tangent, or the
     // side wall it stands along)
-    const k = KIT.create();
-    const BRASS = 0xc9a44a;
+    const k = KIT.create({ seen: true });
+    const BRASS = 0xc9a44a, few = !!CBZ.isMobileDevice;
 
     for (let idx = 0; idx < jw.cases.length; idx++) {
       const anchor = jw.cases[idx];
@@ -323,7 +386,17 @@
       const yawA = anchor.fx != null ? KIT.yawOf(aT.x, aT.z) : yaw;
       const gwA = Math.abs(aT.x) * CASE_W + Math.abs(aT.z) * CASE_D, gdA = Math.abs(aT.z) * CASE_W + Math.abs(aT.x) * CASE_D;
       k.frame(anchor.x, 0, anchor.z, yawA);
-      const W = CASE_W, Dp = CASE_D, BODY = vault ? 0x2c313a : 0x3a2618, VEL = vault ? 0x141016 : 0x3c1420;
+      const stock = STOCK[anchor.stock != null ? anchor.stock : Math.min(idx, 3)] || STOCK[0], rows = stock.rows || [];
+      const cs = { idx, store: S, x: anchor.x, z: anchor.z, ay: FY + DECK + GLASS_H * 0.55, ar: 0.15, tier: anchor.tier | 0, vault,
+                   pane: null, pieces: [], smashed: false, charged: false, restockT: 0, props: 1 };
+      // one more piece in it: r what it is, lat, y, z in the case
+      const lay = function (r, lat, y, z, card, lean) {
+        const M = modelOf(r.kind), wp = k.world(lat, z), h = CBZ.hash01 ? CBZ.hash01(anchor.x + lat * 3.1, anchor.z + z * 2.7, 0x3a7) - 0.5 : 0;
+        const m = new THREE.Matrix4().compose(_sp.set(wp.x, y, wp.z), _sq.setFromEuler(_se.set(M.watch ? lean != null ? lean : LEAN : 0, yawA + (M.watch ? h * 0.10 : 0), 0, "YXZ")), _ss.setScalar(M.watch ? DISPLAY : 1));
+        cs.pieces.push({ name: r.name, label: r.label, value: r.value, drip: r.drip, visualId: r.visualId, kind: r.kind, buyable: !!r.buyable, m: m, at: new THREE.Vector3(wp.x, y + 0.035, wp.z), model: null, card: card || null, taken: false, showpiece: !!r.showpiece });
+      };
+      if (anchor.wall) { yield* wallCase(S, cs, k, rows, lay, yawA, few); S.cases.push(cs); continue; }
+      const W = CASE_W, Dp = CASE_D, BODY = vault ? 0x2c313a : 0x4a3020;
       k.box(0, FY + 0.05, 0, W - 0.06, 0.1, Dp - 0.06, 0x111214);                            // recessed kick
       k.box(0, FY + 0.1 + (DECK - 0.12) / 2, 0, W, DECK - 0.12, Dp, BODY, vault ? "metal" : "solid");
       k.box(0, FY + DECK - 0.1, Dp / 2 + 0.002, W + 0.002, 0.012, 0.004, BRASS, "metal");      // brass inlay
@@ -333,8 +406,14 @@
         k.cyl(sx * 0.06, FY + 0.5, -Dp / 2 - 0.016, 0.008, 0.008, 0.012, BRASS, "metal", PI / 2);
       }
       k.box(0, FY + DECK - 0.01, 0, W + 0.02, 0.02, Dp + 0.02, BRASS, "metal");               // brass rim
-      k.box(0, FY + DECK + 0.006, 0, W - 0.04, 0.012, Dp - 0.04, VEL);                        // velvet deck
-      k.box(0, FY + DECK + 0.012 + STEP_H / 2, STEP_Z, W - 0.16, STEP_H, STEP_D, VEL);        // the raised step
+      const lies = rows.length && watchLook(rows[0][0]) ? "watch" : "ring";
+      const BED = lies === "watch" && !vault ? 0x2a2c33 : VELVET, deck = FY + DECK + 0.012;
+      k.box(0, FY + DECK + 0.006, 0, W - 0.04, 0.012, Dp - 0.04, BED);                        // the bed, rising a step to each row
+      // where each row lies (from the front glass back), and the back step what stands on it
+      const at = [], rise = 0.026, zf = Dp / 2 - 0.115, zb = vault ? STEP_Z : -Dp / 2 + 0.135, pitch = rows.length ? (zf - zb - (lies === "watch" ? 0 : 0.02)) / rows.length : 0;
+      for (let r = 0; r < rows.length; r++) { at.push({ z: zf - r * pitch, y: deck + r * rise }); if (r) { const z1 = zf - (r - 0.5) * pitch, z0 = -Dp / 2 + 0.03; k.box(0, deck + (r - 0.5) * rise, (z0 + z1) / 2, W - 0.06, rise, z1 - z0, BED); } }
+      const stepTop = deck + (rows.length ? rows.length * rise : STEP_H), zs1 = rows.length ? zb + pitch / 2 : STEP_Z + STEP_D / 2, zs0 = rows.length ? -Dp / 2 + 0.03 : STEP_Z - STEP_D / 2;
+      k.box(0, (deck + stepTop) / 2 + (rows.length > 1 ? (rows.length - 1) * rise / 2 : 0), (zs0 + zs1) / 2, W - (rows.length ? 0.06 : 0.16), rows.length ? rise : STEP_H, zs1 - zs0, BED);
       const gy0 = FY + DECK, gy1 = FY + DECK + GLASS_H;
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(sx * (W / 2 - 0.02), (gy0 + gy1) / 2, sz * (Dp / 2 - 0.02), 0.018, GLASS_H, 0.018, BRASS, "metal");
       for (const sz of [-1, 1]) k.box(0, gy1 - 0.008, sz * (Dp / 2 - 0.02), W - 0.04, 0.016, 0.016, BRASS, "metal");
@@ -353,40 +432,36 @@
                     minZ: anchor.z - gdA / 2 - 0.04, maxZ: anchor.z + gdA / 2 + 0.04, y0: FY - 0.1, y1: FY + DECK + GLASS_H };
       SF().wall(S, col);
 
-      const cs = { idx, store: S, x: anchor.x, z: anchor.z, ay: FY + DECK + GLASS_H * 0.55, ar: 0.15, tier: anchor.tier | 0, vault,
-                   pane, pieces: [], smashed: false, charged: false, restockT: 0 };
-      const slots = STOCK[anchor.stock != null ? anchor.stock : Math.min(idx, STOCK.length - 1)] || [];
-      const resolved = [];
-      for (let s = 0; s < slots.length; s++) { const r = resolvePiece(slots[s]); if (r) resolved.push(r); }
-      const stepTop = FY + DECK + 0.012 + STEP_H;
-      for (let i = 0; i < resolved.length; i++) {
-        const r = resolved[i];
+      cs.pane = pane;
+      for (let r = 0; r < rows.length; r++) {
         yield;
-        const lat = (i - (resolved.length - 1) / 2) * ((W - 0.4) / Math.max(resolved.length - 1, 1));
-        const mt = buildMount(k, r.kind, lat, stepTop, STEP_Z, vault);
-        props++;
-        const model = buildPiece(r.kind);
-        const wp = k.world(lat, mt.z);
-        model.position.set(wp.x, mt.y, wp.z);
-        model.rotation.y = yawA;
-        group.add(model);
+        const ids = rows[r].map(resolvePiece).filter(Boolean), n = lies === "watch" ? few ? 7 : 10 : few ? 9 : 14; if (!ids.length) continue;
+        for (let i = 0; i < n; i++) {
+          const it = ids[Math.floor(i * ids.length / n)], lat = (i - (n - 1) / 2) * ((W - 0.19) / (n - 1)), mt = buildMount(k, it.kind, lat, at[r].y, at[r].z);
+          lay(it, lat, mt.y, mt.z);
+        }
+        // the maker's name in front of his watches, a small brass plate each
+        if (lies === "watch") for (let i = 0; i < ids.length; i++) { const x = ((i + 0.5) / ids.length - 0.5) * (W - 0.12); k.box(x, at[r].y + 0.005, at[r].z + 0.055, 0.085, 0.01, 0.006, BRASS, "metal", -0.5); }
+        props += ids.length;
+      }
+      const stands = (stock.back || []).map(resolvePiece).filter(Boolean);
+      for (let i = 0; i < stands.length; i++) {
+        const r = stands[i]; yield;
+        const lat = (i - (stands.length - 1) / 2) * ((W - 0.4) / Math.max(stands.length - 1, 1)), mt = buildMount(k, r.kind, lat, stepTop, vault ? STEP_Z : zb - 0.01); props++;
         if (vault) {                                                                          // one pin-spot per jackpot piece
           k.cyl(lat, gy1 - 0.028, STEP_Z, 0.016, 0.012, 0.018, 0x2a2d31, "metal");
           k.cyl(lat, gy1 - 0.038, STEP_Z, 0.01, 0.01, 0.002, 0xfff2d8, "glow");
           props++;
         }
-        const card = KIT.tentCard();
-        const cp = k.world(lat, Dp / 2 - 0.08);
-        card.position.set(cp.x, FY + DECK + 0.012, cp.z);
-        card.rotation.y = yawA;
-        group.add(card);
-        props++;
-        cs.pieces.push({ name: r.name, label: r.label, value: r.value, drip: r.drip, visualId: r.visualId,
-                         buyable: !!r.buyable, model, card, taken: false, showpiece: !!r.showpiece });
+        let card = null;
+        if (vault) { card = KIT.tentCard(); const cp = k.world(lat, Dp / 2 - 0.08); card.position.set(cp.x, deck, cp.z); card.rotation.y = yawA; group.add(card); props++; }
+        lay(r, lat, mt.y, mt.z, card);
       }
       cs.props = props;
       S.cases.push(cs);
     }
+    yield;
+    standStock(S);
     yield* k.buildSteps(group);
     dressCounter(S, group, FY);
     yield;
@@ -395,8 +470,9 @@
 
   // ---- piece/case state ------------------------------------------------------
   function setTaken(p, on) {
-    p.taken = !!on;
-    if (p.model) p.model.visible = !on;
+    p.taken = !!on; p.held = false;
+    if (p.model) { if (p.model.parent) p.model.parent.remove(p.model); p.model = null; }        // (its shapes are the kind's own)
+    if (p.set) syncStock(p.set);
     if (p.card) p.card.visible = !on;
   }
   function piecesLeft(cs) { let n = 0; for (const p of cs.pieces) if (!p.taken) n++; return n; }
@@ -444,16 +520,17 @@
   function buyTarget(cs) {
     const S = cs.store;
     if (!clerkAlive(S) || (cs.pane && cs.pane.shattered)) return null;
-    const P = CBZ.player; if (!P) return null;
-    const yaw = CBZ.cam ? CBZ.cam.yaw : 0, fx = -Math.sin(yaw), fz = -Math.cos(yaw);
-    let best = null, bestDot = -2;
-    for (const p of cs.pieces) {
-      if (p.taken || !p.buyable) continue;
-      const mp = p.model && p.model.position; if (!mp) { if (!best) best = p; continue; }
-      const dx = mp.x - P.pos.x, dz = mp.z - P.pos.z, d = Math.hypot(dx, dz) || 1;
-      const dot = (dx / d) * fx + (dz / d) * fz;
-      if (dot > bestDot) { bestDot = dot; best = p; }
-    }
+    const q = aimed(cs); if (q && q.buyable) return q;
+    for (const p of cs.pieces) if (!p.taken && p.buyable) return p;
+    return null;
+  }
+  // the piece of a case nearest his line of sight
+  const _ae = new THREE.Vector3(), _ad = new THREE.Vector3(), _ap = new THREE.Vector3();
+  function aimed(cs) {
+    const cam = CBZ.camera, P = CBZ.player; if (!P) return null;
+    if (cam && cam.getWorldDirection) { cam.getWorldPosition(_ae); cam.getWorldDirection(_ad); } else { const yaw = CBZ.cam ? CBZ.cam.yaw : 0; _ae.set(P.pos.x, P.pos.y + 1.6, P.pos.z); _ad.set(-Math.sin(yaw), -0.6, -Math.cos(yaw)).normalize(); }
+    let best = null, bd = -2;
+    for (const p of cs.pieces) { if (p.taken) continue; const d = _ap.copy(p.at).sub(_ae).normalize().dot(_ad); if (d > bd) { bd = d; best = p; } }
     return best;
   }
   function askingPrice(p) {
@@ -500,11 +577,11 @@
     const next = function () {
       let p = null, bd = 1e9;                                                              // the one beside the last
       if (!S.dead && cs.pane?.shattered && !P.dead && !P.driving && Math.hypot(P.pos.x - cs.x, P.pos.z - cs.z) < REACH)
-        for (const q of cs.pieces) if (!q.taken && q.model) { const d = Math.hypot(q.model.position.x - at.x, q.model.position.z - at.z); if (d < bd) { bd = d; p = q; } }
+        for (const q of cs.pieces) if (!q.taken) { const d = Math.hypot(q.at.x - at.x, q.at.z - at.z); if (d < bd) { bd = d; p = q; } }
       if (!p) return over();
-      at = p.model.position;
+      at = p.at;
       const took = function () { worth += grab(cs, p); };
-      if (V && V.pickup) V.pickup(P, p.model, { pose: "grip", dur: 0.34, onTaken: took, onDone: function (T) { if (T && T.cancelled) over(); else next(); } }); else { took(); next(); }
+      if (V && V.pickup) V.pickup(P, thing(p, S), { pose: "grip", dur: 0.34, onTaken: took, onDone: function (T) { if (T && T.cancelled) over(); else next(); } }); else { took(); next(); }
     };
     next();
   }
@@ -536,8 +613,8 @@
     let best = null;                       // you came for the priciest piece
     for (const p of cs.pieces) if (!p.taken && (!best || p.value > best.value)) best = p;
     if (!best) return;
-    if (CBZ.verbs && CBZ.verbs.pickup && best.model) {
-      CBZ.verbs.pickup(CBZ.player, best.model, { pose: "card", onTaken: function () { pryTaken(S, cs, best); } });
+    if (CBZ.verbs && CBZ.verbs.pickup) {
+      CBZ.verbs.pickup(CBZ.player, thing(best, S), { pose: "card", onTaken: function () { pryTaken(S, cs, best); } });
     } else pryTaken(S, cs, best);
   }
   function pryTaken(S, cs, best) {
@@ -742,7 +819,7 @@
       for (const side of [-1, 1]) {
         const lx = side < 0 ? P0.x0 + 0.12 + CASE_D / 2 : P0.x1 - 0.12 - CASE_D / 2;
         const inn = P0.v(-side, 0);
-        for (let i = 0; i < nRow; i++) caseAt(lx, z0c + i * step, { tier: 0, stock: (i + (side > 0 ? 1 : 0)) % 2, fx: inn.x, fz: inn.z }, true);
+        for (let i = 0; i < nRow; i++) caseAt(lx, z0c + i * step, { tier: 0, stock: [0, 1, 4, 6, 7, 5][i * 2 + (side > 0 ? 1 : 0)], fx: inn.x, fz: inn.z }, true);
       }
       const zMid = Math.min(zFront - 1.3, Math.max(z0c, (z0c + zFront) / 2));
       if (zFront - zMid >= 1.3) caseAt(P0.xc, zMid, { tier: 1, stock: 2 }, false);
@@ -833,6 +910,7 @@
     const near = S.dressed && far > 1;
     if (S.group && S.group.visible !== near) S.group.visible = near;
     S.near = near;
+    if (near && (S.closeT = (S.closeT || 0) - dt) <= 0) { S.closeT = 0.1; const V = CBZ.sight && CBZ.sight(); if (V) closer(S, _sp.set(V.x, V.y, V.z)); }
     const inside = S.inStore(P.pos.x, P.pos.z);
     if (S.clerk && S.clerk.look) S.clerk.look(inside ? P.pos.x : null, P.pos.z);
     if (S.clerk) S.clerk.tick(dt);

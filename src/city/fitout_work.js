@@ -1306,7 +1306,7 @@
      ======================================================================== */
   const FLOOR = {
     food: ["checker", 0xf6f0e4], bar: ["wood", 0x7a5a48], casino: ["carpet", 0xb04848],
-    clothing: ["wood", 0xffffff], eyewear: ["wood", 0xf0e8de], jewelry: ["wood", 0xa88a78],
+    clothing: ["wood", 0xffffff], eyewear: ["wood", 0xf0e8de], shoes: ["wood", 0xc8a478], jewelry: ["wood", 0xa88a78],
     hospital: ["tile", 0xffffff], gym: ["vinyl", 0x4a4d52], guns: ["concrete", 0xd4cfc4],
     drugs: ["concrete", 0xa89f90], barber: ["checker", 0xffffff], bank: ["terrazzo", 0xffffff],
     cityhall: ["terrazzo", 0xffffff], courthouse: ["terrazzo", 0xf0ece4], federal: ["terrazzo", 0xe8e8ea],
@@ -1342,10 +1342,10 @@
   // (a chalkboard, a wall of bread or a clock hangs where the set would)
   const NO_TV = { cafe: 1, bistro: 1, gelato: 1, bakery: 1, butcher: 1, fishmonger: 1, books: 1, noodle: 1, produce: 1, grocer: 1, camera: 1, cocktail: 1, bail: 1, blasting: 1, outfitter: 1 };
   // (no candy bars by the bondsman's papers, or beside the powder)
-  const NO_SWEETS = { bail: 1, blasting: 1, sheriff: 1, hospital: 1, optician: 1, eyewear: 1 };
+  const NO_SWEETS = { bail: 1, blasting: 1, sheriff: 1, hospital: 1, optician: 1, eyewear: 1, shoes: 1 };
   const PASS = { diner: 1, grill: 1, chowder: 1, tavern: 1, taqueria: 1 };          // a hot kitchen's pass shelf on its counter
   const STOCK_KINDS = { store: 1, gas: 1, electronics: 1, pharmacy: 1, hardware: 1, security: 1, gym: 1, drugs: 1,
-    hospital: 1, barber: 1, eyewear: 1, paintball: 1 };
+    hospital: 1, barber: 1, eyewear: 1, shoes: 1, paintball: 1 };
   // the trades that keep buildings.js's back-of-house partition (and so get no
   // stockroom here): the bank and the civic halls
   const BACK_OF_HOUSE = { bank: 1, cityhall: 1, courthouse: 1, federal: 1, cityannex: 1, postoffice: 1, dmv: 1, library: 1 };
@@ -1367,7 +1367,7 @@
       F.box(B, s * 0.925, 1.32, y + 0.012, 0.03, 0.008, 1.21, accent);
     }
   }
-  const SEATED_RETAIL = { store: 1, hardware: 1, eyewear: 1, electronics: 1, transit: 1,
+  const SEATED_RETAIL = { store: 1, hardware: 1, eyewear: 1, shoes: 1, electronics: 1, transit: 1,
     gas: 1, security: 1, pharmacy: 1, pawn: 1, postoffice: 1, dmv: 1 };
   function waitingNook(B, F, occ, wt, Ti, fabric) {
     // Reserve a clear 1.2 m approach in front of both seats. A narrow

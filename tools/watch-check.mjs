@@ -52,9 +52,11 @@ for (const st of Object.keys(W.STYLES)) {
   check(finite(hg) && finite(sg), st + ": finite geometry");
   check(tris(hg) < 6000, st + ": head " + tris(hg) + " tris within budget");
   check(tris(sg) < 5000, st + ": strap " + tris(sg) + " tris within budget");
-  for (const gg of [hg, sg]) for (const gr of gg.groups) check(gr.materialIndex >= 0 && gr.materialIndex < 6, st + ": group material in range");
-  // dial faces +Z: the area-weighted normal of the dial group points up
-  const dg = hg.groups.find((g) => g.materialIndex === 3);
+  // ONE material draws all of it, a second what is see-through: at most two draws a part
+  for (const gg of [hg, sg]) { check(gg.groups.length <= 2 && gg.groups.every((g) => g.materialIndex < 3), st + ": one draw, two where part of it is clear"); check(!!gg.userData.slots, st + ": where each part's triangles are"); }
+  // dial faces +Z: the area-weighted normal of the dial points up
+  const dg = hg.userData.slots[3];
+  check(!!dg, st + ": it has a dial");
   if (dg) {
     const p = hg.attributes.position, idx = hg.index.array, a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3(), sum = new T.Vector3();
     for (let i = dg.start; i < dg.start + dg.count; i += 3) {
@@ -63,9 +65,9 @@ for (const st of Object.keys(W.STYLES)) {
     }
     check(sum.z > 0 && Math.hypot(sum.x, sum.y) < sum.z * 0.05, st + ": dial faces the wearer");
   }
-  // outward winding: the strap band (slot 0, closed) and the case lathe have positive signed volume
+  // outward winding: the strap (slot 0) and the case (1) have positive signed volume
   const vol = (gg, slot) => {
-    const gr = gg.groups.find((g) => g.materialIndex === slot); if (!gr) return 1;
+    const gr = gg.userData.slots[slot]; if (!gr) return -1;
     const p = gg.attributes.position, idx = gg.index.array, a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3();
     let v = 0;
     for (let i = gr.start; i < gr.start + gr.count; i += 3) {
@@ -318,6 +320,15 @@ check(X.recOf(kid).role === null, "a five-year-old wears no watch");
   const d = W.display("watch_gold", 0.03, 35 * Math.PI / 180);
   check(!!d && d.userData.ww.near, "shop display builds with hands");
 }
+
+// ---- 7. in a shop: the same watch, whole before the eye, light behind, and a hint of it across the room --------
+for (const st of Object.keys(W.STYLES)) {
+  const [whole, light, hint] = [0, 1, 2].map((far) => W.shelf(st, far, 0x756c5e).geo), bb = (g) => (g.computeBoundingBox(), g.boundingBox);
+  check([whole, light, hint].every(finite), st + ": shelf geometry finite");
+  check(tris(whole) < 12000 && tris(light) < 1500 && tris(hint) < 200, st + ": shelf " + [whole, light, hint].map(tris).join(" / ") + " tris");
+  for (const g of [light, hint]) check(bb(g).max.distanceTo(bb(whole).max) < 0.009 && Math.abs(bb(g).min.y) < 1e-6, st + ": the same outline, standing on the shelf (" + bb(g).max.distanceTo(bb(whole).max).toFixed(4) + ")");
+}
+for (const [n, s] of [["Rolex", "gold"], ["Iced Watch", "iced"], ["Patek Philippe", "patek"], ["Audemars Piguet", "ap"], ["Richard Mille", "rm"], ["some watch", "steel"]]) check(W.named(n) === s, n + " is a " + s + " (" + W.named(n) + ")");
 
 console.log((fails ? "FAIL" : "ok") + "  watch-check: " + (checks - fails) + "/" + checks);
 process.exit(fails ? 1 : 0);

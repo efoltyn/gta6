@@ -26,7 +26,10 @@
                 slip at, the trophy case, the track in relief on the wall;
                 the cash office behind the windows.
 
-   The shelves of the two shops are still city/storegoods.js's real goods: a
+     SOLE STREET  the shoe shop: a showroom of shoes, a stockroom beside
+                it, the cobbler's bench; the long stockroom behind.
+
+   The shelves of the shops are still city/storegoods.js's real goods: a
    shop room is handed to it as its own floor (the same shim a filling
    station's store uses), so the stock stands on that room's walls and not
    across the building's windows.
@@ -304,9 +307,28 @@
     Q.counter = { a: 0, v: Q.c0 - 2.2, len: min(3.4, 2 * Q.sw - 4), deep: 0.8 };
     Q.onLot = function (lot, bb) {
       goodsShim(lot, bb, F, "eyewear", { a0: -Q.sw + T / 2, a1: Q.sw - T / 2, v0: Q.w0, v1: Q.c0 - T / 2, ca: 0, cv: Q.counter.v, clen: Q.counter.len },
-        { wallStart: 1.0, backKeep: 2.0, lanes: 0, tables: 2 });
+        { wallStart: 0.6, backKeep: 3.0, past: true, lanes: 0, tables: 2 });
     };
     return Q;
+  }
+  // what is behind a shop room: the corridor, the lift at one end of it and the stair's landing at the other, and the rooms off it
+  function behindShop(P, Q, B, kinds, lk, WT, own) {
+    const F = Q.F, Ti = Q.Ti, Bi = Q.Bi, cR = Q.colR, c0 = Q.c0, c1 = Q.c1;
+    finish(P, -Ti, c0 + T / 2, Ti, c1 - T / 2, "vinyl", 0xe9eeee, { mod: 3.4 });
+    finish(P, cR + T / 2, c1 - T / 2, Ti, Q.S.v0, "vinyl", 0xe9eeee, { mod: 4 });
+    const tot = cR + Ti, ws = kinds.reduce(function (s, q) { return s + q[1]; }, 0), gaps = [], rooms = [];
+    let a = -Ti;
+    for (const q of kinds) { const wd = tot * q[1] / ws; rooms.push({ kind: q[0], a0: a, a1: a + wd, doorA: a + wd - 0.95 }); a += wd; }
+    for (const R of rooms) gaps.push({ c: R.doorA, w: 0.95, leaf: { hinge: 1, side: 1, color: lk.leaf } });
+    P.wallA(c1, -Ti, cR, gaps, WT);
+    P.wallV(cR, c1, Bi, null, WT);
+    for (let i = 0; i < rooms.length; i++) {
+      const R = rooms[i];
+      if (i) P.wallV(R.a0, c1, Bi, null, WT);
+      U.plate(P.at(R.doorA - 0.8, c1 - T / 2, 0, -1), 0x2f3a4a, R.kind);
+      const ctx = U.roomCtx(P, F, B, { ac: (R.a0 + R.a1) / 2, vWall: c1, dir: 1, W: Bi - c1 - T / 2, D: R.a1 - R.a0 - T, doorA: R.doorA, lk: lk, kind: R.kind, seed: 40 + i * 7, xl: i === 0, xr: false });
+      try { (own[R.kind] || U.ROOMS[R.kind])(ctx); } catch (e) { if (window.console) console.warn("[shop] room " + R.kind, e); }
+    }
   }
   function buildEyewear(P, Q, B) {
     const F = Q.F, Ti = Q.Ti, Bi = Q.Bi, w0 = Q.w0, cR = Q.colR, c0 = Q.c0, c1 = Q.c1, sw = Q.sw, CT = Q.counter;
@@ -318,14 +340,18 @@
     for (const e of [-1, 1]) P.wallV(e * sw, w0, c0, [{ c: sdv, w: 1.1, h: 2.2 }], WT);
     P.wallA(c0, -Ti, Ti, [{ c: sw - 1.0, w: 0.95, leaf: { hinge: 1, side: 1, color: lk.leaf } }], WT);
     shopCounter(P.at(CT.a, CT.v, 0, -1), CT.len, { body: 0xf2efe8, top: 0x8a6a48, band: 0x2f3a4a, till: F.s });
-    // behind the counter: a lit panel of frames on the wall (a row of pairs, each two rims and a bridge)
-    { const Pn = P.at(CT.a - 0.3, c0 - T / 2 - 0.01, 0, -1), pl = min(3.0, CT.len);
-      Pn.box(0, 0.02, 1.0, pl, 1.1, 0.04, 0x2f3a4a); Pn.box(0, 0.045, 1.04, pl - 0.1, 1.02, 0.004, 0xf6f4ee, { glow: true });
-      for (let r2 = 0; r2 < 3; r2++) for (let i = 0; i < Math.floor(pl / 0.42); i++) {
-        const r = -pl / 2 + 0.3 + i * 0.42, y = 1.25 + r2 * 0.3, col = [0x1c1d20, 0x6b3f2a, 0x8a6a2a, 0x1b2a44][(i + r2) % 4];
-        for (const e of [-0.065, 0.065]) Pn.hcylF(r + e, 0.052, y, 0.012, 0.1, col, { seg: 10 });
-        Pn.box(r, 0.052, y + 0.01, 0.04, 0.012, 0.012, col);
-      } }
+    // behind the counter: the drawers of lenses and spare frames, wall to wall of him, the letters over them
+    { const Pn = P.at(CT.a - 0.3, c0 - T / 2 - 0.01, 0, -1), pl = min(3.0, CT.len), n = Math.round(pl / 0.42), cw = pl / n;
+      Pn.box(0, 0.19, 0, pl + 0.06, 1.42, 0.38, 0x6b4a30); Pn.box(0, 0.2, 1.42, pl + 0.12, 0.04, 0.44, 0xf2efe8);
+      for (let r2 = 0; r2 < 8; r2++) for (let i = 0; i < n; i++) {
+        const r = -pl / 2 + (i + 0.5) * cw, y = 0.11 + r2 * 0.162;
+        Pn.box(r, 0.386, y, cw - 0.014, 0.15, 0.012, 0xefe9dc); Pn.box(r, 0.398, y + 0.06, 0.075, 0.013, 0.014, 0xb08d3e); Pn.box(r, 0.3935, y + 0.1, 0.055, 0.024, 0.003, 0xffffff);
+      }
+      Pn.piece("eyechart", -pl / 2 + 0.36, 0, null, 2.04);
+      // two shelves of cases beside them
+      for (let r2 = 0; r2 < 2; r2++) { Pn.box(0.42, 0.1, 1.72 + r2 * 0.36, pl - 0.95, 0.025, 0.2, 0x8a6a48); for (let i = 0; i < Math.floor((pl - 1.05) / 0.19); i++) Pn.box(0.42 - (pl - 1.05) / 2 + 0.1 + i * 0.19, 0.1, 1.745 + r2 * 0.36, 0.16, 0.055, 0.07, [0x1c1d20, 0x5a2f24, 0x24344e, 0x5a5146, 0x1f3a2c][(i * 3 + r2) % 5]); }
+      Pn.solid(-pl / 2 - 0.03, 0, pl / 2 + 0.03, 0.4, 0, 1.46);
+    }
     // a standing mirror each side of the doorway end of the displays
     for (const e of [-1, 1]) { const Mr = P.at(e * (sw - T / 2 - 0.01), c0 - 2.6, -e, 0); Mr.box(0, 0.02, 0.4, 0.6, 1.5, 0.04, 0x8a6a48); Mr.box(0, 0.042, 0.44, 0.52, 1.42, 0.004, 0xbcd4e0); }
     // ---- THE SIDE ROOMS: fitting on the far side, waiting on the stair's
@@ -350,25 +376,80 @@
         Kc.solid(-0.45, -0.45, 0.45, 0.45, 0, 0.5);
       }
     }
-    // ---- THE CORRIDOR behind, the lift at one end and the stair's landing at the other
-    finish(P, -Ti, c0 + T / 2, Ti, c1 - T / 2, "vinyl", 0xe9eeee, { mod: 3.4 });
-    finish(P, cR + T / 2, c1 - T / 2, Ti, Q.S.v0, "vinyl", 0xe9eeee, { mod: 4 });
-    // ---- THE ROOMS OFF IT: the workshop, two consulting suites, the staff room
-    const kinds = [["lab", 1.0], ["exam", 1.0], ["exam", 1.0], ["staff", 0.85]];
-    const tot = cR + Ti, ws = kinds.reduce(function (s, q) { return s + q[1]; }, 0), gaps = [], rooms = [];
-    let a = -Ti;
-    for (const q of kinds) { const wd = tot * q[1] / ws; rooms.push({ kind: q[0], a0: a, a1: a + wd, doorA: a + wd - 0.95 }); a += wd; }
-    for (const R of rooms) gaps.push({ c: R.doorA, w: 0.95, leaf: { hinge: 1, side: 1, color: lk.leaf } });
-    P.wallA(c1, -Ti, cR, gaps, WT);
-    P.wallV(cR, c1, Bi, null, WT);
-    for (let i = 0; i < rooms.length; i++) {
-      const R = rooms[i];
-      if (i) P.wallV(R.a0, c1, Bi, null, WT);
-      U.plate(P.at(R.doorA - 0.8, c1 - T / 2, 0, -1), 0x2f3a4a, R.kind);
-      const ctx = U.roomCtx(P, F, B, { ac: (R.a0 + R.a1) / 2, vWall: c1, dir: 1, W: Bi - c1 - T / 2, D: R.a1 - R.a0 - T, doorA: R.doorA, lk: lk, kind: R.kind, seed: 40 + i * 7, xl: i === 0, xr: false });
-      try { if (R.kind === "exam") examSuite(ctx); else if (R.kind === "lab") lensLab(ctx); else U.ROOMS.staff(ctx); } catch (e) { if (window.console) console.warn("[optician] room " + R.kind, e); }
-    }
+    behindShop(P, Q, B, [["lab", 1.0], ["exam", 1.0], ["exam", 1.0], ["staff", 0.85]], lk, WT, { exam: examSuite, lab: lensLab });
     if (B.person) B.person({ x: F.X(-sw - (Ti - sw) / 2 - 0.2, 2.6 - 0.75), z: F.Z(-sw - (Ti - sw) / 2 - 0.2, 2.6 - 0.75), face: P.yaw(0, 1), job: "optician" });
+  }
+
+  /* ==========================================================================
+     SOLE STREET, THE SHOE SHOP: the showroom from wall to wall of shoes (city/storegoods.js stands them: one of each on the ledges,
+     pairs on the tables, the benches to try them on at), the counter with the day's boxes behind it; a stockroom on one side, the
+     cobbler on the other; behind, the corridor, the long stockroom, the staff room and the office.
+     ========================================================================== */
+  const BOXES = [0xf2efe8, 0xb0713c, 0x1b1c20, 0x9c1f2c, 0x1f4a38, 0x9fb4c8, 0xc89a5a, 0x3a3d44];
+  // steel racking with shoe boxes on it, its back on the wall (plain: a stockroom's, a run of one make to a colour, no labels: they
+  // are what a room gives up first, with everything else that is small in it)
+  function boxRack(L, len, seed, deep, plain) {
+    const D = deep || 0.36, H = 2.1, n = 6; let q = (seed * 7919 + 13) >>> 0; const r = function () { q = (q * 1664525 + 1013904223) >>> 0; return q / 4294967296; };
+    for (const e of [-1, 1]) L.box(e * (len / 2 - 0.015), D / 2, 0, 0.03, H, D, 0x4a4e55);
+    for (let i = 0; i <= n; i++) L.box(0, D / 2, 0.08 + i * 0.33, len - 0.06, 0.02, D, 0x8f949b);
+    for (let i = 0; plain && i < n; i++) L.box(0, 0.02, 0.1 + i * 0.33, len - 0.06, 0.31, 0.01, 0x2a2c30);
+    for (let i = 0; i < n; i++) for (let u = -len / 2 + 0.05; u < len / 2 - 0.24;) {
+      const w = plain ? Math.min(len / 2 - 0.05 - u, 0.2 * (2 + Math.floor(r() * 3))) : 0.2, two = r() < 0.8, c = BOXES[Math.floor(r() * BOXES.length)]; if (r() < 0.08) { u += w; continue; }
+      L.box(u + w / 2, D / 2 + 0.01, 0.1 + i * 0.33, w - 0.012, two ? 0.262 : 0.13, D - 0.05, c); if (plain) { if (!CBZ.isMobileDevice) { if (two) L.box(u + w / 2, D - 0.0125, 0.228 + i * 0.33, w - 0.012, 0.006, 0.004, 0x16171a); for (let k = 0.2; k < w - 0.05; k += 0.2) L.box(u + k, D - 0.0125, 0.1 + i * 0.33, 0.006, two ? 0.262 : 0.13, 0.004, 0x16171a); } u += w; continue; } if (two) L.box(u + w / 2, D - 0.0135, 0.228 + i * 0.33, w - 0.012, 0.007, 0.004, 0x16171a);
+      for (let k = 0; k < (two ? 2 : 1); k++) L.box(u + w / 2 + 0.03, D - 0.013, 0.135 + i * 0.33 + k * 0.132, 0.075, 0.05, 0.004, 0xffffff);
+      u += w;
+    }
+    L.solid(-len / 2, 0, len / 2, D, 0, H);
+  }
+  function shoeStock(R) {
+    const L = R.L, W = R.W, D = R.D; finish(R.P || L.P, L.a(-D / 2, 0), L.v(0, 0), L.a(D / 2, 0), L.v(0, W), "concrete", 0xcfcfc8, { mod: 3.4, i: 0.5 });
+    const n = max(1, min(CBZ.isMobileDevice ? 2 : 4, Math.floor((D - 1.1) / 1.55))), f0 = 1.9, run = Math.floor(min(W - f0 - 0.9, 7.2) / 2.4);
+    for (let i = 0; i < n; i++) for (let k = 0; k < run; k++) for (const e of [-1, 1]) boxRack(L.at((i - (n - 1) / 2) * 1.55, f0 + 1.2 + k * 2.42, e, 0), 2.4, R.seed + i * 5 + k * 3 + e, 0.34, true);
+  }
+  function makeShoes(b, kind, F) {
+    const Q = base(F, 22, 22);
+    if (!Q || !Q.S) return null;
+    const ln = U.lines(Q); Q.c0 = ln.c0; Q.c1 = ln.c1;
+    Q.sw = min(8.4, Q.Ti - 3.2);
+    if (Q.c0 < 9 || Q.Bi - Q.c1 < 6 || Q.sw < 5.4 || Q.M.v0 < Q.c1 - 0.3) return null;
+    Q.counter = { a: 0, v: Q.c0 - 2.2, len: min(3.8, 2 * Q.sw - 6), deep: 0.8 };
+    Q.onLot = function (lot, bb) {
+      goodsShim(lot, bb, F, "shoes", { a0: -Q.sw + T / 2, a1: Q.sw - T / 2, v0: Q.w0, v1: Q.c0 - T / 2, ca: 0, cv: Q.counter.v, clen: Q.counter.len }, { wallStart: 0.6, backKeep: 3.0, past: true, lanes: 0 });
+    };
+    return Q;
+  }
+  function buildShoes(P, Q, B) {
+    const F = Q.F, Ti = Q.Ti, w0 = Q.w0, c0 = Q.c0, sw = Q.sw, CT = Q.counter, WALL = 0x5d6660, WT = { tint: WALL }, lk = { wall: 0xe8e6e0, room: "vinyl", rtint: 0xe6e6e2, leaf: 0x2b2b2d, mat: "wood", tint: 0xc8a478 }, DARK = 0x22211f, OAK = 0x7a5230;
+    finish(P, -sw, w0, sw, c0 - T / 2, "wood", 0xc8a478, { mod: 2.8, i: 0.62, color: 0xffeed2 });
+    P.box(F.doorA, w0 + 0.9, 0.002, 2.2, 0.012, 1.4, 0x1d1e21);
+    const sdv = c0 - 1.25;
+    for (const e of [-1, 1]) P.wallV(e * sw, w0, c0, [{ c: sdv, w: 1.1, h: 2.2 }], WT);
+    P.wallA(c0, -Ti, Ti, [{ c: sw - 1.0, w: 0.95, leaf: { hinge: 1, side: 1, color: lk.leaf } }], WT);
+    shopCounter(P.at(CT.a, CT.v, 0, -1), CT.len, { body: 0x4a3222, top: 0xe9e5dc, band: 0xb08d3e, till: F.s });
+    // behind him and along the whole wall to the door in it, what is sold today
+    { const x0 = -sw + T / 2 + 0.3, x1 = sw - 1.7, n = max(1, Math.floor((x1 - x0) / 2.44)); for (let i = 0; i < n; i++) boxRack(P.at((x0 + x1) / 2 + (i - (n - 1) / 2) * 2.42, c0 - T / 2 - 0.01, 0, -1), 2.4, 11 + i * 7, 0.36, CBZ.deviceClass === "phone"); }
+    // a mirror to the floor either side, leaning back as a shoe mirror does
+    for (const e of [-1, 1]) { const Mr = P.at(e * (sw - T / 2 - 0.02), c0 - 2.45, -e, 0); Mr.box(0, 0.03, 0.05, 0.7, 1.75, 0.05, DARK); Mr.box(0, 0.057, 0.09, 0.62, 1.67, 0.004, 0xbcd4e0); }
+    for (const e of [-1, 1]) {
+      const a0 = e < 0 ? -Ti : sw + T / 2, a1 = e < 0 ? -sw - T / 2 : Ti, ac = (a0 + a1) / 2, wd = a1 - a0;
+      finish(P, a0, w0, a1, c0 - T / 2, e < 0 ? "concrete" : "wood", e < 0 ? 0xcfcfc8 : 0xc8a478, { mod: 3.2, i: 0.55, color: 0xfff1d6 });
+      if (e < 0) for (let v = w0 + 2.2; v + 1.2 < sdv - 0.7; v += 2.44) for (const q of [-1, 1]) boxRack(P.at(q < 0 ? a0 + 0.01 : a1 - 0.01, v, -q, 0), 2.4, 60 + Math.round(v * 3) + q, 0.34, true);
+      else {
+        // the cobbler: his bench under the lamp, the lasts on the wall over it, the finishing wheels, mended pairs in their pigeonholes
+        const Bn = P.at(a0 + 0.01, 4.4, 1, 0);
+        Bn.box(0, 0.32, 0.82, 2.2, 0.06, 0.62, OAK); for (const r of [-1.0, 1.0]) for (const f of [0.08, 0.56]) Bn.box(r, f, 0, 0.08, 0.82, 0.08, OAK); Bn.box(0, 0.32, 0.25, 2.1, 0.03, 0.55, OAK);
+        for (let i = 0; i < 3; i++) Bn.box(-0.7 + i * 0.7, 0.6, 0.68, 0.6, 0.13, 0.02, 0x9a6a3c);
+        Bn.cyl(0.55, 0.3, 0.88, 0.05, 0.3, C.steel, { seg: 8 }); Bn.box(0.55, 0.36, 1.17, 0.085, 0.04, 0.26, C.steel); Bn.cyl(0.0, 0.2, 0.88, 0.09, 0.1, 0x8a5a2a, { seg: 10 }); Bn.cyl(-0.18, 0.2, 0.88, 0.09, 0.08, 0x1c1c1e, { seg: 10 });
+        Bn.box(-0.7, 0.32, 0.88, 0.34, 0.02, 0.26, 0x2f4a3a); Bn.box(0, 0.03, 1.45, 2.2, 0.62, 0.03, 0xb08a5a);
+        for (let i = 0; i < 8; i++) for (let k = 0; k < 2; k++) { Bn.box(-0.94 + i * 0.27, 0.085, 1.52 + k * 0.29, 0.075, 0.2, 0.06, 0xd8b078); Bn.box(-0.94 + i * 0.27, 0.11, 1.52 + k * 0.29, 0.07, 0.06, 0.11, 0xd8b078); }
+        Bn.solid(-1.1, 0, 1.1, 0.64, 0, 0.9); Bn.furn("stool", 0, 1.0, 0, -1, { h: 0.55 });
+        const Wh = P.at(a1 - 0.01, 3.4, -1, 0); Wh.box(0, 0.3, 0, 1.7, 0.95, 0.55, 0x3a5a4a); Wh.box(0, 0.3, 1.05, 1.5, 0.05, 0.05, C.steel); for (let i = 0; i < 4; i++) Wh.hcylF(-0.55 + i * 0.36, 0.38, 1.08, 0.09, i % 2 ? 0.26 : 0.32, [0x6b4a30, 0xb9a77f, 0x2a2a2c, 0xd8c8a0][i], { seg: 14 }); Wh.solid(-0.85, 0, 0.85, 0.6, 0, 1.2);
+        boxRack(P.at(a1 - 0.01, 6.2, -1, 0), 2.4, 91, 0.34, true);
+        P.furn("chair", ac + 0.2, w0 + 0.7, 0, 1, {}); P.furn("chair", ac - 0.6, w0 + 0.7, 0, 1, {});
+        if (B.person) B.person({ x: F.X(a0 + 1.05, 4.4), z: F.Z(a0 + 1.05, 4.4), face: P.yaw(-1, 0), job: "cobbler" });
+      }
+    }
+    behindShop(P, Q, B, [["stock", 1.7], ["office", 1.0], ["staff", 0.85]], lk, { tint: 0xe8e6e0 }, { stock: shoeStock });
   }
 
   /* ==========================================================================
@@ -653,6 +734,7 @@
   CR.extra.firestation = { make: makeFirestation, build: buildFirestation };
   CR.extra.transit = { make: makeTransit, build: buildTransit };
   CR.extra.eyewear = { make: makeEyewear, build: buildEyewear };
+  CR.extra.shoes = { make: makeShoes, build: buildShoes };
   CR.extra.raceway = { make: makeRaceway, build: buildRaceway };
 
   /* ==========================================================================

@@ -186,7 +186,7 @@
      (the shop he works in has its own, city/shops.js hoursOf), and the day of the week and the evening change with the day.
        at(h, i)  { in: he is at home, bed: and asleep, eat: and at table, what: "home" "work" "lunch" "out" "way" }
      A day runs from six to six, as the calendar does (core/daynight.js): two in the morning is hour 26 of the day before. */
-  const TRADE = { food: "cook", bar: "barkeeper", casino: "dealer", bank: "clerk", clothing: "shop assistant", electronics: "shop assistant", jewelry: "shop assistant", hardware: "shop assistant", pawn: "clerk", guns: "clerk", barber: "barber", pharmacy: "pharmacist", chop: "mechanic", carlot: "car salesman", gas: "fuel hand", hospital: "nurse", gym: "trainer", realtor: "clerk", eyewear: "optician", security: "guard", cityhall: "clerk" };
+  const TRADE = { food: "cook", bar: "barkeeper", casino: "dealer", bank: "clerk", clothing: "shop assistant", electronics: "shop assistant", jewelry: "shop assistant", hardware: "shop assistant", pawn: "clerk", guns: "clerk", barber: "barber", pharmacy: "pharmacist", chop: "mechanic", carlot: "car salesman", gas: "fuel hand", hospital: "nurse", gym: "trainer", realtor: "clerk", eyewear: "optician", shoes: "shop assistant", security: "guard", cityhall: "clerk" };
   const HANDS = ["builder", "driver", "cleaner", "electrician", "mechanic", "teacher", "nurse", "carpenter", "plumber", "clerk"];
   // (WORKS: town -> the places one can work at)
   function workOf(h, i) {

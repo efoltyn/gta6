@@ -984,10 +984,12 @@
     // stockroom itself where it opens into one: city/shopplans.js rear)
     for (let i = 0, kr = b.keepRects || []; i < kr.length; i++)
       if (!kr[i].room && (!kr[i].levels || kr[i].levels.indexOf(floor.k) >= 0)) MOUTHS.push({ x0: kr[i].x0 - 0.1, x1: kr[i].x1 + 0.1, z0: kr[i].z0 - 0.1, z1: kr[i].z1 + 0.1 });
+    // (touching is not hitting: a wall cut to end AT the core came back from middle and width a rounding error inside it, and was left out whole)
     function hits(L, x0, x1, z0, z1) {
+      const e = 1e-4;
       for (let i = 0; i < L.length; i++) {
         const R = L[i];
-        if (x1 > R.x0 && x0 < R.x1 && z1 > R.z0 && z0 < R.z1) return true;
+        if (x1 > R.x0 + e && x0 < R.x1 - e && z1 > R.z0 + e && z0 < R.z1 - e) return true;
       }
       return false;
     }

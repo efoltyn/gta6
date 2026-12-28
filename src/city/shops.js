@@ -59,7 +59,7 @@
 
   function fmt$(n) { return "$" + (n | 0); }
   // a store where what you buy goes straight on you
-  function isBoutique(kind) { return kind === "clothing" || kind === "boutique" || kind === "jewelry" || kind === "barber" || kind === "eyewear"; }
+  function isBoutique(kind) { return kind === "clothing" || kind === "boutique" || kind === "jewelry" || kind === "barber" || kind === "eyewear" || kind === "shoes"; }
 
   // ---- what a counter BUYS off you -------------------------------------------
   const JEWELS = /omega|rolex|patek|piguet|mille|cartier|watch|bracelet|necklace|tiara|\bring\b|chain|diamond|earring|gold bar/i;
@@ -300,7 +300,7 @@
     food: 120, gas: 160, electronics: 600, pharmacy: 380, jewelry: 1400, clothing: 220,
     pawn: 400, hardware: 140, drugs: 500, gym: 90, barber: 70, bar: 350,
     casino: 2200, security: 300, lodging: 180, motel: 260,
-    guns: 480, store: 240, eyewear: 260, transit: 180,
+    guns: 480, store: 240, eyewear: 260, shoes: 280, transit: 180,
     paintball: 180, arena: 420, raceway: 360, racepark: 480,
   };
   // an office with a counter: a sheriff's desk is a "security" shell and has no till (city/trades.js)
@@ -358,7 +358,7 @@
   const HOURS = {
     food: [6, 23], bar: [9, 4], drugs: [9, 4], casino: [9, 5], store: [7, 22], pharmacy: [8, 21], hardware: [7, 19],
     clothing: [9, 20], electronics: [9, 20], jewelry: [10, 19], guns: [9, 20], security: [8, 20], pawn: [9, 20],
-    barber: [9, 19], eyewear: [9, 19], gym: [6, 22], chop: [9, 4], carlot: [9, 20], bank: [8, 18], realtor: [9, 18], cityhall: [7, 21],
+    barber: [9, 19], eyewear: [9, 19], shoes: [9, 20], gym: [6, 22], chop: [9, 4], carlot: [9, 20], bank: [8, 18], realtor: [9, 18], cityhall: [7, 21],
     paintball: [10, 21], raceway: [9, 21], racepark: [9, 21], arena: [9, 4],
     gas: null, hospital: null, motel: null, lodging: null, transit: null,
   };
@@ -458,7 +458,7 @@
     pharmacy: { cat: "goods", cls: "retail" },
     hardware: { cat: "goods", cls: "retail" }, pawn: { cat: "goods", cls: "retail" },
     barber: { cat: "goods", cls: "retail" },  gym: { cat: "goods", cls: "retail" },
-    store: { cat: "goods", cls: "retail" },   eyewear: { cat: "goods", cls: "retail" },
+    store: { cat: "goods", cls: "retail" },   eyewear: { cat: "goods", cls: "retail" }, shoes: { cat: "goods", cls: "retail" },
     transit: { cat: "goods", cls: "flow" },   lodging: { cat: "goods", cls: "flow" }, motel: { cat: "goods", cls: "flow" },
     paintball: { cat: "goods", cls: "retail" }, arena: { cat: "goods", cls: "night" },
     raceway: { cat: "goods", cls: "retail" }, racepark: { cat: "goods", cls: "retail" },
@@ -1761,15 +1761,21 @@
           Shirts: { Shirts: ["White Collared Shirt", "Navy Collared Shirt", "Silk Shirt"], Ties: ["Navy Tie", "Burgundy Tie", "Black Bow Tie"] },
           Dresses: { Evening: ["Black Dress", "Wine Dress"], Summer: ["Gingham Sundress", "Blue Sundress"] } },
         Work: { Trousers: ["Work jeans", "Dark bootcut jeans", "Coveralls"], Shirts: ["Blue snap shirt", "Red plaid snap shirt", "Green plaid snap shirt"], Jackets: ["Denim jacket", "Canvas waistcoat", "Oilskin duster"] } },
-      Shoes: { Trainers: ["Sneakers", "Jordans"], Smart: ["Loafers", "Dress Shoes"],
-        Boots: { Plain: ["Work boots, square toe", "Ropers", "Stitched boots, blue shaft"], Fancy: ["Wingtip boots, red shaft", "Lone Star boots", "Black boots, inlaid roses"], "": ["Caiman boots"] } },
+      Shoes: {
+        Trainers: { Low: ["Sneakers", "Canvas Lows", "Black Canvas Lows"], High: ["Jordans", "High-Tops"], Easy: { Running: ["Runners", "Blue Runners"], "Slip-on": ["Slip-Ons", "Black Slip-Ons", "Boat Shoes"] } },
+        Smart: { Loafers: ["Loafers", "Tassel Loafers"], Laced: ["Dress Shoes", "Wingtips"], Heels: ["Suede Heels", "Black Heels"] },
+        Boots: { Town: ["Suede Chukkas", "Ankle Boots"], Work: ["Work Boots", "Lace-Up Boots"],
+          Western: { Plain: ["Work boots, square toe", "Ropers", "Stitched boots, blue shaft"], Fancy: ["Wingtip boots, red shaft", "Lone Star boots", "Black boots, inlaid roses"], "": ["Caiman boots"] } } },
       Extras: { Hats: { Caps: ["Beanie", "Snapback", "Fedora"], Straw: ["Feed store straw hat", "Palm leaf hat, open crown"],
           Felt: { "": ["Wool felt hat", "Fur felt hat, Gus crease"], Best: ["20X beaver hat, black", "Telescope hat, bone", "100X silverbelly hat"] } }, Glasses: {
         Frames: { Squares: ["Sunglasses","Honey Squares","Onyx Squares"], "Cat eye": ["Rose Cat Eyes","Ivory Cat Eyes"], Ovals: ["Retro Frames","Silver Ovals","Ruby Ovals"] },
         Wire: { Aviators: ["Aviators","Sunset Aviators","Chrome Aviators"], Pilots: ["Designer Shades","Titanium Pilots","Rose Gold Pilots"], Fine: ["Tea Octagons","Smoke Octagons","Gold Aviators"] },
         Sport: { Goggles: ["Ski Goggles","Aurora Goggles","Glacier Goggles"], Wraps: ["Sport Wraps","Ice Wraps"], Racing: ["Carbon Wraps","Flare Wraps"] },
       }, Accessories: { Belts: ["Leather belt", "Tooled belt, silver buckle"], Bandanas: ["Red bandana", "Navy bandana"],
-        Jewelry: { Rings: ["Diamond Ring", "Diamond Pinky"], Watches: ["Rolex", "Iced Watch"], Other: { Chains: ["Gold Chain", "Iced Chain"], "": ["Earrings", "Diamond Grill"] } } } } },
+        Jewelry: { Rings: ["Diamond Ring", "Diamond Pinky"], Watches: {
+        Everyday: { Digital: ["Digital Watch", "Shock Watch", "Smart Watch"], Plain: ["Field Watch", "Pilot Watch", "Mesh-Band Watch"], Steel: ["Steel Watch", "Black-Dial Watch", "Dual-Time Watch"] },
+        Dressy: { Gold: ["Rolex", "Gold Watch", "Two-Tone Watch"], Slim: ["Gold Dress Watch", "Gold Rectangle Watch", "Thin Gold Watch"], Sport: ["Diver Watch", "Blue Diver Watch", "Racing Chronograph"] },
+        Rare: { Iced: ["Iced Watch", "Iced-Out Watch"], Steel: ["Octagon Steel Watch", "Skeleton Racer Watch"], Clockwork: ["Moonphase Watch", "Imperial Minute Repeater", "Bluewater Tourbillon"] } }, Other: { Chains: ["Gold Chain", "Iced Chain"], "": ["Earrings", "Diamond Grill"] } } } } },
     Arms: {
       Guns: { Pistols: { "": ["Pistol", "Kestrel"], Heavy: ["Revolver", "Desert Eagle"] }, "Big guns": { "Machine guns": ["SMG", "Uzi", "LMG"], Rifles: { "": ["Rifle", "Tempest"], Best: ["AK-47", "Ranger", "Sniper"] }, "": ["Shotgun"] },
         Explosives: { Charges: ["C4 Charge", "Proximity Mine", "Car Bomb"], Grenades: { "": ["Grenade"], Smoke: { "": ["Smoke Grenade"], "Red or green": ["Red Smoke", "Green Smoke"], "Violet or yellow": ["Violet Smoke", "Yellow Smoke"] } },

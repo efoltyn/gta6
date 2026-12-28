@@ -61,12 +61,16 @@ const read = (f) => readFileSync(new URL(f, ROOT), "utf8");
 const ctx = vm.createContext({ console, Math, performance });
 ctx.window = ctx; ctx.self = ctx;
 ctx.CBZ = { CONFIG: {}, onAlways() {}, onUpdate() {}, on() {} };
-for (const f of ["src/vendor/three.r187.js", "src/world/materials.js", "src/systems/fphands.js", "src/entities/footwear.js", "src/entities/facedata.js", "src/entities/faces.js", "src/entities/character.js"]) {
+for (const f of ["src/vendor/three.r187.js", "src/world/materials.js", "src/systems/fphands.js", "src/entities/shoepack.js", "src/entities/footwear.js", "src/entities/facedata.js", "src/entities/faces.js", "src/entities/character.js"]) {
   vm.runInContext(read(f), ctx, { filename: f });
 }
 const { THREE: T, CBZ } = ctx;
 const FW = CBZ.footwear;
-const STYLES = FW.styles();
+// the shoes built here; the scanned ones (entities/shoepack.js) are open shells round a foot of their own and have their own part, 5
+const STYLES = FW.styles().filter((k) => !FW.STYLES[k].scan), SCANS = FW.styles().filter((k) => FW.STYLES[k].scan);
+
+// (one of the real shoes that kind is worn as is that kind)
+const isKind = (got, want) => got === want || [0x201a18, 0xe8e6e0, 0xb08a4a, 0x2b2b2b].some((hex) => [0, 0.2, 0.4, 0.6, 0.8, 0.99].some((h) => FW.realOf(want, hex, h) === got));
 
 // ---------------------------------------------------------------- solids
 /* Split a geometry into its closed pieces (connected by shared vertex
@@ -230,7 +234,7 @@ for (const st of STYLES) {
     if (st === "bare") c.shoes = c.skin;
     const r = CBZ.makeCharacter(c);
     const legs = [r.parts.ll, r.parts.rl];
-    check(r.parts.ll.userData.cap.userData.shoeStyle === st, `${bn} ${st}: wears it (${r.parts.ll.userData.cap.userData.shoeStyle})`);
+    check(isKind(r.parts.ll.userData.cap.userData.shoeStyle, st), `${bn} ${st}: wears it (${r.parts.ll.userData.cap.userData.shoeStyle})`);
     const fl = FW.STYLES[st].flex;
     let worst = null;
     for (let k = 0; k <= 6; k++) {
@@ -400,17 +404,50 @@ const role = (rec, extra) => {
 };
 for (const [id, want] of [["inmate", "slipon"], ["corrections", "combat"], ["suit", "oxford"], ["lifeguard", "flipflop"], ["sheriff", "cowboy"], ["construction", "work"], ["hoodie", "sneaker"], ["cabincrew", "loafer"]]) {
   const R = role({ id, tier: "work" });
-  check(R.style === want, `${id} wears ${want} (got ${R.style})`);
+  check(isKind(R.style, want), `${id} wears ${want} (got ${R.style})`);
   check(R.r.skinSlots.shoes[0] === R.slot && R.r.parts.ll.userData.cap === R.slot, `${id}: the slot mesh keeps its identity`);
   const L = R.r.skinSlots.legsLower[0], end = L.position.y + L.geometry.userData.limb.y0 - L.geometry.userData.limb.sy;
   const foot = R.r.parts.ll.userData.foot, d = foot.userData.dims;
-  check(Math.abs(end - (d.sole + FW.STYLES[want].hem * d.H)) < 1e-6, `${id}: the trouser leg re-ends at the ${want}'s hem`);
+  const S = FW.STYLES[R.style];                                   // (at its collar, or, cut to hang, where it falls over it)
+  check([S.hem, S.fall].some((y) => y != null && Math.abs(end - (d.sole + y * d.H)) < 1e-6), `${id}: the trouser leg re-ends at the ${want}'s hem`);
 }
 {
   const sw = CBZ.makeCharacter(Object.assign({}, base, { legs: 0xb87955, shins: 0xb87955, shoes: 0xb87955, pelvis: 0x1a4a8a }));
   check(sw.parts.ll.userData.cap.userData.shoeStyle === "bare", "a swimmer's skin-coloured shoe is a bare foot");
   const g = sw.parts.ll.userData.cap.geometry, g2 = sw.parts.rl.userData.cap.geometry;
   check(g !== g2, "bare feet are a left and a right foot (the big toe on the inside)");
+}
+
+// ---------------------------------------------------------------- 5. the real ones
+console.log("SCANS");
+{
+  const raw = readFileSync(new URL("assets/shoes/pack.bin", ROOT)), C2 = vm.createContext({ console, Math, performance, TextDecoder, setTimeout, document: {} });
+  C2.window = C2; C2.self = C2; C2.CBZ = { CONFIG: {}, onAlways() {}, onUpdate() {}, on() {} };
+  // (a photograph is not read in node: any texture will do for it)
+  C2.fetch = async () => ({ ok: true, arrayBuffer: async () => raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length) });
+  for (const f of ["src/vendor/three.r187.js", "src/world/materials.js", "src/systems/fphands.js", "src/entities/shoepack.js", "src/entities/footwear.js", "src/entities/facedata.js", "src/entities/faces.js", "src/entities/character.js"]) {
+    vm.runInContext(read(f), C2, { filename: f });
+    if (f.includes("three")) C2.THREE.TextureLoader = class { load(u, ok) { const t = new C2.THREE.Texture(); setTimeout(() => ok(t), 0); return t; } };
+  }
+  const F2 = C2.CBZ.footwear, SP = C2.CBZ.shoepack, early = C2.CBZ.makeCharacter(Object.assign({}, base, { footwear: SCANS[0] })), cap = early.parts.ll.userData.cap;
+  check(!cap.geometry.userData.shoe && SP.coming(), "before the pack is here a plain shoe of its kind is worn");
+  await new Promise((ok) => SP.whenReady(ok));
+  check(!!cap.geometry.userData.shoe && cap.material === SP.material(), "one dressed before it came is given the real shoe when it does");
+  check(SCANS.length === SP.IDS.length, `every scan is a style (${SCANS.length} of ${SP.IDS.length})`);
+  for (const st of SCANS) for (const side of [-1, 1]) {
+    const G = F2.geometry(st, 1, side), tag = `${st} side${side}`, P = G.upper.attributes.position, b = G.upper.boundingBox;
+    check(G === F2.geometry(st, 1, side), `${tag} cached`);
+    check(P.array.every(Number.isFinite) && G.upper.attributes.normal.array.every(Number.isFinite) && G.upper._shared === true, `${tag} finite, shared`);
+    const tris = (G.upper.index.count + (G.skin ? G.skin.index.count : 0)) / 3; check(tris <= 1900, `${tag}: ${tris} tris in budget`);
+    check(Math.abs(b.min.y) < 0.02 && Math.abs(b.max.z - b.min.z - 1) < 0.02, `${tag}: stands on its sole, a foot long (y ${b.min.y.toFixed(3)}, z ${(b.max.z - b.min.z).toFixed(3)})`);
+    if (side === 1) console.log(`  ${st.padEnd(18)} ${tris} tris`);
+    // the left is the right in a mirror
+    const o = F2.geometry(st, 1, -side).upper.boundingBox; check(Math.abs(o.min.x + b.max.x) < 1e-3, `${tag}: a left and a right`);
+  }
+  const him = C2.CBZ.makeCharacter(Object.assign({}, base, { footwear: "sneaker" })); F2.own(him, "wheat");
+  check(him.parts.ll.userData.cap.userData.shoeStyle === "real_wheat", "the pair he bought is on his feet");
+  F2.restyle(him, { id: "suit", tier: "work" }, base); check(him.parts.ll.userData.cap.userData.shoeStyle === "real_wheat", "and stays there in a suit");
+  F2.own(him, null); check(him.parts.ll.userData.cap.userData.shoeStyle !== "real_wheat", "until he takes it off");
 }
 
 console.log(`\n${checks - fails}/${checks} checks passed`);

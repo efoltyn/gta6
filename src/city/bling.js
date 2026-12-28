@@ -77,7 +77,7 @@
   /* ---- LOOKS: a look is a short parts list. A jewelry part is `build` (the
      kit makes it for the rig it is going on); a shades part names an
      `eyewear` style (CBZ.eyewear fits it to the rig); a watch is one `watch` part. */
-  const WATCH_LOOKS = { watchSteel: 1, watchSilver: 1, watchGold: 1, watchIced: 1, watchDiver: 1, watchAP: 1, watchPatek: 1, watchRM: 1, watchRepeater: 1, watchBluewater: 1 };
+  const WATCH_LOOKS = (CBZ.wristwatch && CBZ.wristwatch.LOOK_STYLE) || { watchSteel: 1, watchSilver: 1, watchGold: 1, watchIced: 1, watchDiver: 1, watchAP: 1, watchPatek: 1, watchRM: 1, watchRepeater: 1, watchBluewater: 1 };
   let _looks = null;
   function looks() {
     if (_looks) return _looks;
@@ -112,8 +112,6 @@
   const SLOT_KEYS = ["neck", "wristL", "wristR", "ring", "ears", "crown", "mouth", "eyes"];
   const LOOK_SLOT = {
     chainGold: "neck", chainIced: "neck", chainDiamond: "neck", chainRegent: "neck",
-    watchSteel: "wristL", watchSilver: "wristL", watchGold: "wristL", watchIced: "wristL",
-    watchDiver: "wristL", watchAP: "wristL", watchPatek: "wristL", watchRM: "wristL", watchRepeater: "wristL", watchBluewater: "wristL",
     bracelet: "wristR",
     ring: "ring", ringRock: "ring", ringPinky: "ring", ringMonarch: "ring",
     earrings: "ears", earringsIce: "ears",
@@ -121,6 +119,7 @@
     shades: "eyes", shadesDesigner: "eyes",
     shadesAviator: "eyes", shadesSport: "eyes", shadesRetro: "eyes",
   };
+  for (const k in WATCH_LOOKS) LOOK_SLOT[k] = "wristL";
   for (const k in CBZ.eyewear?.LOOK_STYLE) LOOK_SLOT[k] = "eyes";
   function lookParts(key) {
     const L = looks();
@@ -454,13 +453,13 @@
     }
     if (!want.wristR && vip) { want.wristR = lookParts("bracelet"); any = !!want.wristR || any; }
     sig += "|" + (vip ? 1 : 0);
-    const ringStyle = want.ring?.[0]?.style || null;
+    const ringStyle = want.ring?.[0]?.style || null; _pNames = SLOT_KEYS.map(function (k) { return best[k] ? best[k].name : 0; });
     return { want: any ? want : null, sig, ringStyle };
   }
 
   // dress/undress the player rig — same SLOTS, same meshes as peds.
   // No distance/CAP gating: it's a handful of tiny meshes and it IS the protagonist.
-  let _pMeshes = null, _pRig = null, _pSig = "", _pT = 0, _pDirty = false;
+  let _pNames = [], _pMeshes = null, _pRig = null, _pSig = "", _pT = 0, _pDirty = false;
   function undressPlayer() {
     if (_pMeshes) for (let i = 0; i < _pMeshes.length; i++) releaseMesh(_pMeshes[i]);
     _pMeshes = null; _pRig = null; _pSig = "";
@@ -475,6 +474,10 @@
     if (!res.want) return;
     const ch = CBZ.playerChar;
     if (!ch) { _pSig = ""; return; }           // rig not up — retry next tick
+    const meshes = mountAll(ch, res.want);
+    if (meshes.length) _pMeshes = meshes;
+  }
+  function mountAll(ch, want) {
     // wristL(watch)/wristR(bracelet)/ring hang from the "la"/"ra" slot, which on
     // the two-segment rig MUST resolve to the ELBOW group (forearm frame) — the
     // watch's `at:"wrist"` landmark is solved in that frame. Resolving to ch.parts.la
@@ -488,11 +491,32 @@
     const lm = armLandmarks(ch);
     for (let i = 0; i < SLOT_KEYS.length; i++) {
       const key = SLOT_KEYS[i];
-      const parts = res.want[key]; if (!parts) continue;
+      const parts = want[key]; if (!parts) continue;
       mountParts(parts, an[SLOTS[key]], meshes, lm, an.rig);
     }
-    if (meshes.length) _pMeshes = meshes;
+    return meshes;
   }
+  /* THE SHOES YOU BOUGHT, on your feet over whatever the outfit has for them (entities/footwear.js), until they are taken off or sold. */
+  function shoesOf(name) { const E = CBZ.cityEcon, it = name && E && E.ITEMS ? E.ITEMS[name] : null; return it && it.shoe || null; }
+  function syncPlayerShoes(off) {
+    const ch = CBZ.playerChar, FW = CBZ.footwear, econ = CBZ.cityEcon; if (!ch || !FW || !FW.own) return;
+    const name = !off && econ && econ.outfit ? econ.outfit().shoes : null; FW.own(ch, name && econ.count(name) > 0 ? shoesOf(name) : null);
+  }
+  /* WHAT THE OTHER PLAYERS SEE ON YOU: the names of the things, slot by slot, then the hat and the shoes (net/netactors.js sends
+     them when they change and puts them on your body over there). */
+  CBZ.cityWornItems = function () {
+    const econ = CBZ.cityEcon; if (!econ || !econ.outfit) return []; const o = econ.outfit();
+    return _pNames.concat([o.hat && econ.count(o.hat) > 0 ? o.hat : 0, o.shoes && econ.count(o.shoes) > 0 ? o.shoes : 0]);
+  };
+  CBZ.cityWearItems = function (ch, names, had) {
+    if (had) for (const m of had) releaseMesh(m); if (!ch || !Array.isArray(names)) return [];
+    const T = flexTable() || [], I = CBZ.cityEcon && CBZ.cityEcon.ITEMS || {}, own = function (n) { return typeof n === "string" && Object.prototype.hasOwnProperty.call(I, n) ? I[n] : null; }, want = {};
+    SLOT_KEYS.forEach(function (k, i) { const e = own(names[i]) && T.find(function (t) { return t.name === names[i]; }); if (e && e.slot === k) want[k] = lookParts(e.look); });
+    const hat = own(names[SLOT_KEYS.length]), shoe = own(names[SLOT_KEYS.length + 1]), HW = CBZ.headwear;
+    if (HW) HW.wear(ch, hat && hat.hatLook && HW.canon(hat.hatLook) ? hat.hatLook : null, { owner: "shop", color: hat ? hat.hatColor : undefined });
+    if (CBZ.footwear && CBZ.footwear.own) CBZ.footwear.own(ch, shoe && shoe.shoe || null);
+    return mountAll(ch, want);
+  };
   // instant-feedback hook (optional): shops/econ can poke this on buy/sell/equip
   // so the chain appears the FRAME you buy it; the 1s timer catches everything
   // anyway (sell, drop, rob-loss, gang join/leave) without any caller changes.
@@ -512,12 +536,13 @@
       if (CBZ.jewel && CBZ.jewel.setPlayerRing) CBZ.jewel.setPlayerRing(null);
       if (_pRag != null) syncPlayerRag(true);  // ...and no city crew bandana
       if (_hatKey) syncPlayerHat(true);         // ...and no shop hat over the jail role
+      syncPlayerShoes(true);
       return;
     }
     // the player's drip: re-derive at 1Hz (or next frame when poked dirty) —
     // a signature compare, so an unchanged inventory costs ~nothing.
     _pT -= dt || 0.016;
-    if (_pDirty || _pT <= 0) { _pT = 1; _pDirty = false; syncPlayer(); syncPlayerRag(false); syncPlayerHat(false); }
+    if (_pDirty || _pT <= 0) { _pT = 1; _pDirty = false; syncPlayer(); syncPlayerRag(false); syncPlayerHat(false); syncPlayerShoes(false); }
     if (g.mode !== "city") { if (dressed.length) clearAll(); return; }
     _blingAcc += dt || 0.016;
     if (_blingAcc < 0.1) return;

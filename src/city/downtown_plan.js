@@ -134,7 +134,7 @@
     [3, 4, "dmv",        "N", MT, { st: 3 }],
     [4, 4, "realtor",    "N", HS, { st: 3 }],
     [5, 4, "office",     "N", HS, { st: 5 }],          // offices over Main Street
-    [6, 4, "apts",       "N", HS, { st: 4 }],
+    [6, 4, "shoes",      "N", HS, { st: 4, safe: true }],     // Sole Street, flats over it
     // Market Street: the projects, the hospital, the south gate, the docks
     [0, 5, "hideout",    "N", SS],
     [1, 5, "drugs",      "N", SS, { st: 2, safe: true }],

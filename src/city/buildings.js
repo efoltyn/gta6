@@ -5591,6 +5591,8 @@
     // (economy.js SHOP_STOCK.eyewear), every pair a real frame that goes on
     // your face, standing on the shelves as its own model.
     { kind: "eyewear",  name: "Shades Optical",  sign: 0x2f3a4a, storeys: 1, retail: true },
+    // every shoe in it a real one (entities/shoepack.js), one of each on the wall, pairs on the tables
+    { kind: "shoes",    name: "Sole Street",     sign: 0x8a5a34, storeys: 1, retail: true },
     { kind: "electronics", name: "Volt Electronics", sign: 0x39d0c0, storeys: 1, retail: true },
     // the chemist's: medicine over the dispensary counter, first aid, drinks
     // and the small things a drugstore keeps by its till
@@ -8687,7 +8689,7 @@
      filling station always has one (in the clerk's corner,
      world/fuel_station.js), and it is the one that stocks its shelves with
      real goods (city/storegoods.js). */
-  const SAFE_TRADES = { gas: 1, store: 1, food: 1, hardware: 1, electronics: 1, drugs: 1, transit: 1, barber: 1, eyewear: 1, gym: 1, pharmacy: 1 };
+  const SAFE_TRADES = { gas: 1, store: 1, food: 1, hardware: 1, electronics: 1, drugs: 1, transit: 1, barber: 1, eyewear: 1, shoes: 1, gym: 1, pharmacy: 1 };
   function storeSafeBehindCounter(b, lot, kind, door, ccx, ccz, cw, cd) {
     if (!SAFE_TRADES[kind] || !CBZ.cityStoreSafeSite || !b || !b.group) return null;
     if (lot.plan && lot.plan.safe === false) return null;

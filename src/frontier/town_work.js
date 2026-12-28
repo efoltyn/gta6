@@ -14,7 +14,7 @@
   "use strict";
   const F=C&&C.frontier;if(!F||!F.layoutOf)return;
   const H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,g=C.game||{},hyp=Math.hypot;
-  const blank=wait=>({phase:"",t:0,wait,n:0,car:null,man:null,two:null,job:null,trip:0,stack:[]}),WANTS={food:1,store:1,bar:1,hardware:1,clothing:1,electronics:1,pharmacy:1,pawn:1,jewelry:1},CALLS=Object.assign({bank:1,barber:1,eyewear:1,gym:1,hospital:1},WANTS);
+  const blank=wait=>({phase:"",t:0,wait,n:0,car:null,man:null,two:null,job:null,trip:0,stack:[]}),WANTS={food:1,store:1,bar:1,hardware:1,clothing:1,electronics:1,pharmacy:1,pawn:1,jewelry:1},CALLS=Object.assign({bank:1,barber:1,eyewear:1,shoes:1,gym:1,hospital:1},WANTS);
   const hour=()=>C.cityHour?C.cityHour():12,safe=(x,z,d)=>!C.npcMintSafe||C.npcMintSafe(x,z,d),unseen=p=>!C.leave||!C.leave.unseen||C.leave.unseen(p);
   // the town he stands in, or none
   const townAt=(x,z)=>{for(const T of C.walkTowns||[]){const R=T.rect;if(R&&x>R.minX-40&&x<R.maxX+40&&z>R.minZ-40&&z<R.maxZ+40)return T.id;}return -1;};

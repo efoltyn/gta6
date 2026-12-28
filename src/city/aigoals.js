@@ -892,7 +892,7 @@
   // into — and soft patterns the player can read (a queue is a pickpocket's
   // payday; a window-shopper has their back to the street).
   const QUEUE_KINDS = ["food", "store", "barber", "bank"];
-  const ERRAND_KINDS = ["food", "store", "barber", "bank", "clothing", "electronics", "eyewear", "hardware", "jewelry", "pawn", "guns", "pharmacy"];
+  const ERRAND_KINDS = ["food", "store", "barber", "bank", "clothing", "electronics", "eyewear", "hardware", "shoes", "jewelry", "pawn", "guns", "pharmacy"];
   function goErrand(ped, A, N) {
     const lot = lotNear(A, ped.pos.x, ped.pos.z, ERRAND_KINDS, 34);
     if (!lot || CBZ.cityShopOpenNow && !CBZ.cityShopOpenNow(lot)) return false;      // (nobody queues before a locked door)

@@ -1391,13 +1391,22 @@
       return "garment|" + row.visualId;
     }
     if (kind === "gun") return "gun|" + String((row && row.gun) || name || "").toLowerCase();
+    if (kind === "shoes") return "shoes|" + ((row && row.shoe) || String(name || "").toLowerCase());
+    if (kind === "watch") return "watch|" + (/compass/i.test(name || "") || !CBZ.wristwatch || !CBZ.wristwatch.named ? String(name || "").toLowerCase() : CBZ.wristwatch.named(name, row));
     if (BY_NAME[kind]) return kind + "|" + String(name || "").toLowerCase();
     return toneKey(kind, name, row).k;
   }
+  const waits = Object.create(null);
   function photo(kind, name, row, forceKind) {
     const k = renderKey(kind, name, row);
     const uri = roomPhoto(k) || rcache[k];
     if (uri !== undefined) return uri;
+    // (a real shoe is photographed when its scan is here, a watch when its dial is: entities/shoepack.js, watch.js)
+    const P = kind === "shoes" ? CBZ.shoepack : kind === "watch" ? CBZ.wristwatch : null;
+    if (P && P.coming && P.coming()) {
+      if (!waits[kind]) { waits[kind] = true; (P.whenReady || P.whenSheet)(function () { waits[kind] = false; for (const h in htmlCache) delete htmlCache[h]; CBZ.itemIconVersion++; }); }
+      return "";
+    }
     queueShot(k, function () { return CBZ.itemAsset(name, row, forceKind ? { kind: forceKind } : null); });
     return "";
   }

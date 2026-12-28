@@ -88,3 +88,41 @@ PeerJS is copyright (c) 2015 Michelle Bu and Eric Zhang, MIT licensed
 (https://github.com/peers/peerjs/blob/master/LICENSE). The MIT licence permits
 redistribution provided the copyright notice travels with it — the minified
 file carries no header, so this table is that notice.
+
+## Shoes (`assets/shoes/`) — 2026-12-28, scans of real shoes
+
+`pack.bin`, `shoes.jpg` and `shoes-s.jpg` are made by `tools/shoes/build-pack.py`
+from **Google Scanned Objects**, Copyright 2020 Google LLC, licensed under the
+Creative Commons Attribution 4.0 International License
+(https://creativecommons.org/licenses/by/4.0/), downloaded from
+`https://fuel.gazebosim.org/1.0/GoogleResearch/models/<model>.zip`.
+
+They were **modified**: reduced to some 1,300 triangles and unwrapped anew, the
+photograph baked onto one sheet with its shading, the makers' marks painted
+out, some dyed another colour, and a foot modelled into those that show one.
+No maker of any of these shoes has to do with this game, or endorses it.
+
+| In the game | Model |
+|-------------|-------|
+| `court` | `Reebok_SH_NEWPORT_LOW` |
+| `highs` | `Reebok_CL_DIBELLO_II` |
+| `blackhi` | `Reebok_FS_HI_MINI` |
+| `runner` | `LEUCIPPUS_ADIPURE` |
+| `canvas` | `Mens_Striper_Sneaker_in_White_rnp8HUli59Y` |
+| `slipon` | `Timberland_Mens_Earthkeepers_Casco_Bay_Canvas_SlipOn` |
+| `deck` | `Mens_Authentic_Original_Boat_Shoe_in_Navy_Leather_NHHQddDLQys` |
+| `penny` | `Mens_Gold_Cup_ASV_Capetown_Penny_Loafer_in_Black_GkQBKqABeQN` |
+| `tassel` | `Mens_Tremont_Kiltie_Tassel_Loafer_in_Black_Amaretto` |
+| `oxford` | `Great_Jones_Wingtip` |
+| `wingtip` | `Great_Jones_Wingtip` |
+| `chukka` | `Timberland_Mens_Earthkeepers_Stormbuck_Chukka` |
+| `wheat` | `Timberland_Mens_Earthkeepers_Newmarket_6Inch_Cupsole_Boot` |
+| `lace` | `MARTIN_WEDGE_LACE_BOOT` |
+| `heel` | `Chelsea_lo_fl_rdheel_zAQrnhlEfw8` |
+| `ankle` | `Sperry_TopSider_pSUFPWQXPp3` |
+
+## Watches (`assets/watches/`) — 2026-12-28
+
+`sheet.jpg` and `sheet-s.jpg` (dials, bezels, straps) are painted by
+`tools/watches/build-sheet.mjs`. No third-party imagery; the names on the
+dials are invented.

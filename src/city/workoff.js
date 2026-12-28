@@ -50,7 +50,7 @@
   const V = function () { const B = book(); return K.first(B && B.vname || "") || "Vic"; }, v_ = function (l) { return l.replace(/\{v\}/g, V()); };                 // (his name is whatever name he was given: firstpeople.js)
 
   /* ---- WHERE */
-  const SHOPS = /^(food|pharmacy|clothing|hardware|electronics|jewelry|barber|gas|guns|pawn|eyewear|gym)$/;
+  const SHOPS = /^(food|pharmacy|clothing|hardware|electronics|jewelry|barber|gas|guns|pawn|eyewear|shoes|gym)$/;
   const nameOf = function (l) { return String(l && l.building && l.building.name || "").trim(); };
   function motel() { const l = CBZ.cityFindMotelLot ? K.safe(CBZ.cityFindMotelLot, null) : null; return l && K.doorway(l) ? l : null; }
   function lotBy(k) { const a = A(); return k && ((a && a.lots) || []).filter(function (l) { return l && Math.round(l.cx) === k[0] && Math.round(l.cz) === k[1]; })[0] || null; }

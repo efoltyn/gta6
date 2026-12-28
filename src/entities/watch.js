@@ -76,112 +76,141 @@
   const REF_HALF_WRIST = 0.030;                // the head is authored for a 60 mm wrist
   const CLEAR = 0.0015;                        // strap clearance off the skin, metres (x s)
 
-  /* ------------------------------------------------------------ materials */
+  /* ------------------------------------------------------------ what it is made of
+     ONE MATERIAL FOR EVERY WATCH. What a face of one is made of is in its corners: its colour, how much of a metal it is, how
+     polished, whether it is painted from the sheet (assets/watches: every dial, bezel insert, strap, drawn by
+     tools/watches/build-sheet.mjs), whether it glows at night. So a watch is one draw, and a shop window of them is one
+     program. The metals are the jewelry's (entities/jewelry_kit.js: the same measured colours, the same lamps thrown back). */
+  const lin = function (h) { const f = function (v) { v /= 255; return v < 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return [f(h >> 16 & 255), f(h >> 8 & 255), f(h & 255)]; };
+  const raw = function (h) { return [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255]; };
+  // [colour, metal, rough, off the sheet, glow]
+  const FIN = {
+    steel: [raw(0xc4c7cc), 1, 0.13], steelB: [raw(0xa6a9ae), 1, 0.36], gold: [raw(0xf2b04a), 1, 0.13], goldB: [raw(0xdd9e42), 1, 0.33],
+    rose: [raw(0xec9874), 1, 0.14], roseB: [raw(0xd58a69), 1, 0.33], ice: [raw(0xf0f5ff), 0.62, 0.04], iceB: [raw(0xdfe4ea), 0.8, 0.16],
+    black: [raw(0x1c1d21), 1, 0.22], blackB: [raw(0x17181b), 1, 0.42], ceramic: [lin(0x101114), 0, 0.08], carbon: [lin(0x1d1f23), 0, 0.30], carbonB: [lin(0x15171a), 0, 0.42],
+    alu: [raw(0x33363b), 1, 0.34], aluB: [raw(0x2a2c31), 1, 0.45], resin: [lin(0x1d1e21), 0, 0.40], resinB: [lin(0x17181a), 0, 0.55], kid: [lin(0xd23a30), 0, 0.38], kidB: [lin(0xb82f27), 0, 0.5],
+    clear: [lin(0xdfe8ee), 0, 0.10], clearB: [lin(0xcfdae2), 0, 0.2], lume: [lin(0xe4ecd4), 0, 0.6, 0, 1], red: [lin(0xd0281c), 0, 0.3], orange: [lin(0xef6a16), 0, 0.3], blue: [raw(0x1c3f94), 1, 0.18], white: [lin(0xf2f2ee), 0, 0.3], ink: [lin(0x17181a), 0, 0.3], sapphire: [lin(0x1d49a8), 0, 0.04],
+    dark: [lin(0x0b0b0d), 0, 0.7], velvet: [lin(0xd8d2c4), 0, 0.95], glass: [lin(0x050607), 0, 0.05],
+    face: [[1, 1, 1], 0, 0.34, 1], sunray: [[1, 1, 1], 0.55, 0.30, 1], insert: [[1, 1, 1], 0, 0.10, 1], plate: [[1, 1, 1], 1, 0.34, 1], lcd: [[1, 1, 1], 0, 0.22, 1], screen: [[1, 1, 1], 0, 0.05, 1, 0.8],
+    leather: [[1, 1, 1], 0, 0.52, 1], cloth: [[1, 1, 1], 0, 0.9, 1], rubber: [[1, 1, 1], 0, 0.55, 1], links: [[1, 1, 1], 0.7, 0.34, 1],
+  };
+  // what each is where the sheet has not come (yet, or a page without pictures)
+  const PLAIN = { brown: 0x5a3420, black: 0x1b1918, tan: 0xa8703f, croc: 0x1a1614, crocBrown: 0x4a2a1a, nylon: 0x565c40, navy: 0x25304a, rubber: 0x1a1b1d, resin: 0x1c1d20, kid: 0xd23a30, mesh: 0xc4c7cc, grey: 0x6a6c70, suede: 0x9a7a58, clear: 0xdfe8ee, sport: 0x202226, white: 0xe8e8e4 };
+  const U = { night: { value: 0 }, sheet: { value: 0 } };
   let _M = null;
-  function phong(color, o) {
-    o = o || {};
-    const m = new THREE.MeshPhongMaterial({
-      color: color, specular: o.spec != null ? o.spec : 0x222222, shininess: o.shin != null ? o.shin : 30,
-      emissive: o.em != null ? o.em : 0x000000, emissiveIntensity: o.ei != null ? o.ei : 1,
-    });
-    if (o.opacity != null) { m.transparent = true; m.opacity = o.opacity; m.depthWrite = !!o.dw; }
-    m._shared = true;
-    return m;
-  }
-  function lambert(color, o) {
-    o = o || {};
-    const m = new THREE.MeshLambertMaterial({ color: color, emissive: o.em != null ? o.em : 0x000000, emissiveIntensity: o.ei != null ? o.ei : 1 });
-    m._shared = true;
-    return m;
-  }
   function mats() {
     if (_M) return _M;
-    _M = {
-      steel: phong(0xa9b0b8, { spec: 0xffffff, shin: 90 }),
-      steelBrushed: phong(0x8e959d, { spec: 0x9aa0a8, shin: 40 }),
-      gold: phong(0xc9a04a, { spec: 0xfff0c0, shin: 90, em: 0x3a2a08, ei: 0.25 }),
-      rose: phong(0xc48a72, { spec: 0xffe0d0, shin: 80, em: 0x2a140c, ei: 0.2 }),
-      iced: phong(0xeef6ff, { spec: 0xffffff, shin: 160, em: 0x6a8aa8, ei: 0.25 }),
-      glint: phong(0xffffff, { spec: 0xffffff, shin: 200, em: 0x9fb8d0, ei: 0.35 }),
-      resin: phong(0x1b1c1f, { spec: 0x2c2c2c, shin: 20 }),
-      clear: phong(0xdce6ec, { spec: 0xffffff, shin: 70, opacity: 0.42 }),
-      kid: phong(0xc23b32, { spec: 0x553333, shin: 25 }),
-      alu: phong(0x3a3d42, { spec: 0x888888, shin: 50 }),
-      carbon: phong(0x202226, { spec: 0x555555, shin: 40 }),
-      bezelDark: phong(0x121821, { spec: 0x666666, shin: 60 }),
-      dialBlack: phong(0x121418, { spec: 0x333333, shin: 40 }),
-      dialWhite: phong(0xe9ebe6, { spec: 0x666666, shin: 30 }),
-      dialBlue: phong(0x1f3f78, { spec: 0x5a7aa8, shin: 70 }),
-      dialChamp: phong(0xcdb68a, { spec: 0xfff0c8, shin: 60 }),
-      dialGreen: phong(0x2f3b2c, { spec: 0x333333, shin: 30 }),
-      lcd: lambert(0x9da58e),
-      lcdSeg: lambert(0x1a1f1a),
-      screen: phong(0x050607, { spec: 0x888888, shin: 140 }),
-      screenSeg: lambert(0xffffff, { em: 0xdff4ff, ei: 1 }),
-      lume: lambert(0xeef3e6, { em: 0x7dffb2, ei: 0.08 }),
-      leatherBrown: lambert(0x4a2c1a),
-      leatherBlack: lambert(0x171313),
-      leatherTan: lambert(0x8a5a32),
-      rubber: lambert(0x141516),
-      nylon: lambert(0x4b5238),
-      secRed: lambert(0xc0392b),
-      secOrange: lambert(0xe07020),
-      crystal: phong(0xffffff, { spec: 0xffffff, shin: 220, opacity: 0.13 }),
+    const J = CBZ.jewel, seg = function (c, em) { const m = new THREE.MeshLambertMaterial({ color: c, emissive: em || 0, side: THREE.DoubleSide }); m._shared = true; return m; };
+    const paint = function (sh) {
+      sh.uniforms.wwNight = U.night; sh.uniforms.wwSheet = U.sheet;
+      sh.vertexShader = "attribute vec4 wwFx;\nvarying vec4 vWw;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n\tvWw = wwFx;");
+      sh.fragmentShader = "uniform float wwNight;\nuniform float wwSheet;\nvarying vec4 vWw;\n" + sh.fragmentShader
+        .replace("#include <map_fragment>", "\n\tfloat wwOn = vWw.z * wwSheet;\n\t#ifdef USE_MAP\n\tif (wwOn > 0.5) diffuseColor.rgb = texture2D(map, vMapUv).rgb;\n\t#endif")
+        .replace("#include <color_fragment>", "\n\tif (wwOn < 0.5) diffuseColor.rgb *= vColor.rgb;")
+        .replace("#include <roughnessmap_fragment>", "float roughnessFactor = vWw.y;")
+        .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vWw.x;")
+        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += vWw.w * (wwOn > 0.5 ? diffuseColor.rgb : vec3(0.30, 0.95, 0.55) * wwNight);        // (a screen is always lit, lume after dark)")
+        // (a black dial under glass is black, not grey: what is painted throws back little)
+        .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\n\tif (metalnessFactor < 0.5 && roughnessFactor > 0.2) { material.specularF90 = 0.5; }");
     };
-    // THE METAL IS METAL (entities/jewelry_kit.js): the case, bracelet, bezel
-    // and hands take the shared PBR finishes — real F0, polished roughness,
-    // the jewelry environment and its sparkle — the same gold as the chain
-    // on the same body. Phong stays only where there is no kit (headless).
-    const J = CBZ.jewel;
-    if (J && J.mat) {
-      _M.steel = J.mat("steel"); _M.steelBrushed = J.mat("steelBrushed");
-      _M.gold = J.mat("gold"); _M.rose = J.mat("rose");
-      _M.iced = J.mat("ice"); _M.glint = J.mat("ice");
-    }
+    const make = function (name, o) {
+      const m = new THREE.MeshStandardMaterial(Object.assign({ color: 0xffffff, vertexColors: true, metalness: 1, roughness: 1, envMapIntensity: 1.25 }, o || {}));
+      m.onBeforeCompile = paint; m.customProgramCacheKey = function () { return "cbzWatch1"; }; m.name = name; m._shared = true; if (J && J.adopt) J.adopt(m);
+      return m;
+    };
+    _M = {
+      w: make("watch"), clear: make("watch-clear", { transparent: true, opacity: 0.5, depthWrite: false }),
+      lcdSeg: seg(0x1a1f1a), screenSeg: seg(0xffffff, 0xdff4ff),
+      // the crystal: nothing but what it throws back, over what is under it
+      crystal: Object.assign(new THREE.MeshStandardMaterial({ color: 0x000000, metalness: 0, roughness: 0.03, envMapIntensity: 0.5, transparent: true, opacity: 0.03, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }), { _shared: true, name: "watch-crystal" }),
+    };
+    if (J && J.mat) J.mat("steel"); if (J && J.adopt) J.adopt(_M.crystal);
+    sheet();
     return _M;
   }
+  /* THE SHEET is fetched when the first watch is made. Until it is here dials and straps are their plain colours. */
+  let _sheet = 0;
+  function sheet() {
+    if (_sheet || typeof document === "undefined" || typeof Image === "undefined") return; _sheet = 1;
+    const im = new Image(); im.decoding = "async";
+    im.onload = function () {
+      const t = new THREE.Texture(im); if (THREE.SRGBColorSpace != null) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = CBZ.isMobileDevice ? 4 : 8; t.needsUpdate = true; t._shared = true; t.name = "watch-sheet";
+      for (const m of [_M.w, _M.clear]) { m.map = t; m.needsUpdate = true; } _fpMat.forEach(function (v, m) { if (m === _M.w || m === _M.clear) { v.map = t; v.needsUpdate = true; } });
+      U.sheet.value = 1; _sheet = 2; for (const f of WAIT.splice(0)) f();
+    };
+    im.onerror = function () { _sheet = 3; for (const f of WAIT.splice(0)) f(); };
+    im.src = "assets/watches/" + (CBZ.isMobileDevice ? "sheet-s.jpg" : "sheet.jpg") + "?v=1";
+  }
+  const WAIT = [];
+  function whenSheet(f) { mats(); if (_sheet >= 2 || !_sheet) f(); else WAIT.push(f); }
 
   /* ------------------------------------------------------------ styles
-     R case radius, hc case height, hb bezel height (metres, real size);
-     m = [strap, case, bezel, dial, marks, accent] material names;
-     hand/sec = hand + seconds-hand materials. */
+     R case radius, hc case height, hb bezel height (metres, real size); dialR: the dial, in R;
+     m = [strap, case, bezel, dial, marks, accent]: what each is made of (FIN; a case and a bezel have a brushed half, name + "B").
+     hands: baton | dauphine | sword | leaf | syringe | broad; hand, sec: their finishes. */
+  const DIG = { digital: true, marks: "none", hands: "none", crown: "buttons" };
   const STYLES = {
-    clear:      { shape: "cushion", R: 0.0175, hc: 0.0075, hb: 0.0022, bezel: "flat", dialR: 0.72, marks: "none", digital: true, strap: "resin", strapW: 0.018, lugs: "block", crown: "buttons", m: ["clear", "clear", "clear", "lcd", "lcdSeg", "steel"] },
-    resin:      { shape: "cushion", R: 0.0175, hc: 0.0075, hb: 0.0022, bezel: "flat", dialR: 0.72, marks: "none", digital: true, strap: "resin", strapW: 0.018, lugs: "block", crown: "buttons", m: ["resin", "resin", "resin", "lcd", "lcdSeg", "steel"] },
-    kid:        { shape: "cushion", R: 0.0155, hc: 0.0070, hb: 0.0020, bezel: "flat", dialR: 0.72, marks: "none", digital: true, strap: "resin", strapW: 0.016, lugs: "block", crown: "buttons", m: ["kid", "kid", "kid", "lcd", "lcdSeg", "steel"] },
-    tactical:   { shape: "cushion", R: 0.0235, hc: 0.0105, hb: 0.0040, bezel: "chunky", dialR: 0.66, marks: "none", digital: true, strap: "rubber", strapW: 0.022, lugs: "block", crown: "buttons", m: ["rubber", "resin", "resin", "lcd", "lcdSeg", "resin"] },
-    smart:      { shape: "squircle", R: 0.0200, hc: 0.0092, hb: 0.0012, bezel: "none", dialR: 0.90, marks: "none", digital: true, glow: true, strap: "rubber", strapW: 0.021, lugs: "block", crown: "smart", m: ["rubber", "alu", "alu", "screen", "screenSeg", "alu"] },
-    field:      { shape: "round", R: 0.0190, hc: 0.0080, hb: 0.0018, bezel: "smooth", dialR: 0.84, marks: "field", strap: "nylon", strapW: 0.020, lugs: "pair", crown: "crown", hand: "lume", sec: "secOrange", m: ["nylon", "steelBrushed", "steelBrushed", "dialBlack", "lume", "steel"] },
-    pilot:      { shape: "round", R: 0.0210, hc: 0.0085, hb: 0.0018, bezel: "smooth", dialR: 0.86, marks: "field", strap: "leather", strapW: 0.021, lugs: "pair", crown: "crown", hand: "lume", sec: "lume", sweep: true, m: ["leatherBrown", "steel", "steel", "dialBlack", "lume", "steel"] },
-    steel:      { shape: "round", R: 0.0200, hc: 0.0085, hb: 0.0024, bezel: "smooth", dialR: 0.80, marks: "baton", strap: "bracelet", strapW: 0.020, lugs: "pair", crown: "crown", hand: "steel", sec: "steel", sweep: true, m: ["steel", "steel", "steel", "dialWhite", "steel", "steel"] },
-    steelBlack: { shape: "round", R: 0.0200, hc: 0.0085, hb: 0.0024, bezel: "smooth", dialR: 0.80, marks: "baton", strap: "bracelet", strapW: 0.020, lugs: "pair", crown: "crown", hand: "steel", sec: "secRed", sweep: true, m: ["steel", "steel", "steel", "dialBlack", "lume", "steel"] },
-    diver:      { shape: "round", R: 0.0205, hc: 0.0090, hb: 0.0030, bezel: "dive", dialR: 0.76, marks: "dots", strap: "bracelet", strapW: 0.020, lugs: "pair", crown: "crown", hand: "lume", sec: "secRed", sweep: true, m: ["steel", "steel", "bezelDark", "dialBlue", "lume", "steel"] },
-    police:     { shape: "round", R: 0.0205, hc: 0.0090, hb: 0.0030, bezel: "dive", dialR: 0.76, marks: "dots", strap: "rubber", strapW: 0.020, lugs: "pair", crown: "crown", hand: "lume", sec: "lume", m: ["rubber", "steelBrushed", "bezelDark", "dialBlack", "lume", "steel"] },
-    twoTone:    { shape: "round", R: 0.0200, hc: 0.0085, hb: 0.0026, bezel: "fluted", dialR: 0.80, marks: "baton", strap: "bracelet", strapW: 0.020, lugs: "pair", crown: "crown", hand: "gold", sec: "gold", sweep: true, m: ["steel", "steel", "gold", "dialChamp", "gold", "gold"] },
-    gold:       { shape: "round", R: 0.0200, hc: 0.0088, hb: 0.0026, bezel: "fluted", dialR: 0.80, marks: "baton", strap: "president", strapW: 0.020, lugs: "pair", crown: "crown", hand: "gold", sec: "gold", sweep: true, m: ["gold", "gold", "gold", "dialChamp", "gold", "gold"] },
-    goldDress:  { shape: "round", R: 0.0190, hc: 0.0058, hb: 0.0012, bezel: "thin", dialR: 0.88, marks: "baton", strap: "leather", strapW: 0.019, lugs: "pair", crown: "crown", hand: "gold", sec: "gold", sweep: true, m: ["leatherBlack", "gold", "gold", "dialWhite", "gold", "gold"] },
-    repeater:   { shape: "round", R: 0.0200, hc: 0.0082, hb: 0.0025, bezel: "thin", dialR: 0.87, marks: "baton", strap: "leather", strapW: 0.020, lugs: "pair", crown: "crown", hand: "dialBlue", sec: "dialBlue", sweep: true, m: ["leatherBlack", "gold", "gold", "dialWhite", "gold", "dialBlue"] },
-    bluewater:  { shape: "round", R: 0.0215, hc: 0.0085, hb: 0.0030, bezel: "fluted", dialR: 0.79, marks: "baton", strap: "bracelet", strapW: 0.022, lugs: "pair", crown: "crown", hand: "iced", sec: "gold", sweep: true, m: ["steel", "steel", "steel", "dialBlue", "iced", "bezelDark"] },
-    patek:      { shape: "round", R: 0.0195, hc: 0.0060, hb: 0.0012, bezel: "thin", dialR: 0.88, marks: "baton", strap: "leather", strapW: 0.019, lugs: "pair", crown: "crown", hand: "gold", sec: "gold", sweep: true, m: ["leatherBrown", "gold", "gold", "dialWhite", "gold", "gold"] },
-    iced:       { shape: "round", R: 0.0210, hc: 0.0090, hb: 0.0030, bezel: "pave", dialR: 0.74, marks: "pave", strap: "bracelet", strapW: 0.021, lugs: "pair", crown: "crown", hand: "iced", sec: "iced", sweep: true, m: ["iced", "iced", "iced", "glint", "glint", "glint"] },
-    ap:         { shape: "round", R: 0.0205, hc: 0.0080, hb: 0.0020, bezel: "octagon", dialR: 0.78, marks: "tapisserie", strap: "bracelet", strapW: 0.022, lugs: "block", crown: "crown", hand: "lume", sec: "steel", sweep: true, m: ["steel", "steel", "steel", "dialBlue", "steel", "steel"] },
-    rm:         { shape: "tonneau", R: 0.0210, hc: 0.0100, hb: 0.0022, bezel: "screws", dialR: 0.80, marks: "skeleton", strap: "rubber", strapW: 0.022, lugs: "block", crown: "crown", hand: "rose", sec: "rose", sweep: true, m: ["rubber", "carbon", "rose", "carbon", "rose", "rose"] },
+    clear:      Object.assign({ shape: "cushion", R: 0.0178, hc: 0.0078, hb: 0.0020, bezel: "resin", dialR: 0.78, strap: "resin", tile: "clear", strapW: 0.018, lugs: "block", m: ["clear", "clear", "clear", "lcd", "ink", "steel"] }, DIG),
+    resin:      Object.assign({ shape: "cushion", R: 0.0178, hc: 0.0078, hb: 0.0020, bezel: "resin", dialR: 0.78, strap: "resin", tile: "resin", strapW: 0.018, lugs: "block", m: ["rubber", "resin", "resin", "lcd", "ink", "steel"] }, DIG),
+    kid:        Object.assign({ shape: "cushion", R: 0.0155, hc: 0.0070, hb: 0.0018, bezel: "resin", dialR: 0.78, strap: "resin", tile: "kid", strapW: 0.016, lugs: "block", m: ["rubber", "kid", "kid", "lcd", "ink", "steel"] }, DIG),
+    tactical:   Object.assign({ shape: "cushion", R: 0.0232, hc: 0.0102, hb: 0.0040, bezel: "chunky", dialR: 0.70, strap: "rubber", tile: "sport", strapW: 0.022, lugs: "block", m: ["rubber", "resin", "resin", "lcd", "ink", "steelB"] }, DIG),
+    smart:      Object.assign({ shape: "squircle", R: 0.0200, hc: 0.0092, hb: 0.0012, bezel: "none", dialR: 0.90, glow: true, strap: "rubber", tile: "rubber", strapW: 0.021, lugs: "block", m: ["rubber", "alu", "alu", "screen", "ink", "alu"] }, DIG, { crown: "smart" }),
+    field:      { shape: "round", R: 0.0190, hc: 0.0078, hb: 0.0018, bezel: "smooth", brushed: true, dialR: 0.86, marks: "print", strap: "nylon", tile: "nylon", strapW: 0.020, lugs: "pair", crown: "crown", hands: "syringe", hand: "white", sec: "orange", m: ["cloth", "steelB", "steelB", "face", "lume", "steelB"] },
+    pilot:      { shape: "round", R: 0.0210, hc: 0.0085, hb: 0.0018, bezel: "smooth", brushed: true, dialR: 0.88, marks: "print", strap: "leather", tile: "brown", strapW: 0.021, lugs: "pair", crown: "onion", hands: "sword", hand: "white", sec: "white", sweep: true, m: ["leather", "steelB", "steelB", "face", "lume", "steelB"] },
+    steel:      { shape: "round", skip: [3], R: 0.0200, hc: 0.0082, hb: 0.0026, bezel: "smooth", dialR: 0.82, marks: "baton", strap: "oyster", strapW: 0.020, lugs: "pair", crown: "crown", hands: "baton", hand: "steel", sec: "steel", sweep: true, m: ["steel", "steel", "steel", "sunray", "steel", "steel"] },
+    steelBlack: { shape: "round", skip: [3], R: 0.0200, hc: 0.0082, hb: 0.0026, bezel: "smooth", dialR: 0.82, marks: "baton", strap: "oyster", strapW: 0.020, lugs: "pair", crown: "crown", hands: "baton", hand: "steel", sec: "steel", sweep: true, m: ["steel", "steel", "steel", "face", "steel", "steel"] },
+    diver:      { shape: "round", R: 0.0205, hc: 0.0088, hb: 0.0030, bezel: "dive", dialR: 0.76, marks: "dots", strap: "oyster", strapW: 0.020, lugs: "pair", crown: "guard", hands: "broad", hand: "steel", sec: "steel", sweep: true, m: ["steel", "steel", "insert", "face", "lume", "steel"] },
+    diverBlue:  { shape: "round", R: 0.0205, hc: 0.0088, hb: 0.0030, bezel: "dive", dialR: 0.76, marks: "dots", strap: "oyster", strapW: 0.020, lugs: "pair", crown: "guard", hands: "broad", hand: "steel", sec: "orange", sweep: true, m: ["steel", "steel", "insert", "sunray", "lume", "steel"] },
+    police:     { shape: "round", R: 0.0205, hc: 0.0088, hb: 0.0030, bezel: "dive", dialR: 0.76, marks: "dots", strap: "rubber", tile: "rubber", strapW: 0.020, lugs: "pair", crown: "guard", hands: "broad", hand: "blackB", sec: "red", m: ["rubber", "blackB", "insert", "face", "lume", "blackB"] },
+    gmt:        { shape: "round", R: 0.0203, hc: 0.0085, hb: 0.0030, bezel: "dive", dialR: 0.77, marks: "dots", strap: "jubilee", strapW: 0.020, lugs: "pair", crown: "guard", hands: "broad", hand: "steel", sec: "steel", fourth: "red", sweep: true, m: ["steel", "steel", "insert", "face", "lume", "steel"] },
+    chrono:     { shape: "round", R: 0.0205, hc: 0.0092, hb: 0.0028, bezel: "tachy", dialR: 0.80, marks: "baton", strap: "oyster", strapW: 0.020, lugs: "pair", crown: "chrono", hands: "baton", hand: "steel", sec: "red", sweep: true, m: ["steel", "steel", "insert", "face", "steel", "steel"] },
+    mesh:       { shape: "round", R: 0.0195, hc: 0.0056, hb: 0.0014, bezel: "thin", dialR: 0.90, marks: "print", strap: "mesh", tile: "mesh", strapW: 0.020, lugs: "wire", crown: "crown", hands: "baton", hand: "ink", sec: "red", m: ["links", "steel", "steel", "face", "ink", "steel"] },
+    moon:       { shape: "round", R: 0.0200, hc: 0.0070, hb: 0.0018, bezel: "thin", dialR: 0.88, marks: "print", strap: "leather", tile: "tan", strapW: 0.020, lugs: "pair", crown: "onion", hands: "leaf", hand: "blue", sec: "blue", sweep: true, m: ["leather", "rose", "rose", "face", "rose", "rose"] },
+    tank:       { shape: "rect", R: 0.0162, hc: 0.0062, hb: 0.0012, bezel: "thin", dialR: 0.90, rt: 1.32, marks: "print", strap: "leather", tile: "croc", strapW: 0.0225, lugs: "bars", crown: "cabochon", hands: "sword", hand: "blue", sec: "none", m: ["leather", "gold", "gold", "face", "ink", "gold"] },
+    twoTone:    { shape: "round", skip: [3], R: 0.0198, hc: 0.0082, hb: 0.0027, bezel: "fluted", dialR: 0.80, marks: "baton", strap: "jubilee", strapW: 0.020, lugs: "pair", crown: "crown", hands: "baton", hand: "gold", sec: "gold", sweep: true, m: ["steel", "steel", "gold", "sunray", "gold", "gold"] },
+    gold:       { shape: "round", skip: [3], R: 0.0200, hc: 0.0085, hb: 0.0027, bezel: "fluted", dialR: 0.80, marks: "baton", strap: "president", strapW: 0.020, lugs: "pair", crown: "crown", hands: "baton", hand: "gold", sec: "gold", sweep: true, m: ["gold", "gold", "gold", "sunray", "gold", "gold"] },
+    goldDress:  { shape: "round", R: 0.0190, hc: 0.0056, hb: 0.0013, bezel: "thin", dialR: 0.90, marks: "print", strap: "leather", tile: "croc", strapW: 0.019, lugs: "pair", crown: "crown", hands: "leaf", hand: "gold", sec: "gold", sweep: true, m: ["leather", "gold", "gold", "face", "gold", "gold"] },
+    repeater:   { shape: "round", R: 0.0200, hc: 0.0082, hb: 0.0022, bezel: "thin", dialR: 0.88, marks: "print", strap: "leather", tile: "croc", strapW: 0.020, lugs: "pair", crown: "onion", hands: "leaf", hand: "blue", sec: "blue", sub: [0.44, 0.27], slide: true, sweep: true, m: ["leather", "rose", "rose", "face", "rose", "rose"] },
+    bluewater:  { shape: "round", R: 0.0212, hc: 0.0085, hb: 0.0030, bezel: "fluted", dialR: 0.80, marks: "baton", strap: "oyster", strapW: 0.022, lugs: "pair", crown: "crown", hands: "dauphine", hand: "steel", sec: "gold", sub: [0.42, 0.30], sweep: true, m: ["steel", "steel", "gold", "sunray", "gold", "gold"] },
+    patek:      { shape: "round", R: 0.0195, hc: 0.0058, hb: 0.0013, bezel: "thin", dialR: 0.90, marks: "baton", strap: "leather", tile: "crocBrown", strapW: 0.019, lugs: "pair", crown: "crown", hands: "dauphine", hand: "gold", sec: "gold", sub: [0.46, 0.22], sweep: true, m: ["leather", "gold", "gold", "sunray", "gold", "gold"] },
+    iced:       { shape: "round", R: 0.0208, hc: 0.0088, hb: 0.0030, bezel: "pave", dialR: 0.76, marks: "stones", strap: "oyster", stones: true, strapW: 0.021, lugs: "pair", crown: "crown", hands: "baton", hand: "blue", sec: "blue", sweep: true, m: ["steel", "steel", "ice", "face", "ice", "ice"] },
+    ap:         { shape: "round", skip: [3], R: 0.0205, hc: 0.0078, hb: 0.0024, bezel: "octagon", dialR: 0.78, marks: "baton", strap: "integrated", strapW: 0.026, lugs: "plate", crown: "crown", hands: "baton", hand: "steel", sec: "steel", sweep: true, m: ["steel", "steel", "steel", "sunray", "steel", "steel"] },
+    rm:         { shape: "tonneau", R: 0.0210, hc: 0.0102, hb: 0.0022, bezel: "screws", dialR: 0.84, rt: 1.2, marks: "print", strap: "rubber", tile: "white", strapW: 0.022, lugs: "block", crown: "crown", hands: "sword", hand: "white", sec: "orange", sweep: true, m: ["rubber", "carbon", "carbon", "face", "steel", "roseB"] },
   };
+  // the sheet: where each face and each strap is on it (tools/watches/build-sheet.mjs paints them in this order), in a square of 2048
+  const TILES = ["clear", "resin", "kid", "tactical", "smart", "field", "pilot", "steel", "steelBlack", "diver", "diverBlue", "police", "gmt", "chrono", "mesh", "moon", "tank", "twoTone", "gold", "goldDress", "repeater", "bluewater", "patek", "iced", "ap", "rm"];
+  const STRAPS = ["brown", "black", "tan", "croc", "crocBrown", "nylon", "navy", "rubber", "resin", "mesh", "kid", "sport", "white", "clear", "grey", "suede"];
+  const SHEET = { size: 2048, face: 320, cols: 5, strapX: 1608, strapW: 104, strapPitch: 110, strapH: 500, strapRows: 4 };
+  function faceUv(style) { const i = TILES.indexOf(style), S = STYLES[style], F = SHEET.face, half = S.R * (S.rt || 1.05); const cx = (i % SHEET.cols + 0.5) * F, cy = ((i / SHEET.cols | 0) + 0.5) * F, k = (F / 2 - 2) / half; return function (x, y) { return [(cx - y * k) / SHEET.size, 1 - (cy - x * k) / SHEET.size]; }; }
+  // across: -1 .. 1; along: 0 at the lugs .. 1 at the buckle
+  function strapUv(tile) { const i = Math.max(0, STRAPS.indexOf(tile)), x0 = SHEET.strapX + (i % 4) * SHEET.strapPitch, y0 = (i / 4 | 0) * (SHEET.strapH + 10) + 4; return function (a, l) { return [(x0 + 2 + (a * 0.5 + 0.5) * (SHEET.strapW - 4)) / SHEET.size, 1 - (y0 + 2 + Math.min(1, Math.max(0, l)) * (SHEET.strapH - 4)) / SHEET.size]; }; }
   // bling.js look key -> style
   const LOOK_STYLE = {
     watchSteel: "steel", watchSilver: "steel", watchGold: "gold", watchIced: "iced",
     watchRepeater: "repeater", watchBluewater: "bluewater",
     watchDiver: "diver", watchAP: "ap", watchPatek: "patek", watchRM: "rm",
+    watchDigital: "resin", watchSport: "tactical", watchSmart: "smart", watchField: "field", watchPilot: "pilot", watchBlack: "steelBlack", watchBlue: "diverBlue",
+    watchGMT: "gmt", watchChrono: "chrono", watchMesh: "mesh", watchMoon: "moon", watchTank: "tank", watchTwoTone: "twoTone", watchDress: "goldDress",
   };
   function styleKey(k) { return STYLES[k] ? k : (LOOK_STYLE[k] || null); }
+  // which one a thing in the bag or on a shelf is, by its row in the catalogue or else by its name
+  const NAMED = [[/richard|mille/i, "rm"], [/piguet|audemars|octagon/i, "ap"], [/patek|philippe/i, "patek"], [/iced|diamond/i, "iced"], [/rolex|gold/i, "gold"], [/omega/i, "diverBlue"], [/diver/i, "diver"], [/digital/i, "resin"], [/smart/i, "smart"], [/sport|shock/i, "tactical"], [/field|army/i, "field"], [/dress/i, "goldDress"]];
+  function named(name, row) { const E = CBZ.cityEcon, it = row && row.blingLook ? row : E && E.ITEMS && E.ITEMS[name]; if (it && it.blingLook && styleKey(it.blingLook)) return styleKey(it.blingLook); for (const q of NAMED) if (q[0].test(name || "")) return q[1]; return "steel"; }
 
   /* ------------------------------------------------------------ geometry kit */
-  function Kit() { this.p = []; this.slots = []; }
-  Kit.prototype.v = function (x, y, z) { this.p.push(x, y, z); return this.p.length / 3 - 1; };
+  function Kit(fine) { this.p = []; this.c = []; this.x = []; this.u = []; this.slots = []; this.fine = fine !== false; this.uv = null; this.up = 0; this.turned = null;        // (up: how high all of it lies; turned: about +Z, [cos, sin])
+    this.of("steel"); }
+  // what is made from here on is made of this; uv(x, y, z): where on the sheet, for what is painted
+  Kit.prototype.of = function (name, uv, plain) { const f = FIN[name] || FIN.steel; this.col = plain != null ? lin(plain) : f[0]; this.fx = [f[1], f[2], f[3] ? 1 : 0, f[4] || 0]; if (uv !== undefined) this.uv = uv; return this; };
+  Kit.prototype.v = function (x, y, z, uv) {
+    const t = this.turned; this.p.push(t ? x * t[0] - y * t[1] : x, t ? x * t[1] + y * t[0] : y, z + this.up); this.c.push(this.col[0], this.col[1], this.col[2]); this.x.push(this.fx[0], this.fx[1], this.fx[2], this.fx[3]);
+    const q = uv || (this.fx[2] && this.uv ? this.uv(x, y, z) : [0, 0]); this.u.push(q[0], q[1]);
+    return this.p.length / 3 - 1;
+  };
   Kit.prototype.list = function (slot) { return this.slots[slot] || (this.slots[slot] = []); };
   // a quad a-b-c-d wound so its face normal agrees with (nx,ny,nz)
   Kit.prototype.quad = function (slot, a, b, c, d, nx, ny, nz) {
-    const P = this.p;
+    const P = this.p, t = this.turned; if (t) { const n = nx * t[0] - ny * t[1]; ny = nx * t[1] + ny * t[0]; nx = n; }
     const ux = P[b * 3] - P[a * 3], uy = P[b * 3 + 1] - P[a * 3 + 1], uz = P[b * 3 + 2] - P[a * 3 + 2];
     const vx = P[c * 3] - P[a * 3], vy = P[c * 3 + 1] - P[a * 3 + 1], vz = P[c * 3 + 2] - P[a * 3 + 2];
     let fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx;
@@ -252,7 +281,7 @@
      point makes a hard edge. flat: faceted columns (the octagon). */
   Kit.prototype.lathe = function (slot, profile, seg, shape, opts) {
     opts = opts || {};
-    const phase = opts.phase || 0, flat = !!opts.flat, ripN = opts.ripN || 0;
+    const phase = opts.phase || 0, flat = !!opts.flat, ripN = opts.ripN || 0, ox = opts.at ? opts.at[0] : 0, oy = opts.at ? opts.at[1] : 0;
     const rad = function (th, pr) {
       let f = shape ? shape(th) : 1;
       if (pr[2] && ripN) f *= 1 + pr[2] * Math.cos(th * ripN);
@@ -265,7 +294,7 @@
       const pr = profile[j], ids = [];
       for (let col = 0; col < cols; col++) {
         const th = angle(col), r = rad(th, pr);
-        ids.push(this.v(Math.cos(th) * r, -Math.sin(th) * r, pr[1]));
+        ids.push(this.v(ox + Math.cos(th) * r, oy - Math.sin(th) * r, pr[1]));
       }
       rings.push(ids);
     }
@@ -283,32 +312,53 @@
       }
     }
   };
-  /* ONE DRAW PER MATERIAL, NOT PER SLOT. Every group is its own draw call,
-     and most styles paint several slots with the same finish (a steel watch
-     is steel in five of its six). `names` (the style's material per slot):
-     a slot whose material an earlier slot already uses is drawn in that
-     slot's group, so a watch costs one draw per finish it shows. Same
-     triangles, same materials: a steel head went from five draws to two. */
-  function finish(kit, names) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(kit.p, 3));
-    const idx = [];
-    const done = [];
-    for (let s = 0; s < kit.slots.length; s++) {
-      if (done[s]) continue;
-      const start = idx.length;
-      for (let s2 = s; s2 < kit.slots.length; s2++) {
-        if (done[s2] || (s2 !== s && !(names && names[s2] === names[s]))) continue;
-        done[s2] = true;
-        const L = kit.slots[s2];
-        if (L) for (let i = 0; i < L.length; i++) idx.push(L[i]);
+  /* a rounded block, as a watchmaker leaves one: centre c, right-handed unit axes u v w, half sizes; its top edges cut at 45 degrees
+     by b (the cut in finish `cut`), its underside only if asked for */
+  Kit.prototype.block = function (slot, c, u, v, w, hu, hv, hw, b, cut, under) {
+    const self = this, top = this.now(), at = function (a, d, e) { return self.v(c[0] + u[0] * a + v[0] * d + w[0] * e, c[1] + u[1] * a + v[1] * d + w[1] * e, c[2] + u[2] * a + v[2] * d + w[2] * e); };
+    const face = function (q, n) { const i = q.map(function (o) { return at(o[0], o[1], o[2]); }); self.quad(slot, i[0], i[1], i[2], i[3], n[0], n[1], n[2]); };
+    const mixN = function (a, s, k) { return [a[0] * s + w[0] * k, a[1] * s + w[1] * k, a[2] * s + w[2] * k]; };
+    face([[-hu + b, -hv + b, hw], [hu - b, -hv + b, hw], [hu - b, hv - b, hw], [-hu + b, hv - b, hw]], w);
+    if (cut) this.of(cut);
+    for (const s of [-1, 1]) {
+      if (b > 0) {
+        face([[s * hu, -hv, hw - b], [s * hu, hv, hw - b], [s * (hu - b), hv - b, hw], [s * (hu - b), -hv + b, hw]], mixN(u, s, 1));
+        face([[-hu, s * hv, hw - b], [hu, s * hv, hw - b], [hu - b, s * (hv - b), hw], [-hu + b, s * (hv - b), hw]], mixN(v, s, 1));
       }
-      if (idx.length > start) g.addGroup(start, idx.length - start, s);
+      face([[s * hu, -hv, -hw], [s * hu, hv, -hw], [s * hu, hv, hw - b], [s * hu, -hv, hw - b]], mixN(u, s, 0));
+      face([[-hu, s * hv, -hw], [hu, s * hv, -hw], [hu, s * hv, hw - b], [-hu, s * hv, hw - b]], mixN(v, s, 0));
     }
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    g.computeBoundingSphere();
-    g._shared = true;
+    if (under) face([[-hu, -hv, -hw], [hu, -hv, -hw], [hu, hv, -hw], [-hu, hv, -hw]], [-w[0], -w[1], -w[2]]);
+    this.back(top);
+  };
+  Kit.prototype.now = function () { return [this.col, this.fx]; };
+  Kit.prototype.back = function (s) { this.col = s[0]; this.fx = s[1]; };
+  // strips of one lathe, each smooth in itself and sharp against the next: { f: finish, p: [[r, z, ripple?], ...], flat, n }
+  Kit.prototype.turn = function (slot, strips, seg, shape) {
+    for (const s of strips) if (s) { this.of(s.f, s.uv, s.plain); this.lathe(slot, this.fine || s.p.length < 4 ? s.p : [s.p[0], s.p[s.p.length >> 1], s.p[s.p.length - 1]], s.n || seg, s.round ? null : shape, { flat: s.flat, ripN: s.rip || 0, phase: s.phase || 0 }); }
+  };
+  /* a brilliant: a table, a ring of facets down to the girdle; c its girdle's middle, r its radius; n axes in the dial's plane or of (u, v, w) */
+  Kit.prototype.stone = function (slot, c, u, v, w, r, sides) {
+    const self = this, at = function (a, d, e) { return self.v(c[0] + u[0] * a + v[0] * d + w[0] * e, c[1] + u[1] * a + v[1] * d + w[1] * e, c[2] + u[2] * a + v[2] * d + w[2] * e); }, h = r * 0.42, k = r * 0.56;
+    for (let i = 0; i < sides; i++) {
+      const a = (i + 0.5) / sides * TAU, b = (i + 1.5) / sides * TAU, m = (a + b) / 2, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), n = [0, 1, 2].map(function (j) { return u[j] * Math.cos(m) + v[j] * Math.sin(m) + w[j]; });
+      this.quad(slot, at(ca * r, sa * r, 0), at(cb * r, sb * r, 0), at(cb * k, sb * k, h), at(ca * k, sa * k, h), n[0], n[1], n[2]);
+      const t = at(0, 0, h); this.quad(slot, t, at(ca * k, sa * k, h), at(cb * k, sb * k, h), t, w[0], w[1], w[2]);
+    }
+  };
+  /* ONE DRAW, or two where part of it is glass-clear: the opaque slots, then the clear. userData.slots: where each slot's
+     triangles are (tools/watch-check.mjs). names: what each slot is made of. */
+  function finish(kit, names, glass) {
+    const g = new THREE.BufferGeometry(), idx = [], at = {}, isClear = function (s) { return !!names && names[s] === "clear"; };
+    const u8 = function (a) { const o = new Uint8Array(a.length); for (let i = 0; i < a.length; i++) o[i] = Math.max(0, Math.min(255, Math.round(a[i] * 255))); return o; };
+    g.setAttribute("position", new THREE.Float32BufferAttribute(kit.p, 3));
+    g.setAttribute("color", new THREE.BufferAttribute(u8(kit.c), 3, true)); g.setAttribute("wwFx", new THREE.BufferAttribute(u8(kit.x), 4, true)); g.setAttribute("uv", new THREE.Float32BufferAttribute(kit.u, 2));
+    for (const pass of glass ? [0, 1, 2] : [0, 1]) {
+      const start = idx.length;
+      for (let s = 0; s < kit.slots.length; s++) { const L = kit.slots[s]; if (!L || (s === glass ? 2 : isClear(s) ? 1 : 0) !== pass) continue; at[s] = { start: idx.length, count: L.length }; for (let i = 0; i < L.length; i++) idx.push(L[i]); }
+      if (idx.length > start) g.addGroup(start, idx.length - start, pass);
+    }
+    g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere(); g._shared = true; g.userData.slots = at;
     return g;
   }
 
@@ -324,151 +374,158 @@
     cushion: superEllipse(4.2),
     squircle: superEllipse(5.0, 1.0, 0.86),        // taller along 12-6, like the real thing
     tonneau: superEllipse(3.0, 1.12, 0.86),
+    rect: superEllipse(14, 1.16, 0.84),
   };
 
-  /* ------------------------------------------------------------ the head */
+  /* ------------------------------------------------------------ the head
+     fine: on a wrist beside him, in his hand, in a case before him; otherwise across the shop: a tenth of the triangles, the
+     same outline, what is applied to the dial only painted on it. */
   const SL = { strap: 0, case: 1, bezel: 2, dial: 3, marks: 4, accent: 5 };
   const _headGeo = Object.create(null);
-  function dialZ(S) { return S.hc + S.hb - (S.bezel === "none" ? 0.0004 : 0.0020); }
+  function dialZ(S) { return S.hc + S.hb - (S.bezel === "none" ? 0.0004 : S.digital ? 0.0012 : 0.0019); }
   function dialRad(S) { return S.R * S.dialR; }
+  // the marks laid on a dial, in its radius: [from, to, half width] (the sheet has them painted in the same places)
+  function markAt(S, i) { return S.marks === "dots" ? (i === 0 ? [0.66, 0.92, 0.105] : i % 3 === 0 ? [0.66, 0.92, 0.055] : [0.72, 0.90, 0.09]) : S.thinMarks ? [i % 3 ? 0.78 : 0.74, 0.92, 0.016] : [i % 3 ? 0.71 : 0.66, 0.90, i % 3 ? 0.030 : 0.034]; }
+  function buildHead(k, style) {
+    const S = STYLES[style], fine = k.fine, R = S.R, hc = S.hc, hb = S.hb, shape = SHAPES[S.shape], seg = fine ? (shape ? 56 : 60) : 16, zD = dialZ(S), Rd = dialRad(S), top = hc + hb;
+    if (k.tiny) {       // (from the other end of a shop: its outline and its face)
+      const f = S.bezel === "dive" || S.bezel === "tachy" ? "insert" : S.bezel === "none" ? "glass" : S.m[2] === "insert" ? S.m[1] : S.m[2];
+      k.turn(SL.case, [{ f: S.m[1], p: [[R, 0.001], [R, hc + hb * 0.5]] }, { f: f, p: [[R, hc + hb * 0.5], [Rd, top]], uv: f === "insert" ? faceUv(style) : null, plain: f === "insert" ? 0x101216 : null }, { f: S.m[3], p: [[Rd, top], [0, top]], uv: faceUv(style), plain: PLAIN_DIAL[style] }], 10, shape);
+      return;
+    }
+    const cs = S.m[1], cB = cs + "B", bz = S.m[2] === "insert" ? cs : S.m[2], bB = FIN[bz + "B"] ? bz + "B" : bz, uv = faceUv(style), lip = Math.max(Rd + 0.0003, R * Math.min(0.92, S.dialR + 0.045)), flat = { uv: uv, plain: PLAIN_DIAL[style] };
+    // CASE: its back, a bevel, the flank, the polished shoulder the bezel sits in
+    k.turn(SL.case, [
+      { f: cB, p: [[0, 0], [0.86 * R, 0]] }, { f: cs, p: [[0.86 * R, 0], [0.965 * R, 0.0010], [R, 0.0022]] },
+      { f: S.brushed || S.bezel === "octagon" || S.bezel === "dive" ? cB : cs, p: [[R, 0.0022], [R, hc - 0.0011]] }, { f: cs, p: [[R, hc - 0.0011], [0.992 * R, hc - 0.0004], [0.965 * R, hc]] },
+    ].slice(fine ? 0 : 1), seg, shape);
+    // BEZEL
+    const t = S.bezel, inner = { f: bz, p: [[0.86 * R, top - 0.0001], [lip, top - 0.0006], [lip, zD + 0.0006]] };
+    if (t === "fluted") {
+      const N = fine ? 72 : 36;
+      k.turn(SL.bezel, [{ f: bz, p: [[0.965 * R, hc], [0.985 * R, hc + 0.0002], [0.985 * R, hc + hb * 0.26]] }], seg, shape);
+      k.of(bz); flutes(k, SL.bezel, N, [0.985 * R, hc + hb * 0.26], [0.875 * R, top - 0.0001], 0.018 * R * (72 / N));
+      k.turn(SL.bezel, [{ f: bz, p: [[0.875 * R, top - 0.0001], [0.85 * R, top], [lip, top - 0.0007], [lip, zD + 0.0006]] }], seg, shape);
+    } else if (t === "dive" || t === "tachy") {
+      const grip = t === "dive";
+      if (grip) k.turn(SL.bezel, [{ f: cs, p: [[0.99 * R, hc], [1.022 * R, hc + hb * 0.12, 0.010], [1.022 * R, hc + hb * 0.72, 0.010], [0.985 * R, top - 0.0002, 0.004], [0.965 * R, top - 0.0002]], n: fine ? 180 : 20, rip: fine ? 60 : 0 }], seg, shape);
+      else k.turn(SL.bezel, [{ f: cs, p: [[0.965 * R, hc], [0.99 * R, hc + hb * 0.5], [0.965 * R, top - 0.0001]] }], seg, shape);
+      k.turn(SL.bezel, [{ f: "insert", p: [[0.965 * R, top - 0.0002], [0.95 * R, top], [lip + 0.0006, top + 0.0002]], uv: uv, plain: 0x101216 }, { f: cs, p: [[lip + 0.0006, top + 0.0002], [lip, top - 0.0003], [lip, zD + 0.0007]] }], seg, shape);
+      if (grip) { k.of("lume"); k.cyl(SL.marks, [(0.965 * R + lip) / 2 + 0.0004, 0, top + 0.00022], EZ, EX, EY, 0.0006, 0.00012, fine ? 12 : 6); }
+    } else if (t === "octagon") {
+      const oc = 1 / Math.cos(PI / 8);
+      k.turn(SL.bezel, [
+        { f: cs, p: [[0.93 * R * oc, hc - 0.0002], [0.97 * R * oc, hc + 0.0003]], flat: true, n: 8, phase: PI / 8 }, { f: cB, p: [[0.97 * R * oc, hc + 0.0003], [0.97 * R * oc, hc + hb * 0.62]], flat: true, n: 8, phase: PI / 8 },
+        { f: cs, p: [[0.97 * R * oc, hc + hb * 0.62], [0.925 * R * oc, top]], flat: true, n: 8, phase: PI / 8 }], 8, null);
+      k.of("plate", uv, 0xa6a9ae); eightRing(k, SL.bezel, 0.925 * R * oc, 0.835 * R, top, PI / 8);
+      k.turn(SL.bezel, [{ f: cs, p: [[0.835 * R, top], [lip, top - 0.0004], [lip, zD + 0.0006]] }], seg, null);
+      if (fine) for (let i = 0; i < 8; i++) {           // the eight screws, white gold in the steel, their slots in a line round it
+        const th = PI / 8 + i / 8 * TAU, r = 0.905 * R, c = [Math.cos(th) * r, -Math.sin(th) * r, top + 0.00012];
+        k.of("steel"); k.cyl(SL.accent, c, EZ, EX, EY, 0.00105, 0.00016, 6); k.of("dark"); k.box(SL.accent, [c[0], c[1], top + 0.0003], [Math.sin(th), Math.cos(th), 0], [-Math.cos(th), Math.sin(th), 0], EZ, 0.0008, 0.00012, 0.00002);
+      }
+    } else if (t === "screws") {
+      k.turn(SL.bezel, [{ f: bB, p: [[0.965 * R, hc], [0.975 * R, hc + 0.0003], [0.975 * R, top - 0.0004]] }, { f: bz, p: [[0.975 * R, top - 0.0004], [0.955 * R, top]] }, { f: bB, p: [[0.955 * R, top], [lip + 0.0004, top]] }, { f: S.m[5], p: [[lip + 0.0004, top], [lip, top - 0.0003], [lip * 0.97, zD + 0.0008]] }], seg, shape);
+      if (fine) for (let i = 0; i < 8; i++) {
+        const th = PI / 8 + i / 8 * TAU, r = 0.915 * R * (shape ? shape(th) : 1), c = [Math.cos(th) * r, -Math.sin(th) * r, top + 0.0001];
+        k.of("steel"); k.cyl(SL.accent, c, EZ, EX, EY, 0.0009, 0.0002, 10); k.of("dark"); for (const a of [0.4, 0.4 + PI / 2]) k.box(SL.accent, [c[0], c[1], top + 0.00031], [Math.cos(a), Math.sin(a), 0], [-Math.sin(a), Math.cos(a), 0], EZ, 0.0006, 0.0001, 0.00002);
+      }
+    } else if (t === "pave") {
+      k.turn(SL.bezel, [{ f: cs, p: [[0.965 * R, hc], [0.985 * R, hc + hb * 0.3], [0.97 * R, top - 0.0004], [lip + 0.0002, top - 0.0003], [lip, zD + 0.0006]] }], seg, shape);
+      k.of("ice"); const N = fine ? 38 : 19, r = (0.965 * R + lip) / 2; for (let i = 0; i < N; i++) { const th = i / N * TAU, a = [Math.cos(th), -Math.sin(th), 0], b = [Math.sin(th), Math.cos(th), 0]; k.stone(SL.accent, [a[0] * r, a[1] * r, top - 0.0004], a, b, EZ, Math.min((0.965 * R - lip) / 2, PI * r / N) * 0.98, fine ? 8 : 5); }
+    } else if (t === "none") {      // a smartwatch: the glass runs to the edge and round it
+      k.turn(SL.bezel, [{ f: "glass", p: [[0.965 * R, hc], [0.945 * R, top - 0.0003], [0.90 * R, top], [Rd, top]] }], seg, shape);
+    } else if (t === "chunky") {
+      k.turn(SL.bezel, [{ f: cB, p: [[0.965 * R, hc], [1.03 * R, hc + hb * 0.25], [1.03 * R, hc + hb * 0.6]] }, { f: cs, p: [[1.03 * R, hc + hb * 0.6], [0.99 * R, top]] }, { f: cB, p: [[0.99 * R, top], [0.80 * R, top]] }, { f: cs, p: [[0.80 * R, top], [Rd, zD + 0.0003]] }], seg, shape);
+      if (fine) for (let i = 0; i < 4; i++) { const th = PI / 4 + i * PI / 2, r = 0.90 * R * shape(th); k.of("steelB"); k.cyl(SL.accent, [Math.cos(th) * r, -Math.sin(th) * r, top + 0.0002], EZ, EX, EY, 0.0011, 0.0003, 8); }
+    } else if (t === "resin") {
+      k.turn(SL.bezel, [{ f: cs, p: [[0.965 * R, hc], [0.965 * R, hc + hb * 0.45], [0.93 * R, top], [0.86 * R, top]] }, { f: cB, p: [[0.86 * R, top], [Rd, zD + 0.0002]] }], seg, shape);
+    } else {
+      const thin = t === "thin", f = S.brushed ? bB : bz;
+      k.turn(SL.bezel, [{ f: f, p: thin ? [[0.965 * R, hc], [0.975 * R, hc + hb * 0.35], [0.962 * R, hc + hb * 0.8], [0.94 * R, top], [lip, top - 0.0003]] : [[0.965 * R, hc], [0.982 * R, hc + hb * 0.25], [0.972 * R, hc + hb * 0.6], [0.94 * R, hc + hb * 0.9], [0.905 * R, top], [lip, top - 0.0005]] }, { f: bz, p: [[lip, top - (thin ? 0.0003 : 0.0005)], [lip, zD + 0.0005]] }], seg, shape);
+    }
+    // the ring between glass and dial, with the minutes on it, and the DIAL
+    const dShape = S.shape === "round" ? null : shape, fd = S.m[3];
+    if (S.digital) k.turn(SL.dial, [Object.assign({ f: fd, p: [[Rd + 0.0004, zD], [0, zD]] }, flat)], seg, dShape);
+    else k.turn(SL.dial, [Object.assign({ f: fd === "sunray" ? "face" : fd, p: [[lip, zD + 0.0009], [Rd, zD]] }, flat), Object.assign({ f: fd, p: [[Rd, zD], [0, zD]] }, flat)], seg, dShape);
+    // WHAT IS LAID ON IT
+    if (fine && S.marks === "baton") for (let i = 0; i < 12; i++) {
+      if (S.sub && i === 6 || S.skip && S.skip.indexOf(i) >= 0) continue;
+      const m = markAt(S, i), th = i / 12 * TAU, mid = Rd * (m[0] + m[1]) / 2, hr = Rd * (m[1] - m[0]) / 2, w = Rd * m[2];
+      for (const o of i === 0 ? [-1.25, 1.25] : [0]) { const u = [Math.cos(th), -Math.sin(th), 0], v = [Math.sin(th), Math.cos(th), 0]; k.of(S.m[4]); k.block(SL.marks, [u[0] * mid + v[0] * o * w, u[1] * mid + v[1] * o * w, zD + 0.00022], u, v, EZ, hr, w, 0.00022, w * 0.62); }
+    } else if (fine && S.marks === "dots") for (let i = 0; i < 12; i++) {
+      const m = markAt(S, i), th = i / 12 * TAU, mid = Rd * (m[0] + m[1]) / 2, u = [Math.cos(th), -Math.sin(th), 0], v = [Math.sin(th), Math.cos(th), 0], hr = Rd * (m[1] - m[0]) / 2, w = Rd * m[2];
+      if (S.date === i || (S.date == null && i === 3)) continue;
+      if (i === 0) for (const q of [[S.m[5], 1, 0.0002], ["lume", 0.74, 0.00036]]) { k.of(q[0]); wedge(k, SL.marks, u, v, mid, hr * q[1], w * q[1], zD, zD + q[2]); }
+      else if (i % 3 === 0) { k.of(S.m[5]); k.block(SL.marks, [u[0] * mid, u[1] * mid, zD + 0.00016], u, v, EZ, hr, w, 0.00016, 0.00008); k.of("lume"); k.block(SL.marks, [u[0] * mid, u[1] * mid, zD + 0.00033], u, v, EZ, hr * 0.84, w * 0.7, 0.00004, 0); }
+      else { k.of(S.m[5]); k.cyl(SL.marks, [u[0] * mid, u[1] * mid, zD + 0.00015], EZ, EX, EY, w, 0.00015, 16); k.of("lume"); k.cyl(SL.marks, [u[0] * mid, u[1] * mid, zD + 0.00032], EZ, EX, EY, w * 0.76, 0.00003, 16); }
+    } else if (S.marks === "stones") { k.of("ice"); for (let i = 0; i < 12; i++) { const th = i / 12 * TAU, a = [Math.cos(th), -Math.sin(th), 0], b = [Math.sin(th), Math.cos(th), 0]; k.stone(SL.marks, [a[0] * Rd * 0.80, a[1] * Rd * 0.80, zD + 0.0001], a, b, EZ, Rd * 0.075, fine ? 8 : 4); } }
+    if (S.sub && fine) { k.of(S.m[5]); k.lathe(SL.accent, [[Rd * S.sub[1] * 1.06, zD], [Rd * S.sub[1] * 1.04, zD + 0.00016], [Rd * S.sub[1] * 0.98, zD + 0.00004]], 32, null, { at: [-Rd * S.sub[0], 0] }); }
+    if (S.slide) { k.of(cs); k.block(SL.case, [0, R + 0.0004, hc * 0.48], EX, EZ, EY, 0.0061, 0.00125, 0.0008, 0.0004); }        // (the slide that sets it chiming, opposite the crown)
+    // LUGS
+    const sw = S.strapW / 2;
+    if (S.lugs === "pair" || S.lugs === "bars") for (const sg of [-1, 1]) for (const side of [-1, 1]) {
+      const bars = S.lugs === "bars"; if (bars && sg < 0) continue;
+      const w = bars ? 0.0014 : 0.00125, y = side * (sw + w + 0.0001), x0 = R * (bars ? 1.24 : 0.70), x1 = R * (bars ? 1.24 : 1) + (bars ? 0.0050 : 0.0062);
+      lug(k, SL.case, bars ? -x1 : sg * x0, sg * x1, y, w, hc, cs, S.brushed || S.bezel === "dive" ? cB : bars ? cs : cB, fine ? (bars ? 10 : 7) : 2, bars);
+    } else if (S.lugs === "wire") for (const sg of [-1, 1]) { k.of(cs); k.cyl(SL.case, [sg * (R + 0.0022), 0, hc * 0.4], EY, EX, EZ, 0.0011, sw + 0.0012, fine ? 10 : 5); for (const side of [-1, 1]) k.box(SL.case, [sg * (R + 0.0002), side * (sw + 0.0006), hc * 0.4], EX, EY, EZ, 0.0026, 0.0006, 0.0011); }
+    else for (const sg of [-1, 1]) {
+      const plate = S.lugs === "plate", x0 = R * 0.72, x1 = R * (shape ? shape(0) : 1) + (plate ? 0.0030 : 0.0018), hw = sw + (plate ? -0.0008 : 0.0012), z1 = hc * (plate ? 0.88 : 0.80);
+      k.of(plate ? cB : cs); slab(k, SL.case, sg * x0, sg * x1, hw * (plate ? 1.0 : 1.06), hw * (plate ? 0.94 : 1), z1, plate ? hc * 0.70 : hc * 0.66, 0.0006, cs);
+    }
+    // CROWN at 3 (toward the hand, -Y), or pushers / a smartwatch's crown and button
+    const ry = R * (shape ? shape(-PI / 2) : 1), knob = function (x, r, len, f) { k.of(f || cs); crown(k, SL.case, [x, -ry, hc * 0.5], r, len, fine ? 18 : 0); };
+    if (S.crown === "crown") knob(0, 0.0026, 0.0032);
+    else if (S.crown === "onion") knob(0, 0.0031, 0.0036);
+    else if (S.crown === "cabochon") { knob(0, 0.0018, 0.0024); k.of("sapphire"); k.cyl(SL.accent, [0, -ry - 0.0028, hc * 0.5], [0, -1, 0], EX, EZ, 0.0012, 0.0006, 8); }
+    else if (S.crown === "guard") { knob(0, 0.0030, 0.0034); for (const s2 of [-1, 1]) { k.of(cB); k.block(SL.case, [s2 * 0.0047, -(R + 0.0006), hc * 0.5], EX, EZ, [0, -1, 0], 0.0014, hc * 0.30, 0.0016, 0.0006, cs); } }
+    else if (S.crown === "chrono") { knob(0, 0.0027, 0.0032); for (const s2 of [-1, 1]) { const th = s2 * 0.48, d = [Math.sin(th), -Math.cos(th), 0], q = [Math.cos(th), Math.sin(th), 0], c = function (l) { return [d[0] * l, d[1] * l, hc * 0.5]; }; k.of(cs); k.cyl(SL.case, c(R + 0.0008), d, q, EZ, 0.0011, 0.0014, fine ? 12 : 5); k.cyl(SL.case, c(R + 0.0028), d, q, EZ, 0.0017, 0.0007, fine ? 14 : 5); } }
+    else if (S.crown === "buttons") for (const sx of [-1, 1]) for (const sy of [-1, 1]) { k.of(S.m[5]); k.block(SL.accent, [sx * R * 0.45, sy * (R * (shape ? shape(PI / 2) : 1) + 0.0008), hc * 0.5], EX, EZ, [0, sy, 0], 0.0019, 0.0013, 0.0012, 0.0005); }
+    else if (S.crown === "smart") { knob(R * 0.30, 0.0032, 0.0022); k.of(cB); k.block(SL.accent, [-R * 0.34, -(ry + 0.0002), hc * 0.55], EX, EZ, [0, -1, 0], 0.0046, 0.0012, 0.0007, 0.0004); }
+  }
+  // what a dial's own colour is without its picture
+  const PLAIN_DIAL = { clear: 0xa8b098, resin: 0xa8b098, kid: 0xa8b098, tactical: 0x9aa48c, smart: 0x050607, field: 0x1d2119, pilot: 0x15161a, steel: 0xd8dcdf, steelBlack: 0x121316, diver: 0x0f1114, diverBlue: 0x16356e, police: 0x101113, gmt: 0x0f1013, chrono: 0xeeeeea, mesh: 0xf0f0ec, moon: 0xf1ebde, tank: 0xf2ecdc, twoTone: 0xd9b878, gold: 0xd9b36a, goldDress: 0xf2eee2, repeater: 0xf3f0e8, bluewater: 0x1a4a9a, patek: 0xe8dcc0, iced: 0xdfe6ee, ap: 0x23406e, rm: 0x16181b };
+  // flutes: N prisms round a slope, from its foot to its head
+  function flutes(k, slot, N, a, b, d) {
+    for (let i = 0; i < N; i++) { const t0 = i / N * TAU, t1 = (i + 0.5) / N * TAU, t2 = (i + 1) / N * TAU, P = function (t, r, z) { return k.v(Math.cos(t) * r, -Math.sin(t) * r, z); };
+      for (const q of [[t0, t1, 0], [t1, t2, 1]]) { const ra = q[2] ? a[0] : a[0] - d, rb = q[2] ? a[0] - d : a[0], sa = q[2] ? b[0] : b[0] - d * 0.5, sb = q[2] ? b[0] - d * 0.5 : b[0], m = (q[0] + q[1]) / 2; k.quad(slot, P(q[0], ra, a[1]), P(q[1], rb, a[1]), P(q[1], sb, b[1]), P(q[0], sa, b[1]), Math.cos(m), -Math.sin(m), 1); } }
+  }
+  // a flat ring, eight-sided outside, round inside
+  function eightRing(k, slot, r8, r0, z, ph) {
+    const N = 48, out = function (t) { const e = ((t - ph) % (PI / 4) + PI / 4) % (PI / 4) - PI / 8; return r8 * Math.cos(PI / 8) / Math.cos(e); };
+    for (let i = 0; i < N; i++) { const a = ph + i / N * TAU, b = ph + (i + 1) / N * TAU, P = function (t, r) { return k.v(Math.cos(t) * r, -Math.sin(t) * r, z); }; k.quad(slot, P(a, out(a)), P(b, out(b)), P(b, r0), P(a, r0), 0, 0, 1); }
+  }
+  // the triangle at twelve on a diver's dial
+  function wedge(k, slot, u, v, mid, hr, w, z0, z1) {
+    const q = [[hr, w], [hr, -w], [-hr, 0]], P = function (i, z) { const a = q[i]; return k.v(u[0] * (mid + a[0]) + v[0] * a[1], u[1] * (mid + a[0]) + v[1] * a[1], z); }, a = P(0, z1); k.quad(slot, a, P(1, z1), P(2, z1), a, 0, 0, 1);
+    for (let i = 0; i < 3; i++) { const j = (i + 1) % 3, m = [q[i][0] + q[j][0], q[i][1] + q[j][1]]; k.quad(slot, P(i, z0), P(j, z0), P(j, z1), P(i, z1), u[0] * m[0] + v[0] * m[1], u[1] * m[0] + v[1] * m[1], 0); }
+  }
+  /* a horn from the case down to the wrist: x0 in the case, x1 its tip; its top in `f`, its cut edges and sides polished */
+  function lug(k, slot, x0, x1, y, w, hc, pol, f, n, bars) {
+    const b = 0.00035, secs = []; for (let i = 0; i <= n; i++) {
+      const t = i / n, e = bars ? Math.abs(t * 2 - 1) : t, z1 = bars ? hc - 0.0003 - (hc * 0.42) * Math.pow(e, 5) : hc * 0.90 - (hc * 0.90 - 0.0030) * Math.pow(e, 1.9), z0 = bars ? 0.0004 : 0.0011 * (1 - e) + 0.0002, ww = w * (1 - 0.16 * (bars ? 0 : e));
+      secs.push({ x: x0 + (x1 - x0) * t, q: [[-ww, z0], [-ww, z1 - b], [-ww + b, z1], [ww - b, z1], [ww, z1 - b], [ww, z0]] });
+    }
+    const nn = [[-1, 0], [-1, 1], [0, 1], [1, 1], [1, 0]], s = x1 > x0 ? 1 : -1;
+    for (let j = k.fine ? 0 : 1; j < (k.fine ? 5 : 4); j++) { k.of(j === 2 ? f : pol); const A = secs.map(function (c) { return k.v(c.x, y + c.q[j][0], c.q[j][1]); }), B = secs.map(function (c) { return k.v(c.x, y + c.q[j + 1][0], c.q[j + 1][1]); }); for (let i = 0; i < n; i++) k.quad(slot, A[i], B[i], B[i + 1], A[i + 1], (j === 2 ? 0.2 : 0) * s, nn[j][0], nn[j][1]); }
+    k.of(pol); for (const e of bars ? [0, n] : [n]) { const c = secs[e], P = c.q.map(function (q) { return k.v(c.x, y + q[0], q[1]); }), d = e ? s : -s; k.quad(slot, P[0], P[1], P[4], P[5], d, 0, 0); k.quad(slot, P[1], P[2], P[3], P[4], d, 0, 0); }
+  }
+  // one piece from case to strap (a resin watch, an integrated bracelet)
+  function slab(k, slot, x0, x1, w0, w1, z0, z1, b, pol) {
+    const s = x1 > x0 ? 1 : -1, top = k.now(), P = function (x, y, z) { return k.v(x, y, z); }, zb = 0.0003, zz = 0.0006;
+    k.quad(slot, P(x0, -w0 + b, z0), P(x0, w0 - b, z0), P(x1 - s * b, w1 - b, z1), P(x1 - s * b, -w1 + b, z1), 0.2 * s, 0, 1); k.of(pol);
+    for (const e of [-1, 1]) { k.quad(slot, P(x0, e * w0, z0 - b), P(x1, e * w1, z1 - b), P(x1 - s * b, e * (w1 - b), z1), P(x0, e * (w0 - b), z0), 0, e, 1); k.quad(slot, P(x0, e * w0, zb), P(x1, e * w1, zz), P(x1, e * w1, z1 - b), P(x0, e * w0, z0 - b), 0, e, 0); }
+    k.quad(slot, P(x1, -w1, z1 - b), P(x1, w1, z1 - b), P(x1 - s * b, w1 - b, z1), P(x1 - s * b, -w1 + b, z1), s, 0, 1); k.quad(slot, P(x1, -w1, zz), P(x1, w1, zz), P(x1, w1, z1 - b), P(x1, -w1, z1 - b), s, 0, 0); k.back(top);
+  }
+  // a crown: its stem's collar, the milled grip, the polished end; c on the case's flank, out along -Y
+  function crown(k, slot, c, r, len, teeth) {
+    const ring = function (R0, y, n, tooth) { const o = []; for (let i = 0; i < n; i++) { const a = i / n * TAU, q = R0 * (tooth && i & 1 ? 0.88 : 1); o.push([Math.cos(a) * q, y, Math.sin(a) * q]); } return o; };
+    const P = function (q) { return k.v(c[0] + q[0], c[1] - q[1], c[2] + q[2]); }, side = function (A, B, out) { const n = A.length; for (let i = 0; i < n; i++) { const j = (i + 1) % n, m = (i + 0.5) / n * TAU; k.quad(slot, P(A[i]), P(A[j]), P(B[j]), P(B[i]), Math.cos(m), out, Math.sin(m)); } }, cap = function (A) { const n = A.length, o = P([0, A[0][1], 0]); const v = A.map(P); for (let i = 0; i < n; i++) k.quad(slot, o, v[i], v[(i + 1) % n], o, 0, -1, 0); };
+    const n = teeth ? teeth * 2 : 7, y0 = -0.0006, y1 = 0.0007, y2 = len; if (teeth) side(ring(r * 0.62, y0, 12), ring(r * 0.62, y1, 12), 0);
+    side(ring(r * 0.94, teeth ? y1 : y0, n), ring(r, y1 + 0.0002, n, teeth), 0.6); side(ring(r, y1 + 0.0002, n, teeth), ring(r, y2 - 0.0004, n, teeth), 0); side(ring(r, y2 - 0.0004, n, teeth), ring(r * 0.80, y2, n), -0.8); cap(ring(r * 0.80, y2, n));
+  }
   function headGeometry(style) {
     if (_headGeo[style]) return _headGeo[style];
-    const S = STYLES[style], k = new Kit();
-    const R = S.R, hc = S.hc, hb = S.hb, shape = SHAPES[S.shape];
-    const seg = 40, zD = dialZ(S), Rd = dialRad(S);
-    // CASE: chamfered back, straight band, a soft shoulder into the bezel
-    k.lathe(SL.case, [[0, 0], [0.86 * R, 0], [0.86 * R, 0], [0.97 * R, 0.0012], [R, 0.0028], [R, 0.0028], [R, hc - 0.0010], [0.975 * R, hc], [0.975 * R, hc]], seg, shape);
-    // BEZEL
-    const inner = S.digital ? S.R * S.dialR : S.R * Math.min(0.9, S.dialR + 0.06);
-    const top = hc + hb;
-    if (S.bezel === "fluted") {
-      k.lathe(SL.bezel, [[0.975 * R, hc], [0.975 * R, hc + hb * 0.55, 0.03], [0.90 * R, top, 0.03], [0.84 * R, top], [inner, zD + 0.0003], [inner, zD]], 60, shape, { ripN: 36 });
-    } else if (S.bezel === "dive") {
-      k.lathe(SL.bezel, [[1.0 * R, hc], [1.02 * R, hc + hb * 0.25, 0.012], [1.02 * R, hc + hb * 0.8, 0.012], [0.98 * R, top], [0.98 * R, top], [0.82 * R, top], [0.82 * R, top], [inner, zD]], 60, shape, { ripN: 60 });
-      // the pip at 12 and the minute dots on the insert
-      k.radialBox(SL.marks, 0, 0.90 * R, top + 0.0002, 0.0022, 0.0016, 0.0003);
-      for (let i = 1; i < 12; i++) k.radialBox(SL.marks, i / 12 * TAU, 0.90 * R, top + 0.0001, 0.0009, 0.0006, 0.0002);
-    } else if (S.bezel === "octagon") {
-      const oc = 1 / Math.cos(PI / 8);
-      k.lathe(SL.bezel, [[0.975 * R, hc], [0.96 * R * oc, hc + 0.0004], [0.96 * R * oc, hc + hb * 0.6], [0.90 * R * oc, top], [0.90 * R * oc, top], [inner * 1.05, top], [inner, zD]], 8, null, { flat: true, phase: PI / 8 });
-      for (let i = 0; i < 8; i++) {           // the eight hexagon screws, in the flats' corners
-        const th = PI / 8 + i / 8 * TAU, r = 0.84 * R * oc;
-        k.cyl(SL.accent, [Math.cos(th) * r, -Math.sin(th) * r, top + 0.0002], EZ, EX, EY, 0.0011, 0.0003, 6);
-      }
-    } else if (S.bezel === "screws") {
-      k.lathe(SL.bezel, [[0.975 * R, hc], [0.975 * R, top], [0.975 * R, top], [inner, top], [inner, zD]], seg, shape);
-      for (let i = 0; i < 8; i++) {
-        const th = PI / 8 + i / 8 * TAU, f = shape ? shape(th) : 1, r = 0.89 * R * f;
-        k.cyl(SL.accent, [Math.cos(th) * r, -Math.sin(th) * r, top + 0.0002], EZ, EX, EY, 0.0009, 0.0003, 6);
-      }
-    } else if (S.bezel === "pave") {
-      k.lathe(SL.bezel, [[0.975 * R, hc], [0.975 * R, top], [0.975 * R, top], [inner, top], [inner, zD]], seg, shape);
-      for (let i = 0; i < 24; i++) {
-        const th = i / 24 * TAU, r = (0.975 * R + inner) / 2, c = [Math.cos(th) * r, -Math.sin(th) * r, top + 0.0006];
-        const a = [Math.cos(th + PI / 4), -Math.sin(th + PI / 4), 0], b = [-a[1], a[0], 0];
-        k.box(SL.accent, c, a, b, EZ, 0.0011, 0.0011, 0.0007);
-      }
-    } else if (S.bezel === "none") {
-      // a smartwatch: the glass runs to the edge — a thin black lip, no bezel
-      k.lathe(SL.dial, [[0.975 * R, hc], [0.95 * R, top], [0.95 * R, top], [inner, zD]], seg, shape);
-    } else if (S.bezel === "chunky") {
-      k.lathe(SL.bezel, [[0.975 * R, hc], [1.03 * R, hc + hb * 0.4], [1.0 * R, top], [0.86 * R, top], [inner, zD]], seg, shape);
-    } else {
-      const lo = S.bezel === "thin" ? 0.4 : (S.bezel === "flat" ? 0.9 : 0.7);
-      k.lathe(SL.bezel, [[0.975 * R, hc], [0.965 * R, hc + hb * lo], [0.93 * R, top], [0.88 * R, top], [inner, zD + 0.0004], [inner, zD]], seg, shape);
-    }
-    // DIAL (or the LCD window / black screen)
-    const dialShape = S.digital ? shape : null;
-    k.lathe(SL.dial, [[inner, zD], [0, zD]], seg, dialShape);   // walked inward: faces up
-    // INDICES
-    const zm = zD + 0.00025;
-    if (S.marks === "baton") {
-      for (let i = 0; i < 12; i++) {
-        const th = i / 12 * TAU, len = Rd * (i % 3 === 0 ? 0.20 : 0.15), rm = Rd * 0.90 - len;
-        if (i === 0) { k.radialBox(SL.marks, -0.035, rm, zm, len, 0.0006, 0.00025); k.radialBox(SL.marks, 0.035, rm, zm, len, 0.0006, 0.00025); }
-        else k.radialBox(SL.marks, th, rm, zm, len, 0.00065, 0.00025);
-      }
-    } else if (S.marks === "dots") {
-      for (let i = 0; i < 12; i++) {
-        const th = i / 12 * TAU;
-        if (i === 0) k.radialBox(SL.marks, 0, Rd * 0.80, zm, 0.0021, 0.0017, 0.0003);
-        else if (i % 3 === 0) k.radialBox(SL.marks, th, Rd * 0.80, zm, 0.0021, 0.0008, 0.0003);
-        else k.cyl(SL.marks, [Math.cos(th) * Rd * 0.83, -Math.sin(th) * Rd * 0.83, zm], EZ, EX, EY, 0.0012, 0.00025, 8);
-      }
-    } else if (S.marks === "field") {
-      for (let i = 0; i < 60; i++) {
-        const th = i / 60 * TAU, hour = i % 5 === 0;
-        k.radialBox(SL.marks, th, Rd * (hour ? 0.84 : 0.925), zm, Rd * (hour ? 0.11 : 0.035), hour ? 0.0006 : 0.00018, 0.0002);
-      }
-    } else if (S.marks === "tapisserie") {
-      // the Royal Oak's waffle: a grid of raised squares, then applied batons
-      const n = 7, step = Rd * 1.3 / n;
-      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-        const x = (i - (n - 1) / 2) * step, y = (j - (n - 1) / 2) * step;
-        if (x * x + y * y > Rd * Rd * 0.55) continue;
-        k.box(SL.dial, [x, y, zD + 0.00012], EX, EY, EZ, step * 0.36, step * 0.36, 0.00012);
-      }
-      for (let i = 0; i < 12; i++) k.radialBox(SL.marks, i / 12 * TAU, Rd * 0.80, zm + 0.0001, Rd * 0.10, 0.0006, 0.0003);
-    } else if (S.marks === "skeleton") {
-      // an open movement: bridges across a dark void, hour dots on the rehaut
-      for (let i = 0; i < 3; i++) k.radialBox(SL.marks, PI / 6 + i * PI / 3, 0, zD + 0.0003, Rd * 0.85, 0.0007, 0.0003);
-      for (let i = 0; i < 12; i++) k.radialBox(SL.marks, i / 12 * TAU, Rd * 0.88, zm, Rd * 0.07, 0.0005, 0.0002);
-    } else if (S.marks === "pave") {
-      for (let i = 0; i < 12; i++) {
-        const th = i / 12 * TAU, r = Rd * 0.80, c = [Math.cos(th) * r, -Math.sin(th) * r, zm + 0.0004];
-        const a = [Math.cos(th + PI / 4), -Math.sin(th + PI / 4), 0], b = [-a[1], a[0], 0];
-        k.box(SL.marks, c, a, b, EZ, 0.0014, 0.0014, 0.0008);
-      }
-    }
-    // Recessed seconds chapter at six. Its bridge and pointer share the
-    // existing animated seconds mesh, keeping the same draw count on wrists.
-    if (style === "bluewater" || style === "repeater") {
-      const x = -Rd * 0.38, r = Rd * 0.292;
-      k.cyl(SL.marks, [x, 0, zD + .00006], EZ, EX, EY, r, .000055, 32);
-      k.cyl(SL.accent, [x, 0, zD + .00014], EZ, EX, EY, r * .91, .000045, 32);
-      if (style === "repeater") {
-        k.cyl(SL.dial, [x, 0, zD + .00021], EZ, EX, EY, r * .84, .00002, 32);
-        // Minute repeater slide on the side opposite the winding crown.
-        k.box(SL.case, [0, R, hc * .48], EX, EY, EZ, .0061, .00065, .00125);
-        for (let i = -3; i <= 3; i++)
-          k.box(SL.bezel, [.0028 + i * .00068, R + .00079, hc * .48], EX, EY, EZ, .00016, .00029, .00133);
-      }
-      for (let i = 0; i < 12; i++) {
-        const a = i * TAU / 12, c = Math.cos(a), s = Math.sin(a);
-        k.box(SL.marks, [x + c * r * .77, s * r * .77, zD + .00028], [c,s,0], [-s,c,0], EZ, .00038, .00012, .00004);
-      }
-    }
-    // LUGS at 12 and 6 (+X / -X). Pair: two horns each side of the strap;
-    // block: one integrated end (resin digitals, the Royal Oak, the RM).
-    const sw = S.strapW / 2;
-    for (let sgn = -1; sgn <= 1; sgn += 2) {
-      const x0 = R * 0.78, x1 = R + 0.0058, cx = sgn * (x0 + x1) / 2, hx = (x1 - x0) / 2;
-      if (S.lugs === "pair") {
-        for (let side = -1; side <= 1; side += 2) {
-          k.box(SL.case, [cx, side * (sw + 0.0012), (hc - 0.0008) / 2 + 0.0012], EX, EY, EZ, hx, 0.0012, (hc - 0.0008) / 2 - 0.0006);
-        }
-      } else {
-        k.box(SL.case, [cx, 0, (hc * 0.7) / 2 + 0.0008], EX, EY, EZ, hx, sw + 0.0014, hc * 0.35 - 0.0004);
-      }
-    }
-    // CROWN at 3 (toward the hand, -Y), or pushers / a smartwatch's crown + button
-    if (S.crown === "crown") {
-      const big = S.bezel === "dive" ? 0.0030 : 0.0024;
-      k.cyl(SL.case, [0, -(R * (shape ? shape(-PI / 2) : 1) + 0.0016), hc * 0.5], [0, -1, 0], EX, EZ, big, 0.0016, 12);
-      if (S.bezel === "dive") {   // crown guards
-        for (let s2 = -1; s2 <= 1; s2 += 2) k.box(SL.case, [s2 * 0.0042, -(R + 0.0010), hc * 0.5], EX, EY, EZ, 0.0011, 0.0014, hc * 0.32);
-      }
-    } else if (S.crown === "buttons") {
-      for (let sx = -1; sx <= 1; sx += 2) for (let sy = -1; sy <= 1; sy += 2) {
-        const yy = sy * (R * (shape ? shape(PI / 2) : 1) + 0.0010);
-        k.box(SL.case, [sx * R * 0.45, yy, hc * 0.5], EX, EY, EZ, 0.0016, 0.0012, 0.0012);
-      }
-    } else if (S.crown === "smart") {
-      const ry = R * shape(-PI / 2) * 0.86;
-      k.cyl(SL.accent, [R * 0.25, -(ry + 0.0015), hc * 0.55], [0, -1, 0], EX, EZ, 0.0028, 0.0015, 14);
-      k.box(SL.accent, [-R * 0.30, -(ry + 0.0005), hc * 0.55], EX, EY, EZ, 0.0038, 0.0008, 0.0013);
-    }
-    return (_headGeo[style] = finish(k, S.m));
+    const k = new Kit(); buildHead(k, style); return (_headGeo[style] = finish(k, STYLES[style].m));
   }
 
   /* ------------------------------------------------------------ the strap
@@ -501,103 +558,157 @@
     }
     return { px, pz, nx, nz, N, L };
   }
-  // one closed band: inner at the path, outer at +t; width w(i) along Y
-  function sweepBand(k, slot, P, yOff, lift, tFn, wFn) {
-    const N = P.N, ids = [[], [], [], [], [], [], [], []];
-    for (let i = 0; i < N; i++) {
-      const t = tFn(i), w = wFn(i) / 2;
-      const ix = P.px[i] + P.nx[i] * lift, iz = P.pz[i] + P.nz[i] * lift;
-      const ox = ix + P.nx[i] * t, oz = iz + P.nz[i] * t;
-      ids[0].push(k.v(ox, yOff - w, oz)); ids[1].push(k.v(ox, yOff + w, oz));   // outer face
-      ids[2].push(k.v(ix, yOff - w, iz)); ids[3].push(k.v(ix, yOff + w, iz));   // inner face
-      ids[4].push(k.v(ix, yOff + w, iz)); ids[5].push(k.v(ox, yOff + w, oz));   // +Y edge
-      ids[6].push(k.v(ix, yOff - w, iz)); ids[7].push(k.v(ox, yOff - w, oz));   // -Y edge
-    }
-    for (let i = 0; i < N; i++) {
-      const j = (i + 1) % N, mx = P.nx[i] + P.nx[j], mz = P.nz[i] + P.nz[j];
-      k.quad(slot, ids[0][i], ids[0][j], ids[1][j], ids[1][i], mx, 0, mz);
-      k.quad(slot, ids[2][i], ids[2][j], ids[3][j], ids[3][i], -mx, 0, -mz);
-      k.quad(slot, ids[4][i], ids[4][j], ids[5][j], ids[5][i], 0, 1, 0);
-      k.quad(slot, ids[6][i], ids[6][j], ids[7][j], ids[7][i], 0, -1, 0);
-    }
-  }
   const _strapGeo = Object.create(null);
   function q4(x) { return Math.round(x * 1e4) / 1e4; }
-  function strapGeometry(style, fit) {
-    const S = STYLES[style], kind = S.strap;
-    const key = kind + "|" + (S.m[SL.strap] === S.m[SL.accent] ? "1|" : "2|") + S.strapW + "|" + q4(fit.a) + "|" + q4(fit.b) + "|" + q4(fit.rc) + "|" + q4(fit.s);
-    if (_strapGeo[key]) return _strapGeo[key];
-    const s = fit.s, k = new Kit();
-    const A = fit.a + CLEAR * s, B = fit.b + CLEAR * s;
-    const metal = kind === "bracelet" || kind === "president";
-    const N = metal ? 96 : 64;
-    const P = loopPath(A, B, fit.rc + CLEAR * s, N);
-    const W = S.strapW * s;
-    const t = (metal ? 0.0034 : (kind === "nylon" ? 0.0016 : (kind === "leather" ? 0.0030 : 0.0034))) * s;
-    // a strap tapers from the lugs (dorsal) toward the buckle (palm)
-    const taper = function (i) { const zn = P.pz[i] / B; return W * (1 - 0.16 * (1 - zn) / 2); };
-    if (metal) {
-      // grooved links; centre row raised (and gold on a two-tone / president)
-      const every = kind === "president" ? 3 : 4;
-      sweepBand(k, SL.strap, P, 0, 0, function (i) { return i % every === 0 ? t * 0.55 : t; }, taper);
-      sweepBand(k, SL.accent, P, 0, t * 0.9, function (i) { return i % every === 0 ? t * 0.08 : t * 0.22; }, function (i) { return taper(i) * (kind === "president" ? 0.36 : 0.30); });
-      // the clasp on the inner wrist
-      k.box(SL.strap, [0, 0, -(B + t + 0.0006 * s)], EX, EY, EZ, 0.013 * s, W * 0.40, 0.0007 * s);
-      // end links filling the lugs
-      for (let sg = -1; sg <= 1; sg += 2) k.box(SL.strap, [sg * (0.0205 * s), 0, B + 0.0022 * s], EX, EY, EZ, 0.004 * s, W * 0.49, 0.0021 * s);
-    } else {
-      sweepBand(k, SL.strap, P, 0, 0, function () { return t; }, taper);
-      // the buckle: a frame on the inner wrist, its tongue, and the keeper loop
-      const zb = -(B + t + 0.0007 * s), bw = W * 0.92 / 2 + 0.0012 * s, bl = 0.0075 * s, bt = 0.0008 * s;
-      const acc = kind === "resin" && style !== "clear" ? SL.strap : SL.accent;
-      k.box(acc, [bl, 0, zb], EX, EY, EZ, 0.0009 * s, bw, bt);
-      k.box(acc, [-bl, 0, zb], EX, EY, EZ, 0.0009 * s, bw, bt);
-      k.box(acc, [0, bw - 0.0009 * s, zb], EX, EY, EZ, bl, 0.0009 * s, bt);
-      k.box(acc, [0, -bw + 0.0009 * s, zb], EX, EY, EZ, bl, 0.0009 * s, bt);
-      k.box(acc, [0, 0, zb], EX, EY, EZ, bl * 0.9, 0.0005 * s, bt * 0.7);
-      k.box(SL.strap, [-0.013 * s, 0, zb + 0.0002 * s], EX, EY, EZ, 0.0022 * s, W * 0.47, 0.0012 * s);   // keeper
+  // the bracelets: how long a link is, the row of pieces across it [from, to, polished, how far it is set back in lengths, height]
+  const BRACELET = {
+    oyster:     { pitch: 0.0062, t: 0.0030, taper: 0.20, row: [[-1, -0.36, 0, 0, 1], [-0.34, 0.34, 1, 0.5, 1.08], [0.36, 1, 0, 0, 1]] },
+    jubilee:    { pitch: 0.0050, t: 0.0028, taper: 0.20, row: [[-1, -0.52, 0, 0, 1], [-0.49, -0.18, 1, 0.5, 1.14], [-0.155, 0.155, 1, 0.5, 1.16], [0.18, 0.49, 1, 0.5, 1.14], [0.52, 1, 0, 0, 1]], round: 1 },
+    president:  { pitch: 0.0050, t: 0.0032, taper: 0.18, row: [[-1, -0.40, 0, 0, 1], [-0.37, 0.37, 1, 0.5, 1.10], [0.40, 1, 0, 0, 1]], round: 1 },
+    integrated: { pitch: 0.0078, t: 0.0032, taper: 0.42, row: [[-1, -0.26, 0, 0, 1], [-0.20, -0.02, 1, 0.5, 0.94], [0.02, 0.20, 1, 0.5, 0.94], [0.26, 1, 0, 0, 1]] },
+  };
+  /* THE WAY A STRAP GOES: tight round the wrist and the two bars between the lugs (a strap pulled over all of it: their hull), so it leaves
+     the case at the case's height and comes down to the skin, as one does. xb: how far out the bars are, zb: how high. */
+  function overBars(P, xb, zb, N) {
+    const pts = []; for (let i = 0; i < P.N; i++) if (P.pz[i] < zb) pts.push([P.px[i], P.pz[i]]); pts.push([xb, zb], [-xb, zb]); pts.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+    const half = function (L) { const h = []; for (const p of L) { while (h.length > 1) { const a = h[h.length - 2], b = h[h.length - 1]; if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) <= 0) h.pop(); else break; } h.push(p); } h.pop(); return h; };
+    const H = half(pts).concat(half(pts.reverse())), acc = [0]; for (let i = 0; i < H.length; i++) { const a = H[i], b = H[(i + 1) % H.length]; acc.push(acc[i] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
+    const L = acc[H.length], o = { N: N, L: L, px: [], pz: [], nx: [], nz: [] }; for (let i = 0, j = 0; i < N; i++) { const d = i / N * L; while (acc[j + 1] < d) j++; const f = (d - acc[j]) / (acc[j + 1] - acc[j] || 1), a = H[j], b = H[(j + 1) % H.length]; o.px.push(a[0] + (b[0] - a[0]) * f); o.pz.push(a[1] + (b[1] - a[1]) * f); }
+    for (let i = 0; i < N; i++) { const a = (i + N - 1) % N, b = (i + 1) % N, tx = o.px[b] - o.px[a], tz = o.pz[b] - o.pz[a], l = Math.hypot(tx, tz) || 1; o.nx.push(tz / l); o.nz.push(-tx / l); }
+    return o;
+  }
+  function buildStrap(k, style, fit) {
+    const S = STYLES[style], kind = S.strap, s = fit.s, A = fit.a + CLEAR * s, B = fit.b + CLEAR * s, link = BRACELET[kind], fine = k.fine, W = S.strapW * s, base = S.m[0];
+    const thick = link ? link.t : kind === "leather" ? 0.0044 : kind === "nylon" ? 0.0013 : kind === "mesh" ? 0.0019 : 0.0038;
+    const P = overBars(loopPath(A, B, fit.rc + CLEAR * s, 96), (S.R * (SHAPES[S.shape] ? SHAPES[S.shape](0) : 1) + 0.0030) * s, B + Math.max(0.0003, S.hc * (kind === "nylon" ? 0.4 : 0.80) - thick) * s, fine ? 72 : k.tiny ? 14 : 26), half = P.L / 2;
+    P.x0 = S.R * 0.66 * s;        // (under the case there is no strap)
+    if (k.tiny) { const f = link ? { f: base === "links" ? "steelB" : FIN[base + "B"] ? base + "B" : base } : { f: base, uv: strapUv(S.tile), plain: PLAIN[S.tile] }; return band(k, P, 0, function () { return thick * s; }, function (l) { return W * (1 - 0.18 * l) / 2; }, function (i) { return Math.min(1, Math.abs(P.px[i]) / A * 0.5 + (P.pz[i] < 0 ? 0.5 : 0)); }, null, f); }
+    // along: 0 at the lugs .. 1 at the buckle (the middle of the back of the wrist to the middle of its inside)
+    let i0 = 0, best = -1e9; for (let i = 0; i < P.N; i++) if (P.pz[i] - Math.abs(P.px[i]) * 1e-3 > best) { best = P.pz[i] - Math.abs(P.px[i]) * 1e-3; i0 = i; }
+    const along = function (i) { const d = Math.abs(i - i0); return Math.min(d, P.N - d) / (P.N / 2); };
+    if (link) {
+      const t = link.t * s, wide = function (l) { return W * (1 - link.taper * Math.min(1, l * 1.1)) / 2; }, cs = S.m[1] === "ice" ? "steel" : base === "links" ? "steel" : base, mid = S.m[2] !== cs && FIN[S.m[2]] && S.m[2] !== "insert" && S.m[2] !== "ice" ? S.m[2] : cs, two = kind === "jubilee" || S.bezel === "fluted" ? mid : cs;
+      if (!fine) {        // (across the shop: three bands, a dark line between them)
+        band(k, P, -0.0002 * s, function () { return t * 0.94; }, wide, along, null, { f: "dark" });
+        for (const r of link.row) if (!(kind === "jubilee" && r[0] > -0.5 && r[0] < -0.1)) { const r1 = kind === "jubilee" && r[0] === -0.155 ? [-0.49, 0.49] : r; k.of(r[2] ? two : cs + "B"); links(k, SL.strap, P, s, t, wide, r1, link, 1, 16); }
+        return;
+      }
+      k.of("dark"); band(k, P, 0.0001 * s, function () { return t * 0.52; }, function (l) { return wide(l) * 0.96; }, along, null, { f: "dark" });
+      for (const r of link.row) { k.of(r[2] ? two : cs + "B"); links(k, SL.strap, P, s, t, wide, r, link, 0, 0, r[2] ? two : cs); if (S.stones && !r[2]) { k.of("ice"); studs(k, SL.accent, P, s, t, wide, r, link); } }
+      // the clasp on the inner wrist, two fine lines across it
+      const zc = -(B + t * 0.62); k.of(cs + "B"); k.block(SL.accent, [0, 0, zc], [-1, 0, 0], EY, [0, 0, -1], 0.0145 * s, wide(1) * 1.03, t * 0.62, 0.0006 * s, cs);
+      k.of("dark"); for (const x of [-0.0128, 0.0128]) k.box(SL.accent, [x * s, 0, zc - t * 0.62], EX, EY, EZ, 0.00012 * s, wide(1) * 0.96, 0.00004 * s);
+      return;
     }
-    const sg = finish(k, S.m);
-    sg._strapKey = key;
-    return (_strapGeo[key] = sg);
+    const uv = strapUv(S.tile), f = { f: base, uv: uv, plain: PLAIN[S.tile] }, steel = S.m[5] === "ink" ? "steelB" : S.m[5], soft = kind === "leather", thin = kind === "nylon" || kind === "mesh";
+    const T = function (l) { return (soft ? 0.0021 + 0.0023 * (1 - Math.min(1, l * 1.25)) : kind === "nylon" ? 0.0013 : kind === "mesh" ? 0.0019 : 0.0026 + 0.0012 * (1 - l)) * s; };
+    const wide = function (l) { return W * (1 - (thin ? 0 : soft ? 0.20 : 0.14) * Math.min(1, l * 1.2)) / 2; };
+    band(k, P, 0, T, wide, along, soft ? [[-1, 0.42], [-0.90, 0.80], [-0.55, 1], [0.55, 1], [0.90, 0.80], [1, 0.42]] : thin ? null : [[-1, 0.70], [-0.88, 1], [0.88, 1], [1, 0.70]], f);
+    if (!fine) return;
+    // THE BUCKLE: a round-cornered frame, its bar, its tongue; the loops that hold the end; the holes
+    const zb = -(B + T(1) + 0.0006 * s), bw = wide(1) + 0.0016 * s, bl = 0.0058 * s, r = 0.00085 * s, frame = [], n = 5;
+    if (kind === "mesh") { k.of(steel + (FIN[steel + "B"] ? "B" : "")); k.block(SL.accent, [0, 0, zb], [-1, 0, 0], EY, [0, 0, -1], 0.0085 * s, bw * 0.98, 0.0010 * s, 0.0004 * s, steel); return; }
+    for (let c = 0; c < 4; c++) for (let i = 0; i <= n; i++) { const a = (c + i / n) * PI / 2, q = 0.0022 * s, cx = (c === 0 || c === 3 ? 1 : -1) * (bl - q), cy = (c < 2 ? 1 : -1) * (bw - q); frame.push([cx + Math.cos(a) * q, cy + Math.sin(a) * q, zb]); }
+    k.of(kind === "resin" && style !== "clear" ? "blackB" : steel); tube(k, SL.accent, frame, r, 6, true);
+    k.box(SL.accent, [-0.0002 * s, 0, zb - 0.0004 * s], EX, EY, EZ, bl * 0.98, 0.0008 * s, 0.0005 * s);
+    k.of(base, uv, PLAIN[S.tile]); for (const x of kind === "nylon" ? [] : [-0.0115, -0.0185]) keeper(k, P, along, x * s, function (l) { return T(l) + 0.0011 * s; }, wide, i0, uv);
+    if (kind === "nylon") { k.of(steel); for (const x of [-0.013, -0.021]) keeper(k, P, along, x * s, function (l) { return T(l) + 0.0011 * s; }, wide, i0, null); }
+    k.of("dark"); for (let h = 0; h < 5; h++) { const at = pathAt(P, i0, 1, half * (0.60 + h * 0.065)); k.cyl(SL.accent, [at.x + at.nx * T(0.7), 0, at.z + at.nz * T(0.7)], [at.nx, 0, at.nz], EY, [-at.nz, 0, at.nx], 0.0007 * s, 0.00006 * s, 6); }
+  }
+  function hid(P, i) { return P.pz[i] > 0 && Math.abs(P.px[i]) < P.x0; }
+  // a point on the loop, `d` along it from the dial's middle, on either side of the wrist (dir)
+  function pathAt(P, i0, dir, d) {
+    const st = P.L / P.N, n = d / st, a = Math.floor(n), f = n - a, i = ((i0 + dir * a) % P.N + P.N) % P.N, j = ((i + dir) % P.N + P.N) % P.N, x = P.nx[i] + (P.nx[j] - P.nx[i]) * f, z = P.nz[i] + (P.nz[j] - P.nz[i]) * f, l = Math.hypot(x, z) || 1;
+    return { x: P.px[i] + (P.px[j] - P.px[i]) * f, z: P.pz[i] + (P.pz[j] - P.pz[i]) * f, nx: x / l, nz: z / l };
+  }
+  /* one closed band round the wrist: its inside on the path (lift off it), tFn(l) thick, wFn(l) half as wide; sec: the shape of its
+     outer face, [across, how thick] from edge to edge */
+  function band(k, P, lift, tFn, wFn, along, sec, f) {
+    const N = P.N, slot = SL.strap, uv = f.uv || null, S5 = sec || [[-1, 1], [1, 1]]; k.of(f.f, null, f.plain);
+    const cols = S5.map(function (q) { const o = []; for (let i = 0; i < N; i++) { const l = along(i), t = lift + tFn(l) * q[1]; o.push(k.v(P.px[i] + P.nx[i] * t, wFn(l) * q[0], P.pz[i] + P.nz[i] * t, uv && uv(q[0], l))); } return o; });
+    const inn = [-1, 1].map(function (e) { const o = []; for (let i = 0; i < N; i++) { const l = along(i); o.push(k.v(P.px[i] + P.nx[i] * lift, wFn(l) * e, P.pz[i] + P.nz[i] * lift, uv && uv(e, l))); } return o; });
+    const edge = [-1, 1].map(function (e, q) { const o = [[], []]; for (let i = 0; i < N; i++) { const l = along(i), t = lift + tFn(l) * S5[q ? S5.length - 1 : 0][1]; o[0].push(k.v(P.px[i] + P.nx[i] * lift, wFn(l) * e, P.pz[i] + P.nz[i] * lift, uv && uv(e, l))); o[1].push(k.v(P.px[i] + P.nx[i] * t, wFn(l) * e, P.pz[i] + P.nz[i] * t, uv && uv(e * 0.98, l))); } return o; });
+    for (let i = 0; i < N; i++) {
+      const j = (i + 1) % N, mx = P.nx[i] + P.nx[j], mz = P.nz[i] + P.nz[j]; if (hid(P, i) && hid(P, j)) continue;
+      for (let c = 0; c + 1 < cols.length; c++) k.quad(slot, cols[c][i], cols[c][j], cols[c + 1][j], cols[c + 1][i], mx, 0, mz);
+      if (k.fine) k.quad(slot, inn[0][i], inn[0][j], inn[1][j], inn[1][i], -mx, 0, -mz);
+      if (!k.tiny) for (let e = 0; e < 2; e++) k.quad(slot, edge[e][0][i], edge[e][0][j], edge[e][1][j], edge[e][1][i], 0, e ? 1 : -1, 0);
+    }
+  }
+  // a row of links: each its own bevelled block, laid along the loop from the lugs down both sides
+  function links(k, slot, P, s, t, wide, r, link, plain, few, pol) {
+    let i0 = 0; for (let i = 0; i < P.N; i++) if (P.pz[i] - Math.abs(P.px[i]) * 1e-3 > P.pz[i0] - Math.abs(P.px[i0]) * 1e-3) i0 = i;
+    const n = few || Math.round(P.L / (link.pitch * s)), st = P.L / n, gap = plain ? 0 : 0.00022 * s, dep = t * r[4];
+    for (let q = 0; q < n; q++) {
+      const d = ((q + r[3]) * st) % P.L, l = Math.min(d, P.L - d) / (P.L / 2); if (l > 0.93 && !plain) continue;       // (the clasp is there)
+      const at = pathAt(P, i0, 1, d), w = wide(l), y0 = r[0] * w, y1 = r[1] * w, hu = st / 2 - gap, hw = plain ? dep * 0.5 : dep * 0.40; if (at.z > 0 && Math.abs(at.x) < P.x0) continue;
+      if (plain) { const tx = -at.nz, tz = at.nx, z = dep * 1.02, V = function (a, y) { return k.v(at.x + at.nx * z + tx * a, y, at.z + at.nz * z + tz * a); }; k.quad(slot, V(-hu * 0.92, y0 + 0.0001 * s), V(hu * 0.92, y0 + 0.0001 * s), V(hu * 0.92, y1 - 0.0001 * s), V(-hu * 0.92, y1 - 0.0001 * s), at.nx, 0, at.nz); continue; }
+      k.block(slot, [at.x + at.nx * (dep - hw), (y0 + y1) / 2, at.z + at.nz * (dep - hw)], [-at.nz, 0, at.nx], EY, [at.nx, 0, at.nz], hu, (y1 - y0) / 2, hw, Math.min(link.round ? hu * 0.46 : 0.0005 * s, hw * 0.8), pol, false);
+    }
+  }
+  function studs(k, slot, P, s, t, wide, r, link) {
+    let i0 = 0; for (let i = 0; i < P.N; i++) if (P.pz[i] - Math.abs(P.px[i]) * 1e-3 > P.pz[i0] - Math.abs(P.px[i0]) * 1e-3) i0 = i;
+    const n = Math.round(P.L / (link.pitch * s)), st = P.L / n;
+    for (let q = 0; q < n; q++) { const d = ((q + r[3]) * st) % P.L, l = Math.min(d, P.L - d) / (P.L / 2); if (l > 0.6 || l < 0.18) continue; const at = pathAt(P, i0, 1, d), w = wide(l), y = (r[0] + r[1]) / 2 * w, R0 = Math.min(st * 0.42, Math.abs(r[1] - r[0]) * w * 0.42); for (const e of [-0.5, 0.5]) k.stone(slot, [at.x + at.nx * t * r[4], y + e * R0 * 1.15, at.z + at.nz * t * r[4]], [-at.nz, 0, at.nx], EY, [at.nx, 0, at.nz], R0 * 0.62, 5); }
+  }
+  // a loop over the strap that holds its end
+  function keeper(k, P, along, x, tFn, wFn, i0, uv) {
+    const at = pathAt(P, i0, 1, P.L / 2 + x), l = 0.97, h = 0.0024 * (uv ? 1 : 0.5) * (P.L / 0.19), w = wFn(l) + 0.0008 * (P.L / 0.19), t = tFn(l), ux = -at.nz, uz = at.nx, sec = [[-w, 0], [-w, t * 0.8], [-w * 0.93, t], [w * 0.93, t], [w, t * 0.8], [w, 0]];
+    const V = function (e, q) { return k.v(at.x + at.nx * q[1] + ux * h * e, q[0], at.z + at.nz * q[1] + uz * h * e, uv && uv(q[0] / w * 0.6, 0.05 + e * 0.02)); };
+    for (let i = 0; i < 5; i++) { const n = [sec[i][1] - sec[i + 1][1], sec[i + 1][0] - sec[i][0]]; k.quad(SL.strap, V(-1, sec[i]), V(1, sec[i]), V(1, sec[i + 1]), V(-1, sec[i + 1]), at.nx * n[1], n[0], at.nz * n[1]); }
+    for (const e of [-1, 1]) for (let i = 0; i < 5; i++) { const q = function (o) { return [o[0] * 0.94, Math.max(0, o[1] - 0.0009)]; }; k.quad(SL.strap, V(e, sec[i]), V(e, sec[i + 1]), V(e, q(sec[i + 1])), V(e, q(sec[i])), ux * e, 0, uz * e); }
+  }
+  // a wire along a flat closed line (z its height)
+  function tube(k, slot, L, r, m) {
+    const n = L.length, rings = L.map(function (p, i) { const a = L[(i + n - 1) % n], b = L[(i + 1) % n], tx = b[0] - a[0], ty = b[1] - a[1], l = Math.hypot(tx, ty) || 1, nx = ty / l, ny = -tx / l, o = []; for (let j = 0; j < m; j++) { const t = j / m * TAU; o.push([k.v(p[0] + nx * Math.cos(t) * r, p[1] + ny * Math.cos(t) * r, p[2] + Math.sin(t) * r), nx * Math.cos(t), ny * Math.cos(t), Math.sin(t)]); } return o; });
+    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = rings[i][j], b = rings[(i + 1) % n][j], c = rings[(i + 1) % n][(j + 1) % m], d = rings[i][(j + 1) % m]; k.quad(slot, a[0], b[0], c[0], d[0], a[1] + d[1], a[2] + d[2], a[3] + d[3]); }
+  }
+  function strapGeometry(style, fit) {
+    const S = STYLES[style];
+    const key = [S.strap, S.tile || "", S.m[0], S.m[1], S.m[2], S.m[5], S.strapW, S.R, q4(fit.a), q4(fit.b), q4(fit.rc), q4(fit.s)].join("|");
+    if (_strapGeo[key]) return _strapGeo[key];
+    const k = new Kit(); buildStrap(k, style, fit); const g = finish(k, S.m); g._strapKey = key;
+    return (_strapGeo[key] = g);
   }
 
-  /* ------------------------------------------------------------ near detail */
+  /* ------------------------------------------------------------ near detail
+     The hands, made as hands are: a ridge down the middle that is light on one side and dark on the other, the glow let into
+     them, a seconds hand with its tail. r: how long, in the dial's radius. */
+  const HANDS = {
+    baton:    { h: [0.52, 0.050, 0.050], m: [0.80, 0.040, 0.040], lume: 0.5 }, broad: { h: [0.52, 0.085, 0.085], m: [0.82, 0.075, 0.075], lume: 0.66, point: 1 },
+    sword:    { h: [0.54, 0.030, 0.080], m: [0.84, 0.024, 0.062], lume: 0.6, point: 1 }, syringe: { h: [0.52, 0.062, 0.062], m: [0.82, 0.050, 0.050], lume: 0.7, point: 2 },
+    dauphine: { h: [0.55, 0.085, 0.085], m: [0.84, 0.065, 0.065], point: 3 }, leaf: { h: [0.55, 0.016, 0.060], m: [0.84, 0.014, 0.044], point: 1 },
+  };
+  function hand(k, slot, Rd, z, q, H, f, lume) {
+    // its outline, tail to tip: half widths at stations along it
+    const L = q[0] * Rd, a = q[1] * Rd, b = q[2] * Rd, T = 0.12 * Rd, ridge = 0.00016, P = H.point === 3 ? [[-T, 0.35 * a], [0.10 * L, a], [L, 0.10 * a]] : H.point === 2 ? [[-T, 0.35 * a], [0.12 * L, 0.35 * a], [0.18 * L, a], [0.72 * L, a], [0.78 * L, 0.30 * a], [L, 0.22 * a]] : H.point === 1 ? [[-T, a * 0.8], [0.06 * L, a * 0.8], [0.62 * L, b], [0.80 * L, b * 0.8], [L, 0.10 * b]] : [[-T, a], [L, a * 0.86]];
+    k.of(f); for (const s of [-1, 1]) { const mid = P.map(function (o) { return k.v(o[0], 0, z + ridge); }), out = P.map(function (o) { return k.v(o[0], s * o[1], z); }), low = P.map(function (o) { return k.v(o[0], s * o[1], z); }), un = P.map(function (o) { return k.v(o[0], s * o[1], z - 0.00012); }); for (let i = 0; i + 1 < P.length; i++) { k.quad(slot, mid[i], mid[i + 1], out[i + 1], out[i], 0, s * 0.5, 1); k.quad(slot, low[i], low[i + 1], un[i + 1], un[i], 0, s, 0); } }
+    if (H.lume && lume) { k.of("lume"); const w = Math.max(a, b) * H.lume, x0 = (H.point === 1 && q[1] < q[2] ? 0.36 : 0.22) * L, x1 = (H.point ? 0.80 : 0.92) * L, z1 = z + ridge + 0.00002; const v = [k.v(x0, -w * 0.8, z1), k.v(x1, -w * 0.72, z1), k.v(x1, w * 0.72, z1), k.v(x0, w * 0.8, z1)]; k.quad(slot, v[0], v[1], v[2], v[3], 0, 0, 1); }
+  }
+  function buildHands(k, style, which, slot) {
+    slot = slot || 0;
+    const S = STYLES[style], Rd = dialRad(S), zD = dialZ(S), H = HANDS[S.hands]; if (!H) return;
+    const dark = S.hand === "blue" || S.hand === "ink" || S.hand === "gold" && S.hands !== "baton";
+    if (which === "hour") { hand(k, slot, Rd, zD + 0.00055, H.h, H, S.hand, !dark); k.of(S.hand === "white" ? "steel" : S.hand); k.cyl(slot, [0, 0, zD + 0.0005], EZ, EX, EY, 0.075 * Rd, 0.00016, k.fine ? 16 : 6); }
+    if (which === "minute") { hand(k, slot, Rd, zD + 0.00090, H.m, H, S.hand, !dark); }
+    if (which === "fourth" && S.fourth) { const z = zD + 0.00038, L = 0.90 * Rd, w = 0.00022; k.of(S.fourth); k.block(slot, [L * 0.42, 0, z], EX, EY, EZ, L * 0.44, w, 0.00006, 0); const V = [k.v(L * 0.84, -0.0011, z + 0.00006), k.v(L, 0, z + 0.00006), k.v(L * 0.84, 0.0011, z + 0.00006)]; k.quad(slot, V[0], V[1], V[2], V[0], 0, 0, 1); }
+    if (which === "second" && S.sec !== "none") {
+      k.of(S.sec); const sub = S.sub, L = sub ? S.sub[1] * Rd * 0.86 : 0.88 * Rd, w = sub ? 0.00012 : 0.00016, z = sub ? zD + 0.0003 : zD + 0.00118, T = sub ? 0.3 * L : 0.26 * L;
+      const V = [k.v(-T, -w * 1.5, z), k.v(L, -w * 0.6, z), k.v(L, w * 0.6, z), k.v(-T, w * 1.5, z)]; k.quad(slot, V[0], V[1], V[2], V[3], 0, 0, 1); k.cyl(slot, [0, 0, z], EZ, EX, EY, sub ? 0.00045 : 0.0008, 0.0001, k.fine ? 12 : 5);
+      if (!sub && k.fine) { k.block(slot, [-T * 0.86, 0, z], EX, EY, EZ, T * 0.16, w * 3.4, 0.00006, 0); if (S.marks === "dots") { k.cyl(slot, [L * 0.70, 0, z], EZ, EX, EY, 0.0010, 0.00008, 14); k.of("lume"); k.cyl(slot, [L * 0.70, 0, z + 0.0001], EZ, EX, EY, 0.0007, 0.00003, 12); } }
+    }
+  }
   const _handGeo = Object.create(null);
   function handGeometries(style) {
     if (_handGeo[style]) return _handGeo[style];
-    const S = STYLES[style], Rd = dialRad(S), zD = dialZ(S), ks = Rd / 0.016;
-    const mk = function (fn) { const k = new Kit(); fn(k); return finish(k); };
-    const out = {
-      hour: mk(function (k) {
-        k.box(0, [Rd * 0.26, 0, zD + 0.0006], EX, EY, EZ, Rd * 0.30, 0.0010 * ks, 0.00015);
-        k.cyl(0, [0, 0, zD + 0.0006], EZ, EX, EY, 0.0016 * ks, 0.00018, 12);
-      }),
-      minute: mk(function (k) {
-        k.box(0, [Rd * 0.40, 0, zD + 0.0010], EX, EY, EZ, Rd * 0.46, 0.0007 * ks, 0.00015);
-      }),
-      second: mk(function (k) {
-        if (style === "bluewater" || style === "repeater") {
-          const r = Rd * .22, z = zD + .00038;
-          if (style === "bluewater") {
-            k.lathe(0, [[r, z - .000035], [r, z], [r * .88, z]], 24);
-            for (let i = 0; i < 3; i++) k.radialBox(0, i * TAU / 3, r * .5, z, r * .47, .00033, .000035);
-          }
-          k.cyl(0, [0, 0, z], EZ, EX, EY, .0007, .00005, 10);
-          k.box(0, [r * .4, 0, z], EX, EY, EZ, r * .69, .00016, .00005);
-          return;
-        }
-        k.box(0, [Rd * 0.34, 0, zD + 0.0014], EX, EY, EZ, Rd * 0.58, 0.00025 * ks, 0.0001);
-        k.cyl(0, [0, 0, zD + 0.0014], EZ, EX, EY, 0.0010 * ks, 0.00015, 10);
-        if (S.bezel === "dive") k.cyl(0, [Rd * 0.66, 0, zD + 0.0014], EZ, EX, EY, 0.0010 * ks, 0.0001, 10);   // the lollipop
-      }),
-      crystal: mk(function (k) {
-        const Rc = S.bezel === "none" ? S.R * 0.95 : S.R * Math.min(0.92, S.dialR + 0.08), top = S.hc + S.hb;
-        const dome = S.bezel === "none" ? 0.0010 : 0.0008;
-        k.lathe(0, [[Rc, top - 0.0002], [Rc * 0.75, top + dome * 0.7], [0, top + dome]], 32, S.bezel === "none" || S.digital ? SHAPES[S.shape] : null);
-      }),
-    };
+    const S = STYLES[style], out = {};
+    for (const w of S.fourth ? ["hour", "minute", "second", "fourth"] : ["hour", "minute", "second"]) { const k = new Kit(); buildHands(k, style, w); if (!k.p.length) { k.v(0, 0, 0); k.list(0).push(0, 0, 0); } out[w] = finish(k); }
+    const c = new Kit(); buildCrystal(c, S); out.crystal = finish(c);
     return (_handGeo[style] = out);
+  }
+  function buildCrystal(k, S, slot) {
+    const none = S.bezel === "none", Rc = none ? S.R * 0.90 : Math.max(dialRad(S) + 0.0003, S.R * Math.min(0.92, S.dialR + 0.045)), top = S.hc + S.hb - (none ? 0 : 0.0005), dome = none ? 0.0003 : S.digital ? 0.0002 : 0.0007;
+    k.of("glass"); k.lathe(slot || 0, [[Rc, top], [Rc * 0.92, top + dome * 0.42], [Rc * 0.6, top + dome * 0.8], [0, top + dome]], 40, none || S.digital || S.shape !== "round" ? SHAPES[S.shape] : null);
   }
   /* SEVEN SEGMENTS. Text reads with 12 o'clock up: text-right = -Y, text-up
      = +X. 4 digits + a colon = 30 quads; an unlit quad collapses to its centre. */
@@ -678,19 +789,10 @@
   }
   const _styleMats = Object.create(null);
   function styleMats(style, fp) {
-    const key = style + (fp ? "|fp" : "");
+    const key = (STYLES[style].glow ? "glow" : "") + (fp ? "|fp" : "");
     if (_styleMats[key]) return _styleMats[key];
-    const M = mats(), S = STYLES[style];
-    const arr = S.m.map(function (n) { const m = M[n] || M.steel; return fp ? fpVariant(m) : m; });
-    const pick = function (n, d) { const m = M[n] || M[d]; return fp ? fpVariant(m) : m; };
-    const out = {
-      arr: arr,
-      hand: [pick(S.hand, "steel")],
-      sec: [pick(S.sec, "secRed")],
-      crystal: [fp ? fpVariant(M.crystal) : M.crystal],
-      seg: pick(S.m[4], "lcdSeg"),
-    };
-    return (_styleMats[key] = out);
+    const M = mats(), of = function (m) { return fp ? fpVariant(m) : m; };
+    return (_styleMats[key] = { arr: [of(M.w), of(M.clear)], hand: [of(M.w)], crystal: [of(M.crystal)], seg: of(STYLES[style].glow ? M.screenSeg : M.lcdSeg) });
   }
 
   /* A STRAP IS FITTED TO ONE FOREARM (its key carries the wrist's section to
@@ -743,9 +845,10 @@
       const H = handGeometries(W.style);
       n.hour = new THREE.Mesh(H.hour, Mt.hand);
       n.minute = new THREE.Mesh(H.minute, Mt.hand);
-      n.second = new THREE.Mesh(H.second, Mt.sec);
-      if (W.style === "bluewater" || W.style === "repeater") n.second.position.x = -dialRad(S) * .38;
+      n.second = new THREE.Mesh(H.second, Mt.hand);
+      if (S.sub) n.second.position.x = -dialRad(S) * S.sub[0];
       grp.add(n.hour, n.minute, n.second);
+      if (S.fourth) { n.fourth = new THREE.Mesh(H.fourth, Mt.hand); grp.add(n.fourth); }
     }
     const cr = new THREE.Mesh(handGeometries(W.style).crystal, Mt.crystal);
     grp.add(cr);
@@ -781,6 +884,7 @@
     }
     n.hour.rotation.z = -((t.h % 12) / 12) * TAU;
     n.minute.rotation.z = -(t.m / 60) * TAU;
+    if (n.fourth) n.fourth.rotation.z = -(t.h / 24) * TAU;        // (once round in a day: the ring outside it has twenty-four)
     const sec = n.sweep ? Math.floor(t.real * 8) / 8 : Math.floor(t.real);
     n.second.rotation.z = -((sec % 60) / 60) * TAU;
   }
@@ -791,9 +895,7 @@
     if (_lumeT > 0 || !_M) return;
     _lumeT = 1;
     const h = gameHours(), night = h >= 20 || h < 6 ? 1 : (h >= 18.5 ? (h - 18.5) / 1.5 : (h < 7 ? 1 - (h - 6) : 0));
-    const ei = 0.08 + 0.85 * Math.max(0, Math.min(1, night));
-    _M.lume.emissiveIntensity = ei;
-    _fpMat.forEach(function (v, m) { if (m === _M.lume) v.emissiveIntensity = ei; });
+    U.night.value = 0.75 * Math.max(0, Math.min(1, night));
   }
 
   /* ------------------------------------------------------------ measuring a wrist
@@ -1290,7 +1392,7 @@
   function shopHands(style) {
     if (_shopHands[style]) return _shopHands[style];
     const H = handGeometries(style), out = {};
-    for (const k of ["hour", "minute", "second"]) { const g = out[k] = H[k].clone(); g._shared = true; CBZ.clock.turn(g, { axis: "z", hands: [[0, g.attributes.position.count, k[0]]] }); }
+    for (const k of ["hour", "minute", "second"]) { const g = out[k] = H[k].clone(); g._shared = true; if (CBZ.clock && CBZ.clock.turn) CBZ.clock.turn(g, { axis: "z", hands: [[0, g.attributes.position.count, k[0]]] }); }
     return (_shopHands[style] = out);
   }
   function display(look, radius, tilt) {
@@ -1306,8 +1408,33 @@
     return inst;
   }
 
+  /* A WATCH FOR SALE, all of it one shape: fastened round nothing (or round its pillow), its face tilted up at who looks down on it,
+     standing on y 0, front +z, metres; its hands at nine past ten, as in every window. far: as seen across the shop.
+     -> { geo, mat: [watch, clear, crystal] } (a group for each it has) */
+  const _shelf = Object.create(null);
+  function shelf(look, far, pillow) {
+    const style = styleKey(look) || "steel", tiny = far === 2, key = style + (tiny ? "|tiny" : far ? "|far" : "") + (pillow ? "|" + pillow : ""), M = mats(); if (_shelf[key]) return _shelf[key];
+    const S = STYLES[style], fit = makeFit(0.030, 0.0265, 0.72), k = new Kit(!far), tilt = 0.62, c = (k.tiny = tiny, Math.cos(tilt)), n = Math.sin(tilt);
+    buildStrap(k, style, fit);
+    if (pillow) { k.of("velvet", null, pillow); cushion(k, 7, fit.a, fit.b, tiny ? 8 : far ? 12 : 28, tiny ? 2 : far ? 3 : 7); }
+    k.up = fit.b + CLEAR; buildHead(k, style);
+    if (tiny) { /* (its hands are too thin to see) */ }
+    else if (S.digital) { if (!far || !S.glow) { k.of(S.glow ? "white" : "ink"); lcdLayout(S).forEach(function (Q) { if (Q.d < 4 && SEG["1009"[Q.d]].indexOf(Q.name) < 0) return; const V = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function (e) { const ty = Q.cy + Q.hy * e[1], tx = Q.cx + Q.hx * e[0] + ty * 0.12; return k.v(ty, -tx, dialZ(S) + 0.00012); }); k.quad(SL.marks, V[0], V[1], V[2], V[3], 0, 0, 1); }); } }
+    else for (const h of [["hour", (10 + 9 / 60) / 12], ["minute", 9 / 60], ["second", 36 / 60], ["fourth", 0.42]]) { const a = -h[1] * TAU; k.turned = [Math.cos(a), Math.sin(a)]; const at = k.p.length / 3; if (far && h[0] === "second") continue; buildHands(k, style, h[0], SL.marks); k.turned = null; if (S.sub && h[0] === "second") for (let i = at; i < k.p.length / 3; i++) k.p[i * 3] -= dialRad(S) * S.sub[0]; }
+    if (!far) buildCrystal(k, S, 6);
+    let lo = 1e9; for (let i = 0; i < k.p.length; i += 3) { const x = k.p[i], y = k.p[i + 1], z = k.p[i + 2]; k.p[i] = -y; k.p[i + 1] = x * c + z * n; k.p[i + 2] = -x * n + z * c; lo = Math.min(lo, k.p[i + 1]); }
+    for (let i = 1; i < k.p.length; i += 3) k.p[i] -= lo;
+    return (_shelf[key] = { geo: finish(k, S.m, 6), mat: [M.w, M.clear, M.crystal], style: style });
+  }
+  // the little pillow it is fastened round
+  function cushion(k, slot, a, b, seg, n) {
+    const w = 0.0275, rows = []; for (let j = 0; j <= n; j++) { const u = j / n * 2 - 1, r = Math.pow(1 - Math.pow(Math.abs(u), 3.2), 0.5) * 0.36 + 0.62; const ring = []; for (let i = 0; i < seg; i++) { const t = i / seg * TAU, cx = Math.cos(t), cz = Math.sin(t), e = 1 / Math.pow(Math.pow(Math.abs(cx), 2.6) + Math.pow(Math.abs(cz), 2.6), 1 / 2.6); ring.push(k.v(cx * e * a * r, u * w, cz * e * b * r)); } rows.push(ring); }
+    for (let j = 0; j < n; j++) for (let i = 0; i < seg; i++) { const q = (i + 1) % seg, t = (i + 0.5) / seg * TAU; k.quad(slot, rows[j][i], rows[j][q], rows[j + 1][q], rows[j + 1][i], Math.cos(t), 0, Math.sin(t)); }
+    for (const j of [0, n]) { const o = k.v(0, j ? w : -w, 0); for (let i = 0; i < seg; i++) k.quad(slot, o, rows[j][i], rows[j][(i + 1) % seg], o, 0, j ? 1 : -1, 0); }
+  }
+
   CBZ.wristwatch = {
-    version: 1,
+    version: 2,
     STYLES: STYLES,
     LOOK_STYLE: LOOK_STYLE,
     forget: forget,
@@ -1319,11 +1446,11 @@
       return r ? r.role : null;
     },
     styleOf: function (rig) { return styleOf(recOf(rig)); },
-    attach: attach, detach: detach, display: display,
+    attach: attach, detach: detach, display: display, shelf: shelf, named: named, whenSheet: whenSheet, coming: function () { mats(); return _sheet === 1; },
     // the measured wrist (either arm) for anything else worn there: { anchor,
     // fit {a, b, s}, pos, quat (X 12 o'clock, Y to the elbow, Z dorsal), sleeve }
     wristPlace: function (rig, right) { try { return rigPlacement(rig, !!right); } catch (e) { return null; } },
     count: function () { return mounted.size; },
-    _test: { sliceSection, makeFit, rigPlacement, buildInstance, setNear, tickInstance, headGeometry, strapGeometry, loopPath, sync, recOf, lcdLayout, setLcd, SEG, gameHours, update },
+    _test: { sliceSection, makeFit, rigPlacement, buildInstance, setNear, tickInstance, headGeometry, strapGeometry, loopPath, sync, recOf, lcdLayout, setLcd, SEG, gameHours, update, sheet: { TILES, STRAPS, SHEET } },
   };
 })();

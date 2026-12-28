@@ -359,7 +359,7 @@
        a diner, a bar   into the kitchen end of the staff's floor, in a lane
                         round the counter
      `clear` (building-local) is floor nothing may stand on. */
-  const REAR = { guns: "plan", pawn: "plan", clothing: "plan", store: "stock", electronics: "stock", hardware: "stock", pharmacy: "stock", gym: "stock", barber: "stock", eyewear: "stock", food: "lane", bar: "lane", liquor: "lane" };
+  const REAR = { guns: "plan", pawn: "plan", clothing: "plan", store: "stock", electronics: "stock", hardware: "stock", pharmacy: "stock", gym: "stock", barber: "stock", eyewear: "stock", shoes: "stock", food: "lane", bar: "lane", liquor: "lane" };
   const REAR_SIDE = { barber: 1, pharmacy: 1, gym: -1 };       // (the other side wall is the trade's own fittings)
   function rear(kind, q, town) {
     const how = REAR[kind], dr = q.localDoor;
@@ -600,6 +600,12 @@
      retail cases down each side wall, long side to the aisle; the feature
      island on the way to the counter; and the crown case inside the
      strongroom, against its rear wall, facing the door. */
+  // where cabinets hang on the wall behind the jeweller's counter (u of each)
+  function wallRun(P) {
+    const um = (P.ua + P.ub) / 2, m0 = Math.max(P.ua + 0.9, um - 3.4), m1 = Math.min(P.gateU - 1.9, um + 1.0), n = Math.min(3, Math.floor((m1 - m0 + 0.1) / 1.55)), o = [];
+    for (let i = 0; i < n; i++) o.push((m0 + m1) / 2 + (i - (n - 1) / 2) * 1.55);
+    return o;
+  }
   function jewelry(P, cx, cz, name) {
     const CW = 1.35, CD = 0.85;
     const at = function (u, v, extra) { const c = { x: cx + P.lx(u, v), z: cz + P.lz(u, v) }; for (const k in extra) c[k] = extra[k]; return c; };
@@ -611,10 +617,15 @@
       const u = s < 0 ? P.ua + 0.1 + CD / 2 : P.ub - 0.1 - CD / 2;
       // a case on a side wall faces into the room: its front is -s along u
       const fx = P.tx * -s, fz = P.tz * -s;
-      for (let i = 0; i < nRow; i++) cases.push(at(u, v0 + i * step, { tier: 0, stock: (i + (s > 0 ? 1 : 0)) % 2, fx: fx, fz: fz }));
+      for (let i = 0; i < nRow; i++) cases.push(at(u, v0 + i * step, { tier: 0, stock: [0, 1, 4, 6, 7, 5][i * 2 + (s > 0 ? 1 : 0)], fx: fx, fz: fz }));
     }
-    const um = (P.ua + P.ub) / 2;
-    cases.push(at(um, Math.min(cFront - 1.9, Math.max(P.wt + 4.2, (P.wt + cFront) / 2 + 0.6)), { tier: 1, stock: 2 }));
+    const um = (P.ua + P.ub) / 2, vm = Math.min(cFront - 1.9, Math.max(P.wt + 4.2, (P.wt + cFront) / 2 + 0.6));
+    cases.push(at(um, vm, { tier: 1, stock: 2 }));
+    // a wide room has more of them either side of it, an aisle round each
+    const more = [4, 6, 5, 7]; let mi = 0;
+    for (let j = 1; j * 3.0 + CW / 2 + 1.25 <= (P.ub - P.ua) / 2 - CD - 0.1 && mi < more.length; j++) for (const s of [-1, 1]) if (mi < more.length) cases.push(at(um + s * j * 3.0, vm, { tier: 1, stock: more[mi++] }));
+    // behind the counter, on the strongroom's wall: the lit cabinets
+    wallRun(P).forEach(function (u, i) { cases.push(at(u, P.SD - 0.19, { tier: 1, wall: true, stock: [6, 0, 4][i % 3], fx: -P.inx, fz: -P.inz })); });
     // the crown case: in the strongroom, off the line of its door
     cases.push(at(Math.max(P.ua + 1.2, Math.min(um - 0.6, P.gateU - 3.4)), P.SD + P.T + P.BD - 0.62, { tier: 2, vault: true, stock: 3 }));
     const a = { x: cx + P.lx(P.ua, P.wt), z: cz + P.lz(P.ua, P.wt) }, c = { x: cx + P.lx(P.ub, P.SD + P.T + P.BD), z: cz + P.lz(P.ub, P.SD + P.T + P.BD) };
@@ -694,8 +705,9 @@
     // behind the counter, on the strongroom's wall: a long mirror in a brass
     // frame, the shop clock, a wall light at each end of the run
     const um = (P.ua + P.ub) / 2, wv = P.SD - 0.004, BRASS = 0xb8963e;
-    const m0 = Math.max(P.ua + 0.9, um - 2.6), m1 = Math.min(P.gateU - 1.9, um + 0.4);
-    if (m1 - m0 > 1.2) {
+    // (where there is room for them the wall has the lit cabinets, city/jewelry.js wallCase: no mirror)
+    const cabs = wallRun(P), m0 = cabs.length ? cabs[0] - 0.75 : Math.max(P.ua + 0.9, um - 2.6), m1 = cabs.length ? cabs[cabs.length - 1] + 0.75 : Math.min(P.gateU - 1.9, um + 0.4);
+    if (!cabs.length && m1 - m0 > 1.2) {
       F.span(B, m0, m1, wv - 0.03, wv, y + 1.12, 1.16, BRASS);
       F.span(B, m0 + 0.05, m1 - 0.05, wv - 0.036, wv - 0.03, y + 1.17, 1.06, 0xc4d0d6);
     }

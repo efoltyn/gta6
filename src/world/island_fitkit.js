@@ -757,20 +757,20 @@
       }
       D.box(Fr, a, d / 2, 0, w, d, 0.85, 0, { solid: true, noVis: true });
     },
-    // the optician's frame wall: the lit white panel and its pegs
+    // where the optician's own frames do not stand (city/storegoods.js puts the real pairs on their ledges): the drawers he keeps
+    // the rest and the lenses in, shallow ones, a brass pull and a label on each, a lit top
     frames: function (D, Fr, a, w, d, o) {
-      D.box(Fr, a, 0.02, 0.85, w, 0.04, 1.6, 0xf2f0ea);
-      D.box(Fr, a, 0.07, 2.45, w, 0.1, 0.06, 0xfff6e4, { glow: true });
-      D.box(Fr, a, d / 2, 0, w, d, 0.85, o.base || 0x3a3a40);
-      D.box(Fr, a, d / 2, 0.85, w + 0.02, d + 0.02, 0.03, 0xe8e4da);
-      // the frame rails, bare (the real pairs stand on the shop's tables and
-      // boards as their own models: city/storegoods.js)
-      const cols = Math.max(1, Math.floor((w - 0.1) / 0.19));
-      for (let r = 0; r < 7; r++) for (let i = 0; i < cols; i++) {
-        const x = a - (w - 0.1) / 2 + (w - 0.1) * (i + 0.5) / cols, y = 1.0 + r * 0.2;
-        D.box(Fr, x, 0.05, y - 0.03, 0.012, 0.06, 0.012, 0xc8ccd2, { nb: true });   // the display peg
+      const body = o.base || 0xe4ddcf, face = 0xf0ebe0, pull = 0xb08d3e, cols = Math.max(1, Math.round(w / 0.42)), rows = 12, cw = (w - 0.04) / cols, h = 0.145;
+      D.box(Fr, a, d / 2, 0, w, d, 2.02, body);
+      D.box(Fr, a, d / 2 + 0.01, 2.02, w + 0.02, d + 0.04, 0.05, 0x8a6a48);
+      D.box(Fr, a, d + 0.012, 1.985, w - 0.06, 0.012, 0.018, 0xfff6e4, { glow: true });
+      for (let r = 0; r < rows; r++) for (let i = 0; i < cols; i++) {
+        const x = a - w / 2 + 0.02 + (i + 0.5) * cw, y = 0.12 + r * (h + 0.008);
+        D.box(Fr, x, d + 0.006, y, cw - 0.012, 0.012, h, face, { nb: true });
+        D.box(Fr, x, d + 0.018, y + h * 0.42, 0.07, 0.014, 0.012, pull, { nb: true });
+        D.box(Fr, x, d + 0.0135, y + h * 0.66, 0.05, 0.003, 0.022, 0xffffff, { nb: true });
       }
-      D.box(Fr, a, d / 2, 0, w, d, 0.9, 0, { solid: true, noVis: true });
+      D.box(Fr, a, d / 2, 0, w, d, 2.0, 0, { solid: true, noVis: true });
     },
     // a handset wall: the dark panel and its cradles
     phones: function (D, Fr, a, w, d, o) {

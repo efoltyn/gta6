@@ -193,7 +193,7 @@
   // ---- WHO STANDS BEHIND IT: his trade's word, and it is his job as well (what he wears goes by it, city/outfits.js)
   const KEEPER = {
     bank: "Teller", pawn: "Pawnbroker", guns: "Gunsmith", jewelry: "Jeweler", bar: "Bartender", barber: "Barber", hospital: "Nurse", food: "Cook", gas: "Clerk", drugs: "Dealer",
-    store: "Grocer", hardware: "Clerk", electronics: "Clerk", eyewear: "Optician", pharmacy: "Pharmacist", clothing: "Clerk", carlot: "Car dealer", chop: "Mechanic", gym: "Trainer",
+    store: "Grocer", hardware: "Clerk", electronics: "Clerk", eyewear: "Optician", shoes: "Clerk", pharmacy: "Pharmacist", clothing: "Clerk", carlot: "Car dealer", chop: "Mechanic", gym: "Trainer",
     casino: "Cashier", realtor: "Realtor", lodging: "Desk clerk", motel: "Desk clerk", raceway: "Race marshal", arena: "Promoter", paintball: "Referee", transit: "Dispatcher",
     cityhall: "Clerk", cityannex: "Clerk", dmv: "Clerk", federal: "Clerk", courthouse: "Court clerk", library: "Librarian", postoffice: "Postal clerk", fire: "Firefighter", airfield: "Dispatcher", racepark: "Bookie",
   };

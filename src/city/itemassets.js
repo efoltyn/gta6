@@ -2162,8 +2162,13 @@
       bx(g, light, 0.002, 0.001, L - 0.050, 0, H + 0.0005, 0.020);                     // the crease
       for (const s of [-1, 1]) bx(g, stitch, 0.060, 0.001, 0.002, s * 0.055, H + 0.0005, -L / 2 + 0.060, 0, s * 0.5, 0);   // the pocket line
     },
-    shoes: function (g, C, name) {
-      const n = String(name || "").toLowerCase();
+    // A real pair (entities/shoepack.js). Until the scans are here, a drawing of one, which nobody keeps (soon).
+    shoes: function (g, C, name, row) {
+      const n = String(name || "").toLowerCase(), K = CBZ.shoepack;
+      const id = K && ((row && row.shoe) || (/jordan|high/.test(n) ? "highs" : /loafer/.test(n) ? "penny" : /dress|oxford|derby/.test(n) ? "oxford" : /boot/.test(n) ? "wheat" : "court"));
+      const pr = id && K.ready() && K.pair(id, LOD < 1);
+      if (pr) { g.add(new THREE.Mesh(pr, K.material())); g.userData.own = 1; return; }
+      if (id && K.coming()) g.userData.soon = 1;
       const dress = /loafer|dress|oxford|derby/.test(n);
       const upper = dress ? S(/loafer/.test(n) ? 0x5a3220 : 0x1a1a1c) : C.sA, trim = dress ? S(0x2a1810) : (/jordan/.test(n) ? S(0xc8262e) : C.sDS);
       const sole = dress ? S(0x2a1d14) : S(0xf4f2ec), mid = dress ? S(0x3a2a1e) : (/jordan/.test(n) ? S(0x1a1a1c) : S(0xd9d6cc));
@@ -2189,8 +2194,8 @@
       }
     },
     glasses: function (g, C, name) {
-      const pair = CBZ.eyewear?.display?.(name, LOD < 1);
-      if (pair) { g.add(pair); return; }
+      const pair = LOD < 1 ? CBZ.eyewear?.shelf?.(name) : CBZ.eyewear?.display?.(name);
+      if (pair) { if (pair.geo) { g.add(new THREE.Mesh(pair.geo, pair.mat)); g.userData.own = 1; } else g.add(pair); return; }
       const n = String(name || "").toLowerCase();
       const frame = C.sA, lens = /retro|clear|frames/.test(n) ? S(0x6a7480) : S(0x101418), metal = S(0xc9a44a);
       const avi = /aviator/.test(n);
@@ -2221,20 +2226,18 @@
       const pend = oc(g, goldL, 0.014, 0, 0.012, R * 0.92 + 0.016); pend.scale.set(1, 0.6, 1.3);
       cy(g, gold, 0.004, 0.004, 0.010, 0, 0.004, -R * 0.92, LZ, 0, 0, 8);               // the clasp
     },
-    watch: function (g, C, name) {
-      const n = String(name || "").toLowerCase();
-      const iced = /iced|diamond/.test(n), gold = /gold|rolex|patek|iced/.test(n) && !/steel|omega|diver/.test(n);
-      const metal = iced ? S(0xe6ecf2) : gold ? S(0xd2a64a) : S(0xb9c0c8), metalD = iced ? S(0xb8c4d0) : gold ? S(0xa07a2a) : S(0x8d949c);
-      const dial = /diver|omega/.test(n) ? S(0x16243a) : iced ? S(0xe8eef6) : gold ? S(0x2a5a3a) : S(0x1d1f23), hand = S(0xf2f0ea);
-      cy(g, metal, 0.021, 0.021, 0.012, 0, 0.012, 0, 0, 0, 0, 24);                   // the case
-      bd(g, metalD, 0.0215, 0.003, 0.0185, 24);                                        // the bezel ring
-      cy(g, dial, 0.0175, 0.0175, 0.001, 0, 0.0185, 0, 0, 0, 0, 24);                  // the dial
-      for (let i = 0; i < 12; i++) { const a = i * TAU / 12; bx(g, hand, 0.0012, 0.0006, 0.0035, Math.sin(a) * 0.0148, 0.0192, Math.cos(a) * 0.0148, 0, a, 0); }
-      live(put(g, gHand("h", 0.0016, 0.0085), hand, 0, 0.0196, 0)); live(put(g, gHand("m", 0.0012, 0.0135), hand, 0, 0.0200, 0));   // the hands
-      cy(g, metalD, 0.0035, 0.0035, 0.004, 0.0235, 0.012, 0, 0, 0, Math.PI / 2, 10);  // the crown
-      for (const s of [-1, 1]) for (let i = 0; i < 6; i++)                              // the bracelet, links lying out
-        bx(g, i % 2 ? metalD : metal, 0.020 - i * 0.0004, 0.0045, 0.0088, 0, 0.0035, s * (0.025 + i * 0.0092));
-      if (iced) for (let i = 0; i < 16; i++) { const a = i * TAU / 16; oc(g, S(0xffffff), 0.0016, Math.sin(a) * 0.0205, 0.0186, Math.cos(a) * 0.0205); }
+    // A real one, fastened round its pillow (entities/watch.js). Until its dial is here nobody keeps it (soon).
+    watch: function (g, C, name, row) {
+      const W = CBZ.wristwatch;
+      if (/compass/i.test(name || "") || !W || !W.shelf) {              // a pocket compass: a brass case, a white card, the needle
+        const brass = S(0xc09a48), dark = S(0x8a6a28), card = S(0xf0ece0), ink = S(0x1c1c20);
+        cy(g, brass, 0.028, 0.026, 0.012, 0, 0.006, 0, 0, 0, 0, 32); bd(g, dark, 0.0275, 0.003, 0.0125, 32); cy(g, card, 0.0245, 0.0245, 0.001, 0, 0.0122, 0, 0, 0, 0, 32);
+        for (let i = 0; i < 16; i++) { const a = i * TAU / 16, q = i % 4 === 0; bx(g, ink, q ? 0.0016 : 0.0008, 0.0004, q ? 0.0055 : 0.003, Math.sin(a) * 0.0205, 0.0129, Math.cos(a) * 0.0205, 0, a, 0); }
+        for (const s of [-1, 1]) put(g, gFlat("needle" + s, [[-0.0030, 0], [0.0030, 0], [0, s * 0.0175]], 0.0008), s < 0 ? S(0xc22820) : S(0x2a3038), 0, 0.0136, 0).rotation.y = 0.5;
+        cy(g, brass, 0.0022, 0.0022, 0.002, 0, 0.0146, 0, 0, 0, 0, 12); to(g, brass, 0.0055, 0.0011, 0, 0.006, -0.0325, LZ, 0, 0);
+        return;
+      }
+      const q = W.shelf(W.named(name, row), LOD < 1, 0x756c5e); g.add(new THREE.Mesh(q.geo, q.mat)); g.userData.own = 1; if (W.coming()) g.userData.soon = 1;
     },
     ring: function (g, C, name) {
       const n = String(name || "").toLowerCase();
@@ -4091,7 +4094,15 @@
   }
   const _bm = new THREE.Matrix4(), _bi = new THREE.Matrix4(), _bn = new THREE.Matrix3(),
         _bv = new THREE.Vector3(), _bw = new THREE.Vector3();
-  function bakeGroup(root) {
+  function bakeGroup(root, flat) {
+    /* AN ASSET THAT IS ONE FINE MESH ALREADY (userData.own: a scanned shoe, a pair of glasses, a watch) is not made over in
+       flat colours: its own geometry stands, and geo.userData.paper() is what it is made of, one material or a list. */
+    if (root.userData.own && !flat) {
+      const o = root.children[0], geo = o.geometry; o.updateMatrix();
+      if (!geo.boundingBox) geo.computeBoundingBox();
+      if (!geo.userData.paper) { const mat = o.material; geo.userData.paper = function () { return mat; }; }
+      geo._shared = true; return geo;
+    }
     root.updateMatrixWorld(true);
     _bi.copy(root.matrixWorld).invert();
     const pos = [], nrm = [], col = [], uvs = [];
@@ -4177,7 +4188,7 @@
     const at = function (f) { const lod0 = LOD; LOD = lod; try { return f(); } finally { LOD = lod0; } };
     const grp = at(function () { return CBZ.itemAsset(name, null, opts); }); if (!grp) return; yield;
     const geo = BAKED.has(k) ? null : at(function () { return bakeGroup(grp); });
-    if (geo) BAKED.set(k, { geo: geo, live: livesOf(grp), kind: grp.userData.itemAsset, name: grp.userData.itemName, hold: holdOf(grp, geo) });
+    if (geo && !grp.userData.soon) BAKED.set(k, { geo: geo, live: livesOf(grp), kind: grp.userData.itemAsset, name: grp.userData.itemName, hold: holdOf(grp, geo) });
   };
   CBZ.itemAssetBaked = function (key, name, row, opts) {
     const k = key || bakeKey(name, opts);
@@ -4190,7 +4201,7 @@
       if (!grp) return null;
       if (!geo) return null;
       e = { geo: geo, live: livesOf(grp), kind: grp.userData.itemAsset, name: grp.userData.itemName, hold: holdOf(grp, geo) };
-      BAKED.set(k, e);
+      if (!grp.userData.soon) BAKED.set(k, e);
     }
     const m = new THREE.Mesh(e.geo, e.geo.userData.paper ? e.geo.userData.paper() : vcMat());
     m.castShadow = true; m.receiveShadow = true;
@@ -4201,7 +4212,7 @@
     return m;
   };
   // for callers that author their own group (systems/resources.js's scrap pile)
-  CBZ.itemAssetBakeGroup = bakeGroup;
+  CBZ.itemAssetBakeGroup = function (root) { return bakeGroup(root, true); };
   CBZ.itemAssetVCMat = vcMat;
 
   // A DROPPED ITEM IS ITS REAL SIZE (2026-09-27 de-slop). This used to be a

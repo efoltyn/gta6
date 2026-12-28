@@ -201,8 +201,9 @@
     Tracksuit:       { value: 180,  tag: "wearable", slot: "outer",   drip: 3 },
     "Cargo Pants":   { value: 70,   tag: "wearable", slot: "bottom",  drip: 2 },
     "Ripped Jeans":  { value: 80,   tag: "wearable", slot: "bottom",  drip: 2 },
-    Sneakers:      { value: 220,  tag: "wearable", slot: "shoes",   drip: 3 },
-    Jordans:         { value: 280,  tag: "wearable", slot: "shoes",   drip: 4 },
+    // `shoe` NAMES THE REAL ONE (entities/shoepack.js): what stands on the shelf, lies in the bag and goes on the feet.
+    Sneakers:      { value: 220,  tag: "wearable", slot: "shoes",   drip: 3, shoe: "court" },
+    Jordans:         { value: 280,  tag: "wearable", slot: "shoes",   drip: 4, shoe: "highs" },
     // `blingLook` NAMES THE LOOK bling.js mounts (its LOOK_SLOT table also
     // decides which body slot it hangs on). Declared here rather than left to
     // bling.js's keyword fallback because a keyword ladder cannot tell a grill
@@ -222,7 +223,7 @@
     "Bomber Jacket": { value: 650,  tag: "wearable", slot: "outer",   drip: 6 },
     "Silk Shirt":    { value: 520,  tag: "wearable", slot: "top",     drip: 6 },
     "Designer Jeans":{ value: 480,  tag: "wearable", slot: "bottom",  drip: 5 },
-    Loafers:         { value: 560,  tag: "wearable", slot: "shoes",   drip: 6 },
+    Loafers:         { value: 560,  tag: "wearable", slot: "shoes",   drip: 6, shoe: "penny" },
     "Designer Shades":{ value: 420, tag: "wearable", slot: "glasses", drip: 5, blingLook: "shadesDesigner" },
     "Fedora":        { value: 380,  tag: "wearable", slot: "hat",     drip: 5, hatLook: "fedora", hatColor: 0x3b3a38 },
     "Designer Jacket": { value: 450, tag: "wearable", slot: "outer", drip: 5 },
@@ -231,7 +232,7 @@
     //   LUXURY — high drip (only a luxury fit reaches VIP_DRIP):
     "Tailored Suit": { value: 4200, tag: "wearable", slot: "outer",   drip: 18 },
     "Velvet Blazer": { value: 3200, tag: "wearable", slot: "outer",   drip: 15 },
-    "Dress Shoes":   { value: 1100, tag: "wearable", slot: "shoes",   drip: 9 },
+    "Dress Shoes":   { value: 1100, tag: "wearable", slot: "shoes",   drip: 9, shoe: "oxford" },
     Rolex:         { value: 2200, tag: "wearable", slot: "watch",   drip: 14, blingLook: "watchGold" },
     "Iced Watch":    { value: 12000,tag: "wearable", slot: "watch",   drip: 24, blingLook: "watchIced" },
     "Iced Chain":    { value: 8500, tag: "wearable", slot: "chain",   drip: 22, blingLook: "chainIced" },
@@ -479,6 +480,14 @@
   jewel("watch_diver", "watch", 9,  8000,  "Diver Watch",        "watchDiver");
   jewel("watch_gold",  "watch", 14, 18000, "Gold Watch",         "watchGold");
   jewel("watch_iced",  "watch", 26, 45000, "Iced-Out Watch",     "watchIced");
+  // (the rest of a watch counter, cheapest first: entities/watch.js makes each, its LOOK_STYLE names them)
+  for (const w of [
+    ["watch_digital", 1, 45, "Digital Watch", "watchDigital"], ["watch_shock", 2, 150, "Shock Watch", "watchSport"], ["watch_field", 3, 260, "Field Watch", "watchField"], ["watch_mesh", 3, 320, "Mesh-Band Watch", "watchMesh"],
+    ["watch_smart", 3, 400, "Smart Watch", "watchSmart"], ["watch_pilot", 4, 640, "Pilot Watch", "watchPilot"], ["watch_black", 6, 1400, "Black-Dial Watch", "watchBlack"], ["watch_chrono", 7, 2900, "Racing Chronograph", "watchChrono"],
+    ["watch_dress", 9, 6800, "Gold Dress Watch", "watchDress"], ["watch_twotone", 9, 7400, "Two-Tone Watch", "watchTwoTone"], ["watch_blue", 9, 8600, "Blue Diver Watch", "watchBlue"], ["watch_tank", 10, 9200, "Gold Rectangle Watch", "watchTank"],
+    ["watch_gmt", 10, 9800, "Dual-Time Watch", "watchGMT"], ["watch_moon", 12, 14500, "Moonphase Watch", "watchMoon"], ["watch_thin", 16, 28000, "Thin Gold Watch", "watchPatek"], ["watch_octagon", 17, 32000, "Octagon Steel Watch", "watchAP"],
+    ["watch_tonneau", 22, 95000, "Skeleton Racer Watch", "watchRM"],
+  ]) jewel(w[0], "watch", w[1], w[2], w[3], w[4]);
   jewel("watch_repeater", "watch", 53, 3200000, "Imperial Minute Repeater", "watchRepeater");
   jewel("watch_bluewater", "watch", 46, 1800000, "Bluewater Tourbillon", "watchBluewater");
   jewel("chain_regent", "chain", 51, 2700000, "Regent Diamond Collar", "chainRegent");
@@ -511,6 +520,14 @@
     ["Flare Wraps","flare",245,3], ["Ice Wraps","ice",195,3],
     ["Ski Goggles","alpine",135,2], ["Aurora Goggles","aurora",250,3], ["Glacier Goggles","glacier",390,4],
   ];
+  // THE REST OF THE SHOE SHOP: each a scan of a shoe that was made (entities/shoepack.js)
+  const cobbler = [
+    ["Canvas Lows","canvas",75,1], ["Black Canvas Lows","canvas-black",75,1], ["Slip-Ons","slipon",85,1], ["Black Slip-Ons","slipon-black",85,1],
+    ["Runners","runner",160,2], ["Blue Runners","runner-blue",160,2], ["Boat Shoes","deck",180,3], ["Work Boots","wheat",210,2],
+    ["Suede Chukkas","chukka",230,3], ["High-Tops","blackhi",240,3], ["Lace-Up Boots","lace",320,4], ["Ankle Boots","ankle",340,4],
+    ["Suede Heels","heel",420,5], ["Black Heels","heel-black",420,5], ["Tassel Loafers","tassel",620,6], ["Wingtips","wingtip",780,7],
+  ];
+  for (const [name,shoe,value,drip] of cobbler) ITEMS[name] = {value, drip, tag:"wearable",slot:"shoes",shoe};
   for (const [name,id,value,drip] of optical) ITEMS[name] = {value, drip, tag:"wearable",slot:"glasses",blingLook:"shades_"+id};
 
   const SHOP_STOCK = {
@@ -519,11 +536,11 @@
     pawn:        ["Electric Guitar", "Acoustic Guitar", "Camera", "Game Console", "Boombox", "Phone", "Laptop", "Power Drill", "Binoculars", "Knife", "Sword", "Lockpick", "Crowbar"],
     // the boutique: streetwear → designer → luxury, every wearable slot covered.
     clothing:    ["Indigo Chore Coat", "Cream Varsity Jacket", "Wine Dress", "Sand Linen Suit", "Forest Tweed Suit", "Slate Chalk-Stripe Suit", "Ivory Waistcoat Suit", "Plum Velvet Tuxedo", "Ivory Peak Tuxedo",
-                  "Snapback", "Beanie", "Hoodie", "Tee", "Tracksuit", "Cargo Pants", "Ripped Jeans", "Sneakers", "Jordans", "Sunglasses",
+                  "Snapback", "Beanie", "Hoodie", "Tee", "Tracksuit", "Cargo Pants", "Ripped Jeans", "Sneakers", "Jordans", "Canvas Lows", "Slip-Ons", "High-Tops", "Work Boots", "Suede Chukkas", "Sunglasses",
                   "Bomber Jacket", "Silk Shirt", "Designer Jeans", "Loafers", "Designer Shades", "Fedora", "Designer Jacket",
-                  "Tailored Suit", "Velvet Blazer", "Dress Shoes"],
+                  "Tailored Suit", "Velvet Blazer", "Dress Shoes", "Wingtips", "Suede Heels", "Ankle Boots"],
     boutique:    ["Plum Velvet Tuxedo", "Ivory Peak Tuxedo", "Slate Chalk-Stripe Suit", "Ivory Waistcoat Suit", "Wine Dress", "Silk Shirt", "Designer Jeans", "Bomber Jacket", "Loafers", "Designer Shades", "Fedora",
-                  "Tailored Suit", "Velvet Blazer", "Dress Shoes", "Fur"],
+                  "Tailored Suit", "Velvet Blazer", "Dress Shoes", "Wingtips", "Tassel Loafers", "Suede Heels", "Black Heels", "Ankle Boots", "Fur"],
     // THE SHELVED TRADES. Order is the counter menu's order (it lists the
     // first nine the shelves are NOT already standing) and the shelf planner's
     // priority (city/storegoods.js): the hot food first (the counter warmer),
@@ -542,7 +559,7 @@
                   "Pickaxe", "Shovel", "Ladder", "Snowboard", "Gas Can", "Motor Oil", "First Aid Kit"],
     electronics: ["Phone", "Laptop", "Burner Phone", "Phone Charger", "Batteries", "Camera", "Scout Drone", "FPV Drone", "Game Console", "Speakers",
                   "Boombox", "Flat TV"],
-    gym:         ["Water", "Energy Drink", "Banana", "Tee", "Tracksuit", "Sneakers", "Beach Towel"],
+    gym:         ["Water", "Energy Drink", "Banana", "Tee", "Tracksuit", "Sneakers", "Runners", "Blue Runners", "Beach Towel"],
     // the chemist's: the medicine first (the dispensary), first aid, then the
     // drugstore's front of shop
     pharmacy:    ["Painkillers", "Bandage", "First Aid Kit", "Medkit", "Shampoo", "Comb", "Sunscreen", "Water", "Soda", "Candy Bar",
@@ -551,6 +568,8 @@
     // SHADES — the sunglass store. Everything it sells is a real pair of
     // glasses that goes on your face (slot "glasses"), cheapest first.
     eyewear:     ["Retro Frames", "Sunglasses", "Sport Wraps", "Aviators", "Designer Shades", ...optical.map(q=>q[0])].sort((a,b)=>ITEMS[a].value-ITEMS[b].value),
+    // every shoe there is, cheapest first
+    shoes:       ["Sneakers", "Jordans", "Loafers", "Dress Shoes", ...cobbler.map(q=>q[0])].sort((a,b)=>ITEMS[a].value-ITEMS[b].value),
     // a private firm's front office. A sheriff's or a marshal's is the law's
     // own and sells nothing (city/trades.js)
     security:    ["Body Armor", "Baton", "Flashlight", "Handcuffs", "Deadbolt", "Steel Door"],

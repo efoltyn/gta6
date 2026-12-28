@@ -349,7 +349,33 @@
      the ankle, and in a stirrup it came out through the leather behind his calf. */
   for (const k of Object.keys(STYLES)) if (STYLES[k].shaft && STYLES[k].shaft[0] > 1.6 && !STYLES[k].crumple) STYLES[k + "_under"] = Object.assign({}, STYLES[k], { shaft: [1.12, 0.45, 0.33], scallop: 0, tabs: false, hem: 0.90 }, STYLES[k].art ? { art: Object.assign({}, STYLES[k].art, { rows: [], inlay: undefined }) } : null);
   const under = (style, rec) => (rec && rec.chaps && CBZ.chaps && CBZ.chaps.closed(rec.chaps) && STYLES[style + "_under"] ? style + "_under" : style);
+  /* REAL SHOES (entities/shoepack.js: scans, a photograph each). Near, the style is that shoe, one mesh and one
+     picture, and a foot in it where a leg is bare; far off and until the pack is here it is `base`, drawn in the
+     shoe's own colours (hue, sole). kx, ky: wider and higher than the scan by so much. */
+  const real = (id, base, hue, sole, more) => { STYLES["real_" + id] = Object.assign({}, STYLES[base], { scan: id, base: base, hue: hue, sole: Object.assign({}, STYLES[base].sole, { color: sole }), kx: 1.12, ky: 1.08, tuck: false }, more); };
+  const LOW = { hem: 0.70, fall: 0.62, over: 84 }, BOOT = { hem: 0.96, fall: 0.82, over: 84, flex: [-0.20, 0.40] };
+  real("court", "sneaker", 0xe9e8e4, 0xe6e6e8, LOW); real("canvas", "sneaker", 0xe6e6e0, 0xd9dde2, LOW); real("canvas-black", "sneaker", 0x232326, 0xd9dde2, LOW);
+  real("runner", "sneaker", 0x5f5b58, 0xd9d2cc, LOW); real("runner-blue", "sneaker", 0x5b5d63, 0xcfd3da, LOW);
+  real("highs", "sneaker", 0xb5202a, 0xe0e0e2, BOOT); real("blackhi", "sneaker", 0x35373a, 0xe2e4e4, BOOT);
+  real("slipon", "slipon", 0xa8492f, 0xd9d2bd, LOW); real("slipon-black", "slipon", 0x222226, 0xd9d2bd, LOW); real("deck", "loafer", 0x3c3c4a, 0xcfcac0, LOW);
+  real("penny", "loafer", 0x2a2d30, 0x1f2226, LOW); real("tassel", "loafer", 0x45403c, 0x23272a, LOW); real("oxford", "oxford", 0x231f1d, 0x201915, LOW); real("wingtip", "oxford", 0x4d3a32, 0xb4562a, LOW);
+  real("chukka", "oxford", 0x9a7f55, 0x8a6a4c, BOOT); real("wheat", "work", 0xb98046, 0xb09067, BOOT); real("lace", "combat", 0x33362f, 0x2a2c28, BOOT);
+  real("heel", "court", 0x9c2a72, 0xa86a94, { kx: 1.05, ky: 0.84, hem: 0.72, fall: 0.66, open: true }); real("heel-black", "court", 0x1f1d22, 0x2a272e, { kx: 1.05, ky: 0.84, hem: 0.72, fall: 0.66, open: true }); real("ankle", "work", 0x9a6a38, 0x9c8063, Object.assign({}, BOOT, { kx: 1.10, ky: 0.88 }));
   for (const k in STYLES) STYLES[k].id = k;
+  // which of them one who wears `style` in this colour has on (h: his own number, 0..1)
+  function realOf(style, hex, h) {
+    if (!CBZ.shoepack || CBZ.CONFIG && CBZ.CONFIG.REAL_SHOES === false) return style;
+    const r = (hex >> 16 & 255) / 255, g = (hex >> 8 & 255) / 255, b = (hex & 255) / 255, hi = Math.max(r, g, b), lo = Math.min(r, g, b), sat = hi ? (hi - lo) / hi : 0, L = 0.3 * r + 0.59 * g + 0.11 * b, warm = r > b * 1.12, of = (...a) => "real_" + a[Math.min(a.length - 1, Math.floor(h * a.length))];
+    switch (style) {
+      case "sneaker": return sat > 0.45 && L > 0.12 ? (r > b && r > g * 1.6 ? of("highs", "slipon") : b > r ? of("runner-blue") : of("chukka", "wheat")) : L > 0.62 ? of("court", "canvas", "court", "highs", "canvas") : L > 0.28 ? of("runner", "runner-blue", "deck") : of("canvas-black", "blackhi", "runner", "canvas-black", "slipon-black", "blackhi");
+      case "work": return L < 0.14 && h < 0.6 ? "real_lace" : of("wheat", "chukka", "wheat");
+      case "oxford": return warm && sat > 0.3 && L > 0.12 || L > 0.2 ? "real_wingtip" : "real_oxford";
+      case "loafer": return L > 0.3 ? "real_deck" : of("penny", "tassel");
+      case "court": return sat > 0.4 && L > 0.12 && r > g ? "real_heel" : L < 0.3 ? "real_heel-black" : style;
+      case "slipon": return sat > 0.45 && r > b ? "real_slipon" : L < 0.35 ? "real_slipon-black" : style;
+    }
+    return style;
+  }
   /* A FOOT OF EACH KIND: who has one boot, and who found the other in a bin.
      [right, left], each a style and the colour it has instead of the outfit's
      ("skin": his own, and the ground's). */
@@ -663,6 +689,11 @@
   function geometry(style, lod, side) {
     const st = STYLES[style] || STYLES.sneaker;
     lod = lod >= 2 ? 2 : 1;
+    if (st.scan) {
+      const near = lod < 2 && CBZ.shoepack && CBZ.shoepack.ready(), key = st.id + (near ? "|near|" : "|far|") + (side < 0 ? -1 : 1); if (GEO[key]) return GEO[key];
+      const G = near ? CBZ.shoepack.worn(st.scan, side < 0 ? -1 : 1, st.kx, st.ky) : null, B = G ? null : geometry(st.base, 2, side);
+      return (GEO[key] = G ? { upper: G.upper, trim: null, trimColor: 0, skin: G.foot, photo: true } : { upper: B.upper, trim: B.trim, trimColor: st.sole.color, skin: null });
+    }
     side = st.foot != null ? (side < 0 ? -1 : 1) : 0;
     const key = st.id + "|" + lod + "|" + side;
     return GEO[key] || (GEO[key] = st.foot != null ? buildOpen(st, lod, side) : buildShoe(st, lod));
@@ -679,6 +710,16 @@
     if (!a) { a = m.userData.art = new THREE.Mesh(G.art, CBZ.wornKit ? CBZ.wornKit.material(true, null) : new THREE.MeshLambertMaterial({ vertexColors: true })); a.name = "shoe_art"; a.receiveShadow = true; m.add(a); }
     a.geometry = G.art; a.visible = true;
   }
+  /* A real shoe is the colour it is: its photograph near, its own hue far off, whatever the outfit paints
+     (world/materials.js paintMesh asks here first: userData.scan). */
+  function paint(m, hex) {
+    const st = STYLES[m.userData.shoeStyle]; if (!st || !st.scan) return false;
+    if (hex != null) m.userData.asked = hex;
+    m.material = m.geometry.userData.shoe ? CBZ.shoepack.material() : trimMat(st.hue); return true;
+  }
+  // (put on before the pack was here: it is put on again)
+  let bare = null; const RIG = new WeakMap();
+  function later(rig) { if (!CBZ.shoepack || !CBZ.shoepack.coming()) return; if (!bare) { bare = new Set(); CBZ.shoepack.whenReady(() => { const L = bare; bare = null; for (const r of L) { r._fw.lod = 0; setLod(r, r._fwLod || 1); } }); } bare.add(rig); }
   /* Put `style` on a leg character.js built (leg.userData.foot is the ankle
      pivot group, foot.userData.dims its size). Reuses the slot mesh if there
      is one, so skinSlots.shoes / leg.userData.cap keep their identity. */
@@ -699,24 +740,33 @@
     } else m.geometry = G.upper;
     m.scale.set(d.W, d.H, d.D);
     m.position.set(0, -ANKLE_Y * d.H, -ANKLE_Z * d.D);
-    m.userData.shoeStyle = st.id;
+    m.userData.shoeStyle = st.id; m.userData.scan = !!st.scan;
+    if (st.scan) paint(m); else if (m.material && m.material.name === "shoes") m.material = trimMat(m.userData.asked != null ? m.userData.asked : color);
     m.userData.shoeSide = side;
+    m.userData.skinHex = skin;
     // children: the sole unit (its own colour) and a sandal's bare foot (skin)
     let tr = m.userData.trim, sk = m.userData.skinFoot;
     if (G.trim) {
       if (!tr) { tr = new THREE.Mesh(G.trim, trimMat(G.trimColor)); tr.name = "shoe_sole"; tr.castShadow = false; tr.receiveShadow = true; m.add(tr); m.userData.trim = tr; }
       tr.geometry = G.trim; tr.material = trimMat(G.trimColor); tr.visible = true;
     } else if (tr) tr.visible = false;
-    if (G.skin) {
-      if (!sk) { sk = new THREE.Mesh(G.skin, trimMat(skin)); sk.name = "shoe_foot"; sk.castShadow = false; sk.receiveShadow = true; m.add(sk); m.userData.skinFoot = sk; }
-      sk.geometry = G.skin; sk.material = trimMat(skin); sk.visible = true;
+    if (G.skin && !(G.photo && !bareIn(leg))) {
+      dressFoot(m, G.skin, skin);
     } else if (sk) sk.visible = false;
     artOn(m, G);
+    if (st.scan && lod < 2 && !G.photo) { const r = RIG.get(foot); if (r) later(r); }
     foot.userData.flex = st.flex.slice();
     foot.userData.style = st.id;
     shin(leg);
     return m;
   }
+  function dressFoot(m, geo, skin) {
+    if (!geo) return; let sk = m.userData.skinFoot;
+    if (!sk) { sk = new THREE.Mesh(geo, trimMat(skin)); sk.name = "shoe_foot"; sk.castShadow = false; sk.receiveShadow = true; m.add(sk); m.userData.skinFoot = sk; }
+    sk.geometry = geo; sk.material = trimMat(skin); sk.visible = true;
+  }
+  // does one see a foot in it: a bare shin, a stocking. (A trouser hangs over the opening)
+  function bareIn(leg) { const f = leg.userData.foot, S = f && STYLES[f.userData.style], l = leg.userData.lower, s = l && l.userData.limb; return !s || !!(S && S.open) || s.variant === "bare" || s.as === "hose"; }
   // WHERE THE LEG ENDS: bare skin at the ankle pivot, a trouser leg at this style's hem (inside a
   // boot, close to the ankle over a low shoe), one that hangs on the laces and behind the heel (fall, over)
   function shin(leg) {
@@ -726,6 +776,8 @@
     const d = foot.userData.dims, endY = spec.variant === "bare" || hose ? ANKLE_Y : hangs ? st.fall : st.hem;          // unit y above the sole
     if (CBZ.humanLegCut) CBZ.humanLegCut(leg, { tuck: !!st.tuck, over: hangs ? st.over : 0 });
     CBZ.humanSetShinEnd(leg, -(d.sole + endY * d.H));
+    const m = leg.userData.cap, sk = m && m.userData.skinFoot;      // (a trouser leg turned up, or changed for shorts)
+    if (st.scan && m && m.geometry.userData.shoe) { const G = geometry(st.id, 1, m.userData.shoeSide).skin; if (G && bareIn(leg)) dressFoot(m, G, m.userData.skinHex); else if (sk) sk.visible = false; }
   }
 
   /* WHO WEARS WHAT. `rec` = an outfit record (city/outfits.js CAT, the prison
@@ -791,22 +843,35 @@
   }
 
   function sideOf(leg) { return leg && leg.position && leg.position.x < 0 ? 1 : -1; }   // the big toe points to the body's midline
+  // his own (bought) shoes, or what goes with the outfit, and of those the real one
+  function choose(rig, rec, c) {
+    const own = rig._fw.own; if (own && STYLES[own] && !(rec && (rec.kit || rec.camo))) return own;
+    const s = under(styleFor(c, rec, rig), rec), n = ((c.shoes | 0) * 31 + (c.legs | 0) * 7 + (c.torso | 0) + (c.skin | 0) * 3) | 0;
+    return realOf(s, c.shoes != null ? c.shoes : 0x2b2b2b, hash01(n, 11));
+  }
+  /* THE SHOES HE BOUGHT: `id` one of shoepack's (null: off again), over whatever the outfit has for the feet. */
+  function own(rig, id) {
+    if (!rig || !rig._fw) return; const s = id && STYLES["real_" + id] ? "real_" + id : null; if ((rig._fw.own || null) === s) return;
+    rig._fw.own = s; const c = rig._fw.c || { shoes: 0x2b2b2b, skin: rig._fw.skin }; rig._fw.style = null; restyle(rig, rig._fw.rec, c);
+    for (const leg of [rig.parts.ll, rig.parts.rl]) if (leg.userData.cap && CBZ.paintMesh) CBZ.paintMesh(leg.userData.cap, c.shoes != null ? c.shoes : 0x2b2b2b);
+  }
   // build-time: character.js calls this per rig
   function dress(rig, c) {
     if (!rig || !rig.parts) return;
     const skin = c.skin != null ? c.skin : 0xc99b80;
     rig._fw = { skin, style: null, lod: rig.parts.ll.userData.foot?.userData.lod || 1 };
     if (c.shoes == null) return;
-    const style = styleFor(c, null, rig);
+    const style = choose(rig, null, c);
     rig._fw.style = style;
-    for (const leg of [rig.parts.ll, rig.parts.rl]) fit(leg, style, c.shoes, skin, sideOf(leg));
+    for (const leg of [rig.parts.ll, rig.parts.rl]) { if (leg.userData.foot) RIG.set(leg.userData.foot, rig); fit(leg, style, c.shoes, skin, sideOf(leg)); }
     rig.skinSlots.shoes = [rig.parts.ll.userData.cap, rig.parts.rl.userData.cap].filter(Boolean);
   }
   // the wardrobe dressed this body: the right shoe for the job
   function restyle(rig, rec, colors) {
     if (!rig || !rig.parts || !rig._fw) return false;
     const c = colors || (rec && rec.colors) || {};
-    const style = under(styleFor(c, rec, rig), rec);
+    rig._fw.rec = rec || null; rig._fw.c = c;
+    const style = choose(rig, rec, c);
     if (style === rig._fw.style) return false;
     rig._fw.style = style;
     for (const leg of [rig.parts.ll, rig.parts.rl]) {
@@ -823,17 +888,23 @@
   }
   function setLod(rig, lod) {
     if (!rig || !rig._fw || !rig._fw.style) return;
-    lod = lod >= 2 ? 2 : 1;
+    lod = lod >= 2 ? 2 : 1; rig._fwLod = lod;
     if (rig._fw.lod === lod) return;
     rig._fw.lod = lod;
     for (const leg of [rig.parts.ll, rig.parts.rl]) {
       const foot = leg.userData.foot, m = leg.userData.cap;
       if (!foot || !m) continue;
       foot.userData.lod = lod;
-      const G = geometry(legStyle(rig._fw.style, leg), lod, sideOf(leg));
+      const id = legStyle(rig._fw.style, leg), G = geometry(id, lod, sideOf(leg)), tr = m.userData.trim, sk = m.userData.skinFoot;
       m.geometry = G.upper;
-      if (m.userData.trim && G.trim) m.userData.trim.geometry = G.trim;
-      if (m.userData.skinFoot && G.skin) m.userData.skinFoot.geometry = G.skin;
+      if (STYLES[id] && STYLES[id].scan) {
+        paint(m); if (lod < 2 && !G.photo) later(rig);
+        if (G.trim) { if (tr) { tr.geometry = G.trim; tr.material = trimMat(G.trimColor); tr.visible = true; } else fit(leg, id, m.userData.asked || 0, rig._fw.skin, sideOf(leg)); } else if (tr) tr.visible = false;
+        if (G.skin && bareIn(leg)) dressFoot(m, G.skin, rig._fw.skin); else if (sk) sk.visible = false;
+        continue;
+      }
+      if (tr && G.trim) tr.geometry = G.trim;
+      if (sk && G.skin) sk.geometry = G.skin;
       artOn(m, G);
     }
   }
@@ -841,7 +912,7 @@
   CBZ.footwear = {
     version: 1,
     STYLES, ANKLE_Y, ANKLE_Z,
-    geometry, fit, shin, dress, restyle, eachFoot, ODD, styleFor, lod: setLod,
+    geometry, fit, shin, dress, restyle, own, paint, realOf, eachFoot, ODD, styleFor, lod: setLod,
     styles: function () { return Object.keys(STYLES).filter((k) => !/_under$/.test(k)); },
   };
 })();

@@ -109,6 +109,7 @@
           { name: "TICKER ELECTRONICS", storeys: 2, color: 0x40566a, shopKind: "electronics", opts: RET, lotKind: "shop", w: 2 },
           { name: "EXCHANGE FITNESS", storeys: 2, color: 0x4a5a52, shopKind: "gym", opts: RET, lotKind: "shop", w: 1 },
           { name: "MERIDIAN OPTICS", storeys: 1, color: 0x3a4450, shopKind: "eyewear", opts: RET, lotKind: "shop", w: 1 },
+          { name: "WELT & LAST SHOES", storeys: 2, color: 0x6a5140, shopKind: "shoes", opts: RET, lotKind: "shop", w: 1 },
           { name: "THE BOARDROOM BAR", storeys: 2, color: 0x5a4636, shopKind: "bar", opts: RET, lotKind: "shop", w: 1 },
         ],
         residential: [
