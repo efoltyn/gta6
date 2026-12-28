@@ -447,7 +447,7 @@
       "#endif\n";
     THREE.ShaderChunk.fog_pars_fragment = parsF +
       "\n#ifdef USE_FOG\n  varying float cbzFogY;\n  varying float cbzFogRaw;\n" +
-       "  varying vec3 cbzFogV;\n  uniform float cbzUwAniso;\n  uniform float cbzUwSil;\n  uniform vec4 cbzUwLit;\n  uniform vec4 cbzFarAir;\n  uniform vec4 cbzFogU;\n#endif\n";
+       "  varying vec3 cbzFogV;\n  uniform float cbzUwAniso;\n  uniform float cbzUwSil;\n  uniform vec4 cbzUwLit;\n  uniform vec4 cbzFarAir;\n  uniform vec4 cbzFogU;\n  uniform float cbzCityAir;\n#endif\n";
 
     const H = Math.max(1, +CBZ.CONFIG.RENDER_FOG_HEIGHT || 110);
     fogHeightH = H;
@@ -562,8 +562,10 @@
          then this is not even entered: every other frame in the game is bit
          for bit what it was. Never under water (a short fog is the water
          column's). */
+      "  #ifdef FOG_EXP2",
+      "  const float cbzTailOn = 0.0;",
+      "  #else",
       "  float cbzTailOn = ( cbzFarAir.y > 0.0 && fogFar >= 2000.0 ) ? 1.0 : 0.0;",
-      "  #ifndef FOG_EXP2",
       "  if ( cbzTailOn > 0.5 ) {",
       "    float cbzTd1 = mix( fogNear, fogFar, cbzFarAir.x );",
       "    float cbzTa = smoothstep( fogNear, fogFar, cbzTd1 );",
@@ -739,6 +741,28 @@
     } else {
       body.push("  vec3 cbzFogCol = fogColor;");
     }
+    // Street fog begins 54% of the way to the visibility limit. Until
+    // then a facade six blocks away had the same contrast as one nearby.
+    // Fill that gap in metres, independent of FOV, quality and draw range.
+    // Scaled surfaces already carry terrain_overhaul's 7.5 km extinction
+    // in linear light (metro fog scale .10 leaves .90 x 7500 = 6750).
+    // Subtract its first-order contribution so the extra
+    // veil falls to zero before the distant metro and hills take over.
+    // The existing height coefficient clears a downward view from a plane.
+    // Leave the final horizon mix last so it still joins the dome exactly.
+    if (wantHeight) body.push(
+      "#if defined( LAMBERT ) || defined( PHONG ) || defined( STANDARD ) || defined( TOON )",
+      "  if ( cbzCityAir > 0.0 && cbzUwAniso == 0.0 && cbzUwLit.z == 0.0 && cbzFogLen > 45.0 ) {",
+      "    float cbzPath = cbzFogLen - 45.0;",
+      "    float cbzLongAir = max( cbzFogLen - cbzFogD, 0.0 ) / 6750.0;",
+      "    float cbzVeil = max( 0.26 * cbzPath / ( cbzPath + 520.0 ) - cbzLongAir, 0.0 ) * cbzCityAir * cbzHaze;",
+      "    float cbzAirLuma = dot( gl_FragColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );",
+      "    vec3 cbzAirTint = cbzFogCol * vec3( 0.73, 0.84, 0.98 );",
+      "    gl_FragColor.rgb = mix( gl_FragColor.rgb, vec3( cbzAirLuma ), cbzVeil * 0.75 );",
+      "    gl_FragColor.rgb = mix( gl_FragColor.rgb, cbzAirTint, cbzVeil );",
+      "  }",
+      "#endif"
+    );
     body.push(
       "  float cbzFogF = clamp( cbzFogFactor, 0.0, 1.0 );",
       "  gl_FragColor.rgb = mix( gl_FragColor.rgb, cbzFogCol, cbzFogF );"
@@ -953,8 +977,13 @@
     /* CBZ.setSkyTwice(k) — how much of the baked sky's DIFFUSE light is left out of
        every Standard surface, 0..1: the hemisphere gives that light already
        (core/lights.js cityDay, its one caller). 0 at night, in rooms, in other modes. */
-    const twice = programUniforms({ cbzSkyTwice: 1 });
-    CBZ.setSkyTwice = function (k) { twice(q(k, 0, 1, 0.11)); };
+    // The same daylight update carries the clear-sky share. No separate
+    // walk of the program list, even while the weather is changing.
+    const twice = programUniforms({ cbzSkyTwice: 1, cbzCityAir: 1 });
+    CBZ.setSkyTwice = function (k, clear) {
+      const dry = CBZ.CONFIG.AERIAL_HAZE_V1 !== false && !CBZ.cityCameraSubmerged?.();
+      twice(q(k, 0, 1, 0.11), dry ? q(clear, 0, 1, 0.05) : 0);
+    };
 
     /* CBZ.setBlackLevel(k) — the film grade's lifted black (installToneMap's
        LIFT), taken away by k, 0..1. core/gfx.js is its one caller, every
@@ -1031,7 +1060,9 @@
     }
     const _origRenderFog = renderer.render.bind(renderer);
     renderer.render = function (scene, camera) {
-      updateFogUniform(scene, camera);
+      // A resolve has no fog shader. Sending zero here would cause two
+      // walks of every compiled program per city frame.
+      if (!scene?.userData?.cityOpticsPass) updateFogUniform(scene, camera);
       return _origRenderFog(scene, camera);
     };
   }
@@ -1126,7 +1157,10 @@
   if (WEBGL) (function onScreenShadowPassOnly() {
     const sm = renderer.shadowMap, pass = sm.render;
     sm.render = function (lights, scene, camera) {
-      if (!sm.autoUpdate && renderer.getRenderTarget() !== null) return;
+      // The player's main colour pass can also target a screen buffer
+      // with a depth texture. Mirrors and feeds still wait for that pass.
+      const rt = renderer.getRenderTarget();
+      if (!sm.autoUpdate && rt && !rt.cityOpticsMain) return;
       return pass.call(this, lights, scene, camera);
     };
   })();

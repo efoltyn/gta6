@@ -639,18 +639,8 @@
     [0, "rgba(255,210,150,0.5)"], [0.4, "rgba(255,165,95,0.26)"], [1, "rgba(255,120,60,0)"],
   ]), 200);
 
-  /* ---------------- 4b. SUN GLARE (the sun-shaft approximation) -------
-     There is no EffectComposer here and there is not going to be one, so
-     "god rays" cannot be a radial-blur post pass. What actually sells the
-     sun in a game like this is not geometric shafts anyway — it is the
-     enormous soft veiling glare that swamps the frame when the sun enters
-     view. That is exactly one very large additive sprite whose opacity is
-     driven by how closely the camera is looking at the sun, and now that
-     core/renderer.js installs a filmic tone map it ROLLS OFF instead of
-     clipping to a flat white disc, which is what makes it read as light
-     rather than as a decal. One draw call, only while the sun is up and
-     roughly in front of you, and the whole thing is a config flag away
-     from never existing. */
+  /* Sun glare stays on the dome. The city volume uses the same
+     cloud occlusion and the sun's depth map to light the nearer air. */
   if (CBZ.CONFIG.GFX_SUN_GLARE == null) CBZ.CONFIG.GFX_SUN_GLARE = true;
   const glareSpr = skySprite(discTexture([
     [0, "rgba(255,246,225,0.55)"], [0.18, "rgba(255,228,175,0.30)"],
@@ -1103,6 +1093,7 @@
     const clear = 1 - stormSectorAt(frame.glowU);
     let sop = Math.min(1, dayness * 1.6 + duskness * 0.5) * (clear * clear);
     if (sunY < -0.02) sop = 0;
+    CBZ.directSunVisibility = sop;
     sunSpr.visible = sop > 0.01;
     if (sunSpr.visible) {
       sunSpr.material.opacity = sop;

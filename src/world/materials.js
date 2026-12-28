@@ -1257,6 +1257,58 @@
     return t;
   }
 
+  // Two small, seamless data maps shared by all street tiles and vehicle
+  // paints. RG stores the local slope, B the roughness variation, and A
+  // either exposed aggregate or metal flake coverage. Filter them together
+  // so a highlight follows the exact grain seen in the surface colour.
+  const finishes = [];
+  function finishMap(road) {
+    if (!THREE.DataTexture || CBZ.CONFIG.GFX_SURFACE_TEX === false) return null;
+    const key = road ? 0 : 1;
+    if (finishes[key]) return finishes[key];
+    const small = CBZ.deviceClass === "phone" || CBZ.lowPowerGPU;
+    const n = (road ? 256 : 128) >> (small ? 1 : 0), last = n - 1;
+    const data = new Uint8Array(n*n*4), height = new Float32Array(n*n);
+    let seed = road ? 3091 : 7411;
+    const rnd = () => ((seed = Math.imul(seed, 1664525) + 1013904223 | 0) >>> 0) / 4294967296;
+    const byte = v => Math.max(0, Math.min(255, Math.round(v * 255)));
+    // Granules proud of the binder. On a panel the smaller ripples of
+    // orange peel sit above the flakes, under a polished top coat.
+    for (let i = 0; i < height.length; i++) height[i] = rnd();
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const i = y*n+x, j = i*4;
+      const l = height[y*n+((x-1)&last)], r = height[y*n+((x+1)&last)];
+      const d = height[((y-1)&last)*n+x], u = height[((y+1)&last)*n+x];
+      const grain = height[i], chip = (l+r+d+u)*0.125 + grain*0.5;
+      data[j] = byte(0.5+(l-r)*0.50);
+      data[j+1] = byte(0.5+(d-u)*0.50);
+      data[j+2] = byte(road ? 0.85 - 0.96*chip + 0.26*grain : 0.29 + 0.42*chip);
+      data[j+3] = byte(road ? 1.56*chip-0.28 : rnd());
+    }
+    if (!road) {
+      // Short washing marks scatter reflected light along the clear coat.
+      // They are shallow and leave the base pigment and flakes intact.
+      for (let k = 0; k < n; k++) {
+        const x = rnd()*n, y = rnd()*n, len = 3 + rnd()*n*0.16;
+        const slope = rnd()*0.45-0.225, depth = rnd()*0.33;
+        for (let t = 0; t < len; t++) {
+          const i = (((y+t*slope)&last)*n+((x+t)&last))*4;
+          const w = 1 - Math.abs(2*t/len-1);
+          data[i+2] = Math.min(255, data[i+2]+w*depth*255);
+        }
+      }
+    }
+    const tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.generateMipmaps = tex._shared = true;
+    tex.name = road ? "asphalt-aggregate" : "automotive-finish";
+    tex.needsUpdate = true;
+    return finishes[key] = tex;
+  }
+  CBZ.carFinishMap = () => finishMap(false);
+
   // ---- wet asphalt (Technique 3: rain-reactive road material) --------
   // Dry/wet endpoints authored once; every road material this factory
   // hands out lerps its live .color between them and eases roughness/
@@ -1306,8 +1358,14 @@
     // roughness map is what makes the dry road stop reading as poured rubber.
     // The caller may already own the albedo (city/world.js hands us its own
     // checkerTex) — in that case we take normal+roughness only and leave
-    // .map alone. Tier-gated inside surfaceApply: nothing happens on tier 0.
-    if (CBZ.CONFIG.GFX_ROAD_DETAIL && CBZ.surfaceApply) {
+    // .map alone. Tier 0 skips the canvas set and uses the small aggregate
+    // tile only on city streets.
+    if (opts.aggregate && CBZ.CONFIG.GFX_ROAD_DETAIL) {
+      // The street kit has metre coordinates and its own lane wear shader.
+      // A single packed sample replaces the old canvas normal/roughness pair.
+      m._aggregateMap = finishMap(true);
+      m.metalness = 0;
+    } else if (CBZ.CONFIG.GFX_ROAD_DETAIL && CBZ.surfaceApply) {
       CBZ.surfaceApply(m, "asphalt", {
         color: false,                     // never fight the caller's albedo
         repeat: opts.detailRepeat != null ? opts.detailRepeat : 34,
@@ -1356,7 +1414,7 @@
       // proportionally rather than all converging on one grey.
       m.color.copy(m._roadBase).multiplyScalar(k);
       m.roughness = rough;
-      m.metalness = metal;
+      m.metalness = m._aggregateMap ? 0 : metal; // a film of water is dielectric
       // Standing water FILLS the aggregate. A wet road is physically smoother
       // than a dry one, so the same normal map has to flatten as it soaks —
       // otherwise rain makes the asphalt look like hammered metal.
@@ -1435,6 +1493,10 @@
     "varying vec3 vAsW;",
     "varying float vAsD;",
     "uniform float uAsphWet;",
+    "#ifdef ASPH_AGGREGATE",
+    "uniform sampler2D asAggregate;",
+    "vec2 asSlope = vec2(0.0);",
+    "#endif",
     "#ifdef ASPH_LANES",
     "varying vec3 vAsLane;",
     "#endif",
@@ -1474,7 +1536,18 @@
     "  float t = 1.0; rough = 1.0; vec3 tint = vec3(1.0);",
     "  t *= 0.95 + 0.10 * asNoise(p / 21.0 + 3.7);",
     "  t *= 0.975 + 0.05 * asNoise(p / 4.3 + 9.1);",
-    "#if ASPH_Q > 0",
+    "#ifdef ASPH_AGGREGATE",
+    // One metre per repeat. Mipmaps integrate small stones at grazing
+    // angles. The same tyre polish, tar, and puddles subdue relief below.
+    "  vec2 aggDx = dFdx(p), aggDy = dFdy(p);",
+    "  if (vAsD < 28.0) {",
+    "    vec4 stone = textureGrad(asAggregate, p, aggDx, aggDy) - 0.5;",
+    "    float detail = 1.0 - smoothstep(6.0, 28.0, vAsD);",
+    "    t *= 1.0 + 0.59 * detail * stone.a;",
+    "    rough += 0.36 * detail * stone.b;",
+    "    asSlope = stone.rg * (0.32 * detail);",
+    "  }",
+    "#elif ASPH_Q > 0",
     "  if (fine > 0.001) {",
     "    t *= 1.0 + fine * ((asNoise(p * 7.0) - 0.5) * 0.30 + (asNoise(p * 23.0 + 5.0) - 0.5) * 0.24);",
     "#if ASPH_Q > 1",
@@ -1603,6 +1676,9 @@
     "  col = mix(col, panCol, pan);",
     "  col *= 1.0 - 0.45 * lip * mid;",
     "  rough = mix(rough, 1.0, pan);",
+    "#ifdef ASPH_AGGREGATE",
+    "  asSlope *= 1.0 - 0.85 * pan;",
+    "#endif",
     "#endif",
     "  return col; }",
   ].join("\n");
@@ -1630,6 +1706,7 @@
       median: lanes && lanes.median != null ? +lanes.median : 0,
       gutter: lanes && opts.gutter ? +opts.gutter : 0,
     };
+    const aggregate = material._aggregateMap;
     material._asphalt = o;
     material._asphaltQ = asphaltQ();
     function defines() {
@@ -1643,6 +1720,7 @@
         "#define ASPH_GUTTER " + (o.gutter > 0 ? 1 : 0),
         "#define ASPH_GUTTERW " + glslF(o.gutter),
       ];
+      if (aggregate) d.push("#define ASPH_AGGREGATE 1");
       if (lanes) {
         d.push("#define ASPH_LANES 1", "#define ASPH_LANEW " + glslF(o.laneW),
           "#define ASPH_NLANES " + glslF(o.nLanes), "#define ASPH_MEDIAN " + glslF(o.median));
@@ -1676,6 +1754,14 @@
           // smoothly down to 0.05 so rain puddles pool realistically on Tiers 3-4.
           "#include <roughnessmap_fragment>\nroughnessFactor = clamp(max(roughnessFactor * asRough, roughnessFactor - mix(0.20, 0.27, uAsphWet)), 0.04, 1.0);");
       }
+      if (aggregate) {
+        sh.uniforms.asAggregate = { value: aggregate };
+        fs = fs.replace("#include <normal_fragment_maps>",
+          "#include <normal_fragment_maps>\n" +
+          "if (vAsD < 28.0) {\n" +
+          "  float asRelief = smoothstep(0.28, 0.94, roughness) * min(asRough, 1.0);\n" +
+          "  normal = normalize(normal + mat3(viewMatrix) * vec3(asSlope.x, 0.0, asSlope.y) * asRelief);\n}");
+      }
       // AND IT DOES NOT MIRROR A LOW SUN EITHER. Seen flat, every surface of the light model becomes a full mirror (F90 = 1): the
       // sunlit half of a street was white. The stones of a dry road stand in one another's shade at that angle; three tenths of
       // it is the glare a real one has. (`roughness`: the material's own, 0.92 dry and 0.4 in the rain, on every device.)
@@ -1685,7 +1771,7 @@
     const prevKey = material.customProgramCacheKey;
     material.customProgramCacheKey = function () {
       const base = prevKey ? prevKey.call(this) : "";
-      return base + "|asph2:" + material._asphaltQ + ":" + [o.scale, o.crack, o.patch, o.tone, o.ox, o.oz,
+      return base + (aggregate ? "|aggregate:" : "|asph2:") + material._asphaltQ + ":" + [o.scale, o.crack, o.patch, o.tone, o.ox, o.oz,
         lanes ? 1 : 0, o.laneW, o.nLanes, o.median, o.gutter].join(",");
     };
     material.needsUpdate = true;

@@ -796,7 +796,7 @@
     const key = G.laneW + "|" + G.nL;
     if (shared && _townRoadMats.has(key)) return _townRoadMats.get(key);
     const roadMat = CBZ.roadMat
-      ? CBZ.roadMat({ color: 0xffffff, detailRepeat: 1, normalScale: 0.3 })
+      ? CBZ.roadMat({ color: 0xffffff, aggregate: true })
       : new THREE.MeshLambertMaterial({ color: 0xffffff });
     if (CBZ.asphaltDetail) {
       CBZ.asphaltDetail(roadMat, {
@@ -805,10 +805,6 @@
         gutter: P.gutter, tone: streetTone(),
       });
     } else roadMat.color.setRGB(0.08, 0.08, 0.085);
-    // The library's roughness map scatters metre-scale glossy blotches that
-    // mirror the sky (the "camouflage" read at noon); the shader owns the
-    // roughness variation here (polish, tar, oil), so drop the map.
-    if (roadMat.roughnessMap) { roadMat.roughnessMap = null; roadMat.needsUpdate = true; }
     if (CBZ.terrainFogScale) CBZ.terrainFogScale(roadMat, 0.10);
     if (shared) {
       // a town is laid over its own ground sheet (and a placer's pad) 2-3 cm

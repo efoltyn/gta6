@@ -36,7 +36,7 @@ function world(merge, pbr) {
   ctx.CBZ = { CONFIG: { CAR_VC_MERGE: merge, GFX_PBR_MATERIALS: !!pbr }, gfxPbrArmed: !!pbr, gfxTier: { pbr: !!pbr }, game: { mode: "test" }, onAlways() {}, onUpdate() {}, on() {}, flags: {} };
   ctx.addEventListener = () => {}; ctx.removeEventListener = () => {}; ctx.requestAnimationFrame = () => 0;
   for (const f of ["src/vendor/three.r187.js", "src/world/materials.js", "src/world/carfx.js", "src/city/carlamps.js", "src/city/carparts.js",
-    "src/city/carbody.js", "src/city/carwheels.js", "src/city/carseats.js", "src/city/cardash.js", "src/city/playercars.js", "src/city/carlod.js", "src/city/crashphys.js", "src/city/vehicles.js"]) {
+    "src/city/carbody.js", "src/city/carbench.js", "src/city/caratelier.js", "src/city/carwheels.js", "src/city/carseats.js", "src/city/cardash.js", "src/city/playercars.js", "src/city/carlod.js", "src/city/crashphys.js", "src/city/vehicles.js"]) {
     vm.runInContext(read(f), ctx, { filename: f });
   }
   return ctx;
@@ -45,6 +45,7 @@ const STYLES = ["coupe", "cybertruck", "ferrari", "hatch", "lowrider", "muscle",
 function measure(ctx, style) {
   const T = ctx.THREE, C = ctx.CBZ;
   const g = C.cityBuildAmbientCarVisual({ name: style, style: style, color: 0x993322, s: 1, body: style });
+  if (!g.userData.carVisual) throw new Error(style + " built a placeholder instead of the traffic body");
   g.updateMatrixWorld(true);
   const r = { draws: 0, verts: 0, tris: 0, d: [0, 0, 0], e: [0, 0, 0], tail: 0, lamps: 0, keepers: 0, merged: 0 };
   const LF = C.vehicleMat("lightFront"), LT = C.vehicleMat("lightTail");

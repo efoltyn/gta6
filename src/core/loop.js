@@ -476,6 +476,24 @@
     CBZ.frameWorkMs = performance.now() - work0;
     schedule();
   }
+  // Offscreen feeds and scopes render directly. Only the player's view
+  // refreshes the water mirror and, when needed, resolves light and focus.
+  let mirrorFailed = false, cityView = false;
+  function drawWorld() {
+    if (CBZ.game?.mode === "city" && CBZ.game.state === "playing") {
+      cityView = true;
+      if (!mirrorFailed && CBZ.waterPlanar) {
+        try { CBZ.waterPlanar.update(); }
+        catch (err) { mirrorFailed = true; console.warn("[water mirror]", err); }
+      }
+      if (CBZ.cityOptics?.draw()) return;
+    } else if (cityView && CBZ.game?.mode !== "city") {
+      CBZ.cityOptics?.release();
+      CBZ.waterPlanar?.dispose();
+      cityView = false;
+    }
+    CBZ.renderer.render(CBZ.scene, CBZ.camera);
+  }
   function draw() {
     const drawing = !CBZ.CONFIG || CBZ.CONFIG.RENDER_FRAMES !== false;
     // CBZ.drawHeld: a page drawn OVER this one owns the screen (city/
@@ -486,7 +504,7 @@
     // inside render froze the game for good. Logged once per message.
     cardFree = false;
     if (drawing && !CBZ.drawHeld) {
-      try { CBZ.renderer.render(CBZ.scene, CBZ.camera); CBZ.captureNewsFrame?.(); }
+      try { drawWorld(); CBZ.captureNewsFrame?.(); }
       catch (err) {
         const m = String(err && err.message || err);
         if (!renderErrSeen[m]) { renderErrSeen[m] = true; console.error("[render] " + m + "\n" + (err && err.stack || "")); }
@@ -560,7 +578,7 @@
     // FOR A LINK); a picture waits for it, as every frame used to.
     const r = CBZ.renderer, held = r.cbzDeferUnlinked;
     r.cbzDeferUnlinked = false;
-    try { r.render(CBZ.scene, CBZ.camera); return true; }
+    try { drawWorld(); return true; }
     catch (e) { console.error("[renderFrame]", e); return false; }
     finally { r.cbzDeferUnlinked = held; }
   };

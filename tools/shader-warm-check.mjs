@@ -75,7 +75,7 @@ function page(o) {
   CBZ.player = { pos: new THREE.Vector3(0, 0, 0) };
   if (o.debris) vm.runInContext(DEBRIS_SRC, ctx, { filename: "debris.js" });
   if (o.before) o.before(CBZ, THREE);
-  vm.runInContext(FXWARM_SRC, ctx, { filename: "fxwarm.js" });
+  if (!o.rendererOnly) vm.runInContext(FXWARM_SRC, ctx, { filename: "fxwarm.js" });
   // the driver: a program is linked `lag` frames after it was handed over
   const lag = o.lag == null ? 3 : o.lag, ages = [];
   const P = { ctx, THREE, gl, r, CBZ, scene, cam, frames: 0, maxNew: 0,
@@ -117,7 +117,9 @@ function drain(P, max) {
 // ---------------------------------------------------------------- A
 console.log("A. three: an object whose program is still linking is left out, not waited for");
 {
-  const P = page({ lag: 1e9 }), T = P.THREE, r = P.r, gl = P.gl;
+  // Exercise three in isolation here. fxwarm polls links on its own
+  // multi-frame cadence, driven by the real hook loop in sections B onward.
+  const P = page({ lag: 1e9, rendererOnly:true }), T = P.THREE, r = P.r, gl = P.gl;
   const mat = new T.MeshLambertMaterial({ color: 0xff0000 });
   for (let i = 0; i < 5; i++) P.scene.add(new T.Mesh(new T.BoxGeometry(1, 1, 1), mat));
   r.cbzDeferUnlinked = true;
@@ -130,6 +132,14 @@ console.log("A. three: an object whose program is still linking is left out, not
   ok(gl.fake.blocked === 0 && gl.fake.draws === 5, "linked: all five drawn that frame", `draws ${gl.fake.draws}`);
   gl.fake.reset(); r.render(P.scene, P.cam);
   ok((gl.fake.calls.completionStatus | 0) === 0, "a linked program is never asked again", gl.fake.calls.completionStatus | 0);
+  const view = T.screenTarget(new T.WebGLRenderTarget(4,4));
+  view.cityOpticsMain = true;
+  const box = new T.Mesh(new T.BoxGeometry(), new T.MeshStandardMaterial());
+  P.scene.add(box);
+  gl.fake.reset(); r.setRenderTarget(view); r.render(P.scene, P.cam); r.setRenderTarget(null);
+  ok(!gl.fake.blocked && gl.fake.draws === 5, "city camera with optics still defers unlinked surfaces", `blocked ${gl.fake.blocked} draws ${gl.fake.draws}`);
+  P.scene.remove(box);
+  view.dispose();
   const rt = new T.WebGLRenderTarget(4, 4);
   P.scene.add(new T.Mesh(new T.SphereGeometry(1, 6, 4), new T.MeshBasicMaterial({ color: 1 })));
   gl.fake.reset(); r.setRenderTarget(rt); r.render(P.scene, P.cam); r.setRenderTarget(null);

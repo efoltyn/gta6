@@ -480,7 +480,9 @@
     if (kh !== 1) hemi.intensity *= kh;
     // the ground gives back what falls on it, of the sun and of a cloud's light
     if (ks !== 1) bounce.intensity *= Math.max(ks, 0.45);
-    if (CBZ.setSkyTwice) CBZ.setSkyTwice(D * DAY.twice);
+    // Cool air between city blocks follows the open daylight, fading
+    // back to the weather's own fog under cloud, at sunset and indoors.
+    if (CBZ.setSkyTwice) CBZ.setSkyTwice(D * DAY.twice, D * (1 - oc));
   }
   /* what a shadow on open ground takes away on the SCREEN, 0..1: the sun's part of
      the light there, through the film curve (0.68 fits it within a few points from
