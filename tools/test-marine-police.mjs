@@ -50,7 +50,18 @@ assert(!M.dispatch(yacht,[]));assert(!M.dispatch(yacht,[guest]));
 a.restraint=true;assert(!M.dispatch(yacht,[a]));a.restraint=false;
 C.cityWaterAt=(x,z)=>Math.hypot(x,z+390)<30;assert(!M.dispatch(yacht,[a]));
 C.cityWaterAt=water;
-assert(M.dispatch(yacht,[a]));assert(!M.dispatch(yacht,[a]));
+const roster=C.cityPeds.length;
+assert(M.dispatch(yacht,[a]));
+const canceled=M.status().boat;
+tick(.1);M.clear();tick(.3);
+assert(!M.status() && !canceled.group.parent);
+assert.equal(C.cityPeds.length,roster,"Canceled launch left crew in the world");
+assert(M.dispatch(yacht,[a]));
+// Calls to the same incident reuse the responding unit.
+const assigned=M.status().boat;
+assert(M.dispatch(yacht,[a]));
+assert.equal(M.status().boats.length,1);
+assert.equal(M.status().boat,assigned);
 const first=M.status(),b=first.boat,old=b.pos.clone();
 assert(first.eta>0 && b._marinePolice);
 assert.equal(C.cityEnterVehicle(b),false);
@@ -60,6 +71,13 @@ g.state="paused";tick(1);assert.equal(old.distanceTo(b.pos),0);g.state="playing"
 guest.pos.copy(a.pos);tick(1);
 const surface=C.builtTopAt(b.pos.x,b.pos.z,2);
 assert(surface>-.25 && b._deckRig?.contains(b.pos.x,surface,b.pos.z));
+assert(C.mpSails(b.pos.x,b.pos.z,surface));
+const height=C.frontier?.height;
+let terrain=0;
+if(height)C.frontier.height=(...args)=>{terrain++;return height(...args);};
+try { assert.equal(C.ground.sink(b.pos.x,b.pos.z,surface),0); }
+finally { if(height)C.frontier.height=height; }
+assert.equal(terrain,0,"The foot solver sampled terrain beneath a moving hull");
 assert(b.pos.distanceTo(old)>2 && b.v>0,"stopped by own moving deck");
 tick(12);
 let s=M.status();

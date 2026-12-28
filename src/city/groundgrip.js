@@ -209,6 +209,9 @@
   }
   // how far a man's weight takes his foot into it, m (what the prints show is this and the rest that ran back in)
   function sink(x, z, y) {
+    // On a moving deck there is no soft ground underfoot. Looking through
+    // the deck would also generate remote terrain on the first boarding step.
+    if (y != null && C()?.mpSails?.(x, z, y)) return 0;
     const k = at(x, z, y); if (k !== "sand" && k !== "snow" && k !== "packed") return 0; const s = surfaceAt(x, z, y), f = s.firm;
     if (k === "sand") return .012 + .043 * (1 - f); return f >= .88 ? .006 * Math.max(0, 1 - f) / .12 : f < .45 ? .062 - .026 * f / .45 : .036 - .030 * (f - .45) / .43;
   }

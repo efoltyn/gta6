@@ -986,8 +986,7 @@
   function worldAt(node, x, y, z, out) {
     if (!_w) _w = V3();
     out = out || _w;
-    let r = node; while (r.parent) r = r.parent;
-    r.updateMatrixWorld(true);
+    // localToWorld updates this mount and its ancestors without walking the scene.
     return node.localToWorld(out.set(x, y, z));
   }
   function gunIndex(shot) { return shot && shot.wid === GUNS[1].id ? 1 : 0; }

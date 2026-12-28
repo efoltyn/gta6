@@ -1039,8 +1039,11 @@
     if (CBZ.charGloves) CBZ.charGloves(ch, c.gloves);
     // Role headwear is still the rig's existing cap slot: cheap silhouette,
     // no parallel prop system. Every following outfit explicitly clears it.
+    // Fit a rifleman's hair to his issued helmet once. The fallback cap
+    // stays underneath it and becomes active when the helmet comes off.
+    const underHelmet = rec?.kit === "rifleman" && ch !== CBZ.playerChar && CBZ.combatKit;
     if (rec) {
-      roleHat(ch, rec);
+      if (!underHelmet) roleHat(ch, rec);
       paint(s.badge, null, !!(rec.cop || rec.badge));
     }
     // THE DUTY KIT (entities/dutykit.js): rec.duty names it. Belt, holster,
@@ -1065,8 +1068,11 @@
     // The player's own armour is city/armor.js's vest, so his body never wears
     // a second one.
     if (CBZ.combatKit) {
-      if (rec && typeof rec.kit === "string" && ch !== CBZ.playerChar) CBZ.combatKit.wear(ch, { loadout: rec.kit, nation: rec.nation || "republic", seed: ch.group ? ch.group.id : 0 });
-      else {
+      if (rec && typeof rec.kit === "string" && ch !== CBZ.playerChar) {
+        const kit = { loadout: rec.kit, nation: rec.nation || "republic", seed: ch.group ? ch.group.id : 0 };
+        if (underHelmet && opts?.issue) opts.issue.kit = kit;
+        else CBZ.combatKit.wear(ch, kit);
+      } else {
         if (ch._combatKit) CBZ.combatKit.strip(ch);
         if (rec && (rec.id === "soldier" || rec.uniform === "general")) {
           const posting = ch === CBZ.playerChar && !rec._claimOrg && CBZ.factions?.militaryCountry?.();
@@ -1074,6 +1080,7 @@
         }
       }
     }
+    if (underHelmet && !opts?.issue) roleHat(ch, rec);
     // (a badge or an office is no place for a number on the throat; a hard life has its own ink)
     if (CBZ.tattoo && CBZ.tattoo.assign && ch !== CBZ.playerChar) {
       const ink = rec && rec.ink !== undefined ? rec.ink : rec && (rec.cop || rec.tier === "law" || rec.uniform || rec.tier === "work" && !rec.trade) && rec.id !== "militant" ? "" : undefined;
@@ -1121,14 +1128,23 @@
     let n = 0;                                          // (_dressN: it is still the same dressing)
     yield* CBZ.charParts(function () { n = ch._dressN; fn(); }, function () { ch._dressN = n; });
   }
-  CBZ.cityDressSteps = function* (ch, c, rec) {
+  CBZ.cityDressSteps = function* (ch, c, rec, issue) {
     const HW = CBZ.headwear;
     if (CBZ.footwear) CBZ.footwear.restyle(ch, rec || null, c);
     yield;
     if (rec && (rec.cop || rec.cap) && HW && HW.steps) { yield* HW.steps(ch, rec.hat || HW.kindFor((rec.id || "") + " " + (rec.who || "")) || "peaked:police"); yield; }
     if (rec && !rec.composite && CBZ.cityApplyClothes) { if (CBZ.cityClothesTex) { CBZ.cityClothesTex(rec, ch); yield; } yield* begunAgain(ch, function () { CBZ.cityApplyClothes(ch, rec); }); yield; }
     if (rec && rec.groom && CBZ.charGroom) { yield* CBZ.charParts(function () { CBZ.charGroom(ch, rec.groom); }, function () { ch._groomed = null; }); yield; }
-    yield* begunAgain(ch, function () { CBZ.cityRecolorRig(ch, c, rec); });
+    yield* begunAgain(ch, function () { CBZ.cityRecolorRig(ch, c, rec, issue ? { issue } : undefined); });
+    // A hidden soldier can wait for each part of his real kit. Fit it once
+    // after the last retry, restoring the reserve cap below the helmet.
+    if (issue?.kit) {
+      issue.version = ch._dressN;
+      yield;
+      yield* CBZ.combatKit.wearSteps(ch, issue.kit);
+      yield;
+      if (ch._dressN === issue.version) roleHat(ch, rec);
+    }
   };
   /* THE HATS OF WORK, made behind the loading card (config.js CBZ.beforePlay): those who
      are out when you arrive have theirs, but the first man to put on his hard hat, or

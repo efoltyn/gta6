@@ -885,6 +885,9 @@
       yield;
     }
   };
+  // Static harbour marks belong to the definition. Reading them should not
+  // force every street and parcel in a distant town to finish planning.
+  F.townDefinition = i => TOWNS[i];
   F.hasLayout = (i) => !!TOWNS[i];
   // how far from its place a town's streets reach, and the level ground past them (the land asks no further)
   const span = {};

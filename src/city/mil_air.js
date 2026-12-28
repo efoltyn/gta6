@@ -485,13 +485,15 @@
     const rt = g._milAim || (g._milAim = { yaw: null, pitch: null });
     if (!rt.yaw) { rt.yaw = g.getObjectByName(cg.yaw); rt.pitch = g.getObjectByName(cg.pitch); }
     if (!rt.yaw || !rt.pitch) return false;
-    g.updateMatrixWorld(true);
+    rt.yaw.parent.updateWorldMatrix(true, false);
     _aim.set(x, y, z).applyMatrix4(_inv.copy(rt.yaw.parent.matrixWorld).invert()).sub(rt.yaw.position);
     const want = clamp(Math.atan2(_aim.x, _aim.z), -1.9, 1.9);
     const el = clamp(Math.atan2(-_aim.y, Math.hypot(_aim.x, _aim.z)), -0.2, 1.05);
     const k = dt > 0 ? Math.min(1, dt * 5) : 1;
     rt.yaw.rotation.y += (want - rt.yaw.rotation.y) * k;
     rt.pitch.rotation.x += (el - rt.pitch.rotation.x) * k;
+    const rig = g.userData.rig;
+    if (rig && rig.trackAim) rig.trackAim();
     return true;
   };
   /* THE ROUND IN HAND for a key, on the unit's own weapons list: "gun" is the
@@ -516,11 +518,13 @@
     out = out || new THREE.Vector3();
     const rig = ud.rig, shot = rig && rig.muzzleWorld ? unitShot(g, key, i) : null;
     if (shot) {
-      try { g.updateMatrixWorld(true); const p = rig.muzzleWorld(out, shot); if (p && isFinite(p.x)) return p; } catch (e) {}
+      // Fixed mounts use the aircraft matrix. Moving mounts sample their
+      // own node with localToWorld or getWorldPosition.
+      try { g.updateWorldMatrix(true, false); const p = rig.muzzleWorld(out, shot); if (p && isFinite(p.x)) return p; } catch (e) {}
     }
     if (key === "gun" && ud.chinGun && ud.chinGun.muzzle) {
       const m = g.getObjectByName(ud.chinGun.muzzle);
-      if (m) { g.updateMatrixWorld(true); return out.setFromMatrixPosition(m.matrixWorld); }
+      if (m) return m.getWorldPosition(out);
     }
     return null;
   };

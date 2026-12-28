@@ -121,9 +121,13 @@
   }
   function officer(unit,i) {
     const b=unit.boat;
-    const a=C.cityPostNpc(b.pos.x,b.pos.z,{src:"marine-police",parent:call.root,
+    const build=unit.posting ||= C.cityPostNpc.steps(b.pos.x,b.pos.z,{src:"marine-police",parent:call.root,
       kind:"cop",cop:true,job:"Police officer",archetype:"professional",controlled:true,deferDress:true,
       armed:true,weapon:i?"Rifle":"Pistol",hp:96});
+    const part=build.next();
+    if(!part.done)return true;
+    unit.posting=null;
+    const a=part.value;
     if(!a)return false;
     a._marinePolice=true;a._navalMission=true;a._seatHold=true;a._gunLowered=true;
     const anchor=i?{x:i===1?-.82:.82,y:1.1,z:-2.45,yaw:i===1?PI/2:-PI/2,cushionH:.45}:
@@ -188,7 +192,7 @@
   }
   function dispatch(target,raiders,assist=false) {
     if(g.state!=="playing" || g.mode!=="city" || !C.city?.arena?.root ||
-       !C.cityRegisterVehicle || !C.marineHulls?.build?.steps || !C.npcLife?.attach || !C.marineAutopilot || !C.cityPostNpc ||
+       !C.cityRegisterVehicle || !C.marineHulls?.build?.steps || !C.npcLife?.attach || !C.marineAutopilot || !C.cityPostNpc?.steps ||
        !afloat(target) || !C.isMarineHull?.(target) || !sea(target.pos.x,target.pos.z) ||
        !Array.isArray(raiders) || (!assist && !raiders.some(hostile)))return false;
     // Reuse a boat already coming to this caller. A later, confirmed
@@ -397,6 +401,9 @@
         continue;
       }
       if(!returning && u.crew.length<3 && u.age>u.crew.length*.21 && !u.failed)u.failed=!officer(u,u.crew.length);
+      // A hull awaiting its first officer is still responding. Keep the
+      // dispatch live and hold station until there is a pilot at the helm.
+      if(!returning && u.posting && !u.crew.length){working=true;continue;}
       for(const a of u.crew)if(!a.dead && a._spawnHidden && (!a._tailorJ || a._tailorJ.done)){
         a._spawnHidden=false;a.group.visible=true;
         if(a._npcAttached)a._npcAttached.oldVisible=true;

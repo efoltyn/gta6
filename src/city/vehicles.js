@@ -552,9 +552,8 @@
 
   // ---- ROLLING WHEELS + A BODY ON SPRINGS, ON EVERY CAR YOU CAN SEE --------
   // Only the DRIVEN car ever spun its wheels; the ambient fleet slid along on
-  // locked tyres, the loudest "toy" tell there is. This turns them (1.6 rad/m,
-  // the driven car's rate), steers the fronts from the car's own yaw rate, and
-  // hangs the body on the SAME spring-damper the driven car uses
+  // locked tyres. This turns them at the driven car's rate, steers the fronts
+  // from the car's own yaw rate, and hangs the body on the same springs
   // (cardyn.suspStep), fed by the traffic car's real accelerations — so a
   // queue at a red light dips its noses as it stops and squats as it pulls
   // away, and a car rounding a corner leans out of it. Near cars only (70 m);
@@ -579,15 +578,37 @@
      a metre for all of them, half of what a 32 cm wheel does: every car slid on slow wheels.) At speed a
      spoke comes round further in one frame than the next one stands off it and the wheel seems to run
      backwards; it never turns further than the eye can follow forwards. */
-  const _wheelBox = new THREE.Box3(), _wheelInv = new THREE.Matrix4();
-  function wheelTurn(vis, list, way) {
+  const _wheelBox = new THREE.Box3(), _wheelInv = new THREE.Matrix4(), _wheelLocal = new THREE.Matrix4();
+  function wheelTurn(vis, list, way, dt) {
     let r = vis.userData._wheelR;
     if (!r) {
-      let lo = 0, hi = 0; const w = list[0]; w.updateMatrixWorld(true); _wheelInv.copy(w.matrixWorld).invert();
-      w.traverse(function (o) { const q = o.isMesh && o.geometry; if (!q || !q.attributes.position) return; if (!q.boundingBox) q.computeBoundingBox(); _wheelBox.copy(q.boundingBox).applyMatrix4(o.matrixWorld).applyMatrix4(_wheelInv); for (let k = 0; k < 3; k++) { const e = _wheelBox.max.getComponent(k) - _wheelBox.min.getComponent(k); if (e > hi - lo) { lo = 0; hi = e; } } });          // (the greatest of its three measures: its axle may lie along any)
-      r = vis.userData._wheelR = hi - lo > 0.2 && hi - lo < 3 ? (hi - lo) / 2 : 0.33;
+      const w = list[0], params = w.geometry && w.geometry.parameters;
+      // An axis-aligned box fitted in world space gets wider at diagonals.
+      // Use the tyre builder's radius directly on procedural wheels.
+      r = params && params.radiusTop;
+      if (!(r > 0)) {
+        // Imported wheels can contain several nested meshes. Change basis
+        // before fitting a box, once, so the starting heading never matters.
+        w.updateWorldMatrix(true, true);
+        _wheelInv.copy(w.matrixWorld).invert();
+        w.traverse(function (o) {
+          const q = o.isMesh && o.geometry;
+          if (!q || !q.attributes.position) return;
+          if (!q.boundingBox) q.computeBoundingBox();
+          _wheelLocal.multiplyMatrices(_wheelInv, o.matrixWorld);
+          _wheelBox.copy(q.boundingBox).applyMatrix4(_wheelLocal);
+          const hi = _wheelBox.max, lo = _wheelBox.min;
+          r = Math.max(r || 0, (hi.x - lo.x) / 2, (hi.y - lo.y) / 2, (hi.z - lo.z) / 2);
+        });
+        r *= vis.scale.x;
+      }
+      vis.userData._wheelR = r = r > 0.1 && r < 1.5 ? r : 0.33;
     }
-    const a = way / r; return Math.max(-0.42, Math.min(0.42, a));
+    // +X spin sends the tread at the road toward -Z. The nose is +Z.
+    // Keep the anti-strobe limit at 0.42 rad per frame at 30 Hz, and the
+    // same angular speed at higher refresh rates. One long frame stays safe.
+    const cap = dt > 0 ? Math.min(0.42, 12.6 * dt) : 0.42;
+    return Math.max(-cap, Math.min(cap, way / r));
   }
   CBZ.carWheelTurn = wheelTurn;
   function rollWheels(c, dt) {
@@ -599,8 +620,8 @@
     const vis = (c.group.userData && c.group.userData.carVisual) || null;
     const list = wheelsOf(c, vis);
     if (!list.length) { c._wheelRolled = false; return; }
-    const a = wheelTurn(vis, list, c.v * dt);
-    for (let i = 0; i < list.length; i++) list[i].rotation.x -= a;
+    const a = wheelTurn(vis, list, c.v * dt, dt);
+    for (let i = 0; i < list.length; i++) list[i].rotation.x += a;
     if (CBZ.carWheelSteer) CBZ.carWheelSteer(c, list, dt, vis);   // front axle yaws with the arc (carwheels.js)
     c._wheelRolled = Math.abs(c.v) > 0.05;
     // ---- attitude from the car's real accelerations ----
@@ -635,8 +656,8 @@
     const cam = CBZ.camera.position, dx = c.pos.x - cam.x, dz = c.pos.z - cam.z;
     if (dx * dx + dz * dz > 70 * 70) { rollWheels(c, dt); return; }
     const vis = (c.group.userData && c.group.userData.carVisual) || null, list = wheelsOf(c, vis), CD = CBZ.carDyn; if (!list.length || !CD) { c._wheelRolled = false; return; }
-    const f = (c.vx || 0) * Math.sin(c.heading) + (c.vz || 0) * Math.cos(c.heading), a = wheelTurn(vis, list, f * dt);
-    for (let i = 0; i < list.length; i++) { const w = list[i], o = w.userData._so, x = w.position.x - (o ? o.x : 0), z = w.position.z - (o ? o.z : 0); if (!(lock >> ((x > 0 ? 0 : 1) + (z > 0 ? 0 : 2)) & 1)) w.rotation.x -= a; }
+    const f = (c.vx || 0) * Math.sin(c.heading) + (c.vz || 0) * Math.cos(c.heading), a = wheelTurn(vis, list, f * dt, dt);
+    for (let i = 0; i < list.length; i++) { const w = list[i], o = w.userData._so, x = w.position.x - (o ? o.x : 0), z = w.position.z - (o ? o.z : 0); if (!(lock >> ((x > 0 ? 0 : 1) + (z > 0 ? 0 : 2)) & 1)) w.rotation.x += a; }
     const ax = c._suspV == null ? 0 : Math.max(-_slK.a, Math.min(_slK.a, (f - c._suspV) / dt));
     // what drags under a folded nose: a few sparks and grit as long as it still goes
     if (c._crash && c._crash.front > 0.3 && !c._crash.b && Math.abs(f) + Math.abs(c.vx || 0) > 1.6 && (c._grT = (c._grT || 0) - dt) <= 0 && CBZ.crashBurst) { c._grT = 0.07; const L = (vehicleDims(c).length || 4.6) / 2 - c._crash.front - 0.1, w = carHash(c.pos.x * 9, c.pos.z * 9, 71) - 0.5; CBZ.crashBurst.scrape(c.pos.x + Math.sin(c.heading) * L + Math.cos(c.heading) * w, c.pos.z + Math.cos(c.heading) * L - Math.sin(c.heading) * w, c.group.position.y - 0.42, 6, (c.vx || 0) * 0.6, (c.vz || 0) * 0.6); }

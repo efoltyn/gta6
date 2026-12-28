@@ -234,6 +234,7 @@
     if(!b)return;
     const role=k===1?(i===0?"captain":"coxswain"):k===2?(i===0?"enforcer":i===1?"broker":"deckhand"):"deckhand";
     const a=q.h.mintPirate(b.pos.x,b.pos.z,role,q);
+    if(q.posting){q.slot=n;q.launch=0;return;}
     if(!a)return;
     a._pirBoat=b;a._pirSeat=[0,0,5,i%2?3:4][k];
     a._pirPilot=k===1;a._pirSide=L.side;

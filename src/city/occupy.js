@@ -252,6 +252,11 @@
     return ped;
   };
 
+  CBZ.cityPostNpc.steps = function (x, z, opts) {
+    const rng = opts.rng || streamFor("post:" + Math.round(x * 10) + ":" + Math.round(z * 10));
+    return CBZ.cityPedSteps(rng, (roll, stage) => CBZ.cityPostNpc(x, z, { ...opts, ...stage, rng: roll }));
+  };
+
   // the matching teardown (the other half every caller also hand-rolled)
   CBZ.cityUnpostNpc = function (ped) {
     if (!ped) return false;

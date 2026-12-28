@@ -779,7 +779,6 @@
   function worldAt(R, x, y, z, out) {
     if (!_w) { _w = vec(); _w2 = vec(); }
     out = out || _w;
-    R.group.updateMatrixWorld(true);
     return R.body.localToWorld(out.set(x, y, z));
   }
   function muzzle(R, out, shot) {

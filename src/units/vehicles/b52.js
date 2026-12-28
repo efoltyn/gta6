@@ -1167,8 +1167,7 @@
     const THREE = window.THREE;
     out = out || new THREE.Vector3();
     const n = shot ? (shot.n | 0) : 0;
-    let r = R.group; while (r.parent) r = r.parent;
-    r.updateMatrixWorld(true);
+    // localToWorld updates this mount and its ancestors without walking the scene.
     if (isBay(shot)) {
       const p = BAYSLOT[Math.min(BAYSLOT.length - 1, n % BAYSLOT.length)];
       return R.group.localToWorld(out.set(p[0], p[1] - 0.3, p[2]));

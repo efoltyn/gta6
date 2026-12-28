@@ -1154,8 +1154,9 @@
     p._tailorT = CBZ.now || performance.now();
     p._tailorJ = CBZ.inPieces((function* () {
       try {
-        const it = CBZ.cityDressSteps(ch, fit.colors, fit);
-        while ((ch._dressN | 0) === n && !p.dead && p.char === ch) { if (it.next().done) break; yield; }
+        const issue = p._navalMission && fit.kit === "rifleman" && CBZ.combatKit?.wearSteps ? {} : null;
+        const it = CBZ.cityDressSteps(ch, fit.colors, fit, issue);
+        while ((ch._dressN | 0) === (issue?.version ?? n) && !p.dead && p.char === ch) { if (it.next().done) break; yield; }
       } finally { p._tailorJ = null; }
     })(), { name: "somebody's clothes", soon: true });      // (a few ms, and he is waited for)
   }
@@ -1217,7 +1218,10 @@
     // construction = the yellow hard hat, deputy = the khaki campaign hat with
     // the star, soldier = the olive patrol cap, pilot = the navy captain's cap
     // (pairs with the Captain's Stripes uniform jobFit casts).
-    const jobHat = HAT_BY_JOB.find((h) => h[0].test(opts.job || "")) || null;
+    // The staged rifleman receives his actual cap and helmet together from
+    // the tailor. Avoid cutting his hair to a temporary patrol cap first.
+    const issueHat = opts._postRig && opts.archetype === "soldier" && opts.job === "soldier" && CBZ.cityOutfitFor && CBZ.cityRecolorRig;
+    const jobHat = issueHat ? null : HAT_BY_JOB.find((h) => h[0].test(opts.job || "")) || null;
     const capCol = jobHat ? jobHat[1] : null, capKind = jobHat ? jobHat[2] : undefined;
     // stashed on the ped below (_longHair) so schedule.js's ledger can persist
     // this roll — otherwise a woman who despawns and re-deals comes back bald.
@@ -1261,8 +1265,12 @@
     // (on a phone the rig is built on a seed it keeps, so a sleeper's rig can
     // be let go and built again identical: see THE SLEEPER'S RIG below)
     // (somebody with a name has a face of his own, the same every time he is made: opts.rigSeed)
-    const _rigSeed = DORM_ON ? (opts.rigSeed != null ? opts.rigSeed >>> 0 : (++_rigSeedN * 2654435761) >>> 0) : null;
-    const _faceSeed = _rigSeed != null ? _rigSeed : opts.rigSeed != null ? opts.rigSeed >>> 0 : null;
+    // One staged post consumes one rig number even if a dozen parts are
+    // cold. Keep it separate from opts.rigSeed, which also chooses his look.
+    const _faceSeed = opts.rigSeed != null ? opts.rigSeed >>> 0 : DORM_ON || opts._postRig ?
+      opts._postRig?.seed ?? ((++_rigSeedN * 2654435761) >>> 0) : null;
+    if (opts._postRig) opts._postRig.seed = _faceSeed;
+    const _rigSeed = DORM_ON ? _faceSeed : null;
     // (his own number: his cut, his beard, which of his brothers he looks like, whether he is past forty)
     const own = (Math.imul((skin ^ outfit) | 0, 40503) ^ Math.imul((roll * 65536) | 0, 2654435761) ^ (opts.rigSeed | 0) ^ Math.imul(String(opts.name || "").length + 1, 7919)) | 0;
     const her = from ? from.heritage : CBZ.heritageLike ? CBZ.heritageLike(skin, null, own, told ? [told] : demo?.home) : null;
@@ -1632,6 +1640,28 @@
     }
     return ped;
   }
+  // Spread a cold actor across updates. A retry must see the same face, build,
+  // clothes and RNG draws. Only the last attempt posts anyone to the world.
+  // The owner can discard the iterator if the boat or mission disappears.
+  CBZ.cityPedSteps = function* (rng, spawn) {
+    const draws = [], budget = 5;
+    let cut, cursor;
+    function roll() { if (cursor === draws.length) draws.push(rng()); return draws[cursor++]; }
+    const stage = { _postRig: {}, later(work) { cut = work; } };
+    let until = performance.now() + budget;
+    for (let n = 0; ; n++) {
+      cursor = 0; cut = null;
+      if (n === 48) stage.later = null; // bounded fallback if a cache keeps evicting the part
+      const ped = spawn(roll, stage);
+      if (!cut) return ped;
+      if (performance.now() >= until) { yield; until = performance.now() + budget; }
+      if (cut.steps) {
+        for (const _ of cut.steps()) if (performance.now() >= until) { yield; until = performance.now() + budget; }
+      } else cut();
+      if (performance.now() >= until) { yield; until = performance.now() + budget; }
+    }
+  };
+
   CBZ.cityMakePed = makePed;        // used by gangs.js / social.js
   CBZ.cityCastFor = function (d, r) { return castForDistrict(d, r || rng); };   // world/island_people.js: who a district puts on its street
   CBZ.cityMintName = name;          // W12: exposed so births.js can mint a gendered
