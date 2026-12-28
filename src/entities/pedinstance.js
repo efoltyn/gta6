@@ -198,10 +198,12 @@
   const HIDE_MASK = 1 << HIDE_LAYER;
   CBZ.PED_INST_LAYER = HIDE_LAYER;
 
-  // Live-combo cap; past it a body that needs a new pool draws itself WHOLE
-  // (see placeRig). 700 posted peds in every wardrobe want ~440 live pools
-  // (tools/human-audit.mjs) — each is one draw call, against ~22 per real rig.
-  const MAX_POOLS = 1024;
+  /* HOW MANY SETS THERE MAY BE. Past it a body that needs a new one draws itself WHOLE (see placeRig), and that is the dearest way
+     there is: every joint walked by the renderer, every part asked about by itself. It was 1024, when a set was a draw call. Now all
+     of them go in some twenty draws (core/drawpack.js), and a street where everybody has a cut of his own (793 shapes on 270 people,
+     28 Dec 2026) wants 1200 to 1350: after a minute's walk through Gang City up to 116 people stood outside, three to eight
+     milliseconds a picture. It is there against a leak, not against a crowd. */
+  const MAX_POOLS = 4096;
   const START_CAP = 16;     // initial instance capacity (doubles on demand); most combos hold a few bodies
   // Per-pool ceiling. With the unit-box remap a single pool legitimately
   // holds one skin-coloured box for every head/arm/hand/face box on ~600

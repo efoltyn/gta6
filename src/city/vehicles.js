@@ -2947,6 +2947,17 @@
     }
     return best ? occDemote(best, bestD2 > 44 * 44) : false;
   }
+  /* WHO ONLY DRIVES PAST. A person was made, dressed and seated for every car that came within reach, and unmade three seconds later:
+     beside a full highway that was one after another, two milliseconds of every picture. Whoever goes by faster than one can walk up
+     to him (seven metres a second, as seen from the player: not a car he drives along with) stays as he is behind the glass, the
+     same skin, hair and clothes. Shot at, hit or dragged out he is a person at once, as ever (occPromote(c, true)). */
+  let _plX = 0, _plZ = 0, _plVX = 0, _plVZ = 0;
+  function playerPace(dt) {
+    const P = CBZ.player && CBZ.player.pos; if (!P || !(dt > 0)) return; const vx = (P.x - _plX) / dt, vz = (P.z - _plZ) / dt, k = Math.min(1, dt * 6); _plX = P.x; _plZ = P.z;
+    if (vx * vx + vz * vz > 120 * 120) return;      // (put somewhere else)
+    _plVX += (vx - _plVX) * k; _plVZ += (vz - _plVZ) * k;
+  }
+  function passing(c) { const v = c.v || 0, h = c.heading || 0, x = Math.sin(h) * v - _plVX, z = Math.cos(h) * v - _plVZ; return x * x + z * z > 49; }
   function syncOccupants(c) {
     if (c._bk === "motorcycle") {
       const rider = c.group?.userData?.carVisual?.userData?.leanRider;
@@ -2987,7 +2998,7 @@
     const cm = CBZ.camera && CBZ.camera.position; if (!cm) return;
     const dx = c.pos.x - cm.x, dz = c.pos.z - cm.z, d2 = dx * dx + dz * dz;
     const rd = occRigD(), ro = occRigOff(), cap = occRigCap();
-    if (d2 < rd * rd && CBZ.npcLife && CBZ.npcLife.attach) {
+    if (d2 < rd * rd && CBZ.npcLife && CBZ.npcLife.attach && (c._occRigged || !passing(c))) {
       if (c._occRigged || occRigCars < cap || (d2 < 22 * 22 && occReclaimFarRig(cm, d2))) {
         occPromote(c, false);
       }
@@ -11891,7 +11902,7 @@
     if (A) hookScareBus();
     const baseDt = dt;
     const camx = CBZ.camera.position.x, camz = CBZ.camera.position.z;
-    _vframe++;
+    _vframe++; playerPace(dt);
     const noSim = !!(CBZ.net && CBZ.net.noSim && CBZ.net.noSim());
     let _remN = 0;
     if (!noSim && CBZ.net && CBZ.net.isHost && CBZ.net.isHost() && CBZ.netRemoteList) {

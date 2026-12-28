@@ -696,10 +696,16 @@
   }
   function rush(A, ring) {
     const level = rushLevel(); if (!level && !rushN) { rushFit = 1; rushWork = 12; return; }
-    /* AS MANY AS THE MACHINE CARRIES. The figures above are what a good phone does; one that is at it for more than 24 ms a
-       picture, for seconds on end, is given fewer (down to a third), and more again when it has room: they go where nobody
-       sees them go. A figure somebody set (?cfg_RUSH_MOST) is that figure. */
-    if (!CBZ.cardUp) { rushWork += (Math.min(60, CBZ.frameWorkMs || 12) - rushWork) / 16; rushFit = Math.max(0.35, Math.min(1, rushFit + (rushWork > 24 ? -0.02 : rushWork < 19 ? 0.01 : 0))); }
+    /* AS MANY AS THE MACHINE CARRIES, AT SIXTY PICTURES A SECOND. The figures above are what a good phone does. A second has
+       sixty pictures of 16.7 ms: one that works more than fifteen of them, or shows fewer than fifty-three a second whatever holds
+       it up (its card has the cars to draw as well), is given fewer, down to a third, and more again when it has room for them: they
+       go where nobody sees them go. (It was twenty-four ms: a phone that did sixty was let down to forty before anybody asked.
+       A steady thirty is a screen that shows no more, not a load.) A figure somebody set (?cfg_RUSH_MOST) is that figure. */
+    if (!CBZ.cardUp) {
+      const Q = CBZ.qualityAutoStats, fps = Q && Q.fps || 60, thirty = fps > 27.5 && fps < 31.5 && Q.p95 < 37, slow = fps < 53 && !thirty;
+      rushWork += (Math.min(60, CBZ.frameWorkMs || 12) - rushWork) / 16;
+      rushFit = Math.max(0.35, Math.min(1, rushFit + (rushWork > 15 || slow ? -0.02 : rushWork < 12.5 && (thirty || fps > 56) ? 0.01 : 0)));
+    }
     const MOST = rushMost();
     // whose road it is: where he looks from, and where each guest stands
     const cam = CBZ.camera.position, P = CBZ.player.pos, card = !!CBZ.cardUp; rushEye.length = rushSeg.length = rushFree.length = rushTail.length = 0; rushLane.clear(); rushKm = 0;
