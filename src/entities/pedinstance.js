@@ -769,9 +769,10 @@
      column / corner texel, then the page's mips if enabled.
      WebGL2 only (blitFramebuffer); a willReadFrequently canvas (the clothes
      atlases: their reads are free) and every WebGL1 page keep the array
-     path. Framebuffer completeness is checked once per scratch and per page
-     size (the check is a round trip), and the read/draw bindings are put
-     back as they were. */
+     path. Restore both bindings after each blit. For the ordinary WebGL2
+     page, both attachments are single, level-zero RGBA8 color targets, as
+     in gpuGrow. Waiting for a framebuffer query while the GPU is drawing
+     a crowd can block the main thread for hundreds of milliseconds. */
   function gpuSource(t, C) {
     const R = CBZ.renderer;
     if (!R || !R.capabilities || !R.capabilities.isWebGL2 || !R.getContext || !gpuPagesOk()) return false;
@@ -792,10 +793,25 @@
     const im = s.tex && s.tex.image;
     if (!im || im.width !== C.srcW || im.height !== C.srcH) return false;
     const S = C.scr || (C.scr = { tex: gl.createTexture(), fb: gl.createFramebuffer(), att: false, ok: false });
-    // (the page stays attached across a grow: the attachment is the texture
-    // object, and an RGBA8 level 0 is complete at any height, so the check,
-    // a round trip that waits on the whole GPU queue, is made once a page)
-    const F = P.fb || (P.fb = { fb: gl.createFramebuffer(), tex: null, ok: false });
+    if (!S.tex || !S.fb || gl.isContextLost?.()) return false;
+    // A page grows by disposing its immutable texture and uploading again.
+    // Delete the old attachment on growth or retirement so even pages
+    // which never receive another GPU copy release their old allocation.
+    if (!P.fb) {
+      const fb = gl.createFramebuffer();
+      if (!fb) return false;
+      P.fb = { fb, tex: null, ok: false };
+      T.addEventListener("dispose", function releaseAttachment() {
+        T.removeEventListener("dispose", releaseAttachment);
+        gl.deleteFramebuffer(fb);
+        P.fb = null;
+      });
+    }
+    const F = P.fb, limit = R.capabilities.maxTextureSize;
+    const standard = R.capabilities.isWebGL2 && T.isDataTexture &&
+      T.format === THREE.RGBAFormat && T.type === THREE.UnsignedByteType &&
+      !T.internalFormat && T.image.width === C.PW && T.image.height === P.PH &&
+      C.srcW <= limit && C.srcH <= limit && C.PW <= limit && P.PH <= limit;
     const prevR = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), prevD = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
     let ok = false;
     try {
@@ -819,13 +835,13 @@
       st.unbindTexture();
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, S.fb);
       if (!S.att) { gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, S.tex, 0); S.att = true; }
-      if (!S.ok) { if (gl.checkFramebufferStatus(gl.READ_FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) return false; S.ok = true; }
+      if (!S.ok) { if (!standard && gl.checkFramebufferStatus(gl.READ_FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) return false; S.ok = true; }
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, F.fb);
       if (F.tex !== pr.__webglTexture) {
         gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pr.__webglTexture, 0);
         F.tex = pr.__webglTexture; if (!C.fbOk) F.ok = false;
       }
-      if (!F.ok) { if (gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) return false; F.ok = true; C.fbOk = true; }
+      if (!F.ok) { if (!standard && gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) return false; F.ok = true; C.fbOk = true; }
       st.disable(gl.SCISSOR_TEST);
       const sw0 = C.srcW, sh0 = C.srcH, w = C.w, h = C.h, g = C.g, X = s.x, Y = P.PH - s.y - C.sh;
       const N = gl.NEAREST, Flt = C.scaled ? gl.LINEAR : gl.NEAREST, B = gl.COLOR_BUFFER_BIT;

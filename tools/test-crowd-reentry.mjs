@@ -1,4 +1,4 @@
-// node tools/test-crowd-reentry.mjs <portal dir> <log prefix> [--frontier] [--deep] [--long] [--profile]
+// node tools/test-crowd-reentry.mjs <portal dir> <log prefix> [--frontier] [--deep] [--long] [--profile] [--pages]
 // One real WebGL game per run. Place the president in a sedan at the end of
 // the gate road, use the normal driving, exit and locomotion paths thereafter.
 import { launch } from './lib/cdp.mjs';
@@ -220,6 +220,55 @@ function drive(deep, long) {
   requestAnimationFrame(tick);
   return { at: a, initial: C.mob.audit(), mem: C.renderer.info.memory };
 }
+// A real GPU readback, after the last measured frame. Exercise new classes,
+// multiple pages and growth with four distinct corners and the edge gutters.
+function pageProbe() {
+  const C = window.CBZ,
+    gl = C.renderer.getContext();
+  const prev = gl.checkFramebufferStatus;
+  let polls = 0,
+    uploads = 0,
+    maxDelta = 0;
+  const before = gl.getError(),
+    count = C.pedInstanceAudit().pageGpuCopies;
+  gl.checkFramebufferStatus = function (target) {
+    polls++;
+    return prev.call(this, target);
+  };
+  try {
+    for (const [w, h] of [
+      [76, 52],
+      [88, 80],
+      [192, 132],
+    ]) {
+      for (let i = 0; i < 14; i++) {
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d', { willReadFrequently: false });
+        for (let j = 0; j < 4; j++) {
+          ctx.fillStyle = 'rgb(' + (31 + i * 11) + ',' + j * 73 + ',' + (240 - j * 47) + ')';
+          ctx.fillRect(((j & 1) * w) / 2, ((j >> 1) * h) / 2, w / 2, h / 2);
+        }
+        const t = new THREE.CanvasTexture(canvas);
+        const r = C.pedPageCopyCheck(t);
+        if (!r.ok || !r.gpu) throw new Error('page ' + w + ' slot ' + i + ' ' + JSON.stringify(r));
+        maxDelta = Math.max(maxDelta, r.maxDelta);
+        uploads++;
+      }
+    }
+    return {
+      before,
+      after: gl.getError(),
+      uploads,
+      maxDelta,
+      polls,
+      copied: C.pedInstanceAudit().pageGpuCopies - count,
+    };
+  } finally {
+    gl.checkFramebufferStatus = prev;
+  }
+}
 let rig;
 try {
   rig = await launch({ gpu: 'real', window: '1280,800', rafBudget: 0 });
@@ -280,6 +329,13 @@ try {
   console.log(
     JSON.stringify({ phase, end: await mem(), errorCount: rig.errors.length, errors: rig.errors.slice(0, 5) }),
   );
+  if (has('pages')) {
+    const pages = await rig.evl('(' + pageProbe.toString() + ')()');
+    console.log(JSON.stringify({ pages }));
+    assert.equal(pages.after, 0);
+    assert.equal(pages.polls, 0);
+    assert.equal(pages.copied, pages.uploads);
+  }
   assert.equal(phase, 'done');
   assert.equal(rig.errors.length, 0);
   if (has('long')) {
