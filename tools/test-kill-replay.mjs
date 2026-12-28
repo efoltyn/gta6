@@ -123,7 +123,7 @@ const person=C.cityPostNpc(0,-723,{name:"Vera West",gender:"f",job:"civilian",ar
 assert.ok(person);
 const shot={kind:"bullet",wkey:"sidearm",origin:new T.Vector3(0,1.53,-722),point:new T.Vector3(0,1.2,-700)};
 const fireAtPlayer=()=>C.cityHurtPlayer(250,0,-723,"gunned down",false,person,false,shot);
-fireAtPlayer();if(!P.dead)fireAtPlayer();
+for(let i=0;i<12&&!P.dead;i++)fireAtPlayer();
 assert.equal(R.state()?.kind,"Bullet");
 for(let i=0;i<150;i++)live(1);
 assert.ok(R.state().left>0&&R.state().left<R.state().total);
@@ -133,9 +133,15 @@ assert.notEqual(button("Watch").style.display,"none");button("Watch").click();li
 assert.equal(C.cityCam.death.spectate,person);assert.ok(!root.parent&&R.active()&&!R.running());
 person.culled=true;live(30);assert.equal(C.cityCam.death.spectate,null);assert.ok(R.held());person.culled=false;
 getUp();
+// the round you bleed to death of: not the last thing that happened, but what killed you
+reset();P.hp=60;C.cityHurtPlayer(14,0,-723,"gunned down",false,person,false,shot);assert.ok(!P.dead);
+C.cityKillPlayer("bled out",{shot:null,attacker:person});toCard();assert.ok(!/bled out.*bled out/.test(words()),words());G.print("card:",words());getUp();
+if(C.vitals.bleeding){reset();P.hp=60;for(let i=0;i<12&&!P.dead&&!C.vitals.bleeding(P);i++){C.now+=700;C.cityHurtPlayer(6,0,-723,"gunned down",false,person,false,shot);}
+  if(!P.dead){assert.ok(C.vitals.bleeding(P));C.vitals.peek(P).blood=C.vitals.K.BLOOD_DEAD-.01;for(let i=0;i<9000&&!P.dead;i++){C.now+=dt*1e3;C.vitals.tick(dt);}}
+  assert.ok(P.dead,"bleeds to death");assert.equal(R.state()?.kind,"Bullet");toCard();assert.ok(/22 m/.test(words())&&/^Vera West/.test(words()),words());G.print("card:",words());getUp();}
 /* EVERY DEATH HAS ONE. What was kept of the last seconds is played, and who did it is on the card, by name. */
 const alive=n=>{for(let i=0;i<n;i++){recordFrame(dt);}};
-const die=(...a)=>{for(let i=0;i<4&&!P.dead;i++)C.cityHurtPlayer(...a);assert.ok(P.dead,a[3]);};
+const die=(...a)=>{for(let i=0;i<12&&!P.dead;i++)C.cityHurtPlayer(...a);assert.ok(P.dead,a[3]);};
 reset();alive(120);die(9999,0,0,"fell to the pavement",false,null,false);
 assert.equal(R.state()?.kind,"Scene");toCard();assert.ok(!/killed by/i.test(words()),words());G.print("card:",words());getUp();
 const bear=C.cityPostNpc(1.4,-699,{name:"Rosa Lind",gender:"f",job:"baker",allowVisibleSpawn:true});
@@ -192,7 +198,7 @@ assert.deepEqual(npc.by,["Vera West","",person.nid]);assert.equal(infantry.by[0]
 recv({...npc,id:7});assert.ok(!P.dead&&P.hp===1);
 // who it was comes over the wire by name: with a round, with fists, and as nothing but words
 for(const [m,name] of [[npc,"Vera West"],[{...npc,shot:undefined,reason:"beaten by police",by:["Officer Lind","Police",0]},"Officer Lind"],[{...npc,shot:undefined,reason:"shot",by:["<b>x</b>"+"y".repeat(90),7,"q"]},"Bxb"],[{...npc,by:["SWAT Officer Montgomery-Abernathy","SWAT",0]},"SWAT Officer Montgomery-Abernathy"]]){
-  reset();for(let i=0;i<4&&!P.dead;i++)recv(m);assert.ok(P.dead);toCard();assert.ok(words().startsWith(name)&&!/[<>]/.test(words())&&words().length<120,words());assert.ok(!/Stranger/.test(words()));G.print("guest's card:",words());getUp();
+  reset();for(let i=0;i<12&&!P.dead;i++)recv(m);assert.ok(P.dead);toCard();assert.ok(words().startsWith(name)&&!/[<>]/.test(words())&&words().length<120,words());assert.ok(!/Stranger/.test(words()));G.print("guest's card:",words());getUp();
 }
 reset();
 assert.ok(!R.unpack({...npc,shot:{...npc.shot,n:551}}));
@@ -227,7 +233,7 @@ for(const m of [npc,infantry,infantry]){
     C.stage={...stage,cast(){throw Error("not installed");}};
     C.combatKit={...kit,roleFor(){return "rifle";},wear(){throw Error("not installed");}};
     P.dead=true;assert.ok(R.begin(a,"Soldier"));
-  }else{recv(m);if(!P.dead)recv(m);}
+  }else for(let i=0;i<12&&!P.dead;i++)recv(m);      // (one in forty survives a second round, down as he is)
   if(!R.active())G.print("Failed shot",m,G.warns.slice(-4));
   assert.equal(R.state()?.kind,"Bullet");replayFrame(dt);verifyRelease(false);
 }

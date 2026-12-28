@@ -24,7 +24,7 @@
 
   let overlay = null, titleEl = null, subEl = null;
   let respawnT = 0, dying = false, wastedT = 0, pendingWasted = null;
-  let criticalShot = null;
+  let criticalShot = null, graveAt = -1e9;
   let finalDeath = false, finalDeathLine = "";   // permadeath: this death ends the run
   // the orbit cam is HELD a beat while the first-person gun-drop tumble plays
   // (fpsmode.js) so the weapon visibly falls from YOUR eye before the WASTED
@@ -292,13 +292,13 @@
       if (imp.speed > 0) { const s = CBZ.speedRead ? CBZ.speedRead(imp.speed) : { n: Math.round(imp.speed * 2.237), unit: "mph" }; L.push(s.n + " " + String(s.unit).toLowerCase()); }
     } else if (shot && shot.shot && shot.kind !== "Bullet") { L.push(shot.kind); L.push(Math.max(1, Math.round(dist)) + " m"); }
     else if (isExplosionCause(r)) L.push("explosion");
-    else if (shot && shot.shot || hitKind(null, r, null, null, null) === "bullet") {
+    else if (shot && shot.shot || hitKind(null, r, null, null, null) === "bullet" || imp && imp.cal > 0) {
       const him = w && w.him, g = gunLabel(shot && shot.weapon || imp && imp.wkey || him && (him.weapon || him.wid)); if (g) L.push(g);
       if (imp && imp.headshot || shot && shot.headshot) L.push("headshot"); if (dist > 0) L.push(Math.max(1, Math.round(dist)) + " m");
     } else if (/stab|knife|blade|slash/.test(r) || imp && imp.kind === "blade") L.push("knife");
     else if (w && !w.self) {
       // (what the animal did, without saying again which it was)
-      const v = r.replace(/^you were /, "").replace(/\s+by .*$/, "").replace(/^killed( in the street)?$/, "").trim();
+      const v = r.replace(/^you were /, "").replace(/\s+by .*$/, "").replace(/^killed( in the street)?$|^bled out.*/, "").trim();
       if (v) L.push(/^beaten/.test(v) ? "beat you to death" : /^\w+ed$/.test(v) ? v + " you" : v);
     }
     if (/^bled out/.test(r)) L.push("you bled out");
@@ -424,20 +424,22 @@
     // round or a blade opens a bleed where it went in. A hit that runs the
     // number out puts you on the floor bleeding instead of killing you, unless
     // you were already down there. bodyHit true = vitals owns the outcome.
-    // Only a lethal or critical wound needs a copy of the two poses.
-    // If vitals keeps you alive, retain it solely for that wound's bleed-out.
+    // Only a lethal or grave wound needs a copy of the two poses. If vitals
+    // keeps you alive, it is kept for that man's wounds only, while you bleed:
+    // the round that kills you may have been the one of ten seconds ago.
     const kind = hitKind(hit, reason, fromX, fromZ, attacker);
     let shot = null;
-    if (P.hp <= 0 && (attacker?.group || attacker?._netRig) && CBZ.killReplay && (incoming?.replay || kind === "bullet" || incoming?.shot)) {
+    const grave = P.hp <= 0 || P.hp < (P.maxHp || 200) * 0.35 && (CBZ.now || 0) - graveAt > 600;
+    if (grave && (attacker?.group || attacker?._netRig) && CBZ.killReplay && (incoming?.replay || kind === "bullet" || incoming?.shot)) {
       try {
         let info = incoming;
         if (!info?.origin && !info?.replay && !attacker.hostActor && !attacker.armyUnit && CBZ.actorMuzzle)
           info = {...info, origin:CBZ.actorMuzzle(attacker)};
-        shot = CBZ.killReplay.capture(attacker, info, headshot);
+        shot = CBZ.killReplay.capture(attacker, info, headshot); graveAt = CBZ.now || 0;
       } catch (e) { console.warn("[shot capture]", e); }
     }
     if (dmg > 0 && CBZ.vitals && bodyHit(kind, dmg, hit, headshot, fromX, fromZ, attacker)) {
-      if (!P.dead && P.hp <= 1) { criticalShot = shot; if (shot) shot.headshot = !!headshot; }
+      if (!P.dead && (shot || P.hp <= 1)) { criticalShot = shot; if (shot) shot.headshot = !!headshot; }
       if (CBZ.cityHudDirty) CBZ.cityHudDirty();
       return;
     }
