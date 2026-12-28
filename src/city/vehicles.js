@@ -2796,6 +2796,11 @@
   // a drive-by crew into the same record — a crew rides in SEATS, not in a
   // private array beside them, which is what makes a drive-by car jackable
   // with the same reactions as any other occupied car.
+  // he sits at once: he came standing, his head through the roof, and sank into the seat over the next half second
+  function sitDown(ped) {
+    const ch = ped.char; if (!ch || !ch.sitting || !CBZ.animChar) return;
+    for (let i = 0; i < 8; i++) CBZ.animChar(ch, 0, 0.1);
+  }
   function occSeatPed(c, seat, ped, opts) {
     if (!c || !seat || !ped) return false;
     const place = occPlacementFor(c, seat);
@@ -2807,6 +2812,7 @@
     if (seat.blob) seat.blob.visible = false;
     c.occ.rigs++;
     if (seat.slot === "driver" && !c.npcDriver) { c.npcDriver = ped; c._occOwnsDriver = true; }
+    sitDown(ped);
     return true;
   }
   // how the painted body in that seat looks (the profile occGeo draws it from), or null
@@ -2860,7 +2866,7 @@
       ped._holstered = true;
       if (CBZ.syncActorWeapon) { try { CBZ.syncActorWeapon(ped); } catch (e) {} }
     }
-    occStat.promoted++;
+    occStat.promoted++; sitDown(ped);
     if (seat.harm > 0) seatHurt(c, seat, null, null);                                      // he was in a crash before you came near enough to see him
     return true;
   }
@@ -9696,7 +9702,8 @@
         car.playerHitCD = 0.85;
         // you get hit the SAME way you hit others: your body meets the car's shape
         // (CS.strikeYou). Damage and shake scale hard with speed.
-        if (cityHit && CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(Math.min(165, 12 + vmag * 5), car.pos.x, car.pos.z, carCause(car, "run over"), false, blastOf(car) ? null : car.npcDriver || null, vmag < 18);
+        // (whoever sits at the wheel did it, and he is somebody: he was only painted on the seat until now)
+        if (cityHit && CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(Math.min(165, 12 + vmag * 5), car.pos.x, car.pos.z, carCause(car, "run over"), false, blastOf(car) ? null : car.npcDriver || (vmag > 6 && CBZ.carOccupantsReal(car, "driver")[0]) || null, vmag < 18, { car: car, speed: vmag });
         else if (!cityHit && CBZ.hurtWorldPlayer) CBZ.hurtWorldPlayer(Math.min(165, 12 + vmag * 5), car.pos.x, car.pos.z, "run over");
         const pa = cityHit ? (CBZ.city && CBZ.city.playerActor) : (CBZ.surv && CBZ.surv.playerActor);
         const met = !!(CSp && CSp.strikeYou && pHit.x != null && CSp.strikeYou(pa, car, pHit, vmag));

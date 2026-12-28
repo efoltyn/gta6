@@ -33,7 +33,19 @@ by.group.position.copy(position);C.scene.add(by.group);
 const fire=read("battle/fire"),page=read("city/armypage");
 const land=vm.runInNewContext(page.slice(page.indexOf("const ARMY_JOIN"))+"\n"+fire.slice(fire.indexOf("function rocketLand("))+"\nrocketLand",
  {CBZ:C,console,HOST:{groundAt:()=>0},rocketBlast:()=>6,spawnTotal:0});
-const dt=1/60, replayFrame=C.always.find(a=>a.order===53.72).fn,deathTick=dt=>{for(const a of C.updaters)if(a.order===13)a.fn(dt);};
+const dt=1/60, replayFrame=C.always.find(a=>a.order===53.72).fn,recordFrame=C.always.find(a=>a.order===53.71).fn,deathTick=dt=>{for(const a of C.updaters)if(a.order===13)a.fn(dt);};
+// (the page here keeps no listeners and finds nothing by its id: the buttons and the card are caught as they are made)
+const made=[],create=document.createElement;
+document.createElement=tag=>{const e=create(tag);made.push(e);if(tag==="button"){const on=[];e.addEventListener=(k,f)=>{if(k==="click")on.push(f);};e.click=()=>on.forEach(f=>f({}));}return e;};
+const card=()=>made.find(e=>e.id==="deathCard"),up=()=>card()?.style.display==="flex";
+const all=e=>[e,...e.children.flatMap(all)];
+const words=()=>all(card()).filter(e=>["B","SPAN"].includes(e.tagName)).map(e=>e.textContent).join(" | ");
+const button=word=>all(card()).find(e=>e.tagName==="BUTTON"&&e.textContent.startsWith(word));
+// one frame of a death, as the game runs it
+const live=n=>{for(let i=0;i<n;i++){deathTick(dt);recordFrame(dt);replayFrame(dt);C.scene.onAfterRender?.(null,null,C.camera);}};
+function toCard(){for(let i=0;i<1500&&!up();i++)live(1);assert.ok(up(),"the card comes");}
+// it waits for him, however long, and only he ends it
+function getUp(){live(900);assert.ok(P.dead&&up(),"nobody is sent to the hospital by a clock");button("Respawn").click();live(40);assert.ok(!P.dead&&P.hp>0,"up again");assert.ok(!up()&&!R.active()&&!document.body.classList.contains("city-dead"));}
 const now=()=>Number(process.hrtime.bigint())*1e-6;
 function reset(){
   C.cityDeathReset();P.dead=false;P.hp=1;P._armor=0;P.driving=false;P.grounded=true;
@@ -69,12 +81,12 @@ const frames=[];
 let left=1e6,hi=0,drawn=0;
 const root=C.scene.getObjectByName("Fatal shot replay");
 assert.ok(root);
-for(let i=0;i<520&&R.active();i++){
+for(let i=0;i<900&&!R.held();i++){
   if(i<55){
     C.now+=dt*1e3;
     for(const a of C.updaters)if(a.order===10||a.order===25||a.order===37.9)a.fn(dt);
   }
-  deathTick(dt);const begin=now();replayFrame(dt);frames.push(now()-begin);
+  deathTick(dt);recordFrame(dt);const begin=now();replayFrame(dt);frames.push(now()-begin);
   const s=R.state();if(!s)break;
   assert.ok(s.left<=left);left=s.left;hi=Math.max(hi,s.position.y);
   if(s.left>5&&s.left<s.total-5){
@@ -87,16 +99,25 @@ for(let i=0;i<520&&R.active();i++){
     G.print("Shooter projection",screen.toArray());
     assert.ok(Math.abs(screen.x)<1&&Math.abs(screen.y)<1&&Math.abs(screen.z)<1);
 
-    const a=by.group.visible,p=C.playerChar.group.visible;
-    C.scene.onBeforeRender(null,null,C.camera);assert.equal(by.group.visible,false);assert.equal(C.playerChar.group.visible,false);
-    C.scene.onAfterRender(null,null,C.camera);assert.equal(by.group.visible,a);assert.equal(C.playerChar.group.visible,p);
+    // (gone from the frame's turn on, for whoever gathers people into shared draws; there again after the picture)
+    assert.equal(by.group.visible,false);assert.equal(C.playerChar.group.visible,false);
+    C.scene.onBeforeRender(null,null,C.camera);assert.equal(by.group.visible,false);
+    C.scene.onAfterRender(null,null,C.camera);assert.equal(by.group.visible,true);assert.equal(C.playerChar.group.visible,true);
+    // the way it came: on the screen, some points wide, however far off
+    const lines=root.children.filter(m=>m.renderOrder>=58);assert.equal(lines.length,3);
   }
+  C.scene.onAfterRender(null,null,C.camera);
 }
 if(left>0)G.print(R.state(),G.errors.slice(-2),G.warns.slice(-2));assert.equal(left,0);assert.ok(hi>6);assert.ok(drawn>150,drawn);
+// the last picture stays, with the whole line in it; the card comes over it and waits
+assert.ok(frames.length>360,"six seconds at least");assert.ok(R.active()&&root.parent);
+{const line=root.children.find(m=>m.renderOrder===60);assert.ok(line.visible&&line.geometry.drawRange.count>=60);}
+toCard();assert.ok(/abrams/i.test(words()),words());assert.ok(/Shell/.test(words())&&/1195 m|1194 m/.test(words()),words());
+for(let i=0;i<3;i++){button("Replay").click();assert.ok(!up()&&R.running());live(30);assert.ok(R.running());R.skip();toCard();}
+getUp();
 assert.equal(root.parent,null);assert.equal(C.scene.onBeforeRender,pre);assert.equal(C.scene.onAfterRender,post);
 frames.sort((a,b)=>a-b);G.print("flight",frames.length,"frames",drawn,"in view, median / p95 ms",frames[Math.floor(frames.length*.5)].toFixed(3),frames[Math.floor(frames.length*.95)].toFixed(3));
-for(let i=0;i<170;i++)deathTick(dt);
-assert.ok(!P.dead&&P.hp>0);assert.equal(C.cityCam.death,null);
+assert.equal(C.cityCam.death,null);
 reset();
 const person=C.cityPostNpc(0,-723,{name:"Vera West",gender:"f",job:"civilian",armed:true,weapon:"Pistol",allowVisibleSpawn:true});
 assert.ok(person);
@@ -104,13 +125,42 @@ const shot={kind:"bullet",wkey:"sidearm",origin:new T.Vector3(0,1.53,-722),point
 const fireAtPlayer=()=>C.cityHurtPlayer(250,0,-723,"gunned down",false,person,false,shot);
 fireAtPlayer();if(!P.dead)fireAtPlayer();
 assert.equal(R.state()?.kind,"Bullet");
-for(let i=0;i<70;i++)replayFrame(dt);
+for(let i=0;i<150;i++)live(1);
 assert.ok(R.state().left>0&&R.state().left<R.state().total);
-R.stop();assert.equal(R.active(),false);
-for(let i=0;i<170;i++)deathTick(dt);
-assert.equal(P.dead,false);
-reset();C.cityHurtPlayer(9999,0,0,"fell to the pavement",false,null,false);
-assert.equal(R.active(),false);
+toCard();assert.ok(/^Vera West/.test(words()),words());assert.ok(/\b23 m|\b22 m/.test(words()),words());G.print("card:",words());
+// watch him as he is now, and back to the last picture when he is gone
+assert.notEqual(button("Watch").style.display,"none");button("Watch").click();live(30);
+assert.equal(C.cityCam.death.spectate,person);assert.ok(!root.parent&&R.active()&&!R.running());
+person.culled=true;live(30);assert.equal(C.cityCam.death.spectate,null);assert.ok(R.held());person.culled=false;
+getUp();
+/* EVERY DEATH HAS ONE. What was kept of the last seconds is played, and who did it is on the card, by name. */
+const alive=n=>{for(let i=0;i<n;i++){recordFrame(dt);}};
+const die=(...a)=>{for(let i=0;i<4&&!P.dead;i++)C.cityHurtPlayer(...a);assert.ok(P.dead,a[3]);};
+reset();alive(120);die(9999,0,0,"fell to the pavement",false,null,false);
+assert.equal(R.state()?.kind,"Scene");toCard();assert.ok(!/killed by/i.test(words()),words());G.print("card:",words());getUp();
+const bear=C.cityPostNpc(1.4,-699,{name:"Rosa Lind",gender:"f",job:"baker",allowVisibleSpawn:true});
+reset();C.cityHurtPlayer(.5,1.4,-699,"beaten to death",false,bear,false);
+for(let i=0;i<100;i++){bear.group.position.x=1.4+i*.01;alive(1);}
+die(250,1.4,-699,"beaten to death",false,bear,false);
+const ghosts=()=>C.scene.getObjectByName("Fatal shot replay").children.filter(g=>g.isGroup&&g.hist);
+assert.equal(ghosts().length,2,"you and whoever it was");
+{const g=ghosts().find(g=>g.hist.root===bear.group);replayFrame(dt);const x=g.mid.x;live(100);assert.ok(g.mid.x>x+.2,"they move as they moved: "+x+" "+g.mid.x);}
+toCard();assert.ok(/^Rosa Lind/.test(words())&&/beat you/.test(words()),words());G.print("card:",words());getUp();
+// the car that ran you over, and nobody's name when nobody drove it
+const wreck=new T.Group();wreck.add(new T.Mesh(new T.BoxGeometry(2,1.4,4),new T.MeshBasicMaterial()));wreck.position.set(0,.7,-730);C.scene.add(wreck);
+const auto={group:wreck,pos:wreck.position,model:{name:"Sedan"}};
+reset();for(let i=0;i<60;i++){R.watch(wreck,true,1);wreck.position.z=-730+i*.5;alive(1);}
+die(250,0,-701,"run over",false,null,false,{car:auto,speed:20});
+assert.ok(ghosts().some(g=>g.rigid),"the car is in it");live(60);
+toCard();assert.ok(/^Sedan/.test(words())&&/ran you over/.test(words())&&/45 mph/.test(words()),words());G.print("card:",words());
+getUp();wreck.removeFromParent();
+// nobody is only what he is
+for(const o of [{job:"cia officer",kind:"security",name:"Tom Hale"},{job:"undercover agent",kind:"security"},{job:"hitman",kind:"security"},{job:"agent",organization:"secret service",kind:"security"},{job:"swat",kind:"cop",swat:true,name:"Ian Boyd"},{kind:"cop"},{armyUnit:true,force:"junta",kind:"soldier"},{armyUnit:true,force:"us_army",kind:"soldier"},{armed:true}]){
+  const w=C.cityWho(Object.assign(o,{pos:{x:0,y:0,z:0}})),again=C.cityWho(o);
+  assert.ok(/^\p{Lu}[\p{L}'.-]+( \p{Lu}[\p{L}'.-]*)+$/u.test(w.name)&&!/^(an?|the|security|agent|gunman|police|soldier)$/i.test(w.name.split(" ").pop()),JSON.stringify([o.job,w.name,w.what]));
+  assert.equal(again.name,w.name);G.print("name:",w.name,"/",w.what);
+}
+reset();
 // Host emits through real netactors and netseen. JSON roundtrip into the
 // guest's own handlers. Separate boom caches emulate independent browsers.
 reset();
@@ -138,7 +188,13 @@ assert.equal(wire[0].shot.v.length,36);assert.equal(wire[0].shot.r.length,2);ass
 boom({...round.replay,_netSeq:undefined},400);assert.ok(!wire.pop().shot);
 net.id=2;C.netPuppetByNid=id=>id===person.nid?person:null;
 const recv=m=>net._evHandlers[m.e][0](m);
+assert.deepEqual(npc.by,["Vera West","",person.nid]);assert.equal(infantry.by[0],"Vera West");
 recv({...npc,id:7});assert.ok(!P.dead&&P.hp===1);
+// who it was comes over the wire by name: with a round, with fists, and as nothing but words
+for(const [m,name] of [[npc,"Vera West"],[{...npc,shot:undefined,reason:"beaten by police",by:["Officer Lind","Police",0]},"Officer Lind"],[{...npc,shot:undefined,reason:"shot",by:["<b>x</b>"+"y".repeat(90),7,"q"]},"Bxb"],[{...npc,by:["SWAT Officer Montgomery-Abernathy","SWAT",0]},"SWAT Officer Montgomery-Abernathy"]]){
+  reset();for(let i=0;i<4&&!P.dead;i++)recv(m);assert.ok(P.dead);toCard();assert.ok(words().startsWith(name)&&!/[<>]/.test(words())&&words().length<120,words());assert.ok(!/Stranger/.test(words()));G.print("guest's card:",words());getUp();
+}
+reset();
 assert.ok(!R.unpack({...npc,shot:{...npc.shot,n:551}}));
 assert.ok(!R.unpack({...wire[0],shot:{...wire[0].shot,v:Array(39).fill(0)}}));
 assert.ok(!R.unpack({...wire[0],shot:{...wire[0].shot,u:"__proto__"}}));
@@ -190,6 +246,6 @@ G.print("PASS guest cop, infantry, shell, duplicate suppression, burst, malforme
 reset();C.CONFIG.CITY_PERMADEATH=true;
 round.replay=null;path(round,"Missile");
 C.cityHurtPlayer(9999,0,-700,"caught in an explosion",false,by,false,{kind:"blast",replay:round.replay,point:eye});
-assert.ok(R.active());R.stop();for(let i=0;i<170;i++)deathTick(dt);
+assert.ok(R.active());R.stop();for(let i=0;i<460;i++)deathTick(dt);
 assert.ok(P.dead&&g._cityGameOver);
-G.print("PASS",name,"trajectory, impact, cleanup, respawn, bullet skip, no fake attribution, permanent death");
+G.print("PASS",name,"trajectory, impact, the line, the card that waits, again and again, watch, respawn, fall, fists, car, names, permanent death");

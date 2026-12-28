@@ -1281,7 +1281,12 @@
   //   cars on guests, every remote driver's car everywhere) — and a FAST car
   //   that catches you runs you down for real.
   let runOverCD = 0;
-  function pushOutOfCar(P, cx, cz, h, dims, v) {
+  // (one that comes fast is kept for the replay, should it end badly: city/kill_replay.js)
+  function keepCar(P, group, last) {
+    if (!last || !(Math.abs(last.v) > 4) || !CBZ.killReplay) return;
+    const x = group.position.x - P.pos.x, z = group.position.z - P.pos.z; if (x * x + z * z < 900) CBZ.killReplay.watch(group, true, 0.5);
+  }
+  function pushOutOfCar(P, cx, cz, h, dims, v, group, driver) {
     const hw = ((dims && dims.width) || 2.0) * 0.5 + 0.42;   // + player radius
     const hl = ((dims && dims.length) || 4.4) * 0.5 + 0.42;
     const s = Math.sin(h), c = Math.cos(h);
@@ -1305,7 +1310,7 @@
     if (Math.abs(v || 0) > 7 && runOverCD <= 0) {
       runOverCD = 0.9;
       const vmag = Math.abs(v);
-      if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(Math.min(150, 10 + vmag * 4.5), cx, cz, "run over", false, null, vmag < 16);
+      if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(Math.min(150, 10 + vmag * 4.5), cx, cz, "run over", false, driver || null, vmag < 16, { car: { group: group, pos: group.position }, speed: vmag });
       if (CBZ.body && CBZ.body.knockdown && CBZ.city && CBZ.city.playerActor && !CBZ.body.busy(CBZ.city.playerActor)) {
         CBZ.body.knockdown(CBZ.city.playerActor, { fromX: cx, fromZ: cz, force: Math.min(10, vmag * 0.5), t: 1.1 });
       }
@@ -1339,7 +1344,8 @@
         if (!R.driving || R.fly || !R.carVis) continue;
         const dims = R.carVis.userData && R.carVis.userData.vehicleDims;
         const last = R.carWay.last();
-        pushOutOfCar(P, R.carVis.position.x, R.carVis.position.z, R.carVis.rotation.y, dims, last ? last.v : 0);
+        keepCar(P, R.carVis, last);
+        pushOutOfCar(P, R.carVis.position.x, R.carVis.position.z, R.carVis.rotation.y, dims, last ? last.v : 0, R.carVis, R);
       }
     }
     // puppet traffic is solid (guests; the host's real cars already collide)
@@ -1347,10 +1353,12 @@
       for (const C of pup.cars.values()) {
         if (C.car) continue;
         const dx = P.pos.x - C.group.position.x, dz = P.pos.z - C.group.position.z;
+        if (dx * dx + dz * dz > 900) continue;
+        const last = C.way.last();
+        keepCar(P, C.group, last);
         if (dx * dx + dz * dz > 25) continue;
         const dims = C.group.userData && C.group.userData.vehicleDims;
-        const last = C.way.last();
-        pushOutOfCar(P, C.group.position.x, C.group.position.z, C.group.rotation.y, dims, last ? last.v : 0);
+        pushOutOfCar(P, C.group.position.x, C.group.position.z, C.group.rotation.y, dims, last ? last.v : 0, C.group, null);
       }
     }
   });

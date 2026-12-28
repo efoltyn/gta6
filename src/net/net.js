@@ -42,7 +42,7 @@
   /* A NAME COMES FROM A STRANGER: letters of any script, figures, and what stands inside a
      name; no markup, no invisible or turning marks, twenty of them. (The relays say the
      same again before they hand it on: server/server.js, rooms.js sanitizeName.) */
-  net.cleanName = function (n) { return String(n == null ? "" : n).normalize("NFC").replace(/[^\p{L}\p{M}\p{N} _\-'.]/gu, "").replace(/(\p{M}{2})\p{M}+/gu, "$1").replace(/\s+/g, " ").trim().slice(0, 20) || "Stranger"; };
+  net.cleanName = function (n, most) { return String(n == null ? "" : n).normalize("NFC").replace(/[^\p{L}\p{M}\p{N} _\-'.]/gu, "").replace(/(\p{M}{2})\p{M}+/gu, "$1").replace(/\s+/g, " ").trim().slice(0, most || 20) || "Stranger"; };
 
   net.cannotHear = function () { return !!(CBZ.soundOn && !CBZ.soundOn()); };
   // which world this page is: two who stand in different ones cannot meet
@@ -661,7 +661,12 @@ net.woundFrom = m.id;                 // (he has drawn this hole already)
   net.onEv("nhurt", function (m) {
     if (!net.guest() || m.id !== net.hostId || (m.to != null && m.to !== net.id)) return;
     const shot = m.shot && CBZ.killReplay?.unpack?.(m);
-    if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(m.dmg, m.fx, m.fz, m.reason || "gunned down", false, shot?.by || null, !!m.nl, shot?.hit);
+    // who it was: the round's own man, or his copy here, or at least his name
+    const b = Array.isArray(m.by) ? m.by : null, name = b ? net.cleanName(b[0], 40) : "";
+    let by = shot?.by || (b && b[2] > 0 && CBZ.netPuppetByNid ? CBZ.netPuppetByNid(b[2]) : null);
+    if (by && by.pos && !shot && Math.hypot(by.pos.x - CBZ.player.pos.x, by.pos.z - CBZ.player.pos.z) > 60) by = null;
+    if (by && name) { by._whoName = name; by._whoWhat = b[1] ? net.cleanName(b[1], 40) : ""; }
+    if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(m.dmg, m.fx, m.fz, m.reason || "gunned down", false, by || name || null, !!m.nl, shot?.hit);
   });
 
   // ---- my own shots: seen and heard by the others (net/netseen.js "shots") ----

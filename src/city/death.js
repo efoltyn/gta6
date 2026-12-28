@@ -5,8 +5,10 @@
    The city is third-person already, so a death plays out in full view:
    a spinning ragdoll fling (physics.js integrates player._death in any
    non-escape mode), a hard shake, slow-mo, a blood burst, and a big
-   WASTED title. A few seconds later you respawn at the nearest hospital
-   (lighter wallet, lower heat) — the run continues, GTA-style.
+   WASTED title. Then the replay (city/kill_replay.js): who it was, with what,
+   and the way it came. The card with his name stays until you are done with
+   it: again, watch him, or respawn at the nearest hospital (lighter wallet,
+   lower heat) — the run continues, GTA-style.
 
    The fling MATCHES the killing force (why: the body's flight should sell
    what hit it): cityHurtPlayer forwards the final damage of the killing
@@ -28,12 +30,8 @@
   // (fpsmode.js) so the weapon visibly falls from YOUR eye before the WASTED
   // replay pulls out to third person.
   let pendingDeathCam = null, deathCamHoldT = 0;
-  // ---- SPECTATE (Fortnite-style kill-cam): WASTED plays unchanged, THEN — if a
-  //      real on-map actor killed you — the camera leaves your corpse and follows
-  //      your KILLER, showing their live state, until you respawn. ----
-  let spectating = false, specKiller = null, pendingSpecKiller = null;
-  let specT = 0, specMax = 10, specKillerMax = 100;
-  let specHUD = null, specName = null, specHpFill = null, specHpTxt = null, specStateEl = null, specFoot = null, specStats = null;
+  // ---- THE CARD (deathCard below): who, with what, and nothing goes away by itself ----
+  let card = null, cardUp = false, cardT = 0, titleT = 0, leaveT = 0, watching = false, killer = null, killerMax = 100, facts = null;
 
   // ---- UNIFIED ACTOR DISPLAY LABEL (WASTED screen, kill-cam HUD, killfeed) ----
   // Resolves EVERY actor shape in the game — battle/armyrealm soldiers, tanks,
@@ -63,7 +61,7 @@
     const s = String(phrase || "").trim();
     if (!s) return "";
     if (/^(a|an|the)\s/i.test(s)) return s;
-    const useAn = /^([aeiou]|fbi\b|cia\b|m1|m2|m3|m4|m11|m27|f-|ah-|fpv\b|rpg\b|at\b|apc\b|ifv\b|mrap\b|ss\b)/i.test(s)
+    const useAn = /^([aeiou]|fbi\b|m1|m2|m3|m4|m11|m27|f-|ah-|fpv\b|rpg\b|at\b|apc\b|ifv\b|mrap\b|ss\b)/i.test(s)
       && !/^(uni|use|eu)/i.test(s);
     return (useAn ? "an " : "a ") + s;
   }
@@ -197,7 +195,7 @@
       if (secLbl) return secLbl;
       if (a.organization === "agency" || /federal agent|bureau agent|cia officer|bodyguard/i.test(a.job || "")) {
         const jb = String(a.job || "federal agent").toLowerCase();
-        return isBy ? indefArticle(jb) : titleCase(jb);
+        return isBy ? indefArticle(jb.replace(/\b(cia|fbi)\b/g, function (x) { return x.toUpperCase(); })) : titleCase(jb).replace(/\b(Cia|Fbi)\b/g, function (x) { return x.toUpperCase(); });
       }
       if (a.kind === "security" || a.archetype === "security") {
         const jb = String(a.job || "").trim().toLowerCase();
@@ -234,8 +232,78 @@
     if (a.archetype && a.archetype !== "resident") return isBy ? indefArticle(String(a.archetype).toLowerCase()) : titleCase(a.archetype);
     return isBy ? (a.armed ? "a gunman" : "an attacker") : (a.armed ? "Gunman" : "Attacker");
   }
-  function killerName(a) { return actorLabel(a, "by"); }
   CBZ.cityActorLabel = actorLabel;
+
+  /* WHO IT WAS, BY NAME. On the street a man in a suit is "security" until you know him, and that is what stood over your own
+     grave too: "Killed by security", "by an cia officer", "by a rebel soldier". Whoever kills you has a name: the one on his
+     badge, his own, or the one he is given now and keeps. { name, what }: "Agent Hale", "Secret Service". */
+  const SERVICE = [[/secret service|close protection|protective detail|counter-?sniper/, "Secret Service", "Agent"], [/\bfbi\b|bureau|federal agent/, "FBI", "Agent"], [/\bcia\b|intelligence|agency/, "CIA", "Agent"], [/undercover/, "Undercover police", "Officer"]];
+  function whoIs(a) {
+    if (!a) return null;
+    if (typeof a === "string") { const s = actorLabel(a, "title"); return s ? { name: s, what: "" } : null; }
+    if (a._whoName) return { name: a._whoName, what: a._whoWhat || "", him: a };      // (somebody of the host's, as he is called there: net/net.js)
+    if (a === CBZ.player || a.isPlayer) return a.netKind === "player" && a.name ? { name: a.name, what: "Player", him: a } : { name: "You", what: "", self: true };
+    if (a.vehicle || a.drone || a.animal || a.beast || a.species || /^(dog|animal|shark|meg)$/.test(a.kind || "")) return { name: actorLabel(a, "title") || "Animal", what: a.vehicle && a.nation ? titleCase(a.nation) : "", him: a };
+    const job = String(a.job || "").trim().toLowerCase(), force = String(a.force && (a.force.name || a.force.id || a.force.roster) || a.force || "").toLowerCase();
+    const own = String(a.name || a.data && a.data.name || "").replace(/\(.*\)/, "").trim(), real = own && !ROLE_NOUN_RE.test(own) && !/^(you|stranger)$/i.test(own) ? own : "";
+    const org = [job, force, String(a.organization || "").toLowerCase()].join(" "), S = SERVICE.find(function (s) { return s[0].test(org); });
+    const rebel = (a.armyUnit || a.ghost || a.force) && /junta|rebel|militia|invad/.test(force);
+    let name = "", what = S ? S[1] : "";
+    if (!rebel) {
+      if ((a.armyUnit || a.ghost || a.team && (a.role || a.tier)) && !a._rankWord) a._rankWord = S ? S[2] : /swat/.test(force) ? "SWAT Officer" : "Private";
+      name = CBZ.cityBadgeName ? CBZ.cityBadgeName(a) || "" : "";
+      if (!name && S && CBZ.cityBadgeName) name = S[2] + " " + CBZ.cityBadgeName({ _rankWord: "x", name: a._ownName || real, _tagName: a._tagName }).slice(2);
+    }
+    if (!name) name = real || (a._ownName || (a._ownName = CBZ.townName ? CBZ.townName(Math.random(), Math.random(), a.gender === "f") : ""));
+    if (S && !a._tagName) a._tagName = name.split(" ").pop();      // (the same man the next time)
+    if (!what) {
+      const gang = !rebel && gangDisplayName(a.gang);
+      if (gang) what = gang;
+      else if (a.swat || /^SWAT/.test(name)) what = "SWAT";
+      else if (a.kind === "cop") what = "Police";
+      else if (rebel) what = titleCase(String(actorLabel(a, "title") || "Rebel"));
+      else if (a.armyUnit || a.ghost || a.organization === "military") what = "Army";
+      else if (job && !/^(resident|civilian|unemployed|none)$/.test(job)) what = capWord(job);
+      else if (a.vipTitle) what = a.vipTitle;
+      else if (a.kind === "security") what = "Security";
+    }
+    if (what && name.toLowerCase().indexOf(what.toLowerCase()) >= 0) what = "";
+    return { name: name || "Somebody", what: what, him: a };
+  }
+  function killerName(a) { const w = whoIs(a); return !w ? null : w.self ? "yourself" : w.him && !w.him.vehicle && !w.him.species && !w.him.animal && !w.him.beast && w.him.kind !== "dog" ? w.name + (gangDisplayName(w.him.gang) ? " of " + gangDisplayName(w.him.gang) : "") : actorLabel(a, "by"); }
+  CBZ.cityWho = whoIs;
+
+  // WITH WHAT, and from where: "M4 Carbine · headshot · 34 m", "ran you over · Sedan · 58 km/h"
+  const CAL = /\b(\d+mm|ar|ak|smg|lmg|hmg|rpg|m\d+\w*|mp\d+|ump|scar|fn|sks|dmr|uzi|awp|pdw|m134|atgm|he|ap|at)\b/gi;
+  function gunLabel(w) {
+    if (!w) return "";
+    const D = CBZ.weaponById && CBZ.weaponById(w), s = String(D && D.label || w).replace(/_/g, " ").toLowerCase();
+    return titleCase(s).replace(CAL, function (x) { return /^\d+mm$/i.test(x) ? x.toLowerCase() : x.toUpperCase(); });
+  }
+  function carLabel(c) {
+    const m = c.model && (c.model.name || c.model.label), k = String(c.kind || "").replace(/_/g, " ");
+    return m || (/truck|ambulance|bus|taxi|van|police|heli|trolley|coach/i.test(k) ? titleCase(k) : "");
+  }
+  function howIt(w, imp, reason) {
+    const L = [], r = String(reason || "").toLowerCase(), shot = imp && imp.shot, car = imp && imp.car, dist = shot && shot.total ? shot.total : imp && imp.dist;
+    if (w && w.what) L.push(w.what);
+    if (car && !shot) {
+      L.push("ran you over"); if (!w || !w.car) { const m = carLabel(car); if (m) L.push(m); }
+      if (imp.speed > 0) { const s = CBZ.speedRead ? CBZ.speedRead(imp.speed) : { n: Math.round(imp.speed * 2.237), unit: "mph" }; L.push(s.n + " " + String(s.unit).toLowerCase()); }
+    } else if (shot && shot.shot && shot.kind !== "Bullet") { L.push(shot.kind); L.push(Math.max(1, Math.round(dist)) + " m"); }
+    else if (isExplosionCause(r)) L.push("explosion");
+    else if (shot && shot.shot || hitKind(null, r, null, null, null) === "bullet") {
+      const him = w && w.him, g = gunLabel(shot && shot.weapon || imp && imp.wkey || him && (him.weapon || him.wid)); if (g) L.push(g);
+      if (imp && imp.headshot || shot && shot.headshot) L.push("headshot"); if (dist > 0) L.push(Math.max(1, Math.round(dist)) + " m");
+    } else if (/stab|knife|blade|slash/.test(r) || imp && imp.kind === "blade") L.push("knife");
+    else if (w && !w.self) {
+      // (what the animal did, without saying again which it was)
+      const v = r.replace(/^you were /, "").replace(/\s+by .*$/, "").replace(/^killed( in the street)?$/, "").trim();
+      if (v) L.push(/^beaten/.test(v) ? "beat you to death" : /^\w+ed$/.test(v) ? v + " you" : v);
+    }
+    if (/^bled out/.test(r)) L.push("you bled out");
+    return L.join("  ·  ");
+  }
 
   function buildOverlay() {
     if (overlay) return;
@@ -253,6 +321,8 @@
     buildOverlay();
     titleEl.textContent = big; titleEl.style.color = color || "#c9202a";
     subEl.textContent = sub || ""; subEl.style.color = color || "#c9202a";
+    // (over the card it stands at the top: what killed you is in the middle of the picture)
+    overlay.style.justifyContent = cardUp ? "flex-start" : "center"; overlay.style.paddingTop = cardUp ? "calc(env(safe-area-inset-top, 0px) + 3vh)" : "";
     overlay.style.display = "flex";
     void overlay.offsetWidth;
     titleEl.style.opacity = "1"; titleEl.style.transform = "scale(1)";
@@ -264,7 +334,7 @@
     titleEl.style.opacity = "0"; titleEl.style.transform = "scale(1.25)"; subEl.style.opacity = "0";
   }
 
-  CBZ.cityDeathReset = function () { dying = false; respawnT = 0; wastedT = 0; pendingWasted = null; pendingDeathCam = null; deathCamHoldT = 0; spectating = false; specKiller = null; pendingSpecKiller = null; g._citySpecTarget = null; finalDeath = false; finalDeathLine = ""; g._cityGameOver = false; if (goCard) goCard.style.display = "none"; if (specHUD) specHUD.style.display = "none"; hideOverlay(); if (CBZ.cityCam) CBZ.cityCam.death = null; if (CBZ.fpsDeathDropReset) CBZ.fpsDeathDropReset(); if (CBZ.eyes && CBZ.eyes.reset) CBZ.eyes.reset(); };
+  CBZ.cityDeathReset = function () { dying = false; respawnT = 0; wastedT = 0; pendingWasted = null; pendingDeathCam = null; deathCamHoldT = 0; hideCard(); killer = null; g._citySpecTarget = null; finalDeath = false; finalDeathLine = ""; g._cityGameOver = false; if (goCard) goCard.style.display = "none"; if (CBZ.killReplay) CBZ.killReplay.stop(); leaveT = 0; bare(false); hideOverlay(); if (CBZ.cityCam) CBZ.cityCam.death = null; if (CBZ.fpsDeathDropReset) CBZ.fpsDeathDropReset(); if (CBZ.eyes && CBZ.eyes.reset) CBZ.eyes.reset(); };
 
   // A hit is a FLINCH (systems/eyes.js CBZ.hitFlash), never a red screen.
 
@@ -325,6 +395,11 @@
       g._cityKiller = killerName(attacker);
       g._cityKillerT = CBZ.now || 0;
     }
+    // whoever is at you is kept from now on, should it come to a replay (city/kill_replay.js)
+    if (CBZ.killReplay && dmg > 0 && attacker && attacker.group && !attacker.ghost) {
+      CBZ.killReplay.watch(attacker.group, !!attacker.vehicle, 8);
+      const c = incoming && incoming.car || attacker.inCar || attacker._occCar; if (c && c.group) CBZ.killReplay.watch(c.group, true, 8);
+    }
     if (headshot) dmg = Math.max(dmg, (P.maxHp || 200) * HEADSHOT_FRAC);
     dmg *= CITY_DR;
     // Bumps and medium-speed traffic impacts can hurt badly, but should not
@@ -362,7 +437,7 @@
       } catch (e) { console.warn("[shot capture]", e); }
     }
     if (dmg > 0 && CBZ.vitals && bodyHit(kind, dmg, hit, headshot, fromX, fromZ, attacker)) {
-      if (!P.dead && P.hp <= 1) criticalShot = shot;
+      if (!P.dead && P.hp <= 1) { criticalShot = shot; if (shot) shot.headshot = !!headshot; }
       if (CBZ.cityHudDirty) CBZ.cityHudDirty();
       return;
     }
@@ -375,7 +450,8 @@
       // inherit a stale shooter from seconds earlier.
       if (!attacker) { g._cityKiller = null; g._cityKillerActor = null; }
       CBZ.cityKillPlayer(reason || "killed", { shot, fromX, fromZ, dmg, headshot, attacker: attacker || null,
-        zone: hit && hit.zone, cal: hit && hit.cal, wkey: hit && hit.wkey, dist: hit && hit.dist, point: hit && hit.point });
+        zone: hit && hit.zone, cal: hit && hit.cal, wkey: hit && hit.wkey, dist: hit && hit.dist, point: hit && hit.point,
+        kind, car: incoming && incoming.car, speed: incoming && incoming.speed, boom: incoming && incoming.boom });
     }
   };
 
@@ -694,6 +770,21 @@
     const P = CBZ.player;
     if (P.dead) return;
     criticalShot = null;
+    /* WHO, AND THE REPLAY OF IT: taken now, before his gear falls, he is thrown out of his car or loses an arm. Named by the caller
+       (vitals' bleed-out, a predator, a script), or else whoever hurt him in the last six seconds. */
+    if (imp && imp.attacker) {
+      const att = imp.attacker;
+      g._cityKillerActor = typeof att === "object" && att.pos && !att.ghost && !att._netRig && !(att.isPlayer && att.netKind !== "player") ? att : null;
+      g._cityKiller = killerName(att);
+      g._cityKillerT = CBZ.now || 0;
+    }
+    const fresh = (CBZ.now || 0) - (g._cityKillerT || 0) < 6000;      // (CBZ.now is in milliseconds)
+    const by = imp && imp.attacker || (fresh ? g._cityKillerActor || g._cityKiller : null);
+    let film = imp && imp.shot || null;
+    if (!film && CBZ.killReplay) {
+      const boom = imp && (imp.boom || isExplosionCause(reason) && imp.fromX != null && { x: imp.fromX, y: P.pos.y + 0.7, z: imp.fromZ });
+      try { film = CBZ.killReplay.capture(typeof by === "object" ? by : null, { car: imp && imp.car, boom: boom && Math.hypot(boom.x - P.pos.x, boom.z - P.pos.z) < 45 ? boom : null }, false); } catch (e) { console.warn("[replay capture]", e); }
+    }
     P.dead = true; P.hp = 0; dying = true;
     // THE COST OF DYING, bounded. The manhunt closes and street respect takes
     // a dent (wanted.js); kills, crew, gang colors and the rest of your
@@ -710,11 +801,11 @@
     if (CBZ.cityCam) CBZ.cityCam.death = { t: 0, ang0: Math.random() * 6.28 };
 
     // CINEMATIC EXTERIOR DEATH CAM: killed by an explosion while INSIDE a
-    // building → first cut to a street-level shot looking back at the building +
+    // building (and there is no replay of it) → first cut to a street-level shot looking back at the building +
     // the blast, hold a beat, THEN the normal orbit + fade-to-WASTED. Outdoor or
     // non-explosion deaths skip this and keep the stock behaviour.
     let extBeat = 0;
-    if (isExplosionCause(reason) && imp && imp.fromX != null &&
+    if (!film && isExplosionCause(reason) && imp && imp.fromX != null &&
         CBZ.cityCam && CBZ.cityCam.death && CBZ.cityCam.beginExteriorDeathCam &&
         isIndoors(P.pos.x, P.pos.y, P.pos.z)) {
       extBeat = 1.5;
@@ -850,33 +941,15 @@
       });
     }
     if (document.exitPointerLock) { try { document.exitPointerLock(); } catch (e) {} }
-    // Allow direct cityKillPlayer callers (vitals bleed-out, predator seize,
-    // hitman scripts) to supply imp.attacker so killer credit + kill-cam survive.
-    if (imp && imp.attacker) {
-      const att = imp.attacker;
-      const isObj = typeof att === "object";
-      const canSpec = !!(isObj && att.pos && !att.ghost && !(att.isPlayer && att.netKind !== "player"));
-      g._cityKillerActor = canSpec ? att : null;
-      g._cityKiller = killerName(att);
-      g._cityKillerT = CBZ.now || 0;
-    }
-    // CBZ.now is in MILLISECONDS (6000 ms = 6 seconds).
-    const KILLER_WINDOW_MS = 6000;
-    const freshKiller = ((CBZ.now || 0) - (g._cityKillerT || 0)) < KILLER_WINDOW_MS;
-    const killer = (g._cityKiller && freshKiller) ? g._cityKiller : null;
-    // a live, on-map NPC actor we can SPECTATE after the WASTED beat (only set when
-    // an actor — not a string or mass ghost — dealt the blow). Held for the post-WASTED kill-cam.
-    pendingSpecKiller = (g._cityKillerActor && g._cityKillerActor.pos && !g._cityKillerActor.culled &&
-                         !g._cityKillerActor.ghost && freshKiller) ? g._cityKillerActor : null;
-    // YOU are a body on their ledger too — the kill-cam should never read
-    // "0 bodies" about the one who just put you down.
-    if (pendingSpecKiller && !pendingSpecKiller.isPlayer) {
-      pendingSpecKiller.bodies = (pendingSpecKiller.bodies | 0) + 1;
-    }
-    // tell crowd.js to NOT park this killer off-map during the death beat (its
+    // the one who did it, while he stands on the map: he can be watched afterwards
+    const killerLine = g._cityKiller && fresh ? g._cityKiller : null;
+    killer = g._cityKillerActor && fresh && specValid(g._cityKillerActor) ? g._cityKillerActor : null;
+    // YOU are a body on their ledger too
+    if (killer && !killer.isPlayer) killer.bodies = (killer.bodies | 0) + 1;
+    // tell crowd.js to NOT park this killer off-map while you are dead (its
     // park-on-death sweep would otherwise banish a crowd-pool killer to (-4000),
-    // leaving the kill-cam orbiting empty space). Lives until respawn.
-    g._citySpecTarget = pendingSpecKiller;
+    // leaving the camera orbiting empty space). Lives until respawn.
+    g._citySpecTarget = killer;
     function formatReasonLine(r) {
       if (!r) return "You died";
       const s = String(r).trim();
@@ -895,150 +968,106 @@
       if (/^(bled out|starved|collapsed|drowned|jumped from|crashed|died of|fell\b)/.test(lo)) return "You " + s;
       return "You were " + s;
     }
-    const line = killer ? (killer === "yourself" ? "You killed yourself" : ("Killed by " + killer))
+    const line = killerLine ? (killerLine === "yourself" ? "You killed yourself" : ("Killed by " + killerLine))
       : splatDeath ? "You hit the pavement"
       : formatReasonLine(reason);
-    // hold the WASTED title back ~1.8s so the ragdoll fling plays out first, THEN
-    // it fades in — no jarring instant pop on the exact frame you die. When the
-    // exterior cinematic plays, hold the title until the street shot has done its
-    // job (the full beat + a touch of the orbit hand-off) so the reveal lands.
-    // PERMADEATH split: a truly fatal end skips the hospital line (and the
-    // kill-cam — there is nothing after this to spectate for) and routes the
+    let who = whoIs(by);
+    if (!who && imp && imp.car) { const n = carLabel(imp.car); if (n) who = { name: n, what: "", car: true }; }      // (nobody at the wheel)
+    if (who && who.him && who.him.nameKnown === false) who.him.nameKnown = true;      // (you know him now)
+    facts = { name: !who || who.self ? line : who.name, how: who ? howIt(who, Object.assign({}, imp, { shot: film && film.shot ? film : null }), reason) : "" };
+    // PERMADEATH split: a truly fatal end skips the hospital line (and the card:
+    // there is nothing after this) and routes the
     // post-title beat to the GAME OVER card instead of respawn().
     finalDeath = isFinalCause(reason, imp);
-    if (finalDeath) {
-      finalDeathLine = line;
-      pendingSpecKiller = null; g._citySpecTarget = null;
-      pendingWasted = line;
-    } else {
-      pendingWasted = line;
-    }
-    const titleDelay = extBeat > 0 ? (extBeat + 0.6) : 1.8;
-    wastedT = titleDelay;
+    if (finalDeath) { finalDeathLine = line; killer = null; g._citySpecTarget = null; }
+    pendingWasted = finalDeath ? line : null;
+    // without a replay the card waits ~1.8 s so the fall plays out first; behind
+    // the exterior cinematic it waits until the street shot has done its job.
+    wastedT = extBeat > 0 ? (extBeat + 0.6) : 1.8;
+    respawnT = 4.6 + wastedT;                 // (a final death only: any other waits for you)
     g._cityKiller = null; g._cityKillerActor = null;
-    respawnT = 4.6 + titleDelay;
-    if (imp?.shot && CBZ.killReplay?.begin(imp.shot,killer)) {
-      // One replay replaces the long live follow. The ordinary title,
-      // hospital bill and permanent-death gate still own the outcome.
-      pendingSpecKiller = null; pendingDeathCam = null;
+    cardUp = watching = false; leaveT = 0; titleT = 2.6; jumpWas = true; bare(true);
+    if (film && CBZ.killReplay.begin(film, facts)) {
+      pendingDeathCam = null;
       if (CBZ.cityCam) CBZ.cityCam.death = { t: 0, ang0: Math.random() * 6.28 };
-      wastedT = .15; respawnT = 2.4;
+      wastedT = 0.15; respawnT = 2.4;
     }
   };
 
-  // ============================================================
-  //  SPECTATE — Fortnite-style kill-cam. The WASTED screen plays UNCHANGED; only
-  //  AFTER its full beat, if a real on-map actor killed you, the camera leaves your
-  //  corpse and follows your KILLER (camera.js orbits cc.death.spectate) while a
-  //  live card shows who they are, their health, and what they're doing. Auto-
-  //  respawn after a beat, or SPACE / click to go now. String / explosion / fall
-  //  deaths have no one to watch, so they keep the stock instant respawn.
-  // ============================================================
-  function buildSpecHUD() {
-    if (specHUD) return;
-    specHUD = document.createElement("div");
-    specHUD.id = "citySpectate";
-    specHUD.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:54;display:none;flex-direction:column;align-items:center;padding:0 0 30px;pointer-events:none;font-family:Fredoka,system-ui,sans-serif";
-    const card = document.createElement("div");
-    card.style.cssText = "min-width:300px;max-width:78vw;background:linear-gradient(180deg,rgba(10,13,20,.82),rgba(10,13,20,.93));border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:12px 20px 14px;box-shadow:0 8px 30px rgba(0,0,0,.55);text-align:center";
-    specName = document.createElement("div");
-    specName.style.cssText = "font-size:26px;font-weight:700;color:#fff;margin:3px 0 9px;text-shadow:0 2px 8px rgba(0,0,0,.6)";
-    const hpWrap = document.createElement("div");
-    hpWrap.style.cssText = "position:relative;height:16px;border-radius:8px;background:rgba(255,255,255,.12);overflow:hidden;margin:0 auto;width:260px";
-    specHpFill = document.createElement("i");
-    specHpFill.style.cssText = "position:absolute;left:0;top:0;bottom:0;width:100%;background:linear-gradient(90deg,#37d67a,#7ed957);transition:width .18s ease,background .3s";
-    specHpTxt = document.createElement("span");
-    specHpTxt.style.cssText = "position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#06121a;text-shadow:0 1px 0 rgba(255,255,255,.25)";
-    hpWrap.appendChild(specHpFill); hpWrap.appendChild(specHpTxt);
-    // WHO beat you: what they're worth and how many they've dropped — the
-    // street-read you'd have wanted BEFORE picking the fight.
-    specStats = document.createElement("div");
-    specStats.style.cssText = "display:flex;gap:18px;justify-content:center;font-size:14px;color:#ffd451;margin-top:9px;font-weight:700";
-    specStateEl = document.createElement("div");
-    specStateEl.style.cssText = "font-size:14px;color:#cdd6e2;margin-top:9px;font-weight:600";
-    specFoot = document.createElement("div");
-    specFoot.style.cssText = "font-size:12px;color:#8a93a3;margin-top:11px";
-    // The camera already says that we are following the killer. Keep only the
-    // person's real name and a visual health bar; no spectator/tutorial prose.
-    card.appendChild(specName); card.appendChild(hpWrap);
-    specHUD.appendChild(card);
-    document.body.appendChild(specHUD);
-  }
-  // what the killer is WORTH: pocket cash + the street value of everything
-  // they're carrying (same ITEMS catalog the fence pays out on)
-  function killerWorth(k) {
-    if (k.netKind === "player") return null;          // remote wallets aren't synced
-    let w = k.cash | 0;
-    const econ = CBZ.cityEcon;
-    if (k.valuables && econ && econ.ITEMS) {
-      for (const v of k.valuables) { const it = econ.ITEMS[v]; if (it && it.value) w += it.value; }
-    }
-    return w;
-  }
-  // how many they've dropped: the generic per-actor ledger (cityKillPed stamps
-  // every NPC kill) merged with the gang book when they ride with a set
-  function killerBodies(k) {
-    if (k.netKind === "player") return null;          // remote players don't sync kill counts (yet)
-    const gangBook = k.gstat && k.gstat.bodies != null ? (k.gstat.bodies | 0) : 0;
-    return Math.max(gangBook, k.bodies | 0);
-  }
-  function killerStateText(k) {
-    if (!k) return "";
-    if (k.dead) return "Down, dropped right after they got you";
-    if (k.rampage) return "On a rampage";
-    if (k.state === "fight" || k.rage) return "In a firefight";
-    if (k.state === "flee") return "On the run";
-    if (k.kind === "cop") return "Back on patrol";
-    if (k.armed) return "Armed & roaming";
-    return "Walking it off";
-  }
+  /* ============================================================
+     THE CARD. Who it was and with what, and three things to do: see it again, watch him as he is now, get up. It stood for two
+     seconds, a tap anywhere took it away, and then came the hospital: nobody could read who had shot him. Nothing here goes
+     away by itself any more. The last picture of the replay (or the man himself) stays behind it.
+     ============================================================ */
   // a killer is watchable while it still exists on the map: not culled, not parked
-  // off-map in the crowd pool (crowd.js banishes promoted peds to (-4000,-4000) the
-  // instant you die — g._citySpecTarget keeps YOUR killer exempt, but guard anyway),
-  // and its rig still parented.
+  // off-map in the crowd pool, and its rig still parented.
   function specValid(k) { return !!(k && k.pos && !k.culled && !k._parked && !k.ghost && k.group && k.group.parent); }
-  function beginSpectate(k) {
-    spectating = true; specKiller = k; specT = 0; specMax = 10;
+  function canWatch() { const P = CBZ.player; return specValid(killer) && Math.hypot(killer.pos.x - P.pos.x, killer.pos.z - P.pos.z) < 260; }
+  // the glass is his who is alive: no stick, no radar, no gun bar over it (css/city.css)
+  function bare(on) { if (document.body) document.body.classList.toggle("city-dead", on); }
+  function buildCard() {
+    if (card) return;
+    const el = function (tag, cls, on) { const e = document.createElement(tag); if (cls) e.className = cls; on.appendChild(e); return e; };
+    const box = el("div", "", document.body); box.id = "deathCard";
+    const text = el("div", "dc-who", box), name = el("b", "", text), how = el("span", "", text), bar = el("i", "dc-hp", text), hp = el("u", "", bar), row = el("div", "dc-do", box);
+    const button = function (word, key, fn, cls) { const b = el("button", cls || "", row); b.type = "button"; b.textContent = CBZ.touchMode ? word : word + " [" + key + "]"; b.addEventListener("click", function () { b.blur(); fn(); }); return b; };
+    card = { box: box, name: name, how: how, bar: bar, hp: hp, again: button("Replay", "R", replayAgain), watch: button("Watch", "F", watchKiller), go: button("Respawn", "Space", leave, "dc-go") };
+  }
+  function showCard() {
+    buildCard(); cardUp = true; cardT = 0;
+    if (titleT > 0) showOverlay("WASTED", "", "#c9202a");
+    card.name.textContent = facts ? facts.name : ""; card.how.textContent = facts ? facts.how : ""; card.how.style.display = facts && facts.how ? "" : "none";
+    card.box.style.display = "flex"; cardLook();
+    if (document.exitPointerLock) { try { document.exitPointerLock(); } catch (e) {} }
+  }
+  function hideCard() { cardUp = watching = false; if (card) card.box.style.display = "none"; if (CBZ.cityCam && CBZ.cityCam.death) CBZ.cityCam.death.spectate = null; }
+  function cardLook() {
+    const R = CBZ.killReplay;
+    card.again.style.display = R && R.active() ? "" : "none";
+    card.watch.style.display = !watching && canWatch() ? "" : "none";
+    card.bar.style.display = watching ? "" : "none";
+    if (watching) { const u = Math.max(0, Math.min(1, (killer.hp || 0) / (killerMax || 1))); card.hp.style.width = (u * 100).toFixed(0) + "%"; card.hp.style.background = u > 0.5 ? "#6fd36a" : u > 0.22 ? "#ffc545" : "#ff5a4a"; }
+  }
+  function replayAgain() {
+    const R = CBZ.killReplay; if (!cardUp || leaveT > 0 || !R || !R.active()) return;
+    hideCard(); hideOverlay(); titleT = 0; R.again();
+  }
+  function watchKiller() {
+    if (!cardUp || watching || leaveT > 0 || !canWatch()) return;
+    watching = true; titleT = 0; hideOverlay();
     // cops & remote players carry only .hp (no .maxHp) — use their real full HP
-    // baseline so a wounded cop's bar reflects actual remaining health.
-    specKillerMax = k.maxHp || (k.kind === "cop" ? (k.swat ? 120 : 90) : (k.netKind === "player" ? 200 : (k.hp || 100)));
-    hideOverlay();                                   // retire the big WASTED title
-    buildSpecHUD(); specHUD.style.display = "flex";
-    // keep the death-cam alive and tell camera.js to orbit THEM, not your corpse.
-    if (CBZ.cityCam) { CBZ.cityCam.death = CBZ.cityCam.death || { t: 0, ang0: Math.random() * 6.28 }; CBZ.cityCam.death.spectate = k; }
+    killerMax = killer.maxHp || (killer.kind === "cop" ? (killer.swat ? 120 : 90) : (killer.netKind === "player" ? 200 : (killer.hp || 100)));
+    if (CBZ.killReplay) CBZ.killReplay.show(false);
+    if (CBZ.cityCam) { CBZ.cityCam.death = CBZ.cityCam.death || { t: 0, ang0: Math.random() * 6.28 }; CBZ.cityCam.death.spectate = killer; }
+    cardLook();
   }
-  function endSpectate() {
-    spectating = false; specKiller = null;
-    if (specHUD) specHUD.style.display = "none";
-    if (CBZ.cityCam && CBZ.cityCam.death) CBZ.cityCam.death.spectate = null;
-    respawn();
+  function leave() {
+    if (!cardUp || leaveT > 0) return;
+    hideCard(); hideOverlay(); leaveT = 0.45;
+    if (CBZ.eyes && CBZ.eyes.close) CBZ.eyes.close(0.4);       // THE FINAL FADE: the only place the eyes close (systems/eyes.js)
   }
-  function tickSpectate(dt) {
-    specT += dt;
-    const k = specKiller;
-    if (!specValid(k)) { endSpectate(); return; }     // killer left the world → just respawn
-    if (k.dead && specMax > specT + 3) specMax = specT + 3;   // they dropped → hold a beat, then go
-    const hp = Math.max(0, k.hp || 0), ratio = Math.max(0, Math.min(1, hp / (specKillerMax || 1)));
-    if (specName) specName.textContent = actorLabel(k, "title") || "Attacker";
-    if (specHpFill) { specHpFill.style.width = (ratio * 100).toFixed(0) + "%"; specHpFill.style.background = ratio > 0.5 ? "linear-gradient(90deg,#37d67a,#7ed957)" : ratio > 0.22 ? "linear-gradient(90deg,#e7a93a,#ffd451)" : "linear-gradient(90deg,#c9202a,#ff5a4a)"; }
-    if (specHpTxt) specHpTxt.textContent = "";
-    if (specStats) specStats.innerHTML = "";
-    if (specStateEl) specStateEl.textContent = "";
-    if (specFoot) specFoot.textContent = "";
-    if (specT >= specMax) { endSpectate(); return; }
-  }
-  // SPACE / Enter / click ends the kill-cam early (Fortnite "respawn now")
-  function specSkip(e) {
-    if (!spectating || g.mode !== "city") return;
-    if (e.type === "keydown") {
-      const k = (e.key || "").toLowerCase(), c = e.code || "";
-      if (k !== " " && k !== "spacebar" && k !== "enter" && c !== "Space" && c !== "Enter") return;
-      e.preventDefault();
+  CBZ.cityRespawnNow = leave;
+  let jumpWas = false, lookT = 0;
+  // (a pad has no Space to press: its jump, once a press)
+  function padJump() { const j = !!(CBZ.keys && CBZ.keys[" "]), now = j && !jumpWas; jumpWas = j; return now; }
+  function cardTick(dt) {
+    cardT += dt;
+    if (titleT > 0 && (titleT -= dt) <= 0) hideOverlay();
+    if ((lookT -= dt) <= 0) {
+      lookT = 0.25;
+      if (watching && !canWatch()) { watching = false; CBZ.cityCam.death.spectate = null; if (CBZ.killReplay) CBZ.killReplay.show(true); }      // (he is gone: back to the last picture)
+      cardLook();
     }
-    endSpectate();
+    if (padJump() && cardT > 0.6) leave();
   }
-  addEventListener("keydown", specSkip);
-  addEventListener("mousedown", specSkip);
+  addEventListener("keydown", function (e) {
+    if (!cardUp || g.mode !== "city" || g.state !== "playing" || e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = String(e.key || "").toLowerCase(), c = k === "r" ? "KeyR" : k === "f" ? "KeyF" : e.code || "", go = c === "Space" || c === "Enter" || k === "enter";
+    if (!go && c !== "KeyR" && c !== "KeyF") return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e.repeat || cardT < 0.6) return;                 // (whoever was still jumping when he died has not read it yet)
+    if (go) leave(); else if (c === "KeyR") replayAgain(); else watchKiller();
+  }, true);
 
   // ---- where you wake up, and which way you face ----
   // The NEAREST hospital to where you fell (the old code took the first one in
@@ -1090,8 +1119,8 @@
     dying = false; hideOverlay();
     pendingDeathCam = null; deathCamHoldT = 0;
     if (CBZ.fpsDeathDropReset) CBZ.fpsDeathDropReset();   // dropped prop gone, viewmodel whole
-    spectating = false; specKiller = null; pendingSpecKiller = null; g._citySpecTarget = null;
-    if (specHUD) specHUD.style.display = "none";
+    if (CBZ.killReplay) CBZ.killReplay.stop();
+    hideCard(); killer = null; g._citySpecTarget = null; leaveT = 0; bare(false);
     if (CBZ.cityCam) CBZ.cityCam.death = null;          // end the cinematic
     // own a home? respawn there for free. Otherwise the nearest ER patches you
     // up for a bill.
@@ -1182,7 +1211,8 @@
     if (g.invuln > 0) g.invuln = Math.max(0, g.invuln - dt);
     if (hospitalT > 0 && !dying) { hospitalT -= dt; if (hospitalT <= 0) hideOverlay(); }
     if (dying) {
-      if (CBZ.killReplay?.active()) return;
+      const R = CBZ.killReplay;
+      if (R && R.running()) { if (padJump()) R.skip(); return; }
       // gun-drop beat over → hand the camera to the stock WASTED orbit
       if (pendingDeathCam) {
         deathCamHoldT -= dt;
@@ -1191,26 +1221,18 @@
           pendingDeathCam = null;
         }
       }
-      if (pendingWasted && wastedT > 0) { wastedT -= dt; if (wastedT <= 0) { showOverlay(finalDeath ? "DEAD" : "WASTED", pendingWasted, "#c9202a"); pendingWasted = null; } }
-      if (spectating) { tickSpectate(dt); return; }
-      respawnT -= dt;
-      // THE FINAL FADE: the only place the eyes close (systems/eyes.js). The
-      // last ~0.9 s of the beat, and only when nothing is left to watch (a
-      // spectated killer keeps your eyes on him).
-      if (respawnT < 0.9 && CBZ.eyes && CBZ.eyes.close &&
-          !(pendingSpecKiller && specValid(pendingSpecKiller))) CBZ.eyes.close(0.9);
-      if (respawnT <= 0) {
-        // PERMADEATH: a final death never reaches respawn() — the run is wiped
-        // and the GAME OVER card is the only exit (its button reloads fresh).
-        if (finalDeath) {
-          if (!g._cityGameOver) { wipeSavedRun(); showGameOverCard(finalDeathLine); }
-          return;
-        }
-        // the WASTED beat is done — if a real person did this, SPECTATE them now
-        // instead of snapping straight to the hospital. Nothing to watch → respawn.
-        if (pendingSpecKiller && specValid(pendingSpecKiller)) { beginSpectate(pendingSpecKiller); pendingSpecKiller = null; return; }
-        respawn();
+      if (leaveT > 0) { leaveT -= dt; if (leaveT <= 0) respawn(); return; }
+      if (!finalDeath) {
+        if (cardUp) cardTick(dt);
+        else if ((wastedT -= dt) <= 0 || R && R.held()) showCard();
+        return;
       }
+      // PERMADEATH: a final death never reaches respawn() — the run is wiped
+      // and the GAME OVER card is the only exit (its button reloads fresh).
+      if (pendingWasted && (wastedT -= dt) <= 0) { showOverlay("DEAD", pendingWasted, "#c9202a"); pendingWasted = null; }
+      respawnT -= dt;
+      if (respawnT < 0.9 && CBZ.eyes && CBZ.eyes.close) CBZ.eyes.close(0.9);
+      if (respawnT <= 0 && !g._cityGameOver) { wipeSavedRun(); showGameOverCard(finalDeathLine); }
       return;
     }
     // out-of-combat health regen (GTA-style) so a flesh wound isn't a death

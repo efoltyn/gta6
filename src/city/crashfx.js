@@ -2420,7 +2420,8 @@
         if (dmg > 0 && CBZ.cityHurtPlayer) {
           const replay = opts?.replay;
           CBZ.cityHurtPlayer(dmg, x, z, cause === "nuclear blast" ? "killed by a nuclear blast" : "caught in an explosion", false,
-            replay ? opts.by : null, false, replay ? {kind:"blast",replay,point:{x,y:opts.y ?? y,z}} : undefined);
+            // (who threw or fired it, when that is known; where it went off, for the replay)
+            opts?.by?.pos ? opts.by : null, false, replay ? {kind:"blast",replay,point:{x,y:opts.y ?? y,z}} : {kind:"blast",boom:{x,y:opts?.y ?? y,z}});
         }
       }
       if (cause !== "nuclear blast") blastLiving(x, z, y, R, LR, power, byPlayer, cause);

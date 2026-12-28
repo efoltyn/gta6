@@ -304,7 +304,7 @@
         const label = normCause(reason || "", imp);
         let by = null;
         if (killerActor) {
-          by = CBZ.cityActorLabel ? CBZ.cityActorLabel(killerActor, "feed") : (killerActor.name || (killerActor.kind === "cop" ? "Police" : null));
+          by = CBZ.cityWho ? CBZ.cityWho(killerActor).name : (killerActor.name || (killerActor.kind === "cop" ? "Police" : null));
         } else if (killerStr && !/^(you were|killed|yourself)/i.test(killerStr)) {
           by = CBZ.cityActorLabel ? CBZ.cityActorLabel(killerStr, "feed") : killerStr;
         } else if (label === "police") {

@@ -3553,7 +3553,8 @@
     // the point-blank figure (nothing the player already knew got harder); by
     // 190 m it is ~0.17, which is what buys the longer engagement range above.
     if (hitRoll && CBZ.cityHurtPlayer) {
-      CBZ.cityHurtPlayer(6 + rng() * 6, heli.pos.x, heli.pos.z, "raked by a gunship", rng() < 0.02, "a military gunship");
+      const c = heli.crew.find((q) => /gunner/i.test(q.job || "") && (q.actor || q.pos) && !(q.actor || q).dead) || heli.crew.find((q) => (q.actor || q.pos) && !(q.actor || q).dead), who = c && (c.actor || c) || heli.pilot;
+      CBZ.cityHurtPlayer(6 + rng() * 6, heli.pos.x, heli.pos.z, "raked by a gunship", rng() < 0.02, who && who.pos && who.group ? who : "a military gunship", false, { kind: "bullet", origin: from, wkey: "m134_door", car: heli });
     }
   }
 

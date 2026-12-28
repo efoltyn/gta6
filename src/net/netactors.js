@@ -170,7 +170,9 @@
         clock: net.clock(), way: net.track("foot"), carWay: net.track("car"), driving: false, loading: true,
         netHurt: function (dmg, fx, fz, reason, imp) {
           const shot = imp && net.isHost() ? CBZ.killReplay?.pack?.(imp) : undefined;
-          net.sendEv({ e: "nhurt", to: id, dmg: Math.round(dmg), fx, fz, reason, shot });
+          // (and who it was, by name: his copy over there only knows how he looks)
+          const w = imp && imp.by && CBZ.cityWho ? CBZ.cityWho(imp.by) : null;
+          net.sendEv({ e: "nhurt", to: id, dmg: Math.round(dmg), fx, fz, reason, shot, by: w ? [w.name, w.what, imp.by.nid | 0] : undefined });
         },
       };
       remotes.set(id, R);

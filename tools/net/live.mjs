@@ -6,6 +6,7 @@
      curl -s localhost:18720/host  --data 'CBZ.cityPeds.length'
      curl -s localhost:18720/guest --data 'return CBZ.netPuppetTargets([]).length'
      curl -s localhost:18720/shot/guest > g.png          (with --draw)
+     curl -s localhost:18720/size/host/390x844            (the phone held upright)
      curl -s localhost:18720/profile/host                (six seconds of it, function by function)
      curl -s localhost:18720/profile/host/move           (..and what that one calls)
      curl -s localhost:18720/hitches/host                (twelve seconds: the longest steps, and what each was spent on)
@@ -136,6 +137,7 @@ http.createServer(async (q, s) => {
   const [, a, b, c] = q.url.split("/");
   if (a === "quit") { s.end("bye\n"); for (const P of made) await P.b.close().catch(() => {}); process.exit(0); }
   if (a === "shot" && all[b]) { const png = await all[b].p.screenshot({ timeout: 120000 }).catch((e) => Buffer.from(String(e))); return s.end(png); }
+  if (a === "size" && all[b]) { const [w, h] = c.split("x").map(Number); await all[b].p.setViewportSize({ width: w, height: h }); return s.end("ok\n"); }
   if (a === "hitches" && all[b]) return s.end(await profile(all[b].p, 12, "", true));
   if (a === "garbage" && all[b]) return s.end(await garbage(all[b].p));
   if (a === "profile" && all[b]) return s.end(await profile(all[b].p, 6, c));

@@ -615,8 +615,7 @@ body.campaign-active #weaponStrip {
 body.campaign-active.mode-city:not(.campaign-endless) #interact,
 body.campaign-active.mode-city #cityGigBar,
 body.campaign-active.mode-city #cityFlightHud,
-body.campaign-active.mode-city #modshopHud,
-body.campaign-active.mode-city #citySpectate {
+body.campaign-active.mode-city #modshopHud {
   display: none !important;
 }
 

@@ -1683,7 +1683,7 @@
         // matching the cause string, and its earlier /\bfire\b/ test would
         // mis-file "fire truck" (two words) as an EXPLOSION; "firetruck" dodges
         // that boundary and its `truck` rule files it as a vehicle death.
-        if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(Math.min(140, 8 + speed * 4.5), e.pos.x, e.pos.z, "run down by " + (e.kind === "firetruck" ? "a firetruck" : "an ambulance"), false, null, speed < 14);
+        if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(Math.min(140, 8 + speed * 4.5), e.pos.x, e.pos.z, "run down by " + (e.kind === "firetruck" ? "a firetruck" : "an ambulance"), false, null, speed < 14, { car: e, speed: speed });
         if (CBZ.body && CBZ.body.knockdown && CBZ.city && CBZ.city.playerActor && !CBZ.body.busy(CBZ.city.playerActor)) {
           CBZ.body.knockdown(CBZ.city.playerActor, { fromX: e.pos.x, fromZ: e.pos.z, force: Math.min(10, speed * 0.5), t: 1.1 });
         }

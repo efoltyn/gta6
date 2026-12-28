@@ -2400,7 +2400,11 @@
     if (CBZ.gunVoice) CBZ.gunVoice("carbine", Math.hypot(from.x - P.pos.x, from.z - P.pos.z), from.x, from.z);
     else if (CBZ.sfx) CBZ.sfx("report");
     CBZ.cityGunshot(chopper.pos.x, chopper.pos.z, chopper, 70);
-    if (hitRoll && CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(8 + rng() * 6, chopper.pos.x, chopper.pos.z, "shot from a police chopper", rng() < 0.02, "a police helicopter");
+    if (hitRoll && CBZ.cityHurtPlayer) {
+      // (the man at the door did it, or whoever else is aboard: he has a name, and his round a way to you)
+      const c = chopper.crew.find((q) => /gunner/i.test(q.job) && q.actor && !q.actor.dead) || chopper.crew.find((q) => q.actor && !q.actor.dead);
+      CBZ.cityHurtPlayer(8 + rng() * 6, chopper.pos.x, chopper.pos.z, "shot from a police chopper", rng() < 0.02, c ? c.actor : "a police helicopter", false, { kind: "bullet", origin: from, wkey: "carbine", car: chopper });
+    }
   }
   CBZ.cityClearChopper = despawnChopper;
 
@@ -5359,7 +5363,7 @@
   function shoveLand(res) {
     const c = res.attacker, t = res.target; if (!t || t.dead) return; const at = c ? c.pos : res.from || t.pos, dmg = (9 + rng() * 6) * (res.dmgMul || 1);
     if (CBZ.worldSfx) CBZ.worldSfx("thud", t.pos.x, t.pos.z, { volume: 0.9, pitch: 0.8 });
-    if (t.isPlayer && !t.netHurt) CBZ.cityHurtPlayer && CBZ.cityHurtPlayer(dmg, at.x, at.z, "beaten by police", false, c || null); else if (t.netHurt) t.netHurt(dmg, at.x, at.z, "beaten by police"); else if (res.shield) return; else if (CBZ.cityHurtPed) CBZ.cityHurtPed(t, dmg, { fromX: at.x, fromZ: at.z, cause: "beaten", attacker: c, sheet: true, force: 0 });
+    if (t.isPlayer && !t.netHurt) CBZ.cityHurtPlayer && CBZ.cityHurtPlayer(dmg, at.x, at.z, "beaten by police", false, c || null); else if (t.netHurt) t.netHurt(dmg, at.x, at.z, "beaten by police", c ? { by: c } : null); else if (res.shield) return; else if (CBZ.cityHurtPed) CBZ.cityHurtPed(t, dmg, { fromX: at.x, fromZ: at.z, cause: "beaten", attacker: c, sheet: true, force: 0 });
   }
 
   const _copWP = { x: 0, y: 0, z: 0 };   // where an officer's round lands on a ped (reused)
