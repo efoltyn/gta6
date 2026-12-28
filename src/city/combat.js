@@ -1527,6 +1527,8 @@
     // GUARD stance: RMB held (no gun, on foot) raises a block; while up you're
     // a touch slower and protected. We keep g.invuln OFF (so the wrapped
     // cityHurtPlayer can apply chip/parry); peds.js sees _blocking for AI.
+    const gripping = inGrip();
+    if (gripping) { rmbDown = lmbGuard = false; guardT = parryT = 0; }
     const wantGuard = ((rmbDown && active()) || lmbGuard) && !CBZ.cityHasGun() && !P.driving && staggerT <= 0;
     if (wantGuard) {
       if (guardT <= 0) parryT = PARRY_WINDOW;   // just raised → parry window opens
@@ -1545,7 +1547,7 @@
     const pch = CBZ.playerChar;
     if (pch) {
       if (P._blocking && pBrokenT <= 0) pch.blockT = Math.max(pch.blockT || 0, 0.1);
-      pch.fightStance = !CBZ.cityHasGun() && ((P._fighting || 0) > 0 || !!P._blocking) && !P.driving;
+      pch.fightStance = !gripping && !CBZ.cityHasGun() && ((P._fighting || 0) > 0 || !!P._blocking) && !P.driving;
       pch.winded = pBrokenT > 0 ? 1 : Math.max(0, Math.min(1, 1 - stam() / 45));
     }
 
@@ -1555,6 +1557,7 @@
   //      Only when unarmed / holding a melee weapon. With a firearm out,
   //      fpsmode.js owns LMB (fire) and RMB (aim). ----
   // held: the click is a wrench against his grip (verbs.js), not a swing
+  function inGrip() { return CBZ.verbs?.sessionOf?.(playerActor())?.verb === "grab"; }
   function handsFree() { return !(CBZ.verbs && CBZ.verbs.playerHeld && CBZ.verbs.playerHeld()); }
   function active() { return g.mode === "city" && g.state === "playing" && document.pointerLockElement && !P.driving && handsFree(); }
   // CUFFED (CBZ.arrest.playerCuffed): no fists, no guard, no finisher, no
@@ -1612,6 +1615,7 @@
     if (e.button === 0 && !g.cityMeleeWeapon && !CBZ.cityHasGun() && CBZ.grapple?.holding()) {
       e.preventDefault(); CBZ.grapple.punch(); return;
     }
+    if (inGrip()) return;
     if (CBZ.cityHasGun()) return;            // a gun is out → the engine gun system owns the mouse
     if (e.button === 0) {
       e.preventDefault();
@@ -1650,7 +1654,7 @@
       landButt(res) { markFighting(); spend(12); landCity(res, 16, "heavy", "headbutt"); },
       ready() {
         if (g.mode !== "city" || g.state !== "playing" || P.dead || P.driving || !handsFree()) return false;
-        if (CBZ.cityMenuOpen || CBZ.cityHasGun()) return false;
+        if (CBZ.cityMenuOpen || CBZ.cityHasGun() || inGrip()) return false;
         return true;
       },
       context(c) {

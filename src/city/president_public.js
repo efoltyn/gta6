@@ -2232,6 +2232,7 @@
     // the pieces live in the pen group (world-aligned under the arena root)
     root.updateMatrixWorld(true);
     PEN.recs = racksAt(plan.barricades, grp, "mansion-pen");
+    if (P.bindRacks) P.bindRacks(plan.id, PEN.recs);
   }
   /* Barriers on the road, [{x, z, yaw}] (a rack runs along (sin yaw, cos yaw)), each hooked to the next. Whoever wants some asks
      here: CBZ.crowdBarriers(list, group, owner); CBZ.pushables.removeOwner(owner) takes them away. */
@@ -2256,6 +2257,7 @@
   CBZ.crowdBarriers = racksAt;
   function dropPen() {
     if (PEN.recs.length && CBZ.pushables && CBZ.pushables.removeOwner) { try { CBZ.pushables.removeOwner("mansion-pen"); } catch (e) {} }
+    if (CBZ.perimeter && CBZ.perimeter.bindRacks) CBZ.perimeter.bindRacks("execmansion", null);
     PEN.recs = [];
     if (PEN.group && PEN.group.parent) PEN.group.parent.remove(PEN.group);
     PEN.group = null; PEN.plan = null;
@@ -3175,7 +3177,7 @@
       PROT.lineFiring = true;
       ORD.gatefire = now(); why("fire", "the shooting at the gate", 1);
       try { CBZ.mob.provoke(PROT.mob, 0.3, 0); } catch (e) {}
-      try { CBZ.mob.openFire(PROT.mob, 6.5); } catch (e) {}
+      try { CBZ.mob.openFire(PROT.mob, 6.5, true); } catch (e) {}
       try {
         const bloodSigns = ["BLOOD ON YOUR HANDS", "MURDERER IN CHIEF", "ARREST THE PRESIDENT", "STOP KILLING US"];
         CBZ.mob.setSlogans(PROT.mob, bloodSigns, bloodSigns.map(chantOf));
@@ -3185,7 +3187,7 @@
       if (CBZ.gov && CBZ.gov.forceUsed) { try { CBZ.gov.forceUsed(25, "ordered police to open fire on protesters"); } catch (e) {} }
       const N = CBZ.news;
       if (N && N.push) {
-        try { N.push("Police open fire on protesters outside the Executive Mansion", { kind: "breaking", cat: "NATION", sub: "President ordered live rounds fired into crowd", phone: true }); } catch (e) {}
+        try { N.push("President orders police to fire on protesters outside the White House", { kind: "breaking", cat: "NATION", tag: "pres:order", at: gp, phone: true }); } catch (e) {}
       }
       return { ok: true, cmd: "fire" };
     }

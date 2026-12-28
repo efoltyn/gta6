@@ -408,6 +408,10 @@
   V.strike = function (att, tgt, opts) {
     opts = opts || EMPTY;
     const MP = MPf();
+    // A clinch has its own one-handed blow. Do not start an independent
+    // strike (or overwrite its IK) from an alternate attack input.
+    const grip = V.sessionOf?.(att);
+    if (grip?.verb === "grab" && (grip.a === att || grip.phase !== "approach")) return null;
     let kind = kindOf(opts.kind || "jab");
     if (kind === "shove" && !opts.light && typeof V.shove === "function" && tgt) return V.shove(att, tgt, opts);      // (light: both hands in his chest and out again, no hold)
     const Ba = bod(att);
@@ -418,6 +422,13 @@
     const prev = strikeOf(att);
     if (prev) {
       if (prev.p < 0.46 && !prev.landed) return null;
+      if (ch && !prev.weapon && !opts.weapon && prev.level !== "ground" && MP.levelOf(kind) !== "ground") {
+        // Hitstop freezes the strike clock. Wait for the actual recoil
+        // before the next windup, even when contact happened very early.
+        if (prev.p < (prev.kick || isKick(kind) ? 0.70 : 0.54)) return null;
+        if (!prev.kick && !isKick(kind)) MP.beginCombo?.(ch);
+      }
+      if (ch) { if (prev.kick) ch.kickT = 0; else ch.punchT = 0; }
       finish(prev, true);
     }
     if (live.length >= MAX) return null;
@@ -456,6 +467,7 @@
     S.on = true; S.id = ++serial;
     S.att = att; S.tgt = tgt || null; S.Ba = Ba; S.kind = kind; S.kick = kick;
     S.heavy = !!opts.heavy; S.weapon = opts.weapon || null; S.opts = opts;
+    if (!prev && ch && !(ch._mK > 0.5) && !kick && !S.weapon && !isShield(kind) && MP.levelOf(kind) !== "ground") MP.beginCombo?.(ch);
     if (isShield(kind) && ch === CBZ.playerChar && CBZ.riotShield.onBlow) CBZ.riotShield.onBlow(kind);
     S.wrow = isShield(kind) ? null : weaponRow(S.weapon); S.sheet = null; S.met = null;
     S.level = MP.levelOf(kind);

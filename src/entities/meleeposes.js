@@ -299,6 +299,30 @@
   MP.solveArm = solveArm;
   MP.solveLeg = solveLeg;
 
+  // Start a combination from the actual resting pose, or the last blow's
+  // recoil. Reuse the snapshot and finish blending before contact.
+  const _chainEuler = new THREE.Euler();
+  MP.beginCombo = function (ch) {
+    const l = ch.parts?.la, r = ch.parts?.ra;
+    if (!l?.userData.low || !r?.userData.low || !ch.body) return;
+    const m = ch._mChain || (ch._mChain = {
+      joints: [ch.body, l, r, l.userData.low, r.userData.low].map(part => ({ part, q: new THREE.Quaternion() })),
+    });
+    for (const j of m.joints) j.q.copy(j.part.quaternion);
+    // animChar applies the gait balance after this layer. Strip last
+    // frame's balance from the captured chest so it cannot be added twice.
+    if (ch._gv?.jOn) {
+      const b = ch.body.rotation, g = ch._gv;
+      m.joints[0].q.setFromEuler(_chainEuler.set(b.x - (g.jx || 0), b.y - (ch._jyD || 0), b.z - (g.jz || 0), b.order));
+    }
+    m.n = (ch._mSwingN || 0) + 1;
+    m.idle = !(ch._mK > 0.5);
+    m.lz = l.position.z; m.rz = r.position.z;
+    m.liftL = ch._mShL || 0; m.liftR = ch._mShR || 0;
+    m.hip = ch.hipYaw || 0;
+    m.x = ch._mMx || 0; m.y = ch._mMy || 0; m.z = ch._mMz || 0; m.yaw = ch._mMr || 0;
+  };
+
   /* ---- MODEL CHANNELS (hip drop / hip shift / pivot yaw) ------------------
      The model node is the rig's own local frame under the actor's group, and
      in the standing path nothing but the chair sit writes it. Delta-tracked,
@@ -1161,12 +1185,23 @@
     // ================= APPLY ==============================================
     const legK = K * S.legK;
     // model: hips drop / shift / pivot — only while the legs are ours
-    setModel(ch, S.dl * legK, S.mZ * legK, S.mX * legK, S.mYaw * legK);
+    const chain = punching && ch._mChain?.n === ch._mSwingN && ch._mChain;
+    const carry = !chain ? 0 : chain.idle
+      ? 1 - lerp(clamp01(S._p / 0.33), sstep(0, 0.33, S._p), 0.45)
+      : 1 - sstep(0, 0.24, S._p);
+    if (carry > 0) {
+      setModel(ch, lerp(S.dl * legK, -chain.y / D.scale, carry), lerp(S.mZ * legK, chain.z / D.scale, carry),
+        lerp(S.mX * legK, chain.x / D.scale, carry), lerp(S.mYaw * legK, chain.yaw, carry));
+    } else setModel(ch, S.dl * legK, S.mZ * legK, S.mX * legK, S.mYaw * legK);
     const b = ch.body;
     b.rotation.x = lerp(b.rotation.x, ch.lean * mv + S.bx, K);
     b.rotation.y = lerp(b.rotation.y, S.by, K);
     b.rotation.z = lerp(b.rotation.z, ch.sway * mv + S.bz, K);
-    if (CBZ.spine) { CBZ.spine.ask(ch, K); ch.hipYaw = lerp(0.55 * b.rotation.y, S.hy, K); }
+    if (carry > 0) b.quaternion.slerp(chain.joints[0].q, carry);
+    if (CBZ.spine) {
+      CBZ.spine.ask(ch, K); ch.hipYaw = lerp(0.55 * b.rotation.y, S.hy, K);
+      if (carry > 0) ch.hipYaw = lerp(ch.hipYaw, chain.hip, carry);
+    }
     if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);
     // eyes stay on the man: the neck counter-turns the torso
     /* THE HEAD THAT TURNED BACKWARD. A passive body's base is the neck as
@@ -1218,7 +1253,7 @@
       if (!(S._k && S._side === "L")) { _t.copy(WL); b.localToWorld(_t); if (BPc.clearPoint(ch, _t, rH)) { b.worldToLocal(_t); WL.copy(_t); } }
       if (!(S._k && S._side === "R")) { _t.copy(WR); b.localToWorld(_t); if (BPc.clearPoint(ch, _t, rH)) { b.worldToLocal(_t); WR.copy(_t); } }
     }
-    const armK = ch.cuffed ? 0 : K * S.armK;     // wrists locked behind him: the strike never moves them
+    const armK = ch.cuffed ? 0 : (carry && chain.idle ? 1 : K) * S.armK;     // wrists locked behind him: the strike never moves them
     if (armK > 0.002) {
       const ext = S._k && S._k.ext != null && !S._both ? S._k.ext : null;
       // (one arm holding the other: the one that is held goes first; and the one with the club, that the other fist is to join)
@@ -1230,6 +1265,17 @@
       if (l1st) solveArm(ch, "R", WR, PR, S.rollR, S.pzR, armK * S.aR, S._side === "R" ? ext : null, S.upR);
       else if (!(lays && S.w2 > 0.01)) solveArm(ch, "L", WL, PL, S.rollL, S.pzL, armK * S.aL, S._side === "L" ? ext : null, S.upL);
       if (S._ah || S.prL > 0 || S.prR > 0 || ch._press) pressHands(ch, b, K);
+      if (carry > 0) {
+        for (let i = 1; i < chain.joints.length; i++) {
+          const j = chain.joints[i];
+          j.part.quaternion.slerp(j.q, carry);
+        }
+        const l = ch.parts.la, r = ch.parts.ra;
+        l.position.z = lerp(l.position.z, chain.lz, carry);
+        r.position.z = lerp(r.position.z, chain.rz, carry);
+        shrug(ch, l, "L", lerp(ch._mShL || 0, chain.liftL, carry));
+        shrug(ch, r, "R", lerp(ch._mShR || 0, chain.liftR, carry));
+      }
     }
 
     // legs: feet planted by IK (group frame → model frame). Not while the
@@ -1319,7 +1365,9 @@
         W.copy(_C).lerp(aim, d);
         const bulge = Math.sin(Math.PI * d);
         W.x += sx * 0.30 * wide * bulge; W.z -= 0.10 * bulge; W.y += 0.05 * V[4] * bulge;
-        P.set(sx * 1.0, 0.30 * chamber + (0.10 + 0.16 * V[4]) * d, -0.40);      // elbow out behind the fist, level with it, at ~90 degrees
+        // Keep the pole behind the fist through the torso turn. A nearly
+        // parallel pole can flip the elbow 180 degrees on the way back.
+        P.lerp(_t.set(sx, 0.30 * chamber + (0.10 + 0.16 * V[4]) * d, -1.15), chamber * (1 - sstep(0.65, 0.94, p)));      // elbow out behind the fist, level with it, at ~90 degrees
         break;
       }
       case "upper": {

@@ -2834,6 +2834,7 @@
     if (CBZ.collide) CBZ.collide(p, radiusOf(a), p.y, (p.y || 0) + 1.7);
     if (p === CBZ.player.pos && CBZ.cityWaterAt && CBZ.cityWaterAt(p.x, p.z)) return;
     if (CBZ.city && CBZ.city.arena) CBZ.city.arena.clampToCity(p, radiusOf(a));
+    if (a._mob && CBZ.mob && CBZ.mob.holdAtBoundary) CBZ.mob.holdAtBoundary(a);
   }
   const remoteEntries = new Map();
   const _rl = [];

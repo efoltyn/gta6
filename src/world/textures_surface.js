@@ -75,12 +75,32 @@
     return hashN(x, y, salt) / 4294967296;
   }
   function smooth(t) { return t * t * (3 - 2 * t); }
-  // periodic value noise on a `per`x`per` lattice
+  // Most of a 512² tile's samples ask for the very same four lattice
+  // values. Hash each point once per bake, including the wrapped edge.
+  // Keep doubles so interpolation and the authored bytes are unchanged.
+  const lattices = new Map();
+  function lattice(per, salt) {
+    const key = salt * 1024 + per;
+    let table = lattices.get(key);
+    if (table) return table;
+    const stride = per + 1;
+    table = new Float64Array(stride * stride);
+    for (let y = 0; y < per; y++) {
+      for (let x = 0; x < per; x++) table[y * stride + x] = hashN(x, y, salt) / 4294967296;
+      table[y * stride + per] = table[y * stride];
+    }
+    table.copyWithin(per * stride, 0, stride);
+    lattices.set(key, table);
+    return table;
+  }
   function vnoise(x, y, per, salt) {
     const xi = Math.floor(x), yi = Math.floor(y);
     const u = smooth(x - xi), v = smooth(y - yi);
-    const a = lat(xi, yi, per, salt), b = lat(xi + 1, yi, per, salt);
-    const c = lat(xi, yi + 1, per, salt), d = lat(xi + 1, yi + 1, per, salt);
+    const cells = lattice(per, salt), stride = per + 1;
+    const px = xi >= 0 && xi < per ? xi : ((xi % per) + per) % per;
+    const py = yi >= 0 && yi < per ? yi : ((yi % per) + per) % per;
+    const k = py * stride + px;
+    const a = cells[k], b = cells[k + 1], c = cells[k + stride], d = cells[k + stride + 1];
     const x0 = a + (b - a) * u, x1 = c + (d - c) * u;
     return x0 + (x1 - x0) * v;
   }
@@ -336,16 +356,36 @@
   const bakeCache = new Map();   // "name|res" -> { color, normal, rough } canvases
   const texCache = new Map();    // "name|res|repeat" -> { map, normalMap, roughnessMap }
 
-  function bake(name, N) {
+  function bake(name, N, ground) {
     const key = name + "|" + N;
     let got = bakeCache.get(key);
-    if (got && got.color.width > 1 && got.normal.width > 1 && got.rough.width > 1) return got;
+    if (got && got.color.width > 1 && (ground || (got.normal?.width > 1 && got.rough?.width > 1))) return got;
     const s = SURFACES[name];
     if (!s) return null;
 
-    const col = new Float32Array(N * N * 3);
-    const hgt = new Float32Array(N * N);
-    const rgh = new Float32Array(N * N);
+    // The land shader samples only colour. Keep just its three albedos on
+    // disk, at most 3 MiB total at 512². Never interrupt a shipped terrain
+    // download to ask for one. A later material asking for all PBR channels
+    // can still bake the full set, reusing the already live colour texture.
+    const cCol = document.createElement("canvas"); cCol.width = cCol.height = N;
+    const gCol = cCol.getContext("2d");
+    const dCol = gCol.createImageData(N, N);
+    let sig;
+    const disk = "ground-albedo-" + name;
+    if (ground && N >= 256 && N <= 512 && !CBZ.isMobileDevice && CBZ.game?.mode === "city" &&
+        CBZ.bakeGet && CBZ.bakePut && CBZ.bakeSig && !/^(manifest|fetch|decode)$/.test(CBZ.bakeStats?.ship?.state)) {
+      sig = CBZ.bakeSig("albedo-v1|" + key + "|" + hashN(3, 41, 211));
+      const hit = CBZ.bakeGet(disk, sig);
+      if (hit && hit.bytes instanceof Uint8Array && hit.bytes.length === dCol.data.length) {
+        dCol.data.set(hit.bytes);
+        gCol.putImageData(dCol, 0, 0);
+        cCol._cbzMean = meanOfBytes(dCol.data);
+        bakeCache.set(key, got = { color: cCol });
+        return got;
+      }
+    }
+    const hgt = ground ? null : new Float32Array(N * N);
+    const rgh = ground ? null : new Float32Array(N * N);
     const out = { r: 0, g: 0, b: 0, h: 0, q: 0.9 };
     for (let y = 0; y < N; y++) {
       const v = y / N;
@@ -354,29 +394,26 @@
         out.r = out.g = out.b = 0.5; out.h = 0.5; out.q = 0.9;
         s.author(u, v, out);
         const i = y * N + x;
-        col[i * 3] = clamp01(out.r);
-        col[i * 3 + 1] = clamp01(out.g);
-        col[i * 3 + 2] = clamp01(out.b);
-        hgt[i] = clamp01(out.h);
-        rgh[i] = clamp01(out.q);
+        // Preserve Float32 rounding without an intermediate RGB array.
+        dCol.data[i * 4] = (Math.fround(clamp01(out.r)) * 255) | 0;
+        dCol.data[i * 4 + 1] = (Math.fround(clamp01(out.g)) * 255) | 0;
+        dCol.data[i * 4 + 2] = (Math.fround(clamp01(out.b)) * 255) | 0;
+        dCol.data[i * 4 + 3] = 255;
+        if (!ground) { hgt[i] = clamp01(out.h); rgh[i] = clamp01(out.q); }
       }
     }
 
-    // colour canvas
-    const cCol = document.createElement("canvas"); cCol.width = cCol.height = N;
-    const gCol = cCol.getContext("2d");
-    const dCol = gCol.createImageData(N, N);
-    for (let i = 0; i < N * N; i++) {
-      dCol.data[i * 4] = (col[i * 3] * 255) | 0;
-      dCol.data[i * 4 + 1] = (col[i * 3 + 1] * 255) | 0;
-      dCol.data[i * 4 + 2] = (col[i * 3 + 2] * 255) | 0;
-      dCol.data[i * 4 + 3] = 255;
-    }
+    lattices.clear();
     gCol.putImageData(dCol, 0, 0);
     // the map's mean colour from the bytes we just wrote (surfaceMapMean used
     // to read them back off the canvas: a GPU readback per map, 1.6 s+ of
     // govcomplex's build headless and slow on a phone). Same bytes, same stride.
     cCol._cbzMean = meanOfBytes(dCol.data);
+    if (ground) {
+      if (sig) CBZ.bakePut(disk, sig, { bytes: new Uint8Array(dCol.data.buffer) });
+      bakeCache.set(key, got = { color: cCol });
+      return got;
+    }
 
     // normal canvas — central differences on the height field, wrapped so the
     // normal map tiles as seamlessly as the height that produced it.
@@ -499,7 +536,7 @@
      back the SAME three THREE.Texture instances, so a thousand materials cost
      one upload — and, more importantly, materials that share textures stay
      eligible to share a material instance. */
-  function surfaceMaps(name, opts) {
+  function surfaceMaps(name, opts, ground) {
     opts = opts || {};
     const s = SURFACES[name];
     if (!s) return null;
@@ -508,19 +545,19 @@
     const repeat = opts.repeat != null ? +opts.repeat : s.def.repeat;
     const key = name + "|" + N + "|" + repeat;
     let got = texCache.get(key);
-    if (got) return got;
-    const canvases = bake(name, N);
+    if (got && (ground || got.normalMap)) return got;
+    const canvases = bake(name, N, ground);
     if (!canvases) return null;
     got = {
-      map: mkTex(canvases.color, repeat, opts.srgb !== false),
-      normalMap: mkTex(canvases.normal, repeat, false),
-      roughnessMap: mkTex(canvases.rough, repeat, false),
+      map: got ? got.map : mkTex(canvases.color, repeat, opts.srgb !== false),
+      normalMap: ground ? null : mkTex(canvases.normal, repeat, false),
+      roughnessMap: ground ? null : mkTex(canvases.rough, repeat, false),
       defaults: s.def,
     };
     texCache.set(key, got);
     return got;
   }
-  CBZ.surfaceMaps = surfaceMaps;
+  CBZ.surfaceMaps = function (name, opts) { return surfaceMaps(name, opts); };
 
   /* CBZ.surfaceApply(material, name, opts)
      Attach the library to a MeshStandardMaterial (or anything that accepts the
@@ -1083,8 +1120,8 @@
     // and the decode all still run (they are math, not textures): the land
     // looks like the land on every tier.
     // (the grass is THE GRASS GRAIN on every tier, not a map: see above)
-    const md = surfaceMaps("dirt", { repeat: 1 });
-    const ms = surfaceMaps("sand", { repeat: 1 }), mr = surfaceMaps("rock", { repeat: 1 });
+    const md = surfaceMaps("dirt", { repeat: 1 }, true);
+    const ms = surfaceMaps("sand", { repeat: 1 }, true), mr = surfaceMaps("rock", { repeat: 1 }, true);
     const MAPS = !!(md && ms && mr);
     const SINGLE_TAP = !!(CBZ.isMobileDevice || (CBZ.qualityLevel != null ? CBZ.qualityLevel : defaultQ()) <= 1);
     function inv(t) { const m = surfaceMapMean(t); return new THREE.Vector3(1 / Math.max(0.02, m[0]), 1 / Math.max(0.02, m[1]), 1 / Math.max(0.02, m[2])); }

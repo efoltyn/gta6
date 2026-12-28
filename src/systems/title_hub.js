@@ -4,9 +4,8 @@
 
    1. WAY OUT. #pauseMenuBtn (pause card) and #escEndMenu (the prison's
       end screen) return to the menu. Before this the only road from a
-      running game to any other game was reloading the page. PLAY from the
-      menu is a normal start (startRunPresented resets the run), exactly
-      what the disaster result cards' Main Menu has always done.
+      running game to any other game was reloading the page. Continue can return to a paused solo city
+      in this tab. Other starts run the normal reset in state.js.
    2. PAUSE BUTTON. The one touch pause (#hudPauseBtn), top-left, in every
       game on this page. See the block below.
    3. The look editor (second half of the file).

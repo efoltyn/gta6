@@ -3432,11 +3432,18 @@
       if (!e || e.phase) return;
       news(e.won ? "Bureau raid breaks a terror cell" : "Bureau raid goes wrong", { kind: e.won ? "story" : "breaking", cat: "SECURITY" });
     });
-    on("impeach", function () { news("Articles of impeachment filed against the President", { kind: "breaking", cat: "POLITICS" }); });
+    on("impeach", function (e) {
+      news(e?.emergency ? "Congress files emergency articles of impeachment against president"
+        : "Lawmakers introduce articles of impeachment against president",
+        { kind:"breaking", cat:"POLITICS", sub:"Lawmakers seek a Senate vote on removal from office" });
+    });
     on("campaign", function (e) { news("The race is on" + (e && e.challenger ? ": " + e.challenger + " challenges the President" : ""), { cat: "ELECTION", poll: true }); });
     on("reelected", function () { news("The President wins a second term", { kind: "breaking", cat: "ELECTION", poll: true }); });
     on("defeated", function () { news("The President loses the election", { kind: "breaking", cat: "ELECTION" }); });
-    on("arrest", function (e) { news((e && e.title) || "The President is under arrest", { kind: "breaking", cat: "POLITICS" }); });
+    on("arrest", function (e) {
+      news("Marshals begin search for former president", { kind:"breaking", cat:"CRIME",
+        sub:e?.why ? "The warrant lists " + e.why.charAt(0).toLowerCase() + e.why.slice(1) : "" });
+    });
     on("speech", function (e) {
       e = e || {};
       const n = e.crowd | 0;

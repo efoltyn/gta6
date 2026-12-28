@@ -1,5 +1,5 @@
 // Time a real Play and a subsequent Continue in one fresh Chrome profile.
-// node tools/test-city-startup.mjs <portal build dir> [--frontier] [--phone] [--wifi] [--check]
+// node tools/test-city-startup.mjs <portal build dir> [--frontier] [--phone] [--wifi] [--check] [--menu] [--profile] [--trace]
 import {launch} from './lib/cdp.mjs';
 import {readFileSync, statSync, writeFileSync} from 'node:fs';
 import {resolve, extname, sep} from 'node:path';
@@ -47,14 +47,54 @@ function track(){
   const ev = document.addEventListener.bind(document);
   ev('DOMContentLoaded',()=>{
     const C=window.CBZ, b=document.getElementById('playBtn');
-    s.dom=now(); s.label=b.textContent; s.selected=C.game.cityOrigin;
+    s.dom=now(); s.timeline=[]; s.frameGaps=[];
+    const mark=C.bootStep;
+    if(window.traceLoad) {
+      const check=C.programsReady;
+      s.renderTrace=[];
+      C.programsReady=function(ms){
+        const ok=check(ms);
+        s.renderTrace.push([now(),!!C.cardStill,C.farStand?.queue.length,C.renderer.cbzDeferred,
+          C.renderer.info.programs.length,C.programBook?.stats().waiting,C.piecesStats?.().waiting.length,ok]);
+        return ok;
+      };
+    }
+    C.bootStep=function(k){s.timeline.push([k,now()]);return mark.apply(this,arguments);};
+    if (window.probeLoad) {
+      s.costs={};
+      function hook(obj,name,key=name) {
+        const f=obj?.[name]; if (!f) return;
+        const stats=s.costs[key]=[0,0,0];
+        obj[name]=function(...args){
+          if(s.visible) return f.apply(this,args);
+          const t=performance.now();
+          try{return f.apply(this,args);}finally{
+            const ms=performance.now()-t;
+            stats[0]++;stats[1]+=ms;stats[2]=Math.max(stats[2],ms);
+          }
+        };
+      }
+      for(const name of ['programsReady','programsTick','citySpawnWork','beforePlayStep','cityDressRehearsal','cityBatch','citySpawn','cityLoad','programsAhead','cityInstanceFlush']) hook(C,name);
+      for(const group of ['updaters','always']) for(const row of C[group]) hook(row,'fn',group+':'+row.order);
+      hook(C.renderer,'render');
+    }
+    s.label=b.textContent; s.selected=C.game.cityOrigin;
     const take = () => {
       s.pressed=now(); s.action=b.textContent; s.menu=C.menuBuild();
       b.click();
       let built;
       function frame(){
         if (!built && C.game.state==='playing') { s.playing=now(); built=true; }
-        if (built && !C.loadScreen.up()) { s.visible=now(); return; }
+        if (built && !C.loadScreen.up()) {
+          s.visible=now(); s.spawn=C.player.pos.toArray();
+          let t=s.visible;
+          function playable(){
+            const end=now(); s.frameGaps.push(end-t); t=end;
+            if(s.frameGaps.length<12) requestAnimationFrame(playable); else s.ready=end;
+          }
+          requestAnimationFrame(playable);
+          return;
+        }
         requestAnimationFrame(frame);
       }
       frame();
@@ -65,7 +105,7 @@ function track(){
 let rig;
 const delay = +(process.env.CITY_WAIT_MS||0);
 try {
-  rig = await launch({gpu:'real',window:'1280,800',rafBudget:0,preload:'window.launchDelay='+delay+';('+track+')()'});
+  rig = await launch({gpu:'real',window:'1280,800',rafBudget:0,preload:'window.traceLoad='+has('trace')+';window.probeLoad='+has("profile")+';window.launchDelay='+delay+';('+track+')()'});
   if(phone) {
     await rig.send('Emulation.setDeviceMetricsOverride',{mobile:true,width:390,height:844,deviceScaleFactor:2});
     await rig.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
@@ -78,16 +118,26 @@ try {
   let saved;
   for (const run of has('train') ? ['fresh'] : ['fresh','continue']) {
     rig.clearErrors();
+    if(has('profile')) {
+      await rig.send('Profiler.enable');
+      await rig.send('Profiler.setSamplingInterval',{interval:1500});
+      await rig.send('Profiler.start');
+    }
     await rig.open(url);
-    if (!await rig.wait('startSample.visible',155000,100)) {
+    if (!await rig.wait('startSample.ready',155000,100)) {
       console.error(await rig.evl('({s:window.startSample, state:window.CBZ?.game?.state,step:window.CBZ?.bootMeter?.log().slice(-3),half:!!document.getElementById("cbzHalf")})'),rig.errors.slice(0,5));
       throw new Error('Did not clear loading screen');
+    }
+    if(has('profile')) {
+      const r=await rig.send('Profiler.stop');
+      writeFileSync(resolve(process.env.CITY_PROFILE || '.',game+'-'+(phone?'phone':'desktop')+'-'+run+'.cpuprofile'),JSON.stringify(r.result.profile));
+      await rig.send('Profiler.disable');
     }
     const result = await rig.evl(`(()=>{
       const C=CBZ, w=C.game.cityWorld, B=C.bakeStats, s=startSample, steps=C.bootMeter.measured(), r=performance.getEntriesByType("resource");
       const js=r.filter(x=>x.name.includes('.js?')||x.name.endsWith('.js'));
-      return {...s,device:C.deviceClass,book:C.programBook?.stats(),bakeLog:B?.log,afterClick:s.visible-s.pressed,steps,origin:w?.origin,
-        pos:C.player.pos.toArray(),cash:C.game.cash,life:w?.originPlayed,
+      return {...s,stream:[C.streamStats?.first,C.streamStats?.forced],device:C.deviceClass,book:C.programBook?.stats(),bakeLog:B?.log,afterClick:s.visible-s.pressed,steps,origin:w?.origin,
+        pos:s.spawn,afterPos:C.player.pos.toArray(),cash:C.game.cash,life:w?.originPlayed,
         bakes:B&&{hits:B.hits,misses:B.misses,ship:B.ship},transfer:js.reduce((n,x)=>n+x.transferSize,0),jsEnd:Math.round(Math.max(...js.map(x=>x.responseEnd))),
         js:js.map(x=>[x.name.split('/').pop().split('?')[0],Math.round(x.startTime),Math.round(x.responseEnd),x.transferSize])};
     })()`);
@@ -101,12 +151,31 @@ try {
     } else {
       result.delta = Math.hypot(...result.pos.map((x,i)=>x-saved.pos[i]));
     }
+    if(run==='continue' && has('menu')) {
+      result.resume=await rig.evl(`(async()=>{
+        const C=CBZ, g=C.game, scene=C.city.arena, world=g.cityWorld, pos=C.player.pos.clone();
+        const frame=()=>new Promise(requestAnimationFrame), round=[];
+        for(let n=0;n<2;n++) {
+          C.setState("paused");
+          document.getElementById("pauseMenuBtn").click();
+          await new Promise(r=>setTimeout(r,n?1100:320));
+          const b=document.getElementById("playBtn"), title=b.textContent, held=C.loopHold, t=performance.now();
+          b.click(); await frame(); await frame();
+          round.push({title,held,ms:Math.round(performance.now()-t),playing:g.state==="playing"&&!C.loadScreen.up()&&!C.loopHold,
+            same:scene===C.city.arena&&world===g.cityWorld,delta:pos.distanceTo(C.player.pos)});
+          if(!round[n].playing) break;
+        }
+        return round;
+      })()`,true);
+    }
+    if(result.costs) result.costs=Object.fromEntries(Object.entries(result.costs).filter(([k,v])=>v[1]>3));
     console.log(JSON.stringify({game,run,phone,wifi,...result,saved,errors:rig.errors.slice(0,4)}));
     assert.equal(result.device,phone?'phone':'desktop');
     if(has('check')) {
       assert.equal(rig.errors.length,0);
       assert.equal(result.action,run==='fresh'?'Play':'Continue');
       assert.equal(result.origin,saved.origin);
+      if(result.resume) for(const r of result.resume) assert.ok(r.title==='Continue' && r.held && r.playing && r.same && r.delta<0.15,JSON.stringify(r));
       if (run==='continue') assert.ok(result.delta<0.15,'restored position error in metres '+result.delta);
     }
     await rig.open('about:blank');

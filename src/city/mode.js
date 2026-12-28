@@ -361,7 +361,11 @@
     const colStart = CBZ.colliders ? CBZ.colliders.length : 0;
     const platStart = CBZ.platforms ? CBZ.platforms.length : 0;
     const bootOrigin = resolveBootStreamOrigin(g);
-    city.arena = yield* CBZ.stepped(CBZ.buildCity, CBZ, [bootOrigin.x, bootOrigin.z]);
+    // Authored workers are registered during world construction. The live
+    // roster isn't theirs until the following population reset.
+    city.buildingArena = true;
+    try { city.arena = yield* CBZ.stepped(CBZ.buildCity, CBZ, [bootOrigin.x, bootOrigin.z]); }
+    finally { city.buildingArena = false; }
     yield;
     // CITY SLICES (core/slice.js): drop what was drawn past the keep circle
     // before the batch pass ever sees it. No-op without ?slice=.

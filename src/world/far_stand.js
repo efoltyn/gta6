@@ -86,9 +86,9 @@
     }
     if (queue.length && share > 0) {
       const t0 = performance.now();
-      // Several small jobs can finish in one loading slice. A room waits
+      // Several small jobs can finish in one loading slice. The city waits
       // for this queue, so don't spend a whole GPU frame per completed job.
-      const batch = card && CBZ.net && CBZ.net.active;
+      const batch = card && (CBZ.game.mode === "city" || CBZ.net && CBZ.net.active);
       try {
         do {
           if (queue[0].next().done) {

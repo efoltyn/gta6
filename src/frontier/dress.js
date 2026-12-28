@@ -59,6 +59,11 @@
       for(let i=0;i<L.length;i++){const [g,q]=L[i];
         if(tired()){yield;tired(true);}
         const v=[q.r,q.g,q.b].map(x=>x*255),m=g.userData&&g.userData.mottle,tn=g.userData&&g.userData.tint,P=g.attributes.position,I=g.index;      // (mottle: a heap is not one colour; tint: its own, corner by corner)
+        if(!m&&!tn){
+          const r=Math.max(0,Math.min(255,Math.round(v[0]))),green=Math.max(0,Math.min(255,Math.round(v[1]))),b=Math.max(0,Math.min(255,Math.round(v[2])));
+          for(let end=o+n[i]*3;o<end;o+=3){c[o]=r;c[o+1]=green;c[o+2]=b;}
+          continue;
+        }
         for(let k=0;k<n[i];k++,o+=3){let f=1;if(m){const j=I?I.getX(k):k,h=H(Math.round(P.getX(j)*1.7),Math.round(P.getZ(j)*1.7),Math.round(P.getY(j)*2));f=1+m*(h-.45);}for(let a=0;a<3;a++)c[o+a]=Math.max(0,Math.min(255,Math.round(v[a]*f*(tn?tn[k*3+a]:1))));}
       }
       const g=yield* P.mergeSteps(L.map(q=>q[0]),false,tired,true);if(!g||g.attributes.position.count*3!==c.length){console.error("[frontier] paint merge",town0(K),g&&g.attributes.position.count,c.length/3);continue;}
@@ -81,9 +86,24 @@
     let walled=0,railed=false;const walls=()=>{if(!railed&&C.townRails){railed=true;C.townRails.forEach(r=>keep.push(r));}if(walled===all.length)return;const at=new Map();for(const l of A.lots||[])if(l.building&&l.building.ox!=null)at.set(l.cx+","+l.cz,l.building);
       for(const l of all){const b=!l._walls&&at.get(l.cx+","+l.cz);if(b){l._walls=true;walled++;keep.push({x0:b.ox-b.w/2,x1:b.ox+b.w/2,z0:b.oz-b.d/2,z1:b.oz+b.d/2});}}};
     // clear of every lot, the way from every door to its street, and every street
-    const clear=(x,z,r,own)=>keep.every(k=>x<k.x0-r||x>k.x1+r||z<k.z0-r||z>k.z1+r)
-      &&all.every(l=>{const ax=l.door.x,az=l.door.z,dx=l.laneTarget.x-ax,dz=l.laneTarget.z-az,q=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-ax-dx*q,z-az-dz*q)>1.3+r;})
-      &&lay.lanes.every(s=>s.pts.every(p=>Math.hypot(p[0]-x,p[1]-z)>s.half+(s===own?.4:1.6)));
+    const paths=all.map(l=>{
+      const ax=l.door.x,az=l.door.z,bx=l.laneTarget.x,bz=l.laneTarget.z,dx=bx-ax,dz=bz-az;
+      return {ax,az,dx,dz,len2:dx*dx+dz*dz||1,x0:Math.min(ax,bx),x1:Math.max(ax,bx),z0:Math.min(az,bz),z1:Math.max(az,bz)};
+    });
+    const clear=(x,z,r,own)=>{
+      for(const k of keep)if(x>=k.x0-r&&x<=k.x1+r&&z>=k.z0-r&&z<=k.z1+r)return false;
+      const d=1.3+r;
+      for(const p of paths){
+        if(x<p.x0-d||x>p.x1+d||z<p.z0-d||z>p.z1+d)continue;
+        const q=Math.max(0,Math.min(1,((x-p.ax)*p.dx+(z-p.az)*p.dz)/p.len2));
+        if(Math.hypot(x-p.ax-p.dx*q,z-p.az-p.dz*q)<=d)return false;
+      }
+      for(const s of lay.lanes){
+        const w=s.half+(s===own?.4:1.6);
+        for(const p of s.pts)if(Math.abs(p[0]-x)<=w&&Math.abs(p[1]-z)<=w&&Math.hypot(p[0]-x,p[1]-z)<=w)return false;
+      }
+      return true;
+    };
 
     /* BEFORE A SHOP'S NAME nothing tall is set down: the board is four and a half metres wide over the door, and is read from the street
        and from either side of it (a line pole stood two metres before THE BLACK CAT, a news stand across its blade) */

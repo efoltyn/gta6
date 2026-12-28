@@ -96,7 +96,7 @@
   // ======================================================================
   //  THE CARD
   // ======================================================================
-  const FADE_IN = 240, FADE_OUT = 460;
+  const FADE_IN = 240, FADE_OUT = 460, CITY_OUT = 185;
   const CSS = `
 @font-face{font-family:Oswald;font-style:normal;font-weight:400 700;font-display:swap;src:url('${FONT}') format('woff2')}
 #bootload{position:fixed;inset:0;z-index:9000;display:none;overflow:hidden;contain:strict;background:var(--ls-ground);color:#fff;
@@ -430,6 +430,7 @@
     el.name.textContent = G.name[0] + (G.joined ? "" : " ");
     make("b", "", el.name).textContent = G.name[1];
     el.say.textContent = "";
+    card.style.animationDuration = "";
     card.className = G.paper ? "paper" : "";
     card.style.setProperty("--ls-ground", G.ground);
     card.style.setProperty("--ls-accent", G.accent);
@@ -485,12 +486,14 @@
     if (before) learn(before.slot, Object.assign(before.took, { rest: now() - before.t }));
     before = null;
     at = -1;
-    const f = here(), ms = Math.round(110 + (1 - f) * 420);
+    const city = id === "city" || id === "frontier";
+    const f = here(), ms = city ? 55 : Math.round(110 + (1 - f) * 420);
     go(f, 1, ms, true);
     leaving = setTimeout(function () {
       card.classList.remove("in");
       card.classList.add("out");
-      leaving = setTimeout(hide, FADE_OUT + 10);
+      if (city) card.style.animationDuration = CITY_OUT + "ms";
+      leaving = setTimeout(hide, (city ? CITY_OUT : FADE_OUT) + 10);
       if (cb) cb();
     }, ms);
   }

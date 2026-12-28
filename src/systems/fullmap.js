@@ -2984,7 +2984,23 @@
   // world passes are kept for the session (the ground does not move); a
   // pump works the queue a few milliseconds a frame while the map is open.
   const TERR = { A: null, key: "", T: null, coarse: null, world: null, detail: null, queue: [], raf: 0 };
+  // Cache only the desktop opening terrain pass, keyed by the actual
+  // land claims and map palette. Streets, markers and current borders
+  // remain live. Reuse the exact pixel grid only inside its padded bounds.
+  function openingTerrain(job, q) {
+    if (frontier() || PHONE || !CBZ.bakeGet || !CBZ.countryMapKey || !CBZ._plateSig || !CBZ.cardUp) return;
+    const hash = CBZ.bakeHash([job.cols,job.rows,q.w,q.h,CBZ.countryMapKey(),CBZ._plateSig]);
+    job.bake = "map-local-1:" + hash;
+    const old = CBZ.bakeGet("continent-map-local", job.bake);
+    if (!old || !(old.px instanceof Uint8ClampedArray) || old.px.length !== job.px.length ||
+        !(old.coast instanceof Float32Array) || old.coast.length % 4 || old.box?.length !== 4) return;
+    const [x0,z0,x1,z1] = old.box;
+    if (!hereFits({x0,z0,x1,z1,dx:job.dx},q)) return;
+    Object.assign(job,{x0,z0,x1,z1,px:old.px,coast:old.coast,row:job.rows,done:true,bake:null});
+  }
   function terrainCanvas(job) {
+    if (job.bake && job.coast) CBZ.bakePut("continent-map-local", job.bake,
+      { box:new Float64Array([job.x0,job.z0,job.x1,job.z1]), px:job.px, coast:job.coast });
     const c = document.createElement("canvas");
     c.width = job.cols; c.height = job.rows;
     const g = c.getContext("2d");
@@ -3104,7 +3120,8 @@
     if (!q || !TERR.world || !(TERR.world.dx > q.cell) || hereFits(TERR.here, q)) return true;
     if (!hereFits(AHEAD.here, q)) AHEAD.here = terrainJob(q.x - q.w / 2, q.z - q.h / 2, q.x + q.w / 2, q.z + q.h / 2, Math.round(q.w / q.cell), Math.round(q.h / q.cell));
     const J = AHEAD.here;
-    if (terrainRows(J, TERR.T, until, now)) { J.detail = true; TERR.here = terrainCanvas(J); AHEAD.here = null; }
+    if (!J.checked) { J.checked = true; openingTerrain(J,q); }
+    if (J.done || terrainRows(J, TERR.T, until, now)) { J.detail = true; TERR.here = terrainCanvas(J); AHEAD.here = null; }
     return false;
   }
   function terrainAhead(ms) {

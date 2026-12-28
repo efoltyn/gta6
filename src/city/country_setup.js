@@ -193,5 +193,5 @@
     document.body.appendChild(dlg);
     load(); dlg.showModal();
   }
-  C.countrySetup={open,rename,name,start,stage,ids,snapshot,receive};
+  C.countrySetup={open,rename,name,start,stage,ids,snapshot,receive,hasDraft:()=>Object.keys(pending()).length>0};
 })(window.CBZ);

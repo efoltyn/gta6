@@ -277,7 +277,6 @@
   //   T1: grass lum, grass height, earth lum, earth height         (organic)
   //   T2: asphalt lum, asphalt height, grass dryness, weed mask     (organic)
   //   T3: concrete lum, concrete height, paver lum, paver height    (structured)
-  let _detail = null;
   function bakeDetail(N) {
     const t0 = Date.now();
     /* A pure function of N and this file: kept in the bake cache
@@ -810,19 +809,20 @@
      doors, driveways and parks exist. */
   function material(ctx) {
     const THREE = window.THREE;
-    if (!_detail) _detail = bakeDetail(TEX);
     if (!detailTex) {
+      // Each town has a different splat but shares these three textures.
+      // Do not rebake the CPU copy when the next town asks for the GPU set.
+      const detail = bakeDetail(TEX);
       detailTex = {
-        T1: dataTex(THREE, _detail.T1, TEX, true, true),
-        T2: dataTex(THREE, _detail.T2, TEX, true, true),
-        T3: dataTex(THREE, _detail.T3, TEX, true, true),
+        T1: dataTex(THREE, detail.T1, TEX, true, true),
+        T2: dataTex(THREE, detail.T2, TEX, true, true),
+        T3: dataTex(THREE, detail.T3, TEX, true, true),
       };
       if (CBZ.freeDataAfterUpload) {
         CBZ.freeDataAfterUpload(detailTex.T1);
         CBZ.freeDataAfterUpload(detailTex.T2);
         CBZ.freeDataAfterUpload(detailTex.T3);
       }
-      _detail = null;
     }
     const xL = ctx.xLines, zL = ctx.zLines;
     const x0 = xL[0], z0 = zL[0];

@@ -171,6 +171,25 @@
   // to get through. Spawn, goal and every step are clamped; officers are not.
   const _KO = { x: 0, z: 0, moved: false };
   function walled(m) { return !!CBZ.perimeter && !m.breached && !m.overrun && m.stage !== "breach" && m.stage !== "inside"; }
+  // Promoted marchers can pursue someone on their own motor at 30–120 Hz.
+  // Give that motor and contact resolution the same rule as the 15 Hz crowd.
+  function boundary(ped) {
+    const i = ped._mobAgent, m = i != null && aside[i] === 0 && MOBS[amob[i]];
+    return m && m.id === ped._mob && !ped._stormer && !ped.dead && walled(m) ? CBZ.perimeter : null;
+  }
+  function holdAtBoundary(ped) {
+    const wall = boundary(ped);
+    if (!wall) return;
+    const p = ped.pos, q = wall.clampOut(p.x, p.z, _KO);
+    if (!q.moved) return;
+    const v = ped._mv;
+    if (v) {
+      if ((q.x-p.x)*v.vx < 0) v.vx = 0;
+      if ((q.z-p.z)*v.vz < 0) v.vz = 0;
+      v.ex = q.x; v.ez = q.z; v.speed = Math.hypot(v.vx, v.vz);
+    }
+    p.x = q.x; p.z = q.z;
+  }
   function keepOut(m, x, z) {
     if (walled(m)) return CBZ.perimeter.clampOut(x, z, _KO);
     _KO.x = x; _KO.z = z; _KO.moved = false; return _KO;
@@ -1571,13 +1590,13 @@
       // whoever is in the way takes it (an instanced body is made real by the store)
       const h = ST.ray(ox + dx * 0.8, oy + dy * 0.8, oz + dz * 0.8, dx, dy, dz, tped ? Math.max(0.5, l - 1.0) : 70);
       let hitAt = null;
-      if (h) { ST.shoot(h.row, { head: h.head, cause: "gunfire", by: inst, fromX: ox, fromZ: oz, attacker: shooter, point: { x: h.x, y: h.y, z: h.z } }); hitAt = h; }
+      if (h) { ST.shoot(h.row, { head: h.head, cause: "gunfire", by: inst, ordered: L.ordered, fromX: ox, fromZ: oz, attacker: shooter, point: { x: h.x, y: h.y, z: h.z } }); hitAt = h; }
       else if (tped && !tped.dead && h01(o, stepN, 46) < 0.72) {
         // the round finds the man he aimed at: on his body, this step
         _fd.x = tx; _fd.y = (tped.pos.y || 0) + 0.95 + h01(o, stepN, 47) * 0.6; _fd.z = tz;
         const head = h01(o, stepN, 48) < 0.12;
         if (head) _fd.y = (tped.pos.y || 0) + 1.62;
-        ST.roundOnPed(tped, { head: head, cause: "gunfire", fromX: ox, fromZ: oz, attacker: shooter, point: { x: _fd.x, y: _fd.y, z: _fd.z }, cal: 1 });
+        ST.roundOnPed(tped, { head: head, cause: "gunfire", by: inst, ordered: L.ordered, fromX: ox, fromZ: oz, attacker: shooter, point: { x: _fd.x, y: _fd.y, z: _fd.z }, cal: 1 });
         hitAt = { x: _fd.x, y: _fd.y, z: _fd.z };
       }
       if (near) {
@@ -2335,7 +2354,8 @@
       aact[i] = ACT.down;
       RIGS[arig[i]] = null; arig[i] = -1;
       m._culled = true;                       // taken out of the lists after the step loop
-      ST.noteDead(i, null, {});
+      ST.noteDead(i, null, { logged: !!ped._mobLogged });
+      ped._mobLogged = false;
       const by = (ped._vt && ped._vt.by) || (ped.mem && ped.mem.pos ? ped.mem : null);
       if (aside[i] === 0 && states(by)) { m.slain = (m.slain | 0) + 1; m.slainBy = tellBy(by, ped._vt && ped._vt.cause, ped); }
       if (amob[i] >= 0) { amob[i] = -1; agentsN--; m.dead = (m.dead | 0) + 1; }
@@ -2355,7 +2375,7 @@
       if (qg.moved) { atx[i] = qg.x; atz[i] = qg.z; }
     }
     // (on the ground, not on a gate's frame, a car's roof or whatever he was carried onto in the press)
-    if (!ped._stormIn && !(ped.ko > 0) && !ped.ragdoll && aclimb[i] <= 0 && ped.pos.y > floorAt(ped.pos.x, ped.pos.z) + 1.1) { ped.pos.y = floorAt(ped.pos.x, ped.pos.z); if (ped.group) ped.group.position.y = ped.pos.y; }
+    if (!ped._stormIn && !ped._traversal && !(ped.ko > 0) && !ped.ragdoll && aclimb[i] <= 0 && ped.pos.y > floorAt(ped.pos.x, ped.pos.z) + 1.1) { ped.pos.y = floorAt(ped.pos.x, ped.pos.z); if (ped.group) ped.group.position.y = ped.pos.y; }
     ax[i] = ped.pos.x; az[i] = ped.pos.z; ay[i] = ped.pos.y || 0;
     if (m.clash && m.clash.on && aside[i] === 0) inClash(m, i);
     // TAKING COVER: down on his heels, hands over his head (poses.js
@@ -2785,7 +2805,9 @@
       }
       // a gun in his hand is another matter (gunOut): only the ones who have stopped caring
       const heat = Math.max(H.heat, m.anger - 0.35), men = Math.round((armed ? 0.3 : 1) * (wall ? 0.55 : 1) * (1 + heat * 1.6 * HIM_MEN));
-      if (m.t > H.hitT && can.length) {
+      // They recognise and jeer at him across the line, but hands cannot
+      // reach him through a standing rack or the secured fence.
+      if (m.t > H.hitT && can.length && !keepOut(m, P.x, P.z).moved) {
         const add = Math.min(2, Math.min(HIM_MEN, men) - atHim);
         if (add > 0) setOn(can, add, PA, ATHIM);
         H.hitT = m.t + (2.2 - 1.2 * heat) * (wall ? 2 : 1);
@@ -3682,6 +3704,7 @@
   });
   CBZ.mob = {
     form: form, swell: swell, lull: lull,
+    boundary, holdAtBoundary,
     // gas again and again: each time fewer of them run, and not for so long
     gassed: function (id) { const m = mobById(id); if (!m) return 0; const n = m.gassed++; lull(id, [270, 140, 60][Math.min(n, 2)], { back: [7, 5, 3][Math.min(n, 2)] }); return n + 1; },
     // he is out there and says it to them: they stand better for it
@@ -3864,10 +3887,10 @@
     breakLine: function (lineId) { const L = lineById(lineId); if (!L) return false; breakLine(L, "ordered"); return true; },
     // the line shoots into the crowd for `secs` (a crackdown that becomes a
     // massacre): every round through the store's one damage path
-    openFire: function (id, secs) {
+    openFire: function (id, secs, ordered) {
       const m = mobById(id); if (!m) return false;
       let n = 0;
-      for (let k = 0; k < LINES.length; k++) { const L = LINES[k]; if (L.mob === m.id && !L.broken && L.hostile) { if (!(L.fireT > 0)) L.aimT = 0.6; L.fireT = Math.max(L.fireT, 0.6 + (+secs || 8)); n++; /* (they bring them up first) */ } }
+      for (let k = 0; k < LINES.length; k++) { const L = LINES[k]; if (L.mob === m.id && !L.broken && L.hostile) { L.ordered = !!ordered; if (!(L.fireT > 0)) L.aimT = 0.6; L.fireT = Math.max(L.fireT, 0.6 + (+secs || 8)); n++; /* (they bring them up first) */ } }
       return n > 0;
     },
     // how many whole people the crowds stand there with: the street gives way for them (city/streetlife.js)

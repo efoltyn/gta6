@@ -1166,6 +1166,7 @@
     // (the mapping is CBZ.armour.kitSpec's: the infantry core issues the same pieces)
     if (CBZ.armour && L.armour.length) K.armour = CBZ.armour.issue(CBZ.armour.kitSpec(N, L.armour, spec.grade));
     K.weight = L.weight || (L.carrier === "plates" ? 0.94 : 1);
+    if (ch._hairLod === 2) lod(ch, 2);  // Keep the full kit for the fit calculation, then match the current body tier.
     return K;
   }
   function lod(ch, l) {

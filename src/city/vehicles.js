@@ -3617,9 +3617,8 @@
      first time is the expensive part (the style's loft, cabin and doors in
      playercars.js, its face and livery): a cruiser was ~0.5 s on a 4x core.
      The emergency fleet (every police unit, the ambulance, the pumper, the
-     SWAT truck) is finished while the city loads (spawnCityTraffic), so the
-     first cruiser of a chase is a clone; the street catalogue is finished
-     one look per idle slice, starting with the first car any world builds. */
+     SWAT truck) goes first in the desktop prefetch queue. A car needed
+     before its turn takes the same job to completion in lookOf. */
   function fleetModels() {
     const EK = CBZ.emergencyKit, M = EK && EK.models;
     if (!M) return [];
@@ -3652,8 +3651,21 @@
       while (warmQ.length) {
         const m = warmQ.shift();
         if (!m || !CBZ.cityInferCarStyle) continue;
-        const key = lookKey(CBZ.cityInferCarStyle(m) || "tesla-3", m);
-        if (_bodyTpl.has(key)) continue;
+        const style = CBZ.cityInferCarStyle(m) || "tesla-3", key = lookKey(style, m);
+        if (_bodyTpl.has(key) || lookJobs.has(key)) continue;
+        if (CBZ.inPieces && g.mode === "city") {
+          // One speculative look at a time, behind work a player can see.
+          // A real spawn can take over at any yield, without building twice.
+          const job = CBZ.inPieces((function* () {
+            try { return yield* lookSteps(m, style, key); }
+            finally {
+              if (lookJobs.get(key) === job) lookJobs.delete(key);
+              if (warmQ.length) schedule();
+            }
+          })(), { name: "fleet " + style, later: 2 });
+          lookJobs.set(key, job);
+          return;
+        }
         try { lookOf(m); } catch (e) {}
         break;
       }
@@ -4268,9 +4280,9 @@
   CBZ.spawnCityTraffic = function (n) {
     clearCars();
     const A = CBZ.city.arena; if (!A) return;
-    // under the load: the first unit of a chase is a clone (a phone builds
-    // each fleet look when its first unit is called: no warm at all)
-    if (!CBZ.isMobileDevice) warmNow(fleetModels());
+    // Spawn every real car now. Only the extra, unattached fleet templates
+    // can wait. On a phone those are built on demand as before.
+    if (!CBZ.isMobileDevice) warmIdle();
     _s = 1234 + n;
     const econ = CBZ.cityEcon;
     const reckFrac = TR().recklessFrac != null ? TR().recklessFrac : 0.18;
@@ -9936,7 +9948,7 @@
         c._carHitUntil = (CBZ.now || 0) + 850;
         let struck = false; const harm = pedHarm(c, vmag);
         if (harm > 12) {
-          CBZ.cityHurtCop && CBZ.cityHurtCop(c, harm, { fromX: car.pos.x, fromZ: car.pos.z, force: 8 + vmag * 0.3, fling: 3 + vmag * 0.2, attacker: car.player ? null : (car.npcDriver || null), byPlayer: !!car.player });
+          CBZ.cityHurtCop && CBZ.cityHurtCop(c, harm, { fromX: car.pos.x, fromZ: car.pos.z, force: 8 + vmag * 0.3, fling: 3 + vmag * 0.2, attacker: car.player ? null : (car.npcDriver || null), byPlayer: !!car.player && !paxIn(car), cause: carCause(car, "run over") });
           if (!c.dead) c.ko = Math.max(c.ko || 0, 2.2 + harm * 0.11);
           if (CS) struck = CS.strike(c, car, cHit, vmag);
         } else {

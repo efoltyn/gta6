@@ -447,7 +447,8 @@
     const c = String(cause || "");
     if (/nuclear/.test(c)) return "nuke";
     if (/stampede|trampl/.test(c)) return "stampede";
-    if (/car|run/.test(c)) return "car";
+    if (/car bomb/.test(c)) return "blast";
+    if (/car|run|ran over|vehicle/.test(c)) return "car";
     if (/gun|shot|murder|police/.test(c)) return "shooting";
     if (/explo|blast|bomb|terror|air|missile|rocket|grenade/.test(c)) return "blast";
     return "violence";
@@ -457,6 +458,7 @@
       id: SEQ++, family: familyOf(cause), cause: cause, x: x, z: z, t0: CLOCK, t1: CLOCK,
       dead: 0, hurt: 0, byAff: [], causes: Object.create(null), groups: Object.create(null),
       place: null, crowd: null, who: null, side: null, gid: G ? G.ix : -1,
+      president: !!(o.byPlayer && CBZ.presidency?.seat?.()), ordered: !!o.ordered,
       byPlayer: !!o.byPlayer, by: o.by || null, rings: o.rings || null, city: o.city || null, est: null,
       said: { dead: 0, hurt: 0 }, priced: 0, pricedAff: [], names: [], street: 0, closed: false, reports: 0,
     };
@@ -469,13 +471,17 @@
   function eventFor(cause, x, z, G, o) {
     if (o.event) return o.event;
     const fam = familyOf(cause);
+    const acting = o.byPlayer && (fam === "car" || fam === "shooting");
+    const president = acting && !!CBZ.presidency?.seat?.();
     let best = null, bd = 1e18;
     for (let i = EVENTS.length - 1; i >= 0; i--) {
       const E = EVENTS[i];
       if (E.closed || CLOCK - E.t1 > EV_JOIN_T) continue;
       // a stampede joins whatever started it; others join their own kind
       if (fam !== "stampede" && E.family !== fam) continue;
-      if (fam !== "stampede" && E.byPlayer !== !!o.byPlayer) continue;
+      if (fam !== "stampede" && (E.byPlayer !== !!o.byPlayer || E.ordered !== !!o.ordered)) continue;
+      if (acting && E.president !== president) continue;
+      if (fam === "shooting" && !o.byPlayer && E.by !== (o.by || null)) continue;
       const d = (E.x - x) * (E.x - x) + (E.z - z) * (E.z - z);
       const R = E.family === "nuke" ? 1e8 : EV_JOIN_R * EV_JOIN_R;
       if (d < R && d < bd) { bd = d; best = E; }
@@ -797,7 +803,10 @@
     const py = ped.pos.y || 0;
     if (o.point) { _rp.x = o.point.x; _rp.y = o.point.y; _rp.z = o.point.z; }
     else { _rp.x = ped.pos.x; _rp.y = py + (o.head ? 1.62 : 1.0 + h01(SEQ, 3, 12) * 0.5); _rp.z = ped.pos.z; }
-    const att = o.attacker || null;
+    const att = o.attacker || (o.byPlayer ? CBZ.city?.playerActor || CBZ.player : null);
+    // The kill hook runs synchronously inside wound. Tag only this round,
+    // never subsequent independent fire by the same officer.
+    if (o.ordered) ped._lineOrder = o.by;
     if (CBZ.bodyWound) { try { CBZ.bodyWound(ped, _rp, { head: !!o.head, cal: cal, dir: o.dir || null, fromX: fx, fromZ: fz }); } catch (e) {} }
     const dmg = o.dmg != null ? o.dmg : (o.head ? 160 : 30 + 18 * cal);
     const lethal = (ped.hp || 0) - dmg <= 0;
@@ -810,6 +819,7 @@
       ped.hp = (ped.hp || 0) - dmg;
       if (ped.hp <= 0 && CBZ.cityKillPed) { try { CBZ.cityKillPed(ped, { fromX: fx, fromZ: fz, attacker: att, byPlayer: !!o.byPlayer, force: 5, fling: 4 }, o.cause === "gunfire" ? "shot" : (o.cause || "shot")); } catch (e) {} }
     }
+    if (o.ordered) ped._lineOrder = null;
     if (!ped.dead && out !== "down" && out !== "dead") {
       // alive: the round lands on his rig (the spin, the stagger)
       let took = false;
@@ -823,7 +833,7 @@
   function forceOnPed(ped, to, x, z, o, force, cause) {
     if (!ped || ped.dead) return 0;
     if (to === DEAD) {
-      if (CBZ.cityKillPed) { try { CBZ.cityKillPed(ped, { fromX: x, fromZ: z, force: force, fling: force * 0.66, byPlayer: !!o.byPlayer }, cause); } catch (e) {} }
+      if (CBZ.cityKillPed) { try { CBZ.cityKillPed(ped, { fromX: x, fromZ: z, force: force, fling: force * 0.66, byPlayer: !!o.byPlayer, ran: cause === "car crash" }, cause); } catch (e) {} }
       if (!ped.dead) { ped.hp = 0; ped.dead = true; }
       return DEAD;
     }
@@ -1104,7 +1114,7 @@
     if (!to) return 0;
     const G = GROUPS[S.grp[r]]; if (G) { mw(G); toWorld(G, r); }
     const cause = o.cause || (o.byPlayer ? "gunfire" : "gunfire");
-    if (!casualty(r, to, cause, { byPlayer: !!o.byPlayer, by: o.by || null, fromX: o.fromX, fromZ: o.fromZ })) return 0;
+    if (!casualty(r, to, cause, { byPlayer: !!o.byPlayer, by: o.by || null, ordered: !!o.ordered, fromX: o.fromX, fromZ: o.fromZ })) return 0;
     // the people round them run (a crowd under fire breaks)
     const px = S.wx[r], pz = S.wz[r];
     if (CLOCK - lastShotPanic > 0.35 || Math.hypot(px - lspX, pz - lspZ) > 20) {
@@ -1474,8 +1484,10 @@
     mw(G); toWorld(G, r);
     // only when something is already being counted round here: a lone
     // killing near the march is the ordinary death ledger's story
+    // A named victim already logged by cityKillPed is still a death for
+    // this crowd, never a second victim of the nearest open incident.
     let open = null;
-    for (let i = EVENTS.length - 1; i >= 0; i--) {
+    for (let i = o && o.logged ? -1 : EVENTS.length - 1; i >= 0; i--) {
       const E = EVENTS[i];
       if (!E.closed && CLOCK - E.t1 < EV_JOIN_T && Math.hypot(E.x - S.wx[r], E.z - S.wz[r]) < EV_JOIN_R) { open = E; break; }
     }
@@ -1632,7 +1644,7 @@
     for (const c in E.causes) if (E.causes[c] > tn && c !== "stampede") { tn = E.causes[c]; top = c; }
     return {
       id: E.id, family: E.family, cause: top || E.cause, dead: dead, hurt: hurt, place: placeOf(E), crowd: E.crowd, who: E.who, side: E.side,
-      byPlayer: E.byPlayer, by: E.by, car: E.car || null, city: E.city, rings: E.rings ? E.rings.slice() : null, trampled: E.causes.stampede | 0,
+      president: E.president, ordered: E.ordered, byPlayer: E.byPlayer, by: E.by, car: E.car || null, city: E.city, rings: E.rings ? E.rings.slice() : null, trampled: E.causes.stampede | 0,
       drawnDead: E.dead, spare: E.est ? Math.max(0, E.est.out - E.street) : 0, names: E.names.concat(E.est ? E.est.names : []), x: E.x, z: E.z,
     };
   }
@@ -1710,10 +1722,11 @@
       if (E.pending || E._draining > 0) continue;
       const idle = CLOCK - E.t1;
       const M_dead = deadOf(E);
-      // the first word needs two dead or five hurt (one killing is the
-      // ordinary death ledger's); after that, each time the toll grows a quarter
-      const grew = E.reports === 0 ? (M_dead >= 2 || E.hurt >= 5 || E.family === "nuke")
-        : (M_dead >= E.said.dead * 1.25 + 1 || E.hurt >= E.said.hurt * 1.5 + 5);
+      // A row with no individual kill entry must also make the ledger.
+      // During a continuing incident batch updates, then settle the exact toll.
+      const grew = E.reports === 0 ? (M_dead >= 1 || E.hurt >= 5 || E.family === "nuke")
+        : (M_dead >= E.said.dead * 1.25 + 1 || E.hurt >= E.said.hurt * 1.5 + 5 ||
+          idle > 2 && (M_dead !== E.said.dead || E.hurt !== E.said.hurt));
       if ((idle > 1.2 || CLOCK - E.t0 > 5) && grew && (M_dead + E.hurt) > 0) report(E);
       if (idle > 90) E.closed = true;
     }

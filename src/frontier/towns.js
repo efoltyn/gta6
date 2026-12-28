@@ -891,7 +891,7 @@
   F.townSpan = (i) => (i in span ? span[i] : (span[i] = TOWNS[i] ? Math.max(420, ...(TOWNS[i].pads || []).flatMap((p) => p.map((v) => Math.abs(v) + TOWNS[i].level + 60)), ...TOWNS[i].streets.flatMap((s) => s.pts.map((p) => Math.max(Math.abs(p[0]), Math.abs(p[1])) + TOWNS[i].level + 60)), ...Object.keys(MARKS).filter((k) => TOWNS[i][k]).map((k) => Math.max(Math.abs(TOWNS[i][k].x), Math.abs(TOWNS[i][k].z)) + TOWNS[i].level + 60)) : 420));
   /* The level ground a town has: `level` metres either side of its streets. (The
      old towns flattened a box 360 m on a side, so no hill came near one.) */
-  const raw = {};
+  const raw = {}, landmarks = {};
   /* (asked for every corner of the land, 120 thousand times: the streets lie as
      plain numbers, eight pieces and the box round them at a time, and a box no
      nearer than the best so far is passed over) */
@@ -904,10 +904,16 @@
       S[i * 5] = p[0]; S[i * 5 + 1] = p[1]; S[i * 5 + 2] = dx; S[i * 5 + 3] = dz; S[i * 5 + 4] = dx * dx + dz * dz || 1;
       for (const e of [p, q]) { B[b] = Math.min(B[b], e[0]); B[b + 1] = Math.max(B[b + 1], e[0]); B[b + 2] = Math.min(B[b + 2], e[1]); B[b + 3] = Math.max(B[b + 3], e[1]); }
     }
-    return { S, B, n };
+    let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
+    for(let b=0;b<B.length;b+=4){
+      x0=Math.min(x0,B[b]); x1=Math.max(x1,B[b+1]); z0=Math.min(z0,B[b+2]); z1=Math.max(z1,B[b+3]);
+    }
+    return { S, B, n, x0, x1, z0, z1 };
   }
   // the square of the way from (x, z) to the strip, or `best` if it is no nearer
   function gap2(l, x, z, best) {
+    const u=Math.max(l.x0-x,0,x-l.x1), v=Math.max(l.z0-z,0,z-l.z1);
+    if(u*u+v*v>=best)return best;
     const S = l.S, B = l.B;
     for (let b = 0; b < B.length; b += 4) {
       const u = x < B[b] ? B[b] - x : x > B[b + 1] ? x - B[b + 1] : 0, v = z < B[b + 2] ? B[b + 2] - z : z > B[b + 3] ? z - B[b + 3] : 0;
@@ -925,7 +931,8 @@
     const T = TOWNS[i], [, cx, cz] = F.places[i], L = raw[i] || (raw[i] = T.streets.map((s) => strip(smooth(s.pts.map((p) => [p[0] + cx, p[1] + cz])))));
     let d = most == null ? Infinity : most + T.level <= 0 ? 0 : (most + T.level) * (most + T.level); for (let k = 0; k < L.length; k++) d = gap2(L[k], x, z, d);
     d = Math.sqrt(d);
-    for (const k in MARKS) if (T[k]) d = Math.min(d, Math.hypot(x - cx - T[k].x, z - cz - T[k].z) - (FLAT[k] || 14));
+    const keys=landmarks[i]||(landmarks[i]=Object.keys(MARKS).filter(k=>T[k]));
+    for (const k of keys) d = Math.min(d, Math.hypot(x - cx - T[k].x, z - cz - T[k].z) - (FLAT[k] || 14));
     for (const [a, b, c, e] of T.pads || []) d = Math.min(d, Math.hypot(Math.max(cx + a - x, 0, x - cx - b), Math.max(cz + c - z, 0, z - cz - e)));
     return d - T.level;
   };

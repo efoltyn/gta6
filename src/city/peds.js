@@ -1295,10 +1295,18 @@
     // building the full ~60 KB Three.js rig at boot; a bare holder Group stands
     // on p.pos and rigRebuild() constructs the identical seeded rig on wake.
     let _made1 = null;
-    const _rigless = !!(opts._spawnRigless && DORM_ON && !isChild && !opts.gang && !opts.vendor && !opts.cop && !opts.guard && !opts.faction && !opts.isBoss);
+    // npclife pre-reset rolls keep the authored venue's exact RNG stream.
+    // They never enter the scene or roster and have no rig to rebuild.
+    const _rigless = !!opts._preResetRoll || !!(opts._spawnRigless && DORM_ON && !isChild && !opts.gang && !opts.vendor && !opts.cop && !opts.guard && !opts.faction && !opts.isBoss);
     // (opts.later: whoever can wait has what is missing for this body cut first, takes nobody now and asks again with the same dice)
     if (opts.later && _faceSeed != null && CBZ.characterTry) { const q = seededRig(_faceSeed, _look, true); if (typeof q === "function") { opts.later(q); return null; } _made1 = q; }
-    const ch = _rigless ? null : _made1 ? _made1 : (_faceSeed != null ? seededRig.bind(null, _faceSeed) : makeCharacter)(_look);
+    // The card will drain the whole population before any of it draws.
+    // Start distant bodies in the exact tier the first visible tick selects.
+    // The regular distance check still owns promotion, including a camera
+    // change between spawning and the first frame. Keep live spawns intact.
+    const eye = CBZ.cardUp === 1 && g.mode === "city" && !opts.later && !opts.allowVisibleSpawn && CBZ.player?.pos;
+    const lod = eye && (x-eye.x)**2 + (z-eye.z)**2 > LOD_OUT2 ? 2 : 1;
+    const ch = _rigless ? null : _made1 || (_faceSeed != null ? seededRig(_faceSeed, _look, false, lod) : makeCharacter(_look, lod));
     const _grp = _rigless ? new THREE.Group() : ch.group;
     _grp.position.set(x, 0, z);
     _grp.rotation.y = r() * 6.28;
@@ -3387,12 +3395,12 @@
     for (let n = 0; n < 24 && CBZ.characterTry; n++) { const q = seed != null ? seededRig(seed, look, true) : CBZ.characterTry(look); if (typeof q !== "function") return q; yield; if (q.steps) yield* q.steps(); else q(); yield; }
     return CBZ.cityRigOf(look, seed);
   };
-  function seededRig(seed, look, trying) {
+  function seededRig(seed, look, trying, lod) {
     const R0 = Math.random;
     let s = (seed >>> 0) || 1;
     Math.random = function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
     let ch;
-    try { ch = trying ? CBZ.characterTry(look) : makeCharacter(look); } finally { Math.random = R0; }
+    try { ch = trying ? CBZ.characterTry(look) : makeCharacter(look, lod); } finally { Math.random = R0; }
     if (typeof ch === "function") return ch;                 // (something for him must be cut first: aheadSteps)
     if (ch && ch.group) { let k = 0; ch.group.traverse(function (o) { o._rb = k++; }); }
     return ch;
@@ -9101,6 +9109,13 @@
     // (the man he is after stands on a car: to its side and no further, city/roadsense.js)
     const up = (st === "fight" || st === "confront" || ped._mob) && lod < 2 && CBZ.road && CBZ.road.offCar ? CBZ.road.offCar(ped, gx, gz) : null;
     const upX = gx, upZ = gz; if (up) { gx = up.x; gz = up.z; }
+    // A fight or flight can replace the crowd's order between simulation
+    // ticks. Bound the destination *before* the vault probe sees that target.
+    const wall = ped._mob && CBZ.mob && CBZ.mob.boundary && CBZ.mob.boundary(ped);
+    if (wall) {
+      const q = wall.clampOut(gx, gz, _ctxOut);
+      gx = q.x; gz = q.z;
+    }
     const dx = gx - ped.pos.x, dz = gz - ped.pos.z, dist = Math.hypot(dx, dz);
     if (ped.pause > 0) ped.pause -= dt;
     // SIT-DOWN (C3): an office worker routed to a CLAIMED desk (finalGoal.sitDesk,
@@ -9185,7 +9200,10 @@
     if (running && traversal && ped.char && (ped._traverseProbeT || 0) <= 0) {
       ped._traverseProbeT = 0.10 + (ped.slice & 3) * 0.015;
       const tx = dx / dist, tz = dz / dist;
-      const started = traversal.start(ped, ped.char, tx, tz, {
+      // An allowed goal beyond the corner can still cross a closed section.
+      const reach = Math.min(2.5, dist);
+      const crosses = wall && wall.clampOut(ped.pos.x + tx * reach, ped.pos.z + tz * reach, _ctxOut).moved;
+      const started = !crosses && traversal.start(ped, ped.char, tx, tz, {
         speed: spd,
         radius: ped.radius || PED_R,
         height: (ped.char.metric && ped.char.metric.height) || 1.7,
@@ -9371,6 +9389,7 @@
       pedArena().clampToCity(ped.pos, PED_R);
       if (CBZ.collide && (Math.abs(ped.pos.x - bx) > 0.002 || Math.abs(ped.pos.z - bz) > 0.002)) CBZ.collide(ped.pos, bodyR(ped), ped.pos.y + PED_FOOT, ped.pos.y + 1.7);
     }
+    if (wall) CBZ.mob.holdAtBoundary(ped);
     settleFeet(ped, dt);
     /* STUCK: the motor was carrying real speed and the walls ate most of it.
        An ERRAND gives up and picks a reachable goal; a chase, a flight or an

@@ -311,6 +311,10 @@
   /* ---------------- one after the other, a step a frame ----------------- */
   const LINE = [], NEVER = new Map(); let turn = null, worst = 0, worstAt = 0;
   const clock = function () { return typeof performance !== "undefined" && performance.now ? performance.now() : Date.now(); };
+  // Shader promises, image bitmaps and fences need the event loop or
+  // the GPU to make progress. Never spend the rest of the card's 12 ms
+  // repeatedly polling a wait that cannot finish in this turn.
+  const WAIT = {};
   function* sitting(O) {
     const B = booth(); if (!B) return null; yield;
     if (O.beast) return yield* beastSits(B, O);
@@ -321,8 +325,8 @@
     const stand = function () { putIn(B, rig, bodySigOf(L)); aim(B, rig, O.w, O.h, O.how); };
     stand();
     if (B.rend.compileAsync) {
-      let linked = false; const ok = function () { linked = true; }; B.rend.compileAsync(B.scene, B.cam).then(ok, ok); yield;
-      for (const t = clock(); !linked && clock() - t < 30000;) yield;
+      let linked = false; const ok = function () { linked = true; }; B.rend.compileAsync(B.scene, B.cam).then(ok, ok); yield WAIT;
+      for (const t = clock(); !linked && clock() - t < 30000;) yield WAIT;
     }
     return yield* taken(B, O, stand);
   }
@@ -356,12 +360,12 @@
     let im = B.rend.domElement; const gl = B.owned && B.rend.getContext();
     if (gl && gl.fenceSync) {
       const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), t = clock(); gl.flush();
-      do yield; while (gl.clientWaitSync(f, 0, 0) === gl.TIMEOUT_EXPIRED && clock() - t < 5000);
+      do yield WAIT; while (gl.clientWaitSync(f, 0, 0) === gl.TIMEOUT_EXPIRED && clock() - t < 5000);
       gl.deleteSync(f);
     }
     if (typeof createImageBitmap === "function") {
-      let got; const t = clock(); createImageBitmap(im, 0, 0, O.w, O.h).then(function (b) { got = b; }, function () { got = null; }); yield;
-      while (got === undefined && clock() - t < 2000) yield;
+      let got; const t = clock(); createImageBitmap(im, 0, 0, O.w, O.h).then(function (b) { got = b; }, function () { got = null; }); yield WAIT;
+      while (got === undefined && clock() - t < 2000) yield WAIT;
       im = got; if (!im) { stand(); draw(B, O); im = B.rend.domElement; }
     }
     const cv = card(im, O.w, O.h, O.clear); if (im.close) im.close();
@@ -400,12 +404,12 @@
     }
   }
   // (behind the card there is time: whoever is on a television in sight as it goes has had his picture taken)
-  function step() { if (FOR.length) serve(); const t0 = clock(); do one(); while (CBZ.cardUp && (turn || LINE.length) && clock() - t0 < 12); }
+  function step() { if (FOR.length) serve(); const t0 = clock(); do { if (one() === WAIT) break; } while (CBZ.cardUp && (turn || LINE.length) && clock() - t0 < 12); }
   function one() {
     if (!turn) { if (!LINE.length) return; const O = LINE.shift(); turn = { O: O, it: sitting(O) }; }
     const t = clock(); let q; try { q = turn.it.next(); } catch (e) { q = { done: true, value: null }; if (window.console) console.warn("[mugshot]", e); }
     turn.n = (turn.n || 0) + 1; if (clock() - t > worst) { worst = clock() - t; worstAt = turn.n; }
-    if (!q.done) return;
+    if (!q.done) return q.value;
     if (q.value) keep(turn.O.sig, q.value); else { NEVER.set(turn.O.sig, clock()); if (NEVER.size > 40) NEVER.delete(NEVER.keys().next().value); }
     turn = null;
   }
@@ -414,7 +418,7 @@
      in sight asked for a face in the first step he saw. With one sitting its programs are linked too. */
   if (CBZ.beforePlay) CBZ.beforePlay(function () {
     if (CFG.CITY_MUGSHOT === false || !CBZ.game || CBZ.game.mode !== "city" || !booth()) return;
-    CBZ.cityMugshotSoon({}, { w: 220, h: 260, frame: "bust", clear: true });
+    if (!turn && !LINE.length && !FOR.length && !renders) CBZ.cityMugshotSoon({}, { w: 220, h: 260, frame: "bust", clear: true });
   }, true);
 
   CBZ.cityMugshotCanvas = function (spec, opts) { return CBZ.cityMugshotSoon(spec, opts) || null; };

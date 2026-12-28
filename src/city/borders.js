@@ -564,5 +564,10 @@
   CBZ.countryHome = countryHome;
   CBZ.countryCrossing = function () { return crossing; };
   CBZ.countryVersion = function () { fresh(); return ver; };
+  // A local revision counter can coincide across two different saves.
+  CBZ.countryMapKey = function () {
+    fresh();
+    return CBZ.bakeHash([claims, countries().map(c => [c.id, c.color, !!c.home])]);
+  };
   if (CBZ.polity) { CBZ.polity.countryAt = countryAt; CBZ.polity.countries = countries; CBZ.polity.borders = countryBorders; }
 })();

@@ -3123,7 +3123,7 @@
     if (!rig) return null;
     opts = opts || {};
     const owner = opts.owner || "outfit";
-    const st = rig._hw || (rig._hw = { layers: Object.create(null), active: null, lod: 0, hidden: null });
+    const st = rig._hw || (rig._hw = { layers: Object.create(null), active: null, lod: rig._hairLod >= 2 ? 1 : 0, hidden: null });
     const prev = st.layers[owner];
     const k = kind ? canon(kind) : null;
     if (!k) {
@@ -3162,7 +3162,7 @@
   }
   function setHidden(rig, why, on) {
     if (!rig) return;
-    const st = rig._hw || (rig._hw = { layers: Object.create(null), active: null, lod: 0, hidden: null });
+    const st = rig._hw || (rig._hw = { layers: Object.create(null), active: null, lod: rig._hairLod >= 2 ? 1 : 0, hidden: null });
     st.hidden = st.hidden || {};
     if (on) st.hidden[why] = true; else delete st.hidden[why];
     resolve(rig);
@@ -3268,7 +3268,7 @@
       let variant = opts && opts.variant;
       if (typeof kind === "string" && kind.indexOf(":") > 0) { const pk = parseKind(kind); variant = variant || pk.variant; kind = pk.kind; }
       if (!rig || !kind || !canon(kind)) return;
-      yield* geometrySteps(canon(kind), rig.headForm || "m", variant != null ? variant : VARIANT_OF[kind] || "", rig._hw ? rig._hw.lod : 0, beardOf(rig));
+      yield* geometrySteps(canon(kind), rig.headForm || "m", variant != null ? variant : VARIANT_OF[kind] || "", rig._hw ? rig._hw.lod : rig._hairLod >= 2 ? 1 : 0, beardOf(rig));
     },
     /* AHEAD OF NEED, with pauses: hats [kind, variant] near and far, for a man's head and a woman's, and the inner
        surface hair is pressed under. Whoever is then given one is given it whole, in the step he is dressed. */

@@ -2206,12 +2206,25 @@
         W.push([kx, ky, Math.floor(rnd() * 1024), A]); cu += 0.25 * A * A * (kx * kx * kx * kx + ky * ky * ky * ky);
       }
       const f = 0.55 / Math.sqrt(cu) * N / TAU, st = 1024 / S;
-      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-        let gx = 0, gy = 0;
-        for (let i = 0; i < 18; i++) { const w = W[i], q = w[3] * sn[((w[0] * x + w[1] * y) * st + w[2]) & 1023]; gx -= w[0] * q; gy -= w[1] * q; }
-        const X = x * N / S + f * gx + N, Y = y * N / S + f * gy + N, i0 = Math.floor(X), j0 = Math.floor(Y), u = X - i0, v = Y - j0;
-        const a = i0 & M, b = (i0 + 1) & M, e = (j0 & M) * N, g = ((j0 + 1) & M) * N;
-        D[e + a] += (1 - u) * (1 - v); D[e + b] += u * (1 - v); D[g + a] += (1 - u) * v; D[g + b] += u * v;
+      // Sweep one wave across a row at a time. Its phase is integer-valued
+      // and repeats every 1024 samples. Keep the original per-pixel addition
+      // order and double precision up to the same Float32 splat below.
+      const gx = new Float64Array(S), gy = new Float64Array(S);
+      for (let y = 0; y < S; y++) {
+        gx.fill(0); gy.fill(0);
+        for (let i = 0; i < W.length; i++) {
+          const w = W[i], kx = w[0], ky = w[1], amp = w[3], step = kx * st;
+          let phase = ky * y * st + w[2];
+          for (let x = 0; x < S; x++, phase += step) {
+            const q = amp * sn[phase & 1023];
+            gx[x] -= kx * q; gy[x] -= ky * q;
+          }
+        }
+        for (let x = 0; x < S; x++) {
+          const X = x * N / S + f * gx[x] + N, Y = y * N / S + f * gy[x] + N, i0 = Math.floor(X), j0 = Math.floor(Y), u = X - i0, v = Y - j0;
+          const a = i0 & M, b = (i0 + 1) & M, e = (j0 & M) * N, g = ((j0 + 1) & M) * N;
+          D[e + a] += (1 - u) * (1 - v); D[e + b] += u * (1 - v); D[g + a] += (1 - u) * v; D[g + b] += u * v;
+        }
       }
       const per = N * N / (S * S);
       let sum = 0;

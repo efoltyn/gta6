@@ -1019,7 +1019,16 @@
      that clock, or never for a run to the end) */
   function NEVER() { return false; }
   function clockOf(late) { return late || CBZ.sliceLate || NEVER; }
-  FO.resolveCoplanarSteps = function* (recs, walls, tol, lateFn) {
+  function resolved(recs, B, moved) {
+    if (moved) for (let i = 0; i < recs.length; i++) {
+      const r = recs[i];
+      r[0] = (B[i * 6] + B[i * 6 + 1]) / 2; r[3] = B[i * 6 + 1] - B[i * 6];
+      r[1] = (B[i * 6 + 2] + B[i * 6 + 3]) / 2; r[4] = B[i * 6 + 3] - B[i * 6 + 2];
+      r[2] = (B[i * 6 + 4] + B[i * 6 + 5]) / 2; r[5] = B[i * 6 + 5] - B[i * 6 + 4];
+    }
+    return moved;
+  }
+  FO.resolveCoplanarSteps = function* (recs, walls, tol, lateFn, bakeKey) {
     const late = clockOf(lateFn);
     tol = tol == null ? 0.0068 : tol;   // a hair over the 5 mm the census holds us to
     /* THE STEP IS SET BY THE DEPTH BUFFER, NOT BY THE CENSUS. A face this
@@ -1047,12 +1056,32 @@
     // air in front of this face really air?" — a face laid against a wall
     // (an ornament's back) is never seen, and is left exactly where it is
     const W = walls || [];
-    const GC = 4, wg = new Map();
+    const nW = W.length, V = new Float64Array(nW * 6);
+    for (let k = 0; k < nW; k++) for (let c = 0; c < 6; c++) V[k * 6 + c] = W[k][c];
+    // Only the flagship asks to persist this pass. Its 52 floors cost more
+    // to resolve than the rest of downtown. Include every input byte that
+    // can affect a decision, including the order and equality of colours.
+    let sig;
+    if (bakeKey && CBZ.bakeGet && CBZ.bakePut && CBZ.bakeHashArr &&
+        !/^(manifest|fetch|decode)$/.test(CBZ.bakeStats?.ship?.state)) {
+      sig = ["planes-v1", tol, EPS, CBZ.bakeHashArr(B), CBZ.bakeHashArr(hue), CBZ.bakeHashArr(V)].join("|");
+      const hit = CBZ.bakeGet(bakeKey, sig);
+      if (hit && hit.bounds instanceof Float64Array && hit.bounds.length === B.length && hit.moved?.length === 1)
+        return resolved(recs, hit.bounds, hit.moved[0]);
+    }
+    // For towers, also split each column by height. The grid supplies only
+    // candidates and the exact overlap test below is unchanged.
+    const GC = 4, wg = new Map(), levels = nW >= 768;
+    const gridKey = (i, j, y) => i * 1048576 + j * 1024 + y;
     for (let k = 0; k < W.length; k++) {
       const w = W[k];
       const i0 = Math.floor(w[0] / GC), i1 = Math.floor(w[1] / GC), k0 = Math.floor(w[4] / GC), k1 = Math.floor(w[5] / GC);
       if ((i1 - i0 + 1) * (k1 - k0 + 1) > 200) continue;
-      for (let i = i0; i <= i1; i++) for (let j = k0; j <= k1; j++) { const key = ((i + 4096) * 8192 + (j + 4096)) | 0; let L = wg.get(key); if (!L) { L = []; wg.set(key, L); } L.push(k); }
+      const y0 = levels ? Math.floor(w[2] / GC) : 0, y1 = levels ? Math.floor(w[3] / GC) : 0;
+      for (let i = i0; i <= i1; i++) for (let j = k0; j <= k1; j++) for (let y = y0; y <= y1; y++) {
+        const key = gridKey(i, j, y);
+        let L = wg.get(key); if (!L) { L = []; wg.set(key, L); } L.push(k);
+      }
     }
     /* IS THE FACE (a, s) OF BOX i HIDDEN over the rect [u0,u1] x [v0,v1]?
        Hidden only where the WHOLE overlap is backed by solid (a face half over
@@ -1082,10 +1111,12 @@
       // the candidate fixed boxes: every grid cell the rect spans
       const xs0 = a === 0 ? off : (u === 0 ? u0 : v0), xs1 = a === 0 ? off : (u === 0 ? u1 : v1);
       const zs0 = a === 2 ? off : (u === 2 ? u0 : v0), zs1 = a === 2 ? off : (u === 2 ? u1 : v1);
+      const y0 = levels ? Math.floor((a === 1 ? off : (u === 1 ? u0 : v0)) / GC) : 0;
+      const y1 = levels ? Math.floor((a === 1 ? off : (u === 1 ? u1 : v1)) / GC) : 0;
       wStampN++;
       let nh = 0, nm = 0;
-      for (let gi = Math.floor(xs0 / GC); gi <= Math.floor(xs1 / GC); gi++) for (let gk = Math.floor(zs0 / GC); gk <= Math.floor(zs1 / GC); gk++) {
-        const L = wg.get(((gi + 4096) * 8192 + (gk + 4096)) | 0); if (!L) continue;
+      for (let gi = Math.floor(xs0 / GC); gi <= Math.floor(xs1 / GC); gi++) for (let gk = Math.floor(zs0 / GC); gk <= Math.floor(zs1 / GC); gk++) for (let gy = y0; gy <= y1; gy++) {
+        const L = wg.get(gridKey(gi, gk, gy)); if (!L) continue;
         for (let q = 0; q < L.length; q++) {
           const k = L[q];
           if (wStamp[k] === wStampN) continue; wStamp[k] = wStampN;
@@ -1131,12 +1162,10 @@
        walls' chains are filled once; the order of the round before is the start of
        the next one's; and what was calm and has not been touched since is calm. The
        faces it moves, and where to, are the same. */
-    const nW = W.length, bits = Math.max(6, Math.min(16, 33 - Math.clz32(Math.max(n, nW)))), SLOT = 32 - bits;
+    const bits = Math.max(6, Math.min(16, 33 - Math.clz32(Math.max(n, nW)))), SLOT = 32 - bits;
     const slotOf = function (k) { return Math.imul(k, 0x9E3779B1) >>> SLOT; };
     const cellOf = function (p) { return Math.round(p / CELL); };
-    const V = new Float64Array(nW * 6);
-    for (let k = 0; k < nW; k++) for (let c = 0; c < 6; c++) V[k * 6 + c] = W[k][c];
-    const head = new Int32Array(1 << bits), next = new Int32Array(n);              // the faces of one side, by plane
+    const head = new Int32Array(1 << bits), next = new Int32Array(n), prev = new Int32Array(n);
     const wHead = [], wNext = [];                                                  // the walls', per side
     const wallsOf = function (q) {
       if (wHead[q]) return;
@@ -1191,11 +1220,18 @@
           return false;
         };
         let filed = false;
-        const put = function (i) { const h = slotOf(cellOf(B[i * 6 + q])); next[i] = head[h]; head[h] = i; };
+        // A tower has thousands of faces on the same plane. Relink both
+        // neighbours when a face moves, without walking down the whole list.
+        const put = function (i) {
+          const h = slotOf(cellOf(B[i * 6 + q])), first = head[h];
+          if (first >= 0) prev[first] = i;
+          prev[i] = -1; next[i] = first; head[h] = i;
+        };
         const take = function (i) {
-          const h = slotOf(cellOf(B[i * 6 + q])); let k = head[h];
-          if (k === i) { head[h] = next[i]; return; }
-          while (k >= 0) { const m = next[k]; if (m === i) { next[k] = next[i]; return; } k = m; }
+          const left = prev[i], right = next[i];
+          if (left < 0) head[slotOf(cellOf(B[i * 6 + q]))] = right;
+          else next[left] = right;
+          if (right >= 0) prev[right] = left;
         };
         const move = function (i, p) { take(i); B[i * 6 + q] = p; put(i); seen[i]++; moved++; };
         // does face i, set at plane p, share it with an overlapping face of another colour?
@@ -1301,13 +1337,8 @@
     }
     if (moved === movedBefore) break;
     }
-    if (moved) for (let i = 0; i < n; i++) {
-      const r = recs[i];
-      r[0] = (B[i * 6] + B[i * 6 + 1]) / 2; r[3] = B[i * 6 + 1] - B[i * 6];
-      r[1] = (B[i * 6 + 2] + B[i * 6 + 3]) / 2; r[4] = B[i * 6 + 3] - B[i * 6 + 2];
-      r[2] = (B[i * 6 + 4] + B[i * 6 + 5]) / 2; r[5] = B[i * 6 + 5] - B[i * 6 + 4];
-    }
-    return moved;
+    if (sig) CBZ.bakePut(bakeKey, sig, { bounds: B, moved: new Uint32Array([moved]) });
+    return resolved(recs, B, moved);
   };
 
   /* ---- THE PATTERN, FOR THE DISTANCE -------------------------------------------

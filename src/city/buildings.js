@@ -6368,7 +6368,7 @@
     }
     function* flushDeco(fixed) {
       const BGU = THREE.BufferGeometryUtils;
-      if (CBZ.facadeOpenings && decoList.length) { yield* paced(CBZ.facadeOpenings.resolveCoplanarSteps(decoList, fixed || null, undefined, late), pace); if (late()) { yield; pace(true); } }
+      if (CBZ.facadeOpenings && decoList.length) { yield* paced(CBZ.facadeOpenings.resolveCoplanarSteps(decoList, fixed || null, undefined, late, opts.facadeBake), pace); if (late()) { yield; pace(true); } }
       const decoGeos = new Map();
       for (const r of decoList) {
         // (a broad low piece at the foot of a wall is a step or a landing: feet go on it, not in it)
@@ -10681,6 +10681,7 @@
     // navy brick, the tallest thing on the map reading as a black window grid.
     // It is the Braced Tube (city/facades/megabrace.js, the Hancock Center).
     const shellOpts = { garageGround: true, district: "core", keepClear: execClear, reach: (lot.w - w) / 2, hangarBay: HB, dress: { style: "megabrace", helideck: true } };
+    shellOpts.facadeBake = "city-megabrace";
     if (EXECF) shellOpts.glassKind = "clear";
     const b = makeBuilding(root, lot.cx, lot.cz, w, d, STOREYS, color, side, shellOpts);
     // (the flats' planner and the lift's pick both read this: city/res_plan.js)
@@ -10998,6 +10999,8 @@
   CBZ.cityOutskirts = CBZ.steps(function* (city) {              // (a house at a time: config.js)
     if (!CBZ.cityClearParcel || !city.homeLots || !city.shopLots) return;
     const occupied = city.lots.concat(city.annex && city.annex.lots || []);
+    const clearParcel = CBZ.cityParcelFilter ? CBZ.cityParcelFilter(city, occupied, []) :
+      (x, z, w, d) => CBZ.cityClearParcel(city, occupied, [], x, z, w, d);
     const metros=(CBZ.metroCities || []).concat(CBZ.metroCountryside || []);
     const specs = [
       ["Ivory Ridge Mansion","greekrev",0xf4efe1,24,16,2,4200000,"18 North Ridge Drive",{garden:"formal"}],
@@ -11063,7 +11066,7 @@
           if (distance<minDist || distance>2400) continue;
           if (extra && ++attempts>1600) return;
           // cityClearParcel adds four metres on each edge and a 3 m road buffer.
-          if (!CBZ.cityClearParcel(city,occupied,[],cx,cz,w-8,d-8)) continue;
+          if (!clearParcel(cx,cz,w-8,d-8)) continue;
           const yLot=city.groundHeightAt ? Math.max(0.03,+city.groundHeightAt(cx,cz) || 0) : 0.03;
           if (yLot>0.20) continue;
           const vx0=cx-w/2+(nx<0?-verge:0), vx1=cx+w/2+(nx>0?verge:0);
@@ -11134,7 +11137,7 @@
         for (let k=0;k<36;k++) {
           const a=(i*5 + (k%2 ? -1 : 1)*Math.ceil(k/2))*Math.PI/18;
           const x=Math.round(city.center.x+radius*Math.sin(a)), z=Math.round(city.center.z-radius*Math.cos(a));
-          if (!CBZ.cityClearParcel(city,occupied,[],x,z,w+10,d+12)) continue;
+          if (!clearParcel(x,z,w+10,d+12)) continue;
           // The streamed suburbs have streets and buildings outside city.lots.
           const pad=Math.hypot(w/2+8,d/2+8);
           if (CBZ.metroPointOpen && metros.some(m=>{

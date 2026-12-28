@@ -208,6 +208,7 @@
     if (!text || CONTROL_COPY_RE.test(text) || META_COPY_RE.test(text)) return null;
     if (typeof CBZ.cityPhoneWorthy === "function" && !CBZ.cityPhoneWorthy(text, payload, false)) return null;
     const app = String(payload.app || "messages").toLowerCase();
+    if (app === "news" && CBZ.news?.statusLine?.(text)) return null;
     const from = sender(payload.from, app);
     const item = { app: app, from: from, text: text, t: CLOCK };
     notices.push(item);
@@ -230,10 +231,7 @@
     const out = [];
     for (let i = list.length - 1; i >= 0; i--) {
       const s = list[i];
-      out.push({ h: clean(s.h), sub: clean(s.sub || ""), cat: s.cat || "", breaking: s.kind === "breaking", t: s.t, age: N.age ? N.age(s) : null, story: s });
-    }
-    if (!out.length) {
-      for (let i = notices.length - 1; i >= 0; i--) if (notices[i].app === "news") out.push({ h: notices[i].text, sub: "", cat: "", breaking: false });
+      out.push({ h: clean(s.full || s.h), sub: clean(s.detail || s.sub || ""), cat: s.cat || "", breaking: s.kind === "breaking", t: s.t, age: N.age ? N.age(s) : null, story: s });
     }
     return out;
   }
