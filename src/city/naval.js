@@ -154,7 +154,12 @@
   function soldier(q,side,n) {
     const p=side==="shore"?here(q.r,BAGS[n%3][0]+(n<3?-.55:.65),BAGS[n%3][1]+.85):q.lander.pos;
     const o={job:"soldier",kind:"civilian",armed:true,weapon:side==="shore"?"Rifle":"AK-47",hp:110};
-    const a=C.npcLife?.spawnCity("militarySoldier",{x:p.x,z:p.z,parent:q.root,rng:Math.random},o);
+    const build=q.posting ||= C.cityPedSteps(Math.random,(rng,stage)=>
+      C.npcLife?.spawnCity("militarySoldier",{x:p.x,z:p.z,parent:q.root,rng},{...o,...stage}));
+    const part=build.next();
+    if(!part.done)return null;
+    q.posting=null;
+    const a=part.value;
     if(!a)return null;
     a._navalMission=true;a._navalSide=side;a._stands=true;
     a.organization=side==="shore"?"coastGuard":"marines";
@@ -196,6 +201,7 @@
       q.phase="crossing";q.t=0;
       return;
     }
+    if(q.posting)return;
     if(!ok)return end(q,"cancel");
     q.step++;
   }

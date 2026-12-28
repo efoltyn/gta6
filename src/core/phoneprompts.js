@@ -222,7 +222,10 @@
       const m = mode();
       if (m !== lastMode) {
         lastMode = m;
-        if (iconLink) iconLink.href = m === "city" && document.body.classList.contains("frontier-boot") ? ROOT + "assets/portal/frontier.jpg" : ROOT + "assets/app/icon-" + (ICON[m] || "ganglife") + ".png";
+        if (iconLink && !iconLink.dataset.chosen) {
+          const key = m === "city" && document.body.classList.contains("frontier-boot") ? "frontier" : ICON[m] || "ganglife";
+          iconLink.href = ROOT + "assets/app/icon-" + key + ".png" + (m === "city" ? "?v=action1" : "");
+        }
         if (!rotate.hidden) dress();
       }
     }

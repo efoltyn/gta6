@@ -843,10 +843,23 @@
       ch._weldK = k; ch._weldL = look || 0;
     }
     function weldTo(ch, want, look) {
-      const now = CBZ.now || 0, dt = Math.min(0.1, Math.max(0, now - (ch._weldAt == null ? now : ch._weldAt)) / 1000), e = 1 - Math.exp(-11 * dt);
-      ch._weldAt = now;
-      ch._weldV = (ch._weldV || 0) + (want - (ch._weldV || 0)) * e; if (Math.abs(ch._weldV) < 1e-3) ch._weldV = 0;
-      ch._weldU = (ch._weldU || 0) + ((look || 0) - (ch._weldU || 0)) * e; if (Math.abs(ch._weldU) < 1e-3) ch._weldU = 0;
+      // A draw, the tracker and the fire-time muzzle check can all pose
+      // this actor in one tick. Blend from the start of the tick to its
+      // FINAL target. The first (usually level) pose used to consume dt,
+      // leaving a rifle aimed up a roof with eyes still on the horizon.
+      const now = CBZ.now || 0;
+      if (ch._weldAt !== now) {
+        const dt = Math.min(100, Math.max(0, now - (ch._weldAt == null ? now : ch._weldAt)));
+        ch._weldAt = now;
+        ch._weldEase = 1 - Math.exp(-0.011 * dt);
+        ch._weldV0 = ch._weldV || 0;
+        ch._weldU0 = ch._weldU || 0;
+      }
+      ch._weldV = ch._weldV0 + (want - ch._weldV0) * ch._weldEase; if (Math.abs(ch._weldV) < 1e-3) ch._weldV = 0;
+      ch._weldU = ch._weldU0 + ((look || 0) - ch._weldU0) * ch._weldEase; if (Math.abs(ch._weldU) < 1e-3) ch._weldU = 0;
+      // A one-handed pistol has no shoulder blade turn, but its head
+      // pitch also has to decay after the weapon goes away.
+      if (ch._weldU && !ch._bladeNeck) bladed.add(ch);
       weld(ch, ch._weldV, ch._weldU);
     }
     function readyDecay(dt) {
@@ -1162,7 +1175,7 @@
       return !!(specOf(prop) && handOf(ch, 1) && prop.parent && ch.parts && ch.parts.ra && ch.parts.la && ch.body &&
         CBZ.charArmTo && CBZ.charArmTo.wrist);
     }
-    function ready(ch, prop, arms) {
+    function ready(ch, prop, arms, pitched) {
       if (!readyOk(ch, prop)) return false;
       const hr = handOf(ch, 1);
       let C = prop.userData._ready;
@@ -1179,7 +1192,9 @@
           if (prop.userData._readyLv) prop.userData._readyLv.clear();
         }
       }
-      applyReady(ch, prop, C, null, 0, arms);
+      // The pitched path needs the base cache and lifetime, but applies
+      // its own complete arm, hand, weapon and head pose below.
+      if (!pitched) applyReady(ch, prop, C, null, 0, arms);
       // a rifle at the shoulder: the legs walk soft and level under it
       // (entities/gait.js reads this; it lapses 0.3 s after the last aim)
       if (arms) { ch._aimHold = 0.3; if (ch._rsh) ch._rsh.gunT = ch._rsh.t; }
@@ -1263,8 +1278,9 @@
     // pass, systems/gunhands.js, stands its gun off the body itself every
     // frame); otherwise a pair that would blend through the body is split
     function pitchNpc(ch, prop, pitch, rawBlend) {
-      if (!ready(ch, prop, true)) return false;
-      if (!(Math.abs(pitch) > 1e-4)) return true;
+      const pitched = Math.abs(pitch) > 1e-4;
+      if (!ready(ch, prop, true, pitched)) return false;
+      if (!pitched) return true;
       const hr = handOf(ch, 1), spec = specOf(prop);
       const p = Math.max(-0.75, Math.min(0.75, pitch)) / PITCH_STEP;
       // this prop's own level table first: a tracking NPC looks its levels up

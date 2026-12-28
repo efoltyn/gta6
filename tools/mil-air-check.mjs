@@ -47,8 +47,10 @@ function seen(g) {
   const b = new THREE.Box3();
   g.traverseVisible((o) => {
     if (!o.isMesh || o.isInstancedMesh || !o.geometry || !o.geometry.attributes.position) return;
-    o.geometry.computeBoundingBox();
-    b.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld));
+    // Transform vertices, since a rotated disc can expand its local AABB
+    // by up to sqrt(2) while its actual radius stays constant.
+    const p = o.geometry.attributes.position, v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) b.expandByPoint(v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld));
   });
   return b;
 }
@@ -66,7 +68,7 @@ for (const k of Object.keys(AIR)) {
   console.log(`---- ${k} = ${r.name} (${D ? D.family : "?"} ${D ? D.length + " x " + D.span : ""}): drawn L ${s.z.toFixed(2)} W ${s.x.toFixed(2)} H ${s.y.toFixed(2)} · ${c.meshes} draws · ${c.tris} tris`);
   ok(D && r.footW === D.span && r.footL === D.length && r.height > 0, `${k}: boards by its span and length (${r.footW} x ${r.footL})`);
   ok(r.colliderW > 0 && r.colliderL > 0 && r.colliderW <= r.footW, `${k}: its solid is the body (${r.colliderW} x ${r.colliderL})`);
-  ok(Math.abs(s.z - D.length) / D.length < 0.1 && Math.abs(s.x - D.span) / D.span < 0.12, `${k}: drawn size within 10% of ${D.length} x ${D.span}`);
+  const envelope = b.clone();
   ok(b.min.y > -0.3 && b.min.y < 0.3, `${k}: stands on y = 0 (min ${b.min.y.toFixed(2)})`);
   ok(g.userData.unitId === AIR[k] && typeof g.userData.unitDrive === "function" && r.veh && r.veh.seats.length > 0 || AIR[k] === "mq9_reaper",
     `${k}: userData.unitId + unitDrive + the battle-shaped hull record`);
@@ -74,7 +76,15 @@ for (const k of Object.keys(AIR)) {
   // fly it a second: the unit's own animate, off what the flight is doing
   const p0 = pose(g);
   let drove = true;
-  for (let i = 0; i < 30; i++) { g.rotation.y += 0.004; drove = CBZ.milAirDrive(g, { thr: 1, agl: 140, speed: 60, vy: 0 }, 1 / 30) && drove; }
+  for (let i = 0; i < 30; i++) {
+    if (!g.userData.rotorcraft) g.rotation.y += 0.004;
+    drove = CBZ.milAirDrive(g, { thr: 1, agl: 140, speed: 60, vy: 0 }, 1 / 30) && drove;
+    // Parked blades can stop at any azimuth. Measure the swept rotor,
+    // holding heading fixed so banking or yaw cannot inflate the span.
+    if (g.userData.rotorcraft) envelope.union(seen(g));
+  }
+  const span = envelope.getSize(new THREE.Vector3());
+  ok(Math.abs(span.z - D.length) / D.length < 0.1 && Math.abs(span.x - D.span) / D.span < 0.12, `${k}: swept ${span.z.toFixed(2)} x ${span.x.toFixed(2)} within 10% length and 12% span of ${D.length} x ${D.span}`);
   const p1 = pose(g);
   let moved = 0; for (let i = 0; i < p0.length; i++) if (Math.abs(p0[i] - p1[i]) > 1e-4) moved++;
   ok(drove && !r.veh._animErr, `${k}: milAirDrive runs the unit's animate (${moved} pose values moved)`);

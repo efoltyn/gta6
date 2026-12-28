@@ -34,7 +34,7 @@
    STEERING. Front wheels yaw now. collectWheels() (playercars.js) flags the
    front axle `userData.steers` and sets rotation.order = "YXZ": the matrix
    is Ry(steer) * Rx(spin) * Rz(lay on side), so the existing spin writes
-   (rotation.x -= ...) still turn the wheel about its axle and rotation.y
+   (rotation.x += ...) still turn the wheel about its axle and rotation.y
    turns it about the vertical. CBZ.carWheelSteer drives rotation.y.
 
    CONTRACT KEPT: geometry.parameters.radiusTop is set on every wheel geo,

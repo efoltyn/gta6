@@ -61,7 +61,9 @@ function triCount(o) { const g = o.geometry; return (g.index ? g.index.count : g
 // a mesh's triangles in the airframe's own frame (root at the origin), 9 numbers each
 const inv = new THREE.Matrix4();
 function tris(o) {
-  root.updateMatrixWorld(true);
+  // Closed bay liners are hidden, so normal scene updates skip them.
+  // Sample the requested mesh at the same altitude as the skin.
+  o.updateWorldMatrix(true, false);
   inv.copy(root.matrixWorld).invert();
   const m = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
   const g = o.geometry, pos = g.attributes.position, idx = g.index ? g.index.array : null, n = idx ? idx.length : pos.count;

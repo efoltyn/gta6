@@ -1671,7 +1671,7 @@
     const names = ["Abdi","Yusuf","Hassan","Omar","Ismail","Farah","Khalid","Ibrahim","Ali","Jama","Said","Mohamed"];
     const first = names[(ix+Math.abs(Math.floor(cr.home.x)))%names.length];
     const last = names[(ix+Math.abs(Math.floor(cr.home.x))+5)%names.length];
-    const ped = CBZ.cityPostNpc(x, z, {
+    const options = () => ({
       src: "piracy:crew", parent: (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || null,
       kind: "gang",
       archetype: "skiffCrew", name: first+" "+last, gender:"m", rng:rnd,
@@ -1685,6 +1685,14 @@
       // them independently would produce the worse lie (an empty skiff).
       allowVisibleSpawn: !cr.raid, deferDress: !!cr.raid,
     });
+    let ped;
+    if (cr.raid && CBZ.cityPostNpc.steps) {
+      const build = cr.posting ||= CBZ.cityPostNpc.steps(x, z, options());
+      const part = build.next();
+      if (!part.done) return null;
+      cr.posting = null;
+      ped = part.value;
+    } else ped = CBZ.cityPostNpc(x, z, options());
     if (!ped) return null;
     ped.maxHp = rung.hp || 110;
     ped.ammo = weapon === "AK-47" ? 90 : 34;

@@ -13,7 +13,9 @@
   let PORTS=null;
   F.havens=()=>{
     if(PORTS)return PORTS;if(!F.layoutOf)return[];const L=[];
-    F.places.forEach(([,X,Z],i)=>{const D=(F.layoutOf(i)||{}).def;if(!D||!D.piers&&!D.port)return;
+    F.places.forEach(([,X,Z],i)=>{
+      const D=F.townDefinition?F.townDefinition(i):F.layoutOf(i)?.def;
+      if(!D||!D.piers&&!D.port)return;
       const piers=(D.piers||[]).map(([x,z,dx,dz,len,w])=>({x:X+x,z:Z+z,dx,dz,len,w:w||3.2})),q=D.port&&F.portPlan?{x:X+D.port.x,z:Z+D.port.z+F.portPlan.quay,len:F.portPlan.w*2}:null,o=q||piers[0];
       // out of the basin: the nearest water three hundred metres from any shore
       let sea=null;for(let r=100;r<2600&&!sea;r+=50)for(let k=0;k<24&&!sea;k++){const x=o.x+Math.sin(k*Math.PI/12)*r,z=o.z+Math.cos(k*Math.PI/12)*r;if(F.coast(x,z)<-300)sea={x,z};}

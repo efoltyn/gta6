@@ -730,6 +730,8 @@
           }
         });
       },
+      // Repeated commands to the same angle still count as active tracking.
+      trackAim: function () { R.aimT = R.clock * 1000; },
       aimError: function (shot) {
         if (!shot || shot.wid !== "m230_30mm") return 0;
         const ay = clamp(N.aimYaw.rotation.y, -GUN.yawMax, GUN.yawMax), ap = clamp(N.aimPitch.rotation.x, GUN.up, GUN.down);
@@ -770,8 +772,7 @@
     const THREE = window.THREE;
     if (!_w) _w = new THREE.Vector3();
     out = out || _w;
-    let r = node; while (r.parent) r = r.parent;
-    r.updateMatrixWorld(true);
+    // localToWorld updates this mount and its ancestors without walking the scene.
     return node.localToWorld(out.set(x, y, z));
   }
   // where the round in hand leaves: the next rail, the next tube, else the chin gun

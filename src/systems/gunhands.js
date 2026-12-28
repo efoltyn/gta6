@@ -1386,8 +1386,17 @@
            goes where a shooter puts it: the hollow in front of the firing
            shoulder, a little above the joint, and the head comes down onto
            the comb (bladeTick, GH.weld).) */
-        _rt.lerp(_sh, POCKET_IN);
-        _rt.y += POCKET_UP;
+        // Lying face-down, the firing shoulder is already behind the
+        // gun. Moving the stock toward the sternum and up (the standing
+        // offset) put the firing forearm through a plate carrier and
+        // folded the support wrist back on itself. Move the same 8 cm
+        // toward the target instead. A shoulder tube also needs room
+        // for the rear of the tube to clear the plate carrier.
+        if (ch.pronePose) _rt.addScaledVector(_fwd, prop.userData.shoulderZ != null ? 0.12 : POCKET_UP);
+        else {
+          _rt.lerp(_sh, POCKET_IN);
+          _rt.y += POCKET_UP;
+        }
         // the pocket is the chest's FRONT surface, not the shoulder joint's
         // centre inside the torso (that put the firing wrist in the chest)
         ch.body.getWorldQuaternion(_bodyQ);

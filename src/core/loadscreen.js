@@ -102,6 +102,9 @@
 #bootload{position:fixed;inset:0;z-index:9000;display:none;overflow:hidden;contain:strict;background:var(--ls-ground);color:#fff;
   font:500 16px/1.4 system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;cursor:default}
 #bootload .ls-pic{position:absolute;inset:0;transform-origin:62% 40%;animation:lsDrift 28s ease-in-out infinite alternate}
+#bootload.action picture,#bootload.action img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#bootload.action .ls-low{padding-top:16vh;background:linear-gradient(0deg,rgba(4,7,13,.94),rgba(4,7,13,.55) 45%,transparent)}
+#bootload.action .ls-run{right:0}
 #bootload canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #bootload .ls-low{--side:clamp(20px,4.4vw,64px);position:absolute;left:0;right:0;bottom:0;
   padding:0 max(var(--side),env(safe-area-inset-right)) max(clamp(22px,5.4vh,56px),calc(env(safe-area-inset-bottom) + 14px)) max(var(--side),env(safe-area-inset-left))}
@@ -190,7 +193,7 @@
     card.insertBefore(el.view, card.firstChild);
     el.line.insertBefore(el.bar, el.line.lastChild);
   }
-  function unpaint() { if (el.view) { el.view.remove(); el.bar.remove(); } el.view = el.pic = el.bar = el.poster = null; }
+  function unpaint() { clearTimeout(advance); if (el.view) { el.view.remove(); el.bar?.remove(); } el.view = el.pic = el.bar = el.poster = null; }
 
   // the menu's own name of this game, if it is on the page: the card's comes from where that one stands
   let from = null;
@@ -243,6 +246,7 @@
   let poster = null, wish = "", clock = 0;
   const moment = function () { return calm() ? 3.4 : (Date.now() % 36e5) / 1000; };
   function warm(game) {
+    if (sets[game]) { prepare(game); return; }
     if (up) return;
     if (!THREADS) { fetchScenes(); return; }
     if (!spare) { spare = hire(); wish = ""; }
@@ -278,7 +282,103 @@
   function look(G) {
     return Object.assign({ id: id, clock: clock, accent: G.accent, paper: !!G.paper, ground: G.ground, still: calm(), font: FONT }, measure());
   }
+  // These are offline takes. The game requests one cut for the current
+  // orientation. It never starts another 3D scene or loads the icon gallery.
+  const sets = {
+    city: ["night-run","last-word","vault","freefall","lockdown","departure","redline","nightmares","the-detail","offshore","tender"],
+    frontier: ["broken-arrow","dust-run","offshore","the-detail","fox-two","beachhead","departure","red-line","intercept","sea-hawks","tender","freefall"]
+  };
+  const roles = {
+    pilot: ["fox-two","broken-arrow","sea-hawks"], racer: ["night-run","redline"],
+    exec: ["departure","tender","night-run"], president: ["the-detail"],
+    hustler: ["vault","night-run","redline"], captain: ["offshore","intercept","departure"],
+    debtor: ["lockdown","last-word"], contract: ["freefall","last-word"],
+    barfly: ["nightmares","last-word"], wick: ["last-word","nightmares","freefall"]
+  };
+  // Gallery links use an allowlist so the URL never selects an arbitrary file.
+  const icon = new URLSearchParams(location.search).get("icon");
+  if (icon && ["broken-arrow","last-word","offshore","night-run","dust-run","lockdown","departure","nightmares","sea-hawks"].includes(icon)) {
+    for (const link of document.querySelectorAll('link[rel="icon"],link[rel="apple-touch-icon"]')) {
+      link.dataset.chosen = "yes";
+      link.href = ROOT + "assets/action/" + icon + ".png";
+    }
+  }
+  const cover = {}, selection = {};
+  const url = (name, shape) => ROOT + "assets/action/" + name + "-" + shape + ".webp";
+  function choose(pool, previous) {
+    const n = Math.floor(Math.random() * pool.length);
+    return pool[n] === previous ? pool[(n + 1) % pool.length] : pool[n];
+  }
+  function setCover(game, name) {
+    cover[game] = name;
+    const style = document.documentElement.style;
+    for (const shape of ["w","p"]) style.setProperty("--art-" + game + "-" + shape, 'url("' + url(name,shape) + '")');
+  }
+  function prepare(game) {
+    if (cover[game]) return;
+    const key = "cbz.art." + game;
+    let last;
+    try { last = localStorage.getItem(key); } catch (_) {}
+    // Use the signature scene for each game's first launch.
+    setCover(game, last ? choose(sets[game], last) : sets[game][0]);
+    try { localStorage.setItem(key, cover[game]); } catch (_) {}
+  }
+  document.addEventListener("click", function (event) {
+    const btn = event.target.closest?.("#title button[data-origin]");
+    if (!btn || btn.disabled) return;
+    const game = btn.closest("#title").dataset.game;
+    if (!sets[game]) return;
+    const role = selection[game] = btn.dataset.origin;
+    setCover(game, choose(roles[role] || sets[game], cover[game]));
+  }, true);
+
+  let advance = 0;
+  function still() {
+    unpaint();
+    by = "still";
+    drawn = true;
+    prepare(id);
+    card.classList.add("action");
+    const view = el.view = make("div", "ls-pic");
+    card.insertBefore(view, card.firstChild);
+    // Reuse the already visible cover immediately. A slow build may see
+    // another shot. Never gate play, boot progress, or Continue on a decode.
+    const pool = roles[selection[id]] || sets[id];
+    let current = cover[id];
+    function show(name) {
+      const pic = make("picture"), src = make("source", "", pic);
+      src.media = "(orientation: portrait)";
+      src.srcset = url(name,"p");
+      const img = make("img", "", pic);
+      img.alt = ""; img.decoding = "async";
+      img.onload = function () {
+        if (el.view !== view) return;
+        if (view.lastChild === pic) return;
+        const old = view.firstChild;
+        view.appendChild(pic);
+        if (old && !calm() && pic.animate) {
+          pic.animate([{opacity:0},{opacity:1}], {duration:460}).onfinish = () => old.remove();
+        } else if (old) old.remove();
+        if (!calm()) advance = setTimeout(next, 6200);
+      };
+      img.onerror = function () {
+        if (el.view !== view || view.firstChild) return;
+        img.onerror = null;
+        src.remove();
+        img.src = ROOT + (id === "city" ? "assets/keyart/city.jpg" : "assets/portal/frontier.jpg");
+      };
+      img.src = url(name,"w");
+    }
+    function next() {
+      if (el.view !== view || !up || failed || leaving) return;
+      if (document.hidden) { advance = setTimeout(next, 6200); return; }
+      current = choose(pool.length > 1 ? pool : sets[id], current);
+      show(current);
+    }
+    show(current);
+  }
   function paint(G) {
+    if (sets[id]) { still(); return; }
     canvases();
     drawn = false;
     clock = moment();
@@ -298,7 +398,7 @@
     scenes = 1;
     const s = make("script");
     s.src = SCENES;
-    s.onload = function () { scenes = 2; if (up && !hand && !local) draw(); };
+    s.onload = function () { scenes = 2; if (up && !sets[id] && !hand && !local) draw(); };
     (document.head || document.documentElement).appendChild(s);
   }
   function draw() {
@@ -587,7 +687,7 @@
     coming: function () { return up && now() < solid; },               // (it is fading in: what is under it is still seen)
     at: here,
     // what tools read
-    mode: function () { return by; },                                  // who draws it, or drew the last one: "worker" or "page"
+    mode: function () { return by; },                                  // "still", "worker" or "page"
     log: function () { return log.slice(); },
     measured: function () { return Object.assign({}, took); },
     weights: function (s) { return Object.assign({}, learned(s || slot)); },

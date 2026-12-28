@@ -1233,7 +1233,6 @@
     if (!_w) _w = V3();
     out = out || _w;
     const B = R.bays[bayOf(shot)], b = bottomBomb(B);
-    R.group.updateMatrixWorld(true);
     if (b) return b.mesh.getWorldPosition(out);
     return B.rla.getWorldPosition(out);
   }

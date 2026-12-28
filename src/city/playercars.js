@@ -3992,6 +3992,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
     } else if (size.x > size.z) {
       root.rotation.y = -Math.PI / 2;                         // fallback: a length-along-X import with no named wheels
     }
+    root.userData.reverseWheelAxis = Math.cos(root.rotation.y) < 0;
     root.position.y = -bounds.min.y * scale;
     root.userData.vehicleDims = { width: Math.min(size.x, size.z) * scale, length: Math.max(size.x, size.z) * scale, height: size.y * scale, wheelbase: 2.65 };
     const body = root.getObjectByName("body");
@@ -4176,8 +4177,10 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
     if (!visual) return;
     const ud = visual.userData;
     const list = ud.playerWheels || [];
-    const turn = CBZ.carWheelTurn && list.length ? CBZ.carWheelTurn(visual, list, car.v * dt) : car.v * dt * 3;
-    for (let i = 0; i < list.length; i++) list[i].rotation.x -= turn;
+    const turn = CBZ.carWheelTurn && list.length ? CBZ.carWheelTurn(visual, list, car.v * dt, dt) : car.v * dt * 3;
+    // The imported Ferrari is authored nose toward -Z before its root yaw.
+    const spinX = ud.reverseWheelAxis ? -turn : turn;
+    for (let i = 0; i < list.length; i++) list[i].rotation.x += spinX;
     if (CBZ.carWheelSteer) CBZ.carWheelSteer(car, list, dt, visual);
     // motorcycle leans into the turn — read steering from heading change.
     if (ud.leanRider) {

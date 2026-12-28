@@ -56,7 +56,7 @@ function modePage(game,{home}){
   if(!intro.test(html))throw new Error("City intro markup changed");
   html=html.replace(intro,game.cbz?.FRONTIER?'$1':'$2');
   if(game.cbz?.FRONTIER){
-    html=html.replace('assets/app/icon-ganglife.png','assets/portal/frontier.jpg');
+    html=html.replaceAll('assets/app/icon-ganglife.png','assets/app/icon-frontier.png');
   }
   // HARNESS TRAP: set the mode before ANY game module, not merely config.js.
   // game.cbz: extra page switches set before any module (Stick City: STICK_LOOK)
@@ -206,6 +206,7 @@ if(!portal){
     thumbFor[game.slug]=rel;
   }
   put('index.html',renderPortal(GAMES,thumbFor));
+  put('action-gallery.html',readFileSync(path.join(source,'action-gallery.html')));
 }
 put('.nojekyll','');
 

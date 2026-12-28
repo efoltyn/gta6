@@ -4,16 +4,16 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <script src="src/core/nozoom.js?v=nz1121"></script>
-<script src="src/core/phoneprompts.js?v=real1227b+frboot"></script>
+<script src="src/core/phoneprompts.js?v=real1227b+frboot+gallery1"></script>
 <!-- Add to Home Screen opens with no browser chrome (and the swipe card in
      core/phoneprompts.js never shows there). No app title tag: iOS falls back
      to <title>, which each portal page sets to its own game. -->
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black" />
-<link rel="apple-touch-icon" href="assets/app/icon-ganglife.png" />
+<link rel="apple-touch-icon" href="assets/app/icon-ganglife.png?v=action1" />
 <title>Gang Life</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23111923'/%3E%3Cpath d='M12 48V28h12v20zm16 0V12h24v36z' fill='%23ffd451'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="assets/app/icon-ganglife.png?v=action1" />
 <!-- The UI typeface is BUNDLED (css/fonts.css) — no CDN on the critical path,
      and the game looks the same with no network at all. Both App Store shells
      (Gang Life at the repo root, the disaster app in apps/disaster-ios/) run
@@ -33,11 +33,11 @@
 <link rel="stylesheet" href="css/race_hud.css?v=real1227b">
 <link rel="stylesheet" href="css/campaign.css?v=replay1228+street1226+motion1226">
 <link rel="stylesheet" href="css/interact_touch.css?v=meter1227">
-<link rel="stylesheet" href="css/title_hub.css?v=real1227b+frboot+stories1226+career1226+freedom1226b">
+<link rel="stylesheet" href="css/title_hub.css?v=real1227b+frboot+stories1226+career1226+freedom1226b+gallery1">
 <link rel="stylesheet" href="css/gunsmith.css?v=range1226">
 </head>
 <body class="campaign-build">
-<script src="src/core/loadscreen.js?v=real1227+speed2"></script>
+<script src="src/core/loadscreen.js?v=real1227+speed2+gallery1"></script>
 <script>
 /* FIRST PAINT IS THE RIGHT GAME. The #title markup below holds every game's
    card, and with no body.mode-* class the CSS shows the PRISON's (Cell Block
@@ -881,7 +881,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- ONE prison flashlight model: held guard tool, physical death drop and
      inventory thumbnail all consume this factory. -->
 <script src="src/weapons/flashlight.js?v=dark1222e"></script>
-<script src="src/systems/actorweapons.js?v=real1228+floors1209+fix1214+range1226+speed2"></script>
+<script src="src/systems/actorweapons.js?v=real1228+floors1209+fix1214+range1226+speed2+gallery1"></script>
 <script src="src/city/weapon_thumbnails.js?v=stall1022"></script>
 <script src="src/systems/holsterprops.js?v=real1228+arms1208"></script>
 <!-- THE OFF HAND ACTUALLY HOLDS THE GUN, AND RELOADS IT. Solves the
@@ -889,7 +889,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      frame (instead of the old hand-tuned Euler guess, which could not
      know which gun was out) and choreographs the reload the same way.
      After holsterprops — it reads the gun that module just placed. -->
-<script src="src/systems/gunhands.js?v=real1228+range1226"></script>
+<script src="src/systems/gunhands.js?v=real1228+range1226+gallery1"></script>
 <script src="src/systems/prisondrops.js?v=real1227b+jail4"></script>
 
 <!-- 2c. rooms (use addBox + addPack) -->
@@ -1707,11 +1707,11 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/base_fitout.js?v=gauges1227+sites3"></script>
 <script src="src/city/airport_capeharbor.js?v=rel821224+sweep1222c+sites3+air24+known1"></script>
 <!-- THE AIRFRAME KIT (loft / wing / merge) the NPC War airframes build on, and milAirDrive / milAirAim / milAirPoint, the calls the city makes on a flying unit. The machines themselves are the unit files Fort Brandt parks (island_military.js). -->
-<script src="src/city/mil_air.js?v=army1013m"></script>
+<script src="src/city/mil_air.js?v=army1013m+gallery1"></script>
 <!-- THE ONE BASE PLANNER + KIT (world/basekit.js): every military base's layout and its hangars, shelters, tower, fuel farm, HESCO. Before island_military (Fort Brandt is laid out by it). -->
 <script src="src/world/basekit.js?v=real1227+sites3+step1220+mem1220b"></script>
 <!-- ONE ARMY (city/army.js): the door to NPC War's battle core, sim and unit kit. Only the API + loader ride the page; the unit files and the war engine load when a force or Fort Brandt's motor pool needs them. -->
-<script src="src/city/army.js?v=gauges1227+career1226+dispatch1226+shops1226+aviation1226+wing1226"></script>
+<script src="src/city/army.js?v=gauges1227+career1226+dispatch1226+shops1226+aviation1226+wing1226+gallery1"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
 <script src="src/city/unitmodels.js?v=sand1227b+career1226+wing1226+marks1227"></script>
 <!-- A parked launcher is one buffer a material until something moves it (city/parkpack.js) -->
@@ -1855,7 +1855,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/economy.js?v=real1228+career1226+range1226+shops1226+freedom1226+motion1226"></script>
 <script src="src/city/trades.js?v=board-101b"></script>
 <script src="src/city/clothes.js?v=real1228+neck1213+armourhats1213+career1226+shops1226+motion1226"></script>
-<script src="src/city/outfits.js?v=real1228+own1+blast1224+career1226+shops1226+raids1226+motion1226+speed2"></script>
+<script src="src/city/outfits.js?v=real1228+own1+blast1224+career1226+shops1226+raids1226+motion1226+speed2+gallery1"></script>
 <script src="src/entities/dutykit.js?v=real1228"></script>
 <script src="src/entities/wornkit.js?v=real1228+book1224+career1226+motion1226"></script>
 <script src="src/entities/chaps.js?v=horse1226"></script>
@@ -1882,7 +1882,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/ownhouse.js?v=ob1227"></script>
 <!-- you hit one of your own (city/ownblow.js) -->
 <script src="src/city/ownblow.js?v=ob1227"></script>
-<script src="src/city/peds.js?v=replay1228+ride3+acoustic1225+career1226+dispatch1226+shops1226+raids1226+freedom1226+motion1226+speed2+reentry1"></script>
+<script src="src/city/peds.js?v=replay1228+ride3+acoustic1225+career1226+dispatch1226+shops1226+raids1226+freedom1226+motion1226+speed2+reentry1+gallery1"></script>
 <!-- THE STREET AS A CONFIGURATION OF CBZ.brain: bystanders become witnesses
      (social.crime), react on their own delay through threat.respond, gangs
      retaliate proportionally and rout on brain morale, gang standing is
@@ -1899,7 +1899,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- Occupied structures: floors, a role per floor, access control, boss/VIP
      placement. After peds.js (uses the ped factory + the guard primitive) and
      after interior_programs.js. This is what puts a boss on the top floor. -->
-<script src="src/city/occupy.js?v=real1227c+floors1209+mem1220l"></script>
+<script src="src/city/occupy.js?v=real1227c+floors1209+mem1220l+gallery1"></script>
 <!-- CHILDHOOD: age bands, the growth curve, child proportions and gait. After
      peds.js (the ped factory) and after the character rig it extends. Without
      this tag children get correct proportions but never grow. -->
@@ -1980,14 +1980,14 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/carhalcyon.js?v=gauges1227"></script>
 <script src="src/city/carmaratona.js?v=real1227"></script>
 <script src="src/city/carmeridian.js?v=gauges1227"></script>
-<script src="src/city/carwheels.js?v=real1227+motion1226"></script>
+<script src="src/city/carwheels.js?v=real1227+motion1226+gallery1"></script>
 <script src="src/city/machinekit.js?v=mach1"></script>
 <!-- city/carseats.js: the ONE seat model (layouts per body, doors, the
      per-car occupancy map). Before playercars.js (dressCabin upholsters its
      seats) and vehicles.js / boarding.js / passengerseat.js (all read it). -->
 <script src="src/city/carseats.js?v=real1227+slump1209+crash4"></script>
 <script src="src/city/cardash.js?v=gauges1227"></script>
-<script src="src/city/playercars.js?v=gauges1227+slice1224+crash4+aviation1226+motion1226"></script>
+<script src="src/city/playercars.js?v=gauges1227+slice1224+crash4+aviation1226+motion1226+gallery1"></script>
 <script src="src/city/motorbikes.js?v=gauges1227"></script>
 <!-- systems/volfx.js: the volumetric fireball / smoke / fire (raymarched boxes
      fitted to the room) + spark streaks, and THE shared 3D noise atlas
@@ -2012,7 +2012,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/carfluids.js?v=cars2+crash1"></script>
 <script src="src/systems/ground_marks.js?v=real1228"></script>
 <script src="src/systems/dustfx.js?v=smoke1224c"></script>
-<script src="src/city/groundgrip.js?v=real1228+motion1226+marks1227"></script>
+<script src="src/city/groundgrip.js?v=real1228+motion1226+marks1227+gallery1"></script>
 <script src="src/city/cardyn.js?v=real1227+motion1226"></script>
 <!-- what a crash does: who goes where, how deep the metal folds, what falls over. Pure, read by vehicles.js. -->
 <script src="src/city/crashphys.js?v=real1227+chop1222+crash3"></script>
@@ -2020,7 +2020,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=r55b"></script>
-<script src="src/city/vehicles.js?v=replay1228+jail4+tsn5-cab1+crash4+career1226+dispatch1226+raids1226+freedom1226+street1226+motion1226+marks1227+speed2"></script>
+<script src="src/city/vehicles.js?v=replay1228+jail4+tsn5-cab1+crash4+career1226+dispatch1226+raids1226+freedom1226+street1226+motion1226+marks1227+speed2+gallery1"></script>
 <script src="src/city/carinstances.js?v=now1227d+nat3+front1221"></script>
 <script src="src/city/carparks.js?v=real1227+aptflow1209+bagbody1210"></script>
 <script src="src/city/playerair.js?v=fixes63+fx1029+aviation1226+motion1226+command1226"></script>
@@ -3236,7 +3236,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      cartel, an insurer or the victim's own relatives. Loads LAST of the sea
      family: it needs marine hulls, berths, yachts, sea crew, factions, gangs,
      captives, mission, power details and garrison all present above. -->
-<script src="src/city/piracy.js?v=real1228+freedom1226"></script>
+<script src="src/city/piracy.js?v=real1228+freedom1226+gallery1"></script>
 
 <!-- THE CAPTAIN — the boat-captain career spine: the spawn-at-the-helm origin
      (origins.js's `voyage` verb defers into it), crew orders on real bodies
@@ -3496,9 +3496,9 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- WHAT FURNISHES A SHIP'S CABIN, for city/yachts.js and water_hulls.js. -->
 <script src="src/world/cabinkit.js?v=1"></script>
 <script src="src/world/water_hulls.js?v=gauges1227+slice1224+harbor1226+raids1226+freedom1226"></script>
-<script src="src/city/naval.js?v=real1228"></script>
-<script src="src/city/marine_police.js?v=raids1226+dawn1226"></script>
-<script src="src/city/yacht_raid.js?v=raids1226+freedom1226"></script>
+<script src="src/city/naval.js?v=real1228+gallery1"></script>
+<script src="src/city/marine_police.js?v=raids1226+dawn1226+gallery1"></script>
+<script src="src/city/yacht_raid.js?v=raids1226+freedom1226+gallery1"></script>
 <script src="src/city/ferry_hull.js?v=gauges1227"></script>
 <script src="src/world/water_helm.js?v=gauges1227"></script>
 <script src="src/world/water_dash.js?v=gauges1227"></script>
@@ -3595,7 +3595,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/frontier/flora.js?v=real1228+marks1227"></script>
 <script src="src/frontier/trees.js?v=real1228+brk2+jun1224+career1226+marks1227"></script>
 <script src="src/frontier/brush.js?v=real1228+sand1227"></script>
-<script src="src/frontier/towns.js?v=real1228+dawn1224+dawn1+jun1224+ends1224+career1226+harbor1226+speed2"></script>
+<script src="src/frontier/towns.js?v=real1228+dawn1224+dawn1+jun1224+ends1224+career1226+harbor1226+speed2+gallery1"></script>
 <script src="src/frontier/far_walls.js?v=real1227+dawn1224+jun1224+ends1224+career1226"></script>
 <script src="src/frontier/far_car_shapes.js?v=real1227+career1226"></script>
 <script src="src/frontier/far_motel.js?v=real1227+career1226"></script>
@@ -3649,7 +3649,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/frontier/kerbside.js?v=1"></script>
 <script src="src/frontier/street.js?v=real1227+sl1+win1226+career1226"></script>
 <script src="src/frontier/street_hats.js?v=hats1+speed2"></script>
-<script src="src/frontier/harbour.js?v=real1227+dawn1224+sea1224e+sl1+harbor1226"></script>
+<script src="src/frontier/harbour.js?v=real1227+dawn1224+sea1224e+sl1+harbor1226+gallery1"></script>
 <script src="src/frontier/marina.js?v=+sea1224e+sl1+win1226+career1226+harbor1226"></script>
 <script src="src/frontier/hulks.js?v=real1227+win1226+career1226"></script>
 <script src="src/frontier/border.js?v=rush1228+dawn1224+dawn1+win1226+career1226"></script>

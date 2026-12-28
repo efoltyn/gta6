@@ -72,8 +72,12 @@ body.mode-archipelago{
   --hub-text:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
   --hero:none; --hero-lo:none; --hero-at:center 40%;
 }
-:is(#title,.hub-ghost)[data-game="city"]{--hero:url("../assets/keyart/city.jpg"); --hero-lo:url("../assets/keyart/thumb/city.jpg");}
-:is(#title,.hub-ghost)[data-game="frontier"]{--hero:url("../assets/portal/frontier.jpg"); --hero-lo:url("../assets/keyart/thumb/frontier.jpg");}
+:is(#title,.hub-ghost)[data-game="city"]{--hero:var(--art-city-w,url("../assets/keyart/city.jpg"));}
+:is(#title,.hub-ghost)[data-game="frontier"]{--hero:var(--art-frontier-w,url("../assets/portal/frontier.jpg"));}
+@media (orientation:portrait){
+  :is(#title,.hub-ghost)[data-game="city"]{--hero:var(--art-city-p,url("../assets/keyart/city.jpg"));}
+  :is(#title,.hub-ghost)[data-game="frontier"]{--hero:var(--art-frontier-p,url("../assets/portal/frontier.jpg"));}
+}
 :is(#title,.hub-ghost)[data-game="escape"]{--hero:url("../assets/keyart/escape.jpg"); --hero-lo:url("../assets/keyart/thumb/escape.jpg");}
 :is(#title,.hub-ghost)[data-game="survival"]{--hero:url("../assets/keyart/survival.jpg"); --hero-lo:url("../assets/keyart/thumb/survival.jpg");}
 :is(#title,.hub-ghost)[data-game="gungame"]{--hero:url("../assets/keyart/gungame.jpg"); --hero-lo:url("../assets/keyart/thumb/gungame.jpg");}
@@ -397,6 +401,11 @@ body.mode-archipelago #title .new-life-btn{
   }
   #title{--hero-at:center top;}
   #title::before, #title .hub-ghost{bottom:auto; height:62vh;}
+  #title:is([data-game="city"],[data-game="frontier"])::before,
+  #title .hub-ghost:is([data-game="city"],[data-game="frontier"]){height:54vh; background-position:center 54%;}
+  #title:is([data-game="city"],[data-game="frontier"])::after{
+    background:linear-gradient(180deg,rgba(7,9,13,.08),rgba(7,9,13,.12) 21%,rgba(7,9,13,.58) 36%,#07090d 54%);
+  }
   /* what is left over goes above the name, where the picture is: the games
      stay at the foot of the glass and do not move when another one is chosen */
   #title .hub-hero{flex:1 0 auto; align-self:stretch; padding:0; display:flex; flex-direction:column; justify-content:flex-end;}

@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101213">
+<title>Action gallery · Gang City &amp; Frontier</title>
+<style>
+@font-face{font-family:Oswald;src:url(assets/fonts/oswald-latin-var.woff2) format('woff2');font-weight:200 700;font-display:swap}
+:root{color-scheme:dark;--lime:#d6fb55;--paper:#f7f6ee;--ink:#101213;--line:#363b3d;--pad:clamp(14px,3.7vw,64px);font:600 15px/1.3 system-ui,sans-serif;background:var(--ink);color:var(--paper)}
+*{box-sizing:border-box}
+body,h1{margin:0}
+body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+a,button{font:inherit;color:inherit;text-decoration:none;cursor:pointer}
+button{border:0;background:none;padding:0}
+:focus-visible{outline:3px solid var(--lime);outline-offset:3px}
+header,main{max-width:1800px;margin:auto;padding-inline:var(--pad)}
+header,nav,.bar,.formats,.tools,.brand{display:flex;align-items:center}
+header{justify-content:space-between;gap:12px;padding-top:env(safe-area-inset-top);min-height:calc(74px + env(safe-area-inset-top));border-bottom:1px solid var(--line)}
+.brand,h1{font-family:Oswald,'Arial Narrow',sans-serif;text-transform:uppercase;font-weight:700;letter-spacing:-.045em}
+.brand{font-size:clamp(19px,2.2vw,30px);gap:.15em}
+.brand::before{content:'';border:solid transparent;border-width:.28em 0 .28em .45em;border-left-color:var(--lime);margin-right:.1em}
+.brand span{color:var(--lime)}
+nav{gap:clamp(12px,2vw,30px);font-size:clamp(13px,1.4vw,16px)}
+nav a,.tools a{padding-block:12px}
+nav a:hover,.tools :is(a,button):hover{color:var(--lime)}
+.bar{justify-content:space-between;gap:18px;flex-wrap:wrap;margin:clamp(22px,4vw,64px) 0 22px}
+h1{font-size:clamp(40px,5.7vw,96px);line-height:1}
+.formats{gap:4px;padding:4px;background:#242829;border-radius:7px}
+.formats button{display:flex;align-items:center;justify-content:center;gap:8px;padding:12px clamp(10px,1.6vw,24px);border-radius:4px;font-size:14px;color:#ccd0d1}
+.formats button::before{content:'';border:2px solid;border-radius:2px;width:16px;height:9px}
+.formats [data-view=p]::before{width:9px;height:16px}
+.formats [data-view=i]::before{width:13px;height:13px;border-radius:5px}
+.formats button[aria-pressed=true]{background:var(--lime);color:var(--ink)}
+.formats button:hover:not([aria-pressed=true]){background:#32383a}
+#grid{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:clamp(8px,1vw,18px);margin-bottom:calc(3rem + env(safe-area-inset-bottom))}
+#grid[data-view=w]{--cols:3}
+#grid[data-view=p]{--cols:5}
+#grid[data-view=i]{--cols:3;gap:clamp(16px,4vw,60px);max-width:1100px;margin-inline:auto}
+#grid a{position:relative;display:block;overflow:hidden;background:#202425;border-radius:5px}
+#grid[data-view=i] a{border-radius:21%}
+#grid img{width:100%;display:block;height:auto}
+#grid a::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px #ffffff12;pointer-events:none}
+#grid a:is(:hover,:focus-visible)::after{box-shadow:inset 0 0 0 3px var(--lime)}
+@media(min-width:1280px){#grid[data-view=p]{--cols:6}}
+@media(max-width:1000px){#grid[data-view=w]{--cols:2}#grid[data-view=p]{--cols:4}}
+@media(max-width:760px){#grid[data-view=p]{--cols:3}}
+@media(max-width:600px){
+ header{min-height:calc(60px + env(safe-area-inset-top))}
+ .bar{margin-bottom:14px}
+ .formats{width:100%}
+ .formats button{flex:1;padding-inline:4px;font-size:13px}
+ #grid[data-view=w]{--cols:1}
+ #grid[data-view=p]{--cols:2}
+}
+html:has(dialog[open]){overflow:hidden}
+dialog{background:#090a0b;color:inherit;border:0;max-width:none;max-height:none;padding:0;width:100vw;height:100vh;height:100dvh}
+dialog[open]{display:flex;flex-direction:column}
+dialog::backdrop{background:#090a0b}
+.tools{gap:16px;min-height:56px;padding:calc(5px + env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 5px max(14px,env(safe-area-inset-left))}
+.tools button{width:44px;height:44px;font-size:28px;line-height:1;border-radius:50%;background:#262a2c}
+.tools output{font-variant-numeric:tabular-nums;color:var(--lime)}
+.tools a{margin-left:auto}
+.stage{display:block;flex:1;min-height:0;touch-action:pan-y pinch-zoom;margin-bottom:env(safe-area-inset-bottom)}
+.stage img{display:block;width:100%;height:100%;object-fit:contain}
+@media(max-width:480px){.tools{gap:9px;font-size:13px}.tools button{font-size:22px}}
+#try:not([hidden]){display:flex;gap:12px;justify-content:center;align-items:center;padding:12px 8px max(16px,env(safe-area-inset-bottom))}
+#try a{background:var(--lime);color:var(--ink);padding:13px 16px;border-radius:22px;font-size:14px;font-weight:650}
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="./" aria-label="Play Arcade home">Play<span>Arcade</span></a>
+  <nav aria-label="Play"><a href="gang-city.html">Gang City</a><a href="frontier.html">Frontier</a></nav>
+</header>
+<main>
+  <div class="bar">
+    <h1>Action gallery</h1>
+    <div class="formats" role="group" aria-label="Image format">
+      <button data-view="w">Wide</button>
+      <button data-view="p">Portrait</button>
+      <button data-view="i">Icons</button>
+    </div>
+  </div>
+  <div id="grid"></div>
+  <noscript><a href="assets/action/broken-arrow-w.webp">Broken Arrow</a></noscript>
+</main>
+<dialog aria-label="Image viewer">
+  <div class="tools">
+    <button id="prev" aria-label="Previous image">←</button><button id="next" aria-label="Next image">→</button>
+    <output></output>
+    <a id="open" target="_blank" rel="noopener">Original ↗</a>
+    <button id="close" aria-label="Close" autofocus>×</button>
+  </div>
+  <a class="stage" target="_blank" rel="noopener"><img alt=""></a>
+  <nav id="try" aria-label="Play with this icon" hidden><a id="cityChoice">Use for Gang City</a><a id="frontierChoice">Use for Frontier</a></nav>
+</dialog>
+<script>
+(() => {
+  const photos = {
+    'broken-arrow':'A fighter pursues a B-2 as bombs fall above the water',
+    'last-word':'Three gunmen in suits take aim',
+    'offshore':'Pirates approach a yacht at sunset',
+    'night-run':'A street race at night',
+    'dust-run':'Two gunships close in on an armed pickup',
+    'the-detail':'Security escorts the president under fire',
+    'departure':'A helicopter lifts off from a yacht',
+    'nightmares':'Monsters in suits draw their weapons',
+    'vault':'A bank robbery at the vault',
+    'fox-two':'A fighter breaks away and releases flares',
+    'lockdown':'An officer arrests a prisoner',
+    'beachhead':'A tank rolls off a landing craft',
+    'redline':'Supercars race side by side',
+    'red-line':'A soldier and an insurgent face off',
+    'intercept':'Officers pursue a suspect by boat and helicopter',
+    'freefall':'Two men go through a window',
+    'sea-hawks':'Two attack helicopters skim the sea',
+    'tender':'The yacht helipad at sundown'
+  };
+  const icons = ['broken-arrow','last-word','offshore','night-run','dust-run','lockdown','departure','nightmares','sea-hawks'];
+  const q = sel => document.querySelector(sel);
+  const grid = q('#grid'), viewer = q('dialog'), stage = q('.stage'), photo = q('.stage img');
+  const modes = document.querySelectorAll('.formats button');
+  let index = 0;
+  function render(view) {
+    grid.dataset.view = view;
+    for (const button of modes) button.setAttribute('aria-pressed', button.dataset.view === view);
+    const ids = view === 'i' ? icons : Object.keys(photos);
+    const [w,h] = view === 'i' ? [1,1] : view === 'p' ? [9,16] : [16,9];
+    grid.replaceChildren(...ids.map((id,i) => {
+      const a = document.createElement('a'), img = new Image();
+      a.href = 'assets/action/' + id + (view === 'i' ? '.png' : '-' + view + '.webp');
+      img.width = w; img.height = h;
+      img.loading = i ? 'lazy' : 'eager';
+      img.decoding = 'async';
+      img.alt = photos[id];
+      img.src = a.href;
+      a.append(img);
+      a.onclick = e => {
+        if (!viewer.showModal || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        show(i);
+        viewer.showModal();
+      };
+      return a;
+    }));
+  }
+  function show(i) {
+    const count = grid.childElementCount;
+    index = (i + count) % count;
+    const a = grid.children[index];
+    q('output').textContent = (index + 1) + ' of ' + count;
+    const square = grid.dataset.view === 'i';
+    q('#try').hidden = !square;
+    if (square) {
+      q('#cityChoice').href = 'gang-city.html?icon=' + icons[index];
+      q('#frontierChoice').href = 'frontier.html?icon=' + icons[index];
+    }
+    photo.alt = a.firstChild.alt;
+    photo.src = stage.href = q('#open').href = a.href;
+  }
+  for (const b of modes) b.onclick = () => render(b.dataset.view);
+  q('#prev').onclick = () => show(index - 1);
+  q('#next').onclick = () => show(index + 1);
+  q('#close').onclick = () => viewer.close();
+  viewer.onclose = () => photo.removeAttribute('src');
+  viewer.onkeydown = e => {
+    if (e.key === 'ArrowLeft') show(index - 1);
+    if (e.key === 'ArrowRight') show(index + 1);
+  };
+  let touch;
+  stage.ontouchstart = e => { touch = e.touches.length === 1 ? e.touches[0] : null; };
+  stage.ontouchend = e => {
+    if (!touch || e.touches.length) return;
+    const dx = e.changedTouches[0].clientX - touch.clientX;
+    const dy = e.changedTouches[0].clientY - touch.clientY;
+    if (Math.abs(dx) > Math.max(46,Math.abs(dy)*1.5)) {
+      if (e.cancelable) e.preventDefault();
+      show(index + (dx < 0 ? 1 : -1));
+    }
+    touch = null;
+  };
+  render(matchMedia('(max-width:600px) and (orientation:portrait)').matches ? 'p' : 'w');
+})();
+</script>
+</body>
+</html>
