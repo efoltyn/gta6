@@ -3252,6 +3252,7 @@
   }
 
   CBZ.headwear = {
+    clothMaterial: () => clothMat(0xffffff, false, "bucket"),
     beardUnder,
     kinds: Object.keys(BUILDERS),
     wear: function (rig, kind, opts) {

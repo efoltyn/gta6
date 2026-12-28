@@ -402,15 +402,7 @@
     const up = Math.max(0.6, VIEW_UP_MAX - Math.max(0, _frameTilt));
     return [Math.max(MIN_PITCH_TP, -up), MAX_PITCH];
   }
-  // PUBLIC, because this file is not the only writer of cam.pitch and every
-  // other one carries its own hand-typed copy of the old [-1.0, 0.9] envelope —
-  // systems/gamepad.js, systems/touch.js (aim magnetism) and three sites in
-  // systems/fpsmode.js. A controller that still stops at -1.0 cannot see the
-  // helicopter a mouse can. Adoption is one degrade-safe line and nothing has
-  // to be declared:
-  //   const r = CBZ.camPitchRange ? CBZ.camPitchRange() : [-1.0, 0.9];
-  // All five of those sites now call through; keep it that way — a new writer
-  // that re-types the literal silently re-shrinks the envelope for one input.
+  // Keep mouse, gamepad, touch and recoil on the same pitch envelope.
   CBZ.camPitchRange = pitchLimits;
   const DEFAULT_PITCH = 0.46;   // lower angle — less of a top-down "high" view
   CBZ.CAM_DEFAULT_PITCH = DEFAULT_PITCH;
@@ -440,9 +432,6 @@
   //    · entities/character.js posed the aiming arms off +cam.pitch.
   //  All of those now convert explicitly and cite this note. If you add a
   //  reader, convert here — do NOT add a second convention.
-  //  (fpsmode's recoil kick, its soft-lock, and touch.js's aim magnetism were
-  //  already correct: each carries its own "third-person cam.pitch is DOWN-
-  //  positive" comment and negates. They are the ones that got it right.)
   const cam = { yaw: 0, pitch: DEFAULT_PITCH, locked: false };
   CBZ.cam = cam;
 
@@ -1540,8 +1529,7 @@
       // untouched and the shot stays the shot the owner framed; only its reach
       // changes. `ahead` is a look-lead, not a boom, so it is deliberately not
       // scaled (trimming it would swing the aim point, not the camera).
-      // (in a dogfight the view stands further off: city/playeraircraft.js leanTo)
-      const tzk = CBZ.camTouchTrim() * (1 + 0.35 * ((craft && craft.camFar) || 0));
+      const tzk = CBZ.camTouchTrim();
       /* SPEED SELLS ITSELF (road cars only — craft/hulls frame by their own
          records). The faster you go the more the boom drops and stretches, the
          lens widens a few degrees, the look point runs further down the road,
@@ -1602,7 +1590,7 @@
       if (craft) {
         const airFree = (flHold || flT > 0) && !lookBackHeld;
         if (!airFree) {
-          cam.pitch += (0.14 + (craft.tilt || 0) - cam.pitch) * (1 - Math.exp(-3.2 * fdt));
+          cam.pitch += (0.14 - cam.pitch) * (1 - Math.exp(-3.2 * fdt));
         } else {
           cam.pitch = Math.max(-0.72, Math.min(0.68, cam.pitch));
         }
@@ -1790,8 +1778,7 @@
         camera.position.y += (Math.sin(chaseBuzzT * 23.1) * 0.6 + Math.sin(chaseBuzzT * 37.7) * 0.4) * a;
         camera.rotateZ((Math.sin(chaseBuzzT * 17.3) * 0.5 + Math.sin(chaseBuzzT * 29.9) * 0.5) * a * 0.12);
       }
-      // (a dogfight on an upright phone: a wider lens, there is only a strip of sky to see him in)
-      fov = smoothDamp(fov, 66 + (roadCar ? CHASE_FOV_GAIN * spK : 0) + (craft && craft.camFar ? craft.camFar * (camera.aspect < 1 ? 12 : 4) : 0), fovV, 0.35, fdt); if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+      fov = smoothDamp(fov, 66 + (roadCar ? CHASE_FOV_GAIN * spK : 0), fovV, 0.35, fdt); if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
       // AIRCRAFT BANK (CAM_AIR_BANK): lean the chase camera into a fraction of
       // the craft's roll — you feel the bank without the horizon whipping.
       // Cars publish no roll → bankK eases back to level. rotateZ runs AFTER
@@ -1801,8 +1788,7 @@
         bankK += (tBank - bankK) * (1 - Math.exp(-7 * fdt));
         if (Math.abs(bankK) > 0.0006) camera.rotateZ(bankK);
       } else bankK = 0;
-      // A DOGFIGHT: you at the bottom of the picture, he at the top (city/playeraircraft.js fightView). The eye holds him in it
-      // from behind as well; looking round with your finger is yours, then it is the chase again.
+      // Hold look-back for a view of the other fighter.
       if (craft && CBZ.airFightView) {
         const fv = CBZ.airFightView(fdt, !lookBackHeld && !!(CBZ.camRecenterSuspended && CBZ.camRecenterSuspended()), lookBackHeld);
         if (fv && fv.k > 0) {

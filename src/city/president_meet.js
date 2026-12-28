@@ -293,6 +293,11 @@
   }
   function who(id) {
     if (!id || !seat()) return null;
+    if (id.startsWith("pw:")) {
+      if (!/^pw:(bank|trade):/.test(id)) return null;
+      const a = CBZ.presPhone?.adviser?.(id);
+      return a ? person(a.id, "adviser", a.name, a.title, {gender:a.gender}) : null;
+    }
     if (STAFF_TITLE[id]) return staffPerson(id);
     if (id === "crowd") return crowdPerson();
     if (id.indexOf("state:") === 0) return CBZ.stateVisit && CBZ.stateVisit.person ? safe(function () { return CBZ.stateVisit.person(id.slice(6)); }, null) : null;      // (he himself: city/statevisit.js)
@@ -360,18 +365,20 @@
      {who} the last visitor who did not walk out, {d} days. One voice a kind,
      falling back to the plain one. Short: it is a phone call. */
   const NOW = {
+    adviser: ["I’ll bring the figures. See you shortly."],
     vp: ["I'm down the hall. Coming over, {s}.", "Give me a minute. I'll walk over."], staff: ["On my way, {s}.", "I'm coming up now, {s}."],
     sen: ["I'll be at your gate within the hour.", "All right. I'm getting my coat."], gov: ["I'm in the capital today. I'll come now."],
     rival: ["Fine. I want to see your face when we talk."], gang: ["One car, no guns. I'm coming."], biz: ["For the President? I'll come now."],
     press: ["I'm already in the car."], crowd: ["All right. I'm coming in.", "They're letting me through. I'm coming."], envoy: ["The embassy car is leaving now."], met: ["Me? At the Mansion? I'm coming."],
   };
   const LATER = {
+    adviser: "I’m in a briefing now. I can be there at {h}.",
     vp: "I have people in my office. Give me until {h}.", staff: "I'm in the middle of something. I'll be there at {h}, {s}.", sen: "I'm on the floor until {h}. I'll come then.",
     gov: "I'm in my own capital. I can be there at {h}.", rival: "I have a crowd waiting. {H}.", gang: "I sleep days. {H}, and I pick the car.", biz: "My board is sitting. {H}.",
     press: "I'm on air. I'll be there at {h}.", envoy: "My day is full. {H} suits us.", met: "I'm at work. I could come at {h}.",
   };
   const NO = {
-    first: { all: "You've had that chair since this morning. Ask me when you've done something with it." },
+    first: { all: "You took office this morning. Ask me again once you've done something." },
     danger: { all: "There's shooting at your gate. I'm not driving into that.", staff: "They won't let me through the gate, {s}." },
     vote: { all: "They vote on you in {d}. I can't be seen in that room.", vp: "They vote on you in {d}. If I walk in there, I'm part of it." },
     war: { all: "We are at war. Send your surrender and I'll read it." },
@@ -641,6 +648,10 @@
   function menu(v) {
     const P = faceOf(v);
     if (!P) return [];
+    if (P.kind === "adviser") {
+      v.brief = CBZ.presPhone.briefing(v.id);
+      return (v.brief?.choices || []).map(({id,label})=>({id,label})).concat({id:"bye",label:"End talk"});
+    }
     if (P.kind === "state" && ST()) return v.step === "end" ? [] : ST().menu(v);
     const W = world(), s = v.step || "root";
     let L;
@@ -682,6 +693,12 @@
     const P = faceOf(v), W = world();
     if (!P) return { line: "", end: true };
     const m = mem(v.id);
+    if (P.kind === "adviser") {
+      const q = v.brief?.choices.find(x=>x.id===c);
+      v.brief = null;
+      const r = q?.run();
+      return {line:r?.line || r?.why || "Good day.", end:true};
+    }
     if (P.kind === "state" && ST()) { const r = ST().act(v, c, ped); if (r) return r; }
     v.asks = v.asks || 0;
     if (c === "favour" || c === "offer" || c === "lean") { v.step = c; return { line: "" }; }
@@ -844,6 +861,7 @@
   function hello(v) {
     const P = faceOf(v), W = world(), L = like(whoIs(v), W);
     if (!P) return "";
+    if (P.kind === "adviser") return CBZ.presPhone.briefing(v.id)?.line || "You wanted to see me?";
     if (P.kind === "state" && ST()) return ST().hello(v);
     if (v.sub) return "I speak for " + surname(P.boss) + ". Go ahead.";
     if (P.kind === "vp") return (PS() && PS().vpOpinion ? PS().vpOpinion() : "") || "You wanted me.";

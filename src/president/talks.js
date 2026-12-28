@@ -339,9 +339,18 @@
     for (const o of S.c) if (ok(o)) { const s = score(o); if (s > 0) L.push({ o: o, s: s }); }
     return L.sort(function (a, b) { return b.s - a.s || a.o.id - b.o.id; }).slice(0, 4).map(function (x) { return x.o; });
   }
-  function pitch(S, c, o, P, why, n) {                  // a leader puts a paper to you, by phone
-    return ask(S, o, "package", "leader:" + c.id, { t: c.id, terms: P.terms, why: why, n: n || 1 },
-      [{ label: "Agree", act: { type: "sign", t: c.id, terms: P.terms } }, { label: "Turn it down", act: { type: "turnDown", t: c.id, terms: P.terms, why: why, n: n || 1 } }], 20, { gap: n > 1 ? 0 : 24, pri: n > 1 ? 2 : 1, lapse: 1 });
+  function pitch(S, c, o, P, why, n, audience) {                  // a leader puts a paper to you, by phone
+    const data = {t:c.id, terms:P.terms, why, n:n || 1};
+    const choices = [{ label: "Agree", act: { type: "sign", t: c.id, terms: P.terms } }, { label: "Turn it down", act: { type: "turnDown", t: c.id, terms: P.terms, why: why, n: n || 1 } }];
+    // A signed bilateral gets a place on the desk even when the regular
+    // AI call quota is full. One outstanding offer per counterpart.
+    if (audience || (human(c) && c.bilateral?.t === o.id && c.bilateral.until > S.day && o.bilateral?.t === c.id)) {
+      if (o.matters.some(m => m.kind === "package" && m.data.t === c.id)) return null;
+      const m = X.addMatter(S, o, "package", "leader:" + c.id, data, choices, 20);
+      if (m) m.lapse = 1;
+      return m;
+    }
+    return ask(S, o, "package", "leader:" + c.id, data, choices, 20, { gap: n > 1 ? 0 : 24, pri: n > 1 ? 2 : 1, lapse: 1 });
   }
   // which trouble a term is the answer to
   const FOR = { lift: "relief", tariff0: "market", deal: "market", loan: "money", cash: "money", pact: "safety", arms: "safety", base: "safety", quit: "safety", nonagg: "safety", stopArms: "safety", supply: "energy", cede: "land", border: "land", gate: "people", freeze: "bomb", pump: "energy" };
@@ -651,6 +660,25 @@
     }).filter(function (t) { return feasible(S, t, c, T); });
   }
 
+  // Previewing a call never consumes randomness. Resolve against the same
+  // rules again on the host's tick, including a human taking the seat.
+  function visitReply(S, c, T, host) {
+    const no = line => ({line, refused:true});
+    if (!human(c) || !T?.alive || T.out || T.human != null || c === T || (host !== c.id && host !== T.id))
+      return no("The president is unavailable.");
+    if (S.day < (c.memo["talks"+T.id] || 0)) return no("Let's give our last talks some time.");
+    if (T.audienceUntil > S.day || c.audienceUntil > S.day) return no("We already have talks scheduled.");
+    const r = S.rel[c.id][T.id], ally = has(T.allies,c.id);
+    const tensions = has(c.war,T.id) || has(T.sanctions,c.id) || has(c.sanctions,T.id) ||
+      c.mob?.t === T.id || T.mob?.t === c.id;
+    if (tensions || r < -45) return no("Neither capital is safe for talks right now.");
+    const stronger = T.gdp > c.gdp * 2 || PW.warStrength(T) > PW.warStrength(c) * 3;
+    const homeOnly = stronger && !ally || T.war.length || T.crisis || r < -10;
+    if (host === c.id && homeOnly) return {host:T.id, line:"I can host in " + (T.capital || T.short) + ". Will you come?"};
+    if (host === T.id && !ally && !homeOnly && c.gdp > T.gdp * 4) return {host:c.id, line:"I'd prefer to come to you."};
+    return {host, line:host === c.id ? "Yes. Let's meet in " + (c.capital || c.short) + "." : "I'll host in " + (T.capital || T.short) + "."};
+  }
+  PW.visitReply = visitReply;
   PW.use({
     name: "talks",
     create: function (S) {
@@ -686,6 +714,43 @@
       for (const k in S.trust) if (+k.split("_")[1] === c.id) { S.trust[k] = Math.round(S.trust[k] * 5) / 10; if (Math.abs(S.trust[k]) < 1) delete S.trust[k]; }
     },
     acts: {
+      audience: function (S,c,T,a) {
+        const reply = visitReply(S,c,T,a.host);
+        if (reply.refused || reply.host !== a.host) return {ok:false, why:"refused"};
+        c.memo["talks"+T.id] = S.day + 60;
+        c.audienceUntil = T.audienceUntil = S.day + 3;
+        const guest = a.host === c.id ? T : c;
+        guest.debt += Math.min(0.01, guest.gdp * 0.00001);
+        rel(S,c.id,T.id,2);
+        trustAdd(S,T.id,c.id,2);
+        logEv(S,a.host,"bilateral",{t:guest.id});
+        // Put a proposal from the other government on the desk. An
+        // agreement to meet never signs the agreement on the player's behalf.
+        const deal = menu(S,T.id,c.id).find(p => p.mine > 0);
+        if (deal && !c.matters.some(m => m.kind === "package" && m.data.t === T.id))
+          pitch(S,T,c,deal,"table",1,true);
+        return {ok:true};
+      },
+      // Separate signatures reach the host from the two phones. A proposal
+      // can expire or a seat can turn over before the second one arrives.
+      bilateral: function (S, c, T, a) {
+        if (!T?.alive || !human(c) || !human(T) || a.other !== T.human ||
+            (a.host !== c.id && a.host !== T.id) || (a.by !== c.human && a.by !== T.human) ||
+            !Number.isSafeInteger(a.n) || a.n <= 0) return {ok:false, why:"gone"};
+        const other = T.talkRequest;
+        if (!other || other.until <= S.day || other.t !== c.id || other.other !== c.human ||
+            other.host !== a.host || other.n !== a.n || other.by !== a.by) {
+          c.talkRequest = {t:T.id, other:T.human, host:a.host, n:a.n, by:a.by, until:S.day+5};
+          return {ok:true, pending:true};
+        }
+        delete c.talkRequest;
+        delete T.talkRequest;
+        const h = S.c[a.host], guest = h === c ? T : c;
+        h.bilateral = {t:guest.id, other:guest.human, host:h.id, until:S.day+20};
+        guest.bilateral = {t:h.id, other:h.human, host:h.id, until:S.day+20};
+        logEv(S, h.id, "bilateral", {t:guest.id});
+        return {ok:true};
+      },
       offer: function (S, c, T, a) {
         if (!T || !T.alive || has(c.war, T.id)) return { ok: false, why: "target" };
         const terms = clean(S, c, T, a.terms); if (!terms.length) return { ok: false, why: "terms" };

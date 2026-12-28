@@ -104,8 +104,25 @@
     const held = w.S.p.filter(function (p) { return p.owner === o.id && p.ctl === w.me; }).sort(function (a, b) { return b.pop - a.pop; })[0];
     return answerTo(submit({ type: "peace", t: o.id, terms: terms }), o, w.S, "Then it stops at midnight.", held ? "Not while you stand in " + held.name + "." : "Not yet.");
   }
+  function talks(key, host, counter) {
+    const w = W(), other = w?.S.c.find(q => q.key === key);
+    if (!w || !other) return {ok:false,why:"The line went dead."};
+    const r = PW().visitReply(w.S,w.c,other,host);
+    if (r.refused) return {ok:false,why:r.line};
+    if (r.host !== host) {
+      if (counter) return {ok:false,why:"We'll need to reschedule."};
+      return {pending:true,why:r.line,choices:[
+        {id:"accept",label:"Accept",run:()=>talks(key,r.host,true)},
+        {id:"decline",label:"Decline",run:()=>({ok:true,line:"Another time."})}
+      ]};
+    }
+    const sent = submit({type:"audience",t:other.id,host});
+    return sent?.ok ? {ok:true,line:sent.queued ? "I'll confirm with my office." : r.line} : {ok:false,why:"We'll need to reschedule."};
+  }
   function leader(w, o) {
     const S = w.S, t = o.id, war = w.c.war.indexOf(t) >= 0, ch = [];
+    ch.push({id:"come",label:"Host talks",run:()=>talks(o.key,w.me)});
+    ch.push({id:"visit",label:"Ask to visit",run:()=>talks(o.key,t)});
     if (war) {
       ch.push({ id: "white", label: "Everyone goes home", run: function () { return stop(w, o, "white"); } });
       ch.push({ id: "truce", label: "Stop where we stand", run: function () { return stop(w, o, "truce"); } });
@@ -176,27 +193,61 @@
     const b = best(w), S = w.S, h = H(), ch = [];
     let line = h.standing(S, w.me, "trade");
     if (b) {
-      line = h.cap1(h.the(S, b.t)) + " would sign today. " + b.terms.map(function (t) { return h.page(S, t, w.me); }).join(". ") + ".";
-      ch.push(order("Put it to them", { type: "offer", t: b.t, terms: b.terms }, "I'll have it signed by tonight."));
+      line = "My proposal for " + h.the(S, b.t) + ". " + b.terms.map(function (t) { return h.page(S, t, w.me); }).join(". ") + ".";
+      ch.push(order("Put it to them", { type: "offer", t: b.t, terms: b.terms }, "I’ll send them the terms."));
     }
     const q = PW().plans && (w.c.works || []).length < 2 ? PW().plans(S, w.me)[0] : null;
     if (q) ch.push(order("Build " + h.workName(S, q), { type: "build", k: q.k, g: q.g }, "We break ground this month."));
     ch.push(fire("trade", null));
     return { line: line, choices: ch };
   }
+  // Bind the visit to the named officeholder. Replacing the governor
+  // before arrival cancels their appointment rather than sending a stranger.
+  function adviser(id) {
+    const w = W(), role = id.split(":")[1];
+    if (!w || !["bank","trade"].includes(role)) return null;
+    const a = w.c.cab[role];
+    if (!a?.name) return null;
+    const key = "pw:"+role+":"+a.name;
+    if (id !== "pw:"+role && id !== key) return null;
+    return {id:key, name:a.name, gender:a.gender || "m", title:role==="bank"?"Central Bank Governor":"Trade Representative"};
+  }
+  function briefing(id) {
+    if (!adviser(id)) return null;
+    const w = W(), b = id.startsWith("pw:bank:") ? bank(w) : trade(w);
+    b.choices = b.choices.filter(q=>q.id!=="resign").slice(0,2);
+    if (id.startsWith("pw:trade:") && b.choices.length < 2) {
+      const t = near().find(i => w.c.tariffs[i]) ?? near().find(i => !w.c.deals.includes(i) && !w.c.war.includes(i));
+      if (t != null) {
+        const v = w.c.tariffs[t] ? 0 : 0.1;
+        const label = (v ? "10% tariff on " : "Lift tariffs on ") + w.S.c[t].short;
+        b.choices.push(order(label,{type:"tariff", t, good:"all", v},"I’ll notify customs."));
+      }
+    }
+    return b;
+  }
   const DESK = { general: general, treasury: treasury, "pw:bank": bank, "pw:trade": trade };
   (CBZ.phoneBook = CBZ.phoneBook || []).push({
     contacts: function () {
       const w = W(); if (!w) return [];
       const S = w.S, out = [{ id: "pw:bank", name: w.c.cab.bank.name, role: "Central Bank Governor", kind: "staff" }, { id: "pw:trade", name: w.c.cab.trade.name, role: "Trade Representative", kind: "staff" }];
-      for (const id of near()) { const o = S.c[id]; out.push({ id: "pw:" + o.key, name: o.leader.name, role: (o.leader.title || "Leader") + ", " + o.name, kind: "leader" }); }
+      for (const id of near()) { const o = S.c[id]; if (o.human != null && !o.out) continue; out.push({ id: "pw:" + o.key, name: o.leader.name, role: (o.leader.title || "Leader") + ", " + o.name, kind: "leader" }); }
       return out;
     },
     script: function (id) {
       const w = W(); if (!w) return null;
-      if (DESK[id]) return DESK[id](w);
+      if (DESK[id]) {
+        const b = DESK[id](w), a = adviser(id);
+        if (a) b.choices.unshift({id:"come",label:"Invite here",run() {
+          const ans = CBZ.presidentMeet?.ask(a.id);
+          const ok = ["coming","now","later"].includes(ans?.verdict);
+          return ok ? {ok:true,line:ans.line} : {ok:false,why:ans?.line || "I can't meet today."};
+        }});
+        return b;
+      }
       if (id.indexOf("pw:") !== 0) return null;
       const o = w.S.c.find(function (q) { return q.key === id.slice(3); });
+      if (o?.human != null && !o.out) return {line:"Call the president directly.", choices:[]};
       return o && o.alive ? leader(w, o) : { line: "Nobody answers there any more.", choices: [] };
     },
   });
@@ -293,5 +344,5 @@
       if (role) Ho.dm("m:" + role, t.text); else if (o) Ho.dm("c:" + o.key, t.text);
     }
   }
-  CBZ.presPhone = { day: day, near: near };
+  CBZ.presPhone = { day: day, near: near, paper: paper, adviser, briefing };
 })();

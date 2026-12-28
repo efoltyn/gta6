@@ -34,7 +34,8 @@ C.cityShatterRay=(x,y,z,dx,dy,dz,len)=>glass.push(x+dx*len);
 C.roundStreak=(x,y,z,u,v,w)=>streaks.push(new V(u,v,w));
 C.bulletImpact=p=>impacts.push({ground:true,point:p.clone()});
 const code=read("systems/fpsmode");
-vm.runInContext(code.slice(code.indexOf("  const GRAV = 9.81;"), code.indexOf("  /* ONE ROUND, FROM HERE"))+
+vm.runInContext(code.slice(code.indexOf("  function onShield("),code.indexOf("  function landRound("))+
+  code.slice(code.indexOf("  const GRAV = 9.81;"), code.indexOf("  /* ONE ROUND, FROM HERE"))+
   "\nObject.assign(CBZ,{launchBullet,updateBullets});",ctx);
 const near=(a,b,tol=1e-8)=>assert.ok(Math.abs(a-b)<tol,a+" vs "+b);
 const guns=C.FPS_WEAPONS.filter(w=>w.v0&&!w.melee&&!w.nonlethal&&!w.explosive&&!w.pellets);

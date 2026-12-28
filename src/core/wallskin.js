@@ -29,7 +29,8 @@
   if (CBZ.CONFIG && CBZ.CONFIG.WALL_SKIN == null) CBZ.CONFIG.WALL_SKIN = true;
   if (CBZ.CONFIG && CBZ.CONFIG.WALL_SKIN === false) return;
 
-  const LIT = 8, NIGHT = { value: 0 };
+  const LIT = 8, NIGHT = { value: 0 }, WET = { value: 0 };
+  CBZ.onAlways?.(92.1, () => { WET.value = CBZ.weather?.wetness || 0; });
   const KIND = { none: 0, brick: 1, ashlar: 2, concrete: 3, pier: 4, band: 5, metal: 6, render: 7 };
   const LOW = CBZ.deviceClass === "phone";
   const OWN = Object.prototype.hasOwnProperty;
@@ -80,11 +81,11 @@
 
   // joints(x, w, f): how much of a pixel f wide at x (a cell is 1 long, its joint the first w of it) is joint
   const F_HEAD = "varying vec3 vWkP;\nvarying vec3 vWkN;\nflat varying float vWkK;\nuniform sampler2D wkTex;\n" + (LOW ? "#define WK_LOW\n" : "") +
-    "uniform float wkNight;\nvec3 wkGlow = vec3( 0.0 );\nvec3 wkBump = vec3( 0.0 );\nfloat wkRough = 0.0;\nfloat wkMetal = 0.0;\n" +
+    "uniform float wkNight;\nuniform float wkWet;\nvec3 wkGlow = vec3( 0.0 );\nvec3 wkBump = vec3( 0.0 );\nfloat wkRough = 0.86;\nfloat wkMetal = 0.0;\n" +
     "float wkJoint( float x, float w, float f ) { f = max( f, 1e-4 ); float a = x - 0.5 * f; a -= floor( a ); float b = a + f; return clamp( ( floor( b ) * w + min( fract( b ), w ) - min( a, w ) ) / f, 0.0, 1.0 ); }\n" +
     "float wkHash( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1130 ) ); float q = dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y + q ) * ( p.x * 17.0 + q ) ); }\n" +
     // the two edges of a joint: the wall falls into it over e metres and comes out of it again (y metres into the cell, the joint its first j)
-    "float wkEdge( float y, float len, float j, float e ) { float d = min( y, len - y ); float up = smoothstep( e, 0.0, abs( y - j ) ); return up - smoothstep( e, 0.0, d ); }\n" +
+    "float wkEdge( float y, float len, float j, float e ) { float d = min( y, len - y ); return smoothstep( 0.0, e, d ) - smoothstep( 0.0, e, abs( y - j ) ); }\n" +
     "vec3 wkWall( vec3 base ) {\n" +
     "  int k = int( vWkK + 0.5 ); float dist = length( vViewPosition );\n" +
     // floodlights: from below, a pool each three metres
@@ -106,8 +107,9 @@
     "  float nearJ = 1.0 - smoothstep( 0.002, 0.007, max( fw.x, fw.y ) );\n" +
     "  float wet = 0.0, rough = 0.0;\n" +
     "  vec4 blot = texture2D( wkTex, p * 0.037 );\n" +
-    "  float rain = texture2D( wkTex, vec2( p.x * 0.19, p.y * 0.017 ) + 0.37 ).g;\n" +
-    "#ifndef WK_LOW\n  vec4 grain = texture2D( wkTex, p * 1.7 );\n#else\n  vec4 grain = vec4( 0.5 );\n#endif\n" +
+    "  vec4 streak = texture2D( wkTex, vec2( p.x * 0.19, p.y * 0.017 ) + 0.37 ); float rain = streak.g;\n" +
+    // On phones reuse the runoff and blotch maps for grain and slopes.
+    "#ifndef WK_LOW\n  vec4 grain = texture2D( wkTex, p * 1.7 );\n#else\n  vec4 grain = 0.5 + (vec4(streak.r, blot.r, streak.b, blot.a) - 0.5) * 0.34;\n#endif\n" +
     "  if ( k == 1 && ! flatOne ) {\n" +
     // BRICK, stretcher bond: 215 x 65 mm in 10 mm of mortar
     "    float row = floor( p.y / 0.075 ), u = p.x / 0.225 + 0.5 * mod( row, 2.0 );\n" +
@@ -124,6 +126,7 @@
     "    mortar *= 1.0 - nearJ * 0.45 * smoothstep( 0.002, 0.010, y ) * step( y, 0.0102 );\n" +      // (the brick above throws its shadow into the bed)
     "    c = mix( br, mortar, j );\n" +
     "    slope = nearJ * 0.9 * vec2( wkEdge( x, 0.225, 0.010, 0.0035 ) * ( 1.0 - jh ), wkEdge( y, 0.075, 0.010, 0.0035 ) );\n" +
+    "    wkRough = mix(0.82 + 0.12*h, 0.98, j);\n" +
     "    wet = 0.16; rough = 0.55;\n" +
     "  } else if ( k == 2 && ! flatOne ) {\n" +
     // ASHLAR: courses of 0.42 m, blocks of 0.95, joints a finger-nail wide
@@ -135,6 +138,7 @@
     "    c *= ( 0.95 + 0.10 * grain.r ) * ( 1.0 - 0.52 * j );\n" +
     "    float y = fract( p.y / 0.42 ) * 0.42, x = fract( u ) * 0.95;\n" +
     "    slope = nearJ * 0.8 * vec2( wkEdge( x, 0.95, 0.007, 0.005 ), wkEdge( y, 0.42, 0.007, 0.005 ) );\n" +
+    "    wkRough = mix(0.72 + 0.11*h, 0.95, j);\n" +
     "    wet = 0.24; rough = 0.35;\n" +
     "  } else if ( k == 3 && ! flatOne ) {\n" +
     // CONCRETE as it left the shutter: lifts of 1.2 m, boards of 0.15, four ties to a panel, air holes
@@ -144,7 +148,7 @@
     "    c = base * ( 1.0 + see * ( wkHash( vec2( bd, lift ) ) - 0.5 ) * 0.13 + ( wkHash( vec2( lift, floor( p.x / 2.4 ) ) ) - 0.5 ) * 0.09 );\n" +
     "    c *= ( 0.94 + 0.12 * grain.r ) * ( 1.0 - 0.42 * jh ) * ( 1.0 - 0.18 * jv );\n" +
     "    vec2 q = vec2( fract( p.x / 1.2 + 0.25 ) - 0.5, fract( p.y / 1.2 + 0.25 ) - 0.5 ) * 1.2; q = abs( abs( q ) - 0.3 );\n" +
-    "    float r = length( q ), e = max( fw.x, fw.y ); c *= 1.0 - 0.6 * smoothstep( 0.016 + e, 0.012 - 0.2 * e, r ) * ( 1.0 - smoothstep( 0.012, 0.05, e ) );\n" +
+    "    float r = length( q ), e = max( fw.x, fw.y ); c *= 1.0 - 0.6 * (1.0 - smoothstep( 0.012 - 0.2 * e, 0.016 + e, r )) * ( 1.0 - smoothstep( 0.012, 0.05, e ) );\n" +
     "    c *= 1.0 - nearJ * 0.35 * smoothstep( 0.80, 0.9, grain.r );\n" +
     "    slope = nearJ * vec2( 0.35 * wkEdge( fract( p.x / 0.15 + wkHash( vec2( lift, 5.0 ) ) ) * 0.15, 0.15, 0.004, 0.003 ), 0.8 * wkEdge( fract( p.y / 1.2 ) * 1.2, 1.2, 0.012, 0.006 ) );\n" +
     "    wet = 0.34; rough = 0.6;\n" +
@@ -158,8 +162,15 @@
     "    wet = 0.24; rough = 0.3;\n" +
     "  } else if ( k == 6 ) {\n" +
     // SHEET METAL: a stack joint a storey; no sheet is quite flat, so what it mirrors (sky above, street below) wavers
-    "    c = base * ( 0.97 + 0.06 * grain.r ); wet = 0.10; rough = 0.05; wkRough += ( blot.g - 0.5 ) * 0.2;\n" +
-    "    if ( ! flatOne ) c *= 1.0 - 0.55 * wkJoint( p.y / 3.2 + 0.18, 0.0035, fw.y / 3.2 );\n" +
+    // The seals and oxide film scatter more and conduct less than the
+    // sheet. Both masks and the slow bow of the sheet share existing taps.
+    "    float joint = flatOne ? 0.0 : wkJoint( p.y / 3.2 + 0.18, 0.0035, fw.y / 3.2 );\n" +
+    "    float oxide = smoothstep(0.61, 0.92, 0.54*blot.g + 0.46*rain);\n" +
+    "    float film = max(joint, oxide);\n" +
+    "    wkRough = mix(wkRough, mix(0.32 + 0.12*blot.r, 0.79, film), shut);\n" +
+    "    wkMetal = mix(wkMetal, 0.65 * (1.0 - film), shut);\n" +
+    "    c = base * (0.97 + 0.06*grain.r) * (1.0 - 0.55*joint - 0.06*oxide); wet = 0.10; rough = 0.05;\n" +
+    "    slope = (blot.ba - 0.5) * 0.055;\n" +
     "#ifndef STANDARD\n" +
     "    { vec3 ev = normalize( vWkP - cameraPosition ), rr = reflect( ev, n ); float cs = 1.0 - abs( dot( ev, n ) );\n" +
     "      float up = rr.y + 0.09 * sin( p.x * 4.1 + 2.0 * sin( p.y * 1.3 ) ) * ( 1.0 - smoothstep( 0.1, 0.4, max( fw.x, fw.y ) ) );\n" +
@@ -171,17 +182,19 @@
     // THE WEATHER. Rain runs down in tongues, blotches lie under it, what faces down keeps its soot, what faces up its dust
     "  float run = smoothstep( 0.52, 0.86, rain ) - 0.24;\n" +
     "  if ( flatOne ) run = 0.0; run *= mix( 0.45, 1.0, smoothstep( 4.0, 30.0, dist ) );\n" +
-    "  c *= 1.0 - wet * run * ( 0.7 + 0.6 * blot.r );\n" +
+    // Rain darkens porous walls in streaks. Downward faces stay sheltered.
+    "  float damp = wkWet * smoothstep(-0.45, 0.25, n.y) * (0.32 + 0.68*rain);\n" +
+    "  wkRough = clamp(wkRough + shut * (0.17*(grain.g - 0.5) - 0.30*damp), 0.20, 1.0);\n" +
+    "  c *= 1.0 - wet * (run * (0.7 + 0.6 * blot.r) + 0.63 * damp);\n" +
     "  c *= 1.0 + ( blot.g - 0.5 ) * ( k == 6 ? 0.05 : 0.20 );\n" +
     // the foot of a wall (the city's streets lie at 0): what the pavement splashes up, in tongues, and the dark line it stands in
     "  if ( ! flatOne && vWkP.y > - 0.06 && vWkP.y < 1.4 ) {\n" +
-    "    float y = max( vWkP.y, 0.0 ), sp = smoothstep( 0.30 + 0.95 * rain, 0.0, y );\n" +
+    "    float y = max( vWkP.y, 0.0 ), sp = 1.0 - smoothstep( 0.0, 0.30 + 0.95 * rain, y );\n" +
     "    c *= mix( vec3( 1.0 ), vec3( 0.66, 0.61, 0.54 ), sp * ( k == 6 ? 0.45 : 0.80 ) ) * ( 1.0 - 0.40 * exp( - y / 0.05 ) );\n" +
     "  }\n" +
     "  if ( n.y < - 0.6 ) c *= 0.66; else if ( n.y > 0.6 ) c *= vec3( 0.86, 0.85, 0.80 );\n" +
-    "#ifndef WK_LOW\n" +
-    "  wkBump = ( T * ( ( grain.b - 0.5 ) * rough - slope.x ) + B * ( ( grain.a - 0.5 ) * rough - slope.y ) ) * ( 1.0 - smoothstep( 14.0, 40.0, dist ) );\n" +
-    "#endif\n" +
+    "  vec2 relief = (grain.ba - 0.5) * rough - slope;\n" +
+    "  wkBump = (T * relief.x + B * relief.y) * (1.0 - 0.40*damp) * (1.0 - smoothstep(14.0, 40.0, dist));\n" +
     "  return mix( base, max( c, vec3( 0.0 ) ), shut );\n" +
     "}\n";
 
@@ -189,7 +202,7 @@
     const v = sh.vertexShader, f = sh.fragmentShader;
     if (v.indexOf("#include <project_vertex>") < 0 || f.indexOf("#include <color_fragment>") < 0 || f.indexOf("#include <normal_fragment_maps>") < 0 && f.indexOf("#include <normal_fragment_begin>") < 0) return;
     if (!TEX.value) TEX.value = noise();
-    sh.uniforms.wkTex = TEX; sh.uniforms.wkFix = { value: fix }; sh.uniforms.wkNight = NIGHT;
+    sh.uniforms.wkTex = TEX; sh.uniforms.wkFix = { value: fix }; sh.uniforms.wkNight = NIGHT; sh.uniforms.wkWet = WET;
     sh.vertexShader = v.replace("#include <common>", "#include <common>\n" + V_HEAD).replace("#include <project_vertex>", "#include <project_vertex>" + V_BODY);
     const at = f.indexOf("#include <normal_fragment_maps>") >= 0 ? "#include <normal_fragment_maps>" : "#include <normal_fragment_begin>";
     // (vViewPosition is declared after common: the wall's own functions go where main begins)
@@ -206,7 +219,7 @@
     const fix = kind == null ? -1 : kind;
     m._cbzWallSkin = true;
     m.onBeforeCompile = function (sh, r) { if (prev) prev.call(this, sh, r); patch(sh, fix); };
-    m.customProgramCacheKey = function () { return key + "|wall3" + (LOW ? "l" : ""); };
+    m.customProgramCacheKey = function () { return key + "|wall4" + (LOW ? "l" : ""); };
     return m;
   }
 

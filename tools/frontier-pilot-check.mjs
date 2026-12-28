@@ -68,9 +68,9 @@ const FALLBACK = JSON.parse(/const FALLBACK_PLANES = (\[[^\]]*\]);/.exec(src("sr
 const MODEL_UNIT = {};
 for (const m of /const MODEL_UNIT = \{([\s\S]*?)\};/.exec(src("src/city/unitmodels.js"))[1].matchAll(/(\w+): "(\w+)"/g)) MODEL_UNIT[m[1]] = m[2];
 const MANIFEST = {};
-for (const m of src("src/units/manifest.js").matchAll(/(\w+): V\("([^"]+)"/g)) MANIFEST[m[1]] = m[2];
+for (const m of src("src/units/manifest.js").matchAll(/(\w+): (?:V|fighter)\("([^"]+)"/g)) MANIFEST[m[1]] = m[2];
 const CIVIL_TYPES = new Set([...src("src/city/airframes.js").matchAll(/TYPES\.(\w+) = function/g)].map((m) => m[1]).concat(["heli", "vip"]));
-const isMil = (n) => /b-?2|spirit|f-?35|b-?52|ah-?64|uh-?60|a400|apache|black\s*hawk/i.test(n);
+const isMil = (n) => /b-?2|spirit|f-?(?:35|16|15)|harrier|rafale|b-?52|ah-?64|uh-?60|a400|apache|black\s*hawk/i.test(n);
 const isHeli = (n) => /apache|black hawk|heli/i.test(n);
 
 // ---- 1. the air start -------------------------------------------------------
@@ -149,7 +149,7 @@ function world(o) {
     const spec = probe.airBuildSpec(name);
     ok(!!spec, name + ": the catalog can build it");
     if (isMil(name)) {
-      ok(!!spec && Object.values(MODEL_UNIT).concat(["b2_spirit"]).includes(spec.unitId), name + ": unit " + (spec && spec.unitId) + " is one city/unitmodels.js builds");
+      ok(!!spec && (Object.values(MODEL_UNIT).includes(spec.unitId) || MANIFEST[spec.unitId] === name || spec.unitId === "b2_spirit"), name + ": unit " + (spec && spec.unitId) + " is one city/unitmodels.js builds");
       ok(vehicleNames.includes(name.toLowerCase()), name + ": Fort Brandt registers it under this name (the unit manifest / strategic.js)");
       ok(probe.mapParksAirPick(name), name + ": in Frontier it comes off Fort Brandt");
     } else {
@@ -265,15 +265,15 @@ for (const name of FALLBACK.filter(isMil)) {
 // ---- 7. which start runs --------------------------------------------------------------
 {
   const core = run("(function (CBZ, S) {\n" +
-    "let introActiveFlag = false, introOptsCache = null, legacyLedger = false, pendingShared = null, pendingAir = null;\n" +
+    "let introActiveFlag = false, introOptsCache = null, positioned = null, pendingShared = null, pendingAir = null;\n" +
     "const g = S.g, applyLog = S.applyLog, IDS = S.IDS, ORIGIN_ALIASES = {}, PRESETS = { pilot: { who: 'pilot', where: 'airborne' } };\n" +
-    "const asLife = function () {}, clearScene = function () {}, normOrigin = function (id) { return IDS[id] ? id : 'exec'; }, carryShared = function () {}, parkPreviousLife = function () {};\n" +
+    "const asLife = function () {}, clearScene = function () {}, normOrigin = function (id) { return IDS[id] ? id : 'exec'; }, carryShared = function () {}, PREV_ID = 'previous', loadVault = () => ({chars:{}});\n" +
     "const switchLedgerTo = S.switchLedgerTo, restorePos = S.restorePos, applyOrigin = S.applyOrigin, genericSafeSpawn = S.genericSafeSpawn, tryAirborne = S.tryAirborne;\n" +
-    fnOf(ORIGINS_SRC, "applyOriginCore") + "\nreturn applyOriginCore; })", "origins.js:apply");
+    fnOf(ORIGINS_SRC, "legacyLife") + "\n" + fnOf(ORIGINS_SRC, "applyOriginCore") + "\nreturn applyOriginCore; })", "origins.js:apply");
   const life = (save, frontier) => {
     const S = { g: {}, applyLog: [], IDS: { exec: 1, pilot: 1, barfly: 1 }, calls: [], vault: {} };
     let w = save ? Object.assign({}, save) : { originPlayed: false };
-    S.switchLedgerTo = (id) => { S.calls.push("switch:" + id); S.vault[w.origin] = w; w = S.vault[id] || { originPlayed: false }; };
+    S.switchLedgerTo = (id) => { S.calls.push("switch:" + id); S.vault[w.origin] = w; w = S.vault[id] || { originPlayed: false }; return true; };
     S.restorePos = () => S.calls.push("resume");
     S.applyOrigin = (id) => { S.calls.push("story:" + id); return { compact: false, aerial: true }; };
     S.genericSafeSpawn = () => S.calls.push("safe");

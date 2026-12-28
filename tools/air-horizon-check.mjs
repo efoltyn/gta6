@@ -8,7 +8,8 @@
 // and leaves what a device stands as itself (`far`, `reach`, `build`) where it was.
 //
 // This runs the game's own core/sight.js (the real file, in a vm, on a stub camera) and
-// a port of the fog fragment law, and asserts numbers:
+// the radial fog path at the lens edges. It retains the original axial
+// measurements as a reference so the historical B-2 probe stays comparable.
 //   1. the port is the game's: every modelled GLSL line is still in core/renderer.js,
 //      city/mode.js hands `horizon` to the fog, and only far forms read it;
 //   2. CBZ.CONFIG.AIR_HORIZON = false is the rule this replaced, re-stated here, to the
@@ -54,8 +55,10 @@ has("renderer", "float cbzFogFactor = smoothstep( fogNear, fogFar, cbzFogD );", 
 has("renderer", '"  float cbzHazeY = 0.5 * ( cbzFogY + " + CAM_Y + " );"', "the height fog reads the mean of eye and fragment height");
 has("renderer", '" * exp( - max( cbzHazeY, 0.0 ) / " + glslF(H, 2) + " );"', "the height fog is an exponential in that height");
 has("renderer", 'body.push("  cbzFogFactor *= cbzHaze;");', "the height fog multiplies the factor");
-has("renderer", "float cbzMelt = smoothstep( mix( fogNear, fogFar, 0.5 ), fogFar, cbzFogRaw );", "the melt runs on true depth over the slab's second half");
-has("renderer", '"  float cbzAir = 1.0 - exp( - max( " + CAM_Y + ", 0.0 ) / " + glslF(2 * H, 2) + " );"', "the melt's strength is the eye's height");
+has("renderer", "float cbzMelt = smoothstep( mix( fogNear, fogFar, 0.5 ), fogFar, cbzFogLen );", "the melt runs on radial distance over the slab's second half");
+has("renderer", "cbzFogLen = cbzFogRaw > 1e-3 ? length( cbzFogV ) : cbzFogRaw", "the path is the full eye-to-surface distance");
+has("renderer", "float cbzAir = cbzFogU.w;", "the eye height reaches the fragment");
+has("renderer", "1 - Math.exp(-Math.max(camY, 0) / (2 * fogHeightH))", "the eye height factor is calculated on the CPU");
 has("renderer", "cbzFogFactor = mix( cbzFogFactor, 1.0, cbzAir * cbzMelt * ( 1.0 - cbzTailOn ) );", "the melt lifts the factor");
 has("renderer", "if (CBZ.CONFIG.RENDER_FOG_FLOOR == null) CBZ.CONFIG.RENDER_FOG_FLOOR = 0.30;", "the height fog's floor");
 has("renderer", "const H = Math.max(1, +CBZ.CONFIG.RENDER_FOG_HEIGHT || 110);", "the height fog's scale height");
@@ -64,9 +67,14 @@ const FLOOR = 0.30, HH = 110;
 has("mode", "CBZ.scene.fog.near = SG.near; CBZ.scene.fog.far = SG.horizon;", "the scene fog closes at the horizon");
 has("metro", "(SG.horizonReach || SG.reach) + 60", "the built world's far copies reach the horizon");
 has("treelod", "const seen = SG.horizonReach || SG.reach;", "the tree impostors reach the horizon");
-has("bake", "AIR_HORIZON: 1", "the flag is not part of a terrain bake's key");
-ok(!/horizon/i.test(SRC.farcull.replace(/\/\/.*|\/\*[\s\S]*?\*\//g, "")), "farcull's ring stays on `far` (it must not read the horizon)");
-ok(!/\.horizon|horizonReach/.test(SRC.stream), "the streamer builds by its own rules (it must not read the horizon)");
+// Terrain uses a configuration allowlist now. Visibility extends to
+// the horizon but resident detail and streaming retain independent caps.
+const groundCfg = /const GROUND_CFG = (\/.*?\/);/.exec(SRC.bake);
+ok(groundCfg && !vm.runInNewContext(groundCfg[1]).test("AIR_HORIZON"), "changing the horizon cannot invalidate the terrain bake");
+has("farcull", "Math.max(SG.far + 30, R0)", "the detailed ring stays on far");
+has("farcull", "end: SG.horizon + 30", "far forms remain to the horizon");
+has("stream", "const cap = SG.build > 0 ? SG.build : raw;", "the streamer caps work at the build radius");
+has("stream", "(SG.horizonReach || SG.reach) + 60", "visibility reaches the same far forms as the metro");
 has("sight", "S.build = S.airborne ? (isPhone ? Math.min(S.reach, 1100) : Math.min(S.reach, 1500)) : S.far * k + 40;", "the phone's build rule is the line it was");
 // the sea's disc, from the file that draws it
 const seaM = /const OUTER_R = (\d+);\s*\n\s*CBZ\.SEA_DISC_R = OUTER_R;/.exec(SRC.water);
@@ -88,7 +96,7 @@ function lens(dev) {
 function world(dev) {
   // no wall time: the one clock sight.js reads is pinned
   const ctx = vm.createContext({ console, Math, performance: { now: () => 0 }, Date: { now: () => 0 } });
-  ctx.window = ctx;
+  ctx.window = ctx.self = ctx;
   const cam = { position: { x: 0, y: 0, z: 0 }, fov: dev.fov, aspect: dev.aspect, isPerspectiveCamera: true };
   const P = { pos: { x: 0, y: 0, z: 0 }, grounded: true, vy: 0, _aircraft: null };
   const CBZ = ctx.CBZ = { CONFIG: {}, camera: cam, player: P, deviceClass: dev.cls, isMobileDevice: dev.mobile,
@@ -215,7 +223,7 @@ for (const name of Object.keys(DEV)) {
 
 /* ---- 6. the picture ----------------------------------------------------------------- */
 // flat ground at y = 0, the eye h above it, the lens pitched `pitch` degrees below level.
-// Fog is PLANAR: a screen row whose tangent is t below the lens's axis meets the ground
+// In the original axial probe a row at tangent t below the lens meets the ground
 // at view depth h / (sin p + t cos p), the same across the whole row.
 function rowDepth(h, p, t) { const q = Math.sin(p) + t * Math.cos(p); return q > 1e-9 ? h / q : Infinity; }
 function aheadDepth(h, p, d) { return d * Math.cos(p) + h * Math.sin(p); }           // ground d metres ahead of the eye's foot
@@ -238,6 +246,20 @@ function ground(S, h, pitchDeg, tv, rows) {
 }
 const SCREEN_ROWS = 1055;                                    // the probe shots' height
 const TV = lens(DEV.phone).tv;
+// Project the same flight views through the current radial shader.
+// The nearest ground stays clear across the width of the phone. The
+// left and right sides of the skyline meet the fog at the same range.
+for (const h of [614,1286,2400]) {
+  const S = SIGHT.phone(h,undefined,true), pitch = 16.04 * Math.PI / 180;
+  const range = (x,t) => rowDepth(h,pitch,t) * Math.hypot(1,x,t);
+  const edge = lens(DEV.phone).th;
+  for (const x of [-edge,0,edge]) {
+    ok(fogAt(S,h,range(x,TV),.08) < .01, "near ground carries no horizon fade");
+    ok(fogAt(S,h,range(x,-Math.tan(pitch)+.001),.08) > .9, "ground at the skyline meets the air");
+  }
+  const z = rowDepth(h,pitch,TV);
+  ok(range(edge,TV) > z && near(range(edge,TV),range(-edge,TV)), "radial reach is symmetric and exceeds axial depth at both corners");
+}
 const fx = (v) => (v >= 0.995 ? "1.00" : v.toFixed(2));
 console.log("PHONE, AIRBORNE: what the eye is given (m)");
 console.log("  alt      far  build  reach | old horizon  fog from | new horizon  fog from  camFar  horizonReach");

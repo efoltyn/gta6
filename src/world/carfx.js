@@ -173,25 +173,56 @@
        plane. A crease is a ridge in a noise of the panel's own place, two sizes of it, tipped into the normal by its slope
        on the screen; where the other car rubbed along it the paint is gone in streaks, down to primer and steel, and
        what sat under the arches is on it. Only pixels of folded metal pay for it. */
+    const finish = CBZ.carFinishMap && CBZ.carFinishMap();
+    if (finish) shader.uniforms.cbzFinish = { value: finish };
     const crease = [
-      "float cbzCr = 0.0, cbzNo = 0.0;",
+      "float cbzCr = 0.0, cbzNo = 0.0, cbzSteel = 0.0, cbzPrimer = 0.0;",
       "if ( vCbzDent.x > 0.01 && length( vViewPosition ) < 34.0 ) {",
       "  cbzNo = cbzNoise( vCbzObj * 13.0 );",
       "  cbzCr = ( 0.62 * abs( 2.0 * cbzNoise( vCbzObj * vec3( 5.0, 6.5, 5.0 ) ) - 1.0 ) + 0.30 * abs( 2.0 * cbzNo - 1.0 ) + 0.08 * cbzNoise( vCbzObj * 34.0 ) ) * min( vCbzDent.x, 1.0 );",
       "  float cbzS = cbzNoise( vCbzObj * vec3( 7.0, 52.0, 7.0 ) + 9.0 ) * 0.62 + cbzNo * 0.38;",
       "  float cbzOff = smoothstep( 0.66 - 0.42 * vCbzDent.y, 0.72 - 0.38 * vCbzDent.y, cbzS ) * step( 0.02, vCbzDent.y );",
       "  float cbzEdge = smoothstep( 0.60 - 0.42 * vCbzDent.y, 0.66 - 0.42 * vCbzDent.y, cbzS ) * step( 0.02, vCbzDent.y );",
+      "  cbzSteel = cbzOff; cbzPrimer = cbzEdge * (1.0 - cbzOff);",
       "  diffuseColor.rgb *= 1.0 - 0.34 * min( vCbzDent.x, 1.0 ) * smoothstep( 0.42, 0.75, cbzNoise( vCbzObj * 4.0 + 3.0 ) );",
       "  diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.20, 0.20, 0.19 ), cbzEdge * 0.75 );",
       "  diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.40, 0.41, 0.42 ), cbzOff );",
       "}",
+    ].join("\n");
+    // Project in panel coordinates. A single oblique plane covers the
+    // roof, flanks and doors, including the UV-less merged traffic shells.
+    // Reuse the eye-space surface gradient below to turn the local slopes
+    // with the panel. No tangent attribute, material split or extra draw.
+    const finishBody = finish ? [
+      "vec2 cbzU = vCbzObj.zx + vCbzObj.y * vec2(0.59, 0.81);",
+      "vec2 cbzUx = dFdx(cbzU), cbzUy = dFdy(cbzU);",
+      "float cbzFinishFade = 1.0 - smoothstep(2.0, 11.0, length(vViewPosition));",
+      "vec4 cbzFilm = vec4(0.0);",
+      "if (cbzFinishFade > 0.0) cbzFilm = (textureGrad(cbzFinish, cbzU*2.6, cbzUx*2.6, cbzUy*2.6) - 0.5) * cbzFinishFade;",
+      "roughnessFactor += 0.22 * cbzFilm.b;",
+      "metalnessFactor += 0.27 * cbzFilm.a * cbzFlake;",
+    ].join("\n") : "";
+    const finishResponse = [
+      "#include <metalnessmap_fragment>", finishBody,
+      // Damaged paint used to turn grey while retaining an unbroken
+      // clearcoat. Primer is matte and the exposed panel reflects as steel.
+      "roughnessFactor = mix(mix(roughnessFactor, 0.74, cbzPrimer), 0.39, cbzSteel);",
+      "metalnessFactor = mix(saturate(metalnessFactor) * (1.0 - cbzPrimer), 0.92, cbzSteel);",
+    ].join("\n");
+    const coat = [
+      "#include <lights_physical_fragment>",
+      "#ifdef USE_CLEARCOAT",
+      "  material.clearcoat *= 1.0 - cbzSteel - cbzPrimer;",
+      finish ? "  material.clearcoatRoughness = clamp(material.clearcoatRoughness + cbzFilm.b*0.19, 0.045, 1.0);" : "",
+      "#endif",
     ].join("\n");
     const tip = [
       "{",
       "  vec3 cbzSx = dFdx( - vViewPosition ), cbzSy = dFdy( - vViewPosition );",
       "  vec3 cbzR1 = cross( cbzSy, normal ), cbzR2 = cross( normal, cbzSx );",
       "  float cbzDet = dot( cbzSx, cbzR1 ) * faceDirection, cbzHx = dFdx( cbzCr ), cbzHy = dFdy( cbzCr );",
-      "  if ( vCbzDent.x > 0.01 && abs( cbzDet ) > 1e-12 ) {",
+      finish ? "  cbzHx += dot(cbzFilm.rg, cbzUx) * 2.35; cbzHy += dot(cbzFilm.rg, cbzUy) * 2.35;" : "",
+      "  if ( (vCbzDent.x > 0.01" + (finish ? " || cbzFinishFade > 0.0" : "") + ") && abs( cbzDet ) > 1e-12 ) {",
       "    vec3 cbzGr = sign( cbzDet ) * ( cbzHx * cbzR1 + cbzHy * cbzR2 ) * 0.020;",
       "    normal = normalize( abs( cbzDet ) * normal - cbzGr );",
       "    #ifdef USE_CLEARCOAT",
@@ -230,7 +261,12 @@
     shader.fragmentShader = "uniform float cbzFlake;\nuniform vec4 cbzPearl;\nuniform vec4 cbzFire;\nvarying vec3 vCbzObj;\nvarying vec2 vCbzDent;\n" +
       "float cbzHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }\n" +
       "float cbzNoise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix( mix( mix( cbzHash(i), cbzHash(i + vec3(1.0, 0.0, 0.0)), f.x ), mix( cbzHash(i + vec3(0.0, 1.0, 0.0)), cbzHash(i + vec3(1.0, 1.0, 0.0)), f.x ), f.y ), mix( mix( cbzHash(i + vec3(0.0, 0.0, 1.0)), cbzHash(i + vec3(1.0, 0.0, 1.0)), f.x ), mix( cbzHash(i + vec3(0.0, 1.0, 1.0)), cbzHash(i + vec3(1.0)), f.x ), f.y ), f.z ); }\n" +
-      shader.fragmentShader.replace(anchor, flopBlock + "\n" + anchor).replace("#include <color_fragment>", "#include <color_fragment>\n" + crease).replace("#include <clearcoat_normal_fragment_maps>", "#include <clearcoat_normal_fragment_maps>\n" + tip);
+      (finish ? "uniform sampler2D cbzFinish;\n" : "") +
+      shader.fragmentShader.replace(anchor, flopBlock + "\n" + anchor)
+        .replace("#include <color_fragment>", "#include <color_fragment>\n" + crease)
+        .replace("#include <metalnessmap_fragment>", finishResponse)
+        .replace("#include <clearcoat_normal_fragment_maps>", "#include <clearcoat_normal_fragment_maps>\n" + tip)
+        .replace("#include <lights_physical_fragment>", coat);
   }
   function hookedClone() {
     const c = new this.constructor().copy(this);

@@ -24,10 +24,10 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {transform} from 'esbuild';
+import {transform, transformSync} from 'esbuild';
 import {GAMES,renderPortal,pictureOf} from './portal-view.mjs';
 import {pruneHtmlForMode} from './mode-slices.mjs';
-import {bundlePage,cutsOf} from './web-bundle.mjs';
+import {bundlePage,cutsOf,joinable} from './web-bundle.mjs';
 
 const ROOT=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const args=process.argv.slice(2);
@@ -133,12 +133,33 @@ for(const dir of ['src','css','assets'])await copyTree(dir);
 
 /* ---- a page's scripts, joined ---- */
 const bundling=arg('--bundle',app?'none':'city'),bundleReport={};
-const shared=new Map();let cuts=null;
+const shared=new Map(), compacted=new Map();let cuts=null;
+// Only shorten locals inside closed scripts that already passed the bundle
+// join check. Never run the Safari lowering pass here: it can hoist helpers
+// to page scope. Keep worker source and code inspecting function text intact.
+function privateNames(p, read) {
+  if (compacted.has(p)) return compacted.get(p);
+  let js=read(p);
+  if (js && js.length>10000 && !/\b(?:Worker|Blob|toString|eval)\b/.test(js) && joinable(js)) {
+    const out=plain(transformSync(js,{loader:'js',target:'esnext',minifyIdentifiers:true,minifyWhitespace:true,legalComments:'eof'}).code,p);
+    if (out.length<js.length && joinable(out)) js=out;
+  }
+  compacted.set(p,js);
+  return js;
+}
 function joined(game,html){
   if(bundling==='none'||(bundling!=='all'&&game.mode!==bundling))return html;
   const text=p=>{const f=path.join(output,p);return existsSync(f)?readFileSync(f,'utf8'):null;};
   if(!cuts){const order=[...new Set([...indexSrc.replace(/<!--[^]*?-->/g,'').matchAll(/<script\b[^>]*\bsrc="([^"?#]+)/g)].map(m=>m[1]))];cuts=cutsOf(order,p=>(text(p)||'').length);}
-  const r=bundlePage(html,game.slug,{cuts,code:text,put,shared});
+  // The slice loader inserts this tag synchronously. Announce its exact URL
+  // before the large bundles so it needn't wait behind them on a cold visit.
+  if (game.mode==='city' && html.includes('src/core/slice.js')) {
+    const manifest=text('src/core/slice.js').match(/src\/city\/slice_manifest\.js\?v=[\w+.-]+/);
+    if (!manifest) throw new Error('Missing slice manifest URL');
+    html=html.replace('<head>', '<head>\n<link rel="preload" as="script" href="'+manifest[0]+'">');
+  }
+  const code=game.mode==='city' && !has('--no-compact') ? p=>privateNames(p,text) : text;
+  const r=bundlePage(html,game.slug,{cuts,code,put,shared});
   bundleReport[game.slug]={scripts:r.tags,joined:r.joined,bundles:r.files.length,MB:+(r.files.reduce((n,f)=>n+text(f).length,0)/1e6).toFixed(1)};
   return r.html;
 }

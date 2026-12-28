@@ -168,47 +168,23 @@
   function normOrigin(id) { id = unalias(id); return IDS[id] ? id : "exec"; }
   CBZ.cityOriginNormalize = normOrigin;
 
-  // ---- boot-time ledger peek --------------------------------------------
-  // Read the saved world ledger ONCE at script load, BEFORE any run starts:
-  //   • a save WITH an origin on record syncs the title-screen picker to it,
-  //     so a returning player who never touches the picker can't be misread
-  //     as "picked a different origin" (which would reset their character);
-  //   • a PRE-ORIGIN save (a real character from before this feature — no
-  //     originPlayed stamp but visible progress) must NEVER be wiped or have
-  //     an intro scene played over its money/state: it's adopted silently on
-  //     the first cityOriginApply instead. A stale do-nothing ledger (fresh
-  //     startCash, nothing logged, nothing owned) is NOT protected — that
-  //     player never really began, so they get the full opening scene.
-  let legacyLedger = false;
-  function peekLedger() {
-    let raw = null;
-    try { raw = localStorage.getItem((CBZ.FRONTIER ? "CBZ_FRONTIER_WORLD_V2" : "CBZ_CITY_WORLD_V2")); } catch (e) { return; }
-    if (!raw) return;
-    let p = null;
-    try { p = JSON.parse(raw); } catch (e) { return; }
-    if (!p || p.version !== 2) return;
-    // Retired-id saves (`hitman`) sync the picker to the surviving card. Note
-    // the composed/contract rows are NOT in IDS yet at peek time (they
-    // register further down this file), so those saves fall through here and
-    // campaign.js's own boot sync covers them — same as `contract` always has.
-    const savedOrigin = unalias(p.origin);
-    if (p.originPlayed && IDS[savedOrigin]) {
-      if (CBZ.FRONTIER && g.cityOriginPicked) return; // a click during loading wins
-      if (CBZ.game) CBZ.game.cityOrigin = savedOrigin;
-      if (CBZ.setCityOrigin) CBZ.setCityOrigin(savedOrigin);   // picker sync only — no "picked" intent
-      return;
-    }
-    const startCash = (CBZ.CITY && CBZ.CITY.econ && CBZ.CITY.econ.startCash) || 30;
-    const progressed =
-      (p.activityLog && p.activityLog.length > 0) ||
-      (p.weapons && p.weapons.length > 0) ||
-      (p.bank || 0) > 0 || (p.debt || 0) > 0 || (p.respect || 0) > 0 ||
-      (p.cash != null && Math.round(p.cash) !== startCash) ||
-      (p.criminalRecord && ((p.criminalRecord.arrests || 0) > 0 || (p.criminalRecord.charges || []).length > 0)) ||
-      (p.assets && Object.keys(p.assets).length > 0);
-    if (progressed) legacyLedger = true;
+  // Old saves made before the origin picker have no originPlayed field.
+  // The empty arrays on every fresh ledger aren't evidence of progress.
+  function legacyLife(w) {
+    if (!w || w.originPlayed != null || w.version !== 2) return false;
+    const startCash = CBZ.CITY?.econ?.startCash || 30;
+    const r = w.criminalRecord;
+    return !!(w.activityLog?.length || w.weapons?.length || w.bank > 0 || w.debt > 0 || w.respect > 0 ||
+      (w.cash != null && Math.round(w.cash) !== startCash) || r?.arrests > 0 || r?.charges?.length ||
+      (w.assets && Object.values(w.assets).some(v => Array.isArray(v) ? v.length : !!v)));
   }
-  if (!CBZ.FRONTIER) peekLedger();
+  // Read the same slot as Play. Called once the origin registry is complete,
+  // and again by the title when the async primary supersedes a stale mirror.
+  CBZ.cityContinueOrigin = function () {
+    if (g._cityGameOver || g._citySaveBlocked) return null;
+    const w = CBZ.cityWorldPreview?.() || CBZ.cityWorldEnsure?.();
+    return w?.originPlayed ? normOrigin(w.origin) : legacyLife(w) ? "exec" : null;
+  };
 
   // ========================================================================
   // THE CHARACTER VAULT — GTA5-style three-protagonist persistence.
@@ -230,22 +206,9 @@
   // ========================================================================
   const MAIN_KEY = (CBZ.FRONTIER ? "CBZ_FRONTIER_WORLD_V2" : "CBZ_CITY_WORLD_V2");
   const VAULT_KEY = (CBZ.FRONTIER ? "CBZ_FRONTIER_CHARS_V1" : "CBZ_CITY_CHARS_V1");
+  const PREV_ID = "previous";   // pre-origin saves have no story of their own
   const SHARED_KEYS = ["world", "economy", "politics", "countryNames", "flags"];   // the city, not the character
   let pendingShared = null;                 // shared-world payload for a not-yet-minted fresh ledger
-  // (defect #8 — audited, kept as-is: correct design.) A per-session memo,
-  // NOT persisted: id -> true once that character has been vaulted (parked)
-  // during THIS browser session via a real live handoff (switchLedgerTo with
-  // no preservePos). It exists purely to answer one question in restorePos():
-  // "is this character's saved lastPos.y trustworthy as an exact height, or
-  // should we re-derive standing height from the ground oracle instead?" A
-  // position saved by an EARLIER session (or by preservePos's title-screen
-  // freeze, which never trusts liveSession) may sit inside a procedurally
-  // re-rolled floor after a fresh page load — this session's own handoffs
-  // can't have drifted, so they get the cheap exact-height fast path. Reset
-  // implicitly every page load (module-scoped, never round-tripped to
-  // localStorage) — which is exactly the lifetime it needs.
-  const liveSession = {};                   // ids vaulted THIS session — their exact lastPos.y is trustworthy
-
   function loadVault() {
     let primary = null, mirror = null;
     try {
@@ -285,20 +248,44 @@
   // sqlite never came up wrote only the mirror).
   function saveVault(v) {
     v.savedAt = Date.now();
-    let json = null;
-    try { json = JSON.stringify(v); } catch (e) { console.error("[origins] the character vault could not be serialised", e); return; }
-    const S = CBZ.sqlitedb;
-    const primary = !!(S && S.saveVault && S.saveVault(json));
-    try { localStorage.setItem(VAULT_KEY, json); }
-    catch (e) { if (!primary) console.error("[origins] the character vault did not save (storage full?): a parked life may be lost", e); }
+    let json;
+    try { json = JSON.stringify(v); } catch (e) { return false; }
+    const primary = CBZ.sqlitedb?.saveVault?.(json);
+    try { localStorage.setItem(VAULT_KEY, json); return true; }
+    catch (e) { return !!primary; }
+  }
+  function canSwitch() {
+    if (g._citySaveBlocked || g._cityGameOver) return false;
+    if (CBZ.cityWorldCanSwitch && !CBZ.cityWorldCanSwitch()) {
+      CBZ.city?.note?.("Save still loading. Try again from the menu.", 4);
+      return false;
+    }
+    return true;
   }
   // the active slot changes hands in BOTH stores (city/worldstate.js
   // cityWorldSet): a hand-written localStorage key left sqlite holding the
   // outgoing character, and the next load() handed that one back
   function setActive(w) {
-    if (CBZ.cityWorldSet) { CBZ.cityWorldSet(w); return; }
+    if (CBZ.cityWorldSet) return !!CBZ.cityWorldSet(w);
+    try { if (w) localStorage.setItem(MAIN_KEY, JSON.stringify(w)); else localStorage.removeItem(MAIN_KEY); }
+    catch (e) { return false; }
     g.cityWorld = w;
-    try { if (w) localStorage.setItem(MAIN_KEY, JSON.stringify(w)); else localStorage.removeItem(MAIN_KEY); } catch (e) {}
+    return true;
+  }
+  // A smaller vault can fit while the larger incoming world does not.
+  // Restore the exact previous bytes if that second local write fails.
+  function changeSlot(v, incoming) {
+    let before;
+    try { before = localStorage.getItem(VAULT_KEY); } catch (e) {}
+    if (saveVault(v)) {
+      if (setActive(incoming)) return true;
+      try {
+        if (before === null) localStorage.removeItem(VAULT_KEY);
+        else if (before !== undefined) localStorage.setItem(VAULT_KEY, before);
+      } catch (e) {}
+    }
+    CBZ.city?.note?.("Couldn’t save the switch. Free some storage and retry.", 5);
+    return false;
   }
   function carryShared(from, to) {
     if (!from || !to) return;
@@ -311,138 +298,203 @@
   // newcomer's intro). Safe crash-wise: the outgoing snapshot is written to
   // the vault BEFORE the main key changes hands.
   function switchLedgerTo(id, opts) {
-    if (!IDS[id] || !CBZ.cityWorldEnsure) return false;
+    if (!IDS[id] || !CBZ.cityWorldEnsure || !canSwitch()) return false;
     const cur = CBZ.cityWorldEnsure();
     const curId = (cur && cur.originPlayed && IDS[cur.origin]) ? cur.origin : null;
     if (curId === id) return false;
-    // preservePos (the TITLE-SCREEN switch, mid-reset): the outgoing
-    // character never actually got control this run — the live player.pos is
-    // the fresh default rooftop, NOT where they left off — so their stored
-    // resume position must survive the freeze-commit below untouched.
-    const keepPos = (opts && opts.preservePos && cur) ? (cur.lastPos || null) : undefined;
-    if (CBZ.cityWorldCommit) CBZ.cityWorldCommit();       // freeze the outgoing character (stamps lastPos too)
-    if (keepPos !== undefined && g.cityWorld) g.cityWorld.lastPos = keepPos;
+    // During a title-screen switch nothing has been played on the old
+    // character. Committing here would replace their position, home and
+    // wardrobe with the reset defaults before the vault has a chance to park it.
+    if (!opts?.preservePos && CBZ.cityWorldCommit) CBZ.cityWorldCommit();
     const v = loadVault();
-    if (curId) {
-      v.chars[curId] = g.cityWorld;
-      // exact-height trust only applies to a REAL live handoff — a
-      // preserved position may be from an earlier session's city build.
-      if (keepPos === undefined) liveSession[curId] = true;
+    if (curId === PREV_ID && v.chars[PREV_ID]) {
+      CBZ.city?.note?.("A previous life is already saved here.", 4);
+      return false;
     }
+    if (curId) v.chars[curId] = g.cityWorld;
     const incoming = v.chars[id] || null;
     delete v.chars[id];
     v.active = id;
-    if (incoming) {
-      carryShared(g.cityWorld, incoming);                 // the city moved on while they were away
-      saveVault(v);
-      setActive(incoming);
-    } else {
-      // never played: park the shared world; a fresh ledger takes the slot
-      // now (cityOriginApply's consumeShared hands it the shared world)
-      pendingShared = {};
-      carryShared(g.cityWorld, pendingShared);
-      saveVault(v);
-      setActive(null);
-    }
+    if (incoming) carryShared(cur, incoming);
+    if (!changeSlot(v, incoming)) return false;
+    // cityOriginApply hands a newly minted ledger the shared world.
+    pendingShared = incoming ? null : {};
+    if (pendingShared) carryShared(cur, pendingShared);
     g.cityOrigin = id;
     if (CBZ.setCityOrigin) CBZ.setCityOrigin(id);
     return true;
   }
   CBZ.citySwitchLedger = switchLedgerTo;    // exposed for the [U] wheel below + harness pokes
 
-  /* Park a PRE-ORIGIN life — a save that predates the story system, so it has
-     no character id of its own — into the vault under the reserved id
-     `previous`, and hand the main key back empty so the next
-     cityWorldEnsure() mints a clean ledger for the story the player chose.
-
-     This is the "nothing is destroyed" half of honouring a real pick. The old
-     life keeps its cash, bank, weapons, record and assets intact and is
-     reachable again from the [U] wheel, which lists it as Your Previous Life.
-     The shared world (economy / politics / clock) is carried forward, exactly
-     as an ordinary character switch does — the city does not restart because
-     you did. */
-  const PREV_ID = "previous";
-  function parkPreviousLife(w) {
-    if (!w) return false;
-    try {
-      if (CBZ.cityWorldCommit) CBZ.cityWorldCommit();   // freeze cash/pos as they stand
-      const v = loadVault();
-      w.origin = PREV_ID; w.originPlayed = true;
-      v.chars[PREV_ID] = w;
-      saveVault(v);
-      pendingShared = {};
-      carryShared(w, pendingShared);                    // the city rides across
-      setActive(null);
-      return true;
-    } catch (e) { return false; }
+  // Keep the character separate from the temporary player rig the menu and
+  // reset use. No cutscene, lobby, paused reset or character switch can stamp
+  // its staging coordinates onto somebody else's ledger.
+  let positioned = null;
+  function validPosition(p) {
+    return !!p && Number.isFinite(p.x) && Number.isFinite(p.z) &&
+      Math.abs(p.x) < 1e6 && Math.abs(p.z) < 1e6;
   }
-
-  // Returning character: put them back where they were. Within one browser
-  // session the exact position (incl. interior floor height) is trusted; a
-  // position saved by an EARLIER session keeps its x/z but re-derives a safe
-  // standing height from the ground oracle — the city rebuild isn't
-  // guaranteed byte-identical across loads, and materializing someone inside
-  // a re-rolled wall is worse than them "having wandered downstairs".
-  //
-  // A cross-session resume that lands INSIDE a building is moved to that
-  // building's front step: the height is being re-derived anyway (so the
-  // exact floor you saved on is already lost), and waking up in a stairwell
-  // or against a partition wall is the worst possible first frame. Either
-  // way the body is then turned to face the open street (CBZ.cityFaceOpen).
-  function restorePos(w) {
-    const p = w && w.lastPos, P = CBZ.player;
-    if (!p || !P || !P.pos) return;
-    const trusted = !!(w.origin && liveSession[w.origin]);
-    let x = p.x, z = p.z;
-    let y = trusted ? p.y : (CBZ.floorAt ? CBZ.floorAt(x, z) : 0);
-    if (!trusted) {
-      const out = frontStepOf(x, z);
-      if (out) { x = out.x; z = out.z; y = CBZ.floorAt ? CBZ.floorAt(x, z) : 0; }
+  // A seat is local to one world. The network host, missions and titled
+  // garage vehicles all own their own bodies. Never conjure another copy.
+  const flightStores = ["ammo", "gun", "flares", "bombAmmo", "jdamAmmo", "clusterAmmo", "napalmAmmo", "nukeAmmo"];
+  const flyingUnit = id => id === "b2_spirit" || CBZ.isFighterUnit?.(id) ||
+    ["ah64_apache", "uh60_blackhawk", "a400m", "b52"].includes(id);
+  const civilType = id => ["heli", "vip", "bizjet", "narrowbody", "widebody", "turboprop"].includes(id);
+  const localRun = () => !CBZ.net?.active && !CBZ.net?.joining && !CBZ.jailHost?.on && !CBZ.cityCampaignActive?.();
+  function roadModel(name) {
+    if ((g.cityGarage || []).some(r => (r?.name || r) === name)) return null;
+    return CBZ.cityEcon?.CARS?.find(m => !m.single && m.name === name);
+  }
+  function snapshotSeat(P) {
+    if (!P.driving || !localRun()) return;
+    const c = P._vehicle, f = P._aircraft;
+    if (f) {
+      const rec = f.sourceRec, unit = rec?.b2 ? "b2_spirit" : rec?.unitId;
+      if (!rec?.hot || rec.owned || rec.locked || rec.destroyed || rec.issuedTo || f.destroyed || !f.fromProp || f._auto ||
+          f.slide || f.onGround || !(f.hp > 0) || (!flyingUnit(unit) && !civilType(rec.airframeType))) return;
+      const air = { unit, type: rec.airframeType, name: rec.model?.name, hp: f.hp, fuel: f.fuel?.litres,
+        heading: f.heading, pitch: f.pitch, roll: f.roll, speed: f.kind === "heli" ? f.speed : f.airspeed, thr: f.thr };
+      for (const k of flightStores) if (Number.isFinite(f[k])) air[k] = f[k];
+      return { air };
     }
-    P.pos.set(x, y, z); P.vy = 0;
-    if (CBZ.playerChar) CBZ.playerChar.group.position.copy(P.pos);
-    if (CBZ.cityFaceOpen) CBZ.cityFaceOpen(P);
+    if (!c?.player || c.dead || c.locked || c._heldBy || c._exploded || c._husk || c._onFire || c.engineHp <= 0 ||
+        c._carBomb || c._raceCar || c._cineLocked || c._streetTitle || c._streetHandover || c._lockupRec ||
+        c._emergency || c._patrolCar || c._netNid || c._netArmed || !c.model || !roadModel(c.model.name) ||
+        !(c.owned || c.stolen) || CBZ.carPlayerSeat?.(c)?.id !== "driver") return;
+    return { car: { name: c.model.name, color: c.color, heading: c.heading, owned: !!c.owned,
+      fuel: CBZ.vehicleFuel?.(c)?.litres, mods: c.mods && JSON.parse(JSON.stringify(c.mods)), wreck: CBZ.carWreck?.pack(c) } };
   }
-  // The outside point in front of the door of the building whose footprint
-  // covers (x,z), or null when (x,z) is not over a building. The door normal
-  // is outward (the jail-door spawn in mode.js steps along it the same way).
-  function frontStepOf(x, z) {
-    const nav = CBZ.cityNav;
-    if (!nav || !nav.indoorLotAt) return null;
-    const lot = nav.indoorLotAt(x, z);
-    const d = lot && lot.building && lot.building.door;
-    if (!d || d.x == null) return null;
-    const nx = d.nx != null ? d.nx : 0, nz = d.nz != null ? d.nz : 1;
-    const nl = Math.hypot(nx, nz) || 1;
-    for (const s of [2.2, -2.2]) {
-      const ox = d.x + (nx / nl) * s, oz = d.z + (nz / nl) * s;
-      if (!nav.indoorLotAt(ox, oz)) return { x: ox, z: oz, lot: lot };
+  function restoreSeat(p) {
+    if (!p.seat || !localRun()) return false;
+    const { car, air } = p.seat;
+    if (car && roadModel(car.name) && CBZ.cityEnterVehicle && !CBZ.cityNearestCar?.(p.x, p.z, 3.5, p.y)) {
+      const c = CBZ.citySpawnOwnedCar?.(p.x, p.z, car.name);
+      if (!c) return false;
+      c.owned = !!car.owned;
+      c.stolen = !c.owned;
+      c.pos.y = CBZ.player.pos.y;
+      c.group.rotation.y = c.heading = Number.isFinite(car.heading) ? car.heading : 0;
+      CBZ.cityRestoreCarMods?.(c, car);
+      if (car.wreck) CBZ.carWreck?.put(c, car.wreck);
+      const cap = CBZ.vehicleFuel?.(c)?.capacity;
+      if (cap && Number.isFinite(car.fuel)) c._fuel = Math.max(0, Math.min(cap, car.fuel));
+      // Resume stationary. Loading time must never drive into traffic.
+      if (CBZ.cityEnterVehicle(c, { instant: true })) return true;
+      CBZ.cityScrapCar?.(c);
+      return false;
     }
-    return null;
+    if (!air || !CBZ.cityAirborneStart || !Number.isFinite(air.heading) || !Number.isFinite(air.speed) ||
+        !(air.hp > 0) || !(p.y > CBZ.floorAt(p.x, p.z) + 2)) return false;
+    const unit = flyingUnit(air.unit) ? air.unit : null, civil = civilType(air.type) ? air.type : null;
+    if (!unit && !civil) return false;
+    // Reuse the airframe from its home stand if it exists. A stolen plane
+    // stays hot and is impounded on exit. Never hijack another active flight.
+    if (unit === "b2_spirit") CBZ.strategicEnsureB2?.();
+    const fleet = (CBZ.cityMilitaryVehicles || []).filter(r => r.model?.name === air.name &&
+      (unit ? (r.b2 ? "b2_spirit" : r.unitId) === unit : r.airframeType === civil));
+    let rec = fleet.find(r => r.hot && !r.owned && !r.issuedTo && !r.locked && !r.taken && !r.destroyed && !r._ferry);
+    if (!fleet.length && (civil || (unit !== "b2_spirit" && CBZ.milModels?.has(unit)))) {
+      rec = CBZ.citySpawnMilitaryUnit?.(unit || civil, p.x, p.z, air.heading, {hot:true, name:air.name, civilAirframe:civil});
+    }
+    if (!rec) return false;
+    const f = CBZ.cityAirborneStart(rec,{here:true, x:p.x, z:p.z, alt:p.y, speed:air.speed,
+      pitch:air.pitch, heading:air.heading});
+    if (!f) return false;
+    f.hp = Math.min(f.hp,air.hp);
+    if (Number.isFinite(air.roll)) f.roll = air.roll;
+    if (Number.isFinite(air.thr)) f.thr = air.thr;
+    if (f.fuel && Number.isFinite(air.fuel)) f.fuel.litres = Math.max(0,Math.min(f.fuel.capacity,air.fuel));
+    for (const k of flightStores) if (Number.isFinite(air[k]) && Number.isFinite(f[k])) f[k] = Math.max(0,Math.min(f[k],air[k]));
+    return true;
   }
-
-  // ---- ledger piggybacks (the documented bank.js wrap pattern) -----------
-  // commit: stamp the live position + home-spawn onto the ledger BEFORE the
-  // original writes it out, so every autosave keeps the character findable.
-  // Skipped while dead/busted — a WASTED/BUSTED pose is not a place to
-  // resume, and the exec's fraud arrest explicitly clears lastPos.
-  (function wrapLedger() {
-    const prevCommit = CBZ.cityWorldCommit;
-    if (prevCommit) CBZ.cityWorldCommit = function () {
-      try {
-        const w = CBZ.cityWorldEnsure && CBZ.cityWorldEnsure();
-        const P = CBZ.player;
-        if (w && g.mode === "city" && P && P.pos && !P.dead && !g.busted) {
-          w.lastPos = { x: P.pos.x, y: P.pos.y, z: P.pos.z };
-          w.spawnPoint = g.citySpawnPoint ? { x: g.citySpawnPoint.x, z: g.citySpawnPoint.z } : null;
-        }
-      } catch (e) {}
-      return prevCommit.apply(this, arguments);
+  let loadingUnit = null;
+  CBZ.cityContinuePoint = function (game) {
+    const w = CBZ.cityWorldPreview?.() || game.cityWorld || CBZ.cityWorldEnsure?.();
+    if (!w?.originPlayed || !validPosition(w.lastPos) || game.escapedConvict) return null;
+    const picked = normOrigin(game.cityOrigin);
+    if ((game.cityOriginPicked && normOrigin(w.origin) !== picked) ||
+        (picked === "pilot" && (game.cityOriginPicked || game.cityOriginPlanePicked))) return null;
+    const unit = w.lastPos.seat?.air?.unit;
+    if (unit && unit !== loadingUnit && flyingUnit(unit) && localRun() && CBZ.milModels?.load && !CBZ.milModels.has(unit)) {
+      loadingUnit = unit;
+      CBZ.milModels.load([unit]).catch(() => { loadingUnit = null; });
+    }
+    return w.lastPos;
+  };
+  CBZ.cityContinueCapture = function (w) {
+    const P = CBZ.player;
+    if (w !== positioned || !w?.originPlayed || g.mode !== "city" || g._citySaveBlocked || g._cityGameOver ||
+        !P || !validPosition(P.pos) || !Number.isFinite(P.pos.y)) return;
+    if (w.lastPos && g.state !== "playing" && g.state !== "paused") return;
+    if (P.dead || g.busted || P.hp <= 0) {
+      if (w.lastPos) delete w.lastPos.seat;
+      return;
+    }
+    w.lastPos = {
+      x: P.pos.x, y: P.pos.y, z: P.pos.z,
+      yaw: CBZ.cam?.yaw, pitch: CBZ.cam?.pitch, facing: CBZ.playerChar?.group?.rotation?.y,
+      hp: P.hp, heat: g.heat, wanted: g.wanted,
     };
+    // A damaged vehicle mod should never prevent saving the person.
+    if (P.driving) {
+      try { w.lastPos.seat = snapshotSeat(P); } catch (e) { console.warn("[continue] vehicle", e); }
+    }
+    w.spawnPoint = g.citySpawnPoint ? { x: g.citySpawnPoint.x, z: g.citySpawnPoint.z } : null;
+  };
+  function restorePos(w) {
+    const p = w.lastPos, P = CBZ.player;
+    if (!validPosition(p) || !P?.pos || g.escapedConvict) return null;
+    const y = Number.isFinite(p.y) && Math.abs(p.y) < 1e5 ? p.y : (CBZ.floorAt?.(p.x, p.z) || 0);
+    P.pos.set(p.x, y, p.z);
+    P.vy = 0;
+    if (localRun()) {
+      if (Number.isFinite(p.hp) && p.hp > 0) P.hp = Math.min(p.hp, P.maxHp || 200);
+      if (Number.isFinite(p.heat) && p.heat > 0) {
+        g.heat = p.heat;
+        g.wanted = Math.max(0,Math.min(5,p.wanted | 0));
+      }
+    }
+    const body = CBZ.playerChar?.group;
+    if (body) {
+      body.position.copy(P.pos);
+      if (Number.isFinite(p.facing)) body.rotation.y = p.facing;
+    }
+    if (CBZ.cam && Number.isFinite(p.yaw)) {
+      CBZ.cam.yaw = p.yaw;
+      if (Number.isFinite(p.pitch)) CBZ.cam.pitch = p.pitch;
+    }
+    return p;
+  }
+  // First locate the streamer at the saved floor. Only AFTER its first tick
+  // are the platforms and walls there to check. Resolve real overlaps using
+  // the walking controller and find the support *beneath these feet*, so a
+  // normal indoor save stays in its room even across a cold page load.
+  CBZ.cityContinueSettle = function (result) {
+    if (!result?.resume) return;
+    const P = CBZ.player, pos = P.pos;
+    const floor = () => CBZ.groundAt ? CBZ.groundAt(pos.x, pos.z, pos.y) : CBZ.floorAt?.(pos.x, pos.z, pos.y);
+    const y = floor();
+    if (result.resume.seat?.air) {
+      try { if (restoreSeat(result.resume)) return; } catch (e) { console.warn("[continue] flight", e); }
+    }
+    if (Number.isFinite(y) && (pos.y < y || pos.y - y > 0.46)) pos.y = y;
+    if (result.resume.seat?.car) {
+      try { if (restoreSeat(result.resume)) return; } catch (e) { console.warn("[continue] car", e); }
+    }
+    if (CBZ.collide?.(pos, P.radius || 0.38, pos.y + 0.42, pos.y + 1.7)) {
+      const movedY = floor();
+      if (Number.isFinite(movedY)) pos.y = movedY;
+    }
+    CBZ.playerChar?.group?.position.copy(pos);
+    CBZ.bodyTeleported?.(P);
+  };
+
+  (function wrapLedger() {
     // beginRun: each character gets THEIR home respawn back (citySpawnPoint
     // was never persisted before — died with the session; now it's per-char).
     const prevBegin = CBZ.cityWorldBeginRun;
     if (prevBegin) CBZ.cityWorldBeginRun = function () {
+      positioned = null;
       const w = prevBegin.apply(this, arguments);
       try { g.citySpawnPoint = (w && w.spawnPoint) ? { x: w.spawnPoint.x, z: w.spawnPoint.z } : null; } catch (e) {}
       stripTestKit(w);
@@ -2384,7 +2436,7 @@
     };
     IDS.contract = 1;
 
-    // YOUR PREVIOUS LIFE — the pre-origin save parked by parkPreviousLife().
+    // YOUR PREVIOUS LIFE — the pre-origin save parked on a character switch.
     // A real, switchable character with a full ledger; it simply has no
     // opening scene, because it predates the idea of one. Registering it here
     // is what puts it in the [U] wheel (which walks these keys) so the life is
@@ -2421,10 +2473,16 @@
       Object.assign(ORIGINS[id].meta, { name, blurb });
       Object.assign(AXES.who[id], { name, blurb, title: name.slice(4) });
     }
-    // The five composed starts did not exist at Gang City's early ledger
-    // peek. Waiting until now keeps a saved Pilot or President selected.
-    peekLedger();
     if (!IDS[g.cityOrigin]) g.cityOrigin = "exec";
+  }
+  // The whole registry must exist before restoring a preset (including
+  // President, Pilot and the former hitman). A real click during load wins.
+  if (!g.cityOriginPicked && !g.cityOriginPlanePicked) {
+    const saved = CBZ.cityContinueOrigin();
+    if (saved) {
+      g.cityOrigin = saved;
+      CBZ.setCityOrigin?.(saved);
+    }
   }
 
   // ---------------------------------------------------------------
@@ -2463,7 +2521,9 @@
   // adopt, switch, play) also arms the one-shot third-person handoff for a
   // cinematic intro.
   CBZ.cityOriginApply = function (game) {
+    positioned = null;
     const r = applyOriginCore(game);
+    positioned = game.cityWorld;
     lastBranch = applyLog.length ? applyLog[applyLog.length - 1].branch : "";
     pendingTP = !!(r && r.introActive);
     return r;
@@ -2496,7 +2556,8 @@
     try {
       if (!CBZ.cityWorldEnsure) return { introActive: false };
       let w = CBZ.cityWorldEnsure();
-      const selected = normOrigin(game.cityOrigin);
+      const selected = normOrigin(w.originPlayed && !game.cityOriginPicked && !game.cityOriginPlanePicked
+        ? w.origin : game.cityOrigin);
       // Did the player physically click a story card this session? One-shot:
       // read it and clear it, so it can never leak into a later reset.
       const picked = !!game.cityOriginPicked;
@@ -2507,8 +2568,7 @@
       /* ---- DEFECT 1: THE UNADDRESSABLE LEDGER ---------------------------
          A save stamped `originPlayed:true` whose `origin` is not one of the
          registered ids (an id from an older build, or never written at all)
-         is PERMANENTLY LOCKED. Trace it: peekLedger's `IDS[p.origin]` test
-         fails, so it falls through; the switch below needs a truthy
+         used to be locked: the switch below needs a truthy
          `w.origin` to compare, so it never fires; and the resume branch
          after it returns `{introActive:false}` unconditionally. Every pick
          lands in resume, forever, whatever you click. That is exactly the
@@ -2537,18 +2597,23 @@
          the old life is parked in the vault under `previous` (recoverable
          from the [U] wheel; nothing is destroyed) and the chosen character is
          minted fresh so their opening actually runs. */
-      if (legacyLedger && !w.originPlayed) {
-        legacyLedger = false;
+      if (legacyLife(w)) {
+        // Reuse the normal swap below. This also restores an already parked
+        // target and clears the legacy inventory before new story grants.
+        // If the vault is full, resume this character under its own id so a
+        // retry cannot overwrite an existing exec or launch the picked pilot.
+        w.origin = picked || loadVault().chars[selected] ? PREV_ID : selected;
+        w.originPlayed = true;
         if (!picked) {
-          w.origin = selected; w.originPlayed = true; asLife(selected);
+          if (w.origin !== selected) { game.cityOrigin = w.origin; CBZ.setCityOrigin?.(w.origin); }
+          asLife(w.origin);
+          const resume = restorePos(w);
+          positioned = w;
           if (CBZ.cityWorldCommit) CBZ.cityWorldCommit();
           applyLog.push({ branch: "adopt-legacy", selected: selected, picked: picked });
-          return { introActive: false };
+          return { introActive: false, resume };
         }
-        parkPreviousLife(w);
-        w = CBZ.cityWorldEnsure();          // a freshly minted, unplayed ledger
       }
-      legacyLedger = false;
 
       // deliver a parked shared-world payload into a freshly minted ledger —
       // and re-point the live g reference (worldstate's applyToGame may have
@@ -2565,8 +2630,7 @@
       // vault and the target's is pulled in (or freshly minted — in which
       // case their one-time origin scene plays below). The shared world
       // (economy/politics/clock) rides across in both directions.
-      if (w.originPlayed && w.origin && w.origin !== selected) {
-        switchLedgerTo(selected, { preservePos: true });
+      if (w.originPlayed && w.origin && w.origin !== selected && switchLedgerTo(selected, { preservePos: true })) {
         w = CBZ.cityWorldEnsure();
         consumeShared(w);   // title-screen switch to a NEW character: ledger minted just now
         // the run's earlier beginRun applied the OUTGOING ledger — clear the
@@ -2589,7 +2653,7 @@
         // If the player explicitly picked Pilot + an aircraft in the main menu,
         // honour that pick and launch them airborne in the chosen jet instead
         // of stranding them on the ground at their last saved street corner.
-        if (selected === "pilot" && (picked || planePicked) && PRESETS.pilot) {
+        if (w.origin === "pilot" && selected === "pilot" && (picked || planePicked) && PRESETS.pilot) {
           genericSafeSpawn();
           pendingAir = { comp: PRESETS.pilot, t: 0 };
           tryAirborne();
@@ -2598,9 +2662,9 @@
           applyLog.push({ branch: "pilot-relaunch", selected: selected, plane: CBZ.cityOriginPlane && CBZ.cityOriginPlane() });
           return { introActive: true };
         }
-        restorePos(w);                                      // resume them where they were
+        const resume = restorePos(w);
         applyLog.push({ branch: "resume", selected: selected, on: w.origin, picked: picked });
-        return { introActive: false };
+        return { introActive: false, resume };
       }
 
       applyLog.push({ branch: "play", selected: selected, picked: picked });
@@ -2619,6 +2683,7 @@
         w.origin=selected; w.originPlayed=true;
         if (!CBZ.frontier.arrive) game.cash=Math.max(game.cash||0,1500);
         game.citySpawnPoint={x:s.x,z:s.z};
+        positioned = w;
         CBZ.cityWorldCommit();
         return {introActive:false};
       }
@@ -2626,6 +2691,7 @@
       if (opts) {
         w.origin = selected;
         w.originPlayed = true;
+        positioned = w;
         if (CBZ.cityWorldCommit) CBZ.cityWorldCommit();
         introActiveFlag = true;
         introOptsCache = opts.compact ? opts : null;
@@ -2784,7 +2850,7 @@
     fadeEl.style.opacity = "1";                      // fade down…
     setTimeout(function () {
       try {
-        switchLedgerTo(id);
+        if (!switchLedgerTo(id)) { fadeEl.style.opacity = "0"; return; }
         // drunkenness is a body, not a save-file: the incoming character
         // wakes up sober even if the outgoing one was mid-bender.
         if (CBZ.cityDrunk) CBZ.cityDrunk.level = 0;

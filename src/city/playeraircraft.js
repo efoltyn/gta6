@@ -2157,44 +2157,12 @@
     c.flares--; c.flareT = (CBZ.now || 0) + 700; return CBZ.airFight.flares("you", c.pos.x, c.pos.y, c.pos.z, c.vx || 0, c.vy || 0, c.vz || 0);
   };
   const _shot = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, vx: 0, vy: 0, vz: 0, mine: true, by: null, dmg: 18 /* four hits bring an F-35 down; at twelve it took six, and in r37 nobody fell in 150 s */ }, _ld = { x: 0, y: 0, z: 0, t: 0 };
-  /* THE CAMERA LEANS TO THE FIGHT. An upright phone shows thirty degrees: whoever was
-     not dead ahead was an arrow at the edge, and his smoke, his wing and his fall
-     happened beside the picture. So the view turns round your aeroplane towards him,
-     by as much as he would be outside of it and no more: he stands over your nose
-     against the sky, you stay in the middle. Behind you is behind you (the arrow, and
-     [C]). It turns AHEAD of him: smoothed twice it was 0.7 s behind a man who crosses
-     your sky at a radian a second, and he was in the picture a third of the time
-     (measured; now four fifths). When he goes down it watches him fall (CBZ.airWatch, city/aircraft.js).
-     craft.lean / craft.tilt rad, craft.camFar 0..1 (systems/camera.js reads the two last). */
-  function leanTo(craft, dt) {
-    let want = 0, tilt = 0, far = 0; const L = craft.look || (craft.look = { a: null, ra: 0, h: craft.heading, rh: 0, side: false });
-    const wr = function (q) { while (q > Math.PI) q -= 2 * Math.PI; while (q < -Math.PI) q += 2 * Math.PI; return q; }, ek = 1 - Math.exp(-dt * 6);
-    if (dt > 0) L.rh += (Math.max(-1.6, Math.min(1.6, wr(craft.heading - L.h) / dt)) - L.rh) * ek; L.h = craft.heading;
-    if (fighter(craft) && !craft.onGround && CBZ.camera) {
-      const W = CBZ.airWatch, w = W && W.pos && (CBZ.now || 0) < W.until && (CBZ.now || 0) >= W.from ? W.pos : null, f = w || foe(craft);
-      const dx = f ? f.x - craft.pos.x : 0, dy = f ? f.y - craft.pos.y : 0, dz = f ? f.z - craft.pos.z : 0, h = Math.hypot(dx, dz);
-      if (f && h < 1200) {
-        const vh = (CBZ.camera.fov || 60) * Math.PI / 360, hh = Math.atan(Math.tan(vh) * (CBZ.camera.aspect || 1)); let a = Math.atan2(dx, dz) - craft.heading; while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI;
-        far = 1; const b = Math.abs(a), e = Math.atan2(dy, h || 1);
-        if (L.a != null && dt > 0) L.ra += (Math.max(-1.6, Math.min(1.6, wr(a - L.a) / dt)) - L.ra) * ek; L.a = a; L.side = b < (L.side ? 2.05 : 1.85);
-        if (L.side) { want = Math.sign(a) * Math.min(1.35, Math.max(0, b - hh * 0.5)); if (Math.abs(want) > 0.02 && Math.abs(want) < 1.34) want += L.ra * 0.3; tilt = -Math.sign(e) * Math.min(0.5, Math.max(0, Math.abs(e) - vh * 0.3)); }
-      }
-    }
-    if (!far) { L.a = null; L.ra = 0; L.side = false; }
-    const k = 1 - Math.exp(-dt * 8), most = 2.6 * dt; craft.lean = (craft.lean || 0) + Math.max(-most, Math.min(most, (want - (craft.lean || 0)) * k)); craft.tilt = (craft.tilt || 0) + (tilt - (craft.tilt || 0)) * (1 - Math.exp(-dt * 4)); craft.camFar = (craft.camFar || 0) + (far - (craft.camFar || 0)) * (1 - Math.exp(-dt * 1.2));
-    return craft.lean;
-  }
-  /* THE FIGHT, SEEN. In the clip of r40 one saw one's own aeroplane, names and arrows: he was in the picture in
-     8 of 24 looks, a dozen points wide. While he is in front of you or beside you the view now stands on the
-     line from him through you: you at the bottom, he at the top, whatever you do. And it stands further off
-     the further he is, through a longer lens (D and fov go together, so you stay the size you are): he is
-     about forty points wide at a hundred and fifty metres and at five hundred. Behind you is behind you (the
-     arrow); hold the eye and he is in the picture from there as well. Somebody who has just gone down is watched, him and the man who got out, unless
-     another one is near. Answers { k 0..1, x,y,z, f forward, v up, fov } for systems/camera.js. */
-  const FV = { k: 0, on: false, show: 0, d: 400, at: 400, u: [0, 0, 1], r: [0, 0, 0], who: null, x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 1, vx: 0, vy: 1, vz: 0, fov: 60 };
+  // Hold the look control to frame a nearby fighter. The normal chase
+  // camera stays with the pilot even when the nearest threat changes.
+  const FV = { k: 0, on: false, d: 400, at: 400, u: [0, 0, 1], r: [0, 0, 0], who: null, x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 1, vx: 0, vy: 1, vz: 0, fov: 60 };
   function fightView(craft, dt, off9, eye) {
     const unit = function (a) { const l = Math.hypot(a[0], a[1], a[2]) || 1; a[0] /= l; a[1] /= l; a[2] /= l; return a; }, now = CBZ.now || 0; let W = CBZ.airWatch, f = null, w = null;
-    if (!off9 && !craft.lost && fighter(craft) && !craft.onGround && CBZ.camera && CBZ.camera.aspect && dt > 0) {
+    if (eye && !off9 && !craft.lost && fighter(craft) && !craft.onGround && CBZ.camera && CBZ.camera.aspect && dt > 0) {
       /* TWO SECONDS BELONG TO THE WRECK, whoever else is there and wherever it is by now (you fly past it in one). Then
          the next of them who is after you, and you are shown him even if he is behind you; with nobody left, him under
          his parachute. (After the first kill of r45 one looked at green ground.) */
@@ -2204,12 +2172,13 @@
     let want = 0;
     if (f) {
       // (foe() looks sixteen times a second: where he is by now)
-      const age = f.t > 0 ? Math.min(0.1, Math.max(0, (now - f.t) / 1000)) : 0, x = f.x + (f.vx || 0) * age - craft.pos.x, y = f.y + (f.vy || 0) * age - craft.pos.y, z = f.z + (f.vz || 0) * age - craft.pos.z, d = Math.hypot(x, y, z) || 1, U = [x / d, y / d, z / d], cp = Math.cos(craft.pitch), off = Math.acos(Math.max(-1, Math.min(1, U[0] * Math.sin(craft.heading) * cp + U[1] * Math.sin(craft.pitch) + U[2] * Math.cos(craft.heading) * cp)));
-      want = d < (FV.on ? 1650 : 1400) && (eye || w || FV.show > 0 || off < (FV.on ? 2.3 : 2.0)) ? 1 : 0; if (FV.show > 0) FV.show -= dt;
+      const age = f.t > 0 ? Math.min(0.1, Math.max(0, (now - f.t) / 1000)) : 0;
+      const x = f.x + (f.vx || 0) * age - craft.pos.x, y = f.y + (f.vy || 0) * age - craft.pos.y, z = f.z + (f.vz || 0) * age - craft.pos.z;
+      const d = Math.hypot(x, y, z) || 1, U = [x / d, y / d, z / d];
+      want = d < (FV.on ? 1650 : 1400) ? 1 : 0;
       /* ON HIM, NOT AFTER HIM: through a long lens a tenth of a second late is half way to the edge. Only when it is
          another one all at once (or a parachute) does the view swing over, in half a second. */
       const who = w ? (W.man ? "m" : "w") : f.id != null ? f.id : 0; if (FV.k < 0.02) { FV.r = [0, 0, 0]; FV.d = d; } else if (FV.who !== who) FV.r = [FV.u[0] - U[0], FV.u[1] - U[1], FV.u[2] - U[2]];
-      if (!w && (FV.who === "w" || FV.who === "m") && FV.who !== who) FV.show = 3;
       FV.who = who; const e = Math.exp(-dt * 5.5); for (let i = 0; i < 3; i++) FV.r[i] *= e; const T = unit([U[0] + FV.r[0], U[1] + FV.r[1], U[2] + FV.r[2]]); FV.at = d;
       // (and never faster than a head turns: when one goes by thirty metres off, the view follows him round, it does not snap)
       const dot = Math.max(-1, Math.min(1, T[0] * FV.u[0] + T[1] * FV.u[1] + T[2] * FV.u[2])), a = Math.acos(dot), most = 3 * dt; if (FV.k < 0.02 || a <= most) FV.u = T; else { if (dot < -0.98) { T[1] += 0.3; unit(T); } const sa = Math.max(0.05, Math.sin(a)), p0 = Math.sin(a - most) / sa, p1 = Math.sin(most) / sa; for (let i = 0; i < 3; i++) FV.u[i] = FV.u[i] * p0 + T[i] * p1; unit(FV.u); }
@@ -2225,7 +2194,6 @@
     return FV;
   }
   CBZ.airFightView = function (dt, off, eye) { const c = _aircraftFlying(); if (!c) { FV.k = 0; return null; } return fightView(c, dt, off, eye); };
-  function clamp1of(v) { return v > 1 ? 1 : v < -1 ? -1 : v || 0; }
   // where he will be when your rounds are there, and how far your nose is off it (rad); null with nobody near enough
   function leadOf(craft) {
     const f = foe(craft); if (!f || f.d > 1150 || !CBZ.airFight) return null;
@@ -2238,8 +2206,7 @@
     craft.gunAcc = Math.min(3, (craft.gunAcc || 0) + dt * GUN_HZ);
     while (craft.gunAcc >= 1 && craft.gun > 0) {
       craft.gunAcc -= 1; craft.gun--; const cp = Math.cos(craft.pitch), S = _shot; S.dx = Math.sin(craft.heading) * cp; S.dy = Math.sin(craft.pitch); S.dz = Math.cos(craft.heading) * cp;
-      // (nearly on him is on him: a thumb is not a hand. Three degrees and a half with a stick on glass, one with a mouse)
-      const L = leadOf(craft); if (L && L.off < (CBZ.touchMode ? 0.06 : 0.018)) { S.dx = (L.x - craft.pos.x) / L.d; S.dy = (L.y - craft.pos.y) / L.d; S.dz = (L.z - craft.pos.z) / L.d; }
+      // The lead ring is advisory. Fire along the nose on every device.
       S.x = craft.pos.x + S.dx * 8; S.y = craft.pos.y + S.dy * 8; S.z = craft.pos.z + S.dz * 8; S.vx = craft.vx || 0; S.vy = craft.vy || 0; S.vz = craft.vz || 0; CBZ.airFight.fire(S);
       if ((craft.gun & 1) && CBZ.muzzleFlash) { try { CBZ.muzzleFlash({ x: S.x, y: S.y, z: S.z }, { scale: 1.3, dir: S, life: 0.04 }); } catch (e) {} }
       if ((craft.gun % 3) === 0) { if (CBZ.sfx) CBZ.sfx("shoot_lmg", { pitch: 0.75, volume: 0.6 }); if (CBZ.shake) CBZ.shake(0.06); }
@@ -3243,26 +3210,6 @@
     // while you turn and gives everything when you do not.
     if (ax && !craft.hover && !inp.thr && fighter(craft) && !craft.onGround && CBZ.cityInDogfight()) { const hard = Math.abs(inp.roll) > 0.55, v = craft.airspeed || 0; inp.thr = hard ? (v > C.corner + 35 ? -1 : v < C.corner + 5 ? 1 : 0) : (craft.thr < 0.98 ? 1 : 0); if (hard && v > C.corner + 35 && craft.thr < 0.12) inp.thr = 0; }
 
-    // Keep close-range lead assistance for fine aiming. Fade it out on a
-    // deliberate bank even when the target is exactly under the reticle.
-    // Testing only for opposing directions missed a centred target, which
-    // could absorb 70% of a pilot's full sideways input.
-    const bank = Math.abs(inp.roll);
-    if (ax && bank < .8 && !craft.hover && fighter(craft) && !craft.onGround && !(craft.hp <= 0)) {
-      const lead = leadOf(craft);
-      if (lead && lead.d < 950 && lead.off < .3) {
-        const assist = .7 * (1 - lead.off / .3) * Math.min(1, (.8 - bank) / .5);
-        const lx = lead.x - craft.pos.x, lz = lead.z - craft.pos.z;
-        let dh = Math.atan2(lx, lz) - craft.heading;
-        while (dh > Math.PI) dh -= 2 * Math.PI;
-        while (dh < -Math.PI) dh += 2 * Math.PI;
-        const wr = clamp1of(-dh * 4);
-        const wp = clamp1of((Math.atan2(lead.y - craft.pos.y, Math.hypot(lx, lz)) - craft.pitch) * 4);
-        inp.roll += (wr - inp.roll) * assist;
-        inp.pitch += (wp - inp.pitch) * assist;
-      }
-    }
-
     /* NOTHING LEFT: the engine is gone. No thrust, a fire, half a hand on the stick: you
        bring it down somewhere or you jump. (It flew on for a minute and a half and
        climbed 500 m with no health at all: the film of 2026-12-22.) */
@@ -3583,8 +3530,7 @@
         !(CBZ.camRecenterSuspended && CBZ.camRecenterSuspended())) {
       // 0.04^dt: the chase swings in behind the nose with a ~0.3 s lag (it was
       // 0.15^dt, ~0.55 s, so a turn showed the camera catching up first)
-      const ln = leanTo(craft, dt), fk = craft.camFar || 0;      // (in a fight the view keeps up with the turn too)
-      CBZ.cam.yaw = CBZ.lerpAngle(CBZ.cam.yaw, craft.heading + Math.PI + ln + (craft.look ? craft.look.rh * 0.17 * fk : 0), 1 - Math.pow(0.04, dt * (1 + 0.8 * fk)));
+      CBZ.cam.yaw = CBZ.lerpAngle(CBZ.cam.yaw, craft.heading + Math.PI, 1 - Math.pow(0.04, dt));
     }
     // the tanks fill while she stands on her own pad or in your hangar
     if (craft.fuel && craft.fuel.litres < craft.fuel.capacity && g.mode === "city" && settled(craft) && CBZ.aircraftTopUp) CBZ.aircraftTopUp(craft, dt);
@@ -3781,8 +3727,20 @@
       _rwrProj.set(x, y, z).project(CBZ.camera); el.style.display = "block"; el.style.transform = "translate(" + ((_rwrProj.x * 0.5 + 0.5) * W - r).toFixed(1) + "px," + ((-_rwrProj.y * 0.5 + 0.5) * H - r).toFixed(1) + "px)";
     };
     if (!show) { S.cross.style.display = S.ring.style.display = "none"; return; }
-    const L = leadOf(craft), cp = Math.cos(craft.pitch), d = L ? L.d : 700; put(S.cross, craft.pos.x + Math.sin(craft.heading) * cp * d, craft.pos.y + Math.sin(craft.pitch) * d, craft.pos.z + Math.cos(craft.heading) * cp * d, 11);
-    if (L && L.off < 1.2 && craft.gun > 0) { const on = L.off < (CBZ.touchMode ? 0.06 : 0.018), r = on ? 14 : 19; if (S.on !== on) { S.on = on; S.ring.style.width = S.ring.style.height = r * 2 + "px"; S.ring.style.borderColor = on ? "#ff3b30" : "#ffb62e"; } put(S.ring, L.x, L.y, L.z, r); } else S.ring.style.display = "none";
+    // Put both marks on the same sight plane. The cross cannot jump when
+    // the range of the tracked aircraft changes or it leaves the screen.
+    const L = leadOf(craft), cp = Math.cos(craft.pitch), d = 700;
+    put(S.cross, craft.pos.x + Math.sin(craft.heading) * cp * d, craft.pos.y + Math.sin(craft.pitch) * d, craft.pos.z + Math.cos(craft.heading) * cp * d, 11);
+    if (L && L.off < 1.2 && craft.gun > 0) {
+      const on = Math.sin(L.off) * L.d < 4.5, r = on ? 14 : 19;
+      if (S.on !== on) {
+        S.on = on;
+        S.ring.style.width = S.ring.style.height = r * 2 + "px";
+        S.ring.style.borderColor = on ? "#ff3b30" : "#ffb62e";
+      }
+      const k = d / L.d;
+      put(S.ring, craft.pos.x + (L.x - craft.pos.x) * k, craft.pos.y + (L.y - craft.pos.y) * k, craft.pos.z + (L.z - craft.pos.z) * k, r);
+    } else S.ring.style.display = "none";
     // what you hear
     let lock = 0, msl = 0; if (th) { for (let i = 0; i < th.jets.length; i++) lock = Math.max(lock, th.jets[i].lock || 0); for (let i = 0; i < th.missiles.length; i++) if (th.missiles[i].inbound) msl++; }
     if ((_tickT -= dt) <= 0 && (msl || lock > 0.12)) { _tickT = msl ? 0.13 : 0.62 - 0.46 * lock; if (CBZ.sfx) try { CBZ.sfx("key", { pitch: msl ? 2.3 : 1.7, volume: msl ? 0.42 : 0.16 + 0.16 * lock }); } catch (e) {} }

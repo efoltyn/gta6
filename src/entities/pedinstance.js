@@ -1913,18 +1913,17 @@
      when it is built, and that is before anybody lives in it; a set exists from its first
      draw on. So the twenty programs of people were each asked for at the first sight of
      the first person who needed it: Nell Ferris, the first face of the game, stood there
-     as a head on a neck. Four bodies between them wear every kind of thing there is
-     (counted over the wardrobe, 22 Dec); each part is asked about as a
-     set draws it and as it draws itself. A kind nobody thought of is still never seen in
-     pieces: notYet below.
-       CBZ.peopleWarmSteps()   the same a body at a time, for whoever loads in slices
+     as a head on a neck. One body in a dress covers the face, limbs, shoes, hair and skirt.
+     For cloth and accessories only the material and vertex layout choose a program.
+     Fitting three other outfits (including two full hair cuts under hats) was most
+     of this pass. Each part is asked about as a set draws it and as it draws itself.
+     notYet below holds a body until every program it needs is linked.
+       CBZ.peopleWarmSteps()   the same in steps, for whoever loads in slices
        CBZ.peopleLinked()      true: the driver has them all (asks, never waits)
        CBZ.peopleWarmObjects() one bare mesh a program, to ask about them under other lights */
-  // (what most people wear first: the driver may take them one after the other)
-  const WARM = [["f", "vagrant", (r) => r.worn === "sack"], ["f", "resident", (r) => r.id === "sundress"], ["m", "vagrant", (r) => r.worn === "parka"], ["m", "vagrant", (r) => r.worn === "liner"]];
   let ALONE = [], ALL = [], KINDS = [];
   function* warmSteps() {
-    if (!CBZ.programTicket || !CBZ.makeCharacter || CBZ.CONFIG.PED_INSTANCED === false) return 0;
+    if (!CBZ.programTicket || CBZ.programTicketsEnabled?.() === false || !CBZ.makeCharacter || CBZ.CONFIG.PED_INSTANCED === false) return 0;
     const had = new Set(), all = [], alone = [], kinds = [];
     const ask = function (o, self) {
       const t = CBZ.programTicket(o); if (!t || had.has(t)) return;
@@ -1932,20 +1931,33 @@
       let k = o; if (self) { k = new THREE.Mesh(o.geometry, o.material); k.castShadow = o.castShadow; k.receiveShadow = o.receiveShadow; }      // (never his own part: it would keep all of him)
       k.matrixAutoUpdate = false; kinds.push(k);
     };
-    for (const w of WARM) {
-      if (all.length) yield all.length;
-      try {
-        let rec = null;
-        for (let seed = 1; seed < 90 && CBZ.cityOutfitFor; seed++) { const r = CBZ.cityOutfitFor({ sex: w[0], build: w[0], band: "adult", age: 34, seed: seed, archetype: w[1] }); if (r && (!rec || w[2](r))) rec = r; if (r && w[2](r)) break; }
-        const ch = CBZ.makeCharacter({ build: w[0], skin: 0xba8b6f, hair: 0x2a1d16, torso: 0x8a939c, collar: 0x8a939c, arms: 0x8a939c, legs: 0x2a3446, shoes: 0x2b2b2b });
-        yield all.length;
-        if (rec && CBZ.cityDressSteps) yield* CBZ.cityDressSteps(ch, rec.colors, rec);
-        else if (rec && CBZ.cityRecolorRig) CBZ.cityRecolorRig(ch, rec.colors, rec);
-        yield all.length;
-        ch.group.traverse(function (o) { if (!o.isMesh || !o.geometry || Array.isArray(o.material)) return; ask(o, true); if (poolable(o)) ask(CBZ.pedInstanceStandIn(o), false); });
-      } catch (e) { console.warn("[pedinstance] warm " + w[0] + " " + w[1], e); }
-      ALL = all; ALONE = alone; KINDS = kinds;
+    function part(o) {
+      if (!o?.isMesh || !o.geometry || Array.isArray(o.material)) return;
+      ask(o, true);
+      if (poolable(o)) ask(CBZ.pedInstanceStandIn(o), false);
     }
+    try {
+      let rec = null;
+      for (let seed = 1; seed < 90 && CBZ.cityOutfitFor; seed++) {
+        const r = CBZ.cityOutfitFor({ sex: "f", build: "f", band: "adult", age: 34, seed, archetype: "resident" });
+        if (r && (!rec || r.id === "sundress")) rec = r;
+        if (r?.id === "sundress") break;
+      }
+      const ch = CBZ.makeCharacter({ build: "f", skin: 0xba8b6f, hair: 0x2a1d16, torso: 0x8a939c, collar: 0x8a939c, arms: 0x8a939c, legs: 0x2a3446, shoes: 0x2b2b2b });
+      yield all.length;
+      if (rec && CBZ.cityDressSteps) yield* CBZ.cityDressSteps(ch, rec.colors, rec);
+      else if (rec && CBZ.cityRecolorRig) CBZ.cityRecolorRig(ch, rec.colors, rec);
+      ch.group.traverse(part);
+      yield all.length;
+      if (CBZ.warmStandIn) {
+        // A hat holds the hair still. Its compressed copy uses the very
+        // same material, but no morph targets, so it can also be instanced.
+        if (CBZ.bodyMat) part(CBZ.warmStandIn(CBZ.bodyMat(0x30271f, { hair: true }), "nu"));
+        if (CBZ.wornKit?.material) for (const plastic of [false, true]) part(CBZ.warmStandIn(CBZ.wornKit.material(plastic), "nc"));
+        if (CBZ.headwear?.clothMaterial) part(CBZ.warmStandIn(CBZ.headwear.clothMaterial(), "nuc"));
+      }
+    } catch (e) { console.warn("[pedinstance] warm", e); }
+    ALL = all; ALONE = alone; KINDS = kinds;
     return all.length;
   }
   CBZ.peopleWarmSteps = warmSteps;

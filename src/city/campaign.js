@@ -2226,23 +2226,6 @@
 
   if (g.cityCampaignPending) CBZ.cityCampaignRestore(g.cityCampaignPending);
   state();
-  // Boot-time picker sync. origins.js's own peekLedger runs before the preset
-  // and contract rows register (its IDS test sees only the three hand-written
-  // originals at that moment), so a save on record as the campaign would land
-  // on the default card. This file loads last — every registry row is live —
-  // so sync the title picker to the saved life here.
-  (function syncContractPick() {
-    if (CFG.CITY_HITMAN_CAMPAIGN === false) return;
-    let p = null;
-    try { p = JSON.parse(localStorage.getItem((CBZ.FRONTIER ? "CBZ_FRONTIER_WORLD_V2" : "CBZ_CITY_WORLD_V2"))); } catch (e) { p = null; }
-    // `hitman` is the retired id of the merged card — a save on record as the
-    // old Hitman preset IS this character now (origins.js's alias re-stamps
-    // the ledger itself on the first apply).
-    if (p && p.version === 2 && p.originPlayed && (p.origin === "contract" || p.origin === "hitman")) {
-      g.cityOrigin = "contract";
-      if (CBZ.setCityOrigin) CBZ.setCityOrigin("contract");   // picker sync only — no "picked" intent
-    }
-  })();
   // A campaign prison chapter ends at the title screen (death, quit) — release
   // the escape-mode ownership stamp there so the player's next standalone
   // Prison Escape run is the pure escape game, never a warden beat.

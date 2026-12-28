@@ -323,14 +323,8 @@
     // Returning player with a saved lastPos for the SAME origin (not switching
     // to a different story card, and not explicitly picking a Pilot aircraft):
     // boot directly at their saved coordinates.
-    try {
-      const w = game.cityWorld || (CBZ.cityWorldEnsure && CBZ.cityWorldEnsure());
-      const pilotChoseJet = picked === "pilot" && !!(game.cityOriginPicked || game.cityOriginPlanePicked);
-      const sameOrigin = !pilotChoseJet && (!game.cityOriginPicked || !w || !w.origin || w.origin === picked);
-      if (w && sameOrigin && w.originPlayed && w.lastPos && Number.isFinite(w.lastPos.x) && Number.isFinite(w.lastPos.z)) {
-        return { x: w.lastPos.x, z: w.lastPos.z };
-      }
-    } catch (e) {}
+    const saved = CBZ.cityContinuePoint?.(game);
+    if (saved) return { x: saved.x, y: Number.isFinite(saved.y) ? saved.y : 0, z: saved.z, resume: true };
     const gov = CBZ.frontier && CBZ.frontier.government;                       // (another map, another place for the same house)
     if (picked === "president" && gov) return { x: gov.execmansion[0], z: gov.execmansion[1] };
     if (picked === "president" && SL.estate) return { x: SL.estate.x, z: SL.estate.z };
@@ -908,6 +902,7 @@
      Another choice, and that corner is built then, as ever. */
   function address() {
     const boot = resolveBootStreamOrigin(g), C = CBZ.CITY || { center: { x: 0, z: -700 } };
+    if (boot.resume) return boot;
     let at = { x: boot.x, y: 0, z: boot.z };
     if (boot.x === C.center.x && boot.z === C.center.z && !g.escapedConvict && CBZ.cityOriginWhere) {      // (no place of its own in there: the address)
       try { at = CBZ.cityOriginWhere(g.cityOrigin || "exec") || at; } catch (e) { console.error("[origin where]", e); }
@@ -1214,7 +1209,11 @@
           placedAtGate = true;
         }
       }
-      if (!placedAtGate) {
+      // Skip the whole roof scan for an existing character. It sorted every
+      // building and searched for a walkable point just to throw it away.
+      const here = CBZ.cityContinuePoint?.(game);
+      if (here) P.pos.set(here.x, Number.isFinite(here.y) ? here.y : 0, here.z);
+      else if (!placedAtGate) {
         if (airportSpawn) P.pos.set(airportSpawn.x, airportSpawn.y || 0, airportSpawn.z);
         else {
           const roof = pickSpawnRoof(game.cash || 0);
@@ -1249,11 +1248,9 @@
       // The player rig has just been rebuilt and the death reset strips it.
       if (game.cityWorld?.wornArmor) CBZ.cityArmorLoad?.(game.cityWorld.wornArmor);
       // ORIGIN: grants + ledger selection land here. The legacy one-time scene
-      // may temporarily reposition a fresh character, and a returning one may
-      // restore lastPos; the explicit airport preference is reapplied below and
-      // cancels only that origin staging. Campaign missions wrap reset later and
-      // can still own authored positions. Without a configured preference, the
-      // original intro/return behavior remains intact.
+      // may temporarily reposition a fresh character. An existing character
+      // keeps the place they saved. Campaign missions wrap reset later and
+      // can still own authored positions.
       const originResult = CBZ.cityOriginApply ? CBZ.cityOriginApply(game) : null;
       // JAILBREAK OVERRIDE-GUARD: cityOriginApply above RE-POSITIONS the player
       // and may rewind the manhunt from its persistent ledger. Re-assert the
@@ -1290,16 +1287,15 @@
       // required set-piece position such as the prologue helipad.
       const introLive = !!(originResult && originResult.introActive);
       let airportPlaced = false;
-      if (airportSpawn && !introLive && !placedAtGate) {
+      const resume = originResult?.resume;
+      if (airportSpawn && !introLive && !placedAtGate && !resume) {
         airportPlaced = placePreferredCitySpawn(A, true);
       }
       // The view is the hands' call (systems/fpsmode.js CBZ.viewForHands):
       // a drawn gun starts you in first person, empty hands in third.
       // FACE THE STREET. An authored origin scene sets its own staged facing
-      // and an explicit airport anchor carries its own yaw; every other start
-      // (rooftop, restored returning character, legacy adoption) looks down
-      // the most open direction instead of whatever it happened to face.
-      if (!campaignMode && !introLive && !airportPlaced && CBZ.cityFaceOpen) CBZ.cityFaceOpen(P);
+      // and an airport anchor or a saved view already carries its own yaw.
+      if (!campaignMode && !introLive && !airportPlaced && !Number.isFinite(resume?.yaw)) CBZ.cityFaceOpen?.(P);
       // Guns ride HOLSTERED on a sandbox start: you own what your story or
       // your save gave you, but you walk into the city with empty hands, so a
       // stray click is a punch and cops do not see a drawn weapon. A number
@@ -1322,6 +1318,7 @@
       if (CBZ.slice && CBZ.slice.stream && CBZ.streamTick) {
         try { while (!CBZ.streamTick(true, 60)) yield; } catch (e) { console.error("[stream first tick]", e); }
       }
+      if (resume && (!CBZ.slice || CBZ.slice.stream)) CBZ.cityContinueSettle?.(originResult);
       // the spawned run (peds, traffic, the first streamed tick): its new
       // programs link now, not inside the first frame (core/fxwarm.js)
       if (CBZ.shaderQueueWorld) { try { CBZ.shaderQueueWorld(); } catch (e) { console.error("[shader queue]", e); } }

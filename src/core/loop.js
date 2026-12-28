@@ -282,6 +282,12 @@
     const gl = cardGL(); if (gl) try { cardFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); } catch (e) { cardFence = null; }
   }
 
+  // A partial first update has nothing to present. Yield to the browser
+  // between slices without blocking simulation on the loader's compositor.
+  function nextBuildTurn() {
+    if (document.hidden) schedule();
+    else setTimeout(function () { loop(performance.now()); }, 0);
+  }
   function loop(t, simOnly) {
     let displayGap = 0;
     if (!simOnly && bridged) {
@@ -312,7 +318,7 @@
        ?cfg_RENDER_FRAMES=0 the pump is a timer (see schedule()), so a stub of
        rAF no longer stops anything. This flag stops the loop whatever pumps
        it. Flip it back off and live time resumes mid-run. */
-    if (CBZ.loopHold) { last = t; schedule(); return; }
+    if (CBZ.loopHold || CBZ.cardWarming) { last = t; schedule(); return; }
     /* THE LAST WAIT BEHIND THE CARD (systems/state.js): everything stands, only programs
        are still with the driver. The day does not go on unseen meanwhile: the picture is
        drawn again as it is, until nothing in it is left out. */
@@ -374,15 +380,14 @@
     CBZ._matrixOwnStamp = (CBZ._matrixOwnStamp || 0) + 1;
     if (CBZ.cardUp === 1 && g.state === "playing" && !(CBZ.fixedStep && CBZ.fixedStep.on())) {      // (1: up, and no frame seen yet)
       // (the people first, all of them, and nothing else: city/peds.js citySpawnWork)
-      if (!first && CBZ.citySpawnWork && CBZ.citySpawnBusy && CBZ.citySpawnBusy()) { CBZ.citySpawnWork(TURN_MS); schedule(); return; }
+      if (!first && CBZ.citySpawnWork && CBZ.citySpawnBusy && CBZ.citySpawnBusy()) { CBZ.citySpawnWork(TURN_MS); nextBuildTurn(); return; }
       if (!first) { first = { n: ++firsts, dt: dt }; g.elapsed += dt; }
       // (into a room, on a computer: in one go. Between two turns the page waits for the card's own picture, a fifth of a second when the graphics are busy, and there were fourteen)
       const until = CBZ.net && CBZ.net.active && CBZ.net.players.size && !CBZ.isMobileDevice ? Infinity : work0 + TURN_MS;
       if (!inTurn(CBZ.updaters, until, first.dt) || !inTurn(CBZ.always, until, first.dt)) {
         // No draw between pieces. Yield for input and packets without waiting
         // for the GPU to present a loading card before each piece on phones.
-        if (CBZ.net && CBZ.net.active && CBZ.isMobileDevice) setTimeout(function () { loop(performance.now()); }, 0);
-        else schedule();
+        nextBuildTurn();
         return;
       }
       first = null; CBZ.cardUp = 2;
@@ -476,6 +481,24 @@
     CBZ.frameWorkMs = performance.now() - work0;
     schedule();
   }
+  // Offscreen feeds and scopes render directly. Only the player's view
+  // refreshes the water mirror and, when needed, resolves light and focus.
+  let mirrorFailed = false, cityView = false;
+  function drawWorld() {
+    if (CBZ.game?.mode === "city" && CBZ.game.state === "playing") {
+      cityView = true;
+      if (!mirrorFailed && CBZ.waterPlanar) {
+        try { CBZ.waterPlanar.update(); }
+        catch (err) { mirrorFailed = true; console.warn("[water mirror]", err); }
+      }
+      if (CBZ.cityOptics?.draw()) return;
+    } else if (cityView && CBZ.game?.mode !== "city") {
+      CBZ.cityOptics?.release();
+      CBZ.waterPlanar?.dispose();
+      cityView = false;
+    }
+    CBZ.renderer.render(CBZ.scene, CBZ.camera);
+  }
   function draw() {
     const drawing = !CBZ.CONFIG || CBZ.CONFIG.RENDER_FRAMES !== false;
     // CBZ.drawHeld: a page drawn OVER this one owns the screen (city/
@@ -486,7 +509,7 @@
     // inside render froze the game for good. Logged once per message.
     cardFree = false;
     if (drawing && !CBZ.drawHeld) {
-      try { CBZ.renderer.render(CBZ.scene, CBZ.camera); CBZ.captureNewsFrame?.(); }
+      try { drawWorld(); CBZ.captureNewsFrame?.(); }
       catch (err) {
         const m = String(err && err.message || err);
         if (!renderErrSeen[m]) { renderErrSeen[m] = true; console.error("[render] " + m + "\n" + (err && err.stack || "")); }
@@ -560,7 +583,7 @@
     // FOR A LINK); a picture waits for it, as every frame used to.
     const r = CBZ.renderer, held = r.cbzDeferUnlinked;
     r.cbzDeferUnlinked = false;
-    try { r.render(CBZ.scene, CBZ.camera); return true; }
+    try { drawWorld(); return true; }
     catch (e) { console.error("[renderFrame]", e); return false; }
     finally { r.cbzDeferUnlinked = held; }
   };

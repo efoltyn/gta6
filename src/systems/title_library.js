@@ -227,6 +227,7 @@
       title.removeEventListener("click", hold, true); title.removeEventListener("pointerup", hold, true);
       const all = early; early = null; since = performance.now();
       all.forEach(function (b) { if (b.isConnected) b.click(); });
+      if (waiting && ready()) { latch(false); press(); }
     }, { once: true });
   }
 

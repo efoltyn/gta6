@@ -46,7 +46,9 @@ const patches = {};
 {
   const f = read("src/city/fitout.js"), a = f.indexOf("  const FIT_NOISE ="), b = f.indexOf("  function fitShader(", a), c = f.indexOf("\n  }", b), ctx = vm.createContext({ CBZ: {}, Float32Array });
   vm.runInContext(f.slice(a, c + 4) + "\n;globalThis.fitShader = fitShader; globalThis.glowShader = glowShader; globalThis.lampShader = lampShader;", ctx);
-  const g = read("src/city/interiorlight.js"), d = g.indexOf("  var U_GLOW = {"), e = g.indexOf("  function roomShader(", d), h = g.indexOf("\n  }\n", e), c2 = vm.createContext({ THREE });
+  const g = read("src/city/interiorlight.js"), d = g.indexOf("  var U_GLOW = {"), e = g.indexOf("  function roomShader(", d), h = g.indexOf("\n  }\n", e), c2 = vm.createContext({ THREE, CBZ: { isMobileDevice:true } });
+  const veil = g.slice(g.indexOf("  var PHONE ="),g.indexOf("  // how far off a house"));
+  vm.runInContext(veil + g.match(/  var U_VEIL = .*;/)[0], c2);
   vm.runInContext(g.slice(d, h + 4) + "\n;globalThis.roomShader = roomShader;", c2);
   const m = { userData: { uLit: { value: 1 }, uWarm: { value: 1 } } };
   // the painted city's facade (city/metro_fabric.js), and the dots its windows become (core/lodlights.js)

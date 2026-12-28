@@ -3890,7 +3890,7 @@
     if (top && open) out.push({ id: "fold-open", label: liveFolders() > 1 ? "Folders " + liveFolders() : "Folder", run: function () { openFolder(topFolder()); } });
     if (!M.ringing && seated() && waitingCalls().length > 0) out.push({ id: "phone-call", label: "Call back", run: placeCall });
     // from his chair: the list of everybody he can have brought in here
-    if (!M.ringing && seated() && CBZ.phoneOpen && MT() && open) out.push({ id: "send-for", label: "Send for", run: function () { try { CBZ.phoneOpen("calls"); } catch (e) {} } });
+    if (!M.ringing && seated() && CBZ.phoneOpen && MT() && open) out.push({ id: "send-for", label: "Invite", run: function () { try { CBZ.phoneOpen("calls", { invite: true }); } catch (e) {} } });
     return out;
   }
   CBZ.presidentOffice = {

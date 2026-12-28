@@ -56,7 +56,7 @@
   // What no builder asks for any more goes off the player's disk (each start read all of it into memory, for good): the
   // mountains as they were before 2026-12-27. And the mountains of the other map stay on the disk.
   const GONE = /^(mount-mercy|mercy-axes|greater-(axes|range)|snow-belt-\d+)$/;
-  const elsewhere = function (key) { return CBZ.FRONTIER ? /^mercy-/.test(key) : /^frontier-/.test(key); };
+  const elsewhere = function (key) { return CBZ.FRONTIER ? /^(mercy-|continent-|city-beach$|terrain-backdrop$)/.test(key) : /^frontier-/.test(key); };
   const stats = { log: [], loaded: 0, hits: 0, misses: 0, puts: 0, ready: false, ms: 0, bytes: 0, err: null, shipHits: 0, ship: { state: "off" } };
   CBZ.bakeStats = stats;
 
@@ -144,12 +144,29 @@
      scripts (TERRAIN_FILES) read are in the key; tools/ship-bakes.mjs --check names
      a switch those scripts read that is in none of them. */
   const GROUND_CFG = /^(AERIAL|ALPINE|BIOME|CITY_(CONTINENT|RIVER|GROUND|BEACH|LAYOUT|PLAN|HIGHWAY)|CONTINENT|DESERT|FOREST|GFX_SURFACE|HIGHWAY|MAP|MOUNT|RIVER|ROCK|SCENERY|SEA|SETTLEMENTS?|SNOW|SOLID|SURV_SHARED|TERRAIN|TREES?|WATER|WEATHER_GROUND|WILD|WORLD)(_|$)/;
+  // The shipped city bakes come from index.html. The portal omits
+  // disasters.js, which in that graph registers three defaults immediately
+  // before water_spec.js in the filtered key. Restore those 81 bytes only
+  // in the signature. Explicit settings still participate in their own order.
+  function groundConfig(config) {
+    const out = {};
+    for (const k of Object.keys(config)) {
+      if (!GROUND_CFG.test(k)) continue;
+      if (k === "WATER_V2" && !CBZ.FRONTIER) {
+        if (!("SURV_SHARED_WATER" in config)) out.SURV_SHARED_WATER = true;
+        if (!("SURV_SHARED_WEATHER" in config)) out.SURV_SHARED_WEATHER = true;
+        if (!("SURV_SHARED_STRUCTURE" in config)) out.SURV_SHARED_STRUCTURE = true;
+      }
+      out[k] = config[k];
+    }
+    return out;
+  }
   // a compact, order-sensitive fingerprint of plain data (regions, bodies)
   CBZ.bakeHash = function (v) {
     let h = 2166136261 >>> 0;
     const str = typeof v === "string" ? v : JSON.stringify(v, function (k, x) {
       if (k && k.charCodeAt(0) === 95) return undefined;          // _caches are not inputs
-      if (k && this === CBZ.CONFIG && !GROUND_CFG.test(k)) return undefined;
+      if (x && x === CBZ.CONFIG) return groundConfig(x);
       if (x && (x.isObject3D || x.isMaterial || x.isBufferGeometry)) return undefined;
       return typeof x === "number" ? Math.round(x * 1000) / 1000 : x;
     }) || "";
@@ -268,7 +285,9 @@
                            tighter (the generator keeps whichever is smaller).
      The json is a few KB; the binary is fetched only when IndexedDB does not
      already hold every one of its records. */
-  const SHIP_ON = !OFF && mode !== "fresh" && !(CBZ.CONFIG && CBZ.CONFIG.SHIPPED_BAKES === false)
+  // The shipped plate, woods, Mt Mercy and backdrop belong to Gang City.
+  // Frontier builds a different range and survey and keeps those in IndexedDB.
+  const SHIP_ON = !CBZ.FRONTIER && !OFF && mode !== "fresh" && !(CBZ.CONFIG && CBZ.CONFIG.SHIPPED_BAKES === false)
     && typeof fetch === "function" && typeof Response === "function" && typeof DecompressionStream === "function";
   const SS = stats.ship;
   SS.state = SHIP_ON ? "idle" : "off";
@@ -425,7 +444,12 @@
      path awaits it before the city build. Starts the download if the page
      did not open on the city. */
   CBZ.bakeShipReady = function (capMs) {
-    if (!SHIP_ON) return Promise.resolve(false);
+    if (!SHIP_ON) {
+      // Even an immediate Continue can reuse local terrain. Never wait on a
+      // blocked IndexedDB upgrade or a browser with storage disabled.
+      if (CBZ.FRONTIER && !stats.ready) return Promise.race([idbDone, new Promise(r => setTimeout(r, 200))]);
+      return Promise.resolve(false);
+    }
     const p = shipStart();
     if (!shipBusy()) return p;
     const cap = capMs != null ? capMs : (+(CBZ.CONFIG && CBZ.CONFIG.SHIPPED_BAKES_WAIT_MS) || 10000);

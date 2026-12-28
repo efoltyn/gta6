@@ -2962,7 +2962,8 @@
     if (el !== _crossOf) { _crossOf = el; _crossAt = _crossSize = ""; }
     const size = Math.round(px) + "px";
     if (size !== _crossSize) { el.style.width = el.style.height = size; _crossSize = size; }
-    const at = "translate3d(" + ((xPct - 50) * window.innerWidth / 100).toFixed(1) + "px," + ((yPct - 50) * window.innerHeight / 100).toFixed(1) + "px,0) translate(-50%,-50%)";
+    const at = xPct === 50 && yPct === 50 ? "translate3d(0px,0px,0) translate(-50%,-50%)"
+      : "translate3d(" + ((xPct - 50) * window.innerWidth / 100).toFixed(1) + "px," + ((yPct - 50) * window.innerHeight / 100).toFixed(1) + "px,0) translate(-50%,-50%)";
     if (at !== _crossAt) { el.style.transform = at; _crossAt = at; }
   }
   function ammoHudEl() {
@@ -2979,7 +2980,7 @@
   let _retFrame = 0, _retLastYaw = 1e9, _retLastPitch = 1e9, _retLastX = 1e9, _retLastY = 1e9, _retLastZ = 1e9;
   let _retLastW = -1, _retLastArmed = null, _retLastAim = null, _retLastShow = null;
   let _retLastAimHit = false, _retLastMuzDmg = false, _retLastBlocked = false, _retLastTarget = "";
-  let _retLastProt = false, _retLastSX = 50, _retLastSY = 50;
+  let _retLastProt = false;
   /* WHETHER THE RETICLE SHOWS — the one answer, asked by the per-frame pass
      and by the eye toggle (setActive). Not on a parachute's risers, not on an
      animal, not in cuffs, not down the sights (the sight on the gun IS the
@@ -3471,7 +3472,7 @@
   // ---- VEHICLE/AIRCRAFT OCCUPANTS as aim candidates ------------------------
   // OWNER: "if there's a person in a helicopter, autoscoping should scope for
   // the person in that helicopter, just like it works for a person in front of
-  // me." The acquire stack (assist spheres, hot crosshair, CBZ.aimedActor
+  // me." The acquire stack (hit spheres, hot crosshair, CBZ.aimedActor
   // consumers) only scanned ON-FOOT lists, so people seated inside vehicles /
   // aircraft were invisible to it even when you could SEE them through the
   // real glass. Two halves, one flag:
@@ -3495,40 +3496,9 @@
   // aim_dossier's person filter skips it instead of pinning UI to a proxy.
   const occPilot = { kind: "pilot", occupant: true, name: "Pilot", pos: new THREE.Vector3() };
 
-  // ---- AIM ASSIST IS FOR TARGETS, AND A CHILD IS NOT ONE -------------------
-  // systems/childsafe.js already refuses every DAMAGE path to a child (its
-  // wraps plus the hp seal). Its own OPEN census names the one surface it
-  // structurally could not reach from outside this file, verbatim:
-  //   "src/systems/fpsmode.js findActorHit — module-private (not on CBZ), so it
-  //    cannot be wrapped. A child stays an acquirable bullet target and still
-  //    receives head/body aim-assist radii; the DAMAGE is refused (the seal)
-  //    but the crosshair still snaps."
-  //
-  // That combination is the worst possible state and it is exactly what the
-  // owner is seeing: the gun PULLS onto a kid, the reticle goes hot, and then
-  // nothing happens. Three separate surfaces do the pulling; all three close
-  // on this one predicate:
-  //   • the ASSIST SPHERES below — the inflated head/body radii that turn a
-  //     near-miss into a hit. A protected actor is tested against the weapon's
-  //     RAW silhouette instead, so nothing is magnetic about them.
-  //   • the SOFT AIM-LOCK (lockValid, further down) — the one that physically
-  //     writes cam.yaw / cam.pitch. A child is never a candidate, and a lock
-  //     already held releases the moment its record reads protected.
-  //   • the HOT reticle — a crosshair that goes red over somebody no weapon in
-  //     the game can hurt is the HUD telling a lie.
-  //
-  // WHAT IS DELIBERATELY *NOT* CHANGED — and this is why the census's suggested
-  // `continue` was not the fix: the bullet stays PHYSICAL. The actor is still
-  // scanned, so a round still stops on a real body, the impact still lands, and
-  // childsafe's veto still flinches and flees them — which is that file's own
-  // stated design ("The shot still cracks, the impact FX still land"). Skipping
-  // the actor outright would make every child a ghost you fire through, and
-  // would be a change to damage/occlusion, which this is not.
-  //
-  // Never cached: crowd pooling recycles ped records, so the predicate is
-  // re-asked every test (childsafe.js's obligation 2). Feature-detected, so
-  // this file is unchanged when childsafe.js is absent.
-  // One-line revert: CBZ.CONFIG.AIM_CHILD_NO_ASSIST = false.
+  // Shots use only the weapon's hit volumes. Contact weapons keep their
+  // wider swing, but never extend it onto a protected actor. Check the live
+  // actor again for the HUD because pooled records can change identity.
   if (CBZ.CONFIG.AIM_CHILD_NO_ASSIST == null) CBZ.CONFIG.AIM_CHILD_NO_ASSIST = true;
   let aimChildSkips = 0;                       // telemetry: assists denied (childSafeStats' sibling)
   function childUnaided(a) {
@@ -3547,6 +3517,7 @@
     if (!list) return;
     const origin = _ahOrigin, dir = _ahDir, maxT = _ahMaxT;
     const hrRaw = _ahHrRaw, brRaw = _ahBrRaw, hrA = _ahHrA, brA = _ahBrA, strip = _ahStrip;
+    const swing = hrA > hrRaw;
     for (let i = 0; i < list.length; i++) {
       const a = list[i];
       if (!a || a.dead || a.escaped || !a.group) continue;
@@ -3573,17 +3544,7 @@
         if (ld0 >= 0 && ld0 < _ahBestDist) { _ahBestActor = a; _ahBestDist = ld0; _ahBestHead = _corpseHead; _ahBestOcc = false; }
         continue;
       }
-      // per-actor radii: a protected actor gets the bare silhouette, so only
-      // a literal ray through the real body registers. (See the block above.)
-      // PERF (exact, and the predicate is still never cached): the bare radii
-      // are strictly CONTAINED in the assisted ones, so an actor the ray
-      // misses at ASSISTED size is missed at bare size too — the protection
-      // question only needs asking for an actor the ray could actually
-      // touch. The standing branch below tests assisted spheres first and
-      // asks childUnaided() only on a potential hit; the two seated branches
-      // (rare) ask it up front as before. This took the predicate from ~630
-      // calls/frame (every ped, every frame, from the hot reticle) to ~hits.
-      let bare = false, hr = hrA, br = brA;
+      let hr = hrA, br = brA;
       // a body ATTACHED in a seat is tested at its real seated head (the
       // branch below) whether or not the renderer culled it this frame; the
       // hidden-body car stack (fixed sedan heights) is for riders with no rig.
@@ -3596,8 +3557,7 @@
         if (car.bulletproof) continue;               // armoured glass: the panel takes it (city/los.js)
         // an invisible ped is USUALLY just culled, so the protection question
         // is asked only after the occupant checks prove there is a target here
-        bare = childUnaided(a);
-        if (bare) { aimChildSkips++; hr = hrRaw; br = brRaw; }
+        if (swing && childUnaided(a)) { aimChildSkips++; hr = hrRaw; br = brRaw; }
         const cy = car.pos.y || 0;
         // refresh the rider's dead-while-driving pos so anything reading it
         // (overhead tags, map dots) points at the car, not the sidewalk spot
@@ -3622,8 +3582,7 @@
         if (a.inCar && a.inCar.bulletproof && !a.inCar.dead) continue;   // armoured glass (city/los.js)
         const ap = a.pos;
         if (!ap) continue;
-        bare = childUnaided(a);
-        if (bare) { aimChildSkips++; hr = hrRaw; br = brRaw; }
+        if (swing && childUnaided(a)) { aimChildSkips++; hr = hrRaw; br = brRaw; }
         let hx = ap.x, hy = ap.y + 0.95, hz = ap.z;   // fallback: seated head guess
         const hm = a.char && a.char.head;
         if (hm && hm.getWorldPosition) { hm.getWorldPosition(occPoint); hx = occPoint.x; hy = occPoint.y; hz = occPoint.z; }
@@ -3638,7 +3597,7 @@
       }
       // AN ANIMAL IS ITS MESH (city/animal_body.js): not the human sphere
       // stack, which put a rabbit's "body" a metre above it. A round lands on
-      // the drawn, posed body; the reticle asks the measured box (+assist).
+      // the drawn, posed body. The reticle asks the measured box.
       if (a.animal && CBZ.animalBody) {
         const ah = CBZ.animalBody.ray(a, origin, dir, _ahBestDist, !!_ahResolve, _ahResolve ? 0 : (brA - brRaw));
         if (ah !== undefined) {
@@ -3651,7 +3610,6 @@
       // on his hip or in a roll; the chest is most of the way up to it)
       const off = a._hitY > 0, HY = off ? a._hitY : HEAD_Y, TY = off ? a._hitY * 0.64 : TORSO_Y;
       const HX = off ? gp.x + a._hitX : gp.x, HZ = off ? gp.z + a._hitZ : gp.z, TX = off ? gp.x + a._hitX * 0.6 : gp.x, TZ = off ? gp.z + a._hitZ * 0.6 : gp.z;
-      // ASSISTED-radius pre-pass (superset of the bare spheres — see above)
       // (or on a knee, bent down, leaning out, flat: entities/soldier.js. His head is where it is
       // drawn, and there is nothing in the air above it)
       let tx = TX, tz = TZ, hY = gy + HY, tY = gy + TY, lY = gy + LEG_Y, hX = HX, hZ = HZ;
@@ -3663,7 +3621,7 @@
       let td = sphereEntry(origin, dir, tx, tY, tz, brA, maxT);
       let ld = sphereEntry(origin, dir, gp.x, lY, gp.z, brA * 0.82, maxT);
       if (!((hd >= 0 && hd < _ahBestDist) || (td >= 0 && td < _ahBestDist) || (ld >= 0 && ld < _ahBestDist))) continue;
-      if (childUnaided(a)) {
+      if (swing && childUnaided(a)) {
         aimChildSkips++;
         // protected: re-test at the bare silhouette — only a literal hit counts
         hd = sphereEntry(origin, dir, hX, hY, hZ, hrRaw, maxT);
@@ -3681,12 +3639,13 @@
   // crowd member it strikes becomes a real body on this call (crowdstore
   // realize) and the round lands on that rig like on anyone
   function findActorHit(origin, dir, maxT, w, resolve, outRes) {
-    // generous-but-fair aim assist (bigger from the third-person shoulder cam)
-    const headAssist = shoulderActive() ? 0.22 : (fps.active ? 0.13 : 0);
-    const bodyAssist = shoulderActive() ? 0.40 : (fps.active ? 0.16 : 0);
     const hrRaw = (w.headRadius || 0.33), brRaw = (w.bodyRadius || BODY_R);
-    const hrA = hrRaw + headAssist;            // the ASSISTED radii — everyone but a child
-    const brA = brRaw + bodyAssist;
+    // Switching views must not turn a near miss into a hit. Only an actual
+    // melee swing has lateral reach beyond the weapon's ray.
+    const shoulderSwing = w.melee && shoulderActive();
+    const eyeSwing = w.melee && fps.active;
+    const hrA = hrRaw + (shoulderSwing ? 0.22 : eyeSwing ? 0.13 : 0);
+    const brA = brRaw + (shoulderSwing ? 0.40 : eyeSwing ? 0.16 : 0);
     // All on-foot hit spheres share the same horizontal centre. The downed
     // test also starts with a 2.4 m sphere at that centre. Reject obvious
     // misses using distance to the ray's ground projection before inspecting
@@ -4189,7 +4148,7 @@
     const p = CBZ.player;
     if (isSh) eye.copy(CBZ.camera.position);
     else inCabin(eye.set(p.pos.x, p.pos.y + eyeHeight(p), p.pos.z), p.pos);
-    const w = isArmed ? weapon() : { range: maxRange, bodyRadius: BODY_R, headRadius: 0.32 };
+    const w = isArmed ? weapon() : { melee: true, range: maxRange, bodyRadius: BODY_R, headRadius: 0.32 };
     const wall = wallDistance(eye, fwd, maxRange);
     const lim = wall ? Math.max(0.1, wall.distance - 0.04) : maxRange;
     let hit = findActorHit(eye, fwd, lim, w, false, _ahAimRes);
@@ -5553,11 +5512,8 @@
       // the new one — together a rocket lands ON whatever it's pointed at, near or
       // far, and the big blast radius does the rest.
       // ARMING (ARM_M, by the flight code): a body or a car inside the arming
-      // distance does not set the round off. The shoulder cam's aim assist
-      // widens every man to a ~1 m sphere, so the inmate at your elbow used to
-      // "catch" the rocket at 0.1 m and the old MIN_DET then planted the blast
-      // 4 m out anyway. A WALL is honest at any range: fire point-blank into
-      // one and it goes off THERE, on you. MIN_DET used to push that blast 4 m
+      // distance does not set the round off. A wall is solid at any range:
+      // fire into one and it goes off there. MIN_DET used to push that blast 4 m
       // down the line, i.e. through the wall and out the far side.
       const bodyHit = (hit.actor || hit.seat || hit.car || hit.aircraft || hit.civilAircraft || hit.lightAir) && hit.dist >= ARM_M;
       let detT = (hit.wall || bodyHit) && hit.dist ? Math.max(MIN_DET, hit.dist) : FAR;
@@ -6115,8 +6071,7 @@
       // first person keeps looking where you were looking — the orbit used to
       // inherit whatever stale cam.pitch was left over (often the steep spawn
       // value), which armed-3PS turned into a sky/ceiling stare.
-      // SIGN: fps.fp is UP-positive, cam.pitch is DOWN-positive (this file
-      // already says so twice — at aimForward and at applyAimLock). Copying
+      // SIGN: fps.fp is UP-positive, cam.pitch is DOWN-positive. Copying
       // fps.fp straight across FLIPPED your view vertically on every [V]: leave
       // first person looking up at a roof and the orbit swung above you and
       // stared at the pavement. Negate, and clamp in the orbit's own sense
@@ -6490,94 +6445,6 @@
     }
     lastElapsed = el;
   }
-
-  // ---- SOFT AIM-LOCK (GTA-style, on-foot) ----------------------------------
-  // When you aim down sights — even without a scope — the reticle eases onto the
-  // nearest target in a forward cone and tracks it. Modeled on the vehicle
-  // homing acquisition (cone-dot score + nearest), but instead of steering a
-  // projectile it nudges cam.yaw / pitch, so the muzzle ray (and the bullet)
-  // follow for free. One-line revert: CBZ.CONFIG.AIM_LOCK_ASSIST = false.
-  if (CBZ.CONFIG.AIM_LOCK_ASSIST == null) CBZ.CONFIG.AIM_LOCK_ASSIST = true;
-  let lockTarget = null, lockScanT = 0;
-  const _lockEye = new THREE.Vector3(), _lockDir = new THREE.Vector3(), _lockRay = new THREE.Vector3();
-  const _lockCands = [];
-  // A CHILD IS NEVER A LOCK CANDIDATE (AIM_CHILD_NO_ASSIST). This is the
-  // surface that literally moves the camera onto a target, so it is the one the
-  // owner means by "the crosshair snaps to them". Putting the test in
-  // lockValid — not in pickLockActor — closes BOTH ends at once: the acquire
-  // never picks a child, AND applyAimLock re-runs lockValid on the held target
-  // every frame, so a lock releases instantly if a record becomes protected
-  // (crowd pooling recycles ped records; nothing here may be cached).
-  function lockValid(a) { return a && !a.dead && (a.ko || 0) <= 0 && !a.escaped && a.group && a.group.visible !== false && !childUnaided(a); }
-  // the middle of him: lower on a man who is down on a knee or folded behind something
-  function midY(a) { const gy = a.group.position.y || 0, ch = a.char; return ch && ch.head && CBZ.soldier && CBZ.soldier.folded(ch) ? gy + Math.max(0.2, ch.head.matrixWorld.elements[13] - gy) * 0.62 : gy + TORSO_Y; }
-  function pickLockActor(eye, fwd, range, coneCos) {
-    _lockCands.length = 0;
-    const consider = function (list) {
-      if (!list) return;
-      for (let i = 0; i < list.length; i++) {
-        const a = list[i];
-        if (!lockValid(a)) continue;
-        const gp = a.group.position;
-        const tx = gp.x - eye.x, ty = midY(a) - eye.y, tz = gp.z - eye.z;
-        const dist = Math.hypot(tx, ty, tz); if (dist < 0.6 || dist > range) continue;
-        const dot = (tx * fwd.x + ty * fwd.y + tz * fwd.z) / dist;
-        if (dot < coneCos) continue;                       // outside the acquire cone
-        _lockCands.push({ a: a, dist: dist, nx: tx / dist, ny: ty / dist, nz: tz / dist,
-          score: (1 - dot) * 8 + (dist / range) * 0.08 }); // most on-axis wins, nearness breaks ties
-      }
-    };
-    consider(CBZ.cityPeds); consider(CBZ.cityCops); if (CBZ.cityMedics) consider(CBZ.cityMedics);
-    _lockCands.sort(function (p, q) { return p.score - q.score; });
-    // Best-first, first candidate with a clear line of sight wins — the same
-    // no-lock-through-walls contract as the rocket acquisition above. Capped
-    // raycasts (rescans run at 10Hz, so keep the per-tick cost bounded).
-    for (let i = 0; i < _lockCands.length && i < 4; i++) {
-      const c = _lockCands[i];
-      _lockRay.set(c.nx, c.ny, c.nz);
-      const cover = wallDistance(eye, _lockRay, c.dist);
-      if (cover && cover.distance < c.dist - 1.2) continue;   // behind a wall
-      return c.a;
-    }
-    return null;
-  }
-  // Ease the live aim toward the locked target's chest. Corrects against the
-  // ACTUAL aim direction, so it works identically in FPS and 3rd-person shoulder
-  // (both map an increasing cam.yaw to an increasing atan2(x,z) heading).
-  function applyAimLock(dt) {
-    if (CBZ.CONFIG.AIM_LOCK_ASSIST === false || !armed() || !CBZ.camera || !(CBZ.isADS && CBZ.isADS())) { lockTarget = null; return; }
-    aimForward(_lockDir);
-    CBZ.camera.getWorldPosition(_lockEye);
-    lockScanT -= dt;
-    if (!lockValid(lockTarget) || lockScanT <= 0) {
-      lockScanT = 0.1;
-      // The pick embeds the occlusion test, so re-running it every tick also
-      // BREAKS the lock when the held target ducks behind cover — no tracking
-      // people through walls (matches the dossier's aim contract).
-      lockTarget = pickLockActor(_lockEye, _lockDir, 55, Math.cos(0.45));   // ~26° cone, 55m
-    }
-    if (!lockValid(lockTarget)) return;
-    const gp = lockTarget.group.position;
-    const dx = gp.x - _lockEye.x, dy = midY(lockTarget) - _lockEye.y, dz = gp.z - _lockEye.z;
-    const dlen = Math.hypot(dx, dy, dz) || 1;
-    let dHead = Math.atan2(dx / dlen, dz / dlen) - Math.atan2(_lockDir.x, _lockDir.z);
-    while (dHead > Math.PI) dHead -= 2 * Math.PI; while (dHead < -Math.PI) dHead += 2 * Math.PI;
-    const dPitch = Math.asin(Math.max(-1, Math.min(1, dy / dlen))) - Math.asin(Math.max(-1, Math.min(1, _lockDir.y)));
-    const k = 1 - Math.pow(0.02, dt);                     // smooth ~fast settle onto target
-    if (CBZ.cam) CBZ.cam.yaw += dHead * k;
-    if (fps.active) fps.fp = Math.max(-1.3, Math.min(1.3, fps.fp + dPitch * k));
-    // CBZ.camPitchRange is the single owner of the third-person envelope, so the
-    // lock can settle onto a target as high as the view is allowed to look.
-    // SIGN (fixed 2026-08-15): dPitch is UP-positive — it is a difference of
-    // asin(y) terms — and so is fps.fp, but third-person cam.pitch is DOWN-
-    // positive (the orbit is `oy = sin(pitch)·dist`, so a positive pitch puts
-    // the lens ABOVE the pivot looking down). Adding it here drove the reticle
-    // the wrong way in every third-person soft-lock: a target above your sights
-    // pushed the aim further below them, then the lock re-measured a bigger
-    // error and pushed harder. Only the branch's sign was ever wrong.
-    else if (CBZ.cam) { const r = CBZ.camPitchRange ? CBZ.camPitchRange() : [-1.0, 0.9]; CBZ.cam.pitch = Math.max(r[0], Math.min(r[1], CBZ.cam.pitch - dPitch * k)); }
-  }
-  CBZ.aimLockTarget = function () { return lockTarget; };
 
   // ---- camera override and effects update ----
   // change-only style write: setting style.display every frame invalidates
@@ -7090,10 +6957,6 @@
     poseFpArms(dt);
     if (CBZ.fpTorchHold) CBZ.fpTorchHold(FP_TORCH_VIEW);
 
-    // SOFT AIM-LOCK: ease the reticle onto the nearest target while ADS, before
-    // the held-fire + reticle sample below read the aim — so both track the lock.
-    applyAimLock(dt);
-
     // HELD-TRIGGER auto fire — AFTER this frame's camera + viewmodel +
     // carried-gun/arm pose are final, so every round of a burst samples the
     // SAME fresh matrices a single tap does (taps fire post-render from the
@@ -7140,11 +7003,9 @@
         _retLastAim = aimHeld; _retLastShow = crossShow;
 
         const aim = aimedActor(isArmed ? w.range : MELEE, true);
-        // Project the REAL muzzle ray's nearest impact. In open space this sits
-        // at screen centre; beside a wall it shifts to expose shoulder parallax
-        // instead of promising a shot the barrel cannot physically make.
+        // The muzzle ray reports cover to the HUD. Its impact cannot drag
+        // the sight around when a person or obstacle crosses the barrel.
         let cameraHit = null, muzzleHit = null, muzzleBlocked = false;
-        let sx = 50, sy = 50;
         if (isArmed && CBZ.camera) {
           aimForward(reticleDir);
           cameraHit = resolveShot(w, reticleDir, undefined, undefined, false, _shotCam);
@@ -7163,14 +7024,7 @@
           // by something nearer than the object under the centre sight.
           muzzleBlocked = !!(cameraIdentity && muzzleIdentity !== cameraIdentity && muzzleHit &&
             muzzleHit.dist + 0.22 < intendedDistance && (muzzleHit.wall || reticleDamageable(muzzleHit)));
-          if (muzzleHit && muzzleHit.point) reticlePoint.copy(muzzleHit.point);
-          reticlePoint.project(CBZ.camera);
-          if (Number.isFinite(reticlePoint.x) && Number.isFinite(reticlePoint.y) && reticlePoint.z > -1 && reticlePoint.z < 1) {
-            sx = Math.max(4, Math.min(96, (reticlePoint.x * 0.5 + 0.5) * 100));
-            sy = Math.max(4, Math.min(96, (-reticlePoint.y * 0.5 + 0.5) * 100));
-          }
         }
-        _retLastSX = sx; _retLastSY = sy;
         _retLastBlocked = muzzleBlocked;
         _retLastTarget = reticleHitKind(muzzleHit || cameraHit);
         _retLastAimHit = !!aim;
@@ -7183,17 +7037,28 @@
         _retLastProt = childUnaided(aim && aim.actor) || childUnaided(muzzleHit && muzzleHit.actor);
       }
 
-      placeCross(cross, size, _retLastSX, _retLastSY);
-      reticleState.x = _retLastSX; reticleState.y = _retLastSY;
+      // The crosshair follows manual input only. In the optional pinned
+      // third-person view the camera and input can point different ways, so
+      // project the input direction itself, independent of target distance.
+      let sx = 50, sy = 50;
+      if (isArmed && CBZ.camera && CBZ.camAimDecoupled && CBZ.camAimDecoupled()) {
+        aimForward(reticleDir);
+        reticlePoint.copy(CBZ.camera.position).addScaledVector(reticleDir, 10).project(CBZ.camera);
+        if (reticlePoint.z > -1 && reticlePoint.z < 1) {
+          sx = Math.max(4, Math.min(96, 50 + reticlePoint.x * 50));
+          sy = Math.max(4, Math.min(96, 50 - reticlePoint.y * 50));
+        }
+      }
+      placeCross(cross, size, sx, sy);
+      reticleState.x = sx; reticleState.y = sy;
       reticleState.blocked = _retLastBlocked;
       reticleState.target = _retLastTarget;
       const hotNow = !_retLastBlocked && !_retLastProt && (_retLastAimHit || _retLastMuzDmg);
       const dryNow = isArmed && fps.ammo <= 0;
-      const lockNow = !!lockTarget;
       if (hotNow !== _crossHot) { cross.classList.toggle("hot", hotNow); _crossHot = hotNow; }
       if (_retLastBlocked !== _crossBlocked) { cross.classList.toggle("blocked", _retLastBlocked); _crossBlocked = _retLastBlocked; }
       if (dryNow !== _crossDry) { cross.classList.toggle("dry", dryNow); _crossDry = dryNow; }
-      if (lockNow !== _crossLocked) { cross.classList.toggle("locked", lockNow); _crossLocked = lockNow; }   // soft aim-lock is tracking someone
+      if (_crossLocked !== false) { cross.classList.remove("locked"); _crossLocked = false; }
     }
   });
 

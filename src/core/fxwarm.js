@@ -683,6 +683,7 @@
                                      loading card asks this).
      One ticket a program, not a mesh; an answer is asked of the driver once a frame. */
   const TICKETS = new Map();
+  CBZ.programTicketsEnabled = () => LAZY && KHR && CBZ.CONFIG?.RENDER_FRAMES !== false && CBZ.CONFIG?.SHADER_DEFER !== false;
   CBZ.programTicket = function (o) {
     const r = CBZ.renderer, sc = CBZ.scene, cam = CBZ.camera, m = o && o.material;
     if (!LAZY || !KHR || !r || !r.isWebGLRenderer || !r.properties || !sc || !cam || !m || !m.isMaterial || !o.geometry) return null;
@@ -1114,7 +1115,7 @@
            a few hundred programs is what a run holds anyway.) */
         p.usedTimes++;
         const e = { p: p, ph: ph, frame: frameNo, t: Math.round(performance.now()), set: asking && pumpSet ? pumpSet.id : "",
-          held: ph === "draw" && KHR && r.cbzDeferUnlinked === true && r.getRenderTarget() === null };
+          held: ph === "draw" && KHR && r.cbzDeferUnlinked === true && (r.getRenderTarget() === null || r.getRenderTarget().cityOpticsMain === true) };
         if (stacks) {
           e.by = String(new Error().stack || "").split("\n").slice(2, 9)
             .map(function (l) { const m = l.match(/(src\/[^:?)]+\.js)(?:\?[^:)]*)?:(\d+)/); return m ? m[1].replace("src/", "") + ":" + m[2] : ""; })

@@ -65,7 +65,21 @@
   // on a menu: the loading screen of what PLAY would load gets ready (core/loadscreen.js warm; for a game of another page the menu asks itself)
   function cardAhead() { if (CBZ.bootMeter && g.state !== "playing" && g.state !== "paused" && !(CBZ.menu && CBZ.menu.away())) CBZ.bootMeter.ahead(g.mode); }
 
+  // Continue is the normal Play action on a returning life. Only a real
+  // selection may override the active character read from the primary store.
+  function refreshContinue(sync) {
+    const b = document.getElementById("playBtn");
+    if (!b || b.getAttribute("aria-busy") === "true") return;
+    const city = g.mode === "city" && !CBZ.menu?.away?.() && !CBZ.presGame?.on;
+    const id = city && CBZ.cityContinueOrigin?.();
+    if (id && sync && !g.cityOriginPicked && !g.cityOriginPlanePicked && g.cityOrigin !== id) setOrigin(id);
+    if (id && id === g.cityOrigin && !(id === "pilot" && (g.cityOriginPlanePicked || g.cityOriginPicked))) {
+      if (b.textContent === "Play") b.textContent = "Continue";
+    } else if (b.textContent === "Continue") b.textContent = "Play";
+  }
+
   function setState(s) {
+    if (s === "title" && g.mode === "city" && (g.state === "paused" || g.state === "playing")) CBZ.cityContinueSave?.();
     if (s !== "title") menuFree();
     else if (CBZ.jailHost && CBZ.jailHost.on) CBZ.jailHost.leave();
     if (s === "paused" && g.state !== "paused") pausedAt = performance.now();
@@ -80,6 +94,7 @@
     screens.title.classList.toggle("hidden", s !== "title");
     syncTitleArt(s === "title");
     if (s === "title" && CBZ.menu) CBZ.menu.sync();
+    if (s === "title" && CBZ.bootComplete) refreshContinue(true);
     if (s === "title" && CBZ.cityOriginMarks) { try { CBZ.cityOriginMarks(); } catch (e) {} }      // (which stories hold a life)
     screens.pause.classList.toggle("hidden", s !== "paused");
     if (s === "paused" && CBZ.cityLivesOnPause) { try { CBZ.cityLivesOnPause(); } catch (e) {} }
@@ -155,6 +170,7 @@
     document.body.classList.toggle("mode-city", g.mode === "city");
     document.body.classList.toggle("mode-gungame", g.mode === "gungame");
     if (CBZ.menu) CBZ.menu.sync(!look);
+    if (CBZ.bootComplete && g.state === "title") refreshContinue(true);
     if (look) {
       if (CBZ.prisonRoot) CBZ.prisonRoot.visible = false;
       if (CBZ.surv && CBZ.surv.arena) CBZ.surv.arena.root.visible = false;
@@ -511,8 +527,7 @@
   function normalize(id) {
     if (CBZ.cityOriginNormalize) return CBZ.cityOriginNormalize(id);
     // The title is usable before the full origin registry has streamed in.
-    if (CBZ.FRONTIER) return originButtons.some(btn => btn.dataset.origin === id) ? id : "exec";
-    return (id === "barfly" || id === "tenant") ? id : "exec";
+    return originButtons.some(btn => btn.dataset.origin === id) ? id : "exec";
   }
 
   // THE AIRCRAFT SUB-SELECT — only the PILOT story opens in the air, so the
@@ -578,7 +593,7 @@
       () => (CBZ.cityOriginPlane && CBZ.cityOriginPlane()) || null,
       (n, fromClick) => {
         if (CBZ.setCityOriginPlane) CBZ.setCityOriginPlane(n);
-        if (fromClick) g.cityOriginPlanePicked = true;
+        if (fromClick) { g.cityOriginPlanePicked = true; refreshContinue(false); }
       });
   }
   // THE BOAT LIST IS ALREADY TRUE AT THE TITLE SCREEN, which is why there is
@@ -605,7 +620,11 @@
   // click handler below passes true.
   function setOrigin(id, picked) {
     g.cityOrigin = normalize(id);
-    if (picked) g.cityOriginPicked = true;
+    if (picked) {
+      g.cityOriginPicked = true;
+      if (g.cityOrigin !== "pilot") g.cityOriginPlanePicked = false;
+      refreshContinue(false);
+    }
     originButtons.forEach((btn) => btn.classList.toggle("active", btn.dataset.origin === g.cityOrigin));
     if (planeWrap) {
       const wantPlane = g.cityOrigin === "pilot";
@@ -830,11 +849,36 @@
     // first picture is whole and all in it can be drawn; the rest is made when it is wanted.)
     const room = CBZ.net && CBZ.net.active;
     let left = CBZ.beforePlayStep && !room ? 1 : 0, spent = 0;
+    // One full update and draw establishes the spawn. The map, portraits
+    // and other preparation jobs can then yield to input independently of
+    // frame production. Previously every 60 ms of preparation cost another
+    // whole simulation and render, often hundreds of milliseconds on a phone.
+    let warmStarted = false;
+    function warmTurn() {
+      if (!CBZ.cardWarming) return;
+      const begin = performance.now();
+      try {
+        do { left = CBZ.beforePlayStep(); } while (left && performance.now() - begin < 32);
+      } catch (e) { left = 0; console.error("[beforePlay]", e); }
+      spent += performance.now() - begin;
+      if (left && spent < 3000 && CBZ.cardUp === 2 && g.state === "playing" && performance.now() < deadline) {
+        setTimeout(warmTurn, 0);
+      } else {
+        CBZ.cardWarming = false;
+        left = 0;
+        prev = performance.now();
+      }
+    }
     let settle = 0, sn = 0;
     (function tick() {
       const t = performance.now(), d = t - prev; prev = t;
       if (CBZ.cardUp === 1 && g.state === "playing" && t < first) { deadline = t + cap; since = t; lastSig = sig(); requestAnimationFrame(tick); return; }
       n++; if (at === "boot:frame") step("boot:frames");
+      if (left && !warmStarted && g.mode === "city" && g.state === "playing" && CBZ.cardUp === 2) {
+        warmStarted = CBZ.cardWarming = true;
+        warmTurn();
+      }
+      if (CBZ.cardWarming) { requestAnimationFrame(tick); return; }
       cheap = d < 90 ? cheap + 1 : 0;
       last8.push(d); if (last8.length > 8) last8.shift();
       const calm = last8.length >= 3 && Math.max.apply(null, last8.slice(-3)) <= Math.min.apply(null, last8) * 1.5;
@@ -1000,12 +1044,18 @@
     if (link || MB.cast || MB.look) setTimeout(menuTurn, 16);              // (a program a turn is taken over from the driver: at sixty a second)
     else { MB.state = "ready"; MB.linked = Math.round(performance.now()); setTimeout(menuTurn, 500); }
   }
+  function cityStartReady() {
+    const save = CBZ.cityWorldStoreReady?.(6000);
+    return Promise.all([save, cityBakesGate()]).then(() => {
+      if (g.mode === "city" && g.state === "title") refreshContinue(true);
+    });
+  }
   function menuBegin() {
     if (MB.state !== "off" || !CBZ.modes) return;
     if (!menuOn() || CBZ.city && CBZ.city.built) { if (g.state === "title" && !(CBZ.city && CBZ.city.built)) setTimeout(menuBegin, 1000); return; }
     MB.state = "waiting";
     // (the player's own save says where he begins, the shipped ground spares half the work)
-    Promise.all([CBZ.cityWorldStoreReady ? CBZ.cityWorldStoreReady(6000) : null, cityBakesGate()]).then(function () {
+    cityStartReady().then(function () {
       if (MB.state !== "waiting") return;
       if (!menuOn() || CBZ.city && CBZ.city.built) { MB.state = "off"; setTimeout(menuBegin, 1000); return; }
       MB.it = CBZ.modes.city.early(); MB.state = "building"; MB.began = Math.round(performance.now());
@@ -1013,7 +1063,19 @@
     });
   }
   if (CBZ.bootStep) { const f = CBZ.bootStep; CBZ.bootStep = function (k) { MB.step = k || "terrain"; return f.apply(this, arguments); }; }
-  { const rest = function () { setTimeout(menuBegin, 1200); }; if (document.readyState === "complete") rest(); else addEventListener("load", rest); }
+  // Start the independent store read and the existing incremental city build
+  // as soon as registrations finish. Artwork and other subresources may
+  // finish later. An immediate press takes over the same in-flight work.
+  function menuReady() {
+    if (g.mode === "city" && !CBZ.menu?.many && !CBZ.presGame?.on) {
+      CBZ.cityWorldStoreReady?.(0).then(() => {
+        if (!bootBusy && g.state === "title") refreshContinue(true);
+      });
+      setTimeout(menuBegin, 0);
+    } else setTimeout(menuBegin, 1200);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", menuReady, {once:true});
+  else setTimeout(menuReady, 0);
   /* Nothing of a world shows through the menu's picture. Whatever stands
      behind it (the jail, of a page that opened on it) is drawn for a few
      seconds, which makes the graphics driver's programs, and then no more:
@@ -1042,7 +1104,7 @@
   let saveIn = true, waitingForRoom = false;
   CBZ.enterRoom = function () { startPresented("city", CBZ.steps(function* () { if (g.mode !== "city") yield* setMode.steps("city"); yield* startRun.steps(true); }), true); };
   function startPresented(mode, run, now) {
-    if (!CBZ.bootComplete || bootBusy) return;
+    if (!CBZ.bootComplete || bootBusy || mode === "city" && g._citySaveBlocked) return;
     // THE PERMISSIONS ARE TAKEN INSIDE THE TAP. Everything below defers the
     // start (two frames for the meter, the save store, a 30 s build), and
     // iOS Safari only opens an AudioContext, and a browser only grants
@@ -1065,7 +1127,7 @@
         present(mode, run); return;
       }
       // (both are waited for behind the card: PLAY answers when it is pressed, not when the save is in)
-      const gate = Promise.all([CBZ.cityWorldStoreReady(6000), mode === "city" ? cityBakesGate() : null]);
+      const gate = mode === "city" ? cityStartReady() : CBZ.cityWorldStoreReady(6000);
       if (bootMeterOn()) { present(mode, run, gate); return; }
       bootBusy = true; const go = function () { bootBusy = false; run(); }; gate.then(go, go);
       return;

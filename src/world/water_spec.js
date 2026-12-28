@@ -1529,6 +1529,9 @@
     "    float ry = max(R.y, 0.0); ry += (1.0 - ry) * clamp(m * 1.1, 0.0, 0.55);",
     "    sky = mix((uKeyRad * 0.42 + uSkyAmb * 0.6) * vec3(0.20, 0.185, 0.16), sky, smoothstep(0.35 * cbzBank, 1.7 * cbzBank, ry));",
     "  }",
+    "#ifdef CBZ_PLANAR",
+    "  sky = cbzPlanar(sky, P, V, R, m);",
+    "#endif",
     "  turb = clamp(turb, 0.0, 1.0);",
     "  float aer = clamp(foam, 0.0, 1.0);",
     // a coast's water is never as clear as the ocean's: fine sand and life in it, and less of both farther out
@@ -2506,6 +2509,7 @@
         ? "  if (uSeaHasLandMask > 0.5 && field.r > uShoreCut" + (opts.cutGuard ? " && " + opts.cutGuard : "") + ") discard;"
         : "  if (uClip.z > 0.0 && abs(vSeaWorld.x - uClip.x) < uClip.z && abs(vSeaWorld.z - uClip.y) < uClip.z) discard;";
     const fs = [
+      kind === "city" && !opts.fragTail ? CBZ.waterPlanar?.bind(U, false) || "" : "",
       CBZ.waterFragmentDecl(),
       CBZ.waterClarityGLSL(),
       "uniform float uShoreCut;",
@@ -4512,6 +4516,7 @@
       "}",
     ].join("\n");
     const fs = [
+      CBZ.waterPlanar?.bind(U, true) || "",
       CBZ.waterFragmentDecl(),
       "uniform float uPoolDepth;",
       "uniform vec4 uPoolHit;",

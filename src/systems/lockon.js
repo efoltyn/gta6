@@ -844,31 +844,6 @@
       blockers: (CBZ.losBlockers && CBZ.losBlockers.length) | 0,
     };
   };
-  // TOUCH_AIM_ASSIST read surface (systems/touch.js): project the LIVE candidate
-  // pool to screen so the touch layer can add gentle reticle friction + a small
-  // magnetism nudge. PURE READ — never mutates aim / lock / acquire state (no
-  // acquisition change). Each entry carries the NDC centre (nx,ny in -1..1, y
-  // up), the world anchor (x,y,z) and the range (dist). Returns a REUSED array
-  // (no per-call allocation) + a live count `n`. The pool is populated ONLY when
-  // a missile platform is live (RPG on foot / armed aircraft / tank / rocket
-  // car) — regular guns never fill it, so n===0 and the assist is a safe no-op.
-  const _candScreen = [];
-  for (let _ci = 0; _ci < MAX_CANDS; _ci++) _candScreen.push({ nx: 0, ny: 0, x: 0, y: 0, z: 0, dist: 0 });
-  CBZ.lockonCandidateScreen = function () {
-    let n = 0;
-    if (platKey && CBZ.camera && slotCount > 0) {
-      for (let i = 0; i < slotCount; i++) {
-        const s = slots[i];
-        if (!s.used || s.losBlocked) continue;      // behind a wall → not a target
-        _v.set(s.x, s.y, s.z).project(CBZ.camera);
-        if (!(_v.z > -1 && _v.z < 1)) continue;      // behind the camera / clipped
-        const e = _candScreen[n++];
-        e.nx = _v.x; e.ny = _v.y; e.x = s.x; e.y = s.y; e.z = s.z; e.dist = s.dist;
-      }
-    }
-    return { n: n, arr: _candScreen };
-  };
-
   /* The sight picture that used to live here (a DOM eyepiece mask, the dot,
      the sway and breath) is systems/sights.js now: the gun at the eye, real
      glass, a magnified second camera in a scope. */

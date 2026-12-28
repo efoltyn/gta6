@@ -136,7 +136,14 @@
 
   /* ---- ahead: the rows in their order, as many with the driver as it may hold ---- */
   let rows = [], at = 0, soon = 0, opening = 0, polled = 0; const OUT = [];                                       // OUT: { p, i, t } with the driver
-  function flight() { return begun ? 2 : PHONE ? 32 : 96; }
+  // Gang City has 385 startup programs. A cold driver with 96 links in
+  // flight can stall unrelated world-building work for seconds. Limit that
+  // queue for new desktop lives. Returning players can use the warm path.
+  function flight() {
+    if (begun) return 2;
+    if (PHONE) return 32;
+    return WORLD === "city_-_desktop" && !CBZ.game?.cityWorld?.originPlayed ? 24 : 96;
+  }
   function linkAhead(n, v, f, first, i) {
     const p = gl.createProgram(), vs = gl.createShader(gl.VERTEX_SHADER), fs = gl.createShader(gl.FRAGMENT_SHADER);
     if (!p || !vs || !fs) { rows = []; return; }                    // (the context is gone)
@@ -226,7 +233,7 @@
   async function shipped() {
     if (SHIPPED.indexOf(WORLD) < 0 || typeof fetch === "undefined") return [];
     try {
-      const J = await (await fetch("assets/programs/" + WORLD + ".json")).json(), L = J.lines, join = function (a) { const o = []; for (let i = 0; i < a.length; i += 2) for (let k = 0; k < a[i + 1]; k++) o.push(L[a[i] + k]); return o.join("\n"); };
+      const J = await (await fetch("assets/programs/" + WORLD + ".json?v=optics1")).json(), L = J.lines, join = function (a) { const o = []; for (let i = 0; i < a.length; i += 2) for (let k = 0; k < a[i + 1]; k++) o.push(L[a[i] + k]); return o.join("\n"); };
       return J.rows.map(function (w, i) { return { n: w[0], first: w[1], at: i, s: w[4] == null ? -1 : w[4], text: function () { return [join(w[2]), join(w[3])]; } }; });
     } catch (e) { S.err = String(e && e.message || e); return []; }
   }
