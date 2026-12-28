@@ -645,3 +645,18 @@ body.mode-city #title #playBtn:disabled::before{display:none;}
 #nationEditor [data-colors] label{flex:1;}
 #nationEditor input[type=color]{padding:2px;}
 #title #customizeCountry span{max-width:min(80vw,410px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+
+/* A dedicated game page has no library rail. Keep Play beside the careers
+   even when a pilot opens the aircraft list on a short landscape screen. */
+@media (orientation:landscape) and (max-height:560px){
+  #title:is([data-game="city"],[data-game="frontier"]):has(.mode-select[hidden]) .card-box{
+    grid-template-columns:minmax(0,1fr) clamp(208px,32vw,300px);
+    grid-template-areas:"hero actions"; grid-template-rows:minmax(min-content,1fr);
+  }
+  #title:is([data-game="city"],[data-game="frontier"]):has(.mode-select[hidden])::after{
+    background:linear-gradient(90deg,#07090dbd,transparent 58%,#07090d9c 76%),linear-gradient(0deg,#07090d88,transparent 61%);
+  }
+  #title:is([data-game="city"],[data-game="frontier"]):has(.mode-select[hidden]) .title-actions{display:flex; position:sticky; top:0; align-self:start;}
+  #title:is([data-game="city"],[data-game="frontier"]):has(.mode-select[hidden]) .origin-plane-select{flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none;}
+  #title:is([data-game="city"],[data-game="frontier"]):has(.mode-select[hidden]) .origin-plane-btn{flex:none;}
+}

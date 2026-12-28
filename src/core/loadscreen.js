@@ -296,7 +296,7 @@
     barfly: ["nightmares","last-word"], wick: ["last-word","nightmares","freefall"]
   };
   // Gallery links use an allowlist so the URL never selects an arbitrary file.
-  const icon = new URLSearchParams(location.search).get("icon");
+  const icon = new URLSearchParams(window.location?.search).get("icon");
   if (icon && ["broken-arrow","last-word","offshore","night-run","dust-run","lockdown","departure","nightmares","sea-hawks"].includes(icon)) {
     for (const link of document.querySelectorAll('link[rel="icon"],link[rel="apple-touch-icon"]')) {
       link.dataset.chosen = "yes";
@@ -324,13 +324,22 @@
     try { localStorage.setItem(key, cover[game]); } catch (_) {}
   }
   document.addEventListener("click", function (event) {
-    const btn = event.target.closest?.("#title button[data-origin]");
+    const btn = event.target.closest?.("#title button[data-origin], #originPlaneSelect button, #originBoatSelect button");
     if (!btn || btn.disabled) return;
     const game = btn.closest("#title").dataset.game;
     if (!sets[game]) return;
-    const role = selection[game] = btn.dataset.origin;
-    setCover(game, choose(roles[role] || sets[game], cover[game]));
-  }, true);
+    const role = selection[game] = btn.dataset.origin || (btn.closest("#originPlaneSelect") ? "pilot" : "captain");
+    let scene;
+    if (role === "pilot") {
+      const plane = CBZ.cityOriginPlane?.() || "";
+      scene = /^(B-2|B-52)/i.test(plane) ? "broken-arrow" : /^(AH-|UH-)/i.test(plane) ? "sea-hawks" : "fox-two";
+    } else if (role === "captain") {
+      const boat = CBZ.cityOriginBoatKey?.() || "";
+      scene = boat === "landing" ? "beachhead" : /^yacht/.test(boat) ? "departure" :
+        /^(patrol|cutter)$/.test(boat) ? "intercept" : "offshore";
+    }
+    setCover(game, scene || choose(roles[role] || sets[game], cover[game]));
+  });
 
   let advance = 0;
   function still() {

@@ -58,6 +58,16 @@ for(const [type,speed] of [['b2_spirit',232],['f35',372],['b52',137],['narrowbod
         prev={cz:cam.position.z,z,y:ndc.y};
       }
     }
+    // The outer tips are aft of the origin. Checking the centre alone misses
+    // an aircraft whose span overflows the sides throughout a steady cruise.
+    if (type === 'b2_spirit' && has('phone') && !has('measure')) {
+      c.group.updateWorldMatrix(true,false);
+      const span = c.group.userData.aircraftDims?.span || 52.43;
+      for (const side of [-1,1]) {
+        const tip = new T.Vector3(side*span/2,0,-8).applyMatrix4(c.group.matrixWorld).project(C.camera);
+        assert(Math.abs(tip.x)<.98 && Math.abs(tip.y)<.82, JSON.stringify({pattern,tip}));
+      }
+    }
     pixels=bob*(has('phone')?844:900)/2;
     rows.push({type,pattern,back,peak,min,max,pixels,speed:c.speed});
   }

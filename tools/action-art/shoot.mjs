@@ -77,4 +77,4 @@ try {
    }catch(e){console.log(e.stack?.slice(0,750))}
    console.log('Ready');
  }
-}finally{await rig.close();srv.close();}
+}finally{process.stdin.pause();await rig.close();srv.close();}

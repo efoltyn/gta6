@@ -1564,6 +1564,20 @@
       // wall, glass pane, and slab so the lens never leaves the building.
       let backEff = back, upEff = up, aheadEff = ahead;
       let lookUp = hull ? Math.max(0.6, (hull.deckY || 0) * 0.8) : 0.6;
+      // The B-2 spans 52 m. A 32 m boom leaves both tips off screen on
+      // an upright phone. Project the authored wingspan at the settled 66°
+      // lens, independent of roll or speed, so a bank never pumps the zoom.
+      // Ease the extra clearance in above the runway. Keep pinch trim live.
+      if (airborneCraft && craft.kind === "jet" && camera.aspect < 1) {
+        const span = craft.group?.userData?.aircraftDims?.span || craft.sourceRec?.footW || 0;
+        const portrait = (1 - sstep(.72, 1, camera.aspect)) * sstep(12, 48, py - gndAtCraft);
+        const fit = span / (2 * Math.tan(33 * Math.PI / 180) * Math.max(.36, camera.aspect) * .84);
+        const extra = Math.max(0, Math.min(158, fit) * tzk - back) * portrait;
+        backEff += extra;
+        upEff += extra * .23;
+        // Leave the low wing clear of Jump and the ordnance row.
+        lookUp -= extra * .16;
+      }
       // At a stop let both windows fit the frame while the other driver
       // talks. Keep the chase yaw, free look, and the usual wall sweep.
       // The countdown gives the eye time to settle back behind the wheel.

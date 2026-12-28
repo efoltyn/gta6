@@ -163,9 +163,6 @@
     if(!a)return null;
     a._navalMission=true;a._navalSide=side;a._stands=true;
     a.organization=side==="shore"?"coastGuard":"marines";
-    // Stagger the first reactions so eleven soldiers do not draw and
-    // build their weapons on the frame the ramp empties.
-    a.attackCD=.06+(2*n+(side==="shore"?1:0))*.054;
     if(a._tailorJ)q.revealing.push(a);
     else {a.group.visible=true;a._spawnHidden=false;}
     if(side==="shore"){
@@ -395,9 +392,16 @@
   function shootAt(a,foe,dt) {
     a.attackCD=Math.max(0,(a.attackCD||0)-dt);
     if(!foe)return;
+    const m=a._nv;
+    // Start the reaction clock on first contact. A spawn-time delay expired
+    // before the ramp opened. Leave the normal firing cadence untouched.
+    if(!m.contact){
+      m.reaction??=.06+(2*m.n+(a._navalSide==="shore"?1:0))*.054;
+      if((m.reaction-=dt)>0)return;
+      m.contact=true;
+    }
     a.rage=foe;
     C.cityNpcAttack?.(a,foe,dt);
-    const m=a._nv;
     if(a._iqFiredT===m.fired)return;
     m.fired=a._iqFiredT;
     // what misses a man in the water comes up out of it beside him
