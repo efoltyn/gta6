@@ -1,10 +1,10 @@
 {
   "product": "Play",
   "mode": "portal",
-  "sourceCommit": "27484d1c3fae71d406dceaaaa8a61a261c31f41d",
-  "createdAt": "2026-12-28T17:03:27.433Z",
+  "sourceCommit": "2e4af00a922a74ebd5e6ff89679d75506a3069a2",
+  "createdAt": "2026-12-28T17:28:43.500Z",
   "fileCount": 3543,
-  "totalBytes": 210479156,
+  "totalBytes": 210738420,
   "slices": {
     "the-isles": {
       "mode": "archipelago",
@@ -4096,8 +4096,8 @@
     },
     {
       "file": "src/core/loadscreen.js",
-      "bytes": 21414,
-      "sha256": "59c1f833a798326c3b7434d404142af74d9914bf91b06d9d65b81123fc4cdf9a"
+      "bytes": 21453,
+      "sha256": "8857d189f5476174d401956ae8f505a121e47894f3dab9e0216542f4fff3a6ca"
     },
     {
       "file": "src/core/lodlights.js",
@@ -8816,23 +8816,23 @@
     },
     {
       "file": "assets/action/beachhead-p.webp",
-      "bytes": 63430,
-      "sha256": "124bf2f79e54eb5940a96d4fb8c9a8a1862e2eaf33f698b0217539c98a78d9bc"
+      "bytes": 115650,
+      "sha256": "81973e25be3782e9261e026e38fdc05c952032839561c180ebd3e3c9f45d3ffb"
     },
     {
       "file": "assets/action/beachhead-w.webp",
-      "bytes": 126138,
-      "sha256": "d1c01e2bbdac5fd87059ceed3017b2c38566af2b80572566e4c5d3000645e90b"
+      "bytes": 144158,
+      "sha256": "3d4d0a81eea0baad64bcecd656666d562468c5f95754b4921de2a886e5eca2dc"
     },
     {
       "file": "assets/action/broken-arrow-p.webp",
-      "bytes": 188618,
-      "sha256": "9f423a491b260e94a08b7beed7f9a53b2bafb6e3d85d016351c7a005d80da359"
+      "bytes": 58626,
+      "sha256": "dbf21c43171708f95b35a27b7aba472c8495bfe6e21955af53317213f6abf41f"
     },
     {
       "file": "assets/action/broken-arrow-w.webp",
-      "bytes": 211282,
-      "sha256": "1a8e2e0af5ee4c8fa88c9452fe4619de9f21d33251a801c1cf62cbcd7e31daa8"
+      "bytes": 57588,
+      "sha256": "897f24b17e9c58831b7aaebfd77f5e0ab50b02205c75b9583f20e0266fa25542"
     },
     {
       "file": "assets/action/broken-arrow.png",
@@ -8841,103 +8841,103 @@
     },
     {
       "file": "assets/action/departure-p.webp",
-      "bytes": 86920,
-      "sha256": "19966886715871ea17c33b531194fe53e80249bc6b8cb10cd13cb1d1ce029a4f"
+      "bytes": 76346,
+      "sha256": "e00d1ba4281d73c8adaee3311c889145b1f5d1c085a31b599b041036f70a5348"
     },
     {
       "file": "assets/action/departure-w.webp",
-      "bytes": 134582,
-      "sha256": "d4c64a4273933b698dd04889338633683a8d3bb7075ee901359a65e895ea8ee6"
+      "bytes": 119420,
+      "sha256": "d8cec7d59a56433aeeee4cf894cdce15edc971c3ddd574adb2529009267bbfda"
     },
     {
       "file": "assets/action/departure.png",
-      "bytes": 754604,
-      "sha256": "5971ac156d517b9b740610fbfa9db38149976f1d3eade9c0a38c915b2471a2eb"
+      "bytes": 924270,
+      "sha256": "72ae4005a6f7417fab6917a7f8e29cc47f4e49241c0c20e5d1f08cf05f47edfd"
     },
     {
       "file": "assets/action/dust-run-p.webp",
-      "bytes": 53796,
-      "sha256": "13f301c712e2983b90b809eab06110d212cdf23a311c20652b8bff24b9722774"
+      "bytes": 77100,
+      "sha256": "ac98cd672e092d77e3b7de1d791c4301631770f7e1327c1b0b92da8adc6da63b"
     },
     {
       "file": "assets/action/dust-run-w.webp",
-      "bytes": 72374,
-      "sha256": "189b35db8d12d100078955fca7e1c91be66489b1e054a0c9e9223fc8d66c7ea0"
+      "bytes": 97032,
+      "sha256": "326116440ef9af75b53c854433df39ffed876eb8251b15da07decce880448fff"
     },
     {
       "file": "assets/action/dust-run.png",
-      "bytes": 765919,
-      "sha256": "3401516655d7e38fa222db068459496745b544128bc6c5992e24d814d123aecf"
+      "bytes": 1002178,
+      "sha256": "cff9faa33c54a0825221ab282f5356aa0e3c54d3c3fe2fefac3790e55f1027ac"
     },
     {
       "file": "assets/action/fox-two-p.webp",
-      "bytes": 178924,
-      "sha256": "db31fd445513bd23c7b3aff10c2a41f8ababd0bf2d8aa5648514d2d4611df7e8"
+      "bytes": 160360,
+      "sha256": "27b189826481aca89c0f2dedfff1c3c0f6a4c544650c8e5b4cf3050a32b74f58"
     },
     {
       "file": "assets/action/fox-two-w.webp",
-      "bytes": 287776,
-      "sha256": "346b232bd836728dcca81600d33db59e1a3f78e7dfeefcac0dc7175ac06d5a33"
+      "bytes": 163946,
+      "sha256": "1a5d2b59747a2aefb10d9b6a8080a86c3a33c6478966e14d5bcdd6a261d030c4"
     },
     {
       "file": "assets/action/freefall-p.webp",
-      "bytes": 78292,
-      "sha256": "4a8e96c94d4b876b7ceee7304b732d6d281b4390090736a90c1850f07206c5e3"
+      "bytes": 95314,
+      "sha256": "026a6c13e3a6535f45fedd3c41471efac735aa8e07a6cbb249760505daa42be6"
     },
     {
       "file": "assets/action/freefall-w.webp",
-      "bytes": 83660,
-      "sha256": "68a0c7827625377e51997937fa7aea644ad2895fe59553b6c53048d0cd746a06"
+      "bytes": 150266,
+      "sha256": "eff77190d8f43cc9854ea8e517b7bd992f7639e15585fec48a3bc552ebaaaaa6"
     },
     {
       "file": "assets/action/intercept-p.webp",
-      "bytes": 103720,
-      "sha256": "69747fca5d42bdfcda35667a266eee16e09f6e80c5e40dec82459c5a40246b88"
+      "bytes": 87414,
+      "sha256": "b951e1f3a2441d578f233a8624da43444869148d85c3e077814fef71ee3189f2"
     },
     {
       "file": "assets/action/intercept-w.webp",
-      "bytes": 167758,
-      "sha256": "692a431ef9f5c800a4a2d10ca974e70431f27bbe883a1b256da3f9db0eb37e02"
+      "bytes": 123282,
+      "sha256": "066e439ccc3bf058092830b0e8b1e4b073f442051d289b6b4c5514248949b4e9"
     },
     {
       "file": "assets/action/last-word-p.webp",
-      "bytes": 71256,
-      "sha256": "8cda85ae3981c8e12276a1e1c3f5c00b4ba1bfa5b5aa53318952dd3510f61808"
+      "bytes": 63252,
+      "sha256": "b1438b373a94513f1e20ab2550db19fdbc596e44fe01580b3e85550dbec574e6"
     },
     {
       "file": "assets/action/last-word-w.webp",
-      "bytes": 95036,
-      "sha256": "37f0593a050ff30caccc103b511d2953ad4bfe8ce8320bdb1d247fe1bfe562ef"
+      "bytes": 84896,
+      "sha256": "be66e923eebdc2bb0fe4604872efe1ebd4251310d1bcf2e2664d1c8cd9ae93de"
     },
     {
       "file": "assets/action/last-word.png",
-      "bytes": 698141,
-      "sha256": "c4fd02462ee7cffbfbf9ae26d911d7cf2241bd8068d53f0b665b530bfe803d27"
+      "bytes": 818858,
+      "sha256": "ae1a5f7fb29ea8e7859dadf358bce4073e05f82172bb1f007381e38adfad9b67"
     },
     {
       "file": "assets/action/lockdown-p.webp",
-      "bytes": 118214,
-      "sha256": "7053c2b872e773c996c3a1b933b2f05f41ee8e6abfd100e9dd475c5cc7a22793"
+      "bytes": 99782,
+      "sha256": "8a67f9f3861a62d37b227250ee96ad560509101b7e07a54c821ad65d70790982"
     },
     {
       "file": "assets/action/lockdown-w.webp",
-      "bytes": 184346,
-      "sha256": "156653a812d3381df0d49a34320a3e28dd897c7564da5f088afeb034b9b145ea"
+      "bytes": 182162,
+      "sha256": "46761aca8a6630f0dc0452bc50dfe01ece4a01321d756fbcfee7b124d58bdadd"
     },
     {
       "file": "assets/action/lockdown.png",
-      "bytes": 823397,
-      "sha256": "b01816c4190379c7faa7fe3968799ef4009ccf5db206ca40543114315dce93de"
+      "bytes": 1062791,
+      "sha256": "1c274393eebc68a8fb1100f0eb97e1137cdbf9df7ffe5bffc51eef65f426e3f3"
     },
     {
       "file": "assets/action/night-run-p.webp",
-      "bytes": 232682,
-      "sha256": "132792f2c610e26f614bbe1a1fda638ae3e245707380f86c59aad29a95658baf"
+      "bytes": 88202,
+      "sha256": "f39b21b501dc535101f1649539a513f71cd86cc4d43b13ca8dc37c5625f38e6b"
     },
     {
       "file": "assets/action/night-run-w.webp",
-      "bytes": 273388,
-      "sha256": "835a9fc7c523ce89a160ab44d5a716e9ec4b72c392266d4c6646dddf55864a59"
+      "bytes": 161366,
+      "sha256": "f84bb29add46614d9286e40263b53905f6465b90f2dbf3a43683314497ebeef5"
     },
     {
       "file": "assets/action/night-run.png",
@@ -8946,98 +8946,98 @@
     },
     {
       "file": "assets/action/nightmares-p.webp",
-      "bytes": 56018,
-      "sha256": "e51561d1c36ccd4cc77f712d6a12a1374a6db853435da5cdf00bced62532b0be"
+      "bytes": 68122,
+      "sha256": "5a0037989365b16fea0df66afc0ab03b917402dd03e105d4dcea30734195daf3"
     },
     {
       "file": "assets/action/nightmares-w.webp",
-      "bytes": 82722,
-      "sha256": "43f022347d703d05ee396cdf0f3200475c752b7929c7e3490a0473ff69906f65"
+      "bytes": 112970,
+      "sha256": "a0fd0562e82dabd29b6b4da74c10e74cd09161f98c92d3543c367eb040fc79b9"
     },
     {
       "file": "assets/action/nightmares.png",
-      "bytes": 512667,
-      "sha256": "58441c9bfb25da55f6cda5fce1aee6e0b468af586f2dc4e687ceb0df0024f20b"
+      "bytes": 906145,
+      "sha256": "2b270e6355f3c55112aa9438fed7273c236ef6f16eff70b29e6185d4ad1d0aeb"
     },
     {
       "file": "assets/action/offshore-p.webp",
-      "bytes": 128288,
-      "sha256": "f4733655bc1dc4c271ed8ed72198af593e5d50317797b68c93f245afe93252d7"
+      "bytes": 122604,
+      "sha256": "030da47788fd82d973dd0e56a017db3f74c7395f287374c271b9072ceedc8331"
     },
     {
       "file": "assets/action/offshore-w.webp",
-      "bytes": 158400,
-      "sha256": "aadfe8af3eca21839629c7eaaa0b665da45de905f0c1bac5920a9c34dd1fe202"
+      "bytes": 154164,
+      "sha256": "b1b113fb80295d055a2bd3ba72e5139a61246b3a293e66d1a32b34ce685bbe90"
     },
     {
       "file": "assets/action/offshore.png",
-      "bytes": 852735,
-      "sha256": "de1bc0bd1b145ef0640de2b09c9500437a2694d3beeb23fbc4f6fd3fad26a0d3"
+      "bytes": 1074045,
+      "sha256": "909030607e7a5e8e1965a255f1ce65431fbab7f0cb5d78d0bc088483b6d15219"
     },
     {
       "file": "assets/action/red-line-p.webp",
-      "bytes": 47440,
-      "sha256": "47db4cbe51c352e0cf5dbda94100621772ece09fffeb5a4fccc6e7241634e24d"
+      "bytes": 84132,
+      "sha256": "a9f4820565ad2ed3f361e60f1a77a87eb80fcfafb1888cca635758865c962b26"
     },
     {
       "file": "assets/action/red-line-w.webp",
-      "bytes": 62572,
-      "sha256": "d6653e151698ee2c182b9ddd09152e55cac27775a1532c2868daa4fe6f351674"
+      "bytes": 133842,
+      "sha256": "28deecfe3254bc72a86e673edec8137d9022ece8b9af356ac585941b173fc110"
     },
     {
       "file": "assets/action/redline-p.webp",
-      "bytes": 206528,
-      "sha256": "3ccc9616dfa8b2018f8c6c2054dbe2959e160447ba775197efb0747486df842e"
+      "bytes": 108296,
+      "sha256": "29a81bc93c9e778ae96a063af5a3d10a74ba7904e1bbb43339fd53af4e0cd126"
     },
     {
       "file": "assets/action/redline-w.webp",
-      "bytes": 245122,
-      "sha256": "94c6e1a12cfe8400a296978291a3f33f0135c1cdc15d5e982df979dd4fdff2d8"
+      "bytes": 150694,
+      "sha256": "55093b26feb337a1ff2cfcb05816a91c62d251d6fcf46553999435160e4b5a6b"
     },
     {
       "file": "assets/action/sea-hawks-p.webp",
-      "bytes": 71896,
-      "sha256": "967c69e65d06d4cabdaa6d6466294d81544370599006c7b408217637f41dc053"
+      "bytes": 85352,
+      "sha256": "121df0d6312b534ed5d940ff7e7a2b0b2b301d9e6f897fd56d394cb2b2ecff13"
     },
     {
       "file": "assets/action/sea-hawks-w.webp",
-      "bytes": 161174,
-      "sha256": "40dadafaa5740badd2d4f3834c12b1b1d9c4a17e4e6fa3abfdb18734cc8ca5e2"
+      "bytes": 132990,
+      "sha256": "016e67b937b4afc044b7c2792f94b2e1e2f635a029e72627dfa75b451c5e3156"
     },
     {
       "file": "assets/action/sea-hawks.png",
-      "bytes": 1143343,
-      "sha256": "aa9db9419309d1f61ea104c2317bb3b4e9ed9ddf453b45fa0ceaa363a37d2b33"
+      "bytes": 1093812,
+      "sha256": "8bc1d7113be2a0dc0d292d17ee1fcc3be95b52fcc2b6e534cd5dd01982498753"
     },
     {
       "file": "assets/action/tender-p.webp",
-      "bytes": 116670,
-      "sha256": "ee60a7ac6cef0af825202e2d4dd39e795f01a966207ae9975478b091ae349184"
+      "bytes": 101204,
+      "sha256": "a054d0a3135f5f18a3db71142145634b2e0896a824c2c37558ea6863550b18eb"
     },
     {
       "file": "assets/action/tender-w.webp",
-      "bytes": 129940,
-      "sha256": "67374e94757c828cee1b6b3e95baf0d11c9ea5c22900c2a83f1611ac18017eb6"
+      "bytes": 120142,
+      "sha256": "45974cd283be6a319a6e61136299db25b398fbc07452de4473fcc266092e02e5"
     },
     {
       "file": "assets/action/the-detail-p.webp",
-      "bytes": 71700,
-      "sha256": "ceeb172f88109b5f907d91fb63ee19375d731a6c4da7fc674341708e6c316fcf"
+      "bytes": 84576,
+      "sha256": "b7e4004f905ceb25865aaf84f44eac42bdbb73cd43709f0749141746173126ed"
     },
     {
       "file": "assets/action/the-detail-w.webp",
-      "bytes": 89670,
-      "sha256": "b3daedba319b939c837ccfe745d0aa4d3346ff069b7cf5ec2a2d0cba415e5e71"
+      "bytes": 119654,
+      "sha256": "d6e8f8147bd5601ba909eaf0fb15db7e0265cc6b9a78b0c424bfbfd4575b49b3"
     },
     {
       "file": "assets/action/vault-p.webp",
-      "bytes": 63360,
-      "sha256": "ca78f555c9b6472dc10c00e1cbf561e98881e5be2a0233706506d6da29a31097"
+      "bytes": 78082,
+      "sha256": "57dd9730bbb9aacd440b339b9a110b84a0ae5f115e28190c1e9534b26a0b8f56"
     },
     {
       "file": "assets/action/vault-w.webp",
-      "bytes": 85968,
-      "sha256": "9976b29c3757824bead6dd10a641bc19aee7c83968e1d0597d5c5e78fa14a851"
+      "bytes": 54586,
+      "sha256": "ebcd4e6fecaa5a2cf7b2a07793e5aa103a8c5362d213dadb4e354bc6d16f93a2"
     },
     {
       "file": "assets/animals/greyhound.bin",
@@ -16631,8 +16631,8 @@
     },
     {
       "file": "assets/keyart/city.jpg",
-      "bytes": 402021,
-      "sha256": "299d051bb723a7b5b6ab81e863474e69f779a80975e95f83d99ec666b2b611cf"
+      "bytes": 210092,
+      "sha256": "ce8d7c3a5de44a0fa3a272ceecb72457f13c63277dc09e5b394f85fbc4704069"
     },
     {
       "file": "assets/keyart/escape.jpg",
@@ -16686,8 +16686,8 @@
     },
     {
       "file": "assets/keyart/thumb/city.jpg",
-      "bytes": 43081,
-      "sha256": "6c4c007da1b65c466fdd63efeb3ab181c4cbf05550ea9572198cbb1f27dcd84f"
+      "bytes": 26114,
+      "sha256": "1d8c3deab124bb9f249ac89b5f7e2971295a49a836077b268688173ac8ba1d30"
     },
     {
       "file": "assets/keyart/thumb/escape.jpg",
@@ -16696,8 +16696,8 @@
     },
     {
       "file": "assets/keyart/thumb/frontier.jpg",
-      "bytes": 27303,
-      "sha256": "bb8ae51b6b80f86ab90045186e424884592020ceca0a3a9b328584d4bc7a57fc"
+      "bytes": 15007,
+      "sha256": "8123afd8b1c59fcedcc281d92ec0a17474e2e3a5934e77fd1902611dd85317cf"
     },
     {
       "file": "assets/keyart/thumb/gungame.jpg",
@@ -17506,8 +17506,8 @@
     },
     {
       "file": "assets/portal/frontier.jpg",
-      "bytes": 297154,
-      "sha256": "70c18119835a34693210074f57f47e4c320fedef92507d0f6e6193f4d523da88"
+      "bytes": 118214,
+      "sha256": "7170dbbe850766e37fb8eae300b9300abf92636f89eb21268a8f97c7b2fa53d4"
     },
     {
       "file": "assets/portal/stick-city.jpg",
@@ -17561,23 +17561,23 @@
     },
     {
       "file": "the-isles.html",
-      "bytes": 98048,
-      "sha256": "b5c47bbfd4b67c2e2a5fea8d6db2930b30882355d869cf47f352306d4087a5c8"
+      "bytes": 98058,
+      "sha256": "2a82cccca602e22a69affcbb3b2ffd41c687ce8f766526e1e152215bdfbcd1ce"
     },
     {
       "file": "shark-sim.html",
-      "bytes": 63124,
-      "sha256": "c3bd6b589b83619519cd146091a3a5c49eebd0436bc15cbea04dedd69edcafa8"
+      "bytes": 63134,
+      "sha256": "b00cf5d419c44b1b4dc3d79cae44c844d35abecb0f2a62f0eaefb5c29d27633b"
     },
     {
       "file": "disaster-survival.html",
-      "bytes": 66981,
-      "sha256": "932350a8db6aab549f72feed7fc988b638843b6dd22df04c8835fd46dd8a4e7f"
+      "bytes": 66991,
+      "sha256": "dea2445c62cdc1d7fc8baf7e730eb81c2320a9b19ba07e142733057971c3f82f"
     },
     {
       "file": "prison-escape.html",
-      "bytes": 66294,
-      "sha256": "3e8d1b975425496ff164b3332943e3a31cbf98e9a21a3be85dd542d54eece0fb"
+      "bytes": 66304,
+      "sha256": "7e35a90877ec1552b63820b47ee084ec9267956109a6aab0354ba3359b0c5e40"
     },
     {
       "file": "bundles/gang-city-01.js",
@@ -17691,23 +17691,23 @@
     },
     {
       "file": "gang-city.html",
-      "bytes": 26567,
-      "sha256": "da87c4ee029c45dd4590b7552cb67ed4409fd1efaeb5b625b4725a1af0912df7"
+      "bytes": 26587,
+      "sha256": "c0a35b72ae8b2c971e87a3319fee9ce354d85351c6b742089f74f63c70a39719"
     },
     {
       "file": "frontier.html",
-      "bytes": 25953,
-      "sha256": "65b9e728fd8a27c70d926a97e2231d9da2e4a5a9d51f8c8be625515df2f5c5d2"
+      "bytes": 25973,
+      "sha256": "dde849af7c995ef8f939c2542e0f482bbe9578f078d689422d562b1a8162e69a"
     },
     {
       "file": "stick-city.html",
-      "bytes": 26649,
-      "sha256": "8f4e940c82060fa129c9d5c57cce48e12f506f087da0fcbf9d9152d76571206a"
+      "bytes": 26669,
+      "sha256": "d29c48198d37af17a41363cf3e0763d9f2ba5c9641f119bf821c1bec2f1e91bf"
     },
     {
       "file": "gun-game.html",
-      "bytes": 68374,
-      "sha256": "b8f60cc2c1a09c4b8751255007b541100a34004e1daa4966eaa20472914870d0"
+      "bytes": 68384,
+      "sha256": "5aa97ddb028a233f76c428adaeba2fd8ce2a74839cc2fe60abdb15b7f4135562"
     },
     {
       "file": "games/battle.html",
@@ -17791,8 +17791,8 @@
     },
     {
       "file": "action-gallery.html",
-      "bytes": 9706,
-      "sha256": "297a010ffede32fc9f272983fdef094ab0801a1696c534a09eb679687be5453d"
+      "bytes": 9748,
+      "sha256": "a7a3303603f56212f320c614858d845e43be75f05f2dc93baf91dbf68a8006d4"
     },
     {
       "file": ".nojekyll",

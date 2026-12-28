@@ -84,7 +84,7 @@ dialog::backdrop{background:#090a0b}
     </div>
   </div>
   <div id="grid"></div>
-  <noscript><a href="assets/action/broken-arrow-w.webp">Broken Arrow</a></noscript>
+  <noscript><a href="assets/action/broken-arrow-w.webp?v=location1">Broken Arrow</a></noscript>
 </main>
 <dialog aria-label="Image viewer">
   <div class="tools">
@@ -99,8 +99,8 @@ dialog::backdrop{background:#090a0b}
 <script>
 (() => {
   const photos = {
-    'broken-arrow':'A fighter pursues a B-2 as bombs fall above the water',
-    'last-word':'Three gunmen in suits take aim',
+    'broken-arrow':'A fighter pursues a B-2 above the blast',
+    'last-word':'Three gunmen at the Apex tower',
     'offshore':'Pirates approach a yacht at sunset',
     'night-run':'A street race at night',
     'dust-run':'Two gunships close in on an armed pickup',
@@ -109,12 +109,12 @@ dialog::backdrop{background:#090a0b}
     'nightmares':'Monsters in suits draw their weapons',
     'vault':'A bank robbery at the vault',
     'fox-two':'A fighter breaks away and releases flares',
-    'lockdown':'An officer arrests a prisoner',
+    'lockdown':'An officer makes an arrest on Market Street',
     'beachhead':'A tank rolls off a landing craft',
     'redline':'Supercars race side by side',
     'red-line':'A soldier and an insurgent face off',
     'intercept':'Officers pursue a suspect by boat and helicopter',
-    'freefall':'Two men go through a window',
+    'freefall':'A man is thrown through an office window',
     'sea-hawks':'Two attack helicopters skim the sea',
     'tender':'The yacht helipad at sundown'
   };
@@ -130,7 +130,7 @@ dialog::backdrop{background:#090a0b}
     const [w,h] = view === 'i' ? [1,1] : view === 'p' ? [9,16] : [16,9];
     grid.replaceChildren(...ids.map((id,i) => {
       const a = document.createElement('a'), img = new Image();
-      a.href = 'assets/action/' + id + (view === 'i' ? '.png' : '-' + view + '.webp');
+      a.href = 'assets/action/' + id + (view === 'i' ? '.png' : '-' + view + '.webp') + '?v=location1';
       img.width = w; img.height = h;
       img.loading = i ? 'lazy' : 'eager';
       img.decoding = 'async';
