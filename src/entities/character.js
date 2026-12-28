@@ -793,7 +793,8 @@
         if (!spec || spec.lod === lod) continue;
         spec.lod = lod;
         const flat = m.userData._cbzFlat;
-        if (flat && flat.g && flat.g.userData && flat.g.userData.limb) flat.g = limbBake(spec, lod, null);
+        if (flat && flat.g && flat.g.userData && flat.g.userData.limb)
+          flat.g = rig.inCrowd && m.userData.limbPaint ? null : limbBake(spec, lod, null);
         // swap only a geometry this file baked (a synthesised repair box is left alone)
         if (m.geometry && m.geometry.userData && m.geometry.userData.limb) m.geometry = limbGeometry(m);
       }
@@ -5374,16 +5375,22 @@
     if (ASK) { const s = Object.assign({}, spec), f = function () { torsoBake(s, lod, paint); }; f.steps = function () { return torsoSteps(s, lod, paint); }; wantFirst(f); }
     const it = torsoSteps(spec, lod, paint); let r; do r = it.next(); while (!r.done); return r.value; }
   /* CUT A FEW RINGS AT A TIME, for whoever can wait a frame or two: a coat is 12 to 20 ms in one piece.
-     Three milliseconds a frame for everybody together. -> true when it lies ready */
+     Three milliseconds a frame shared by all, five during a mass promotion. -> true when it lies ready */
   const BAKES = new Map();
   let _cutAt = -1, _cutMs = 0;
-  const cutLeft = () => { const f = CBZ._matrixOwnStamp; if (f !== _cutAt) { _cutAt = f; _cutMs = 0; } return 3 - _cutMs; };
-  function torsoReady(spec, lod, paint) {
+  const cutLeft = (ms) => { const f = CBZ._matrixOwnStamp; if (f !== _cutAt) { _cutAt = f; _cutMs = 0; } return ms - _cutMs; };
+  function torsoReady(spec, lod, paint, ms = 3) {
     const key = torsoKey(spec, lod, paint); if (TORSO_GEO[key]) { BAKES.delete(key); return true; }
-    if (cutLeft() <= 0) return false;
-    let it = BAKES.get(key); if (!it) { if (BAKES.size > 24) BAKES.clear(); BAKES.set(key, it = torsoSteps(spec, lod, paint)); }
+    if (cutLeft(ms) <= 0) return false;
+    let it = BAKES.get(key);
+    if (!it) {
+      // A new crowd crossing the camera mustn't cancel every partial coat.
+      // Snapshot the mutable skin/garment selection while the work yields.
+      if (BAKES.size >= 24) BAKES.delete(BAKES.keys().next().value);
+      BAKES.set(key, it = torsoSteps(Object.assign({}, spec), lod, paint));
+    }
     const t = performance.now(); let done = false;
-    do done = it.next().done; while (!done && performance.now() - t < 3 - _cutMs);
+    do done = it.next().done; while (!done && performance.now() - t < ms - _cutMs);
     _cutMs += performance.now() - t; if (done) BAKES.delete(key);
     return done;
   }
@@ -6590,23 +6597,26 @@
      profile, downtown, 2026-12-22): walking down a street was a hitch every few people.
      -> true when every piece for that distance lies ready. If not, this frame's three
      milliseconds go to the next piece, whoever's it is, and he keeps what he has on. */
-  function lodReady(rig, lod) {
+  function lodReady(rig, lod, ms = 3) {
     lod = lod >= 2 ? 2 : 1;
     const s = rig && rig.skinSlots, f = CBZ._matrixOwnStamp;
     if (!s || f == null) return true;
-    cutLeft();
+    cutLeft(ms);
     const list = torsoParts(rig, s);
     for (let i = 0; i < list.length; i++) {
       const m = list[i], spec = m && m.userData && m.userData.torsoPart;
       if (!spec || spec.lod === lod) continue;
       const flat = m.userData._cbzFlat, worn = m.geometry && m.geometry.userData && m.geometry.userData.torso;
       bareSpec(m, spec);
-      for (const paint of [worn ? m.userData.limbPaint || null : undefined, flat && flat.g && flat.g.userData && flat.g.userData.torso ? null : undefined]) {
-        if (paint === undefined || torsoReady(spec, lod, paint)) continue;
+      // A clothed crowd member needs only the worn geometry. restore() builds
+      // the unpainted version at the then-current tier on a wardrobe change.
+      const spare = flat && !(rig.inCrowd && m.userData.limbPaint);
+      for (const paint of [worn ? m.userData.limbPaint || null : undefined, spare && flat.g?.userData?.torso ? null : undefined]) {
+        if (paint === undefined || torsoReady(spec, lod, paint, ms)) continue;
         return false;
       }
     }
-    if (rig._hw && CBZ.headwear && CBZ.headwear.lodReady) { const t = performance.now(), ok = CBZ.headwear.lodReady(rig, lod, 3 - _cutMs); _cutMs += performance.now() - t; if (!ok) return false; }
+    if (rig._hw && CBZ.headwear && CBZ.headwear.lodReady) { const t = performance.now(), ok = CBZ.headwear.lodReady(rig, lod, ms - _cutMs); _cutMs += performance.now() - t; if (!ok) return false; }
     return true;
   }
   function setTorsoLod(rig, lod) {
@@ -6619,7 +6629,8 @@
       if (!spec || spec.lod === lod) continue;
       spec.lod = lod;
       const flat = m.userData._cbzFlat;
-      if (flat && flat.g && flat.g.userData && flat.g.userData.torso) flat.g = torsoBake(spec, lod, null);
+      if (flat && flat.g && flat.g.userData && flat.g.userData.torso)
+        flat.g = rig.inCrowd && m.userData.limbPaint ? null : torsoBake(spec, lod, null);
       if (m.geometry && m.geometry.userData && m.geometry.userData.torso) m.geometry = partGeometry(m);
     }
     if (rig._sleeveHeads && CBZ.citySleeveHeads) { const c = rig._sleeveHeads[0]; if (c && c.visible) CBZ.citySleeveHeads(rig, c.material); }
@@ -7277,7 +7288,7 @@
     // one distance LOD for the whole body: the hands (fphands body LODs) and
     // the limb lofts (LIMBS block) swap together
     rig.setHandLod = function (lod) { rig._lodExt = true; rig._tierN = (rig._tierN | 0) + 1; setBodyHandLod(rig, lod); setLimbLod(rig, lod); setHairLod(rig, lod); setTorsoLod(rig, lod); };
-    rig.lodReady = function (lod) { return lodReady(rig, lod); };
+    rig.lodReady = function (lod, ms) { return lodReady(rig, lod, ms); };
     /* A rig no system LODs (every mode but the city crowd) checks every 24th
        animChar whether it is still worth its fine hands, limbs and hair: by
        how tall his head is on the screen that draws him (systems/facial.js

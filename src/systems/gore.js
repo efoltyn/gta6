@@ -3071,7 +3071,7 @@
   let nearCarN = 0, carMarksFrame = 0;
   const _ccRoots = [];
   function nearCars() {
-    nearCarN = 0; carMarksFrame = 0;
+    nearCarN = 0; carMarksFrame = 0; NEAR_CARS.length = 0;
     const L = CBZ.cityCars, cam = CBZ.camera && CBZ.camera.position;
     if (!airN || !L || !L.length || !cam || !CBZ.surfaceDecal) return;
     for (let i = 0; i < L.length && nearCarN < 6; i++) {
@@ -3150,7 +3150,7 @@
     }
   }
   function updateAir(dt) {
-    airSweeps = 0; dbFrame++; if (_vStep.size && !airN) _vStep.clear();              // (never pin a car that later leaves the world)
+    airSweeps = 0; dbFrame++; if (_vStep.size) _vStep.clear();              // (never pin a car that later leaves the world)
     if (!airGeo) { flushMarks(); return; }
     nearCars();
     const sb = sweepBudget();
@@ -5935,16 +5935,16 @@
 
   // ---- the ray --------------------------------------------------------------
   const _vRay = new THREE.Raycaster();
+  const _vFace = { distance: 0, point: new THREE.Vector3(), face: { normal: new THREE.Vector3() } };
   const _vHits = [], _vMeshes = [], _vRoots = [], _vTmp = [];
   const _vO = new THREE.Vector3(), _vD = new THREE.Vector3(), _vN3 = new THREE.Matrix3();
   const VH = { root: null, mesh: null, p: new THREE.Vector3(), n: new THREE.Vector3(), d: 0, glass: false };
   // the drawn meshes of these roots, world matrices fresh: once per event,
   // not once per chord of the arc
   // (`now`: for the drops of one step, which meet the same cars where they stand: gathered once a step)
-  const _vStep = new Map(); let _vStepAt = -1;
+  const _vStep = new Map();
   function gatherMeshes(roots, now) {
     _vMeshes.length = 0; _vRoots.length = 0;
-    if (now != null && now !== _vStepAt) { _vStepAt = now; _vStep.clear(); }
     for (let r = 0; r < roots.length; r++) {
       const had = now != null ? _vStep.get(roots[r]) : null;
       if (had) { for (let i = 0; i < had.length; i++) { _vMeshes.push(had[i]); _vRoots.push(roots[r]); } continue; }
@@ -5965,7 +5965,7 @@
     for (let i = 0; i < _vMeshes.length; i++) {
       const m = _vMeshes[i];
       _vHits.length = 0;
-      try { if (CBZ.rayMesh) CBZ.rayMesh(m, _vRay, _vHits); else m.raycast(_vRay, _vHits); } catch (e) { continue; }
+      try { if (CBZ.rayMesh) CBZ.rayMesh(m, _vRay, _vHits, _vFace); else m.raycast(_vRay, _vHits); } catch (e) { continue; }
       for (let k = 0; k < _vHits.length; k++) {
         const h = _vHits[k];
         if (h.distance >= bestD || !h.face) continue;
@@ -6110,6 +6110,12 @@
   function vdRelease(p) {
     if (p.mesh.parent) p.mesh.parent.remove(p.mesh);
     p.host = null; p.d = null; p.srcGeo = null;
+    // The pool reuses the mesh and material, never the old vertex buffers.
+    // Let the driver release them when the mark disappears, even if the next
+    // crowd encounter needs fewer pieces.
+    p.geo.dispose();
+    p.geo.deleteAttribute("position"); p.geo.deleteAttribute("normal"); p.geo.deleteAttribute("uv");
+    p.pos = p.nrm = null;
     (p.glass ? vdFree.glass : vdFree.paint).push(p);
   }
   function vdFit(p) {
@@ -6221,7 +6227,6 @@
       p.host = host; p.d = d;
       p.off = VD_OFF / Math.max(1e-4, W.getMaxScaleOnAxis());   // the lift is metres in the WORLD
       p.pos = new Float32Array(d.n * 3); p.nrm = new Float32Array(d.n * 3);
-      p.geo.dispose();                 // frees the last owner's GPU buffers before the swap
       p.geo.setAttribute("position", new THREE.BufferAttribute(p.pos, 3));
       p.geo.setAttribute("normal", new THREE.BufferAttribute(p.nrm, 3));
       p.geo.setAttribute("uv", new THREE.BufferAttribute(d.uv, 2));
@@ -9295,6 +9300,8 @@
   };
   CBZ.clearGore = function () {
     CBZ.goreWipe(); vdWait.length = 0;
+    _vStep.clear(); VH.root = VH.mesh = null;
+    NEAR_CARS.length = _vehNoted.length = _vehCand.length = 0;
     for (const r of severed) restoreRecord(r); severed.length = 0;   // every rig leaves whole
     for (const b of bits) rm(b.m); bits.length = 0;
     for (const e of PARTS) rm(e.g); PARTS.length = 0; scrapsWipe();

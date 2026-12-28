@@ -617,7 +617,13 @@
           const lo = Math.min(x0, x1, x2), hi = Math.max(x0, x1, x2);
           if (lo > band || hi < -band) continue;
           if ((n + 3) * 3 > _buf.length) { if (_buf.length >= 3 * 300000) break; const nb = new Float32Array(_buf.length * 2); nb.set(_buf); _buf = nb; }
-          for (const k of [i0, i1, i2]) { _buf[n * 3] = _tmp[k * 3]; _buf[n * 3 + 1] = _tmp[k * 3 + 1]; _buf[n * 3 + 2] = _tmp[k * 3 + 2]; n++; }
+          // First contact can sample thousands of triangles in one step.
+          // Write the same three corners without allocating a temporary array per face.
+          const j = n * 3;
+          _buf[j] = x0; _buf[j + 1] = _tmp[i0 * 3 + 1]; _buf[j + 2] = _tmp[i0 * 3 + 2];
+          _buf[j + 3] = x1; _buf[j + 4] = _tmp[i1 * 3 + 1]; _buf[j + 5] = _tmp[i1 * 3 + 2];
+          _buf[j + 6] = x2; _buf[j + 7] = _tmp[i2 * 3 + 1]; _buf[j + 8] = _tmp[i2 * 3 + 2];
+          n += 3;
         }
       }
       const ch = o.children;

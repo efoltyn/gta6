@@ -30,9 +30,9 @@
          setColorAt renders BLACK (crowd.js hit the mirror-image bug and
          called it "white-pop"). Every new pool is filled with 1.0 the
          instant it is built.
-     (2) PARK, DON'T DELETE. A slot whose body died / despawned / walked
-         out of the LOD band gets a zero-scale matrix (crowd.js's collapsed
-         shattered-pane trick), never a pool rebuild.
+     (2) PARK, DON'T DELETE. Keep the binding of a temporarily hidden
+         part. Its zeroed slot goes back to the pool on the same frame,
+         without rebuilding the mesh.
 
    HOW THE HIDE WORKS — AND WHY IT IS `layers`, NOT `visible`.
    The source meshes must stop rendering but must otherwise stay EXACTLY as
@@ -204,7 +204,9 @@
      28 Dec 2026) wants 1200 to 1350: after some minutes in Gang City 116 people stood outside. (Ninety-four of them, in turns on
      one street: 6.6 ms a picture more, of 41, and 139 draws.) It is there against a leak, not against a crowd. */
   const MAX_POOLS = 4096;
-  const START_CAP = 16;     // initial instance capacity (doubles on demand); most combos hold a few bodies
+  // Most clothing/geometry combinations span just a few people. Start small
+  // on phones, keeping the same doubling policy and maximum for common parts.
+  const START_CAP = CBZ.deviceClass === "phone" ? 4 : 16;
   // Per-pool ceiling. With the unit-box remap a single pool legitimately
   // holds one skin-coloured box for every head/arm/hand/face box on ~600
   // rigs, so the old 8192 was inside the working set, not outside it.
@@ -404,12 +406,13 @@
     let C = pageClasses.get(key);
     if (C !== undefined) return C;
     const g = mips ? 8 : 1, sw = w + 2 * g, sh = h + 2 * g;
-    /* A page is pageMax wide and starts one slot-row tall (power of two on
-       WebGL1 or when mipped; exact slot-row on WebGL2 non-mipped mobile pages
-       so a few slots cost a slim strip, not a huge padded sheet). */
-    const PW = full ? (srcW >= 256 ? 4 * (srcW + 2) : 1024) : pageMax;
+    // WebGL2 phone pages have no mip chain. Trim only the unused strip
+    // past the last complete column. A 128px outfit with gutters still
+    // gets seven columns, at 910px instead of 1024px per row.
+    const width = full ? (srcW >= 256 ? 4 * (srcW + 2) : 1024) : pageMax;
     const R = CBZ.renderer;
     const npot = !!(R && R.capabilities && R.capabilities.isWebGL2);
+    const PW = phone && npot && !mips ? Math.floor(width / sw) * sw : width;
     let PH0;
     if (!mips && npot) {
       PH0 = Math.min(pageMax, sh);
@@ -691,7 +694,9 @@
      at all — a canvas the browser never gave a backing store reads back all
      zero, and paging that would be paging a hole. */
   function downsample2x(d, sw, sh, dw, dh) {
-    const out = new Uint8Array(dw * dh * 4);
+    // getImageData returns a private copy. Each 2x2 source block is
+    // fully read before its output pixel overwrites the consumed prefix.
+    const out = d.subarray(0, dw * dh * 4);
     const rowBytes = sw * 4;
     for (let y = 0; y < dh; y++) {
       const r0 = (y * 2) * rowBytes, r1 = r0 + rowBytes, dr = y * dw * 4;
@@ -705,7 +710,7 @@
           out[di + 1] = ((d[i0 + 1] * a0 + d[i1 + 1] * a1 + d[i2 + 1] * a2 + d[i3 + 1] * a3 + (as >> 1)) / as) | 0;
           out[di + 2] = ((d[i0 + 2] * a0 + d[i1 + 2] * a1 + d[i2 + 2] * a2 + d[i3 + 2] * a3 + (as >> 1)) / as) | 0;
           out[di + 3] = (as + 2) >> 2;
-        }
+        } else out[di] = out[di + 1] = out[di + 2] = out[di + 3] = 0;
       }
     }
     return out;
@@ -1285,7 +1290,7 @@
     const p = {
       key: key, geo: geo, mat: mat, paged: !!ps, page: ps ? ps.page : null, uv: null, uDirty: false,
       box: !!L && !o.geometry._cbzUnit, unit: !!(L && o.geometry._cbzUnit),
-      ownGeo: !L && geo !== o.geometry,      // a wrapper of this look's own (killPool frees it)
+      ownGeo: !!ps || (!L && geo !== o.geometry),      // a wrapper of this look's own (killPool frees it)
       cast: wantCast, recv: !!o.receiveShadow, order: o.renderOrder || 0,
       mesh: null, cap: 0, next: 0, free: [],
       recs: [], mDirty: false, cDirty: false, live: 0, unparked: 0, idleAt: -1,
@@ -1308,7 +1313,15 @@
     if (p.paged) {
       const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
       a.setUsage(THREE.DynamicDrawUsage);
-      if (p.uv) a.array.set(p.uv.array);
+      if (p.uv) {
+        a.array.set(p.uv.array);
+        // InstancedMesh.dispose() releases the matrix and colour. pinUv
+        // belongs to the surviving geometry, so release the superseded
+        // attribute via the same renderer hook as drawpack.freeGL.
+        const R = CBZ.renderer, gl = R && R.getContext && R.getContext();
+        const attrs = gl && self.__cbzGLAttr && self.__cbzGLAttr.get(gl);
+        if (attrs && attrs.remove) { try { attrs.remove(p.uv); } catch (e) {} }
+      }
       p.geo.setAttribute("pinUv", a);
       p.uv = a; p.uDirty = true;
     }
@@ -1479,13 +1492,11 @@
     o._pinst = rec;
     p.recs.push(rec);
     rig.recs.push(rec);
-    if (acquire(rec) && p.ask === undefined) p.ask = CBZ.programTicket ? CBZ.programTicket(p.mesh) : null;       // (NOBODY IN PIECES, at placeRig)
     return rec;
   }
 
   function acquire(rec) {
     const p = rec.pool;
-    if (rec.slot >= 0) return true;
     const reused = p.free.length > 0;
     const slot = reused ? p.free.pop() : p.next;
     // Past MAX_CAP the pool refuses to grow: the mesh simply keeps drawing
@@ -1493,6 +1504,7 @@
     if (!ensureCap(p, slot)) { if (reused) p.free.push(slot); return false; }
     if (!reused) p.next++;
     rec.slot = slot;
+    if (p.ask === undefined) p.ask = CBZ.programTicket ? CBZ.programTicket(p.mesh) : null;
     if (p.paged && rec.ps) { p.uv.array.set(rec.ps.uv, slot * 4); p.uDirty = true; }
     rec.cr = rec.cg = rec.cb = -1;    // force a colour upload on first write
     // NOT hidden here. A slot still holds its parked matrix until part()
@@ -1503,15 +1515,21 @@
   }
 
   function park(rec) {
-    if (rec.parked) return;
-    rec.parked = true; rec.rig.qAt = -1;                 // (whatever a quick walk knew about him is off: walk him)
     const p = rec.pool;
-    if (p && p.unparked > 0) p.unparked--;
-    if (rec.slot >= 0 && p.mesh) {
+    if (!rec.parked) {
+      rec.parked = true; rec.rig.qAt = -1;
+      if (p.unparked > 0) p.unparked--;
+    }
+    // Retain the binding (including the texture page), but give the
+    // physical slot back immediately. A newly bound part can still be
+    // parked if another part forced the whole rig to draw itself.
+    if (rec.slot >= 0) {
+      p.free.push(rec.slot);
       const a = p.mesh.instanceMatrix.array, k = rec.slot << 4;
       a[k] = a[k + 1] = a[k + 2] = a[k + 3] = a[k + 4] = a[k + 5] = a[k + 6] = a[k + 7] =
       a[k + 8] = a[k + 9] = a[k + 10] = a[k + 11] = a[k + 12] = a[k + 13] = a[k + 14] = 0;
       a[k + 15] = 1;
+      rec.slot = -1;
       p.mDirty = true;
     }
   }
@@ -1523,7 +1541,6 @@
     const p = rec.pool, r = rec.rig;
     park(rec); r.qAt = -1;
     show(rec);
-    if (rec.slot >= 0) { p.free.push(rec.slot); rec.slot = -1; }
     let last = p.recs.pop();
     if (last && last !== rec) { last.pi = rec.pi; p.recs[rec.pi] = last; }
     last = r.recs.pop();
@@ -1998,7 +2015,7 @@
       if (rec === false) whole = false;                   // poolable, but no pool would take it
       else if (rec) {
         if (rec.rig === rig) stamped++;
-        if (rec.slot < 0) whole = false;
+        if (rec.slot < 0 && !acquire(rec)) whole = false;
         else if (rec.pool && rec.pool.ask) anyAsk = true;
       }
     }
@@ -2270,6 +2287,13 @@
        The box pools share ONE wrapper of the unit cube, and a look that was
        tintable already draws its own geometry: those stay. A later pool of
        the same look re-uploads its wrapper. */
+    if (p.paged) {
+      // Every paged pool has a private wrapper, even on the unit box and
+      // canonical limbs. Only pinUv is private. Detach the shared index
+      // and vertex attributes before Three disposes the wrapper.
+      p.geo.setIndex(null);
+      for (const k in p.geo.attributes) if (k !== "pinUv") p.geo.deleteAttribute(k);
+    }
     if (p.ownGeo && p.geo && p.geo.dispose) { try { p.geo.dispose(); } catch (e) {} }
   }
   function teardown() {
@@ -2284,16 +2308,9 @@
   // Hoisted so the per-frame Map.forEach passes allocate no closures.
   const _gone = [];
   function resetLive(p) { p.live = 0; }
-  /* Park what the walk did not reach, and REAP what it has not reached for a
-     while. The reap is what stops two slow leaks that a park alone cannot:
-     a mesh DETACHED from the rig (clothes.js reparents garment meshes,
-     gore.js strips sockets) would otherwise sit hidden and slot-holding
-     forever — and if it were ever re-attached elsewhere it would come back
-     invisible; and a rig that walked out of peds.js's 95 m band would hold
-     pool capacity that near bodies need. Releasing restores the source
-     mesh's layer mask and frees its slot; coming back into view simply
-     re-binds. Iterating backwards is safe with release()'s swap-pop, since
-     the element swapped in comes from the tail we have already passed. */
+  // A parked record keeps its binding and page reference, not its draw
+  // slot. Release it after a while, or immediately if the mesh was taken
+  // off the rig. Release restores its original layer mask for reattachment.
   const STALE = 240;
   function sweepRig(r) {
     if (r.stamp !== stamp) { _gone.push(r); return; }
@@ -2332,32 +2349,27 @@
   // camera, a scope, a tool): whoever it sees is in the next cut as well
   const _lensFr = new THREE.Frustum(), _lensPM = new THREE.Matrix4();
   let _lensOn = false, _lensAt = -9;
-  /* HOLES ARE CLOSED UP. A slot somebody left is used again by the next man, but
-     until there is one it is still sent to the GPU, a whole trunk or skull of
-     triangles shrunk to a point: a crowd that had all gone over to their light
-     bodies was drawing a third of its old ones as nothing. When enough of a
-     pool is holes, the men at its end move into them. */
+  // Keep only live instances in the submitted prefix. Slots already free
+  // in the tail can simply be discarded. Match interior holes to live tail
+  // records in one pass, without sorting or allocating another array.
   function closeUp(p) {
-    const live = p.recs.length, holes = p.free;
-    if (!p.mesh || holes.length < 4 || holes.length * 6 < live) return;
-    const m = p.mesh.instanceMatrix.array, c = p.mesh.instanceColor && p.mesh.instanceColor.array, u = p.uv && p.uv.array;
+    const holes = p.free, live = p.next - holes.length;
     let h = 0;
-    holes.sort((a, b) => a - b);
-    for (let i = 0; i < live; i++) {
-      const rec = p.recs[i], from = rec.slot;
-      if (from < live) continue;
-      const to = holes[h++];
-      if (to === undefined || to >= live) return;            // (a slot nobody accounts for: leave the pool as it is)
-      m.copyWithin(to * 16, from * 16, from * 16 + 16);
-      if (c) c.copyWithin(to * 3, from * 3, from * 3 + 3);
-      if (u) u.copyWithin(to * 4, from * 4, from * 4 + 4);
-      rec.slot = to; rec.rig.moved = true;
+    for (let i = 0; i < holes.length; i++) if (holes[i] < live) holes[h++] = holes[i];
+    if (h) {
+      const m = p.mesh.instanceMatrix.array, c = p.mesh.instanceColor.array, u = p.uv && p.uv.array;
+      for (let i = 0; i < p.recs.length && h; i++) {
+        const rec = p.recs[i], from = rec.slot;
+        if (from < live) continue;
+        const to = holes[--h];
+        m.copyWithin(to * 16, from * 16, from * 16 + 16);
+        c.copyWithin(to * 3, from * 3, from * 3 + 3);
+        if (u) u.copyWithin(to * 4, from * 4, from * 4 + 4);
+        rec.slot = to; rec.rig.moved = true;
+      }
+      p.mDirty = p.cDirty = p.uDirty = true;
     }
-    // (what is left over: a hole for everybody who has no slot, and the end of the pool, which is gone)
-    let n = 0;
-    for (; h < holes.length; h++) if (holes[h] < live) holes[n++] = holes[h];
-    holes.length = n; p.next = live;
-    p.mDirty = p.cDirty = p.uDirty = true;
+    holes.length = 0; p.next = live;
   }
   function uploadOrRetire(p, key) {
     if (!p.recs.length) {
@@ -2377,6 +2389,7 @@
     if (!p.mesh) return;
     const hasLive = p.unparked > 0 && p.next > 0;
     if (!hasLive) {
+      p.mesh.count = 0;
       if (p.mesh.visible) p.mesh.visible = false;
       if (p.mesh.castShadow) p.mesh.castShadow = false;
       p.bValid = false;
@@ -2424,7 +2437,7 @@
     // Upload only the slots in use: a pool's capacity is a power of two past
     // its high water, and with one pool per live combo (hundreds of them, many
     // holding a single body) whole-capacity uploads were mostly empty slots.
-    // Every slot ever written is < p.next, so [0, next) is the whole truth.
+    // After closeUp the complete live range is [0, next).
     if (p.mDirty) {
       const a = p.mesh.instanceMatrix;
       a.clearUpdateRanges(); a.addUpdateRange(0, p.next * 16);

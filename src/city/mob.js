@@ -2251,7 +2251,7 @@
           gender: abody[i] ? "f" : "m", skin: askin[i], outfit: ashirt[i], src: "mob:" + m.id,
           // (he is made further off than one can see, or out of sight; hidden till the lens looks
           // away, he was an invisible wall in front of a crowd)
-          allowVisibleSpawn: true,
+          allowVisibleSpawn: true, _mobLod: small,
           beard: null, stature: S.scale[i], physique: S.girth[i] < 0.975 ? "slim" : S.girth[i] < 1.03 ? "average" : S.girth[i] < 1.07 ? "athletic" : "stocky",
         }, lo));
         if (ped && small) { ped._mobLod = true; if (ped.char) ped.char.inCrowd = true; }
@@ -2265,7 +2265,11 @@
           if (CBZ.walkStyle && !cop) { ped.char._wsWho = ped; CBZ.walkStyle.know(ped.char, { style: walkOf(i).like, seed: i }); }
         }
       }
-    } catch (e) { ped = null; }
+    } catch (e) {
+      // Once posted, this person is in cityPeds. Keep ownership even
+      // when an optional hat, stride or shield could not be attached.
+      if (!ped) return false;
+    }
     if (!ped) return false;
     ped.staffPost = null;
     ped._mob = m.id; ped._mobAgent = i;
@@ -2976,9 +2980,61 @@
     while (BK < CN) {
       const i = CAND[BK++] % ROWBITS;
       if (arig[i] >= 0 || amob[i] < 0 || S.life[i] !== ST.ALIVE) continue;
-      if (makeRig(i) && msNow() - t0 > ms) return;
+      makeRig(i);
+      if (msNow() - t0 > ms) return;
     }
   }
+  // At a car strike a hundred people can bolt on the same update. Each
+  // outdoor exit search scans the city's doors and casts five cover rays.
+  // Let everyone start running now. Store any outstanding search on the
+  // actual rig, so removing the rig also removes the work and references.
+  let escapeFrame = -1, escapeCount = 0, escapeCost = 0, escapePending = false, escapeCursor = 0;
+  function escapeRoom() {
+    if (escapeFrame !== CBZ.now) { escapeFrame = CBZ.now; escapeCount = 0; escapeCost = 0; }
+    return escapeCount < 12 && (escapeCount < 4 || escapeCost < 1.5);
+  }
+  function routeEscape(R) {
+    const plan = R.escape, t = msNow();
+    R.escape = null;
+    escapeCount++;
+    plan(R.ped, R.threatX, R.threatZ);
+    escapeCost += msNow() - t;
+  }
+  function startEscape(p, x, z, plan) {
+    const i = p._mobAgent, R = RIGS[arig[i]], m = MOBS[amob[i]];
+    if (!R || R.ped !== p || !m || R.cop || p._stormer || !p.target) return false;
+    R.escape = plan; R.threatX = x; R.threatZ = z;
+    p.moveOrder = null;
+    if (escapeRoom()) { routeEscape(R); return true; }
+    // The provisional heading uses the same railing and fence logic as
+    // the crowd, with the regular collision motor still driving the body.
+    const dx = p.pos.x - x, dz = p.pos.z - z, d = Math.hypot(dx, dz);
+    along(m, i, d ? dx / d : Math.sin(ahd[i]), d ? dz / d : Math.cos(ahd[i]));
+    p.path = p.finalGoal = null;
+    p.target.set(atx[i], 0, atz[i]);
+    R.exitX = p.target.x; R.exitZ = p.target.z;
+    escapePending = true;
+    return true;
+  }
+  function routeEscapes() {
+    if (!escapePending) return;
+    escapePending = false;
+    for (let j = 0; j < RIGS.length; j++) {
+      if (!escapeRoom()) { escapePending = true; break; }
+      if (escapeCursor >= RIGS.length) escapeCursor = 0;
+      const R = RIGS[escapeCursor++];
+      if (!R || !R.escape) continue;
+      // A newer decision, injury, arrest or target must always win.
+      const p = R.ped;
+      if (!inCity() || p.dead || p.rage || p.state !== "flee" || p._stormer || p.surrender || p.poseCower > 0 || lying(p) ||
+          p.moveOrder || p.path?.length || p.target?.x !== R.exitX || p.target.z !== R.exitZ) {
+        R.escape = null;
+        continue;
+      }
+      routeEscape(R);
+    }
+  }
+
   // a held thing leaves the hands the moment a rig goes down (a cop killed
   // through the cop funnel, a man knocked flat, cuffed)
   // A held sign leaves the hands of anybody who RUNS, too (shot at, a
@@ -3545,6 +3601,7 @@
     gunT -= dt;
     if (gunT <= 0) { gunT = 0.25; if (inCity()) gunOut(player()); }
     readGait(); tickHim(dt);
+    routeEscapes();
     manageRigs(dt); tickTorches(dt);
     tickRigProps();
     if (t0) STATS.stepMs = STATS.stepMs * 0.9 + ((performance.now() - t0) * 0.1);
@@ -3704,7 +3761,7 @@
   });
   CBZ.mob = {
     form: form, swell: swell, lull: lull,
-    boundary, holdAtBoundary,
+    boundary, holdAtBoundary, startEscape,
     // gas again and again: each time fewer of them run, and not for so long
     gassed: function (id) { const m = mobById(id); if (!m) return 0; const n = m.gassed++; lull(id, [270, 140, 60][Math.min(n, 2)], { back: [7, 5, 3][Math.min(n, 2)] }); return n + 1; },
     // he is out there and says it to them: they stand better for it

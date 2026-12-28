@@ -279,6 +279,7 @@
   let VIS_D2 = 95 * 95, SHADOW_D2 = 42 * 42;
   const CORPSE_VIS_D2 = 200 * 200;
   const LOD_IN2 = CBZ.isMobileDevice ? 13 * 13 : 26 * 26, LOD_OUT2 = CBZ.isMobileDevice ? 16 * 16 : 30 * 30;
+  const MOB_LOD_OUT2 = 6 * 6;
   /* A BODY IS DRAWN FOR AS LONG AS HE CAN BE MADE OUT: until he is three points tall (three and a half on a phone: 170 m), four
      hundred metres at the most (a phone and a tablet: three). It was six points: a phone let go of him at ninety-eight metres, and whoever walked or drove up
      a street saw its people dissolve into it one after another. In ten-metre steps, so a running lens does not move the band about. */
@@ -1303,9 +1304,12 @@
     // The card will drain the whole population before any of it draws.
     // Start distant bodies in the exact tier the first visible tick selects.
     // The regular distance check still owns promotion, including a camera
-    // change between spawning and the first frame. Keep live spawns intact.
-    const eye = CBZ.cardUp === 1 && g.mode === "city" && !opts.later && !opts.allowVisibleSpawn && CBZ.player?.pos;
-    const lod = eye && (x-eye.x)**2 + (z-eye.z)**2 > LOD_OUT2 ? 2 : 1;
+    // change between spawning and the first frame. Mobile protesters already
+    // know their first live tier too. Build their actual rig in that tier once
+    // instead of cutting a second set of clothes when they start to run.
+    const mobEye = opts._mobLod && CBZ.camera?.position;
+    const eye = mobEye || (CBZ.cardUp === 1 && g.mode === "city" && !opts.later && !opts.allowVisibleSpawn && CBZ.player?.pos);
+    const lod = eye && (x-eye.x)**2 + (z-eye.z)**2 > (mobEye ? MOB_LOD_OUT2 : LOD_OUT2) ? 2 : 1;
     const ch = _rigless ? null : _made1 || (_faceSeed != null ? seededRig(_faceSeed, _look, false, lod) : makeCharacter(_look, lod));
     const _grp = _rigless ? new THREE.Group() : ch.group;
     _grp.position.set(x, 0, z);
@@ -1612,6 +1616,9 @@
     }
     ped._made = { look: _look, seed: _faceSeed };          // (what he was built from: net/networld.js builds him again on another player's machine)
     if (_tailorFit) { if (ped._spawnHidden) tailor(ped, _tailorFit); else CBZ.cityRecolorRig(ch, _tailorFit.colors, _tailorFit); }
+    // The mobile crowd scheduler owns this tier from creation. No
+    // duplicate handoff through facial.js or a queued swap on first sight.
+    if (mobEye && ch && !_made1) { ped._handLod = lod; ch._lodExt = true; }
     if (_rigless) {
       ped._rigRel = { fresh: true, look: _look, fit: _deferredFit, shortSleeve: shortSleeve, plain: _plain, outfit: outfit, jobRecast: jobRecast, noOutfit: !opts.outfit };
     } else {
@@ -7697,30 +7704,39 @@
         ped.target.set(ped.path[0].x, 0, ped.path[0].z);
         routed = true;
       }
-      // OUTDOORS: pick the best EXIT to flee toward, then route to it.
-      if (!routed && NAV.nearestExit && NAV.routeTo) {
-        const ax = ped.pos.x - x, az = ped.pos.z - z, am = Math.hypot(ax, az) || 1;
-        const exit = NAV.nearestExit(ped.pos.x, ped.pos.z, ax / am, az / am);
-        if (exit) {
-          // reuse ped.path as the caller-owned out array (move() shifts it down).
-          const out = (ped.path && ped.path.length !== undefined) ? ped.path : [];
-          NAV.routeTo(ped.pos.x, ped.pos.z, exit.x, exit.z, out);
-          if (out.length) {
-            ped.path = out;
-            ped.finalGoal = { x: exit.x, z: exit.z };
-            ped.target.set(out[0].x, 0, out[0].z);
-            routed = true;
-          }
-        }
-      }
     }
-    // NO cityNav (or it produced nothing usable): the original heuristic, intact.
-    if (!routed) _fleeFallback(ped, x, z);
+    // A single scare can start the entire protest running. Keep the local
+    // response and indoor doors immediate, share the expensive outdoor
+    // exit searches across frames. Each person still gets their own route.
+    if (!routed && !(ped._mob && CBZ.isMobileDevice && NAV &&
+        CBZ.mob?.startEscape?.(ped, x, z, fleeLeg))) fleeLeg(ped, x, z);
     // a RARE scream when genuine terror hits (high fear — gunfire/explosion/a body
     // dropping right by them, which is what drives fear that high). LONG per-ped
     // cooldown AND a small chance, on top of the hard city-wide gap in scream(),
     // so it only PUNCTUATES the worst moments instead of every startled bolt.
     if (ped.fear >= 8 && (ped._screamT || 0) <= 0) { ped._screamT = 18 + rng() * 14; if (rng() < 0.12) scream(); }
+  }
+
+  function fleeLeg(ped, x, z) {
+    const NAV = g.mode === "archipelago" ? null : CBZ.cityNav;
+    if (NAV && NAV.nearestExit && NAV.routeTo) {
+      const ax = ped.pos.x - x, az = ped.pos.z - z, am = Math.hypot(ax, az) || 1;
+      const exit = NAV.nearestExit(ped.pos.x, ped.pos.z, ax / am, az / am);
+      if (exit) {
+        const out = (ped.path && ped.path.length !== undefined) ? ped.path : [];
+        NAV.routeTo(ped.pos.x, ped.pos.z, exit.x, exit.z, out);
+        if (out.length) {
+          // cityNav returns its own pooled points. Preserve each route
+          // before another runner's search can pull it across the street.
+          for (let j = 0; j < out.length; j++) out[j] = { x: out[j].x, z: out[j].z };
+          ped.path = out;
+          ped.finalGoal = { x: exit.x, z: exit.z };
+          ped.target.set(out[0].x, 0, out[0].z);
+          return;
+        }
+      }
+    }
+    _fleeFallback(ped, x, z);
   }
 
   /* ---- WAITING WITH ONE'S BACK TO A WALL ------------------------------------
@@ -9755,6 +9771,44 @@
     for (let i = PITCHES.length - 1; i >= 0; i--) { const K = PITCHES[i], p = K.p, near = Math.hypot(p.pos.x - me.x, p.pos.z - me.z) < 90; if (p._busk === K && p._role === "busker" && near && p.char && !p.dead) continue; pitchOver(K, near ? 60 : 0); if (p._busk === K) p._busk = p.dead ? 0 : null; }
   }
 
+  // A car exit can move the eye from behind the roof into fifty people's
+  // near bands at once. Keep each current animated body until its replacement
+  // geometry is ready. Work on the nearest visible faces first. This list
+  // lasts only for this sweep, so a turn, a death or a new ride cancels stale
+  // requests without pinning a pedestrian or their wardrobe.
+  const cuts = [], spareCuts = [];
+  function requestCut(p, tier, priority) {
+    const job = spareCuts.pop() || {};
+    job.p = p; job.rig = p.char; job.tier = tier; job.priority = priority;
+    cuts.push(job);
+  }
+  function cutFirst(a, b) { return a.priority - b.priority; }
+  function finishCuts() {
+    if (!cuts.length) return;
+    cuts.sort(cutFirst);
+    const start = performance.now();
+    const budget = cuts.length >= 6 && cuts[0].tier === 1 ? 5 : 3;
+    let swaps = 0;
+    try {
+      for (const job of cuts) {
+        const p = job.p, rig = job.rig;
+        if (p.dead || p.char !== rig || p.inCar || p.culled) continue;
+        const tier = job.tier || 1;
+        if (rig.lodReady && !rig.lodReady(tier, budget)) break;
+        // A zero tier prepares a possible exit without changing what is drawn.
+        if (job.tier && p._handLod !== tier) {
+          rig.setHandLod(tier); p._handLod = tier;
+          swaps++;
+        }
+        // Cached clothes still need to change hands, hair and instance pools.
+        if (swaps >= 4 || performance.now() - start >= budget) break;
+      }
+    } finally {
+      for (const job of cuts) { job.p = job.rig = null; spareCuts.push(job); }
+      cuts.length = 0;
+    }
+  }
+
   CBZ.onUpdate(34, function (dtFrame) {
     _pendingVisReveal.length = 0;
     _pendingSpawnReveal.length = 0;
@@ -9852,6 +9906,10 @@
     const _buildNear = !!(P0 && P0.pos);
     const _ppx = _buildNear ? P0.pos.x : 0, _ppz = _buildNear ? P0.pos.z : 0;
     const _nearR2 = pool ? farHotD2 : hideD2;
+    const ride = MOBILE_STAGGER && P0 && P0.driving && P0._vehicle;
+    const look = ride ? Math.max(-5, Math.min(5, (ride.v || 0) * 0.35)) : 0;
+    const exitX = look ? _ppx + Math.sin(ride.heading) * look : _ppx;
+    const exitZ = look ? _ppz + Math.cos(ride.heading) * look : _ppz;
     const NL = _nearList;
     if (_buildNear) NL.length = 0;
     // An empty roster disables the budget rather than divide/modulo into it —
@@ -10282,9 +10340,18 @@
         // On a phone at 15 m: his light body is a third of the whole one's 13,000 triangles, and the crowd's goes over at nine
         // (entities/crowdgpu.js TIERS). A street with its keepers at their counters was two hundred thousand triangles dearer for it.
         // (one of a crowd that is packed round you, city/mob.js: from six metres)
-        const hl = p._handLod === 2 ? (d2 < (p._mobLod ? 25 : LOD_IN2) ? 1 : 2) : (d2 > (p._mobLod ? 36 : LOD_OUT2) ? 2 : 1);
-        // (his clothes for that distance are cut first, a piece a frame: character.js lodReady; at arm's length there is no waiting)
-        if (hl !== p._handLod && (d2 < 12 * 12 || !p.char.lodReady || p.char.lodReady(hl))) { p.char.setHandLod(hl); p._handLod = hl; }
+        const hl = p._handLod === 2 ? (d2 < (p._mobLod ? 25 : LOD_IN2) ? 1 : 2) : (d2 > (p._mobLod ? MOB_LOD_OUT2 : LOD_OUT2) ? 2 : 1);
+        if (hl !== p._handLod) {
+          if (MOBILE_STAGGER && p.char.lodReady) {
+            const behind = dx * _cfx + dz * _cfz < -0.65;
+            requestCut(p, hl, hl === 2 ? 600 + d2 : d2 + (behind ? 36 : 0));
+          } else if (d2 < 12 * 12 || !p.char.lodReady || p.char.lodReady(hl)) {
+            p.char.setHandLod(hl); p._handLod = hl;
+          }
+        } else if (MOBILE_STAGGER && p._mobLod && hl === 2 && p.char.lodReady && Math.abs(dy) < 12 && (ride || d2 < 64)) {
+          const ex = p.pos.x - exitX, ez = p.pos.z - exitZ, range = ex * ex + ez * ez;
+          if (range < 25) requestCut(p, 0, 300 + range);
+        }
       }
       const far = d2 > FAR_D2;
       let stride = (active && !farQuiet) ? ((quiet && d2 > 44 * 44) ? 8 : 4) : (far ? 20 : (!vis && d2 > 48 * 48 ? 16 : 10));
@@ -10476,6 +10543,7 @@
         _leanWho[i] = p; _leanTill[i] = frame + staggerEvery; p._leanAt = _leanClock; leanIn++;
       }
     }
+    finishCuts();
     leanStats.on = leanOn; leanStats.skipped = leanSkip; leanStats.entered = leanIn;
     // THE NEAR LIST (phone pool): everybody inside the drawn band's hold of
     // the camera or the player, and anybody drawn wherever he stands. The

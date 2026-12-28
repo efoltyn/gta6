@@ -184,8 +184,8 @@
     return A;
   }
   // drawn corners: places in head units about the skull's middle, and the skin's own direction there
-  function corners(F, Nr, L, U) {
-    const n = L.src.length, P = new Float32Array(n * 3), Q = new Float32Array(n * 3), a = 1 / U[0], b = 1 / U[1], c = 1 / U[2];
+  function corners(F, Nr, L, U, pair) {
+    const n = L.src.length, P = pair ? pair[0] : new Float32Array(n * 3), Q = pair ? pair[1] : new Float32Array(n * 3), a = 1 / U[0], b = 1 / U[1], c = 1 / U[2];
     for (let i = 0; i < n; i++) { const o = L.src[i] * 3, j = i * 3; P[j] = F[o] * a; P[j + 1] = F[o + 1] * b - 0.30; P[j + 2] = F[o + 2] * c; const x = Nr[o] * U[0], y = Nr[o + 1] * U[1], z = Nr[o + 2] * U[2], l = 1 / (Math.sqrt(x * x + y * y + z * z) || 1); Q[j] = x * l; Q[j + 1] = y * l; Q[j + 2] = z * l; }
     return [P, Q];
   }
@@ -419,11 +419,58 @@
   function geometry(P, Q, uv, idx, R) {
     const g = new THREE.BufferGeometry(); g.setAttribute("position", attr(P, 3)); g.setAttribute("normal", attr(Q, 3)); g.setAttribute("uv", attr(uv, 2)); if (R) g.setAttribute("bodyFx", attr(R, 4, true)); g.setIndex(attr(idx, 1)); return g;
   }
+  // Most vertices don't move in any one expression. Keep the exact Float32
+  // triples that do. WebGL can scatter them straight into the upload. Other
+  // readers (raycasts, editing a wound, cloning a head) get a normal writable
+  // array on first use. Inspect the bits so negative zero survives too.
+  function setDense(array) {
+    this._cbzDelta = null;
+    Object.defineProperty(this, "array", { value: array, writable: true, enumerable: true, configurable: true });
+    return array;
+  }
+  function readDense() {
+    const { idx, xyz } = this._cbzDelta, out = new Float32Array(this.count * 3);
+    for (let i = 0, j = 0; i < idx.length; i++, j += 3) {
+      const o = idx[i] * 3;
+      out[o] = xyz[j]; out[o+1] = xyz[j+1]; out[o+2] = xyz[j+2];
+    }
+    return setDense.call(this, out);
+  }
+  const deltaArray = { get: readDense, set: setDense, configurable: true, enumerable: true };
+  let changed = new Uint16Array(0), cornerPair;
+  function headDelta(a) {
+    const n = a.length / 3, bits = new Uint32Array(a.buffer, a.byteOffset, a.length);
+    if (n > 65535) return attr(a.slice(), 3);
+    if (changed.length < n) changed = new Uint16Array(n);
+    let size = 0;
+    for (let i = 0, j = 0; i < n; i++, j += 3)
+      if (bits[j] | bits[j+1] | bits[j+2]) changed[size++] = i;
+    if (size * 14 >= a.byteLength) return attr(a.slice(), 3);
+    const idx = changed.slice(0, size), xyz = new Float32Array(size * 3);
+    for (let i = 0, j = 0; i < size; i++, j += 3) {
+      const o = idx[i] * 3;
+      xyz[j] = a[o]; xyz[j+1] = a[o+1]; xyz[j+2] = a[o+2];
+    }
+    const b = attr(undefined, 3);
+    b.count = n;
+    b._cbzDelta = { idx, xyz };
+    Object.defineProperty(b, "array", deltaArray);
+    return b;
+  }
+  // One temporary pair for all expressions. Consume each pair before
+  // calculating the next, preserving the original rounding before subtraction.
+  function* headWays(m) {
+    const n = m.L.src.length * 3;
+    if (!cornerPair || cornerPair[0].length !== n) cornerPair = [new Float32Array(n), new Float32Array(n)];
+    for (const w of m.does) yield corners(w[0], w[1], m.L, m.K.U, cornerPair);
+  }
   // rest: [P, Q]; ways: the same for each of DO. The neck's three come first in every moving part, so one influence is one thing everywhere; its two for a turn stand last, on the skin alone
-  function moving(g, rest, ways, neck, turn) {
-    const n = rest[0].length, zero = attr(new Float32Array(n), 3), mp = neck || [zero, zero, zero], mn = [zero, zero, zero], sub = (a, b) => { for (let i = 0; i < n; i++) a[i] -= b[i]; return attr(a, 3); };
+  function moving(g, rest, ways, neck, turn, packed) {
+    const n = rest[0].length, delta = packed ? headDelta : (a) => attr(a, 3);
+    const zero = delta(new Float32Array(n)), mp = neck || [zero, zero, zero], mn = [zero, zero, zero];
+    const sub = (a, b) => { for (let i = 0; i < n; i++) a[i] -= b[i]; return delta(a); };
     for (const w of ways) { mp.push(sub(w[0], rest[0])); mn.push(sub(w[1], rest[1])); }
-    if (turn) for (const t of turn) { mp.push(attr(t[0], 3)); mn.push(attr(t[1], 3)); }
+    if (turn) for (const t of turn) { mp.push(delta(t[0])); mn.push(delta(t[1])); }
     g.morphTargetsRelative = true; g.morphAttributes.position = mp; g.morphAttributes.normal = mn; return g;
   }
   // the neck's three: how far each point under the chin goes with a nod, a tilt, a lift; its base stays in the body. on(i): it is the neck's
@@ -447,7 +494,10 @@
     const g = GRADE[tier], L = layout(g);
     if (!g) {
       const m = moves(id), K = m.K, c = (w) => corners(w[0], w[1], L, K.U), rest = c(m.rest), G = geometry(rest[0], rest[1], L.uv.slice(), L.idx.slice(), record(K, L, shade | 0));
-      moving(G, rest, m.does.map(c), nods(rest[0], (i) => KIND[L.half[L.src[i]]] === 2).map((d) => attr(d, 3)), twist(rest[0], rest[1], K.U)); return boxed(G);
+      const packed = CBZ.deviceClass === "phone";
+      const neck = nods(rest[0], (i) => KIND[L.half[L.src[i]]] === 2).map((d) => packed ? headDelta(d) : attr(d, 3));
+      moving(G, rest, packed ? headWays(m) : m.does.map(c), neck, twist(rest[0], rest[1], K.U), packed);
+      return boxed(G);
     }
     const K = solve(id), P = K.P.slice(), [a0, b0] = look & 1 ? [0, 0] : lidRest(K); for (const [k, w] of [["shut", look & 1 ? 1 : 0], ["half", Math.min(1, a0 * 2)], ["squint", b0], ["jaw", look & 2 ? 0.55 : 0], ["fear", look & 2 ? 0.6 : 0]]) if (w) { const W = wayOf(K, k); for (let j = 0; j < W.idx.length; j++) { const v = W.idx[j]; if (v < N) for (let a = 0; a < 3; a++) P[v * 3 + a] += W.d[j * 3 + a] * w; } }
     const F = whole(P, L, K.off), Nr = normals(F, L.tri, L.nf), [p, q] = corners(F, Nr, L, K.U), R = record(K, L, shade | 0, g === 2), X = [[], [], [], [], []], o = [], U = K.U;

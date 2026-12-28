@@ -128,7 +128,6 @@
     S.life[r] = FREE; S.grp[r] = -1; S.hide[r] = 0; S.own[r] = 0; S.panicT[r] = 0; S.vx[r] = 0; S.vz[r] = 0;
     S.evt[r] = 0; S.look[r] = -1; S.prot[r] = 0; S.drawn[r] = 0; S.dodgeT[r] = 0; S.gear[r] = 0; S.girth[r] = 1; S.kd[r] = 0; S.slideT[r] = 0; S.reactT[r] = 0;
     freeRows[nFree++] = r; live--;
-    if (inAct[r]) inAct[r] = 0;
   }
 
   // ---------------------------------------------------------------- clips
@@ -386,7 +385,7 @@
       for (let oz2 = -1; oz2 <= 1; oz2++) for (let ox2 = -1; ox2 <= 1; ox2++) {
         let r = head[cellKey(cx + ox2, cz + oz2)];
         while (r >= 0) {
-          if (stamp[r] !== q) {
+          if (stamp[r] !== q && !S.hide[r]) {
             stamp[r] = q;
             if (S.grp[r] !== skipG) {
               const res = capsule(r, ox, oy, oz, dx, dy, dz, hh, bt);
@@ -541,7 +540,6 @@
       if (seat) S.y[r] -= 0.4;                                  // (shot in his seat he goes down where he sat, onto the tread)
       if (flat) { if (S.clip[r] === CLIP.crawl) { S.clip[r] = CLIP.fallFace != null ? CLIP.fallFace : CLIP.down; S.actT[r] = CLOCK - 9; S.pnow[r] = 2; } S.vx[r] = S.vz[r] = 0; }
       else fallDown(r, G, o, E.id);
-      if (S.slideT[r] > CLOCK) activate(r); else if (inAct[r]) inAct[r] = 0;
     } else {
       E.hurt++; G.hurt++; T.hurt++;
       S.life[r] = HURT; S.hurtT[r] = 6 + h01(r, E.id, 3) * 14; S.evt[r] = E.id;
@@ -615,6 +613,10 @@
   function rise(r) { const c = S.clip[r], back = c === CLIP.fallBack || c === CLIP.thrownBack; S.vx[r] = S.vz[r] = 0; S.slideT[r] = 0; return playOnce(r, back ? "riseBack" : "riseFace", CLOCK); }
 
   // ---------------------------------------------------------------- panic
+  // Membership belongs to the slot until tickActive compacts the list.
+  // Freeing or killing a person can be followed by a new occupant before
+  // the next 10 Hz tick. Reuse that entry or a single row can run many
+  // times, aging its panic repeatedly and overflowing this fixed buffer.
   const act = new Int32Array(CAP), inAct = new Uint8Array(CAP);
   let nAct = 0;
   function activate(r) { if (!inAct[r]) { inAct[r] = 1; act[nAct++] = r; } }
@@ -1195,7 +1197,9 @@
       let rr = head[cellKey(cx, cz)];
       while (rr >= 0) {
         const nx_ = nxt[rr];
-        if (stamp[rr] !== q) {
+        // A real actor can take this row between hash rebuilds. The actor
+        // collision pass owns that hit from the moment the rig exists.
+        if (stamp[rr] !== q && !S.hide[rr]) {
           stamp[rr] = q;
           const dx = S.wx[rr] - x, dz = S.wz[rr] - z;
           const inHull = fp ? inFoot(fp, dx, dz, 0.25, 0.6) : dx * dx + dz * dz < R * R;
@@ -1260,7 +1264,10 @@
       if (!c || c.dead || !c.pos) continue;
       if (c.group && c.group.visible === false && !c._proxy && !c.player) continue;   // pooled away
       const dx = c.pos.x - cam.x, dz = c.pos.z - cam.z;
-      if (dx * dx + dz * dz > 100 * 100) continue;
+      // Keep the local vehicle in the low-speed contact pass even with
+      // a detached camera. A chauffeur must still hold at the crowd once
+      // speed falls below runOver's threshold, even with a passenger.
+      if (dx * dx + dz * dz > 100 * 100 && c !== CBZ.player?._vehicle) continue;
       _cars.push(c);
     }
     return _cars;
@@ -1434,7 +1441,7 @@
       for (let oz = -1; oz <= 1; oz++) for (let ox = -1; ox <= 1; ox++) {
         let r = head[cellKey(cx + ox, cz + oz)];
         while (r >= 0) {
-          if (stamp[r] !== q) {
+          if (stamp[r] !== q && !S.hide[r]) {
             stamp[r] = q;
             const dx = S.wx[r] - x, dz = S.wz[r] - z, a = dx * fx + dz * fz;
             if (a > 0.5 && a < len && a < best && Math.abs(dz * fx - dx * fz) < half) best = a;
@@ -1585,7 +1592,7 @@
     for (let j = 0; j < per; j++) {
       trampleRR = (trampleRR + 1) % Math.max(1, n);
       const r = act[trampleRR];
-      if (!inAct[r] || S.life[r] !== ALIVE || S.panicT[r] <= 0) continue;
+      if (!inAct[r] || S.hide[r] || S.life[r] !== ALIVE || S.panicT[r] <= 0) continue;
       const sp = Math.hypot(S.vx[r], S.vz[r]);
       if (sp < 2.4 || S.kd[r]) continue;
       const cx = Math.floor(S.wx[r] / CELL), cz = Math.floor(S.wz[r] / CELL);
@@ -1593,7 +1600,7 @@
       for (let oz = -1; oz <= 1; oz++) for (let ox = -1; ox <= 1; ox++) {
         let q = head[cellKey(cx + ox, cz + oz)];
         while (q >= 0) {
-          if (q !== r) {
+          if (q !== r && !S.hide[q]) {
             const dx = S.wx[q] - S.wx[r], dz = S.wz[q] - S.wz[r], d2 = dx * dx + dz * dz;
             if (d2 < 0.5625) { if (S.life[q] === HURT) fallen = q; else near++; }
           }
@@ -1939,6 +1946,6 @@
     },
     _step: frame, _tap: function (f) { TAP = f || null; },
     _report: function () { for (let i = 0; i < EVENTS.length; i++) EVENTS[i].t1 -= 10; tickEvents(); },
-    _reset: function () { for (let i = 0; i < GROUPS.length; i++) if (GROUPS[i]) dispose(GROUPS[i]); EVENTS.length = 0; nAct = 0; },
+    _reset: function () { for (let i = 0; i < GROUPS.length; i++) if (GROUPS[i]) dispose(GROUPS[i]); EVENTS.length = 0; inAct.fill(0); nAct = 0; },
   };
 })();

@@ -760,10 +760,56 @@
     return outHits;
   };
 
+  // Many short blood-drop chords can cross the same panel in one step.
+  // They only consume the nearest face. Reuse the pack pass's inverse,
+  // test candidate triangles in their original order and skip UV / barycentric
+  // allocations for every intersection. The caller supplies the result scratch.
+  const faceRay = new THREE.Ray(), fa = new THREE.Vector3(), fb = new THREE.Vector3(), fc = new THREE.Vector3();
+  const facePoint = new THREE.Vector3(), faceSphere = new THREE.Sphere();
+  function nearestFace(m, rc, out, dst, C) {
+    const g = m.geometry, p = C.p, ix = C.ix, side = m.material.side;
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    faceSphere.copy(g.boundingSphere).applyMatrix4(m.matrixWorld);
+    faceRay.copy(rc.ray).recast(rc.near);
+    if (!faceSphere.containsPoint(faceRay.origin) &&
+        (!faceRay.intersectSphere(faceSphere, facePoint) || faceRay.origin.distanceToSquared(facePoint) > (rc.far - rc.near) ** 2)) return out;
+    faceRay.copy(rc.ray).applyMatrix4(_inv);
+    if (g.boundingBox && !faceRay.intersectsBox(g.boundingBox)) return out;
+    // The pack may span the whole car. A droplet normally crosses just
+    // centimetres. Reject triangles wholly to one side of its segment.
+    const x = _lo.x + rc.far * _ld.x, y = _lo.y + rc.far * _ld.y, z = _lo.z + rc.far * _ld.z;
+    const x0 = Math.min(_lo.x, x) - 1e-4, x1 = Math.max(_lo.x, x) + 1e-4;
+    const y0 = Math.min(_lo.y, y) - 1e-4, y1 = Math.max(_lo.y, y) + 1e-4;
+    const z0 = Math.min(_lo.z, z) - 1e-4, z1 = Math.max(_lo.z, z) + 1e-4;
+    let best = rc.far, found = false;
+    for (let k = 0; k < _rng.length; k += 2) {
+      const end = Math.min(C.n, _rng[k] + _rng[k + 1]);
+      for (let i = _rng[k]; i < end; i += 3) {
+        fa.fromBufferAttribute(p, ix ? ix.getX(i) : i);
+        fb.fromBufferAttribute(p, ix ? ix.getX(i + 1) : i + 1);
+        fc.fromBufferAttribute(p, ix ? ix.getX(i + 2) : i + 2);
+        if ((fa.x < x0 && fb.x < x0 && fc.x < x0) || (fa.x > x1 && fb.x > x1 && fc.x > x1) ||
+            (fa.y < y0 && fb.y < y0 && fc.y < y0) || (fa.y > y1 && fb.y > y1 && fc.y > y1) ||
+            (fa.z < z0 && fb.z < z0 && fc.z < z0) || (fa.z > z1 && fb.z > z1 && fc.z > z1)) continue;
+        if (side === THREE.BackSide ? !faceRay.intersectTriangle(fc, fb, fa, true, facePoint)
+          : !faceRay.intersectTriangle(fa, fb, fc, side === THREE.FrontSide, facePoint)) continue;
+        facePoint.applyMatrix4(m.matrixWorld);
+        const d = rc.ray.origin.distanceTo(facePoint);
+        if (!(d >= rc.near && d < best)) continue;
+        found = true;
+        dst.distance = best = d; dst.point.copy(facePoint);
+        THREE.Triangle.getNormal(fa, fb, fc, dst.face.normal);
+      }
+    }
+    if (found) out.push(dst);
+    return out;
+  }
+
   /* ONE SHAPE, ASKED WHERE THE RAY GOES: the same hits as mesh.raycast(raycaster, out), for whoever
      asks a car or a statue himself (systems/gore.js: every drop of blood near a car asked all its
-     triangles, 8 ms a step at five stars, r82). What is no plain mesh, or small, goes to three. */
-  CBZ.rayMesh = function (m, rc, out) {
+     triangles, 8 ms a step at five stars, r82). If nearest scratch is supplied, packed panels only
+   return the nearest face strictly before rc.far. Other meshes keep the ordinary three path. */
+  CBZ.rayMesh = function (m, rc, out, nearest) {
     const g = m.geometry;
     if (!g || !g.attributes || !plainMesh(m)) { m.raycast(rc, out); return out; }
     const o = rc.ray.origin, d = rc.ray.direction, far = rc.far === Infinity ? 1e9 : rc.far;
@@ -772,6 +818,8 @@
     if (vertsGone(g) && !vertsBack(m)) return out;
     if (!C) { C = packsOf(g, true); if (C && !crossed(C, m, o.x, o.y, o.z, d.x, d.y, d.z, rc.near, far)) return out; }
     if (!C) { m.raycast(rc, out); return out; }
+    if (nearest && m.material && !Array.isArray(m.material) && m.getVertexPosition === THREE.Mesh.prototype.getVertexPosition)
+      return nearestFace(m, rc, out, nearest, C);
     const r = g.drawRange;
     try { for (let k = 0; k < _rng.length; k += 2) { r.start = _rng[k]; r.count = _rng[k + 1]; m.raycast(rc, out); } } finally { r.start = 0; r.count = Infinity; }
     return out;

@@ -216,7 +216,11 @@
   function live(pit, c) { const u = pit.userData, g = u.dent; if (u.onLid) u.onLid.visible = !(CBZ.carLidOpenT && CBZ.carLidOpenT(c) > 0.002) && !(c._crash && c._crash.rear > 0.02); if (!g) return; if (u.onDoor && !u.leaf && pit.parent) u.leaf = pit.parent.getObjectByName("door_RL") || null; const k = c._crash, hit = !!k && Math.max(k.front || 0, k.rear || 0, k.left || 0, k.right || 0) > 0.02, open = !!u.leaf && u.leaf.visible && Math.abs(u.leaf.rotation.y) > 0.01; g.visible = !hit && !open; }
   // what hangs from the mirror hangs down, whatever the car does; the dog says yes to every bend and every brake
   function sway(pit, c, dt) {
-    const u = pit.userData; if (u.leaf || u.onLid) live(pit, c); if (u.sw === undefined) { u.sw = pit.getObjectByName("sway") || null; u.nod = pit.getObjectByName("nod") || null; u.x = c.pos.x; u.z = c.pos.z; u.vf = u.vs = u.a = u.b = u.da = u.db = 0; } if (!u.sw && !u.nod) return; dt = Math.min(0.05, dt || 0.016); if (dt < 1e-4) return;
+    // carbench's dashboard hook receives null after the driver steps out.
+    // Dents and lid stickers belong to the car, which sway always receives.
+    const u = pit.userData;
+    if (u.dent || u.onLid) live(pit, c);
+    if (u.sw === undefined) { u.sw = pit.getObjectByName("sway") || null; u.nod = pit.getObjectByName("nod") || null; u.x = c.pos.x; u.z = c.pos.z; u.vf = u.vs = u.a = u.b = u.da = u.db = 0; } if (!u.sw && !u.nod) return; dt = Math.min(0.05, dt || 0.016); if (dt < 1e-4) return;
     const h = c.heading || 0, s = Math.sin(h), k = Math.cos(h), dx = (c.pos.x - u.x) / dt, dz = (c.pos.z - u.z) / dt; u.x = c.pos.x; u.z = c.pos.z; if (dx * dx + dz * dz > 8000) return; const vf = dx * s + dz * k, vs = dx * k - dz * s, af = clamp((vf - u.vf) / dt, -12, 12), as = clamp((vs - u.vs) / dt, -12, 12); u.vf = vf; u.vs = vs;
     const soft = u.nod ? 90 : 62, push = u.nod ? 3.2 : 5.0, damp = u.nod ? 2.2 : 1.1; u.da += (-soft * u.a - damp * u.da + af * push) * dt; u.db += (-soft * u.b - damp * u.db + as * push) * dt; u.a = clamp(u.a + u.da * dt, -0.7, 0.7); u.b = clamp(u.b + u.db * dt, -0.7, 0.7); const o = u.sw || u.nod; o.rotation.x = u.a; o.rotation.z = -u.b;
   }
@@ -240,7 +244,7 @@
     // hard grey plastic, cloth with a blue thread in it
     cabin: { chair: "soft", fill: "pleat", hide: [0x55575d, "cloth"], insert: [0x445a86, "cloth"], back: [0x3a3b3e, "plastic"], thread: [0x7f95c4, "thread"], top: [0x3d3e41, "plastic"], low: [0x6a6b6d, "plastic"], band: [0x55565a, "plastic"],
       gauge: "quiet", vent: "box", mid: "bare", con: "tunnel", wheel: "four", rim: [0x2b2c2e, "plastic"], door: [0x6a6b6d, "plastic"], doorTop: [0x3d3e41, "plastic"], doorMid: [0x445a86, "cloth"], carpet: [0x2f2f30, "cloth"], head: [0xb7b3aa, "cloth"], belt: [0x232427, "cloth"], badge: { sides: 14, tone: [0xb8bcc2, "metal"] } },
-    door: ["door_open", "car_door_tin"], plateY: 0.800, livery: livery, who: who, mine: mine, near: near, live: live, sway: sway, pit: room,
+    door: ["door_open", "car_door_tin"], plateY: 0.800, livery: livery, who: who, mine: mine, near: near, sway: sway, pit: room,
     spec: function (S) { S.sweep = sweep; S.sculpt = sculpt; S.openNose = S.round = S.sillPaint = true; if (!thin) S.extraStations = (S.extraStations || []).concat(A.arches(S)); S.hoodXk = 0.88; S.hoodLip = 0.09; S.lidCut = { y: 0.672, x: 0.496 }; },
     dress: function (root, S, loft, M) {
       const C = mats(M.trim), sec = loft.section, B = new Bench(); nose(B, S, sec, M, C); tail(B, S, sec, M, C); side(B, S, sec, M, C); B.hang(root); last = { S: S, sec: sec, C: C }; if (!marks) mark(S, sec);
