@@ -76,12 +76,14 @@
     for(const a of DIRS){const k=S.men.length,s=seat(i),h=s.ry+a+H(k,S.q,0xf36)*.4,l=52+H(S.q,k,0xf37)*36,q={x:s.x+sin(h)*l,z:s.z+cos(h)*l};if(D(q,p)<22||!unseen(q)||C.npcMintSafe&&!C.npcMintSafe(q.x,q.z,20)||C.collide&&stuck(q))continue;const m=one(i,q,k,k<S.armed?A.gunOf(S.who,k)||"Rifle":null);if(!m)continue;const w=spot(i,(k%7-3)*2.1+(k/7|0)*.8,26+(k/7|0)*2.3);m._to=w;F.roadmen.walk(m,w.x,w.z);S.men.push(m);return;}}
   const V3=window.THREE?new window.THREE.Vector3():null,stuck=q=>{if(!V3)return false;V3.set(q.x,max(0,F.height(q.x,q.z)),q.z);const x=V3.x,z=V3.z;safe(()=>C.collide(V3,.45));return hypot(V3.x-x,V3.z-z)>.1;};
   const WORDS={army:["Lay down your guns! This is the army!","We came for the desk. Nobody else has to die."],bureau:["Gate first. Then the doors.","Nobody goes out the back."],net:["That's the house. Go!","Take the gate!"]},CRY=["Out! Come out!","Look what we have now!","You had soldiers. Now we have rifles.","Ten years we asked. We have stopped asking."],KCRY=["The house is ours. Run or kneel.","Tell him we are at the door."];
+  // (who sits in a truck is where the truck is)
+  const at=(S,m)=>{const r=V.sits(m)&&S.rigs.find(r=>r.crew.includes(m));return r?r.car.pos:m.pos;};
   const crowd=S=>S.men.concat(...S.rigs.map(r=>r.crew)).filter(ok),near1=V.near;
   function step(dt){
     const S=R.now,i=S.i;S.t+=dt;const s=seat(i),C_=crowd(S),G=guards(i),him=(town(i)||{}).mayor,p=me(),near=D(p,s);
     if(near>460){finish(S,null);return;}if(S.st==="gather"){come(S);for(const r of S.rigs)if(r.to&&!r.there&&D(r.car.pos,r.to)<11){r.there=1;V.halt(r.car);}
-      if((S.tick-=dt)<=0&&C_.length>3){S.tick=4.5;say(near1(C_,s)||C_[0],pick(S.who==="kites"?KCRY:WORDS[S.kind]||CRY),3);}
-      const here=C_.filter(m=>D(m.pos,s)<44).length;if(S.start==null)S.start=G.length;if(here>=max(3,(S.cap||5)*.6)||S.t>75&&here>2||here>1&&(G.length<S.start||S.men.some(m=>m.dead)||G.some(q=>q.rage&&C_.includes(q.rage)))){S.st="fight";S.t=0;}else if(S.t>120)finish(S,null);return;}
+      if((S.tick-=dt)<=0&&C_.length>3){S.tick=WHEELS[S.kind]?16:6;say(near1(C_,s)||C_[0],pick(S.who==="kites"?KCRY:WORDS[S.kind]||CRY),3);}
+      const here=C_.filter(m=>D(at(S,m),s)<44).length;if(S.start==null)S.start=G.length;if(here>=max(3,(S.cap||5)*.6)||S.t>75&&here>2||here>1&&(G.length<S.start||S.men.some(m=>m.dead)||G.some(q=>q.rage&&C_.includes(q.rage)))){S.st="fight";S.t=0;}else if(S.t>120)finish(S,null);return;}
     // whoever has a rifle shoots at whoever guards him; if you rule here, that is you
     const mine=Q.yours(i)&&Q.row(i).over==null,you_=mine&&!P().dead&&near<70?you():null,own=mine&&C.followerSquad&&near<90?safe(()=>C.followerSquad(70),[]).map(q=>q.ped).filter(p=>ok(p)&&p.weapon&&!p.restraint):[],foes=(you_?G.concat(you_):G).concat(own);
     if(S.st==="fight"){

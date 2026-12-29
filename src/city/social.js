@@ -669,7 +669,7 @@
     for (const p of civ) { p.mood = 0; p.knowsHero = 0; p.opinion = 0; }
     // clear any stale relationship records from a previous life + wrap the
     // action APIs so every meaningful deed feeds the relationship axes.
-    for (const p of CBZ.cityPeds) { p.relPlayer = null; p._snitch0 = null; p._refuseUntil = 0; p.nameKnown = false; }
+    for (const p of CBZ.cityPeds) { p.relPlayer = null; p._snitch0 = null; p._refuseUntil = 0; p.nameKnown = p.frontierMayor != null; }        // (who rules a town is known by name)
     relTickT = 1; relTickCur = 0; partsCD = 0;
     wrapActionHooks();
     // AFTER the civilian couples/cliques: give the IMPORTANT people (bosses,
