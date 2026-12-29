@@ -3709,8 +3709,15 @@
     }
     SAFES.push(sf);
     wireSafeFixtures();
+    // (as it was left: what was still in it, and its door, if the owner has not been by)
+    const was = spec.was;
+    if (was) {
+      sf._bal = Math.min(sf.of, was.bal || 0); sf._t = was.t;
+      if (was.openT != null && paceNow() - was.openT < 1) { sf.open = true; sf.openT = was.openT; sf.hp = 0; sf.how = "hand"; sf.keeps = safeKeeps(sf); CBZ.boltwork.stand(sf); CBZ.boltwork.fill(sf, safeHolds(sf)); }
+    }
     return sf;
   };
+  CBZ.citySafeState = function (sf) { const n = safeHolds(sf); return { bal: n, t: sf._t == null ? paceNow() : sf._t, openT: sf.open ? sf.openT : null }; };
   CBZ.citySafeDrop = function (sf) {
     if (!sf) return false;
     const i = SAFES.indexOf(sf);
@@ -3893,6 +3900,20 @@
     return true;
   }
   CBZ.citySafeWork = safeWork;
+  // what holds money and can be emptied by hand, for whoever goes round for it (city/crewbags.js): a safe that stands
+  // open, and one that is shut (work: he opens it, the way he can)
+  (CBZ.moneyHolds || (CBZ.moneyHolds = [])).push(function (each) {
+    for (const sf of SAFES) {
+      if (sf.how === "owner" || sf.job && !sf.job.done) continue;
+      const shut = !sf.open, n = shut ? safeHolds(sf) : sf.stock ? sf.stock.left : 0;
+      if (!(n > 0)) continue;
+      const how = !shut ? null : sf.hp0 > 0 ? (sf.told || safeInsider(sf) ? "insider" : CBZ.boltwork.can(sf, "ear") ? "ear" : null) : "hand";
+      if (shut && !how) continue;
+      each({ ref: sf, lot: sf.lot || null, x: sf.fx, z: sf.fz, y: sf.floorY, n: n, shut: shut,
+        open: shut ? function (p, then) { return safeWork(p, sf, how, then); } : null,
+        store: shut ? null : function () { return CBZ.boltwork.store(sf, function (want) { return safeTake(sf, want); }, function (bag, k) { CBZ.cityStickup?.bagged(bag, k, false); }); } });
+    }
+  });
   CBZ.citySafeEmpty = safeEmpty;
   CBZ.citySafeOpen = function (sf, how, actor) { return actor ? safeWork(actor, sf, how || "hand") : safeOpen(sf, how || "hand"); };
   // a safe somebody opened stays open while you are near; past a pace day,

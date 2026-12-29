@@ -5,6 +5,7 @@
 
      lab.html?kit=gunwall&men=2&beat=clear
        beat   clear   they take the wall down into bags (default)
+              safe    a shut safe of $1,400,000 by the wall: they crack it and empty it
               arm     a bag of guns lies open, six people round it, "Arm my people"
        only   a name that a piece must have in it (only=Pistol: the glass)
      probe():  every piece that left the wall is in a bag or on a man, none twice.
@@ -15,7 +16,7 @@ CBZ.lab.kit("gunwall", {
   uses: ["person", "player", "gun", "car"],
   files: ["src/city/facade_openings.js", "src/city/buildings.js", "src/city/facade_kit.js", "src/city/facades/*.js", "src/systems/spatialgrid.js", "src/city/economy.js", "src/city/trades.js", "src/city/itemicons.js", "src/city/itemassets.js", "src/city/storegoods.js",
     "src/city/interior_programs.js", "src/city/furniture.js", "src/city/propuse.js", "src/city/shops.js", "src/city/bank.js", "src/city/boltwork.js", "src/city/tillwork.js", "src/city/inventory.js", "src/city/carryitems.js", "src/city/keepers.js", "src/city/keys.js",
-    "src/systems/interactions.js", "src/city/interactions.js", "src/systems/fphands.js", "src/systems/verbs.js", "src/systems/verbs_pickup.js", "src/systems/verbs_work.js", "src/city/moneywork.js", "src/city/crewbags.js", "src/city/shopfloor.js", "src/city/gunstore.js", "src/city/shopplans.js",
+    "src/systems/interactions.js", "src/city/interactions.js", "src/systems/fphands.js", "src/systems/verbs.js", "src/systems/verbs_pickup.js", "src/systems/verbs_work.js", "src/city/moneywork.js", "src/city/crewbags.js", "src/city/armored.js", "src/city/carseats.js", "src/city/enginebay.js", "src/city/cartrunk.js", "src/city/vehicle_hold.js", "src/systems/platforms_moving.js", "src/city/shopfloor.js", "src/city/gunstore.js", "src/city/shopplans.js",
     "src/entities/poses.js", "src/entities/carry.js", "src/entities/wornkit.js", "src/entities/npclife.js", "src/entities/footwear.js", "src/systems/breach.js", "src/systems/volfx.js"],
   mode: "city", depth: 0, duration: 30,
   params: { beat: "clear", men: 2, size: "16.7x14.1", doort: 4.24 },
@@ -45,6 +46,7 @@ CBZ.lab.kit("gunwall", {
       p.kind = "crew"; p.hp = 100; p.name = ["Marcus", "Dee", "Ray", "Lou", "Sal", "Vic"][i]; p.companion = true; p.sid = 3 + i; p.target = new THREE.Vector3(); p.pos.y = CBZ.player.floorY; p.group.position.y = p.pos.y; CBZ.cityPeds.push(p); W.men.push(p);
     }
     if (P.beat === "arm") W.bag = CBZ.cashBags.spawn(c.x, CBZ.player.floorY, c.z + 1.3, 0, { empty: true, open: true, rot: 0.4, arms: ["AK-47", "Shotgun", "SMG", "Pistol", "AK-47", "Revolver"].map(function (n) { return { n: n, a: 24 }; }) });
+    if (P.beat === "safe") { const a = RP.w(RP.ua + 1.6, 3.2); W.box = CBZ.citySafe({ parent: root, lx: a.x, ly: 0.14, lz: a.z, yaw: RP.yaw(1, 0), gy: 0, floorY: 0.14, grade: P.grade || "office", of: +P.of || 1400000, refillDays: 1e9, name: "the safe", id: "lab" }); W.box.lot = lot; W.sum0 = +P.of || 1400000; }
     CBZ.onUpdate(34, function (dt) {
       for (const p of CBZ.cityPeds) {
         if (!p.char || p.dead) continue; let v = 0;
@@ -78,6 +80,8 @@ CBZ.lab.kit("gunwall", {
   frame: function (W) { return W.subjects(); },
   probe: function (W, P) {
     const L = CBZ.cashBags.list(), inBags = L.reduce(function (n, b) { return n + (b.arms ? b.arms.length : 0); }, 0), on = W.men.filter(function (m) { return m.armed; }).length, hands = W.men.filter(function (m) { return m._gunInHand; }).length, floor = CBZ.cityDrops.length;
+    if (W.sum0) { const inS = W.box ? CBZ.cityTill.holds(W.box, {}).amount : 0, b = L.reduce(function (n, q) { return n + (q.amount || 0); }, 0); let h = 0; for (const J of CBZ.verbs.works || []) if (J.money) h += J.money.dollars || 0;
+      return { ok: b > 0 && inS + b + h === W.sum0, summary: "$" + W.sum0.toLocaleString() + " at the start: $" + inS.toLocaleString() + " left, $" + b.toLocaleString() + " in " + L.length + " bags, $" + h.toLocaleString() + " in hands", data: L.map(function (q) { return q.amount; }) }; }
     const gone = W.n0 - (W.free || CBZ.gunWall.free)(W.lot).length, all = P.beat === "arm" ? 6 : gone, sum = inBags + on + hands + floor;
     return { ok: sum === all && all > 0, summary: gone + " off the wall: " + inBags + " in " + L.length + " bag(s), " + on + " kept (" + W.men.map(function (m) { return m.armed ? m.weapon : "-"; }).join(", ") + "), " + hands + " in hand, " + floor + " on the floor", data: L.map(function (b) { return b.arms; }) };
   },

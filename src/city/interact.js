@@ -1923,9 +1923,9 @@
   I.register("ped:civ", {
     id: "fol-bags", slot: "i", prio: 44,
     canShow: (p) => mine(p) && !p._cbzSeat && !p._cbzHeldBag &&
-      !!(CBZ.cashBags && CBZ.cashBags.count && CBZ.cashBags.count() > 0),
-    label: CBZ.cityVerbWord && CBZ.cityVerbWord.keep ? CBZ.cityVerbWord.keep("Carry money") : "Carry money",      // (it said "Grab", as the hands do)
-    onSelect: (p) => { if (!CBZ.followerOrder(p, "bags", {})) CBZ.city.note("No loose money in reach.", 1.6); },
+      !!(CBZ.crewBags && CBZ.crewBags.left(null, p) > 0),
+    label: CBZ.cityVerbWord && CBZ.cityVerbWord.keep ? CBZ.cityVerbWord.keep("Bag it up") : "Bag it up",      // (the loose money, the safe, the guns on the wall)
+    onSelect: (p) => { if (!CBZ.followerOrder(p, "bags", {})) CBZ.city.note("Nothing in reach to take.", 1.6); },
   });
 
   // ---- BEHIND THE WHEEL, TALKING TO THE CABIN BEHIND YOU ----

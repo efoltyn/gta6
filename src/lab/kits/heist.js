@@ -48,7 +48,7 @@ CBZ.lab.kit("heist", {
   uses: ["person", "player", "gun", "car"],
   files: ["src/city/economy.js", "src/city/shops.js", "src/city/bank.js", "src/city/bank_fitout.js", "src/city/boltwork.js", "src/city/boxwork.js", "src/city/tillwork.js", "src/city/inventory.js",
     "src/city/itemicons.js", "src/city/itemassets.js", "src/city/keepers.js", "src/city/keys.js", "src/city/stickup.js", "src/systems/interactions.js", "src/city/interactions.js",
-    "src/systems/fphands.js", "src/systems/verbs.js", "src/systems/verbs_pickup.js", "src/systems/verbs_work.js", "src/city/moneywork.js", "src/city/heldroom.js", "src/city/crewbags.js", "src/city/armored.js", "src/city/roomsafe.js", "src/city/cashstore.js", "src/city/carseats.js", "src/city/enginebay.js", "src/city/cartrunk.js", "src/systems/platforms_moving.js", "src/city/vehicle_hold.js", "src/systems/spatialgrid.js", "src/city/shopfloor.js", "src/city/gunstore.js", "src/entities/poses.js", "src/entities/carry.js", "src/entities/wornkit.js", "src/city/carryitems.js", "src/entities/npclife.js", "src/entities/footwear.js",
+    "src/systems/fphands.js", "src/systems/verbs.js", "src/systems/verbs_pickup.js", "src/systems/verbs_work.js", "src/city/moneywork.js", "src/city/heldroom.js", "src/city/crewbags.js", "src/city/armored.js", "src/city/roomsafe.js", "src/city/cashstore.js", "src/city/carseats.js", "src/city/cardash.js", "src/city/enginebay.js", "src/city/cartrunk.js", "src/systems/platforms_moving.js", "src/city/vehicle_hold.js", "src/systems/spatialgrid.js", "src/city/shopfloor.js", "src/city/gunstore.js", "src/entities/poses.js", "src/entities/carry.js", "src/entities/wornkit.js", "src/city/carryitems.js", "src/entities/npclife.js", "src/entities/footwear.js",
     "src/systems/smokeair.js", "src/systems/smokebodies.js", "src/systems/volfx.js", "src/systems/breach.js", "src/systems/fpsmode.js", "src/systems/camera.js"],
   mode: "city",
   depth: 0,
@@ -350,7 +350,11 @@ CBZ.lab.kit("heist", {
     if (beat === "truck") {
       const AR = CBZ.cityArmored;
       s.push([0.6, function () { if (AR.open) AR.open(W.car, true); else AR.crack(); }, "its back is blown open"]);
-      s.push([+P.goAt || 3.0, function () { if (AR.take) AR.take(AR.back()); else { const b = CBZ.cashBags.nearest && CBZ.cashBags.nearest(CBZ.player.pos.x, CBZ.player.pos.z, 4); if (b) CBZ.cashBags.pickup(b); } }, "at it"]);
+      if (P.who === "man") s.push([+P.goAt || 2.0, function () {                 // (one of the crew sees to it)
+        const m = W.handles.find(function (h) { return h.name === "man"; }).actor; m.target = m.target || new window.THREE.Vector3(); m.companion = true; m._cbzBag = { job: "seek" };
+        W.every(function (dt) { if (!m._cbzBag) return; const G = m._cbzBag.goal; if (G && G !== m._goal) W.event(m.name, "goes for the " + G.kind); m._goal = G; if (!CBZ.crewBags.tick(m, m._cbzBag, dt)) { m._cbzBag = null; m.state = "idle"; W.event(m.name, "has nothing left to do"); } });
+      }, "the crew goes to work"]);
+      else s.push([+P.goAt || 3.0, function () { if (AR.take) AR.take(AR.back()); else { const b = CBZ.cashBags.nearest && CBZ.cashBags.nearest(CBZ.player.pos.x, CBZ.player.pos.z, 4); if (b) CBZ.cashBags.pickup(b); } }, "at it"]);
     }
     if (beat === "dye") {
       s.push([0.2, function () {

@@ -2978,10 +2978,7 @@
       } }
     // drinks cabinet + a floor safe + framed pictures on the far wall
     // INTERIOR_LOOT_V1: THE TOP OF THE LADDER. The cabinet is a good haul; the
-    // SAFE is the crafted, guarded prize — quiet if the men in this room are
-    // already dead, seven loud seconds and a filed burglary if they are not
-    // (CBZ.interiorLootTake). Its cash scales with the tower's wealth tier,
-    // which is the only "difficulty" here that pays differently.
+    // SAFE is a real one (city/housesafe.js), and holds what the tower says he has.
     const suiteW = suiteWealth(h);
     { const cd = Math.min(dep - 0.25, farD - 0.27), cp = A.at(cd, -half + 1.3);
       if (FK3 && FK3.credenza && inRect(r, cp.x, cp.z, -0.3) && h.clear(cp.x, cp.z, 0.5)) {
@@ -2995,12 +2992,10 @@
         lootAtA(A, dep - 0.8, -half + 1.3, "cabinet", { wealth: suiteW });
         A.obox(A.at(dep - 0.8, -half + 1.3), 1.08, 1.4, 0.16, 0.4, P.gold, { emissive: P.gold, ei: 0.25, pad: 0.5 });
       } }
+    // the safe against the far wall: a real one, with the money in it (city/housesafe.js)
     { const sd2 = Math.min(dep - 0.3, farD - 0.32), spp = A.at(sd2, -half + 2.7);
-      if (OK3 && inRect(r, spp.x, spp.z, -0.3) && h.clear(spp.x, spp.z, 0.45)) {
-        OK3.safe(h.b.lbox, spp.x, y, spp.z, -A.nx, -A.nz, { solid: true });
-        lootAtA(A, sd2, -half + 2.7, "safe", { wealth: suiteW });
-      } else if (A.obox(A.at(dep - 0.7, -half + 2.7), 0.35, 0.8, 0.7, 0.6, P.steel, { pad: 0.45 }))   // the safe
-        lootAtA(A, dep - 0.7, -half + 2.7, "safe", { wealth: suiteW });
+      if (inRect(r, spp.x, spp.z, -0.3) && h.clear(spp.x, spp.z, 0.45))
+        (CBZ.houseSafeSites || (CBZ.houseSafeSites = [])).push({ x: h.ox + spp.x, y: y, z: h.oz + spp.z, fx: A.nx, fz: A.nz, b: h.b, grade: "office", of: Math.round((60 + 640 * (suiteW - 1) / 4 * (0.6 + 0.4 * CBZ.hash01(spp.x + h.ox, spp.z + h.oz, 913))) * 10) * 100 });
     }
     // three pictures ON the far wall, over the desk
     for (let i = -1; i <= 1; i++) {
@@ -3938,10 +3933,8 @@
 
      THE GRADIENT IS THE DESIGN (doctrine LAW 1, the gun-room grammar). A
      desk drawer is pocket change you can take in an empty afterhours office
-     and nobody cares. The boss's floor safe is the crafted, GUARDED prize:
-     it is quiet only if you have already killed the men in the room, and
-     otherwise it costs you seven loud seconds that wake the building and file
-     a burglary. Between those two ends sit the racks, the footlockers, the
+     and nobody cares. The boss's safe is a real one (city/housesafe.js).
+     Between those two ends sit the racks, the footlockers, the
      crates, the drinks cabinet and the weapons locker (the one container in
      the kit that can pay in a REAL gun, on a deliberately low hash gate).
      The reward ladder is the reason to climb the building.
@@ -3994,7 +3987,6 @@
     footlocker: { rate: 0.60, tier: 1, dud: 0.32, item: 0.36, cash: [12, 84],   label: "Open",       empty: "Spare boots, a bar of soap, a letter he never sent." },
     weapons:    { rate: 1.00, tier: 2, dud: 0.24, item: 0.44, cash: [20, 120],  gun: 0.10, label: "Force", empty: "Empty racks. Whatever was in here walked out already." },
     cabinet:    { rate: 1.00, tier: 3, dud: 0.16, item: 0.46, cash: [140, 620], label: "Open", empty: "Good bottles, all of them empty. He drinks alone." },
-    safe:       { rate: 1.00, tier: 4, dud: 0.00, item: 0.34, cash: [0, 0],     label: "Crack",      empty: "Deeds, a passport in another name — and no cash. He moved it." },
     // THE FIT-OUT'S CONTAINERS (city/fitout*.js). Registered lazily when the
     // building is fitted out; the coordinate dedupe makes a rebuild a no-op.
     mattress:   { rate: 0.30, tier: 1, dud: 0.35, item: 0.25, cash: [40, 260],  label: "Lift",         empty: "Lint, a sock, a dead phone charger." },
@@ -4016,7 +4008,6 @@
     footlocker: ["Wallet", "Ammo Box", "Knife", "Body Armor"],
     weapons:    ["Ammo Box", "Body Armor", "Knife"],
     cabinet:    ["Rolex", "Diamond Ring", "Cash Stack", "Gold Bar"],
-    safe:       ["Gold Bar", "Cash Stack", "Iced Watch", "Briefcase of Cash"],
     mattress:   ["Cash Stack", "Pistol", "Wallet", "Rolex"],
     closet:     ["Body Armor", "Knife", "Wallet", "Sunglasses"],
     medicine:   ["Painkillers", "Medkit", "Bandage"],
@@ -4026,14 +4017,12 @@
     lab:        ["Meth", "Coke", "Weed"],
   };
   const LOOT_GUNS = ["Pistol", "Shotgun", "SMG"];
-  // the heat a container costs you WHEN SOMEBODY SEES IT (the safe pays it
-  // regardless — a drill is loud whether or not anyone is looking).
+  // the heat a container costs you WHEN SOMEBODY SEES IT
   const LOOT_CRIME = [
     { sev: 40,  type: "theft" },        // tier 0 — a drawer
     { sev: 70,  type: "theft" },        // tier 1 — a rack, a locker
     { sev: 130, type: "burglary" },     // tier 2 — the weapons locker
     { sev: 110, type: "burglary" },     // tier 3 — the drinks cabinet
-    { sev: 260, type: "burglary" },     // tier 4 — the safe
   ];
 
   const LOOT = [];                       // every registered container, flat
@@ -4044,19 +4033,13 @@
   /* …AND A RESERVATION, which is the part a flat cap gets wrong. Registration
      order is world-build order: buildings.js furnishes every office tower long
      before occupy.js dresses a gang HQ's boss suite. With one first-come cap,
-     a big city's desk drawers would spend the whole budget and the floor safes
+     a big city's desk drawers would spend the whole budget and the cabinets
      — the top of the ladder and the entire point of the layer — would silently
      fail to register. So the tier-0 pocket-change kinds get a SUB-cap and the
      rest of the budget belongs to the containers that are worth climbing for. */
   const LOOT_CAP_LOW = 3800;
   let LOOT_LOW = 0;
-  const LOOT_TALLY = { looted: 0, witnessed: 0, safes: 0, guns: 0, cash: 0, cracks: 0, refusedCap: 0, refusedLow: 0 };
-  const CRACK_T = 7.0;                   // seconds of loud work on a guarded safe
-  // Walk this far off the safe and you have abandoned it. Deliberately a shade
-  // WIDER than the interaction reach (interactions.js REACH is 5.2) — the verb
-  // can legitimately be pressed from the far edge of reach, and a leash tighter
-  // than that would cancel the hold on the very frame it started.
-  const CRACK_LEASH = 6.0;
+  const LOOT_TALLY = { looted: 0, witnessed: 0, guns: 0, cash: 0, refusedCap: 0, refusedLow: 0 };
   const WITNESS_R = 15;                  // how far a staffer can be and still see you
 
   function lootCellKey(x, z) { return Math.floor(x / LOOT_CELL) + "," + Math.floor(z / LOOT_CELL); }
@@ -4091,7 +4074,6 @@
     const ck = lootCellKey(x, z);
     const cell = LOOT_BUCKETS.get(ck);
     if (cell) cell.push(rec); else LOOT_BUCKETS.set(ck, [rec]);
-    if (kind === "safe") LOOT_TALLY.safes++;
     return rec;
   }
   // THE ONE REGISTRY, exported: the fit-out (city/fitout*.js) files its
@@ -4194,13 +4176,12 @@
     }
     return best;
   }
-  // fire the consequence for opening `rec`. `loud` forces the heat charge even
-  // with nobody watching (a drill on a safe is heard through a floor).
-  function lootConsequence(rec, loud) {
+  // fire the consequence for opening `rec`, if somebody saw it
+  function lootConsequence(rec) {
     const P = CBZ.player;
     const w = lootWitness(rec);
     const C = LOOT_CRIME[Math.max(0, Math.min(LOOT_CRIME.length - 1, rec.tier))];
-    if (!w && !loud) return null;
+    if (!w) return null;
     if (w) {
       LOOT_TALLY.witnessed++;
       const armed = !!(w.armed || w.kind === "cop" || w.kind === "security" || w.rage);
@@ -4220,7 +4201,7 @@
         try { CBZ.cityScare(w, P, { bias: 0.2 }); } catch (e) {}
       }
     }
-    if (CBZ.cityPanicRaise) CBZ.cityPanicRaise(rec.x, rec.z, loud ? 1.4 : 0.8);
+    if (CBZ.cityPanicRaise) CBZ.cityPanicRaise(rec.x, rec.z, 0.8);
     if (CBZ.cityCrime) {
       try { CBZ.cityCrime(C.sev, { x: rec.x, z: rec.z, type: C.type }); } catch (e) {}
     }
@@ -4244,12 +4225,6 @@
     if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(n);
     if (CBZ.sfx) CBZ.sfx("coin");
   }
-  // The SAFE is the one payout that scales — off the wealth tier stamped at
-  // build time, which is the height of the tower the suite sits on top of.
-  function safeCash(rec) {
-    const t = Math.max(1, rec.wealth | 0);
-    return 1600 + t * 2100 + ((Math.random() * (900 * t)) | 0);
-  }
   function lootPay(rec) {
     const K = LOOT_KIND[rec.kind];
     rec.taken = 1;
@@ -4272,24 +4247,6 @@
       }
       if (st && st.gang && CBZ.cityGangProvoke) { try { CBZ.cityGangProvoke(st.gang, 1); } catch (e) {} }
       if (st && st.looted && rec.kind === "countroom") { lootNote(K.empty, 1.8); return true; }
-    }
-    if (rec.kind === "safe") {
-      if (rec.klass === "item") {
-        const n = lootPickItem("safe");
-        if (n && CBZ.cityEcon && CBZ.cityEcon.add) {
-          CBZ.cityEcon.add(n, 1);
-          const half = Math.round(safeCash(rec) * 0.4);
-          lootCash(half);
-          if (CBZ.city && CBZ.city.big) CBZ.city.big("THE SAFE · " + n + " + $" + half);
-          if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(5);
-          return true;
-        }
-      }
-      const cash = safeCash(rec);
-      lootCash(cash);
-      if (CBZ.city && CBZ.city.big) CBZ.city.big("THE SAFE. $" + cash);
-      if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(4);
-      return true;
     }
     if (rec.klass === "gun") {
       const live = [];
@@ -4324,74 +4281,12 @@
     return true;
   }
 
-  /* ---- THE SAFE'S SEVEN SECONDS ----------------------------------------
-     The gradient's top rung. If the men in the room are dead the safe opens
-     quietly — you already paid for it. If they are not, it is a HOLD: seven
-     seconds of noise that raise panic the whole time and file the burglary the
-     moment you start, so the room has time to come for you before it pays.
-     One channel citywide; walking away abandons it (and the heat is already
-     spent, which is the point). No HUD: the feed line at the start and the
-     panic wave are the feedback. */
-  const CRACK = { rec: null, t: 0, pulse: 0 };
-  CBZ.interiorLootBusy = function () { return !!CRACK.rec; };
-  function suiteGuarded(rec) {
-    const list = CBZ.cityPeds;
-    if (!list) return false;
-    for (let i = 0; i < list.length; i++) {
-      const p = list[i];
-      if (!p || p.dead || p.isPlayer || p.controlled || !p.pos) continue;
-      if (Math.abs(p.pos.y - rec.y) > 2.6) continue;
-      if (!(p.guard || p.staffPost || p._occupyPost || p._occupyFloor != null)) continue;
-      const dx = p.pos.x - rec.x, dz = p.pos.z - rec.z;
-      if (dx * dx + dz * dz < 20 * 20) return true;
-    }
-    return false;
-  }
-  function crackAbort(msg) {
-    CRACK.rec = null; CRACK.t = 0; CRACK.pulse = 0;
-    if (msg) lootNote(msg, 1.7);
-  }
-  function crackTick(dt) {
-    const rec = CRACK.rec;
-    if (!rec) return;
-    const P = CBZ.player;
-    // dying on the drill needs no feed line — the death screen is the message.
-    if (!P || !P.pos || P.dead || rec.taken) { crackAbort(null); return; }
-    const dx = P.pos.x - rec.x, dz = P.pos.z - rec.z;
-    if (dx * dx + dz * dz > CRACK_LEASH * CRACK_LEASH) { crackAbort("You walked off the safe. It's still shut."); return; }
-    CRACK.t += dt;
-    CRACK.pulse += dt;
-    if (CRACK.pulse >= 2.0) {
-      // the noise keeps travelling — and anyone who walks in ON it makes the
-      // same decision the clerk made. The HEAT is not re-charged: one burglary
-      // was filed when the drill went on, and a crime you are still committing
-      // is not a second crime.
-      CRACK.pulse = 0;
-      if (CBZ.cityPanicRaise) CBZ.cityPanicRaise(rec.x, rec.z, 0.7);
-      const w = lootWitness(rec);
-      if (w && !w.rage && CBZ.cityScare) { try { CBZ.cityScare(w, CBZ.player, { bias: 0.25 }); } catch (e) {} }
-    }
-    if (CRACK.t < CRACK_T) return;
-    CRACK.rec = null; CRACK.t = 0; CRACK.pulse = 0;
-    LOOT_TALLY.cracks++;
-    lootPay(rec);
-  }
-
   /* THE VERB. One entry point for every container; the caller (interact.js's
      zone) types no policy. Returns true when something actually happened. */
   CBZ.interiorLootTake = function (rec) {
     if (CFG.INTERIOR_LOOT_V1 === false || !rec) return false;
     if (rec.taken) { lootNote("Already cleaned out.", 1.4); return false; }
-    if (CRACK.rec) return false;                     // one channel at a time
-    if (rec.kind === "safe" && suiteGuarded(rec)) {
-      // LOUD. The heat is spent up front — you cannot start this, hear the
-      // room wake up, and walk away clean.
-      CRACK.rec = rec; CRACK.t = 0; CRACK.pulse = 0;
-      lootConsequence(rec, true);
-      lootNote("You put the drill on the safe. This is going to be loud.", 2.4);
-      return true;
-    }
-    lootConsequence(rec, false);
+    lootConsequence(rec);
     return lootPay(rec);
   };
 
@@ -4399,31 +4294,27 @@
      calls it. `anchors` is every registered container, `lootable` the ones
      still shut, `witnessed` how many searches a body actually saw. */
   CBZ.interiorLootAudit = function () {
-    let lootable = 0, safes = 0;
+    let lootable = 0;
     const byKind = {}, byClass = {};
     for (let i = 0; i < LOOT.length; i++) {
       const rec = LOOT[i];
       byKind[rec.kind] = (byKind[rec.kind] | 0) + 1;
       byClass[rec.klass] = (byClass[rec.klass] | 0) + 1;
       if (!rec.taken) lootable++;
-      if (rec.kind === "safe") safes++;
     }
     return {
       anchors: LOOT.length,
       lootable: lootable,
       looted: LOOT_TALLY.looted,
       witnessed: LOOT_TALLY.witnessed,
-      safes: safes,
       byKind: byKind,
       byClass: byClass,
       cells: LOOT_BUCKETS.size,
       guns: LOOT_TALLY.guns,
       cashPaid: LOOT_TALLY.cash,
-      cracks: LOOT_TALLY.cracks,
       lowUsed: LOOT_LOW,                       // tier-0 slots spent of LOOT_CAP_LOW
       refusedCap: LOOT_TALLY.refusedCap,       // hit the citywide ceiling
       refusedLow: LOOT_TALLY.refusedLow,       // hit the pocket-change sub-cap
-      cracking: CRACK.rec ? 1 : 0,
     };
   };
   function lootReset() {
@@ -4431,20 +4322,10 @@
     LOOT_BUCKETS.clear();
     LOOT_KEYS.clear();
     LOOT_LOW = 0;
-    LOOT_TALLY.looted = LOOT_TALLY.witnessed = LOOT_TALLY.safes = 0;
-    LOOT_TALLY.guns = LOOT_TALLY.cash = LOOT_TALLY.cracks = 0;
+    LOOT_TALLY.looted = LOOT_TALLY.witnessed = 0;
+    LOOT_TALLY.guns = LOOT_TALLY.cash = 0;
     LOOT_TALLY.refusedCap = LOOT_TALLY.refusedLow = 0;
-    CRACK.rec = null; CRACK.t = 0; CRACK.pulse = 0;
   }
-  // its own tick, at its own order key, gated on its own flag — so the safe
-  // channel survives INTERIOR_LIFE_V1 being turned off and vice versa.
-  if (CBZ.onUpdate) CBZ.onUpdate(41.88, function (dt) {
-    if (CFG.INTERIOR_LOOT_V1 === false) return;
-    if (!CRACK.rec) return;
-    if (!CBZ.game || CBZ.game.mode !== "city") { crackAbort(null); return; }
-    crackTick(dt || 0);
-  });
-
   // ========================================================================
   //  PRESIDENTIAL ROOMS — the Executive Mansion and its West Wing, built as a
   //  head-of-state building at real scale.
@@ -10678,10 +10559,9 @@
       anchorsRegistered: fa ? (fa.seats + fa.beds) : 0,
       anchorsMismatched: fa ? fa.mismatched : 0, // furnitureAudit's own pin: 0
       // INTERIOR_LOOT_V1 headline (the full breakdown is interiorLootAudit()):
-      // containers a player can actually open, and how many are safes. It was
+      // containers a player can actually open. It was
       // ZERO for the whole life of this kit, so it may only ever go UP.
       loot: LOOT.length,
-      lootSafes: LOOT_TALLY.safes,
       robCap: robCap(),
     };
   };

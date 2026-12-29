@@ -74,7 +74,7 @@ const WORDS = [
   [/lumber|timber (supply|yard)|\bsaw\b/i, "Goods/Hardware Goods/Health/Medicine"],
   [/hatter|\bhats?\b/i, "Wear/Extras/Hats"],
   [/botas|\bboots?\b/i, "Wear"],
-  [/tailor|menswear/i, "Wear/Clothes/Smart Wear/Shoes/Smart"],
+  [/tailor|menswear/i, "Wear/Clothes/Smart Wear/Shoes/Smart Wear/Extras/Accessories/Leather"],
   [/outfitters/i, "Wear Goods Food/Drink/Cold Food/Eat/Snacks/Salty Arms/Blades"],      // (packs, tents, a knife, something to chew)
   [/outfitters|clothes|threads|apparel|oilskin/i, "Wear Goods Food/Drink/Cold"],
   [/\bsurf/i, "Wear Goods/Things/Outdoors Goods/Health/Toiletries Food/Drink/Cold"],

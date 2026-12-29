@@ -84,12 +84,27 @@
       const S = CBZ.moneyWork.pile(b, p.pos), x = b.x - S.fx * (S.edge + 0.55), z = b.z - S.fz * (S.edge + 0.55), d = hyp(x, z, p.pos.x, p.pos.z);
       if (d < bd) { bd = d; best = { kind: "heap", ref: b, x: x, z: z, near: 0.9 }; }
     });
+    holds(p, job, function (H) {
+      const d = hyp(H.x, H.z, p.pos.x, p.pos.z) + (H.shut ? 6 : 0);
+      if (d < bd) { bd = d; best = { kind: "hold", ref: H.ref, H: H, x: H.x, z: H.z, near: 0.6 }; }
+    });
     if (best) return best;                                 // (money first)
     for (const s of wall(p, job)) {
       const q = W().stand(s, p.pos), d = hyp(q.x, q.z, p.pos.x, p.pos.z) + (W().glass(s) ? 4 : 0) - Math.min(3, W().worth(s) / 1500);
       if (d < bd) { bd = d; best = { kind: "gun", ref: s, x: q.x, z: q.z, near: 0.45 }; }
     }
     return best;
+  }
+  // a safe in this house or shop, the back of a money truck: whatever holds money and is emptied by hand (CBZ.moneyHolds)
+  function holds(p, job, each) {
+    const L = CBZ.moneyHolds, P = CBZ.player.pos, at = CBZ.cityNav && CBZ.cityNav.indoorLotAt; if (!L) return;
+    const lot = lotOf(p, job), py = p.pos.y || 0;
+    for (const f of L) f(function (H) {
+      if (skipped(job, H.ref) || claimed(H.ref, p) || Math.min(hyp(H.x, H.z, p.pos.x, p.pos.z), hyp(H.x, H.z, P.x, P.z)) > RANGE) return;
+      if (Math.min(Math.abs(H.y - py), Math.abs(H.y - (P.y || 0))) > 2.4) return;
+      if (!H.outside && (H.lot || at && at(H.x, H.z)) !== lot && !(!lot && hyp(H.x, H.z, P.x, P.z) < 14)) return;
+      each(H);
+    });
   }
   function wall(p, job) { return W() ? W().free(lotOf(p, job)).filter(function (s) { return !skipped(job, s) && !claimed(s, p); }) : []; }
   // the nearest bag that is ready to go
@@ -121,6 +136,7 @@
     const r = G.ref;
     if (G.kind === "tray") return !!(r.v.stock && r.v.stock.cash[r.id] > 0 && !r.dry && r.v.trays[r.id] === r && !(r.by && r.by !== p && !r.by.dead));
     if (G.kind === "gun") return W().there(r);
+    if (G.kind === "hold") return G.H.shut ? !r.open && !(r.job && !r.job.done) : !!(r.stock && r.stock.left > 0) && !(r.job && !r.job.done);
     return lies(r) && has(r) && (G.kind === "heap" || !filledBy(r, p));
   }
   CB.left = function (lot, who) {
@@ -129,6 +145,7 @@
     const v = room(lot);
     if (v) for (const t of v.trays) if (v.stock.cash[t.id] > 0 && !t.dry) n++;
     heaps(p, job, function () { n++; });
+    holds(p, job, function (H) { n += Math.min(4, 1 + (H.n / 250000 | 0)); });
     n += Math.min(24, wall(p, job).length);
     for (const b of B().list()) if (b.style !== "loose" && lies(b) && has(b) && !noRoom(b) && !filledBy(b, p) && hyp(b.x, b.z, p.pos.x, p.pos.z) < 20) n++;
     return n;
@@ -174,13 +191,19 @@
     stand(p);
     job.goal = null; job.at = G.ref;
     if (G.kind === "gun") { offWall(p, job, G.ref); return true; }
+    if (G.kind === "hold" && G.H.shut) {                    // (he opens it first)
+      const sf = G.ref; if (!G.H.open(p, function (cut) { if (cut) skip(job, sf); })) skip(job, sf);
+      return true;
+    }
     if (G.kind === "bag") { if (!CB.take(p, G.ref)) skip(job, G.ref); else if (job.fill === G.ref) job.fill = null; return true; }
     const MW = CBZ.moneyWork, mine = job.fill && lies(job.fill) && hyp(job.fill.x, job.fill.z, p.pos.x, p.pos.z) < 3.6 ? job.fill : null;
     const then = function (b, cut) {
       if (b && !b.dead) { job.fill = b; b._filler = p; }
       if (cut && cut !== "stopped") skip(job, G.ref);
     };
-    const J = G.kind === "tray" ? CBZ.cityVaultPackBy(p, G.ref, mine, then) : MW.gather(p, G.ref, { bag: mine, done: then });
+    const S = G.kind === "hold" ? G.H.store() : null, side = S && G.H.side === false ? { front: false } : null;
+    const J = G.kind === "tray" ? CBZ.cityVaultPackBy(p, G.ref, mine, then) : G.kind === "hold" ? S && S.n() ? MW.load(p, S, Object.assign({ bag: mine, done: then }, side)) : null : MW.gather(p, G.ref, { bag: mine, done: then });
+    if (J && G.kind === "hold") { if (G.H.job) G.H.job(J); else G.ref.job = J; }
     if (!J) skip(job, G.ref);
     return true;
   };

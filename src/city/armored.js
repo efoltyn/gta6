@@ -448,7 +448,7 @@
     }
     c.armoredHaul = Math.round(c.armoredHaul / 1000) * 1000;
     if (TL && TL.declare) TL.declare(c, { name: "Agent Brinks truck", kind: "armored", point: "vault", amount: c.armoredHaul });
-    try { dressTruck(c.group); } catch (e) { /* dressing is cosmetic: a failure must not lose the truck */ }
+    try { dressTruck(c.group); } catch (e) { console.error("[armored] undressed", e); }      // (a failure must not lose the truck)
     return c;
   }
 
@@ -549,12 +549,20 @@
     if (b.stock && b.stock.left <= 0 && !(b.job && !b.job.done)) shutBooks(b);
   }
   // by hand: into the bag by him, or one he shakes out
-  function loadFrom(b, actor) {
+  function storeOf(b) {
     const S = CBZ.boltwork.store(b, function (want) { return CBZ.cityTill.take(b.t, { max: want, by: "player" }).taken || 0; }, function (bag, n) { if (CBZ.cityStickup) CBZ.cityStickup.bagged(bag, n, false); });
     if (!S || !S.n()) return null;
     S.edge += 0.06; S.brace = null; S.roof = null;                // (his thighs at the bumper step; nothing over his head)
-    return b.job = CBZ.moneyWork.empty(actor || CBZ.player, S, { front: false });      // (the bag beside him: the step is in front)
+    return S;
   }
+  function loadFrom(b, actor) { const S = storeOf(b); return S && (b.job = CBZ.moneyWork.empty(actor || CBZ.player, S, { front: false })); }      // (the bag beside him: the step is in front)
+  // your people empty it too (city/crewbags.js)
+  (CBZ.moneyHolds || (CBZ.moneyHolds = [])).push(function (each) {
+    for (const b of backs) if (b.stock && b.stock.left > 0 && !(b.job && !b.job.done)) {
+      const S = storeOf(b); if (!S) continue;
+      each({ ref: b, lot: null, outside: true, x: b.x - S.fx * 0.7, z: b.z - S.fz * 0.7, y: b.y - 0.9, n: b.stock.left, side: false, store: function () { return storeOf(b); }, job: function (J) { b.job = J; } });
+    }
+  });
   if (CBZ.interactions && CBZ.interactions.registerFixtures) CBZ.interactions.registerFixtures({
     id: "truck-load", kind: "truck-load", prio: 12, thumb: true,
     list: function (ctx, px, pz) { for (const b of backs) if (b.stock && b.stock.left > 0 && Math.abs(b.x - px) < 4 && Math.abs(b.z - pz) < 4) return [b]; return null; },

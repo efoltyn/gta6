@@ -461,7 +461,7 @@ const PASS = `(() => {
     // own budget silently.
     if (CBZ.interiorLootAudit) {
       const il = CBZ.interiorLootAudit();
-      out.interiorLoot = il.anchors + "a/" + il.safes + " safes cells=" + il.cells;
+      out.interiorLoot = il.anchors + "a cells=" + il.cells;
       if (il.refusedCap > 0) out.fails.push("INTERIOR LOOT REGISTRY OVERFLOWED: refusedCap " + il.refusedCap);
     }
     // body-language tells (city/tells.js): counts are evidence until measured

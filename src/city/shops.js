@@ -1771,7 +1771,7 @@
         Frames: { Squares: ["Sunglasses","Honey Squares","Onyx Squares"], "Cat eye": ["Rose Cat Eyes","Ivory Cat Eyes"], Ovals: ["Retro Frames","Silver Ovals","Ruby Ovals"] },
         Wire: { Aviators: ["Aviators","Sunset Aviators","Chrome Aviators"], Pilots: ["Designer Shades","Titanium Pilots","Rose Gold Pilots"], Fine: ["Tea Octagons","Smoke Octagons","Gold Aviators"] },
         Sport: { Goggles: ["Ski Goggles","Aurora Goggles","Glacier Goggles"], Wraps: ["Sport Wraps","Ice Wraps"], Racing: ["Carbon Wraps","Flare Wraps"] },
-      }, Accessories: { Belts: ["Leather belt", "Tooled belt, silver buckle"], Bandanas: ["Red bandana", "Navy bandana"],
+      }, Accessories: { Leather: ["Leather belt", "Tooled belt, silver buckle", "Briefcase"], Bandanas: ["Red bandana", "Navy bandana"],
         Jewelry: { Rings: ["Diamond Ring", "Diamond Pinky"], Watches: {
         Everyday: { Digital: ["Digital Watch", "Shock Watch", "Smart Watch"], Plain: ["Field Watch", "Pilot Watch", "Mesh-Band Watch"], Steel: ["Steel Watch", "Black-Dial Watch", "Dual-Time Watch"] },
         Dressy: { Gold: ["Rolex", "Gold Watch", "Two-Tone Watch"], Slim: ["Gold Dress Watch", "Gold Rectangle Watch", "Thin Gold Watch"], Sport: ["Diver Watch", "Blue Diver Watch", "Racing Chronograph"] },
