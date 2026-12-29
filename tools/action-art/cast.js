@@ -253,7 +253,7 @@
       portrait:{eye:[.12,1.28,3.48],at:[.06,1.23,0],fov:53}},nightmares);
     S.shot('last-word',{eye:[0,1.59,2.42],at:[0,1.39,0],fov:30,roll:-.048,
       portrait:{eye:[.1,1.5,3.39],at:[.06,1.2,0],fov:56}},lastWord);
-    S.shot('red-line',{eye:[0,1.14,3.07],at:[0,1.433,0],fov:30,roll:-.033,
+    S.shot('red-line',{frames:52,eye:[0,1.14,3.07],at:[0,1.433,0],fov:30,roll:-.033,
       portrait:{eye:[-.82,1.47,4.05],at:[.01,1.31,.05],fov:69}},standoff);
     S.shot('the-detail',{eye:[-.34,1.11,3.93],at:[.04,1.21,-.03],fov:32,roll:.074,
       portrait:{eye:[-.46,.99,4.3],at:[-.15,1.01,-.14],fov:51}},detail);

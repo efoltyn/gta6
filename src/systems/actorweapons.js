@@ -221,6 +221,16 @@
       ud._holdSpec = spec;
       return spec;
     }
+    // Callers dressing several people can pay for each hand on a
+    // separate frame. The pose solver then uses these same cached grasps.
+    function* prepareGrips(ch, prop) {
+      const spec = specOf(prop), hand = handOf(ch, 1);
+      if (!spec || !hand?.userData.fit) return;
+      const k = hand.userData.fit.s / (prop.scale.x || 1);
+      graspOf(spec, k, "f");
+      yield;
+      if (spec._g.hold) { graspOf(spec, k, "s"); yield; }
+    }
     /* Both hands on that gun for one hand size (k = model units per hand metre):
        fc, sc   the middle of each grip (prop space)
        fQ, sQ   each hand's frame on the gun; fH, sH the point of the hand that
@@ -1488,7 +1498,7 @@
     }
     return {
       shot, shotFrom, muzzleAsked,
-      prepare, prepared: function () { dummy = null; },
+      prepare, prepareGrips, prepared: function () { dummy = null; },
       fire, ready, pitchNpc, lowReady, carry, free, isLong, gunInBody, readyDecay, support, supportLand, supportOrient, supportPoint, moveHand, LANDED, specOf, sized, stockZ, last,
       BLADE, BLADE_NECK, HEAD_UP, weld,
     };

@@ -2260,9 +2260,9 @@
   /* HIS OWN FACE, WHEN IT IS THERE. Skin, brows, lashes, beard, spectacles and the beard under a chin strap are cut for one person:
      10 to 60 ms the first time, and whoever turned round in a crowd paid for five of them in one picture. What he lacks is cut
      between the steps, a piece at a time, and he keeps the crowd's head until all of it is there. -> may he have it now? */
-  function faceSoon(rig) {
+  function faceSoon(rig, enqueue = CBZ.inPieces) {
     const R = rig.faceRest, id = R.id; if (rig._faceNext) return false;
-    if (!R.v2 || !rig.face || !rig.faceNodes || !CBZ.inPieces || !CBZ.game || CBZ.game.state !== "playing") return true;
+    if (!R.v2 || !rig.face || !rig.faceNodes || !enqueue || !CBZ.game || CBZ.game.state !== "playing") return true;
     const miss = function () {
       const A = ASK = { f: null, face: true }, near = R.near, mid = R.mid, n = rig._tierN;
       try { R.near = true; R.mid = false; faceDress(rig); } catch (e) { if (e !== A) throw e; }
@@ -2271,7 +2271,7 @@
     };
     let f = miss(); if (!f) return true;
     rig._faceNext = true;
-    CBZ.inPieces((function* () { try { for (let n = 0; f && n < 40 && R.id === id; n++) { yield; f(); yield; f = miss(); } } finally { rig._faceNext = false; } })(), { name: "a face", soon: true });
+    enqueue((function* () { try { for (let n = 0; f && n < 40 && R.id === id; n++) { yield; f(); yield; f = miss(); } } finally { rig._faceNext = false; } })(), { name: "a face", soon: true });
     return false;
   }
   /* THE SAME MAN IN A CROWD'S HEAD: still the near tier. For a head too small to
@@ -13199,9 +13199,9 @@
     fn();
   };
   // -> the body, or a function that cuts the first thing missing for it (call it, ask again)
-  CBZ.characterTry = function (c) {
+  CBZ.characterTry = function (c, initialLod) {
     const A = ASK = { f: null }; let ch = null;
-    try { ch = makeCharacter(c); } catch (e) { if (e !== A) throw e; } finally { ASK = null; }
+    try { ch = makeCharacter(c, initialLod); } catch (e) { if (e !== A) throw e; } finally { ASK = null; }
     if (A.f) return A.f;                                 // (also if somebody on the way swallowed it: that body lacks a piece)
     if (ch) { ch.personId = ++personN; RIGS.add(weak(ch)); }
     return ch;

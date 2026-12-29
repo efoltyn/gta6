@@ -296,15 +296,16 @@
     barfly: ["nightmares","last-word"], wick: ["last-word","nightmares","freefall"]
   };
   // Gallery links use an allowlist so the URL never selects an arbitrary file.
+  const retake = id => /^(dust-run|red-line|fox-two|offshore|departure|intercept|tender|beachhead)$/.test(id) ? "location2" : "location1";
   const icon = new URLSearchParams(window.location?.search).get("icon");
   if (icon && ["broken-arrow","last-word","offshore","night-run","dust-run","lockdown","departure","nightmares","sea-hawks"].includes(icon)) {
     for (const link of document.querySelectorAll('link[rel="icon"],link[rel="apple-touch-icon"]')) {
       link.dataset.chosen = "yes";
-      link.href = ROOT + "assets/action/" + icon + ".png?v=location1";
+      link.href = ROOT + "assets/action/" + icon + ".png?v=" + retake(icon);
     }
   }
   const cover = {}, selection = {};
-  const url = (name, shape) => ROOT + "assets/action/" + name + "-" + shape + ".webp?v=location1";
+  const url = (name, shape) => ROOT + "assets/action/" + name + "-" + shape + ".webp?v=" + retake(name);
   function choose(pool, previous) {
     const n = Math.floor(Math.random() * pool.length);
     return pool[n] === previous ? pool[(n + 1) % pool.length] : pool[n];

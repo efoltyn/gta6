@@ -118,6 +118,7 @@ dialog::backdrop{background:#090a0b}
     'sea-hawks':'Two attack helicopters skim the sea',
     'tender':'The yacht helipad at sundown'
   };
+  const retake = id => /^(dust-run|red-line|fox-two|offshore|departure|intercept|tender|beachhead)$/.test(id) ? 'location2' : 'location1';
   const icons = ['broken-arrow','last-word','offshore','night-run','dust-run','lockdown','departure','nightmares','sea-hawks'];
   const q = sel => document.querySelector(sel);
   const grid = q('#grid'), viewer = q('dialog'), stage = q('.stage'), photo = q('.stage img');
@@ -130,7 +131,7 @@ dialog::backdrop{background:#090a0b}
     const [w,h] = view === 'i' ? [1,1] : view === 'p' ? [9,16] : [16,9];
     grid.replaceChildren(...ids.map((id,i) => {
       const a = document.createElement('a'), img = new Image();
-      a.href = 'assets/action/' + id + (view === 'i' ? '.png' : '-' + view + '.webp') + '?v=location1';
+      a.href = 'assets/action/' + id + (view === 'i' ? '.png' : '-' + view + '.webp') + '?v=' + retake(id);
       img.width = w; img.height = h;
       img.loading = i ? 'lazy' : 'eager';
       img.decoding = 'async';

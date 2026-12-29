@@ -241,11 +241,11 @@
       people: [["oil", -36, -38, "roughneck", { face: 0.4 }], ["oil", -30, -46, "tanker driver", { face: 2.0 }], ["oil", 40, 16, "roughneck", { face: 0.6 }], ["oil", 46, 15, "roughneck", { face: -0.5 }], ["oil", 26, -4, "engineer", { face: 1.8, as: "professional" }], ["oil", 14, -20, "roughneck", { face: 0.9 }], ["oil", -8, -66, "gate guard", { face: 3.14, as: "professional", opts: { armed: true, weapon: "Pistol" } }],
         ["campfire", 1.1, 0.8, "roughneck"], ["campfire", -1.0, 0.9, "roughneck"], ["campfire", 0.2, -1.2, "roughneck"], ["bench", 0, 0, "retired driller", { sit: 0, as: "resident" }], ["board", 0.5, 1.2, "roughneck"], ["door:roughneck", 2.2, 2.2, "roughneck", { face: 0.3 }], ["door:roughneck", -2.4, 2.4, "roughneck", { face: -0.2 }], ["door:derrick diner", 2.4, 2.4, "waitress", { face: 0 }]],
     },
-    // MARIGOLD: a desert strip that blooms orange after rain. Planes for sale on
+    // MARIGOLD: dry airstrip with scattered sage. Planes for sale on
     // the apron, a field of dead airliners past the runway, and a town that lives off both
     10: {
       palette: { ground: 0xc19a5e, verge: 0xb58a45, road: 0x7a7266, wood: 0x8a6a44, accent: 0xd0761f, sidewalk: 0xc2ab84, edge: 0x7a6346 }, biome: "desert", level: 40, poles: 1, wealth: 0.55, earth: { hex: 0xc58a34, reach: 170, k: 0.5 }, surface: { street: "avenue", yard: "gravel" },
-      woods: { kind: "bloom", step: 2.7, reach: 270, from: 5, inside: 270, top: 60, grade: 0.6, bare: 0.53, drift: 1, h: [0.75, 1.35], rare: { kind: "sage", share: 0.06, h: [0.6, 1.3] } },
+      woods: { kind: "sage", step: 11, reach: 270, from: 12, inside: 270, top: 60, grade: 0.6, bare: 0.53, drift: 1, h: [0.6, 1.3] },
       road: { half: 11, set: 9, line: [[0, -190], [0, 150]] },
       streets: [
         { name: "Highway", highway: true, half: 11, pts: [[0, -196], [0, 120]],

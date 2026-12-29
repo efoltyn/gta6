@@ -333,13 +333,13 @@
   // physics.js calls this straight after its static platform loop with the
   // best support it found so far, and takes ours only if it is higher.
   // Records the winning rig so the tick can confirm ridership from SUPPORT.
-  CBZ.mpGroundAt = function (x, z, fromY, best) {
+  CBZ.mpGroundAt = function (x, z, fromY, best, ignoreParent = null) {
     if (!CF.MOVING_PLATFORMS || !nDeck || !activeMode()) return -Infinity;
     const reach = (fromY != null ? fromY : best) + STEP_UP;
     let top = -Infinity;
     for (let i = 0; i < rigs.length; i++) {
       const rig = rigs[i];
-      if (!rig.active || rig.detached || !rig.decks) continue;
+      if (!rig.active || rig.detached || !rig.decks || rig.src === ignoreParent) continue;
       const t = rigTopAt(rig, rig.pose, x, z, reach);
       if (t > top) top = t;
     }

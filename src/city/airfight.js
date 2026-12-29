@@ -130,8 +130,19 @@
   }
   let GREY = null, tex = null;
   function dot(T) {
-    if (tex) return tex; const c = document.createElement("canvas"); c.width = c.height = 32; const x = c.getContext("2d"), g = x.createRadialGradient(16, 16, 0, 16, 16, 16);
-    g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.25, "rgba(255,240,200,0.9)"); g.addColorStop(1, "rgba(255,150,60,0)"); x.fillStyle = g; x.fillRect(0, 0, 32, 32); return (tex = new T.CanvasTexture(c));
+    if (tex) return tex;
+    // The sprite spans the glare, not the burning pellet. Keep the core
+    // small at cockpit distances and let its halo fall off into the sky.
+    const c = document.createElement("canvas"); c.width = c.height = 64;
+    const x = c.getContext("2d"), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, "#ffffff");
+    g.addColorStop(0.065, "rgba(255,249,231,1)");
+    g.addColorStop(0.14, "rgba(255,219,151,0.68)");
+    g.addColorStop(0.30, "rgba(255,161,65,0.24)");
+    g.addColorStop(0.57, "rgba(255,112,38,0.075)");
+    g.addColorStop(1, "rgba(255,98,22,0)");
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    return (tex = new T.CanvasTexture(c));
   }
   function glow(f) {
     const T = window.THREE, root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root; if (!T || !T.Sprite || !root) return;

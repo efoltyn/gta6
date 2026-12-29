@@ -3,7 +3,7 @@
    Woods round the towns and on the range, groves, orchards, sage and the odd dead cottonwood in dry country. One geometry a
    kind, instanced in cells so the ones behind you are not drawn; each tall kind is whole near by (flora.js) and its own picture from afar.
 
-     F.grow(root, kind, points)   kind: flora.js's painted ones, "palm" | "sage" | "dead" | "bloom"
+     F.grow(root, kind, points)   kind: flora.js's painted ones, "palm" | "sage" | "dead"
                                   points [{x, y, z, h, tint}]
      F.highWood(root)             the wood on the Frostback Range, near and far
      F.treesFor(root, i)          the woods round drawn town i (towns.js `woods`):
@@ -29,23 +29,55 @@
      the width of the board and three metres more, for as far as one reads it. */
   const sightOfSign=(x,z)=>{const L=F.limitSigns&&F.limitSigns();if(!L)return false;for(const s of L){const u=x-s.x,v=z-s.z;if(u*u+v*v>25600)continue;const a=u*s.nx+v*s.nz;if(a>-3&&a<150&&Math.abs(-u*s.nz+v*s.nx)<s.w/2+3.5)return true;}return false;};
   function trunk(T,r0,r1,h,col,lean){for(let i=0;i<5;i++){const a=i/5*6.2832,b=(i+1)/5*6.2832,l=lean||0,A=[Math.cos(a)*r0,0,Math.sin(a)*r0],B=[Math.cos(b)*r0,0,Math.sin(b)*r0],D=[Math.cos(a)*r1+l,h,Math.sin(a)*r1],E=[Math.cos(b)*r1+l,h,Math.sin(b)*r1];T.push([...A,...col],[...D,...col],[...B,...col],[...B,...col],[...D,...col],[...E,...col]);}}
+  // Rosettes and sprays share their joints across faces. Index them once
+  // when growing the species, not for each instance.
+  function indexed(T){
+    const ids=new Map(),v=[],index=[];
+    for(const p of T){if(!ids.has(p)){ids.set(p,v.length);v.push(p);}index.push(ids.get(p));}
+    const g=new THREE.BufferGeometry();
+    g.setAttribute("position",new THREE.Float32BufferAttribute(v.flatMap(p=>p.slice(0,3)),3));
+    g.setAttribute("color",new THREE.Float32BufferAttribute(v.flatMap(p=>p.slice(3)),3));
+    g.setIndex(index);g.computeVertexNormals();g._shared=true;return g;
+  }
+  // Sage grows as a low woody mound. Fine silver leaves along each branch
+  // fade first, leaving the same stems and crowns against the landscape.
   function sage(){
-    const T=[],r=seeded(12);
-    for(let k=0;k<26;k++){const a=r()*6.2832,e=.25+r()*1.1,L=.55+r()*.5,w=.10+r()*.08,x=Math.cos(a)*Math.cos(e)*L,z=Math.sin(a)*Math.cos(e)*L,y=Math.sin(e)*L*.95,px=-Math.sin(a)*w,pz=Math.cos(a)*w,c=.8+r()*.5,A=[x*.12,.02,z*.12,.085*c,.084*c,.058*c];
-      T.push(A,[x+px,y*.86,z+pz,.215*c,.218*c,.150*c],[x-px,y,z-pz,.255*c,.252*c,.180*c],A,[x-px,y,z-pz,.225*c,.225*c,.160*c],[x+px,y*.86,z+pz,.195*c,.196*c,.135*c]);}
-    return build(T);
+    const core=[],fine=[],r=seeded(12),tau=Math.PI*2;
+    const root=[0,0,0,.061,.04,.024];
+    function spray(T,p,a,len,rise,w,k){
+      const x=Math.cos(a),z=Math.sin(a);
+      const at=(d,l,y,c)=>[p[0]+x*d-z*l,p[1]+y,p[2]+x*l+z*d,...c];
+      const l=at(len*.57,w,rise*.66,[.162*k,.201*k,.106*k]);
+      const u=at(len*.63,-w,rise*.59,[.123*k,.159*k,.097*k]);
+      const tip=at(len,w*.22,rise,[.305*k,.34*k,.214*k]);
+      if(T===core)T.push(p,l,tip,p,tip,u);
+      else{
+        const lip=at(len*.95,-w*.5,rise*.956,[.275*k,.298*k,.19*k]);
+        T.push(p,l,tip,p,tip,lip,p,lip,u);
+      }
+    }
+    for(let i=0;i<7;i++){
+      const a=i*2.4+r()*.42,x=Math.cos(a),z=Math.sin(a);
+      const reach=i===0?.018:.083+.135*r(),h=.39-reach*.78+r()*.065;
+      const joint=[x*reach,h,z*reach,.11,.132,.063];
+      const l=[x*.024-z*.014,0,z*.024+x*.014,.121,.086,.052];
+      const u=[x*.024+z*.014,0,z*.024-x*.014,.098,.074,.044];
+      core.push(root,l,joint,l,u,joint,u,root,joint);
+      for(const side of [-1,1])spray(core,joint,a+side*(.68+r()*.71),.07+r()*.051,.095+r()*.055,.032+r()*.013,.82+r()*.41);
+      for(let j=0;j<4;j++){
+        const t=.46+.18*j;
+        const p=j===3?joint:l.map((v,k)=>mix(v,joint[k],t));
+        for(let k=0;k<3;k++){
+          const b=a+j*1.63+k*tau/3+r()*.38;
+          const len=.076+r()*.07,up=.033+r()*.075;
+          spray(fine,p,b,len,up,.014+r()*.013,.73+r()*.65);
+        }
+      }
+    }
+    GEO.sageTips=indexed(fine);
+    return indexed(core);
   }
-  // a clump of desert marigold: grey leaves at the foot, a dozen orange heads over them
-  function bloom(){
-    const T=[],r=seeded(23);
-    // the leaves: a low grey-green cushion
-    for(let k=0;k<14;k++){const a=k/14*6.2832+r()*.4,L=.30+r()*.22,e=.12+r()*.16,x=Math.cos(a)*L,z=Math.sin(a)*L,w=.085+r()*.04,px=-Math.sin(a)*w,pz=Math.cos(a)*w,c=.8+r()*.45,A=[x*.05,.03+r()*.05,z*.05,.13*c,.15*c,.085*c];T.push(A,[x+px,e*.8,z+pz,.24*c,.27*c,.16*c],[x-px,e,z-pz,.27*c,.30*c,.18*c]);}
-    // the heads: flat orange stars just over them, thick in the middle
-    for(let k=0;k<20;k++){const a=r()*6.2832,L=.48*Math.sqrt(r()),x=Math.cos(a)*L,z=Math.sin(a)*L,y=.30+.13*r()-.16*L,w=.055+.022*r(),q=.9+.35*r(),c=[.95*q,(.33+.15*r())*q,.02],d=[.72*q,.20*q,.012],u=r()*6;
-      for(const t of [0,3.1416]){const p=u+t;T.push([x+Math.cos(p)*w,y,z+Math.sin(p)*w,...c],[x+Math.cos(p+2.0944)*w,y+.012,z+Math.sin(p+2.0944)*w,...d],[x+Math.cos(p+4.1888)*w,y+.012,z+Math.sin(p+4.1888)*w,...c]);}}
-    return build(T);
-  }
-  const LOW={sage:1,bloom:1};                       // (ground cover: no shadow, nothing to walk into)
+  const LOW={sage:1};                       // (ground cover: no shadow, nothing to walk into)
   function dead(){
     const T=[],r=seeded(5),limb=(a,b,w,c)=>{const d=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],L=Math.hypot(...d),u=Math.abs(d[1])/L>.9?[1,0,0]:[-d[2]/Math.hypot(d[0],d[2]),0,d[0]/Math.hypot(d[0],d[2])],v=[(d[1]*u[2]-d[2]*u[1])/L,(d[2]*u[0]-d[0]*u[2])/L,(d[0]*u[1]-d[1]*u[0])/L],at=(p,k,s)=>[0,1,2].map(q=>p[q]+(u[q]*Math.cos(k*2.0944)+v[q]*Math.sin(k*2.0944))*s);
       for(let k=0;k<3;k++)T.push([...at(a,k,w),...c],[...at(b,k,w*.45),...c],[...at(a,k+1,w),...c],[...at(a,k+1,w),...c],[...at(b,k,w*.45),...c],[...at(b,k+1,w*.45),...c]);};
@@ -69,7 +101,7 @@
   const TALL={fir:1,firSnow:1,apple:1,palm:1,cypress:1,lime:1,oak:1,oakGold:1,juniper:1};      // (these stand to the end of the air)
   const shape=k=>{const g=GEO[k]||(GEO[k]=KIND[k]());g._shared=true;return g;};
   // (what a leaf or a needle tree looks like near by is painted: flora.js. The palm, the dead one, the cactus and the ground cover are solids)
-  const FL=F.flora||{},KIND={palm,sage,dead,bloom};for(const k in FL)KIND[k]=()=>FL[k].geo();
+  const FL=F.flora||{},KIND={palm,sage,dead};for(const k in FL)KIND[k]=()=>FL[k].geo();
   const own={};
   // what stands in the mountain's shadow, by its foot (world/range_land.js)
   const shaded=F.inHillShade=sh=>F.rangeShade?.foot(sh,"uShift");
@@ -138,6 +170,12 @@ if(smoothstep(0.16,0.44,side)<fract(sin(dot(floor(vMapUv*vec2(46.0,110.0)),vec2(
        latest, before the land it stands on can come: core/sight.js `build`) */
     const ph=(self.innerHeight||800)/(2*Math.tan(((C.camera&&C.camera.fov)||60)*Math.PI/360));
     for(const m of lay(root,kind,geo,MAT,points,CELL,"Frontier "+kind)){let h=0;const e=m.instanceMatrix.array;for(let i=0;i<m.count;i++)h=Math.max(h,Math.hypot(e[i*16+4],e[i*16+5],e[i*16+6]));m.userData.softEnd=Math.min(900,Math.round(h*(LOW[kind]?1.3:1)*ph));}
+    if(kind==="sage"){
+      // Keep the same placement at both distances. Small leaves
+      // dissolve into their own crowns before the detail cells drop.
+      const reach=phone?32:48;
+      for(const m of lay(root,kind,GEO.sageTips,MAT,points,96,"Frontier sage detail"))m.userData.drawDist=m.userData.softEnd=reach;
+    }
     return points.length;
   };
   // (what stands high stands in the mountain's air: land.js. It moves no corner, so what is out of view is still left out)
@@ -302,7 +340,7 @@ if(smoothstep(0.16,0.44,side)<fract(sin(dot(floor(vMapUv*vec2(46.0,110.0)),vec2(
       const y=F.height(x,z),grade=Math.max(Math.abs(F.height(x+7,z)-F.height(x-7,z)),Math.abs(F.height(x,z+7)-F.height(x,z-7)))/14;
       if(y>W.top+70*(noise(x,z,90)-.5)||grade>W.grade)continue;
       if(L.def.bay&&F.coast(x,z)<(W.shore||14))continue;
-      const thick=(W.drift?noise(x,z,44)*.7+noise(x,z,15)*.3:noise(x,z,150)*.75+noise(x,z,47)*.25)+(W.up?Math.min(.22,y/160):0);            // (drift: flowers come up in swathes, not evenly)
+      const thick=(W.drift?noise(x,z,44)*.7+noise(x,z,15)*.3:noise(x,z,150)*.75+noise(x,z,47)*.25)+(W.up?Math.min(.22,y/160):0);            // Drift breaks up the patches of sage.
       if(thick<W.bare+.22*(H(x,z,0x54)-.5))continue;
       const h=W.h[0]+(W.h[1]-W.h[0])*Math.pow(H(x,z,0x55),1.4);
       (W.rare&&H(x,z,0x56)<W.rare.share?rare:pts).push({x,y,z,h,tint:LOW[W.kind]?.6+.8*H(x,z,0x57):.78+.44*H(x,z,0x57)});

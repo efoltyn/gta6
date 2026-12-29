@@ -3587,14 +3587,14 @@
     return true;
   }
 
-  function groundAt(x, z, fromY) {
+  function groundAt(x, z, fromY, ignoreParent = null) {
     /* fromY is passed through so the ground can answer with the surface you are
        actually near, not just the topmost one: over an intact lid the street,
        inside the room below it the room floor. With no carvings in the world
        this is byte-identical — solidground.js's fast path ignores it. */
     const floor = CBZ.floorAt ? CBZ.floorAt(x, z, fromY) : 0;
     // (no fromY: reach is measured from the floor, as it always was)
-    const built = builtOver(x, z, fromY != null ? fromY : floor, -Infinity);
+    const built = builtOver(x, z, fromY != null ? fromY : floor, -Infinity, ignoreParent);
     if (built >= floor) return built;
     /* OVER THE SEA THE FLOOR IS A PHANTOM: floorAt answers a flat 0 out to
        the horizon, and the sea itself is the swim controller's. So a deck
@@ -3619,7 +3619,7 @@
   CBZ.builtTopAt = function (x, z, fromY) {
     return builtOver(x, z, fromY == null ? Infinity : fromY, -Infinity);
   };
-  function builtOver(x, z, fromY, best) {
+  function builtOver(x, z, fromY, best, ignoreParent) {
     const plats = CBZ.platforms;
     if (plats.length) {
       const reach = (fromY != null ? fromY : best) + STEP_UP;
@@ -3666,7 +3666,7 @@
     // would be stale the moment the parent turns. The rig keeps its decks in the
     // parent's LOCAL frame and transforms the query point in. Feature-detected +
     // flagged: absent or off, this is byte-identical to before.
-    if (CBZ.mpGroundAt) { const t = CBZ.mpGroundAt(x, z, fromY, best); if (t > best) best = t; }
+    if (CBZ.mpGroundAt) { const t = CBZ.mpGroundAt(x, z, fromY, best, ignoreParent); if (t > best) best = t; }
     return best;
   }
   CBZ.groundAt = groundAt;

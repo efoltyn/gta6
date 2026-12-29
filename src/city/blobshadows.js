@@ -287,7 +287,7 @@
     return i;
   }
 
-  function blobGroundY(x, z, objY) {
+  function blobGroundY(x, z, objY, ignoreParent) {
     const A = CBZ.city && CBZ.city.arena;
     let g = NaN;
     if (A && A.groundDecalY) g = +A.groundDecalY(x, z);
@@ -295,16 +295,16 @@
     if (!isFinite(g)) g = 0;
     if (CBZ.groundAt) {
       let s = NaN;
-      try { s = +CBZ.groundAt(x, z, objY != null ? objY + 0.45 : undefined); } catch (e) { s = NaN; }
+      try { s = +CBZ.groundAt(x, z, objY != null ? objY + 0.45 : undefined, ignoreParent); } catch (e) { s = NaN; }
       if (isFinite(s) && s > g + 0.004) return s;
     }
     return g;
   }
 
-  function setOrientedBlob(x, gy, z, yaw, sx, sy, objY) {
+  function setOrientedBlob(x, gy, z, yaw, sx, sy, objY, ignoreParent) {
     const d = 0.45;
-    const gx0 = blobGroundY(x - d, z, objY), gx1 = blobGroundY(x + d, z, objY);
-    const gz0 = blobGroundY(x, z - d, objY), gz1 = blobGroundY(x, z + d, objY);
+    const gx0 = blobGroundY(x - d, z, objY, ignoreParent), gx1 = blobGroundY(x + d, z, objY, ignoreParent);
+    const gz0 = blobGroundY(x, z - d, objY, ignoreParent), gz1 = blobGroundY(x, z + d, objY, ignoreParent);
     const dgx = (gx1 - gx0) / (2 * d), dgz = (gz1 - gz0) / (2 * d);
     // Reject step discontinuities (kerbs / edges) so the shadow never tilts vertically
     if (Math.abs(dgx) < 0.65 && Math.abs(dgz) < 0.65) {
@@ -368,7 +368,10 @@
       }
 
       if (kind[s] === 2) {
-        const surfY = blobGroundY(x, z, oy);
+        // A van's own walkable cargo floor ends between the slope probes.
+        // Exclude its platform from all five samples, keeping a trailer or
+        // ramp the van rests on and the floor beneath a passenger's feet.
+        const surfY = blobGroundY(x, z, oy, o.group);
         const overWater = !!(CBZ.cityWaterAt && CBZ.cityWaterAt(x, z) && surfY <= 0.25);
         const lift = Math.max(0, oy - surfY);
         if (overWater || lift > 4.5) { for (const M of [mesh, carMesh, carCast, carStand]) if (M) M.setMatrixAt(s, HIDE); continue; }
@@ -381,7 +384,7 @@
           x += Math.sin(h) * al + Math.cos(h) * u; z += Math.cos(h) * al - Math.sin(h) * u;
         }
         const M = carMesh || mesh, big = carMesh ? 1.16 : 1.06;
-        setOrientedBlob(x, surfY + 0.045, z, h, W * big * airScale, L * (carMesh ? 1.05 : 1.02) * airScale, oy);
+        setOrientedBlob(x, surfY + 0.045, z, h, W * big * airScale, L * (carMesh ? 1.05 : 1.02) * airScale, oy, o.group);
         M.setMatrixAt(s, dum.matrix); if (carMesh) mesh.setMatrixAt(s, HIDE);
         if (carCast) {
           const H = ((dims && dims.height) || 1.5), stands = map && stood[s] > STAND_T, k = Math.min(3, _cast.z / 1.78) * H, fx = _cast.x * k, fz = _cast.y * k, sh = Math.sin(h), ch = Math.cos(h);

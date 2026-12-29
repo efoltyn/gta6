@@ -3428,16 +3428,16 @@
   // (the same rig on another machine: net/networld.js)
   CBZ.cityRigOf = function (look, seed) { return seed != null ? seededRig(seed, look) : makeCharacter(look); };
   // (..in pieces: what is missing for him is cut first, a thing at a time)
-  CBZ.cityRigSteps = function* (look, seed) {
-    for (let n = 0; n < 24 && CBZ.characterTry; n++) { const q = seed != null ? seededRig(seed, look, true) : CBZ.characterTry(look); if (typeof q !== "function") return q; yield; if (q.steps) yield* q.steps(); else q(); yield; }
-    return CBZ.cityRigOf(look, seed);
+  CBZ.cityRigSteps = function* (look, seed, lod) {
+    for (let n = 0; n < 24 && CBZ.characterTry; n++) { const q = seed != null ? seededRig(seed, look, true, lod) : CBZ.characterTry(look, lod); if (typeof q !== "function") return q; yield; if (q.steps) yield* q.steps(); else q(); yield; }
+    return seed != null ? seededRig(seed, look, false, lod) : makeCharacter(look, lod);
   };
   function seededRig(seed, look, trying, lod) {
     const R0 = Math.random;
     let s = (seed >>> 0) || 1;
     Math.random = function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
     let ch;
-    try { ch = trying ? CBZ.characterTry(look) : makeCharacter(look, lod); } finally { Math.random = R0; }
+    try { ch = trying ? CBZ.characterTry(look, lod) : makeCharacter(look, lod); } finally { Math.random = R0; }
     if (typeof ch === "function") return ch;                 // (something for him must be cut first: aheadSteps)
     if (ch && ch.group) { let k = 0; ch.group.traverse(function (o) { o._rb = k++; }); }
     return ch;

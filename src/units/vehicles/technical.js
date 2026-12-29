@@ -407,7 +407,8 @@
     const cs = [[-0.87, 0.52], [0.87, 0.52], [0.895, 0.80], [0.885, 1.135], [-0.885, 1.135], [-0.895, 0.80]];
     G.sect([[1.30, cs], [-0.30, cs]]);
     // the greenhouse: glass, then the pillars, roof and rear quarter over it
-    G.save().m("glass").c(1);
+    const glassKey = CBZ.cityTechnicalCrew ? "glassT" : "glass";
+    G.save().m(glassKey).c(1);
     const gOut = [[1.20, 1.13], [0.68, 1.70], [0.56, 1.71], [-0.20, 1.71], [-0.27, 1.66], [-0.29, 1.13]];
     const gIn = [[1.31, 1.13], [0.64, 1.785], [0.55, 1.795], [-0.22, 1.795], [-0.295, 1.76], [-0.30, 1.13]];
     G.loft("x", [{ a: -0.862, pts: gOut }, { a: -0.72, pts: gIn }, { a: 0.72, pts: gIn }, { a: 0.862, pts: gOut }]);
@@ -439,7 +440,7 @@
     });
     // rear wall of the cab and its little window
     G.box(0, 1.46, -0.315, 1.44, 0.66, 0.035);
-    G.save().m("glass").c(1).box(0, 1.53, -0.335, 1.00, 0.26, 0.01).restore();
+    G.save().m(glassKey).c(1).box(0, 1.53, -0.335, 1.00, 0.26, 0.01).restore();
     // inside: floor, dash, seats
     G.save().m("dark").c(0.8);
     G.box(0, 0.60, 0.50, 1.6, 0.04, 1.55);
@@ -793,7 +794,7 @@
     const fig = function (kind, k) { const m = new THREE.Mesh(figure(kind, (seed * 7 + k) % 15), own["tk:vc"]); m.castShadow = kind === "stand" || kind === "rail"; return m; };
     const driver = fig("seat", 0); driver.position.set(0.40, 0.97, 0.36); bodyG.add(driver);
     const cmdr = fig("seat", 1); cmdr.position.set(-0.40, 0.97, 0.36); bodyG.add(cmdr);
-    const loader = fig("kneel", 2); loader.position.set(0.50, FLOOR + 0.52, -0.66); loader.rotation.y = -0.5; bodyG.add(loader);
+    const loader = fig("kneel", 2); loader.position.set(-0.20, FLOOR + 0.52, -0.82); loader.rotation.y = 1.85; bodyG.add(loader);
     const p1 = fig("rail", 3); p1.position.set(0.78, 1.40, -2.28); p1.rotation.y = PI / 2; bodyG.add(p1);
     const p2 = fig("rail", 4); p2.position.set(-0.78, 1.40, -2.05); p2.rotation.y = -PI / 2; bodyG.add(p2);
     const gunner = fig("stand", 5); gunner.position.set(0, HIPS.y, HIPS.z); turret.add(gunner);
@@ -857,7 +858,7 @@
         if (this.holes >= 3) {
           this.cracked = true;
           const cm = ownMats().crack;
-          this.root.traverse(function (m) { if (m.userData && m.userData.hkKey === "glass") m.material = cm; });
+          this.root.traverse(function (m) { if (m.userData && (m.userData.hkKey === "glass" || m.userData.hkKey === "glassT")) m.material = cm; });
         }
       }
     };
@@ -877,7 +878,7 @@
         this.root.traverse(function (m) {
           const k = m.userData && m.userData.hkKey;
           if (k === "tk:paint" || k === "tk:vc") m.material = bm;
-          else if (k === "glass" || k === "canvas" || k === "lamp" || k === "amber" || k === "tail") m.visible = false;
+          else if (k === "glass" || k === "glassT" || k === "canvas" || k === "lamp" || k === "amber" || k === "tail") m.visible = false;
         });
         if (this.decal && this.decal.mesh) this.decal.mesh.visible = false;
       }
@@ -919,7 +920,7 @@
       { seat: "driver", pos: [0.40, 1.35, 0.40] },
       { seat: "gunner", pos: [0, 1.95, -2.10] },
       { seat: "commander", pos: [-0.40, 1.35, 0.40] },
-      { seat: "loader", pos: [0.50, 1.40, -0.66] },
+      { seat: "loader", pos: [-0.20, 1.40, -0.82] },
     ],
     passengers: 2,
     passengerPos: [[0.78, 1.55, -2.28], [-0.78, 1.55, -2.05]],
@@ -947,6 +948,7 @@
       if (H) H.animate(veh, dt, c); else if (c && c.shared) c.shared(dt);
       const r = veh && veh.rig;
       if (r && r.tick && !(c && c.dead)) r.tick(dt, c);
+      if (r && CBZ.cityTechnicalCrew) CBZ.cityTechnicalCrew(veh);
     },
     build: build,
   });

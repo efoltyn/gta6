@@ -3,8 +3,8 @@
 // Capture on fresh local saves. Leave the window break and explosion for last.
 const icons={
   'last-word': {eye:[.04,1.44,1.26],at:[0,1.51,0],fov:33},
-  offshore:{eye:[-7.3,3,-6.7],at:[.8,2.05,2.7],fov:44},
-  'dust-run':{eye:[0,1.57,9.7],at:[0,2.4,0],fov:44},
+  offshore:{eye:[-6.3,3.25,-9.1],at:[.8,2.55,2.7],fov:43},
+  'dust-run':{eye:[0,1.57,10.15],at:[-.45,2.4,0],fov:46},
   lockdown:{eye:[.52,1.16,2],at:[0,1.25,0],fov:39},
   departure:{eye:[-9.4,10.25,40],at:[0,8.4,29],fov:39},
   nightmares:{eye:[0,1.29,1.64],at:[0,1.48,0],fov:35},

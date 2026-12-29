@@ -41,24 +41,7 @@ window.ActionArt.air = function (S) {
     function flash(p,size){
       fog(p,size*4,0xff610f,.79,true);fog(p,size,0xffed7e,1,true);fog(p,size*.6,0xffffff,1,true);
     }
-    function flares(g,span,z,side,count){
-      for(let j=1;j<=count;j++){
-        const age=j/count, spin=side*(.26+rnd()*1.2);
-        function pos(t){
-          const end=g.localToWorld(v(side*span+t*spin*6,2+(.4+spin)*t*3,z-18*t));
-          end.y-=t*t*6;
-          return end;
-        }
-        for(let i=1;i<=16;i++){
-          const t=age*i/16;
-          fog(pos(t),.28+1.1*t,0xebf3ff,(.08+.12*t)*(.35+i/16));
-        }
-        const p=pos(age);
-        ray(pos(age*.94),p,.037,0xffd475,.83,.09);
-        fog(p,1.9,0xff4409,1,true);fog(p,.5,0xffedbb,1,true);fog(p,.28,0xffffff,1,true);
-      }
-    }
-    return {fly,flash,flares,fog,ray,rnd,v};
+    return {fly,flash,fog,ray,rnd,v};
   }
 
   S.shot('broken-arrow',{eye:[0,110,60],at:[0,77,0],fov:33,roll:-.05,
@@ -73,38 +56,44 @@ window.ActionArt.air = function (S) {
       bomb.rotation.set(.34+j*.18,-.48,0,'YXZ');
     }
   });
-  S.shot('fox-two',{eye:[0,66,22.5],at:[0,60,0],fov:39,roll:.05,
-    portrait:{eye:[-3,71,36],at:[-2,60,0],fov:61}},s=>{
+  S.shot('fox-two',{eye:[0,68,24.5],at:[0,59,0],fov:40,frames:64,roll:.05,
+    portrait:{eye:[-10,76,39],at:[1.4,56,-3],fov:58}},s=>{
     const f=frame(s);
     const jet=f.fly('f35',[-1.7,57.5,0],2.09,-.04,.77);
     const mark=f.fly('f16',[14.8,60,-20],2.24,-.2,.99);
-    f.flares(mark.group,2.2,-3,-1,9);
+    s.countermeasures(mark.group);
     for(let side of [-1,1]){
       const g=jet.group;
       f.ray(g.localToWorld(f.v(side*5.05,1.9,-2)),g.localToWorld(f.v(side*5.05,1.9,-25)),.012,0xe7f1ff,.22,.135);
     }
     f.fog(jet.group.localToWorld(f.v(0,1.8,-8.4)),3.4,0xff640d,.79,true);
   });
-  S.shot('dust-run',{eye:[0,1.47,7.6],at:[0,2.4,0],fov:42,roll:-.05,
-    portrait:{eye:[0,1.15,12],at:[.9,3.0,0],fov:59}},s=>{
+  S.shot('dust-run',{eye:[0,1.45,7.25],at:[-.34,2.48,0],fov:46,frames:60,roll:-.05,
+    portrait:{eye:[.3,1.16,12.15],at:[-.42,2.5,0],fov:57}},s=>{
     const f=frame(s),{C,T}=s;
     const m=C.milModels.build('technical',{seed:3,ground:'sand',side:'red',nation:'black'});
     for(const seat of m.veh.seats) seat.implicit=true;
     C.cityAnimateUnit(m.veh,.04,0);
-    const yaw=-1.44;
+    const yaw=-1.46;
     s.add(m.group,-1.04,0,0,yaw);
-    m.rig.turret.rotation.y=PI-.525-yaw;m.rig.gun.rotation.x=-.32;
+    const narrow=s.opts.fov>50;
+    const target=f.v(narrow?4.4:8.2,narrow?10.75:8.15,narrow?-21:-16);
+    m.group.updateMatrixWorld(true);
+    const delta=target.clone().sub(m.rig.gun.getWorldPosition(new T.Vector3()));
+    m.rig.turret.rotation.y=Math.atan2(delta.x,delta.z)-yaw;
+    m.rig.gun.rotation.x=-Math.atan2(delta.y,Math.hypot(delta.x,delta.z));
+    C.cityTechnicalCrew(m.veh,true);
+    if (!m.rig.figs.passenger.every(a=>a.getObjectByName('AK-47'))) throw new Error('Missing pickup riflemen');
     m.group.updateMatrixWorld(true);
     const p=m.rig.muzzle.getWorldPosition(new T.Vector3());
     f.flash(p,.43);
     const aim=[-.8,1,0];
-    f.fly('ah64_apache',[8.45,6.95,-16],-.47,.06,.12,aim);
-    f.fly('ah64_apache',[-11,11,-30],.54,.1,-.23,aim);
+    f.fly('ah64_apache',[target.x,target.y-1.2,target.z],-.49,.06,.12,aim);
+    f.fly('ah64_apache',[narrow?-8.1:-10.85,narrow?10.4:11.5,-30],.34,.1,-.23,aim);
     for(let i=0;i<140;i++){
       const t=f.rnd();
       f.fog(f.v(1+t*11+f.rnd(),f.rnd()*(.4+t*1.9),-.4-t*5+f.rnd()*2),1+t*4,0xe9a869,.14);
     }
-    const target=f.v(8.45,8.15,-16);
     for(const u of [.12,.36,.65]) f.ray(p.clone().lerp(target,u),p.clone().lerp(target,u+.055),.016,0xffeabe);
   });
   S.shot('sea-hawks',{eye:[0,10.1,20],at:[0,8.5,0],fov:32,
