@@ -15,27 +15,28 @@
    another. A tailor hangs suits, shirts, ties and trousers, fewer of them,
    on darker wood, at a tailor's prices.
 
-   THE ROOM, built like a real menswear floor (2026-09-27 de-slop):
-     • side walls: slatwall panels with face-out arms, one garment per arm,
-       every garment a real cut silhouette on a real hanger (shirt with
-       collar and placket, blazer with lapels over a shirt V, trousers on a
-       clamp hanger, dresses on strap hangers, ties over a tie bar);
-     • a double-sided slatwall spine down the middle when the room is deep;
+   THE ROOM, built like a real menswear floor:
+     • side walls: open wardrobes between the windows (a back, two sides, a
+       lit top), a rail each side of one garment hung face out, and one of
+       them with shelves of folded shirts and ties;
+     • rails on wheels down a deep room;
      • three dressed display forms by the door, two more in the window under
-       a ceiling track with spot heads (the only things that glow are the
-       lamp lenses and the till screen);
-     • a nesting table of folded stacks, the cash wrap dressed with the store
+       a ceiling track with spot heads;
+     • a table of folded stacks, the cash wrap dressed with the store
        fixture kit (cladding, worktop, till, card reader, bags);
      • a fitting room with solid partition walls, a curtain on a ceiling
        track, a bench and a hook, and the full-length mirror beside it.
+   EVERY GARMENT IS THE ONE HE WILL WEAR (city/hungclothes.js): the game's own
+   clothes let down onto hangers, laid folded on a shelf, or on a form (the
+   body everybody has). They were flat shapes cut out and hung against the
+   wall, which from the door were suits painted on it. One that is taken is
+   gone from its hanger until it is put back.
    Every fixture merges through CBZ.storeFixtureKit (gunstore.js) into a
    handful of meshes per finish; the floor group only draws while you are in
-   the shell, the window group only from the pavement in front of it.
+   the shell or its glass shows it.
 
-   Stock + prices come from cityEcon.itemsByTag("clothing"); garment cut and
-   colour come from CBZ.cityComposableSpec(visualId) so the rack shows the
-   same colour the rig will wear. Buying routes through CBZ.city.spend →
-   CBZ.cityGrantItem → CBZ.cityWear.
+   Stock + prices come from cityEcon.itemsByTag("clothing"). Buying routes
+   through CBZ.city.spend → CBZ.cityGrantItem → CBZ.cityWear.
 ============================================================ */
 (function () {
   "use strict";
@@ -47,7 +48,7 @@
   const RACK_REACH = 3.0;    // walk right up to a garment / form / mirror
   const RACK_DOT = 0.62;     // you act on the fixture you're LOOKING at
   const HERO_FORMS = 3;      // dressed forms that greet you at the door (the rest hang)
-  const ARM_Y = 1.72;        // face-out arm height above the finished floor
+  const RAIL_Y = 1.72;       // the rails, above the finished floor
 
   // Per-store variation comes off the LOT's own coordinates, never Math.random
   // in a build path: the world must be identical per seed on every client.
@@ -76,8 +77,8 @@
     else h = (r - gr) / d + 4;
     return h / 6;
   }
-  // what a TAILOR stocks: the cut pieces (lookOf's types), not the streetwear
-  const TAILORED = { suit: 1, blazer: 1, tie: 1, bowtie: 1, collar: 1, trousers: 1 };
+  // what a TAILOR stocks: the cut pieces, not the streetwear
+  function tailored(id, sp) { return sp.painted ? /^(suit|tuxedo)$/.test(sp.painted) : sp.slot === "legs" || sp.slot === "neck" || sp.slot === "jacket" && !/bomber/.test(id) || sp.slot === "shirt" && /collar/.test(id); }
   function partitionStock(tailor, seed, lot) {
     const e = econ();
     let list = (e && e.itemsByTag) ? e.itemsByTag("clothing") : [];
@@ -90,8 +91,7 @@
       if (!it || !it.visualId || !CBZ.cityComposableSpec) continue;
       const sp = CBZ.cityComposableSpec(it.visualId);
       if (!sp) continue;
-      if (tailor && !sp.painted && !TAILORED[lookOf(it.visualId).type]) continue;
-      if (tailor && sp.painted && sp.painted !== "tuxedo" && sp.painted !== "suit") continue;
+      if (tailor && !tailored(it.visualId, sp)) continue;
       if (sp.painted === "tuxedo") { tux.push(it); continue; }   // the apex, sold at the mirror
       it._slot = sp.slot || "shirt";
       it._hue = hueOf(sp.color != null ? sp.color : 0x8a8f97);
@@ -111,6 +111,7 @@
     }
     jackets.sort(function (a, b) { return (e_buy(b.name) - e_buy(a.name)) || (a.name < b.name ? -1 : 1); });
     while (forms.length < HERO_FORMS && jackets.length) forms.push(jackets.shift());
+    for (let i = wall.length - 1; i >= 0 && forms.length < HERO_FORMS; i--) if (/^suit_/.test(wall[i].visualId)) forms.push(wall.splice(i, 1)[0]);
     wall.push(...jackets);
     wall.sort(function (a, b) {
       const ia = SLOT_ORDER.indexOf(a._slot), ib = SLOT_ORDER.indexOf(b._slot);
@@ -118,60 +119,11 @@
       if (ra !== rb) return ra - rb;
       return (a._hue - b._hue) || (a.name < b.name ? -1 : 1);
     });
-    return { wall, forms, tux: tux[0] || null };
+    tux.sort(function (a, b) { return e_buy(b.name) - e_buy(a.name); });
+    return { wall: wall.concat(tux.slice(1)), forms, tux: tux[0] || null };
   }
 
-  // ============================================================
-  //  WHAT A GARMENT IS. The composable spec's own draw() is a rig overlay
-  //  (a 0.9 m torso block for every painted look), which is exactly the
-  //  "coloured slab on a rail" read. The rack draws the CUT instead, from
-  //  the same spec: its slot, its painted id and its colours.
-  // ============================================================
-  function lookOf(visualId) {
-    const sp = CBZ.cityComposableSpec ? CBZ.cityComposableSpec(visualId) : null;
-    const pr = (sp && sp.paintRec) || null, pc = (pr && pr.colors) || {};
-    const c = pc.torso != null ? pc.torso : (sp && sp.color != null ? sp.color : 0x8a8f97);
-    const L = { type: "tee", c: c, c2: pc.collar != null ? pc.collar : null,
-                legs: pc.legs != null ? pc.legs : (sp && sp.legsHex != null ? sp.legsHex : null),
-                shirt: 0xf1f2ec, neck: null, bow: false };
-    const id = String(visualId || ""), paint = sp && sp.painted, slot = sp && sp.slot;
-    if (paint === "suit" && CBZ.citySuitStyles?.[pr?.style]) {
-      const st = CBZ.citySuitStyles[pr.style];
-      L.type = "suit"; L.bow = !!st.tux; L.shirt = st.shirt || L.shirt;
-      L.neck = st.tie; L.legs = st.legs ?? (st.tux ? 0x14151a : tone(c, -0.08));
-      L.lapel = st.lapelCss?.startsWith("#") ? parseInt(st.lapelCss.slice(1), 16) : null;
-      L.db = st.db; L.vest = st.vest === true ? tone(c, -0.15) : st.vest;
-      L.square = st.square ?? !!(st.tux || st.vest || st.db || st.lapel === "shawl");
-    } else if (paint) {
-      if (paint === "tuxedo" || /tux/i.test((sp && sp.label) || "")) { L.type = "suit"; L.bow = true; L.legs = L.legs != null ? L.legs : c; }
-      else if (paint === "suit") { L.type = "suit"; L.neck = tone(c, -0.35); L.legs = L.legs != null ? L.legs : c; }
-      else if (paint === "waiter") { L.type = "suit"; L.bow = true; L.legs = c; }
-      else if (paint === "pilot") { L.type = "pilot"; L.neck = 0x1a1c24; }
-      else if (paint === "hoodie") L.type = "hoodie";
-      else if (paint === "puffer") L.type = "puffer";
-      else if (paint === "denim_jacket" || paint === "chore") L.type = "denim";
-      else if (paint === "varsity") L.type = "varsity";
-      else if (/^tracksuit/.test(paint)) { L.type = "track"; L.legs = c; }
-      else if (paint === "coveralls") { L.type = "coveralls"; L.legs = c; }
-      else if (paint === "chef") L.type = "chef";
-      else if (paint === "dress" || paint === "sundress") L.type = "dress";
-      else if (paint === "blouse") L.type = "blouse";
-      else if (paint === "graphic_tee") L.type = "tee";
-      else L.type = "jacket";
-    } else if (slot === "legs") L.type = "trousers";
-    else if (slot === "neck") L.type = id.indexOf("bow") >= 0 ? "bowtie" : "tie";
-    else if (slot === "jacket") L.type = id.indexOf("bomber") >= 0 ? "bomber" : "blazer";
-    else if (slot === "shirt") L.type = id.indexOf("collar") >= 0 ? "collar" : "tee";
-    return L;
-  }
-  function tone(n, amt) {
-    let r = (n >> 16) & 255, gg = (n >> 8) & 255, b = n & 255;
-    if (amt > 0) { r += (255 - r) * amt; gg += (255 - gg) * amt; b += (255 - b) * amt; }
-    else { r *= 1 + amt; gg *= 1 + amt; b *= 1 + amt; }
-    return ((r | 0) << 16) | ((gg | 0) << 8) | (b | 0);
-  }
-
-  // ---- geometry cache: unit primitives + cut silhouettes (never disposed) ---
+  // ---- geometry cache: unit primitives (never disposed) ---
   const GEO = {};
   function unitBox() { return GEO.box || (GEO.box = new THREE.BoxGeometry(1, 1, 1)); }
   function unitCyl(ratio, seg) {
@@ -179,21 +131,6 @@
     return GEO[k] || (GEO[k] = new THREE.CylinderGeometry(ratio == null ? 1 : ratio, 1, 1, seg || 10));
   }
   function unitSph() { return GEO.sph || (GEO.sph = new THREE.SphereGeometry(1, 12, 8)); }
-  function mirrorPts(p) { const o = []; for (let i = p.length - 1; i >= 0; i--) o.push([-p[i][0], p[i][1]]); return o; }
-  function prismGeo(key, pts, depth, bevel) {
-    if (GEO[key]) return GEO[key];
-    const s = new THREE.Shape();
-    s.moveTo(pts[0][0], pts[0][1]);
-    for (let i = 1; i < pts.length; i++) s.lineTo(pts[i][0], pts[i][1]);
-    s.closePath();
-    const gg = new THREE.ExtrudeGeometry(s, bevel
-      ? { depth: depth, steps: 1, bevelEnabled: true, bevelSegments: 1, bevelSize: bevel, bevelThickness: bevel }
-      : { depth: depth, steps: 1, bevelEnabled: false });
-    gg.translate(0, 0, -depth / 2);
-    gg.computeVertexNormals();
-    return (GEO[key] = gg);
-  }
-
   // ---- placing parts into a kit through an optional parent transform --------
   const _l = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
   const _p = new THREE.Vector3(), _s = new THREE.Vector3();
@@ -218,249 +155,18 @@
     return m;
   }
 
-  // ---- the cut silhouettes (x across, y down from the arm centreline) -------
-  const CUT = {
-    shirt: [[-0.07, -0.075], [-0.2, -0.12], [-0.212, -0.28], [-0.222, -0.8], [0.222, -0.8], [0.212, -0.28], [0.2, -0.12], [0.07, -0.075], [0, -0.115]],
-    blouse: [[-0.065, -0.08], [-0.19, -0.12], [-0.2, -0.28], [-0.205, -0.7], [0.205, -0.7], [0.2, -0.28], [0.19, -0.12], [0.065, -0.08], [0, -0.2]],
-    slvLong: [[-0.2, -0.12], [-0.245, -0.15], [-0.262, -0.62], [-0.212, -0.63], [-0.205, -0.3]],
-    slvShort: [[-0.2, -0.12], [-0.262, -0.17], [-0.248, -0.31], [-0.205, -0.29]],
-    collar: [[-0.07, -0.075], [-0.004, -0.115], [-0.03, -0.17], [-0.092, -0.118]],
-    jkSlv: [[-0.225, -0.115], [-0.272, -0.15], [-0.288, -0.66], [-0.232, -0.672], [-0.228, -0.32]],
-    lapel: [[-0.075, -0.07], [0, -0.44], [-0.034, -0.44], [-0.135, -0.18], [-0.112, -0.122]],
-    shirtV: [[-0.068, -0.078], [0.068, -0.078], [0, -0.44]],
-    trouser: [[-0.19, -0.085], [0.19, -0.085], [0.205, -0.33], [0.17, -1.1], [0.03, -1.1], [0, -0.42], [-0.03, -1.1], [-0.17, -1.1], [-0.205, -0.33]],
-    dress: [[-0.12, -0.16], [-0.06, -0.215], [0.06, -0.215], [0.12, -0.16], [0.13, -0.37], [0.3, -1.05], [-0.3, -1.05], [-0.13, -0.37]],
-    tieF: [[-0.03, -0.07], [0.03, -0.07], [0.045, -0.53], [0, -0.58], [-0.045, -0.53]],
-    tieB: [[-0.02, -0.07], [0.02, -0.07], [0.028, -0.45], [0, -0.48], [-0.028, -0.45]],
-    bow: [[0, -0.105], [-0.05, -0.08], [-0.1, -0.09], [-0.105, -0.155], [-0.05, -0.165], [0, -0.135], [0.05, -0.165], [0.105, -0.155], [0.1, -0.09], [0.05, -0.08]],
-  };
-  function jacketCut(len) {
-    return [[-0.075, -0.07], [-0.225, -0.115], [-0.235, -0.3], [-0.24, -len], [0.24, -len], [0.235, -0.3], [0.225, -0.115], [0.075, -0.07], [0, -0.12]];
-  }
-  function cut(key, pts, depth, bevel) { return prismGeo(key, pts, depth, bevel); }
-  function cutPair(k, P, key, pts, depth, bevel, col, kind, z) {
-    put(k, P, cut(key + "L", pts, depth, bevel), col, kind, 0, 0, z || 0);
-    put(k, P, cut(key + "R", mirrorPts(pts), depth, bevel), col, kind, 0, 0, z || 0);
-  }
-
-  // ---- hangers -----------------------------------------------------------
-  const WOOD_H = 0x6b4a2e, CHROME = 0xc9ced4, BLACK_H = 0x1d1f23;
-  function hookOn(k, P) {
-    put(k, P, GEO.hook || (GEO.hook = new THREE.TorusGeometry(0.02, 0.0025, 4, 10, Math.PI * 1.3)),
-        CHROME, "metal", 0, 0, 0, 0, 0, -0.15 * Math.PI);
-    bx(k, P, 0, -0.045, 0, 0.005, 0.05, 0.005, CHROME, "metal");
-  }
-  function hangerWood(k, P, half) {
-    hookOn(k, P);
-    const hw = half || 0.21;
-    for (const s of [-1, 1]) bx(k, P, s * hw / 2, -0.084, 0, hw + 0.01, 0.016, 0.03, WOOD_H, "gloss", 0, 0, -s * 0.3);
-  }
-  function hangerClamp(k, P) {
-    hookOn(k, P);
-    bx(k, P, 0, -0.07, 0, 0.36, 0.014, 0.022, BLACK_H, "gloss");
-    for (const s of [-1, 1]) bx(k, P, s * 0.15, -0.087, 0, 0.032, 0.035, 0.03, CHROME, "metal");
-  }
-  function swingTag(k, P, x, y, z) {
-    bx(k, P, x, y + 0.03, z, 0.002, 0.06, 0.002, 0xcbb68a);
-    bx(k, P, x, y - 0.005, z, 0.036, 0.055, 0.003, 0xf3f0e6);
-  }
-
-  // ---- one garment on its hanger. P's origin = the arm centreline, +Z = front
-  function garment(k, P, L) {
-    const c = L.c, dk = tone(c, -0.22), lt = tone(c, 0.14);
-    const t = L.type;
-    if (t === "trousers") {
-      hangerClamp(k, P);
-      put(k, P, cut("trouser", CUT.trouser, 0.03, 0.007), c, "solid");
-      bx(k, P, 0, -0.105, 0.023, 0.39, 0.04, 0.004, dk);                       // waistband
-      for (const s of [-1, 1]) bx(k, P, s * 0.1, -0.7, 0.023, 0.004, 0.72, 0.003, lt);   // pressed creases
-      bx(k, P, 0.025, -0.22, 0.023, 0.004, 0.18, 0.003, dk);                   // fly seam
-      swingTag(k, P, 0.17, -0.2, 0.026);
-      return;
-    }
-    if (t === "tie" || t === "bowtie") {
-      hookOn(k, P);
-      bx(k, P, 0, -0.07, 0, 0.14, 0.012, 0.012, CHROME, "metal");              // tie bar
-      if (t === "tie") {
-        put(k, P, cut("tieF", CUT.tieF, 0.008, 0.003), c, "solid", 0, 0, 0.012);
-        put(k, P, cut("tieB", CUT.tieB, 0.006, 0.002), dk, "solid", 0.012, 0, -0.006);
-      } else {
-        bx(k, P, 0, -0.13, 0, 0.16, 0.1, 0.004, 0xf3f0e6);                    // display card
-        put(k, P, cut("bow", CUT.bow, 0.03, 0.004), c, "solid", 0, 0, 0.02);
-        bx(k, P, 0, -0.123, 0.036, 0.03, 0.04, 0.02, lt);
-      }
-      return;
-    }
-    if (t === "dress") {
-      hangerWood(k, P, 0.18);
-      put(k, P, cut("dress", CUT.dress, 0.035, 0.007), c, "solid");
-      for (const s of [-1, 1]) bx(k, P, s * 0.09, -0.13, 0.004, 0.018, 0.1, 0.01, c);   // straps
-      bx(k, P, 0, -0.38, 0.025, 0.27, 0.035, 0.004, L.c2 != null ? L.c2 : dk);           // waist sash
-      if (L.c2 != null) bx(k, P, 0, -1.02, 0.025, 0.58, 0.03, 0.004, L.c2);             // hem trim
-      swingTag(k, P, 0.14, -0.4, 0.028);
-      return;
-    }
-    const isShirt = (t === "collar" || t === "tee" || t === "blouse");
-    if (isShirt) {
-      hangerWood(k, P, 0.2);
-      const body = t === "blouse" ? cut("blouse", CUT.blouse, 0.03, 0.007) : cut("shirt", CUT.shirt, 0.03, 0.007);
-      put(k, P, body, c, "solid");
-      const slv = t === "tee" ? CUT.slvShort : CUT.slvLong;
-      cutPair(k, P, t === "tee" ? "slvS" : "slvL", slv, 0.026, 0.006, c, "solid", 0.004);
-      const zf = 0.023;
-      if (t === "collar") {
-        cutPair(k, P, "collar", CUT.collar, 0.01, 0.003, lt, "solid", zf + 0.004);
-        bx(k, P, 0, -0.45, zf, 0.026, 0.68, 0.004, lt);                        // placket
-        for (let i = 0; i < 5; i++) bx(k, P, 0, -0.17 - i * 0.13, zf + 0.003, 0.011, 0.011, 0.004, 0xeeeeea);
-        for (const s of [-1, 1]) bx(k, P, s * 0.237, -0.6, 0.02, 0.05, 0.06, 0.004, lt);   // cuffs
-      } else if (t === "tee") {
-        put(k, P, GEO.neckRib || (GEO.neckRib = new THREE.TorusGeometry(0.068, 0.007, 4, 12, Math.PI)),
-            dk, "solid", 0, -0.078, zf - 0.004, 0, 0, Math.PI);
-        if (L.c2 != null) bx(k, P, 0, -0.33, zf, 0.2, 0.16, 0.004, L.c2);       // chest print
-      } else {
-        bx(k, P, 0, -0.14, zf, 0.012, 0.12, 0.004, dk);                       // blouse keyhole
-      }
-      swingTag(k, P, -0.245, -0.55, 0.02);
-      return;
-    }
-    // ---- tailoring + outerwear -----------------------------------------------
-    const len = { blazer: 0.82, suit: 0.82, pilot: 0.72, bomber: 0.64, puffer: 0.68, hoodie: 0.7, denim: 0.62,
-                  varsity: 0.64, track: 0.66, chef: 0.78, coveralls: 0.7, jacket: 0.74 }[t] || 0.74;
-    const deep = (t === "puffer") ? 0.1 : (t === "hoodie" || t === "bomber" || t === "varsity") ? 0.06 : 0.045;
-    hangerWood(k, P, 0.23);
-    // a suit hangs its trousers folded over the hanger's lower bar, below the jacket
-    if (t === "suit" || t === "track" || t === "coveralls" || t === "pilot") {
-      const lc = L.legs != null ? L.legs : 0x2a2d34;
-      bx(k, P, 0, -0.34, -0.03, 0.3, 0.012, 0.012, WOOD_H, "gloss");          // trouser bar
-      bx(k, P, 0, -len - 0.12, -0.03, 0.34, len * 0.2 + 0.44, 0.022, lc);      // folded legs below the hem
-      bx(k, P, 0, -len - 0.34, -0.018, 0.004, 0.36, 0.003, tone(lc, 0.14));    // fold crease
-    }
-    const sleeveCol = t === "varsity" ? (L.c2 != null ? L.c2 : 0xeae6dc) : c;
-    const bodyCol = t === "pilot" ? 0xeef0f2 : c;
-    put(k, P, cut("jk" + len + "_" + deep, jacketCut(len), deep, 0.008), bodyCol, "solid");
-    cutPair(k, P, "jkSlv" + deep, CUT.jkSlv, deep * 0.8, 0.007, t === "pilot" ? 0xeef0f2 : sleeveCol, "solid", 0.003);
-    const zf = deep / 2 + 0.009;
-    if (t === "blazer" || t === "suit" || t === "chef") {
-      if (t !== "chef") {
-        put(k, P, cut("shirtV", CUT.shirtV, 0.006, 0), L.shirt, "solid", 0, 0, zf);
-        cutPair(k, P, "lapel", CUT.lapel, 0.008, 0.002, L.lapel ?? (L.bow ? tone(c, 0.1) : lt), L.bow ? "gloss" : "solid", zf + 0.004);
-        if (L.bow) put(k, P, cut("bowS", CUT.bow.map(function (p) { return [p[0] * 0.55, p[1] * 0.55 - 0.05]; }), 0.02, 0.003), 0x0b0c10, "solid", 0, 0, zf + 0.008);
-        else if (L.neck != null) put(k, P, cut("tieS", CUT.tieF.map(function (p) { return [p[0] * 0.7, p[1] * 0.7 - 0.03]; }), 0.006, 0.002), L.neck, "solid", 0, 0, zf + 0.003);
-        if (L.vest != null) bx(k, P, 0, -0.39, zf + 0.004, 0.105, 0.125, 0.006, L.vest);
-        if (L.square) bx(k, P, 0.13, -0.288, zf + 0.002, 0.065, 0.02, 0.004, L.shirt);
-        for (const x of L.db ? [-0.054, 0.054] : [0.012])
-          for (let i = 0; i < 2; i++) bx(k, P, x, -0.5 - i * 0.1, zf + 0.004, 0.016, 0.016, 0.006, tone(c, -0.45));
-        for (const s of [-1, 1]) bx(k, P, s * 0.12, -0.62, zf + 0.001, 0.12, 0.02, 0.006, dk);   // pocket flaps
-        bx(k, P, 0.13, -0.3, zf + 0.001, 0.08, 0.012, 0.005, dk);                             // breast welt
-      } else {
-        bx(k, P, 0, -0.085, zf, 0.16, 0.04, 0.006, L.c2 != null ? L.c2 : dk);                // collar band
-        for (const s of [-1, 1]) for (let i = 0; i < 4; i++) bx(k, P, s * 0.07, -0.2 - i * 0.12, zf + 0.002, 0.018, 0.018, 0.006, 0xd8d6cc);
-      }
-    } else if (t === "pilot") {
-      put(k, P, cut("tieS", CUT.tieF.map(function (p) { return [p[0] * 0.7, p[1] * 0.7 - 0.03]; }), 0.006, 0.002), L.neck || 0x1a1c24, "solid", 0, 0, zf + 0.003);
-      for (const s of [-1, 1]) bx(k, P, s * 0.16, -0.1, zf - 0.01, 0.1, 0.02, 0.05, 0x1a1c24, "solid", 0, 0, -s * 0.3);   // epaulettes
-      for (const s of [-1, 1]) bx(k, P, s * 0.12, -0.28, zf, 0.1, 0.1, 0.004, tone(0xeef0f2, -0.08));                 // chest pockets
-    } else {
-      // zip / button line down the front
-      bx(k, P, 0, -len / 2 - 0.05, zf, t === "denim" ? 0.01 : 0.008, len - 0.12, 0.004, t === "denim" ? 0xb08a4a : tone(c, -0.45));
-      if (t === "bomber" || t === "varsity" || t === "track") {
-        bx(k, P, 0, -len + 0.03, zf - 0.002, 0.49, 0.06, 0.006, t === "varsity" ? 0x1c1d22 : dk);   // ribbed hem
-        bx(k, P, 0, -0.09, zf - 0.004, 0.17, 0.05, 0.008, t === "varsity" ? 0x1c1d22 : dk);       // rib collar
-        for (const s of [-1, 1]) bx(k, P, s * 0.26, -0.64, zf - 0.006, 0.058, 0.05, 0.006, dk);   // rib cuffs
-      }
-      if (t === "track") for (const s of [-1, 1]) bx(k, P, s * 0.278, -0.4, zf - 0.004, 0.012, 0.5, 0.004, 0xf2f2f0, "solid", 0, 0, s * 0.03);
-      if (t === "puffer") for (let i = 1; i < 6; i++) bx(k, P, 0, -0.07 - i * 0.11, zf, 0.47, 0.012, 0.006, dk);
-      if (t === "hoodie") {
-        sph(k, P, 0, -0.11, -deep / 2 - 0.03, 0.15, 0.1, 0.05, dk);                 // hood lying down the back
-        bx(k, P, 0, -0.5, zf, 0.28, 0.14, 0.006, dk);                               // kangaroo pocket
-        for (const s of [-1, 1]) bx(k, P, s * 0.03, -0.18, zf + 0.004, 0.006, 0.16, 0.004, 0xeeeeea);   // drawcords
-        bx(k, P, 0, -len + 0.03, zf - 0.002, 0.49, 0.05, 0.006, dk);
-      }
-      if (t === "denim") {
-        for (const s of [-1, 1]) {
-          bx(k, P, s * 0.11, -0.24, zf, 0.1, 0.03, 0.006, dk);                      // chest flap
-          bx(k, P, s * 0.11, -0.3, zf - 0.002, 0.004, 0.14, 0.004, 0xb08a4a);        // contrast seam
-        }
-        bx(k, P, 0, -len + 0.04, zf, 0.49, 0.05, 0.006, dk);                        // waistband
-      }
-    }
-    swingTag(k, P, -0.27, -0.6, zf - 0.005);
-  }
-
-  // ============================================================
-  //  A DISPLAY FORM THAT WEARS THE LOOK. Fibreglass form: egg head, neck,
-  //  shaped torso, jointed arms, legs on a floor plate with a calf rod. The
-  //  garment IS the form's surface: torso and sleeves in the jacket's cloth,
-  //  a jacket skirt over the hips, lapels over a shirt V, trousers on the
-  //  legs. P's origin = floor under the form, +Z = the way it faces.
-  // ============================================================
-  function mannequin(k, P, L, dark, seed) {
-    const skin = dark ? 0x34373e : 0xe4ddd0, skinK = "gloss";
-    const jacket = L && (L.type === "blazer" || L.type === "suit" || L.type === "bomber" || L.type === "jacket" ||
-                         L.type === "denim" || L.type === "varsity" || L.type === "puffer" || L.type === "hoodie" ||
-                         L.type === "track" || L.type === "chef" || L.type === "coveralls" || L.type === "pilot");
-    const dress = L && L.type === "dress";
-    const top = L ? (L.type === "pilot" ? 0xeef0f2 : L.c) : skin, topK = L ? "solid" : skinK;
-    const sleeve = L ? (L.type === "varsity" ? (L.c2 != null ? L.c2 : 0xeae6dc) : top) : skin;
-    const legs = L && !dress ? (L.legs != null ? L.legs : 0x2a2d34) : skin, legK = (L && !dress) ? "solid" : skinK;
-    // base: a round steel plate and a calf rod
-    cy(k, P, 0, 0.008, -0.02, 0.2, 0.016, 0x2a2c30, "metal", 0, 0, 0, null, 24);
-    cy(k, P, 0.09, 0.2, -0.04, 0.008, 0.36, CHROME, "metal");
-    const lean = (seed - 0.5) * 0.06;
-    for (const s of [-1, 1]) {
-      const x = s * 0.09;
-      bx(k, P, x, 0.045, 0.03, 0.085, 0.06, 0.24, dress ? 0x1c1d22 : 0x2a211c, "gloss");        // shoe
-      cy(k, P, x, 0.3, 0, 0.042, 0.46, legs, legK, s * lean, 0, 0, 0.056);                        // shin
-      cy(k, P, x, 0.75, 0, 0.058, 0.46, legs, legK, 0, 0, 0, 0.082);                              // thigh
-    }
-    sph(k, P, 0, 0.99, 0, 0.17, 0.11, 0.11, jacket ? top : legs, jacket ? topK : legK);          // hips
-    cy(k, P, 0, 1.08, 0, 0.14, 0.18, top, topK, 0, 0, 0, 0.13, 16, 0.66);                        // waist
-    cy(k, P, 0, 1.3, 0, 0.14, 0.28, top, topK, 0, 0, 0, 0.19, 16, 0.62);                         // chest
-    sph(k, P, 0, 1.42, 0, 0.19, 0.06, 0.115, top, topK);                                         // shoulder line
-    if (jacket) cy(k, P, 0, 0.98, 0, 0.19, 0.24, top, topK, 0, 0, 0, 0.16, 16, 0.72);           // jacket skirt over the hips
-    if (dress) cy(k, P, 0, 0.72, 0, 0.3, 0.62, top, topK, 0, 0, 0, 0.15, 18, 0.8);              // skirt
-    // arms: one hangs, the other bends at the elbow (the stance comes off the seed)
-    const bent = seed < 0.5 ? -1 : 1;
-    for (const s of [-1, 1]) {
-      const sx = s * 0.215;
-      sph(k, P, sx, 1.405, 0, 0.058, 0.058, 0.058, sleeve, topK);
-      cy(k, P, sx + s * 0.025, 1.24, 0, 0.042, 0.3, sleeve, topK, 0, 0, s * 0.12, 0.05);         // upper arm
-      if (s === bent) {
-        cy(k, P, sx + s * 0.05, 1.06, 0.1, 0.034, 0.26, sleeve, topK, -1.2, 0, 0, 0.04);          // forearm forward
-        sph(k, P, sx + s * 0.05, 1.02, 0.23, 0.035, 0.05, 0.03, skin, skinK);
-      } else {
-        cy(k, P, sx + s * 0.06, 0.96, 0.01, 0.034, 0.27, sleeve, topK, 0, 0, s * 0.06, 0.04);
-        sph(k, P, sx + s * 0.07, 0.8, 0.01, 0.035, 0.055, 0.028, skin, skinK);
-      }
-    }
-    // front details
-    const zc = 0.19 * 0.62 + 0.002;
-    if (L && (L.type === "blazer" || L.type === "suit")) {
-      put(k, P, cut("mV", [[-0.065, 0], [0.065, 0], [0, -0.22]], 0.006, 0), L.shirt, "solid", 0, 1.44, zc - 0.006, 0.12);
-      for (const s of [-1, 1]) bx(k, P, s * 0.05, 1.33, zc - 0.002, 0.035, 0.24, 0.006, tone(L.c, L.bow ? 0.1 : 0.14), L.bow ? "gloss" : "solid", 0.12, 0, s * 0.32);
-      if (L.bow) bx(k, P, 0, 1.425, zc + 0.004, 0.08, 0.03, 0.02, 0x0b0c10);
-      else if (L.neck != null) bx(k, P, 0, 1.32, zc - 0.002, 0.035, 0.2, 0.008, L.neck, "solid", 0.12);
-      bx(k, P, 0, 1.12, 0.14 * 0.66 + 0.004, 0.018, 0.018, 0.006, tone(L.c, -0.45));
-    } else if (L && L.type !== "dress") {
-      bx(k, P, 0, 1.2, zc - 0.008, 0.008, 0.46, 0.004, tone(L.c, -0.4));                         // zip / button line
-    }
-    cy(k, P, 0, 1.51, 0, 0.042, 0.12, skin, skinK);                                              // neck
-    sph(k, P, 0, 1.65, 0.005, 0.088, 0.115, 0.1, skin, skinK);                                  // head
-  }
+  const CHROME = 0x9298a0, BLACK_H = 0x1d1f23;
 
   /* ---- THE FORM WEARS THE REAL GARMENT ------------------------------------
-     The mannequin above is a stack of cylinders painted the garment's colour:
-     it shows a colour, not the thing you will be wearing. A dressed form is
-     now the game's own body (CBZ.human.build, the rig every person in the
-     city is) put through the one wear path the mirror uses on YOU
-     (cityDisplayGarment with this visualId), so the jacket on the form is
-     the jacket's own atlas, lapels, shell and cuffs, on a real torso. It is
-     finished as a display form: gloss white (or a tailor's dark) "skin", no
-     face, no hair, standing on the steel plate and calf rod. Built once with
-     the floor (lazily, at the door) and never animated; the rig's geometry is
-     the shared cache every body uses, so undress() lifts it out before it
-     disposes the fixture buffers. Returns false (and the caller draws the old
-     mannequin) wherever the rig or the wardrobe is not loaded. */
+     A dressed form is the game's own body (CBZ.human.build, the rig every
+     person in the city is) put through the one wear path the mirror uses on
+     YOU (cityDisplayGarment with this visualId), so the jacket on the form
+     is the jacket's own atlas, lapels, shell and cuffs, on a real torso,
+     over his own shoes. It is finished as a display form: gloss white (or a
+     tailor's dark) "skin", no face, no hair, standing on the steel plate.
+     Built once with the floor (lazily, at the door) and never animated; the
+     rig's geometry is the shared cache every body uses, so undress() lifts
+     it out before it disposes the fixture buffers. */
   // Static mannequin sleeves and trouser legs share the same atlas. Bake
   // the display pose once per group of compatible meshes on phones. The
   // player's shared rig geometry and its texture stay untouched.
@@ -542,45 +248,52 @@
   // ============================================================
   // the finishes: a bright outfitter's white slatwall and oak, a tailor's
   // dark-stained panelling (FIN is set per store as its displays are built)
-  const FIN_SHOP = { mdf: 0xe9e5dc, slat: 0xd9d4ca, groove: 0xb9b3a8, oak: 0x8a6a4a, clad: 0x4a3a2c, trim: 0xb9a27a };
-  const FIN_TAILOR = { mdf: 0x3b2a1f, slat: 0x4a3326, groove: 0x2a1b12, oak: 0x5e3b22, clad: 0x2a1b12, trim: 0xb08a4a };
+  const FIN_SHOP = { mdf: 0xe9e5dc, slat: 0xd9d4ca, groove: 0xb9b3a8, oak: 0x8a6a4a, clad: 0x4a3a2c, trim: 0xb9a27a, front: 0xd8d2c6 };
+  const FIN_TAILOR = { mdf: 0x3b2a1f, slat: 0x4a3326, groove: 0x2a1b12, oak: 0x5e3b22, clad: 0x2a1b12, trim: 0xb08a4a, front: 0x4a3022 };
   let FIN = FIN_SHOP;
-  // a slatwall panel on a wall face (local frame: centred at x=0, the panel's
-  // face toward +Z), with its horizontal grooves
-  function slatwall(k, P, len, y0, y1) {
-    const h = y1 - y0;
-    bx(k, P, 0, y0 + h / 2, -0.01, len, h, 0.02, FIN.slat);
-    for (let y = y0 + 0.15; y < y1 - 0.05; y += 0.15) bx(k, P, 0, y, 0.0015, len, 0.012, 0.004, FIN.groove);
-    bx(k, P, 0, y1 + 0.02, -0.005, len + 0.04, 0.04, 0.03, FIN.mdf);             // cap
-    bx(k, P, 0, y0 / 2, -0.005, len + 0.04, y0, 0.03, 0x3a3630);                // kick down to the floor
-  }
-  // a face-out waterfall arm leaving the panel at local z=0 toward +Z
-  function arm(k, P, y, reach) {
-    bx(k, P, 0, y - 0.01, 0.015, 0.02, 0.06, 0.02, CHROME, "metal");            // bracket in the slat
-    cy(k, P, 0, y, reach / 2 + 0.02, 0.008, reach, CHROME, "metal", Math.PI / 2);
-    sph(k, P, 0, y, reach + 0.02, 0.013, 0.013, 0.013, CHROME, "metal");        // ball end
-  }
-  // the nesting table of folded stacks. Every pile is a REAL garment of the
-  // store's (its slot is pushed by the caller at the pile: owner, 2026-12-03,
-  // no fake goods); the spare stacks on the lower shelf that stood for
-  // nothing are gone.
-  function foldTable(k, P, w, d, cols) {
-    const top = 0.78;
-    bx(k, P, 0, top - 0.02, 0, w, 0.04, d, FIN.oak, "gloss");
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) bx(k, P, sx * (w / 2 - 0.05), (top - 0.04) / 2, sz * (d / 2 - 0.05), 0.05, top - 0.04, 0.05, 0x2a2622);
-    bx(k, P, 0, 0.22, 0, w - 0.1, 0.03, d - 0.1, FIN.oak, "gloss");              // lower shelf
-    const n = Math.max(2, Math.floor(w / 0.36));
-    const rr = CBZ.storeFixtureKit.rng(Math.round(w * 100 + d * 7));
-    for (let i = 0; i < n; i++) {
-      const x = -w / 2 + (i + 0.5) * (w / n), col = cols[i % cols.length];
-      const pile = 4 + Math.floor(rr() * 4);
-      for (let j = 0; j < pile; j++) {
-        const jx = (rr() - 0.5) * 0.02, jz = (rr() - 0.5) * 0.02, yy = top + 0.017 + j * 0.034;
-        bx(k, P, x + jx, yy, jz, 0.28, 0.03, 0.22, col, "solid", 0, (rr() - 0.5) * 0.04, 0);
-        bx(k, P, x + jx, yy + 0.004, jz + 0.111, 0.28, 0.012, 0.004, tone(col, -0.2));   // the fold line
-      }
+  const DEEP = 0.6;                          // a wardrobe, from the wall: his shoulders and a hand
+  // AN OPEN WARDROBE on a side wall (local frame: centred on the wall's face at x = 0, the room toward +Z)
+  // (short clothes: drawers under them)
+  function wardrobe(k, P, w, drawers) {
+    if (drawers) {
+      const n = Math.max(1, Math.round(w / 0.8)), dw = (w - 0.06) / n;
+      bx(k, P, 0, 0.33, DEEP / 2 - 0.03, w - 0.05, 0.42, DEEP - 0.1, FIN.clad); bx(k, P, 0, 0.55, DEEP / 2 - 0.01, w - 0.05, 0.024, DEEP - 0.04, FIN.oak, "gloss");
+      for (let i = 0; i < n; i++) for (const y of [0.225, 0.435]) { const x = (i - (n - 1) / 2) * dw; bx(k, P, x, y, DEEP - 0.07, dw - 0.014, 0.198, 0.022, FIN.front, "gloss"); cy(k, P, x, y, DEEP - 0.044, 0.006, 0.12, FIN.trim, "metal", 0, 0, Math.PI / 2); for (const e of [-0.055, 0.055]) cy(k, P, x + e, y, DEEP - 0.052, 0.004, 0.02, FIN.trim, "metal", Math.PI / 2); }
     }
-    return n;
+    bx(k, P, 0, 1.14, 0.011, w, 2.08, 0.022, FIN.mdf);
+    bx(k, P, 0, 0.05, DEEP / 2 - 0.02, w, 0.1, DEEP - 0.06, 0x2a2622);
+    bx(k, P, 0, 0.112, DEEP / 2, w, 0.024, DEEP, FIN.oak, "gloss");
+    for (const e of [-1, 1]) bx(k, P, e * (w / 2 - 0.012), 1.14, DEEP / 2, 0.024, 2.06, DEEP, FIN.oak, "gloss");
+    bx(k, P, 0, 2.185, DEEP / 2, w, 0.03, DEEP, FIN.oak, "gloss");
+    bx(k, P, 0, 2.164, DEEP - 0.05, w - 0.06, 0.012, 0.026, 0xfff1d6, "glow");
+  }
+  // a rail along the wall from x0 to x1, z out of it, held at both ends
+  function wallRail(k, P, x0, x1, z) {
+    cy(k, P, (x0 + x1) / 2, RAIL_Y, z, 0.0125, x1 - x0, CHROME, "metal", 0, 0, Math.PI / 2);
+    for (const x of [x0 + 0.01, x1 - 0.01]) { cy(k, P, x, RAIL_Y, z / 2, 0.009, z, CHROME, "metal", Math.PI / 2); bx(k, P, x, RAIL_Y, 0.026, 0.03, 0.07, 0.01, CHROME, "metal"); }
+  }
+  // one arm straight out of the wall, for what hangs face out
+  function wallArm(k, P, x, reach) {
+    bx(k, P, x, RAIL_Y, 0.026, 0.035, 0.09, 0.01, CHROME, "metal");
+    cy(k, P, x, RAIL_Y, reach / 2 + 0.02, 0.0125, reach, CHROME, "metal", Math.PI / 2);
+    sph(k, P, x, RAIL_Y, reach + 0.02, 0.017, 0.017, 0.017, CHROME, "metal");
+  }
+  // A RAIL ON WHEELS, along local z
+  function rack(k, P, len) {
+    cy(k, P, 0, RAIL_Y, 0, 0.0125, len, CHROME, "metal", Math.PI / 2);
+    for (const e of [-1, 1]) {
+      cy(k, P, 0, (RAIL_Y + 0.1) / 2, e * len / 2, 0.0125, RAIL_Y - 0.1, CHROME, "metal");
+      cy(k, P, 0, 0.1, e * len / 2, 0.0125, 0.5, CHROME, "metal", 0, 0, Math.PI / 2);
+      for (const f of [-1, 1]) cy(k, P, f * 0.24, 0.036, e * len / 2, 0.036, 0.02, 0x1b1c1f, "gloss", 0, 0, Math.PI / 2, null, 12);
+    }
+    cy(k, P, 0, 0.1, 0, 0.0125, len, CHROME, "metal", Math.PI / 2);
+  }
+  // the table the folded stacks lie on
+  const TABLE_Y = 0.78;
+  function table(k, P, w, d) {
+    bx(k, P, 0, TABLE_Y - 0.02, 0, w, 0.04, d, FIN.oak, "gloss");
+    bx(k, P, 0, TABLE_Y - 0.075, 0, w - 0.1, 0.07, d - 0.1, FIN.clad);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) bx(k, P, sx * (w / 2 - 0.05), (TABLE_Y - 0.04) / 2, sz * (d / 2 - 0.05), 0.05, TABLE_Y - 0.04, 0.05, FIN.clad, "gloss");
   }
 
   // ============================================================
@@ -630,78 +343,119 @@
 
     const { wall, forms, tux } = partitionStock(S.tailor, h01(cs.cx, cs.cz, "selection"), S.lot);
     const darkForms = S.tailor || h01(cs.cx, cs.cz, "formtone") > 0.5;
-    const looks = {};
-    const lookFor = function (vid) { return looks[vid] || (looks[vid] = lookOf(vid)); };
     const itemSlot = function (it, x, y, z, extra) {
       const sp = CBZ.cityComposableSpec(it.visualId);
       return Object.assign({ kind: "item", store: S, name: it.name, visualId: it.visualId, label: it.label,
         drip: (sp && sp.drip) || it.drip || 0, x: x, y: y, ay: y, ar: 0.18, z: z, reach: RACK_REACH, dot: RACK_DOT }, extra || null);
     };
 
-    // ---- THE RUNS -----------------------------------------------------------
-    // Both side walls get slatwall + a face-out arm per garment; a deep room
-    // also gets a double-sided spine down the middle. The runs stop short of
-    // the back wall so the fitting corner and the cash wrap have their room.
-    // A tailor hangs fewer pieces further apart.
-    const railLen = Math.max(2.4, 2 * halfIn - 3.2);
-    const wallFace = halfTan - wt;
-    const REACH = 0.34;
-    const d00 = Math.max(0.9, walk + 0.45);
-    const runs = [];
-    [-1, 1].forEach(function (sgn) {
-      runs.push({ lat: sgn * (wallFace - REACH + 0.05), face: -sgn, panel: sgn * wallFace, d0: d00, d1: d00 + Math.max(0.2, railLen - 0.6 - (d00 - 0.9)) });
-    });
-    const gd0 = Math.max(3.4, walk + 1.2), gd1 = 2 * halfIn - 4.3;
-    const spine = !S.tailor && (gd1 - gd0) >= 2.4 && halfTan >= 3.4;
-    if (spine) [-1, 1].forEach(function (sgn) {
-      runs.push({ lat: sgn * (0.07 + REACH - 0.05), face: sgn, panel: sgn * 0.07, d0: gd0, d1: gd1, spine: true });
-    });
-    // panels + spine carcass
-    runs.forEach(function (run) {
-      // the panel runs 0.45 m past the first arm and 0.25 m past the last
-      const mid = (run.d0 + run.d1) / 2 - 0.1, len = (run.d1 - run.d0) + 0.7;
-      const p = L2(run.panel, mid);
-      slatwall(kit, xf(p.x, FF, p.z, faceYaw(run.face, 0)), len, 0.3, 2.25);
-    });
-    if (spine) {
-      const mid = (gd0 + gd1) / 2, len = (gd1 - gd0) + 0.9, p = L2(0, mid);
-      const P = xf(p.x, FF, p.z, 0);                                               // local z runs down the room
-      bx(kit, P, 0, 1.16, 0, 0.1, 2.2, len, FIN.mdf);                              // carcass between the faces
-      bx(kit, P, 0, 0.03, 0, 0.34, 0.06, len + 0.1, 0x2a2622);                     // plinth
-      col(-0.2, 0.2, gd0 - 0.45, gd1 + 0.45, 2.3);
-    }
-    S._runs = runs.length; S._gondola = spine;
+    // ---- WHAT HANGS, AND WHAT LIES FOLDED -------------------------------------
+    const HC = CBZ.hungClothes, rail = S.rail = HC.rail(), wallFace = halfTan - wt - 0.022;      // (the fit-out's lining is on the wall)
+    const hung = wall.filter(function (it) { const k = HC.kindOf(it.visualId); return k && k !== "tie"; });
+    if (tux) hung.push(Object.assign({}, tux, { label: tuxLabel(tux) }));
+    const ties = wall.filter(function (it) { return HC.kindOf(it.visualId) === "tie"; });
+    const folds = hung.filter(function (it) { const sp = CBZ.cityComposableSpec(it.visualId); return sp.painted ? /hoodie|tee|track|varsity/.test(sp.painted) : sp.slot === "shirt" || sp.slot === "legs"; });
+    const jit = function (i, a) { return (h01(cs.cx + i * 1.7, cs.cz - i, "hang") - 0.5) * a; };
+    let nth = 0;
+    const put1 = function (it, lat, depth, y, ry, o) { const p = L2(lat, depth); return rail.add(it.visualId, xf(p.x, FF + y, p.z, ry + jit(nth++, 0.1)).premultiply(kit.F), o); };
+    // one garment's own stretch of a rail that runs into the room: three or four of a size, looking at the door
+    const onRail = function (list, lat, d0, d1) {
+      if (!list.length) return;
+      const PITCH = PHONE ? 0.15 : 0.115, room = Math.floor((d1 - d0 - 0.16) / PITCH), each = Math.max(1, Math.min(4, Math.floor(room / list.length)));
+      const n = each * list.length, step = Math.min(0.15, (d1 - d0 - 0.16) / Math.max(1, n)), gap = list.length > 1 ? Math.min(0.09, ((d1 - d0 - 0.16) - n * step) / (list.length - 1)) : 0;
+      let d = d0 + 0.1;
+      for (const it of list) {
+        const H = []; const from = d; for (let c = 0; c < each; c++) { const h = put1(it, lat, d, RAIL_Y, 0, { low: c > 0 }); if (h) H.push(h); d += step; }
+        const w = at(lat, (from + d - step) / 2); S.slots.push(itemSlot(it, w.x, FF + RAIL_Y - 0.42, w.z, { hung: H })); d += gap;
+      }
+    };
+    const back = 2 * halfIn - wt;                           // back wall inner face (depth)
+    const bx0 = num(b.ox, cs.cx), bz0 = num(b.oz, cs.cz);
+    const clearAt = function (lat, depth, pad) {
+      if (typeof b.clearFloorPoint !== "function") return true;
+      const w = at(lat, depth);
+      return !!b.clearFloorPoint(w.x - bx0, w.z - bz0, pad);
+    };
 
-    // hand each garment a run and a place in it, sized by run LENGTH
-    const lens = runs.map(function (r) { return Math.max(0.5, r.d1 - r.d0); });
-    let totalLen = 0; lens.forEach(function (l) { totalLen += l; });
-    const runCount = []; let assigned = 0;
-    for (let r = 0; r < runs.length; r++) {
-      const q = (r === runs.length - 1) ? (wall.length - assigned)
-        : Math.min(wall.length - assigned, Math.round(wall.length * lens[r] / totalLen));
-      runCount[r] = Math.max(0, q); assigned += runCount[r];
+    // ---- THE WARDROBES ------------------------------------------------------
+    // Down both side walls, between their windows and clear of a stair; a town shop's front corners
+    // keep the plant and the bin, and the back wall keeps clear, where the fitting corner and the cash wrap have their room.
+    const w0 = Math.max(S.island ? 0.62 : 1.4, walk + 0.2), w1 = Math.max(w0 + 1.3, 2 * halfIn - 2.95), bays = [];
+    for (const sgn of [-1, 1]) {
+      const cuts = [];
+      for (const w of b.windows || []) {
+        if (!w || w.y == null || w.y > FF + 2.6) continue;
+        const lx = w.x - cs.cx, lz = w.z - cs.cz; if (Math.abs(lx * tx + lz * tz - sgn * halfTan) > 0.9) continue;
+        const d = lx * inx + lz * inz + halfIn, h = Math.max(w.hw || 0, w.hd || 0) + 0.16; cuts.push([d - h, d + h]);
+      }
+      cuts.sort(function (a, c) { return a[0] - c[0]; }); cuts.push([w1, w1]);
+      let from = w0;
+      for (const c of cuts) {
+        const to = Math.min(c[0], w1), len = to - from;
+        if (len >= 0.95) {
+          const n = Math.max(1, Math.round(len / 2.05)), w = Math.min(2.5, len / n);
+          for (let i = 0; i < n; i++) { const mid = from + (len - n * w) / 2 + (i + 0.5) * w; if ([-0.4, 0, 0.4].every(function (q) { return clearAt(sgn * (wallFace - 0.45), mid + q * w, 0.1); })) bays.push({ sgn: sgn, mid: mid, w: w }); }
+        }
+        from = Math.max(from, c[1]);
+      }
     }
-    const runOf = [], posOf = [];
-    let curRun = 0, inRun = 0;
-    for (let i = 0; i < wall.length; i++) {
-      while (curRun < runs.length - 1 && inRun >= (runCount[curRun] || 0)) { curRun++; inRun = 0; }
-      runOf[i] = curRun; posOf[i] = inRun++;
+    // the deepest one on the longer side has shelves
+    let shelf = null; if (bays.length > 1 && (folds.length || ties.length)) { shelf = bays.reduce(function (a, q) { return !a || q.w > 1.2 && q.mid > a.mid ? q : a; }, null); bays.splice(bays.indexOf(shelf), 1); }
+
+    // ---- THE RAILS ON WHEELS --------------------------------------------------
+    const C = b.counter || KIT.counterOf(S.lot), RL = 1.6, spots = [];
+    const inWay = function (lat, d) {
+      if (!C) return false; const lx = C.x - cs.cx, lz = C.z - cs.cz, cl = lx * tx + lz * tz, cd = lx * inx + lz * inz + halfIn, side = Math.abs(num(C.tx, tx) * tx + num(C.tz, tz) * tz) > 0.5, L = Math.max(C.w, C.d) / 2, D = Math.min(C.w, C.d) / 2;
+      return Math.abs(lat - cl) < (side ? L : D) + 0.5 && Math.abs(d - cd) < (side ? D : L) + RL / 2 + 1.25;
+    };
+    if (halfTan >= 3.2) {
+      const lats = []; if (halfTan < 4.4) lats.push(0); else for (let l = 2.3; l + 0.27 + 0.95 <= wallFace - DEEP; l += 2.7) lats.push(-l, l);
+      for (const l of lats) for (let d = Math.max(lats.length > 1 ? 4.35 : 3.5, walk + 1.4) + RL / 2; d + RL / 2 <= 2 * halfIn - 4.1; d += RL + 1) if (!inWay(l, d) && clearAt(l, d, 0.3)) spots.push({ lat: l, mid: d, w: RL });
     }
+    const racks = spots.slice(0, Math.max(Math.min(2, spots.length), Math.min(spots.length, Math.round((hung.length - bays.length * 4.5) / 4))));
+
+    // every garment its place: the wardrobes from the door inwards, then the rails (a small stock hangs in two places)
+    const units = bays.concat(racks), stock = hung.slice(); for (let i = 0; stock.length < units.length * 3 && hung.length; i++) stock.push(hung[i % hung.length]);
+    const room = units.map(function (u) { return u.sgn ? u.w : u.w * 0.9; }), all = room.reduce(function (a, c) { return a + c; }, 0) || 1;
+    let given = 0, sofar = 0, runs = 0;
     yield; FIN = fin;
-    for (let i = 0; i < wall.length; i++) {
-      const it = wall[i];
-      const run = runs[runOf[i]], n = runCount[runOf[i]] || 1;
-      const t = n > 1 ? (posOf[i] / (n - 1)) : 0.5;
-      const depth = run.d0 + t * (run.d1 - run.d0);
-      const L = lookFor(it.visualId);
-      const y = FF + ARM_Y;
-      const pp = L2(run.panel, depth);
-      arm(kit, xf(pp.x, FF, pp.z, faceYaw(run.face, 0)), ARM_Y, REACH);
-      const gp = L2(run.lat, depth);
-      garment(kit, xf(gp.x, y, gp.z, faceYaw(run.face, 0)), L);
-      const w = at(run.lat, depth);
-      S.slots.push(itemSlot(it, w.x, y, w.z));
+    for (let u = 0; u < units.length; u++) {
+      const U = units[u]; sofar += room[u]; const upto = u === units.length - 1 ? stock.length : Math.round(stock.length * sofar / all), mine = stock.slice(given, Math.min(upto, given + 14)); given = upto;
+      if (U.sgn) {
+        const sgn = U.sgn, face = -sgn, p = L2(sgn * wallFace, U.mid), P = xf(p.x, FF, p.z, faceYaw(face, 0)), RZ = 0.31, lat = sgn * (wallFace - RZ), d0 = U.mid - U.w / 2 + 0.03, d1 = U.mid + U.w / 2 - 0.03;
+        wardrobe(kit, P, U.w, !mine.some(function (it) { return /dress|trousers/.test(HC.kindOf(it.visualId)); })); col(sgn * (wallFace - DEEP), sgn * wallFace, U.mid - U.w / 2, U.mid + U.w / 2, 2.2);
+        // (his +x along the wall: into the room's depth on one side, to the door on the other)
+        const dir = face > 0 ? 1 : -1, seg = function (a, c) { const x0 = (a - U.mid) * dir, x1 = (c - U.mid) * dir; wallRail(kit, P, Math.min(x0, x1), Math.max(x0, x1), RZ); runs++; };
+        let out = null; if (U.w >= 1.35) { const i = mine.findIndex(function (it) { return HC.kindOf(it.visualId) !== "trousers"; }); if (i >= 0) out = mine.splice(i, 1)[0]; }
+        if (out) {
+          const mid = U.w >= 1.75 && mine.length > 1 ? U.mid : d0 + 0.33, H = [];
+          wallArm(kit, P, (mid - U.mid) * dir, 0.46);
+          for (let c = 0; c < (PHONE ? 2 : 3); c++) { const h = put1(out, sgn * (wallFace - 0.44 + c * 0.13), mid, RAIL_Y, faceYaw(face, 0), { low: c > 0 }); if (h) H.push(h); }
+          const w = at(sgn * (wallFace - 0.44), mid); S.slots.push(itemSlot(out, w.x, FF + RAIL_Y - 0.42, w.z, { hung: H }));
+          const half = Math.ceil(mine.length / 2);
+          if (mid === U.mid) { seg(d0, mid - 0.32); onRail(mine.slice(0, half), lat, d0, mid - 0.32); seg(mid + 0.32, d1); onRail(mine.slice(half), lat, mid + 0.32, d1); }
+          else { seg(mid + 0.32, d1); onRail(mine, lat, mid + 0.32, d1); }
+        } else { seg(d0, d1); onRail(mine, lat, d0, d1); }
+      } else {
+        const p = L2(U.lat, U.mid); rack(kit, xf(p.x, FF, p.z, 0), U.w); runs++;
+        col(U.lat - 0.26, U.lat + 0.26, U.mid - U.w / 2 - 0.05, U.mid + U.w / 2 + 0.05, 1.75);
+        onRail(mine, U.lat, U.mid - U.w / 2, U.mid + U.w / 2);
+      }
       yield; FIN = fin;
+    }
+    S._runs = runs; S._gondola = racks.length > 0;
+    // a pile of one shirt, `n` of them; a row of ties: on a shelf or a table, its front to `ry`
+    const pile = function (it, lat, depth, y, ry, n) { const H = []; for (let i = n - 1; i >= 0; i--) { const h = put1(it, lat + jit(nth, 0.012), depth, y + i * 0.036, ry, { fold: true, low: i < n - 1 }); if (h) H.push(h); } const w = at(lat, depth); S.slots.push(itemSlot(it, w.x, FF + y + n * 0.036, w.z, { hung: H, ar: 0.14 })); };
+    if (shelf) {
+      const sgn = shelf.sgn, p = L2(sgn * wallFace, shelf.mid), P = xf(p.x, FF, p.z, faceYaw(-sgn, 0)), ry = faceYaw(-sgn, 0), lat = sgn * (wallFace - 0.3), W = shelf.w - 0.1;
+      wardrobe(kit, P, shelf.w); col(sgn * (wallFace - DEEP), sgn * wallFace, shelf.mid - shelf.w / 2, shelf.mid + shelf.w / 2, 2.2);
+      const n = Math.max(1, Math.floor(W / 0.33)); let f = 0;
+      for (const y of [0.84, 1.2, 0.48, 1.56]) {
+        bx(kit, P, 0, y - 0.0125, 0.27, shelf.w - 0.05, 0.025, 0.5, FIN.oak, "gloss");
+        if (y === 0.84 && ties.length) { const m = Math.min(ties.length, Math.floor(W / 0.12)); for (let i = 0; i < m; i++) pile(ties[i], lat, shelf.mid + (i - (m - 1) / 2) * Math.min(0.19, W / m), y, ry, 1); continue; }
+        for (let i = 0; i < n && folds.length; i++) pile(folds[f++ % folds.length], lat, shelf.mid + (i - (n - 1) / 2) * (W / n), y, ry, 3 + Math.round(h01(cs.cx + f, cs.cz, "pile") * 2));
+        yield; FIN = fin;
+      }
     }
 
     // ---- THE ENTRANCE HEROES ----------------------------------------------
@@ -712,12 +466,12 @@
       const it = forms[i];
       // A narrow frontage gets a second row instead of stacked bodies.
       const across = Math.max(1, Math.min(3, 1 + Math.floor((halfTan - 2.45) / 0.82)));
-      const lat = heroSide * Math.min(halfTan - 1.05, 1.4 + (i % across) * Math.min(1.1, (halfTan - 2.45) / Math.max(1, across - 1)));
+      const lat = heroSide * Math.min(halfTan - 1.4, 1.4 + (i % across) * Math.min(1.1, (halfTan - 2.45) / Math.max(1, across - 1)));
       const depth = Math.max(2.15, walk + 0.5) + Math.floor(i / across) * 1.1 + (i % 2) * 0.22;
       const p = L2(lat, depth), seed = h01(cs.cx + i, cs.cz, "form");
       const FP = xf(p.x, FF, p.z, (seed - 0.5) * 0.6);
-      if (dressedForm(S, group, kit.F, FP, it.visualId, darkForms, seed)) formPlate(kit, FP);
-      else mannequin(kit, FP, lookFor(it.visualId), darkForms, seed);
+      if (!dressedForm(S, group, kit.F, FP, it.visualId, darkForms, seed)) continue;
+      formPlate(kit, FP);
       const w = at(lat, depth);
       col(lat - 0.2, lat + 0.2, depth - 0.2, depth + 0.2, 1.8);
       S.slots.push(itemSlot(it, w.x, FF + 1.2, w.z, { mannequin: true }));
@@ -727,26 +481,22 @@
 
     // ---- THE FOLDED TABLE (the other side of the door lane) -----------------
     const tLat = -heroSide * 1.9, tDepth = Math.max(2.7, walk + 0.9), TW = 1.4, TD = 0.8;
-    if (!S.tailor && wallFace - REACH - 0.3 - (Math.abs(tLat) + TW / 2) >= 0.8 && 2 * halfIn > 7) {
-      const p = L2(tLat, tDepth);
-      // the piles: the store's own folding garments (tees, hoodies, denim)
-      const folds = wall.filter(function (it) { return /tee|hoodie|jean|pant|shirt|track/i.test(it.name || ""); });
-      const pileOf = folds.length ? folds : wall.slice();
-      const nP = Math.max(2, Math.floor(TW / 0.36)), cols = [];
-      for (let i = 0; i < nP && pileOf.length; i++) cols.push(lookFor(pileOf[i % pileOf.length].visualId).c);
-      if (pileOf.length) {
-        foldTable(kit, xf(p.x, FF, p.z, 0), TW, TD, cols);
-        for (let i = 0; i < nP; i++) {
-          const w = at(tLat - TW / 2 + (i + 0.5) * (TW / nP), tDepth);
-          S.slots.push(itemSlot(pileOf[i % pileOf.length], w.x, FF + 0.9, w.z));
-        }
+    const lying = folds.length ? folds : ties;
+    if (lying.length && wallFace - DEEP - (Math.abs(tLat) + TW / 2) >= 0.8 && 2 * halfIn > 7) {
+      const p = L2(tLat, tDepth), n = 4;
+      table(kit, xf(p.x, FF, p.z, 0), TW, TD);
+      for (let i = 0; i < n * 2; i++) {
+        const near = i < n, lat = tLat + (i % n - (n - 1) / 2) * (TW / n), dep = tDepth + (near ? -0.19 : 0.19);
+        // (a tailor's: his ties in front, the shirts they go with behind)
+        if (near && S.tailor && ties.length) { for (const e of [-0.075, 0.075]) pile(ties[(i * 2 + (e > 0 ? 1 : 0)) % ties.length], lat + e, dep, TABLE_Y, 0, 1); }
+        else pile(lying[(i + (near ? 0 : 1)) % lying.length], lat, dep, TABLE_Y, 0, near ? 3 : 5);
       }
       col(tLat - TW / 2, tLat + TW / 2, tDepth - TD / 2, tDepth + TD / 2, 0.8);
+      yield; FIN = fin;
     }
 
     // ---- THE CASH WRAP ------------------------------------------------------
     // Where you PAY: the till slot stands on the customer side of it.
-    const C = b.counter || KIT.counterOf(S.lot);
     if (C) {
       const CL = Math.max(C.w, C.d), CD = Math.min(C.w, C.d);
       const ck = KIT.create().frame(C.x, 0, C.z, KIT.yawOf(C.tx, C.tz));
@@ -778,13 +528,6 @@
     // ceiling track, a bench, a hook with the piece you carried in. The
     // full-length mirror (the wardrobe) hangs on the side wall just in front
     // of it, where the floor is open (not the clerk's side of the counter).
-    const back = 2 * halfIn - wt;                           // back wall inner face (depth)
-    const bx0 = num(b.ox, cs.cx), bz0 = num(b.oz, cs.cz);
-    const clearAt = function (lat, depth, pad) {
-      if (typeof b.clearFloorPoint !== "function") return true;
-      const w = at(lat, depth);
-      return !!b.clearFloorPoint(w.x - bx0, w.z - bz0, pad);
-    };
     const BW = 1.3, BD = 1.4, WH = 2.3;                     // booth width (lateral), depth, wall height
     let sgn = cs.fitSide || (h01(cs.cx, cs.cz, "fitroom") < 0.5 ? -1 : 1);
     const boothFits = function (s2) {
@@ -826,7 +569,6 @@
       const hk = L2(inner, back - BD * 0.55);
       const PH = xf(hk.x, FF + 1.75, hk.z, faceYaw(-sgn, 0));
       bx(kit, PH, 0, 0, 0.025, 0.03, 0.03, 0.05, CHROME, "metal");
-      if (wall.length) garment(kit, xf(0, 0, 0.06, 0, PH), lookFor(wall[wall.length - 1].visualId));
       // stepping into the booth is trying on too
       const bw = at((inner + part) / 2, back - BD / 2);
       S.slots.push({ kind: "booth", store: S, x: bw.x, y: FF + 1.2, ay: FF + 1.2, ar: 0.2, z: bw.z, reach: 1.6, dot: 0.2 });
@@ -845,12 +587,12 @@
     S._alcove = !!fr;
     S.tux = tux;
     yield;
-    const racks = yield* kit.buildSteps(group);
+    const made = yield* kit.buildSteps(group);
     if (CBZ.deviceClass === "phone" && KIT.coarse) {
       S.coarse = []; S.plain = false;
-      for (const m of racks) { const f = yield* KIT.coarse(m, 0.045); if (f) { f.visible = false; group.add(f); S.coarse.push({ near: m, far: f }); } }
+      for (const m of made) { const f = yield* KIT.coarse(m, 0.045); if (f) { f.visible = false; group.add(f); S.coarse.push({ near: m, far: f }); } }
     }
-    FIN = fin;
+    yield* rail.buildSteps(group); FIN = fin;
     if (CBZ.interiorTrackFixture && !S.island) CBZ.interiorTrackFixture("clothing-store", b, group);
 
     // ---- THE WINDOW (street-facing, display only) --------------------------
@@ -890,7 +632,6 @@
           }
         } else {
           if (dressedForm(S, wg, wk.F, WP, it.visualId, darkForms, wseed)) formPlate(wk, WP);
-          else mannequin(wk, WP, lookFor(it.visualId), darkForms, wseed);
           S.slots.push(itemSlot(it, w.x, FF + 1.46, w.z, { mannequin: true, window: true }));
         }
         col(lat - 0.54, lat + 0.54, depth - 0.45, depth + 0.45, 1.9);
@@ -918,6 +659,7 @@
     if (S.bench) { CBZ.propUnregister?.([S.bench]); S.bench = null; }
     if (S.baked) { for (const geo of S.baked) geo.dispose(); S.baked = null; }
     if (S.making) S.making.drop();
+    if (S.rail) { S.rail.dispose(); S.rail = null; } S.out = null;
     // the dressed forms are real rigs on the shared body cache: lift them out
     // whole before the fixture buffers are disposed
     if (S.formRigs) { S.formRigs.forEach(function (r) { if (r.parent) r.parent.remove(r); }); S.formRigs = null; }
@@ -999,10 +741,12 @@
       // worn, not carried: nothing a pawnbroker is ever offered
       hot: false,
       onPay: function () {
+        h.gone = true;
         if (CBZ.cityGrantItem) CBZ.cityGrantItem(h.visualId);
         if (CBZ.cityWear) CBZ.cityWear(h.visualId);
       },
       onSteal: function () {
+        h.gone = true;
         if (CBZ.cityGrantItem) CBZ.cityGrantItem(h.visualId);
         if (h.tried && CBZ.cityWear) CBZ.cityWear(h.visualId);
       },
@@ -1018,8 +762,17 @@
     if (holding(slot.visualId)) return;
     if (HELD.items.length >= HAND_MAX) { note("Your hands are full.", 1.4); return; }
     HELD.store = S;
-    S.ledger.hold(itemOf(S, slot));
+    const h = itemOf(S, slot); S.ledger.hold(h); offRack(S, slot, h);
     if (CBZ.sfx) CBZ.sfx("pickup");
+  }
+  /* OFF ITS HANGER: the front one of its size (a form keeps its own on: one comes off the rail), and the next is in front.
+     Put down, dropped or not paid for in the end, it hangs there again. */
+  function offRack(S, slot, h) {
+    const from = slot.hung ? slot : S.slots.find(function (s) { return s.hung && s.visualId === slot.visualId; }), i = from ? from.hung.findIndex(function (q) { return q.on; }) : -1; if (i < 0 || !S.rail) return;
+    const q = from.hung[i], next = from.hung[i + 1]; if (next) next.low = false; S.rail.show(q, false); (S.out || (S.out = [])).push({ h: h, q: q, next: next });
+  }
+  function backOnRack(S) {
+    for (let i = S.out.length - 1; i >= 0; i--) { const o = S.out[i]; if (HELD.items.indexOf(o.h) >= 0) continue; S.out.splice(i, 1); if (!o.h.gone && S.rail) { if (o.next) o.next.low = true; S.rail.show(o.q, true); } }
   }
   function putBack(slot) {
     const h = holding(slot.visualId);
@@ -1085,7 +838,7 @@
     const m = lip == null ? 1.5 : lip;
     return !!B && px >= B.minX - m && px <= B.maxX + m && pz >= B.minZ - m && pz <= B.maxZ + m;
   }
-  const _list = [];
+  const _list = [], there = function (q) { return q.on; };
   let fixturesWired = false;
   function wireFixtures() {
     if (fixturesWired || !CBZ.interactions || !CBZ.interactions.registerFixtures) return;
@@ -1097,7 +850,7 @@
       list: function (ctx, px, pz) {
         _list.length = 0;
         for (const S of STORES) if (S.dressed && S.near && inStore(S, px, pz, 0)) {
-          for (const s of S.slots) _list.push(s);
+          for (const s of S.slots) if (!s.hung || holding(s.visualId) || s.hung.some(there)) _list.push(s);
         }
         return _list.length ? _list : null;
       },
@@ -1263,16 +1016,9 @@
     }
     if (!arena || !econ() || !CBZ.cityComposableSpec) return false;
     if (S.noLotArena === arena) return false;
-    let lot = arena.clothingLot || null;
-    if (!(lot && lot.building && lot.building.shop && lot.building.shop.kind === "clothing")) {
-      lot = null;
-      const lots = arena.lots || [];
-      for (let i = 0; i < lots.length; i++) {
-        const L = lots[i];
-        if (L && L.building && L.building.shop && L.building.shop.kind === "clothing") { lot = L; break; }
-      }
-      if (!lot && lots.length) { S.noLotArena = arena; return false; }
-    }
+    // (a town's are townStores' below, by their trade: the first of them in the list was taken for the city's outfitter, a tailor or a hatter as it fell)
+    const lots = arena.lots || [], lot = lots.find(function (L) { return L && !L.town && L.building && L.building.shop && L.building.shop.kind === "clothing"; }) || null;
+    if (!lot && lots.length) { S.noLotArena = arena; return false; }
     if (!lot || isHostDown(lot, lot.building)) return false;
     frameStore(S, lot);
     S.arena = arena;
@@ -1293,7 +1039,7 @@
     const w = num(b.w, lot.w - 2 || 10), d = num(b.d, lot.d - 2 || 10);
     // (a planned room carries the shell's own inward normal: a town lot's
     //  b.door holds the OUTWARD one, Gang City's the inward)
-    const door = (b.shopPlan && b.shopPlan.kind === "clothing") ? { nx: b.shopPlan.inx, nz: b.shopPlan.inz } : (b.door || { nx: 1, nz: 0 });
+    const door = (b.shopPlan && b.shopPlan.kind === "clothing") ? { nx: b.shopPlan.inx, nz: b.shopPlan.inz } : lot.town && b.localDoor || b.door || { nx: 1, nz: 0 };
     const inx = door.nx || 0, inz = door.nz || 0;        // inward normal
     const tgx = -inz, tgz = inx;                         // wall tangent
     const halfIn = (inx !== 0 ? w : d) / 2;              // door wall → far wall
@@ -1337,6 +1083,14 @@
      City's). A store per lot, made when you come within reach of it and let
      go (its racks freed) when you are far off again or its town is freed. */
   const TOWN = new Map();
+  /* WHICH OF A TOWN'S CLOTHES SHOPS THIS IS: every one that sells clothes (a hatter's, a bootmaker's, an oilskin shop's goods lie
+     on shelves: city/trades.js `shelved`). One too narrow for the room plan, or with a stair in it, is the whole of its shell: a
+     tailor over four storeys sold his suits folded on a grocer's gondolas. */
+  CBZ.clothingWalkIn = function (lot) {
+    const b = lot && lot.building; if (!b || !b.shop || b.shop.kind !== "clothing") return false;
+    if (b.shopPlan) return true;
+    const T = CBZ.shopTrade ? CBZ.shopTrade(lot) : null; return !(T && T.shelved) && !!b.localDoor;
+  };
   const TOWN_MAKE_R = 150, TOWN_FREE_R = 230;
   let townScanT = 0, townArena = null;
   function dropTown(S, lot) {
@@ -1366,7 +1120,7 @@
       const L = lots[i];
       if (!L || !L.town || TOWN.has(L) || CITY.lot === L) continue;
       const b = L.building;
-      if (!b || !b.shop || b.shop.kind !== "clothing" || !b.shopPlan || !b.group || !b.group.parent || isHostDown(L, b)) continue;
+      if (!b || !b.shop || !CBZ.clothingWalkIn(L) || !b.group || !b.group.parent || isHostDown(L, b)) continue;
       if (Math.hypot(P.pos.x - L.cx, P.pos.z - L.cz) > TOWN_MAKE_R) continue;
       try {
         const trade = CBZ.shopTrade ? CBZ.shopTrade(L) : null, tailor = !!(trade && trade.tailor);
@@ -1447,7 +1201,7 @@
         continue;
       }
       const far = SF().range(S), over = PHONE && (CBZ.cityArmorActive && CBZ.cityArmorActive() || Math.abs((P.pos.y || 0) - ((S.cs && S.cs.ff) || 0)) > 12);
-      if (!S.dressed && far && !over && CBZ.storeFixtureKit && CBZ.cityComposableSpec && econ()) dress(S);
+      if (!S.dressed && far && !over && CBZ.storeFixtureKit && CBZ.hungClothes && CBZ.cityComposableSpec && econ()) dress(S);
       else if (UNDRESS_R && S.off > UNDRESS_R && (S.dressed || S.making) && HELD.store !== S) undress(S);
       /* WHAT HANGS IN THERE IS SEEN FROM THE STREET, through its glass, as in any outfitter's. The racks were drawn only for
          who stood inside: one walked through the door and forty garments came. (They had been hidden for a tag that hung in
@@ -1459,6 +1213,8 @@
       if (S.winGroup && S.winGroup.visible !== see) S.winGroup.visible = see;
       // (past twenty metres their folds are under a pixel: the plainer racks, storeFixtureKit.coarse)
       if (S.coarse && see) { const plain = S.off > (S.plain ? 19 : 20); if (plain !== S.plain) { S.plain = plain; for (const c of S.coarse) { c.near.visible = !plain; c.far.visible = plain; } } }
+      if (see && S.rail && E) { S.lookT = (S.lookT || 0) - dt; if (S.lookT <= 0) { S.lookT = 0.12; S.rail.look(E); } }
+      if (S.out && S.out.length) backOnRack(S);
       S.near = near;
     }
     // what is in your hands: out of the door with it is the clerk's business;

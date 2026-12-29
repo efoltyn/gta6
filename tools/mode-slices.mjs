@@ -516,6 +516,7 @@ const ARCHIPELAGO_DROP_CITY = new Set([
 
 // Newer city-only scripts added after tools/disaster-slice.json was generated
 const SURVIVAL_EXTRA_DROP_CITY = new Set([
+  'src/city/hungclothes.js',
   'src/city/newsroom.js',
   'src/city/newsstudio.js',
   'src/city/aerial.js',

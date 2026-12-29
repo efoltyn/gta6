@@ -591,7 +591,7 @@
     //  store's. Gang City's own are the walk-ins.)
     // (a town shop its trade's own file stands, on the room plan city/towngen.js
     //  gives it as buildings.js gives Gang City's, b.shopPlan, is a walk-in too)
-    if (SKIP[kind] && !(TOWN_SHELVED[kind] && lot.town && !b.shopPlan)) return null;
+    if (SKIP[kind] && !(TOWN_SHELVED[kind] && lot.town && !b.shopPlan && !(CBZ.clothingWalkIn && CBZ.clothingWalkIn(lot)))) return null;
     // (a shell planned as rooms, b.shopPlan, is its plan's: the security firm's
     //  front office sells over its desk, it has no gondolas through its walls)
     if (b.shopPlan && b.shopPlan.kind === kind) return null;

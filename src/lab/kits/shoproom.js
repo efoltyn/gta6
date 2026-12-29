@@ -65,7 +65,7 @@
       const club = kind === "bar" && /VELVET/i.test(name), chop = kind === "chop";
       if (club) CBZ.game.state = "playing";
       if (club) lot.building.club = { name: name, door: { x: ox, z: d / 2 - 1.2, nx: 0, nz: -1 }, bouncerSpot: { x: ox + 1.4, z: d / 2 + 2, face: 0 }, insideSpot: { x: ox, z: d / 2 - 3.2 }, ropePost: { x: ox, z: d / 2 + 2 }, queue: [], tangent: { x: 1, z: 0 }, normal: { x: 0, z: 1 } };
-      if ((RP && kind !== "security") || kind === "bank" || kind === "casino" || club || chop) {
+      if ((RP && kind !== "security") || (CBZ.clothingWalkIn && CBZ.clothingWalkIn(lot)) || kind === "bank" || kind === "casino" || club || chop) {
         CBZ.city = CBZ.city || {}; CBZ.city.arena = { root: root, lots: [lot], shopLots: [lot], homeLots: [], clubLot: club ? lot : null, chopShop: chop ? lot : null }; lot.town = "Lab";
         CBZ.player = CBZ.player || {}; CBZ.player.pos = Object.assign(CBZ.player.pos || {}, { x: ox, y: 0.2, z: d / 2 - 2 }); CBZ.cityArenaLive = function () { return true; }; CBZ.now = (CBZ.now || 0) + 5000;
         CBZ.inPieces = null; const hooks = (CBZ.updaters || []).slice();        // (nothing here is spread over frames)
@@ -111,7 +111,7 @@ CBZ.lab.kit("shoproom", {
     "src/city/interior_programs.js", "src/systems/pushables.js", "src/city/screens.js", "src/city/office_kit.js", "src/city/rec_kit.js", "src/city/furniture.js", "src/city/propuse.js", "src/city/television.js",
     "src/city/fitout.js", "src/city/fitout_work.js", "src/city/fitout_trades.js", "src/city/fitout_rooms.js", "src/city/shopfloor.js", "src/city/gunstore.js", "src/city/shopplans.js",
     "src/city/civic_rooms.js", "src/city/civic_upper.js", "src/city/downtown_rooms.js",
-    "src/city/casino.js", "src/city/club.js", "src/city/modshop.js", "src/city/chopshop.js", "src/city/bank.js", "src/city/bank_fitout.js", "src/city/clothingstore.js", "src/city/jewelry.js", "src/city/pawnshop.js", "src/city/realtor_office.js", "src/city/homephoto.js",
+    "src/city/casino.js", "src/city/club.js", "src/city/modshop.js", "src/city/chopshop.js", "src/city/bank.js", "src/city/bank_fitout.js", "src/city/outfits.js", "src/entities/wornkit.js", "src/entities/footwear.js", "src/city/hungclothes.js", "src/city/clothingstore.js", "src/city/jewelry.js", "src/city/pawnshop.js", "src/city/realtor_office.js", "src/city/homephoto.js",
     "src/entities/shoepack.js", "src/entities/eyewear.js", "src/entities/jewelry_kit.js", "src/entities/watch.js"],
   depth: 1,
   duration: 0.1,

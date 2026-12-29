@@ -10,7 +10,7 @@ assert.equal(!!C.FRONTIER, frontier);
 g.state = "playing"; g.mode = "city"; g.cash = 100000;
 const b = {ox:0, oz:0, w:15, d:18, door:{nx:0,nz:1}, group:new T.Group(),
   shop:{kind:"clothing"}, vendor:{pos:new T.Vector3(0, .2, 1)}};
-const lot = {kind:"clothing", cx:0, cz:0, name:"Tailor", building:b};
+const lot = {kind:"clothing", cx:0, cz:0, name:"Threads", building:b};
 const arena = C.city.arena = {clothingLot:lot, root:new T.Group(), minX:-500, maxX:500, minZ:-500, maxZ:500,
   roads:[], lots:[lot], shopLots:[lot], groundHeightAt:()=>0};
 arena.root.add(b.group);
@@ -41,6 +41,16 @@ assert.ok(S.bench && S.bench.cushionH===0.46);
 const stock = new Set(slots.filter(s=>s.visualId).map(s=>s.visualId).concat(S.tux.visualId));
 for (const it of items) assert.ok(stock.has(it.visualId), it.visualId);
 G.print('stock', items.length, 'forms', mannequins.map(m=>m.visualId), 'audit', audit);
+// what hangs is what he sells: one off its hanger when taken, back when put back, gone when paid for
+{
+  const rack = slots.find(s=>s.hung && s.hung.length > 1 && !mannequins.some(m=>m.visualId===s.visualId));
+  assert.ok(slots.filter(s=>s.hung).every(s=>s.hung.length > 0));
+  const on = () => rack.hung.filter(h=>h.on).length, n = on(), cash = g.cash;
+  verb("take").onSelect(rack); assert.equal(on(), n-1);
+  verb("putback").onSelect(rack); tick(.016); assert.equal(on(), n);
+  verb("take").onSelect(rack); verb("pay").onSelect(S.till); tick(.016);
+  assert.ok(C.cityOwnsItem(rack.visualId)); assert.equal(on(), n-1); assert.ok(g.cash < cash);
+}
 const suit = mannequins.find(s=>s.visualId.startsWith("suit_"));
 const display = S.formRigs.find(r=>r.userData.visualId===suit.visualId);
 assert.ok(display);

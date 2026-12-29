@@ -1556,7 +1556,7 @@
               // ceiling finished, the stockroom, and for the everyday trades
               // their working rooms (city/fitout_trades.js). Town shops were a
               // brown box on a bare slab under a raw ceiling without it.
-              if ((TOWN_FIT[sk] || roomPlan || (trade && (trade.shelved || sellsNothing))) && CBZ.fitoutDeclare && b.localDoor) {
+              if ((TOWN_FIT[sk] || roomPlan || sk === "clothing" || (trade && (trade.shelved || sellsNothing))) && CBZ.fitoutDeclare && b.localDoor) {
                 try {
                   CBZ.fitoutDeclare(b, 0, "shop", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, 0) : null,
                     { kind: sk, name: pick.name, town: true, counter: { x: ccx, z: ccz, w: cw, d: cdp2 }, door: b.localDoor, flags: { retail: true } });
