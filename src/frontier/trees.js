@@ -304,7 +304,7 @@ if(smoothstep(0.16,0.44,side)<fract(sin(dot(floor(vMapUv*vec2(46.0,110.0)),vec2(
   F.treesForSteps=function*(root,i){
     const P=yield*points(i);if(!P)return 0;const {W,pts,rare}=P,T=TOWNS.find(t=>t.i===i&&TALL[W.kind]),opt=T?{far:false,near:T.near=[]}:null;
     // (a trunk you walk into, where people walk)
-    if(C.colliders&&!LOW[W.kind])for(const p of pts)if(W.rows||F.townReach(i,p.x,p.z)<70){const r=W.rows?.2:.22;C.colliders.push({minX:p.x-r,maxX:p.x+r,minZ:p.z-r,maxZ:p.z+r,y0:W.rows?0:p.y,y1:W.rows?p.h*.5:p.y+p.h*.7,noCam:true,give:C.standing?C.standing.trunk((BOLE[W.kind]||.02)*p.h,p.h):null,how:felled(p.x,p.z)});}
+    if(C.colliders&&!LOW[W.kind])for(const p of pts)if(!DOWN.has(spot(p.x,p.z))&&(W.rows||F.townReach(i,p.x,p.z)<70)){const r=W.rows?.2:.22;C.colliders.push({minX:p.x-r,maxX:p.x+r,minZ:p.z-r,maxZ:p.z+r,y0:W.rows?0:p.y,y1:W.rows?p.h*.5:p.y+p.h*.7,noCam:true,give:C.standing?C.standing.trunk((BOLE[W.kind]||.02)*p.h,p.h):null,how:felled(p.x,p.z)});}
     if(rare.length)F.grow(root,W.rare.kind,rare,opt);
     return F.grow(root,W.kind,pts,opt)+rare.length;
   };
