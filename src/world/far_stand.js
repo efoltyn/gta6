@@ -51,7 +51,7 @@
   function hangs(o) { let p = o, n = 0; while (p && n++ < 12) { if (p._cbzFarcullHid) return false; if (p === CBZ.scene) return true; p = p.parent; } return false; }
   function step(v, to, dt) { return to > v ? Math.min(to, v + dt / GIVE_S) : Math.max(to, v - dt / GIVE_S); }
   function tick(dt) {
-    const quick = CBZ.cardUp || !CBZ.game || CBZ.game.state !== "playing";
+    const quick = CBZ.openingShot || !CBZ.game || CBZ.game.state !== "playing";
     dt = quick ? 1e3 : Math.min(0.1, +dt || 0.016);
     const SG = CBZ.sight ? CBZ.sight() : null;
     stands.forEach(function (S) {

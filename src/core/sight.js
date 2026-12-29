@@ -415,7 +415,14 @@
     return AHEAD;
   };
 
+  /* NOTHING DISSOLVES IN THE OPENING SHOT. Whoever hands a far form over to its near one does it point by point, half a second
+     long. Eighty-four houses round the stop where a game begins (the White House across the road among them) did it all at once,
+     in the first picture after the loading card: their owners look round every 0.4 s, and had not while it was up. So the card's
+     time and the first pictures after it count as unseen: what has come by then is simply there. */
+  let _open = 0;
+  CBZ.openingShot = true;
   CBZ.sightPublish = function () {
+    _open = CBZ.cardUp || !CBZ.game || CBZ.game.state !== "playing" ? 0 : _open + 1; CBZ.openingShot = _open < 5;
     _softF = -1;
     CBZ.sight();
     track();

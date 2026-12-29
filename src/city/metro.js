@@ -1141,7 +1141,7 @@
   }
   function arriveTick(dt) {
     _arr.forEach(function (t) {
-      if (t.arrU) t.arrU.value = Math.max(0, t.arrU.value - Math.min(0.1, +dt || 0.016) / 1.5);
+      if (t.arrU) t.arrU.value = Math.max(0, t.arrU.value - Math.min(0.1, +dt || 0.016) / (CBZ.openingShot ? 0.001 : 1.5));
       if (t.arrU && t.arrU.value > 0) return;
       t.arrU = null; _arr.delete(t); showTile(t, _cx, _cz);
       if (t.arrMat) { t.arrMat.dispose(); t.arrMat = null; }
@@ -1151,7 +1151,7 @@
   function rampTiles(dt) {
     if (_arr.size) arriveTick(dt);
     if (!_ramp.size) return;
-    const k = Math.min(0.25, Math.max(0, +dt || 0.016)) / READY_S;
+    const k = Math.min(0.25, Math.max(0, +dt || 0.016)) / (CBZ.openingShot ? 0.001 : READY_S);
     _ramp.forEach(function (t) {
       if (!t.readyU) { _ramp.delete(t); return; }
       t.readyU.value = Math.min(1, t.readyU.value + k);
@@ -1173,7 +1173,7 @@
   }
   const kitFade = new Map();        // cell -> 1 it comes, -1 it goes (metro_fabric.js kitMesh)
   function kitTick(dt) {
-    const k = Math.min(0.25, Math.max(0, +dt || 0.016)) / 1.5;
+    const k = Math.min(0.25, Math.max(0, +dt || 0.016)) / (CBZ.openingShot ? 0.001 : 1.5);
     kitFade.forEach(function (w, c) {
       const u = c.readyU; if (!u) { kitFade.delete(c); return; }
       u.value = Math.max(0, Math.min(1, u.value + w * k));
@@ -1356,7 +1356,7 @@
     }
     else if (!_mapsDone && !((CBZ.stepLoad && CBZ.stepLoad() >= 1) || CBZ.frameWorkMs > 18)) farMapPump();
     const now = performance.now();
-    if (now - _lastSweep < (_MOB_METRO ? 450 : 350)) return;
+    if (now - _lastSweep < (CBZ.openingShot ? 60 : _MOB_METRO ? 450 : 350)) return;
     _lastSweep = now;
     builtSweep();
     const cam = CBZ.camera, P = CBZ.player;
@@ -1610,7 +1610,7 @@
     if (rec.ready >= 1 && !rec.leave) return;
     if (rec.leave) { if (performance.now() - rec.leave < LEAVE_MS) return; rec.leave = 0; if (rec.ready >= 1) return; }      // (he turned back: it stays after all)
     const g = CBZ.game;
-    if (CBZ.cardUp || !g || g.state !== "playing") { rec.ready = 1; BUILT.ramp.delete(rec); texel(rec); }
+    if (CBZ.openingShot || !g || g.state !== "playing") { rec.ready = 1; BUILT.ramp.delete(rec); texel(rec); }
     else BUILT.ramp.add(rec);
   }
   function builtReset(keepEvicted) {
@@ -2218,7 +2218,7 @@
     kitTick(dt);
     if (!BUILT.M) return;
     if (BUILT.ramp.size) {
-      const k = Math.min(0.25, Math.max(0, +dt || 0.016)) / BUILT_READY_S;
+      const k = Math.min(0.25, Math.max(0, +dt || 0.016)) / (CBZ.openingShot ? 0.001 : BUILT_READY_S);
       BUILT.ramp.forEach(function (rec) {
         if (rec.leave) { rec.ready = Math.max(0, rec.ready - k); if (rec.ready <= 0 || performance.now() - rec.leave > LEAVE_MS) BUILT.ramp.delete(rec); texel(rec); return; }
         rec.ready = Math.min(1, rec.ready + k);

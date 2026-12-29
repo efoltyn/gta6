@@ -269,7 +269,7 @@ if(smoothstep(0.16,0.44,side)<fract(sin(dot(floor(vMapUv*vec2(46.0,110.0)),vec2(
     }
     if(!F._woodsTick){F._woodsTick=true;C.onAlways?.(94.07,dt=>{
       for(const T of TOWNS){let on=false;const m=T.near[0];if(m)for(let o=m.parent;o;o=o.parent)if(o===T.root){on=true;break;}
-        T.ready.value=on?Math.min(1,T.ready.value+(dt||.016)*.4):0;}});}      // (gone with their parcel: the far ones are whole in the same frame)
+        T.ready.value=on?(C.openingShot?1:Math.min(1,T.ready.value+(dt||.016)*.4)):0;}});}      // (gone with their parcel: the far ones are whole in the same frame)
   };
   F.treesForSteps=function*(root,i){
     const P=yield*points(i);if(!P)return 0;const {W,pts,rare}=P,T=TOWNS.find(t=>t.i===i&&TALL[W.kind]),opt=T?{far:false,near:T.near=[]}:null;

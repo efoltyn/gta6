@@ -306,7 +306,7 @@
     if(look&&!F){const V=C.sight(),far=(V.airborne?V.horizon:V.far)+230,G=w.m.geometry;G.clearGroups();for(let k=0;k<w.S.length;k++){const q=w.S[k];if(Math.hypot(q.x-V.x,q.z-V.z)>far)continue;const g=G.groups[G.groups.length-1];if(g&&g.start+g.count===w.at[k])g.count=w.at[k+1]-g.start;else G.addGroup(w.at[k],w.at[k+1]-w.at[k],0);}}
     for(let k=0;k<w.S.length;k++){const q=w.S[k];const on=look?here(q,root):q.on&&(!q.job||(q.tall&&q.tall.length?!put(q,root):!q.probe||stands(q.probe,root)));q.on=on;
       // (gone from the scene, its far form is whole in the same frame; come, it dissolves off it)
-      const r=q.on?Math.min(1,q.ready+dt*2):0;if(q.on&&r<1||r!==q.ready||q.gone!==q.told){q.ready=r;q.told=q.gone;w.R[k*4]=Math.round(r*255);w.R[k*4+1]=q.gone?255:0;dirty=true;}}
+      const r=q.on?(C.openingShot?1:Math.min(1,q.ready+dt*2)):0;if(q.on&&r<1||r!==q.ready||q.gone!==q.told){q.ready=r;q.told=q.gone;w.R[k*4]=Math.round(r*255);w.R[k*4+1]=q.gone?255:0;dirty=true;}}
     if(dirty)w.tex.needsUpdate=true;
   }
 
