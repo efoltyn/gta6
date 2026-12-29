@@ -892,6 +892,11 @@
   // the flagship mega-tower penthouse (id "penthouse", the one home.flagship lot
   // BLD tags). Match on id (the cross-file handshake), flagship as a fallback.
   function isPenthouseHome(home) { return !!home && (home.id === "penthouse" || home.flagship === true); }
+  // it is yours without a price: taken, or handed over (city/gangmansion.js)
+  function give(lot) {
+    const r = reg(), rec = r && r.listings.find(function (q) { return q.lot === lot; }); if (!rec || isOwned(rec)) return false;
+    ownedSet()[rec.id] = true; rec.ownerId = "player"; rec.boughtAt = 0; rec.legal = true; takeResidence(rec); pushInfluence(rec); CBZ.city.addRespect(40); persist(); if (CBZ.cityHudDirty) CBZ.cityHudDirty(); return true;
+  }
   function takeResidence(rec) {
     if (rec.category === "residence" && rec.lot.building && rec.lot.building.home) {
       const home = rec.lot.building.home;
@@ -1338,7 +1343,7 @@
   }
   CBZ.cityZillow = {
     deed: deed,
-    buy, finance: financeBuy, rent, sell, setHome, seize, rankings, playerEmpire,
+    buy, give, finance: financeBuy, rent, sell, setHome, seize, rankings, playerEmpire,
     ownsLot: CBZ.cityOwnsLot, listings: () => reg() && reg().listings, portfolioValue,
     landLots: () => (reg() && reg().landLots) || [],
     recById: (id) => { const r = reg(); return (r && r.byId[id]) || null; },

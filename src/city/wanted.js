@@ -459,7 +459,7 @@
   // witnesses, who CALL IT IN after a beat of panic (→ report()). A cop who sees
   // it radios immediately; opts.instant reports now (used for face-to-face acts).
   function crime(amount, opts) {
-    opts = opts || {};
+    opts = opts || {}; if (CBZ.gangMansion && CBZ.player && CBZ.player.pos) CBZ.gangMansion.crime(opts.type, opts.x != null ? opts.x : CBZ.player.pos.x, opts.z != null ? opts.z : CBZ.player.pos.z);      // (whose house was it?)
     // A GUNSHOT IS HEARD BEFORE IT IS JUDGED: every officer and bystander in
     // earshot gets it through brain.perception.noise, mask and uniform or not.
     // (Player gunfire from fpsmode/combat/aircraft all arrives here as

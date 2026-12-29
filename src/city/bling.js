@@ -30,7 +30,8 @@
      • eyes   — shades (not jewelry: entities/eyewear.js fits a real pair)
    (Crew colours on the head are NOT bling: every crew member's bandana
    is clothes.js's CBZ.cityAttachBandana -> entities/headwear.js, put on
-   by the outfit (gang record) — and for YOUR crew by syncPlayerRag here.)
+   by the outfit (gang record) and by nothing else. On your own head there
+   is what you put there.)
 
    PERF: dress only within ~45u of the camera, undress past ~60u, a live
    cap on dressed peds, scan time-sliced (~14 peds/frame). Jewelry geometry
@@ -359,40 +360,6 @@
     return _flex;
   }
 
-  // crew colors: your FOUNDED gang's color outranks the set you're patched into
-  // (a boss flies his own flag). Returns the colour hex or null.
-  function playerCrewColor() {
-    const pg = g.playerGang;
-    if (pg && pg.founded) return pg.color != null ? pg.color : 0xb079ea;
-    const m = g.cityMembership;
-    if (!m || !m.gangId) return null;
-    try {
-      const gg = CBZ.cityGangById && CBZ.cityGangById(m.gangId);
-      if (gg && gg.color != null) return gg.color;
-      const defs = (CBZ.CITY && CBZ.CITY.gangs) || [];
-      for (let i = 0; i < defs.length; i++) if (defs[i].id === m.gangId) return defs[i].color;
-    } catch (e) { /* colour lookup must never break dressing */ }
-    return 0xb079ea;
-  }
-  // YOUR crew bandana goes through the ONE gang headwear (clothes.js
-  // cityAttachBandana -> headwear.js). Wearing a gang's COLOURS (outfits.js)
-  // already ties that bandana, so this only covers the patched-in player in
-  // any other fit, re-asserted each tick because every re-dress (applyPlayer)
-  // clears a non-gang fit's bandana. Only a bandana THIS put on is removed.
-  let _pRag = null;
-  function syncPlayerRag(off) {
-    const ch = CBZ.playerChar;
-    if (!ch || !CBZ.cityAttachBandana) return;
-    const outfitGang = CBZ.cityOutfitGangId && CBZ.cityOutfitGangId();
-    const col = (off || outfitGang) ? null : playerCrewColor();
-    if (col != null) {
-      if (_pRag !== col || !ch._bandana) { CBZ.cityAttachBandana(ch, col); _pRag = col; }
-    } else if (_pRag != null) {
-      if (!outfitGang) CBZ.cityAttachBandana(ch, null);
-      _pRag = null;
-    }
-  }
-
   /* THE HAT YOU WEAR. economy.js sells hats (Snapback / Beanie / Fedora, slot
      "hat") and equips them into g.cityOutfit.hat; nothing ever put one on the
      player. The worn, still-owned hat goes on the real head through
@@ -534,7 +501,6 @@
       if (dressed.length) clearAll();
       if (_pMeshes) undressPlayer();           // jail jumpsuit wears no city ice
       if (CBZ.jewel && CBZ.jewel.setPlayerRing) CBZ.jewel.setPlayerRing(null);
-      if (_pRag != null) syncPlayerRag(true);  // ...and no city crew bandana
       if (_hatKey) syncPlayerHat(true);         // ...and no shop hat over the jail role
       syncPlayerShoes(true);
       return;
@@ -542,7 +508,7 @@
     // the player's drip: re-derive at 1Hz (or next frame when poked dirty) —
     // a signature compare, so an unchanged inventory costs ~nothing.
     _pT -= dt || 0.016;
-    if (_pDirty || _pT <= 0) { _pT = 1; _pDirty = false; syncPlayer(); syncPlayerRag(false); syncPlayerHat(false); syncPlayerShoes(false); }
+    if (_pDirty || _pT <= 0) { _pT = 1; _pDirty = false; syncPlayer(); syncPlayerHat(false); syncPlayerShoes(false); }
     if (g.mode !== "city") { if (dressed.length) clearAll(); return; }
     _blingAcc += dt || 0.016;
     if (_blingAcc < 0.1) return;

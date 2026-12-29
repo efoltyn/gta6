@@ -372,9 +372,32 @@ CBZ.phoneClose();
     ok((wide ? /again/ : /trusted/).test(A.conv().reply), "response reflects relationship");
     A.hangup(); CBZ.phoneClose();
   }
-  const gang = [{gstat:{loyalty:0.4}}];
+  // your gang: a chat (city/gangchat.js), and each man of it a number
+  const gang = [{name:"Al Reed", rank:"soldier", gstat:{loyalty:0.4}, pos:new V3(300,0,0)}], came = [];
   CBZ.cityPlayerGangMembers = () => gang;
-  dial("crew"); ok(A.choose("threaten").ok && gang[0].gstat.loyalty === 0.25, "crew loyalty drops");
+  CBZ.game.playerGang = {id:"player", founded:true, name:"The Kings", color:0x2f6f62, members:gang, turf:[]};
+  CBZ.onUpdate = CBZ.onUpdate || (() => {});
+  CBZ.crewJobs = {come: l => { came.push(...l); return {}; }, steal: () => ({}), hold() {}, stop() {}};
+  load("src/city/gangchat.js");
+  const GC = CBZ.gangChat, man = GC.members().find(m => m.ped).id;
+  for (const wide of [false, true]) {
+    CBZ.touchMode = wide; win.innerHeight = wide ? 415 : 860;
+    let said = null;
+    GC.post(gang[0], "Got a black Stradale off Fifth. Shop pays $4,200.", [{id:"sell",label:"Sell it"},{id:"bring",label:"Bring it to me"}], {fn: k => said = k});
+    CBZ.phoneOpen("calls"); step(0.3);
+    for (let n=0; n<30 && A.ringing(); n++) { A.decline(); CBZ.phoneOpen("calls"); step(0.3); }
+    const tap = w => { const h = CBZ._phoneHits().find(h => h.word === w); return !!h && CBZ._phoneTap(h.x+h.w/2, h.y+h.h/2); };
+    ok(tap("Open The Kings"), "the gang is a row of its own " + wide); step(0.3);
+    ok(CBZ._phoneState().app === "chat" && GC.unread() === 0, "its chat opens and is read " + wide);
+    ok(tap("Bring it to me") && said === "bring" && !GC.asked(), "one touch answers " + wide); step(0.3);
+    came.length = 0; ok(tap("Come to me") && came[0] === gang[0], "everybody is called " + wide); step(0.3);
+    ok(tap("The Kings"), "the name opens the list"); step(0.3);
+    ok(CBZ._phoneHits().some(h => h.word === "Call Al Reed"), "he is in it " + wide);
+    CBZ.phoneClose();
+  }
+  GC.say("Call us The Night Owls."); ok(GC.name() === "The Night Owls", "renamed in words: " + GC.name());
+  GC.rename("The Kings"); came.length = 0; GC.say("Al, come here"); ok(came.length === 1, "one is called by his name");
+  dial(man); ok(A.choose("threaten").ok && gang[0].gstat.loyalty === 0.25, "crew loyalty drops");
   let standing = 50, provoked = false;
   CBZ.cityGangStanding = () => standing; CBZ.cityGangAddStanding = (g, n) => standing += n;
   CBZ.cityGangProvoke = () => provoked = true;
@@ -383,7 +406,7 @@ CBZ.phoneClose();
   dial("dispatch"); A.choose("threaten"); A.hangup();
   ok(A.call("dispatch").line === "No answer.", "dispatch refuses another call"); A.hangup();
   let dropped = 0;
-  A.ring({key:"incoming-test",id:"desk:crew",alt:"crew",name:"Al",line:"Are you there?",
+  A.ring({key:"incoming-test",id:"desk:crew",alt:man,name:"Al",line:"Are you there?",
     choices:[{id:"yes",label:"Yes"}],onMissed:()=>dropped++});
   for (let n=0; n<120 && A.ringing()?.name !== "Al"; n++) {
     if (A.ringing()) A.decline();
@@ -392,14 +415,14 @@ CBZ.phoneClose();
   ok(A.answer()?.choices.map(c=>c.id).join() === "yes,threaten", "incoming choices");
   ok(A.choose("threaten")?.ok && dropped === 1 && gang[0].gstat.loyalty === 0.1, "incoming alternate contact, matter resolved once");
   A.hangup();
-  A.ring({key:"callback-test",id:"crew",name:"Joey",line:"Can we talk?",choices:[{id:"hold",label:"Hold"}]});
+  A.ring({key:"callback-test",id:man,name:"Joey",line:"Can we talk?",choices:[{id:"hold",label:"Hold"}]});
   for (let n=0; n<120 && A.ringing()?.name !== "Joey"; n++) {
     if (A.ringing()) A.decline();
     step(1);
   }
   A.answer(); A.hangup();
-  ok(A.pending("crew")?.choices.join() === "Hold", "callback saves only the caller's business");
-  dial("crew"); ok(A.choose("threaten")?.ok && !A.pending("crew"), "threat resolves callback");
+  ok(A.pending(man)?.choices.join() === "Hold", "callback saves only the caller's business");
+  dial(man); ok(A.choose("threaten")?.ok && !A.pending(man), "threat resolves callback");
   A.hangup();
   CBZ.warroom.nation = () => "republic";
   countries.republic.office.holder = "player";

@@ -1389,6 +1389,7 @@
     if (fs.outfit != null) opts.outfit = fs.outfit;
     else if (spec.outfit != null) opts.outfit = spec.outfit;
     if (spec.gang) opts.gang = spec.gang;
+    if (spec.rankOf) opts.crewRank = spec.rankOf({ floor: k, role: fs.role, vip: !!extra.vip, family: !!extra.family });      // (how he is dressed: outfits.js crewFit)
     if (spec.overrides) for (const kk in spec.overrides) opts[kk] = spec.overrides[kk];
     if (opts.hp == null) delete opts.hp;
     if (opts.weapon == null) delete opts.weapon;

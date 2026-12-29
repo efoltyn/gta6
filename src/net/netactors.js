@@ -57,11 +57,14 @@
     m._shared = true; m.userData.wide = w / h; sheets.set(key, m); return m;
   }
   const FONT = "600 44px Fredoka, sans-serif";
-  function nameSheet(text, color) {
+  // his name, and under it what he is called (city/title.js), if he is called something
+  const UNDER = "600 32px Fredoka, sans-serif";
+  function nameSheet(text, color, title) {
     const x = document.createElement("canvas").getContext("2d"); x.font = FONT;
-    const w = Math.ceil(x.measureText(text).width) + 16;
-    return sheet("n|" + text + "|" + color, w, 64, function (x) {
-      x.font = FONT; x.textBaseline = "middle"; x.lineJoin = "round"; x.lineWidth = 9; x.strokeStyle = "rgba(0,0,0,.82)"; x.strokeText(text, 8, 34); x.fillStyle = color; x.fillText(text, 8, 34);
+    let w = x.measureText(text).width; if (title) { x.font = UNDER; w = Math.max(w, x.measureText(title).width); } w = Math.ceil(w) + 16;
+    return sheet("n|" + text + "|" + color + (title ? "|" + title : ""), w, title ? 102 : 64, function (x) {
+      const line = function (s, y, font, c) { x.font = font; x.strokeText(s, w / 2, y); x.fillStyle = c; x.fillText(s, w / 2, y); };
+      x.textAlign = "center"; x.textBaseline = "middle"; x.lineJoin = "round"; x.lineWidth = 9; x.strokeStyle = "rgba(0,0,0,.82)"; line(text, 34, FONT, color); if (title) line(title, 78, UNDER, "#d9dee8");
     });
   }
   const loudSheet = function (n) {             // n waves, 0..3
@@ -80,9 +83,11 @@
     const d = at && cam ? Math.hypot(at.x - cam.position.x, at.y + 1.8 - cam.position.y, at.z - cam.position.z) : 1e9;
     const show = !!root && !R.loading && !R.dead && d < TAG_FAR;
     if (!show) { if (R.tag) R.tag.visible = R.sign.visible = false; return; }
+    const title = CBZ.givenTitle ? CBZ.givenTitle.of(R.id) : ""; if (R.tag && R.tagT !== title) dropTag(R);
     if (!R.tag) {
+      R.tagT = title;
       const mk = function (m, order) { const s = new THREE.Sprite(m); s.renderOrder = order; s.name = "player name"; s.raycast = function () {}; return s; };
-      R.tag = mk(nameSheet(net.cleanName(R.name), "#ffffff"), 5); R.tag.center.set(0.5, 0);
+      R.tag = mk(nameSheet(net.cleanName(R.name), "#ffffff", title), 5); R.tag.center.set(0.5, 0);
       R.sign = mk(loudSheet(0), 5); R.tagH = null;
     }
     if (R.tag.parent !== root) { root.add(R.tag); root.add(R.sign); }
@@ -90,7 +95,7 @@
     const dims = R.driving && R.carVis && (R.fly ? R.carVis.userData.aircraftDims : R.carVis.userData.vehicleDims);
     const want = R.driving ? (dims && dims.height || 1.55) + 0.25 : (CBZ.charHeadY ? CBZ.charHeadY(R.ch) : 1.97) - (R.crouch ? 0.45 : 0) + 0.03;
     R.tagH = R.tagH === null ? want : R.tagH + (want - R.tagH) * Math.min(1, dt * 10);
-    const h = 0.052 * Math.max(4, Math.min(30, d)) * (cam.fov < 60 ? cam.fov / 60 : 1), w = h * R.tag.material.userData.wide;       // (a scope does not blow it up)
+    const h = 0.052 * Math.max(4, Math.min(30, d)) * (cam.fov < 60 ? cam.fov / 60 : 1) * (R.tagT ? 1.6 : 1), w = h * R.tag.material.userData.wide;       // (a scope does not blow it up)
     R.tag.scale.set(w, h, 1); R.tag.position.set(at.x, at.y + R.tagH, at.z);
     R.headY = R.tagH + h - 0.24;            // (what he says stands over his name: systems/speech.js)
     // (it falls slower than it rises, or it would flicker between two syllables)
@@ -98,7 +103,7 @@
     R.sign.visible = R.loud > 0.02; R.tag.visible = true;
     if (R.sign.visible) {
       R.sign.material = loudSheet(R.loud > 0.72 ? 3 : R.loud > 0.45 ? 2 : R.loud > 0.18 ? 1 : 0);
-      const sw = h * R.sign.material.userData.wide; R.sign.scale.set(sw, h, 1); R.sign.position.copy(R.tag.position); R.sign.center.set(-(w / 2) / sw, 0);
+      const sh = h / (R.tagT ? 1.6 : 1), sw = sh * R.sign.material.userData.wide; R.sign.scale.set(sw, sh, 1); R.sign.position.copy(R.tag.position); R.sign.center.set(-(w / 2) / sw, 0);
     }
   }
   function dropTag(R) { for (const s of [R.tag, R.sign]) if (s && s.parent) s.parent.remove(s); if (R.tag) { const m = R.tag.material; m.map.dispose(); m.dispose(); for (const [k, v] of sheets) if (v === m) sheets.delete(k); } R.tag = R.sign = null; }

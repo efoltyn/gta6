@@ -3760,6 +3760,11 @@
         }
       }
     }
+    // a house you have seen guarded; whose it is once you know (city/gangmansion.js)
+    for (const h of CBZ.gangMansion ? CBZ.gangMansion.known() : []) {
+      const mx = p.x(h.x), mz = p.z(h.z); drawIcon(ctx, mx, mz, "home", { size: 8, color: h.whose ? hex6(h.gang.color) : "#aeb6c2", tier: true }); stats.icons++;
+      pickAdd(mx, mz, 10, "home", h.whose ? (h.gang.bossName || "The boss") + "'s house" : "Guarded house", h.whose ? h.gang.name || "" : h.address || h.name || "", h.x, h.z);
+    }
   }
 
   // ---- THE RACKET MAP (city/racket.js, feature-detected) ------------------
