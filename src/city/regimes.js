@@ -456,6 +456,7 @@
   if (CBZ.onNewDay) {
     CBZ.onNewDay(function (day) {
       if (!CBZ.polity) return;
+      if (CBZ.worldIsMine && !CBZ.worldIsMine()) return;      // (net/netnation.js: the host's world has the clock)
       const countries = CBZ.polity.list("country");
       for (let i = 0; i < countries.length; i++) {
         try { tickCountry(countries[i], day); } catch (e) { try { console.error("[regimes] tick failed", countries[i].id, e); } catch (e2) {} }

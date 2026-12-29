@@ -705,6 +705,7 @@
     if (rec && cabinState.rec !== rec) return false;
     return true;
   };
+  CBZ.cityCabinAircraft = function () { return CBZ.cityCabinAboard() ? cabinState.rec : null; };
   // Where in it: metres along (nose +) and across
   CBZ.cityCabinPlace = function (rec) { rec = rec || cabinState.rec; const P = CBZ.player, c = rec && rec.group && rec.group.userData.cabin; if (!c || !c.walk) return null; const l = cabinState.inside && cabinState.rec === rec && cabinState.l || cabinLocal(rec, P.pos.x, P.pos.z); return { x: l.x, z: l.z, deck: l.x > c.walk.wall }; };
   // Where the flight deck is, in world space, for a caller that needs to walk

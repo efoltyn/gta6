@@ -4517,7 +4517,9 @@
       if (c._arresting) { c.sees = true; c.curTarget = null; c.npcTarget = null; c.speed = 0; c.rage = null; continue; }
       // ---- TAKING SOMEBODY IN (city/custody.js): the cuffs, the pat-down, the
       // walk to the unit. Custody walks and animates him until it hands him back
-      if (c._custodyJob) { c.sees = false; c.curTarget = null; c.npcTarget = null; c.rage = null; continue; }
+      // His own detail can also take him into custody. Leave him free
+      // to resist until he surrenders or the arrest team has control.
+      if (c._custodyJob || c.restraint || (c._custody && (c.surrender || c.controlled || c._custody.state !== "taken"))) { c.sees = false; c.curTarget = null; c.npcTarget = null; c.rage = null; continue; }
       // ---- AT A CAR DOOR (city/pullout.js): the door beats have his body
       // until whoever was in that seat is out on the pavement
       if (c._pulling) { c.sees = true; c.speed = 0; c.rage = null; continue; }
@@ -5493,14 +5495,15 @@
     if (CBZ.actorAimAt) CBZ.actorAimAt(c, tgt);
     // the gun comes onto him before the trigger breaks (actorweapons.js)
     if (CBZ.actorOnMark && !CBZ.actorOnMark(c, tgt, dt)) { c.shootCD = Math.max(c.shootCD || 0, 0.05); return false; }
-    const from = CBZ.actorMuzzle ? CBZ.actorMuzzle(c, tmp) : { x: c.pos.x, y: 1.4, z: c.pos.z };
+    const from = CBZ.actorMuzzle ? CBZ.actorMuzzle(c, tmp) : { x: c.pos.x, y: (c.pos.y || 0) + 1.4, z: c.pos.z };
     // FINAL line-of-fire gate from the CHEST, not the muzzle tip: a cop pressed
     // against a facade can poke the barrel INSIDE/THROUGH the 0.4 wall box, and a
     // ray born inside a FrontSide box sees no faces (the filmed shot-through-wall
     // bug). The chest centre is collider-guaranteed outside walls; the muzzle
     // stays the tracer/flash origin only.
-    const ty = tgt.isPlayer ? 1.55 : 1.3;
-    if (CBZ.clearLineOfFire && !CBZ.clearLineOfFire(c.pos.x, (c.pos.y || 0) + 1.4, c.pos.z, tgt.pos.x, ty, tgt.pos.z)) {
+    const aimPoint = { x: tgt.pos.x, y: (tgt.pos.y || 0) + 1.3, z: tgt.pos.z };
+    if (tgt.isPlayer && !tgt.netHurt) CBZ.playerTorsoPoint?.(aimPoint);
+    if (CBZ.clearLineOfFire && !CBZ.clearLineOfFire(c.pos.x, (c.pos.y || 0) + 1.4, c.pos.z, aimPoint.x, aimPoint.y, aimPoint.z)) {
       c.sees = false; c.lostT = (c.lostT || 0) + 0.25;   // treat as a momentary loss → flank/reposition
       return false;
     }
@@ -5510,7 +5513,7 @@
       : Math.max(0.18, 0.85 - dist * 0.02 - (tgt.isPlayer && CBZ.player.sprint ? 0.18 : 0));
     const hitRoll = rng() < hitP * (tgt.isPlayer && !tgt.netKind ? clean(c, dist) : 1) && (!tgt.isPlayer || !!tgt.netKind || fireTurn(c));
     const cw = c.weapon || (c.swat ? "smg" : "sidearm");
-    if (CBZ.tracer) CBZ.tracer(from, { x: tgt.pos.x, y: ty, z: tgt.pos.z }, { muzzleScale: c.swat ? 1.15 : 0.95, hit: hitRoll, shooter: c, weapon: cw, targetActor: tgt.isPlayer ? CBZ.player : tgt });
+    if (CBZ.tracer) CBZ.tracer(from, aimPoint, { muzzleScale: c.swat ? 1.15 : 0.95, hit: hitRoll, shooter: c, weapon: cw, targetActor: tgt.isPlayer ? CBZ.player : tgt });
     // distance to the LISTENER (the player), not to the cop's target
     if (CBZ.gunVoice) CBZ.gunVoice(cw, CBZ.player ? Math.hypot(c.pos.x - CBZ.player.pos.x, c.pos.z - CBZ.player.pos.z) : 0, c.pos.x, c.pos.z);
     else if (CBZ.sfx) CBZ.sfx("report");
@@ -5526,10 +5529,10 @@
     if (tgt.isPlayer) {
       // a REMOTE player (multiplayer): the wound travels over the wire and is
       // applied by the victim's own client
-      if (tgt.netHurt) { tgt.netHurt(dmg, c.pos.x, c.pos.z, "gunned down by police", {by:c,origin:from,at:{x:tgt.pos.x,y:ty,z:tgt.pos.z},wkey:cw}); return true; }
+      if (tgt.netHurt) { tgt.netHurt(dmg, c.pos.x, c.pos.z, "gunned down by police", {by:c,origin:from,at:aimPoint,wkey:cw}); return true; }
       // pass the cop ACTOR so death.js can spectate them; cityHurtPlayer derives
       // the "a SWAT officer" / "the police" display name from it (killfeed + title).
-      if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(dmg, c.pos.x, c.pos.z, "gunned down by police", rng() < 0.012, c, false, {kind:"bullet",origin:from,impact:{x:tgt.pos.x,y:ty,z:tgt.pos.z},wkey:cw});
+      if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(dmg, c.pos.x, c.pos.z, "gunned down by police", rng() < 0.012, c, false, {kind:"bullet",origin:from,point:aimPoint,wkey:cw});
     } else {
       tgt.hp -= dmg;
       _copWP.x = tgt.pos.x; _copWP.y = (tgt.pos.y || 0) + 1.0 + rng() * 0.6; _copWP.z = tgt.pos.z;

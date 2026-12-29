@@ -736,7 +736,7 @@
   function isTycoon(p) { return !!(p && p._milli && !p.dead && !isChildPed(p)); }
 
   function shakeDown(p, ctx) {
-    if (!isTycoon(p)) return;
+    if (!isTycoon(p) || CBZ.cityPocketsBlocked?.(p)) return;
     if (p._milliShaken) { note((p.name || "They") + " has nothing left to give.", 1.8); return; }
     const PA = CBZ.city && CBZ.city.playerActor;
     const rec = M.tycoons.find((r) => r.ped === p);
@@ -774,7 +774,7 @@
     const I = CBZ.interactions; if (!I || !I.register) return;
     // GUNPOINT-only: demand a tycoon's fortune (huge score, big heat).
     I.register("ped:civ", {
-      id: "milli-shakedown", slot: "i", prio: 80, bad: true, needsGunDrawn: true,
+      id: "milli-shakedown", needsPockets: true, slot: "i", prio: 80, bad: true, needsGunDrawn: true,
       canShow: (p) => isTycoon(p) && !p._milliShaken,
       label: (p) => "Shake down " + money(p._milliBag || 0),
       onSelect: shakeDown,

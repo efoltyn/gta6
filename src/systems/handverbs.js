@@ -212,6 +212,9 @@
   const col = () => !!(CBZ.game && CBZ.game.mode === "city");
   const over = {};      // (who had more words than there is room for: the likeliest stood there. tools read it: handVerbs.over())
   function columnOf(M, pins, rows) {
+    // Match the fourth key on a full Security page. A smaller final
+    // button keeps the three commands in their usual positions.
+    if (M.o.security && M.set.length === 4) rows = 4;
     const off = M.o.off || OFF_NONE, all = M.set.filter((v) => !off[v.id]), mine = {}, P = ((all.forEach((v) => { mine[String(v.label).replace(/<[^>]+>/g, "")] = 1; }), pins) || []).filter((v) => !mine[String(v.label).replace(/<[^>]+>/g, "")]).slice(0, all.length ? Math.min(1, Math.max(0, rows - all.length)) : rows);
     if (all.length > rows) over[(M.o.name || "") + ": " + all.map((v) => String(v.label).replace(/<[^>]+>/g, "")).join(" | ")] = 1;
     const L = all.slice(0, rows - P.length);
@@ -239,7 +242,7 @@
       // column-reverse: the last child sits on top, so the name rides above
       // the buttons (none in the water: the swim verb has no person)
       el.innerHTML = set.map((v, i) =>
-        '<button class="svbtn' + (off[v.id] ? " off" : "") + '" type="button" data-i="' + i + '">' + v.label + "</button>").join("") +
+        '<button class="svbtn' + (o.security && i === 3 ? " more" : "") + (off[v.id] ? " off" : "") + '" type="button" data-i="' + i + '">' + v.label + "</button>").join("") +
         (nm ? '<div class="sv-who"></div>' : "");
       if (nm) el.querySelector(".sv-who").textContent = nm;
       el.classList.toggle("swim", swim); el.classList.toggle("wc", wc);

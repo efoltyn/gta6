@@ -220,7 +220,7 @@
   function allRecs() {
     if (!CBZ.polity || !CBZ.polity.list) return [];
     return [].concat(CBZ.polity.list("city"), CBZ.polity.list("state"),
-      CBZ.polity.list("federal"), CBZ.polity.list("country"));
+      CBZ.polity.list("federal"), CBZ.polity.list("senate"), CBZ.polity.list("country"));
   }
   // THE LADDER LIVES IN ONE FILE. officials.js exports titleFor() and that
   // is the one declaration; the hand-typed kind->title branches this file

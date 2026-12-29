@@ -958,6 +958,8 @@
     emit("phone-call", { text: "Call with " + CONV.name + ": " + ch.label, with: CONV.id, choice: choiceId, ok: !!(r && r.ok) });
     return { ok: !!(r && r.ok), line: line, result: r };
   }
+  // he answers something that was not on the list (city/sayline.js): the line stays open, and his question may have answers of its own
+  function reply(line, choices) { if (!CONV || CONV.state !== "talk") return false; line = clean(line); CONV.reply = line; CONV.idleEnd = 0; if (choices) { CONV.line = line; CONV.choices = CONV.callbackChoices = choices; } speak(line); return true; }
   // hanging up before you answered him: what he wanted still stands
   function hangup() {
     if (!CONV) return false;
@@ -2332,7 +2334,7 @@
     pending: function (id) { const p = pendingFor(id); return p ? { line: p.line, choices: p.choices.map(function (c) { return c.label; }) } : null; },
     recents: function () { return LOG.filter(function (e) { return e.dir === "missed" || e.dir === "text"; }).reverse().map(function (e) { return { name: e.name, text: e.text, kind: e.dir }; }); },
     contacts: contacts, canInvite, inmates, visitInmate, jailTargets, orderArrest,
-    call: call, callPolice: dialPolice, choose: choose, hangup: hangup, conv: publicConv,
+    call: call, callPolice: dialPolice, choose: choose, hangup: hangup, conv: publicConv, reply: reply,
     ring: ring, ringing: ringing, answer: answer, decline: decline,
     unread: function () { const H = CBZ.holler, h = H ? H.unread().total : 0; return { news: UNREAD.news, calls: UNREAD.calls, social: h, total: UNREAD.news + UNREAD.calls + h + (RINGING ? 1 : 0) }; },
     // the country, for whoever posts about it (city/holler.js)

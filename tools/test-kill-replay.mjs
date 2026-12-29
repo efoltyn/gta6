@@ -127,6 +127,13 @@ for(let i=0;i<12&&!P.dead;i++)fireAtPlayer();
 assert.equal(R.state()?.kind,"Bullet");
 for(let i=0;i<150;i++)live(1);
 assert.ok(R.state().left>0&&R.state().left<R.state().total);
+const bulletScene=C.scene.getObjectByName("Fatal shot replay");
+assert.equal(bulletScene.children.filter(m=>m.renderOrder>=58).length,0);
+const tail=bulletScene.children.flatMap(c=>c.children).find(c=>c.geometry?.type==="ConeGeometry" && c.parent.parent===bulletScene && c.material?.opacity===.48);
+assert.ok(tail && tail.material.depthTest && tail.scale.z<=.55 && tail.parent.visible);
+for(let i=0;i<450&&R.state().left>0;i++)live(1);
+assert.equal(tail.parent.visible,false);
+assert.ok(R.state().position.distanceTo(shot.point)<.0001);
 toCard();assert.ok(/^Vera West/.test(words()),words());assert.ok(/\b23 m|\b22 m/.test(words()),words());G.print("card:",words());
 // watch him as he is now, and back to the last picture when he is gone
 assert.notEqual(button("Watch").style.display,"none");button("Watch").click();live(30);

@@ -710,8 +710,10 @@
     applyFork(id);
     if (f.onJoin) { try { f.onJoin(api, f); } catch (e) {} }
     const name = serviceName(id);
-    big("JOINED · " + String(name).toUpperCase());
-    fnote(f, "You're a " + rankName(id, playerRank(id)) + " in the " + name + ".", 3.2);
+    if (!opts.quiet) {
+      big("JOINED · " + String(name).toUpperCase());
+      fnote(f, "You're a " + rankName(id, playerRank(id)) + " in " + (/^the /i.test(name) ? "" : "the ") + name + ".", 3.2);
+    }
     CBZ.cityWorldMarkDirty?.();
     if (CBZ.cityRankEvent) CBZ.cityRankEvent("faction-joined", { faction: id, how: how });
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();

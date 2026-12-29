@@ -106,7 +106,7 @@
   let acc=0,quick=0,WAS=null;
   if(C.onUpdate)C.onUpdate(48.35,dt=>{
     if(g.mode!=="city"||g.state&&g.state!=="playing"||!C.player||!C.player.pos)return;const w=g.cityWorld||null;if(w!==WAS){WAS=w;G.i=-1;G.men=[];G.out=[];G.him=null;for(const k in AT)delete AT[k];news();for(let i=1;i<Q.N;i++)half(i,mourns(i));}
-    if(!w)return;if((quick+=dt||0)>=.25){const d=quick;quick=0;if(G.out.length&&K())walk(d);}if((acc+=dt||0)<1)return;acc=0;ring();wars();
+    if(!w||C.worldIsMine&&!C.worldIsMine())return;if((quick+=dt||0)>=.25){const d=quick;quick=0;if(G.out.length&&K())walk(d);}if((acc+=dt||0)<1)return;acc=0;ring();wars();
     for(const t of F.towns||[]){const i=t.id,m=t.mayor;if(!i||!row(i))continue;if(m&&m.dead&&!m._slain){m._slain=true;if(F.mayors&&F.mayors[i]&&m.name===F.mayors[i][0]&&!(F.taken.now&&F.taken.now.i===i)&&!(Q.yours(i)&&row(i).over==null))killed(i,m);}
       if(row(i).slain){follows(i);comesOut(i);half(i,mourns(i));}}
   });

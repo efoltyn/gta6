@@ -678,7 +678,9 @@
       : (opts.stake != null ? !!opts.stake
         : (isPlayerFamily(ped) || ped === g.cityPartner || !!(opts.vessel && (opts.vessel.player || opts.vessel.owned))));
 
-    bindHands(ped, byPlayer);
+    // No player-held captive can enter the ledger on a failed restraint.
+    // With empty pockets the release below still uses the ordinary buyout.
+    if (!bindHands(ped, byPlayer) && byPlayer) return null;
     if (ped.restraint) ped.restraint.by = byPlayer ? "player" : (crew ? crew.id : "crew");
 
     const px = num(ped.pos && ped.pos.x, 0), pz = num(ped.pos && ped.pos.z, 0);
@@ -1132,7 +1134,8 @@
         return;
       }
       // A real demand, on the real ladder, with the real chain behind it.
-      g.cityHostage = null; ped.hostage = false;
+      // cuff() clears the hostage on success. Leave the active grip intact
+      // until then so the ordinary release still has somebody to release.
       const h = take(ped, { by: "player" });
       if (!h) return orig.apply(this, arguments);
       return;

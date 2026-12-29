@@ -433,7 +433,7 @@
   // The host makes remote players REAL to the NPC world beyond bullets:
   //  - a remote driver's car mows down peds in its path (their car isn't in
   //    our collision sim, so do the one check that matters: fast car vs body)
-  //  - a remote player holding a gun out makes nearby unarmed peds surrender
+  //  - a remote player holding someone in their sights can make them surrender
   //    (the same hands-up read the local player gets)
   function hostRemoteInteractions() {
     if (!CBZ.netRemoteList) return;
@@ -465,18 +465,8 @@
           }
         }
       }
-      // ---- gunpoint: hands up for a remote's drawn gun ----
-      if (!R.driving && R.aim && R.armed && R.group && CBZ.cityMarkGunpoint) {
-        const h = R.group.rotation.y;
-        const fx = -Math.sin(h), fz = -Math.cos(h);
-        for (const p of CBZ.cityPeds || []) {
-          if (p.dead || p.vendor) continue;
-          const dx = p.pos.x - R.pos.x, dz = p.pos.z - R.pos.z;
-          const d = Math.hypot(dx, dz);
-          if (d > 7 || d < 0.4) continue;
-          if ((dx / d) * fx + (dz / d) * fz > 0.6) CBZ.cityMarkGunpoint(p, 1.0);
-        }
-      }
+      // As with local aim, the muzzle covers one visible person, after a dwell.
+      if (R.aim || R._gunpointFocus) CBZ.cityRemoteGunpoint?.(R);
     }
   }
 
@@ -552,6 +542,7 @@
     let a = null;
     for (const e of list || []) if (e.nid === m.nid) { a = e; break; }
     if (!a || a.dead) return;
+    if (R && !m.melee) R._gunfireUntil = (CBZ.now || 0) + 600;
     if (!m.melee && !m.nl && Array.isArray(m.p) && a.group && CBZ.bodyWound) try { net.woundFrom = m.id; CBZ.bodyWound(a, net.offBody(a, m.p), { cal: m.c, head: !!m.head, wkey: m.k, fromX: fx, fromZ: fz, exact: true }); } catch (e) {} finally { net.woundFrom = 0; }
     if (m.k === "cop") {
       if (CBZ.cityHurtCop) CBZ.cityHurtCop(a, m.dmg, { byPlayer:false, attacker:R, fromX: fx, fromZ: fz, sheet: true });      // (his own machine met the shield)
@@ -574,8 +565,8 @@
       } else {
         CBZ.body && CBZ.body.hit && CBZ.body.hit(a, { fromX: fx, fromZ: fz, force: m.melee ? 5 : (m.head ? 6.5 : 4.5), knockdown: m.melee && Math.random() < 0.3 ? 1 : 0 });
         const B = (CBZ.CITY && CBZ.CITY.aggro) || {};
-        if (!a.rage && R) {
-          if (a.armed || a.aggr >= (B.bold || 0.5)) { a.rage = R; a.state = "fight"; a.alarmed = Math.max(a.alarmed || 0, 6); }
+        if ((m.melee || !CBZ.citySurvivedShot?.(a, fx, fz)) && !a.rage && R) {
+          if (a.armed || a._holster || a.aggr >= (B.bold || 0.5)) { a.rage = R; a.state = "fight"; a.alarmed = Math.max(a.alarmed || 0, 6); }
           else { a.state = "flee"; a.alarmed = Math.max(a.alarmed || 0, 6); }
         }
       }

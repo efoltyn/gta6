@@ -2940,6 +2940,7 @@
   }
   function bellyLand(craft, sink) {
     const v = Math.hypot(craft.vx || 0, craft.vz || 0), rotor = craft.kind === "heli", hook = craft.group.userData.cabin && craft.group.userData.cabin.passengerCabin;
+    CBZ.killReplay?.airImpact(craft, craft.pos, true);
     const S = CBZ.airBreak.crash(craft.group, { x: craft.pos.x, y: craft.pos.y, z: craft.pos.z, vx: craft.vx, vy: -sink, vz: craft.vz, kind: rotor ? "flat" : "belly", yaw: craft.modelYawOffset, byPlayer: true });
     if (!S) return false;
     S.carry = craft.group;                                // (whoever sits in the back slides along)
@@ -2988,6 +2989,7 @@
     const x = impact && impact.x != null ? impact.x : craft.pos.x;
     const y = impact && impact.y != null ? impact.y : craft.pos.y;
     const z = impact && impact.z != null ? impact.z : craft.pos.z;
+    CBZ.killReplay?.airImpact(craft, {x, y, z}, water === "ditch");
     const heavy = craft.airClass === "airliner";
     // WHAT WAS HIT is the building at the contact point, not the collider the
     // sweep met first: a tower is storey-high wall pieces and 1.3 m slabs, and

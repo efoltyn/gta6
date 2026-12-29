@@ -759,6 +759,7 @@
   //  tick (this file loads last in the P-wave block — see header).
   // ============================================================
   function dailyTick(day) {
+    if (CBZ.worldIsMine && !CBZ.worldIsMine()) return;      // (net/netnation.js: the host's world has the clock)
     ensureAllSeeded();
     tickUpkeepAll();
     const S = state();

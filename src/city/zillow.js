@@ -1216,7 +1216,8 @@
     for (const rec of r.listings) {
       if (!isOwned(rec)) continue;
       const v = mval(rec);
-      const tax = Math.max(0, Math.round(v * TAX_PER_TICK));
+      // (the rate is the country's it stands in; whoever has an exemption there pays none: city/laws.js)
+      const tax = Math.max(0, Math.round(v * TAX_PER_TICK * (CBZ.laws && rec.lot ? CBZ.laws.taxK(rec.lot.cx || 0, rec.lot.cz || 0) : 1)));
       const m = mortgageOf(rec);
       // Self-contained mortgages amortize HERE. Bank-backed loans (viaBank) are
       // serviced by bank.js's own tick (it accrues + auto-pays against
@@ -1328,7 +1329,15 @@
     return true;
   }
 
+  // a deed that changes hands without a price: given away, or got in a deal (city/terms.js). What is owed on it goes with it
+  function deed(lot, yours) {
+    const rec = recForLot(lot); if (!rec || isOwned(rec) === !!yours) return !!rec; const h = homeObj(rec);
+    if (yours) { ownedSet()[rec.id] = true; if (h) h.owned = true; rec.ownerId = "player"; rec.boughtAt = 0; }
+    else { delete ownedSet()[rec.id]; delete mortgages()[rec.id]; delete tenants()[rec.id]; rec.ownerId = rec.initialOwnerId; rec.boughtAt = 0; if (h) { h.owned = false; if (isPenthouseHome(h)) { g.cityOwnsPenthouse = false; g.cityOwnsHeli = false; g.cityOwnsHangar = false; } } if (isHome(rec)) { g.cityHome = null; g.citySpawnPoint = null; } }
+    persist(); if (CBZ.cityHudDirty) CBZ.cityHudDirty(); return true;
+  }
   CBZ.cityZillow = {
+    deed: deed,
     buy, finance: financeBuy, rent, sell, setHome, seize, rankings, playerEmpire,
     ownsLot: CBZ.cityOwnsLot, listings: () => reg() && reg().listings, portfolioValue,
     landLots: () => (reg() && reg().landLots) || [],

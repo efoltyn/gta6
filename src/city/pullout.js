@@ -270,7 +270,7 @@
     const V = B.pullSpec(car, seat, actor, job.hooks);
     if (!V) { end(job, "nospec"); return null; }
     const occupant = PO.occupantOf(car, seat);
-    if (occupant && !occupant.dead) { V.pull = job; job.spec = V; }
+    if (occupant) { V.pull = job; job.spec = V; }
     let ok = false;
     try { ok = !!M.board(actor, V, { pullOnly: !job.take, walkMax: K.REACH + 2 }); } catch (e) { ok = false; }
     if (!ok) { end(job, "nostart"); return null; }
@@ -435,6 +435,7 @@
     }
     if (job.victimPlayer && job.victims[0]) job.victims[0]._pulledOut = false;
     const M = MV();
+    if (job.dragBody) { job.dragBody(job.t, true); job.dragBody = null; }
     if (job.spec?.grip) { job.spec.grip.release?.(); job.spec.grip = null; }
     job.spec = null;
     if (outcome !== "done" && outcome !== "closed" && M && M.carBeat && M.carBeat(job.actor) && M.carAbort) {
@@ -552,7 +553,8 @@
         continue;
       }
       if (job.phase === "drag") {
-        let still = false;
+        let still = job.dragBody && job.dragBody(job.t);
+        if (!still) job.dragBody = null;
         for (let k = 0; k < job.victims.length; k++) {
           const v = job.victims[k];
           if (v && M?.carBeat?.(v)) still = true;

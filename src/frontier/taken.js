@@ -158,7 +158,7 @@
       if(!r||!s||!r.gov||!m||m.name===r.gov[0]&&!m._stale||T.now&&T.now.i===i||r.over!=null&&F.fell(i)&&!F.fell(i).seen&&day()<=F.fell(i).day+1&&far(s)<400)continue;
       const q=F.seatFront(i);q.y=F.height?Math.max(0,F.height(q.x,q.z)):0;if(!gone(m)&&(!unseen(m.pos)||m.name===r.gov[0])){if(m.name===r.gov[0])m._stale=false;continue;}if(!unseen(q)||far(q)>260&&!gone(m))continue;
       if(!gone(m)&&C.cityUnpostNpc)C.cityUnpostNpc(m);const p=C.cityFirstKit&&C.cityFirstKit.person(q,{k:"governor",seed:"governor:"+i+":"+r.gov[0],name:r.gov[0],gender:r.gov[1],outfit:"suit",aggr:.15,wealth:.85});if(!p)return;
-      p.job=(r.over!=null?"Governor of ":"Mayor of ")+short(i);p.nameKnown=true;p.frontierMayor=i;p._gov=true;t.mayor=p;E().free(p);if(F.renameVerb&&C.interactions&&C.interactions.registerFor)C.interactions.registerFor(p,F.renameVerb);return;}
+      p.job=(r.over!=null?"Governor of ":"Mayor of ")+short(i);p.nameKnown=true;p.frontierMayor=i;p._gov=true;t.mayor=p;E().free(p);return;}
   }
   // the street has an opinion, once in a while, near him
   let barkT=20;const BARK=[["Don't look at them.","That is not our flag.","Four in the morning they came. With lorries.","Say nothing. They write it down."],["We had a mayor. Now we have a governor.","The bread is the same. The flag isn't.","My brother went to the hills."]];
@@ -169,7 +169,7 @@
     if(g.mode!=="city"||g.state&&g.state!=="playing"||!E()||!pp())return;const w=g.cityWorld||null;if(w!==WAS){WAS=w;T.now=null;T.guards=null;names();news();}
     if((acc+=dt||0)<.2)return;const d=acc;acc=0;if(T.now)T.step(d);bark(d);if((slow+=d)<1)return;slow=0;
     for(let k=LEFT.length-1;k>=0;k--){const c=LEFT[k];if(!c||c.player||c.owned||c.stolen||c.dead)LEFT.splice(k,1);else if(far(c.pos)>150&&unseen(c.pos)){if(C.cityScrapCar)C.cityScrapCar(c);LEFT.splice(k,1);}}
-    if(!T.now)for(let i=1;i<Q.N;i++){const f=F.fell(i);if(!f||f.seen||!S[i])continue;if(day()>f.day+1){f.seen=true;if(f.how==="ask")T.decide("led",i,true);continue;}const q=far(S[i]);if(q<185&&q>40&&T.start(i))break;}
+    if(!T.now&&!(C.worldIsMine&&!C.worldIsMine()))for(let i=1;i<Q.N;i++){const f=F.fell(i);if(!f||f.seen||!S[i])continue;if(day()>f.day+1){f.seen=true;if(f.how==="ask")T.decide("led",i,true);continue;}const q=far(S[i]);if(q<185&&q>40&&T.start(i))break;}
     guards();chairs();
   });
 })(window.CBZ);

@@ -161,6 +161,7 @@ const CBZ = {
   colliders: [],
   platforms: [],
   economyMode() { return true; },
+  onThirdDriving(order, fn) { this.onUpdate(order, fn); },
   onUpdate(order, fn) { updates.push({ order, fn }); updates.sort((a, b) => a.order - b.order); },
   onAlways(order, fn) { always.push({ order, fn }); always.sort((a, b) => a.order - b.order); },
 };

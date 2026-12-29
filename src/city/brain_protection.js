@@ -853,14 +853,15 @@
     st.speed = t.speed || (pl && t._protSpeed) || 0;
     st.handsUp = !!(t.poseHandsUp || t.surrender);
     st.armed = pl ? !!(CBZ.cityHasGun && CBZ.cityHasGun()) : !!t.armed;
-    st.aiming = pl ? !!(CBZ.isAimingWeapon && CBZ.isAimingWeapon()) : !!(t.state === "fight" || t.rage);
+    const mark = pl && CBZ.isADS?.() && CBZ.aimedActor?.(120, true)?.actor;
+    st.aiming = pl ? !!mark && (mark === env.principal || mark === q || D.screen.includes(mark)) : !!(t.state === "fight" || t.rage);
     st.attacking = !!(t.rage && (t.rage === env.principal || t.rage._det));
     st.dist = tp ? hyp(tp.x, tp.z, D.px, D.pz) : 99;
     st.fled = st.dist > 40;
     st.complied = !st.armed;                  // the gun away is all the detail asks
     let r = null;
     try { r = DM.step(q, 0.25, st); } catch (e) { r = null; }
-    if (r && r.step === "act" && (r.act === "shoot" || st.armed) && env.engage && D.engagers.indexOf(q) < 0) {
+    if (r && r.step === "act" && (pl ? st.aiming || CBZ.cityLaw?.recentPlayerFire?.() : r.act === "shoot" || st.armed) && env.engage && D.engagers.indexOf(q) < 0) {
       D.engagers.push(q);
       try { env.engage(q, t); } catch (e) {}
     }

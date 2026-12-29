@@ -533,6 +533,8 @@
     }
     const x = opts.x != null ? opts.x : CBZ.player.pos.x;
     const z = opts.z != null ? opts.z : CBZ.player.pos.z;
+    // the police of this country have been told, or paid, to look away from you (city/laws.js)
+    if (CBZ.laws && amount > 0) amount = Math.max(1, Math.round(amount * CBZ.laws.seen(x, z)));
     // (the paper, the streets' nerves and the tally hear of it in the next frame: 20 to 30 ms of the frame of the act, looks/tour/sh)
     const act = { crime: (CRIME[opts.type] && CRIME[opts.type].label) || opts.type || "crime", type: opts.type || "", you: true, severity: amount, x, z, panic: Math.min(5, amount / 40) }, tell = function () { if (CBZ.cityEvent) CBZ.cityEvent("crime", act, { silent: true, noWanted: true }); };
     if (!(CBZ.impact && CBZ.impact.later && CBZ.impact.later("crime.event", tell))) tell();

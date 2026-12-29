@@ -1113,7 +1113,7 @@
       this._scareCD = this._scareT = this._queueAt = this._rigKeep = this._recHold = this._kneelTo = this._aidTo = this._hospAsk = this._byYou =
       this._koLooted = this._armorLoot = this._pickingUp = this._holstered = this._gunHidden = this._claimDesk = this._routSaid =
       this._glanceY = this._glanceNk = this._vendetta = this._swapWired = this._routT = this._hurtNext = this._coverGrace = this._covered =
-      this._gpSeen = this._laneT = this._noKey = this._cbCourage0 = this._cbStareNext = this._cbStareBackT = this._cbStareBX =
+      this._shotEscapeUntil = this._laneT = this._noKey = this._cbCourage0 = this._cbStareNext = this._cbStareBackT = this._cbStareBX =
       this._cbStareBZ = this._hireAggr = this._drewFor = this._cbzArc = this._cbzClaim = this._boardOwn = this._cbzSeat = this._cbzNoSeat =
       this._cbzTaking = this._cbzHeldBag = this._cbzDriving = this._vipTagText = this._vipTagMat = this._vipFit0 = this._lvlCol = this._benchT =
       this._benchBurned = this._endorseAsked = this._sqCovT = this._sqCov = this._sqRole = this._sqOwn = this._squadHold = this._sqWantCover =
@@ -2896,7 +2896,7 @@
     }
     CBZ.cityPeds.length = 0;
     _corpseClear();            // the roster is gone; so is every body on it
-    _coverList.length = 0;
+    _coverList.length = 0; gunpointFocus = gpPick.ped = null; gunpointTime = 0;
     CBZ.citySalvage?.clear();
     while (CBZ.cityDrops.length) removeDrop(CBZ.cityDrops.length - 1);
     if (CBZ.citySecurity) CBZ.citySecurity.length = 0;
@@ -4386,8 +4386,15 @@
   };
 
   // ---- rob / KO / kill (player-facing verbs reused by interact + combat) ----
+  // Traffic and gang drivers, promoted seat occupants and crew use different
+  // seat records. Extraction releases those records before the rig clears
+  // the door, so keep the pockets inaccessible through that last step too.
+  CBZ.cityPocketsBlocked = function (p) {
+    return !!(p && (p.inCar || p._occCar || p._cbzSeat || p._cbzArc ||
+      p.restraint?.state === "in_vehicle" || CBZ.moves?.carBeat?.(p)));
+  };
   CBZ.cityRobPed = function (ped) {
-    if (!ped || ped.dead || ped.robbed) return null;
+    if (!ped || ped.dead || ped.robbed || CBZ.cityPocketsBlocked(ped)) return null;
     const econ = CBZ.cityEcon;
     let got = ped.cash; ped.cash = 0;
     if (got > 0 && CBZ.city) CBZ.city.addCash(got);
@@ -5083,7 +5090,7 @@
   function lawfulSecurityAct(att, tgt) {
     if (!att || (att.kind !== "security" && !att._airMarshal) || !tgt) return false;
     if (att.mem === tgt && att.alarmed > 0) return true;
-    return tgt.isPlayer ? (g.wanted | 0) >= 1 : (tgt.npcWanted | 0) >= 1;
+    return tgt.netHurt ? CBZ.netWanted?.(tgt.netId) > 0 : tgt.isPlayer ? (g.wanted | 0) >= 1 : (tgt.npcWanted | 0) >= 1;
   }
 
   /* SHOTS FIRED IS THE CRIME, not only a round that lands. An NPC used to
@@ -5185,6 +5192,10 @@
       else if (!lawfulSecurityAct(att, tgt) && CBZ.cityNpcOffense) CBZ.cityNpcOffense(att, melee ? 22 : 40, melee ? "assault" : "shots-fired");
       return;
     }
+    if (tgt.armyUnit && CBZ.army?.shot) {
+      CBZ.army.shot(tgt, dmg, { head: false, point: impact }, { key: att.weapon || "melee" });
+      return;
+    }
     if (tgt.kind === "cop") {
       if (melee && CBZ.vitals) {
         // a fist on an officer is a daze, the same as on anybody (vitals):
@@ -5226,6 +5237,7 @@
       }
     }
     struck(att, tgt, tgt.dead || out === "ko" || out === "down" || (V && V.cuffable(tgt)));
+    if (!melee && tgt.hp > 0 && out !== "down") survivedShot(tgt, fx, fz);
     if (!V && tgt.hp <= 0) {
       CBZ.cityKillPed(tgt, { fromX: fx, fromZ: fz, attacker: att, byPlayer: false, force: melee ? 6 : 5, fling: melee ? 3 : 4 }, melee ? (blade ? "stabbed" : "beaten") : "shot");
     }
@@ -5259,6 +5271,7 @@
     if (CBZ.body && CBZ.body.hit && (fx !== ped.pos.x || fz !== ped.pos.z)) CBZ.body.hit(ped, { fromX: fx, fromZ: fz, dir: imp.dir, force: imp.force || 3 });
     if (att) struck(att, ped, false);
     else { ped.alarmed = Math.max(ped.alarmed || 0, 4); ped.fear = Math.min(10, (ped.fear || 0) + 2); }
+    if (imp.shot || imp.cause === "shot") survivedShot(ped, fx, fz);
     if (byP && CBZ.cityCrime) CBZ.cityCrime(50, { x: ped.pos.x, z: ped.pos.z, type: "assault" });
   };
   /* A STREET ROUND INTO A LIVING MAN (NPC or cop fire): CBZ.verbs.shot, the
@@ -5490,10 +5503,12 @@
     // brain (crew, rage, reprisal) routed here. The grappled state already
     // suppressed itself via attackCD; this covers cuffed/escorted/in_vehicle.
     if (att.attackCD > 0 || !tgt || tgt.dead || att.restraint) return;
+    if (att._order?.singleShot && (att._order.fired || att._order.target !== tgt || !att.armed || !(att.ammo > 0))) return;
+    if (tgt.netKind === "player" && (tgt.loading || tgt.driving || CBZ.netRemoteActor?.(tgt.netId) !== tgt)) return;
     const own = !att._order && CBZ.ownHouse ? CBZ.ownHouse(att, tgt) : "";      // (city/ownhouse.js: nobody of one house shoots at his own)
     if (colleagues(att, tgt) || own === "house" || (own && att.armed)) { if (att.mem === tgt) att.mem = null; if (att.rage === tgt) { att.rage = null; if (att.state === "fight") att.state = "idle"; } att.attackCD = 0.5; return; }
     // your hands are up: whoever carries the state's gun keeps it on you, silent (city/wayout.js)
-    if (tgt.isPlayer && CBZ.cityHandsUp && CBZ.cityHandsUp() && (stateMan(att) || att.kind === "security")) { if (att.armed && CBZ.actorAimAt) CBZ.actorAimAt(att, tgt); att.attackCD = 0.3; return; }
+    if (tgt.isPlayer && !tgt.netHurt && CBZ.cityHandsUp && CBZ.cityHandsUp() && (stateMan(att) || att.kind === "security")) { if (att.armed && CBZ.actorAimAt) CBZ.actorAimAt(att, tgt); att.attackCD = 0.3; return; }
     // AN ORDINARY MAN'S PISTOL STAYS ON HIS BELT in a quarrel: fear or blood, or fists (city/brain_city.js fistsOnly)
     if (att.armed && CBZ.cityBrain && CBZ.cityBrain.fistsOnly && CBZ.cityBrain.fistsOnly(att, tgt) && !att.rage) { att.attackCD = 0.4; return; }
     const dx = att.pos.x - tgt.pos.x, dz = att.pos.z - tgt.pos.z;
@@ -5554,6 +5569,8 @@
       if (shot && !shot.fire) { att.attackCD = Math.max(0.05, shot.cd); return; }   // still reacting
       att.attackCD = shot ? shot.cd : (prof.cd + rng() * prof.cspr);
       att.ammo--;
+      // Count the trigger pull, including a miss or a round stopped by glass.
+      if (att._order?.singleShot) att._order.fired = true;
       const to = { x: tgt.pos.x, y: ty, z: tgt.pos.z };
       // accuracy falls off with the TRUE 3D distance (a long, steep up-shot is hard;
       // a clean close line lands). LOS is already guaranteed above. The roll is
@@ -5563,7 +5580,7 @@
       let hit = shot ? (rng() < shot.hit) : (rng() < Math.max(0.15, 0.8 - d3 * 0.03));
       // (one count for everybody who is after you for your stars: a guard or a man of
       // the state's is not a third gun on top of the police's two. city/police.js)
-      if (hit && tgt.isPlayer && CBZ.cityFireTurn && (att.kind === "security" || stateMan(att))) hit = CBZ.cityFireTurn(att);
+      if (hit && tgt.isPlayer && !tgt.netHurt && CBZ.cityFireTurn && (att.kind === "security" || stateMan(att))) hit = CBZ.cityFireTurn(att);
       // The same pane that stops a player's round must stop the NPC's
       // tracer, target damage and any secondary hit behind it.
       const paneHit = {};
@@ -5577,7 +5594,7 @@
         to.z = from.z + t * (to.z - from.z);
         hit = false;
       }
-      if (CBZ.tracer) CBZ.tracer(from, to, { muzzleScale: 1.0, glassResolved: true, hit: held || hit, shooter: att, weapon: att.weapon, targetActor: held ? null : tgt.isPlayer ? CBZ.player : tgt });
+      if (CBZ.tracer) CBZ.tracer(from, to, { muzzleScale: 1.0, glassResolved: true, hit: held || hit, shooter: att, weapon: att.weapon, targetActor: held ? null : tgt.isPlayer && !tgt.netHurt ? CBZ.player : tgt });
       else if (CBZ.muzzleFlash) CBZ.muzzleFlash(from, {});
       // the shot SPEAKS its gun (AK bark vs pistol crack) and muffles with distance
       if (CBZ.gunVoice) CBZ.gunVoice(att.weapon, CBZ.player ? Math.hypot(from.x - CBZ.player.pos.x, from.z - CBZ.player.pos.z) : 0, from.x, from.z);
@@ -7208,6 +7225,8 @@
     if (ped.companion) { if (!ped.restraint) companionThink(ped, dt, active); return; }
     if (ped.dead || ped.ko > 0) return;
     if (ped.controlled) return;     // city/social.js drives companions/hostages/kidnap victims
+    // Keep the route chosen on impact through the next sliced brain updates.
+    if (ped._shotEscapeUntil > (CBZ.now || 0) && fleeing(ped)) return;
     // THE PERSON BEHIND THE COUNTER (a shop's vendor, a bank's teller, its
     // manager, its guard): city/keepers.js is his brain while he holds his
     // post — fear under a gun, cowering, the alarm, opening the vault. When
@@ -7225,6 +7244,10 @@
     const P = CBZ.player, px = P.pos.x, pz = P.pos.z;
     const ddx = ped.pos.x - px, ddz = ped.pos.z - pz, dpl = Math.hypot(ddx, ddz);
     const playerArmed = !!(CBZ.cityHasGun && CBZ.cityHasGun());
+    // Don't give a calm close target a conflicting "saw a gun" roll
+    // while the deliberate hold-up reaction is settling. A running civilian
+    // was already excluded and can never be pinned by this branch.
+    if (ped === gunpointFocus && !ped._covered && dpl < 5 && !ped.rage && !(ped.alarmed > 0)) return;
     const playerThreat = !P.dead && (((g.wanted | 0) >= 1 && playerArmed &&
       !(CBZ.cityDisguiseFriend && CBZ.cityDisguiseFriend(ped))) ||
       // YOUR FISTS ARE FOR THE MAN YOU ARE HITTING. A punch at somebody was a threat to
@@ -7302,7 +7325,7 @@
     // ---- if currently raging at someone, keep engaging until they're gone ----
     if (ped.rage) {
       if (ped.armed && !ped.rage.isPlayer && !ped._order && CBZ.vitals && CBZ.vitals.cuffable(ped.rage)) ped.rage = nextMark(ped, ped.rage) || ped.rage;
-      if (ped.rage.dead || (ped.rage.isPlayer && P.dead)) { ped.rage = null; }
+      if (ped.rage.dead || (ped.rage.isPlayer && !ped.rage.netHurt && P.dead)) { ped.rage = null; }
       // NOBODY WITHOUT A GUN WALKS AT A GUN (city/brain_city.js gunGate ->
       // CBZ.brain.threat): whatever set him raging, the brain decides whether
       // he may — a blade only close, while the gun reloads or points away.
@@ -7391,30 +7414,18 @@
       }
     }
 
-    // ---- GUNPOINT (reuses the jail's intimidate logic): if the player is
-    //      pointing a gun at this person, the meek SURRENDER (hands up, frozen,
-    //      robbable) and the bold/armed DRAW and fight back — a stand-off. ----
+    // The aim sweep has already resolved the crosshair and line of sight.
+    // A second camera cone here used to stop a runner even after being shot.
     if ((ped.surrenderT || 0) <= 0) {
       ped.surrender = false;
       if (ped.char) { ped.char.handsUp = false; ped.char.surrender = false; }
       if (ped.state === "surrender") ped.state = playerArmed && dpl < 11 ? "flee" : "walk";
     }
-    if (playerArmed && dpl < 9) {
-      const cy = CBZ.cam ? CBZ.cam.yaw : 0, fx = -Math.sin(cy), fz = -Math.cos(cy);
-      const m = dpl || 1, dot = ((px - ped.pos.x) / m) * -fx + ((pz - ped.pos.z) / m) * -fz; // player→ped vs facing
-      const aimedAtMe = (((ped.pos.x - px) / m) * fx + ((ped.pos.z - pz) / m) * fz) > 0.62;
-      if (aimedAtMe) {
-        if (ped.aggr < (B.crook || 0.72) || (!ped.armed && ped.aggr < (B.violent || 0.88))) {
-          markGunpoint(ped, 0.75);
-          return;
-        }
-        // bold + (usually armed): draw and fight back — a Mexican stand-off
-        const freshDraw = ped.state !== "fight";
-        ped.rage = CBZ.city.playerActor; ped.state = "fight";
-        if (freshDraw && CBZ.voice) CBZ.voice.react(ped, "aimedAt", { by: CBZ.city.playerActor, how: "draw" });
-        if (ped.gang && CBZ.cityGangProvoke) CBZ.cityGangProvoke(ped.gang, 0.4);
-        return;
-      }
+    if (ped.surrender && ped.surrenderT > 0) return;
+    if (ped === gunpointFocus && ped._covered && ped.armed && ped.aggr >= (B.crook || 0.72)) {
+      ped.rage = CBZ.city.playerActor; ped.state = "fight";
+      if (ped.gang && CBZ.cityGangProvoke) CBZ.cityGangProvoke(ped.gang, 0.4);
+      return;
     }
 
     // ---- SHOOT FIRST -------------------------------------------------------
@@ -7486,11 +7497,7 @@
       else { thx = px; thz = pz; }
       const foeIsPlayer = !!src && (src === CBZ.city.playerActor || src.isPlayer);
       const foeArmed = src ? (foeIsPlayer ? playerArmed : !!src.armed) : true;
-      let aiming = false;
-      if (foeIsPlayer && playerArmed && dpl < 12) {
-        const cy = CBZ.cam ? CBZ.cam.yaw : 0, m = dpl || 1;
-        aiming = (((ped.pos.x - px) / m) * -Math.sin(cy) + ((ped.pos.z - pz) / m) * -Math.cos(cy)) > 0.62;
-      }
+      const aiming = foeIsPlayer && playerArmed && ped === gunpointFocus && !!ped._covered;
       if (CBZ.cityBrain.threat(ped, src, thx, thz, foeArmed, aiming, src ? null : "panic")) return;
     }
 
@@ -8120,8 +8127,42 @@
     return true;
   }
 
-  function markGunpoint(ped, hold) {
-    if (!ped || ped.dead || ped.ko > 0 || ped.controlled) return false;
+  // When a bullet actually lands, even a frightened civilian understands
+  // that standing still is no protection. A second pellet extends the
+  // commitment without asking navigation to rebuild the same escape route.
+  function escaping(ped) {
+    const now = CBZ.now || 0;
+    return ped._shotEscapeUntil > now || (ped.state === "flee" &&
+      (ped._fleeTill > now || ped.speed > 1.5 || ped._scareUntil > now));
+  }
+  function survivedShot(ped, x, z) {
+    if (!ped || ped.dead || ped.ko > 0 || ped.restraint || ped._custody || ped._roomHeld ||
+        ped.controlled || ped._keepBusy || ped.inCar || ped._cbzSeat || ped._cbzArc || ped.rampage ||
+        ped._stormer || ped._order || ped._protUnit || ped._propLie || ped._propBed ||
+        ped.armed || ped._holster || ped.kind === "cop" || ped.kind === "security" ||
+        ped.kind === "military" || ped.organization === "military" || CBZ.vitals?.cuffable?.(ped)) return false;
+    const now = CBZ.now || 0;
+    const running = ped.state === "flee" && ped._fleeTill > now;
+    if (ped._npcAttached) CBZ.cityUnseat?.(ped, {state:"flee"});
+    else if (ped._propSeat || ped._deskAnchor) CBZ.propStand?.(ped);
+    if (ped.vendor || ped.staffPost) ped._keepFree = true;
+    if (ped === gunpointFocus) gunpointFocus = null;
+    ped._covered = false; ped._coverGrace = 0;
+    ped.surrender = false; ped.surrenderT = 0; ped.poseHandsUp = false; ped.poseAimBack = false;
+    if (ped.char) { ped.char.handsUp = false; ped.char.surrender = false; }
+    ped.rage = null; ped.pause = 0; ped.robbable = false; ped._faceHold = 0; ped.poseCower = 0;
+    ped._cbResp = null; ped._cbUntil = 0; ped._cbAfter = null;
+    ped.fear = Math.max(ped.fear || 0, 10); ped.alarmed = Math.max(ped.alarmed || 0, 6);
+    ped._scareChoice = "bolt";
+    ped._scareUntil = ped._shotEscapeUntil = now + 4500 + roleHash(ped, 0x5C07) * 1800;
+    if (!running) fleeFrom(ped, x, z);
+    ped._fleeTill = Math.max(ped._fleeTill, ped._shotEscapeUntil);
+    return true;
+  }
+  CBZ.citySurvivedShot = survivedShot;
+
+  function markGunpoint(ped, hold, source) {
+    if (!ped || ped.dead || ped.ko > 0 || ped.controlled || ped.restraint || escaping(ped)) return false;
     const B = A0();
     const boldEnough = ped.aggr >= (B.crook || 0.72) && (ped.armed || ped.aggr >= (B.violent || 0.88));
     if (ped.armed || boldEnough) return false;   // armed peds draw + aim back, never surrender
@@ -8141,12 +8182,13 @@
     ped.poseHandsUp = true; ped.poseAimBack = false;
     if (ped.char) ped.char.handsUp = true;
     if (ped.reportState) cancelReport(ped);
-    if (ped.group && CBZ.player && CBZ.player.pos && !ped._pointAt) {
-      const dx = CBZ.player.pos.x - ped.pos.x, dz = CBZ.player.pos.z - ped.pos.z;
+    const holder = source || CBZ.player;
+    if (ped.group && holder?.pos && !ped._pointAt) {
+      const dx = holder.pos.x - ped.pos.x, dz = holder.pos.z - ped.pos.z;
       if (dx * dx + dz * dz > 0.04) faceYaw(ped, Math.atan2(dx, dz), 1.0);
     }
     // "Okay! Okay!" — sometimes; the hands already said it
-    if (fresh && CBZ.voice && CBZ.city) CBZ.voice.react(ped, "aimedAt", { by: CBZ.city.playerActor || CBZ.player, how: "handsUp" });
+    if (fresh && CBZ.voice && CBZ.city) CBZ.voice.react(ped, "aimedAt", { by: source || CBZ.city.playerActor || CBZ.player, how: "handsUp" });
     return true;
   }
   CBZ.cityMarkGunpoint = markGunpoint;
@@ -8369,6 +8411,7 @@
     if (!a || a.dead || a.ko > 0 || a.isPlayer || a.controlled) return "hold";
     opts = opts || {};
     const now = (CBZ.now != null ? CBZ.now : (typeof performance !== "undefined" ? performance.now() : 0));
+    if (escaping(a)) return "bolt";
     if ((a._scareUntil || 0) > now) return a._scareChoice || "hold";
     const tp = threat && threat.pos;
     const dist = tp ? Math.hypot(a.pos.x - tp.x, a.pos.z - tp.z) : 99;
@@ -8377,8 +8420,9 @@
     if (a.kind === "cop" || a.kind === "security" || a.rampage) return "hold";
     if (a.armed && (!CBZ.citySizeUp || CBZ.citySizeUp(a, threat))) return "hold";
     a._scareUntil = now + 3400;
-    const attArmed = threat && (threat.isPlayer
-      ? !!(CBZ.cityHasGun && CBZ.cityHasGun()) : !!threat.armed);
+    const local = threat && (threat === CBZ.player || threat === CBZ.city?.playerActor);
+    const attArmed = threat && (local ? !!CBZ.cityHasGun?.() : !!threat.armed);
+    const aimed = attArmed && dist < 12 && (local ? a === gunpointFocus : !threat.isPlayer || threat.aim);
     // THE ANSWER IS THE BRAIN'S (threat.respond): distance, the gun, this
     // person's own nerve, and the panic around them (fed in as morale rattle
     // by brain_city — every bolt raises the field, so a stand empties as a
@@ -8388,12 +8432,12 @@
     if (CB && CB.adopt(a)) {
       if (opts.seat && CBZ.brain.morale) CBZ.brain.morale.rattle(a, 0.12);
       if (opts.bias && CBZ.brain.morale) CBZ.brain.morale.rattle(a, Math.max(0, opts.bias));
-      const r = CB.respond(a, threat || null, tp ? tp.x : a.pos.x, tp ? tp.z : a.pos.z, attArmed, attArmed && dist < 12, null);
+      const r = CB.respond(a, threat || null, tp ? tp.x : a.pos.x, tp ? tp.z : a.pos.z, attArmed, aimed, null);
       runs = r === "flee" || r === "cover";
     } else {
       runs = roleHash(a, 0x5CA7) < 0.16 + CBZ.cityPanicAt(a.pos.x, a.pos.z) * 0.34 + Math.min(0.44, dist * 0.028) - (attArmed && dist < 5.5 ? 0.38 : 0);
     }
-    if (!runs && attArmed && markGunpoint(a, 2.4)) {
+    if (!runs && aimed && markGunpoint(a, 2.4, threat)) {
       a._scareChoice = "freeze";
       return "freeze";
     }
@@ -8418,18 +8462,49 @@
   };
 
   // ============================================================
-  //  GUNPOINT SWEEP (every frame, cheap) — give the WHOLE near crowd the jail's
-  //  expressive HANDS-UP the instant the player points a gun at them, instead of
-  //  waiting for the time-sliced think() to come around (which lagged + only
-  //  surrendered ONE ped per pass). We do a cone test from the camera aim each
-  //  frame for peds in range and:
-  //    • meek/non-bold  → markGunpoint (hands up, frozen, robbable) — held while
-  //                       covered, then RELAXED a moment after you look away.
-  //    • bold + armed   → poseAimBack (gun arm levelled at you) for the stand-off,
-  //                       handled by reactions.js; their fight logic stays in think.
-  //  This sets the pose flags reactions.js consumes; the existing think() gunpoint
-  //  branch (surrender/fight decision) is preserved untouched.
+  // One deliberate hold-up. The actual aim ray chooses one body from the
+  // near grid. Check visibility only on the winner. The card, the sweep
+  // and slow brain updates must all agree about who has a gun on them.
   // ============================================================
+  let gunpointFocus = null, gunpointTime = 0;
+  const gpDir = new THREE.Vector3();
+  const gpPick = { ped: null, score: Infinity };
+  function gunpointCandidate(ped, p, origin, fx, fz, slope, reach) {
+    if (!ped || !ped.pos || ped.dead || ped.ko > 0 || ped.controlled || ped.restraint ||
+        ped.companion || ped._parked || ped.recruited || ped._custody || ped._turned ||
+        ped._inTrunk || ped._stormer || ped._order || ped._protUnit || escaping(ped)) return;
+    const b = ped.pos, dx = b.x-p.x, dz = b.z-p.z, d2 = dx*dx + dz*dz;
+    if (d2 > reach*reach || d2 < 0.16 || dx*fx + dz*fz <= 0) return;
+    const ox = b.x-origin.x, oz = b.z-origin.z, along = ox*fx + oz*fz;
+    const miss = Math.abs(ox*fz - oz*fx);
+    if (along <= 0 || miss > 0.44 + 0.04*along) return;
+    const y = (origin.y || 0) + (origin === p ? 1.45 : 0) + slope*along - (b.y || 0);
+    if (y < -0.15 || y > 2.05) return;
+    const score = along + miss*5;
+    if (score < gpPick.score) { gpPick.ped = ped; gpPick.score = score; }
+  }
+  function gunpointPick(p, origin, fx, fz, slope, reach, list, medics) {
+    gpPick.ped = null; gpPick.score = Infinity;
+    for (let i=0; list && i<list.length; i++) gunpointCandidate(list[i],p,origin,fx,fz,slope,reach);
+    for (let i=0; medics && i<medics.length; i++) gunpointCandidate(medics[i],p,origin,fx,fz,slope,reach);
+    const best = gpPick.ped, b = best?.pos;
+    if (!b || CBZ.vitals?.cuffable?.(best) ||
+        CBZ.clearLineOfFire?.(p.x, (p.y || 0)+1.45, p.z, b.x, (b.y || 0)+1.25, b.z) === false) return null;
+    return best;
+  }
+  function holdTime(p) { return 0.16 + 0.22 * roleHash(p, 0xA19); }
+  CBZ.cityGunpointTarget = () => gunpointFocus?._covered && !escaping(gunpointFocus) ? gunpointFocus : null;
+  // A remote body transmits its character heading (+Z), not camera yaw.
+  CBZ.cityRemoteGunpoint = function (r) {
+    const h = r.group?.rotation.y;
+    const mark = r.aim && !r.driving && !r.dead && !r.loading && r.armed && r.pos &&
+        !(r._gunfireUntil > (CBZ.now || 0)) && Number.isFinite(h) ?
+      gunpointPick(r.pos, r.pos, Math.sin(h), Math.cos(h), 0, 7, CBZ.cityPeds) : null;
+    const now = CBZ.now || 0;
+    if (r._gunpointFocus !== mark) { r._gunpointFocus = mark; r._gunpointSince = now; }
+    if (mark && now - r._gunpointSince >= holdTime(mark)*1000) markGunpoint(mark, 0.65, r);
+  };
+
   /* A GUN LEVELLED AT AN ARMED MAN BRINGS HIS OUT. "aimed-at" was a named
      draw reason in the gun discipline (systems/actorweapons.js) that nothing
      ever raised: the sweep squared him up (poseAimBack) while his gun stayed
@@ -8443,101 +8518,43 @@
     if (ped._holstered && ped.armed && CBZ.actorHolster) CBZ.actorHolster(ped, false);
     if (ped.armed && CBZ.gunDiscipline) CBZ.gunDiscipline.trigger(ped, "aimed-at");
   }
-  // ONE body's answer to the levelled gun. Shared by both routes below so the
-  // grid path cannot drift from the linear one.
-  function _gunpointOne(ped, dt, px, pz, fx, fz, B, P) {
-    if (!ped || ped.dead || ped.ko > 0 || ped.controlled || ped.companion || ped._parked || ped.recruited) return;
-    const dx = ped.pos.x - px, dz = ped.pos.z - pz, d2 = dx * dx + dz * dz;
-    if (d2 > 121) {                                  // out of 11m gunpoint range → relax
-      if (ped._covered) { _relaxGunpoint(ped, dt); }
-      return;
-    }
-    const d = Math.sqrt(d2) || 1;
-    const aimedAtMe = (dx / d) * fx + (dz / d) * fz > 0.66;   // ped inside the aim cone
-    if (aimedAtMe) {
-      ped._coverGrace = 0.6;                          // hold the pose for a beat after look-away
-      ped._covered = true;
-      _coverAdd(ped);                                 // so the relax pass can find it anywhere
-      // a keeper with his hands busy at your order (city/keepers.js: working
-      // the vault's timelock) stays covered, but nobody re-poses him
-      if (ped._keepBusy || ped._keepCalm) return;
-      // ANYONE holding a gun squares up and levels it BACK — a guy with a gun
-      // never throws his hands up. A fearless unarmed bruiser also stands his
-      // ground. Everyone else (unarmed, not fearless) throws their hands up.
-      // (an unarmed bruiser used to "stand his ground" here, squared up to a
-      // muzzle with empty hands; against a gun only a gun fights — the brain
-      // reads him through cityScare: bolt, or hands up)
-      const drawsBack = ped.armed || !!ped._holster;
-      if (drawsBack) {
-        const freshAim = !ped.poseAimBack;
-        drawOnAim(ped);
-        if (ped.state !== "fight") { ped.poseAimBack = true; ped.poseHandsUp = false; }
-        if (freshAim && CBZ.voice) CBZ.voice.react(ped, "aimedAt", { by: CBZ.city && CBZ.city.playerActor ? CBZ.city.playerActor : P, how: "draw" });
-      } else if (ped._npcAttached || ped._propSeat || ped._propBed || ped._propLie || ped._deskAnchor || ped.state === "sit" || ped.aggr >= (B.violent || 0.88)) {
-        // A HELD BODY GETS THE BRANCH, NOT THE FREEZE. Everyone in a seat used
-        // to land on markGunpoint alone, which is why a stadium, a gate lounge
-        // and an office floor all reacted to a levelled gun by sitting
-        // perfectly still: the freeze was the ONLY option a seated body had.
-        // cityScare decides freeze-vs-bolt from the read and, when it is bolt,
-        // is the one thing that can actually get them out of the chair.
-        CBZ.cityScare(ped, CBZ.city && CBZ.city.playerActor ? CBZ.city.playerActor : P, { seat: true });
-      } else {
-        // meek/scared: throw hands up + freeze. markGunpoint owns the full state.
-        // Each at his own moment: a start, a look at it, and then the hands.
-        if (!ped.surrender && (ped._aimT = (ped._aimT || 0) + dt) < 0.10 + 0.55 * roleHash(ped, 0xA19)) { ped.poseCower = Math.max(ped.poseCower || 0, 0.25); ped.pause = Math.max(ped.pause || 0, 0.3); ped.speed = 0; return; }
-        markGunpoint(ped, 0.4);
-      }
-    } else if (ped._covered) {
-      _relaxGunpoint(ped, dt);
-    }
+  function coverGunpoint(ped, P) {
+    ped._coverGrace = 0.45; ped._covered = true;
+    _coverAdd(ped);
+    if (ped._keepBusy || ped._keepCalm) return;
+    if (ped.armed || ped._holster) {
+      const freshAim = !ped.poseAimBack && ped.state !== "fight";
+      drawOnAim(ped);
+      if (ped.state !== "fight") { ped.poseAimBack = true; ped.poseHandsUp = false; }
+      if (freshAim && CBZ.voice) CBZ.voice.react(ped, "aimedAt", { by: CBZ.city?.playerActor || P, how: "draw" });
+    } else if (ped._npcAttached || ped._propSeat || ped._propBed || ped._propLie || ped._deskAnchor ||
+        ped.state === "sit" || ped.aggr >= (A0().violent || 0.88)) {
+      CBZ.cityScare(ped, CBZ.city?.playerActor || P, {seat:true});
+    } else markGunpoint(ped, 0.5);
   }
   function gunpointSweep(dt) {
     const P = CBZ.player;
-    if (!P || P.dead || P.driving) { _clearGunpointPoses(); return; }
-    const playerArmed = !!(CBZ.cityHasGun && CBZ.cityHasGun());
-    if (!playerArmed) { _clearGunpointPoses(); return; }
-    const B = A0();
-    const cy = CBZ.cam ? CBZ.cam.yaw : 0, fx = -Math.sin(cy), fz = -Math.cos(cy);
-    const px = P.pos.x, pz = P.pos.z;
-    // GRID ROUTE. This runs immediately after rebuildPedGrid and before a single
-    // body has moved this frame, so the index holds the EXACT positions the old
-    // whole-crowd walk would have read — margin 0, no staleness, and 11m needs
-    // ceil(11/4)=3 cells each side. The index deliberately holds passengers and
-    // bodies mid-doorway too: a gun levelled through a windscreen is still a gun.
-    if (_scanOn && _collect(_gpBuf, px, pz, 11, 0)) {
-      _audit.gridRoutedCalls++;
-      for (let i = 0; i < _gpBuf.length; i++) {
-        const ped = _gpBuf[i];
-        ped._gpSeen = frame;                       // claimed by the in-range pass
-        _gunpointOne(ped, dt, px, pz, fx, fz, B, P);
-      }
-      if (CBZ.cityMedics) {
-        for (let i = 0; i < CBZ.cityMedics.length; i++) {
-          const m = CBZ.cityMedics[i];
-          if (!m) continue;
-          m._gpSeen = frame;
-          _gunpointOne(m, dt, px, pz, fx, fz, B, P);
-        }
-      }
-      // RELAX TAIL: the old walk reached every held body wherever it stood. The
-      // cells only reach the near ones, so anybody still holding a pose that the
-      // cells did NOT reach is by definition out of range and relaxes here —
-      // exactly once per frame, which matters because _relaxGunpoint is what
-      // ticks _coverGrace down. Compacts the list in place as poses release.
-      for (let i = _coverList.length - 1; i >= 0; i--) {
-        const ped = _coverList[i];
-        if (!ped._covered) { ped._inCoverList = false; _coverList.splice(i, 1); continue; }
-        if (ped._gpSeen === frame) continue;
-        if (ped.dead || ped.ko > 0 || ped.controlled || ped.companion || ped._parked || ped.recruited) continue;
-        _relaxGunpoint(ped, dt);
-      }
-      return;
+    if (!P || P.dead || P.driving || !CBZ.cityHasGun?.() || CBZ.fpsFiring?.() || !(CBZ.isADS?.() ?? CBZ.fpsAimHeld?.())) {
+      gunpointFocus = null; gunpointTime = 0;
+      _clearGunpointPoses(); return;
     }
-    _audit.linearFallbackCalls++;
-    const peds = CBZ.cityPeds;
-    _audit.linearVisited += peds.length;
-    for (let i = 0; i < peds.length; i++) _gunpointOne(peds[i], dt, px, pz, fx, fz, B, P);
-    if (CBZ.cityMedics) for (let i = 0; i < CBZ.cityMedics.length; i++) _gunpointOne(CBZ.cityMedics[i], dt, px, pz, fx, fz, B, P);
+    const grid = _scanOn && _collect(_gpBuf, P.pos.x, P.pos.z, 11, 0);
+    if (grid) _audit.gridRoutedCalls++;
+    else { _audit.linearFallbackCalls++; _audit.linearVisited += CBZ.cityPeds.length; }
+    const ray = CBZ.playerAimDir?.(gpDir), len = ray ? Math.hypot(ray.x, ray.z) : 0;
+    const yaw = CBZ.cam?.yaw || 0;
+    const chosen = ray && len < 0.15 ? null : gunpointPick(P.pos, (ray && CBZ.camera?.position) || P.pos,
+      len ? ray.x/len : -Math.sin(yaw), len ? ray.z/len : -Math.cos(yaw), len ? ray.y/len : 0,
+      11, grid ? _gpBuf : CBZ.cityPeds, CBZ.cityMedics);
+    if (chosen !== gunpointFocus) { gunpointFocus = chosen; gunpointTime = 0; }
+    if (chosen && (gunpointTime += Math.min(dt, 0.1)) >= holdTime(chosen)) coverGunpoint(chosen, P);
+    // Only bodies previously covered can require the look-away grace beat.
+    for (let i = _coverList.length - 1; i >= 0; i--) {
+      const ped = _coverList[i];
+      if (ped.controlled || ped.restraint) ped._covered = false;
+      if (ped._covered && ped !== chosen && !ped.dead) _relaxGunpoint(ped, dt);
+      if (!ped._covered || ped.dead) { ped._inCoverList = false; _coverList.splice(i, 1); }
+    }
   }
   // ease a ped out of a gunpoint pose once you stop aiming at it (after a grace
   // window), letting it return to whatever it was doing.
@@ -8570,32 +8587,14 @@
   // crowd here cost more over a session than the aimed path ever did. The only
   // bodies it can act on are the ones holding a pose, and that is the list.
   function _clearGunpointPoses() {
-    if (_scanOn) {
-      _audit.listRoutedCalls++;
-      for (let i = 0; i < _coverList.length; i++) {
-        const ped = _coverList[i];
-        ped._inCoverList = false;
-        if (ped && ped._covered) { ped._coverGrace = 0; _relaxGunpoint(ped, 999); }
-      }
-      _coverList.length = 0;      // 999 forces the release, so nothing stays covered
-      return;
+    _audit.listRoutedCalls++;
+    for (let i = 0; i < _coverList.length; i++) {
+      const ped = _coverList[i];
+      ped._inCoverList = false;
+      if (!ped._covered) continue;
+      if (ped.controlled || ped.restraint || ped.dead) { ped._covered = false; continue; }
+      ped._coverGrace = 0; _relaxGunpoint(ped, 999);
     }
-    _audit.linearFallbackCalls++;
-    const peds = CBZ.cityPeds;
-    _audit.linearVisited += peds.length;
-    for (let i = 0; i < peds.length; i++) {
-      const ped = peds[i];
-      if (ped && ped._covered) { ped._coverGrace = 0; _relaxGunpoint(ped, 999); }
-    }
-    if (CBZ.cityMedics) {
-      for (let i = 0; i < CBZ.cityMedics.length; i++) {
-        const m = CBZ.cityMedics[i];
-        if (m && m._covered) { m._coverGrace = 0; _relaxGunpoint(m, 999); }
-      }
-    }
-    // keep the bookkeeping honest on the legacy path too, so flipping the flag
-    // back ON never inherits a list full of bodies that let go long ago.
-    for (let i = 0; i < _coverList.length; i++) _coverList[i]._inCoverList = false;
     _coverList.length = 0;
   }
 

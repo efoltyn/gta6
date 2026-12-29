@@ -102,7 +102,7 @@
     head:i=>{const o=row(i).over;return o==null?i:o;},
     holds:i=>{const L=[];for(let k=0;k<N;k++)if(row(k).over===i)L.push(k);return L;},
     ruler(i){
-      const h=R.head(i),r=h!==i?rec(h):rec(i),s=r&&r.office&&r.office.holder;if(s==="player")return{name:"you",gender:C.player&&C.player.gender||"m",you:true,from:h};
+      const h=R.head(i),r=h!==i?rec(h):rec(i),s=r&&r.office&&r.office.holder;if(s==="player")return{name:"you",gender:C.player&&C.player.gender||"m",you:true,from:h};if(/^net:/.test(s||""))return{name:s.slice(4),gender:"m",you:false,net:true,from:h};
       if(h){const m=F.mayors&&F.mayors[h];return m?{name:m[0],gender:m[1],you:false,from:h}:{name:"somebody",gender:"m",you:false,from:h};}
       const o=s&&C.officials&&C.officials.identityOf?C.officials.identityOf(s):null;return{name:o&&o.name||"the President",gender:o&&o.gender||"m",you:false,from:0};
     },
@@ -160,7 +160,7 @@
   // ---------------------------------------------------------------- the clock
   let WAS=null,acc=0;
   if(C.onUpdate)C.onUpdate(48.31,dt=>{
-    if(g.mode&&g.mode!=="city")return;const w=g.cityWorld||null;if(w!==WAS){WAS=w;spare=null;flags();}
+    if(g.mode&&g.mode!=="city")return;const w=g.cityWorld||null;if(w!==WAS){WAS=w;spare=null;flags();}if(C.worldIsMine&&!C.worldIsMine())return;
     if((acc+=dt||0)<2)return;acc=0;if(!C.polity||g.state&&g.state!=="playing")return;const B=book(),d=sun();if(B.day==null||B.day>d){B.day=d;return;}
     let n=Math.min(5,d-B.day);if(!n)return;while(n-->0)R.day();B.day=d;save();
   });

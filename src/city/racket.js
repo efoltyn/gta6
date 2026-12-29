@@ -1587,19 +1587,12 @@
       id: "src-vendor-gunpoint", kind: "vendor:gunpoint", layers: ["ped:vendor:gp"], prio: 30, gunpoint: true, driving: false,
       find: function (px, pz, ctx, push) {
         if (!on() || !ctx.gunDrawn) return;
-        let best = null, bd = REACH + 0.8;
-        for (const p of CBZ.cityPeds || []) {
-          if (!p.vendor || p.dead) continue;
-          const d = Math.hypot(p.pos.x - px, p.pos.z - pz);
-          if (d < bd) { bd = d; best = p; }
-        }
-        if (!best || !racketable(best.vendor)) return;
-        // an unarmed keeper's hands go up under the muzzle (citySurrender is
-        // the vendor-safe writer; armed gun-counter keepers keep their cool)
-        if (!best.armed && CBZ.citySurrender && (best._rkGpT || 0) <= (CBZ.now || 0)) {
-          best._rkGpT = (CBZ.now || 0) + 900;
-          CBZ.citySurrender(best, { hold: 1.2, pause: 0.4, fear: 8, toward: ctx.actor, panic: false });
-        }
+        // The sweep owns the pose and checks which side of the wall
+        // you're on. The nearest cash register is not always your target.
+        const best = CBZ.cityGunpointTarget?.();
+        if (!best?.vendor || best.dead || !racketable(best.vendor)) return;
+        const bd = Math.hypot(best.pos.x - px, best.pos.z - pz);
+        if (bd >= REACH + 0.8) return;
         push(best, bd);
       },
     });

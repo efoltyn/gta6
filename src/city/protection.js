@@ -573,18 +573,46 @@
     for (const id in S.details) if (S.details[id].principal.kind === "player") return S.details[id];
     return null;
   }
+  function hirePrice(tier) {
+    const discount = CBZ.cityWealth?.tierPerk?.("bodyguardDisc") || 0;
+    return Math.round(GEAR[tier].hireCost * (1 - discount));
+  }
+  // The firm's clerk sells the same licensed detail that works shifts
+  // and draws payroll. A sheriff's office can use the same building kit.
+  CBZ.cityCounterAsk?.(function (v, lot, kind, add) {
+    if (kind !== "security" || CBZ.shopTrade?.(lot)?.desk || CBZ.net?.noSim?.()) return;
+    const det = findPlayerDetail(), n = det?.memberCount || 0;
+    if (n >= HIRE_CAP) return;
+    const first = n ? det.gearTier : 0;
+    add("hire-detail", "Hire guard", null).next = () => GEAR.slice(first).map((gear, i) => {
+      const tier = first + i, price = hirePrice(tier);
+      return { id: "detail-" + tier, label: gear.weapon + " $" + price, fn() {
+        const daily = (n + 1) * gear.wage;
+        say(v, "$" + price + " up front. $" + daily + " a day for " + (n ? "the whole team." : "one guard."));
+        CBZ.interactions.then(v, [
+          { id: "detail-accept", label: "Hire $" + price, fn() {
+            const current = findPlayerDetail();
+            if (v.dead || v.surrender || v.rage || v.vendor !== lot || lot.demolished ||
+                CBZ.cityShopShut?.(lot) || CBZ.cityVendorRefuses?.(v) || (current?.memberCount || 0) !== n ||
+                n && current.gearTier > tier || hirePrice(tier) !== price) return;
+            hire(tier);
+          } },
+          { id: "detail-decline", label: "Decline" },
+        ]);
+      }};
+    });
+  });
   function hire(gearTier) {
-    const S = state();
+    if (CBZ.net?.noSim?.()) return null;
     let det = findPlayerDetail();
     if (det && det.memberCount >= HIRE_CAP) {
       if (CBZ.city) CBZ.city.note("Security detail already at full strength (" + HIRE_CAP + ").", 2.2);
       return null;
     }
     const tier = clamp(gearTier | 0, 0, 2);
-    const effTier = det ? Math.max(det.gearTier, tier) : tier;
+    const effTier = det?.memberCount ? Math.max(det.gearTier, tier) : tier;
     const gear = GEAR[effTier];
-    const disc = (CBZ.cityWealth && CBZ.cityWealth.tierPerk) ? CBZ.cityWealth.tierPerk("bodyguardDisc") : 0;
-    const cost = Math.round(gear.hireCost * (1 - disc));
+    const cost = hirePrice(effTier);
     if (!CBZ.city || !CBZ.city.canAfford(cost)) {
       if (CBZ.city) CBZ.city.note("Need $" + cost + " to hire security.", 2.2);
       return null;
@@ -601,7 +629,7 @@
     // he sets out now (THE SHIFT, tickShift): by car, or on foot where no road
     // goes. Never "he was there already": that is for men you had before.
     svcOf(det).mustered = true;
-    if (CBZ.city) CBZ.city.note("Hired security (" + gear.weapon + ") · " + det.memberCount + "/" + HIRE_CAP + " on your detail. On his way to you.", 2.6);
+    CBZ.city.note("Your guard is on the way.", 2.6);
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     return det;
   }
@@ -1185,7 +1213,7 @@
     return !!(inv && inv.length);
   }
   function playerAimsAt(body) {
-    if (!body || !(CBZ.isAimingWeapon && CBZ.isAimingWeapon()) || typeof CBZ.aimedActor !== "function") return false;
+    if (!body || !CBZ.isADS?.() || typeof CBZ.aimedActor !== "function") return false;
     let a = null;
     try { a = CBZ.aimedActor(300); } catch (e) { a = null; }
     return !!(a && a.actor === body);
@@ -1393,6 +1421,9 @@
         ps.threat = ps.pendThreat; ps.hostile = ps.pendHostile;
       } else if (ps.pendHostile) ps.hostile = true;
       if (!ps.threat || ps.threat.dead) ps.hostile = false;
+      // The same person can still be carrying the rifle after lowering it.
+      // A fresh observation must not renew an old attack forever.
+      else if (ps === PRES && !ps.pendHostile && isPlayerBody(ps.threat) && !gunsFree(ps.threat)) ps.hostile = false;
       if (ps.pend > cur) {
         ps.posture = LEVEL[ps.pend]; ps.reason = ps.pendReason || ps.reason;
         ps.at.x = ps.pendAt.x; ps.at.z = ps.pendAt.z; ps.since = clock; changed = true;
@@ -1590,7 +1621,7 @@
   function gateThreatFor(actor) {
     if (!actor || (actor._subornT || 0) > 0) return null;
     if (MS.gateHostile && !MS.gateHostile.dead && gunsFree(MS.gateHostile) && hyp(MS.gateHostile.pos.x, MS.gateHostile.pos.z, actor.pos.x, actor.pos.z) < 50) return MS.gateHostile;
-    if (PRES.hostile && PRES.threat && !PRES.threat.dead && !(PRES.threat === MS.gateHostile && !gunsFree(PRES.threat)) && hyp(PRES.threat.pos.x, PRES.threat.pos.z, actor.pos.x, actor.pos.z) < 50) return PRES.threat;
+    if (PRES.hostile && PRES.threat && !PRES.threat.dead && gunsFree(PRES.threat) && hyp(PRES.threat.pos.x, PRES.threat.pos.z, actor.pos.x, actor.pos.z) < 50) return PRES.threat;
     let best = null, bd = 42;
     for (let i = 0; i < MS.hostiles.length; i++) {
       const h = MS.hostiles[i]; if (!h || h.dead) continue;
@@ -1664,24 +1695,23 @@
     return true;
   }
 
-  /* THE MAN WITH NOTHING IN HIS HANDS IS RUN DOWN, NOT SHOT DOWN. Told to stop and
-     going on, he walked seventy metres into the President's garden (r36): three men
-     had him for an enemy and stood at the gate, out of range, and only the roof fired.
-     Now up to three of them go after him, faster than he runs, and the first who
-     reaches him throws himself at him: the officer's own tackle (it can miss, and you
-     can break loose) and then the cuffs. While they are after him nobody shoots. The
-     guns are for a man who draws, for HOUSE_M metres from the gate, where the house
-     begins, and for when nobody is left to run. */
-  const CATCH = 3, CATCH_V = 6.0, HOUSE_M = 85;      // men, m/s (you run 5), m
-  function bare(h) { return !!h && isPlayerBody(h) && !h.dead && !drawn(h) && !(CBZ.player && (CBZ.player.driving || CBZ.player._vehicle)); }
-  function depthOf(h) { const G = MS.sec && MS.sec.gate; return G && h && h.pos ? G.lineZ - h.pos.z : 0; }
+  // Run down a trespasser on foot. A previous breach does not make
+  // equipping a weapon an attack, or give permission to fire indefinitely.
+  const CATCH = 3, CATCH_V = 6.0;
+  function gunsFree(h) {
+    if (!isPlayerBody(h)) return true;
+    if (MS.playerIsPres || h.dead || CBZ.player?.dead || CBZ.cityHandsUp?.()) return false;
+    return !!(MS.aimedAtStaff && CBZ.isADS?.() || CBZ.cityLaw?.recentPlayerFire?.() ||
+      CBZ.player?._fighting > 0 || CBZ.player?.driving && Math.abs(CBZ.player._vehicle?.v || 0) > 4);
+  }
+  function canPursue(h) {
+    return !!h && isPlayerBody(h) && !MS.playerIsPres && !h.dead && !gunsFree(h) &&
+      !CBZ.player?.driving && !CBZ.player?._vehicle;
+  }
   // whom they are after: an enemy, or somebody who was called to stop, heard it, and keeps going
   function runaway() { if (MS.gateHostile) return MS.gateHostile; const ch = MS.challenge; return ch && ch.order && ch.heard && !ch.hostile && ch.orderT > -0.4 && ch.v > 1.2 && !ch.out ? ch.who : null; }
-  function catchers() { let n = 0; if (MS.gateHostile && bare(MS.gateHostile)) for (let i = 0; i < MS.units.length; i++) if (MS.units[i].after) n++; return n; }
-  // may a gun answer him? (the roof, the posts)
-  function gunsFree(h) { return !bare(h) || depthOf(h) > HOUSE_M || !catchers(); }
   function pickCatchers() {
-    const h = runaway(), L = []; if (!h || !bare(h)) { for (let i = 0; i < MS.units.length; i++) MS.units[i].after = false; return; }
+    const h = runaway(), L = []; if (!h || !canPursue(h)) { for (let i = 0; i < MS.units.length; i++) MS.units[i].after = false; return; }
     for (let i = 0; i < MS.units.length; i++) { const u = MS.units[i], q = u.ped; const ok = (u.role === "gate" || u.role === "patrol") && q && !fallen(q) && !((q._subornT || 0) > 0) && !q._order; if (!ok) { u.after = false; continue; } const d = hyp(q.pos.x, q.pos.z, h.pos.x, h.pos.z) * (u.after ? 0.6 : 1); if (d < 110) L.push({ u: u, d: d }); else u.after = false; }
     L.sort(function (a, c) { return a.d - c.d; }); for (let i = 0; i < L.length; i++) L[i].u.after = i < CATCH;
   }
@@ -1718,7 +1748,7 @@
   function inHands() { const g = CBZ.game, A = CBZ.arrest; if ((g && g.busted) || (A && A.active && A.active())) return true; if (MS.gripT > 0) for (let i = 0; i < MS.units.length; i++) { const q = MS.units[i].ped; if (q && !q.dead && q._seizing) return true; } return false; }
   // true while he is after him
   function chase(u, dt) {
-    if (!u.after) return false; const q = u.ped, h = runaway(); if (!h || !bare(h)) { u.after = false; return false; }
+    if (!u.after) return false; const q = u.ped, h = runaway(); if (!h || !canPursue(h)) { u.after = false; return false; }
     if (q._seizing) { if (MS.gripT > 0) return true; q._seizing = null; }      // (he has hold of him: the tackle moves them both)
     if (q.ko > 0 || (u.downT = (u.downT || 0) - dt) > 0) { release(q); return true; }
     stopTravel(q); disengage(q); if (q._post) q._post.seen = null; q.mem = null;
@@ -1816,18 +1846,19 @@
   // the same damage paths peds.js uses. Hard, not impossible: past 250 m,
   // behind cover, or with the team dead or bribed, nobody up there can
   // reach you.
-  function snipeCandidate(sx, sz, body) {
+  function snipeCandidate(sx, sz, playerIsPres) {
     const pa = playerActor(), P = CBZ.player;
-    const cur = presCurrent();
-    const playerIsPres = !!(cur && cur.kind === "player");
     let best = null, bd = SNIPER_RANGE, fast = 0;
     if (P && !P.dead && !playerIsPres && pa) {
       const d = hyp(P.pos.x, P.pos.z, sx, sz);
       if (d < SNIPER_RANGE) {
         let why = 0;
-        if ((MS.gateHostile === pa || (PRES.hostile && PRES.threat === pa)) && !(MS.gateHostile === pa && !gunsFree(pa))) why = 2;
-        else if (body && playerAimsAt(body)) why = 2;
-        else if (playerLongGunOut() && CBZ.isAimingWeapon && CBZ.isAimingWeapon()) why = 1;
+        // A challenge, warrant or earlier aim can outlive the threat. The
+        // spotter keeps watching, but the rifle needs a current target.
+        const hostile = MS.gateHostile === pa || (PRES.hostile && PRES.threat === pa);
+        if (MS.aimedAtStaff) why = 2;
+        else if (CBZ.cityLaw?.recentPlayerFire?.() && (hostile || d < GUNFIRE_R)) why = 2;
+        else if (playerLongGunOut()) why = 1;
         if (why) { best = pa; bd = d; fast = why; }
       }
     }
@@ -1846,17 +1877,25 @@
     _from.x = q.pos.x; _from.y = (q.pos.y || 0) + 1.45; _from.z = q.pos.z;
     const isP = isPlayerBody(t);
     _to.x = t.pos.x; _to.y = (t.pos.y || 0) + (isP ? 1.4 : 1.25); _to.z = t.pos.z;
+    if (isP && !t.netKind) CBZ.playerTorsoPoint?.(_to);
     if (CBZ.clearLineOfFire && !CBZ.clearLineOfFire(_from.x, _from.y, _from.z, _to.x, _to.y, _to.z)) return false;
     if (CBZ.actorAimAt) { try { CBZ.actorAimAt(q, t); } catch (e) {} }
     const P = CBZ.player;
+    // Check cover from the body as well as the barrel so a protruding
+    // muzzle cannot bypass a wall, or a parapet intercept a counted hit.
+    const origin = CBZ.actorMuzzle?.(q) || _from;
+    if (origin !== _from && CBZ.clearLineOfFire && !CBZ.clearLineOfFire(origin.x, origin.y, origin.z, _to.x, _to.y, _to.z)) return false;
     let pHit = 0.92 - d / 480;
     if (isP && P && P._protSpeed > 3.5) pHit -= 0.2;               // a running man is a hard shot
     const hitRoll = !(Math.random() > Math.max(0.2, pHit));
-    if (CBZ.tracer) { try { CBZ.tracer(_from, _to, { muzzleScale: 1.2, hit: hitRoll, shooter: q, weapon: "sniper", targetActor: isP ? P : t }); } catch (e) {} }
+    if (CBZ.tracer) { try { CBZ.tracer(origin, _to, { muzzleScale: 1.2, hit: hitRoll, shooter: q, weapon: "sniper", targetActor: isP ? P : t }); } catch (e) {} }
     if (CBZ.gunVoice) { try { CBZ.gunVoice("Sniper", P ? hyp(_from.x, _from.z, P.pos.x, P.pos.z) : 0, _from.x, _from.z); } catch (e) {} }
     if (!hitRoll) return true;                                      // runtime feel: a miss
     if (isP) {
-      if (CBZ.cityHurtPlayer) { try { CBZ.cityHurtPlayer(72, q.pos.x, q.pos.z, "shot by a counter-sniper", false, q); } catch (e) {} }
+      CBZ.cityHurtPlayer?.(72, q.pos.x, q.pos.z, "shot by a counter-sniper", false, q, false, {
+        kind: "bullet", zone: "chest", wkey: "sniper",
+        origin: { x: origin.x, y: origin.y, z: origin.z }, point: { ..._to },
+      });
     } else {
       t.hp -= 95;
       if (CBZ.bodyWound) { try { CBZ.bodyWound(t, { x: t.pos.x, y: (t.pos.y || 0) + 1.3, z: t.pos.z }, { fromX: q.pos.x, fromZ: q.pos.z }); } catch (e) {} }
@@ -1868,24 +1907,28 @@
   function tickSnipers(dtScan) {
     const cur = presCurrent();
     const body = cur && cur.ped && !cur.ped.dead ? cur.ped : null;
+    const playerIsPres = cur?.kind === "player";
+    const mark = !playerIsPres && CBZ.isADS?.() && CBZ.aimedActor?.(300, true)?.actor;
+    MS.aimedAtStaff = !!mark && (mark === body || mark._protUnit === "mansion" ||
+      (!!cur?.seatId && mark._protUnit === "off_" + cur.seatId) || (mark._presPublic && mark.kind === "cop"));
     for (let i = 0; i < MS.units.length; i++) {
       const u = MS.units[i];
       if (u.role !== "counter-sniper" || !u.ped || u.ped.dead) continue;
       const q = u.ped;
-      if ((q._subornT || 0) > 0) { u.target = null; continue; }
-      const c = snipeCandidate(q.pos.x, q.pos.z, body);
+      if ((q._subornT || 0) > 0) { u.target = null; u.aimT = 0; continue; }
+      const c = snipeCandidate(q.pos.x, q.pos.z, playerIsPres);
       if (!c) { u.target = null; u.aimT = 0; u.called = false; continue; }
-      if (u.target !== c.t) { u.target = c.t; u.aimT = 0; u.called = false; }
+      if (u.target !== c.t || u.urgency !== c.why) { u.target = c.t; u.urgency = c.why; u.aimT = 0; u.called = false; }
       u.aimT += dtScan;
       if (u.spotter) {
         if (!u.called) { u.called = true; if (clock - (u.saidT || -99) > 9) { u.saidT = clock; say(q, c.why >= 2 ? "Shooter. I have him." : "Long gun. Watching him.", "#ffd6a0"); } }
         continue;
       }
-      // the settle: an armed hostile gets under a second, a man merely
-      // holding a rifle up gets three seconds to lower it
-      const settleT = c.why >= 2 ? 0.9 : 3.0;
-      if (c.why === 1 && u.aimT > 0.5) raise(PRES, 1, "long gun", c.t.pos.x, c.t.pos.z, c.t, false);
-      if (u.aimT < settleT) continue;
+      if (c.why === 1) {
+        if (u.aimT > 0.5) raise(PRES, 1, "long gun", c.t.pos.x, c.t.pos.z, c.t, false);
+        continue;
+      }
+      if (u.aimT < 0.9) continue;
       u.fireT -= dtScan;
       if (u.fireT > 0) continue;
       u.fireT = 1.7 + Math.random() * 0.6;
@@ -2061,7 +2104,7 @@
        sniper's round in him 0.9 s later, and stayed one for a minute wherever he went: a
        settler was shot dead twelve metres OUTSIDE the gate. Now he is told to stop and get
        down, and has ORDER_T for it. Whoever stands still, puts his hands up or walks back
-       out is not shot at by anybody. Whoever draws, aims or goes on in is. */
+       out is not shot at by anybody. Aiming at the guard, firing or forcing entry escalates the stop. */
     if (MS.gripT > 0) MS.gripT = Math.max(0, MS.gripT - dtScan); pickCatchers();
     const pace = function (ch, w) { if (ch.px != null && dtScan > 0) { ch.vx = (w.pos.x - ch.px) / dtScan; ch.vz = (w.pos.z - ch.pz) / dtScan; } const v = ch.px == null || !(dtScan > 0) ? 0 : hyp(w.pos.x, w.pos.z, ch.px, ch.pz) / dtScan, out = ch.pz != null && w.pos.z > ch.pz; ch.px = w.pos.x; ch.pz = w.pos.z; ch.v = ch.v == null ? v : ch.v + (v - ch.v) * 0.5; ch.out = out; };
     const obeys = function (ch, w) { return !drawn(w) && ((CBZ.wayOut && CBZ.wayOut.holding && CBZ.wayOut.holding()) || ch.v < 0.5 || ch.out); };
@@ -2085,7 +2128,7 @@
       } else if (!ch.hostile) {
         const aims = isPlayerBody(w) && playerAimsAt(gateOfficer(w.pos.x, w.pos.z));
         const told = isPlayerBody(w); if (told) pace(ch, w);
-        const wild = (ch.armed && ch.t > 1.2 && drawn(w)) || aims;
+        const wild = told ? aims || MS.aimedAtStaff || CBZ.cityLaw?.recentPlayerFire?.() : ch.armed && ch.t > 1.2 && drawn(w);
         if (told && !wild && depth > 6.5 && !ch.order) {
           if (ch.t > 1.2) {
             // (the four seconds begin when he can have heard it: when it was said to him, and said to the end)
@@ -3540,6 +3583,17 @@
     const cur = presCurrent();
     const playerIsPres = !!(cur && cur.kind === "player");
     const npcBody = cur && cur.kind === "npc" && cur.ped && !cur.ped.dead ? cur.ped : null;
+    if (playerIsPres && !MS.playerIsPres) {
+      // A transfer of office can happen in the middle of a challenge.
+      if (isPlayerBody(MS.challenge?.who)) MS.challenge = null;
+      if (isPlayerBody(MS.gateHostile)) MS.gateHostile = null;
+      MS.tore = 0; MS.had = 0; MS.aimedAtStaff = false;
+      for (const u of MS.units) {
+        if (u.ped && isPlayerBody(u.ped.rage)) disengage(u.ped);
+        u.after = false;
+      }
+    }
+    MS.playerIsPres = playerIsPres;
     PRESBODY.b = playerIsPres ? playerActor() : npcBody;
     const pdet = playerIsPres && !P.dead ? presidentDetail(cur) : null;
     PDET = pdet;

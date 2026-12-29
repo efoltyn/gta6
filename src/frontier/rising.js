@@ -138,6 +138,6 @@
     const W=C.city&&C.city.arena;if(!W||!me()||g.mode!=="city"||g.state&&g.state!=="playing"||!C.polity)return;if(world!==W){world=W;R.now=R.theft=null;DEAL=null;}
     if(R.now)for(const r of R.now.rigs){const m=r.mount;if(!m||m.dead||!ok(m.gunner)||m.you)continue;const f=R.now.st==="fight"?near1(guards(R.now.i),r.car.pos,120):null;if(f)C.gunMount.serve(m,f,dt,{range:110});else C.gunMount.trigger(m,false);}
     const t2=R.theft&&R.theft.r2,m2=t2&&t2.mount;if(m2&&!m2.dead&&ok(m2.gunner)&&!m2.you){const f=R.theft.st==="in"?near1((R.theft.b.men||[]).map(q=>q.p).filter(p=>ok(p)&&(p.rage||p.state==="fight")),t2.car.pos,95):null;if(f)C.gunMount.serve(m2,f,dt,{range:95});else C.gunMount.trigger(m2,false);}
-    if((acc+=min(dt||0,.1))<.15)return;const t=acc;acc=0;if(R.now)safe(()=>step(t));if(R.theft)safe(()=>theft(t));deal(t);if((t1-=t)<=0){t1=2;if(!R.now&&!R.theft)safe(clock);}});
+    if((acc+=min(dt||0,.1))<.15)return;const t=acc;acc=0;if(R.now)safe(()=>step(t));if(R.theft)safe(()=>theft(t));deal(t);if((t1-=t)<=0){t1=2;if(!R.now&&!R.theft&&!(C.worldIsMine&&!C.worldIsMine()))safe(clock);}});
   Object.assign(R,{armed,mood,leader,rise,breakIn,seize,reckon,spent:(i,k)=>spent_(opp(i),k==null?.6:k),morning,clock,row,liked,troops,finish});
 })(window.CBZ);

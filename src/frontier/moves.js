@@ -153,7 +153,7 @@
 
   let WAS=null,acc=0;
   if(C.onUpdate)C.onUpdate(48.34,dt=>{
-    if(g.mode&&g.mode!=="city")return;const w=g.cityWorld||null;if(w!==WAS){WAS=w;for(const k in ASKED)delete ASKED[k];news();}if((acc+=dt||0)<2.5)return;acc=0;if(!C.polity||g.state&&g.state!=="playing")return;
+    if(g.mode&&g.mode!=="city")return;const w=g.cityWorld||null;if(w!==WAS){WAS=w;for(const k in ASKED)delete ASKED[k];news();}if(C.worldIsMine&&!C.worldIsMine())return;if((acc+=dt||0)<2.5)return;acc=0;if(!C.polity||g.state&&g.state!=="playing")return;
     over_();const B=book(),d=day();if(B.moved==null||B.moved>d){B.moved=d;return;}if(B.moved<d){const h=C.cityHour?C.cityHour():12;if(d-B.moved>1||h>=9){B.moved=d-1<B.moved?d:B.moved+1;day_();save();}}
   });
 })(window.CBZ);

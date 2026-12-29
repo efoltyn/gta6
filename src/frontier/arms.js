@@ -129,6 +129,6 @@
   const count=l=>IDS.reduce((s,k)=>s+(l[k]||0),0);
 
   let acc=0;
-  if(C.onUpdate)C.onUpdate(48.36,dt=>{if(g.mode!=="city"||g.state&&g.state!=="playing"||!C.polity)return;if((acc+=dt||0)<2)return;acc=0;roll();const B=book(),d=day();if(B.day==null||B.day>d)B.day=d;else if(B.day<d&&(C.cityHour?C.cityHour():12)>=7){B.day=d;day_();save();}});
+  if(C.onUpdate)C.onUpdate(48.36,dt=>{if(g.mode!=="city"||g.state&&g.state!=="playing"||!C.polity)return;if(C.worldIsMine&&!C.worldIsMine())return;if((acc+=dt||0)<2)return;acc=0;roll();const B=book(),d=day();if(B.day==null||B.day>d)B.day=d;else if(B.day<d&&(C.cityHour?C.cityHour():12)>=7){B.day=d;day_();save();}});
   F.arms={order,jobs:()=>book().j,job:id=>book().j.find(j=>j.id===id)||null,land,lose,give,has,take,guns,gunOf,at,path,line,gate,load,aboard,count,cut,worth,thief,whoName,sell,sellable,roll,day:day_,on:ON,FULL,NAME,PRICE,IDS,wire,heard,_none:none};
 })(window.CBZ);

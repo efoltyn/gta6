@@ -97,27 +97,12 @@
     return !CBZ.carTrunk || !CBZ.carTrunk.openT || CBZ.carTrunk.openT(p._inTrunk) < 0.35;
   }
 
-  // the ped you're "pointing your gun at": in the forward cone, close-ish
+  // Show demands on the one person the gunpoint sweep has actually acquired.
   function aimedPed(px, pz) {
-    const y = CBZ.cam ? CBZ.cam.yaw : 0, fx = -Math.sin(y), fz = -Math.cos(y);
-    let best = null, bestDot = 0.55;
-    const scan = (list) => {
-      if (!list) return;
-      for (let i = 0; i < list.length; i++) {
-        const p = list[i];
-        if (!p || p.dead || !p.pos) continue;
-        const dx = p.pos.x - px, dz = p.pos.z - pz;
-        const d2 = dx * dx + dz * dz;
-        if (d2 > 49 || d2 < 0.16) continue;
-        if (p.vendor || p === g.cityHostage || p.hostage || isChildPed(p) || isKo(p) || inClosedTrunk(p)) continue;
-        const d = Math.sqrt(d2);
-        const dot = (dx / d) * fx + (dz / d) * fz;
-        if (dot > bestDot) { bestDot = dot; best = p; }
-      }
-    };
-    scan(CBZ.cityPeds);
-    scan(CBZ.cityMedics);
-    return best;
+    const p = CBZ.cityGunpointTarget?.();
+    if (!p || p.dead || !p.pos || p.vendor || p === g.cityHostage || p.hostage ||
+        isChildPed(p) || isKo(p) || inClosedTrunk(p) || dist(p, px, pz) > 7) return null;
+    return p;
   }
 
   // ---- valuables / pawn helpers ------------------------------------------
@@ -233,6 +218,7 @@
     return aggr >= 0.62;   // "crook"/"violent" bands stand their ground
   }
   function demandRansom(p) {
+    if (CBZ.cityPocketsBlocked?.(p)) return;
     if (p === g.cityHostage) { CBZ.cityReleaseHostage && CBZ.cityReleaseHostage(true); return; }
     if (!p || p.dead) return;
     const now = (typeof CBZ.now === "number") ? CBZ.now : (Date.now ? Date.now() : 0);
@@ -329,13 +315,13 @@
   // THE HANDS DO IT (CBZ.verbs.mug): a fist in his collar, the other hand in
   // his front pocket, and the haul lands when the hand comes out with it.
   function mug(p) {
-    if (!p || p.dead) return;
+    if (!p || p.dead || CBZ.cityPocketsBlocked?.(p)) return;
     const V = CBZ.verbs;
     const S = V && V.mug ? V.mug(V.playerActor(), p, { far: true, onOutcome: function () { mugPayout(p); } }) : null;
     if (!S) mugPayout(p);
   }
   function mugPayout(p) {
-    if (!p || p.dead) return;
+    if (!p || p.dead || CBZ.cityPocketsBlocked?.(p)) return;
     // snapshot the valuables BEFORE the rob (cityRobPed only handles cash + loot;
     // we own routing the watch/ring/etc into inventory). Clear so it can't re-drop.
     const vals = (Array.isArray(p.valuables) && p.valuables.length) ? p.valuables.slice() : [];
@@ -380,7 +366,7 @@
   // fingers are in the pocket (the grab frame), and comes out in the hand.
   // (This replaces the old CBZ.charReach "dip", a reach toward no point.)
   function pickpocket(p) {
-    if (!p || p._dipping) return;
+    if (!p || p.dead || p._dipping || CBZ.cityPocketsBlocked?.(p)) return;
     const V = CBZ.verbs;
     if (V && V.takeFrom && p.pos) {
       p._dipping = true;
@@ -389,6 +375,7 @@
     } else pickpocketNow(p);
   }
   function pickpocketNow(p) {
+    if (!p || p.dead || CBZ.cityPocketsBlocked?.(p)) return;
     /* THE KEY COMES OFF FIRST. A dip that finds a vault key and hands you $14
        instead is the whole feature going missing, so city/keys.js gets the
        pocket before the cash roll does — and a successful lift IS the dip
@@ -558,6 +545,7 @@
   // below is the degrade-safe fallback for a build without that file, and
   // even it routes through the till so this verb can never print again.
   function robRegister(v) {
+    if (CBZ.cityPocketsBlocked?.(v)) return;
     const ped = v, lot = ped && ped.vendor;
     if (lot && CBZ.cityRacket && CBZ.cityRacket.rob) {
       CBZ.cityRacket.rob(lot, { armed: !!(CBZ.cityHasGun && CBZ.cityHasGun()) });
@@ -814,14 +802,35 @@
       pushNear(CBZ.cityMedics, px, pz, (q) => !q.dead && !inClosedTrunk(q), push);
     },
   });
+  // Human opponents have their own network actors. Never attach NPC
+  // interactions or invent a second body for them.
+  const nearbyPlayers = [];
+  I.registerSource({
+    id: "src-security-player", kind: "ped", layers: ["ped:security"], prio: 8, driving: false,
+    find(px, pz, ctx, push) {
+      if (!CBZ.net?.active || !CBZ.netRemoteTargets || !CBZ.cityOrders2?.hasSecurity?.()) return;
+      nearbyPlayers.length = 0;
+      CBZ.netRemoteTargets(nearbyPlayers);
+      pushNear(nearbyPlayers, px, pz, p => p.group?.visible && !p.driving && !p.loading &&
+        Math.abs(p.pos.y - ctx.pos.y) < 2.5, push);
+      nearbyPlayers.length = 0;
+    }
+  });
   // Battle soldiers have a separate AI and inventory. Use their real
   // standing bodies for enlistment, without exposing civilian actions.
   I.registerSource({
     id:"src-army", kind:"ped", layers:["ped:army"], prio:6, driving:false,
     find(px,pz,ctx,push) {
-      if (CBZ.CONFIG?.ARMY_ENLIST === false || !CBZ.cityArmyPost) return;
-      pushNear(CBZ.cityArmy,px,pz,p=>p.armyUnit && p.force?.side?.nation && p.force.hostile !== "always" &&
-        !p.force.gone && !p.vehicle && !p.inVeh && p.group?.visible && !p.tgt, push);
+      if (!CBZ.cityArmy?.length) return;
+      const enlist = CBZ.CONFIG?.ARMY_ENLIST !== false && CBZ.cityArmyPost;
+      const security = CBZ.cityOrders2?.hasSecurity?.();
+      if (!enlist && !security) return;
+      const post = p => enlist && p.force?.side?.nation && p.force.hostile !== "always" && !p.tgt;
+      pushNear(CBZ.cityArmy, px, pz, p => p.armyUnit && !p.force?.gone && !p.vehicle && !p.inVeh &&
+        p.group?.visible && (security || post(p)), (p,d) => {
+        if (!security) return push(p,d);
+        push(p,d,{ layers: post(p) ? ["ped:army","ped:security"] : ["ped:security"] });
+      });
     }
   });
   I.register("ped:army", { id:"army-enlist", slot:"e", prio:43, forceYes:true,
@@ -1616,9 +1625,9 @@
   });
 
   // ---- GUNPOINT (needsGunDrawn): the HOSTAGE demands ----
-  I.register("ped:civ", { id: "gp-rob", slot: "i", needsGunDrawn: true, bad: true, canShow: (p) => !isKo(p) && !isChildPed(p), label: "Rob", onSelect: (p) => mug(p) });
+  I.register("ped:civ", { id: "gp-rob", needsPockets: true, slot: "i", needsGunDrawn: true, bad: true, canShow: (p) => !isKo(p) && !isChildPed(p), label: "Rob", onSelect: (p) => mug(p) });
   I.register("ped:civ", { id: "gp-hostage", slot: "j", needsGunDrawn: true, bad: true, canShow: (p) => !isKo(p) && !isChildPed(p) && !(CBZ.cityPlayerHostage && CBZ.cityPlayerHostage()), label: "Grab", onSelect: (p) => CBZ.cityTakeHostage && CBZ.cityTakeHostage(p) });
-  I.register("ped:civ", { id: "gp-ransom", slot: "k", needsGunDrawn: true, bad: true, canShow: (p) => !isKo(p) && !isChildPed(p), label: "Ransom", onSelect: (p) => demandRansom(p) });
+  I.register("ped:civ", { id: "gp-ransom", needsPockets: true, slot: "k", needsGunDrawn: true, bad: true, canShow: (p) => !isKo(p) && !isChildPed(p), label: "Ransom", onSelect: (p) => demandRansom(p) });
   // A VERB THE ATTACK BUTTON ALREADY DOES IS NEVER A KEY (owner 2026-10-22:
   // "Punch as one of IJKL is dumb because pressing the attack button is
   // already punch"). Execute (the trigger), Punch and Sucker-punch (LMB) are
@@ -1638,7 +1647,7 @@
     label: "Promote",
     onSelect: (p) => CBZ.cityPlayerGangPromote(p),
   });
-  I.register("ped:civ", { id: "ped-mug", slot: "i", prio: 10, bad: true, canShow: (p) => !isKo(p), label: "Mug", onSelect: (p) => mug(p) });
+  I.register("ped:civ", { id: "ped-mug", needsPockets: true, slot: "i", prio: 10, bad: true, canShow: (p) => !isKo(p), label: "Mug", onSelect: (p) => mug(p) });
 
   // ---- LIVING PED, slot J ----
   // (your gang member's Hold / Follow are city/orders.js's, one verb each)
@@ -1699,7 +1708,7 @@
   I.register("ped:civ", { id: "ped-put-in-hit", prio: 45, forceYes: true, canShow: (p) => !isKo(p) && initReady() && courtedBy(p),
     label: "Do a hit", onSelect: () => CBZ.cityGangInitiate("work") });
   // a feared ped hands over cash without a fight
-  I.register("ped:civ", { id: "ped-shakedown", slot: "k", prio: 42, bad: true, canShow: (p) => !isKo(p) && fearsYou(p), label: "Shake down", onSelect: (p) => demandRansom(p) });
+  I.register("ped:civ", { id: "ped-shakedown", needsPockets: true, slot: "k", prio: 42, bad: true, canShow: (p) => !isKo(p) && fearsYou(p), label: "Shake down", onSelect: (p) => demandRansom(p) });
   // (Recruit is city/playergang.js's: the question, and what he says to it.)
   // (a dealer or a man with a crew, with whatever he has; and whoever has no trade and carries three of them. Asked in every scan of everybody: no price here)
   const toSell = function (ctx) { const d = drugIn(ctx); return d && (ctx.role === "dealer" || ctx.role === "gangster" || !ctx.role && ctx.items[d] >= 3) ? d : null; };
@@ -1720,7 +1729,7 @@
       else if (post && CBZ.factions.inOutfit(p)) CBZ.factions.leave(post);
       else if (crewmate(p)) CBZ.cityLeaveGang?.();
     } });
-  I.register("ped:civ", { id: "ped-pickpocket", slot: "l", prio: 10, bad: true, canShow: (p) => !isKo(p), label: "Pickpocket", onSelect: (p) => pickpocket(p) });
+  I.register("ped:civ", { id: "ped-pickpocket", needsPockets: true, slot: "l", prio: 10, bad: true, canShow: (p) => !isKo(p), label: "Pickpocket", onSelect: (p) => pickpocket(p) });
 
   // ---- COPS: the menu is built from the SITUATION, not a fixed list ----
   // surrender is also live whenever a cop is mid-CHALLENGE (police.js
@@ -1744,7 +1753,7 @@
   const lawDesk = (lot) => !!(CBZ.cityLawOffice && CBZ.cityLawOffice(lot));
   // (no unarmed "Rob" on a clerk: robbing the man behind the counter takes a
   //  drawn gun, and that menu is city/racket.js's ped:vendor:gp rows)
-  I.register("ped:vendor", { id: "vendor-rob-desk", slot: "i", bad: true, canShow: (v) => !isKo(v) && !!v.vendor && !v.vendor.demolished && !tillTrade(v.vendor) && !lawDesk(v.vendor), label: "Rob", onSelect: (v) => robRegister(v) });
+  I.register("ped:vendor", { id: "vendor-rob-desk", needsPockets: true, slot: "i", bad: true, canShow: (v) => !isKo(v) && !!v.vendor && !v.vendor.demolished && !tillTrade(v.vendor) && !lawDesk(v.vendor), label: "Rob", onSelect: (v) => robRegister(v) });
 
   // ---- CORPSE: explicit Loot (if still unlooted in reach) + take the fit ----
   I.register("corpse", {

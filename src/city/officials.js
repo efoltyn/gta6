@@ -168,7 +168,7 @@
   // gender — see titleFor()); "state"/"federal" stay "Governor" (no distinct
   // federal-territory title exists yet).
   const MAYOR_ID = "libertyville";   // still used to seed the founding mayor's identity wealth (see mintHolder) — P5 generalized the PHYSICAL PRESENCE section below off every office, not just this one
-  const KIND_TERM_DAYS = { city: 7, state: 14, federal: 14, country: 28 };
+  const KIND_TERM_DAYS = { city: 7, state: 14, federal: 14, senate: 14, country: 28 };
   /* THE PLAYER'S PRESIDENCY IS A SHORT TERM. A 28-day country term is 70 real
      minutes at a 150 s PACE day (polity.js's worldDay) — longer than any session, so the ballot
      that could end a presidency never arrives and the mode has no clock. When
@@ -185,7 +185,10 @@
   }
   function titleFor(rec) {
     if (!rec) return "Official";
+    if (rec.kind === "senate") return "Senator";
     if (rec.kind === "country") {
+      if (rec.govType === "communism") return "General Secretary";
+      if (rec.govType === "fascism") return "Supreme Leader";
       if (rec.govType !== "monarchy") return "President";
       const gender = rec.office && rec.office.holder ? identityOf(rec.office.holder).gender : "f";
       return gender === "f" ? "Queen" : "King";
@@ -267,6 +270,7 @@
     // falling through to one would name the officeholder "Someone" on every
     // headline, feed line and contract dossier in the game.
     if (isPlayer(sid)) return playerIdentity();
+    if (/^net:/.test(sid)) return { name: sid.slice(4), gender: "m", net: true };      // (another player: net/netnation.js)
     const live = CBZ.cityLedgerLive && CBZ.cityLedgerLive(sid);
     if (live && live.name && live.name !== "Someone") return { name: live.name, gender: live.gender === "f" ? "f" : "m" };
     const e = CBZ.cityLedgerEntry && CBZ.cityLedgerEntry(sid);
@@ -299,7 +303,7 @@
     // below calls this with a record it only half-inspected. "player" is
     // truthy so the guard above already covers it — this line is here so the
     // intent survives the next edit to that condition.
-    if (isPlayer(rec.office.holder)) return;
+    if (isPlayer(rec.office.holder) || /^net:/.test(rec.office.holder)) return;
     const id = rec.id;
     const isMayor = id === MAYOR_ID;
     // MASTER-PLAN promotes worldstate.js:70's dormant stub verbatim — but only
@@ -386,7 +390,7 @@
   function allOfficeRecords() {
     if (!CBZ.polity) return [];
     return [].concat(
-      CBZ.polity.list("city"), CBZ.polity.list("state"), CBZ.polity.list("country"), CBZ.polity.list("federal"));
+      CBZ.polity.list("city"), CBZ.polity.list("state"), CBZ.polity.list("country"), CBZ.polity.list("federal"), CBZ.polity.list("senate"));
   }
   function officeOf(sid) {
     if (!sid) return null;
@@ -559,6 +563,7 @@
   if (CBZ.onNewDay) {
     CBZ.onNewDay(function (day) {
       if (!CBZ.polity) return;
+      if (CBZ.worldIsMine && !CBZ.worldIsMine()) return;      // (net/netnation.js: the host's world has the clock)
       if (CBZ.elections) return;   // P4: a real election system exists now — this
       // file's own term-extend/caretaker stub defers entirely to it (see this
       // file's header + city/elections.js's own header for the coordination).
@@ -771,7 +776,7 @@
     // city/statecraft.js's deploy() to grant, not an ambient consequence of
     // winning. Everything else in this file — succession, the kill wraps, the
     // ledger — is untouched by this branch.
-    if (isPlayer(holderSid)) {
+    if (isPlayer(holderSid) || /^net:/.test(holderSid || "")) {
       if (pr.state !== "none") despawnPresence(pr);
       return;
     }

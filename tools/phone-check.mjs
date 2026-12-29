@@ -318,6 +318,36 @@ ok(CBZ.cityOpenStock(priv.id),'direct private');ok(CBZ._phoneState().sFilter==='
 CBZ.phoneClose();
 }
 }
+// Aircraft deck and handset use the same viewport. The payload cells live
+// inside their own panel and are not regular flight buttons.
+{
+  const {innerWidth, innerHeight} = win;
+  vm.runInContext(readFileSync(path.join(root, "src/systems/touch_layout.js"), "utf8"), win);
+  const panel = (selector, r) => ({
+    selector, classList: { add(k) { this.hidden = k === "phone-covered"; }, remove() { this.hidden = false; } },
+    getBoundingClientRect: () => ({ left:r.x, top:r.y, right:r.x+r.w, bottom:r.y+r.h, width:r.w, height:r.h }),
+  });
+  CBZ.touchMode = true;
+  CBZ.player._aircraft = { flightProfile:"spirit" };
+  for (const [W,H,count] of [[390,844,3],[844,390,3],[390,844,6],[844,390,6]]) {
+    win.innerWidth = W; win.innerHeight = H; CBZ.camera.aspect = W/H;
+    const present = { pwrUp:1, pwrDn:1, dial:1, view:1, exit:1, bomb:1, stores:1, flare:1 };
+    const {rects} = CBZ.touchLayout.flightDeck({W,H,present,stores:count,avoid:[]});
+    const stores = panel("#tvStores", rects.stores);
+    const release = panel("#tveh .tvbtn", rects.bomb);
+    const clear = panel("#tveh .tvbtn", {x:0,y:0,w:6,h:6});
+    doc.querySelectorAll = query => [stores,release,clear].filter(el => query.split(/,\s*/).includes(el.selector));
+    CBZ.phoneOpen("home"); step(.1);
+    ok(stores.classList.hidden, W+"px bomb selector with "+count+" options covered when the handset opens");
+    const r = CBZ.phoneScreenRect(), b = release.getBoundingClientRect();
+    ok(!!release.classList.hidden === (b.left < r.right+4 && b.top < r.bottom+4), W+"px release respects the edge of the handset");
+    ok(!clear.classList.hidden, W+"px flight controls clear of the handset stay up");
+    CBZ.phoneClose();
+    ok(!stores.classList.hidden && !release.classList.hidden, W+"px flight controls restored after close");
+  }
+  delete doc.querySelectorAll; delete CBZ.camera.aspect; delete CBZ.player._aircraft;
+  win.innerWidth = innerWidth; win.innerHeight = innerHeight;
+}
 // Threats at the top level, including someone who has no offer for us.
 {
   const load = f => vm.runInContext(readFileSync(path.join(root, f), "utf8"), win, {filename:f});

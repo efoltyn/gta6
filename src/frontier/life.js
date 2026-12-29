@@ -171,7 +171,6 @@
       const p=C.cityMakePed(x,z,rng,{name:mayors[t.id][0],gender:mayors[t.id][1],job:"Mayor of "+t.name,archetype:"resident",behavior:"wander",wealth:.85,aggr:.1});
       if(!p)continue;
       p.name=mayors[t.id][0];p.nameKnown=true;p.frontierMayor=t.id;
-      C.interactions?.registerFor(p,F.renameVerb);
       t.mayor=p;F.arena.root.add(p.group);if(!C.cityPeds.includes(p))C.cityPeds.push(p);
     }
     for(const [x,z] of [[4100,1000],[4600,2700],[-4400,1500],[-4900,500],[6100,-900],[5500,300],[5000,1900],[0,1900],[2400,-700]]){
@@ -186,7 +185,7 @@
   }
   F.rename=(i,text)=>{
     const t=F.towns[i],s=String(text).replace(/[<>\x00-\x1f]/g,"").trim().slice(0,22);
-    if(!s||!t||dist(t)>85)return false;
+    if(!s||!t||!(F.yours&&F.yours().includes(t.id)))return false;
     F.data.names[i]=s;t.name=s;
     const seat=C.polity?.get(F.townId?F.townId(i):"");if(seat)seat.name=s;
     if(t.mayor)t.mayor.job="Mayor of "+s;
@@ -194,12 +193,10 @@
     if(t.region)t.region.name=s;
     F.save();F.signs.forEach(f=>f());return true;
   };
-  /* ---- THE TOWN REGISTER IS THE MAYOR. Ask a town's mayor, in his town,
-     and he takes the new name. The name is typed into the platform's own
-     text field (window.prompt: the phone's keyboard, a desktop dialog); the
-     game has no text entry of its own. F.rename keeps the rules: within
-     85 m of the town, 22 characters, no markup. A dead mayor renames nothing
-     until the next life seats a new one. */
+  /* ---- THE NAME OF A TOWN IS ON ITS SIGNS, at its limits, and whoever is its mayor has the paint for them. The name is
+     typed into the platform's own text field (window.prompt: the phone's keyboard, a desktop dialog); the game has no text
+     entry of its own. F.rename keeps the rules: 22 characters, no markup. (It hung on the mayor himself, and anybody who
+     came by could have a town renamed by asking its mayor.) */
   function askName(t){
     if(typeof window.prompt!=="function")return null;
     document.exitPointerLock?.();
@@ -210,17 +207,14 @@
     release();
     return s;
   }
-  const townOf=p=>p&&Number.isInteger(p.frontierMayor)?F.towns[p.frontierMayor]:null;
-  F.renameVerb={id:"frontier-rename-town",prio:6,campaignSafe:true,
-    label:p=>asIs("Rename "+(townOf(p)?.name||"town")),
-    canShow:p=>{const t=townOf(p);return !!(t&&!p.dead&&t.mayor===p&&dist(t)<=190&&!(F.chairTalks&&F.chairTalks(p)));},
-    onSelect:p=>{
-      const t=townOf(p);if(!t)return;
-      const s=askName(t);if(s==null)return;
-      const was=t.name;
-      if(F.rename(t.id,s)){if(t.name!==was)note("Welcome to "+t.name);}
-      else note("A town needs a name");
-    }};
+  const signAt=(px,pz)=>{for(const q of F.limitSigns?F.limitSigns():[]){if(Math.hypot(q.x-px,q.z-pz)<4.6&&F.yours&&F.yours().includes(q.i))return q;}return null;};
+  let signs=false;
+  C.onUpdateSorted(99.61,()=>{
+    if(signs||!C.interactions?.registerZone)return;signs=true;
+    C.interactions.describe("townsign",()=>({label:"Town sign",note:""}));
+    C.interactions.registerZone({id:"zone-town-sign",thumb:true,kind:"townsign",prio:10,driving:false,find:(px,pz)=>C.game.mode==="city"?signAt(px,pz):null,
+      options:[{id:"town-sign-paint",slot:"e",label:()=>asIs("Repaint sign"),onSelect:q=>{const t=q&&F.towns[q.i];if(!t)return;const s=askName(t);if(s==null)return;const was=t.name;if(F.rename(t.id,s)){if(t.name!==was)note("Welcome to "+t.name);}else note("A town needs a name");}}]});
+  });
   /* ---- WHERE YOU CAN GO. The full map and the phone read this to offer
      Frontier's destinations; no DOM. Lots route to their survey sign. */
   /* What the towns are known for, from their plans (towns.js): the map had their names and their motels, and whoever did not
