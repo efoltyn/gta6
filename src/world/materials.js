@@ -114,6 +114,8 @@
      plastic). w is 0.5 on every vertex that has the record: a hat or a holster
      drawn with this material has no such array, and reads whatever constant
      GL last left in that slot, always with w = 1. That is "no record".
+     w FROM .26 TO .49 IS THE END OF A SLEEVE OR A TROUSER LEG: y says which kind,
+     w how far from its edge (cbzHem draws the stitches, ribs and buttons).
      w also carries a gloss, 0.5 none .. 0.75 full: the bridge of the nose, the
      cheekbones, the lower lip.
      w UNDER A QUARTER IS BARE SKIN (2026-12-27, entities/faces.js writes a head's;
@@ -261,6 +263,34 @@
     // how evenly the skin here is stretched from the shape it was drawn in, 1 like all round it .. 0 pulled out one way (an eyelid
     // that comes down): its grain would be drawn out into streaks. (The two metrics of the screen's step, before and after.)
     "float cbzStretch( vec3 px, vec3 py, vec3 vx, vec3 vy ) { px *= 1e3; py *= 1e3; vx *= 1e3; vy *= 1e3; vec3 a = vec3( dot( px, px ), dot( px, py ), dot( py, py ) ), b = vec3( dot( vx, vx ), dot( vx, vy ), dot( vy, vy ) ); float t = a.z * b.x - 2.0 * a.y * b.y + a.x * b.z; return 1.0 - smoothstep( 1.35, 2.6, t * t / max( 1e-20, 4.0 * ( a.x * a.z - a.y * a.y ) * ( b.x * b.z - b.y * b.y ) ) ); }\n" +
+    /* HOW CLOTH ENDS (entities/character.js ENDS), by the pixel: y names the end, 16 more of them on a leg, and w runs from -.97 at
+       the edge of the cloth nine to the metre up it. b: how far round he is from the middle of the back, in metres; e: from the edge.
+       Stitches a thread wide and a stitch long, the ribs of a knitted band, buttons with their holes; each only as long as a dot is
+       smaller than it, and its own mean beyond. */
+    "#ifndef CBZ_HAIR\nfloat cbzLine( float d, float h, float w ) { d = abs( d ); w = max( w, 1.0e-4 ); return clamp( ( min( d + 0.5 * w, h ) - max( d - 0.5 * w, - h ) ) / w, 0.0, 1.0 ); }\n" +
+    "vec3 cbzButton( vec3 c, vec2 q, float r, vec3 hue, float w ) { float d = length( q ), on = 1.0 - smoothstep( r - 0.6 * w - 1.0e-4, r + 0.6 * w, d ); if ( d < r * 1.7 ) c *= 1.0 - 0.30 * ( 1.0 - on ) * ( 1.0 - smoothstep( r, r * 1.6, length( q + vec2( 0.0, 0.0012 ) ) ) );\n" +
+    "\tif ( on > 0.0 ) { vec2 h = abs( q ) - 0.0012; float hole = ( 1.0 - smoothstep( 0.0004, 0.0008, length( h ) ) ) * ( 1.0 - smoothstep( 0.0005, 0.0012, w ) ), rim = smoothstep( r * 0.62, r * 0.80, d ); cbzFold += on * ( 0.22 + 0.14 * rim - 0.3 * hole ); c = mix( c, hue * ( 0.86 + 0.22 * rim ) * ( 1.0 - 0.7 * hole ), on ); } return c; }\n" +
+    "vec3 cbzHem( vec3 c, float w ) {\n" +
+    "\tfloat id = floor( vBodyFx.y * 31.875 ), leg = step( 16.0, id ), e = ( vBodyFx.w + 0.97 ) / 9.0, a = atan( vBodyP.x, - vBodyP.z ), r = length( vBodyP.xz ), b = a * r; id -= 16.0 * leg; if ( id > 8.5 ) return c;\n" +
+    "\tfloat n = mix( 58.0, 120.0, leg ), st = w * n / ( 6.2831853 * max( r, 0.01 ) ), dash = mix( smoothstep( -0.55, -0.15, cos( a * n ) ), 0.62, smoothstep( 0.30, 0.65, st ) ), sew = 0.0, dip = 0.0, thick = 0.0; vec3 thread = c * 0.62;\n" +
+    // knitted: ribs that run up it, and the seam it is sewn on by
+    "\tif ( id > 2.5 && id < 3.5 ) { float N = mix( 38.0, 52.0, leg ), top = mix( 0.0515, 0.0535, leg ), f = 1.0 - smoothstep( 0.22, 0.60, w * N / ( 6.2831853 * max( r, 0.01 ) ) ), g = 0.5 + 0.5 * cos( a * N ); g = smoothstep( 0.10, 0.75, g );\n" +
+    "\t\tcbzFold += 0.20 * g * f; c *= 0.90 - 0.30 * ( 1.0 - mix( 0.62, g, f ) ); return c * ( 1.0 - 0.45 * cbzLine( e - top, 0.0014, w ) ); }\n" +
+    // gathered on a band: puckers that die out toward the edge, two rows of shirring
+    "\tif ( id > 6.5 && id < 7.5 ) { float N = mix( 23.0, 31.0, leg ), top = mix( 0.0400, 0.0320, leg ), f = 1.0 - smoothstep( 0.25, 0.70, w * N / ( 6.2831853 * max( r, 0.01 ) ) ), g = cos( a * N + 1.7 * sin( a * 5.0 + 0.8 ) + 0.9 * sin( a * 9.0 ) ) * f;\n" +
+    "\t\tfloat rows = cbzLine( e - 0.009, 0.0006, w ) + cbzLine( e - 0.0175, 0.0006, w ) + cbzLine( e - 0.026, 0.0006, w ); cbzFold += 0.20 * g - 0.10 * rows * f; return c * ( 0.95 + 0.10 * g - 0.22 * rows ) * ( 1.0 - 0.40 * cbzLine( e - top, 0.0013, w ) ); }\n" +
+    "\tif ( id < 1.5 ) { sew = cbzLine( e - mix( 0.0195, 0.0165, leg ), 0.0006, w ); dip = cbzLine( e - mix( 0.0195, 0.0165, leg ), 0.0016, w ); }\n" +
+    "\telse if ( id < 2.5 ) { sew = cbzLine( e - 0.0125, 0.0007, w ); dip = cbzLine( e - 0.0125, 0.0018, w ); thread = mix( c * 1.25, vec3( 0.62, 0.42, 0.20 ), 0.60 ); }\n" +
+    // a shirt's cuff: sewn round close to both its edges; it laps over at the back and is buttoned there
+    "\telse if ( id < 5.5 ) { float jean = step( 4.5, id ); sew = cbzLine( e - 0.0050, 0.0006, w ) + cbzLine( e - 0.0465, 0.0006, w ) + jean * cbzLine( e - 0.0410, 0.0006, w ); if ( jean > 0.5 ) thread = mix( c * 1.25, vec3( 0.62, 0.42, 0.20 ), 0.60 ); else thread = c * 0.72;\n" +
+    "\t\tdip = sew; float lap = cbzLine( b - 0.0105, 0.0007, w ) * step( e, 0.052 ); c *= 1.0 - 0.55 * lap - 0.16 * smoothstep( 0.0105, 0.0115, b ) * ( 1.0 - smoothstep( 0.0115, 0.0190, b ) ); cbzFold += 0.16 * smoothstep( 0.0120, 0.0105, b ) * step( -0.03, b );\n" +
+    "\t\tc = cbzButton( c, vec2( b, e - 0.0255 ), 0.0054, jean > 0.5 ? vec3( 0.46, 0.33, 0.20 ) : mix( c, vec3( 0.86, 0.85, 0.82 ), 0.72 ), w ); }\n" +
+    // a tailored sleeve: the vent, and four buttons that kiss
+    "\telse if ( id < 6.5 ) { float vent = cbzLine( b + 0.0085, 0.0008, w ) * ( 1.0 - smoothstep( 0.076, 0.079, e ) ); c *= 1.0 - 0.55 * vent; cbzFold += 0.14 * smoothstep( -0.0100, -0.0085, b ) * step( b, 0.03 ) * step( e, 0.078 );\n" +
+    "\t\tfloat k = clamp( floor( ( e - 0.0140 ) / 0.0132 ), 0.0, 3.0 ); c = cbzButton( c, vec2( b - 0.0015, e - 0.0206 - 0.0132 * k ), 0.0060, c * 0.55 + vec3( 0.020, 0.017, 0.014 ), w ); }\n" +
+    // leather: a seam round it, and one along the edge
+    "\telse { sew = cbzLine( e - 0.0055, 0.0006, w ) + cbzLine( e - 0.0440, 0.0006, w ); dip = cbzLine( e - 0.0055, 0.0015, w ) + cbzLine( e - 0.0440, 0.0022, w ); thread = c * 0.7 + 0.02; }\n" +
+    "\tcbzFold -= 0.16 * min( 1.0, dip ) * ( 1.0 - 0.6 * min( 1.0, sew ) * dash ); c *= 1.0 - 0.14 * min( 1.0, dip ); return mix( c, thread, 0.85 * min( 1.0, sew ) * dash );\n}\n#endif\n" +
     "vec3 cbzSurface( vec3 c, float dist ) {\n" +
     "\tfloat near = 1.0 - smoothstep( 7.0, 14.0, dist );\n" +
     "\t#if ! defined( CBZ_HAIR )\n\tfloat grain = length( fwidth( vBodyP ) );\n\tif ( vBodyFx.w > 2.0 ) return cbzSkin( c, near, grain );\n\t#endif\n" +
@@ -305,8 +335,9 @@
     "\t\tfloat m = smoothstep( 0.30, 0.72, cbzNoise( vBodyP * 7.0 + 11.0 ) ) * vBodyFx.z * near;\n" +
     "\t\tcbzFold = r * m;\n\t\tc *= 1.0 - 0.11 * ( m - cbzFold );\n" +
     "\t}\n" +
+    "\tbool sewn = vBodyFx.w < -0.02; if ( sewn && near > 0.0 ) c = mix( c, cbzHem( c, grain ), near );\n" +
     "\tc = pow( max( c, vec3( 0.0 ) ), vec3( 1.0 + 0.60 * vBodyFx.x ) ) * ( 1.0 - 0.40 * vBodyFx.x );\n" +
-    "\treturn c * mix( vec3( 1.0 ), vec3( 1.05, 0.80, 0.77 ), clamp( vBodyFx.y, 0.0, 1.0 ) );\n\t#endif\n}\n" +
+    "\treturn sewn ? c : c * mix( vec3( 1.0 ), vec3( 1.05, 0.80, 0.77 ), clamp( vBodyFx.y, 0.0, 1.0 ) );\n\t#endif\n}\n" +
     "#endif\n";
   // (hair: the normal is the whole head of hair's, whichever side of a lock is seen; each strand is round, and lies along cbzHT)
   const HAIR_NORMAL = "\n#ifdef CBZ_HAIR\n\t{\n" +
@@ -401,7 +432,7 @@
         const e = 0.002, g = [0, 1, 2].map((a) => { const q = p.slice(); q[a] += e; return (foldAt(q)[0] * fx[2] - f) * 0.0036 / e; });   // (object axes: near enough for a standing body)
         if (s.axes) { const w = [0, 1, 2].map((a) => g[0] * s.axes[0][a] + g[1] * s.axes[1][a] + g[2] * s.axes[2][a]), d = w[0] * s.N[0] + w[1] * s.N[1] + w[2] * s.N[2]; N = s.N.map((n, a) => n - (w[a] - d * n)); const l = Math.hypot(N[0], N[1], N[2]); N = N.map((v) => v / l); }
       }
-      const b = [1.05, 0.80, 0.77], col = s.col.map((c, a) => Math.pow(Math.max(0, c * k), 1 + 0.6 * fx[0]) * (1 - 0.4 * fx[0]) * mx(1, b[a], fx[1]));
+      const b = [1.05, 0.80, 0.77], col = s.col.map((c, a) => Math.pow(Math.max(0, c * k), 1 + 0.6 * fx[0]) * (1 - 0.4 * fx[0]) * mx(1, b[a], fx[3] < 0.49 ? 0 : fx[1]));
       const n = N || s.N, e = 1 - Math.max(0, Math.min(1, n[0] * s.V[0] + n[1] * s.V[1] + n[2] * s.V[2]));
       return { col, N, rim: 1 + 0.55 * e * e * e * e + Math.max(0, Math.min(1, (fx[3] - 0.502) * 4)) * (fx[3] < 0.76 && fx[3] > 0.25 ? 1 : 0) * 0.55 * Math.pow(Math.max(0, dt(n, H) / hl), 14) };
     };

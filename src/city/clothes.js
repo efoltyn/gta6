@@ -584,7 +584,6 @@
     const jc = hx(jacketHex), ctx = opts.ctx;
     A.fill(jc);
     if (ctx) patternRow(A, ctx, jacketHex, opts.pattern);
-    A.rect("side", 0.64, 0.86, 0.12, 0.09, tone(jacketHex, -0.4));   // the cuff vent and its buttons
     // a centimetre of shirt cuff past the sleeve, a satin-cuffed dinner shirt a touch more
     const cw = cuff ? 0.045 : 0.03;
     const sh = opts.shirt != null ? opts.shirt : SHIRT_HEX;
@@ -700,7 +699,7 @@
     A.fill(sc);
     for (const col of ["front", "back", "side"]) {
       A.rect(col, 0, 0, 1, 0.03, seam);
-      A.rect(col, 0, 0.9, 1, 0.07, tone(sh, -0.07));
+      A.rect(col, 0, 0.9, 1, 0.10, tone(sh, -0.07));
       A.rect(col, 0, 0.9, 1, 0.01, seam);
     }
     A.dot("front", 0.72, 0.935, 0.03, deep);
@@ -850,8 +849,10 @@
     if (q.button !== 0) { R.dot(col, x + w / 2, y + h * (f - 0.075), 0.0105, K(0.45)); R.dot(col, x + w / 2 - 0.003, y + h * (f - 0.085), 0.0045, "rgba(255,255,255,0.35)"); }
   }
   const flapPocket = (R, col, x, y, w, h) => pocket(R, col, x, y, w, h, { flap: 0.40, button: R.limb ? 0 : 1 });
-  // a cuff / trouser hem at the bottom of a limb row, with its stitch line
-  function limbHem(R, y, body) { hemBand(R, tone(body, -0.12), y, 1 - y); hemBand(R, tone(body, -0.34), y, 0.012); }
+  // the cuff at the bottom of a sleeve
+  const RIB_LEG = 0.845;      // (where the knitted band of tracksuit bottoms begins: their stripe is sewn into it)
+  // (where character.js ENDS puts the seam. Near him the band has a shape, stitches and buttons of its own: this is its colour, and all there is of it from afar)
+  function limbHem(R, body) { hemBand(R, tone(body, -0.06), 0.90, 0.10); hemBand(R, tone(body, -0.22), 0.90, 0.010); }
   // trousers on the pelvis (THE SEAT): fly, slash pockets, seat pockets, seams
   function trouserSeat(J, legs) {
     J.fill(hx(legs));
@@ -904,13 +905,12 @@
     A.fill(bc);
     hemBand(A, stitch, 0.03, 0.012);                                             // the set-in sleeve seam
     if (o.panel != null) A.rect("side", 0.3, 0, 0.4, 0.92, hx(o.panel));
-    limbHem(A, 0.92, body);
+    limbHem(A, body);
     A.shade();
     L.fill(bc);
     L.rect("side", 0.48, 0, 0.04, 1, stitch);                                    // outside seam
     if (o.panel != null) L.rect("side", 0.22, 0, 0.56, 0.93, hx(o.panel));
     if (o.legStripe != null) L.rect("side", 0.36, 0, 0.28, 0.93, hx(o.legStripe));
-    limbHem(L, 0.93, body);
     L.shade();
     return { torso: 1, arms: 1, legs: 1, seat: { hex: body } };
   }
@@ -1047,11 +1047,10 @@
     flapPocket(T, "front", 0.64, 0.56, 0.24, 0.16);
     T.rect("side", 0.48, WORK_ROW.armpit, 0.04, 1 - WORK_ROW.armpit, tone(top, -0.12));
     T.shade();
-    A.fill(tc); hemBand(A, tone(top, -0.12), 0.03, 0.012); limbHem(A, 0.92, top); A.shade();
+    A.fill(tc); hemBand(A, tone(top, -0.12), 0.03, 0.012); limbHem(A, top); A.shade();
     trouserSeat(J, orange); J.shade();
     L.fill(hx(orange));
     L.rect("side", 0.48, 0, 0.04, 1, tone(orange, -0.22));
-    limbHem(L, 0.93, orange);
     L.shade();
     return { torso: 1, arms: 1, legs: 1, seat: { hex: orange } };
   };
@@ -1175,12 +1174,11 @@
     T.shade();
     if (o.under) o.under(A); else A.fill(sc);
     hemBand(A, tone(o.shirt, -0.16), 0.03, 0.012);
-    limbHem(A, 0.92, o.shirt);
+    limbHem(A, o.shirt);
     A.shade();
     L.fill(hx(o.legs));
     L.rect("side", 0.46, 0, 0.08, 1, tone(o.legs, -0.2));                        // outseam
     if (o.knee) L.rect("front", 0.16, 0.44, 0.68, 0.13, tone(o.legs, -0.12));   // work-jean knee
-    limbHem(L, 0.94, o.legs);
     L.shade();
     return { out: 1, torso: 1, arms: 1, legs: 1, yoke: o.shirt };
   }
@@ -1230,7 +1228,7 @@
     T.shade(); J.shade();
     A.fill(hx(shirt));
     hemBand(A, tone(shirt, -0.16), 0.03, 0.012);
-    limbHem(A, 0.92, shirt);
+    limbHem(A, shirt);
     A.shade();
     return { torso: 1, arms: 1, seat: 1 };
   };
@@ -1252,7 +1250,6 @@
     L.fill(hx((c && c.legs != null) ? c.legs : teal));
     L.rect("side", 0.48, 0, 0.04, 1, tone(teal, -0.18));
     pocket(L, "side", 0.16, 0.22, 0.68, 0.18);                                  // cargo pocket
-    limbHem(L, 0.94, (c && c.legs != null) ? c.legs : teal);
     L.shade();
     return { out: 1, torso: 1, legs: 1, sleeves: "short" };
   };
@@ -1284,10 +1281,9 @@
     J.dot("front", 0.695, 0.33, 0.035, "#9aa0a6");                               // chest piece
     J.rect("back", 0.2, 0, 0.6, 0.03, "#1c2024");                                // round the back of the collar
     J.shade();
-    A.fill(coat); limbHem(A, 0.9, 0xeef0f0); A.shade();                          // coat cuff
+    A.fill(coat); limbHem(A, 0xeef0f0); A.shade();                          // coat cuff
     const slacks = (c && c.legs != null) ? c.legs : 0x39414f;
     L.fill(hx(slacks)); L.rect("front", 0.49, 0, 0.02, 0.9, tone(slacks, -0.14));  // pressed crease
-    limbHem(L, 0.95, slacks);
     L.shade();
     return { torso: 1, arms: 1, legs: 1, jacket: 1 };
   };
@@ -1321,13 +1317,12 @@
     }
     tape(A, 0.40, 0.06, lime, silver);
     tape(A, 0.80, 0.06, lime, silver);
-    limbHem(A, 0.94, navy);
+    limbHem(A, navy);
     A.shade();
     L.fill(hx(legs));
     L.rect("side", 0.48, 0, 0.04, 1, tone(legs, -0.2));
     flapPocket(L, "side", 0.18, 0.24, 0.64, 0.2);                         // cargo pocket
     tape(L, 0.8, 0.05, lime, silver);
-    limbHem(L, 0.94, legs);
     L.shade();
     return { torso: 1, arms: 1, legs: 1 };
   };
@@ -1362,7 +1357,6 @@
     L.rect("side", 0.48, 0, 0.04, 1, tone(legs, -0.2));
     flapPocket(L, "side", 0.14, 0.2, 0.72, 0.18);                         // bellows thigh pocket
     tape(L, 0.78, 0.08, lime, silver);                                          // leg band
-    limbHem(L, 0.94, legs);
     L.shade();
     return { torso: 1, arms: 1, legs: 1 };
   };
@@ -1420,7 +1414,7 @@
     paintTie(T, tieHex, TAILOR.tBelt - 0.025, 0);
     T.shade();
     A.fill(sc);
-    for (const col of ["front", "side", "back"]) A.rect(col, 0, 0.93, 1, 0.07, tone(shirt, -0.1));   // the buttoned cuff at the wrist
+    for (const col of ["front", "side", "back"]) A.rect(col, 0, 0.90, 1, 0.10, tone(shirt, -0.08));   // the buttoned cuff at the wrist
     A.shade();
     return { torso: 1, arms: 1, fp: 1, neck: { tie: tieHex, fp: 1 } };
   };
@@ -1454,7 +1448,7 @@
     T.rect("side", 0.49, 0.1, 0.02, 0.9, tone(shirt, -0.08));
     T.shade();
     A.fill(sc);
-    for (const col of ["front", "back", "side"]) { A.rect(col, 0, 0, 1, 0.03, seam); A.rect(col, 0, 0.9, 1, 0.07, tone(shirt, -0.06)); A.rect(col, 0, 0.9, 1, 0.01, seam); }
+    for (const col of ["front", "back", "side"]) { A.rect(col, 0, 0, 1, 0.03, seam); A.rect(col, 0, 0.9, 1, 0.10, tone(shirt, -0.06)); A.rect(col, 0, 0.9, 1, 0.01, seam); }
     A.shade();
     L.fill(hx(legs));
     L.rect("front", 0.494, 0, 0.012, 0.93, tone(legs, 0.14));
@@ -1845,7 +1839,7 @@
     const done = (r) => { if (c.print && r.sleeves !== "none" || r.straps != null && !r.wide) r.print = 1; if (r.sleeves === "short" && (c.print || c.stripe)) r.sleeveArt = 1; lived(P, c, seed); T.shade(); if (r.jacket) J.shade(); if (r.arms || r.sleeves !== "none") A.shade(); L.shade(); for (const f of bared) f(); return r; };
     const bared = [];      // (skin has no folds in it and no hem's shadow: laid on again after those, in the shoulders' own tone)
     const bare = (f) => { f(); bared.push(f); };
-    const cuffs = (css) => { for (const col of ALL3) A.rect(col, 0, 0.90, 1, 0.075, css); };
+    const cuffs = (css) => { for (const col of ALL3) A.rect(col, 0, 0.90, 1, 0.10, css); };
 
     // (what shows under a hem that ends at the knee: stockings, or her own legs. It was the skirt's cloth down to the shoe: trousers)
     const stockings = () => { const y0 = Math.min(0.34, c.len != null ? c.len - 0.07 : 0.34), h = c.sheer && !c.tights && c.skin != null ? skinHx(c.skin) : hx(trou); for (const col of ALL3) L.rect(col, 0, y0, 1, 1 - y0, h); for (const [x, w] of [[0.28, 0.44], [0.36, 0.28], [0.43, 0.14]]) L.rect("front", x, 0.34, w, 0.64, "rgba(255,255,255,0.022)"); L.rect("back", 0.488, 0.34, 0.024, 0.62, c.sheer ? "rgba(0,0,0,0)" : "rgba(0,0,0,0.22)"); };
@@ -1972,7 +1966,7 @@
 if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.45));
       T.rect("front", 0.494, 0.42, 0.012, 0.36, lo2); for (let i = 0; i < 4; i++) T.dot("front", 0.522, 0.46 + i * 0.085, 0.014, c.brass ? "#d8b04c" : lo2); for (const s of [-1, 1]) T.rect("front", 0.5 + s * 0.25 - 0.07, 0.57, 0.14, 0.018, lo2);
       hemBand(T, lo2, 0.785, 0.03); if (c.garter) for (const col of ALL3) A.rect(col, 0, 0.30, 1, 0.030, "#1b1c20"); if (c.mark) mark(T, c.mark);
-      if (!c.rolled) for (const col of ALL3) { A.rect(col, 0, 0.90, 1, 0.08, tone(under, -0.10)); }
+      if (!c.rolled) for (const col of ALL3) { A.rect(col, 0, 0.90, 1, 0.10, tone(under, -0.08)); }
       return done(Object.assign({ torso: 1, legs: 1 }, c.rolled ? { sleeves: "short", sleeveHex: under } : { arms: 1 }));
     }
     if (cut === "tunic") {                                    // white, closed at the side: a barber's, a butcher's, a chemist's
@@ -2043,11 +2037,11 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     T.rect("side", 0.38, 0, 0.24, 1, white);                        // side stripe down the flank
     hemBand(T, rib);                                                // elastic hem, above the tuck
     T.shade();
-    A.fill(bc); A.rect("side", 0.38, 0, 0.24, 0.88, white);
-    for (const col of ["front", "back", "side"]) A.rect(col, 0, 0.88, 1, 0.08, rib);   // elastic cuff, all round
+    A.fill(bc); A.rect("side", 0.38, 0, 0.24, 0.90, white);
+    for (const col of ["front", "back", "side"]) A.rect(col, 0, 0.90, 1, 0.10, rib);   // the knitted cuff, all round
     A.shade();
     L.fill(hx((c && c.legs != null) ? c.legs : 0x20242c));
-    L.rect("side", 0.38, 0, 0.24, 1, white);
+    L.rect("side", 0.38, 0, 0.24, RIB_LEG, white); hemBand(L, tone((c && c.legs != null) ? c.legs : 0x20242c, -0.18), RIB_LEG, 1 - RIB_LEG);
     L.shade();
     return { out: 1, torso: 1, arms: 1, legs: 1 };
   };
@@ -2069,7 +2063,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     T.poly("front", [[0.36, 0], [0.64, 0], [0.5, 0.15]], tone(body, -0.22));
     hemBand(T, tone(body, -0.2));                                   // hem, above the tuck
     T.shade();
-    A.fill(bc); A.rect("front", 0, 0.9, 1, 0.06, tone(body, -0.18)); A.rect("side", 0, 0.9, 1, 0.06, tone(body, -0.18)); A.shade(); // sleeve cuff
+    A.fill(bc); hemBand(A, tone(body, -0.07), 0.957, 0.043); A.shade(); // the sleeve's hem, turned up
     return { torso: 1, arms: 1 };                                   // legs keep their own flat color
   };
 
@@ -2110,7 +2104,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     T.poly("front", [[0.7, pT], [0.67, pT], [0.76, pB], [0.79, pB]], seam);
     hemBand(T, rib, hem);                                          // ribbed hem, above the tuck
     T.shade();
-    A.fill(bc); for (const col of ["front", "back", "side"]) A.rect(col, 0, 0.88, 1, 0.09, rib); A.shade(); // ribbed cuff, all round
+    A.fill(bc); for (const col of ["front", "back", "side"]) A.rect(col, 0, 0.90, 1, 0.10, rib); A.shade(); // ribbed cuff, all round
     return { out: 1, torso: 1, arms: 1, hood: { hex: body } };
   };
 
@@ -2194,7 +2188,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     hemBand(T, stitch, hem, 0.01);
     T.shade();
     A.fill(bc);
-    for (const col of ["front", "side", "back"]) { A.rect(col, 0, 0.9, 1, 0.1, dk); A.rect(col, 0, 0.9, 1, 0.012, stitch); }   // the buttoned cuff
+    for (const col of ["front", "side", "back"]) { A.rect(col, 0, 0.9, 1, 0.1, dk); }   // the buttoned cuff
     A.shade();
     return { out: 1, torso: 1, arms: 1, fp: 1, neck: { fp: 1, band: tone2(body, -0.18), open: 1 } };
   };
@@ -2216,7 +2210,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     T.line("front", [[fx(0.18), 0.236], [fx(0.18), 0.405]], 0.8, stitch);      // (a slot for the pencil)
     hemBand(T, dk, hem, TORSO_ROW.hemH); hemBand(T, stitch, hem, 0.009);
     for (const col of ["front","side","back"]) {
-      A.rect(col, 0, 0.9, 1, 0.10, hx(cord)); A.rect(col, 0, 0.9, 1, 0.014, stitch);
+      A.rect(col, 0, 0.9, 1, 0.10, hx(cord));
     }
     A.shade(); T.shade();
     return { out: 1, torso: 1, arms: 1, fp: 1, neck: { fp: 1, band: cord, open: 1 } };
@@ -2477,7 +2471,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     paintTie(T, 0x15161c, TAILOR.tBelt - 0.025, 0);
     T.shade();
     A.fill(white);
-    for (const col of ["front", "side", "back"]) A.rect(col, 0, 0.93, 1, 0.07, lo);   // the cuff
+    for (const col of ["front", "side", "back"]) A.rect(col, 0, 0.90, 1, 0.10, lo);   // the cuff
     A.shade();
     const legHex = (c && c.legs != null) ? c.legs : 0x1a1c24;
     L.fill(hx(legHex)); L.rect("side", 0.46, 0, 0.08, 1, "#0d0e12");          // slacks with a braid
@@ -2502,10 +2496,10 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     T.shade();
     A.fill(hx(blue));
     A.rect("side", 0.2, 0.08, 0.6, 0.16, dark);                                // shoulder patch, outside of the sleeve
-    limbHem(A, 0.92, blue);
+    limbHem(A, blue);
     A.shade();
     const trou = (c && c.legs != null) ? c.legs : 0x2f4a6b;
-    L.fill(hx(trou)); L.rect("side", 0.4, 0, 0.2, 0.94, dark); limbHem(L, 0.94, trou); L.shade();
+    L.fill(hx(trou)); L.rect("side", 0.4, 0, 0.2, 0.94, dark); L.shade();
     return { torso: 1, arms: 1, legs: 1 };
   };
 
@@ -2516,9 +2510,9 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     flapPocket(T, "front", 0.12, WORK_ROW.pocket, 0.23, 0.15);
     flapPocket(T, "front", 0.65, WORK_ROW.pocket, 0.23, 0.15);
     T.shade();
-    A.fill(hx(grey)); limbHem(A, 0.92, grey); A.shade();
+    A.fill(hx(grey)); limbHem(A, grey); A.shade();
     const trou = (c && c.legs != null) ? c.legs : 0x3a3f46;
-    L.fill(hx(trou)); L.rect("front", 0.18, 0.44, 0.64, 0.14, tone(trou, -0.18)); limbHem(L, 0.94, trou); L.shade();
+    L.fill(hx(trou)); L.rect("front", 0.18, 0.44, 0.64, 0.14, tone(trou, -0.18)); L.shade();
     return { torso: 1, arms: 1, legs: 1 };
   };
 
@@ -2535,7 +2529,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     for (let i = 0; i < 4; i++) T.dot("front", fx(0), 0.42 + i * (hem - 0.46) / 3, 0.013, "#e8c454");
     T.shade();
     A.fill("#eceae4");
-    for (const col of ["front", "side", "back"]) A.rect(col, 0, 0.93, 1, 0.07, "#d6d4cc");
+    for (const col of ["front", "side", "back"]) A.rect(col, 0, 0.90, 1, 0.10, "#d6d4cc");
     A.shade();
     L.fill(hx((c && c.legs != null) ? c.legs : 0x16171c)); L.shade();
     return { torso: 1, arms: 1, legs: 1, fp: 1, neck: { tie: 0x17191f, fp: 1, band: 0xeceae4 } };
@@ -2549,9 +2543,9 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     flapPocket(T, "front", 0.14, WORK_ROW.pocket, 0.2, 0.13);
     flapPocket(T, "front", 0.66, WORK_ROW.pocket, 0.2, 0.13);
     T.shade();
-    A.fill(hx(teal)); A.rect("side", 0.16, 0.08, 0.68, 0.16, lo); limbHem(A, 0.92, teal); A.shade();   // transit patch, outside
+    A.fill(hx(teal)); A.rect("side", 0.16, 0.08, 0.68, 0.16, lo); limbHem(A, teal); A.shade();   // transit patch, outside
     const trou = (c && c.legs != null) ? c.legs : 0x24304a;
-    L.fill(hx(trou)); L.rect("front", 0.49, 0, 0.02, 0.92, tone(trou, -0.14)); limbHem(L, 0.95, trou); L.shade();
+    L.fill(hx(trou)); L.rect("front", 0.49, 0, 0.02, 0.92, tone(trou, -0.14)); L.shade();
     return { torso: 1, arms: 1, legs: 1 };
   };
 
@@ -2579,9 +2573,9 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     flapPocket(T, "front", 0.64, WORK_ROW.pocket + 0.02, 0.23, 0.14);
     T.poly("front", [[0.22, 0.13], [0.30, 0.13], [0.30, 0.19], [0.26, 0.225], [0.22, 0.19]], "#d9b94f");   // the badge over the pocket
     T.shade();
-    A.fill(hx(khaki)); A.rect("side", 0.2, 0.07, 0.6, 0.18, hx(green)); limbHem(A, 0.92, khaki); A.shade();   // arm patch, outside
+    A.fill(hx(khaki)); A.rect("side", 0.2, 0.07, 0.6, 0.18, hx(green)); limbHem(A, khaki); A.shade();   // arm patch, outside
     const trou = (c && c.legs != null) ? c.legs : 0x3f4b2e;
-    L.fill(hx(trou)); L.rect("side", 0.47, 0, 0.06, 1, tone(trou, -0.2)); limbHem(L, 0.95, trou); L.shade();
+    L.fill(hx(trou)); L.rect("side", 0.47, 0, 0.06, 1, tone(trou, -0.2)); L.shade();
     return { torso: 1, arms: 1, legs: 1 };
   };
 
@@ -2597,7 +2591,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     A.fill(hx(shell)); hemBand(A, hx(dark), 0, 0.28); hemBand(A, hx(dark), 0.9, 0.1); A.shade();
     const trou = (c && c.legs != null) ? c.legs : 0x3d4650;
     L.fill(hx(trou)); L.rect("side", 0.18, 0.3, 0.64, 0.2, hx(dark)); L.rect("front", 0.14, 0.44, 0.72, 0.14, tone(dark, 0.12));
-    limbHem(L, 0.94, trou); L.shade();
+  L.shade();
     return { out: 1, torso: 1, arms: 1, legs: 1 };
   };
 
@@ -2618,7 +2612,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     T.rect("side", 0, 0.62, 1, 0.38, dc);                                       // the overall's sides under the arm
     T.shade();
     A.fill(hx(shirt)); hemBand(A, tone(shirt, -0.2), 0.72, 0.06); A.shade();    // sleeves rolled
-    L.fill(dc); L.rect("front", 0.16, 0.44, 0.68, 0.15, tone(denim, -0.2)); limbHem(L, 0.94, denim); L.shade();
+    L.fill(dc); L.rect("front", 0.16, 0.44, 0.68, 0.15, tone(denim, -0.2)); L.shade();
     return { torso: 1, arms: 1, legs: 1 };
   };
 
@@ -2635,7 +2629,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     T.rect("back", 0.24, 0.5, 0.52, 0.5, oc);
     T.rect("side", 0, 0.6, 1, 0.4, oc);
     T.shade();
-    A.fill(hx(knit)); limbHem(A, 0.88, knit); A.shade();                        // rib-knit cuffs
+    A.fill(hx(knit)); limbHem(A, knit); A.shade();                        // rib-knit cuffs
     L.fill(hx((c && c.legs != null) ? c.legs : 0xc99928));
     hemBand(L, "#1d2924", 0.72, 0.28); hemBand(L, "#2d3a34", 0.72, 0.03);       // sea boots to the calf
     L.shade();
@@ -2651,9 +2645,9 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     flapPocket(T, "front", 0.14, WORK_ROW.pocket, 0.2, 0.13);
     flapPocket(T, "front", 0.66, WORK_ROW.pocket, 0.2, 0.13);
     T.shade();
-    A.fill(hx(white)); limbHem(A, 0.92, white); A.shade();
+    A.fill(hx(white)); limbHem(A, white); A.shade();
     const trou = (c && c.legs != null) ? c.legs : 0x19283d;
-    L.fill(hx(trou)); L.rect("front", 0.49, 0, 0.02, 0.92, tone(trou, -0.16)); limbHem(L, 0.95, trou); L.shade();
+    L.fill(hx(trou)); L.rect("front", 0.49, 0, 0.02, 0.92, tone(trou, -0.16)); L.shade();
     return { torso: 1, arms: 1, legs: 1 };
   };
 
@@ -2672,7 +2666,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
       ctx.restore();
     }
     const trunks = (c && c.legs != null) ? c.legs : red;
-    L.fill(hx(trunks)); L.rect("side", 0.38, 0, 0.24, 0.95, hx(white)); limbHem(L, 0.95, trunks); L.shade();
+    L.fill(hx(trunks)); L.rect("side", 0.38, 0, 0.24, 0.95, hx(white)); L.shade();
     return { torso: 1, legs: 1, sleeves: "short" };                            // a tee: the wearer's own arms
   };
 
@@ -2687,7 +2681,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
       T.rect(col, 0.46, 0.28, 0.08, 0.2, "#f2f0e8"); T.rect(col, 0.38, 0.345, 0.24, 0.07, "#f2f0e8");
     }
     T.shade();
-    A.fill(hx(body)); hemBand(A, hx(accent), 0, 0.25); limbHem(A, 0.88, body); A.shade();
+    A.fill(hx(body)); hemBand(A, hx(accent), 0, 0.25); limbHem(A, body); A.shade();
     const pant = (c && c.legs != null) ? c.legs : 0x202936;
     L.fill(hx(pant)); L.rect("front", 0.12, 0.42, 0.76, 0.16, tone(pant, 0.12)); hemBand(L, "#171b22", 0.86, 0.14); L.shade();
     return { out: 1, torso: 1, arms: 1, legs: 1 };
@@ -2740,7 +2734,6 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     T.rect("front", fx(-0.42), tieY, 0.1, 0.16, hx(cloth));                            // the towel at the right hip
     T.shade();
     A.fill(hx(black));
-    for (const col of ["front", "side", "back"]) A.rect(col, 0, 0.6, 1, 0.07, tone(black, 0.1));   // the rolled cuff
     A.shade();
     L.fill(hx(legHex));
     L.rect("front", 0, 0, 1, 0.46, apron); L.rect("front", 0, 0.44, 1, 0.02, tone(legHex, -0.1));  // apron to the knee
@@ -2778,8 +2771,8 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     trouserSeat(J, trou);
     bibApron(T, J, cream, 0.34);
     T.shade(); J.shade();
-    A.fill(hx(teal)); hemBand(A, hx(cream), 0.9, 0.05); limbHem(A, 0.95, teal); A.shade();   // cream-piped cuffs
-    L.fill(hx(trou)); L.rect("front", 0.49, 0, 0.02, 0.92, tone(trou, -0.14)); limbHem(L, 0.95, trou); L.shade();
+    A.fill(hx(teal)); hemBand(A, hx(cream), 0.9, 0.05); limbHem(A, teal); A.shade();   // cream-piped cuffs
+    L.fill(hx(trou)); L.rect("front", 0.49, 0, 0.02, 0.92, tone(trou, -0.14)); L.shade();
     return { torso: 1, arms: 1, legs: 1, seat: 1 };
   };
 
@@ -2791,8 +2784,8 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     T.fill(hx(blue)); T.rect("front", 0.485, 0, 0.03, TORSO_ROW.hem, tone(blue, -0.32));
     hemBand(T, hx(white));
     T.poly("front", [[0.12, 0], [0.28, 0], [0.46, 0.48], [0.38, 0.55]], hx(white)); T.poly("front", [[0.88, 0], [0.72, 0], [0.54, 0.48], [0.62, 0.55]], hx(white)); T.shade();
-    A.fill(hx(blue)); A.rect("side", 0.4, 0, 0.2, 1, hx(white)); A.shade();
-    L.fill(hx((c && c.legs != null) ? c.legs : 0x1f2936)); L.rect("side", 0.4, 0, 0.2, 1, hx(white)); L.shade();
+    A.fill(hx(blue)); A.rect("side", 0.4, 0, 0.2, 0.90, hx(white)); hemBand(A, tone(blue, -0.24), 0.90, 0.10); A.shade();
+    L.fill(hx((c && c.legs != null) ? c.legs : 0x1f2936)); L.rect("side", 0.4, 0, 0.2, RIB_LEG, hx(white)); hemBand(L, tone((c && c.legs != null) ? c.legs : 0x1f2936, -0.18), RIB_LEG, 1 - RIB_LEG); L.shade();
     return { out: 1, torso: 1, arms: 1, legs: 1 };
   };
 
@@ -2969,7 +2962,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     // a long sleeve with a buttoned cuff. The "3/4 seam" at 0.52 was a line
     // round the arm just above the elbow, which is no seam a blouse has.
     A.fill(bc);
-    for (const col of ["front", "back", "side"]) A.rect(col, 0, 0.84, 1, 0.07, lo2); // cuff, all round
+    for (const col of ["front", "back", "side"]) A.rect(col, 0, 0.90, 1, 0.10, tone(body, -0.06)); // cuff, all round
     A.shade();
     return { torso: 1, arms: 1 };                    // legs keep their flat jean color
   };
@@ -3001,7 +2994,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     T.dot("front", 0.32, 0.38, 0.06, tc);                            // a little chest motif
     T.dot("front", 0.32, 0.38, 0.03, "#fdfaf2");
     T.shade();                                                        // NOTE: no hem — one piece
-    A.fill(bc); A.rect("front", 0, 0.88, 1, 0.08, tc); A.rect("side", 0, 0.88, 1, 0.08, tc); A.shade();
+    A.fill(bc); hemBand(A, tc, 0.90, 0.10); A.shade();
     L.fill(bc);
     L.rect("front", 0, 0.86, 1, 0.14, tc);                           // the sewn-in FOOT
     L.rect("side", 0, 0.86, 1, 0.14, tc); L.rect("back", 0, 0.86, 1, 0.14, tc);
@@ -3030,8 +3023,8 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     for (let i = 0; i < 5; i++) T.dot("front", 0.5, 0.14 + i * 0.16, 0.012, "#f6f4ee");
     pocket(T, "front", 0.61, 0.32, 0.25, 0.15, { tip: 0.12 });        // chest patch pocket (was at 0.72-0.86: inside a child's pelvis)
     T.shade();
-    A.fill(bc); stripes(A, 0.16, 0.06); A.rect("front", 0, 0.88, 1, 0.08, lo); A.rect("side", 0, 0.88, 1, 0.08, lo); A.shade();
-    L.fill(bc); stripes(L, 0.16, 0.06); L.rect("front", 0, 0.9, 1, 0.08, lo); L.rect("side", 0, 0.9, 1, 0.08, lo); L.shade();
+    A.fill(bc); stripes(A, 0.16, 0.06); hemBand(A, lo, 0.90, 0.10); A.shade();
+    L.fill(bc); stripes(L, 0.16, 0.06); hemBand(L, lo, 0.90, 0.10); L.shade();
     return { torso: 1, arms: 1, legs: 1, hips: 1 };
   };
 
@@ -3112,7 +3105,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     T.poly("front", [[0.32, 0], [0.5, 0.3], [0.68, 0], [0.72, 0], [0.5, 0.36], [0.28, 0]], lo); // V ribbing
     hemBand(T, lo, TORSO_ROW.kidHem, 0.06);                          // ribbed jumper hem, above a child's tuck
     T.shade();
-    A.fill(kc); A.rect("front", 0, 0.88, 1, 0.08, lo); A.rect("side", 0, 0.88, 1, 0.08, lo); A.shade();
+    A.fill(kc); hemBand(A, lo, 0.90, 0.10); A.shade();
     L.fill(lc);
     if (skirt) {                                                      // pleated skirt
       for (const col of ["front", "back", "side"]) {

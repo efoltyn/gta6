@@ -859,7 +859,13 @@
      where its sleeves end (entities/wornkit.js). Said once here, for every record. */
   const NECK_OF = { pearl: "shirtcollar", shirt: "shirtcollar", polo: "shirtcollar", check: "shirtcollar", braces: "shirtcollar", waist: "shirtcollar", work: "workfront", wind: "workfront", tee: "crewneck", knit: "crewneck", tunic: "standcollar", porter: "standcollar", boiler: "shirtcollar", suit: "suitfront", coat: "coatfront", robe: null, western: "shirtcollar", silk: "shirtcollar", frock: "shirtcollar", denimj: "shirtcollar", bomber: "standcollar", leathj: "peakfront", blazer: "suitfront", mesh: "crewneck" };
   const NECK_ID = { police: "shirtcollar", precinct: "shirtcollar", sheriff: "shirtcollar", security: "shirtcollar", corrections: "shirtcollar", ranger: "shirtcollar", driver: "shirtcollar", pilot: "shirtcollar", mariner: "shirtcollar", mailman: "shirtcollar", busdriver: "shirtcollar", detective: "shirtcollar", office: "shirtcollar", teller: "shirtcollar", farmer: "shirtcollar", coveralls: "shirtcollar", janitor: "shirtcollar", housekeeping: "shirtcollar", ems: "standcollar", chef: "standcollar", chapel: "standcollar", scrubs: null, blouse: "shirtcollar", leather: "workfront", denim_jacket: "workfront", chore: "workfront", varsity: "standcollar", graphic_tee: "crewneck", street: "crewneck", dress: "crewneck", sundress: "crewneck", marshal: "shirtcollar", waiter: "shirtcollar", valet: "shirtcollar", bartender: "shirtcollar", tuxedo: "suitfront" };
-  const SLEEVE_OF = { pearl: "long", tee: "short", polo: "short", tunic: "short", frock: "short", braces: "roll", shirt: "short", tank: null, coat: "long", work: "long", check: "long", suit: "long", suit2: "long", knit: "long", cardi: "long", hood: "long", wind: "long", boiler: "long", porter: "long", western: "long", silk: "long", hoodie: "long", puffer: "long", varsity: "long", denimj: "long", bomber: "long", parka: "long", leathj: "long", blazer: "long", hoody: "long", blouse: "long", mesh: "long", crop: "short" };
+  /* AND HOW EACH IS FINISHED at the wrist and over the shoe (character.js ENDS): a jumper is ribbed, a shirt has a cuff with a
+     button, a jacket four of them and the shirt's cuff looking out. Unsaid, a plain hem. */
+  const BARE_KID = /^(kidtee|romper|pinafore)$/;      // (a child's bare forearms and shins are painted on: nothing is sewn there)
+  const END_ID = {};
+  for (const [end, ids] of [["cuff", "police precinct sheriff security corrections ranger mailman busdriver office teller farmer marshal detective valet bartender chef coveralls janitor housekeeping soldier tactical swat militant hunter hiker trade civvies pyjamas inmate inmate_cap inmate_chapel schoolgirl pinafore blouse pilot driver"],
+    ["rib", "hoodie kidhoodie tracksuit athletic school varsity fisherman onesie vendor ski ski_patrol firefighter"], ["elas", "puffer ems groundcrew wingsuit racer pitcrew jockey"], ["coat", "tuxedo waiter cabincrew designer"], ["jcuff", "denim_jacket"], ["hide", "leather chore doctor"], ["cuff", "mariner"]]) for (const id of ids.split(" ")) END_ID[id] = end;
+  const JOGS = /^(tracksuit|athletic|pyjamas|onesie|kidhoodie|hoodie)$/, denim = (h) => { const r = h >> 16 & 255, g = h >> 8 & 255, b = h & 255; return b > r * 1.12 && b > g * 1.04; };
   const hex6 = (h) => ("00000" + (h >>> 0).toString(16)).slice(-6);
   const dimHex = (h, k) => (Math.round((h >> 16 & 255) * k) << 16) | (Math.round((h >> 8 & 255) * k) << 8) | Math.round((h & 255) * k);
   const _fixed = new WeakMap();
@@ -898,12 +904,17 @@
        in metres. It was a tucked one with a skirt of its own colour tied on under it. */
     const parts = worn ? worn.split("+") : [], loose = parts.indexOf("longhem") >= 0 ? 0.125 : parts.indexOf("hem") >= 0 ? 0.100 : !worn && /^(hoody|tee|knit|cardi|tunic|jersey)$/.test(cut || "") && !c.skirtc && !c.skirt && !rec.duty && !none ? (cut === "hoody" ? 0.090 : 0.105) : rec.id === "street" || rec.id === "comp" && PP && PP.sleeves ? 0.105 : PP && PP.out && !rec.duty && !/toolbelt|dockbelt/.test(worn || "") && !c.skirtc && !c.skirt ? 0.090 : 0;
     const rest = parts.filter((k) => k !== "hem" && k !== "longhem" && k !== "tails" && k !== "checktails"); if (rest.length) list.push(rest.join("+"));
-    let slv = none ? null : c.short || rec.id === "comp" && PP && PP.sleeves === "short" ? "short" : cut ? ((cut === "shirt" || cut === "crop") && c.long ? "long" : cut === "waist" ? (c.rolled ? "roll" : "long") : gang && cut === "tee" && !c.tr ? null : SLEEVE_OF[cut] || null) : suit || /^(police|precinct|sheriff|security|corrections|ranger|driver|pilot|mariner|office|farmer|coveralls|leather|denim_jacket|varsity|chore|tactical|waiter|hunter|hiker|ski|ski_patrol|racer|groundcrew|ems|chef|marshal|detective|busdriver|cabincrew|blouse|comp)$/.test(rec.id) ? "long" : null;
+    const rolled = !none && !c.short && (cut === "waist" ? c.rolled : /^(braces)$/.test(cut || ""));
     // (a dress shirt shows a finger's breadth of itself at the wrist)
     const slvHex = rec.id === "chore" ? c.collar : cut === "suit" || suit ? (style?.shirt ?? 0xeceae4) : cut === "waist" ? (c.collar != null ? c.collar : 0xf2f0e8) : cut === "frock" ? (c.collar != null ? c.collar : c.torso) : rec.id === "comp" ? own : c.arms != null && cut !== "varsity" ? c.arms : c.torso;
     // (how his trousers hang, wornkit legs)
     const as = PP && PP.hem ? "hose" : c.legg || c.tights || rec.id === "jockey" ? "close" : c.denim || c.cargo ? undefined : suit || PP && PP.neck && PP.neck.tie != null || /^(suit|suit2|blazer|waist|frock)$/.test(cut || "") || /^(tuxedo|police|precinct|sheriff|security|corrections|warden|detective|usmarshal|detail|official_suit|service_dress|exec_suit|exec_navy|president_suit|staff_grey|staff_black|office|teller|pilot|cabincrew|driver|busdriver|valet|waiter|bartender|mailman|ranger|mariner|doctor|designer|work|collector|henchman)$/.test(rec.id) ? "suit" : undefined;
-    F = { as, worn: list.length ? list.join("+") : undefined, hex: list.length === 1 && list[0] === neck ? own : hexW, neck: hasNeck, loose, cuffs: [[slv, slvHex != null ? dimHex(slvHex, 0.92) : 0x808080]].concat(c.shorts ? [["shorts", dimHex(c.legs != null ? c.legs : 0x4a4a42, 0.95)]] : []) };
+// (the sleeve's own cut; short, or rolled, where he shows his arms)
+    let sew = c.jkt ? (c.jkt === "denim" ? "jcuff" : "hide") : rec.id === "comp" ? (c.blazer >= 0 ? "coat" : c.bomber >= 0 ? "rib" : PP && PP.neck && (PP.neck.collar || PP.neck.tie != null || PP.neck.bow != null) ? "cuff" : "hem") : suit || dress ? "coat" : cut ? CBZ.wornKit && CBZ.wornKit.FINISH[cut] || "hem" : END_ID[rec.id] || "hem"; if (rolled) sew = "roll"; else if (BARE_KID.test(rec.id)) sew = "none";
+    // (the shirt under it: a suit's, a dinner jacket's, a blazer's; a coat over a jumper shows none)
+    const under = sew === "coat" && (suit || dress || cut === "suit" || rec.id === "tuxedo" || rec.id === "waiter" || rec.id === "comp" || (cut === "suit2" || cut === "blazer") && c.collar != null) ? (cut === "suit" || cut === "suit2" || cut === "blazer" ? (c.collar != null ? c.collar : style?.shirt ?? 0xeceae4) : suit ? (style?.shirt ?? (N && N.shirt != null ? N.shirt : 0xeceae4)) : N && N.shirt != null ? N.shirt : 0xeceae4) : null;
+    const lh = c.legs != null ? c.legs : 0x4a4a42, foot = as === "hose" || /^(school|schoolgirl|onesie)$/.test(rec.id) || BARE_KID.test(rec.id) ? "none" : as === "suit" ? "press" : JOGS.test(rec.id) || cut === "track" ? "rib" : c.denim || !as && rec.tier !== "work" && denim(lh) ? "jean" : "hem";
+    F = { as, foot, worn: list.length ? list.join("+") : undefined, hex: list.length === 1 && list[0] === neck ? own : hexW, neck: hasNeck, loose, cuffs: [[sew, sew === "roll" ? (slvHex != null ? dimHex(slvHex, 0.92) : 0x808080) : under]] };
     by.set(key, F); return F;
   }
   // how far below the waist his shirt hangs, in metres (0: tucked in)
@@ -914,7 +925,7 @@
     if (ch.profile && ch.profile.child && fix && rec && rec.id === "street") fix = Object.assign({}, fix, { worn: undefined, neck: false });      // (a child's T-shirt keeps its own band)
     shirtHem(ch, fix);
     if (CBZ.wornKit) CBZ.wornKit.wear(ch, fix ? fix.worn : rec && rec.worn, fix ? fix.hex : rec ? rec.wornHex : undefined);
-    if (CBZ.wornKit && CBZ.wornKit.cuffs) { CBZ.wornKit.legs(ch, rec && rec.leg, !!c.shorts, fix && fix.as); CBZ.wornKit.cuffs(ch, fix && fix.cuffs); }
+    if (CBZ.wornKit && CBZ.wornKit.cuffs) { CBZ.wornKit.legs(ch, rec && rec.leg, !!c.shorts, fix && fix.as, fix && fix.foot); CBZ.wornKit.cuffs(ch, fix && fix.cuffs); }
     if (CBZ.chaps && (ch._chaps || rec && rec.chaps)) CBZ.chaps.wear(ch, rec && rec.chaps);
     // (a round neck is a ring of ribbing on the shoulders, not a stand-up collar with a ring on it)
     // (_bareNeck, clothes.js: hidden on purpose. The sweep that mends holes in clothes took a hidden band for one, and
@@ -3222,7 +3233,7 @@
   function* shapeSteps(ch, L) {
     const fem = !!(ch.profile && ch.profile.fem), rec = lookFit(L, fem), F = fixOf(rec, ch), K = CBZ.wornKit; yield;
     if (F) shirtHem(ch, F);
-    if (F && K) { K.wear(ch, F.worn, F.hex); yield; K.cuffs(ch, F.cuffs); K.legs(ch, rec.leg, false, F.as); yield; }
+    if (F && K) { K.wear(ch, F.worn, F.hex); yield; K.cuffs(ch, F.cuffs); K.legs(ch, rec.leg, false, F.as, F.foot); yield; }
     if (CBZ.footwear) { CBZ.footwear.restyle(ch, rec, rec.colors); yield; }
     roleHat(ch, rec); if (ch._groomed && CBZ.charGroom) CBZ.charGroom(ch, null);
   }

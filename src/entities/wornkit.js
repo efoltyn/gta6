@@ -1248,26 +1248,32 @@ jabot: { tint: true, build(M, B) { const m = B.m, C = clothOf(B); if (!C.ok) ret
     return o;
   }
 
-  /* WHERE A SLEEVE ENDS. A cuff round the wrist, or the open end of a short sleeve standing
-     off the arm: a ring measured off this arm's own shape, hung on it (one shape an arm shape). */
-  const CUFF = Object.create(null); CBZ.wornShelves.push(CUFF);
-  function cuffRing(mesh, style) {
-    const g = mesh.geometry, key = g.uuid + "|" + style; if (CUFF[key]) return CUFF[key];
+  /* HOW HIS SLEEVES END: [end, colour] pairs. An end of character.js ENDS is the sleeve's own shape; "short" the same on a
+     short sleeve; a "coat" has the cuff of the shirt under it, in that colour, looking out; a "roll" is a ring of its own:
+     a sleeve turned up over the elbow, measured off this arm. */
+  // the end each cut of shirt or jacket has (unsaid, a plain hem)
+  const FINISH = { pearl: "cuff", shirt: "cuff", check: "cuff", western: "cuff", silk: "cuff", blouse: "cuff", waist: "cuff", boiler: "cuff", field: "cuff", camo: "cuff", frock: "cuff", tunic: "cuff", braces: "cuff",
+    coat: "coat", suit: "coat", suit2: "coat", blazer: "coat", porter: "coat", work: "hide", leathj: "hide", denimj: "jcuff", knit: "rib", cardi: "rib", hood: "rib", hoody: "rib", hoodie: "rib", varsity: "rib", bomber: "rib", track: "rib", wind: "rib", jersey: "rib", puffer: "elas", parka: "elas" };
+  const CUFF = Object.create(null), ROLL = [[0.20, 0.002], [0.185, 0.007], [0.12, 0.009], [0.065, 0.007], [0.055, 0.002]]; CBZ.wornShelves.push(CUFF);
+  function rollRing(mesh) {
+    const g = mesh.geometry, key = g.uuid; if (CUFF[key]) return CUFF[key];
     if (!g.boundingBox) g.computeBoundingBox();
-    const b = g.boundingBox, h = b.max.y - b.min.y, p = g.attributes.position, sx = Math.abs(mesh.scale.x) || 1, sy = Math.abs(mesh.scale.y) || 1, sz = Math.abs(mesh.scale.z) || 1, K = { long: [[0.085, -0.003], [0.080, 0.003], [0.012, 0.0035], [0.004, -0.002]], short: [[0.115, -0.003], [0.105, 0.003], [0.004, 0.0055], [-0.004, 0.000]], roll: [[0.20, 0.002], [0.185, 0.007], [0.12, 0.009], [0.065, 0.007], [0.055, 0.002]], shorts: [[0.175, -0.004], [0.160, 0.004], [0.070, 0.008], [0.060, -0.002]] }[style], N = 12, M = new Mesh();
-    if (!K || !(h > 0)) return null;
+    const b = g.boundingBox, h = b.max.y - b.min.y, p = g.attributes.position, sx = Math.abs(mesh.scale.x) || 1, sz = Math.abs(mesh.scale.z) || 1, N = 16, M = new Mesh();
+    if (!(h > 0)) return null;
     const cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2;
-    const rows = K.map(([f, off]) => { const y = b.min.y + h * f, r = new Float32Array(N); let far = 0; for (let i = 0; i < p.count; i++) { if (Math.abs(p.getY(i) - y) > h * 0.16) continue; const x = (p.getX(i) - cx) * sx, z = (p.getZ(i) - cz) * sz, l = Math.hypot(x, z), k = Math.round(Math.atan2(x, z) / TAU * N + N) % N; if (l > r[k]) r[k] = l; if (l > far) far = l; } return Array.from({ length: N }, (_, k) => { const a = k / N * TAU, l = (r[k] || far * 0.92) + off / 0.7; return [cx + Math.sin(a) * l / sx, y, cz + Math.cos(a) * l / sz, off < 0.001 ? 0xb4b4b4 : 0xffffff, 0, 0]; }); });
-    M.sheet(rows, true); const q = M.geometry(); void sy; q.name = "cuff~" + style; return (CUFF[key] = q);
+    const rows = ROLL.map(([f, off]) => { const y = b.min.y + h * f, r = new Float32Array(N); let far = 0; for (let i = 0; i < p.count; i++) { if (Math.abs(p.getY(i) - y) > h * 0.16) continue; const x = (p.getX(i) - cx) * sx, z = (p.getZ(i) - cz) * sz, l = Math.hypot(x, z), k = Math.round(Math.atan2(x, z) / TAU * N + N) % N; if (l > r[k]) r[k] = l; if (l > far) far = l; } return Array.from({ length: N }, (_, k) => { const a = k / N * TAU, l = (r[k] || far * 0.92) + off / 0.7; return [cx + Math.sin(a) * l / sx, y, cz + Math.cos(a) * l / sz, off < 0.001 ? 0xb4b4b4 : 0xffffff, 0, 0]; }); });
+    M.sheet(rows, true); const q = M.geometry(); q.name = "cuff~roll"; return (CUFF[key] = q);
   }
-  // list: [style, colour] pairs: "long" | "short" | "roll" on the arms, "shorts" on the legs
   function cuffs(ch, list) {
     const s = ch && ch.skinSlots; if (!s) return; const old = ch._cuffs, on = [], young = ch.child || (ch.ageYears != null && ch.ageYears < 16);
-    if (!young) for (const q of list || []) if (q && q[0]) for (const m of ((q[0] === "long" ? s.armsLower : q[0] === "shorts" ? s.legs : s.arms) || []).slice(0, 2)) if (m && m.isMesh && m.visible !== false) on.push([m, q[0], q[1] | 0]);
+    let end = "hem", low = null; for (const q of list || []) if (q && q[0]) { if (q[0] === "roll") { if (!young) for (const m of s.arms || []) if (m && m.isMesh && m.visible !== false) on.push([m, "roll", q[1] | 0]); } else { end = q[0]; low = q[1]; } }
+    // (what a short sleeve is made of, its forearm cannot say: he is bare there, and may put on a long one)
+    if (CBZ.humanSleeveEnd) { for (const m of s.armsLower || []) CBZ.humanSleeveEnd(m, end); for (const m of s.arms || []) CBZ.humanSleeveEnd(m, "hem"); }
+    if (end === "coat" && low != null) for (const m of s.armsLower || []) if (m && m.isMesh && m.visible !== false) on.push([m, "coat", low | 0]);
     const same = on.map((q) => q[1] + q[2]).join("|"); if (!old && !on.length || old && old.same === same && old.every((c, i) => c.parent === on[i][0])) return;      // (dressed again in what he has on)
     if (old) for (const c of old) if (c.parent) c.parent.remove(c);
     ch._cuffs = undefined; const out = [];
-    for (const [m, style, hex] of on) { const g = cuffRing(m, style); if (!g) continue; const c = new THREE.Mesh(g, material(false, hex)); c.name = "cuff"; c.castShadow = false; c.userData.clothingPart = "cuff"; m.add(c); out.push(c); }
+    for (const [m, style, hex] of on) { const g = style === "roll" ? rollRing(m) : CBZ.humanShirtCuff(m); if (!g) continue; const c = new THREE.Mesh(g, style === "roll" ? material(false, hex) : (CBZ.bodyMat || CBZ.cmat)(hex)); c.name = "cuff"; c.castShadow = false; if (style === "coat") c.visible = !(m.userData.limb.lod >= 2); c.userData.clothingPart = "cuff"; m.add(c); out.push(c); }
     out.same = same; if (out.length === on.length && out.length) ch._cuffs = out; else for (const c of out) if (c.parent) c.parent.remove(c);
   }
   /* HOW TROUSERS ARE CUT: [how wide the whole leg is, how wide its hem against that]. The thigh
@@ -1275,15 +1281,17 @@ jabot: { tint: true, build(M, B) { const m = B.m, C = clothOf(B); if (!C.ok) ret
      a ring round every knee in the street. One width now, and the shin opens or closes going down. */
   const LEG = { baggy: [1.10, 1.28], loose: [1.04, 1.12], slim: [0.96, 0.94], skinny: [0.93, 0.86], legg: [0.90, 0.82] };
   // as: "suit" pressed, with a crease | "close" tights, breeches | "hose" the leg itself, in stockings or in nothing, under a skirt | unsaid: jeans (character.js humanLegCut)
-  function legs(ch, cut, bare, as) {
-    const s = ch && ch.skinSlots, id = cut || as ? (cut || "") + (bare ? "~" : "") + "|" + (as || "") : undefined; if (!s || ch._legCut === id) return; ch._legCut = id; const C = as === "hose" ? null : LEG[cut], K = C ? C[0] : 1, hem = C && !bare ? "#" + Math.round(C[1] * 100) : "";
+  // end: how the leg is finished (character.js ENDS): "rib" on tracksuit bottoms, "jean", "press"; unsaid, a plain hem
+  function legs(ch, cut, bare, as, end) {
+    end = end || (as === "suit" ? "press" : "hem");
+    const s = ch && ch.skinSlots, id = (cut || "") + (bare ? "~" : "") + "|" + (as || "") + "|" + end; if (!s || ch._legCut === id) return; ch._legCut = id; const C = as === "hose" ? null : LEG[cut], K = C ? C[0] : 1, hem = C && !bare ? "#" + Math.round(C[1] * 100) : "";
     [s.legs, s.legsLower].forEach((L, j) => { for (const m of L || []) if (m && m.isMesh) {
       const b = m.userData._leg0 || (m.userData._leg0 = [m.scale.x, m.scale.z]), k = j && bare ? 1 : K; m.scale.x = b[0] * k; m.scale.z = b[1] * (1 + (k - 1) * 0.8);
     } });
-    if (CBZ.humanLegCut && ch.parts) for (const l of [ch.parts.ll, ch.parts.rl]) if (l && l.userData.main) { CBZ.humanLegCut(l, { hem, as: as || null }); if (CBZ.footwear) CBZ.footwear.shin(l); }
+    if (CBZ.humanLegCut && ch.parts) for (const l of [ch.parts.ll, ch.parts.rl]) if (l && l.userData.main) { CBZ.humanLegCut(l, { hem, as: as || null, end }); if (CBZ.footwear) CBZ.footwear.shin(l); }
   }
 
   // STOOP: the one number for a bent back and the coat that hangs from it
   const bent = (kind) => (KINDS[kind] && KINDS[kind].bent) || 0;
-  CBZ.wornKit = { KINDS, LEG, bent, cuffs, legs, wear, bear, seat, strip, follow, geometry, material, sling };
+  CBZ.wornKit = { KINDS, LEG, FINISH, bent, cuffs, legs, wear, bear, seat, strip, follow, geometry, material, sling };
 })();

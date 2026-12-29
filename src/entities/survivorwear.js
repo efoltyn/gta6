@@ -126,7 +126,7 @@
     if (over.length) list.push(over.join("+"));
     CBZ.wornKit.wear(ch, list.length ? list.join("+") : undefined, hexW);
     const sl = c.long ? "long" : c.cut in SLEEVE ? SLEEVE[c.cut] : "long";
-    if (CBZ.wornKit.cuffs) CBZ.wornKit.cuffs(ch, (sl ? [[sl, dim(c.arms)]] : []).concat(c.shorts ? [["shorts", dim(c.legs)]] : []));
+    if (CBZ.wornKit.cuffs) CBZ.wornKit.cuffs(ch, sl === "roll" ? [["roll", dim(c.arms)]] : [[CBZ.wornKit.FINISH[c.cut] || "hem", c.collar]]);
     if (CBZ.wornKit.legs) CBZ.wornKit.legs(ch, R.leg, !!c.shorts);
     // (a round neck is a ring of ribbing, not a ring standing on a collar)
     if (neck && s.collar) for (const m of s.collar) if (m) m.visible = false;

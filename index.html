@@ -623,7 +623,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      Needs core/seed.js for CBZ.hashN; bakes lazily on first request, so it only
      has to precede its first consumer — world/materials.js. -->
 <script src="src/world/textures_surface.js?v=real1228+grass1206+mem1220c+sand1227"></script>
-<script src="src/world/materials.js?v=shelf1228+jail4+cityoptics1"></script>
+<script src="src/world/materials.js?v=cuffs1229+jail4+cityoptics1"></script>
 <script src="src/world/fuel_station.js?v=real1227+bld1122b+bld1122e+safe1203+regbag1208+gnd1209+real7873eb"></script>
 <script src="src/world/prisonkit.js?v=real1227e+jail4"></script>
 <!-- THE LADDER, DRAWN (world/ladderkit.js): stiles, rungs and a cage built
@@ -704,10 +704,10 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
   <script src="src/entities/tattoo.js?v=real1228"></script>
   <!-- shoes by role + the ankle they hang on; before character.js (it fits them at build) -->
   <script src="src/entities/shoepack.js?v=shoes1229"></script>
-  <script src="src/entities/footwear.js?v=shelf1228+speed2"></script>
+  <script src="src/entities/footwear.js?v=cuffs1229+speed2"></script>
   <script src="src/entities/facedata.js?v=faces1227"></script>
   <script src="src/entities/faces.js?v=faces1227+reentry2"></script>
-  <script src="src/entities/character.js?v=real1228+sea1224f+career1226+motion1226+speed2+reentry1"></script>
+  <script src="src/entities/character.js?v=cuffs1229+sea1224f+career1226+motion1226+speed2+reentry1"></script>
   <!-- a back that bends: hips and chest apart, the trunk's cloth laid along the curve between them; after character.js -->
   <script src="src/entities/spine.js?v=1"></script>
   <script src="src/entities/salute.js?v=phone1222a"></script>
@@ -717,7 +717,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
   <!-- sunglasses FITTED to the head they are worn on (every pair: bling, the detail kit, the portrait, warlord); after character.js + jewelry_kit.js (its street environment) -->
   <script src="src/entities/eyewear.js?v=shelf1228+motion1226"></script>
   <!-- the wristwatch: every body's left wrist (by role) + the FP arm's; after character.js + fphands.js -->
-  <script src="src/entities/watch.js?v=real1228+freedom1226"></script>
+  <script src="src/entities/watch.js?v=cuffs1229+freedom1226"></script>
   <!-- STICK CITY: the hat library (every hat procedural, one merged geometry each) and the stick look (?stick=1 or CBZ.STICK_LOOK; off = nothing). After character.js and the dressing modules it stubs (footwear, headwear, jewelry_kit, eyewear, watch, tattoo); before player.js (the player body is built at load) and crowdgpu.js (its hat gear compiles off CBZ.stickLook). -->
   <script src="src/entities/hats.js?v=stick1103"></script>
   <!-- the jewellery library (watches, bracelets, chains + pendants, rings, earrings, grills): after hats.js (its modelling kit) and jewelry_kit.js (the metals' environment) -->
@@ -1283,7 +1283,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/world/island_night.js?v=smoke1224c+real786e76"></script>
 <script src="src/systems/grapple.js?v=real1228+fall1208+drag1212+fix1214+mem1220e+motion1226"></script>
 <script src="src/entities/survivorbot.js?v=real1228+dc1206+real787db5"></script>
-<script src="src/entities/survivorwear.js?v=real1228"></script>
+<script src="src/entities/survivorwear.js?v=cuffs1229"></script>
 <script src="src/entities/survivorposes.js?v=real1228"></script>
 <script src="src/entities/survivorlife.js?v=real1228"></script>
 <script src="src/modes/survival.js?v=real1228+fall1208+real7878d8+freedom1226"></script>
@@ -1855,10 +1855,10 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/mode.js?v=real1228+l3d3tw+fall1208+airhz1220+mem1220m+front1221+mn2+book1224+shops1226+street1226+liftoff1+speed2"></script>
 <script src="src/city/economy.js?v=shelf1228+career1226+range1226+shops1226+freedom1226+motion1226"></script>
 <script src="src/city/trades.js?v=real1228"></script>
-<script src="src/city/clothes.js?v=real1228+neck1213+armourhats1213+career1226+shops1226+motion1226"></script>
-<script src="src/city/outfits.js?v=shelf1228+own1+blast1224+career1226+shops1226+raids1226+motion1226+speed2+gallery1"></script>
+<script src="src/city/clothes.js?v=cuffs1229+neck1213+armourhats1213+career1226+shops1226+motion1226"></script>
+<script src="src/city/outfits.js?v=cuffs1229+own1+blast1224+career1226+shops1226+raids1226+motion1226+speed2+gallery1"></script>
 <script src="src/entities/dutykit.js?v=real1228"></script>
-<script src="src/entities/wornkit.js?v=real1228+book1224+career1226+motion1226"></script>
+<script src="src/entities/wornkit.js?v=cuffs1229+book1224+career1226+motion1226"></script>
 <script src="src/entities/chaps.js?v=horse1226"></script>
 <script src="src/city/hunger.js?v=real1227"></script>
 <!-- THE CITY'S LAW over CBZ.brain: cop perception/hearing, the authority
@@ -2021,7 +2021,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=r55b"></script>
-<script src="src/city/vehicles.js?v=replay1228+jail4+tsn5-cab1+crash4+career1226+dispatch1226+raids1226+freedom1226+street1226+motion1226+marks1227+speed2+gallery1"></script>
+<script src="src/city/vehicles.js?v=cuffs1229+jail4+tsn5-cab1+crash4+career1226+dispatch1226+raids1226+freedom1226+street1226+motion1226+marks1227+speed2+gallery1"></script>
 <script src="src/city/carinstances.js?v=now1227d+nat3+front1221"></script>
 <script src="src/city/carparks.js?v=real1227+aptflow1209+bagbody1210"></script>
 <script src="src/city/playerair.js?v=fixes63+fx1029+aviation1226+motion1226+command1226"></script>

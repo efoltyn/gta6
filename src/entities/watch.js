@@ -1022,6 +1022,8 @@
     return dr * dr + dg * dg + db * db < 300;
   }
   function matOf(o) { const m = o && o.material; return Array.isArray(m) ? m[0] : m; }
+  // (the shirt's own cuff, that looks out of a jacket's sleeve, wornkit cuffs: it is what lies on the watch then)
+  function shirtOf(rig, fore) { const c = rig && rig._cuffs; if (c) for (const m of c) if (m.parent === fore && m.geometry.userData.limb) return m; return null; }
   function sleevedNow(rig, fore) {
     const m = matOf(fore);
     if (!m) return false;
@@ -1067,7 +1069,7 @@
       const q = new THREE.Quaternion().setFromRotationMatrix(_m4.makeBasis(
         new THREE.Vector3(0, 0, -side), new THREE.Vector3(0, 1, 0), new THREE.Vector3(side, 0, 0)));
       const covered = sleevedNow(rig, fore);
-      const sig = fore.geometry.uuid + "|" + q4(fore.scale.x) + "|" + q4(fore.scale.z) + (covered ? "|s" : "|b");
+      const sig = fore.geometry.uuid + "|" + q4(fore.scale.x) + "|" + q4(fore.scale.z) + (covered ? "|s" + (shirtOf(rig, fore) ? 1 : "") : "|b");
       if (covered) {
         // UNDER THE SLEEVE: the real wrist (the hand's own, a little up the
         // arm) inside the cloth, the strap 2-4 cm (hand) above the hem,
@@ -1090,7 +1092,7 @@
         }
         const at = sliceSection(fore.geometry, M, 1, y);
         return { anchor: anchor, fit: makeFit(wr.a, wr.b, 0.7, hs), pos: new THREE.Vector3(at.cw, y, at.cu), quat: q, sig: sig,
-          sleeve: true, drop: y - crease, crease: crease, foreGeo: fore.geometry, foreInv: M.clone().invert() };
+          sleeve: true, drop: y - crease - 0.0065 * hs, crease: crease, foreGeo: (shirtOf(rig, fore) || fore).geometry, foreInv: M.clone().invert() };
       }
       const y = Math.min(probe.max - 0.02, crease + (0.0215 + 0.0045) * hs);
       const sec = sliceSection(fore.geometry, M, 1, y);
@@ -1250,7 +1252,7 @@
     // hiding the watch avoids detached lugs & metal edges sticking out at hip height.
     if (covered && rig !== CBZ.playerChar) { unmount(r); return; }
     // (re-measured when the shape changes OR the forearm is dressed / undressed)
-    const sig = fore && fore.geometry ? fore.geometry.uuid + "|" + q4(fore.scale.x) + "|" + q4(fore.scale.z) + (covered ? "|s" : "|b") : "";
+    const sig = fore && fore.geometry ? fore.geometry.uuid + "|" + q4(fore.scale.x) + "|" + q4(fore.scale.z) + (covered ? "|s" + (shirtOf(rig, fore) ? 1 : "") : "|b") : "";
     if (!r.place || r.place.sig !== sig) {
       r.place = rigPlacement(rig);
       if (r.inst) unmount(r);

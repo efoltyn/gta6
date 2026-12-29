@@ -2071,7 +2071,9 @@
   // shade that are in a face's; none: plain cloth)
   function occVert(x, y, z, nx, ny, nz, r0, g0, b0, ao, X, xi) {
     const o = _occNV * 3, kShade = 1 - ao + ao * (0.5 + 0.5 * ny), q = _occNV * 4;
-    if (X) { _occSX[q] = X[xi]; _occSX[q + 1] = X[xi + 1]; _occSX[q + 2] = X[xi + 2]; _occSX[q + 3] = X[xi + 3]; } else _occSX[q] = _occSX[q + 1] = _occSX[q + 2] = _occSX[q + 3] = 0;
+    if (X) { _occSX[q] = X[xi]; _occSX[q + 1] = X[xi + 1]; _occSX[q + 2] = X[xi + 2]; _occSX[q + 3] = X[xi + 3];
+      if (X[xi + 3] > 60 && X[xi + 3] < 126) { _occSX[q + 1] = 0; _occSX[q + 3] = 128; }      // (the stitches of a cuff are drawn round its own arm, world/materials.js cbzHem: baked into the car it is plain cloth)
+    } else _occSX[q] = _occSX[q + 1] = _occSX[q + 2] = _occSX[q + 3] = 0;
     _occSP[o] = x; _occSP[o + 1] = y; _occSP[o + 2] = z;
     _occSN[o] = nx; _occSN[o + 1] = ny; _occSN[o + 2] = nz;
     _occSC[o] = r0 * kShade; _occSC[o + 1] = g0 * kShade; _occSC[o + 2] = b0 * kShade;
