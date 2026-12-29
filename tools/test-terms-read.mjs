@@ -120,6 +120,8 @@ const T = [
   ["take the house tonight", "b:coup him"],
   ["stand with me and i give you $20,000", "b:support self | a:money 20000"],
   ["are you with me?", ""],
+  ["I put you back in the house", "a:restore other"],
+  ["I help you take back Rivergate", "a:restore other"],
   ["give up the country and I give you $60,000", "b:resign | a:money 60000"],
   ["$50,000 and you never go back", "a:money 50000 | b:resign"],
   ["be with me and there is 10k in it for you", "b:support self | a:money 10000"],
