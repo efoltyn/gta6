@@ -341,9 +341,28 @@
     ["ah64_apache", "uh60_blackhawk", "a400m", "b52"].includes(id);
   const civilType = id => ["heli", "vip", "bizjet", "narrowbody", "widebody", "turboprop"].includes(id);
   const localRun = () => !CBZ.net?.active && !CBZ.net?.joining && !CBZ.jailHost?.on && !CBZ.cityCampaignActive?.();
-  function roadModel(name) {
-    if ((g.cityGarage || []).some(r => (r?.name || r) === name)) return null;
-    return CBZ.cityEcon?.CARS?.find(m => !m.single && m.name === name);
+  function roadModel(car) {
+    const name = car.name, econ = CBZ.cityEcon;
+    if (!name || !econ) return null;
+    // Owning one sedan does not make every stolen sedan of that model yours.
+    if (car.owned && (g.cityGarage || []).some(r => (r?.name || r) === name)) return null;
+    if (car.route && !car.owned && name === CBZ.cityArmored?.model.name) return CBZ.cityArmored.model;
+    const fleet = CBZ.emergencyKit?.models;
+    if (!car.owned && fleet) {
+      for (const group of Object.values(fleet)) {
+        if (Array.isArray(group)) {
+          const m = group.find(v => v.name === name && v.unit === car.unit);
+          if (m) return m;
+        } else if (group.name === name) return group;
+      }
+    }
+    const m = econ.carByName(name);
+    // carByName defaults an unknown model to the first sedan. A service
+    // vehicle can exist before the phone dealership has registered its row.
+    if (m?.name === name && m.body !== "boat") return m;
+    if (name === "Bison Longhauler") return { name, value: 96000, rarity: 0.30, body: "semi", s: 1 };
+    if (name === "Fuel Tanker") return { name, value: 125000, body: "truck", detailStyle: "tanker", s: 1 };
+    return null;
   }
   function snapshotSeat(P) {
     if (!P.driving || !localRun()) return;
@@ -357,29 +376,74 @@
       for (const k of flightStores) if (Number.isFinite(f[k])) air[k] = f[k];
       return { air };
     }
-    if (!c?.player || c.dead || c.locked || c._heldBy || c._exploded || c._husk || c._onFire || c.engineHp <= 0 ||
+    // The doors automatically lock above 4 m/s. Once the driver owns the
+    // seat that latch says nothing about whether the car can be resumed.
+    if (!c?.player || c.dead || c._heldBy || c._exploded || c._husk || c._onFire || c.engineHp <= 0 ||
         c._carBomb || c._raceCar || c._cineLocked || c._streetTitle || c._streetHandover || c._lockupRec ||
-        c._emergency || c._patrolCar || c._netNid || c._netArmed || !c.model || !roadModel(c.model.name) ||
-        !(c.owned || c.stolen) || CBZ.carPlayerSeat?.(c)?.id !== "driver") return;
-    return { car: { name: c.model.name, color: c.color, heading: c.heading, owned: !!c.owned,
-      fuel: CBZ.vehicleFuel?.(c)?.litres, mods: c.mods && JSON.parse(JSON.stringify(c.mods)), wreck: CBZ.carWreck?.pack(c) } };
+        c._netNid || c._netArmed || !c.model || !(c.owned || c.stolen) ||
+        (c.model.body !== "motorcycle" && CBZ.carPlayerSeat?.(c)?.id !== "driver")) return;
+    const car = { name: c.model.name, unit: c.model.unit, color: c.color, heading: c.heading, owned: !!c.owned,
+      width: c.dims?.width, length: c.dims?.length, height: c.dims?.height,
+      route: CBZ.cityArmored?.snapshot(c), smashed: !!c._pullSmashed };
+    if (!roadModel(car)) return;
+    if (validPosition(c._home)) car.home = { x: c._home.x, z: c._home.z };
+    car.fuel = CBZ.vehicleFuel?.(c)?.litres;
+    car.mods = c.mods && JSON.parse(JSON.stringify(c.mods));
+    car.wreck = CBZ.carWreck?.pack(c);
+    return { car };
+  }
+  // A nearby car in the next lane used to veto Continue. Check actual
+  // footprints and only move along the road if another car occupies ours.
+  function roadSpot(p, car, model) {
+    const vc = CBZ._vehCol, y = CBZ.player.pos.y, h = Number.isFinite(car.heading) ? car.heading : 0;
+    const self = CBZ.cityResumeRoadSource(model, !!car.owned, car);
+    const box = vc.setCarBox(vc.box(), p.x, p.z, h, (car.width || 2) / 2, (car.length || 4.6) / 2);
+    const near = [], hit = {}, walls = [];
+    for (const c of CBZ.cityCars) {
+      if (c === self || c._scrapped || !c.pos || Math.abs(c.pos.y - y) > 2.35 ||
+          Math.abs(c.pos.x - p.x) > 38 || Math.abs(c.pos.z - p.z) > 38) continue;
+      near.push(vc.setCarBox(vc.box(), c.pos.x, c.pos.z, c.heading,
+        (c.dims?.width || 2) / 2, (c.dims?.length || 4.6) / 2));
+    }
+    if (!near.some(b => vc.sat(box, b, false, 0, 0, hit) > 0)) return p;
+    // Never delete a parked vehicle, displace its passengers, cross a wall
+    // or transfer the player to a different level of a multi-storey road.
+    CBZ.queryCollidersNear?.(p.x, p.z, 24 + box.hl, walls);
+    const solid = walls.filter(w => w.minX != null && !w.pushProp && (!self || w.ref !== self && w.ref !== self.group) &&
+      vc.inBand(w, y + 0.3, y + (car.height || 1.55)));
+    for (let n = 1; n <= 24; n++) for (const sign of [-1, 1]) {
+      const x = box.cx = p.x + box.fx * n * sign, z = box.cz = p.z + box.fz * n * sign;
+      if (near.some(b => vc.sat(box, b, false, 0, 0, hit) > -0.12)) continue;
+      const floor = CBZ.groundAt?.(x, z, y) ?? CBZ.floorAt?.(x, z, y) ?? y;
+      if (Math.abs(floor - y) > 1.2 || vc.overlapsAny(box, solid, solid.length, 0) ||
+          vc.sweep(box, p.x, p.z, x, z, solid, solid.length) >= 0) continue;
+      return { x, z, y: floor };
+    }
+    return null;
   }
   function restoreSeat(p) {
     if (!p.seat || !localRun()) return false;
     const { car, air } = p.seat;
-    if (car && roadModel(car.name) && CBZ.cityEnterVehicle && !CBZ.cityNearestCar?.(p.x, p.z, 3.5, p.y)) {
-      const c = CBZ.citySpawnOwnedCar?.(p.x, p.z, car.name);
+    const model = car && roadModel(car);
+    if (model && CBZ.cityEnterVehicle) {
+      const spot = roadSpot(p, car, model);
+      if (!spot) return false;
+      const c = CBZ.cityRestoreRoadCar(spot.x, spot.z, model, !!car.owned, car);
       if (!c) return false;
-      c.owned = !!car.owned;
-      c.stolen = !c.owned;
-      c.pos.y = CBZ.player.pos.y;
+      c.pos.y = spot === p ? CBZ.player.pos.y : spot.y;
       c.group.rotation.y = c.heading = Number.isFinite(car.heading) ? car.heading : 0;
+      c._pullSmashed = !!car.smashed;
+      CBZ.cityMaterializeCar?.(c);
       CBZ.cityRestoreCarMods?.(c, car);
       if (car.wreck) CBZ.carWreck?.put(c, car.wreck);
       const cap = CBZ.vehicleFuel?.(c)?.capacity;
       if (cap && Number.isFinite(car.fuel)) c._fuel = Math.max(0, Math.min(cap, car.fuel));
       // Resume stationary. Loading time must never drive into traffic.
-      if (CBZ.cityEnterVehicle(c, { instant: true })) return true;
+      if (CBZ.cityEnterVehicle(c, { instant: true })) {
+        CBZ.player.pos.copy(c.pos);
+        if (car.route) CBZ.cityArmored.restore(c, car.route);
+        return true;
+      }
       CBZ.cityScrapCar?.(c);
       return false;
     }
@@ -437,7 +501,13 @@
     };
     // A damaged vehicle mod should never prevent saving the person.
     if (P.driving) {
-      try { w.lastPos.seat = snapshotSeat(P); } catch (e) { console.warn("[continue] vehicle", e); }
+      try {
+        w.lastPos.seat = snapshotSeat(P);
+        const at = P._vehicle?.pos;
+        if (w.lastPos.seat?.car && validPosition(at) && Number.isFinite(at.y)) {
+          w.lastPos.x = at.x; w.lastPos.y = at.y; w.lastPos.z = at.z;
+        }
+      } catch (e) { console.warn("[continue] vehicle", e); }
     }
     w.spawnPoint = g.citySpawnPoint ? { x: g.citySpawnPoint.x, z: g.citySpawnPoint.z } : null;
   };

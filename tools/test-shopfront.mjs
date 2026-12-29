@@ -5,46 +5,43 @@ import { readFileSync } from "node:fs";
 
 const opened = [];
 const CBZ = {
-  game: { state: "playing" }, player: { pos: { x: -17, y: 0, z: 0 } },
+  game: { mode: "city", state: "playing" }, player: { pos: { x: -17, y: 0, z: 0 } },
   onUpdate() {}, onThirdDriving() {}, onAlways() {}, cityOpenStock(key) { opened.push(key); return true; },
 };
 const env = vm.createContext({ window: { CBZ }, console, addEventListener() {} });
 const load = name => vm.runInContext(readFileSync(new URL("../src/city/" + name + ".js", import.meta.url), "utf8"), env, { filename: name });
 load("interactions");
-const I = CBZ.interactions, register = I.registerZone;
-let zone;
-I.registerZone = z => { if (z.kind === "shopfront") zone = z; return register(z); };
+// Traverse the actual interaction finders. Looking at a shop or tapping the
+// door must never load or rebuild the investment directory.
+const I = CBZ.interactions, register = I.registerZone, zones = [];
+I.registerZone = z => { zones.push(z); return register(z); };
+let calls = 0, lookups = 0, indexed = 0;
+const lot = { name: "Coffee", count: 3, sym: "BEAN", id: "coffee" };
+let locations;
+CBZ.businessDirectory = {
+  locations() {
+    calls++;
+    if (!locations) locations = Array.from({length: 1000}, (_, i) => ({x: i * 17 - 12, z: 0, lot}));
+    return locations;
+  },
+  forLot(lot) { lookups++; return lot; }
+};
 load("interact");
-const chain = { x: -12, z: 0, lot: { name: "Coffee", count: 3, sym: "BEAN", id: "coffee" } };
-const indie = { x: -10, z: 0, lot: { name: "Hats", count: 1, sym: null, id: "hats" } };
-let locations = [chain, indie];
-CBZ.businessDirectory = { locations: () => locations, forLot: lot => lot };
-const find = (x, flags) => zone.find(x, 0, { ...I.ctx(), ...flags });
-assert.equal(find(-18), null);
-assert.equal(find(-17), chain);
-assert.equal(find(-17, { driving: true }), null);
-assert.equal(find(-17, { gunDrawn: true }), null);
-assert.equal(find(-17, { pos: { y: 5 } }), null);
-function check(t, title, action) {
-  const c = { t, zone, kind: zone.kind, src: zone, layers: [], base: zone.prio, d: 2 };
-  for (const kind of ["housedoor", "counter"]) {
-    const other = { t: { x: t.x, z: t.z }, kind, zone: {}, base: 1, d: 2 };
-    const result = I.pickFrom([c, other], c, 1, 0, t.x - 2, t.z, false, () => [{ key: "e" }]);
-    assert.equal(result.pick, other);
+assert(zones.some(z => z.id === "zone-club"));
+for (let n = 0; n < 5; n++) {
+  // Simulate a changing city across five store visits.
+  locations = null;
+  for (let i = 0; i <= 40; i++) {
+    const x = CBZ.player.pos.x = -20 + i * .35;
+    const ctx = I.ctx();
+    for (const z of zones) {
+      if (!z.driving && z.find(x, 0, ctx)?.lot === lot) indexed++;
+    }
   }
-  assert.equal(I.titleOf(c), title);
-  assert.equal(I.listOf(c)[0].key, "e");
-  const phone = I.cardOf(c);
-  assert.equal(phone.name, title);
-  assert.equal(phone.set[0].label, action);
-  phone.set[0].fn();
 }
-check(chain, "Coffee · Chain · $BEAN", "Stock");
-chain.lot.demolished = true;
-assert.equal(find(-12), indie);
-CBZ.player.pos.x = -12;
-check(indie, "Hats · Independent · Private", "Company");
-assert.deepEqual(opened, ["BEAN", "hats"]);
-locations = [];
-assert.equal(find(-10), null);
-console.log("Shopfront proximity, desktop E, touch actions and directory rebuild passed.");
+console.log({directoryReads:calls, branchLookups:lookups, shopfrontMatches:indexed});
+assert.equal(calls,0);
+assert.equal(lookups,0);
+assert.equal(indexed,0);
+assert.deepEqual(opened,[]);
+assert(!zones.some(z => z.kind === "shopfront" || z.options?.some(o => o.id === "shopfront-company")));

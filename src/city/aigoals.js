@@ -2180,12 +2180,13 @@
   let _npcJobKind = null;        // "bank" | "truck" while one is running
   let _npcJobTarget = null;      // the bank lot {door} or the live truck car
   let _jobCD = 0;                // seconds until the next job is eligible
-  let _jobCracked = false;       // a truck job already attempted its rare crack
+  const truckShots = new Map(); // robber → last shot already handled in this interception
 
   // a robber gives the job up (engaged, dead, recycled): drop the tag + let the
   // brain take over. Hoisted so the recycle block can call it.
   function releaseNpcJob(ped) {
     if (!ped) return;
+    truckShots.delete(ped);
     ped._npcJob = null; ped._npcJobPhase = null; ped._npcJobAt = null;
     const i = _npcJobCrew.indexOf(ped);
     if (i >= 0) _npcJobCrew.splice(i, 1);
@@ -2195,7 +2196,7 @@
     // clear the one-shot "robbed" mark off the target so the SAME bank/truck can
     // be hit again on a later cooldown (it's per-job theatre, not a permanent state)
     if (_npcJobTarget) _npcJobTarget._npcRobbed = false;
-    _npcJobCrew = []; _npcJobKind = null; _npcJobTarget = null; _jobCracked = false;
+    _npcJobCrew = []; _npcJobKind = null; _npcJobTarget = null;
     _jobCD = 30 + rng() * 40;     // a long calm before the next big job
   }
   // is THIS ped fit to be pulled into a robbery crew? armed + genuinely violent +
@@ -2205,7 +2206,7 @@
     if (p.inCar || p.ko > 0 || p.kind === "cop" || p.guard || p.rampage) return false;
     if (p._regionLife || (p.family && p.family.length)) return false;
     if (p.rage || p.surrender || (p.npcWanted | 0) >= 1) return false;
-    if (!p.armed) return false;                          // a robbery is an ARMED crew
+    if (!p.armed || p.armoredGuard || p.restraint) return false;
     if ((p.aggr || 0) < (A0().crook || 0.72)) return false;   // violent band only
     return true;
   }
@@ -2216,15 +2217,15 @@
   // like a rampager. We tag witnesses + panic the bystanders directly, and fire
   // the silent/noWanted cityEvent (the same shape wanted.js' crime() uses for the
   // feed) so a robbery shows up in the world WITHOUT bleeding into player heat.
-  function robberyBeat(x, z, sev, label) {
+  function robberyBeat(x, z, sev, label, lead = _npcJobCrew[0]) {
     if (CBZ.cityNpcOffense) {
       for (let i = 0; i < _npcJobCrew.length; i++) {
         const r = _npcJobCrew[i];
         if (r && !r.dead) { CBZ.cityNpcOffense(r, 70, "armed-robbery"); if ((r.npcWanted | 0) < 2) r.npcWanted = 2; }
       }
     }
-    if (CBZ.cityTagWitnesses && _npcJobCrew[0]) CBZ.cityTagWitnesses(x, z, sev, "robbery", _npcJobCrew[0]);   // THEIR crime: witnesses report the crew, never the player
-    if (CBZ.cityPanic) CBZ.cityPanic(x, z, 2.0, _npcJobCrew[0] || null);
+    if (CBZ.cityTagWitnesses && lead) CBZ.cityTagWitnesses(x, z, sev, "robbery", lead);   // THEIR crime: witnesses report the crew, never the player
+    if (CBZ.cityPanic) CBZ.cityPanic(x, z, 2.0, lead || null);
     // the city EVENT/feed at the robbery location WITHOUT touching player wanted
     // (silent + noWanted — never report() into g.heat for an NPC's crime).
     if (CBZ.cityEvent) {
@@ -2269,7 +2270,7 @@
       crew.push(p);
     }
     if (crew.length < 2) return false;                   // a robbery needs at least a pair
-    _npcJobKind = "bank"; _npcJobTarget = bank; _npcJobCrew = crew; _jobCracked = false;
+    _npcJobKind = "bank"; _npcJobTarget = bank; _npcJobCrew = crew;
     for (let i = 0; i < crew.length; i++) {
       const p = crew[i];
       p._npcJob = "bank"; p._npcJobPhase = "toTarget";
@@ -2280,16 +2281,23 @@
     return true;
   }
 
-  // start a CASH-TRUCK job: a live armored truck + a crew near its route. The
-  // hull is explosive-only, so this is a STICK-UP firefight — the robbers open
-  // fire on the truck, its guard crew bails and engages, and it becomes a loud
-  // roadside battle (rare crack → cash spill the player can swoop). armored.js
-  // is fully feature-detected; absent → this branch just never fires.
+  // Aim at a living crew member. Vehicles are not humanoid targets and only
+  // an actual blast in armored.js can breach the vault.
+  function truckGuard(truck, pos) {
+    let best = null, distance = Infinity;
+    for (const p of truck.armoredGuards || []) {
+      if (!p || !p.pos || p.dead || p.ko > 0 || p.restraint || p._parked) continue;
+      const at = p.inCar === truck ? truck.pos : p.pos;
+      const d = Math.hypot(pos.x - at.x, pos.z - at.z);
+      if (d < distance) { best = p; distance = d; }
+    }
+    return best;
+  }
   function startTruckJob(peds, A) {
     const AR = CBZ.cityArmored;
     if (!AR || !AR.active || !AR.active()) return false;
     const truck = AR.truck && AR.truck();
-    if (!truck || truck.dead || truck.armoredCracked || !truck.pos) return false;
+    if (!truck || truck.dead || truck.player || truck.stolen || truck.armoredCracked || !truck.pos || !truckGuard(truck, truck.pos)) return false;
     const tx = truck.pos.x, tz = truck.pos.z;
     const P = playerNear();
     if (P && Math.hypot(tx - P.pos.x, tz - P.pos.z) > 220) return false;   // stage it where you might see it
@@ -2297,15 +2305,15 @@
     const n = peds.length, start = (rng() * n) | 0;
     for (let i = 0; i < n && crew.length < ROB_CREW; i++) {
       const p = peds[(start + i) % n];
-      if (!robberEligible(p)) continue;
+      if (!robberEligible(p) || !(p.ammo > 0) || CBZ.weaponById?.(p.weapon)?.melee) continue;
       if (Math.hypot(p.pos.x - tx, p.pos.z - tz) > 60) continue;   // near the truck's road
       crew.push(p);
     }
     if (crew.length < 2) return false;
-    _npcJobKind = "truck"; _npcJobTarget = truck; _npcJobCrew = crew; _jobCracked = false;
+    _npcJobKind = "truck"; _npcJobTarget = truck; _npcJobCrew = crew;
     for (let i = 0; i < crew.length; i++) {
       const p = crew[i];
-      p._npcJob = "truck"; p._npcJobPhase = "toTarget";
+      p._npcJob = "truck"; p._npcJobPhase = "toTarget"; p._npcJobT = now() + 12000;
       p._npcJobAt = { x: tx, z: tz };                    // intercept the truck's position
       routeTo(p, A, { x: tx + (rng() - 0.5) * 6, z: tz + (rng() - 0.5) * 6 });
       p._goalKind = null; p._goalCD = Math.max(p._goalCD || 0, 2);
@@ -2376,46 +2384,47 @@
     if (_npcJobKind === "truck") {
       const AR = CBZ.cityArmored;
       const truck = _npcJobTarget;
-      if (!truck || truck.dead || !truck.pos || (AR && AR.active && !AR.active())) { endNpcJob(); return; }
+      if (!truck?.armoredTruck || truck.dead || truck.player || truck.stolen || !truck.pos || truck.armoredCracked || !AR) { endNpcJob(); return; }
       const tx = truck.pos.x, tz = truck.pos.z;
-      let firedOnce = false;
-      // backward — releaseNpcJob() splices mid-loop when a robber's beat ends
       for (let i = _npcJobCrew.length - 1; i >= 0; i--) {
         const r = _npcJobCrew[i];
+        if (now() > r._npcJobT || !r.armed || !(r.ammo > 0) || r.restraint || r.inCar ||
+            (r.rage && !r.rage.dead && !truck.armoredGuards?.includes(r.rage))) {
+          releaseNpcJob(r); continue;
+        }
         if (r._npcJobPhase === "toTarget") {
-          // chase the (rolling) truck; once close, open fire on it
-          r._npcJobAt = { x: tx, z: tz };
-          if (Math.hypot(r.pos.x - tx, r.pos.z - tz) < 9) {
-            r._npcJobPhase = "stickup";
-            r._npcJobT = now() + 3000 + rng() * 3000;
-            // RAGE at the truck: peds.js drives the shooting; the truck's wrap
-            // sees damage → its guard crew bails and engages → a real firefight.
-            r.rage = truck; r.state = "fight"; r.target.set(tx, 0, tz);
-            if (rng() < 0.4) bark(r, "Stop the truck! Out of the cab. NOW!", "#ff8a5a", 2.4);
-          } else {
-            r.target.set(tx, 0, tz); r.path = null; r._goalCD = Math.max(r._goalCD || 0, 1.0);
+          if (Math.hypot(r.pos.x - tx, r.pos.z - tz) >= 9) {
+            r.target.set(tx, 0, tz); r.path = null; r._goalCD = Math.max(r._goalCD || 0, 1);
+            continue;
           }
-        } else if (r._npcJobPhase === "stickup") {
-          // keep the gun on the truck; fire the pipeline once
-          if (!truck._npcRobbed) { truck._npcRobbed = true; firedOnce = true; }
-          if (truck.pos) { r.rage = truck; r.state = "fight"; r.target.set(truck.pos.x, 0, truck.pos.z); }
-          if (r.cash != null && rng() < 0.02) r.cash = (r.cash | 0) + 20;   // grabbing loose notes
-          if (now() > (r._npcJobT || 0)) {
-            // beat's done — they either keep fighting the bailed guards (the brain
-            // owns that via rage) or peel off; either way drop the director tag.
-            releaseNpcJob(r);
+          r._npcJobPhase = "stickup"; r._npcJobT = now() + 3000 + rng() * 3000;
+          truckShots.set(r, r._firedT);
+          if (rng() < 0.4) bark(r, "Stop the truck! Out of the cab. NOW!", "#ff8a5a", 2.4);
+        }
+        // Seated coordinates are local to the truck. Fire at the hull until
+        // the guards step out, then let the walking brain fight those people.
+        if (!truck.armoredGuardsOut) {
+          r.path = r.finalGoal = null; r.pause = 0.3;
+          face(r, tx, tz); r.target.set(tx, 0, tz);
+          if (r.attackCD > 0) CBZ.combatIQ?.aimTick?.(r, truck, dt);
+          else CBZ.cityNpcAttack(r, truck, dt);
+        }
+        // shotsFired stamps both fields only when a round actually leaves
+        // the gun. A blocked lane, aim settling or a chase never reports.
+        if (r._firedT != null && r._firedT !== truckShots.get(r) &&
+            (r._firedAt === truck || truck.armoredGuards?.includes(r._firedAt))) {
+          truckShots.set(r, r._firedT);
+          if (!truck.armoredGuardsOut || r._firedAt !== truck) AR.attacked(truck, r);
+          if (!truck._npcRobbed) {
+            truck._npcRobbed = true;
+            robberyBeat(tx, tz, 80, "Cash-truck robbery", r);
           }
         }
-      }
-      if (firedOnce) robberyBeat(tx, tz, 80, "Cash-truck robbery");
-      // RARE crack: if armored.js exposes it, a small chance the assault blows the
-      // doors and SPILLS the cash (the fat score the player can swoop). One try.
-      if (!_jobCracked && AR && AR.crack && !truck.armoredCracked && rng() < 0.012) {
-        _jobCracked = true;
-        try { AR.crack(truck); } catch (e) {}
-        if (CBZ.cityFeed && CBZ.player && Math.hypot(tx - CBZ.player.pos.x, tz - CBZ.player.pos.z) < 120) {
-          CBZ.cityFeed("The truck's cracked, cash everywhere!", "#ffd451");
-        }
+        if (!truck.armoredGuardsOut || r.rage && !r.rage.dead && !(r.rage.ko > 0) && !r.rage.restraint) continue;
+        const guard = truckGuard(truck, r.pos);
+        if (!guard || guard.inCar) { releaseNpcJob(r); continue; }
+        r.path = r.finalGoal = null; r.pause = 0;
+        r.rage = guard; r.state = "fight"; r.target.set(guard.pos.x, 0, guard.pos.z);
       }
       if (!_npcJobCrew.length) endNpcJob();
       return;
@@ -2427,7 +2436,7 @@
 
   CBZ.onUpdate(36, function (dt) {
     if (g.mode !== "city") return;
-    if (!CBZ.CONFIG.CITY_NPC_HEISTS) return;
+    if (!CBZ.CONFIG.CITY_NPC_HEISTS || CBZ.net?.noSim?.()) return;
     const A = CBZ.city && CBZ.city.arena;
     const peds = CBZ.cityPeds;
     if (!A || !A.shopLots || !peds || !peds.length) return;
@@ -2460,7 +2469,8 @@
         const r = _npcJobCrew[i];
         if (r) { r._npcJob = null; r._npcJobPhase = null; r._npcJobAt = null; }
       }
-      _npcJobCrew = []; _npcJobKind = null; _npcJobTarget = null; _jobCracked = false;
+      _npcJobCrew = []; _npcJobKind = null; _npcJobTarget = null;
+      truckShots.clear();
       _jobCD = 25 + rng() * 30;
       _evicted = 0;
     };

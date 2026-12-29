@@ -927,10 +927,23 @@
   /* A ROOM IS READY FOR THE CARD BEFORE ITS GLASS CLEARS: its programs are asked for, its pictures painted and sent up, a pass
      at a time. Each poster was painted, and each new kind of thing linked, in the frame it was first seen in: on the threshold
      (looks/shopw). For whoever builds a room in pieces, as its last ones. Its corners it leaves to the draw (a phone packs them). */
-  CBZ.readySteps = function* (group) {
+  CBZ.readySteps = function* (group, perStep) {
     if (!group || CBZ.hurry || !CBZ.isMobileDevice) return;
-    if (CBZ.shaderQueue) { try { CBZ.shaderQueue(group, { full: true }); } catch (e) { console.error("[room programs]", e); } yield 0; }
-    if (!CBZ.uploadSteps) return;
+    if (CBZ.shaderQueue) {
+      // Rooms stream just like parcels. Reuse the pinned light set when
+      // valid. Without pinning a second pass would walk the whole city again.
+      const limit = perStep && CBZ.renderer?.isWebGLRenderer && CBZ.CONFIG?.LIGHT_COUNT_PIN &&
+        CBZ.lightPinApply && !CBZ.clusterLights?.on && !subtreeHasLight(group) ? perStep : 0;
+      try {
+        let more;
+        do {
+          const rep = CBZ.shaderQueue(group, { full: true, streamed: true, limit });
+          more = limit && rep?.objects >= limit;
+          yield 0;
+        } while (more && !CBZ.hurry);
+      } catch (e) { console.error("[room programs]", e); }
+    }
+    if (CBZ.hurry || !CBZ.uploadSteps) return;
     const it = CBZ.uploadSteps(group, { bytes: 5e5, all: true, pics: true });
     while (!CBZ.hurry && !it.next().done) yield 0;
   };

@@ -81,7 +81,17 @@
   };
   // (its colour as it goes: the body may have been painted again since it was built, city/vehicles.js streetPaint)
   net.carPaint = function (c) { return c.color; };
-  function carMeta(c) { const m = { i: c.nid, m: net.carModel(c.model), p: net.carPaint(c) }; if (c._dents) m.d = c._dents; if (c._carBomb) m.b=1; if (c._netDriven) m.a=1; return m; }      // (a: somebody drives it)
+  // While the cab itself draws the seated guards, do not also stream their
+  // seat-local transforms as people standing on the road.
+  function armoredSeats(c) {
+    let mask = 0;
+    for (const p of c.armoredGuards || []) {
+      if (!p || p.inCar !== c) continue;
+      mask |= p._occSeat?.slot === "driver" || c.npcDriver === p ? 1 : 2;
+    }
+    return mask;
+  }
+  function carMeta(c) { const m = { i: c.nid, m: net.carModel(c.model), p: net.carPaint(c) }; if (c._dents) m.d = c._dents; if (c._carBomb) m.b=1; if (c._netDriven) m.a=1; if (c.armoredTruck) m.cab = armoredSeats(c); return m; }      // (a: somebody drives it)
 
   function fullMeta() {
     const m = { e: "meta", peds: [], cars: [], gone: [] };
@@ -125,7 +135,7 @@
   }
   function packInto(list, rows) {
     for (const p of list || []) {
-      if (!p.nid || !p.group) continue;
+      if (!p.nid || !p.group || (p.armoredGuard && p.inCar?.armoredTruck)) continue;
       rows.set(p.nid, rowPed(p));
       _ents.set(p.nid, p);
       if (p.char && p._netDress !== undefined && p.char._dressN !== p._netDress) { p._netDress = p.char._dressN; changed.push(p); }
@@ -137,7 +147,13 @@
   function packCarsInto(rows) {
     for (const c of CBZ.cityCars || []) {
       if (!c.nid || c.dead || c.player) continue;                  // (the host's own driven car rides its state stream)
-      const a = !!(c.ai && (c.road || c._routeDrive) && !c.abandoned && !c._drvOut); if (a !== !!c._netDriven) { c._netDriven = a; changedCars.push(c); }
+      const cab = c.armoredTruck ? armoredSeats(c) : undefined;
+      const a = cab == null ? !!(c.ai && (c.road || c._routeDrive) && !c.abandoned && !c._drvOut) : !!cab;
+      if (a !== !!c._netDriven || cab !== c._netSentCab) {
+        c._netDriven = a;
+        if (cab !== c._netSentCab) c._netSentCab = cab;
+        changedCars.push(c);
+      }
       rows.set(c.nid, rowCar(c));
       _ents.set(c.nid, c);
     }
@@ -413,6 +429,7 @@
       knownGone.length = 0;
     } else {
       // legacy server: full broadcast, incremental meta for fresh entities
+      for (const c of changedCars) if (c.model?.armoredTruck && !freshCars.includes(c)) freshCars.push(c);
       if (freshPeds.length || freshCops.length || freshCars.length || knownGone.length) {
         const peds = [];
         for (let i = 0; i < freshPeds.length; i++) peds.push(pedMeta(freshPeds[i], false));
@@ -542,6 +559,10 @@
     let a = null;
     for (const e of list || []) if (e.nid === m.nid) { a = e; break; }
     if (!a || a.dead) return;
+    if (a.armoredGuard && R && !R.dead && !R.loading && m.dmg > 0) {
+      const truck = CBZ.cityArmored?.trucks?.().find(t => t.armoredGuards?.includes(a));
+      if (truck) CBZ.cityArmored.attacked(truck, R);
+    }
     if (R && !m.melee) R._gunfireUntil = (CBZ.now || 0) + 600;
     if (!m.melee && !m.nl && Array.isArray(m.p) && a.group && CBZ.bodyWound) try { net.woundFrom = m.id; CBZ.bodyWound(a, net.offBody(a, m.p), { cal: m.c, head: !!m.head, wkey: m.k, fromX: fx, fromZ: fz, exact: true }); } catch (e) {} finally { net.woundFrom = 0; }
     if (m.k === "cop") {
@@ -576,12 +597,44 @@
     if (CBZ.cityAlarm && R && !m.melee) CBZ.cityAlarm(a.pos.x, a.pos.z, 16, 1, R);
   });
 
+  // Keep the vault record on its host while the guest drives. A guest
+  // returns a position, never an amount of money or a replacement crew.
+  const cashLoans = new Map();
+  function returnTruck(id, m) {
+    const loan = cashLoans.get(id);
+    if (!loan || !CBZ.cityMakeCar) return;
+    cashLoans.delete(id);
+    if (g.mode !== "city" || loan.root !== CBZ.city?.arena?.root) return;
+    const p = Number.isFinite(m?.x) && Number.isFinite(m?.z) ? m : loan;
+    const car = CBZ.cityMakeCar(p.x, p.z, Number.isFinite(p.h) ? p.h : loan.h, false, loan.model, 0, loan.color);
+    car.ai = false; car.v = car.vx = car.vz = 0; car.stolen = true;
+    CBZ.cityArmored.restore(car, loan.record);
+  }
+  net.on("leave", m => returnTruck(m.id, CBZ.netRemoteActor?.(m.id)?.carWay?.last()));
+  net.on("_offline", () => { for (const id of cashLoans.keys()) returnTruck(id); });
+  net.on("host", () => cashLoans.clear());
+
   // car ownership requests
   net.onEv("carReq", function (m) {
     if (!net.isHost()) return;
     const cars = CBZ.cityCars || [];
     let car = null;
     for (const c of cars) if (c.nid === m.nid) { car = c; break; }
+    if (car?.armoredTruck) {
+      const R = CBZ.netRemoteActor?.(m.id), p = R?.way?.last() || R?.pos;
+      const near = !car.dead && !car.player && !m.have && R && !R.dead && !R.driving && !R.loading && p &&
+        Math.hypot(car.pos.x - p.x, car.pos.z - p.z) <= 4.5 && Math.abs((p.y || 0) - (car.pos.y || 0)) < 2.5;
+      // An attempt on the occupied cab brings out the crew first. Once
+      // clear, a second attempt takes the truck on the usual carGrant path.
+      if (!near || cashLoans.has(m.id) || !car.armoredGuardsOut || armoredSeats(car)) {
+        if (near && !car.armoredGuardsOut && !CBZ.pullOut?.busy?.(car)) {
+          CBZ.cityArmored.attacked(car, R);
+          CBZ.netOffense?.(R, 140, "armed-robbery", car.pos.x, car.pos.z, true);
+        }
+        net.sendEv({e:"carDeny",to:m.id,nid:m.nid,disabled:true});
+        return;
+      }
+    }
     // The driver can be outside while the new driver is still stepping in.
     // Do not send the car to a different client between those two frames.
     if (!car || car.player || car.npcDriver || car.dead || CBZ.boarding?.playerCar?.() === car || CBZ.pullOut?.busy?.(car)) {
@@ -594,6 +647,10 @@
         CBZ.carBomb.start(car);
       net.sendEv({e:"carDeny",to:m.id,nid:m.nid,disabled:true});
       return;
+    }
+    if (car.armoredTruck) {
+      const record = CBZ.cityArmored.snapshot(car);
+      if (record) cashLoans.set(m.id, { record, root: CBZ.city?.arena?.root, model: car.model, color: car.color, x: car.pos.x, z: car.pos.z, h: car.heading || 0 });
     }
     if (!m.have) net.sendEv({
       e: "carGrant", to: m.id, nid: car.nid,
@@ -610,6 +667,7 @@
   function modelOf(m) { return m && typeof m === "object" ? m : m && CBZ.cityEcon && CBZ.cityEcon.carByName ? CBZ.cityEcon.carByName(m) : null; }
   net.onEv("carRel", function (m) {
     if (!net.isHost() || !CBZ.cityMakeCar) return;
+    if (m.m?.armoredTruck && cashLoans.has(m.id)) { returnTruck(m.id, m); return; }
     try {
       const car = CBZ.cityMakeCar(m.x, m.z, m.h || 0, false, modelOf(m.m), 0.3, m.p);
       car.ai = false; car.v = 0; car.vx = car.vz = 0; car.stolen = true;
@@ -743,6 +801,7 @@
     grp.visible = false; if (I.p != null) grp.userData.paintHex = I.p; root.add(grp);
     const C = {
       nid, group: grp, pos: grp.position, heading: 0, v: 0, model: model || null, color: I.p, ai: !!I.a, _left: I.a ? null : "all",
+      _netArmoredSeats: I.cab,
       _rush: true, _deferred: true, _patrolCar: !!model && model.livery === "police", _emergency: !!model && /ambulance|firetruck/.test(model.detailStyle || ""),
       _proxy: false, _proxyRec: null, way: net.track("car"), lastSeen: performance.now(),
     };
@@ -817,8 +876,15 @@
       if (P) { if (!P.dead && !(was && same(was.l, p.l))) dress(P.ch, p.l); P.look = p.l; P.weapon = p.g || null; }        // (he has changed his clothes)
     }
     for (const c of m.cars || []) {
-      carInfo.set(c.i, c); const C = pup.cars.get(c.i); if (!C || C.car || C.ai === !!c.a) continue;
-      C.ai = !!c.a; C._left = c.a ? null : "all"; if (!C._deferred) { if (c.a) awayCar(C); else CBZ.carOccupancyClear(C); }
+      carInfo.set(c.i, c); const C = pup.cars.get(c.i); if (!C || C.car) continue;
+      const reseat = C._netArmoredSeats !== c.cab;
+      if (reseat) C._netArmoredSeats = c.cab;
+      if (C.ai === !!c.a && !reseat) continue;
+      C.ai = !!c.a; C._left = c.a ? null : "all";
+      if (!C._deferred) {
+        if (!c.a) CBZ.carOccupancyClear(C);
+        else if (!reseat || !CBZ.carOccupancyReseat(C)) awayCar(C);
+      }
     }
     for (const nid of m.gone || []) { waiting.delete(nid); dropPedPuppet(nid); dropCarPuppet(nid); }
   });

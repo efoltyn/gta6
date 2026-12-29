@@ -1029,15 +1029,19 @@
       plan.fromWorld = new THREE.Matrix4().copy(b.group.matrixWorld).invert();
     }
     const F = plan.F;
+    // The origin above already updated every ancestor of this shell. All
+    // columns share that transform during this synchronous refresh.
+    const frame = b.group?.matrixWorld;
+    const world = function (x, y, z) { w0.set(x, y || 0, z); return frame ? w0.applyMatrix4(frame) : w0; };
     for (let i = 0; i < plan.boards.length; i++) {
-      const bo = plan.boards[i], c = boardPt(F, bo, 0, bo.sd / 2), w = plan.toWorld(c.x, bo.y, c.z);
+      const bo = plan.boards[i], c = boardPt(F, bo, 0, bo.sd / 2), w = world(c.x, bo.y, c.z);
       bo.wx = w.x; bo.wy = w.y; bo.wz = w.z;
-      const yaw = faceYaw(F, bo), w2 = plan.toWorld(c.x + Math.sin(yaw), bo.y, c.z + Math.cos(yaw));
+      const yaw = faceYaw(F, bo), w2 = world(c.x + Math.sin(yaw), bo.y, c.z + Math.cos(yaw));
       const dx = w2.x - bo.wx, dz = w2.z - bo.wz, dl = Math.hypot(dx, dz) || 1;
       bo.wfx = dx / dl; bo.wfz = dz / dl;
     }
     for (let i = 0; i < plan.slots.length; i++) {
-      const sl = plan.slots[i], w = plan.toWorld(sl.lx, sl.ly, sl.lz);
+      const sl = plan.slots[i], w = world(sl.lx, sl.ly, sl.lz);
       const P = protoOf(sl.name, sl.form), h = (P && P.h) ? P.h : 0.14;
       sl.x = w.x; sl.y = w.y; sl.z = w.z;
       // Anchor the interaction prompt directly at the product's physical center
@@ -1123,7 +1127,7 @@
   /* ============================================================
      3. THE LIVE BUILD — fixtures, goods, real stock, colliders
      ============================================================ */
-  function drawFixtures(plan, kit) {
+  function* drawFixtures(plan, kit) {
     const F = plan.F, FY = plan.FY;
     if (plan.window) {
       const v = plan.window, mid = (v.d0 + v.d1) / 2;
@@ -1138,9 +1142,13 @@
       for (const y of [0.38, 0.86]) fbox(kit, F, "fix", mid, v.l, FY + y, 0.62, v.len, 0.05, 0xbc946b);
       fbox(kit, F, "glow", v.d1 - 0.08, v.l, FY + 0.845, 0.048, v.len - 0.15, 0.015, COL.warmLight);
     }
-    if (plan.fine) { for (const r of plan.runs) drawFineWall(plan, kit, r); drawFineFloor(plan, kit); }
+    // Yield between bays so inPieces can honor the frame budget even
+    // when the first shop has hundreds of fixtures and price tickets.
+    yield;
+    if (plan.fine) { for (const r of plan.runs) { drawFineWall(plan, kit, r); yield; } drawFineFloor(plan, kit); }
     // ---- wall bays ----
     for (let ri = 0; ri < (plan.fine ? 0 : plan.runs.length); ri++) {
+      yield;
       const r = plan.runs[ri], s = r.s, L = r.d1 - r.d0, dm = (r.d0 + r.d1) / 2, UD = WALL.deep;
       fbox(kit, F, "perf", dm, s * (F.Ti - 0.013), FY, L, 0.024, WALL.top, COL.perf);                // back panel
       const hc = HEADER[(Math.abs(Math.round(dm * 3 + s * 7)) + ri) % HEADER.length];
@@ -1162,6 +1170,7 @@
     }
     // ---- gondolas ----
     for (const g of plan.lanes) {
+      yield;
       const bd0 = g.d0 + GOND.cap, bd1 = g.d1 - GOND.cap, L = bd1 - bd0, dm = (bd0 + bd1) / 2, W = GOND.half;
       fbox(kit, F, "perf", dm, g.c, FY, L, 0.05, GOND.h, COL.perf);                                    // spine
       fbox(kit, F, "fix", dm, g.c, FY + GOND.h, L + 0.04, 0.09, 0.03, COL.body);                        // top cap
@@ -1265,7 +1274,9 @@
       fbox(kit, F, "glass", wd + 0.2, wl, y + 0.05, 0.01, 0.8, 0.38, 0xf2e6d8);                         // back glass
     }
     // ---- price tickets on every block ----
+    let n = 0;
     for (const tk of plan.tickets) {
+      if ((n++ & 31) === 0) yield;
       const bo = tk.bo;
       const off = 0.015;                          // proud of the price channel (or the wire shelf)
       let d = bo.d, l = bo.l;
@@ -1514,12 +1525,12 @@
     grp.add(fix); grp.add(goods);
     plan.fixGroup = fix; plan.goodsGroup = goods;
     const kit = Kit(plan.FY);
-    try { drawFixtures(plan, kit); } catch (err) { /* a half-drawn fixture set still stands */ }
+    try { yield* drawFixtures(plan, kit); } catch (err) { /* a half-drawn fixture set still stands */ }
     yield;
     plan.meshes = kit.finish(fix);
     yield;
     plan.meshes = plan.meshes.concat(yield* drawStock(plan, goods));
-    if (CBZ.readySteps) yield* CBZ.readySteps(grp);
+    if (CBZ.readySteps) yield* CBZ.readySteps(grp, 1);
     root.add(grp);
     plan.cols = fixtureCols(plan);
     if (plan.cols.length && CBZ.colliders) {
@@ -1817,11 +1828,15 @@
       }
       for (let k = 0; k < p.slots.length; k++) {
         const sl = p.slots[k];
-        if (!(sl.held > 0) && onShelf(sl) <= 0) continue;
-        const d = Math.hypot(sl.x - px, sl.z - pz);
-        if (d >= REACH) continue;
+        // Out-of-reach columns need neither a shortage nor a daily restock
+        // lookup. Keep empty columns available to return an item in hand.
+        const dx = sl.x - px, dz = sl.z - pz, d2 = dx * dx + dz * dz;
+        if (d2 >= REACH * REACH) continue;
+        const stocked = onShelf(sl) > 0;
+        if (!stocked && !(sl.held > 0)) continue;
+        const d = Math.sqrt(d2);
         if (d < bd) { bd = d; best = sl; }
-        if (onShelf(sl) > 0) { const q = _altBy.get(sl.name); if (!q || d < q.d) _altBy.set(sl.name, { sl: sl, d: d }); }
+        if (stocked) { const q = _altBy.get(sl.name); if (!q || d < q.d) _altBy.set(sl.name, { sl: sl, d: d }); }
       }
       // the counter, while something of this store is in your hands
       const pa = p.payAt;

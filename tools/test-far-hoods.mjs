@@ -24,12 +24,22 @@ for (const frontier of [false, true]) {
     const cut = C.carBody.hoods.get(q.style)?.cut.front;
     if (!cut) { W.scrap(car); continue; }
     models++;
-    const paint = [];
-    car.group.traverseVisible(o => { if (o.isMesh && o.material._bodyPaint) paint.push(o); });
+    const paint = [], tone = new T.Color();
+    // Spinnaker's entire upper deck is a second lacquer, baked into the
+    // vertex colours of the trim mesh (carspinnaker.js, C.upper).
+    const twoTone = q.style === "spinnaker";
+    const onPaint = h => h.object.material._bodyPaint || twoTone &&
+      tone.fromBufferAttribute(h.object.geometry.attributes.color, h.face.a).getHex() === 0xd9d2c1;
+    car.group.traverseVisible(o => {
+      if (o.isMesh && (o.material._bodyPaint || twoTone && o.material.vertexColors && o.geometry.attributes.color)) paint.push(o);
+    });
+    // Couronne has a narrow vertical spine along the centre line. Stay
+    // on the same strip of paint at all three detail levels.
+    const x = q.style === "couronne" ? .04 : .015;
     const samples = [];
     for (let z = cut.z0 + .02; z < cut.z1; z += .04) {
-      ray.ray.origin.set(.015, 4, z);
-      const [top] = ray.intersectObjects(paint, false);
+      ray.ray.origin.set(x, 4, z);
+      const top = ray.intersectObjects(paint, false).find(onPaint);
       assert.ok(top && top.normal.y > .6, q.name + " source normal at " + z);
       samples.push([z, top.point.y]);
       let y = -Infinity, kind;
@@ -50,14 +60,14 @@ for (const frontier of [false, true]) {
       o.geometry = C.carLod.decimate(g, C.carLod.EPS) || g;
     }
     for (const [z, y] of samples) {
-      ray.ray.origin.set(.015, 4, z);
-      const [top] = ray.intersectObjects(paint, false);
+      ray.ray.origin.set(x, 4, z);
+      const top = ray.intersectObjects(paint, false).find(onPaint);
       assert.ok(top && top.normal.y > .6, q.name + " simplified normal at " + z);
       mid = Math.max(mid, Math.abs(top.point.y - y));
     }
     W.scrap(car);
   }
-  assert.ok(models >= 25 && count > 800);
+  assert.ok(models >= 37 && count > 1100);
   if (dark || worst > .06 || mid > .05) errors.push(game + " hood surface");
   const car = W.make(W.models[3]);
   const view = (d, frames = 6) => {

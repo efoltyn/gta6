@@ -4696,6 +4696,9 @@
     }
     const wasArmed = !!ped.armed, asRow = !!ped._asRow;      // (asRow: nobody sees him fall, there is no body: dieAsRow)
     ped.dead = true; ped.deadT = 0; ped.hp = 0;
+    if (ped.armoredGuard && ped.inCar?.armoredTruck) {
+      CBZ.cityArmored.attacked(ped.inCar, imp?.byPlayer ? CBZ.player : imp?.attacker);
+    }
     // WHICH WAY THE KILLING BLOW WENT, kept on the body: a corpse held in a
     // seat (npclife syncAttached) slumps the way it was shoved, not at random
     if (imp) {
@@ -5134,6 +5137,7 @@
       // ONE OF YOUR OWN: he does not take you for his enemy (city/ownblow.js has him)
       if (CBZ.ownBlow && CBZ.ownBlow(tgt, { down: down })) return;
     }
+    if (tgt.armoredGuard && tgt.inCar?.armoredTruck) CBZ.cityArmored.attacked(tgt.inCar, att);
     if (tgt._propLie || tgt._propBed) {
       if (!down && CBZ.propWake) { try { CBZ.propWake(tgt); } catch (e) {} }
     } else if (tgt.char && tgt.char.sitting) leaveSit(tgt);   // a struck desk worker is off the seat NOW (C3 interrupt)
@@ -5510,7 +5514,7 @@
     // your hands are up: whoever carries the state's gun keeps it on you, silent (city/wayout.js)
     if (tgt.isPlayer && !tgt.netHurt && CBZ.cityHandsUp && CBZ.cityHandsUp() && (stateMan(att) || att.kind === "security")) { if (att.armed && CBZ.actorAimAt) CBZ.actorAimAt(att, tgt); att.attackCD = 0.3; return; }
     // AN ORDINARY MAN'S PISTOL STAYS ON HIS BELT in a quarrel: fear or blood, or fists (city/brain_city.js fistsOnly)
-    if (att.armed && CBZ.cityBrain && CBZ.cityBrain.fistsOnly && CBZ.cityBrain.fistsOnly(att, tgt) && !att.rage) { att.attackCD = 0.4; return; }
+    if (att.armed && !tgt.armoredTruck && CBZ.cityBrain && CBZ.cityBrain.fistsOnly && CBZ.cityBrain.fistsOnly(att, tgt) && !att.rage) { att.attackCD = 0.4; return; }
     const dx = att.pos.x - tgt.pos.x, dz = att.pos.z - tgt.pos.z;
     const dh = Math.hypot(dx, dz);                        // horizontal gap
     // A RIFLE'S RANGE IS THE RIFLE'S. The old flat 26 was the same for a
@@ -5599,7 +5603,10 @@
       // the shot SPEAKS its gun (AK bark vs pistol crack) and muffles with distance
       if (CBZ.gunVoice) CBZ.gunVoice(att.weapon, CBZ.player ? Math.hypot(from.x - CBZ.player.pos.x, from.z - CBZ.player.pos.z) : 0, from.x, from.z);
       else if (CBZ.sfx) CBZ.sfx("report");
-      if (hit) hurtActor(att, tgt, shot ? shot.dmg : baseDmg, false, null, from, to);
+      // The ambush opens on the armored cab. Keep the real shot gates and
+      // trace, but send its impact to the vehicle instead of a human body.
+      if (hit && tgt.armoredTruck) CBZ.cityDamageCar?.(tgt, shot ? shot.dmg : baseDmg, { shooter:att, point:to });
+      else if (hit) hurtActor(att, tgt, shot ? shot.dmg : baseDmg, false, null, from, to);
       shotsFired(att, tgt);
       // INCOMING IS A THING THAT HAPPENS TO YOU. A round that goes past an
       // armed bystander's ear makes THEM shoot worse and want the wall — the
@@ -5608,9 +5615,9 @@
       if (IQ && IQ.suppress && tgt.armed && !tgt.isPlayer) IQ.suppress(tgt, 1.4);
       // a round only catches a bystander when it actually traveled the lane (it had
       // LOS); a blocked shot never fires, so there's no phantom crossfire behind cover.
-      if (!held) crossfire(att, tgt, !hit);
+      if (!held && !(hit && tgt.armoredTruck)) crossfire(att, tgt, !hit);
       if (att.ammo <= 0) { att.armed = false; att.weapon = null; if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(att); }
-    } else if (dh < (att._vfS && att._vfS.inRing ? 5.2 : 3.0)) {      // (in a crowd round one man he may be standing off: systems/melee.js R_HANG)
+    } else if (!tgt.armoredTruck && dh < (att._vfS && att._vfS.inRing ? 5.2 : 3.0)) {      // (in a crowd round one man he may be standing off: systems/melee.js R_HANG)
       // If the player holds a hostage at gunpoint, unarmed brawlers hold back
       if (tgt.isPlayer && (g.cityHostage || (CBZ.cityHasGun && CBZ.cityHasGun())) && CBZ.cityHostageDeters && CBZ.cityHostageDeters(att, tgt)) {
         att.attackCD = 0.5;
