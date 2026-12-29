@@ -4529,7 +4529,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
   function skirtFollow(ch, dt) {
     const sm = ch._skirtMesh; if (!sm || !sm.visible) return;
     const own = sm.userData.own, base = own && sm.geometry === own.g ? own.base : sm.geometry.userData.lapOf || sm.geometry, K = base.userData.skirt, P = ch.parts, L = ch.low, B = ch.body;
-    if (!K || !P || !L || !L.ll || !L.rl) return;
+    if (!K || !P || !L || !L.ll || !L.rl || base.attributes.position.count < K.rows * K.N) return;      // (a piece cut out of a skirt still carries its note, and has no rings to move)
     const shared = (g) => { if (own) { sm.userData.pedInstSkip = false; own.g.dispose(); sm.userData.own = null; } if (sm.geometry !== g) sm.geometry = g; };
     // (near: every frame. As far as a stride shows: every third, each in her turn. Past that, and on a chair: one shape for all)
     const px = CBZ.rigEyePx ? CBZ.rigEyePx(ch) : 99, bx0 = B.rotation.x, sat = Math.max(P.ll.rotation.x, P.rl.rotation.x) - bx0 < (sm.geometry.userData.lapOf ? -0.6 : -0.8);
@@ -4650,7 +4650,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     let own = mesh.userData.own;
     const base = own && mesh.geometry === own.g ? own.base : mesh.geometry.userData.lapOf || mesh.geometry;
     const low = base.userData.low, skirt = base.userData.skirt;
-    if (!skirt && !low) return;
+    if (!skirt && !low || skirt && !low && base.attributes.position.count < skirt.rows * skirt.N) return;
     const count = base.attributes.position.count;
     if (!own || own.base !== base) {
       // Skirt geometries can reference cached seated variants in userData.
