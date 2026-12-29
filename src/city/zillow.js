@@ -521,12 +521,13 @@
       if (CBZ.frontier.level>=3) for(const p of CBZ.frontier.plots) {
         addLandParcel(p.id,p.label,p.label,p.x,p.z,48,48,p.price,"Surveyed building site",p.side);
         // The deed knows its survey (frontier/life.js: what stands on it, what
-        // can be built) and its frontage: GPS stops at the survey sign, and the
-        // owner's address post (city/plots.js) stands beside it on the road.
+        // can be built) and its frontage: GPS stops at the drive, with the board
+        // that sells it on one side and the owner's post on the other (city/plots.js).
         const lot = byId[p.id].lot;
         lot.survey = p;
         if (p.front) lot.building.door = { x: p.front.x, z: p.front.z };
         if (p.post) lot.postAt = p.post;
+        if (p.sign) lot.signAt = p.sign;
       }
     } else for (let s = 0; s < seedSpecs.length; s++) {
       const sp = seedSpecs[s];

@@ -598,11 +598,11 @@
   function saleEligible(lot) {
     const z = Z(); if (!z || !z.onMarket) return false;
     if (mySale(lot)) return true;
-    if (lot.isLandParcel) return !lot.survey && z.canBuyLot(lot);
+    if (lot.isLandParcel) return z.canBuyLot(lot);
     return !!lot.forSale && !lot.demolished && !lot.noBoard && z.onMarket(lot);
   }
   // it was up for sale until the moment it was bought
-  function hadBoard(lot) { return lot.isLandParcel ? !lot.survey : !!lot.forSale && !lot.demolished; }
+  function hadBoard(lot) { return lot.isLandParcel || !!lot.forSale && !lot.demolished; }
   /* ---- SELLING IT: THE SIGN GOES BACK UP ----------------------------------------
      A lot you own is put on the market the way every lot in this city is: a
      FOR SALE sign at its kerb, with the price on it (what the market pays

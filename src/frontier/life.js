@@ -14,23 +14,16 @@
     const [name,x,z]=F.places[i];
     survey.push([name+" Acres",x+114,z+45,1100+100*i,0]);
   }
-  // Each lot is 48 m square. Its survey sign stands on the road frontage (n is
-  // the outward normal, toward the road); a route stops just inside the sign,
-  // never at the middle of a building; the plots.js address post stands
-  // beside the sign once the lot is yours.
+  // Each lot is 48 m square, n the outward normal toward its road. The drive is
+  // the middle of the frontage: a route stops there; the board that sells the
+  // land stands to one side of it, the owner's post to the other.
   F.plots=survey.map(([label,x,z,price,side],i)=>{
     const nx=[0,0,-1,1][side],nz=[-1,1,0,0][side];
     return {label,x,z,price,side,id:"survey-"+i,nx,nz,
-      sign:{x:x+nx*24,z:z+nz*24},front:{x:x+nx*23,z:z+nz*23},
+      sign:{x:x+nx*22.6+nz*8,z:z+nz*22.6-nx*8,yaw:Math.atan2(nx,nz)},front:{x:x+nx*23,z:z+nz*23},
       post:{x:x+nx*22.4-nz*8,z:z+nz*22.4+nx*8,yaw:Math.atan2(nx,nz)}};
   });
-  const cash=n=>"$"+Math.round(n).toLocaleString("en-US");
-  const dist=p=>Math.hypot(C.player.pos.x-p.x,C.player.pos.z-p.z);
   const note=s=>C.city.note(s,3);
-  const route=(x,z,label)=>{
-    if(C.fullMap?.setWaypoint)C.fullMap.setWaypoint(x,z,label,{exact:true});
-    else C.citySetWaypoint?.(x,z,label);
-  };
   // A chosen word on a button prints as written (city/verbword.js keeps the
   // first word only, and "Build $450" does not say what gets built).
   const asIs=s=>{C.cityVerbWord?.keep?.(s);return s;};
@@ -78,48 +71,14 @@
     F.towns.forEach((t,i)=>{const L=t.layout,W=L&&L.def.woods;if(!W||!F.treesFor)return;const r=W.reach+W.step*2;
       C.sliceAt({minX:t.x-r,maxX:t.x+r,minZ:t.z-r,maxZ:t.z+r},()=>F.treesFor(A.root,i),{name:"town woods "+i,pure:true,defer:true,gen:()=>F.treesForSteps(A.root,i)});});
   }
-  const projects=C.cityProjects;
-  const plot=p=>projects?.plotOf(p);
+  /* THE LAND FOR SALE. Each lot has the agency's board on its frontage like any other land in the game (city/plots.js,
+     city/salesign.js): E buys it. The board says SOLD and comes down; from then on the lot's post by the drive has what an
+     owner can do there. */
   F.land=A=>{
     forest(A);
     // A rebuild replaces the root and all buildings attached to it.
     if(F._surveyRoot!==A.root){for(const p of F.plots)delete p.building;F._surveyRoot=A.root;}
-    F.plots.forEach((p,i)=>{
-      F.sign(A,p.sign.x,p.sign.z,Math.atan2(p.nx,p.nz),()=>p.label,()=>p.building?"BUILT  /  "+p.building.storeys+" FLOORS":"LAND   •   LOT "+(i+1),4);
-    });
   };
-  /* ---- THE LOT, AT THE LOT. The survey sign is the lot's own sign: walk up
-     to it (or tap it) and its verbs are the market's and the builder's. For
-     sale, E buys it through the city ledger (city/zillow.js, the same deed
-     the phone's Zillow sells). Yours, it says Build: you walk the lot and what
-     you are thinking of stands on it (systems/buildmode.js, city/homes.js). */
-  const recOf=p=>C.cityZillow?.recById?.(p.id)||null;
-  const owns=p=>!!C.cityZillow?.isOwned?.(p.id);
-  F.lotZone={id:"frontier-lot",kind:"frontier-lot",radius:4.6,thumb:true,near:3.6,
-    find(px,pz){
-      if(F.level<3)return null;
-      let best=null,bd=4.6*4.6;
-      for(const p of F.plots){const dx=p.sign.x-px,dz=p.sign.z-pz,d2=dx*dx+dz*dz;if(d2<bd){bd=d2;best=p;}}
-      if(!best)return null;
-      // one target per sign: the card's hysteresis compares identity
-      const t=best.tgt||(best.tgt={pos:{x:best.sign.x,y:F.height(best.sign.x,best.sign.z)+1.9,z:best.sign.z},x:best.sign.x,z:best.sign.z,plot:best});
-      t.name=best.label;
-      return t;
-    },
-    options:[
-      {id:"frontier-lot-buy",slot:"e",prio:4,campaignSafe:true,
-        label:t=>"Buy "+cash(C.cityZillow.buyPriceOf(t.plot.id)),
-        canShow:t=>{const r=recOf(t.plot);return !!(r&&C.cityZillow.canBuy(r));},
-        onSelect:t=>{const r=recOf(t.plot);if(r&&C.cityZillow.buyByLot(r.lot))C.cityPlots?.sync?.();}},
-      {id:"frontier-lot-build",slot:"e",prio:3,campaignSafe:true,label:()=>"Build",canShow:t=>owns(t.plot)&&!!C.buildMode?.open,onSelect:t=>{const d=plot(t.plot);if(d)C.buildMode.open(d);}},
-      {id:"frontier-lot-cellar",slot:"f",prio:3,campaignSafe:true,label:()=>asIs("Underground lair $4,800"),canShow:t=>owns(t.plot)&&!!projects?.canDig(plot(t.plot)),onSelect:t=>projects.dig(plot(t.plot))}
-    ]};
-  C.interactions?.registerZone(F.lotZone);
-  C.interactions?.describe?.("frontier-lot",t=>{
-    const p=t&&t.plot;if(!p)return {label:"Survey lot",note:""};
-    if(p.building){const n=p.building.storeys,f=n+(n===1?" floor":" floors");return {label:p.label,note:owns(p)?"yours, "+f:f};}
-    return {label:p.label,note:owns(p)?"your land":"land for sale, "+cash(C.cityZillow?.buyPriceOf?.(p.id)||p.price)};
-  });
   const mayors=F.mayors=[["Iris Grant","f"],["Raul Vega","m"],["June Park","f"],["Sam Ellis","m"],["Tessa Lin","f"],["Drew Costa","m"],["Ruth Snow","f"],["Leon West","m"],
     ["Hazel Banks","f"],["Jules Stone","m"],["Anton Hayes","m"],["Lena Cross","f"],["Marie Sol","f"],["Bill Sharp","m"],["Rita Cole","f"],["Cam Bell","m"],["Ines Marchetti","f"]];
   function citizens(){

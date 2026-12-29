@@ -689,7 +689,7 @@
     if (k === TOGGLE_KEY) {
       if (bm.active) exitBuildMode();
       else { if (!canEnter()) return; enterBuildMode(); }
-      e.preventDefault(); e.stopPropagation();
+      e.preventDefault(); e.stopImmediatePropagation();
       return;
     }
 
@@ -700,7 +700,7 @@
     if (!handled) return;
 
     e.preventDefault();
-    e.stopPropagation();
+    e.stopImmediatePropagation();
     updateTarget();
   }, true);
 
@@ -708,7 +708,7 @@
     if (!bm.active || TOUCH) return;
     if (e.button === 0) tryPlace();
     e.preventDefault();
-    e.stopPropagation();
+    e.stopImmediatePropagation();
   }, true);
 
   /* ================= per-frame: mode-gate safety net + throttle ================= */
