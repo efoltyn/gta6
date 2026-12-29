@@ -193,6 +193,7 @@
   function gateOf(id, foe) {
     // Frontier has its own fort and none of the other countries: there is a war there when somebody else has an army in it
     // (CBZ.frontier.armyGate(id) -> {x, z}); without one no road, no quarrel, and nobody marches off the map
+    const over = CBZ.landing ? CBZ.landing.gate(id, foe) : undefined; if (over !== undefined) return over;
     const FR = CBZ.frontier; if (FR && FR.on) { const Q = CBZ._militaryBase || CBZ.fortPlanBase; const g = id !== "republic" && FR.armyGate ? FR.armyGate(id) : null; if (id !== "republic") return g ? { x: g.x, z: g.z, base: true } : null; return Q && Q.gate ? { x: Q.gate.x, z: Q.gate.z, base: true } : null; }
     // (the plan's own gate: the fort itself is only built when somebody comes near it)
     const B = CBZ.worldPlan && CBZ.worldPlan.brandt, W = PW(), at = function (q) { return W && W.anchorOf ? W.anchorOf(q) : null; };
@@ -242,7 +243,7 @@
     for (let i = 0; i <= chain.length; i++) { const l = chain[i], to = l ? { x: l.x0, z: l.z0 } : S1.get(end), L = Math.hypot(to.x - at.x, to.z - at.z) < 2 ? { pts: [at, to] } : route(at, to); if (!L) return null; for (const p of L.pts) pts.push(p); if (l) at = { x: l.x1, z: l.z1 }; }
     return { pts: pts, gaps: chain.map(function (l) { return { x0: l.x0, z0: l.z0, x1: l.x1, z1: l.z1, d: l.d }; }) };
   }
-  function warRoad(a, b) {
+  function warRoad(a, b) {                                        // (an island's begins at the beach they came ashore on: frontier/landings.js)
     const R = CBZ.roadGraph, A = CBZ.city && CBZ.city.arena, roads = A && A.roads;
     if (!R || !R.route || !roads || !roads.length) return null;
     const key = a + "|" + b, had = ROADS[key];
@@ -574,7 +575,7 @@
   function seen(C, t) {
     const at = placeOf(C.war, C.side[t].id, "gate");
     if (!near(at.x, at.z, 380) || !CBZ.leave || !CBZ.leave.unseen) return false;
-    try { return !CBZ.leave.unseen({ x: at.x, y: CBZ.floorAt ? CBZ.floorAt(at.x, at.z, 80) : 0, z: at.z }) && T < C.side[t].due + 40; } catch (e) { return false; }
+    try { return !CBZ.leave.unseen({ x: at.x, y: CBZ.floorAt ? CBZ.floorAt(at.x, at.z, 80) : 0, z: at.z }) && T < C.side[t].due + (CBZ.landing && CBZ.landing.sea(C.war) ? 1e9 : 40); } catch (e) { return false; }
   }
   // what is left of a side's hulls, as a roster (and the trucks the rest of the men need)
   function rosterLeft(id, forces, men, afoot) {
@@ -604,6 +605,7 @@
     S.forces.push(F);
     return F;
   }
+  const over_ = function (C, t) { return !!(CBZ.landing && CBZ.landing.sea(C.war) && CBZ.landing.them(C.war) === C.side[t].id); };
   // a column leaves home
   function send(C, t, n) {
     const S = C.side[t], W = PW(), mil = W.militaryOf(S.id), have = sum(S).men;
@@ -614,7 +616,7 @@
     if (fuel < 1) n = Math.max(Math.min(n, COMMIT_MIN), Math.round(n * (0.35 + 0.65 * fuel)));
     if (n <= 0) return null;
     const holds = C.spec && C.spec.hold === t, F = field(C, t, unitsFor(S.id, n, mil, !(ammo > 0)), placeOf(C.war, S.id, "gate"), placeOf(C.war, S.id, holds ? HOLD_BACK : ATTACK_BACK), holds, true);
-    const text = shortName(S.id) + (C.battles ? " sends more men to the front" : (S.id === "republic" ? (fuel < 0.6 ? "'s column leaves Fort Brandt short of fuel" : ammo > 0 ? "'s column leaves Fort Brandt" : "'s column leaves Fort Brandt without its tanks") : "'s army is on the road"));
+    const text = shortName(S.id) + (over_(C, t) ? " puts the rest of its army ashore at Port Dawn" : C.battles ? " sends more men to the front" : (S.id === "republic" ? (fuel < 0.6 ? "'s column leaves Fort Brandt short of fuel" : ammo > 0 ? "'s column leaves Fort Brandt" : "'s column leaves Fort Brandt without its tanks") : "'s army is on the road"));
     emit("column-left", { warId: C.war.id, side: S.id, sideName: nameOf(S.id), n: n, mine: S.id === you(), headline: text, text: text });
     return F;
   }
@@ -746,6 +748,8 @@
     if (C.parked) { for (const k in CAMP) if (CAMP[k].mine && !CAMP[k].war.ended) return; C.parked = false; C.side.red.due = C.side.blue.due = T + 30; }
     if (!going(C) && !C.dayGo) return;
     if (!CBZ.army || !CBZ.army.spawnForce || !CBZ.roadGraph) return;
+    // (over the sea: nobody is on the road there before the beach is taken, frontier/landings.js)
+    if (CBZ.landing && CBZ.landing.first(C.war)) { C.kept = null; return; }
     if (C.kept) { const k = C.kept; C.kept = null; if (resume(C, k)) return; }
     if (!C.side.red.forces.length && !C.side.blue.forces.length && T >= Math.min(C.side.red.due, C.side.blue.due)) {
       const W = PW(), m = { red: committed(W.militaryOf(C.side.red.id)), blue: committed(W.militaryOf(C.side.blue.id)) };

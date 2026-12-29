@@ -1697,7 +1697,7 @@
     const troops = (n > 0 || jumping) && !(D && D.cds);
     const cdsRun = (veh && !n && runIn) || (D && D.cds && D.cds.n < DROP.cdsN);
     // paratroop doors + deflectors + jumpmasters
-    const doorT = airborne && ((runIn && troops) || jumping) ? 1 : 0;
+    const doorT = airborne && ((runIn && troops) || jumping || ctx?.doors) ? 1 : 0;      // (ctx.doors: frontier/landings.js)
     R.door = snap ? doorT : clamp(R.door + Math.sign(doorT - R.door) * dt / 1.8, 0, 1);
     const ds = smooth(0, 1, R.door);
     for (let side = 1; side >= -1; side -= 2) {

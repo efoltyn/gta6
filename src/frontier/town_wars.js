@@ -42,8 +42,9 @@
   function day(w,d){
     if(w.ended)return true;const a=w.sides[0],b=w.sides[1];
     // an army that is none any more has nothing between the enemy and home
-    for(const [id,other] of [[a,b],[b,a]])if(men(id)<max(4,seed(id)*LEFT)&&men(other)>men(id)){PW().endWar(w.id,id,"front collapse");return true;}
+    for(const [id,other] of [[a,b],[b,a]])if(men(id)<max(4,seed(id)*LEFT)&&men(other)>men(id)){PW().endWar(w.id,id,C.landing&&C.landing.sea(w)&&C.landing.them(w)===id?"a truce":"front collapse");return true;}
     if(d-w.startedDay>LONGEST){truce(w);return true;}
+    if(C.landing&&C.landing.first(w))return true;                                     // (an island: first the beach, landings.js)
     if((d-w.startedDay)%EVERY===1)fight(w,d);return true;
   }
   function truce(w){const p=w.fronts[0]?w.fronts[0].position:.5;PW().endWar(w.id,p>=.5?w.sides[1]:w.sides[0],"a truce");}
@@ -84,7 +85,9 @@
   /* The other one's soldiers go up to the house (src/frontier/taken.js) when the shooting in front of it is over, not through the middle
      of it. Where he does not see any of it they are there at once. (Kept with the city, for whoever leaves the game in that minute.) */
   let spare=[];const due=()=>{const w=C.cityWorldEnsure?safe(C.cityWorldEnsure,null):null;return w?w.townFall||(w.townFall=[]):spare;};
-  function falls(dt){const FALL=due();for(let k=FALL.length-1;k>=0;k--){const q=FALL[k],c=FL()&&FL().campaigns()[q.war];q.t+=dt;if(c&&q.t<90&&(q.t<8||c.phase==="fight"||["red","blue"].some(t=>c.side[t].forces.some(f=>{const s=safe(()=>C.army.status(f),null);return!!(s&&s.contact&&!f.gone);}))))continue;FALL.splice(k,1);safe(()=>R().conquer(q.by,q.i));}}
+  function falls(dt){const FALL=due();for(let k=FALL.length-1;k>=0;k--){const q=FALL[k],c=FL()&&FL().campaigns()[q.war];q.t+=dt;if(c&&q.t<90&&(q.t<8||c.phase==="fight"||["red","blue"].some(t=>c.side[t].forces.some(f=>{const s=safe(()=>C.army.status(f),null);return!!(s&&s.contact&&!f.gone);}))))continue;
+    // (he is there: they drive in under his eyes before the flag changes, landings.js)
+    const on=C.landing?safe(()=>C.landing.enter(q,dt),false):false;if(on===true)continue;FALL.splice(k,1);if(on!=="stopped")safe(()=>R().conquer(q.by,q.i));}}
   /* A country at peace fills its ranks again: a man in eighty a day up to what it had, if the treasury pays for his boots. (Juniper's
      upkeep polwar.js takes; and who rules there himself calls up his own.) */
   const refill=(i,d)=>{const m=PW().militaryOf(R().id(i));if(!m||PW().activeWarFor(R().id(i))||!i&&R().yours(0))return;if(i){const pay=Math.round(m.soldiers*.5+(m.planes||0)*15+(m.missiles||0)*3);if(!R().pay(i,pay)){m.readiness=max(.1,m.readiness-.04);return;}m.readiness=min(.9,m.readiness+.005);}if(m.soldiers<m.seedSoldiers&&d%2&&R().pay(i,120))m.soldiers+=max(1,Math.round(m.seedSoldiers/40));};

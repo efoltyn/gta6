@@ -139,6 +139,32 @@
     if (!C.milModels?.has("m1_abrams")) C.milModels?.load(["m1_abrams"]).catch(()=>{if(op===q)q.failed=true;});
     return true;
   }
+  /* A WAR'S LANDING (frontier/landings.js): nobody's boat leads it. The ships come up from the horizon, the men who hold the shore run
+     to their bags from behind the houses, and whoever is left on his feet, and the tank, belong to the war afterwards.
+     o: { sea: {x,z}, heading, kit(ped, side), far, done(winner, {team, beach, tank, r}) } -> the beach or null */
+  function war(o) {
+    if(op||cooldown>0||C.net?.guest?.()||!C.citySpawnNaval||!C.landingCraft)return null;
+    const r=o.r||course({pos:o.sea,heading:o.heading||0});
+    if(!r)return null;
+    let far=150;
+    while(far<(o.far||620)&&[-24,0,24].every(u=>{const p=here(r,u,-far-20);return water(p.x,p.z)&&depth(p.x,p.z)>1.1;}))far+=20;
+    op={r,root:C.city.arena.root,player:null,defend:false,side:null,war:o,far:-far,phase:"muster",t:0,
+      step:0,hold:0,seaTime:0,beach:[],team:[],boats:[],hits:0,objective:here(r,0,21),revealing:[]};
+    const q=op;
+    if (!C.milModels?.has("m1_abrams")) C.milModels?.load(["m1_abrams"]).catch(()=>{if(op===q)q.failed=true;});
+    return r;
+  }
+  const RETIRED=[];
+  const hidden=p=>!C.leave?.unseen||C.leave.unseen({x:p.x,y:(p.y||0)+1.2,z:p.z});
+  // what a landing leaves behind goes when nobody looks at it
+  function retire(dt) {
+    for(let i=RETIRED.length-1;i>=0;i--){
+      const q=RETIRED[i],d=dist(q.r,C.player.pos),gone=q.root!==C.city?.arena?.root;q.t+=dt;
+      if(!gone&&d<1500&&!(q.t>150&&d>260&&hidden(q.r)&&q.boats.every(b=>hidden(b.pos))))continue;
+      clearWorks(q);for(const b of q.boats)if(!b.player&&!b.dead&&b.group?.parent)C.cityRetireNaval?.(b);
+      RETIRED.splice(i,1);
+    }
+  }
   function vessel(q,id,u,v,side) {
     const p=here(q.r,u,v),b=C.citySpawnNaval?.(id,p.x,p.z,q.r.h+(side==="shore"?Math.PI:0));
     if(!b) return null;
@@ -152,7 +178,9 @@
     return b;
   }
   function soldier(q,side,n) {
-    const p=side==="shore"?here(q.r,BAGS[n%3][0]+(n<3?-.55:.65),BAGS[n%3][1]+.85):q.lander.pos;
+    const run=q.war&&side==="shore"&&[74,58,90,44].map(v=>here(q.r,(n-2)*5,v)).find(w=>!water(w.x,w.z)&&hidden(w)&&dist(w,C.player.pos)>16);
+    if(q.war&&side==="shore"&&!run)return q.skip=true;
+    const p=run||(side==="shore"?here(q.r,BAGS[n%3][0]+(n<3?-.55:.65),BAGS[n%3][1]+.85):q.lander.pos);
     const o={job:"soldier",kind:"civilian",armed:true,weapon:side==="shore"?"Rifle":"AK-47",hp:110};
     const build=q.posting ||= C.cityPedSteps(Math.random,(rng,stage)=>
       C.npcLife?.spawnCity("militarySoldier",{x:p.x,z:p.z,parent:q.root,rng},{...o,...stage}));
@@ -162,7 +190,8 @@
     const a=part.value;
     if(!a)return null;
     a._navalMission=true;a._navalSide=side;a._stands=true;
-    a.organization=side==="shore"?"coastGuard":"marines";
+    q.war?.kit?.(a,side);
+    if(!q.war)a.organization=side==="shore"?"coastGuard":"marines";
     if(a._tailorJ)q.revealing.push(a);
     else {a.group.visible=true;a._spawnHidden=false;}
     if(side==="shore"){
@@ -176,7 +205,7 @@
   }
   // No single frame pays for the whole cast.
   function muster(q){
-    if(q.failed || q.t>24)return end(q,"cancel");
+    if(q.failed || q.t>(q.war?70:24))return end(q,"cancel");
     // Prepare the model a piece per tick, overlapping the troop builds.
     if (!q.prepared && C.milModels?.has("m1_abrams")) {
       q.prep ||= C.milModels.prepare?.("m1_abrams",{seed:0});
@@ -184,9 +213,11 @@
     }
     const n=q.step;
     let ok;
-    if(n===0)ok=q.lander=vessel(q,"landing",0,-142,"landing");
-    else if(n===1)ok=q.escort=vessel(q,"patrol",22,-134,"landing");
-    else if(n===2)ok=q.guard=vessel(q,"patrol",-22,-42,"shore");
+    const v0=q.far??-142;
+    if(q.war&&n<2&&!hidden(here(q.r,0,v0))&&dist(here(q.r,0,v0),C.player.pos)<420&&q.t<50)return;
+    if(n===0)ok=q.lander=vessel(q,"landing",0,v0,"landing");
+    else if(n===1)ok=q.escort=vessel(q,"patrol",22,v0+8,"landing");
+    else if(n===2)ok=q.war&&!hidden(here(q.r,-22,-42))?true:q.guard=vessel(q,"patrol",-22,-42,"shore");
     else if(n<=7)ok=soldier(q,"shore",n-3);
     else if(n<=13)ok=soldier(q,"landing",n-8);
     else if(n===14)ok=works(q);
@@ -538,6 +569,7 @@
   }
   function end(q,winner){
     if(q!==op)return;
+    if(q.war)return warEnds(q,winner);
     last={winner,defend:q.defend,hits:q.hits,landed:!!q.landed,elapsed:q.seaTime,phase:q.phase,hold:q.hold};
     if(winner==="cancel")note("Landing called off.");
     else note(winner==="landing"?"Landing force took the beach.":"The shore held.",4);
@@ -551,6 +583,23 @@
     // Let the player inspect intact equipment and survivors. Only remove
     // mission-owned entities once they are no longer part of the scene.
     for(const b of q.boats)b.v=b.vx=b.vz=0;
+  }
+  // the living and the tank are the war's own from here on
+  function warEnds(q,winner){
+    last={winner,war:true,hits:q.hits,landed:!!q.landed,elapsed:q.seaTime,phase:q.phase,hold:q.hold};
+    op=null;q.phase="done";q.t=0;
+    for(const b of q.boats)b.v=b.vx=b.vz=0;
+    const L=[];
+    for(const a of q.team.concat(q.beach)){
+      if(a._npcAttached&&q.landed)C.npcLife?.detach?.(a,{parent:q.root,state:"walk"});
+      a._nv=null;a._navalOut=false;a._navalMission=false;a._stands=false;C.combatIQ?.drill?.(a,null);
+      if(a.char)a.char.poseWade=0;
+      if(living(a)&&!a._npcAttached)L.push(a);
+      else if(!a.dead&&a.group?.parent&&a._npcAttached){C.npcLife?.detach?.(a,{state:"walk"});C.cityDespawnPed?.(a);}
+    }
+    const t=q.tank;if(t){t._navalMission=false;if(t._heldBy&&living(t)&&!q.landed)t.group.removeFromParent();}
+    RETIRED.push(q);
+    q.war.done?.(winner,{team:L.filter(a=>a._navalSide==="landing"),beach:L.filter(a=>a._navalSide==="shore"),tank:living(t)&&!t._heldBy?t:null,r:q.r});
   }
   function clear(q){
     if(!q)return;
@@ -576,7 +625,7 @@
       if(q.t>18 || dist(q.r,C.player.pos)>950)clear(q);
       return;
     }
-    if(C.player.dead || dist(q.r,C.player.pos)>950)return end(q,"cancel");
+    if(q.war ? dist(q.r,C.player.pos)>1700 : C.player.dead || dist(q.r,C.player.pos)>950)return end(q,"cancel");
     // Tailoring can finish after launch, especially aboard a distant hull.
     for(let i=q.revealing.length-1;i>=0;i--){
       const a=q.revealing[i];
@@ -590,21 +639,21 @@
     const l=q.lander;
     q.seaTime+=dt;
     if(!living(l) && !q.landed)return end(q,"shore");
-    steer(q,q.escort,-38,dt,8);
+    steer(q,q.escort,-38,dt,(q.escort?._navalStation?.v??0)<-150?15.5:8);
     steer(q,q.guard,-91,dt,7);
     const foe=q.defend && living(q.player)?q.player:q.guard;
     returnFire(q,q.escort,foe,dt);
     returnFire(q,l,q.guard,dt);
     returnFire(q,q.guard,living(l)?l:q.escort,dt);
     if(q.phase==="crossing"){
-      steer(q,l,GROUND,dt,9);
+      steer(q,l,GROUND,dt,l._navalStation.v<-150?16:9);
       if(Math.abs(l._navalStation.v-GROUND)<.08 && Math.abs(l.v)<.5){
         l.v=l.vx=l.vz=0;
         q.phase="ramp";q.t=0;
         C.landingCraft.ready(l);
         C.landingCraft.ramp(l,true,footing);
       }
-      if(q.t>48)return end(q,"shore");
+      if(q.t>(q.war?130:48))return end(q,"shore");
     }else if(q.phase==="ramp"){
       men(q,dt);
       if(C.landingCraft.storm(l,{bed:footing,to:5.5-GROUND,off:a=>{
@@ -616,7 +665,7 @@
         if(q!==op || q.phase!=="unload")return;
         if(!cargo||!cargo.soldiers.length)return end(q,"shore");
         q.phase="land";q.t=0;q.support=1.5;q.landed=true;
-        note(q.defend?"Keep the beach clear.":"Hold the beach for nine seconds.");
+        if(!q.war)note(q.defend?"Keep the beach clear.":"Hold the beach for nine seconds.");
       }})){q.phase="unload";q.t=0;}
       else if(q.t>6)return end(q,"shore");
     }else if(q.phase==="unload"){
@@ -638,7 +687,10 @@
     }else if(ownBoat(b))playerGuns(b,dt);
     if(shots.length)impacts(dt);
     if(op)update(op,dt);
+    if(RETIRED.length)retire(dt);
   }
-  C.navalLanding={course,offer,begin,state:()=>op,result:()=>last,step};
+  // one round of a tank's gun, or anybody else's, that flies and hits (frontier/landings.js)
+  function gun(from,target,dmg,attacker){return living(target)&&shoot(from,target,targetPoint(target),dmg,false,attacker);}
+  C.navalLanding={course,offer,begin,war,gun,state:()=>op,result:()=>last,step};
   C.onUpdate(12.69,step);
 })(window.CBZ,window.THREE);

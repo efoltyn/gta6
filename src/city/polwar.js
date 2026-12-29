@@ -787,7 +787,7 @@
     if (f.position <= 0) f.collapsedSide = w.sides[0];
     else if (f.position >= 1) f.collapsedSide = w.sides[1];
     else { const q = placeFront(w.sides[0], w.sides[1], f.position); f.x = q.x; f.z = q.z; f.real = q.real; }
-    if (f.collapsedSide) endWar(w.id, f.collapsedSide, "front collapse");
+    if (f.collapsedSide && !(CBZ.landing && CBZ.landing.thrown(w, f.collapsedSide))) endWar(w.id, f.collapsedSide, "front collapse");
   }
   function strikeOn(targetId, attackerId, power) {
     if (!targetId) return null;
