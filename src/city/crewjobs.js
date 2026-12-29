@@ -267,9 +267,9 @@
   // ================================================================ THE WORDS ON HIM
   function menu(m) {
     const P = m._post, follows = !P || P.kind === "follow"; return [
-      { id: "cj-steal", label: "Steal", canShow: !m._job, next: function () { return [["cars", "Cars"], ["houses", "Houses"], ["stores", "Stores"]].map(function (q) { return { id: "cj-" + q[0], label: q[1], fn: function () { steal(m, q[0]); } }; }); } },
+      m._job ? null : { id: "cj-steal", label: "Steal", next: function () { return [["cars", "Cars"], ["houses", "Houses"], ["stores", "Stores"]].map(function (q) { return { id: "cj-" + q[0], label: q[1], fn: function () { steal(m, q[0]); } }; }); } },
       follows ? { id: "cj-hold", label: "Hold", fn: function () { hold(m); } } : { id: "cj-follow", label: "Follow", fn: function () { if (m._job) stop(m); CBZ.cityPlayerGangTell([m], "follow"); } },
-      { id: "cj-status", label: "Status", next: function () { return [{ id: "cj-promote", label: "Promote", fn: function () { promote(m); } }, { id: "cj-kick", label: "Kick", bad: true, fn: function () { kick(m); } }, { id: "cj-whack", label: "Whack", bad: true, fn: function () { whack(m); } }]; } }].filter(function (o) { return o.canShow !== false; });
+      { id: "cj-status", label: "Status", next: function () { return [{ id: "cj-promote", label: "Promote", fn: function () { promote(m); } }, { id: "cj-kick", label: "Kick", bad: true, fn: function () { kick(m); } }, { id: "cj-whack", label: "Whack", bad: true, fn: function () { whack(m); } }]; } }].filter(Boolean);
   }
   // where he stands: at a door he stands guard over it, on open ground it is his corner
   function hold(m) { const d = CBZ.cityCrewDoorSpot && CBZ.cityCrewDoorSpot(m.pos, m); CBZ.cityPlayerGangTell([m], d && hyp(d.x - m.pos.x, d.z - m.pos.z) < 7 ? "door" : "corner"); }

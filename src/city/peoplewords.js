@@ -61,7 +61,9 @@
 
   // ---- ONE'S OWN PEOPLE -------------------------------------------------------
   // the row is flat; the groups are made in this order, as long as it is too long
-  const ORDERS = G("orders", "Orders", [
+  // (a man of your gang has "Order" of its own, city/crewjobs.js: what else he can do for you stands behind "Ask")
+  let crewman = false; const COVERED = ["pg-come", "order-come", "pg-hold", "order-hold", "pg-guard", "pg-home", "pg-sell", "ped-promote", "pg-colours", "order-dismiss", "order-stand-down", "order-detain", "order-escort", "order-beat", "order-kill", "order-tail", "ped-mug", "ped-pickpocket", "ped-shakedown", "threaten", "pg-all-come", "pg-all-hold", "pg-all-home"];
+  const ORDERS = G("orders", () => crewman ? "Ask" : "Orders", [
     any("pg-come", "order-come", "pg-hold", "order-hold"), any("pg-guard", "pv-clear-room"), "pg-sell",
     any("fol-out", "fol-in"), any("stick-wheel", "pg-cc-drive"), "order-stand-down",
     any("fol-bags", "stick-bagdrop"), any("pg-gun", "loyal-hand-gun"), "loyal-slip-cash", "ped-promote", "pg-colours",
@@ -238,6 +240,7 @@
     const have = new Map(), out = [], own = [], ids = {}; let ko = false;
     for (let i = 0; i < pass.length; i++) { const o = pass[i], id = norm(o.id); if (o.speak) out.push(o); else if (DROPPED[id] || held && o.offer) continue;      // (what he wanted of one is not asked by the collar)
       else if (have.has(id)) own.push({ k: id + "#" + i, o: o }); else have.set(id, o); ids[id] = 1; }
+    crewman = !!ids["crew-order"]; if (crewman) for (const k of COVERED) have.delete(k);
     ko = !body && !held && !!(CBZ.cityIsKnockedOut && t && CBZ.cityIsKnockedOut(t));
     // whoever gave him all he had is not asked again while he lies tied
     const tied = !held && !body && TIED_BY.some((k) => ids[k]); if (tied && t && t.robbed) { have.delete("ped-mug"); have.delete("ped-pickpocket"); }
@@ -264,7 +267,7 @@
         if (front.length < MAX - 1) pick("threaten", have, front);
       }
     }
-    const have0 = have.get("rs-hand-grab") || null, quiet = [], hush = function (id) { const o = have.get(id); if (o) { have.delete(id); quiet.push(o); } };
+    const have0 = have.get("rs-hand-grab") || null, quiet = [], hush = function (id) { const o = have.get(id); if (o) { have.delete(id); quiet.push(o); } }; if (crewman && !held) hush("rs-hand-grab");
     let hands = null; if (P === TIED) { hands = have.get("rs-hand-grab") || null; if (hands) have.delete("rs-hand-grab"); }
     if (held) {
       const host = !!ids["rs-hand-ransom"];
