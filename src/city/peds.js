@@ -1947,6 +1947,7 @@
     r = r || rng;
     if (!ped || ped.dead || ped.vendor || ped.gang || ped.companion || ped.controlled ||
         ped.recruited || ped.vagrant || ped.isPlayer || ped.kind !== "civilian") return false;
+    if (ped.frontierMayor != null || ped._post || ped._part) return false;      // (who rules a town, or has a post or a part in something, is not somebody else at nightfall)
     if (ped.rage || ped.surrender || ped.state === "fight" || ped.state === "flee" ||
         (ped.npcWanted | 0) || ped.bounty || ped._clubLine || ped._clubGoingIn) return false;
     if (ped._castNight === _nightShift) return false;    // already cast for this phase
