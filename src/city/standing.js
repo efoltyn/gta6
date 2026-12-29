@@ -181,8 +181,8 @@
     if (hole) { if (holes.length < 24) holes.push({ x: x, z: z, dx: dx, dz: dz, v: Math.max(4, v), h: hole, t: 8, w: 0 }); return true; }
     let b = null, bd = 1.5; const L = CBZ.queryCollidersNear ? CBZ.queryCollidersNear(x, z, 1.6, _q) : [];
     for (let i = 0; i < L.length; i++) { const c = L[i]; if (c.borderWall && c.of && CBZ.frontier && CBZ.frontier.walls) { CBZ.frontier.walls.fell(c.of, x, z); return true; } if (!c.give || c._down || c.pieceId != null) continue; const m = mid(c, _mid), d = c.give.mat ? 0.5 : Math.hypot(m.x - x, m.z - z); if (d < bd) { bd = d; b = c; } }
-    quiet = true; try { if (b) ST.knock(b, dx, dz, v, b.give.mat ? { x: x, z: z, w: 2.4 } : null); else if (CBZ.treesStruck) CBZ.treesStruck({ x: x, z: z, r: 0.9, low: -1e3, top: 1e3, dx: dx, dz: dz, v: v, most: 1 }); } catch (e) {} quiet = false;
-    return !!b;
+    let wild = 0; quiet = true; try { if (b) ST.knock(b, dx, dz, v, b.give.mat ? { x: x, z: z, w: 2.4 } : null); else if (CBZ.treesStruck) wild = CBZ.treesStruck({ x: x, z: z, r: 0.9, low: -1e3, top: 1e3, dx: dx, dz: dz, v: v, most: 1 }); } catch (e) {} quiet = false;
+    return !!b || wild > 0;
   };
 
   /* ---- A HOLE IN SOMETHING THAT RUNS ON. As long as whoever went through was wide; the box is two boxes then. ---- */

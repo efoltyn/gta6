@@ -656,9 +656,24 @@
      Whoever hears it lets the same thing fall the same way; a tree of the wild is found by where it stands. */
   function saysFell() {
     const T = CBZ.standing; if (!T || T.tell) return;
-    T.tell = function (x, z, dx, dz, v, own, hole) { if (!hearing && live() && net.players.size && (own || net.isHost())) net.sendEv({ e: "fell", p: [r2(x), r2(z)], d: [r2(dx), r2(dz)], v: r2(v), h: hole ? hole.map(r2) : undefined }); };
+    T.tell = function (x, z, dx, dz, v, own, hole) { if (hearing || !live() || !(own || net.isHost())) return; if (!hole) lies(DOWN, [r2(x), r2(z), r2(dx), r2(dz)]); if (net.players.size) net.sendEv({ e: "fell", p: [r2(x), r2(z)], d: [r2(dx), r2(dz)], v: r2(v), h: hole ? hole.map(r2) : undefined }); };
   }
-  net.onEv("fell", function (m) { if (!live() || !CBZ.standing || !Array.isArray(m.p) || !Array.isArray(m.d)) return; hearing++; try { CBZ.standing.fell(+m.p[0], +m.p[1], +m.d[0], +m.d[1], Math.min(60, Math.abs(+m.v) || 0), Array.isArray(m.h) && m.h.length === 4 ? m.h.map(Number) : null); } finally { hearing--; } });
+  /* What is down stays down for whoever comes later: the host's list goes to him who joins, and what lies in a street that is not
+     built here yet falls when it is (nobody is looking: he is just coming to it). */
+  const DOWN = [], LATE = []; let lateT = 0;
+  function lies(L, a) { if (L.some(function (b) { return Math.abs(b[0] - a[0]) < 0.3 && Math.abs(b[1] - a[1]) < 0.3; })) return; L.push(a); if (L.length > 300) L.shift(); }
+  net.on("join", function (m) { if (net.isHost() && live() && DOWN.length && m.id !== net.id) net.sendEv({ e: "fell", to: m.id, all: DOWN }); });
+  for (const w of ["welcome", "_offline"]) net.on(w, function () { DOWN.length = LATE.length = 0; });
+  if (CBZ.onAlways) CBZ.onAlways(46.37, function (dt) {
+    if (!LATE.length || (lateT -= dt || 0.016) > 0 || !live() || !CBZ.standing) return; lateT = 0.5; const p = CBZ.player.pos;
+    for (let i = LATE.length - 1; i >= 0; i--) { const a = LATE[i], d = Math.hypot(a[0] - p.x, a[1] - p.z); if (d > 420) continue; let ok = false; hearing++; try { ok = CBZ.standing.fell(a[0], a[1], a[2], a[3], 0.5, null); } finally { hearing--; } if (ok || d < 60 && (a[4] = (a[4] || 0) + 1) > 20) LATE.splice(i, 1); }
+  });
+  net.onEv("fell", function (m) {
+    if (!live() || !CBZ.standing || m.to != null && m.to !== net.id) return;
+    if (Array.isArray(m.all)) { if (m.id === net.hostId) for (const a of m.all.slice(0, 300)) if (Array.isArray(a) && a.length >= 4 && a.every(isFinite)) { lies(LATE, a.slice(0, 4).map(Number)); lies(DOWN, a.slice(0, 4).map(Number)); } return; }
+    if (!Array.isArray(m.p) || !Array.isArray(m.d)) return; const row = [+m.p[0], +m.p[1], +m.d[0], +m.d[1]]; if (!row.every(isFinite)) return; if (!m.h) lies(DOWN, row.slice());
+    hearing++; try { const ok = CBZ.standing.fell(+m.p[0], +m.p[1], +m.d[0], +m.d[1], Math.min(60, Math.abs(+m.v) || 0), Array.isArray(m.h) && m.h.length === 4 ? m.h.map(Number) : null); if (!ok && !m.h) lies(LATE, row); } finally { hearing--; }
+  });
 
   // the glass, the lamps and the dirt of two cars that met (city/crashburst.js)
   const paint = function (c) { return c ? net.carPaint(c) : undefined; };

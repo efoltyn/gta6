@@ -28,4 +28,9 @@ hear({ p: [100, 100], d: [1, 0], v: 18, h: [0, 2.5, 3.4, 36000] }); for (let i =
 ok("a hole through a house is asked for until it is cut", asked.length === 3 && asked[0][0] === 100 && asked[0][2] >= 1e6); if (ram) S.ram = ram;
 // nonsense off the wire
 for (const bad of [{}, { p: "x", d: [1, 0] }, { p: [NaN, 1], d: [0, 0], v: "a" }, { p: [1e9, 1], d: [1, 0], v: 1e9 }]) hear(bad); ok("a broken word breaks nothing", true);
+// a street nobody has built here yet: it falls when it is there. And whoever joins later gets the list
+fresh(); for (const f of net._handlers.welcome) f({}); const later = () => { for (let i = 0; i < 3; i++) C.always.filter((u) => u.order === 46.37).forEach((u) => u.fn(0.6)); };
+as(2); C.player.pos.set(300, 0, 300); hear({ id: 1, p: [310, 300], d: [1, 0], v: 12 }); later(); c = add(310, 300, "lamp"); const by = add(313, 300, "lamp"); later(); ok("what fell before this street was built is down when it is", !stands(c) && stands(by));
+as(1); wire.length = 0; for (const f of net._handlers.join) try { f({ id: 7, name: "Late" }); } catch (e) {} const list = wire.find((w) => w.e === "fell" && w.to === 7); ok("a latecomer is told what is down", list && list.all.length === 1 && list.all[0][0] === 310);
+as(7); for (const f of net._handlers.welcome) f({}); c = add(310, 300, "lamp"); hear(Object.assign({ id: 1 }, list)); later(); ok("..and there it is down too", !stands(c)); hear({ id: 5, all: [[313, 300, 1, 0]], to: 7 }); later(); ok("..on the host's word only", stands(by));
 net.sendEv = real; G.print("\n" + n + " ok"); process.exit(0);
