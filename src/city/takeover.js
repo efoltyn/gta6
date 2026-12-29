@@ -67,7 +67,7 @@
   const HS = {};
   function house(i) {
     if (i > 0) {
-      const f = F(), s = f && f.seats && f.seats[i], b = s && s.lot && s.built && s.lot.building; if (!b) return null; let h = HS[i]; if (h && h.b === b && (h.desk === s.desk || !s.desk)) return h;
+      const f = F(), s = f && f.seats && f.seats[i], b = s && s.lot && s.built && s.lot.building; if (!b) return null; let h = HS[i]; if (h && h.b === b) { if (s.desk && h.desk !== s.desk) h.desk = s.desk; return h; }
       const x = b.ox != null ? b.ox : b.x, z = b.oz != null ? b.oz : b.z, rooms = CBZ.homeward && CBZ.homeward.roomsOf ? safe(function () { return CBZ.homeward.roomsOf(b); }, []) : [];
       // (its furniture is set out from fifty metres off; who comes for the house from further away goes for the middle of that room)
       const cr = s.desk ? null : rooms.find(function (r) { return r.type === "chairroom"; }); if (!s.desk && !cr) return null;
@@ -182,10 +182,12 @@
   function trip(p, h, to, speed) {
     const T = { p: p, h: h, speed: speed || 1.6, r: null, t: 0, leg: 0 }, at = typeof to === "function" ? to : function () { return to; };
     T.tick = function (dt) {
-      if (gone(p)) return null; T.t += dt; const q = at(), out = !inside(h, p.pos, 0.2), w = h.door, HW = CBZ.homeward, goalIn = inside(h, q, 0.2);
+      if (gone(p)) return null; T.t += dt; const q = at(), w = h.door, HW = CBZ.homeward, goalIn = inside(h, q, 0.2); let out = !inside(h, p.pos, 0.2);
+      // (in the doorway he is neither in nor out: he goes on the way he was going till he is well through)
+      if (w) { const n = (p.pos.x - w.door.x) * w.nx + (p.pos.z - w.door.z) * w.nz, l = Math.abs((p.pos.x - w.door.x) * w.nz - (p.pos.z - w.door.z) * w.nx); if (l < 1.6 && Math.abs(n) < 1.7) { if (goalIn && T.way === 1 && n < 1.1) out = true; else if (!goalIn && T.way === 2 && n > -0.9) out = false; } T.way = goalIn && out ? 1 : !goalIn && !out ? 2 : 0; }
       if (out && goalIn) { if (!w) { E().go(p, q.x, q.z, T.speed > 2.4); return near(p.pos, q) < 1; } T.r = null; const n = (p.pos.x - w.door.x) * w.nx + (p.pos.z - w.door.z) * w.nz; if (n < -0.4 && near(p.pos, w.out) > 1.3) E().go(p, w.out.x, w.out.z, T.speed > 2.4); else E().through(p, w.inside, Math.min(2.6, T.speed), w); return T.t > 60 ? null : false; }
       if (out) { E().go(p, q.x, q.z, T.speed > 2.4); return near(p.pos, q) < 1.2 ? true : T.t > 90 ? null : false; }
-      const end = goalIn ? q : w ? { x: w.inside.x, y: p.pos.y || 0, z: w.inside.z } : q; if (w && !goalIn) { const s = near(p.pos, w.inside); if (s < 1.2) { E().through(p, w.out, Math.min(2.6, T.speed), w); return false; } end.y = floorOf(h, 0); }
+      const end = goalIn ? q : w ? { x: w.inside.x, y: p.pos.y || 0, z: w.inside.z } : q; if (w && !goalIn) { const s = near(p.pos, w.inside); if (s < 1.2 || (p.pos.x - w.door.x) * w.nx + (p.pos.z - w.door.z) * w.nz < 1.1) { E().through(p, w.out, Math.min(2.6, T.speed), w); return false; } end.y = floorOf(h, 0); }
       if (!h.b || !HW) { E().go(p, end.x, end.z, T.speed > 2.4); return near(p.pos, end) < 1 ? true : T.t > 40 ? null : false; }
       if (!T.r || typeof to === "function" && near(T.to, end) > 2.2) { T.to = { x: end.x, y: end.y, z: end.z }; const L = safe(function () { return HW.houseWay(h.b, { x: p.pos.x, y: p.pos.y || 0, z: p.pos.z }, end); }); if (!L) return null; T.r = { p: p, pts: L, i: 0, leg: 0, speed: T.speed }; }
       T.acc = (T.acc || 0) + dt; let s = false; while (T.acc >= STEP && s === false) { T.acc -= STEP; s = HW.walk(T.r, 0.7); } if (s === null && T.again !== 1) { T.again = 1; T.r = null; return false; } return s;
@@ -288,6 +290,8 @@
   function trouble(X) {
     const h = X.h, i = X.i, p = me(), m = ruler(i), G = guards(i, h), pl = you(), R = F() && F().rising; if (yours(i)) return ""; if (R && R.now && R.now.i === i && R.now.st !== "gather") return "rising"; const mine = squad(70);
     if (!P().dead && armed() && inside(h, p)) return "gun"; for (const q of G) if (q.rage && (q.rage === pl || q.rage === P() || mine.indexOf(q.rage) >= 0)) return "fight"; for (const q of mine) if (q.rage && G.indexOf(q.rage) >= 0 || q._sicOn && G.indexOf(q._sicOn) >= 0) return "fight";
+    // (one of them is hit: whoever fired, they all go for their guns)
+    for (const q of G) { const v = q.hp == null ? 100 : q.hp; if (q._houseHp != null && v < q._houseHp - 0.5 && near(p, h) < 120) { q._houseHp = v; return "shot"; } q._houseHp = v; }
     if (m && !m.dead) { const v = m.hp == null ? 100 : m.hp; if (X.hp != null && v < X.hp - 0.5 && near(m.pos, h) < 60) return "hurt"; X.hp = v; } if (m && m.dead && near(m.pos, h) < 60) return "dead"; if (X.n >= 0 && G.length < X.n && near(p, h) < 90) { X.n = G.length; return "guard"; } X.n = G.length;
     if (m && m._night && inside(h, p) && !P().dead && near(p, m.pos) < 4.2 && Math.abs((p.y || 0) - (m.pos.y || 0)) < 1.6 && !wall(p, m.pos, m.pos.y)) return "night"; return "";
   }
@@ -340,6 +344,8 @@
   let acc = 0, slow = 0, WAS = null;
   function step(dt) {
     const w = g.cityWorld || null; if (w !== WAS) { WAS = w; LIVE.X = null; LIVE.cap = null; LIVE.army = -1; const b = w && w.takeover && w.takeover.c; if (b) for (const k in b) if (b[k].army) LIVE.army = +k; }
+    // (he sits: he looks over the desk at the room)
+    const lk = LIVE.look; if (lk) { lk.t += dt; const m = CBZ.moves; if (P()._propSeat !== lk.s && lk.t > 1 || lk.t > 9) LIVE.look = null; else if (lk.t > 0.4 && !(m && m.busy && m.busy(P()))) { LIVE.look = null; if (CBZ.cam && lk.s.face != null) { CBZ.cam.yaw = lk.s.face + Math.PI; CBZ.cam.pitch = 0; } } }
     if (LIVE.army >= 0) armyStep(LIVE.army, dt); const p = me(); let X = LIVE.X; if (X && (near(p, X.h) > (X.i ? 330 : 420) || house(X.i) !== X.h)) { over_(X); X = null; }
     if ((slow -= dt) <= 0) { slow = 0.5; if (!X) { const f = F(), n = f && f.seats ? f.seats.length : 1; let b = -1, bd = 210; for (let i = 0; i < n; i++) { if (i > 0 && !f.seats[i]) continue; const q = i > 0 ? f.seats[i] : house(0); if (!q) continue; const d = near(p, q); if (d < bd) { bd = d; b = i; } } if (b >= 0) X = scene(b); } if (X) { const m = ruler(X.i); if (!X.alarm) { atHome(X, X.h, m); park(X); const t = trouble(X); if (t) begins(X, t); } else if (!X.up && !X.leaves && X.t > 40 && !yours(X.i) && !guards(X.i, X.h).some(function (q) { return q.rage; }) && near(p, X.h) > 110 && !openWhy(X.i)) { over_(X); return; } } }
     if (!X || !X.alarm) return; X.t += dt; if (X.raid) { const q = ruler(X.i); if (q && !X.fled) him(X, q, dt); if (X.raid) raidStep(X, dt); return; } if (yours(X.i)) { if (X.S && !X.S.over) { X.S.over = 1; X.S.end(); } return; } const m = ruler(X.i); if (m && m.dead) { if (!X.killed) { X.killed = 1; opens(X.i, "dead", m._byYou ? "player" : ""); } } else if (m && !X.fled) him(X, m, dt); yoursFight(X, dt);
@@ -350,7 +356,7 @@
   function atDesk() { const p = me(); if (!p || P().dead || P().driving) return -1; const X = LIVE.X, h = X && X.h; if (!h || Math.abs(p.x - h.desk.x) > 2.6 || Math.abs(p.z - h.desk.z) > 2.6 || Math.abs((p.y || 0) - (h.desk.y || 0)) > 1.6) return -1; return X.i; }
   const spot = function (i) { const h = house(i); return { id: "chair-" + i, x: h.desk.x, y: (h.desk.y || 0) + 0.9, z: h.desk.z, i: i }; };
   function sit(i) {
-    const h = house(i), S = h.desk.seat || (CBZ.propSeats || []).reduce(function (b, s) { const d = near(s, h.desk); return d < 1.6 && (!b || d < near(b, h.desk)) ? s : b; }, null); if (S && !S.occupant && CBZ.propSit) safe(function () { CBZ.propSit(P(), S); });
+    const h = house(i), S = h.desk.seat || (CBZ.propSeats || []).reduce(function (b, s) { const d = near(s, h.desk); return d < 1.6 && (!b || d < near(b, h.desk)) ? s : b; }, null); if (S && !S.occupant && CBZ.propSit) { safe(function () { CBZ.propSit(P(), S); }); LIVE.look = { t: 0, s: S }; }
     const r = claim(i, "player"); if (!r.ok) { if (CBZ.city && CBZ.city.note) CBZ.city.note(r.why, 3); return; } if (CBZ.sfx) safe(function () { CBZ.sfx("door"); }); const L = squad(60); if (L.length) { const X = LIVE.X; if (X && X.S) X.S.end(); say(L[0], "It's yours. What do we tell them out there?", 4); post(i, L); } ask(i, 0);
   }
   // what is it now? Three at a time

@@ -357,6 +357,19 @@
   }
   const _ax = { x: 0, y: 0, z: 0 };
 
+  // two points past whatever is in the way, on the nearer side of it that is free
+  function around(R, Q) {
+    if (!CBZ.collideSlide) return [];
+    const L = Math.hypot(Q.wx - R.x, Q.wz - R.z) || 1, ux = (Q.wx - R.x) / L, uz = (Q.wz - R.z) / L, s = { x: 0, y: R.y, z: 0, skipCar: null };
+    const free = function (x, z) { s.x = x; s.y = R.y; s.z = z; try { CBZ.collideSlide(s, 0.26, R.y, R.y + 1.7); } catch (e) { return false; } return Math.hypot(s.x - x, s.z - z) < 0.03; };
+    const open = function (a, b) { const d = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(d / 0.25)); for (let i = 1; i <= n; i++) if (!free(a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n)) return false; return true; };
+    for (const back of [0, 0.35]) for (const w of [0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2.1, -2.1]) {
+      const o = { x: R.x - ux * back, z: R.z - uz * back }, a = { x: o.x - uz * w, z: o.z + ux * w }, b = { x: Q.wx - uz * w, z: Q.wz + ux * w };
+      if ((!back || open(R, o)) && open(o, a) && open(a, b)) return back ? [o, a, b] : [a, b];
+    }
+    return [];
+  }
+
   /* ---- PHASES. Each returns true when its beat is over. ------------------ */
   const ENTER = {
     walk(R, Q) {
@@ -371,8 +384,11 @@
   const PH = {
     // walk to the approach spot: the ordinary locomotion layer, arrival latch included
     walk(R, Q, dt) {
+      // (a desk stands between him and its chair: round it, not on the spot against it)
+      if (Q.via && Q.via.length) { const v = Q.via[0]; if (walkTo(R, Q, v.x, v.z, dt, WALK_O) < 0.3) { Q.via.shift(); Q.m.arrived = false; } if (Q.t <= Q.wcap) return false; }
       const d = walkTo(R, Q, Q.wx, Q.wz, dt, WALK_O);
       if (Q.m.arrived || d < 0.12) { R.spd = 0; return true; }
+      if (!Q.via && (Q.nd == null || d < Q.nd - 0.06)) { Q.nd = d; Q.nt = Q.t; } else if (!Q.via && Q.t - Q.nt > 0.35) { Q.via = around(R, Q); Q.wcap += Q.via.length ? 3.4 : 0; Q.m.arrived = false; return false; }
       // out of time: close enough and the next beat eases the rest; too far and it is refused
       if (Q.t > Q.wcap) { if (d > 1.2) Q.abandon = true; R.spd = 0; return true; }
       return false;
