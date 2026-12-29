@@ -778,12 +778,14 @@
         strip("front", dS - r.d0, 1.9, Math.max(a0, r.t0), Math.min(a1, r.t1)); strip("back", r.d1 - dT, 1.9, Math.max(a0, r.t0), Math.min(a1, r.t1)); strip(open > 0 ? "hi" : "lo", open > 0 ? r.t1 - in0 : in0 - r.t0, 1.5, Math.max(dS - 0.4, r.d0), Math.min(dT + 0.4, r.d1));
       }
     }
-    if (B.o.main) homeSpots(plan);
+    homeSpots(plan, B);
     return true;
   }
-  // the safe, the wardrobe and the rack: a stretch of plain wall in the room each belongs in
-  function homeSpots(plan) {
-    const F = plan.F, find = (re) => { for (const fl of plan.floors) for (const r of fl.rooms) if (re.test(r.type)) return r; return null; };
+  /* the safe, the wardrobe and the rack: a stretch of plain wall in the room each belongs in (fd, ft: into
+     that wall). Every wing says the best it has and
+     how good that is (rank), the furniture keeps clear of it, and the house takes the best of all its wings: M.spot */
+  function homeSpots(plan, B) {
+    const find = (re) => { for (const fl of plan.floors) for (const r of fl.rooms) if (re.test(r.type)) return r; return null; };
     const wall = (r, len, deep) => {
       for (const w of ["back", "lo", "hi", "front"]) {
         const across = w === "front" || w === "back", a0 = across ? r.t0 : r.d0, a1 = across ? r.t1 : r.d1;
@@ -791,17 +793,22 @@
           const c = clamp(a0 + (a1 - a0) * u, a0 + len / 2 + 0.05, a1 - len / 2 - 0.05);
           if (r.doors.some((q) => q.wall === w && Math.abs(q.a - c) < (q.w + len) / 2 + 0.15)) continue;
           if (r.ext[w] && plan.wins.some((q) => q.wall === w && q.k === r.k && q.a1 > c - len / 2 - 0.05 && q.a0 < c + len / 2 + 0.05)) continue;
-          const n = w === "front" ? [1, 0] : w === "back" ? [-1, 0] : w === "lo" ? [0, 1] : [0, -1], o = deep / 2 + 0.02;
+          const n = w === "front" ? [-1, 0] : w === "back" ? [1, 0] : w === "lo" ? [0, -1] : [0, 1], o = deep / 2 + 0.02;
           return { k: r.k, room: r, d: across ? (w === "front" ? r.d0 + o : r.d1 - o) : c, t: across ? c : w === "lo" ? r.t0 + o : r.t1 - o, fd: n[0], ft: n[1] };
         }
       }
       return null;
     };
-    const any = (list, len, deep) => { for (const re of list) { const r = find(re), s = r && wall(r, len, deep); if (s) return s; } return null; };
-    plan.spots = {}; const S = plan.spots, a = any([/^den$|^library$|^study$/, /^wardrobe$|^dress$/, /^master$|^bed$/], 0.8, 0.8), b = any([/^wardrobe$|^dress$/, /^master$/, /^bed$/], 1.2, 0.62), c = any([/^guns$/, /^den$|^library$|^study$/, /^games$|^cards$/, /^lounge$/], 1.3, 0.56);
+    const wing = B && B.id !== "main" ? 0.5 : 0, any = (list, len, deep) => { for (const [i, re] of list.entries()) { const r = find(re), s = r && wall(r, len, deep); if (s) { s.rank = i + wing; return s; } } return null; };
+    plan.spots = {}; const S = plan.spots, a = any([/^den$|^library$|^study$|^bookroom$/, /^wardrobe$|^dress$/, /^master$|^bed$/, /^cards$|^games$|^lounge$|^living$|^greathall$/], 0.8, 0.8), b = any([/^wardrobe$|^dress$/, /^master$/, /^bed$/], 1.2, 0.62), c = any([/^guns$/, /^den$|^library$|^study$|^bookroom$/, /^games$|^cards$/, /^lounge$|^greathall$/], 1.3, 0.56);
     if (a) S.safe = a; if (b) S.wardrobe = b; if (c) S.rack = c;
-    void F;
   }
+  // where a great house keeps it, whichever wing that is: { x, y, z, fx, fz } (city/house_plan.js spot)
+  M.spot = (lot, what) => {
+    const E = lot && lot.building && M.built.get(lot.building.mansion); if (!E || E.down) return null; let best = null, rk = 1e9;
+    for (const [, b] of E.lots || []) { const s = b && b._house && b._house.spots && b._house.spots[what]; if (s && s.rank < rk) { rk = s.rank; best = b; } }
+    return best && C.cityHouse.spotOf(best, what);
+  };
 
   /* ==================== ROOFS ====================
      Each is a slab with a thickness, its underside resting on the wall head at

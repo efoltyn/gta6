@@ -1385,11 +1385,13 @@
     // a tower) clear wall on the flat's floor. null = the caller's own guess.
     spot: function (lot, what) {
       const b = lot && lot.building; if (!b) return null;
+      if (b.mansion && CBZ.mansions && CBZ.mansions.spot) return CBZ.mansions.spot(lot, what);
       if (b._house) return spotWorld(b, b._house, what);
       if (b._flat) return spotWorld(b, b._flat, what);
       if (b.home && b.group && b.colliders && b.colliders.length) { const s = aptSpots(lot); return s ? s[what] || null : null; }
       return null;
     },
+    spotOf: function (b, what) { return b && b._house ? spotWorld(b, b._house, what) : null; },
     furnishUnit: furnishUnit,
     backDoor: backDoorFor,
     houses: function () { return HOUSES.map(function (h) { return h.b; }); },
