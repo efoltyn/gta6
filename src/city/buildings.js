@@ -5328,9 +5328,9 @@
        the player's "Shut the door" (and his next taps on it) were undone the
        next frame. No car ever opens one. */
     const peds = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds;
-    // (an officer is on the police's list, not on the street's: one sent in by city/errand.js stood before the shut door)
-    if (dr._errand > (CBZ.now || 0) && CBZ.cityCops) for (let k = 0; k < CBZ.cityCops.length; k++) {
-      const c = CBZ.cityCops[k]; if (!c || c.dead || !c.pos || !c.moveOrder) continue;
+    // (an officer is on the police's list, not on the street's: one sent in by city/errand.js stood before the shut door, and before each one inside)
+    if ((dr._errand > (CBZ.now || 0) || CBZ.insiders && CBZ.insiders.busy()) && CBZ.cityCops) for (let k = 0; k < CBZ.cityCops.length; k++) {
+      const c = CBZ.cityCops[k]; if (!c || c.dead || !c.pos || !c._insider && !(c.moveOrder && dr._errand > (CBZ.now || 0))) continue;
       const ax = c.pos.x - dr.wx, az = c.pos.z - dr.wz; if (Math.abs(ax * dr.inx + az * dr.inz) < 0.95 && Math.abs(az * dr.inx - ax * dr.inz) < 0.85) return true;
     }
     if (dr.home) {
