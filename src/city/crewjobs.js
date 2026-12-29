@@ -69,9 +69,12 @@
   const place = function (lot) { const w = E().wayIn(lot); return { leg: "x", lot: lot, w: w, x: w ? w.out.x : lot.cx, z: w ? w.out.z : lot.cz }; };
   const toYou = function () { const p = me().pos; return { leg: "you", lot: null, w: null, x: p.x, z: p.z }; };
   function* drive(J, to, stop) {
-    const c = J.car, T = J.trip = { gang: { id: "player" }, cars: [c], flee: false, P: null, s: 0 }, plan = function () { T.P = M.way(T, null, to, { x: c.pos.x, z: c.pos.z }); T.s = 0; T.on = false; }; plan(); let still = 0, goal = 0;
+    const c = J.car, T = J.trip = { gang: { id: "player" }, cars: [c], flee: false, P: null, s: 0 }, plan = function () { T.P = M.way(T, null, to, { x: c.pos.x, z: c.pos.z }); T.s = 0; T.on = false; }; plan(); let still = 0, goal = 0, feet = 0, again = 0;
     for (;;) {
-      if (c.dead || c._scrapped || c.player) return false; if (stop && stop()) { K.park(c); return "stop"; } const P = me().pos, D = dist(c.pos, P), live = D < 230 || !unseen(c.pos.x, c.pos.z);
+      if (c.dead || c._scrapped || c.player) return false;
+      // (not at the wheel: he bailed out, or was dragged out of it. The car still there and nobody after him: he gets in again)
+      if (J.m.inCar !== c) { if ((feet += J.dt) > 1.5) { if (again++ > 2 || dist(J.m.pos, c.pos) > 25 || J.m.ko > 0 || c.npcDriver && c.npcDriver !== J.m) return false; feet = 0; if (dist(J.m.pos, c.pos) > 3.9) { const d = K.side(c, -2, 0.4); yield* walk(J, d.x, d.z, true, 1.6, function () { return dist(J.m.pos, c.pos) < 3.9; }); } if (T.on) { K.park(c); T.on = false; } yield* getIn(J, J.m, c, "driver"); } else { yield; } continue; } feet = 0;
+      if (stop && stop()) { K.park(c); return "stop"; } const P = me().pos, D = dist(c.pos, P), live = D < 230 || !unseen(c.pos.x, c.pos.z);
       if (to.leg === "you" && (goal += J.dt) > 4) { goal = 0; if (hyp(to.x - P.x, to.z - P.z) > 55) { to = toYou(); plan(); } }
       if (live) {
         if (!T.on) { T.s = RG.projectS(T.P, c.pos.x, c.pos.z, 0, T.P.len); K.send(T, 0); T.on = true; still = 0; } const rd = c._routeDrive; if (rd) T.s = rd.s || T.s; const v = Math.abs(c.v || 0), left = T.P.len - T.s; still = v < 0.6 ? still + J.dt : 0;
@@ -82,7 +85,7 @@
   }
   function move(c, o) { for (const m of c._crewJob && c._crewJob.men || []) if (m.inCar === c && m.pos) { m.pos.x = o.x; m.pos.z = o.z; } c.pos.x = o.x; c.pos.z = o.z; c.heading = o.h; if (c.group) { c.group.position.x = o.x; c.group.position.z = o.z; c.group.rotation.y = o.h; } }
   function* getIn(J, m, c, seat) {
-    let done = false; const put = function () { done = true; if (m.dead || c.dead) return; m.controlled = true; CBZ.carOccupancySeat(c, seat, m, { armed: !!m.armed, spawned: false }); if (seat === "driver") c.npcDriver = m; }; E().stand(m); let ok = false; if (!K.hidden(m)) try { ok = !!CBZ.boardingBoard(m, c, seat, put); } catch (e) { ok = false; } if (!ok) put();
+    let done = false; const put = function () { done = true; if (m.dead || c.dead) return; m.controlled = true; if (!c._occFrame && CBZ.cityMaterializeCar) CBZ.cityMaterializeCar(c); CBZ.carOccupancySeat(c, seat, m, { armed: !!m.armed, spawned: false }); if (seat === "driver") c.npcDriver = m; }; E().stand(m); let ok = false; if (!K.hidden(m)) try { ok = !!CBZ.boardingBoard(m, c, seat, put); } catch (e) { ok = false; } if (!ok) put();
     let t = 0; while (!done) { if ((t += J.dt) > 9) put(); yield; }
   }
   const getOut = function (m, c) { K.out({ cars: [c] }, Object.assign(m, { _seat: m._seat || [0, "driver"] })); m._seat = null; };
@@ -93,14 +96,14 @@
   const named = function (c) { return String(c.name || c.model && c.model.name || "car").replace(/^(Bison|Adler|Falcone|[A-Z][a-z]+) (?=\S)/, function (s) { return s; }); };
   const from = function (p) { const z = CBZ.cityZoneAt ? CBZ.cityZoneAt(p.x, p.z) : null; let n = null, d = 90; for (const l of CBZ.city.arena.lots) { const b = l.building, v = b && b.name && !/abandon|derelict|vacant/i.test(b.name) ? hyp(l.cx - p.x, l.cz - p.z) : 1e9; if (v < d) { d = v; n = b.name; } } return n ? "outside " + n : z && z.name ? "in " + z.name : "up the road"; };
   const theft = function (c) { return !!(c && c.pos && !c.dead && !c._scrapped && !c.player && !c.owned && !c.stolen && !c._gangRide && !c._crewJob && !c._indoorCar && !c.npcDriver && !c.police && !c.isPolice && !c._bike && !/motorcycle|bicycle/.test(c.model && c.model.body || c.body || "") && !/bike|enduro|superbike|rally|moped/i.test(c.name || "") && !c._military && !c._aircraft && !c.aircraft && !c.boat && c.group && Math.abs(c.v || 0) < 0.3 && !(CBZ.carOccupied && CBZ.carOccupied(c)) && (c._propParked || c.abandoned || !c.ai) && !/police|patrol|ambulance|fire|army|tank|bus\b|taxi|\bcab\b/i.test((c.name || "") + " " + (c.kind || ""))); };
-  const pays = function (c) { try { const s = CBZ.chopShop.sheet(c), w = CBZ.carWorth.look(s); return Math.max(150, w.whole); } catch (e) { return Math.max(150, Math.round((c.value || 6000) * 0.14)); } };
+  const pays = function (c) { try { return Math.max(150, CBZ.chopShop.sheet(c).whole); } catch (e) { return Math.max(150, Math.round((c.model && c.model.value || 6000) * 0.4)); } };
   const shopsOf = function (re) { const o = []; for (const l of CBZ.city.arena.lots.concat(CBZ.city.arena.annex && CBZ.city.arena.annex.lots || [])) { const b = l && l.building; if (b && b.door && !l.demolished && re.test(b.shop && b.shop.kind || l.kind || "")) o.push(l); } return o; };
   const nearest = function (L, p) { return L.sort(function (a, b) { return hyp(a.cx - p.x, a.cz - p.z) - hyp(b.cx - p.x, b.cz - p.z); })[0] || null; };
   function* cars(J) {
     const m = J.m, P = me().pos; let c = null, bs = -1e9; for (const q of CBZ.cityCars || []) { if (!theft(q)) continue; const d = dist(q.pos, m.pos); if (d > 260 || dist(q.pos, P) < 14) continue; const v = Math.log(Math.max(500, q.value || 3000)) * 26 - d * 0.5; if (v > bs) { bs = v; c = q; } }
     if (!c) { // none stands about here: round the corner there is one
       const at = yield* away(J, 70); for (let i = 0; i < 10 && !c; i++) { const a = i * 0.63, k = K.kerb({ x: at.x + Math.sin(a) * 40, z: at.z + Math.cos(a) * 40 }); if (k && unseen(k.x, k.z) && hyp(k.x - P.x, k.z - P.z) > 70 && !(CBZ.cityCars || []).some(function (q) { return q.pos && hyp(q.pos.x - k.x, q.pos.z - k.z) < 6; })) c = CBZ.cityAddParkedCar(k.x, k.z, k.h, {}); }
-      if (!c) { chat(m, "Nothing on the street worth taking. I'm coming back."); return yield* back(J, 0); } if (CBZ.cityMaterializeCar && c._deferred) CBZ.cityMaterializeCar(c); }
+      if (!c) { chat(m, "Nothing on the street worth taking. I'm coming back."); return yield* back(J, 0); } }
     c._crewJob = J; c._persist = true; J.car = c; const at = from(c.pos), d = K.side(c, -2, 0.4); yield* walk(J, d.x, d.z, true, 1.6, function () { return dist(m.pos, c.pos) < 3.9; });       // (in a row of them the next one's door is in the way)
     if (!theft2(c)) { chat(m, "Somebody was quicker. I'm coming back."); J.car = null; return yield* back(J, 0); }
     if (CBZ.sfxAt && dist(c.pos, me().pos) < 60) CBZ.sfxAt("hit", c.pos.x, c.pos.z, { volume: 0.4 }); yield* getIn(J, m, c, "driver"); if (CBZ.cityNpcOffense) CBZ.cityNpcOffense(m, 26, "gta");
@@ -202,7 +205,7 @@
   // ================================================================ STATUS
   const RANK = { prospect: "Soldier", lookout: "Runner", runner: "Soldier", soldier: "Enforcer", enforcer: "Lieutenant", lt: "Right hand" };
   function promote(m) {
-    const sug = RANK[m.rank] || "Soldier", t = CBZ.cityTitle ? CBZ.cityTitle.ask(m, short(m), sug) : sug; if (t == null) return false; if (!t) { CBZ.cityTitle.set(m, sug); } const was = m.rank; if (CBZ.cityPlayerGangPromote) CBZ.cityPlayerGangPromote(m); if (m.rank === was) { love(m, 0.1); K.say(m, "I won't let you down.", 2.4); } if (CBZ.cityPlayerGangStyle) CBZ.cityPlayerGangStyle(m); m._refused = 0; if (CBZ.gangChat) CBZ.gangChat.post("me", short(m) + " is " + (t || sug) + " now."); return true;
+    const sug = RANK[m.rank] || "Soldier", t = CBZ.givenTitle ? CBZ.givenTitle.ask(m, short(m), sug) : sug; if (t == null) return false; if (!t) { CBZ.givenTitle.set(m, sug); } const was = m.rank; if (CBZ.cityPlayerGangPromote) CBZ.cityPlayerGangPromote(m); if (m.rank === was) { love(m, 0.1); K.say(m, "I won't let you down.", 2.4); } if (CBZ.cityPlayerGangStyle) CBZ.cityPlayerGangStyle(m); m._refused = 0; if (CBZ.gangChat) CBZ.gangChat.post("me", short(m) + " is " + (t || sug) + " now."); return true;
   }
   const deserved = function (m) { return (m._skim || 0) > 0 || stat(m).loyalty < 0.25 || !!m._defied; };
   function kick(m, said) { const d = deserved(m), L = crew().filter(function (q) { return q !== m; }); stop(m); out(m, stat(m).loyalty < 0.35 ? "You'll need me before I need you." : "After everything? Fine."); for (const q of L) love(q, d ? 0.01 : -0.05); if (CBZ.gangChat && !said) CBZ.gangChat.post("me", short(m) + " is out."); return true; }

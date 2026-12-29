@@ -83,7 +83,7 @@
     const d = at && cam ? Math.hypot(at.x - cam.position.x, at.y + 1.8 - cam.position.y, at.z - cam.position.z) : 1e9;
     const show = !!root && !R.loading && !R.dead && d < TAG_FAR;
     if (!show) { if (R.tag) R.tag.visible = R.sign.visible = false; return; }
-    const title = CBZ.cityTitle ? CBZ.cityTitle.of(R.id) : ""; if (R.tag && R.tagT !== title) dropTag(R);
+    const title = CBZ.givenTitle ? CBZ.givenTitle.of(R.id) : ""; if (R.tag && R.tagT !== title) dropTag(R);
     if (!R.tag) {
       R.tagT = title;
       const mk = function (m, order) { const s = new THREE.Sprite(m); s.renderOrder = order; s.name = "player name"; s.raycast = function () {}; return s; };

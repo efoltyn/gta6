@@ -146,7 +146,7 @@
     if (!ped) return;
     ped.tagColor = hex6(color);
     if (ped.tag && ped.char && ped.char.group && CBZ.makeLabelSprite) {
-      const pip = CBZ.cityTitle && CBZ.cityTitle.of(ped) || rankPip(ped.rank);
+      const pip = CBZ.givenTitle && CBZ.givenTitle.of(ped) || rankPip(ped.rank);
       const txt = (ped.name || "Crew") + (pip ? " · " + pip : "");
       const lbl = CBZ.makeLabelSprite(txt, { color: hex6(color) });
       lbl.position.y = ped.tag.position.y || (CBZ.charHeadY ? CBZ.charHeadY(ped.char) : 1.97); lbl.scale.copy(ped.tag.scale);
@@ -249,6 +249,8 @@
     if (pg.members.indexOf(ped) < 0) pg.members.push(ped);
     ped.gang = pg.id; ped.faction = "player";
     ped.recruited = true; ped.kind = "crew"; ped._regionLife = false;      // (somebody you met on the road was taken away behind your back when the country he came from was: city/regionlife.js)
+    // and the pavement's: his body was lent to it, and he was handed on as somebody else once you were far enough away: city/streetlife.js
+    if (ped._crowd || ped._streetRow >= 0) { if (CBZ.streetLife && CBZ.streetLife.retire) CBZ.streetLife.retire(ped); ped._crowd = ped._street = false; ped._streetRow = -1; }
     ped.rank = rank || ped.rank || "soldier";
     // HE STANDS HIS GROUND, AND THAT IS ALL THE NERVE HE IS GIVEN (the street's
     // "bold" band, config aggro): he fights whoever comes at him, at you or at

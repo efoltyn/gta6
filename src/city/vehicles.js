@@ -2948,7 +2948,7 @@
     for (let i = 0; i < c.occ.seats.length; i++) {
       const st = c.occ.seats[i];
       const p = st.ped; if (!p) continue;
-      if (p.dead || p.hostage || p._dbRole || p._inUnitSeat || p.kind === "cop" || st.frozen) { left++; continue; }
+      if (p.dead || p.hostage || p._dbRole || p._inUnitSeat || p.kind === "cop" || p._job || p._ride || p.recruited || st.frozen) { left++; continue; }
       try {
         if (st.spawned && CBZ.npcLife.destroyCity) CBZ.npcLife.destroyCity(p);
         else if (CBZ.npcLife.release) { CBZ.npcLife.release(p, { state: "walk" }); occHome(p); }
