@@ -135,6 +135,12 @@
     if (P.gang && P.gang !== "player") { const G = CBZ.cityGangById(P.gang); if (G) { G.treasury = num(G.treasury) + n; return; } } if (P.fund != null) P.fund += n; else if (P.ped) P.ped.cash = num(P.ped.cash) + n;
   }
 
+  // the case with it was taken off him before he was home
+  function ungain(P, c, n) {
+    if (wallet(P, c) === "land") { LAND.earn(P.country, -Math.min(n, Math.max(0, LAND.money(P.country)))); return; }
+    const G = P.gang && P.gang !== "player" && CBZ.cityGangById ? CBZ.cityGangById(P.gang) : null; if (G) G.treasury = Math.max(0, num(G.treasury) - n); else if (P.fund != null) P.fund = Math.max(0, P.fund - n); else if (P.ped) P.ped.cash = Math.max(0, num(P.ped.cash) - n);
+  }
+
   // ================================================================ THE THINGS
   /* word(c, D): on the paper, as the one who does it would say it. can(c, G, R, D): "" or why not. act(c, G, R, D): G does it, R has
      it. val(c, P, mine, O, D): what it is worth to P in dollars (minus: it costs him); mine: P is the one who does it.
@@ -144,14 +150,35 @@
   T.money = { own: true, word: function (c, D) { return c.ask ? "money" : (c.frac ? (c.frac === 1 ? "all" : "half") + (c.x === "treasury" ? " the treasury" : " the money") : $(c.n)) + E_(c) + D_(c) + (c.lend ? ", as a loan" : ""); },
     can: function (c, G) { if (c.ask) return "How much?"; const n = sum(c, G); return n > has(G, c) && !G.net ? G.you ? c.x === "treasury" ? "There is not that much in the treasury." : "You don't have " + $(n) + "." : "I don't have that much." : ""; },
     val: function (c, P, mine, O) { const n = sum(c, mine ? P : O) * often(c); return mine ? -n * (c.lend ? 0.15 : 1) : n * (c.lend ? 0.4 : 1); },
-    act: function (c, G, R) { const n = sum(c, G); if (!spend(G, c, n)) return false; gain(R, c, n); c.n = n; delete c.frac; if (G.ped && R.ped && near(G.you ? R : G, 5) && CBZ.cashBags && CBZ.cashBags.give) safe(function () { CBZ.cashBags.give(G.ped, R.ped, n, n >= 20000 ? "briefcase" : "notes", { shown: true }); }); return true; } };
+    /* before you it is a thing: twenty thousand and more in a case, which IS the money (yours to carry, bank or lose; his until somebody takes it off
+       him, and then he has not got it), less than that in notes. From afar, out of a treasury, or to a player in another room: from book to book */
+    act: function (c, G, R) {
+      const n = sum(c, G), B = CBZ.cashBags; if (!spend(G, c, n)) return false; c.n = n; delete c.frac;
+      const here = B && B.give && !G.net && !R.net && G.ped && R.ped && near(G.you ? R : G, 5), big = n >= 20000;
+      if (here && big && R.you && wallet(R, c) === "own" && safe(function () { return B.give(G.ped, R.ped, n, "briefcase"); })) return true;
+      gain(R, c, n); if (here) safe(function () { if (big) B.give(G.ped, R.ped, n, "briefcase", { lost: function (v) { ungain(R, c, v); } }); else B.notes(G.ped, R.ped); }); return true;
+    } };
   // ---- arms of a country, or out of a gang's boxes. A crate holds twelve rifles (frontier/arms.js)
   const CRATE = { rifles: 12, ammo: 1, rockets: 1 }, PRICE = { rifles: 260, ammo: 160, rockets: 900 };
-  const store = function (P) { const f = F(); return f && f.arms && P.country ? LAND.ix(P.country) : P.gang && f && f.arms ? "gang:" + P.gang : null; };
+  // (Frontier keeps the book of who has what: arms.js. In Gang City a gang has a few boxes of its own, and what is sold out of them is gone)
+  const BOXES = { has: function (s) { const w = CBZ.cityWorldEnsure ? CBZ.cityWorldEnsure() : g.cityWorld, B = w.gunBoxes || (w.gunBoxes = {}), h = CBZ.hash01 ? CBZ.hash01(String(s).length, String(s).charCodeAt(String(s).length - 1), 0x9b7) : 0.5; return B[s] || (B[s] = { rifles: 2 + Math.floor(h * 4), ammo: 6, rockets: h > 0.6 ? 1 : 0 }); },
+    take: function (s, l) { const b = BOXES.has(s); for (const k in l) b[k] = Math.max(0, num(b[k]) - l[k]); }, give: function (s, l) { const b = BOXES.has(s); for (const k in l) b[k] = num(b[k]) + l[k]; } };
+  const ARMS = function () { const f = F(); return f && f.arms || BOXES; };
+  const store = function (P) { const f = F(); return f && f.arms && P.country ? LAND.ix(P.country) : P.gang && !P.you && P.gang !== "player" ? "gang:" + P.gang : null; };
+  /* guns that are THERE: in the bags on you and at your feet you can pay with them, and who has no magazine of his own gets them in
+     duffels, put into his hand */
+  const loose = function () { const B = CBZ.cashBags, me = CBZ.player && CBZ.player.pos; return B && B.list && me ? B.list().filter(function (b) { return b.arms && b.arms.length && !b._cbzBy && !b.car && Math.hypot(b.x - me.x, b.z - me.z) < 7; }) : []; };
+  const inBags = function (G, c) { return G.you && c.x === "rifles" ? loose().reduce(function (n, b) { return n + b.arms.length; }, 0) : 0; };
+  function fromBags(n) { const B = CBZ.cashBags; for (const b of loose()) while (n > 0 && b.arms && b.arms.length) { if (!B.armTake(b)) break; n--; } return n <= 0; }
+  function duffels(from, to, x, n) {
+    const B = CBZ.cashBags, at = from.pos, L = []; if (!B || !B.spawn || !at) return false; const kinds = x === "rockets" ? ["Rocket Launcher"] : ["AK-47", "Rifle"];
+    for (let i = 0, bag = null; i < n; i++) { const k = kinds[i % kinds.length]; if (!bag || !B.armRoom(bag, k)) { bag = B.spawn(at.x + 0.7 * (L.length ? 1 : 0.4) + 0.75 * (L.length % 3), at.y || 0, at.z + 0.6 + 0.6 * Math.floor(L.length / 3), 0, { empty: true, srcName: "guns", open: true }); if (!bag) break; L.push(bag); } B.armPut(bag, k, x === "rockets" ? 2 : 60); }
+    return L.length > 0;
+  }
   T.arms = { word: function (c) { return (c.frac ? (c.frac === 1 ? "all the " : "half the ") + c.x : c.n + " " + (c.x === "ammo" ? "crates of ammo" : c.n === 1 ? c.x.slice(0, -1) : c.x)) + E_(c) + D_(c) + (c.lend ? ", lent" : ""); },
-    can: function (c, G) { const s = store(G); if (s == null) return G.you ? "You have no stock of " + c.x + "." : "I don't deal in " + c.x + "."; const h = F().arms.has(s) || {}, n = c.frac ? round(num(h[c.x]) * CRATE[c.x] * c.frac) : c.n; return !(n > 0) || num(h[c.x]) * CRATE[c.x] < n ? G.you ? "There are not that many " + c.x + " in your magazine." : "I don't have that many." : ""; },
+    can: function (c, G, R) { const s = store(G); if (c.n > 0 && inBags(G, c) >= c.n) return ""; if (R && R.you && store(R) == null) { if (c.x === "ammo") return "Ammunition you get in any gun shop."; if (c.n > 60) return "Sixty is what I can hand to one man."; if (!near(G, 8)) return "Come here and take them. I don't send guns by post."; } if (s == null) return G.you ? "You have no stock of " + c.x + "." : "I don't deal in " + c.x + "."; const h = ARMS().has(s) || {}, n = c.frac ? round(num(h[c.x]) * CRATE[c.x] * c.frac) : c.n; return !(n > 0) || num(h[c.x]) * CRATE[c.x] < n ? G.you ? "There are not that many " + c.x + " in your magazine." : "I don't have that many." : ""; },
     val: function (c, P, mine) { const v = num(c.n || 40) * PRICE[c.x] * often(c) * (c.lend ? 0.35 : 1); return mine ? -v * 1.1 : v * (P.country && LAND.war(P.country) ? 1.4 : 0.8); },
-    act: function (c, G, R) { const f = F(), s = store(G), h = f.arms.has(s) || {}, n = c.frac ? round(num(h[c.x]) * CRATE[c.x] * c.frac) : c.n, k = max(1, Math.ceil(n / CRATE[c.x])), l = {}; l[c.x] = k; const to = store(R); if (typeof s === "number" && typeof to === "number" && f.arms.order && c.x === "rifles" && k >= 6) { if (safe(function () { return f.arms.order(s, to, { gift: 1 }); })) return true; } f.arms.take(s, l); if (to != null) f.arms.give(to, l); return true; } };
+    act: function (c, G, R) { const A = ARMS(), s = store(G); if (c.n > 0 && inBags(G, c) >= c.n) { const t = store(R); fromBags(c.n); if (t != null) A.give(t, { rifles: Math.max(0.1, round(c.n / CRATE.rifles * 10) / 10) }); return true; } const h = A.has(s) || {}, n = c.frac ? round(num(h[c.x]) * CRATE[c.x] * c.frac) : c.n, k = max(1, Math.ceil(n / CRATE[c.x])), l = {}; l[c.x] = k; const to = store(R); if (typeof s === "number" && typeof to === "number" && A.order && c.x === "rifles" && k >= 6) { if (safe(function () { return A.order(s, to, { gift: 1 }); })) return true; } A.take(s, l); if (to != null) A.give(to, l); else if (R.you && G.ped) duffels(G.ped, R.ped, c.x, n); return true; } };
   // ---- the army's
   const army = function (k, one, price, word) {
     return { word: function (c) { return (c.frac ? (c.frac === 1 ? "all " : "half the ") + word[1] : c.n + " " + (c.n === 1 ? word[0] : word[1])) + D_(c) + (c.lend ? ", lent" : ""); },

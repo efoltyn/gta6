@@ -1987,13 +1987,15 @@
   function onMyHands() { const P = CBZ.player; return !!(_carried || P.driving || CBZ.playerArmed && CBZ.playerArmed()); }
   /* ACROSS TO SOMEBODY ELSE, by its handle (entities/carry.js give). `from`/`to`: a person, or CBZ.player. `bag`: one there is, or
      a number of dollars that the caller has already taken out of what `from` has. -> the bag; it is `to`'s when `o.done` is
-     called. What the player is given is in his hand (a pack on his back); what somebody else is given goes with him. */
+     called. What the player is given is in his hand (a pack on his back); what somebody else is given goes with him, and if he
+     goes down it falls out of his hand. `o.lost(n)`: then, for whoever counted the money as his already. */
   function bagGive(from, to, bag, make, o) {
-    o = o || {}; const P = CBZ.player, you = (p) => p === P || p === "player", chOf = (p) => you(p) ? CBZ.playerChar : p && p.char, A = you(from) ? P : from, B = you(to) ? P : to, pos = A.pos;
+    o = o || {}; const P = CBZ.player, you = (p) => p === P || p === "player" || !!p && (p.isPlayer || CBZ.city && CBZ.city.playerActor === p), chOf = (p) => you(p) ? CBZ.playerChar : p && p.char, A = you(from) ? P : from, B = you(to) ? P : to, pos = A.pos;
     if (typeof bag === "number") {
       bag = bagSpawn(pos.x, pos.y || 0, pos.z, bag, { make: make || (bag <= 1e6 ? "briefcase" : "duffel"), unit: 10000, note: 0, srcName: o.srcName || "money", tone: o.tone }); if (!bag) return null;
       bag.carried = true; if (!mountOn(bag, chOf(A), true)) { bag.carried = false; }
-    } else { abortReach(bag); unhand(bag); }
+    } else { abortReach(bag); unhand(bag); if (A !== P && A._bagInHand === bag) A._bagInHand = null; }
+    bag._lost = o.lost || null;
     const end = function () {
       if (bag.dead) return;
       if (you(B)) { offBody(bag); const r = bagRoot() || CBZ.scene; if (r) r.add(bag.mesh); bag.carried = true; bag._cbzBy = null; bag._pickAt = CBZ.now || 0; if (_carried) { layDown(bag, P.pos.x, P.pos.y || 0, P.pos.z, 0); } else { if (bag.make === "backpack" && !_worn) _worn = bag; else _carried = bag; if (!mountOn(bag, CBZ.playerChar, false)) bag._needMount = true; } }
@@ -2003,6 +2005,29 @@
     const near = B.pos && Math.hypot(B.pos.x - pos.x, B.pos.z - pos.z) < 3.2, W = near && CBZ.carry && CBZ.carry.give && bag.mesh && CBZ.carry.give(A, B, bag.mesh, Object.assign({ keep: true, wait: 5, onTaken: end }, { how: holdOf(bag, chOf(B)).how }));
     if (!W) { if (CBZ.carry && bag.mesh && CBZ.carry.who(bag.mesh)) offBody(bag); end(); }
     return bag;
+  }
+  // somebody who comes with money in his hand: the case is there to be seen, and to be taken from him
+  function bagHold(p, n, make) {
+    if (!p || !p.char || !p.pos || p.dead) return null; const b = bagSpawn(p.pos.x, p.pos.y || 0, p.pos.z, n, { make: make || (n <= 1e6 ? "briefcase" : "duffel"), unit: 10000, note: 0, srcName: "money" }); if (!b) return null;
+    b._cbzBy = p; b.carried = true; p._bagInHand = b; mountOn(b, p.char, true); return b;
+  }
+  // under twenty thousand is notes, from hand to hand: you count them out to him, or he to you. The caller moves the money
+  function notesOver(from, to) {
+    const V = CBZ.verbs, P = CBZ.player, me = (p) => p === P || !!p && (p.isPlayer || CBZ.city && CBZ.city.playerActor === p); if (!V || !V.takeFrom) return false;
+    const A = me(from) ? P : from, B = me(to) ? P : to, o = A === P ? B : A; if (o && o !== P) o._faceT = Math.max(o._faceT || 0, 1.6);
+    return !!V.takeFrom(B, A === P ? CBZ.playerChar : A, { at: "wristR", kind: "cash", pose: "card", dur: 0.55 });
+  }
+  // whoever goes about with a bag that is his: down, or his hands in the air, and it lies there; out of sight for good, and he has got away with it
+  let _heldT = 0;
+  function heldBags(dt) {
+    if ((_heldT += dt) < 0.25) return; _heldT = 0; const P = CBZ.player;
+    for (let i = BAGS.length - 1; i >= 0; i--) {
+      const b = BAGS[i], p = b._cbzBy; if (!p || p._bagInHand !== b) continue;
+      if (p.dead || p.ko > 0 || p.surrender || p.cuffed) { const f = b._lost, n = b.amount | 0; p._bagInHand = null; b._lost = null; bagFall(b, 0.4, 0.2, 0.3); if (f) f(n); continue; }
+      const far = P && P.pos && p.pos ? Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z) : 0;
+      if (far > 130 || p._gone || p._removed || CBZ.cityPeds && CBZ.cityPeds.indexOf(p) < 0) { p._bagInHand = null; bagTake(b); continue; }
+      b.x = p.pos.x; b.y = p.pos.y || 0; b.z = p.pos.z;
+    }
   }
 
   let _bagElapsed = 0;
@@ -2016,6 +2041,7 @@
     if (!(CBZ.economyMode ? CBZ.economyMode(g.mode) : g.mode === "city")) { if (BAGS.length) bagsClear(); return; }
     keep(dt);
     if (!BAGS.length) return;
+    heldBags(dt);
     for (let i = 0; i < BAGS.length; i++) {                  // (the red comes through it)
       const b = BAGS[i]; if (!(b._soak < 1)) continue;
       const s = Math.min(1, 0.4 + 0.2 * Math.floor((b._soakT += dt) / 0.3)); if (s !== b._soak) { b._soak = s; reskin(b); }
@@ -2119,7 +2145,7 @@
     spare: function () { const b = _carried && !_carried.goods && roomOf(_carried) >= 1 && _carried.style === "duffel" ? _carried : _worn; return b && !b.dead && b.style === "duffel" && roomOf(b) >= 1 ? b : null; },
     // guns in it (bag.arms): is there room for this one, put it in, take one out {n, a}, and it is the player's; whether there is anything in it at all
     armRoom: armRoom, armPut: armPut, armTake: armTake, armYours: armYours, holds: holdsAny, gun: gunIn,
-    room: roomOf, cap: capOf, makeOf: makeOf, MAKES: MAKES, has: function () { return !!(_worn || _carried && !_carried.goods); }, give: bagGive, wear: wearNew,
+    room: roomOf, cap: capOf, makeOf: makeOf, MAKES: MAKES, has: function () { return !!(_worn || _carried && !_carried.goods); }, give: bagGive, hold: bagHold, notes: notesOver, wear: wearNew,
     full: function () { return !!_carried; },                    // both hands: a bag, or a crate
     drop: bagDown,
     // into a van's hold (city/vehicle_hold.js) from where he stands

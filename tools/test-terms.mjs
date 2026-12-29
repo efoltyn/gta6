@@ -30,4 +30,17 @@ const T = (W) => W.C.terms, say = (W, s, B) => T(W).say(s, T(W).you(), B);
 { const W = world(); const d = T(W).decree(T(W).read("30% tariff on Kotori", T(W).you(), T(W).you()).c, T(W).you()); t("a decree", d.ok && W.C.laws.rate("republic", "kotori") === 0.3, d); const e = T(W).decree(T(W).read("lower taxes by 2%", T(W).you(), T(W).you()).c, T(W).you()); t("taxes", e.ok && Math.abs(W.recs.republic.taxRate - 0.08) < 1e-9, W.recs.republic.taxRate); t("they like it", W.recs.republic.approval > 50, W.recs.republic.approval); }
 { const W = world(), B = T(W).country("san"); W.g.cash = 90000; const n = say(W, "30% tariff on Kotori", B); t("a tariff for nothing: no", !n.ok, n); t("money for his campaign", say(W, "$20,000 for your campaign", B).ok); const r = say(W, "30% tariff on Kotori", B); t("he remembers it", r.ok && /owe|forgotten/.test(r.line) && W.C.laws.rate("san", "kotori") === 0.3, r); }
 { const W = world(), B = T(W).country("san"); say(W, "$20,000 from the treasury and no tariff on us", B); const K = T(W).book(); t("the book", K.L.length <= 1); }
+// WHAT IS HANDED OVER IS THERE: a case is the money, once; a case taken off him is money he has not got; guns come and go in bags
+{ const W = world(), C = W.C, given = []; C.cashBags = { give(a, b, n, m, o) { given.push({ a, b, n, m, o }); return { n }; }, notes() { given.push({ notes: 1 }); return true; }, list: () => [] };
+  const you = T(W).you(); you.ped = C.player; const man = { name: "Grant", pos: { x: 1, y: 0, z: 1 }, cash: 0 }, P = Object.assign(T(W).of(man), { fund: 100000 });
+  const m = W.g.cash; let r = T(W).run([{ k: "money", by: "b", n: 30000 }], T(W).you(), P); t("a case for you is the money", r.ok && W.g.cash === m && given.length === 1 && given[0].n === 30000, [r, W.g.cash - m, given.length]);
+  r = T(W).run([{ k: "money", by: "b", n: 500 }], T(W).you(), P); t("five hundred is notes, in your pocket", r.ok && W.g.cash === m + 500 && given[1].notes === 1, [W.g.cash - m]);
+  const f = P.fund; r = T(W).run([{ k: "money", by: "a", n: 30000 }], T(W).you(), P); t("your case is his money", r.ok && W.g.cash === m + 500 - 30000 && P.fund === f + 30000, [W.g.cash - m, P.fund - f]);
+  given[2].o.lost(30000); t("taken off him on the way, he has not got it", P.fund === f, P.fund - f); }
+{ const W = world(), C = W.C, G = C.cityGangs[0], boss = { name: "Serra", gang: "vipers", pos: { x: 1, y: 0, z: 1 } }; G.boss = boss; const book = { "gang:vipers": { rifles: 4, ammo: 0, rockets: 0 } }, bags = [];
+  W.g.cityWorld.gunBoxes = book;
+  C.cashBags = { list: () => bags, spawn(x, y, z) { const b = { x, y, z, arms: [] }; bags.push(b); return b; }, armRoom: (b) => b.arms.length < 9, armPut(b, n) { b.arms.push({ n }); return true; }, armTake: (b) => b.arms.pop() };
+  C.cityGangById = (id) => id === "vipers" ? G : null; const you = T(W).you(); you.country = null; const B = T(W).of(boss), n = () => bags.reduce((s, b) => s + b.arms.length, 0);
+  let r = T(W).run([{ k: "arms", by: "b", x: "rifles", n: 20 }], you, B); t("twenty rifles in duffels", r.ok && n() === 20 && bags.length === 3 && book["gang:vipers"].rifles === 2, [r, n(), bags.length, book]);
+  t("more than there are", !!T(W).why([{ k: "arms", by: "a", x: "rifles", n: 21 }], you, B)); r = T(W).run([{ k: "arms", by: "a", x: "rifles", n: 12 }], you, B); t("paid with guns out of the bags", r.ok && n() === 8 && book["gang:vipers"].rifles === 3, [r, n(), book]); }
 console.log((bad ? "FAILED" : "ok") + " terms: " + ok + " passed, " + bad + " failed"); process.exit(bad ? 1 : 0);
