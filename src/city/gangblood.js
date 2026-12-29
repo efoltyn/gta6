@@ -126,9 +126,15 @@
   // ================================================================ THE MONEY IN THE HOUSE
   function store(S) {
     const q = S.gang, r = S.rec; if (S.bags || !S.G || !CBZ.cashBags || dist({ x: r.lot.cx, z: r.lot.cz }, me().pos) > 130) return; const b = r.lot.building; S.bags = [];
-    const seats = (CBZ.propSeats || []).filter(function (s) { return s.lot && (s.lot.estateOf === r.lot || s.lot === r.lot && K.indoors(r, s)); }), safe = CBZ.cityHouse && CBZ.cityHouse.spot ? CBZ.cityHouse.spot(r.lot, "safe") : null, d = safe && seats.filter(function (s) { return dist(s, safe) < 7 && Math.abs((s.floor != null ? s.floor : s.fy != null ? s.fy : safe.y) - safe.y) < 1; }).sort(function (p, q) { return !/desk|office/i.test(p.kind) - !/desk|office/i.test(q.kind) || dist(p, safe) - dist(q, safe); })[0] || seats.find(function (s) { return /desk|office/i.test(s.kind); }) || seats.find(function (s) { return s.y > 2; }) || seats[0], x = d ? d.x : b.x, z = d ? d.z : b.z, y = d ? d.floor != null ? d.floor : d.fy != null ? d.fy : d.y > 2 ? null : 0 : 0;
+    // it stands on the floor beside the safe, wherever nothing else does; in a house without one, at a desk or an upstairs chair
+    const safe = CBZ.cityHouse && CBZ.cityHouse.spot ? CBZ.cityHouse.spot(r.lot, "safe") : null; let at = null;
+    if (safe && safe.fx != null) for (const c of [[0.2, 0.95], [0.2, -0.95], [0.75, 1.05], [0.75, -1.05], [1.5, 0.6], [1.5, -0.6], [1.9, 0]]) {
+      const x = safe.x - safe.fx * c[0] - safe.fz * c[1], z = safe.z - safe.fz * c[0] + safe.fx * c[1], R = 0.36;
+      if (!(CBZ.colliders || []).some(function (o) { return o.minX < x + R && o.maxX > x - R && o.minZ < z + R && o.maxZ > z - R && !(o.y1 < safe.y + 0.05) && !(o.y0 > safe.y + 0.7); })) { at = { x: x, y: safe.y, z: z }; break; }
+    }
+    if (!at) { const seats = (CBZ.propSeats || []).filter(function (s) { return s.lot && (s.lot.estateOf === r.lot || s.lot === r.lot && K.indoors(r, s)); }), d = seats.find(function (s) { return /desk|office/i.test(s.kind); }) || seats.find(function (s) { return s.y > 2; }) || seats[0], x = (d ? d.x : b.x) + 0.74, z = (d ? d.z : b.z) + 0.88; at = { x: x, y: d && d.floor != null ? d.floor : floorAt(x, z, d && d.y != null ? d.y : 3), z: z }; }
     if (q.houseCash == null) q.houseCash = CBZ.houseSafeOf && CBZ.houseSafeOf(r.lot) || Math.max(6000, Math.min(1500000, Math.round((q.treasury || 0) * 0.6))); if (q.houseCash < 1) return;
-    const fy = y != null ? y : floorAt(x, z, d.y), o = CBZ.cashBags.spawn(x + 0.74, fy, z + 0.88, Math.min(q.houseCash, 400000), { src: "ganghouse", srcName: "cash" }); if (o) S.bags.push(o);
+    const o = CBZ.cashBags.spawn(at.x, at.y, at.z, Math.min(q.houseCash, 400000), { src: "ganghouse", srcName: "cash" }); if (o) S.bags.push(o);
   }
   const floorAt = function (x, z, y) { let t = 0; for (const p of CBZ.platforms || []) if (x > p.minX && x < p.maxX && z > p.minZ && z < p.maxZ && p.top <= y + 0.3 && p.top > t) t = p.top; return t; };
   function count(S) {

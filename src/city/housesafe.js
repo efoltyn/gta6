@@ -63,7 +63,7 @@
     if (CBZ.citySafeAt && CBZ.citySafeAt(a.x, a.z, 2.5, a.y)) return;      // (somebody already keeps one there)
     const grp = new THREE.Group(); grp.name = "house-safe"; grp.userData.transient = true; root.add(grp);
     const out = K.grade === "office" ? 0.06 : 0, q = lot ? crewSafe(lot, K) : null, w = q ? [Math.max(0, Math.round((q.houseCash || 0) - DESK)), pace()] : book()[key];
-    const sf = CBZ.citySafe({ parent: grp, lx: a.x - a.fx * out, ly: a.y, lz: a.z - a.fz * out, yaw: Math.atan2(-a.fx, -a.fz), gy: 0, floorY: a.y, grade: K.grade, of: K.of, refillDays: q ? 1e6 : REFILL,
+    const sf = CBZ.citySafe({ parent: grp, lx: a.x - a.fx * out, ly: a.y, lz: a.z - a.fz * out, yaw: Math.atan2(-a.fx, -a.fz), gy: 0, floorY: a.y, grade: K.grade, of: K.of, refillDays: q || lot && mine(lot) ? 1e6 : REFILL,
       name: "the safe", id: "house:" + key, was: w && { bal: w[0], t: w[1], openT: w[2] } });
     if (!sf) { root.remove(grp); return; }
     sf.lot = lot || null;
@@ -80,7 +80,8 @@
   function drop(key) {
     const L = live.get(key); if (!L) return; live.delete(key);
     const s = CBZ.citySafeState(L.sf), B = book(); crewCount(L);
-    if (L.gang) delete B[key]; else if (s.bal < L.of * 0.995) B[key] = [Math.round(s.bal), +s.t.toFixed(3)].concat(s.openT != null ? [+s.openT.toFixed(3)] : []); else delete B[key];
+    const left = L.sf.lot && (mine(L.sf.lot) || L.gang && !crewOf(L.sf.lot));
+    if (L.gang && !left) delete B[key]; else if (left || s.bal < L.of * 0.995) B[key] = [Math.round(s.bal), +s.t.toFixed(3)].concat(s.openT != null ? [+s.openT.toFixed(3)] : []); else delete B[key];
     CBZ.citySafeDrop(L.sf); if (L.grp.parent) L.grp.parent.remove(L.grp);
   }
   let next = 0;
@@ -90,12 +91,13 @@
     if (g.mode !== "city" || !P || !P.pos || !A || !A.lots) { for (const k of Array.from(live.keys())) drop(k); return; }
     const x = P.pos.x, z = P.pos.z, y = P.pos.y || 0;
     for (const L of live.values()) crewCount(L);
-    for (const [k, L] of Array.from(live)) if (Math.abs(L.x - x) > FAR || Math.abs(L.z - z) > FAR || L.b && down(L.b) || L.sf.lot && (mine(L.sf.lot) || !L.gang !== !crewOf(L.sf.lot))) {      // (or a crew has moved in or out since)
+    for (const [k, L] of Array.from(live)) if (Math.abs(L.x - x) > FAR || Math.abs(L.z - z) > FAR || L.b && down(L.b) || L.sf.lot && !L.gang !== !crewOf(L.sf.lot) && !mine(L.sf.lot) && Math.hypot(L.x - x, L.z - z) > 45) {
+      // (or a crew has moved in or out since, and nobody stands there to see it. A house that has become yours has what was in it)
       if (!(L.sf.job && !L.sf.job.done)) drop(k); }
     for (const lot of A.lots) {
       const b = lot.building; if (!b || !b.home || lot.demolished || Math.abs(lot.cx - x) > NEAR + (lot.w || 20) / 2 || Math.abs(lot.cz - z) > NEAR + (lot.d || 20) / 2) continue;
       if (!(b.mansion || b._house || b.isHouse) || down(b) || lot._noSafe) continue;
-      const key = keyOf(lot.cx, lot.cz); if (live.has(key) || mine(lot)) continue;
+      const key = keyOf(lot.cx, lot.cz); if (live.has(key)) continue; const was = book()[key]; if (mine(lot) && !(was && was[0] > 0)) continue;
       const K = keeps(lot); if (!K) continue;
       let a = null; try { a = CBZ.cityHouse && CBZ.cityHouse.spot ? CBZ.cityHouse.spot(lot, "safe") : null; } catch (e) { a = null; }
       if (a && a.y != null && Math.abs(a.x - x) < NEAR && Math.abs(a.z - z) < NEAR) stand(key, a, K, lot, b);

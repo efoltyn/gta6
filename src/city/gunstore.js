@@ -1645,8 +1645,8 @@
     yield;
     // ---- 3. TWO GLASS CASES OF HANDGUNS on the floor, either side of the aisle ----
     if (S.pistolNames.length) for (const side of [-1, 1]) {
-      const cu = P.doorU + side * 2.3, cvv = V0 + 4.5, LEN = 2.3, WID = 0.8, H0 = 0.86, GH = 0.3;
-      if (cu - WID / 2 < P.ua + 1.9 || cu + WID / 2 > P.ub - 1.9) continue;      // no room beside the wall racks
+      const LEN = 2.3, WID = 0.8, H0 = 0.86, GH = 0.3, cu = P.doorU + side * 2.3, cvv = Math.min(V0 + 4.5, P.cv - P.CD / 2 - 1.35 - LEN / 2);
+      if (cu - WID / 2 < P.ua + 1.9 || cu + WID / 2 > P.ub - 1.9 || cvv - LEN / 2 < V0 + 1.4) continue;      // no room beside the wall racks, or between the door and the counter
       at(cu, cvv, -side, 0);                                // +Z to the centre aisle, +X along the room
       k.box(0, FY + 0.05, 0, LEN - 0.06, 0.1, WID - 0.06, 0x111214);
       k.box(0, FY + 0.1 + (H0 - 0.1) / 2, 0, LEN, H0 - 0.1, WID, 0x21160d);

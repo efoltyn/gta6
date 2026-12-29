@@ -1100,7 +1100,7 @@
       this._bond = this._aid = this.isCompanyOwner = this.company = this.gangFamily = this._woundBurst = this._woundT = this.searchGoal =
       this._sweepGoal = this._sweepAt = this._thief = this._passed = this._part = this._farGunOf = this._farLong = this._handOver = this._holster =
       this.seekPlayer = this._benchLot = this._tellW = this._tellPose = this._tellKind = this._tellT = this.robbable = this._campFolk =
-      this._aiding = this._occupyPass = this._iopts = this._local = this._cr = this._crT = this._tellOff = this._tellFace = this._foldUntil =
+      this._aiding = this._occupyPass = this._iopts = this._local = this._cr = this._crT = this._ownWay = this._tellOff = this._tellFace = this._foldUntil =
       this._aimT = this._roomHeld = this._hrX = this._hrZ = this._hrRan = this._chinRoll = this._vfS = this._keepBusy = this._fell = this._missed = this._askT = this._vHurryMul = this._vHurryT = this._rkLoot =
       this._njCarjack = this._baseSpeed0 = this._jackTryT = this._mugFleeT = this._burnBy = this._burnAt = this._guardHitAt = this._pHitT = this._vSayT = this._vP =
       this._seat = this._snitchTurn = this._vFaceAt = this._lawShotT = this._needsMedic = this._morgueInScene = this._emgClaimed = this._morgueKeep =

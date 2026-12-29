@@ -55,7 +55,7 @@
   // so any body actively fighting, fleeing or carrying a player `_order` gets
   // full A* + carved-doorway routing instead of walking blind into walls.)
   function movable(p) {
-    return !!(p && p.pos && p.target && !p.dead && !(p.ko > 0) && !p.inCar
+    return !!(p && p.pos && p.target && !p.dead && !(p.ko > 0) && !p.inCar && !(p._ownWay > CBZ.now)          // (between the chairs: city/crewbags.js thread)
       && (!p.controlled || p._navOk || p.state === "fight" || p.state === "flee" || !!p._order)
       && ((!p.vendor && !p.staffPost) || p._keepFree) && !p._parked            // (a keeper let go of his post walks like anybody else: city/peds.js, keepers.js)
       && !p._traversal && !(p.enterT > 0) && !(p.char && p.char.sitting)

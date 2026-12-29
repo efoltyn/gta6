@@ -81,27 +81,39 @@
   // landing, a fire escape's off its landings), and the nearest door to a
   // building's middle could be one of those, a wall at street level
   function streetDoor(dr) { return !!dr && !(dr.doorY != null && dr.doorY > 3); }
+  function count(lots) {
+    let n = 0;
+    for (let i = 0; i < lots.length; i++) {
+      const b = lots[i].building;
+      if (b && b.w > 0 && b.d > 0 && (b.ox != null || lots[i].cx != null)) n++;
+    }
+    return n;
+  }
+  let _askT = 0, _doorsN = -1;
   function ensure() {
     const a = arenaNow();
     if (!a) { _arena = null; return null; }
-    if (a === _arena && _bLot) return a;   // already snapshotted this world
-    _arena = a;
+    /* A TOWN IS BUILT WHEN YOU COME TO IT. The drawing was made once, when the world began: Frontier's towns had not one house
+       standing then, so nobody was ever indoors in any of them (a crew told to clear a shop did not know they were in one, a man
+       in a bar ran from a shot through its wall). Once a second it is asked whether there are more houses, or doors, than drawn. */
+    const lots = a.lots || [], live = (CBZ.cityDoorsGet ? CBZ.cityDoorsGet() : null) || null;
+    if (a === _arena && _bLot) {
+      const now = CBZ.now || 0;
+      if (now >= _askT - 1000 && now < _askT) return a;
+      _askT = now + 1000;
+      if (count(lots) === _bN && (live ? live.length : 0) === _doorsN) return a;
+    }
+    _arena = a; _doorsN = live ? live.length : 0;
     _N = a.N | 0; _step = a.step || 1;
     _xL = a.xLines || null; _zL = a.zLines || null;
-    _doors = (CBZ.cityDoorsGet ? CBZ.cityDoorsGet() : null) || null;
+    _doors = live;
 
     // --- building footprints: only lots whose building truly ENCLOSES space.
     // A real building carries ox/oz/w/d (the makeBuilding return, spread into
     // lot.building). Parks + the "city stub" lots carry only a door at the lot
     // centre with NO w/d — skip them (door.nx == null is the documented park
     // tell, but the absence of w/d is the structural test we use). ----
-    const lots = a.lots || [];
-    let cnt = 0;
-    for (let i = 0; i < lots.length; i++) {
-      const b = lots[i].building;
-      if (b && b.w > 0 && b.d > 0 && (b.ox != null || lots[i].cx != null)) cnt++;
-    }
-    _bN = cnt;
+    const cnt = _bN = count(lots);
     _bMinX = new Float64Array(cnt); _bMaxX = new Float64Array(cnt);
     _bMinZ = new Float64Array(cnt); _bMaxZ = new Float64Array(cnt);
     _bLot = new Array(cnt);

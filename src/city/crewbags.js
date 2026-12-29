@@ -157,13 +157,46 @@
     if (p.target) p.target.set(x, 0, z);
   }
   function stand(p) { p.state = "idle"; p.speed = 0; p._boardRun = false; if (p.target) p.target.set(p.pos.x, 0, p.pos.z); }
+  /* BETWEEN THE FURNITURE. The city's navigator (systems/navgrid.js) walks everybody as wide as he is to a wall, a metre; between a
+     boss's chair and his bookcase there is less, and the safe is behind the desk. Whoever gets no nearer to what is in the same
+     room goes sideways: his way among the chairs is looked for once, for somebody 70 cm wide, and he is that wide while he goes
+     it (peds.js bodyR). -> the corners of it, or null */
+  const SQ = 0.16, SLIM = 0.35;
+  function thread(p, gx, gz, near) {
+    const px = p.pos.x, pz = p.pos.z, y = p.pos.y || 0, x0 = Math.min(px, gx) - 3, z0 = Math.min(pz, gz) - 3, nx = Math.ceil((Math.abs(px - gx) + 6) / SQ), nz = Math.ceil((Math.abs(pz - gz) + 6) / SQ);
+    if (nx * nz > 14000) return null;
+    const x1 = x0 + nx * SQ, z1 = z0 + nz * SQ, D = CBZ.bodyDoors, R2 = SLIM * SLIM;
+    const L = (CBZ.colliders || []).filter(function (c) { return c.maxX > x0 && c.minX < x1 && c.maxZ > z0 && c.minZ < z1 && !(c.y1 < y + 0.25) && !(c.y0 > y + 1.7) && !(c._bd && D && D.passable && D.passable(p, c)); });
+    const free = function (x, z) { for (const c of L) { const u = Math.max(c.minX - x, 0, x - c.maxX), v = Math.max(c.minZ - z, 0, z - c.maxZ); if (u * u + v * v < R2) return false; } return true; };
+    const X = function (i) { return x0 + (i % nx + 0.5) * SQ; }, Z = function (i) { return z0 + ((i / nx | 0) + 0.5) * SQ; }, seen = new Int32Array(nx * nz).fill(-1), Q = [];
+    // (he may stand closer to something than that already: from the nearest square he fits in)
+    let a = -1, ad = 0.8; for (let i = 0; i < nx * nz; i++) { const d = hyp(X(i), Z(i), px, pz); if (d < ad && free(X(i), Z(i))) { ad = d; a = i; } }
+    if (a < 0) return null; Q.push(a); seen[a] = a; let end = -1;
+    for (let h = 0; h < Q.length && end < 0; h++) {
+      const i = Q[h], cx = i % nx, cz = i / nx | 0; if (hyp(X(i), Z(i), gx, gz) < near * 0.8) { end = i; break; }
+      for (const o of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const u = cx + o[0], v = cz + o[1], k = v * nx + u; if (u < 0 || v < 0 || u >= nx || v >= nz || seen[k] >= 0) continue; seen[k] = -2; if (free(X(k), Z(k))) { seen[k] = i; Q.push(k); } }
+    }
+    if (end < 0) return null;
+    const W = []; for (let i = end; ; i = seen[i]) { W.push([X(i), Z(i)]); if (i === a) break; } W.reverse();
+    const sees = function (m, n) { const d = hyp(m[0], m[1], n[0], n[1]), k = Math.ceil(d / 0.1); for (let i = 1; i < k; i++) if (!free(m[0] + (n[0] - m[0]) * i / k, m[1] + (n[1] - m[1]) * i / k)) return false; return true; };
+    const out = []; for (let i = 0; i < W.length - 1;) { let j = W.length - 1; while (j > i + 1 && !sees(W[i], W[j])) j--; out.push(W[j]); i = j; }
+    return out.length ? out : [W[0]];
+  }
   // on his way to G; 1: he is there, -1: he is not getting any nearer
   function going(p, job, x, z, near, dt) {
     const d = hyp(x, z, p.pos.x, p.pos.z);
-    if (d < near) { job.lateT = 0; job.best = null; return 1; }
+    if (d < near) { job.lateT = 0; job.best = job.way = null; return 1; }
     const by = W() && job.lot ? W().way(job.lot, p.pos, x, z) : null;        // (round the end of a counter)
-    if (job.best == null || job.bx !== x || job.bz !== z || d < job.best - 0.15) { job.best = d; job.bx = x; job.bz = z; job.lateT = 0; }
-    else if ((job.lateT += dt) > (by ? 14 : 7)) { job.lateT = 0; job.best = null; return d < near + 0.8 ? 1 : -1; }
+    if (job.way && (job.bx !== x || job.bz !== z)) job.way = null;
+    if (job.best == null || job.bx !== x || job.bz !== z || d < job.best - 0.15) { if (job.bx !== x || job.bz !== z) job.looked = 0; job.best = d; job.bx = x; job.bz = z; job.lateT = 0; }
+    else if ((job.lateT += dt) > (by || job.way ? 14 : 7)) { job.lateT = 0; job.best = job.way = null; return d < near + 0.8 ? 1 : -1; }
+    if (!by && !job.way && job.lateT > 1.2 && !job.looked && d < 12) { job.looked = 1; job.way = thread(p, x, z, near); }
+    const T = job.way;
+    if (T) {
+      while (T.length > 1 && hyp(T[0][0], T[0][1], p.pos.x, p.pos.z) < 0.5) T.shift();
+      p._cr = SLIM; p._crT = CBZ.now || 0; p._ownWay = (CBZ.now || 0) + 250;
+      walk(p, T[0][0], T[0][1], false); return 0;
+    }
     walk(p, by ? by.x : x, by ? by.z : z, d > 5);
     return 0;
   }
