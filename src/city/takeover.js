@@ -197,12 +197,19 @@
      null: there is no way, false: he is walking */
   function trip(p, h, to, speed) {
     const T = { p: p, h: h, speed: speed || 1.6, r: null, t: 0, leg: 0 }, at = typeof to === "function" ? to : function () { return to; };
+    // (a car at the kerb or a cart before the steps: past it on one side, and if that is shut on the other)
+    function toDoor(dt, o) {
+      const d = near(p.pos, o); if (T.nd == null || d < T.nd - 0.3) { T.nd = d; T.ns = 0; } else T.ns += dt;
+      if (T.ns > 1.4 && !T.by) { const n = T.k = (T.k || 0) + 1, u = d || 1, ux = (o.x - p.pos.x) / u, uz = (o.z - p.pos.z) / u, s = (n & 1 ? 1 : -1) * (n < 3 ? 3 : 4.5), x = p.pos.x - uz * s, z = p.pos.z + ux * s; T.by = [{ x: x, z: z }, { x: x + ux * Math.min(5.5, u), z: z + uz * Math.min(5.5, u) }]; T.bt = 0; }
+      if (T.by) { const b = T.by[0]; T.bt += dt; if (near(p.pos, b) < 0.9 || T.bt > 4) { T.by.shift(); T.bt = 0; if (!T.by.length) { T.by = null; T.nd = null; T.ns = 0; } } else { E().go(p, b.x, b.z, T.speed > 2.4); return; } }
+      E().go(p, o.x, o.z, T.speed > 2.4);
+    }
     T.tick = function (dt) {
       if (gone(p)) return null; T.t += dt; const q = at(), w = h.door, HW = CBZ.homeward, goalIn = inside(h, q, 0.2); let out = !inside(h, p.pos, 0.2);
       // (in the doorway he is neither in nor out: he goes on the way he was going till he is well through)
       if (w) { const n = (p.pos.x - w.door.x) * w.nx + (p.pos.z - w.door.z) * w.nz, l = Math.abs((p.pos.x - w.door.x) * w.nz - (p.pos.z - w.door.z) * w.nx); if (n < 0) out = true;                       // (the porch is not the house)
         if (l < 1.6 && Math.abs(n) < 1.7) { if (goalIn && T.way === 1 && n < 1.1) out = true; else if (!goalIn && T.way === 2 && n > -0.9) out = false; } T.way = goalIn && out ? 1 : !goalIn && !out ? 2 : 0; }
-      if (out && goalIn) { if (!w) { E().go(p, q.x, q.z, T.speed > 2.4); return near(p.pos, q) < 1; } T.r = null; const n = (p.pos.x - w.door.x) * w.nx + (p.pos.z - w.door.z) * w.nz, l = Math.abs((p.pos.x - w.door.x) * w.nz - (p.pos.z - w.door.z) * w.nx); if (n > -0.4 || l < 0.9 && n > -3.2) T.at = 1; else if (l > 2.6 || n < -4.5) T.at = 0; if (!T.at) E().go(p, w.out.x, w.out.z, T.speed > 2.4); else E().through(p, w.inside, Math.min(2.6, T.speed), w); return T.t > 60 ? null : false; }
+      if (out && goalIn) { if (!w) { E().go(p, q.x, q.z, T.speed > 2.4); return near(p.pos, q) < 1; } T.r = null; const n = (p.pos.x - w.door.x) * w.nx + (p.pos.z - w.door.z) * w.nz, l = Math.abs((p.pos.x - w.door.x) * w.nz - (p.pos.z - w.door.z) * w.nx); if (n > -0.4 || l < 0.9 && n > -3.2) T.at = 1; else if (l > 2.6 || n < -4.5) T.at = 0; if (!T.at) toDoor(dt, w.out); else E().through(p, w.inside, Math.min(2.6, T.speed), w); return T.t > 60 ? null : false; }
       if (out) { E().go(p, q.x, q.z, T.speed > 2.4); return near(p.pos, q) < 1.2 ? true : T.t > 90 ? null : false; }
       const end = goalIn ? q : w ? { x: w.inside.x, y: p.pos.y || 0, z: w.inside.z } : q; if (w && !goalIn) { const s = near(p.pos, w.inside); if (s < 1.2 || (p.pos.x - w.door.x) * w.nx + (p.pos.z - w.door.z) * w.nz < 1.1) { E().through(p, w.out, Math.min(2.6, T.speed), w); return false; } end.y = floorOf(h, 0); }
       if (!h.b || !HW) { E().go(p, end.x, end.z, T.speed > 2.4); return near(p.pos, end) < 1 ? true : T.t > 40 ? null : false; }
