@@ -1758,6 +1758,9 @@
     const recent = function (k, days) { return ORD[k] != null && T - ORD[k] < pace(days || 3); };
     const dep = deployments();
     const sn = presSurname(), land = landName();
+    // what the country is angry about, the worst of it first (frontier/outcry.js)
+    const oc = CBZ.frontier && CBZ.frontier.outcry ? pz(function () { return CBZ.frontier.outcry.signs(0); }) : null;
+    if (oc && oc.length) out.push.apply(out, oc);
     // explosive live reactions to violence or authoritarian acts at the gate
     if (recent("gatefire", 3)) out.push("BLOOD ON YOUR HANDS", "MURDERER IN CHIEF", "ARREST THE PRESIDENT");
     if (recent("gategas", 2)) out.push("STOP GASSING US", "GAS WONT STOP US");

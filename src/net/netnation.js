@@ -89,8 +89,8 @@
 
   // ================================================================ what a guest does to a country, done by the host
   /* [whose, what] and which of the arguments is the country he does it in the name of (null: anybody may, a shop pays its duty) */
-  const DO = { "realm.pay": 0, "realm.earn": null, "realm.put": 0, "realm.ally": 0, "realm.free": 0, "moves.act": 1, "arms.give": null, "laws.tariff": null, "laws.exempt": null, "laws.contract": null, "laws.blind": null, "polwar.declareWar": 0, "polwar.makePeace": null, "polwar.endWar": null, "takeover.claim": null };
-  const whose = function (k) { const a = k.split("."), f = F(); return a[0] === "realm" || a[0] === "moves" || a[0] === "arms" ? f && f[a[0]] : CBZ[a[0]]; };
+  const DO = { "realm.pay": 0, "realm.earn": null, "realm.put": 0, "realm.ally": 0, "realm.free": 0, "moves.act": 1, "arms.give": null, "laws.tariff": null, "laws.exempt": null, "laws.contract": null, "laws.blind": null, "polwar.declareWar": 0, "polwar.makePeace": null, "polwar.endWar": null, "takeover.claim": null, "watch.set": 0, "watch.wall": 0, "outcry.order": 0 };
+  const whose = function (k) { const a = k.split("."), f = F(); return /^(?:realm|moves|arms|watch|outcry)$/.test(a[0]) ? f && f[a[0]] : CBZ[a[0]]; };
   let running = false;
   function wrap() { for (const k in DO) { const o = whose(k), n = k.split(".")[1], f = o && o[n]; if (typeof f !== "function" || f._nation) continue; const w = function () { const v = f.apply(this, arguments); if (V && guest() && !running && v !== false) { const a = [].slice.call(arguments, 0, 6); let s = null; try { s = JSON.stringify(a); } catch (e) {} if (s && s.length < 900) ask("do", { f: k, a: s }); } return v; }; for (const q in f) w[q] = f[q]; w._nation = true; o[n] = w; } }
   const same = function (c, a) { const f = F(); return a === c || f && f.realm.id(a) === c || f && f.realm.index(c) === a; };

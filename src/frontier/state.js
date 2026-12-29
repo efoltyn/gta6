@@ -110,7 +110,7 @@
         const war=F.moves?.foe(i)>=0,open=k==="open"||k==="standard";
         const vote=decree(i)?null:ask(i,"entry:"+k,k==="closed"?(war ? .71 : .27):open?(war ? .31 : .67):.56);
         if(vote&&!vote.ok)return say(vote.line);
-        const q=row(i);q.entry=k;q.entryForm=form(i);
+        const q=row(i);q.entry=k;q.entryForm=form(i);delete q.entryOf;
         move(i,k==="closed"&&!war?-7:open&&!war?3:0);
         const line=policies[k]+" at all ports of entry.";
         wire(short(i)+" · "+line);save();
@@ -135,12 +135,14 @@
     }
     if(clear.length)L.unshift({id:"st-clear",label:"Captured walls",go:()=>say("","Captured walls",pageOptions("Captured walls",clear))});
     if(C.passport)L.unshift({id:"st-entry",label:"Entry rules",go:()=>entry(i)});
+    // what the guards do, he says himself ("shoot whoever crosses from Kota": city/terms.js border)
+    if(F.watch&&C.sayLine)L.unshift({id:"st-guards",label:"Speak",go(){setTimeout(()=>C.sayLine.open(null,F.watch.lines(i)),60);return say("");}});
     return pageOptions(short(i),L);
   }
   function wall(i,b){
     const W=F.walls,q=W.of(i,b),key="wall:"+b,name="Border with "+short(b);
     if(q?.down)return say("Demolition is underway.",name);
-    if(q&&q.by===i){const p=Math.round(q.done*100);return say(p>=100?W.km(i,b)+" of it, and it stands. "+$(W.keep(q))+" a day.":p+" of a hundred is up."+(q.stop?" Nobody is working on it.":""),name,[p<100?{id:"st-w-go",label:q.stop?"Go on building":"Stop building",go(){const on=!q.stop;W.stop(i,b,on);return say(on?"They have packed up.":"They begin again in the morning.");}}:null,{id:"st-w-off",label:"Tear it down",go(){W.raze(i,b);Q.sour(i,b,14);return say("The first piece is down. There are people sitting on it.");}}].filter(Boolean));}
+    if(q&&q.by===i){const p=Math.round(q.done*100);return say(p>=100?W.km(i,b)+" of it, and it stands. "+$(W.keep(q))+" a day.":p+" of a hundred is up."+(q.stop?" Nobody is working on it.":""),name,[p<100?{id:"st-w-go",label:q.stop?"Go on building":"Stop building",go(){const on=!q.stop;W.stop(i,b,on);return say(on?"They have packed up.":"They begin again in the morning.");}}:null,{id:"st-w-off",label:"Tear it down",go(){return say(F.watch.wall(i,b,"off").line);}}].filter(Boolean));}
     if(q){
       const cost=Math.max(500,Math.ceil(W.keep(q)*6/100)*100);
       return say(short(b)+" controls the wall. "+Math.round(q.done*100)+"% built.",name,[{
@@ -152,7 +154,7 @@
         }
       }]);
     }
-    const cost=W.cost(i,b),start=why=>{W.order(i,b);move(i,why==="alone"?-14:Q.likes(i,b)<-20?3:-3);Q.sour(b,i,-16);wire(short(i)+" builds a wall against "+short(b)+".");return say("They begin at the road in the morning. "+W.km(i,b)+", "+$(cost)+" in all.");};
+    const cost=W.cost(i,b),start=why=>{F.watch.wall(i,b,"build",why);return say("They begin at the road in the morning. "+W.km(i,b)+", "+$(cost)+" in all.");};
     const plan=W.km(i,b)+", "+$(cost)+". ";
     if(decree(i))return say(plan+"A word from you is enough.",name,[{id:"st-w-yes",label:"Build wall",go:()=>start()}]);
     const vote=()=>{const o=ask(i,key,.46-Q.likes(i,b)/170-Math.min(.16,cost/Math.max(2e4,Q.money(i))*.04));return o.ok?(start(),say(o.line+" They begin at the road in the morning.",name)):Object.assign(wall(i,b),{line:o.line});};

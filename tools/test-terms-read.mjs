@@ -5,8 +5,29 @@ import { readFileSync } from "node:fs";
 const ctx = vm.createContext({ window: { CBZ: {} }, console }); vm.runInContext(readFileSync(new URL("../src/city/terms_read.js", import.meta.url), "utf8"), ctx);
 const read = ctx.window.CBZ.termsRead, v = process.argv.includes("-v");
 const names = [["juniper", "country", "Juniper"], ["rivergate", "country", "Rivergate"], ["coldwater", "country", "Coldwater"], ["saltflats", "country", "Salt Flats"], ["bison", "brand", "Bison"], ["kotori", "brand", "Kotori"], ["falcone", "brand", "Falcone"], ["ironclad", "company", "Ironclad Arms", ["Ironclad"]], ["ines", "person", "Ines Vale", ["Ines", "Vale"]], ["marco", "person", "Marco Ruiz", ["Marco"]], ["reds", "gang", "Red Aces", ["Aces"]]].map(([id, t, n, also]) => ({ id, t, n, also }));
-const show = (c) => c.by + ":" + c.k + (c.off ? "-" : "") + (c.n != null ? " " + c.n : "") + (c.pct != null ? " " + c.pct + "%" : "") + (c.frac != null ? " x" + c.frac : "") + (c.x ? " " + c.x : "") + (c.w && c.k === "title" ? " '" + c.w + "'" : "") + (c.every ? " /" + c.every : "") + (c.days ? " for" + c.days : "") + (c.lend ? " lend" : "");
+const show = (c) => c.by + ":" + c.k + (c.off ? "-" : "") + (c.stop ? " stop" : "") + (c.how ? " " + c.how : "") + (c.lvl ? " " + c.lvl : "") + (c.entry ? " =" + c.entry : "") + (c.step ? (c.step > 0 ? " stricter" : " softer") : "") + (c.men ? (c.men > 0 ? " more" : " fewer") : "") + (c.us ? " us" : "") + (c.n != null ? " " + c.n : "") + (c.pct != null ? " " + c.pct + "%" : "") + (c.frac != null ? " x" + c.frac : "") + (c.x ? " " + c.x : "") + (c.w && c.k === "title" ? " '" + c.w + "'" : "") + (c.every ? " /" + c.every : "") + (c.days ? " for" + c.days : "") + (c.lend ? " lend" : "");
 const T = [
+  ["Build a wall against Rivergate", "b:wall rivergate"],
+  ["tear down the wall", "b:wall-"],
+  ["stop building the wall", "b:wall stop"],
+  ["shoot anyone who crosses from Rivergate", "b:border shoot rivergate"],
+  ["don't shoot people at the border, detain them", "b:border hold"],
+  ["turn the migrants back at the border", "b:border back"],
+  ["let the refugees in", "b:border wave =open"],
+  ["close the border with Coldwater", "b:border =closed coldwater"],
+  ["close the border for 10 days and raise taxes by 3%", "b:border =closed for10 | b:tax 3%"],
+  ["everyone needs a visa", "b:border =permit"],
+  ["more guards at the wall", "b:border more"],
+  ["stricter enforcement at the border", "b:border stricter"],
+  ["open your border to us and I pay you $5,000", "b:border =open us | a:money 5000"],
+  ["tear down your wall and we have peace", "b:wall- | ab:peace"],
+  ["shut the border and shoot whoever comes", "b:border shoot =closed"],
+  ["Arrest whoever crosses from Rivergate, nobody is shot", "b:border hold rivergate"],
+  ["gas the protesters", "b:crowd gas"],
+  ["break up the protest", "b:crowd clear"],
+  ["shoot into the crowd", "b:crowd shoot"],
+  ["don't shoot the protesters", "b:crowd hear"],
+  ["the passport is mine", ""],
   ["I'll give you 3 jets and 50k if you end the war and drop the tariff on Bison", "a:planes 3 | a:money 50000 | ab:peace | b:tariff- bison"],
   ["ok we can make peace but we need money from you, $20,000", "ab:peace | b:money 20000"],
   ["Peace, and you pay us $5,000 a day for 10 days", "ab:peace | b:money 5000 /1 for10"],

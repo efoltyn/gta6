@@ -141,8 +141,10 @@
       P.crossed=true;
       if(q.ok&&!q.fee)C.travelCheck?.({from:q.from,to:q.to,stage:"road",ticket:P.receipt});
       else if(P.men.some(m=>m&&!m.dead&&!m.culled)){
-        if(!C.jurisdiction?.intercept(q.to)&&!(g.wanted>0))C.cityAddStars?.(1,"Illegal crossing");
-        C.cityPostAlert?.(P.X,P.Z,42);
+        // what his men do about it is the ruler's order (borderwatch.js): nothing, turned round, the cuffs, or one shout and then fire
+        const to=side<0?P.a:P.b,from=side<0?P.b:P.a,l=F.watch?F.watch.level(to,from):"hold";
+        if(l==="hold"){if(!C.jurisdiction?.intercept(q.to)&&!(g.wanted>0))C.cityAddStars?.(1,"Illegal crossing");C.cityPostAlert?.(P.X,P.Z,42);}
+        if(l!=="wave"&&F.watch)F.watch.atPost(P,to,from,l);
       }
     }
     return P.crossed?"":!q.ok?q.alert?"hot":"denied":q.fee?"toll":"";

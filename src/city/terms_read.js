@@ -55,6 +55,37 @@
   const BECOMES = /\b(?:is|are|am|be|becomes?|becoming|now|today|proclaim\w*|declare\w*|make|turn|into|live|restore|bring|give|crown|take|rules|governs|runs|belongs?|want)\b|'(?:re|s|m)\b/;
   const KINDS = [
     { k: "regime", by: "a", takes: ["land", "country"], re: new RegExp(STATE.map(function (q) { return q[1].source; }).join("|")), get: function (m, p, R) { if (!BECOMES.test(p.s) || /\b(?:not|never|no longer|hate|against|kill|bomb|enemies)\b/.test(p.s)) return null; const f = STATE.find(function (q) { return q[1].test(p.s); }), o = R.name(p, ["land", "country"]), c = { f: f[0] }; if (o && !/\bthe republic\b/.test(p.s)) { c.x = o.id; c.xt = o.t; } return c; } },
+    /* WHO MAY COME IN, AND WHAT HAPPENS TO WHOEVER COMES ANYWAY. "Shoot whoever crosses", "let the refugees in", "close the border with
+       Dust Creek", "more guards at the wall". lvl: what the guards do (wave, back, hold, shoot), entry: the rule at the post, step: harder or
+       softer than it is, men: more or fewer of them. It has the whole piece to itself: the soldiers in it are nobody's gift */
+    { k: "border", by: "b", takes: ["land", "country"], re: /\b(?:borders?|refugees?|migrants?|immigrants?|immigration|asylum|visas?|passports?|residents only|smugglers?|border guards?)\b|\bcross(?:es|ing|ed)?\b|\b(?:at|along|over|near) (?:the|our|your|my|that) (?:wall|fence)\b|\benforcement\b/,
+      get: function (m, p) {
+        const s = p.s, c = { all: 1 }, not = /\b(?:don'?t|do not|never|stop|no more|nobody|quit|without)\b/.test(s), wall = /\bwall|fence\b/.test(s);
+        if (/\b(?:shoot|shot|shooting|kill|killed|killing|gun down|open fire|fire (?:on|at)|lethal)\b/.test(s)) c.lvl = not ? "hold" : "shoot";
+        else if (/\b(?:detain|detained|arrest|arrested|jail|jailed|lock up|locked up|catch|cuff|capture|hold them|prison)\b/.test(s)) c.lvl = not ? "back" : "hold";
+        else if (/\b(?:turn|turned|send|sent|push|pushed|throw|thrown|walk)\b[^,.]*\b(?:back|away|round|around|home)\b|\bdeport\w*\b/.test(s)) c.lvl = not ? "wave" : "back";
+        else if (/\b(?:let|wave|allow|welcome|take)\b[^,.]*\b(?:in|through|pass|cross|stay|come|refugees|migrants|immigrants|everyone|everybody)\b|\bwelcome\b|\basylum\b/.test(s)) { if (not) { c.lvl = "back"; } else { c.lvl = "wave"; c.entry = "open"; } }
+        if (/\b(?:close|closed|shut|seal|sealed|lock down)\b|\bresidents only\b|\bnobody (?:comes|gets|crosses|goes) ?(?:in|over|through|the)?\b|\bno (?:more )?(?:immigration|immigrants|migrants|refugees)\b/.test(s)) { c.entry = not && !/\bnobody\b|\bno more\b/.test(s) ? "standard" : "closed"; if (!c.lvl && /\b(?:immigrants|migrants|refugees)\b/.test(s)) c.lvl = "back"; }
+        else if (/\bopen(?: up)?\b/.test(s) && !/\bopen fire\b/.test(s)) c.entry = not ? "closed" : "open";
+        else if (/\bvisas?\b/.test(s)) c.entry = not || /\b(?:no|drop|lift|end|cancel|scrap|abolish|free)\b/.test(s) ? "standard" : "permit";
+        else if (/\b(?:toll|fee|charge)\b/.test(s)) c.entry = not || /\b(?:no|drop|end|cancel)\b/.test(s) ? "standard" : "fee";
+        else if (/\b(?:check|need|require|only|show|with|without)\b[^,.]*\bpassports?\b|\bpassports? (?:only|checks?|control)\b/.test(s)) c.entry = "standard";
+        if (/\b(?:more|double|extra|reinforce|another|\d+)\b[^,.]*\b(?:men|guards?|soldiers|troops|patrols?|police)\b|\breinforce\b|\b(?:send|put|post)\b[^,.]*\b(?:men|guards?|soldiers|troops|army|patrols?)\b/.test(s)) c.men = 1;
+        else if (/\b(?:fewer|less|half the|no|pull|withdraw|take)\b[^,.]*\b(?:men|guards?|soldiers|troops|patrols?)\b/.test(s)) c.men = -1;
+        if (!c.lvl && !c.entry) { if (/\b(?:strict\w*|hard\w*|tough\w*|tight\w*|crack down|crackdown|no mercy|enforce)\b/.test(s)) c.step = not ? -1 : 1; else if (/\b(?:soft\w*|eas(?:y|ier|e)|relax|loosen|gentl\w+|mercy|kinder)\b/.test(s)) c.step = -1; }
+        if (/\b(?:to|for) (?:us|me|my people|our people)\b/.test(s)) c.us = 1; if (wall && c.entry === "open" && !/\bborder\b/.test(s)) delete c.entry;
+        return c.lvl || c.entry || c.step || c.men ? c : null;
+      } },
+    // the crowd before the house: what is done about them
+    { k: "crowd", by: "b", re: /\b(?:protest(?:s|ers?|ors?)?|demonstrat\w+|rioters?|riot|crowd|the mob|the square|people (?:outside|at the gate|on the square))\b/,
+      get: function (m, p) { const s = p.s, not = /\b(?:don'?t|do not|never|nobody)\b/.test(s); const how = /\b(?:shoot|fire|kill|gun)\b/.test(s) ? "shoot" : /\b(?:tear ?gas|gas)\b/.test(s) ? "gas" : /\b(?:break|clear|disperse|push|move|remove|send|arrest|get rid|end|stop|chase|crush)\b/.test(s) ? "clear" : /\b(?:hear|listen|talk|meet|give|let)\b/.test(s) ? "hear" : null; return how ? { how: not && how !== "hear" ? "hear" : how, all: 1 } : null; } },
+    { k: "wall", by: "b", takes: ["land", "country"], re: /\b(?:walls?|fence)\b/,
+      get: function (m, p) {
+        const s = p.s, c = { all: 1 }; if (/\b(?:off|against) the wall\b|\bto the wall\b/.test(s)) return null;
+        if (/\b(?:tear|knock|take|pull|bring|rip|comes?|goes|break|blow)\b[^,.]*\b(?:down|up)\b|\b(?:demolish\w*|remove|raze|destroy|get rid of|dismantle|bulldoze|smash|no (?:more )?walls?|without)\b/.test(s) && !/\b(?:put|build)\b/.test(s)) { c.off = 1; return c; }
+        if (/\b(?:stop|halt|pause|quit)\b/.test(s)) { c.stop = 1; return c; }
+        return /\b(?:build|building|put up|raise|erect|finish|start|continue|make|want|need)\b|^(?:a|the) (?:big |great |huge )?(?:wall|fence)\b|\bwall off\b/.test(s) ? c : null;
+      } },
     { k: "tariff", by: "b", takes: ["country", "land", "company", "brand"], re: /\b(?:(\d+)% )?(?:import |customs )?(?:tariffs?|duties|duty|import tax(?:es)?|customs|embargo|sanctions?)\b(?: of (\d+)%)?|\btax(?:es)? on (?=imports|foreign|imported|\w+ (?:cars|goods|imports))/,
       get: function (m, p, R) { const r = m[1] || m[2] || (/(\d+)%/.exec(p.s) || [])[1], off = DEN.test(p.s) && !/\bno less\b/.test(p.s), c = off ? { off: 1 } : { pct: /embargo|sanction/.test(m[0]) ? 100 : r ? +r : 25 }; if (/\b(foreign|imports?|imported|everybody|everyone|all)\b/.test(p.s.replace(/import (?:tax|dut)/g, ""))) { c.x = "foreign"; c.xt = "all"; } return c; } },
     { k: "exempt", by: "b", takes: ["company", "person", "gang", "brand", "land"], re: /\btax (?:break|holiday|exemption|cut) for\b|\b(?:tax|special) exemptions?\b|\btax breaks?\b|\bexempt(?:ion|ions)?\b|\bno (?:more )?tax(?:es)? (?:for|on)\b|\btax[- ]free\b/, get: function (m, p) { const c = {}; if (/\b(?:my|our) (?:company|companies|firm|business(?:es)?|shops?|stores?|casino)\b|\bfor (?:me|us)\b|\bexempt (?:me|us)\b/.test(p.s)) { c.x = p.own; c.xt = "self"; } return c; } },
@@ -106,7 +137,7 @@
     if (/^(?:i|i'll|i'd|i'm|we|we'll|we'd|we're|my|our|here's|here is|here are|take|have)\b/.test(s)) return "a";
     if (/\b(?:give|send|pay|lend|loan|hand|bring|sell|wire|grant|get|owe)(?:ing)? (?:it |them |back )?(?:me|us)\b|\b(?:from you|to me|to us)\b/.test(s)) return "b";
     if (/\b(?:give|send|pay|lend|loan|hand|bring|sell|wire|grant|get|owe)(?:ing)? (?:it |them |back )?you\b|\b(?:from me|from us|to you)\b/.test(s)) return "a";
-    if (/^(?:stop|end|drop|lift|lower|raise|cut|put|set|release|free|leave|let|make|name|call|appoint|vote|support|endorse|join|work|arrest|kill|declare|attack|step|resign|sign|open|withdraw|pull|look|forget|clear|pardon|hand|give|send|pay|lend|invest|exempt|keep|get|stay|don'?t|do not|never|hire|bring|sell|protect|come|go|quit|tell|remove|cancel|help)\b/.test(s)) return "b";
+    if (/^(?:stop|end|drop|lift|lower|raise|cut|put|set|release|free|leave|let|make|name|call|appoint|vote|support|endorse|join|work|arrest|kill|declare|attack|step|resign|sign|open|close|shut|seal|build|tear|demolish|knock|detain|shoot|turn|deport|double|reinforce|withdraw|pull|look|forget|clear|pardon|hand|give|send|pay|lend|invest|exempt|keep|get|stay|don'?t|do not|never|hire|bring|sell|protect|come|go|quit|tell|remove|cancel|help)\b/.test(s)) return "b";
     return null;
   }
   // "you're my right hand now", "from now on you are the Duke of Dust", "let me be your general": a title is given as often without
@@ -158,6 +189,8 @@
       const own = subject(p), flip = FLIP.test(p.sep);
       if (/^(?:or|or else|otherwise)$/.test(p.sep) && (own !== "b" || HARM.test(p.s)) && HARM.test(p.s)) { threat = { k: /\b(?:war|attack|invade|bomb|nuke)\b/.test(p.s) ? "war" : /\b(?:arrest|jail|police)\b/.test(p.s) ? "arrest" : /\b(?:tell|press)\b/.test(p.s) ? "tell" : "kill", text: p.s }; return; }
       p.own = own === "b" && !/\b(?:my|our|me|us)\b/.test(p.s) ? "other" : "self";
+      // "shut the border, and turn them back": still the border, and one order
+      const bo = out[out.length - 1]; if (bo && bo.k === "border" && /\b(?:them|nobody|no one|everybody|everyone|whoever)\b/.test(p.s)) { const more = things({ s: p.s + " at the border", own: "other" }, R)[0]; if (more && more.k === "border") { Object.assign(bo, more, { x: bo.x || more.x, xt: bo.xt || more.xt }); if (bo.x == null) { delete bo.x; delete bo.xt; } return; } }
       p.raw = raw; const L = things(p, R);
       if (!L.length) {
         // "... on Kotori and Falcone": the same again, about somebody else
@@ -192,7 +225,7 @@
       let m = null; if (d.raw) { m = d.raw.exec(s); } else m = d.re.exec(s); if (!m) continue;
       const c = d.get(m, { s: d.k === "money" ? p.s : s, own: q.own, raw: p.raw || s }, R); if (!c) continue; c.k = d.k;
       if (d.takes && c.x == null) { const o = R.names({ s: s }, d.takes); if (o.length) { c.x = o[0].id; c.xt = o[0].t; o.slice(1).forEach(function (z) { L.push(Object.assign({}, c, { x: z.id, xt: z.t })); }); } }
-      L.push(c); if (quick) return L;
+      const all = c.all; delete c.all; L.push(c); if (quick) return L; if (all) return L;
       s = s.slice(0, m.index) + " ".repeat(m[0].length) + s.slice(m.index + m[0].length);
       // (what it was about is spoken for as well: "attack Rivergate" gives nobody Rivergate)
       if (c.x != null && c.xt !== "own" && c.xt !== "who" || /^(?:title|kill|arrest|war|release)$/.test(c.k)) for (const o of R.names({ s: s }, ["land", "country", "company", "brand", "person", "gang"])) for (const w of [o.n].concat(o.also || [])) s = s.split(String(w).toLowerCase()).join(" ");

@@ -27,9 +27,12 @@
     const F=frontier(),i=F?.lands.index(id);
     return 20+10*Math.round(5*(F?.realm?.LAND[i]?.w??C.polity?.get?.(id)?.wealthLevel??.5));
   };
-  function law(id){
+  // from: whose people. A ruler may shut his border to one neighbour alone (frontier/borderwatch.js)
+  function law(id,from){
     const F=frontier(),i=F?.lands.index(id);
     if(i>=0&&i<F.realm.N){
+      const j=from!=null&&F.watch?F.lands.index(from):-1,own=j>=0&&j<F.realm.N?F.watch.asks(i,j):"";
+      if(own)return own;
       const f=F.state?.form(i),r=F.realm.row(i);
       if(r.entry&&r.entryForm===f)return r.entry;
       if(F.realm.calm(i)<23)return "permit";
@@ -48,7 +51,7 @@
     return {war:!!war,pact:trust>=60,trust};
   }
   function inspect(a,b){
-    const from=capital(a),to=capital(b),citizen=capital(home()),rule=law(to);
+    const from=capital(a),to=capital(b),citizen=capital(home()),rule=law(to,from);
     const q=C.jurisdiction?.check(a,b)||{},wanted=q.wanted|0,own=citizen===to;
     const base={from:a,to:b,rule,fee:0,ok:true,alert:false,wanted,warrant:q.extradite?label(q.source):false,apply:null};
     const pass=msg=>({...base,msg}),deny=(msg,alert=false)=>({...base,ok:false,msg,alert});

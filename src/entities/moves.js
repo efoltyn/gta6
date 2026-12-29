@@ -357,6 +357,7 @@
          that keeps up with somebody, still takes them two at a time). */
       const gv = m.actor && m.actor.char && m.actor.char._gv;            // (entities/gait.js sees it a stride before he is on it)
       if ((m.stair || (gv && gv.sees)) && speedMax < 2.2 && !(vff > 0.05)) want = Math.min(want, 0.65);
+      else if (m.hill > 0.12) want *= 1 - 0.55 * Math.min(0.5, m.hill - 0.12);           // (a steep one costs him a quarter of it)
       if (m.doorSlow > 0) want = Math.min(want, 0.95);      // (his hand is on a door: systems/bodydoors.js push)
       if (!o.leg) {
         const brake = Math.sqrt(2 * decel * room);
@@ -769,7 +770,10 @@
       else if (run > 1e-4) { const k = Math.exp(-run / 0.70); m.gR = (m.gR || 0) * k + rise; m.gN = (m.gN || 0) * k + run; }
       m.gx0 = pos.x; m.gz0 = pos.z; m.gy0 = g;
       m.grade = m.gN > 0 ? Math.abs(m.gR) / Math.max(m.gN, 0.45) : 0;
-      m.stair = m.stair ? m.grade > 0.22 : m.grade > 0.36;                   // (two treads make a stair; one kerb does not)
+      // (two treads make a stair; one kerb does not, nor a hillside, which gait.js tells from treads: whoever crossed a slope
+      // in the country crept over it at 0.65 m/s as though it were a staircase)
+      const gv = a.char && a.char._gv, hill = !!(gv && gv.slope && !gv.sees);
+      m.stair = !hill && (m.stair ? m.grade > 0.22 : m.grade > 0.36); m.hill = hill ? m.grade : 0;
     }
     const d = g - pos.y;
     if (d >= -FEET_STEP) {
