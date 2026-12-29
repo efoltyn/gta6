@@ -143,7 +143,8 @@ async function profile(page, secs = 6, under, hitches) {
 http.createServer(async (q, s) => {
   const [, a, b, c] = q.url.split("/");
   if (a === "quit") { s.end("bye\n"); for (const P of made) await P.b.close().catch(() => {}); process.exit(0); }
-  if (a === "shot" && all[b]) { const png = await all[b].p.screenshot({ timeout: 120000 }).catch((e) => Buffer.from(String(e))); return s.end(png); }
+  // (without --draw the game runs undrawn and quick; a picture turns the drawing on for some seconds: /shot/host/6)
+  if (a === "shot" && all[b]) { if (!DRAW) { await all[b].p.evaluate("CBZ.CONFIG.RENDER_FRAMES = true, 0"); await new Promise((r) => setTimeout(r, (+c || 5) * 1000)); } const back = () => DRAW ? 0 : all[b].p.evaluate("CBZ.CONFIG.RENDER_FRAMES = false, 0").catch(() => 0); const png = await all[b].p.screenshot({ timeout: 120000 }).catch((e) => Buffer.from(String(e))); await back(); return s.end(png); }
   if (a === "size" && all[b]) { const [w, h] = c.split("x").map(Number); await all[b].p.setViewportSize({ width: w, height: h }); return s.end("ok\n"); }
   if (a === "hitches" && all[b]) return s.end(await profile(all[b].p, 12, "", true));
   if (a === "garbage" && all[b]) return s.end(await garbage(all[b].p));

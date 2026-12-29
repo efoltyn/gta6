@@ -1774,26 +1774,26 @@
     return "#" + ("000000" + (((r << 16) | (gg << 8) | b) | 0).toString(16)).slice(-6);
   }
 
-  // ---- STATIC pool: local brands, our shops, radio stations, gang slogans ----
-  // Mock local brands + funny in-world ads (kept ours, not a clone — these tie
-  // into things you actually do in the city: cash, guns, cars, drip, casino).
+  // ---- STATIC pool: the companies this world has (sim/corporations.js: each has books, a share price and somebody who
+  // owns it, and a tariff on one of the makes is on the sticker the next morning, city/laws.js), and the makes you can drive.
+  // Nothing here is a name out of another game.
   const BRAND_ADS = [
-    ["SPRUNK", "carbonated with regret", 0x0b2d6b, 0xffd23a],
-    ["CLUCKIN' DINER", "27 herbs, 0 questions", 0x7a3a0d, 0xffce7a, { tag: "EAT" }],
-    ["PISSWASSER", "the beer you've earned", 0x5a3a12, 0xf0c060],
-    ["eCOLA", "now 30% more cola", 0x7a0d14, 0xffe9e9],
-    ["VOLT ELECTRONICS", "phones smarter than you", 0x062a2a, 0x39d0c0],
-    ["KEYSTONE REALTY", "the key is on the sign", 0x0d3a2c, 0x4fd0a0],
-    ["GRAND CASINO", "the house misses you", 0x2a1a05, 0xc9a227],
-    ["BIGNESS BURGER", "supersize your debt", 0x3a0f0f, 0xffcf3a],
-    ["BENNY'S CHOP SHOP", "no plate? no problem", 0x2a2308, 0xd0a23c],
-    ["IRON GYM", "lift heavy, hit harder", 0x0d2a26, 0x66d9c0],
-    ["VINEWOOD", "now casting nobodies", 0x2a1133, 0xff7ad9],
-    ["LIFEINVADER", "we already read this", 0x10202c, 0x3fd0ff],
+    ["BUNBROS", "Open until four", 0x7a1f10, 0xffd98a, { tag: "NEXT EXIT" }],
+    ["MERIDIAN FUEL", "Last pump for 40 miles", 0x0b2f55, 0xffc53a],
+    ["VOLANTE", "Built here. Driven anywhere.", 0x101418, 0xf2f4f6],
+    ["BISON PICKUPS", "It will start in the morning", 0x3a2413, 0xf0b060],
+    ["KOTORI", "50 miles to the gallon", 0x7c1016, 0xffffff],
+    ["ADLER", "The road is dry. Go.", 0x15191d, 0xc9d2da],
+    ["ROYALE", "Rooms from $39. Tables from $5.", 0x2a1a05, 0xe2c061, { tag: "CASINO" }],
+    ["GRANITE & SONS", "We built this road", 0x2b2f33, 0xf2c43d],
+    ["GOLDSPIRE HOMES", "Keys the same day", 0x0d3a2c, 0xdff3e8],
+    ["ZENITH 6", "News at six. Every six.", 0x10203a, 0x8fc6ff],
+    ["VOLTRA", "No petrol. No noise.", 0x062a2a, 0x7ff0df],
+    ["IRON GYM", "First week free", 0x0d2a26, 0x9be8d6],
   ];
   // Our shops you can literally walk into — "advertised" so the city points at them.
   const SHOP_ADS = [
-    ["AMMU-NATION", "rights. ammo. respect.", 0x1c2414, 0xff5a2c, { tag: "GUNS" }],
+    ["IRONCLAD ARMS", "Sold over the counter", 0x1c2414, 0xff8a4c, { tag: "GUNS" }],
     ["BLING JEWELERS", "drip = respect", 0x2a2205, 0xffe08a, { tag: "DRIP" }],
     ["THREADS & DRIP", "look like money", 0x2a113a, 0xc792ea, { tag: "FITS" }],
     ["PREMIUM AUTOS", "test drive forever", 0x2a1805, 0xe88a3c, { tag: "CARS" }],
@@ -1809,7 +1809,7 @@
     ["SIREN AM 88", "police scanner & jazz", 0x0c1a2a, 0x5b8bff, { kind: "radio", tag: "AM" }],
     ["LOWRIDE 96.9", "bounce all night", 0x0c2a1a, 0x49c46e, { kind: "radio", tag: "FM" }],
     ["GHOST CITY RADIO", "nobody's listening", 0x14171d, 0x9fb0c6, { kind: "radio", tag: "FM" }],
-    ["VINEWOOD GOLD", "songs your boss likes", 0x2a2205, 0xf2c43d, { kind: "radio", tag: "AM" }],
+    ["GOLD 540", "songs your boss likes", 0x2a2205, 0xf2c43d, { kind: "radio", tag: "AM" }],
   ];
 
   // a board material per ad-record (so each poster can glow a touch at night).

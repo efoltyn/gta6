@@ -25,7 +25,6 @@
   const safe = (f, d) => { try { return f(); } catch (e) { return d; } }, H = (a, b, c) => CBZ.hash01 ? CBZ.hash01(a, b, c) : 0.5;
   const P = () => CBZ.player, F = () => CBZ.frontier && CBZ.frontier.chair ? CBZ.frontier : null, money = n => "$" + round(n).toLocaleString("en-US");
   const rec = id => CBZ.polity && CBZ.polity.get ? CBZ.polity.get(id) : null, city = () => g.mode === "city";
-  const guest = () => !!(CBZ.net && CBZ.net.guest && CBZ.net.guest());
   const mine = r => !!(r && r.office && r.office.holder === ((CBZ.officials && CBZ.officials.PLAYER_SID) || "player"));
   const title = r => safe(() => CBZ.officials.titleFor(r), "Mayor"), nameOf = sid => safe(() => CBZ.officials.identityOf(sid).name, "") || "";
   /* HIS NAME. Every list, headline and ballot asked CBZ.cityPlayerName() and there was no such thing: he was "You" on his own
@@ -70,7 +69,6 @@
     const r = rec(id); if (!r || !r.office) return { ok: false, why: "There is no such office." };
     if (mine(r)) return { ok: false, why: "It is yours already." };
     const o = now(); if (o && !o.sitting) return { ok: false, why: o.id === id ? "Your name is on it." : "One race at a time. You are running for " + WORD[o.rec.kind] + "." };
-    if (guest()) return { ok: false, why: "The host's world is counted there." };
     return { ok: true };
   }
   function run(id) {

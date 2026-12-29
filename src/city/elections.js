@@ -900,8 +900,8 @@
   }
   if (CBZ.onNewDay) {
     CBZ.onNewDay(function (day) {
-      if (CBZ.net && CBZ.net.guest && CBZ.net.guest()) return;      // (who governs what is the host's world: net/netnation.js)
-      const ids = allOfficeIds();   // X3: every registered office, not a fixed 5-id list
+      // (who governs what is the host's world, net/netnation.js: a guest counts only the race he is in himself)
+      const away = CBZ.net && CBZ.net.guest && CBZ.net.guest(), ids = allOfficeIds().filter(function (id) { return !away || g.elections && g.elections.races[id] && g.elections.races[id].pledged; });   // X3: every registered office, not a fixed 5-id list
       for (let i = 0; i < ids.length; i++) {
         try { tickOffice(ids[i], day); } catch (e) { try { console.error("[elections] tick failed", ids[i], e); } catch (e2) {} }
       }

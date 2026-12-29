@@ -86,6 +86,9 @@
     const o = { key: "s:" + (p._sid || p.nid || p.name || "somebody"), ped: p, name: p.name || "Somebody", known: !!p.nameKnown }, q = Q(), i = p.frontierMayor;
     if (i != null && q) { const h = q.head(i); if (h === i) { o.country = q.id(i); o.rules = true; } else { o.governor = q.id(i); } o.key = "c:" + q.id(i); }
     const Z = CBZ.presidency, c = !o.country && Z && Z.current ? safe(function () { return Z.current(); }) : null; if (c && c.ped === p) { o.country = "republic"; o.rules = true; o.key = "c:republic"; }
+    // (before his desk: whoever came is who he is, a head of state for his country, an owner for his company)
+    const SV = CBZ.stateVisit, st = SV && SV.ped && SV.ped() === p ? safe(function () { return SV.state().cid; }) : null; if (st && !o.country) { o.country = st; o.rules = true; o.key = "c:" + st; }
+    const G0 = !o.country && CBZ.presidentOffice && CBZ.presidentOffice.guest ? safe(function () { return CBZ.presidentOffice.guest(); }) : null; if (G0 && G0.ped === p) { const w = CBZ.presidentMeet && CBZ.presidentMeet.who ? safe(function () { return CBZ.presidentMeet.who(G0.id); }) : null, id = String(G0.id || ""); if (w) { if (w.org && /^(?:envoy|leader|land|gov)$/.test(w.kind)) { o.country = w.org; o.key = "c:" + w.org; } else if (w.org && w.kind === "gang") { o.gang = o.member = w.org; o.key = "g:" + w.org; } else if (w.org && w.kind === "biz") { o.company = w.org; o.fund = 300000; } o.name = w.name || o.name; o.known = true; } o.visitor = id; }
     if (p.kind === "cop" || p.isCop || p.cop || CBZ.cityCops && CBZ.cityCops.indexOf(p) >= 0) o.cop = true;
     if (p.gang && CBZ.cityGangById) { const G = CBZ.cityGangById(p.gang); if (G) { o.member = p.gang; if (G.boss === p) { o.gang = p.gang; o.key = "g:" + p.gang; } } }
     if (p.gang === "player") o.mine = true;
