@@ -1648,10 +1648,19 @@
         return false;
       }
     }
+    // Three collects both meshes before drawing either. If a second owner
+    // appears after the first swapped in its picks, restore the complete index
+    // before freeing them. Otherwise both draws upload the one-element stub.
+    let rec = g._cbzPk;
+    if (rec && rec.i && X === rec.i) {
+      if (rec.o === o) return false;
+      g.index = rec.attr; g.drawRange.count = Infinity;
+      g._cbzPackNo = true; g._cbzPk = null; drop(rec);
+      return tiny(o, g);
+    }
     // small and whole: is there a pixel of it?
     if (n < MESH_MIN * 3 || g._cbzPackNo) return tiny(o, g);
     const reach = u && u.packReach || 1e9; if (reach < 1e9 && beyond(o, g, reach)) { S.skipped++; return true; }
-    let rec = g._cbzPk;
     // (its owner draws part of it himself: his range, his business)
     if (g.drawRange && (g.drawRange.count !== Infinity || g.drawRange.start)) { if (rec) { drop(rec); rec.k = -1; } return tiny(o, g); }
     // (its corners or its triangles were written again: measure once more; a mesh that keeps changing is left whole.
@@ -1958,7 +1967,7 @@
       else if (L[i] === 0 && L[i + 1].userData.packPlain) { const im = L[i + 1], q = im.userData.packPlain; im.instanceMatrix = q.m; im.instanceColor = q.c; im.count = q.n; for (let j = 0; j < 5; j++) swapped.push(L[i + j]); i += 5; }
       else if (L[i] === 0) { const im = L[i + 1], rec = im._cbzPk; im.instanceMatrix = rec.m; if (im.instanceColor) im.instanceColor = rec.c; im.count = rec.k; for (let j = 0; j < 5; j++) swapped.push(L[i + j]); i += 5; }
       else if (L[i] === 2) { L[i + 1][L[i + 2]] = L[i + 4]["x_" + L[i + 2]]; for (let j = 0; j < 5; j++) swapped.push(L[i + j]); i += 5; }
-      else { const g = L[i + 1], rec = L[i + 3]; g.index = rec.i; g.drawRange.count = rec.k; for (let j = 0; j < 4; j++) swapped.push(L[i + j]); i += 4; }
+      else { const g = L[i + 1], rec = L[i + 3]; if (rec.i) { g.index = rec.i; g.drawRange.count = rec.k; for (let j = 0; j < 4; j++) swapped.push(L[i + j]); } i += 4; }
     }
   }
   wrap(CBZ.renderer);

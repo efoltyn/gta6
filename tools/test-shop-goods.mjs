@@ -51,7 +51,23 @@ for (const [index,kind] of ["food","store","pharmacy","hardware"].entries()){
   shelfStep(.5);
   assert.equal(stand(-.15,w.l),null,"cannot buy through a window");
   assert.equal(stand(w.d1+.45,w.l,3.4),null,"cannot buy through a floor");
-  assert(stand(w.d1+.45,w.l),"inside shopper");
+  // Moving up to a shelf should only check reachable stock. Exercise the
+  // real zone finder at each orientation and compare every offered product.
+  let stockReads=0;
+  const shortage=C.shopShort;
+  C.shopShort=(...args)=>{ stockReads++; return shortage?.(...args); };
+  const first=stand(w.d1+.45,w.l);
+  C.shopShort=shortage;
+  assert(first,"inside shopper");
+  assert(stockReads>0 && stockReads<p.slots.length/2,"inventory scans outside arm's reach");
+  const expected=[first.name,...first._alts.map(q=>q.name)];
+  const again=stand(w.d1+.45,w.l);
+  assert.deepEqual([again.name,...again._alts.map(q=>q.name)],expected);
+  // A shortage removes the item immediately even while the player stands still.
+  C.shopShort=(l,name)=>name===first.name || shortage?.(l,name);
+  const other=stand(w.d1+.45,w.l);
+  assert(!other || other.name!==first.name && !other._alts.some(q=>q.name===first.name));
+  C.shopShort=shortage;
   assert(p.cols.length);
   totals.push([kind,p.names.length,p.units,p.tris]);
   if(index<2){
@@ -77,6 +93,24 @@ for (const [index,kind] of ["food","store","pharmacy","hardware"].entries()){
     C.verbs.pickup=pickup;
   }
   dispose();root.remove(group);
+}
+// A room with ordinary lamps reuses the pinned light set. New shadows,
+// changed views and budgets still force a full gather before compilation.
+if (device==="phone" && C.CONFIG.LIGHT_COUNT_PIN) {
+  const traverse=C.scene.traverseVisible, lamp=new T.PointLight(), room=new T.Group();
+  room.add(lamp); root.add(room);
+  let reads=0;
+  C.scene.traverseVisible=function(cb){ reads++; return traverse.call(this,cb); };
+  function refresh() { reads=0; Array.from(C.readySteps(room,1)); return reads; }
+  refresh(); assert.equal(refresh(),0);
+  lamp.castShadow=true; assert.equal(refresh(),1);
+  lamp.castShadow=false; root.remove(room);
+  C.camera.layers.toggle(1); assert.equal(refresh(),1); assert.equal(refresh(),0);
+  C.camera.layers.toggle(1); refresh();
+  const budget=C.CONFIG.LIGHT_BUDGET_POINT;
+  C.CONFIG.LIGHT_BUDGET_POINT=budget+1; assert.equal(refresh(),1);
+  C.CONFIG.LIGHT_BUDGET_POINT=budget; refresh();
+  C.scene.traverseVisible=traverse;
 }
 // Front and back door lite. The glass and the clear opening line up
 // when viewed from either side of each cardinal wall.

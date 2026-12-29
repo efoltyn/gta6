@@ -1547,7 +1547,11 @@
     }
     const a = actor.pos || actor.group.position;
     _chN.set(a.x - _chP.x, 0, a.z - _chP.z).normalize();
-    _chP.addScaledVector(_chN, 0.18);
+    // From street level the raised cash truck cab puts the collar
+    // above reach. Take the nearer upper sleeve beneath it instead.
+    const highCab = job.car.armoredTruck && p.armoredGuard;
+    if (highCab) _chP.y -= 0.21;
+    _chP.addScaledVector(_chN, highCab ? 0.29 : 0.18);
     _chA.set(-_chN.z, 0, _chN.x);
     V.grip = verbs.touch(actor, { point: _chP, normal: _chN, axis: _chA, kind: "handle",
       arm: V.side > 0 ? "l" : "r", key: "car-collar", look: true, sustain: true, step: false, inCar: true });
@@ -1771,7 +1775,8 @@
       fast: !!opts.fast,
       victim: !!opts.victim,
       leaveOpen: leaveOpen,
-      speed: opts.speed || 0,
+      // The armored cab floor sits more than a metre above the road.
+      speed: opts.speed || (opts.victim && car.armoredTruck && p.armoredGuard ? 0.86 : 0),
       alight: true,
     });
     if (!V) return false;
@@ -1812,6 +1817,9 @@
     const m = S.of(car); if (!m) return null;
     const npc = !!(CBZ.carNpcDriven && CBZ.carNpcDriven(car));
     let seat = opts && opts.seat ? m.byId[opts.seat] : null;
+    // The public door prompt and a bare enter press must agree with
+    // Pull out, even if the escort has already left the passenger side.
+    if (!seat && car.armoredTruck && car.npcDriver?.armoredGuard && !car.npcDriver.dead) seat = m.byId.driver;
     let door = seat && seat.doorId ? m.byDoor[seat.doorId] : null;
     if (!seat) {
       const nd = S.nearestDoor(car, P.pos.x, P.pos.z, function (st, o) {

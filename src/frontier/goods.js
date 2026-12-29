@@ -65,7 +65,7 @@
   const STANDS={},BOARDS={};F.tradeAt=STANDS;
   F.tradeStand=(o,p,s)=>{const i=o.town,id=F.goodOf(i);if(!id)return;const x=o.x0+p.x,z=o.z0+p.z;STANDS[i]={i,id,x,z,y:Math.max(0,F.height(x,z)),ry:o.ry,A:o.A,post:STANDS[i]&&STANDS[i].post||null};
     const g0=G[id];if(F.board&&o.A&&o.A.root)F.board(o.A,(g0.n+"  "+$(g0.cost)).toUpperCase(),1.5,.36,o.x0+s.x-Math.cos(o.ry)*.0,STANDS[i].y+1.78,o.z0+s.z,o.ry,"#d9cfb4","#3a2c1c");};
-  F.tradeBoard=(o,p)=>{if(!BOARDS[o.town]||BOARDS[o.town].main!==true)BOARDS[o.town]={i:o.town,x:o.x0+p.x,z:o.z0+p.z,ry:o.ry,A:o.A,main:true};};
+  F.tradeBoard=(o,p)=>{if(!BOARDS[o.town]||BOARDS[o.town].main!==true||BOARDS[o.town].A!==o.A)BOARDS[o.town]={i:o.town,x:o.x0+p.x,z:o.z0+p.z,ry:o.ry,A:o.A,main:true};};
   // by night most of it is under lock: three are out
   const left=S=>late()?Math.min(3,T.left(S.i)):T.left(S.i),hand=S=>{const p=S.post&&S.post.ped;return p&&!p.dead&&!p._gone&&!(p.ko>0)?p:null;};
   const long=c=>(c._visualDims||c.dims||c.group&&c.group.userData&&c.group.userData.vehicleDims||{}).length||4.7;let lastCar=null;
@@ -112,17 +112,89 @@
   }
   function arcs(dt){for(const b of L.all()){const q=b.arc;if(!q)continue;if(b.car||b.carried||b.dead){b.arc=null;continue;}q.t+=dt/.5;const s=Math.max(0,Math.min(1,q.t)),e=s*s*(3-2*s);b.x=q.x+(q.tx-q.x)*e;b.z=q.z+(q.tz-q.z)*e;b.y=q.y+(q.ty-q.y)*e+Math.sin(s*Math.PI)*.35;b.mesh.position.set(b.x,b.y,b.z);b.ay=b.y+.2;if(s>=1){b.arc=null;b.y=q.ty;sfx("thud");}}}
 
-  // ---------------------------------------------------------------- what is written on the notice board: three lines, today's
-  let SHEET=null;
-  function sheet(p){
-    let B=null,bd=46;for(const i in BOARDS){const d=hyp(BOARDS[i].x-p.x,BOARDS[i].z-p.z);if(d<bd){bd=d;B=BOARDS[i];}}if(!B){if(SHEET)SHEET.m.visible=false;return;}
-    const W0=T.want(B.i).filter(q=>q.have<=4).slice(0,3),key=B.i+"|"+W0.map(q=>q.id+q.pay).join();if(!SHEET){const c=document.createElement("canvas");c.width=512;c.height=352;const t=new THREE.CanvasTexture(c);if(THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;SHEET={c,t,key:"",m:new THREE.Mesh(new THREE.PlaneGeometry(1.24,.85),new THREE.MeshLambertMaterial({map:t,emissive:0xffffff,emissiveMap:t,emissiveIntensity:.18}))};SHEET.m.name="what is wanted";SHEET.m.userData.dynamic=true;}
-    const m=SHEET.m;if(m.parent!==B.A.root)B.A.root.add(m);m.visible=true;m.position.set(B.x,Math.max(0,F.height(B.x,B.z))+1.45,B.z);m.rotation.y=B.ry;if(SHEET.key===key)return;SHEET.key=key;
-    const x=SHEET.c.getContext("2d");x.fillStyle="#e6dfc8";x.fillRect(0,0,512,352);x.fillStyle="#8c2f22";x.textAlign="center";x.textBaseline="middle";x.font="800 58px 'Arial Narrow', Arial, sans-serif";x.fillText(W0.length?"WANTED HERE":"NOTHING SHORT",256,46,480);x.fillStyle="#22262a";x.fillRect(28,82,456,4);
-    W0.forEach((q,k)=>{x.font="700 60px 'Arial Narrow', Arial, sans-serif";x.textAlign="left";x.fillText(G[q.id].n,30,134+k*82,310);x.textAlign="right";x.fillText($(q.pay),482,134+k*82,150);});SHEET.t.needsUpdate=true;
+  // The board and the action share the same live contract IDs. The mugshot
+  // booth draws the target's real outfit and face over several frames.
+  let SHEET = null;
+  function notices(B) {
+    const active = C.cityContract?.();
+    const offers = active ? [{ id: active.id, ref: active.target, reward: active.reward,
+      name: active.targetName, active: true }] : (C.cityContracts?.() || []);
+    const rows = [];
+    for (const o of offers) {
+      const p = o.ref, name = p?.name || o.name;
+      if (!p || p.dead || p._custody || p._custodyExit || p.companion || p.recruited ||
+          !name || /^(someone|unknown)$/i.test(name) || !(o.reward > 0)) continue;
+      if (o.kind === "fugitive" && p.bounty === 0) continue;
+      const d = p.pos ? hyp(p.pos.x - B.x, p.pos.z - B.z) : Infinity;
+      rows.push({ id:o.id, ref:p, name, active:o.active, reward:p.bounty > 0 ? p.bounty : o.reward, d });
+    }
+    return rows.sort((a,b) => a.d - b.d || b.reward - a.reward).slice(0,2);
   }
-  const reads=B=>{const W0=T.want(B.i).filter(q=>q.have<=4).slice(0,3);if(!W0.length)return"Nothing wanted here today.";const q=W0[0],n=F.places[G[q.id].from][0];return"They want "+W0.map(q=>G[q.id].n+" ("+$(q.pay)+")").join(", ").replace(/, ([^,]*)$/," and $1")+". "+G[q.id].n.charAt(0).toUpperCase()+G[q.id].n.slice(1)+(/s$/.test(G[q.id].n)?" are":" is")+" made in "+n+".";};
-
+  function sheet(p) {
+    let B = null, bd = 46;
+    for (const i in BOARDS) {
+      const b = BOARDS[i], d = hyp(b.x - p.x, b.z - p.z);
+      if (d < bd && b.A === C.city.arena) { bd = d; B = b; }
+    }
+    const rows = B && notices(B);
+    if (!rows?.length) {
+      if (SHEET) { SHEET.m.visible = false; SHEET.rows = []; SHEET.board = null; }
+      return;
+    }
+    if (!SHEET) {
+      const c = document.createElement("canvas");
+      c.width = 768; c.height = 528;
+      const t = new THREE.CanvasTexture(c);
+      if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
+      SHEET = { c, t, rows: [], m: new THREE.Mesh(new THREE.PlaneGeometry(1.24,.85),
+        new THREE.MeshLambertMaterial({map:t, emissive:0xffffff, emissiveMap:t, emissiveIntensity:.18})) };
+      SHEET.m.name = "wanted notices"; SHEET.m.userData.dynamic = true;
+    }
+    const m = SHEET.m;
+    if (m.parent !== B.A.root) B.A.root.add(m);
+    m.visible = true; m.position.set(B.x, Math.max(0,F.height(B.x,B.z)) + 1.45, B.z); m.rotation.y = B.ry;
+    let dirty = SHEET.board !== B || rows.length !== SHEET.rows.length;
+    for (const [i,r] of rows.entries()) {
+      const old = SHEET.rows[i], same = old && r.id === old.id && old.ref === r.ref;
+      r.photo = same && old.photo || C.cityMugshotSoon?.({ped:r.ref}, {w:224,h:252,frame:"bust"});
+      if (!same || r.photo !== old.photo || r.reward !== old.reward || r.name !== old.name || r.active !== old.active) dirty = true;
+    }
+    SHEET.board = B; SHEET.rows = rows;
+    if (!dirty) return;
+    const x = SHEET.c.getContext("2d"), w = SHEET.c.width / rows.length;
+    x.fillStyle = "#412f25"; x.fillRect(0,0,768,528);
+    x.textAlign = "center"; x.textBaseline = "middle";
+    for (const [i,r] of rows.entries()) {
+      const cx = w * (i + .5);
+      x.fillStyle = "#f1e8ce"; x.fillRect(i*w+5,4,w-10,520);
+      x.fillStyle = "#302b25"; x.fillRect(i*w+24,88,w-48,4);
+      x.fillStyle = "#862a1e"; x.font = "900 76px Georgia, serif";
+      x.fillText("WANTED",cx,50,w-48);
+      if (r.photo) {
+        x.fillStyle = "#302b25"; x.fillRect(cx-115,103,230,258);
+        x.drawImage(r.photo,cx-112,106,224,252);
+      }
+      x.fillStyle = "#201e1b"; x.font = "bold 46px Georgia, serif";
+      x.fillText(r.name,cx,r.photo ? 399 : 244,w-38);
+      x.fillStyle = "#78261d"; x.font = "900 68px 'Arial Narrow', Arial, sans-serif";
+      x.fillText($(r.reward),cx,r.photo ? 470 : 335,w-48);
+    }
+    SHEET.t.needsUpdate = true;
+  }
+  const reads = B => notices(B).map(r => r.name + " " + $(r.reward)).join(", ");
+  function bountyChoices(r) {
+    const choices = r.rows.map(o => ({ id: "bounty-" + o.id, label: o.name + " " + $(o.reward), fn() {
+      // A name can leave the board while the menu is open. Never substitute
+      // a different person or silently sign up for a different amount.
+      const current = notices(r.B).find(n => n.id === o.id && n.ref === o.ref && n.reward === o.reward);
+      if (!current) return;
+      if (current.active) C.cityContractPing?.();
+      else C.cityContractTake?.(o.id);
+      if (me()) sheet(me());
+    }}));
+    if (choices.length === 1) { choices[0].fn(); return []; }
+    return choices;
+  }
   // Juniper has streets of its own making: its board stands at the first clear corner by the crossing
   function first(){
     /* (on the pavement, both its posts: the first corner it was given had one of them in the gutter. The footway there is two metres between
@@ -145,7 +217,10 @@
       if(hyp(S.x-px,S.z-pz)<3.4&&!his)o.push({k:"stand",id:"stand"+i,S,x:S.x,y:S.y+.6,z:S.z});if(his)o.push({k:"stand",S,ped:m,x:m.pos.x,y:1.3,z:m.pos.z});
       // (standing at the open back of it, which is where one stands)
       const c=his?null:carBy(px,pz,2.6,true);if(c&&hyp(tail(c).x-S.x,tail(c).z-S.z)<8.5){const t=tail(c);o.push({k:"stand",id:"tail"+i,S,x:t.x,y:(c.pos.y||0)+.9,z:t.z,atCar:c});}}}
-    for(const i in BOARDS){const B=BOARDS[i];if(hyp(B.x-px,B.z-pz)<2.8)o.push({k:"board",B,x:B.x,y:1.4,z:B.z});}
+    const B = SHEET?.board;
+    if (B && B.A === C.city.arena && hyp(B.x-px, B.z-pz) < 2.8 && Math.abs(p.y - SHEET.m.position.y) < 3) {
+      o.push({k:"board", id:"bounty-board-"+B.i, B, rows:SHEET.rows, x:B.x, y:SHEET.m.position.y, z:B.z});
+    }
     let near=null,nd=2.6;for(const b of L.all()){if(!b.goods||b.car||b.carried||b.air||b.dead||b.arc||Math.abs(b.y-(p.y||0))>2)continue;const d=hyp(b.x-px,b.z-pz)-(b.y-(p.y||0))*.12;if(d<nd){nd=d;near=b;}}      // (the top one of the stack)
     if(near)o.push({k:"crate",b:near,l:near.goods.id&&!near.goods.sold?shopsBy(near.x,near.z,17).find(l=>T.buys(l).includes(near.goods.id)):null,x:near.x,y:near.y+.2,z:near.z});
     let cb=null,cd=3;for(const q of L.all()){const c=q.goods&&!q.fly&&q.car;if(!c||c.player||Math.abs(c.v||0)>1||Math.abs(c.pos.x-px)>9||Math.abs(c.pos.z-pz)>9||Math.abs((c.pos.y||0)-(p.y||0))>2.4)continue;const t=tail(c),d=Math.min(hyp(t.x-px,t.z-pz),hyp(q.x-px,q.z-pz)+.3);if(d<cd-.01||cb&&c===cb.car&&q.slot>cb.slot){cd=Math.min(cd,d);cb=q;}}      // (from its tail: five crates stand at the front of a bed, three metres in, and nobody could say a word to them)
@@ -158,15 +233,23 @@
   const asked=r=>!!(r.ped&&F.shift&&F.shift.ask&&F.shift.ask.ped===r.ped);                             // (he has made an offer: it stands alone)
   let wired=false;const wire=()=>{if(wired||!C.interactions||!C.interactions.registerFixtures)return;wired=true;F.fixtures(WORDS);};
   const WORDS=({id:"goods",kind:"goods",prio:11,list,reach:r=>r.k==="held"?9:r.ped?4.5:3.4,dot:r=>r.k==="held"?-1:-.35,
-    name:r=>r.k==="stand"?cap(G[r.S.id].n)+", "+$(G[r.S.id].cost)+" a crate":r.k==="board"?"Notice board":cap(label(r.b.goods))+(r.k==="car"&&r.n>1?", and "+(r.n-1)+" more":r.b.goods.sold?", sold":""),
+    name:r=>r.k==="stand"?cap(G[r.S.id].n)+", "+$(G[r.S.id].cost)+" a crate":r.k==="board"?(r.rows.length === 1 ? r.rows[0].name + " " + $(r.rows[0].reward) : "Wanted"):cap(label(r.b.goods))+(r.k==="car"&&r.n>1?", and "+(r.n-1)+" more":r.b.goods.sold?", sold":""),
     verbs:[
       {id:"goods-fill",slot:"e",prio:14,label:r=>{const n=r.S.many||full(r);return"Load "+n+", "+$(n*G[r.S.id].cost);},canShow:r=>r.k==="stand"&&!asked(r)&&stood()&&full(r)>0,onSelect:r=>{const n=full(r);if(r.S.c)buy(r.S,n,r.S.c);}},
       {id:"goods-one",slot:"q",prio:12,label:r=>"Buy "+$(G[r.S.id].cost),canShow:r=>r.k==="stand"&&!asked(r)&&stood()&&left(r.S)>0&&!r.atCar&&(g.cash||0)>=G[r.S.id].cost,onSelect:r=>{buy(r.S,1,null);}},
       // by night there is nobody to pay, and three of them are still out
       {id:"goods-steal",slot:"q",prio:12,bad:true,label:()=>"Take crate",canShow:r=>r.k==="stand"&&!r.ped&&!r.atCar&&!stood()&&left(r.S)>0,onSelect:r=>{const q=pile(r.S,left(r.S)-1,{}),b=L.put(q.x,q.y,q.z,{id:r.S.id,mine:true,t0:sky()},{rot:q.rot});if(!b)return;T.bought(r.S.i,1);L.pickup(b);if(C.cityCrime)C.cityCrime(18,{x:q.x,z:q.z,type:"theft"});}},
-      // what one asks him: who buys it, and whether he has work (shift.js)
-      {id:"goods-ask",slot:"r",prio:10,label:()=>"Ask",canShow:r=>r.k==="stand"&&!!r.ped&&!asked(r),next:r=>{const buyers=()=>{say(r.ped,tells(r.S),4.5);};if(!(F.shift&&F.shift.asks&&F.shift.asks())){buyers();return[];}return[{id:"goods-where",label:"Buyers",fn:buyers},{id:"shift-work",label:"Work",fn:()=>F.shift.want(r.S.i,r.ped)}];}},
-      {id:"goods-read",slot:"e",prio:9,label:()=>"Read board",canShow:r=>r.k==="board",onSelect:r=>note(reads(r.B),7)},
+      // Local prices now come from the trader at his stand.
+      {id:"goods-ask",slot:"r",prio:10,label:()=>"Ask",canShow:r=>r.k==="stand"&&!!r.ped&&!asked(r),next:r=>{
+        const menu = [{id:"goods-where", label:"Buyers", fn:()=>say(r.ped,tells(r.S),4.5)}];
+        const prices = T.want(r.S.i).filter(q=>q.have<=4).slice(0,3);
+        if (prices.length) menu.push({id:"goods-prices",label:"Local prices",fn:()=>{
+          say(r.ped, prices.map(q=>cap(G[q.id].n)+" "+$(q.pay)).join(", "), 5);
+        }});
+        if (F.shift?.asks?.()) menu.push({id:"shift-work",label:"Work",fn:()=>F.shift.want(r.S.i,r.ped)});
+        return menu;
+      }},
+      {id:"goods-read",slot:"e",prio:9,label:r=>r.rows[0].active?"Track":r.rows.length===1?F.word("Take bounty"):"Bounties",canShow:r=>r.k==="board",next:bountyChoices},
       {id:"goods-sell",slot:"e",prio:15,label:r=>{const o=offer(r.l);return"Sell "+(o.n>1?o.n+", ":"it, ")+$(o.pay);},canShow:r=>!!r.l&&(r.k==="crate"||r.k==="held")&&offer(r.l).n>0,onSelect:r=>sell(r.l)},
       {id:"goods-up",slot:"q",prio:12,label:()=>"Pick up",canShow:r=>r.k==="crate",onSelect:r=>{theft(r.b);L.pickup(r.b);}},
       {id:"goods-open",slot:"r",prio:11,label:()=>"Open crate",canShow:r=>(r.k==="crate"||r.k==="held")&&!!r.b.goods.w,onSelect:r=>{theft(r.b);open(r.b);}},

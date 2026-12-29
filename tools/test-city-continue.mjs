@@ -187,12 +187,18 @@ const car = C.citySpawnOwnedCar(-40,6,"Bison Vista");
 car.owned = false; car.stolen = true; car.heading=0.6; car.engineHp=77;
 assert(C.cityEnterVehicle(car,{instant:true}));
 car._fuel = 3;
-for (const k of ["locked", "_netNid", "_raceCar", "_carBomb"]) {
+for (const k of ["_netNid", "_raceCar", "_carBomb"]) {
   car[k] = true;
   C.cityContinueSave();
   assert(!read().lastPos.seat);
   car[k] = false;
 }
+// A moving car is always locked. A garage title for another Vista has no
+// bearing on this driver's hot vehicle. Neither should erase the seat.
+car.v = 15;
+C.pullOut.tick(1/30);
+assert.equal(car.locked,true);
+g.cityGarage.push({name:car.model.name});
 C.cityContinueSave();
 assert.equal(read().lastPos.seat.car.name, "Bison Vista");
 C.cityVehiclesReset(); C.cityScrapCar(car);
@@ -204,6 +210,10 @@ assert.equal(P._vehicle._fuel,3);
 assert.equal(P._vehicle.owned,false);
 assert.equal(P._vehicle.stolen,true);
 assert.equal(P._vehicle.heading,0.6);
+assert.equal(P._vehicle.v,0);
+assert.equal(P._vehicle.locked,false);
+assert.equal(g.cityGarage.filter(v => v.name === car.model.name).length,1);
+assert.deepEqual(coords(P.pos),[-40,0,6]);
 const net = C.net;
 C.net = { active: true };
 C.cityContinueCapture(g.cityWorld);
@@ -213,6 +223,36 @@ P._vehicle.dead = true;
 C.cityContinueSave();
 assert(!read().lastPos.seat);
 C.cityScrapCar(P._vehicle);
+P.driving = false; P._vehicle = null;
+// Use a real parked car, enter as a thief, save on pause, retain the
+// world fixture through traffic reset and force a cold ledger read.
+const hot = C.cityAddParkedCar(-78, 9, 0, {modelName:"Kotori Pip"});
+stand(hot.pos);
+assert(C.cityEnterVehicle(hot,{instant:true}));
+assert(hot.stolen && !hot.owned);
+hot.v = 11; hot.pos.set(-52,0,11); P.pos.copy(hot.pos);
+C.pullOut.tick(1/30);
+assert(hot.locked);
+const oldCrime = C.cityCrime;
+let repeat = 0;
+C.cityCrime = () => repeat++;
+g.state = "paused";
+assert(C.cityContinueSave());
+const color = hot.color;
+C.cityVehiclesReset(); C.clearCityCars();
+P.driving = false; P._vehicle = null;
+const otherCar = C.citySpawnOwnedCar(-52,11,"Bison Vista");
+returnToGame();
+assert.equal(repeat,0);
+assert(P._vehicle === hot && P.driving && hot.stolen && !hot.owned);
+assert.equal(hot.color,color);
+assert.equal(hot.v,0);
+assert.equal(hot.pos.x,-52);
+assert(Math.abs(hot.pos.z - otherCar.pos.z) >= (hot.dims.length + otherCar.dims.length) * 0.5);
+assert.deepEqual(coords(P.pos),coords(hot.pos));
+assert.equal(C.cityCars.filter(c => c.model.name === "Kotori Pip").length,1);
+C.cityCrime = oldCrime;
+C.cityScrapCar(hot); C.cityScrapCar(otherCar);
 P.driving = false; P._vehicle = null;
 const jet = C.citySpawnMilitaryUnit("bizjet",210,-150,0.1,{hot:true,civilAirframe:"bizjet",name:"Business Jet"});
 const f = C.cityAirborneStart(jet,{here:true, x:211,z:-110,alt:820,heading:1.2,speed:155});

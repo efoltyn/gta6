@@ -2016,7 +2016,7 @@
         ds === "interceptor" || ds === "pursuit") return "police";
     if (ds === "firetruck" || m.livery === "fire") return "fire";
     if (c._emergency || ds === "ambulance" || m.livery === "ambulance") return "ambulance";
-    if (c.armoredTruck || ds === "armored" || m.designStyle === "armored") return "armored";
+    if (c.armoredTruck || m.armoredTruck || ds === "armored" || m.designStyle === "armored") return "armored";
     if (c._driveby || c._motorcade || c._military || c._cineLocked || c._raceCar || c._custodyUnit || c._towTruck) return "crew";
     return null;
   }
@@ -2641,7 +2641,8 @@
       const S = list[i];
       const h = carHash(hx, hz, 601 + i * 7);
       let want;
-      if (S.isDriver) want = true;                                // somebody is driving it
+      if (c._netArmoredSeats != null) want = !!(c._netArmoredSeats & (S.isDriver ? 1 : 2));
+      else if (S.isDriver) want = true;                                // somebody is driving it
       else if (c.model && c.model.seatFill != null) want = h < c.model.seatFill;      // (a coach: so many of its chairs are taken)
       else if (c.model && c.model.livery === "taxi") want = S.row === 1 && S.side < 0 && h < 0.36;                     // (whoever pays sits behind; one cab in three is taken)
       else if (S.row === 0) want = h < (S.side ? pFront : pFront * 0.25);
@@ -2948,7 +2949,7 @@
     for (let i = 0; i < c.occ.seats.length; i++) {
       const st = c.occ.seats[i];
       const p = st.ped; if (!p) continue;
-      if (p.dead || p.hostage || p._dbRole || p._inUnitSeat || p.kind === "cop" || p._job || p._ride || p.recruited || st.frozen) { left++; continue; }
+      if (p.dead || p.hostage || p._dbRole || p._inUnitSeat || p.armoredGuard || p.kind === "cop" || p._job || p._ride || p.recruited || st.frozen) { left++; continue; }
       try {
         if (st.spawned && CBZ.npcLife.destroyCity) CBZ.npcLife.destroyCity(p);
         else if (CBZ.npcLife.release) { CBZ.npcLife.release(p, { state: "walk" }); occHome(p); }
@@ -5180,18 +5181,67 @@
     return true;
   };
 
+  function emptyRoadCar(x, z, model) {
+    // Both garage delivery and Continue start with no traffic driver.
+    const wasParked = bornParked;
+    bornParked = true;
+    try { return makeCar(x, z, 0, true, model, 0.2, null); }
+    finally { bornParked = wasParked; }
+  }
+
   // a car the player bought / pulled from a garage — owned, full value
   CBZ.citySpawnOwnedCar = function (x, z, modelName) {
     if (!CBZ.city || !CBZ.city.arena) return null;
     const econ = CBZ.cityEcon;
     const model = modelName && econ ? econ.carByName(modelName) : (econ ? econ.pickCar(true) : null);
-    // A returned title or garage car is parked, with no ambient driver.
-    const wasParked = bornParked;
-    let c;
-    bornParked = true;
-    try { c = makeCar(x, z, 0, true, model, 0.2, null); }
-    finally { bornParked = wasParked; }
+    const c = emptyRoadCar(x, z, model);
     c.stolen = false; c.ai = false; c.owned = true; c.baseV = 0; c.v = 0;
+    return c;
+  };
+
+  // A world fixture survives clearCars. Match its original parking spot,
+  // not just a common model or a respray. Never claim a crew or mission car.
+  function resumeRoadSource(model, owned, saved) {
+    const root = vehicleRoot(), home = saved?.home;
+    if (!root || !model || g.mode !== "city" || CBZ.net?.active || CBZ.net?.joining) return null;
+    for (const c of CBZ.cityCars) {
+      if (!c?._persist || c.model?.name !== model.name || c.model.unit !== model.unit || c._scrapped || c.dead || c.ai ||
+          c._arenaRoot && c._arenaRoot !== root || c.group?.parent !== root || c._netNid || c._netArmed ||
+          c._raceCar || c._cineLocked || c._navalMission || c._streetTitle || c._streetHandover ||
+          c._lockupRec || c._heldBy || c._carBomb || c._onFire || c._husk || c._exploded || c.engineHp <= 0 ||
+          c.npcDriver || c._crewIn || c.owned && !owned || c.stolen && owned) continue;
+      if (home && c._home && Math.hypot(c._home.x - home.x, c._home.z - home.z) < 0.1) return c;
+      if (model.single && (c.stolen || c.owned || c._propParked)) return c;
+      if (!home && c.player && (c.stolen || c.owned) && (saved?.color == null || c.color === saved.color)) return c;
+    }
+    return null;
+  }
+  CBZ.cityResumeRoadSource = resumeRoadSource;
+  CBZ.cityRestoreRoadCar = function (x, z, model, owned, saved) {
+    if (g.mode !== "city" || !vehicleRoot() || !model?.name || CBZ.net?.active || CBZ.net?.joining ||
+        !Number.isFinite(x) || !Number.isFinite(z)) return null;
+    let c = resumeRoadSource(model, owned, saved);
+    if (c) {
+      // The old player record has already been reset. Release its stale
+      // seat claim without running an exit animation or awarding title.
+      if (c.player && CBZ.player?.driving) return null;
+      wakeCar(c);
+      CBZ.carSeats?.releaseRef(c, CBZ.player);
+      c.player = false;
+      c.pos.x = c.group.position.x = x;
+      c.pos.z = c.group.position.z = z;
+    } else {
+      if (model.single && CBZ.cityCars.some(v => v?.model?.name === model.name && !v._scrapped)) return null;
+      c = emptyRoadCar(x, z, model);
+      // Parked loot and prior thefts are keyed to the original space.
+      const home = saved?.home;
+      if (Number.isFinite(home?.x) && Number.isFinite(home?.z)) c._home = { x: home.x, z: home.z };
+    }
+    // Resuming a hot car grants no title and emits no second theft.
+    c.stolen = !owned; c.owned = !!owned;
+    c.ai = false; c.road = null; c.baseV = c.v = c.vx = c.vz = 0;
+    c.locked = false; c._runaway = false; c._trafficStep = null;
+    showBoardingCar(c);
     return c;
   };
 
@@ -5313,7 +5363,7 @@
           return;
         }
         if (CBZ.cityNpcOffense) CBZ.cityNpcOffense(ped, 24, "carjacking");
-        if (job.victims.length && CBZ.cityCrime && !job.victimPlayer) CBZ.cityCrime(45, { x: car.pos.x, z: car.pos.z, type: "carjacking" });
+        if (job.victims.length && !job.victimPlayer) CBZ.cityTagWitnesses?.(car.pos.x, car.pos.z, 45, "carjacking", ped);
       },
     });
   };
@@ -5647,6 +5697,22 @@
   }
   function occJack(c, by, victims) {
     if (!c) return 0;
+    // A cash truck's crew belongs to its route. Pull the actual driver
+    // through his door, then let the escort respond through its own AI.
+    // Civilian panic can detach the driver early or freeze his partner.
+    if (c.armoredTruck && c.occ) {
+      const st = c.occ.seats.find(s => s.slot === "driver" && !s.gone);
+      const driver = st?.ped;
+      if (driver?.armoredGuard && !driver.dead) {
+        notePulledDriver(victims, driver);
+        driver._occLastReact = "fight";
+        occStepOut(c, st, { state: "walk", victim: true, fast: true, stumble: false });
+        c.occ.jacked = true; occStat.jacks++;
+        c._occJackX = c.pos.x; c._occJackZ = c.pos.z;
+        CBZ.cityArmored?.jacked?.(c, driver, by);
+        return 1;
+      }
+    }
     // a corpse at the wheel of a dead car: drag it out, nobody else reacts
     if (!occWanted(c) && !c.npcDriver && c.occ && occCorpseIn(c)) {
       let n = 0;
@@ -7446,6 +7512,10 @@
     wakeCar(car);
     slot = slot || "driver";
     const all = !!opts.all;
+    if (all && !opts.cop && by && slot === "driver" && car.armoredTruck && car.npcDriver?.armoredGuard && !car.npcDriver.dead) {
+      CBZ.cityJackNow(car, by, out);
+      return out;
+    }
     let driverOut = false;
     const seated = car.occ?.seats.find(st => st.slot === slot && st.ped?.dead);
     if (seated && occDragCorpse(car, seated)) driverOut = slot === "driver";
@@ -11139,16 +11209,32 @@
      form (src/frontier/far_forms.js: two hundred, all of them one draw) was already what stood at a kerb before a body was
      built. Now it takes over by its size on the screen: 65 m with the phone held sideways, up to 150 m upright or through a
      scope. Whoever has no far form, or a light bar on his roof, keeps his body as before. */
+  // Start the parked-car transition before its sleep radius even when a
+  // tall phone viewport would keep the road model visible beyond it.
+  let _parkFadeD2 = 0, _parkFadeFrame = -1;
+  function parkedFadeD2() {
+    if (_parkFadeFrame !== _vframe) {
+      _parkFadeFrame = _vframe;
+      const d = Math.max(60, Math.sqrt(CBZ.carSleepD2()) - 14);
+      _parkFadeD2 = d * d;
+    }
+    return _parkFadeD2;
+  }
+  CBZ.carParkFadeD2 = parkedFadeD2;
   let _bodyD2 = 1e9, _bodyF = -1;
   function bodyD2(c) {
-    const FF = CBZ.farForms; if (CBZ.deviceClass !== "phone" && !c._rush || !FF || !FF.can || !FF.can(c)) return 1e12;
+    const FF = CBZ.farForms, desktop = CBZ.deviceClass !== "phone" && !c._rush;
+    if (!FF || !FF.can || desktop && c.ai || !FF.can(c)) return 1e12;
+    const parked = sleepable(c);
+    if (desktop && !parked) return 1e12;
     if (_bodyF !== _vframe) {
       _bodyF = _vframe; const cam = CBZ.camera, ph = (window.innerHeight || 800) * ((cam && cam.zoom) || 1) / (2 * Math.tan(((cam && cam.fov) || 60) * Math.PI / 360));
       const d = Math.max(60, Math.min(150, 4.6 * ph / 24)); _bodyD2 = d * d;
     }
     // (his far form comes in over him and he goes when it is whole: far_forms.js. Till then he stays, a third farther at the most)
-    if (FF.full && (c._proxy || c.group && c.group.visible && !c._deferred) && !FF.full(c)) return _bodyD2 * 1.8;
-    return _bodyD2;
+    const reach = desktop ? parkedFadeD2() : parked ? Math.min(_bodyD2, parkedFadeD2()) : _bodyD2;
+    if (FF.full && (c._proxy || c.group && c.group.visible && !c._deferred) && !FF.full(c)) return reach * 1.8;
+    return reach;
   }
   CBZ.carBodyD2 = bodyD2;
   CBZ.carBodyBase = function (rush) { return _bodyF === -1 || !rush && CBZ.deviceClass !== "phone" ? 1e12 : _bodyD2; };

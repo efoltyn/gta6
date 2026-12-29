@@ -13,8 +13,8 @@
        sparks. Ramming it does almost nothing.
      • CREW THAT FIGHTS — an armored crew rides with it. The moment you
        open up on the truck (or crack it), the guards BAIL OUT and engage:
-       real cops spawned through citySpawnCop, so they shoot back, take
-       cover, and the wanted system treats this exactly like cop combat.
+       the two guards in the cab get out through their own doors, draw
+       their weapons and fight the robber.
      • YOU BLOW IT OPEN — the ONLY reliable way in is EXPLOSIVES. An RPG,
        a grenade, or a stuck C4 charge near the truck routes through the
        EXACT same cityExplosion chain everything else uses; we listen on
@@ -38,7 +38,7 @@
        theoretical max fully-loaded truck is cited near half a billion, but
        that's not a street-robbery figure — we cap the game haul at ~$2M).
    So: HAUL_MIN $260k, HAUL_MAX $1.5M typical; a rarer "FULL ROUTE" truck
-   rolls $1.6M–$2.0M and carries a bigger guard detail. Concrete, grounded.
+   rolls $1.6M–$2.0M and carries a better-armed escort. Concrete, grounded.
 
    PERF / SAFETY:
      • ONE truck alive at a time in Gang City, two in Frontier (one on a phone), spawned on a long cooldown only
@@ -47,8 +47,7 @@
        existing traffic AI drives it for free; we add only a handful of
        armored detail boxes + a beacon to its group (draw-call-cheap, all
        merged-adjacent shared material where possible).
-     • Guards are reused cop rigs (citySpawnCop) — no new ped system. They
-       only exist while a truck is being robbed, then despawn with the heat.
+     • The crew uses the ordinary passenger seats and pedestrian combat.
      • CITY-ONLY: every entry point gates on g.mode==="city"; jail and
        disaster-survival never run a line of this. Headless-guarded.
      • Wraps (cityDamageCar, cityExplosion) are additive: they call through
@@ -74,8 +73,6 @@
     ramShrug: 0.12,            // fraction of ram/crash damage taken
     blastToHull: 220,          // hull damage from one in-radius RPG/grenade/C4 blast (power 1)
     crackArmRange: 9,          // a blast within this of the truck couples into the hull
-    guardsBase: 2,             // crew that bails when you start a fight / crack it
-    guardsFull: 3,             // extra crew on a "full route" truck
     haulMin: 260000,           // realistic mid-route haul floor ($260k)
     haulMax: 1500000,          // typical robbed-truck ceiling ($1.5M)
     haulFullMin: 1600000,      // a rarer "FULL ROUTE" truck...
@@ -383,7 +380,7 @@
   }
   // ---- spawn ----------------------------------------------------------------
   function spawnTruck() {
-    if (trucks.length >= TUNE.maxAlive || g.mode !== "city" || !CBZ.city || !CBZ.city.arena) return;
+    if (CBZ.net?.noSim?.() || trucks.length >= TUNE.maxAlive || g.mode !== "city" || !CBZ.city || !CBZ.city.arena) return;
     if (!CBZ.cityMakeCar) return;
     const A = CBZ.city.arena, P = CBZ.player;
     if (!A.roads || !A.roads.length || !P) return;
@@ -448,31 +445,107 @@
     }
     c.armoredHaul = Math.round(c.armoredHaul / 1000) * 1000;
     if (TL && TL.declare) TL.declare(c, { name: "Agent Brinks truck", kind: "armored", point: "vault", amount: c.armoredHaul });
-    try { dressTruck(c.group); } catch (e) { console.error("[armored] undressed", e); }      // (a failure must not lose the truck)
+    CBZ.cityWhenCarBuilt(c, equipTruck);
     return c;
   }
 
-  // ---- guards: a crew bails out and fights when the truck is attacked/cracked --
-  function deployGuards(truck) {
-    if (!truck || truck.armoredGuardsOut || !CBZ.citySpawnCop) return;
-    truck.armoredGuardsOut = true;
-    const n = truck.fullRoute ? TUNE.guardsFull : TUNE.guardsBase;
-    const a = truck.heading, sx = Math.sin(a), sz = Math.cos(a);
-    for (let i = 0; i < n; i++) {
-      // drop them around the truck (one at each rear door, the rest flanking)
-      const off = i === 0 ? -2.6 : (i === 1 ? 2.4 : 0);
-      const side = i >= 2 ? (i % 2 ? 1.8 : -1.8) : ((i % 2) ? 1.2 : -1.2);
-      const gx = truck.pos.x + sx * off - sz * side;
-      const gz = truck.pos.z + sz * off + sx * side;
-      const guard = CBZ.citySpawnCop(gx, gz, false);   // armored-crew guard = a beat-cop rig
-      if (guard) {
-        guard.armoredGuard = true;
-        guard.hp = Math.max(guard.hp || 0, 130);       // a touch hardier than a beat cop
-        truck.armoredGuards.push(guard);
+  const cab = ["driver", "shotgun"];
+  function clearCab(c) {
+    CBZ.carOccupancyClear(c);
+    for (const slot of cab) CBZ.carSeats.release(c, slot);
+    c._crewIn = false;
+  }
+  function equipTruck(c) {
+    if (!c.armoredTruck || c._scrapped) return;
+    c.armor = 0.32;
+    dressTruck(c.group);
+    installCrew(c);
+  }
+  function installCrew(c) {
+    if (c.armoredGuardsOut || c.armoredGuards.length || c.player || c.stolen || !c._occFrame) return;
+    clearCab(c);
+    for (const slot of cab) {
+      const weapon = c.fullRoute && slot === "shotgun" ? "SMG" : "Pistol";
+      const p = CBZ.cityPostNpc(c.pos.x, c.pos.z, {
+        job: "security guard", archetype: "security", kind: "security", src: "armored:" + slot,
+        controlled: true, armed: true, weapon, allowVisibleSpawn: true,
+      });
+      if (p) {
+        p.armoredGuard = true; p.kind = "security";
+        p.armed = true; p.weapon = weapon; p.ammo = weapon === "SMG" ? 30 : 15;
+        p.maxHp = p.hp = 145; p.aggr = 0.85;
+        p._spawnHidden = false; p._hidT = 0; p.group.visible = true;
+      }
+      if (!p || !CBZ.carOccupancySeat(c, slot, p, { armed: true, spawned: true })) {
+        if (p) CBZ.cityUnpostNpc(p);
+        clearCab(c); c.armoredGuards.length = 0;
+        c._crewRetry = (g.elapsed || 0) + 1;
+        return;
+      }
+      c.armoredGuards.push(p);
+    }
+    c._crewIn = true;
+  }
+  // Retain the identities in the cab. A pull has already released the driver,
+  // while a hull strike can catch both guards still in their seats.
+  function attacked(t, by) {
+    if (!t?.armoredTruck || t.armoredGuards.includes(by)) return;
+    const player = by && (by === CBZ.player || by === CBZ.city.playerActor);
+    const target = player ? CBZ.city.playerActor : by;
+    if (!t.armoredGuardsOut) {
+      if (t._deferred) CBZ.cityMaterializeCar(t);
+      t.armoredGuardsOut = true; t._crewIn = false;
+      if (!t.player) { t.ai = false; t._trafficStep = null; t.baseV = t.v = t.vx = t.vz = 0; }
+      for (const p of t.armoredGuards) {
+        if (p._occCar === t && !p.dead) CBZ.carOccupantStepOut(t, p, { state: "walk", stumble: false, fast: true });
       }
     }
-    // armed crew engaging IS a reported armed robbery in progress — light it up
-    spikeHeat(truck);
+    if (!target) return;
+    t.armoredAggroed = true;
+    for (const p of t.armoredGuards) {
+      if (p.dead || p.hp <= 0 || p.inCar || p.cuffed || p.restraint || p.ko > 0 || p.surrender || !p.armed) continue;
+      p._holstered = p._gunLowered = p._gunHidden = false;
+      p.rage = target; p.alarmed = Math.max(p.alarmed || 0, 8);
+      CBZ.syncActorWeapon?.(p);
+    }
+    if (player && (!t._reported || t.armoredCracked && t._reported < 4)) {
+      t._reported = t.armoredCracked ? 4 : 3;
+      spikeHeat(t);
+    }
+  }
+  function jacked(t, driver, by) {
+    if (t.armoredGuards?.includes(driver)) attacked(t, by || CBZ.player);
+  }
+
+  // A route's cash belongs to this vehicle. Continue must never roll another
+  // route, replace a missing guard or spill the same load a second time.
+  function snapshot(t) {
+    if (!t?.armoredTruck || !t._tillSpec) return;
+    return { full: !!t.fullRoute, hull: t.armoredHull, haul: t.armoredHaul,
+      balance: CBZ.cityTill.holds(t, {}).amount, cracked: !!t.armoredCracked };
+  }
+  function restore(t, rec) {
+    if (!rec || t.model?.name !== TRUCK_MODEL.name || !t.stolen) return;
+    if (live(t)) return; // a retained vehicle already owns its ledger
+    // A guest return is created through the generic traffic constructor.
+    // Clear its placeholder driver before anyone can jack it a second time.
+    if (!t.player) t._left = "all";
+    t.armoredTruck = true; t.fullRoute = !!rec.full;
+    t.armoredGuards = []; t.armoredGuardsOut = t.armoredAggroed = true;
+    t.armoredCracked = !!rec.cracked; t._reported = t.armoredCracked ? 4 : 3;
+    const hp = TUNE.hullHp * (t.fullRoute ? 1.25 : 1);
+    t.armoredHull = Math.min(hp, Math.max(0, Number.isFinite(rec.hull) ? rec.hull : hp));
+    t.armoredHaul = Math.min(TUNE.haulFullMax * 2, Math.max(0, rec.haul | 0));
+    const amount = Math.min(t.armoredHaul, Math.max(0, rec.balance | 0));
+    CBZ.cityTill.declare(t, { name: "Agent Brinks truck", kind: "armored", point: "vault", amount });
+    trucks.push(t);
+    CBZ.cityWhenCarBuilt(t, function (c) {
+      if (!c.armoredTruck) return;
+      if (!c.player) clearCab(c);
+      equipTruck(c);
+      if (c.armoredCracked) openBack(c, false);
+      else if (c.armoredHull < hp) sprung(c, 1 - c.armoredHull / hp);
+    });
   }
 
   // ---- the heat spike: armed robbery of an armored truck ----------------------
@@ -487,12 +560,11 @@
   }
 
   // ---- CRACK: enough explosive damage, and the back of it is open -------------
-  function crackTruck(truck) {
+  function crackTruck(truck, actor) {
     if (!truck || truck.armoredCracked || g.mode !== "city") return;
     truck.armoredCracked = true;
     if (CBZ.cityEngineWear) CBZ.cityEngineWear(truck, 1e4);      // it rolls to a stop and smokes (not a fire: there is a man at the back of it)
-    deployGuards(truck);                       // any guards not already out pile out now (also spikes heat)
-    spikeHeat(truck);                          // ensure a 4★ armed-robbery spike even if guards were already out
+    attacked(truck, actor);
     if (CBZ.sfx) CBZ.sfx("explosion");
     const t = truck;
     if (t._deferred && CBZ.cityWhenCarBuilt) CBZ.cityWhenCarBuilt(t, function () { openBack(t, false); });      // (no body yet, a phone: it stands open from the moment it has one)
@@ -577,12 +649,15 @@
   function dropTruck(t) {
     // the wreck itself rejoins the normal car lifecycle; we just release our handle and dressing reference
     const i = trucks.indexOf(t); if (i < 0) return;
+    if (t._crewIn || t.armoredGuards.some(p => p._occCar === t)) clearCab(t);
     t.armoredTruck = false;         // stop the damage wrap from treating it special once spent
     trucks.splice(i, 1);
   }
   function fullReset() {
     for (const t of trucks.slice()) dropTruck(t);
     for (const b of backs.slice()) shutBooks(b);
+    spent.length = 0;
+    _lastElapsed = g.elapsed || 0;
     nextSpawnT = TUNE.firstDelay;
   }
 
@@ -609,9 +684,8 @@
       // (cityExplosion → hitHull), so cracking only ever happens via a blast.
       if (live(car) && !car.armoredCracked) {
         // a bullet or a ram on the hull: the crew notices and bails out.
-        if (opts && opts.byPlayer && !car.armoredAggroed) {
-          car.armoredAggroed = true;
-          deployGuards(car);
+        if (amount > 0 && !car.armoredGuardsOut && (opts?.byPlayer || opts?.shooter)) {
+          attacked(car, opts.byPlayer ? CBZ.player : opts.shooter);
         }
         const ram = !opts || (!opts.point && !opts.crumple);   // crash path passes no point
         const scaled = amount * (ram ? TUNE.ramShrug : TUNE.bulletShrug);
@@ -629,9 +703,12 @@
     if (!car || car.armoredCracked) return;
     if (byPlayer) car._burnByPlayer = true;
     car.armoredHull -= dmg;
-    if (!car.armoredAggroed) { car.armoredAggroed = true; deployGuards(car); }
-    if (car.armoredHull <= 0) crackTruck(car);
-    else sprung(car, 1 - car.armoredHull / (TUNE.hullHp * (car.fullRoute ? 1.25 : 1)));
+    const actor = byPlayer ? CBZ.player : null;
+    if (car.armoredHull <= 0) crackTruck(car, actor);
+    else {
+      if (!car.armoredGuardsOut) attacked(car, actor);
+      sprung(car, 1 - car.armoredHull / (TUNE.hullHp * (car.fullRoute ? 1.25 : 1)));
+    }
   }
   // it held, but its doors no longer meet: how far says how much more it will take
   function sprung(car, k) {
@@ -687,7 +764,11 @@
 
   // opened ones nobody waits for any more: the wreck is fetched once he is far away
   const spent = [];
-  const away = function (p) { const P = CBZ.player; return !!P && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) > TUNE.despawnFar; };
+  const away = function (p) {
+    const P = CBZ.player;
+    return !!P && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) > TUNE.despawnFar &&
+      !CBZ.netFaces?.(p.x, p.z, TUNE.despawnFar);
+  };
   // ---- per-frame manager ----------------------------------------------------
   CBZ.onUpdate(54.3, function (dt) {
     // fresh-run / hot-reload rewind detection (same trick explosives.js uses)
@@ -732,18 +813,10 @@
         if (dress && dress.userData.beacon) {
           dress.userData.beacon.visible = (((g.elapsed || 0) * 2.2) % 1) < 0.55;
         }
-        // Guards only spawn on attack/crack (deployGuards), so a normally-driving
-        // truck strands no escort. Once they're out they're real cops and the
-        // police AI fully owns them — we keep only a reference list for cleanup.
-        // an untouched truck that has driven far away from the player is culled so
-        // a missed score doesn't leave a stale handle forever.
-        const P = CBZ.player;
-        if (P && !t.armoredAggroed && !t.armoredCracked &&
-            Math.hypot(t.pos.x - P.pos.x, t.pos.z - P.pos.z) > TUNE.despawnFar) {
-          // remove it cleanly from the car system
-          if (t.group && t.group.parent) t.group.parent.remove(t.group);
-          const idx = CBZ.cityCars.indexOf(t); if (idx >= 0) CBZ.cityCars.splice(idx, 1);
+        if (t._crewRetry && t._crewRetry <= el) { t._crewRetry = 0; installCrew(t); }
+        if (!t.player && !t.stolen && !t._heldBy && !t.armoredCracked && away(t.pos)) {
           dropTruck(t);
+          CBZ.cityScrapCar(t);
         }
       }
     }
@@ -755,8 +828,8 @@
     // the nearest of them to whoever is asked about (the player, when nobody is)
     truck: function (p) { p = p || CBZ.player && CBZ.player.pos; let b = null, bd = 1e18; for (const t of trucks) { const d = p ? Math.hypot(t.pos.x - p.x, t.pos.z - p.z) : 0; if (d < bd) { bd = d; b = t; } } return b; },
     trucks: function () { return trucks.slice(); },
-    spawn: spawnTruck,
-    make: makeTruck, open: openBack, crack: function (t) { crackTruck(t || CBZ.cityArmored.truck()); },
+    spawn: spawnTruck, model: TRUCK_MODEL, snapshot, restore, reset: fullReset,
+    make: makeTruck, open: openBack, attacked, jacked, crack: function (t, actor = CBZ.player) { crackTruck(t || CBZ.cityArmored.truck(), actor); },
     back: function (t) { return t ? backOf(t) : backs[backs.length - 1] || null; }, take: loadFrom,
     active: function () { return trucks.length > 0; },
     _tune: TUNE,

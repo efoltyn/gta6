@@ -230,7 +230,7 @@
       }F.finishPaint(f,M,{});F.board?.(A,"VANE ROCK",3,.42,s.x+6,F.height(s.x+6,s.z)+1.5,s.z,Math.PI,"#d6d8d2","#2b2f31");}
     // ---- what the wind leaves standing
     const low=[],firs=[];for(let i=0;i<130;i++){const a=H(i,1,71)*6.2832,r=Math.sqrt(H(i,2,72)),x=X+Math.cos(a)*r*P.size[0]*.9,z=Z+Math.sin(a)*r*P.size[1]*.9,u=x-X,v=z-Z;if(F.vaneShore(x,z)<5||Math.abs(u-10)<16&&Math.abs(v+6)<17||u>-6&&u<39&&v>10&&v<48||u>30&&Math.abs(v)<12||Math.hypot(u+50,v-4)<9||u>20&&u<40&&v<-14)continue;low.push({x,z,y:F.height(x,z),h:.7+.8*H(i,3,73),tint:.9});}
-    for(const [x,z] of [[-20,30],[-26,34],[-14,37],[2,-30],[-6,-34],[8,-37]])firs.push({x:X+x,z:Z+z,y:F.height(X+x,Z+z),h:5+2.5*H(x,z,74),tint:.8});F.grow?.(A.root,"sage",low.filter((_,i)=>i%3));F.grow?.(A.root,"bloom",low.filter((_,i)=>i%3===0).map(p=>Object.assign(p,{h:.5})));F.grow?.(A.root,"fir",firs);
+    for(const [x,z] of [[-20,30],[-26,34],[-14,37],[2,-30],[-6,-34],[8,-37]])firs.push({x:X+x,z:Z+z,y:F.height(X+x,Z+z),h:5+2.5*H(x,z,74),tint:.8});F.grow?.(A.root,"sage",low.filter((_,i)=>i%3));F.grow?.(A.root,"fir",firs);
     if(C.markCollidersDirty)C.markCollidersDirty();
     if(F.vaneLife)F.vaneLife(S);
     return S;

@@ -12,7 +12,7 @@
   const PI=Math.PI;
   // [map X, ground / altitude, map Z, local yaw, game day phase].
   const maps={
-    'dust-run':[2404,null,1198,-2.68,.426],
+    'dust-run':[2404,null,1198,-2.68,.449],
     'red-line':[2413,null,554,-1.02,.207],
     'the-detail':[770,.30,-923,0,.21],
     lockdown:[150,null,501,2.95,.34],
@@ -47,7 +47,7 @@
   // The regular camera is solved at order 50. Publish our lens before
   // frustum culling, streaming and shadows, as well as for the final draw.
   if(!rig.bound){
-    C.onAlways(50.01,()=>rig.frame?.());
+    C.onAlwaysSorted(50.01,()=>rig.frame?.());
     rig.bound=true;
   }
   const sea=(x,z)=>C.citySeaHeightAt(x,z);
@@ -61,7 +61,7 @@
     const R=C.renderer, camera=C.camera;
     const prev=rig.last;
     const newSite=!prev||Math.hypot(prev.x-x,prev.z-z)>40;
-    const group=new T.Group(),free=[];
+    const group=new T.Group(),free=[],tracks=[];
     const turn=yaw==='open'?-Math.atan2(opts.at[0]-opts.eye[0],opts.at[2]-opts.eye[2]):yaw;
     const alt=()=>y==='sea'?sea(x,z):y??C.floorAt(x,z);
     const rotate=v=>v.applyAxisAngle(new V(0,1,0),turn);
@@ -95,8 +95,9 @@
         if(i%6===5)await wait(12);
       }
     }
+    const repeatFlight=name==='fox-two'&&prev?.name===name&&rig.flares;
     const frozen=blast&&rig.burst||glass&&rig.glass;
-    await step(opts.frames??(frozen?0:newSite?22:7));
+    await step(repeatFlight?1:opts.frames??(frozen?0:newSite?22:7));
     if(blast&&!rig.burst){
       C.strategicNukeDetonate(150,495,{byPlayer:false});
       await step(97);
@@ -113,15 +114,62 @@
     if(newSite)C.streamEnsurePoint?.(x,z,110,480);
     pin.y=alt();
     position();
-    C.skySync?.();
-    const sky=C.skyDome?.parent;
-    if(sky?.position&&sky!==C.scene){sky.position.copy(camera.position);sky.updateMatrixWorld();}
-    const coast=C.shoreCurrent?.();
-    coast?.tick?.(camera.position.x,camera.position.z,1.6);
-    coast?.strip?.tick?.(camera.position.x,camera.position.z);
-    C.waterDriveCommonUniforms?.(C.citySeaUniforms);
+    function syncSky(){
+      C.skySync?.();
+      const sky=C.skyDome?.parent;
+      if(sky?.position&&sky!==C.scene){sky.position.copy(camera.position);sky.updateMatrixWorld();}
+      const coast=C.shoreCurrent?.();
+      coast?.tick?.(camera.position.x,camera.position.z,1.6);
+      coast?.strip?.tick?.(camera.position.x,camera.position.z);
+      C.waterDriveCommonUniforms?.(C.citySeaUniforms);
+    }
+    // Simulate the approach in world space, through the helm's own wake
+    // path. The field, breaking foam and ballistic spray advance together.
+    async function runIn(){
+      C.waterWakeReset();
+      const dt=1/30;
+      for(let i=68;i>=0;i--){
+        position();
+        for(const boat of tracks){
+          const back=i*dt*boat.v;
+          boat.pos.set(boat.end.x-back*Math.sin(boat.heading),0,boat.end.z-back*Math.cos(boat.heading));
+          if(!C.waterWakeFor(boat,dt))throw Error('Wake disabled');
+        }
+        C.stepSim(dt);
+        if(i%6===0)await wait(8);
+      }
+      pin.y=alt();
+      for(const boat of tracks){
+        const p=boat.model.position;
+        p.y=ground(p.x,p.z);
+      }
+      position();
+      syncSky();
+      const fx=C.waterFxAudit();
+      if(!fx.field?.gain||!fx.field.tracks||fx.field.failed) throw Error('Missing hull tracks '+JSON.stringify(fx));
+      return fx;
+    }
+    syncSky();
     let seed=opts.seed||1452;
     const s={C,T,opts,free,camera,actor:A.actor,surface:ground,scene:group,
+      countermeasures(model){
+        if(repeatFlight)return;
+        // Fly in to this frame and let the game's flare and smoke systems
+        // integrate the burst with the same gravity and drag as the seeker.
+        const v=rotate(new V(0,0,128).applyQuaternion(model.quaternion));
+        const start=rotate(model.position.clone()).add(pin).addScaledVector(v,-.29);
+        C.airFight.flares(model,...start.toArray(),...v.toArray());
+        for(let i=0;i<15;i++){position();C.stepSim(.29/15);}
+        position();syncSky();
+        rig.flares=true;
+      },
+      sail(model,key,throttle){
+        const spec=C.marineHulls.spec(key);
+        const v=spec.cruiseMs*throttle;
+        const planing=spec.canPlane?Math.max(0,Math.min(1,(v/spec.planeMs-.75)/.85)):0;
+        tracks.push({model,end:rotate(model.position.clone()).add(pin),pos:new V(),heading:turn+model.rotation.y,
+          v,_throttle:throttle,_planing:planing,_hullSpec:spec});
+      },
       bed(a,b){const p=rotate(new V(a,0,b));return C.frontier.bedY(x+p.x,z+p.z)-pin.y;},
       rand:()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296),
       add(o,x=0,y=0,z=0,yaw=0,scale=1){
@@ -141,6 +189,20 @@
       Math.random=s.rand;
       if(!opts.empty)await shot.build(s);
       Math.random=old;
+      if(tracks.length){
+        // Airframes choose their cabin and exterior from world distance
+        // during the run-in. Establish the location before those ticks.
+        group.position.copy(pin);group.rotation.y=turn;group.updateMatrixWorld(true);
+        R.setPixelRatio(1);R.setSize(w,h,false);
+        for(const boat of tracks)boat._trim=-boat.model.rotation.x;
+        rig.wake=await runIn();
+        if(!rig.wake.field.foamSum){
+          // The first field after a long camera move may still be compiling.
+          await step(30);
+          rig.wake=await runIn();
+          if(!rig.wake.field.foamSum)throw Error('Missing surface wake');
+        }
+      }
       group.traverse(o=>{if(o.isLight)o.visible=false; if(o.isMesh&&!o.material?.transparent){o.castShadow=true;o.receiveShadow=true;}});
       group.position.copy(pin);group.rotation.y=turn;
       C.scene.add(group);group.updateMatrixWorld(true);
@@ -151,7 +213,7 @@
       const calls=R.info.render.calls,tris=R.info.render.triangles;
       const image=R.domElement.toDataURL('image/'+format,format==='webp'?.85:.92);
       rig.last={name,x,y:pin.y,z,turn,phase};
-      return {image,calls,tris,errors:R.getContext().getError(),bytes:Math.round(image.length*.75),site:rig.last};
+      return {image,calls,tris,...(tracks.length&&{drops:rig.wake.drops,foam:rig.wake.field.foamSum}),errors:R.getContext().getError(),bytes:Math.round(image.length*.75),site:rig.last};
     }finally{
       Math.random=old;group.removeFromParent();
       if(player)player.visible=visible;

@@ -52,17 +52,64 @@
       const [z,b,t,w,q]=P[i-1],[Z,B,T,W,Q]=P[i],up=+face[2*i-2],top=+face[2*i-1];
       for(const s of [1,-1]){
         const lo=[[s*w,y0,z],[s*W,y0,Z],[s*W,B,Z],[s*w,b,z]],hi=[[s*w,b,z],[s*W,B,Z],[s*Q,T,Z],[s*q,t,z]];if(s>0){lo.reverse();hi.reverse();}
-        quad(...lo,1);if(t-b>.02||T-B>.02||w-q>.02)quad(...hi,t-b>.05||T-B>.05?up:1);
+        quad(...lo,1);quad(...hi,t-b>.05||T-B>.05?up:1);
       }
       quad([q,t,z],[-q,t,z],[-Q,T,Z],[Q,T,Z],top);
     }
-    // nose and tail, and the lamps in them
-    for(const [p,s] of [[P[0],-1],[P[P.length-1],1]]){const [z,b,t,w,q]=p,a=[[-w,y0,z],[w,y0,z],[q,t,z],[-q,t,z]];if(s<0)a.reverse();quad(...a,1);
-      const L=Math.min(t-.06,.92),e=z+s*.012;for(const o of [1,-1]){const x0=o*w*.92,x1=o*w*.56,m=[[Math.min(x0,x1),L-.15,e],[Math.max(x0,x1),L-.15,e],[Math.max(x0,x1),L,e],[Math.min(x0,x1),L,e]];if(s<0)m.reverse();quad(...m,s>0?3:4);}}
-    // the dark sill, wheel to wheel
-    const mid=P[P.length>>1][3];{const a=wh[0]/100+wh[1]/100,b=wh[2]/100-wh[3]/100;for(const s of [1,-1]){const q=[[s*(mid+.008),y0,a],[s*(mid+.008),y0,b],[s*(mid+.008),y0+.11,b],[s*(mid+.008),y0+.11,a]];if(s>0)q.reverse();quad(...q,7);}}
-    // the wheels: an octagon a side, a rim in it
-    for(let i=0;i<4;i+=2)for(const s of [1,-1])for(const [k,R,x] of [[5,wh[i+1]/100,mid+.012],[6,wh[i+1]/190,mid+.024]]){const zc=wh[i]/100,yc=wh[i+1]/100,pt=a=>[s*x,yc+R*Math.sin(a),zc+R*Math.cos(a)];for(let j=1;j<7;j++){const A=pt(0),B=pt(j*.7854),D=pt((j+1)*.7854);f.push(...A,...(s>0?D:B),...(s>0?B:D),s,0,0,k);}}
+    // The last station can be a badge, a hitch or the tip of a splitter.
+    // Seat the lenses on the broad fascia just behind it, following the taper.
+    const mid=P[P.length>>1][3];
+    for(const s of [-1,1]){
+      const stations=s>0?P.slice().reverse():P;
+      const [z,,t,w]=stations[0],cap=[[-w,y0,z],[w,y0,z],[w,t,z],[-w,t,z]];
+      if(s<0)cap.reverse();
+      quad(...cap,1);
+      const shoulder=stations.find(p=>p[3]>=mid*.86&&p[2]>=y0+.4)||stations[1];
+      const width=Math.min(mid,shoulder[3]),high=Math.min(shoulder[2]-.035,y0+.72);
+      // Project each panel centre onto the actual shell from its own end.
+      // Keep the slopes of that triangle, bounded at steeply swept corners.
+      const end=f.length;
+      const panel=(l,r,lo,hi,k)=>{
+        const x=(l+r)/2,y=(lo+hi)/2;
+        let depth=-Infinity,dx=0,dy=0;
+        for(let i=0;i<end;i+=13){
+          if(f[i+11]*s<=0)continue;
+          const ax=f[i+3]-f[i],ay=f[i+4]-f[i+1],bx=f[i+6]-f[i],by=f[i+7]-f[i+1];
+          const X=x-f[i],Y=y-f[i+1],inv=1/(ax*by-ay*bx);
+          const a=(X*by-Y*bx)*inv,b=(Y*ax-X*ay)*inv;
+          if(a<0||b<0||a+b>1)continue;
+          const at=s*(f[i+2]+a*(f[i+5]-f[i+2])+b*(f[i+8]-f[i+2]));
+          if(at>depth){depth=at;dx=-f[i+9]/f[i+11];dy=-f[i+10]/f[i+11];}
+        }
+        if(!Number.isFinite(depth))return;
+        if(k===7)dy=0; // keep the lower intake upright, even under a sloping bonnet
+        const corner=(X,Y)=>[X,Y,s*(depth+.018)+Math.max(-.10,Math.min(.10,dx*(X-x)+dy*(Y-y)))];
+        const a=[corner(l,lo),corner(r,lo),corner(r,hi),corner(l,hi)];
+        if(s<0)a.reverse();
+        quad(...a,k);
+      };
+      for(const u of [-1,1])panel(width*(u*.72-.17),width*(u*.72+.17),high-.13,high,s>0?3:4);
+      panel(-width*.42,width*.42,y0+.055,Math.min(y0+.235,high-.105),7);
+    }
+    // Edge-on wheels need a real contact patch from both directions. Trade
+    // four subpixel rim triangles per sidewall for the two tread surfaces.
+    for(let i=0;i<4;i+=2)for(const s of [1,-1]){
+      const z=wh[i]/100,r=wh[i+1]/100,x=s*(mid+.012),a=x-s*Math.min(.29,r*.63);
+      const pt=j=>[x,r+r*Math.sin(j*Math.PI/4),z+r*Math.cos(j*Math.PI/4)];
+      for(let j=1;j<7;j++){
+        const A=pt(0),B=pt(j),D=pt(j+1);
+        f.push(...A,...(s>0?D:B),...(s>0?B:D),s,0,0,5);
+      }
+      const u=x+s*.012,h=r*.41;
+      const rim=[[u,r-h,z-h],[u,r+h,z-h],[u,r+h,z+h],[u,r-h,z+h]];
+      if(s<0)rim.reverse();
+      quad(...rim,6);
+      for(const d of [-1,1]){
+        const tread=[[a,0,z],[x,0,z],[x,r,z+d*r],[a,r,z+d*r]];
+        if(s!==d)tread.reverse();
+        quad(...tread,5);
+      }
+    }
     f=Float32Array.from(f);FORMS.set(r,f);return f;
   }
   // ---- the one draw: every shape a row of this texture, every corner a texel (where it is; which way it faces and what it is made of)
@@ -99,11 +146,11 @@
     m.onBeforeCompile=s=>{s.uniforms.uShape={value:SH};s.uniforms.uGlow=GLOW;
       s.vertexShader="attribute float aCorner,aSoft;attribute vec4 aCar;uniform highp sampler2D uShape;uniform float uGlow;varying vec3 vCar,vLamp;varying float vSoft;\n"+s.vertexShader
         .replace("#include <beginnormal_vertex>","float cl=step(127.5,aCar.w);vec4 cs=texelFetch(uShape,ivec2(int(aCorner+.5),int(aCar.w-cl*128.+.5)),0);float ck=floor(cs.w/2097152.),cn=cs.w-ck*2097152.;vec3 objectNormal=vec3(floor(cn/16384.),floor(mod(cn,16384.)/128.),mod(cn,128.))/63.5-1.;\n"
-          +"vec3 p=aCar.rgb/255.;p*=p;int ci=int(ck+.5);vCar="+[1,2,3,4,5,6].map((k,i)=>"ci<="+k+"?"+pal[i]+":").join("")+pal[6]+";vLamp=ci==3?vec3(2.4,2.2,1.8)*uGlow*cl:ci==4?vec3(1.5,.12,.08)*uGlow*cl:vec3(0.);")
+          +"vec3 p=aCar.rgb/255.;p*=p;int ci=int(ck+.5);vCar="+[1,2,3,4,5,6].map((k,i)=>"ci<="+k+"?"+pal[i]+":").join("")+pal[6]+";vCar*=.62+.38*clamp(cs.y,0.,1.);vLamp=ci==3?vec3(2.4,2.2,1.8)*uGlow*cl:ci==4?vec3(1.5,.12,.08)*uGlow*cl:vec3(0.);")
         .replace("#include <begin_vertex>","vec3 transformed=cs.xyz;vSoft=aSoft;")
         .replace("#include <project_vertex>","#include <project_vertex>\n{vec4 cq=projectionMatrix*vec4(mvPosition.xy,min(mvPosition.z+.35,-.2),1.);gl_Position.z=cq.z/cq.w*gl_Position.w;}");
       s.fragmentShader="varying vec3 vCar,vLamp;varying float vSoft;\n"+C.SIGHT_DITHER_GLSL+s.fragmentShader.replace("#include <clipping_planes_fragment>","#include <clipping_planes_fragment>\nif(vSoft<.999&&cbzDither(gl_FragCoord.xy)>=vSoft)discard;").replace("#include <color_fragment>","diffuseColor.rgb=vCar;").replace("#include <emissivemap_fragment>","totalEmissiveRadiance+=vLamp;");};
-    m.customProgramCacheKey=()=>"far-cars-4";
+    m.customProgramCacheKey=()=>"far-cars-5";
     M=new THREE.InstancedMesh(G,m,PLACES);M.instanceMatrix.setUsage(THREE.DynamicDrawUsage);M.name="cars down the road";M.frustumCulled=false;M.matrixAutoUpdate=false;M.userData.dynamic=true;M.count=0;M.visible=false;M.raycast=()=>{};root.add(M);M.matrixWorld.copy(root.matrixWorld);   // (the country may stand shifted: jail.js)
     return M;
   }
@@ -112,6 +159,7 @@
     const L=C.cityCars,X=C.netCarNotes||NONE,cam=C.camera;if(!L)return;mesh(root);      // (and the host's cars: net/networld.js)
     if((_ffFrame&1)&&_carsAllFar&&M.parent===root)return;
     pass++;shown=held=0;IN.length=OUT.length=0;let allFar=true;const top=TWO(4.6),far=Math.min(V.far+14,V.airborne?top:900),far2=far*far-(V.airborne?V.y*V.y:0),up=V.airborne?V.y*V.y:0,R2=C.carBodyBase?C.carBodyBase():1e12,Q2=C.carBodyBase?C.carBodyBase(true):1e12,cy=cam.position.y;      // (by the air, not over the ground)
+    const parked=C.carParkFadeD2?C.carParkFadeD2():1e12;
     pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);const e=pv.elements,px=cam.projectionMatrix.elements[0],py=cam.projectionMatrix.elements[5];
     for(let i=0,nL=L.length,n=nL+X.length;i<n;i++){
       const c=i<nL?L[i]:X[i-nL],G=c&&c.group;if(!G)continue;if(c.dead||c.player||!G.parent){c._farK=0;continue;}
@@ -121,7 +169,10 @@
         // two opaque cars drawn indefinitely at the same kerb. A small eye movement
         // then traded patches of the bonnet between the two different surfaces.
         // vehicles.js keeps the body through the fade and owns the wake hysteresis.
-        const d3=d2+(p.y-cy)*(p.y-cy);to=d3>(c._rush?Q2:R2)&&can(c)?1:0;if(!to&&!(c._farK>0))continue;
+        const d3=d2+(p.y-cy)*(p.y-cy),limit=c._rush?Q2:R2;
+        const past=d3>limit||d3>parked&&C.cityCarSleepable?.(c);
+        to=past&&can(c)?1:0;
+        if(!to&&!(c._farK>0))continue;
       }
       if(d2>far2||!c._deferred&&!body&&d2<2500){c._farK=0;continue;}      // (one that has its body and is hidden close by, is hidden)
       if(d2<=14400||body)allFar=false;
@@ -138,7 +189,10 @@
     for(let i=0,o=0,k=0;i<IN.length;i++,o+=16,k+=4){
       const c=IN[i],G=c.group,h=G.userData.paintHex!=null?G.userData.paintHex:c.color!=null?c.color:0x808890,t=T;c._farPass=pass;t.compose(G.position,G.quaternion,ONE);const a=t.elements;
       for(let j=0;j<16;j++){const v=Math.fround(a[j]);if(I[o+j]!==v){I[o+j]=v;moved=true;}}
-      const s=Math.fround(c._farK*(V.airborne?Math.max(0,Math.min(1,4*(1-Math.sqrt(c._farD+up)/top))):1));if(S[i]!==s){S[i]=s;soft=true;}
+      // Ease the same opaque dither in both directions. The two end
+      // frames change by less than one 4x4 dither cell at 30 Hz.
+      const fade=c._farK;
+      const s=Math.fround(fade*fade*(3-2*fade)*(V.airborne?Math.max(0,Math.min(1,4*(1-Math.sqrt(c._farD+up)/top))):1));if(S[i]!==s){S[i]=s;soft=true;}
       let P=tint.get(h);
       if(!P){hex.setHex(h);tint.set(h,P=[hex.r,hex.g,hex.b].map(v=>Math.round(Math.sqrt(Math.min(1,v))*255)));}
       const r=c._farRow+(night&&c.ai&&!c.lightsOff&&!c._propParked&&!c.abandoned?128:0);if(Q[k]!==P[0]||Q[k+1]!==P[1]||Q[k+2]!==P[2]||Q[k+3]!==r){Q[k]=P[0];Q[k+1]=P[1];Q[k+2]=P[2];Q[k+3]=r;painted=true;}

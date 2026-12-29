@@ -145,13 +145,13 @@
     if (o) {
       if (o.kind === "player") return "player";
       if (o.ref && !o.ref.dead && o.ref !== P()) return o.ref;
-      if (o.ambient) return o.ambient.ped || "ambient";
+      if (o.ambient) return o.ambient.ped || (car.armoredTruck ? null : "ambient");
     }
     if (seatId === "driver" && car.npcDriver && !car.npcDriver.dead) return car.npcDriver;
     if (car.occ && car.occ.seats) {
       for (let i = 0; i < car.occ.seats.length; i++) {
         const st = car.occ.seats[i];
-        if (st.slot === seatId && !st.gone && (car.ai || car.npcDriver) && !car.player) return st.ped || "ambient";
+        if (st.slot === seatId && !st.gone && (car.ai || car.npcDriver) && !car.player) return st.ped || (car.armoredTruck ? null : "ambient");
       }
     }
     return null;
@@ -517,7 +517,9 @@
         if (ap && occ && occ !== "player" && Math.hypot(ap.x - c.pos.x, ap.z - c.pos.z) < K.DECIDE_R + 1.2) {
           const d = typeof occ === "object" ? occ : null;
           const T = d && CBZ.cityTraits ? CBZ.cityTraits(d) : null;
-          job.answer = PO.driverAnswer({
+          // A stopped armored crew holds the truck while the driver
+          // contests the door. His nerve is not a civilian escape roll.
+          job.answer = c.armoredTruck && d?.armoredGuard ? "hold" : PO.driverAnswer({
             fleeing: c.pullover === 4 || ((c.npcWanted | 0) >= 1 && !!c.npcDriver) || !!(d && (d.npcWanted | 0) >= 1),
             cop: job.cop, armed: !!(a.armed || (job.byPlayer && CBZ.cityHasGun && CBZ.cityHasGun())),
             nerve: T ? T.nerve : (d && d.aggr != null ? d.aggr : 0.4),

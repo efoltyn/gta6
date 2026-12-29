@@ -1020,18 +1020,24 @@
   };
   RP.crew = function (u) {
     const seats = u.seats || [], F = this.figs || {};
-    let pax = 0;
+    let pax = 0, seatIndex = 0;
     const has = this._has;
     for (const k in has) has[k] = false;
     for (let i = 0; i < seats.length; i++) {
       const s = seats[i], on = !!(s.man || s.implicit);
-      if (!s.crew) { if (on) pax++; continue; }
+      if (!s.crew) {
+        // Riders keep their own side of the vehicle when a neighbour leaves.
+        if (F.passenger && F.passenger[seatIndex]) F.passenger[seatIndex].visible = on;
+        seatIndex++;
+        if (on) pax++;
+        continue;
+      }
       if (on) has[s.seat] = true;
     }
     const engaged = !!(u.tgt && !u.tgt.dead && u.sees);
     for (const k in F) {
       const f = F[k];
-      if (k === "passenger") { for (let i = 0; i < f.length; i++) f[i].visible = i < pax; continue; }
+      if (k === "passenger") { for (let i = seatIndex; i < f.length; i++) f[i].visible = false; continue; }
       if (f) f.visible = !!has[k];
     }
     if (this.troops) this.troops.im.count = Math.min(this.troops.max, pax);

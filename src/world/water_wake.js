@@ -166,6 +166,12 @@
         "  float dl = length(d);",
         "  vAng = dl > 1e-5 ? atan(d.y, d.x) : 0.0;",
         "  float px = aSize * uPix / max(0.35, -mv.z);",
+        // Millimetre-scale spray crossing the lens falls out of focus.
+        // Spread the highlight and conserve its energy as it softens.
+        "  float blur = aKind > 0.5 ? 0.0 : 1.0 - smoothstep(0.4, 4.5, -mv.z);",
+        "  float spread = 1.0 + 1.65 * blur;",
+        "  vAlpha *= (1.0 - blur) / (spread * spread);",
+        "  px *= spread;",
         "  vStretch = aKind > 0.5 ? 1.0 : clamp(1.0 + dl * uHalfH / max(1.0, px), 1.0, 3.0);",
         // a drop smaller than the pixel floor still draws at the floor, but
         // fainter, so far spray is a fine haze of grain, not a field of dots
@@ -207,7 +213,7 @@
         "    float ry = (-pc.x * sa + pc.y * ca) * vStretch;",
         "    float d = length(vec2(rx, ry)) * 2.0;",
         "    if (d > 1.0) discard;",
-        "    float a = vAlpha * vFar * (1.0 - smoothstep(0.55, 1.0, d));",
+        "    float a = vAlpha * vFar * (1.0 - smoothstep(0.10, 1.0, d));",
         "    if (a < 0.01) discard;",
         // a drop is a tiny lens: lit on top, the sky/sea colour under it, a
         // small highlight toward the light
@@ -267,14 +273,16 @@
   // DROP_SPLIT_MAX drops of ~DROP_SIZE with a little spread in speed and
   // direction (the same volume of water, at the grain real spray has).
   // Ballistic; dies under the live surface.
-  function spawnDrop(x, y, z, vx, vy, vz, size, growPerSec, ttl, alpha) {
+  function spawnDrop(x, y, z, vx, vy, vz, size, growPerSec, ttl, alpha, grain = 1) {
     if (!pos) return false;
     const cap = budget();
     if (count >= cap) return false;
     if (!visPass(x, z)) return false;
     const n = Math.max(1, Math.min(DROP_SPLIT_MAX, Math.round((size / DROP_SIZE) * (size / DROP_SIZE) * 0.25)));
     const sp = Math.sqrt(vx * vx + vy * vy + vz * vz);
-    const ds = Math.min(size, DROP_SIZE * (0.7 + 0.6 * fxRand()));
+    // Grain affects diameter only. Keep the split count, launch spread
+    // and random stream identical when a hull asks for finer spray.
+    const ds = grain * Math.min(size, DROP_SIZE * (0.7 + 0.6 * fxRand()));
     // the surface it will land on, read once (drops travel a few metres, a
     // hundredth of a swell): the per-frame landing test is then free
     const sb = surfY(x, z);
@@ -948,7 +956,9 @@
   // Per-object scratch allocated once (never per frame).
   function acc(obj) {
     let a = obj._wakeAcc;
-    if (!a) a = obj._wakeAcc = { spray: 0, roost: 0, blade: 0, side: 1 };
+    // Most frames emit zero or one packet. Remember the next chine
+    // across frames and speed changes, independent of paddle cadence.
+    if (!a) a = obj._wakeAcc = { spray: 0, roost: 0, blade: 0, side: 1, chine: -1 };
     return a;
   }
   const _src = { x: 0, z: 0, fx: 0, fz: 1, hl: 1, hb: 1, dep: 0, ff: 0, fs: 0, rim: false, ox: 0, oz: 0, key: 0 };
@@ -1022,16 +1032,16 @@
     const off = st.beam * 0.50;
     const lat = 2.4 + 5.4 * pl + st.spd * 0.10;
     for (let k = 0; k < n; k++) {
-      const s = (k & 1) ? 1 : -1;
+      const s = A.chine || -1;
       const j = (fxRand() - 0.5) * st.loa * 0.30;
       // a planing hull heels into its turn: the inside chine throws harder
       const bias = 1 + 0.45 * st.steer * s;
-      spawnDrop(cx + st.fx * j + st.rx * off * s, cy, cz + st.fz * j + st.rz * off * s,
+      if (spawnDrop(cx + st.fx * j + st.rx * off * s, cy, cz + st.fz * j + st.rz * off * s,
         st.rx * lat * bias * s + st.fx * st.spd * 0.30,
         0.9 + pl * 2.0 + fxRand() * 0.9,
         st.rz * lat * bias * s + st.fz * st.spd * 0.30,
         (0.11 + fxRand() * 0.13) * (0.7 + st.beam * 0.24 + pl * 0.5), -0.04,
-        0.34 + pl * 0.34, (0.50 + pl * 0.42) * st.dg);
+        0.34 + pl * 0.34, (0.34 + pl * 0.26) * st.dg, 0.66)) A.chine = -s;
     }
     // the rooster tail: ballistic, and it collapses as the hull comes off the plane
     if (pl > 0.42 && st.engine) {
@@ -1075,12 +1085,12 @@
     const by = surfY(bx, bz) + 0.05;
     const off = st.beam * 0.46;
     for (let k = 0; k < n; k++) {
-      const s = (k & 1) ? 1 : -1;
-      spawnDrop(bx + st.rx * off * s, by, bz + st.rz * off * s,
+      const s = A.chine || -1;
+      if (spawnDrop(bx + st.rx * off * s, by, bz + st.rz * off * s,
         st.rx * (0.5 + vN * 1.0) * s + st.fx * st.spd * 0.16,
         0.35 + vN * 0.55,
         st.rz * (0.5 + vN * 1.0) * s + st.fz * st.spd * 0.16,
-        0.07 + fxRand() * 0.07, -0.03, 0.22 + vN * 0.14, (0.30 + vN * 0.22) * st.dg);
+        0.07 + fxRand() * 0.07, -0.03, 0.22 + vN * 0.14, (0.22 + vN * 0.15) * st.dg, 0.72)) A.chine = -s;
     }
   }
 

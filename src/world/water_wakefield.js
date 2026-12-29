@@ -381,10 +381,17 @@
   const nb = { minX: 0, minZ: 0, size: BASE_SIZE };
   // A big event (a meteor, a blast) asks the box to hold it whole for a while.
   const hold = { x: 0, z: 0, rad: 0, until: -1 };
+  // The shared surface must always contain the camera. On Frontier two
+  // towns can be several kilometres apart. A distant impact used to move
+  // the field halfway there even after its size hit the maximum.
+  function fitsHold(x, z, rad) {
+    const cam = CBZ.camera;
+    return !cam || (Math.hypot(x - cam.position.x, z - cam.position.z) + 2 * rad) * 1.25 <= MAX_SIZE;
+  }
   CBZ.waterWakeHold = function (x, z, rad, secs) {
-    if (!Number.isFinite(x) || !Number.isFinite(z) || !(rad > 0)) return;
+    if (!Number.isFinite(x) || !Number.isFinite(z) || !(rad > 0) || !fitsHold(x, z, rad)) return;
     const until = twT + Math.max(1, +secs || 6);
-    if (hold.until > twT && hold.rad > rad) return;      // a bigger one is being held
+    if (hold.until > twT && hold.rad > rad && fitsHold(hold.x, hold.z, hold.rad)) return;      // a bigger one is being held
     hold.x = x; hold.z = z; hold.rad = rad; hold.until = until;
     quietT = 0;
   };
@@ -400,11 +407,13 @@
     let cz = cam.position.z + (_fwd.z / fl) * size * FWD_SHIFT;
     if (hold.until > twT) {
       const dx = hold.x - cam.position.x, dz = hold.z - cam.position.z, d = Math.hypot(dx, dz);
+      // Recheck after the camera moves, too.
+      const need = (d + 2 * hold.rad) * 1.25;
       // in view (ahead of the camera, or close enough to be around it)
-      if ((dx * _fwd.x + dz * _fwd.z) / fl > -0.3 * d || d < hold.rad) {
+      if (need > MAX_SIZE) hold.until = -1;
+      else if ((dx * _fwd.x + dz * _fwd.z) / fl > -0.3 * d || d < hold.rad) {
         // centred between the eye and the event, big enough for both with a
         // margin wide enough that its fade never reaches the event
-        const need = (d * 0.5 + hold.rad) * 2 * 1.25;
         while (size < MAX_SIZE && size < need) size *= 2;
         cx = cam.position.x + dx * 0.5; cz = cam.position.z + dz * 0.5;
       }
@@ -861,8 +870,9 @@
   // a new match starts on calm water
   CBZ.waterWakeReset = function () {
     for (let i = 0; i < TRK_MAX; i++) { trk[i].ref = null; trk[i].n = 0; trk[i].head = 0; }
-    rings.fill(0);
-    box.valid = false; quietT = 1e9; srcN = 0; stampN = 0;
+    rings.fill(0); sRef.fill(null);
+    hold.until = -1; acc = gain = U.uWakeBox.value.w = 0;
+    box.valid = false; quietT = 1e9; srcN = stampN = bandN = 0;
   };
 
   // ============================================================
