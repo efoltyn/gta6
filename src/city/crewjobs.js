@@ -19,7 +19,7 @@
    carried you for a while comes and asks: for a better place, or a bigger share; you accept or reject, and he remembers it. One who has
    had enough of you does not bring the money. He comes for the rest.
 
-     CBZ.crewJobs   menu(ped) -> words    steal(ped, "cars"|"houses"|"stores")   come(peds)   kick(ped)  whack(ped)  promote(ped)
+     CBZ.crewJobs   menu(ped) -> words    steal(ped, "cars"|"houses"|"stores")   come(peds)   meet(peds|null, spot)   kick(ped)  whack(ped)  promote(ped)
                     raid(gang, men)   list()   busy(ped)
      CBZ.cityGangCut(ped | "player", yourPercent)      what of his work is yours
    LOAD: after city/playergang.js, city/gangmansion.js, city/gangchat.js.
@@ -235,11 +235,32 @@
 
   // ================================================================ THEY COME TO YOU
   function come(L) {
-    const P = me().pos, close = [], far = []; for (const m of L || crew()) { if (!up(m)) continue; if (m._job) { if (m._job.kind !== "come" && !m._job.jail) m._job.was = m._job.after = "follow"; continue; } (dist(m.pos, P) < 150 ? close : far).push(m); } if (close.length && CBZ.cityPlayerGangTell) CBZ.cityPlayerGangTell(close, "follow");
+    const P = me().pos, close = [], far = []; for (const m of L || crew()) { if (!up(m)) continue; if (m._job) { if (m._job.kind === "meet") { stop(m); (dist(m.pos, P) < 150 ? close : far).push(m); continue; } if (m._job.kind !== "come" && !m._job.jail) m._job.was = m._job.after = "follow"; continue; } (dist(m.pos, P) < 150 ? close : far).push(m); } if (close.length && CBZ.cityPlayerGangTell) CBZ.cityPlayerGangTell(close, "follow");
     const n = far.length; cars4(far, function (a, G) { start(a, "come", { men: G, was: "follow" }); }); return { close: close.length, far: n };
   }
   // four to a car, those who stand near each other
   function cars4(L, fn) { L.sort(function (a, b) { return a.pos.x - b.pos.x; }); while (L.length) { const a = L.shift(), G = [a]; for (let i = L.length - 1; i >= 0 && G.length < 4; i--) if (dist(L[i].pos, a.pos) < 160) G.push(L.splice(i, 1)[0]); fn(a, G); } }
+  /* A SPOT ON THE MAP (city/phone_meet.js). Who is near walks there, the others drive, four to a car; they stand on it till you come, and
+     then they are with you. */
+  const SPOTS = [];
+  function meet(L, at) {
+    const V = me()._vehicle, W = (L || crew()).filter(function (m) { return up(m) && !(m._job && m._job.jail) && !(V && m.inCar === V); }); if (!W.length) return { men: 0, cars: 0 }; const by = []; let i = 0;
+    for (const q of SPOTS.slice()) { q.men = q.men.filter(function (m) { return W.indexOf(m) < 0; }); if (!q.men.length) SPOTS.splice(SPOTS.indexOf(q), 1); }
+    for (const m of W) { if (m._job) stop(m); if (dist(m.pos, at) < 170 || !K.hidden(m)) { const a = i++ * 2.4, r = 1.4 + Math.sqrt(i) * 0.9; CBZ.cityCrewPost(m, "corner", { x: at.x + Math.cos(a) * r, z: at.z + Math.sin(a) * r }); } else by.push(m); }
+    const n = by.length; cars4(by, function (a, G) { start(a, "meet", { men: G, to: at, was: "corner" }); }); SPOTS.push({ x: at.x, z: at.z, n: at.name || "", men: W, t: 0 }); return { men: W.length, cars: n };
+  }
+  // the others go where the one in front goes (they used to stand where they were till he was there)
+  function* march(J, w, at) {
+    for (;;) { const r = w.next(); if (r.done) return r.value; const p = at(); let i = 0; for (const q of J.men) { if (q === J.m || !up(q) || q._job !== J || q.rage && !q.rage.dead) continue; i++; q.controlled = true; if (K.hidden(q) && K.hidden(J.m) && dist(q.pos, J.m.pos) > 60 && dist(J.m.pos, me().pos) > 60) { K.put(q, J.m.pos.x + i * 1.1, J.m.pos.z + 0.8, 0); q.controlled = true; } const a = i * 2.4; if (hyp(q.pos.x - p.x, q.pos.z - p.z) > 5) E().go(q, p.x + Math.cos(a) * 1.8, p.z + Math.sin(a) * 1.8, true); else E().stand(q); } yield; }
+  }
+  // (nobody who stands about you is gone when you look round: they walk off first, and take the car where you do not see it)
+  function* off2(J, to) { const w = walk(J, to.x, to.z, true, 6); let t = 0; for (;;) { const r = w.next(); if (r.done) return true; t += J.dt; if (t > 4 && J.men.every(function (q) { return !up(q) || dist(q.pos, me().pos) > 70 && K.hidden(q); })) return false; yield; } }
+  function* drove(J) { J.after = "corner"; J.at = { x: J.to.x, z: J.to.z }; if (yield* march(J, off2(J, J.to), function () { return J.to; })) return true; yield* ride(J, { leg: "x", lot: null, w: null, x: J.to.x, z: J.to.z }); yield* march(J, walk(J, J.to.x, J.to.z, true, 5), function () { return J.to; }); return true; }
+  function spots(dt) {
+    for (let i = SPOTS.length - 1; i >= 0; i--) { const q = SPOTS[i], L = q.men = q.men.filter(function (m) { return up(m) && mine(m) && (m._job ? m._job.kind === "meet" : m._post && m._post.kind === "corner" && hyp(m._post.x - q.x, m._post.z - q.z) < 14); }); if (!L.length || (q.t += dt) > 1500) { SPOTS.splice(i, 1); continue; }
+      const H = L.filter(function (m) { return !m._job && hyp(m.pos.x - q.x, m.pos.z - q.z) < 16; }); if (!H.length) continue; if (hyp(me().pos.x - q.x, me().pos.z - q.z) < 18) { CBZ.cityPlayerGangTell(H, "follow"); K.say(H[0], pick(["Boss.", "We're all here.", "What is it, boss?"], H[0]), 2.4); q.men = L.filter(function (m) { return H.indexOf(m) < 0; }); continue; }
+      if (!q.said) { q.said = true; if (hyp(me().pos.x - q.x, me().pos.z - q.z) > 40) chat(H[0], (H.length > 1 ? "We're here." : "I'm here.") + (q.n ? " " + q.n + "." : "")); } }
+  }
   /* YOU SEND THEM TO SOMEBODY'S BLOCK. They drive there, get out, and go for whoever of that set stands on it; when nobody does they stay
      on it, and a block is whose men stand on it (city/playergang.js). */
   function raid(q, W) {
@@ -253,12 +274,12 @@
   }
   function* ride(J, to) {
     const m = J.m; let c = null; if (K.hidden(m)) for (const a of [0, 1.6, 3.1, 4.7]) { const k = K.kerb({ x: m.pos.x + Math.sin(a) * 25, z: m.pos.z + Math.cos(a) * 25 }); if (k && unseen(k.x, k.z) && hyp(k.x - me().pos.x, k.z - me().pos.z) > 90) { c = CBZ.cityAddParkedCar(k.x, k.z, k.h, { modelName: "Bison Frontier", color: 0x17181b, force: true }); break; } }
-    if (!c) { for (const q of J.men) q.controlled = true; if (to) yield* walk(J, to.x, to.z, true, 6); else yield* near(J, 7); return true; } if (c._deferred && CBZ.cityMaterializeCar) CBZ.cityMaterializeCar(c); c._persist = true; c._crewJob = J; J.car = c; const S = ["driver", "shotgun", "rearL", "rearR"]; J.men.forEach(function (q, i) { K.free(q); q._seat = [0, S[i]]; q.controlled = true; CBZ.carOccupancySeat(c, S[i], q, { armed: !!q.armed, spawned: false }); if (!i) c.npcDriver = q; });
+    if (!c) { for (const q of J.men) q.controlled = true; yield* march(J, to ? walk(J, to.x, to.z, true, 6) : near(J, 7), function () { return to || me().pos; }); return true; } if (c._deferred && CBZ.cityMaterializeCar) CBZ.cityMaterializeCar(c); c._persist = true; c._crewJob = J; J.car = c; const S = ["driver", "shotgun", "rearL", "rearR"]; J.men.forEach(function (q, i) { K.free(q); q._seat = [0, S[i]]; q.controlled = true; CBZ.carOccupancySeat(c, S[i], q, { armed: !!q.armed, spawned: false }); if (!i) c.npcDriver = q; });
     yield* drive(J, to || toYou()); c.npcDriver = null; for (const q of J.men) if (!q.dead) { getOut(q, c); yield* wait(J, 0.4); } c._crewJob = null; J.car = null; K.LEFT.push({ car: c }); return true;
   }
 
   /* ================================================================ A JOB, FROM THE WORD TO THE MONEY */
-  const JOBS = [], DO = { cars: cars, houses: burgle, stores: burgle, come: function (J) { return ride(J, null); }, raid: war };
+  const JOBS = [], DO = { cars: cars, houses: burgle, stores: burgle, come: function (J) { return ride(J, null); }, meet: drove, raid: war };
   function start(m, kind, o) { if (!up(m) || m._job || !mine(m)) return null; const J = Object.assign({ m: m, men: [m], kind: kind, dt: 0.1, acc: 0, was: m._post ? m._post.kind : "follow", at: m._post && m._post.x != null ? { x: m._post.x, z: m._post.z, face: m._post.face, lot: m._post.lot } : null }, o || {}); for (const q of J.men) { q._job = J; CBZ.cityCrewPost(q, "job"); q.controlled = true; } J.run = DO[kind](J); JOBS.push(J); return J; }
   function finish(J) { const i = JOBS.indexOf(J); if (i >= 0) JOBS.splice(i, 1); if (J.car) { J.car._crewJob = null; if (J.car.npcDriver === J.m) J.car.npcDriver = null; K.LEFT.push({ car: J.car }); } J.men.forEach(function (m, i) { if (m._job !== J) return; m._job = null; if (m.dead) return; if (m.inCar) { m._seat = m._seat || [0, "driver"]; getOut(m, m.inCar); } drop(m); if (E()) E().stand(m); m.controlled = false; if (J.end) { K.LEFT.push({ man: m }); out(m); return; } if (!mine(m)) return; const k = J.after || (J.was === "job" ? "follow" : J.was), a = k === "follow" ? null : J.at; CBZ.cityCrewPost(m, k, a && J.men.length > 1 ? { x: a.x + Math.cos(i * 1.7) * (1.5 + i), z: a.z + Math.sin(i * 1.7) * (1.5 + i), lot: a.lot } : a); }); }
   function stop(m) { const J = m._job; if (!J) return; if (m.inCar) getOut(m, J.car || m.inCar); finish(J); }
@@ -268,7 +289,7 @@
     for (let i = JOBS.length - 1; i >= 0; i--) { const J = JOBS[i]; if (J.men.length > 1 && !up(J.m)) J.m = J.men.find(function (q) { return up(q) && q._job === J; }) || J.m; const m = J.m; J.acc += dt; if (J.acc < 0.11 + i * 0.004) continue; J.dt = J.acc; J.acc = 0; J.left = Math.max(0, (J.left || 0) - J.dt);
       if (m.dead || m.culled || !mine(m) || m._job !== J) { finish(J); continue; } if (!J.jail && (m.restraint || m.arrested || m.detained)) { J.end = "jail"; finish(J); continue; } if (m.ko > 0) continue; if (m.rage && !m.rage.dead) { m.controlled = false; J.mad = (J.mad || 0) + J.dt; if (J.mad > 40) { m.rage = null; J.mad = 0; } continue; } if (J.mad) { J.mad = 0; m.rage = null; m.state = "walk"; } m.controlled = true;
       let r; try { r = J.run.next(); } catch (e) { console.error("[crew job]", e); r = { done: true }; } if (r.done) finish(J); }
-    chase(dt); if ((slow += dt) > 2) { slow = 0; hunt(2); asks(); tells(); CBZ.cityGangTruceTick(); }
+    chase(dt); if ((slow += dt) > 2) { slow = 0; hunt(2); asks(); tells(); spots(2); CBZ.cityGangTruceTick(); }
   });
 
   // ================================================================ THE WORDS ON HIM
@@ -282,7 +303,7 @@
   function hold(m) { const d = CBZ.cityCrewDoorSpot && CBZ.cityCrewDoorSpot(m.pos, m); CBZ.cityPlayerGangTell([m], d && hyp(d.x - m.pos.x, d.z - m.pos.z) < 7 ? "door" : "corner"); }
   if (CBZ.interactions && CBZ.interactions.register) CBZ.interactions.register("ped", { id: "crew-order", prio: 72, campaignSafe: true, anyone: true, forceYes: true, head: true, thumb: true, canShow: function (p) { return !!(p && !p.dead && mine(p) && up(p) && !p._cbzSeat && !p.rage); }, label: "Order", next: menu });
 
-  CBZ.crewJobs = { menu: menu, steal: steal, come: come, raid: raid, hold: hold, kick: kick, whack: whack, promote: promote, betray: betray, stop: stop, busy: function (m) { return m && m._job ? m._job.kind : ""; }, list: function () { return JOBS.map(function (J) { return { man: J.m.name, kind: J.kind, value: J.value || 0, answer: J.answer || "", car: J.car ? named(J.car) : "", d: Math.round(dist(J.m.pos, me().pos)), s: J.trip && J.trip.P ? Math.round(J.trip.s) + "/" + Math.round(J.trip.P.len) : "" }; }); }, jobs: JOBS, betray: betray, greed: greed };
+  CBZ.crewJobs = { meet: meet, menu: menu, steal: steal, come: come, raid: raid, hold: hold, kick: kick, whack: whack, promote: promote, betray: betray, stop: stop, busy: function (m) { return m && m._job ? m._job.kind : ""; }, list: function () { return JOBS.map(function (J) { return { man: J.m.name, kind: J.kind, value: J.value || 0, answer: J.answer || "", car: J.car ? named(J.car) : "", d: Math.round(dist(J.m.pos, me().pos)), s: J.trip && J.trip.P ? Math.round(J.trip.s) + "/" + Math.round(J.trip.P.len) : "" }; }); }, jobs: JOBS, betray: betray, greed: greed };
 
   /* ================================================================ WHAT IS AGREED ON  (city/terms.js calls these: whatever two sides say yes to)
      A truce lasts so many days and then it is what it was; a war is a war until somebody ends it. */

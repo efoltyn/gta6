@@ -114,7 +114,7 @@
       }
       if(o.round){const [xs,zb,zf]=o.round;
         for(const [a0,a1,c0,c1] of [[-xs-.45,-xs+.45,zb,zf-.4],[xs-.45,xs+.45,zb,zf-.4],[-xs,xs,zb-.45,zb+.45]]){
-          const [lay,h,col]={adobe:["adobe",1.7,T.pier],stone:["rubble",1.25,0x8a8478],stucco:["stucco",1.6,T.pier],brick:["brick",1.45,0x8f4f3e]}[T.edge];S.wall(a0,a1,c0,c1,0,h,lay,col);
+          const [lay,h,col]={adobe:["adobe",1.7,T.pier],stone:["rubble",1.25,0x8a8478],stucco:["stucco",1.6,T.pier],brick:["brick",1.45,0x8f4f3e]}[T.edge];S.yardWall(a0,a1,c0,c1,0,h,lay,col);
         }}
     });
     const g=S.mesh("estate-grounds");if(g){g.position.set(s.x,0,s.z);g.updateMatrix();A.root.add(g);}

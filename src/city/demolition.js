@@ -1285,6 +1285,13 @@
     rebuild(rec, { silent: true });
     return true;
   };
+  // nothing of it is left and nothing comes back: its ground is somebody's to build on again (city/homes.js)
+  D.forget = function (lot) {
+    const rec = lot && ledger.get(keyOf(lot)); if (!rec) return false;
+    finishTweenFor(rec); clearPhaseProps(rec); if (rec.phase === 1) CBZ.ruins.drop(rec.k, liveCity());
+    ledger.delete(rec.k); lot._plotHold = false;
+    return true;
+  };
   // full restore for a new run (called from cityGlassReset)
   D.reset = function () {
     killAllTweens();

@@ -4861,7 +4861,7 @@
       // there is nothing to clear until there is a waypoint
       clearBtn.hidden = !PICK && !activeWaypoint();
     }
-    root.classList.toggle("fullmap-picking", !!PICK);
+    root.classList.toggle("fullmap-picking", !!PICK); root.classList.toggle("fullmap-kind", !!PICK && /^(?:person|go)$/.test(PICK.tone));
     // one frame, one census: every icon, label, overlap and pick below is
     // counted from scratch, which is what makes CBZ.mapAudit() a measurement
     // rather than an opinion.

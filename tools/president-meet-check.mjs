@@ -289,7 +289,7 @@ ok(a.verdict === "no", "with nothing in the treasury there is nothing to offer h
 // ---- the phone: two taps to ask, his answer on the line
 calm(); A.hangup();
 const cs = A.contacts(); ok(cs[0].id === "police-dispatch" && cs.filter(x=>A.canInvite(x.id))[0].id === "vp" && cs.some((c) => c.id === gov) && cs.some((c) => c.id === "biz:c1") && cs.some((c) => c.id === "reporter"), "the Invite list opens with the Vice President and has the rest: " + cs.map((c) => c.name).slice(0, 4).join(", ") + " ... " + cs.length);
-let c = A.call("vp"); ok(c && c.choices.some(x=>x.label==="Invite") && c.choices.some(x=>x.label==="Ask to visit"), "ring him: \"" + c.line + "\" [" + c.choices.map((x) => x.label).join(" / ") + "]");
+let c = A.call("vp"); ok(c && c.choices.some(x=>x.label==="Invite") && c.choices.some(x=>x.label==="Meet"), "ring him: \"" + c.line + "\" [" + c.choices.map((x) => x.label).join(" / ") + "]");
 let r = A.choose("come"); ok(r && r.ok && /\w/.test(r.line) && !!MT.expected("vp"), "he answers on the line: " + r.line); A.hangup();
 PS_.cab.general.loyalty = 25; c = A.call("general"); r = A.choose("come");
 ok(r && r.pending && A.conv().choices.length === 2, "a sour General asks something first, and the call stays open: " + r.line + " [" + A.conv().choices.map((x) => x.label).join(" / ") + "]");

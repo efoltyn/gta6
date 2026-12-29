@@ -220,21 +220,16 @@
     try { D.destroy(lot, { quiet: true, silent: true, held: true, at: now - 1 }); } catch (e) {}
     plot.cleared = !!lot.demolished;
   }
-  // You sold it: the pieces you built come down with the deed (the contractor
-  // strips the lot), the doors unlock, and a cleared pad goes back on the
+  // You sold it: what you built stays and is the buyer's (it was in the price:
+  // city/homes.js worth), the doors unlock, and a cleared pad goes back on the
   // city's rebuild calendar.
   function releasePlot(plot) {
     const lot = plot.lot;
     lockDoors(lot, false);
-    const K = CBZ.compoundKit;
-    if (K && K.piecesOn && CBZ.building && CBZ.building.remove) {
-      let pcs = [];
-      try { pcs = K.piecesOn(plot) || []; } catch (e) { pcs = []; }
-      for (const p of pcs) { try { if (p && p.alive) CBZ.building.remove(p.id); } catch (e) {} }
-    }
-    if (lot.demolished && CBZ.cityDemolition && CBZ.cityDemolition.hold) CBZ.cityDemolition.hold(lot, false);
+    const homes = plot.data && plot.data.homes && plot.data.homes.length;
+    if (!homes && lot.demolished && CBZ.cityDemolition && CBZ.cityDemolition.hold) CBZ.cityDemolition.hold(lot, false);
     if (plot.data) delete plot.data.sale;              // its sign came down with the deed
-    plot._rec.cleared = false; plot.cleared = false;
+    if (!homes) { plot._rec.cleared = false; plot.cleared = false; }
     persist();
   }
 
@@ -310,7 +305,8 @@
     for (const p of plots.values()) {
       const r = p.rect;
       if (rect.minX >= r.minX - T && rect.maxX <= r.maxX + T && rect.minZ >= r.minZ - T && rect.maxZ <= r.maxZ + T) {
-        if (CBZ.cityProjects?.reserved(p,rect)) return { ok:false, reason:"Keep the building and ramp clear", plot:p };
+        if (CBZ.homes && CBZ.homes.blocks(p, rect)) return { ok: false, reason: "The house stands there", plot: p };
+        if (CBZ.cityProjects?.reserved(p,rect)) return { ok:false, reason:"Keep the lair's ramp clear", plot:p };
         return { ok: true, reason: null, plot: p };
       }
     }
@@ -336,6 +332,11 @@
     // the signs standing near you right now (a read)
     signs: function () { const out = []; for (const sg of signs) if (sg.lot && sg.group.visible) out.push({ x: sg.x, z: sg.z, lot: sg.lot, text: sg.text }); return out; },
     demolish: function (plot) { return orderDemolition(plot); },
+    // the same crew, for a house of yours on the lot (city/homes.js)
+    demolishLot: function (plot, lot) { return orderDemolition(plot, lot); },
+    // the book, sold lots too: id -> { name, cleared, data }; and one lot's data
+    records: function () { return saved; }, ready: function () { return !!_spHydrated; },
+    dataOf: function (id, make) { let r = saved[id]; if (!r) { if (!make) return null; r = saved[id] = { name: null, cleared: false, data: {} }; } return r.data || (r.data = {}); },
     demolitionQuote: function (plot) { return demoQuote(plot); },
     rename: function (plot, name) { if (plot && name) { plot.name = String(name).slice(0, 40); persist(); } },
     lotRect: lotRect,
@@ -359,9 +360,9 @@
   // not a contractor's job.
   const PROTECTED = { bank: 1, hospital: 1, guns: 1, realtor: 1, casino: 1, carlot: 1, security: 1,
     cityhall: 1, arena: 1, raceway: 1, police: 1, jewelry: 1, airfield: 1, transit: 1 };
-  function demoQuote(plot) {
+  function demoQuote(plot, house) {
     if (!plot) return { ok: false, reason: "No plot." };
-    const lot = plot.lot, b = lot.building;
+    const lot = house || plot.lot, b = lot.building;
     if (lot.demolished) return { ok: false, reason: "Already a bare lot." };
     if (!b || b.park || !b.group || !b.colliders || !b.colliders.length) return { ok: false, reason: "Nothing standing to knock down." };
     const kind = (b.shop && b.shop.kind) || lot.kind || "";
@@ -373,13 +374,13 @@
   }
   let pendingDemo = null;   // {plot, t, warned, count}
   function dangerRadius(b) { return Math.max(b.w || 20, b.d || 20) * 0.55 + 7; }
-  function orderDemolition(plot) {
-    const q = demoQuote(plot);
+  function orderDemolition(plot, house) {
+    const q = demoQuote(plot, house);
     if (!q.ok) { note(q.reason, 2.2); sfx("empty"); return false; }
     if (pendingDemo) { note("The crew is already on a job.", 1.8); return false; }
     if (!charge(q.cost)) { note("Need " + money(q.cost) + " for the demolition crew.", 2.2); sfx("empty"); return false; }
-    pendingDemo = { plot: plot, count: -1, waitNote: 0 };
-    if (CBZ.cityDemolition && CBZ.cityDemolition.hold) CBZ.cityDemolition.hold(plot.lot, true);
+    pendingDemo = { plot: plot, lot: house || plot.lot, count: -1, waitNote: 0 };
+    if (CBZ.cityDemolition && CBZ.cityDemolition.hold) CBZ.cityDemolition.hold(pendingDemo.lot, true);
     note("Demolition paid. The crew is setting charges, get clear of the building.", 3.2);
     sfx("coin");
     return true;
@@ -413,7 +414,7 @@
   }
   function tickDemolition(dt) {
     const pd = pendingDemo; if (!pd) return;
-    const lot = pd.plot.lot, b = lot.building;
+    const lot = pd.lot, b = lot.building;
     if (!plots.has(pd.plot.id) || lot.demolished || !b) { pendingDemo = null; return; }
     const P = CBZ.player; if (!P || !P.pos) return;
     const R = dangerRadius(b);
@@ -440,7 +441,7 @@
       try { ok = !!CBZ.cityDemolition.destroy(lot, { held: true }); } catch (e) { ok = false; }
     }
     if (!ok) { note("The charges fizzled. Try again.", 2); return; }
-    watchClear.push(pd.plot);
+    if (lot === pd.plot.lot) watchClear.push(pd.plot);
   }
   // the collapse takes several seconds of choreography before demolition.js
   // lays the rubble; the plot flips to "cleared" the moment it actually does

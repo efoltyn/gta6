@@ -606,7 +606,7 @@
   function factsOf(rec) {
     const lot = rec.lot, b = lot.building || {}, home = homeObj(rec);
     const raised = (lot.survey && lot.survey.building) || lot._raised || null;
-    const land = rec.category === "land" || !!lot.isLandParcel, dwelling = rec.category === "residence" && !land;
+    const land = !lot._homeLot && (rec.category === "land" || !!lot.isLandParcel), dwelling = rec.category === "residence" && !land;
     const w = lot.w || b.w || 20, d = lot.d || b.d || 20, storeys = (raised && raised.storeys) || rec.storeys || 1;
     const sqft = rec.sqft || Math.round((w * d * storeys * (dwelling ? 7.2 : 10.76)) / 50) * 50;
     const beds = !dwelling ? 0 : rec.beds || Math.max(1, Math.min(6, Math.round((w * d * storeys) / 145)));
@@ -619,7 +619,9 @@
 
   function reg() { return ensureRegistry(); }
   function ownedSet() { return (g.cityRealtyOwned = g.cityRealtyOwned || {}); }
-  function homeObj(rec) { return rec.lot.building && rec.lot.building.home; }
+  // (land with a house built on it is that house: city/homes.js)
+  function houseOf(rec) { return rec.lot._homeLot || rec.lot; }
+  function homeObj(rec) { const l = houseOf(rec); return l.building && l.building.home; }
 
   // ---- LIVE market value: base × macro index (beta) × district control ------
   function marketIndex() { const i = (CBZ.cityEcon && CBZ.cityEcon.propIndex) ? CBZ.cityEcon.propIndex() : 1; return isFinite(i) && i > 0 ? i : 1; }
@@ -627,7 +629,7 @@
   function baseVal(rec) {
     const idx = marketIndex();
     const swing = 1 + (idx - 1) * (rec.beta || 1);
-    return round500((rec.base || rec.value || 0) * Math.max(0.5, swing));
+    return round500(((rec.base || rec.value || 0) + (CBZ.homes ? CBZ.homes.worth(rec.lot) : 0)) * Math.max(0.5, swing));
   }
   // displayed value: macro × district-control tilt. A district your gang holds
   // is HOTTER property (worth more once you control it — the flip reward); a
@@ -870,7 +872,7 @@
     const out = [];
     for (const rec of r.listings) {
       const L = rentals()[rec.id], own = isOwned(rec); if (rec.category !== "residence" || !own && (!L || L.shut != null)) continue;
-      const b = rec.lot.building, d = (b && b.door) || null;
+      const b = houseOf(rec).building, d = (b && b.door) || null;
       out.push({
         id: rec.id, name: nameOf(rec), value: mval(rec),
         tier: rec.homeTier || 0, isHome: isHome(rec) || !own && g.cityRentedHome === rec.id, rented: !own,
@@ -1135,11 +1137,11 @@
 
   function setAsHome(rec, quiet) {
     if (!rec || !isOwned(rec)) return;
-    const b = rec.lot.building, home = b && b.home;
+    const b = houseOf(rec).building, home = b && b.home;
     if (!home) { flash("Only a residence can be your home.", "bad"); CBZ.city.note("Only a residence can be your home.", 1.8); return; }
-    const movedFrom = (g.cityHome && g.cityHome.lot !== rec.lot) ? g.cityHome.name : null;
+    const movedFrom = (g.cityHome && g.cityHome.lot !== houseOf(rec)) ? g.cityHome.name : null;
     home.owned = true;
-    g.cityHome = { lot: rec.lot, tier: home.tier, id: home.id, name: home.name };
+    g.cityHome = { lot: houseOf(rec), tier: home.tier, id: home.id, name: home.name };
     g.cityRentedHome = null;
     const door = (b.door || { x: rec.lot.cx, z: rec.lot.cz });
     g.citySpawnPoint = { x: door.x, z: door.z };
@@ -1305,7 +1307,7 @@
   function nameOf(rec) { return rec.business ? rec.business.name : rec.name; }
 
   CBZ.cityOwnsLot = function (lot) { const rec = recForLot(lot); return rec ? isOwned(rec) : false; };
-  function recForLot(lot) { const r = reg(); if (!r || !lot) return null; return (r.byLot && r.byLot.get(lot)) || r.listings.find((x) => x.lot === lot) || null; }
+  function recForLot(lot) { const r = reg(); if (!r || !lot) return null; if (lot._deedLot) lot = lot._deedLot; return (r.byLot && r.byLot.get(lot)) || r.listings.find((x) => x.lot === lot) || null; }
 
   // total equity in the player's portfolio (consumed by economy.js net worth)
   function portfolioValue() {

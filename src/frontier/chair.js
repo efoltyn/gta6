@@ -54,7 +54,7 @@
     const L=[],M=F.data&&F.data.locals||{};let faces=0;for(const k in M){const r=M[k];if(r&&!r.dead&&(r.n||0)>=3&&(k.indexOf("keeper:"+i+":")===0||r.town===i))faces++;}
     if(faces)L.push([min(28,faces*4),"I know him. He is about here a good deal."]);const bad=F.badName&&F.badName(i);if(bad)L.push([-40,"And who robbed "+bad+"?"]);
     for(const [t,f,s] of DEEDS)if(t===i){const n=K.safe(f,0);if(n)L.push([n,s]);}
-    const deed=(F.plots||[]).some((p,k)=>F.data&&Number.isInteger(F.data.deeds[k])&&hypot(p.x-F.places[i][1],p.z-F.places[i][2])<420);if(deed)L.push([14,"He built here. He could have built anywhere."]);return L;
+    const deed=(F.plots||[]).some(p=>p.building&&hypot(p.x-F.places[i][1],p.z-F.places[i][2])<420);if(deed)L.push([14,"He built here. He could have built anywhere."]);return L;
   }
   const reasons=i=>{const R=F.regard&&F.regard!==regard?K.safe(()=>F.regard(i),null):null,L=R&&Array.isArray(R.why)?R.why.slice():own(i),t=T(i)||{},m=t.mood||0;for(const k in t.good||{})L.push(t.good[k]);if(R!=null&&typeof R==="number")L.push([R,""]);if(m)L.push([m,m>0?"It is going well enough as it is.":"He takes, and we pay."]);return L;};
   function regard(i){return max(-100,min(100,reasons(i).reduce((a,q)=>a+q[0],0)));}

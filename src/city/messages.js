@@ -65,7 +65,7 @@
     if (r && r.pending && r.choices) { into({ id: id, text: r.why || r.line, choices: r.choices, still: true }); return true; } const w = r && (r.ok ? r.line : r.why); if (w) L.q = { at: RT + 1.6, x: w }; return true;
   }
   // one of them is touched: it is written, as if you had typed it
-  function choose(id, cid) { const Q = live(id).ask, c = Q && Q.set.find(function (q) { return q.id === cid; }); if (!c) return false; push(id, { x: c.label, m: 1, s: 2 }); return settle(id, c); }
+  function choose(id, cid) { const Q = live(id).ask, c = Q && Q.set.find(function (q) { return q.id === cid; }); if (!c) return false; const m = push(id, { x: c.label, m: 1, s: /^u:/.test(id) ? 0 : 2 }); if (/^u:/.test(id) && NP()) NP().text(id.slice(2), c.label, m); return settle(id, c); }
 
   // ================================================================ THE OTHER SIDE OF A BARGAIN, who is not there in person
   const WAGE = { retired: 260, clerk: 420, driver: 380, guard: 460, mechanic: 520, doctor: 2400, nurse: 700, teacher: 560, lawyer: 3100, builder: 480 };
@@ -86,15 +86,17 @@
     if (/^u:/.test(id)) { if (NP()) NP().text(id.slice(2), x, m); const B = party(id), y = T() && T().you(); if (B && B.net != null && y && CBZ.netTerms && T().read(x, y, B).c.length) CBZ.netTerms.offer(x, B, y, { sms: true }); mark(); return m; }
     if (/^n:/.test(id)) { m.s = -1; m.w = "This number takes no messages"; mark(); return m; }
     if (isAcc(id) && !P.alive(id)) { m.s = -1; m.w = "Not delivered"; mark(); return m; }
-    m.s = 1; (t.q = t.q || []).push({ x: x, n: m.n }); if (L.at == null || L.at < RT) L.at = RT + wait(id, t.q.length); mark(); return m;
+    m.s = 1; (t.q = t.q || []).push(m.at ? { x: x, n: m.n, at: m.at } : { x: x, n: m.n }); if (L.at == null || L.at < RT) L.at = RT + wait(id, t.q.length); mark(); return m;
   }
   // how long until he looks at it: a word from his boss is read at once, a stranger's when there is a minute
   function wait(id) { const u = Math.random(); if (!isAcc(id)) return 1.2 + u * 1.8; const a = P.of(id); if (a.kind === "crew" || a.kind === "ruler") return 3 + u * 5; const n = P.now(id), p = P.ped(id); return (p && p.gang === "player" ? 0.8 : n.what === "work" ? 6 : 2.4) + u * (n.what === "work" ? 9 : 4); }
   const free = function (id) { return !/^(?:r|p):/.test(id) || P.awake(id); };
 
   /* WHAT HE DOES WITH IT. `say(line, choices)`: into the thread */
-  function respond(id, x) {
+  function respond(id, x, spot) {
     const L = live(id), ap = A(), t = T(), say = function (l, c, at) { l = clean(l); if (l) { L.mem.last = l; into({ id: id, text: l, choices: c, still: false, at: at || null }); } }, line = P.line(id), acc = isAcc(id), person = /^(?:r|p):/.test(id), tk = CBZ.talk;
+    // a spot on the map: does he come? (city/phone_meet.js)
+    if (spot && CBZ.phoneMeet) { const m = person ? P.ped(id) : null, to = { x: spot.x, z: spot.z, name: spot.n || "" }; if (m && m.gang === "player" && CBZ.gangChat && CBZ.gangChat.meet) { say(CBZ.gangChat.meet(to, m) || "Not now, boss."); return true; } const r = safe(function () { return CBZ.phoneMeet.ask(/^met:/.test(line) || person ? id : line, nameOf(id), to); }, null); if (r) { say(r.ok ? r.line || "All right." : r.why || "I can't.", r.choices); return true; } }
     // what he asked last
     if (L.ask) { const c = tk ? tk.pick(x, L.ask.set) : null; if (c) return settle(id, c); }
     const me = t && t.you(), B = t ? safe(function () { return party(acc ? line === id ? id : line : id, nameOf(id)); }, null) : null; if (B) { B.say = function (l) { say(l); }; B.choose = function (l, c) { say(l, c); }; }
@@ -119,7 +121,7 @@
       if (!t.q || !t.q.length) continue; const l = live(id); if (isAcc(id) && !P.alive(id)) { t.q = null; l.at = null; l.writing = 0; mark(); continue; } if (l.at == null) l.at = RT + 2 + Math.random() * 6; if (!free(id)) { l.at = Math.max(l.at, RT + 2 + Math.random() * 20); continue; } if (RT < l.at) continue;
       // he has it in his hand: read, he writes, it is there
       if (!l.writing) { for (const m of t.l) if (m.m === 1 && m.s === 1) m.s = 2; l.writing = RT + 1.1 + Math.min(3.2, t.q[0].x.length * 0.02 + Math.random() * 1.6); mark(); continue; } if (RT < l.writing) continue;
-      l.writing = 0; const q = t.q.shift(); if (!t.q.length) t.q = null; l.at = RT + 1.4 + Math.random() * 1.6; if (!safe(function () { return respond(id, q.x); }, false)) mark();
+      l.writing = 0; const q = t.q.shift(); if (!t.q.length) t.q = null; l.at = RT + 1.4 + Math.random() * 1.6; if (!safe(function () { return respond(id, q.x, q.at); }, false)) mark();
     }
     if ((watchT += step) > 4) { watchT = 0; safe(watch, 0); }
   }

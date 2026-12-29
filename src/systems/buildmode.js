@@ -6,14 +6,17 @@
      SURVIVAL — the Rust wood kit on the global grid, paid in Wood
        (CBZ.econ.itemStore). Hotbar, keys and costs are the original B2..B7
        behaviour.
-     CITY — you build on a plot you OWN (CBZ.cityPlots, the lead's
-       city/plots.js). N only works standing on or next to one ("Buy the lot
-       first" otherwise); the grid snaps to THAT plot's own grid (lots are
-       30 m and do not sit on the global 3 m lattice); the hotbar shows
-       CATEGORIES (Walls, Gates, Defense, Buildings, Structure) from
-       city/compoundkit.js with names and prices; every piece costs real
-       money (cash first, then bank) and X gives half back for your own
-       piece. The hint says the price and, when the ghost is red, why.
+     CITY — you build on a plot you OWN (city/plots.js), standing on or next
+       to it. First come the HOUSES (city/homes.js): the one picked stands on
+       your lot full size, where you look, and E orders it. Then the FENCES
+       and WALLS (city/walls.js: a material, a look, a height, what is on
+       top), then the kit's other pieces (city/compoundkit.js). Everything
+       costs real money (cash first, then bank); X gives half back for a
+       piece of your own, and takes a house down. Pieces snap to THAT plot's
+       own grid (lots do not sit on the global 3 m lattice); a house stands on
+       whole metres and faces any of the four ways.
+     A THUMB has everything a key has: the groups and the things in them are
+       tapped, and a row of buttons does the rest.
 
    ------------------------------------------------------------------
    KEY BINDINGS — audited against every existing keydown/mousedown
@@ -29,6 +32,7 @@
      R / F    working level up/down. Busy in fpsmode.js (reload/fire) while
               armed in third person, so city entry holsters (CBZ.cityHolster)
               and R/F fall through cleanly. Survival has no firearms.
+     R/F again: a house's storeys, a wall's height.
      E/LMB    place (both owned by the capture-phase listeners while active).
      X        demolish the aimed piece (city: half the price back).
      Z        undo the last piece placed this session (city: full refund,
@@ -36,8 +40,11 @@
               which cannot be open at the same time.
      1-6      survival: select a piece kind (inventory.js's hotbar also reads
               1-9; starved by the capture-phase listener while active).
-     1-9      city: pick a piece inside the current category.
-     TAB      city only: next category. Audit: leaderboard.js toggles its
+     1-9      city: pick a thing in the group; the same number again is its
+              next look (a house's colours, a wall's stone).
+     G        city: a house's size; what is on top of a wall.
+     P        city: the picked wall all round the lot, with its gate.
+     TAB      city only: next group. Audit: leaderboard.js toggles its
               board on Tab in city (gated !cityMenuOpen), dashboard.js uses
               Tab only OUTSIDE city, zillow.js's "tab" is a click action, not
               a key, gamepad.js BACK taps Tab for the same leaderboard. So
@@ -112,12 +119,31 @@
     gx: null, gy: 0, gz: null,
     lastValid: null,
     placedStack: [],
+    house: null,      // city: the house being looked at (a spec, city/homes.js)
+    gate: false,      // among the walls: the gate that goes with the picked one
     grid: null,       // city: the plot grid {id, ox, oz, oy}; null = survival's global grid
     plot: null,
   };
 
-  function cats() { const K = kit(); return (K && K.categories) || []; }
-  function catKinds() { const c = cats()[bm.cat]; return c ? c.kinds : []; }
+  /* ================= WHAT THERE IS TO BUILD (city) =================
+     A group is houses ({homes}), walls ({walls}) or pieces ({kinds}). */
+  const H = () => CBZ.homes || null, W = () => CBZ.walls || null;
+  function cats() { const K = kit(), h = H(); return (h ? h.groups.map((q) => ({ name: q.name, homes: q.keys })) : []).concat((K && K.categories) || []); }
+  const cat = () => cats()[bm.cat] || null;
+  function what() { const c = cat(); return !bm.grid || !c ? "piece" : c.homes ? "house" : c.walls ? "wall" : "piece"; }
+  // the group's things: { label, price, on }
+  function items() {
+    const c = cat(); if (!c) return [];
+    if (c.homes) return c.homes.map((k) => { const on = bm.house && bm.house.k === k, q = on ? bm.house : H().spec({ k: k }); return { label: H().catalog[k].name, price: H().price(q), from: !on, on: on }; });
+    if (c.walls) {
+      const p = W().pick, g = W().gate();
+      return c.walls.map((m) => { const on = p.mat === m && !bm.gate, q = W().clean({ mat: m, look: p.mat === m ? p.look : "", h: p.h, top: p.top }); return { label: W().MATS[m].name.replace(/ (fence|wall)$/, ""), price: W().price(q), on: on, pick: q }; })
+        .concat([{ label: "Gate", price: (B.defFor(g, bm.grid) || {}).price || 0, on: bm.gate, gate: true }]);
+    }
+    return c.kinds.map((k) => { const d = B.defFor(k, bm.grid) || {}; return { label: d.label || k, price: d.price || 0, on: k === bm.kind, kind: k }; });
+  }
+  // the wall that is picked, or its gate, is the kind in hand
+  function wallKind() { bm.kind = bm.gate ? W().gate() : W().kind(); }
 
   /* ================= ghosts: built lazily, one per def ================= */
   const ghostMatValid = new THREE.MeshBasicMaterial({ color: 0x33dd55, transparent: true, opacity: 0.4, depthWrite: false });
@@ -178,39 +204,56 @@
   });
   document.body.appendChild(stripEl);
 
-  // city strip: category tabs over the category's pieces (name + price)
-  const cityEl = document.createElement("div");
-  cityEl.style.cssText = "position:fixed;left:50%;bottom:124px;transform:translateX(-50%);display:none;" +
-    "z-index:15;pointer-events:none;text-align:center;font:600 12px/1.25 inherit;color:#e8ecf2;max-width:96vw;";
-  document.body.appendChild(cityEl);
+  // city strip: the groups over the things in the one that is open, and a thumb's buttons
+  const TOUCH = !!CBZ.isMobileDevice || document.body.classList.contains("touch");
+  const css = document.createElement("style");
+  css.textContent = ".bms{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);display:none;z-index:15;pointer-events:none;text-align:center;font:600 12px/1.25 inherit;color:#e8ecf2;max-width:98vw;padding:8px 12px 7px;border-radius:12px;background:rgba(10,12,16,.66)}" +
+    ".bms .r{display:flex;gap:4px;justify-content:center;margin-bottom:6px;white-space:nowrap}" +
+    ".bms .c{padding:2px 9px;border-radius:6px;color:#a8b2c0}.bms .c.on{background:rgba(255,209,102,.2);color:#ffd166}" +
+    ".bms .t{padding:4px 9px;border-radius:7px;border:1px solid rgba(255,255,255,.12);font-size:11.5px}.bms .t.on{border-color:#ffd166;background:rgba(255,209,102,.13)}.bms .t i{font-style:normal;color:#7d8796;margin-right:4px}.bms .t b{display:block;color:#9fe58a}" +
+    ".bms .h{font-size:12px;color:#cfd6df}.bms .h.no{color:#ff8a7a}" +
+    ".bma{position:fixed;right:max(10px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));z-index:16;display:none;width:250px;flex-wrap:wrap;gap:7px;justify-content:flex-end;font:700 13px/1.2 inherit}.bma .a{padding:11px 13px;border-radius:10px;background:rgba(10,12,16,.74);color:#eef2f7;white-space:nowrap;user-select:none;-webkit-user-select:none}.bma .a.go{background:#2f7d46;color:#fff;padding:13px 28px}" +
+    "body.touch .bms{pointer-events:auto;top:max(4px,env(safe-area-inset-top));bottom:auto;width:calc(98vw - env(safe-area-inset-left) - env(safe-area-inset-right));box-sizing:border-box;padding:5px 8px}body.touch .bms .r{overflow-x:auto;justify-content:flex-start;scrollbar-width:none;margin-bottom:4px}body.touch .bms .c{padding:6px 11px}body.touch .bms .t{flex:none}body.touch .bms .t i{display:none}" +
+    "body.touch.building #tbtns,body.touch.building #radar,body.touch.building #interact{display:none!important}";
+  document.head.appendChild(css);
+  const cityEl = document.createElement("div"); cityEl.className = "bms"; document.body.appendChild(cityEl);
+  const actEl = document.createElement("div"); actEl.className = "bma"; document.body.appendChild(actEl);
+  function tap(el, sel, fn) {
+    let sx = 0, sy = 0; const stop = (e) => { e.stopPropagation(); };
+    for (const t of ["touchstart", "touchmove", "touchend", "mousedown", "click"]) el.addEventListener(t, stop, { passive: true });
+    el.addEventListener("pointerdown", (e) => { sx = e.clientX; sy = e.clientY; e.stopPropagation(); });
+    el.addEventListener("pointerup", (e) => { e.stopPropagation(); const b = e.target.closest && e.target.closest(sel); if (b && Math.hypot(e.clientX - sx, e.clientY - sy) < 12) fn(b.dataset); });
+  }
+  tap(cityEl, "[data-c],[data-i]", (d) => { if (d.c != null) toCategory(+d.c); else selectKind(+d.i); });
+  tap(actEl, "[data-k]", (d) => { act(d.k); updateTarget(); });
   function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return c === "&" ? "&amp;" : c === "<" ? "&lt;" : "&gt;"; }); }
   function renderCityStrip() {
-    const C = cats();
-    let h = "<div style='margin-bottom:6px'>";
-    for (let i = 0; i < C.length; i++) {
-      const on = i === bm.cat;
-      h += "<span style='display:inline-block;margin:0 3px;padding:3px 9px;border-radius:6px;" +
-        (on ? "background:rgba(255,209,102,0.22);color:#ffd166" : "background:rgba(10,12,16,0.55);color:#9aa4b2") + "'>" + esc(C[i].name) + "</span>";
-    }
-    h += "<span style='color:#7d8796;font-size:11px;margin-left:6px'>Tab</span></div><div style='display:flex;gap:6px;justify-content:center;flex-wrap:wrap'>";
-    const ks = catKinds();
-    for (let i = 0; i < ks.length; i++) {
-      const d = B.defFor(ks[i], bm.grid) || {};
-      const on = ks[i] === bm.kind;
-      h += "<div class='islot" + (on ? " sel" : "") + "' style='width:auto;min-width:74px;height:auto;padding:5px 8px;font:700 11px/1.3 inherit;text-align:center'>" +
-        "<div style='color:#7d8796'>" + (i + 1) + "</div><div>" + esc(d.label || ks[i]) + "</div><div style='color:#9fe58a'>" + money(d.price || 0) + "</div></div>";
-    }
-    h += "</div>";
-    cityEl.innerHTML = h;
+    const C = cats(), key = TOUCH ? "" : "<span class='c' style='background:none;color:#7d8796'>Tab</span>", sx = cityEl.querySelector(".w"), keep = sx ? sx.scrollLeft : 0, sc = cityEl.firstChild ? cityEl.firstChild.scrollLeft : 0;
+    cityEl.innerHTML = "<div class='r'>" + C.map((c, i) => "<span class='c" + (i === bm.cat ? " on" : "") + "' data-c='" + i + "'>" + esc(c.name) + "</span>").join("") + key + "</div><div class='r w'>" +
+      items().map((q, i) => "<div class='t" + (q.on ? " on" : "") + "' data-i='" + i + "'><i>" + (i + 1) + "</i>" + esc(q.label) + "<b>" + money(q.price) + "</b></div>").join("") + "</div><div class='h'></div>";
+    cityEl.firstChild.scrollLeft = sc; cityEl.children[1].scrollLeft = keep; if (_hint) setHint(_hint[0], _hint[1]);
+    if (TOUCH) { const w = what(), L = w === "house" ? [["t", "Turn"], ["g", H().sizeName(bm.house)], ["f", "Floor −"], ["r", "Floor +"], ["l", "Look"]] : w === "wall" ? [["l", "Look"], ["g", "Top"], ["f", "Lower"], ["r", "Higher"], ["p", "All round"]] : [["t", "Turn"], ["f", "Down"], ["r", "Up"]];
+      actEl.innerHTML = L.concat([["x", "Remove"], ["z", "Undo"], ["n", "Done"], ["e", w === "house" ? "Build" : "Place"]]).map((a) => "<span class='a" + (a[0] === "e" ? " go" : "") + "' data-k='" + a[0] + "'>" + a[1] + "</span>").join(""); }
   }
   function renderStrip() {
     if (bm.grid) { renderCityStrip(); return; }
     for (let i = 0; i < stripCells.length; i++) stripCells[i].classList.toggle("sel", i === bm.kindIdx);
   }
-  function setHint(text, warn) { hintEl.textContent = text; hintEl.style.color = warn ? "#ff6a6a" : ""; }
+  let _hint = null;
+  function setHint(text, warn) { if (bm.grid) { _hint = [text, warn]; const h = cityEl.lastChild; if (h && h.textContent !== text) h.textContent = text; if (h) h.className = warn ? "h no" : "h"; return; } hintEl.textContent = text; hintEl.style.color = warn ? "#ff6a6a" : ""; }
   function hintLine(v, afford) {
     if (bm.grid) {
+      const keys = (t) => TOUCH ? "" : t;
+      if (what() === "house") {
+        const h = H(), q = bm.house; let s = h.line(q) + "  " + money(h.price(q)) + keys("  |  T turn  |  R/F floors  |  G size  |  same number: colour  |  E build  |  X take down  |  N exit");
+        if (!afford.ok) s = "You need " + money(afford.price) + ". " + s; else if (v && !v.ok) s = cap(v.reason) + ". " + s; return s;
+      }
+      if (what() === "wall") {
+        const s = (bm.gate ? (B.defFor(bm.kind, bm.grid) || {}).label : W().name()) + "  " + money(afford.price || 0) + keys("  |  R/F height  |  G top  |  same number: look  |  E place  |  P all round" + (bm.gate ? "" : " " + money(allRound())) + "  |  X down  |  Z undo  |  N exit");
+        return !afford.ok ? "You need " + money(afford.price) + ". " + s : v && !v.ok ? cap(v.reason || "Can't place there") + ". " + s : s;
+      }
       const d = B.defFor(bm.kind, bm.grid) || {};
+      if (TOUCH) return (!afford.ok ? "You need " + money(afford.price) + ". " : v && !v.ok ? cap(v.reason || "Can't place there") + ". " : "") + (d.label || bm.kind) + "  " + money(afford.price || 0);
       let s = (d.label || bm.kind) + " " + money(afford.price || 0) + "  |  T rotate  |  R/F level " + bm.level + "  |  E place  |  X demolish, half back  |  Z undo  |  N exit";
       if (!afford.ok) s = "Not enough money for " + (d.label || bm.kind) + " (" + money(afford.price) + ")  |  " + s;
       else if (v && !v.ok) s = cap(v.reason || "Can't place there") + "  |  " + s;
@@ -227,12 +270,12 @@
   }
   function cap(s) { s = String(s || ""); return s.charAt(0).toUpperCase() + s.slice(1); }
   function showUI() {
-    hintEl.style.display = "block";
+    hintEl.style.display = bm.grid ? "none" : "block";
     if (bm.grid) { stripEl.style.display = "none"; cityEl.style.display = "block"; }
     else { stripEl.style.display = "flex"; cityEl.style.display = "none"; }
-    renderStrip();
+    renderStrip(); document.body.classList.toggle("building", !!bm.grid); actEl.style.display = bm.grid && TOUCH ? "flex" : "none";
   }
-  function hideUI() { hintEl.style.display = "none"; stripEl.style.display = "none"; cityEl.style.display = "none"; }
+  function hideUI() { document.body.classList.remove("building"); actEl.style.display = "none"; hintEl.style.display = "none"; stripEl.style.display = "none"; cityEl.style.display = "none"; }
 
   /* ================= SOCKET SNAP ================================
      snapCandidate(kind, hitPiece, hitPoint, camDir, grid) -> {gx,gy,gz,rot}|null
@@ -358,10 +401,43 @@
     return !!(d && d.edgeInset != null);
   }
 
+  /* ================= A HOUSE, WHERE YOU LOOK =================
+     Its near wall comes to the spot you look at. The ground it takes is drawn
+     round it, green or red. */
+  let frame = null, frameKey = "";
+  function outline(r, ok) {
+    if (!r) { if (frame) frame.visible = false; return; }
+    if (!frame) { frame = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide })); frame.frustumCulled = false; frame.renderOrder = 3; CBZ.scene.add(frame); }
+    const w = r.maxX - r.minX, d = r.maxZ - r.minZ, k = w + "," + d;
+    if (k !== frameKey) {
+      frameKey = k; const t = 0.14, q = [[-w / 2, -d / 2, w / 2, -d / 2 + t], [-w / 2, d / 2 - t, w / 2, d / 2], [-w / 2, -d / 2, -w / 2 + t, d / 2], [w / 2 - t, -d / 2, w / 2, d / 2]], P = [];
+      for (const a of q) P.push(a[0], 0, a[1], a[0], 0, a[3], a[2], 0, a[3], a[0], 0, a[1], a[2], 0, a[3], a[2], 0, a[1]);
+      frame.geometry.dispose(); frame.geometry = new THREE.BufferGeometry(); frame.geometry.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+    }
+    frame.position.set((r.minX + r.maxX) / 2, (bm.grid ? bm.grid.oy : 0) + 0.07, (r.minZ + r.maxZ) / 2); frame.material.color.setHex(ok ? 0x33dd55 : 0xe0402c); frame.visible = true;
+  }
+  const _flat = new THREE.Vector3();
+  function targetHouse() {
+    hideAllGhosts(); const h = H(), q = bm.house, plot = bm.plot; if (!h || !q || !plot) return;
+    groundPlane.constant = -bm.grid.oy; const cp = CBZ.camera.position; _flat.copy(raycaster.ray.direction); _flat.y = 0; if (_flat.lengthSq() < 1e-6) _flat.set(0, 0, 1); _flat.normalize();
+    let pt = raycaster.ray.intersectPlane(groundPlane, _planePt); if (!pt || Math.hypot(pt.x - cp.x, pt.z - cp.z) > 60) pt = _planePt.copy(cp).addScaledVector(_flat, 60);
+    h.look(plot, q);                            // (standing, it knows how far its porch comes out)
+    const F = h.foot(q), t = q.s > 1, half = (Math.abs(_flat.x) * (t ? F.d : F.w) + Math.abs(_flat.z) * (t ? F.w : F.d)) / 2;
+    h.settle(plot, q, pt.x + _flat.x * half, pt.z + _flat.z * half);
+    const k = h.check(plot, q), a = h.area(q, 0.15), c = plot.center; bm.lastValid = { ok: k.ok, reason: k.why }; bm.gx = null;
+    h.look(plot, q); outline({ minX: c.x + a.minX, maxX: c.x + a.maxX, minZ: c.z + a.minZ, maxZ: c.z + a.maxZ }, k.ok);
+    const price = h.price(q), K = kit(), afford = { ok: free() || !K || K.canAfford(price), price: price }; setHint(hintLine(bm.lastValid, afford), !afford.ok || !k.ok);
+  }
+  // what the picked wall costs all round the lot, asked again only when something changed
+  let _round = { k: "", n: 0, t: 0 };
+  function allRound() { const K = kit(), k = bm.plot.id + W().kind() + CBZ.pieces.size, t = performance.now(); if (_round.k !== k && t - _round.t > 250) _round = { k: k, n: K.estimate("perimeter", bm.plot).cost, t: t }; return _round.n; }
+
   /* ================= the throttled targeting + ghost update ================= */
   function updateTarget() {
     if (!bm.active) return;
     raycaster.setFromCamera(NDC_CENTER, CBZ.camera);
+    if (what() === "house") { targetHouse(); return; }
+    outline(null);
     const gr = bm.grid;
     const ox = gr ? gr.ox : 0, oz = gr ? gr.oz : 0, oy = gr ? gr.oy : 0;
 
@@ -395,7 +471,12 @@
 
     if (gx == null) {
       groundPlane.constant = -(oy + bm.level * WALL_H);
-      const pt = raycaster.ray.intersectPlane(groundPlane, _planePt);
+      let pt = raycaster.ray.intersectPlane(groundPlane, _planePt);
+      if (gr && bm.plot) {                       // (looking over your land at the horizon is looking at its far side)
+        const c = CBZ.camera.position, d = raycaster.ray.direction, r = bm.plot.rect, h = Math.hypot(d.x, d.z) || 1;
+        if (!pt || Math.hypot(pt.x - c.x, pt.z - c.z) > 70) pt = _planePt.set(c.x + d.x / h * 70, 0, c.z + d.z / h * 70);
+        pt.x = Math.max(r.minX + 0.1, Math.min(r.maxX - 0.1, pt.x)); pt.z = Math.max(r.minZ + 0.1, Math.min(r.maxZ - 0.1, pt.z));
+      }
       if (pt) {
         gx = Math.round((pt.x - ox) / CELL); gz = Math.round((pt.z - oz) / CELL); gy = bm.level;
         if (autoEdge(bm.kind)) rot = nearestEdge(gx, gz, pt);
@@ -423,6 +504,10 @@
   /* ================= actions ================= */
   function tryPlace() {
     if (!bm.active) return;
+    if (what() === "house") {
+      const h = H(), q = Object.assign({}, bm.house); h.look(null); const r = h.order(bm.plot, q, free());
+      if (CBZ.city && CBZ.city.note) CBZ.city.note(r.msg, r.ok ? 3.5 : 2); if (r.ok) { CBZ.sfx && CBZ.sfx("coin"); exitBuildMode(); } return;
+    }
     if (bm.gx == null) { CBZ.flashHint && CBZ.flashHint("No target", 1.0); return; }
     const afford = affordability(bm.kind);
     if (!afford.ok) {
@@ -447,10 +532,18 @@
       CBZ.flashHint && CBZ.flashHint(cap(v.reason || "Can't place there"), 1.4);
     }
   }
+  const _box = new THREE.Box3();
+  function aimsAt(e) { _box.min.set(e.x - e.w / 2, 0, e.z - e.d / 2); _box.max.set(e.x + e.w / 2, 3 + e.q.st * 3.4, e.z + e.d / 2); return raycaster.ray.intersectsBox(_box); }
   function tryDemolish() {
     if (!bm.active) return;
     raycaster.setFromCamera(NDC_CENTER, CBZ.camera);
     const hit = raycastNearbyPiece();
+    // a house of yours: called off while it is being built, or the crew with the charges
+    if (!hit && bm.grid && H() || hit && what() === "house") {
+      const pt = raycaster.ray.intersectPlane((groundPlane.constant = -bm.grid.oy, groundPlane), _planePt), P = CBZ.player.pos;
+      let e = null; for (const q of H().of(bm.plot.lot)) { const s = H().entry(q.id); if (!s || s.ruin) continue; const x = pt || P, d = Math.max(Math.abs(x.x - s.x) - s.w / 2, Math.abs(x.z - s.z) - s.d / 2); if (aimsAt(s) || d < 1) { e = q; break; } }
+      if (e) { const r = H().raze(bm.plot, e.id); if (r.msg && CBZ.city && CBZ.city.note) CBZ.city.note(r.msg, 3); if (r.ok) exitBuildMode(); return; }
+    }
     if (!hit) { CBZ.flashHint && CBZ.flashHint("Nothing in range to demolish", 1.0); return; }
     const piece = CBZ.pieces.get(hit.pieceId);
     // OWNERSHIP GATE: ownerless (legacy) pieces, pieces you built, pieces in a
@@ -492,9 +585,10 @@
   }
   function selectKind(idx) {
     if (bm.grid) {
-      const ks = catKinds();
-      if (idx < 0 || idx >= ks.length) return;
-      bm.kindIdx = idx; bm.kind = ks[idx];
+      const L = items(), q = L[idx]; if (!q) return; const w = what();
+      if (w === "house") { if (q.on) look(); else { const k = cat().homes[idx]; bm.house = H().spec({ k: k, s: bm.house ? bm.house.s : H().streetSide(bm.plot) }); } }
+      else if (w === "wall") { if (q.gate) bm.gate = true; else if (q.on) look(); else { bm.gate = false; Object.assign(W().pick, q.pick); } wallKind(); }
+      else { bm.kindIdx = idx; bm.kind = q.kind; }
     } else {
       if (idx < 0 || idx >= KINDS.length) return;
       bm.kindIdx = idx; bm.kind = KINDS[idx];
@@ -502,11 +596,43 @@
     renderStrip();
     updateTarget();
   }
-  function cycleCategory() {
+  // the next look of what is picked: a house's colours, a wall's stone
+  function look() {
+    const w = what(); if (w === "house") bm.house = H().spec(Object.assign({}, bm.house, { v: bm.house.v + 1 }));
+    else if (w === "wall") { const p = W().pick, L = Object.keys(W().MATS[p.mat].looks); p.look = L[(L.indexOf(p.look) + 1) % L.length]; bm.gate = false; wallKind(); }
+  }
+  // R, F: a floor more or less; the wall higher or lower; the working level
+  function step(d) {
+    const w = what();
+    if (w === "house") bm.house = H().spec(Object.assign({}, bm.house, { st: bm.house.st + d }));
+    else if (w === "wall") { const p = W().pick, L = W().MATS[p.mat].H, i = L.indexOf(W().clean().h); p.h = L[Math.max(0, Math.min(L.length - 1, i + d))]; wallKind(); }
+    else bm.level = Math.max(0, Math.min(LEVEL_MAX, bm.level + d));
+  }
+  function toCategory(i) {
     const C = cats(); if (!C.length) return;
-    bm.cat = (bm.cat + 1) % C.length;
-    bm.kindIdx = 0; bm.kind = catKinds()[0];
-    renderStrip();
+    bm.cat = (i + C.length) % C.length; bm.kindIdx = 0; const w = what(), c = cat();
+    if (w === "house") { if (!bm.house || c.homes.indexOf(bm.house.k) < 0) bm.house = H().spec({ k: c.homes[0], s: bm.house ? bm.house.s : H().streetSide(bm.plot) }); }
+    else { if (H()) H().look(null); if (w === "wall") { bm.gate = false; if (c.walls.indexOf(W().pick.mat) < 0) Object.assign(W().pick, W().clean({ mat: c.walls[0], h: W().pick.h, top: W().pick.top })); wallKind(); } else bm.kind = c.kinds[0]; }
+    renderStrip(); updateTarget();
+  }
+  // everything a key or a thumb can ask for
+  function act(k) {
+    const w = what();
+    if (k === "t") { if (w === "house") bm.house.s = [3, 2, 0, 1][bm.house.s]; else bm.rot = (bm.rot + 1) % 4; }
+    else if (k === "r") step(1);
+    else if (k === "f") step(-1);
+    else if (k === "e") { tryPlace(); return true; }
+    else if (k === "x") { tryDemolish(); return true; }
+    else if (k === "z") { tryUndo(); return true; }
+    else if (k === "n") { exitBuildMode(); return true; }
+    else if (k === "l") look();
+    else if (k === "tab" && bm.grid) toCategory(bm.cat + 1);
+    else if (k === "g" && w === "house") bm.house = H().spec(Object.assign({}, bm.house, { sz: (bm.house.sz + 1) % 3 }));
+    else if (k === "g" && w === "wall") { const p = W().pick, L = W().TOPN; p.top = L[(L.indexOf(p.top) + 1) % L.length]; wallKind(); }
+    else if (k === "p" && w === "wall") { const r = kit().blueprint("perimeter", bm.plot); if (r.placed) for (const id of r.placed) bm.placedStack.push(id); if (CBZ.city && CBZ.city.note) CBZ.city.note(r.placed && r.placed.length ? money(r.cost) + (r.reason ? ". " + r.reason : "") : r.reason, 2.5); }
+    else return false;
+    if (bm.active) renderStrip();
+    return true;
   }
 
   function canEnter() {
@@ -517,12 +643,12 @@
     if (CBZ.player && (CBZ.player.driving || CBZ.player.dead)) return false;
     return true;
   }
-  function enterBuildMode() {
+  function enterBuildMode(on) {
     bm.grid = null; bm.plot = null;
     if (isCity()) {
       const K = kit();
       const P = CBZ.player;
-      const plot = K && P ? K.plotAt(P.pos.x, P.pos.z, 4) : null;
+      const plot = on || (K && P ? K.plotAt(P.pos.x, P.pos.z, 6) : null);
       if (!plot) {
         if (CBZ.city && CBZ.city.note) CBZ.city.note("Buy the lot first", 1.8);
         else if (CBZ.flashHint) CBZ.flashHint("Buy the lot first", 1.8);
@@ -534,11 +660,10 @@
     bm.active = true;
     bm.rot = 0; bm.level = 0;
     if (bm.grid) {
-      const C = cats();
-      if (bm.cat >= C.length) bm.cat = 0;
-      const ks = catKinds();
-      if (bm.kindIdx >= ks.length) bm.kindIdx = 0;
-      bm.kind = ks[bm.kindIdx] || "cwall";
+      // (a bare lot opens on the houses, one with a house on it on the walls)
+      const C = cats(), h = H(), has = h && h.of(bm.plot.lot).length > 0, bare = bm.plot.cleared || bm.plot.lot.demolished; let i = bm.cat < C.length ? bm.cat : 0;
+      if (bm.plot !== bm._last) { i = bare && !has ? 0 : Math.max(0, C.findIndex((c) => c.walls && c.name === "Walls")); bm.house = null; bm._last = bm.plot; }
+      toCategory(i);
     } else { bm.kindIdx = 0; bm.kind = KINDS[0]; }
     bm.placedStack.length = 0;
     if (isCity() && CBZ.cityHolster) CBZ.cityHolster(true); // frees R/F, see header
@@ -547,10 +672,14 @@
     return true;
   }
   function exitBuildMode() {
-    bm.active = false;
+    bm.active = false; outline(null); if (H()) H().look(null);
     hideUI();
     hideAllGhosts();
   }
+
+  // from the lot's own sign or post, or the phone's Zillow
+  bm.open = function (plot) { if (bm.active) exitBuildMode(); CBZ.game && CBZ.phoneClose && CBZ.phoneIsOpen && CBZ.phoneIsOpen() && CBZ.phoneClose(); return canEnter() && enterBuildMode(plot); };
+  bm.close = function () { if (bm.active) exitBuildMode(); };
 
   /* ================= input: capture-phase, see file header ================= */
   addEventListener("keydown", function (e) {
@@ -566,19 +695,8 @@
 
     if (!bm.active) return;
 
-    let handled = true;
-    if (k === "t") bm.rot = (bm.rot + 1) % 4;
-    else if (k === "r") bm.level = Math.min(LEVEL_MAX, bm.level + 1);
-    else if (k === "f") bm.level = Math.max(0, bm.level - 1);
-    else if (k === "e") tryPlace();
-    else if (k === "x") tryDemolish();
-    else if (k === "z") tryUndo();
-    else if (k === "tab" && bm.grid) cycleCategory();
-    else {
-      const n = (bm.grid ? "123456789" : "123456").indexOf(k);
-      if (n >= 0) selectKind(n);
-      else handled = false;
-    }
+    let handled = act(k);
+    if (!handled) { const n = (bm.grid ? "123456789" : "123456").indexOf(k); if (n >= 0) { selectKind(n); handled = true; } }
     if (!handled) return;
 
     e.preventDefault();
@@ -587,7 +705,7 @@
   }, true);
 
   addEventListener("mousedown", function (e) {
-    if (!bm.active) return;
+    if (!bm.active || TOUCH) return;
     if (e.button === 0) tryPlace();
     e.preventDefault();
     e.stopPropagation();

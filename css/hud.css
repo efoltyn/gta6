@@ -540,6 +540,7 @@ body.full-map-open #fullMap{visibility:visible;}
   letter-spacing:.7px; cursor:pointer; box-shadow:0 0 18px rgba(255,105,34,.18);
 }
 .fullmap-launch:hover:not(:disabled){background:rgba(188,70,22,.95); border-color:#ffb15f;}
+.fullmap-kind .fullmap-launch{background:rgba(24,104,176,.92); border-color:#8ec5ff;} .fullmap-kind .fullmap-launch:hover:not(:disabled){background:rgba(34,126,208,.96); border-color:#c4e2ff;}
 .fullmap-launch:disabled{opacity:.38; cursor:default; box-shadow:none;}
 /* A PHONE (or any short screen): the chart goes edge to edge and the controls
    step inside the notch and the home bar. */

@@ -789,7 +789,7 @@
     return this;
   };
   // a garden wall a0..a1 x c0..c1, h high to the top of its coping, a capped pier at each end. lay, col: what it is built of
-  SP.wall = function (a0, a1, c0, c1, y, h, lay, col, cap) {
+  SP.yardWall = function (a0, a1, c0, c1, y, h, lay, col, cap) {
     const x = a1 - a0 >= c1 - c0, m = x ? (c0 + c1) / 2 : (a0 + a1) / 2, t = h > 1.4 ? 0.17 : 0.13, p = t + 0.09, lo = x ? a0 : c0, hi = x ? a1 : c1, soft = lay === "adobe";
     const on = (u0, u1, v, b, e, k, c, s) => x ? this.box(u0, u1, b, e, m - v, m + v, k, c, s) : this.box(m - v, m + v, b, e, u0, u1, k, c, s);
     if (cap == null) cap = EK.shade(col, soft ? 1.06 : 1.3);

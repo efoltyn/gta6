@@ -213,7 +213,7 @@ const miss = A.log().find((e) => e.dir === "missed" && e.name === "General Hale"
 ok(!!miss && miss.missed && miss.text === "Call me. It's Kesh." && miss.callable, "the missed call is in the log with his line (" + (miss && miss.text) + ")");
 ok(A.missedCount() >= 1 && A.unread().calls >= 1 && CBZ.cityPhoneChip().unread, "missed count, the Calls badge and the hotbar light are up");
 conv = A.callBack(miss.n);
-ok(conv && conv.line === "They hit first. I need orders." && conv.choices.slice(0,2).map((c) => c.id).join() === "strike,hold" && ["threaten","come","visit"].every(id=>conv.choices.some(c=>c.id===id)), "calling back: he says what he wanted, his answers on the line (" + (conv && conv.line) + ")");
+ok(conv && conv.line === "They hit first. I need orders." && conv.choices.slice(0,2).map((c) => c.id).join() === "strike,hold" && ["threaten","meet"].every(id=>conv.choices.some(c=>c.id===id)), "calling back: he says what he wanted, his answers on the line (" + (conv && conv.line) + ")");
 ok(!A.log().find((e) => e.n === miss.n).missed, "the missed call is returned");
 // the call screen: every answer clear of the hang-up, which sits alone at the bottom
 CBZ.phoneOpen("calls"); step(0.3);

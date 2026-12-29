@@ -162,8 +162,9 @@
     const base = A.homeLots || [], MH = CBZ.metroHomes;
     const live = MH && MH.live ? MH.live() : null;
     const sub = MH && MH.saleLots ? MH.saleLots() : null;
-    if ((!live || !live.length) && (!sub || !sub.length)) return base;
-    const out = base.slice(), seen = new Set();
+    const built = CBZ.homes ? CBZ.homes.standing().filter(function (e) { return e.b && e.b.home && e.q.p >= 1 && !e.ruin; }).map(function (e) { return e.lot; }) : [];
+    if ((!live || !live.length) && (!sub || !sub.length) && !built.length) return base;
+    const out = base.concat(built), seen = new Set();
     for (const e of live || []) if (e.lot && !seen.has(e.lot)) { seen.add(e.lot); out.push(e.lot); }
     for (const l of sub || []) if (!seen.has(l)) { seen.add(l); out.push(l); }
     return out;

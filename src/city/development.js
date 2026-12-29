@@ -1,13 +1,8 @@
-// The plot ledger owns both improvements. A cellar does not use the surface
-// building slot. The first three survey plan numbers are in old saves.
+// The lair under a plot: its ramp in the side yard, its locker. What stands
+// on the plot is city/homes.js's; the two only keep out of each other's way.
 (function(C){
   "use strict";
   if(!C)return;
-  const catalog=[
-    {floors:1,cost:450,title:"Cabin"}, {floors:6,cost:5500,title:"Apartments"},
-    {floors:24,cost:32000,title:"Skyscraper"}, {floors:2,cost:14500,title:"Mansion",kind:"mansion"},
-    {floors:16,cost:46500,title:"Glass Tower",kind:"tower"}
-  ];
   const below=4800,rooms=new Map(),amount=n=>"$"+n.toLocaleString("en-US");
   const P=C.cityPlots, pos=()=>C.player?.pos, arena=()=>C.city?.arena||C.frontier?.arena;
   const owns=p=>!!p&&P?.byId(p.id)===p;
@@ -37,67 +32,15 @@
     }
     return null;
   }
+  const ramp=e=>({x:16.5*e.nz+6*e.nx,z:-16.5*e.nx+6*e.nz,w:e.nx?17:5,d:e.nx?5:17});
   function reserved(p,r){
-    if(!p.lot?.isLandParcel)return false;
-    const b=p.lot.survey?.building || p.lot._raised, {x,z}=p.center;
-    const overlaps=(cx,cz,w,d)=>r.minX<cx+w/2&&r.maxX>cx-w/2&&r.minZ<cz+d/2&&r.maxZ>cz-d/2;
-    if(b&&overlaps(x,z,b.w+1,b.d+1))return true;
     if(!p.data.cellar)return false;
-    const {nx,nz}=access(p)||site(p);
-    return overlaps(x+16.5*nz+6*nx,z-16.5*nx+6*nz,nx?17:5,nx?5:17);
+    const q=ramp(access(p)||site(p)),x=p.center.x+q.x,z=p.center.z+q.z;
+    return r.minX<x+q.w/2&&r.maxX>x-q.w/2&&r.minZ<z+q.d/2&&r.maxZ>z-q.d/2;
   }
   function near(p){
     const v=pos();
     return v&&Math.hypot(v.x-p.center.x,v.z-p.center.z)<=46;
-  }
-  function canStart(p){
-    return owns(p)&&p.lot.isLandParcel&&!p.data.sale&&!p.lot._raised&&!p.lot.survey?.building&&
-      !C.compoundKit?.piecesOn?.(p)?.some(x=>x?.alive);
-  }
-  function raise(A,s,k){
-    const plan=catalog[k];
-    if(!A||!plan||!C.cityMakeBuilding)return null;
-    const {x,z,side}=s,n=plan.floors,house=n<=2;
-    const style=plan.kind&&C.cityEstate?.plan(plan.kind,x,z,side);
-    if(plan.kind&&!style)return null;
-    const {w,d,color,opts}=style||{w:house?14:26,d:house?12:24,color:house?0xe0b878:0xb4c7cd,
-      opts:{facade:house?"house":"office",stairs:!house,dress:{style:n>6?"artdeco":"stone"}}};
-    const b=C.cityMakeBuilding(A.root,x,z,w,d,n,color,side,opts);
-    if(!b)return null;
-    b.name=s.label+" "+plan.title;
-    b.side=side;
-    const D=b.localDoor;
-    b.door=D?{x:x+D.x,z:z+D.z,nx:D.nx,nz:D.nz}:
-      {x:x+s.nx*(w/2-1.6),z:z+s.nz*(d/2-1.6),nx:-s.nx,nz:-s.nz};
-    const lot={cx:x,cz:z,w:s.w||48,d:s.d||48,building:b,kind:"residence",wealth:plan.kind?1:.6,i:s.i,j:0};
-    if(house)C.cityHouse?.furnish(b,lot);
-    else {
-      C.cityLiftPick?.(b);
-      C.cityLiftBuild?.(lot);
-      (A.elevatorLots||(A.elevatorLots=[])).push(lot);
-      // Use the apartment planner on every landing. It preserves the
-      // stairwell and lift, registers beds and switches, and streams dressing.
-      for(let f=0;f<n;f++)C.cityFurnishApartment?.(b,f*(b.FH||3.2),((x|0)+3*(z|0))^(f*7));
-    }
-    if(style)C.cityEstate.dress(b,plan.kind);
-    b._projectLot=lot;
-    C.markCollidersDirty?.();
-    return b;
-  }
-  function place(p,k){
-    const lot=p.lot;
-    if(lot._raised)return lot._raised;
-    const b=raise(arena(),Object.assign(site(p),{w:lot.w,d:lot.d,label:p.name,i:2000+Math.round(lot.cx)}),k);
-    if(b)lot._raised=b;
-    return b;
-  }
-  function build(p,k){
-    const o=catalog[k];
-    if(!o||!canStart(p)||!near(p))return false;
-    if(p.lot.survey)return C.frontier.construct(p.lot.survey,k);
-    if(C.game.cash<o.cost){notify("Bring "+amount(o.cost)+" in cash");return false;}
-    if(!place(p,k))return false;
-    p.data.project=k; C.game.cash-=o.cost; commit(); notify(o.title+" complete"); return true;
   }
   function remove(id){
     const old=rooms.get(id);
@@ -115,7 +58,10 @@
     return live;
   }
   function canDig(p){
-    return !!C.cityLair&&canStart(p)&&Math.min(p.lot.w,p.lot.d)>=42&&!p.data.cellar;
+    if(!C.cityLair||!owns(p)||!p.lot.isLandParcel||p.data.sale||p.data.cellar||Math.min(p.lot.w,p.lot.d)<42)return false;
+    const e=access(p);if(!e)return false;
+    const q=ramp(e),x=p.center.x+q.x,z=p.center.z+q.z,r={minX:x-q.w/2,maxX:x+q.w/2,minZ:z-q.d/2,maxZ:z+q.d/2};
+    return !C.homes?.blocks(p,r)&&!C.compoundKit?.piecesOn?.(p)?.some(k=>k?.alive&&k.pos.x>r.minX&&k.pos.x<r.maxX&&k.pos.z>r.minZ&&k.pos.z<r.maxZ);
   }
   function dig(p){
     if(!canDig(p)||!near(p))return false;
@@ -175,17 +121,17 @@
   };
   C.interactions?.registerZone(locker);
   C.interactions?.describe?.(locker.kind,t=>({label:"Lair locker",note:amount(t.plot.data.cellar.cash)+" · "+(t.plot.data.cellar.ammo[weapon()]||0)+" rounds"}));
-  function actions(p,onlyBasement){
-    if(!owns(p)||!p.lot.isLandParcel)return [];
+  function actions(p){
+    if(!owns(p))return [];
     const list=[];
     function choice(label,fn){
       list.push({label,run(){
         if(!owns(p))return {ok:false,msg:"Deed required."};
         if(!near(p)){route(p.front,p.name);return {ok:false,msg:"GPS set to "+p.name+"."};}
-        const ok=!!fn();return {ok,msg:ok?"Work complete.":"Check the space and cash needed."};
+        const ok=!!fn();return {ok,msg:ok?"":"Check the space and cash needed."};
       }});
     }
-    if(!onlyBasement&&canStart(p))for(const k of [3,4])choice("Build "+catalog[k].title+" ("+amount(catalog[k].cost)+")",()=>build(p,k));
+    if(C.buildMode?.open&&(p.cleared||p.lot.demolished))choice("Build here",()=>C.buildMode.open(p));
     if(canDig(p))choice("Underground lair ("+amount(below)+")",()=>dig(p));
     if(p.data.cellar)list.push({label:"Find lair entrance",run(){
       const room=owns(p)&&rooms.get(p.id)?.live;
@@ -198,9 +144,8 @@
     if(type==="sell"){remove(plot.id);return;}
     if(!plot.lot.isLandParcel||!owns(plot))return;
     if(plot.data.cellar)mount(plot);
-    if(!plot.lot.survey&&catalog[plot.data.project])place(plot,plot.data.project);
   }
   P?.onChange(restore);
-  P?.addPanelSection(p=>({rows:actions(p,!!p.lot.survey).map(a=>({buttons:[{label:a.label,onClick:a.run}]}))}));
-  C.cityProjects={catalog,raise,build,canStart,canDig,dig,plotOf,actions,reserved,reset(){for(const id of rooms.keys())remove(id);}};
+  P?.addPanelSection(p=>({rows:actions(p).filter(a=>a.label!=="Build here").map(a=>({buttons:[{label:a.label,onClick:a.run}]}))}));
+  C.cityProjects={canDig,dig,plotOf,actions,reserved,reset(){for(const id of rooms.keys())remove(id);}};
 })(window.CBZ);

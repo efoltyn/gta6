@@ -806,6 +806,8 @@
     header(title, back); font(21, "500"); ctx.fillStyle = C.dim; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(sub, CW / 2, 117);
     if (tap) hit(120, 56, CW - 240, 74, tap, false, title);
   }
+  // a pin as the map has it
+  function mapPin(x, y, r, col) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y - r * 0.35, r * 0.72, Math.PI * 0.86, Math.PI * 2.14); ctx.lineTo(x, y + r * 1.05); ctx.closePath(); ctx.fill(); ctx.fillStyle = C.bg || "#0d121b"; ctx.beginPath(); ctx.arc(x, y - r * 0.35, r * 0.28, 0, 6.2832); ctx.fill(); }
   function drawChat() {
     const GC = CBZ.gangChat; if (!GC || !GC.has()) { goHome(); drawHome(); return; }
     GC.read();
@@ -817,12 +819,13 @@
       if (!e.f) { rows.push(function (y) { font(21, "500"); ctx.fillStyle = C.dim; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillText(lines(e.t, CW - 60, 1)[0] || "", CW / 2, y + 8); return 40; }); return; }
       rows.push(function (y) {
         font(26, "500");
-        const T = lines(e.t, W - 40, Infinity), w = Math.max.apply(null, T.map(function (l) { return ctx.measureText(l).width; })) + 40, h = T.length * 33 + 20, x = me ? CW - 24 - w : 24;
+        const T = lines(e.t, W - 40, Infinity).concat(e.at ? lines(e.at.n || "Location", W - 80, 1) : []), w = Math.max.apply(null, T.map(function (l) { return ctx.measureText(l).width; })) + 40, h = T.length * 33 + 20, x = me ? CW - 24 - w : 24;
         let o = 6;
         if (first && !me) { font(20, "700"); ctx.fillStyle = C.dim; ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.fillText(lines(e.f, W, 1)[0] || "", 36, y + 8); o = 35; }
         ctx.fillStyle = me ? C.blue : "#2a3242"; rr(x, y + o, w, h, 22); ctx.fill();
         font(26, "500"); ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.textBaseline = "top";
-        T.forEach(function (l, k) { ctx.fillText(l, x + 20, y + o + 13 + k * 33); });
+        T.forEach(function (l, k) { const at = e.at && k === T.length - 1; if (at) { mapPin(x + 30, y + o + 27 + k * 33, 11, me ? "#fff" : C.red); font(24, "700"); } ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.fillText(l, x + (at ? 48 : 20), y + o + 13 + k * 33); });
+        if (e.at) hit(x, y + o, w, h, function () { const r = A() && A().gps(e.at.x, e.at.z, e.at.n || "Meeting"); if (r && r.msg) showToast(r.msg, r.ok); }, true, "Location");
         o += h;
         if (Q && Q.e === e) {
           let bx = 24;
@@ -855,6 +858,7 @@
         ctx.fillStyle = C.blue; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("Come to me", 24 + w / 2, y0 + 27);
         hit(20, y0 - 4, w + 8, 60, function () { GC.say("Come to me"); ST.dirty = true; }, false, "Come to me");
       }
+      { const x = GC.yours() ? 38 + ctx.measureText("Come to me").width + 44 : 24, w = ctx.measureText("Meet").width + 78; font(25, "700"); ctx.strokeStyle = C.blue; ctx.lineWidth = 3; rr(x, y0, w, 52, 26); ctx.stroke(); mapPin(x + 32, y0 + 25, 12, C.blue); ctx.fillStyle = C.blue; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText("Meet", x + 52, y0 + 27); hit(x - 4, y0 - 4, w + 8, 60, function () { stopType(); if (CBZ.phoneMeet) CBZ.phoneMeet.pick("gang", GC.name(), {}); }, false, "Meet"); }
       ctx.fillStyle = "#1d2533"; rr(24, y1, CW - 48, 60, 30); ctx.fill();
       font(26, "500"); ctx.textAlign = "left"; ctx.textBaseline = "middle";
       let t = TYPE ? TYPE.value : ""; ctx.fillStyle = TYPE ? C.text : C.dim;

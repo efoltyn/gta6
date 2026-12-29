@@ -605,6 +605,9 @@
     return job;
   };
   CBZ.streamOwnFree = function (job) { if (job && job.own && job.state !== "queued") freeJob(job); };
+  // out of the world for a while, and back (a house that is still being built: city/homes.js; its drawing is in use meanwhile, so it is not packed)
+  CBZ.streamOwnPark = function (job) { if (job && job.own && job.state === "built") { job.noPack = true; park(job); job.noPack = false; } };
+  CBZ.streamOwnUnpark = function (job) { if (job && job.own && job.state === "parked") unpark(job); };
 
   /* WHAT THE STREAMER MAY TAKE AWAY. Everything a listed job made (the tops
      it added under the city root and the scene) leaves the scene when the job
@@ -1159,7 +1162,7 @@
     }
     // (a downtown shell's stand-in boxes leave with it: city/buildings.js)
     const standIns = job.bld && CBZ.cityShellLeaves ? CBZ.cityShellLeaves(job.bld) : null;
-    if (!job.pure && CFG.STREAM_COMPACT !== false) packQ.push({ job: job, t: performance.now() });
+    if (!job.pure && !job.noPack && CFG.STREAM_COMPACT !== false) packQ.push({ job: job, t: performance.now() });
     if (job.cols) for (let i = 0; i < job.cols.length; i++) _parkBatch.cols.add(job.cols[i]);
     if (standIns) for (const c of standIns) _parkBatch.cols.add(c);
     if (job.plats) for (let i = 0; i < job.plats.length; i++) _parkBatch.plats.add(job.plats[i]);

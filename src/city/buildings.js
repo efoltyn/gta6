@@ -6168,6 +6168,8 @@
     // core, the fitout, structural.js and the interior programs already read.
     const FH = (opts && opts.fh > 2.4 && opts.fh < 12) ? +opts.fh : FH_STD;
     opts = opts || {};
+    // what a shell looks like is dealt from where it stands; one that was looked at first and moved (city/homes.js) says from where
+    const HX = opts.seedAt ? opts.seedAt[0] : ox, HZ = opts.seedAt ? opts.seedAt[1] : oz;
     // THE FACES THIS SHELL SHARES WITH A NEIGHBOUR (opts.party: face indices,
     // cityBuildings' party walls): no openings on them, no dressing past them
     const PARTY = Array.isArray(opts.party) && opts.party.length ? [0, 1, 2, 3].map(function (s) { return opts.party.indexOf(s) >= 0; }) : null;
@@ -6224,7 +6226,7 @@
     // THE FACADE FAMILY, THE MASONRY COLOURWAY AND THE FINAL WALL COLOUR:
     // shellColorway (above makeBuilding), the one answer the far copy of a
     // shell that is not built yet (city/metro.js BUILT) reads too
-    const CW = shellColorway(ox, oz, color, opts);
+    const CW = shellColorway(HX, HZ, color, opts);
     const FACADE = CW.facade, punched = CW.punched, civicF = CW.civicF, fortified = CW.fortified, MASONRY = CW.masonry;
     const civicSpec = opts.civic || null;
     // FACADE KIT: does the requested facade crown the roof? This has to be
@@ -6237,10 +6239,10 @@
     // neighbourhood pick. Recorded on the built record as `dress`, so
     // structural.js / collapse.js ask facadePick the same question and get
     // the same answer.
-    const DRESS = shellDress(ox, oz, storeys, opts);
+    const DRESS = shellDress(HX, HZ, storeys, opts);
     const openRoof = shellOpenRoof(storeys, DRESS, opts), OWNFRONT = !!(DRESS && DRESS.front);      // (its belts, corners and shop board are the grammar's: facades/townfronts.js)
     const facadeTakesRoof = !!(CBZ.facadeCrownsRoof && CBZ.facadeCrownsRoof(DRESS,
-      function (salt) { return CBZ.hash01 ? CBZ.hash01(ox, oz, salt) : 0.42; }, storeys));
+      function (salt) { return CBZ.hash01 ? CBZ.hash01(HX, HZ, salt) : 0.42; }, storeys));
     const MPAL = CW.mpal;
     color = CW.color;
     // trim palette: darks derived from the wall colour (shared palettes →
@@ -6284,7 +6286,7 @@
     const FLOOD = { artdeco: 1, sunburst: 1, neogothic: 1, ziggurat: 1, pyramid: 1, postmodern: 1, pencil: 1, stone: 1 };
     let litFrom = null;
     function crownLit(y) {
-      if (litFrom == null) litFrom = CBZ.wallSkin && dressDef && FLOOD[dressDef.id] && storeys >= 8 && (CBZ.hash01 ? CBZ.hash01(ox, oz, 0x4c7) : 0) < 0.72 ? rTop - 1.2 : Infinity;
+      if (litFrom == null) litFrom = CBZ.wallSkin && dressDef && FLOOD[dressDef.id] && storeys >= 8 && (CBZ.hash01 ? CBZ.hash01(HX, HZ, 0x4c7) : 0) < 0.72 ? rTop - 1.2 : Infinity;
       return y >= litFrom ? CBZ.wallSkin.LIT : 0;
     }
     let surf = null;                              // which material a box of the front is (surfacesOf), once the facade has run
@@ -6651,7 +6653,7 @@
     // doorSide: 0=-z (front), 1=+z, 2=-x, 3=+x. Door pierces the ground floor.
     const wallOpt = { solid: true, los: true };
     // what a shop's rooms are painted: a floor let to nobody is grey with old paste
-    const LINING = !cityRetailOf(opts) ? null : opts.vacant ? 0xa49b8a : [0xe2d9c6, 0xcfd6c8, 0xd9d2c4, 0xc8d0d2, 0xdcc9a6, 0xd8c3b4][Math.min(5, ((CBZ.hash01 ? CBZ.hash01(ox, oz, 0x11e) : 0.4) * 6) | 0)];
+    const LINING = !cityRetailOf(opts) ? null : opts.vacant ? 0xa49b8a : [0xe2d9c6, 0xcfd6c8, 0xd9d2c4, 0xc8d0d2, 0xdcc9a6, 0xd8c3b4][Math.min(5, ((CBZ.hash01 ? CBZ.hash01(HX, HZ, 0x11e) : 0.4) * 6) | 0)];
     const modern = storeys >= 3;   // tall towers get fuller, near floor-to-ceiling glass
 
     // ============================================================
@@ -6680,7 +6682,7 @@
     const pp = opts.parapet != null ? opts.parapet : 0.55 + vhash * 0.5;   // (a pitched roof of the caller's own sits lower: city/mansions.js)
     const cityRetail = cityRetailOf(opts);
     const FACES = FO.faces(w, d);
-    const h01b = (salt) => (CBZ.hash01 ? CBZ.hash01(ox, oz, salt) : 0.42);
+    const h01b = (salt) => (CBZ.hash01 ? CBZ.hash01(HX, HZ, salt) : 0.42);
     // the wall a face owns: faces 0/1 run corner to corner, faces 2/3 between
     // them (the corner column belongs to ONE wall, never two)
     function faceSpan(f) { return f.horiz ? [-w / 2, w / 2] : [-d / 2 + WT, d / 2 - WT]; }
@@ -6749,7 +6751,7 @@
     const bareWall = MPAL ? (MPAL.kind === "ashlar" ? "ashlar" : "brick") : civicF ? "ashlar" : "render";
     surf = surfacesOf(dressDef, [color], bareWall);       // (for what is stood up while the facade runs; the boxes are told apart by the front it made)
     {
-      const bhash = (salt) => (CBZ.hash01 ? CBZ.hash01(ox, oz, salt) : 0.42);
+      const bhash = (salt) => (CBZ.hash01 ? CBZ.hash01(HX, HZ, salt) : 0.42);
       const addMesh = (geo, col, lx, ly, lz, emissive) => {
         const mm = emissive ? doorLampMat(col, 1.2) : skinMat(col, surf ? surf(col, 0.5, 3, 0.5) | crownLit(ly) : 0);
         const m = new THREE.Mesh(geo, mm);
@@ -7691,8 +7693,8 @@
     // lit rooms at night: a per-building occupancy, busy floors light more
     function litFor(wx, cy, wz, k) {
       if (!CBZ.hash01) return false;
-      const occ = 0.10 + CBZ.hash01(ox, oz, 0x71c) * 0.28;
-      const floorLit = CBZ.hash01(ox, oz, 0x33 + k * 101);
+      const occ = 0.10 + CBZ.hash01(HX, HZ, 0x71c) * 0.28;
+      const floorLit = CBZ.hash01(HX, HZ, 0x33 + k * 101);
       const bias = occ * (0.55 + 0.9 * floorLit);
       return CBZ.hash01(wx + cy * 0.7, wz, 0x5ad + k * 7) < Math.min(0.62, bias);
     }
@@ -8050,7 +8052,7 @@
     // never a shared-stream draw. Skips the bespoke flagship (garageGround).
     let crownRect = null;   // building-local footprint of the setback crown (roof plant keeps off it)
     if ((CBZ.CONFIG ? CBZ.CONFIG.BUILDING_MASSING_V2 !== false : true) && !opts.garageGround && !fine && !opts.ownFace) {
-      const h01 = (salt) => CBZ.hash01 ? CBZ.hash01(ox, oz, salt) : 0.4;
+      const h01 = (salt) => CBZ.hash01 ? CBZ.hash01(HX, HZ, salt) : 0.4;
       // a projecting horizontal belt wrapping a centred rectangle at world height y.
       const beltAt = (cx0, cz0, bw, bd, y, proj, th, c) => {
         const bhw = bw / 2, bhd = bd / 2;

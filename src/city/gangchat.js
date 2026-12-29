@@ -39,10 +39,10 @@
   /* `choices`: what you can answer with one touch, under the line and by the thumb while it is new. The first is what happens if you say
      nothing (`secs`); `fn(id | null)`. */
   function post(from, text, choices, o) {
-    if (!mine()) return null; text = clean(text, 220); if (!text) return null; o = o || {}; const who = from && typeof from === "object" ? from.name || "One of yours" : from === "me" ? "me" : clean(from, 32), e = put({ f: who, t: text });
+    if (!mine()) return null; text = clean(text, 220); if (!text) return null; o = o || {}; const who = from && typeof from === "object" ? from.name || "One of yours" : from === "me" ? "me" : clean(from, 32), e = put(o.at ? { f: who, t: text, at: { x: Math.round(o.at.x), z: Math.round(o.at.z), n: clean(o.at.name || o.at.n || "", 60) } } : { f: who, t: text });
     if (choices && choices.length) { if (ASKED) settle(null); ASKED = { e: e, set: choices.map(function (c) { return { id: c.id, label: c.label, fn: c.fn }; }), fn: o.fn, until: (CBZ.now || 0) + (o.secs || 75) * 1000, near: (CBZ.now || 0) + 16000, from: who }; }
     if (who && who !== "me" && !o.still && !(CBZ.phoneOn && CBZ.phoneOn("chat")) && CBZ.speech && CBZ.speech.phone) try { CBZ.speech.phone(first({ name: who }) + ": " + text, { secs: 4 }); } catch (x) {}
-    if (pg() && live()) for (const id of FR) tell(id, { k: "say", f: who === "me" ? net.name || "The boss" : who, x: text }); return e;
+    if (pg() && live()) for (const id of FR) tell(id, { k: "say", f: who === "me" ? net.name || "The boss" : who, x: text, at: e.at }); return e;
   }
   function settle(id) { const A = ASKED; if (!A) return false; ASKED = null; V++; const c = A.set.find(function (q) { return q.id === id; }); A.e.a = c ? c.label : ""; if (c && c.fn) c.fn(); if (A.fn) A.fn(id); return true; }
   // from one man, to you alone: beside the others' chat, as any text is
@@ -65,7 +65,7 @@
   /* YOU RING ONE OF THEM (city/phone_apps.js) */
   (CBZ.phoneBook = CBZ.phoneBook || []).push({
     contacts: function () { return men().filter(function (m) { return IDS.has(m); }).map(function (m) { return { id: idOf(m), name: m.name || "One of yours", role: RANK[m.rank] || "", kind: "crew", quiet: true }; }); },
-    script: function (id) { const m = manOf(id); if (!m) return null; if (!up(m) || m._job && m._job.jail) return { line: "No answer.", choices: [] }; const J = CBZ.crewJobs, ok = function (t) { return { ok: true, line: t }; }; return { line: pick(["Yeah, boss?", "Boss.", "I'm listening."]), choices: [{ id: "come", label: "Come to me", run: function () { J.come([m]); return ok("On my way."); } }].concat(m._job ? [] : [{ id: "car", label: "Steal a car", run: function () { return J.steal(m, "cars") ? ok("I'll write you.") : { ok: false, why: "Not now." }; } }], [{ id: "hold", label: "Hold", run: function () { if (m._job) J.stop(m); J.hold(m); return ok("I'm staying here."); } }]) }; }
+    script: function (id) { const m = manOf(id); if (!m) return null; if (!up(m) || m._job && m._job.jail) return { line: "No answer.", choices: [] }; const J = CBZ.crewJobs, ok = function (t) { return { ok: true, line: t }; }; return { line: pick(["Yeah, boss?", "Boss.", "I'm listening."]), choices: [{ id: "come", label: "Come to me", run: function () { J.come([m]); return ok("On my way."); } }].concat(CBZ.phoneApps && CBZ.phoneApps.meetChoice ? [CBZ.phoneApps.meetChoice(id, m.name || "him")] : []).concat(m._job ? [] : [{ id: "car", label: "Steal a car", run: function () { return J.steal(m, "cars") ? ok("I'll write you.") : { ok: false, why: "Not now." }; } }], [{ id: "hold", label: "Hold", run: function () { if (m._job) J.stop(m); J.hold(m); return ok("I'm staying here."); } }]) }; }
   });
 
   // ================================================================ THE NAME
@@ -111,6 +111,12 @@
   function after(p, N, soft) { const W = (N || men()).filter(function (m) { return up(m) && !m._job; }), O = CBZ.cityOrders2; if (!W.length) return; const C = W.filter(function (m) { return hyp(m.pos.x - p.pos.x, m.pos.z - p.pos.z) < 90; }); if (!C.length) { answer(W[0], "None of us is near " + (p.gender === "f" ? "her" : "him") + "."); return; } for (const m of C) { m.rage = p; m.state = "fight"; } if (soft && O && O.order) try { O.order({ by: "player", verb: "beat", target: p }); } catch (e) {} answer(C[0], pick(["I see " + (p.gender === "f" ? "her" : "him") + ".", "Say no more."]), 0.8); }
   function say(raw) { raw = clean(raw, 220); if (!raw || !mine()) return false; if (THEIR && !pg()) { put({ f: "me", t: raw }); tell(THEIR.id, { k: "say", x: raw }); return true; } post("me", raw); try { hears(raw); } catch (e) { console.error("[gang chat]", e); } return true; }
 
+  // the spot you picked on the map: everybody, or one of them. Friends who are in it get the spot too
+  function meet(spot, m) {
+    const J = CBZ.crewJobs, W = m ? [m] : men(), n = spot.name || spot.n || ""; if (!mine()) return false; if (!m) { if (THEIR && !pg()) { put({ f: "me", t: "Meet me here.", at: { x: Math.round(spot.x), z: Math.round(spot.z), n: n } }); tell(THEIR.id, { k: "say", x: "Meet me here.", at: { x: spot.x, z: spot.z, n: n } }); return true; } post("me", "Meet me here.", null, { at: spot }); }
+    if (!pg() || !J || !J.meet) return false; const r = J.meet(W, { x: spot.x, z: spot.z, name: n }), C = W.filter(up); if (!r.men || !C.length) { if (m) whisper(m, "Not now, boss."); return false; } const a = C[0], w = r.cars ? r.cars > 1 ? ["We're getting in the car.", "Driving now."] : ["Getting in the car.", "Driving now."] : ["On my way.", "Walking over."]; if (m) return pick(w); answer(a, pick(w)); return true;
+  }
+
   /* ================================================================ WHAT HAPPENS TO THEM
      Who was there a moment ago and is not: the one nearest to it writes it. */
   function watch() {
@@ -130,7 +136,7 @@
     else if (m.k === "no") { p._gAsk = 0; post("", n + " said no."); }
     else if (m.k === "bye") { if (THEIR && THEIR.id === m.id) THEIR = null; if (FR.delete(m.id)) post("", n + " is out."); }
     else if (m.k === "who") { if (BID && BID.id === m.id) BID = null; if (!THEIR || THEIR.id !== m.id) REST = []; THEIR = { id: m.id, name: clean(m.n, 24), color: m.c, n: +m.s || 2, list: (Array.isArray(m.l) ? m.l : []).slice(0, 40).map(function (s) { return clean(s, 32); }).filter(function (s) { return s !== net.name; }) }; V++; }
-    else if (m.k === "say") { const x = clean(m.x, 220); if (!x) return; if (THEIR && THEIR.id === m.id && !pg()) put({ f: clean(m.f, 32), t: x }); else if (pg() && FR.has(m.id)) { put({ f: n, t: x }); for (const id of FR) if (id !== m.id) tell(id, { k: "say", f: n, x: x }); } if (CBZ.speech && CBZ.speech.phone && !(CBZ.phoneOn && CBZ.phoneOn("chat"))) CBZ.speech.phone((m.f && THEIR ? clean(m.f, 32) : n) + ": " + x, { secs: 4 }); }
+    else if (m.k === "say") { const x = clean(m.x, 220); if (!x) return; const at = m.at && isFinite(m.at.x) && isFinite(m.at.z) ? { x: Math.round(m.at.x), z: Math.round(m.at.z), n: clean(m.at.n || "", 60) } : undefined; if (THEIR && THEIR.id === m.id && !pg()) put({ f: clean(m.f, 32), t: x, at: at }); else if (pg() && FR.has(m.id)) { put({ f: n, t: x, at: at }); for (const id of FR) if (id !== m.id) tell(id, { k: "say", f: n, x: x, at: at }); } if (CBZ.speech && CBZ.speech.phone && !(CBZ.phoneOn && CBZ.phoneOn("chat"))) CBZ.speech.phone((m.f && THEIR ? clean(m.f, 32) : n) + ": " + x, { secs: 4 }); }
   });
 
   // ================================================================ BY THE THUMB, WHILE IT IS NEW
@@ -144,7 +150,7 @@
   });
 
   CBZ.gangChat = {
-    man: manOf, number: idOf, tell: order,
+    man: manOf, number: idOf, tell: order, meet: meet,
     post: post, whisper: whisper, members: members, rename: rename, ask: ask, say: say, invite: invite, size: size, name: nameOf, has: mine, list: function () { return L(); }, changed: function () { return V; }, open: function () { return CBZ.phoneOpen ? CBZ.phoneOpen("chat") : false; },
     asked: function () { return ASKED; }, answer: settle, unread: function () { return mine() ? UNREAD : 0; }, read: function () { UNREAD = 0; }, leave: function () { if (THEIR) { tell(THEIR.id, { k: "bye" }); THEIR = null; REST = []; V++; } },
     threat: function (id) { const m = manOf(id), s = m && CBZ.cityMemberStats ? CBZ.cityMemberStats(m) : m && m.gstat; if (!s) return ""; s.loyalty = Math.max(0, s.loyalty - 0.15); s.fear = Math.min(1, (s.fear || 0) + 0.25); return s.loyalty < 0.35 ? "Keep talking. See who's still here tomorrow." : "I had your back. Remember that."; },

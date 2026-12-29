@@ -41,7 +41,7 @@
     if(q.carried)add(Math.min(14,q.carried*.6),"He has carried crates here with his own two hands.");
     const bad=F.badName&&safe(()=>F.badName(i),null);if(bad)add(-40,"And who robbed "+bad+"?");
     const S=F.towns&&F.towns[i]&&F.towns[i].shops||[],pay=C.cityRacketMine?S.filter(l=>safe(()=>C.cityRacketMine(l),false)).length:0;if(pay)add(-Math.min(30,6+pay*5),pay>1?(NUM[Math.min(6,pay)]||"six").replace(/^./,c=>c.toUpperCase())+" shops pay him, so that nothing happens to them.":"One of the shops pays him, so that nothing happens to it.");
-    if((F.plots||[]).some((p,k)=>F.data&&Number.isInteger(F.data.deeds[k])&&Math.hypot(p.x-F.places[i][1],p.z-F.places[i][2])<420))add(14,"He built here. He could have built anywhere.");
+    if((F.plots||[]).some(p=>p.building&&Math.hypot(p.x-F.places[i][1],p.z-F.places[i][2])<420))add(14,"He built here. He could have built anywhere.");
     return L.sort((a,b)=>Math.abs(b[0])-Math.abs(a[0]));
   }
   F.regard=i=>{const why=town(i);return{points:Math.max(-100,Math.min(100,why.reduce((s,q)=>s+q[0],0))),why};};

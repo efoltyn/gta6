@@ -16,7 +16,9 @@ for (const frontier of [false,true]) {
     cityPersonWake(p,hold){ if (hold) p._recKeep=true;p._dormant=false; },
     citySay(p,s){hearings.push([p,s]);},cityByCorners:(x,z,goal)=>[{x:25,z:7},goal],
     onAlways:(id,fn)=>ticks.set(id,fn),onUpdate(){},
-    fullMap:{waypoint:()=>mark,clearWaypoint(){mark=null;},setWaypoint(x,z,name,options){return mark={x,z,name,...options};}}
+    // the board: tap() is where the player puts the mark
+    fullMap:{waypoint:()=>mark,clearWaypoint(){mark=null;},setWaypoint(x,z,name,options){return mark={x,z,name,...options};},
+      pick(o){this.board=o;return true;},tap(x,z){const o=this.board;this.board=null;const why=o.validateAt(x,z);if(!why)o.onPick(x,z,o.labelAt(x,z));return why;}}
   };
   const sandbox=vm.createContext({CBZ:C,console,THREE:{Vector3:class{}},performance:{now:()=>0},addEventListener(){},setTimeout(){}});
   sandbox.window=sandbox;
@@ -27,8 +29,27 @@ for (const frontier of [false,true]) {
   for (const id of ["police-dispatch","dispatch","crew","facility:Central","jet"]) assert.equal(A.canInvite(id),false);
   assert.ok(A.canInvite("met:42"));
   friend.moveOrder={_street:true};
-  assert.deepEqual(choices("met:42").slice(0,2),["Invite here","Ask to visit"]);
-  assert.ok(A.choose("come").ok);
+  assert.equal(choices("met:42")[0],"Meet");
+  assert.ok(!choices("met:42").some(l=>/date|invite here/i.test(l)));
+  // a spot is picked on the map: where one stands, to begin with
+  assert.ok(A.choose("meet").ok);
+  assert.equal(C.fullMap.board.title,"Meet Alex");
+  assert.deepEqual({...C.fullMap.board.at},{x:4,z:5});
+  assert.equal(C.fullMap.tap(60,12),"");
+  assert.match(A.conv().reply,/my way|few minutes|coming/i);
+  assert.deepEqual({x:mark.x,z:mark.z},{x:60,z:12});
+  assert.equal(M.active("met:42"),true);
+  tick(.1);                                       // he sets out from where he stands
+  assert.equal(friend._errandTo.x,60);
+  friend.pos={x:60,y:0,z:12};for(let i=0;i<9;i++)tick(1);
+  assert.equal(M.active("met:42"),true);           // and waits there for you
+  C.player.pos={x:59,y:0,z:12};tick(.1);
+  assert.equal(M.active("met:42"),false);
+  assert.equal(hearings.pop()[1],"You made it.");
+  mark=null;C.player.pos={x:4,y:0,z:5};friend.pos={x:50,y:0,z:12};friend.state="walk";friend.controlled=false;hearings.length=0;
+  C.cityWaterAt=()=>true;A.call("met:42");A.choose("meet");assert.equal(C.fullMap.tap(9,9),"That is water.");C.cityWaterAt=null;A.hangup();
+  // "come here", said or written
+  assert.ok(M.visit("met:42","Alex",true).ok);
   tick(.1);
   assert.equal(friend.pos.x,50);
   assert.equal(friend.controlled,true);
@@ -42,7 +63,7 @@ for (const frontier of [false,true]) {
   assert.equal(friend.controlled,false);
   assert.equal(M.active("met:42"),false);
   friend.pos={x:20,y:0,z:10};
-  assert.ok(call("met:42","visit").ok);
+  assert.ok(M.visit("met:42","Alex",false).ok);
   assert.deepEqual(mark,{x:20,z:10,name:"Alex",exact:true});
   tick(.1);
   mark={x:-1,z:-1}; // Player changed destination. Don't clear it on expiry.
@@ -50,16 +71,18 @@ for (const frontier of [false,true]) {
   assert.equal(mark.x,-1);
   assert.equal(friend.controlled,false);
   for (const k of ["dead","ko","restraint","inCar"]) {
-    friend[k]=1; assert.equal(call("met:42","come").ok,false,k); delete friend[k];
+    friend[k]=1; assert.equal(M.visit("met:42","Alex",true).ok,false,k); assert.equal(M.ask("met:42","Alex",{x:9,z:9}).ok,false,k); delete friend[k];
   }
-  assert.ok(call("gang:grove","come").pending);
+  // whoever cannot leave asks you to come to him
+  assert.ok(call("gang:grove","meet").ok);C.fullMap.tap(30,30);
+  assert.deepEqual(Array.from(A.conv().choices,c=>c.label),["I'll come to you","Another time"]);
   assert.ok(A.choose("visit").ok);
   assert.equal(mark.name,boss.name);
   assert.equal(mark.x,boss.pos.x);
   tick(999);assert.equal(mark,null);
   C.cityGangStanding=()=>-70;
-  assert.equal(call("gang:grove","come").ok,false);
-  assert.ok(call("met:42","come").ok);
+  assert.equal(M.ask("gang:grove","Dana",{x:9,z:9}).ok,false);
+  assert.ok(M.visit("met:42","Alex",true).ok);
   friend._errandTo={x:-4,z:-4};tick(.1);
   assert.equal(M.active("met:42"),false);
   assert.equal(friend._errandTo.x,-4); // another job took over
@@ -68,9 +91,9 @@ for (const frontier of [false,true]) {
   let asked;
   C.presidentMeet={who:id=>id==="vp"?vp:null,bodyOf:()=>vp,ask(id){asked=id;return {verdict:"now",line:"Yes."};}};
   const options=choices("vp");
-  assert.ok(options.includes("Invite") && options.includes("Ask to visit"),JSON.stringify(options));
+  assert.ok(options.includes("Invite") && options.includes("Meet"),JSON.stringify(options));
   assert.ok(A.choose("come").ok); assert.equal(asked,"vp");
-  assert.ok(call("vp","visit").ok);assert.equal(mark.x,vp.pos.x);
+  assert.ok(call("vp","meet").ok);C.fullMap.tap(5,5);assert.ok(A.choose("visit").ok);assert.equal(mark.x,vp.pos.x);
   C.game.state="title";tick(.1);assert.equal(mark,null);C.game.state="playing";
   C.frontier={seats:[{x:640,nx:1,z:240,nz:0}],moves:{mine:()=>0}};
   assert.ok(M.visit("staff:0","Mika",false).ok);

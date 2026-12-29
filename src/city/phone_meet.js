@@ -1,7 +1,17 @@
-// A call makes an appointment with a person. A pedestrian still has to get
-// there through the normal mover. The map stores the agreed spot, not a
-// permanent tracker. State visits and invitations to the office have their
-// own schedules and security checks (statevisit.js and president_meet.js).
+/* MEET. You pick the spot on the map, as a target is picked on it, and whoever you asked really goes there: he says yes or no by what he
+   thinks of you and what he is doing just now, he walks up to the spot, he writes when he stands there, and he goes home when you do
+   not come. A friend who plays gets the spot in his messages; your people drive there and wait for you (city/crewjobs.js).
+
+     CBZ.phoneMeet.pick(id, name, { via: "call"|"text", say })   the map
+     CBZ.phoneMeet.ask(id, name, spot, say?)     he is asked     -> { ok, line | why, choices }
+     CBZ.phoneMeet.there(id, name, spot, hours)  it is agreed, in so many hours
+     CBZ.phoneMeet.visit(id, name, come)         to where you stand, or you to where he is
+     CBZ.phoneMeet.named(text)                   "at the Blue Anchor", "in Salt Flats" -> a spot
+     CBZ.phoneMeet.name(x, z)                    what a spot is called
+
+   A pedestrian gets there on the normal mover. The map keeps the agreed spot, it is no tracker. State visits and invitations to the
+   office have their own schedules and security (statevisit.js, president_meet.js). In a room the host's machine moves everybody, so a
+   guest's friend is sent for there ("meetat"). */
 (function (C) {
   "use strict";
   if (!C || C.phoneMeet) return;
@@ -27,20 +37,20 @@
     m.order=p._errandTo;
   }
   function release(m) {
-    meetings.delete(m.id);
+    meetings.delete(m.key || m.id);
     const p = m.ped;
     if (p && m.order) {
       if (p._errandTo===m.order && !p.moveOrder) C.cityErrand.free(p);
       if (!m.kept) p._recKeep=false;
     }
     if (m.marker && C.fullMap?.waypoint?.("city") === m.marker) C.fullMap.clearWaypoint?.("city");
-    if (m.exit) { if (m.met && p) STAY.push({p, exit:m.exit, left:m.date ? 200 : 110}); else m.exit(p); }
+    if (m.exit) { if (m.met && p) STAY.push({p, exit:m.exit, left:m.there ? 200 : 110, by:m.by}); else m.exit(p); }
   }
   // Whoever came for you stays while you are there, and then goes home.
   const STAY = [];
   function stay(dt) {
     for (let i = STAY.length-1; i >= 0; i--) {
-      const s = STAY[i], p = s.p, me = C.player.pos, gone = !p || p.dead || p._gone || !C.cityPeds?.includes(p);
+      const s = STAY[i], p = s.p, me = (you(s) || C.player).pos, gone = !p || p.dead || p._gone || !C.cityPeds?.includes(p);
       if (!gone && !blocked(p) && (s.left-=dt) > 0 && distance(p.pos,me) < 14) {
         p.pause = 2; p.state = "idle";
         C.cityPedFaceTo?.(p,me.x,me.z,dt);
@@ -73,13 +83,13 @@
     const n = K.now(id), at = n.what==="work" ? a.work : a.home;
     return {address:at && {x:at.x,z:at.z}, host:n.what==="work", name:a.name, body:player => embody(a,player), key:a.key};
   }
-  function embody(a, player, least) {
+  function embody(a, player, least, from) {     // (from: whoever looks, when it is not the spot)
     const kit = C.gangMansion?.kit, R = C.residents, q = a.key && R?.parse(a.key);
     if (!kit?.kerb || !C.cityPostNpc || a.key && (!q || R.body(a.key))) return null;
-    for (let k = 0; k < 16; k++) {
-      const t = k*2.4 + (a.s % 7), r = (least || 42) + 14 + (k%5)*14;
-      const p = kit.kerb({x:player.x+Math.sin(t)*r, z:player.z+Math.cos(t)*r});
-      if (!p || distance(p,player)<(least || 42) || distance(p,player)>170 || !kit.unseen(p.x,p.z)) continue;
+    for (let k = 0; k < 28; k++) {
+      const t = k*2.4 + (a.s % 7), r = (least || 42) + 14 + (k%5)*14, o = {x:player.x+Math.sin(t)*r, z:player.z+Math.cos(t)*r};
+      const p = k < 16 ? kit.kerb(o) : kit.clear(o.x,o.z,0.8) ? o : null;             // (no road there: across the open ground)
+      if (!p || distance(p,player)<(least || 42) || distance(p,player)>170 || from && distance(p,from)<30 || !kit.unseen(p.x,p.z)) continue;
       const m = C.cityPostNpc(p.x,p.z,{src:"visit",kind:"civilian",name:a.name,gender:a.gender,job:a.job||undefined,allowVisibleSpawn:true});
       if (!m) return null;
       if (a.key) { R.body(a.key,m); C.homeward?.dress(m,a.key); }
@@ -146,33 +156,147 @@
     try { return book(id,name,come,player,a); }
     finally { if (a?.exit && !meetings.has(id)) a.exit(a.ped); }
   }
-  // SEE HIM SOMEWHERE LATER: at a bar's door, when he is free. He waits an hour
-  // and a half, and he remembers whether you came.
-  function out(id,name,spot,hours) {
-    if (C.net?.guest?.()) return no("Another day.");
-    const old = meetings.get(id);
-    if (old) { if (old.date) return no("We said " + old.where + "."); release(old); }
-    if (meetings.size >= 4) return no("Not today.");
-    const from = worldHour()+Math.max(0,hours);
-    meetings.set(id,{id,name,world:g.cityWorld,arena:C.city?.arena,ped:null,spot:{x:spot.x,z:spot.z},where:spot.name,come:false,date:true,from,until:from+1.6,left:1e9,wait:0});
-    return {ok:true};
-  }
-  function cancel(id) { const m = meetings.get(id); if (m) release(m); }
-  function date(m,dt) {
-    const K = C.folks, h = worldHour(), a = K?.of(m.id);
-    if (!a || !K.alive(m.id)) { release(m); return; }
-    if (h > m.until) {
-      if (distance(C.player.pos,m.spot) > 40 || !m.ped) { K.shift(m.id,-0.14); C.messages?.in({id:m.id,name:m.name,text:C.talk.line(["I waited an hour. You did not come.","I am going home. You could have written.","Nice evening. Alone."],{},m.id)}); }
-      release(m); return;
+  // ---------------------------------------------------------------- A SPOT ON THE MAP
+  // whom he has come to see: you, or a guest of your room
+  const you = m => m.by == null ? C.player : C.netRemoteActor?.(m.by);
+  const lots = () => { const A = C.city?.arena; return A ? (A.lots || []).concat(A.annex?.lots || []) : []; };
+  const title = l => { const b = l.building; return b && !l.demolished ? b.motelOf ? b.motelOf.name : b.shop?.name || (b.shop || b.door) && b.name || "" : ""; };
+  const town = (x,z) => C.folks?.place?.(x,z) || C.frontier?.air?.name?.(x,z) || "";
+  function name(x,z) {
+    let best = "", bd = 30;
+    for (const l of lots()) {
+      if (!l || Math.abs(l.cx-x) > 60 || Math.abs(l.cz-z) > 60) continue;
+      const w = (l.building?.w || l.w || 12)/2, d = (l.building?.d || l.d || 12)/2, q = Math.hypot(Math.max(0,Math.abs(l.cx-x)-w), Math.max(0,Math.abs(l.cz-z)-d));
+      if (q < bd && q < 16) { const n = title(l); if (n) { best = n; bd = q; } }
     }
-    if (h < m.from || m.ped) return;
-    if (!m.told) { m.told = true; C.messages?.in({id:m.id,name:m.name,text:C.talk.line(["I am at "+m.where+".","I am here. "+m.where+".","At "+m.where+". Where are you?"],{},m.id),at:{x:Math.round(m.spot.x),z:Math.round(m.spot.z),n:m.where}}); }
-    if (distance(C.player.pos,m.spot) > 130 || (m.wait-=dt) > 0) return;
-    m.wait = 2;
-    const p = K.ped(m.id);
-    m.ped = p && !blocked(p) && distance(p.pos,m.spot) < 160 ? p : embody(a,m.spot,14);
-    if (m.ped) { m.mine = m.ped !== p; m.exit = home(a.key); }
+    const t = town(x,z);
+    return best && t && best.indexOf(t) < 0 ? best + ", " + t : best || t || wild(x,z);
   }
+  // out of town: "900 m north of Juniper"
+  const lonely = (x,z) => !town(x,z);
+  function wild(x,z) {
+    let b = null, bd = 9000; for (const t of C.frontier?.towns || []) { const d = Math.hypot(t.x-x,t.z-z); if (d < bd) { bd = d; b = t; } } if (!b) return "";
+    const a = Math.round(Math.atan2(x-b.x,-(z-b.z))/(Math.PI/4)); return (bd < 950 ? Math.max(1,Math.round(bd/100))*100 + " m " : (bd/1000).toFixed(bd < 9500 ? 1 : 0).replace(/\.0$/,"") + " km ") + ["north","northeast","east","southeast","south","southwest","west","northwest"][(a+8)%8] + " of " + b.name;
+  }
+  // in the open: at the door of what stands there, not inside its walls
+  function open(x,z) {
+    for (const l of lots()) {
+      const b = l?.building; if (!b || l.demolished || Math.abs(l.cx-x) > (b.w || l.w || 12)/2+0.6 || Math.abs(l.cz-z) > (b.d || l.d || 12)/2+0.6) continue;
+      let w = null; try { w = C.cityErrand?.wayIn?.(l); } catch (e) {}
+      if (w?.out) return {x:w.out.x, z:w.out.z}; if (b.door?.x != null) return {x:b.door.x, z:b.door.z};
+    }
+    return {x,z};
+  }
+  const bare = s => String(s || "").toLowerCase().replace(/[^a-z0-9 ]/g,"").replace(/^the /,"").trim();
+  // "at the Blue Anchor", "in Salt Flats", "at my house"
+  function named(text) {
+    const q = /\b(?:at|in|by|near|outside|behind|to)\s+(?:the\s+|my\s+)?([a-z][a-z0-9'& .-]{2,40})/i.exec(String(text)), t = bare(q?.[1]), P = C.player?.pos; if (!t || !valid(P)) return null;
+    let best = null, bd = 1e9; const hit = n => { n = bare(n); return n.length > 3 && (t === n || t.startsWith(n + " ") || n.startsWith(t) && t.length > 4); };
+    for (const l of lots()) { if (!l || !hit(title(l))) continue; const d = distance(P,{x:l.cx,z:l.cz}); if (d < bd) { bd = d; best = {...open(l.cx,l.cz), name:title(l)}; } }
+    if (best) return best; const F = C.frontier; if (F?.places) F.places.forEach((p,i) => { const o = F.towns?.[i], c = o?.centre || o?.center || o, x = c?.x ?? c?.cx ?? p[1], z = c?.z ?? c?.cz ?? p[2]; if (!best && (hit(p[0]) || hit(o?.name)) && Number.isFinite(x) && Number.isFinite(z)) best = {x,z,name:o?.name || p[0]}; });
+    return best;
+  }
+  // THE MAP, as the nuclear order puts it up: tap the spot, "Meet here". It begins where you stand
+  function board(who,done,cancel) {
+    const P = C.player?.pos, map = C.fullMap; if (!map?.pick || !valid(P) || C.player.dead) return no("Not now.");
+    const ok = map.pick({title:"Meet " + who, confirm:"Meet here", ask:"Choose the spot", tone:"person", rings:[{r:14,kind:"core"}], at:{x:P.x,z:P.z},
+      labelAt:(x,z) => { const n = name(x,z); return distance(P,{x,z}) < 12 ? "Here" + (n ? ", " + n : "") : n; },
+      validateAt:(x,z) => C.player.dead ? "Not now." : C.cityWaterAt?.(x,z) ? "That is water." : "",
+      onPick:(x,z) => done({...open(x,z), name:name(x,z)}), onCancel:cancel});
+    return ok ? yes("") : no("Not now.");
+  }
+  /* WHO IS ASKED: a friend who plays and everybody in the room get it written; your own people are told; anybody else answers */
+  function pick(id,who,o={}) {
+    const M = C.messages, G = C.gangChat, man = G?.man?.(id), up = C.phoneIsOpen?.();
+    // the phone was in your hand: it is again
+    const back = () => { if (up && !C.player.dead) C.phoneOpen(...(id === "gang" ? ["chat"] : o.via === "text" ? ["thread",id] : [])); };
+    return board(who, spot => {
+      const at = {x:spot.x,z:spot.z,n:spot.name};
+      if (id === "gang") { G?.meet(spot); mark(spot); }
+      else if (/^(?:u:|all$)/.test(id)) { M?.send(id,"Meet me here.",{at}); mark(spot); }
+      else if (o.via === "text") M?.send(id,"Meet me here.",{at});
+      else {
+        let r; if (man) { const l = G.meet(spot,man); if (l) mark(spot); r = l ? {ok:true,line:l} : {ok:false,why:"Not now, boss."}; } else r = ask(id,who,spot);
+        if (o.say) o.say(r); else C.phoneApps?.meetSaid?.(id,who,r);
+      }
+      back();
+    }, back);
+  }
+  function mark(spot) { if (distance(C.player.pos,spot) > 20 && !C.fullMap?.picking?.()) C.fullMap?.setWaypoint?.(spot.x,spot.z,spot.name || "Meeting",{exact:true}); }
+  const say = (a,L,d) => (a && C.talk?.by?.(a,L,d || {})) || L[0].replace(/\{(\w+)\}/g,(q,k) => d?.[k] ?? "");
+  // DOES HE COME? What he thinks of you, what he is doing, how far it is
+  function ask(id,who,spot) {
+    const K = C.folks, town = /^[rp]:/.test(id), a = town ? K?.of(id) : null, old = meetings.get(id), from = C.player.pos;
+    if (old?.there && distance(old.spot,spot) < 12) return yes("Yes. I am coming.");
+    if (meetings.size >= 4 && !old) return no("Finish your other meetings first.");
+    const n = spot.name || "There"; let hours = 0, line = "";
+    if (a) {
+      if (!K.alive(id)) return no(""); if (a.kid) return no("I am not allowed.");
+      const v = K.feels(id), w = K.now(id), far = distance(from,spot) > 60;
+      if (v < -0.15) return no(say(a,["No.","Why would I?","With you? No."]));
+      if (w.what === "jail") return no("I am going nowhere for a while."); if (w.what === "bed" || !K.awake(id)) return no("At this hour? Tomorrow.");
+      // (a stranger comes to a town, in the light. Not to an empty field at night)
+      const h = C.citySunHour?.() ?? 12, alone = lonely(spot.x,spot.z) || h < 5.5 || h > 21.5;
+      if (v < 0.12 && (alone || C.folks.mix && K.mix(a.s | 0, 45 + (C.dayCount?.() | 0)) > 0.62)) return no(say(a,alone && far ? ["Out there? I do not know you.","Somewhere with people, or not at all."] : ["I do not know you well enough for that.","Not today.","Another day."]));
+      if (w.what === "work" && w.till != null) { hours = (w.till - h + 24) % 24 + 0.2; line = say(a,["I work till {t}. {n}, after that.","At {t}, when I am done here. {n}."],{t:clock(w.till),n}); }
+    } else {
+      const q = person(id,who); if (!q) return no("I can't meet right now."); if (q.refusal) return no(q.refusal); q.exit?.(q.ped);
+      if (q.host || q.ped && fixed(q.ped)) return {ok:false,pending:true,why:"I can't leave. Can you come to me?",choices:[{id:"visit",label:"I'll come to you",run:()=>visit(id,who,false)},{id:"later",label:"Another time",run:()=>yes("All right.")}]};
+      if (!q.ped || blocked(q.ped)) return no("I can't right now.");
+    }
+    const r = there(id,who,spot,hours); if (!r.ok) return r; if (!hours) mark(spot);
+    const p = town ? K.ped(id) : meetings.get(id)?.ped, d = p ? distance(here(p),spot) : 600;
+    return yes(line || say(a, d > 1500 ? ["{n}? That is a drive. I am leaving now.","It will take me a while. {n}. Wait for me."] : ["All right. {n}. I am on my way.","{n}. Give me a few minutes.","Good. I am coming."],{n}));
+  }
+  const clock = h => C.clock?.textAt ? C.clock.textAt(((h % 24) + 24) % 24) : Math.floor(h) + ":" + ("0" + Math.floor(h % 1 * 60)).slice(-2);
+  // IT IS AGREED. He sets out when he can, and is there after the time the way takes; then he waits
+  function there(id,who,spot,hours,by) {
+    const net = C.net, old = meetings.get(key(id,by)); if (old) release(old);
+    if (by == null && meetings.size >= 4) return no("Not today.");
+    const T = /^[rp]:/.test(id), K = C.folks, body = T ? K?.ped(id) : net?.guest?.() ? null : person(id,who)?.ped, a = T ? K?.of(id) : null;
+    const w = body ? here(body) : a && (K.now(id).what === "work" ? a.work : a.home), way = valid(w) ? distance(w,spot) : 500, me = you({by})?.pos;
+    const m = {key:key(id,by), id, name:who, by, world:g.cityWorld, arena:C.city?.arena, ped:null, body:T ? null : body, spot:{x:spot.x,z:spot.z}, where:spot.name || "", come:false, there:true,
+      from:worldHour()+Math.max(0,hours || 0), eta:way < 60 ? way/1.4 : 20+way/13, stay:300+(me ? distance(me,spot)/6 : 0), left:1e9, wait:0};
+    if (net?.guest?.()) { m.far = true; net.sendEv({e:"meetat",to:net.hostId,k:"go",who:id,n:who,x:Math.round(spot.x*10)/10,z:Math.round(spot.z*10)/10,w:m.where,h:Math.max(0,hours || 0)}); }
+    meetings.set(m.key,m); return yes("");
+  }
+  const key = (id,by) => by == null ? id : by + "|" + id;
+  // back to whoever asked
+  function write(m,text,at,end) {      // (end: 1 he has met you, 2 he waited for nothing)
+    if (m.by != null) { C.net?.sendEv?.({e:"meetat",to:m.by,k:"say",who:m.id,x:text,at:at || null,end}); return; }
+    C.messages?.in({id:m.id,name:m.name,text,at});
+  }
+  function cancel(id) { const m = meetings.get(id); if (!m) return; if (m.far) C.net?.sendEv?.({e:"meetat",to:C.net.hostId,k:"off",who:id}); release(m); }
+  const LATE = ["I waited. You did not come.","I am going home. You could have written.","I stood there like a fool."];
+  function wait(m,dt) {
+    const K = C.folks, T = /^[rp]:/.test(m.id), a = T ? K?.of(m.id) : null, me = you(m);
+    if (T && (!a || !K.alive(m.id)) || m.by != null && !C.net?.players?.has(m.by)) { release(m); return; }
+    if (m.far || !me?.pos || worldHour() < m.from) return;                                                     // (the host's to do; or he is not free yet)
+    const d = distance(me.pos,m.spot);
+    // he sets out on his own feet where one can see him, and gets there by the road when nobody does
+    if ((m.eta -= dt) > 0) { const p = T ? K.ped(m.id) : m.body; if (p && !m.ped && !blocked(p) && !fixed(p) && distance(p.pos,m.spot) < 260 && distance(p.pos,me.pos) < 90) { m.ped = p; m.mine = false; } return; }
+    if ((m.stay -= dt) < 0) { if (!m.ped || distance(me.pos,m.ped.pos) > 30) { if (T && m.by == null) K.shift(m.id,-0.14); write(m,C.talk?.line ? C.talk.line(LATE,{},m.id) : LATE[0],null,2); } release(m); return; }
+    if (!m.told && (m.ped ? distance(m.ped.pos,m.spot) < 4 : d > 150)) { m.told = true; if (d > 25) write(m,m.where ? C.talk.line(["I am at "+m.where+".","I am here. "+m.where+"."],{},m.id) : "I am here.",{x:Math.round(m.spot.x),z:Math.round(m.spot.z),n:m.where}); }
+    if (m.ped || d > 150 || (m.wait-=dt) > 0) return;
+    m.wait = 1.5; const p = T ? K.ped(m.id) : m.body, kit = C.gangMansion?.kit;
+    if (p && p.pos && !p.dead) {
+      if (blocked(p)) return;
+      if (distance(p.pos,m.spot) > 120 && kit?.hidden?.(p)) { const q = round(m.spot,me.pos,kit); if (!q) return; kit.put(p,q.x,q.z,0); }
+      else if (distance(p.pos,m.spot) > 260) return;
+      m.ped = p; if (!fixed(p) || p.staffPost) m.mine = !!p.staffPost;
+    } else if (T) { m.ped = embody(a,m.spot,14,me.pos); if (m.ped) { m.mine = true; m.exit = home(a.key); } }
+  }
+  function round(spot,from,kit) {
+    for (let k = 0; k < 28; k++) { const t = k*2.4, r = 28+(k%5)*14, o = {x:spot.x+Math.sin(t)*r, z:spot.z+Math.cos(t)*r}, p = k < 16 ? kit.kerb(o) : kit.clear(o.x,o.z,0.8) ? o : null; if (p && distance(p,spot) > 12 && distance(p,spot) < 170 && distance(p,from) > 30 && kit.unseen(p.x,p.z)) return p; }
+    return null;
+  }
+  // a guest's friend is sent for on the host's machine, and what he says goes back to the guest
+  C.net?.onEv?.("meetat", e => {
+    const net = C.net; if (e.to != null && e.to !== net.id || e.id === net.id) return; const id = String(e.who || "");
+    if (e.k === "say") { const m = meetings.get(id); if (!m || !m.far) return; if (e.x && typeof e.x === "string") C.messages?.in({id:m.id,name:m.name,text:e.x.slice(0,160),at:valid(e.at) ? e.at : undefined}); if (e.end) { C.folks?.shift(m.id,e.end === 1 ? 0.22 : -0.14); release(m); } return; }
+    if (net.guest?.() || !/^[rp]:|^met:/.test(id)) return; if (e.k === "off") { const m = meetings.get(key(id,e.id)); if (m) release(m); return; }
+    if (e.k === "go" && Number.isFinite(e.x) && Number.isFinite(e.z) && [...meetings.values()].filter(m => m.by === e.id).length < 4) there(id,String(e.n || "").slice(0,48),{x:e.x,z:e.z,name:String(e.w || "").slice(0,60)},Math.min(24,+e.h || 0),e.id);
+  });
   function book(id,name,come,player,a) {
     if (come && a?.body && !a.host && !C.player.driving && !C.net?.guest?.() && !C.cityWaterAt?.(player.x,player.z)) {
       a.ped = a.body(player);
@@ -210,9 +334,10 @@
     if (!meetings.size) return;
     for (const m of meetings.values()) {
       if (g.state!=="playing" || g.mode!=="city" || m.world!==g.cityWorld || m.arena!==C.city?.arena ||
-          C.player.dead && !m.date || (m.left-=dt)<=0) { release(m); continue; }
-      if (m.date) { date(m,dt); if (!meetings.has(m.id)) continue; }
-      const me = C.player.pos, d = distance(me,m.spot);
+          C.player.dead && !m.there || (m.left-=dt)<=0) { release(m); continue; }
+      if (m.there) { wait(m,dt); if (!meetings.has(m.key) || m.far) continue; }
+      const me = you(m)?.pos; if (!me) continue; const d = distance(me,m.spot);
+      if (m.there && !m.ped) continue;
       if (!m.ped && m.id==="gun:fitch") m.ped=C.frontier?.gunrun?.state?.fitch;
       if (!m.ped && d < 90 && /^[rp]:/.test(m.id)) m.ped=C.folks?.ped(m.id);
       if (!m.ped && m.post && d < 180 && C.npcMintSafe?.(m.spot.x,m.spot.z,8)) {
@@ -230,7 +355,7 @@
       if (at<3 && distance(me,p.pos)<3.6 && Math.abs(me.y-p.pos.y)<2) {
         C.citySay?.(p, m.come?"Here I am.":"You made it.", "#fff", 2);
         m.met = true;
-        if (m.date) C.folks?.shift(m.id,0.22);
+        if (m.there && m.by==null) C.folks?.shift(m.id,0.22); if (m.by!=null) write(m,"",null,1);
         release(m);
         if (!fixed(p)) { p.pause = 8; p.state = "idle"; }
         if (/^[rp]:/.test(m.id)) p.nameKnown = true;
@@ -244,5 +369,5 @@
     }
   }
   C.onAlways?.(0.48,tick);
-  C.phoneMeet = {visit, out, cancel, active:id=>meetings.has(id), outWith:id=>!!meetings.get(id)?.date};
+  C.phoneMeet = {visit, pick, board, ask, there, named, name, cancel, active:id=>meetings.has(id), all:()=>[...meetings.values()]};
 })(window.CBZ);

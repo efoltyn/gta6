@@ -741,6 +741,17 @@
     if (/^[rp]:/.test(id)) return !!CBZ.folks?.awake(id);
     return id.startsWith("pw:") || isStaff(id) || /^(crowd|reporter|rival|assistant|gun:fitch)$|^(sen|gov|biz|leader|gang|met|staff|land|opp):/.test(id);
   }
+  // MEET: the map comes up, you pick the spot, he says yes or no
+  const meetChoice = (id,name) => ({id:"meet",label:"Meet",run:() => {
+    const r = CBZ.phoneMeet?.pick(id,name.split(" ")[0],{say:v => meetSaid(id,name,v)}) || {ok:false,why:"I can't meet today."};
+    return r.ok ? {ok:true,line:"",held:true} : r;
+  }});
+  // what he says to it: on the line while it stands, else he writes it
+  function meetSaid(id, name, r) {
+    if (!r) return; const line = clean(r.ok ? r.line : r.why), on = CONV && CONV.id === id && CONV.state !== "gone";
+    if (on) { CONV.state = "talk"; CONV.endAt = 0; CONV.reply = line; CONV.choices = r.choices || []; CONV.callbackChoices = CONV.choices; if (CONV.open || CONV.live) CONV.idleEnd = CONV.open ? CLOCK + OPEN_SECS : 0; else if (!CONV.choices.length) { CONV.state = "done"; CONV.endAt = CLOCK + END_HOLD; } speak(line); }
+    else if (line && CBZ.messages) CBZ.messages.in({id,name,text:line,choices:r.choices});
+  }
   function offerMeeting(c, id) {
     if (!canInvite(id) || id.startsWith("peer:") || id.startsWith("pw:")) return;
     const state = /^(leader|land):/.test(id);
@@ -757,10 +768,10 @@
       return;
     }
     const invite = has("come") ? null : summon(id);
-    const visit = come => () => CBZ.phoneMeet?.visit(id,c.name,come) || {ok:false,why:"I can't meet today."};
     const add = [];
-    if (!has("come")) add.push(invite || {id:"come",label:"Invite here",run:visit(true)});
-    if (!has("visit")) add.push({id:"visit",label:"Ask to visit",run:visit(false)});
+    if (invite) add.push(invite);
+    // a spot on the map. Whoever cannot leave asks you to come to him: that is his answer (city/phone_meet.js)
+    if (!has("meet")) add.push(meetChoice(id,c.name));
     const choices = c.choices.slice();
     const at = choices.findIndex(o=>o.id==="come");
     // Return calls keep the question and its original replies together.
@@ -773,6 +784,7 @@
   function connect(id, line) {
     if (!CONV || CONV.state !== "talk" || CONV.id !== id) return false;
     CONV.dialing = false; CONV.pick = 0; CONV.t0 = CLOCK; CONV.line = clean(line || "");
+    if (CONV.open && !CONV.choices.length || CONV.live) CONV.choices = [meetChoice(id, CONV.name)];
     if (CONV.open) CONV.idleEnd = CLOCK + OPEN_SECS;
     if (CONV.line) speak(CONV.line);
     return true;
@@ -969,6 +981,7 @@
     try { r = ch.run ? ch.run() : { ok: true }; } catch (e) { r = { ok: false, why: "The line went dead." }; }
     if (ch.id === "mv-threaten" && r && r.pending) rememberThreat(CBZ.frontier.realm.id(+CONV.id.slice(5)));
     const line = clean(said(r));
+    if (r && r.held) { if (CONV) CONV.idleEnd = 0; return { ok: true, line: "", result: r, pending: true }; }
     if (CONV && (CONV.open || CONV.live)) { CONV.choices = []; CONV.reply = line; if (CONV.open) CONV.idleEnd = CLOCK + OPEN_SECS; if (r && r.pending && r.choices) { CONV.choices = CONV.callbackChoices = r.choices; CONV.line = line; } if (line) speak(line); return { ok: !!(r && r.ok), line: line, result: r, pending: true }; }
     // he said "Sir?": the line stays open on the same question
     // (and a man who wants something first puts two new answers under it)
@@ -1446,9 +1459,7 @@
     const canF = !!(Z.canFinance && Z.canFinance(rec));
     const fq = canF && Z.financeQuote ? Z.financeQuote(rec) : null;
     const plot = owned && PL && PL.ofLot ? PL.ofLot(lot) : null;
-    const isLand = rec.category === "land" || !!lot.isLandParcel || rec.kind === "park";
-    // A Frontier survey lot (frontier/life.js) carries its own buildings: once
-    // its cabin or tower stands, it is no longer bare ground for a hangar.
+    const isLand = !lot._homeLot && (rec.category === "land" || !!lot.isLandParcel || rec.kind === "park");
     const survey = lot.survey || null, raised = (survey && survey.building) || lot._raised;
     const cleared = !raised && !!(isLand || lot.demolished || (plot && plot.cleared));
     const lotW = lot.w || (lot.building && lot.building.w) || 20;
@@ -1460,7 +1471,7 @@
     const badge = isLand ? "LAND" : rec.category === "residence" ? "HOME" : rec.category === "illegal" ? "OPS" : "BIZ";
     const doorPt = lotDoorXZ(lot);
     const px = doorPt.x, pz = doorPt.z;
-    const isHome = !!(g.cityHome && g.cityHome.lot === lot);
+    const isHome = !!(g.cityHome && (g.cityHome.lot === lot || lot._homeLot && g.cityHome.lot === lot._homeLot));
     const zlId = "zl:" + rec.id;
     const zlPhotos = zillowPhotoPaths(zlId, badge);
     // to let by the week, or let to you (city/landlady.js)
@@ -1524,11 +1535,9 @@
       blurb: raised ? raised.name + ", " + (raised.storeys || 1) + ((raised.storeys || 1) === 1 ? " floor." : " floors.")
         : rec.blurb || (isLand ? "Open buildable land. Build a private Hangar or Garage right on this parcel." : (rec.category === "residence" ? "Residential property with full deed ownership." : "Income-producing city property.")),
       floorTag: floorTag,
-      // what the deed itself offers (an owned Frontier survey lot: its cabin,
-      // apartments and skyscraper): [{label, run() -> {ok, msg}}]
-      // and a stable, wherever one fits (city/homestable.js)
-      actions: !owned ? null : ((survey && CBZ.frontier && CBZ.frontier.deedActions ? CBZ.frontier.deedActions(survey) :
-        lot.isLandParcel && CBZ.cityProjects ? CBZ.cityProjects.actions(plot) : null) || [])
+      // what the deed itself offers: building on it, the lair under it (city/development.js),
+      // and a stable, wherever one fits (city/homestable.js): [{label, run() -> {ok, msg}}]
+      actions: !owned ? null : (plot && CBZ.cityProjects ? CBZ.cityProjects.actions(plot) : [])
         .concat(plot && CBZ.homeStable ? CBZ.homeStable.deeds(plot) : []),
       rec: rec,
       plot: plot,
@@ -2220,7 +2229,7 @@
         if (!rec || !rec.lot || !Z.isOwned(rec)) continue;
         seenLots.add(rec.lot);
         const plot = PL && PL.ofLot ? PL.ofLot(rec.lot) : null;
-        const isLand = rec.category === "land" || !!rec.lot.isLandParcel || rec.kind === "park";
+        const isLand = !rec.lot._homeLot && (rec.category === "land" || !!rec.lot.isLandParcel || rec.kind === "park");
         const cleared = !!(isLand || rec.lot.demolished || (plot && plot.cleared));
         const badge = isLand ? "LAND" : rec.category === "residence" ? "HOME" : rec.category === "illegal" ? "OPS" : "BIZ";
         const nm = String(rec.name || rec.address || (rec.lot.building && rec.lot.building.name) || "Property").replace(/,\s*$/, "");
@@ -2358,7 +2367,7 @@
     callBack: callBack, missed: missed,
     pending: function (id) { const p = pendingFor(id); return p ? { line: p.line, choices: p.choices.map(function (c) { return c.label; }) } : null; },
     recents: function () { return LOG.filter(function (e) { return e.dir === "missed" || e.dir === "text"; }).reverse().map(function (e) { return { name: e.name, text: e.text, kind: e.dir }; }); },
-    contacts: contacts, canInvite, inmates, visitInmate, jailTargets, orderArrest,
+    contacts: contacts, canInvite, meetChoice, meetSaid, inmates, visitInmate, jailTargets, orderArrest,
     call: call, callPolice: dialPolice, choose: choose, hangup: hangup, conv: publicConv, reply: reply, connect: connect, cut: cut, script: script, threat: phoneThreat,
     ring: ring, ringing: ringing, answer: answer, decline: decline,
     unread: function () { const H = CBZ.holler, h = H ? H.unread().total : 0; const m = (CBZ.messages ? CBZ.messages.unread() : 0) + (CBZ.gangChat ? CBZ.gangChat.unread() : 0); return { news: UNREAD.news, calls: UNREAD.calls, messages: m, social: h, total: UNREAD.news + UNREAD.calls + m + h + (RINGING ? 1 : 0) }; },
