@@ -3885,7 +3885,7 @@
   }
   function drawBoardTicks(p) {
     ctx.fillStyle = "rgba(216,206,176,.5)";
-    for (const b of CBZ.cityAdBoards || []) ctx.fillRect(p.x(b.x) - 1.5, p.z(b.z) - 1.5, 3, 3);
+    for (const b of CBZ.cityAdBoards || []) if (!b.highway) ctx.fillRect(p.x(b.x) - 1.5, p.z(b.z) - 1.5, 3, 3);      // (one along the road every few hundred metres says nothing on a map; one of yours is drawn below)
   }
   function drawRentedBoards(p) {   // dynamic: a lease can lapse while the map is open
     for (const b of CBZ.cityAdBoards || []) {
