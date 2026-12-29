@@ -82,7 +82,14 @@ const join = (P, o) => P.p.evaluate((o) => new Promise((res) => {
   CBZ.net.connect({ name: o.name, url: o.url, first, role: "civ", onCode: (c) => { window.__code = c; }, onWelcome: () => res("ok " + (window.__code || "")), onError: (e) => res("ERR " + e) });
   CBZ.enterRoom();
 }), { name: P.name, ...o });
-const playing = (P) => P.p.waitForFunction("CBZ.game.state === 'playing' && !CBZ.cardUp", null, { timeout: 300000, polling: 200 });
+// (a slow machine takes minutes: every 30 s it says how far it is, and what went wrong instead of only "timeout")
+const playing = async (P) => {
+  for (let i = 0; i < 30; i++) {
+    try { await P.p.waitForFunction("CBZ.game.state === 'playing' && !CBZ.cardUp", null, { timeout: 30000, polling: 200 }); return; }
+    catch (e) { log(P.name, "still loading:", await Promise.race([P.p.evaluate("JSON.stringify({state:CBZ.game.state,card:!!CBZ.cardUp,text:(document.querySelector('#loadText,.load-text,#loading')||{}).textContent||''})").catch(String), new Promise((r) => setTimeout(r, 5000, "page busy"))]), P.errors.slice(-2).join(" | ")); }
+  }
+  throw new Error(P.name + " never got to play");
+};
 
 const all = {};
 const made = await Promise.all([player("host", DEVICE), ...Array.from({ length: GUESTS }, (_, i) => player(i ? "guest" + (i + 1) : "guest", GDEV))]);

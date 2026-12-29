@@ -123,6 +123,14 @@
       for(const [a,b] of w.bends){put(t,a);const m=Math.ceil((b-a)/24);for(let i=0;i<m;i++)put(a+(b-a)*i/m,a+(b-a)*(i+1)/m);t=b;}put(t,w.hi);});
     return legs;
   };
+  /* The same roads as the records city/highways.js keeps of its own, for whoever puts things beside a highway and asks no
+     more of it than this (city/highwayboards.js): points along it, where it is and which way it looks at every metre. */
+  F.highways=city=>ways().map((w,n)=>{
+    const S=[],at=s=>{const p=F.wayPoint(n,max(w.lo,min(w.hi,w.lo+s)));return{x:p.x,z:p.z,tx:p.dx,tz:p.dz,nx:p.dz,nz:-p.dx};};
+    for(let t=w.lo;t<w.hi;t+=24){const p=F.wayPoint(n,t);S.push({x:p.x,z:p.z,s:t-w.lo});}const e=F.wayPoint(n,w.hi);S.push({x:e.x,z:e.z,s:w.hi-w.lo});
+    const own=(city&&city.roads||[]).filter(r=>{const t=w.v?r.z:r.x;if(!!r.vertical!==w.v||t<w.lo||t>w.hi||(r.w||0)<18)return false;const p=F.wayPoint(n,t);return Math.hypot(p.x-r.x,p.z-r.z)<4;});
+    return{id:"route"+n,stations:S,at,length:w.hi-w.lo,half:11,roads:own,spec:{},bridges:[],yAt:s=>{const p=at(s);return F.height?max(0,F.height(p.x,p.z)):0;}};
+  });
   /* A MOTEL IN EVERY TOWN, AND MORE ON THE ROAD (city/motel.js cityMotelStand).
      Owner, 2026-12-21: "I want you to add in the motels from Gang City". There
      was exactly one, on Juniper's grid: the other towns come off recipes that
@@ -990,6 +998,8 @@
     if(level>=7)add("town landmarks",F.landmarks);
     add("finish",F.finish);
     if(level>=2&&F.marinaStand)add("marinas",F.marinaStand);                                           // (its boards need F.sign: finish)
+    // (after everything that stands: a board stands where nothing else does, city/highwayboards.js)
+    if(level>=2)for(const b of legacy)if(String(b.bootKey||"").startsWith("lm:highwayboards.js"))add("billboards"+(b.order<0?" away":""),b.fn);
     if(level>=2&&F.farWoodsSteps)add("far woods",C.steps(F.farWoodsSteps));                          // (trees.js: every town's, to the end of the air)
     if(F.farRoadsSteps)add("far roads",C.steps(F.farRoadsSteps));                                       // (when everything that is laid is planned)
   };

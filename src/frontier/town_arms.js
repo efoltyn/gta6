@@ -83,7 +83,7 @@
   function wire(){const I=C.interactions;if(wired||!I||!I.registerZone)return;wired=true;I.registerZone({id:"town-plans",kind:"plans",prio:58,radius:9,find:()=>{const q=near();if(!q)return null;token.x=q.x;token.z=q.z;token.q=q;return token;},options:[
     {id:"plans-take",slot:"e",label:"Take the plans",canShow:()=>!!token.q&&token.q.what==="take",onSelect:()=>take(token.q)},{id:"plans-give",slot:"e",label:()=>"Hand over the plans, "+money(price()),canShow:()=>!!token.q&&token.q.what==="give",onSelect:()=>give(token.q)}]});}
   let acc=0;function step(dt){for(let k=LATER.length-1;k>=0;k--)if((LATER[k].t-=dt)<=0)safe(LATER.splice(k,1)[0].f);for(let k=AIR.length-1;k>=0;k--){const q=AIR[k];if(q.bomb&&(q.t-=dt)<=0){AIR.splice(k,1);fly(q);}else if(q.h&&!q.h.alive&&q.h.impact!==undefined&&q.h.launched)AIR.splice(k,1);}
-    if((acc+=dt)<1)return;acc=0;if(!C.game||C.game.mode!=="city"||!F.on||!R())return;wire();const d=C.worldDay?C.worldDay():0;if(d!==last){const f=last<0;last=d;if(!f)day(d);}}
+    if((acc+=dt)<1)return;acc=0;if(!C.game||C.game.mode!=="city"||!F.on||!R())return;wire();if(C.worldIsMine&&!C.worldIsMine())return;const d=C.worldDay?C.worldDay():0;if(d!==last){const f=last<0;last=d;if(!f)day(d);}}
   if(C.onUpdate)C.onUpdate(46.6,step);
   C.townArms={start,of,fire,bomb,day,step,WHAT,after,state:()=>({programmes:Object.entries(book().p).map(([i,q])=>name(i)+" "+q.k+" "+Math.round(q.put/WHAT[q.k].cost*100)+"%"),air:AIR.length,plans:book().plans})};
 })(window.CBZ);

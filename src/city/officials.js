@@ -270,6 +270,7 @@
     // falling through to one would name the officeholder "Someone" on every
     // headline, feed line and contract dossier in the game.
     if (isPlayer(sid)) return playerIdentity();
+    if (/^net:/.test(sid)) return { name: sid.slice(4), gender: "m", net: true };      // (another player: net/netnation.js)
     const live = CBZ.cityLedgerLive && CBZ.cityLedgerLive(sid);
     if (live && live.name && live.name !== "Someone") return { name: live.name, gender: live.gender === "f" ? "f" : "m" };
     const e = CBZ.cityLedgerEntry && CBZ.cityLedgerEntry(sid);
@@ -302,7 +303,7 @@
     // below calls this with a record it only half-inspected. "player" is
     // truthy so the guard above already covers it — this line is here so the
     // intent survives the next edit to that condition.
-    if (isPlayer(rec.office.holder)) return;
+    if (isPlayer(rec.office.holder) || /^net:/.test(rec.office.holder)) return;
     const id = rec.id;
     const isMayor = id === MAYOR_ID;
     // MASTER-PLAN promotes worldstate.js:70's dormant stub verbatim — but only
@@ -562,6 +563,7 @@
   if (CBZ.onNewDay) {
     CBZ.onNewDay(function (day) {
       if (!CBZ.polity) return;
+      if (CBZ.worldIsMine && !CBZ.worldIsMine()) return;      // (net/netnation.js: the host's world has the clock)
       if (CBZ.elections) return;   // P4: a real election system exists now — this
       // file's own term-extend/caretaker stub defers entirely to it (see this
       // file's header + city/elections.js's own header for the coordination).
@@ -774,7 +776,7 @@
     // city/statecraft.js's deploy() to grant, not an ambient consequence of
     // winning. Everything else in this file — succession, the kill wraps, the
     // ledger — is untouched by this branch.
-    if (isPlayer(holderSid)) {
+    if (isPlayer(holderSid) || /^net:/.test(holderSid || "")) {
       if (pr.state !== "none") despawnPresence(pr);
       return;
     }

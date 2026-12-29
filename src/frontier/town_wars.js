@@ -98,7 +98,7 @@
     if(left>=.3){if(!w||w.fetched===by||left>.67||!R().holds||R().holds(by).some(k=>n(k)<n(i)))return;w.fetched=by;}
     const g=n(i);if(free(i)){m.soldiers+=g;(PW().militaryOf(R().id(i))||{}).soldiers=4;}
   }
-  let last=-1;if(C.onNewDay)C.onNewDay(d=>{if(!F.on||!R()||!R().of||!PW()||d===last)return;last=d;for(let i=0;i<F.places.length;i++){if(i&&R().of(i).over!=null)held(i);else refill(i,d);}});
+  let last=-1;if(C.onNewDay)C.onNewDay(d=>{if(C.worldIsMine&&!C.worldIsMine()||!F.on||!R()||!R().of||!PW()||d===last)return;last=d;for(let i=0;i<F.places.length;i++){if(i&&R().of(i).over!=null)held(i);else refill(i,d);}});
 
   // ---------------------------------------------------------------- how it comes to one
   /* TWO OF THEM FALL OUT. Three pieces of news, two days apart (five minutes), then the one's army is on the other's road: the first

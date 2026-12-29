@@ -125,7 +125,8 @@
 
   function sites(city) {
     const out = [], T = city.mapTerrain, shore = T && typeof T.shoreAt === "function" ? function (x, z) { return +T.shoreAt(x, z); } : function () { return 99; };
-    const H = (CBZ.cityHighways ? CBZ.cityHighways() : []).filter(function (h) { return h.stations && h.stations.length > 4 && !h.spec.isDirt; });
+    // (Frontier's country roads are its own: src/frontier/world.js)
+    const H = (CBZ.frontier && CBZ.frontier.highways ? CBZ.frontier.highways(city) : CBZ.cityHighways ? CBZ.cityHighways() : []).filter(function (h) { return h.stations && h.stations.length > 4 && !h.spec.isDirt; });
     const near = roadIndex(city, H);
     const ground = function (x, z) { let y = NaN; try { y = city.groundHeightAt ? +city.groundHeightAt(x, z) : NaN; } catch (e) {} if (!Number.isFinite(y)) y = CBZ.floorAt ? +CBZ.floorAt(x, z) || 0 : 0; return y; };
     const lots = (city.lots || []).concat((city.annex && city.annex.lots) || []);
@@ -190,7 +191,7 @@
   // ---------------------------------------------------------------- the pictures
   /* THE SHEET (assets/ads/boards.jpg, baked by tools/billboards/bake.mjs from this very table): 3 across, COLS x ROWS,
      in the order below. `w` how often a picture is up; `at(q)` whether it belongs on that board (0: never): a place is
-     advertised to the people driving toward it. */
+     advertised to the people driving toward it. `here`: it names a place only Gang City has, and is up nowhere else. */
   const COLS = 3, ROWS = 10;
   const toward = function (q, x, z, far, near) {
     const dx = x - q.x, dz = z - q.z, d = Math.hypot(dx, dz);
@@ -202,14 +203,14 @@
   const ADS = [
     { id: "stampede", w: 1.2 }, { id: "kaze", w: 1.1, at: town }, { id: "ion", w: 1, at: town },
     { id: "kanzler", w: 0.8, at: town }, { id: "furia", w: 0.7, at: town }, { id: "rampart", w: 1.2, at: country },
-    { id: "guns", w: 1.2, at: to(0, -700, 3600, 500) }, { id: "towngun", w: 1.1, at: country }, { id: "spoon", w: 1.2, at: to(0, -700, 3200, 400) },
-    { id: "diner", w: 1.4, at: country }, { id: "fuel", w: 1.6, at: to(5900, 4300, 3200, 200) }, { id: "goldenace", w: 1, at: to(0, -700, 4200, 600) },
-    { id: "royale", w: 1.4, at: to(-2110, -260, 3200, 250) }, { id: "sundown", w: 1.8, at: to(5591, 2537, 3400, 250) }, { id: "motel", w: 1, at: to(0, -700, 3000, 400) },
-    { id: "watch", w: 1, at: town }, { id: "shades", w: 1 }, { id: "sole", w: 0.9, at: town },
+    { id: "guns", here: 1, w: 1.2, at: to(0, -700, 3600, 500) }, { id: "towngun", w: 1.1, at: country }, { id: "spoon", w: 1.2, at: to(0, -700, 3200, 400) },
+    { id: "diner", w: 1.4, at: country }, { id: "fuel", w: 1.6, at: to(5900, 4300, 3200, 200) }, { id: "goldenace", here: 1, w: 1, at: to(0, -700, 4200, 600) },
+    { id: "royale", here: 1, w: 1.4, at: to(-2110, -260, 3200, 250) }, { id: "sundown", here: 1, w: 1.8, at: to(5591, 2537, 3400, 250) }, { id: "motel", w: 1, at: to(0, -700, 3000, 400) },
+    { id: "watch", w: 1, at: town }, { id: "shades", w: 1 }, { id: "sole", here: 1, w: 0.9, at: town },
     { id: "keystone", w: 0.9 }, { id: "goldspire", w: 1.2, at: to(150, 1370, 3000, 300) }, { id: "granite", w: 1 },
-    { id: "zenith", w: 0.6 }, { id: "army", w: 1.6, at: to(-3160, -2350, 4200, 300) }, { id: "hospital", w: 0.8 },
-    { id: "law", w: 1.3 }, { id: "speedway", w: 1.2, at: to(890, -350, 3000, 300) }, { id: "airport", w: 1.3, at: to(-525, -120, 3400, 300) },
-    { id: "ski", w: 1.7, at: to(350, -3850, 4200, 250) }, { id: "solara", w: 1.8, at: to(5900, 8150, 6200, 250) }, { id: "corn", w: 1.6, at: near(2560, -1930, 2600) },
+    { id: "zenith", w: 0.6 }, { id: "army", w: 1.6, at: function (q) { const r = CBZ.polity && CBZ.polity.get("fortbrandt"), f = r && r.rect; return toward(q, f && f.cx != null ? f.cx : -3160, f && f.cz != null ? f.cz : -2350, 4200, 300); } }, { id: "hospital", w: 0.8 },
+    { id: "law", w: 1.3 }, { id: "speedway", here: 1, w: 1.2, at: to(890, -350, 3000, 300) }, { id: "airport", here: 1, w: 1.3, at: to(-525, -120, 3400, 300) },
+    { id: "ski", here: 1, w: 1.7, at: to(350, -3850, 4200, 250) }, { id: "solara", w: 1.8, at: to(5900, 8150, 6200, 250) }, { id: "corn", w: 1.6, at: near(2560, -1930, 2600) },
   ];
   CBZ.HIGHWAY_ADS = { list: ADS, cols: COLS, rows: ROWS };
   const cell = function (i, cols, rows) { const c = i % cols, r = Math.floor(i / cols), e = 0.0008; return [c / cols + e, 1 - (r + 1) / rows + e, 1 / cols - 2 * e, 1 / rows - 2 * e]; };
@@ -221,7 +222,7 @@
       for (let f = 0; f < KIND[q.kind].faces; f++) {
         const v = f ? { x: q.x, z: q.z, kind: q.kind, tx: -q.tx, tz: -q.tz } : q, seen = last.get(q.h) || []; let best = 0, bw = -1;
         ADS.forEach(function (a, k) {
-          const ago = seen.indexOf(k), w = a.w * (a.at ? a.at(v) : 1) * (0.25 + hash(q.x, q.z + k * 7, 31 + f)) * (ago < 0 ? 1 : ago < 6 ? 0.03 : 0.4);
+          const ago = seen.indexOf(k), w = (a.here && CBZ.FRONTIER ? 0 : a.w) * (a.at ? a.at(v) : 1) * (0.25 + hash(q.x, q.z + k * 7, 31 + f)) * (ago < 0 ? 1 : ago < 6 ? 0.03 : 0.4);
           if (w > bw) { bw = w; best = k; }
         });
         q.ads.push(best); seen.unshift(best); seen.length = Math.min(seen.length, 16); last.set(q.h, seen);

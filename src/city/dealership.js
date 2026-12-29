@@ -37,7 +37,10 @@
 
   function fmt$(n) { n = Math.round(n || 0); return "$" + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
   function now() { return (CBZ.now || 0) / 1000; }
-  function priceOf(rec) { return Math.max(500, Math.round((rec.model && rec.model.value) || 1500)); }
+  const baseOf = function (rec) { return Math.max(500, Math.round((rec.model && rec.model.value) || 1500)); };
+  // what the country he stands in has put on this make (city/laws.js): on the sticker, in the price, and into the treasury
+  function dutyOf(rec) { const p = rec.pos || rec.mesh && rec.mesh.position, d = rec.lot && rec.lot.building && rec.lot.building.door; return CBZ.laws ? CBZ.laws.duty(baseOf(rec), rec.model, d ? d.x : p && p.x, d ? d.z : p && p.z) : 0; }
+  function priceOf(rec) { return baseOf(rec) + dutyOf(rec); }
 
   /* WHERE A BODY'S WINDSCREEN IS: written down (CBZ.carScreens, src/frontier/far_car_shapes.js), measured off the real bodies by
      tools/frontier-far-cars.mjs. It was found here, by building the body and dropping forty-one rays through every triangle of it: a tenth
@@ -61,7 +64,8 @@
     c.fillStyle = "#1c1c1c"; fit(name, w - 30, 30, "700 "); c.fillText(name, w / 2, 34);
     c.fillStyle = "#b3261e"; fit(fmt$(priceOf(rec)), w - 30, 78); c.fillText(fmt$(priceOf(rec)), w / 2, h / 2 + 10);
     c.fillStyle = "#4a463c"; c.font = "600 15px Helvetica, Arial, sans-serif";
-    c.fillText(((lot.building && lot.building.name) || "").toUpperCase() + "  STK " + rec.stock, w / 2, h - 22);
+    const duty = dutyOf(rec); if (duty > 0) { c.fillStyle = "#b3261e"; c.font = "700 17px Helvetica, Arial, sans-serif"; c.fillText("INCLUDES " + fmt$(duty) + " IMPORT DUTY", w / 2, h - 20); }
+    else c.fillText(((lot.building && lot.building.name) || "").toUpperCase() + "  STK " + rec.stock, w / 2, h - 22);
   }
 
   // one live showroom: its stickers, while you are at it
@@ -158,6 +162,7 @@
       if (rec.car && !rec.car.dead) { rec.car.owned = true; rec.car._showroomBought = true; }
     }
     if (!car) return false;
+    const duty = dutyOf(rec); if (duty > 0) { price -= duty; const q = CBZ.frontier && CBZ.frontier.realm, i = q ? q.at(d.x, d.z) : -1, r = CBZ.polity && CBZ.polity.get(i >= 0 ? q.id(i) : "republic"); if (r) r.treasury = (r.treasury || 0) + duty; }
     const mk = rec.model && MAKER_CORP_ID[rec.model.maker];
     const co = mk && CBZ.corps && CBZ.corps.get ? CBZ.corps.get(mk) : null;
     if (CBZ.corps && CBZ.corps.creditRevenue) {

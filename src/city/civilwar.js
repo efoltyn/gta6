@@ -931,6 +931,7 @@
   //  DAILY TICK
   // ============================================================
   function dailyTick(day) {
+    if (CBZ.worldIsMine && !CBZ.worldIsMine()) return;      // (net/netnation.js: the host's world has the clock)
     ensureInit();
     try { districtDrivenCheck(day); } catch (e) { try { console.error("[civilwar] district check failed", e); } catch (e2) {} }
     try { statisticalCheck(day); } catch (e) { try { console.error("[civilwar] statistical check failed", e); } catch (e2) {} }

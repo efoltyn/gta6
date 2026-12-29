@@ -169,7 +169,7 @@
     if(g.mode!=="city"||g.state&&g.state!=="playing"||!E()||!pp())return;const w=g.cityWorld||null;if(w!==WAS){WAS=w;T.now=null;T.guards=null;names();news();}
     if((acc+=dt||0)<.2)return;const d=acc;acc=0;if(T.now)T.step(d);bark(d);if((slow+=d)<1)return;slow=0;
     for(let k=LEFT.length-1;k>=0;k--){const c=LEFT[k];if(!c||c.player||c.owned||c.stolen||c.dead)LEFT.splice(k,1);else if(far(c.pos)>150&&unseen(c.pos)){if(C.cityScrapCar)C.cityScrapCar(c);LEFT.splice(k,1);}}
-    if(!T.now)for(let i=1;i<Q.N;i++){const f=F.fell(i);if(!f||f.seen||!S[i])continue;if(day()>f.day+1){f.seen=true;if(f.how==="ask")T.decide("led",i,true);continue;}const q=far(S[i]);if(q<185&&q>40&&T.start(i))break;}
+    if(!T.now&&!(C.worldIsMine&&!C.worldIsMine()))for(let i=1;i<Q.N;i++){const f=F.fell(i);if(!f||f.seen||!S[i])continue;if(day()>f.day+1){f.seen=true;if(f.how==="ask")T.decide("led",i,true);continue;}const q=far(S[i]);if(q<185&&q>40&&T.start(i))break;}
     guards();chairs();
   });
 })(window.CBZ);

@@ -29,7 +29,6 @@
     "#netChatLog{display:flex;flex-direction:column;gap:2px;max-height:200px;overflow:hidden;justify-content:flex-end}",
     "#netChatLog div{font-size:13.5px;line-height:1.3;color:#e8eefb;text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,.6);opacity:.96;word-wrap:break-word}",
     "#netChatLog .k-me{color:#d6a6ff}#netChatLog .k-do{color:#ffce7a}#netChatLog .k-ooc{color:#9aa6bd}#netChatLog .k-sys{color:#ffe87a}#netChatLog .nm{color:#8fd0ff;font-weight:600}",
-    "#netChatIn{display:none;margin-top:6px;pointer-events:auto;background:rgba(8,12,22,.9);border:1px solid #31405f;border-radius:8px;color:#eef;padding:7px 10px;width:100%;box-sizing:border-box;font-family:inherit;font-size:14px;outline:none}",
     "#netOnline{position:absolute;left:50%;top:max(8px,env(safe-area-inset-top));transform:translateX(-50%);z-index:54;color:#dfe7f5;font-family:Fredoka,sans-serif;font-size:13px;text-shadow:0 1px 2px #000;display:none;align-items:center;gap:10px;white-space:pre}",
     "#netTalk{pointer-events:auto;border:0;border-radius:999px;background:rgba(10,14,24,.62);color:#fff;font:600 14px Fredoka,sans-serif;min-width:62px;min-height:34px;padding:0 14px;cursor:pointer;touch-action:manipulation}#netTalk.on{background:#2fae62}",
     "#title #netDoor{color:#fff;border-color:rgba(255,255,255,.4)}",
@@ -150,10 +149,9 @@
   // ---- chat -----------------------------------------------------------------
   const chat = document.createElement("div");
   chat.id = "netChat";
-  chat.innerHTML = '<div id="netChatLog"></div><input id="netChatIn" maxlength="300" placeholder="say…  (/me /do /ooc /players /help)">';
+  chat.innerHTML = '<div id="netChatLog"></div>';
   document.body.appendChild(chat);
   const log = chat.querySelector("#netChatLog");
-  const inp = chat.querySelector("#netChatIn");
 
   // who is in, the room's letters, and the one thing to press: Talk (Y). While it is open it says Mute.
   const online = document.createElement("div");
@@ -178,7 +176,7 @@
     log.appendChild(d);
     while (log.children.length > 9) log.removeChild(log.firstChild);
     d.style.transition = "opacity 1.2s";
-    setTimeout(function () { if (!chatOpen) d.style.opacity = "0.25"; }, 14000);
+    setTimeout(function () { if (!(CBZ.sayLine && CBZ.sayLine.isOpen)) d.style.opacity = "0.25"; }, 14000);
   }
 
   net.on("chat", function (m) {
@@ -205,37 +203,5 @@
   net.on("deny", function (m) { if (g.state !== "title") addLine("k-sys", "" + esc(m.reason || "Removed from server")); });
   net.on("_offline", function (m) { code = ""; refreshOnline(); if (m.was) addLine("k-sys", "Connection lost"); });
 
-  let chatOpen = false;
-  function openChat() {
-    chatOpen = true;
-    inp.style.display = "block";
-    for (const d of log.children) d.style.opacity = "1";
-    if (document.exitPointerLock) document.exitPointerLock();
-    setTimeout(function () { inp.focus(); }, 0);
-  }
-  function closeChat(refocus) {
-    chatOpen = false;
-    inp.style.display = "none";
-    inp.value = "";
-    inp.blur();
-    if (refocus && CBZ.requestLock) CBZ.requestLock();
-  }
-
-  addEventListener("keydown", function (e) {
-    if (!net.active || g.mode !== "city" || g.state !== "playing" || chatOpen) return;
-    if (e.key.toLowerCase() === "t" || (e.key === "Enter" && !e.repeat)) {
-      e.preventDefault();
-      openChat();
-    }
-  });
-  inp.addEventListener("keydown", function (e) {
-    e.stopPropagation();
-    if (e.key === "Enter") {
-      const text = inp.value.trim();
-      if (text) net.chat(text);
-      closeChat(true);
-    } else if (e.key === "Escape") closeChat(true);
-  });
-  // the game's key state must never see chat keystrokes as held keys
-  inp.addEventListener("keyup", function (e) { e.stopPropagation(); });
+  // (what one says is written on the one line there is for that, alone and in company: city/sayline.js, T)
 })();
