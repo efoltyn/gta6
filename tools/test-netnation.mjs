@@ -28,7 +28,7 @@ function machine(id, name, money) {
 }
 const flow = () => { let n = 0; while (wait.length && n++ < 5000) wait.shift()(); }, turn = (n = 1) => { while (n--) { for (const q of ROOM.all) { q.tick(); flow(); } } };
 const A = machine(1, "Ada", 90000), B = machine(2, "Bo", 4000), D = machine(3, "Cy", 500);
-for (const q of ROOM.all) for (const p of ROOM.all) q.net.players.set(p.net.id, { name: p.net.name });
+for (const q of ROOM.all) for (const p of ROOM.all) if (p !== q) q.net.players.set(p.net.id, { name: p.net.name });
 A.recs.republic.office.holder = "player"; A.recs.frontier1.treasury = 77000; B.recs.frontier1.treasury = 11; B.game.cityWorld.laws.own = 1; B.recs.frontier2.office.holder = "player"; B.cityWorldCommit();
 turn(3);
 t("the guest has the host's treasuries", B.recs.frontier1.treasury === 77000, B.recs.frontier1.treasury);

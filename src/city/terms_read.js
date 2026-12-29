@@ -109,13 +109,25 @@
     if (/^(?:stop|end|drop|lift|lower|raise|cut|put|set|release|free|leave|let|make|name|call|appoint|vote|support|endorse|join|work|arrest|kill|declare|attack|step|resign|sign|open|withdraw|pull|look|forget|clear|pardon|hand|give|send|pay|lend|invest|exempt|keep|get|stay|don'?t|do not|never|hire|bring|sell|protect|come|go|quit|tell|remove|cancel|help)\b/.test(s)) return "b";
     return null;
   }
+  // "you're my right hand now", "from now on you are the Duke of Dust", "let me be your general": a title is given as often without
+  // a verb as with one, so it is put into the words that are read below (title). "You're my friend" gives nobody anything:
+  // either it is said that it is so from now on, or it is an office
+  const RANK = "(?:(?:prime |vice |deputy |under|chief |first |general )?(?:minister|president|secretary|boss|captain|general|lieutenant|sergeant|colonel|commander|marshal|admiral|chief|governor|ambassador|adviser|advisor|consigliere|capo|enforcer|treasurer|sheriff|deputy|duke|duchess|king|queen|prince|princess|baron|baroness|count|countess|lord|lady|knight)|right hand(?: man| woman)?|second in command|number two|head of|running mate)\\b", END = "(?=\\s*(?:$|[,.;!?]|(?:and|for|if|in return|in exchange|or|but)\\b))", BODY = "([^,.;!?]+?)", NOW = "(?: (?:now|from now on|from today|as of today|from here on))";
+  const TITLED = [
+    [new RegExp("\\b(?:from now on|from today|as of today),? you(?: are|'re|'ll be| will be) (?:my |our |the |an? )?" + BODY + END, "ig"), "I name you $1"],
+    [new RegExp("\\byou(?: are|'re|'ll be| will be) (?:now )?(?:my |our |the )(?:new )?" + BODY + NOW + END, "ig"), "I name you $1"],
+    [new RegExp("\\byou(?: are|'re|'ll be| will be|(?: can| could|'d| would)(?: make)? be) (?:now )?(?:my |our |the )(?:new )?(" + RANK + "[^,.;!?]*?)" + END, "ig"), "I name you $1"],
+    [new RegExp("\\b(?:i want you (?:as|to be)|i need you as|be) (?:my|our|the) (?:new )?(" + RANK + "[^,.;!?]*?)" + END, "ig"), "I name you $1"],
+    [new RegExp("\\b(?:let me be|i(?: want|'d like| would like) to be|i(?:'ll be| will be)) (?:your|the) (?:new )?(" + RANK + "[^,.;!?]*?)" + NOW + "?" + END, "ig"), "make me $1"],
+  ];
+  function plainTitle(s) { s = s.replace(/[\u2019\u2018]/g, "'").replace(/\b(you)re\b/ig, "$1're"); for (const t of TITLED) s = s.replace(t[0], t[1]); return s; }
   const GOODS = /^(?:money|arms|planes|missiles|troops|car|gun|house|land|cut|stake|peace|ally|trade)$/;
   const other = function (x) { return x === "a" ? "b" : x === "b" ? "a" : "a"; };
   const FLIP = /^(?:but only if|only if|as long as|provided|on condition|if|once|when|unless|in return|in exchange|for)/;
   const HARM = /\b(?:kill|shoot|dead|die|war|attack|burn|hurt|arrest|jail|bomb|invade|regret|tell|police|press|break|take it|come for you|bury|destroy|nuke)\b/;
 
   function read(text, opt) {
-    const raw = String(text || ""), names = (opt && opt.names) || [], out = [], rest = []; let threat = null;
+    const raw = plainTitle(String(text || "")), names = (opt && opt.names) || [], out = [], rest = []; let threat = null;
     const all = []; names.forEach(function (o) { [o.n].concat(o.also || []).forEach(function (w) { w = String(w || "").toLowerCase().trim(); if (w.length > (String(o.id).slice(0, 2) === "p:" ? 1 : 2)) all.push([w, o]); }); }); all.sort(function (a, b) { return b[0].length - a[0].length; });
     const R = {
       // what he names in this piece, of these sorts. Longest name first: "Port Kesh" is not "Kesh"

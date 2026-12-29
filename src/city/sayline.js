@@ -28,6 +28,8 @@
   const alive = function (p) { return p && !p.dead && p.pos && !(CBZ.cityIsKnockedOut && CBZ.cityIsKnockedOut(p)); };
   function facing() {
     const P = CBZ.player; if (!P || !P.pos || P.dead) return null;
+    // another player who stands before you is who you talk to, whatever somebody beside him has to ask
+    const n0 = N(); if (n0 && CBZ.netRemoteActor) { const y = CBZ.cam ? CBZ.cam.yaw : 0; let b = null, bd = 5; for (const id of n0.players.keys()) { const r = CBZ.netRemoteActor(id); if (!alive(r)) continue; const dx = r.pos.x - P.pos.x, dz = r.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d < bd && Math.abs((r.pos.y || 0) - (P.pos.y || 0)) < 2.2 && (dx * -Math.sin(y) + dz * -Math.cos(y)) > d * 0.86) { b = r; bd = d; } } if (b) return b; }
     const cur = I() && I().currentCand && I().currentCand(), t = cur && cur.t; if (alive(t) && (t.kind || t.vendor || t.netKind || t.name) && t.group && !t.isAnimal && !t.animal && t.pos.x != null && Math.hypot(t.pos.x - P.pos.x, t.pos.z - P.pos.z) < 6) return t;
     const yaw = CBZ.cam ? CBZ.cam.yaw : 0, fx = -Math.sin(yaw), fz = -Math.cos(yaw); let b = null, bd = 6.5;
     const see = function (p) { if (!alive(p) || p.child || p.isAnimal || p === P || Math.abs((p.pos.y || 0) - (P.pos.y || 0)) > 2.2) return; const dx = p.pos.x - P.pos.x, dz = p.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > 6.5) return; const c = d > 0.6 ? (dx * fx + dz * fz) / d : 1, s = d * (1.7 - c); if (c > 0.25 && s < bd) { bd = s; b = p; } };

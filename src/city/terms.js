@@ -81,8 +81,8 @@
   function player(id) { const N = CBZ.net, p = N && N.players && N.players.get(id); return p ? { key: "p:" + id, net: id, name: p.name || "Player", ped: CBZ.netRemoteActor ? CBZ.netRemoteActor(id) : null, country: p.country || null, gang: p.gang || null } : null; }
   function country(id) { const q = Q(), i = LAND.ix(id), r = pol(id); if (!r && i < 0) return null; const h = q && i >= 0 ? q.ruler(i) : null; if (h && h.you) return you(); return { key: "c:" + id, country: id, name: h && h.name || LAND.name(id), far: true, rules: true }; }
   function of(p) {
-    if (!p) return null; if (p.isPlayer || p.player || CBZ.player === p || CBZ.city && CBZ.city.playerActor === p) return you();
-    if (p.netId || p._netId || p.remote && p.id) { const q = player(p.netId || p._netId || p.id); if (q) return q; }
+    if (!p) return null; if (p.netKind === "player" && p.netId != null) return player(p.netId);      // (first: another player's body says isPlayer too, and he was taken for you)
+    if (p.isPlayer || p.player || CBZ.player === p || CBZ.city && CBZ.city.playerActor === p) return you();
     const o = { key: "s:" + (p._sid || p.nid || p.name || "somebody"), ped: p, name: p.name || "Somebody", known: !!p.nameKnown }, q = Q(), i = p.frontierMayor;
     if (i != null && q) { const h = q.head(i); if (h === i) { o.country = q.id(i); o.rules = true; } else { o.governor = q.id(i); } o.key = "c:" + q.id(i); }
     const Z = CBZ.presidency, c = !o.country && Z && Z.current ? safe(function () { return Z.current(); }) : null; if (c && c.ped === p) { o.country = "republic"; o.rules = true; o.key = "c:republic"; }
@@ -104,7 +104,7 @@
     const E = CBZ.cityEcon && CBZ.cityEcon.CARS || [], seen = {}; for (const c of E) if (c.brand && !seen[c.brand]) { seen[c.brand] = 1; put(c.brand, "brand", cap(c.brand)); }
     for (const G of CBZ.cityGangs || []) if (G && G.id !== "player") put(G.id, "gang", G.name, [String(G.name).replace(/^The /, "")]);
     const men = new Set(), man = function (n, id) { n = String(n || ""); if (n.length < (id && id.slice(0, 2) === "p:" ? 2 : 3) || men.has(n)) return; men.add(n); const w = n.split(" "); put(id || n, "person", n, w.length > 1 ? [w[0], w[w.length - 1]] : []); };
-    const N = CBZ.net; if (N && N.active && N.players) for (const [id, p] of N.players) man(p.name, "p:" + id);
+    const N = CBZ.net; if (N && N.active && N.players) { for (const [id, p] of N.players) man(p.name, "p:" + id); if (N.id != null && N.name) man(N.name, "p:" + N.id); }
     for (const r of CBZ.custody && CBZ.custody.held ? safe(function () { return CBZ.custody.held(); }, []) : []) man(r.name, r.sid || r.name);
     const me = CBZ.player && CBZ.player.pos; if (me) { const P = []; for (const p of CBZ.cityPeds || []) if (p && p.pos && p.name && !p.dead && (p.nameKnown || p.frontierMayor != null)) { const d = Math.hypot(p.pos.x - me.x, p.pos.z - me.z); if (d < 220) P.push([d, p]); } P.sort(function (a, b) { return a[0] - b[0]; }); P.slice(0, 40).forEach(function (e) { man(e[1].name, e[1]._sid || e[1].name); }); }
     const f = F(); if (f && f.rising && f.rising.leader) for (let i = 1; i < q.N; i++) { const l = safe(function () { return f.rising.leader(i); }); if (l) man(l[0], "opp:" + i); }

@@ -31,8 +31,10 @@
   CBZ.worldIsMine = function () { return !guest(); };
 
   // ---------------------------------------------------------------- who is who: by name, so that a seat is still somebody's when he comes back
-  function tag(id) { const p = net.players.get(id), n = String(p && p.name || (id === net.id ? net.name : "") || "Stranger"); let twin = false; for (const [k, q] of net.players) if (k < id && String(q.name) === n) twin = true; return twin ? n + " " + id : n; }
-  const idOf = function (t) { for (const k of net.players.keys()) if (tag(k) === t) return k; return null; }, NET = /^net:/;
+  // (net.players is the others: you are not in it)
+  const here = function () { const L = []; for (const [k, q] of net.players) L.push([k, String(q.name || "")]); if (net.id != null) L.push([net.id, net.cleanName ? net.cleanName(net.name) : String(net.name || "")]); return L; };
+  function tag(id) { const L = here(), me = L.find(function (e) { return e[0] === id; }), n = me && me[1] || "Stranger"; return L.some(function (e) { return e[0] < id && (e[1] || "Stranger") === n; }) ? n + " " + id : n; }
+  const idOf = function (t) { for (const e of here()) if (tag(e[0]) === t) return e[0]; return null; }, NET = /^net:/;
   const out = function (h) { return h === "player" ? "net:" + tag(net.id) : h; }, into = function (h) { return h === "net:" + tag(net.id) ? "player" : h; };
   const seats = function (P, f) { if (!P || !P.rec) return P; const o = Object.assign({}, P, { rec: Object.assign({}, P.rec) }); for (const id in o.rec) { const r = o.rec[id]; if (r && r.office) o.rec[id] = Object.assign({}, r, { office: Object.assign({}, r.office, { holder: f(r.office.holder), deputy: f(r.office.deputy) }) }); } return o; };
   const all = function () { const P = CBZ.polity; return P ? [].concat(P.list("country"), P.list("state"), P.list("city")) : []; };
@@ -48,9 +50,9 @@
     return M;
   }
   function tell(k, j, to) { const n = Math.ceil(j.length / PART) || 1; for (let i = 0; i < n; i++) { const m = { e: "nation", op: "is", k: k, j: j.slice(i * PART, (i + 1) * PART), i: i, n: n }; bytes += m.j.length; if (to != null) { if (net.sendTo(to, Object.assign({ t: "ev" }, m))) continue; m.to = to; } net.sendEv(m); } }
-  function push(all, to) { if (!net.isHost() || net.players.size < 2 || g.mode !== "city") return; const M = parts(); for (const [k, j] of M) if (all || SENT.get(k) !== j) { if (to == null) SENT.set(k, j); tell(k, j, to); } net.sendEv({ e: "nation", op: "now", to: to }); }
+  function push(all, to) { if (!net.isHost() || !net.players.size || g.mode !== "city") return; const M = parts(); for (const [k, j] of M) if (all || SENT.get(k) !== j) { if (to == null) SENT.set(k, j); tell(k, j, to); } net.sendEv({ e: "nation", op: "now", to: to }); }
   // the paper of the world is read by everybody in it
-  function news() { const f = CBZ.phoneNotify; if (typeof f !== "function" || f._nation) return; const w = function (o) { if (o && o.app === "news" && o.text && net.isHost() && net.players.size > 1 && !/\b(?:you|your)\b/i.test(o.text)) net.sendEv({ e: "nation", op: "wire", s: String(o.text).slice(0, 240), from: String(o.from || "City Desk").slice(0, 40) }); return f.apply(this, arguments); }; w._nation = true; CBZ.phoneNotify = w; }
+  function news() { const f = CBZ.phoneNotify; if (typeof f !== "function" || f._nation) return; const w = function (o) { if (o && o.app === "news" && o.text && net.isHost() && net.players.size && !/\b(?:you|your)\b/i.test(o.text)) net.sendEv({ e: "nation", op: "wire", s: String(o.text).slice(0, 240), from: String(o.from || "City Desk").slice(0, 40) }); return f.apply(this, arguments); }; w._nation = true; CBZ.phoneNotify = w; }
 
   // ================================================================ the guest
   const IS = {}, HALF = {}; let OWN = null, V = null, dirty = false, SEAT = {}, WAITS = {}, SAID = {};
