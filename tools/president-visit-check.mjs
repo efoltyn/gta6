@@ -87,11 +87,14 @@ async function until(want, sec, sees) {
 }
 // answer him: the first of `want` that is on offer, until the visit is over
 async function talkThrough(id, want, sec = 60) {
-  const did = [];
+  const did = []; let wait = 0;
   await run(sec, () => {
     const v = M.expected(id), r = C.campaignUI.replies && C.campaignUI.replies();
     if (!v) return true;
     if (!r || !r.actor || !r.labels || !r.labels.length) return false;
+    const say = want.find((w) => / /.test(w) && !did.includes(w));       // a sentence: said on the line
+    if (say) { did.push(say); note("you: " + say); C.sayLine.send(say, r.actor); wait = 3; return false; }
+    if ((wait -= 1 / 60) > 0) return false;
     const L = M.menu(v), c = want.map((w) => L.find((o) => o.id === w)).find((o) => o && (o.id === "again" ? false : !did.includes(o.id))) || L.find((o) => o.id === "bye" || o.id === "c:no") || L[0];
     did.push(c.id); note("you: " + c.label); C.campaignUI.choose(c.id);
     return false;
@@ -118,7 +121,7 @@ if (doing("vp")) {
   const a = M.ask("vp"); ok(a.verdict === "now", "he will come: " + a.line);
   const u = await until("in:talk", 60);
   ok(u.t != null, "he walks from his desk to yours in " + (u.t || 0).toFixed(0) + " s: " + u.L.join(" > "));
-  const did = await talkThrough("vp", ["favour", "f:truth", "bye"]); ok(did.join() === "favour,f:truth,bye" && !M.expected("vp"), "he answers and is done: " + did.join(" > "));
+  const did = await talkThrough("vp", ["What do you really think?", "bye"]); ok(did.length === 2 && did[1] === "bye" && !M.expected("vp"), "he answers and is done: " + did.join(" > "));
   await run(70, () => S.audit().vpAt === "office" && !S.audit().vpJob);
   ok(S.vpHere() === vp && inVp(vp) && S.audit().vpAt === "office", "and he is back in his own office: " + at(vp));
 }
@@ -136,7 +139,7 @@ if (doing("guest")) {
   ok(arch, "he walks through the arch"); ok(stairs, "and up the stairs");
   ok(u.t != null, "and stands in front of your desk after " + (u.t || 0).toFixed(0) + " s: " + u.L.join(" > ") + (u.t == null ? " (" + O().audit().turnedBack + "; you were told: " + O().audit().told + ")" : ""));
   ok(body && body.name === P.name && C.presidency.lockdown && C.protection.posture("president") === "normal", "it is him, and nobody has drawn on him: posture " + C.protection.posture("president"));
-  const did = await talkThrough(P.id, ["favour", "f:back", "c:no", "bye"]); ok(did.length >= 3, "you talk: " + did.join(" > "));
+  const did = await talkThrough(P.id, ["Will you stand with me?", "c:no", "bye"]); ok(did.length >= 2, "you talk: " + did.join(" > "));
   const t = body && await run(200, () => away(body));
   ok(!M.expected(P.id), "the visit is over");
   ok(t != null, "he walks out and is gone from the world, unseen, after " + (t || 0).toFixed(0) + " s");

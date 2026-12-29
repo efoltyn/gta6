@@ -114,13 +114,26 @@
     no: function (c) { move(c,"insult",7); }
   };
   function hello(v) { set(v); const c = cidOf(v), H = HS(); v.step = v.dem.length ? "dem" : "yours"; return v.dem.length ? H.say(c, v.dem.length > 1 ? "first" : "only") + " " + DEM[v.dem[0]].ask(c) : H.say(c, "yours"); }
+  // what he asks for is his question: Accept, Reject. Half way, and everything you want of him, you say (read below)
   function menu(v) {
-    set(v); if (v.step === "root") v.step = v.i < v.dem.length ? "dem" : "yours"; let L = [];
-    if (v.step === "dem") { const o = DEM[v.dem[v.i]].opt; L = [["d:yes", o[0]], ["d:half", o[1]], ["d:no", o[2]]]; }
-    else if (v.step === "yours") L = v.slip && v.slip !== 1 ? [["y:vp", "Confront him"], ["y:ask", "Ask a favour"], ["bye", "End dinner"]] : [["y:ask", "Ask a favour"], ["bye", "End dinner"], ["l:detain", "Arrest him"]];
-    else if (v.step === "wish") { const c = cidOf(v), m = HS().mem(c); L = [m.promise == null ? ["y:help", "Ask for refuge"] : null, ["y:money", "Ask for money"], ["y:none", "Cancel"]].filter(Boolean); }
-    if (v.away && v.step === "yours") L = [["y:ask","Ask a favour"],["bye","End talks"]];
-    const f = v.head || HS().of(cidOf(v)); return L.map(function (o) { return { id: o[0], label: f && f.gender === "f" ? o[1].replace(/ him$/, " her") : o[1] }; });
+    set(v); if (v.step === "root") v.step = v.i < v.dem.length ? "dem" : "yours";
+    if (v.step === "dem") return [{ id: "d:yes", label: "Accept" }, { id: "d:no", label: "Reject" }];
+    return [{ id: "say", label: "Speak" }, { id: "bye", label: v.away ? "End talks" : "End dinner" }];
+  }
+  function read(v, t) {
+    set(v); const role = v.head && v.head.role;
+    if (v.step === "dem" && /\b(?:half ?way|half|compromise|in the middle|some of it|not all|partly|a part of it|let'?s talk about it|later)\b/.test(t)) return "d:half";
+    if (v.step === "dem") { if (/^ (?:yes|yeah|ok|okay|fine|agreed|deal|you have it|i accept|done)\b/.test(t)) return "d:yes"; if (/^ (?:no|never|nope|not a chance|i refuse|forget it|out of the question)\b/.test(t)) return "d:no"; }
+    if (role) return null;
+    if (v.slip && v.slip !== 1 && /\b(?:who told|vice president|my vp|my deputy|what did (?:he|she) say|when did you (?:talk|speak)|behind my back)\b/.test(t)) return "y:vp";
+    if (HS().mem(cidOf(v)).promise == null && /\b(?:refuge|asylum|take me in|hide me|a place to go|shelter|if they (?:ever )?come for me|if i have to run|if i fall)\b/.test(t)) return "y:help";
+    if (/\b(?:we need|i need|can you give|help us with|could you spare|lend us|give us)\b.*\b(?:money|cash|a loan|funds)\b/.test(t)) return "y:money";
+    return null;
+  }
+  function words(v) {
+    set(v); const m = HS().mem(cidOf(v)), L = [];
+    if (v.step === "dem") return ["Let us meet half way", "$20,000 from the treasury and you drop it", "Not a chance"];
+    if (v.slip && v.slip !== 1) L.push("When did you talk to my deputy?"); if (m.promise == null) L.push("If they ever come for me, will you take me in?"); L.push("We need money. Can you help us with cash?", "A pact, and you get 40 rifles", "You're under arrest"); return L.slice(0, 3);
   }
   function act(v, c, ped) {
     set(v); const id = cidOf(v), H = HS();
@@ -140,7 +153,6 @@
       v.step = "yours"; return { line: line + " " + H.say(id, "yours") };
     }
     if (c === "y:vp") { v.slip = 1; return { line: (CBZ.stateTrouble && CBZ.stateTrouble.askedVp(id)) || H.say(id, "yours") }; }
-    if (c === "y:ask") { v.step = "wish"; return { line: "" }; }
     const go = function (l) { return { line: l + " " + H.say(id, "leave"), end: true, how: "done" }; };
     if (c === "y:help") { if (like(id) < 58) { H.feel(id, -2); return go(H.say(id, "nohelp")); } H.mem(id).promise = day(); return go(H.say(id, "help")); }
     if (c === "y:money") { const r = rec(id), h = seat(), n = Math.round(clamp(((r && r.treasury) || 0) * 0.12, 0, 40000) / 1000) * 1000; if (like(id) < 62 || n < 4000 || !h) { H.feel(id, -4); return go(H.say(id, "nomoney")); } pay(id, h.id, n); H.feel(id, -8, "money"); later(1, { k: "gift", cid: id, sum: n }); return go(money(n) + ". " + H.say(id, "money")); }
@@ -222,5 +234,5 @@
   }
   let acc = 0; if (CBZ.onUpdate) CBZ.onUpdate(36.66, function (dt) { if (!(g && g.mode === "city" && g.state === "playing") || (acc += dt || 0) < 1.5) return; acc = 0; morning(); });
 
-  CBZ.stateTalk = { menu: menu, act: act, hello: hello, ended: ended, like: like, demandsFor: demandsFor, rival: rival, massed: function (cid) { const m = book().massed; return cid ? m[cid] || null : m; }, morning: morning, died: function (cid, h) { h = h || HS().of(cid); if (h) died(cid, h); }, DEM: DEM };
+  CBZ.stateTalk = { menu: menu, act: act, read: read, words: words, hello: hello, ended: ended, like: like, demandsFor: demandsFor, rival: rival, massed: function (cid) { const m = book().massed; return cid ? m[cid] || null : m; }, morning: morning, died: function (cid, h) { h = h || HS().of(cid); if (h) died(cid, h); }, DEM: DEM };
 })();

@@ -26,8 +26,9 @@
              Five answers: now, later (at an hour he names), only if you give
              him something, somebody else in his place, or no, with the real
              reason. A no from somebody the country knows can be a headline.
-   THE TALK  menu(v) / act(v, choice): ask a favour, make an offer, lean on
-             him. Every outcome is one of the systems that already exist
+   THE TALK  you say what you want of him in your own words (read(v, text),
+             city/sayline.js), with or without money; what HE asks has Accept
+             and Reject under it. act(v, what) is what comes of it. Every outcome is one of the systems that already exist
              (city/politics.js acts, the treasury, relations, gang standing,
              the cabinet's nominations, city/custody.js for a man taken away).
    MEMORY    what happened in the room is remembered on the person, and what
@@ -35,7 +36,7 @@
 
    Saved with the presidency (CBZ.presidency.staff().meet).
    PUBLIC: CBZ.presidentMeet = { people, who, answerFor, ask, pay, visits,
-     due, place, menu, act, talk, ended, memory, audit }.
+     due, place, menu, read, words, act, talk, ended, memory, audit }.
    Check: node tools/president-meet-check.mjs
 ============================================================ */
 (function () {
@@ -606,44 +607,78 @@
   // ================================================================
   //  THE TALK
   // ================================================================
-  const ROOT = [["favour", "Ask a favour"], ["offer", "Make an offer"]];
   function him(P) { return P.gender === "f" ? "her" : "him"; }
   function vacancy() {
     const S = PS(); if (!S || !S.vacant) return null;
     for (let i = 0; i < STAFF.length; i++) if (safe(function () { return S.vacant(STAFF[i]); }, false)) return STAFF[i];
     return null;
   }
-  const FAV = {
-    speak: { label: "Speak for me", cost: 34 }, hill: { label: "Work Congress", cost: 34 }, street: { label: "Calm the street", cost: 40 },
-    truth: { label: "Ask the truth", cost: 30 }, withme: { label: "Ask loyalty", cost: 26 },
-    vote: { label: "Ask for vote", cost: 50 }, stop: { label: "Stop the vote", cost: 62 },
-    back: { label: "Ask backing", cost: 54 }, quiet: { label: "Calm the street", cost: 48 }, name: { label: "Ask for a name", cost: 58 },
-    fund: { label: "Ask for money", cost: 56 }, bury: { label: "Bury the story", cost: 66 }, fair: { label: "Tell my side", cost: 40 },
-    order: { label: "Name target", cost: 0 }, calloff: { label: "Call them off", cost: 0 }, trade: { label: "Ask for trade", cost: 48 }, peace: { label: "End the war", cost: 30 }, truce: { label: "Ask for truce", cost: 44 }, word: { label: "Ask opinion", cost: 10 },
-  };
+  /* WHAT YOU SAY TO HIM. There is no list of favours: you write it on the line (city/sayline.js) and he answers as the man he is, by
+     what he thinks of you, what he is afraid of and what he owes. [what, cost, who it can be said to ("" everybody), the words] */
+  const ASK = [
+    ["stop", 62, "sen", /\b(?:stop|kill|end|block|drop|bury) (?:the |this |that |my )?(?:impeach\w*|vote|hearing|trial)|against (?:the )?impeach/],
+    ["vote", 50, "sen", /\bvote\b|your vote|vote (?:for|with) (?:me|us)/],
+    ["hill", 34, "vp", /\b(?:congress|the senate|the house|senators?|the hill)\b/],
+    ["speak", 34, "vp", /\b(?:speak|stand|talk|go out) (?:up )?(?:for|on my behalf)|defend me|\bon (?:tv|television|the news)\b/],
+    ["name", 58, "gang", /\bwho (?:did|was|is|sent|planted|made|paid)\b|\bgive me (?:a|the|his|their) names?\b|\b(?:bomb|bomber|where is (?:he|his|the|their))\b/],
+    ["quiet", 48, "gang", /\b(?:calm|quiet|cool|peace|no (?:more )?shooting|stop (?:the )?shooting)\b/],
+    ["truce", 44, "rival", /\b(?:truce|ceasefire|cease fire|stop attacking|a week|pause|leave me alone|go easy)\b/],
+    ["peace", 30, "envoy", /\b(?:peace|end (?:the|this) war|stop (?:the|this) war|ceasefire)\b/],
+    ["trade", 48, "envoy", /\btrade\b/],
+    ["bury", 66, "press", /\b(?:bury|kill|drop|spike|don'?t (?:print|run|write|publish)|forget) (?:the |that |this |your |my )?\w* ?(?:story|article|piece|it|that|report)?/],
+    ["fair", 40, "press", /\b(?:my side|be fair|the truth about|listen to me|hear me out|write that|tell (?:them|people))\b/],
+    ["fund", 56, "biz", /\b(?:fund|donate|chip in|pay for|give me|i need|lend|invest|contribute)\b/],
+    ["truth", 30, "vp staff", /\b(?:the truth|honest(?:ly)?|what do you (?:really )?think|what are they saying|be straight|how bad|what'?s going on)\b/],
+    ["withme", 26, "staff", /\b(?:loyal|with me|behind me|trust you|count on you|rely on you|on my side)\b/],
+    ["street", 40, "vp gov", /\b(?:calm|quiet|the street|streets|protest\w*|crowds?|riots?)\b/],
+    ["back", 54, "", /\b(?:back|support|endorse|stand (?:by|with|behind)|be with|vote for) (?:me|us)\b|\byour (?:support|backing|help)\b|\bhelp me\b/],
+    ["word", 35, "", /\bwhat (?:do|are) (?:people|they|you|folks)\b.*\b(?:say|saying|think|want)\b|\bhow (?:am i|are we) doing\b/],
+  ];
+  const cost = function (k) { for (const q of ASK) if (q[0] === k) return q[1]; return 50; };
+  function favourIn(P, W, t) {
+    if (P.kind === "crowd" || P.kind === "state") return null;
+    for (const q of ASK) if ((q[2] ? q[2].split(" ").indexOf(P.kind) >= 0 : P.kind !== "envoy") && q[3].test(t)) return "f:" + (q[0] === "stop" && W.impeachIn == null ? "vote" : q[0] === "peace" && W.enemy !== P.org ? "trade" : q[0]);
+    return null;
+  }
+  /* read(v, s) -> what of all this he hears in it (an act of the talk below), or null: then it is a deal like any other (city/terms.js) */
+  function read(v, s) {
+    const P = faceOf(v), W = world(); if (!P) return null; const t = " " + String(s).toLowerCase().replace(/[\u2018\u2019]/g, "'") + " ";
+    if (v.step === "counter") { if (/\b(?:yes|yeah|ok|okay|deal|fine|agreed|done|accept|you have it)\b/.test(t)) return "c:yes"; if (/\b(?:no|nope|never|reject|forget it|too much)\b/.test(t)) return "c:no"; }
+    if (P.kind === "state" && ST() && ST().read) { const q = ST().read(v, t); if (q) return q; }
+    if (/\b(?:arrest (?:him|her|them|this (?:man|woman|clown))|you'?re under arrest|you are under arrest|(?:take|get) (?:him|her) (?:away|out of (?:here|my sight))|cuff (?:him|her)|seize (?:him|her))\b|^ ?guards?\b/.test(t)) return "l:detain";
+    if (/^ (?:good ?bye|bye|good ?night|good day|that(?:'s| is| will be) all|dismissed|you can go|you may go|get out|leave|thank you for coming|thanks for coming|we(?:'re| are) done)\b/.test(t)) return "bye";
+    // his men, and somebody's name: "have Cole arrested", "kill the governor" (city/sentmen.js)
+    if (P.kind === "staff" && SM() && SM().heads()[P.role]) {
+      if (/\b(?:call (?:them|it|him|her|your men) (?:off|back)|stand down|turn (?:them|it) around|abort)\b/.test(t)) return "f:calloff";
+      const kill = /\b(?:kill\w*|shot|shoot|whack\w*|eliminate|assassinate|take (?:him|her)? ?out|get rid of|dead)\b/.test(t), hold = /\b(?:arrest\w*|detain\w*|bring me|bring (?:him|her)|pick up|lock up|jail|grab|catch|get me)\b/.test(t);
+      if (kill || hold) { const N = SM().names(P.role).map(function (q) { const w = String(q.name).toLowerCase().split(/\s+/).filter(function (x) { return x.length > 2; }), tt = String(q.title || "").toLowerCase(); let n = 0; w.forEach(function (x) { if (t.indexOf(x) >= 0) n += 2; }); if (!n && tt.length > 3 && t.indexOf(tt) >= 0) n = 1; return { q: q, n: n }; }).filter(function (x) { return x.n; }).sort(function (a, b) { return b.n - a.n; });
+        if (N.length) { v.name = N[0].q.id; return kill ? "h:kill" : "h:detain"; } if (!/\b(?:you|yourself)\b/.test(t)) return "h:who"; }
+    }
+    if (/\b(?:resign|step down|quit|give up your (?:seat|office|job)|you'?re (?:fired|finished|out)|you are fired|clean out your desk)\b/.test(t) && (P.role || P.kind === "sen" || P.kind === "gov")) return "l:resign";
+    const D = CBZ.terms && CBZ.terms.read ? safe(function () { return CBZ.terms.read(s, CBZ.terms.you(), CBZ.terms.of(v.ped) || CBZ.terms.you()); }, null) : null, C = D && D.c || [];
+    // money: with something asked for it that is a price, with nothing asked it is a present
+    const cash = C.length === 1 && C[0].k === "money" && C[0].by === "a" && !C[0].ask && !C[0].lend && !C[0].every ? C[0] : null; v.sum = cash;
+    if (cash) { const q = favourIn(P, W, t.replace(/\bi(?:'ll| will)? (?:give|pay|lend)\b/g, " ")); return q && q !== "f:fund" ? q : "o:money"; }
+    if (C.length > 1) return null;
+    if (P.kind === "gang" && held(P.org) && /\b(?:free|release|pardon|let (?:him|her|them) (?:go|out)|out of (?:jail|prison))\b/.test(t)) return "o:pardon";
+    if (!P.role && !v.sub && !/^(?:envoy|gang|state)$/.test(P.kind) && /\b(?:work for me|join (?:me|us|my (?:team|cabinet|government))|the job|be my|you'?re my|i want you as|take the chair)\b/.test(t)) { v.post = STAFF.find(function (q) { return t.indexOf(STAFF_TITLE[q].toLowerCase()) >= 0 || q.length > 3 && t.indexOf(" " + q) >= 0; }) || null; return "o:job"; }
+    if (/\b(?:or else|you'?ll regret|you will regret|i(?:'ll| will| can) (?:ruin|destroy|end|bury|break|hurt|kill|finish) you|watch yourself|be careful|careful what|i know where you live|your family)\b/.test(t)) return "l:threat";
+    { const q = favourIn(P, W, t); if (q) return q; }
+    if (/\b(?:thank you|thanks|good (?:work|job)|well done|proud of you|i trust you|great (?:work|job)|you did well)\b/.test(t)) return "o:thanks";
+    return null;
+  }
+  // three sentences one could say to him, for the line (city/sayline.js examples): his to change
+  function words(id, ped) {
+    const v = TALK && TALK.ped === ped ? TALK.v : null, P = v && faceOf(v); if (!P) return null; const W = world();
+    if (P.kind === "state") return ST() && ST().words ? ST().words(v) : null;
+    const boss = held(P.org), men = P.kind === "staff" && SM() && SM().heads()[P.role] ? SM().names(P.role)[0] : null;
+    return ({ vp: ["Speak for me on television", "Get Congress behind us", "What do you really think?"], staff: men ? ["Arrest " + men.name, "Kill " + men.name, "Can I count on you?"] : ["What are they saying about me?", "Can I count on you?", "Good work"],
+      sen: [W.impeachIn != null ? "Stop the impeachment" : "I need your vote", "$20,000 and you vote with me", "Resign, or else"], gov: ["Calm your streets", "Stand with me", "$20,000 from the treasury for your state"], rival: ["A truce for a week", "Come and work for me", "Careful what you say about me"],
+      gang: [boss ? "I'll free " + boss.name : "Keep the streets quiet", "Who planted the bomb?", "$20,000 and you leave my people alone"], biz: ["I need money for this country", "Stand with me", "No taxes for your company, and you give me $50,000"], press: ["Drop that story", "Let me tell my side", "$20,000 and it never happened"],
+      envoy: [W.enemy === P.org ? "Let us end this war" : "Open trade between us", "I'll lend you 5 jets for 10 days"], met: ["What do people say about me?", "Stand with me", "$500 for your family"], crowd: ["I hear you. Go home now", "$5,000 for the families", "Guards!"] })[P.kind] || null;
+  }
   function SM() { return CBZ.sentMen || null; }                         // (an order about somebody who is not here: city/sentmen.js)
-  function favours(P, W) {
-    if (P.kind === "vp") return ["speak", "hill", W.stage >= 1 ? "street" : "truth"];
-    if (P.kind === "staff") return ["truth", "withme"].concat(SM() && SM().heads()[P.role] ? [SM().out(P.role).some(function (o) { return o.state !== "back" && !o.result; }) ? "calloff" : "order"] : []);
-    if (P.kind === "sen") return W.impeachIn != null ? ["stop", "vote"] : ["vote", "back"];
-    if (P.kind === "gov") return ["back", "street"];
-    if (P.kind === "rival") return ["truce"];
-    if (P.kind === "gang") return ["quiet", "name"];
-    if (P.kind === "biz") return ["fund", "back"];
-    if (P.kind === "press") return ["fair", "bury"];
-    if (P.kind === "envoy") return W.enemy === P.org ? ["peace"] : ["trade"];
-    return ["word", "back"];
-  }
-  function offers(P, W, v) {
-    const out = [];
-    if (P.kind === "gang" && held(P.org)) out.push(["pardon", "Free " + surname(held(P.org).name)]);
-    if (!v.sub && !P.role && P.kind !== "envoy" && P.kind !== "gang") { const r = vacancy(); if (r) out.push(["job", STAFF_TITLE[r]]); }
-    if (P.kind === "met") { if ((g.cash || 0) >= 500) out.push(["cash", "Give $500"]); }
-    else if (P.kind !== "envoy" && P.kind !== "vp" && W.treasury >= 20000) out.push(["money", "Bribe $20,000"]);
-    out.push(["thanks", P.role ? "Give power" : "Praise " + him(P)]);
-    return out.slice(0, 3);
-  }
-  // the choices on him right now, three at most
+  /* what stands over him: what HE asks (Accept, Reject), and otherwise that you can speak, and that he can go */
   function ST() { return CBZ.stateTalk || null; }                      // (a head of state asks, he is not asked: city/statetalk.js)
   function menu(v) {
     const P = faceOf(v);
@@ -653,33 +688,13 @@
       return (v.brief?.choices || []).map(({id,label})=>({id,label})).concat({id:"bye",label:"End talk"});
     }
     if (P.kind === "state" && ST()) return v.step === "end" ? [] : ST().menu(v);
-    const W = world(), s = v.step || "root";
-    let L;
-    if (P.kind === "crowd" && s !== "lean" && s !== "end") {
-      L = [];
-      if (!v.heard) L.push(["cr:hear", "Hear " + him(P) + " out"]);
-      if (P.give) L.push(["cr:give", P.give]);
-      L.push(["lean", "Lean on " + him(P)]);
-      if (L.length < 3) L.push(["bye", "End talk"]);
-      return L.map(function (o) { return { id: o[0], label: o[1] }; });
-    }
-    if (s === "favour") L = favours(P, W).map(function (k) { return ["f:" + k, FAV[k].label]; });
-    else if (s === "who") {
-      const N = SM() ? SM().names(P.role) : [], i = (v.page | 0) * 2 % Math.max(2, N.length);
-      L = N.slice(i, i + 2).map(function (q) { return ["w:" + q.id, q.name]; }); if (N.length > 2) L.push(["w:more", "More names"]);
-    } else if (s === "how") {
-      const T = who(v.name), o = T ? him(T) : "him";
-      L = [["h:detain", "Arrest " + o], ["h:kill", "Kill " + o], ["h:no", "Cancel"]];
-    } else if (s === "offer") L = offers(P, W, v).map(function (o) { return ["o:" + o[0], o[1]]; });
-    else if (s === "lean") {
-      L = [["l:threat", "Threaten " + him(P)]];
-      if (P.role || P.kind === "sen" || P.kind === "gov") L.push(["l:resign", "Make " + him(P) + " quit"]);
-      L.push(["l:detain", "Arrest " + him(P)]);
-    } else if (s === "counter") L = [["c:yes", v.counter.label], ["c:no", "Reject"]];
-    else if (s === "again") L = [["again", "Ask more"], ["bye", "End talk"]];
-    else L = ROOT.concat([["lean", "Lean on " + him(P)]]);
-    return L.map(function (o) { return { id: o[0], label: o[1] }; });
+    const s = v.step || "root", two = function (a, b) { return [{ id: a, label: "Accept" }, { id: b, label: "Reject" }]; };
+    if (s === "end") return [];
+    if (s === "counter") return two("c:yes", "c:no");
+    if (P.kind === "crowd" && P.give && !v.told) return two("cr:give", "cr:no");
+    return SAY.concat({ id: "bye", label: "End talk" });
   }
+  const SAY = [{ id: "say", label: "Speak" }];
   const REPLY = {
     yes: { vp: "Leave it with me.", staff: "Yes, {s}.", sen: "You'll have it.", gov: "I can do that.", rival: "For a week. Not longer.", gang: "Done. Now we're even.", biz: "Consider it done.", press: "All right. I'll listen.", envoy: "My government will agree.", met: "I'll do it." },
     no: { vp: "No. Not with my name on it.", staff: "I can't do that, {s}.", sen: "I'd lose my seat.", gov: "My state won't have it.", rival: "Why would I save you?", gang: "That's not how this works.", biz: "It's bad business.", press: "That's not what I do.", envoy: "That is not possible.", met: "I'd rather not." },
@@ -701,10 +716,8 @@
     }
     if (P.kind === "state" && ST()) { const r = ST().act(v, c, ped); if (r) return r; }
     v.asks = v.asks || 0;
-    if (c === "favour" || c === "offer" || c === "lean") { v.step = c; return { line: "" }; }
-    if (c === "again") { v.step = "root"; return { line: "" }; }
-    if (c === "bye") return { line: bye(P, W, v), end: true, how: "done" };
-    if (c === "cr:hear") { v.heard = true; told(v, "heard"); m.like = clamp(m.like + 4, -80, 60); return { line: P.ask || "You know what we want." }; }
+    if (c === "bye") { if (P.kind === "crowd" && !v.told) told(v, "heard"); return { line: bye(P, W, v), end: true, how: "done" }; }
+    if (c === "cr:no") { told(v, "refused"); m.like = clamp(m.like - 4, -80, 60); return { line: "Then I'll go and tell them that.", end: true, how: "done" }; }
     if (c === "cr:give") {
       // (the crowd's own file takes the order back for real, or says why it cannot)
       const p = PP(), r = p && p.crowdGive ? safe(function () { return p.crowdGive(); }, null) : null;
@@ -712,23 +725,22 @@
       v.told = "given"; m.like = clamp(m.like + 20, -80, 60); m.wrong = null;
       return { line: r.line || "I'll tell them.", end: true, how: "done" };
     }
-    const after = function (line, o) { v.asks++; v.step = v.asks >= 3 ? "end" : "again"; return Object.assign({ line: line }, o || {}); };
+    const after = function (line, o) { v.asks++; v.step = v.asks >= 4 ? "end" : "root"; return Object.assign({ line: line }, o || {}); };
     // A NAME, said to the head of a service: he decides, and his men go
-    if (c === "f:order") { v.step = "who"; v.page = 0; return { line: "Who?" }; }
     if (c === "f:calloff") return after(SM() && SM().callOff(P.role) ? "I'm turning them around." : "It's too late for that.");
-    if (c === "w:more") { v.page = (v.page | 0) + 1; return { line: "" }; }
-    if (c.indexOf("w:") === 0) { v.name = c.slice(2); v.step = "how"; return { line: "What do you want done?" }; }
-    if (c === "h:no") return after("I didn't hear a name.");
+    if (c === "h:who") return { line: "Who? Give me a name." };
     if (c === "h:kill" && CBZ.presidentAttempt) {
       const r = CBZ.presidentAttempt.pick(P.role, v.name);
       return after(r.ok ? "" : r.why);
     }
     if (c.indexOf("h:") === 0) return after((SM() && SM().ask(P.role, v.name, c.slice(2)) || {}).line || "Who?");
     if (c.indexOf("f:") === 0) {
-      const k = c.slice(2), F = FAV[k];
-      const score = like(whoIs(v), W) + fear(whoIs(v), W) * 0.35 + m.owes * 12 + (h01("fav:" + v.id + k + W.day) - 0.5) * 16 - F.cost - (v.sub ? 8 : 0);
-      if (score >= 0) return after(run(k, P, W, v, m));
-      if (score >= -18) { const p = counter(P, W); if (p) { v.counter = p; v.wants = k; v.step = "counter"; return { line: sayAs(REPLY.counter, P, W) }; } }
+      const k = c.slice(2), pay = v.sum, n = pay ? +pay.n || 0 : 0; v.sum = null;
+      if (pay) { const T = CBZ.terms, no = T.why([pay], T.you(), T.of(ped)); if (no) return after(no.who && no.who.you ? "You don't have that, " + sir() + "." : no.line); if (tells(P, W, v, n)) return after(tellsAll(P, v)); }
+      const score = Math.min(44, n / 700) + like(whoIs(v), W) + fear(whoIs(v), W) * 0.35 + m.owes * 12 + (h01("fav:" + v.id + k + W.day) - 0.5) * 16 - cost(k) - (v.sub ? 8 : 0);
+      if (score >= 0) { if (pay) { const T = CBZ.terms, r = T.run([pay], T.you(), T.of(ped)); if (!r.ok) return after(r.line || "With what money?"); m.like = clamp(m.like + 4, -80, 60); } return after(run(k, P, W, v, m)); }
+      if (pay && score >= -30) return after("That's not enough for what you're asking.");
+      if (score >= -18) { const p = counter(P, W); if (p) { v.counter = p; v.wants = k; v.step = "counter"; return { line: sayAs(REPLY.counter, P, W) + " " + p.label + "." }; } }
       if (k === "bury") { feel({ scandal: 5, all: -1 }); news("exposed", "President asked a reporter to bury a story", P.name + " says no"); m.wrong = "scene"; m.wrongDay = W.day; }
       return after(sayAs(REPLY.no, P, W));
     }
@@ -753,6 +765,8 @@
     if (c === "l:detain") return detain(P, W, v, m, ped);
     return { line: "", end: true };
   }
+  function tells(P, W, v, n) { return n >= 2000 && !/^(?:gang|met|biz|envoy|state|crowd)$/.test(P.kind) && like(whoIs(v), W) < 30 && h01("clean:" + v.id) < 0.6; }
+  function tellsAll(P, v) { wrong(v.id, "scene", 10, 0); feel({ scandal: 8, all: -1.5 }); news("exposed", P.name + " says the President offered money", ""); return "Did you just try to buy me?"; }
   function whoIs(v) { return who(v.id) || faceOf(v); }
   function counter(P, W) {
     const p = price(P, W);
@@ -792,20 +806,20 @@
   function offer(k, P, W, v, m, ped) {
     const h = seat(), rec = h && h.rec, S = PS();
     if (k === "pardon") { const x = held(P.org), r = x ? safe(function () { return Pol().pardon(x.sid); }, null) : null; if (!r || !r.ok) return "You can't even do that."; m.like += 22; m.owes++; return "He walks today? Then I owe you one."; }
-    if (k === "cash") { if ((g.cash || 0) < 500) return "Keep it."; g.cash -= 500; m.like += 16; m.owes++; return "That's a lot of money. Thank you."; }
     if (k === "money") {
-      if (!rec || (rec.treasury || 0) < 20000) return "With what money?";
-      const L = like(whoIs(v), W);
+      const c = v.sum, T = CBZ.terms, B = T && T.of(ped), n = c && +c.n || 0; if (!c || !B) return "With what money?"; v.sum = null;
+      const no = T.why([c], T.you(), B); if (no) return no.who && no.who.you ? "You don't have that, " + sir() + "." : no.line;
       // an honest man tells somebody
-      if (P.kind !== "gang" && L < 30 && h01("clean:" + v.id) < 0.6) { wrong(v.id, "scene", 10, 0); feel({ scandal: 8, all: -1.5 }); news("exposed", P.name + " says the President offered money", ""); return "Did you just try to buy me?"; }
-      rec.treasury -= 20000;
-      safe(function () { Pol().act("bribe", { target: ped || { kind: "person", _desc: 1, name: P.name, title: P.title, notable: P.notable }, by: "self" }); });
-      m.like = clamp(m.like + 18, -80, 60); m.owes = clamp(m.owes + 1, 0, 3);
-      if (P.role && S && S.nudge) S.nudge(P.role, 10);
-      return "We never talked about this.";
+      if (tells(P, W, v, n)) return tellsAll(P, v);
+      const r = T.run([c], T.you(), B); if (!r.ok) return r.line || "Keep it.";
+      const w = Math.min(1.4, n / (P.kind === "met" ? 500 : P.kind === "crowd" ? 3000 : 20000));
+      if (c.x === "treasury" || n >= 5000) safe(function () { Pol().act("bribe", { target: ped || { kind: "person", _desc: 1, name: P.name, title: P.title, notable: P.notable }, by: "self" }); });
+      m.like = clamp(m.like + 18 * w, -80, 60); if (w >= 0.4) m.owes = clamp(m.owes + 1, 0, 3);
+      if (P.role && S && S.nudge) S.nudge(P.role, Math.round(10 * w));
+      return P.kind === "met" ? "That's a lot of money. Thank you." : w < 0.2 ? "Keep your change." : "We never talked about this.";
     }
     if (k === "job") {
-      const role = vacancy();
+      const role = v.post && safe(function () { return S.vacant(v.post); }, false) ? v.post : v.post ? null : vacancy();
       if (!role || !S || !S.appoint) return "There's no such chair.";
       if (like(whoIs(v), W) < 38) return "Work for you? No.";
       const r = S.appoint(role, { name: P.name, gender: P.gender, sid: P.sid, ideology: P.ideology || null, trait: like(whoIs(v), W) >= 70 ? "loyal" : "able" });
@@ -823,7 +837,7 @@
     const S = PS();
     if (P.role && S && S.dismiss) {
       const r = S.dismiss(P.role, { via: "face", ped: v.ped || null, walkOut: false });
-      if (!r || !r.ok) { v.asks++; v.step = v.asks >= 3 ? "end" : "again"; return { line: (r && r.why) || "No." }; }
+      if (!r || !r.ok) { v.asks++; v.step = v.asks >= 4 ? "end" : "root"; return { line: (r && r.why) || "No." }; }
       return { line: r.line, end: true, how: "resigned" };
     }
     // he was elected: only a frightened man, or one who owes you, gives it up
@@ -837,7 +851,7 @@
     }
     wrong(v.id, "scene", 14, 0);
     news("defy", P.name + " refuses to resign", "The President asked in private");
-    v.step = "again"; v.asks++;
+    v.step = "root"; v.asks++;
     return { line: "People voted for me. You don't get to ask that." };
   }
   // TAKE HIM AWAY: the Secret Service is asked, and they may say no
@@ -857,6 +871,7 @@
     const L = like(whoIs(v), W);
     return P.role ? "Yes, " + sir() + "." : L >= 55 ? "Good to see you. Really." : L >= 35 ? "We'll see." : "I know the way out.";
   }
+  const m0 = function (v) { return mem(v.id); };
   // what he says as he stops in front of you
   function hello(v) {
     const P = faceOf(v), W = world(), L = like(whoIs(v), W);
@@ -867,7 +882,7 @@
     if (P.kind === "vp") return (PS() && PS().vpOpinion ? PS().vpOpinion() : "") || "You wanted me.";
     if (v.kept) return "I've been sitting out there a while.";
     if (P.role) return L < 35 ? "Yes?" : "You wanted to see me, " + sir() + ".";
-    if (P.kind === "crowd") return P.souls > 1 ? "There are " + P.souls + " of us out there. They want to know what you say." : "They sent me in. What do you say?";
+    if (P.kind === "crowd") { v.heard = true; m0(v).like = clamp(m0(v).like + 4, -80, 60); return (P.souls > 1 ? "There are " + P.souls + " of us out there. " : "They sent me in. ") + (P.ask || "You know what we want."); }
     if (P.kind === "gang") return L < 45 ? "You've got five minutes." : "Nice house. What do you need?";
     if (P.kind === "press") return "Is this on the record?";
     if (P.kind === "envoy") return L < 40 ? "My government is not happy with you." : "My government sends its regards.";
@@ -876,15 +891,16 @@
     return L < 40 ? "You have my attention. Not my support." : "Good to see you. What can I do?";
   }
 
-  // THE CONVERSATION: one question at a time on the man himself
-  // (campaign_ui.js: buttons on a phone, E / hold E / the wheel with keys)
+  // THE CONVERSATION: he speaks, and you say what you want to him (city/sayline.js). A question of HIS has Accept and Reject under it
+  // (campaign_ui.js: buttons on a phone, E / hold E with keys)
+  let TALK = null, EARS = false;
   function talk(v, ped, done) {
     const UI = CBZ.campaignUI, P = faceOf(v);
     if (!UI || !UI.say || !P || !ped) { done("silent"); return; }
     v.ped = ped; v.step = "root"; v.asks = 0;
-    let over = false, asked = 0;
-    const fin = function (how) { if (over) return; over = true; v.ped = null; done(how); };
-    v.stop = function () { over = true; v.ped = null; if (UI.clearDialogue) safe(function () { UI.clearDialogue(); }); };
+    let over = false, asked = 0, swap = false;
+    const fin = function (how) { if (over) return; over = true; v.ped = null; if (TALK === me) TALK = null; done(how); };
+    v.stop = function () { over = true; v.ped = null; if (TALK === me) TALK = null; if (UI.clearDialogue) safe(function () { UI.clearDialogue(); }); };
     const alive = function () { return !over && !ped.dead && !(CBZ.custody && CBZ.custody.holds && safe(function () { return CBZ.custody.holds(ped); }, false)); };
     const speak = function (line, next) {
       if (!line) { next(); return; }
@@ -904,15 +920,26 @@
       const n = ++asked; setTimeout(function () { if (n !== asked || !alive() || !UI.clearDialogue) return; sayOnce(ped, "You're busy, sir. Another time."); safe(function () { UI.clearDialogue(); }); }, 75000);
       pr.then(function (c) {
         asked++;
+        if (swap) { swap = false; return; }
         if (!alive()) return;
         if (c == null || c === "silence") { fin("silent"); return; }
-        const r = act(v, String(c), ped) || {};
-        if (r.agent) agentSays(r.agent);
-        if (r.end) { if (r.line) sayOnce(ped, r.line); fin(r.how || "done"); return; }
-        if (!r.line) { put(""); return; }
-        speak(r.line, put);
+        if (c === "say") { if (CBZ.sayLine) CBZ.sayLine.open(ped); put(""); return; }
+        does(String(c));
       });
     };
+    const does = function (c) {
+      const r = act(v, c, ped) || {};
+      if (r.agent) agentSays(r.agent);
+      if (r.end) { if (r.line) sayOnce(ped, r.line); fin(r.how || "done"); return; }
+      if (!r.line) { put(""); return; }
+      speak(r.line, put);
+    };
+    // what you say to him on the line: his to answer if it is a thing between the two of you, and a deal like any other if it is not
+    const me = { v: v, ped: ped, hear: function (s) {
+      if (!alive()) return false; const c = read(v, s); if (!c) { asked++; return false; }
+      asked++; swap = true; safe(function () { UI.clearDialogue(); }); setTimeout(function () { swap = false; if (alive()) does(c); }, 700 + Math.min(1200, s.length * 12)); return true;
+    } };
+    TALK = me; if (!EARS && CBZ.sayLine && CBZ.sayLine.hear) { EARS = true; CBZ.sayLine.hear(function (s, B) { return !!(TALK && B && B.ped === TALK.ped && TALK.hear(s)); }); }
     const close = function (line) { if (line) sayOnce(ped, line); fin("done"); };
     speak(hello(v), put);
   }
@@ -968,7 +995,7 @@
   CBZ.presidentMeet = {
     people: people, who: who, answerFor: answerFor, ask: ask, pay: pay, declined: declined,
     visits: visits, expected: expected, due: due, place: place, faceOf: faceOf, bodyOf: bodyOf,
-    hello: hello, menu: menu, act: act, talk: talk, ended: ended,
+    hello: hello, menu: menu, act: act, read: read, words: words, talk: talk, ended: ended,
     phoneThreat: function (id) {
       const P = who(id);
       if (!P) return null;

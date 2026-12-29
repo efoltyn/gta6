@@ -300,26 +300,26 @@ ok(["sen", "gov", "biz", "gang"].every((k) => { const i = MT.people().find((p) =
 // ---- the talk: every choice does something real
 function visit(id) { forget(); const q = { id, state: "in" }; return q; }
 calm(); L0(70);
-v = visit("vp"); ok(MT.menu(v).length === 3 && MT.menu(v).every((o) => o.label.length <= 24), "three answers at a time: " + MT.menu(v).map((o) => o.label).join(" / "));
-MT.act(v, "favour"); ok(MT.menu(v).some((o) => o.id === "f:speak"), "work for the Vice President: " + MT.menu(v).map((o) => o.label).join(" / "));
+v = visit("vp"); ok(MT.menu(v).map((o) => o.label).join() === "Speak,End talk", "no list of what to want of him: " + MT.menu(v).map((o) => o.label).join(" / "));
+ok(MT.read(v, "Go on television and speak for me") === "f:speak", "work for the Vice President, in your words");
 const l0 = PS_.cab.vp.loyalty, sc0 = (pol.scandal = 20), ap0 = Po.approval(); r = MT.act(v, "f:speak");
 ok(PS.audit().vpTask === "speak" && PS_.cab.vp.loyalty > l0, "he goes to do it, and likes being asked: " + r.line);
 phase += 0.2; tick(3);
 ok(!PS.audit().vpTask && pol.scandal < sc0 && news().some((h) => /defends the President/.test(h)), "and comes back with it done: scandal " + sc0 + " -> " + pol.scandal);
 PS_.cab.vp.loyalty = 30; v = visit("vp"); PS.vpTask("hill"); PS_.politics.congress = PS_.politics.congress || {}; const im0 = +PS_.politics.congress.impeach || 0; phase += 0.2; tick(3);
 ok((+PS_.politics.congress.impeach || 0) > im0, "one who has turned works Congress for himself: impeachment " + im0 + " -> " + PS_.politics.congress.impeach);
-calm(); v = visit("biz:c1"); MT.act(v, "favour"); const tr = country.treasury; r = MT.act(v, "f:fund"); if (v.step === "counter") r = MT.act(v, "c:yes");
+calm(); v = visit("biz:c1"); const tr = country.treasury; r = MT.act(v, "f:fund"); if (v.step === "counter") r = MT.act(v, "c:yes");
 ok(country.treasury > tr || /tax|\?/.test(r.line), "an owner puts money in the treasury, for a price: " + r.line);
-v = visit("reporter"); MT.act(v, "offer"); MT.act(v, "o:money"); ok(country.treasury < 1e9, "money under the table");
+v = visit("reporter"); v.sum = null; ok(/With what money/.test(MT.act(v, "o:money").line), "no money named, none given");
 const man = { name: "Vince Harrow", pos: new V3(), group: {}, dead: false, job: "chief executive", nameKnown: true };
-v = visit("biz:c1"); MT.act(v, "lean"); r = MT.act(v, "l:threat", man); ok(MT.memory("biz:c1").wrong === "threat" && MT.memory("biz:c1").fear > 0, "a threat is remembered: " + r.line);
+v = visit("biz:c1"); r = MT.act(v, "l:threat", man); ok(MT.memory("biz:c1").wrong === "threat" && MT.memory("biz:c1").fear > 0, "a threat is remembered: " + r.line);
 CBZ.politics.order = () => ({ ok: true, line: "Yes, sir." }); v = visit("biz:c1"); r = MT.act(v, "l:detain", man); ok(r.end && r.how === "detained" && r.agent, "taken away on the spot: \"" + r.agent + "\" / \"" + r.line + "\"");
 CBZ.politics.order = () => ({ ok: false, refused: true, line: "Sir, I can't." }); v = visit("biz:c1"); r = MT.act(v, "l:detain", man); ok(r.end && r.how === "stormed", "your agents refuse, and he walks out: \"" + r.agent + "\" / \"" + r.line + "\"");
-calm(); PS_.cab.vp.loyalty = 45; v = visit("vp"); MT.act(v, "lean"); r = MT.act(v, "l:resign"); ok(!r.end && !PS.vacant("vp") && /elected/.test(r.line), "ask the Vice President to resign: " + r.line);
+calm(); PS_.cab.vp.loyalty = 45; v = visit("vp"); r = MT.act(v, "l:resign"); ok(!r.end && !PS.vacant("vp") && /elected/.test(r.line), "ask the Vice President to resign: " + r.line);
 tick(1); ok(news().some((h) => /refuses to resign/.test(h)), "which is news");
-PS_.cab.vp.loyalty = 75; v = visit("vp"); MT.act(v, "lean"); r = MT.act(v, "l:resign"); ok(r.end && r.how === "resigned" && PS.vacant("vp"), "one who believes in you gives you the letter: " + r.line);
+PS_.cab.vp.loyalty = 75; v = visit("vp"); r = MT.act(v, "l:resign"); ok(r.end && r.how === "resigned" && PS.vacant("vp"), "one who believes in you gives you the letter: " + r.line);
 for (let i = 0; i < 8 && !(PS.nominee() && PS.nominee().role === "vp"); i++) nextDay(); ok(PS.nominee() && PS.nominee().role === "vp", "the Chief brings two names for the empty chair: " + (PS.nominee() || {}).line);
-v = visit(gov); country.approval = 70; MT.act(v, "offer"); const jb = MT.menu(v).find((o) => o.id === "o:job"); ok(jb && jb.label === "Vice President", "or you offer it across the desk: " + (jb && jb.label));
+v = visit(gov); country.approval = 70; ok(MT.read(v, "I want you as my Vice President") === "o:job" && v.post === "vp", "or you offer it across the desk: " + v.post);
 let hired = false; for (let i = 0; i < 5 && !hired; i++) { v = visit(gov); r = MT.act(v, "o:job"); hired = !PS.vacant("vp"); nextDay(); } ok(hired && PS_.cab.vp.name === "Rosa Quill" && country.office.deputy === "g1", "the governor is your Vice President, and the deputy: " + PS_.cab.vp.name);
 
 // ---- the Vice President turns, or does not
@@ -344,10 +344,10 @@ const long = (src.match(/"(?:[^"\\\n]|\\.)*"/g) || []).filter((s) => s.length > 
 finish();
 function finish() { // A NAME, said to the head of a service (city/sentmen.js has the rest; a stand-in here)
 { let out = [], asked = null; CBZ.sentMen = { heads: () => ({ bureau: "fbi", police: "police" }), out: (r) => out.filter((o) => o.role === r), names: () => [{ id: "rival", name: "A B" }, { id: "biz:c1", name: "C D" }, { id: "reporter", name: "E F" }], ask: (role, id, verb) => { asked = role + " " + id + " " + verb; return { ok: true, line: "My people are leaving now." }; }, callOff: () => { const n = out.length; out = []; return n; } };
-  calm(); v = visit("bureau"); MT.act(v, "favour"); ok(MT.menu(v).map((o) => o.label).join() === "Ask the truth,Ask loyalty,Name target", "the head of a service: " + MT.menu(v).map((o) => o.label).join(" / "));
-  r = MT.act(v, "f:order"); ok(r.line === "Who?" && MT.menu(v).map((o) => o.label).join() === "A B,C D,More names", "he asks who: " + MT.menu(v).map((o) => o.label).join(" / ")); MT.act(v, "w:more"); ok(MT.menu(v)[0].label === "E F", "somebody else"); MT.act(v, "w:biz:c1"); ok(MT.menu(v).length === 3 && MT.menu(v)[1].id === "h:kill" && MT.menu(v).every((o) => o.label.length <= 24), "and what: " + MT.menu(v).map((o) => o.label).join(" / "));
-  r = MT.act(v, "h:kill"); ok(asked === "bureau biz:c1 kill" && r.line === "My people are leaving now.", "and he answers: " + r.line); out = [{ role: "bureau", state: "drive", result: null }]; MT.act(v, "again"); MT.act(v, "favour"); ok(MT.menu(v)[2].label === "Call them off", "while they are on the road: " + MT.menu(v)[2].label); r = MT.act(v, "f:calloff"); ok(/turning/.test(r.line) && !out.length, r.line);
-  v = visit("treasury"); MT.act(v, "favour"); ok(!MT.menu(v).some((o) => o.id === "f:order"), "the Treasury has nobody to send"); CBZ.sentMen = null; }
+  calm(); v = visit("bureau"); ok(MT.read(v, "have somebody killed") === "h:who" && MT.act(v, "h:who").line === "Who? Give me a name.", "the head of a service asks who");
+  ok(MT.read(v, "Kill Zed") === "h:who", "nobody by that name: he asks"); ok(MT.read(v, "I want C D dead") === "h:who" || v.name === "biz:c1", "a name: " + v.name); CBZ.sentMen.names = () => [{ id: "rival", name: "Anna Bright" }, { id: "biz:c1", name: "Carl Dorn" }]; ok(MT.read(v, "Get rid of Dorn") === "h:kill" && v.name === "biz:c1", "and what: he heard the right man");
+  r = MT.act(v, "h:kill"); ok(asked === "bureau biz:c1 kill" && r.line === "My people are leaving now.", "and he answers: " + r.line); out = [{ role: "bureau", state: "drive", result: null }]; ok(MT.read(v, "Call them off") === "f:calloff", "while they are on the road you can take it back"); r = MT.act(v, "f:calloff"); ok(/turning/.test(r.line) && !out.length, r.line);
+  v = visit("treasury"); ok(!/^h:/.test(MT.read(v, "Arrest Carl Dorn") || ""), "the Treasury has nobody to send"); CBZ.sentMen = null; }
 // WHAT YOU HAD DONE, AND WHO KNOWS IT (city/known.js), with the real politics and the real visitors
 { page(CBZ, ["src/city/known.js"]); const KN = CBZ.known, P2 = CBZ.politics, con = P2.congress(), sit = con.members.filter((m) => m.status === "sitting"), sen = sit[0], mkp = (o) => Object.assign({ pos: { x: 0, y: 0, z: 0 }, nameKnown: true, group: {} }, o), cost = [];
   for (const t of [mkp({ name: "Dale Morrow", job: "plumber" }), mkp({ name: sen.name, _sid: sen.sid, _congress: sen.sid, job: "senator" })]) { const a0 = P2.approval(), s0 = pol.scandal; KN.claim(t); t.dead = true; P2.onDeath(t, { attacker: { name: "Agent" } }); KN.deed({ verb: "kill", how: "killed", ped: t, by: "president", inst: "ss", act: true }); cost.push([a0 - P2.approval(), pol.scandal - s0]); }
