@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 for (const frontier of [false,true]) {
   const {ctx,CBZ:C,updaters}=loadVerbsVM({mode:"city"});
   const run=file=>vm.runInContext(readFileSync(new URL("../src/"+file+".js",import.meta.url),"utf8"),ctx,{filename:file});
-  for (const file of ["systems/verbs_pickup","city/door_attempt","city/door_contact"]) run(file);
+  for (const file of ["systems/verbs_pickup","city/doorwork","city/door_attempt","city/door_contact"]) run(file);
   const p=C.player,ch=C.playerChar=C.makeCharacter({build:"m",physique:"average",skin:0xcc9988,hair:0x352820,torso:0x123456,arms:0x123456,collar:0x234567,legs:0x333333,shoes:0x222222});
   C.FRONTIER=frontier; C.cam={yaw:0}; C.now=1;
   let unit=null,street=[],strength=1,crimes=0,words=0,lock=false;

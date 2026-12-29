@@ -312,7 +312,7 @@
   /* he comes in: to the middle of the room, looks ahead, then round, then the bathroom. The other stays in the doorway */
   const level = function () { return K.r.flat && CBZ.cityHomeDoor ? CBZ.cityHomeDoor.level(K.lot) : 0; };
   // his boot on the door (city/interior_programs.js cityUnitDoors.kick); a door that is not one of those is only heard
-  function boot(d, who, gives, then) { const U = CBZ.cityUnitDoors; if (U && U.kick && d && (d.mesh || d.leaf) && !d.open && who) { U.kick(d, who, gives, then); return; } const q = d && d.street, BD = CBZ.bodyDoors; if (q && q.pivot && q.pivot.getWorldPosition && !q.open && who && BD && BD.kick && window.THREE) { const h = q.pivot.getWorldPosition(new THREE.Vector3()); BD.kick(who, q, { x: q.wx, z: q.wz, y: (q.doorY != null ? q.doorY : d.floorY != null ? d.floorY + 1.5 : (who.pos.y || 0) + 1.5) - 1.5, w: q.w, nx: q.inx, nz: q.inz, hinge: { x: h.x, z: h.z }, gives: gives, from: { x: who.pos.x, z: who.pos.z }, then: function () { if (gives) q.tv = 8; if (then) then(); } }); return; }
+  function boot(d, who, gives, then) { const U = CBZ.cityUnitDoors; if (U && U.kick && d && (d.mesh || d.leaf) && !d.open && who) { U.kick(d, who, gives, then); return; } const q = d && d.street, BD = CBZ.bodyDoors; if (q && q.pivot && !q.open && who && BD && BD.kick) { BD.kick(who, q, gives, then); return; }
     if (CBZ.sfxAt) CBZ.sfxAt("punch", d.x, d.z, { volume: 1 }); if (then) then(); }
   function force() { K.d.forced = true; K.d.forcedNight = nightNo(); N().swing(K.r, true); if (K.r.flat && CBZ.cityHomeDoor) CBZ.cityHomeDoor.broken(K.lot); }
   /* a flat has rooms: he goes from one to the next the way anybody walks there (city/pednav.js), stops in each and looks round.

@@ -2106,6 +2106,8 @@
     const first = hits[0];
     bestHX = first.hx; bestHY = first.hy; bestHZ = first.hz;
     CBZ.cityLastShatterDist = first.tEnter;
+    // (only asked: the pane, how far, and which way its face looks)
+    if (opts.dry) { const q = first.gp, c = q.yaw ? Math.cos(q.yaw) : 1, s = q.yaw ? Math.sin(q.yaw) : 0, z = q.hd <= q.hw; let nx = z ? s : c, nz = z ? c : -s; if (nx * dx + nz * dz > 0) { nx = -nx; nz = -nz; } return { pane: q, dist: first.tEnter, nx: nx, nz: nz }; }
     for (let hi = 0; hi < maxPanes; hi++) {
       const h = hits[hi], gp = h.gp;
       if (gp.shattered) continue;
@@ -5144,15 +5146,16 @@
         leaf = new THREE.Mesh(GK.wood, CBZ.cmat(opts.timber != null ? gradeHex(opts.timber) : opts.paint != null ? opts.paint : 0x24503a));
         const brass = new THREE.Mesh(GK.brass, CBZ.cmat(0xc9a45a));
         for (const m of [leaf, brass]) { m.rotation.y = th; m.position.y = -dh / 2; m.castShadow = false; m.receiveShadow = true; pivot.add(m); }
-        L.brass = brass;
+        L.brass = brass; L.knob = { x: lw - 0.072, y: Math.min(1.0, dh * 0.47) }; L.grip = { x: lw - 0.072, y: Math.min(1.0, dh * 0.47), out: 0.05 }; L.t = 0.0225; L.stuff = "wood";
       } else if (opts.make) {
         const TL = timberLeaf(opts.make, lw - 0.012, dh, 0.07, -L.side);
         leaf = new THREE.Mesh(leafBoxGeometry(TL.list, function (lat, y, out) { return [lcx + tx * lat - nx * out, y, lcz + tz * lat - nz * out]; }), CBZ.cmat(0xffffff, { vc: true }));
         leaf.castShadow = false; leaf.receiveShadow = true; pivot.add(leaf);
         if (TL.pane) {
           const pane = new THREE.Mesh(new THREE.BoxGeometry(along ? 0.018 : TL.pane[1], TL.pane[2], along ? TL.pane[1] : 0.018), doorVisionMat());
-          pane.position.set(lcx, TL.pane[0], lcz); pane.renderOrder = 1; pivot.add(pane);
+          pane.position.set(lcx, TL.pane[0], lcz); pane.renderOrder = 1; pivot.add(pane); L.pane = pane;
         }
+        L.grip = { x: lw - 0.07, y: 1.03, out: 0.05, bar: true }; L.t = 0.035; L.stuff = opts.make.kind === "steel" ? "glass" : "wood";
       } else {
         // Build around the opening. A continuous opaque leaf behind a vision
         // panel used to tint the metal blue and block the view through it.
@@ -5176,7 +5179,7 @@
           glass ? (opts.frame != null ? CBZ.cmat(gradeHex(opts.frame)) : doorFrameMat()) : opts.weathered ? derelictLeafMat() : doorLeafMat());
         leaf.castShadow = false; leaf.receiveShadow = true; pivot.add(leaf);
         const pane = new THREE.Mesh(new THREE.BoxGeometry(along ? 0.018 : vw, vh, along ? vw : 0.018), doorVisionMat());
-        pane.position.set(lcx, gy, lcz); pane.renderOrder = 1; pivot.add(pane);
+        pane.position.set(lcx, gy, lcz); pane.renderOrder = 1; pivot.add(pane); L.pane = pane;
         if (!glass) {
           const trim = [], lip = 0.038;
           // A return on the glazing bead reads from both the street and the room.
@@ -5199,6 +5202,7 @@
         }
         const bar = new THREE.Mesh(mergedBoxGeometry(metal, metal.length / 6), doorBarMat());
         bar.castShadow = false; pivot.add(bar);
+        L.grip = { x: lw - Math.min(sideW / 2, 0.115), y: 1.03, out: 0.076, bar: true }; L.t = slabT / 2; L.stuff = glass ? "glass" : "wood";
       }
       L.pivot = pivot; L.leaf = leaf;
       made.push(L);
@@ -5224,13 +5228,14 @@
       inx: nx, inz: nz, w: gap,                    // inward normal (for proximity test), the opening's width
       leaf: made[0].leaf, rails: made[0].rails || null,   // so a facade can paint this door
       brass: made[0].brass || null,
+      leafH: dh, leafT: made[0].t, stuff: made[0].stuff, grip: made[0].grip, knob: made[0].knob, pane: made[0].pane || null,      // (city/doorwork.js: how it is struck, and where a hand takes it)
       glazed: !!opts.glazed || !!opts.make, painted: !!opts.glazed || !!opts.make || opts.timber != null, recess: rec0,      // (painted: a facade leaves it its colours)
       home: !!opts.home,                            // a house's own door: left as it is left (see the opener)
     };
     // a door above the ground knows its own height: only bodies at that
     // height open it (doorWorldY, doorOccupied)
     if (ly0 > 1) rec.doorY = ((bgroup.position && bgroup.position.y) || 0) + ly0 + 1.5;
-    if (made[1]) { rec.pivot2 = made[1].pivot; rec.maxAng2 = -made[1].side * 1.66; rec.leaf2 = made[1].leaf; rec.rails2 = made[1].rails || null; rec.brass2 = made[1].brass || null; }
+    if (made[1]) { rec.pivot2 = made[1].pivot; rec.maxAng2 = -made[1].side * 1.66; rec.leaf2 = made[1].leaf; rec.rails2 = made[1].rails || null; rec.brass2 = made[1].brass || null; rec.pane2 = made[1].pane || null; }
     col._street = rec;                             // (a shut street door is a way in, not a wall: city/citynav.js)
     cityDoors.push(rec);
     return rec;
@@ -5276,23 +5281,28 @@
     const y = CBZ.floorAt ? +CBZ.floorAt(dr.wx, dr.wz) : 0;
     return (isFinite(y) ? y : 0) + 1.5;
   }
+  /* THE PLAYER IS AT IT WHEN HE GOES THROUGH IT. A shop's door used to sweep open by itself for whoever came within six
+     metres of it. On foot now: he stands in the opening, or he walks (runs) at it and his line goes through the
+     opening; the faster he comes the sooner, so that his hand is there before he is and a runner has it flying open
+     in front of him. A car is still a car, and an aircraft never opens a door under it. */
   function playerAtDoor(dr) {
-    const player = CBZ.player;
-    const P = player && player.pos;
+    const player = CBZ.player, P = player && player.pos;
+    if (!P || player._aircraft || dr.demolished) return false;
     // (with a charge in his hands he does not lean on it: it stays shut, or there is nothing to press it on)
     if (!dr.open && CBZ.heldItem?.placeable?.()) return false;
-    // Horizontal-only proximity made every storefront under a flying B-2 open:
-    // a person/car may operate a ground door; an aircraft never may, and the
-    // player's body must agree with the door's physical floor in Y.
-    // a house's door is WALKED INTO (it does not sweep open from across the
-    // yard like a shop's): within a stride of the leaf, in its opening
-    if (P && dr.home && !player.driving && !player._aircraft) {
-      const ax = P.x - dr.wx, az = P.z - dr.wz;
-      return Math.abs(P.y - doorWorldY(dr)) < 3.5 && Math.abs(ax * dr.inx + az * dr.inz) < 1.3 && Math.abs(az * dr.inx - ax * dr.inz) < 1.0;
-    }
-    return !!(P && !player._aircraft &&
-      Math.abs(P.y - doorWorldY(dr)) < (player.driving ? 5.5 : 3.5) &&
-      doorNearActor(dr, P.x, P.z, player.driving ? 4.6 : 1.7));
+    if (Math.abs(P.y - doorWorldY(dr)) >= (player.driving ? 5.5 : 3.5)) return false;
+    if (player.driving) return !dr.home && doorNearActor(dr, P.x, P.z, 4.6);
+    return atOpening(dr, P.x - dr.wx, P.z - dr.wz, player.moveX || 0, player.moveZ || 0);
+  }
+  function atOpening(dr, ax, az, vx, vz) {
+    const into = ax * dr.inx + az * dr.inz, lat = az * dr.inx - ax * dr.inz, half = (dr.w || 1.2) / 2 + 0.12, n = Math.abs(into), sp = Math.hypot(vx, vz);
+    if (dr.sliding) return n < 2.6 && Math.abs(lat) < half + 0.4;              // (an eye over it sees whoever stands there)
+    if (n < 0.6 && Math.abs(lat) < half && (dr.open || dr.t > 0)) return true;
+    if (sp < 0.4) return dr.open && n < 1.0 && Math.abs(lat) < half;
+    const go = (vx * dr.inx + vz * dr.inz) * (into < 0 ? 1 : -1);          // his pace towards the plane of it
+    if (go < sp * 0.34) return dr.open && n < 1.0 && Math.abs(lat) < half;
+    const reach = 1.25 + Math.max(0, sp - 1.5) * 0.24;
+    return n < reach && Math.abs(lat + (vz * dr.inx - vx * dr.inz) / go * Math.max(0, n - 0.3)) < half;
   }
   function playerInsideDoorBuilding(dr, P) {
     const b = dr.building;
@@ -5317,12 +5327,24 @@
     const volume = dist <= 5 ? 1 : Math.max(0.06, 1 - (dist - 5) / (DOOR_HEAR_DIST - 5));
     CBZ.sfx(open ? "door_open" : "door_close", { dist: dist, volume: volume });
   }
+  // the other players: in the doorway, or coming to a door that is locked to nobody
+  const _others = []; let _othersT = -1;
+  function othersAt(dr) {
+    const N = CBZ.net; if (!N || !N.active || !CBZ.netRemoteTargets) return false;
+    if (_othersT !== CBZ.now) { _othersT = CBZ.now; _others.length = 0; CBZ.netRemoteTargets(_others); }
+    for (const R of _others) {
+      const p = R.pos || (R.group && R.group.position); if (!p || Math.abs((p.y || 0) - doorWorldY(dr)) > 3.5) continue; const ax = p.x - dr.wx, az = p.z - dr.wz;
+      if (Math.abs(ax * dr.inx + az * dr.inz) < (dr._playerLock || dr._ownerLock ? 0.5 : 1.3) && Math.abs(az * dr.inx - ax * dr.inz) < (dr.w || 1.2) / 2 + 0.1) return true;
+    }
+    return false;
+  }
   function doorOccupied(dr, includeCars) {
     if (dr._charge) return false;                           // (a charge sits on it: nobody touches that handle)
     // A HOUSE DOOR YOU HOLD NO KEY TO stays shut for you (city/realestate.js
     // stamps _playerLock on a house's street door: the lockbox key off its
     // FOR SALE sign, the deed, or the lease opens it).
-    if (!dr.noAuto && playerAtDoor(dr) && !(dr._playerLock && dr._playerLock(dr))) return true;
+    if (!dr.noAuto && playerAtDoor(dr) && !(dr._playerLock && dr._playerLock(dr))) { if (!dr._who && dr.t < 0.02 && !CBZ.player.driving && CBZ.bodyDoors) dr._who = CBZ.bodyDoors.me; return true; }
+    if (othersAt(dr)) return true;
     /* A HOUSE'S FRONT DOOR opens for a body IN its doorway, not for one
        standing about on the path: the shop door's reach (4.6 m out, 5.8 m
        in) kept a house door open while a bystander lingered on the walk, so
@@ -5381,33 +5403,8 @@
     return false;
   }
 
-  /* A HAND ON THE DOOR AS YOU GO THROUGH IT. The leaf swings open ahead of
-     you (the proximity opener below); walking through the doorway, a person
-     puts a palm on the open leaf beside them and holds it while they pass.
-     The palm goes on the leaf's own face (CBZ.verbs.touchSurface on the leaf
-     mesh, the side you are on), PINNED to the leaf where it first landed —
-     the hand stays on the door while the body walks past it, and lets go
-     when the arm can no longer reach (the touch verb's reach gate) or you
-     leave the doorway. A sustained CBZ.verbs.touch: the plant solver, in
-     first person too. On foot only. */
-  function doorPalm(dr) {
-    const V = CBZ.verbs, player = CBZ.player, P = player && player.pos, ch = CBZ.playerChar;
-    if (!V || !V.touch || !V.touchSurface || !P || !ch || !ch.group || player.driving || player._aircraft || !dr.leaf) { dr._palmL = null; return; }
-    // Only reach for a door leaf while actively pushing through an opening doorway —
-    // never grab a fully-open door leaf while walking past storefronts on the sidewalk.
-    if (dr.t < 0.18 || dr.t > 0.88) { dr._palmL = null; return; }
-    const mvx = player.moveX || 0, mvz = player.moveZ || 0, sp = Math.hypot(mvx, mvz);
-    if (sp < 0.45) { dr._palmL = null; return; }
-    const ax = P.x - dr.wx, az = P.z - dr.wz;
-    const across = ax * dr.inx + az * dr.inz;
-    const lat = Math.abs(az * dr.inx - ax * dr.inz);
-    // Must be aligned inside the doorway opening and moving across it (not parallel past it)
-    const moveAcross = Math.abs((mvx * dr.inx + mvz * dr.inz) / sp);
-    if (Math.abs(across) > 0.85 || lat > 0.80 || moveAcross < 0.55) { dr._palmL = null; return; }
-    if (CBZ.bodyDoors && CBZ.bodyDoors.palm) CBZ.bodyDoors.palm(player, ch, dr.leaf, dr, (P.y || 0) + 1.05, "citydoor");
-    else dr._palmL = null;
-  }
-
+  // both leaves on their hinges at t open (past square only inwards: out there is a wall beside it), and what a blow adds
+  function hingeAt(dr, a, b) { const k = dr.t * ((dr.swingSign || 1) < 0 ? -0.92 : 1); dr.pivot.rotation.y = k * dr.maxAng + a; if (dr.pivot2) dr.pivot2.rotation.y = k * dr.maxAng2 + b; }
   // proximity-driven auto-opener: open when the player, peds or cars approach
   // the doorway; ease the swing; pull/restore the collider only when the passage
   // is clear. Cheap: still culled to doors near the player unless a door is open.
@@ -5469,6 +5466,7 @@
       if (near) { dr.open = true; dr.hold = 1.8; if (dr.home && playerNear && !dr.noAuto && !(dr._playerLock && dr._playerLock(dr))) dr.stay = true; }
       else if (dr.stay) { /* left open */ }
       else if (dr.hold > 0) { dr.hold -= dt; if (dr.hold <= 0) dr.open = false; }
+      if (dr.home && dr.stay !== dr._staySaid) { if (dr._staySaid != null && CBZ.doorwork) CBZ.doorwork.moved(dr, dr.stay); dr._staySaid = dr.stay; }      // (left open, or shut by hand: for the others too)
       if (dr.open !== wasOpen) {
         // (it is heard to open when it comes off its frame, and to shut when it is in it again: below)
         if (dr.open) { dr.playerSoundCycle = playerNear; playPhysicalDoor(dr, true, playerNear); }
@@ -5482,35 +5480,35 @@
            a house door you walk into from the hall used to swing in, across
            you, and the leaf swept you into the pocket behind it. Leaving
            from inside, it now swings out onto the step (a recessed door has
-           no room for that and keeps its inward swing; a shop door is open
-           long before you reach it). And a body running into a leaf drives
+           no room for that and keeps its inward swing: it is pulled). And a body running into a leaf drives
            it at its own pace: the swing is no slower than he is. */
         if (target === 1 && dr.t < 0.02) {
-          const P = CBZ.player && CBZ.player.pos;
-          dr.swingSign = (dr.home && !dr.recess && dr.leaf && playerNear && P &&
+          const P = CBZ.player && CBZ.player.pos, me = CBZ.bodyDoors && CBZ.bodyDoors.me;
+          dr.swingSign = (!dr.recess && dr.leaf && P && (dr._who ? dr._who === me : playerNear) &&
             (P.x - dr.wx) * dr.inx + (P.z - dr.wz) * dr.inz > 0) ? -1 : 1;
         }
         const sg = dr.swingSign || 1;
         // pushed open by a hand, a leaf is as far open as he has come (systems/bodydoors.js push)
         if (dr.sliding) dr._who = null;      // (glass that slides has no leaf for a hand to push)
-        if (target === 1 && dr._who && !playerNear) {
-          const wp = dr._who.pos, into = wp ? (wp.x - dr.wx) * dr.inx + (wp.z - dr.wz) * dr.inz : 9; if (dr._pw !== dr._who) { dr._pull = into > 0; dr._pArm = null; }
-          const s = wp ? (dr._pull ? into : -into) : -9;
+        const mine = !!dr._who && !!CBZ.bodyDoors && dr._who === CBZ.bodyDoors.me;
+        if (target === 1 && dr._who) {
+          const wp = dr._who.pos, into = wp ? (wp.x - dr.wx) * dr.inx + (wp.z - dr.wz) * dr.inz : 9; if (dr._pw !== dr._who) { dr._pull = into > 0 && sg > 0; dr._pArm = null; }
+          const s = wp ? (dr._pull || sg < 0 ? into : -into) : -9;
           if (dr._pw !== dr._who || !dr._plf) dr._plf = dr.leaf2 && wp && dr.pivot2 && nearer(dr.pivot2, dr.pivot, wp) ? dr.leaf2 : dr.leaf;      // (of two leaves, the one he started on)
-          const lim = sg > 0 && CBZ.bodyDoors ? CBZ.bodyDoors[dr._pull ? "pull" : "push"](dr, dr._who, s, dr._plf, dr.maxAng, dt) : null;
+          const lim = CBZ.bodyDoors ? CBZ.bodyDoors[dr._pull ? "pull" : "push"](dr, dr._who, s, dr._plf, dr.maxAng, dt) : null;
           if (lim == null) dr._who = null; else target = Math.max(dr.t, lim);
         }
         const BD = CBZ.bodyDoors;
         if (dr.sliding && BD && BD.slide) BD.slide(dr, target, dt);
-        else if (BD && BD.swing) BD.swing(dr, target, dt, !!dr._who, dr.open && playerNear ? 1.2 + (CBZ.player.speed || 0) * 0.9 : 0);
+        else if (BD && BD.swing) BD.swing(dr, target, dt, dr._who ? (mine ? 40 : true) : false, dr.open && playerNear ? 1.2 + (CBZ.player.speed || 0) * 0.9 : 0);
         else dr.t += (target - dr.t) * Math.min(1, dt * 6.5);
         if (Math.abs(dr.t - target) < 0.01 && !(target === 1 && Math.abs(dr.tv || 0) > 0.12)) dr.t = target;
         if (!dr.open && dr.t <= 0) { playPhysicalDoor(dr, false, !!dr.playerSoundCycle); dr.playerSoundCycle = false; }
-        dr.pivot.rotation.y = dr.t * dr.maxAng * sg;
-        if (dr.pivot2) dr.pivot2.rotation.y = dr.t * dr.maxAng2 * sg;
+        if (!dr.sliding) hingeAt(dr, 0, 0);
       }
 
-      if (dr.shakeT > 0 && dr.pivot && CBZ.bodyDoors) dr.pivot.rotation.y = dr.t * dr.maxAng * (dr.swingSign || 1) + CBZ.bodyDoors.shake(dr, dt);      // (a boot to it: it rattles in its frame)
+      // (struck and still shut, it shudders on its hinges: the leaf that has it, and the other a third of that; city/doorwork.js)
+      if (dr.shakeT > 0 && dr.pivot && dr.pivot.isObject3D && CBZ.bodyDoors) { const q = CBZ.bodyDoors.shake(dr, dt); if (dr.shakeL) hingeAt(dr, -q * 0.35, q); else hingeAt(dr, q, -q * 0.35); }
 
       // Collider sync is evaluated EVERY frame (not only mid-swing) so the
       // doorway is reliably passable while open and reliably solid once shut.
@@ -5522,14 +5520,13 @@
       //    pulled — you could ghost through a door that visually read closed.
       //    The doorOccupied guard below still prevents snapping a wall onto an
       //    actor lingering in the gap, so this is safe to tighten.
-      if (playerNear) doorPalm(dr);
-      else if (dr._palmL && !dr._who) dr._palmL = null;
+      if (dr._palmL && !dr._who) dr._palmL = null;
       // (IN PLACE: colliderRemove/colliderAdd edit only the door's grid
       // cells. This used to splice the 140k-box array and mark the whole
       // broadphase dirty, so every door that swung near you cost a full
       // grid rebuild — tens of ms — on the next collide: a hitch per door.)
       // (or as soon as a hand has it moving: he is right behind it)
-      if (dr.colIn && (dr.t > 0.30 || (dr._who && dr._pw === dr._who && dr._palmL && !dr._pull && dr._ps < 0.6))) {
+      if (dr.colIn && (dr.t > 0.30 || (dr._who && dr._pw === dr._who && dr._palmL && !dr._pull && dr._ps < (dr._who.isPlayer ? 0.8 : 0.6)))) {
         CBZ.colliderRemove(dr.col);
         dr.colIn = false;
         // the doorway is open; the leaf standing in the room is solid (systems/doorleaf.js). A terminal's glass slides
@@ -5551,11 +5548,12 @@
 
   // restore every door to CLOSED for a new game (collider back in place)
   CBZ.cityDoorsReset = function () {
+    if (CBZ.doorwork) CBZ.doorwork.reset();              // (what was broken is hung again)
     if (CBZ.doorLeaf) CBZ.doorLeaf.clear();
     for (const dr of cityDoors) {
+      if (CBZ.doorwork) CBZ.doorwork.mend(dr, true); dr.shakeT = 0; dr._who = null;
       dr.open = false; dr.hold = 0; dr.t = 0; dr.playerSoundCycle = false; dr.pivot.rotation.y = 0; dr.stay = false; dr.noAuto = false; dr.swingSign = 1;
       if (dr.pivot2) dr.pivot2.rotation.y = 0;
-      if (dr.blown) { dr.blown = dr.demolished = false; dr.pivot.visible = true; if (dr.pivot2) dr.pivot2.visible = true; for (const l of [dr.leaf, dr.leaf2]) if (l && CBZ.losAdd) CBZ.losAdd(l); }      // (a charge took it: hung again)
       if (dr.demolished) continue;                 // demolition owns this door's collider until rebuilt
       if (!dr.colIn) { if (CBZ.colliders.indexOf(dr.col) === -1) CBZ.colliders.push(dr.col); dr.colIn = true; }
     }

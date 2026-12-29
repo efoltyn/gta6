@@ -172,6 +172,13 @@
      automatically"); a door a body opened on its route shuts behind it. A provider with no
      playerMay (the prison: its doors are the game) is never pushed. */
   const PLOOK = 0.75;                     // metres of stride: the body's radius and a step
+  /* THE PLAYER, AS THE HANDS BELOW KNOW A MAN: his place, his body, how he moves (what the stick asks, a leaf in
+     front of him does not stop that). drag: how much of his pace a door leaves him while his hand is on it. */
+  let dragK = 1, dragT = -1;
+  const ME = { isPlayer: true, get pos() { return CBZ.player && CBZ.player.pos; }, get char() { return CBZ.playerChar; }, get dead() { return !!(CBZ.player && CBZ.player.dead); },
+    _mv: { get vx() { return +(CBZ.player && CBZ.player.moveX) || 0; }, get vz() { return +(CBZ.player && CBZ.player.moveZ) || 0; }, set doorSlow(v) { hold(0.8); } } };
+  function hold(k) { dragK = k; dragT = (CBZ.now || 0) + 90; }
+  function drag() { return (CBZ.now || 0) < dragT ? dragK : 1; }
   let nPushed = 0;
   function playerStep() {
     const P = CBZ.player, g = CBZ.game;
@@ -179,9 +186,11 @@
     if (!P || !P.pos || P.dead || P.driving || !g || !pushOk || !GRID.size) return null;
     const mx = +P.moveX || 0, mz = +P.moveZ || 0, sp = Math.hypot(mx, mz);
     if (sp < 0.4) return null;
+    // (his hand has to be there before he is: at a jog he looks further ahead)
+    const LOOK = Math.min(1.35, PLOOK + Math.max(0, sp - 1) * 0.16);
     const hx = mx / sp, hz = mz / sp, x = P.pos.x, z = P.pos.z, y = P.pos.y || 0;
-    const gx0 = Math.floor((Math.min(x, x + hx * PLOOK) - 2) / CELL), gx1 = Math.floor((Math.max(x, x + hx * PLOOK) + 2) / CELL);
-    const gz0 = Math.floor((Math.min(z, z + hz * PLOOK) - 2) / CELL), gz1 = Math.floor((Math.max(z, z + hz * PLOOK) + 2) / CELL);
+    const gx0 = Math.floor((Math.min(x, x + hx * LOOK) - 2) / CELL), gx1 = Math.floor((Math.max(x, x + hx * LOOK) + 2) / CELL);
+    const gz0 = Math.floor((Math.min(z, z + hz * LOOK) - 2) / CELL), gz1 = Math.floor((Math.max(z, z + hz * LOOK) + 2) / CELL);
     for (let i = gx0; i <= gx1; i++) for (let j = gz0; j <= gz1; j++) {
       const a = GRID.get(i + "," + j);
       if (!a) continue;
@@ -189,11 +198,11 @@
         const c = a[q], e = c._bd;
         if (!e || typeof e.p.playerMay !== "function") continue;
         if (c.y0 != null && (y < c.y0 - 0.7 || y > c.y0 + 1.5)) continue;
-        if (!crosses(c, x, z, hx, hz, PLOOK, 0.3)) continue;
+        if (!crosses(c, x, z, hx, hz, LOOK, 0.3)) continue;
         if (isOpen(c)) continue;
         let ok = false;
         try { ok = !!e.p.playerMay(e.rec); } catch (err) { ok = false; }
-        if (!ok) { if (e.p.rattle) { try { e.p.rattle(e.rec, P); } catch (err) {} } return "deny"; }
+        if (!ok) { if (LOOK > PLOOK && !crosses(c, x, z, hx, hz, PLOOK, 0.3)) continue; if (e.p.rattle) { try { e.p.rattle(e.rec, P); } catch (err) {} } return "deny"; }
         try { e.p.set(e.rec, true, "push", P); } catch (err) {}
         if (isOpen(c)) {
           nPushed++;
@@ -248,13 +257,13 @@
     // in front of the chest, within an arm: else the hand lets go
     const yaw = ch.group.rotation.y, dx = _pq.x - p.x, dz = _pq.z - p.z;
     if (dx * Math.sin(yaw) + dz * Math.cos(yaw) < 0.14 || Math.hypot(dx, dz) > (hinge ? 0.95 : 0.72)) { K._palmL = null; return false; }
-    V.touch(actor, { point: _pq, normal: _pn, kind: "palm", sustain: true, key: key, step: false, arm: K._palmArm || undefined, look: true, lean: hinge ? 0.11 : 0 });
+    V.touch(actor.isPlayer ? CBZ.player : actor, { point: _pq, normal: _pn, kind: "palm", sustain: true, key: key, step: false, arm: K._palmArm || undefined, look: true, lean: hinge ? 0.11 : 0 });
     return true;
   }
   function walksAt(a) {
     const ch = a && a.char, P = CBZ.player && CBZ.player.pos, p = posOf(a), m = a && a._mv;
     if (!ch || !ch.group || ch.group.visible === false || !p || !P || !m || a.culled || a.ko > 0 || a.inCar || a.state === "flee" || a.state === "fight") return false;
-    if (Math.hypot(m.vx || 0, m.vz || 0) > 2.2) return false;
+    if (Math.hypot(m.vx || 0, m.vz || 0) > (a === ME ? 5.2 : 2.2)) return false;      // (whoever runs has no hand for it: it flies open before him)
     const dx = p.x - P.x, dz = p.z - P.z; return dx * dx + dz * dz < HAND2;
   }
   /* ---- HOW A LEAF MOVES ------------------------------------------------------
@@ -265,11 +274,11 @@
      slows, and the latch takes the last of it with a click. Kicked, it is at the
      wall in a sixth of a second and comes back off it.
        swing(rec, target, dt, hand, least) -> rec.t, 0 shut .. 1 open, moved on; rec.tv its speed.
-           hand: a palm has it, it is where the palm is; least: no slower than this (1/s: a man running into it)
+           hand: a palm has it, it is where the palm is (a number: how closely it keeps to it, 1/s; the player walks faster than they do); least: no slower than this (1/s: a man running into it)
        shake(rec, dt) -> rad to add to the hinge: struck and still shut, it rattles in its frame */
   function swing(d, target, dt, hand, least) {
     dt = Math.min(0.05, dt || 0.016); const t0 = d.t || 0; let v = d.tv || 0, t = t0;
-    if (hand) { t += (target - t) * Math.min(1, dt * 16); v = (t - t0) / dt; }
+    if (hand) { t += (target - t) * Math.min(1, dt * (hand === true ? 16 : hand)); v = (t - t0) / dt; }
     else if (target > t || (target >= 1 && v !== 0)) {
       if (least > 0 && v < least && t < 0.8) v = Math.min(least, v + 30 * dt);
       v += (30 * (target - t) - 7.5 * v) * dt; t += v * dt;
@@ -298,41 +307,32 @@
     const now = CBZ.now || 0; if (d._rtl && now - d._rtl < 1600) return; d._rtl = now;
     d.shakeT = 0.42; d.shakeA = 0.010;
     const leaf = hang ? hang(d) : null, me = who === CBZ.player, cm = CBZ.camera && CBZ.camera.position, far = cm ? Math.hypot(x - cm.x, z - cm.z) : 0;
-    if (leaf && d.knob && (me ? CBZ.playerChar : who && who.char)) atKnob(d, me ? { pos: CBZ.player.pos, char: CBZ.playerChar, isPlayer: true } : who, leaf, 0.45);
+    if (leaf && d.knob && (me ? CBZ.playerChar : who && who.char)) atKnob(d, me ? ME : who, leaf, 0.45);
     if (CBZ.sfx && far < 18) CBZ.sfx("switch", { dist: far, volume: 0.55 });
   }
   function shake(d, dt) {
-    if (!(d.shakeT > 0)) return 0;
-    d.shakeT -= dt || 0.016; if (d.shakeT <= 0) { d.shakeT = 0; return 0; }
-    const k = d.shakeT / 0.5; return (d.shakeA || 0.02) * k * k * Math.sin((0.5 - d.shakeT) * 62);
+    const bent = (d.open || d.t > 0.02 ? 0 : d._ajar) || 0;                  // (a latch that has been beaten on does not hold it flush any more: city/doorwork.js)
+    if (!(d.shakeT > 0)) return bent;
+    d.shakeT -= dt || 0.016; if (d.shakeT <= 0) { d.shakeT = 0; return bent; }
+    // (the way of the blow at once, and back against its stop a good deal less)
+    const k = d.shakeT / 0.5, w = Math.sin((0.5 - d.shakeT) * 46); return bent + (d.shakeA || 0.02) * k * k * (w < 0 ? w * 0.55 : w);
   }
   /* A BOOT TO THE LOCK. Doors were kicked in by a sound every second and a half
      and a man standing in front of them. He steps up, plants, and the sole goes
      to the leaf by the lock; it is then, when the sole is on it, that the door shudders, dust jumps off the
      frame, or it gives: the strike plate tears out in splinters and the leaf goes to the wall.
-       kick(who, door, spec) -> true, he is kicking. spec: leaf (mesh), x, z (the doorway), nx, nz (out of it, any side), y (floor), w,
-           gives (this one breaks it), then(gives) called at the blow */
-  function kick(who, d, q) {
-    const V = CBZ.verbs, me = who === CBZ.player || who === CBZ.playerChar || (who && who.isPlayer), p = me ? CBZ.player.pos : posOf(who), ch = me ? CBZ.playerChar : who && who.char;
-    const blow = function () { struck(d, q); if (q.then) q.then(!!q.gives); };
-    if (!V || !V.kick || !p || !ch || !ch.parts) { blow(); return false; }
-    const s = (p.x - q.x) * q.nx + (p.z - q.z) * q.nz < 0 ? -1 : 1, nx = q.nx * s, nz = q.nz * s, k = bodyK(ch), w = q.w || 0.9;
-    // by the lock, not the middle: the free edge's side of it
-    let hx = 0, hz = 0; if (q.hinge) { const lx = q.x - q.hinge.x, lz = q.z - q.hinge.z, l = Math.hypot(lx, lz) || 1; hx = lx / l * w * 0.24; hz = lz / l * w * 0.24; }
-    const at = { x: q.x + hx + nx * 0.05, y: q.y + 0.88 * k, z: q.z + hz + nz * 0.05 }, stand = { x: at.x + nx * 0.86 * k, z: at.z + nz * 0.86 * k };
-    const S = Math.hypot(p.x - stand.x, p.z - stand.z) < 1.6 ? V.kick(who, null, { kind: "kick", at: at, standAt: stand, faceYaw: Math.atan2(-nx, -nz), heavy: true, onBeat: blow }) : null;
+       kick(who, door, gives, then) -> true, he is kicking. gives: this one breaks it; then(gives) at the blow. What the
+           blow does is city/doorwork.js, the same as for anybody's. */
+  function kick(who, d, gives, then) {
+    const W = CBZ.doorwork, V = CBZ.verbs, me = who === CBZ.player || who === CBZ.playerChar || (who && who.isPlayer), p = me ? CBZ.player.pos : posOf(who), ch = me ? CBZ.playerChar : who && who.char;
+    const b = W && p ? W.before(d, p) : null; let done = false;
+    const k = ch && ch.group ? bodyK(ch) : 1, l = b && b.L, at = b ? W.spot(l, b.side, Math.max(0.16, Math.min(l.L - 0.1, l.grip.x - 0.09)), 0.88 * k, 0) : null;
+    const blow = function () { if (done) return; done = true; if (at) W.hit(d, { x: at.x, y: at.y, z: at.z, bx: -at.nx, bz: -at.nz, kind: "boot", by: who, gives: !!gives, then: then }); else if (then) then(!!gives); };
+    if (!V || !V.kick || !at || !ch || !ch.parts) { blow(); return false; }
+    const stand = { x: at.x + at.nx * 0.86 * k, z: at.z + at.nz * 0.86 * k };
+    const S = Math.hypot(p.x - stand.x, p.z - stand.z) < 1.6 ? V.kick(who, null, { kind: "kick", at: { x: at.x, y: at.y, z: at.z }, standAt: stand, faceYaw: Math.atan2(-at.nx, -at.nz), heavy: true, onBeat: blow }) : null;
     if (!S) blow();
     return !!S;
-  }
-  function struck(d, q) {
-    d.shakeT = 0.5; d.shakeA = q.gives ? 0 : 0.032;
-    const cm = CBZ.camera && CBZ.camera.position, far = cm ? Math.hypot(q.x - cm.x, q.z - cm.z) : 0;
-    if (CBZ.sfx && far < 70) { CBZ.sfx("punch", { dist: far, volume: 1, force: true }); if (q.gives) CBZ.sfx("door_close", { dist: far, volume: 1, force: true }); }
-    if (far > 45) return;
-    const D = CBZ.debris, hx = q.hinge ? q.x + (q.x - q.hinge.x) * 0.92 : q.x, hz = q.hinge ? q.z + (q.z - q.hinge.z) * 0.92 : q.z, r = function (i) { const v = Math.sin((q.x * 12.9 + q.z * 78.2 + (d.kickN = (d.kickN || 0) + 1) * 3.7 + i) * 43758.5); return v - Math.floor(v); };
-    const p = q.from, s = p ? ((p.x - q.x) * q.nx + (p.z - q.z) * q.nz < 0 ? 1 : -1) : 1;
-    if (D && D.bit && q.gives) for (let i = 0; i < 9; i++) D.bit(hx + (r(i) - 0.5) * 0.1, q.y + 0.75 + r(i + 20) * 0.6, hz + (r(i + 40) - 0.5) * 0.1, { shape: i % 3 ? "flake" : "plank", kind: "wood", color: q.steel ? 0x9a9a98 : 0xc9a676, size: 0.05 + 0.12 * r(i + 60), vel: { x: q.nx * s * (1.4 + 3 * r(i + 80)) + (r(i + 90) - 0.5) * 1.6, y: 0.5 + 1.8 * r(i + 100), z: q.nz * s * (1.4 + 3 * r(i + 80)) + (r(i + 110) - 0.5) * 1.6 } });
-    const GP = CBZ.gpuParticles; if (GP && GP.emit) GP.emit("dust", { x: hx, y: q.y + 1.1, z: hz, n: q.gives ? 5 : 2, r: 0.25, rUp: 0.7, vx: q.nx * s * 0.5, vy: -0.05, vz: q.nz * s * 0.5, vr: 0.25, life: q.gives ? 1.3 : 0.8, size: 0.1, grow: 0.45, color: 0xb9b0a2, op: q.gives ? 0.2 : 0.12, drag: 2.5, buoy: 0 });
   }
   const ARM = 0.50;                       // metres in front of him a pushing palm is
   function push(rec, who, s, leaf, ang, dt) {
@@ -343,9 +343,11 @@
     who._mv.doorSlow = 0.12;
     const k = bodyK(who.char), arm = ARM * k;
     // a latched one has a knob to turn first: his hand is on it, and the door does not move, for a quarter of a second
-    if (rec.knob && !(rec._kt > 0.26) && s < arm + 0.42 && s > 0.2) {
-      rec._kt += dt || 0.016;
-      if (atKnob(rec, who, leaf)) { nHands++; rec._palmL = null; return 0; }
+    // (who comes at the far half of it has no knob in front of him; who is still a step short of it waits for the step)
+    if (rec.knob && !(rec._kt > (who === ME ? 0.20 : 0.26)) && s < arm + 0.55 && s > 0.2) {
+      if (who === ME) hold(0.42);
+      if (atKnob(rec, who, leaf)) { rec._kt += dt || 0.016; nHands++; rec._palmL = null; return 0; }
+      if (s > arm + 0.24) { rec._palmL = null; return 0; }
       rec._kt = 1;
     }
     if (s < arm + 0.3 && palm(who, who.char, leaf, rec, (who.pos.y || 0) + 1.2 * k, "door", leaf.parent)) nHands++;
@@ -366,7 +368,8 @@
     _kn.set(far * rec.knob.x, rec.knob.y, z); leaf.localToWorld(_kn); const p = who.pos, sd = (p.x - _kn.x) * _pn.x + (p.z - _kn.z) * _pn.z < 0 ? -1 : 1;
     _pn.multiplyScalar(sd); _pq.copy(_kn).addScaledVector(_pn, 0.075);
     const yaw = who.char.group.rotation.y, dx = _pq.x - p.x, dz = _pq.z - p.z, f = dx * Math.sin(yaw) + dz * Math.cos(yaw), l = dx * Math.cos(yaw) - dz * Math.sin(yaw);
-    if (f < 0.12 || Math.hypot(dx, dz) > 0.95) return false;
+    // THE KNOB IS IN FRONT OF HIM, within his arm: never a hand that turns one in the air beside the door
+    if (f < 0.2 || Math.abs(l) > 0.52 || Math.hypot(dx, dz) > 0.92 || Math.abs(p.y + 1.0 - _pq.y) > 0.8) return false;
     V.touch(who.isPlayer ? CBZ.player : who, { point: _pq, normal: _pn, axis: _ka, kind: "handle", sustain: !once, hold: once || undefined, key: once ? "doortry" : "door", step: false, arm: l > 0 ? "l" : "r", look: true });
     return true;
   }
@@ -403,7 +406,7 @@
       const yaw = who.char.group.rotation.y, dx = _pq.x - who.pos.x, dz = _pq.z - who.pos.z, lat = dx * Math.cos(yaw) - dz * Math.sin(yaw);
       if (dx * Math.sin(yaw) + dz * Math.cos(yaw) > 0.02 && Math.hypot(dx, dz) < 0.86) {
         if (!rec._pArm) { const P = who.char.parts || {}, d2 = function (o) { o.getWorldPosition(_pe); return (_pe.x - _pq.x) * (_pe.x - _pq.x) + (_pe.z - _pq.z) * (_pe.z - _pq.z); }; hinge.getWorldPosition(_pq); rec._pArm = P.la && P.ra && d2(P.la) < d2(P.ra) ? "l" : "r"; _pq.set(E.x, ly, E.z); hinge.localToWorld(_pq); }
-        _pe.set(0, 1, 0); V.touch(who, { point: _pq, normal: _pn, axis: _pe, kind: "handle", sustain: true, key: "door", step: false, arm: rec._pArm, look: true }); nHands++; rec._palmL = rec._pe;
+        _pe.set(0, 1, 0); V.touch(who.isPlayer ? CBZ.player : who, { point: _pq, normal: _pn, axis: _pe, kind: "handle", sustain: true, key: "door", step: false, arm: rec._pArm, look: true }); nHands++; rec._palmL = rec._pe;
       } else rec._palmL = null;
     }
     const a = s >= s0 ? A0 * Math.max(0, Math.min(1, (s0 + 0.35 - s) / 0.35)) : A0 + (full - A0) * Math.max(0, Math.min(1, (s0 - s) / Math.max(0.1, s0 - s1)));
@@ -570,7 +573,7 @@
   CBZ.bodyDoors = {
     tag: tag, near: near, untag: untag, ahead: ahead, passable: passable, may: may, isOpen: isOpen,
     sync: prisonSync, tick: tick, isOfficer: isOfficer, openerNear: openerNear, prisonMay: prisonMay,
-    playerStep: playerStep, palm: palm, push: push, pull: pull, swing: swing, slide: slide, shake: shake, rattle: rattle, kick: kick, walksAt: walksAt,
+    playerStep: playerStep, palm: palm, push: push, pull: pull, swing: swing, slide: slide, shake: shake, rattle: rattle, kick: kick, walksAt: walksAt, me: ME, drag: drag,
     opened: function () { return OPENED.length; },
     stats: function () {
       const top = Array.from(REFUSED_AT.entries()).sort((a, b) => b[1] - a[1]).slice(0, 5);

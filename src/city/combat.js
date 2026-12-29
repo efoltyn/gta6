@@ -365,7 +365,7 @@
       onLand: function (res) { landCity(res, scaledDmg, tier, kind); },
       onBlocked: function (res) { blockedCity(res, scaledDmg, kind); },
       onBeat: special ? function () { landSpecial(special, scaledDmg, tier); } : null,
-      onWorld: spec && spec.shield ? function () { swingAtWorld(true); } : null,
+      onWorld: spec && spec.shield ? function () { shatter(true, 1.9); } : function (S, W) { hitWorld(S, W, heavy); },
     });
     if (!S) return null;
     if (CBZ.fpsPunchAnim && !(spec && spec.shield)) CBZ.fpsPunchAnim();   // the first-person fist runs the same beat off the rig's clock
@@ -781,37 +781,58 @@
     return true;
   }
 
-  // a swing that finds nobody can still find the world: a harvest node, a window, or car glass
-  function swingAtWorld(heavy) {
+  // a swing that finds nobody can still find the world: a harvest node, a parking meter
+  function swingAtWorld(S, heavy) {
     if (CBZ.digSwing && CBZ.digSwing()) return;                           // a spade at the foot of a wall (frontier/breach.js)
     if (CBZ.resourceHarvestSwing && CBZ.resourceHarvestSwing()) return;   // B7: tree/rock/scrap node
-    const L2 = lookDir();
-    if (CBZ.cityPunchProp && CBZ.cityPunchProp(P.pos.x, P.pos.y || 0, P.pos.z, L2.x, L2.z, 1.7, !!heavy || weaponFeel().name !== "fists")) return;   // a parking meter (props.js)
-    let hitGlass = null;
-    if (CBZ.cityShatterRay) {
-      // first punch spider-cracks a window, the next blows it out; a heavy goes straight through
-      // back: 0.45 lets a punch land reliably even when standing flush against glass!
-      hitGlass = CBZ.cityShatterRay(P.pos.x, (P.pos.y || 0) + 1.5, P.pos.z, L2.x, 0, L2.z, heavy ? 3.0 : 2.7, !!heavy, { directPlayer: true, back: 0.45 });
+    if (!S.wall) meter(heavy, 1.7);
+  }
+  function meter(heavy, reach) {
+    const L2 = lookDir(); return !!(CBZ.cityPunchProp && CBZ.cityPunchProp(P.pos.x, P.pos.y || 0, P.pos.z, L2.x, L2.z, reach, !!heavy || weaponFeel().name !== "fists"));   // (props.js)
+  }
+  // first punch spider-cracks a window, the next blows it out; a heavy goes straight through
+  function shatter(heavy, reach) {
+    const L2 = lookDir();                                                 // (back: he may stand flush against it)
+    if (CBZ.cityShatterRay && CBZ.cityShatterRay(P.pos.x, (P.pos.y || 0) + 1.4, P.pos.z, L2.x, 0, L2.z, reach, !!heavy, { directPlayer: true, back: 0.45 })) return true;
+    const cg = CBZ.carGlassMeleeRay && CBZ.carGlass && CBZ.carGlass.hit ? CBZ.carGlassMeleeRay(P.pos.x, (P.pos.y || 0) + 1.35, P.pos.z, L2.x, -0.15, L2.z, reach + 0.3) : null;
+    if (!cg) return false;
+    const res = CBZ.carGlass.hit(cg.car, {
+      pane: cg.pane, point: cg.point, normal: cg.normal, dir: cg.dir,
+      melee: true, heavy: !!heavy || weaponFeel().name !== "fists", dist: cg.t, directPlayer: true,
+    });
+    if (res && !res.alreadyBroken && CBZ.cityPoliceUnitHit) {
+      try { CBZ.cityPoliceUnitHit(cg.car, "shot", 2.5); } catch (e) {}
     }
-    if (!hitGlass && CBZ.carGlassMeleeRay && CBZ.carGlass && CBZ.carGlass.hit) {
-      const cg = CBZ.carGlassMeleeRay(P.pos.x, (P.pos.y || 0) + 1.35, P.pos.z, L2.x, -0.15, L2.z, heavy ? 2.8 : 2.4);
-      if (cg) {
-        const res = CBZ.carGlass.hit(cg.car, {
-          pane: cg.pane, point: cg.point, normal: cg.normal, dir: cg.dir,
-          melee: true, heavy: !!(heavy || weaponFeel().name !== "fist"), dist: cg.t, directPlayer: true,
-        });
-        if (res && !res.alreadyBroken && CBZ.cityPoliceUnitHit) {
-          try { CBZ.cityPoliceUnitHit(cg.car, "shot", 2.5); } catch (e) {}
-        }
-      }
+    return true;
+  }
+  /* THE FIST IS THERE NOW, AND IT IS NOT A MAN (systems/verbs_strike.js meetWall: which face it met, and where). A
+     window used to break when the button went down, nearly three metres away. */
+  function hitWorld(S, W, heavy) {
+    if (g.mode !== "city") return;
+    if (W.door && CBZ.doorwork) {
+      CBZ.doorwork.hit(W.door, { x: W.x, y: W.y, z: W.z, bx: -W.nx, bz: -W.nz, kind: S.kick ? "boot" : weaponFeel().name === "fists" ? "fist" : "tool", power: heavy ? 1.5 : 1, by: P });
+      return;
     }
+    if (meter(heavy, 1.5) || shatter(heavy, W.dist + 0.35)) return;
+    if (CBZ.sfx) CBZ.sfx(W.kind === "car" || W.kind === "machine" ? "metal_hit" : "punch", { volume: heavy ? 0.5 : 0.34 });
+    const GP = CBZ.gpuParticles; if (GP && GP.emit && W.kind === "wall") GP.emit("dust", { x: W.x + W.nx * 0.03, y: W.y, z: W.z + W.nz * 0.03, n: heavy ? 3 : 1, r: 0.04, vx: W.nx * 0.5, vy: -0.05, vz: W.nz * 0.5, vr: 0.2, life: 0.6, size: 0.05, grow: 0.25, color: 0xb9b0a2, op: 0.14, drag: 2.5, buoy: 0 });
+  }
+  /* A SHUT DOOR AND NOBODY BEFORE IT: he raps on it, left and right, and the third is his boot. (A heavy one is the
+     boot at once.) Doors that are not leaves on hinges, a hatch, a gate: their owners' own kick. */
+  let doorN = 0, doorT = -1e9;
+  function atDoor(heavy) {
+    if (aimTarget(2.1, 0.3) || !CBZ.doorStrike) return null;
+    const d = CBZ.doorAhead ? CBZ.doorAhead() : null; if (!d) return CBZ.doorStrike() ? "done" : null;
+    doorN = (CBZ.now || 0) - doorT < 1700 ? doorN % 3 + 1 : 1; doorT = CBZ.now || 0;
+    if (heavy || doorN === 3) { if (CBZ.doorStrike(true)) { doorN = 0; combo = 0; comboT = 0; return "done"; } }
+    return doorN === 1 ? "jab" : "cross";
   }
 
   // ---- LIGHT attack: chains jab → cross → hook (3rd = finisher) -----------
   /* THE SHIELD'S BLOWS (systems/melee.js picks which). No finisher and no kneeling on a man behind one: a door,
      whoever is before it, or the glass there. */
   function bash(spec) {
-    if (!aimTarget(2.4, 0.3) && CBZ.doorStrike?.()) return true;
+    if (!aimTarget(2.4, 0.3) && CBZ.doorStrike?.(true)) return true;
     markFighting(); combo = 0; comboT = 0;
     const base = 16 * (spec.kind === "shieldCharge" || spec.kind === "shieldDrop" ? 1.7 : spec.heavy ? 1.6 : spec.kind === "shieldEdge" ? 1.25 : 1.0);
     if (!swing(spec.kind, spec.heavy ? "heavy" : "light", Math.round(base), spec)) return false;
@@ -827,19 +848,20 @@
       if (isDown(fin)) { if (groundPound(fin)) return true; }
       else if (doFinisher(fin)) return true;
     }
-    if (!aimTarget(2.1, 0.3)) { if (CBZ.doorStrike?.()) return true; const c = corpseTarget(1.9); if (c) { corpseSwing(c, false); return true; } }
+    const door = atDoor(false); if (door === "done") return true;
+    if (!door && !aimTarget(2.1, 0.3)) { const c = corpseTarget(1.9); if (c) { corpseSwing(c, false); return true; } }
     markFighting();
-    const next = (comboT > 0 && combo < 3) ? combo + 1 : 1;
+    const next = door ? 1 : (comboT > 0 && combo < 3) ? combo + 1 : 1;
     const finisher = next >= 3;
     const near = finisher ? aimTarget(0.85, 0.5) : null;
-    const kind = spec && spec.kind ? spec.kind : finisher ? (near && weaponFeel().name !== "blade" ? "headbutt" : "hook") : KINDS[(next - 1) % 3];
+    const kind = door && weaponFeel().name !== "blade" ? door : spec && spec.kind ? spec.kind : finisher ? (near && weaponFeel().name !== "blade" ? "headbutt" : "hook") : KINDS[(next - 1) % 3];
     const base = it() ? it().dmg : 16;
     const dmg = finisher ? Math.round(base * 1.9) : Math.round(base * (1 + (next - 1) * 0.18));
     const S = swing(kind, finisher ? "finisher" : "light", dmg, spec);
     if (!S) return false;
     combo = next; comboT = COMBO_WINDOW;
     spend(finisher ? 8 : 4);
-    if (!S.aimT) swingAtWorld(false);
+    if (!S.aimT) swingAtWorld(S, false);
     return true;
   }
 
@@ -854,14 +876,15 @@
       if (isDown(fin)) { if (groundPound(fin, "gnpElbow")) return true; }
       else if (doFinisher(fin)) return true;
     }
-    if (!aimTarget(2.1, 0.3)) { if (CBZ.doorStrike?.()) return true; const c = corpseTarget(1.9); if (c) { corpseSwing(c, true); return true; } }
+    const door = atDoor(true); if (door === "done") return true;
+    if (!door && !aimTarget(2.1, 0.3)) { const c = corpseTarget(1.9); if (c) { corpseSwing(c, true); return true; } }
     markFighting();
     combo = 0; comboT = 0;
     const base = it() ? it().dmg : 16;
     const S = swing(spec && spec.kind ? spec.kind : "overhand", "heavy", Math.round(base * 2.4), spec);
     if (!S) return false;
     spend(14);
-    if (!S.aimT) swingAtWorld(true);
+    if (!S.aimT) swingAtWorld(S, true);
     return true;
   }
 

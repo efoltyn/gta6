@@ -443,6 +443,8 @@
        short step back so the arm has room to go out. */
     let aim0 = tgt || null;
     if (!aim0 && opts.candidates) { _pk0.Ba = Ba; _pk0.kind = kind; _pk0.att = att; aim0 = pickAim(_pk0, opts); _pk0.Ba = _pk0.att = null; }
+    // (the man on the other side of a shut door is not who it lands on)
+    if (aim0 && !tgt && Ba.isPlayer && Ba.pos && !isShield(kind)) { const q = bod(aim0), tq = q && q.pos, a = Ba.pos; if (tq && walled(a.x, (a.y || 0) + 1.2, a.z, tq.x, (tq.y || 0) + 1.2, tq.z)) aim0 = null; }
     let backD = 0;
     if (aim0 && opts.lunge !== false && Ba.pos && !opts.standAt) {
       const Bt0 = bod(aim0), tp0 = opts.aimAt || (Bt0 && Bt0.pos), ap0 = Ba.pos;
@@ -479,7 +481,7 @@
     S.dur = MP.durOf(kind, S.heavy) * (1 + 0.25 * gas + 0.09 * vary) * (opts.speed ? 1 / opts.speed : 1);
     S.power = clamp01((opts.power != null ? opts.power : (POWER[kind] || 0.6) + (S.heavy ? 0.18 : 0)) * (1 - 0.35 * gas));
     S.t = 0; S.p = 0; S.landed = false; S.whiffed = false; S.aimLocked = false; S.hasAim = false; S.beat = false;
-    S.lastPT = -1; S.stall = 0; S.walled = false; S.turn = 0; S.faceYaw = null; S.pvOk = false; S._hd = 0; S._hOn = false;
+    S.wall = null; S.lastPT = -1; S.stall = 0; S.walled = false; S.turn = 0; S.faceYaw = null; S.pvOk = false; S._hd = 0; S._hOn = false;
     S.rng = opts.rng || Math.random;
     // opts.aimErr (m): how far off the line this hand throws (a novice ~0.1,
     // a pro ~0.02); lateral and vertical, fixed for the blow
@@ -606,10 +608,70 @@
         S.lunge.D = D; S.lunge.dx = lx / l; S.lunge.dz = lz / l; S.lunge.last = 0;
         fs.world = true; fs.wx = lx / l * D / scaleOf(ch); fs.wz = lz / l * D / scaleOf(ch); if (kick) ch.kickT = S.dur + stepT * 0.8;
       }
-    }
+    } else if (!T && !opts.onBeat && ch && Ba.pos && (opts.onWorld || Ba.isPlayer) && !isShield(kind) && S.level !== "ground" && S.level !== "floor") meetWall(S, MP);
     live.push(S);
     return S;
   };
+  /* ---- WHAT IT RUNS INTO WHEN NOBODY IS THERE ----------------------------------
+     Owner: "I can punch and my arm goes thru the door glitchy". A blow at nobody had no end: the arm went out its
+     whole length into whatever stood in front of him, a door, a wall, a shop window, up to the elbow. It is looked at
+     once, when the blow begins, along the way he will be facing: the nearest solid face within his step and his
+     reach. He takes the step that puts it at the end of his arm (in, or back when he stands against it); the
+     knuckles, the sole or the head of what he holds go to that face and not further; there they stop, and
+     whoever owns the thing is told (opts.onWorld(S, wall)). In first person the same place stops the fist
+     (systems/fpsmode.js asks V.wallOf).
+     wall: { x, y, z, nx, ny, nz, dist, kind "door" "wall" "glass" "car" "machine", door, ref } */
+  const TO_WALL = { jab: 1.09, cross: 1.10, bodyStraight: 1.0, body: 0.90, hook: 0.88, overhand: 1.10, upper: 0.76, elbow: 0.70, headbutt: 0.55, stab: 1.0, front: 1.02, round: 0.95, low: 0.92, knee: 0.48 };
+  const _wo = new THREE.Vector3(), _wd = new THREE.Vector3();
+  function solidAhead(x, y, z, dx, dz, far) {
+    let h = null; const D = CBZ.doorwork ? CBZ.doorwork.ray(x, y, z, dx, 0, dz, far) : null;
+    if (D) h = { x: D.x, y: D.y, z: D.z, nx: D.nx, ny: 0, nz: D.nz, dist: D.t, kind: "door", door: D.d, ref: null };
+    const near = function (px, py, pz, n, t, kind, ref) {
+      const den = -(n.x * dx + n.z * dz); if (den < 0.34 || n.y > 0.6 || t > far) return;
+      // (the box a shut street door keeps the doorway with stands four times as thick as the door)
+      if (h && t > h.dist - (h.kind === "door" ? 0.34 : 0.002)) return; h = { x: px, y: py, z: pz, nx: n.x, ny: n.y, nz: n.z, dist: t, kind: kind, door: null, ref: ref || null };
+    };
+    _wo.set(x, y, z); _wd.set(dx, 0, dz);
+    const I = CBZ.heldItem; let s = null; if (I && I.surface) try { s = I.surface(_wo, _wd, far); } catch (e) { s = null; }
+    // (what is drawn there, when it is no more than a hand behind the box the wall is walked into)
+    if (s && s.kind !== "car" && s.kind !== "machine" && CBZ.surfaceHit) { const q = CBZ.surfaceHit(x, y, z, dx, 0, dz, Math.min(far, s.dist + 0.25), true); if (q && q.normal && q.distance > s.dist && -(q.normal.x * dx + q.normal.z * dz) > 0.34) s = { kind: "wall", point: q.point, normal: q.normal, dist: q.distance }; }
+    if (s) near(s.point.x, s.point.y, s.point.z, s.normal, s.dist, s.kind === "ground" ? "wall" : s.kind, s.ref);
+    else if (!I && CBZ.rayColliders) try { if (CBZ.rayColliders(x, y, z, dx * far, 0, dz * far, 1, _wHit, _wOpts)) near(_wHit.x, _wHit.y, _wHit.z, { x: _wHit.nx, y: _wHit.ny, z: _wHit.nz }, _wHit.t * far, "wall"); } catch (e) { /* no grid */ }
+    const G = CBZ.cityShatterRay && CBZ.cityShatterRay(x, y, z, dx, 0, dz, far, false, { dry: true }); if (G && (!h || h.kind !== "door")) { if (h && G.dist <= h.dist + 0.1) h = null; near(x + dx * G.dist, y, z + dz * G.dist, { x: G.nx, y: 0, z: G.nz }, G.dist, "glass", G.pane); }
+    return h;
+  }
+  function meetWall(S, MP) {
+    const ch = S.Ba.ch, ap = S.Ba.pos, o = S.opts, k = scaleOf(ch) / 0.7, yaw = S.faceYaw != null ? S.faceYaw : S.Ba.yaw(), dx = Math.sin(yaw), dz = Math.cos(yaw), arm = S.wrow && S.wrow.len > 0 ? S.wrow.len * 0.75 : 0;
+    const own = S.Ba.isPlayer && ch === CBZ.playerChar && CBZ.fpsActive && CBZ.fpsActive(), want = ((TO_WALL[S.kind] || 0.62) + (own && !S.kick ? -0.08 : 0)) * k + arm;
+    const y = (ap.y || 0) + k * (S.kick ? (S.kind === "low" ? 0.42 : 0.86) : S.level === "body" ? 1.08 : 1.32);
+    const W = solidAhead(ap.x, y, ap.z, dx, dz, want + (o.lunge === false ? 0.06 : 0.5)); if (!W) return;
+    S.wall = W; S.wp = 9; S.wd = 0; W.arm = arm;
+    const D = o.lunge === false ? 0 : W.dist - want, back = D < 0, L = back ? Math.min(-D, 0.5) : D, sx = back ? -dx : dx, sz = back ? -dz : dz;
+    if (L > 0.05 && !(back && walled(ap.x, (ap.y || 0) + 0.6, ap.z, ap.x + sx * (L + 0.36), (ap.y || 0) + 0.6, ap.z + sz * (L + 0.36)))) {
+      const stepT = S.kick ? 0.22 + 0.3 * L : S.dur * 0.42, lead = MP.leadSide(ch) === "l", fs = MP.startStep(ch, 0, (back ? -L : L) / scaleOf(ch), stepT, lead === back ? "R" : "L");
+      S.lunge.D = L; S.lunge.dx = sx; S.lunge.dz = sz; S.lunge.last = 0; fs.world = true; fs.wx = sx * L / scaleOf(ch); fs.wz = sz * L / scaleOf(ch); if (S.kick) ch.kickT = S.dur + stepT * 0.8;
+    }
+    if (S.kick) { if (S.kind !== "knee") { S.aim.set(W.x - dx * 0.024 * k, W.y - 0.057 * k, W.z - dz * 0.024 * k); ch.kickAim = S.aim; } }
+    else if (!arm) { S.aim.set(W.x - dx * 0.016 * k, W.y, W.z - dz * 0.016 * k); ch.punchAim = S.aim; }
+  }
+  // every frame till it is there: how far the knuckles, the sole, the blade's head are from that face
+  function wallContact(S, ch, MP, beatP) {
+    const W = S.wall, p = S.p, drv = S.kick ? (MP.kickDrive ? MP.kickDrive(p) : 1) : MP.drive(p), arm = !!S.wrow && !S.kick && S.arm !== "l";
+    const at = arm && CBZ.carry && CBZ.carry.along(ch, S.wrow.len, _v) ? 1 : (MP.strikePoint(ch, S.kind, S.arm, _v), 0);
+    let pen = (_v.x - W.x) * W.nx + (_v.y - W.y) * W.ny + (_v.z - W.z) * W.nz;
+    if (arm && !at && S.wrow.len > 0) pen -= S.wrow.len;
+    if (drv < 0.2 && p < beatP || pen > 0.012 && p < beatP) { S.wp = pen; S.wd = drv; return; }
+    if (pen > 0.2) { S.wall = null; return; }                          // (he turned away from it: it never got there)
+    // at the beat the arm is out and the aim is the face of it; before the beat the drive at which it touched is solved from the two frames
+    const d = p >= beatP ? 1 : pen < 0 && S.wp > 0 && S.wp < 8 && drv > S.wd + 1e-4 ? S.wd + (drv - S.wd) * S.wp / (S.wp - pen) : drv;
+    S.landed = true;
+    if (S.kick) { ch.kickLandP = p; ch._mKLandE = d; } else { ch.punchLandP = p; ch._mLandD = d; if (at && MP.meet) MP.meet(ch, d); }
+    ch.freezeT = Math.max(ch.freezeT || 0, S.heavy || S.kick ? 0.055 : 0.034);
+    W.x = _v.x - W.nx * pen; W.y = _v.y - W.ny * pen; W.z = _v.z - W.nz * pen;
+    if (S.Ba.isPlayer && ch === CBZ.playerChar) { if (!S.kick && CBZ.fpsPunchLanded) CBZ.fpsPunchLanded(S.kind, S.heavy); if (CBZ.shake) CBZ.shake(S.heavy ? 0.16 : 0.07); }
+    if (S.opts.onWorld) S.opts.onWorld(S, W); else if (CBZ.sfx && S.Ba.isPlayer) CBZ.sfx(W.kind === "car" ? "metal_hit" : "punch", { volume: 0.4 });
+  }
+  V.wallOf = function (a) { const S = strikeOf(a); return S && S.wall || null; };
   // a kick is a strike with the leg: opts.kind "kick" (front) | "roundKick" | "lowKick" | "knee"
   V.kick = function (att, tgt, opts) {
     const o = opts || EMPTY;
@@ -648,7 +710,7 @@
     if (ch) { if (S.kick) ch.kickAim = null; else ch.punchAim = null; }
     const i = live.indexOf(S);
     if (i >= 0) live.splice(i, 1);
-    S.att = S.tgt = S.aimT = S.Ba = S.opts = null;
+    S.att = S.tgt = S.aimT = S.Ba = S.opts = S.wall = null;
     S.res.target = S.res.attacker = null;
     if (pool.length < MAX) pool.push(S);
     void quiet;
@@ -983,6 +1045,7 @@
   }
   function whiff(S) {
     if (S.whiffed || S.landed) return;
+    if (S.wall && S.p < 0.6) return;                                    // (nobody, but it does not go past: there is a wall there)
     S.whiffed = true;
     const res = S.res;
     res.landed = false; res.blocked = false; res.zone = null; res.reaction = "none";
@@ -1193,6 +1256,7 @@
       if (ch && !riglessMark(S)) contact(S, ch, MP);
       else if (p >= beatP) virtualContact(S);
     }
+    if (S.wall && !S.landed && !S.whiffed && ch) { wallContact(S, ch, MP, beatP); if (!S.on) return; }
     if (!S.landed && !S.whiffed && p > pHi) whiff(S);
     if (clockT <= 0 || p >= 1) finish(S);
   }
@@ -2619,4 +2683,13 @@
   V.strikeClock = function () { return clock; };
 
   if (CBZ.onUpdate) CBZ.onUpdate(86, update);
+  /* THE FRAME IN WHICH IT LANDS. At a thing that does not give (a door, a wall) the limb must be seen out to its
+     whole length against it. It starts back the moment after, and on a slower screen one step of the clock went over
+     that moment: the fist was never nearer than a hand. The step that would pass it ends on it. Before physics (10)
+     animates the player. */
+  if (CBZ.onUpdate) CBZ.onUpdate(9.95, function (dt) {
+    const S = strikeOf(CBZ.player), ch = S && S.Ba && S.Ba.ch, MP = CBZ.meleePoses; if (!ch || !MP || !(S.wall || S.opts && S.opts.at) || S.landed && S.wall) return;
+    const T = S.kick ? "kickT" : "punchT", rem = (S.kick ? ch.kickDur * (1 - MP.kickImpactP) : ch.punchDur * (1 - MP.BEAT.impact)) - 1e-7;
+    if (ch[T] > rem) ch[T] = Math.max(ch[T], rem + (CBZ.feelDt != null ? CBZ.feelDt : dt));
+  });
 })();

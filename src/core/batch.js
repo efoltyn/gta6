@@ -552,17 +552,17 @@
       if (Z) {
         noteCut(Z, holder, i0, n); if (Z === attr) sendRun(attr, i0, n);
         if (permanent) holder._stash = PERM_HIDDEN;
-        if (geo && geo._cbzStands && CBZ.standChanged) CBZ.standChanged(geo);
+        if (geo && CBZ.standChanged) CBZ.standChanged(geo);
         return true;
       }
     } else if (holder._stash === CUT) {
       const H = dropCut(attr, holder) ? attr : dropCut(attr._cbzQ, holder) ? attr._cbzQ : null;
       holder._stash = holder._stashQ = null;
-      if (geo && geo._cbzStands && CBZ.standChanged) CBZ.standChanged(geo);
+      if (geo && CBZ.standChanged) CBZ.standChanged(geo);
       if (H === attr && attr.array) sendRun(attr, i0, n, attr.array.subarray(i0, i0 + n));
       return true;
     }
-    if (geo && geo._cbzStands && CBZ.standChanged) CBZ.standChanged(geo);      // (its corners stand on a sheet of the packer's too, core/drawpack.js)
+    if (geo && CBZ.standChanged) CBZ.standChanged(geo);      // (its corners stand on a sheet of the packer's too, core/drawpack.js)
     const Q = !attr.array && attr._cbzQ;
     if (Q) {
       if (hidden) {
@@ -1230,7 +1230,7 @@
   function idxWrite(g, i0, vals) {
     const ix = g && g.index;
     if (!ix) return false;
-    if (g._cbzStands && CBZ.standChanged) CBZ.standChanged(g);
+    if (CBZ.standChanged) CBZ.standChanged(g);
     const own = ix._cbzPkIndex ? ix._cbzPkArr : ix.array;      // (a phone's divided mesh keeps its index in JS: core/drawpack.js)
     if (own) {
       if (i0 + vals.length > own.length) return false;

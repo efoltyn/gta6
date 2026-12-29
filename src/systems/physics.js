@@ -4547,7 +4547,7 @@
       (CBZ.vitals ? CBZ.vitals.speedMul(player) : 1) * (CBZ.gait && CBZ.playerChar ? CBZ.gait.loadMul(CBZ.playerChar) : 1) * (player._smoke > 0.1 ? 1 - 0.38 * Math.min(1, player._smoke) : 1) * (player._snowDrag || 1);            // (_snowDrag: over the knees in a drift, systems/blizzard.js) groggy, bled, a shot leg, wrapping a wound (systems/vitals.js)
     const moveSpeed = (player.prone ? T.walkSpeed * PRONE_SPEED
       : player.crouch ? T.crouchSpeed
-      : (player.sprint ? baseSprintSpeed() : cruiseSpeed())) * footSpeed() * woundScale * hitSlow;
+      : (player.sprint ? baseSprintSpeed() : cruiseSpeed())) * footSpeed() * woundScale * hitSlow * (CBZ.bodyDoors ? CBZ.bodyDoors.drag() : 1);      // (his hand is on a door: systems/bodydoors.js push)
     let desX = 0, desZ = 0;
     if (len > 0) { mx /= len; mz /= len; }
     if (sliding) {
