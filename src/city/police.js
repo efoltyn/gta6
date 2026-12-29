@@ -4515,6 +4515,17 @@
       // ---- HANDS ON THE PLAYER (systems/arrest.js's take: the cuffs, the
       // escort): the verb has his body; the beat must not walk him off it
       if (c._arresting) { c.sees = true; c.curTarget = null; c.npcTarget = null; c.speed = 0; c.rage = null; continue; }
+      // ---- COME FOR WHO RULES (city/insiders.js): the court's officers go where city/errand.js sends them, at its pace, up the
+      // steps and in at the door. The beat had their legs, and they walked up and down before the house
+      if (c._insider && c.controlled && !c.rage) {
+        c.sees = false; c.curTarget = null; c.npcTarget = null;
+        if (CBZ.boardingHolds && CBZ.boardingHolds(c)) { c.speed = 0; continue; }
+        const o = c.moveOrder, L = !o && c.path && c.path.length ? c.path : null, q = o || (c.state === "idle" ? null : L ? L[0] : c._errandTo), d = q ? Math.hypot(q.x - c.pos.x, q.z - c.pos.z) : 0;
+        if (q && d > (o ? 0.3 : 0.5)) { stepTo(c, q.x - c.pos.x, q.z - c.pos.z, o ? o.speed : c._errandTo && c._errandTo.run ? 3.4 : 1.8, dt, true); }
+        else { c.speed = 0; animChar(c.char, 0, dt); }
+        if (L && d < 1.2) L.shift();
+        continue;
+      }
       // ---- TAKING SOMEBODY IN (city/custody.js): the cuffs, the pat-down, the
       // walk to the unit. Custody walks and animates him until it hands him back
       // His own detail can also take him into custody. Leave him free

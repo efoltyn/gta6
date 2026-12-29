@@ -43,7 +43,7 @@
   const wire = function (t) { if (CBZ.phoneNotify) safe(function () { CBZ.phoneNotify({ app: "news", from: "City Desk", text: t }); }); };
   const money = function (n) { return "$" + Math.round(n).toLocaleString("en-US"); };
   const say = function (p, t, s) { if (!p || p.dead || !t) return false; const f = F(); s = s || Math.max(2.4, 1.2 + t.length * 0.05); if (f && f.speak) return !!f.speak(p, t, s); return !!(CBZ.speech && CBZ.speech.say && safe(function () { return CBZ.speech.say(p, t, { secs: s, ear: 30, force: true }); })); };
-  const gone = function (p) { return !p || p.dead || p._gone || p.collected || (CBZ.cityPeds && CBZ.cityPeds.indexOf(p) < 0 && !p._dormant); };
+  const gone = function (p) { return !p || p.dead || p._gone || p.collected || (CBZ.cityPeds && CBZ.cityPeds.indexOf(p) < 0 && !p._dormant && !(CBZ.cityCops && CBZ.cityCops.indexOf(p) >= 0)); };
   const inHand = function (p) { return !!(p && (p.restraint || p._custody || p.hostage || CBZ.custody && CBZ.custody.holds && CBZ.custody.holds(p))); };
   const fit = function (p) { return !gone(p) && !(p.ko > 0) && !p.surrender && !inHand(p); };
   const near = function (a, b) { return hyp(a.x - b.x, a.z - b.z); };
