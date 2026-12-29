@@ -511,7 +511,7 @@
     }
     const cols = [];
     // local AABB collider, y relative to the station ground
-    function solid(x0, x1, z0, z1, y0, y1, noCam) { cols.push({ a: aabbW(x0, x1, z0, z1), y0: oy + y0, y1: oy + y1, noCam: !!noCam }); }
+    function solid(x0, x1, z0, z1, y0, y1, noCam, kind, how) { cols.push({ a: aabbW(x0, x1, z0, z1), y0: oy + y0, y1: oy + y1, noCam: !!noCam, kind: kind, how: how }); }
     // THE WALK SURFACES REGISTER THEMSELVES. The forecourt, the pump islands and
     // the store floor are drawn ABOVE the ground the station stands on (deck,
     // deck + 0.18, deck + rise). They used to be reported only to an optional
@@ -593,7 +593,7 @@
       cy("solid", x, y + 0.5, z, 0.085, 0.085, 1.0, C.bollard, 10);
       cy("solid", x, y + 0.78, z, 0.088, 0.088, 0.1, C.band, 10);
       cy("solid", x, y + 1.02, z, 0.06, 0.085, 0.05, C.bollard, 10);
-      solid(x - 0.1, x + 0.1, z - 0.1, z + 0.1, 0, y + 1.05, true);
+      solid(x - 0.1, x + 0.1, z - 0.1, z + 0.1, 0, y + 1.05, true, "bollard");
     }
 
     // ---- FORECOURT SLAB: textured top, concrete skirt, side curbs ---------
@@ -685,7 +685,8 @@
       bx("pumps", ix, IY + 1.1 + 0.425, dz, 0.66, 0.85, 1.36, C.head);
       bx("pumps", ix, IY + DH - 0.02, dz, 0.7, 0.08, 1.4, C.stripe);
       bx("pumps", ix, IY + 0.04, dz, 0.7, 0.08, 1.4, C.black);                      // plinth
-      solid(ix - 0.35, ix + 0.35, dz - 0.7, dz + 0.7, 0, IY + DH);
+      // (driven over, it is off its plinth and its fuel comes up after it)
+      const rec = pumpRecs[k]; solid(ix - 0.35, ix + 0.35, dz - 0.7, dz + 0.7, 0, IY + DH, false, "pump", { arm: 0.9, tall: 2, done: function () { if (CBZ.fuelHazards && rec.station) CBZ.fuelHazards.puncturePump(rec.station, rec, {}); } });
       for (let si = 0; si < 2; si++) {
         const sd = si ? 1 : -1;
         if (late()) yield 0;
@@ -1037,6 +1038,7 @@
     if (colliders) cols.forEach(function (c) {
       const rec = { minX: c.a.x0, maxX: c.a.x1, minZ: c.a.z0, maxZ: c.a.z1, ref: ref, y0: c.y0, y1: c.y1 };
       if (c.noCam) rec.noCam = true;
+      if (c.kind && CBZ.standing) CBZ.standing.mark(rec, c.kind, c.how);
       colliders.push(rec);
     });
     if (pads.length) {
@@ -1067,6 +1069,7 @@
       door: { x: dW[0], z: dW[1], nx: -sn, nz: -cs },
       vendor: { x: vW[0], z: vW[1], face: Math.atan2(-cs, sn) },
     };
+    for (const p of pumpRecs) p.station = stationRec;
     list.push(stationRec);
     // THE SHOP FLOOR, for a caller that stocks it (city/storegoods.js
     // CBZ.storeGoodsStation) and keeps a safe behind the counter (city/bank.js

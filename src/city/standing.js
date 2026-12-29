@@ -414,5 +414,7 @@
     }
   }
   ST.busy = () => jobs.length + (run ? 1 : 0); ST.work = step;
+  // another run, another town: nothing of the old one is still falling
+  ST.clear = function () { for (const F of bodies) if (F.m && F.m.parent) F.m.parent.remove(F.m); bodies.length = jobs.length = holes.length = 0; run = null; };
   if (CBZ.onAlways) CBZ.onAlways(7.79, function (dt) { if (run || jobs.length) step(false); if (bodies.length) stepFalls(Math.min(dt, 0.05)); if (holes.length) cutHoles(dt); });
 })();

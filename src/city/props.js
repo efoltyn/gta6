@@ -2025,7 +2025,7 @@
     shootables = [];
     carKnockables.length = 0;
     breakables = []; bgrid.clear(); cookQ.length = 0;
-    knocks.length = 0; geysers.length = 0; falls.length = 0;
+    knocks.length = 0; geysers.length = 0; if (ST) ST.clear();
     for (let i = drops.length - 1; i >= 0; i--) { drops[i].s.visible = false; dropPool.push(drops[i].s); }
     drops.length = 0;
     // ---- THE ROAD STOPS BULLETS: one invisible raycast plane just above the

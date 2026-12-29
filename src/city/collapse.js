@@ -4444,8 +4444,8 @@
     if (!CBZ.crashPhys.wallTakes(_rw, kg, o.v, _rf, out).breaks) { if (out.part > 0.3 && !(nowT - D.wornT < 0.5)) { D.wornT = nowT; D.worn.set(D.at, Math.min(0.8, (D.worn.get(D.at) || 0) + 0.45 * out.part * out.part)); } return 0; }
     const keep = Math.max(0.15, out.keep);
     if (!S) S = structFor(bld, true, { y: at.y + 1, r: 1, direct: true }); if (!S || S.failed) return 0;
-    if (!S.ready || S.wantRefine) { S.used = nowT; S.hurry = nowT; return null; }
-    if (!S.region.all) { const y = at.y - S.gy; wantRefine(S, y, y + o.h); if (S.wantRefine) return null; }
+    if (!S.ready || S.wantRefine) { S.used = nowT; S.hurry = nowT; S.atWall = nowT; return null; }
+    if (!S.region.all) { const y = at.y - S.gy; wantRefine(S, y, y + o.h); if (S.wantRefine) { S.hurry = S.atWall = nowT; return null; } }
     swap(S); S.idle = false; S.used = nowT;
     const lp = _v3.set(at.x, at.y, at.z).applyMatrix4(S.Linv).clone(), d = new THREE.Vector3(dx, 0, dz).applyQuaternion(S.q.clone().invert());
     const ax = Math.abs(d.x) > Math.abs(d.z) ? 0 : 2, sg = d.getComponent(ax) > 0 ? -1 : 1, U = HU[ax];
@@ -6287,7 +6287,9 @@
     let L = structs;
     // a building already hit is cut first, on a bigger share of the frame
     const hot = structs.filter(function (S) { return S.gen && (S.pending.length || nowT - (S.hurry || -9) < 0.5); });
-    if (hot.length) { L = hot; if (budgetMs < HURRY_MS) budgetMs = HURRY_MS; if (!PHONE && hot.some(function (S) { return S.airT > nowT; })) budgetMs = Math.max(budgetMs, 9); }
+    if (hot.length) { L = hot; if (budgetMs < HURRY_MS) budgetMs = HURRY_MS; if (!PHONE && hot.some(function (S) { return S.airT > nowT; })) budgetMs = Math.max(budgetMs, 9);
+      // (a lorry stands at the wall until it is cut: that moment is the blow, and it is short)
+      if (hot.some(function (S) { return nowT - (S.atWall || -9) < 0.25; })) budgetMs = Math.max(budgetMs, PHONE ? 14 : 26); }
     for (const S of L) {
       if (!S.gen) continue;
       // (and its wall smokes till it opens)

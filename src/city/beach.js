@@ -438,6 +438,8 @@
       return PROF.ground(x, z) > 0 && d > BWK.d1 && !crossBump(x, d) && !(x > PLAZA.x0 && x < PLAZA.x1 && d < PLAZA.d1);
     };
 
+    // what it holds against a car, and how it goes (city/standing.js)
+    const mark = (c, kind, how) => (CBZ.standing ? CBZ.standing.mark(c, kind, how) : c), PICKET = { mat: "picket", t: 0.1, h: 1 };
     const solid = function (x0, x1, z0, z1, ref, y0, y1, extra) {
       // noBreach: these are props on a beach, not building walls — the
       // carve law (buildings.js carveHole) must never pick one to hide
@@ -602,7 +604,7 @@
         for (let k = 0; k <= np; k++) A.box(run[0] + L * k / np, T + 0.5, rz, 0.1, 1.0, 0.1, C.wood);
         A.box((run[0] + run[1]) / 2, T + 1.0, rz, L + 0.1, 0.06, 0.14, C.wood);      // cap rail
         A.box((run[0] + run[1]) / 2, T + 0.55, rz, L, 0.09, 0.04, C.wood);           // mid rail
-        solid(run[0] - 0.05, run[1] + 0.05, rz - 0.1, rz + 0.1, REF, T, T + 1.05);
+        mark(solid(run[0] - 0.05, run[1] + 0.05, rz - 0.1, rz + 0.1, REF, T, T + 1.05), PICKET);
       }
       // ---- benches on the landward edge, facing the water (real seats)
       for (const bx of [X0 + 12, X0 + 40, X0 + 100, X0 + 128, X0 + 150]) {
@@ -628,7 +630,7 @@
       }
       for (let k = 0; k < 3; k++) A.box(x, y + 0.45, z + fwd[1] * (0.12 - k * 0.12), len, 0.035, 0.09, C.wood);
       for (let k = 0; k < 2; k++) A.box(x, y + 0.6 + k * 0.14, z - fwd[1] * 0.22, len, 0.09, 0.03, C.wood);
-      solid(x - len / 2, x + len / 2, z - 0.25, z + 0.25, REF, y, y + 0.48);
+      mark(solid(x - len / 2, x + len / 2, z - 0.25, z + 0.25, REF, y, y + 0.48), "bench");
       if (CBZ.propRegisterSeat) for (const s of [-1, 1]) {
         CBZ.propRegisterSeat(x + s * len * 0.25, y, z + fwd[1] * 0.02, face, "bench", null, { cushion: 0.47, floorBelow: 0 });
       }
@@ -688,7 +690,7 @@
           const y = sandYd((run[0] + run[1]) / 2, FD) + wy;
           A.box((run[0] + run[1]) / 2, y, fz, L, 0.012, 0.012, C.steelDk);
         }
-        solid(run[0], run[1], fz - 0.08, fz + 0.08, REF, null, sandYd(run[0], FD) + 0.95);
+        mark(solid(run[0], run[1], fz - 0.08, fz + 0.08, REF, null, sandYd(run[0], FD) + 0.95), PICKET);
       }
     })();
 
@@ -1017,7 +1019,7 @@
           A.quad(r0, r1, v1, v0, cc, true, mul(cc, 0.55));                                                  // valance
         }
         A.cyl(ux, top - 0.02, uz, 0.05, 0.03, 0.12, 8, C.steel);
-        solid(x - L2 - 0.15, x + L2 + 0.4, tz - W2 - 0.18, tz + W2 + 0.18, REF, null, T + 1.1);
+        mark(solid(x - L2 - 0.15, x + L2 + 0.4, tz - W2 - 0.18, tz + W2 + 0.18, REF, null, T + 1.1), "cart", { arm: 1.4, tall: 2.6 });
         stallSpots.push({ x, z: zOf(tdz + 1.0), face: 0, floorY: T });
       }
     })();
@@ -1047,7 +1049,7 @@
         A.quad(r0, r1, v1, v0, cc, true, mul(cc, 0.5));
       }
       A.box.apply(A, P(0, 2.5, 0).concat([0.06, 0.06, 0.06, C.offWhite]));
-      solid(x - 0.08, x + 0.08, z - 0.08, z + 0.08, REF, null, null);
+      mark(solid(x - 0.08, x + 0.08, z - 0.08, z + 0.08, REF, null, null), "tent", { arm: 1.4, tall: 2.6 });
     }
     function towel(x, d, yaw, hex) {
       const ys = sandYd(x, d), z = zOf(d), c = lin(hex), c2 = h01(x, d, 0x70e) > 0.5 ? C.white : mul(c, 0.55);
@@ -1140,7 +1142,7 @@
         const pz = zOf(vd + s * 4.9);
         A.cyl(vx, ny - 0.4, pz, 0.05, 0.05, 2.95, 8, C.steel);
         A.box(vx, ny + 0.6, pz, 0.14, 1.2, 0.14, lin(0x2563b8));          // post pad
-        solid(vx - 0.1, vx + 0.1, pz - 0.1, pz + 0.1, REF, null, null);
+        mark(solid(vx - 0.1, vx + 0.1, pz - 0.1, pz + 0.1, REF, null, null), "post", { tall: 2.6 });
       }
       const zA = zOf(vd - 4.5), zB = zOf(vd + 4.5);
       A.quad([vx, nt2 - 0.07, zA], [vx, nt2 - 0.07, zB], [vx, nt2, zB], [vx, nt2, zA], C.white, true);          // top tape
@@ -1170,7 +1172,7 @@
           A.cyl(sx + s * 0.32, sy + 2.12, sz, 0.07, 0.035, 0.12, 8, C.steel);
         }
         A.box(sx, sy + 1.0, sz + 0.06, 0.08, 0.12, 0.06, C.steelDk);            // the push valve
-        solid(sx - 0.08, sx + 0.08, sz - 0.08, sz + 0.08, REF, null, null);
+        mark(solid(sx - 0.08, sx + 0.08, sz - 0.08, sz + 0.08, REF, null, null), "post", { tall: 2.4 });
         bin(gx + 2.3, 14.2);
         bin(gx + 2.3, BWK.d1 - 0.75, BWK.top);
       }
@@ -1184,7 +1186,7 @@
       A.cyl(x, y, z, 0.3, 0.27, 0.95, 12, C.binGreen);
       A.cyl(x, y + 0.95, z, 0.33, 0.33, 0.06, 12, C.binLid);
       A.cyl(x, y + 1.01, z, 0.12, 0.2, 0.06, 10, C.binLid);
-      solid(x - 0.32, x + 0.32, z - 0.32, z + 0.32, REF, null, y + 1.05);
+      mark(solid(x - 0.32, x + 0.32, z - 0.32, z + 0.32, REF, null, y + 1.05), "bin");
     }
     // the valuables: a cooler or a beach bag beside each personal camp
     lootSpots.forEach(function (sp) {

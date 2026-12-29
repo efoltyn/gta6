@@ -9385,7 +9385,7 @@
   const holds = [];
   function hold(car, hit) {
     const v = carVel(car); car._held = true; setVel(car, 0, 0, 0);
-    holds.push({ car: car, vx: v.x, vz: v.z, w: car.player ? car._yawRate || 0 : car.spin || 0, t: 0.6, hit: { count: 1, nx: hit.nx, nz: hit.nz, px: hit.px, pz: hit.pz, pen: hit.pen, f: hit.f, col: hit.col } });
+    holds.push({ car: car, vx: v.x, vz: v.z, w: car.player ? car._yawRate || 0 : car.spin || 0, t: 1.5, hit: { count: 1, nx: hit.nx, nz: hit.nz, px: hit.px, pz: hit.pz, pen: hit.pen, f: hit.f, col: hit.col } });
   }
   function stepHolds(dt) {
     for (let i = holds.length - 1; i >= 0; i--) {

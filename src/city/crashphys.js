@@ -179,7 +179,7 @@
     bin: { kN: 5, kJ: 0.3, kg: 15 }, newsbox: { kN: 9, kJ: 0.6, kg: 34 }, cone: { kN: 0.5, kJ: 0.02, kg: 3 }, aframe: { kN: 2, kJ: 0.1, kg: 9 }, patio: { kN: 4, kJ: 0.5, kg: 30 },
     bikerack: { kN: 40, kJ: 4, kg: 30 }, propane: { kN: 30, kJ: 4, kg: 120 }, bench: { kN: 32, kJ: 4, kg: 70 }, shelter: { kN: 70, kJ: 14, kg: 260 }, tent: { kN: 4, kJ: 0.6, kg: 20 },
     barrel: { kN: 8, kJ: 1, kg: 30 }, shrub: { kN: 8, kJ: 1.5, kg: 40 }, cabinet: { kN: 60, kJ: 8, kg: 140 }, transformer: { kN: 160, kJ: 40, kg: 1400 }, dumpster: { kN: 12, kJ: 6, kg: 900 },
-    crate: { kN: 9, kJ: 1, kg: 40 }, post: { kN: 45, kJ: 5, kg: 25 },
+    crate: { kN: 9, kJ: 1, kg: 40 }, post: { kN: 45, kJ: 5, kg: 25 }, pump: { kN: 110, kJ: 14, kg: 260 }, cart: { kN: 12, kJ: 1.2, kg: 160 },
   };
   // green wood at its foot: what it holds grows with the cube of the trunk, what lies on it with its square
   function trunk(r, h) { const kN = 80000 * r * r * r; return { kN: kN, kJ: 0.22 * kN, kg: 900 * Math.PI * r * r * (h > 0 ? h : 8) * 0.18, r: r, h: h || 8, tree: true }; }
