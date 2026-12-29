@@ -1317,7 +1317,8 @@
       pendingCushions.push([Math.min(s, s + dir * 2.3), Math.max(s, s + dir * 2.3), lat]);
     }
     const pendingCushions = [];
-    function addWallColliders(s0, s1, lat, hwid, h, yOff) {
+    const RAIL = { mat: "rail" }, BARRIER = { mat: "barrier" }, SCREEN = { mat: "concrete", t: 0.16 };      // (what it is, for who drives into it: city/standing.js)
+    function addWallColliders(s0, s1, lat, hwid, h, yOff, give) {
       // honest boxes on straight axis-aligned runs only (see header)
       for (const run of runs) {
         const ra = st[run.i0].s, rb = st[run.i1].s;
@@ -1332,6 +1333,7 @@
           const c = CBZ.orientedCollider
             ? CBZ.orientedCollider(cx, cz, hwid, (e - s) / 2, Math.atan2(m.tx, m.tz), y - 0.3, y + h)
             : { minX: cx - hwid, maxX: cx + hwid, minZ: cz - (e - s) / 2, maxZ: cz + (e - s) / 2, y0: y - 0.3, y1: y + h };
+          if (CBZ.standing) CBZ.standing.mark(c, give || BARRIER);
           colliders.push(c);
           colliders.push(ck);
         }
@@ -1433,11 +1435,11 @@
         C.furn.box(x, y + 0.62, z, p.tx, p.tz, 0.18, 0.3, 0.17, STEEL);
         for (let k = 0; k < 4; k++) C.furn.box(x + p.tx * end[2] * 0.19, y + 0.395 + k * 0.15, z + p.tz * end[2] * 0.19, p.tx, p.tz, 0.012, 0.075, 0.18, k & 1 ? CUSH_K : CUSH_Y);
         // the head stands a step off the rail's line: it is solid where it stands
-        if (collide) addWallColliders(Math.min(tip, tip + end[2] * 0.35), Math.max(tip, tip + end[2] * 0.35) + 0.3, l, 0.2, 0.92, 0);
+        if (collide) addWallColliders(Math.min(tip, tip + end[2] * 0.35), Math.max(tip, tip + end[2] * 0.35) + 0.3, l, 0.2, 0.92, 0, RAIL);
       }
       if (!collide) return;
-      addWallColliders(f0 - FLARE / 2, f1 + FLARE / 2, lat, 0.18, 0.82, 0);
-      addWallColliders(s0, f0 - FLARE / 2, lat + side * OUT * 0.6, 0.22, 0.82, 0); addWallColliders(f1 + FLARE / 2, s1, lat + side * OUT * 0.6, 0.22, 0.82, 0);
+      addWallColliders(f0 - FLARE / 2, f1 + FLARE / 2, lat, 0.18, 0.82, 0, RAIL);
+      addWallColliders(s0, f0 - FLARE / 2, lat + side * OUT * 0.6, 0.22, 0.82, 0, RAIL); addWallColliders(f1 + FLARE / 2, s1, lat + side * OUT * 0.6, 0.22, 0.82, 0, RAIL);
     }
     for (const side of [-1, 1]) {
       // water fill
@@ -1552,7 +1554,7 @@
                 C.furn.box(x + m.tx * ((e - s) / 2), g + 2.4, z + m.tz * ((e - s) / 2), m.tx, m.tz, 0.16, 2.4, 0.2, POST);
                 C.furn.box(x, g + 4.55, z, m.tx, m.tz, (e - s) / 2, 0.06, 0.16, CONC_D);
               }
-              addWallColliders(r[0], r[1], lat, 0.2, 4.6, -S.deckY);
+              addWallColliders(r[0], r[1], lat, 0.2, 4.6, -S.deckY, SCREEN);
             }
           }
         }
@@ -2041,13 +2043,16 @@
     const H = 6.6, half = o.span / 2;
     const pcx = o.px != null ? o.px : o.x, pcz = o.pz != null ? o.pz : o.z;   // where the panels hang
     const STEELG = col(0x8d949b), DARK = col(0x5d636a);
+    const legs = [];
     for (const s of [-1, 1]) {
       const px = o.x + rx * s * half, pz = o.z + rz * s * half;
       A.box(px, o.y0 + H / 2, pz, o.tx, o.tz, 0.22, H / 2 + 0.3, 0.22, STEELG);
       A.box(px, o.y0 + 0.3, pz, o.tx, o.tz, 0.5, 0.3, 0.5, col(0x9a9890));                  // footing
-      if (CBZ.colliders) CBZ.colliders.push(CBZ.orientedCollider ? CBZ.orientedCollider(px, pz, 0.35, 0.35, 0, o.y0 - 1, o.y0 + H + 1)
-        : { minX: px - 0.35, maxX: px + 0.35, minZ: pz - 0.35, maxZ: pz + 0.35 });
+      if (CBZ.colliders) { const c = CBZ.orientedCollider ? CBZ.orientedCollider(px, pz, 0.35, 0.35, 0, o.y0 - 1, o.y0 + H + 1)
+        : { minX: px - 0.35, maxX: px + 0.35, minZ: pz - 0.35, maxZ: pz + 0.35 }; legs.push(c); CBZ.colliders.push(c); }
     }
+    // (one leg gone and all of it comes down, across the road or along it as it was hit)
+    if (CBZ.standing) for (const c of legs) CBZ.standing.mark(c, "gantry", { mates: legs, flat: [o.tx, o.tz], tall: H + 2.5, arm: 2.5, y: o.y0 });
     // truss chords (4) + verticals/diagonals
     const L = half + 0.3;
     for (const c of [[H + 0.9, 0.45], [H + 0.9, -0.45], [H - 0.1, 0.45], [H - 0.1, -0.45]]) {
@@ -2125,8 +2130,8 @@
           // toward the centre, on +n (its left) when sg > 0
           signQuad(sg > 0 ? uvL : uvR, x - p.tx * 0.05, y0 + 2.1, z - p.tz * 0.05, -p.tx, -p.tz, 1.2, 0.5);
           signQuad(sg > 0 ? uvR : uvL, x + p.tx * 0.05, y0 + 2.1, z + p.tz * 0.05, p.tx, p.tz, 1.2, 0.5);
-          if (CBZ.colliders) CBZ.colliders.push(CBZ.orientedCollider ? CBZ.orientedCollider(x, z, 0.08, 0.08, 0, y0 - 0.5, y0 + 2.4)
-            : { minX: x - 0.08, maxX: x + 0.08, minZ: z - 0.08, maxZ: z + 0.08, y0: y0 - 0.5, y1: y0 + 2.4 });
+          if (CBZ.colliders) { const c = CBZ.orientedCollider ? CBZ.orientedCollider(x, z, 0.08, 0.08, 0, y0 - 0.5, y0 + 2.4)
+            : { minX: x - 0.08, maxX: x + 0.08, minZ: z - 0.08, maxZ: z + 0.08, y0: y0 - 0.5, y1: y0 + 2.4 }; if (CBZ.standing) CBZ.standing.mark(c, "chevron", { arm: 0.8, tall: 2.5, y: y0 }); CBZ.colliders.push(c); }
           n++;
         }
       }
@@ -2165,7 +2170,10 @@
         for (const s of [-1, 1]) A.box(x + rx * s * 0.36, y0 + 1.7, z + rz * s * 0.36, tx, tz, 0.035, 1.7, 0.035, POST);
         A.box(x - tx * 0.055, cy, z - tz * 0.055, rx, rz, W2, H2, 0.012, BACK);
         signQuad({ u0: uv.u0 + du * at, u1: uv.u0 + du * (at + 1), v0: uv.v1 - 128 / ATLAS_H, v1: uv.v1 }, x - tx * 0.075, cy, z - tz * 0.075, -tx, -tz, W2 * 2, H2 * 2);
-        if (CBZ.colliders) CBZ.colliders.push(CBZ.orientedCollider ? CBZ.orientedCollider(x, z, 0.4, 0.06, Math.atan2(rx, rz) - Math.PI / 2, y0 - 0.5, y0 + 3.6) : { minX: x - 0.4, maxX: x + 0.4, minZ: z - 0.4, maxZ: z + 0.4, y0: y0 - 0.5, y1: y0 + 3.6 });
+        if (CBZ.colliders) {
+          const c = CBZ.orientedCollider ? CBZ.orientedCollider(x, z, 0.4, 0.06, Math.atan2(rx, rz) - Math.PI / 2, y0 - 0.5, y0 + 3.6) : { minX: x - 0.4, maxX: x + 0.4, minZ: z - 0.4, maxZ: z + 0.4, y0: y0 - 0.5, y1: y0 + 3.6 };
+          if (CBZ.standing) CBZ.standing.mark(c, "sign", { arm: 0.7, tall: 3.8, y: y0 }); CBZ.colliders.push(c);
+        }
         n++;
       }
     }

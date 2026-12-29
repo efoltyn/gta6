@@ -623,17 +623,9 @@
     _bm.makeScale(0, 0, 0);
     im.setMatrixAt(li, _bm);
     im.instanceMatrix.needsUpdate = true;
-    const cs = CBZ.colliders;
-    if (cs) {
-      let hit = false;
-      for (let k = cs.length - 1; k >= 0; k--) {
-        const c = cs[k];
-        if (!c || !c.noBreach || c.ref) continue;
-        if (c.maxX - c.minX > 2 || c.maxZ - c.minZ > 2) continue;
-        const cx = (c.minX + c.maxX) / 2, cz = (c.minZ + c.maxZ) / 2;
-        if (Math.abs(cx - it.x) < 0.08 && Math.abs(cz - it.z) < 0.08) { cs.splice(k, 1); hit = true; }
-      }
-      if (hit && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    if (CBZ.queryCollidersNear && CBZ.colliderRemoveMany) {
+      const out = CBZ.queryCollidersNear(it.x, it.z, 0.5, []).filter((c) => c.noBreach && !c.ref && c.maxX - c.minX <= 2 && c.maxZ - c.minZ <= 2 && Math.abs((c.minX + c.maxX) / 2 - it.x) < 0.08 && Math.abs((c.minZ + c.maxZ) / 2 - it.z) < 0.08);
+      if (out.length) CBZ.colliderRemoveMany(out);
     }
     return true;
   };
@@ -1056,6 +1048,11 @@
     CBZ.colliders.push(c);
     _pendingColliders++;
     DK.stats.colliders++;
+    return c;
+  };
+  // the same, and what it is for who drives into it (city/standing.js)
+  DK.stand = function (kind, how, x, z, rx, rz, ref, y0, y1) {
+    const c = DK.solid(x, z, rx, rz, ref, y0, y1); if (c && CBZ.standing) CBZ.standing.mark(c, kind, how); return c;
   };
   DK.flushColliders = function () {
     if (_pendingColliders && CBZ.markCollidersDirty) CBZ.markCollidersDirty();

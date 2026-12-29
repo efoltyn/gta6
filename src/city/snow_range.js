@@ -252,7 +252,7 @@
       cC.set([mix(col.r, 0.62, white), mix(col.g, 0.68, white), mix(col.b, 0.74, white)], i * 3);
       if (L) L.bark(col, x, z, { conifer: true }); else col.setRGB(0.26, 0.21, 0.17); cB.set([col.r, col.g, col.b], i * 3);
       feet.push(x, y, z, max(1.2, r * 3.15 * 0.9), 0);
-      if (o.solid && C.colliders) C.colliders.push({ minX: x - e, maxX: x + e, minZ: z - e, maxZ: z + e, y0: 0, y1: y + h * 0.4, ref: null });
+      if (o.solid && C.colliders) { const c = { minX: x - e, maxX: x + e, minZ: z - e, maxZ: z + e, y0: 0, y1: y + h * 0.4, ref: null }; if (C.standing) C.standing.mark(c, C.standing.trunk(e * 0.5, h)); C.colliders.push(c); }
     }
     bole.instanceColor = new THREE.InstancedBufferAttribute(cB, 3); crown.instanceColor = new THREE.InstancedBufferAttribute(cC, 3); crown.customDepthMaterial = K.depthMaterial("conifer-spire") || undefined;
     for (const [I, k] of [[bole, "boles"], [crown, "crowns"]]) { I.name = name + "-" + k; I.castShadow = true; I.receiveShadow = true; I.frustumCulled = false; I.userData.sceneryScale = true; I.userData.forestBelt = name; root.add(I); }

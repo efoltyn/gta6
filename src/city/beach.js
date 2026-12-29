@@ -745,7 +745,7 @@
             CBZ.treeAabbPush(parts, t.crown, cb.min.x, cb.min.y, cb.min.z, cb.max.x, cb.max.y, cb.max.z);
             CBZ.treeRegisterTree("beach", p.y, parts);
           }
-          p.col = solid(p.x - 0.24, p.x + 0.24, p.z - 0.24, p.z + 0.24, tIM, null, null);
+          p.col = solid(p.x - 0.24, p.x + 0.24, p.z - 0.24, p.z + 0.24, tIM, null, null); if (CBZ.standing) CBZ.standing.mark(p.col, CBZ.standing.trunk(0.17, 9));
         });
         tIM.instanceMatrix.needsUpdate = cIM.instanceMatrix.needsUpdate = true;
         root.add(tIM); root.add(cIM);

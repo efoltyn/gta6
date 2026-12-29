@@ -8258,10 +8258,12 @@
     // ---- broadphase: one query covering the whole swept path + the body
     const bound = Math.sqrt(hw * hw + hl * hl);
     const qx = anchored ? (ox + ax) * 0.5 : ox, qz = anchored ? (oz + az) * 0.5 : oz;
-    CBZ.queryCollidersNear(qx, qz, bound + (anchored ? sdist * 0.5 : 0) + 0.5, _vcQuery);
+    const reach = bound + (anchored ? sdist * 0.5 : 0) + 0.5;
+    CBZ.queryCollidersNear(qx, qz, reach, _vcQuery);
     let n = 0;
     const self = car.group;
     const carSpd = Math.max(Math.abs(car.v || 0), Math.hypot(car.vx || 0, car.vz || 0));
+    if (CBZ.trunksNear && carSpd > 0.2) for (let i = 0; i < CBZ.trunksNear.length; i++) CBZ.trunksNear[i](qx, qz, reach, _vcQuery);      // (the woods, whose trees are in no list: frontier/trees.js)
     let glassSmashed = false;
     let fenceKnocked = false;
     let fenceTouched = false;
@@ -9294,48 +9296,86 @@
 
   /* A CAR AND SOMETHING THAT DOES NOT MOVE. hit = the contact collideVehicle
      found: only the speed INTO the face is the crash, the rest grinds along. */
-  const _gv = { keep: 0, a: 0, Ea: 0 };
-  const _wb = VC.box(), _pushHit = { count: 0, nx: 0, nz: 1, px: 0, pz: 0, pen: 0, f: 0, col: null };
-  function crashWall(car, hit, dt) {
-    const box = carBox(car, _rcA), A = bodyOf(car, _cbA, box), nx = -hit.nx, nz = -hit.nz, col = hit.col;
+  const _wb = VC.box(), _pushHit = { count: 0, nx: 0, nz: 1, px: 0, pz: 0, pen: 0, f: 0, col: null }, _meet = { x: 0, y: 0, z: 0, nx: 0, nz: 1, kg: 0, v: 0, E: 0, F: null, w: 0, h: 0, slip: 0, own: false, say: true, push: 0, house: true };
+  function crashWall(car, hit, dt, again) {
+    if (car._held && !again) { setVel(car, 0, 0, 0); return 0; }
+    const box = carBox(car, _rcA), A = bodyOf(car, _cbA, box), nx = -hit.nx, nz = -hit.nz, col = hit.col, ST = CBZ.standing;
     // a kerb, a block, a flower bed: it takes the wheels away and the rest goes on over it
-    const top = col && col.y1 != null ? col.y1 - (car.group ? car.group.position.y : 0) : 3, RP = rollOf(car), trip = top < RP.h;
-    A.low = trip ? CP.low(Math.max(0.05, top * 0.6), RP) : 0; A.ux = Math.cos(car.heading || 0); A.uz = -Math.sin(car.heading || 0);
-    const o = CP.contact(A, null, nx, nz, hit.px, hit.pz, 0.35, _co);
+    const top = col && col.y1 != null ? col.y1 - (car.group ? car.group.position.y : 0) : 3, RP = rollOf(car), trip = top < RP.h, d = vehicleDims(car), own = !!car.player;
+    A.low = 0; A.ux = Math.cos(car.heading || 0); A.uz = -Math.sin(car.heading || 0);
+    let o = CP.contact(A, null, nx, nz, hit.px, hit.pz, 0.35, _co);
     if (o.vn <= 0.02) return 0;
-    const C = car._crash;
+    const face = faceAt(car, nx, nz), Cr = crashOf(car), wrapped = !!col && col === Cr.post, F = steel(car, face, CP.faceOf(metalOf(car), kindFace(face), wrapped ? Cr.postD : Cr[face]));
+    /* DOES IT HOLD (city/standing.js)? A sign, a tree, a rail, somebody's wall, the front of a house: what is pressed harder than it
+       stands goes, and the car goes on with what is left of its pace. A heavy one does it at a walk. */
+    let R = null;
+    if (ST && (o.vn >= 1.6 || A.m > 5000)) {
+      const H = _meet; H.x = hit.px; H.y = car.pos.y || 0; H.z = hit.pz; H.nx = nx; H.nz = nz; H.kg = A.m; H.v = o.vn; H.E = o.E; H.F = F; H.slip = o.slip; H.own = own; H.house = o.E > 90 && !trip && o.vn > 2;
+      H.w = kindFace(face) === "side" ? Math.min(2.6, d.length || 4.6) : d.width || 1.9; H.h = d.height || 1.5;
+      R = ST.meet(col, H); if (R && R.wait) { if (again !== "last") { if (!again) hold(car, hit); return o.vn; } R = null; }
+    }
+    if (!R && trip) { A.low = CP.low(Math.max(0.05, top * 0.6), RP); o = CP.contact(A, null, nx, nz, hit.px, hit.pz, 0.35, _co); if (o.vn <= 0.02) return 0; }
     if (o.vn < 1.6) {
-      setVel(car, o.ax, o.az, o.aw); if (C) C.T = 0;
+      if (R) { setVel(car, A.vx + (o.ax - A.vx) * (1 - R.keep), A.vz + (o.az - A.vz) * (1 - R.keep), A.w); return o.vn; }
+      setVel(car, o.ax, o.az, o.aw); if (car._crash) car._crash.T = 0;
       grind(car, hit, o.slip, dt);
       return o.vn;
     }
-    const face = faceAt(car, nx, nz), Cr = crashOf(car);
     let over = 1.6, sn = 0;
     if (col) { VC.setColliderBox(_wb, col); meeting(box, _wb, nx, nz, _mt); over = _mt.over; sn = _mt.sn; }
-    const F = steel(car, face, CP.faceOf(metalOf(car), kindFace(face), col && col === Cr.post ? Cr.postD : Cr[face]));
     let w = CP.width(over, sn, 0.4), k = CP.crush(o.E, w, F, null, _ck);
     if (sn > 0.09) { w = CP.width(over, sn, k.a); k = CP.crush(o.E, w, F, null, _ck); }
     Cr.n = (Cr.n || 0) + 1; Cr.vIn = o.vn;                                                 // (the probes count these)
-    // a lamp, a signal, a street tree lets go when it is pressed harder than its foot holds (props.js lays it down, and its box goes with it)
-    const pole = col && col.post && !trip ? col.post : null, G = pole ? CP.give(CP.POST[pole.type], F, o.E, A.m, o.vn, _gv) : null;
-    if (G) { w = 0.45; k.a = G.a; k.Ea = G.Ea; o.ax += (A.vx - o.ax) * G.keep; o.az += (A.vz - o.az) * G.keep; o.aw += (A.w - o.aw) * G.keep; pole.fall(nx, nz, o.vn * G.keep); }
-    const vn = o.vn, slip = o.slip, E = pole ? 0 : o.E, ebs = CP.barrier(k.Ea, A.m), hard = ebs >= CP.HARD, own = !!car.player;
+    if (R) { if (!col || !col.give || col.give.mat) w = Math.max(w, 1.4); else w = 0.45; k.a = R.a; k.Ea = R.Ea; o.ax += (A.vx - o.ax) * R.keep; o.az += (A.vz - o.az) * R.keep; o.aw += (A.w - o.aw) * R.keep; }
+    const vn = o.vn, slip = o.slip, E = R ? 0 : o.E, ebs = CP.barrier(k.Ea, A.m), hard = ebs >= CP.HARD;
     handOver(car, o.ax, o.az, o.aw, CP.rideTime(k.a, vn));
-    share(_ba, o.ax - A.vx, o.az - A.vz, o.ax, o.az, o.aw, k.a, w, ebs, slip, { x: A.vx, z: A.vz }, G ? null : col); _ba.trip = trip;
+    share(_ba, o.ax - A.vx, o.az - A.vz, o.ax, o.az, o.aw, k.a, w, ebs, slip, { x: A.vx, z: A.vz }, R ? null : col); _ba.trip = trip && !R;
     takeHit(car, face, nx, nz, hit.px, hit.pz, top < 1 ? Math.max(0.05, top * 0.6) : CP.body(metalOf(car)).b, _ba);
-    crashShow(hit.px, hit.pz, vn, ebs, { x: hit.nx, z: hit.nz }, own, car, null, w);
+    crashShow(hit.px, hit.pz, R ? Math.min(vn, 4 + ebs * 2) : vn, ebs, { x: hit.nx, z: hit.nz }, own, car, null, w);
     // what the building makes of it is the next frames' work (impactbus.js later): the car has enough to do in this one
     const cx = box.cx, cz = box.cz, px = hit.px, pz = hit.pz, after = (name, fn) => { if (!(CBZ.impact && CBZ.impact.later && CBZ.impact.later(name, fn))) fn(); };
     if (hard) after("car.shopglass", () => crushGlass(car, cx, cz, ebs >= CP.TOTAL, nx, nz, vn));
     if (own && CBZ.cityRankEvent) CBZ.cityRankEvent("crash", { speed: ebs, hard: hard, catastrophic: ebs >= CP.TOTAL, wall: true, car: car });
-    // the wall takes the same blow: by its energy, so a loaded truck goes where a hatchback scuffs
+    // the wall that held has taken the same blow: its face shows it
     if (E > 160 && CBZ.cityDamageBuilding) after("car.wall", () => CBZ.cityDamageBuilding(px, (CBZ.floorAt ? CBZ.floorAt(px, pz) : 0) + 1.0, pz, E > 650 ? 1.4 : 0.8, { glass: false }));
-    // (a car goes into a wooden house, a loaded truck through brick: city/collapse.js ram)
-    if (E > 90 && !pole && !trip && CBZ.structure && CBZ.structure.ram) { const d = vehicleDims(car), m = A.m, y0 = car.pos.y || 0; after("car.ram", () => {
-      if (!CBZ.structure.ram(px, y0, pz, nx, nz, { mass: m, v: vn, w: +d.width || 1.9, h: +d.height || 1.5, push: 0, byPlayer: own }) && E > 650 && CBZ.cityBreach) CBZ.cityBreach(px, pz, Math.min(2.6, 1.6 + E / 3000));
-    }); }
     return vn;
   }
+  /* THE HOUSE IS BEING CUT. Whether a front gives is known at once, the hole in it takes the cutter a frame or some; the car stands
+     at the wall for these, with its pace put by, and goes on or is stopped. (Mostly it has none to wait for: `foresee`.) */
+  const holds = [];
+  function hold(car, hit) {
+    const v = carVel(car); car._held = true; setVel(car, 0, 0, 0);
+    holds.push({ car: car, vx: v.x, vz: v.z, w: car.player ? car._yawRate || 0 : car.spin || 0, t: 0.6, hit: { count: 1, nx: hit.nx, nz: hit.nz, px: hit.px, pz: hit.pz, pen: hit.pen, f: hit.f, col: hit.col } });
+  }
+  function stepHolds(dt) {
+    for (let i = holds.length - 1; i >= 0; i--) {
+      const H = holds[i], c = H.car; H.t -= dt; if (!c.group || !c.pos || c.dead) { c._held = false; holds.splice(i, 1); continue; }
+      setVel(c, H.vx, H.vz, H.w); const S = CBZ.standing; S.waits = false; crashWall(c, H.hit, dt, H.t > 0 ? "more" : "last");
+      if (S.waits && H.t > 0) { setVel(c, 0, 0, 0); continue; } c._held = false; holds.splice(i, 1);
+    }
+  }
+  // what is heavy or fast enough has the house in its way cut before it is there
+  let seeT = 0;
+  function foresee(dt) {
+    if (holds.length) stepHolds(dt); if ((seeT -= dt) > 0) return; seeT = 0.3; const P = CBZ.player, c = P && P.driving && P._vehicle, S = CBZ.structure; if (!c || !c.pos || !S || !S.aimAt || isMarineCar(c)) return;
+    const v = carVel(c), l = Math.hypot(v.x, v.z), m = carKg(c); if (l < 4 || 0.0005 * m * l * l < (m > 6000 ? 90 : 450) || m < 6000 && CBZ.deviceClass === "phone") return;
+    S.aimAt(c.pos.x, (c.pos.y || 0) + 1.2, c.pos.z, v.x / l, 0, v.z / l, 6 + l * 1.3);
+  }
+  CBZ.onUpdate(10.9, foresee);
+  // an AI's car against something: a brush glances off, a blow is a crash like yours
+  function bump(car, dt, e, mu, yaw) {
+    const hit = car._wallHit; if (!hit || !hit.count || hit.f !== _vcFrame) return null; const v = carVel(car), vn = -(v.x * hit.nx + v.z * hit.nz);
+    if (vn > 3.6 || vn > 0.6 && hit.col && hit.col.give && carKg(car) > 5000) { crashWall(car, hit, dt); return null; }
+    return wallSlide(car, e, mu, yaw);
+  }
+  // something has come down on it (a post, a tree: city/standing.js): kJ on its roof at (x, z)
+  CBZ.cityRoofHit = function (car, x, z, kJ) {
+    if (!car || car.dead && car._husk || !(kJ > 1)) return; const d = vehicleDims(car), P = CP.partsOf(car), v = Math.min(9, Math.sqrt(kJ) * 1.1);
+    P.roof = Math.min(1, P.roof + kJ / 90); if (CBZ.cityCarImpact) CBZ.cityCarImpact(car, { x: x, y: (car.group ? car.group.position.y : 0) + (d.height || 1.5), z: z }, { x: 0, y: -1, z: 0 }, 4 + v, { r: 0.8, depth: Math.min(0.45, kJ / 60) });
+    if (car._susp) { car._susp.hv -= Math.min(1.4, v * 0.2); }
+    if (CBZ.carAudio && CBZ.carAudio.crash) { const q = !car.player && CBZ.player && CBZ.player.pos; CBZ.carAudio.crash(Math.min(12, v), q ? { dist: Math.hypot(car.pos.x - q.x, car.pos.z - q.z) } : null); }
+    if (car.player && CBZ.shake) CBZ.shake(Math.min(1, 0.2 + kJ / 40)); if (CBZ.carDents) CBZ.carDents.show(car);
+  };
   // scraping along it: sparks, a screech, a line down the paint
   function grind(car, hit, along, dt) {
     if (along < 5 || !(dt > 0)) return;
@@ -11037,7 +11077,7 @@
 
     const pushed = collideVehicle(car);
     if (pushed > 0.02) {
-      const slide = wallSlide(car, 0.08, 0.35, 0.14);
+      const slide = bump(car, dt, 0.08, 0.35, 0.14);
       if (slide) {
         const hx = Math.sin(car.heading), hz = Math.cos(car.heading);
         car.v = slide.vx * hx + slide.vz * hz;
@@ -12828,7 +12868,7 @@
            it — the old version scaled speed by push DEPTH, so a 5 cm rub cost
            10% and a deep square hit could keep 25%. */
         if (pushedAI > 0.01) {
-          const slide = wallSlide(c, 0.1, 0.3, 0);
+          const slide = bump(c, dt, 0.1, 0.3, 0);
           if (slide && slide.vn > 0) {
             const hx = Math.sin(c.heading || 0), hz = Math.cos(c.heading || 0);
             c.v = Math.max(0, slide.vx * hx + slide.vz * hz);

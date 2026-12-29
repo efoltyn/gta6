@@ -188,7 +188,7 @@ if(smoothstep(0.16,0.44,side)<fract(sin(dot(floor(vMapUv*vec2(46.0,110.0)),vec2(
     for(const a of cells.values()){
       const m=new THREE.InstancedMesh(geo,MAT,a.length);
       a.forEach((p,i)=>{const s=C.hash01?C.hash01(p.x,p.z,0x51):.5;q.position.set(p.x,p.y-(LOW[kind]?.04:.02*p.h+.15),p.z);q.rotation.set((s-.5)*(kind==="palm"?.16:.05),s*6.28,(s*7%1-.5)*.05);q.scale.set(p.h*wide*(.86+.3*(s*3%1)),p.h,p.h*wide*(.86+.3*(s*3%1)));q.updateMatrix();m.setMatrixAt(i,q.matrix);const t=p.tint==null?1:p.tint;m.setColorAt(i,c.setRGB(t,t,t));});
-      m.name=name;if(!LOW[kind]){STAND.push(hold(m));if(DOWN.size)a.forEach((p,i)=>{const D=DOWN.get(spot(p.x,p.z));if(D){m.getMatrixAt(i,TM);m.setMatrixAt(i,lie(TM,D));}});}
+      m.name=name;m.userData.tree=kind;if(!LOW[kind]){STAND.push(hold(m));if(DOWN.size)a.forEach((p,i)=>{const D=DOWN.get(spot(p.x,p.z));if(D){m.getMatrixAt(i,TM);m.setMatrixAt(i,lie(TM,D));}});}
       out.push(m);m.computeBoundingSphere();m.castShadow=!LOW[kind]&&C.deviceClass!=="phone"&&name!=="Frontier wood"&&!/far$/.test(name);root.add(m);
     }
     return out;
@@ -213,6 +213,7 @@ if(smoothstep(0.16,0.44,side)<fract(sin(dot(floor(vMapUv*vec2(46.0,110.0)),vec2(
         const oX=o.radial?dx||.01:o.dx,oZ=o.radial?dz:o.dz,l=Math.hypot(oX,oZ)||1,g=F.height?(F.height(x+oX/l*h*.7,z+oZ/l*h*.7)-F.height(x,z))/(h*.7):0;      // (radial: a blast, away from it)
         // (over the way the thing went, down to the slope that is there; its limbs keep it a hand off the ground)
         DOWN.set(key,D={ax:oZ/l,az:-oX/l,a:0,end:Math.max(.9,Math.min(1.95,Math.PI/2-.09-Math.atan(g)))});FALLS.push({x,z,h,D,w:.35+Math.min(1.6,(o.v||10)*.02),near:far?null:[m,i,m.matrixWorld&&new THREE.Matrix4().fromArray(e,j)],far:null,looked:false});n++;
+        for(const L of TILES.values())for(const t of L)if(Math.abs((t.minX+t.maxX)/2-x)<.05&&Math.abs((t.minZ+t.maxZ)/2-z)<.05)t.gone=true;
         if(C.colliders&&C.queryCollidersNear)for(const c of C.queryCollidersNear(x,z,.5,[]))if(c.noCam&&Math.abs((c.minX+c.maxX)/2-x)<.05&&Math.abs((c.minZ+c.maxZ)/2-z)<.05&&C.colliderRemove)C.colliderRemove(c);
         if(C.debris&&C.debris.chips)try{C.debris.chips(x,y+Math.min(3,h*.2),z,{kind:"wood",color:0x6b5136,count:7,power:1,dir:{x:oX/l,y:.5,z:oZ/l},spread:.9,dust:false});}catch(e){}
         if(C.sfxAt)try{C.sfxAt("crash",x,z,{volume:.5,pitch:.6});}catch(e){}
@@ -229,6 +230,35 @@ if(smoothstep(0.16,0.44,side)<fract(sin(dot(floor(vMapUv*vec2(46.0,110.0)),vec2(
       for(const q of [f.near,done?f.far:null])if(q&&q[0].count>q[1]&&q[0].instanceMatrix.array.length>=q[0].count*16){q[0].setMatrixAt(q[1],lie(TM.copy(q[2]),D));put(q[0],q[1]);}
       if(done)FALLS.splice(k,1);}
   });
+  /* A CAR IN THE WOODS. Nobody walks into the trees out there, so they have no boxes in the world's list: ten thousand of them,
+     for nobody. What drives asks for those it is about to reach (city/vehicles.js, CBZ.trunksNear), forty metres of country at a time,
+     made of the very instances that stand there and kept till the woods are laid anew. */
+  const BOLE={fir:.0165,firSnow:.0165,apple:.028,palm:.022,cypress:.014,lime:.018,oak:.026,oakGold:.026,juniper:.026,dead:.03},TILE=40,TILES=new Map();let laid=-1;
+  const felled=(x,z)=>({fall:(dx,dz,v)=>strike({x,z,r:.4,low:-1e4,top:1e4,dx,dz,v,most:1})});
+  function tile(i,j){
+    const L=[],x0=i*TILE,z0=j*TILE,seen=new Set(),cx=x0+TILE/2,cz=z0+TILE/2;
+    for(const w of STAND){
+      const m=w.deref();if(!m||!m.count||!m.instanceMatrix.array||m.instanceMatrix.array.length<m.count*16)continue;const s=m.boundingSphere;if(!s||Math.abs(s.center.x-cx)>s.radius+TILE||Math.abs(s.center.z-cz)>s.radius+TILE)continue;
+      const e=m.instanceMatrix.array,b=BOLE[m.userData.tree]||.02;
+      for(let k=0;k<m.count;k++){
+        const q=k*16,x=e[q+12],z=e[q+14];if(x<x0||x>=x0+TILE||z<z0||z>=z0+TILE)continue;const id=spot(x,z);if(seen.has(id)||DOWN.has(id))continue;seen.add(id);
+        const h=Math.hypot(e[q+4],e[q+5],e[q+6]),r=b*h,y=e[q+13];if(!(h>1.5))continue;
+        const c={minX:x-r,maxX:x+r,minZ:z-r,maxZ:z+r,y0:y-1,y1:y+h*.7,noCam:true,give:C.standing.trunk(r,h),how:null};c.how={fall:(dx,dz,v)=>{c.gone=true;strike({x,z,r:.4,low:-1e4,top:1e4,dx,dz,v,most:1});}};L.push(c);
+      }
+    }
+    return L;
+  }
+  // (one that has a box in the list is met there)
+  const boxed=c=>{const x=(c.minX+c.maxX)/2,z=(c.minZ+c.maxZ)/2;for(const k of C.queryCollidersNear(x,z,.4,NEARBY))if(k.how&&Math.abs((k.minX+k.maxX)/2-x)<.06&&Math.abs((k.minZ+k.maxZ)/2-z)<.06)return true;return false;},NEARBY=[];
+  function trunksNear(x,z,r,out){
+    if(!C.standing)return;if(laid!==STAND.length||TILES.size>48){TILES.clear();laid=STAND.length;}
+    const a=Math.floor((x-r)/TILE),b=Math.floor((x+r)/TILE),c=Math.floor((z-r)/TILE),d=Math.floor((z+r)/TILE);
+    for(let i=a;i<=b;i++)for(let j=c;j<=d;j++){
+      const k=i*100003+j;let L=TILES.get(k);if(!L)TILES.set(k,L=tile(i,j));
+      for(let n=0;n<L.length;n++){const t=L[n];if(t.gone||t.maxX<x-r||t.minX>x+r||t.maxZ<z-r||t.minZ>z+r)continue;if(t.boxed==null)t.boxed=boxed(t);if(!t.boxed)out.push(t);}
+    }
+  }
+  (C.trunksNear||(C.trunksNear=[])).push(trunksNear);
   F.treesDown=()=>({down:DOWN.size,falling:FALLS.length,cells:STAND.length});
   /* THE WOOD ON THE RANGE. The mountain was grass, then rock, with a fir here and there. Where the land is painted as wood from
      afar (land.js woodOf, the one formula) firs stand: near ones whole, and from SWAP on their pictures, a
@@ -274,7 +304,7 @@ if(smoothstep(0.16,0.44,side)<fract(sin(dot(floor(vMapUv*vec2(46.0,110.0)),vec2(
   F.treesForSteps=function*(root,i){
     const P=yield*points(i);if(!P)return 0;const {W,pts,rare}=P,T=TOWNS.find(t=>t.i===i&&TALL[W.kind]),opt=T?{far:false,near:T.near=[]}:null;
     // (a trunk you walk into, where people walk)
-    if(C.colliders&&!LOW[W.kind])for(const p of pts)if(W.rows||F.townReach(i,p.x,p.z)<70){const r=W.rows?.2:.22;C.colliders.push({minX:p.x-r,maxX:p.x+r,minZ:p.z-r,maxZ:p.z+r,y0:W.rows?0:p.y,y1:W.rows?p.h*.5:p.y+p.h*.7,noCam:true});}
+    if(C.colliders&&!LOW[W.kind])for(const p of pts)if(W.rows||F.townReach(i,p.x,p.z)<70){const r=W.rows?.2:.22;C.colliders.push({minX:p.x-r,maxX:p.x+r,minZ:p.z-r,maxZ:p.z+r,y0:W.rows?0:p.y,y1:W.rows?p.h*.5:p.y+p.h*.7,noCam:true,give:C.standing?C.standing.trunk((BOLE[W.kind]||.02)*p.h,p.h):null,how:felled(p.x,p.z)});}
     if(rare.length)F.grow(root,W.rare.kind,rare,opt);
     return F.grow(root,W.kind,pts,opt)+rare.length;
   };

@@ -965,13 +965,15 @@
         const t = trees[i];
         // the spruce bole's base is 0.76 m, the mature bole's 0.82 m
         const r = (coniferTrunkInst && t.conifer ? 0.76 : 0.82) * t.sc;
-        CBZ.colliders.push({ minX: t.x - r, maxX: t.x + r, minZ: t.z - r, maxZ: t.z + r, y0: 0, y1: t.h, noCam: true });
+        // (its bole narrows from the ground: what a bumper meets is half as thick as the foot of it)
+        const c = { minX: t.x - r, maxX: t.x + r, minZ: t.z - r, maxZ: t.z + r, y0: 0, y1: t.h, noCam: true }; if (CBZ.standing) CBZ.standing.mark(c, CBZ.standing.trunk(r * 0.5, t.h)); CBZ.colliders.push(c);
         placed++;
       }
       for (let i = 0; i < RN; i++) {
         const t = roundTrees[i];
         const r = t.tr * 0.38 + 0.05;
-        CBZ.colliders.push({ minX: t.x - r, maxX: t.x + r, minZ: t.z - r, maxZ: t.z + r, y0: 0, y1: t.h, noCam: true });
+        // (its bole narrows from the ground: what a bumper meets is half as thick as the foot of it)
+        const c = { minX: t.x - r, maxX: t.x + r, minZ: t.z - r, maxZ: t.z + r, y0: 0, y1: t.h, noCam: true }; if (CBZ.standing) CBZ.standing.mark(c, CBZ.standing.trunk(r * 0.5, t.h)); CBZ.colliders.push(c);
         placed++;
       }
     } else {

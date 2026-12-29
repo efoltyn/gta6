@@ -4420,33 +4420,31 @@
     }
   }
 
-  /* A MACHINE THROUGH A WALL. `at` where its nose is on the building, (dx, dz)
-     the way it goes, o = { w, h, mass t, v m/s }. Its own outline goes out of
-     whatever stands within a stride of the nose: the wall, then the
-     partitions and the furniture as it comes to them. Returns the share of
-     its speed it keeps, 0 when the wall holds it, null while the building is
-     still being cut (the wall holds till then). */
-  const PUNCH = { timber: 28, adobe: 60, brick: 110, masonry: 110, stone: 190, concrete: 210, steel: 170, glassbox: 70 };     // kJ per m2 of wall driven out
-  /* How much of what a machine meets is wall: before a shop's window it is a sill and a sheet of glass. (0.1 .. 1) */
-  function solidShare(S, at, dx, dz, wide, h) {
-    const lp = _v3.set(at.x, at.y, at.z).applyMatrix4(S.Linv), lx = lp.x, ly = lp.y, lz = lp.z, d = new THREE.Vector3(dx, 0, dz).applyQuaternion(S.q.clone().invert());
-    const X = Math.abs(d.x) > Math.abs(d.z), f = X ? (d.x < 0 ? 3 : 2) : (d.z < 0 ? 1 : 0), u = X ? lz : lx; if (Math.abs((X ? lx : lz) - facePlane(S, f)) > 1.6) return 1;
-    let open = 0; for (const q of S.D.openings || []) if (q && q.s === f) open += Math.max(0, Math.min(q.t1, u + wide) - Math.max(q.t0, u - wide)) * Math.max(0, Math.min(q.y1, ly + h) - Math.max(q.y0, ly));
-    return Math.max(0.1, 1 - open / (2 * wide * h));
+  /* A MACHINE THROUGH A WALL. `at` where its nose is on the building, (dx, dz) the way it goes, o = { w, h, mass t, v m/s,
+     push: kJ a tonne its engine adds while it goes through (none said: 4, a tank's), F: the face it folds (city/crashphys.js; none:
+     a hull), E: kJ, if its movement is not all of it, out: filled with what the law said }. Whether the wall holds is
+     city/crashphys.js wallTakes, by what it is built of and how much of it is window, asked BEFORE anything is cut; a wall that
+     held has lost something, and the next blow there finds it weaker. Its own outline goes out of whatever stands within a stride
+     of the nose: the wall, then the partitions and the furniture as it comes to them. Returns the share of its speed it keeps,
+     0 when the wall holds it, null while the building is still being cut (ask again next frame). */
+  const _rw = { mat: "", h: 0, w: 0, left: 1, open: 0 }, _rf = { w: 0, h: 0, F: null, E: 0 }, _ro = {};
+  function meets(bld, at, dx, dz, wide, h) {
+    let D = bld._ramD; if (!D || D.grp !== bld.group) { D = norm(bld); if (!D) return null; try { bld._ramD = D; } catch (e) {} D.mat = C.profile(D).material; D.worn = new Map(); }
+    D.grp.updateWorldMatrix(true, false); const e = D.grp.matrixWorld.elements, a = Math.atan2(e[8], e[0]), c = Math.cos(a), n = Math.sin(a), X0 = at.x - D.ox, Z0 = at.z - D.oz;
+    const lx = X0 * c - Z0 * n, lz = X0 * n + Z0 * c, ly = at.y - D.gy, ex = dx * c - dz * n, ez = dx * n + dz * c, X = Math.abs(ex) > Math.abs(ez), u = X ? lz : lx, w = X ? lx : lz, H = (X ? D.w : D.d) / 2;
+    const f = Math.abs(w + H) < Math.abs(w - H) ? (X ? 2 : 0) : (X ? 3 : 1), skin = Math.abs(Math.abs(w) - H) < 1.6;
+    let open = 0; if (skin) for (const q of D.openings || []) if (q && q.s === f) open += Math.max(0, Math.min(q.t1, u + wide) - Math.max(q.t0, u - wide)) * Math.max(0, Math.min(q.y1, ly + h) - Math.max(q.y0, ly));
+    const k = (skin ? f : 9) + ":" + Math.round(u / 3) + ":" + Math.floor(ly / 3); _rw.mat = skin ? D.mat : "timber"; _rw.w = 99; _rw.h = h; _rw.open = Math.min(1, open / (2 * wide * h)); _rw.left = (skin ? 1 : 0.6) * (1 - (D.worn.get(k) || 0)); D.at = k; return D;
   }
   C.ram = function (bld, at, dx, dz, o) {
-    if (!CBZ.CONFIG.COLLAPSE_V2) return 0;
-    const wide = o.w / 2 + 0.22, E = 0.5 * o.mass * o.v * o.v;
-    const S = structFor(bld, false) || (E * 1.6 > 12 * wide ? structFor(bld, true, { y: at.y + 1, r: 1, direct: true }) : null);
-    if (!S || S.failed) return 0;
-    if (!S.ready || S.wantRefine) {
-      S.used = nowT; S.hurry = nowT;
-      // (a car hits once, a tank goes on leaning: the car's blow waits for the cut)
-      if (o.push === 0 && !S.pending.length) { S.idle = false; S.pending.push({ k: "fn", fn: function () { C.ram(bld, at, dx, dz, o); } }); }
-      return null;
-    }
-    const PU = PUNCH[S.material] * solidShare(S, at, dx, dz, wide, Math.min(1.6, o.h));
-    if (!S.swapped && E + o.mass * 6 < PU * wide * 2 * Math.min(1.2, o.h)) return 0;
+    if (!CBZ.CONFIG.COLLAPSE_V2 || !CBZ.crashPhys) return 0;
+    const wide = o.w / 2 + 0.22, kg = o.mass * 1000, out = o.out || _ro, push = o.mass * (o.push == null ? 4 : o.push), E = o.E != null ? o.E : 0.5 * o.mass * o.v * o.v + push, D = meets(bld, at, dx, dz, o.w / 2, Math.min(2.2, o.h * 0.8));
+    if (!D) return 0; _rf.w = o.w; _rf.h = Math.min(2.2, o.h * 0.8); _rf.F = o.F || null; _rf.E = E;
+    let S = structFor(bld, false); if (S && S.failed) return 0;
+    if (!CBZ.crashPhys.wallTakes(_rw, kg, o.v, _rf, out).breaks) { if (out.part > 0.3 && !(nowT - D.wornT < 0.5)) { D.wornT = nowT; D.worn.set(D.at, Math.min(0.8, (D.worn.get(D.at) || 0) + 0.45 * out.part * out.part)); } return 0; }
+    const keep = Math.max(0.15, out.keep);
+    if (!S) S = structFor(bld, true, { y: at.y + 1, r: 1, direct: true }); if (!S || S.failed) return 0;
+    if (!S.ready || S.wantRefine) { S.used = nowT; S.hurry = nowT; return null; }
     if (!S.region.all) { const y = at.y - S.gy; wantRefine(S, y, y + o.h); if (S.wantRefine) return null; }
     swap(S); S.idle = false; S.used = nowT;
     const lp = _v3.set(at.x, at.y, at.z).applyMatrix4(S.Linv).clone(), d = new THREE.Vector3(dx, 0, dz).applyQuaternion(S.q.clone().invert());
@@ -4458,8 +4456,6 @@
     const face = Math.abs(w - (ax === 0 ? -sg * -S.hw : -sg * -S.hd)) < 1.2, one = face ? wallSolid(S, ax, sg, lp.getComponent(U), H.v, wide * 0.9, top * 0.42) : null;
     const res = pierce(S, H, { flesh: !one });
     if (!res.meshes && !res.area) return 1;
-    const cost = PU * Math.max(res.area, 0.6), push = o.mass * (o.push == null ? 4 : o.push);           // (the engine goes on pushing)
-    const keep = Math.sqrt(Math.max(0, (E + push - cost) / Math.max(1, E + push)));
     const ms = res.meshes, p = { x: at.x, y: at.y + o.h * 0.5, z: at.z };
     const rv = new THREE.Vector3(dx, 0, dz).multiplyScalar(o.v * 0.6);
     if (one) work.unshift(function () { breakSolids(S, [one], p, { x: dx, y: 0.12, z: dz }, Math.min(1.8, 0.6 + o.v * 0.09), rv, Math.max(1, res.area * WT * S.m.rho), true); });
@@ -4476,7 +4472,7 @@
       try { if (CBZ.cityDustKick) CBZ.cityDustKick(at.x, at.y + 1, at.z, 1.5, dustCol(S)); if (CBZ.sfx) CBZ.sfx("collapse", { volume: 0.5, dist: camTo(S) }); } catch (e) {}
     }
     S.used = nowT;
-    return Math.max(0.35, keep);
+    return keep;
   };
   /* THE CUT AHEAD OF THE HIT: a round in the air, a gun laid on a house, a
      tank rolling at one. The building is cut in the frames before, unseen

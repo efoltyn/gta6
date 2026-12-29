@@ -182,12 +182,12 @@
     crate: { kN: 9, kJ: 1, kg: 40 }, post: { kN: 45, kJ: 5, kg: 25 },
   };
   // green wood at its foot: what it holds grows with the cube of the trunk, what lies on it with its square
-  function trunk(r, h) { const kN = 110000 * r * r * r; return { kN: kN, kJ: 0.22 * kN, kg: 900 * Math.PI * r * r * (h > 0 ? h : 8) * 0.18, r: r, h: h || 8, tree: true }; }
+  function trunk(r, h) { const kN = 80000 * r * r * r; return { kN: kN, kJ: 0.22 * kN, kg: 900 * Math.PI * r * r * (h > 0 ? h : 8) * 0.18, r: r, h: h || 8, tree: true }; }
   const WALL = {
-    timber: { kJ: 28, kN: 110, kg: 40, t0: 0.15 }, adobe: { kJ: 60, kN: 260, kg: 150, t0: 0.3 }, brick: { kJ: 110, kN: 560, kg: 200, t0: 0.22 }, masonry: { kJ: 110, kN: 560, kg: 200, t0: 0.22 },
+    timber: { kJ: 28, kN: 170, kg: 40, t0: 0.15 }, adobe: { kJ: 60, kN: 260, kg: 150, t0: 0.3 }, brick: { kJ: 110, kN: 560, kg: 200, t0: 0.22 }, masonry: { kJ: 110, kN: 560, kg: 200, t0: 0.22 },
     stone: { kJ: 190, kN: 900, kg: 420, t0: 0.3 }, concrete: { kJ: 210, kN: 1100, kg: 480, t0: 0.2 }, steel: { kJ: 170, kN: 800, kg: 60, t0: 0.1 }, glassbox: { kJ: 70, kN: 250, kg: 60, t0: 0.1 },
     // (what runs along a road or round a yard)
-    picket: { kJ: 5, kN: 16, kg: 12, t0: 0.1 }, mesh: { kJ: 7, kN: 20, kg: 5, t0: 0.1 }, hedge: { kJ: 9, kN: 18, kg: 45, t0: 1.2 }, rail: { kJ: 90, kN: 88, kg: 31, t0: 0.16 }, barrier: { kJ: 380, kN: 590, kg: 860, t0: 0.4 },
+    picket: { kJ: 5, kN: 16, kg: 12, t0: 0.1 }, mesh: { kJ: 7, kN: 20, kg: 5, t0: 0.1 }, hedge: { kJ: 9, kN: 18, kg: 45, t0: 1.2 }, rail: { kJ: 80, kN: 185, kg: 31, t0: 0.16 }, barrier: { kJ: 380, kN: 590, kg: 860, t0: 0.4 },
   };
   /* Past its last hand's breadth a car is an engine and an axle, and these press a quarter
      harder than its metal did: what still holds then is not moved by it, at any speed. */

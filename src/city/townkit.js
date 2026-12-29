@@ -522,7 +522,7 @@
     grp.name = "town-school";
     // the flag in front of it
     const fp = F.wp(-3.6, 0, z0 - 4.2);
-    if (CBZ.flags && CBZ.flags.pole) { try { CBZ.flags.pole(o.root, { x: fp.x, y: fp.y, z: fp.z, height: 8, base: true }); } catch (e) {} if (CBZ.colliders) CBZ.colliders.push({ minX: fp.x - 0.25, maxX: fp.x + 0.25, minZ: fp.z - 0.25, maxZ: fp.z + 0.25, y0: 0, y1: 8, noCam: true }); }
+    if (CBZ.flags && CBZ.flags.pole) { try { CBZ.flags.pole(o.root, { x: fp.x, y: fp.y, z: fp.z, height: 8, base: true }); } catch (e) {} if (CBZ.colliders) { const c = { minX: fp.x - 0.25, maxX: fp.x + 0.25, minZ: fp.z - 0.25, maxZ: fp.z + 0.25, y0: 0, y1: 8, noCam: true }; if (CBZ.standing) CBZ.standing.mark(c, "flagpole", { arm: 1.9, tall: 8.5, y: fp.y }); CBZ.colliders.push(c); } }
     return { group: grp, frame: F, door: F.wp(0, 0, z0 - 3.2) };
   }
 
@@ -776,7 +776,7 @@
       tIM.setMatrixAt(i, d.matrix);
       d.position.y = y + PT.seat * sc; d.updateMatrix();
       cIM[pick[i]].setMatrixAt(used[pick[i]]++, d.matrix);
-      if (CBZ.colliders) CBZ.colliders.push({ minX: t.x - 0.2 * sc, maxX: t.x + 0.2 * sc, minZ: t.z - 0.2 * sc, maxZ: t.z + 0.2 * sc, y0: 0, y1: 2.6 * sc, noCam: true });
+      if (CBZ.colliders) { const c = { minX: t.x - 0.2 * sc, maxX: t.x + 0.2 * sc, minZ: t.z - 0.2 * sc, maxZ: t.z + 0.2 * sc, y0: 0, y1: y + 2.6 * sc, noCam: true }; if (CBZ.standing) CBZ.standing.mark(c, CBZ.standing.trunk(PT.bole * sc, PT.seat * sc + PT.h * sc)); CBZ.colliders.push(c); }
     }
     for (const m of [tIM, cIM[0], cIM[1]]) {
       if (m !== tIM) m.count = used[cIM.indexOf(m)];

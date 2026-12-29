@@ -92,7 +92,7 @@
     const plate=new THREE.InstancedMesh(new THREE.BoxGeometry(.64,.64,.115),new THREE.MeshLambertMaterial({map:tex}),S.length),pole=new THREE.InstancedMesh(geo,F.vcMat?F.vcMat(false):(F._vcMat||(F._vcMat=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true}))),S.length),m=new THREE.Matrix4(),q=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),one=new THREE.Vector3(1,1,1);
     S.forEach((s,i)=>{
       const r=right(s.u),x=s.wait.x+r[0]*.7-s.u[0]*1.7,z=s.wait.z+r[1]*.7-s.u[1]*1.7,y=Math.max(0,F.height(x,z));q.setFromAxisAngle(up,s.h);pole.setMatrixAt(i,m.compose(new THREE.Vector3(x,y,z),q,one));plate.setMatrixAt(i,m.compose(new THREE.Vector3(x,y+2.5,z),q,one));
-      const k={minX:x-.08,maxX:x+.08,minZ:z-.08,maxZ:z+.08,y0:y,y1:y+2.8,ref:null};if(C.colliderAdd)C.colliderAdd(k);else C.colliders.push(k);
+      const k={minX:x-.08,maxX:x+.08,minZ:z-.08,maxZ:z+.08,y0:y,y1:y+2.8,ref:null};C.standing?.mark(k,"busstop",{arm:.5,tall:2.9});if(C.colliderAdd)C.colliderAdd(k);else C.colliders.push(k);
       if(taken.has(s.key)||towns.has(s.node)||s.node===0||!F.shelter)return;const b=s.shelter;if(![[-2.6,-1.5],[2.6,-1.5],[-2.6,1.6],[2.6,1.6],[0,0]].every(([a,e])=>clearAt(s.node,b.x+s.u[0]*a+r[0]*e,b.z+s.u[1]*a+r[1]*e,.7)))return;
       towns.add(s.node);F.shelter(A,b.x,b.z,Math.atan2(r[0],r[1]),String(name(s.node)).toUpperCase(),"COACH   "+F.coachTimes(s.key,3));});
     for(const [o,n] of [[pole,"coach poles"],[plate,"coach plates"]]){o.name=n;o.instanceMatrix.needsUpdate=true;o.computeBoundingSphere();o.frustumCulled=true;o.matrixAutoUpdate=false;A.root.add(o);}

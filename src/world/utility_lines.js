@@ -457,13 +457,15 @@
           x: x, y: y, z: z,
           rx: lean, ry: yaw + DK.h11(x, z, 0x2c72) * 0.06, rz: lean * 0.6,
           h: DK.h01(x, z, 0x2c73), att: [], used: [],
+          // (pressed over, city/standing.js: how far out things hang on it, and where its wires go)
+          how: { arm: 1.7, tall: 11, y: y, ways: [] },
         };
         poles.add(x, y, z, { ry: P.ry, rx: P.rx, rz: P.rz });
         // The collider is DERIVED from the prototype's own butt radius rather
         // than typed beside it (it was a hand-written 0.26 against a 0.205
         // pole). Same class of fix as the wires: two numbers that describe one
         // object must come from one place, or they drift.
-        DK.solid(x, z, POLE_R_BUTT + 0.01, POLE_R_BUTT + 0.01, null);
+        DK.stand("utility", P.how, x, z, POLE_R_BUTT + 0.01, POLE_R_BUTT + 0.01, null);
         P.solid = true;
         DK.claim(x, z);
         poleCount++;
@@ -541,7 +543,7 @@
           if (V2) { a.used.push(A); b.used.push(B); }
           census.spans++;
         }
-        linked[k] = true;
+        linked[k] = true; a.how.ways.push([b.x, b.z]); b.how.ways.push([a.x, a.z]);
       }
       // ---- guy wires: a dead-end pole gets one, and it LANDS ON SOMETHING --
       // The old pass guyed the first and last pole of the ARRAY (including
@@ -561,7 +563,7 @@
         const gz = a.z + gAZ * 3.4 + (r.vertical ? 0 : side * 0.7);
         if (DK.onRoad(gx, gz, 0.3)) continue;                 // never anchor in a lane
         if (DK.insideBuilding(gx, gz, 0.2)) continue;         // never anchor in a wall
-        const gy = DK.groundY(gx, gz);
+        const gy = DK.groundY(gx, gz); a.how.arm = 4;
         // local +Z is the run direction for both road orientations (yaw 0 keeps
         // +Z world +Z; yaw PI/2 maps local +X to world -Z and +Z to world +X),
         // so the guy leaves on the pole's own surface at `dir`.
@@ -599,13 +601,13 @@
       const y = DK.groundY(bx, bz);
       if (roll < 0.10 && padN < PAD_MAX) {
         pads.add(bx, y, bz, { ry: p.yaw });
-        DK.solid(bx, bz, 0.95, 0.78, null);
+        DK.stand("transformer", { arm: 0.3, tall: 1.6 }, bx, bz, 0.95, 0.78, null);
         DK.claim(bx, bz); padN++;
         return true;
       }
       if (roll > 0.78 && cabN < CAB_MAX) {
         cabs.add(bx, y, bz, { ry: p.yaw, tint: 0.9 + DK.h01(bx, bz, 0x7713) * 0.2 });
-        DK.solid(bx, bz, 0.36, 0.26, null);
+        DK.stand("cabinet", { arm: 0.2, tall: 1.4 }, bx, bz, 0.36, 0.26, null);
         DK.claim(bx, bz); cabN++;
         return true;
       }

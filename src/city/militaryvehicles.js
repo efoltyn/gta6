@@ -1690,20 +1690,23 @@
      (structural.js ram -> collapse.js): it comes through, slower, or the wall
      holds it. The house ahead, and the one the gun has been lying on for half
      a second, are cut beforehand so they open at the touch. */
+  const _meet = { x: 0, y: 0, z: 0, nx: 0, nz: 1, kg: 0, v: 0, E: null, F: null, w: 3, h: 2.6, slip: 0, own: true, push: 4 };
+  function kgOf(rec) { const V = unitOf(rec), m = V && V.def && V.def.stats && V.def.stats.mass; return m > 0 ? (m < 200 ? m * 1000 : m) : rec.kind === "tank" ? 62000 : 18000; }
   function throughWalls(rec, fx, fz, dt, throttle) {
-    const S = CBZ.structure;
-    if (!S || !S.ram) return;
+    const S = CBZ.structure, ST = CBZ.standing;
+    if (!S || !ST) return;
     const hit = rec._wallHit, sg = rec.v < 0 ? -1 : 1, dx = fx * sg, dz = fz * sg, v = Math.abs(rec.v);
     rec._ramT = (rec._ramT || 0) - dt;
-    if (hit && hit.count && v > 0.8 && -(hit.nx * dx + hit.nz * dz) > 0.45 && !(hit.col && (hit.col.post || hit.col.pushProp))) {
-      if (rec._ramT <= 0) {
-        rec._ramT = 0.09;
-        const V = unitOf(rec), m = V && V.def && V.def.stats && V.def.stats.mass, kg = m > 0 ? (m < 200 ? m * 1000 : m) : rec.kind === "tank" ? 62000 : 18000;
-        const l = (rec.footL || 7) * 0.5;
-        let k = 0;
-        try { k = S.ram(rec.pos.x + dx * l, rec.pos.y, rec.pos.z + dz * l, dx, dz, { mass: kg, v: v, w: rec.footW || 3, h: (rec.dims && rec.dims.height) || 2.6, byPlayer: true }); } catch (e) { k = 0; }
-        if (k > 0 && k < 1) { rec.v *= k; if (CBZ.shake) CBZ.shake(0.9); }
-        else if (!k) rec.v *= 0.8;                     // it holds: the hull is stopped, the engine leans on it
+    if (hit && hit.count && v > 0.15 && -(hit.nx * dx + hit.nz * dz) > 0.45) {
+      // (a post at every frame it touches one, a wall it leans on ten times a second)
+      const c = hit.col, post = c && c.give && !c.give.mat;
+      if (post || rec._ramT <= 0) {
+        if (!post) rec._ramT = 0.09;
+        const l = (rec.footL || 7) * 0.5, H = _meet;
+        H.x = post ? hit.px : rec.pos.x + dx * l; H.y = rec.pos.y; H.z = post ? hit.pz : rec.pos.z + dz * l; H.nx = dx; H.nz = dz; H.kg = kgOf(rec); H.v = v; H.w = rec.footW || 3; H.h = (rec.dims && rec.dims.height) || 2.6; H.E = null;
+        let k = null; try { k = ST.meet(c, H); } catch (e) { k = null; }
+        if (k && !k.wait) { rec.v *= k.keep; if (CBZ.shake && k.keep < 0.985) CBZ.shake(Math.min(0.9, 0.15 + (1 - k.keep) * 4)); }
+        else if (!k && !(c && c.pushProp)) rec.v *= 0.8;                     // it holds: the hull is stopped, the engine leans on it
       }
     }
     rec._cutT = (rec._cutT || 0) - dt;

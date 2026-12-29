@@ -529,7 +529,7 @@
     if (!inCity() || !CBZ.collapse || !CBZ.collapse.ram) return 0;
     const lot = lotAt(x + dx * 0.4, z + dz * 0.4, 0.9);
     if (!lot || !collapsible(lot)) return 0;
-    const k = CBZ.collapse.ram(lot.building, { x: x, y: y, z: z }, dx, dz, { w: o.w, h: o.h, mass: o.mass / 1000, v: Math.abs(o.v), push: o.push });
+    const k = CBZ.collapse.ram(lot.building, { x: x, y: y, z: z }, dx, dz, { w: o.w, h: o.h, mass: o.mass / 1000, v: Math.abs(o.v), push: o.push, F: o.F, E: o.E, out: o.out });
     if (k == null) return -1;
     if (!(k > 0) || k === 1) return k;
     const rec = recFor(lot);

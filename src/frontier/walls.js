@@ -19,6 +19,7 @@
        cover(a, b)       0..1: how much of it stands
        lines()           [{ by, to, done, L: [[x, z, ...], ...] }] for the maps
        strike(x, z, r)   -> pieces taken out
+       fell(of, x, z)    the one a box belongs to (its collider's `of`: { k, q, worn })
        near(x, z, r)     the piece one stands at (breach.js: ladders over it, holes under it)
        day()
    Kept in realm.js's book: walls { "by>to": { d, stop, hit } }
@@ -149,10 +150,14 @@
   const drop=e=>{solid(e,false);if(e.g){e.g.removeFromParent();e.g.traverse(m=>m.geometry&&m.geometry.dispose());}};
   // solid where somebody is near: a piece lies at any angle, a wall of the engine does not, so it is short ones in a row
   function solid(e,on){
-    if(!!e.cols===!!on)return;const L=C.colliders;if(!L)return;if(!on){const s=new Set(e.cols);for(let k=L.length-1;k>=0;k--)if(s.has(L[k]))L.splice(k,1);e.cols=null;C.markCollidersDirty?.();return;}
-    e.cols=[];const D=KIND[e.k];for(const q of e.S){if(q.n>=e.up||e.hit.has(q.n))continue;const l=hypot(q.u-q.x,q.v-q.z),flat=min(abs(q.u-q.x),abs(q.v-q.z))<.5,n=flat?1:Math.ceil(l/1.3),t=max(.3,D.t)/2;
-      for(let k=0;k<n;k++){const a=k/n,b=(k+1)/n,x=q.x+(q.u-q.x)*a,z=q.z+(q.v-q.z)*a,u=q.x+(q.u-q.x)*b,v=q.z+(q.v-q.z)*b;const c={minX:min(x,u)-t,maxX:max(x,u)+t,minZ:min(z,v)-t,maxZ:max(z,v)+t,y0:q.lo-1.5,y1:q.hi+D.h+.8,noCam:true,borderWall:true};L.push(c);e.cols.push(c);}}
-    C.markCollidersDirty?.();}
+    if(!!e.cols===!!on)return;const L=C.colliders;if(!L)return;if(!on){C.colliderRemoveMany(e.cols);e.cols=null;return;}
+    e.cols=[];const D=KIND[e.k];for(const q of e.S){if(q.n>=e.up||e.hit.has(q.n))continue;const l=hypot(q.u-q.x,q.v-q.z),flat=min(abs(q.u-q.x),abs(q.v-q.z))<.5,of={k:e.k,q,e,worn:0},n=flat?1:Math.ceil(l/1.3),t=max(.3,D.t)/2;
+      for(let k=0;k<n;k++){const a=k/n,b=(k+1)/n,x=q.x+(q.u-q.x)*a,z=q.z+(q.v-q.z)*a,u=q.x+(q.u-q.x)*b,v=q.z+(q.v-q.z)*b;const c={minX:min(x,u)-t,maxX:max(x,u)+t,minZ:min(z,v)-t,maxZ:max(z,v)+t,y0:q.lo-1.5,y1:q.hi+D.h+.8,noCam:true,borderWall:true,of};e.cols.push(c);}}
+    C.colliderAddMany(e.cols);}
+  // somebody has driven through the piece a box of it belongs to (city/standing.js): its boxes go at once, its picture a frame later
+  function fell(of,x,z){const e=of.e,a=e.key,q=book()&&book()[a];if(!q||e.hit.has(of.q.n))return 0;(q.hit||(q.hit=[])).push(of.q.n);e.hit.add(of.q.n);
+    if(e.cols){const out=e.cols.filter(c=>c.of===of);C.colliderRemoveMany(out);e.cols=e.cols.filter(c=>c.of!==of);}
+    touch();acc=9;if(C.cityDustKick)safe(()=>C.cityDustKick(x,F.height(x,z)+2,z,1.6));return 1;}
   let due=[],acc=0,ROOT=null;
   function look(){
     const W=book(),p=C.camera&&C.camera.position,A=C.city&&C.city.arena;if(!W||!p||!pairs())return;if(A!==ROOT){ROOT=A;for(const e of LIVE.values())drop(e);LIVE.clear();}
@@ -165,7 +170,7 @@
   function strike(x,z,r){
     const W=book();let n=0;if(!W||!GRID)return 0;for(const key in W){const [i,b]=both(key),q=W[key],S=cut(i,b),up=S.length*q.d;for(const s of S){if(s.n>=up||(q.hit||[]).includes(s.n))continue;const l=max(1,hypot(s.u-s.x,s.v-s.z)),t=max(0,min(1,((x-s.x)*(s.u-s.x)+(z-s.z)*(s.v-s.z))/l/l));if(hypot(s.x+(s.u-s.x)*t-x,s.z+(s.v-s.z)*t-z)<r){(q.hit||(q.hit=[])).push(s.n);n++;}}}
     if(n){touch();acc=9;if(C.cityDustKick)safe(()=>C.cityDustKick(x,F.height(x,z)+2,z,1.6));}return n;}
-  API._live=LIVE;API._look=look;
+  API._live=LIVE;API._look=look;API.fell=fell;
   /* the standing piece nearest to (x, z), as somebody at the foot of it sees it: { s, key, kind, by, to, d, x, z (on its middle line),
      nx, nz (towards him), t (from the middle to its face at the foot), top (what one has to get over) }, or null */
   const FACE={concrete:.72,steel:.42,log:.52};
@@ -176,6 +181,6 @@
     if(!C.FRONTIER)return;
     if(C.game&&C.game.mode!=="city")return;if(!hooked&&C.cityExplosion){hooked=1;const was=C.cityExplosion;C.cityExplosion=function(x,z,o){const v=was.apply(this,arguments),w=o&&o.power||1;if(!(o&&(o.noDamage||o.airburst))&&w>=.8&&(!(o&&o.y>0)||o.y<F.height(x,z)+13))strike(x,z,1.6+2.2*w);return v;};}
     if((acc+=dt||0)>1){acc=0;look();}
-    if(due.length){const [d,id,k,r,up,hit,by,sig]=due.shift(),e=LIVE.get(id);if(e)drop(e);const g=raise(id,k,r.S,up,hit,by,sig),n={g,k,S:r.S,up,hit,sig,cols:null};LIVE.set(id,n);solid(n,d<430);}
+    if(due.length){const [d,id,k,r,up,hit,by,sig]=due.shift(),e=LIVE.get(id);if(e)drop(e);const g=raise(id,k,r.S,up,hit,by,sig),n={g,k,S:r.S,up,hit,sig,cols:null,key:id.split(":")[0]};LIVE.set(id,n);solid(n,d<430);}
   });
 })(window.CBZ);
