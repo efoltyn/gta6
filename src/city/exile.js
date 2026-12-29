@@ -120,9 +120,11 @@
   // the nearest of everybody who is here (a friend's house is as good a place to watch from as yours)
   function eye(q) { let b = me(), d = b ? near(b, q) : 1e9; if (CBZ.netRemoteList) for (const r of safe(function () { return CBZ.netRemoteList([]); }, []) || []) { const p = r && (r.pos || r); if (p && isFinite(p.x) && near(p, q) < d) { d = near(p, q); b = p; } } return { p: b, d: d }; }
   /* who: "army" (its own), "back:<k>" (soldiers of k). o: { to: whom they put there, else the old one or their general; quick: no aeroplanes, he is not a target } */
+  const FAR = {};
   function siege(i, who, o) {
     if (guest()) return true; o = o || {}; const f = F(), r = f && f.rising, q = HOUSE(i); if (S || r && r.now || !q) return false; const e = row(i), k = who === "army" ? i : +who.slice(5), d = eye(q).d, m = mil(k) || {}, u = f && f.under && f.under.stock ? safe(function () { return f.under.stock(k); }, null) : null;
-    if (d > 340) { reckon(i, who, o); return true; }
+    // nobody is looking: the lorries still need their time. Whoever gets there before them sees them come
+    if (d > 340) { if (FAR[i]) return false; FAR[i] = 1; wire(who === "army" ? "Lorries have left the barracks in " + name(i) + "." : "A column of " + name(k) + "'s army has crossed into " + name(i) + "."); later(function () { delete FAR[i]; const h = HOUSE(i); if (h && eye(h).d <= 340 && siege(i, who, o)) return; reckon(i, who, o); }, 40); return true; }
     const inHouse = e && e.st === "held" && (function () { const p = body(i), h = TK.house(i); return p && h && near(p.pos, h) < Math.max(h.w, h.d) + 14; })(), lame = who === "army" && G.lame(i), hits = !inHouse && !lame && !o.quick;
     S = { i: i, who: who, k: k, o: o, t: 0, ph: "road", held: !!inHouse, jets: hits && (m.planes || 0) > 0 ? Math.min(phone ? 1 : 2, m.planes) : 0, rockets: hits && (u ? u.missiles : m.missiles || 0) > 0 ? 1 : 0, tanks: lame ? 0 : Math.min(phone ? 1 : 2, u ? u.tanks : (m.soldiers || 0) > 60 ? 2 : 0), f: null };
     wire(who === "army" ? "Lorries have left the barracks in " + name(i) + (S.tanks ? ", and tanks in front of them." : ".") : "A column of " + name(k) + "'s army has crossed into " + name(i) + "."); if (S.jets && holder(i) === "player") later(function () { text("The cook", "The dog is under the table and will not come out. It hears aeroplanes before we do."); }, 6); save(); return true;

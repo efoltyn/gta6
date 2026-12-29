@@ -583,8 +583,8 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/core/groundmask.js?v=war1226a+real786610"></script>
 <!-- THE SMOKE ONE STANDS IN: part of the air every surface asks (the same fog chunks: after groundmask.js, before
      anything reads them), and what makes it, drifts it and thins it. -->
-<script src="src/systems/smokeair.js?v=smoke3"></script>
-<script src="src/systems/smokebodies.js?v=real1228"></script>
+<script src="src/systems/smokeair.js?v=siege1229"></script>
+<script src="src/systems/smokebodies.js?v=siege1229"></script>
 <script src="src/systems/smokelungs.js?v=real1228"></script>
 <!-- THE LIGHT ENGINE (WebGPU only): core/clusterlights.js installs Forward+
      clustered lighting on the WebGPURenderer, so hundreds of fire / lava /
@@ -736,7 +736,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      avoidance, stuck recovery, foot-matched stride, formations). Pure math;
      every AI mover in every game steps through it. Before poses.js so the
      rig's gait phase (character.js animChar) can read CBZ.moves.phaseDelta. -->
-<script src="src/entities/moves.js?v=real1228"></script>
+<script src="src/entities/moves.js?v=siege1229"></script>
 <!-- THE FEET PLANT (entities/gait.js): cadence, stride and the planted-foot
      leg solve every human walks with; animChar calls it (after moves.js). -->
 <script src="src/entities/gait.js?v=real1228+floors1209+motion1226+marks1227+speed2"></script>
@@ -3071,7 +3071,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/lowport_harbour.js?v=real1227+lo1123+l3d3tp+gnd1209"></script>
 <!-- WHOSE GROUND IS THIS (city/borders.js): every point to one country, derived from the claims the world already makes; CBZ.countryAt / CBZ.countryList / CBZ.countryBorders for the map, the radar and every rule that cares. -->
 <script src="src/city/borders.js?v=spikes3+lands1224+sl1+career1226+speed2"></script>
-<script src="src/city/passport.js?v=doors1229"></script>
+<script src="src/city/passport.js?v=siege1229"></script>
 <!-- REAL CASINOS — order-90 dress pass over every casino lot (mainland Golden
      Ace + composed town casinos): marquee/mast exterior, felt tables with
      seats + an "[E] Sit at the table" that opens the casino floor. Loads after
@@ -3191,13 +3191,13 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/candidacy.js?v=run1229"></script>
 <script src="src/city/running.js?v=doors1229"></script>
 <!-- what two sides give each other, whoever they are: said in plain words, weighed, done (city/terms.js); laws; the line one writes it on -->
-<script src="src/city/terms_read.js?v=room1229"></script>
+<script src="src/city/terms_read.js?v=siege1229"></script>
 <script src="src/city/laws.js?v=deal1229"></script>
-<script src="src/city/terms.js?v=room1229"></script>
-<script src="src/city/sayline.js?v=room1229"></script>
+<script src="src/city/terms.js?v=siege1229"></script>
+<script src="src/city/sayline.js?v=siege1229"></script>
 <!-- who pays for a campaign, and what he rings about when you hold the chair -->
 <script src="src/city/patrons.js?v=room1229"></script>
-<script src="src/city/heldmen.js?v=room1229"></script>
+<script src="src/city/heldmen.js?v=siege1229"></script>
 <script src="src/city/civic.js?v=run1229"></script>
 <script src="src/city/statecraft.js?v=run1229+big1222+city1213"></script>
 
@@ -3321,7 +3321,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      jail's transport). AFTER govcomplex.js (reads CBZ.govComplexes); every
      other read is feature-detected and lazily retried.
      Revert with ?cfg_PRESIDENCY_V1=0. -->
-<script src="src/city/presidency.js?v=gauges1227+career1226+motion1226+command1226+speed2"></script>
+<script src="src/city/presidency.js?v=siege1229+career1226+motion1226+command1226+speed2"></script>
 <script src="src/city/politics.js?v=r49c+pop1209+city1213"></script>
 <!-- THE PRESIDENT'S WORLD (2026-09-27 rework) — no HUD strip, no mission
      list, no button console. In load order: the office (desk phone that rings
@@ -3332,7 +3332,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      the Mansion when the republic falls. Security (the detail, the gate
      checkpoint, counter-snipers, the panic protocol) lives in protection.js. -->
 <script src="src/city/desk_handset.js?v=1"></script>
-<script src="src/city/president_office.js?v=real1227c+odoor1222b+citysound1+career1226+motion1226+liftoff1+speed2"></script>
+<script src="src/city/president_office.js?v=siege1229+odoor1222b+citysound1+career1226+motion1226+liftoff1+speed2"></script>
 <script src="src/city/motorcade.js?v=visit1229+gov3+career1226"></script>
 <!-- THE PRESIDENT'S PEOPLE: the office comes staffed; Dismiss is on the
      person (or "I need your resignation" by phone) and costs news, approval,
@@ -3360,7 +3360,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      president/*.js world files itself, under ITS OWN ?v= below: bump it when
      any of them changes. -->
 <script src="src/city/president_book.js?v=office2"></script>
-<script src="src/city/president_storm.js?v=arms1227+r26a"></script>
+<script src="src/city/president_storm.js?v=siege1229+r26a"></script>
 <script src="src/city/prestunnel.js?v=thmb1223+war1222zi"></script>
 <script src="src/city/presjunta.js?v=gauges1227"></script>
 <script src="src/city/president_dock.js?v=real1227b+vp1221+career1226"></script>
@@ -3391,7 +3391,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- a street lamp lights the wall behind it: one mesh for all of them (city/lampwall.js) -->
 <script src="src/city/lampwall.js?v=real1227"></script>
 <script src="src/city/perimeter.js?v=crowds2+speed2"></script>
-<script src="src/city/president_public.js?v=doors1229+speed2+coup1229"></script>
+<script src="src/city/president_public.js?v=siege1229+speed2+coup1229"></script>
 <script src="src/city/president_show.js?v=r49c"></script>
 <!-- THE COUNTRY TURNS ON ITS PRESIDENT, AND YOU SEE IT COMING (city/dissent.js):
      unrest, an organised movement with a leader, generals meeting, troops
@@ -3408,7 +3408,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/mob.js?v=real1228+acoustic1225+turn1226+career1226+shops1226+speed2+reentry1"></script>
 <script src="src/net/netcrowd.js?v=real1227"></script>
 <!-- one set of countries for everybody in the room, and what two players agree on -->
-<script src="src/net/netnation.js?v=room1229"></script>
+<script src="src/net/netnation.js?v=siege1229"></script>
 <script src="src/net/netterms.js?v=deal1229"></script>
 <!-- THE ORDER TO FIRE ON THE CROWD (city/fireorder.js): you in uniform, a
      crowd (mob.js in Gang City; the town hall on the islands), your officer's
@@ -3619,7 +3619,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/core/loop.js?v=now1227d+hd1220+mem1220i+mem1220j+net1224+latency1226c+motion1226+cityoptics1+liftoff1"></script>
 <script src="src/frontier/world.js?v=doors1229+sea1224d&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224+jun1224+career1226+freedom1226+sand1227+liftoff1+speed2"></script>
 <script src="src/frontier/far_roads.js?v=blast1227"></script>
-<script src="src/frontier/land.js?v=real1229+sea1224d+jail4+ends1224+sl1+career1226+sand1227+speed2"></script>
+<script src="src/frontier/land.js?v=siege1229+sea1224d+jail4+ends1224+sl1+career1226+sand1227+speed2"></script>
 <script src="src/frontier/flora.js?v=real1228+marks1227"></script>
 <script src="src/frontier/trees.js?v=visit1229+brk2+jun1224+career1226+marks1227+convoy1229"></script>
 <script src="src/frontier/brush.js?v=real1228+sand1227"></script>
@@ -3680,7 +3680,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/frontier/harbour.js?v=real1227+dawn1224+sea1224e+sl1+harbor1226+gallery1"></script>
 <script src="src/frontier/marina.js?v=+sea1224e+sl1+win1226+career1226+harbor1226"></script>
 <script src="src/frontier/hulks.js?v=real1227+win1226+career1226"></script>
-<script src="src/frontier/border.js?v=rush1228+dawn1224+dawn1+win1226+career1226"></script>
+<script src="src/frontier/border.js?v=siege1229+dawn1224+dawn1+win1226+career1226"></script>
 <script src="src/frontier/resort.js?v=fake1223+win1226+career1226"></script>
 <script src="src/frontier/carlots.js?v=real1227+win1226+career1226"></script>
 <script src="src/frontier/oil.js?v=real1227+win1226+career1226"></script>
@@ -3730,7 +3730,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/frontier/fort_adar.js?v=r48c+freedom1226+command1226"></script>
 <!-- a country has fallen: its ruler led out, shot or running, soldiers of the other flag at the gate -->
 <script src="src/frontier/walls.js?v=real1229+career1226"></script>
-<script src="src/frontier/state.js?v=doors1229+career1226"></script>
+<script src="src/frontier/state.js?v=siege1229+career1226"></script>
 <!-- a ladder over a border wall, a tunnel under it (src/frontier/breach.js) -->
 <script src="src/frontier/breach.js?v=war1225f"></script>
 <!-- what a country keeps under the ground: tanks, missiles, the room the war is led from (src/frontier/under.js) -->
@@ -3744,21 +3744,21 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/frontier/life.js?v=run1229+dawn1224+air24+dawn1+stories1226+career1226+crs1226+sand1227"></script>
 <script src="src/frontier/far_bases.js?v=feet-2+air24+dawn1"></script>
 <!-- a mayor's chair, a governor's, the President's (src/frontier/chair.js): after life.js, whose mayors it asks -->
-<script src="src/frontier/chair.js?v=run1229+career1226"></script>
+<script src="src/frontier/chair.js?v=siege1229+career1226"></script>
 <!-- rifles from one country to another: what there is of them and who has it; the lorry on the road and those who want it; the job; -->
 <!-- a crowd with rifles at the ruler's door; and the gold (src/frontier/arms.js, convoy.js, gunrun.js, rising.js, goldhouse.js) -->
 <script src="src/frontier/arms.js?v=doors1229"></script>
 <script src="src/frontier/convoy.js?v=doors1229+coup1229"></script>
 <script src="src/frontier/gunrun.js?v=arms1227"></script>
-<script src="src/frontier/rising.js?v=coup1229"></script>
+<script src="src/frontier/rising.js?v=siege1229"></script>
 <!-- what they shout before his house, and why (src/frontier/outcry.js); who guards the border, and what they do with whoever walks over it (borderwatch.js) -->
 <script src="src/frontier/outcry.js?v=line1229"></script>
 <script src="src/frontier/borderwatch.js?v=line1229"></script>
 <!-- whoever sits down at the desk has the country (src/city/takeover.js) -->
-<script src="src/city/takeover.js?v=coup1229"></script>
+<script src="src/city/takeover.js?v=siege1229"></script>
 <script src="src/frontier/landings.js?v=coup1229"></script>
 <!-- the ones in his own house: a court, an officer, a guard, a minister (src/city/insiders.js); and Juniper's man on the phone -->
-<script src="src/city/insiders.js?v=coup1229"></script>
+<script src="src/city/insiders.js?v=siege1229"></script>
 <!-- who commands the army, and what he thinks of it (src/city/generals.js); where a ruler goes who was put out, and how he comes back (src/city/exile.js) -->
 <script src="src/city/generals.js?v=back1229"></script>
 <script src="src/city/exile.js?v=back1229"></script>

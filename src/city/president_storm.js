@@ -1228,6 +1228,11 @@
       for (let i = 0; i < was.length; i++) if ((was[i].dead || was[i].ko > 0) && !H.down.has(was[i])) { H.down.add(was[i]); H.fresh = H.t; H.will = Math.min(1.2, H.will + 0.025); }
     }
     if (H.scan <= 0) { H.scan = 0.25; eyes(); if (H.last) for (let k = 0; k < H.bands.length; k++) if (H.bands[k].told && now() > H.bands[k].told) { H.bands[k].told = 0; toHim(H.bands[k]); } }
+    // seen from the lawn, through a window, and nobody in the house was told: whoever is nearest to that room goes there. (page, a coup in the
+    // city: they had looked through sixteen rooms and stood about for four minutes, and that one look kept the search from ending as well)
+    if (H.last && !H.hold && H.scan > 0.2 && now() - H.last.t > 5 && H.bands.length && H.bands.every(function (b) { return /^(wait|in|lawn|to|door)$/.test(b.st) && !b.told; })) {
+      let n = null, nd = 1e9; for (let k = 0; k < H.bands.length; k++) { const l = lead(H.bands[k]); if (!l || !/^(wait|in)$/.test(H.bands[k].st)) continue; const d = hy(l.pos, H.last) + Math.abs((l.pos.y || 0) - H.last.y) * 4; if (d < nd) { nd = d; n = H.bands[k]; } } if (n) toHim(n);
+    }
     if (H.hold) tickHold(dt); else finishHim(dt);
     if (H.him.player) { tickAnswer(); askHim(); }
     for (let k = H.bands.length - 1; k >= 0; k--) tickBand(H.bands[k], dt);

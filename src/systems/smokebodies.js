@@ -64,7 +64,7 @@
     r.hx = r.hz = q.R * (0.18 + 0.82 * go) * (1 + 0.55 * old); r.hy = q.H * (0.45 + 0.55 * go) * (1 + 0.5 * old);
     q.x += W.x * W.s * 0.55 * dt * sm(0, q.tau * 6, t); q.z += W.z * W.s * 0.55 * dt * sm(0, q.tau * 6, t);
     r.x = q.x; r.z = q.z; r.y = q.gy + r.hy * (0.12 + 0.25 * old);
-    r.k = q.k * sm(0, q.tau * 0.5, t) * (0.78 * Math.exp(-t / q.T1) + 0.22 * Math.exp(-t / q.T2)) * (1 - sm(q.T2 * 2.2, q.T2 * 3, t));
+    r.k = q.k * sm(0, q.tau * 0.5, t) * ((1 - q.rest) * Math.exp(-t / q.T1) + q.rest * Math.exp(-t / q.T2)) * (1 - sm(q.T2 * 2.2, q.T2 * 3, t));
     r.edge = (q.R > 14 ? 0.5 : 0.34) + 0.6 * sm(0, q.T1 * 1.4, t); r.rag = 1.25 - 0.35 * old; r.leak = 0.12 + 0.3 * old;
     // fast at first (the front rolls), then with the wind
     drift(r, dt, W.s * 0.5, 0.35 + 1.6 * q.R * 0.12 * Math.exp(-t / q.tau)); open(r, 1.05); r.sun = 0.5; grit(q, r, t, dt);
@@ -91,7 +91,7 @@
     if (at) { const q = at.q, w = 0.5; q.x += (o.x - q.x) * w * 0.5; q.z += (o.z - q.z) * w * 0.5; q.R = Math.min(q.R * 1.7, Math.max(q.R, R) + Math.hypot(o.x - q.x, o.z - q.z) * 0.6); q.H = Math.max(q.H, H); q.k = Math.min(1.6, q.k * 1.15); at.t = Math.min(at.t, q.tau * 0.8); return at; }
     const mix = fuel ? 0.35 : 0.88, col = (i) => clamp((S[i] * (1 - mix) + D[i] * mix) * [1.14, 1.06, 0.95][i], 0, 0.6);
     const b = live("dust", dustStep, { r: col(0), g: col(1), b: col(2), grain: clamp(10.5 / R, 0.2, 1.5) });
-    b.q = { x: o.x + (o.nrm ? o.nrm.x * R * 0.45 : 0), z: o.z + (o.nrm ? o.nrm.z * R * 0.45 : 0), gy: o.gy, R: R, H: H, k: k, tau: big ? 0.35 * Math.sqrt(R0) + 0.5 : 0.28, T1: big ? 3.4 * Math.sqrt(R0) : 2.6, T2: big ? 22 * Math.sqrt(R0) : 9 };
+    b.q = { x: o.x + (o.nrm ? o.nrm.x * R * 0.45 : 0), z: o.z + (o.nrm ? o.nrm.z * R * 0.45 : 0), gy: o.gy, R: R, H: H, k: k, tau: big ? 0.35 * Math.sqrt(R0) + 0.5 : 0.28, T1: big ? 2.3 * Math.sqrt(R0) : 2.6, T2: big ? 16 * Math.sqrt(R0) : 9, rest: big ? 0.07 : 0.22 };      // (a big one: blind for a quarter of a minute, haze for a minute. A share of 0.22 over a cloud of 220 m was a night)
     return b;
   }
 
