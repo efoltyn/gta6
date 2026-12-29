@@ -33,8 +33,9 @@
     const f = F(), n = r.name; if (!n) return null; if (f) { for (let i = 1; i < f.realm.N; i++) { if (f.mayors && f.mayors[i] && f.mayors[i][0] === n) return { w: "ruler", i: i, id: f.realm.id(i) }; const l = f.rising && f.rising.leader ? safe(function () { return f.rising.leader(i); }) : null; if (l && l[0] === n) return { w: "opp", i: i, id: f.realm.id(i) }; } }
     for (const G of CBZ.cityGangs || []) if (G && G.id !== "player" && !G.wiped && (G.boss && G.boss.name === n || r.sid && G.boss && G.boss._sid === r.sid)) return { w: "boss", id: G.id };
     const run = CBZ.running && CBZ.running.now ? safe(function () { return CBZ.running.now(); }) : null; if (run && run.rivalName === n && run.i != null) return { w: "opp", i: run.i, id: run.id };
-    // a senator, a governor, whoever stood against you for the chair: known by what he is to the President (president_meet.js people)
-    const m = T.land.mine(), Pm = m && CBZ.presidentMeet, L = Pm && Pm.people ? safe(function () { return Pm.people(); }, []) : []; for (const p of L) if (/^(?:sen|gov|rival)$/.test(p.kind) && !p.role && (r.sid && p.sid === r.sid || p.name === n)) return { w: "opp", i: 0, id: m }; return null;
+    // a senator, a governor, whoever stood against you for the chair: known by what he is to the President (politics.js congress, president_meet.js people)
+    const m = T.land.mine(), Pm = m && CBZ.presidentMeet, L = (Pm && Pm.people ? safe(function () { return Pm.people(); }, []) : []).filter(function (p) { return /^(?:gov|rival)$/.test(p.kind); }), con = m && CBZ.politics && CBZ.politics.congress ? safe(function () { return CBZ.politics.congress(); }) : null;      // (whoever sits in a cell is no sitting senator any more, and is still one of theirs)
+    for (const p of L.concat(con && con.members || [])) if (r.sid && p.sid === r.sid || p.name === n) return { w: "opp", i: 0, id: m }; return null;
   }
   // yours: your own hands, your men, or the police of a place that is yours
   function yours(r) { const by = String(r.by || ""); if (by === "player" || by === "gang:player") return true; const c = T.land.mine(); if (!c) return false; return r.agency !== "gang"; }
@@ -60,7 +61,7 @@
   // his people do not need a phone
   function march(q, h) {
     const f = F(), m = T.land.mine(); if (f && f.realm.stir && q.i != null) f.realm.stir(q.i, -9); const R = m && CBZ.polity && CBZ.polity.get(m); if (R && R.approval != null) R.approval = Math.max(0, R.approval - 5);
-    if (f && f.rising && f.rising.rise && f.rising.armed && h.n >= 2 && safe(function () { return f.rising.armed(q.i); }, false)) { h.off = 1; safe(function () { f.rising.rise(q.i, "opp:" + q.i); }); } else { const U = m === q.id && CBZ.presidentPublic; if (U && U.protest) safe(function () { U.protest(18 + h.n * 8, "the arrest of " + h.who, "arrest:" + h.who, 0.55 + h.n * 0.12); }); } save();
+    if (f && f.rising && f.rising.rise && f.rising.armed && h.n >= 2 && safe(function () { return f.rising.armed(q.i); }, false)) { h.off = 1; safe(function () { f.rising.rise(q.i, "opp:" + q.i); }); } else { const U = m === q.id && CBZ.presidentPublic; if (U && U.protest) safe(function () { const w = "the arrest of " + h.who; U.because("arrest:" + h.who, w, 0.55 + h.n * 0.12); U.protest(18 + h.n * 8, w, "arrest:" + h.who, 0.55 + h.n * 0.12); }); /* (a crowd that is there already takes it up) */ } save();
   }
 
   // ================================================================ the clock of it
