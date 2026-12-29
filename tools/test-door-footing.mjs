@@ -107,7 +107,7 @@ function wide(label,angle,lane,depth,tryDoor) {
   for(let t=0;t<1.38;t+=dt){frame();drift=Math.max(drift,lat());}
   const distance=p.pos.x*nx+p.pos.z*nz;
   print(JSON.stringify({label,drift,distance}));
-  assert(drift<.003&&Math.abs(distance-.86)<.025,label);
+  assert(drift<.003&&Math.abs(distance-.89)<.025,label);
 }
 wide("double garage",.58,1.91,.54,(tx,tz,nx,nz)=>{
   const garage={cx:0,cz:0,y0:0,mesh:root,open:0,want:0,on:true,nx,nz,gx:nx*.7,gz:nz*.7,

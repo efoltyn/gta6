@@ -1818,7 +1818,8 @@
     ch.group.updateMatrixWorld(true);
     const la = ch.parts.la.getWorldPosition(_wS).clone(), ra = ch.parts.ra.getWorldPosition(_wS);
     const dl = (la.x - bx) * _wN.x + (la.z - bz) * _wN.z, dr = (ra.x - bx) * _wN.x + (ra.z - bz) * _wN.z;
-    const arm = dl < dr ? "l" : "r";
+    // (the hand that is on it stays: he sways as he leans, and the two changed places again and again)
+    const on = V.touchOf(P, "wall"), arm = on && Math.abs(dl - dr) < 0.16 ? on.arm : dl < dr ? "l" : "r";
     const sh = arm === "l" ? la : ra;
     _wP.set(_wN.x ? bx : Math.max(best.minX + 0.14, Math.min(sh.x, best.maxX - 0.14)),
       sh.y - 0.14,

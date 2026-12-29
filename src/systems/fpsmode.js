@@ -1385,6 +1385,12 @@
         }
         // the landed hit: the fist stops short and kicks back at the wrist
         if (jolt > 0) { T.z += 0.07 * jolt; T.y += 0.02 * jolt; T.bend += 0.25 * jolt; }
+        // a door, a wall, a window in front of the lens: the knuckles go to its face and no further (systems/verbs_strike.js meetWall)
+        const W = CBZ.verbs && CBZ.verbs.wallOf ? CBZ.verbs.wallOf(CBZ.player) : null, cam = CBZ.camera;
+        if (W && cam) {
+          const e = cam.matrixWorld.elements, den = e[8] * W.nx + e[9] * W.ny + e[10] * W.nz, far = ((cam.position.x - W.x) * W.nx + (cam.position.y - W.y) * W.ny + (cam.position.z - W.z) * W.nz) / Math.max(0.3, den);
+          T.z = Math.max(T.z, 0.60 - (far - 0.125 - (W.arm || 0)));
+        }
         // recovery eases toward the guard blend rather than snapping
         const home = 1 - guardK;
         T.x += (rest.x - guard.x) * home * recover; T.y += (rest.y - guard.y) * home * recover; T.z += (rest.z - guard.z) * home * recover;

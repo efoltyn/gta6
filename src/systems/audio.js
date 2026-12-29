@@ -329,6 +329,29 @@
     // a door merely opening is a latch and a hinge, far below that.
     door_open: fx([K + "doorOpen_1.m4a"], 0.094, 0.12),   // 70 dB
     door_close: fx([K + "doorClose_1.m4a"], 0.12, 0.12),  // 85 dB
+    /* A SHUT DOOR IS STRUCK (city/doorwork.js). Knuckles on it; a boot, with the latch jumping in its plate; the
+       frame splitting and the plate going with it; and the leaf slapping down flat on a floor. */
+    door_knock: layers([
+      part([O + "sfx100v2_wood_hit_01.m4a", O + "sfx100v2_wood_hit_02.m4a"], 0.07, 0.86, 1.0, 0, { lp: 2600 }),
+      part([W + "thud_real.m4a"], 0.09, 0.9, 1.05, 0, { lp: 1100 }),
+    ], 0.05),                                                                                    // 85 dB
+    door_kick: layers([
+      part([O + "sfx100v2_wood_hit_01.m4a", O + "sfx100v2_wood_hit_02.m4a"], 0.15, 0.66, 0.78, 0, { bass: 4 }),
+      part([W + "thud_real.m4a"], 0.20, 0.62, 0.72, 0, { lp: 700, bass: 5 }),
+      part([K + "metalLatch.m4a"], 0.07, 0.86, 1.04, 0.035),
+    ], 0.06),                                                                                    // 98 dB
+    door_break: layers([
+      part([O + "sfx100v2_wood_hit_02.m4a"], 0.22, 0.56, 0.64, 0, { bass: 5 }),
+      part([O + "sfx100v2_wood_01.m4a", O + "sfx100v2_wood_02.m4a"], 0.20, 0.78, 0.92, 0.008),
+      part([O + "sfx100v2_wood_03.m4a"], 0.13, 0.9, 1.08, 0.07, { hp: 500 }),
+      part([W + "thud_real.m4a"], 0.22, 0.56, 0.64, 0, { lp: 600, bass: 6 }),
+      part([K + "impactMetal_light_000.m4a", K + "impactMetal_light_001.m4a"], 0.05, 0.9, 1.1, 0.03),
+    ], 0.1),                                                                                     // 105 dB
+    door_fall: layers([
+      part([O + "sfx100v2_wood_hit_02.m4a", O + "sfx100v2_wood_hit_01.m4a"], 0.18, 0.50, 0.58, 0, { bass: 5, lp: 3200 }),
+      part([W + "thud_real.m4a"], 0.24, 0.52, 0.60, 0, { lp: 480, bass: 6 }),
+      part([O + "sfx100v2_wood_04.m4a"], 0.06, 0.7, 0.86, 0.075),
+    ], 0.1),                                                                                     // 102 dB
     /* A RACKED CELL FRONT (world/cellblock.js runLeaf): two hundred kilos of
        bar steel into a steel jamb. The weight is the low half of the blow, the
        clang is the bars ringing after it, and the latch is late because the

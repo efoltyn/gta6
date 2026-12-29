@@ -3,7 +3,7 @@
 (function (C) {
   "use strict";
   if (!C || C.doorAttempt) return;
-  let reach = null, strike = null;
+  let reach = null;
   const ease = x => { x = Math.max(0, Math.min(1, x)); return x*x*(3-2*x); };
   const able = (p,ch) => C.game.mode === "city" && p?.pos && ch?.group && !p.dead && !p.driving &&
     !p.seated && !p.swimming && !p.prone && !p._mountedAnimal && !ch.cuffed && !ch.fall?.on &&
@@ -11,6 +11,8 @@
 
   // World point at the handle or impact spot. Leave y out for a standard
   // handle or a waist-high kick. onContact lets the latch react on the beat.
+  // nx, nz: the way into the leaf. bar: an upright pull, gripped round. palm:
+  // no handle there, the flat of the hand on the leaf.
   C.doorAttempt = function (at, kick, gives, onContact) {
     const p = C.player, ch = C.playerChar, V = C.verbs;
     if (!at || !V || !able(p,ch) || ch.kickT > 0 || ch.punchT > 0) return false;
@@ -35,23 +37,22 @@
     }
     if (kick) {
       if (!V.kick) return false;
-      const across = dx*z-dz*x, legReach = .86*scale;
-      const back = Math.sqrt(Math.max(.45*.45,legReach*legReach-across*across));
+      // (the leg nearly straight: from nearer it is a bent knee and the toes)
+      const across = dx*z-dz*x, legReach = .84*scale;
+      const back = .05*scale+Math.sqrt(Math.max(.45*.45,legReach*legReach-across*across));
       const standAt = { x:p.pos.x+x*(depth-back), z:p.pos.z+z*(depth-back) };
       const facing = Math.atan2(at.x-standAt.x,at.z-standAt.z);
-      // The leg solver aims the ankle. The ball of the boot is above
-      // that point and trails it as the shin extends from the bent knee.
-      const boot = {x:at.x+x*.009*scale,y:y-.057*scale,z:at.z+z*.009*scale};
+      // The leg solver aims the heel, a shoe's sole short of the leaf. The
+      // ball of the boot is above it.
+      const boot = {x:at.x-x*.024*scale,y:y-.057*scale,z:at.z-z*.024*scale};
       const swing = V.kick(p,null,{kind:"kick", heavy:true, at:boot, standAt, faceYaw:facing,
         onBeat() {
           // The boot stops against a solid door. A broken latch lets the
           // strike follow through without that check.
-          strike=null;
           if (!gives) ch.freezeT = Math.max(ch.freezeT || 0,.044);
           contact();
         }});
       if (swing) {
-        strike = boot;
         // The planted step now owns translation. Coasting on the last
         // walking velocity as well would slide the supporting foot.
         if (p.grounded) p._velX = p._velZ = 0;
@@ -61,8 +62,9 @@
     if (!V.touch) return false;
     // Grip the lever from above. A vertical palm against a horizontal
     // bar puts the wrist past its joint limit on a taller body.
-    const h = V.touch(p,{point:{x:at.x,y,z:at.z}, normal:{x:-x*.34,y:.94,z:-z*.34}, axis:{x:z,y:0,z:-x},
-      kind:"handle", look:true, lean:.09, step:false, hold:gives ? .18 : .34, onTouch:a=>{if(a)contact();}});
+    const flat = at.bar || at.palm;
+    const h = V.touch(p,{point:{x:at.x,y,z:at.z}, normal:flat?{x:-x,y:0,z:-z}:{x:-x*.34,y:.94,z:-z*.34}, axis:at.palm?undefined:at.bar?{x:0,y:1,z:0}:{x:z,y:0,z:-x},
+      kind:at.palm?"palm":"handle", look:true, lean:.09, step:false, hold:gives ? .18 : .34, onTouch:a=>{if(a)contact();}});
     if (!h) return false;
     const yaw0 = ch.group.rotation.y, turn = yaw-yaw0+(h.arm==="l"?-1:1)*.21;
     // Leave collision clearance for the closed door. Use the swept mover,
@@ -72,17 +74,6 @@
     reach = {h,p,ch,x,z,y,gives,clearance,yaw0,angle:Math.atan2(Math.sin(turn),Math.cos(turn)),step,last:0};
     return true;
   };
-
-  // The foot starts returning immediately after impact. On a slower
-  // screen a single step of the animation clock can skip full extension.
-  // Land one frame on contact before physics (10) animates the player.
-  C.onUpdate(9.95, dt=>{
-    if (!strike) return;
-    const ch=C.playerChar;
-    if (!ch || ch.kickAim!==strike || !(ch.kickT>0)) { strike=null; return; }
-    const remaining=ch.kickDur*(1-C.meleePoses.kickImpactP)-1e-7;
-    if (ch.kickT>remaining) ch.kickT=Math.max(ch.kickT,remaining+(C.feelDt??dt));
-  });
 
   // After the ordinary walk, just before verbs_pickup.js plants the palm.
   C.onUpdate(91.58,dt=>{

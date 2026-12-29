@@ -3343,7 +3343,10 @@
       if (kk === "stomp") out.set(0, -D.g2 - 0.02, 0.03);         // the heel side of the sole
       else if (kk === "soccer") out.set(0, -D.g2 + 0.03, 0.20);   // the instep
       else if (kk === "knee") out.set(0, 0, D.legW * 0.4);
-      else if (kk === "front") out.set(0, -D.g2 + 0.02, 0.10);
+      else if (kk === "front") {                                  // the ball of the foot, as the ankle holds it
+        const foot = leg.userData.foot; if (foot) return at(foot, out.set(0, -D.g2 - foot.position.y - 0.03, 0.10));      // (its shoe under it)
+        out.set(0, -D.g2 + 0.02, 0.10);
+      }
       else if (kk === "low" && ch.kickAim) {                    // whatever of the shin comes to his thigh
         low.updateWorldMatrix(true, false); _t.copy(ch.kickAim); low.worldToLocal(_t);
         out.set(0, Math.max(-D.g2 * 0.95, Math.min(-D.g2 * 0.2, _t.y)), 0.06);

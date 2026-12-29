@@ -682,13 +682,10 @@
     rattle: function (d, who) {
       if (d.open || !CBZ.bodyDoors || !CBZ.bodyDoors.rattle || (who === CBZ.player && unitMayOpen(d))) return;
       if (who === CBZ.player && CBZ.doorDenied) {
-        if(CBZ.doorDenied(d,d.x,d.z)) prepareShake(d);
+        CBZ.doorDenied(d,d.x,d.z);
         return;
       }
-      CBZ.bodyDoors.rattle(d, who, function () {
-        const pv = d.kit || d.leaf ? swingPivot(d) : null; if (!pv) return null;
-        dress(d, true); if (d.dressed && DRESSED.indexOf(d) < 0) DRESSED.push(d); if (SWINGING.indexOf(d) < 0) SWINGING.push(d); return leafOf(pv);
-      }, d.x, d.z);
+      CBZ.bodyDoors.rattle(d, who, function () { const pv = hang(d); return pv ? leafOf(pv) : null; }, d.x, d.z);
     },
     // a door the player opened (or shut) is his, not a body's to close
     ownedByBody: function (d) { return !!d._byBody; },
@@ -702,7 +699,7 @@
     },
     bodies: function () { return [CBZ.cityPeds, CBZ.cityCops]; },
   };
-  function unitDoorsReset() { if (CBZ.doorLeaf) CBZ.doorLeaf.clear(); if (CBZ.bodyDoors) for (let i = 0; i < UNIT_DOORS.length; i++) CBZ.bodyDoors.untag(UNIT_DOORS[i].col); DOOR_KEEP.refused.length = 0; SWINGING.length = 0; STATE_ROOMS.length = 0; STATE_OPENINGS.length = 0; STATE_MOUNTS.length = 0; FIN_SETS.clear(); UNIT_DOORS.length = 0; UNIT_GRID.clear(); WALL_TALLY.solid = 0; WALL_TALLY.doors = 0; }
+  function unitDoorsReset() { if (CBZ.doorwork) for (let i = 0; i < UNIT_DOORS.length; i++) CBZ.doorwork.gone(UNIT_DOORS[i]); if (CBZ.doorLeaf) CBZ.doorLeaf.clear(); if (CBZ.bodyDoors) for (let i = 0; i < UNIT_DOORS.length; i++) CBZ.bodyDoors.untag(UNIT_DOORS[i].col); DOOR_KEEP.refused.length = 0; SWINGING.length = 0; STATE_ROOMS.length = 0; STATE_OPENINGS.length = 0; STATE_MOUNTS.length = 0; FIN_SETS.clear(); UNIT_DOORS.length = 0; UNIT_GRID.clear(); WALL_TALLY.solid = 0; WALL_TALLY.doors = 0; }
 
   // THE LEAF. Drawn through the host's lbox WITHOUT its own collider (lbox
   // splits a box that crosses a stair hole into pieces and pushes one
@@ -1168,7 +1165,7 @@
     return false;
   }
   function dropDownDoor(d) {
-    if (!d) return;
+    if (!d) return; if (CBZ.doorwork) CBZ.doorwork.gone(d); d._doorBits = d._doorMarks = null;      // (what was left of a broken one goes with its building; that it is broken is remembered: city/doorwork.js)
     d.open = false; d.pendingShut = false; d.dressed = false;
     if (d.pivot) { if (d.pivot.parent) d.pivot.parent.remove(d.pivot); d.pivot = undefined; }
     if (d.col) colIn(d, false);
@@ -1177,7 +1174,7 @@
   }
   function dress(d, on) {
     if (isDoorHostDown(d)) { if (!on) dropDownDoor(d); return; }
-    if (!!d.dressed === !!on) return;
+    if (!!d.dressed === !!on || d._broken) return;
     if (on) {
       const pv = swingPivot(d);
       if (!pv) return;
@@ -1243,13 +1240,13 @@
   // it, systems/bodydoors.js), else the player's own [E]. who: the body
   // opening it (the player when by is "push" or E).
   function unitSetOpen(d, open, by, who) {
-    if (!d || !(d.mesh || d.leaf || d.kit) || !!d.open === !!open || isDoorHostDown(d)) return false;
+    if (!d || !(d.mesh || d.leaf || d.kit) || !!d.open === !!open || d._broken || isDoorHostDown(d)) return false;
     d.open = !!open;
     // a door a body opened on its route shuts behind it (bodydoors' rule);
     // one the PLAYER opened, by walking into it or with E, is his and stays
     // as he left it: nothing shuts it but a person
     d._byBody = d.open && by === "body";
-    d._who = d._byBody ? who || null : null; d._pw = null;
+    d._who = d._byBody ? who || null : by === "push" && who === CBZ.player && CBZ.bodyDoors ? CBZ.bodyDoors.me : null; d._pw = null;      // (his own hand opens it too)
     const pv = swingPivot(d);
     /* IT SWINGS AWAY FROM WHOEVER OPENS IT. The leaf is solid
        (systems/doorleaf.js): a door hung to swing toward you came round
@@ -1286,6 +1283,7 @@
     }
     if (pv && SWINGING.indexOf(d) < 0) SWINGING.push(d);
     if (d.pair && !!d.pair.open !== d.open) unitSetOpen(d.pair, d.open, by, who);
+    if (CBZ.doorwork && by !== "body" && by !== "told") CBZ.doorwork.moved(d, d.open);
     if (d.open || !pv) { d._by = by; doorNoise(d, d.open); }        // (shutting is heard when it is shut: swingTick)
     else if (by) d._by = by;
     return true;
@@ -1295,23 +1293,32 @@
     if (d._by === "body") { if (CBZ.worldSfx) { try { CBZ.worldSfx(open ? "door_open" : "door_close", d.x, d.z, { ref: 8 }); } catch (e) {} } }
     else if (CBZ.sfx && (d.free || d._by === "push")) { try { CBZ.sfx(open ? "door_open" : "door_close", { volume: 0.7 }); } catch (e) {} }
   }
-  /* A BOOT TO IT (systems/bodydoors.js kick): who kicks, whether this one breaks it, what happens at the blow.
-     It opens at the blow, not when the button is pressed. */
-  function prepareShake(d) {
-    if (!d.kit && !d.leaf) return;
-    if (d.pivot && SWINGING.includes(d)) return;
-    swingPivot(d);dress(d,true);
-    if (d.dressed && !DRESSED.includes(d)) DRESSED.push(d);
-    if (!SWINGING.includes(d)) SWINGING.push(d);
+  // its real leaf up and moving (a blow to it, city/doorwork.js; a hand trying the knob): or null, there is none to be had
+  function hang(d) {
+    if (!(d.kit || d.leaf || d.mesh) || isDoorHostDown(d)) return null;
+    const pv = swingPivot(d); if (!pv) return null; if (d._broken) return pv;
+    dress(d, true); if (d.dressed && DRESSED.indexOf(d) < 0) DRESSED.push(d);
+    if (SWINGING.indexOf(d) < 0) SWINGING.push(d); return pv;
   }
+  // it is broken: no lock, nothing in the doorway, and its leaf is no hinge's business any more
+  function broke(d) {
+    d.open = d.forced = true; d.pendingShut = false; d.t = 1; d.tv = 0; d._kick = 0; d._who = null; d._byBody = false; slabShow(d, false); colIn(d, false);
+    if (CBZ.doorLeaf) CBZ.doorLeaf.set(d, null, false); const i = SWINGING.indexOf(d); if (i >= 0) SWINGING.splice(i, 1); if (d.pivot) { d.pivot.visible = true; d.dressed = true; }
+    if (d.pair && !d.pair._broken) { d.pair.forced = true; if (!d.pair.open) unitSetOpen(d.pair, true, "kick"); }
+  }
+  // and hung again
+  function reshut(d) { d.kicks = 0; d.pendingShut = false; if (isDoorHostDown(d)) return; if (d.pivot) d.pivot.visible = !!d.dressed; if (!d.dressed) slabShow(d, true); colIn(d, true); }
+  // every door of the kit within r of a place, on its storey
+  function near(x, z, r, y, out) {
+    const x0 = Math.floor((x - r) / UNIT_CELL), x1 = Math.floor((x + r) / UNIT_CELL), z0 = Math.floor((z - r) / UNIT_CELL), z1 = Math.floor((z + r) / UNIT_CELL);
+    for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) { const a = UNIT_GRID.get(i + "," + j); if (a) for (let k = 0; k < a.length; k++) { const d = a[k]; if ((y == null || y > d.floorY - 0.7 && y < d.floorY + 3) && Math.abs(d.x - x) < r && Math.abs(d.z - z) < r) out.push(d); } }
+    return out;
+  }
+  // somebody else's boot (systems/bodydoors.js kick): who, whether this one breaks it, what then
   function unitKick(d, who, gives, then) {
     const BD = CBZ.bodyDoors; if (!d || d.open || isDoorHostDown(d)) return false;
-    const pv = swingPivot(d), done = function () { if (gives) { d.forced = true; unitSetOpen(d, true, "kick", who); d._who = null; d.tv = 8; } if (then) then(!!gives); };
-    if (!BD || !BD.kick || !pv) { done(); return false; }
-    dress(d, true); if (DRESSED.indexOf(d) < 0 && d.dressed) DRESSED.push(d);
-    const hasDir = d.dirX != null && d.dirZ != null, ux = hasDir ? d.dirX : (d.runX ? 1 : 0), uz = hasDir ? d.dirZ : (d.runX ? 0 : 1), hs = d.hinge || -1, p = who && (who.pos || (who.group && who.group.position));
-    return BD.kick(who, d, { x: d.x, z: d.z, y: d.floorY, w: d.w, nx: -uz, nz: ux, hinge: { x: d.x + ux * hs * d.w / 2, z: d.z + uz * hs * d.w / 2 }, gives: gives, from: p ? { x: p.x, z: p.z } : null,
-      then: function () { if (SWINGING.indexOf(d) < 0) SWINGING.push(d); done(); } });
+    if (!BD || !BD.kick || !hang(d)) { if (gives) { d.forced = true; unitSetOpen(d, true, "kick", who); } if (then) then(!!gives); return false; }
+    return BD.kick(who, d, !!gives, then);
   }
   function shutNow(d) {
     if (isDoorHostDown(d)) { dropDownDoor(d); return; }
@@ -1403,13 +1410,11 @@
         pv.rotation.y = d.t * d.swingTo;
         continue;
       }
-      const BD = CBZ.bodyDoors, PL = CBZ.player;
-      // you walked into it: your own palm on the leaf while it goes (the street door's, buildings.js doorPalm)
-      if (BD && BD.palm && d.open && d._by === "push" && d.t > 0.02 && d.t < 0.8 && PL && !PL.driving && Math.hypot(PL.moveX || 0, PL.moveZ || 0) > 0.4) BD.palm(PL, CBZ.playerChar, leafOf(pv), d, (PL.pos.y || 0) + 1.05, "citydoor");
-      if (BD && BD.swing) BD.swing(d, target, dt, !!(d.open && d._who), d.open && d._kick ? 1.2 + d._kick * 0.9 : 0); else d.t += (target - d.t) * k;
+      const BD = CBZ.bodyDoors;
+      if (BD && BD.swing) BD.swing(d, target, dt, d.open && d._who ? (d._who === BD.me ? 40 : true) : false, d.open && d._kick ? 1.2 + d._kick * 0.9 : 0); else d.t += (target - d.t) * k;
       if (Math.abs(d.t - target) < 0.01 && !(target === 1 && Math.abs(d.tv || 0) > 0.12)) { d.t = target; d._kick = 0; }
-      const sh = BD && BD.shake ? BD.shake(d, dt || 0.016) : 0;
-      pv.rotation.y = d.t * d.swingTo + sh * (Math.sign(d.swingTo) || 1);
+      // (struck and still shut it moves the way of the blow, in the leaf's own turn: city/doorwork.js)
+      pv.rotation.y = d.t * d.swingTo + (BD && BD.shake ? BD.shake(d, dt || 0.016) : 0);
       if (!d.open && d.pendingShut && d.t < 0.04 && !bodyInDoorway(d)) { doorNoise(d, false); shutNow(d); }
       if (d.t === target && !d.pendingShut && !(d.open && d.t < 1) && !(d.shakeT > 0)) SWINGING.splice(i, 1);
     }
@@ -1536,7 +1541,7 @@
   CBZ.cityUnitDoors = {
     all: function () { return UNIT_DOORS.slice(); },
     at: unitDoorAt,
-    mayOpen: unitMayOpen, shake: prepareShake,
+    mayOpen: unitMayOpen, hang: hang, broke: broke, reshut: reshut, near: near,
     keyed: unitKeyed,
     setOpen: unitSetOpen,
     on: function (b, floorY, tol) { return CBZ.cityUnitDoorsOn(b, floorY, tol); },

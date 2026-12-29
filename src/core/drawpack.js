@@ -995,7 +995,7 @@
     if (q === null) return false;
     if (q === undefined) {
       if (!mayStand(o, g)) { o._cbzSt = null; return false; }
-      const A = g.attributes, lazy = asleep(A.position) || asleep(A.normal) || asleep(g.index) || o.material.vertexColors && asleep(A.color), R = { o: o, g: g, lazy: lazy, tries: 0, p: lazy ? null : held(A.position), n: lazy ? null : held(A.normal), c: !lazy && o.material.vertexColors && A.color ? held(A.color) : null, x: !lazy && g.index ? held(g.index) : null, wait: true, calm: o.matrixAutoUpdate ? V.frame + CALM : 0, W: o.matrixAutoUpdate ? o.matrixWorld.elements.slice() : null };
+      const A = g.attributes, lazy = asleep(A.position) || asleep(A.normal) || asleep(g.index) || o.material.vertexColors && asleep(A.color), R = { o: o, g: g, cut: g._cbzCut, lazy: lazy, tries: 0, p: lazy ? null : held(A.position), n: lazy ? null : held(A.normal), c: !lazy && o.material.vertexColors && A.color ? held(A.color) : null, x: !lazy && g.index ? held(g.index) : null, wait: true, calm: o.matrixAutoUpdate ? V.frame + CALM : 0, W: o.matrixAutoUpdate ? o.matrixWorld.elements.slice() : null };
       if (!lazy && (!R.p || !R.n || g.index && !R.x || o.material.vertexColors && !R.c)) { o._cbzSt = { again: V.frame + 1800 }; return false; }      // (the card alone has it: later, perhaps)
       o._cbzSt = R; PG.wait.push(R); return false;
     }
@@ -1142,6 +1142,7 @@
     if (!PG.wait.length || !cardList()) return; const t0 = performance.now(), until = t0 + (PG.wait.length > 60 ? 3 : 1.2);
     let i = 0; const later = []; while (i < PG.wait.length && performance.now() < until) {
       const R = PG.wait[i++], o = R.o; if (o._cbzSt !== R) continue;
+      if (R.cut !== R.g._cbzCut) { o._cbzSt = undefined; continue; }      // (a hole was cut into it since)
       if (R.W) { if (!sameM(R.W, o.matrixWorld.elements)) { o._cbzSt = null; continue; } if (V.frame < R.calm && o.parent) { later.push(R); continue; } }      // (he may be going to move)
       if (!o.parent || o.geometry !== R.g || !mayStand(o, R.g)) { o._cbzSt = o.parent ? null : undefined; continue; }
       if (R.lazy) {
@@ -1203,7 +1204,9 @@
     }
   }
   // core/batch.js cuts a hole into a merged wall, or a house out of a street: the corners here are no longer his
-  CBZ.standChanged = function (g) { const L = g && g._cbzStands; if (L) for (const q of L) { q.old = true; q.ok = false; } };
+  // (and the corners somebody holds while he waits for his place are as old: he asks again. A door's flat panel, taken out of the
+  // wall while the wall waited, came back with it and stood in the open doorway)
+  CBZ.standChanged = function (g) { if (!g) return; g._cbzCut = (g._cbzCut || 0) + 1; const L = g._cbzStands; if (L) for (const q of L) { q.old = true; q.ok = false; } };
 
   /* ---- MANY SHAPES IN ONE DRAW -----------------------------------------------
      A pool is one shape many times over, and one draw. But forty people are seventy shapes (a shoe, a sleeve, a head of hair:

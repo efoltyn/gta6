@@ -9500,7 +9500,15 @@
       if (fp && fp.w >= 0.98) continue;            // CBZ.gait.post set this foot exactly
       if (fp && fp.w > 0) a = a + (level + fp.psi - a) * fp.w;
       a = a < fl[0] ? fl[0] : (a > fl[1] ? fl[1] : a);
-      const roll = Math.max(-0.2, Math.min(0.2, -leg.rotation.z * up));
+      let roll = Math.max(-0.2, Math.min(0.2, -leg.rotation.z * up));
+      // A BOOT GOES IN SOLE FIRST (a door, a wall, a chest): the toes come up as the leg goes out, till the sole stands
+      // against what it meets. Left at rest on the shin they were the first thing there, and went in.
+      const boot = !forceLying && ch.kickT > 0 && ch.kickAim && ch.kickKind === "front" && (i === 1) === (ch.kickLeg === "l") && CBZ.meleePoses ? CBZ.meleePoses.kickDrive(1 - ch.kickT / ch.kickDur) : 0;
+      if (boot > 0) {
+        const want = Math.max(-0.62, Math.min(0.2, -Math.PI / 2 - s));
+        a += (want - a) * boot; roll *= 1 - boot;
+        if (boot > 0.6) { foot.rotation.x = a; foot.rotation.y = 0; foot.rotation.z = roll; continue; }
+      }
       if (dt > 0 && dt < 0.25) {
         const k = 1 - Math.exp(-18 * dt);
         foot.rotation.x += (a - foot.rotation.x) * k;

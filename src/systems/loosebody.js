@@ -33,6 +33,9 @@
      o.woke(b, how)  o.rest(b)   it is touched for the first time; it lies still
      o.bend(b, v, flat)    hit that hard (m/s), or ironed flat
      o.steel               sparks and rings (else plastic: no sparks, lighter sound)
+     o.floor(x, z)         what it stands and falls on, where that is not the ground of the map (a room upstairs)
+     o.pins [{p: [x, y, z], x, y, z, on}]   places of it held to places in the world: hinges, until somebody says on = false
+     o.tick(b, dt)         once a frame while it is awake     o.quiet: its owner makes its sounds
    link(a, b, pa, pb)      hooked, at those points of each   remove(b)
    wake(b, {vx, vy, vz, wx, wy, wz})   blast(x, y, z, R, power)   shove(b, x, y, z, jx, jy, jz)
    take(obj, o)            an Object3D that is hit and flies as itself (a cone, a plastic barrier)
@@ -149,9 +152,9 @@
 
   /* ---- THE WORLD ---------------------------------------------------------- */
   function around(b) {
-    const g = b.g, F = CBZ.floorAt, R = b.R, ex = R[0] * b.hx, ez = R[6] * b.hx; if (F) { g[1] = +F(b.x, b.z) || 0; g[0] = +F(b.x - ex, b.z - ez) || 0; g[2] = +F(b.x + ex, b.z + ez) || 0;  for (const k of [0, 2]) if (Math.abs(g[k] - g[1]) > 0.7) g[k] = g[1]; }
+    const g = b.g, F = b.o.floor || CBZ.floorAt, R = b.R, ex = R[0] * b.hx, ez = R[6] * b.hx; if (F) { g[1] = +F(b.x, b.z) || 0; g[0] = +F(b.x - ex, b.z - ez) || 0; g[2] = +F(b.x + ex, b.z + ez) || 0;  for (const k of [0, 2]) if (Math.abs(g[k] - g[1]) > 0.7) g[k] = g[1]; }
     b.cols.length = 0; if (!CBZ.queryCollidersNear) return; const L = CBZ.queryCollidersNear(b.x, b.z, b.size + Math.hypot(b.vx, b.vz) * 0.05 + 0.2, Q0);
-    for (let i = 0; i < L.length && b.cols.length < 12; i++) { const c = L[i]; if (!c || c.minX == null || c.pushProp || c._rb || c._loose || c.y1 != null && c.y1 < b.g[1] + 0.12 || c.y0 != null && c.y0 > b.y + b.size) continue; if (c.ref && c.ref.userData && c.ref.userData.carStyle) continue; b.cols.push(c); }
+    for (let i = 0; i < L.length && b.cols.length < 12; i++) { const c = L[i]; if (!c || c.minX == null || c.pushProp || c._rb || c._loose || c.doorLeaf && b.o.pins || c.y1 != null && c.y1 < b.g[1] + 0.12 || c.y0 != null && c.y0 > b.y + b.size) continue; if (c.ref && c.ref.userData && c.ref.userData.carStyle) continue; b.cols.push(c); }
     /* A roof, a step, a wall's top that is under it already carries it. (physics.js surfaceTopAt was asked, and counted the barrier's
        own box: whatever was thrown up stood on itself, higher every frame, and hung there eight metres up for five seconds.) */
     const low = b.y - Math.abs(R[3]) * b.hx - Math.abs(R[4]) * b.hy - Math.abs(R[5]) * b.hz + 0.15; let top = g[1];
@@ -165,8 +168,19 @@
     let nx = 0, nz = 0, d; if (ox < oz) { nx = lx < 0 ? -1 : 1; d = ox; } else { nz = lz < 0 ? -1 : 1; d = oz; } if (d > 0.5) return;      // (it stood in it from the start: a fence's own post)
     touch(b, rx, ry, rz, nx * co + nz * si, 0, -nx * si + nz * co, Math.min(0.1, d), 0, 0, 0, 0, 0.4, 0.2, h);
   }
+  // held at a point (a hinge): what it does there it has to give up, all of it; twice round, for the two hinges of a door pull at each other
+  function pinned(b, h) {
+    const R = b.R; for (let k = 0; k < 2; k++) for (const n of b.o.pins) {
+      if (!n.on) continue; const p = n.p, rx = R[0] * p[0] + R[1] * p[1] + R[2] * p[2], ry = R[3] * p[0] + R[4] * p[1] + R[5] * p[2], rz = R[6] * p[0] + R[7] * p[1] + R[8] * p[2];
+      for (let e = 0; e < 3; e++) {
+        const ex = e === 0 ? 1 : 0, ey = e === 1 ? 1 : 0, ez = e === 2 ? 1 : 0, off = e === 0 ? b.x + rx - n.x : e === 1 ? b.y + ry - n.y : b.z + rz - n.z, v = e === 0 ? b.vx + b.wy * rz - b.wz * ry : e === 1 ? b.vy + b.wz * rx - b.wx * rz : b.vz + b.wx * ry - b.wy * rx;
+        const j = (Math.max(-3, Math.min(3, -off * 0.25 / h)) - v) / give(b, rx, ry, rz, ex, ey, ez); push(b, rx, ry, rz, ex * j, ey * j, ez * j);
+      }
+    }
+  }
   // a of b's points against the thin body of o
   function onBody(b, o, h, rx, ry, rz) {
+    if (b.o.pins && o.o.pins && b.o.owner === o.o.owner) return;      // (the two leaves of one door open side by side)
     const R = o.R, dx = b.x + rx - o.x, dy = b.y + ry - o.y, dz = b.z + rz - o.z, lx = R[0] * dx + R[3] * dy + R[6] * dz, ly = R[1] * dx + R[4] * dy + R[7] * dz; if (Math.abs(lx) > o.hx + b.rad || Math.abs(ly) > o.hy + b.rad) return;
     const lz = R[2] * dx + R[5] * dy + R[8] * dz, t = b.rad + (o.flat ? 0.02 : Math.min(o.hz, 0.05)) + 0.015, d = t - Math.abs(lz); if (d <= 0) return; const s = lz < 0 ? -1 : 1, nx = R[2] * s, ny = R[5] * s, nz = R[8] * s;
     const ux = o.vx + o.wy * dz - o.wz * dy, uy = o.vy + o.wz * dx - o.wx * dz, uz = o.vz + o.wx * dy - o.wy * dx, j = touch(b, rx, ry, rz, nx, ny, nz, Math.min(0.05, d), ux, uy, uz, o.awake ? give(o, dx, dy, dz, nx, ny, nz) : 0, 0.35, 0.05, h);
@@ -226,7 +240,7 @@
     }
     STAT.steps += N; for (const w of CARS) if (w.near) told(w);
     for (let i = AWAKE.length - 1; i >= 0; i--) {
-      const b = AWAKE[i]; if (!b) continue; b.t += dt; b.knock -= dt; b.snagT = b.snagT > 0 ? b.snagT - dt : 0; b.spark -= dt; b.ring -= dt; if (b.crush > 0.12 && !b.flat && b.o.bend) { b.flat = true; b.o.bend(b, 0, true); } onPeople(b);
+      const b = AWAKE[i]; if (!b) continue; b.t += dt; b.knock -= dt; b.snagT = b.snagT > 0 ? b.snagT - dt : 0; b.spark -= dt; b.ring -= dt; if (b.crush > 0.12 && !b.flat && b.o.bend) { b.flat = true; b.o.bend(b, 0, true); } onPeople(b); if (b.o.tick) b.o.tick(b, dt);
       if (b.y < b.g[1] - 3 || b.y > 900) { b.y = b.g[1] + b.rad; b.vy = 0; } const v = Math.hypot(b.vx, b.vy, b.vz) + Math.hypot(b.wx, b.wy, b.wz) * 0.6; b.still = v < 0.16 ? b.still + dt : 0; if (b.still > 0.35 || b.t > 25) sleep(b); else if (b.o.draw) { file(b); b.o.draw(b); }
     }
     const ms = t0 ? performance.now() - t0 : 0; STAT.ms = STAT.ms * 0.95 + ms * 0.05; STAT.worst = Math.max(STAT.worst, ms);
@@ -285,6 +299,7 @@
       for (const c of b.cols) onWall(b, c, h, rx, ry, rz);
       for (let j = 0; j < AWAKE.length; j++) { const o = AWAKE[j]; if (o !== b && Math.abs(o.x - b.x) + Math.abs(o.z - b.z) < b.size + o.size + 0.4) onBody(b, o, h, rx, ry, rz); }
     }
+    if (b.o.pins) pinned(b, h);
     const lim = 60, v = Math.hypot(b.vx, b.vy, b.vz); if (v > lim) { b.vx *= lim / v; b.vy *= lim / v; b.vz *= lim / v; } const wl = Math.hypot(b.wx, b.wy, b.wz); if (wl > 22) { b.wx *= 22 / wl; b.wy *= 22 / wl; b.wz *= 22 / wl; }
     if (ground > 2 && v < 0.7) { const k = 1 - 7 * h; b.vx *= k; b.vz *= k; b.wx *= k; b.wy *= k; b.wz *= k; }      // (steel on a road does not go on trembling)
     const dr = 1 - 0.05 * h, da = 1 - (ground ? 1.2 : 0.12) * h; b.vx *= dr; b.vz *= dr; b.wx *= da; b.wy *= da; b.wz *= da;
@@ -303,7 +318,7 @@
     if (CBZ.cityCarImpact && !(c.footW > 0)) try { CBZ.cityCarImpact(c, { x: w.px, y: w.py, z: w.pz }, { x: -w.nx, y: -w.ny, z: -w.nz }, Math.min(9, 1.2 + v * 0.42), { r: 0.32, vel: { x: (w.x - w.ox) * 30, z: (w.z - w.oz) * 30 } }); } catch (e) {}
   }
   let heard = 0;
-  function sound(b, v, car) { const T = CBZ.now || 0; if (b.ring > 0 || T < heard || !CBZ.sfx) return; const P = CBZ.camera && CBZ.camera.position, d = P ? Math.hypot(P.x - b.x, P.z - b.z) : 0; if (d > 120) return; b.ring = car ? 0.09 : 0.14; heard = T + 28; try { CBZ.sfx(b.o.steel ? (car && v > 5 ? "car_metal" : "metal_hit") : "thud", { dist: d, volume: Math.min(1, 0.18 + v * 0.09), pitch: 0.8 + rnd() * 0.5, ghost: true }); } catch (e) {} }
+  function sound(b, v, car) { const T = CBZ.now || 0; if (b.o.quiet && !car || b.ring > 0 || T < heard || !CBZ.sfx) return; const P = CBZ.camera && CBZ.camera.position, d = P ? Math.hypot(P.x - b.x, P.z - b.z) : 0; if (d > 120) return; b.ring = car ? 0.09 : 0.14; heard = T + 28; try { CBZ.sfx(b.o.steel ? (car && v > 5 ? "car_metal" : "metal_hit") : "thud", { dist: d, volume: Math.min(1, 0.18 + v * 0.09), pitch: 0.8 + rnd() * 0.5, ghost: true }); } catch (e) {} }
   function scrape(b, x, y, z, v) { if (b.spark > 0) return; b.spark = PHONE ? 0.12 : 0.05; if (CBZ.crashBurst && CBZ.crashBurst.scrape) try { CBZ.crashBurst.scrape(x, z, y + 0.03, v, b.vx * 0.6, b.vz * 0.6); } catch (e) {} }
 
   if (CBZ.onUpdate) CBZ.onUpdate(38.2, step);
