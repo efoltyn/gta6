@@ -5344,6 +5344,9 @@
         const a0 = a + stateEdgeInset(F, e.axis, fc, a, 1), a1 = b2 + stateEdgeInset(F, e.axis, fc, b2, -1);
         // a wall another file draws (t 0: the stair hall, the core, the Sit
         // Room) is skinned and trimmed like ours: it is this room's wall
+        // two walls that go on from each other in one plane are one wall to whoever trims it (each stopped short, as at a corner)
+        const on = out.find(function (o) { return o.axis === e.axis && o.s === e.s && !o.ext && Math.abs(o.face - fc) < 0.004 && (Math.abs(o.runs[0][1] - a0) < 0.03 || Math.abs(o.runs[0][0] - a1) < 0.03); });
+        if (on) { on.runs[0] = [Math.min(on.runs[0][0], a0), Math.max(on.runs[0][1], a1)]; on.cuts = on.cuts.concat(cuts); on.xcuts = on.xcuts.concat(xcuts); continue; }
         out.push({ axis: e.axis, face: fc, s: e.s, runs: [[a0, a1]], cuts: cuts, xcuts: xcuts, ext: false });
       }
     }
@@ -5385,9 +5388,9 @@
       if (b2 - a < (opt.min || 0.06)) continue;
       const n = Math.max(1, Math.ceil((b2 - a) / seg)), st = (b2 - a) / n;
       for (let q = 0; q < n; q++) {
-        const c0 = a + st * q, c1 = c0 + st;
-        if (e.axis === "d") F.fbox(kind, off, (c0 + c1) / 2, y0, y1, proud, c1 - c0, col, mask);
-        else F.fbox(kind, (c0 + c1) / 2, off, y0, y1, c1 - c0, proud, col, mask);
+        const lap = opt.lap || 0, c0 = a + st * q - lap, c1 = a + st * (q + 1) + lap;
+        if (e.axis === "d") F.fbox(kind, off, (c0 + c1) / 2, y0 - lap, y1 + lap, proud, c1 - c0, col, mask);
+        else F.fbox(kind, (c0 + c1) / 2, off, y0 - lap, y1 + lap, c1 - c0, proud, col, mask);
       }
     }
     return runs;
@@ -5406,7 +5409,7 @@
     for (let i = 0; i < ys.length - 1; i++) {
       const y0 = ys[i], y1 = ys[i + 1];
       if (y1 - y0 < 0.01) continue;
-      stateRun(F, e, y0, y1, 0.006, "plaster", col, { exact: true, seg: 2.2, min: 0.02, mask: e.axis === "d" ? F.nbit(e.s, 0) : F.nbit(0, e.s) });
+      stateRun(F, e, y0, y1, 0.006, "plaster", col, { exact: true, lap: 0.001, seg: 2.2, min: 0.02, mask: e.axis === "d" ? F.nbit(e.s, 0) : F.nbit(0, e.s) });      // (lap: edge on edge the wall showed a dotted crack at every door's height)
     }
   }
   function stateTrim(F, room) {
@@ -5800,7 +5803,13 @@
     put("flat", 0.006, 0.07, c - w / 2, c - w / 2 + f, y0 + f, y1 - f, GILT);
     put("flat", 0.006, 0.07, c + w / 2 - f, c + w / 2, y0 + f, y1 - f, GILT);
     put("flat", 0.07, 0.082, c - w / 2 + 0.02, c + w / 2 - 0.02, y1 - 0.04, y1 - 0.02, 0xe0c27a);   // the lip catches light
-    put("oil", 0.006, 0.05, c - w / 2 + f, c + w / 2 - f, y0 + f, y1 - f, finLift(canvas != null ? canvas : 0x4a3f36, 0.55));
+    // the canvas: a picture somebody painted (city/venue_museum.js), a face in a standing frame, a view in a lying one
+    const CP = CBZ.cityPictures, id = CP && CP.id(), iw = w - 2 * f, ih = y1 - y0 - 2 * f;
+    put(id ? "flat" : "oil", 0.006, 0.05, c - w / 2 + f, c + w / 2 - f, y0 + f, y1 - f, id ? 0x2a211a : finLift(canvas != null ? canvas : 0x4a3f36, 0.55));
+    if (id) {
+      const q = axis === "d" ? F.P(face + s * 0.05, c) : F.P(c, face + s * 0.05), L = ih > iw * 0.95 ? CP.faces : CP.views, k = (F.k | 0) * 2 + (F.hung = (F.hung || 0) + 1);
+      F.decals.push({ id: id, wall: true, x: q.x, y: F.Y + (y0 + y1) / 2, z: q.z, w: iw, h: ih, nx: s * (axis === "d" ? F.nx : F.tx), nz: s * (axis === "d" ? F.nz : F.tz), uv: CP.uv(L[k % L.length], iw, ih) });
+    }
     if (!noLight) {
       put("flat", 0.006, 0.12, c - 0.03, c + 0.03, y1 + 0.06, y1 + 0.09, 0xb99347);     // the arm, into the hood
       put("flat", 0.10, 0.17, c - w * 0.32, c + w * 0.32, y1 + 0.04, y1 + 0.1, 0xb99347);   // the hood
@@ -6260,7 +6269,7 @@
       };
       if (info.fin) lay(info.fin, null, null, true);
       const dec = info.decals || [];
-      for (let i = 0; i < dec.length; i++) { const q = dec[i]; if (B.decal) B.decal(q.id, q.x, q.z, q.w, q.d, q.y, q.yaw); }
+      for (let i = 0; i < dec.length; i++) { const q = dec[i]; if (q.wall) { if (B.decalWall) B.decalWall(q.id, q.x, q.y, q.z, q.w, q.h, q.nx, q.nz, 0.6, q.uv); } else if (B.decal) B.decal(q.id, q.x, q.z, q.w, q.d, q.y, q.yaw); }
       // what other files built into this storey (the grand stair, the Situation Room)
       const sets = finSetsOf(B.b);
       // a storey takes what stands from 5 cm under its floor to 5 cm under the
@@ -6447,7 +6456,7 @@
     ]);
     stateWall(F, "l", lSvc, dXH, D, [{ c: 18.6, w: 1.1, leaf: true, swing: 1, label: "the pantry" }]);
     stateWall(F, "l", lDB, dXH, D, [{ c: (dXH + D) / 2, w: 1.7, leaf: true, swing: 1, grand: true, label: "the Blue Room" }]);
-    if (sr.d0 > dXH + 0.3) stateWall(F, "l", lBE, dXH, sr.d0, []);
+    if (sr.d0 > dXH + 0.3) stateWall(F, "l", lBE + 0.05, dXH, sr.d0, [], { t: 0.1 });      // (its face in one plane with the Situation Room's own: they stood 10 cm apart, with a raw end between)
     // the Situation Room's own walls, which presidency.js draws: filed so the
     // trim round the Blue Room and the lobby runs to them and stops at its door
     const srDoorL = (sr.l0 + sr.l1) / 2;
@@ -6566,13 +6575,9 @@
     // the oval reception room of the house: an oval of carpet, a round of
     // seats about one table, a fireplace, the country's portraits
     const bmid = (dXH + D) / 2 + 0.6;
-    for (let i = 0; i < 7; i++) {
-      const t = (i + 0.5) / 7 * 2 - 1, half = Math.sqrt(1 - t * t);
-      const dd = bmid + t * 4.2, ll = Math.max(1.2, half * Math.min(6.6, (lBE - lDB) / 2 - 1.3) * 2);
-      if (i === 0 || i === 6) { F.fbox("rug", dd, bluC, FIN_FLOOR - 0.0005, RUG_T, 1.2, ll, finLift(SP.rugGold, 0.1)); continue; }
-      F.fbox("rug", dd, bluC, FIN_FLOOR - 0.0005, RUG_T, 1.2, ll - 0.48, finLift(SP.rugBlue, 0.15));
-      for (const e of [-1, 1]) F.fbox("rug", dd, bluC + e * (ll / 2 - 0.12), FIN_FLOOR - 0.0005, RUG_T, 1.2, 0.24, finLift(SP.rugGold, 0.1));
-    }
+    // (it was seven strips a metre wide: from the door a rug with steps in it)
+    const bra = 4.2, brb = Math.max(1.2, Math.min(6.6, (lBE - lDB) / 2 - 1.3));
+    if (CBZ.fitoutDecalTex && blueRugTex(bra, brb)) { const q = F.P(bmid, bluC); F.decals.push({ id: "bluerug", x: q.x, z: q.z, w: 2 * bra, d: 2 * brb, y: F.Y + FIN_FLOOR + 0.008, yaw: F.latD }); }
     const bt = F.P(bmid, bluC);
     presidentialPiece("coffee", r, h, bt.x, bt.z, F.latD, { len: 1.3, deep: 0.8, tone: "warm" });
     for (const e of [-1, 1]) {
@@ -7009,7 +7014,13 @@
     x.beginPath(); x.arc(cx0 + E * 0.05, cy0 - E * 0.42, E * 0.13, 0, Math.PI * 2); x.fill();   // the head
     x.fillStyle = "#e9dcb6"; x.fillRect(cx0 - E * 0.17, cy0 - E * 0.18, E * 0.34, E * 0.1);     // the shield's chief
     for (let i = 0; i < 7; i++) { x.fillStyle = i % 2 ? "#e9dcb6" : "#8f2f2f"; x.fillRect(cx0 - E * 0.17 + i * E * 0.0486, cy0 - E * 0.08, E * 0.0486, E * 0.32); }
-    // wool: knots and abrash over all of it (the alpha stays the oval)
+    OVAL_RUG = woven(cv, x, ell);
+    CBZ.fitoutDecalTex("ovalrug", OVAL_RUG);
+    return OVAL_RUG;
+  }
+  // wool: knots and abrash over all of it (the alpha stays the oval), and it is a texture
+  function woven(cv, x, ell) {
+    const T = window.THREE, W = cv.width, H = cv.height;
     x.save(); ell(1); x.clip();
     let sd = 7331;
     const rnd = function () { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
@@ -7021,9 +7032,30 @@
     t.generateMipmaps = true;
     t.minFilter = T.LinearMipmapLinearFilter;
     t.magFilter = T.LinearFilter;
-    OVAL_RUG = t;
-    CBZ.fitoutDecalTex("ovalrug", t);
     return t;
+  }
+  /* THE BLUE ROOM'S OVAL: a gold border with a laurel running round it, a blue field strewn with small gold sprigs, a
+     wreath in the middle under the table. No seal: that one lies in the Oval Office. */
+  let BLUE_RUG = null;
+  function blueRugTex(ra, rb) {
+    if (BLUE_RUG) return BLUE_RUG;
+    if (!window.THREE || typeof document === "undefined") return null;
+    const long = Math.max(ra, rb), cv = document.createElement("canvas"); cv.width = Math.round(1024 * ra / long); cv.height = Math.round(1024 * rb / long);
+    const x = cv.getContext("2d"); if (!x) return null;
+    const cx = cv.width / 2, cy = cv.height / 2, RX = cx - 2, RY = cy - 2, ell = function (k) { x.beginPath(); x.ellipse(cx, cy, RX * k, RY * k, 0, 0, Math.PI * 2); };
+    const leaf = function (px, py, a, l, w) { x.save(); x.translate(px, py); x.rotate(a); x.beginPath(); x.ellipse(l / 2, 0, l / 2, w / 2, 0, 0, 7); x.fill(); x.restore(); };
+    const wreath = function (rx, ry, n, l, w) { for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, px = cx + Math.cos(a) * rx, py = cy + Math.sin(a) * ry, t = Math.atan2(Math.cos(a) * ry, -Math.sin(a) * rx); leaf(px, py, t + 0.55, l, w); leaf(px, py, t - 0.55, l, w); } };
+    ell(1); x.fillStyle = "#b39c68"; x.fill(); ell(0.985); x.fillStyle = "#d3c394"; x.fill();
+    x.fillStyle = "#94804f"; wreath(RX * 0.925, RY * 0.925, 88, 26, 9);
+    ell(0.87); x.fillStyle = "#ece2c4"; x.fill(); ell(0.858); x.fillStyle = "#566f9c"; x.fill(); ell(0.835); x.strokeStyle = "#d3c394"; x.lineWidth = 2.5; x.stroke();
+    x.save(); ell(0.8); x.clip(); x.fillStyle = "rgba(222,206,160,0.7)";
+    for (let j = -14; j <= 14; j++) for (let i = -14; i <= 14; i++) { const px = cx + (i + (j & 1 ? 0.5 : 0)) * 62, py = cy + j * 46; for (let k = 0; k < 4; k++) leaf(px, py, k * Math.PI / 2 + Math.PI / 4, 9, 4); }
+    x.restore();
+    const m = Math.min(RX, RY) * 0.34; x.beginPath(); x.arc(cx, cy, m * 1.16, 0, 7); x.fillStyle = "#4a6290"; x.fill(); x.fillStyle = "#d3c394"; wreath(m, m, 40, 24, 9); x.beginPath(); x.arc(cx, cy, m * 0.8, 0, 7); x.strokeStyle = "#d3c394"; x.lineWidth = 2.5; x.stroke();
+    for (let k = 0; k < 8; k++) leaf(cx, cy, k * Math.PI / 4, m * 0.6, m * 0.17);
+    BLUE_RUG = woven(cv, x, ell);
+    CBZ.fitoutDecalTex("bluerug", BLUE_RUG);
+    return BLUE_RUG;
   }
   function stateSeal(F, d, l, y, size, flat, fd, fl) {
     const T = window.THREE, tex = sealTex();

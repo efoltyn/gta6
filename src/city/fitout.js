@@ -1320,6 +1320,8 @@
     function planeNow(bk, x0, z0, x1, z1, y, matKey, tint, o) {
       const c = paint(tint == null ? 0xffffff : matKey === "carpet" ? pile(tint) : tint);
       const cell = (o.cell || 1.0) * (LIGHT ? 1.8 : 1);
+      // (a millimetre over its edge: two pieces of one floor have their corners in different places, and where they only touched, the dark behind them showed through in a dotted line)
+      x0 -= 0.001; x1 += 0.001; z0 -= 0.001; z1 += 0.001;
       const nxc = Math.max(1, Math.ceil((x1 - x0) / cell)), nzc = Math.max(1, Math.ceil((z1 - z0) / cell));
       const dx = (x1 - x0) / nxc, dz = (z1 - z0) / nzc;
       const down = !!o.down, sc = TEX_SCALE[matKey] || 2;
