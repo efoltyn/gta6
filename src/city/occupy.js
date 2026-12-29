@@ -193,7 +193,10 @@
     if (!CBZ.cityMakePed || !CBZ.cityPeds) return null;
     const parent = opts.parent || arenaRoot();
     if (!parent) return null;
-    const r = opts.rng || streamFor("post:" + Math.round(x * 10) + ":" + Math.round(z * 10));
+    // (the same post gives the same person each time; two at one spot at once are two people. The crew of a truck was one man four times)
+    let key = "post:" + Math.round(x * 10) + ":" + Math.round(z * 10);
+    if (!opts.rng) { let n = 0; const has = function (k) { return CBZ.cityPeds.some(function (p) { return p && p._postKey === k && !p.dead && !p.collected; }); }; while (n < 24 && has(key + (n ? "#" + n : ""))) n++; if (n) key += "#" + n; }
+    const r = opts.rng || streamFor(key);
 
     // makePed opts = whatever the caller passed, minus this file's own keys.
     // NOTE `guard` and `controlled` deliberately pass THROUGH: cityMakePed
@@ -208,6 +211,7 @@
 
     if (opts.face != null && ped.group) ped.group.rotation.y = opts.face;
     parent.add(ped.group);
+    if (!opts.rng) ped._postKey = key;
     CBZ.cityPeds.push(ped);
 
     // ---- anchor stamps: the EXISTING primitives, never a new brain --------
