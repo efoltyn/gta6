@@ -126,6 +126,9 @@
           if (child.matrixWorldNeedsUpdate || f) {
             if (child.matrixWorldAutoUpdate === true) child.matrixWorld.multiplyMatrices(pmw, child.matrix);
             child.matrixWorldNeedsUpdate = false;
+            // (its corners lie on a sheet of core/drawpack.js: whether it still stands there has to be asked again. A shop's
+            // door, frozen under a hinge that is not, swung open while its frame stayed drawn across the doorway)
+            const q = child._cbzOnStand; if (q) q.ok = false;
           }
           continue;
         }
@@ -133,6 +136,7 @@
         if (child.matrixWorldNeedsUpdate || f) {
           if (child.matrixWorldAutoUpdate === true) child.matrixWorld.multiplyMatrices(pmw, child.matrix);
           child.matrixWorldNeedsUpdate = false;
+          const q = child._cbzOnStand; if (q) q.ok = false;
           f = true;
         }
         walkChildren(child, ch, f, stamp);
@@ -169,6 +173,7 @@
         else this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix);
       }
       this.matrixWorldNeedsUpdate = false;
+      const q = this._cbzOnStand; if (q) q.ok = false;
       force = true;
     }
     walkChildren(this, this.children, force, stamp);

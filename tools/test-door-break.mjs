@@ -48,7 +48,8 @@ for(const axis of [0,1])for(const way of [1,-1])for(const style of ["unit","pair
   const b=bodies.find(q=>q.leaf.i===d._broken.leaf),out=(b.x-l.x)*n.x+(b.z-l.z)*n.z;
   assert(!b.awake,"it lies still");assert(Math.abs(b.R[4])<.12,"flat: "+b.R[4]);assert(Math.abs(b.y-floor)<.12,"on this floor: "+(b.y-floor));
   assert(out>.35&&out<3.2,"into the room it was struck into: "+out);assert(b.o.pins.every(q=>!q.on));
-  if(style==="pair"){const q=bodies.find(x=>x!==b);assert(q.R[4]>.98&&q.o.pins.every(x=>x.on),"the other leaf stands on its hinges");const g=Math.hypot(q.x-q.leaf.x,q.z-q.leaf.z);assert(Math.abs(g-q.leaf.L/2)<.04,"and is still on them: "+g);}
+  if(style==="pair"){const q=bodies.find(x=>x!==b);assert(q.R[4]>.98&&q.o.pins.every(x=>x.on),"the other leaf stands on its hinges");const g=Math.hypot(q.x-q.leaf.x,q.z-q.leaf.z);assert(Math.abs(g-q.leaf.L/2)<.04,"and is still on them: "+g);
+    const along=((q.x-q.leaf.x)*q.leaf.ux+(q.z-q.leaf.z)*q.leaf.uz)/(q.leaf.L/2),into=((q.x-q.leaf.x)*n.x+(q.z-q.leaf.z)*n.z)/(q.leaf.L/2);assert(into>.3&&along>-.12,"it swung the way of the blow, as far as the wall: "+into+" "+along);}
   // where it lies is what is drawn
   b.leaf.pv.updateWorldMatrix(true,true);p.set(0,0,0).applyMatrix4(b.leaf.pv.children[0].matrixWorld);assert(p.distanceTo(new T.Vector3(b.x,b.y,b.z))<.03+(style==="unit"?1.1:0),"drawn where it lies");
   assert(W.state.get(W.key(d)).b,"and it is known");

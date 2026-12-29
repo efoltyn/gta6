@@ -1420,6 +1420,7 @@
       }
     }
 
+    const kk = kickK(); if (kk > 0) for (let i = 0; i < 2; i++) { const T = fistT[i], s = i === 0 ? 1 : -1; T.x += s * 0.11 * kk; T.y -= 0.09 * kk; T.z += 0.05 * kk; }
     // A quick follow-up starts at both wrists' actual positions and
     // finishes the blend during windup, before the next contact.
     if (swing?.chain && prog < 0.24) {
@@ -6123,12 +6124,16 @@
      down); look down and there is your chest, your gut, your legs, and the
      holes and the stains wounds.js stamped on them.
      Not while crouched or prone (the torso folds forward into the lens), on
-     the floor, seated, riding or diving: the rig is hidden then, as before. */
+     the floor, seated, riding or diving: the rig is hidden then, as before.
+     In the city the body is there for as long as he kicks: a door used to fly
+     open before two fists that had not moved. The lens dips to his boot a
+     little (kickK), the fists go apart, and both come up with it. Legs only:
+     leaning back behind his foot his own chest would fill the frame. */
   const FP_BODY_FRONT = 0.13;     // m the chest's front face sits ahead of the eye
   function fpBodyWanted() {
     const P = CBZ.player, ch = CBZ.playerChar, g = CBZ.game;
     if (!fps.active || !ch || !ch.group || !P || P.dead) return false;
-    if (!g || g.mode !== "escape" || g.state !== "playing") return false;
+    if (!g || g.state !== "playing" || g.mode !== "escape" && !(g.mode === "city" && ch.kickT > 0)) return false;
     if (P.prone || P.crouch || P.driving || (P.ko || 0) > 0) return false;
     if (ch.crouch || ch.pronePose || ch.slidePose || ch.skydiving || ch.riding || ch.lying || ch.sitting) return false;
     if (ch.fall && ch.fall.on) return false;
@@ -6139,6 +6144,12 @@
     const m = ch.group.userData && ch.group.userData.characterMetric;
     if (m && (m.height < 1.6 || m.height > 2.1)) return false;
     return true;
+  }
+  // 0..1: how far he is into a kick (up with the knee, down again when the foot goes back)
+  function kickK() {
+    const ch = CBZ.playerChar; if (!fps.active || !ch || !(ch.kickT > 0) || !ch.kickDur) return 0;
+    const p = 1 - ch.kickT / ch.kickDur, ease = function (a, b) { const u = Math.max(0, Math.min(1, (p - a) / (b - a))); return u * u * (3 - 2 * u); };
+    return ease(0.08, 0.4) * (1 - ease(0.56, 0.94));
   }
   function fpBodyOff() {
     for (let i = 0; i < fpBody.hid.length; i++) fpBody.hid[i].visible = true;
@@ -6163,8 +6174,14 @@
         const o = cut[i];
         if (o && o.visible !== false && fpBody.hid.indexOf(o) < 0) { o.visible = false; fpBody.hid.push(o); }
       }
+      if (CBZ.game.mode !== "escape" && ch.body) {
+        const legs = [Pp.ll, Pp.rl], keep = function (o) { return legs.some(function (l) { for (let q = l; q; q = q.parent) if (q === o) return true; return false; }); };
+        const strip = function (n) { for (const o of n.children) { if (legs.indexOf(o) >= 0) continue; if (keep(o)) strip(o); else if (o.visible !== false) { o.visible = false; fpBody.hid.push(o); } } };
+        strip(ch.group);
+      }
     }
     ch.group.visible = true;
+    if (CBZ.game.mode !== "escape") return;      // (the blow has set his feet, and the boot is on its mark)
     // square to the lens, and stood so the chest front is FP_BODY_FRONT ahead
     // of the eye (written absolutely off player.pos, as physics.js writes it)
     const yaw = Math.atan2(-Math.sin(CBZ.cam.yaw), -Math.cos(CBZ.cam.yaw));
@@ -6663,6 +6680,7 @@
       tmp.copy(eye).add(fwd);
       CBZ.camera.lookAt(tmp);
       if (fpRoll !== 0 && !armed()) CBZ.camera.rotateZ(fpRoll);   // the torso turns behind a cross or a hook
+      const nod = fpBody.on ? kickK() * Math.min(0.3, Math.max(0, fps.fp + 0.5) * 0.6) : 0; if (nod > 0) CBZ.camera.rotateX(-nod);   // (and the lens to the boot)
       headRide(dt);
       // ADS ZOOM (RMB): ease the FPS lens ~14° tighter while aiming, back out on
       // release. Capture the hip fov from camera.js's value only while NOT aiming

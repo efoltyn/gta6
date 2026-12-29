@@ -297,8 +297,10 @@
     if (!S) S = { on: false, res: newRes(), aim: new THREE.Vector3(), lunge: { D: 0, dx: 0, dz: 0, last: 0 } };
     return S;
   }
+  // (the player goes by two names, CBZ.player and the city's actor for him: his blow is his under either)
   function strikeOf(a) {
-    for (let i = 0; i < live.length; i++) if (live[i].att === a && live[i].on) return live[i];
+    const me = !!a && (a === CBZ.player || !!CBZ.city && a === CBZ.city.playerActor);
+    for (let i = 0; i < live.length; i++) if (live[i].on && (live[i].att === a || me && live[i].Ba && live[i].Ba.isPlayer)) return live[i];
     return null;
   }
   V.strikeOf = strikeOf;
@@ -652,7 +654,7 @@
       S.lunge.D = L; S.lunge.dx = sx; S.lunge.dz = sz; S.lunge.last = 0; fs.world = true; fs.wx = sx * L / scaleOf(ch); fs.wz = sz * L / scaleOf(ch); if (S.kick) ch.kickT = S.dur + stepT * 0.8;
     }
     if (S.kick) { if (S.kind !== "knee") { S.aim.set(W.x - dx * 0.024 * k, W.y - 0.057 * k, W.z - dz * 0.024 * k); ch.kickAim = S.aim; } }
-    else if (!arm) { S.aim.set(W.x - dx * 0.016 * k, W.y, W.z - dz * 0.016 * k); ch.punchAim = S.aim; }
+    else if (!arm) { S.aim.set(W.x + dx * 0.012 * k, W.y, W.z + dz * 0.012 * k); ch.punchAim = S.aim; }
   }
   // every frame till it is there: how far the knuckles, the sole, the blade's head are from that face
   function wallContact(S, ch, MP, beatP) {
