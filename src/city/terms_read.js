@@ -110,7 +110,7 @@
 
   function read(text, opt) {
     const raw = String(text || ""), names = (opt && opt.names) || [], out = [], rest = []; let threat = null;
-    const all = []; names.forEach(function (o) { [o.n].concat(o.also || []).forEach(function (w) { w = String(w || "").toLowerCase().trim(); if (w.length > 2) all.push([w, o]); }); }); all.sort(function (a, b) { return b[0].length - a[0].length; });
+    const all = []; names.forEach(function (o) { [o.n].concat(o.also || []).forEach(function (w) { w = String(w || "").toLowerCase().trim(); if (w.length > (String(o.id).slice(0, 2) === "p:" ? 1 : 2)) all.push([w, o]); }); }); all.sort(function (a, b) { return b[0].length - a[0].length; });
     const R = {
       // what he names in this piece, of these sorts. Longest name first: "Port Kesh" is not "Kesh"
       name: function (p, sorts) { for (const e of all) if (sorts.indexOf(e[1].t) >= 0) { const i = p.s.indexOf(e[0]); if (i >= 0 && !/[a-z0-9]/.test(p.s[i - 1] || " ") && !/[a-z0-9]/.test(p.s[i + e[0].length] || " ")) return e[1]; } return null; },

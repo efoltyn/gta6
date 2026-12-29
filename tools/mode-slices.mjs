@@ -385,6 +385,7 @@ const ARCHIPELAGO_DROP_CITY = new Set([
   'src/city/terms.js',
   'src/city/sayline.js',
   'src/city/patrons.js',
+  'src/city/heldmen.js',
   'src/city/statecraft.js',
   'src/city/power.js',
   'src/city/fortresponse.js',

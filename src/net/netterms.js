@@ -54,8 +54,15 @@
     const who = function (x) { if (x === net.id) return T.you(); const p = T.player(x); if (p) p.country = CBZ.netNation ? CBZ.netNation.countryOf(x) : null; return p; }, A = who(a), B = who(b); if (!A || !B) return; const no = T.why(c, A, B); if (no) { for (const x of [a, b]) if (x === net.id) note(no.line); else send(x, "say", { s: no.line }); return; }
     T.run(c, A, B, { force: true }); if (CBZ.netNation) CBZ.netNation.push(true);
   }
+  // THE LAW OF THE PLACE, on another player: his own machine has his stars and his cell. The police that come are everybody's
+  function hit(what, by) {
+    if (what === "arrest") { if (g.busted || CBZ.jailHost && CBZ.jailHost.on || g.mode !== "city") return; note("You are to be arrested. By order of " + by + "."); if (CBZ.cityAddStars && (g.wanted | 0) < 3) CBZ.cityAddStars(3 - (g.wanted | 0), "warrant"); return; }
+    if (CBZ.jailHost && CBZ.jailHost.on) { note("You are free. By order of " + by + "."); safe(function () { CBZ.jailHost.release("pardon"); }); return; } if (g.mode === "escape" && g.cityWorld && CBZ.cityJailRelease) { safe(function () { CBZ.cityJailRelease("pardon"); }); return; }
+    if (g.busted && CBZ.cityArrestAbort) safe(CBZ.cityArrestAbort); if (CBZ.city && CBZ.city.clearWanted) CBZ.city.clearWanted(); g.heat = 0; g.wanted = 0; note("Nobody is looking for you any more. By order of " + by + ".");
+  }
+  function law(id, what, by) { if (id === net.id) hit(what, by); else if (net.players.has(id)) send(id, "law", { w: what, by: by }); else return false; return true; }
   net.onEv("deal", function (m) {
-    if (m.to !== net.id || !net.players.has(m.id) || g.mode !== "city") return; const o = m.op === "yes" || m.op === "no" ? OUT.get(m.n) : null;
+    if (m.to !== net.id || !net.players.has(m.id) || g.mode !== "city" && m.op !== "law") return; const o = m.op === "yes" || m.op === "no" ? OUT.get(m.n) : null;
     if (m.op === "offer" && Number.isSafeInteger(m.n)) return ask(m.id, m);
     if (o && o.to !== m.id) return;
     if (m.op === "no" && o) { OUT.delete(m.n); note(nameOf(m.id) + (m.s ? ": " + String(m.s).slice(0, 120) : " says no.")); return; }
@@ -66,9 +73,10 @@
     const q = IN.get(m.id + ":" + m.n); if (m.op === "off") { if (q) { IN.delete(m.id + ":" + m.n); note(m.s ? nameOf(m.id) + ": " + String(m.s).slice(0, 120) : "It fell through."); } return; }
     if (m.op === "go" && q) { IN.delete(m.id + ":" + m.n); half(q.c, q.A, T.you(), true); note("Agreed with " + nameOf(m.id) + "."); return; }
     if (m.op === "world" && net.isHost()) { if (m.a !== m.id && m.b !== m.id) return; return build(clean(m.c), m.a, m.b); }
+    if (m.op === "law" && (m.id === net.hostId || CBZ.netNation && CBZ.netNation.countryOf(m.id))) return hit(m.w === "arrest" ? "arrest" : "free", String(m.by || nameOf(m.id)).slice(0, 60));
     if (m.op === "say") return note(String(m.s || "").slice(0, 160));
     if (m.op === "pay" && isFinite(m.v) && m.v > 0 && m.v < 1e9) { if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(Math.round(m.v)); note(nameOf(m.id) + " paid you $" + Math.round(m.v).toLocaleString("en-US") + "."); }
   });
   net.on("leave", function (m) { for (const [n, o] of OUT) if (o.to === m.id) OUT.delete(n); for (const [k, q] of IN) if (q.id === m.id) IN.delete(k); }); net.on("_offline", function () { OUT.clear(); IN.clear(); });
-  CBZ.netTerms = { offer: offer, pay: function (id, n) { send(id, "pay", { v: n }); }, waiting: function () { return OUT.size + IN.size; } };
+  CBZ.netTerms = { offer: offer, law: law, pay: function (id, n) { send(id, "pay", { v: n }); }, waiting: function () { return OUT.size + IN.size; } };
 })();

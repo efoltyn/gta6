@@ -55,6 +55,11 @@ t("the money went from treasury to treasury", A.recs.republic.treasury === 41000
 r = B.netTerms.offer("$1,500 for you", B.terms.player(3), B.terms.you()); flow(); t("a friend is asked", D.rung.length === 1, D.rung.length); D.rung[0].choices[0].run(); flow(); t("cash from hand to hand", B.game.cash === 2500 && D.game.cash === 2000, [B.game.cash, D.game.cash]);
 r = D.netTerms.offer("$90,000 for you", D.terms.player(2), D.terms.you()); t("nobody promises what he has not got", !r.ok, r);
 B.netTerms.offer("give me $500", B.terms.player(3), B.terms.you()); flow(); D.rung[1].choices[1].run(); flow(); t("no is no", B.game.cash === 2500 && D.game.cash === 2000 && B.notes.some(s => /says no/.test(s)), B.notes);
+// the law, on a player
+D.cityAddStars = n => { D.game.wanted = (D.game.wanted | 0) + n; }; D.city.clearWanted = () => { D.game.wanted = 0; };
+{ const y = B.terms.you(), q = B.terms.read("Arrest Cy", y, y), d = B.terms.decree(q.c, y); flow(); t("a mayor who is a player has another one looked for", d.ok && D.game.wanted === 3, [q.c, d, D.game.wanted]); }
+{ const y = D.terms.you(), q = D.terms.read("Arrest Bo", y, y), d = D.terms.decree(q.c, y); flow(); t("who rules nothing has nobody arrested", !d.ok, d); }
+B.netTerms.offer; D.netTerms.offer("$300 and you let Cy go", D.terms.player(2), D.terms.you()); flow(); { const k = B.rung[B.rung.length - 1]; k.choices[0].run(); flow(); t("a price for his freedom, paid, and he is free", !D.game.wanted && D.game.cash === 1700 && B.game.cash === 2800, [k.line, D.game.wanted, D.game.cash, B.game.cash]); }
 // home again
 B.net.active = false; B.net.emit("_offline", {}); B.tick(2); t("at home everything is as he left it", B.recs.frontier1.treasury === 11 && B.recs.frontier2.office.holder === "player" && B.game.cityWorld.laws.own === 1 && B.game.cityWorld.mine === "Bo", [B.recs.frontier1.treasury, B.recs.frontier2.office]);
 turn(1); const sent = A.sent; turn(5); t("nothing new, nothing sent", A.sent - sent < 1200, A.sent - sent);
