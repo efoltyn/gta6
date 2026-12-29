@@ -1801,12 +1801,15 @@
     BUILT.src[src]++;
     return rec;
   }
+  /* A SEAT OF GOVERNMENT BRINGS ITS OWN ROOF (city/far_things.js: the hip, the pediment, the chimneys, the dome). Its shell says "gable" all the
+     same, and the White House stood across the road with a barn's roof over its own until you were 280 m off. Its copy is the walls. */
+  function seat(b) { try { return !!(CBZ.govShells && CBZ.govShells().some(function (q) { return q.b === b || q.b && q.b.group === b.group; })); } catch (e) { return false; } }
   function shellRec(b, lot) {
-    const g = b.group;
+    const g = b.group, st = !lot && seat(b);
     return { x: Number.isFinite(b.ox) ? b.ox : (lot ? +lot.cx : NaN), z: Number.isFinite(b.oz) ? b.oz : (lot ? +lot.cz : NaN),
       y: g && g.position ? g.position.y : 0, w: +b.w, d: +b.d, h: +b.h, storeys: b.storeys, fh: b.FH,
       color: b.skin && b.skin.mean != null ? b.skin.mean : b.skin && b.skin.hex != null ? b.skin.hex : b.wallColor, facade: b.facade, masonry: !!b.masonry, pattern: b.facadePattern, roofX: b.roofCx, roofZ: b.roofCz, into: b.localDoor, par: b.parapetH, grp: g, lot: lot || null,
-      isHouse: !!b.isHouse, lived: livedIn(b, lot), roof: b.roofKind || b.roof || null, style: b.dressStyle || b.style || null };
+      isHouse: !!b.isHouse && !st, lived: livedIn(b, lot), roof: st ? "flat" : b.roofKind || b.roof || null, style: b.dressStyle || b.style || null };
   }
   // a house or a block of flats: its lot has a home in it. (Not sure: no.)
   function livedIn(b, lot) { return !!(b.home || lot && lot.building && lot.building.home); }
