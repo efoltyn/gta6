@@ -44,6 +44,15 @@
     if (t === "rich") return p < 0.6 ? { grade: "floor", of: k(15000 + 75000 * r * r, 500) } : null;
     return p < 0.2 ? { grade: "floor", of: k(1500 + 7000 * r, 100) } : null;
   }
+  /* A BOSS'S HOUSE: the safe is where his people's money is (city/gangblood.js). What lies by the desk is part of it, the rest is in here;
+     what goes out of here is gone from their treasury, and they know in whose house it was */
+  const DESK = 400000, crewOf = function (lot) { const id = lot && lot._gang; return id ? typeof id === "object" ? id : CBZ.cityGangById ? CBZ.cityGangById(id) : null : null; };
+  function crewSafe(lot, K) { const q = crewOf(lot); if (!q || q.playerGang || q.id === "player") return null; if (q.houseCash == null || !q._houseSafe) { q._houseSafe = 1; q.houseCash = Math.max(q.houseCash || 0, K.of); } return q; }
+  function crewCount(L) {
+    const q = L.gang; if (!q) return; const n = Math.max(0, Math.round(CBZ.citySafeState(L.sf).bal)), was = L.had; L.had = n; if (was == null || n >= was) return;
+    const v = was - n; q.houseCash = Math.max(0, (q.houseCash || 0) - v); q.treasury = Math.max(0, (q.treasury || 0) - v); L.took = (L.took || 0) + v;
+    if (CBZ.gangBlood && CBZ.gangBlood.wrong && L.took >= 20000) { const t = L.took; L.took = 0; CBZ.gangBlood.wrong(q, "stole", t); }
+  }
   const keyOf = function (x, z) { return Math.round(x) + "," + Math.round(z); };
   const down = function (b) { return !b || !b.group || !b.group.parent; };
 
@@ -51,7 +60,7 @@
     const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root; if (!root) return;
     if (CBZ.citySafeAt && CBZ.citySafeAt(a.x, a.z, 2.5, a.y)) return;      // (somebody already keeps one there)
     const grp = new THREE.Group(); grp.name = "house-safe"; grp.userData.transient = true; root.add(grp);
-    const out = K.grade === "office" ? 0.06 : 0, w = book()[key];
+    const out = K.grade === "office" ? 0.06 : 0, q = lot ? crewSafe(lot, K) : null, w = q ? [Math.max(0, Math.round((q.houseCash || 0) - DESK)), pace()] : book()[key];
     const sf = CBZ.citySafe({ parent: grp, lx: a.x - a.fx * out, ly: a.y, lz: a.z - a.fz * out, yaw: Math.atan2(-a.fx, -a.fz), gy: 0, floorY: a.y, grade: K.grade, of: K.of, refillDays: REFILL,
       name: "the safe", id: "house:" + key, was: w && { bal: w[0], t: w[1], openT: w[2] } });
     if (!sf) { root.remove(grp); return; }
@@ -64,12 +73,12 @@
       }
       return null;
     };
-    live.set(key, { sf: sf, grp: grp, x: a.x, z: a.z, y: a.y, b: b || null, of: K.of });
+    live.set(key, { gang: q, sf: sf, grp: grp, x: a.x, z: a.z, y: a.y, b: b || null, of: K.of });
   }
   function drop(key) {
     const L = live.get(key); if (!L) return; live.delete(key);
-    const s = CBZ.citySafeState(L.sf), B = book();
-    if (s.bal < L.of * 0.995) B[key] = [Math.round(s.bal), +s.t.toFixed(3)].concat(s.openT != null ? [+s.openT.toFixed(3)] : []); else delete B[key];
+    const s = CBZ.citySafeState(L.sf), B = book(); crewCount(L);
+    if (L.gang) delete B[key]; else if (s.bal < L.of * 0.995) B[key] = [Math.round(s.bal), +s.t.toFixed(3)].concat(s.openT != null ? [+s.openT.toFixed(3)] : []); else delete B[key];
     CBZ.citySafeDrop(L.sf); if (L.grp.parent) L.grp.parent.remove(L.grp);
   }
   let next = 0;
@@ -78,6 +87,7 @@
     const P = CBZ.player, A = CBZ.city && CBZ.city.arena;
     if (g.mode !== "city" || !P || !P.pos || !A || !A.lots) { for (const k of Array.from(live.keys())) drop(k); return; }
     const x = P.pos.x, z = P.pos.z, y = P.pos.y || 0;
+    for (const L of live.values()) crewCount(L);
     for (const [k, L] of Array.from(live)) if (Math.abs(L.x - x) > FAR || Math.abs(L.z - z) > FAR || L.b && down(L.b) || L.sf.lot && mine(L.sf.lot)) { if (!(L.sf.job && !L.sf.job.done)) drop(k); }
     for (const lot of A.lots) {
       const b = lot.building; if (!b || !b.home || lot.demolished || Math.abs(lot.cx - x) > NEAR + (lot.w || 20) / 2 || Math.abs(lot.cz - z) > NEAR + (lot.d || 20) / 2) continue;
