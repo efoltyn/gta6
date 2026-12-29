@@ -39,10 +39,14 @@
   }
   // somebody else, in the morning
   function follows(i){
-    const r=row(i),s=r&&r.slain,t=F.towns&&F.towns[i];if(!s||s.next==null||day()<s.next||hour()<7.5)return;s.next=null;const f=H(i,day(),0x51b)<.42?"f":"m",rng=C.seedStream?C.seedStream("after:"+i+":"+day()):()=>H(i,day(),0x51c),name=C.cityMintName?safe(()=>C.cityMintName(rng,f),"")||"Sam Holt":"Sam Holt";
-    r.gov=[name,f];F.mayors[i]=r.gov;if(t&&t.mayor)t.mayor._stale=true;if(r.over==null&&C.officials&&C.officials.reseat&&!Q.yours(i))safe(()=>C.officials.reseat(F.townId(i)));wire(name+(r.over!=null?" is the new governor of ":" rules ")+short(i)+(r.over!=null?".":" now."));
+    const r=row(i),s=r&&r.slain,t=F.towns&&F.towns[i];if(!s||s.next==null||day()<s.next||hour()<7.5||C.takeover&&C.takeover.held(i))return;s.next=null;next(i);
     // a new one did not begin that war
     const M=F.moves,foe=M?M.foe(i):-1;if(foe>=0&&!Q.yours(i)&&H(i,day(),0x51d)<.55&&M.may("peace",i,foe)==="")M.act("peace",i,foe,H(foe,day(),0x51e)<.7);save();
+  }
+  // (also when he was only taken away: city/insiders.js)
+  function next(i){
+    const r=row(i),t=F.towns&&F.towns[i],f=H(i,day(),0x51b)<.42?"f":"m",rng=C.seedStream?C.seedStream("after:"+i+":"+day()):()=>H(i,day(),0x51c),name=C.cityMintName?safe(()=>C.cityMintName(rng,f),"")||"Sam Holt":"Sam Holt";
+    r.gov=[name,f];F.mayors[i]=r.gov;if(t&&t.mayor)t.mayor._stale=true;if(r.over==null&&C.officials&&C.officials.reseat&&!Q.yours(i))safe(()=>C.officials.reseat(F.townId(i)));wire(name+(r.over!=null?" is the new governor of ":" rules ")+short(i)+(r.over!=null?".":" now."));save();
   }
   // who paid for it, and what comes of that
   function comesOut(i){
@@ -110,5 +114,5 @@
     for(const t of F.towns||[]){const i=t.id,m=t.mayor;if(!i||!row(i))continue;if(m&&m.dead&&!m._slain){m._slain=true;if(F.mayors&&F.mayors[i]&&m.name===F.mayors[i][0]&&!(F.taken.now&&F.taken.now.i===i)&&!(Q.yours(i)&&row(i).over==null))killed(i,m);}
       if(row(i).slain){follows(i);comesOut(i);half(i,mourns(i));}}
   });
-  F.rulerDead={fall(i,where,m){const s=slain(i);if(!i||!row(i)||s&&s.day===day()||Q.yours(i)&&row(i).over==null)return;const o=F.mayors&&F.mayors[i]||["Somebody","m"],t=F.towns&&F.towns.find(t=>t.id===i);killed(i,m||{name:o[0],gender:o[1]},where);if(t&&t.mayor)t.mayor._stale=true;},slain,mourns,men:count,guards:i=>G.i===i?G.men.filter(p=>!gone(p)):[],beaten:i=>{const r=row(i),b=r&&r.beat;return b&&day()-b.day<=10&&b.by>=0?b:null;},bid(i,a,who){const r=row(i);if(!r)return;r.bid={a:a==null?-1:a,who:who||"",day:day()};save();},warn(i){const r=row(i);if(r&&r.bid){r.bid.knows=1;save();}},state:()=>({at:G.i,men:G.men.length,flowers:C.mourning?C.mourning.state().flowers:0,mourn:C.mourning?C.mourning.state().people:0})};
+  F.rulerDead={fall(i,where,m){const s=slain(i);if(!i||!row(i)||s&&s.day===day()||Q.yours(i)&&row(i).over==null)return;const o=F.mayors&&F.mayors[i]||["Somebody","m"],t=F.towns&&F.towns.find(t=>t.id===i);killed(i,m||{name:o[0],gender:o[1]},where);if(t&&t.mayor)t.mayor._stale=true;},slain,mourns,next,men:count,guards:i=>G.i===i?G.men.filter(p=>!gone(p)):[],beaten:i=>{const r=row(i),b=r&&r.beat;return b&&day()-b.day<=10&&b.by>=0?b:null;},bid(i,a,who){const r=row(i);if(!r)return;r.bid={a:a==null?-1:a,who:who||"",day:day()};save();},warn(i){const r=row(i);if(r&&r.bid){r.bid.knows=1;save();}},state:()=>({at:G.i,men:G.men.length,flowers:C.mourning?C.mourning.state().flowers:0,mourn:C.mourning?C.mourning.state().people:0})};
 })(window.CBZ);

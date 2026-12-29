@@ -169,7 +169,7 @@
     const L = W; W = null; if (!L) return;
     if (L.book && L.book.parent) L.book.parent.remove(L.book);
     // (from the gate you saw them, and heard nothing: News One says what he said)
-    if (how !== "seen" || (L.heard || 0) < 3) { W = L; tell(); W = null; }
+    if (how !== "off" && (how !== "seen" || (L.heard || 0) < 3)) { W = L; tell(); W = null; }
     for (const k in L.P) away(L.P[k]);
     last = { how: how, name: L.who.name };
   }
@@ -264,6 +264,8 @@
   CBZ.presidentOath = {
     start: start,
     state: function () { return W ? { phase: W.phase, t: +W.t.toFixed(1), name: W.who.name, people: Object.keys(W.P).filter(function (k) { return W.P[k]; }), said: W.said, going: GOING.length } : { phase: "none", last: last, going: GOING.length }; },
+    // (somebody else sits at that desk already: city/takeover.js)
+    stop: function () { if (W) end("off"); },
     _w: function () { return W; },
   };
 })();

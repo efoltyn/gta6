@@ -216,7 +216,7 @@
     return L;
   }
   function words(){
-    const s=near();if(!s)return null;const i=s.i,Q=F.realm,his=Q.yours(i),mine=his&&Q.of(i).over==null;if(his&&!mine)return held(s);if(!mine)return{name:F.mayors&&F.mayors[i]?F.mayors[i][0]:Q.ruler(i).name,set:[report(i)]};
+    const T=C.takeover&&C.takeover.words();if(T)return T;const s=near();if(!s)return null;const i=s.i,Q=F.realm,his=Q.yours(i),mine=his&&Q.of(i).over==null;if(his&&!mine)return held(s);if(!mine)return{name:F.mayors&&F.mayors[i]?F.mayors[i][0]:Q.ruler(i).name,set:[report(i)]};
     return{name:Q.short(i),set:[F.state?{id:"seat-state",label:"State",fn(){hang(s,{name:Q.name(i),set:[{id:"seat-read2",label:"Report",go:()=>{report(i).fn();return{};}}].concat(F.state.menu(i))});}}:report(i),{id:"seat-money",label:"Treasury",fn(){const L=treasury(i);if(L.length)after(s,L,$(Q.money(i)));else say($(Q.money(i))+". There is nothing to put it into today, and nothing to take.",4);}}].concat(F.moves?[{id:"seat-lands",label:"Countries",fn(){after(s,F.moves.lands(i,(set,name)=>after(s,set,name)),"");}}]:[])};
   }
   F.deskWords=words;(C.dockWords=C.dockWords||[]).push(()=>C.touchMode===false?null:words());

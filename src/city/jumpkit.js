@@ -114,7 +114,7 @@
   // ---- let go: it loses its air, comes down over whatever is there and lies in folds
   const LOOSE = [];
   function drop(g, v) {
-    if (!g || !g.parent) return; const q = g.userData.last || {}; LOOSE.push({ g: g, t: 0, vx: v && v.x || 0, vy: v && v.y || 0, vz: v && v.z || 0, held: !!(v && v.held), base: null, o: q.o == null ? 1 : q.o, down: false }); if (LOOSE.length > 4) { const L = LOOSE.shift(); gone(L.g); }
+    if (!g || !g.parent) return; const q = g.userData.last || {}; LOOSE.push({ g: g, t: 0, vx: v && v.x || 0, vy: v && v.y || 0, vz: v && v.z || 0, held: !!(v && v.held), base: null, o: q.o == null ? 1 : q.o, down: false }); if (LOOSE.length > 10) { const L = LOOSE.shift(); gone(L.g); }
   }
   function gone(g) { if (g.parent) g.parent.remove(g); g.traverse(function (m) { if (m.geometry) m.geometry.dispose(); if (m.isLineSegments) m.material.dispose(); }); }
   const floor = function (x, z) { let y = 0; try { y = C.floorAt ? +C.floorAt(x, z, 400) || 0 : 0; } catch (e) {} return y; };

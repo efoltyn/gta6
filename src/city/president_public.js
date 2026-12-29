@@ -3719,7 +3719,7 @@
     for (let i = 0; i < F.length; i++) { x0 = Math.min(x0, F[i].minX - 4); x1 = Math.max(x1, F[i].maxX + 4); z0 = Math.min(z0, F[i].minZ); z1 = Math.max(z1, F[i].maxZ); }
     x0 = Math.max(r.minX, x0 - pad); x1 = Math.min(r.maxX, x1 + pad); z0 = Math.max(r.minZ, z0); z1 = Math.min(r.maxZ - 1.5, z1);
     if (doors.length) CBZ.mob.yard(PROT.mob, { x0: x0, x1: x1, z0: z0, z1: z1, doors: doors });
-    if (Pr && Pr.fallBack && doors.length) { try { Pr.fallBack(doors); } catch (e) { console.error("[pub] fall back", e); } }
+    if (Pr && Pr.fallBack && doors.length) { try { Pr.fallBack(doors, PROT.souls || PROT.size || 0); } catch (e) { console.error("[pub] fall back", e); } }
     const blood = bloodNow(), on = CBZ.presStorm && CBZ.presStorm.crowd && CBZ.presStorm.crowd({
       mob: PROT.mob, gate: { x: gp.x, z: gp.z, ox: o.x, oz: o.z }, what: R ? R.what : "you", blood: blood, arms: PROT.rifles | 0, anger: ms ? ms.anger : 0.9, line: overHim(), heard: PROT.heard, ended: stormEnds });
     // (his own people did not come to stand between a mob and a house)

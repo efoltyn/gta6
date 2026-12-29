@@ -502,6 +502,7 @@
     if (ped._cbzWait) return true;              // ordered to hold this spot
     if (ped._cbzBag && ped._cbzBag.job) return true;   // running money
     if (ped._cbzDriving) return true;           // at the wheel
+    if (ped._houseRun) return true;             // through somebody's house, a room each (city/takeover.js)
     // on a job against somebody (rob / scare / tail); a SIC job leaves the
     // body to the companion brain, which fights the target it is handed
     if (ped._cbzJob && (ped._cbzJob.verb !== "sic" || ped._cbzJob.phase === "back")) return true;

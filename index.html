@@ -1712,9 +1712,9 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- THE ONE BASE PLANNER + KIT (world/basekit.js): every military base's layout and its hangars, shelters, tower, fuel farm, HESCO. Before island_military (Fort Brandt is laid out by it). -->
 <script src="src/world/basekit.js?v=real1227+sites3+step1220+mem1220b"></script>
 <!-- ONE ARMY (city/army.js): the door to NPC War's battle core, sim and unit kit. Only the API + loader ride the page; the unit files and the war engine load when a force or Fort Brandt's motor pool needs them. -->
-<script src="src/city/army.js?v=gauges1227+career1226+dispatch1226+shops1226+aviation1226+wing1226+gallery1"></script>
+<script src="src/city/army.js?v=gauges1227+career1226+dispatch1226+shops1226+aviation1226+wing1226+gallery1+coup1229"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
-<script src="src/city/unitmodels.js?v=sand1227b+career1226+wing1226+marks1227"></script>
+<script src="src/city/unitmodels.js?v=sand1227b+career1226+wing1226+marks1227+coup1229"></script>
 <!-- A parked launcher is one buffer a material until something moves it (city/parkpack.js) -->
 <script src="src/city/parkpack.js?v=base1224"></script>
 <script src="src/city/island_military.js?v=b2jump1227+career1226+dispatch1226+aviation1226+freedom1226+command1226"></script>
@@ -1847,7 +1847,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- CBZ.moves POSTURE: the one sit / lie / stand / kneel / crouch / top-bunk
      climb sequencer for every game (propuse's verbs and the cell bunks call it).
      Right after propuse.js, whose CBZ.propArcActive / propLiePlace it backs. -->
-<script src="src/entities/moves_posture.js?v=real1228+ar1223"></script>
+<script src="src/entities/moves_posture.js?v=real1228+ar1223+coup1229"></script>
 <!-- BED COVER: a sleeper goes under a real cloth duvet (systems/bedcover.js). -->
 <script src="src/systems/bedcover.js?v=real1227b"></script>
 <script src="src/city/adboard.js?v=run1229"></script>
@@ -2053,7 +2053,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      is priced through CBZ.detonate so it damages buildings like any other
      impact of that mass and speed. After playeraircraft.js (uses the exported
      setCraftRotation) and after cockpit_view.js. Revert: ?cfg_BAILOUT=0. -->
-<script src="src/city/jumpkit.js?v=war1225f"></script>
+<script src="src/city/jumpkit.js?v=war1225f+coup1229"></script>
 <script src="src/city/bailout.js?v=b2jump1227+ditch1221b+brk1224+brk2+q1"></script>
 <!-- elevator-grammar boarding doors for every flyable aircraft: the door
      visibly opens, you walk in through the opening, it closes, THEN flight
@@ -2109,7 +2109,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      Reverts: ?cfg_COMPANION_BOARDING_V1=0 (the arcs) ·
      ?cfg_FOLLOWER_ORDERS_V1=0 (the verbs) · ?cfg_CAR_DOOR_ARC=0 (just the
      player's own car door beat, leaving companions boarding). -->
-<script src="src/city/boarding.js?v=real1228+harbor1226+encounters1229"></script>
+<script src="src/city/boarding.js?v=real1228+harbor1226+encounters1229+coup1229"></script>
 <!-- city/pullout.js: THE ONE PULL-OUT VERB. Any human drags whoever sits in
      a stopped car seat out through the real door (CBZ.moves.board beats,
      boarding.js carSpec): the player carjacking, a cop pulling the player or
@@ -2614,7 +2614,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- one errand walker, the people who buy, and the one who robs (needs shops.js's ledger and racket.js's book) -->
 <script src="src/city/errand.js?v=smoke1224c"></script>
 <!-- in at his own door and out of it, on his own feet (city/homeward.js) -->
-<script src="src/city/homeward.js?v=shelf1228"></script>
+<script src="src/city/homeward.js?v=shelf1228+coup1229"></script>
 <script src="src/city/customers.js?v=r37a-nb3"></script>
 <script src="src/city/chase.js?v=r49c"></script>
 <script src="src/city/stickup.js?v=real1228+vbag1209"></script>
@@ -3042,7 +3042,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      decisions (roles, stable slots, smoothed follow, sector scans, the panic
      protocol, counter-snipers) for every detail in the city. -->
 <script src="src/city/brain_protection.js?v=real1228+pr4+encounters1229"></script>
-<script src="src/city/protection.js?v=real1228+acoustic1225+motion1226+encounters1229"></script>
+<script src="src/city/protection.js?v=real1228+acoustic1225+motion1226+encounters1229+coup1229"></script>
 <script src="src/city/officials.js?v=run1229+pop1209+motion1226"></script>
 <script src="src/city/approval.js?v=boot1013"></script>
 <script src="src/city/elections.js?v=run1229"></script>
@@ -3135,7 +3135,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      fleet and warheads, bunker hardness. polwar.js seeds from it; warroom.js
      gates, sells and flies off it. -->
 <script src="src/city/arsenal_data.js?v=hair1224+fx1029+dawn1224+command1226"></script>
-<script src="src/city/polwar.js?v=own1223+war1223+base1223+man1222+war1222l"></script>
+<script src="src/city/polwar.js?v=own1223+war1223+base1223+man1222+war1222l+coup1229"></script>
 <!-- P9: migration — policy per country (president legislates over
      LEGISLATE_DAYS days + an approval cost if unpopular; every other govType
      decrees instantly), daily individual-migration-evaluation propensity
@@ -3341,7 +3341,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/statevisit.js?v=phone1222b+career1226+liftoff1"></script>
 <script src="src/city/statetalk.js?v=r49c+career1226"></script>
 <script src="src/city/statetrouble.js?v=r34a"></script>
-<script src="src/city/oath.js?v=r22b"></script>
+<script src="src/city/oath.js?v=r22b+coup1229"></script>
 <!-- THE PRESIDENT GAME (games/president.html opens this page with ?president=):
      the briefing book on the Resolute desk, the men who come for him in the
      building, and the real-world model on a clock feeding the office. All
@@ -3365,7 +3365,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      presidency.js and president_staff.js; everything is read lazily. -->
 <script src="src/city/warroom.js?v=real1228+base1223+raid1222+man1222+vp1222+borders1022-ph2+bld1122f-ph5+bld1123a+nukerocket1213+freedom1226+motion1226+command1226"></script>
 <script src="src/city/president_attempt.js?v=command1226"></script>
-<script src="src/city/frontline.js?v=war1226a+adar1222+man1222+war1222l+freedom1226"></script>
+<script src="src/city/frontline.js?v=war1226a+adar1222+man1222+war1222l+freedom1226+coup1229"></script>
 <script src="src/city/frontvisit.js?v=man1222+phone1222b"></script>
 <script src="src/city/frontcamp.js?v=man1222+war1222h"></script>
 <script src="src/city/warhome.js?v=raid1222+man1222+war1222k"></script>
@@ -3381,7 +3381,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- a street lamp lights the wall behind it: one mesh for all of them (city/lampwall.js) -->
 <script src="src/city/lampwall.js?v=real1227"></script>
 <script src="src/city/perimeter.js?v=crowds2+speed2"></script>
-<script src="src/city/president_public.js?v=real1228+speed2"></script>
+<script src="src/city/president_public.js?v=real1228+speed2+coup1229"></script>
 <script src="src/city/president_show.js?v=r49c"></script>
 <!-- THE COUNTRY TURNS ON ITS PRESIDENT, AND YOU SEE IT COMING (city/dissent.js):
      unrest, an organised movement with a leader, generals meeting, troops
@@ -3514,7 +3514,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- WHAT FURNISHES A SHIP'S CABIN, for city/yachts.js and water_hulls.js. -->
 <script src="src/world/cabinkit.js?v=1"></script>
 <script src="src/world/water_hulls.js?v=gauges1227+slice1224+harbor1226+raids1226+freedom1226"></script>
-<script src="src/city/naval.js?v=real1228+gallery1"></script>
+<script src="src/city/naval.js?v=real1228+gallery1+coup1229"></script>
 <script src="src/city/marine_police.js?v=raids1226+dawn1226+gallery1"></script>
 <script src="src/city/yacht_raid.js?v=raids1226+freedom1226+gallery1"></script>
 <script src="src/city/ferry_hull.js?v=gauges1227"></script>
@@ -3646,7 +3646,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/frontier/places.js?v=real1227+dawn1224+air24+jun1224+ends1224+career1226+harbor1226"></script>
 <!-- sixteen countries: flag, treasury, friends (the table is city/polity.js, polwar.js, relations.js); and a white house in each -->
 <script src="src/frontier/realm.js?v=war1226a+dawn1224+career1226"></script>
-<script src="src/frontier/seats.js?v=real1227+dawn1224+career1226"></script>
+<script src="src/frontier/seats.js?v=real1227+dawn1224+career1226+coup1229"></script>
 <!-- every town its own army, on ground kept free from the first (src/frontier/town_bases.js) -->
 <script src="src/frontier/base_shapes.js?v=real1227+win1226+career1226"></script>
 <script src="src/frontier/town_bases.js?v=real1228+dawn1224+freedom1226"></script>
@@ -3713,10 +3713,10 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/frontier/commuters.js?v=real1227b"></script>
 <!-- a crew of the next town, in a truck, on its way to a house of his; the clerk who saw them leave -->
 <script src="src/frontier/comers.js?v=real1227b"></script>
-<script src="src/frontier/taken.js?v=run1229+dawn1224"></script>
+<script src="src/frontier/taken.js?v=run1229+dawn1224+coup1229"></script>
 <script src="src/frontier/moves.js?v=arms1227d"></script>
 <!-- a ruler has been shot: the flag, his soldiers, who comes after him, and who paid (src/frontier/ruler_dead.js) -->
-<script src="src/frontier/ruler_dead.js?v=arms1227+motion1226"></script>
+<script src="src/frontier/ruler_dead.js?v=arms1227+motion1226+coup1229"></script>
 <script src="src/frontier/fort_adar.js?v=r48c+freedom1226+command1226"></script>
 <!-- a country has fallen: its ruler led out, shot or running, soldiers of the other flag at the gate -->
 <script src="src/frontier/walls.js?v=real1229+career1226"></script>
@@ -3728,7 +3728,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- a quadcopter one flies by its own camera (src/systems/quadcopter.js); what it finds, who sends them, and what they hit (src/frontier/recon.js) -->
 <script src="src/systems/quadcopter.js?v=blast1227"></script>
 <script src="src/frontier/recon.js?v=war1225f"></script>
-<script src="src/frontier/town_wars.js?v=war1226a+war1223"></script>
+<script src="src/frontier/town_wars.js?v=war1226a+war1223+coup1229"></script>
 <!-- what countries do to each other: trade, a pact, a threat, war, peace; from his desk, by telephone, and by themselves -->
 <script src="src/frontier/town_arms.js?v=war1226a"></script>
 <script src="src/frontier/life.js?v=run1229+dawn1224+air24+dawn1+stories1226+career1226+crs1226+sand1227"></script>
@@ -3738,9 +3738,15 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- rifles from one country to another: what there is of them and who has it; the lorry on the road and those who want it; the job; -->
 <!-- a crowd with rifles at the ruler's door; and the gold (src/frontier/arms.js, convoy.js, gunrun.js, rising.js, goldhouse.js) -->
 <script src="src/frontier/arms.js?v=arms1227"></script>
-<script src="src/frontier/convoy.js?v=arms1227"></script>
+<script src="src/frontier/convoy.js?v=arms1227+coup1229"></script>
 <script src="src/frontier/gunrun.js?v=arms1227"></script>
-<script src="src/frontier/rising.js?v=arms1227"></script>
+<script src="src/frontier/rising.js?v=coup1229"></script>
+<!-- whoever sits down at the desk has the country (src/city/takeover.js) -->
+<script src="src/city/takeover.js?v=coup1229"></script>
+<script src="src/frontier/landings.js?v=coup1229"></script>
+<!-- the ones in his own house: a court, an officer, a guard, a minister (src/city/insiders.js); and Juniper's man on the phone -->
+<script src="src/city/insiders.js?v=coup1229"></script>
+<script src="src/frontier/bureau.js?v=coup1229"></script>
 <script src="src/frontier/goldhouse.js?v=arms1227"></script>
 <!-- Rosa, Lucia, Sal, Ines, Krall: people with a name in Juniper, Cape Harbor and Lantern Key (src/frontier/faces.js) -->
 <script src="src/frontier/faces.js?v=chr1222"></script>

@@ -26,7 +26,7 @@
   function man(w,x,z,k,role){
     const gun=A.gunOf(w,k)||(typeof w==="number"?"Rifle":w==="kites"?"AK-47":k%3?"SMG":"AK-47"),K=C.militants;let p=null;
     if(typeof w==="number")p=F.soldier(w,{x,z},{src:"arms",weapon:gun,allowVisibleSpawn:true});
-    else if(C.cityPostNpc){const G=w==="kites"?null:(C.cityGangs||[]).find(q=>"gang:"+q.id===w);p=safe(()=>C.cityPostNpc(x,z,Object.assign({src:"arms",gender:"m",aggr:.75,armed:true,weapon:gun,hp:130,wealth:.2,behavior:"defensive",allowVisibleSpawn:true},G?{kind:"gang",gang:G.id,faction:G.id,outfit:G.color,archetype:"gangster",job:"gang soldier"}:/^opp:/.test(w)?{kind:"civilian",archetype:"laborer",outfit:k%2?"hoodie":"work",job:""}:{kind:"civilian",archetype:"militant",job:"militant"})),null);
+    else if(C.cityPostNpc){const G=w==="kites"?null:(C.cityGangs||[]).find(q=>"gang:"+q.id===w);p=safe(()=>C.cityPostNpc(x,z,Object.assign({src:"arms",gender:"m",aggr:.75,armed:true,weapon:gun,hp:130,wealth:.2,behavior:"defensive",allowVisibleSpawn:true},G?{kind:"gang",gang:G.id,faction:G.id,outfit:G.color,archetype:"gangster",job:"gang soldier"}:/^opp:/.test(w)?{kind:"civilian",archetype:"laborer",outfit:k%2?"hoodie":"work",job:""}:w==="bureau"||/^net:/.test(w)?{kind:"civilian",archetype:"office",outfit:k%2?"casual":"work",job:"contractor",hp:150}:{kind:"civilian",archetype:"militant",job:"militant"})),null);
       if(p&&!G)p.organization=w==="kites"?K&&K.ORG||"cell":w;if(p&&C.syncActorWeapon)safe(()=>C.syncActorWeapon(p));}
     if(p){p.ammo=max(p.ammo||0,240);p._arms=w;p._role=role;p._goalCD=1e9;p.baseSpeed=max(p.baseSpeed||0,2.9);}return p;}
   const sits=p=>!!p&&(p._npcAttached||p._mount);

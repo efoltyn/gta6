@@ -1514,10 +1514,24 @@
   /* THE LAST LINE IS THE DOOR. The gate is lost: whoever of its men can still run
      runs for the house, and stands in front of its doors. doors: [{x, z, ox, oz,
      share}] (ox, oz: out of the house); null: back to the gate. */
-  function fallBack(doors) {
+  /* NOT EVERY ONE OF THEM RUNS FOR THE DOOR. Thirty come over the fence for each man at it, and he has not been thanked in a year: some lay
+     the gun down on the drive, put their hands up and walk out through the people who came in. How many: what stands against them, and
+     what the Service thinks of him (city/politics.js) */
+  function giveUp(men, crowd) {
+    let L = 60; try { L = CBZ.politics && CBZ.politics.instLoyalty ? CBZ.politics.instLoyalty("ss") : 60; } catch (e) { L = 60; }
+    const share = Math.max(0, Math.min(0.5, (crowd / Math.max(1, men.length) - 8) / 50 + (62 - L) / 90)), n = Math.round(men.length * share), SAY = ["Not for him. I'm out.", "Don't shoot! I'm going! I'm going home!", "I've got two kids. It's yours."];
+    for (let i = 0; i < n; i++) {
+      const u = men.splice(Math.floor(men.length * 0.5), 1)[0], q = u.ped; if (!q) continue;
+      try { if (q._post && CBZ.cityPostRelease) CBZ.cityPostRelease(q, "gives up"); if (CBZ.cityDropWeapon && q.weapon) CBZ.cityDropWeapon(q.pos.x + 0.5, q.pos.z + 0.2, q.weapon, q.ammo || 12, { y: q.pos.y }); q.weapon = null; q.armed = false; if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(q); if (CBZ.citySay && i < 2) CBZ.citySay(q, SAY[i % SAY.length], "#f2e6c8", 2.8); if (q.char) q.char.handsUp = true; } catch (e) { console.error("[protection] gives up", e); }
+      relieve(q, false); setTimeout(function () { if (q.dead) return; if (q.char) q.char.handsUp = false; if (CBZ.leave && CBZ.leave.go) { try { CBZ.leave.go(q, { tag: "gave up" }); } catch (e) {} } }, 5200);
+    }
+    return n;
+  }
+  function fallBack(doors, crowd) {
     const L = []; for (let i = 0; i < MS.units.length; i++) if (MS.units[i].role === "gate") L.push(MS.units[i]);
     const men = L.filter(function (u) { return u.ped && !u.ped.dead; });
     if (!doors) { for (let i = 0; i < L.length; i++) { const u = L[i]; if (!u.gate0) continue; u.x = u.gate0.x; u.z = u.gate0.z; u.face = u.gate0.face; u.gate0 = null; if (u.ped && !u.ped.dead) { u.inbound = true; } } return 0; }
+    if (crowd) giveUp(men, crowd);
     let k = 0;
     for (let d = 0; d < doors.length; d++) {
       const D = doors[d], n = d === doors.length - 1 ? men.length - k : Math.round(men.length * (D.share || 0.5));
