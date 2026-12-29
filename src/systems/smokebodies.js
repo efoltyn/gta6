@@ -98,7 +98,7 @@
   // ------------------------------------------------------------------ a house that falls: the wall of dust down the street
   function fallStep(b, dt) {
     const r = b.r, q = b.q, t = b.t; q.R += (q.toR - q.R) * (1 - Math.exp(-dt / q.tau)); q.H += (q.toH - q.H) * (1 - Math.exp(-dt / (q.tau * 1.3)));
-    const old = sm(20, q.T2 * 1.5, t);
+    const old = sm(Math.min(20, q.T2 * 0.4), q.T2 * 1.5, t);
     q.x += W.x * W.s * 0.4 * dt * sm(8, 30, t); q.z += W.z * W.s * 0.4 * dt * sm(8, 30, t);
     r.hx = r.hz = q.R * (1 + 0.5 * old); r.hy = q.H * (1 + 0.35 * old); r.x = q.x; r.z = q.z; r.y = q.gy + r.hy * 0.08;
     r.k = q.k * sm(0, 1.2, t) * (0.72 * Math.exp(-t / q.T1) + 0.28 * Math.exp(-t / q.T2)) * (1 - sm(q.T2 * 2.4, q.T2 * 3.2, t));
@@ -107,12 +107,13 @@
     if (t > q.T2 * 3.2) end(b);
   }
   function fall(o) {
-    const P = clamp(o.power || 1, 0.25, 2.4), R = 15 + 13 * P + Math.min(30, (o.R || 6) * 1.1), H = 6 + 6.5 * P + Math.min(9, (o.R || 6) * 0.35);
+    // (of: the cubic metres that came down. A block fills the street for minutes, a two storey house for half of one)
+    const m = o.of ? clamp(Math.cbrt(o.of / 11000), 0.38, 1) : 1, m2 = m * m, P = clamp(o.power || 1, 0.25, 2.4), R = m * (15 + 13 * P) + Math.min(30, (o.R || 6) * 1.1) * m, H = m * (6 + 6.5 * P + Math.min(9, (o.R || 6) * 0.35));
     const at = merge(o.x, o.z, R, "fall");
-    if (at) { const q = at.q; q.toR = Math.min(PHONE ? 80 : 105, Math.max(q.toR, R) + 2.2 * P); q.toH = Math.min(38, Math.max(q.toH, H) + 0.7 * P); q.k = Math.min(1.35, q.k + 0.07 * P); at.t = Math.min(at.t, 2); q.T1 = Math.min(34, q.T1 + 0.8); q.T2 = Math.min(210, q.T2 + 5); return at; }
+    if (at) { const q = at.q; q.toR = Math.min(PHONE ? 80 : 105, Math.max(q.toR, R) + 2.2 * P * m2); q.toH = Math.min(38, Math.max(q.toH, H) + 0.7 * P * m2); q.k = Math.min(1.35, q.k + 0.07 * P * m); at.t = Math.min(at.t, 2); q.T1 = Math.min(34, q.T1 + 0.8 * m2); q.T2 = Math.min(210, q.T2 + 5 * m2); return at; }
     const c = o.color == null ? 0xb6ada0 : o.color, L = (s) => Math.pow(((c >> s) & 255) / 255, 2.2), l = (L(16) + L(8) + L(0)) / 3 || 0.3, f = 0.46 / l, col = (s, w) => clamp((L(s) * f * 0.5 + 0.5 * w), 0, 0.72);
     const b = live("fall", fallStep, { r: col(16, 0.50), g: col(8, 0.46), b: col(0, 0.40), grain: 0.3 });
-    b.q = { x: o.x, z: o.z, gy: o.y, R: Math.max(4, (o.R || 6) * 0.8), toR: R, H: 4, toH: H, k: 0.55 + 0.3 * P, tau: 3.6, T1: 14 + 6 * P, T2: 60 + 45 * P };
+    b.q = { x: o.x, z: o.z, gy: o.y, R: Math.max(4, (o.R || 6) * 0.8), toR: R, H: 4, toH: H, k: 0.55 + 0.3 * P, tau: 3.6 * Math.sqrt(m), T1: m * (14 + 6 * P), T2: m2 * (60 + 45 * P) };
     return b;
   }
 

@@ -559,7 +559,7 @@
      SAVES its matrix; hide=false puts back exactly what it saved (and only
      that) when the fit-out frees the floor. Returns the count touched. */
   var HIDDEN = {};                      // "layer:index" -> saved matrix elements
-  CBZ.cityInteriorGlowHideBox = function (minX, maxX, y0, y1, minZ, maxZ, hide) {
+  CBZ.cityInteriorGlowHideBox = function (minX, maxX, y0, y1, minZ, maxZ, hide, all) {       // all: a bay's and a dormer's own panes too (the house is not there yet)
     var n2 = standIns(minX, maxX, y0, y1, minZ, maxZ, hide);
     if (!built || !ensureThree()) return n2;
     if (!__clearM) { __clearM = new THREE.Matrix4(); __clearP = new THREE.Vector3(); }
@@ -567,7 +567,7 @@
       var id = k + ":" + i, sv = HIDDEN[id];
       if (BROKEN[id]) return;
       if (hide) {
-        if (sv || KEEP[id]) return;
+        if (sv || KEEP[id] && !all) return;
         im.getMatrixAt(i, __clearM);
         var e = __clearM.elements;
         if (e[0] === 0 && e[5] === 0) return;                 // blasted / cleared

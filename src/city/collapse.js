@@ -5188,7 +5188,7 @@
     // (the air of the street, for minutes: what one stands in is not a puff)
     // (on the ground only: up on a tower's floor it was a bank of cloud that stood before the wound for minutes)
     const low = y < S.gy + 7;
-    if (low && CBZ.smokeBodies && power * S.m.dust > 0.3) CBZ.smokeBodies.fall({ x: x, y: y, z: z, R: R, power: power * S.m.dust, color: dc });
+    if (low && CBZ.smokeBodies && power * S.m.dust > 0.3) CBZ.smokeBodies.fall({ x: x, y: y, z: z, R: R, power: power * S.m.dust, color: dc, of: S.w * S.d * S.h });
     if (!GP) return;
     const P = Math.min(2.2, Math.max(0.25, power * S.m.dust)), sP = Math.sqrt(P);
     if (!low) {                                               // (up there the wind has it in a few seconds)

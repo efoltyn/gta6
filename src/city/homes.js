@@ -258,7 +258,7 @@
   const LIFT = 2, BAY = 2.4, DEEP = 1.2;
   function openSite(e) {
     const root = rootOf(), R = e.rise = new Rise(e.job), G = e.site = new T.Group(); G.name = "building site"; G.userData.dynamic = true;
-    C.streamOwnPark(e.job); root.add(R.g); root.add(G);
+    C.streamOwnPark(e.job); rooms(e, true, true); root.add(R.g); root.add(G);
     const B = R.box; e.top = Math.max(2, B.max.y); e.rings = []; e.men = []; e.away = 0;
     // (the ring stands clear of porches and steps; a tower's walls only)
     const m = 0.85 + DEEP / 2; e.ring = { x0: Math.min(B.min.x, e.x - e.w / 2) - m, x1: Math.max(B.max.x, e.x + e.w / 2) + m, z0: Math.min(B.min.z, e.z - e.d / 2) - m, z1: Math.max(B.max.z, e.z + e.d / 2) + m };
@@ -341,7 +341,7 @@
 
   // ---- it stands
   function finish(e, fresh) {
-    closeSite(e); if (e.job && e.job.state === "parked") C.streamOwnUnpark(e.job);
+    closeSite(e); if (e.job && e.job.state === "parked") { C.streamOwnUnpark(e.job); rooms(e, false); }
     const R = rootOf(); if (R) (R.userData.shells || (R.userData.shells = [])).push(e.b);
     e.q.p = 1; e.lot.building = e.b; const S = C.structure; if (S && S.extraLots && S.extraLots.indexOf(e.lot) < 0) S.extraLots.push(e.lot); C.markCollidersDirty && C.markCollidersDirty();
     if (e.mine) for (const dr of e.b.doors || []) { dr._ownerLock = true; dr._ownerLot = e.lot; }
@@ -451,15 +451,16 @@
   /* ---- 6. LOOKING AT ONE -------------------------------------------------------------- */
   let look = null;
   // (the lit rooms behind its panes are not its own things: they stay where it was raised. Put out while it is looked at.)
-  const rooms = (e, off) => safe(() => C.cityInteriorGlowHideBox && C.cityInteriorGlowHideBox(e.x - e.w / 2 - 1, e.x + e.w / 2 + 1, -3, 150, e.z - e.d / 2 - 1, e.z + e.d / 2 + 1, off));
+  const rooms = (e, off, all) => safe(() => C.cityInteriorGlowHideBox && C.cityInteriorGlowHideBox(e.x - e.w / 2 - 1, e.x + e.w / 2 + 1, -3, 150, e.z - e.d / 2 - 1, e.z + e.d / 2 + 1, off, all));
   function unlook() { if (look) { rooms(look.e, false); fell(look.e); look = null; } }
   H.look = function (plot, q) {
     if (!plot || !q) { unlook(); return null; }
     const x = plot.center.x + q.x, z = plot.center.z + q.z, k = form(q);
-    if (!look || look.k !== k || look.plot !== plot) { unlook(); const e = raise(q, x, z, null, true); if (!e) return null; rooms(e, true); look = { e, k, plot, x, z }; }
+    if (!look || look.k !== k || look.plot !== plot) { unlook(); const n = C.cityInteriorGlowSeq ? C.cityInteriorGlowSeq() : 0, e = raise(q, x, z, null, true); if (!e) return null; rooms(e, true); look = { e, k, plot, x, z, lit: C.cityInteriorGlowSince ? C.cityInteriorGlowSince(n) : [] }; }
     else if (x !== look.x || z !== look.z) {
       const dx = x - look.x, dz = z - look.z; look.x = x; look.z = z;
       for (const it of look.e.job.objs || []) { it.o.position.x += dx; it.o.position.z += dz; it.o.updateMatrix(); it.o.updateMatrixWorld(true); }
+      if (look.lit.length) C.cityInteriorGlowTurn(look.lit, { pt: (a, b) => [a + dx, b + dz], dir: (a, b) => [a, b] });       // (a bay's lit pane is in a pool of the city's)
     }
     return look.e;
   };
