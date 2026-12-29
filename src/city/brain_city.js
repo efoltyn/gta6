@@ -1501,11 +1501,13 @@
   function drawsFor(p, r) {
     if (!r || r.dead) return "";
     const hp = p.hp != null && p.maxHp ? p.hp / p.maxHp : 1;
+    if (bloodFor(p, r)) return "blood";
     if (isPlayerActor(r)) return playerArmed() || hp < 0.5 || (g.wanted | 0) >= 3 ? "fear" : "";
-    if (p._bloodFor === r) return "blood";
     if (r.armed && (r.rage === p || r.rampage)) return "fear";
     return hp < 0.3 && hash01(p, 0xFEA7) < 0.34 ? "fear" : "";
   }
+  // (you are more than one object: the body others hit, and the actor the city knows)
+  function bloodFor(p, r) { const b = p._bloodFor; return !!b && (b === r || isPlayerActor(b) && isPlayerActor(r)); }
   // true: this one has it out with his fists, and the gun is on his belt
   function fistsOnly(p, r) {
     if (!p.armed || !ordinary(p)) return false;
@@ -1526,7 +1528,7 @@
      then a shove, seldom fists, and only for blood more than that. */
   function quarrel(p, foe) {
     if (!ordinary(p)) return "";
-    if (p._bloodFor === foe) { p.rage = foe; p.state = "fight"; return "blood"; }
+    if (bloodFor(p, foe)) { p.rage = foe; p.state = "fight"; return "blood"; }
     const h = hash01(p, 0x9A2 + Math.floor((CBZ.now || 0) / 17000) % 977), hot = Math.max(0, (p.aggr || 0.4) - 0.5), q = posOf(foe);
     if (h < 0.05 + hot * 0.3) { p.rage = foe; p.state = "fight"; holster(p); return "fists"; }
     if (q) EXEC.face(p, q.x, q.z);

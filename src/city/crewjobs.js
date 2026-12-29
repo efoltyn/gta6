@@ -185,7 +185,7 @@
   /* ---- HE HAS HAD ENOUGH OF YOU. Alone, or with the others who have. */
   const turned = function (m) { const s = stat(m); return s.loyalty < 0.2 && (m._refused || 0) + (m._skim > 0 ? 1 : 0) + ((m.aggr || 0) > 0.7 ? 1 : 0) >= 2 && !(s.fear > 0.6); };
   function betray(m) {
-    const with_ = crew().filter(function (q) { return q !== m && up(q) && !q._job && stat(q).loyalty < 0.28 && dist(q.pos, m.pos) < 60; }), A = actor(); K.say(m, pick(["This is my crew now.", "You've had enough out of us.", "Nobody's going to miss you."], m), 3); for (const q of [m].concat(with_)) { out(q); if (!q.armed) { q.armed = true; q.weapon = "Pistol"; q.ammo = 40; if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(q); } q.rage = A; q.state = "fight"; q.alarmed = 9; }
+    const with_ = crew().filter(function (q) { return q !== m && up(q) && !q._job && stat(q).loyalty < 0.28 && dist(q.pos, m.pos) < 60; }), A = actor(); K.say(m, pick(["This is my crew now.", "You've had enough out of us.", "Nobody's going to miss you."], m), 3); for (const q of [m].concat(with_)) { out(q); if (!q.armed) { q.armed = true; q.weapon = "Pistol"; q.ammo = 40; if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(q); } q.rage = A; q._bloodFor = A; q.state = "fight"; q.alarmed = 9; }      // (_bloodFor: he means to kill you. Without it his pistol stayed on his belt, brain_city.js fistsOnly)
     for (const q of crew()) if (up(q) && dist(q.pos, me().pos) < 60) sic(q, m);
   }
   // out of the gang, on the books and off your back (city/brain_city.js), without a word
@@ -196,6 +196,8 @@
   let askDay = -1;
   function asks() {
     const P = me(); if (askDay === K.today() || P.dead || (P._fighting || 0) > 0 || (g.wanted | 0) > 0 || CBZ.cityQuiet && !CBZ.cityQuiet()) return; const h = CBZ.cityHour ? CBZ.cityHour() : 12;
+    // (who has had enough does no more jobs for you, so it is not only on his way back from one: some quiet hour he has you to himself)
+    for (const m of crew()) if (up(m) && !m._job && !m.rage && !m._cbzSeat && dist(m.pos, P.pos) < 10 && turned(m) && H01(str(m.name || ""), K.today() * 24 + h | 0, 0x8d3) < 0.14) { askDay = K.today(); face(m); betray(m); return; }
     for (const m of crew()) {
       if (!up(m) || m._job || m.rage || dist(m.pos, P.pos) > 14 || m._cbzSeat || m._askAt > K.today()) continue; const s = stat(m), j = s.jobs || 0, worth = j + (s.bodies || 0) * 2 + (s.earned || 0) / 900; if (worth < 3 || H01(str(m.name || ""), K.today() * 24 + h | 0, 0x8d1) > 0.2) continue;
       const share = cutOf(m) > 45 && H01(str(m.name || ""), K.today(), 0x8d2) < 0.5, top = m.rank === "lt"; askDay = K.today(); m._askAt = K.today() + 3; face(m); const more = Math.max(10, 100 - cutOf(m) + 15);
@@ -280,7 +282,7 @@
   function hold(m) { const d = CBZ.cityCrewDoorSpot && CBZ.cityCrewDoorSpot(m.pos, m); CBZ.cityPlayerGangTell([m], d && hyp(d.x - m.pos.x, d.z - m.pos.z) < 7 ? "door" : "corner"); }
   if (CBZ.interactions && CBZ.interactions.register) CBZ.interactions.register("ped", { id: "crew-order", prio: 72, campaignSafe: true, anyone: true, forceYes: true, head: true, thumb: true, canShow: function (p) { return !!(p && !p.dead && mine(p) && up(p) && !p._cbzSeat && !p.rage); }, label: "Order", next: menu });
 
-  CBZ.crewJobs = { menu: menu, steal: steal, come: come, raid: raid, hold: hold, kick: kick, whack: whack, promote: promote, stop: stop, busy: function (m) { return m && m._job ? m._job.kind : ""; }, list: function () { return JOBS.map(function (J) { return { man: J.m.name, kind: J.kind, value: J.value || 0, answer: J.answer || "", car: J.car ? named(J.car) : "", d: Math.round(dist(J.m.pos, me().pos)), s: J.trip && J.trip.P ? Math.round(J.trip.s) + "/" + Math.round(J.trip.P.len) : "" }; }); }, jobs: JOBS, betray: betray, greed: greed };
+  CBZ.crewJobs = { menu: menu, steal: steal, come: come, raid: raid, hold: hold, kick: kick, whack: whack, promote: promote, betray: betray, stop: stop, busy: function (m) { return m && m._job ? m._job.kind : ""; }, list: function () { return JOBS.map(function (J) { return { man: J.m.name, kind: J.kind, value: J.value || 0, answer: J.answer || "", car: J.car ? named(J.car) : "", d: Math.round(dist(J.m.pos, me().pos)), s: J.trip && J.trip.P ? Math.round(J.trip.s) + "/" + Math.round(J.trip.P.len) : "" }; }); }, jobs: JOBS, betray: betray, greed: greed };
 
   /* ================================================================ WHAT IS AGREED ON  (city/terms.js calls these: whatever two sides say yes to)
      A truce lasts so many days and then it is what it was; a war is a war until somebody ends it. */
