@@ -75,7 +75,7 @@
   const taken = function (lot) { return net.active && lot ? HELD.get(key(lot)) || null : null; };
   function lose(k, whose) {
     const plot = mine(k); if (!plot) return; if (CAME.has(k)) return putBy(k, plot, whose); const lot = plot.lot, rec = Z.listingForLot(lot), back = Math.round(((rec && rec.boughtAt) || (rec && rec.value) || 0) + safe(function () { return H.worth(lot); }, 0));
-    hearing++; try { for (const p of pieces(k)) B.remove(p.id); plot.data.homes = []; Z.deed(lot, false); } finally { hearing--; }
+    hearing++; try { for (const p of pieces(k)) B.remove(p.id); plot.data.homes = []; Z.deed(lot, false); P.sync(); } finally { hearing--; }
     if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(back); else g.cash += back; if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     if (CBZ.phoneNotify) CBZ.phoneNotify({ app: "zillow", from: "The land office", text: whose + " owns " + plot.name + " here and had it first. Your " + usd(back) + " is back.", priority: 1 });
   }
