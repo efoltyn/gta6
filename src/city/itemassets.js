@@ -727,20 +727,36 @@
      PI/2 the +X flank, PI the floor. Everything sewn to the bag (webbing,
      welts, zip, handles) and everything put into it reads the same surface. */
   const BAG_MOUTH = 0.74;                                  // the zip's half length, of the bag's
-  CBZ.moneyBagShape = function (fill, open) {
+  /* THREE THINGS MONEY IS CARRIED IN, and the mouth each has. `make`: a duffel when nobody says; a "backpack" stands and is
+     filled from above; a "briefcase" lies on its back with its lid up and the straps go in by rows, fifteen to a layer. */
+  const CASE_FLOOR = 0.031, LAYER = 0.0129;
+  CBZ.moneyBagShape = function (fill, open, make) {
     const f = Math.max(0, Math.min(1, fill || 0));
+    if (make === "briefcase") return { fill: f, open: !!open, H: 0.159, W: 0.185, L: 0.255, mouthY: 0.125, mouthX: 0.165, mouthZ: 0.235, top: CASE_FLOOR + LAYER * Math.ceil(f * 100 / 15) };
+    if (make === "backpack") { const H = 0.475 * (0.82 + 0.18 * f); return { fill: f, open: !!open, H: H, W: 0.10, L: 0.15, mouthY: H * 0.80, mouthX: 0.080, mouthZ: 0.125, top: packTop(f) }; }
     const H = open ? 0.185 + 0.140 * Math.pow(f, 0.8) : 0.125 + 0.205 * Math.pow(f, 0.62);
     return { fill: f, open: !!open, H: H, W: 0.198 - 0.022 * f, L: 0.365,
       mouthY: H * 0.93, mouthX: 0.118, mouthZ: BAG_MOUTH * 0.365, top: bagTop(f, 1e9) };
   };
   // how high the money stands in it
+  function packTop(f) { return 0.06 + (0.475 * (0.82 + 0.18 * f) * 0.78 - 0.06) * f; }
   function bagTop(f, n) { return 0.022 + Math.max(0.0135 * Math.min(3, Math.ceil(n / 9)), (0.185 + 0.140 * Math.pow(f, 0.8) - 0.075) * f); }
   /* Bundle `i` of `n` in an open bag at `fill`, as a matrix in the bag's own
      frame: nine to a layer, thrown in, not laid. Only the last 27 show. */
-  const _sq = new THREE.Quaternion(), _se = new THREE.Euler(), _sp = new THREE.Vector3(), _s1 = new THREE.Vector3(1, 1, 1), _sm = new THREE.Matrix4();
-  CBZ.moneyBagSlot = function (fill, i, n, out) {
-    const c = i % 9, l = Math.floor(i / 9), nl = Math.ceil(n / 9);
+  const _sq = new THREE.Quaternion(), _se = new THREE.Euler(), _sp = new THREE.Vector3(), _s1 = new THREE.Vector3(1, 1, 1), _s2 = new THREE.Vector3(1 / 1.14, 1 / 1.14, 1 / 1.14), _sm = new THREE.Matrix4();
+  CBZ.moneyBagSlot = function (fill, i, n, out, make) {
     const h = function (k) { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
+    if (make === "briefcase") {                            // laid, not thrown: five across, three along
+      const k = i % 15;
+      _sp.set((k % 5 - 2) * 0.0675 + (h(2) - 0.5) * 0.003, CASE_FLOOR + Math.floor(i / 15) * LAYER, (Math.floor(k / 5) - 1) * 0.1585 + (h(3) - 0.5) * 0.004);
+      return out.compose(_sp, _sq.setFromEuler(_se.set(0, (h(5) - 0.5) * 0.04, 0)), _s1);
+    }
+    if (make === "backpack") {                             // four to a layer, two and two
+      const k = i % 4, nl = Math.ceil(n / 4), y = Math.max(0.03, packTop(Math.max(0, Math.min(1, fill || 0))) - (nl - Math.floor(i / 4)) * 0.0135);
+      _sp.set(k % 2 ? 0.032 : -0.028, y + (k > 1 ? 0.004 : 0), (k > 1 ? 0.058 : -0.058) + (h(3) - 0.5) * 0.006);
+      return out.compose(_sp, _sq.setFromEuler(_se.set((h(4) - 0.5) * 0.12, (h(5) - 0.5) * 0.16, (h(6) - 0.5) * 0.14)), _s2);
+    }
+    const c = i % 9, l = Math.floor(i / 9), nl = Math.ceil(n / 9);
     const cross = h(1) < 0.28, top = bagTop(Math.max(0, Math.min(1, fill || 0)), n);
     _sp.set((c % 3 - 1) * 0.074 + (h(2) - 0.5) * 0.024, top - (nl - l) * 0.0135 + (cross ? 0.006 : 0), (Math.floor(c / 3) - 1) * 0.158 + (h(3) - 0.5) * 0.036);
     _se.set((h(4) - 0.5) * 0.26, (cross ? 1.25 : 0) + (h(5) - 0.5) * 0.9, (h(6) - 0.5) * 0.30);

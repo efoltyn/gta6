@@ -529,7 +529,7 @@
   function stowLabel() {
     const t = stowTarget();
     if (!t) return null;
-    const b = CBZ.cashBags && CBZ.cashBags.carried();
+    const b = CBZ.cashBags && CBZ.cashBags.onYou();
     const amt = b ? money(b.amount) : "the bag";
     if (t.kind === "vault") {
       const st = CBZ.cityPropVault.stored(t.vault.propId);
@@ -572,7 +572,7 @@
       if (t.kind === "home") return putHome(t.home, amt, dyed);
       return putShelf(amt, dyed, t.at.i);
     };
-    if (K && MW && MW.shelve && MW.shelve(bag, K, { take: book, kept: function (cut) { if (cut === "far" && !bag.dead && CBZ.cashBags.carried() === bag) book(bag); } })) return true;
+    if (K && MW && MW.shelve && MW.shelve(bag, K, { take: book, kept: function (cut) { if (cut === "far" && !bag.dead && CBZ.cashBags.onYou() === bag) book(bag); } })) return true;
     return book(bag);
   }
 

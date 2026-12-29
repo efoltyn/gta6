@@ -83,7 +83,7 @@
   function put(m, note) { if (n < CAP) { pool.setMatrixAt(n, m); pool.setNote(n, note); n++; } }
   function bagCount(bag) { return Math.ceil((bag.amount || 0) / (bag.unit || UNIT)); }
   function heapOf(bag, i, total, out) {
-    CBZ.moneyBagSlot(bags().fill(bag), i, total, out);
+    CBZ.moneyBagSlot(bags().fill(bag), i, total, out, bag.make);
     return out.premultiply(bag.mesh.matrix);
   }
   function draw() {
@@ -347,7 +347,7 @@
   };
   Mover.prototype.go = function (ph, d) { this.ph = ph; this.u = 0; this.d = d; };
   Mover.prototype.mouth = function () {
-    const b = this.bag, m = b && b.mesh, sh = CBZ.moneyBagShape(b ? bags().fill(b) : 0, true);
+    const b = this.bag, m = b && b.mesh, sh = this.lips = CBZ.moneyBagShape(b ? bags().fill(b) : 0, true, b && b.make);
     return (b ? b.y : this.floor) + sh.mouthY * (m ? m.userData._bagScale || 1 : 1);
   };
   // how many go in one armful
@@ -403,7 +403,8 @@
     if (!hold) { J.L.off(); return; }
     const b = this.bag, s = Math.sin(b.rot || 0), c = Math.cos(b.rot || 0), nx = this.nx, nz = this.nz, sd = nx * c - nz * s >= 0 ? 1 : -1;
     const z = this.front ? -0.16 : -0.10;                   // (his left end of it)
-    _p.set(b.x + c * sd * 0.128 + s * z, this.mouth() + 0.02, b.z - s * sd * 0.128 + c * z);
+    const my = this.mouth() + 0.02, lx = this.lips.mouthX + 0.01, lz = z * this.lips.mouthZ / 0.27;
+    _p.set(b.x + c * sd * lx + s * lz, my, b.z - s * sd * lx + c * lz);
     J.L.to(_p.x, _p.y, _p.z, nx * 0.7, 0.75, nz * 0.7, -nx * 0.5, -0.8, -nz * 0.5, "card");
   };
 
@@ -465,9 +466,9 @@
     }
     if (this.ph === "unzip") {                             // one hand on the end of it, the other runs the slider back
       if (u > 0.16 && !this.zs && short(J, this, dt, J.R, J.L)) this.u = 0.16;
-      const bag = this.bag, bs = Math.sin(this.byaw), bc = Math.cos(this.byaw), y = this.mouth() + 0.012, z = lerp(-0.25, 0.26, smooth((u - 0.12) / 0.76));
+      const bag = this.bag, bs = Math.sin(this.byaw), bc = Math.cos(this.byaw), y = this.mouth() + 0.012, zk = this.lips.mouthZ / 0.27, z = lerp(-0.25, 0.26, smooth((u - 0.12) / 0.76)) * zk;
       look.set(bag.x + bs * z, y, bag.z + bc * z);
-      J.L.to(bag.x - bs * 0.29, y, bag.z - bc * 0.29, this.lx * 0.4, 1, this.lz * 0.4, bs * 0.7 - this.lx * 0.5, -0.5, bc * 0.7 - this.lz * 0.5, "card");
+      J.L.to(bag.x - bs * 0.29 * zk, y, bag.z - bc * 0.29 * zk, this.lx * 0.4, 1, this.lz * 0.4, bs * 0.7 - this.lx * 0.5, -0.5, bc * 0.7 - this.lz * 0.5, "card");
       J.R.to(bag.x + bs * z, y + 0.01, bag.z + bc * z, -this.lx * 0.6, 0.9, -this.lz * 0.6, bs * 0.6 + this.lx * 0.6, -0.45, bc * 0.6 + this.lz * 0.6, "card");
       if (u > 0.2 && !this.zs) { this.zs = 1; sfx("cloth", bag.x, bag.z, 0.8); }
       if (u > 0.62 && !bag.open) { B.open(bag, true); if (open.indexOf(bag) < 0) open.push(bag); }
@@ -527,7 +528,7 @@
   Mover.prototype.reach = function () {
     const total = this.S.n();
     if (this.all == null) { this.all = total; this.one = this.S.one || !!this.tuck || total <= 12; }
-    this.k0 = Math.min(this.want(total, this.all), Math.max(1, Math.ceil((bags().BAG_FILL - this.bag.amount) / this.S.unit())));      // (only what still fits)
+    this.k0 = Math.min(this.want(total, this.all), Math.max(1, Math.ceil(bags().room(this.bag))));      // (only what still fits)
     for (let i = 0; i < this.k0; i++) this.S.slot(total - this.k0 + i, this.src[i]);
     this.block(this.src, this.k0);
     this.from = this.from || new V3();
@@ -550,7 +551,7 @@
     const B = bags(), d = this.dollars, k = this.k;
     this.dollars = 0; this.k = 0; this.moved += d;
     const had = bagCount(this.bag);
-    B.put(this.bag, d);
+    B.put(this.bag, d, this.unit);
     const nf = Math.min(k, bagCount(this.bag) - had);
     if (J.near) for (let i = 0; i < nf; i++) fall(this.bag, had + i, this.mat[k - 1 - i], this.note, i * 0.014);
     if (this.S.landed) this.S.landed(d, J.actor);
@@ -646,10 +647,23 @@
     }
     return best;
   };
+  // what lies in an open bag is drawn from here
+  MW.openBag = function (bag) { if (bag && bag.open && open.indexOf(bag) < 0) open.push(bag); };
+  /* THE ONE YOU BROUGHT. The pack comes off your back (or the case out of your hand) and stands open by you before anything is
+     put into it; `then(bag)` when it is down. null: you have none with room in it. */
+  MW.setOff = function (S, o, then) {
+    const B = bags(), P = CBZ.player, own = B && B.spare && B.spare(), G = CBZ.playerChar && CBZ.playerChar.group; if (!own) return null;
+    const fy = o.floorY != null ? o.floorY : P.pos.y || 0, W = new Mover(P, S, null, Object.assign({}, o, { floorY: fy })), spot = Math.hypot(W.bx - P.pos.x, W.bz - P.pos.z) < 1.15 ? { x: W.bx, y: fy, z: W.bz, yaw: W.byaw } : null;       // (where he is going to have it, if he can get to that from here)
+    const go = function () { if (own.dead || own.carried) return; own._by = P; then(own); };
+    if (B.down(own, P, P.pos.x, P.pos.y || 0, P.pos.z, G ? G.rotation.y : 0, { onDone: go, at: spot })) return CBZ.verbs.workOf(P) || { key: "setdown", stop: function () {} };
+    const at = B.spot(P.pos.x, P.pos.y || 0, P.pos.z, G ? G.rotation.y : 0); B.lay(own, at.x, at.y, at.z, at.yaw + 1.45); go();
+    return CBZ.verbs && CBZ.verbs.workOf(P) || { key: "setdown", stop: function () {} };
+  };
   MW.load = function (actor, S, o) {
     o = o || {};
     const pos = !actor || actor.isPlayer ? CBZ.player.pos : actor.pos;
     const bag = o.bag || MW.bagBy(actor, pos.x, pos.z, 2.6, pos.y || 0);
+    if (!bag && (!actor || actor.isPlayer || actor === CBZ.player)) { const J = MW.setOff(S, o, function (b) { MW.load(actor, S, Object.assign({}, o, { bag: b })); }); if (J) return J; }
     if (!bag && !(bags() && bags().canSpawn())) return null;
     return start(actor, S, bag, o);
   };
@@ -897,20 +911,20 @@
         const b = J.body; b.kneel = 1; b.look = look; b.leanMax = 1.1;
         if (bag.dead || bag.carried) return true;
         if (!J.there) return false;
-        const sh = CBZ.moneyBagShape(B.fill(bag), !!bag.open), top = Math.max(sh.mouthY || 0, sh.top || 0) + 0.02, bx = -at.side;       // (away from him, in the bag's frame)
+        const sh = CBZ.moneyBagShape(B.fill(bag), !!bag.open, bag.make), zk = sh.mouthZ / 0.27, top = Math.max(sh.mouthY || 0, sh.top || 0) + 0.02, bx = -at.side;       // (away from him, in the bag's frame)
         const nx = at.c * bx, nz = -at.s * bx;                                          // the same in the world
         if (ph === 0) {                                                                  // twice, with his weight on it
           u += dt / 0.62;
           const beat = Math.abs(Math.sin(u * Math.PI * 2)), d = 0.05 - 0.075 * beat * Math.min(1, B.fill(bag) * 2.5);
-          for (let i = 0; i < 2; i++) { const h = i ? J.r : J.l, sg = (i ? -1 : 1) * at.side; on(0, top + d, sg * 0.13); h.to(p.x, p.y, p.z, 0, 1, 0, nx - at.s * sg * 0.3, -0.15, nz - at.c * sg * 0.3, "scoop"); }
+          for (let i = 0; i < 2; i++) { const h = i ? J.r : J.l, sg = (i ? -1 : 1) * at.side; on(0, top + d, sg * 0.13 * zk); h.to(p.x, p.y, p.z, 0, 1, 0, nx - at.s * sg * 0.3, -0.15, nz - at.c * sg * 0.3, "scoop"); }
           b.lean = 0.35 + 0.18 * beat;
           if (u > 0.2 && hit < 1 || u > 0.7 && hit < 2) { hit++; jolt(bag, -1.6); sfx("cloth", bag.x, bag.z, 0.8); }
           if (u >= 1) { ph = 1; u = 0; sfx("cloth", bag.x, bag.z); }
           return false;
         }
         u += dt / 0.52;                                                                  // the slider, end to end
-        const z = lerp(0.25, -0.26, smooth(u)) * at.side;                                 // (his left end to his right)
-        on(0, top - 0.006, 0.32 * at.side); J.l.to(p.x, p.y, p.z, 0, 1, 0, nx, -0.4, nz, "card");
+        const z = lerp(0.25, -0.26, smooth(u)) * at.side * zk;                                 // (his left end to his right)
+        on(0, top - 0.006, 0.32 * at.side * zk); J.l.to(p.x, p.y, p.z, 0, 1, 0, nx, -0.4, nz, "card");
         on(0, top + 0.004, z); J.r.to(p.x, p.y, p.z, 0, 1, 0, nx, -0.5, nz, "card");
         look.copy(p);
         if (u > 0.55 && bag.open) { B.open(bag, false); jolt(bag, -0.6); }
@@ -932,7 +946,7 @@
     // (his thighs at the bumper)
     const at = Object.assign(beside(bag, G.stand, 0.40), G.stand); at.x += Math.sin(at.yaw) * 0.16; at.z += Math.cos(at.yaw) * 0.16;
     if (Math.hypot(at.x - pos.x, at.z - pos.z) > 1.6) return null;
-    const full = bags().fill(bag), top = bag.style === "sack" ? 0.40 : CBZ.moneyBagShape(full, false).top + 0.085;
+    const full = bags().fill(bag), top = bag.style === "sack" ? 0.40 : CBZ.moneyBagShape(full, false, bag.make).top + 0.085;
     const eye = new V3(), O = new V3(), p = new V3(), P0 = new V3(), Q0 = new THREE.Quaternion(), Q1 = new THREE.Quaternion();
     const handle = function (z) { return p.set(0, top, z).applyMatrix4(mesh.matrix); };
     let ph = 0, u = 0;
@@ -981,7 +995,7 @@
     const V = CBZ.verbs, B = bags(), mesh = bag && bag.mesh;
     if (!V || !V.work || !mesh || !mesh.parent || bag.goods) return null;
     const P0 = new V3(), Q0 = new THREE.Quaternion(), S0 = new V3(), T = new V3(), QT = new THREE.Quaternion(), V0 = new V3(), p = new V3(), eye = new V3();
-    const full = B.fill(bag), top = bag.style === "sack" ? 0.40 : CBZ.moneyBagShape(full, false).top + 0.085;
+    const full = B.fill(bag), top = bag.style === "sack" ? 0.40 : CBZ.moneyBagShape(full, false, bag.make).top + 0.085;
     const handle = function (z) { return p.set(0, top, z).applyMatrix4(mesh.matrixWorld); };
     let ph = 0, u = 0, e = 0, side = 1, vx = 0, vz = 0, deep = false;
     if (!K.at(T, QT)) return null;

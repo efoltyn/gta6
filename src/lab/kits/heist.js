@@ -91,7 +91,7 @@ CBZ.lab.kit("heist", {
     const lot = W.lot = { kind: /^(vault|blast|load|crew|boxes|dye)$/.test(beat) ? "bank" : beat === "till" ? "store" : "office", cx: 0, cz: 0, building: { w: HW, d: HW, wt: 0.3, FH: FH, ox: 0, oz: 0, name: "Harbour Trust", group: hall, floorTops: [0], door: { x: 0, z: -HW / 2, nx: 0, nz: 1 }, lbox: box } };
     city.arena.lots.push(lot); city.arena.shopLots.push(lot);
     box(0, -0.047, 0, HW, 0.1, HW, 0x8d877c);
-    if (beat !== "bags" && beat !== "safes") {
+    if (beat !== "bags" && beat !== "makes" && beat !== "safes") {
       box(0, FH / 2, HW / 2, HW, FH, 0.3, 0xb9b2a4, { solid: true });
       for (const s of [-1, 1]) box(s * HW / 2, FH / 2, 0, 0.3, FH, HW, 0xb9b2a4, { solid: true });
     }
@@ -185,6 +185,18 @@ CBZ.lab.kit("heist", {
         CBZ.cityPeds.push(a);
         return a;
       });
+    }
+    // the three things money is carried in: shut, and open with what is in them (city/inventory.js MAKES)
+    if (P.wear && beat !== "makes") CBZ.cashBags.wear(P.wear, { amount: +P.wearing || 0, unit: 10000 });
+    if (beat === "makes") {
+      ["briefcase", "backpack", "duffel"].forEach(function (mk, i) {
+        const x = (i - 1) * 1.05, full = CBZ.cashBags.MAKES[mk].straps * 10000;
+        [[1, 0, 0.9], [0.35, 1, 0], [1, 1, -1.0]].forEach(function (q) {
+          const b = CBZ.cashBags.spawn(x, 0, q[2], full * q[0], { make: mk, unit: 10000, note: 0, empty: true, rot: mk === "briefcase" ? -Math.PI / 2 : mk === "backpack" ? -Math.PI / 2 : Math.PI / 2 + 0.1, src: "lab" });
+          if (q[1]) { CBZ.cashBags.open(b, true); CBZ.moneyWork.openBag(b); }
+        });
+      });
+      if (P.wear) CBZ.cashBags.wear(P.wear, { amount: CBZ.cashBags.MAKES[P.wear].straps * 8000, unit: 10000 });
     }
     if (beat === "bags") {
       const A = [0, 8000, 40000, 120000, 260000, 500000];

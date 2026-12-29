@@ -1583,7 +1583,7 @@
     return function (t, ctx) { const s = typeof raw === "function" ? raw(t, ctx) : raw; const VW = CBZ.cityVerbWord; if (VW && VW.keep) VW.keep(s); return s; };
   };
   const word = function (id, label, fn, nx) { return { id: id, label: kept(label), fn: fn, next: nx, say: true }; };
-  const heldBag = function () { return CBZ.cashBags && CBZ.cashBags.carried ? CBZ.cashBags.carried() : null; };
+  const heldBag = function () { return CBZ.cashBags && CBZ.cashBags.onYou ? CBZ.cashBags.onYou() : null; };
   const TELLER_ASKS = [
     // Deposit: one word when there is one thing to put in; the bag or the cash when there are both
     { id: "deposit", prio: 90, label: "Deposit", show: function () { return !!heldBag() || cashNow() > 0; },
@@ -3278,7 +3278,7 @@
      body to do it, the arithmetic alone: the tray is in a bag, in his hand. */
   CBZ.cityVaultPack = function (t) {
     const B = CBZ.cashBags, P = CBZ.player;
-    if (!t || !available(t) || !inVault(t.v) || B.full() || !B.canSpawn() ||
+    if (!t || !available(t) || !inVault(t.v) || B.full() && !B.spare() || !B.canSpawn() ||
         Math.hypot(P.pos.x - t.x, P.pos.z - t.z) > 1.65) return false;
     if (packTray(P, t)) return true;
     const v = t.v, amount = trayTake(t, v.stock.cash[t.id]);

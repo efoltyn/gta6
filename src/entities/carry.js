@@ -251,7 +251,7 @@
     /* ON THE BACK, on two straps (they are part of what he wears: entities/wornkit.js) */
     back(B, h) {
       const y = B.sh - 0.02 - h.box[1] / 2, z = -(B.rear(y - h.box[1] * 0.3, y + h.box[1] * 0.35) + h.box[0] / 2 - 0.004);
-      return { c: [0, y, z], q: turn(Y, Math.PI / 2), lean: Math.min(0.10, 0.02 + h.kg * 0.005) };
+      return { c: [0, y, z], q: turn(Y, Math.PI / 2), lean: Math.min(0.10, 0.02 + h.kg * 0.005), strap: h.pack ? { pack: 1, H: h.box[1], D: h.box[0], W: h.box[2], y, z } : null };
     },
     /* A LONG BAG ACROSS THE BACK, one end up at the shoulder its strap goes over, the other
        down at the far hip; the hand of that shoulder has hold of the strap on his chest. */

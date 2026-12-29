@@ -125,7 +125,7 @@
         "Leather belt", "Red bandana", "Navy bandana", "Work boots, square toe", "Ropers", "Coveralls"] }],
     ["clothing boutique", /silk|counsel|meridian|continental|tailor|menswear|sunday best/i, { id: "tailor", board: ["MADE TO MEASURE", "two fittings, one suit"], keeper: "Tailor", tailor: true,
       stock: ["White Collared Shirt", "Navy Collared Shirt", "Navy Tie", "Burgundy Tie", "Black Bow Tie", "Navy Blazer", "Charcoal Blazer", "Charcoal Suit", "Navy Pinstripe Suit", "Slate Chalk-Stripe Suit",
-        "Ivory Waistcoat Suit", "Plum Velvet Tuxedo", "Ivory Peak Tuxedo", "Evening Tuxedo", "Silk Shirt", "Dress Shoes", "Loafers"] }],
+        "Ivory Waistcoat Suit", "Plum Velvet Tuxedo", "Ivory Peak Tuxedo", "Evening Tuxedo", "Silk Shirt", "Dress Shoes", "Loafers", "Briefcase"] }],
     ["clothing boutique", /alpine|powder|peak|pass outfitters|timberfrost|glacier|\bski\b/i, { id: "ski", board: ["SKI HIRE", "wax and edges done"], keeper: "Outfitter",
       stock: ["Snowboard", "Ski Goggles", "Aurora Goggles", "Glacier Goggles", "Beanie", "Work Gloves", "Puffer Jacket", "Black Bomber", "Navy Tracksuit", "Red Tracksuit", "Grey Hoodie", "Black Hoodie", "Hoodie", "White Tee"] }],
     ["clothing boutique", /second act|thrift|vintage|outside clothes/i, { id: "thrift", board: ["RAIL SALE", "everything had a life"], keeper: "Clerk",
@@ -134,7 +134,7 @@
 
     // (an outfitter that is none of those sells the outdoors)
     ["clothing boutique store hardware electronics", /outfitter|outdoor|camping|expedition|mountaineer|trailhead/i, { id: "outdoors", board: ["PACKS AND TENTS", "the weather is your problem"], keeper: "Outfitter", shelved: true,
-      stock: ["Snowboard", "Puffer Jacket", "Oilskin duster", "Work boots, square toe", "Backpack", "Tent", "Sleeping Bag", "Camp Stove", "Lantern", "Flashlight", "Compass", "Binoculars", "Rope", "Wool Blanket", "Beanie", "Work Gloves", "Hatchet", "Knife", "Beef Jerky"] }],
+      stock: ["Snowboard", "Puffer Jacket", "Oilskin duster", "Work boots, square toe", "Backpack", "Duffel Bag", "Tent", "Sleeping Bag", "Camp Stove", "Lantern", "Flashlight", "Compass", "Binoculars", "Rope", "Wool Blanket", "Beanie", "Work Gloves", "Hatchet", "Knife", "Beef Jerky"] }],
 
     ["store", /\bdiv(e|ing)\b/i, { id: "dive", keeper: "Dive master", stock: ["Life Jacket", "Compass", "Flashlight", "Batteries", "Rope", "Sunscreen", "Water", "First Aid Kit"] }],
 

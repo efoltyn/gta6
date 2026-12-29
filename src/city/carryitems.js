@@ -203,7 +203,7 @@
     const shell = S(hex), dark = S(dk(hex, 0.58)), rib = S(metal ? lt(hex, 0.16) : lt(hex, 0.05)), steel = S(metal ? 0xb9bec4 : 0x565c64), rub = S(0x141518), foam = S(0x3b3e43), cut = S(0x111214), open = o.open === true ? 1.95 : +o.open || 0, hollow = !!open || o.part === "base", ribs = metal ? [-0.36, -0.12, 0.12, 0.36] : [-0.34, -0.17, 0, 0.17, 0.34];
     if (o.part !== "lid") {
       for (const fx of [-1, 1]) for (const fz of [-1, 1]) bx(g, rub, 0.04, F + 0.004, 0.04, fx * (W / 2 - 0.05), F / 2 + 0.002, fz * (L / 2 - 0.06));
-      const deep = hollow ? 0.052 : 0; soft(g, shell, W, HB - deep, L, r, 0, F + (HB - deep) / 2, 0);
+      const deep = hollow ? o.deep || 0.052 : 0; soft(g, shell, W, HB - deep, L, r, 0, F + (HB - deep) / 2, 0);
       if (hollow) {                                                        // four walls round what is in it
         const t = 0.012, y = top - deep / 2 - 0.004, h = deep + 0.008; for (const s of [-1, 1]) { bx(g, shell, t, h, L - 2 * r, s * (W / 2 - t / 2), y, 0); bx(g, shell, W - 2 * r, h, t, 0, y, s * (L / 2 - t / 2)); for (const q of [-1, 1]) cy(g, shell, r, r, h, s * (W / 2 - r), y, q * (L / 2 - r), 0, 0, 0, 10); }
         const x0 = -W / 2 + t, x1 = W / 2 - t, z0 = -L / 2 + t, z1 = L / 2 - t, fy = top - 0.008; bx(g, cut, x1 - x0, 0.004, z1 - z0, 0, top - deep + 0.002, 0);
@@ -328,19 +328,30 @@
     const f = o.fill == null ? 0.85 : clamp(o.fill, 0, 1), k = o.small ? 0.78 : 1, T = [0, 0.012, 0.07, 0.22, 0.42, 0.60, 0.76, 0.88, 0.955, 0.992, 1], w = [0.108, 0.126, 0.142, 0.150, 0.150, 0.147, 0.140, 0.126, 0.098, 0.052, 0.012], d = [0.068, 0.084, 0.102, 0.112, 0.112, 0.106, 0.096, 0.080, 0.056, 0.026, 0.006], H = 0.475 * k * (0.82 + 0.18 * f);
     return T.map(function (t, i) { const dd = d[i] * k * (0.66 + 0.34 * f + (t < 0.35 ? (1 - f) * 0.20 : 0)), lean = (1 - f) * 0.05 * t * t; return { c: [dd * 0.5 - 0.045 * k + lean, t * H, 0], a: [0, 0, w[i] * k], b: [dd * 0.92, 0, 0], e: 2.7, f: 5.5, H }; });
   }
+  // the zip run round and the top laid forward: its walls up to there, the lip, and down the inside of them to its floor
+  function openPack(R, H) {
+    const at = (t, s) => { const q = ringAt(R, 1, t * H); return { c: [q.c[0], t * H, 0], a: q.a.map((v) => v * s), b: q.b.map((v) => v * s), e: 2.7, f: 5.5, H }; };
+    return R.slice(0, 7).concat([at(0.80, 1.01), at(0.802, 0.955), at(0.60, 0.93), at(0.30, 0.90), at(0.10, 0.86), at(0.085, 0.10)]);
+  }
   function pack(g, o) {
-    o = o || {}; const hex = o.hex != null ? o.hex : 0x35506b, trim = o.trim != null ? o.trim : dk(hex, 0.45), f = o.fill == null ? 0.85 : clamp(o.fill, 0, 1), k = o.small ? 0.78 : 1, R = packRings(o), H = R[0].H, back = dk(hex, 0.5), key = "pack" + [hex, trim, f, k], am = 0.0025 + 0.008 * (1 - f);
+    o = o || {}; const hex = o.hex != null ? o.hex : 0x35506b, trim = o.trim != null ? o.trim : dk(hex, 0.45), f = o.fill == null ? 0.85 : clamp(o.fill, 0, 1), k = o.small ? 0.78 : 1, R0 = packRings(o), H = R0[0].H, R = o.open ? openPack(R0, H) : R0, back = dk(hex, 0.5), key = "pack" + [hex, trim, f, k, o.open ? 1 : 0], am = 0.0025 + 0.008 * (1 - f);
     const web = S(trim), pad = S(dk(hex, 0.55)), zipM = S(0x101114), steel = S(0x9aa0a8), front = (y) => { let i = 0; while (i + 2 < R.length && R[i + 1].c[1] < y) i++; const q = clamp((y - R[i].c[1]) / ((R[i + 1].c[1] - R[i].c[1]) || 1), 0, 1); return mix(R[i].c[0] + R[i].b[0], R[i + 1].c[0] + R[i + 1].b[0], q); }, side = (y) => { let i = 0; while (i + 2 < R.length && R[i + 1].c[1] < y) i++; const q = clamp((y - R[i].c[1]) / ((R[i + 1].c[1] - R[i].c[1]) || 1), 0, 1); return mix(R[i].a[2], R[i + 1].a[2], q); };
-    put(g, gLoft(key, R, 20, { move(p, i, a) { if (i < 2 || i > 8 || Math.sin(a) < -0.3) return; const q = wave(p[1] * 26, a * 2.6, 0.6) * am; p[0] += Math.sin(a) * q; p[2] += Math.cos(a) * q; }, paint(p, i, a) { if (Math.sin(a) < -0.72) return back; if (i < 2) return trim; const q = wave(p[1] * 26, a * 2.6, 0.6); return q < -0.35 ? dk(hex, 0.88) : q > 0.5 ? lt(hex, 0.05) : hex; } }), vc(), 0, 0, 0);
+    put(g, gLoft(key, R, 20, { move(p, i, a) { if (i < 2 || i > (o.open ? 5 : 8) || Math.sin(a) < -0.3) return; const q = wave(p[1] * 26, a * 2.6, 0.6) * am; p[0] += Math.sin(a) * q; p[2] += Math.cos(a) * q; }, paint(p, i, a) { if (o.open && i > 7) return i > 8 ? 0x17191b : 0x2a2d31; if (Math.sin(a) < -0.72) return back; if (i < 2) return trim; const q = wave(p[1] * 26, a * 2.6, 0.6); return q < -0.35 ? dk(hex, 0.88) : q > 0.5 ? lt(hex, 0.05) : hex; } }), vc(), 0, 0, 0);
     // the pocket on the front of it, and the smaller one over it
     for (const [y0, y1, w, d, n] of [[0.030, 0.205, 0.116, 0.044, 0], [0.225, 0.320, 0.096, 0.020, 1]]) {
       const hh = (y1 - y0) * k * (0.82 + 0.18 * f), Q = [0, 0.05, 0.22, 0.62, 0.88, 0.97, 1].map((t, i) => { const y = y0 * k * (0.82 + 0.18 * f) + t * hh, b = [0.10, 0.62, 1, 0.98, 0.66, 0.30, 0.05][i]; return { c: [front(y) - 0.010, y, 0], a: [0, 0, w * k * [0.86, 0.95, 1, 1, 0.95, 0.86, 0.72][i]], b: [d * k * b * (0.7 + 0.3 * f) + 0.010, 0, 0], e: 3.2, f: 3.2 }; });
       put(g, gLoft(key + "p" + n, Q, 14, { paint(p, i) { return i > 4 ? dk(hex, 0.7) : n ? lt(hex, 0.05) : hex; }, move(p, i, a) { if (i > 1 && i < 5 && Math.sin(a) > 0.2) p[0] += wave(p[1] * 30, a * 3, 2) * am * 0.8; } }), vc(), 0, 0, 0);
       const zy = Q[4].c[1], zx = Q[4].c[0] + Q[4].b[0] + 0.001; strap(g, zipM, key + "pz" + n, smooth([[zx - 0.020, zy - 0.020, -w * k * 0.93], [zx - 0.002, zy, -w * k * 0.72], [zx, zy + 0.002, 0], [zx - 0.002, zy, w * k * 0.72], [zx - 0.020, zy - 0.020, w * k * 0.93]], 12), 0.010, 0.0022, [1, 0.35, 0]); bx(g, steel, 0.0025, 0.022, 0.006, zx + 0.002, zy - 0.012, w * k * 0.60);
     }
+    if (o.open) {
+      // its top, fallen forward off the lip, the slider's track along its edge; behind, the padded back stands as it was
+      const fx = front(H * 0.70) + 0.016; soft(g, S(dk(hex, 0.92)), 0.020, H * 0.24, 0.215 * k, 0.009, fx, H * 0.70, 0, 0, 0, 0.10); soft(g, S(0x23262a), 0.006, H * 0.20, 0.190 * k, 0.003, fx - 0.011, H * 0.70, 0, 0, 0, 0.10); bx(g, zipM, 0.006, 0.006, 0.218 * k, fx - 0.012, H * 0.582, 0);
+      soft(g, S(back), 0.014, H * 0.20, 0.200 * k, 0.006, R0[7].c[0] - R0[7].b[0] + 0.006, H * 0.87, 0);
+    } else {
     // the long zip over the top of it, round to the sides
     const arch = [], up = [0.56, 0.68, 0.79, 0.87, 0.93, 0.972]; for (const sd of [0, 1]) for (const t of sd ? up.slice().reverse() : up) arch.push(onRing(ringAt(R, 1, t * H), sd ? 0.86 * Math.PI : 0.14 * Math.PI, 0.002 + am * 0.6)); const top = R[9]; arch.splice(6, 0, [top.c[0] + 0.012, H * 0.998, top.a[2] * 0.62], [top.c[0] + 0.014, H * 1.004, 0], [top.c[0] + 0.012, H * 0.998, -top.a[2] * 0.62]);
     strap(g, zipM, key + "arch", smooth(arch, 20), 0.012, 0.0024, (i, p) => { const q = ringAt(R, 1, Math.min(p[1], H * 0.97)); return [0.30 + (p[0] - q.c[0]) / 0.08, p[1] > H * 0.93 ? 1.6 : 0.25, p[2] / (q.a[2] || 1)]; });
+    }
     for (const s of [-1, 1]) {
       // a stretch pocket at each side (a bottle in one), a strap that pulls the bag together above it
       const y1 = 0.165 * k, bot = s > 0, z = s * (side(0.09 * k) + (bot ? 0.014 : 0.004)); soft(g, S(dk(hex, 0.72)), 0.092 * k, y1, bot ? 0.074 : 0.030, bot ? 0.026 : 0.012, 0.006, y1 / 2 + 0.014, z); if (bot) { cy(g, S(0xaeb4bb), 0.029, 0.029, 0.190, 0.006, 0.128, z, 0, 0, 0, 12); cy(g, S(0x23262b), 0.020, 0.023, 0.030, 0.006, 0.236, z, 0, 0, 0, 10); }

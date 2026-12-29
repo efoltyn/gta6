@@ -1122,7 +1122,7 @@
     id: "zone-cashbag", thumb: "armed", near: 2.2, kind: "cashbag", prio: 12, driving: false,
     list: function (ctx, px, pz) {
       if (!CBZ.cashBags || !CBZ.cashBags.list) return null;
-      if (CBZ.cashBags.carried && CBZ.cashBags.carried()) return null;
+      if (CBZ.cashBags.full()) return null;
       const all = CBZ.cashBags.list();
       if (!all || !all.length) return null;
       const py = ctx && ctx.pos ? ctx.pos.y : null;
@@ -1145,7 +1145,7 @@
     },
     verbs: [{
       id: "cashbag-lift", slot: "e", prio: 12,
-      label: function (b) { return "Pick up $" + (b.amount | 0).toLocaleString(); },
+      label: function (b) { return (b.make === "backpack" && !CBZ.cashBags.worn() ? "Put on" : "Pick up") + (b.amount > 0 ? " $" + (b.amount | 0).toLocaleString() : ""); },
       onSelect: function (b) { CBZ.cashBags.pickup(b); },
     }, {
       // a pocketful out of it, to spend (inventory.js bagSkim) — on hold E + Q wheel
@@ -1156,6 +1156,7 @@
   });
   I.describe("cashbag", function (b) {
     const sack = b && b.style === "sack";
+    if (b && b.make) return { label: CBZ.cashBags.makeOf(b).name, note: b.amount > 0 ? "$" + (b.amount | 0).toLocaleString() : "Empty" };
     return { label: b.dyed ? (sack ? "Stained bank sack" : "Stained money bag") : (sack ? "Bank sack" : "Money bag"),
              note: "$" + (b.amount | 0).toLocaleString() + (b.dyed ? " · dye-stained, worth less" : " · heavy") };
   });
@@ -1167,7 +1168,7 @@
     id: "zone-cashbag-car", thumb: "armed", kind: "cashbagcar", prio: 9, driving: false, islands: true,
     find: function (px, pz, ctx) {
       if (!CBZ.cashBags || !CBZ.cashBags.inVehicleNearest) return null;
-      if (CBZ.cashBags.carried()) return null;
+      if (CBZ.cashBags.full()) return null;
       return CBZ.cashBags.inVehicleNearest(px, pz, 2.6, ctx.pos.y);
     },
     options: [{
@@ -1211,6 +1212,14 @@
     label: function (b) { return stackLabel(b); },
     onSelect: function (b) { CBZ.cashBags.skim(b); },
   });
+  // THE PACK ON YOUR BACK asks for nothing: you can take it off when there is nothing else before you.
+  I.registerSource({
+    id: "src-packworn", thumb: "foot", look: false, after: 2.5, kind: "packworn", layers: ["packworn"], prio: -5, driving: false, held: true, islands: true,
+    find: function (px, pz, ctx, push) { const B = CBZ.cashBags, b = B && B.worn && B.worn(); if (b && b.amount > 0 && !B.carried()) push(b, 0, { held: true }); },
+  });
+  I.register("packworn", { id: "pack-off", slot: "e", prio: 1, label: "Take off", onSelect: function () { CBZ.cashBags.drop(); } });
+  I.register("packworn", { id: "pack-skim", slot: "e", hold: true, prio: 1, label: function (b) { return stackLabel(b); }, onSelect: function (b) { CBZ.cashBags.skim(b); } });
+  I.describe("packworn", function (b) { return { label: "Backpack", note: "$" + (b.amount | 0).toLocaleString() }; });
   /* THE BACK OF THE TRUCK. Owner: "you bring a van and open the back of it …
      and put the money in it … and drive to your warehouse."
 

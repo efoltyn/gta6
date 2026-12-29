@@ -135,6 +135,9 @@
     Lantern:         { value: 32, tag: "goods", art: "lantern" },
     // the outfitter's: what you sleep in, and carry it in
     Backpack:        { value: 95, tag: "goods", art: "backpack" },
+    // what money is carried in (city/inventory.js MAKES): bought, it is on you
+    "Duffel Bag":    { value: 60, tag: "goods", art: { kind: "moneybag", state: "closed", canvas: 0x2f3a2c, flash: false } },
+    Briefcase:       { value: 240, tag: "goods", art: { kind: "stashcase", metal: true, W: 0.37, L: 0.51, HB: 0.118, HL: 0.034 } },
     Tent:            { value: 180, tag: "goods", art: "tentroll" },
     "Sleeping Bag":  { value: 75, tag: "goods", art: "bedroll" },
     "Camp Stove":    { value: 48, tag: "goods", art: "campstove" },

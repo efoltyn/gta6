@@ -606,11 +606,23 @@
   /* THE STRAP OF A BAG SLUNG ON THE BACK (entities/carry.js): from the bag's low end round the hip,
      up across the chest, over the other shoulder and down to its high end. sp in metres, his frame. */
   function sling(ch, sp, hex) {
+    if (sp.pack) return packSling(ch, sp, hex);
     const B = bodyOf(ch); if (!B) return null; const m = B.m, r2 = (v) => Math.round(v * 100), key = B.S.key + "|sling|" + m.toFixed(3) + "|" + [sp.s, r2(sp.L), r2(sp.H), r2(sp.D), r2(sp.tip), r2(sp.y), r2(sp.z), hex].join(",") + "|" + (ch._jacketMesh && ch._jacketMesh.visible && ch._jacketMesh.userData.torsoPart ? ch._jacketMesh.userData.torsoPart.key : "");
     let g = GEO[key];
     if (!g) {
       const M = new Mesh(), ux = Math.cos(sp.tip), uy = Math.sin(sp.tip), end = (k) => [(ux * k * (sp.L / 2 - 0.01) - uy * sp.H * 0.16) * m, (sp.y + uy * k * (sp.L / 2 - 0.01) + ux * sp.H * 0.16) * m, (sp.z + sp.D * 0.22) * m], lo = end(-sp.s), hi = end(sp.s), th = -sp.s * 1.75;
       const hip = B.out(Math.max(B.S.pTop - 0.02 * m, lo[1]), th, 0.014); overShoulder(M, B, -sp.s, [lo, hi, hip], 0.021 * m, hex, true); if (!M.i.length) return null;
+      g = GEO[key] = M.geometry(); g.userData.wornKit = "sling";
+    }
+    const o = new THREE.Mesh(g, material(false, null)); o.name = "sling"; o.castShadow = false; return o;
+  }
+  // and the two of a pack that is on somebody's back: over both shoulders, down the chest and round under the arms to its foot
+  function packSling(ch, sp, hex) {
+    const B = bodyOf(ch); if (!B) return null; const m = B.m, r2 = (v) => Math.round(v * 100), key = B.S.key + "|packsling|" + m.toFixed(3) + "|" + [r2(sp.H), r2(sp.D), r2(sp.W), r2(sp.y), r2(sp.z), hex].join(",") + "|" + (ch._jacketMesh && ch._jacketMesh.visible && ch._jacketMesh.userData.torsoPart ? ch._jacketMesh.userData.torsoPart.key : "");
+    let g = GEO[key];
+    if (!g) {
+      const M = new Mesh(), zf = sp.z + sp.D / 2;
+      packStraps(M, B, { hex: hex, web: 0x181b1f, hw: 0.029, webw: 0.011, pad: 0.012, at: 0.52, top: (e) => [e * 0.060 * m, (sp.y + sp.H * 0.40) * m, (zf - 0.012) * m], foot: (e) => [e * sp.W * 0.40 * m, (sp.y - sp.H / 2 + 0.06) * m, (zf - 0.03) * m] }); if (!M.i.length) return null;
       g = GEO[key] = M.geometry(); g.userData.wornKit = "sling";
     }
     const o = new THREE.Mesh(g, material(false, null)); o.name = "sling"; o.castShadow = false; return o;

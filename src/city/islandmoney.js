@@ -1941,7 +1941,7 @@
       id: "island-cashbag", thumb: "armed", kind: "island-cashbag", prio: 12, islands: true,
       list: function (ctx, px, pz) {
         if (g.mode === "city" || !CBZ.cashBags || !CBZ.cashBags.list) return null;
-        if (CBZ.cashBags.carried && CBZ.cashBags.carried()) return null;
+        if (CBZ.cashBags.full()) return null;
         const all = CBZ.cashBags.list();
         if (!all || !all.length) return null;
         const py = ctx && ctx.pos ? ctx.pos.y : null;
@@ -1965,7 +1965,7 @@
       verbs: [
         { id: "island-cashbag-pick", slot: "e", prio: 10,
           label: function (b) { return "Pick up " + fmt$(b.amount); },
-          canShow: function (b) { return !b.carried && !(CBZ.cashBags.carried && CBZ.cashBags.carried()); },
+          canShow: function (b) { return !b.carried && !CBZ.cashBags.full(); },
           onSelect: function (b) { CBZ.cashBags.pickup(b); } },
         // a pocketful out of it, to spend (inventory.js bagSkim)
         { id: "island-cashbag-skim", slot: "l", prio: 10,
