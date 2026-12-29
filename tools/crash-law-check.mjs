@@ -59,6 +59,7 @@ ok("a semi pushes a parked car aside", kept("parked sedan", "semi") > 0.9 && at(
 head("How a sedan folds, square into concrete");
 { const L = [10, 25, 50, 100].map((v) => [v, drive("sedan", "concrete wall", v)]); console.log("  " + L.map(([v, r]) => v + " km/h: " + Math.round(r.dent * 100) + " cm, motor " + Math.round(r.hp)).join("   "));
   ok("10 km/h scratches, 25 dents, 50 bends it, 100 is the end of it", L[0][1].dent < 0.03 && L[1][1].dent > 0.03 && L[1][1].dent < 0.2 && L[2][1].dent > 0.25 && L[3][1].dent > 0.7 && L[3][1].hp < 20); }
+{ const a = put("semi", -0.5), b = put("Bison Vista", a.dims.length / 2 + 1.4); b.heading = Math.PI; b.group.rotation.y = Math.PI; b.vz = b.v = 0; a.vz = a.v = 6; a.wreckT = 9; a.vx = 0; b.group.updateMatrixWorld(true); W.update(37.6, dt); const d = Math.abs(b.pos.z - a.pos.z) - (a.dims.length + b.dims.length) / 2; ok("the nose of a semi is as solid as its middle", b._crash && d > -0.6, f(d) + " m between them"); clear(); }
 // over it (city/overrun.js): v m/s, the car turned by `ang`, its middle `off` to the side of the hull's
 function over(name, v, ang, off, O) {
   const c = put(name); c.heading = ang; c.pos.x = off; c.pos.z = 12; c.group.position.set(off, 0, 12); c.group.rotation.y = ang; c.group.updateMatrixWorld(true); const H0 = c.dims.height || 1.5; let up = 0, tip = 0, fell = 0;

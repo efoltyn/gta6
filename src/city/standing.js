@@ -25,8 +25,8 @@
                  w, h, slip, own (your own car), push (kJ a tonne of a tank's engine), house: false (no house) }.   keep: share of its pace; a, Ea: how deep and
          by how many kJ the car folded; wait: a house is being cut, ask again next frame
      CBZ.standing.knock(col, dx, dz, v)    down with it
-     CBZ.standing.fell(x, z, dx, dz, v)    somebody else saw it go (net/netseen.js)
-     CBZ.standing.tell = fn(x, z, dx, dz, v, own)   ..and says so (own: it was your own car)
+     CBZ.standing.fell(x, z, dx, dz, v, hole)    somebody else saw it go (net/netseen.js)
+     CBZ.standing.tell = fn(x, z, dx, dz, v, own, hole)   ..and says so (own: it was your own car; hole: through a house, [y, w, h, kg])
      CBZ.standing.drop(body, o)            a thing on its foot falls over
 
    WHAT IS DRAWN. Nearly everything out there is one instance in a pool or some
@@ -87,7 +87,16 @@
     const k = S.ram(H.x, H.y, H.z, H.nx, H.nz, { mass: H.kg, v: H.v, w: H.w, h: H.h, push: H.push || 0, F: H.F, E: H.E, byPlayer: !!H.own, out: R });
     if (k < 0) { R.wait = ST.waits = true; return R; }
     if (!(k > 0)) return null;
-    R.keep = k; return R;
+    R.keep = k; if (k < 1 && ST.tell && !quiet && Math.hypot(H.x - said.x, H.z - said.z) > 0.8) { said.x = H.x; said.z = H.z; try { ST.tell(H.x, H.z, H.nx, H.nz, H.v, !!H.own, [H.y, H.w, H.h, H.kg]); } catch (e) {} }
+    return R;
+  }
+  const said = { x: 1e9, z: 1e9 }, holes = [];
+  // (somebody else went through a house: his hole, whatever this one's walls think of it. It is cut over a few frames: asked again until it is)
+  function cutHoles(dt) {
+    const S = CBZ.structure; for (let i = holes.length - 1; i >= 0; i--) {
+      const q = holes[i]; if ((q.t -= dt) < 0 || !S || !S.ram) { holes.splice(i, 1); continue; } if ((q.w -= dt) > 0) continue; q.w = 0.1;
+      let k = 0; try { k = S.ram(q.x, q.h[0], q.z, q.dx, q.dz, { mass: q.h[3], v: q.v, w: q.h[1], h: q.h[2], E: 1e7 }); } catch (e) {} if (!(k < 0)) holes.splice(i, 1);
+    }
   }
   /* A post nobody has named: slender, on its own (noCam: the camera passes it, as it does every pole and trunk), part of no
      building. It holds what a wooden one of its thickness does. */
@@ -135,7 +144,8 @@
   const near = (x, z, r) => { const p = CBZ.camera && CBZ.camera.position; return !p || (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z) < r * r; };
   const _q = [];
   // somebody else's car: the same thing goes here, and nobody is told again
-  ST.fell = function (x, z, dx, dz, v) {
+  ST.fell = function (x, z, dx, dz, v, hole) {
+    if (hole) { if (holes.length < 24) holes.push({ x: x, z: z, dx: dx, dz: dz, v: Math.max(4, v), h: hole, t: 8, w: 0 }); return true; }
     let b = null, bd = 1.5; const L = CBZ.queryCollidersNear ? CBZ.queryCollidersNear(x, z, 1.6, _q) : [];
     for (let i = 0; i < L.length; i++) { const c = L[i]; if (c.borderWall && c.of && CBZ.frontier && CBZ.frontier.walls) { CBZ.frontier.walls.fell(c.of, x, z); return true; } if (!c.give || c._down || c.pieceId != null) continue; const m = mid(c, _mid), d = c.give.mat ? 0.5 : Math.hypot(m.x - x, m.z - z); if (d < bd) { bd = d; b = c; } }
     quiet = true; try { if (b) ST.knock(b, dx, dz, v, b.give.mat ? { x: x, z: z, w: 2.4 } : null); else if (CBZ.treesStruck) CBZ.treesStruck({ x: x, z: z, r: 0.9, low: -1e3, top: 1e3, dx: dx, dz: dz, v: v, most: 1 }); } catch (e) {} quiet = false;
@@ -404,5 +414,5 @@
     }
   }
   ST.busy = () => jobs.length + (run ? 1 : 0); ST.work = step;
-  if (CBZ.onAlways) CBZ.onAlways(7.79, function (dt) { if (run || jobs.length) step(false); if (bodies.length) stepFalls(Math.min(dt, 0.05)); });
+  if (CBZ.onAlways) CBZ.onAlways(7.79, function (dt) { if (run || jobs.length) step(false); if (bodies.length) stepFalls(Math.min(dt, 0.05)); if (holes.length) cutHoles(dt); });
 })();

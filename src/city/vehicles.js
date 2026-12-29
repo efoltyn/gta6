@@ -9605,7 +9605,10 @@
     const d = vehicleDims(car);
     return Math.hypot(d.width, d.length) * 0.5;
   }
-  const CAR_GRID_CELL = 9;
+  /* The cell and the eight round it hold everybody whose middle is nine metres away or less: two cars of LONG at most.
+     A bus, a lorry, a semi is longer than that (the cars beside its nose went through it), so they are not in the grid
+     but in a list of their own, a handful, asked by every car that moves. */
+  const CAR_GRID_CELL = 9, LONG = 4.5, _long = [];
   // TIER-2 ZERO-ALLOC FLAT INT32 SPATIAL HASH GRID for resolveCars():
   // Eliminates ~150-300 per-frame bucket array allocations + Map.clear() GC churn.
   const CG_HASH_MASK = 4095;
@@ -9729,8 +9732,10 @@
       return;
     }
     foresee(cars, n);
+    _long.length = 0;
     for (let i = 0; i < n; i++) {
       const a = cars[i]; if (!solidCar(a) || a._heldBy) continue;
+      if (collisionBound(a) > LONG) { _long.push(i); continue; }
       const gx = Math.floor(a.pos.x / CAR_GRID_CELL) | 0, gz = Math.floor(a.pos.z / CAR_GRID_CELL) | 0;
       const key = ((gx + 1024) * 4096 + (gz + 1024)) | 0;
       const h = _cgHash(gx, gz);
@@ -9741,70 +9746,74 @@
     }
     for (let i = 0; i < n; i++) {
       if (!_rcAct[i]) continue;                    // the outer car of every pair is a mover
-      const a = cars[i];
+      const a = cars[i], R = Math.ceil((collisionBound(a) + LONG) / CAR_GRID_CELL);
       const gx = Math.floor(a.pos.x / CAR_GRID_CELL) | 0, gz = Math.floor(a.pos.z / CAR_GRID_CELL) | 0;
-      for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) {
+      for (let ox = -R; ox <= R; ox++) for (let oz = -R; oz <= R; oz++) {
         const cx = gx + ox, cz = gz + oz;
         const wantKey = ((cx + 1024) * 4096 + (cz + 1024)) | 0;
         for (let j = _cgHead[_cgHash(cx, cz)]; j !== -1; j = _cgNext[j]) {
           if (_cgKey[j] !== wantKey) continue;
           // mover-mover pairs once (from the lower index); mover-parked from the mover
           if (j === i || (j < i && _rcAct[j])) continue;
-          const b = cars[j]; if (!solidCar(b)) continue;
-          const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d2 = dx * dx + dz * dz;
-          const broadHit = collisionBound(a) + collisionBound(b);
-          if (d2 > broadHit * broadHit || !level(a, b)) continue;
-          /* BOX AGAINST BOX. The old narrow phase measured both hulls along the
-             line between their CENTRES — right for two cars nose to nose,
-             wrong for everything else: two saloons side by side, one a metre
-             ahead, touching by 20 cm, read as 1.9 m interpenetrated and were
-             popped apart by that much in one frame (tools/test-vehicle-
-             collide.mjs case 7), and a car nosed into a bus's flank near its
-             end was separated along the diagonal. SAT on the four face normals gives the real overlap
-             and the real contact normal; the mass-weighted split below is
-             unchanged. */
-          carBox(a, _rcA); carBox(b, _rcB);
-          const pen = VC.sat(_rcA, _rcB, false, 0, 0, _rcS);
-          if (pen <= 0) continue;
-          const part = corner(a, b, pen, dt) ? Math.min(1, 0.25 + pen * 1.15) : 1; if (part < 1) _rcS.own = 1;
-          const nx = -_rcS.nx, nz = -_rcS.nz;                 // a -> b
-          /* A CAR BEING DRIVEN INTO A TRAILER IS NOT CRASHING INTO IT. Once its
-             nose is past the aperture it is standing INSIDE the truck's own OBB
-             on purpose, and separating them is not just wrong-looking — a semi
-             is seventeen saloons, so the depenetration weighting
-             shoves the car straight back down the ramp and the load can never
-             be driven aboard at all. That was the measured symptom: the ramp
-             worked, the ground query worked, and the car bounced out.
-             Asked only AFTER the broad phase has already said these two
-             overlap, so the common case pays nothing. (Once it comes to REST it
-             latches, `_heldBy` is set, and the grid loops above drop it from the
-             solve entirely — this clause covers only the drive-in itself.) */
-          if ((a.hold && !a.hold.inert && a.hold.contains(b.pos.x, b.pos.y + 0.4, b.pos.z)) ||
-              (b.hold && !b.hold.inert && b.hold.contains(a.pos.x, a.pos.y + 0.4, a.pos.z))) continue;
-        // the crash first: what folds makes room. What is left over they cannot both
-        // stand in, and the lighter one gives way.
-          VC.contact(_rcA, _rcB, _rcS.nx, _rcS.nz, _rcS.own, _rcS);
-          crashCars(a, b, nx, nz, _rcS.px, _rcS.pz, part);
-          if (_co.vn < 1.2) swipe(a, b, nx, nz, _rcS.px, _rcS.pz, dt);
-          carBox(a, _rcA); carBox(b, _rcB);
-          const left = VC.sat(_rcA, _rcB, false, 0, 0, _rcS);
-          if (left > 0) {
-            const am = carKg(a), bm = carKg(b), aw = left * bm / (am + bm), bw = left - aw;
-            a.pos.x += _rcS.nx * aw; a.pos.z += _rcS.nz * aw;
-            b.pos.x -= _rcS.nx * bw; b.pos.z -= _rcS.nz * bw;
-          }
-        // keep visuals (and the player's position/camera) in sync this frame
-          // The DRIVEN car's altitude and attitude belong to the drive step
-          // (it composes _airY, sinkY, WATER_Y and the weight transfer); this
-          // depenetration pass only owns XZ, so it must not re-seat it or a
-          // shove mid-jump would snap the car to the ground for a frame.
-          const ay = a.player ? a.group.position.y : seatCar(a, dt);
-          const by = b.player ? b.group.position.y : seatCar(b, dt);
-          if (a.player) { a.group.position.set(a.pos.x, ay, a.pos.z); CBZ.player.pos.set(a.pos.x, ay, a.pos.z); CBZ.playerChar.group.position.copy(CBZ.player.pos); }
-          if (b.player) { b.group.position.set(b.pos.x, by, b.pos.z); CBZ.player.pos.set(b.pos.x, by, b.pos.z); CBZ.playerChar.group.position.copy(CBZ.player.pos); }
+          pair(a, cars[j], dt);
         }
       }
+      for (let k = 0; k < _long.length; k++) { const j = _long[k]; if (j !== i && !(j < i && _rcAct[j])) pair(a, cars[j], dt); }
     }
+  }
+  function pair(a, b, dt) {
+    if (!solidCar(b)) return;
+    const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d2 = dx * dx + dz * dz;
+    const broadHit = collisionBound(a) + collisionBound(b);
+    if (d2 > broadHit * broadHit || !level(a, b)) return;
+    /* BOX AGAINST BOX. The old narrow phase measured both hulls along the
+       line between their CENTRES — right for two cars nose to nose,
+       wrong for everything else: two saloons side by side, one a metre
+       ahead, touching by 20 cm, read as 1.9 m interpenetrated and were
+       popped apart by that much in one frame (tools/test-vehicle-
+       collide.mjs case 7), and a car nosed into a bus's flank near its
+       end was separated along the diagonal. SAT on the four face normals gives the real overlap
+       and the real contact normal; the mass-weighted split below is
+       unchanged. */
+    carBox(a, _rcA); carBox(b, _rcB);
+    const pen = VC.sat(_rcA, _rcB, false, 0, 0, _rcS);
+    if (pen <= 0) return;
+    const part = corner(a, b, pen, dt) ? Math.min(1, 0.25 + pen * 1.15) : 1; if (part < 1) _rcS.own = 1;
+    const nx = -_rcS.nx, nz = -_rcS.nz;                 // a -> b
+    /* A CAR BEING DRIVEN INTO A TRAILER IS NOT CRASHING INTO IT. Once its
+       nose is past the aperture it is standing INSIDE the truck's own OBB
+       on purpose, and separating them is not just wrong-looking — a semi
+       is seventeen saloons, so the depenetration weighting
+       shoves the car straight back down the ramp and the load can never
+       be driven aboard at all. That was the measured symptom: the ramp
+       worked, the ground query worked, and the car bounced out.
+       Asked only AFTER the broad phase has already said these two
+       overlap, so the common case pays nothing. (Once it comes to REST it
+       latches, `_heldBy` is set, and the grid loops above drop it from the
+       solve entirely — this clause covers only the drive-in itself.) */
+    if ((a.hold && !a.hold.inert && a.hold.contains(b.pos.x, b.pos.y + 0.4, b.pos.z)) ||
+        (b.hold && !b.hold.inert && b.hold.contains(a.pos.x, a.pos.y + 0.4, a.pos.z))) return;
+    // the crash first: what folds makes room. What is left over they cannot both
+    // stand in, and the lighter one gives way.
+    VC.contact(_rcA, _rcB, _rcS.nx, _rcS.nz, _rcS.own, _rcS);
+    crashCars(a, b, nx, nz, _rcS.px, _rcS.pz, part);
+    if (_co.vn < 1.2) swipe(a, b, nx, nz, _rcS.px, _rcS.pz, dt);
+    carBox(a, _rcA); carBox(b, _rcB);
+    const left = VC.sat(_rcA, _rcB, false, 0, 0, _rcS);
+    if (left > 0) {
+      const am = carKg(a), bm = carKg(b), aw = left * bm / (am + bm), bw = left - aw;
+      a.pos.x += _rcS.nx * aw; a.pos.z += _rcS.nz * aw;
+      b.pos.x -= _rcS.nx * bw; b.pos.z -= _rcS.nz * bw;
+    }
+    // keep visuals (and the player's position/camera) in sync this frame
+    // The DRIVEN car's altitude and attitude belong to the drive step
+    // (it composes _airY, sinkY, WATER_Y and the weight transfer); this
+    // depenetration pass only owns XZ, so it must not re-seat it or a
+    // shove mid-jump would snap the car to the ground for a frame.
+    const ay = a.player ? a.group.position.y : seatCar(a, dt);
+    const by = b.player ? b.group.position.y : seatCar(b, dt);
+    if (a.player) { a.group.position.set(a.pos.x, ay, a.pos.z); CBZ.player.pos.set(a.pos.x, ay, a.pos.z); CBZ.playerChar.group.position.copy(CBZ.player.pos); }
+    if (b.player) { b.group.position.set(b.pos.x, by, b.pos.z); CBZ.player.pos.set(b.pos.x, by, b.pos.z); CBZ.playerChar.group.position.copy(CBZ.player.pos); }
   }
   // run after the player (order 11) and the AI traffic (order 37) have moved
   CBZ.onUpdate(37.6, function (dt) {
