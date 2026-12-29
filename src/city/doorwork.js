@@ -325,28 +325,40 @@
     if (!st.bodies.length) lay(d, st);
   }
   function loosen(d, l, st, falls, r) {
-    const LB = C.looseBody, way = st.way; if (!LB || !isObj(l.pv) || eyes(l.x, l.z) > 140) return;
+    // (two leaves hang from two sides: what is in for the one is out for the other)
+    const LB = C.looseBody, l0 = leaves(d)[st.leaf] || l, way = st.way * (l.nx * l0.nx + l.nz * l0.nz < 0 ? -1 : 1); if (!LB || !isObj(l.pv) || eyes(l.x, l.z) > 140) return;
     const hx = l.L / 2, hy = l.H / 2, hz = l.t, P = []; for (const x of [-hx + 0.06, 0, hx - 0.01]) for (const y of [-hy, 0, hy]) for (const z of [-hz, hz]) P.push([x, y, z]);
     const cx = l.x + l.ux * hx, cz = l.z + l.uz * hx, cy = l.y0 + hy, yaw = Math.atan2(-l.uz, l.ux), foot = l.y0 - l.gap, inward = !street(d) || way * (l.nx * d.inx + l.nz * d.inz) > 0;
     const PM = l.pv.parent, inv = (PM.updateWorldMatrix(true, false), new T.Matrix4().copy(PM.matrixWorld).invert()), rel = new T.Matrix4().makeRotationY(yaw).setPosition(cx, cy, cz).invert().multiply(shutFrame(l, _m2));
     const pins = falls && st.charge ? [] : [1, -1].map(function (s) { return { p: [-hx, s * hy * 0.74, 0], x: l.x, y: cy + s * hy * 0.74, z: l.z, on: true }; });
-    let top = 0, slapped = false, a1 = 0.26 + 0.2 * r(), hinge = 0;
+    // what one walks on round here, and how much higher than under the shut leaf the boards of the room lie (they are laid on it)
+    const DK = (C.platforms || []).filter(function (k) { return k.minX < l.x + 4 && k.maxX > l.x - 4 && k.minZ < l.z + 4 && k.maxZ > l.z - 4 && k.top < foot + 0.16 && k.top > foot - 2.5; }), ix = cx + l.nx * way * 0.9, iz = cz + l.nz * way * 0.9;
+    let deck = street(d) ? foot : d.floorY || foot; for (const k of DK) if (k.top > deck && ix > k.minX && ix < k.maxX && iz > k.minZ && iz < k.maxZ) deck = k.top;
+    const rises = Math.max(0, deck + 0.024 - foot); let rise = 0;
+    let top = 0, was = 0, slapped = false, a1 = 0.26 + 0.2 * r(), hinge = 0;
     const b = LB.add({
       half: [hx, hy, hz], mass: l.stuff === "glass" ? 38 : l.stuff === "steel" ? 60 : 27, points: P, rad: 0.012, quiet: true, owner: d, pins: pins,
       at: function () { return { x: cx, y: cy, z: cz, yaw: yaw }; },
       // (inside, the floor is the one it stood on; blown out of a house it is whatever lies out there)
-      floor: function (x, z) { if (inward) return foot; const f = C.floorAt ? +C.floorAt(x, z, foot + 0.3) : foot; return isFinite(f) && f > foot - 2.5 ? Math.min(f, foot) : foot; },
+      floor: function (x, z) {
+        if (inward) return foot + rise; let f = C.floorAt ? +C.floorAt(x, z, foot + 0.3) : foot; if (!isFinite(f) || f < foot - 2.5) f = foot;
+        for (const k of DK) if (k.top > f && x > k.minX && x < k.maxX && z > k.minZ && z < k.maxZ) f = k.top; return Math.min(f, foot);
+      },
       draw: function (q) { const R = q.R; _m.set(R[0], R[1], R[2], q.x, R[3], R[4], R[5], q.y, R[6], R[7], R[8], q.z, 0, 0, 0, 1).multiply(rel).premultiply(inv); _m.decompose(l.pv.position, l.pv.quaternion, _p); },
       tick: function (q, dt) {
         const R = q.R, a = Math.acos(clamp(R[0] * l.ux + R[6] * l.uz, -1, 1)), tilt = Math.abs(R[4]);
+        if (falls) rise = rises * clamp((0.75 - tilt) / 0.5, 0, 1);
         if (pins.length && falls) {
           /* THE HINGES GO ONE AFTER THE OTHER. The upper one first: the boot lifts the leaf as it throws it, and the
              screws up there have only the thin of the frame. Then for a moment it stands on the lower one, going
              over; and then that one is out too. */
-          if (pins[0].on && (a > a1 || q.t > 0.5)) { pins[0].on = false; top = q.t; unhinge(l, 1, st, r); const k = 1.7; q.wx += k * way * l.nz * 0.9; q.wz -= k * way * l.nx * 0.9; q.wy *= 0.42; }
-          else if (!pins[0].on && pins[1].on && (q.t - top > 0.07 + 0.06 * hinge || a > 1.1)) { pins[1].on = false; unhinge(l, 0, st, r); q.wy *= 0.55; q.vy += 0.25; const al = q.vx * l.ux + q.vz * l.uz; q.vx -= al * 0.75 * l.ux; q.vz -= al * 0.75 * l.uz; }      // (it goes on in, the way it was kicked, more than round)
-        } else if (pins.length) q.wy *= Math.max(0, 1 - 1.6 * dt);          // (hinges that held: they are not oiled)
-        if (!slapped && tilt < 0.34 && q.y < foot + hx * 0.55) { slapped = true; slap(l, q, foot, st); }
+          if (pins[0].on && (a > a1 || q.t > 0.5)) { pins[0].on = false; top = q.t; unhinge(l, 1, st, way, r); const k = 1.7; q.wx += k * way * l.nz * 0.9; q.wz -= k * way * l.nx * 0.9; q.wy *= 0.42; }
+          else if (!pins[0].on && pins[1].on && (q.t - top > 0.07 + 0.06 * hinge || a > 1.1)) { pins[1].on = false; unhinge(l, 0, st, way, r); q.wy *= 0.55; q.vy += 0.25; const al = q.vx * l.ux + q.vz * l.uz; q.vx -= al * 0.75 * l.ux; q.vz -= al * 0.75 * l.uz; }      // (it goes on in, the way it was kicked, more than round)
+        } else if (pins.length) {                                           // (hinges that held: they are not oiled, and there is a wall beside them)
+          let k = Math.max(0, 1 - 1.6 * dt); if (a > 1.56 && a > was) { k = -0.22; if (Math.abs(q.wy) > 0.8) snd("door_knock", q.x, q.y, q.z, 0.6, st.me); }
+          q.wy *= k; if (k < 0) { q.vx *= k; q.vz *= k; } was = a;
+        }
+        if (!slapped && tilt < 0.34 && q.y < foot + hx * 0.55) { slapped = true; slap(l, q, foot + rise, st); }
         // (it lands on the air under it: a flat leaf comes up a finger's width and is down again)
         if (slapped) { const k = Math.max(0, 1 - 9 * dt); q.wx *= k; q.wz *= k; if (q.vy > 0.3) q.vy = 0.3; }
       },
@@ -358,10 +370,10 @@
     if (!LB.wake(b, { vx: bx * v, vy: st.charge ? 1.4 : 0, vz: bz * v, wx: st.charge ? bz * 2.6 : 0, wy: -way * w * (st.charge ? r() - 0.5 : 1), wz: st.charge ? -bx * 2.6 : 0 }, "burst")) { LB.remove(b); st.bodies.pop(); }
   }
   // a hinge out of its jamb: its own small hole, the leaf of brass left hanging, a snap
-  function unhinge(l, up, st, r) {
+  function unhinge(l, up, st, way, r) {
     const y = up ? l.H - 0.27 : 0.25, p = spot(l, 0, 0, y, 0); if (eyes(p.x, p.z) > 45) return;
-    if (l.stuff === "wood") { wound(l, street(l.d) ? -0.072 : -0.018, y, 0.20, 1, st.seed + 11 + up, false, PHONE ? 4 : 8); chips(p.x, p.y, p.z, l.nx * st.way, l.nz * st.way, 7, 2.2, 0.12, r, null); }
-    box(l, street(l.d) ? -0.05 : 0.0, y, st.way * (l.t + 0.012), 0.034, 0.085, 0.003, 0.35 * (up ? 1 : -1), false); snd("door_kick", p.x, p.y, p.z, 0.45, st.me);
+    if (l.stuff === "wood") { wound(l, street(l.d) ? -0.072 : -0.018, y, 0.20, 1, st.seed + 11 + up, false, PHONE ? 4 : 8); chips(p.x, p.y, p.z, l.nx * way, l.nz * way, 7, 2.2, 0.12, r, null); }
+    box(l, street(l.d) ? -0.05 : 0.0, y, way * (l.t + 0.012), 0.034, 0.085, 0.003, 0.35 * (up ? 1 : -1), false); snd("door_kick", p.x, p.y, p.z, 0.45, st.me);
   }
   // flat on the floor: the slap of it, and the air it drives out from under
   function slap(l, q, foot, st) {
