@@ -1159,6 +1159,22 @@
   // …and it never shows the inside of YOUR skull either: an arm shorter than
   // this hides the rig for the frame (the reference shot was exactly that —
   // the prison boom's 0.28 m floor parked the lens in the player's own head).
+  /* THE LENS GOES OVER THE HEADS. In a crowd somebody always stood where the lens was, and the picture was the inside of
+     his hair. Nobody is hidden for it and nobody makes way: the camera is held higher, as a cameraman does it, for as long
+     as somebody is in its place or stands right before it. How much higher, in metres. */
+  let over = 0; const overV = { v: 0 };
+  function overHeads(x, y, z, bx, bz) {
+    const L = CBZ.cityPedsNear && CBZ.cityPedsNear() || CBZ.cityPeds; if (!L || !L.length) return 0;
+    const l = Math.hypot(bx - x, bz - z) || 1, ux = (bx - x) / l, uz = (bz - z) / l, reach = Math.min(1.3, l * 0.45); let up = 0;
+    for (let i = 0; i < L.length; i++) {
+      const p = L[i]; if (!p || !p.pos || p.dead || p.culled || p.inCar || p._cbzSeat) continue;
+      const px = p.pos.x - x, pz = p.pos.z - z; if (px > 2.4 || px < -2.4 || pz > 2.4 || pz < -2.4) continue;
+      const t = Math.max(0, Math.min(reach, px * ux + pz * uz)), d = Math.hypot(px - ux * t, pz - uz * t); if (d > 0.85) continue;
+      const top = p.pos.y + (p.ko > 0 ? 0.6 : 2.02) * (p.scale > 0 ? p.scale : 1) + 0.2; if (y > top || y < p.pos.y - 0.5) continue;
+      up = Math.max(up, (top - y) * Math.min(1, (0.85 - d) / 0.35));
+    }
+    return Math.min(1.5, up);
+  }
   const OWN_HEAD_CLEAR = 0.95;   // pivot is head height; the head box is 0.3 m and the sphere pads 0.34
   let _ownHid = false;
 
@@ -2475,6 +2491,8 @@
     // "the camera zooms in and out on its own" next to every wall.
     // CAM_TP_BREATHE (taste flag, ships dark): 0.07s smoothing gives the rigid
     // V2 boom a slight breath; default stays the decisive 0.02s.
+    { const u = TP && !player.driving && !player.dead && !chuteState && !maulCut && !(CBZ.fps && CBZ.fps.active) ? overHeads(dx, dy, dz, baseX, baseZ) : 0;
+      over = smoothDamp(over, u, overV, u > over ? 0.16 : 0.5, fdt); if (over > 0.004) { dy += over; lty += over * 0.8; } else over = 0; }
     const breathe = TP && CBZ.CONFIG.CAM_TP_V2 && CBZ.CONFIG.CAM_TP_BREATHE;
     const posS = TP ? (CBZ.CONFIG.CAM_TP_V2 ? (breathe ? 0.07 : 0.02) : (tpPresent ? 0.07 : TP.DAMP_POS)) : 0.085;
     if (maulCut || setDown) {
