@@ -34,3 +34,5 @@ assert.ok(C.game.cash<cash);const L=()=>K.piecesOn(plot);assert.ok(L().length>20
 assert.ok(say("make the wall 4 metres"));assert.ok(L().some(p=>/^w\.steel\..*\.40\.barb$/.test(p.kind)),"4 m: "+[...new Set(L().map(p=>p.kind))]+" cash "+C.game.cash);
 const w5=C.building.defFor("w.steel.plate.40.none"),w2=C.building.defFor("w.steel.plate.20.none");assert.ok(w5.price>w2.price*2.2,"height costs");
 assert.ok(say("take the wall down"));assert.equal(L().length,0);G.print("PASS spoken orders");
+// a save from before: one plan number a lot becomes the house it was
+plot.data.project=1;pump(8);const old=H.of(lot).find(q=>q.k==="walkup");assert.ok(old&&old.k==="walkup"&&old.st===6&&old.p===1&&plot.data.project==null,"an old save keeps its house");until(()=>H.standing().some(e=>e.b&&e.b.storeys===6),"and it stands");G.print("PASS old saves");process.exit(0);
