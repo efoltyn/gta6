@@ -1093,7 +1093,7 @@
     pivot.position.copy(at);
     const re = root.matrixWorld.elements;
     const rootYaw = Math.atan2(re[8], re[0]);
-    const L = d.w - 0.04, H = (d.h || DOOR_H) - 0.02;
+    const L = d.w - (d.pair ? 0.01 : 0.04), H = (d.h || DOOR_H) - 0.02;      // (a leaf of two meets the other one in the middle: there was a hand's breadth of the next room between them)
     // the leaf lies from the hinge toward the doorway's centre: its own +x
     // along (-u * hs); its swing face (+n * side) is +z or -z of it
     const dx = -ux * hs, dz = -uz * hs, th = Math.atan2(-dz, dx);
@@ -5409,7 +5409,7 @@
     for (let i = 0; i < ys.length - 1; i++) {
       const y0 = ys[i], y1 = ys[i + 1];
       if (y1 - y0 < 0.01) continue;
-      stateRun(F, e, y0, y1, 0.006, "plaster", col, { exact: true, lap: 0.001, seg: 2.2, min: 0.02, mask: e.axis === "d" ? F.nbit(e.s, 0) : F.nbit(0, e.s) });      // (lap: edge on edge the wall showed a dotted crack at every door's height)
+      stateRun(F, e, y0, y1, 0.006, "plaster", col, { exact: true, lap: 0.003, seg: 2.2, min: 0.02, mask: e.axis === "d" ? F.nbit(e.s, 0) : F.nbit(0, e.s) });      // (lap: edge on edge the wall showed a dotted crack at every door's height)
     }
   }
   function stateTrim(F, room) {
@@ -6267,6 +6267,7 @@
           }
         }
       };
+      B.still = true;      // (its plaster is all that stands before its walls: no pull by the slope, or the frames and casings of the next room come through as dotted lines, city/fitout.js stillMat)
       if (info.fin) lay(info.fin, null, null, true);
       const dec = info.decals || [];
       for (let i = 0; i < dec.length; i++) { const q = dec[i]; if (q.wall) { if (B.decalWall) B.decalWall(q.id, q.x, q.y, q.z, q.w, q.h, q.nx, q.nz, 0.6, q.uv); } else if (B.decal) B.decal(q.id, q.x, q.z, q.w, q.d, q.y, q.yaw); }
