@@ -26,7 +26,7 @@ const UPD = [];
 globalThis.window = {
   CBZ: {
     game: { mode: "city", elapsed: 0, state: "playing" },
-    onUpdate: (order, fn) => UPD.push(fn),
+    onUpdate: (order, fn) => UPD.push(fn), onThird: (order, fn) => UPD.push(fn),
     CITY: { aggro: { flee: 0.3, bold: 0.5, crook: 0.72, violent: 0.88 } },
   },
 };

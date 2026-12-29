@@ -64,7 +64,7 @@ const CBZ = ctx.CBZ = {
   cmat(c, o) { o = o || {}; const k = c + "|" + (o.emissive || 0) + "|" + (o.ei || 0); if (!matCache.has(k)) { const m = new THREE.MeshLambertMaterial({ color: c, emissive: o.emissive || 0 }); m._shared = true; matCache.set(k, m); } return matCache.get(k); },
   boxGeom(w, h, d) { return new THREE.BoxGeometry(w, h, d); },
   hash01(x, z, s) { const v = Math.sin(x * 12.9898 + z * 78.233 + (s || 0) * 0.123) * 43758.5453; return v - Math.floor(v); },
-  onUpdate() {}, onAlways() {}, _lm: [], addLandmass(fn, order) { this._lm.push({ fn, order }); },
+  onUpdate() {}, onThird() {}, onThirdDriving() {}, onAlways() {}, steps(gen) { return function () { const it = gen.apply(this, arguments); let r; do r = it.next(); while (!r.done); return r.value; }; }, _lm: [], addLandmass(fn, order) { this._lm.push({ fn, order }); },
   markCollidersDirty() {}, markPlatformsDirty() {},
 };
 CBZ.mat = CBZ.cmat;
