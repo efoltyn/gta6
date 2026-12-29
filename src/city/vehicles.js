@@ -7779,8 +7779,9 @@
     const k = car.group && car.group.userData && car.group.userData.carStyle; if (car._perf && car._perf.k === k) return car._perf;
     const D = carDynamics(car, CBZ.cityFeelFor ? CBZ.cityFeelFor(k) : null), e = 0.30 * D.accel; return (car._perf = { k: k, top: D.top, engine: e, brake: Math.min(9.5, 0.34 * D.brake), pull: function (v) { return e * Math.max(0, 1 - 0.8 * v / D.top) * (v >= D.top ? 0 : 1); } });
   };
+  const NO_DIMS = { width: 2, length: 4.4, wheelbase: 2.7 };
   function vehicleDims(car) {
-    return (car && (car._visualDims || car.dims)) || { width: 2, length: 4.4, wheelbase: 2.7 };
+    return (car && (car._visualDims || car.dims)) || NO_DIMS;
   }
   /* WHICH VOICE (systems/carsound.js): the engine that lies under its lid says it (enginebay.js kindOf), a car
      with a file of its own says it itself, a motorcycle by what it is built as. */
@@ -9607,12 +9608,12 @@
   }
   function collisionBound(car) {
     const d = vehicleDims(car);
-    return Math.hypot(d.width, d.length) * 0.5;
+    return Math.sqrt(d.width * d.width + d.length * d.length) * 0.5;
   }
   /* The cell and the eight round it hold everybody whose middle is nine metres away or less: two cars of LONG at most.
      A bus, a lorry, a semi is longer than that (the cars beside its nose went through it), so they are not in the grid
      but in a list of their own, a handful, asked by every car that moves. */
-  const CAR_GRID_CELL = 9, LONG = 4.5, _long = [];
+  const CAR_GRID_CELL = 9, LONG = 4.5, _long = [], _longR = [];
   // TIER-2 ZERO-ALLOC FLAT INT32 SPATIAL HASH GRID for resolveCars():
   // Eliminates ~150-300 per-frame bucket array allocations + Map.clear() GC churn.
   const CG_HASH_MASK = 4095;
@@ -9739,7 +9740,7 @@
     _long.length = 0;
     for (let i = 0; i < n; i++) {
       const a = cars[i]; if (!solidCar(a) || a._heldBy) continue;
-      if (collisionBound(a) > LONG) { _long.push(i); continue; }
+      const r = collisionBound(a); if (r > LONG) { _longR[_long.length] = r; _long.push(i); continue; }
       const gx = Math.floor(a.pos.x / CAR_GRID_CELL) | 0, gz = Math.floor(a.pos.z / CAR_GRID_CELL) | 0;
       const key = ((gx + 1024) * 4096 + (gz + 1024)) | 0;
       const h = _cgHash(gx, gz);
@@ -9750,7 +9751,7 @@
     }
     for (let i = 0; i < n; i++) {
       if (!_rcAct[i]) continue;                    // the outer car of every pair is a mover
-      const a = cars[i], R = Math.ceil((collisionBound(a) + LONG) / CAR_GRID_CELL);
+      const a = cars[i], r = collisionBound(a), R = Math.ceil((r + LONG) / CAR_GRID_CELL);
       const gx = Math.floor(a.pos.x / CAR_GRID_CELL) | 0, gz = Math.floor(a.pos.z / CAR_GRID_CELL) | 0;
       for (let ox = -R; ox <= R; ox++) for (let oz = -R; oz <= R; oz++) {
         const cx = gx + ox, cz = gz + oz;
@@ -9762,7 +9763,7 @@
           pair(a, cars[j], dt);
         }
       }
-      for (let k = 0; k < _long.length; k++) { const j = _long[k]; if (j !== i && !(j < i && _rcAct[j])) pair(a, cars[j], dt); }
+      for (let k = 0; k < _long.length; k++) { const j = _long[k], f = r + _longR[k]; if (Math.abs(cars[j].pos.x - a.pos.x) < f && Math.abs(cars[j].pos.z - a.pos.z) < f && j !== i && !(j < i && _rcAct[j])) pair(a, cars[j], dt); }
     }
   }
   function pair(a, b, dt) {
