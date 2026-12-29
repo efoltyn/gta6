@@ -104,7 +104,7 @@
   // CBZ.drawCheckOn() in a live world: frames drawn after it are checked)
   CBZ.drawCheckAudit = function () { return installed ? found.slice() : "off (load with &debugInstanced=1 or call CBZ.drawCheckOn())"; };
   CBZ.drawCheckOn = function (mode) { if (mode === "gl") { withGL = true; wrapGL(); } if (!installed) install(); return "on" + (withGL ? " (+gl errors)" : ""); };
-  let current = null, glWrapped = false;
+  let current = null, glWrapped = false, say = null;      // say: install()'s own report, once it is on
   // the GL's own verdict: after every draw call, gl.getError() (a sync read:
   // debug only), charged to the object three was drawing
   function wrapGL() {
@@ -117,7 +117,7 @@
       gl[fn] = function () {
         const out = f.apply(gl, arguments);
         const e = gl.getError();
-        if (e && current) report(current, "GL error 0x" + e.toString(16) + " on " + fn + "(" + Array.prototype.slice.call(arguments).join(",") + ")");
+        if (e && current && say) say(current, "GL error 0x" + e.toString(16) + " on " + fn + "(" + Array.prototype.slice.call(arguments).join(",") + ")");
         return out;
       };
     });
@@ -136,6 +136,7 @@
     const r = { name: o.name || o.type, why: why, chain: chain(o), builder: (function () { for (let p = o; p; p = p.parent) if (p.userData && p.userData._builder) return p.userData._builder; return null; })() };
     found.push(r); console.error("[drawcheck]", JSON.stringify(r));
   }
+  say = report;
   function idxMax(g) {
     let m = maxIndex.get(g);
     if (m != null && m.v === (g.index ? g.index.version : -1)) return m.max;

@@ -167,21 +167,24 @@
       x.fillRect(px, py, 1 + (i % 3 === 0 ? 1 : 0), 1);
     }
   }
-  // CAST CONCRETE PANEL: one texture = one 3 m precast section (u) x 3 m (v)
-  function paintPanel(x, w, h, photo) {
+  /* A photograph with its big stains taken out: on a wall every section shows the same picture, and a stain in it stood there
+     thirty times in a row. What is left is the grain, round the picture's own middle tone. */
+  function evenly(photo, w, h) {
+    const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d", { willReadFrequently: true }), n = 9;
+    x.drawImage(photo, 0, 0, w, h); const I = x.getImageData(0, 0, w, h), D = I.data, S = new Float32Array(n * n * 3), N = new Float32Array(n * n), mean = [0, 0, 0];
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = ((j * n / h) | 0) * n + ((i * n / w) | 0), o = (j * w + i) * 4; N[k]++; for (let q = 0; q < 3; q++) { S[k * 3 + q] += D[o + q]; mean[q] += D[o + q] / (w * h); } }
+    for (let j = 0; j < h; j++) { const v = j * n / h - 0.5 + n, y0 = Math.floor(v) % n, y1 = (y0 + 1) % n, fy = v - Math.floor(v);
+      for (let i = 0; i < w; i++) { const u = i * n / w - 0.5 + n, x0 = Math.floor(u) % n, x1 = (x0 + 1) % n, fx = u - Math.floor(u), o = (j * w + i) * 4, at = (a, b, q) => S[(b * n + a) * 3 + q] / N[b * n + a];
+        for (let q = 0; q < 3; q++) D[o + q] += mean[q] - ((at(x0, y0, q) * (1 - fx) + at(x1, y0, q) * fx) * (1 - fy) + (at(x0, y1, q) * (1 - fx) + at(x1, y1, q) * fx) * fy); } }
+    x.putImageData(I, 0, 0); return c;
+  }
+  // CAST CONCRETE PANEL: one texture = one 3 m precast section (u) x 3 m (v). tall: it stands on others like it (no foot, no top)
+  function paintPanel(x, w, h, photo, tall) {
     x.fillStyle = "#b9b4aa"; x.fillRect(0, 0, w, h);
     if (photo) { x.globalAlpha = 0.9; x.drawImage(photo, 0, 0, w, h); x.globalAlpha = 1; x.fillStyle = "rgba(196,190,178,0.38)"; x.fillRect(0, 0, w, h); }
-    // mottled cure blotches
-    for (let i = 0; i < 26; i++) {
-      const cx = det(i, 11) * w, cy = det(i, 29) * h, r = 12 + det(i, 5) * 40;
-      const gr = x.createRadialGradient(cx, cy, 0, cx, cy, r);
-      const dark = det(i, 17) < 0.55;
-      gr.addColorStop(0, dark ? "rgba(90,86,78,0.12)" : "rgba(235,230,220,0.10)"); gr.addColorStop(1, "rgba(0,0,0,0)");
-      x.fillStyle = gr; x.fillRect(cx - r, cy - r, r * 2, r * 2);
-    }
     speckle(x, w, h, 2600, "60,58,54", "255,252,245");
     // rain streaks down from the coping
-    for (let k = 0; k < 16; k++) {
+    for (let k = 0; !tall && k < 16; k++) {
       const sx = ((k * 37 + 11) % w), len = 50 + det(k, 13) * 150, sw = 1 + (k % 3);
       const gr = x.createLinearGradient(0, 0, 0, len);
       gr.addColorStop(0, "rgba(58,55,50,0.24)"); gr.addColorStop(1, "rgba(58,55,50,0)");
@@ -200,24 +203,19 @@
       x.fillStyle = gr; x.beginPath(); x.arc(cx, cy, r * 1.6, 0, Math.PI * 2); x.fill();
       x.fillStyle = "rgba(255,255,255,0.12)"; x.fillRect(cx - r, cy + r, r * 2, 1);
     }
-    // splash-back grime at the foot
+    // panel joints (chamfered edges) left/right
+    x.fillStyle = "rgba(52,50,46,0.55)"; x.fillRect(0, 0, 3, h); x.fillRect(w - 3, 0, 3, h);
+    x.fillStyle = "rgba(255,255,255,0.14)"; x.fillRect(3, 0, 1, h);
+    if (tall) return;
+    // splash-back grime at the foot, cap shadow on top
     const gb = x.createLinearGradient(0, h * 0.78, 0, h);
     gb.addColorStop(0, "rgba(72,62,48,0)"); gb.addColorStop(1, "rgba(72,62,48,0.34)");
     x.fillStyle = gb; x.fillRect(0, h * 0.78, w, h * 0.22);
-    // panel joints (chamfered edges) left/right, cap shadow on top
-    x.fillStyle = "rgba(52,50,46,0.55)"; x.fillRect(0, 0, 3, h); x.fillRect(w - 3, 0, 3, h);
-    x.fillStyle = "rgba(255,255,255,0.14)"; x.fillRect(3, 0, 1, h);
     x.fillStyle = "rgba(40,38,34,0.35)"; x.fillRect(0, 0, w, 3);
   }
   function paintPlain(x, w, h, photo) {
     x.fillStyle = "#b3aea4"; x.fillRect(0, 0, w, h);
     if (photo) { x.globalAlpha = 0.85; x.drawImage(photo, 0, 0, w, h); x.globalAlpha = 1; x.fillStyle = "rgba(186,180,170,0.30)"; x.fillRect(0, 0, w, h); }
-    for (let i = 0; i < 18; i++) {
-      const cx = det(i, 41) * w, cy = det(i, 43) * h, r = 10 + det(i, 7) * 34;
-      const gr = x.createRadialGradient(cx, cy, 0, cx, cy, r);
-      gr.addColorStop(0, det(i, 3) < 0.5 ? "rgba(92,88,80,0.12)" : "rgba(240,236,228,0.08)"); gr.addColorStop(1, "rgba(0,0,0,0)");
-      x.fillStyle = gr; x.fillRect(cx - r, cy - r, r * 2, r * 2);
-    }
     speckle(x, w, h, 2200, "58,56,52", "255,252,245");
   }
   function paintCMU(x, w, h) {
@@ -293,16 +291,17 @@
   }
   // blend the real photo concrete in once it loads (the procedural paint
   // stands in until then, and stays if the file is missing)
-  let _photoAsked = false;
+  let _photoAsked = false; const PHOTO = { im: null };
   function askPhoto() {
     if (_photoAsked || typeof Image === "undefined") return;
     _photoAsked = true;
     const img = new Image();
     img.onload = function () {
-      ["panel", "plain"].forEach(function (k) {
-        const t = TEX[k]; if (!t) return;
+      const even = evenly(img, 512, 512);
+      ["panel", "plain", "wall_cast"].forEach(function (k) {
+        const t = TEX[k]; PHOTO.im = even; if (!t) return;
         const x = t._canvas.getContext("2d");
-        t._paint(x, t._canvas.width, t._canvas.height, img);
+        t._paint(x, t._canvas.width, t._canvas.height, even);
         t.needsUpdate = true;
       });
     };
@@ -1842,7 +1841,7 @@
 
   CBZ.compoundKit = {
     // what the pieces are made with, for the files that make more of them (city/walls.js)
-    make: { box, cyl, rod, bar, xf, worldUV, merge, coilGeo, lbox, det, mat, shared, canvasTex, speckle, kind, gateKind, ironLeaf, steelLeaf, SHAPES, GEOS },
+    make: { box, cyl, rod, bar, xf, worldUV, merge, coilGeo, lbox, det, mat, shared, canvasTex, speckle, askPhoto, paintPanel, PHOTO, kind, gateKind, ironLeaf, steelLeaf, SHAPES, GEOS },
     kinds: Object.keys(KINDS),
     categories: CATEGORIES,
     blueprints: BLUEPRINTS.map(function (b) { return b.id; }),

@@ -3315,7 +3315,7 @@
     const near = CBZ.queryCollidersNear ? CBZ.queryCollidersNear(x, z, sr + 0.01, _carveNear) : CBZ.colliders;
     for (let i = 0; i < near.length; i++) {
       const c = near[i];
-      if (!c.ref) continue;                                 // no mesh: nothing to hide or remnant
+      if (!c.ref || c.pieceId != null) continue;            // no mesh: nothing to hide or remnant; a piece somebody built answers for itself (systems/structdamage.js, city/walls.js)
       // Vehicles/hardware Groups are damaged by systems/strike.js, never carved
       // into raw BoxGeometry wall remnants.
       if (!c.ref.isMesh || (c.ref.userData && (c.ref.userData.milKind || c.ref.userData.hwKind))) continue;

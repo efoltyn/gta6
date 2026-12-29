@@ -125,6 +125,7 @@
     paintedbrick: lam("paintedbrick", 256, 128, function (x, w, h) { x.fillStyle = "#e9e6de"; x.fillRect(0, 0, w, h); x.fillStyle = "rgba(120,112,100,0.5)"; for (let r = 0; r <= 10; r++) { x.fillRect(0, r * h / 10 - 0.5, w, 1); for (let c = 0; c <= 7; c++) x.fillRect(c * w / 7 + (r % 2 ? w / 14 : 0), r * h / 10, 1, h / 10); } speckle(x, w, h, 700, "110,100,88", "255,255,255"); }),
     zinc: lam("zinc", 256, 256, paintMetal("#aab1b6", "rgba(70,78,84,0.6)", 0.5), { side: THREE.DoubleSide }), rust: lam("rust", 256, 256, paintMetal("#8a5232", "rgba(48,22,12,0.9)", 2), { side: THREE.DoubleSide }), greensheet: lam("greensheet", 256, 256, paintMetal("#3f5b46", "rgba(20,30,22,0.7)", 0.7), { side: THREE.DoubleSide }), bluesheet: lam("bluesheet", 256, 256, paintMetal("#41617e", "rgba(20,30,44,0.7)", 0.7), { side: THREE.DoubleSide }),
     corten: lam("corten", 256, 256, paintMetal("#7c4327", "rgba(44,20,10,0.8)", 2.4)), plate: lam("plate", 256, 256, paintMetal("#4a5157", "rgba(16,18,20,0.8)", 1)), olive: lam("olive", 256, 256, paintMetal("#565b3f", "rgba(28,30,18,0.7)", 1)),
+    cast: () => { M.askPhoto(); return lam("cast", 512, 512, (x, w, h, photo) => M.paintPanel(x, w, h, photo || M.PHOTO.im, true), { color: 0xe6e2da })(); },
     gabion: lam("gabion", 512, 256, paintGabion), tile: lam("tile", 64, 64, paintPlaster("#b5603c", "rgba(70,30,16,0.4)")),
     iron: () => (CBZ.pbrMat ? CBZ.pbrMat(0x17191b, { roughness: 0.5, metalness: 0.4 }) : new THREE.MeshLambertMaterial({ color: 0x17191b })),
     bronze: () => (CBZ.pbrMat ? CBZ.pbrMat(0x4a3a28, { roughness: 0.5, metalness: 0.5 }) : new THREE.MeshLambertMaterial({ color: 0x4a3a28 })),
@@ -208,7 +209,7 @@
       body: (h, l, t, S) => { const P = []; for (let i = 0; i < 14; i++) for (const s of [-1, 1]) P.push(xf(new THREE.CylinderGeometry(0.105, 0.115, t * 0.72, 6, 1, false, 0, Math.PI), -L / 2 + (i + 0.5) * L / 14, h - 0.07, s * t * 0.3, s > 0 ? Math.PI / 2 + 0.42 : -Math.PI / 2 - 0.42, 0, s > 0 ? Math.PI / 2 : -Math.PI / 2)); return [[solid(h - 0.06, t, 3, 3), S], [merge(P.concat([box(L, 0.06, 0.12, 0, h + 0.03, 0)])), "tile"]]; },
       pier: (h, l, t, S) => [[block(h + 0.16, t + 0.2, 3, 3), S], [xf(new THREE.ConeGeometry((t + 0.34) * 0.72, 0.24, 4), 0, h + 0.28, 0, 0, Math.PI / 4, 0), "tile"]] },
     concrete: { name: "concrete wall", looks: { grey: "Cast" }, H: [10, 15, 20, 25, 30, 40, 50, 60], cost: 1150, hp: 520, t: (h) => 0.16 + 0.05 * h, give: "concrete", tier: "concrete", kind: "concrete", k: 0.45, eq: (t) => t,
-      skin: () => "panel",
+      skin: () => "cast",
       body: (h, l, t, S) => [[solid(h - 0.1, t, 3, 3), S], [merge([coping(h, t + 0.12, 0.12), worldUV(box(L, 0.4, t + 0.16, 0, 0.0, 0), 2, 2)]), "trim"]],
       pier: (h, l, t) => [[block(h + 0.02, t + 0.12, 2, 2), "trim"]] },
     steel: { name: "steel wall", looks: { plate: "Plate", corten: "Rust-red", olive: "Olive" }, H: [20, 25, 30, 40, 50, 60], cost: 2400, hp: 820, t: (h) => 0.06 + 0.01 * h, give: "steel", tier: "steel", kind: "metal", k: 0.7, eq: (t) => t * 6,
@@ -228,9 +229,9 @@
     for (let i = 0; i < n; i++) { const k = (i + 0.5) / n, x = a[0] + (b[0] - a[0]) * k, y = a[1] + (b[1] - a[1]) * k, z = a[2] + (b[2] - a[2]) * k; P.push(box(0.05, 0.005, 0.005, x, y, z, 0, 0.6, 0.7), box(0.05, 0.005, 0.005, x + 0.01, y, z, 0.9, 0.2, -0.8)); }
   }
   const TOP = {
-    barb: (h) => { const P = []; for (const x of [-1.45, 0, 1.45]) P.push(bar(0.035, [x, h - 0.08, 0], [x, h + 0.12, 0]), bar(0.032, [x, h + 0.1, 0], [x, h + 0.46, -0.34])); for (let k = 0; k < 4; k++) { const u = k / 3; barbs(P, [-L / 2, h + 0.12 + 0.33 * u, -0.02 - 0.31 * u], [L / 2, h + 0.12 + 0.33 * u, -0.02 - 0.31 * u], 10); } return [[merge(P), "wire"]]; },
-    razor: (h) => { const P = [coilGeo(L, h + 0.03, 0, 0.24, 16)]; for (let i = 0; i < 96; i++) { const a = i / 96 * 16 * 6.283, x = -L / 2 + i / 96 * L; P.push(box(0.055, 0.004, 0.02, x, h + 0.27 + Math.sin(a) * 0.24, Math.cos(a) * 0.24, a, 0.3, 0)); } for (const x of [-1.2, 0, 1.2]) P.push(bar(0.035, [x, h - 0.06, 0], [x, h + 0.5, 0])); P.push(rod(0.005, [-L / 2, h + 0.27, 0], [L / 2, h + 0.27, 0], 3)); return [[merge(P), "wire"]]; },
-    live: (h) => { const P = [], I = []; for (const x of [-1.45, -0.02, 1.45]) { P.push(bar(0.03, [x, h - 0.08, 0], [x, h + 0.64, 0])); for (let k = 0; k < 5; k++) I.push(cyl(0.022, 0.022, 0.07, 8, x, h + 0.1 + k * 0.125, -0.04, Math.PI / 2, 0, 0)); } for (let k = 0; k < 5; k++) P.push(rod(0.005, [-L / 2, h + 0.1 + k * 0.125, -0.07], [L / 2, h + 0.1 + k * 0.125, -0.07], 3)); return [[merge(P), "wire"], [merge(I), "insul"], [merge([box(0.3, 0.3, 0.012, 0.7, h + 0.34, -0.09)]), "livesign"]]; },
+    barb: (h) => { const P = []; for (const x of [-0.75, 0.75]) P.push(bar(0.035, [x, h - 0.08, 0], [x, h + 0.12, 0]), bar(0.032, [x, h + 0.1, 0], [x, h + 0.46, -0.34])); for (let k = 0; k < 4; k++) { const u = k / 3; barbs(P, [-L / 2, h + 0.12 + 0.33 * u, -0.02 - 0.31 * u], [L / 2, h + 0.12 + 0.33 * u, -0.02 - 0.31 * u], 10); } return [[merge(P), "wire"]]; },
+    razor: (h) => { const P = [coilGeo(L, h + 0.03, 0, 0.24, 16)]; for (let i = 0; i < 96; i++) { const a = i / 96 * 16 * 6.283, x = -L / 2 + i / 96 * L; P.push(box(0.055, 0.004, 0.02, x, h + 0.27 + Math.sin(a) * 0.24, Math.cos(a) * 0.24, a, 0.3, 0)); } for (const x of [-0.75, 0.75]) P.push(bar(0.035, [x, h - 0.06, 0], [x, h + 0.5, 0])); P.push(rod(0.005, [-L / 2, h + 0.27, 0], [L / 2, h + 0.27, 0], 3)); return [[merge(P), "wire"]]; },
+    live: (h) => { const P = [], I = []; for (const x of [-0.75, 0.75]) { P.push(bar(0.03, [x, h - 0.08, 0], [x, h + 0.64, 0])); for (let k = 0; k < 5; k++) I.push(cyl(0.022, 0.022, 0.07, 8, x, h + 0.1 + k * 0.125, -0.04, Math.PI / 2, 0, 0)); } for (let k = 0; k < 5; k++) P.push(rod(0.005, [-L / 2, h + 0.1 + k * 0.125, -0.07], [L / 2, h + 0.1 + k * 0.125, -0.07], 3)); return [[merge(P), "wire"], [merge(I), "insul"], [merge([box(0.3, 0.3, 0.012, 0, h + 0.34, -0.09)]), "livesign"]]; },
   };
 
   /* ================= A KIND, WHEN SOMEBODY ASKS FOR IT ===================== */
@@ -290,16 +291,19 @@
   }
   function grow(P) {
     const cap = P.cap ? P.cap * 2 : 16, im = new THREE.InstancedMesh(P.q.g, P.q.m, cap); im.castShadow = P.cast; im.receiveShadow = true; im.count = P.n; im.matrixAutoUpdate = false; im.userData.dynamic = true; im.name = "walls";
-    if (P.im) { im.instanceMatrix.array.set(P.im.instanceMatrix.array); if (P.im.parent) P.im.parent.remove(P.im); P.im.dispose(); }
+    if (P.im) { im.instanceMatrix.array.set(P.im.instanceMatrix.array); if (P.im.instanceColor) { im.setColorAt(0, _tone); im.instanceColor.array.set(P.im.instanceColor.array); } if (P.im.parent) P.im.parent.remove(P.im); P.im.dispose(); }
     P.im = im; P.cap = cap; CBZ.scene.add(im);
   }
+  // cast one by one: no two sections of concrete or steel are quite the same grey
+  const _tone = new THREE.Color(), TONED = /\|[bp]\.(?:concrete|steel|gabion)\./;
   function put(P, id, m) {
     let i = P.at.get(id); if (i == null) { if (P.n >= P.cap) grow(P); i = P.n++; P.at.set(id, i); P.im.count = P.n; }
+    if (P.toned == null) P.toned = TONED.test(P.k); if (P.toned) { const e = m.elements, k = Math.abs(Math.round(e[12] * 2) * 31 + Math.round(e[14] * 2) * 17), t = 0.9 + 0.14 * det(k, 7); P.im.setColorAt(i, _tone.setRGB(t, t, t * (0.985 + 0.03 * det(k, 11)))); P.im.instanceColor.needsUpdate = true; }
     P.im.setMatrixAt(i, m); dirty.add(P);
   }
   function take(P, id) {
     const i = P.at.get(id); if (i == null) return; P.at.delete(id); const last = --P.n;
-    if (i !== last) { P.im.getMatrixAt(last, _mx); P.im.setMatrixAt(i, _mx); for (const [k, v] of P.at) if (v === last) { P.at.set(k, i); break; } }
+    if (i !== last) { P.im.getMatrixAt(last, _mx); P.im.setMatrixAt(i, _mx); if (P.im.instanceColor) { P.im.getColorAt(last, _tone); P.im.setColorAt(i, _tone); P.im.instanceColor.needsUpdate = true; } for (const [k, v] of P.at) if (v === last) { P.at.set(k, i); break; } }
     P.im.count = P.n; dirty.add(P);
     if (!P.n) { if (P.im.parent) P.im.parent.remove(P.im); P.im.dispose(); pools.delete(P.k); dirty.delete(P); }
   }
