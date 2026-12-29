@@ -744,7 +744,7 @@
       // speedway_structures.js's fence()): thick enough that nothing steps
       // across it in one 0.35 m collision slice, honest about where the
       // metal is.
-      col(x, z, horiz ? w : FENCE_COL_T, horiz ? FENCE_COL_T : d, 0, h);
+      const solid = col(x, z, horiz ? w : FENCE_COL_T, horiz ? FENCE_COL_T : d, 0, h); if (o.barbed && !o.glass) solid.wire = "barb";      // (it bites: city/walls.js snag)
     }
   }
 

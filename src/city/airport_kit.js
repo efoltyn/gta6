@@ -4107,7 +4107,7 @@
             col = { minX: wp.x - ex, maxX: wp.x + ex, minZ: wp.z - ez, maxZ: wp.z + ez, y0: wBaseY, y1: wBaseY + H };
           }
           col.ref = null;
-          col.isFence = true;
+          col.isFence = true; if (barbed) col.wire = "barb";      // (it bites: city/walls.js snag)
           col.fencePanel = panel;
           col.noBreach = true;
           col.noStep = true;
