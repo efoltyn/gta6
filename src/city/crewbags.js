@@ -492,10 +492,11 @@
       const p = q.ped; if (q.role !== "crew" || !p || p.dead || p.ko > 0 || p.inCar || p.restraint || p.surrender || p.rage || p._job || p._sicOn || p._cbzWait || p._cbzSeat || p._cbzTaking || p._stick) continue;
       if (p._cbzBag || p._cbzHeldBag) at++; else if (!(p._joinAt > CBZ.now)) men.push(p);
     }
-    if (!men.length) return; let open = false;
+    if (!men.length) return; let open = false, lot = null;
     for (const f of L) f(function (H) { if (!H.shut && Math.abs(H.y - (P.pos.y || 0)) < 2.4 && hyp(H.x, H.z, P.pos.x, P.pos.z) < 14) open = true; });
+    if (!open && CBZ.cityVaults) for (const v of CBZ.cityVaults()) if (v.open && Math.abs((v.y || 0) - (P.pos.y || 0)) < 3 && hyp(v.x, v.z, P.pos.x, P.pos.z) < 14 && CBZ.cityVaultTray(v, v.x, v.z, 99)) { open = true; lot = v.lot; break; }
     if (!open) return; const n = men.length + at, want = (n > 2 ? n - 1 : n) - at;
-    for (let i = 0; i < want && i < men.length; i++) { const p = men[i]; p._joinAt = CBZ.now + 25000; if (O(p, "bags", {}) && !at && !i && CBZ.citySay) CBZ.citySay(p, "I'll fill, you watch the road.", null, { secs: 2.4, ear: 18 }); }
+    for (let i = 0; i < want && i < men.length; i++) { const p = men[i]; p._joinAt = CBZ.now + 25000; if (O(p, "bags", { lot: lot }) && !at && !i && CBZ.citySay) CBZ.citySay(p, "I'll fill, you watch the road.", null, { secs: 2.4, ear: 18 }); }
   }
 
   /* A man who goes down lets go of it, there and then. */
