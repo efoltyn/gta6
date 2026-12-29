@@ -357,17 +357,35 @@
   }
   const _ax = { x: 0, y: 0, z: 0 };
 
-  // two points past whatever is in the way, on the nearer side of it that is free
-  function around(R, Q) {
+  /* THE WAY ROUND WHAT STANDS IN THE WAY, in a room: a desk between him and its chair, two visitors' chairs making a pocket before it.
+     A net of 0.3 m over the bit of floor the two of them are on, walked from him outwards; it ends at the seat's front or, where nobody fits
+     (between a desk and the chair pushed under it), on the nearest spot he can get to. Only for a body that is held up, once. `far`: only if
+     something stands more than an arm short of the seat. */
+  const _s = { x: 0, y: 0, z: 0, skipCar: null };
+  function free(x, z, y) { _s.x = x; _s.y = y; _s.z = z; try { CBZ.collideSlide(_s, 0.26, y, y + 1.7); } catch (e) { return false; } return Math.hypot(_s.x - x, _s.z - z) < 0.03; }
+  function open(ax, az, bx, bz, y) { const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.2)); for (let i = 1; i <= n; i++) if (!free(ax + (bx - ax) * i / n, az + (bz - az) * i / n, y)) return false; return true; }
+  function around(R, Q, far) {
     if (!CBZ.collideSlide) return [];
-    const L = Math.hypot(Q.wx - R.x, Q.wz - R.z) || 1, ux = (Q.wx - R.x) / L, uz = (Q.wz - R.z) / L, s = { x: 0, y: R.y, z: 0, skipCar: null };
-    const free = function (x, z) { s.x = x; s.y = R.y; s.z = z; try { CBZ.collideSlide(s, 0.26, R.y, R.y + 1.7); } catch (e) { return false; } return Math.hypot(s.x - x, s.z - z) < 0.03; };
-    const open = function (a, b) { const d = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(d / 0.25)); for (let i = 1; i <= n; i++) if (!free(a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n)) return false; return true; };
-    for (const back of [0, 0.35]) for (const w of [0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2.1, -2.1]) {
-      const o = { x: R.x - ux * back, z: R.z - uz * back }, a = { x: o.x - uz * w, z: o.z + ux * w }, b = { x: Q.wx - uz * w, z: Q.wz + ux * w };
-      if ((!back || open(R, o)) && open(o, a) && open(a, b)) return back ? [o, a, b] : [a, b];
+    const G = 0.3, y = R.y, dx = Q.wx - R.x, dz = Q.wz - R.z, L = Math.hypot(dx, dz); if (L > 7) return [];
+    if (far) { const k = Math.max(0, 1 - 0.9 / (L || 1)); if (open(R.x, R.z, R.x + dx * k, R.z + dz * k, y)) return null; }
+    const r = Math.ceil((L + 2.4) / G), W = 2 * r + 1, from = new Int32Array(W * W).fill(-1), cost = new Float32Array(W * W).fill(1e9), at = function (c) { return { x: R.x + (c % W - r) * G, z: R.z + ((c / W | 0) - r) * G }; };
+    const c0 = r * W + r, can = new Int8Array(W * W), ok = function (c) { if (!can[c]) { const q = at(c); can[c] = free(q.x, q.z, y) ? 1 : 2; } return can[c] === 1; };
+    const heap = [[L, c0]]; let best = c0, bd = L; cost[c0] = 0; can[c0] = 1;
+    while (heap.length) {
+      let m = 0; for (let i = 1; i < heap.length; i++) if (heap[i][0] < heap[m][0]) m = i;
+      const c = heap[m][1]; heap[m] = heap[heap.length - 1]; heap.pop(); if (can[c] === 3) continue; can[c] = 3;
+      const q = at(c), d = Math.hypot(q.x - Q.wx, q.z - Q.wz); if (d < bd - 0.01) { bd = d; best = c; } if (d < 0.22) break;
+      const cx = c % W, cz = c / W | 0;
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+        const nx = cx + i, nz = cz + j, n = nz * W + nx; if (!i && !j || nx < 0 || nz < 0 || nx >= W || nz >= W || can[n] === 3 || !ok(n)) continue;
+        if (i && j && !(can[cz * W + nx] === 3 || ok(cz * W + nx)) | !(can[nz * W + cx] === 3 || ok(nz * W + cx))) continue;
+        const g = cost[c] + (i && j ? 1.414 : 1) * G; if (g >= cost[n] - 1e-4) continue; cost[n] = g; from[n] = c; const e = at(n); heap.push([g + Math.hypot(e.x - Q.wx, e.z - Q.wz), n]);
+      }
     }
-    return [];
+    const P = []; for (let c = best; c !== c0 && c >= 0; c = from[c]) P.unshift(at(c));
+    // (the corners only: whatever he can walk straight to)
+    const out = []; let h = { x: R.x, z: R.z }; for (let i = 0; i < P.length;) { let k = P.length - 1; while (k > i && !open(h.x, h.z, P[k].x, P[k].z, y)) k--; h = P[k]; out.push(h); i = k + 1; }
+    return out;
   }
 
   /* ---- PHASES. Each returns true when its beat is over. ------------------ */
@@ -376,6 +394,7 @@
       MV.reset(Q.m, R); Q.m.yaw = R.yaw;
       // the first beat keeps the pace the body arrived with (no dead stop to start a walk)
       const am = R.actor._mv;
+      Q.via = R.actor === CBZ.player ? around(R, Q, true) : null; if (Q.via) Q.wcap += 6;
       if (Q.i === 0 && am && Math.hypot(am.vx || 0, am.vz || 0) < 3) { Q.m.vx = am.vx || 0; Q.m.vz = am.vz || 0; }
     },
     back(R, Q) { MV.reset(Q.m, R); Q.m.yaw = R.yaw; },
@@ -385,10 +404,11 @@
     // walk to the approach spot: the ordinary locomotion layer, arrival latch included
     walk(R, Q, dt) {
       // (a desk stands between him and its chair: round it, not on the spot against it)
-      if (Q.via && Q.via.length) { const v = Q.via[0]; if (walkTo(R, Q, v.x, v.z, dt, WALK_O) < 0.3) { Q.via.shift(); Q.m.arrived = false; } if (Q.t <= Q.wcap) return false; }
+      if (Q.via && Q.via.length) { const v = Q.via[0]; if (walkTo(R, Q, v.x, v.z, dt, WALK_O) < 0.3) { Q.via.shift(); Q.m.arrived = false; Q.nd = null; } if (Q.t <= Q.wcap) return false; }
       const d = walkTo(R, Q, Q.wx, Q.wz, dt, WALK_O);
       if (Q.m.arrived || d < 0.12) { R.spd = 0; return true; }
-      if (!Q.via && (Q.nd == null || d < Q.nd - 0.06)) { Q.nd = d; Q.nt = Q.t; } else if (!Q.via && Q.t - Q.nt > 0.35) { Q.via = around(R, Q); Q.wcap += Q.via.length ? 3.4 : 0; Q.m.arrived = false; return false; }
+      if (Q.nd == null || d < Q.nd - 0.06) { Q.nd = d; Q.nt = Q.t; }
+      else if (Q.t - Q.nt > 0.35) { if (Q.via) { if (d > 1.2) Q.abandon = true; R.spd = 0; return true; } Q.via = around(R, Q); Q.wcap += 6; Q.nd = null; Q.m.arrived = false; return false; }
       // out of time: close enough and the next beat eases the rest; too far and it is refused
       if (Q.t > Q.wcap) { if (d > 1.2) Q.abandon = true; R.spd = 0; return true; }
       return false;
