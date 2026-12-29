@@ -119,12 +119,13 @@
       if (d < 3.2 && !wall(p.pos, q) || X.t > 80 && d < 12) { X.ph = "say"; X.t = 0; X.n = 0; if (X.him) { E().hold(X.him); E().stand(X.him); face(X.him, p.pos); } } else if (X.t > 110) ends(false); return;
     }
     if (X.ph === "say") {
-      face(p, q); if (!X.n) { X.n = 1; if (CBZ.syncActorWeapon && !X.kill) p.poseAimBack = true; say(p, X.k === "court" && X.mine ? "Sir, " + WORD.court[0].charAt(0).toLowerCase() + WORD.court[0].slice(1) : WORD[X.k][0], 3.6); }
+      face(p, q); if (!X.n) { X.n = 1; if (CBZ.syncActorWeapon && !X.kill) p.poseAimBack = true; say(p, X.k === "court" && X.mine ? (CBZ.player.gender === "f" ? "Ma'am. " : "Sir. ") + WORD.court[0] : WORD[X.k][0], 3.6); }
       if (X.kill) { if (X.t > 1.6) p.poseAimBack = true; if (X.t > 2.4) { X.ph = "fire"; X.t = 0; X.n = 0; } if (X.mine && armed() && X.t > 1) fightYou(), X.ph = "fight", X.t = 0; return; }
       if (X.mine) {
-        if (X.n === 1 && X.t > 1.2) { X.n = 2; const S = X; CBZ.interactions.then(p, [{ id: "in-yes", label: "Accept", fn: function () { S.ans = 1; } }, { id: "in-no", label: "Reject", fn: function () { S.ans = 2; } }], { name: X.k === "court" ? "Arrest" : "Give up", reach: 8, secs: 14, armed: true }); }
+        if (X.n === 1 && X.t > 1.2) { X.n = 2; const S = X; S.ask = { name: S.k === "court" ? "Arrest" : "Give up", set: [{ id: "in-yes", label: "Accept", fn: function () { S.ans = 1; } }, { id: "in-no", label: "Reject", fn: function () { S.ans = 2; } }] }; CBZ.interactions.then(p, S.ask.set, { name: S.ask.name, reach: 8, secs: 14, armed: true }); }
         if (X.t > 7 && X.n === 2) { X.n = 3; say(X.L.filter(fit)[1] || p, WORD[X.k][1], 3); }
-        if (X.ans === 1) { yield_(p); return; } if (X.ans === 2 || X.t > 15 || armed() && X.t > 3 && X.n > 1 || d > 9) { say(p, X.k === "court" ? "Gun! Down! Down!" : "Have it your way.", 2); fightYou(); X.ph = "fight"; X.t = 0; }
+        if (X.ans === 1) { const P = CBZ.player, m = CBZ.moves; if ((P._propSeat || m && m.busy && m.busy(P)) && (X.up = (X.up || 0) + dt) < 4) { if (P._propSeat && !X.rise && CBZ.propStand) { X.rise = 1; safe(function () { CBZ.propStand(P); }); } return; } yield_(p); return; }        // (out of the chair first: nobody is cuffed sitting down)
+         if (X.ans === 2 || X.t > 15 || armed() && X.t > 3 && X.n > 1 || d > 9) { say(p, X.k === "court" ? "Gun! Down! Down!" : "Have it your way.", 2); fightYou(); X.ph = "fight"; X.t = 0; }
         return;
       }
       if (X.t > 2.6 && X.n === 1) { X.n = 2; say(X.him, H(X.i, day(), 0x9c4) < 0.5 ? "Do you know who I am? ... Yes. You do." : "Let me get my coat.", 2.6); if (X.him.char) X.him.char.handsUp = true; } if (X.t > 5) { gone_("held"); take(p); } return;
@@ -164,5 +165,6 @@
     if ((acc += dt || 0) >= 0.12) { const d = Math.min(acc, 0.3); acc = 0; if (X) safe(function () { step(d); }); } if ((slow += dt || 0) < 1) return; slow = 0; if (X || !book()) return; const b = book(); for (const k in b.c) { if (X) break; safe(function () { due(+k); }); }
   });
   if (CBZ.onNewDay) CBZ.onNewDay(function () { safe(morning); });
-  CBZ.insiders = { order: order, off: off, facts: facts, reason: reason, begin: begin, morning: morning, due: due, row: row, state: function () { return X ? { i: X.i, k: X.k, ph: X.ph, t: +X.t.toFixed(1), mine: X.mine, kill: X.kill, men: X.L.map(function (p) { return { n: p.name, x: +p.pos.x.toFixed(1), z: +p.pos.z.toFixed(1), y: +(p.pos.y || 0).toFixed(1), dead: !!p.dead, rage: !!p.rage }; }) } : null; } };
+  CBZ.insiders = { words: function () { return X && X.mine && X.ph === "say" && X.ask && !X.ans ? X.ask : null; },        // (at his desk too, where the desk's own words would stand before it)
+     order: order, off: off, facts: facts, reason: reason, begin: begin, morning: morning, due: due, row: row, state: function () { return X ? { i: X.i, k: X.k, ph: X.ph, t: +X.t.toFixed(1), mine: X.mine, kill: X.kill, men: X.L.map(function (p) { return { n: p.name, x: +p.pos.x.toFixed(1), z: +p.pos.z.toFixed(1), y: +(p.pos.y || 0).toFixed(1), dead: !!p.dead, rage: !!p.rage }; }) } : null; } };
 })();
