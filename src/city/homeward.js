@@ -83,13 +83,15 @@
     const d = U.door, l = W.inn(from.x, from.z), pt = function (x, z) { L.push(W.out(x, z)); }; if (C) { const c = (C.cLo + C.cHi) / 2; if (C.alongX) { pt(l.x, c); pt(d.x, c); } else { pt(c, l.z); pt(c, d.z); } }
     pt(d.x - U.inX * 0.75, d.z - U.inZ * 0.75); pt(d.x + U.inX * 0.8, d.z + U.inZ * 0.8); const R = U.plan && U.plan.living; if (R) { const m = Math.max(0.9, Math.min(R.d1 - 0.3, R.d0 + 0.35)); pt(d.x + U.inX * m, d.z + U.inZ * m); } return L;
   }
+  // through a house: its rooms and their doors on one storey, its own stair between two. null: there is no way
+  function houseWay(b, from, to) {
+    const W = frame(b); if (Math.abs(to.y - from.y) <= 1.2) return byRooms(b, W, from.y, from, to).concat([to]);
+    const S = CBZ.stairs && CBZ.stairs.route ? CBZ.stairs.route(from, to) : null; if (!S || !S.length) return null; const st = S.slice(0, -1); if (!st.length) return null;
+    return byRooms(b, W, from.y, from, st[0]).concat(st.map(function (q) { return { x: q.x, z: q.z, stair: true }; }), byRooms(b, W, to.y, st[st.length - 1], to), [to]);
+  }
   function way(r, from, to) {
     const lot = RS.lotOf(r.q.h), b = lot && lot.building; if (!b) return [to]; const W = frame(b), up = Math.abs(to.y - from.y) > 1.2, flat = r.q.h.kind === "flat" || r.q.h.kind === "room" && !!(r.q.h.U && r.q.h.U.door && !r.q.h.motel), hi = to.y > from.y ? to : from, lo = hi === to ? from : to;
-    if (b._house && !flat) {
-      if (!up) return byRooms(b, W, from.y, from, to).concat([to]);
-      const S = CBZ.stairs && CBZ.stairs.route ? CBZ.stairs.route(from, to) : null; if (!S || !S.length) return null; const st = S.slice(0, -1); if (!st.length) return null;
-      return byRooms(b, W, from.y, from, st[0]).concat(st.map(function (q) { return { x: q.x, z: q.z, stair: true }; }), byRooms(b, W, to.y, st[st.length - 1], to), [to]);
-    }
+    if (b._house && !flat) return houseWay(b, from, to);
     if (flat && !up && r.q.h.U) { const U = r.q.h.U, l = W.inn(from.x, from.z), inside = l.x > U.x0 && l.x < U.x1 && l.z > U.z0 && l.z < U.z1; if (!inside) return byCorridor(b, W, r.q.h, from).concat([to]); }
     if (!flat || !up) return [to];
     // a block: the lift if it stops there and it is some way up, else the stair
@@ -111,7 +113,7 @@
     r.leg += STEP; if (last && r.leg > 7 && d < 1.7) { r.i++; return true; } if (r.leg > 6 + d * 2.5 && r.leg > 14) return null;
     if (q.stair && p._occupyY > 0.2 && CBZ.cityFloorPed) CBZ.cityFloorPed(p, 0);
     if (q.nav && Math.abs(p.pos.y || 0) < 1.2) { E().go(p, q.x, q.z); return false; }
-    E().hold(p); p._errandTo = null; p.state = "walk"; p._keepThrough = true; p.moveOrder = { x: q.x, z: q.z, speed: 1.35, stop: 0.2, leg: !last, t: CBZ.now || 1 }; return false;
+    E().hold(p); p._errandTo = null; p.state = "walk"; p._keepThrough = true; p.moveOrder = { x: q.x, z: q.z, speed: r.speed || 1.35, stop: 0.2, leg: !last, t: CBZ.now || 1 }; return false;
   }
   function sit(r, p) {
     const m = r.p, bed = p.bed, seat = p.seat; if (p.floorY > 0.2 && CBZ.cityFloorPed) CBZ.cityFloorPed(m, p.floorY); m.controlled = false; m._navOk = false; m.moveOrder = null; m._errandTo = null; m._keepThrough = false; m.path = null; m.state = "idle";
@@ -210,5 +212,12 @@
     const q = RS.parse(k); if (!q || q.i >= 10 || !p.char || p._leased || !CBZ.paintPerson || !CBZ.streetLife || !CBZ.streetLife.lookOf) return; if (RS.met(k)) p.nameKnown = true;
     const look = CBZ.streetLife.lookOf(k); if (look != null) try { CBZ.paintPerson(p, look, k); } catch (e) {}
   }
-  CBZ.homeward = { enter: enter, left: left, bring: bring, dress: dress, rec: rec, list: function () { return L.map(function (r) { return { name: r.p.name, key: r.k, ph: r.ph, t: +r.t.toFixed(1), post: r.post && r.post.id }; }); } };
+  /* THE ROOMS OF A HOUSE in the world's metres: [{ type, label, k, x, y, z, w, d, r }], x and z its middle (city/takeover.js: where
+     somebody hides, where his men stand) */
+  function roomsOf(b) {
+    const plan = b && b._house, F = plan && plan.F; if (!F) return []; const W = frame(b), by = Number.isFinite(b.oy) ? b.oy : 0, L = [];
+    for (const f of plan.floors) for (const r of f.rooms || []) { const at = function (d, t) { const l = F.P(d, t); return W.out(l.x, l.z); }, m = at((r.d0 + r.d1) / 2, (r.t0 + r.t1) / 2); L.push({ type: r.type, label: r.label || r.type, k: f.k, x: m.x, y: by + f.y, z: m.z, w: r.t1 - r.t0, d: r.d1 - r.d0, at: at, r: r }); }
+    return L;
+  }
+  CBZ.homeward = { houseWay: houseWay, walk: walk, roomsOf: roomsOf, enter: enter, left: left, bring: bring, dress: dress, rec: rec, list: function () { return L.map(function (r) { return { name: r.p.name, key: r.k, ph: r.ph, t: +r.t.toFixed(1), post: r.post && r.post.id }; }); } };
 })();

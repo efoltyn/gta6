@@ -73,7 +73,7 @@
      He is woken instead, taken out of whatever he sits in, and set down where he belongs, if neither place is looked at.
      -> him, standing there and held; null: not now (he is seen, or in somebody's hands) */
   F.rulerHome=(i,q,near)=>{
-    const t=F.towns&&F.towns[i],m=t&&t.mayor;if(!m||m.dead||!m.pos||!q)return null;const away=hyp(m.pos.x-q.x,m.pos.z-q.z);
+    const t=F.towns&&F.towns[i],m=t&&t.mayor;if(!m||m.dead||!m.pos||!q||m._takeover)return null;const away=hyp(m.pos.x-q.x,m.pos.z-q.z);
     if(!m._dormant&&away<(near||3)&&!m.inCar)return m;if(m.restraint||m._custody||m.rage||m.ko>0||m.hostage||m.surrender)return null;
     if(!m._dormant&&!off_(m.pos)||!off_(q)||far(q)<12)return null;
     if(C.cityPersonWake)safe(()=>C.cityPersonWake(m,true));if(m._dormant)return null;

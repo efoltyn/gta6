@@ -39,7 +39,7 @@
   }
   // somebody else, in the morning
   function follows(i){
-    const r=row(i),s=r&&r.slain,t=F.towns&&F.towns[i];if(!s||s.next==null||day()<s.next||hour()<7.5)return;s.next=null;const f=H(i,day(),0x51b)<.42?"f":"m",rng=C.seedStream?C.seedStream("after:"+i+":"+day()):()=>H(i,day(),0x51c),name=C.cityMintName?safe(()=>C.cityMintName(rng,f),"")||"Sam Holt":"Sam Holt";
+    const r=row(i),s=r&&r.slain,t=F.towns&&F.towns[i];if(!s||s.next==null||day()<s.next||hour()<7.5||C.takeover&&C.takeover.held(i))return;s.next=null;const f=H(i,day(),0x51b)<.42?"f":"m",rng=C.seedStream?C.seedStream("after:"+i+":"+day()):()=>H(i,day(),0x51c),name=C.cityMintName?safe(()=>C.cityMintName(rng,f),"")||"Sam Holt":"Sam Holt";
     r.gov=[name,f];F.mayors[i]=r.gov;if(t&&t.mayor)t.mayor._stale=true;if(r.over==null&&C.officials&&C.officials.reseat&&!Q.yours(i))safe(()=>C.officials.reseat(F.townId(i)));wire(name+(r.over!=null?" is the new governor of ":" rules ")+short(i)+(r.over!=null?".":" now."));
     // a new one did not begin that war
     const M=F.moves,foe=M?M.foe(i):-1;if(foe>=0&&!Q.yours(i)&&H(i,day(),0x51d)<.55&&M.may("peace",i,foe)==="")M.act("peace",i,foe,H(foe,day(),0x51e)<.7);save();
