@@ -38,9 +38,8 @@
   }
   // whoever is on the line with him: said into the phone, answered out of it
   function onPhone() {
-    const A = CBZ.phoneApps, c = A && A.conv && A.conv(); if (!c || c.state !== "talk" || c.dialing || !A.reply || !T()) return null; const id = String(c.id || ""), n = +(/:(\d+)$/.exec(id) || [])[1], f = CBZ.frontier; let B = null;
-    if (/^peer:/.test(id)) B = T().player(n); else if (/^land:/.test(id) && f && f.realm) B = T().country(f.realm.id(n)); else if (/^gen:/.test(id) && CBZ.generals) B = CBZ.generals.party(n); else if (/^leader:/.test(id)) B = T().country(id.slice(7)); else if (/^patron:/.test(id) && CBZ.patrons) B = CBZ.patrons.party(id.slice(7)); else { const p = CBZ.cityLedgerLive ? safe(function () { return CBZ.cityLedgerLive(id); }, null) : null; B = p ? T().of(p) : null; }
-    B = Object.assign({ key: "tel:" + id }, B || { name: c.name, ped: null }); B.name = c.name || B.name; B.far = true; B.phone = true; if (B.net == null) { B.say = function (l) { if (!A.reply(l) && CBZ.phoneNotify) CBZ.phoneNotify({ app: "messages", from: B.name, text: l }); }; B.choose = function (l, L) { if (!A.reply(l, L)) B.say(l); }; } return B;
+    const A = CBZ.phoneApps, c = A && A.conv && A.conv(); if (!c || c.state !== "talk" || c.dialing || !A.reply || !CBZ.messages) return null; const B = CBZ.messages.party(c.id, c.name); if (!B) return null; B.conv = c.id;
+    B.say = function (l) { if (!A.reply(l)) CBZ.messages.in({ id: c.id, name: B.name, text: l }); }; B.choose = function (l, L) { if (!A.reply(l, L)) CBZ.messages.in({ id: c.id, name: B.name, text: l, choices: L }); }; return B;
   }
   const party = function (t) { return !t ? null : t.key ? t : T() ? T().of(t) : null; };
   const nameOf = function (B) { const p = B && B.ped; if (!B) return ""; if (B.net != null || B.far || B.rules || B.gang) return B.name; if (p && CBZ.cityBadgeName) { const b = safe(function () { return CBZ.cityBadgeName(p); }, ""); if (b) return b; } return p && p.nameKnown ? p.name : p && p.job && !/none|unemployed/i.test(p.job) ? "the " + String(p.job).toLowerCase() : "them"; };
@@ -107,7 +106,9 @@
   function answerOf(B, line) { if (!line) return; if (B.say) B.say(line); else if (B.ped) says(B.ped, line); else if (CBZ.phoneNotify) CBZ.phoneNotify({ app: "messages", from: B.name, text: line }); }
   function send(s, to) {
     const n = N(), P = CBZ.player, B = party(to); if (/^\//.test(s) && n) { n.chat(s); return { chat: true }; }
-    says(P, s, 3.2); if (n) n.chat(s); if (to && to.pos) hold(to, 7);
+    // (into the telephone: what stands there is between the two. To a friend it goes as a line in his messages too, he may have no microphone)
+    const tel = !!(B && B.phone); says(P, s, 3.2); if (tel && B.net != null) { CBZ.messages.send(B.conv, s); onCall(s); return { net: true }; } if (n && !tel) n.chat(s); if (to && to.pos) hold(to, 7);
+    if (tel && B.ped && B.ped.gang === "player" && CBZ.gangChat && CBZ.gangChat.tell(B.ped, s, B.say)) return { word: true };
     for (const f of HEAR) if (safe(function () { return f(s, B); }, false)) return { heard: true };
     const t = T(); if (!t) return {}; const A = t.you();
     if (B && B.phone && !t.read(s, A, B).c.length && onCall(s)) return { word: true };
@@ -118,7 +119,7 @@
     const r = t.read(s, A, B);
     if (!r.c.length) { if (word(s, to, B)) return { word: true }; if (r.threat && threat(B, r.threat)) return { threat: true }; small(s, B); return {}; }
     const o = t.put(r.c, A, B, r.threat); if (o.own) { if (CBZ.city && CBZ.city.note) CBZ.city.note(o.line, 3); return o; }
-    later(0.9 + Math.min(1.4, s.length * 0.012), function () { reply(o, A, B, r.threat); }); return o;
+    const K = CBZ.talk, him = o.ok && K && CBZ.folks ? B.acc || (B.ped && CBZ.folks.id(B.ped)) : null, more = him ? K.also(him, s, tel ? "call" : "face") : null; later(0.9 + Math.min(1.4, s.length * 0.012), function () { reply(more ? Object.assign({}, o, { line: more }) : o, A, B, r.threat); }); return o;
   }
   // his answer; a price is a question of his: Accept, Reject, or another sum on the line
   function reply(o, A, B, th) {
@@ -143,18 +144,14 @@
     if (!to || !to.pos) return false; const L = options(to); if (!L.length) return false; for (const m of SAME) if (m[0].test(s)) { const x = L.find(function (q) { return m[1].test(q.l); }); if (x) return fire(to, x); }
     const w = bare(s); if (!w || w.split(" ").length > 5) return false; const x = L.find(function (q) { const l = bare(q.l); return l.length > 2 && (" " + w + " ").indexOf(" " + l + " ") >= 0; }); return x ? fire(to, x) : false;
   }
-  // ... and on the telephone the same: what stands on the glass, said into it. "Come to my office" is Invite, "I'll come to you" is Visit
-  const CALL = [["visit", /\b(?:(?:i'?ll|i will|i can|can i|may i|let me|i want to|i'?d like to) (?:come|visit|stop by|drop by|see you)|come to (?:you|yours|your \w+)|meet at your|your (?:place|office|house|palace))\b/i], ["come", /\b(?:come (?:here|over|by|in|round|around|quick|now|alone|see me|and see me|to (?:me|my|mine|the))|come$|get (?:over )?here|get in here|let'?s (?:meet|talk in person|sit down)|meet (?:me|here|up|with me|in my|at my)|see me|see you in my|visit me|(?:in|to|at) my (?:office|house|place|palace))\b/i], ["yes", /^(?:yes|yeah|yep|ok|okay|sure|deal|fine|agreed|i accept|accept|accepted|done|you have a deal)\b/i], ["no", /^(?:no|nope|never|not a chance|forget it|reject|i refuse|no deal|no way)\b/i], ["threat", /\b(?:or else|i'?ll (?:kill|end|ruin|bury|destroy|hurt|get) you|you'?re dead|watch your back|you will regret|you'?ll regret)\b/i]];
-  const LOOKS = { yes: /^(?:accept|yes|agree|deal|take it)/i, no: /^(?:reject|no\b|refuse|decline)/i, come: /^(?:invite|come|let'?s meet|call .* in|bring)/i, visit: /visit|i'?ll come|host/i, threat: /threat/i };
-  function onCall(s) {
-    const Ap = CBZ.phoneApps, c = Ap && Ap.conv && Ap.conv(), L = c && c.choices || []; if (!L.length || !Ap.choose) return false;
-    const pick = function (o) { if (!o) return false; later(0.7, function () { safe(function () { Ap.choose(o.id); }); }); return true; };
-    for (const q of CALL) if (q[1].test(s)) { const o = L.find(function (x) { return x.id === q[0]; }) || L.find(function (x) { return LOOKS[q[0]].test(String(x.label || "")); }); if (o) return pick(o); }
-    const w = bare(s); if (!w || w.split(" ").length > 6) return false; return pick(L.find(function (x) { const l = bare(x.label); return l.length > 2 && (" " + w + " ").indexOf(" " + l + " ") >= 0; }));
+  // ... and on the telephone the same: what stands on the glass, said into it (city/talk.js pick)
+  function onCall(s) { const Ap = CBZ.phoneApps, c = Ap && Ap.conv && Ap.conv(), o = c && c.choices.length && CBZ.talk ? CBZ.talk.pick(s, c.choices) : null; if (!o) return false; later(0.7, function () { safe(function () { Ap.choose(o.id); }); }); return true; }
+  // nothing to weigh in it: he answers as himself, out of what is so (city/talk.js)
+  const MEM = new Map(); function small(s, B) {
+    const K = CBZ.talk, F = CBZ.folks, p = B.phone ? null : B.ped, id = B.acc || (B.ped && F ? F.id(B.ped) : null); if (!K || !id) { if (B.phone && B.say) later(0.8, function () { B.say(["I'm listening.", "Go on."][s.length % 2]); }); return; }
+    const M = MEM.get(id) || {}; MEM.set(id, M); if (MEM.size > 40) MEM.delete(MEM.keys().next().value); const via = B.phone ? "call" : "face";
+    later(0.7 + Math.min(1.2, s.length * 0.012), function () { if (p && (p.dead || !p.pos)) return; const r = safe(function () { return K.answer(id, s, { via: via, me: "you", mem: M }); }, null); if (!r || !r.x) return; M.last = r.x; const z = r.act ? safe(function () { return K.act(id, r.act, { via: via }); }, null) : null, x = z && z.x || typeof z === "string" && z || r.x; if (z && z.choices && B.choose) B.choose(x, z.choices); else if (B.phone) B.say(x); else says(p, x); if (B.phone && r.act && r.act.do === "bye") later(1.8, function () { const A = CBZ.phoneApps, c = A.conv(); if (c && c.id === B.conv) A.hangup(); }); });
   }
-  // nothing to weigh in it: he says something back, as anybody would
-  const TALK = [[/^(?:hi|hey|hello|yo|good (?:morning|evening|day))\b/i, ["Hey.", "Hello.", "Do I know you?", "Evening."]], [/how are you|what'?s up|how is it going/i, ["Can't complain.", "Long day.", "Same as yesterday."]], [/who are you|your name/i, null], [/where (?:is|are|can)/i, ["Ask somebody who lives here.", "Your phone has a map, no?"]], [/thank/i, ["Sure.", "Don't mention it."]], [/fuck|idiot|stupid|asshole|bitch/i, ["Say that again.", "Watch your mouth.", "Nice. Real nice."]], [/\?$/, ["I couldn't tell you.", "Why do you ask?", "Hard to say."]], [/./, ["If you say so.", "Uh huh.", "What do you want from me?", "Right."]]];
-  function small(s, B) { const p = B.phone ? null : B.ped; if (B.phone && B.say) later(0.8, function () { B.say(["I'm listening.", "Go on.", "And what do you want?"][s.length % 3]); }); if (!p) return; later(0.8, function () { for (const t of TALK) if (t[0].test(s)) { let l = t[1] ? t[1][(s.length + (p.name || "").length + (PAST.length * 3)) % t[1].length] : null; if (!l) { p.nameKnown = true; l = p.name + ". And you?"; } says(p, l); return; } }); }
 
   // ================================================================ the key, and on a phone the bubble
   addEventListener("keydown", function (e) {

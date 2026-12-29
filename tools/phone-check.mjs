@@ -167,7 +167,7 @@ step(0.3);
 const hits = CBZ._phoneHits();
 ok(hits.length >= 5, "the home screen draws its app tiles (" + hits.length + " hit regions)");
 // the Calls tile is the second tile of the grid
-const callsTile = hits.filter((h) => h.w > 110 && h.h > 140)[1];
+const callsTile = hits.filter((h) => h.w > 90 && h.h > 130)[1];
 ok(!!callsTile && CBZ._phoneTap(callsTile.x + callsTile.w / 2, callsTile.y + callsTile.h / 2), "tap the Calls tile");
 ok(CBZ.phoneAudit().app === "calls", "the Calls app is open (" + CBZ.phoneAudit().app + ")");
 const cs = A.contacts();

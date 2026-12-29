@@ -17,10 +17,15 @@
    within earshot (server/server.js, rooms.js) and drops it on a line
    that is behind: an old word is worth nothing.
 
-   The microphone is asked for by the first press on Talk (Y), never at
-   the join. Off is off: the track is stopped and the browser's own red
-   dot goes out.
+   The microphone is asked for by the first press on Talk (Y), or on Call
+   and Answer, never at the join. Off is off: the track is stopped and the
+   browser's own red dot goes out.
+
+   ON THE TELEPHONE (net/netphone.js) the same frames go to him alone as well,
+   from anywhere, and sound as a telephone does; who stands beside you hears
+   your half of it.
      CBZ.netVoice.toggle()     .on     .loud(id) 0..1, what is heard of him now
+       .open() under the finger that calls   .phone(id | null)   .hear(id, k, b, true)
 ============================================================ */
 (function () {
   "use strict";
@@ -58,7 +63,7 @@ this.m+=x.length;if(this.m>sampleRate/20){const l=Math.sqrt(this.e/this.m);this.
 return true;}}
 registerProcessor("cbz-mouth",Mouth);registerProcessor("cbz-ear",Ear);`;
 
-  const voice = CBZ.netVoice = { on: false, asking: false, sent: 0, heard: 0, loud: function (id) { const e = ears.get(id); return e && e.near ? e.loud : 0; } };
+  const voice = CBZ.netVoice = { on: false, asking: false, call: null, sent: 0, heard: 0, loud: function (id) { const e = ears.get(id); return e && e.near ? e.loud : 0; } };
   const ears = new Map();              // id -> { node, pan, gain, loud, near }
   let ctx = null, ready = null, mic = null, src = null, mouth = null, k = 0;
 
@@ -107,6 +112,7 @@ registerProcessor("cbz-mouth",Mouth);registerProcessor("cbz-ear",Ear);`;
         if (!e.data) { k++; return; }                // (he is silent: a gap in the count, so it is no lost word)
         voice.sent++;
         const b = btoa(String.fromCharCode.apply(null, e.data));
+        if (voice.call != null) { const m = { e: "vox", k: k, b: b }; if (!net.sendTo(voice.call, Object.assign({ t: "ev" }, m))) { m.to = voice.call; net.sendEv(m); } }
         net.send({ t: "voice", k: k++, b: b });
         if (voice.onframe) voice.onframe(b);
       };
@@ -120,6 +126,12 @@ registerProcessor("cbz-mouth",Mouth);registerProcessor("cbz-ear",Ear);`;
       say(e && e.name === "NotAllowedError" ? "The microphone is not allowed. You still hear the others" : "No microphone here. You still hear the others");
     }
   }
+  let had = false;
+  voice.open = function () { desk().catch(function () {}); wake(); };
+  voice.phone = function (id) {
+    if (id != null) { hush(id); voice.call = id; had = voice.on || voice.asking; if (!had) talk(); return; }
+    if (voice.call == null) return; hush(voice.call); voice.call = null; if (!had) off();
+  };
   voice.track = function () { return mic ? mic.getAudioTracks()[0] : undefined; };
   voice.toggle = function () { if (voice.on || voice.asking) off(); else talk(); };
   addEventListener("keydown", function (e) {
@@ -134,16 +146,22 @@ registerProcessor("cbz-mouth",Mouth);registerProcessor("cbz-ear",Ear);`;
   // ---- hearing ---------------------------------------------------------------
   function hush(id) { const e = ears.get(id); if (!e) return; ears.delete(id); if (e.node) { e.node.port.onmessage = null; for (const n of [e.node, e.gain, e.pan]) try { n.disconnect(); } catch (x) {} } }
   net.on("leave", function (m) { hush(m.id); });
-  net.on("voice", function (m) {
+  net.on("voice", function (m) { if (voice.call !== m.id) hear(m, false); });
+  voice.hear = function (id, n, b, line) { hear({ id: id, k: n, b: b }, line); };
+  function hear(m, line) {
     if (!net.players.has(m.id)) return;
     let e = ears.get(m.id);
     if (!e) {
-      ears.set(m.id, e = { node: null, pan: null, gain: null, loud: 0, near: false });
+      ears.set(m.id, e = { node: null, pan: null, gain: null, loud: 0, near: false, line: !!line });
       desk().then(function () {
         if (ears.get(m.id) !== e) return;
         e.node = new AudioWorkletNode(ctx, "cbz-ear", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1] });
         e.node.port.onmessage = function (q) { e.loud = q.data; };
         e.gain = ctx.createGain(); e.gain.gain.value = 0;
+        if (e.line) {                                // (300 to 3400: what a telephone lets through)
+          const lo = ctx.createBiquadFilter(), hi = ctx.createBiquadFilter(); hi.type = "highpass"; hi.frequency.value = 300; lo.type = "lowpass"; lo.frequency.value = 3400;
+          e.pan = lo; e.node.connect(hi).connect(e.gain).connect(lo).connect(ctx.destination); wake(); return;
+        }
         e.pan = ctx.createPanner(); e.pan.panningModel = "equalpower"; e.pan.distanceModel = "linear"; e.pan.refDistance = NEAR; e.pan.maxDistance = HEAR; e.pan.rolloffFactor = 1;
         e.node.connect(e.gain).connect(e.pan).connect(ctx.destination);
         wake();
@@ -154,7 +172,7 @@ registerProcessor("cbz-mouth",Mouth);registerProcessor("cbz-ear",Ear);`;
     if (b.length !== 324) return;
     voice.heard++;
     e.node.port.postMessage({ k: m.k | 0, b: b });
-  });
+  }
 
   // ---- where they stand, and which way I look --------------------------------
   const set = function (p, v) { if (p) p.value = v; };
@@ -166,6 +184,7 @@ registerProcessor("cbz-mouth",Mouth);registerProcessor("cbz-ear",Ear);`;
       set(L.forwardX, -Math.sin(yaw)); set(L.forwardY, 0); set(L.forwardZ, -Math.cos(yaw));
     } else { L.setPosition(P.x, P.y + 1.6, P.z); L.setOrientation(-Math.sin(yaw), 0, -Math.cos(yaw), 0, 1, 0); }
     for (const [id, e] of ears) {
+      if (e.line) { e.near = true; if (e.gain) e.gain.gain.value = !CBZ.soundOn || CBZ.soundOn() ? 1.15 : 0; continue; }
       const R = CBZ.netRemoteActor(id), at = R && R.at;
       if (!at || !e.pan) { e.near = false; if (e.gain) e.gain.gain.value = 0; continue; }
       const d = Math.hypot(at.x - P.x, at.y - P.y, at.z - P.z);

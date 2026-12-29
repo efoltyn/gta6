@@ -14,7 +14,8 @@
      go     A -> B                         B's half is done
      world  A -> host { c, a, b }          the rest, once, there
      no / off                              nothing happened
-   Somebody who is not there (another town, another country) is asked just the same: the phone rings.
+   Somebody who is not there (another town, another country) is asked just the same: it stands in his messages with Accept and
+   Reject under it (city/messages.js), or on the line if the two are talking.
 
    API  CBZ.netTerms { offer(text, B, A), pay(id, n, why), waiting() }
    LOAD: after net.js, terms.js, netnation.js.
@@ -31,10 +32,10 @@
   const party = function (id, who) { const p = T.player(id); if (p && who) p.country = who.country || null; return p; };
   const clean = function (c) { return (Array.isArray(c) ? c : []).slice(0, 8).filter(function (q) { return q && T.things[q.k] && /^(?:a|b|ab)$/.test(q.by) && (q.n == null || isFinite(q.n) && q.n >= 0 && q.n < 1e12) && (q.frac == null || q.frac > 0 && q.frac <= 1); }).map(function (q) { const o = {}; for (const k of ["k", "by", "n", "frac", "pct", "x", "xt", "w", "every", "days", "lend", "off", "to", "buy"]) if (q[k] != null) o[k] = typeof q[k] === "string" ? q[k].slice(0, 40) : q[k]; return o; }); };
 
-  function offer(text, B, A) {
+  function offer(text, B, A, how) {
     const r = T.read(text, A, B); if (!r.c.length) return { none: true }; B.country = B.country || (CBZ.netNation && CBZ.netNation.countryOf(B.net)) || null;
     const no = T.why(r.c.filter(function (q) { return q.by !== "b"; }), A, B); if (no) { note(no.line); return { ok: false, line: no.line }; }
-    const n = ++serial; OUT.set(n, { to: B.net, c: r.c, t: now(), A: A }); send(B.net, "offer", { n: n, c: r.c, s: String(text).slice(0, 240), who: card(), th: r.threat ? r.threat.k : null }); note("Said to " + B.name + ". It is theirs to answer."); return { ok: true, wait: true };
+    const n = ++serial; OUT.set(n, { to: B.net, c: r.c, t: now(), A: A }); send(B.net, "offer", { n: n, c: r.c, s: String(text).slice(0, 240), who: card(), sms: how && how.sms ? 1 : 0, th: r.threat ? r.threat.k : null }); if (!(how && how.sms)) note("Said to " + B.name + ". It is theirs to answer."); return { ok: true, wait: true };
   }
   // what it says, from where he sits: "You get", "You give"
   function lines(c, A, B) { const w = T.words(c, A, B), L = []; if (w.gives.length) L.push("You get: " + w.gives.join(", ")); if (w.takes.length) L.push("You give: " + w.takes.join(", ")); if (w.both.length) L.push(w.both.join(", ")); return L.join(". ") + "."; }
@@ -43,8 +44,10 @@
     const yes = function () { if (!IN.has(key) || now() - q.t > TTL) return { ok: false, line: "That is no longer on the table." }; const no = T.why(c.filter(function (x) { return x.by !== "a"; }), A, B); if (no) { IN.delete(key); send(id, "no", { n: m.n, s: no.line }); return { ok: false, line: no.line }; } send(id, "yes", { n: m.n, who: card() }); return { ok: true, line: "Agreed." }; }, not = function () { if (IN.delete(key)) send(id, "no", { n: m.n }); return { ok: true, line: "Rejected." }; };
     const text = lines(c, A, B), P = CBZ.player && CBZ.player.pos, body = A.ped, close = body && body.pos && P && Math.hypot(body.pos.x - P.x, body.pos.z - P.z) < 6 && CBZ.interactions && CBZ.interactions.then;
     if (close) { note(text); CBZ.interactions.then(body, [{ id: "deal-yes", label: "Accept", fn: function () { const r = yes(); if (!r.ok) note(r.line); } }, { id: "deal-no", label: "Reject", fn: not }], { secs: 40, person: true, reach: 9, armed: true }); }
-    else if (CBZ.phoneApps && CBZ.phoneApps.ring) CBZ.phoneApps.ring({ key: "deal:" + key, id: "deal:" + id, name: A.name, role: A.country ? T.land.name(A.country) : "", line: (m.s ? "\"" + String(m.s).slice(0, 160) + "\" " : "") + text, voicemail: String(m.s || text), onMissed: not, choices: [{ id: "yes", label: "Accept", run: yes }, { id: "no", label: "Reject", run: not }] });
-    else not();
+    else {
+      const L = [{ id: "yes", label: "Accept", run: yes }, { id: "no", label: "Reject", run: not }], me = "u:" + CBZ.netNation.tag(id), Ap = CBZ.phoneApps, on = Ap && Ap.conv && Ap.conv(); if (on && on.state === "talk" && on.id === me && Ap.reply(text, L)) return;
+      if (CBZ.messages) CBZ.messages.in({ id: me, text: (m.s && !m.sms ? "\"" + String(m.s).slice(0, 160) + "\" " : "") + text, choices: L }); else not();
+    }
   }
   // each does his own half: the words are the same, only who is "you" is not
   function half(c, A, B, standing) { const mine = c.filter(mineOf); if (mine.length) T.run(mine, A, B, { force: true, quiet: !standing }); if (CBZ.sfx) CBZ.sfx("coin"); }

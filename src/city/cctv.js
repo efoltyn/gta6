@@ -1492,6 +1492,7 @@
     return _scopeHidden.length;
   }
 
+  const _sky = new THREE.Color();
   function renderCamToTarget(cam, target, aspect) {
     if (!cam || !cam.pos || !target || !CBZ.renderer) return false;
     buildFeedResources();
@@ -1525,6 +1526,9 @@
     if (renderer.shadowMap) renderer.shadowMap.autoUpdate = false;
     auHidden = 0;
     let ok = false;
+    // the dome of the sky stands farther out than this picture reaches: behind the houses is the haze of the hour, not black
+    const sc = CBZ.scene, bg = sc.background;
+    if (!bg && !cam.interior && sc.fog && sc.fog.color) sc.background = _sky.copy(sc.fog.color);
     try {
       const aroot = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
       if (aroot) auHidden = scopeApply(aroot);
@@ -1541,6 +1545,7 @@
     } catch (e) {
       ok = false;
     } finally {
+      sc.background = bg;
       scopeRestore();
       renderer.autoClear = prevAutoClear;
       renderer.setRenderTarget(prevTarget || null);

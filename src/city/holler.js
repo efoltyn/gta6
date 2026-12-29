@@ -1,480 +1,309 @@
 /* ============================================================
-   city/holler.js — HOLLER: who says what about what happened, and what comes of
-   what HE says. (Gang City, Frontier.) No DOM, no THREE: city/holler_screen.js
-   draws it on the phone.
+   city/holler.js: HOLLER, what everybody writes for everybody. (Gang City, Frontier, alone and with friends.) No DOM, no THREE:
+   city/holler_screen.js draws it on the telephone; what is written about what has happened is city/holler_told.js.
 
-   OWNER: "make the tvs and social media in the game realer rn its dumb very few
-   options and shitty looking."
+   OWNER (2026-12-29): "Make the phone messaging, x type twitter app and phone ACTUALLY work for multiplayer and for single
+   player not be bullshit fake."
 
-   WHAT WAS HERE (city/phone_apps.js). Forty lines at most, a letter in a circle
-   for a face, twelve citizens made up out of two lists of names who lived
-   nowhere, and one to three finished sentences he could press.
+   What stood here counted likes by a formula of the clock, gave everybody a number for followers, wrote replies out of two lists and
+   let you press finished sentences. Now nothing on it is a number that is not somebody:
 
-   WHO IS ON IT. People of this world. When something happens the one who tells
-   it is somebody who was standing there (a real ped, his face, his clothes);
-   the shop across the street speaks as the shop; the crews, the police of the
-   town, News One, whoever rules a country. Where nobody stands, in a town four
-   kilometres off, a few people live who are always the same (resident). Nobody
-   posts about nothing: a post has a story (city/newsroom.js CBZ.news.on) or
-   something HE posted.
+     WHO       the people of the towns (city/folks.js): nine thousand of them in Frontier, each with a door, a job and hours
+     READING   whoever is awake looks at it now and then, and sees what the ones he follows wrote, what is from his town, and what
+               many like (session, read). A view is one of them who has read it. A like is one of them, by name: open the list.
+               Whether he likes it is what he thinks: of whoever rules him, of you, of the noise in front of his house
+     GOING ROUND  who repeats it puts it before those who follow HIM. So it runs, or it does not
+     FOLLOWERS   people. They read what you write first; write rubbish and they go
+     WRITING   in your own words, or under what somebody wrote; he answers. A name in it, and that one reads it
 
-   WHAT HE DID is on it within half a minute (deed): a killing, a robbery, a car
-   with somebody in it, a crash, a bomb, a war he signed. It is told by those who
-   stood there and could see him, awake and with no wall between; by what he had
-   on, mask or no mask, and by his name only when one of them knows him and he
-   showed his face. Whoever does it where nobody stands reads nothing about it.
+   AND WHAT YOU WRITE DOES WHAT IT SAYS (means, below)
+     "the Vipers are finished"     they are provoked, and answer         "20% tariff on Kotori"   from a ruler it is the order
+     "march with me on Friday"     whoever agrees comes, and that many   "vote for me"            counts where they vote
+     "drinks on me, come by"       people come to where you stand        "good pills, Rivergate"  so do buyers, and sometimes the police
+     "I need people, good pay"     who has no work writes to you         "that was not me"        believed if you wore a mask
+     a picture, or the place       the police know where you are, and a crew that hates you
 
-   LIKES GROW by the clock, not by a counter: a post has a pull and a pace
-   (pull * (1 - e^(-age/pace))), read when it is drawn.
-
-   WHAT HE DOES, AND THE WORLD ANSWERS
-     Photo      his place is on it. If they look for him, the police read it, and
-                a crew that hates him as well. Deleted in time, they have not
-     Threaten   a crew: they are provoked, they answer; they come if they know where
-     Advertise  what is in his pocket, or his hands: buyers walk up to him, real
-                ones off the street; sometimes one of them rings the police
-     Invite     people come to where he stands. So does everybody else who read it
-     Deny       believed if he wore a mask. If not, somebody was there
-     Go live    the more happens the more watch; whoever watches knows where he is
-     and whoever rules a country has its business there: war, peace, pacts
-   Like, Reply, Follow, Block, Message, Delete on other people's. Messages are
-   answered by who it is and what he thinks of him, or not.
-
-   FOLLOWERS are how many come, how many buy, how loud a threat is.
+   WITH FRIENDS there is one feed: the host's book, his townspeople read all of you (net/netphone.js carries it).
 
    Kept with the life: cityWorld.holler.
-   PUBLIC: CBZ.holler = { feed, thread, account, by, you, like, reply, REPLIES,
-     suspect, follow, block, remove, compose, kinds, choose, aim, rewrite, picture, send,
-     live, dms, talk, WORDS, write, notices, unread, seen, add, dm, kind, face, audit }
-   LOAD: after newsroom.js, aerial.js and phone_apps.js.
+     CBZ.holler = { feed(tab), thread(id), account(id), people(what, id), write(text, { re, pic }), preview(text), like, repost, follow, block,
+       remove, picture, find, notices, unread, seen, by, face, you, goLive, stopLive, live, add, dm, kind, last, changed, _: for holler_told.js }
+   LOAD: after folks.js, talk.js, phone_apps.js, messages.js.
 ============================================================ */
 (function () {
   "use strict";
-  const CBZ = window.CBZ;
-  if (!CBZ || CBZ.holler) return;
-  const g = CBZ.game || (CBZ.game = {}), hyp = Math.hypot;
-  const safe = function (f, d) { try { const v = f(); return v == null ? d : v; } catch (e) { return d; } };
-  const N = function () { return CBZ.news; }, Air = function () { return CBZ.aerial; }, L = function () { return CBZ.phoneApps && CBZ.phoneApps.land; }, P = function () { return CBZ.player; }, F = function () { return CBZ.frontier && CBZ.frontier.places ? CBZ.frontier : CBZ.presLand || null; };
-  const clean = function (s) { return String(s == null ? "" : s).replace(/\s*[·•—–]\s*/g, ", ").replace(/…/g, "...").replace(/\s+,/g, ",").replace(/\s{2,}/g, " ").trim(); };
-  const h32 = function (s) { let h = 2166136261; s = String(s); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }, h01 = function (s) { return (h32(s) % 9973) / 9973; };
-  const hour = function () { return safe(function () { return +CBZ.citySunHour(); }, 12); }, day = function () { return safe(function () { return CBZ.worldDay() | 0; }, 0); };
-  const cap = function (s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; };
-  let CLOCK = 0, SEQ = 0;
-  const pick = function (a, s) { return a[Math.floor(h01(s + "|" + SEQ) * a.length) % a.length]; };
-  const said = [];                                                  // the last lines used: nobody repeats the one before him
-  function line(a, s) { let q = a; if (a.length > 1) { q = a.filter(function (x) { return said.indexOf(x) < 0; }); if (!q.length) { const near = said.slice(-Math.floor(a.length * 2.5)), last = a.map(function (x) { return near.lastIndexOf(x); }), m = Math.min.apply(null, last); q = a.filter(function (x, i) { return last[i] === m; }); } } const x = pick(q, s); said.push(x); if (said.length > 40) said.shift(); return x; }
+  const CBZ = window.CBZ; if (!CBZ || CBZ.holler || !CBZ.folks) return;
+  const g = CBZ.game || (CBZ.game = {}), hyp = Math.hypot, F = CBZ.folks, by = F.of, TK = function () { return CBZ.talk; };
+  const safe = function (f, d) { try { const v = f(); return v == null ? d : v; } catch (e) { return d; } }, L = function () { return CBZ.phoneApps && CBZ.phoneApps.land; }, P = function () { return CBZ.player; }, FR = function () { return CBZ.frontier && CBZ.frontier.places ? CBZ.frontier : CBZ.presLand || null; }, NP = function () { const n = CBZ.netPhone; return n && n.on() ? n : null; };
+  const clean = function (s) { return String(s == null ? "" : s).replace(/[<>\u0000-\u001f]/g, " ").replace(/\s*[·•—–]\s*/g, ", ").replace(/…/g, "...").replace(/\s+,/g, ",").replace(/\s{2,}/g, " ").trim().slice(0, 280); }, h01 = function (s) { return (F.h32(s) % 9973) / 9973; }, cap = function (s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; };
+  const day = function () { return safe(function () { return CBZ.dayCount ? CBZ.dayCount() | 0 : CBZ.worldDay() | 0; }, 0); }, hour = function () { return safe(function () { return +CBZ.citySunHour(); }, 12); }, SECS = function () { return CBZ.hourSeconds ? safe(CBZ.hourSeconds, 120) : 120; };
+  const line = function (a, s) { return TK() ? TK().line(a, {}, String(s || "")) : a[0]; }, ruler = function () { return F.rules(); }, place = function () { const p = P(); return p && p.pos ? F.place(p.pos.x, p.pos.z) || null : null; };
+  // (the world is one machine's: the others see what it says)
+  const mine = function () { return CBZ.worldIsMine ? CBZ.worldIsMine() !== false : true; };
+  let CLOCK = 0, SEQ = 0, CHANGED = 0;
 
-  /* ========================================================================
-     1. WHO THEY ARE. An account is made from its id alone, so a saved post finds
-        its author again:
-          you | news | police:<town> | p:<name> | r:<town>:<n> | g:<crew> |
-          s:<shop>|<x>|<z> | c:<country>
-     ======================================================================== */
-  const ACC = new Map();
-  function ped(name) { for (const p of CBZ.cityPeds || []) if (p && p.name === name && !p.dead) return p; return null; }
-  function handle(n, seed) {
-    const w = String(n).toLowerCase().replace(/[^a-z ]/g, "").split(/\s+/).filter(Boolean), a = w[0] || "x", b = w[w.length - 1] || a, k = h32("h" + seed), y = 60 + k % 45;
-    return "@" + [a + b, a + "." + b, a + "_" + b.charAt(0), b + a.charAt(0) + (y % 100), "the" + a, a + (y % 100), "real" + a + b.charAt(0), a + b.slice(0, 3)][k % 8];
-  }
-  const LOOKS = ["denim_jacket", "tracksuit", "suit", "bartender", "wifebeater"];
-  const JOBS = ["drives a lorry", "fixes engines", "teaches school", "pours coffee", "works nights", "grows apples", "sells shoes", "is a nurse", "runs a kitchen", "lays bricks", "sings on Fridays", "between jobs"];
-  function make(id) {
-    const i = id.indexOf(":"), k = i < 0 ? id : id.slice(0, i), v = i < 0 ? "" : id.slice(i + 1);
-    if (k === "you") return { id: id, kind: "you", get name() { return yourName(); }, get handle() { return yourHandle(); }, col: "#ff5a36" };
-    if (k === "news") return { id: id, kind: "press", name: "News One", handle: "@newsone", col: "#cf1420", mark: "N1", f: 412000, bio: "What happened, where, and who." };
-    if (k === "police") return { id: id, kind: "police", name: v + " Police", handle: "@" + v.toLowerCase().replace(/[^a-z]/g, "") + "police", col: "#1f4f9c", mark: "P", town: v, f: 9000 + h32(v) % 30000, bio: "Emergencies: ring us. Do not write to us." };
-    if (k === "g") { const G = (CBZ.cityGangs || []).find(function (q) { return q && String(q.id) === v; }); const n = G && G.name || v; return { id: id, kind: "crew", gid: G ? G.id : v, name: n, handle: "@" + n.toLowerCase().replace(/^the /, "").replace(/[^a-z0-9]/g, ""), col: G && G.color != null ? "#" + ("000000" + (+G.color).toString(16)).slice(-6) : "#8a2f2f", mark: n.replace(/^the /i, "").charAt(0), f: 1500 + h32(v) % 9000, bio: G && G.bossName ? G.bossName + " runs it." : "" }; }
-    if (F() && F().account) { const q = F().account(id); if (q) return q; }                                  // (the real world's own people: president/phone.js)
-    if (k === "c" && F() && F().realm && F().realm.index(v) >= 0) { const R = F().realm, i2 = R.index(v), q = safe(function () { return R.ruler(i2); }, null) || {}, sh = R.short(i2); return { id: id, kind: "ruler", cid: v, name: q.name || sh, handle: "@" + sh.toLowerCase().replace(/[^a-z]/g, ""), col: "#7a5cff", mark: sh.charAt(0), flag: v, town: Air() && Air().find(sh) ? sh : "", f: 4000 + h32(v) % 90000, bio: "Rules " + safe(function () { return R.name(i2); }, sh) + "." }; }
-    if (k === "c") { const W = L(), q = W && safe(function () { return W.leaderOf(v); }, null), sh = W ? safe(function () { return W.shortName(v); }, v) : v; return { id: id, kind: "ruler", cid: v, name: q ? q.display : sh, handle: "@" + String(sh).toLowerCase().replace(/[^a-z]/g, "") + "gov", col: "#7a5cff", mark: String(sh).charAt(0), flag: v, f: 80000 + h32(v) % 900000, bio: q ? "Speaks for " + sh + "." : "" }; }
-    if (k === "s") { const q = v.split("|"), lot = lotAt(+q[1], +q[2]), b = lot && lot.building; return { id: id, kind: "shop", name: q[0], handle: "@" + q[0].toLowerCase().replace(/^the /, "").replace(/[^a-z0-9]/g, "").slice(0, 16), col: b && typeof b.sign === "number" ? "#" + ("000000" + b.sign.toString(16)).slice(-6) : "#3f7a5a", mark: q[0].replace(/^the /i, "").charAt(0).toUpperCase(), at: { x: +q[1], z: +q[2] }, town: Air() ? Air().name(+q[1], +q[2]) : "", f: 90 + h32(v) % 2600, bio: "Open every day." }; }
-    if (k === "r") {
-      const q = v.split(":"), s = h32("res" + v), fem = !!(s & 1); let x = s; const rng = function () { x = Math.imul(x ^ (x >>> 15), 2246822507) + 0x6d2b79f5 | 0; return ((x ^ (x >>> 13)) >>> 0) / 4294967296; };
-      const n = safe(function () { return CBZ.cityMintName(rng, fem ? "f" : "m"); }, null) || ["Rosa", "Milo", "Jana", "Ben", "Edith", "Karl"][s % 6] + " " + ["Lind", "Haas", "Okafor", "Reyes", "Brandt", "Moss"][(s >>> 4) % 6], H = CBZ.somebody ? safe(function () { return CBZ.somebody("holler|" + v, { name: n, fem: fem, age: [22, 61] }); }, null) : null, cat = CBZ.cityOutfitCatalog ? safe(CBZ.cityOutfitCatalog, null) : null;
-      return { id: id, kind: "person", name: n, handle: handle(n, v), town: q[0], f: 40 + s % 700, bio: cap(JOBS[(s >>> 7) % JOBS.length]) + ".", col: hue(v), look: { build: fem ? "f" : "m", skin: H ? H.skin : undefined, hair: H ? H.hair : undefined, hairStyle: H ? H.hairStyle : undefined, own: H, outfit: cat ? cat[LOOKS[(s >>> 3) % LOOKS.length]] || null : null, age: H ? H.age : 22 + (s >>> 5) % 40 } };
-    }
-    if (k === "p") { const p = ped(v), s = h32("p" + v), J = p && p.job && !/^resident$/i.test(p.job) ? String(p.job) : ""; return { id: id, kind: "person", name: v, handle: handle(v, v), f: 30 + s % 900 + (p && p.wealth > 0.7 ? 4000 : 0), bio: J ? cap(J) + "." : cap(JOBS[(s >>> 7) % JOBS.length]) + ".", town: p && p.pos && Air() ? Air().name(p.pos.x, p.pos.z) : "", col: hue(v), look: p ? lookOf(p) : null }; }
-    return { id: id, kind: "person", name: v || id, handle: "@" + id.replace(/[^a-z]/gi, "").toLowerCase(), f: 10, bio: "", col: "#555" };
-  }
-  const hue = function (s) { return ["#3d6f9e", "#8a5a9e", "#3f8a6a", "#a0603a", "#9e3d5a", "#5a6a9e", "#7a7a3a"][h32(s) % 7]; };
-  // his look as he stood there, kept: a minute later he is round the corner and gone
-  function lookOf(p) { const c = p.char || {}, s = c.skinSlots, h = s && s.hair && s.hair[0]; return { build: p.gender === "f" ? "f" : "m", skin: c.skinTone, hair: h && h.material && h.material.color && h.material.color.getHex ? h.material.color.getHex() : undefined, hairStyle: h && h.userData ? h.userData.hairStyle : undefined, outfit: CBZ.cityOutfitOf ? safe(function () { return CBZ.cityOutfitOf(p); }, null) : null, age: p.ageYears, own: c.look ? Object.assign({}, c.look, c.faceRest ? { faceId: c.faceRest.id } : null) : undefined }; }
-  function by(id) { let a = ACC.get(id); if (!a) { a = make(id); ACC.set(id, a); if (ACC.size > 160) for (const k of ACC.keys()) { if (k !== id && !B().fo[k] && !B().posts.some(function (p) { return p.a === k; })) { ACC.delete(k); break; } } } return a; }
-  // what the photo booth needs of him, or null: he has a mark
-  function face(a) { if (a.kind === "you") { const y = CBZ.city && CBZ.city.playerActor || P(); return y ? { id: "you" + (g.cityMasked ? "m" : ""), spec: { ped: y, rig: CBZ.playerChar } } : null; } if (a.kind !== "person") return null; if (!a.look) { const p = a.id.indexOf("p:") === 0 && ped(a.name), s = h32(a.id), fem = CBZ.nameIsHers ? CBZ.nameIsHers(a.name) : !!(s & 1), H = !p && CBZ.somebody ? safe(function () { return CBZ.somebody(a.id, { name: a.name, fem: fem, age: [24, 60] }); }, null) : null; a.look = p ? lookOf(p) : { build: fem ? "f" : "m", skin: H ? H.skin : undefined, hair: H ? H.hair : undefined, hairStyle: H ? H.hairStyle : undefined, own: H, age: H ? H.age : 24 + s % 36, outfit: null }; } return { id: a.id, spec: a.look }; }
+  // ================================================================ A LOT OF PEOPLE: who likes it, who follows him. The town's by number, the others by account
+  function Crowd(o) { this.S = new Set(); this.x = new Set(); this.more = 0; if (o) { if (o.n) unpack(o.n, this.S); for (const k of o.x || []) this.x.add(k); this.more = o.m | 0; } }
+  Crowd.prototype = {
+    get size() { return this.S.size + this.x.size + this.more; }, has: function (id) { const n = F.num(id); return n != null ? this.S.has(n) : this.x.has(id); }, hasRow: function (x) { return this.S.has(x.n); },
+    add: function (id) { const n = F.num(id); if (n != null) this.S.add(n); else this.x.add(id); }, del: function (id) { const n = F.num(id); return n != null ? this.S.delete(n) : this.x.delete(id); },
+    // the last ones first
+    list: function (m) { const o = Array.from(this.x).reverse(); for (const n of Array.from(this.S).reverse()) { if (o.length >= (m || 60)) break; const r = F.byNum(n); if (r) o.push(r.k); } return o; },
+    save: function (most) { const A = Array.from(this.S), cut = most != null && A.length > most, o = {}; if (A.length) o.n = pack(cut ? A.slice(-most) : A); if (this.x.size) o.x = Array.from(this.x).slice(-40); const m = this.more + (cut ? A.length - most : 0); if (m) o.m = m; return o; },
+  };
+  const b64 = function (s) { return btoa(s); }, un64 = function (s) { return atob(s); };
+  function pack(A) { let s = ""; for (const n of A) s += String.fromCharCode(n >> 16 & 255, n >> 8 & 255, n & 255); return b64(s); }
+  function unpack(t, S) { const s = safe(function () { return un64(t); }, ""); for (let i = 0; i + 2 < s.length; i += 3) S.add(s.charCodeAt(i) << 16 | s.charCodeAt(i + 1) << 8 | s.charCodeAt(i + 2)); return S; }
 
-  function lotAt(x, z) { const A = CBZ.city && CBZ.city.arena; for (const l of A && A.shopLots || []) if (l && Math.abs(l.cx - x) < 2 && Math.abs(l.cz - z) < 2) return l; return null; }
-  function yourName() { const n = L() ? L().playerName() : "You"; return n && n !== "You" ? (ruler() ? "President " + n.split(" ").pop() : n) : g.playerName || "You"; }
-  function yourHandle() { return ruler() && !F() ? "@president" : "@" + (yourName().toLowerCase().replace(/[^a-z0-9]/g, "") || "you"); }
-  function ruler() { const f = F(); if (f && f.moves && f.moves.mine) return safe(function () { return f.moves.mine() >= 0; }, false); return !!(L() && L().isPresident()); }
-
-  // ---- somebody who was there -------------------------------------------------------
-  function sees(p) { return p && p.pos && p.name && p.name.indexOf(" ") > 0 && !p.dead && !(p.ko > 0) && !p.child && (p.band == null || p.band === "adult") && !p.companion && !p.recruited && !p._protUnit && p.kind === "civilian" && !p.vendor && !p.gang && !p._dormant && !p.asleep && !(CBZ.isProtectedActor && CBZ.isProtectedActor(p)); }
-  function witness(at, r, not) { let b = null, bd = r || 65; if (!at) return null; for (const p of CBZ.cityPeds || []) { if (!sees(p) || not && not.indexOf("p:" + p.name) >= 0 || B().bl["p:" + p.name]) continue; const d = hyp(p.pos.x - at.x, p.pos.z - at.z); if (d < bd) { bd = d; b = p; } } return b ? "p:" + b.name : null; }
-  function shopBy(at) { const A = CBZ.city && CBZ.city.arena; let b = null, bd = 90; if (at) for (const l of A && A.shopLots || []) { const q = l && l.building, v = q && q.vendor; if (!q || !q.name || l.demolished || q.collapsed || v && v.dead) continue; const d = hyp(l.cx - at.x, l.cz - at.z); if (d < bd) { bd = d; b = l; } } return b ? "s:" + title(b.building.name) + "|" + Math.round(b.cx) + "|" + Math.round(b.cz) : null; }
-  function title(s) { s = clean(s); return s === s.toUpperCase() ? s.toLowerCase().replace(/(^|\s)[a-z]/g, function (q) { return q.toUpperCase(); }) : s; }
-  function resident(town, not) { town = town || "Juniper"; const s0 = h32(town + SEQ + "|" + Math.floor(CLOCK * 4)); for (let k = 0; k < 13; k++) { const id = "r:" + town + ":" + ((s0 + k * 5) % 12); if (!(not && not.indexOf(id) >= 0) && !B().bl[id]) return id; } return "r:" + town + ":0"; }
-  function crewNear(x, z, r) { let b = null, bd = r || 1e9; for (const q of L() ? L().gangs() : []) { let d = 1e9; for (const t of q.turf || []) d = Math.min(d, hyp((t.cx != null ? t.cx : t.x) - x, (t.cz != null ? t.cz : t.z) - z)); if (q.center) d = Math.min(d, hyp(q.center.x - x, q.center.z - z)); if (d < bd) { bd = d; b = q; } } return b; }
-
-  /* ========================================================================
-     2. THE BOOK: posts, likes, who follows whom. Saved with the life.
-     ======================================================================== */
-  let BOOK = null, W0 = null;
-  const LATER = [];
+  // ================================================================ THE BOOK
+  // OWN: on a visit to a friend's world his own book, laid aside; what is on the glass then is the host's
+  let BOOK = null, OWN = null, W0 = null, dirtyAt = 0, SAVED = 0; const LATER = [], PUSH = [];
   function B() {
-    const w = CBZ.cityWorldEnsure ? safe(CBZ.cityWorldEnsure, null) : null;
-    if (BOOK && w === W0) return BOOK;
-    W0 = w; LATER.length = 0; LIVE.on = false; CMP = null; ACC.clear(); VIS.length = 0;
-    const o = w && w.holler || {};
-    BOOK = { f: o.f != null ? o.f : 23, fo: Object.assign({}, o.fo), bl: Object.assign({}, o.bl), dm: Object.assign({}, o.dm), notes: [], posts: [] };
-    for (const p of o.posts || []) BOOK.posts.push({ id: "h" + (++SEQ), a: p.a, x: p.x, t: CLOCK - 7200 - (p.g || 0), day: p.d, pull: p.l || 0, pace: 60, rep: (p.r || []).map(function (q) { return { a: q[0], x: q[1], t: CLOCK - 7000 }; }), pic: p.p || null, like: !!p.k, at: null, old: true });
-    if (o.f == null && ruler()) BOOK.f = 1240000;
-    return BOOK;
+    const w = CBZ.cityWorldEnsure ? safe(CBZ.cityWorldEnsure, null) : g.cityWorld || null; if (BOOK && w === W0) return BOOK;
+    const o = w && w.holler || {}, v2 = o.v === 2; if (BOOK && o.id && o.id === (OWN || BOOK).id && (o.seq | 0) === SAVED) { W0 = w; return BOOK; }      // (another sheet of the same life: net/netnation.js)
+    W0 = w; OWN = null; LATER.length = PUSH.length = VIS.length = 0; LIVE.on = false; PIC = null; SEQ = SAVED = o.seq | 0;
+    BOOK = { id: o.id || Math.random().toString(36).slice(2, 9), fo: {}, bl: Object.assign({}, v2 ? o.bl : null), fans: new Map(), notes: [], posts: [], at: new Map(), more: {} };
+    if (v2) { for (const k in o.fo || {}) BOOK.fo[k] = 1; for (const k in o.fans || {}) BOOK.fans.set(k, new Crowd(o.fans[k])); for (const q of o.posts || []) { const p = row(q.a, q.x, { id: q.i, re: q.re, d: q.d, h: q.h, at: q.at, key: q.k, kind: q.z, pic: q.p }); p.lk = new Crowd(q.l); p.rp = new Crowd(q.r); p.vw = q.v | 0; p.nr = q.n | 0; p.old = true; p.t = CLOCK - ((day() - q.d) * 24 + hour() - q.h) * SECS(); put(p); } }
+    // (a life begun before followers were people: as many of them as it had, as far as there are people)
+    else { for (const k in o.fo || {}) if (!/^r:/.test(k)) BOOK.fo[k] = 1; const R = F.list(), n = Math.min(+o.f || 0, R.length * 0.55); if (n > 23) { const c = fansOf("you"); for (let i = 0; c.size < n && i < n * 6; i++) c.add(R[Math.random() * R.length | 0].k); } for (const q of o.posts || []) if (q.a === "you") { const p = row("you", q.x, { d: q.d, h: 12 }); p.old = true; p.t = CLOCK - 9e4; put(p); } }
+    if (!o.id && w) safe(save, 0); return BOOK;
   }
-  let dirtyAt = 0;
-  function keep() { const w = W0; if (!w) return; const b = BOOK; w.holler = { v: 1, f: Math.round(b.f), fo: b.fo, bl: b.bl, dm: b.dm, posts: b.posts.slice(-26).map(function (p, i, a) { return { a: p.a, x: p.x, d: p.day, g: (a.length - i) * 60, l: likes(p), r: p.rep.slice(0, 3).map(function (q) { return [q.a, q.x]; }), p: p.pic && p.pic.k === "air" ? p.pic : null, k: p.like ? 1 : 0 }; }) }; if (CBZ.cityWorldMarkDirty && CLOCK - dirtyAt > 4) { dirtyAt = CLOCK; safe(function () { CBZ.cityWorldMarkDirty(); }, 0); } CHANGED++; }
-  let CHANGED = 0;
-  function likes(p) { return Math.floor(p.pull * (1 - Math.exp(-(CLOCK - p.t) / (p.pace || 80)))) + (p.like ? 1 : 0); }
-  const shares = function (p) { return Math.floor(likes(p) * 0.14); }, answers = function (p) { return p.rep.length + Math.floor(likes(p) * 0.05); };
+  /* A VISIT: the host's book is read, whom he follows and who follows him is his own. What he wrote there he takes home */
+  function visit(on) {
+    B(); if (on) { if (!OWN) { OWN = BOOK; BOOK = { id: OWN.id, fo: OWN.fo, bl: OWN.bl, notes: OWN.notes, fans: new Map([["you", fansOf("you")]]), posts: [], at: new Map() }; PUSH.length = VIS.length = 0; } else { BOOK.posts.length = 0; BOOK.at.clear(); } }
+    else if (OWN) { const L0 = BOOK.posts.filter(function (p) { return p.a === "you"; }); BOOK = OWN; OWN = null; for (const p of L0) { p.id = "h" + (++SEQ); p.re = null; put(p); } keep(); } CHANGED++;
+  }
+  function row(a, x, o) { return { id: o.id || "h" + (++SEQ), a: a, x: x, re: o.re || null, t: CLOCK, d: o.d != null ? o.d : day(), h: o.h != null ? o.h : Math.round(hour() * 100) / 100, lk: new Crowd(), rp: new Crowd(), vw: 0, nr: 0, sn: null, n: F.h32(a + "|" + x) & 0xffff, pic: o.pic || null, at: o.at || null, key: o.key || null, kind: o.kind || null }; }
+  function put(p) { const b = BOOK; b.posts.push(p); b.at.set(p.id, p); if (b.posts.length > 260) drop(); }
+  // the oldest nobody of the players has to do with goes first
+  function drop() { const b = BOOK; let i = b.posts.findIndex(function (q) { return !isMan(q.a) && !(q.re && isMan((b.at.get(q.re) || {}).a || "")); }); if (i < 0) i = 0; b.at.delete(b.posts[i].id); b.posts.splice(i, 1); }
+  const isMan = function (a) { return a === "you" || /^u:/.test(a); }, post = function (id) { return B().at.get(id) || null; };
+  function keep(soft) { CHANGED++; if (soft) { dirtyAt = Math.max(dirtyAt, 1); return; } dirtyAt = 1; if (CBZ.cityWorldMarkDirty) safe(CBZ.cityWorldMarkDirty, 0); }
+  function save() {
+    const w = W0, b = OWN || BOOK; if (!w || !b) return; dirtyAt = 0; SAVED = SEQ; const N = b.posts.length, own = b.posts.filter(function (p, i) { return i > N - 70 || isMan(p.a); }).slice(-110), fans = {}; for (const [k, c] of b.fans) if (c.size && (k === "you" || !isMan(k))) fans[k] = c.save(k === "you" ? 12000 : 400);
+    w.holler = { v: 2, id: b.id, seq: SEQ, fo: b.fo, bl: b.bl, fans: fans, posts: own.map(function (p) { const o = { i: p.id, a: p.a, x: p.x, d: p.d, h: p.h, v: p.vw }; if (p.re) o.re = p.re; if (p.nr) o.n = p.nr; if (p.lk.size) o.l = p.lk.save(40); if (p.rp.size) o.r = p.rp.save(20); if (p.at) o.at = { x: Math.round(p.at.x), z: Math.round(p.at.z) }; if (p.pic && p.pic.k === "air") o.p = p.pic; if (p.kind) o.z = p.kind; return o; }) };
+  }
+
+  // ================================================================ WHO FOLLOWS WHOM: of old (city/folks.js), and since
+  function fansOf(a) { const m = B().fans; let c = m.get(a); if (!c) m.set(a, c = new Crowd()); return c; }
+  const fanRow = function (x, a) { const c = B().fans.get(a); return !!(c && c.S.has(x.n)) || !isMan(a) && F.follows(x, a); }, follows = function (who, a) { if (who === "you") return !!B().fo[a]; const c = B().fans.get(a); return !!(c && c.has(who)) || !isMan(a) && F.follows(who, a); };
+  // how many: people, counted. (the real world's own governments have a country's: president/phone.js)
+  function count(a) { const A = by(a), c = B().fans.get(a); if (A.f != null) return A.f + (B().fo[a] ? 1 : 0); return (c ? c.size : 0) + (isMan(a) ? 0 : F.fans(a).length); }
+  function following(a) { if (a === "you") return Object.keys(B().fo); const o = isMan(a) ? [] : F.idols(a); for (const [k, c] of B().fans) if (c.has(a) && o.indexOf(k) < 0) o.push(k); return o; }
+  function gain(a, who) { const c = fansOf(a); if (c.has(who)) return; c.add(who); if (isMan(a)) note(a, who, "follows you", null); const n = NP(); if (n && /^u:/.test(a)) n.fan(a, who, 1); keep(true); }
+  function lose(a, who) { const c = B().fans.get(a); if (!c || !c.del(who)) return; const n = NP(); if (n && /^u:/.test(a)) n.fan(a, who, 0); keep(true); }
+
+  // ================================================================ A POST
+  /* add(a, text, { re, at, pic, key, kind }): somebody writes. Everything on Holler comes in here, on the machine whose world it is */
   function add(a, x, o) {
-    o = o || {}; x = clean(x); const b = B(); if (!x || b.bl[a]) return null;
-    for (let i = b.posts.length - 1; i >= 0 && i >= b.posts.length - 9; i--) if (b.posts[i].x === x && CLOCK - b.posts[i].t < 60) return null;
-    const acc = by(a), p = { id: "h" + (++SEQ), a: a, x: x, t: CLOCK, day: day(), pull: o.pull != null ? o.pull : Math.round((acc.f || 50) * (0.03 + 0.09 * h01("pull" + SEQ)) + 2), pace: o.pace || 50 + 80 * h01("pace" + SEQ), rep: [], pic: o.pic || null, at: o.at || null, key: o.key || null, kind: o.kind || null, like: false };
-    b.posts.push(p); while (b.posts.length > 60) { const i = b.posts.findIndex(function (q) { return q.a !== "you"; }); b.posts.splice(i < 0 ? 0 : i, 1); }
-    if (a !== "you") UN.feed++; keep(); return p;
+    o = o || {}; x = clean(x); const b = B(); if (!x && !o.pic || b.bl[a]) return null; if (o.re && !b.at.has(o.re)) return null;
+    for (let i = b.posts.length - 1; i >= 0 && i >= b.posts.length - 40; i--) if (b.posts[i].x === x && b.posts[i].re === (o.re || null) && CLOCK - b.posts[i].t < (isMan(a) ? 4 : 400)) return null;
+    const p = row(a, x, o); if (!p.at && !p.re && isMan(a)) p.at = null; means(p, o); put(p); const up = p.re && b.at.get(p.re); if (up) { up.nr++; if (isMan(up.a) && up.a !== a) note(up.a, a, "answered you", p.id, x); }
+    go(p); if (!isMan(a) && !p.re) UN.feed++; const n = NP(); if (n) n.post(p); keep(); return p;
   }
-  function answer(p, a, x, o) { x = clean(x); if (!p || !x || B().bl[a] || p.rep.some(function (q) { return q.x === x && q.a === a; })) return null; const r = { a: a, x: x, t: CLOCK }; p.rep.push(r); if (p.rep.length > 14) p.rep.shift(); if (p.a === "you" && a !== "you") note(a, "answered you", p.id, x); keep(); return r; }
-  function later(s, f, tag) { LATER.push({ at: CLOCK + s, f: f, tag: tag || null }); }
-  function post(id) { return B().posts.find(function (p) { return p.id === id; }) || null; }
-  const UN = { feed: 0, notes: 0, dm: 0 };
-  function note(a, what, pid, x) { const L0 = B().notes, q = L0[L0.length - 1]; if (q && q.what === what && q.pid === pid && CLOCK - q.t < 40 && a) { q.n++; q.t = CLOCK; return; } L0.push({ a: a, what: what, pid: pid || null, x: x || "", t: CLOCK, n: 0 }); if (L0.length > 30) L0.shift(); UN.notes++; }
-  function gain(n) { const b = B(); n = Math.round(n); if (!n) return; b.f = Math.max(0, b.f + n); if (n > 0) { const w = resident(Air() && P() && P().pos ? Air().name(P().pos.x, P().pos.z) : null); note(w, "follows you", null); const q = b.notes[b.notes.length - 1]; q.n = Math.max(q.n, n - 1); } keep(); }
+  // before those who follow him, one after another as they look at it
+  function go(p, who) { if (!mine()) return; const a = who || p.a, c = B().fans.get(a), L0 = isMan(a) ? [] : F.fans(a).slice(0, 1500); if (c) for (const n of c.S) { const r = F.byNum(n); if (r) L0.push(r.k); } if (!L0.length) return; for (let i = L0.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0, t = L0[i]; L0[i] = L0[j]; L0[j] = t; } PUSH.push({ id: p.id, L: L0, i: 0, r: Math.min(isMan(a) ? 45 : 18, 0.4 + L0.length / (isMan(a) ? 80 : 200)), acc: 0 }); if (PUSH.length > 40) PUSH.shift(); }
 
-  /* ========================================================================
-     3. WHAT IS SAID ABOUT WHAT HAPPENED
-        A story comes from the news desk. The first to tell it was there; the next
-        have heard of it. {p} the place, {w} how he looked, {c} the car, {n} dead,
-        {a}/{b} who against whom. A line with a slot nobody can fill is not used.
-     ======================================================================== */
-  const SAY = {
-    robbery: { there: ["They are robbing the shop across the street. Right now.", "Somebody ran out of the shop {w}. The keeper is still shouting.", "I stood in the queue. He pointed it at her and said please.", "He came out {w} and walked off. He walked!", "All I wanted was cigarettes. Now I am a witness."], heard: ["Another one in {p}. That is why I keep nothing in the till.", "They robbed the one shop that never has change.", "Does anybody know if she is all right in there?", "And when I want to pay on Friday they call it robbery too.", "Locked my door. First time this year."], shop: ["We are all alive. We open again tomorrow.", "They took the till. They left the good stuff, idiots."] },
-    shots: { there: ["Shots in {p}. I am on the floor.", "That was no exhaust.", "Somebody lies in the road and nobody goes to him.", "He went past my window {w}. He was not even running.", "I counted six. Then I stopped counting."], heard: ["{n} dead, they say. I was there this morning.", "My sister lives in {p}. She does not pick up.", "Keep your kids in.", "Who was it? Does anybody know who it was?", "And tomorrow they hose it off and open the shops."], shop: ["We are closed. Do not come. You can see why.", "There is a hole in my window and I know what a window costs."] },
-    chase: { there: ["Three police cars through my street. My washing is on the ground.", "They are after a {c} car. It just took the corner on two wheels.", "He drives better than all of them.", "They lost him. I saw which way he went and I am not saying."], heard: ["What is going on in {p}? Sirens for ten minutes now.", "My money is on the one in front.", "Somebody will get run over over this. Again."], shop: ["If you are the one they are chasing: we have a back door. That was a joke. We do not."] },
-    away: { there: ["He is gone. They are standing there scratching their heads."], heard: ["They lost him. With a helicopter. I pay taxes for that.", "Good for him, or bad for us? I cannot decide.", "So he is still out there. Sleep well, {p}."] },
-    arrest: { there: ["They have somebody on the ground in {p}. Hands on his back.", "He asked for a lawyer before they asked his name."], heard: ["They got one. One.", "Out again by Friday, you will see.", "And who gets my bicycle back?"] },
-    escape: { heard: ["Somebody walked out of prison. What do they do in there all day?", "If he is hungry: there is soup on my step. Please just take the soup.", "Lock the shed."] },
-    fire: { there: ["It is burning in {p}. You can feel it from across the street.", "Everybody out on the road in slippers.", "The smoke goes straight into my kitchen."], heard: ["You can see it from here.", "Is everybody out? Does somebody know?", "Bring water. And blankets."], shop: ["We have water and coffee for whoever stands outside. No charge."] },
-    blast: { there: ["That was a bomb. My ears are ringing.", "The windows are gone on this whole side of the street."], heard: ["Did you hear that? My cups fell off the shelf.", "What was that in {p}?", "{n} dead. I turned it off."] },
-    strike: { there: ["They came over so low I could read the numbers.", "There is a hole where the yard was."], heard: ["Bombs on {p}. Who gives an order like that before breakfast?", "Everybody down into the cellar tonight.", "I know people there. I KNOW people there."] },
-    nuke: { heard: ["The sky is the wrong colour.", "Is this it?", "I rang everybody I know. Six picked up."] },
-    war: { heard: ["{a} against {b}. And who asked us?", "My brother has to go on Monday.", "They did it over a road. A road!", "Fill the tank today. Tomorrow it costs double.", "About time somebody showed {b}."] },
-    peace: { heard: ["It is over. He is coming home.", "So what was it for?", "Tonight we drink. Tomorrow we count."] },
-    pact: { heard: ["{a} and {b}, best of friends. Until the bill comes.", "Now their lorries block our road.", "Good. Fewer soldiers, more bread."] },
-    cold: { heard: ["So {a} does not talk to {b} any more. Like my cousins.", "And who pays for it? We do. At the counter.", "They were friends on Monday."] },
-    threat: { heard: ["{a} wants money from {b}. We had one like that at school.", "Pay them once and they come every month.", "Two old men shouting over a fence, and the fence is us."] },
-    turf: { there: ["New faces on the corner in {p}. Nobody says hello."], heard: ["{p} belongs to somebody else since last night.", "My uncle pays the same money, only to a different man.", "They paint over each other's signs. I like the red better."], shop: ["Same prices. Different man comes to collect."] },
-    politics: { heard: ["Did anybody vote for that?", "I would like to see him live on my wages for a week.", "At least he says it to your face.", "They all promise water.", "Same coat, different man."] },
-    quake: { there: ["The whole house walked."], heard: ["Did everybody feel that?", "The dog knew it an hour before."] },
-    wave: { there: ["The sea went out. RUN."], heard: ["Get to high ground. Do not take pictures.", "There is a boat in the bakery."] },
-    cars: { heard: ["I walk. Nobody can pull me out of my shoes.", "Lock the doors at the light. I keep saying it.", "And the insurance will say it was my own fault.", "It was not even a good car."] },
-    crash: { there: ["Two cars in one now. In {p}, at the corner.", "Nobody looks at that crossing. I have been saying it for years."], heard: ["That crossing again.", "And whose fault was it? The tree's?"] },
-    sport: { heard: ["I had money on the other one.", "Best thing I have seen all year.", "Paid. He was paid. Look at his face."] },
-    death: { heard: ["He is dead? He was on the news yesterday.", "He owed my father money.", "Whoever comes next, please let him be boring."] },
-  };
-  // whoever rules says his piece: who began it, and who has it done to him
-  const RULER = { war: [["They had every chance. {b} did not take one of them.", "It will be short."], ["{a} has made the worst mistake of its life.", "We did not ask for this. We will finish it."]], peace: [["Go home, all of you. It is enough."], ["We have signed. Bury them, and then sleep."]], pact: [["{b} keeps its word. So do we."], ["{a} is a friend from today."]], cold: [["{b} knows why."], ["We will manage without {a}."]], threat: [["{b} knows what it has to do."], ["We hear {a}. We are not deaf."]] };
-  const KNOWS = ["That was {y}. I would know that walk anywhere.", "{y} again.", "Say what you want about {y}, he does not hide.", "I follow {y} and I am not proud of it.", "Somebody put {y} away, please."];
-  const POLICE = ["If you were in {p} and saw it, tell an officer.", "Officers are on the spot. Stay away from {p}.", "We are looking for one man{v}. Do not go near him."];
-  function kindOf(s) {
-    const t = (s.h + " " + (s.sub || "")).toLowerCase(), k = s.look;
-    if (/nuclear|nuke/.test(t)) return "nuke"; if (/airstrike|missile|bombs|air raid/.test(t)) return "strike"; if (/declares war|at war with|go to war with|goes to war/.test(t)) return /salt|crew|district|gang/.test(t) && k === "turf" || k === "turf" ? "turf" : "war";
-    if (/ceasefire|wins the war|stop fighting|war .* is over|make peace/.test(t)) return "peace"; if (/ends its pact|stops its trade/.test(t)) return "cold"; if (/ threatens |to be left alone/.test(t)) return "threat"; if (/pact|allies|allied|trade with|trades with|trade from today/.test(t)) return "pact";
-    if (/gets away|lost him/.test(t)) return "away"; if (/chase|manhunt|looking for|on the run/.test(t)) return "chase"; if (/robbed|held up|smash and grab|cracked open|robbery/.test(t)) return "robbery"; if (/breaks out|broken out|escape/.test(t)) return "escape"; if (/arrested|convicted/.test(t)) return "arrest";
-    if (/explosion|blast|bombing/.test(t)) return "blast"; if (/^fire| fire |burning/.test(t) || k === "fire") return "fire"; if (/collapse|buildings down/.test(t)) return "blast"; if (/quake/.test(t)) return "quake"; if (/tsunami/.test(t)) return "wave";
-    if (/crash|killed on the roads/.test(t)) return "crash"; if (/shooting|gunfight|shots|killing|murder|\d+ dead|\b(?:one|two|three|four|five|six|seven|eight|nine|ten) dead|shot dead|beaten to death|open fire|opens fire/.test(t)) return "shots"; if (/ is dead$/.test(s.h.toLowerCase())) return "death"; if (/falls to|hold \d+ of/.test(t) || k === "turf") return "turf"; if (s.cat === "SPORT") return "sport";
-    return /politic|nation|election|city hall|border|justice/i.test(s.cat || "") || k === "politics" ? "politics" : null;
-  }
-  /* ---- HIS OWN DEEDS, SEEN ---- {H} He, {h} he, {m} him, {i} his; {w} what he had on, {W} the same as a sentence; {g} shot or killed; {d} which way he went */
-  const SAW = {
-    kill: ["{H} {g} somebody in the street in {p}. {H} was {w}.", "Somebody lies dead in {p}. The one who did it was {w}.", "I saw {m} do it. {W}. {H} did not even run.", "{H} {g} somebody and went on as if {h} had posted a letter. {W}."],
-    robbery: ["{H} robbed them while I stood in the queue. {H} was {w}.", "That was a robbery and I was buying bread. {W}.", "{H} took the money and said goodbye. {W}, if anybody asks.", "Hands up, all of us. {H} was {w} and very calm."],
-    carjack: ["{H} pulled somebody out of a car in {p}. {W}.", "That car has a new driver. {H} is {w}.", "In {p} they take the car with you still in it. {W}."],
-    runover: ["A car ran somebody over in {p}. The driver was {w}.", "{H} did not brake. {W}, I saw {m} through the glass."],
-    crash: ["{H} drove into everything there was. {W}, and not a scratch on {m}.", "That was a {c} car. It was. The driver is {w}.", "I heard it, then I saw it. The driver was {w}."],
-    blast: ["I saw {m} go, and then it went off. {W}.", "The windows are gone. The one who did it was {w}."],
-    fire: ["{H} set it alight and watched. {W}.", "That did not burn by itself. {H} was {w}."],
-    cruiser: ["{H} took a police car. With the lights on. {W}.", "The police are on foot in {p} now. {H} was {w}."],
-  };
-  const ALSO = ["{H} went {d}.", "{H} went {d}. I stayed where I was.", "Now {h} is in a {c} car.", "I looked {m} in the eye and I looked away again.", "I have the same clothes. Wonderful.", "For a minute nobody rang anybody. Then everybody did.", "I was standing right beside {m} before. Right beside {m}."];
-  const KNOWN = ["That was {y}. I have met {m}.", "I know {m}. That was {y}.", "{y}. I said hello to {m} last week.", "I know that face. That was {y}."];
-  const HISWAR = ["{y} signed it at a desk. My son packs his bag.", "Did {y} ask anybody?", "About time. I am with {y}.", "And who goes? Not {y}.", "{y} starts a war and I have washing outside."];
-  const AS = { kill: "shots", robbery: "robbery", carjack: "cars", runover: "crash", crash: "crash", blast: "blast", fire: "fire", cruiser: "chase" }, WORSE = { kill: 6, blast: 7, robbery: 5, fire: 4, cruiser: 3, carjack: 3, runover: 5, crash: 1 };
-  const DEEDS = [];
-  // does this one know who he is? He told him his name, or has had to do with him; and everybody has seen the President
-  function knows(p) { const r = p.relPlayer; return ruler() || !!p.nameKnown || !!r && ((r.loyalty || 0) > 6 || (r.affection || 0) > 6 || (r.grudge || 0) > 6 || (r.respect || 0) > 18); }
-  function saw(at) {
-    const p = P().pos, out = []; for (const q of CBZ.cityPeds || []) { if (!sees(q) || B().bl["p:" + q.name]) continue; const d = Math.min(hyp(q.pos.x - p.x, q.pos.z - p.z), hyp(q.pos.x - at.x, q.pos.z - at.z) + 8); if (d > 48 || hyp(q.pos.x - p.x, q.pos.z - p.z) > 60) continue; out.push([d, q]); }
-    out.sort(function (a, b) { return a[0] - b[0]; }); const L0 = []; for (const o of out) { if (L0.length > 3) break; const q = o[1], w = CBZ.wallBetween ? safe(function () { return CBZ.wallBetween(q.pos.x, q.pos.z, p.x, p.z, (p.y || 0) + 1.5); }, null) : null; if (!w || w.isGlass) L0.push(q); } return L0;
-  }
-  const wears = function () { const p = P(), w = CBZ.cityMugshotWearing ? safe(function () { return CBZ.cityMugshotWearing({ ped: CBZ.city && CBZ.city.playerActor || p, rig: CBZ.playerChar }); }, "") : ""; return w ? "in " + (/s$/i.test(w) ? "" : /^[aeiou]/i.test(w) ? "an " : "a ") + w.toLowerCase() : ""; };
-  const inCar = function () { const p = P(); return p && p.driving && p._vehicle && typeof p._vehicle.color === "number" ? colour(p._vehicle.color) : ""; };
-  function deed(k, at, o) {
-    const p = P(); if (g.mode !== "city" || !SAW[k] || !p || !p.pos) return null; o = o || {}; at = { x: at && isFinite(at.x) ? at.x : p.pos.x, z: at && isFinite(at.z) ? at.z : p.pos.z };
-    // a robbery with a shot in it is one story, and the worst of it is what is told
-    const old = DEEDS.find(function (q) { return CLOCK - q.t < 45 && hyp(q.x - at.x, q.z - at.z) < 70; }); if (old) { if (k === "kill" || k === "runover") old.n++; if (WORSE[k] > WORSE[old.k]) { old.k = k; old.g = o.g || old.g; } return old; }
-    const S = saw(at), m = !!g.cityMasked, w = wears(), key = "d" + (++SEQ), fem = p.gender === "f" || g.playerGender === "f", who = !m && S.find(knows) || null, nm = L() ? L().playerName() : "";
-    const D = { key: key, p: Air() && Air().name(at.x, at.z) || "", w: (w || (m ? "" : "in dark clothes")) + (m ? (w ? ", " : "") + "with a mask on" : ""), H: fem ? "She" : "He", h: fem ? "she" : "he", m: fem ? "her" : "him", i: fem ? "her" : "his", c: inCar(), y: who ? (nm && nm !== "You" ? yourName() : yourHandle()) : "" }; D.W = cap(D.w);
-    const d = { k: k, t: CLOCK, x: at.x, z: at.z, town: D.p || null, mask: m, D: D, n: k === "kill" || k === "runover" ? 1 : 0, g: o.g || "killed", saw: S.map(function (q) { return "p:" + q.name; }), y: D.y, post: null };
-    DEEDS.push(d); if (DEEDS.length > 8) DEEDS.shift(); if (!S.length) return d;                        // (nobody saw it: nobody writes)
-    d.saw.forEach(by); RECENT.push({ t: CLOCK, k: AS[k], mask: m, town: d.town, h: k }); if (RECENT.length > 6) RECENT.shift(); if (d.y) gain(8 + B().f * 0.012 * (1 + (g.wanted | 0)));
-    const now = function () { const q = P(), c = q && q.pos ? hyp(q.pos.x - d.x, q.pos.z - d.z) : 0; return Object.assign({}, D, { g: d.g, c: inCar() || D.c, n: d.n > 1 ? String(d.n) : "", d: c > 18 && c < 220 ? ["north", "east", "south", "west"][((Math.round(Math.atan2(q.pos.x - d.x, d.z - q.pos.z) / 1.5708) % 4) + 4) % 4] : "" }); };
-    const a = 3 + 5 * h01("a" + key), b = a + 5 + 5 * h01("b" + key), used = d.saw.slice();
-    later(a, function () { const x = fill(SAW[d.k], now()); d.post = add(d.saw[0], x, { at: at, key: key, pic: h01("pic" + key) < 0.8 ? shotOf(at, 1, AS[d.k]) : null, pull: Math.round(60 + 500 * h01("v" + key)) }); });
-    later(b, function () { const x = who ? fill(KNOWN, now()) : fill(ALSO, now()), a1 = who ? "p:" + who.name : d.saw[1] || null; if (!x) return; if (a1 && a1 !== d.saw[0]) add(a1, x, { at: at, key: key }); else if (d.post) answer(d.post, who ? a1 : resident(d.town, used), x); });
-    later(b + 5 + 4 * h01("e" + key), function () { const r = resident(d.town, used), x = fill(SAY[AS[d.k]].heard, now()); if (!x) return; if (d.post && h01("f" + key) < 0.55) { answer(d.post, r, x); d.post.pull += 20; } else add(r, x, { at: at, key: key }); });
-    return d;
-  }
-  // the story of the news desk about something he did
-  const deedOf = function (at) { return at ? DEEDS.find(function (q) { return CLOCK - q.t < 60 && hyp(q.x - at.x, q.z - at.z) < 150; }) || null : null; };
-  let deadAt = -1;
-  function counted() { const D = CBZ.cityRecentDeaths; if (!D) return; const t0 = deadAt; if (t0 < 0) { deadAt = CBZ.now || 0; return; } for (const e of D) if (e && e.t > deadAt) deadAt = e.t; for (let i = Math.max(0, D.length - 30); i < D.length; i++) { const e = D[i]; if (!e || !(e.t > t0) || e.you || e.by !== "You" || e.mass) continue; const q = ped(e.name), c = String(e.cause || ""); deed(/car|ran over|vehicle/i.test(c) ? "runover" : /blast|explo/i.test(c) ? "blast" : "kill", q && q.pos || null, { g: /gun|shot|shoot|murder/i.test(c) ? "shot" : "killed" }); } }
-  function onCity(type, d) { if (!d) return; if (type === "crime" && d.you) { const t = d.type || "", k = /robbery|mugging|smash/.test(t) ? "robbery" : /carjack/.test(t) ? "carjack" : /bombing/.test(t) ? "blast" : /arson/.test(t) ? "fire" : /grand-theft-police/.test(t) ? "cruiser" : /homicide|hit-and-run/.test(t) ? "runover" : null; if (k) deed(k, d); } else if (type === "crash" && d.damage >= 6) { const p = P(); if (p && p.pos && p.driving && hyp(p.pos.x - d.x, p.pos.z - d.z) < 14) deed("crash", d); } }
-
-  /* WHAT IS KNOWN OF THE MAN, for the news desk (city/newsroom.js): null while nobody has seen
-     him; else how he looked and drove, and his name only when one who saw him knows it (the
-     rule of deed(), not a second one) */
-  function suspect(at) {
-    const p = P(); if (!p || !p.pos || g.mode !== "city") return null;
-    const q = DEEDS.length ? DEEDS[DEEDS.length - 1] : null, fresh = q && CLOCK - q.t < 300 && (!at || hyp(q.x - at.x, q.z - at.z) < 220);
-    if (!(fresh && q.saw.length) && !((g.wanted | 0) > 0)) return null;
-    const m = !!g.cityMasked, w = wears(), fem = p.gender === "f" || g.playerGender === "f";
-    return { w: (w || (m ? "" : "in dark clothes")) + (m ? (w ? ", " : "") + "with a mask on" : ""), c: inCar(), y: fresh && q.y && !m ? q.y : "", mask: m, fem: fem };
-  }
-  // the police are after HIM: what did they see of him
-  function his(s) { const p = P(); if (!p || !p.pos || !s.at || s.at.about || g.mode !== "city") return null; if (hyp(p.pos.x - s.at.x, p.pos.z - s.at.z) > 110 || !((g.wanted | 0) > 0) || !/chase|away/.test(kindOf(s) || "")) return null; const m = !!g.cityMasked, w = wears(), q = DEEDS.length ? DEEDS[DEEDS.length - 1] : null; return { mask: m, w: (w || "") + (m ? (w ? ", " : "") + "with a mask on" : ""), c: inCar(), y: q && q.y && CLOCK - q.t < 300 ? q.y : "" }; }
-  function colour(h) { const L0 = [[0xb02a24, "red"], [0x2f4a9c, "blue"], [0xe8e8e8, "white"], [0x16181c, "black"], [0x8a9098, "grey"], [0xc9a03a, "yellow"], [0x3f7a48, "green"], [0x7a4a2a, "brown"], [0xd8772a, "orange"]]; let b = "", d = 1e9; for (const q of L0) { const k = hyp((h >> 16 & 255) - (q[0] >> 16 & 255), (h >> 8 & 255) - (q[0] >> 8 & 255), (h & 255) - (q[0] & 255)); if (k < d) { d = k; b = q[1]; } } return b; }
-  function fill(a, D) { const L0 = a.filter(function (x) { return !(/\{(\w)\}/g.test(x)) || (x.match(/\{\w\}/g) || []).every(function (q) { return D[q[1]]; }); }); return L0.length ? cap(line(L0, D.key).replace(/\{(\w)\}/g, function (m, k) { return D[k]; })) : null; }
-  const RECENT = [];                                                 // what he did, for Deny
-  let lastTold = -9;
-  function told(s) {
-    if (g.mode !== "city" || !s || s.ambient) return; const k = kindOf(s); if (!k || !SAY[k]) return;
-    const at = s.at && !s.at.about ? { x: s.at.x, z: s.at.z } : null, town = s.at && Air() ? Air().name(s.at.x, s.at.z) : null, DE = /robbery|shots|blast|fire|crash/.test(k) ? deedOf(at) : null, me = DE ? { mask: DE.mask, w: DE.D.w, c: DE.D.c, y: DE.y } : his(s), key = "s" + (++SEQ);
-    const ab = /^(.+?) (?:declares war on|goes? to war with|and|at war with|wins the war with|ends its pact with|stops its trade with|threatens|pays) (.+?)(?: (?:at war|stop fighting|sign|have signed|make|trade|\$|does not).*)?$/.exec(s.h) || [], n0 = ab.length && / pays /.test(s.h) ? ab.splice(1, 2, ab[2], ab[1]) : 0, n = /(\d+) dead|kills (\d+)|leaves (\d+)/.exec(s.h) || [], nw = /\b(one|two|three|four|five|six|seven|eight|nine|ten) dead/.exec(s.h), D = { key: key, p: town, w: me && me.w || "", c: me && me.c || "", v: me && me.w ? " " + me.w : "", y: me && me.y || "", n: n[1] || n[2] || n[3] || (nw ? String(["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"].indexOf(nw[1])) : ""), a: ab[1] || "", b: ab[2] || "" };
-    if (me && !DE) { RECENT.push({ t: CLOCK, k: k, mask: me.mask, town: town, h: s.h }); if (RECENT.length > 6) RECENT.shift(); }
-    // a war he has signed himself: they know whose it is
-    if (k === "war" && ab[1] && ruler() && !landOf(ab[1])) { const D2 = { key: "hw" + key, y: yourName() === "You" ? yourHandle() : yourName() }, u2 = []; [3, 9, 16].forEach(function (q, i) { const r = resident((N() && N().world.here()) || null, u2), x = fill(HISWAR, Object.assign({}, D2, { key: "hw" + key + i })); u2.push(r); if (x) later(q + 3 * h01("hw" + i + key), function () { add(r, x, { key: key }); }); }); }
-    const used = [], S = SAY[k], brk = s.kind === "breaking", gap = Math.max(0, 5 - (CLOCK - lastTold)); lastTold = CLOCK + gap; let when = gap;
-    if (brk || h01("n" + key) < 0.35) later(when + 1, function () { add("news", s.h + "." + (s.sub ? " " + s.sub + "." : ""), { at: s.at, key: key, pic: s.at && !s.at.about ? shotOf(s.at, 0, k) : null }); });
-    // the one who stood there, now, while he still stands there; what he took a picture of is there to see
-    // (what he did himself has been told already, by those who saw it: deed)
-    const w = at && S.there && !DE ? witness(at, 70, used) : null; let P1 = null;
-    if (w) { by(w); used.push(w); const x = fill(S.there, D), pic = h01("pic" + key) < 0.75 ? shotOf(at, 1, k) : null; if (x) { when += 3 + 5 * h01("w" + key); later(when, function () { P1 = add(w, x, { at: at, key: key, pic: pic, pull: Math.round(40 + 500 * h01("v" + key) * (brk ? 3 : 1)) }); }); } }
-    const M = DE && DE.saw.length ? 1 : brk ? 3 : 2; for (let i = 0; i < M; i++) { const who = i === 1 && D.y && h01("y" + key) < 0.8 ? resident(town, used) : i === 1 && S.shop && at && h01("sh" + key) < 0.55 && shopBy(at) || resident(town || (N() && N().world.here()) || null, used); used.push(who); when += 7 + 14 * h01("h" + i + key); const x = who.charAt(0) === "s" ? fill(S.shop, D) : i === 1 && D.y ? fill(KNOWS, D) : fill(S.heard, D); if (!x) continue; const under = i === 0 && w && h01("u" + key) < 0.6; later(when, function () { const p0 = P1; if (under && p0) { answer(p0, who, x); p0.pull += 20; } else add(who, x, { at: at, key: key }); }); }
-    if (town && /robbery|shots|chase|away|blast|escape/.test(k) && h01("po" + key) < 0.6) { const x = fill(POLICE, D); if (x) later(when + 9, function () { add("police:" + town, x, { at: at, key: key }); }); }
-    if (RULER[k]) [ab[1], ab[2]].forEach(function (n, i) { const c = n && landOf(n); if (!c || i && h01("rl" + key) < 0.35) return; const x = fill(RULER[k][i], D); if (x) later(when + 6 + i * 11, function () { add(c, x, { key: key }); }); });
-    const G = k === "turf" ? (CBZ.cityGangs || []).find(function (q) { return q && q.name && s.h.indexOf(q.name) >= 0 && !q.isPlayer; }) : null; if (G) later(when + 5, function () { add("g:" + G.id, line(["You read it. It is ours now.", "Ask on our corner, if you want to know more.", "They had their time."], key), { key: key }); });
-  }
-  // the account of whoever rules the country of that name; null: nobody, or he himself
-  function landOf(n) { const f = F(); n = String(n).replace(/^the /i, "").toLowerCase(); if (f) { let i = f.places.findIndex(function (q) { return String(q[0]).toLowerCase() === n; }); if (i < 0) i = f.places.findIndex(function (q, k) { return n.indexOf(String(q[0]).toLowerCase()) >= 0 || f.realm && String(f.realm.short(k)).toLowerCase() === n; }); if (i < 0 || f.realm && safe(function () { return f.realm.ruler(i).you; }, false)) return null; return "c:" + (f.realm ? f.realm.id(i) : f.townId ? f.townId(i) : "frontier" + i); } const W = L(), c = W && W.foreignCountries().find(function (q) { return W.shortName(q.id).toLowerCase() === n || String(q.name || "").toLowerCase() === n; }); return c ? "c:" + c.id : null; }
-  // the picture somebody took: the place from a window, not from the sky
-  function shotOf(at, near, k) { return { k: "air", x: Math.round(at.x), z: Math.round(at.z), r: near ? 34 : 105, h: near ? 13 : 92, d: near ? 50 : 0, a: +(h01("az" + SEQ) * 6.28).toFixed(2), n: CBZ.nightAmount == null ? 0 : +(+CBZ.nightAmount).toFixed(2), f: /fire|blast|strike|nuke/.test(k || "") ? 1.4 : 0 }; }
-
-  // the moments that bring their own words (the presidency's bus: holler: [...])
-  function onBus(evt, d) {
-    d = d || {}; if (g.mode !== "city") return; const W = L(); if (!W) return; const used = [];
-    const who = function (q) { return q.kind === "press" ? "news" : q.kind === "leader" && q.cid ? "c:" + q.cid : q.name ? "p:" + q.name : used[used.push(resident(null, used)) - 1]; };
-    if (Array.isArray(d.holler)) d.holler.slice(0, 5).forEach(function (q, i) { if (q && q.text) { const a = who(q); later(i * 2.6, function () { add(a, q.text, { key: "bus" + evt }); }); } });
-    if (evt === "act") (d.reactions || []).slice(0, 4).forEach(function (x, i) { if (x && x.text && x.name) later(1 + i * 3, function () { add("p:" + x.name, x.text, { key: "act" }); }); });
-    if (evt === "former" && d.name && d.text) add("p:" + d.name, d.text, { key: "former" });
-    if (evt === "dissent" && d.name === "movement" && d.leader) add("p:" + d.leader, "We march tomorrow. Bring your neighbours.", { key: "march" });
-    if (evt === "speech" && Math.abs(+d.approvalDelta || 0) > 0.5) add(resident(null), +d.approvalDelta > 0 ? "Good speech. I did not expect that." : "I turned it off after the first sentence.", { key: "speech" });
+  /* WHAT IT SAYS: whom or what it is about and whether it is for or against (what every reader measures it by), and what it asks for */
+  const BAD = /\b(?:bad|worst|worse|hate|down with|resign|step down|thie(?:f|ves)|liars?|lies|corrupt|enough|shame|stupid|idiots?|terrible|steals?|stealing|against|fired?|disaster|fuck|no more|must go|has to go|out with|too much|too high|useless|coward|wrong|awful|stop|ends?|never|sick of|tired of|robs?|clown|traitor|murderer|joke|finished|dead)\b/g, GOOD = /\b(?:good|great|best|love|thanks?|support|hero|proud|well done|long live|finally|fair|right|strong|brave|vote for|with (?:him|her)|behind (?:him|her)|respect|thank god|nice|works|better|safe|honest)\b/g;
+  const RXM = { march: /\b(?:march|protest|demonstrat\w+|rise up|revolution|overthrow|to the streets|(?:come|go|stand) (?:to|before|in front of) the (?:palace|gate|house|white house)|general strike)\b/, vote: /\bvote (?:for )?me\b|\b(?:your|need your) votes?\b|\bi am running\b|\bi'?m running\b/, sell: /\b(?:selling|for sale|i (?:have|got|sell)|good price|fair price|get it (?:here|now)|come and buy|who wants|dm me|write (?:to )?me)\b/, invite: /\b(?:party|come by|come over|come out|come here|everybody come|come and|join me|drinks|free (?:beer|food|drinks|money)|meet me|who is (?:coming|in)|on me)\b/, join: /\b(?:need (?:people|men|guys|drivers|muscle|hands|soldiers|a driver)|join (?:me|us|my)|work for me|(?:i am|i'?m|we are|we'?re) hiring|looking for (?:people|men|guys|drivers|a driver|muscle)|good pay)\b/, deny: /\b(?:wasn'?t me|was not me|not me|it wasn'?t|i didn'?t|i did not|innocent|wrong (?:man|guy|person)|never touched|i was (?:at )?home|had nothing to do with)\b/, threat: /\b(?:finished|dead|regret|last warning|stay (?:off|away|out)|coming for|watch (?:your|their) back|kill|burn|end you|bury|smoke|run while|or else|i know where|get out of|hunt|destroy|wipe)\b/ };
+  function means(p, o) {
+    const t = TK() ? TK().norm(p.x) : " " + p.x.toLowerCase() + " ", T = TK() ? safe(function () { return TK().about(p.x, isMan(p.a) ? null : p.a); }, null) : null, up = p.re && B().at.get(p.re); if (o && o.about) p.ab = o.about; p.T = T && T.k !== "thing" ? T : null; if (!p.T && up && up.T && t.length < 60) p.T = up.T;
+    let s = (t.match(GOOD) || []).length - (t.match(BAD) || []).length; if (/\b(?:not|no|isn'?t|never) (?:good|great|fair|right|safe|proud|better|a hero)\b/.test(t)) s -= 2; if (/\b(?:lower|cut|less|drop the|no) tax/.test(t)) s = -1; if (o && o.st != null) s = o.st; p.st = s > 0 ? 1 : s < 0 ? -1 : 0; p.ask = /\?/.test(p.x); p.rude = TK() ? TK().RX.insult.test(t) : false; p.q = h01("q" + p.n) * 0.7 + (p.pic ? 0.3 : 0); const h = p.at && F.place(p.at.x, p.at.z); p.town = h || (isMan(p.a) ? place() : by(p.a).town) || null;
+    if (!isMan(p.a)) return; const m = p.m = {}; for (const k in RXM) if (RXM[k].test(t)) m[k] = 1; if (p.T && p.T.k === "gang" && (m.threat || p.rude)) m.gang = p.T.g.id; else delete m.threat;
+    if (m.march && !(p.st <= 0)) p.st = -1; if (m.sell && !goodsIn(t) && !/\b(?:selling|for sale|price|sell)\b/.test(t)) delete m.sell; if (m.sell) delete m.invite; if (p.re) { delete m.invite; delete m.join; delete m.sell; } if (m.invite && p.ask && !/\b(?:party|drinks|coming)\b/.test(t)) delete m.invite;
   }
 
-  /* ========================================================================
-     4. WHAT HE POSTS
-     ======================================================================== */
-  let CMP = null;
-  const place = function () { const p = P(); return p && p.pos && Air() ? Air().name(p.pos.x, p.pos.z) : null; };
-  const goods = function () { const e = CBZ.cityEcon, v = g.cityInv || {}; if (!e || !e.ITEMS) return null; for (const k in v) if (v[k] > 0 && e.ITEMS[k] && e.ITEMS[k].tag === "drug") return k; return null; };
-  const accused = function () { return RECENT.length && CLOCK - RECENT[RECENT.length - 1].t < 900 ? RECENT[RECENT.length - 1] : null; };
-  const clockWord = function () { const h = hour(); return h < 5 ? "in the middle of the night" : h < 11 ? "this morning" : h < 17 ? "today" : h < 21 ? "this evening" : "tonight"; };
-  const crews = function () { const p = P() && P().pos; return (L() ? L().gangs() : []).filter(function (q) { return !q.playerFriendly; }).map(function (q) { let d = 1e9; for (const t of q.turf || []) d = Math.min(d, hyp((t.cx != null ? t.cx : t.x) - (p ? p.x : 0), (t.cz != null ? t.cz : t.z) - (p ? p.z : 0))); return { id: "g:" + q.id, gid: q.id, name: q.name, d: d }; }).sort(function (a, b) { return a.d - b.d; }).slice(0, 6); };
-  const lands = function () { const f = F(); if (f && f.moves && f.moves.mine) { const me = f.moves.mine(); if (f.moves.list) return f.moves.list(); return f.places.map(function (q, i) { return { id: "c:" + (f.townId ? f.townId(i) : "frontier" + i), i: i, name: f.realm ? f.realm.short(i) : q[0] }; }).filter(function (q) { return q.i !== me; }); } const W = L(); return W ? W.foreignCountries().map(function (c) { return { id: "c:" + c.id, cid: c.id, name: W.shortName(c.id) }; }) : []; };
-  const the = function (n) { return /^the /i.test(n) ? n : "the " + n; };
-  const KIND = {
-    photo: { label: "Photo", pic: 1, text: function () { const p = place(), v = P() && P().driving && P()._vehicle, w = g.wanted | 0, o = []; if (w >= 2) o.push("They look for me in the wrong street.", "No comment."); if (v) o.push((p ? p + ", " : "") + "windows down.", "This one is faster than it looks."); if (g.cash > 20000) o.push("Good week."); o.push(p ? "Me, " + p + ", " + clockWord() + "." : "Nobody out here but me.", p ? "You could be in " + p + " " + clockWord() + "." : "This is what quiet looks like.", hour() > 21 || hour() < 5 ? "Still up." : "Look at that light."); return o; } },
-    threaten: { label: "Threaten", to: crews, can: function () { return crews().length > 0; }, text: function (t) { const n = cap(the(t.name)); return [n + ": stay off my street.", n + ", I know where you sleep.", "Last warning to " + the(t.name) + ". There is no second one."]; } },
-    sell: { label: "Advertise", text: function () { const d = goods(), p = place() || "town", o = []; if (d) o.push("I have " + d.toLowerCase() + ". I am in " + p + ". Be quick.", "Good " + d.toLowerCase() + ", fair price, " + p + "."); o.push("I solve problems. No questions. Write to me.", "Somebody bothers you? I am in " + p + " and I am not expensive."); return o; } },
-    invite: { label: "Invite", text: function () { const p = place(); return [p ? "I am in " + p + ". Come by, all of you." : "Come out here. All of you.", "Drinks on me " + clockWord() + (p ? ", " + p : "") + ".", "Party" + (p ? " in " + p : "") + ". Now. Bring somebody."]; } },
-    deny: { label: "Deny", can: function () { return !!accused(); }, text: function () { const a = accused() || {}; return ["That was not me" + (a.town ? " in " + a.town : "") + ".", "I was at home. Ask anybody.", "Wrong man. Again."]; } },
-    trade: { label: "Trade", rule: 1, k: "trade", text: function (t) { return ["We buy from " + t.name + ", and " + t.name + " buys from us. Agreed?"]; } },
-    ally: { label: "Ally", rule: 1, k: "ally", text: function (t) { return ["Whoever touches " + t.name + " touches us. What do you say?"]; } },
-    warn: { label: "Threaten", rule: 1, k: "threaten", text: function (t) { return [t.name + ": pay, or we come and get it.", "One more step, " + t.name + "."]; } },
-    war: { label: "Declare war", rule: 1, k: "war", text: function (t) { return ["As of today we are at war with " + t.name + ".", t.name + " had every chance. This is war."]; } },
-    peace: { label: "Make peace", rule: 1, k: "peace", text: function (t) { return ["Enough. We stop shooting if " + t.name + " does."]; } },
-    speak: { label: "Address crowd", can: function () { return !F() && L() && L().dissentStage() >= 1; }, rule: 2, text: function () { return ["I hear you. Tonight I speak to the nation."]; } },
-  };
-  // can a ruler do that to t today
-  function may(k, t) { const f = F(); if (f && f.moves && f.moves.may) return !safe(function () { return f.moves.may(k, f.moves.mine(), t.i); }, "no"); const W = L(), foe = W && W.enemy(); if (k === "peace") return !!foe && foe === t.cid; if (k === "war") { const c = W && W.canWar(); return !!(c && c.ok && c.foe === t.cid); } return k === "threaten" && foe !== t.cid; }
-  function targets(k) { const q = KIND[k]; if (!q) return []; if (q.rule === 1) return lands().filter(function (t) { return may(q.k, t); }); return q.to ? q.to() : []; }
-  function kinds() { const r = ruler(), out = []; for (const k in KIND) { const q = KIND[k]; if (q.rule ? !r || q.rule === 1 && !targets(k).length || q.can && !q.can() : r && /threaten|sell|deny/.test(k) || q.can && !q.can()) continue; out.push({ id: k, label: q.label }); } return out; }
-  function compose() { if (!CMP) choose("photo"); const q = KIND[CMP.k], T = CMP.T; return { kind: CMP.k, text: CMP.L[CMP.v % CMP.L.length], more: CMP.L.length > 1, to: T.length ? T[CMP.i % T.length] : null, targets: T.length, pic: CMP.pic, place: place(), rule: !!q.rule }; }
-  function choose(k, t) { const T = targets(k); let i = 0; if (t) i = Math.max(0, T.findIndex(function (q) { return q.id === t; })); CMP = { k: k, v: 0, i: i, T: T, pic: CMP ? CMP.pic : null, L: [] }; words(); return compose(); }
-  function words() { const q = KIND[CMP.k], t = CMP.T[CMP.i % Math.max(1, CMP.T.length)]; CMP.L = q.text(t || { name: "" }); if (!CMP.L.length) CMP.L = [""]; }
-  function aim(d) { if (!CMP || !CMP.T.length) return; CMP.i = (CMP.i + (d || 1) + CMP.T.length) % CMP.T.length; words(); }
-  function rewrite() { if (CMP) CMP.v++; }
-  function picture(cv) { if (!CMP) choose("photo"); CMP.pic = cv || null; }
-  function reach(k) { const w = g.wanted | 0, hot = accused() ? 2.4 : 1, b = B().f; return Math.round((4 + b * (0.05 + 0.07 * h01("r" + SEQ))) * (1 + w * 0.8) * hot * ({ photo: 1, threaten: 1.6, invite: 0.9, sell: 0.5, deny: 1.3, war: 9, peace: 7, warn: 4 }[k] || 1)); }
-  function send() {
-    let q = compose(); const k = CMP.k, K = KIND[k], p0 = P() && P().pos;
-    // (the same words twice in a minute: the next ones he has for it)
-    for (let i = 0; i < CMP.L.length && B().posts.some(function (z) { return z.a === "you" && z.x === clean(q.text) && CLOCK - z.t < 60; }); i++) { CMP.v++; q = compose(); }
-    if (!q.text) return { ok: false, why: "Nothing to say." };
-    let said1 = null; if (K.rule) { const r = decree(k, q.to); if (!r.ok) return r; said1 = r.answer; }
-    const p = add("you", q.text, { pic: CMP.pic ? { k: "own", cv: CMP.pic } : null, at: p0 && (CMP.pic || /invite|sell/.test(k)) ? { x: p0.x, z: p0.z } : null, kind: k, pull: reach(k), pace: 90 });
-    CMP = null; if (!p) return { ok: false, why: "You said that already." };
-    const f = p.pull; later(18, function () { gain(f * 0.05); note(resident(place()), "likes it", p.id); }, p.id); later(55, function () { gain(f * 0.07); }, p.id); later(150, function () { gain(f * 0.06); }, p.id);
-    if (said1 && q.to) later(5, function () { answer(p, q.to.id, said1()); });
-    react(p, k, q.to); keep(); return { ok: true, post: p };
+  // ================================================================ SOMEBODY READS IT
+  let REPLY = 4;                                                       // how many may still write something back just now: it fills up with the seconds
+  const hot = function (p) { return (p.lk.size + 2 * p.rp.size + 3 * p.nr) / (p.vw + 14); };
+  function agree(x, p) {
+    const T = p.T, st = p.st; if (!st) return 0; if (!T) return st * 0.08; const c = F.landT(x.t), a = Math.abs(x.s % 7) / 40;
+    if (T.k === "ruler") return T.cid ? F.lean(x.s, T.cid) * st : 0; if (T.k === "war") return c ? F.lean(x.s, c) * st : 0; if (T.k === "tax") { const r = CBZ.polity && c ? CBZ.polity.get(c) : null, n = r && r.taxRate != null ? r.taxRate * 100 : 8; return st < 0 ? Math.max(-0.2, Math.min(0.9, (n - 5) / 12)) : -0.2; } if (T.k === "gang" || T.k === "crime") return st < 0 ? 0.35 : -0.35; if (T.k === "police") return (F.mix(x.s, 31) - 0.5) * st; if (T.k === "border") return c ? F.lean(x.s, c) * (-st) * 0.7 : 0; if (T.k === "town") return T.name === x.t ? 0.6 * st : a * st; return st * 0.1;
   }
-  // ---- a ruler's post is the act itself
-  function decree(k, t) {
-    const f = F(), K = KIND[k];
-    if (k === "speak") { const r = CBZ.dissent ? safe(function () { return CBZ.dissent.concede(); }, null) : null; return r && r.ok ? { ok: true } : { ok: false, why: clean(r && r.why || "Not now.") }; }
-    if (K.act) { const r = safe(function () { return K.act(t); }, null); return r && r.ok ? { ok: true, answer: r.line ? function () { return r.line; } : null } : { ok: false, why: clean(r && r.why || "It did not go out.") }; }
-    if (!t) return { ok: false, why: "Nobody to say it to." };
-    if (f && f.moves && f.moves.act) { const r = safe(function () { return f.moves.act(K.k, f.moves.mine(), t.i); }, null); if (!r) return { ok: false, why: "It did not go out." }; return { ok: true, answer: function () { return r.line || (r.ok ? "Agreed." : "No."); } }; }
-    const W = L(); if (!W) return { ok: false, why: "It did not go out." }; const r = W.decree(K.k, t.cid); if (!r || !r.ok) return { ok: false, why: clean(r && r.why || "It did not go out.") }; return { ok: true, answer: r.answer };
+  function read(x, p, fan) {
+    const S = p.sn || (p.sn = new Set()); if (S.has(x.n)) return; S.add(x.n); p.vw++; if (x.k === p.a) return;
+    const A = by(p.a), me = isMan(p.a), u = F.mix(x.s, p.n * 7 + 1), u2 = F.mix(x.s, p.n * 7 + 2), u3 = F.mix(x.s, p.n * 7 + 3), ag = agree(x, p), near = p.at && hyp(x.h.x - p.at.x, x.h.z - p.at.z) < 130, home = !!p.town && p.town === x.t, kin = !!A.h && A.h === x.h;
+    const v = 0.03 + p.q * 0.07 + (fan ? 0.09 : 0) + (home ? 0.04 : 0) + (near ? 0.16 : 0) + (kin ? 0.6 : 0) + ag * (ag > 0 ? 0.42 : 0.3) - (p.rude && ag <= 0 ? 0.06 : 0), like = u < v;
+    if (like) { p.lk.add(x.k); if (me) note(p.a, x.k, "likes it", p.id); if (u2 < 0.05 + 0.08 * Math.abs(ag) + (A.kind === "press" ? 0.03 : 0)) repostBy(p, x.k); }
+    if (REPLY >= 1 && p.nr < 40) { const w = 0.008 + (near ? 0.1 : 0) + (p.ask ? home && me ? 0.16 : 0.05 : 0) + Math.abs(ag) * 0.045 + (kin ? 0.3 : 0) + (p.rude ? 0.02 : 0); if (u3 < w * (me && p.vw < 60 ? 2.4 : 1) * (p.re ? 0.25 : 1)) { REPLY--; comment(p, x.k, 3 + 9 * Math.random()); } }
+    if (me && !fan && like && F.mix(x.s, F.h32(p.a)) < 0.1 + (home ? 0.1 : 0) + Math.max(0, ag) * 0.3 + (p.pic ? 0.03 : 0)) gain(p.a, x.k); if (me && fan && ag < -0.3 && F.mix(x.s, p.n) < 0.12) lose(p.a, x.k); if (me) moved(p, x, like, ag); if (p.ab && F.mix(x.s, p.n + 3) < 0.05) gain(p.ab, x.k); return like;
+  }
+  function comment(p, id, s) { later(s, function () { const q = post(p.id), t = TK(); if (!q || B().bl[id] || !F.awake(id)) return; const x = safe(function () { return t.reply(id, { x: q.x, a: q.a, at: q.at, n: q.n, st: q.st, pic: !!q.pic }); }, null); if (x) add(id, x, { re: q.id }); }, p.id); }
+  function repostBy(p, a) { if (p.rp.has(a)) return false; p.rp.add(a); if (isMan(p.a) && p.a !== a) note(p.a, a, "repeats it", p.id); go(p, a); return true; }
+
+  /* IT MOVES SOMETHING, by as many as it has reached: one more who is for it, one who will come, one vote */
+  function moved(p, x, like, ag) {
+    const m = p.m || {}, c = F.landT(x.t), T = p.T, f = FR(), tm = CBZ.terms && CBZ.terms.land;
+    if (m.march && c && F.lean(x.s, c) < -0.1 && F.mix(x.s, p.n + 9) < 0.45) { p.mar = (p.mar || 0) + 1; p.ma = (p.ma || 0) + 70 / Math.max(60, F.popLand(c)); if (p.ma >= 1.2) { const i = f && f.realm ? f.realm.index(c) : -1, n = p.ma; p.ma = 0; if (f && f.outcry && i >= 0) safe(function () { f.outcry.stir(i, n, "called", signOf(p), T && (T.k === "tax" ? "the taxes" : T.k === "war" ? "the war" : "") || "what was decided"); }); } if (p.mar === 12 || p.mar === 100 || p.mar === 500) note(p.a, x.k, "and " + (p.mar - 1) + " more say they will come", p.id); }
+    if (T && T.k === "ruler" && T.cid === c && like && p.st && tm) { p.ap = (p.ap || 0) + p.st * 3.5 / Math.max(50, F.popLand(c)); if (Math.abs(p.ap) >= 0.5) { tm.approve(c, p.ap); p.ap = 0; } }
+    if (m.vote && like && p.a === "you" && (p.vo || 0) < 8) { const R = CBZ.running, r = R && R.now && safe(R.now, null); if (r && (r.kind !== "town" || !f || !f.places[r.i] || f.places[r.i][0] === x.t)) { p.va = (p.va || 0) + 24 / Math.max(40, r.kind === "town" ? F.pop(x.t) : F.pop()); if (p.va >= 1) { p.vo = (p.vo || 0) + p.va; R.boost(p.va, "I read what he writes.", "holler:" + p.id); p.va = 0; } } }
+    if (m.join && !p.re && like && (p.jo || 0) < 3 && p.a === "you") { const a = by(x.k); if (!a.job && !a.kid) { p.jo = (p.jo || 0) + 1; later(6 + 20 * Math.random(), function () { dm(x.k, line(["I read that you need people. I have no work. What does it pay?", "You wrote that you are looking for somebody. I can start today.", "Is that serious, with the work? I am free. I am always free."], x.k)); }, p.id); } }
+  }
+  const signOf = function (p) { const w = p.x.replace(/[^A-Za-z' ]/g, " ").trim().split(/\s+/); return w.length <= 4 ? w.join(" ") : p.T && p.T.k === "tax" ? "LOWER TAXES" : p.T && p.T.k === "war" ? "STOP THE WAR" : p.T && p.T.k === "ruler" ? "OUT WITH " + String(by("c:" + p.T.cid).name).split(" ").pop() : "ENOUGH"; };
+
+  /* ---- the town looks at its telephone: `n` of them, wherever they are, if they are awake */
+  let LATEST = [], latAt = -9; const latest = function () { if (CLOCK - latAt > 1) { latAt = CLOCK; LATEST = B().posts.slice(-90).filter(function (p) { return CLOCK - p.t < 1500; }).reverse(); } return LATEST; };
+  function session(x) {
+    let n = 0; for (const p of latest()) { if (p.sn && p.sn.has(x.n) || p.a === x.k) continue; const fan = fanRow(x, p.a), h = Math.min(1, hot(p) * 1.6), near = p.at && hyp(x.h.x - p.at.x, x.h.z - p.at.z) < 130; if (Math.random() < (fan ? 0.55 : near ? 0.35 : p.town && p.town === x.t ? (isMan(p.a) ? Math.max(0.01, Math.min(0.22, 40 / (F.pop(x.t) || 40))) : 0.035) + h * 0.5 : p.vw > 40 ? h * 0.22 : isMan(p.a) ? 0.004 : 0.002) * (p.re ? 0.35 : 1)) { read(x, p, fan); if (++n > 5) break; } }
+    // (whoever rules him he follows, or not: also when that is you)
+    const c = F.landT(x.t); if (c) { const a = rulerOf(c); if (a && !fansOf(a).S.has(x.n) && F.mix(x.s, F.h32("c:" + c) | 0) < 0.38) gain(a, x.k); }
+  }
+  let RULES = {}, rulesAt = -99; function rulerOf(c) { if (CLOCK - rulesAt > 5) { rulesAt = CLOCK; RULES = {}; } if (RULES[c] !== undefined) return RULES[c]; let a = null; const m = CBZ.terms && CBZ.terms.land ? safe(function () { return CBZ.terms.land.mine(); }, null) : null; if (m === c) a = "you"; else { const N = CBZ.net, NN = CBZ.netNation; if (N && N.active && NN) for (const id of N.players.keys()) if (NN.countryOf(id) === c) a = "u:" + NN.tag(id); } return RULES[c] = a; }
+  let carry = 0; function crowd(dt) {
+    const R = F.list(); if (!R.length) return; REPLY = Math.min(4, REPLY + dt * 0.3); carry += dt * Math.min(40, 6 + R.length / 220); let n = Math.min(24, carry | 0); carry -= n; while (n-- > 0) { const x = R[Math.random() * R.length | 0]; if (F.rowAwake(x)) session(x); }
+    for (let i = PUSH.length - 1; i >= 0; i--) { const q = PUSH[i], p = post(q.id); if (!p) { PUSH.splice(i, 1); continue; } q.acc += q.r * dt; let k = Math.min(30, q.acc | 0); q.acc -= k; while (k-- > 0 && q.i < q.L.length) { const x = F.byNum(F.num(q.L[q.i++])); if (x && F.rowAwake(x)) read(x, p, true); } if (q.i >= q.L.length) PUSH.splice(i, 1); }
   }
 
-  /* ---- AND WHAT COMES OF IT. Each of these hangs on the post: deleted before its
-     time, it does not happen. */
-  const CHEER = ["Finally somebody says it.", "Ha!", "Where is that? It looks nice.", "You again.", "I showed this to my mother.", "Take me with you.", "Nice."], JEER = ["Who is this?", "Nobody asked.", "Get a job.", "You look tired.", "My phone shows me this. Why?"];
-  function react(p, k, t) {
-    const at = p.at, town = at && Air() ? Air().name(at.x, at.z) : null, w = g.wanted | 0, u = [];
-    const say1 = function (s, a, x) { later(s, function () { answer(p, a, x); }, p.id); }, res = function () { const r = at && u.length === 0 && witness(at, 90, u) || resident(town || place(), u); u.push(r); return r; };
-    if (!KIND[k].rule) { say1(6 + 6 * h01("a" + p.id), res(), line(h01("c" + p.id) < 0.65 ? CHEER : JEER, p.id)); if (B().f > 200) say1(20 + 20 * h01("b" + p.id), res(), line(CHEER.concat(JEER), p.id + "b")); }
-    // he is on the run and shows where he is
-    if (at && w > 0) later(16 + 12 * h01("pol" + p.id), function () { if (!((g.wanted | 0) > 0)) return; g.cityLastKnown = { x: at.x, z: at.z, t: CBZ.now }; answer(p, "police:" + (town || place() || "Juniper"), line(["Thank you for the picture. We know that corner.", "Stay there.", "Nice place. We are on our way."], p.id)); }, p.id);
+  /* ---- AND THEY WRITE THEMSELVES, about the day they have. Most of them from where you are */
+  let lifeAt = 3; function lives(dt) {
+    if ((lifeAt -= dt) > 0) return; const t = place(), n = F.pop(), b = B(), t0 = b.posts.length < 30; lifeAt = t0 ? 0.35 : 9 + 9 * Math.random(); if (!n || !TK()) return; const u = Math.random(), fo = Object.keys(b.fo).filter(function (k) { return /^r:/.test(k); });
+    let id = u < 0.22 && fo.length ? fo[Math.random() * fo.length | 0] : u < 0.72 && t && F.pop(t) ? F.someone(t) : F.someone(null); if (!id || !F.awake(id) || b.bl[id]) return; if (Math.random() < 0.1) { const A = CBZ.city && CBZ.city.arena, S = A && A.shopLots || [], l = S[Math.random() * S.length | 0]; if (l && l.building && l.building.name && l.kind && !l.demolished && !/^(?:home|house|residential|condo|mansion|tower)$/.test(l.kind)) { const s = F.shop(l), x = safe(function () { return TK().shopLife(s); }, null); if (x) { const p = add(s, x, {}); if (p && t0) older(p); } return; } }
+    const x = safe(function () { return TK().life(id); }, null); if (!x) return; const T = TK().about(x, id), k = T && (T.k === "ruler" || T.k === "war" || T.k === "tax") ? F.land(id) : null, p = add(id, x, { st: k ? (T.k === "tax" ? -1 : Math.sign(F.likes(id, k)) || 0) : 0 }); if (p && t0) older(p);
+  }
+  // (what was written before he looked: over the last hours, so that "today" is still today)
+  function older(p) { const b = B(); p.old = true; p.t = CLOCK - (36 - Math.min(35, b.posts.length)) * 6 * (0.6 + Math.random()); const h = hour() - (CLOCK - p.t) / SECS(); p.h = Math.round(((h % 24) + 24) % 24 * 100) / 100; p.d = day() - (h < 0 ? 1 : 0); b.posts.sort(function (a, c) { return a.t - c.t; }); }
+
+  // ================================================================ WHAT YOU DO
+  let PIC = null; const goodsIn = function (t) { const e = CBZ.cityEcon, v = g.cityInv || {}; if (!e || !e.ITEMS) return null; let any = null; for (const k in v) if (v[k] > 0 && e.ITEMS[k] && e.ITEMS[k].tag === "drug") { any = k; if (t.indexOf(k.toLowerCase()) >= 0) return k; } return any && /\b(?:pills|weed|stuff|goods|product|powder|coke|smoke|something)\b/.test(t) ? any : null; };
+  /* WRITE. A guest's goes to the host, who has the book */
+  function write(text, o) {
+    o = o || {}; const x = clean(text), pic = o.pic !== undefined ? o.pic : PIC, p0 = P() && P().pos; if (!x && !pic) return { ok: false, why: "" }; if (o.re && !post(o.re)) return { ok: false, why: "It is not there any more." };
+    let said = null; if (!o.re && ruler()) { const r = order(x, true); if (r && !r.ok) return r; said = r && r.answer; }
+    const t = TK() ? TK().norm(x) : x.toLowerCase(), pl = place(), gives = p0 && (pic || !o.re && (RXM.invite.test(t) || RXM.sell.test(t) || pl && t.indexOf(" " + pl.toLowerCase() + " ") >= 0 && /\b(?:i am|i'?m|here|come)\b/.test(t))), at = gives ? { x: Math.round(p0.x), z: Math.round(p0.z) } : null; PIC = null;
+    const n = NP(); if (n && !mine()) { n.write(x, { re: o.re || null, at: at, pic: pic }); if (said) { const T = said; later(6, function () { const w = T.answer(); if (w) n.op({ k: "say", a: T.id, x: w }); }); } return { ok: true, wait: true }; }
+    const p = add("you", x, { re: o.re || null, pic: pic ? { k: "own", cv: pic } : null, at: at }); if (!p) return { ok: false, why: "You have just said that." }; comes(p, "you"); own(p); if (said) { const T = said; later(5, function () { const w = T.answer(); if (w) add(T.id, w, { re: p.id }); }); } keep(); return { ok: true, post: p };
+  }
+  /* AN ORDER of whoever rules, in his own words. go: do it; else only say what it would be */
+  const KIND = {}, WANT = [["war", /\b(?:at war|war on|war with|go to war|attack|invade)\b/, "war"], ["peace", /\b(?:peace|ceasefire|cease fire|stop shooting|end (?:the|this) war)\b/, "peace"], ["trade", /\b(?:trade|buys? from us|open the market)\b/, "trade"], ["ally", /\b(?:ally|allies|alliance|pact|touches us|stand with)\b/, "ally"], ["warn", /\b(?:pay|or else|threat\w*|warn\w*|last chance|regret|one more step|come and get it)\b/, "threaten"]];
+  const lands = function () { const f = FR(); if (f && f.moves && f.moves.mine) { const me = f.moves.mine(); if (f.moves.list) return f.moves.list(); return f.places.map(function (q, i) { return { id: "c:" + (f.realm ? f.realm.id(i) : "frontier" + i), i: i, name: f.realm ? f.realm.short(i) : q[0] }; }).filter(function (q) { return q.i !== me; }); } const W = L(); return W ? W.foreignCountries().map(function (c) { return { id: "c:" + c.id, cid: c.id, name: W.shortName(c.id) }; }) : []; };
+  const LABEL = { war: "War on ", peace: "Peace with ", trade: "Trade with ", ally: "A pact with ", threaten: "A threat to " };
+  function order(x, go) {
+    const t = TK() ? TK().norm(x) : " " + x.toLowerCase() + " ", low = function (s) { return String(s).toLowerCase().replace(/^the /, ""); }, f = FR(), W = L(); if (/\?/.test(x)) return null;
+    for (const k in KIND) { const q = KIND[k]; if (q.can && !q.can()) continue; const w = WANT.find(function (z) { return k.indexOf(z[0]) >= 0 || z[1].test(String(q.label || "").toLowerCase()); }), T0 = q.to ? q.to() : []; if (!(w ? w[1].test(t) : t.indexOf(" " + low(q.label) + " ") >= 0)) continue; const to = T0.find(function (z) { return t.indexOf(" " + low(z.name) + " ") >= 0; }); if (T0.length && !to) continue; if (!go) return { say: q.label + (to ? " " + to.name : "") }; const r = safe(function () { return q.act(to); }, null); return r && r.ok ? { ok: true, answer: to && r.line ? { id: to.id, answer: function () { return r.line; } } : null } : { ok: false, why: clean(r && r.why || "It did not go out.") }; }
+    if (/\bspeak to the nation|i hear you\b/.test(t) && !f && W && W.dissentStage() >= 1) { if (!go) return { say: "You address the crowd" }; const r = CBZ.dissent ? safe(function () { return CBZ.dissent.concede(); }, null) : null; return r && r.ok ? { ok: true } : { ok: false, why: clean(r && r.why || "Not now.") }; }
+    for (const w of WANT) { if (!w[1].test(t)) continue; const to = lands().find(function (z) { return t.indexOf(" " + low(z.name) + " ") >= 0; }); if (!to) continue; if (w[2] !== "war" && w[2] !== "peace" && f && !(f.moves && f.moves.act)) continue; if (!go) return { say: LABEL[w[2]] + to.name };
+      if (f && f.moves && f.moves.act) { const no = f.moves.may ? safe(function () { return f.moves.may(w[2], f.moves.mine(), to.i); }, null) : null; if (no) return { ok: false, why: clean(no) }; const r = safe(function () { return f.moves.act(w[2], f.moves.mine(), to.i); }, null); if (!r) return { ok: false, why: "It did not go out." }; return { ok: true, answer: { id: to.id, answer: function () { return r.line || (r.ok ? "Agreed." : "No."); } } }; }
+      if (!W) continue; const r = W.decree(w[2], to.cid); if (!r || !r.ok) return { ok: false, why: clean(r && r.why || "It did not go out.") }; return { ok: true, answer: r.answer ? { id: to.id, answer: r.answer } : null }; }
+    const T = CBZ.terms, A = T && T.you(); if (!T || !A.country) return null; const r = safe(function () { return T.read(x, A, A); }, { c: [] }); if (!r.c.length || !r.c.some(function (q) { return T.things[q.k] && T.things[q.k].law; })) return null; if (!go) { const w = safe(function () { return T.words(r.c.map(function (q) { return Object.assign({}, q, { by: "a" }); }), A, A); }, null); return w ? { say: w.gives.concat(w.both).join(", ") } : null; } const d = safe(function () { return T.decree(r.c, A); }, null); return d && d.ok ? { ok: true } : { ok: false, why: clean(d && d.line || "It did not go out.") };
+  }
+  const preview = function (x) { return ruler() && clean(x) ? safe(function () { const r = order(clean(x), false); return r && r.say || ""; }, "") : ""; };
+
+  /* ---- WHAT COMES OF IT, where the world is: `who` wrote it, you or a friend. Each hangs on the post: deleted before its time, it does not happen */
+  const bodyOf = function (who) { if (who === "you") return P(); const N = CBZ.netNation, n = N && N.idOf(who.slice(2)); return n != null && CBZ.netRemoteActor ? CBZ.netRemoteActor(n) : null; };
+  function comes(p, who) {
+    const m = p.m || {}, me = who === "you", up = p.re && post(p.re); if (up && !isMan(up.a)) back(up, p, who);
+    for (const id of named(p)) { const a = by(id); if (up && up.a === id) continue; if (a.kind === "person") later(5 + 10 * Math.random(), function () { const q = post(p.id); if (!q || !F.alive(id)) return; if (!F.awake(id)) return; const x = F.byNum(F.num(id) || -1); if (x) { (q.sn || (q.sn = new Set())).add(x.n); q.vw++; } const r = safe(function () { return TK().answer(id, q.x.replace(/@\S+/g, " "), { via: "post", me: who, mem: {} }); }, null); if (r && r.act) TK().act(id, r.act, { via: "post", me: who }); if (r && r.x) add(id, r.x, { re: q.id }); }, p.id); }
+    if (m.gang) { const id = "g:" + m.gang; if (CBZ.cityGangProvoke) CBZ.cityGangProvoke(m.gang, m.threat ? 0.6 : 0.25); if (me && CBZ.cityGangAddStanding) CBZ.cityGangAddStanding(m.gang, m.threat ? -10 : -5); if (me && CBZ.city && CBZ.city.addRespect && m.threat) CBZ.city.addRespect(count("you") > 1000 ? 3 : 1); later(5 + 5 * Math.random(), function () { add(id, line(["Come and find out.", "Write that again when you stand in front of us.", "You have a big mouth for somebody who lives alone.", "Noted."], id), { re: p.id }); }, p.id); if (p.at) later(35, function () { if (CBZ.cityGangProvoke) CBZ.cityGangProvoke(m.gang, 0.5); add(id, "We know where that is.", { re: p.id }); }, p.id); }
+    if (p.at && m.invite) { const n = Math.min(CBZ.deviceClass === "phone" ? 6 : 12, 2 + Math.floor(Math.log2(1 + count(p.a)) / 1.4)); call(p, who, p.at, n, "guest", 6); later(60, function () { const f = FR(), i = f && f.townHere ? f.townHere(p.at.x, p.at.z) : -1, c = VIS.filter(function (v) { return v.k === "guest" && v.pid === p.id && v.ph === "here"; }).length; if (me && i >= 0 && f.favor && c >= 2) f.favor(i, 5, "He asked us all to come, and he was there.", "holler-party"); }, p.id); }
+    if (p.at && m.sell) { const d = me ? goodsIn(TK().norm(p.x)) : null; if (d) { call(p, who, p.at, 1 + Math.min(4, Math.floor(Math.log10(10 + count(p.a)))), "buyer", 10); if (h01("snitch" + p.id) < 0.22 + 0.05 * (g.wanted | 0)) later(48, function () { if (CBZ.cityCrime) CBZ.cityCrime(24, { x: p.at.x, z: p.at.z, type: "dealing", instant: true }); add("police:" + (p.town || "Juniper"), "You know that we can read?", { re: p.id }); }, p.id); } else if (me) later(24 + 20 * Math.random(), function () { const W = CBZ.wants; if (W && W.force && !(W.state && W.state()) && safe(function () { return W.force(); }, null)) { const s = W.state && W.state(), a = s && s.who ? F.id(s.who) : null; if (a) dm(a, "I read that. Stay where you are, I am coming to you."); } }, p.id); }
     // a crew that has a bill open with him reads it too
-    if (at) { const c = crewNear(at.x, at.z, 1400); if (c && !c.playerFriendly && !B().bl["g:" + c.id] && ((c.provoke || 0) > 0.3 || (CBZ.cityGangStanding ? CBZ.cityGangStanding(c.id) || 0 : 0) < -20)) later(26 + 20 * h01("cr" + p.id), function () { answer(p, "g:" + c.id, line(["We see you.", "Nice view. Stay there.", "Two of ours are round the corner. Say hello."], p.id)); if (CBZ.cityGangProvoke) CBZ.cityGangProvoke(c.id, 0.4); }, p.id); }
-    if (k === "threaten" && t) { if (CBZ.cityGangProvoke) CBZ.cityGangProvoke(t.gid, 0.6); if (CBZ.cityGangAddStanding) CBZ.cityGangAddStanding(t.gid, -10); if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(B().f > 1000 ? 3 : 1); say1(5 + 4 * h01("t" + p.id), t.id, line(["Come and find out.", "Write that again when you stand in front of us.", "You have a big mouth for somebody who lives alone."], p.id)); if (at) later(35, function () { if (CBZ.cityGangProvoke) CBZ.cityGangProvoke(t.gid, 0.5); answer(p, t.id, "We know where that is."); }, p.id); }
-    if (k === "sell") sell(p, at, town);
-    if (k === "invite") { const n = Math.min(CBZ.deviceClass === "phone" ? 6 : 12, 2 + Math.floor(Math.log2(1 + B().f) / 1.7)); call(p, at, n, "guest", 6); later(60, function () { const f = F(), i = f && f.townHere ? f.townHere(at.x, at.z) : -1, c = VIS.filter(function (v) { return v.k === "guest" && v.ph === "here"; }).length; if (i >= 0 && f.favor && c >= 2) f.favor(i, 5, "He asked us all to come, and he was there.", "holler-party"); }, p.id); }
-    if (k === "deny") { const a = accused(); if (a) { RECENT.length = 0; if (a.mask) { later(10, function () { answer(p, resident(a.town, u), line(["I believe him.", "They always say it was him.", "Leave the man alone."], p.id)); if ((g.wanted | 0) > 0 && CBZ.city && CBZ.city.addHeat) CBZ.city.addHeat(-25); gain(4 + B().f * 0.01); }, p.id); } else { later(9, function () { const at2 = P() && P().pos; answer(p, witness(at2, 200, u) || resident(a.town, u), line(["I was standing there. It was you.", "You had no mask on, genius.", "There is a picture of you doing it."], p.id)); gain(-B().f * 0.04); const f = F(), i2 = f && a.town ? f.places.findIndex(function (q) { return q[0] === a.town; }) : -1; if (i2 >= 0 && f.favor) f.favor(i2, -6, "He lies, and he writes it down for everybody.", "holler-lie"); }, p.id); } } }
+    if (p.at && !m.gang) { const c = crewNear(p.at.x, p.at.z, 1400); if (c && !c.playerFriendly && !B().bl["g:" + c.id] && ((c.provoke || 0) > 0.3 || (CBZ.cityGangStanding ? CBZ.cityGangStanding(c.id) || 0 : 0) < -20)) later(26 + 20 * Math.random(), function () { add("g:" + c.id, line(["We see you.", "Nice view. Stay there.", "Two of ours are round the corner. Say hello."], p.id), { re: p.id }); if (CBZ.cityGangProvoke) CBZ.cityGangProvoke(c.id, 0.4); }, p.id); }
   }
-  function sell(p, at, town) {
-    const d = goods(), withGoods = !!d && p.x.toLowerCase().indexOf(d.toLowerCase()) >= 0;
-    if (withGoods) { const n = 1 + Math.min(4, Math.floor(Math.log10(10 + B().f))); call(p, at, n, "buyer", 10); if (h01("snitch" + p.id) < 0.22 + 0.05 * (g.wanted | 0)) later(48, function () { if (CBZ.cityCrime && at) CBZ.cityCrime(24, { x: at.x, z: at.z, type: "dealing", instant: true }); answer(p, "police:" + (town || "Juniper"), "You know that we can read?"); }, p.id); return; }
-    // his hands: whoever wants something done (city/wants.js); nobody there today: somebody asks what he costs
-    later(24 + 20 * h01("job" + p.id), function () { const W = CBZ.wants; if (W && W.force && !(W.state && W.state()) && safe(function () { return W.force(); }, null)) { const s = W.state && W.state(), a = s && s.who && s.who.name ? "p:" + s.who.name : resident(town); dmIn(a, "I read that. Stay where you are, I am coming to you."); return; } answer(p, resident(town), line(["What do you charge?", "Do you do plumbing?", "My brother-in-law bothers me. How much?"], p.id)); }, p.id);
+  // ---- and what is only his own: the police who look for him, and whether he is believed
+  function own(p) {
+    const m = p.m || {}, at = p.at; if (at && (g.wanted | 0) > 0) later(16 + 12 * Math.random(), function () { if (!((g.wanted | 0) > 0)) return; g.cityLastKnown = { x: at.x, z: at.z, t: CBZ.now }; if (mine()) add("police:" + (F.place(at.x, at.z) || "Juniper"), line(["Thank you for the picture. We know that corner.", "Stay there.", "Nice place. We are on our way."], p.id), { re: p.id }); }, p.id);
+    if (m.deny && Told && Told.accused()) { const a = Told.accused(); Told.answered(); later(9, function () { const w = a.saw && a.saw.length ? a.saw[0] : F.someone(a.town || place()); if (a.mask) { if (w && mine()) add(w, line(["I believe him.", "It could have been anybody. He had a mask on.", "Leave the man alone."], p.id), { re: p.id }); if ((g.wanted | 0) > 0 && CBZ.city && CBZ.city.addHeat) CBZ.city.addHeat(-25); } else { if (w && mine()) add(w, line(a.saw && a.saw.length ? ["I was standing there. It was you.", "You had no mask on, genius.", "I saw your face. It was you."] : ["Everybody has seen your face."], p.id), { re: p.id }); const f = FR(), i = f && a.town ? f.places.findIndex(function (q) { return q[0] === a.town; }) : -1; if (i >= 0 && f.favor) f.favor(i, -6, "He lies, and he writes it down for everybody.", "holler-lie"); for (const k of fansOf("you").list(4000)) if (Math.random() < 0.05) lose("you", k); } }, p.id); }
+  }
+  // who is written about: "@handle", or first and last name
+  function named(p) { const o = []; if (/@/.test(p.x)) for (const id of F.find(p.x, null, 4)) o.push(id); else for (const q of p.x.match(/\b[A-Z][a-z'-]+ [A-Z][a-z'-]+\b/g) || []) { const id = F.find(q, p.town, 1)[0]; if (id && by(id).name === q) o.push(id); } return o.filter(function (id) { return !isMan(id) && !/^(?:s|g|news)/.test(id); }).slice(0, 3); }
+  /* HE ANSWERS what you wrote under his. As often as anybody would */
+  const TALKS = new Map(); function back(up, p, who) {
+    const a = up.a, A = by(a), key = a + "|" + who, M = TALKS.get(key) || { n: 0, last: up.x }; TALKS.set(key, M); if (TALKS.size > 60) TALKS.delete(TALKS.keys().next().value); if (A.kind === "press" || A.write && !TK()) return; M.n++; if (Math.random() > (M.n < 4 ? 0.92 : 0.45)) return;
+    later(4 + 9 * Math.random(), function () { const q = post(p.id); if (!q || !F.awake(a)) return; const T = TK(), same = T.RX.why.test(T.norm(q.x)) || T.RX.what.test(T.norm(q.x)); if (A.kind === "ruler") { const n = T.norm(q.x); add(a, line(T.RX.insult.test(n) || T.RX.threat.test(n) ? ["I have ruled longer than you have had teeth.", "Somebody take his telephone away."] : T.RX.nice.test(n) || T.RX.thanks.test(n) ? ["Thank you. Tell your neighbours."] : ["Write to my office.", "It is being looked at."], a), { re: q.id }); if (T.RX.threat.test(n) && CBZ.phoneApps && CBZ.phoneApps.threat && who === "you") safe(function () { CBZ.phoneApps.threat(F.line(a)); }); return; } const mem = Object.assign(M, { last: M.last }), r = safe(function () { return T.answer(a, q.x, { via: "post", me: who, mem: same ? Object.assign(mem, { top: mem.top || up.T || null }) : mem }); }, null); if (!r || !r.x) return; M.last = r.x; const z = r.act ? T.act(a, r.act, { via: "post", me: who }) : null; add(a, z && z.x || typeof z === "string" && z || r.x, { re: q.id }); }, p.id);
   }
 
   // ---- people who come: real ones, off the street, on their own feet (city/errand.js)
-  const VIS = [];
-  function call(p, at, n, k, first) {
-    const E = CBZ.cityErrand, me = P(); if (!E || !me || !at) return 0;
-    const L0 = (CBZ.cityPeds || []).filter(function (q) { return E.fit(q) && sees(q) && Math.abs((q.pos.y || 0) - (me.pos.y || 0)) < 3 && hyp(q.pos.x - at.x, q.pos.z - at.z) > 9 && hyp(q.pos.x - at.x, q.pos.z - at.z) < 130; }).sort(function (a, b) { return hyp(a.pos.x - at.x, a.pos.z - at.z) - hyp(b.pos.x - at.x, b.pos.z - at.z); }).slice(0, n);
-    L0.forEach(function (q, i) { later(first + i * (3 + 5 * h01(q.name)), function () { if (!E.fit(q)) return; VIS.push({ p: q, k: k, ph: "way", t: 0, at: { x: at.x, z: at.z }, a: i * 2.4 + 0.6, r: k === "buyer" ? 1.6 : 2.6 + (i % 3) * 0.9, pid: p.id }); if (h01("rsvp" + q.name) < 0.5) answer(p, "p:" + q.name, line(k === "buyer" ? ["Two minutes.", "Is it still there?", "On my way."] : ["On my way.", "Coming.", "Who else is there?", "I have to close first. Ten minutes."], q.name)); }, p.id); });
-    if (!L0.length) later(20, function () { answer(p, resident(place()), "Too far for me."); }, p.id); return L0.length;
+  const VIS = [], fit = function (q) { return q && q.pos && q.name && !q.dead && !(q.ko > 0) && !q.child && !q.companion && !q.recruited && q.kind === "civilian" && !q.vendor && !q.gang && !q._dormant && !q.asleep; };
+  function call(p, who, at, n, k, first) {
+    const E = CBZ.cityErrand, me = bodyOf(who); if (!E || !me || !me.pos || !at) return 0;
+    const L0 = (CBZ.cityPeds || []).filter(function (q) { return fit(q) && E.fit(q) && Math.abs((q.pos.y || 0) - (me.pos.y || 0)) < 3 && hyp(q.pos.x - at.x, q.pos.z - at.z) > 9 && hyp(q.pos.x - at.x, q.pos.z - at.z) < 130; }).sort(function (a, b) { return hyp(a.pos.x - at.x, a.pos.z - at.z) - hyp(b.pos.x - at.x, b.pos.z - at.z); }).slice(0, n);
+    L0.forEach(function (q, i) { later(first + i * (3 + 5 * Math.random()), function () { if (!E.fit(q)) return; VIS.push({ p: q, who: who, k: k, ph: "way", t: 0, at: { x: at.x, z: at.z }, a: i * 2.4 + 0.6, r: k === "buyer" ? 1.6 : 2.6 + (i % 3) * 0.9, pid: p.id }); if (i % 2 === 0) add(F.id(q), line(k === "buyer" ? ["Two minutes.", "Is it still there?", "On my way."] : ["On my way.", "Coming.", "I can see it from here. Coming."], q.name), { re: p.id }); }, p.id); });
+    return L0.length;
   }
   function tendVisitors(dt) {
-    const E = CBZ.cityErrand, me = P(); for (let i = VIS.length - 1; i >= 0; i--) {
-      const v = VIS[i], p = v.p; v.t += dt; const off = function () { if (E && p && !p.dead) E.free(p); VIS.splice(i, 1); };
-      if (!me || me.dead || !p || p.dead || p.ko > 0 || p.rage || p.surrender || p.alarmed > 0 || p.state === "flee" && v.ph !== "way" || v.t > 150 || (v.ph === "way" && hyp(me.pos.x - v.at.x, me.pos.z - v.at.z) > 60)) { off(); continue; }
+    const E = CBZ.cityErrand; for (let i = VIS.length - 1; i >= 0; i--) {
+      const v = VIS[i], p = v.p, me = bodyOf(v.who); v.t += dt; const off = function () { if (E && p && !p.dead) E.free(p); VIS.splice(i, 1); };
+      if (!me || !me.pos || me.dead || !p || p.dead || p.ko > 0 || p.rage || p.surrender || p.alarmed > 0 || p.state === "flee" && v.ph !== "way" || v.t > 150 || v.ph === "way" && hyp(me.pos.x - v.at.x, me.pos.z - v.at.z) > 60) { off(); continue; }
       const x = me.pos.x + Math.sin(v.a) * v.r, z = me.pos.z + Math.cos(v.a) * v.r, d = hyp(p.pos.x - x, p.pos.z - z), D = hyp(p.pos.x - me.pos.x, p.pos.z - me.pos.z);
-      if (v.ph === "way") { if (d < 0.9 || v.k === "buyer" && D < 2) { v.ph = "here"; v.t = 0; E.stand(p); const s = v.k === "buyer" ? ["You wrote that you have something.", "You the one from Holler?"] : ["So this is the party?", "You are taller than in the picture.", "Here I am."]; if ((v.k === "buyer" || VIS.filter(function (q) { return q.said; }).length < 3) && CBZ.citySay) { v.said = true; safe(function () { CBZ.citySay(p, line(s, p.name), null, 2.8); }, 0); } if (v.k === "buyer") p.drugUser = true; } else E.go(p, x, z, d > 40); }
+      if (v.ph === "way") { if (d < 0.9 || v.k === "buyer" && D < 2) { v.ph = "here"; v.t = 0; E.stand(p); const s = v.k === "buyer" ? ["You wrote that you have something.", "You the one from Holler?"] : ["So this is the party?", "You wrote, and here I am.", "Here I am."]; if ((v.k === "buyer" || VIS.filter(function (q) { return q.said; }).length < 3) && CBZ.citySay) { v.said = true; safe(function () { CBZ.citySay(p, line(s, p.name), null, 2.8); }, 0); } if (v.k === "buyer") p.drugUser = true; } else E.go(p, x, z, d > 40); }
       else { if (p.group) p.group.rotation.y = Math.atan2(me.pos.x - p.pos.x, me.pos.z - p.pos.z); if (v.k === "buyer" ? v.t > 34 || p.boughtT && CBZ.now - p.boughtT < 9000 : v.t > 70 + (i % 5) * 8 || D > 26) off(); else if (v.k === "guest" && d > 5) { v.ph = "way"; v.at = { x: me.pos.x, z: me.pos.z }; } }
     }
   }
+  function crewNear(x, z, r) { let b = null, bd = r || 1e9; for (const q of L() ? L().gangs() : []) { let d = 1e9; for (const t of q.turf || []) d = Math.min(d, hyp((t.cx != null ? t.cx : t.x) - x, (t.cz != null ? t.cz : t.z) - z)); if (q.center) d = Math.min(d, hyp(q.center.x - x, q.center.z - z)); if (d < bd) { bd = d; b = q; } } return b; }
 
-  /* ========================================================================
-     5. LIVE. The phone may go back in the pocket: it runs on.
-     ======================================================================== */
-  const LIVE = { on: false, t: 0, v: 0, top: 0, hot: 0, says: [], next: 0, wanted: 0, kills: 0 };
-  const WATCH = { drive: ["How fast is that?", "Mind the child!", "My mother drives like that.", "Is that your car?"], wanted: ["They are BEHIND you", "He is live while the police look for him. Live.", "Left! Go left!", "This is the best thing on tonight."], shot: ["Did he just", "Turn it off, turn it off", "I am calling somebody.", "Again!"], calm: ["Say something.", "Where are you?", "What is he doing?", "First!", "Show your face.", "Hello from {t}", "Boring."] };
-  function goLive() { const p = P(); if (LIVE.on || !p || p.dead) return false; Object.assign(LIVE, { on: true, t: 0, v: 1, top: 1, hot: 0, says: [], next: 1.2, kills: g.cityKills | 0, wanted: g.wanted | 0 }); note(null, "You are live", null); keep(); return true; }
-  function stopLive() { if (!LIVE.on) return null; LIVE.on = false; const b = B(), n = LIVE.top; if (LIVE.t > 8) { add("you", "I was live. " + n.toLocaleString("en-US") + (n === 1 ? " person" : " people") + " watched.", { kind: "live", pull: Math.round(n * 0.4) }); gain(n * 0.12); } keep(); return n; }
+  // ================================================================ LIVE. Whoever watches is one of them, and goes when nothing happens. The phone may go back in the pocket
+  const LIVE = { on: false, t: 0, top: 0, hot: 0, says: [], next: 0, wanted: 0, kills: 0, who: new Set(), acc: 0 };
+  const WATCH = { drive: ["How fast is that?", "Slow down.", "Whose car is that?", "You are on the wrong side."], wanted: ["They are BEHIND you.", "Live, with the police on the way. Live.", "Left! Go left!", "This is the best thing on tonight."], shot: ["Did that just...", "Turn it off, turn it off.", "I am ringing somebody.", "Again!"], calm: ["Say something.", "Where are you?", "What is going on there?", "Show your face.", "Hello from {t}.", "I am at work and I am watching this."] };
+  function goLive() { const p = P(); if (LIVE.on || !p || p.dead) return false; LIVE.who.clear(); Object.assign(LIVE, { on: true, t: 0, top: 0, hot: 0, says: [], next: 2, acc: 0, pol: 0, crew: false, shot: 0, seen: 0, kills: g.cityKills | 0, wanted: g.wanted | 0 }); const n = NP(); if (n && n.live) n.live(true); keep(); return true; }
+  function stopLive() { if (!LIVE.on) return null; LIVE.on = false; const n = LIVE.seen; if (LIVE.t > 8 && n) write("I was live. " + n.toLocaleString("en-US") + (n === 1 ? " person" : " people") + " watched.", { pic: null }); const q = NP(); if (q && q.live) q.live(false); LIVE.who.clear(); keep(); return n; }
   function tendLive(dt) {
     if (!LIVE.on) return; const p = P(); LIVE.t += dt; if (!p || p.dead || g.busted) { stopLive(); return; }
-    const v = p.driving && p._vehicle ? Math.abs(p._vehicle.v || 0) : 0, w = g.wanted | 0, k = g.cityKills | 0; if (k > LIVE.kills) { LIVE.hot += 6 * (k - LIVE.kills); LIVE.kills = k; LIVE.shot = LIVE.t; } LIVE.hot = Math.max(0, LIVE.hot + ((w * 0.5 + Math.max(0, v - 12) * 0.09) - LIVE.hot * 0.06) * dt);
-    const want = 1 + B().f * Math.min(0.6, 0.02 + LIVE.t * 0.0006) * (1 + LIVE.hot * 0.35) + LIVE.hot * 3; LIVE.v += (want - LIVE.v) * Math.min(1, dt * 0.12); LIVE.top = Math.max(LIVE.top, Math.round(LIVE.v));
-    if ((LIVE.next -= dt) <= 0) { LIVE.next = Math.max(0.9, 5 - Math.log2(1 + LIVE.v) * 0.5) * (0.6 + h01("lv" + SEQ)); SEQ++; const c = LIVE.shot && LIVE.t - LIVE.shot < 9 ? WATCH.shot : w >= 2 ? WATCH.wanted : v > 14 ? WATCH.drive : WATCH.calm, a = resident(Air() ? (Air().places()[SEQ % Math.max(1, Air().places().length)] || {}).name : null), q = by(a); LIVE.says.push({ a: a, x: line(c, "l" + SEQ).replace("{t}", q.town || "here"), t: CLOCK }); if (LIVE.says.length > 7) LIVE.says.shift(); CHANGED++; }
-    // everybody sees where he is
-    if (w > 0 && (LIVE.pol = (LIVE.pol || 0) - dt) <= 0) { LIVE.pol = 6; if (LIVE.t > 14) g.cityLastKnown = { x: p.pos.x, z: p.pos.z, t: CBZ.now }; }
-    if (LIVE.t > 25 && !LIVE.crew) { LIVE.crew = true; const c = crewNear(p.pos.x, p.pos.z, 1200); if (c && !c.playerFriendly && (c.provoke || 0) > 0.3 && CBZ.cityGangProvoke) CBZ.cityGangProvoke(c.id, 0.4); }
-    if (LIVE.t > 420) stopLive();
+    const v = p.driving && p._vehicle ? Math.abs(p._vehicle.v || 0) : 0, w = g.wanted | 0, k = g.cityKills | 0, R = F.list(), W = LIVE.who, t = place(); if (k > LIVE.kills) { LIVE.hot += 6 * (k - LIVE.kills); LIVE.kills = k; LIVE.shot = LIVE.t; } LIVE.hot = Math.max(0, LIVE.hot + ((w * 0.5 + Math.max(0, v - 12) * 0.09) - LIVE.hot * 0.06) * dt);
+    // the ones who follow him are told he is on; the town hears of it, and more the wilder it gets
+    const f = fansOf("you"); LIVE.acc += dt * Math.min(80, 8 + f.S.size / 40 + LIVE.hot * 3); let n = Math.min(40, LIVE.acc | 0); LIVE.acc -= n; const A = f.S.size ? LIVE.fan && LIVE.fanN === f.S.size ? LIVE.fan : (LIVE.fanN = f.S.size, LIVE.fan = Array.from(f.S)) : []; while (n-- > 0 && R.length) { const x = A.length && Math.random() < 0.6 ? F.byNum(A[Math.random() * A.length | 0]) : R[Math.random() * R.length | 0]; if (!x || W.has(x.k) || !F.rowAwake(x)) continue; const fan = f.S.has(x.n); if (Math.random() < (fan ? 0.3 : x.t && x.t === t ? 0.03 : 0.002) * (1 + LIVE.hot * 0.4)) { W.add(x.k); LIVE.seen++; if (!fan && Math.random() < 0.06 + LIVE.hot * 0.01) gain("you", x.k); } }
+    const go1 = dt * 0.012 / (1 + LIVE.hot * 0.4); for (const x of W) if (Math.random() < go1) W.delete(x); LIVE.top = Math.max(LIVE.top, W.size);
+    if ((LIVE.next -= dt) <= 0 && W.size) { LIVE.next = Math.max(0.9, 6 - Math.log2(1 + W.size) * 0.6) * (0.6 + Math.random()); const c = LIVE.shot && LIVE.t - LIVE.shot < 9 ? WATCH.shot : w >= 2 ? WATCH.wanted : v > 14 ? WATCH.drive : WATCH.calm, L0 = Array.from(W).filter(function (k) { return !isMan(k); }), a = L0[Math.random() * L0.length | 0]; if (a) LIVE.says.push({ a: a, x: line(c, "l" + a).replace("{t}", by(a).town || "here"), t: CLOCK }); if (LIVE.says.length > 7) LIVE.says.shift(); CHANGED++; }
+    if (w > 0 && W.size && (LIVE.pol = (LIVE.pol || 0) - dt) <= 0) { LIVE.pol = 6; if (LIVE.t > 14) g.cityLastKnown = { x: p.pos.x, z: p.pos.z, t: CBZ.now }; }
+    if (LIVE.t > 25 && !LIVE.crew && W.size) { LIVE.crew = true; const c = crewNear(p.pos.x, p.pos.z, 1200); if (c && !c.playerFriendly && (c.provoke || 0) > 0.3 && CBZ.cityGangProvoke) CBZ.cityGangProvoke(c.id, 0.4); } if (LIVE.t > 420) stopLive();
   }
 
-  /* ========================================================================
-     6. OTHER PEOPLE: like, reply, follow, block, message
-     ======================================================================== */
-  function like(id) { const p = post(id); if (!p) return false; p.like = !p.like; if (p.like && p.a.indexOf("p:") === 0) { const q = ped(p.a.slice(2)); if (q && CBZ.cityRelShift) safe(function () { CBZ.cityRelShift(q, "greeted", 0.5); }, 0); if (h01("fb" + p.a) < 0.3 && !p.fb) { p.fb = true; later(12, function () { note(p.a, "follows you", null); B().f++; }); } } keep(); return p.like; }
-  const REPLIES = [{ id: "agree", label: "Agree" }, { id: "joke", label: "Joke" }, { id: "ask", label: "Ask" }, { id: "threaten", label: "Threaten" }, { id: "deny", label: "Deny" }];
-  function replies(id) { const p = post(id); return p ? REPLIES.filter(function (r) { return r.id !== "deny" || accused() && p.key; }) : []; }
-  function reply(id, k) {
-    const p = post(id); if (!p) return null; const a = by(p.a), T = { agree: ["That is how it is.", "I say the same.", "Right."], joke: ["And I thought my day was bad.", "Somebody tell my mother I am famous.", "Is there a discount?"], ask: ["Where exactly?", "Who was it?", "Is it still going on?"], threaten: ["Say that again when I am there.", "I know your street.", "Careful."], deny: ["It was not me.", "That could have been anybody."] }[k] || [""];
-    const r = answer(p, "you", line(T, "re" + id + k)); if (!r) return null; r.mine = true; p.pull += Math.round(B().f * 0.01); const q = p.a.indexOf("p:") === 0 ? ped(p.a.slice(2)) : null, sf = function (s, x) { later(s, function () { answer(p, p.a, x); note(p.a, "answered you", p.id, x); }); };
-    if (k === "threaten") { if (a.kind === "crew") { if (CBZ.cityGangProvoke) CBZ.cityGangProvoke(a.gid, 0.5); if (CBZ.cityGangAddStanding) CBZ.cityGangAddStanding(a.gid, -6); sf(6, "We will."); } else if (a.kind === "police") { sf(7, "We have saved that."); if (CBZ.cityCrime && P() && P().pos) later(20, function () { CBZ.cityCrime(12, { x: P().pos.x, z: P().pos.z, type: "extortion", instant: true }); }); } else { if (q && CBZ.cityRelShift) safe(function () { CBZ.cityRelShift(q, "threatened", 1); }, 0); sf(8, q && (q.aggr || 0.3) > 0.6 ? "Come on then." : "I have screenshots of this."); gain(-B().f * 0.01 - 1); } }
-    else if (k === "ask") sf(9, p.at && Air() ? cap(near1(p.at)) + "." : a.kind === "press" ? "More at the full hour." : "No idea. Somebody told me."); else if (a.kind === "person" && h01("rr" + id) < 0.5) sf(8, k === "joke" ? "Ha." : "Exactly."); if (q && k === "agree" && CBZ.cityRelShift) safe(function () { CBZ.cityRelShift(q, "greeted", 1); }, 0);
-    keep(); return r;
-  }
-  function near1(at) { const s = shopBy(at), n = Air().name(at.x, at.z); return s ? "by " + by(s).name + (n ? ", " + n : "") : n ? "in " + n : "out of town"; }
-  function follow(a) { const b = B(); if (b.fo[a]) { delete b.fo[a]; keep(); return false; } delete b.bl[a]; b.fo[a] = 1; const q = a.indexOf("p:") === 0 && ped(a.slice(2)); if (/^[pr]/.test(a) && h01("back" + a) < (q && CBZ.cityBond && CBZ.cityBond(q) < -0.2 ? 0.05 : 0.6)) later(9 + 12 * h01(a), function () { if (!b.fo[a]) return; note(a, "follows you", null); b.f++; keep(); }); keep(); return true; }
-  function block(a) { const b = B(); if (b.bl[a]) { delete b.bl[a]; keep(); return false; } b.bl[a] = 1; delete b.fo[a]; for (let i = b.posts.length - 1; i >= 0; i--) if (b.posts[i].a === a) b.posts.splice(i, 1); for (const p of b.posts) p.rep = p.rep.filter(function (r) { return r.a !== a; }); keep(); return true; }
+  // ================================================================ OTHER PEOPLE'S
+  /* who: "you" or a friend (net/netphone.js, on the host) */
+  function likeBy(p, who, on) { const had = p.lk.has(who); if (on == null) on = !had; if (on === had) return on; if (on) { p.lk.add(who); if (isMan(p.a) && p.a !== who) note(p.a, who, "likes it", p.id); else if (/^(?:r|p):/.test(p.a)) { if (who === "you") F.shift(p.a, 0.02); if (Math.random() < 0.22 && !p["fb" + who]) { p["fb" + who] = 1; later(8 + 20 * Math.random(), function () { if (F.awake(p.a)) gain(who, p.a); }); } } } else p.lk.del(who); if (NP()) NP().dirty(p); keep(); return on; }
+  function like(id) { const p = post(id); if (!p) return false; if (!mine() && NP()) { const on = !p.lk.has("you"); if (on) p.lk.add("you"); else p.lk.del("you"); NP().op({ k: "like", i: id, on: on ? 1 : 0 }); CHANGED++; return on; } return likeBy(p, "you"); }
+  function repost(id) { const p = post(id); if (!p) return false; const on = !p.rp.has("you"); if (!mine() && NP()) { if (on) p.rp.add("you"); else p.rp.del("you"); NP().op({ k: "rep", i: id, on: on ? 1 : 0 }); CHANGED++; return on; } if (on) repostBy(p, "you"); else p.rp.del("you"); if (NP()) NP().dirty(p); keep(); return on; }
+  function followBy(a, who, on) { const c = fansOf(a), n = NP(); if (n && /^u:/.test(a) && c.has(who) !== !!on) n.fan(a, who, on); if (on) { if (c.has(who)) return; c.add(who); if (isMan(a)) note(a, who, "follows you", null); if (/^(?:r|p):/.test(a)) { const k = who === "you" ? F.feels(a) : 0; if (Math.random() < (k < -0.2 ? 0.05 : 0.5 + k * 0.4)) later(9 + 12 * Math.random(), function () { if (c.has(who) && F.alive(a) && F.awake(a)) gain(who, a); }); } } else c.del(who); keep(); }
+  function follow(a) { const b = B(), on = !b.fo[a]; if (on) { delete b.bl[a]; b.fo[a] = 1; } else delete b.fo[a]; if (!mine() && NP()) NP().op({ k: "fo", a: a, on: on ? 1 : 0 }); else followBy(a, "you", on); keep(); return on; }
+  function block(a) { const b = B(); if (b.bl[a]) { delete b.bl[a]; keep(); return false; } b.bl[a] = 1; delete b.fo[a]; if (mine()) { lose("you", a); followBy(a, "you", false); } keep(); return true; }
   // out of the world, unless somebody was faster
-  function remove(id) { const b = B(), i = b.posts.findIndex(function (p) { return p.id === id && p.a === "you"; }); if (i < 0) return false; const p = b.posts[i], n = likes(p); b.posts.splice(i, 1); for (let k = LATER.length - 1; k >= 0; k--) if (LATER[k].tag === id) LATER.splice(k, 1); if (n > 150 || CLOCK - p.t > 60 && n > 25) later(14, function () { const q = add(resident(place()), "He has deleted it. I have not: \"" + p.x + "\"", { pull: Math.round(n * 0.7) }); if (q) note(q.a, "kept what you deleted", q.id); }); keep(); return true; }
+  function removeBy(p, who) { if (!p || p.a !== who) return false; const b = B(), i = b.posts.indexOf(p), n = p.lk.size + p.rp.size; if (i < 0) return false; b.posts.splice(i, 1); b.at.delete(p.id); const up = p.re && b.at.get(p.re); if (up) up.nr = Math.max(0, up.nr - 1); for (let k = LATER.length - 1; k >= 0; k--) if (LATER[k].tag === p.id) LATER.splice(k, 1); const k0 = p.lk.list(30).find(function (k) { return /^r:/.test(k); }); if (k0 && !p.re && (n > 60 || CLOCK - p.t > 60 && n > 14)) later(14, function () { if (add(k0, "It has been deleted. I still have it: \"" + p.x + "\"", { at: p.at })) note(who, k0, "kept what you deleted", null); }); if (NP()) NP().gone(p.id); keep(); return true; }
+  function remove(id) { const p = post(id); if (!p || p.a !== "you") return false; if (!mine() && NP()) { NP().op({ k: "del", i: id }); return true; } return removeBy(p, "you"); }
 
-  // ---- messages ----------------------------------------------------------------------
-  const WORDS = { person: [["meet", "Meet"], ["pay", "Pay $50"], ["thank", "Thank"], ["threaten", "Threaten"]], crew: [["truce", "Offer truce"], ["threaten", "Threaten"]], shop: [["open", "Ask"], ["threaten", "Threaten"]], police: [["tip", "Give tip"], ["surrender", "Surrender"]], press: [["tip", "Give tip"]], ruler: [["threaten", "Threaten"]] };
-  function talk(a) { const b = B(), t = b.dm[a] || (b.dm[a] = { l: [], n: 0 }); if (t.n) { t.n = 0; UN.dm = Object.keys(b.dm).reduce(function (s, k) { return s + (b.dm[k].n || 0); }, 0); } const A = by(a); return { a: A, l: t.l, words: (A.words || WORDS[A.kind] || []).filter(function (w) { return w[0] !== "surrender" || (g.wanted | 0) > 0; }).map(function (w) { return { id: w[0], label: w[1] }; }), blocked: !!b.bl[a] }; }
-  function dms() { const b = B(); return Object.keys(b.dm).filter(function (k) { return b.dm[k].l.length && !b.bl[k]; }).map(function (k) { const l = b.dm[k].l, q = l[l.length - 1]; return { id: k, a: by(k), x: q.x, me: !!q.m, n: b.dm[k].n || 0, t: q.t || 0 }; }).sort(function (x, y) { return y.t - x.t; }); }
-  function dmPut(a, x, m) { const b = B(), t = b.dm[a] || (b.dm[a] = { l: [], n: 0 }); t.l.push({ x: clean(x), m: m ? 1 : 0, t: CLOCK }); if (t.l.length > 12) t.l.shift(); if (!m) { t.n = (t.n || 0) + 1; UN.dm++; } const K = Object.keys(b.dm); if (K.length > 14) { const o = K.filter(function (k) { return k !== a; }).sort(function (p, q) { return ((b.dm[p].l[0] || {}).t || 0) - ((b.dm[q].l[0] || {}).t || 0); })[0]; delete b.dm[o]; } keep(); }
-  function dmIn(a, x) { if (!B().bl[a]) dmPut(a, x, false); }
-  function write(a, k) {
-    const A = by(a), q = a.indexOf("p:") === 0 ? ped(A.name) : null, p = P(), bond = q && CBZ.cityBond ? safe(function () { return CBZ.cityBond(q); }, 0) : 0, back = function (s, x) { later(s, function () { dmIn(a, x); }); }, h = h01(a + CLOCK.toFixed(0)), shift = function (w, n) { if (q && CBZ.cityRelShift) safe(function () { CBZ.cityRelShift(q, w, n); }, 0); };
-    if (A.write) { const r = A.write(k); if (!r) return false; dmPut(a, r.x, true); if (r.back) back(6, r.back); keep(); return { ok: true }; }
-    const X = { meet: "Can we meet? I am in " + (place() || "the middle of nowhere") + ".", pay: "Here is fifty. For you.", thank: "Thank you.", threaten: "I know who you are.", truce: "Let us stop this. Both of us.", open: "Are you open?", tip: "I saw something.", surrender: "I give up. I am in " + (place() || "the open") + "." }[k]; if (!X) return false;
-    if (k === "pay") { if ((g.cash || 0) < 50) return { ok: false, why: "You have not got fifty." }; if (CBZ.city && CBZ.city.spend) CBZ.city.spend(50); else g.cash -= 50; if (q) q.cash = (q.cash || 0) + 50; }
-    dmPut(a, X, true);
-    if (A.kind === "person") {
-      if (k === "meet") { const d = q && p && p.pos ? hyp(q.pos.x - p.pos.x, q.pos.z - p.pos.z) : 1e9; if (q && d < 160 && bond > -0.25 && CBZ.cityErrand && CBZ.cityErrand.fit(q) && (bond > 0.15 || h < 0.6)) { back(5, bond > 0.3 ? "For you, always. Two minutes." : "All right. But only for a minute."); later(8, function () { if (CBZ.cityErrand.fit(q)) VIS.push({ p: q, k: "guest", ph: "way", t: 0, at: { x: p.pos.x, z: p.pos.z }, a: 1, r: 1.8, pid: null }); }); } else if (h < 0.55) back(9, bond < -0.2 ? "With you? No." : line(["Who is this?", "I do not know you.", "Not today."], a)); }
-      else if (k === "pay") { shift("paid", 0.6); back(6, bond < -0.4 ? "Your money does not make it good." : line(["What is that for? But thank you.", "Do I have to do something for it?", "You have made my day."], a)); }
-      else if (k === "thank") { shift("greeted", 1); if (h < 0.7) back(7, "Do not mention it."); }
-      else { shift("threatened", 1); if (q && (q.aggr || 0.3) > 0.6) back(6, "Come and say it to my face."); else { back(8, "Please leave me alone."); if (h < 0.4) later(30, function () { const at = P() && P().pos; if (at && CBZ.cityCrime) CBZ.cityCrime(12, { x: at.x, z: at.z, type: "extortion", instant: true }); dmIn(a, "I have shown this to the police."); }); } }
-    } else if (A.kind === "crew") {
-      if (k === "truce") { const st = CBZ.cityGangStanding ? CBZ.cityGangStanding(A.gid) || 0 : 0; if (st > -35) { if (CBZ.cityGangAddStanding) CBZ.cityGangAddStanding(A.gid, 8); const G = (CBZ.cityGangs || []).find(function (z) { return z && z.id === A.gid; }); if (G) G.provoke = Math.max(0, (G.provoke || 0) - 0.4); back(7, "For now. Keep to your side."); } else back(7, "Too late for that."); }
-      else { if (CBZ.cityGangProvoke) CBZ.cityGangProvoke(A.gid, 0.5); if (CBZ.cityGangAddStanding) CBZ.cityGangAddStanding(A.gid, -8); back(6, "Good. Then we know where we stand."); }
-    } else if (A.kind === "shop") { if (k === "open") { const h2 = hour(); back(5, h2 >= 8 && h2 < 21 ? "Till nine. Come in." : "We open at eight."); } else { back(9, "We have a camera. And a brother."); gain(-2); } }
-    else if (A.kind === "police") { if (k === "surrender") { const at = p && p.pos; if (at) g.cityLastKnown = { x: at.x, z: at.z, t: CBZ.now }; back(5, "Stay there. Hands where we can see them."); } else { const c = p && p.pos && crewNear(p.pos.x, p.pos.z, 1500); back(6, c ? "About the " + c.name.replace(/^the /i, "") + "? We will send somebody." : "We will look into it."); if (c) { if (CBZ.cityGangAddStanding) CBZ.cityGangAddStanding(c.id, -5); if (h < 0.35) later(40, function () { add("g:" + c.id, "Somebody talks to the police. We will find out who."); if (CBZ.cityGangProvoke) CBZ.cityGangProvoke(c.id, 0.35); }); } } }
-    else if (A.kind === "press") { back(6, "Go on. We are listening."); }
-    else if (A.kind === "ruler") { back(9, "Who gave you this number?"); }
-    keep(); return { ok: true };
+  const UN = { feed: 0, notes: 0 };
+  // `to`: you, or a friend on whose telephone it belongs
+  function note(to, a, what, pid, x, k) { if (to !== "you") { const n = NP(); if (n && /^u:/.test(to)) n.note(to, a, what, pid, x); return; } const L0 = B().notes; for (let i = L0.length - 1; i >= 0 && i > L0.length - 7; i--) { const q = L0[i]; if (q.what === what && q.pid === pid && what !== "answered you" && CLOCK - q.t < 240) { if (q.a !== a) { q.n += 1 + (k | 0); q.a = a; } q.t = CLOCK; if (!q.u) { q.u = 1; UN.notes++; } L0.splice(i, 1); L0.push(q); CHANGED++; return; } } L0.push({ a: a, what: what, pid: pid || null, x: x || "", t: CLOCK, n: k | 0, u: 1 }); if (L0.length > 40) L0.shift(); UN.notes++; if (what === "answered you" && isMan(a) && CBZ.phoneBuzz) CBZ.phoneBuzz(); CHANGED++; }
+  // one of them writes to you alone: it is a message like any other (city/messages.js)
+  function dm(a, x, choices) { if (B().bl[a]) return; if (CBZ.messages) CBZ.messages.in({ id: a, name: by(a).name, text: x, choices: choices }); else if (CBZ.cityPhoneNotify) CBZ.cityPhoneNotify({ app: "messages", from: by(a).name, text: x }); }
+  function later(s, f, tag) { LATER.push({ at: CLOCK + s, f: f, tag: tag || null }); }
+
+  // ================================================================ WHAT THE SCREEN READS, AND THE CLOCK
+  function when(p) { const m = Math.max(0, (CLOCK - p.t) / SECS() * 60); return m < 2 ? "now" : m < 60 ? Math.round(m) + "m" : m < 1440 ? Math.round(m / 60) + "h" : "Day " + (p.d + 1); }
+  // (the real world has a country's worth of readers: by the size of who writes, president/phone.js)
+  const far = function (p) { const A = by(p.a); return A.f != null && !F.pop() ? Math.floor(A.f * (0.004 + 0.012 * h01("pull" + p.n)) * (1 - Math.exp(-(CLOCK - p.t) / 90))) : 0; };
+  function view(p) { const z = far(p), up = p.re && post(p.re); return { id: p.id, a: by(p.a), x: p.x, when: when(p), likes: p.lk.size + z, like: p.lk.has("you"), reps: p.rp.size + Math.floor(z * 0.14), rep: p.rp.has("you"), views: p.vw + z * 14, answers: p.nr, pic: p.pic, re: p.re, to: up ? by(up.a) : null, mine: p.a === "you", kind: p.kind }; }
+  function feed(tab) {
+    const b = B(), t = place(), o = [], via = {}; for (let i = b.posts.length - 1; i >= 0; i--) { const p = b.posts[i]; if (b.bl[p.a]) continue; if (tab === "following") { let r = null; if (!(b.fo[p.a] || p.a === "you")) { for (const k in b.fo) if (p.rp.has(k)) { r = k; break; } if (!r) continue; via[p.id] = r; } if (p.re && !b.fo[p.a]) continue; o.push(p); } else if (!p.re) o.push(p); }
+    if (tab !== "following") { const s = new Map(); for (const p of o) s.set(p, p.t + (p.a === "you" ? 90 : 0) + (isMan(p.a) ? 120 : 0) + (b.fo[p.a] ? 150 : 0) + (t && p.town === t ? 60 : 0) + Math.min(240, Math.log2(1 + p.lk.size + 2 * p.rp.size) * 26)); o.sort(function (x, y) { return s.get(y) - s.get(x); }); }
+    return o.slice(0, 40).map(function (p) { const v = view(p); if (via[p.id]) v.via = by(via[p.id]); return v; });
   }
+  // the post, what it answers, and what is under it: whom you know first, then what most like
+  function thread(id) { const p = post(id); if (!p) return null; const b = B(), v = view(p), up = []; let q = p; while (q.re && (q = b.at.get(q.re)) && up.length < 6) up.unshift(view(q)); v.up = up; v.under = b.posts.filter(function (z) { return z.re === id && !b.bl[z.a]; }).sort(function (x, y) { return (isMan(y.a) - isMan(x.a)) * 1e6 + (y.lk.size - x.lk.size) * 8 + (x.t - y.t) * 0.02; }).slice(0, 40).map(function (z) { const w = view(z), n = b.posts.find(function (k) { return k.re === z.id && (k.a === p.a || k.a === "you"); }); if (n) w.next = view(n); return w; }); return v; }
+  function account(id) { const a = by(id), b = B(), me = id === "you"; return { a: a, bio: a.bio || "", town: a.town || "", followers: count(id), following: following(id).length, follows: !!b.fo[id], back: !me && fansOf("you").has(id), blocked: !!b.bl[id], alive: F.alive(id), posts: b.posts.filter(function (p) { return p.a === id; }).slice().reverse().map(view) }; }
+  // the names behind a number
+  function people(what, id) { let L0 = []; const hs = OWN && NP() && (what === "likes" || what === "reposts" || isMan(id) && id !== "you") ? NP().who(what, id) || [] : null; if (hs) L0 = hs; else if (what === "likes" || what === "reposts") { const p = post(id); if (p) L0 = (what === "likes" ? p.lk : p.rp).list(80); } else if (what === "fans") { const c = B().fans.get(id); L0 = (c ? c.list(80) : []).concat(isMan(id) ? [] : F.fans(id).slice(0, 80)).slice(0, 80); } else if (what === "following") L0 = following(id).slice(0, 80); const b = B(); return L0.map(function (k) { return { a: by(k), follows: !!b.fo[k], back: fansOf("you").has(k) }; }); }
+  const find = function (t) { const b = B(); return F.find(t, place(), 24).concat(friends().filter(function (k) { return by(k).name.toLowerCase().indexOf(String(t).toLowerCase()) >= 0; })).map(function (k) { return { a: by(k), follows: !!b.fo[k], back: fansOf("you").has(k) }; }); }, friends = function () { const N = CBZ.net, T = CBZ.netNation; return N && N.active && T ? Array.from(N.players.keys()).filter(function (k) { const q = N.players.get(k); return q && !q.bot; }).map(function (k) { return "u:" + T.tag(k); }) : []; };
+  const last = function (a) { const L0 = B().posts; for (let i = L0.length - 1; i >= 0; i--) if (L0[i].a === a && !L0[i].re) return L0[i].x; return null; };
 
-  /* ========================================================================
-     7. WHAT THE SCREEN READS, AND THE CLOCK
-     ======================================================================== */
-  function view(p) { return { id: p.id, a: by(p.a), x: p.x, age: CLOCK - p.t, old: !!p.old, day: p.day, likes: likes(p), like: p.like, answers: answers(p), shares: shares(p), pic: p.pic, rep: p.rep.map(function (r) { return { a: by(r.a), x: r.x, age: CLOCK - r.t }; }), more: answers(p) - p.rep.length, mine: p.a === "you", kind: p.kind }; }
-  function feed(tab) { const b = B(); let l = b.posts.slice().reverse(); if (tab === "following") l = l.filter(function (p) { return b.fo[p.a] || p.a === "you"; }); return l.slice(0, 30).map(view); }
-  function account(id) { const a = by(id), b = B(); return { a: a, followers: id === "you" ? Math.round(b.f) : (a.f || 0) + (b.fo[id] ? 1 : 0), following: id === "you" ? Object.keys(b.fo).length : 12 + h32(id) % 300, follows: !!b.fo[id], blocked: !!b.bl[id], posts: b.posts.filter(function (p) { return p.a === id; }).slice().reverse().map(view) }; }
-  let hooked = false, heard = false, cityOn = false, acc = 0;
-  function hook() { if (!heard && N() && N().on) { heard = true; N().on(told); } if (!cityOn && CBZ.onCityEvent) { cityOn = true; CBZ.onCityEvent(function (t, d) { safe(function () { onCity(String(t || ""), d); }, 0); }); } const p = CBZ.presidency; if (!hooked && p && p.on) { hooked = true; safe(function () { p.on("*", function (d, evt) { safe(function () { onBus(String(evt || ""), d); }, 0); }); }, 0); } }
+  let acc = 0, Told = null, sv = 0;
   function tick(dt) {
-    dt = Math.min(0.25, Math.max(0, dt || 0)); CLOCK += dt; acc += dt; if (acc < 0.25) return; const d = acc; acc = 0; hook();
-    if (g.mode !== "city" || g.state !== "playing") return; B(); safe(counted, 0);
+    dt = Math.min(0.25, Math.max(0, dt || 0)); CLOCK += dt; acc += dt; if (acc < 0.25) return; const d = acc; acc = 0; if (Told) Told.hook(); if (g.mode !== "city" || g.state !== "playing") return; B(); if (Told) safe(Told.tick, 0);
     for (let i = 0; i < LATER.length; i++) if (CLOCK >= LATER[i].at) { const f = LATER[i].f; LATER.splice(i--, 1); safe(f, 0); }
-    if (VIS.length) tendVisitors(d); tendLive(d);
+    if (mine()) { crowd(d); lives(d); F.index(0.4); if (VIS.length) tendVisitors(d); } tendLive(d); if (dirtyAt && (sv += d) > 5) { sv = 0; save(); }
   }
   if (CBZ.onAlways) CBZ.onAlways(50.5, tick);
+  // (whoever saves the world has the book as it is this second)
+  function wrap() { const w0 = CBZ.cityWorldCommit; if (typeof w0 !== "function" || w0._holler) return; const w = function () { if (BOOK && W0 === g.cityWorld && dirtyAt) safe(save, 0); return w0.apply(this, arguments); }; for (const k in w0) w[k] = w0[k]; w._holler = true; CBZ.cityWorldCommit = w; } wrap();
 
   CBZ.holler = {
-    feed: feed, thread: function (id) { const p = post(id); return p ? view(p) : null; }, account: account, by: by, face: face, you: function () { const b = B(); return { a: by("you"), followers: Math.round(b.f), following: Object.keys(b.fo).length, ruler: ruler() }; },
-    like: like, reply: reply, replies: replies, follow: follow, block: block, remove: remove, compose: compose, kinds: kinds, choose: choose, aim: aim, rewrite: rewrite, picture: picture, send: send,
-    live: function () { return { on: LIVE.on, t: LIVE.t, v: Math.max(1, Math.round(LIVE.v)), says: LIVE.says.map(function (q) { return { a: by(q.a), x: q.x }; }) }; }, goLive: goLive, stopLive: stopLive,
-    dms: dms, talk: talk, write: write, notices: function () { return B().notes.slice().reverse().map(function (n) { return { a: n.a ? by(n.a) : null, what: n.what, pid: n.pid, x: n.x, n: n.n, age: CLOCK - n.t }; }); },
-    unread: function () { return { feed: UN.feed, notes: UN.notes, dm: UN.dm, total: UN.notes + UN.dm }; }, seen: function (k) { if (k in UN && k !== "dm") UN[k] = 0; }, add: add, dm: dmIn, kind: function (id, def) { KIND[id] = def; }, changed: function () { return CHANGED; }, age: function (t) { const a = CLOCK - (t || 0); return a < 0 ? 1e6 : a; },
-    audit: function () { const b = B(); return { posts: b.posts.length, followers: Math.round(b.f), later: LATER.length, visitors: VIS.map(function (v) { return v.k + ":" + v.ph; }), live: LIVE.on, notes: b.notes.length, dm: Object.keys(b.dm).length, hooked: hooked, heard: heard, deeds: DEEDS.map(function (d) { return { k: d.k, town: d.town, saw: d.saw.length, named: !!d.y, wore: d.D.w, told: d.post ? d.post.x : null }; }) }; }, deed: deed, suspect: suspect,
-    _tick: tick, _told: told, _kindOf: kindOf,
+    feed: feed, thread: thread, account: account, people: people, find: find, friends: friends, by: by, face: F.face, you: function () { return { a: by("you"), followers: count("you"), following: Object.keys(B().fo).length, ruler: ruler() }; },
+    write: write, preview: preview, picture: function (cv) { PIC = cv || null; CHANGED++; }, pic: function () { return PIC; }, like: like, repost: repost, follow: follow, block: block, remove: remove, last: last,
+    live: function () { return { on: LIVE.on, t: LIVE.t, v: LIVE.who.size, says: LIVE.says.map(function (q) { return { a: by(q.a), x: q.x }; }) }; }, goLive: goLive, stopLive: stopLive, liveSaid: function (a, x) { if (!LIVE.on || !x) return; if (!LIVE.who.has(a)) { LIVE.who.add(a); LIVE.seen++; } LIVE.says.push({ a: a, x: x, t: CLOCK }); if (LIVE.says.length > 7) LIVE.says.shift(); CHANGED++; },
+    notices: function () { return B().notes.slice().reverse().map(function (n) { return { a: n.a ? by(n.a) : null, what: n.what, pid: n.pid, x: n.x, n: n.n, when: when(Object.assign({ d: day() }, n)) }; }); },
+    unread: function () { return { feed: UN.feed, notes: UN.notes, total: UN.notes }; }, seen: function (k) { if (k in UN) UN[k] = 0; if (k === "notes") for (const n of B().notes) n.u = 0; }, add: add, dm: dm, kind: function (id, def) { KIND[id] = def; }, changed: function () { return CHANGED; },
+    audit: function () { const b = B(); return { posts: b.posts.length, followers: count("you"), later: LATER.length, push: PUSH.length, visitors: VIS.map(function (v) { return v.k + ":" + v.ph; }), live: LIVE.on, notes: b.notes.length, reads: b.posts.reduce(function (s, p) { return s + p.vw; }, 0), likes: b.posts.reduce(function (s, p) { return s + p.lk.size; }, 0) }; },
+    deed: function (k, at, o) { return Told ? Told.deed(k, at, o) : null; }, suspect: function (at) { return Told ? Told.suspect(at) : null; }, _tick: tick, _order: order, _want: function (x) { const t = TK() ? TK().norm(x) : " " + String(x).toLowerCase() + " ", w = /\?$/.test(x) && !/\b(?:will|would|can|could|shall|let)\b/.test(t) ? null : WANT.find(function (q) { return q[1].test(t); }); return w ? w[2] : null; },
+    // for holler_told.js and net/netphone.js
+    _: { B: B, visit: visit, visiting: function () { return !!OWN; }, pack: pack, unpack: unpack, post: post, put: put, row: row, means: means, Crowd: Crowd, later: later, note: note, count: count, fansOf: fansOf, gain: gain, lose: lose, comes: comes, own: own, likeBy: likeBy, repostBy: repostBy, followBy: followBy, removeBy: removeBy, crewNear: crewNear, fit: fit, isMan: isMan, clock: function () { return CLOCK; }, told: function (t) { Told = t; }, bump: function () { CHANGED++; }, keep: keep, save: save, day: day, hour: hour, secs: SECS, clean: clean, UN: UN },
   };
 })();

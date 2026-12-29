@@ -215,7 +215,11 @@
     if (app === "news") {
       // the City Desk's news is NEWS ONE's (city/newsroom.js); tv:false opts out
       if (payload.tv !== false && CBZ.news && CBZ.news.wire) { try { CBZ.news.wire(text, from); } catch (e) {} }
-    } else if (from) addRecent(from, text);
+    } else if (from) {
+      // whoever writes to you writes into his thread (city/messages.js)
+      if (CBZ.messages && g.mode === "city") CBZ.messages.in({ id: payload.id, name: from, text: text, choices: payload.choices });
+      else addRecent(from, text);
+    }
     return item;
   };
   CBZ.cityPhoneNews = notices;
@@ -261,7 +265,7 @@
      CALLS
      ======================================================================== */
   function contacts() {
-    const out = [{ id: POLICE, name: "Police", kind: "service" }, ...(CBZ.netMeet?.contacts() || [])];
+    const out = [{ id: POLICE, name: "Police", kind: "service" }, ...(CBZ.netPhone?.contacts() || []), ...(CBZ.netMeet?.contacts() || [])];
     if (CBZ.jailVisits) {
       const facilities = new Set(inmates().map(facilityName));
       for (const name of facilities) out.push({ id: "facility:" + name, name, kind: "service" });
@@ -684,7 +688,7 @@
   function publicConv() {
     if (!CONV) return null;
     return {
-      id: CONV.id, dialing: !!CONV.dialing && CONV.state === "talk", name: CONV.name, role: CONV.role, line: CONV.line, incoming: !!CONV.incoming, state: CONV.state,
+      id: CONV.id, open: !!CONV.open, live: !!CONV.live, dialing: !!CONV.dialing && CONV.state === "talk", name: CONV.name, role: CONV.role, line: CONV.line, incoming: !!CONV.incoming, state: CONV.state,
       reply: CONV.reply || "", since: CLOCK - CONV.t0,
       choices: CONV.state === "talk" ? CONV.choices.map(function (c) { return { id: c.id, label: c.label }; }) : [],
     };
@@ -734,6 +738,7 @@
   // bookings still use their own verbs and never appear as dinner guests.
   function canInvite(id) {
     if (id.startsWith("peer:")) return !!CBZ.netMeet?.has(id);
+    if (/^[rp]:/.test(id)) return !!CBZ.folks?.awake(id);
     return id.startsWith("pw:") || isStaff(id) || /^(crowd|reporter|rival|assistant|gun:fitch)$|^(sen|gov|biz|leader|gang|met|staff|land|opp):/.test(id);
   }
   function offerMeeting(c, id) {
@@ -763,9 +768,41 @@
     choices.splice(urgent ? choices.length : at+1,0,...add);
     c.choices = choices;
   }
+  const OPEN_SECS = 35;
+  // he has picked up
+  function connect(id, line) {
+    if (!CONV || CONV.state !== "talk" || CONV.id !== id) return false;
+    CONV.dialing = false; CONV.pick = 0; CONV.t0 = CLOCK; CONV.line = clean(line || "");
+    if (CONV.open) CONV.idleEnd = CLOCK + OPEN_SECS;
+    if (CONV.line) speak(CONV.line);
+    return true;
+  }
+  // the other end is gone. why: what is on the glass for a moment
+  function cut(id, why) {
+    if (RINGING && RINGING.id === id) { const r = RINGING; RINGING = null; lastRingEnd = CLOCK; logEntry("missed", r, ""); return; }
+    for (let i = QUEUE.length - 1; i >= 0; i--) if (QUEUE[i].id === id) QUEUE.splice(i, 1);
+    if (!CONV || CONV.id !== id || CONV.state !== "talk") return;
+    CONV.onDrop = null; CONV.choices = []; CONV.dialing = false; CONV.reply = clean(why || ""); CONV.line = ""; CONV.state = "done"; CONV.endAt = CLOCK + (why ? END_HOLD : 0.4);
+  }
+  /* SOMEBODY OF THE TOWN. He picks up when he is awake and has a hand free, and says hello as he would (city/talk.js) */
+  function dialPerson(id, who) {
+    const F = CBZ.folks, a = F.of(id), name = (who && who.name) || a.name, role = a.bio || "", u = Math.random();
+    logEntry("out", { id, name, role });
+    if (!F.alive(id)) return startConv({ id, name, role, line: "This number is no longer in service.", unanswered: true });
+    const n = F.now(id), will = F.awake(id) && F.feels(id) > -0.6 && !(F.ped(id) && (F.ped(id).restraint || F.ped(id).state === "flee")) && u > (n.what === "work" ? 0.18 : 0.06);
+    return startConv({ id, name, role, line: "", open: true, dialing: true, pick: CLOCK + (will ? 1.4 + 2.2 * u : -1) });
+  }
+  function dialPlayer(id, who) {
+    const N = CBZ.netPhone, name = (who && who.name) || (CBZ.folks ? CBZ.folks.of(id).name : id.slice(2));
+    logEntry("out", { id, name });
+    if (!N || !N.on() || !N.call(id.slice(2))) return startConv({ id, name, line: "No answer.", unanswered: true });
+    return startConv({ id, name, line: "", live: true, dialing: true, onDrop: N.hang });
+  }
   function startConv(o) {
     CONV = { id: o.id, name: clean(o.name), role: clean(o.role || ""), line: clean(o.line), choices: o.choices || [], incoming: !!o.incoming,
-      state: "talk", t0: CLOCK, reply: "", onDrop: o.onDrop || null, matter: !!o.matter };
+      state: "talk", t0: CLOCK, reply: "", onDrop: o.onDrop || null, matter: !!o.matter, open: !!o.open, live: !!o.live, dialing: !!o.dialing, pick: o.pick || 0 };
+    // AN OPEN LINE: somebody of the town, or a friend. Nothing stands on the glass, he says what he wants (city/sayline.js, or his own voice)
+    if (o.open || o.live) { if (o.open && !o.dialing) CONV.idleEnd = CLOCK + OPEN_SECS; if (CONV.line) speak(CONV.line); return publicConv(); }
     // Decorate only the first menu. A target picker, a price or a war
     // confirmation is a separate question. Keep the original for callbacks.
     CONV.callbackChoices = CONV.choices;
@@ -841,6 +878,12 @@
     if (id === POLICE) return dialPolice();
     if (CONV && CONV.state === "talk") return publicConv();
     if (!id) return null;
+    if (/^u:/.test(id)) return dialPlayer(id, who);
+    if (/^[rp]:/.test(id) && CBZ.folks) {
+      const m = CBZ.folks.ped(id);                    // (one of yours answers as one of yours)
+      if (!(m && m.gang === "player" && CBZ.gangChat && CBZ.gangChat.man(CBZ.gangChat.number(m)))) return dialPerson(id, who);
+      id = CBZ.gangChat.number(m);
+    }
     const c = contactById(id) || (who && who.alt ? contactById(who.alt) : null);
     if (id.startsWith("peer:") && !c) return null;
     const name = (who && who.name) || (c && c.name), role = (who && who.role) || (c && c.role) || "";
@@ -926,6 +969,7 @@
     try { r = ch.run ? ch.run() : { ok: true }; } catch (e) { r = { ok: false, why: "The line went dead." }; }
     if (ch.id === "mv-threaten" && r && r.pending) rememberThreat(CBZ.frontier.realm.id(+CONV.id.slice(5)));
     const line = clean(said(r));
+    if (CONV && (CONV.open || CONV.live)) { CONV.choices = []; CONV.reply = line; if (CONV.open) CONV.idleEnd = CLOCK + OPEN_SECS; if (r && r.pending && r.choices) { CONV.choices = CONV.callbackChoices = r.choices; CONV.line = line; } if (line) speak(line); return { ok: !!(r && r.ok), line: line, result: r, pending: true }; }
     // he said "Sir?": the line stays open on the same question
     // (and a man who wants something first puts two new answers under it)
     if (r && r.pending) { CONV.idleEnd = 0; CONV.reply = line; if (r.choices) { CONV.choices = CONV.callbackChoices = r.choices; CONV.line = line; } speak(line); return { ok: false, line: line, result: r, pending: true }; }
@@ -935,7 +979,7 @@
     return { ok: !!(r && r.ok), line: line, result: r };
   }
   // he answers something that was not on the list (city/sayline.js): the line stays open, and his question may have answers of its own
-  function reply(line, choices) { if (!CONV || CONV.state !== "talk") return false; line = clean(line); CONV.reply = line; CONV.idleEnd = 0; if (choices) { CONV.line = line; CONV.choices = CONV.callbackChoices = choices; } speak(line); return true; }
+  function reply(line, choices) { if (!CONV || CONV.state !== "talk") return false; line = clean(line); CONV.reply = line; CONV.idleEnd = CONV.open ? CLOCK + OPEN_SECS : 0; if (choices) { CONV.line = line; CONV.choices = CONV.callbackChoices = choices; } speak(line); return true; }
   // hanging up before you answered him: what he wanted still stands
   function hangup() {
     if (!CONV) return false;
@@ -962,11 +1006,11 @@
     if (RINGING && RINGING.key === key) return RINGING;
     for (let i = 0; i < QUEUE.length; i++) if (QUEUE[i].key === key) return QUEUE[i];
     const r = { key: key, id: def.id || ("in:" + key), alt: def.alt || null, name: clean(def.name), role: clean(def.role || ""), line: clean(def.line),
-      voicemail: clean(def.voicemail || ""), choices: def.choices || [], onMissed: def.onMissed || null, born: CLOCK };
-    QUEUE.push(r);
+      voicemail: clean(def.voicemail || ""), choices: def.choices || [], onMissed: def.onMissed || null, live: !!def.live, onAnswer: def.onAnswer || null, onDrop: def.onDrop || null, born: CLOCK };
+    if (r.live) QUEUE.unshift(r); else QUEUE.push(r);       // (a friend is ringing now, whoever else wants something)
     return r;
   }
-  function ringing() { return RINGING ? { name: RINGING.name, role: RINGING.role, since: CLOCK - RINGING.t } : null; }
+  function ringing() { return RINGING ? { id: RINGING.id, name: RINGING.name, role: RINGING.role, since: CLOCK - RINGING.t } : null; }
   function answer() {
     if (!RINGING) return null;
     const r = RINGING;
@@ -974,6 +1018,7 @@
     delete PENDING[r.id];
     returned(r.id);
     logEntry("in", r);
+    if (r.live) return r.onAnswer && r.onAnswer() === false ? null : startConv({ id: r.id, name: r.name, role: r.role, line: "", live: true, incoming: true, onDrop: r.onDrop });
     return startConv({ id: r.id, alt: r.alt, name: r.name, role: r.role, line: r.line, choices: r.choices, incoming: true, onDrop: r.onMissed, matter: true });
   }
   // declined, or it rang out: a missed call, his line to read, his matter kept
@@ -989,7 +1034,7 @@
   function missed(r) {
     if (!r || !r.name) return null;
     keepPending(r.id, r.line, r.choices);
-    return logEntry("missed", r, r.voicemail || voicemail(r.line));
+    return logEntry("missed", r, r.live ? "" : r.voicemail || voicemail(r.line));
   }
 
   // ---- who calls you, and when ----
@@ -1147,6 +1192,10 @@
     dt = Math.min(0.25, Math.max(0, dt || 0));
     CLOCK += dt;
     if (CONV?.id === POLICE && CONV.state === "talk") checkPolice();
+    if (CONV && CONV.open && CONV.dialing) {
+      if (CONV.pick > 0 && CLOCK >= CONV.pick) { const F = CBZ.folks, T = CBZ.talk, r = T && T.answer(CONV.id, "hello", { via: "call", me: "you", mem: {} }); if (F && !F.awake(CONV.id)) cut(CONV.id, "No answer."); else connect(CONV.id, r && r.x || "Yes?"); }
+      else if (!(CONV.pick > 0) && CLOCK - CONV.t0 > 9) cut(CONV.id, "No answer.");
+    }
     // A greeting without business used to end by itself. Leave a moment to
     // respond, then free the line even if the player put the phone away.
     if (CONV && CONV.state === "talk" && CONV.idleEnd && CLOCK >= CONV.idleEnd) hangup();
@@ -1160,7 +1209,7 @@
       return !!r && STAFF.some(function (s) { return s.id === r.id; }) && !staffPerson(r.id); };
     if (gone(RINGING)) { RINGING = null; lastRingEnd = CLOCK; }
     while (QUEUE.length && gone(QUEUE[0])) QUEUE.shift();
-    if (!RINGING && QUEUE.length && !(CONV && CONV.state === "talk") && CLOCK - lastRingEnd > RING_GAP) {
+    if (!RINGING && QUEUE.length && !(CONV && CONV.state === "talk") && (QUEUE[0].live || CLOCK - lastRingEnd > RING_GAP)) {
       RINGING = QUEUE.shift(); RINGING.t = CLOCK;
     }
     // the news badge: stories NEWS ONE pushed since the app was last read
@@ -2310,9 +2359,9 @@
     pending: function (id) { const p = pendingFor(id); return p ? { line: p.line, choices: p.choices.map(function (c) { return c.label; }) } : null; },
     recents: function () { return LOG.filter(function (e) { return e.dir === "missed" || e.dir === "text"; }).reverse().map(function (e) { return { name: e.name, text: e.text, kind: e.dir }; }); },
     contacts: contacts, canInvite, inmates, visitInmate, jailTargets, orderArrest,
-    call: call, callPolice: dialPolice, choose: choose, hangup: hangup, conv: publicConv, reply: reply,
+    call: call, callPolice: dialPolice, choose: choose, hangup: hangup, conv: publicConv, reply: reply, connect: connect, cut: cut, script: script, threat: phoneThreat,
     ring: ring, ringing: ringing, answer: answer, decline: decline,
-    unread: function () { const H = CBZ.holler, h = H ? H.unread().total : 0; return { news: UNREAD.news, calls: UNREAD.calls + (CBZ.gangChat ? CBZ.gangChat.unread() : 0), social: h, total: UNREAD.news + UNREAD.calls + h + (RINGING ? 1 : 0) }; },
+    unread: function () { const H = CBZ.holler, h = H ? H.unread().total : 0; const m = (CBZ.messages ? CBZ.messages.unread() : 0) + (CBZ.gangChat ? CBZ.gangChat.unread() : 0); return { news: UNREAD.news, calls: UNREAD.calls, messages: m, social: h, total: UNREAD.news + UNREAD.calls + m + h + (RINGING ? 1 : 0) }; },
     // the country, for whoever posts about it (city/holler.js)
     land: { us: us, isPresident: isPresident, playerName: playerName, leaderOf: leaderOf, shortName: shortName, foreignCountries: foreignCountries, enemy: enemy, dissentStage: dissentStage, gangs: gangs,
       canWar: function () { const w = W(); try { return w && w.canWar ? w.canWar() : null; } catch (e) { return null; } }, decree: decree },

@@ -57,6 +57,8 @@
     return NEAR;
   }
   function rows() { near(); return W() ? ROWS : []; }
+  // every country there is, for what he names in his own words; the near ones first
+  function all() { const w = W(); if (!w) return []; near(); return ROWS.concat(w.S.c.filter(function (o) { return o.alive && o.id !== w.me && NEAR.indexOf(o.id) < 0; }).map(function (o) { return { id: "c:" + o.key, i: o.id, name: o.short }; })); }
 
   // ============================================================ ON THE LINE
   // a paper in half a line: what we give, for what we get
@@ -293,6 +295,12 @@
     return { id: id, kind: "ruler", cid: o.key, get name() { const q = at(i); return q ? q.leader.name : o.leader.name; }, handle: "@" + o.short.toLowerCase().replace(/[^a-z]/g, "") + "gov", col: o.color, mark: o.short.charAt(0), town: "",
       f: 20000 + Math.round(o.pop * 9000), get bio() { const q = at(i); return ((q || o).leader.title || "Leader") + ", " + o.name + "."; },
       words: [["ask", "What do you need?"], ["warn", "Threaten"]],
+      // what he is written that one government can do to another is done, or he says why not
+      hear: function (x) {
+        const Ho = CBZ.holler, q = W(), k = Ho && Ho._want ? Ho._want(x) : null; if (!k || !q) return null; const no = may(k, q.me, i);
+        if (no) return no === "have" ? "We have a trade agreement. Read it." : k === "peace" ? "We are not at war. I would like it to stay so." : k === "ally" ? (q.c.allies.indexOf(i) >= 0 ? "We are allies already." : "Let us begin with something smaller.") : q.c.war.indexOf(i) >= 0 ? "Not while your soldiers shoot at mine." : "You and I are allies. Think again.";
+        const r = decree(k, q.me, i); return !r ? null : k === "war" && !r.ok ? "Words. Your army has not moved." : r.line;
+      },
       write: function (k) {
         const q = W(), t = q && q.S.c[i]; if (!t || !t.alive) return null;
         if (k === "warn") { const r = decree("threaten", q.me, i); return { x: "I would think again.", back: r ? r.line : "" }; }
@@ -302,11 +310,13 @@
   }
   let PLACES = [];
   CBZ.presLand = {
+    // the country these people live in: what is taken of their wages, whether they are for him, whom he fights
+    facts: function () { const w = W(); if (!w) return null; const c = w.c, foe = c.war.length ? w.S.c[c.war[0]] : null; return { name: c.short, ruler: { name: c.leader.name, you: true }, tax: Math.round(c.tax), like: c.approval, foe: foe ? foe.short : null, foeId: foe ? "c:" + foe.key : null }; },
     get places() { const w = W(); if (w && PLACES.length !== w.S.c.length) PLACES = w.S.c.map(function (o) { return [o.name]; }); return PLACES; },
     townId: function (i) { const o = at(i); return o ? o.key : ""; }, townHere: function () { return -1; }, account: account,
     realm: { index: byKey, id: function (i) { const o = at(i); return o ? o.key : ""; }, short: function (i) { const o = at(i); return o ? o.short : ""; }, name: function (i) { const o = at(i); return o ? o.name : ""; },
       ruler: function (i) { const o = at(i), w = W(); return o ? { name: o.leader.name, you: !!w && i === w.me } : null; } },
-    moves: { mine: function () { const w = W(); return w ? w.me : -1; }, list: rows, may: may, act: decree },
+    moves: { mine: function () { const w = W(); return w ? w.me : -1; }, list: all, may: may, act: decree },
   };
   // what he can say to everybody besides: each is a post the model hears
   function statements() {
@@ -315,7 +325,7 @@
     [["calm", "Call for calm"], ["blame", "Blame"], ["promise", "Promise"], ["deny", "Deny"], ["victory", "Claim victory"], ["enemies", "Attack press"]].forEach(function (q) {
       const v = q[0], aimed = v === "blame";
       Ho.kind("pw-" + v, { label: q[1], rule: 2, can: function () { return !!opt(v); },
-        to: aimed ? rows : null,
+        to: aimed ? all : null,
         text: function (t) { const w = W(); return w ? [H().voice(w.S, v, aimed && t ? t.i : null)] : [""]; },
         act: function (t) { const o = opt(v), a = o ? Object.assign({}, o.act) : null; if (!a) return { ok: false, why: "Not today." }; if (aimed && t) a.t = t.i; const r = submit(a); return r && (r.ok || r.queued) ? { ok: true, line: aimed ? "Look at your own books." : null } : { ok: false, why: PP().why(r) || "It did not go out." }; } });
     });
