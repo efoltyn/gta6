@@ -410,7 +410,7 @@
   CBZ.fitoutPlan("flat", function (B) {
     const info = B.info;
     if (!info || info.floor !== B.k || !info.floors || B.k === 0 ||
-        info.vacant || info.zones || !CBZ.resPlan || !CBZ.fitoutUnitPlan) return singleFlat(B);
+        info.zones || !CBZ.resPlan || !CBZ.fitoutUnitPlan) return singleFlat(B);
     if (!info.plan) {
       // Four larger units limit per-visit work and leave the same layout
       // on phones and desktops. Keep stair and lift access in resPlan.

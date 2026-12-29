@@ -68,7 +68,7 @@
     const b = lot && lot.building, my = b && CBZ.cityHomeDoor ? CBZ.cityHomeDoor.unit(lot) : null, S = my && CBZ.fitoutSiteOf ? CBZ.fitoutSiteOf(b) : null, fl = S && S.floors ? S.floors[my.floor] : null, L = (fl && fl.info && fl.info.units) || [];
     let best = null, bd = 9; for (const U of L) {
       if (!U || U.id === my.id || U.home || U.hotel || !U.door) continue; const d = Math.hypot(U.door.x - my.door.x, U.door.z - my.door.z); if (d >= bd) continue;
-      const T = CBZ.fitoutTenancy ? CBZ.fitoutTenancy(b.ox || 0, b.oz || 0, U) : null; if (T && !T.vacant) { bd = d; best = U; }
+      const T = CBZ.fitoutTenancy ? CBZ.fitoutTenancy(b.ox || 0, b.oz || 0, U) : null; if (T) { bd = d; best = U; }
     }
     if (best) flats.set(lot, { U: best, id: best.id, rec: null, M: null }); return best;
   }

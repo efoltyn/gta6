@@ -439,7 +439,7 @@
     if (f.shop) return shopLit(f.l) !== false;
     if (f.sw != null && left_(f, CBZ.player && CBZ.player.pos) != null) return f.sw;
     if (f.l && CBZ.nightSight && !CBZ.nightSight.powered(f.l)) return false;
-    if (f.t.vacant || CBZ.cityNeighbours && CBZ.cityNeighbours.gone(f.id)) return false;
+    if (CBZ.cityNeighbours && CBZ.cityNeighbours.gone(f.id)) return false;
     const k = key(f.t.x, f.t.z);
     const LP = getLitPeds();
     for (let i = 0; i < LP.length; i++) { const a = LP[i]; if (inFlat(f, a.pos, 0)) { const q = seats.get(k); if (q) q.came = true; return true; } }

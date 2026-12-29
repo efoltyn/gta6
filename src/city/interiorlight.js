@@ -47,9 +47,11 @@
                 dormer's painted pane; the fit-out leaves it standing) }
         Returns a small handle (or null if capped) — currently informational.
      CBZ.cityInteriorGlowReset()  — drop all layers (new run / island rebuild).
-     CBZ.cityInteriorBreak(win, parent) — a window's glass broke: its panel
-        comes out of the hole and a dark room box goes in behind it (see
-        "A BROKEN WINDOW" below). CBZ.cityInteriorMend([win]) undoes it.
+     CBZ.cityInteriorBreak(win, parent, at) — a window's glass broke. Where the
+        fit-out has a room behind it the painting stays in the hole until that
+        room is whole (cityInteriorPane), else it comes out and a dark room box
+        goes in (see "A BROKEN WINDOW" below). at: the pane's middle.
+        CBZ.cityInteriorMend([win]) undoes it.
 
    It COMPLEMENTS buildings.js's pane tint (cityGlassNight): theirs is the
    GLASS, ours is the ROOM seen through it. We read CBZ.nightAmount on the same
@@ -680,10 +682,18 @@
      Every room is one instance of one unit box: a city of broken windows is
      one draw call. A window that breaks next to an open room widens it.
 
-     The fit-out hides rooms with the panels (HideBox) so the real storey is
-     what you see when you are close; a blast's ClearBox takes them with the
-     wall; CBZ.cityInteriorMend() (buildings.js's re-glaze) puts every panel
-     back and drops every room. */
+     THAT BOX IS FOR HOUSES NOBODY FITTED OUT. OWNER: "I break a window and jump
+     into a apt unit in frontier and it's super bare weird glitchy looking."
+     It stood in the hole of a flat too, three brown walls and nothing in them,
+     for as long as one was outside: upstairs that was always, a storey was
+     only ever furnished for somebody who was in the house. Now the fit-out is
+     asked first (CBZ.fitoutPane): it makes the storey a broken window looks
+     into, and until that is whole the painting stays where it was, a room of
+     the same size with its things in it. Then the painting of that one window
+     goes, and what is behind it is what one climbs into.
+
+     A blast's ClearBox takes the rooms with the wall; CBZ.cityInteriorMend()
+     (buildings.js's re-glaze) puts every panel back and drops every room. */
   var ROOM_MAX = 1024, ROOM_DEPTH = 3.2, ROOM_SIDE = 1.0;
   var roomGeo = null, roomMat = null, roomIM = null;
   var rooms = [];                 // live: {nx, nz, fixed, u0, u1, y0, y1, idx, hidden}
@@ -823,13 +833,43 @@
     });
     return n;
   }
+  // the painting(s) a pane looks into: its middle `p` lies in their rectangle (whichever way the house is turned)
+  function behind(p, fn) {
+    if (!built) return;
+    eachPanelIn(p.x - 5, p.x + 5, p.z - 5, p.z + 5, function (k, im, i) {
+      var id = k + ":" + i, e = BROKEN[id] || HIDDEN[id] || null, a = e || im.instanceMatrix.array, o = e ? 0 : i * 16;
+      var dx = p.x - a[o + 12], dy = p.y - a[o + 13], dz = p.z - a[o + 14];
+      var ww = a[o] * a[o] + a[o + 2] * a[o + 2], hh = a[o + 5] * a[o + 5], nn = Math.hypot(a[o + 8], a[o + 10]); if (!(ww > 0 && hh > 0 && nn > 0)) return;
+      if (Math.abs(dx * a[o] + dz * a[o + 2]) > ww * 0.52 || Math.abs(dy * a[o + 5]) > hh * 0.52 || Math.abs(dx * a[o + 8] + dz * a[o + 10]) > nn * 0.8) return;
+      fn(id, im, i, a, o);
+    });
+  }
+  /* PUBLIC (city/fitout.js): the real room behind this broken window stands (on: its painting goes) or is let go of again,
+     far off (the painting is back in the hole). */
+  CBZ.cityInteriorPane = function (w, on) {
+    if (!w || !w.at || !ensureThree()) return;
+    if (!__clearM) { __clearM = new THREE.Matrix4(); __clearP = new THREE.Vector3(); }
+    w.open = !!on;
+    if (on && w.room) CBZ.cityInteriorMend(w);
+    for (var q = 0; q < w.at.length; q++) behind(w.at[q], function (id, im, i, a, o) {
+      if (on ? BROKEN[id] : !BROKEN[id]) return;
+      if (on) { BROKEN[id] = Array.prototype.slice.call(a, o, o + 16); delete HIDDEN[id]; __clearM.makeScale(0, 0, 0); }
+      else { __clearM.fromArray(BROKEN[id]); delete BROKEN[id]; }
+      im.setMatrixAt(i, __clearM); im.instanceMatrix.needsUpdate = true;
+    });
+  };
   /* PUBLIC: a window broke. w = { horiz, out (+1/-1 along the face normal),
      fixed (the glass plane, world), u0, u1 (its span along the face, world),
      y0, y1 (the opening), fy0, fy1 (its storey's floor and ceiling) },
      parent = any node of the building (the pool hangs off its identity host).
      Idempotent per window record. Returns the room record. */
-  CBZ.cityInteriorBreak = function (w, parent) {
-    if (!w || w.room) return w ? w.room : null;
+  CBZ.cityInteriorBreak = function (w, parent, at) {
+    if (!w) return null;
+    if (at && !w.room && !w.furnished && CBZ.fitoutPane) {
+      var own = true; behind(at, function (id) { if (KEEP[id]) own = false; });       // (a dormer's or a bay's: there is nothing behind those)
+      if (own && CBZ.fitoutPane(w, at)) return null;
+    }
+    if (w.room) return w.room;
     if (!ensureThree()) return null;
     var nx = w.horiz ? 0 : w.out, nz = w.horiz ? w.out : 0;
     // the painting in this opening (its centre is the opening's centre, 0.2-0.3 m in)
@@ -891,6 +931,7 @@
       });
     }
     BROKEN = {};
+    if (CBZ.fitoutPaneMend) CBZ.fitoutPaneMend(null);
     for (var i = 0; i < rooms.length; i++) rooms[i].dead = true;
     rooms.length = 0; roomNext = 0;
     if (roomIM) { roomIM.count = 0; roomIM.instanceMatrix.needsUpdate = true; }

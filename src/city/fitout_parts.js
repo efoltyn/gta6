@@ -675,8 +675,8 @@
      tFront, behindBath }: the fridge at d0's end, then 600 units under a 40 mm
      top at 0.92, a sink and a hob each centred on its own unit, wall units from
      1.45 to 2.17 either side of the hood. Its solids are its own. */
-  function kitchen(B, U, F, plan, salt, vacant) {
-    const k = plan.kitchen, s = k.behindBath ? plan.sB : plan.sK, tier = plan.tier || (/messy|student|dealer/.test(plan.tenant || "") || vacant ? "poor" : "mid"), Q = KIT[tier], hh = function (i) { return H(salt, i, 0xC17); };
+  function kitchen(B, U, F, plan, salt) {
+    const k = plan.kitchen, s = k.behindBath ? plan.sB : plan.sK, tier = plan.tier || (/messy|student|dealer/.test(plan.tenant || "") ? "poor" : "mid"), Q = KIT[tier], hh = function (i) { return H(salt, i, 0xC17); };
     const f = penAt(B, F, 0, k.tEdge, 0, -s, 1, 0), ceil = B.ceil - B.fy, d0 = k.d0, d1 = k.d1;
     const body = plan.body == null ? pick(Q.body, hh(3)) : plan.body, topC = pick(Q.top, hh(4)), pl = pick(Q.pull, hh(5)), st = Q.style, wood = !!WOODEN[body], bm = wood ? "grain" : "paint", tm = topC === 0xb58a58 ? "grain" : tier === "poor" ? null : "stone", metal = Q.metal, FR = { style: st, pull: pl, metal: metal, mat: bm };
     const Z = 0.58, rich = tier === "rich", poor = tier === "poor";
@@ -688,7 +688,7 @@
       const sp = poor ? 1.12 : 0.72, sm = { mat: null }; f.put({ round: 0.012 }, fx, 0.08 + (fh - 0.08) / 2, 0.29, 0.66, fh - 0.08, 0.56, shade(fc, 0.94), sm);
       const door = function (a, b, hy) { f.put({ round: poor ? 0.03 : 0.012 }, fx, (a + b) / 2, 0.6, 0.655, b - a - 0.008, 0.055, fc, sm); const y0 = hy - 0.16, y1 = hy + 0.16; f.tube([[fx + 0.28, y0, 0.627], [fx + 0.28, y0 + 0.02, 0.662], [fx + 0.28, y1 - 0.02, 0.662], [fx + 0.28, y1, 0.627]], 0.0095, poor ? 0xb9bec2 : fc === 0xefefeb ? 0xd2d5d6 : 0x9da2a6, { seg: 6 }); };
       door(0.1, sp, poor ? 0.86 : 0.52); door(sp, fh, poor ? 1.32 : 0.98); if (!poor) f(fx - 0.02, 1.2, 0.6285, 0.14, 0.24, 0.002, 0x1d2023);
-      if (!vacant && !rich) { [[-0.18, 1.45, 0xd8584a], [-0.12, 1.36, 0xe9b13c], [0.02, 1.47, 0x4f7fa8]].forEach(function (q, i) { if (hh(20 + i) < 0.7) f(fx + q[0], q[1], 0.629, 0.035, 0.035, 0.004, q[2]); }); if (hh(24) < 0.6) f(fx - 0.14, 1.37, 0.6285, 0.12, 0.16, 0.0015, 0xf2ecda); }
+      if (!rich) { [[-0.18, 1.45, 0xd8584a], [-0.12, 1.36, 0xe9b13c], [0.02, 1.47, 0x4f7fa8]].forEach(function (q, i) { if (hh(20 + i) < 0.7) f(fx + q[0], q[1], 0.629, 0.035, 0.035, 0.004, q[2]); }); if (hh(24) < 0.6) f(fx - 0.14, 1.37, 0.6285, 0.12, 0.16, 0.0015, 0xf2ecda); }
     }
     // ---- the units
     const b0 = d0 + 0.71, bL = Math.max(0.6, d1 - b0), n = Math.max(1, Math.floor(bL / 0.58)), uw = bL / n, uc = function (i) { return b0 + uw * (i + 0.5); };
@@ -706,8 +706,8 @@
         const top = range ? 0.92 : y0; if (range) { f.put({ round: 0.004 }, x, 0.912, 0.3, cw, 0.018, 0.6, poor ? 0xf0eee8 : 0x2b2e33); if (poor) f(x, 1.0, 0.03, cw, 0.17, 0.04, 0xf0eee8); }
         else f.put({ round: 0.003 }, x, top + 0.004, 0.3, Math.min(0.58, w - 0.02), 0.007, 0.5, 0x101113);
         const gas = poor || rich; for (const a of [-1, 1]) for (const c of [-1, 1]) { const bx = x + a * cw * 0.24, bz = 0.3 + c * 0.13; f.put({ cyl: 1, seg: 14 }, bx, top + 0.0095, bz, 0.17, 0.004, 0.17, gas ? 0x1a1b1d : 0x26282b); if (gas) { f.put({ lathe: "disc", seg: 10 }, bx, top + 0.018, bz, 0.075, 0.016, 0.075, 0x3a3c3f); for (const t of [0, PI / 2]) f.put({ round: 0.002 }, bx, top + 0.034, bz, 0.2, 0.012, 0.011, 0x17181a, { turn: t }); } else f.put({ cyl: 1, seg: 14 }, bx, top + 0.0105, bz, 0.13, 0.004, 0.13, 0x1a1b1d); }
-        if (!vacant && hh(8) < 0.75) { const bx = x - cw * 0.24, ty2 = top + (gas ? 0.04 : 0.012); if (hh(9) < 0.5) T.kettle(f, bx, ty2, 0.17, rich ? 0xb8482f : 0xb7bdc2, true); else { f.stand({ cyl: 1, seg: 14 }, bx, ty2, 0.17, 0.2, 0.11, 0.2, 0x3b5566); f.stand({ lathe: "disc", seg: 14 }, bx, ty2 + 0.11, 0.17, 0.205, 0.022, 0.205, 0x3b5566); f.put({ lathe: "knob", seg: 7 }, bx, ty2 + 0.143, 0.17, 0.028, 0.026, 0.028, BRASS); f.bar(bx, ty2 + 0.085, 0.17, 0.27, 0.016, 0x3b5566); } }
-        if (poor && !vacant && plan.tenant === "messy") { f.stand({ cyl: 0.85, seg: 12 }, x + cw * 0.24, top + 0.04, 0.43, 0.24, 0.05, 0.24, 0x26272a); f.tube([[x + cw * 0.24, top + 0.075, 0.54], [x + cw * 0.24, top + 0.085, 0.72]], 0.01, INK, { seg: 5 }); }
+        if (hh(8) < 0.75) { const bx = x - cw * 0.24, ty2 = top + (gas ? 0.04 : 0.012); if (hh(9) < 0.5) T.kettle(f, bx, ty2, 0.17, rich ? 0xb8482f : 0xb7bdc2, true); else { f.stand({ cyl: 1, seg: 14 }, bx, ty2, 0.17, 0.2, 0.11, 0.2, 0x3b5566); f.stand({ lathe: "disc", seg: 14 }, bx, ty2 + 0.11, 0.17, 0.205, 0.022, 0.205, 0x3b5566); f.put({ lathe: "knob", seg: 7 }, bx, ty2 + 0.143, 0.17, 0.028, 0.026, 0.028, BRASS); f.bar(bx, ty2 + 0.085, 0.17, 0.27, 0.016, 0x3b5566); } }
+        if (poor && plan.tenant === "messy") { f.stand({ cyl: 0.85, seg: 12 }, x + cw * 0.24, top + 0.04, 0.43, 0.24, 0.05, 0.24, 0x26272a); f.tube([[x + cw * 0.24, top + 0.075, 0.54], [x + cw * 0.24, top + 0.085, 0.72]], 0.01, INK, { seg: 5 }); }
         continue;
       }
       f(x, (H0 + (sink ? 0.69 : H1)) / 2, 0.29, w, (sink ? 0.69 : H1) - H0, 0.56, shade(body, 0.9), { mat: bm });
@@ -729,7 +729,7 @@
       const L = b - a, m = (a + b) / 2; if (L < 0.28) return; const nn = Math.max(1, Math.round(L / 0.46)), dw = L / nn;
       if (open) {                                       // two shelves on brackets, with the crocks on them
         for (const y of [1.5, 1.84]) { f.put({ round: 0.004 }, m, y, 0.125, L - 0.02, 0.03, 0.24, wood ? body : 0xa87f52, { mat: "grain" }); for (const e of [-1, 1]) { f(m + e * (L / 2 - 0.1), y - 0.06, 0.012, 0.022, 0.12, 0.01, metal); f(m + e * (L / 2 - 0.1), y - 0.02, 0.1, 0.022, 0.01, 0.18, metal); } }
-        if (!vacant) { const nI = Math.floor((L - 0.1) / 0.17); for (let r = 0; r < 2; r++) for (let i = 0; i < nI; i++) { const x = a + 0.13 + i * 0.17, y = (r ? 1.84 : 1.5) + 0.015, v = H(salt + i, r, 0xC21); if (v < 0.3) for (let q = 0; q < 4; q++) T.plate(f, x, y + q * 0.012, 0.13, 0.18); else if (v < 0.55) T.mug(f, x, y, 0.13, i + r * 7); else if (v < 0.75) T.jar(f, x, y, 0.13, 0.15 + v * 0.06, pick(GLAZE, v)); else if (v < 0.88) T.bowl(f, x, y, 0.13, i, { d: 0.17, empty: true }); else T.herbs(f, x, y, 0.13, i); } }
+        { const nI = Math.floor((L - 0.1) / 0.17); for (let r = 0; r < 2; r++) for (let i = 0; i < nI; i++) { const x = a + 0.13 + i * 0.17, y = (r ? 1.84 : 1.5) + 0.015, v = H(salt + i, r, 0xC21); if (v < 0.3) for (let q = 0; q < 4; q++) T.plate(f, x, y + q * 0.012, 0.13, 0.18); else if (v < 0.55) T.mug(f, x, y, 0.13, i + r * 7); else if (v < 0.75) T.jar(f, x, y, 0.13, 0.15 + v * 0.06, pick(GLAZE, v)); else if (v < 0.88) T.bowl(f, x, y, 0.13, i, { d: 0.17, empty: true }); else T.herbs(f, x, y, 0.13, i); } }
         return;
       }
       f(m, (W0 + W1) / 2, WD / 2, L, W1 - W0, WD, shade(body, 0.92), { mat: bm }); const gl = rich && nn > 1 ? 0 : -1;
@@ -746,7 +746,7 @@
     } else cut(b0, b0 + bL, shelfy);
     f.lamp(b0 + bL / 2, 1.38, 0.34, { r: 2.3, i: 0.36, color: 0xfff1d6, rect: plan.rect || undefined });
     // ---- somebody cooks here
-    if (!vacant) {
+    {
       const fr = []; for (let i = 0; i < n; i++) if (i !== sinkI && !(hob && i === hobI)) fr.push(uc(i));
       const put = [function (x) { T.kettle(f, x, y0, 0.17, poor ? 0xe6e2d8 : 0xb7bdc2); T.jar(f, x + 0.17, y0, 0.12, 0.13, pick(GLAZE, hh(12))); }, function (x) { T.board(f, x, y0, 0.34, 0xb98d5c); T.knives(f, x + 0.12, y0, 0.12); }, function (x) { T.toaster(f, x, y0, 0.17, poor ? 0xd9d5ca : 0xa9afb3); }, function (x) { T.bowl(f, x, y0, 0.26, salt + 3); T.utensils(f, x - 0.2, y0, 0.12, salt); }];
       fr.forEach(function (x, i) { put[(i + Math.floor(hh(13) * 4)) % 4](x); }); T.herbs(f, sx + sw / 2 + 0.06, y0, 0.07, salt); f.stand({ lathe: "bottle", seg: 7 }, sx - sw / 2 - 0.02, y0, 0.075, 0.055, 0.19, 0.055, 0x7fa86a);

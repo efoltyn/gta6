@@ -1697,10 +1697,11 @@
     }
     gp.teethIds = null; gp.teeth = 0;
     if (gp.win && gp.win.room && CBZ.cityInteriorMend) CBZ.cityInteriorMend(gp.win);
+    if (gp.win && gp.win.fit && CBZ.fitoutPaneMend) CBZ.fitoutPaneMend(gp.win);
   }
   CBZ.cityPaneHoleDrop = dropHole;
   // (city/collapse.js: a struck building shows its real rooms, so the room painted behind the hole goes; what clings in the frame stays)
-  CBZ.cityPaneRoomDrop = function (gp) { const t = gp.teethIds, n = gp.teeth; gp.teethIds = null; dropHole(gp); gp.teethIds = t; gp.teeth = n; };
+  CBZ.cityPaneRoomDrop = function (gp) { if (gp.win && gp.win.fit && CBZ.cityInteriorPane) CBZ.cityInteriorPane(gp.win, true); const t = gp.teethIds, n = gp.teeth; gp.teethIds = null; dropHole(gp); gp.teethIds = t; gp.teeth = n; };
   CBZ.cityPaneTeeth = function (gp, hit) { if (gp.teethIds || gp.noTeeth || Math.min(gp.hw, gp.hd) > 0.14) return; try { addTeeth(gp, hit || null); } catch (e) {} };
   // the opening a pane's break leaves: teeth in the frame, a room behind it
   function openHole(gp, hit) {
@@ -1718,7 +1719,7 @@
     if (gp.mesh) return;
     const w = gp.win;
     if (!w) return;
-    if (CBZ.cityInteriorBreak) { try { CBZ.cityInteriorBreak(w, gp.pool || gp._grp || CBZ.scene); } catch (e) {} }
+    if (CBZ.cityInteriorBreak) { try { CBZ.cityInteriorBreak(w, gp.pool || gp._grp || CBZ.scene, { x: gp.x, y: gp.y, z: gp.z }); } catch (e) {} }
     // A GROUND-FLOOR WINDOW IS A WAY IN: the burglary hook below watches the
     // player cross its plane (shops.js cityWindowEntry). One entry per window.
     if (!w.entry && w.y0 < 1.6) {
@@ -2181,7 +2182,7 @@
     for (const gp of cityGlass) {
       if (gp.shattered) {
         gp.shattered = false;
-        if (gp.teethIds || (gp.win && gp.win.room)) dropHole(gp);
+        if (gp.teethIds || (gp.win && (gp.win.room || gp.win.fit))) dropHole(gp);
         if (gp.win) gp.win.entry = null;
         if (gp.mesh) gp.mesh.visible = true;
         else paneShow(gp, true);       // pooled pane: restore (honours night state)
@@ -2257,7 +2258,7 @@
     if (pendingGlass.length) pendingGlass = pendingGlass.filter(function (r) { return !dead.has(r); });
     let cols = false;
     dead.forEach(function (gp) {
-      if (gp.teethIds || (gp.win && gp.win.room)) dropHole(gp);
+      if (gp.teethIds || (gp.win && (gp.win.room || gp.win.fit))) dropHole(gp);
       if (gp.win && gp.win.entry) { const k = winOpenings.indexOf(gp.win.entry); if (k >= 0) winOpenings.splice(k, 1); gp.win.entry = null; }
       // (colliderRemove keeps the broadphase grid in step; a bare splice needs a rebuild)
       if (gp.col) { if (CBZ.colliderRemove) CBZ.colliderRemove(gp.col); else { const k = CBZ.colliders.indexOf(gp.col); if (k >= 0) { CBZ.colliders.splice(k, 1); cols = true; } } gp.col = null; }
@@ -4795,7 +4796,7 @@
       if (!gp.teeth) out.noTeeth++;
       wins.add(gp.win);
     }
-    wins.forEach(function (w) { out.windows++; if (!w.room) out.noRoom++; });
+    wins.forEach(function (w) { out.windows++; if (!w.room && !w.fit && !w.furnished) out.noRoom++; });
     if (CBZ.cityInteriorRoomsAudit) out.rooms = CBZ.cityInteriorRoomsAudit();
     out.ok = out.drawn === 0 && out.noRoom === 0;
     return out;
@@ -10107,13 +10108,13 @@
   }
   /* A plate the flats' program has no hall for: its stair, a landing, and the
      flat or two the stair leaves, drawn when you come near (fitout_plans.js
-     "flat"). One building in three of them stands empty. */
+     "flat"). */
   function furnishApartmentFloorBody(b, baseY) {
     const Y = baseY || 0, k = roomKit(b, baseY), lv = Math.round(Y / (b.FH || FH));
     // what the street sees of it until then: a light against the slab
     b.lbox((k.xLo + k.xHi) / 2, Y + (b.FH || FH) - 0.205, 0, 1.8, 0.01, 0.5, 0xffd9a0, { emissive: 0xffd9a0, ei: 0.4, cast: false });
     if (!CBZ.fitoutDeclare) return;
-    CBZ.fitoutDeclare(b, Y, "flat", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, lv) : null, { vacant: CBZ.hash01(b.ox || 0, b.oz || 0, 0x0A97) < 0.34 });
+    CBZ.fitoutDeclare(b, Y, "flat", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, lv) : null, {});
     if (CBZ.fitoutSmallDoors) CBZ.fitoutSmallDoors(b, lv, Y);
   }
   // the island annex (city/expansion.js) builds shells through cityMakeBuilding
@@ -10166,8 +10167,7 @@
     if (!interiorsV2() || !CBZ.interiorMix || CBZ.CONFIG.INTERIOR_COHERENCE_V1 === false) return null;
     // (a block of flats is never a stack of bare slabs: a third of them used
     // to be dealt "empty" on every storey under the listed home, ground floor
-    // included. A half-let block now keeps its walls and has empty FLATS:
-    // interior_programs.js progResidential `unlet`.)
+    // included, and later one flat in six of the others.)
     const prog = CBZ.interiorMix({ kind: kind, where: where || null, archetype: archetype || null,
       floor: floorIdx(b, baseY), floors: floorsOf(b), b: b });
     if (!prog) return null;
@@ -10915,7 +10915,7 @@
     mark: function () { return cityGlass.length; },
     since: function (m) { return cityGlass.slice(m); },
     drop: function (items) {
-      for (const gp of items) if (gp.teethIds || (gp.win && gp.win.room)) dropHole(gp);
+      for (const gp of items) if (gp.teethIds || (gp.win && (gp.win.room || gp.win.fit))) dropHole(gp);
       if (!shatteredList.length) return;
       const gone = new Set(items);
       for (let i = shatteredList.length - 1; i >= 0; i--) if (gone.has(shatteredList[i])) { shatteredList.splice(i, 1); shatteredPanes = Math.max(0, shatteredPanes - 1); }

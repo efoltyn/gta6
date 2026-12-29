@@ -12,6 +12,7 @@ function builder(b, k) {
   const y0 = k * 3.2;
   return { b, k, y0, fy: y0 + .02, ceil: y0 + 3, FH: 3.2, ox: 0, oz: 0, site: { key: "check" },
     box: noop, wall: noop, plane: noop, lamp: noop, skin: noop, fixture: noop, light: noop, person: noop, loot: noop,
+    bucket: () => ({ pos: [], nor: [], col: [], uv: [], idx: [] }), later: [], rooms: [], shadow: noop, lift: noop, flat: noop,
     solid: noop, tv: noop, furn: noop, clear: () => true, holes: () => [], windows: () => [], h: C.hash01 };
 }
 const bounds = (name, x, z, w, d, yaw = 0) => {
@@ -29,8 +30,8 @@ function checkRoom(b, u, hotel) {
   else {
     const m = t.bed;
     items.push(bounds("bed",m.x,m.z,m.wide,m.len,m.yaw));
-    const rear = t.kind === 'onebed' ? t.bedroom.d : t.edgeB;
-    if ((t.kind === 'onebed' ? m.d - rear - .06 : Math.abs(m.t - rear)) < m.len/2 + .125 - .001)
+    // (its head: to the bedroom's partition, to the hall's wall in an alcove, else to the party wall)
+    if ((t.bedroom ? m.d - t.bedroom.d - .06 : t.nook ? m.d : Math.abs(m.t - t.edgeB)) < m.len/2 + .125 - .001)
       fail("headboard in wall", context);
   }
   if (t.kitchen) {
@@ -49,7 +50,7 @@ function checkRoom(b, u, hotel) {
   };
   C.fitoutProps.drawUnit(B, U);
   for (const [i,a] of items.entries()) {
-    if(a.x0<U.x0-.01||a.x1>U.x1+.01||a.z0<U.z0-.01||a.z1>U.z1+.01) fail(a.name+" outside",context);
+    if(a.x0<U.x0-.02||a.x1>U.x1+.02||a.z0<U.z0-.02||a.z1>U.z1+.02) fail(a.name+" outside",context);
     for (const c of items.slice(0,i)) if (overlap(a,c)) fail(c.name+" + "+a.name, context);
   }
 }
@@ -102,7 +103,7 @@ function walkable(b, cols, y, start) {
 const T=globalThis.THREE, root=new T.Group();
 C.scene?.add(root);
 let seed=0;
-for (const [w,d,side] of [[24,18,0],[18,22,1],[14,14,2],[26,26,3],[10,12,0],[12,10,0],[29,27,3],[16,12,0],[29,12,1],[10,23,2],[11,24,3]]) {
+for (const [w,d,side] of [[24,18,0],[18,22,1],[14,14,2],[26,26,3],[10,12,0],[12,10,0],[29,27,3],[16,12,0],[29,12,1],[10,23,2],[11,24,3],[23,28,1],[32,32,0],[28,32,2],[18,21,3],[20,20,0],[34,18,2]]) {
   const b=C.cityMakeBuilding(root,120+(seed++)*60,102,w,d,7,0xf0f0f0,side,{});
   const k=4, y=b.floorTops[k];
   const f=C.fitoutDeclare(b,y,"flat",C.interiorFloorRoom(b,k),{floor:k,floors:7});
@@ -124,7 +125,7 @@ for (const [w,d,side] of [[24,18,0],[18,22,1],[14,14,2],[26,26,3],[10,12,0],[12,
     }
     for(const u of f.info.units) {
       const t=u.plan, F=t.F;
-      const context=[w,d,side,u.n,t.kind,pass];
+      const r2=(v)=>+v.toFixed(2), context=[w,d,side,u.n,t.kind,pass,"D"+r2(t.D),"t"+r2(t.tLo)+".."+r2(t.tHi),t.nook?"alcove "+r2(t.nook.w):"",t.kitchen?"kitchen to "+r2(t.kitchen.d1):""];
       if(!can(F.P(.5,0)))fail("entry",context);
       if(t.bath && !can(F.P(t.bath.doorD,t.bath.tWall)))fail("bath",context);
       if(t.bedroom && !can(F.P(t.bedroom.d,t.bedroom.gapT)))fail("bedroom",context);

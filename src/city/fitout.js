@@ -107,7 +107,7 @@
     let s = SITES.get(key);
     if (!s) {
       s = { key: key, b: b, lot: null, floors: Object.create(null), live: Object.create(null),
-            wx: null, wz: null, dist: 1e9, eye: 1e9, near: 1e9, half: null, glass: Object.create(null), clear: Object.create(null) };
+            wx: null, wz: null, dist: 1e9, eye: 1e9, near: 1e9, half: null, glass: Object.create(null), clear: Object.create(null), broke: null };       // broke: storey -> its windows that have no glass any more
       SITES.set(key, s);
       FRESH.push(s);
     }
@@ -121,7 +121,7 @@
        towns ever showed its floor, its counter or its rooms. The new shell's
        declarations replace the old site's. */
     else if (b.group && s.b.group && b.group !== s.b.group) {
-      freeSite(s); unfile(s); FRESH.push(s);
+      freeSite(s); unfile(s); FRESH.push(s); s.broke = null;
       s.b = b; s.wx = null; s.wy = null; s.wz = null;
       s.floors = Object.create(null); s.live = Object.create(null); s.glass = Object.create(null); s.clear = Object.create(null);
     }
@@ -2357,6 +2357,31 @@
     s.clear[k] = on;
     try { CBZ.cityInteriorGlowClear(G.x0, G.x1, G.y0, G.y1, G.z0, G.z1, on, now, G.mine); } catch (e) {}
   }
+  /* A WINDOW OF THIS HOUSE BROKE (city/interiorlight.js cityInteriorBreak): one looks into a storey and may climb into it, so it
+     is made, whichever it is and wherever he stands. Until it is whole its painting stays in the hole, and is back there when
+     the storey is let go of. False: no room of ours behind it. */
+  CBZ.fitoutPane = function (w, at) {
+    if (CFG.FITOUT === false) return false;
+    if (w.fit) { w.at.push(at); if (w.open) CBZ.cityInteriorPane(w, true); return true; }       // (another light of the same window)
+    filed();
+    const gx = Math.floor(at.x / 48), gz = Math.floor(at.z / 48); let s = null, bd = 0.7;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of GRID.get((gx + i) + "," + (gz + j)) || []) { const d = footDist(q, at.x, at.z); if (d < bd && !isSiteDown(q)) { bd = d; s = q; } }
+    if (!s) return false;
+    let k = 0; while (at.y - (s.wy || 0) > floorTopOf(s.b, k + 1) && s.floors[k + 1]) k++;
+    const f = s.floors[k]; if (!f || s.live[k] && s.live[k].empty) return false;
+    if (!f.rect && CBZ.interiorFloorRoom) f.rect = CBZ.interiorFloorRoom(s.b, k);
+    if (!f.rect || !(PLANS[f.prog] || f.prog === "base")) return false;
+    w.fit = s; w.at = [at]; w.open = false; (s.broke || (s.broke = Object.create(null))); (s.broke[k] || (s.broke[k] = [])).push(w);
+    if (s.live[k] && whole(s, k)) CBZ.cityInteriorPane(w, true); else scanT = 0;
+    return true;
+  };
+  function holes(s, k, on) { const H = s.broke && s.broke[k]; if (H) for (let i = 0; i < H.length; i++) if (H[i].open !== on) CBZ.cityInteriorPane(H[i], on); }
+  // it has its glass again (w null: all of them have)
+  CBZ.fitoutPaneMend = function (w) {
+    if (!w) { SITES.forEach(function (s) { if (!s.broke) return; for (const k in s.broke) for (const q of s.broke[k]) q.fit = null; s.broke = null; }); return; }
+    const s = w.fit; w.fit = null; if (!s || !s.broke) return;
+    for (const k in s.broke) { const i = s.broke[k].indexOf(w); if (i >= 0) s.broke[k].splice(i, 1); if (!s.broke[k].length) delete s.broke[k]; }
+  };
   /* ONE FLOOR, IN STEPS: the plan (what stands where, in one breath), then its corners, its light and its meshes, a pause
      every `ms` (B.finishSteps). It is not in the house before the last of them. */
   function* floorSteps(s, k, ms) {
@@ -2446,7 +2471,7 @@
     if (!L) return;
     delete s.live[k];
     if (L.empty) return;
-    showGlass(s, k, false, true);
+    showGlass(s, k, false, true); holes(s, k, false);
     freeRec(s, L);
     STATS.freed++;
   }
@@ -2592,8 +2617,8 @@
     const it = floorSteps(s, k, CBZ.isMobileDevice ? 1.2 : 0.8), run = CBZ.inPieces;
     if (!run) { let r; while (!(r = it.next()).done) { /* no loop to give it to */ } return; }
     const j = JOB = { s: s, k: k, it: it, J: null };
-    // (at the door, or in the house: now; else what the step leaves over)
-    j.J = run((function* () { try { yield* it; const L = s.live[k]; if (L && L.group && CBZ.readySteps) yield* CBZ.readySteps(L.group); } finally { if (JOB === j) JOB = null; scanT = 0; } })(), { name: "rooms", ms: function () { const l = CBZ.stepLoad ? CBZ.stepLoad() : 0; return s.near < 7 ? 6 : l > 1 ? 1.2 : l ? 2 : 3.5; } });
+    // (at the door, in the house or looking into a hole in its wall: now, before anybody's clothes; else what the step leaves over)
+    j.J = run((function* () { try { yield* it; const L = s.live[k]; if (L && L.group && CBZ.readySteps) yield* CBZ.readySteps(L.group); } finally { if (JOB === j) JOB = null; scanT = 0; } })(), { name: "rooms", soon: !!(s.broke && s.broke[k]) || s.near < 7, near: true, ms: function () { const l = CBZ.stepLoad ? CBZ.stepLoad() : 0; return s.broke && s.broke[k] && s.eye < 30 ? 9 : s.near < 7 ? 6 : l > 1 ? 1.2 : l ? 2 : 3.5; } });       // (he looks into a hole: now)
   }
   function whole(s, k) {
     const L = s.live[k]; if (!L) return false; if (L.empty || L.ready) return true;
@@ -2646,7 +2671,7 @@
     }
     if (!LIVE.length && PEOPLE.opened) disposeAll();
     const still = fast || P.dead || (P._phys && P._phys.air) || (CBZ.collapse && CBZ.collapse.stats && CBZ.collapse.stats().bodies > 0);       // (nothing is begun while he lies on the ground or a tower comes down)
-    let next = null;
+    let next = null, hole = null;
     for (let i = 0; i < _fitCand.length; i++) {
       const s = _fitCand[i];
       const inside = s.dist <= 1.2, kp = inside ? floorIndexOf(s.b, py - (s.wy || 0)) : 0;
@@ -2655,16 +2680,23 @@
         LIVE.push(s);
         if (s.floors[0] && (PLANS[s.floors[0].prog] || s.floors[0].prog === "base")) { s.clear[0] = null; showGlass(s, 0, false, true); }       // (a shop's panes thin by themselves: not before this room is whole)
       }
-      // floors to hold: his, one up and one down; from the street the ground floor
+      // floors to hold: his, one up and one down; from the street the ground floor, what a broken window looks into, and the
+      // storey he is level with (a ladder, a fire escape, the roof over the road)
+      if (s.broke && !hole) for (const kk in s.broke) if (!s.live[kk]) { hole = { s: s, k: +kk }; break; }
       const goal = inside && s.goal != null && performance.now() - s.goalAt < 20000 ? s.goal : -1;
-      if (inside) for (const kk in s.live) if (Math.abs(+kk - kp) > FLOOR_SPAN + 1 && +kk !== goal) freeFloor(s, +kk);
+      if (inside) for (const kk in s.live) if (Math.abs(+kk - kp) > FLOOR_SPAN + 1 && +kk !== goal && !(s.broke && s.broke[kk])) freeFloor(s, +kk);
       if (goal >= 0 && s.floors[goal] && !s.live[goal] && !(JOB && JOB.s === s && JOB.k === goal)) { if (JOB) dropJob(); next = { s: s, k: goal }; }
       if (!still && !next) for (let d = 0; d <= (inside ? 2 * FLOOR_SPAN : 0); d++) {
         const k = kp + (d & 1 ? (d + 1) / 2 : -d / 2);
         if (k >= 0 && s.floors[k] && !s.live[k] && !(JOB && JOB.s === s && JOB.k === k)) { next = { s: s, k: k }; break; }
       }
+      if (!still && !next && !inside && s.eye < 14 && Math.max(ey, py) - (s.wy || 0) > floorTopOf(s.b, 1)) {
+        const k = floorIndexOf(s.b, Math.max(ey, py) - 1.2 - (s.wy || 0));
+        if (k > 0 && s.floors[k] && !s.live[k] && !(JOB && JOB.s === s && JOB.k === k)) next = { s: s, k: k };
+      }
     }
     if (JOB && isSiteDown(JOB.s)) dropJob();
+    if (hole && !(JOB && (JOB.s.broke && JOB.s.broke[JOB.k] || JOB.s.dist <= 1.2))) { if (JOB) dropJob(); next = hole; }
     if (next && !JOB) make(next.s, next.k);
     let nl = 0;
     for (let i = 0; i < LIVE.length; i++) {
@@ -2674,9 +2706,12 @@
       for (const kk in s.live) {
         const L = s.live[kk]; nl++;
         if (L.empty) continue;
-        if (L.group.visible !== see) L.group.visible = see;
+        // (a storey nobody is on is drawn once a window of it is open: till then its panes are its painting)
+        const upper = +kk > 0 && !inside && !s.clear[kk], look = see && (!upper || !!(s.broke && s.broke[kk]));
+        if (L.group.visible !== look) L.group.visible = look;
         if (L.unposted && PEOPLE.live < PEOPLE_MAX) postPeople(s, +kk, L.unposted, L);
-        if (!s.clear[kk] && whole(s, +kk)) showGlass(s, +kk, true, s.eye > VEIL.far + 1);
+        if (s.broke && s.broke[kk] && whole(s, +kk)) holes(s, +kk, true);
+        if (!upper && !s.clear[kk] && whole(s, +kk)) showGlass(s, +kk, true, s.eye > VEIL.far + 1);
       }
     }
     STATS.floorsLive = nl;
@@ -2696,7 +2731,7 @@
       for (let q = 0; q < a.length; q++) {
         const s = a[q]; if (footDist(s, x, z) > 0 || isSiteDown(s)) continue;
         const k = floorIndexOf(s.b, y - (s.wy || 0)), d = footDist(s, e[12], e[14]);
-        if (s.b.openFront && k === 0) return false;
+        if (s.b.openFront && k === 0 || s.broke && s.broke[k]) return false;
         if (y - (s.wy || 0) > floorTopOf(s.b, Math.max(1, s.b.storeys | 0)) - 0.5 || d < 2 || !s.floors[k]) return false;       // (on its roof; or the eye is in the house)
         return d > VEIL.far + 1 || s.clear[k] === false || k > 0 && !s.clear[k] && (s.b.storeys | 0) < 5;       // (a tower's own suites have clear glass)
       }

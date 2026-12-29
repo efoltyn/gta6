@@ -60,7 +60,7 @@
     for (let k = 0; k <= st; k++) b2.floorTops.push(k * b2.FH); return b2;
   }
   const at0 = function (a, b, c) { return Number.isFinite(a) ? a : Number.isFinite(b) ? b : c; };
-  // flats from storey `ground` up. One in seven stands empty, or whichever its own plan says
+  // flats from storey `ground` up: somebody in every one that is laid out, in six of seven where nobody knows how many there are
   function* block(l, ground, town, room) {
     const b = l.building, x = at0(b.ox, b.x, l.cx), z = at0(b.oz, b.z, l.cz), st = b.storeys | 0 || 1, L = REAL.get(cell(x, z)); if (L) { L.forEach(function (h) { h.town = town; h.pl = null; add(h); }); return; }
     const B = shell(l); if (CBZ.cityStairPlan) try { B.stairPlan = CBZ.cityStairPlan(B) || null; } catch (e) { B.stairPlan = null; }
@@ -69,7 +69,7 @@
       const U = P ? P.units.filter(function (u) { return u.kind === "flat"; }) : null, per = U ? U.length : k ? Math.max(1, Math.round(B.w * B.d / 110)) : 0;
       for (let n = 0; n < per; n++) {
         const id = "apt:" + Math.round(x) + "_" + Math.round(z) + ":" + k + ":" + n; let none = H(str(id) % 9973, 5, 0x51b) < 0.14;
-        if (U && CBZ.fitoutUnitPlan && !room) try { const q = CBZ.fitoutUnitPlan(Object.assign({ id: id, n: n, floor: k, y: k * B.FH }, U[n]), 0); if (q) none = q.tenant === "vacant"; } catch (e) { /* the share, then */ }
+        if (U && CBZ.fitoutUnitPlan && !room) try { const q = CBZ.fitoutUnitPlan(Object.assign({ id: id, n: n, floor: k, y: k * B.FH }, U[n]), 0); if (q) none = false; } catch (e) { /* the share, then */ }
         if (!none || room) add({ id: id, kind: room ? "room" : "flat", x: x, z: z, bx: x, bz: z, n: room ? 1 : pair(id, town), floor: k, u: n, town: town });
       }
       yield;

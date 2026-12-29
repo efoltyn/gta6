@@ -467,7 +467,9 @@
     const k = hex >>> 0;
     let m = SHELL_FLOOR_MATS.get(k);
     if (!m && window.THREE) {
-      m = new THREE.MeshLambertMaterial({ color: k, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+      // (it lies 12 mm over the slab: a constant step is enough. The slope's share came through the boards a flat has
+      //  12 mm over this, city/fitout.js stillMat, wherever they were seen aslant: past five metres every home had a blue floor)
+      m = new THREE.MeshLambertMaterial({ color: k, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -2 });
       m._shared = true;
       SHELL_FLOOR_MATS.set(k, m);
     }
@@ -3092,8 +3094,6 @@
       h.b.unitRects0 = [];
       if (plan.lobby) h.b.lobbyRect0 = { x0: plan.lobby.x0, x1: plan.lobby.x1, z0: plan.lobby.z0, z1: plan.lobby.z1 };
     }
-    // some blocks are half let: a share of their flats stand empty between tenants
-    const unlet = CBZ.hash01 && CBZ.hash01(h.ox * 0.37 + 11.3, h.oz * 0.53 - 7.1, 0x0A97) < 0.3 ? 0.4 : 0;
     // ---- the hall's strip light, the read from the street ------------------
     {
       const a = plan.spine.a, e = plan.spine.b, ax = Math.abs(e.x - a.x) > Math.abs(e.z - a.z);
@@ -3162,7 +3162,6 @@
         continue;
       }
       if (h.b.hotelRooms) U.hotel = true;
-      else if (unlet) U.unlet = unlet;
       const fp = CBZ.fitoutUnitPlan(U, seed ^ (n * 131));
       U.plan = fp;
       if (fp && fp.bed && CBZ.furnish && CBZ.furnish.bed) {
@@ -3186,7 +3185,7 @@
   // ONE RANK DOWN THE LONG AXIS: the plan for a plate without resPlan
   const PAL_LIGHT = P.light;      // (in the rank below P is a point: its hall's light had no colour at all)
   // two people live there: their bed is one for two (city/furniture.js opts.two)
-  function pairIn(h, U, plan) { const RS = CBZ.residents; return !!(RS && plan && plan.tenant !== "vacant" && !U.hotel && !U.home && RS.unit(h.ox || 0, h.oz || 0, U).n > 1); }
+  function pairIn(h, U, plan) { const RS = CBZ.residents; return !!(RS && plan && !U.hotel && !U.home && RS.unit(h.ox || 0, h.oz || 0, U).n > 1); }
   function progResidentialRank(r, h, opts) {
     const w = r.x1 - r.x0, d = r.z1 - r.z0;
     const alongX = w >= d;                        // corridor runs down the LONG axis

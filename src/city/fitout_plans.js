@@ -22,8 +22,9 @@
 
    The TENANT is a hash: who lives here decides the paint, the linen, the
    clutter and what is under the mattress. A dealer's flat has a scale on the
-   coffee table and money under the bed; a family's has a high chair; a
-   vacant unit is a drop cloth and a paint tray, waiting for a lease.
+   coffee table and money under the bed; a family's has a high chair.
+   NOBODY'S FLAT STANDS EMPTY: one in six was a bare floor with a paint tray
+   on it, and somebody who came in by the window found an unfinished room.
 
    Plans: "residential" (corridor + every unit), "flat" (the one-dwelling
    storey buildings.js still dresses). Draw verbs for the owner's furnishing
@@ -40,13 +41,12 @@
 
   // ---- tenants --------------------------------------------------------------
   const TENANTS = [
-    { id: "tidy",    w: 0.26 },
+    { id: "tidy",    w: 0.28 },
     { id: "messy",   w: 0.20 },
-    { id: "family",  w: 0.14 },
-    { id: "elder",   w: 0.10 },
+    { id: "family",  w: 0.18 },
+    { id: "elder",   w: 0.12 },
     { id: "dealer",  w: 0.10 },
-    { id: "student", w: 0.10 },
-    { id: "vacant",  w: 0.10 },
+    { id: "student", w: 0.12 },
   ];
   function tenantOf(h) { let a = 0; for (let i = 0; i < TENANTS.length; i++) { a += TENANTS[i].w; if (h < a) return TENANTS[i].id; } return "tidy"; }
   const PAINT = [0xeee8dc, 0xdfe5dc, 0xd9e1e8, 0xe6ddd0, 0xe9e2d6, 0xd6d9cf, 0xefe7e1, 0xdcd4c8];
@@ -89,8 +89,6 @@
     if (!(D > 2.4 && W > 2.2)) return null;
     const hx = (U.x0 + U.x1) * 0.5, hz = (U.z0 + U.z1) * 0.5;
     let tenant = U.tenant || tenantOf(H(hx * 3.7, hz * 2.3 + (U.floor | 0) * 1.9, 0x7E4A));
-    // a half-let block (U.unlet: the share of its flats standing empty)
-    if (U.unlet && H(hx * 1.31 + 3, hz * 0.77 - (U.n | 0), 0x7E4B) < U.unlet) tenant = "vacant";
     // A GUEST ROOM (U.hotel: a lodge's or a hotel's floor of rooms) is made up
     // for whoever books it, and has no kitchen: it was a flat with a hob, an
     // oven and a fridge by the door
@@ -117,7 +115,16 @@
       bd = Math.min(2.6, Math.max(2.25, D * 0.28));
       const tIn = sB * HALL;                            // the bath's hall-side wall line
       plan.bath = { d0: 0, d1: bd, tWall: tIn, tEdge: edgeB, w: wB, doorD: Math.max(1.15, bd - 0.60), doorW: 0.96 };
+      /* A WIDE FLAT HAS A BED ALCOVE, NOT A WIDE BATHROOM. The bath took all there was beside the hall, five metres of it in
+         one flat in six (386 of 2079), and what was left was a strip along the windows with a bed at its end. A bath is two
+         metres wide; beside it, open to the room, the bed stands with its head to the hall's wall (a study, where the flat
+         has a bedroom), and the sofa has its back to that side of the flat instead of to a wall seven metres off its TV. */
+      if (wB >= 4.05) {
+        const w = 2.05, e = tIn + sB * (w + 0.12); plan.bath.tEdge = tIn + sB * w; plan.bath.w = w;
+        plan.nook = { d0: 0, d1: bd, t0: Math.min(e, edgeB), t1: Math.max(e, edgeB), w: wB - w - 0.12 };
+      }
     }
+    plan.edgeS = plan.nook ? plan.bath.tEdge : edgeB;       // what the sofa has its back to
     // ---- KITCHEN: along the other party wall, from the door -----------------
     const kDepth = 0.62;
     if (!U.hotel && wK >= kDepth + 0.08 && D >= 3.4) {
@@ -126,6 +133,7 @@
     }
     if (!U.hotel && !plan.kitchen && D >= 3.2 && plan.bath) {
       // no room beside the door: the run goes on the far side of the bath wall
+      if (plan.nook) { plan.nook = null; plan.bath.tEdge = edgeB; plan.bath.w = wB; plan.edgeS = edgeB; }
       const k0 = bd + 0.1, k1 = Math.min(D - 1.6, bd + 2.6);
       if (k1 - k0 > 1.5) plan.kitchen = { d0: k0, d1: k1, tFront: edgeB - sB * kDepth, tEdge: edgeB, behindBath: true };
     }
@@ -150,6 +158,11 @@
       const p = F.P(bdc, tb2);
       plan.bed = { x: p.x, z: p.z, yaw: F.yaw(-1, 0), len: 2.1, wide: wide, d: bdc, t: tb2, tone: { linen: 0xe8e8ee, duvet: plan.linen } };
       plan.living = { d0: front + 0.1, d1: dB - 0.12 };
+    } else if (plan.nook) {
+      plan.kind = D - front >= 3.3 ? "studio" : "sro";
+      const n = plan.nook, wide = n.w >= 2.35 ? 1.4 : 0.95, tC = edgeB - sB * (wide / 2 + 0.1), p = F.P(1.2, tC);
+      plan.bed = { x: p.x, z: p.z, yaw: F.yaw(-1, 0), len: 2.0, wide: wide, d: 1.2, t: tC, tone: { linen: 0xe8e8ee, duvet: plan.linen } };
+      plan.living = { d0: front + 0.1, d1: D - 0.2 };
     } else if (D - front >= 3.3 && W >= 2.6) {
       plan.kind = "studio";
       // bed in an alcove at the window, head to the bath-side party wall
@@ -171,7 +184,7 @@
     }
     // Reserve the full bedside table before placing the sofa. Its top
     // projects 48 cm past the bed. Keep its feet off the end of the kitchen.
-    if (plan.bed && !plan.bedroom) {
+    if (plan.bed && !plan.bedroom && !plan.nook) {
       const edge = plan.bed.d - plan.bed.wide / 2;
       if (edge - front > 0.72) {
         plan.nightstand = edge - 0.26;
@@ -183,8 +196,6 @@
     if (!U.hotel && !plan.bath && !plan.kitchen && plan.bed && (wK >= 1.7 ? wB >= 2 : wB >= 2.9)) {
       const k = wK >= 1.7; plan.wide = { s: k ? sK : sB, end: !k, d0: HALL + 0.06, d1: HALL + Math.min(2.6, k ? wK - 0.06 : Math.max(wB - 2.3, Math.min(1.95, wB - 1.1))) }; plan.living.d1 = plan.living.d0;      // (end: the door is at one end, and all of it lies to one side)
     }
-    // a vacant unit is between tenants: the bed frame stays (the landlord's),
-    // nothing else does.
     if (plan.kitchen) {
       const kp = F.P((plan.kitchen.d0 + plan.kitchen.d1) / 2, plan.kitchen.tFront + sK * 0.3 * (plan.kitchen.behindBath ? -1 : 1));
       plan.kitchen.x = kp.x; plan.kitchen.z = kp.z;
@@ -295,8 +306,8 @@
       const p = F.P(vd, tin); B.loot(p.x, p.z, "medicine"); f.lamp(0, 1.98, 0.2, { r: 2.2, i: 0.3, rect: L.lit(R) });
     }
     const trD = bt.d1 - 0.07 - shD - 0.35, dry = !glass.some(function (q) { return q.a1 > trD - 0.35 && q.a0 < trD + 0.35; });
-    if (trD > 0.75 && !L.vacant && dry) FP.towelRail(wall(trD, bt.tEdge, 0, -sB), 0, 1.16, 0.52, L.towel, null, CH);
-    if (!L.vacant) L.mat(dEnd - shD - 0.3, bt.tEdge - sB * (shW / 2 + 0.06), 0.42, Math.min(0.68, bw - 0.5), L.towel);
+    if (trD > 0.75 && dry) FP.towelRail(wall(trD, bt.tEdge, 0, -sB), 0, 1.16, 0.52, L.towel, null, CH);
+    L.mat(dEnd - shD - 0.3, bt.tEdge - sB * (shW / 2 + 0.06), 0.42, Math.min(0.68, bw - 0.5), L.towel);
     const m = F.P(dEnd / 2, (R.t0 + R.t1) / 2); B.light(m.x, m.z, { kind: "dome", r: 3.2, i: 0.7, rect: L.lit(R) });
     if (glass.length) L.blinds(R, far, glass);
   }
@@ -312,14 +323,13 @@
     messy: { cls: 0, floor: [["vinyl", 0xb7b29c], ["vinyl", 0xbf9f7c]], cloth: 0, rug: ["bordered", "kilim"] },
     student: { cls: 0, floor: [["vinyl", 0xc9b28a], ["wood", 0x9c9288]], cloth: 0, rug: ["kilim", "lattice"] },
     dealer: { cls: 0, floor: [["wood", 0x9c9288], ["vinyl", 0x8f8a80]], cloth: 0, rug: ["bordered"] },
-    vacant: { cls: 0, floor: [["concrete", 0xe0dcd2], ["vinyl", 0xb7b29c]], cloth: 0, rug: ["bordered"] },
   };
   const CURTAIN = [[0xc3a878, 0x97a29a, 0x7a6552, 0xb39a86], [0xe2d6bd, 0xcfd6d4, 0x8ea39a, 0xd9c9a6, 0x6f8494, 0xb8bfb6]];
-  function lookOf(B, U, F, plan, vacant, salt) {
-    const id = vacant ? "vacant" : FLAT[plan.tenant] ? plan.tenant : "tidy", S = FLAT[id], fy = B.fy, cls = S.cls, pick = function (L, s) { return L[Math.min(L.length - 1, (H(salt * 1.7 + s, salt - s * 0.6, 0x7F10 + s) * L.length) | 0)]; };
+  function lookOf(B, U, F, plan, salt) {
+    const id = FLAT[plan.tenant] ? plan.tenant : "tidy", S = FLAT[id], fy = B.fy, cls = S.cls, pick = function (L, s) { return L[Math.min(L.length - 1, (H(salt * 1.7 + s, salt - s * 0.6, 0x7F10 + s) * L.length) | 0)]; };
     const L = {
-      id: id, cls: cls, vacant: vacant, salt: salt, pick: pick, paint: vacant ? 0xe6e1d4 : FP.mixHex(plan.paint, plan.accent, cls ? 0.16 : 0.08), ceil: cls ? 0xf7f4ec : 0xeae4d4, trim: cls ? 0xf4f0e6 : 0xe2dac8, door: cls ? 0xf1ede2 : 0xddd4c0,
-      floor: pick(S.floor, 1), kitchen: vacant ? ["vinyl", 0xc9c2ac] : pick(cls ? [["tile", 0xd8c0a2], ["tile", 0xe6e1d6], ["checker", 0xeeeae0]] : [["vinyl", 0xc9c2ac], ["checker", 0xdcd6c6], ["vinyl", 0xb4bcae]], 2),
+      id: id, cls: cls, salt: salt, pick: pick, paint: FP.mixHex(plan.paint, plan.accent, cls ? 0.16 : 0.08), ceil: cls ? 0xf7f4ec : 0xeae4d4, trim: cls ? 0xf4f0e6 : 0xe2dac8, door: cls ? 0xf1ede2 : 0xddd4c0,
+      floor: pick(S.floor, 1), kitchen: pick(cls ? [["tile", 0xd8c0a2], ["tile", 0xe6e1d6], ["checker", 0xeeeae0]] : [["vinyl", 0xc9c2ac], ["checker", 0xdcd6c6], ["vinyl", 0xb4bcae]], 2),
       bathFloor: pick(cls ? [["tile", 0xffffff], ["checker", 0xf4f1ea], ["tile", 0xc4ccca]] : [["checker", 0xe2ddd0], ["vinyl", 0xc6cfc4]], 3), bathTile: pick(cls ? [0xffffff, 0xdfe8e4, 0xe9e2d2, 0xcfdde2] : [0xf4f0e2, 0xe6ddc4], 4), bathPaint: pick([0xdfe6e2, 0xe9e2d2, 0xd3dde0, 0xe4d9cc], 5),
       metal: cls ? 0xcdd2d6 : 0xb7bab8, towel: pick([0x4a7a8c, 0xb8684a, 0x6f8a6a, 0xe6dfd0, 0x8a4a5a, 0xd0a24a], 6), rug: pick(S.rug, 7), curtain: pick(CURTAIN[S.cloth], 8), shade: pick([0xefe3c8, 0xe6d3ae, 0xd8c9b0, 0xb9c2b4], 9), rod: cls ? pick([0xb8924a, 0x33312e, 0x7a5636], 10) : 0x8f908e,
     };
@@ -343,9 +353,8 @@
     const D = F.D, tLo = F.tLo, tHi = F.tHi, tM = (tLo + tHi) / 2, sB = plan.sB, sK = plan.sK, bt = plan.bath, br = plan.bedroom;
     const fy = B.fy, y0 = B.y0, ceil = B.ceil, top = ceil - fy, T = FP.things;
     const isPlayerTenant = !!U.playerTenant;
-    const vacant = !isPlayerTenant && plan.tenant === "vacant";
     const cleared = isPlayerTenant || (CBZ.fitoutRoomCleared && CBZ.fitoutRoomCleared(B, "u:" + U.id));
-    const salt = (U.n | 0) * 7.1 + (U.floor | 0), L = lookOf(B, U, F, plan, vacant, salt), wood = plan.wood;
+    const salt = (U.n | 0) * 7.1 + (U.floor | 0), L = lookOf(B, U, F, plan, salt), wood = plan.wood;
     const whole = L.lit({ d0: 0, d1: D, t0: tLo, t1: tHi });
     // every fixture in this flat lights THIS flat: light does not walk through
     // a party wall into next door (and the bake only tests what can reach).
@@ -361,26 +370,31 @@
     const HALL = bt ? { d0: 0, d1: MAIN.d0, t0: Math.min(tH, plan.edgeK), t1: Math.max(tH, plan.edgeK) } : null, bathSide = sB < 0 ? "lo" : "hi", kitSide = sB < 0 ? "hi" : "lo", doorTop = y0 + 2.05;
     const entry = { a0: -0.57, a1: 0.57, y0: fy - 1, y1: y0 + 2.16, door: true }, S = { cls: L.cls, trim: L.trim, paint: L.paint, floor: null, ceil: null }, glass = {};
     const look = function (R, name, side) { const W = FP.panes(B, F, R, side); if (W.length) glass[name + side] = { R: R, side: side, W: W }; return { holes: W }; };
+    const nk = plan.nook, NOOK = nk ? { d0: 0, d1: MAIN.d0, t0: nk.t0, t1: nk.t1 } : null, eS = plan.edgeS;
     const wetR = bt ? { d0: 0, d1: bt.d1 - 0.06, t0: Math.min(bt.tWall + sB * 0.06, bt.tEdge), t1: Math.max(bt.tWall + sB * 0.06, bt.tEdge) } : null;
     if (bt) {
       const door = bt.doorW || 0.96, gap = { c: bt.doorD, w: door, h: 2.05 };
       wallAlong(B, U, F, bt.tWall, 0.02, bt.d1, { gaps: [gap], tint: L.paint, noCasing: true, noSkirt: true });
-      wallAcross(B, U, F, bt.d1, Math.min(bt.tWall, bt.tEdge) - (sB < 0 ? 0 : 0.06), Math.max(bt.tWall, bt.tEdge) + (sB < 0 ? 0.06 : 0), { tint: L.paint, noCasing: true, noSkirt: true });
+      wallAcross(B, U, F, bt.d1, Math.min(bt.tWall, bt.tEdge) - (sB < 0 ? nk ? 0.12 : 0 : 0.06), Math.max(bt.tWall, bt.tEdge) + (sB < 0 ? 0.06 : nk ? 0.12 : 0), { tint: L.paint, noCasing: true, noSkirt: true });
+      if (nk) {                                          // the alcove beside it: open to the room, a wall to the bath and one to the corridor
+        wallAlong(B, U, F, bt.tEdge + sB * 0.06, 0.02, bt.d1, { tint: L.paint, noCasing: true, noSkirt: true });
+        const w = { front: {} }; w[bathSide] = look(NOOK, "nook", bathSide); w[kitSide] = {}; FP.shell(B, F, NOOK, Object.assign({ walls: w }, S));
+      }
       FP.lining(L.pen(0, bt.tWall, 0, 1), bt.doorD - door / 2, bt.doorD + door / 2, doorTop - fy, 0.12, L.trim);
       const wh = { front: { holes: [entry] } }; wh[bathSide] = { holes: [{ a0: bt.doorD - door / 2, a1: bt.doorD + door / 2, y0: fy - 1, y1: doorTop, door: true }] }; wh[kitSide] = look(HALL, "hall", kitSide);
       FP.shell(B, F, HALL, Object.assign({ walls: wh }, S));
       drawBath(B, U, F, plan, L);
     }
     const wm = { lo: look(MAIN, "main", "lo"), hi: look(MAIN, "main", "hi") }, bedGap = br ? { a0: br.gapT - br.gapW / 2, a1: br.gapT + br.gapW / 2, y0: fy - 1, y1: doorTop, door: true } : null;
-    wm.front = bt ? { a0: Math.min(tH, bt.tEdge), a1: Math.max(tH, bt.tEdge) } : { holes: [entry] }; wm.back = br ? { holes: [bedGap] } : look(MAIN, "main", "back");
+    wm.front = bt ? { a0: Math.min(tH, nk ? bt.tEdge + sB * 0.12 : bt.tEdge), a1: Math.max(tH, nk ? bt.tEdge + sB * 0.12 : bt.tEdge) } : { holes: [entry] }; wm.back = br ? { holes: [bedGap] } : look(MAIN, "main", "back");
     FP.shell(B, F, MAIN, Object.assign({ walls: wm }, S));
     if (br) {
       wallAcross(B, U, F, br.d, tLo, tHi, { gaps: [{ c: br.gapT, w: br.gapW, h: 2.05 }], tint: L.paint, noCasing: true, noSkirt: true });
       FP.lining(L.pen(br.d, 0, 1, 0), bedGap.a0, bedGap.a1, doorTop - fy, 0.12, L.trim);
       // the door opens INTO the bedroom and stands against the party-wall side
       FP.leaf(L.pen(br.d + 0.072 + br.gapW / 2, br.gapT + sK * (br.gapW / 2 - 0.03), 0, -sK), 0, 0, br.gapW - 0.05, 2.02, L.door, 1);
-      FP.shell(B, F, BED, Object.assign({}, S, { paint: vacant ? L.paint : FP.mixHex(plan.paint, plan.linen, 0.22), ceil: L.ceil, walls: { front: { holes: [bedGap] }, back: look(BED, "bed", "back"), lo: look(BED, "bed", "lo"), hi: look(BED, "bed", "hi") } }));
-      light((br.d + D) / 2, tM, { kind: vacant ? "bulb" : "dome", r: 4.2, i: 0.55, rect: L.lit(BED) });
+      FP.shell(B, F, BED, Object.assign({}, S, { paint: FP.mixHex(plan.paint, plan.linen, 0.22), ceil: L.ceil, walls: { front: { holes: [bedGap] }, back: look(BED, "bed", "back"), lo: look(BED, "bed", "lo"), hi: look(BED, "bed", "hi") } }));
+      light((br.d + D) / 2, tM, { kind: "dome", r: 4.2, i: 0.55, rect: L.lit(BED) });
     }
 
     // ---- FLOORS: the flat's own right through, ceramic in the bath and at the kitchen
@@ -398,7 +412,7 @@
     if (bt) { const p = F.P(bt.doorD, bt.tWall), w = bt.doorW || 0.96; B.box(p.x, fy + 0.007, p.z, F.wx(w, 0.13), 0.014, F.wz(w, 0.13), L.cls ? 0xe4ded2 : 0xb9a878, L.cls ? { mat: "stone" } : null); }
 
     // ---- THE KITCHEN, or a guest room's entry -------------------------------------
-    if (kt) { FP.kitchen(B, U, F, plan, salt, vacant); if (!vacant && !kt.behindBath && kt.d1 > 2.4) FP.wallClock(L.pen(0, 0, 1, 0), sK * Math.min(0.95, Math.abs(plan.edgeK) - 0.2), Math.min(2.3, top - 0.25), 0.26, L.cls ? 0x3f6076 : 0x2a2a2c); }
+    if (kt) { FP.kitchen(B, U, F, plan, salt); if (!kt.behindBath && kt.d1 > 2.4) FP.wallClock(L.pen(0, 0, 1, 0), sK * Math.min(0.95, Math.abs(plan.edgeK) - 0.2), Math.min(2.3, top - 0.25), 0.26, L.cls ? 0x3f6076 : 0x2a2a2c); }
     else if (U.hotel && bt) {
       const kT = plan.edgeK, d1 = Math.min(bt.d1 - 0.15, 2.4);
       if (d1 > 1.6 && Math.abs(kT) >= 1.1) {
@@ -422,8 +436,8 @@
     if (plan.wide) {
       // (the kitchen has a frame of its own here: its run goes with t, its back is the door's wall)
       const w = plan.wide, s = w.s, Q = { P: function (d, t) { return F.P(t, s * d); }, yaw: function (dd, dt) { return F.yaw(dt, s * dd); }, wx: function (sd, st) { return F.wx(st, sd); }, wz: function (sd, st) { return F.wz(st, sd); } };
-      FP.kitchen(B, U, Q, Object.assign({}, plan, { sK: -1, sB: 1, kitchen: { d0: w.d0, d1: w.d1, tEdge: 0, tFront: 0.62 } }), salt, vacant);
-      if (!vacant && !cleared) {
+      FP.kitchen(B, U, Q, Object.assign({}, plan, { sK: -1, sB: 1, kitchen: { d0: w.d0, d1: w.d1, tEdge: 0, tFront: 0.62 } }), salt);
+      if (!cleared) {
         // (along the wall: the run, then the set and the wardrobe on the bed's side; along the window: the table, a chair to sit in, the bed)
         const kR = Math.abs(plan.edgeK), bR = Math.abs(plan.edgeB), tT = w.end && bR < 4.8 ? sK * Math.min(kR - 0.95, 1.1) : s * (w.end ? 1.5 : Math.min(kR - (kR > 3.3 ? 1.75 : 1.05), 2.1)), p = F.P(D - 0.56, tT), g = L.pen(D - 0.56, tT, 0, 1).at(0, 0, 0, 0.74), aT = w.end ? sB * (bR - 2.95) : plan.edgeK - sK * 0.5, tvT = w.end ? w.d1 + 0.6 : 1.32, wl = Math.min(1.2, bR - tvT - 0.62);
         B.furn("table", p.x, p.z, F.yaw(0, 1), { len: 0.9, deep: 0.75, seats: 2, tone: { wood: wood, cloth: plan.sofa } }); if (L.id === "elder" || L.id === "tidy") T.vase(g, 0, 0, 0, salt, { h: 0.17 }); else T.bowl(g, 0, 0, 0, salt); T.mug(g, 0.26, 0, 0.2, salt);
@@ -437,7 +451,7 @@
 
     // ---- BEDROOM ----------------------------------------------------------------
     const bed = plan.bed, tidy = L.id !== "messy" && L.id !== "student";
-    if (bed && !vacant && !cleared) {
+    if (bed && !cleared) {
       if (br) {
         const headD = br.d + 0.3;
         for (const s2 of [-1, 1]) {
@@ -459,6 +473,14 @@
           if (wd1 - wd0 > 0.9 && B.furn("wardrobe", wp.x, wp.z, F.yaw(0, -sK), { len: wd1 - wd0, h: 2.1, deep: 0.6, tone: { wood: wood } })) B.loot(wp.x, wp.z, "closet");
         }
         FP.frameArt(B, F, U, BED.d0, fy + 1.62, bed.t, Math.min(1.0, bed.wide * 0.62), 0.62, true, 1, salt);
+      } else if (nk) {
+        // the alcove: a stand with its lamp where the bed leaves room, a rug at its foot, a picture over its head
+        for (const s2 of [-1, 1]) {
+          const nt = bed.t + s2 * (bed.wide / 2 + 0.27); if (nt < nk.t0 + 0.23 || nt > nk.t1 - 0.23) continue;
+          const ty = FP.nightstand(B, F, 0.26, nt, wood, 1, 0), lp = F.P(0.22, nt); FP.tableLamp(B, lp.x, lp.z, ty, { r: 2.2, i: 0.36, shade: L.shade });
+        }
+        FP.frameArt(B, F, U, 0, fy + 1.62, bed.t, Math.min(0.9, bed.wide * 0.62), 0.6, true, 1, salt);
+        light(nk.d1 * 0.62, (nk.t0 + nk.t1) / 2, { kind: "dome", r: 3.6, i: 0.4, rect: L.lit(NOOK) });
       } else if (plan.nightstand != null) {
         const ntT = plan.edgeB - sB * 0.25, ty = FP.nightstand(B, F, plan.nightstand, ntT, wood, 0, -sB), lp = F.P(plan.nightstand, ntT + sB * 0.04);
         FP.tableLamp(B, lp.x, lp.z, ty, { r: 2.2, i: 0.36, shade: L.shade });
@@ -472,17 +494,38 @@
       }
     }
 
+    // ---- BEHIND THE SOFA, in a flat with an alcove: the table at the window, a wardrobe and the books on the party wall ------
+    if (nk && !cleared) {
+      const end = br ? MAIN.d1 : D, tN = (nk.t0 + nk.t1) / 2, face = F.yaw(0, -sB), panes = [glass["nook" + bathSide], glass["main" + bathSide]];
+      const free = function (a, b) { return !panes.some(function (G) { return G && G.W.some(function (q) { return q.a1 > a - 0.05 && q.a0 < b + 0.05; }); }); };
+      const table = nk.w >= 2.15 && end - MAIN.d0 > 1.9, dT = end - (br ? 0.95 : 0.6), last = table ? dT - 0.5 : end - 0.2;
+      if (table) {
+        const p = F.P(dT, tN), g = L.pen(dT, tN, 0, 1).at(0, 0, 0, 0.74), cl = L.pick([0x7a5b42, 0x5f7a6a, 0x3f566b, plan.sofa], 14);
+        B.furn("table", p.x, p.z, F.yaw(0, 1), { len: 0.9, deep: 0.75, seats: 2, tone: { wood: wood, cloth: cl } });
+        if (L.id === "student") FP.drawLaptop(B, p.x, p.z, fy + 0.745); else if (L.id === "elder" || L.id === "tidy") T.vase(g, 0, 0, 0, salt, { h: 0.17 }); else T.bowl(g, 0, 0, 0, salt);
+        T.mug(g, 0.26, 0, 0.2, salt); light(dT, tN, { kind: "pendant", drop: 0.85, r: 2.8, i: 0.42, style: "cone", shade: plan.accent });
+      }
+      let d = bed && !br ? MAIN.d0 + 0.6 : 0.15;         // (past the foot of the bed)
+      if (!br) {                                         // a wardrobe past its foot
+        const w = Math.min(1.2, last - d), c = d + w / 2, p = F.P(c, plan.edgeB - sB * 0.31);
+        if (w > 0.85 && free(c - w / 2, c + w / 2) && B.furn("wardrobe", p.x, p.z, face, { len: w, h: 2.05, deep: 0.56, tone: { wood: wood } })) { B.loot(p.x, p.z, "closet"); d += w + 0.15; }
+      }
+      for (let i = 0; i < (br ? 2 : 1) && last - d > 1.05; i++, d += 1.1) if (free(d, d + 1)) { const p = F.P(d + 0.5, plan.edgeB - sB * 0.17); B.furn("bookcase", p.x, p.z, face, { len: 1.0, h: L.id === "elder" || L.id === "student" ? 2.0 : 1.5, deep: 0.3, seed: (salt | 0) + i, tone: { wood: wood } }); }
+      if (last - d > 0.8 && free(d, d + 0.8)) { FP.frameArt(B, F, U, d + 0.42, fy + 1.6, plan.edgeB, 0.62, 0.8, false, -sB, salt + 3); if (last - d > 1.2) { const q = F.P(d + 0.42, plan.edgeB - sB * 0.38); plant(B, q.x, q.z, fy, true, salt + 1); } }
+      L.rugAt((MAIN.d0 + (table ? dT - 0.6 : end)) / 2, tN - sB * 0.1, Math.max(0.9, Math.min(2.2, (table ? dT - 0.6 : end) - MAIN.d0 - 0.5)), Math.min(1.5, nk.w - 0.7));
+    }
+
     // ---- LIVING -------------------------------------------------------------------
     const V = plan.living, roomy = V && V.d1 - V.d0 > 1.13;
-    if (roomy && !vacant && !cleared) {
-      const run = V.d1 - V.d0, len = Math.min(2.2, run - 0.18), W2 = tHi - tLo;
+    if (roomy && !cleared) {
+      const run = V.d1 - V.d0, len = Math.min(2.2, run - (nk ? 1.05 : 0.18)), W2 = nk ? Math.abs(plan.edgeK - eS) : tHi - tLo;       // (an alcove: past the sofa's end to it)
       // A little asymmetry only where there really is room for it.
-      const sofaD = (V.d0 + V.d1) / 2 + (kt && !kt.behindBath ? Math.min(0.5, (run - len) * 0.24) : 0), sideGlass = glass["main" + bathSide];
+      const sofaD = nk ? V.d1 - Math.max(0.45, len / 2) - (br ? 0.85 : run > 3.6 ? (run - len) * 0.3 : 0.05) : (V.d0 + V.d1) / 2 + (kt && !kt.behindBath ? Math.min(0.5, (run - len) * 0.24) : 0), sideGlass = nk ? null : glass["main" + bathSide];
       const cloth = L.pick(L.cls ? [0x5f7a6a, 0x3f566b, 0xb7a68c, 0x9c5238, 0x6e6a66, plan.sofa] : [0x7a5b42, 0x5f6b5a, 0x6b6474, plan.sofa], 11), cushion = L.pick([0xd9a441, 0xc8794a, 0x4f7480, 0xe4d3b0, 0x8f4a3c], 12);
       if (W2 >= 3.18 && len >= 1.5) {
         // the room is arranged round the TV: sofa back to the bath-side party
         // wall, a coffee table 40 cm off its front, the TV on the opposite wall
-        const sofaT = plan.edgeB - sB * 0.52, sp = F.P(sofaD, sofaT), sofa = B.furn("sofa", sp.x, sp.z, F.yaw(0, -sB), { len: len, tone: { cloth: cloth, pillow: cushion } });
+        const sofaT = eS - sB * 0.52, sp = F.P(sofaD, sofaT), sofa = B.furn("sofa", sp.x, sp.z, F.yaw(0, -sB), { len: len, tone: { cloth: cloth, pillow: cushion } });
         // SOMEBODY HOME. propuse files a seat once (a rebuild's re-file is
         // deduped to null), so the first build's record is kept on the unit.
         if (sofa && sofa.seats && sofa.seats[0] && sofa.seats[0].rec) { U._sofaSeat = sofa.seats[0]; U._sofaSeats = sofa.seats.slice(); }
@@ -504,13 +547,13 @@
         const flD = sofaD + (len / 2 + 0.3), lamp = flD < V.d1 - 0.2;
         if (lamp) { const fp = F.P(flD, sofaT); B.furn("lamp", fp.x, fp.z, 0, { h: 1.55, shade: L.shade, col: L.rod }); B.lamp(fp.x, fp.z, fy + 1.4, { r: 3.0, i: 0.42 }); }
         // against the bath's back wall: a bookcase where the sofa leaves the way to it
-        const dnD = V.d0 + 0.8, dine = W2 >= 3.76 && sofaD - len / 2 - dnD > 1.3, free = sofaD - len / 2 - MAIN.d0, wide = bt ? Math.abs(bt.tEdge - tH) : 0, shelf = bt && !(kt && kt.behindBath) && !dine && free > 1.15 && wide > 1.0;
+        const dnD = V.d0 + 0.8, dine = W2 >= 3.76 && sofaD - len / 2 - dnD > 1.3 && !nk, free = sofaD - len / 2 - MAIN.d0, wide = bt ? Math.abs(bt.tEdge - tH) : 0, shelf = bt && !nk && !(kt && kt.behindBath) && !dine && free > 1.15 && wide > 1.0;
         if (shelf) { const w = Math.min(1.1, wide - 0.3), p = F.P(MAIN.d0 + 0.172, plan.edgeB - sB * (w / 2 + 0.12)); B.furn("bookcase", p.x, p.z, F.yaw(1, 0), { len: w, h: L.id === "elder" || L.id === "student" ? 2.0 : 1.5, deep: 0.3, seed: salt | 0, tone: { wood: wood } }); }
         // Do not grow a tree through the end cushion or lampshade.
-        if (V.d1 - flD > 0.94) { const pl = F.P(V.d1 - 0.38, plan.edgeB - sB * 0.38); plant(B, pl.x, pl.z, fy, true, salt); }
+        if (nk) { /* (its plants stand behind the sofa) */ } else if (V.d1 - flD > 0.94) { const pl = F.P(V.d1 - 0.38, plan.edgeB - sB * 0.38); plant(B, pl.x, pl.z, fy, true, salt); }
         else if (!shelf && sofaD - len / 2 - V.d0 > 0.84 && sofaD - len / 2 - V.d0 < 2.1) { const pl = F.P(V.d0 + 0.4, plan.edgeB - sB * 0.38); plant(B, pl.x, pl.z, fy, true, salt); }
         // over the sofa: one good picture, or a pair
-        const hung = !sideGlass || !sideGlass.W.some(function (q) { return q.a1 > sofaD - 0.8 && q.a0 < sofaD + 0.8; });
+        const hung = !nk && (!sideGlass || !sideGlass.W.some(function (q) { return q.a1 > sofaD - 0.8 && q.a0 < sofaD + 0.8; }));
         if (hung && H(salt, 7, 0xA28) < 0.55) FP.frameArt(B, F, U, sofaD, fy + 1.6, plan.edgeB, Math.min(1.1, len * 0.55), 0.72, false, -sB, salt);
         else if (hung) for (const e of [-1, 1]) FP.frameArt(B, F, U, sofaD + e * 0.34, fy + 1.62, plan.edgeB, 0.5, 0.66, false, -sB, salt + e);
         // a small table + 2 chairs by the kitchen when there is floor for it
@@ -525,22 +568,22 @@
       } else {
         // narrow: an armchair and a TV on a console, facing each other
         // Face across the room, leaving the route to the bed down the middle.
-        const ap = F.P(sofaD, plan.edgeB - sB * 0.5), chair = B.furn("armchair", ap.x, ap.z, F.yaw(0, -sB), { tone: { cloth: cloth, pillow: cushion } });
+        const ap = F.P(sofaD, eS - sB * 0.5), chair = B.furn("armchair", ap.x, ap.z, F.yaw(0, -sB), { tone: { cloth: cloth, pillow: cushion } });
         if (chair && chair.seats && chair.seats[0] && chair.seats[0].rec) U._sofaSeats = chair.seats.slice();
         const tp = F.P(sofaD, plan.edgeK - sK * 0.22);
         FP.drawTV(B, tp.x, tp.z, F.yaw(0, sB), 1.0, { wood: wood });
-        if (!sideGlass) FP.frameArt(B, F, U, sofaD, fy + 1.6, plan.edgeB, 0.5, 0.66, false, -sB, salt);
+        if (!sideGlass && !nk) FP.frameArt(B, F, U, sofaD, fy + 1.6, plan.edgeB, 0.5, 0.66, false, -sB, salt);
         B.light((ap.x + tp.x) / 2, (ap.z + tp.z) / 2, { kind: "dome", r: 4, i: 0.5 });
       }
     }
     // the tenant's own flat has no sofa of ours in it, but it has a light
     if (isPlayerTenant && V && V.d1 - V.d0 > 1.2) light((V.d0 + V.d1) / 2, tM, { kind: "pendant", drop: 0.45, r: 5.5, i: 0.65 });
-    if (!vacant && !br && V && !roomy) light((V.d0 + V.d1) / 2, tM, { kind: "dome", r: 4.2, i: 0.6 });
-    if (bt && !vacant) light(0.9, 0, { kind: "dome", r: 3, i: 0.34, rect: L.lit(HALL) });
+    if (!br && V && !roomy) light((V.d0 + V.d1) / 2, tM, { kind: "dome", r: 4.2, i: 0.6 });
+    if (bt) light(0.9, 0, { kind: "dome", r: 3, i: 0.34, rect: L.lit(HALL) });
     if (br) FP.vent(L.pen(MAIN.d1, 0, -1, 0), sB * Math.min(0.6, Math.abs(plan.edgeB) - 0.4), top - 0.3, 0.5, 0.16, L.trim);
 
     // ---- THE ENTRY: shoes, hooks with coats on them, a mat -----------------------
-    if (!vacant) {
+    {
       L.mat(0.36, 0, 0.45, 0.75, L.pick([0x8a6a42, 0x6b6f5c, 0x5a4a3c], 13));
       // (a frame direction as a building-local one)
       const P0 = F.P(0, 0), dirB = function (dd, dt) { const p = F.P(dd, dt); return { x: p.x - P0.x, z: p.z - P0.z }; };
@@ -560,19 +603,10 @@
           }
         }
       }
-    } else {
-      // BETWEEN TENANTS: a drop cloth, a tray and its roller, tins, a pole, a stepladder's worth of light
-      const c = F.P(D * 0.5, tM), f = FP.pen(B, c.x, c.z, F.yaw(1, 0)), w = Math.min(1.8, tHi - tLo - 0.8), l = Math.min(2.6, D * 0.4);
-      f.put({ round: 0.002 }, 0, 0.004, 0, w, 0.008, l, 0xded8c8, { mat: "uph", turn: 0.05 }); for (let i = 0; i < 9; i++) f.put({ cyl: 1, seg: 7 }, (H(salt, i, 0x9A1) - 0.5) * w * 0.8, 0.0085, (H(i, salt, 0x9A2) - 0.5) * l * 0.8, 0.03 + 0.05 * H(i, i, 0x9A3), 0.001, 0.03 + 0.04 * H(i, 3, 0x9A3), L.paint);
-      f(0.3, 0.012, 0.2, 0.3, 0.008, 0.4, 0x8a8f96); for (const e of [-1, 1]) { f(0.3 + e * 0.148, 0.035, 0.2, 0.006, 0.05, 0.4, 0x8a8f96); f(0.3, 0.035, 0.2 + e * 0.198, 0.3, 0.05, 0.006, 0x8a8f96); } f(0.3, 0.022, 0.11, 0.28, 0.004, 0.2, L.paint);
-      f.put({ cyl: 1, seg: 12 }, 0.3, 0.05, 0.28, 0.06, 0.06, 0.06, 0xf0ede4); f.bar(0.3, 0.075, 0.2, 0.23, 0.05, 0xe9e4d6, { mat: "uph" });
-      [[-0.4, -0.3, 0xd8d8d0], [-0.52, 0.02, 0xc9ccc8]].forEach(function (q, i) { f.stand({ cyl: 1, seg: 14 }, q[0], 0, q[1], 0.24, 0.25, 0.24, q[2]); f.put({ cyl: 1, seg: 14 }, q[0], i ? 0.254 : 0.248, q[1], i ? 0.245 : 0.21, 0.012, i ? 0.245 : 0.21, i ? 0x9a9a96 : L.paint); f.tube([[q[0] - 0.12, 0.2, q[1]], [q[0] - 0.09, 0.12, q[1] + 0.1], [q[0] + 0.09, 0.12, q[1] + 0.1], [q[0] + 0.12, 0.2, q[1]]], 0.004, 0x8a8f96, { seg: 4 }); });
-      f.tube([[-0.1, 0.02, 0.62], [-0.02, 1.5, 0.78]], 0.013, 0x9a7a4a, { seg: 6 });
-      B.light(c.x, c.z, { kind: "bulb", r: 5, i: 0.55 });
     }
 
     // ---- WHAT HANGS AT THE WINDOWS -----------------------------------------------
-    if (!vacant) for (const key in glass) {
+    for (const key in glass) {
       const G = glass[key], R = G.R, end = G.side === "back"; if (!end) { L.blinds(R, G.side, G.W); continue; }
       const f = L.on(R, G.side), W = G.W.filter(function (q) { return q.y0 > fy + 0.05; }), gs = [];
       if (!L.cls && H(salt, 11, 0xC0D) < 0.4) { L.blinds(R, G.side, W); continue; }
@@ -583,7 +617,7 @@
         if (L.id === "elder" || L.id === "tidy") { const p = F.P(D + 0.06, a1 - 0.25); if (g[2] - fy > 0.5 && a1 - a0 > 0.9) plant(B, p.x, p.z, g[2] + 0.02, false, salt + i); }
       });
     }
-    if (!vacant && !cleared) homeFolk(B, U, F, plan);
+    if (!cleared) homeFolk(B, U, F, plan);
   }
 
   /* ========================================================================
@@ -614,11 +648,11 @@
     if (!U || U.home || U.playerTenant) return null;
     const plan = U.plan || CBZ.fitoutUnitPlan(U, 0); if (!plan) return null;
     const a = bx * 0.731 + (U.n | 0) * 7.1, b = bz * 0.397 + (U.floor | 0) * 3.3, x = bx + (U.x0 + U.x1) / 2 + (U.floor | 0) * 311, z = bz + (U.z0 + U.z1) / 2 + (U.floor | 0) * 173;
-    const RS = CBZ.residents, vacant = plan.tenant === "vacant", dead = function () { return !!(CBZ.cityNeighbours && CBZ.cityNeighbours.gone(U.id)); };
+    const RS = CBZ.residents, dead = function () { return !!(CBZ.cityNeighbours && CBZ.cityNeighbours.gone(U.id)); };
     // h: who lives there, and in and up are asked of them, now (city/residents.js)
-    const T = { vacant: vacant, armed: H(a, b + 37, 0x60A) < (GUN_ODDS[plan.tenant] || 0.2), x: x, z: z, h: RS && !vacant ? RS.unit(bx, bz, U, U.hotel ? { kind: "room" } : null) : null }, by = !vacant && H(a, b + 31, 0x40E) < (HOME_ODDS[plan.tenant] || 0.6);
-    Object.defineProperty(T, "in", { enumerable: true, get: function () { return vacant || dead() ? false : T.h ? RS.homeAt(T.h) : by; } });
-    Object.defineProperty(T, "up", { enumerable: true, get: function () { return vacant || dead() ? false : T.h ? RS.upAt(T.h) : by && !(CBZ.household && CBZ.household.abed(x, z)); } });
+    const T = { armed: H(a, b + 37, 0x60A) < (GUN_ODDS[plan.tenant] || 0.2), x: x, z: z, h: RS ? RS.unit(bx, bz, U, U.hotel ? { kind: "room" } : null) : null }, by = H(a, b + 31, 0x40E) < (HOME_ODDS[plan.tenant] || 0.6);
+    Object.defineProperty(T, "in", { enumerable: true, get: function () { return dead() ? false : T.h ? RS.homeAt(T.h) : by; } });
+    Object.defineProperty(T, "up", { enumerable: true, get: function () { return dead() ? false : T.h ? RS.upAt(T.h) : by && !(CBZ.household && CBZ.household.abed(x, z)); } });
     return T;
   };
   /* THE PEOPLE OF A HOME, FOR THE ROOMS THEY ARE IN (city/residents.js). me(i, what): what somebody of them is to B.person,
@@ -641,7 +675,7 @@
   };
   function homeFolk(B, U, F, plan) {
     const T = CBZ.fitoutTenancy(B.ox, B.oz, U);
-    if (!T || T.vacant || !T.h) return;
+    if (!T || !T.h) return;
     // who he is stays: the same people in the same flat. On some nights the flat beside yours is city/motelnight.js's
     const NB = CBZ.cityNeighbours; if (NB) NB.room(B, U, F, plan);
     const home = {
@@ -872,7 +906,7 @@
   CBZ.fitoutUnitBeds = function (B, U) {
     const P = U.plan, bed = P && P.bed; if (!P) return;
     if (bed) {
-      const r = B.furn("bed", bed.x, bed.z, bed.yaw, { len: bed.len, wide: bed.wide, tone: bed.tone, two: !U.hotel && P.tenant !== "vacant" && CBZ.residents && CBZ.residents.unit(B.ox, B.oz, U).n > 1 });
+      const r = B.furn("bed", bed.x, bed.z, bed.yaw, { len: bed.len, wide: bed.wide, tone: bed.tone, two: !U.hotel && CBZ.residents && CBZ.residents.unit(B.ox, B.oz, U).n > 1 });
       U.bedRecs = r && r.beds || []; U.bedRec = U.bedRecs[0];
     }
     const q = P.kitchen || P.wide && P.F.P(0.5, P.wide.s * (P.wide.d0 + P.wide.d1) / 2); if (q) B.loot(q.x, q.z, "kitchen");
@@ -902,7 +936,7 @@
       FP.hallWall(B, ax ? "x" : "z", ax ? at.z : at.x, lo, hi, side, Object.assign({ doors: [c] }, H3));
       if (U.n > 1) { const t = U.n === 2 ? R.t1 + 0.08 : R.t0 - 0.08, p = F.P(R.d0, t), q = F.P(R.d1 + 0.16, t); B.wall(ax ? "z" : "x", ax ? p.x : p.z, ax ? p.z : p.x, ax ? q.z : q.x, W); }
       const g = F.P(s > 0 ? R.d0 : R.d1, 0); FP.lining(FP.pen(B, ax ? c : g.x, ax ? g.z : c, Math.atan2(U.inX, U.inZ)).at(0, -0.08), -0.57, 0.57, B.y0 + 2.16 - fy, 0.16, H3.trim);
-      U.plan = CBZ.fitoutUnitPlan(U, 0); if (!U.plan) return; if (info.vacant) U.plan.tenant = "vacant";
+      U.plan = CBZ.fitoutUnitPlan(U, 0); if (!U.plan) return;
       CBZ.fitoutUnitBeds(B, U); drawUnit(B, U);
     });
   });
