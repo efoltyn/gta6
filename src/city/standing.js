@@ -81,13 +81,40 @@
     if (wallLaw(M[0], M[1], 8, 6, 1 - (c.of.worn || 0), H)) { F.fell(c.of, H.x, H.z); if (ST.tell && !quiet) try { ST.tell(H.x, H.z, H.nx, H.nz, H.v, !!H.own); } catch (e) {} return R; }
     c.of.worn = Math.min(0.85, (c.of.worn || 0) + 0.5 * R.part * R.part); return null;
   }
-  function house(H) {
+  /* RUBBLE: a piece of a wall that lies there is so many kilos and rubs on the ground; it is thrown on by what drives into it. */
+  const _rub = { kN: 0, kJ: 0, kg: 0 };
+  function rubble(c, H) {
+    const D = CBZ.debris; if (!D || !D.kick) return null;
+    const kg = D.kilos(c.debrisId) || (c.maxX - c.minX) * (c.maxZ - c.minZ) * high(c, H.y) * 900; _rub.kN = 2 + kg * 0.012; _rub.kJ = 0.2 + kg * 0.006; _rub.kg = kg;
+    if (!CP.give(_rub, H.F || CP.HULL, H.E, H.kg, H.v, R, Math.min(H.w || 2, Math.max(0.3, long(c))))) return null;
+    const u = Math.max(H.v * R.keep * 1.05, H.v * H.kg / (H.kg + kg) * 0.8); if (!D.kick(c.debrisId, H.nx * u, Math.min(2.5, u * 0.14), H.nz * u)) out([c]); return R;
+  }
+  function on(c, H) {
+    const Y = c.yaw != null, cx = Y ? c.cx : (c.minX + c.maxX) / 2, cz = Y ? c.cz : (c.minZ + c.maxZ) / 2, hw = Y ? c.hw : (c.maxX - c.minX) / 2, hd = Y ? c.hd : (c.maxZ - c.minZ) / 2, co = Math.cos(Y ? c.yaw : 0), si = Math.sin(Y ? c.yaw : 0), X = H.cx - cx, Z = H.cz - cz;
+    const u = clamp(X * co - Z * si, -hw, hw), w = clamp(X * si + Z * co, -hd, hd); H.x = cx + u * co + w * si; H.z = cz - u * si + w * co;
+  }
+  /* A DOOR in a house, shut or standing open: off its hinges and into the room (city/doorwork.js). Its jambs are the wall's. */
+  const _leaf = { kN: 9, kJ: 2.5, kg: 45 };
+  function doorOf(c) {
+    if (c.leafOf) return c.leafOf; if (long(c) > 3.4 || high(c, 0) > 3.4 || c.give) return null;
+    const L = CBZ.cityDoorsGet ? CBZ.cityDoorsGet() : []; for (let i = 0; i < L.length; i++) if (L[i].col === c) return L[i];
+    const U = CBZ.cityUnitDoors && CBZ.cityUnitDoors.all ? CBZ.cityUnitDoors.all() : []; for (let i = 0; i < U.length; i++) if (U[i].col === c) return U[i]; return null;
+  }
+  function door(d, c, H) {
+    if (!CP.give(_leaf, H.F || CP.HULL, H.E, H.kg, H.v, R, 0.9)) return null; let gone = null;
+    if (CBZ.doorwork) try { gone = CBZ.doorwork.blast(d, { x: H.x, y: H.y + 1, z: H.z }); } catch (e) { ST.err = e; }
+    if (!gone && !c.leafOf) return null; if (c.leafOf && CBZ.doorLeaf) CBZ.doorLeaf.set(d, null, false); out([c]); return R;
+  }
+  function house(H, c) {
     const S = CBZ.structure; if (!S || !S.ram) return null;
     R.breaks = false; R.a = R.Ea = 0;
-    const k = S.ram(H.x, H.y, H.z, H.nx, H.nz, { mass: H.kg, v: H.v, w: H.w, h: H.h, push: H.push || 0, F: H.F, E: H.E, byPlayer: !!H.own, out: R });
+    const x = H.cx == null ? H.x : H.cx, z = H.cx == null ? H.z : H.cz, dx = H.cx == null ? H.nx : H.dx, dz = H.cx == null ? H.nz : H.dz;
+    const k = S.ram(x, H.y, z, dx, dz, { mass: H.kg, v: H.v, w: H.w, h: H.h, push: H.push || 0, F: H.F, E: H.E, byPlayer: !!H.own, out: R, only: H.low ? c : null });
     if (k < 0) { R.wait = ST.waits = true; return R; }
     if (!(k > 0)) return null;
-    R.keep = k; if (k < 1 && ST.tell && !quiet && Math.hypot(H.x - said.x, H.z - said.z) > 0.8) { said.x = H.x; said.z = H.z; try { ST.tell(H.x, H.z, H.nx, H.nz, H.v, !!H.own, [H.y, H.w, H.h, H.kg]); } catch (e) {} }
+    // nothing stands there any more but the box: what a hole has left over it
+    if (k === 1) { gap(c, null, x, z, dx, dz, 0, H); R.a = R.Ea = R.spent = 0; }
+    R.keep = k; if (k < 1 && ST.tell && !quiet && Math.hypot(x - said.x, z - said.z) > 0.8) { said.x = x; said.z = z; try { ST.tell(x, z, dx, dz, H.v, !!H.own, [H.y, H.w, H.h, H.kg]); } catch (e) {} }
     return R;
   }
   const said = { x: 1e9, z: 1e9 }, holes = [];
@@ -109,14 +136,17 @@
     if (!c) return null;
     if (H.E == null) H.E = 0.5 * H.kg * H.v * H.v / 1000 + (H.push || 0) * H.kg / 1000;
     if (c.pieceId != null) return piece(c, H);
-    if (c.borderWall) return border(c, H);
+    if (c.borderWall) return border(c, H); if (c.debris) return rubble(c, H);
     const G = c.give || slim(c);
     if (G) {
+      // (its hole is where the car goes through)
+      if (G.mat && H.cx != null) on(c, H);
       if (G.mat) { if (!wallLaw(G.mat, G.t, long(c), G.h || high(c, H.y), 1, H)) return null; }
       else if (!CP.give(G, H.F || CP.HULL, H.E, H.kg, H.v, R, Math.min(H.w || 2, G.w || CP.POSTW))) return null;
       ST.knock(c, H.nx, H.nz, H.v * R.keep, H); return R;
     }
-    return H.house === false || c.pushProp || c.door ? null : house(H);
+    if (c.pushProp) return null; const D = doorOf(c), r = D && door(D, c, H); if (r) return r;
+    return H.house === false || c.door ? null : house(H, c);
   };
 
   /* ---- DOWN WITH IT --------------------------------------------------------------- */
@@ -156,13 +186,14 @@
   function gap(c, G, px, pz, dx, dz, v, H) {
     const Y = c.yaw != null, along = Y ? c.hw >= c.hd : c.maxX - c.minX >= c.maxZ - c.minZ, cx = Y ? c.cx : (c.minX + c.maxX) / 2, cz = Y ? c.cz : (c.minZ + c.maxZ) / 2, hw = Y ? c.hw : (c.maxX - c.minX) / 2, hd = Y ? c.hd : (c.maxZ - c.minZ) / 2;
     const yaw = Y ? c.yaw : 0, co = Math.cos(yaw), si = Math.sin(yaw), tx = along ? co : si, tz = along ? -si : co, L = along ? hw : hd, T = along ? hd : hw, u = clamp((px - cx) * tx + (pz - cz) * tz, -L, L);
-    const g = Math.max(0.8, ((H && H.w) || 2) / 2 + 0.55 + Math.min(1.5, Math.abs((H && H.slip) || 0) * 0.06)), a = u - g < -L + 0.7 ? -L : u - g, b = u + g > L - 0.7 ? L : u + g, y0 = c.y0 != null ? c.y0 : CBZ.floorAt ? +CBZ.floorAt(px, pz) || 0 : 0, y1 = c.y1 != null ? c.y1 : y0 + (G.h || 1.5);
+    const g = Math.max(0.8, ((H && H.w) || 2) / 2 + 0.55 + Math.min(1.5, Math.abs((H && H.slip) || 0) * 0.06)), a = u - g < -L + 0.7 ? -L : u - g, b = u + g > L - 0.7 ? L : u + g, y0 = c.y0 != null ? c.y0 : CBZ.floorAt ? +CBZ.floorAt(px, pz) || 0 : 0, y1 = c.y1 != null ? c.y1 : y0 + (G && G.h || 1.5);
     out([c]); c._down = true; const add = [];
     for (const s of [[-L, a], [b, L]]) if (s[1] - s[0] > 0.3) {
       const m = (s[0] + s[1]) / 2, h = (s[1] - s[0]) / 2, x = cx + tx * m, z = cz + tz * m, n = CBZ.orientedCollider ? CBZ.orientedCollider(x, z, along ? h : hw, along ? hd : h, yaw, c.y0, c.y1) : { minX: x - (along ? h : hw), maxX: x + (along ? h : hw), minZ: z - (along ? hd : h), maxZ: z + (along ? hd : h), y0: c.y0, y1: c.y1 };
       for (const k in c) if (!(k in n) && !/^(_ord|_qSeen|_down|c[xz]|h[wd]|yaw)$/.test(k)) n[k] = c[k]; add.push(n);
     }
     if (add.length) { if (CBZ.colliderAddMany) CBZ.colliderAddMany(add); else { CBZ.colliders.push(...add); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
+    if (!G) return;
     jobs.push({ G: G, cut: true, x: cx + tx * (a + b) / 2, z: cz + tz * (a + b) / 2, y: y0, y1: y1 + 0.35, tx: tx, tz: tz, a: (b - a) / 2, t: T + 0.22, dx: dx, dz: dz, v: v, tall: y1 - y0 });
     if (CBZ.sfx && near(px, pz, 120)) try { CBZ.sfx("rumble", { volume: 0.6, pitch: 0.9 }); } catch (e) {}
   }

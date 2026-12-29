@@ -8268,6 +8268,8 @@
     let fenceKnocked = false;
     let fenceTouched = false;
     const isArmor = !!(car._tune || car.kind === "tank" || car.kind === "mlrs" || car.kind === "patriot" || (car.footW && car.footW >= 2.5));
+    // what its wheels roll over: a car stubs them on a kerb, a lorry's stand a metre high, a hull climbs a garden wall
+    const steps = (span.feet == null ? -1e9 : span.feet + 0.9) + (isArmor ? 0.6 : !carSpd ? 0 : (car.mass > 0 ? car.mass : 1.15) > 3.4 ? 0.36 : 0);
     const isPlayerVeh = !!(car.player || (CBZ.player && CBZ.player.driving && (CBZ.player._vehicle === car || isArmor)));
     const nowFenceMs = performance.now();
     const midFenceBreach = car._fenceBreakAt != null && (nowFenceMs - car._fenceBreakAt) < 600;
@@ -8279,7 +8281,7 @@
       if (c.minX == null) continue;
       if (c.pushProp) continue;      // a loose chair or stool: systems/pushables.js flings it, it never walls a car
       if (c._rb === car || (self && c.ref === self) || c.ref === car) continue;   // its own parked wall
-      if (!VC.inBand(c, span.feet, span.head)) continue;                        // bridge deck / gantry overhead
+      if (!VC.inBand(c, span.feet, span.head) || c.y1 != null && c.y1 < steps) continue;                        // bridge deck / gantry overhead, or a step
       // Breakable glass panes (storefronts, airport glass walls, lobbies): a
       // car rolling into one goes through it instead of bouncing off glass
       // like concrete. Only a pane its body really MEETS (glassTouch), and
@@ -9320,7 +9322,7 @@
       if (b.dead || b.player) return; b.ai = false; b.abandoned = true; b.npcWanted = 0; b.pullover = 0; b.turning = false; b._routeDrive = b._rrDrive = null; evacuate(b); b._outT = Math.min(b._outT, 0.35);
     },
     // the roof is on the seats
-    inside: function (b, own) {
+    inside: function (b, own, why) {
       if (own) b._burnByPlayer = true; const seats = (b.occ && b.occ.seats) || [], drv = b.npcDriver; let drvIn = false;
       for (let i = 0; i < seats.length; i++) {
         const st = seats[i], p = st.ped; if (st.gone || (p && p.dead)) continue; if (p && p === drv) drvIn = true;
@@ -9328,7 +9330,7 @@
         st.harm = 400; suffer(b, st, null, { v0x: 0, v0z: 0 });
       }
       if (drv && !drv.dead && !drvIn && b.npcDriver === drv) killNpcDriverInCar(b);
-      if (b.player && canHurtDriver()) hurtDriver(9999, b.pos.x, b.pos.z, "crushed by a tank", false, null, false);
+      if (b.player && canHurtDriver()) hurtDriver(9999, b.pos.x, b.pos.z, why || "crushed by a tank", false, null, false);
     },
     motor: function (b) { if (!b.dead) damageEngine(b, 200, false); },
     show: function (b) { if (b._flats) applyFlatVisual(b); if (CBZ.carFluids) CBZ.carFluids.add(b); if (CBZ.carDents) CBZ.carDents.show(b); },
@@ -9350,8 +9352,10 @@
        stands goes, and the car goes on with what is left of its pace. A heavy one does it at a walk. */
     let R = null;
     if (ST && (o.vn >= 1.6 || A.m > 5000)) {
-      const H = _meet; H.x = hit.px; H.y = car.pos.y || 0; H.z = hit.pz; H.nx = nx; H.nz = nz; H.kg = A.m; H.v = o.vn; H.E = o.E; H.F = F; H.slip = o.slip; H.own = own; H.house = o.E > 90 && !trip && o.vn > 2;
+      const H = _meet; H.x = hit.px; H.y = car.pos.y || 0; H.z = hit.pz; H.nx = nx; H.nz = nz; H.kg = A.m; H.v = o.vn; H.E = o.E; H.F = F; H.slip = o.slip; H.own = own; H.house = o.E > 90 && (!trip || top > 0.1) && o.vn > 2; H.low = trip;      // (a front under its windows is no higher than a kerb of flowers: standing.js asks whose it is)
       H.w = kindFace(face) === "side" ? Math.min(2.6, d.length || 4.6) : d.width || 1.9; H.h = d.height || 1.5;
+      // (the hole is where the car goes through, not where its corner touched: its middle, along its way, in the plane of the wall)
+      { const tx = -nz, tz = nx, sl = Math.max(-0.8, Math.min(0.8, (A.vx * tx + A.vz * tz) / Math.max(0.5, A.vx * nx + A.vz * nz))), l = Math.hypot(1, sl), far = (hit.px - box.cx) * nx + (hit.pz - box.cz) * nz; H.dx = (nx + tx * sl) / l; H.dz = (nz + tz * sl) / l; H.cx = box.cx + (nx + tx * sl) * far; H.cz = box.cz + (nz + tz * sl) * far; }
       R = ST.meet(col, H); if (R && R.wait) { if (again !== "last") { if (!again) hold(car, hit); return o.vn; } R = null; }
     }
     if (!R && trip) { A.low = CP.low(Math.max(0.05, top * 0.6), RP); o = CP.contact(A, null, nx, nz, hit.px, hit.pz, 0.35, _co); if (o.vn <= 0.02) return 0; }
@@ -9381,7 +9385,7 @@
     return vn;
   }
   /* THE HOUSE IS BEING CUT. Whether a front gives is known at once, the hole in it takes the cutter a frame or some; the car stands
-     at the wall for these, with its pace put by, and goes on or is stopped. (Mostly it has none to wait for: `foresee`.) */
+     at the wall for these, with its pace put by, and goes on or is stopped. (Mostly it has none to wait for: `houseAhead`.) */
   const holds = [];
   function hold(car, hit) {
     const v = carVel(car); car._held = true; setVel(car, 0, 0, 0);
@@ -9396,12 +9400,12 @@
   }
   // what is heavy or fast enough has the house in its way cut before it is there
   let seeT = 0;
-  function foresee(dt) {
+  function houseAhead(dt) {
     if (holds.length) stepHolds(dt); if ((seeT -= dt) > 0) return; seeT = 0.3; const P = CBZ.player, c = P && P.driving && P._vehicle, S = CBZ.structure; if (!c || !c.pos || !S || !S.aimAt || isMarineCar(c)) return;
     const v = carVel(c), l = Math.hypot(v.x, v.z), m = carKg(c); if (l < 4 || 0.0005 * m * l * l < (m > 6000 ? 90 : 450) || m < 6000 && CBZ.deviceClass === "phone") return;
     S.aimAt(c.pos.x, (c.pos.y || 0) + 1.2, c.pos.z, v.x / l, 0, v.z / l, 6 + l * 1.3);
   }
-  CBZ.onUpdate(10.9, foresee);
+  CBZ.onUpdate(10.9, houseAhead);
   // an AI's car against something: a brush glances off, a blow is a crash like yours
   function bump(car, dt, e, mu, yaw) {
     const hit = car._wallHit; if (!hit || !hit.count || hit.f !== _vcFrame) return null; const v = carVel(car), vn = -(v.x * hit.nx + v.z * hit.nz);

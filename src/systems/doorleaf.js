@@ -123,7 +123,7 @@
     const n = CBZ.orientedCollider(f.cx, f.cz, f.hw, f.hd, f.yaw, f.y0, f.y1);
     // orientedCollider leaves an axis-aligned box plain; keep the true centre either way
     n._lcx = f.cx; n._lcz = f.cz; n._lyaw = f.yaw;
-    n.ref = e.ref; n.noStep = true; n.doorLeaf = true;
+    n.ref = e.ref; n.noStep = true; n.doorLeaf = true; n.leafOf = e.owner;
     CBZ.colliderAdd(n);
     e.col = n;
   }

@@ -60,6 +60,13 @@ head("How a sedan folds, square into concrete");
 { const L = [10, 25, 50, 100].map((v) => [v, drive("sedan", "concrete wall", v)]); console.log("  " + L.map(([v, r]) => v + " km/h: " + Math.round(r.dent * 100) + " cm, motor " + Math.round(r.hp)).join("   "));
   ok("10 km/h scratches, 25 dents, 50 bends it, 100 is the end of it", L[0][1].dent < 0.03 && L[1][1].dent > 0.03 && L[1][1].dent < 0.2 && L[2][1].dent > 0.25 && L[3][1].dent > 0.7 && L[3][1].hp < 20); }
 { const a = put("semi", -0.5), b = put("Bison Vista", a.dims.length / 2 + 1.4); b.heading = Math.PI; b.group.rotation.y = Math.PI; b.vz = b.v = 0; a.vz = a.v = 6; a.wreckT = 9; a.vx = 0; b.group.updateMatrixWorld(true); W.update(37.6, dt); const d = Math.abs(b.pos.z - a.pos.z) - (a.dims.length + b.dims.length) / 2; ok("the nose of a semi is as solid as its middle", b._crash && d > -0.6, f(d) + " m between them"); clear(); }
+// what falls on a car goes into its roof by its weight and its fall
+{ const roof = (kg, v, half) => { const c = put("Bison Vista", 0), p = c.pos, flat = CBZ.overrun.fall(c, [p.x - half, p.x + half, 1.2, p.z - half, p.z + half], kg, v), y = c._parts.press[10], s = c.group.scale.y; clear(); return { y, flat, s }; }, a = roof(60, 6, 0.5), b = roof(900, 7, 1), c = roof(30000, 8, 4);
+  ok("a hand of bricks marks a roof, a slab dents it, a storey flattens it", a.y > b.y && b.y > c.y + 0.3 && !a.flat && !b.flat && c.flat && c.s === 1, [a, b, c].map((q) => f(q.y)).join(" / ") + " m left"); }
+// a house is cut while the lorry stands at it, and then it goes on with the pace it came with
+{ const was = CBZ.structure; let asked = 0; const wall = box(0, 30, 0.4, 6); wall.noCam = false; cols.push(wall); CBZ.structure = { ram: (x, y, z, dx, dz, o) => { if (++asked < 5) return -1; const i = cols.indexOf(wall); if (i >= 0) cols.splice(i, 1); return 0.8; }, aimAt() {} };
+  const a = put("semi", -20); a.vz = a.v = 22; a.wreckT = 9; let stood = 0, at = 0; run(2.5, () => { if (a._held) stood++; if (!at && a.pos.z > 2) at = Math.hypot(a.vx, a.vz); });
+  ok("it stands at a house until the hole is cut, and goes on through", asked >= 5 && stood > 2 && !a._held && at > 10, asked + " asked, " + stood + " frames, " + f(at) + " m/s behind it"); CBZ.structure = was; clear(); }
 // over it (city/overrun.js): v m/s, the car turned by `ang`, its middle `off` to the side of the hull's
 function over(name, v, ang, off, O) {
   const c = put(name); c.heading = ang; c.pos.x = off; c.pos.z = 12; c.group.position.set(off, 0, 12); c.group.rotation.y = ang; c.group.updateMatrixWorld(true); const H0 = c.dims.height || 1.5; let up = 0, tip = 0, fell = 0;

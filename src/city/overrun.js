@@ -108,14 +108,14 @@
     R.work = (R.work || 0) + E; harm(H, c, d, G, law, W, L, top); c._crunch = (c._crunch || 0) + down; c._crunchT -= dt; if (c._crunchT <= 0 && c._crunch > 0.9) crunch(H, c, d, false);
   }
   // what goes with it, once each
-  function harm(H, c, d, G, law, W, L, top) {
+  function harm(H, c, d, G, law, W, L, top, why) {
     const P = c._parts, C = c._press || (c._press = { in: 0, motor: 0 }); let shown = false;
     P.roof = Math.max(P.roof, Math.min(1, 1 - G[10] / top)); 
     for (let i = 0; i < 4; i++) if (P.rub[i] < 1 && Q.at(G, (i & 1 ? -1 : 1) * W * 0.42, (i & 2 ? -1 : 1) * L * 0.3, W, L) < 0.62) { P.rub[i] = 1; P.cam[i] = 0.6; c._flats = (c._flats | 0) | 1 << i; P.flats = c._flats; shown = true; }
     const f = Math.min(G[18], G[19], G[20]), b = Math.min(G[0], G[1], G[2]);
     if (f < 0.62 && (P.lamps & 3) !== 3) { P.lamps |= 3; shown = true; } if (b < 0.62 && (P.lamps & 12) !== 12) { P.lamps |= 12; shown = true; }
     if (G[10] < top * 0.7 && P.mirrors !== 3) { P.mirrors = 3; P.gap = 1; shown = true; }
-    if (!C.in && Math.min(G[7], G[10], G[13]) < top * 0.6) { C.in = 1; law.inside(c, H.own); }
+    if (!C.in && Math.min(G[7], G[10], G[13]) < top * 0.6) { C.in = 1; law.inside(c, H.own, why); }
     if (!C.motor && (law.rear(c) ? b : f) < 0.6) { C.motor = 1; P.cool = 1; P.oil = Math.max(P.oil, 0.8); law.motor(c); shown = true; }
     if (!C.tank && b < 0.55) { C.tank = 1; P.fuel = Math.max(P.fuel, 0.6); shown = true; }
     if (shown) law.show(c);
@@ -157,5 +157,22 @@
   }
   function lay(g, R) { if (!R || !R.up) return; g.position.y += R.y; if (g.rotation.order !== "YXZ") g.rotation.order = "YXZ"; g.rotation.x -= R.p; g.rotation.z += R.r; }
 
-  CBZ.overrun = { step: step, lay: lay };
+  /* SOMETHING FALLS ON A CAR: a = [x0, x1, y0, z0, z1] of it, its kilos and how fast it comes down. The car's share of its
+     weight goes into the roof where it lies, by the same hundred and sixty kilojoules a saloon takes to fold flat: a hand
+     of bricks dents it, a storey flattens it. True: it is flat. */
+  function fall(c, a, kg, v) {
+    const law = CBZ.carLaw; if (!law || !law.solid(c)) return false;
+    const d = law.dims(c), W = d.width || 1.9, L = d.length || 4.6, top = d.height || 1.5, G = gridOf(c, d), hc = c.heading || 0, cs = Math.sin(hc), ck = Math.cos(hc), at = [], low = 0.4;
+    for (let j = 0; j < 7; j++) for (let i = 0; i < 3; i++) { const x = (i / 2 - 0.5) * W * 0.96, z = (j / 6 - 0.5) * L * 0.98, X = c.pos.x + x * ck + z * cs, Y = c.pos.z - x * cs + z * ck; if (X > a[0] - 0.4 && X < a[1] + 0.4 && Y > a[3] - 0.4 && Y < a[4] + 0.4) at.push(j * 3 + i); }
+    if (!at.length) return false;
+    const m = kg * Math.min(1, W * L * at.length / 21 / Math.max(0.5, (a[1] - a[0]) * (a[4] - a[3]))), cap = 160 * Math.max(1, law.kg(c) / 1400) / 21 / Math.max(0.5, top - low); let E = m / 1000 * (0.5 * v * v + 9.81 * 0.4), down = 0;
+    for (let n = 0; n < 4 && E > 0.2; n++) { const each = E / at.length / cap; for (const g of at) { const to = Math.max(low, G[g] - each), s = G[g] - to; G[g] = Math.round(to * 1000) / 1000; down += s; E -= s * cap; } }
+    if (!(down > 0.02)) return false;
+    const keep = law.kg(c) / (law.kg(c) + m); c.v = (c.v || 0) * keep; c.vx = (c.vx || 0) * keep; c.vz = (c.vz || 0) * keep;
+    if (down > 0.4) law.show(c); harm(_fell, c, d, G, law, W, L, top, "crushed by a falling building"); c._crunch = (c._crunch || 0) + down; crunch(_fell, c, d, false);
+    return G[10] < 0.8;
+  }
+  const _fell = { own: false };
+
+  CBZ.overrun = { step: step, lay: lay, fall: fall };
 })();

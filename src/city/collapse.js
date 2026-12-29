@@ -4434,7 +4434,7 @@
     const lx = X0 * c - Z0 * n, lz = X0 * n + Z0 * c, ly = at.y - D.gy, ex = dx * c - dz * n, ez = dx * n + dz * c, X = Math.abs(ex) > Math.abs(ez), u = X ? lz : lx, w = X ? lx : lz, H = (X ? D.w : D.d) / 2;
     const f = Math.abs(w + H) < Math.abs(w - H) ? (X ? 2 : 0) : (X ? 3 : 1), skin = Math.abs(Math.abs(w) - H) < 1.6;
     let open = 0; if (skin) for (const q of D.openings || []) if (q && q.s === f) open += Math.max(0, Math.min(q.t1, u + wide) - Math.max(q.t0, u - wide)) * Math.max(0, Math.min(q.y1, ly + h) - Math.max(q.y0, ly));
-    const k = (skin ? f : 9) + ":" + Math.round(u / 3) + ":" + Math.floor(ly / 3); _rw.mat = skin ? D.mat : "timber"; _rw.w = 99; _rw.h = h; _rw.open = Math.min(1, open / (2 * wide * h)); _rw.left = (skin ? 1 : 0.6) * (1 - (D.worn.get(k) || 0)); D.at = k; return D;
+    D.key = (s) => (skin ? f : 9) + ":" + Math.round((u + s) / 3) + ":" + Math.floor(ly / 3); const k = D.key(0); _rw.mat = skin ? D.mat : "timber"; _rw.w = 99; _rw.h = h; _rw.open = Math.min(1, open / (2 * wide * h)); _rw.left = (skin ? 1 : 0.6) * (1 - (D.worn.get(k) || 0)); D.at = k; return D;
   }
   C.ram = function (bld, at, dx, dz, o) {
     if (!CBZ.CONFIG.COLLAPSE_V2 || !CBZ.crashPhys) return 0;
@@ -4442,7 +4442,7 @@
     if (!D) return 0; _rf.w = o.w; _rf.h = Math.min(2.2, o.h * 0.8); _rf.F = o.F || null; _rf.E = E;
     let S = structFor(bld, false); if (S && S.failed) return 0;
     if (!CBZ.crashPhys.wallTakes(_rw, kg, o.v, _rf, out).breaks) { if (out.part > 0.3 && !(nowT - D.wornT < 0.5)) { D.wornT = nowT; D.worn.set(D.at, Math.min(0.8, (D.worn.get(D.at) || 0) + 0.45 * out.part * out.part)); } return 0; }
-    const keep = Math.max(0.15, out.keep);
+    const law = Math.max(0.15, out.keep);
     if (!S) S = structFor(bld, true, { y: at.y + 1, r: 1, direct: true }); if (!S || S.failed) return 0;
     if (!S.ready || S.wantRefine) { S.used = nowT; S.hurry = nowT; S.atWall = nowT; return null; }
     if (!S.region.all) { const y = at.y - S.gy; wantRefine(S, y, y + o.h); if (S.wantRefine) { S.hurry = S.atWall = nowT; return null; } }
@@ -4455,7 +4455,10 @@
     H.rect = [wide + slant, top / 2 + 0.4];
     const face = Math.abs(w - (ax === 0 ? -sg * -S.hw : -sg * -S.hd)) < 1.2, one = face ? wallSolid(S, ax, sg, lp.getComponent(U), H.v, wide * 0.9, top * 0.42) : null;
     const res = pierce(S, H, { flesh: !one });
+    // the boxes round it go now: whoever broke it is in it already. The wall takes for what was cut of it, and what is gone here is gone
+    flushWorld(S, true);
     if (!res.meshes && !res.area) return 1;
+    const keep = 1 - (1 - law) * Math.max(0.05, Math.min(1, res.area / Math.max(0.6, 1.3 * wide * _rw.h * (1 - _rw.open)))); if (face) for (const s of [-1, 1]) D.worn.set(D.key(s * wide * 0.6), 0.85);
     const ms = res.meshes, p = { x: at.x, y: at.y + o.h * 0.5, z: at.z };
     const rv = new THREE.Vector3(dx, 0, dz).multiplyScalar(o.v * 0.6);
     if (one) work.unshift(function () { breakSolids(S, [one], p, { x: dx, y: 0.12, z: dz }, Math.min(1.8, 0.6 + o.v * 0.09), rv, Math.max(1, res.area * WT * S.m.rho), true); });
@@ -5126,18 +5129,18 @@
     const a = B.aabb;
     if (B.v.y > -1.0 && B.v.lengthSq() < 4) return;
     for (const car of cars) {
-      if (!car || car._cbzCrushed || !car.pos) continue;
+      if (!car || !car.pos || !car.group || !(car.group.position.y < a[2] + 4)) continue;
       const p = car.pos, r = ((car.dims && car.dims.width) || 2) * 0.5;
       if (p.x < a[0] - r || p.x > a[1] + r || p.z < a[3] - r || p.z > a[4] + r) continue;
       const top = p.y + ((car.dims && car.dims.height) || 1.5);
       if (a[2] > top + 0.2) continue;
+      // (each piece falls on a car once: its share of the piece's weight and fall goes into the roof, city/overrun.js)
+      const L = B.onCars || (B.onCars = []); if (L.indexOf(car) >= 0) continue; L.push(car);
+      const flat = CBZ.overrun && CBZ.overrun.fall ? CBZ.overrun.fall(car, a, B.mass * 1000, -B.v.y) : false;
+      if (!flat || car._cbzCrushed) continue;
       car._cbzCrushed = true;
       crushedCars.push(car);
       B.S.stats.carsCrushed++; stats.carsCrushed++;
-      try { if (CBZ.cityCarImpact) CBZ.cityCarImpact(car, { x: p.x, y: top, z: p.z }, { x: 0, y: -1, z: 0 }, 40, { r: 1.8 }); } catch (e) {}
-      try { if (CBZ.cityDamageCar) CBZ.cityDamageCar(car, 1000, { blast: true, cause: "crushed by a falling building" }); } catch (e) {}
-      car.v = 0; car.vx = 0; car.vz = 0;
-      if (car.group) car.group.scale.y = Math.min(car.group.scale.y, 0.55);
     }
   }
   // Real 3D physical crush test: only crush people when a falling building section's

@@ -2383,7 +2383,14 @@
     body.rev = (rec.rev || 0) + 1;
     revivedN++;
     disturb(rec.minX - 0.3, rec.maxX + 0.3, rec.minZ - 0.3, rec.maxZ + 0.3);
-    return true;
+    return body;
+  }
+  /* What a car drives into (city/standing.js): a settled piece by its box's debrisId. Its kilos, and out of the rubble again
+     with (vx, vy, vz) m/s on it. */
+  const kilos = (id) => { const r = recs.get(id); return r ? r.V * K(r.kind).density : 0; };
+  function kick(id, vx, vy, vz) {
+    const r = recs.get(id), b = r && revive(r); if (!b) return false;
+    b.v.x = vx; b.v.y = vy; b.v.z = vz; const s = Math.min(5, Math.hypot(vx, vz) * 0.5); b.w.x += rr(-s, s); b.w.y += rr(-s, s) * 0.5; b.w.z += rr(-s, s); clampBody(b); return true;
   }
   /* A piece the sim has put back four times where nothing holds it (wedged
      against a wall, hooked under a slab) is not left hanging a fifth time:
@@ -4816,6 +4823,7 @@
     tag(obj, kind) { if (obj) { if (obj.userData) obj.userData.debrisKind = kind; else if (obj.material) obj.material.userData.debrisKind = kind; } return obj; },
     clear, clearNear, trim, reset: hardReset,
     impulse,
+    kilos, kick,
     later,
     update,
     KINDS,
