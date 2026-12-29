@@ -925,7 +925,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/entities/keycard.js?v=real1228"></script>
 <!-- Shared NPC identity/placement layer: jail actors, city scenes and moving
      aircraft passengers request real actors through one reusable contract. -->
-<script src="src/entities/npclife.js?v=doors1229+slump1209-nb18+air24+career1226+speed2+coup1229"></script>
+<script src="src/entities/npclife.js?v=room1229+slump1209-nb18+air24+career1226+speed2+coup1229"></script>
 <!-- THE CARS: the yard sorts itself by race (heritage -> car), no colours.
      Before npc.js (its key holders are indexed by car) and ai.js. -->
 <script src="src/systems/prisoncars.js?v=real1227b+jail4"></script>
@@ -1856,7 +1856,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/adboard.js?v=run1229"></script>
 <script src="src/city/wallads.js?v=real1227+sign1226+career1226"></script>
 <!-- the boards along the open highways (their pictures: assets/ads/boards.jpg, tools/billboards/bake.mjs) -->
-<script src="src/city/highwayboards.js?v=doors1229"></script>
+<script src="src/city/highwayboards.js?v=room1229"></script>
 <script src="src/city/mode.js?v=real1228+l3d3tw+fall1208+airhz1220+mem1220m+front1221+mn2+book1224+shops1226+street1226+liftoff1+speed2+convoy1229"></script>
 <script src="src/city/economy.js?v=doors1229+career1226+range1226+shops1226+freedom1226+motion1226"></script>
 <script src="src/city/trades.js?v=doors1229"></script>
@@ -1894,7 +1894,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      retaliate proportionally and rout on brain morale, gang standing is
      brain.rep. After peds.js (fleeFrom / markGunpoint / the report visuals it
      drives) and systems/brain.js; nothing here runs at parse. -->
-<script src="src/city/brain_city.js?v=people1"></script>
+<script src="src/city/brain_city.js?v=room1229"></script>
 <!-- city/ladder.js: CBZ.cityLadder, the city body for CBZ.brain.demand (the
      demand ladder: a mugger, a doorman, a corner crew, a guard asking first).
      peds.js think() yields to it; nothing runs at parse. -->
@@ -2257,7 +2257,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      before interactions.js, whose row renderer prints through it. -->
 <script src="src/city/verbword.js?v=r49c"></script>
 <script src="src/city/interactions.js?v=doors1229+ride2+career1226+encounters1229"></script>
-<script src="src/city/peoplewords.js?v=doors1229+career1226+motion1226+speed2+encounters1229"></script>
+<script src="src/city/peoplewords.js?v=room1229+career1226+motion1226+speed2+encounters1229"></script>
 <!-- FUEL. The world has been generating "Pump & Go Fuel" lots since long
      before this file — they just had nothing to sell, because no vehicle had
      a tank. Player vehicle only (a hundred NPC cars silently running dry is a
@@ -2343,7 +2343,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- the trunk: a lid that opens, a body that rides in it (restrain.js's stow puts him there) -->
 <script src="src/city/cartrunk.js?v=real1228+encounters1229"></script>
 <script src="src/city/carthings.js?v=r27a+encounters1229"></script>
-<script src="src/city/custody.js?v=real1228+gangvans1208+jail4+career1226+encounters1229"></script>
+<script src="src/city/custody.js?v=room1229+gangvans1208+jail4+career1226+encounters1229"></script>
 <script src="src/city/combat.js?v=doors1229+floors1209+glass1213+fix1214+acoustic1225+career1226+range1226+motion1226+speed2"></script>
 <!-- B7 — RESOURCES: harvest nodes (needs CBZ.assets/placement/CBZ.CITY
      already loaded, and CBZ.cityEcon's Wood/Stone/Scrap/Hatchet/Pickaxe
@@ -2711,7 +2711,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      pickups, chests you set down and fill by hand (verbs on the chest, no
      grid, no screen), cash bags, and the gun that leaves your hand when you
      die. Needs economy/worldstate/combat/fpsmode/death.js, loaded above. -->
-<script src="src/city/inventory.js?v=doors1229+shops1226+freedom1226"></script>
+<script src="src/city/inventory.js?v=room1229+shops1226+freedom1226"></script>
 <script src="src/city/homephoto.js?v=realty1227"></script>
 <!-- THE PHONE: a real handset in your hand, one for every Gang City player.
      phone_apps.js is what it does (News is NEWS ONE's store, Calls are real
@@ -2724,7 +2724,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- HOLLER: who says what about what happened, and what comes of what he says (holler.js); drawn on the phone (holler_screen.js) -->
 <script src="src/city/holler.js?v=real1228"></script>
 <script src="src/city/holler_screen.js?v=war1226a"></script>
-<script src="src/city/phone.js?v=doors1229+assist1212+city1213+front1221+fc1221+book1224+citysound1+phone1226+career1226+raids1226+calls1226+dawn1226+freedom1226+liftoff1+speed2+encounters1229"></script>
+<script src="src/city/phone.js?v=room1229+assist1212+city1213+front1221+fc1221+book1224+citysound1+phone1226+career1226+raids1226+calls1226+dawn1226+freedom1226+liftoff1+speed2+encounters1229"></script>
 <!-- YOUR ASSISTANT (city/assistant.js): the Assistant contact brings a car you
      own to the kerb near you (a real person drives it in on the road network,
      gets out, walks off) or your helicopter to the nearest pad (a pilot flies
@@ -2814,7 +2814,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- what somebody is called in your own words (city/title.js); your gang is a group chat (city/gangchat.js); what you can tell a man of yours, and what he then really does (city/crewjobs.js) -->
 <script src="src/city/title.js?v=crew1229"></script>
 <script src="src/city/gangchat.js?v=crew1229"></script>
-<script src="src/city/crewjobs.js?v=crew1229"></script>
+<script src="src/city/crewjobs.js?v=room1229"></script>
 <script src="src/systems/convoy.js?v=door1222+column1222a"></script>
 <script src="src/systems/navigation.js?v=isles1022m+career1226"></script>
 <!-- THE PRISON WALKS TO DOORS. Owner: "Instead of flickering when walking into
@@ -2824,7 +2824,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      to walk at curfew was a body pressed into geometry. This sits between the
      brain and the mover and answers HOW to get there — and it owns the one
      walkability grid + A* that navigation.js's escapeRoute now delegates to. -->
-<script src="src/systems/navgrid.js?v=real1227b+mem1220k"></script>
+<script src="src/systems/navgrid.js?v=room1229+mem1220k"></script>
 <script src="src/systems/prisonnav.js?v=real1227b"></script>
 <!-- THE CITY'S SIDE OF THE SAME GRID. Measured on a calm street: 56% of every
      metre 683 pedestrians tried to walk went into geometry, 37 of them grinding
@@ -2937,7 +2937,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/net/netseen.js?v=rush1228+dispatch1226+chase1226+range1226"></script>
 <script src="src/net/netvoice.js?v=crowds8+net1224"></script>
 <script src="src/net/networds.js?v=words1224"></script>
-<script src="src/net/netui.js?v=doors1229"></script>
+<script src="src/net/netui.js?v=room1229"></script>
 
 <!-- W-wave: women & families -->
 <script src="src/city/familytree.js?v=w09290219"></script>
@@ -3191,13 +3191,13 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/candidacy.js?v=run1229"></script>
 <script src="src/city/running.js?v=doors1229"></script>
 <!-- what two sides give each other, whoever they are: said in plain words, weighed, done (city/terms.js); laws; the line one writes it on -->
-<script src="src/city/terms_read.js?v=deal1229"></script>
+<script src="src/city/terms_read.js?v=room1229"></script>
 <script src="src/city/laws.js?v=deal1229"></script>
-<script src="src/city/terms.js?v=deal1229"></script>
-<script src="src/city/sayline.js?v=deal1229"></script>
+<script src="src/city/terms.js?v=room1229"></script>
+<script src="src/city/sayline.js?v=room1229"></script>
 <!-- who pays for a campaign, and what he rings about when you hold the chair -->
-<script src="src/city/patrons.js?v=deal1229"></script>
-<script src="src/city/heldmen.js?v=deal1229"></script>
+<script src="src/city/patrons.js?v=room1229"></script>
+<script src="src/city/heldmen.js?v=room1229"></script>
 <script src="src/city/civic.js?v=run1229"></script>
 <script src="src/city/statecraft.js?v=run1229+big1222+city1213"></script>
 
@@ -3343,7 +3343,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/president_staff.js?v=real1227b"></script>
 <!-- who comes when the President calls, whether, and what is said: read by
      phone_apps.js (the question), president_office.js (the walk), president_staff.js -->
-<script src="src/city/president_meet.js?v=doors1229+phone1226+career1226+command1226+liftoff1"></script>
+<script src="src/city/president_meet.js?v=room1229+phone1226+career1226+command1226+liftoff1"></script>
 <!-- the Vice President rings whoever he wants in the office, and one says no -->
 <script src="src/city/president_rings.js?v=r49c"></script>
 <!-- the others who rule a country, as people: on the telephone, on the steps, in the office -->
@@ -3408,7 +3408,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/mob.js?v=real1228+acoustic1225+turn1226+career1226+shops1226+speed2+reentry1"></script>
 <script src="src/net/netcrowd.js?v=real1227"></script>
 <!-- one set of countries for everybody in the room, and what two players agree on -->
-<script src="src/net/netnation.js?v=deal1229"></script>
+<script src="src/net/netnation.js?v=room1229"></script>
 <script src="src/net/netterms.js?v=deal1229"></script>
 <!-- THE ORDER TO FIRE ON THE CROWD (city/fireorder.js): you in uniform, a
      crowd (mob.js in Gang City; the town hall on the islands), your officer's
