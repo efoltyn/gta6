@@ -379,6 +379,7 @@ const ARCHIPELAGO_DROP_CITY = new Set([
   'src/city/civilwar.js',
   'src/city/officialdom.js',
   'src/city/candidacy.js',
+  'src/city/running.js',
   'src/city/statecraft.js',
   'src/city/power.js',
   'src/city/fortresponse.js',

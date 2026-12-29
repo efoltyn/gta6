@@ -45,20 +45,20 @@
                   permit you pulled last week really does get your ballot
                   fraud found faster. `g.cityRun.scandal` is a refreshed
                   MIRROR of that field for readers, never a second source.
-     signatures-> ballot ACCESS. Short of the count on nomination day and
-                  elections.js never sees your name at all.
+     votes     -> everybody who says yes is a point of momentum, up to twelve.
      charisma  -> deliberately NOT ours. elections.js reads g.respect LIVE at
                   tally time. A nobody polls like a nobody, and that is why a
                   run has to be earned rather than bought.
 
    THE SIX BEATS
-   1. FILING (CBZ.cityRun.file). Real money, a real seat off
+   1. FILING (CBZ.cityRun.file), from the board outside a hall
+      (city/running.js) or a clerk's window: the vote is called that minute. Real money, a real seat off
       CBZ.polity.list(), and only a seat you could plausibly contest: one
       whose jurisdiction chain contains the ground you are standing on, or
       ground your crew actually holds (turf.js zones). Monarchies are never
       on the list — elections.js's tickOffice() refuses to call a ballot for
       a crown, so offering one would be a lie.
-   2. SIGNATURES (canSign/sign) — Watch Dogs: Legion's recruit beat, but the
+   2. ASKING (canSign/sign), one person at a time. The
       answer is COMPUTED, never rolled. It comes out of the same platformDot
       the election runs, against the district bloc that person is standing
       in, plus their OWN wealth (a rich man on a poor block is still a rich
@@ -90,8 +90,7 @@
    6. ELECTION DAY arrives on elections.js's own clock. Win and
       rec.office.holder becomes "player" (elections.js already writes it) —
       the assassination contract on the board now names YOU. Lose and the run
-      is spent, the signatures are gone, `runs` increments and you may file
-      again next term. Die in office and city/officials.js runs the same
+      is spent, `runs` increments and you may sign up again. Die in office and city/officials.js runs the same
       succession an assassinated NPC gets: your deputy is sworn in and the
       world carries on. That is the permadeath doctrine, and this file's only
       job in it is to not leave anything stranded behind you.
@@ -122,11 +121,14 @@
   // ============================================================
   const CAMPAIGN_ID = "campaign";
 
-  // filing fee + petition size by office KIND (elections.js's own kind axis:
+  // filing fee by office KIND (elections.js's own kind axis:
   // mayor 7d / governor 14d / president 28d). A mayoral run is affordable
   // mid-game; a presidency is a late-game project.
-  const KIND_FEE = { city: 25000, state: 60000, federal: 60000, country: 150000 };
-  const KIND_SIGS = { city: 12, state: 24, federal: 24, country: 40 };
+  /* THE FEE is what a beginner can bring together, and a donor pays it gladly (city/nation.js). There is no petition: twelve
+     signatures had to be begged together before anybody was told there was a race, and hardly a player ever saw a ballot.
+     Whoever puts his name down is on the paper, and the talking to people is the campaign itself. */
+  const KIND_FEE = CBZ.FRONTIER ? { city: 0, state: 4000, federal: 4000, senate: 4000, country: 20000 } : { city: 2500, state: 15000, federal: 15000, senate: 15000, country: 60000 };
+  const ASK_PAYS = 1, ASK_MOST = 12;                 // what one person who says yes is worth, and how many of them count
 
   const SIG_LIFE_DAYS = 4;        // a signature is per-RUN, not forever
   const SIG_BASE = 0.45;          // the "an ordinary person will sign for an ordinary candidate" floor
@@ -178,7 +180,6 @@
   const RIG_RADIUS = 26;          // you must be AT the counter you are bribing
 
   // campaign jobs
-  const RALLY_MOMENTUM = 4;
   const GOTV_BASE = 2, GOTV_POP = 4;     // scaled by the bloc's real population share
   const LEAN_MOMENTUM = 4;
   const WIN_RESPECT = 60;
@@ -213,8 +214,7 @@
     return (CBZ.officials && CBZ.officials.isPlayer) ? CBZ.officials.isPlayer(sid) : sid === "player";
   }
   function playerName() {
-    const P = CBZ.player;
-    return (P && P.name) || (g && g.playerName) || "You";
+    return (CBZ.cityPlayerName && CBZ.cityPlayerName()) || (CBZ.player && CBZ.player.name) || "You";
   }
   // THE LADDER LIVES IN ONE FILE. officials.js's exported titleFor() is the
   // one declaration; this file's hand-typed kind->title branches (one of the
@@ -242,7 +242,7 @@
       filed: false, certified: false, onBallot: false, officeId: null, filedDay: 0,
       platform: { tax: 0, police: 0 },
       momentum: 0, fraud: 0, warChest: 0, scandal: 0, exposed: false,
-      sigs: Object.create(null), sigCount: 0, sigsNeeded: 0,
+      sigs: Object.create(null), sigCount: 0,
       endorse: Object.create(null), hooks: Object.create(null),
       spent: 0, wins: 0, runs: 0,
     };
@@ -282,7 +282,7 @@
     if (t != null && _heldT === t) return _heldCache;
     _heldT = (t != null ? t : -1); _heldCache = null;
     const P = polity(); if (!P || !P.list) return null;
-    const kinds = ["city", "state", "federal", "country"];
+    const kinds = ["country", "senate", "state", "federal", "city"];
     for (let k = 0; k < kinds.length; k++) {
       let list = [];
       try { list = P.list(kinds[k]) || []; } catch (e) { list = []; }
@@ -374,16 +374,17 @@
     const out = [];
     const P = polity(); if (!P || !rec) return out;
     let r = rec, guard = 0;
-    while (r && guard++ < 8) { out.push(r); r = r.parent ? P.get(r.parent) : null; }
+    while (r && guard++ < 8) { out.push(r); if (r.kind === "state") { const s = P.get("senate:" + r.id); if (s) out.push(s); } r = r.parent ? P.get(r.parent) : null; }
     return out;
   }
-  function contestableRecords() {
+  function contestableRecords(only) {
     const P = polity(); if (!P || !P.of) return [];
     const seen = Object.create(null), out = [];
     function add(rec) {
       const ch = chainOf(rec);
       for (let i = 0; i < ch.length; i++) { const r = ch[i]; if (r && !seen[r.id]) { seen[r.id] = 1; out.push(r); } }
     }
+    if (only) { const r = P.get(only); if (r) out.push(r); return out; }      // (the sheet he stands before: city/running.js)
     const p = pos();
     if (p) { try { add(P.of(p.x, p.z)); } catch (e) {} }
     // turf you actually hold counts as standing there — a machine boss can
@@ -399,10 +400,9 @@
     }
     return out;
   }
-  function feeFor(rec) { return (rec && KIND_FEE[rec.kind]) || KIND_FEE.city; }
-  function sigsFor(rec) { return (rec && KIND_SIGS[rec.kind]) || KIND_SIGS.city; }
+  function feeFor(rec) { const f = rec && KIND_FEE[rec.kind]; return f != null ? f : KIND_FEE.city; }
 
-  function offices() {
+  function offices(only) {
     if (!CFG.GOV_CANDIDACY) return [];
     const E = elections(); if (!E || !E.openRaces) return [];
     const st = state();
@@ -412,7 +412,7 @@
     const byId = Object.create(null);
     for (let i = 0; i < open.length; i++) byId[open[i].id] = open[i];
 
-    const recs = contestableRecords();
+    const recs = contestableRecords(only);
     const rows = [];
     for (let i = 0; i < recs.length; i++) {
       const rec = recs[i];
@@ -421,7 +421,7 @@
       // no entry means elections.js does not run a ballot for this seat (a
       // monarchy, or a record with no office). Do not offer what cannot happen.
       if (!o) continue;
-      const fee = feeFor(rec), need = sigsFor(rec);
+      const fee = feeFor(rec);
       const holderName = rec.office.holder
         ? (isPlayerSid(rec.office.holder) ? playerName()
           : (CBZ.officials && CBZ.officials.identityOf ? CBZ.officials.identityOf(rec.office.holder).name : "Someone"))
@@ -434,17 +434,15 @@
       } else if (st.filed) {
         const other = polity() ? polity().get(st.officeId) : null;
         canFile = false; why = "You are already running for " + titleOf(other) + " of " + ((other && other.name) || "another seat") + ".";
-      } else if (o.phase === "campaign") {
-        canFile = false; why = "The ballot is printed, the campaign has already started.";
-      } else if (o.phase !== "snap" && !(o.callDay != null && o.callDay > day)) {
-        canFile = false; why = "Nomination has closed for this term.";
       } else if (!CBZ.city || !CBZ.city.canAfford || !CBZ.city.canAfford(fee)) {
         canFile = false; why = "The filing fee is " + money(fee) + ".";
+      } else if (E.suspended && E.suspended(rec.govType)) {
+        canFile = false; why = "There are no votes here any more.";
       }
       rows.push({
         id: rec.id, rec: rec, title: titleOf(rec), name: rec.name,
         holder: holderName, termDay: rec.office.termDay, daysLeft: o.daysLeft,
-        phase: o.phase, fee: fee, sigsNeeded: need, canFile: canFile, why: why,
+        phase: o.phase, fee: fee, canFile: canFile, why: why,
       });
     }
     return rows;
@@ -456,12 +454,12 @@
   function file(officeId) {
     if (!CFG.GOV_CANDIDACY) return { ok: false, why: "Candidacy is switched off." };
     if (!elections()) return { ok: false, why: "There is no returning officer, city/elections.js is not loaded." };
-    const rows = offices();
+    const rows = offices(officeId);
     let row = null;
     for (let i = 0; i < rows.length; i++) if (rows[i].id === officeId) { row = rows[i]; break; }
-    if (!row) return { ok: false, why: "You cannot contest that seat from here. Stand in the jurisdiction, or hold ground in it." };
+    if (!row) return { ok: false, why: "Nobody votes for that seat." };
     if (!row.canFile) return { ok: false, why: row.why };
-    if (!CBZ.city || !CBZ.city.spend || !CBZ.city.spend(row.fee)) {
+    if (row.fee > 0 && (!CBZ.city || !CBZ.city.spend || !CBZ.city.spend(row.fee))) {
       return { ok: false, why: "You cannot cover the " + money(row.fee) + " filing fee." };
     }
     // A NEW RUN IS A NEW RUN. Signatures, endorsements, hooks, momentum and
@@ -473,34 +471,19 @@
     const st = state();
     st.wins = wins; st.runs = runs;
     st.filed = true; st.officeId = row.id; st.filedDay = worldDay();
-    st.sigsNeeded = row.sigsNeeded;
     noteSpend(row.fee, "filing fee");
     joinCampaign();
-    note("Papers filed for " + row.title + " of " + row.name + ". " + row.sigsNeeded
-      + " signatures before nomination closes, or your name is not on the ballot.", "City Clerk", "messages");
-    feed(playerName() + " files for " + row.title + " of " + row.name + ".", "#8fc1ff");
-    return { ok: true, why: "", officeId: row.id, fee: row.fee, sigsNeeded: row.sigsNeeded };
+    const called = elections().ask(row.id);
+    if (!called.ok) { g.cityRun = blank(); if (row.fee > 0 && CBZ.city && CBZ.city.addCash) CBZ.city.addCash(row.fee); return { ok: false, why: called.why }; }
+    st.certified = true; st.onBallot = true;
+    feed(playerName() + " is running for " + row.title + (row.rec.kind === "senate" ? "" : " of " + row.name) + ".", "#8fc1ff");
+    return { ok: true, why: "", officeId: row.id, fee: row.fee };
   }
 
-  // CERTIFY — the signature count is BALLOT ACCESS, and this is the moment it
-  // becomes one. race.pledged is the single write into elections.js; short of
-  // the count it is never made and the election is called without you.
-  function certify() {
-    const st = state();
-    if (!st.filed || st.certified) return false;
-    if (st.sigCount < st.sigsNeeded) return false;
-    const E = elections(); if (!E) return false;
-    if (!E.pledge(st.officeId, true)) return false;
-    st.certified = true;
-    const rec = polity() ? polity().get(st.officeId) : null;
-    feed(playerName() + " qualifies for the ballot · " + titleOf(rec) + " of " + ((rec && rec.name) || "the city") + ".", "#8fe08a");
-    note("Certified. You are on the ballot.", "City Clerk", "messages");
-    return true;
-  }
   function unpledge() {
     const st = state();
     const E = elections();
-    if (E && st.officeId) { try { E.pledge(st.officeId, false); } catch (e) {} }
+    if (E && st.officeId) { try { E.pledge(st.officeId, false); if (E.strike) E.strike(st.officeId, (CBZ.officials && CBZ.officials.PLAYER_SID) || "player"); } catch (e) {} }
   }
   function closeRun() {
     const st = state();
@@ -511,11 +494,9 @@
   function withdraw() {
     const st = state();
     if (!st.filed) return { ok: false, why: "You are not running for anything." };
-    if (st.onBallot) return { ok: false, why: "Your name is printed. The only way off that ballot is election day." };
     unpledge();
     st.runs = (st.runs | 0) + 1;
     closeRun();
-    note("Papers withdrawn. The filing fee is not coming back.", "City Clerk", "messages");
     return { ok: true, why: "" };
   }
 
@@ -605,12 +586,11 @@
   function canSign(p) {
     if (!CFG.GOV_CANDIDACY) return { ok: false, why: "" };
     const st = state();
-    if (!st.filed) return { ok: false, why: "You are not running for anything." };
-    if (st.certified) return { ok: false, why: "You already have the signatures you need." };
+    if (!st.filed && !live()) return { ok: false, why: "You are not running for anything." };
     if (!p || p.dead || p.vendor) return { ok: false, why: "" };
     if (asked(p)) return { ok: false, why: "You already asked them." };
     // ---- HARD EXCLUSIONS. No platform, no money and no hook clears these.
-    if ((g.wanted | 0) > 0) return { ok: false, why: "Nobody signs a petition with sirens behind you.", hard: true };
+    if ((g.wanted | 0) > 0) return { ok: false, why: "Come back when nobody is after you.", hard: true };
     if (hostileToMe(p)) return { ok: false, why: "They wear colours that hate yours.", hard: true };
     if ((p.witnessSev | 0) > 0) return { ok: false, why: "They watched you do it.", hard: true };
     const r = CBZ.cityRel ? CBZ.cityRel(p) : null;
@@ -648,9 +628,9 @@
       + SIG_W_MOOD * mood + backed - dirty;
 
     if (score >= SIG_PASS) {
-      let line = "“Alright. Where do I sign?”";
-      if (polTerm > 0.15) line = "“More police on this block? Give me the pen.”";
-      else if (taxTerm > 0.15) line = st.platform.tax < 0 ? "“You cut my taxes, you get my name.”" : "“Somebody has to pay for it. Fine.”";
+      let line = "“Alright. You've got mine.”";
+      if (polTerm > 0.15) line = "“More police on this block? You've got my vote.”";
+      else if (taxTerm > 0.15) line = st.platform.tax < 0 ? "“You cut my taxes, you get my vote.”" : "“Somebody has to pay for it. Fine.”";
       else if (backed) line = "“My people said you were alright.”";
       else if (cred > 0.5) line = "“I know who you are. Sure.”";
       return { sign: true, line: line, why: "", score: score };
@@ -661,7 +641,7 @@
       why = "You have not pledged anything."; line = "“What do you even stand for?”";
     } else if (taxTerm < -0.05) {
       if (st.platform.tax < 0) { why = "This block does not want your tax cut."; line = "“Tax cuts for who? Not for anybody on this street.”"; }
-      else { why = "This block will not pay your taxes."; line = "“You want my taxes AND my signature?”"; }
+      else { why = "This block will not pay your taxes."; line = "“You want my taxes AND my vote?”"; }
     } else if (polTerm < -0.05) {
       why = "This block wants more police, not fewer."; line = "“Fewer police? Come stand out here at night.”";
     } else if (dirty > 0.12) {
@@ -671,7 +651,7 @@
     } else if (mood < -0.3) {          // signed scale: below neutral, not below 0.35
       why = "Bad day."; line = "“Not today. Ask someone else.”";
     } else {
-      why = "Not convinced."; line = "“I do not sign things.”";
+      why = "Not convinced."; line = "“I'll think about it.”";
     }
     return { sign: false, line: line, why: why, score: score };
   }
@@ -684,11 +664,11 @@
     if (CBZ.cityMeet) { try { CBZ.cityMeet(p); } catch (e) {} }   // you learn a name by asking for it
     markAsked(p, v.sign ? worldDay() : null);
     say(p, v.line);
-    if (!v.sign) return { ok: false, why: v.why, note: v.line, refused: true, count: st.sigCount, need: st.sigsNeeded };
+    if (!v.sign) return { ok: false, why: v.why, note: v.line, refused: true, count: st.sigCount };
     countSigs();
     if (CBZ.cityRelShift) { try { CBZ.cityRelShift(p, "helped", 0.25); } catch (e) {} }
-    const done = certify();
-    return { ok: true, why: "", note: v.line, count: st.sigCount, need: st.sigsNeeded, certified: done || st.certified };
+    if (st.sigCount <= ASK_MOST) momentumGain(ASK_PAYS);
+    return { ok: true, why: "", note: v.line, count: st.sigCount };
   }
 
   // ============================================================
@@ -1031,7 +1011,7 @@
   function joinCampaign() {
     if (!declareCampaign() || !CBZ.factions || !CBZ.factions.join) return;
     if (CBZ.factions.isMember && CBZ.factions.isMember(CAMPAIGN_ID)) return;
-    try { CBZ.factions.join(CAMPAIGN_ID, "filed", { force: true }); } catch (e) {}
+    try { CBZ.factions.join(CAMPAIGN_ID, "filed", { force: true, quiet: true }); } catch (e) {}
   }
   function order() {
     if (CBZ.factions && CBZ.factions.credit && CBZ.factions.isMember && CBZ.factions.isMember(CAMPAIGN_ID)) {
@@ -1060,36 +1040,6 @@
     return null;
   }
   // the real park/plaza the rally happens on — a lot the world already built.
-  function plazaSpot() {
-    const A = arena(); if (!A) return null;
-    const door = cityHallDoor();
-    const lots = A.lots || [];
-    let best = null, bd = Infinity;
-    for (let i = 0; i < lots.length; i++) {
-      const l = lots[i];
-      if (!l || l.kind !== "park" || l.cx == null) continue;
-      const d = door ? d2(l.cx, l.cz, door.x, door.z) : 0;
-      if (d < bd) { bd = d; best = l; }
-    }
-    if (best) return { x: best.cx, z: best.cz, name: best.name || "the park" };
-    if (door) return { x: door.x + 18, z: door.z + 18, name: "City Hall plaza" };
-    return null;
-  }
-  // A HECKLER IS A REAL PED ALREADY THERE who has reason to hate you. Nothing
-  // is spawned for the rally; if nobody in the world resents you, nobody
-  // heckles, and the rally is easy. That is correct.
-  function heckler(spot) {
-    const peds = CBZ.cityPeds || [];
-    for (let i = 0; i < peds.length; i++) {
-      const p = peds[i];
-      if (!p || p.dead || !p.pos) continue;
-      if (d2(p.pos.x, p.pos.z, spot.x, spot.z) > 9) continue;
-      const r = CBZ.cityRel ? CBZ.cityRel(p) : null;
-      if ((r && r.grudge > 30) || hostileToMe(p)) return p;
-    }
-    return null;
-  }
-  // the man you are running against, resolved off the LIVE polity record.
   function rivalOfficial() {
     const rec = runOffice();
     if (!rec || !rec.office || !rec.office.holder) return null;
@@ -1178,42 +1128,6 @@
     if (!declareCampaign()) return;
     _offered = true;
     const M = CBZ.mission;
-
-    /* --- THE RALLY: a real plaza, real hecklers, momentum not cash ------- */
-    M.offer({
-      id: "run:rally", faction: CAMPAIGN_ID, minRank: 0, title: "Hold a rally",
-      giver: "CAMPAIGN", pay: 0,
-      canOffer: function () { return live() && !!plazaSpot(); },
-      build: function () {
-        const spot = plazaSpot(); if (!spot) return null;
-        const HOLD = 40;
-        return {
-          title: "Hold a rally", targetName: spot.name, locationName: spot.name,
-          brief: "Get up on the steps at " + spot.name + " and talk for as long as they will listen. "
-            + "Anybody in that crowd with a reason to hate you will make it their business.",
-          reward: { cash: 0, respect: 8 }, color: 0x8fc1ff, limit: 600,
-          stages: [
-            { id: "go", goal: "reach", at: { x: spot.x, z: spot.z }, radius: 14, text: "Get to " + spot.name, label: String(spot.name).toUpperCase() },
-            {
-              id: "speak", goal: "custom", at: { x: spot.x, z: spot.z }, label: "SPEAK", text: "Hold the crowd",
-              onEnter: function (m, st) { st._held = 0; st._lt = 0; },
-              done: function (m, st) {
-                const P = CBZ.player; if (!P) return false;
-                const dt = clamp(0, 0.25, (st.t || 0) - (st._lt || 0)); st._lt = st.t || 0;
-                const near = d2(P.pos.x, P.pos.z, spot.x, spot.z) < 16;
-                const h = heckler(spot);
-                st._held = (near && !h) ? (st._held || 0) + dt : Math.max(0, (st._held || 0) - dt * (h ? 2 : 1.5));
-                m.progress(Math.min(1, (st._held || 0) / HOLD));
-                return (st._held || 0) >= HOLD;
-              },
-            },
-          ],
-          doneText: "They stayed to the end of it.",
-          failText: "You lost the crowd.",
-          onComplete: function () { momentumGain(RALLY_MOMENTUM, "the rally at " + spot.name); order(); },
-        };
-      },
-    });
 
     /* --- OPPO RESEARCH: the REAL incumbent, at his REAL building --------- */
     M.offer({
@@ -1386,13 +1300,12 @@
       id: "run-sign", slot: "j", prio: 30,
       canShow: function (p) {
         if (!CFG.GOV_CANDIDACY) return false;
-        const st = state();
-        if (!st.filed || st.certified) return false;
-        if (!p || p.dead || p.vendor) return false;
-        return !asked(p);
+        // (a town of Frontier's counts hands in the street: city/running.js knows both kinds of race)
+        const R = CBZ.running; if (!p || p.dead || p.vendor || p.frontierMayor != null || asked(p)) return false;
+        return !!(R ? R.on(p) : state().filed);
       },
-      label: function () { const st = state(); return "Canvass " + st.sigCount + "/" + st.sigsNeeded; },
-      onSelect: function (p) { sign(p); },
+      label: function () { return "Ask for vote"; },
+      onSelect: function (p) { if (CBZ.running) CBZ.running.askVote(p); else sign(p); },
     });
   }
 
@@ -1421,19 +1334,19 @@
     const runs = st.runs, wins = st.wins;
     // elections.js already fired the ELECTED headline and the feed line —
     // never print a second one (HUD doctrine: one voice per event).
-    note(defended
+    if (defended || !CBZ.running) note(defended
       ? "Re-elected " + titleOf(rec) + " of " + rec.name + ". Another term."
       : "Sworn in as " + titleOf(rec) + " of " + rec.name + ". The office is yours; so is everything that comes for it.",
       "City Clerk", "messages");
     if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(defended ? Math.round(WIN_RESPECT / 2) : WIN_RESPECT);
     endRun(rec.id);
     const n = state(); n.runs = runs; n.wins = wins;
+    if (CBZ.running && !defended) CBZ.running.done(rec, true);
   }
   function loseRun(rec) {
     const st = state();
     const spent = st.spent, runs = (st.runs | 0) + 1, wins = st.wins | 0;
-    note("You lost the race for " + titleOf(rec) + " of " + rec.name + ". " + money(spent)
-      + " and every signature, gone. File again next term.", "Campaign", "messages");
+    note("You lost the race for " + titleOf(rec) + " of " + rec.name + ". " + (spent > 0 ? money(spent) + " gone with it. " : "") + "You can put your name down again.", "Campaign", "messages");
     endRun(null);
     const n = state(); n.runs = runs; n.wins = wins;
   }
@@ -1441,15 +1354,6 @@
     const st = state();
     const runs = (st.runs | 0) + 1, wins = st.wins | 0;
     note("Voted out as " + titleOf(rec) + " of " + rec.name + ". You are a private citizen again.",
-      "City Clerk", "messages");
-    endRun(null);
-    const n = state(); n.runs = runs; n.wins = wins;
-  }
-  function missRun(rec) {
-    const st = state();
-    const short = Math.max(0, st.sigsNeeded - st.sigCount);
-    const runs = (st.runs | 0) + 1, wins = st.wins | 0;
-    note("Nomination closed " + short + " signature" + (short === 1 ? "" : "s") + " short. Your name is not on the ballot.",
       "City Clerk", "messages");
     endRun(null);
     const n = state(); n.runs = runs; n.wins = wins;
@@ -1467,7 +1371,6 @@
     // landed (factions.js's own store is not on worldstate's whitelist yet).
     joinCampaign();
 
-    if (st.filed) { countSigs(); certify(); }   // stale signatures fall off, a fresh one may qualify you
     fraudCheck(day);
 
     const E = CBZ.elections;
@@ -1487,9 +1390,7 @@
       if (defended) { lostSeat(rec); return; }
       loseRun(rec); return;
     }
-    // never made the ballot: nomination closed under us. resolve() only moves
-    // termDay AFTER an election, so this window is unambiguous.
-    if (st.filed && rec.office.termDay != null && day >= rec.office.termDay - 2 && !st.certified) missRun(rec);
+    if (st.filed) endRun(null);                       // (the vote was called off)
   }
 
   // ============================================================
@@ -1529,7 +1430,7 @@
   const LEVERS = [
     { id: "file", needsElections: true, writes: "the filing fee out of g.cash, and race.pledged in elections.js",
       real: function () { return !!(CBZ.city && CBZ.city.spend) && !!elections(); } },
-    { id: "sign", needsElections: true, writes: "sigCount, which gates certify() -> race.pledged -> your name on the ballot",
+    { id: "sign", needsElections: true, writes: "momentum, one for everybody who says yes, the term scoreCandidate() adds raw",
       real: function () { return !!elections() && !!CBZ.interactions; } },
     { id: "pledge", needsElections: true, writes: "platform.tax/.police -> the platformDot term in scoreCandidate()",
       real: tallyLive },
@@ -1609,13 +1510,13 @@
   CBZ.cityRun = {
     state: state,
     live: live,
-    offices: offices,
+    offices: offices, feeFor: feeFor,
     file: file,
     swearIn: swearIn,
     withdraw: withdraw,
     pledge: pledgePlatform,
     canSign: canSign,
-    sign: sign,
+    sign: sign, asked: asked, verdict: verdict, markAsked: markAsked,
     blocs: blocs,
     seek: seek,
     hook: hook,
@@ -1691,7 +1592,7 @@
       officeId: st.officeId || null, filedDay: st.filedDay | 0,
       platform: { tax: +st.platform.tax || 0, police: +st.platform.police || 0 },
       momentum: +st.momentum || 0, fraud: +st.fraud || 0, warChest: +st.warChest || 0,
-      exposed: !!st.exposed, sigs: sigs, sigCount: st.sigCount | 0, sigsNeeded: st.sigsNeeded | 0,
+      exposed: !!st.exposed, sigs: sigs, sigCount: st.sigCount | 0,
       endorse: endorse, hooks: hooks, spent: +st.spent || 0, wins: st.wins | 0, runs: st.runs | 0,
     };
   }
@@ -1707,7 +1608,6 @@
     st.fraud = isFinite(obj.fraud) ? +obj.fraud : 0;
     st.warChest = isFinite(obj.warChest) ? +obj.warChest : 0;
     st.exposed = !!obj.exposed;
-    st.sigsNeeded = obj.sigsNeeded | 0;
     for (const k in (obj.sigs || {})) { const v = +obj.sigs[k]; if (isFinite(v)) st.sigs[k] = v; }
     for (const k in (obj.endorse || {})) { const e = obj.endorse[k]; st.endorse[k] = { day: e.day | 0, weight: +e.weight || 0 }; }
     for (const k in (obj.hooks || {})) { const h = obj.hooks[k]; st.hooks[k] = { kind: h.kind || "dirt", note: h.note || "", day: h.day | 0 }; }

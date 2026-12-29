@@ -778,18 +778,8 @@
     const x = pickedOffice();
     if (!x) { say("Nothing is up for election right now.", 2.4); return; }
     let r = null;
-    try { r = R.file(x.id); } catch (e) { r = null; }
-    if (!r || !r.ok) { note(r && r.why ? r.why : "The filing is refused.", 3); return; }
-    // NOT "you are on the ballot" — filing is not ballot access. certify()
-    // needs `sigsNeeded` real signatures first, and elections.js's own
-    // callElection() fires the ON THE BALLOT headline at the moment that is
-    // actually true. Claiming it here is a lie the player can act on, and it
-    // steals the one headline that means something.
-    if (CBZ.city.big) CBZ.city.big("PAPERS FILED · " + (x.title || "office") + (x.name ? " of " + x.name : ""));
-    if (r.sigsNeeded) {
-      note("Now get " + r.sigsNeeded + " signatures. Without them your name is not printed.", 3.4,
-        { from: "City Hall Annex", app: "messages" });
-    }
+    try { r = CBZ.running ? CBZ.running.signs(x.id) : R.file(x.id); } catch (e) { r = null; }
+    if (!r || !r.ok) { if (!r || r.why) note(r ? r.why : "The filing is refused.", 3); return; }
     repaint();
   }
   // the seats one can run for, the smallest first; behind the first two the higher ones

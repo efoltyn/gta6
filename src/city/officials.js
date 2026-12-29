@@ -168,7 +168,7 @@
   // gender — see titleFor()); "state"/"federal" stay "Governor" (no distinct
   // federal-territory title exists yet).
   const MAYOR_ID = "libertyville";   // still used to seed the founding mayor's identity wealth (see mintHolder) — P5 generalized the PHYSICAL PRESENCE section below off every office, not just this one
-  const KIND_TERM_DAYS = { city: 7, state: 14, federal: 14, country: 28 };
+  const KIND_TERM_DAYS = { city: 7, state: 14, federal: 14, senate: 14, country: 28 };
   /* THE PLAYER'S PRESIDENCY IS A SHORT TERM. A 28-day country term is 70 real
      minutes at a 150 s PACE day (polity.js's worldDay) — longer than any session, so the ballot
      that could end a presidency never arrives and the mode has no clock. When
@@ -185,7 +185,10 @@
   }
   function titleFor(rec) {
     if (!rec) return "Official";
+    if (rec.kind === "senate") return "Senator";
     if (rec.kind === "country") {
+      if (rec.govType === "communism") return "General Secretary";
+      if (rec.govType === "fascism") return "Supreme Leader";
       if (rec.govType !== "monarchy") return "President";
       const gender = rec.office && rec.office.holder ? identityOf(rec.office.holder).gender : "f";
       return gender === "f" ? "Queen" : "King";
@@ -386,7 +389,7 @@
   function allOfficeRecords() {
     if (!CBZ.polity) return [];
     return [].concat(
-      CBZ.polity.list("city"), CBZ.polity.list("state"), CBZ.polity.list("country"), CBZ.polity.list("federal"));
+      CBZ.polity.list("city"), CBZ.polity.list("state"), CBZ.polity.list("country"), CBZ.polity.list("federal"), CBZ.polity.list("senate"));
   }
   function officeOf(sid) {
     if (!sid) return null;
