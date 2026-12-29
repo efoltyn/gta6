@@ -1,11 +1,15 @@
 /* THE CHAIR. From somebody who came on a coach to the one in the White House.
 
-   Every town has a mayor, and he stands in his town. One asks him for his chair, the way one asks for anything.
+   Every town has a mayor, and he stands before his hall. Whoever wants the chair puts his name down on the board beside
+   that door (city/running.js), and has four hours to be known: who he has asked, the boards his face is on, the steps he
+   has spoken from.
 
-     HE LAUGHS, or he is afraid: it is what the town thinks of you (F.regard), and he knows it before you do.
-     THE COUNT    at noon the next day, before him, on the street. Whoever is about comes, and they put up a hand. What
+     THE MAYOR    has the card everybody has. What he wants he says himself, and there are two answers to it (greets).
+                  (He had three buttons: Rename town, Run for mayor, Call vote. The owner: "a great example of really stupid".)
+     THE COUNT    before him, on the street, at the hour on the board. Whoever is about comes, and they put up a hand. What
                   you did is why: the truck you got through, the shop you robbed. Somebody says it out loud.
                   Who does not come has lost
+     THE NAME     of the town is on the signs at its limits, and only its mayor has the paint for them
      A MAYOR      the shops send him their share every morning, light or heavy; the sheriff loses a paper for him once a
                   day; the town is called what he says. And when it has had enough of him it wants its count: noon
                   tomorrow, he stands where the other one stood
@@ -18,14 +22,18 @@
      F.yours()         [i] the towns whose chair is his
      F.favor(i, n, line, key)  he did something for somebody there: n points at the count, and who says it says `line`
      F.keeps(id)       no other vote is held over this office (city/elections.js)
-     F.chair           { state(), ask(i), call(i, day), win(i), lose(i, why) }
+     F.chair           { state(), run(i), race(), quit(i), call(i, at), win(i), lose(i, why) }   at: hours since the world began
    Kept with the life: cityWorld.chair { t: { i: { s, day, mood, tax } }, paid, gov, oath }                              */
 (function(C){
   "use strict";
   const F=C&&C.frontier,K=C&&C.cityFirstKit;if(!F||!K||!F.places||!C.onUpdate)return;
   const g=C.game||{},CFG=C.CONFIG=C.CONFIG||{};if(CFG.FRONTIER_CHAIR==null)CFG.FRONTIER_CHAIR=true;
   const {abs,max,min,round,floor,hypot}=Math,E=()=>C.cityErrand,P=()=>C.player,day=K.day,hour=K.hour,H=(a,b,s)=>C.hash01?C.hash01(a,b,s):.5;
-  const TOWNS=3,EIGHT=8,SHARE=22,NOON=12,LATE=13.6,WAIT=3;                      // towns to a governor, to a President; $ a shop a day; the hours of a count; days before he is heard again
+  const TOWNS=3,EIGHT=8,SHARE=22,CAMPAIGN=4,OPEN=1.6,REST=3,WAIT=3;     // towns to a governor, to a President; $ a shop a day; hours of a campaign (two minutes each), of a count, before he is heard again; days between two recalls
+  // hours since the world began, and what a clock shows then (a day begins at six: core/daynight.js)
+  const now=()=>(C.dayTime?C.dayTime():0)*24,hr=a=>((a+6)%24+24)%24,at_=a=>C.clock?C.clock.textAt(hr(a)).replace(":00",""):round(hr(a))+":00";
+  // so many hours from now, on the hour, while people are about
+  const slot=n=>{let a=Math.ceil(now()+n-.15);const h=hr(a);if(h>21||h<8)a+=(9-h+24)%24;return a;}
   const cap=s=>s.charAt(0).toUpperCase()+s.slice(1),he=()=>P()&&P().gender==="f"?"her":"him",name=i=>F.name(i),seat=i=>C.polity&&C.polity.get(F.townId(i)),SID="player";
   const life=()=>{const w=K.ledger();return CFG.FRONTIER_CHAIR!==false&&w&&w.originPlayed?w:null;};
   const book=()=>{const w=life();return w?w.chair||(w.chair={t:{}}):null;},T=i=>{const B=book();return B&&(B.t[i]||(B.t[i]={}));};
@@ -58,36 +66,48 @@
   F.count=(i,r,o)=>{o=o||{};const his=o.mine?0:round(-6+32*H(i,3,0xc41)),pct=max(6,min(94,50+(r-his+(o.gov?15:0)+(o.mine?6:0))*.62));return{pct:round(pct),sure:pct>62?1:pct<38?-1:0};};
   const count=i=>{const s=C.polity.stateOf(F.townId(i));return F.count(i,regard(i)-(reasons(i).some(q=>q[0]>0)?0:22),{mine:holds(seat(i)),gov:holds(s)});};      // (whom nobody knows nobody wants)
 
-  // ---------------------------------------------------------------- he asks
-  const who=()=>{const p=P()&&P().pos;if(!p||!life()||rules()||!K.free())return-1;let b=-1,bd=4.4;for(const t of F.towns||[]){const m=mayor(t.id);if(!m||booked(m)||K.upset(m)||!K.level(m))continue;const d=hypot(m.pos.x-p.x,m.pos.z-p.z);if(d<bd){bd=d;b=t.id;}}return b;};
+  /* ---------------------------------------------------------------- he speaks to you
+     A MAYOR IS ANYBODY, to the hand: the same card everybody in the street has. He had three rows of his own (Rename town,
+     Run for mayor, Call vote) and was a menu on legs. What he wants he says himself, when you come up to him, and there are
+     two answers to it: yes and no. Mostly he wants nothing, and says that. */
   const said=(i,l,s)=>{const m=mayor(i);if(m&&l){m._faceT=2;K.say(m,l,s||max(2.6,1.3+l.length*.05));}};
   const HAVE=n=>"$"+round(n).toLocaleString("en-US");
-  function rowsFor(i){
-    const t=T(i),m=mayor(i);if(!t||!m||S||booked(m))return[];const d=day();
-    // (somebody else's soldiers are in the town: it is not his to give: realm.js)
-    {const o=F.realm&&F.realm.of(i).over;if(o!=null&&!holds(seat(i)))return[{id:"chair-over",label:"Ask who rules",fn(){said(i,F.realm.short(o)+". I only sign what comes from there.");}}];}
-    const after=(...L)=>F.then(m,L,{name:K.first(m.name),secs:25}),rename={id:"chair-name",label:"Rename town",fn(){if(F.renameVerb)F.renameVerb.onSelect(m);}};
-    if(holds(seat(i))){
-      // what comes in, and then what he wants to do about it; how they feel
-      const tax=(id,label,n,l)=>({id,label,fn(){t.tax=n;said(i,l);K.save();}}),income=()=>{
-        said(i,t.tax===0?"Nothing, since you let them off.":cap(K.num(min(99,max(1,shops(i)))))+" shops, "+HAVE(due(i))+" a day. It is in your account by nine.");
-        const up=tax("chair-more","Double tax",2,"They'll pay. They won't forget it, though."),none=tax("chair-none","Drop tax",0,"All of it? ... I'll tell them who said so.");
-        after(...(t.tax===2?[tax("chair-take","Lower tax",1,"Good. I was tired of the looks."),none]:t.tax===0?[tax("chair-take","Tax shops",1,"They expected it. I'll go round.")]:[up,none]));},
-        mood=()=>{const c=count(i),w=best(i,c.pct<50?-1:1);said(i,w?w[1]+(c.pct<50?" I hear that every day.":" I hear that a lot."):c.pct<50?"Quiet. I don't like it quiet.":"Nobody complains. That's a good day.");};
-      return[{id:"chair-ask-him",label:"Ask",fn(){after({id:"chair-in",label:"Income",fn:income},{id:"chair-how",label:"Mood",fn:mood});}},rename];
-    }
-    if(t.s==="called"||t.s==="recall"){const l=t.day>d?"Tomorrow at noon.":hour()<NOON?"At noon.":"Now?";return[{id:"chair-when",label:"Ask when",fn(){said(i,l+" Here, where you're standing.");}},rename];}
-    if(t.day!=null&&t.s==="lost"&&d-t.day<WAIT)return[{id:"chair-lost",label:"Ask why",fn(){const w=best(i,-1);said(i,w?w[1]+" Mend that, and come back.":"They've said it. Give them a few days and a reason.");}},rename];
-    return[{id:"chair-ask",label:"Run for mayor",fn(){const c=count(i),w=best(i,c.sure<0?-1:1);
-      said(i,c.sure>0?"I know. They told me before you did. ... What do I do with myself then?":c.sure<0?"My chair! "+(w?w[1]+" ":"Nobody here knows your name. ")+"Go on, though. Ask them.":"Do you. It squeaks. You'd have to ask them, not me.");
-      after({id:"chair-vote",label:"Call vote",fn(){call(i,d+1);said(i,"Tomorrow at noon, then. Here. Whoever wants to come, comes.");}});}},
-      {id:"chair-talk",label:"Ask odds",fn(){const c=count(i),w=best(i,c.pct<50?-1:1);said(i,w?w[1]:"Nothing. You could be anybody.");}},rename];
+  let Q_=null;                                                              // the question that is open: { i, m, yes, no, left }
+  function asks(i,line,yes,no,yl,nl){const m=mayor(i);if(!m)return;K.keys(m);said(i,line,4.5);Q_={i,m,yes,no,yl:yl||"Accept",nl:nl||"Reject",left:22};}
+  const answer=ok=>{const q=Q_;Q_=null;if(q)K.safe(()=>(ok?q.yes:q.no)(),0);},open_=()=>Q_&&!K.gone(Q_.m)&&!K.upset(Q_.m)&&K.free()&&hypot(Q_.m.pos.x-P().pos.x,Q_.m.pos.z-P().pos.z)<5.5&&K.level(Q_.m)?Q_:null;
+  K.TALKS.push({who:()=>{const q=open_();return q?q.m:null;},name:()=>Q_?(holds(seat(Q_.i))?"":"Mayor ")+Q_.m.name:"",set:()=>Q_?[{id:"chair-yes",label:Q_.yl,fn:()=>answer(true)},{id:"chair-no",label:Q_.nl,fn:()=>answer(false)}]:[]});
+  function greets(i){
+    const t=T(i),m=mayor(i);if(!t||!m||S||Q_||booked(m)||rules()||!K.free()||g.wanted>0)return;const n=now();if(m._greeted!=null&&n-m._greeted<2.5&&n>=m._greeted)return;m._greeted=n;
+    const c=count(i),w=best(i,c.pct<50?-1:1),h=H(i,floor(n/3),0xc45),out=F.realm&&F.realm.of(i).over;
+    if(holds(seat(i))){                                                     // the clerk, about the money
+      const x=t.tax==null?1:t.tax,mood=w?w[1]+" ":"",set=(v,l)=>()=>{t.tax=v;said(i,l);K.save();};
+      if(c.pct<42&&x)asks(i,mood+"They'd breathe if you let them off the tax for a while. Do I tell them?",set(x===2?1:0,"I'll go round now. They'll remember who said it."),()=>said(i,"Then I'll keep collecting, and keep my hat on."));
+      else if(x===1&&h<.6)asks(i,mood+HAVE(due(i))+" a day from the shops. They'd pay double, and they'd hate it. Do I ask them?",set(2,"I'll write it on the door. I won't stand next to it."),()=>said(i,"Good. I have to live here."));
+      else if(!x)asks(i,"Nothing comes in since you let the shops off. Do we go back to the old rate?",set(1,"They expected it. I'll go round."),()=>said(i,"You're the mayor."));
+      else said(i,mood||"Nobody complains. That's a good day.");return;}
+    if(out!=null){said(i,F.realm.short(out)+" tells me what to sign. Don't ask me for anything.");return;}
+    if(t.s==="called"&&!t.bid&&c.pct>18){                                   // he would rather buy the chair than count for it
+      t.bid=1;K.save();const n_=round((300+c.pct*14)/50)*50;
+      asks(i,(c.pct>=50?"They like you. I don't. ":"You'll lose, and it will cost us both a day. ")+HAVE(n_)+", and you take your name off that board.",()=>{if(C.city&&C.city.addCash)C.city.addCash(n_);said(i,"Pleasure. The door is that way.");quit(i);if(C.running)C.running.done(seat(i),false,"bought");},()=>said(i,"Then we'll count. "+cap(at_(t.at))+", here."));return;}
+    if(t.s==="called"){said(i,c.sure>0?"You'll have it. I've seen how they look at you.":c.sure<0?"You? "+(w?w[1]:"Nobody here knows your name."):"It's close. They tell me one thing and you another.");return;}
+    const sum=100+round(h*6)*50;
+    if(!(t.good||{}).road&&h>.45&&(g.cash|0)>=sum){asks(i,"The road out there wants mending and nobody wants to pay. "+HAVE(sum)+" would do it. Are you good for that?",()=>{if(!(C.city&&C.city.spend&&C.city.spend(sum))){said(i,"With what?");return;}F.favor(i,16,"He paid for the road. Nobody asked him to.","road");said(i,"I'll tell them whose money it was.");},()=>said(i,"No. Nobody ever is."));return;}
+    said(i,w?w[1]:h<.25?"You're new. Buy something, talk to people. They notice.":name(i)+" minds its own business. I mind the rest.");
   }
-  K.TALKS.push({low:()=>true,who:()=>{const i=who(),m=i>=0?mayor(i):null;if(!m)return null;K.keys(m);return rowsFor(i).length?m:null;},name:()=>{const i=who();return i>=0?K.first(mayor(i).name):"";},set:()=>{const i=who();return i<0?[]:rowsFor(i);}});
-  // is he offering that himself just now (life.js hangs "Rename" on him for everybody who has no other business with him)
-  F.chairTalks=p=>{if(booked(p))return true;const i=who();return i>=0&&mayor(i)===p&&rowsFor(i).some(r=>r.id==="chair-name");};
-  // (one is chosen in one's own time, the town comes at noon)
-  function call(i,d,s){const t=T(i);t.s=s||"called";t.day=d;t.told=null;K.save();const q=spot(i);pin(q.x,q.z,name(i)+", at noon");}
+  // (his talk with anybody else waits: a visit, a question of his own)
+  F.chairTalks=p=>booked(p)||!!Q_&&Q_.m===p;
+  function call(i,at,s){const t=T(i);t.s=s||"called";t.at=at;t.day=day();t.told=null;K.save();const q=spot(i);if(s)pin(q.x,q.z,name(i)+", "+at_(at));}
+  // he has put his name down. One town at a time: nobody stands on two squares at one hour
+  const racing=()=>{const B=book();if(!B)return-1;for(const k in B.t)if(/^(called|recall)$/.test(B.t[k].s||""))return +k;return-1;};
+  function run(i){
+    const t=T(i),r=racing();if(!t||S)return{ok:false,why:"Not now."};if(holds(seat(i)))return{ok:false,why:"You are the mayor."};
+    {const o=F.realm&&F.realm.of(i).over;if(o!=null)return{ok:false,why:F.realm.short(o)+" names the governor here. Nobody votes."};}
+    if(r>=0)return{ok:false,why:r===i?"Your name is on it.":"You are running in "+name(r)+"."};
+    if(t.s==="lost"&&t.at!=null&&now()-t.at<REST&&now()>=t.at)return{ok:false,why:"They have just said no. Come back at "+at_(t.at+REST)+"."};
+    call(i,slot(CAMPAIGN));return{ok:true,at:t.at};
+  }
+  function quit(i){const t=T(i);if(!t||t.s!=="called")return false;t.s="";t.at=null;K.save();return true;}
+  function race(){const i=racing();if(i<0)return null;const t=T(i),c=count(i),m=mayor(i);return{i,at:t.at,when:cap(at_(t.at)),hours:max(0,t.at-now()),pct:c.pct,recall:t.s==="recall",mine:holds(seat(i)),name:name(i),rival:m,spot:spot(i),counting:!!(S&&S.i===i)};}
 
   /* HE IS THERE TO BE SPOKEN TO. A mayor strolled about his town like everybody else, at a stroller's pace: whoever came up to
      him had two seconds of him, and no word stood on the glass by then (the page, r85). By day he is before his own door, and
@@ -143,7 +163,7 @@
       if(F.rulerHome&&F.seatFront&&!(F.taken&&F.taken.now&&F.taken.now.i===t.id)){const q=F.seatFront(t.id),dq=q?hypot(p.x-q.x,p.z-q.z):1e9;if(dq<190&&h>=7.5&&h<20.5){if((t._home=(t._home||0)-d)<=0){t._home=1.5;if(!F.rulerHome(t.id,q,45))comesOut(t,q);}}else if(dq>260&&t._home!=null){t._home=null;F.rulerRest(t.id);}}
       const m=mayor(t.id);if(!m||m._part||F.taken&&F.taken.now&&F.taken.now.i===t.id)continue;         // (he is on his way to somebody with something to say: city/wants.js)
       if(m._via&&!K.upset(m)){K.going(m,spot(t.id),d);continue;}const D=hypot(m.pos.x-p.x,m.pos.z-p.z);if(D>140||K.upset(m)||m.ko>0){if(m._chair){m._chair=0;if(!K.upset(m))E().free(m);}continue;}
-      if(D<(m._chair===2?9:6.5)&&K.level(m)&&!P().driving&&!P().dead){m._chair=2;K.stand(m,p);continue;}
+      if(D<(m._chair===2?9:6.5)&&K.level(m)&&!P().driving&&!P().dead){m._chair=2;K.stand(m,p);if(D<5.2&&!(m.talkBusy>0))greets(t.id);continue;}
       if(h<7.5||h>=20.5){if(m._chair){m._chair=0;E().free(m);}continue;}
       const q=spot(t.id),far=hypot(m.pos.x-q.x,m.pos.z-q.z);if(far<(m._chair===1?1.6:1.1)){if(m._chair!==3){m._chair=3;K.stand(m,null);}}else if(m._chair!==3||far>3){m._chair=1;if((m._chairT=(m._chairT||0)-d)<=0){m._chairT=1.5;E().go(m,q.x,q.z);}}
     }
@@ -189,13 +209,15 @@
 
   // ---------------------------------------------------------------- won, lost, and what comes of it
   function win(i){
-    const t=T(i),was=holds(seat(i));t.s="yours";t.day=day();if(was){K.save();return;}t.tax=1;const r=C.cityRun&&C.cityRun.swearIn?C.cityRun.swearIn(F.townId(i),{quiet:true}):null;if(!r||!r.ok){t.s="";K.save();return;}
+    const t=T(i),was=holds(seat(i));t.s="yours";t.day=day();t.at=now();if(was){K.save();return;}t.tax=1;const r=C.cityRun&&C.cityRun.swearIn?C.cityRun.swearIn(F.townId(i),{quiet:true}):null;if(!r||!r.ok){t.s="";K.save();return;}
     const m=mayor(i);if(m)m.job="Clerk of "+name(i);const n=F.yours().length;K.save();if(C.city&&C.city.addRespect)C.city.addRespect(15);
     if(n===1)post(m?m.name:"The clerk","I'll keep the books, if you let me. The shops send their share in the morning. The sheriff knows.");
+    if(C.running)C.running.done(seat(i),true);
   }
   function lose(i,why){
-    const t=T(i),mine=holds(seat(i)),m=mayor(i);t.s="lost";t.day=day();if(mine){const r=seat(i);r.office.holder=null;r.vacuum=null;if(C.officials&&C.officials.reseat)K.safe(()=>C.officials.reseat(F.townId(i)),0);if(m)m.job="Mayor of "+name(i);}
+    const t=T(i),mine=holds(seat(i)),m=mayor(i),ran=t.s==="called";t.s="lost";t.day=day();t.at=now();if(mine){const r=seat(i);r.office.holder=null;r.vacuum=null;if(C.officials&&C.officials.reseat)K.safe(()=>C.officials.reseat(F.townId(i)),0);if(m)m.job="Mayor of "+name(i);}
     K.save();if(why==="away")post(m?m.name:name(i),mine?"They waited an hour for you. Then they gave me the chair back.":"They waited an hour. That counted too.");
+    if(ran&&C.running)C.running.done(seat(i),false,why);
   }
   const due=i=>{const t=T(i)||{},x=t.tax==null?1:t.tax;return shops(i)*SHARE*x;};
   function morning(B){
@@ -206,7 +228,7 @@
     // it has had enough of him
     for(const i of L){const t=T(i);if(F.realm&&F.realm.of(i).over!=null)continue;                 // (taken by force: they do not vote, they rise: realm.js)
       if(F.state&&F.state.decree(i)&&count(i).pct>=22)continue;                                  // (a king is not counted. He is thrown out, later)
-      if(t.s!=="recall"&&count(i).pct<38&&d-(t.day||0)>=WAIT){call(i,d+1,"recall");post((mayor(i)||{}).name||name(i),"They want their count. Noon tomorrow, before my door. It was your door.");break;}}
+      if(t.s!=="recall"&&count(i).pct<38&&d-(t.day||0)>=WAIT){const at=slot(3);call(i,at,"recall");post((mayor(i)||{}).name||name(i),"They want their count. "+cap(at_(at))+", before my door. It was your door.");break;}}
     K.save();
   }
   let lost=-1,paper=0;
@@ -217,23 +239,24 @@
   /* THREE TOWNS, AND EIGHT. Nobody announces it: the one who has the office rings, because he can count as well. */
   function higher(B){
     const L=F.yours(),d=day(),h=hour();if(rules()||h<9||h>21||!K.free())return;
-    if(L.length>=TOWNS&&!B.gov){B.gov={day:d+1};K.save();return;}
-    if(B.gov&&B.gov.day!=null&&!B.gov.id&&d>=B.gov.day&&L.length>=TOWNS){
+    if(L.length>=TOWNS&&!B.gov){B.gov={at:now()+1};K.save();return;}
+    if(B.gov&&!B.gov.id&&now()>=(B.gov.at||0)&&L.length>=TOWNS){
       const n={};for(const i of L){const s=C.polity.stateOf(F.townId(i));if(s)n[s.id]=(n[s.id]||0)+1;}const id=Object.keys(n).sort((a,b)=>n[b]-n[a])[0],r=C.polity.get(id);if(!r)return;const was=r.office.holder&&C.officials&&C.officials.identityOf?C.officials.identityOf(r.office.holder).name:"";
-      const o=C.cityRun&&C.cityRun.swearIn(id,{quiet:true});if(!o||!o.ok)return;B.gov.id=id;K.save();post(was||"The governor's office","Three towns have your name on the door. I can count. I cleared my desk last night. You are governor of "+r.name+", and the driver takes sugar.");return;}
-    if(L.length>=EIGHT&&!B.oath){B.oath={day:d+1};K.save();post("The Speaker of the Senate","Eight towns. We sat till four, and in the end nobody had anything else to say. The White House, tomorrow at noon. The door will be open.");const q=(F.capitals||[]).find(s=>s.id==="execmansion");if(q)pin(q.x,q.gate+8,"The White House, noon");return;}
-    if(B.oath&&!B.oath.done&&d>=B.oath.day&&h>=NOON&&L.length>=EIGHT){const q=(F.capitals||[]).find(s=>s.id==="execmansion"),p=P().pos;if(q&&hypot(p.x-q.x,p.z-(q.gate+6))<18&&C.presidencyBegin){const r=C.presidencyBegin();if(r&&r.ok){B.oath.done=1;K.save();if(C.city&&C.city.big)C.city.big("THE NEW PRESIDENT WALKS IN THROUGH THE GATE");}}}
+      const o=C.cityRun&&C.cityRun.swearIn(id,{quiet:true});if(!o||!o.ok)return;B.gov.id=id;K.save();post(was||"The governor's office","Three towns have your name on the door. I can count. I have cleared my desk. You are governor of "+r.name+", and the driver takes sugar.");return;}
+    if(L.length>=EIGHT&&!B.oath){B.oath={at:slot(2)};K.save();post("The Speaker of the Senate","Eight towns. We sat till four, and in the end nobody had anything else to say. The White House, "+at_(B.oath.at)+". The door will be open.");const q=(F.capitals||[]).find(s=>s.id==="execmansion");if(q)pin(q.x,q.gate+8,"The White House, "+at_(B.oath.at));return;}
+    if(B.oath&&!B.oath.done&&now()>=(B.oath.at||0)&&L.length>=EIGHT){const q=(F.capitals||[]).find(s=>s.id==="execmansion"),p=P().pos;if(q&&hypot(p.x-q.x,p.z-(q.gate+6))<18&&C.presidencyBegin){const r=C.presidencyBegin();if(r&&r.ok){B.oath.done=1;K.save();if(C.city&&C.city.big)C.city.big("THE NEW PRESIDENT WALKS IN THROUGH THE GATE");}}}
   }
 
   let acc=0,WAS=null,lived=0;
   C.onUpdate(48.2,dt=>{
     if(CFG.FRONTIER_CHAIR===false||g.mode!=="city"||g.state&&g.state!=="playing"){return;}const w=g.cityWorld||null;if(w!==WAS){if(visit&&visit.world!==w)visit=null;WAS=w;S=null;lived=0;}
     if((acc+=dt||0)<.25)return;const d=acc;acc=0;lived+=d;const p=P();if(!p||!p.pos||!w||!F.towns||!F.towns.length||!C.polity||!E())return;const B=book();if(!B)return;
+    if(Q_&&((Q_.left-=d)<=0||S||!open_()&&(Q_.off=(Q_.off||0)+d)>4))Q_=null;
     if(S){step(d);return;}if(p.dead)return;attend(d);sheriff(d);if(lived<12)return;morning(B);higher(B);
-    for(const k in B.t){const i=+k,t=B.t[k];if(t.s!=="called"&&t.s!=="recall")continue;const q=spot(i),h=hour(),dd=day();
-      if(dd===t.day&&h>=8&&t.told!==dd&&h<NOON){t.told=dd;K.save();const m=mayor(i);post(m?m.name:name(i),"Noon, before my door in "+name(i)+". They're all talking about it.");pin(q.x,q.z,name(i)+", at noon");}
-      if(dd===t.day&&h>=NOON-.05&&h<LATE&&near(q,24)&&!p.driving&&!p._aircraft&&!(g.wanted>0)){if(!gather(i))continue;return;}
-      if(dd>t.day||dd===t.day&&h>=LATE){lose(i,"away");return;}}
+    for(const k in B.t){const i=+k,t=B.t[k];if(t.s!=="called"&&t.s!=="recall")continue;const q=spot(i),n=now();if(t.at==null)t.at=slot(2);      // (a life saved when a count was always at noon)
+      if(n>=t.at-1&&n<t.at&&!t.told){t.told=1;K.save();const m=mayor(i);post(m?m.name:name(i),cap(at_(t.at))+", before my door in "+name(i)+". They're all talking about it.");pin(q.x,q.z,name(i)+", "+at_(t.at));}
+      if(n>=t.at-.05&&n<t.at+OPEN&&near(q,24)&&!p.driving&&!p._aircraft&&!(g.wanted>0)){if(!gather(i))continue;return;}
+      if(n>=t.at+OPEN){lose(i,"away");return;}}
   });
-  F.chair={state:()=>{const B=book();return B?{t:B.t,yours:F.yours(),gov:B.gov||null,oath:B.oath||null,now:S?{i:S.i,ph:S.ph,n:S.n,yes:S.yes}:null}:null;},regard,reasons,call,win,lose,rows:rowsFor,step};
+  F.chair={state:()=>{const B=book();return B?{t:B.t,yours:F.yours(),gov:B.gov||null,oath:B.oath||null,now:S?{i:S.i,ph:S.ph,n:S.n,yes:S.yes}:null}:null;},regard,reasons,count,run,race,quit,spot,mayor,at:at_,now,call,win,lose,asking:()=>Q_&&{i:Q_.i,yes:Q_.yl,no:Q_.nl},answer,greets,step};
 })(window.CBZ);

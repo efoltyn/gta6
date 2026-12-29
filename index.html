@@ -1840,7 +1840,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/world/propmodels_yard.js?v=prop1227"></script>
 <script src="src/world/propmodels_works.js?v=prop1227"></script>
 <script src="src/city/trolley.js?v=rush1228"></script>
-<script src="src/city/props.js?v=real1227+brk2+tsn6+sign1226+career1226"></script>
+<script src="src/city/props.js?v=run1229+brk2+tsn6+sign1226+career1226"></script>
 <script src="src/city/streetprops_kit.js?v=real1227+l3d3h+sign1226+career1226"></script>
 <!-- props-with-purpose: seat/bed anchor registry + sit/sleep poses + the
      wanted-poster interact hook. Revert: CBZ.CONFIG.PROPS_PURPOSE = false. -->
@@ -1851,8 +1851,10 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/entities/moves_posture.js?v=real1228+ar1223"></script>
 <!-- BED COVER: a sleeper goes under a real cloth duvet (systems/bedcover.js). -->
 <script src="src/systems/bedcover.js?v=real1227b"></script>
-<script src="src/city/adboard.js?v=word1223"></script>
+<script src="src/city/adboard.js?v=run1229"></script>
 <script src="src/city/wallads.js?v=real1227+sign1226+career1226"></script>
+<!-- the boards along the open highways (their pictures: assets/ads/boards.jpg, tools/billboards/bake.mjs) -->
+<script src="src/city/highwayboards.js?v=pol1229"></script>
 <script src="src/city/mode.js?v=real1228+l3d3tw+fall1208+airhz1220+mem1220m+front1221+mn2+book1224+shops1226+street1226+liftoff1+speed2+convoy1229"></script>
 <script src="src/city/economy.js?v=shelf1228+career1226+range1226+shops1226+freedom1226+motion1226"></script>
 <script src="src/city/trades.js?v=real1228"></script>
@@ -1873,7 +1875,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- THE ONE ORGANISATION LAYER. CBZ.factions.declare({id,ranks,wage,admission,bind})
      = a joinable, rankable, paying outfit. MUST precede gangs.js, careers.js,
      playergang.js, promotion.js, heists.js and militia.js — all declare at parse. -->
-<script src="src/city/factions.js?v=verbs2b+freedom1226+command1226"></script>
+<script src="src/city/factions.js?v=run1229+freedom1226+command1226"></script>
 <script src="src/city/gangs.js?v=arms1227+acoustic1225+shops1226"></script>
 <script src="src/city/social.js?v=r51c+liftoff1"></script>
 <script src="src/city/realestate.js?v=real1228+r26c+house1122r3+sub1122b+aptflow1209+bagbody1210+assist1212+career1226+harbor1226+street1226"></script>
@@ -3030,7 +3032,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/sim/motorsport.js?v=nodash1"></script>
 
 <!-- P-wave: politics -->
-<script src="src/city/polity.js?v=real1227b"></script>
+<script src="src/city/polity.js?v=run1229"></script>
 <!-- P5: the ONE protector system (secret service / hired security / gangs'
      read-only adapter) — loaded before officials.js, which consumes it for
      every office's guard lifecycle (officials.js's calls are runtime-lazy so
@@ -3041,9 +3043,9 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      protocol, counter-snipers) for every detail in the city. -->
 <script src="src/city/brain_protection.js?v=real1228+pr4+encounters1229"></script>
 <script src="src/city/protection.js?v=real1228+acoustic1225+motion1226+encounters1229"></script>
-<script src="src/city/officials.js?v=nat1222+pop1209+motion1226"></script>
+<script src="src/city/officials.js?v=run1229+pop1209+motion1226"></script>
 <script src="src/city/approval.js?v=boot1013"></script>
-<script src="src/city/elections.js?v=nat1222"></script>
+<script src="src/city/elections.js?v=run1229"></script>
 
 <!-- X-wave: the world -->
 <script src="src/systems/hunger.js?v=real1227b"></script>
@@ -3176,9 +3178,10 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      civic (what the buildings DO) → statecraft (what you do once you hold it,
      including a curfew that enforces your own law on your own body). -->
 <script src="src/city/officialdom.js?v=cd0929"></script>
-<script src="src/city/candidacy.js?v=clock1224"></script>
-<script src="src/city/civic.js?v=real1227"></script>
-<script src="src/city/statecraft.js?v=clock1224+big1222+city1213"></script>
+<script src="src/city/candidacy.js?v=run1229"></script>
+<script src="src/city/running.js?v=pol1229"></script>
+<script src="src/city/civic.js?v=run1229"></script>
+<script src="src/city/statecraft.js?v=run1229+big1222+city1213"></script>
 
 <!-- THE PROTECTION LAYER (owner: "a mob boss and soldiers protecting, or gov
      and police protecting — see how NPCs interact based on roles and levels
@@ -3470,7 +3473,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/games/boxing.js?v=real1228+lo1123+freedom1226"></script>
 <script src="src/games/airport.js?v=gauges1227"></script>
 <script src="src/games/military.js?v=real1227"></script>
-<script src="src/games/government.js?v=answers1224+civ3b+gnd1209+city1213-kerb2"></script>
+<script src="src/games/government.js?v=run1229+civ3b+gnd1209+city1213-kerb2"></script>
 <script src="src/games/police.js?v=real1228+gnd1209-st1-arr2"></script>
 <script src="src/city/prison_bridge.js"></script>
 <script src="src/systems/newlife.js?v=answers1224&frontier1220"></script>
@@ -3697,7 +3700,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/frontier/commuters.js?v=real1227b"></script>
 <!-- a crew of the next town, in a truck, on its way to a house of his; the clerk who saw them leave -->
 <script src="src/frontier/comers.js?v=real1227b"></script>
-<script src="src/frontier/taken.js?v=arms1227d+dawn1224"></script>
+<script src="src/frontier/taken.js?v=run1229+dawn1224"></script>
 <script src="src/frontier/moves.js?v=arms1227d"></script>
 <!-- a ruler has been shot: the flag, his soldiers, who comes after him, and who paid (src/frontier/ruler_dead.js) -->
 <script src="src/frontier/ruler_dead.js?v=arms1227+motion1226"></script>
@@ -3715,10 +3718,10 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/frontier/town_wars.js?v=war1226a+war1223"></script>
 <!-- what countries do to each other: trade, a pact, a threat, war, peace; from his desk, by telephone, and by themselves -->
 <script src="src/frontier/town_arms.js?v=war1226a"></script>
-<script src="src/frontier/life.js?v=real1227+dawn1224+air24+dawn1+stories1226+career1226+crs1226+sand1227"></script>
+<script src="src/frontier/life.js?v=run1229+dawn1224+air24+dawn1+stories1226+career1226+crs1226+sand1227"></script>
 <script src="src/frontier/far_bases.js?v=feet-2+air24+dawn1"></script>
 <!-- a mayor's chair, a governor's, the President's (src/frontier/chair.js): after life.js, whose mayors it asks -->
-<script src="src/frontier/chair.js?v=war1226a+career1226"></script>
+<script src="src/frontier/chair.js?v=run1229+career1226"></script>
 <!-- rifles from one country to another: what there is of them and who has it; the lorry on the road and those who want it; the job; -->
 <!-- a crowd with rifles at the ruler's door; and the gold (src/frontier/arms.js, convoy.js, gunrun.js, rising.js, goldhouse.js) -->
 <script src="src/frontier/arms.js?v=arms1227"></script>

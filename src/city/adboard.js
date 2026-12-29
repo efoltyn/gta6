@@ -37,7 +37,7 @@
   // against zillow's commercial yield (0.0045/45s): a cheap shelter pushing a
   // ~$100k+ business PAYS; a core-avenue or rooftop face is mostly status —
   // ad spend works like real ad spend, the smart buy is the modest one.
-  const BASE = { roof: 1200, wall: 950, bill: 700, small: 400, shelter: 150 };
+  const BASE = { roof: 1200, wall: 950, bill: 700, small: 400, shelter: 150, highway: 520, roadside: 180 };
   // the outdoor-media landlords you rent FROM, one per district (in-world
   // flavour: the prompt names who owns the surface, like any market here)
   const OWNERS = {
@@ -98,6 +98,9 @@
     "quality the block can't refuse",
   ];
   function brandAd(b) {
+    // 0) you are running for something: your face, until the count (city/running.js takes it down)
+    const run = CBZ.running && CBZ.running.now() && !CBZ.running.now().sitting ? CBZ.running.ad() : null;
+    if (run) return { ad: run, campaign: true };
     // 1) an owned business — the board WORKS (income bump while it's up)
     const list = ownedBiz();
     if (list.length) {
@@ -122,6 +125,23 @@
     return { ad: [head, "you've seen the cars. now the name.", 0x131019, 0xffd166, { kind: "yours", tag: "YOURS" }] };
   }
 
+  /* WHAT IS UP ON A BOARD, whoever paid for it. One pair of doors for every kind of surface: the player's lease below and
+     a campaign (city/running.js). A creative is the city's usual [headline, line, ground, ink, { kind, tag, paint, key }]. */
+  function highwayAd(ad) { return { key: CBZ.cityAdKey(ad), paint: function (x, w, h) { CBZ.cityAdPaint(ad, x, w, h); } }; }
+  CBZ.cityAdPut = function (b, ad) {
+    if (b.highway) return CBZ.highwayBoards.set(b.highway, highwayAd(ad), 0);
+    const m = CBZ.cityAdMatFor ? CBZ.cityAdMatFor(ad, { portrait: !!b.portrait }) : null; if (!m || !b.mesh) return false;
+    b.mesh.material = m; b.mesh.userData.adLease = true;
+    if (b.mesh2) { b.mesh2.material = m; b.mesh2.userData.adLease = true; }
+    glowNow(m); return true;
+  };
+  CBZ.cityAdTakeDown = function (b) {
+    if (b.highway) { CBZ.highwayBoards.set(b.highway, null); return; }
+    if (b.mat0) b.mesh.material = b.mat0;
+    b.mesh.userData.adLease = false;
+    if (b.mesh2) { if (b.mat0b) b.mesh2.material = b.mat0b; b.mesh2.userData.adLease = false; }
+  };
+
   // ---- material swap + night glow ------------------------------------------
   // A swapped material must ride props.js's night driver (boards glow after
   // dark) — push it into the city's _nightAds and seed today's intensity.
@@ -134,33 +154,30 @@
 
   function rentBoard(b) {
     const per = priceOf(b);
+    if (b.campaign) { note("It is taken until the count.", 2.4); return; }
     if (!(CBZ.city && CBZ.city.spend && CBZ.city.spend(per))) {
       note("First week is " + money(per) + " cash · " + ownerOf(b) + " doesn't bill strangers.", 2.4);
       return;
     }
     const brand = brandAd(b);
-    const m = CBZ.cityAdMatFor ? CBZ.cityAdMatFor(brand.ad, { portrait: !!b.portrait }) : null;
-    if (!m) { CBZ.city.addCash(per); return; }   // generator missing — refund, no half-deal
+    if (!CBZ.cityAdPut(b, brand.ad)) { CBZ.city.addCash(per); return; }   // no paint, or no room on the sheet: refund, no half-deal
     // E7: Zenith Media books half of every ad-board rental as real revenue
     // (sim/corporations.js's creditRevenue) — a rental fee the player already
     // pays, now flowing through the company's earnings too.
     if (CBZ.corps && CBZ.corps.creditRevenue) CBZ.corps.creditRevenue("zenith", per * 0.5);
-    b.lease = { per, t: 0, bizId: brand.bizId || null, bizName: brand.bizName || null };
-    b.mesh.material = m; b.mesh.userData.adLease = true;
-    if (b.mesh2) { b.mesh2.material = m; b.mesh2.userData.adLease = true; }
-    glowNow(m);
+    b.lease = { per, t: 0, bizId: brand.bizId || null, bizName: brand.bizName || null, campaign: !!brand.campaign };
     if (CBZ.city.addRespect) CBZ.city.addRespect(4);   // the block SEES the board go up
     if (CBZ.sfx) CBZ.sfx("coin");
-    if (brand.bizId) note("" + brand.bizName + " is on the board, its take climbs while this runs. " + money(per) + "/wk to " + ownerOf(b) + ".", 3);
+    if (brand.campaign) CBZ.running.boost(2.5, "His face is on the road into town.", "board:" + round5(b.x) + ":" + round5(b.z));
+    if (brand.campaign) note("Your face is up. " + money(per) + "/wk to " + ownerOf(b) + ".", 3);
+    else if (brand.bizId) note("" + brand.bizName + " is on the board, its take climbs while this runs. " + money(per) + "/wk to " + ownerOf(b) + ".", 3);
     else note("Your name is up over " + districtLabel(b) + ". " + money(per) + "/wk to " + ownerOf(b) + " · clout has a rate.", 3);
   }
 
   function endLease(b, lapsed) {
     if (!b.lease) return;
     b.lease = null;
-    if (b.mat0) b.mesh.material = b.mat0;
-    b.mesh.userData.adLease = false;
-    if (b.mesh2) { if (b.mat0b) b.mesh2.material = b.mat0b; b.mesh2.userData.adLease = false; }
+    CBZ.cityAdTakeDown(b);
     if (lapsed) note("" + ownerOf(b) + " pulled your board, the rent went unpaid.", 2.6);
     else note("Board released back to " + ownerOf(b) + ".", 2);
   }
@@ -174,14 +191,12 @@
     return n > 0 ? 1 + BIZ_BOOST * Math.min(BIZ_BOOST_CAP, n) : 1;
   };
 
+  // the count is over: his posters come down, and nobody bills him for them again
+  CBZ.cityAdCampaignOver = function () { for (const b of boards()) if (b.lease && b.lease.campaign) { b.lease = null; CBZ.cityAdTakeDown(b); } };
+
   // wipe every lease without refund (a fresh run's skyline starts neutral)
   CBZ.cityAdBoardsReset = function () {
-    for (const b of boards()) if (b.lease) {
-      b.lease = null;
-      if (b.mat0) b.mesh.material = b.mat0;
-      b.mesh.userData.adLease = false;
-      if (b.mesh2) { if (b.mat0b) b.mesh2.material = b.mat0b; b.mesh2.userData.adLease = false; }
-    }
+    for (const b of boards()) if (b.lease) { b.lease = null; CBZ.cityAdTakeDown(b); }
   };
 
   // ---- WEEKLY RENT TICK (the upkeep pattern: bank first, then cash) --------

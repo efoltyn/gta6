@@ -11,7 +11,7 @@
         built, nothing;
      3. the deed in Zillow offers the same five buildings, and away from the
         lot they set a route there instead;
-     4. a town's mayor renames it (text from the platform's own prompt);
+     4. whoever is a town's mayor paints its sign anew (text from the platform's own prompt);
      5. CBZ.frontier.destinations() lists towns, lots, homes and landmarks for
         the map.
 
@@ -178,27 +178,27 @@ const d0 = D.find((d) => d.kind === "lot" && d.label === p0.label), d1 = D.find(
 ok(d0.owned && d0.built === "Cabin" && d1.owned && d1.built === "Skyscraper", "owned lots say so, with what stands on them");
 ok(!d2.owned && !d2.built && d2.x === p2.front.x, "a lot for sale is just a lot, routed to its sign");
 
-// ---- 7. the mayor renames his town ------------------------------------------
+// ---- 7. whoever is the mayor paints the town's sign --------------------------
 P.pos.x = 0; P.pos.z = -700;
 F.life();
 hooks.forEach((fn) => fn(1 / 60));
 const mayor = F.towns[0].mayor;
-const verb = mayor && (mayor._iopts || []).find((x) => x.id === "frontier-rename-town");
-ok(!!verb, "every mayor carries the rename verb (" + F.towns.filter((t) => t.mayor && t.mayor._iopts).length + " of " + F.towns.length + ")");
-ok(verb.canShow(mayor, {}) && VW(verb.label(mayor)) === "Rename Juniper", "in Juniper, its mayor offers: " + VW(verb.label(mayor)));
-promptAnswer = null; verb.onSelect(mayor, {});
+ok(F.towns.every((t) => !t.mayor || !(t.mayor._iopts || []).length), "a mayor has the card everybody has: nothing of his own on it");
+const tsz = zones.find((z) => z.id === "zone-town-sign"), paint = tsz && tsz.options[0];
+F.limitSigns = () => [{ i: 0, x: 40, z: -640 }, { i: 1, x: 2400, z: -640 }];
+F.yours = () => [];
+ok(!!tsz && !tsz.find(40, -642), "his town's sign offers a stranger nothing");
+F.yours = () => [0];
+const sign = tsz.find(40, -642);
+ok(!!sign && sign.i === 0 && !tsz.find(40, -600) && !tsz.find(2400, -641), "its mayor can paint it, standing before it, and no other town's");
+promptAnswer = null; paint.onSelect(sign, {});
 ok(F.towns[0].name === "Juniper", "a cancelled prompt changes nothing");
-promptAnswer = "   "; notes.length = 0; verb.onSelect(mayor, {});
+promptAnswer = "   "; notes.length = 0; paint.onSelect(sign, {});
 ok(F.towns[0].name === "Juniper" && notes.includes("A town needs a name"), "a blank name is refused");
-promptAnswer = "Pine Hollow <b>"; notes.length = 0; verb.onSelect(mayor, {});
+promptAnswer = "Pine Hollow <b>"; notes.length = 0; paint.onSelect(sign, {});
 ok(F.towns[0].name === "Pine Hollow b" && mayor.job === "Mayor of Pine Hollow b" && notes.includes("Welcome to Pine Hollow b"), "the new name is cleaned and taken: " + F.towns[0].name);
 ok(JSON.parse(store.CBZ_FRONTIER_SURVEY_1).names[0] === "Pine Hollow b", "and saved");
-ok(VW(verb.label(mayor)) === "Rename Pine Hollow b", "the verb follows the new name");
 ok(F.destinations().find((d) => d.kind === "town" && d.x === 0 && d.z === -700).label === "Pine Hollow b", "the map's destination follows it too");
-P.pos.x = 400;
-ok(!verb.canShow(mayor, {}), "away from the town, no rename");
-P.pos.x = 0; mayor.dead = true;
-ok(!verb.canShow(mayor, {}), "a dead mayor renames nothing");
 
 console.log((fails ? "FAIL" : "ok") + " frontier-lot-check: " + passes + " passed, " + fails + " failed");
 process.exit(fails ? 1 : 0);

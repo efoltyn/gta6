@@ -1817,23 +1817,41 @@
   // dynamic gang/wanted boards rebuild only when their text changes.
   const adCache = new Map();      // key -> CanvasTexture
   const adMatCache = new Map();   // key -> MeshLambertMaterial
-  function adKey(ad, portrait) { return ad[0] + "|" + ad[1] + "|" + ((ad[4] && ad[4].kind) || "ad") + (portrait ? "|P" : ""); }
+  function adKey(ad, portrait) { if (ad[4] && ad[4].key) return ad[4].key + (portrait ? "|P" : ""); return ad[0] + "|" + ad[1] + "|" + ((ad[4] && ad[4].kind) || "ad") + (portrait ? "|P" : ""); }
 
   function adTextureFor(ad, opts) {
     const portrait = !!(opts && opts.portrait);
     const key = adKey(ad, portrait);
     let t = adCache.get(key);
     if (t) return t;
-    const head = ad[0], tag = ad[1], bg = ad[2], fg = ad[3], opt = ad[4] || {};
-    const kind = opt.kind || "ad";
     const W = portrait ? 256 : 512, H = portrait ? 384 : 256;
     const phoneHalf = CBZ.deviceClass === "phone";
     const dw = phoneHalf ? (W >> 1) : W, dh = phoneHalf ? (H >> 1) : H;
+    const paint = function (x) { x.save(); if (phoneHalf) x.scale(0.5, 0.5); paintAd(ad, x, W, H, portrait); x.restore(); };
+    if (CBZ.lazyCanvasTexture) {
+      t = CBZ.lazyCanvasTexture(dw, dh, paint, { name: "ad:" + key });
+    } else {
+      const c = document.createElement("canvas");
+      c.width = dw; c.height = dh;
+      paint(c.getContext("2d"));
+      t = new THREE.CanvasTexture(c);
+      if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
+    }
+    t.anisotropy = 4;
+    adCache.set(key, t);
+    return t;
+  }
+  // the same creative on a face of any shape (the long boards of the highway: city/highwayboards.js)
+  CBZ.cityAdPaint = function (ad, x, w, h) { x.save(); x.scale(h / 256, h / 256); paintAd(ad, x, 256 * w / h, 256, false); x.restore(); };
+  /* A creative that brings its own painter ({ paint(x, W, H, portrait), key }) is painted by it: a candidate's face
+     (city/power.js). The rest are words on a ground. */
+  function paintAd(ad, x, W, H, portrait) {
+    const head = ad[0], tag = ad[1], bg = ad[2], fg = ad[3], opt = ad[4] || {};
+    const kind = opt.kind || "ad";
+    if (opt.paint) { opt.paint(x, W, H, portrait); return; }
     const bgCss = typeof bg === "number" ? hex(bg) : bg;
     const fgCss = typeof fg === "number" ? hex(fg) : fg;
-    const paint = function (x) {
-      x.save();
-      if (phoneHalf) x.scale(0.5, 0.5);
+    {
       // Rich diagonal gradient backdrop + crisp border frame so every board pops
       const gr = x.createLinearGradient(0, 0, W, H);
       gr.addColorStop(0, bgCss);
@@ -1869,7 +1887,7 @@
         x.fillStyle = bgCss; x.fillRect(ax - ar * 0.85, ay - ar * 0.45, ar * 1.7, ar * 0.42);
         x.fillStyle = fgCss;
         for (let ci = 0; ci < 5; ci++) { x.beginPath(); x.arc(ax - 22 + ci * 11, ay + ar + 14 - Math.abs(ci - 2) * 4, 4.5, 0, 6.3); x.fill(); }
-        const tx = portrait ? W / 2 : 318, maxTW = portrait ? W - 56 : 310;
+        const tx = portrait ? W / 2 : (W + 124) / 2, maxTW = portrait ? W - 56 : W - 202;
         const hy = portrait ? 228 : 102, ty = portrait ? 286 : 168;
         let yfs = portrait ? 44 : 52;
         x.textAlign = "center"; x.textBaseline = "middle";
@@ -1919,20 +1937,7 @@
         x.fillStyle = bgCss; x.textBaseline = "middle"; x.textAlign = "center";
         x.fillText(corner, W - cw / 2 - 16, 32);
       }
-      x.restore();
-    };
-    if (CBZ.lazyCanvasTexture) {
-      t = CBZ.lazyCanvasTexture(dw, dh, paint, { name: "ad:" + key });
-    } else {
-      const c = document.createElement("canvas");
-      c.width = dw; c.height = dh;
-      paint(c.getContext("2d"));
-      t = new THREE.CanvasTexture(c);
-      if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
     }
-    t.anisotropy = 4;
-    adCache.set(key, t);
-    return t;
   }
   function adMatFor(ad, opts) {
     const portrait = !!(opts && opts.portrait);
@@ -4148,67 +4153,11 @@
        hangs them:
          on its walls: a bulletin on each party wall that stands clear over a
            lower neighbour's roof (city/wallads.js), facing up the street;
-         on its motorways: steel boards on the verges of the highways that
-           pass downtown, set back off the shoulder and turned to the traffic
-           coming at them, on land, clear of every building and keep-out. */
+         along its highways: city/highwayboards.js. */
     if (BILLBOARDS_ON) {
       try {
         if (CBZ.cityWallAds) KERB_STATS.wallAds = CBZ.cityWallAds(city, { adBoards: adBoards, nightAds: nightAds, pickAd: pickAd, adMatFor: adMatFor, regDynAd: regDynAd });
       } catch (e) { console.error("[wall ads]", e); }
-      try {
-        const ccx = city.center ? city.center.x : 0, ccz = city.center ? city.center.z : 0;
-        const shore = city.mapTerrain && typeof city.mapTerrain.shoreAt === "function" ? city.mapTerrain.shoreAt : null;
-        const blocked = function (x, z, yaw) {
-          // nothing standing where its legs and its 8.5 m face go
-          const tx = Math.cos(yaw), tz = -Math.sin(yaw), hw = 4.6;
-          for (const c of CBZ.colliders) {
-            if (c.y1 != null && c.y1 < 0.4) continue;
-            for (const f of [-1, 0, 1]) {
-              const px = x + tx * hw * f, pz = z + tz * hw * f;
-              if (px > c.minX - 0.8 && px < c.maxX + 0.8 && pz > c.minZ - 0.8 && pz < c.maxZ + 0.8) return true;
-            }
-          }
-          return CBZ.alleyGapAt ? CBZ.alleyGapAt(x, z).inside : false;
-        };
-        let hwN = 0;
-        const HW_MAX = 6;
-        const roadsHw = (city.roads || []).filter(function (r) {
-          if (!r || r.grid || r.elevated || !(r.w >= 24) || !(r.len >= 260)) return false;
-          const dx = r.vertical ? Math.abs(r.x - ccx) : Math.max(0, Math.abs(r.x - ccx) - r.len / 2);
-          const dz = r.vertical ? Math.max(0, Math.abs(r.z - ccz) - r.len / 2) : Math.abs(r.z - ccz);
-          const dd = Math.hypot(dx, dz);
-          return dd > 200 && dd < 1100;
-        });
-        for (const r of roadsHw) {
-          if (hwN >= HW_MAX) break;
-          const c0 = r.vertical ? r.z : r.x;
-          // stations along it, the ones nearest downtown first, alternating verges
-          const st = [];
-          for (let t = -r.len / 2 + 60; t <= r.len / 2 - 60; t += 150) st.push(t);
-          st.sort(function (a, b) {
-            const pa = r.vertical ? Math.hypot(r.x - ccx, c0 + a - ccz) : Math.hypot(c0 + a - ccx, r.z - ccz);
-            const pb = r.vertical ? Math.hypot(r.x - ccx, c0 + b - ccz) : Math.hypot(c0 + b - ccx, r.z - ccz);
-            return pa - pb;
-          });
-          let n = 0;
-          for (const t of st) {
-            if (hwN >= HW_MAX || n >= 3) break;
-            const s = (n % 2) ? -1 : 1, lat = r.w / 2 + 9;
-            const x = r.vertical ? r.x + s * lat : c0 + t, z = r.vertical ? c0 + t : r.z + s * lat;
-            // keep right: the board on side s faces the traffic on that side,
-            // which travels -flow; turned 20 degrees in toward the road
-            const flow = CBZ.roadLaneSideAxis ? CBZ.roadLaneSideAxis(!!r.vertical, s) : (r.vertical ? -s : s);
-            const fx = r.vertical ? -s * 0.34 : -flow, fz = r.vertical ? -flow : -s * 0.34;
-            const yaw = Math.atan2(fx, fz);
-            if (shore && !(+shore(x, z) > 10)) continue;                     // on land, off the water's edge
-            if (CBZ.roadPointOpen && !CBZ.roadPointOpen(x, z)) continue;     // not in an airfield or a site
-            if (!canPlaceBillboard(x, z, yaw, true, 2.0, false) || blocked(x, z, yaw)) continue;
-            deferFarProp(x, z, function () { billboard(x, z, yaw, true); }, "highway-board");
-            hwN++; n++;
-          }
-        }
-        KERB_STATS.highwayBoards = hwN;
-      } catch (e) { console.error("[highway boards]", e); }
     }
 
     // ----- ROOFTOP BILLBOARDS (flat-roofed non-civic towers ONLY) ----------

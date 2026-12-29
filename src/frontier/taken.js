@@ -158,7 +158,7 @@
       if(!r||!s||!r.gov||!m||m.name===r.gov[0]&&!m._stale||T.now&&T.now.i===i||r.over!=null&&F.fell(i)&&!F.fell(i).seen&&day()<=F.fell(i).day+1&&far(s)<400)continue;
       const q=F.seatFront(i);q.y=F.height?Math.max(0,F.height(q.x,q.z)):0;if(!gone(m)&&(!unseen(m.pos)||m.name===r.gov[0])){if(m.name===r.gov[0])m._stale=false;continue;}if(!unseen(q)||far(q)>260&&!gone(m))continue;
       if(!gone(m)&&C.cityUnpostNpc)C.cityUnpostNpc(m);const p=C.cityFirstKit&&C.cityFirstKit.person(q,{k:"governor",seed:"governor:"+i+":"+r.gov[0],name:r.gov[0],gender:r.gov[1],outfit:"suit",aggr:.15,wealth:.85});if(!p)return;
-      p.job=(r.over!=null?"Governor of ":"Mayor of ")+short(i);p.nameKnown=true;p.frontierMayor=i;p._gov=true;t.mayor=p;E().free(p);if(F.renameVerb&&C.interactions&&C.interactions.registerFor)C.interactions.registerFor(p,F.renameVerb);return;}
+      p.job=(r.over!=null?"Governor of ":"Mayor of ")+short(i);p.nameKnown=true;p.frontierMayor=i;p._gov=true;t.mayor=p;E().free(p);return;}
   }
   // the street has an opinion, once in a while, near him
   let barkT=20;const BARK=[["Don't look at them.","That is not our flag.","Four in the morning they came. With lorries.","Say nothing. They write it down."],["We had a mayor. Now we have a governor.","The bread is the same. The flag isn't.","My brother went to the hills."]];

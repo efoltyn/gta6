@@ -259,6 +259,7 @@
         ? CBZ.officials.identityOf(rec.office.holder) : null;
       return (id && id.gender === "m") ? "King" : "Queen";
     }
+    if (rec.kind === "senate") return "Senator";
     if (rec.kind === "state" || rec.kind === "federal") return "Governor";
     if (rec.kind === "city") return rec.tier === "village" ? "Chief" : "Mayor";
     return "Official";
@@ -271,11 +272,12 @@
     if (!CBZ.polity) return [];
     return [].concat(
       CBZ.polity.list("city"), CBZ.polity.list("state"),
-      CBZ.polity.list("country"), CBZ.polity.list("federal")
+      CBZ.polity.list("country"), CBZ.polity.list("federal"), CBZ.polity.list("senate")
     ).map(function (r) { return r.id; });
   }
 
   const CAMPAIGN_DAYS = 2;                    // V.2: the lead-in window, both cycle and snap
+  const ASKED_DAYS = 3;                       // a vote somebody asked for: five to seven and a half minutes of campaign
   const BASE_TURNOUT = 0.55;                  // flavor constant — no voter-registration model exists
   const INTIMIDATION_TURNOUT_MULT = 0.6;      // V.2 verbatim: "turnout ×0.6"
   const INTIMIDATION_MACHINE_SHIFT = 0.20;    // V.2 verbatim: "+20% of their vote to the gang's pick"
@@ -432,17 +434,30 @@
     }
     if (!kids.length) kids = rec.kind === "country"
       ? CBZ.polity.list("state").filter(function (s) { return s.parent === rec.id; })
-      : CBZ.polity.list("city").filter(function (c) { return c.parent === rec.id; });
+      : CBZ.polity.list("city").filter(function (c) { return c.parent === (rec.of || rec.id); });
     const out = [];
     for (let i = 0; i < kids.length; i++) {
       const k = kids[i];
       out.push({
-        id: k.id, name: k.name, pop: 100, taxPref: 0, policePref: 0,
+        id: k.id, name: k.name, pop: 100, taxPref: wantOf(k, 1), policePref: wantOf(k, 2), regard: regardOf(k),
         intimidated: false, owner: null,
         turnout: BASE_TURNOUT * clampNum(0, 1, (k.approval != null ? k.approval : 50) / 100),
       });
     }
     return out;
+  }
+  /* WHAT A TOWN WANTS: money in a town is against taxes, and every town has had its own quarrel with the police. Both were
+     nought for every town but the capital, and a platform did nothing for a governor or a President. */
+  function wantOf(k, what) {
+    const h = CBZ.hash01 ? CBZ.hash01(String(k.id).length * 31 + String(k.id).charCodeAt(0), String(k.id).charCodeAt(String(k.id).length - 1), what) : 0.5;
+    if (what === 1) return clampNum(-1, 1, (((k.wealthLevel != null ? k.wealthLevel : h) - 0.5) + (h - 0.5) * 0.7) * 1.4);
+    return clampNum(-1, 1, 0.25 + (h - 0.5) * 1.5);
+  }
+  // Frontier's towns know him, or they know what he did (src/frontier/chair.js regard, -100..100)
+  function regardOf(k) {
+    const F = CBZ.frontier; if (!F || !F.chair || !F.townId || !F.places) return 0;
+    for (let i = 0; i < F.places.length; i++) if (F.townId(i) === k.id) { try { return +F.chair.regard(i) || 0; } catch (e) { return 0; } }
+    return 0;
   }
   function buildBlocs(rec) {
     if (!rec) return [];
@@ -473,7 +488,8 @@
     // act (city/candidacy.js's records-office bribe; regimes.js may add its
     // own under fascism later). Nothing here invents one.
     const fraud = +cand.fraud || 0;
-    return 40 + approvalTerm + 12 * charismaOf(cand) + platformDot * 15 + cand.momentum + fraud;
+    const known = cand.player && bloc.regard ? bloc.regard * 0.4 : 0;
+    return 40 + approvalTerm + 12 * charismaOf(cand) + platformDot * 15 + cand.momentum + fraud + known;
   }
   // tally(rec, candidates) -> {votes:[per-candidate summed weighted votes],
   // totalVotes, blocs} — the shared machinery poll + result both call, so a
@@ -503,11 +519,13 @@
   // poll: same tally(), ±4-point noise, clamped — always exactly 2 candidates
   // this wave (see header NARROWING), so "A / 100−A" is always well-formed.
   function pollFor(rec, candidates) {
-    const t = tally(rec, candidates);
-    const aShare = t.totalVotes > 0 ? t.votes[0] / t.totalVotes : 0.5;
-    let aPct = Math.round(aShare * 100 + (rng() - 0.5) * 8);
-    aPct = clampNum(1, 99, aPct);
-    return { aPct: aPct, bPct: 100 - aPct };
+    // any number of names: each share with its own error, made to add up to a hundred again
+    const t = tally(rec, candidates), n = candidates.length;
+    const raw = t.votes.map(function (v) { return Math.max(1, (t.totalVotes > 0 ? v / t.totalVotes : 1 / n) * 100 + (rng() - 0.5) * 6); });
+    const sum = raw.reduce(function (a, b) { return a + b; }, 0) || 1;
+    const pct = raw.map(function (v) { return Math.floor(v / sum * 100); });
+    for (let left = 100 - pct.reduce(function (a, b) { return a + b; }, 0), i = 0; left > 0 && n; left--, i++) pct[i % n]++;
+    return { pct: pct, aPct: pct[0], bPct: n > 1 ? pct[1] : 0 };
   }
 
   // ============================================================
@@ -638,18 +656,18 @@
       // a snap race normally mints TWO open challengers; with the player on
       // the ballot they ARE the second name, so only one NPC is needed.
       if (!playerFiled) { const c2 = mintCandidate("reformer"); if (c2) candidates.push(c2); }
-    } else {
+    } else if (!(race.asked && candidates.length > 1)) {      // (he asked for this vote: it is between him and whoever sits there)
       const c1 = mintCandidate(wantMachine ? "machine" : "reformer");
       if (c1) candidates.push(c1);
     }
     race.candidates = candidates;
     race.pledged = false;                  // the pledge has been cashed into a real candidacy
     if (playerFiled || playerHolds) {
-      if (CBZ.city && CBZ.city.big) CBZ.city.big("YOU ARE ON THE BALLOT · " + title.toUpperCase() + " OF " + String(rec.name).toUpperCase());
+      if (!race.asked && CBZ.city && CBZ.city.big) CBZ.city.big("YOU ARE ON THE BALLOT · " + title.toUpperCase() + " OF " + String(rec.name).toUpperCase());
     }
     race.phase = "campaign";
     race.calledDay = day;
-    race.electionDay = isSnap ? day + CAMPAIGN_DAYS : (rec.office.termDay != null ? rec.office.termDay : day + CAMPAIGN_DAYS);
+    race.electionDay = race.asked ? day + ASKED_DAYS : isSnap ? day + CAMPAIGN_DAYS : Math.max(day + 1, rec.office.termDay != null ? rec.office.termDay : day + CAMPAIGN_DAYS);
     race.lastPoll = null;
     const names = race.candidates.map(function (c) {
       return (c.type === "incumbent" ? nameOf(c.sid) + " (incumbent)" : nameOf(c.sid) + " (" + c.type + ")");
@@ -719,7 +737,8 @@
       const poll = pollFor(rec, race.candidates);
       race.lastPoll = poll;
       const a = race.candidates[0], b = race.candidates[1];
-      tell(rec, race, "Poll: " + nameOf(a.sid) + " " + poll.aPct + " - " + nameOf(b.sid) + " " + poll.bPct, "#9aa6bd");
+      if (race.candidates.length === 2) tell(rec, race, "Poll: " + nameOf(a.sid) + " " + poll.aPct + " - " + nameOf(b.sid) + " " + poll.bPct, "#9aa6bd");
+      else tell(rec, race, "Poll: " + race.candidates.map(function (c, i) { return nameOf(c.sid) + " " + poll.pct[i]; }).join(", "), "#9aa6bd");
     }
   }
 
@@ -843,6 +862,12 @@
     // per-office special-casing needed.
     if (rec.govType === "monarchy") return;
     const race = ensureRace(id);
+    // NOBODY VOTES UNDER HIM: a dictator, a party that is the state, a junta. A vote that was on is called off; the term
+    // simply goes on. (It was counted every month under all of them, and a tyrant could lose his own ballot.)
+    if (NO_BALLOT[rec.govType]) {
+      if (race.phase === "campaign") { tell(rec, race, "The vote for " + titleFor(rec) + " of " + rec.name + " is called off. There will be no other.", "#ff6a5e"); clearRace(race); }
+      if (rec.vacuum == null) { if (rec.office.termDay != null && day >= rec.office.termDay) rec.office.termDay = day + termDaysFor(rec); return; }
+    }
     // What the player holds in Frontier is kept or lost by the count at noon (src/frontier/chair.js), and by nothing else:
     // a campaign that was on when he took the chair would have put its winner in it a day later.
     const FR = CBZ.frontier;
@@ -867,13 +892,15 @@
       return;
     }
     // NORMAL CYCLE: called at termDay-2, resolved at termDay.
-    if (rec.office.termDay != null && day === rec.office.termDay - CAMPAIGN_DAYS) {
+    // (>=: a day that was slept through took the whole vote with it)
+    if (rec.office.termDay != null && day >= rec.office.termDay - CAMPAIGN_DAYS) {
       callElection(id, rec, race, day, false);
       campaignDay(id, rec, race, day);
     }
   }
   if (CBZ.onNewDay) {
     CBZ.onNewDay(function (day) {
+      if (CBZ.net && CBZ.net.guest && CBZ.net.guest()) return;      // (who governs what is the host's world: net/netnation.js)
       const ids = allOfficeIds();   // X3: every registered office, not a fixed 5-id list
       for (let i = 0; i < ids.length; i++) {
         try { tickOffice(ids[i], day); } catch (e) { try { console.error("[elections] tick failed", ids[i], e); } catch (e2) {} }
@@ -954,7 +981,7 @@
             fraud: isFinite(c.fraud) ? +c.fraud : 0,
           };
         }) : [],
-        lastPoll: (src.lastPoll && isFinite(src.lastPoll.aPct)) ? { aPct: src.lastPoll.aPct, bPct: src.lastPoll.bPct } : null,
+        lastPoll: (src.lastPoll && isFinite(src.lastPoll.aPct)) ? { pct: Array.isArray(src.lastPoll.pct) ? src.lastPoll.pct.map(Number) : [src.lastPoll.aPct, src.lastPoll.bPct], aPct: src.lastPoll.aPct, bPct: src.lastPoll.bPct } : null,
       };
     }
   }
@@ -984,6 +1011,48 @@
     return true;
   }
 
+  const NO_BALLOT = { dictatorship: 1, fascism: 1, communism: 1, juntaRebel: 1, insurgency: 1 };
+  function clearRace(race) { race.phase = null; race.candidates = []; race.lastPoll = null; race.pendingWinner = null; race.pledged = false; race.asked = false; }
+  /* A VOTE BECAUSE SOMEBODY ASKED FOR IT. He puts his name down and the campaign is on from that minute; he used to wait
+     for the end of somebody's term, up to an hour of play, with nothing that told him so. Whoever comes while it is on
+     goes on the same paper. `who`: a candidate record of its own (another player's, city/nation.js); none: the player. */
+  function ask(id, who) {
+    const rec = CBZ.polity && CBZ.polity.get ? CBZ.polity.get(id) : null;
+    if (!rec || !rec.office) return { ok: false, why: "There is no such office." };
+    if (rec.govType === "monarchy") return { ok: false, why: "Nobody votes for a king." };
+    if (NO_BALLOT[rec.govType]) return { ok: false, why: "There are no votes here any more." };
+    const race = ensureRace(id), day = CBZ.worldDay ? CBZ.worldDay() : 0, sid = who ? who.sid : PLAYER;
+    if (race.phase === "certify") return { ok: false, why: "They are still counting the last one." };
+    if (rec.office.holder === sid) return { ok: false, why: "You already have it." };
+    if (race.phase === "campaign") {
+      if (race.candidates.some(function (c) { return c.sid === sid; })) return { ok: false, why: "You are on that paper already." };
+      race.candidates.push(who || playerCandidateRecord());
+      if (race.electionDay <= day + 1) race.electionDay = day + 2;
+    } else {
+      race.asked = true; race.pledged = !who;
+      callElection(id, rec, race, day, !rec.office.holder);
+      if (who) { if (race.candidates.length > 1 && race.candidates[1].type !== "incumbent") race.candidates.length = 1; race.candidates.push(who); }
+      race.asked = false;
+    }
+    race.lastPoll = pollFor(rec, race.candidates);
+    return { ok: true, day: race.electionDay };
+  }
+  // somebody on the paper is dead, or takes his name off it: whoever is left is counted alone
+  function strike(id, sid) {
+    ensureInit(); const race = g.elections.races[id]; if (!race || race.phase !== "campaign") return false;
+    const i = race.candidates.findIndex(function (c) { return c.sid === sid; }); if (i < 0) return false;
+    race.candidates.splice(i, 1); race.lastPoll = null;
+    if (!race.candidates.length) clearRace(race);
+    return true;
+  }
+  function pollOf(id) {
+    ensureInit(); const race = g.elections.races[id], rec = CBZ.polity && CBZ.polity.get ? CBZ.polity.get(id) : null;
+    if (!race || race.phase !== "campaign" || !rec) return null;
+    refreshPlayerCandidate(race);
+    const t = tally(rec, race.candidates);
+    return race.candidates.map(function (c, i) { return { sid: c.sid, name: nameOf(c.sid), player: !!c.player, type: c.type, pct: t.totalVotes > 0 ? Math.round(t.votes[i] / t.totalVotes * 100) : 50 }; });
+  }
+
   // playerRace() -> the live race the player is standing in, or null.
   function playerRace() {
     ensureInit();
@@ -1000,7 +1069,7 @@
         id: id, rec: rec, race: race, poll: poll,
         title: titleFor(rec), i: pi,
         daysLeft: Math.max(0, (race.electionDay || 0) - day),
-        me: poll ? (pi === 0 ? poll.aPct : poll.bPct) : null,
+        me: poll ? (poll.pct ? poll.pct[pi] : pi === 0 ? poll.aPct : poll.bPct) : null,
       };
     }
     return null;
@@ -1060,6 +1129,7 @@
     playerRace: playerRace,
     openRaces: openRaces,
     pledge: pledge,
+    ask: ask, strike: strike, pollOf: pollOf, suspended: function (gov) { return !!NO_BALLOT[gov]; }, nameOf: nameOf,
     // --- the held count (city/transfer.js) ---
     certify: certify,
     voidCount: voidCount,

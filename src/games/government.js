@@ -701,7 +701,7 @@
     if (!o) { say(V.clerk, "No seat is open."); return; }
     const ok = o.canFile !== false;
     sayLines(V.clerk, [officeName(o) + ".", ok
-      ? fmt(o.fee || 0) + " and " + (o.sigsNeeded | 0) + " signatures." + (o.daysLeft != null ? " " + o.daysLeft + " days to the ballot." : "")
+      ? (o.fee ? fmt(o.fee) + ", and your" : "Your") + " name goes on the board outside. They count today."
       : (o.why || "You can't file for that one.")]);
   }
   function clerkGreets() {
@@ -710,10 +710,10 @@
   }
   function clerkFile() {
     const R = runApi(), o = pitched(); if (!R || !o) return;
-    let r = null; try { r = R.file(o.id); } catch (e) { r = null; }
-    if (!r || r.ok === false) { say(V.clerk, (r && r.why) || "I can't take that filing."); return; }
+    let r = null; try { r = CBZ.running ? CBZ.running.signs(o.id) : R.file(o.id); } catch (e) { r = null; }
+    if (!r || r.ok === false) { if (!r || r.why) say(V.clerk, (r && r.why) || "I can't take that filing."); return; }
     CP.i = -1; CP.at = 0;
-    say(V.clerk, "Filed. " + (r.sigsNeeded | 0) + " signatures puts you on the ballot.");
+    say(V.clerk, "Filed. It's on the board outside by now.");
     handed(V.clerk, function () { filingPaper(o); }, "card");
   }
   // the declaration: what the clerk stamped, and where the run stands
@@ -727,14 +727,14 @@
     }
     const lines = [
       { k: "OFFICE SOUGHT", v: office },
-      { k: "SIGNATURES", v: (st.sigCount | 0) + " of " + (st.sigsNeeded | 0), big: true },
+      { k: "ASKED, AND SAID YES", v: String(st.sigCount | 0), big: true },
       { k: "WAR CHEST", v: fmt(st.warChest || 0) },
       { k: "MOMENTUM", v: String(Math.round(st.momentum || 0)) },
     ];
     if (st.scandal) lines.push({ k: "SCANDAL", v: String(Math.round(st.scandal)) });
     paper({ key: "govfiling", org: "City Clerk", title: "DECLARATION OF CANDIDACY", ink: "#1f3a5c", lines: lines,
-      foot: "Short of the signatures when nomination closes, the name is not printed.",
-      stamp: st.certified ? "ON THE BALLOT" : "FILED" });
+      foot: "The name stays on the ballot until it is counted, or until he takes it off.",
+      stamp: "ON THE BALLOT" });
   }
   function clerkWithdraw() {
     const R = runApi(); if (!R) return;

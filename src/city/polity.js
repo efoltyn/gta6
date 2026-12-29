@@ -167,7 +167,13 @@
   }
 
   let records = Object.create(null); // id -> record
-  function addRecord(rec) { records[rec.id] = rec; return rec; }
+  // every state sends one man to the Senate: his chair is an office like any other, held, voted on and lost the same way
+  function addRecord(rec) {
+    records[rec.id] = rec;
+    if (rec.kind === "state") records["senate:" + rec.id] = Object.assign(
+      { id: "senate:" + rec.id, kind: "senate", name: rec.name, of: rec.id, parent: rec.parent, rect: null }, seedMutable("senate"), { govType: rec.govType });
+    return rec;
+  }
 
   // A seat outlives its holder's streamed body. Names travel with the
   // person, so a promotion keeps a name and an election changes it.
@@ -409,7 +415,7 @@
       rec.treasury = Math.round(rec.wealthLevel * base.treasury);
     }
     rec.govType = opts.govType || (parentRec && parentRec.govType) || base.govType;
-    records[opts.id] = rec;
+    addRecord(rec);
     invalidateCache();
     return rec;
   }
