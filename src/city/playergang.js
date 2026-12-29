@@ -21,11 +21,12 @@
    Your gang starts the day the first one says yes. Nothing is founded on
    a menu and nothing has a name screen.
 
-   COLOURS. The gang wears what you wear: its colour is the shirt on your
-   back when it starts (or the first colour no other set flies), every
-   member is dressed in it with the crew's rag (city/outfits.js record
-   "gang:player", city/clothes.js bandana), and "Wear my colours" on any of
-   them re-dresses the lot after you change.
+   COLOURS. The gang wears what you wear: in a suit yourself, they are in
+   that suit; else its colour is the shirt on your back when it starts (or
+   the first colour no other set flies), on jackets and hoodies of its own
+   (city/outfits.js CREWS.player). Nobody gets a hat or a rag he did not
+   have. "Wear my colours" / "Dress like me" on any of them re-dresses the
+   lot after you change.
 
    ORDERS go to the man in front of you: Come, Hold here (he takes that
    corner), Guard the door, Sell here, Go home; on his wheel the same for
@@ -61,7 +62,7 @@
   const g = CBZ.game;
 
   // colours a new set can fly when the shirt on your back is no colour at all
-  const COLORS = [0xffd166, 0xff4d4d, 0x36e0d0, 0xc77dff, 0x9be564, 0xff8c42];
+  const COLORS = [0x2f6f62, 0x6a3f8f, 0x9c5426, 0x3f6fa0, 0x5f6b2e, 0x7a2e4a], OLD_YELLOW = 0xffd166;      // (what every gang used to start in)
   const NAME_A = ["Iron", "Black", "Red", "Night", "Concrete", "Wolf", "Ghost", "Royal", "Savage", "Empire"];
   const NAME_B = ["Syndicate", "Mob", "Crew", "Kings", "Cartel", "Lords", "Wolves", "Dynasty", "Saints", "Mafia"];
 
@@ -154,37 +155,34 @@
   }
 
   /* ---- COLOURS -----------------------------------------------------------
-     One outfit record, "gang:player", in the same catalog every other set's
-     colours live in (city/outfits.js): a solid shirt and sleeves in the gang
-     colour, dark trousers, and the rag recolorRig ties for any record with a
-     `.gang`. A member wears it as p._wornOutfit, which is the field every
-     re-dress in the game already honours, so nothing can paint him back. */
-  const FIT = { id: "gang:player", name: "Your Colors", tier: "gang", who: "your crew", price: 0, drip: 2, gang: "player",
-    colors: { legs: 0x23262c, torso: 0x7ed957, collar: 0x141820, arms: 0x7ed957, shoes: 0x191b20 } };
-  function fit() {
-    const pg = ensure();
-    FIT.colors.torso = FIT.colors.arms = pg.color;
-    FIT.name = (pg.name || "Your") + " Colors"; FIT.who = pg.name || "your crew";
-    try {
-      const CAT = CBZ.cityOutfitCatalog ? CBZ.cityOutfitCatalog() : null;
-      if (CAT && CAT["gang:player"] !== FIT) CAT["gang:player"] = FIT;
-    } catch (e) {}
-    return FIT;
+     What a member wears is city/outfits.js's to cut (cityCrewFit, the same
+     that dresses every other set): by his build, his rank and what the gang
+     flies, pg.color or pg.suit. He wears it as p._wornOutfit, which is the
+     field every re-dress in the game already honours, so nothing can paint
+     him back. The record is the same one every time it is asked for, so he is
+     dressed when it changes and at no other time. */
+  function fitFor(ped) {
+    if (ped._pgSeed == null) { let h = 7; const nm = ped.name || ""; for (let i = 0; i < nm.length; i++) h = (Math.imul(h, 31) + nm.charCodeAt(i)) | 0; ped._pgSeed = Math.abs(h); }
+    return CBZ.cityCrewFit ? CBZ.cityCrewFit({ gang: "player", crewRank: ped.rank || "soldier", sex: ped.gender }, ped._pgSeed) : null;
   }
-  function dress(ped) {
+  const inFit = function (ped) { return !!(ped._wornOutfit && ped._wornOutfit.gang === "player"); };
+  function fit() { const CAT = CBZ.cityOutfitCatalog ? CBZ.cityOutfitCatalog() : null; if (CAT && CBZ.cityCrewFit) CAT["gang:player"] = CBZ.cityCrewFit({ gang: "player" }, 0); }
+  // (nobody changes his clothes in front of you: asked again every tick, he has done it the next time you are not looking. `now`: he has only just been made)
+  function dress(ped, now) {
     if (!ped || ped.dead || !ped.char) return;
-    const rec = fit();
-    if (ped._wornOutfit !== rec) { ped._pgOwnFit = ped._wornOutfit || null; ped._wornOutfit = rec; }
-    ped.outfit = rec.colors.torso;
+    const rec = fitFor(ped); if (!rec || ped._wornOutfit === rec) return;
+    if (!now && ped.pos && CBZ.leave && CBZ.leave.unseen && !CBZ.leave.unseen(ped.pos)) return;
+    if (!inFit(ped)) ped._pgOwnFit = ped._wornOutfit || null;
+    ped._wornOutfit = rec; ped.outfit = rec.colors.torso;
     try {
       if (CBZ.cityRedressPed) CBZ.cityRedressPed(ped);
       else if (CBZ.cityRecolorRig) CBZ.cityRecolorRig(ped.char, rec.colors, rec);
     } catch (e) {}
   }
   function undress(ped) {
-    if (!ped || ped._wornOutfit !== FIT) return;
+    if (!ped || !inFit(ped)) return;
     ped._wornOutfit = ped._pgOwnFit || null; ped._pgOwnFit = null;
-    try { if (!ped.dead && CBZ.cityRedressPed) CBZ.cityRedressPed(ped); } catch (e) {}
+    if (CBZ.cityRedressUnseen) CBZ.cityRedressUnseen(ped);
   }
   function rgb(h) { return [(h >> 16) & 255, (h >> 8) & 255, h & 255]; }
   function vivid(h) { const c = rgb(h), mx = Math.max(c[0], c[1], c[2]), mn = Math.min(c[0], c[1], c[2]); return mx >= 110 && mx - mn >= 70; }
@@ -203,6 +201,13 @@
     const c = w && w.colors ? w.colors.torso : null;
     return typeof c === "number" ? c : null;
   }
+  // the suit you have on, by its place on the tailor's rail (null: none)
+  function playerSuit() {
+    let w = null; try { w = CBZ.cityOutfitGetEffective ? CBZ.cityOutfitGetEffective() : null; } catch (e) { w = null; }
+    const S = CBZ.citySuitStyles; if (!w || !S || w.gang || w.cop || (w.id !== "suit" && w.id !== "tuxedo")) return null;
+    if (w.id === "suit" && w.style != null) return w.style | 0;
+    const n = S.findIndex(function (q) { return q.name === "Black Suit"; }); return n < 0 ? null : n;
+  }
   // what the gang flies: your shirt if it is a colour nobody else flies
   function pickColour() {
     const mine = playerShirt();
@@ -210,9 +215,10 @@
     for (let i = 0; i < COLORS.length; i++) if (!flown(COLORS[i])) return COLORS[i];
     return COLORS[0];
   }
-  function recolour(hex) {
+  // (hex: the gang's colour from now on; suit: what it wears instead of colours, or null)
+  function recolour(hex, suit) {
     const pg = ensure();
-    pg.color = hex;
+    pg.color = hex; pg.suit = suit != null ? suit : null;
     fit();
     for (const m of liveMembers()) { dress(m); styleMember(m, hex); }
     for (const lot of pg.turf) if (lot.building) lot.building.gangColor = hex;
@@ -225,7 +231,7 @@
     const pg = ensure(); if (pg.founded) return;
     pg.founded = true;
     if (!pg.name) pg.name = pick(NAME_A) + " " + pick(NAME_B);
-    pg.color = pickColour();
+    pg.color = pickColour(); pg.suit = playerSuit();
     fit();
     g.career = g.career || "gangster";
     registerInGangList();
@@ -258,7 +264,7 @@
     ped.alarmed = 0; ped.surrender = false; ped.rage = null; ped.staffPost = null;
     if (CBZ.cityMemberStats) { const s = CBZ.cityMemberStats(ped); s.loyalty = Math.max(s.loyalty, (o && o.loyalty) || 0.6); s.joined = (o && o.how) || "recruit"; }
     if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(ped);
-    dress(ped);
+    dress(ped, !!o && o.how === "restore");
     styleMember(ped, pg.color);
     ped._pgPaidT = T;
     if (!ped._post) post(ped, (o && o.post) || "follow", o && o.at);
@@ -429,7 +435,8 @@
     const pg = ensure();
     pg.founded = true;
     if (rec.name) pg.name = rec.name;
-    if (rec.color != null) pg.color = rec.color;
+    if (rec.color != null) pg.color = rec.color === OLD_YELLOW ? pickColour() : rec.color;
+    pg.suit = rec.suit != null ? rec.suit | 0 : null;
     fit();
     pg.turf.length = 0;
     for (const li of rec.turf || []) {
@@ -1799,8 +1806,10 @@
       function () { order(earshot(30).filter(following), "corner"); }, true);
     opt("pg-all-home", 32, keep("Everyone home"), function (p) { return mine(p) && hasHome() && others(p, function (o) { return postKind(o) !== "home"; }); },
       function () { order(earshot(30), "home"); }, true);
-    opt("pg-colours", 20, keep("Wear my colours"), function (p) { const c = playerShirt(); return mine(p) && c != null && c !== ensure().color && vivid(c) && !flown(c); },
+    opt("pg-colours", 20, keep("Wear my colours"), function (p) { const c = playerShirt(); return mine(p) && playerSuit() == null && c != null && (c !== ensure().color || ensure().suit != null) && vivid(c) && !flown(c); },
       function (p) { recolour(playerShirt()); say(p, pick(["Looks better anyway.", "Alright. New colours."]), 2.2); }, true);
+    opt("pg-suits", 21, keep("Dress like me"), function (p) { const n = playerSuit(); return mine(p) && n != null && n !== ensure().suit; },
+      function (p) { recolour(ensure().color, playerSuit()); say(p, pick(["Suits. About time.", "My mother would cry."]), 2.2); }, true);
     // the compound (city/compoundcrew.js): the people with you man it, the
     // people on it come back, the driver takes the wheel
     opt("pg-cc-post", 31, keep("Man the compound"), function (p) { return mine(p) && following(p) && ccHas("cc-post"); },
@@ -2087,7 +2096,7 @@
       // (a mutiny is city/orders.js's, and it dismisses the man first)
       if (m.rage === PA || (m.rage && m.rage.isPlayer)) m.rage = null;
       if (m.rage && isMember(m.rage)) m.rage = null;
-      if (m._wornOutfit !== FIT) dress(m);
+      if (!(m._pgLook > T)) { m._pgLook = T + 1; dress(m); }          // (nothing, unless what he should have on has changed)
       const p = m._post;
       if (!p || p.kind === "follow") {
         if (!m.companion && !m._order && !m._cbzJob && !m._cbzWait && !(m.ko > 0) && !m.restraint) { m.companion = true; m.guard = null; }

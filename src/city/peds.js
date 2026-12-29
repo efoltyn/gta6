@@ -1394,7 +1394,7 @@
     if (CBZ.cityOutfitFor && CBZ.cityRecolorRig) {
       // age/band ride along so the wardrobe can refuse to put a four-year-old
       // in a tailored suit or a hi-vis work vest. Absent = adult, as before.
-      const cast = CBZ.cityOutfitFor({ archetype, affluent, job: opts.job, nation: opts.nation, rank: opts.milRank, gang: opts.gang, vendor: opts.vendor, rng: r, seed: fitSeed, sex: gender, age: ageYears, band: (ch && ch.band) || "adult", shirt: outfit }), fit = named && named.colors ? named : cast;
+      const cast = CBZ.cityOutfitFor({ archetype, affluent, job: opts.job, nation: opts.nation, rank: opts.milRank, gang: opts.gang, isBoss: opts.isBoss, crewRank: opts.crewRank, vendor: opts.vendor, rng: r, seed: fitSeed, sex: gender, age: ageYears, band: (ch && ch.band) || "adult", shirt: outfit }), fit = named && named.colors ? named : cast;
       if (fit && fit.colors) {
         if (ch && tailored(opts)) _tailorFit = fit;
         else if (ch) CBZ.cityRecolorRig(ch, fit.colors, fit);

@@ -402,7 +402,7 @@
       guard: { x: x, z: z }, homeGuard: { x: x, z: z },
       outfit: gang.color, wealth: Math.min(0.97, (0.3 + rd.tier * 0.08) * tt.wealthMul),
       aggr: clamp(rollGang(ag) + tt.aggrAdd, 0.6, 1),
-      archetype: "gangster", job: "gang " + rd.pip.toLowerCase().replace(".", ""),
+      archetype: "gangster", job: "gang " + rd.pip.toLowerCase().replace(".", ""), crewRank: rk,
       armed, weapon,
       hp: Math.round(rd.hp * tt.hpMul),
       name: makeName(gang.ethnicity),
@@ -492,6 +492,7 @@
   // ---- the gang BOSS: a named, tougher, always-armed lieutenant anchoring
   //      the crew's main turf. Defeating one is a real prize + heavy heat. ----
   function standBoss(gang, blot) { const it = bossSteps(gang, blot); let q = it.next(); while (!q.done) q = it.next(); return q.value; }
+  const hqRank = function (i) { return i.family ? "family" : i.vip ? "boss" : i.floor >= 2 ? "lt" : "soldier"; };
   function* bossSteps(gang, blot) {
       const A = CBZ.city && CBZ.city.arena, tt = gangType(gang), ag = CBZ.CITY.aggro || {};
       if (!A || !blot) return null;
@@ -518,7 +519,7 @@
         occ = yield* CBZ.cityOccupySteps(blot, {
           id: "gang:" + gang.id, preset: "gang", src: "gangs:hq",
           faction: gang.id, gang: gang.id, outfit: gang.color,
-          label: gang.name + " HQ", crime: "trespass",
+          label: gang.name + " HQ", crime: "trespass", rankOf: hqRank,
           // NOTE deliberately NOT passing this file's `rng`: occupy.js
           // derives its own named stream per building, so the ~20 draws a
           // garrison costs can never reflow gang generation downstream of
@@ -535,7 +536,7 @@
               p.isFamily = true; p.gangFamily = gang.id;
               p.rank = null;                      // a man's kids are not lieutenants
             } else {
-              p.rank = info.vip ? "boss" : (info.floor >= 2 ? "lt" : "soldier");
+              p.rank = hqRank(info);
               p.aggr = clamp((p.aggr || 0.7) + tt.aggrAdd, 0.6, 1);
               p.ammo = p.ammo || 40;
             }
@@ -801,6 +802,7 @@
     m.rank = next.key;
     applyRankGear(m, gang);
     tagWithRank(m, gang.color);
+    if (CBZ.cityRedressUnseen) CBZ.cityRedressUnseen(m);
     const s = memStats(m); s.loyalty = Math.min(1, s.loyalty + 0.12);   // promotion buys loyalty
     return true;
   }
@@ -902,6 +904,7 @@
     const wasStrong = rankTier(heir) >= 4;     // an Enforcer/Lt rising = clean handover
     const prevIdentityId = gang.boss && gang.boss._identityId; // gang.boss may already be null (dead-and-spliced)
     heir.rank = "boss"; heir.isBoss = true; gang.boss = heir; gang.bossName = heir.name;
+    if (CBZ.cityRedressUnseen) CBZ.cityRedressUnseen(heir);
     // (he is the man he was: he gets a name on the street, not another name. A man one had known all week was a stranger the next morning)
     if (heir.name && heir.name.indexOf("'") < 0) { const k = heir.name.indexOf(" "); heir.name = k > 0 ? heir.name.slice(0, k) + " '" + pick(BOSS_NICK) + "'" + heir.name.slice(k) : heir.name; gang.bossName = heir.name; }
     applyRankGear(heir, gang); tagWithRank(heir, gang.color);
@@ -1485,7 +1488,7 @@
       kind: "gang", gang: gang.id, faction: gang.id,
       outfit: gang.color, wealth: Math.min(0.9, 0.3 + rd.tier * 0.08),
       aggr: clamp(rollGang(ag) + tt.aggrAdd, 0.6, 1),
-      archetype: "gangster", job: "gang " + rd.pip.toLowerCase().replace(".", ""),
+      archetype: "gangster", job: "gang " + rd.pip.toLowerCase().replace(".", ""), crewRank: rk,
       armed: true, weapon: weapon, controlled: true,
       hp: Math.round(rd.hp * tt.hpMul),
       name: makeName(gang.ethnicity),
@@ -3357,7 +3360,7 @@
         out.push({
           id: "player", isPlayer: true, founded: !!(pg && pg.founded),
           name: (pg && pg.name) || gang.name || null,
-          color: (pg && pg.color != null) ? pg.color : gang.color,
+          color: (pg && pg.color != null) ? pg.color : gang.color, suit: pg && pg.suit != null ? pg.suit : undefined,
           turf: packTurf(gang.turf), roster: packRoster(gang),
           // the crew as PEOPLE (name, rank, post, the money on him): a man who
           // died is not in it, so he does not come back
@@ -3389,7 +3392,7 @@
     // a founded crew that never registered in the list still saves (edge)
     if (!seen.player && g.playerGang && g.playerGang.founded) {
       const pg = g.playerGang;
-      out.push({ id: "player", isPlayer: true, founded: true, name: pg.name, color: pg.color, turf: packTurf(pg.turf), roster: {},
+      out.push({ id: "player", isPlayer: true, founded: true, name: pg.name, color: pg.color, suit: pg.suit != null ? pg.suit : undefined, turf: packTurf(pg.turf), roster: {},
         crew: CBZ.cityPlayerGangCrewSave ? CBZ.cityPlayerGangCrewSave() : null });
     }
     return { v: 1, seed: CBZ.WORLD_SEED >>> 0, towns: benchM() ? 1 : undefined, wars: 1, gangs: out };

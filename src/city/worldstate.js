@@ -452,7 +452,7 @@
     // and abort the whole save) — snapshot only the safe identity subset.
     // g.cityMembership (patched into an NPC gang) is already plain data.
     w.playerGang = g.playerGang
-      ? { id: g.playerGang.id, name: g.playerGang.name, color: g.playerGang.color,
+      ? { id: g.playerGang.id, name: g.playerGang.name, color: g.playerGang.color, suit: g.playerGang.suit,
           founded: !!g.playerGang.founded, order: g.playerGang.order || "follow", law: g.playerGang.law || undefined }          // (law: the sheriffs he pays, playergang.js)
       : null;
     w.cityMembership = g.cityMembership ? copy(g.cityMembership) : null;
