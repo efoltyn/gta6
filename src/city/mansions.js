@@ -786,10 +786,10 @@
      how good that is (rank), the furniture keeps clear of it, and the house takes the best of all its wings: M.spot */
   function homeSpots(plan, B) {
     const find = (re) => { for (const fl of plan.floors) for (const r of fl.rooms) if (re.test(r.type)) return r; return null; };
-    const wall = (r, len, deep) => {
+    const wall = (r, len, deep, us) => {
       for (const w of ["back", "lo", "hi", "front"]) {
         const across = w === "front" || w === "back", a0 = across ? r.t0 : r.d0, a1 = across ? r.t1 : r.d1;
-        for (const u of [0.5, 0.25, 0.75, 0.12, 0.88]) {
+        for (const u of us || [0.5, 0.25, 0.75, 0.12, 0.88]) {
           const c = clamp(a0 + (a1 - a0) * u, a0 + len / 2 + 0.05, a1 - len / 2 - 0.05);
           if (r.doors.some((q) => q.wall === w && Math.abs(q.a - c) < (q.w + len) / 2 + 0.15)) continue;
           if (r.ext[w] && plan.wins.some((q) => q.wall === w && q.k === r.k && q.a1 > c - len / 2 - 0.05 && q.a0 < c + len / 2 + 0.05)) continue;
@@ -802,8 +802,9 @@
       }
       return null;
     };
-    const wing = B && B.id !== "main" ? 0.5 : 0, any = (list, len, deep) => { for (const [i, re] of list.entries()) { const r = find(re), s = r && wall(r, len, deep); if (s) { s.rank = i + wing; return s; } } return null; };
-    plan.spots = {}; const S = plan.spots, a = any([/^den$|^library$|^study$|^bookroom$/, /^wardrobe$|^dress$/, /^master$|^bed$/, /^cards$|^games$|^lounge$|^living$|^greathall$/], 0.8, 0.8), b = any([/^wardrobe$|^dress$/, /^master$/, /^bed$/], 1.2, 0.62), c = any([/^guns$/, /^den$|^library$|^study$|^bookroom$/, /^games$|^cards$/, /^lounge$|^greathall$/], 1.3, 0.56);
+    const wing = B && B.id !== "main" ? 0.5 : 0, any = (list, len, deep, us) => { for (const [i, re] of list.entries()) { const r = find(re), s = r && wall(r, len, deep, us); if (s) { s.rank = i + wing; return s; } } return null; };
+    plan.spots = {}; const S = plan.spots, a = any([/^den$|^library$|^study$|^bookroom$/, /^wardrobe$|^dress$/, /^master$|^bed$/, /^cards$|^games$|^lounge$|^living$|^greathall$/], 0.8, 0.8, [0.02, 0.98, 0.15, 0.85, 0.5])      // (in a corner: the desk has the middle)
+     , b = any([/^wardrobe$|^dress$/, /^master$/, /^bed$/], 1.2, 0.62), c = any([/^guns$/, /^den$|^library$|^study$|^bookroom$/, /^games$|^cards$/, /^lounge$|^greathall$/], 1.3, 0.56);
     if (a) S.safe = a; if (b) S.wardrobe = b; if (c) S.rack = c;
   }
   // where a great house keeps it, whichever wing that is: { x, y, z, fx, fz } (city/house_plan.js spot)
