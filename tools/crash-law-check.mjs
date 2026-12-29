@@ -17,7 +17,7 @@ for (const s of ["errand", "carworth", "chopshop", "modshop", "carplates"]) W.lo
 
 const put = (name, z = 0) => { const c = W.make(W.models.find((m) => m.name === name), 0, z); c.heading = 0; c._propParked = true; c.owned = true; return c; };
 const clear = () => { while (CBZ.cityCars.length) W.scrap(CBZ.cityCars[0]); cols.length = 0; };
-const run = (t, fn) => { for (let i = 0; i < Math.round(t * 60); i++) { W.update(0.01, dt); W.update(10.9, dt); W.update(37, dt); W.update(37.6, dt); W.tick(dt); if (fn && fn(i * dt) === false) break; } };
+const run = (t, fn) => { for (let i = 0; i < Math.round(t * 60); i++) { CBZ.now = (CBZ.now || 0) + dt * 1000; W.update(0.01, dt); W.update(10.9, dt); W.update(37, dt); W.update(37.6, dt); W.tick(dt); if (fn && fn(i * dt) === false) break; } };
 // (how deep the metal is really pressed in: what crashdeform.js is asked for)
 const DEEP = new Map(); { const was = CBZ.cityCarImpact; CBZ.cityCarImpact = function (c, p, n, e, o) { if (o && o.depth > 0) DEEP.set(c, Math.max(DEEP.get(c) || 0, o.depth)); return was.apply(this, arguments); }; }
 const deep = (c) => DEEP.get(c) || 0;
@@ -59,4 +59,19 @@ ok("a semi pushes a parked car aside", kept("parked sedan", "semi") > 0.9 && at(
 head("How a sedan folds, square into concrete");
 { const L = [10, 25, 50, 100].map((v) => [v, drive("sedan", "concrete wall", v)]); console.log("  " + L.map(([v, r]) => v + " km/h: " + Math.round(r.dent * 100) + " cm, motor " + Math.round(r.hp)).join("   "));
   ok("10 km/h scratches, 25 dents, 50 bends it, 100 is the end of it", L[0][1].dent < 0.03 && L[1][1].dent > 0.03 && L[1][1].dent < 0.2 && L[2][1].dent > 0.25 && L[3][1].dent > 0.7 && L[3][1].hp < 20); }
+// over it (city/overrun.js): v m/s, the car turned by `ang`, its middle `off` to the side of the hull's
+function over(name, v, ang, off, O) {
+  const c = put(name); c.heading = ang; c.pos.x = off; c.pos.z = 12; c.group.position.set(off, 0, 12); c.group.rotation.y = ang; c.group.updateMatrixWorld(true); const H0 = c.dims.height || 1.5; let up = 0, tip = 0, fell = 0;
+  const H = Object.assign({ pos: { x: 0, y: 0, z: 0 }, heading: 0, v, w: 0, kg: 60000, W: 3.6, L: 7.9, tracked: true, self: null, own: false, ride: null }, O);
+  run(28 / v, () => { H.pos.z += H.v * dt; CBZ.overrun.step(H, dt); W.update(37.9, dt); up = Math.max(up, H.ride.y); tip = Math.max(tip, Math.abs(H.ride.p), Math.abs(H.ride.r)); }); fell = H.ride.y; run(1, () => W.update(37.9, dt));
+  const G = c._parts && c._parts.press, b = new THREE.Box3(); (c.group.userData.carVisual || c.group).traverse((o) => { for (let q = o; q; q = q.parent) if (!q.visible) return; if (o.isMesh && o.geometry && !o.userData.goreDecal) b.union(new THREE.Box3().setFromObject(o, true)); });
+  const r = { keep: H.v / v, up, tip: tip * 57.3, low: G ? Math.min(...G) : H0, mid: G ? G[10] : H0, top: b.max.y, moved: Math.hypot(c.pos.x - off, c.pos.z - 12), hp: c.engineHp == null ? 100 : c.engineHp, down: fell < 0.02 }; clear(); return r;
+}
+if (CBZ.overrun) {
+  head("A tank over a car: pace kept, how far it rises and tips, what is left of the roof, how far the car went");
+  const say = (n, r) => { console.log("  " + pad(n, 34) + Math.round(r.keep * 100) + "%  up " + f(r.up) + " m, " + f(r.tip, 1) + " deg   roof " + f(r.mid) + " m   moved " + f(r.moved) + " m   motor " + Math.round(r.hp)); return r; };
+  const a = say("sedan, square across, 18 km/h", over("Bison Vista", 5, 1.57, 0)), b = say("sedan, lengthwise, one track", over("Bison Vista", 5, 0, 1.2)), c = say("sedan, lengthwise, between them", over("Bison Vista", 5, 0, 0)), d = say("sedan, square across, 43 km/h", over("Bison Vista", 12, 1.57, 0)), e = say("ambulance, square across", over("ambulance", 5, 1.57, 0)), g = say("semi, square across", over("semi", 5, 1.57, 0)), h = say("sedan, by a 9 t lorry", over("Bison Vista", 5, 1.57, 0, { kg: 9000, W: 2.5, L: 7, tracked: false }));
+  ok("it goes up over a car, and down again", [a, b, c, d, e].every((q) => q.up > 0.1 && q.up < 0.9 && q.tip > 1 && q.tip < 16 && q.down)); ok("the roof is on the seats, and the metal with it", [a, b, c, d].every((q) => q.mid < 0.9) && b.top < 0.95 && c.top < 0.95, f(c.top) + " m");
+  ok("the car stays where it is, the tank hardly slows", [a, b, c, d].every((q) => q.moved < 1 && q.keep > 0.85), [a, b, c, d].map((q) => f(q.keep)).join(" ")); ok("over its engine, that is the end of it", b.hp <= 0 && c.hp <= 0); ok("a semi is pushed, not climbed", g.up < 0.01 && g.moved > 1); ok("a lorry on wheels pushes a car along", h.up < 0.01 && h.moved > 1, f(h.moved) + " m");
+}
 console.log("\n" + (fails ? fails + " of " + n + " FAILED" : n + " ok")); process.exit(fails ? 1 : 0);

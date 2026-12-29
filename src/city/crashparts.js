@@ -211,7 +211,8 @@
     for (const w of wheels(root)) {
       const so = w.userData._so || { x: 0, z: 0 }; if ((w.position.x - so.x) * s <= 0 || (w.position.z - so.z) * z <= 0) continue;
       let q = S.wheels.find((k) => k.w === w); if (!q) S.wheels.push(q = { w: w, lean: 0, drop: 0, toe: 0, i: i });
-      const lean = s * Math.min(0.3, P.cam[i] * 0.55), dr = Math.min(0.09, P.cam[i] * 0.12), toe = P.toe[i];
+      const d = A.dimsOf(e.car.group), under = P.press ? Math.max(0, Math.min(1.1, (0.74 - CBZ.crashPhys.PRESS.at(P.press, w.position.x, w.position.z, d.width || 1.9, d.length || 4.6)) * 3.4)) : 0;         // (a car under a tank: the arch comes down on it and it lies over, the top in)
+      const lean = s * Math.max(under, Math.min(0.3, P.cam[i] * 0.55)), dr = under > 0.3 ? 0.33 * (1 - Math.cos(under)) - 0.1 * Math.sin(under) : Math.min(0.09, P.cam[i] * 0.12), toe = P.toe[i];
       if (P.rub[i] >= 0.95) w.rotation.x = 0;                 // (jammed: it leans the way it was pushed, whatever spoke was up)
       w.rotation.z += lean - q.lean; w.position.y -= dr - q.drop; w.userData.toe = toe; q.lean = lean; q.drop = dr;
       if (z < 0) { w.rotation.order = "YXZ"; w.rotation.y += toe - q.toe; } q.toe = toe;

@@ -4183,7 +4183,7 @@
     this._swatDeployIdx = this._callBest = this._radioT = this._iqSlot = this._holdFireT = this._stagDt = this._seizing = this._exitPt = this._swO =
     this._lead = this._rageBoost = this._sweepGoal = this._rush =
     this._carBlastId = this._cargo = this._cargoFor = this._emBank = this._emgBar = this._legX = this._legZ = this._noCargo = this._pullSlowAt =
-    this._revT = this._shooH = this._swatDeployed = this._tankCrushUntil = this._tankCrushed = this._tillBal = this._tillSpec =
+    this._revT = this._shooH = this._swatDeployed = this._under = this._overAt = this._overrun = this._press = this._crunch = this._crunchT = this._crunchN = this._tillBal = this._tillSpec =
     this.armoredCracked = this.armoredGuards = this.armoredGuardsOut = this.armoredHaul = this.armoredTruck = this.beaconT = this.cx = this.cz =
     this.fleeT = this.fullRoute = this.grp = this.police = this.roadDir = this.route = this.routeI = this.siren = this.stuckT = this.t =
     this.target = this.tx = this.tz = this._proxyTry = this.give = this._morgueScene = this._rearOpenT = this._rearPosed = this._emgRear = this._slipCD = undefined;
@@ -9293,6 +9293,46 @@
     // (two cars meeting break no building's glass; one thrown into a shop front breaks it by touching it)
     crashShow(px, pz, vn, ebs, { x: nx, z: nz }, own, a, b, w);
   }
+
+  /* WHAT RUNS OVER CARS AND IS NONE (city/overrun.js: tanks, the army's lorries). meet: the same crash, one side of it a hull
+     (A as crashphys.js bodyOf, its box AB, F its face), `soft` the share of the blow that goes along; gives what the hull is left with. */
+  CBZ.carLaw = {
+    VC: VC, solid: solidCar, dims: vehicleDims, kg: carKg, box: carBox, rear: rearEngine,
+    meet: function (A, AB, b, nx, nz, px, pz, F, soft, own) {
+      const B = bodyOf(b, _cbB, carBox(b, _rcB)), o = CP.contact(A, B, nx, nz, px, pz, 0.45, _co); if (o.vn <= 0.02) return null;
+      if (own) b._burnByPlayer = true; if (b._proxy) wakeCar(b);
+      if (soft < 1) { o.bx = B.vx + (o.bx - B.vx) * soft; o.bz = B.vz + (o.bz - B.vz) * soft; o.bw = B.w + (o.bw - B.w) * soft; o.ax = A.vx + (o.ax - A.vx) * soft; o.az = A.vz + (o.az - A.vz) * soft; o.E *= soft; }
+      if (o.vn < 1.2) { nudge(b, o.bx, o.bz, o.bw); return o; }
+      meeting(AB, _rcB, nx, nz, _mt); const fb = faceAt(b, -nx, -nz), Fb = steel(b, fb, CP.faceOf(metalOf(b), kindFace(fb), crashOf(b)[fb])), w = CP.width(_mt.over, _mt.sn, 0.4), k = CP.crush(o.E, w, F, Fb, _ck), eb = CP.barrier(k.Eb, B.m), vn = o.vn;
+      handOver(b, o.bx, o.bz, o.bw, CP.rideTime(k.a + k.b, vn));
+      share(_bb, o.bx - B.vx, o.bz - B.vz, o.bx, o.bz, o.bw, k.b, w, eb, o.slip, { x: B.vx - A.vx, z: B.vz - A.vz }, null); _bb.scoop = 0; _bb.lean = true;
+      takeHit(b, fb, -nx, -nz, px, pz, CP.body(metalOf(b)).b, _bb); crashShow(px, pz, vn, eb, { x: nx, z: nz }, !!(own || b.player), b, null, w); return o;
+    },
+    shift: function (b, dx, dz, dt) { b.pos.x += dx; b.pos.z += dz; if (b.player) { b.group.position.x = b.pos.x; b.group.position.z = b.pos.z; CBZ.player.pos.x = b.pos.x; CBZ.player.pos.z = b.pos.z; } else seatCar(b, dt); },
+    // the weight is on it: it goes nowhere
+    hold: function (b, dt) {
+      const k = Math.exp(-dt * 7), C = crashOf(b); C.T = 0; const v = carVel(b); setVel(b, v.x * k, v.z * k, (b.player ? b._yawRate || 0 : b.spin || 0) * k); if (!b.player) { C.on = true; C.still = false; b.wreckT = Math.max(b.wreckT || 0, 1); }
+    },
+    // the first of it: whoever drives it is no driver any more, and all who can get out
+    overrun: function (b, own) {
+      if (b._proxy) wakeCar(b); const hurt = !b.dead && !b._overrun; b._overrun = true;
+      if (hurt && CBZ.cityDamageCar) CBZ.cityDamageCar(b, 25, { crash: true, crumple: true, byPlayer: !!own, _wedgeHit: true });
+      if (b.dead || b.player) return; b.ai = false; b.abandoned = true; b.npcWanted = 0; b.pullover = 0; b.turning = false; b._routeDrive = b._rrDrive = null; evacuate(b); b._outT = Math.min(b._outT, 0.35);
+    },
+    // the roof is on the seats
+    inside: function (b, own) {
+      if (own) b._burnByPlayer = true; const seats = (b.occ && b.occ.seats) || [], drv = b.npcDriver; let drvIn = false;
+      for (let i = 0; i < seats.length; i++) {
+        const st = seats[i], p = st.ped; if (st.gone || (p && p.dead)) continue; if (p && p === drv) drvIn = true;
+        if (p && p.child) { occStepOut(b, st, { state: "walk", via: wayOut(b, st) || st.slot }); continue; }
+        st.harm = 400; suffer(b, st, null, { v0x: 0, v0z: 0 });
+      }
+      if (drv && !drv.dead && !drvIn && b.npcDriver === drv) killNpcDriverInCar(b);
+      if (b.player && canHurtDriver()) hurtDriver(9999, b.pos.x, b.pos.z, "crushed by a tank", false, null, false);
+    },
+    motor: function (b) { if (!b.dead) damageEngine(b, 200, false); },
+    show: function (b) { if (b._flats) applyFlatVisual(b); if (CBZ.carFluids) CBZ.carFluids.add(b); if (CBZ.carDents) CBZ.carDents.show(b); },
+  };
 
   /* A CAR AND SOMETHING THAT DOES NOT MOVE. hit = the contact collideVehicle
      found: only the speed INTO the face is the crash, the rest grinds along. */

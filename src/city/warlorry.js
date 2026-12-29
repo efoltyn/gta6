@@ -130,7 +130,7 @@
     if (L.block < 7 && L.v < 0.4 && !L.off) { const was = L.stuck; L.stuck += dt; if (was < 2.5 && L.stuck >= 2.5) F.horn(c); } else if (L.block > 9) L.stuck = 0;
     const push = L.stuck > 6 && !someone(c), end = L.off ? L.s + L.v * L.v / 6 : L.rides ? L.stopS : P.len;
     const to = F.rules.wish({ cap: push ? 2.6 : Math.min(R.capAt(P, L.s, L.caps), L.cap), left: Math.max(0, end - L.s), stop: null, block: push ? 1e9 : L.block }, L.v);
-    L.v = to > L.v ? Math.min(to, L.v + 1.6 * dt) : Math.max(to, L.v - 4.5 * dt); L.s = Math.min(P.len, L.s + L.v * dt); if (push && CBZ.cityHullShove) CBZ.cityHullShove({ pos: c.pos, v: L.v, heading: c.heading, footW: 2.5, footL: 7, kind: "truck", self: c }, dt, 0, false);
+    L.v = to > L.v ? Math.min(to, L.v + 1.6 * dt) : Math.max(to, L.v - 4.5 * dt); L.s = Math.min(P.len, L.s + L.v * dt); if (push && CBZ.overrun) { const H = L.hull || (L.hull = { kg: 9000, W: 2.5, L: 7, w: 0, tracked: false, own: false, ride: null }); H.pos = c.pos; H.heading = c.heading; H.v = L.v; H.self = c; CBZ.overrun.step(H, dt); L.v = Math.max(0, H.v); }
     const a = R.pathAt(P, Math.min(P.len, L.s + 2.05)), b = R.pathAt(P, Math.max(0, L.s - 2.05)), m = R.pathAt(P, L.s), h = Math.hypot(a.x - b.x, a.z - b.z) > 0.5 ? Math.atan2(a.x - b.x, a.z - b.z) : m.h; let dh = h - (c.heading || 0); while (dh > Math.PI) dh -= 2 * Math.PI; while (dh < -Math.PI) dh += 2 * Math.PI;
     K.poseCar(c, { x: m.x, z: m.z, h: h }, L.v); F.look(c, L.v, dt > 0 ? dh / dt : 0, dt);
   }

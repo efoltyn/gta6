@@ -1477,7 +1477,6 @@
     const hl = Math.max(2.4, (rec.footL || 6.8) * 0.52);
     const fx = Math.sin(rec.heading || 0), fz = Math.cos(rec.heading || 0);
     const rx = fz, rz = -fx;
-    const sgn = (rec.v || 0) < 0 ? -1 : 1;
     const maxR = Math.hypot(hw, hl) + 1.0;
     const maxR2 = maxR * maxR;
     const nowMs = CBZ.now || Date.now();
@@ -1597,93 +1596,15 @@
       if (CBZ.sfx) { try { CBZ.sfx("ko", { volume: 0.72, pitch: 0.78 }); } catch (e) {} }
       if (CBZ.cityCrime) { try { CBZ.cityCrime(isHeavy ? 50 : 35, { x: rec.pos.x, z: rec.pos.z, type: "vehicular-assault" }); } catch (e) {} }
     }
-
-    shoveCars(rec, dt, omega, true);
   }
 
-  /* CARS ARE NOT WALLS TO TWENTY TONNES, and not air either: they are shoved aside, dented, and under a tank they are
-     flat. Yours does it, and so does every truck and tank of the army (city/armyrealm.js): theirs drove through the
-     parked cars as if nothing stood there. rec: { pos, heading, v, footW, footL, kind } */
-  function shoveCars(rec, dt, omega, byPlayer) {
-    const sp = Math.abs(rec.v || 0), isHeavy = rec.kind === "tank" || (rec.footW || 0) >= 3.1, hw = Math.max(1.4, (rec.footW || 3.4) * 0.52), hl = Math.max(2.4, (rec.footL || 6.8) * 0.52);
-    const fx = Math.sin(rec.heading || 0), fz = Math.cos(rec.heading || 0), rx = fz, rz = -fx, sgn = (rec.v || 0) < 0 ? -1 : 1, maxR = Math.hypot(hw, hl) + 1.0, nowMs = CBZ.now || Date.now();
-    // 6. Vehicles (CBZ.cityCars) — a 65-ton tank plows right through, crushes,
-    //    flattens, and shoves road cars aside without dead-stopping.
-    const cars = CBZ.cityCars;
-    if (cars && cars.length) {
-      for (let i = 0; i < cars.length; i++) {
-        const c = cars[i];
-        if (!c || c.player || !c.pos || c === rec.self || CBZ.landingCraft?.onDeck(c, rec)) continue;
-        const cd = c.dims || {};
-        const cw = (cd.width || 2.0) * 0.5, cl = (cd.length || 4.4) * 0.5;
-        const reach = maxR + Math.max(cw, cl) + 0.5;
-        const dx = c.pos.x - rec.pos.x, dz = c.pos.z - rec.pos.z;
-        if (dx * dx + dz * dz > reach * reach) continue;
-        const along = dx * fx + dz * fz, lat = dx * rx + dz * rz;
-        const pad = Math.min(cw, cl) * 0.85;
-        if (Math.abs(along) > hl + pad || Math.abs(lat) > hw + pad) continue;
-
-        const pushLat = lat >= 0 ? 1 : -1;
-        // Wake instanced proxy cars BEFORE pushing/deforming so the real mesh moves & crushes
-        const doImpact = (c._tankCrushUntil || 0) <= nowMs;
-        if (doImpact) {
-          c._tankCrushUntil = nowMs + 420;
-          const crushDmg = isHeavy ? (48 + sp * 5.2) : (24 + sp * 3.0);
-          if (CBZ.cityDamageCar && !c.dead) {
-            try { CBZ.cityDamageCar(c, crushDmg, { crash: true, crumple: true, byPlayer: byPlayer, _wedgeHit: true }); } catch (e) {}
-          }
-        }
-        const ovX = (hw + pad) - Math.abs(lat);
-        const ovZ = (hl + pad) - Math.abs(along);
-        let px = 0, pz = 0;
-        if (ovX < ovZ) { px = rx * pushLat * ovX * 0.85; pz = rz * pushLat * ovX * 0.85; }
-        else { px = fx * (along >= 0 ? 1 : -1) * ovZ * 0.85; pz = fz * (along >= 0 ? 1 : -1) * ovZ * 0.85; }
-        c.pos.x += px; c.pos.z += pz;
-        const shove = Math.max(isHeavy ? 7.5 : 4.5, sp * (isHeavy ? 1.15 : 0.85));
-        const svx = fx * sgn * shove * 0.85 + rx * pushLat * shove * 0.55;
-        const svz = fz * sgn * shove * 0.85 + rz * pushLat * shove * 0.55;
-        c.vx = svx; c.vz = svz;
-        c.v = Math.hypot(svx, svz) * ((svx * Math.sin(c.heading || 0) + svz * Math.cos(c.heading || 0)) >= 0 ? 1 : -1);
-        c.heading = (c.heading || 0) + pushLat * (isHeavy ? 0.12 : 0.06) * Math.min(1, dt * 15);
-        if (c.group) {
-          c.group.position.set(c.pos.x, c.pos.y || 0, c.pos.z);
-          c.group.rotation.y = c.heading;
-        }
-
-        if (!doImpact) continue;
-        if (CBZ.cityCarImpact && c.group) {
-          try {
-            CBZ.cityCarImpact(c,
-              { x: (c.pos.x + rec.pos.x) * 0.5, y: (c.pos.y || 0) + 0.9, z: (c.pos.z + rec.pos.z) * 0.5 },
-              { x: fx * sgn, y: -0.35, z: fz * sgn },
-              isHeavy ? (8.5 + sp * 0.55) : (4.5 + sp * 0.35),
-              { r: 1.7 });
-          } catch (e) {}
-        }
-        if (isHeavy && c.group && c.group.scale) {
-          c._tankCrushed = Math.min(1, (c._tankCrushed || 0) + 0.28);
-          c.group.scale.y = Math.max(0.46, 1 - c._tankCrushed * 0.52);
-          c.group.scale.x = 1 + c._tankCrushed * 0.14;
-        }
-        if (isHeavy && c._tankCrushed >= 0.85 && !c.dead && CBZ.cityCarIgnite) {
-          try { CBZ.cityCarIgnite(c, true, { fuse: 1.4 }); } catch (e) {}
-        }
-        if (CBZ.bulletImpact) {
-          try {
-            CBZ.bulletImpact(
-              { x: (c.pos.x + rec.pos.x) * 0.5, y: (c.pos.y || 0) + 1.0, z: (c.pos.z + rec.pos.z) * 0.5 },
-              { x: rx * pushLat, y: 0.4, z: rz * pushLat },
-              { kind: "spark", power: 1.2 });
-          } catch (e) {}
-        }
-        if (CBZ.sfx) { try { CBZ.sfx("armor_hit", byPlayer ? { volume: 0.85, pitch: 0.65 } : { volume: 0.85, pitch: 0.65, ghost: true, dist: CBZ.player && CBZ.player.pos ? Math.hypot(CBZ.player.pos.x - rec.pos.x, CBZ.player.pos.z - rec.pos.z) : 60 }); } catch (e) {} }
-        if (byPlayer && CBZ.shake) CBZ.shake(isHeavy ? 0.24 : 0.34);
-        // 65-ton tank barely feels a road car
-        rec.v *= isHeavy ? 0.95 : 0.85;
-      }
-    }
+  // the cars in its way: over them, or into them (city/overrun.js)
+  const _hull = { pos: null, heading: 0, v: 0, w: 0, kg: 0, W: 3, L: 7, tracked: true, self: null, own: true, ride: null };
+  function overCars(rec, dt, omega) {
+    const O = CBZ.overrun; if (!O) return; const H = _hull, T = rec._tune;
+    H.pos = rec.pos; H.heading = rec.heading; H.v = rec.v; H.w = omega; H.kg = kgOf(rec); H.W = rec.footW || 3.4; H.L = rec.footL || 7; H.tracked = !(T && T.wheels); H.self = rec; H.ride = rec._ride || null;
+    rec._ride = O.step(H, dt); rec.v = H.v; O.lay(rec.group, rec._ride);
   }
-  CBZ.cityHullShove = shoveCars;
 
   /* A HOUSE IN THE WAY. The hull against a wall used to stand there with its
      tracks turning; now its weight and its speed go into the wall
@@ -1805,6 +1726,7 @@
     const omega = dt > 0 ? wrapA(rec.heading - (rec._lastHeading == null ? rec.heading : rec._lastHeading)) / dt : 0;
     rec._lastHeading = rec.heading;
     armorCrushSweep(rec, dt, omega);
+    overCars(rec, dt, omega);
     const W = weaponOf(rec), mode = fireMode(W);
 
     // AIM. A turret tracks the exact 3D point under the center crosshair so the

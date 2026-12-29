@@ -142,7 +142,7 @@
      and there was nothing left to see at speed.) `max`: past
      this there is an engine, a pillar or an axle, and it is not metal any more. */
   const FACE = {
-    front: { A: 92, B: 520, max: 1.1 },
+    front: { A: 92, B: 500, max: 1.1 },
     rear:  { A: 80, B: 370, max: 1.0 },
     side:  { A: 36, B: 370, max: 0.55 },
   };
@@ -371,8 +371,24 @@
                       it stands until about 0.5)
        frame frameX   0..1, how far the car itself is bent, and to which side it runs
        hood motor     1: it is not there (torn off, or taken out: a chop shop) */
-  function newParts() { return { lamps: 0, mirrors: 0, gone: 0, toe: [0, 0, 0, 0], cam: [0, 0, 0, 0], rub: [0, 0, 0, 0], doors: {}, bump: { front: 0, rear: 0 }, bumpX: { front: 1, rear: 1 }, cool: 0, fuel: 0, oil: 0, roof: 0, flats: 0, hood: 0, gap: 0, motor: 0, frame: 0, frameX: 0 }; }
+  function newParts() { return { lamps: 0, mirrors: 0, gone: 0, toe: [0, 0, 0, 0], cam: [0, 0, 0, 0], rub: [0, 0, 0, 0], doors: {}, bump: { front: 0, rear: 0 }, bumpX: { front: 1, rear: 1 }, cool: 0, fuel: 0, oil: 0, roof: 0, flats: 0, hood: 0, gap: 0, motor: 0, frame: 0, frameX: 0, press: null }; }
   const partsOf = (car) => car._parts || (car._parts = newParts());
+  /* PRESSED FLAT (a tank went over it: city/overrun.js). P.press is how high the car still is, in metres, at seven places
+     along it (tail to nose) by three across (right to left): nothing about it is told apart from the rest of a wreck, so
+     it is saved, put away and sent with it. The cabin goes first, its pillars are all that hold it; then the body. */
+  const PRESS = {
+    N: 7, M: 3,
+    // how high the car was at t = z / L (-0.5 tail .. 0.5 nose): a saloon has a hood and a boot, a box is a box
+    top(t, L, H) { if (H / L > 0.42 || H > 2) return H; const e = Math.max(0, Math.abs(t) - 0.2) / 0.13; return H * (1 - 0.34 * Math.min(1, e)); },
+    fresh(L, H) { const G = []; for (let j = 0; j < 7; j++) for (let i = 0; i < 3; i++) G.push(Math.round(PRESS.top(j / 6 - 0.5, L, H) * 100) / 100); return G; },
+    at(G, x, z, W, L) {
+      const a = clamp((x / W + 0.5) * 2, 0, 2), b = clamp((z / L + 0.5) * 6, 0, 6), i = Math.min(1, a | 0), j = Math.min(5, b | 0), u = a - i, v = b - j, k = j * 3 + i;
+      return (G[k] * (1 - u) + G[k + 1] * u) * (1 - v) + (G[k + 3] * (1 - u) + G[k + 4] * u) * v;
+    },
+    // where a height y of a car H high is when it has been pressed to c, and back
+    down(y, c, H) { if (c >= H) return y; const B = 0.58 * H, b = Math.min(B, Math.max(c - 0.1, c * 0.75)); return y <= 0 ? y : y <= B ? y * b / B : y <= H ? b + (y - B) * (c - b) / (H - B) : c + (y - H) * 0.4; },
+    up(y, c, H) { if (c >= H) return y; const B = 0.58 * H, b = Math.min(B, Math.max(c - 0.1, c * 0.75)); return y <= 0 ? y : y <= b ? y * B / b : y <= c ? B + (y - b) * (H - B) / Math.max(1e-6, c - b) : H + (y - c) / 0.4; },
+  };
   /* c: { W, L, wb, t, rear (its engine is behind the seats), doors: [{ id, side,
      z0, z1 }] }. Marks P; says what broke this time in `say` (kind, which). */
   function breakParts(P, h, c, ebs, say) {
@@ -573,7 +589,7 @@
   }
   const BELT = { front: 0.88, rear: 0.68, police: 0.92, crook: 0.25 };                    // who wears one
 
-  const API = { G, BODY, body, kg, yawI, bounce, contact, FACE, faceOf, depthFor, crush, barrier, HARD, TOTAL, engineLoss, width, rideTime, slide, digs, rideHeight, tips, kick, scoop, low, STANDS, WALL, trunk, HULL, POSTW, give, wallTakes, rolling, lying, foldOf, spread, intrusion, newParts, partsOf, breakParts, PER, STEEL, plateHit, plated, ROCKET, push, power, drive, lampsLeft, newFluids, fluids, SLICK, FULL, inside, fall, DROP, BELT };
+  const API = { G, BODY, body, kg, yawI, bounce, contact, FACE, faceOf, depthFor, crush, barrier, HARD, TOTAL, engineLoss, width, rideTime, slide, digs, rideHeight, tips, kick, scoop, low, STANDS, WALL, trunk, HULL, POSTW, give, wallTakes, rolling, lying, foldOf, spread, intrusion, newParts, partsOf, PRESS, breakParts, PER, STEEL, plateHit, plated, ROCKET, push, power, drive, lampsLeft, newFluids, fluids, SLICK, FULL, inside, fall, DROP, BELT };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   if (root && root.CBZ) root.CBZ.crashPhys = API;
 })(typeof window !== "undefined" ? window : null);

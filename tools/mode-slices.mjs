@@ -286,6 +286,7 @@ const CITY_VEHICLE_KIT = [
   'src/city/cardyn.js',
   'src/city/crashphys.js',
   'src/city/standing.js',
+  'src/city/overrun.js',
   'src/city/carlod.js',
   'src/city/vehicles.js',
   'src/city/carinstances.js',

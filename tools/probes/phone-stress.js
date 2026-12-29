@@ -499,7 +499,7 @@
     info.row = rowCars.length;
     R.phase("tank-crush"); R.step(o.crushFrames || 360, function () { alive(); k.w = true; }); keysOff();
     R.phase("tank-aftermath"); R.step(o.afterFrames || 180, alive);
-    info.moved = num(Math.hypot(pos().x - p0.x, pos().z - p0.z), 1); info.rowDead = rowCars.filter(function (c2) { return c2.dead || c2._husk || c2._tankCrushed > 0; }).length;
+    info.moved = num(Math.hypot(pos().x - p0.x, pos().z - p0.z), 1); info.rowDead = rowCars.filter(function (c2) { return c2.dead || c2._husk || (c2._parts && c2._parts.press); }).length;
     info.targetsDead = tg.filter(function (c3) { return c3.dead || c3._husk || c3._onFire; }).length; info.missiles = tryCall("cityMissileStats").v || null;
     return { tank: info };
   }

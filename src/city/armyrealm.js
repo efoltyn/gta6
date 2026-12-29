@@ -616,15 +616,20 @@ function cwWalls() {
   if (CWW.on) MASS.wallsStep(CWW.x, CWW.z, CBZ.battleLod && CBZ.battleLod.device() === "phone" ? (CWW.k = !CWW.k) ? 1 : 0 : 3);
 }
 /* ---------------------------------------------------------------- the clock */
-/* THE CARS IN THEIR WAY (city/militaryvehicles.js shoveCars, the one your own tank pushes them with): ten times a
-   second, for a hull that moves and that you could see do it. */
-const _sh = { pos: null, heading: 0, v: 0, footW: 3, footL: 6, kind: "" }; let shoveT = 0;
+/* THE CARS IN THEIR WAY: over them or into them, as your own tank does it (city/overrun.js), for every hull that
+   moves and that you could see do it. */
+const _sh = { pos: null, heading: 0, v: 0, w: 0, kg: 0, W: 3, L: 6, tracked: false, self: null, own: false, ride: null }, hulls = []; let hullT = 0;
 function cwCars(dt) {
-  if (!CBZ.cityHullShove || (shoveT += dt) < 0.1) return; const st = shoveT; shoveT = 0; const c = CBZ.camera && CBZ.camera.position;
-  for (let i = 0; i < men.length; i++) {
-    const u = men[i]; if (!u.vehicle || u.air || u.dead || Math.abs(u.ds.v) < 0.7 || (c && Math.hypot(u.pos.x - c.x, u.pos.z - c.z) > 320)) continue;
-    _sh.pos = u.pos; _sh.heading = u.h; _sh.v = u.ds.v; _sh.footW = u.vwid * 2; _sh.footL = u.vlen * 2; _sh.kind = u.def && u.def.drive === "tracked" ? "tank" : "";
-    try { CBZ.cityHullShove(_sh, st, 0, false); } catch (e) {} u.ds.v = _sh.v;
+  const O = CBZ.overrun; if (!O) return;
+  if ((hullT -= dt) <= 0) {
+    hullT = 0.2; hulls.length = 0; const c = CBZ.camera && CBZ.camera.position;
+    for (let i = 0; i < men.length; i++) { const u = men[i]; if (u.vehicle && !u.air && !u.dead && (!c || Math.hypot(u.pos.x - c.x, u.pos.z - c.z) < 320)) hulls.push(u); }
+  }
+  for (let i = 0; i < hulls.length; i++) {
+    const u = hulls[i], H = _sh; if (u.dead || (Math.abs(u.ds.v) < 0.4 && !(u._ride && u._ride.up))) continue;
+    H.pos = u.pos; H.heading = u.h; H.v = u.ds.v; H.w = u.ds.w || 0; H.kg = u._mass || 10000; H.W = u.vwid * 2; H.L = u.vlen * 2; H.tracked = !!u.def && u.def.drive === "tracked"; H.self = u; H.ride = u._ride || null;
+    try { u._ride = O.step(H, dt); } catch (e) { continue; } u.ds.v = H.v;
+    if (u._ride.up) { u.pos.y = u.ds.y - (u._sink || 0); u.group.rotation.set(-u.ds.pitch, u.h, -u.ds.roll); O.lay(u.group, u._ride); }
   }
 }
 function cwFrame(dt) {
