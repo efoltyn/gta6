@@ -25,7 +25,7 @@
 (function () {
   "use strict";
   const CBZ = window.CBZ, net = CBZ && CBZ.net; if (!net || CBZ.netNation) return;
-  const g = CBZ.game, KEYS = ["realm", "faces", "townArms", "townFall", "laws"], OWNREALM = { eyes: 1, gold: 1 }, PART = 11000, FIELDS = ["taxRate", "govType"];
+  const g = CBZ.game, KEYS = ["realm", "faces", "townArms", "townFall", "laws", "generals", "exile"], OWNREALM = { eyes: 1, gold: 1 }, PART = 11000, FIELDS = ["taxRate", "govType"];
   const safe = function (f, d) { try { const v = f(); return v == null ? d : v; } catch (e) { return d; } }, F = function () { return CBZ.frontier && CBZ.frontier.realm ? CBZ.frontier : null; };
   const guest = function () { return !!(net.guest && net.guest()); }, wire = function (t) { if (CBZ.phoneNotify) safe(function () { CBZ.phoneNotify({ app: "news", from: "City Desk", text: t }); }); };
   CBZ.worldIsMine = function () { return !guest(); };
@@ -89,14 +89,14 @@
 
   // ================================================================ what a guest does to a country, done by the host
   /* [whose, what] and which of the arguments is the country he does it in the name of (null: anybody may, a shop pays its duty) */
-  const DO = { "realm.pay": 0, "realm.earn": null, "realm.put": 0, "realm.ally": 0, "realm.free": 0, "moves.act": 1, "arms.give": null, "laws.tariff": null, "laws.exempt": null, "laws.contract": null, "laws.blind": null, "polwar.declareWar": 0, "polwar.makePeace": null, "polwar.endWar": null, "takeover.claim": null, "watch.set": 0, "watch.wall": 0, "outcry.order": 0 };
+  const DO = { "realm.pay": 0, "realm.earn": null, "realm.put": 0, "realm.ally": 0, "realm.free": 0, "moves.act": 1, "arms.give": null, "laws.tariff": null, "laws.exempt": null, "laws.contract": null, "laws.blind": null, "polwar.declareWar": 0, "polwar.makePeace": null, "polwar.endWar": null, "takeover.claim": null, "watch.set": 0, "watch.wall": 0, "outcry.order": 0, "generals.win": null, "generals.gift": null, "generals.paid": 0, "generals.rise": null, "generals.refused": null, "exile.put": null, "exile.back": 0, "exile.answer": 0, "exile.order": null, "exile.hand": null, "exile.drop": null };
   const whose = function (k) { const a = k.split("."), f = F(); return /^(?:realm|moves|arms|watch|outcry)$/.test(a[0]) ? f && f[a[0]] : CBZ[a[0]]; };
   let running = false;
   function wrap() { for (const k in DO) { const o = whose(k), n = k.split(".")[1], f = o && o[n]; if (typeof f !== "function" || f._nation) continue; const w = function () { const v = f.apply(this, arguments); if (V && guest() && !running && v !== false) { const a = [].slice.call(arguments, 0, 6); let s = null; try { s = JSON.stringify(a); } catch (e) {} if (s && s.length < 900) ask("do", { f: k, a: s }); } return v; }; for (const q in f) w[q] = f[q]; w._nation = true; o[n] = w; } }
   const same = function (c, a) { const f = F(); return a === c || f && f.realm.id(a) === c || f && f.realm.index(c) === a; };
   function done(m) {
     if (!(m.f in DO)) return; const o = whose(m.f), f = o && o[m.f.split(".")[1]], a = safe(function () { return JSON.parse(m.a); }, null), c = countryOf(m.id), at = DO[m.f]; if (typeof f !== "function" || !Array.isArray(a) || a.some(function (v) { return typeof v === "number" && !isFinite(v); })) return;
-    if (at != null && !holds(m.id, a[at]) && !same(c, a[at]) && m.f !== "realm.pay") return; if (m.f === "realm.earn" && !(a[1] < 5e6)) return; running = true; try { f.apply(o, a); } catch (e) { console.error("[nation]", m.f, e); } running = false; push();
+    if (at != null && !holds(m.id, a[at]) && !same(c, a[at]) && m.f !== "realm.pay") return; if (m.f === "realm.earn" && !(a[1] < 5e6)) return; if (/^(?:takeover|generals|exile)\./.test(m.f)) for (let i = 0; i < a.length; i++) { if (a[i] === "player") a[i] = "net:" + tag(m.id); else if (a[i] && a[i].you === "player") a[i].you = "net:" + tag(m.id); }      /* ("player" is him, not the one whose machine this is: sitting down in a guest's hand put the HOST at that desk) */ running = true; try { f.apply(o, a); } catch (e) { console.error("[nation]", m.f, e); } running = false; push();
   }
   const holds = function (id, a) { const P = CBZ.polity, f = F(), r = P && P.get(typeof a === "number" && f ? f.realm.id(a) : a); return !!(r && r.office && r.office.holder === "net:" + tag(id)); };
   const called = function (r) { return r.id === "republic" ? "President" : r.kind === "country" ? "Ruler of " + r.name : r.kind === "city" ? "Mayor of " + r.name : "Governor of " + r.name; };

@@ -31,6 +31,8 @@
   // ================================================================ who he is to anybody
   function who(r) {
     const f = F(), n = r.name; if (!n) return null; if (f) { for (let i = 1; i < f.realm.N; i++) { if (f.mayors && f.mayors[i] && f.mayors[i][0] === n) return { w: "ruler", i: i, id: f.realm.id(i) }; const l = f.rising && f.rising.leader ? safe(function () { return f.rising.leader(i); }) : null; if (l && l[0] === n) return { w: "opp", i: i, id: f.realm.id(i) }; } }
+    // (one who ruled until somebody put him out: it is the friend who would take him in that rings, city/exile.js)
+    const X = CBZ.exile && CBZ.exile.find ? CBZ.exile.find(r.sid || n) || CBZ.exile.find(n) : null; if (X && f && X.e.k != null) return { w: "ruler", i: X.e.k, id: f.realm.id(X.e.k), ex: X.i };
     for (const G of CBZ.cityGangs || []) if (G && G.id !== "player" && !G.wiped && (G.boss && G.boss.name === n || r.sid && G.boss && G.boss._sid === r.sid)) return { w: "boss", id: G.id };
     const run = CBZ.running && CBZ.running.now ? safe(function () { return CBZ.running.now(); }) : null; if (run && run.rivalName === n && run.i != null) return { w: "opp", i: run.i, id: run.id };
     // a senator, a governor, whoever stood against you for the chair: known by what he is to the President (politics.js congress, president_meet.js people)
@@ -46,7 +48,7 @@
   function ask(r, q, h) {
     const n = r.name, k = h.n, free = { k: "release", by: "a", x: r.sid || n, xt: "person" }, mine = T.land.mine(); let P, c = [free], line, no;
     if (q.w === "ruler") {
-      const B = T.country(q.id); if (!B || B.you) return; const have = T.land.money(q.id), s = Math.min(half(have * (0.2 + k * 0.12)), Math.max(0, have)); P = Object.assign({}, B, { name: second(q, h.d) }); if (s >= 500) c.push({ k: "money", by: "b", n: s, x: "treasury" }); if (mine && T.land.foe(mine) === q.id) c.push({ k: "peace", by: "ab" });
+      const B = T.country(q.id); if (!B || B.you) { const z = who(r); if (z && z.id !== q.id) { q.w = z.w; q.i = z.i; q.id = z.id; } return; } const have = T.land.money(q.id), s = Math.min(half(have * (0.2 + k * 0.12)), Math.max(0, have)); P = Object.assign({}, B, { name: second(q, h.d) }); if (s >= 500) c.push({ k: "money", by: "b", n: s, x: "treasury" }); if (mine && T.land.foe(mine) === q.id) c.push({ k: "peace", by: "ab" });
       line = RULER[Math.min(k, 2)].replace("{n}", n).replace("{s}", s >= 500 ? "$" + s.toLocaleString("en-US") : "All we have").replace("{he}", r.gender === "f" ? "she" : "he") + (c.length > 2 ? " And the war is over." : "");
       no = function () { if (mine) T.land.sour(q.id, mine, -14); const f = F(), i = q.i, m = mine && f ? f.realm.index(mine) : -1; if (f && m >= 0 && T.land.power(q.id) > T.land.power(mine) * 0.7 && !T.land.war(q.id) && !T.land.war(mine)) { wire(T.land.name(q.id) + " wants " + n + " back. Its army has left the barracks."); h.off = 1; f.moves.act("war", i, m, true); } else if (h.n >= 3) { h.off = 1; wire(T.land.name(q.id) + " has stopped waiting for " + n + "."); } save(); };
     } else if (q.w === "opp") {

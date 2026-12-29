@@ -3400,14 +3400,14 @@
     M.wired = true;
     const on = function (evt, fn) { try { p.on(evt, fn); } catch (e) {} };
     on("sworn", function (e) {
-      SPAWN.pending = true; SPAWN.until = CLOCK + 30; SPAWN.relocs = 0; SPAWN.settle = 0; SPAWN.sat = false;
+      const stay = !!(e && e.stay); if (!stay) { SPAWN.pending = true; SPAWN.until = CLOCK + 30; SPAWN.relocs = 0; SPAWN.settle = 0; SPAWN.sat = false; }
       M.phoneQ.length = 0; M.aideQ.length = 0; M.missed.length = 0; M.flags = {};
-      M.morningDay = M.chiefDay = sunDay();          // the welcome below IS today's visit
+      M.morningDay = M.chiefDay = stay ? -1 : sunDay();          // the welcome below IS today's visit
       M.base = day(); M.folderDay = -1;
       M.approvalMorning = null;
       // the headline itself arrives through presidency.js's big() -> news()
       M.later.push({ at: CLOCK + 1.0, fn: issueFolders });
-      M.later.push({ at: CLOCK + 2.2, fn: function () { chiefVisit(true); } });
+      if (!stay) M.later.push({ at: CLOCK + 2.2, fn: function () { chiefVisit(true); } });
       M.lastCallEnd = CLOCK;       // first call no sooner than CALL_GAP after taking office
     });
     on("order", function (e) {

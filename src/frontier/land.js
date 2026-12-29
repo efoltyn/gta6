@@ -156,7 +156,10 @@ ${L.LAY}}`+(F.farRoadsGLSL||"");                                                
 { float eyeY=-dot(viewMatrix[1].xyz,viewMatrix[3].xyz); vec3 aw=cameraPosition-uShift+mvPosition.xyz*mat3(viewMatrix);
   float ah=eyeY<-0.4?-999.0:dot(mvPosition.xyz,viewMatrix[1].xyz)+eyeY; vHighAir=vec2(mix(ah,min(ah,8.0),smoothstep(${BELT-300}.0,${BELT}.0,${axisGL("aw")})),length(mvPosition.xyz)); }`);
         if(land)sh.uniforms.uLim=LIM;sh.uniforms.uSeen=SEEN;sh.uniforms.uLowAir=LOW_AIR;const dith=seen&&C.SIGHT_DITHER_GLSL;
-        sh.fragmentShader="varying vec2 vHighAir;\nuniform vec3 uCbzHazeCol;\nuniform vec2 uLowAir;\n"+(land?"uniform float uLim;\n":"")+(dith?"uniform float uSeen;\n"+dith+"\n":"")+sh.fragmentShader.replace("#include <clipping_planes_fragment>",dith?"#include <clipping_planes_fragment>\nif(cbzDither(gl_FragCoord.xy)<smoothstep(0.82,0.98,vHighAir.y/uSeen))discard;":"#include <clipping_planes_fragment>").replace("#include <tonemapping_fragment>",`float highAir=smoothstep(8.0,90.0,vHighAir.x);
+        /* the smoke one stands in (systems/smokeair.js) comes last: mixing the unfogged colour back in took it off again, and in the dust of a
+           fallen house the road and the sky were gone while every tree and the whole lawn stood there in the sun */
+        const smk=!!C.smokeAirGLSL;
+        sh.fragmentShader=(smk?"#define CBZ_SMK_LAST 1\n":"")+"varying vec2 vHighAir;\nuniform vec3 uCbzHazeCol;\nuniform vec2 uLowAir;\n"+(land?"uniform float uLim;\n":"")+(dith?"uniform float uSeen;\n"+dith+"\n":"")+sh.fragmentShader.replace("#include <clipping_planes_fragment>",dith?"#include <clipping_planes_fragment>\nif(cbzDither(gl_FragCoord.xy)<smoothstep(0.82,0.98,vHighAir.y/uSeen))discard;":"#include <clipping_planes_fragment>").replace("#include <tonemapping_fragment>",`float highAir=smoothstep(8.0,90.0,vHighAir.x);
 gl_FragColor.rgb=mix(gl_FragColor.rgb,uCbzHazeCol,1.0-exp(-vHighAir.y/${AIR}.0));
 #include <tonemapping_fragment>`).replace("#include <fog_fragment>",`vec3 highOwn=gl_FragColor.rgb;
 #include <fog_fragment>
@@ -168,7 +171,7 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,highOwn,highAir*${CLEAR});`+(land?`
 ${C.sandLook?`if(cbzDry>0.002){ vec4 dryAir=cbzAirMix(vHighAir.y,cbzDry); gl_FragColor.rgb=mix(mix(highOwn,${FOGC()},dryAir.y),gl_FragColor.rgb,dryAir.x); }`:""}
 float offBelt=smoothstep(${BELT-300}.0,${BELT}.0,${axisGL("vLandW")});
 gl_FragColor.rgb=mix(gl_FragColor.rgb,${FOGC()},smoothstep(uLim-450.0,uLim-50.0,vHighAir.y)*mix(1.0-smoothstep(45.0,62.0,vLandW.y),1.0,offBelt)*offBelt);
-#endif`:""));
+#endif`:"")+(smk?"\n#if defined( USE_FOG ) || defined( CBZ_SMK )\ncbzSmokeIn( gl_FragColor, cbzFogV, 0.0 );\n#endif":""));
       }
       own&&own(sh);
     };

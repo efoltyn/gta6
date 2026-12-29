@@ -208,7 +208,8 @@ void cbzSmokeIn( inout vec4 c, vec3 v, float em ) {
     if (!mine) { state.why = "no curve"; return; }
     GLSL = "#ifndef TONE_MAPPING\n" + TM + "\n#endif\n" + GLSL;
     SC.fog_pars_fragment += "\n" + G + "  varying vec3 cbzFogV;\n#endif\n#if defined( USE_FOG ) || defined( CBZ_SMK )\n" + GLSL + "#endif\n";
-    SC.fog_fragment += "\n#if defined( USE_FOG ) || defined( CBZ_SMK )\n  #if defined( LAMBERT ) || defined( PHONG ) || defined( STANDARD ) || defined( TOON )\n  cbzSmokeIn( gl_FragColor, cbzFogV, smoothstep( 0.2, 1.0, max( totalEmissiveRadiance.r, max( totalEmissiveRadiance.g, totalEmissiveRadiance.b ) ) ) );\n  #else\n  cbzSmokeIn( gl_FragColor, cbzFogV, smoothstep( 0.45, 0.95, max( gl_FragColor.r, max( gl_FragColor.g, gl_FragColor.b ) ) ) );\n  #endif\n#endif\n";
+    // (CBZ_SMK_LAST: a skin that has an air of its own lays the smoke on afterwards, frontier/land.js highAir)
+    SC.fog_fragment += "\n#if ( defined( USE_FOG ) || defined( CBZ_SMK ) ) && ! defined( CBZ_SMK_LAST )\n  #if defined( LAMBERT ) || defined( PHONG ) || defined( STANDARD ) || defined( TOON )\n  cbzSmokeIn( gl_FragColor, cbzFogV, smoothstep( 0.2, 1.0, max( totalEmissiveRadiance.r, max( totalEmissiveRadiance.g, totalEmissiveRadiance.b ) ) ) );\n  #else\n  cbzSmokeIn( gl_FragColor, cbzFogV, smoothstep( 0.45, 0.95, max( gl_FragColor.r, max( gl_FragColor.g, gl_FragColor.b ) ) ) );\n  #endif\n#endif\n";
     // (three's own kinds have their place in the lens at hand, fog or none: the sky's dome, a glow, a sign; skip shadow/dashed/matcap)
     for (const k of ["basic", "lambert", "phong", "standard", "physical", "toon", "points", "sprite"]) {
       const s = SL[k]; if (!s || s.fragmentShader.indexOf("CBZ_SMK") >= 0 || s.vertexShader.indexOf("<fog_vertex>") < 0) continue;

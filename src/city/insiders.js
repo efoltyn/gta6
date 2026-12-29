@@ -35,15 +35,17 @@
   const face = function (p, q) { if (CBZ.cityPedFaceTo) safe(function () { CBZ.cityPedFaceTo(p, q.x, q.z, 1); }); }, armed = function () { return !!(CBZ.cityHasGun && CBZ.cityHasGun()); };
 
   // ================================================================ how things stand, 0 to 100
+  // (what the general has seen himself, and what he thinks of you: city/generals.js)
+  const mood = function (i) { const G = CBZ.generals; return G ? safe(function () { return G.bias(i); }, 0) : 0; };
   function facts(i) {
     const P = CBZ.politics, r = CBZ.polity && CBZ.polity.get ? CBZ.polity.get(cid(i)) : null, liked = r && isFinite(r.approval) ? +r.approval : 50, o = { liked: liked, army: 60, guard: 60, minister: 60, role: null, court: row(i).order || null };
     if (!i && yours(0) && P && P.instLoyalty) {
-      o.army = safe(function () { return P.instLoyalty("army"); }, 60); o.guard = safe(function () { return P.instLoyalty("ss"); }, 60); const S = CBZ.presidentStaff;
+      o.army = Math.max(0, Math.min(100, safe(function () { return P.instLoyalty("army"); }, 60) + mood(0))); o.guard = safe(function () { return P.instLoyalty("ss"); }, 60); const S = CBZ.presidentStaff;
       if (S && S.loyalty) for (const c of CBZ.presidency.CABINET_ROLES || []) if (S.has(c.key)) { const v = S.loyalty(c.key); if (v < o.minister) { o.minister = v; o.role = c.key; } }
       return o;
     }
     const m = CBZ.polwar && CBZ.polwar.militaryOf ? safe(function () { return CBZ.polwar.militaryOf(cid(i)); }) : null, paid = m && m.readiness != null ? m.readiness : 0.5, f = F(), reg = yours(i) && f && f.chair && f.chair.regard ? safe(function () { return f.chair.regard(i); }, 0) : 0, cash = Q() && Q().money ? Q().money(i) : 1, war = CBZ.polwar && CBZ.polwar.activeWarFor && CBZ.polwar.activeWarFor(cid(i));
-    o.army = 46 + (paid - 0.5) * 70 + (liked - 50) * 0.35 + reg * 0.15 - (cash <= 0 ? 16 : 0) - (war && m && m.soldiers < (m.seedSoldiers || 1) * 0.5 ? 12 : 0);
+    o.army = 46 + (paid - 0.5) * 70 + (liked - 50) * 0.35 + reg * 0.15 - (cash <= 0 ? 16 : 0) - (war && m && m.soldiers < (m.seedSoldiers || 1) * 0.5 ? 12 : 0) + mood(i);
     const rr = Q() && i ? Q().row(i) : null; o.guard = 56 + (cash > 0 ? 8 : -30) + (liked - 50) * 0.4 + reg * 0.1 - (rr && rr.bid ? 26 : 0); for (const k of ["army", "guard"]) o[k] = Math.max(0, Math.min(100, o[k])); return o;
   }
   // who comes, if it were today: null, nobody has a reason

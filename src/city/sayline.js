@@ -39,7 +39,7 @@
   // whoever is on the line with him: said into the phone, answered out of it
   function onPhone() {
     const A = CBZ.phoneApps, c = A && A.conv && A.conv(); if (!c || c.state !== "talk" || c.dialing || !A.reply || !T()) return null; const id = String(c.id || ""), n = +(/:(\d+)$/.exec(id) || [])[1], f = CBZ.frontier; let B = null;
-    if (/^peer:/.test(id)) B = T().player(n); else if (/^land:/.test(id) && f && f.realm) B = T().country(f.realm.id(n)); else if (/^leader:/.test(id)) B = T().country(id.slice(7)); else if (/^patron:/.test(id) && CBZ.patrons) B = CBZ.patrons.party(id.slice(7)); else { const p = CBZ.cityLedgerLive ? safe(function () { return CBZ.cityLedgerLive(id); }, null) : null; B = p ? T().of(p) : null; }
+    if (/^peer:/.test(id)) B = T().player(n); else if (/^land:/.test(id) && f && f.realm) B = T().country(f.realm.id(n)); else if (/^gen:/.test(id) && CBZ.generals) B = CBZ.generals.party(n); else if (/^leader:/.test(id)) B = T().country(id.slice(7)); else if (/^patron:/.test(id) && CBZ.patrons) B = CBZ.patrons.party(id.slice(7)); else { const p = CBZ.cityLedgerLive ? safe(function () { return CBZ.cityLedgerLive(id); }, null) : null; B = p ? T().of(p) : null; }
     B = Object.assign({ key: "tel:" + id }, B || { name: c.name, ped: null }); B.name = c.name || B.name; B.far = true; B.phone = true; if (B.net == null) { B.say = function (l) { if (!A.reply(l) && CBZ.phoneNotify) CBZ.phoneNotify({ app: "messages", from: B.name, text: l }); }; B.choose = function (l, L) { if (!A.reply(l, L)) B.say(l); }; } return B;
   }
   const party = function (t) { return !t ? null : t.key ? t : T() ? T().of(t) : null; };

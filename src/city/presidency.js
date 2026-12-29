@@ -422,7 +422,8 @@
     // Service's first shift: books full, mustered at his side.
     if (det) det._svc = null;
   }
-  function presidencyBegin() {
+  // o.stay: somebody else took the house for him (city/takeover.js). He is where he is, and walks in when he likes
+  function presidencyBegin(o) {
     if (!on()) return null;
     const rec = countryRecAny();
     if (!rec) return null;
@@ -447,7 +448,7 @@
     S.terms = 1;                                // the term you are standing in
     bindDetail({ id: rec.id, rec: rec });
     try { seedRoster(); } catch (e) {}          // the threat board is not empty on the first morning
-    emitEvent("sworn", { seat: rec.id, country: rec.name || null, govType: rec.govType || null, day: day() });
+    emitEvent("sworn", { seat: rec.id, country: rec.name || null, govType: rec.govType || null, day: day(), stay: !!(o && o.stay) });
     // NOTHING IS ANNOUNCED. The old swearing-in shouted a banner across the
     // screen, pushed two phone texts explaining the Situation Room and the
     // ballot, and hung a waypoint on the steel door. The owner's law is that

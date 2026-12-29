@@ -18,7 +18,7 @@
    When the gate is theirs they go through the house, room by room, till they have him, and one of them sits down at the desk.
 
      F.rising.armed(i)          rifles in the hands of those who want i's ruler gone (men that have one)
-     F.rising.leader(i)         [name, "m"|"f"]                F.rising.rise(i, who, {men, by})   now: "opp:<i>", "kites", "army", "bureau", "net:<id>"
+     F.rising.leader(i)         [name, "m"|"f"]                F.rising.rise(i, who, {men, by})   now: "opp:<i>", "kites", "army", "bureau", "net:<id>", "back:<k>" (soldiers of k bring back who sat there: city/exile.js); o.to: whom they seat
      F.rising.breakIn(i)        now                            F.rising.now, .theft    what is on near you
      F.rising.seize(i, who)     it is theirs                   F.rising.spent(i, k)    that share of it is shot away
    LOAD: after convoy.js, gunrun.js, ruler_dead.js, state.js, chair.js                                                          */
@@ -29,63 +29,72 @@
   const P=()=>C.player,me=()=>C.player&&C.player.pos,you=()=>C.city&&C.city.playerActor,D=(a,b)=>hypot(a.x-b.x,a.z-b.z),day=()=>C.dayCount?C.dayCount()|0:0,hour=()=>C.cityHour?C.cityHour():12,save=()=>safe(()=>C.cityWorldCommit&&C.cityWorldCommit()),ok=m=>!!m&&!m.dead&&!m._gone&&!(m.ko>0),say=(m,t,s)=>!!(ok(m)&&F.speak(m,t,s||3)),pick=L_=>L_[(N++)%L_.length],unseen=q=>!C.leave||!C.leave.unseen||C.leave.unseen({x:q.x,y:max(0,F.height(q.x,q.z))+1.3,z:q.z});let N=0;
   const B=()=>{const b=Q.book();return b.rise||(b.rise={d:{},k:-9,day:-1});},row=i=>B().d[i]||(B().d[i]={r:-9,t:-9,on:0}),opp=i=>"opp:"+i,liked=i=>F.state.liked(i),wire=A.wire,heard=A.heard;
   const R=F.rising={now:null,theft:null};
+  // (the White House is no lot of a town: those who come for it stand before its gate. frontier/seats.js has the other sixteen)
+  const gate0=()=>{const s=C.presidency&&C.presidency.site?C.presidency.site():null;return s&&s.gate?{i:0,x:s.gate.x,z:s.gate.z,ry:s.gate.z>s.cz?0:Math.PI}:null;};
+  // the nearest of those who are here: the house may be a friend's, and his eyes are as good as yours
+  const eye=i=>{const s=seat(i);let b=me(),d=b?D(b,s):1e9;if(C.netRemoteList)for(const r of safe(()=>C.netRemoteList([]),[])||[]){const q=r&&(r.pos||r);if(q&&Number.isFinite(q.x)&&D(q,s)<d){d=D(q,s);b=q;}}return b;};
   const armed=i=>A.guns(opp(i));
   // (the same person until he sits in the house himself)
   const leader=i=>{const r=row(i),n=r.n||0,f=H(i,n,0xf31)<.4?"f":"m",rng=C.seedStream?C.seedStream("opposition:"+i+":"+n):()=>H(i,n,0xf32);return r.who||(r.who=[C.cityMintName?safe(()=>C.cityMintName(rng,f),"")||"Ines Vale":"Ines Vale",f]);};
-  const town=i=>(F.towns||[]).find(t=>t.id===i),seat=i=>F.seats[i],troops=i=>{const m=C.polwar&&C.polwar.militaryOf?C.polwar.militaryOf(Q.id(i)):null;return m?max(0,m.soldiers||0)*(m.readiness==null?.5:m.readiness):30;};
+  const town=i=>i?(F.towns||[]).find(t=>t.id===i):{mayor:C.takeover&&C.takeover.ruler?C.takeover.ruler(0):null},seat=i=>i?F.seats[i]:gate0(),troops=i=>{const m=C.polwar&&C.polwar.militaryOf?C.polwar.militaryOf(Q.id(i)):null;return m?max(0,m.soldiers||0)*(m.readiness==null?.5:m.readiness):30;};
 
   // ---------------------------------------------------------------- it is theirs
-  const kind=w=>w==="kites"||w==="army"||w==="bureau"?w:/^net:/.test(w)?"net":"opp";
+  const kind=w=>w==="kites"||w==="army"||w==="bureau"?w:/^net:/.test(w)?"net":/^back:/.test(w)?"back":"opp",from=w=>+w.slice(5);
   function seize(i,who,o){
-    if(!i)return false;const k=kind(who),r=Q.row(i),was=(F.mayors&&F.mayors[i]||["Nobody"])[0],over=r.over,you_=Q.yours(i)&&over==null,TK=C.takeover,W_=C.cityWorldEnsure&&C.cityWorldEnsure(),took=you_&&W_&&W_.takeover&&W_.takeover.c[i]&&W_.takeover.c[i].took||null;
+    const k=kind(who),EX=C.exile,to_=o&&o.to;if(!i){if(EX&&(k==="army"||k==="back"))return EX.took(who,o);if(k==="net"&&C.takeover)return!!C.takeover.claim(0,who,{force:true,name:o&&o.name}).ok;const Z=C.presidency;if(Z&&Z.oust)safe(()=>Z.oust({how:"street",why:"men with rifles at the gate"}));return true;}
+    // whom they came for: you, a friend, or the one who sat there before
+    if(to_&&C.takeover){const q=C.takeover.claim(i,to_,{force:true,name:/^net:/.test(to_)?to_.slice(4):null});if(q.ok)return true;}if((k==="army"||k==="back")&&EX&&EX.alive(i)&&EX.back(i,k==="army"?"army":String(from(who)))){save();return true;}if(k==="back"){EX&&EX.lost(i,who);return false;}
+    const r=Q.row(i),was=(F.mayors&&F.mayors[i]||["Nobody"])[0],over=r.over,you_=Q.yours(i)&&over==null,TK=C.takeover,old_=(F.mayors&&F.mayors[i]||["Nobody","m"]).slice(),G_=C.generals,loy=G_?safe(()=>G_.loyal(i),50):50,s0=C.polity&&C.polity.get(F.townId(i)),sid0=s0&&s0.office&&s0.office.holder||null,m0=(town(i)||{}).mayor,dead0=!!(m0&&m0.dead&&m0.name===old_[0]||r.slain&&r.slain.old&&r.slain.old[0]===old_[0]);
     if(k==="net"&&TK){const q=TK.claim(i,who,{force:true,name:o&&o.name});return!!q.ok;}
     const mint=(key,g_)=>{const rng=C.seedStream?C.seedStream(key+":"+i+":"+day()):()=>.5;return[C.cityMintName?safe(()=>C.cityMintName(rng,g_),"")||"Adar Senn":"Adar Senn",g_];};
-    // the soldiers bring back the one they liked, if he is alive; or else their captain stays where he sits
-    const back=k==="army"&&took&&/fled|gave/.test(took.why)?took.old:null,n=back?back.slice():k==="opp"?leader(i).slice():mint(k==="kites"?"emir":k,k==="bureau"&&H(i,day(),0xf46)<.4?"f":"m");
+    // (nobody to bring back: then the general stays where he sits. He has been to that desk often enough, on the other side of it)
+    const top=k==="army"&&G_?G_.of(i):null,n=top?[top.name,top.g]:k==="opp"?leader(i).slice():mint(k==="kites"?"emir":k,k==="bureau"&&H(i,day(),0xf46)<.4?"f":"m");
     if(over!=null&&Q.free)safe(()=>Q.free(i));r.gov=n;if(F.mayors)F.mayors[i]=n;if(r.slain)r.slain.next=null;const t=town(i);if(t&&t.mayor)t.mayor._stale=true;if(you_&&F.chair&&F.chair.lose)safe(()=>F.chair.lose(i,k==="opp"?"rose":"coup"));else if(C.officials&&C.officials.reseat)safe(()=>C.officials.reseat(F.townId(i)));
-    const f=k==="kites"||k==="army"&&!back?"junta":k==="army"?F.state.form(i):k==="opp"&&liked(i)<25&&H(i,day(),0xf33)<.4?"commune":"republic";
-    const text={kites:"The Kites hold "+short(i)+". "+n[0]+" speaks from the balcony of the house.",opp:n[0]+" and armed citizens have taken the house in "+short(i)+". "+was+" is gone.",army:back?"The army has put "+n[0]+" back into the house in "+short(i)+".":"The army has taken the house in "+short(i)+". Captain "+n[0]+" speaks for the country.",bureau:"A new government in "+short(i)+". "+n[0]+" thanks Juniper for its patience."}[k];
+    const f0_=F.state.form(i),f=k==="kites"||k==="army"?"junta":k==="opp"&&liked(i)<25&&H(i,day(),0xf33)<.4?"commune":"republic";
+    const text={kites:"The Kites hold "+short(i)+". "+n[0]+" speaks from the balcony of the house.",opp:n[0]+" and armed citizens have taken the house in "+short(i)+". "+was+" is gone.",army:"The army has taken the house in "+short(i)+". General "+n[0]+" speaks for the country.",bureau:"A new government in "+short(i)+". "+n[0]+" thanks Juniper for its patience."}[k];
     if(F.state.form(i)!==f)F.state.seize(i,f,text);else wire(text);
-    const p=C.polity&&C.polity.get?C.polity.get(Q.id(i)):null;if(p)p.approval={kites:24,army:back?58:38,bureau:34}[k]||62;Q.worn(i,"base",k==="army"?.1:.35);
+    const p=C.polity&&C.polity.get?C.polity.get(Q.id(i)):null;if(p)p.approval={kites:24,army:38,bureau:34}[k]||62;Q.worn(i,"base",k==="army"?.1:.35);
     if(k==="kites"){r.kites=day();for(let q=0;q<Q.N;q++)if(q!==i&&Q.head(q)===q)Q.sour(q,i,-22);const s=A.has("kites");A.give(i,{rifles:round(s.rifles*.4),ammo:round(s.ammo*.4),rockets:round(s.rockets*.4)});spent_("kites",.6);}
     else if(k==="bureau"){Q.sour(i,0,45);for(let q=1;q<Q.N;q++)if(q!==i&&Q.head(q)===q&&F.state.decree(q))Q.sour(q,0,-6);r.bureau=day();}
     else if(k==="opp"){spent_(who,.55);const q=row(i);q.who=null;q.n=(q.n||0)+1;if(o&&o.by==="player"&&F.favor)F.favor(i,30,"He was at the gate with us that evening.","rose"+day());}
+    if(top&&G_.row){const w=G_.row(i);w.k++;w.n=null;w.m=6;w.w=null;}if(EX&&!you_)safe(()=>EX.put(i,dead0?"dead":H(i,day(),0xf47)<.35?"held":"fled",{n:old_,sid:/^net:/.test(sid0||"")?null:sid0,you:/^net:/.test(sid0||"")?sid0:null,by:who,f:f0_,l:k==="army"?20:loy}));
     heard("in",i,{kites:"There is one of their trucks before the bakery. We are open. We were told to be open.",opp:"I was there. I had never held one before. I still have it, do not tell them.",army:"Lorries at five in the morning, and then the radio played a march. We know the march.",bureau:"They had no badges, and very good boots. The new one speaks well. Somebody taught him."}[k],9);Q.flags();save();return true;}
   const spent_=(who,k)=>{const s=A.has(who);A.take(who,{rifles:s.rifles*k,ammo:s.ammo*k,rockets:s.rockets*k});};
-  function failed(i,who){if(kind(who)==="opp"||who==="kites")spent_(who,.7);const p=C.polity&&C.polity.get?C.polity.get(Q.id(i)):null;if(p)p.approval=max(0,(p.approval==null?50:p.approval)-4);const k=kind(who);wire({kites:"The Kites came for "+short(i)+" and were driven back at the gate of the house.",army:"Part of the army came for the house in "+short(i)+". It was driven back at the gate.",bureau:"Armed men without a badge attacked the house in "+short(i)+". Their rifles were made in Juniper."}[k]||"Shooting before the house in "+short(i)+". Those who came with rifles are dead or have run.");if(k==="bureau"){Q.sour(i,0,-50);for(let q=1;q<Q.N;q++)if(q!==i&&Q.head(q)===q)Q.sour(q,0,-7);}if(k==="army")Q.worn(i,"base",.3);
+  function failed(i,who){if(C.exile&&(kind(who)==="back"||kind(who)==="army")){C.exile.lost(i,who);if(kind(who)==="army")Q.worn(i,"base",.3);save();return;}if(kind(who)==="opp"||who==="kites")spent_(who,.7);const p=C.polity&&C.polity.get?C.polity.get(Q.id(i)):null;if(p)p.approval=max(0,(p.approval==null?50:p.approval)-4);const k=kind(who);wire({kites:"The Kites came for "+short(i)+" and were driven back at the gate of the house.",bureau:"Armed men without a badge attacked the house in "+short(i)+". Their rifles were made in Juniper."}[k]||"Shooting before the house in "+short(i)+". Those who came with rifles are dead or have run.");if(k==="bureau"){Q.sour(i,0,-50);for(let q=1;q<Q.N;q++)if(q!==i&&Q.head(q)===q)Q.sour(q,0,-7);}
     heard("no",i,k==="kites"?"They came with trucks. The trucks are still there. They burn very long.":k==="opp"?"My neighbour went. His door has stood open since.":"There was shooting at the house. In the morning they washed the steps.",8);save();}
   // where nobody looks it is a matter of numbers
   function reckon(i,who,o){
-    const k=kind(who),men=o&&o.men||0,s=troops(i)*(k==="kites"?1.5:k==="opp"?.5+liked(i)/70:1)*(1+Q.size(i,"house")*.12);
+    const k=kind(who),men=o&&o.men||0,G_=C.generals,s=troops(i)*(k==="kites"?1.5:k==="opp"?.5+liked(i)/70:1)*(1+Q.size(i,"house")*.12);
     // the soldiers in the barracks do not fight each other: what counts is who pays them and how he is liked
     const m=C.polwar&&C.polwar.militaryOf?C.polwar.militaryOf(Q.id(i)):null,ready=m&&m.readiness!=null?m.readiness:.5,n=k==="opp"||k==="kites"?A.guns(who)+men:men||24;
-    const p=k==="army"?max(.15,min(.9,.45+(50-liked(i))/110+(.5-ready)*.5)):k==="bureau"||k==="net"?max(.12,min(.88,n*2.4/(n*2.4+s*(.4+liked(i)/90)))):max(.12,min(.86,n/(n+s*2)));if(H(i,day(),0xf34)<p)seize(i,who,o);else failed(i,who);}
+    const pw=q=>C.terms?C.terms.land.power(Q.id(q)):50,p=k==="army"?max(.15,min(.92,.45+(50-liked(i))/110+(.5-ready)*.5+(o&&o.to&&G_&&G_.ours(i,o.to)?.22:0)-(G_&&G_.lame(i)?.22:0))):k==="back"?max(.1,min(.82,pw(from(who))/(pw(from(who))+pw(i))*1.15)):k==="bureau"||k==="net"?max(.12,min(.88,n*2.4/(n*2.4+s*(.4+liked(i)/90)))):max(.12,min(.86,n/(n+s*2)));if(H(i,day(),0xf34)<p)seize(i,who,o);else failed(i,who);}
 
   // ================================================================ before the house, with you there
-  const spot=(i,x,z)=>{const s=seat(i),c=round(cos(s.ry)),n=round(sin(s.ry));return{x:s.x+x*c+z*n,z:s.z-x*n+z*c,face:s.ry+Math.PI};},guards=i=>F.rulerDead.guards?F.rulerDead.guards(i).filter(ok):[];
+  const spot=(i,x,z)=>{const s=seat(i),c=round(cos(s.ry)),n=round(sin(s.ry));return{x:s.x+x*c+z*n,z:s.z-x*n+z*c,face:s.ry+Math.PI};},guards=i=>i?F.rulerDead.guards?F.rulerDead.guards(i).filter(ok):[]:C.takeover&&C.takeover.guards?safe(()=>C.takeover.guards(0),[]).filter(ok):[];
   function one(i,q,k,gun){const m=safe(()=>C.cityPostNpc&&C.cityPostNpc(q.x,q.z,{src:"rising",kind:"civilian",archetype:["laborer","worker","student"][k%3],outfit:["work","hoodie","casual"][k%3],gender:H(i,k,0xf35)<.3?"f":"m",aggr:.95,armed:!!gun,weapon:gun||null,hp:100,wealth:.25,behavior:"defensive"}),null);if(!m)return null;F.part(m);m.organization=opp(i);m._rise=1;m.baseSpeed=2.1+H(i,k,0xf36)*.7;if(gun){m.ammo=240;if(C.syncActorWeapon)safe(()=>C.syncActorWeapon(m));}return m;}
-  const WHEELS={kites:1,army:1,bureau:1,net:1},trucks=S=>S.kind==="kites"?phone?2:3:min(phone?2:4,max(2,round((S.o.men||12)/4)));
+  const WHEELS={kites:1,army:1,bureau:1,net:1,back:1},trucks=S=>S.kind==="kites"?phone?2:3:min(phone?2:4,max(2,round((S.o.men||12)/4)));
   function rise(i,who,o){
-    o=o||{};if(!i||R.now||!seat(i))return false;const s=seat(i),d=D(s,me()),b=row(i),k_=kind(who);if(k_==="opp"){b.r=day();b.on=0;}if(d>340||F.taken.now){reckon(i,who,o);return true;}
+    o=o||{};if(R.now||!seat(i))return false;const s=seat(i),d=o.far?1e9:D(s,eye(i)),b=row(i),k_=kind(who);if(k_==="opp"){b.r=day();b.on=0;}if(d>340||F.taken.now){reckon(i,who,o);return true;}
     const cap=WHEELS[k_]?0:phone?9:18,g_=max(4,round((A.guns(who)+(o.men||0)*3)/5)),n=cap?max(cap,min(phone?20:42,g_)):0;R.now={i,who,kind:k_,o,st:"gather",t:0,n,cap,armed:min(n,g_),men:[],rigs:[],q:0,tick:0,did:{}};if(k_==="opp")wire("A crowd is walking to the house in "+short(i)+". Some of them carry rifles.");save();return true;}
   const DIRS=[0,.7,-.7,1.25,-1.25];
   function come(S){                                            // out of the side streets, two at a time, where he does not look
-    const i=S.i,p=me();
-    if(WHEELS[S.kind]){if(S.q>=trucks(S)||S.t<S.q*3.5)return;for(const a of DIRS){const s=seat(i),h=s.ry+a,q={x:s.x+sin(h)*(170+S.q*20),z:s.z+cos(h)*(170+S.q*20)};if(D(q,p)<70||!unseen(q)||C.npcMintSafe&&!C.npcMintSafe(q.x,q.z,50)||C.cityWaterAt&&C.cityWaterAt(q.x,q.z))continue;const r=V.rig(S.kind==="army"?i:S.who,q,h+Math.PI,{gun:S.kind==="kites"||S.kind==="army"&&S.q===0?1:0,men:4,k:S.q*4,color:S.kind==="bureau"?[0x1b1d20,0x2a2c30,0x23303c][S.q%3]:null});if(!r)continue;const to=spot(i,(S.q-1)*8,30);V.go(r.car,to,16);r.to=to;S.rigs.push(r);S.q++;return;}S.miss=(S.miss||0)+1;if(S.miss>90)S.q=9;return;}
+    const i=S.i,p=eye(i);
+    if(WHEELS[S.kind]){if(S.q>=trucks(S)||S.t<S.q*3.5)return;for(const a of DIRS){const s=seat(i),h=s.ry+a,q={x:s.x+sin(h)*(170+S.q*20),z:s.z+cos(h)*(170+S.q*20)};if(D(q,p)<70||!unseen(q)||C.npcMintSafe&&!C.npcMintSafe(q.x,q.z,50)||C.cityWaterAt&&C.cityWaterAt(q.x,q.z))continue;const r=V.rig(S.kind==="army"?i:S.kind==="back"?from(S.who):S.who,q,h+Math.PI,{gun:S.kind==="kites"||(S.kind==="army"||S.kind==="back")&&S.q===0?1:0,men:4,k:S.q*4,color:S.kind==="bureau"?[0x1b1d20,0x2a2c30,0x23303c][S.q%3]:null});if(!r)continue;const to=spot(i,(S.q-1)*8,30);V.go(r.car,to,16);r.to=to;S.rigs.push(r);S.q++;return;}S.miss=(S.miss||0)+1;if(S.miss>90)S.q=9;return;}
     if(S.men.length>=S.n||S.q>900||S.men.filter(ok).length>=S.cap)return;S.q++;                       // (so many at a time; where one falls the next one comes up the street)
     for(const a of DIRS){const k=S.men.length,s=seat(i),h=s.ry+a+H(k,S.q,0xf36)*.4,l=52+H(S.q,k,0xf37)*36,q={x:s.x+sin(h)*l,z:s.z+cos(h)*l};if(D(q,p)<22||!unseen(q)||C.npcMintSafe&&!C.npcMintSafe(q.x,q.z,20)||C.collide&&stuck(q))continue;const m=one(i,q,k,k<S.armed?A.gunOf(S.who,k)||"Rifle":null);if(!m)continue;const w=spot(i,(k%7-3)*2.1+(k/7|0)*.8,26+(k/7|0)*2.3);m._to=w;F.roadmen.walk(m,w.x,w.z);S.men.push(m);return;}}
   const V3=window.THREE?new window.THREE.Vector3():null,stuck=q=>{if(!V3)return false;V3.set(q.x,max(0,F.height(q.x,q.z)),q.z);const x=V3.x,z=V3.z;safe(()=>C.collide(V3,.45));return hypot(V3.x-x,V3.z-z)>.1;};
-  const WORDS={army:["Lay down your guns! This is the army!","We came for the desk. Nobody else has to die."],bureau:["Gate first. Then the doors.","Nobody goes out the back."],net:["That's the house. Go!","Take the gate!"]},CRY=["Out! Come out!","Look what we have now!","You had soldiers. Now we have rifles.","Ten years we asked. We have stopped asking."],KCRY=["The house is ours. Run or kneel.","Tell him we are at the door."];
+  const WORDS={army:["Lay down your guns! This is the army!","We came for the desk. Nobody else has to die."],bureau:["Gate first. Then the doors.","Nobody goes out the back."],back:["That is not your desk! Come out!","We only came for the one who sits there!"],net:["That's the house. Go!","Take the gate!"]},CRY=["Out! Come out!","Look what we have now!","You had soldiers. Now we have rifles.","Ten years we asked. We have stopped asking."],KCRY=["The house is ours. Run or kneel.","Tell him we are at the door."];
   // (who sits in a truck is where the truck is)
   const at=(S,m)=>{const r=V.sits(m)&&S.rigs.find(r=>r.crew.includes(m));return r?r.car.pos:m.pos;};
   const crowd=S=>S.men.concat(...S.rigs.map(r=>r.crew)).filter(ok),near1=V.near;
   function step(dt){
-    const S=R.now,i=S.i;S.t+=dt;const s=seat(i),C_=crowd(S),G=guards(i),him=(town(i)||{}).mayor,p=me(),near=D(p,s);
-    if(near>460){finish(S,null);return;}if(S.st==="gather"){come(S);for(const r of S.rigs)if(r.to&&!r.there&&D(r.car.pos,r.to)<11){r.there=1;V.halt(r.car);}
+    const S=R.now,i=S.i;S.t+=dt;const s=seat(i),C_=crowd(S),G=guards(i),him=(town(i)||{}).mayor,p=eye(i),near=D(p,s);
+    if(near>460){finish(S,null);return;}if(S.st==="gather"){come(S);for(const r of S.rigs)if(r.to&&!r.there){const d_=D(r.car.pos,r.to);if(d_<(r.bd==null?1e9:r.bd)-1.5){r.bd=d_;r.slow=0;}else r.slow=(r.slow||0)+dt;if(d_<11||r.slow>9&&d_<130){r.there=1;V.halt(r.car);if(d_>13)for(const m of V.live(r))if(m._role!=="gun"){V.out(r,m);(S.foot=S.foot||[]).push([m,r.to.x+(r.n=(r.n||0)+1)*1.3-2.6,r.to.z]);}}}if(S.foot)for(const [m,x,z] of S.foot)if(ok(m)&&!m.rage&&!V.sits(m)){const d_=hypot(m.pos.x-x,m.pos.z-z);if(d_>1.4){m.controlled=false;m.moveOrder={x,z,speed:3.5,stop:1.1,t:C.now};}}
+      /* (the road is shut, by a wreck or a tank: the last hundred metres on foot) */
       if((S.tick-=dt)<=0&&C_.length>3){S.tick=WHEELS[S.kind]?16:6;say(near1(C_,s)||C_[0],pick(S.who==="kites"?KCRY:WORDS[S.kind]||CRY),3);}
       const here=C_.filter(m=>D(at(S,m),s)<44).length;if(S.start==null)S.start=G.length;if(here>=max(3,(S.cap||5)*.6)||S.t>75&&here>2||here>1&&(G.length<S.start||S.men.some(m=>m.dead)||G.some(q=>q.rage&&C_.includes(q.rage)))){S.st="fight";S.t=0;}else if(S.t>120)finish(S,null);return;}
     // whoever has a rifle shoots at whoever guards him; if you rule here, that is you
-    const mine=Q.yours(i)&&Q.row(i).over==null,you_=mine&&!P().dead&&near<70?you():null,own=mine&&C.followerSquad&&near<90?safe(()=>C.followerSquad(70),[]).map(q=>q.ped).filter(p=>ok(p)&&p.weapon&&!p.restraint):[],foes=(you_?G.concat(you_):G).concat(own);
+    const hd=C.polity&&C.polity.get(i?F.townId(i):Q.id(0)),nh=hd&&hd.office&&/^net:/.test(hd.office.holder||"")&&C.netNation?C.netNation.idOf(hd.office.holder.slice(4)):null,friend=nh!=null&&C.netRemoteActor?safe(()=>C.netRemoteActor(nh),null):null,mine=Q.yours(i)&&Q.row(i).over==null&&!(S.o&&S.o.to==="player"),you_=mine&&!P().dead&&D(me(),s)<70?you():friend&&!friend.dead&&friend.pos&&D(friend.pos,s)<70?friend:null,own=mine&&C.followerSquad&&near<90?safe(()=>C.followerSquad(70),[]).map(q=>q.ped).filter(p=>ok(p)&&p.weapon&&!p.restraint):[],foes=(you_?G.concat(you_):G).concat(own);
     if(S.st==="fight"){
       if(!S.did.shot){S.did.shot=1;if(C.cityPanicRaise)safe(()=>C.cityPanicRaise(s.x,s.z,1.4));say(C_[0],S.kind!=="opp"?"Now!":"They are reaching for their guns! Shoot!",2.6);for(const r of S.rigs)for(const m of V.live(r))if(m._role!=="gun")V.out(r,m);for(const m of S.men)if(ok(m)&&!m.weapon){m.controlled=false;if(C.leave&&C.leave.go&&m!==S.men[0])safe(()=>C.leave.go(m,{tag:"rising"}));}}
       if((S.tick-=dt)<=0){S.tick=.7;const F_=C_.filter(m=>m.weapon);for(const m of F_)if(!V.sits(m)&&(!m.rage||m.rage.dead)){const f=near1(foes,m.pos,120);if(f)V.rage(m,f);}for(const q of G)if(!q.rage||q.rage.dead){const f=near1(F_,q.pos,120);if(f)V.rage(q,f);}}
@@ -97,7 +106,7 @@
       if(S.t>11||S.t>7&&him&&him.dead)finish(S,true);}}
   /* THE GATE IS THEIRS: up to six of them go in after him (city/takeover.js storm), the others stand before the house. The Kites shoot him, and
      so does a street that has had enough of him; everybody else lets him sign and walk away */
-  const DESK={kites:"It is done. Raise ours.",opp:"Tell them outside. It is over!",army:"Captain to barracks. The house is secure.",bureau:"It's done. Tell them they can send the new one.",net:"The house is ours."};
+  const DESK={kites:"It is done. Raise ours.",opp:"Tell them outside. It is over!",army:"The house is secure. Tell the General.",back:"It is empty. Bring the car round.",bureau:"It's done. Tell them they can send the new one.",net:"The house is ours."};
   function storms(S,F_){
     const L_=F_.filter(m=>!V.sits(m)),TK=C.takeover,men=L_.slice(0,phone?4:6);for(const m of L_)m.rage=null;S.walks=false;S.over=null;if(!men.length)return;
     if(TK&&TK.storm)S.walks=safe(()=>TK.storm(S.i,men,{kill:S.who==="kites"||S.kind==="opp"&&liked(S.i)<18,who:S.who,line:DESK[S.kind],done(how){S.over=how||"clear";}}),false);

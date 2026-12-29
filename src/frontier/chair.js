@@ -215,7 +215,7 @@
     if(C.running)C.running.done(seat(i),true);
   }
   function lose(i,why){
-    const t=T(i),mine=holds(seat(i)),m=mayor(i),ran=t.s==="called";t.s="lost";t.day=day();t.at=now();if(mine){const r=seat(i);r.office.holder=null;r.vacuum=null;if(C.officials&&C.officials.reseat)K.safe(()=>C.officials.reseat(F.townId(i)),0);if(m)m.job="Mayor of "+name(i);}
+    const t=T(i),mine=holds(seat(i)),m=mayor(i),ran=t.s==="called",X=C.exile,G=C.generals;/* thrown out, not voted out: he may come back (city/exile.js) */if(mine&&X&&/coup|rose|kites/.test(why||""))K.safe(()=>X.put(i,"fled",{you:"player",n:[C.cityPlayerName&&C.cityPlayerName()||"You",P()&&P().gender||"m"],by:why==="rose"?"opp":"army",l:G?G.loyal(i):50}),0);t.s="lost";t.day=day();t.at=now();if(mine){const r=seat(i);r.office.holder=null;r.vacuum=null;if(C.officials&&C.officials.reseat)K.safe(()=>C.officials.reseat(F.townId(i)),0);if(m)m.job="Mayor of "+name(i);}
     K.save();if(why==="away")post(m?m.name:name(i),mine?"They waited an hour for you. Then they gave me the chair back.":"They waited an hour. That counted too.");
     if(ran&&C.running)C.running.done(seat(i),false,why);
   }
