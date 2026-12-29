@@ -166,7 +166,8 @@
       for (const l of lots) if (Math.abs(x - l.cx) < (l.w || 20) / 2 + hw + 8 && Math.abs(z - l.cz) < ((l.d != null ? l.d : l.w) || 20) / 2 + hw + 8) return why ? "lot" : null;
       if (solid(x, z, hw + 2.5, 1.2)) return why ? "solid" : null;
       // what the driver sees it past, over the last hundred metres
-      for (let d = 12; d <= 96; d += 12) { const q = h.at(s + d * f), l2 = lat + (h.half * 0.45 - lat) * (d / 130); if (solid(q.x + p.nx * n * l2, q.z + p.nz * n * l2, 2.6, 6)) return why ? "sight" : null; }
+      // (a road sign too, on its two thin posts: a speed limit stood across half the motel's name)
+      for (let d = 10; d <= 100; d += 4) { const q = h.at(s + d * f), l2 = lat + (h.half * 0.45 - lat) * (d / 130); if (solid(q.x + p.nx * n * l2, q.z + p.nz * n * l2, 2.6, 3.9)) return why ? "sight" : null; }
       for (const q of placed) if (Math.hypot(q.x - x, q.z - z) < 150) return why ? "near" : null;
       const y = kind === "steel" ? Math.max(gy, roadY - 1.4) : Math.max(gy, lo);
       return { x: x, z: z, y: y, foot: gy, yaw: yaw, kind: kind, h: h, s: s, side: n, fx: Math.sin(yaw), fz: Math.cos(yaw), tx: -fx0, tz: -fz0 };
