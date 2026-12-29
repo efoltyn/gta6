@@ -18,7 +18,7 @@
    WITH FRIENDS IN THE ROOM they can be of the gang (the list of members has them; they are asked and accept or reject), and then the
    same chat is on their telephones, and what they write is in yours.
 
-     CBZ.gangChat = { post(from, text, choices, { secs, fn }), whisper(man, text), members(), rename(name), open(), say(text),
+     CBZ.gangChat = { friend: function (id) { return FR.has(id) || !!(THEIR && THEIR.id === id); }, post(from, text, choices, { secs, fn }), whisper(man, text), members(), rename(name), open(), say(text),
                       list(), size(), name(), unread(), read(), ask(), save(), restore(L) }
         from: "me", a person, or a name.  choices: [{ id, label, fn }]
    LOAD: after city/playergang.js, city/phone.js; before or after city/crewjobs.js.

@@ -1508,7 +1508,7 @@
       source: "zillow",
       name: displayName,
       address: cleanAddr || displayName,
-      subtitle: displaySub,
+      subtitle: (CBZ.netLand && CBZ.netLand.of(lot) ? CBZ.netLand.of(lot).n + "'s · " : "") + displaySub,
       badge: badge,
       category: isLand ? "land" : rec.category === "residence" ? "homes" : "biz",
       photo: badge === "LAND" ? zlPhotos.photoFallback : null,

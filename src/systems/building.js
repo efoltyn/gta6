@@ -842,7 +842,7 @@
   B.serialize = function () {
     const pieces = [];
     CBZ.pieces.forEach(function (p) {
-      if (!p.alive || !p.gridPos || pieceIdToOccKey.get(p.id) == null) return; // only building-placed pieces
+      if (!p.alive || !p.gridPos || p.ownerId === "net" || pieceIdToOccKey.get(p.id) == null) return; // only building-placed pieces, and not another player's (net/netland.js: he keeps his own)
       const rec = { kind: p.kind, gx: p.gridPos.gx, gy: p.gridPos.gy, gz: p.gridPos.gz, rot: p.rot, hp: p.hp, ownerId: p.ownerId };
       if (p.grid) { rec.grid = { id: p.grid.id, ox: p.grid.ox, oz: p.grid.oz, oy: p.grid.oy }; rec.y = p.pos.y; }
       // generic optional passthrough (baseclaim doors/containers, kit gates/stash)

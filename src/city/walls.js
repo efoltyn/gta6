@@ -387,7 +387,7 @@
     const at = { x: x, y: y, z: z, dx: (piece.pos.x - x) || 0.01, dz: (piece.pos.z - z) || 0.01, v: 8 };
     // boards, sheets and railings go as a sail goes; masonry gives where it is opened
     if (light && far < 2.6 * Math.cbrt(W) * (d.wall.mat === "logs" || d.wall.mat === "railing" ? 0.6 : 1)) return kill(piece, at);
-    if (H.breach) { if (piece._holed || H.r > 0.88 || h < 1.8 || D.open || !D.skin) return kill(piece, at); open(piece, [along, ly, H.r]); piece.hp = Math.min(piece.hp, piece.maxHp * 0.45); return true; }
+    if (H.breach) { if (piece._holed || H.r > 0.88 || h < 1.8 || D.open || !D.skin) return kill(piece, at); CBZ.walls.open(piece, [along, ly, H.r]); piece.hp = Math.min(piece.hp, piece.maxHp * 0.45); return true; }
     const f = clamp(H.Rb / eq, 0, 1), dmg = piece.maxHp * 0.5 * f * f; if (dmg > 1) CBZ.structDamage.hit(piece.id, dmg / Math.max(0.01, CBZ.structDamage.share ? CBZ.structDamage.share(piece, "explosive") : 1), "explosive", at);
     return true;
   }

@@ -241,12 +241,12 @@
   let _spHydrated = null, _wrapped = false;
   function spLedger() { return (g && g.cityWorld && typeof g.cityWorld === "object") ? g.cityWorld : null; }
   function stamp() {
-    if (CBZ.net && CBZ.net.active) return;
     const led = spLedger(); if (!led || _spHydrated !== led) return;
     const out = {};
     for (const id in saved) {
       const r = saved[id];
       const plot = plots.get(id);
+      if (!plot && r.data && r.data.net) { if (r.data.by) out[id] = { name: null, cleared: !!r.cleared, data: { by: r.data.by } }; continue; }     // (another player's land is in his own book; what was put by for the visit is in this one: net/netland.js)
       if (plot) { r.name = plot.name; r.cleared = !!plot.cleared; }
       // only keep what carries information: an unowned lot with nothing on it is forgotten
       if (!plot && !r.cleared && (!r.data || !Object.keys(r.data).length)) continue;

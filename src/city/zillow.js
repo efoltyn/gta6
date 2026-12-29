@@ -701,7 +701,8 @@
 
   // ---- RENT OUT (NPC tenants in property YOU own) ---------------------------
   function tenants() { return (g.cityTenants = g.cityTenants || {}); }
-  function isOwned(rec) { const h = homeObj(rec); return h ? !!h.owned : !!ownedSet()[rec.id]; }
+  // (a house built on a lot has the lot's deed, no word of its own: city/homes.js)
+  function isOwned(rec) { const h = rec._built ? null : homeObj(rec); return h ? !!h.owned : !!ownedSet()[rec.id]; }
   function isHome(rec) { return !!(g.cityHome && g.cityHome.lot === rec.lot); }
 
   function effOwnerId(rec) {
@@ -712,8 +713,10 @@
     }
     return rec.ownerId;
   }
-  function canBuy(rec) { return !!rec && !rec.isPublic && rec.marketable !== false && !rec.hotel && !isOwned(rec); }         // (whoever rents it may buy it; a hotel only lets its rooms)
-  function canRent(rec) { return !!rec && rec.legal && rec.marketable !== false && rec.category === "residence" && !!homeObj(rec) && !isOwned(rec) && !isRenting(rec); }
+  // another player of the room has it (net/netland.js): { n: his name }
+  function taken(rec) { return CBZ.netLand && rec ? CBZ.netLand.of(rec.lot) : null; }
+  function canBuy(rec) { return !!rec && !taken(rec) && !rec.isPublic && rec.marketable !== false && !rec.hotel && !isOwned(rec); }         // (whoever rents it may buy it; a hotel only lets its rooms)
+  function canRent(rec) { return !!rec && !taken(rec) && rec.legal && rec.marketable !== false && rec.category === "residence" && !!homeObj(rec) && !isOwned(rec) && !isRenting(rec); }
   function canFinance(rec) { return canBuy(rec) && rec.legal && buyPriceOf(rec) >= 8000; }
   // A side-effect-FREE financing quote for a listing — what the realtor (and the
   // listing panel) preview before you commit. 20% down from FIN(); the rest
@@ -760,7 +763,7 @@
   // (they hand it to a trusted ally). Otherwise it stays SEIZE-locked: ranked for
   // the empire board, but yours only by force in the world, not at a desk.
   function canSeize(rec) {
-    if (rec.legal || rec.isPublic || isOwned(rec)) return false;
+    if (rec.legal || rec.isPublic || isOwned(rec) || taken(rec)) return false;
     if (controlClass(rec) === "mine") return true;           // your gang runs this district
     const gid = holdingGangId(rec);
     if (gid && CBZ.cityGangStanding && CBZ.cityGangStanding(gid) >= SEIZE_STANDING) return true;
@@ -925,6 +928,7 @@
     const r = reg(); if (!r) return;
     const rec = r.byId[id]; if (!rec) return;
     if (rec.isPublic) { flash(rec.name + " belongs to the public. It is not for sale."); if (CBZ.sfx) CBZ.sfx("empty"); return; }
+    { const o = taken(rec); if (o) { flash(rec.name + " is " + o.n + "'s.", "bad"); if (CBZ.sfx) CBZ.sfx("empty"); return; } }
     if (!rec.legal) {
       if (canSeize(rec)) return seize(id);
       // Direct buy (Zillow phone app / cash buyout): allow buying out illegal
@@ -1122,10 +1126,11 @@
     delete mortgages()[rec.id];
     delete tenants()[rec.id];
     rec.ownerId = rec.initialOwnerId; rec.boughtAt = 0;
-    if (rec.lot.building && rec.lot.building.home) {
+    const sold = homeObj(rec);
+    if (sold) {
       // selling the penthouse sells its AIRPOWER with it (chopper + any hangar jet)
-      if (isPenthouseHome(rec.lot.building.home)) { g.cityOwnsPenthouse = false; g.cityOwnsHeli = false; g.cityOwnsHangar = false; }
-      rec.lot.building.home.owned = false;
+      if (isPenthouseHome(sold)) { g.cityOwnsPenthouse = false; g.cityOwnsHeli = false; g.cityOwnsHangar = false; }
+      sold.owned = false;
     }
     if (isHome(rec)) { g.cityHome = null; g.citySpawnPoint = null; CBZ.city.note("Sale closed on your place, you\u2019re off the books until you buy again.", 2.6, { from: "Zillow" }); }
     const plTxt = pl ? " (" + (pl >= 0 ? "+" : "") + money(pl) + " flip)" : "";

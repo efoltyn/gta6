@@ -339,12 +339,18 @@
     if (q.p >= 1) finish(e, true);
   }
 
+  // whose keys fit
+  function keys(e) { if (!e.b) return; if (e.b.home) e.b.home.owned = !!e.mine; for (const dr of e.b.doors || []) { dr._ownerLock = !!e.mine; dr._ownerLot = e.mine ? e.lot : null; } }
+  // the lot is sold or bought with what stands on it
+  P.onChange(function (c) { if (!c || !c.plot || !/^(buy|sell|load)$/.test(c.type)) return; for (const e of E.values()) if (e.land === c.plot.lot) { e.mine = c.type !== "sell"; if (!e.mine && e.men && e.men.length) dismiss(e); if (e.q.p >= 1) keys(e); } });
   // ---- it stands
   function finish(e, fresh) {
     closeSite(e); if (e.job && e.job.state === "parked") { C.streamOwnUnpark(e.job); rooms(e, false); }
     const R = rootOf(); if (R) (R.userData.shells || (R.userData.shells = [])).push(e.b);
     e.q.p = 1; e.lot.building = e.b; const S = C.structure; if (S && S.extraLots && S.extraLots.indexOf(e.lot) < 0) S.extraLots.push(e.lot); C.markCollidersDirty && C.markCollidersDirty();
-    if (e.mine) for (const dr of e.b.doors || []) { dr._ownerLock = true; dr._ownerLot = e.lot; }
+    keys(e);
+    // (another player's: shut to you, unless you break it down or run with him)
+    if (!e.mine) for (const dr of e.b.doors || []) if (dr && !dr.inner) { const was = dr._playerLock; dr._playerLock = (d) => !(d || dr)._kicked && (C.netLand && C.netLand.held.has(lotId(e.land)) ? C.netLand.shut(e.land) : !!(was && was(d))); }
     mark(e.land);
     if (fresh && e.mine) { note("Your " + e.S.name.toLowerCase() + " is finished.", 4); if (C.phoneNotify) safe(() => C.phoneNotify({ app: "zillow", from: "The builders", text: H.line(e.q) + ". Finished. The door is open to you.", priority: 1 })); P.save(); }
     if (C.cityHomeRetry && !g.cityHome) safe(() => C.cityHomeRetry());
@@ -371,8 +377,8 @@
   H.worth = function (lot) {
     const t = performance.now(), had = lot._worth; if (had && t - had.t < 900) return had.n;
     let n = 0; for (const q of H.of(lot)) n += (q.c || 0) * 0.85 * (q.p >= 1 ? 1 : 0.3 + 0.5 * q.p);
-    const K = C.compoundKit, pl = K && K.piecesOn && P.ofLot ? P.ofLot(lot) : null;
-    if (pl) for (const p of safe(() => K.piecesOn(pl), []) || []) { const d = p.defRef || (C.building && C.building.defFor(p.kind, p.grid)); if (d && d.price) n += d.price * 0.6; }
+    // (whoever asks: the walls are in the price he pays as they are in the price he gets)
+    const id = lotId(lot); if (C.pieces) C.pieces.forEach((p) => { if (!p.alive || !p.grid || p.grid.id !== id) return; const d = p.defRef || (C.building && C.building.defFor(p.kind, p.grid)); if (d && d.price) n += d.price * 0.6; });
     n = Math.round(n); lot._worth = { t, n }; return n;
   };
   const cross = (a, b) => a.minX < b.maxX && a.maxX > b.minX && a.minZ < b.maxZ && a.maxZ > b.minZ;
@@ -408,6 +414,9 @@
     rowsOf(plot.lot).push(q); P.save(); C.cityHudDirty && C.cityHudDirty(); stand(plot.lot, q, true); if (H.onOrder) H.onOrder(plot, q);
     return { ok: true, msg: "The builders are on their way. " + H.line(q) + ".", q };
   };
+  H.lotOf = (id) => lotOfId(id);
+  // another player's crew, or a bomb he saw go off: his house comes down here too (net/netland.js). false: it is not standing here
+  H.fall = function (id) { const e = E.get(id); if (!e) return false; if (e.ruin || e.lot.demolished) return true; if (e.rise || !e.b) return false; const S = C.structure; return !!safe(() => S.forceCollapse(e.lot, { by: "contractor", controlled: true })); };
   function strike(lot, id) { const R = rowsOf(lot), i = R.findIndex((q) => q.id === id); if (i >= 0) R.splice(i, 1); P.save(); }
   // the builders are called off, or it is taken down: with charges once it stands (city/plots.js has the crew)
   H.raze = function (plot, id) {
@@ -488,7 +497,7 @@
       if (e.ruin) { e.ruin -= dt; if (e.ruin <= 0) { safe(() => C.cityDemolition && C.cityDemolition.forget && C.cityDemolition.forget(e.lot)); gone(e); } continue; }
       if (e.rise) { tickSite(e, dt); continue; }
       if (e.lot.demolished) {                                    // it has come down
-        e.ruin = 75; e.lot._plotHold = true; strike(e.land, e.q.id); if (H.onRaze) H.onRaze(null, e.q.id); mark(e.land);
+        e.ruin = 75; e.lot._plotHold = true; strike(e.land, e.q.id); if (H.onRaze) H.onRaze(null, e.q.id, e.land); mark(e.land);
         if (e.mine) note("Your " + e.S.name.toLowerCase() + " is down. The ground is free when the rubble is gone.", 4);
       } else if (g.cityHome && g.cityHome.lot === e.lot) e.q.h = 1; else if (e.q.h) delete e.q.h;
     }
