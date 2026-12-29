@@ -159,7 +159,7 @@ void cbzSmokeIn( inout vec4 c, vec3 v, float em ) {
 #if defined( USE_FOG ) || defined( CBZ_SMK )
 `+GLSL+`#endif
 `,SC.fog_fragment+=`
-#if defined( USE_FOG ) || defined( CBZ_SMK )
+#if ( defined( USE_FOG ) || defined( CBZ_SMK ) ) && ! defined( CBZ_SMK_LAST )
   #if defined( LAMBERT ) || defined( PHONG ) || defined( STANDARD ) || defined( TOON )
   cbzSmokeIn( gl_FragColor, cbzFogV, smoothstep( 0.2, 1.0, max( totalEmissiveRadiance.r, max( totalEmissiveRadiance.g, totalEmissiveRadiance.b ) ) ) );
   #else

@@ -48,7 +48,8 @@ ${L.LAY}}`+(F.farRoadsGLSL||""),RANGE=F.rangeField&&C.rangeLand?C.rangeLand({nam
 uniform vec3 uShift;
 `+sh.vertexShader.replace("#include <fog_vertex>",`#include <fog_vertex>
 { float eyeY=-dot(viewMatrix[1].xyz,viewMatrix[3].xyz); vec3 aw=cameraPosition-uShift+mvPosition.xyz*mat3(viewMatrix);
-  float ah=eyeY<-0.4?-999.0:dot(mvPosition.xyz,viewMatrix[1].xyz)+eyeY; vHighAir=vec2(mix(ah,min(ah,8.0),smoothstep(${BELT-300}.0,${BELT}.0,${axisGL("aw")})),length(mvPosition.xyz)); }`),land2&&(sh.uniforms.uLim=LIM),sh.uniforms.uSeen=SEEN,sh.uniforms.uLowAir=LOW_AIR;const dith=seen&&C.SIGHT_DITHER_GLSL;sh.fragmentShader=`varying vec2 vHighAir;
+  float ah=eyeY<-0.4?-999.0:dot(mvPosition.xyz,viewMatrix[1].xyz)+eyeY; vHighAir=vec2(mix(ah,min(ah,8.0),smoothstep(${BELT-300}.0,${BELT}.0,${axisGL("aw")})),length(mvPosition.xyz)); }`),land2&&(sh.uniforms.uLim=LIM),sh.uniforms.uSeen=SEEN,sh.uniforms.uLowAir=LOW_AIR;const dith=seen&&C.SIGHT_DITHER_GLSL,smk=!!C.smokeAirGLSL;sh.fragmentShader=(smk?`#define CBZ_SMK_LAST 1
+`:"")+`varying vec2 vHighAir;
 uniform vec3 uCbzHazeCol;
 uniform vec2 uLowAir;
 `+(land2?`uniform float uLim;
@@ -67,6 +68,9 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,highOwn,highAir*${CLEAR});`+(land2?`
 ${C.sandLook?`if(cbzDry>0.002){ vec4 dryAir=cbzAirMix(vHighAir.y,cbzDry); gl_FragColor.rgb=mix(mix(highOwn,${FOGC()},dryAir.y),gl_FragColor.rgb,dryAir.x); }`:""}
 float offBelt=smoothstep(${BELT-300}.0,${BELT}.0,${axisGL("vLandW")});
 gl_FragColor.rgb=mix(gl_FragColor.rgb,${FOGC()},smoothstep(uLim-450.0,uLim-50.0,vHighAir.y)*mix(1.0-smoothstep(45.0,62.0,vLandW.y),1.0,offBelt)*offBelt);
+#endif`:"")+(smk?`
+#if defined( USE_FOG ) || defined( CBZ_SMK )
+cbzSmokeIn( gl_FragColor, cbzFogV, 0.0 );
 #endif`:""))}own&&own(sh)},m.customProgramCacheKey=()=>key,m),F.valleyHaze=m=>{const was=m.onBeforeCompile,key=m.customProgramCacheKey;return m.onBeforeCompile=function(sh,r){was&&was.call(this,sh,r),!(sh.vertexShader.indexOf("#include <project_vertex>")<0||sh.fragmentShader.indexOf("#include <fog_fragment>")<0)&&(sh.uniforms.uLim=LIM,sh.vertexShader=`varying float vValley;
 `+sh.vertexShader.replace("#include <project_vertex>",`#include <project_vertex>
 vValley=length(mvPosition.xyz);`),sh.fragmentShader=`varying float vValley;
