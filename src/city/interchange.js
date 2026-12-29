@@ -759,9 +759,10 @@
 
     // ---- structure -------------------------------------------------------------
     const colliders = [];
-    function oc(cx, cz, hw, hd, yaw, y0, y1) {
-      colliders.push(CBZ.orientedCollider ? CBZ.orientedCollider(cx, cz, hw, hd, yaw, y0, y1)
-        : { minX: cx - Math.max(hw, hd), maxX: cx + Math.max(hw, hd), minZ: cz - Math.max(hw, hd), maxZ: cz + Math.max(hw, hd), y0: y0, y1: y1 });
+    function oc(cx, cz, hw, hd, yaw, y0, y1, give) {
+      const c = CBZ.orientedCollider ? CBZ.orientedCollider(cx, cz, hw, hd, yaw, y0, y1)
+        : { minX: cx - Math.max(hw, hd), maxX: cx + Math.max(hw, hd), minZ: cz - Math.max(hw, hd), maxZ: cz + Math.max(hw, hd), y0: y0, y1: y1 };
+      if (give && CBZ.standing) CBZ.standing.mark(c, give); colliders.push(c);
     }
     const PAR_H = 1.07;
     function quadF(c, a, b, cc, d, color) { c.furn.quad(a, b, cc, d, color); }
@@ -791,7 +792,7 @@
         const yaw = Math.atan2(B0[0] - A0[0], B0[2] - A0[2]);
         const top = Math.max(a.y, b.y) + PAR_H;
         const bot = bridge ? Math.min(a.y, b.y) - 0.3 : -1.5;
-        oc(mx, mz, 0.24, len / 2 + 0.05, yaw, bot, top);
+        oc(mx, mz, 0.24, len / 2 + 0.05, yaw, bot, top, { mat: "barrier", h: PAR_H });
       }
       if (bridge) {
         // slab soffit + box girder (trapezoid)
@@ -991,9 +992,10 @@
       GIRDER = col(0x9c9a92), CAP = col(0xe0ddd2), EARTH = col(0x6d6a5c);
     const deck = new K.Acc(true), paint = new K.Acc(false), furn = new K.Acc(false);
     const colliders = [];
-    function oc(cx, cz, chw, chd, yaw, y0, y1) {
-      colliders.push(CBZ.orientedCollider ? CBZ.orientedCollider(cx, cz, chw, chd, yaw, y0, y1)
-        : { minX: cx - Math.max(chw, chd), maxX: cx + Math.max(chw, chd), minZ: cz - Math.max(chw, chd), maxZ: cz + Math.max(chw, chd), y0: y0, y1: y1 });
+    function oc(cx, cz, chw, chd, yaw, y0, y1, give) {
+      const c = CBZ.orientedCollider ? CBZ.orientedCollider(cx, cz, chw, chd, yaw, y0, y1)
+        : { minX: cx - Math.max(chw, chd), maxX: cx + Math.max(chw, chd), minZ: cz - Math.max(chw, chd), maxZ: cz + Math.max(chw, chd), y0: y0, y1: y1 };
+      if (give && CBZ.standing) CBZ.standing.mark(c, give); colliders.push(c);
     }
     const nx = -S[0].whz, nz = S[0].whx;
     function pt(p, lat, dy) { return [p.wx + nx * lat, p.y + (dy || 0), p.wz + nz * lat]; }
@@ -1039,7 +1041,7 @@
         const yaw = Math.atan2(B0[0] - A0[0], B0[2] - A0[2]);
         const top = Math.max(a.y, b.y) + PAR_H;
         const bot = bridge ? Math.min(a.y, b.y) - 0.3 : -1.5;
-        oc(mx, mz, 0.26, len / 2 + 0.05, yaw, bot, top);
+        oc(mx, mz, 0.26, len / 2 + 0.05, yaw, bot, top, { mat: "barrier", h: 1.07 });
       }
       if (bridge) {
         furn.quad(pt(a, hw, -SLAB), pt(b, hw, -SLAB), pt(b, -hw, -SLAB), pt(a, -hw, -SLAB), CONC_D);

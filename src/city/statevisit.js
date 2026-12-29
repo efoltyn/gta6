@@ -254,7 +254,7 @@
     if (role !== "envoy" && CBZ.flags && CBZ.flags.car) safe(function () { const D = S.dims || (S.group.userData && S.group.userData.vehicleDims) || {}, w = D.width || 2, l = D.length || 4.9, h = D.height || 1.45; for (let s = role ? 1 : -1; s <= 1; s += 2) CBZ.flags.car(S.group, { id: V.cid, x: s * w * 0.4, y: h * 0.55, z: l * 0.41 }); });
     if (!role) {
       if (CBZ.bulletproofCar) CBZ.bulletproofCar(S, true);
-      S.engineHp = 420; S.armor = 0.35;
+      S.engineHp = 420; S.steel = 0.9;
     }
     // A Frontier ruler is the person normally at that town's front door.
     // Reserve that person until the car leaves instead of creating a double.

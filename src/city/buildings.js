@@ -13050,7 +13050,7 @@
           }
           for (const t of [0, 1]) B.box(0.06, H + 0.08, 0.06, IRON, x0 + (x1 - x0) * t, (H + 0.08) / 2, z0 + (z1 - z0) * t);
           const cxr = cx + mx, czr = cz + mz, hx = Math.abs(ax) * len / 2 + 0.05, hz = Math.abs(az) * len / 2 + 0.05;
-          CBZ.colliders.push({ minX: cxr - hx, maxX: cxr + hx, minZ: czr - hz, maxZ: czr + hz, ref: null, noCam: true, noBreach: true, y0: Y, y1: Y + H });
+          const rc = { minX: cxr - hx, maxX: cxr + hx, minZ: czr - hz, maxZ: czr + hz, ref: null, noCam: true, noBreach: true, y0: Y, y1: Y + H }; if (CBZ.standing) CBZ.standing.mark(rc, { mat: "mesh", t: 0.2, h: H }); CBZ.colliders.push(rc);
         }
         const rail = new THREE.Mesh(B.geo(), VCM);
         rail.position.set(cx, Y, cz); rail.castShadow = true; rail.receiveShadow = true; root.add(rail);
@@ -13080,7 +13080,7 @@
       if (VK.depthMaterial) c.customDepthMaterial = VK.depthMaterial("foliage");
       const y0 = y + PT.seat * sc, y1 = y0 + PT.h * sc, r = PT.r * sc, b = PT.bole * 1.5 * sc;
       afar.push({ x: x, y: Y, z: z, h: y0 - Y, top: y1 - Y, r: r, bole: PT.bole * sc, conifer: conifer, hex: hex, ry: ry });
-      CBZ.colliders.push({ minX: x - b, maxX: x + b, minZ: z - b, maxZ: z + b, ref: t, noCam: true, noBreach: true });
+      const tc = { minX: x - b, maxX: x + b, minZ: z - b, maxZ: z + b, ref: t, noCam: true, noBreach: true }; if (CBZ.standing) CBZ.standing.mark(tc, CBZ.standing.trunk(PT.bole * sc, (PT.seat + PT.h) * sc)); CBZ.colliders.push(tc);
       if (REG) CBZ.treeRegisterTree("park", Y, [x - b, Y - 0.09, z - b, x + b, y0 + 0.3, z + b, x - r, y0, z - r, x + r, y1, z + r]);
       feet.push(x, Y, z, r * 1.15, 0);                  // (the mulch ring is painted into the lot splat)
     }

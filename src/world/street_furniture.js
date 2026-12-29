@@ -538,7 +538,7 @@
     function post(x, z, nx, nz, postH) {
       const y = gY(x, z);
       posts.add(x, y, z, { sy: (postH || 3.0) / 3.0, ry: Math.atan2(-nx, -nz) });
-      DK.solid(x, z, 0.12, 0.12, null);
+      DK.stand("sign", { arm: 0.9, tall: postH || 3 }, x, z, 0.12, 0.12, null);
       DK.claim(x, z);
       return y;
     }
@@ -841,7 +841,7 @@
           const ox = bx - p.nz * k * 1.35, oz = bz + p.nx * k * 1.35;
           if (!DK.free(ox, oz, { doorR: 2.4, ring: 0, alley: { solid: true, r: 0.18 } })) continue;
           bollards.add(ox, gY(ox, oz), oz, { tint: 0.92 + DK.h01(ox, oz, 0x4433) * 0.16 });
-          DK.solid(ox, oz, 0.16, 0.16, null);
+          DK.stand("bollard", { arm: 0, tall: 1.1 }, ox, oz, 0.16, 0.16, null);
           DK.claim(ox, oz);
           bollN++;
         }
@@ -906,7 +906,7 @@
           // a real dumpster is solid: cars dent on it, you can hide behind it
           const rx = Math.abs(face.nx) > 0.5 ? 0.62 : 1.05;
           const rz = Math.abs(face.nx) > 0.5 ? 1.05 : 0.62;
-          DK.solid(ox, oz, rx, rz, null, gY(ox, oz) - 0.1, gY(ox, oz) + 1.34);
+          DK.stand("dumpster", { arm: 0.4, tall: 1.4 }, ox, oz, rx, rz, null, gY(ox, oz) - 0.1, gY(ox, oz) + 1.34);
           DK.claim(ox, oz);
           dumpN++;
           // bags always pile up beside one

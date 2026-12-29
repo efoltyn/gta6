@@ -16,9 +16,10 @@
      fall   a player who goes down dead: his body falls here as it fell there
      down   one of the host's people who collapses (systems/bodyfall.js), with the
             round that did it: the same fall, the same side, the same sprawl
+     fell   a lamp, a tree, a sign, a yard of fence somebody drove down (city/standing.js)
      plane  one of the light aircraft over the town is brought down. Where they
             are needs no word: all fly by one clock, the host's.
-   {t:"ev", e:"boom"|"dent"|"fall"|"plane", ..}
+   {t:"ev", e:"boom"|"dent"|"fell"|"fall"|"plane", ..}
 ============================================================ */
 (function () {
   "use strict";
@@ -651,6 +652,14 @@
     } finally { hearing--; }
   }
 
+  /* A LAMP, A TREE, A YARD OF FENCE, THE FRONT OF A HOUSE knocked down (city/standing.js): your own car's by you, everybody else's by the host.
+     Whoever hears it lets the same thing fall the same way; a tree of the wild is found by where it stands. */
+  function saysFell() {
+    const T = CBZ.standing; if (!T || T.tell) return;
+    T.tell = function (x, z, dx, dz, v, own, hole) { if (!hearing && live() && net.players.size && (own || net.isHost())) net.sendEv({ e: "fell", p: [r2(x), r2(z)], d: [r2(dx), r2(dz)], v: r2(v), h: hole ? hole.map(r2) : undefined }); };
+  }
+  net.onEv("fell", function (m) { if (!live() || !CBZ.standing || !Array.isArray(m.p) || !Array.isArray(m.d)) return; hearing++; try { CBZ.standing.fell(+m.p[0], +m.p[1], +m.d[0], +m.d[1], Math.min(60, Math.abs(+m.v) || 0), Array.isArray(m.h) && m.h.length === 4 ? m.h.map(Number) : null); } finally { hearing--; } });
+
   // the glass, the lamps and the dirt of two cars that met (city/crashburst.js)
   const paint = function (c) { return c ? net.carPaint(c) : undefined; };
   function saysBurst() {
@@ -720,7 +729,7 @@
     saysBoom("detonate", function (a) { return { x: +a[0], y: a[1], z: +a[2], k: a[3] || "", o: a[4] }; });
     saysBoom("cityExplosion", function (a) { return { x: +a[0], y: a[2] && a[2].y, z: +a[1], k: "", o: a[2] }; });
     saysBoom("contactBreach", function (a) { return { x: +a[0], y: a[1], z: +a[2], k: "stuck", o: a[3] }; });
-    saysTracer(); saysWound(); saysDent(); saysBurst(); saysDown();
+    saysTracer(); saysWound(); saysDent(); saysBurst(); saysFell(); saysDown();
     if (sky()) sky().onDown = function (no, o) { if (!hearing && live() && net.players.size) net.sendEv({ e: "plane", no: no, o: o }); };
   });
 })();

@@ -94,6 +94,7 @@
     if (!on || !CBZ.colliderAdd) return;
     const s = Math.abs(Math.sin(c.ry)), k = Math.abs(Math.cos(c.ry)), ex = 0.5 * k + 0.28 * s, ez = 0.5 * s + 0.28 * k;
     c.col = { minX: c.x - ex, maxX: c.x + ex, minZ: c.z - ez, maxZ: c.z + ez, y0: c.y, y1: c.y + 1.05, dynamic: true, noBreach: true, ref: null }; CBZ.colliderAdd(c.col);
+    if (CBZ.standing) CBZ.standing.mark(c.col, { kN: 2, kJ: 0.3, kg: 35, h: 1.05 }, { y: c.y, arm: 0.4, done: () => { drop(c); const i = carts.indexOf(c); if (i >= 0) carts.splice(i, 1); } });      // (a car takes it with it)
   }
 
   // ---------------------------------------------------------------- the camps' carts

@@ -3234,7 +3234,7 @@
         const rec = { minX: x - ex, maxX: x + ex, minZ: z - ez, maxZ: z + ez, ref: ref || null, noCam: true };
         if (Number.isFinite(y0)) rec.y0 = y0;
         if (Number.isFinite(y1)) rec.y1 = y1;
-        COLS.push(rec);
+        COLS.push(rec); return rec;
       }
       let ti = 0, ri = 0, solids = 0;
 
@@ -3337,7 +3337,8 @@
         const tIdx = conifer && C.cTrunks ? C.cti : C.ti;
         dummy.updateMatrix(); TM.setMatrixAt(tIdx, dummy.matrix);
         const trunkR = 0.76 * sc * narrow;          // both boles have a 0.76 m base
-        solidAt(px, pz, trunkR, trunkR, 0, TM, seatY, trunkTop);
+        // (that is its root flare: at a bumper's height the bole is two thirds of it)
+        const box = solidAt(px, pz, trunkR, trunkR, 0, TM, seatY, trunkTop); if (box && CBZ.standing) CBZ.standing.mark(box, CBZ.standing.trunk(trunkR * 0.64, trunkH));
         solids++;
         const tb = conifer && C.cTrunks ? ctbb : tbb;
         const bb = K.spire ? (C.sbb || sbb) : (C.cbb || cbb);

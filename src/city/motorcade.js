@@ -114,7 +114,7 @@
   // ---- tuning -------------------------------------------------------------
   const STATE_MODEL = "Adler Kanzler", STATE_PAINT = 0x07080b;
   const SUV_MODEL = "Bison Frontier", SUV_PAINT = 0x101216;
-  const STATE_HP = 420, STATE_ARMOR = 0.35, SUV_HP = 170, SUV_ARMOR = 0.25;
+  const STATE_HP = 420, STATE_STEEL = 0.9, SUV_HP = 170, SUV_STEEL = 0.5;       // (steel: built in, 0..1, vehicles.js steelOn: it folds less, and what it hits folds more)
   const FORM = [                                   // front to back, metres along the path
     { role: "police", off: 24 },
     { role: "lead", off: 12 },
@@ -418,11 +418,11 @@
     c.ai = false; c.v = 0; c.vx = 0; c.vz = 0; c.baseV = 0; c.road = null; c.parked = true; c.stolen = false;
     c._motorcade = role;
     if (role === "state" || role === "guest") {
-      c.name = "State Car"; c.engineHp = STATE_HP; c.armor = STATE_ARMOR;
+      c.name = "State Car"; c.engineHp = STATE_HP; c.steel = STATE_STEEL;
       if (CBZ.bulletproofCar) CBZ.bulletproofCar(c, true);
       if (role === "state") addFlags(c);
     } else if (role !== "police" && role !== "minister" && role !== "envoy") {
-      c.engineHp = SUV_HP; c.armor = SUV_ARMOR;
+      c.engineHp = SUV_HP; c.steel = SUV_STEEL;
     }
     c._mcHp = c.engineHp == null ? 100 : c.engineHp;
     return c;

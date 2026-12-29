@@ -802,11 +802,12 @@
     function fenceSolid(x0, z0, x1, z1) {
       if (CBZ.CONFIG && CBZ.CONFIG.BIOME_SOLID_TRUNKS === false) return;
       const T = 0.18;                             // half-thickness of the rail run
-      CBZ.colliders.push({
+      const c = {
         minX: Math.min(x0, x1) - T, maxX: Math.max(x0, x1) + T,
         minZ: Math.min(z0, z1) - T, maxZ: Math.max(z0, z1) + T,
         y0: 0, y1: 0.94, noCam: true,
-      });
+      };
+      if (CBZ.standing) CBZ.standing.mark(c, { mat: "picket", h: 1.2 }); CBZ.colliders.push(c);
       fenceCols++;
     }
     /* A FIELD BOUNDARY STOPS AT THE ROAD. Each side of a parcel is ~170 m of
@@ -885,7 +886,8 @@
         }
         if (!(CBZ.CONFIG && CBZ.CONFIG.BIOME_SOLID_TRUNKS === false)) {
           const T = 0.6;
-          CBZ.colliders.push({ minX: Math.min(x0, x1) - T, maxX: Math.max(x0, x1) + T, minZ: Math.min(z0, z1) - T, maxZ: Math.max(z0, z1) + T, y0: 0, y1: 1.5, noCam: true });
+          const c = { minX: Math.min(x0, x1) - T, maxX: Math.max(x0, x1) + T, minZ: Math.min(z0, z1) - T, maxZ: Math.max(z0, z1) + T, y0: 0, y1: 1.5, noCam: true };
+          if (CBZ.standing) CBZ.standing.mark(c, { mat: "hedge", h: 1.6 }); CBZ.colliders.push(c);
           fenceCols++;
         }
       }
@@ -905,7 +907,7 @@
           if (inEstate(_p.x, _p.z, 5)) continue;
           _m.compose(_p, _q, _scl); treeMats.push(_m.clone());
           const R = 0.45 * s;
-          if (!(CBZ.CONFIG && CBZ.CONFIG.BIOME_SOLID_TRUNKS === false)) CBZ.colliders.push({ minX: h.x0 + ux * d - R, maxX: h.x0 + ux * d + R, minZ: h.z0 + uz * d - R, maxZ: h.z0 + uz * d + R, noCam: true });
+          if (!(CBZ.CONFIG && CBZ.CONFIG.BIOME_SOLID_TRUNKS === false)) { const c = { minX: h.x0 + ux * d - R, maxX: h.x0 + ux * d + R, minZ: h.z0 + uz * d - R, maxZ: h.z0 + uz * d + R, noCam: true }; if (CBZ.standing) CBZ.standing.mark(c, CBZ.standing.trunk(R * 0.6, 9 * s)); CBZ.colliders.push(c); }
         }
       }
       for (const [L, mats] of [[farmKit.hedge(), clumpMats], [farmKit.hedgeTree(), treeMats]]) for (const p of L) {

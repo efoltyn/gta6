@@ -1611,7 +1611,7 @@
     ambulance: { name: "Ambulance", value: 3800, rarity: 0.5, color: 0xf2f4f6, body: "van", detailStyle: "ambulance", s: 1 },
     firetruck: { name: "Fire Engine", value: 6500, rarity: 0.45, color: 0xb3121a, body: "truck", detailStyle: "firetruck", s: 1 },
     towtruck: { name: "Car Carrier", value: 5200, rarity: 0.4, color: 0xe6b21e, body: "truck", detailStyle: "towtruck", s: 1 },
-    bearcat: { name: "SWAT Armored Truck", value: 12000, rarity: 0.55, color: 0x15181b, body: "truck", detailStyle: "bearcat", armor: 0.6, s: 1 },
+    bearcat: { name: "SWAT Armored Truck", value: 12000, rarity: 0.55, color: 0x15181b, body: "truck", detailStyle: "bearcat", s: 1 },
   };
   let cruiserN = 0;
   // a police unit: Interceptors outnumber Pursuits about 3:2, as on a real fleet

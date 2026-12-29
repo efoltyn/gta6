@@ -143,6 +143,9 @@
   const SD = (CBZ.structDamage = {});
   SD.TIERS = TIERS;
 
+  // what a point of damage of this kind is worth against it (city/standing.js: a car asks before it hits)
+  SD.share = multFor;
+
   // at (optional): { x, y, z, dx, dz, v } where it was hit, which way and how fast: what breaks goes that way
   SD.hit = function (pieceId, amount, type, at) {
     const p = CBZ.pieces.get(pieceId);

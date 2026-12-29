@@ -305,7 +305,9 @@
         q.fm.push(new THREE.Matrix4().compose(v3.set(q.x + s * z, y, q.z + c * z), q4.setFromAxisAngle(up, q.yaw + (f ? PI : 0)), s3.set(K.W, K.H, 1))); s3.set(1, 1, 1);
       }
       if (CBZ.colliders) {
-        const col = function (x, z, r, y1) { CBZ.colliders.push({ minX: x - r, maxX: x + r, minZ: z - r, maxZ: z + r, y0: q.foot - 3, y1: y1, noCam: true, noBreach: true, noAircraft: true }); };
+        // (one steel leg or five posts: when it goes, all of it goes, square to its face, and is laid no more)
+        const legs = [], how = { mates: legs, at: [q.x, q.z], flat: [s, c], arm: K.W / 2 + 0.6, tall: K.post + K.H, y: q.y, done: function () { q.down = true; } };
+        const col = function (x, z, r, y1) { const k = { minX: x - r, maxX: x + r, minZ: z - r, maxZ: z + r, y0: q.foot - 3, y1: y1, noCam: true, noBreach: true, noAircraft: true }; legs.push(k); if (CBZ.standing) CBZ.standing.mark(k, q.kind === "steel" ? "billboard" : "roadside", how); CBZ.colliders.push(k); };
         if (q.kind === "steel") col(q.x, q.z, 0.5, q.y + K.post + K.H);
         else for (let i = 0; i < 5; i++) { const e = -K.W / 2 + 0.55 + (K.W - 1.1) * i / 4; col(q.x + c * e - s * 0.22, q.z - s * e - c * 0.22, 0.17, q.y + K.post + K.H); }
       }
@@ -317,7 +319,7 @@
   function lay(eye, reach) {
     const D = DRAW, n = { steel: [0, 0], wood: [0, 0] }, nearD = PHONE ? 110 : 230; let nf = 0, nl = 0;
     for (const q of B.list) {
-      const d = Math.hypot(q.x - eye.x, q.z - eye.z); if (d > reach) continue;
+      if (q.down) continue; const d = Math.hypot(q.x - eye.x, q.z - eye.z); if (d > reach) continue;
       const lod = d < nearD ? 0 : 1, P = D[q.kind][lod]; P.setMatrixAt(n[q.kind][lod]++, q.m);
       for (let f = 0; f < q.ads.length; f++) {
         const b = q.bought[f];

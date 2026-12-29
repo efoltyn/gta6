@@ -289,6 +289,7 @@
           if (mesh.geometry && mesh.geometry !== r.orig && mesh.geometry.dispose) mesh.geometry.dispose();
           mesh.geometry = r.orig;
         } else if (r.base && mesh.geometry && mesh.geometry.attributes && mesh.geometry.attributes.position) {
+          if (r.rest0) r.base = r.rest0;
           const attr = mesh.geometry.attributes.position;
           if (attr.array && attr.array.length !== r.base.length) continue;   // it is no longer the geometry we dented (a hood opened by hand, shut again)
           if (mesh.geometry.attributes.cbzDent) mesh.geometry.deleteAttribute("cbzDent");
@@ -441,7 +442,7 @@
     // craters move verts up to the outer budget past the rest hull — widen the
     // cull sphere once so a deformed fender can't flicker out at screen edge
     if (r.bsr == null && geo.boundingSphere && geo.boundingSphere.radius != null) { r.bsr = geo.boundingSphere.radius; geo.boundingSphere.radius += r.budget; }
-    r.base = new Float32Array(geo.attributes.position.array);
+    r.base = new Float32Array(geo.attributes.position.array); r.rest0 = r.press = null;
     return r;
   }
   // can this hit touch this mesh at all? asked of its bounds, in the car's own frame
@@ -1139,6 +1140,50 @@
       }
       if (moved) { attr.needsUpdate = true; if (DA) DA.needsUpdate = true; if (!rec.keepN) panelNormals(geo, pos, base); }
     }
+  }
+  /* UNDER A TANK. car._parts.press says how high the car still is, place by place (crashphys.js PRESS); every point of
+     every panel goes down to where that puts it: first the cabin, on its pillars, then the body, the sides out over the
+     road and the sheet in ridges. What a panel has had is kept with it, so it takes only the rest of the way, and its new
+     shape is what a later dent is measured from. */
+  const _sq = { x: 0, y: 0, z: 0 }, wave = (a) => SIN[(a * 40.7437) & 255], sumOf = (G) => { let s = 0; for (let i = 0; i < G.length; i++) s += G[i]; return s; };
+  function squash(x, y, z, was, G, d, H) {
+    const Q = CBZ.crashPhys.PRESS, W = d.width || 1.9, L = d.length || 4.6, c1 = Q.at(G, x, z, W, L), c0 = Q.at(was, x, z, W, L); if (c0 - c1 < 0.004 && c1 - c0 < 0.004) return false;
+    const r = Q.up(y, c0, H), h = Math.max(0, Math.min(1, r / H)), k = (c0 - c1) / H, s = Math.sin(Math.PI * Math.min(1, h * 1.15)) * k;
+    _sq.y = Q.down(r, c1, H) + k * h * (0.07 * wave(x * 5.1 + z * 3.3 + 1) + 0.045 * wave(z * 9.7 - x * 4.2));
+    _sq.x = x + (x > 0 ? 1 : -1) * Math.min(1, Math.abs(x) / (W * 0.36)) * s * (0.24 + 0.08 * wave(z * 6.1 + r * 3)); _sq.z = z + (z > 0 ? 1 : -1) * Math.min(1, Math.abs(z) / (L * 0.42)) * s * 0.18;
+    return true;
+  }
+  function pressMesh(e, r, G, d) {
+    ready(e, r); const mesh = r.mesh, H = d.height || 1.5; let geo = mesh.geometry; if (!geo || !geo.attributes || !geo.attributes.position || !r.base) { r.pressN = sumOf(G); return; }
+    if (r.shared && geo === r.shared) { geo = mesh.geometry = geo.clone(); geo._shared = false; }
+    if (!_mg) { _mg = new THREE.Matrix4(); _gm = new THREE.Matrix4(); }
+    mesh.updateWorldMatrix(true, false); _mg.multiplyMatrices(_gInv, mesh.matrixWorld); _gm.copy(_mg).invert();
+    const was = r.press || (r.press = CBZ.crashPhys.PRESS.fresh(d.length || 4.6, H)), M = _mg.elements, I = _gm.elements, attr = geo.attributes.position, pos = attr.array, base = r.base; let moved = false;
+    if (pos.length !== base.length) { r.pressN = sumOf(G); return; }
+    const DA = mesh.material && mesh.material._cbzPaint ? dentOf(geo, attr.count) : null, next = new Float32Array(base);
+    for (let pass = 0; pass < 2; pass++) for (let o = 0, A = pass ? next : pos; o < A.length; o += 3) {
+      const px = A[o], py = A[o + 1], pz = A[o + 2], x = M[0] * px + M[4] * py + M[8] * pz + M[12], y = M[1] * px + M[5] * py + M[9] * pz + M[13], z = M[2] * px + M[6] * py + M[10] * pz + M[14];
+      if (!squash(x, y, z, was, G, d, H)) continue; const dx = _sq.x - x, dy = _sq.y - y, dz = _sq.z - z;
+      A[o] = px + I[0] * dx + I[4] * dy + I[8] * dz; A[o + 1] = py + I[1] * dx + I[5] * dy + I[9] * dz; A[o + 2] = pz + I[2] * dx + I[6] * dy + I[10] * dz; moved = true;
+      if (DA && !pass) { const k = o / 3 * 2, f = Math.min(1, -dy * 2.2); if (f > DA.array[k]) DA.array[k] = f; if (y > H * 0.5 && f > DA.array[k + 1]) DA.array[k + 1] = f * 0.7; }
+    }
+    if (moved) { attr.needsUpdate = true; if (DA) DA.needsUpdate = true; if (!r.keepN) panelNormals(geo, pos, base); if (!r.rest0) r.rest0 = r.base; r.base = next; }
+    for (let i = 0; i < G.length; i++) was[i] = G[i]; r.pressN = sumOf(G);
+  }
+  // as many panels as this frame has room for, the paint first; true: all of it is where it should be
+  function pressStep(e, G, room) {
+    const n = sumOf(G), d = dimsOf(e.car.group); let ok = true;
+    // (what has been hung in it since: the dashboard somebody walked up to, a bay)
+    if (e.pressAll == null || Math.abs(e.pressAll - n) > 1.5 || (wobN & 63) === 0) {
+      e.pressAll = n; const L = [], g = e.car.group; collect((g.userData && g.userData.carVisual) || g, L);
+      for (const m of L) if (!e.meshes.some(function (r) { return r.mesh === m; })) e.meshes.push({ mesh: m, orig: null, bsr: null, base: null, n: e.hitN || 0, budget: OUTER_BUDGET });
+    }
+    // (in turn: while it is still going down the first of them would take all there is)
+    for (let k = 0, m = e.meshes.length, i0 = (e.pressK || 0) % m; k < m; k++) { const r = e.meshes[(i0 + k) % m]; if (r.pressN != null && Math.abs(r.pressN - n) < 0.06) continue; if (!room()) { ok = false; e.pressK = i0 + k; break; } e.car.group.updateWorldMatrix(true, false); _gInv.copy(e.car.group.matrixWorld).invert(); pressMesh(e, r, G, d); }
+    if (!e.allGlass && G[10] < (d.height || 1.5) * 0.85) { e.allGlass = true; (e.panes || (e.panes = [])).push({ all: true }); e.due = Math.max(e.due, 1); }
+    if (e.allGlass && CBZ.carGlass && G[10] < (d.height || 1.5) * 0.8) CBZ.carGlass.flat(e.car);
+    if (e.lids && G[16] < (d.height || 1.5) * 0.6) for (const end in e.lids) { const L = e.lids[end]; if (L.st === 2) L.st = 1; L.tgt = Math.min(L.tgt, 0.03); }
+    return ok;
   }
   // the wheels are bolted to what has just moved
   function foldWheels(e, root, h) {
@@ -2429,6 +2474,8 @@
       });
       if (leaf && CBZ.carDoorRigSplit) { try { CBZ.carDoorRigSplit(car, true); } catch (e) {} }
     },
+    // (pressed flat: what stood in the frames is on the road)
+    flat: function (car) { const st = _cgState.get(car); if (st) for (const t of st.teeth) t.visible = false; },
     burnOut: function (car) {
       const st = car && _cgState.get(car);
       if (!st) return;
@@ -2650,6 +2697,8 @@
         e.behind = left;
       }
       if (e.behind) continue;
+      const G = car._parts && car._parts.press;
+      if (G && e.meshes && ensureScratch() && !pressStep(e, G, function () { if (did && now() - t0 > SHARE) return false; did = true; return true; })) continue;
       // (what it was before is read when it is hit again, or mended: far off it lies packed)
       if (((wobN + i) & 63) === 0 && e.meshes && CBZ.held && CBZ.held.rest && camDist2(e) > 60 * 60) for (const r of e.meshes) if (r._cbzHeld || r.base) CBZ.held.rest(r, 3, "base");
       const free = !did || now() - t0 < SHARE * 0.5;

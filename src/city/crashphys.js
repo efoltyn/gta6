@@ -52,8 +52,20 @@
     truck:  { kg: 12500, h: 1.35, t: 2.02, K: 7, b: 0.8 },
     semi:   { kg: 27000, h: 1.80, t: 2.05, K: 9, b: 0.75 },
     humvee: { kg: 3900, h: 0.85, t: 1.82, K: 3, b: 0.8 },
-    apc:    { kg: 14000, h: 1.35, t: 2.10, K: 14, b: 1 },
-    tank:   { kg: 62000, h: 1.25, t: 2.80, K: 40, b: 1.1 },
+    apc:    { kg: 18000, h: 1.35, t: 2.10, K: 60, b: 1 },
+    tank:   { kg: 62000, h: 1.25, t: 2.80, K: 150, b: 1.1 },                              // (a hull does not fold: what it meets does)
+    /* THE HEAVY ONES, each what it weighs on the road, people and load of its trade in it. A cash
+       truck was a delivery van with a picture of steel on it (2.5 t), an ambulance too, and a bus, a
+       pumper and an army lorry were one and the same rigid, longer or shorter. */
+    ambulance: { own: true, kg: 5200, h: 1.05, t: 1.78, K: 2.6, b: 0.66 },
+    armored:   { own: true, kg: 9800, h: 1.25, t: 1.95, K: 8, b: 0.75 },
+    bearcat:   { own: true, kg: 8600, h: 1.15, t: 1.98, K: 9, b: 0.85 },
+    armylorry: { own: true, kg: 13500, h: 1.40, t: 2.05, K: 8.5, b: 0.95 },
+    citybus:   { own: true, kg: 14500, h: 1.20, t: 2.10, K: 5, b: 0.65 },
+    coach:     { own: true, kg: 15500, h: 1.30, t: 2.10, K: 5, b: 0.65 },
+    towtruck:  { own: true, kg: 11500, h: 1.30, t: 2.02, K: 7, b: 0.8 },
+    firetruck: { own: true, kg: 17800, h: 1.40, t: 2.08, K: 8.5, b: 0.8 },
+    tanker:    { own: true, kg: 24000, h: 1.70, t: 2.05, K: 8, b: 0.78 },
     motorcycle: { kg: 230, h: 0.55, t: 0.3, K: 0.5, b: 0.5 },
     /* a car of which there is one folds in its own way (by its detailStyle, vehicles.js
        metalOf): the Saetta is a tub of carbon, and what it does not take the wall gives back
@@ -124,12 +136,15 @@
      Force per metre of width grows with depth: F/w = A + B*C (kN/m, kN/m^2),
      the line crash tests are fitted with. A: what the bumper takes without a
      mark, so a parking knock leaves none. A saloon into a wall at 15.6 m/s
-     (35 mph) folds 0.6 m, which is what the test films show. `max`: past
+     (35 mph) folds 0.45 m, the stiff end of what the test films show. A is high: up to
+     10 mph into a wall is a scratch, 15 leaves a dent a hand deep with the lamps whole, 30 is a
+     bent nose, 60 is the end of it. (With A half of this every touch in a car park was a wreck,
+     and there was nothing left to see at speed.) `max`: past
      this there is an engine, a pillar or an axle, and it is not metal any more. */
   const FACE = {
-    front: { A: 52, B: 430, max: 1.15 },
-    rear:  { A: 46, B: 300, max: 1.05 },
-    side:  { A: 18, B: 300, max: 0.6 },
+    front: { A: 92, B: 500, max: 1.1 },
+    rear:  { A: 80, B: 370, max: 1.0 },
+    side:  { A: 36, B: 370, max: 0.55 },
   };
   // `used`: metres this face has folded already. Folded metal starts where it left off, so it is stiffer.
   function faceOf(kind, face, used) { const f = FACE[face] || FACE.front, K = body(kind).K, u = Math.min(f.max, used || 0); return { A: (f.A + f.B * u) * K, B: f.B * K, max: f.max - u }; }
@@ -147,17 +162,59 @@
     if (b) { out.Eb = taken(b, w, f); out.b = clamp((f - b.A) / b.B, 0, b.max); }
     return out;
   }
-  /* A POST IN THE WAY: a lamp, a signal, a street tree. Its foot holds so much (kN) and
-     then it goes: a car folds round it until it presses that hard or has stopped,
-     so a hatchback at a walk is stopped, a truck does not notice, and nothing here
-     asks how fast anybody was. kJ: what bends in the post; kg: what has to come along.
-     E as in crush(). Fills out { keep: share of the speed it goes on with, a: how deep
-     the car is folded, Ea: kJ in the car }, or gives null: it stands. */
-  const POST = { lamp: { kN: 100, kJ: 9, kg: 60 }, signal: { kN: 200, kJ: 22, kg: 170 }, tree: { kN: 190, kJ: 30, kg: 140 } }, POSTW = 0.58;          // (what it drags in on either side: 20 mph folds 0.6 m, 35 mph 1.15, as pole tests do)
-  function give(P, F, E, m, vn, out) {
-    const f = Math.min(P.kN / POSTW, F.A + F.B * F.max), Ec = taken(F, POSTW, f); if (!(E > Ec)) return null;
-    const left = E - Ec - P.kJ - 0.5 * P.kg * vn * vn / 1000;
-    out.keep = left > 0 ? Math.sqrt(left / Math.max(E, 1e-6)) : 0; out.a = clamp((f - F.A) / F.B, 0, F.max); out.Ea = Ec; return out;
+  /* WHAT STANDS IN THE WAY. One law for all of it, a road sign, an oak, a lamp, a rail, a
+     yard wall, the front of a house: it holds so hard (kN) and then it goes, and going it
+     costs so much (kJ) and has so much to be set moving (kg). A car folds round it until
+     it presses that hard; so a hatchback at a walk is stopped by a lamp, a truck does not
+     notice it, a saloon stops dead at an oak that a loaded semi takes with it, and nothing
+     here asks what kind of car it was.
+       STANDS  a thing on its foot, by what it is; trunk(r, h) a tree by its trunk
+       WALL    a square metre of something that runs on (t0: at that thickness)
+     A record on a collider (col.give, city/standing.js) is one of the two. */
+  const STANDS = {
+    lamp: { kN: 100, kJ: 9, kg: 60 }, signal: { kN: 200, kJ: 22, kg: 170 }, utility: { kN: 230, kJ: 45, kg: 90 }, flagpole: { kN: 70, kJ: 7, kg: 40 },
+    sign: { kN: 22, kJ: 2, kg: 10 }, busstop: { kN: 34, kJ: 3, kg: 18 }, chevron: { kN: 24, kJ: 2.5, kg: 14 }, roadside: { kN: 60, kJ: 9, kg: 90 },
+    billboard: { kN: 900, kJ: 260, kg: 1500 }, adpanel: { kN: 520, kJ: 90, kg: 500 }, gantry: { kN: 760, kJ: 210, kg: 1100 },
+    hydrant: { kN: 95, kJ: 7, kg: 70 }, bollard: { kN: 420, kJ: 60, kg: 60 }, mailbox: { kN: 45, kJ: 4, kg: 60 }, meter: { kN: 26, kJ: 2, kg: 12 },
+    bin: { kN: 5, kJ: 0.3, kg: 15 }, newsbox: { kN: 9, kJ: 0.6, kg: 34 }, cone: { kN: 0.5, kJ: 0.02, kg: 3 }, aframe: { kN: 2, kJ: 0.1, kg: 9 }, patio: { kN: 4, kJ: 0.5, kg: 30 },
+    bikerack: { kN: 40, kJ: 4, kg: 30 }, propane: { kN: 30, kJ: 4, kg: 120 }, bench: { kN: 32, kJ: 4, kg: 70 }, shelter: { kN: 70, kJ: 14, kg: 260 }, tent: { kN: 4, kJ: 0.6, kg: 20 },
+    barrel: { kN: 8, kJ: 1, kg: 30 }, shrub: { kN: 8, kJ: 1.5, kg: 40 }, cabinet: { kN: 60, kJ: 8, kg: 140 }, transformer: { kN: 160, kJ: 40, kg: 1400 }, dumpster: { kN: 12, kJ: 6, kg: 900 },
+    crate: { kN: 9, kJ: 1, kg: 40 }, post: { kN: 45, kJ: 5, kg: 25 }, pump: { kN: 110, kJ: 14, kg: 260 }, cart: { kN: 12, kJ: 1.2, kg: 160 },
+  };
+  // green wood at its foot: what it holds grows with the cube of the trunk, what lies on it with its square
+  function trunk(r, h) { const kN = 80000 * r * r * r; return { kN: kN, kJ: 0.22 * kN, kg: 900 * Math.PI * r * r * (h > 0 ? h : 8) * 0.18, r: r, h: h || 8, tree: true }; }
+  const WALL = {
+    timber: { kJ: 28, kN: 170, kg: 40, t0: 0.15 }, adobe: { kJ: 60, kN: 260, kg: 150, t0: 0.3 }, brick: { kJ: 110, kN: 560, kg: 200, t0: 0.22 }, masonry: { kJ: 110, kN: 560, kg: 200, t0: 0.22 },
+    stone: { kJ: 190, kN: 900, kg: 420, t0: 0.3 }, concrete: { kJ: 210, kN: 1100, kg: 480, t0: 0.2 }, steel: { kJ: 170, kN: 800, kg: 60, t0: 0.1 }, glassbox: { kJ: 70, kN: 250, kg: 60, t0: 0.1 },
+    // (what runs along a road or round a yard)
+    picket: { kJ: 5, kN: 16, kg: 12, t0: 0.1 }, mesh: { kJ: 7, kN: 20, kg: 5, t0: 0.1 }, hedge: { kJ: 9, kN: 18, kg: 45, t0: 1.2 }, rail: { kJ: 80, kN: 185, kg: 31, t0: 0.16 }, barrier: { kJ: 380, kN: 590, kg: 860, t0: 0.4 },
+  };
+  /* Past its last hand's breadth a car is an engine and an axle, and these press a quarter
+     harder than its metal did: what still holds then is not moved by it, at any speed. */
+  const POSTW = 0.58, SOLID = 1.25;                                                       // (POSTW: what a post drags in on either side: 20 mph folds 0.46 m, 35 mph 0.95)
+  /* E as in crush(), F the face that meets it, w how wide. Fills out { keep: share of the speed
+     it goes on with, a: how deep the car is folded, Ea: kJ in the car, spent: kJ in the
+     thing }, or gives null: it stands (out.part then: how near it came, 0..1). */
+  function give(P, F, E, m, vn, out, w) {
+    w = w || POSTW; const need = P.kN / w, cap = F.A + F.B * F.max, f = Math.min(need, cap), Ec = taken(F, w, f), run = P.kJ + 0.5 * P.kg * vn * vn / 1000;
+    out.keep = 0; out.part = clamp(E / (Ec + P.kJ), 0, 1) * Math.min(1, cap * SOLID / need); out.spent = 0;
+    if (need > cap * SOLID || !(E > Ec + P.kJ * 0.6)) return null;                         // (a little short of it, and it is bent over and lies under the bumper)
+    const left = E - Ec - run;
+    out.keep = left > 0 ? Math.sqrt(left / Math.max(E, 1e-6)) : 0; out.a = clamp((f - F.A) / F.B, 0, F.max); out.Ea = Ec; out.spent = Math.min(E - Ec, run); return out;
+  }
+  /* A WALL, whoever built it. wall: { mat (WALL), t: metres thick, h: high, w: long (how much of it
+     there is), kJ, kN, kg: per m2 if it is none of these, left: 0..1 of what it was, open: share of it that is
+     window }. What comes: kg, m/s square to it, and `front`: { w, h, F: its face (none: it does not
+     fold) } or just the square metres of it. -> out { breaks, keep: share of its speed, spent: kJ the wall took,
+     part: 0..1 how near it came (what a wall that holds has lost), a: how deep the car is folded, Ea, area } */
+  const HULL = { A: 13800, B: 78000, max: 1.1 }, _wp = { kN: 0, kJ: 0, kg: 0 };
+  function wallTakes(wall, kgs, v, front, out) {
+    out = out || {}; const M = WALL[wall.mat || wall.material] || (wall.kJ ? wall : WALL.brick), n = typeof front === "number", fw = n ? Math.sqrt(front * 1.3) : (front && front.w) || 2, fh = n ? front / fw : (front && front.h) || 1.2;
+    const w = Math.min(fw, wall.w || fw), h = Math.min(fh, wall.h || fh), t = wall.t > 0 && M.t0 ? wall.t / M.t0 : 1, k = t * (wall.left == null ? 1 : Math.max(0.05, wall.left)) * (1 - 0.9 * (wall.open || 0));
+    out.area = w * h; _wp.kN = (wall.kN || M.kN) * out.area * k; _wp.kJ = (wall.kJ || M.kJ) * out.area * k; _wp.kg = (wall.kg || M.kg) * out.area * t * 0.5;
+    const F = (!n && front && front.F) || HULL, E = !n && front && front.E != null ? front.E : 0.5 * kgs * v * v / 1000;
+    out.a = 0; out.Ea = 0; out.need = _wp.kJ; out.breaks = !!give(_wp, F, E, kgs, Math.abs(v), out, w); if (!out.breaks) out.keep = 0;
+    return out;
   }
   // how fast into a wall would have cost this car as much: the one number the damage ladders read
   const barrier = (E, m) => Math.sqrt(2000 * Math.max(0, E) / m);
@@ -170,7 +227,7 @@
      of it. Town bumps cost nothing; 45 mph into a wall leaves it steaming
      and weak; 56 and up is the end of it. A hit elsewhere jars it: a quarter. */
   function engineLoss(ebs, atEngine) {
-    const v = Math.max(0, ebs - 4), w = Math.max(0, ebs - 8);
+    const v = Math.max(0, ebs - 5), w = Math.max(0, ebs - 8);
     return (1.1 * v + 0.25 * w * w) * (atEngine ? 1 : 0.25);
   }
   /* How wide two bodies meet. `over` = how much of the two faces lies opposite
@@ -314,21 +371,37 @@
                       it stands until about 0.5)
        frame frameX   0..1, how far the car itself is bent, and to which side it runs
        hood motor     1: it is not there (torn off, or taken out: a chop shop) */
-  function newParts() { return { lamps: 0, mirrors: 0, gone: 0, toe: [0, 0, 0, 0], cam: [0, 0, 0, 0], rub: [0, 0, 0, 0], doors: {}, bump: { front: 0, rear: 0 }, bumpX: { front: 1, rear: 1 }, cool: 0, fuel: 0, oil: 0, roof: 0, flats: 0, hood: 0, gap: 0, motor: 0, frame: 0, frameX: 0 }; }
+  function newParts() { return { lamps: 0, mirrors: 0, gone: 0, toe: [0, 0, 0, 0], cam: [0, 0, 0, 0], rub: [0, 0, 0, 0], doors: {}, bump: { front: 0, rear: 0 }, bumpX: { front: 1, rear: 1 }, cool: 0, fuel: 0, oil: 0, roof: 0, flats: 0, hood: 0, gap: 0, motor: 0, frame: 0, frameX: 0, press: null }; }
   const partsOf = (car) => car._parts || (car._parts = newParts());
+  /* PRESSED FLAT (a tank went over it: city/overrun.js). P.press is how high the car still is, in metres, at seven places
+     along it (tail to nose) by three across (right to left): nothing about it is told apart from the rest of a wreck, so
+     it is saved, put away and sent with it. The cabin goes first, its pillars are all that hold it; then the body. */
+  const PRESS = {
+    N: 7, M: 3,
+    // how high the car was at t = z / L (-0.5 tail .. 0.5 nose): a saloon has a hood and a boot, a box is a box
+    top(t, L, H) { if (H / L > 0.42 || H > 2) return H; const e = Math.max(0, Math.abs(t) - 0.2) / 0.13; return H * (1 - 0.34 * Math.min(1, e)); },
+    fresh(L, H) { const G = []; for (let j = 0; j < 7; j++) for (let i = 0; i < 3; i++) G.push(Math.round(PRESS.top(j / 6 - 0.5, L, H) * 100) / 100); return G; },
+    at(G, x, z, W, L) {
+      const a = clamp((x / W + 0.5) * 2, 0, 2), b = clamp((z / L + 0.5) * 6, 0, 6), i = Math.min(1, a | 0), j = Math.min(5, b | 0), u = a - i, v = b - j, k = j * 3 + i;
+      return (G[k] * (1 - u) + G[k + 1] * u) * (1 - v) + (G[k + 3] * (1 - u) + G[k + 4] * u) * v;
+    },
+    // where a height y of a car H high is when it has been pressed to c, and back
+    down(y, c, H) { if (c >= H) return y; const B = 0.58 * H, b = Math.min(B, Math.max(c - 0.1, c * 0.75)); return y <= 0 ? y : y <= B ? y * b / B : y <= H ? b + (y - B) * (c - b) / (H - B) : c + (y - H) * 0.4; },
+    up(y, c, H) { if (c >= H) return y; const B = 0.58 * H, b = Math.min(B, Math.max(c - 0.1, c * 0.75)); return y <= 0 ? y : y <= b ? y * B / b : y <= c ? B + (y - b) * (H - B) / Math.max(1e-6, c - b) : H + (y - c) / 0.4; },
+  };
   /* c: { W, L, wb, t, rear (its engine is behind the seats), doors: [{ id, side,
      z0, z1 }] }. Marks P; says what broke this time in `say` (kind, which). */
   function breakParts(P, h, c, ebs, say) {
     const f = !h.side && h.n.z < 0, r = !h.side && h.n.z > 0;
     for (let i = 0; i < 4; i++) {
       const s = i & 1 ? -1 : 1, e = i & 2 ? -1 : 1, bit = 1 << i;
-      if (!(P.lamps & bit) && intrusion(h, s * c.W * 0.37, e * (c.L / 2 - 0.12)) > 0.07) { P.lamps |= bit; say("lamp", i); }
+      if (!(P.lamps & bit) && intrusion(h, s * c.W * 0.37, e * (c.L / 2 - 0.12)) > 0.115) { P.lamps |= bit; say("lamp", i); }
       if (P.gone & bit) continue;
-      const D = intrusion(h, s * c.t / 2, e * c.wb / 2); if (D < 0.09) continue;
+      const D = intrusion(h, s * c.t / 2, e * c.wb / 2); if (D < 0.12) continue;
       P.toe[i] = clamp(P.toe[i] + s * e * Math.min(0.2, (D - 0.05) * 0.8), -0.32, 0.32);
       P.cam[i] = Math.min(0.6, P.cam[i] + D * 1.1);
-      if (D > 0.17 && !(P.flats & bit)) { P.flats |= bit; say("flat", i); }
-      P.rub[i] = clamp(P.rub[i] + (D - 0.17) * 5, 0, 1);                                     // (a third of a metre in, the arch holds the tyre fast)
+      if (D > 0.20 && !(P.flats & bit)) { P.flats |= bit; say("flat", i); }
+      P.rub[i] = clamp(P.rub[i] + (D - 0.19) * 5, 0, 1);                                     // (a third of a metre in, the arch holds the tyre fast)
       // a strut takes a shove along the car; hit square on the rim it does not
       const square = h.side ? D > 0.2 && ebs > 9 : Math.abs(h.p.x) > c.W * 0.2 && h.half < c.W * 0.36 && D > 0.27 && ebs > 10;
       if (D > 0.40 || square) { P.gone |= bit; P.rub[i] = 0; say("wheel", i); }
@@ -341,20 +414,20 @@
       if (!(P.mirrors & bit) && intrusion(h, s * c.W / 2, c.L * 0.14) > 0.04) { P.mirrors |= bit; say("mirror", s > 0 ? 0 : 1); }
       for (const d of c.doors || []) {
         if (d.side !== s) continue;
-        const D = intrusion(h, s * c.W / 2, (d.z0 + d.z1) / 2), st = D > 0.52 ? 3 : D > 0.24 ? 2 : D > 0.09 ? 1 : 0;
+        const D = intrusion(h, s * c.W / 2, (d.z0 + d.z1) / 2), st = D > 0.50 ? 3 : D > 0.24 ? 2 : D > 0.10 ? 1 : 0;
         if (st > (P.doors[d.id] || 0)) { P.doors[d.id] = st; say("door", d.id); }
       }
     } else {
-      const end = f ? "front" : "rear", st = h.depth > 0.33 ? 2 : h.depth > 0.10 ? 1 : 0;
+      const end = f ? "front" : "rear", st = h.depth > 0.36 ? 2 : h.depth > 0.15 ? 1 : 0;
       // the rails push the posts back: the front doors stand off their frames, and the one on the struck side is wedged
       if (f && h.depth > 0.40) { P.gap = 3; for (const d of c.doors || []) if (h.depth > 0.5 && d.row === 0 && d.side === (h.p.x >= 0 ? 1 : -1) && !P.doors[d.id]) { P.doors[d.id] = 1; say("door", d.id); } }
       if (st > P.bump[end]) { P.bump[end] = st; P.bumpX[end] = h.p.x >= 0 ? 1 : -1; say("bumper", end); }
     }
     // what it holds: water in the nose, fuel at the other end from the motor, oil under it
     const front = f || h.side ? 1 : 0, leak = function (k, x, z, from, gain) { const D = intrusion(h, x, z); if (D > from) { const v = Math.min(1, (D - from) * gain); if (v > P[k]) { if (!P[k]) say(k, 0); P[k] = v; } } };
-    if (front) leak("cool", 0, c.L / 2 - 0.32, 0.12, 3);
+    if (front) leak("cool", 0, c.L / 2 - 0.32, 0.17, 3);
     leak("fuel", h.side ? (h.p.x > 0 ? 0.35 : -0.35) * c.W : 0, c.rear ? c.L / 2 - 0.55 : -c.L / 2 + 0.55, h.side ? 0.16 : 0.2, 3.5);
-    leak("oil", 0, c.rear ? -c.L / 2 + 0.9 : c.L / 2 - 0.9, 0.20, 3);
+    leak("oil", 0, c.rear ? -c.L / 2 + 0.9 : c.L / 2 - 0.9, 0.22, 3);
     return P;
   }
 
@@ -418,7 +491,9 @@
     out.left = Math.max(0, hp - dmg * (1 + over)); out.pass = over > 0 ? Math.min(0.75, over) : 0; return out;
   }
   // a plated side folds less (k 0..1: how much of it is covered, and in what)
-  function plated(F, k) { return k > 0 ? { A: F.A * (1 + 0.5 * k), B: F.B * (1 + 0.8 * k), max: F.max } : F; }
+  /* It has to be worth its weight: a car plated all round in 12 mm is two and a half times as stiff as it was, so the same wall
+     folds it half as deep, and what it runs into takes most of the blow (crush() shares it by who is the softer). */
+  function plated(F, k) { return k > 0 ? { A: F.A * (1 + 1.5 * k), B: F.B * (1 + 1.5 * k), max: F.max } : F; }
 
   /* ---- 7c. A ROCKET ON THE TAIL -------------------------------------------------
      F newtons for as long as there is fuel (`flow` kilograms a second out of `full`),
@@ -514,7 +589,7 @@
   }
   const BELT = { front: 0.88, rear: 0.68, police: 0.92, crook: 0.25 };                    // who wears one
 
-  const API = { G, BODY, body, kg, yawI, bounce, contact, FACE, faceOf, depthFor, crush, barrier, HARD, TOTAL, engineLoss, width, rideTime, slide, digs, rideHeight, tips, kick, scoop, low, POST, give, rolling, lying, foldOf, spread, intrusion, newParts, partsOf, breakParts, PER, STEEL, plateHit, plated, ROCKET, push, power, drive, lampsLeft, newFluids, fluids, SLICK, FULL, inside, fall, DROP, BELT };
+  const API = { G, BODY, body, kg, yawI, bounce, contact, FACE, faceOf, depthFor, crush, barrier, HARD, TOTAL, engineLoss, width, rideTime, slide, digs, rideHeight, tips, kick, scoop, low, STANDS, WALL, trunk, HULL, POSTW, give, wallTakes, rolling, lying, foldOf, spread, intrusion, newParts, partsOf, PRESS, breakParts, PER, STEEL, plateHit, plated, ROCKET, push, power, drive, lampsLeft, newFluids, fluids, SLICK, FULL, inside, fall, DROP, BELT };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   if (root && root.CBZ) root.CBZ.crashPhys = API;
 })(typeof window !== "undefined" ? window : null);

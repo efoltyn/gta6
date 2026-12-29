@@ -1266,6 +1266,11 @@
     if (R && !R.built) return true;
     return idxWrite(mesh.geometry, i0, degenOf(orig));
   };
+  // the same for corners that are drawn in the order they lie (no index): n of them from i0, for good
+  CBZ.batchRunHide = function (mesh, i0, n) {
+    const g = mesh && mesh.geometry, P = g && g.attributes.position; if (!P || P.isInterleavedBufferAttribute) return false;
+    return rangeSet(P, i0, n, true, {}, g, true);
+  };
   CBZ.batchTriShow = function (mesh, i0, orig) {
     if (!mesh || !orig || !orig.length) return false;
     const R = mesh._cbzRoom;
