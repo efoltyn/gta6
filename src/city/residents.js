@@ -103,6 +103,7 @@
     const b = l.building; if (!b || b.park || b.abandoned || b.fuelStation || b.motelOf || l.demolished || !((b.w || l.w) > 0 && (b.d || l.d) > 0)) return;
     const x = at0(b.ox, b.x, l.cx), z = at0(b.oz, b.z, l.cz), st = b.storeys | 0 || 1, own = !!l.town;       // (own: a town's lot, city/towngen.js)
     if (b.home || b.resBlock || b._house || l.kind === "home") {
+      if (l._gang) return;                                                                          // (a crew has it: city/gangmansion.js)
       if (l.kind === "home" && l.outskirtsId) { house(x, z, town); return; }
       if (st >= (own ? 4 : 3) && !(b._house && b._house.use === "house") && !b.isHouse || st > 1 && /^apartments$/i.test(b.name || "") && !b.isHouse) { yield* block(l, 0, town, /hotel/i.test(b.name || "")); return; }
       if (!own || !rooms(l, town)) house(x, z, town); return;

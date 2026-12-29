@@ -114,8 +114,13 @@
     return [FIRST, LAST];   // mixed default (player crew / neutral / fallback)
   }
   // (no pair that is a real player's or singer's full name: city/peds.js cityNamePair)
-  function makeName(eth) { const p = poolFor(eth), f = pick(p[0]), i = (rng() * p[1].length) | 0; return CBZ.cityNamePair ? CBZ.cityNamePair(f, p[1], i) : f + " " + p[1][i]; }
-  function makeBossName(eth) { const n = makeName(eth), k = n.indexOf(" "); return n.slice(0, k) + " '" + pick(BOSS_NICK) + "'" + n.slice(k); }
+  // (and no two men of one crew are called the same: the next surname in the row, no draw more)
+  function makeName(eth, gang) {
+    const p = poolFor(eth), f = pick(p[0]), i = (rng() * p[1].length) | 0, L = gang && gang.members || [], full = (k) => CBZ.cityNamePair ? CBZ.cityNamePair(f, p[1], k) : f + " " + p[1][k];
+    for (let k = 0; k < p[1].length; k++) { const n = full((i + k) % p[1].length); if (!L.some((m) => m.name === n)) return n; } return full(i);
+  }
+  // (a family's boss is of the family)
+  function makeBossName(gang) { const n = makeName(gang.ethnicity), k = n.indexOf(" ") + 1, f = /^(\S+) Family$/.exec(gang.name || ""); return n.slice(0, k) + "'" + pick(BOSS_NICK) + "' " + (f ? f[1] : n.slice(k)); }
 
   // ============================================================
   //  REAL GANG RANK LADDER (researched: NY/Chicago "corporate pyramid")
@@ -367,6 +372,58 @@
   }
   CBZ.cityGangLotFront = lotFront;
 
+  // ---- ARCHETYPE LOADOUT: who's strapped, and with what (see GANG_TYPES) ----
+  function loadout(gang, rk, home) {
+    const tt = gangType(gang), leader = rankDef(rk).tier >= 4;
+    if (!(leader ? rng() < 0.9 : rng() < tt.armedFrac)) return { armed: false, weapon: tt.melee || null, ammo: 0 };
+    // THE STATUS RIFLE: a made man has a real chance of the AK-47 — the
+    // boss's home lot runs the heaviest detail.
+    const r = rng(), akf = (tt.akFrac || 0) * (home || 1); let weapon;
+    if (leader && rng() < akf) weapon = "AK-47";
+    else if (r < tt.rifleFrac || (leader && rng() < tt.rifleFrac + 0.15)) weapon = "Carbine";
+    else if (r < tt.rifleFrac + tt.smgFrac || (leader && rng() < 0.6)) weapon = "SMG";
+    else weapon = "Pistol";
+    return { armed: true, weapon: weapon, ammo: weapon === "AK-47" ? 60 + ((rng() * 31) | 0) : weapon === "Carbine" ? 60 : weapon === "SMG" ? 40 : 30 };
+  }
+  /* A MAN OF THEIRS WHO STANDS BY THE BOSS, NOT ON THE STREET (city/gangmansion.js: the house, the convoy). The same man as any other;
+     like the HQ's garrison he is not sent on raids and not on the ladder.
+       opts(gang, rk)        what he is made with (CBZ.cityPostNpc's)     join(ped, gang, rk)  he is one of them now
+       leave(ped)            his body goes, he was never killed           boss(gang, x, z, y)  the boss himself, where he is */
+  CBZ.cityGangMan = {
+    opts: function (gang, rk) {
+      const rd = rankDef(rk), tt = gangType(gang); let a = loadout(gang, rk, 1.6); if (!a.armed) a = { armed: true, weapon: tt.smgFrac > 0.3 ? "SMG" : "Pistol", ammo: 40 };
+      return { kind: "gang", gang: gang.id, faction: gang.id, outfit: gang.color, wealth: Math.min(0.97, (0.4 + rd.tier * 0.09) * tt.wealthMul), aggr: clamp(rollGang(CBZ.CITY.aggro || {}) + tt.aggrAdd, 0.7, 1),
+        archetype: "gangster", job: "gang " + rd.pip.toLowerCase().replace(".", ""), crewRank: rk, armed: true, weapon: a.weapon, hp: Math.round(rd.hp * tt.hpMul), name: makeName(gang.ethnicity, gang) };
+    },
+    join: function (ped, gang, rk) {
+      const rd = rankDef(rk); ped.kind = "gang"; ped.gang = gang.id; ped.faction = gang.id; ped.rank = rk; ped.ammo = Math.max(ped.ammo || 0, 60); ped.maxHp = Math.max(ped.maxHp || 0, ped.hp || 0); ped._occupyGarrison = true; ped._house = gang.id;
+      const ms = memStats(ped); ms.bodies = rd.tier; ms.loyalty = Math.max(ms.loyalty || 0, 0.85); tagWithRank(ped, gang.color); if (gang.members.indexOf(ped) < 0) gang.members.push(ped); return ped;
+    },
+    leave: function (ped) { const gang = ped && gangById(ped.gang), i = gang ? gang.members.indexOf(ped) : -1; if (i >= 0 && !ped.dead) gang.members.splice(i, 1); },
+    boss: function (gang, x, z, y) {
+      const A = CBZ.city && CBZ.city.arena, tt = gangType(gang); if (!A || gang.boss && !gang.boss.dead) return gang.boss || null;
+      const b = gangPost(x, z, { src: "gangs:boss", rng: rng, parent: A.root, kind: "gang", gang: gang.id, faction: gang.id, outfit: gang.color, wealth: 0.96, aggr: 0.85, archetype: "gangster", job: "gang boss", isBoss: true, crewRank: "boss",
+        armed: true, weapon: tt.bossWeapon, hp: 240, name: gang.bossName || makeBossName(gang), floorY: y || undefined });
+      if (!b) return null; b._occupyGarrison = true; if (gang.members.indexOf(b) < 0) gang.members.push(b); return crown(gang, b);
+    },
+  };
+  function crown(gang, boss) {
+    const tt = gangType(gang), bossHp = Math.round(240 * tt.hpMul), ag = CBZ.CITY.aggro || {};
+    // the archetype loadout the occupier can't know (cartel boss = rifle)
+    boss.name = boss.name || makeBossName(gang);
+    boss.wealth = Math.min(0.99, 0.96 * tt.wealthMul);
+    boss.aggr = clamp(rollGang(ag) + 0.08 + tt.aggrAdd, 0.8, 1);
+    boss.armed = true; boss.weapon = tt.bossWeapon;
+    boss.hp = bossHp; boss.maxHp = bossHp; boss.ammo = 50;
+    boss.isBoss = true; boss.rank = "boss";
+    boss.gang = gang.id; boss.faction = gang.id; boss.kind = "gang";
+    const bs = memStats(boss); bs.loyalty = 1; bs.bodies = 12 + ((rng() * 8) | 0); bs.joined = "founder";
+    gang.boss = boss; gang.bossName = boss.name;
+    tagWithRank(boss, gang.color);   // "<Name> '<Nick>' <Last> · Boss"
+    registerBossIdentity(gang, boss);   // cityIdentities plug-in (feature-detected; see above)
+    return boss;
+  }
+
   function spawnGangMember(gang, lot, rk) {
     if (!gang || !lot) return null;
     const A = CBZ.city && CBZ.city.arena; if (!A) return null;
@@ -378,24 +435,7 @@
     const post = hang || lotFront(lot, ang, rad);
     const x = post.x, z = post.z;
     const rd = rankDef(rk);
-    const leader = rd.tier >= 4;   // Lt / Enforcer — the made men of the block
-    // ---- ARCHETYPE LOADOUT: who's strapped, and with what (see GANG_TYPES) ----
-    let armed, weapon, ammo;
-    const packs = leader ? (rng() < 0.9) : (rng() < tt.armedFrac);
-    if (packs) {
-      const r = rng();
-      // THE STATUS RIFLE: a made man has a real chance of the AK-47 — the
-      // boss's home lot runs the heaviest detail.
-      const akf = (tt.akFrac || 0) * (lot === gang.turf[0] ? 1.6 : 1);
-      if (leader && rng() < akf) weapon = "AK-47";
-      else if (r < tt.rifleFrac || (leader && rng() < tt.rifleFrac + 0.15)) weapon = "Carbine";
-      else if (r < tt.rifleFrac + tt.smgFrac || (leader && rng() < 0.6)) weapon = "SMG";
-      else weapon = "Pistol";
-      armed = true;
-      ammo = weapon === "AK-47" ? 60 + ((rng() * 31) | 0) : weapon === "Carbine" ? 60 : weapon === "SMG" ? 40 : 30;
-    } else {
-      armed = false; weapon = tt.melee || null; ammo = 0;
-    }
+    const arms = loadout(gang, rk, lot === gang.turf[0] ? 1.6 : 1), armed = arms.armed, weapon = arms.weapon, ammo = arms.ammo;
     const ped = gangPost(x, z, {
       src: "gangs:crew", rng: rng, parent: A.root,
       kind: "gang", gang: gang.id, faction: gang.id,
@@ -405,7 +445,7 @@
       archetype: "gangster", job: "gang " + rd.pip.toLowerCase().replace(".", ""), crewRank: rk,
       armed, weapon,
       hp: Math.round(rd.hp * tt.hpMul),
-      name: makeName(gang.ethnicity),
+      name: makeName(gang.ethnicity, gang),
     });
     if (!ped) return null;
     ped.rank = rk;
@@ -433,7 +473,8 @@
   function benchM() { return (CBZ.CITY && CBZ.CITY.crewBenchM) || 0; }
   function farBlock(lot, m) { const P = CBZ.player; return !!(benchM() && lot && P && P.pos && Math.hypot(P.pos.x - lot.cx, P.pos.z - lot.cz) > m); }
   function benched(gang) { let n = 0; for (const b of gang.bench || []) n += b.ranks.length + (b.boss ? 1 : 0); return n; }
-  function bossBenched(gang) { return !!(gang.bench && gang.bench.some(function (b) { return b.boss; })); }
+  // (or he is out, and nobody is near enough for him to have a body: city/gangmansion.js)
+  function bossBenched(gang) { return !!(gang.out && !gang.bossDead || gang.bench && gang.bench.some(function (b) { return b.boss; })); }
   function sendToBench(gang, lot, rk, boss) {
     let b = (gang.bench || (gang.bench = [])).filter(function (q) { return q.lot === lot; })[0];
     if (!b) gang.bench.push(b = { lot: lot, ranks: [], boss: false });
@@ -446,7 +487,7 @@
     try {
       if (b.boss && here()) {                                             // (on the list till he stands: a crew without a boss chooses one)
         yield* bossSteps(gang, b.lot);
-        if ((!gang.boss || gang.boss.dead) && farBlock(b.lot, benchM())) return;
+        if ((!gang.boss || gang.boss.dead) && !gang.out && farBlock(b.lot, benchM())) return;
         b.boss = false; yield;
       }
       while (b.ranks.length && here()) { spawnGangMember(gang, b.lot, b.ranks.shift()); yield; }
@@ -497,7 +538,7 @@
       const A = CBZ.city && CBZ.city.arena, tt = gangType(gang), ag = CBZ.CITY.aggro || {};
       if (!A || !blot) return null;
       if (farBlock(blot, benchM())) {
-        gang.bossName = gang.bossName || makeBossName(gang.ethnicity);
+        gang.bossName = gang.bossName || makeBossName(gang);
         gang.hq = { x: blot.cx, z: blot.cz, lot: blot, name: gang.name + " HQ", floorY: 0, floor: 0, fortified: false, stairs: false };
         sendToBench(gang, blot, null, true);
         return null;
@@ -513,13 +554,16 @@
       // per-floor access model the trespass alarm reads. Everything below is
       // the GANG-SPECIFIC dressing that a generic occupier cannot know:
       // archetype loadout, the name, the succession identity, the rank pip.
+      // HE IS NOT IN: he is at his house, at his table, on the road (city/gangmansion.js). The chair behind the desk is his
+      // lieutenant's until he comes, and there is one of him.
+      const out = !!(gang.out || gang.boss && !gang.boss.dead), rankOf = out ? function (i) { return i.vip ? "lt" : hqRank(i); } : hqRank;
       const bossHp = Math.round(240 * tt.hpMul);
       let boss = null, occ = null;
       if (CBZ.cityOccupyBuilding && CFG.GANG_HQ_FORTRESS !== false) {
         occ = yield* CBZ.cityOccupySteps(blot, {
           id: "gang:" + gang.id, preset: "gang", src: "gangs:hq",
           faction: gang.id, gang: gang.id, outfit: gang.color,
-          label: gang.name + " HQ", crime: "trespass", rankOf: hqRank,
+          label: gang.name + " HQ", crime: "trespass", rankOf: rankOf,
           // NOTE deliberately NOT passing this file's `rng`: occupy.js
           // derives its own named stream per building, so the ~20 draws a
           // garrison costs can never reflow gang generation downstream of
@@ -536,7 +580,8 @@
               p.isFamily = true; p.gangFamily = gang.id;
               p.rank = null;                      // a man's kids are not lieutenants
             } else {
-              p.rank = hqRank(info);
+              p.rank = rankOf(info);
+              if (out && info.vip) { p.isBoss = false; p._standin = true; gang.standin = p; tagWithRank(p, gang.color); }
               p.aggr = clamp((p.aggr || 0.7) + tt.aggrAdd, 0.6, 1);
               p.ammo = p.ammo || 40;
             }
@@ -544,9 +589,9 @@
             if (!info.family) gang.members.push(p);
           },
         });
-        if (occ) boss = occ.vip || null;
+        if (occ && !out) boss = occ.vip || null;
       }
-      if (!boss) {
+      if (!boss && !out) {
         // no tower on this turf (a single-storey shopfront, a park stub) —
         // the crew still has a boss, on the street, exactly as before.
         boss = gangPost(blot.cx + 1.5, blot.cz, {
@@ -557,24 +602,11 @@
           aggr: clamp(rollGang(ag) + 0.08 + tt.aggrAdd, 0.8, 1),
           archetype: "gangster", job: "gang boss",
           armed: true, weapon: tt.bossWeapon, hp: bossHp,
-          name: gang.bossName || makeBossName(gang.ethnicity),
+          name: gang.bossName || makeBossName(gang),
         });
         if (boss) { boss._benchLot = blot; gang.members.push(boss); }
       }
-      if (boss) {
-        // the archetype loadout the occupier can't know (cartel boss = rifle)
-        boss.name = boss.name || makeBossName(gang.ethnicity);
-        boss.wealth = Math.min(0.99, 0.96 * tt.wealthMul);
-        boss.aggr = clamp(rollGang(ag) + 0.08 + tt.aggrAdd, 0.8, 1);
-        boss.armed = true; boss.weapon = tt.bossWeapon;
-        boss.hp = bossHp; boss.maxHp = bossHp; boss.ammo = 50;
-        boss.isBoss = true; boss.rank = "boss";
-        boss.gang = gang.id; boss.faction = gang.id; boss.kind = "gang";
-        const bs = memStats(boss); bs.loyalty = 1; bs.bodies = 12 + ((rng() * 8) | 0); bs.joined = "founder";
-        gang.boss = boss; gang.bossName = boss.name;
-        tagWithRank(boss, gang.color);   // "<Name> '<Nick>' <Last> · Boss"
-        registerBossIdentity(gang, boss);   // cityIdentities plug-in (feature-detected; see above)
-      }
+      if (boss) crown(gang, boss);
       // the gang's HQ anchors on the boss's home lot — a real map target for
       // waypoints / rival-HQ hunts. boss.pos overrides this while he's alive.
       // floorY is new: the HQ finally knows which STOREY the boss is on, which
@@ -641,6 +673,10 @@
       lot.building.gangColor = empty.color;
       if (lot.building.stash) lot.building.stash.gang = empty.id;
     }
+    // THE FAMILY HAS NO DERELICT. There are five of those and five sets on them, so the city had no mafia at all: the Carrozzas
+    // sit where a family sits, over a respectable name plate, in the offices on Main Street (city/downtown_plan.js [5, 4]).
+    { const fam = !CBZ.FRONTIER && gangs.find((q) => q.id === "cosa" && !q.turf.length), lot = fam && (A.lots || []).find((l) => l.i === 5 && l.j === 4 && l.plan && l.plan.use === "office" && l.building && l.building.group);
+      if (lot) { fam.turf.push(lot); lot.building.gang = fam.id; lot.building.gangColor = fam.color; } }
     // turf centre + member spawn
     const [lo, hi] = CBZ.CITY.gangPerTurf || [3, 6];
     const ag = CBZ.CITY.aggro || {};
@@ -1491,7 +1527,7 @@
       archetype: "gangster", job: "gang " + rd.pip.toLowerCase().replace(".", ""), crewRank: rk,
       armed: true, weapon: weapon, controlled: true,
       hp: Math.round(rd.hp * tt.hpMul),
-      name: makeName(gang.ethnicity),
+      name: makeName(gang.ethnicity, gang),
       // The never-spawn-in-view gate is honoured at the CAR (spawnRealDriveby
       // searches six bearings for an off-screen approach), and this body is not
       // placed in the world at all — it goes straight into a seat inside that
@@ -2495,6 +2531,7 @@
   // reprisal director reads to send hunter squads + drive-bys after the player.
   CBZ.cityGangMemberDown = function (ped, imp) {
     const gang = gangById(ped.gang); if (!gang) return;
+    if (ped._house && CBZ.gangMansion) CBZ.gangMansion.down(gang, ped, imp);
     const byPlayer = !imp || imp.byPlayer !== false;
     // a player's kill raises `provoke` (what the turf guards, shoot-first and
     // the reprisal director read as "the set is on HIM") only if one of the
@@ -2691,7 +2728,8 @@
     const pin = function (label) { if (o.lot && CBZ.fullMap && CBZ.fullMap.setWaypoint) { try { CBZ.fullMap.setWaypoint(o.lot.cx, o.lot.cz, label || "There"); } catch (e) {} } };
     if (o.mine) {
       let m = null, bd = 1e9; for (const q of CBZ.cityPlayerGangMembers ? CBZ.cityPlayerGangMembers() || [] : []) { if (!q || q.dead || q.ko > 0 || q.restraint || !q.pos) continue; const d = Math.hypot(q.pos.x - P.pos.x, q.pos.z - P.pos.z); if (d < bd) { bd = d; m = q; } }
-      if (m) { if (!(bd < 22 && CBZ.citySay && CBZ.citySay(m, o.mine, m.tagColor || "#ffffff", 3.2)) && CBZ.phoneNotify) CBZ.phoneNotify({ app: "messages", from: m.name || "Your man", text: o.mine, priority: 2 }); pin(o.label); return true; }
+      // (to your face, or into the gang's chat for everybody to read: city/gangchat.js)
+      if (m) { if (!(bd < 22 && CBZ.citySay && CBZ.citySay(m, o.mine, m.tagColor || "#ffffff", 3.2)) && !(CBZ.gangChat && CBZ.gangChat.post(m, o.mine)) && CBZ.phoneNotify) CBZ.phoneNotify({ app: "messages", from: m.name || "Your man", text: o.mine, priority: 2 }); pin(o.label); return true; }
     }
     if (o.boss && o.boss.boss && !o.boss.boss.dead && o.bossSays && CBZ.phoneNotify) { CBZ.phoneNotify({ app: "messages", from: o.boss.boss.name || bare(o.boss), text: o.bossSays, priority: 2 }); pin(o.label); return true; }
     if (o.street && CBZ.citySay) {
@@ -3144,13 +3182,12 @@
     return out;
   };
 
-  // ---- GANG HQ: the home block a crew anchors on. The live boss IS the HQ
-  //      while he stands; if he's down it falls back to the seeded home lot,
+  // ---- GANG HQ: the home block a crew anchors on, wherever the boss is just now
+  //      (it was where HE stood: on the map it would lead one to his house);
   //      then the crew's shifting centre, then the first held lot. ----
   function gangHQ(gangId) {
     const gang = gangById(gangId); if (!gang) return null;
     const nm = (gang.name || "Gang") + " HQ";
-    if (gang.boss && !gang.boss.dead && gang.boss.pos) return { x: gang.boss.pos.x, z: gang.boss.pos.z, name: nm };
     if (gang.hq) return { x: gang.hq.x, z: gang.hq.z, name: gang.hq.name || nm };
     if (gang.center && (gang.center.x || gang.center.z)) return { x: gang.center.x, z: gang.center.z, name: nm };
     if (gang.turf && gang.turf.length) return { x: gang.turf[0].cx, z: gang.turf[0].cz, name: nm };
@@ -3361,7 +3398,7 @@
           id: "player", isPlayer: true, founded: !!(pg && pg.founded),
           name: (pg && pg.name) || gang.name || null,
           color: (pg && pg.color != null) ? pg.color : gang.color, suit: pg && pg.suit != null ? pg.suit : undefined,
-          turf: packTurf(gang.turf), roster: packRoster(gang),
+          turf: packTurf(gang.turf), roster: packRoster(gang), chat: CBZ.gangChat ? CBZ.gangChat.save() : undefined, cut: pg && pg.cut, jobs: pg && pg.jobs,
           // the crew as PEOPLE (name, rank, post, the money on him): a man who
           // died is not in it, so he does not come back
           crew: CBZ.cityPlayerGangCrewSave ? CBZ.cityPlayerGangCrewSave() : null,
@@ -3380,7 +3417,7 @@
         playerFriendly: !!gang.playerFriendly,
         leaderless: !!gang.leaderless,
         bossAlive: !!(gang.boss && !gang.boss.dead) || bossBenched(gang),
-        bossName: gang.bossName || null,
+        bossName: gang.bossName || null, house: CBZ.gangMansion ? CBZ.gangMansion.save(gang) : gang.house || undefined, wrong: gang.wrong || undefined, kin: gang.kin || undefined, truce: gang.truce || undefined, houseCash: gang.houseCash,
         turf: packTurf(gang.turf), roster: packRoster(gang),
       });
     }
@@ -3558,6 +3595,8 @@
       if (!bled) gang.recruitPool = rec.recruitPool | 0;
       if (rec.rosterCap) gang.rosterCap = rec.rosterCap;
       if (rec.peakTurf) gang.peakTurf = Math.max(gang.peakTurf || 0, rec.peakTurf);
+      if (rec.house) gang.house = { id: rec.house.id || null, known: rec.house.known | 0, lost: !!rec.house.lost };
+      if (rec.wrong) gang.wrong = rec.wrong; if (rec.kin) gang.kin = rec.kin; if (rec.houseCash != null) gang.houseCash = rec.houseCash; if (rec.truce) gang.truce = rec.truce;
       gang.playerFriendly = !!rec.playerFriendly;
       if (gang.playerFriendly) { gang.hostility = 0; gang.strikeT = 9e9; }
       if (bled) continue;

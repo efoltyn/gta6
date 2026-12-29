@@ -74,7 +74,7 @@
       }
     }
     if (gangId === "player") {
-      const pn = (CBZ.playerGang && CBZ.playerGang.name) || (g && g.playerGangName) || "";
+      const pn = (g && g.playerGang && g.playerGang.name) || "";
       return pn || "";
     }
     if (/^militia/i.test(gangId)) return "the militia";

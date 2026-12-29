@@ -25,20 +25,21 @@
    that suit; else its colour is the shirt on your back when it starts (or
    the first colour no other set flies), on jackets and hoodies of its own
    (city/outfits.js CREWS.player). Nobody gets a hat or a rag he did not
-   have. "Wear my colours" / "Dress like me" on any of them re-dresses the
+   have. "Wear my colours" / "Dress like me", written to them, re-dresses the
    lot after you change.
 
-   ORDERS go to the man in front of you: Come, Hold here (he takes that
-   corner), Guard the door, Sell here, Go home; on his wheel the same for
-   everybody in earshot. Each is an order like any other (systems/
-   command.js): he does it, says "Sir?", or will not. Kill / Beat / Back
-   off about a third person are city/orders.js's, on that person.
+   ORDERS go to the man in front of you: Order, and then Steal, Follow or
+   Hold, and Status (city/crewjobs.js); to everybody, in the gang's own chat
+   on the telephone, in your own words (city/gangchat.js). Each is an order
+   like any other (systems/command.js): he does it, says "Sir?", or will not.
+   Kill / Beat / Back off about a third person are city/orders.js's, on that
+   person.
 
    MONEY IS ON PEOPLE. A man selling takes cash hand to hand (city/
    gangops.js's buyer staging) and a man holding one of your blocks takes
    that block's street money; it sits in his pockets (ped.cash) until you
-   Collect from him, he keeps his cut, and if he is shot or arrested first
-   it goes with him. Nothing is wired to a bank.
+   come by and he hands it to you, less his cut, and if he is shot or
+   arrested first it goes with him. Nothing is wired to a bank.
 
    TURF is who is standing on it. A block where your people hold a post
    with no rival standing on it becomes yours; a block of yours with none
@@ -145,7 +146,7 @@
     if (!ped) return;
     ped.tagColor = hex6(color);
     if (ped.tag && ped.char && ped.char.group && CBZ.makeLabelSprite) {
-      const pip = rankPip(ped.rank);
+      const pip = CBZ.cityTitle && CBZ.cityTitle.of(ped) || rankPip(ped.rank);
       const txt = (ped.name || "Crew") + (pip ? " · " + pip : "");
       const lbl = CBZ.makeLabelSprite(txt, { color: hex6(color) });
       lbl.position.y = ped.tag.position.y || (CBZ.charHeadY ? CBZ.charHeadY(ped.char) : 1.97); lbl.scale.copy(ped.tag.scale);
@@ -153,6 +154,7 @@
       ped.char.group.add(lbl); ped.tag = lbl; ped.tag.visible = false;
     }
   }
+  CBZ.cityPlayerGangStyle = function (m) { if (isMember(m)) styleMember(m, ensure().color); };
 
   /* ---- COLOURS -----------------------------------------------------------
      What a member wears is city/outfits.js's to cut (cityCrewFit, the same
@@ -274,6 +276,7 @@
     return true;
   }
   CBZ.cityPlayerGangEnlist = enlist;
+  CBZ.cityMemberPaid = function (m) { m._pgPaidT = T; m._pgWarned = false; };
 
   // being let go (city/brain_city.js cityDismiss) takes the colours off him
   (function wrapDismiss() {
@@ -407,7 +410,7 @@
   CBZ.cityPlayerGangCrewSave = function () {
     const out = [];
     for (const m of liveMembers()) {
-      const p = m._post || { kind: "follow" };
+      const J = m._post && m._post.kind === "job" ? m._job : null, p = J ? J.at && J.was !== "follow" ? { kind: J.was, x: J.at.x, z: J.at.z, face: J.at.face } : { kind: "follow" } : m._post || { kind: "follow" };       // (out on a job: he comes back where he was before it)
       out.push({
         n: m.name || null, r: m.rank || "soldier", k: p.kind,
         x: p.x != null ? Math.round(p.x * 10) / 10 : Math.round(m.pos.x * 10) / 10,
@@ -417,6 +420,7 @@
         t: Math.round(m._take || 0), c: Math.min(50000, Math.round(m.cash || 0)),
         a: m.aggr != null ? Math.round(m.aggr * 100) / 100 : null,
         l: m.gstat ? Math.round(m.gstat.loyalty * 100) / 100 : null,
+        ti: m._title || undefined, cu: m._cut, sk: m._skim ? Math.round(m._skim) : undefined, no: m._refused || undefined, j: m.gstat && m.gstat.jobs || undefined,
       });
     }
     return out;
@@ -435,6 +439,7 @@
     const pg = ensure();
     pg.founded = true;
     if (rec.name) pg.name = rec.name;
+    pg.cut = rec.cut != null ? rec.cut : undefined; pg.jobs = rec.jobs | 0; pg.chat = Array.isArray(rec.chat) ? rec.chat.slice(-40) : [];
     if (rec.color != null) pg.color = rec.color === OLD_YELLOW ? pickColour() : rec.color;
     pg.suit = rec.suit != null ? rec.suit | 0 : null;
     fit();
@@ -479,6 +484,7 @@
       ped._post = null;
       enlist(ped, c.r || "soldier", { post: c.k || "home", at: (c.x != null && c.k !== "follow") ? { x: c.x, z: c.z, face: c.f } : null, loyalty: c.l || 0.6, how: "restore" });
       if (c.t > 0) ped._take = Math.min(c.t, ped.cash | 0);
+      if (c.ti) { ped._title = c.ti; styleMember(ped, pg.color); } if (c.cu != null) ped._cut = c.cu; if (c.sk) ped._skim = c.sk; if (c.no) ped._refused = c.no; if (c.j && CBZ.cityMemberStats) CBZ.cityMemberStats(ped).jobs = c.j;
     }
     registerInGangList();
     g.cityCrew = liveMembers().length;
@@ -1430,6 +1436,8 @@
       m.companion = true; m.guard = null; m.rage = null; m.path = null; m.pause = 0;
       return true;
     }
+    // (out on a job of his own: city/crewjobs.js moves him)
+    if (kind === "job") { m._post = { kind: "job" }; m.companion = false; m.guard = m.homeGuard = null; m.rage = null; m.path = null; m.pause = 0; return true; }
     let s = null;
     if (kind === "corner" || kind === "sell") s = at || { x: m.pos.x, z: m.pos.z };
     else if (kind === "door") s = at || doorSpot(m.pos, m) || { x: m.pos.x, z: m.pos.z };
@@ -1466,6 +1474,9 @@
     men.forEach(exec);
     return { answer: "obey", obey: men, refuse: [] };
   }
+  CBZ.cityPlayerGangTell = order;
+  // "wear my colours", "dress like me" (city/gangchat.js): in a suit yourself they are in that suit, else in your shirt's colour. -> did it
+  CBZ.cityPlayerGangDress = function () { const n = playerSuit(), c = playerShirt(); if (n != null) { if (n === ensure().suit) return false; recolour(ensure().color, n); return true; } if (c == null || !vivid(c) || flown(c) || c === ensure().color && ensure().suit == null) return false; recolour(c); return true; };
   function earshot(r) {
     const P = CBZ.player, out = [];
     for (const m of liveMembers()) if (dist(m.pos, P.pos) < (r || 30) && !(m.ko > 0)) out.push(m);
@@ -1513,8 +1524,8 @@
        and the police's own arrest takes it from there.
        A MAN HOLDING A BLOCK OF YOURS takes that block's street money, a
        little every half minute he is actually standing on it.
-     m._take is what he is carrying of yours. Collect (on him) hands it over
-     less his cut, which is what he remembers you by.
+     m._take is what he is carrying of yours. He hands it over when you come
+     by, less his cut, which is what he remembers you by.
      ============================================================ */
   const BLOCK_TAKE = 42, BLOCK_TICK = 30, CUT = 0.25;
   function supplier() {
@@ -1565,6 +1576,12 @@
     say(m, pick([money(mine) + ". All there.", "Here. " + money(mine) + ".", money(mine) + ". Slow day.", money(mine) + ". It's moving."]), 2.4);
     if (CBZ.sfx) { try { CBZ.sfx("coin"); } catch (e) {} }
     return mine;
+  }
+
+  // you come by, and he hands it over
+  function hands() {
+    const P = CBZ.player; if (P.driving || P.dead || (P._fighting || 0) > 0 || (g.wanted | 0) > 1) return;
+    for (const m of liveMembers()) if (dist(m.pos, P.pos) < 4.2 && owedYou(m) >= 25 && calm(m) && !m._job && !m._cbzSeat && !(m._handT > T)) { m._handT = T + 40; collect(m); return; }
   }
 
   /* ============================================================
@@ -1668,7 +1685,7 @@
       const s = CBZ.cityMemberStats(m);
       if (T - (m._pgPaidT || 0) > 600) { s.loyalty = Math.max(0, s.loyalty - 0.01); }
       // (he says so before he goes)
-      if (s.loyalty < 0.24 && !m._pgWarned && calm(m)) { m._pgWarned = true; const l = "I haven't seen a dollar from you in a while."; if (!(dist(m.pos, CBZ.player.pos) < 20 && say(m, l, 3)) && CBZ.phoneNotify) CBZ.phoneNotify({ app: "messages", from: m.name || "One of yours", text: l, priority: 2 }); } else if (s.loyalty > 0.4) m._pgWarned = false;
+      if (s.loyalty < 0.24 && !m._pgWarned && calm(m)) { m._pgWarned = true; if (CBZ.gangChat) CBZ.gangChat.whisper(m, "I haven't seen a dollar from you in a while."); } else if (s.loyalty > 0.4) m._pgWarned = false;
       if (s.loyalty < 0.12 && calm(m) && CBZ.cityDismiss) {
         CBZ.cityDismiss(m, { line: pick(["I'm done with this.", "Find somebody else.", "This ain't worth it. I'm out."]) });
       }
@@ -1742,8 +1759,6 @@
     const I = CBZ.interactions;
     if (!I || !I.register) return;
     const mine = function (p) { return !!(p && !p.dead && isMember(p)); };
-    const following = function (p) { return postKind(p) === "follow" || !p._post; };
-    const others = function (p, f) { const L = earshot(30); for (let i = 0; i < L.length; i++) if (L[i] !== p && f(L[i])) return true; return false; };
 
     // ---- somebody who is not yours ----
     // (forceYes: the level gap is one of the things he weighs, in his own
@@ -1774,8 +1789,7 @@
       label: function (p) { return "Pay " + money(p._pgAsk.price); }, onSelect: dealPay });
 
     // ---- one of yours ----
-    /* THE TWO THAT MATTER MOST STAND BY THE THUMB when you come up to one of yours (city/interactions.js THUMB): what he has for you,
-       a gun if he has none and you have two, come with me or stay here, the door, the corner. All of it was behind a tap on the man. */
+    // (what you can tell him is one word, Order: city/crewjobs.js. Here: a gun if he has none and you have two, and who they should get)
     const hasMen = function () { const L = ensure().members; for (let i = 0; i < L.length; i++) if (L[i] && !L[i].dead) return true; return false; };
     const opt = function (id, prio, label, canShow, onSelect, wheel, thumb, at) {
       I.register("ped", { id: id, prio: prio, campaignSafe: true, anyone: true, harm: !!at, forceYes: !!at, wheel: !!wheel, thumb: !!thumb, needsItem: thumb ? hasMen : undefined, label: label, canShow: canShow, onSelect: onSelect });
@@ -1792,30 +1806,9 @@
       const far = earshot(90).filter(function (m) { return dist(m.pos, CBZ.player.pos) > 40 && !m.rage; }); if (far.length) order(far, "follow");
       const O = CBZ.cityOrders2, r = O && O.order ? O.order({ by: "player", verb: t.armed || t.weapon ? "kill" : "take", target: t }) : null; if (!r || r.ok === false) for (const m of earshot(45)) if (!m.rage && !m._cbzSeat) { m.rage = t; m.state = "fight"; }
     }, false, true, true);
-    opt("pg-come", 72, function () { return keep("Come with me"); }, function (p) { return mine(p) && !following(p); }, function (p) { order([p], "follow"); }, false, true);
     opt("pg-gun", 70, function () { return keep("Give him a gun"); }, function (p) { return mine(p) && !p.armed && !!(CBZ.cityHandGun && CBZ.cityHandGun.spare()); }, function (p) { CBZ.cityHandGun(p); }, false, true);
-    opt("pg-collect", 73, function (p) { return keep("Collect " + money(owedYou(p))); }, function (p) { return mine(p) && !p.rage && owedYou(p) >= 4; }, collect, false, true);
-    opt("pg-hold", 69, function () { return keep("Stay here"); }, function (p) { return mine(p) && following(p) && !p._cbzSeat; }, function (p) { order([p], "corner"); }, false, true);
-    opt("pg-guard", 67, function () { return keep("Guard the door"); }, function (p) { return mine(p) && postKind(p) !== "door" && !p._cbzSeat && !!doorSpot(p.pos, p); }, function (p) { order([p], "door"); }, false, true);
-    opt("pg-sell", 68, function () { return keep("Sell here"); }, function (p) { return mine(p) && postKind(p) !== "sell" && !p._cbzSeat; }, function (p) { order([p], "sell"); }, false, true);
-    opt("pg-home", 66, "Go home", function (p) { return mine(p) && postKind(p) !== "home" && hasHome(); }, function (p) { order([p], "home"); });
-    // the same, to everybody in earshot (his wheel)
-    opt("pg-all-come", 34, keep("Everyone come"), function (p) { return mine(p) && others(p, function (o) { return !following(o); }); },
-      function () { order(earshot(30), "follow"); }, true);
-    opt("pg-all-hold", 33, keep("Everyone hold"), function (p) { return mine(p) && others(p, following); },
-      function () { order(earshot(30).filter(following), "corner"); }, true);
-    opt("pg-all-home", 32, keep("Everyone home"), function (p) { return mine(p) && hasHome() && others(p, function (o) { return postKind(o) !== "home"; }); },
-      function () { order(earshot(30), "home"); }, true);
-    opt("pg-colours", 20, keep("Wear my colours"), function (p) { const c = playerShirt(); return mine(p) && playerSuit() == null && c != null && (c !== ensure().color || ensure().suit != null) && vivid(c) && !flown(c); },
-      function (p) { recolour(playerShirt()); say(p, pick(["Looks better anyway.", "Alright. New colours."]), 2.2); }, true);
-    opt("pg-suits", 21, keep("Dress like me"), function (p) { const n = playerSuit(); return mine(p) && n != null && n !== ensure().suit; },
-      function (p) { recolour(ensure().color, playerSuit()); say(p, pick(["Suits. About time.", "My mother would cry."]), 2.2); }, true);
-    // the compound (city/compoundcrew.js): the people with you man it, the
-    // people on it come back, the driver takes the wheel
-    opt("pg-cc-post", 31, keep("Man the compound"), function (p) { return mine(p) && following(p) && ccHas("cc-post"); },
-      function () { CBZ.compoundCrew.menuDo("cc-post"); }, true);
-    opt("pg-cc-back", 31, keep("Back with me"), function (p) { return !!(p && !p.dead && p._compoundCrew) && ccHas("cc-back"); },
-      function () { CBZ.compoundCrew.menuDo("cc-back"); }, true);
+    // the compound's own people (city/compoundcrew.js), who are not of the gang: back with you, and the driver takes the wheel
+    opt("pg-cc-back", 72, "Follow", function (p) { return !!(p && !p.dead && p._compoundCrew && !mine(p)) && ccHas("cc-back"); }, function () { CBZ.compoundCrew.menuDo("cc-back"); }, false, true);
     opt("pg-cc-drive", 31, keep("Take the wheel"), function (p) { return !!(p && !p.dead && (p._compoundCrew || mine(p))) && ccHas("cc-drive"); },
       function () { CBZ.compoundCrew.menuDo("cc-drive"); }, true);
   })();
@@ -2098,6 +2091,7 @@
       if (m.rage && isMember(m.rage)) m.rage = null;
       if (!(m._pgLook > T)) { m._pgLook = T + 1; dress(m); }          // (nothing, unless what he should have on has changed)
       const p = m._post;
+      if (p && p.kind === "job") { if (!m._job) post(m, "follow"); continue; }          // (city/crewjobs.js moves him)
       if (!p || p.kind === "follow") {
         if (!m.companion && !m._order && !m._cbzJob && !m._cbzWait && !(m.ko > 0) && !m.restraint) { m.companion = true; m.guard = null; }
         continue;
@@ -2113,7 +2107,7 @@
     }
     tickSellers(dt);
     slowT += dt;
-    if (slowT >= 1) { tickTurf(slowT); slowT = 0; }
+    if (slowT >= 1) { tickTurf(slowT); hands(); slowT = 0; }
     loyT += dt;
     if (loyT >= 20) { loyT = 0; tickLoyalty(); }
   });

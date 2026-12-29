@@ -1504,14 +1504,15 @@
     if (C.losWalls) C.losWalls(g, E.K.cols); if (C.markCollidersDirty) C.markCollidersDirty();
     return S;
   }
-  // the gates let in whoever comes up to them, and shut behind him
+  // the gates let in whoever comes up to them, and shut behind him; those of a house that belongs to a crew open for the crew
+  // (city/gangmansion.js opens; false: whoever wants in goes over the wall)
   C.onUpdate(41.95, (dt) => {
     const p = C.player && C.player.pos; if (!p || !M.built.size) return;
     M.built.forEach((E) => {
       if (!!E.rec.lot.demolished !== !!E.down) M.fall(E, !E.down);
       if (E.down || Math.abs(p.x - E.X) > 160 || Math.abs(p.z - E.Z) > 160 || !E.group.parent) return;
       for (const L of E.leaves) {
-        let want = (p.x - L.p[0]) ** 2 + (p.z - L.p[1]) ** 2 < 121 && Math.abs(p.y) < 3 ? 1 : 0;
+        const o = E.rec.lot._gang && C.gangMansion ? C.gangMansion.opens(E.rec, L.p[0], L.p[1]) : null, want = o != null ? +o : (p.x - L.p[0]) ** 2 + (p.z - L.p[1]) ** 2 < 121 && Math.abs(p.y) < 3 ? 1 : 0;
         if (L.a === want) continue;
         const st = Math.min(dt, 0.1) / 1.4; L.a = Math.abs(want - L.a) <= st ? want : L.a + Math.sign(want - L.a) * st;
         L.o.rotation.y = L.y0 + L.s * 1.5 * L.a * L.a * (3 - 2 * L.a); L.o.updateMatrixWorld(true);

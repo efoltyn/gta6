@@ -551,7 +551,8 @@
     if (CBZ.cityPeds) for (const pd of CBZ.cityPeds) {
       if (pd.dead || pd.gang === "player" || pd.companion) continue;
       const dx = pd.pos.x - px, dz = pd.pos.z - pz; const d2 = dx * dx + dz * dz; if (d2 > (R + 26) * (R + 26)) continue;
-      if (pd.isBoss || pd.rank === "boss") { blip(pd.pos.x, pd.pos.z, (x, y) => diamond(x, y, "#ffd451", 4 + pulse), true); continue; }
+      if (pd.isBoss || pd.rank === "boss") { if (CBZ.gangMansion && !CBZ.gangMansion.open(pd)) continue;          // (out: he is where you see him)
+        blip(pd.pos.x, pd.pos.z, (x, y) => diamond(x, y, "#ffd451", 4 + pulse), true); continue; }
       if (CBZ.cityTargetsPlayer && CBZ.cityTargetsPlayer(pd)) { blip(pd.pos.x, pd.pos.z, (x, y) => tri(x, y, "#ff3b35", 4), true); continue; }
     }
     // Cops turn red only once that specific officer is assigned to you; idle

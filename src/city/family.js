@@ -202,11 +202,11 @@
     if (spawned === A && families.some((f) => f.members.some((m) => !m.dead))) return;
     spawned = A;
     families.length = 0;
-    const gangs = (CBZ.cityGangs || []).filter((x) => x && !x.isPlayer);
+    const gangs = (CBZ.cityGangs || []).filter((x) => x && !x.isPlayer && !(CBZ.gangMansion && CBZ.gangMansion.of(x.id)));       // (a boss with a great house has his family there: city/gangblood.js)
     // candidate home lots, richest first; the PLAYER's owned home jumps the queue
     // so his people are guaranteed to spawn at his actual address.
     const lots = A.homeLots
-      .filter((l) => l.building && l.building.home && (l.building.home.tier || 0) >= 2)
+      .filter((l) => l.building && l.building.home && (l.building.home.tier || 0) >= 2 && !l._gang)
       .sort((a, b) => {
         const ao = a.building.home.owned ? 1 : 0, bo = b.building.home.owned ? 1 : 0;
         if (ao !== bo) return bo - ao;                 // owned home first

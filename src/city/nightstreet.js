@@ -33,7 +33,8 @@
      bluff          F: reach for your belt. With a gun there it is no bluff
    Beaten, you go down, they stop, every pocket is emptied, and you come round
    on the same ground most of an hour later, hurt and limping. The money is on
-   the man who took it.
+   the man who took it. (A crew's men do not leave you lying for an hour: they walk to
+   their car, and you are on your feet again in time to see which way it goes.)
    What sends them off at any point before that: a gun drawn, an officer, a lamp
    and people, your torch in their faces. Go low and slip aside in the black and
    they lose you: they walk to where they last had you. The dark works for you
@@ -431,8 +432,9 @@
     if (!darkSpot(A, P.pos.x, P.pos.z, P.pos.y || 0, fast ? 32 : 22, fast ? 60 : 40, 12, head, fast ? 0.6 : 1.3, wayOf(P, head, fast ? 38 : 24))) return null;
     if (CBZ.cityCampaignContractPoint) { let c = null; try { c = CBZ.cityCampaignContractPoint(); } catch (e) {} if (c && hyp(c.x - SPOT.x, c.z - SPOT.z) < 60) return null; }
     const k = { way: head == null ? null : { x: P.pos.x + Math.sin(head) * (fast ? 38 : 24), z: P.pos.z + Math.cos(head) * (fast ? 38 : 24) }, state: "gather", t: 0, x: SPOT.x, z: SPOT.z, men: null, hard: false, nerve: 0.4 + 0.5 * hash(3), take: 0, bluffed: false, why: "", lead: null, loot: 0, side: hash(4) < 0.5 ? -1 : 1 };
-    const men = draft(A, k.x, k.z, n, k, false);
-    if (men.length < 2) { men.forEach(letGo); return null; }
+    // in a crew's part of town they are the crew's, with a car round the corner (city/gangblood.js)
+    const B = CBZ.gangBlood; k.crew = B && hash(12) < 0.7 ? B.street(k.x, k.z) : null; const men = k.crew ? B.crew(k.crew, k.x, k.z, n) : draft(A, k.x, k.z, n, k, false); if (k.crew) men.forEach(function (p) { hire(p, k); });
+    if (men.length < 2) { k.men = men; done(k); return null; }
     k.men = men; k.lead = men[0];
     k.hard = k.nerve > 0.72 || (men[0].aggr || 0) > 0.75;
     // one in three has a knife on him; nobody is handed a gun he did not carry
@@ -539,6 +541,7 @@
     count.shouts = (count.shouts || 0) + 1;
   }
   function scatter(k, P) {
+    if (k.crew && toCar(k)) return;
     for (let i = 0; i < k.men.length; i++) {
       const p = k.men[i]; if (!alive(p)) continue;
       if (p._ladder && CBZ.cityLadder) CBZ.cityLadder.cancel(p);
@@ -572,7 +575,9 @@
     CBZ.city.note(bankTold ? first : first + ((g.cityBank || 0) > 0 ? " What is in the bank is still there." : " A bank would have kept it."), bankTold ? 2.4 : 4);
     bankTold = true;
   }
-  function done(k) { k.men.forEach(letGo); setState(k, "done", k.why); if (pack === k) pack = null; }
+  // they get in and drive: to the block, and with the money to the man it goes to. You can go after them
+  function toCar(k) { for (const p of k.men) if (p._ladder && CBZ.cityLadder) CBZ.cityLadder.cancel(p); k.men.forEach(letGo); const ok = CBZ.gangBlood.away(k); k.men = []; k.lead = null; return ok; }
+  function done(k) { if (k.crew) toCar(k); k.men.forEach(letGo); setState(k, "done", k.why); if (pack === k) pack = null; }
   function fade(cb, ms) { if (CBZ.hmFade) CBZ.hmFade(cb, ms); else cb(); }
   function guest() { return !!(CBZ.net && CBZ.net.active && CBZ.net.guest && CBZ.net.guest()); }
 

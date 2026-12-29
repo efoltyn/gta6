@@ -20,7 +20,7 @@
              only for something, somebody else instead, or no and why.
              The Chief rings with two names for an empty chair. Every foreign head of
              state by name (threaten, make peace, offer a deal). For anyone:
-             gang bosses (truce, threaten), your crew (come, hold, hit their
+             gang bosses (truce, threaten), one man of your gang (come, hold,
              stash), the people you met (their offers), your pilot and your
              jet if you own them, the gig dispatcher. Every answer runs the
              real verb (warroom, presidency.press, dissent, relations,
@@ -152,7 +152,6 @@
   }
   function gangs() { return (CBZ.cityGangs || []).filter(function (gn) { return gn && !gn.isPlayer && !gn.absorbed && gn.id !== "player" && gn.bossName && !(gn.boss && gn.boss.dead); }); }
   function gangById(id) { const l = CBZ.cityGangs || []; for (let i = 0; i < l.length; i++) if (l[i] && l[i].id === id) return l[i]; return null; }
-  function crew() { try { return CBZ.cityPlayerGangMembers ? (CBZ.cityPlayerGangMembers() || []) : []; } catch (e) { return []; } }
 
   /* ========================================================================
      MESSAGES: the city's one text sink (was city/phone.js's)
@@ -282,7 +281,8 @@
       // the bosses, the people he met and the leaders have rows of their own)
       callable().forEach(function (p) { if (/^(rival|sen|gov|biz|press)$/.test(p.kind)) out.push({ id: p.id, name: p.name, role: p.title + (p.place ? ", " + p.place : ""), kind: p.kind === "press" ? "press" : "state" }); });
     }
-    if (crew().length) out.push({ id: "crew", name: (g.playerGang && g.playerGang.name) || "Crew", role: "Your crew", kind: "crew" });
+    // your gang is a chat, not a number (city/gangchat.js): the first row opens it
+    if (CBZ.gangChat && CBZ.gangChat.has()) out.unshift({ id: "crew", name: CBZ.gangChat.name(), role: CBZ.gangChat.size() + " people", kind: "crew", chat: true });
     const D = CBZ.cityDialogue;
     if (D && D.contacts) {
       let l = [];
@@ -582,23 +582,6 @@
         { id: "threaten", label: "Threaten", run: function () { return phoneThreat(id); } },
       ] };
     }
-    if (id === "crew") {
-      // the order goes to every man of the gang and each decides
-      // (playergang.js cityPlayerGangOrder -> systems/command.js); the voice on the
-      // line is the answer most of them gave
-      const order = function (k, line) { return function () {
-        if (!CBZ.cityPlayerGangOrder) return { ok: false, why: "Nobody picked up." };
-        let r = null;
-        try { r = CBZ.cityPlayerGangOrder(k); } catch (e) { r = null; }
-        if (r && r.ok) return { ok: true, line: r.refused ? "Some of us." : line };
-        const a = r && r.answer;
-        return { ok: false, why: a === "hesitate" ? "You sure about that?" : a === "refuse" || a === "turn" ? "No." : "Can't." };
-      }; };
-      return { line: "Yeah, boss?", choices: [
-        { id: "follow", label: "Call crew here", run: order("follow", "On our way.") },
-        { id: "home", label: "Send home", run: order("home", "Heading back.") },
-      ] };
-    }
     if (id.indexOf("met:") === 0) {
       const cid = id.slice(4), D = CBZ.cityDialogue;
       let c = null;
@@ -732,14 +715,7 @@
       if (us() && Meet() && Meet().phoneThreat) Meet().phoneThreat(id);
       return { ok: true, line: s >= 30 ? "After all we did for you? Stay off our blocks." : s <= -40 ? "We know where you live." : "You just made a mistake." };
     }
-    if (id === "crew") {
-      let wavering = false;
-      for (const ped of crew()) {
-        const stats = CBZ.cityMemberStats ? CBZ.cityMemberStats(ped) : ped.gstat;
-        if (stats) { stats.loyalty = Math.max(0, stats.loyalty - 0.15); if (stats.loyalty < 0.35) wavering = true; }
-      }
-      return { ok: true, line: wavering ? "Keep talking. See who's still here tomorrow." : "We had your back. Remember that." };
-    }
+    if (id.startsWith("man:")) return { ok: true, line: CBZ.gangChat && CBZ.gangChat.threat(id) || "What did I do?" };
     const T = Meet(), reply = us() && T && T.phoneThreat && T.phoneThreat(id);
     if (isStaff(id) && !reply && CBZ.presidentStaff && CBZ.presidentStaff.nudge) CBZ.presidentStaff.nudge(id, -14);
     if (id.startsWith("met:") && CBZ.cityDialogue && CBZ.cityDialogue.phoneThreat) {
@@ -2334,7 +2310,7 @@
     contacts: contacts, canInvite, inmates, visitInmate, jailTargets, orderArrest,
     call: call, callPolice: dialPolice, choose: choose, hangup: hangup, conv: publicConv,
     ring: ring, ringing: ringing, answer: answer, decline: decline,
-    unread: function () { const H = CBZ.holler, h = H ? H.unread().total : 0; return { news: UNREAD.news, calls: UNREAD.calls, social: h, total: UNREAD.news + UNREAD.calls + h + (RINGING ? 1 : 0) }; },
+    unread: function () { const H = CBZ.holler, h = H ? H.unread().total : 0; return { news: UNREAD.news, calls: UNREAD.calls + (CBZ.gangChat ? CBZ.gangChat.unread() : 0), social: h, total: UNREAD.news + UNREAD.calls + h + (RINGING ? 1 : 0) }; },
     // the country, for whoever posts about it (city/holler.js)
     land: { us: us, isPresident: isPresident, playerName: playerName, leaderOf: leaderOf, shortName: shortName, foreignCountries: foreignCountries, enemy: enemy, dissentStage: dissentStage, gangs: gangs,
       canWar: function () { const w = W(); try { return w && w.canWar ? w.canWar() : null; } catch (e) { return null; } }, decree: decree },

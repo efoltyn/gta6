@@ -224,8 +224,8 @@
 
   // ---------------------------------------------------------------- state
   const ST = { open: false, app: "home", tradeQty: 1, sSel: null, sPicker: false, sFilter: "Public", sIndustry: "", sReturn: 0,
-    callList: "", arrestTarget: null, scroll: { call: 0, news: 0, calls: 0, arrests: 0, social: 0, stocks: 0, zillow: 0, carvana: 0, cams: 0, rounds: 0 },
-    maxScroll: { news: 0, calls: 0, arrests: 0, social: 0, stocks: 0, zillow: 0, carvana: 0, cams: 0, rounds: 0 },
+    callList: "", chatN: -1, arrestTarget: null, scroll: { call: 0, news: 0, calls: 0, arrests: 0, social: 0, stocks: 0, zillow: 0, carvana: 0, cams: 0, rounds: 0, chat: 0, gang: 0 },
+    maxScroll: { news: 0, calls: 0, arrests: 0, social: 0, stocks: 0, zillow: 0, carvana: 0, cams: 0, rounds: 0, chat: 0, gang: 0 },
     zTab: "all", zSort: "asc", zSel: null, cTab: "cars", cSort: "asc", cSel: null,
     camTab: "owned", camId: null,
     hits: [], dirty: true, paintT: 0, toast: null, toastOk: false, toastUntil: 0, fpFrame: -9, frame: 0, buzzUntil: 0, ringT: 0, opens: 0, taps: 0 };
@@ -278,7 +278,9 @@
       if (Ap?.conv?.()?.state === "done") Ap.hangup();
     }
     if (app) ST.app = app;
+    if (/^(chat|gang)$/.test(ST.app) && !(CBZ.gangChat && CBZ.gangChat.has())) ST.app = "home";
     if (ST.app !== "home" && Ap && Ap.markRead) Ap.markRead(ST.app);
+    if (ST.app === "chat") { CBZ.gangChat.read(); ST.chatN = -1; }
     ST.dirty = true;
     readBar(); layout();                            // (which way it is held, before anything is drawn on it)
     paint();
@@ -287,7 +289,7 @@
   }
   function close(relock) {
     if (!ST.open) return false;
-    ST.open = false; ST.arrestTarget = null; eyeOut();
+    ST.open = false; ST.arrestTarget = null; stopType(); eyeOut();
     CBZ.cityMenuOpen = false;
     if (document.body && document.body.classList) document.body.classList.remove("city-phone-up");
     RECT = null;
@@ -399,7 +401,12 @@
     if (a === "social" && CBZ.hollerScreen) CBZ.hollerScreen.open(CBZ.holler && CBZ.holler.live().on ? "live" : "home");
     ST.toast = null; ST.app = a; ST.scroll[a] = 0; ST.zSel = null; ST.cSel = null; ST.sSel = null; ST.sPicker = false; ST.dirty = true;
     const Ap = A(); if (Ap && Ap.markRead) Ap.markRead(a);
+    if (a === "chat" && CBZ.gangChat) { CBZ.gangChat.read(); ST.chatN = -1; }
   }
+  // (is it up, and on what)
+  CBZ.phoneOn = function (app) { return ST.open && (!app || ST.app === app); };
+  // a text has come: it shakes once and its light goes
+  CBZ.phoneBuzz = function () { if (!playing() || campaignLive()) return; ST.buzzUntil = Date.now() + 900; ST.dirty = true; if (CBZ.cityHudDirty) CBZ.cityHudDirty(); if (CBZ.sfx) try { CBZ.sfx("switch", { volume: 0.3, pitch: 0.7 }); } catch (e) {} };
   function showToast(msg, ok) {
     ST.toast = msg; ST.toastOk = !!ok; ST.toastUntil = (ST.clock || 0) + 3.6; ST.dirty = true;
   }
@@ -730,7 +737,7 @@
     header(ST.inviting ? "Invite" : "Calls");
     const Ap = A();
     const log = !ST.inviting && Ap && Ap.log ? Ap.log().slice(0, 12) : [];
-    const cs = Ap ? Ap.contacts().filter(c => !ST.inviting || Ap.canInvite(c.id)) : [];
+    const cs = Ap ? Ap.contacts().filter(c => !c.quiet && (!ST.inviting || !c.chat && Ap.canInvite(c.id))) : [];
     const nMiss = Ap && Ap.missedCount ? Ap.missedCount() : 0;
     const rows = [];
     const dial = r => { if (r?.dialing) dialTone(); if (r) ST.dirty = true; };
@@ -740,10 +747,11 @@
         const h = 84;
         avatar(66, y + h / 2, 28, c.name, kindColor(c.kind));
         font(29, "700"); ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.textBaseline = "middle";
-        ctx.fillText(lines(c.name, CW - 170, 1)[0] || "", 112, y + h / 2);
-        if (c.pending || Ap.pending?.(c.id)) { ctx.fillStyle = C.green; ctx.beginPath(); ctx.arc(CW - 44, y + h / 2, 9, 0, Math.PI * 2); ctx.fill(); }
+        ctx.fillText(lines(c.name, CW - 170, 1)[0] || "", 112, y + h / 2 - (c.chat ? 14 : 0));
+        if (c.chat) { font(22, "500"); ctx.fillStyle = C.dim; ctx.fillText(c.role, 112, y + h / 2 + 19); badge(CW - 50, y + h / 2, CBZ.gangChat.unread()); }
+        else if (c.pending || Ap.pending?.(c.id)) { ctx.fillStyle = C.green; ctx.beginPath(); ctx.arc(CW - 44, y + h / 2, 9, 0, Math.PI * 2); ctx.fill(); }
         ctx.fillStyle = C.line; ctx.fillRect(112, y + h - 1, CW - 144, 2);
-        hit(0, y, CW, h, () => dial(Ap.call(c.id)), true, "Call " + c.name);
+        hit(0, y, CW, h, () => c.chat ? setApp("chat") : dial(Ap.call(c.id)), true, (c.chat ? "Open " : "Call ") + c.name);
         return h;
       });
     });
@@ -780,6 +788,108 @@
     rows.forEach((r,i) => { r.col = i < nContacts ? 0 : 1; });
     list("calls", rows);
   }
+
+  /* THE GANG'S CHAT (city/gangchat.js has the words): its name and how many people, what they wrote and what you did, "Come to me",
+     and the line you write in. The name opens the list of who is in it: tap one and you ring him; tap the name there and it is
+     called something else. */
+  function chatHead(title, sub, back, tap) {
+    header(title, back); font(21, "500"); ctx.fillStyle = C.dim; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(sub, CW / 2, 117);
+    if (tap) hit(120, 56, CW - 240, 74, tap, false, title);
+  }
+  function drawChat() {
+    const GC = CBZ.gangChat; if (!GC || !GC.has()) { goHome(); drawHome(); return; }
+    GC.read();
+    chatHead(GC.name(), GC.size() + " people", function () { stopType(); setApp("calls"); }, function () { stopType(); ST.app = "gang"; ST.scroll.gang = 0; ST.dirty = true; });
+    const L = GC.list(), Q = GC.asked(), rows = [], top = 138, foot = WIDE ? WB : BAR_Y - 148, W = CW - 130; let day = null;
+    L.forEach(function (e, i) {
+      const me = e.f === "me", first = !i || L[i - 1].f !== e.f || L[i - 1].d !== e.d;
+      if (e.d !== day) { day = e.d; const t = "Day " + (e.d + 1); rows.push(function (y) { font(20, "600"); ctx.fillStyle = C.dim; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillText(t, CW / 2, y + 12); return 44; }); }
+      if (!e.f) { rows.push(function (y) { font(21, "500"); ctx.fillStyle = C.dim; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillText(lines(e.t, CW - 60, 1)[0] || "", CW / 2, y + 8); return 40; }); return; }
+      rows.push(function (y) {
+        font(26, "500");
+        const T = lines(e.t, W - 40, Infinity), w = Math.max.apply(null, T.map(function (l) { return ctx.measureText(l).width; })) + 40, h = T.length * 33 + 20, x = me ? CW - 24 - w : 24;
+        let o = 6;
+        if (first && !me) { font(20, "700"); ctx.fillStyle = C.dim; ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.fillText(lines(e.f, W, 1)[0] || "", 36, y + 8); o = 35; }
+        ctx.fillStyle = me ? C.blue : "#2a3242"; rr(x, y + o, w, h, 22); ctx.fill();
+        font(26, "500"); ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.textBaseline = "top";
+        T.forEach(function (l, k) { ctx.fillText(l, x + 20, y + o + 13 + k * 33); });
+        o += h;
+        if (Q && Q.e === e) {
+          let bx = 24;
+          Q.set.forEach(function (c) {
+            font(25, "700"); const bw = ctx.measureText(c.label).width + 44;
+            ctx.strokeStyle = C.blue; ctx.lineWidth = 3; rr(bx, y + o + 10, bw, 52, 26); ctx.stroke();
+            ctx.fillStyle = C.blue; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(c.label, bx + bw / 2, y + o + 37);
+            hit(bx, y + o + 6, bw, 60, function () { GC.post("me", c.label); GC.answer(c.id); ST.dirty = true; }, true, c.label);
+            bx += bw + 14;
+          });
+          o += 70;
+        }
+        return o + 4;
+      });
+    });
+    if (!rows.length) rows.push(emptyRow("Nothing yet."));
+    rows.forEach(function (r) { r.col = 0; });
+    // the newest line is at the bottom, and stays there when one comes in
+    if (ST.chatN !== GC.changed()) {
+      ST.chatN = GC.changed(); let h = 8; const c0 = _clipTop, c1 = _clipBot;
+      _clipTop = 0; _clipBot = 0; rows.forEach(function (r) { h += r(-1e5); }); _clipTop = c0; _clipBot = c1;
+      ST.scroll.chat = Math.max(0, h - (foot - top) + (WIDE ? 12 : 20));
+    }
+    listIn("chat", top, rows, foot);
+    right(function () {
+      const y0 = WIDE ? WT + 20 : foot + 10, y1 = y0 + 66;
+      if (GC.yours()) {
+        font(25, "700"); const w = ctx.measureText("Come to me").width + 44;
+        ctx.strokeStyle = C.blue; ctx.lineWidth = 3; rr(24, y0, w, 52, 26); ctx.stroke();
+        ctx.fillStyle = C.blue; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("Come to me", 24 + w / 2, y0 + 27);
+        hit(20, y0 - 4, w + 8, 60, function () { GC.say("Come to me"); ST.dirty = true; }, false, "Come to me");
+      }
+      ctx.fillStyle = "#1d2533"; rr(24, y1, CW - 48, 60, 30); ctx.fill();
+      font(26, "500"); ctx.textAlign = "left"; ctx.textBaseline = "middle";
+      let t = TYPE ? TYPE.value : ""; ctx.fillStyle = TYPE ? C.text : C.dim;
+      while (t && ctx.measureText(t).width > CW - 110) t = t.slice(1);
+      ctx.fillText(TYPE ? t + ((ST.clock || 0) % 1 < 0.5 ? "|" : "") : "Message", 48, y1 + 31);
+      hit(24, y1 - 2, CW - 48, 66, startType, false, "Message");
+    });
+  }
+  function drawGang() {
+    const GC = CBZ.gangChat; if (!GC || !GC.has()) { goHome(); drawHome(); return; }
+    chatHead(GC.name(), GC.yours() ? "Rename" : GC.size() + " people", function () { setApp("chat"); }, GC.yours() ? function () { GC.ask(); ST.dirty = true; } : null);
+    const rows = GC.members().map(function (m) {
+      return function (y) {
+        const h = 84, act = m.ask ? m.where === "Asked" ? "" : "Add" : m.ped ? "Call" : "", sub = [m.rank, m.where].filter(Boolean).join(" · ");
+        avatar(60, y + h / 2, 27, m.name, m.you ? "#2f9e5b" : m.peer || m.ask ? "#2d6cdf" : "#d68910");
+        font(27, "700"); ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(lines(m.name, CW - 200, 1)[0] || m.name, 102, y + h / 2 - (sub ? 15 : 0));
+        if (sub) { font(21, "500"); ctx.fillStyle = C.dim; ctx.fillText(lines(sub, CW - 190, 1)[0] || "", 102, y + h / 2 + 18); }
+        if (act) {
+          font(24, "800"); ctx.fillStyle = C.blue; ctx.textAlign = "right"; ctx.fillText(act, CW - 28, y + h / 2);
+          hit(0, y, CW, h, function () { if (m.ask) GC.invite(m.ask); else { const r = A() && A().call(m.id); if (r && r.dialing) dialTone(); } ST.dirty = true; }, true, act + " " + m.name);
+        }
+        ctx.fillStyle = C.line; ctx.fillRect(102, y + h - 1, CW - 130, 2); return h;
+      };
+    });
+    if (!GC.yours()) rows.push(directoryRow("Leave", [], "", function () { GC.leave(); setApp("calls"); }, true));
+    listIn("gang", 138, rows);
+  }
+  /* WRITING. The letters go into a real text field, so a telephone shows its keyboard and every language works; on a big screen the field
+     itself is not seen, its words stand on the glass. */
+  let TYPE = null;
+  function startType() {
+    if (TYPE) { TYPE.focus(); return; }
+    const i = document.createElement("input"); i.type = "text"; i.maxLength = 200; i.autocomplete = "off"; i.id = "phoneType"; i.placeholder = "Message"; i.setAttribute("enterkeyhint", "send");
+    i.style.cssText = "position:fixed;z-index:9999;left:50%;top:max(8px,env(safe-area-inset-top));transform:translateX(-50%);width:min(560px,72vw);font:16px sans-serif;padding:10px 16px;border-radius:22px;border:0;background:#1d2533;color:#eef2f7;outline:0" + (CBZ.touchMode ? "" : ";opacity:0;pointer-events:none");
+    for (const k of ["keyup", "keypress"]) i.addEventListener(k, function (e) { e.stopPropagation(); });
+    i.addEventListener("input", function () { ST.dirty = true; });
+    i.addEventListener("keydown", function (e) {
+      e.stopPropagation(); ST.dirty = true;
+      if (e.key === "Escape") stopType();
+      else if (e.key === "Enter" && !e.isComposing) { const t = i.value.trim(); i.value = ""; if (t && CBZ.gangChat) CBZ.gangChat.say(t); else stopType(); }
+    });
+    i.addEventListener("blur", function () { if (CBZ.touchMode) stopType(); });
+    document.body.appendChild(i); TYPE = i; i.focus(); ST.dirty = true;
+  }
+  function stopType() { const i = TYPE; if (!i) return; TYPE = null; i.blur(); if (i.parentNode) i.parentNode.removeChild(i); ST.dirty = true; }
 
   /* HOLLER draws itself (city/holler_screen.js): this is what it gets of the
      telephone, its canvas, its letters, its touch and its live picture. */
@@ -1986,6 +2096,8 @@
     else if (ring) { syncCamFeed(null); drawIncoming(ring); }
     else if (ST.app === "news") { syncCamFeed(null); drawNews(); }
     else if (ST.app === "calls") { syncCamFeed(null); drawCalls(); }
+    else if (ST.app === "chat") { syncCamFeed(null); drawChat(); }
+    else if (ST.app === "gang") { syncCamFeed(null); drawGang(); }
     else if (ST.app === "arrests") { syncCamFeed(null); drawDirectory(); }
     else if (ST.app === "social" && CBZ.hollerScreen) CBZ.hollerScreen.draw(UI);
     else if (ST.app === "stocks") { syncCamFeed(null); drawStocks(); }
@@ -2285,6 +2397,7 @@
     if (g.mode !== "city" || g.state !== "playing") return;
     if (campaignLive()) return;                       // the story's own handset owns P
     const k = (e.key || "").toLowerCase();
+    if (TYPE && e.target === TYPE) return;            // (he is writing: city/gangchat.js)
     if (ST.open) {
       if (k === "p" || k === "escape" || k === "backspace") {
         e.preventDefault(); e.stopImmediatePropagation();
@@ -2292,6 +2405,8 @@
         if (k === "p") close();
         else if (Ap && Ap.conv() && Ap.conv().state === "talk") { Ap.hangup(); paint(); }
         else if (ST.app === "arrests") { jailBack(); paint(); }
+        else if (ST.app === "chat") { stopType(); setApp("calls"); paint(); }
+        else if (ST.app === "gang") { setApp("chat"); paint(); }
         else if (ST.app === "zillow" && ST.zSel) { ST.zSel = null; paint(); }
         else if (ST.app === "carvana" && ST.cSel) { ST.cSel = null; paint(); }
         else if (ST.app === "stocks" && (ST.sSel || ST.sPicker)) { marketHome(); paint(); }
@@ -2393,6 +2508,7 @@
       Math.hypot(pos.x - nearestX, pos.z - nearestZ) >= 1;
     ST.paintT += dt;
     if (ST.app === "calls" && ST.paintT > 1) ST.dirty = true;
+    if (ST.app === "chat" && CBZ.gangChat && (CBZ.gangChat.changed() !== ST.chatN || TYPE && ST.paintT > 0.45) || ST.app === "gang" && ST.paintT > 1) ST.dirty = true;
     if (ST.app === "news" && CBZ.hollerScreen && CBZ.hollerScreen.work(dt)) ST.dirty = true;
     if (ST.app === "social" && CBZ.hollerScreen) { const HS = CBZ.hollerScreen, n = CBZ.holler ? CBZ.holler.changed() : 0; if (HS.work(dt) || n !== ST.hollerN || ST.paintT > 1 / HS.busy()) { ST.hollerN = n; ST.dirty = true; } }
     const conv = Ap?.conv();

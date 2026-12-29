@@ -4344,52 +4344,17 @@
     }
   };
 
-  // ---- CONSEQUENCE: harming a POWER's family ----
-  // A gang boss's WIFE / kin is PROTECTED. Touch her and the whole crew comes for
-  // you: heavy provoke (so the reprisal director sends a hit squad), a hostility
-  // bump via cityGangMemberDown's ladder (she counts as one of theirs to them),
-  // and on a KILL, a direct war push if the war hook exists. The boss himself, if
-  // alive nearby, drops everything and rages. Bounded + city-gated + fully guarded.
-  // Called from cityKillPed / cityKOPed / cityRobPed and (for non-lethal harm)
-  // social.js. `lethal` makes the crew take it hardest. Returns true if it fired.
+  // ---- A HAND ON A BOSS'S FAMILY: whose they are, and what it costs (city/gangblood.js). From cityKillPed / cityKOPed / cityRobPed. ----
   CBZ.cityFamilyHarmed = function (ped, byPlayer, lethal) {
-    if (g.mode !== "city" || !ped || byPlayer === false) return false;
-    const gid = ped.protectGang; if (!gid) return false;
-    // heavy crew rage — a wife/kin hit is near the top of the provoke scale.
-    if (CBZ.cityGangProvoke) CBZ.cityGangProvoke(gid, lethal ? 0.95 : 0.7);
-    // route through the member-down ladder so hostility climbs + a reprisal squad
-    // gets dispatched (the wife "counts" as crew to the grieving gang).
-    if (lethal && CBZ.cityGangMemberDown) {
-      try { CBZ.cityGangMemberDown({ gang: gid, rank: "kin", dead: true, pos: ped.pos }, { byPlayer: true }); } catch (e) {}
-    }
-    // the head himself, alive + nearby, turns on you in person.
-    const head = ped.protectedBy;
-    if (head && !head.dead && head.pos && CBZ.city && CBZ.city.playerActor) {
-      head.rage = CBZ.city.playerActor; head.state = "fight";
-      head.alarmed = Math.max(head.alarmed || 0, 8); head.fear = 0;
-      head.mem = CBZ.city.playerActor;   // he remembers WHO did it
-    }
-    // a kill is a declaration of war: push the crew onto the player's block if the
-    // gang record + war hook exist (guarded; no-op if the war layer is absent).
-    if (lethal && CBZ.cityStartGangWar && CBZ.cityGangById && CBZ.player && !CBZ.player.dead) {
-      const gang = CBZ.cityGangById(gid);
-      const pg = g.playerGang;
-      if (gang && pg && pg.founded && pg.turf && pg.turf.length) {
-        try { CBZ.cityStartGangWar(gang, pg, { assault: true, free: true }); } catch (e) {}
-      }
-    }
-    if (CBZ.city && CBZ.city.big) {
-      CBZ.city.big(lethal ? "You killed the boss's family, the crew is coming"
-                          : "You crossed the boss's family");
-    }
-    return true;
+    if (g.mode !== "city" || !ped || !ped.protectGang || byPlayer === false || !CBZ.gangBlood) return false;
+    return CBZ.gangBlood.harmed(ped, lethal);
   };
 
   // ---- rob / KO / kill (player-facing verbs reused by interact + combat) ----
   CBZ.cityRobPed = function (ped) {
     if (!ped || ped.dead || ped.robbed) return null;
     const econ = CBZ.cityEcon;
-    let got = ped.cash; ped.cash = 0;
+    let got = ped.cash; ped.cash = 0; ped._took = got;
     if (got > 0 && CBZ.city) CBZ.city.addCash(got);
     // E4 CIRCULATION: the cash that just left this ped's pocket also leaves
     // their district+class cohort's aggregate wallet (sim/npcecon.js) — rob

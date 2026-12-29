@@ -1362,7 +1362,9 @@
   }
   // This is a form of address, never the actor's identity. Keep the full
   // name for contacts, dialogue, saves and the moment a post changes hands.
-  function personHeading(p) {
+  // (and what somebody is called in your own words: "Rico Vega, Right hand", city/title.js)
+  function personHeading(p) { const n = headingOf(p), t = n && CBZ.cityTitle && CBZ.cityTitle.of(p); return t ? n + ", " + t : n; }
+  function headingOf(p) {
     let name = String(p.name || p.data && p.data.name || "").trim();
     if (p._congress) name = name.replace(/^(?:(?:Republican|Democratic) Leader|Senator|Representative)\s+/i, "");
     const state = p._stateStaff || p._presStaff || p._presOfficer || p._presOffice || p._protOff, plain = p._cover && (!CBZ.citySeesThrough || !CBZ.citySeesThrough(p)) || CBZ.cityPlainclothes && CBZ.cityPlainclothes(p);
