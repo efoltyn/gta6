@@ -10162,7 +10162,7 @@
   // An emergency crew may cross its own no-ambient-traffic zone on
   // departure. Keep water, physical obstacles and traffic checks active.
   function routeClass(car) {
-    return car?.police && car._yardExit != null ? "emergency" : "ambient";
+    return car && (car._shutIn || car.police && car._yardExit != null) ? "emergency" : "ambient";
   }
   function vehicleBlockedAt(x, z, r, ignoreCar) {
     if (!isFinite(x) || !isFinite(z)) return true;
@@ -10674,6 +10674,9 @@
   function stepRouteDrive(car, dt, arena) {
     const rd = car._routeDrive;
     if (!rd || !car.pos) return false;
+    // (a place closed to cars is closed to those that would drive in. One that stands in it, taken from the President's
+    // yard or off an airfield, drives out: it stood there for good, backing up on the spot)
+    car._shutIn = !!(CBZ.roadKeepOutAt && CBZ.roadKeepOutAt(car.pos.x, car.pos.z, 0));
     const A = arena || (CBZ.city && CBZ.city.arena) || null;
     const RG = CBZ.roadGraph;
     const now = CBZ.now || 0;
@@ -10905,7 +10908,10 @@
           const pz = car.pos.z - Math.sin(h0) * 3.2 + Math.cos(h0) * 5.0;
           if (!vehicleBlockedAt(px, pz, 1.35, car)) rd.passT = 2.8;
         }
-        if ((rd.passT || 0) > 0 && ((rd.passLat || 0) > 1.4 || blk.gap > 2.2)) {
+        // (in a yard or on open ground nobody queues behind a parked car: the feelers below find the way round it, or back up.
+        // It braked for one eight metres off and stood there for good)
+        if (stopped && !onRoad && CR && CR.stands && CR.stands(blk.car)) wantV = Math.min(wantV, 4);
+        else if ((rd.passT || 0) > 0 && ((rd.passLat || 0) > 1.4 || blk.gap > 2.2)) {
           // Pulling out / passing stopped traffic smoothly (keep creep speed so Ackermann steering turns!)
           wantV = Math.min(wantV, (rd.passLat || 0) > 1.4 ? 8.0 : 4.8);
         } else {

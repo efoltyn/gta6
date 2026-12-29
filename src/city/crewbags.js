@@ -480,9 +480,27 @@
     return false;
   };
 
+  /* YOU OPEN IT, THEY FILL. A money truck with its doors off, a strongroom or somebody's safe standing open, you beside it and yours
+     with you: they get on with it, and one of three keeps his eyes on the street. (A shop being held is city/stickup.js; what you
+     told a man to do, he does.) A crew stood round a truck with a million and a half in it, waiting for the word. */
+  let joinT = 0;
+  function join() {
+    const P = CBZ.player, L = CBZ.moneyHolds, O = CBZ.followerOrder; if (!L || !O || !CBZ.followerSquad || !P || P.dead || P.driving || P._vehicle) return;
+    const S = CBZ.cityStickup && CBZ.cityStickup.state; if (S && S().scene) return;
+    const men = []; let at = 0;
+    for (const q of CBZ.followerSquad(30) || []) {
+      const p = q.ped; if (q.role !== "crew" || !p || p.dead || p.ko > 0 || p.inCar || p.restraint || p.surrender || p.rage || p._job || p._sicOn || p._cbzWait || p._cbzSeat || p._cbzTaking || p._stick) continue;
+      if (p._cbzBag || p._cbzHeldBag) at++; else if (!(p._joinAt > CBZ.now)) men.push(p);
+    }
+    if (!men.length) return; let open = false;
+    for (const f of L) f(function (H) { if (!H.shut && Math.abs(H.y - (P.pos.y || 0)) < 2.4 && hyp(H.x, H.z, P.pos.x, P.pos.z) < 14) open = true; });
+    if (!open) return; const n = men.length + at, want = (n > 2 ? n - 1 : n) - at;
+    for (let i = 0; i < want && i < men.length; i++) { const p = men[i]; p._joinAt = CBZ.now + 25000; if (O(p, "bags", {}) && !at && !i && CBZ.citySay) CBZ.citySay(p, "I'll fill, you watch the road.", null, { secs: 2.4, ear: 18 }); }
+  }
+
   /* A man who goes down lets go of it, there and then. */
   CBZ.onUpdate && CBZ.onUpdate(40.05, function (dt) {
-    const C = B();
+    const C = B(); if ((joinT -= dt || 0) <= 0) { joinT = 1.1; join(); }
     for (let i = arming.length - 1; i >= 0; i--) {         // (whoever they are: a follower's own orders do not run a man of a crowd)
       const p = arming[i], j = p._cbzBag;
       if (p.dead || !j || !j.arm) { arming.splice(i, 1); continue; }

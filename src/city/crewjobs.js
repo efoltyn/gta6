@@ -91,8 +91,13 @@
   const getOut = function (m, c) { K.out({ cars: [c] }, Object.assign(m, { _seat: m._seat || [0, "driver"] })); m._seat = null; };
 
   // ================================================================ A CAR
-  const TINT = [["black", 14, 14, 16], ["white", 236, 236, 232], ["silver", 176, 180, 186], ["grey", 96, 98, 102], ["red", 170, 24, 24], ["blue", 32, 64, 150], ["green", 34, 96, 52], ["yellow", 226, 190, 40], ["orange", 224, 112, 26], ["brown", 92, 62, 40], ["tan", 196, 172, 134]];
-  const colour = function (h) { const r = h >> 16 & 255, a = h >> 8 & 255, b = h & 255; let o = "", d = 1e9; for (const t of TINT) { const v = (t[1] - r) ** 2 + (t[2] - a) ** 2 + (t[3] - b) ** 2; if (v < d) { d = v; o = t[0]; } } return o; };
+  // (by its hue, as people say it: the nearest of eleven swatches called every dusty blue car grey)
+  const colour = function (h) {
+    const r = h >> 16 & 255, g = h >> 8 & 255, b = h & 255, mx = Math.max(r, g, b), d = mx - Math.min(r, g, b), s = mx ? d / mx : 0;
+    if (mx < 44) return "black"; if (s < 0.2) return mx > 215 ? "white" : mx > 140 ? "silver" : mx > 60 ? "grey" : "black";
+    const u = 60 * (mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4);
+    return u < 14 || u >= 335 ? "red" : u < 70 && s < 0.45 ? "tan" : u < 42 ? (mx > 190 ? "orange" : "brown") : u < 70 ? "yellow" : u < 165 ? "green" : u < 255 ? "blue" : "purple";
+  };
   const named = function (c) { return String(c.name || c.model && c.model.name || "car").replace(/^(Bison|Adler|Falcone|[A-Z][a-z]+) (?=\S)/, function (s) { return s; }); };
   const from = function (p) { const z = CBZ.cityZoneAt ? CBZ.cityZoneAt(p.x, p.z) : null; let n = null, d = 90; for (const l of CBZ.city.arena.lots) { const b = l.building, v = b && b.name && !/abandon|derelict|vacant/i.test(b.name) ? hyp(l.cx - p.x, l.cz - p.z) : 1e9; if (v < d) { d = v; n = b.name; } } return n ? "outside " + n : z && z.name ? "in " + z.name : "up the road"; };
   const theft = function (c) { return !!(c && c.pos && !c.dead && !c._scrapped && !c.player && !c.owned && !c.stolen && !c._gangRide && !c._crewJob && !c._indoorCar && !c.npcDriver && !c.police && !c.isPolice && !c._bike && !/motorcycle|bicycle/.test(c.model && c.model.body || c.body || "") && !/bike|enduro|superbike|rally|moped/i.test(c.name || "") && !c._military && !c._aircraft && !c.aircraft && !c.boat && c.group && Math.abs(c.v || 0) < 0.3 && !(CBZ.carOccupied && CBZ.carOccupied(c)) && (c._propParked || c.abandoned || !c.ai) && !/police|patrol|ambulance|fire|army|tank|bus\b|taxi|\bcab\b/i.test((c.name || "") + " " + (c.kind || ""))); };
@@ -100,7 +105,7 @@
   const shopsOf = function (re) { const o = []; for (const l of CBZ.city.arena.lots.concat(CBZ.city.arena.annex && CBZ.city.arena.annex.lots || [])) { const b = l && l.building; if (b && b.door && !l.demolished && re.test(b.shop && b.shop.kind || l.kind || "")) o.push(l); } return o; };
   const nearest = function (L, p) { return L.sort(function (a, b) { return hyp(a.cx - p.x, a.cz - p.z) - hyp(b.cx - p.x, b.cz - p.z); })[0] || null; };
   function* cars(J) {
-    const m = J.m, P = me().pos; let c = null, bs = -1e9; for (const q of CBZ.cityCars || []) { if (!theft(q)) continue; const d = dist(q.pos, m.pos); if (d > 260 || dist(q.pos, P) < 14) continue; const v = Math.log(Math.max(500, q.value || 3000)) * 26 - d * 0.5; if (v > bs) { bs = v; c = q; } }
+    const m = J.m, P = me().pos; let c = null, bs = -1e9; for (const q of CBZ.cityCars || []) { if (!theft(q) || CBZ.roadKeepOutAt && CBZ.roadKeepOutAt(q.pos.x, q.pos.z, 0)) continue; const d = dist(q.pos, m.pos); if (d > 260 || dist(q.pos, P) < 14) continue; const v = Math.log(Math.max(500, q.value || 3000)) * 26 - d * 0.5; if (v > bs) { bs = v; c = q; } }
     if (!c) { // none stands about here: round the corner there is one
       const at = yield* away(J, 70); for (let i = 0; i < 10 && !c; i++) { const a = i * 0.63, k = K.kerb({ x: at.x + Math.sin(a) * 40, z: at.z + Math.cos(a) * 40 }); if (k && unseen(k.x, k.z) && hyp(k.x - P.x, k.z - P.z) > 70 && !(CBZ.cityCars || []).some(function (q) { return q.pos && hyp(q.pos.x - k.x, q.pos.z - k.z) < 6; })) c = CBZ.cityAddParkedCar(k.x, k.z, k.h, {}); }
       if (!c) { chat(m, "Nothing on the street worth taking. I'm coming back."); return yield* back(J, 0); } }

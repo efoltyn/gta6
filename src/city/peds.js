@@ -8785,7 +8785,7 @@
     // and face you; someone fleeing / fighting / surrendering is too busy.
     if (ped._faceT > 0) {
       ped._faceT -= dt;
-      const busy = ped.controlled || ped.state === "flee" || ped.state === "fight" || ped.state === "confront" || ped.state === "surrender";
+      const busy = ped.controlled || ped._cbzBag || ped.state === "flee" || ped.state === "fight" || ped.state === "confront" || ped.state === "surrender";
       if (!busy) {
         // _faceAt: a point they turn to instead of you (a local pointing the
         // way, city/interactions_rich.js); it lives exactly as long as _faceT
