@@ -808,8 +808,10 @@
       const cur = heapPop();
       if (cur === goal) { found = true; bestNode = goal; break; }
       const c = cur >> 2, q = cur & 3, cj = c % CN, ck = (c / CN) | 0, base = vG[at(cur)];
-      const h = Math.hypot(gj - cj, gk - ck);
-      if (popS > base + h * CSTEP * HEUR_W + 1e-3) continue;              // (reached again by a shorter way since: it has had its turn)
+      const h = Math.hypot(gj - cj, gk - ck), hx = Math.abs(gj - cj), hz = Math.abs(gk - ck), ho = hx > hz ? hx + 0.41421356237309515 * hz : hz + 0.41421356237309515 * hx;
+      // (reached again by a shorter way since: it has had its turn. By the measure it was queued with, below: by the straight line
+      // every piece neither square nor diagonal to the goal was thrown away unseen, and a man could not find his way round one house)
+      if (popS > base + ho * CSTEP * HEUR_W + 1e-3) continue;
       if (++nodes > NODE_BUDGET) break;
       if (h < bestH) { bestH = h; bestNode = cur; bestAt = nodes; }
       if (shut && nodes - bestAt > NO_NEARER) break;
