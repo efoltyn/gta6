@@ -168,6 +168,7 @@
   let BLACK = null;
   function black() { if (!BLACK) { BLACK = new THREE.DataTexture(new Uint8Array([4, 5, 6, 255]), 1, 1, THREE.RGBAFormat); if (THREE.SRGBColorSpace != null) BLACK.colorSpace = THREE.SRGBColorSpace; BLACK.needsUpdate = true; } return BLACK; }
   function matFor(d) {
+    if (!d) return offMat();                                    // (nobody is on the air: a dark screen)
     if (d.mat) return d.mat;
     d.mat = new THREE.MeshBasicMaterial({ color: 0xe8e8e8, map: black() }); d.mat.toneMapped = false; d.mat._shared = true; d.mat.name = "tv-" + d.id;
     return d.mat;

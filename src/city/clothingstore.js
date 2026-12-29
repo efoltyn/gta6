@@ -461,12 +461,14 @@
     // ---- THE ENTRANCE HEROES ----------------------------------------------
     // Clustered to one side of the door (the lot's own coin) so no form ever
     // stands in the lane you walk in by.
-    const heroSide = cs.heroSide || (h01(cs.cx, cs.cz, "heroes") < 0.5 ? -1 : 1);
+    // (a town shop's street door is wherever its front has it: the side of it with the more room)
+    const dLat = cs.doorLat || 0;
+    const heroSide = Math.abs(dLat) > 0.4 ? (dLat > 0 ? -1 : 1) : cs.heroSide || (h01(cs.cx, cs.cz, "heroes") < 0.5 ? -1 : 1), span = halfTan - heroSide * dLat;
     for (let i = 0; i < forms.length; i++) {
       const it = forms[i];
       // A narrow frontage gets a second row instead of stacked bodies.
-      const across = Math.max(1, Math.min(3, 1 + Math.floor((halfTan - 2.45) / 0.82)));
-      const lat = heroSide * Math.min(halfTan - 1.4, 1.4 + (i % across) * Math.min(1.1, (halfTan - 2.45) / Math.max(1, across - 1)));
+      const across = Math.max(1, Math.min(3, 1 + Math.floor((span - 2.45) / 0.82)));
+      const lat = dLat + heroSide * Math.min(span - 1.4, 1.4 + (i % across) * Math.min(1.1, (span - 2.45) / Math.max(1, across - 1)));
       const depth = Math.max(2.15, walk + 0.5) + Math.floor(i / across) * 1.1 + (i % 2) * 0.22;
       const p = L2(lat, depth), seed = h01(cs.cx + i, cs.cz, "form");
       const FP = xf(p.x, FF, p.z, (seed - 0.5) * 0.6);
@@ -480,7 +482,7 @@
     S._forms = forms.length;
 
     // ---- THE FOLDED TABLE (the other side of the door lane) -----------------
-    const tLat = -heroSide * 1.9, tDepth = Math.max(2.7, walk + 0.9), TW = 1.4, TD = 0.8;
+    const tLat = dLat - heroSide * 1.9, tDepth = Math.max(2.7, walk + 0.9), TW = 1.4, TD = 0.8;
     const lying = folds.length ? folds : ties;
     if (lying.length && wallFace - DEEP - (Math.abs(tLat) + TW / 2) >= 0.8 && 2 * halfIn > 7) {
       const p = L2(tLat, tDepth), n = 4;
@@ -607,12 +609,12 @@
     // Both window styles remain on their rail for island and narrow
     // stores that have no window plinths.
     const wlooks = wall.filter(it => it.visualId === "suit_34" || it.visualId === "suit_30" || it.visualId === "suit_31" || it.visualId === "suit_32").slice(0, 2);
-    const lat0 = Math.min(halfTan - 1.1, 2.1);
     let nWin = 0;
     // (an island shop's front walk runs along that glass: no window risers there)
-    if (wlooks.length && lat0 >= 1.3 && !walk) {
+    if (wlooks.length && !walk) {
       for (let i = 0; i < wlooks.length; i++) {
-        const lat = (i === 0 ? -1 : 1) * lat0, depth = wt + 0.75;
+        const s = i === 0 ? -1 : 1, off = Math.min(2.1, halfTan - 1.1 - s * dLat), lat = dLat + s * off, depth = wt + 0.75;
+        if (off < 1.3) continue;                                                    // (the door is there)
         const p = L2(lat, depth);
         const PR = xf(p.x, FF, p.z, 0);
         bx(wk, PR, 0, 0.14, 0, 1.1, 0.24, 0.9, FIN.mdf);                            // riser
@@ -1072,7 +1074,7 @@
       const R = SPL.room(RP, cx, cz);
       const hIn = (RP.SD + RP.wt) / 2, hTan = (RP.ub - RP.ua) / 2 + RP.wt;
       const c = R.w((RP.ua + RP.ub) / 2, hIn);
-      S.cs.cx = c.x; S.cs.cz = c.z; S.cs.halfIn = hIn; S.cs.halfTan = hTan; S.cs.wt = RP.wt;
+      S.cs.cx = c.x; S.cs.cz = c.z; S.cs.doorLat = RP.doorU - (RP.ua + RP.ub) / 2; S.cs.halfIn = hIn; S.cs.halfTan = hTan; S.cs.wt = RP.wt;
       S.cs.dwx = c.x - inx * hIn; S.cs.dwz = c.z - inz * hIn;
       S.cs.bounds = R.bounds;
       S.cs.fitSide = -1;

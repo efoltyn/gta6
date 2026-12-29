@@ -728,9 +728,10 @@
       B.lamp(F.x(lu, wv - 0.12), F.z(lu, wv - 0.12), y + 1.9, { r: 2.4, i: 0.35 });
     }
     // two armchairs and a low table by the window, for the man buying the ring
-    const av = P.wt + 1.05;
-    for (const au of [P.ub - 3.3, P.ub - 1.6]) B.furn("armchair", F.x(au, av), F.z(au, av), F.yaw(0, 1), { tone: { cloth: 0x5a2a36, wood: 0x2a1a10, frame: 0x2a1a10 } });
-    B.furn("coffee", F.x(P.ub - 2.45, av + 0.15), F.z(P.ub - 2.45, av + 0.15), F.yaw(0, 1), { len: 0.6, deep: 0.45, tone: { wood: 0x2a1a10 } });
+    // (on the side of the street door with the room for them; where there is room for one, one)
+    const av = P.wt + 1.05, toA = P.doorU - 0.95 - P.ua, toB = P.ub - P.doorU - 0.95, cs = toB >= 3.8 || toB >= toA ? 1 : -1, wide = Math.max(cs > 0 ? toB : toA, 0), cu = function (q) { return cs > 0 ? P.ub - q : P.ua + q; };
+    for (const q of wide >= 3.8 ? [3.3, 1.6] : wide >= 1.3 ? [Math.min(1.6, wide - 0.5)] : []) B.furn("armchair", F.x(cu(q), av), F.z(cu(q), av), F.yaw(0, 1), { tone: { cloth: 0x5a2a36, wood: 0x2a1a10, frame: 0x2a1a10 } });
+    if (wide >= 3.8) B.furn("coffee", F.x(cu(2.45), av + 0.15), F.z(cu(2.45), av + 0.15), F.yaw(0, 1), { len: 0.6, deep: 0.45, tone: { wood: 0x2a1a10 } });
     // the office behind the staff door's side of the building: the desks where
     // the orders, the repairs book and the valuations are done, in two rows on carpet
     if (P.wallB && P.backWall) {

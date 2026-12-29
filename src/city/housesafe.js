@@ -90,7 +90,8 @@
     if (g.mode !== "city" || !P || !P.pos || !A || !A.lots) { for (const k of Array.from(live.keys())) drop(k); return; }
     const x = P.pos.x, z = P.pos.z, y = P.pos.y || 0;
     for (const L of live.values()) crewCount(L);
-    for (const [k, L] of Array.from(live)) if (Math.abs(L.x - x) > FAR || Math.abs(L.z - z) > FAR || L.b && down(L.b) || L.sf.lot && mine(L.sf.lot)) { if (!(L.sf.job && !L.sf.job.done)) drop(k); }
+    for (const [k, L] of Array.from(live)) if (Math.abs(L.x - x) > FAR || Math.abs(L.z - z) > FAR || L.b && down(L.b) || L.sf.lot && (mine(L.sf.lot) || !L.gang !== !crewOf(L.sf.lot))) {      // (or a crew has moved in or out since)
+      if (!(L.sf.job && !L.sf.job.done)) drop(k); }
     for (const lot of A.lots) {
       const b = lot.building; if (!b || !b.home || lot.demolished || Math.abs(lot.cx - x) > NEAR + (lot.w || 20) / 2 || Math.abs(lot.cz - z) > NEAR + (lot.d || 20) / 2) continue;
       if (!(b.mansion || b._house || b.isHouse) || down(b) || lot._noSafe) continue;

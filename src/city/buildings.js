@@ -8632,7 +8632,10 @@
   CBZ.cityStairPlan = function (b, side) {
     if (!b || b.w == null || b.d == null) return null;
     const dn = b.localDoor || { nx: 0, nz: 1 };
-    const pref = side === 1 || side === -1 ? side
+    // (a street door well off the middle: the stair stands in the other back corner, and the room inside the door stays whole.
+    // On the door's own side it left nine of Frontier's gun shops, tailors and jewellers no room for a shop: a counter and bare walls)
+    const off = b.localDoor ? dn.z * dn.nx - dn.x * dn.nz : 0;
+    const pref = side === 1 || side === -1 ? side : Math.abs(off) > 2.5 ? (off > 0 ? -1 : 1)
       : (Math.abs(dn.nx) > 0.5 ? (dn.nx > 0 ? -1 : 1) : (CBZ.hash01(b.ox || 0, b.oz || 0, 0x57a1) < 0.5 ? -1 : 1));
     const wt = b.wt != null ? b.wt : WT;
     const door = b.localDoor ? { x0: b.localDoor.x - 1.3, x1: b.localDoor.x + 1.3, z0: b.localDoor.z - 1.3, z1: b.localDoor.z + 1.3 } : null;

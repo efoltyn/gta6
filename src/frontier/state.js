@@ -75,6 +75,9 @@
       for(let k=0;k<N;k++)if(k!==i&&Q.head(k)===k)Q.sour(k,i,decree(k)?3:-7);
       return{ok:true,line:f==="crown"?"Long live the "+title(i,g)+". They are ringing the bells.":f==="junta"?"The radio station is ours. It is done, General.":f==="order"?"The other parties are closed. They are printing the flags already.":"The papers are signed. It is a company now, and it is yours."};}
     if(!decree(i)){const v=ask(i,"form:"+f,f==="commune"?.42:.5);if(!v.ok)return{ok:false,line:v.line};set(i,f,short(i)+" votes for another government: "+to+".");return{ok:true,line:v.line};}
+    // his word is enough already: from one rule of one man to another
+    if(FORCE[f]){move(i,-8);set(i,f,f==="junta"?"Soldiers hold "+short(i)+". Parliament is closed.":f==="order"?short(i)+" has one party from today. The others are forbidden.":short(i)+" is sold: "+to+".");
+      return{ok:true,line:f==="junta"?"The army says yes. It is a command now, General.":f==="order"?"The other parties are closed. They are printing the flags already.":"The papers are signed. It is a company now, and it is yours."};}
     move(i,f==="republic"?24:16);set(i,f,short(i)+" gives the vote back to its people. "+to+" is proclaimed.");for(let k=0;k<N;k++)if(k!==i&&Q.head(k)===k&&!decree(k))Q.sour(k,i,6);
     return{ok:true,line:"They are dancing in the street. From today they may also say no."};}
 

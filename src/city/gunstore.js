@@ -629,7 +629,7 @@
     const halfIn = (along ? b.w : b.d) / 2, halfTan = (along ? b.d : b.w) / 2;
     const wt = b.wt != null ? b.wt : 0.4;
     const Ti = halfTan - wt, Bi = 2 * halfIn - wt;          // inner side faces at u = +-Ti, inner back face at v = Bi
-    if (2 * Ti < 7.6 || Bi - wt < 11) return null;
+    if (2 * Ti < 7.6 || Bi - wt < (o.town ? 8.9 : 11)) return null;
     const T = 0.14;                                          // partition thickness
     const lx = function (u, v) { return inx * (v - halfIn) + tx * u; };
     const lz = function (u, v) { return inz * (v - halfIn) + tz * u; };
@@ -639,13 +639,20 @@
     // either side wall instead (the door still inside it), and a full-width
     // room (the town outfitter) tries its own width (o.SWalt) the same way.
     const res = (b.shaftRects || []).concat((b.keepRects || []).filter(function (r) { return !r.way; }));
-    const tries = [[Math.min(2 * Ti, o.SW || 10.4), null]];
+    // (deep: what is kept behind the shop's back partition. A shallow shell or one with a stair in its back corner takes less of it)
+    let tries = [[Math.min(2 * Ti, o.SW || 10.4), null, 4.6]];
     if (o.town) {
       const widths = [Math.min(2 * Ti, o.SW || 10.4)];
       if (o.SWalt && Math.min(2 * Ti, o.SWalt) < widths[0]) widths.push(Math.min(2 * Ti, o.SWalt));
       // (and wider, flush to a side wall, to clear a core standing beside the door)
       for (let sw = widths[widths.length - 1] + 1.2; sw < 2 * Ti - 2.6; sw += 1.2) widths.push(sw);
-      for (const sw of widths) { if (sw !== widths[0]) tries.push([sw, null]); tries.push([sw, -Ti], [sw, Ti - sw]); }
+      // (and narrower than it would like to be, beside a stair that takes a side of a small house)
+      for (const r of res) {
+        const us = [r.x0 * tx + r.z0 * tz, r.x1 * tx + r.z1 * tz], gap = 0.3 + T + 0.01;
+        for (const sw of [Math.min(us[0], us[1]) - gap + Ti, Ti - Math.max(us[0], us[1]) - gap]) if (sw > 7.5) widths.push(sw);
+      }
+      tries = [];
+      for (const deep of [4.6, 3.6, 2.6]) if (deep === 2.6 || Bi - wt - deep >= 6.4) for (const sw of widths) tries.push([sw, null, deep], [sw, -Ti, deep], [sw, Ti - sw, deep]);
     }
     let SW = 0, ua = 0, ub = 0, SD = 0, BD = 0, wallA = false, wallB = false, backWall = false, vEnd = 0, R = null, fits = false;
     for (let ti = 0; ti < tries.length && !fits; ti++) {
@@ -654,7 +661,7 @@
       if (tries[ti][1] != null && (doorU - 1.3 < ua || doorU + 1.3 > ub)) continue;   // the street door must open into the shop
       if (ua + Ti < 2.6) ua = -Ti;                             // a strip too thin to be a hall goes to the shop
       if (Ti - ub < 2.6) ub = Ti;
-      SD = wt + Math.min(o.SD || 10.0, Bi - wt - 4.6);         // the back partition's shop face
+      SD = wt + Math.min(o.SD || 10.0, Bi - wt - tries[ti][2]);         // the back partition's shop face
       BD = Math.min(o.BD || 4.4, Bi - SD - T);                 // the back room's depth
       wallA = ua > -Ti + 0.01; wallB = ub < Ti - 0.01;         // side partitions (a hall beyond)
       // a hall behind it, or it runs to the shell (a band behind the back room
