@@ -474,11 +474,14 @@
   });
 
   /* ---- 8. THE TICK ---------------------------------------------------------------------- */
-  let world = null;
+  let world = null, paced = null;
   C.onUpdate(46.4, function (dt) {
     if (!g || g.mode !== "city" || g.state !== "playing") return;
     const A = arena(); if (!A) return;
     if (A !== world) { H.reset(world && world !== A); world = A; }
+    // (he slept, or rode the coach: the hours that passed were hours of work. core/daynight.js advanceClock)
+    const pace = C.paceTime ? C.paceTime() : 0, jump = paced == null ? 0 : pace - paced - (dt || 0) / (C.PACE_DAY_SECONDS || 150); paced = pace;
+    if (jump > 0.004) H.skip(jump * 24 * (C.hourSeconds ? C.hourSeconds() : 120));
     dt = Math.min(0.25, dt || 0.016);
     for (const e of Array.from(E.values())) {
       if (e.ruin) { e.ruin -= dt; if (e.ruin <= 0) { safe(() => C.cityDemolition && C.cityDemolition.forget && C.cityDemolition.forget(e.lot)); gone(e); } continue; }
@@ -490,8 +493,7 @@
     }
     sweepT -= dt; if (sweepT <= 0) { sweepT = 0.35; safe(sweep); }
   });
-  // (a new day: what was being built overnight is further than it was)
-  H.skip = function (sec) { for (const e of E.values()) if (e.rise) e.q.p = Math.min(0.999, e.q.p + sec / H.secs(e.q)); };
+  H.skip = function (sec) { for (const e of E.values()) if (e.ruin) e.ruin = Math.max(0.01, e.ruin - sec); else if (e.rise) e.q.p = Math.min(0.999, e.q.p + sec / H.secs(e.q)); };
   H.reset = function (worldGone) { if (!worldGone) unlook(); look = null; for (const e of Array.from(E.values())) { if (worldGone) { e.men = []; if (e.rise) safe(() => e.rise.free()); } else safe(() => { closeSite(e); fell(e); }); } E.clear(); lots = null; };
 
   /* ---- 9. IN WORDS ------------------------------------------------------------------------
@@ -508,4 +510,75 @@
     const m = t.match(/\b(\d+|one|two|double|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|single)[ -](floors?|storeys?|stor(?:y|ies)|levels?)\b/), q = { k }; if (m) q.st = NUM[m[1]] || +m[1];
     if (/\b(small|little|tiny|compact)\b/.test(t)) q.sz = 0; else if (/\b(big|large|huge|grand|biggest|massive)\b/.test(t)) q.sz = 2; return H.spec(q);
   };
+
+  /* said on a lot of his (city/sayline.js): "build me a two storey hacienda with a 3 m brick wall all round and razor
+     wire", "a stone wall at the back", "make the wall 4 metres", "how much for a log cabin here", "take the wall down",
+     "tear the house down", "call off the builders". A country's border is not his yard: that is an order (city/borders). */
+  const DO = /\b(build|put (?:up|me|a|an|some)|erect|raise|construct|set up)\b/, WISH = /\b(i want|i'd like|i would like|give me|make me|let's have|i need|all (?:a)?round|here)\b/, DOWN = /\b(?:tear|take|knock|pull|bring|blow)\b.*\bdown\b|\bdemolish\b|\bget rid of\b|\braze\b|\bbulldoze\b|\btear (?:up|out)\b/;
+  const WALL = /\b(walls?|fenc(?:e|es|ed|ing)|palisade|stockade|railings?|barriers?|gabions?)\b/, TOP = /\b(razor|barbe?d|barb|concertina|electri\w*|live wires?|wire|spikes)\b/, COST = /\b(how much|what (?:does|would|will|is|'s)|price|cost)\b/;
+  const wallsOn = (plot) => (safe(() => C.compoundKit.piecesOn(plot), []) || []).filter((p) => p.alive && C.walls && C.walls.is(p.kind));
+  // the wall that stands is made into another: half of what the old one cost comes back, the full price when it only gets a new top
+  function rewall(plot, W, all, dry) {
+    const K = C.compoundKit, B = C.building, G = K.gridOf(plot), jobs = []; let cost = 0;
+    for (const p of wallsOn(plot)) {
+      const o = C.walls.of(p.kind), n = C.walls.clean({ mat: W.said.mat ? W.mat : o.mat, look: W.look || (W.said.mat ? "" : o.look), h: W.said.h ? W.h : o.h, top: W.top !== "none" ? W.top : W.bare ? "none" : o.top }), k = C.walls.kind(n); if (k === p.kind) continue;
+      const same = n.mat === o.mat && n.h === o.h; cost += Math.max(0, C.walls.price(n) - C.walls.price(o) * (same ? 1 : 0.5)); jobs.push([p, k, n]);
+    }
+    cost = Math.round(cost); if (dry || !jobs.length) return { n: jobs.length, cost, is: jobs.length ? C.walls.name(jobs[0][2]) : "" }; if (!pay(cost)) return { n: 0, cost, poor: true };
+    const gate = C.walls.gate(jobs[0][2]), me = C.netPid ? C.netPid() : null, put = (p, k) => { const c = p.gridPos, at = [c.gx, c.gy, c.gz, p.rot]; B.remove(p.id); return B.place(k, at[0], at[1], at[2], at[3], { ownerId: me, grid: G }); };
+    for (const [p, k] of jobs) put(p, k);
+    for (const p of K.piecesOn(plot)) if (p.alive && /^gate\./.test(p.kind) && p.kind !== gate) put(p, gate);
+    P.save(); return { n: jobs.length, cost, is: C.walls.name(jobs[0][2]) };
+  }
+  // which side of the lot he means (0..3), none: all round
+  function sideOf(t, plot) {
+    const f = H.streetSide(plot); if (/\ball (?:a)?round|\baround|\bevery side|\bwhole (?:lot|plot|place|property)/.test(t)) return null;
+    if (/\b(?:in front|(?:at|on|along|across) the (?:front|road|street))\b/.test(t)) return f; if (/\b(?:at|on|along|across|in) the (?:back|rear)\b|\bbehind\b/.test(t)) return (f + 2) % 4;
+    if (!/\b(?:this side|right here|on my side)\b/.test(t)) return null; const r = plot.rect, p = C.player.pos, d = [[p.z - r.minZ, 0], [r.maxX - p.x, 1], [r.maxZ - p.z, 2], [p.x - r.minX, 3]].sort((a, b) => Math.abs(a[0]) - Math.abs(b[0])); return d[0][1];
+  }
+  // the nearest place to where he looks that will take it
+  function place(plot, q) {
+    const p = C.player.pos, y = C.cam ? C.cam.yaw : 0, a = H.area(Object.assign({}, q, { x: 0, z: 0 }), 0.6), far = Math.max(a.maxX - a.minX, a.maxZ - a.minZ) / 2 + 7, x0 = p.x - Math.sin(y) * far, z0 = p.z - Math.cos(y) * far, r = plot.rect; let why = null;
+    H.settle(plot, q, x0, z0); let k = H.check(plot, q); if (k.ok) return k; why = k; const L = [];
+    for (let x = r.minX; x <= r.maxX; x += 3) for (let z = r.minZ; z <= r.maxZ; z += 3) L.push([Math.hypot(x - x0, z - z0), x, z]); L.sort((m, n) => m[0] - n[0]);
+    for (const c of L) { H.settle(plot, q, c[1], c[2]); k = H.check(plot, q); if (k.ok) return k; } return why;
+  }
+  H.hear = function (text, B) {
+    const p = C.player, plot = p && p.pos && P.at ? P.at(p.pos.x, p.pos.z, 5) : null; if (!plot) return false;
+    const t = " " + String(text || "").toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, " ").trim() + " ", say = (m) => { note(m, 4); return true; }; if (/\b(border|frontier|country)\b/.test(t)) return false;
+    const near = wallsOn(plot), rows = H.of(plot.lot), houseWord = /\b(house|home|villa|mansion|cabin|building|tower|it)\b/;
+    if (/\b(?:call off|cancel|stop|send away)\b.*\b(?:build\w*|site|work|house|men)\b/.test(t)) { const q = rows.find((r) => r.p < 1); return q ? say(H.raze(plot, q.id).msg) : false; }
+    if (DOWN.test(t)) {
+      if (WALL.test(t)) { if (!near.length) return false; const K = C.compoundKit; let back = 0, n = 0; for (const w of K.piecesOn(plot)) if (w.alive && (C.walls.is(w.kind) || /^gate\./.test(w.kind))) { back += K.refund(w) || 0; C.building.remove(w.id); n++; } P.save(); return say("The wall is down. " + usd(back) + " back."); }
+      if (!rows.length || !(houseWord.test(t) || H.read(t))) return false; const w = H.read(t), q = (/\b(house|home|building|it)\b/.test(t) ? null : w && rows.find((r) => r.k === w.k)) || rows.slice().sort((a, b) => Math.hypot(a.x + plot.center.x - p.pos.x, a.z + plot.center.z - p.pos.z) - Math.hypot(b.x + plot.center.x - p.pos.x, b.z + plot.center.z - p.pos.z))[0];
+      const r = H.raze(plot, q.id); if (r.msg) say(r.msg); return r.ok || !!r.msg;
+    }
+    const ask = !B && COST.test(t), alter = near.length && ((/\b(make (?!me|us)|change|turn|replace|swap|raise|higher|taller)/.test(t) && (WALL.test(t) || TOP.test(t))) || (/\b(put|add)\b/.test(t) && TOP.test(t) && !/\b(an?|another|new) [^,]*\b(walls?|fence|railing)\b/.test(t))) && !/\b(another|second|house|cabin|villa|mansion)\b/.test(t);
+    if (!DO.test(t) && !(!B && WISH.test(t)) && !ask && !(alter && !B)) return false;
+    // what is said of the wall and what of the house: "a brick house with a stone wall and razor wire"
+    const wall = [], house = []; let on = false; for (const c of t.split(/ with | and |, ?|; ?/)) { on = WALL.test(c) || (TOP.test(c) && !H.read(c)) || (on && !H.read(c)); (on ? wall : house).push(c); }
+    const ws = wall.join(" "), hs = house.join(" "), W = C.walls && ws ? C.walls.read(WALL.test(ws) ? ws : near.length ? "wall " + ws : "") : null, h = hs.trim() ? H.read(hs) : null, out = []; if (!W && !h) return false;
+    if (h) {
+      h.s = H.streetSide(plot); const k = place(plot, h); if (ask) out.push(H.line(h) + ": " + usd(H.price(h)) + (k.ok ? "" : ". " + k.why)); else { const r = k.ok ? H.order(plot, h) : { ok: false, msg: k.why + "." }; out.push(r.msg); if (!r.ok && !W) return say(r.msg); }
+    }
+    if (W) {
+      W.bare = /\b(?:no|without|remove|off)\b.*\bwire\b/.test(t); if (near.length && !W.said.h && /\b(higher|taller|raise)\b/.test(t)) { const o = C.walls.of(near[0].kind), D = C.walls.MATS[W.said.mat ? W.mat : o.mat].H; W.h = D.find((v) => v > o.h) || D[D.length - 1]; W.said.h = true; }
+      const K = C.compoundKit, side = sideOf(ws, plot), only = side == null ? null : (i) => i.rot === side, old = Object.assign({}, C.walls.pick);
+      if (alter) { const r = rewall(plot, W, null, ask); out.push(r.poor ? "You need " + usd(r.cost) + "." : r.n ? r.is + ": " + usd(r.cost) : "The wall is that already."); }
+      else {
+        Object.assign(C.walls.pick, C.walls.clean(W)); const nm = C.walls.name(); let e = K.estimate("perimeter", plot, only);
+        if (ask) out.push(nm + (side == null ? ", all round" : "") + ": " + usd(e.cost));
+        else if (!e.count && near.length) { const r = rewall(plot, W, null); out.push(r.poor ? "You need " + usd(r.cost) + "." : r.n ? r.is + ": " + usd(r.cost) : "The wall is that already."); }
+        else { const r = K.blueprint("perimeter", plot, only); out.push(r.ok ? nm + (side == null ? ", all round" : "") + ": " + usd(r.cost) + (/money/.test(r.reason || "") ? ". " + r.reason : "") : (r.reason || "It can't stand there") + "."); }
+        if (ask) Object.assign(C.walls.pick, old);
+      }
+    }
+    return say(out.join("  "));
+  };
+  // three sentences for the empty line, on ground of his
+  H.words = function () {
+    const p = C.player, plot = p && p.pos && P.at ? P.at(p.pos.x, p.pos.z, 3) : null; if (!plot) return null; const w = wallsOn(plot)[0], q = H.of(plot.lot), f = q.find((r) => r.p < 1), o = w && C.walls.of(w.kind);
+    return [f ? "Call off the builders" : q.length ? "How much for a guest cabin here?" : "Build me a two storey hacienda", w ? (o.top === "none" ? "Put razor wire on the wall" : "Make the wall higher") : "A 3 m brick wall all round", w && o.mat !== "concrete" ? "Replace the wall with concrete" : "A log cabin with a stone wall at the front"];
+  };
+  if (C.sayLine && C.sayLine.hear) C.sayLine.hear((s, B) => H.hear(s, B && B.mine ? null : B));
 })(window.CBZ);

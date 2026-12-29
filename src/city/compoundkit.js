@@ -1294,9 +1294,10 @@
     { id: "starter", label: "Starter compound", sub: "Walls, gate, towers, lights, cameras, a cash cage, bunks" },
   ];
   // what a blueprint would still cost here (skips what is already built or blocked)
-  function estimate(name, plot) {
+  // (only: fn(item) -> bool, one side of the lot instead of all four)
+  function estimate(name, plot, only) {
     const gr = gridOf(plot); if (!gr) return { cost: 0, count: 0 };
-    const items = plan(name, plot);
+    const items = plan(name, plot).filter(only || Boolean);
     let cost = 0, count = 0;
     const plannedEdges = {};
     for (const it of items) {
@@ -1313,11 +1314,11 @@
     }
     return { cost: cost, count: count };
   }
-  function blueprint(name, plot) {
+  function blueprint(name, plot, only) {
     if (!plot) return { ok: false, placed: [], cost: 0, reason: "no plot" };
     const gr = gridOf(plot);
     if (!gr) return { ok: false, placed: [], cost: 0, reason: "no plot grid" };
-    const items = plan(name, plot);
+    const items = plan(name, plot).filter(only || Boolean);
     if (!items.length) return { ok: false, placed: [], cost: 0, reason: "unknown blueprint" };
     const placed = [];
     let cost = 0, skipped = 0, broke = false;

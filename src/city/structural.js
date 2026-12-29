@@ -1145,6 +1145,8 @@
       const dx = q.ox - b.ox, dz = q.oz - b.oz, L = Math.hypot(dx, dz) || 1, k = 1 - Math.max(0, d) / reach;
       todo.push(function () { S.hit(q.ox - dx / L * Math.min(q.w || 10, q.d || 10) * 0.45, 2 + H * 0.12, q.oz - dz / L * Math.min(q.w || 10, q.d || 10) * 0.45, Math.min(14, (1.5 + H * 0.16) * (0.3 + 0.7 * k)), { kind: "debris", lot: l, dirx: dx / L, dirz: dz / L, byPlayer: rec.byPlayer, legacy: true }); });
     }
+    // (an owner's contractor: gas and power were off, nobody is in it, nobody rings the engines. The dust, and that is all)
+    if (rec.controlled) return;
     // fire in the heap
     const fires = burnt ? 3 : at === "timber" ? 2 : Math.random() < 0.4 ? 1 : 0;
     for (let i = 0; i < fires; i++) {
@@ -1784,7 +1786,7 @@
       if (CBZ.cityDemolition && CBZ.cityDemolition.destroy) CBZ.cityDemolition.destroy(lot, { quiet: true });
     } catch (e) {}
 
-    if (!snap) { try { wake(rec); } catch (e) {} } else outage(b.ox, b.oz, 45, 200);
+    if (!snap) { try { wake(rec); } catch (e) {} } else if (!rec.controlled) outage(b.ox, b.oz, 45, 200);
 
     // MISSION SEAM — "bomb a city if you join the army" hangs off this.
     if (typeof S.onCollapse === "function") {

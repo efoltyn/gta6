@@ -48,7 +48,7 @@
   let hints = null;                                                // (what whoever opened the line has in mind: city/takeover.js at the desk)
   function examples(A, B) {
     if (open && hints) return hints.slice(0, 3); const L = [], t = T(); if (!t) return L; const W = t.land;
-    if (!B) { if (A.country) L.push("20% tariff on Kotori", "Lower taxes by 2%", "Pardon everyone we hold"); return L; }
+    if (!B) { const land = CBZ.homes && CBZ.homes.words ? safe(CBZ.homes.words, null) : null; if (land) return land; if (A.country) L.push("20% tariff on Kotori", "Lower taxes by 2%", "Pardon everyone we hold"); return L; }
     const Me = CBZ.presidentMeet, own = B.visitor && Me && Me.words ? safe(function () { return Me.words(B.visitor, B.ped); }, null) : null; if (own && own.length) return own.slice(0, 3);
     if (A.country && B.country) { if (W.foe(A.country) === B.country) L.push("$20,000 from the treasury and we have peace", "Peace, and you pay us $2,000 a day for 10 days"); else L.push("I'll lend you 5 jets for 10 days", "Open trade between us", "A pact, and you get 40 rifles"); return L.slice(0, 3); }
     if (B.country || B.governor) return ["$10,000 for a lower tax on my company", "Drop the tariff on Kotori", "Step down or I'll shoot you"];
