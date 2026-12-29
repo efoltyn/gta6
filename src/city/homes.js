@@ -451,7 +451,7 @@
   /* ---- 6. LOOKING AT ONE -------------------------------------------------------------- */
   let look = null;
   // (the lit rooms behind its panes are not its own things: they stay where it was raised. Put out while it is looked at.)
-  const rooms = (e, off, all) => safe(() => C.cityInteriorGlowHideBox && C.cityInteriorGlowHideBox(e.x - e.w / 2 - 1, e.x + e.w / 2 + 1, -3, 150, e.z - e.d / 2 - 1, e.z + e.d / 2 + 1, off, all));
+  const rooms = (e, off, all) => safe(() => C.cityInteriorGlowHideBox && C.cityInteriorGlowHideBox(e.x - e.w / 2 - 4, e.x + e.w / 2 + 4, -3, 150, e.z - e.d / 2 - 4, e.z + e.d / 2 + 4, off, all));        // (4 m: a bay stands out before the wall)
   function unlook() { if (look) { rooms(look.e, false); fell(look.e); look = null; } }
   H.look = function (plot, q) {
     if (!plot || !q) { unlook(); return null; }
