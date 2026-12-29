@@ -3561,26 +3561,20 @@
     /* WEIGHT is a real one now (city/crashphys.js BODY, kg): `mass` is the same
        number in the 1.35 t cars everything else counts in (carstrike.js, the
        cook-off). A loaded tractor-trailer is 27 t, not four saloons. */
-    const own = model && model.detailStyle && CBZ.crashPhys.BODY[model.detailStyle];
-    let mass = CBZ.crashPhys.kg(own && own.own ? model.detailStyle : bk) / CAR_T, armor = 0.05, repair = 1.0;
-    if (bk === "coupe") { armor = 0.02; repair = 1.18; }
-    else if (bk === "muscle") { armor = 0.08; repair = 1.1; }
-    else if (bk === "suv") { armor = 0.16; repair = 1.12; }
-    else if (bk === "pickup") { armor = 0.2; repair = 0.98; }
-    else if (bk === "van") { armor = 0.18; repair = 0.94; }
-    else if (bk === "semi") { armor = 0.34; repair = 0.72; }
-    // A RIGID HEAVY: armour is the model's when it says (the SWAT truck is
-    // plate steel; a fire engine is not).
-    else if (bk === "truck") { armor = 0.3; repair = 0.78; }
-    else if (bk === "hatch") { armor = 0.04; repair = 0.9; }
-    else if (bk === "boat") {
+    const own = ownMetal(model);
+    let mass = CBZ.crashPhys.kg(own || bk) / CAR_T, repair = { coupe: 1.18, muscle: 1.1, suv: 1.12, pickup: 0.98, van: 0.94, semi: 0.72, truck: 0.78, hatch: 0.9 }[bk] || 1;
+    if (bk === "boat") {
       const mSpec = CBZ.marineHulls && CBZ.marineHulls.specFor ? CBZ.marineHulls.specFor({ model: model }) : null;
       mass = mSpec && mSpec.massT > 0 ? mSpec.massT : 2.2;
-      armor = 0.22; repair = 1.15;
+      repair = 1.15;
     }
-    if (s > 1.35 && !(own && own.own)) { mass *= 0.94; repair *= 1.25; }     // exotics are lighter and expensive to fix
-    if (model && model.armor != null) armor = model.armor;
-    return { mass, armor, repair };
+    if (s > 1.35 && !own) { mass *= 0.94; repair *= 1.25; }     // exotics are lighter and expensive to fix
+    return { mass, repair };
+  }
+  // the name in crashphys.js BODY a model has a weight and a metal of its own under (its style; a bus line's style is the bus's), or null
+  function ownMetal(model) {
+    const s = model && (model.detailStyle || model.style), k = s && (CBZ.crashPhys.BODY[s] ? s : s.split("-")[0]), B = k && CBZ.crashPhys.BODY[k];
+    return B && B.own ? k : null;
   }
 
   /* ONE FINISHED BODY PER LOOK, CLONED PER CAR. A road car's visual used to
@@ -4031,7 +4025,7 @@
     c._bk = grp.userData && grp.userData.bodyKind;
     const d = grp.userData && grp.userData.vehicleDims;
     if (d) { if (c.dims && c.dims !== d) Object.assign(c.dims, d); else c.dims = d; grp.userData.vehicleDims = c.dims; }
-    c.mass = prof.mass; c.armor = prof.armor; c.repair = prof.repair;
+    c.mass = prof.mass; c.repair = prof.repair;
     tagTailMeshes(c);
     addOccupants(c);
     if (c._left === "all") CBZ.carOccupancyClear(c);
@@ -4140,7 +4134,7 @@
     this.group = this.pos = this.heading = this.vertical = this.model = this.v = this.vx = this.vz = this.color = this.stolen = this.player =
     this.ai = this.lane = this.road = this.dirSign = this.dead = this.driver = this.pullover = this.ranRedCD = this.turnCD = this.npcWanted =
     this.npcDriver = this.dwell = this.stopT = this.roadRageTarget = this.roadRageT = this.playerHitCD = this._bk = this.dims = this.mass =
-    this.armor = this.repair = this._deferred = this.mods = this._builtN = this._persist = this.engineHp = this.baseV = this.abandoned = this.wreckT =
+    this.repair = this._deferred = this.mods = this._builtN = this._persist = this.engineHp = this.baseV = this.abandoned = this.wreckT =
     this.reckless = this.spin = this.parked = this.turning = this.crumple = this.laneIdx = this.seatOcc = this.destX = this.destZ = this.style =
     this.occ = this._routeDrive = this._smoking = this._terrY = this._rrDrive = this._parkX = this._terrPitch = this._terrRoll = this._parkZ =
     this._parkH = this._occOwnsDriver = this._drivebyInRange = this._driveby = this._smkT = this._mustTurn = this._occRigged = this._parts =
@@ -4165,7 +4159,7 @@
     this._flowVz = this._skAir = this._grounded = this._stabDrop = this._emergency = this.kind = this.state = this._emgClaimed = this._swatVan =
     this._swatAge = this._swatOrigin = this._swatTeam = this._parkedUnit = this._firehouse = this._firehouseBay = this._off = this._shooT =
     this._heldT = this._fixture = this._asks = this._from = this._matSwapF = this._segT = this._seg = this._asideT = this._world = this.owned =
-    this.tgt = this.loadKg = this.speed = this.flung = this.armoredAggroed = this.armoredHull = this.detailStyle = this.lightsOff =
+    this.tgt = this.loadKg = this.steel = this._mk = this._mkOf = this.speed = this.flung = this.armoredAggroed = this.armoredHull = this.detailStyle = this.lightsOff =
     this.lastCrashScore = this._pullHoldT = this._arrestRide = this._flats = this._onFire = this._pursuit = this._lift = this._yawRate = this._fuse =
     this._blast = this._burnByPlayer = this._perfBaseFeel = this._cbzDrive = this._airY = this._airVy = this._captive = this._unitResp = this._flooded =
     this._liftUp = this._mark = this._trunk = this._anchor = this._scrapeAmt = this._pitch = this._airPitch = this._gunSeenT = this._gigFare =
@@ -4239,7 +4233,7 @@
         pullover: 0, ranRedCD: 0, turnCD: 1 + rng() * 2, npcWanted: 0, npcDriver: null, dwell: 0, stopT: 0,
         roadRageTarget: null, roadRageT: 0, playerHitCD: 0,
         _bk: null, dims: Object.assign({}, DEFER_DIMS),
-        mass: prof0.mass, armor: prof0.armor, repair: prof0.repair,
+        mass: prof0.mass, repair: prof0.repair,
         _deferred: true,
       });
       if (model && model.body !== "boat" && model.rarity >= 0.975 && rng() < 0.10) c.mods = { booster: true, factoryBooster: true };
@@ -4263,7 +4257,7 @@
       pullover: 0, ranRedCD: 0, turnCD: 1 + rng() * 2, npcWanted: 0, npcDriver: null, dwell: 0, stopT: 0,
       roadRageTarget: null, roadRageT: 0, playerHitCD: 0,
       _bk: grp.userData && grp.userData.bodyKind, dims: grp.userData && grp.userData.vehicleDims,
-      mass: prof.mass, armor: prof.armor, repair: prof.repair,
+      mass: prof.mass, repair: prof.repair,
     });
     // A tiny fraction of genuine halo cars leave the factory/tuner scene with
     // the same purchasable chop-shop booster already fitted. This is rarity,
@@ -4662,7 +4656,7 @@
       driver: { aggr: 0.2 }, pullover: 0, ranRedCD: 0, turnCD: 2, npcWanted: 0, npcDriver: null,
       dwell: 0, stopT: 0, roadRageTarget: null, roadRageT: 0, playerHitCD: 0,
       engineHp: 100, _bk: body, dims: dims,
-      mass: prof.mass, armor: prof.armor, repair: prof.repair,
+      mass: prof.mass, repair: prof.repair,
     };
     for (const k in defaults) if (c[k] == null) c[k] = defaults[k];
     c._persist = !!opts.persist;
@@ -7633,7 +7627,8 @@
   // grunt, and accumulated DAMAGE (engine HP) eats accel/grip/top-speed and
   // adds a bent-axle pull so a beat-up car drives like a beat-up car.
   // how its metal behaves: its own way if it has one (crashphys.js BODY own), else its kind's
-  function metalOf(car) { const s = car && car.model && car.model.detailStyle, B = s && CP.BODY[s]; return B && B.own ? s : bodyKind(car); }
+  // (once a car: a crash, a push and a wheel's weight all ask it)
+  function metalOf(car) { if (!car) return "sedan"; if (car._mk && car._mkOf === car.model) return car._mk; car._mkOf = car.model; return car._mk = ownMetal(car.model) || bodyKind(car); }
   function bodyKind(car) {
     if (car._bk) return car._bk;
     car._bk = modelBodyKind(car.model); return car._bk;
@@ -8916,9 +8911,9 @@
     return n;
   }
   function carKg(car) {
-    const m = (car.mass > 0 ? car.mass : 1.15) * CAR_T, bk = bodyKind(car);
-    // a rigid heavy is anything from a cash van to a pumper: by its length
-    return (bk === "truck" ? m * Math.max(0.6, Math.min(1.7, (vehicleDims(car).length || 7.5) / 7.5)) : m) + (car.loadKg || 0) + 75 * peopleIn(car);
+    const m = (car.mass > 0 ? car.mass : 1.15) * CAR_T, k = metalOf(car);
+    // (a rigid heavy crashphys.js does not know by name: by its length. armour from the works, car.steel, weighs what it is)
+    return (k === "truck" ? m * Math.max(0.6, Math.min(1.7, (vehicleDims(car).length || 7.5) / 7.5)) : m) + (car.steel > 0 ? car.steel * 1100 : 0) + (car.loadKg || 0) + 75 * peopleIn(car);
   }
   CBZ.carKg = carKg;                                  // THE weight of a car, as it stands
   const _rcA = VC.box(), _rcB = VC.box(), _rcS = { pen: 0, nx: 0, nz: 0, own: 1, px: 0, pz: 0 };
@@ -8993,8 +8988,8 @@
     return Math.abs(f) >= Math.abs(u) ? (f > 0 ? "front" : "rear") : (u > 0 ? "left" : "right");
   }
   const kindFace = (f) => (f === "left" || f === "right" ? "side" : f);
-  // bolted-on steel is in the way: plate on that side, a bar or a blade in front of the nose
-  const steelOn = (car, face) => (!car.mods ? 0 : (car.mods.plates && CBZ.carPlates ? CBZ.carPlates.cover(car, face) : 0) + (face === "front" && CBZ.carFittings ? CBZ.carFittings.front(car) : 0));
+  // steel in the way: what it was built with (car.steel 0..1: a president's car), plate bolted on that side, a bar or a blade in front of the nose
+  const steelOn = (car, face) => (car.steel > 0 ? car.steel : 0) + (!car.mods ? 0 : (car.mods.plates && CBZ.carPlates ? CBZ.carPlates.cover(car, face) : 0) + (face === "front" && CBZ.carFittings ? CBZ.carFittings.front(car) : 0));
   const steel = (car, face, F) => { const k = steelOn(car, face); return k > 0 ? CP.plated(F, k) : F; };
   function nearCam2(x, z, r) { const c = CBZ.camera.position; return (x - c.x) * (x - c.x) + (z - c.z) * (z - c.z) < r * r; }
 
@@ -9031,13 +9026,13 @@
       }
       if (car._flats) applyFlatVisual(car);
       // (the bar, the blade and the plate take it before the motor does)
-      damageEngine(car, CP.engineLoss(b.ebs, face === (rearEngine(car) ? "rear" : "front")) / (1 + 0.55 * shield), false);
+      damageEngine(car, CP.engineLoss(b.ebs, face === (rearEngine(car) ? "rear" : "front")) / (1 + 1.1 * shield), false);
     }
     // the blow lands above or below its middle: it rocks on its springs, or goes over
     const P = rollOf(car), s = Math.sin(car.heading || 0), c = Math.cos(car.heading || 0);
     const lat = b.dx * c - b.dz * s, sc = b.scoop > 0 && Math.abs(C.a) < 0.35 ? CP.scoop(b.scoop) : 0; b.scoop = 0;
-    // (scooped: up on the side the blade is under and over the other; end on, over the corner it caught)
-    const p = sc ? -(Math.abs(lat) > 0.12 * b.dv ? Math.sign(lat) : -Math.sign((px - car.pos.x) * c - (pz - car.pos.z) * s) || 1) * sc : CP.kick(lat, y, P, b.trip);
+    // (scooped: up on the side the blade is under and over the other; end on, over the corner it caught; already going over, on the way it goes)
+    const p = sc && Math.abs(C.p) > 0.5 ? Math.sign(C.p) * sc * 0.4 : sc ? -(Math.abs(lat) > 0.12 * b.dv ? Math.sign(lat) : -Math.sign((px - car.pos.x) * c - (pz - car.pos.z) * s) || 1) * sc : CP.kick(lat, y, P, b.trip);
     if (b.lean && Math.abs(C.a) > 0.6) C.p *= 0.6; b.lean = false;                         // (already over, and somebody leans on it: he holds it, he does not spin it)
     if (!car._susp && !car._husk && CBZ.carDyn && carDrawn(car)) car._susp = CBZ.carDyn.newSusp();
     if (Math.abs(p) > 0.62 || C.a) C.p += p; else if (car._susp) car._susp.rv += p * 0.8;

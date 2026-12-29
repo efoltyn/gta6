@@ -555,13 +555,8 @@
   const CS = CBZ.carStrike = { core: CORE };
   const THREE = window.THREE || null;
 
-  // ---- car mass: vehicleProfile's factor (0.9 coupe .. 1.5 van, 4.2 semi)
-  //      x a 1.35 t saloon. A few systems scale car.mass up for armour;
-  //      those cars are heavier still.
-  function carMass(car) {
-    const m = car && car.mass > 0 ? car.mass : 1.05;
-    return 1350 * Math.max(0.5, Math.min(12, m));
-  }
+  // ---- what it weighs, as it stands (vehicles.js carKg: the one sum, with its plates, its load and its people)
+  const carMass = (car) => (car && CBZ.carKg && car.model ? CBZ.carKg(car) : 1350 * Math.max(0.5, (car && car.mass) || 1.05));
   CS.carMass = carMass;
   function bodyKindOf(car) {
     const st = car && car.group && car.group.userData && car.group.userData.carStyle;

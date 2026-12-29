@@ -69,8 +69,7 @@
     spawnFarFrom: 70,          // don't pop one right on top of the player
     maxAlive: 1,               // hard cap: one rolling score at a time
     hullHp: 1000,              // armored-health pool (separate from engineHp); explosives chew this
-    bulletShrug: 0.06,         // fraction of bullet damage the hull actually takes (~94% shrugged)
-    ramShrug: 0.12,            // fraction of ram/crash damage taken
+    shrug: 0.06,               // fraction of a bullet the hull takes (what a crash does to it is its weight and its metal: crashphys.js BODY.armored)
     blastToHull: 220,          // hull damage from one in-radius RPG/grenade/C4 blast (power 1)
     crackArmRange: 9,          // a blast within this of the truck couples into the hull
     haulMin: 260000,           // realistic mid-route haul floor ($260k)
@@ -426,7 +425,6 @@
     c.armoredTruck = true;
     c.armoredCracked = c.armoredGuardsOut = c.armoredAggroed = false;
     c.armoredGuards = [];
-    c.armor = 0.32;                          // its engineHp also resists (van-class), but the wrap is what makes it tank
     c.fullRoute = rng() < TUNE.fullRouteChance;
     c.armoredHull = Math.round(TUNE.hullHp * (c.fullRoute ? 1.25 : 1));
     c.armoredHaul = c.fullRoute ? ri(TUNE.haulFullMin, TUNE.haulFullMax) : ri(TUNE.haulMin, TUNE.haulMax);
@@ -457,7 +455,6 @@
   }
   function equipTruck(c) {
     if (!c.armoredTruck || c._scrapped) return;
-    c.armor = 0.32;
     dressTruck(c.group);
     installCrew(c);
   }
@@ -687,8 +684,7 @@
         if (amount > 0 && !car.armoredGuardsOut && (opts?.byPlayer || opts?.shooter)) {
           attacked(car, opts.byPlayer ? CBZ.player : opts.shooter);
         }
-        const ram = !opts || (!opts.point && !opts.crumple);   // crash path passes no point
-        const scaled = amount * (ram ? TUNE.ramShrug : TUNE.bulletShrug);
+        const scaled = amount * TUNE.shrug;
         // still let the tire shot / impact decal play (cosmetic) on a tiny scale
         return orig.call(this, car, scaled, soft(car, opts));
       }

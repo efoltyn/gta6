@@ -58,7 +58,7 @@ export function carWorld(o = {}) {
       const d = grp.userData.vehicleDims || { width: 2, length: 4.6, height: 1.5 };
       const car = { group: grp, pos: grp.position, heading: 0, v: 0, vx: 0, vz: 0, model: q.model, dims: d, engineHp: 100, color: q.model.color, crumple: 0 };
       { const bk = car._bk = grp.userData.bodyKind || { compact: "hatch", hatch: "hatch", suv: "suv", pickup: "pickup", van: "van", semi: "semi", armored: "truck", tanker: "truck", muscle: "muscle", coupe: "coupe" }[q.style] || (q.model && q.model.body) || "sedan";
-        car.mass = CBZ.crashPhys ? CBZ.crashPhys.kg(bk) / 1350 : { coupe: 0.9, muscle: 1.12, suv: 1.36, pickup: 1.44, van: 1.5, semi: 4.2, truck: 3, hatch: 0.96 }[bk] || 1.05; }
+        const own = CBZ.crashPhys && CBZ.crashPhys.BODY[q.style]; car.mass = CBZ.crashPhys ? CBZ.crashPhys.kg(own && own.own ? q.style : bk) / 1350 : { coupe: 0.9, muscle: 1.12, suv: 1.36, pickup: 1.44, van: 1.5, semi: 4.2, truck: 3, hatch: 0.96 }[bk] || 1.05; }
       CBZ.cityCars.push(car);
       return car;
     },

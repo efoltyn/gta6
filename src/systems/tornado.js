@@ -1627,14 +1627,8 @@
      against the car's weight and the tyres' friction: slides at ~EF2
      (~50 m/s), rolls at ~EF3, flies at EF4-5. The flyer owns it after that. */
   const CAR_SIDE = 4.2, CAR_TOP = 8.0, CAR_CD = 1.1, CAR_CL = 0.4;
-  // a car's mass in kg. city/vehicles.js's `mass` is a PROFILE MULTIPLIER
-  // (1.0 = a 1400 kg sedan, the bus/truck rows are bigger), not kilograms:
-  // read raw, a 1.05 "kg" sedan went into orbit at EF1.
-  function carKg(c) {
-    const m = +c.mass;
-    if (!(m > 0)) return 1400;
-    return m < 30 ? m * 1400 : m;
-  }
+  // a car's weight in kg: city/vehicles.js carKg, with its load and its plates
+  const carKg = (c) => (CBZ.carKg && c.model ? CBZ.carKg(c) : c.mass > 0 ? (c.mass < 30 ? c.mass * 1350 : +c.mass) : 1400);
   function windCar(t, c, p, city) {
     const y = (p.y || 0) + 0.8;
     fieldInto(t, p.x, p.z, _s, y);

@@ -2993,7 +2993,7 @@
      own light rig). The old one was the cargo van with five black slabs and
      a placard glued to it (dressSwatVan); that is deleted. The bar is found
      by name like every unit's (rbDecorate). */
-  const SWAT_VAN_FALLBACK = { name: "SWAT Armored Truck", value: 12000, rarity: 0.55, color: 0x15181b, body: "truck", detailStyle: "bearcat", armor: 0.6, s: 1 };
+  const SWAT_VAN_FALLBACK = { name: "SWAT Armored Truck", value: 12000, rarity: 0.55, color: 0x15181b, body: "truck", detailStyle: "bearcat", s: 1 };
   function swatVanModel() {
     const EK = CBZ.emergencyKit;
     return (EK && EK.models && EK.models.bearcat) || SWAT_VAN_FALLBACK;
