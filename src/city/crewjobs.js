@@ -37,7 +37,7 @@
   const up = function (m) { return !!(m && !m.dead && !(m.ko > 0) && !m.restraint && !m.surrender); };
 
   // he goes for him. (One who walks beside you fights whom he was pointed at, and nobody else: city/peds.js companionThreat)
-  const sic = function (q, m) { q._sicOn = q.companion ? m : null; q.rage = m; q.state = "fight"; q.alarmed = 6; }, off = function (q, m) { if (q._sicOn === m) q._sicOn = null; if (q.rage === m) q.rage = null; };
+  const sic = function (q, m) { q._sicOn = q.companion ? m : null; q.rage = m; q.state = "fight"; q.alarmed = 6; }, off = function (q, m) { if (q._sicOn === m) q._sicOn = null; if (q.rage === m) q.rage = null; if (q._after) { q._after = false; if (!q._job) q.controlled = false; } };
 
   // ================================================================ YOUR SHARE
   const cutOf = function (m) { const p = g.playerGang; return m._cut != null ? m._cut : p && p.cut != null ? p.cut : 60; };
@@ -67,7 +67,7 @@
   }
   // a car along the road, driven while it is near you or in view
   const place = function (lot) { const w = E().wayIn(lot); return { leg: "x", lot: lot, w: w, x: w ? w.out.x : lot.cx, z: w ? w.out.z : lot.cz }; };
-  const toYou = function () { const p = me().pos; return { leg: "you", lot: null, w: null, x: p.x, z: p.z }; };
+  const toYou = function () { const p = me().pos, k = K.edge(p); return { leg: "you", lot: null, w: null, x: p.x, z: p.z, k: { x: k.x - Math.sin(k.h) * K.GAP, z: k.z - Math.cos(k.h) * K.GAP, h: k.h } }; };       // (he stops beside you)
   function* drive(J, to, stop) {
     const c = J.car, T = J.trip = { gang: { id: "player" }, cars: [c], flee: false, P: null, s: 0 }, plan = function () { T.P = M.way(T, null, to, { x: c.pos.x, z: c.pos.z }); T.s = 0; T.on = false; }; plan(); let still = 0, goal = 0, feet = 0, again = 0;
     for (;;) {
@@ -78,7 +78,7 @@
       if (to.leg === "you" && (goal += J.dt) > 4) { goal = 0; if (hyp(to.x - P.x, to.z - P.z) > 55) { to = toYou(); plan(); } }
       if (live) {
         if (!T.on) { T.s = RG.projectS(T.P, c.pos.x, c.pos.z, 0, T.P.len); K.send(T, 0); T.on = true; still = 0; } const rd = c._routeDrive; if (rd) T.s = rd.s || T.s; const v = Math.abs(c.v || 0), left = T.P.len - T.s; still = v < 0.6 ? still + J.dt : 0;
-        if (left < 4 && v < 1.2 || left < 45 && still > 8) { K.park(c); return true; } if (still > 25) { still = 0; if (unseen(c.pos.x, c.pos.z)) { const o = RG.pathAt(T.P, T.s + 14); if (unseen(o.x, o.z)) move(c, o); } T.on = false; }
+        if (left < 4 && v < 1.2 || (to.leg === "you" ? D < 16 : left < 45) && still > 8) { K.park(c); return true; } if (still > 25) { still = 0; if (unseen(c.pos.x, c.pos.z)) { const o = RG.pathAt(T.P, T.s + 14); if (unseen(o.x, o.z)) move(c, o); } T.on = false; }
       } else { if (T.on) { K.park(c); T.on = false; } T.s += 13 * J.dt; if (T.s >= T.P.len - 1) { const o = RG.pathAt(T.P, T.P.len); move(c, o); K.park(c); return true; } const o = RG.pathAt(T.P, T.s); if (unseen(o.x, o.z)) move(c, o); else T.s -= 13 * J.dt; }
       yield;
     }
@@ -214,12 +214,17 @@
     const d = deserved(m), L = crew().filter(function (q) { return q !== m && up(q); }), near = L.filter(function (q) { return dist(q.pos, m.pos) < 90 && !q._cbzSeat; }), had = near.filter(function (q) { return stat(q).loyalty >= 0.3 || d; }); if (CBZ.gangChat && !said) CBZ.gangChat.post("me", short(m) + " is done. Whoever sees " + him(m) + ", finish it."); stop(m); out(m); m._whacked = K.today(); m.gang = null; m.faction = null;
     const f = had.sort(function (a, b) { return dist(a.pos, m.pos) - dist(b.pos, m.pos); })[0]; if (f) K.say(f, pick(["Sorry, " + short(m) + ".", "You know why.", "Nothing personal."], f), 2.4); for (const q of had) sic(q, m);
     if ((m.armed && (m.aggr || 0) > 0.55 || !had.length) && !(had.length > 3)) { m.rage = f || actor(); m.state = "fight"; m.alarmed = 9; } else { K.say(m, "No. No! Wait!", 2); m.fear = 10; if (CBZ.cityFleeFrom) CBZ.cityFleeFrom(m, (f || me()).pos.x, (f || me()).pos.z); else m.state = "flee"; }
-    HUNT.push({ m: m, t: 180 }); for (const q of L) { const s = stat(q); s.fear = Math.min(1, (s.fear || 0) + (d ? 0.25 : 0.5)); love(q, d ? 0.03 : -0.14); if (!d && s.loyalty < 0.3 && H01(str(q.name || ""), K.today(), 0x8d5) < 0.3) setTimeout(function () { K.say(q, "He never did anything to you.", 3); }, 6000); } return true;
+    HUNT.push({ m: m, t: 180, had: had }); for (const q of L) { const s = stat(q); s.fear = Math.min(1, (s.fear || 0) + (d ? 0.25 : 0.5)); love(q, d ? 0.03 : -0.14); if (!d && s.loyalty < 0.3 && H01(str(q.name || ""), K.today(), 0x8d5) < 0.3) setTimeout(function () { K.say(q, "He never did anything to you.", 3); }, 6000); } return true;
   }
   const HUNT = [];
-  function hunt(dt) { for (let i = HUNT.length - 1; i >= 0; i--) { const o = HUNT[i]; o.t -= dt; if (o.m.dead || o.m.culled || o.t <= 0) { if (o.m.dead && !o.said) { const q = crew().find(function (k) { return up(k); }); if (q) chat(q, "It's done."); } for (const q of crew()) off(q, o.m); HUNT.splice(i, 1); continue; } let by = null; for (const q of crew()) if (up(q) && !q._job && !q._cbzSeat && dist(q.pos, o.m.pos) < 60) { if (q._sicOn !== o.m && (!q.rage || q.rage === o.m)) sic(q, o.m); if (!by || dist(q.pos, o.m.pos) < dist(by.pos, o.m.pos)) by = q; }
+  function hunt(dt) { for (let i = HUNT.length - 1; i >= 0; i--) { const o = HUNT[i]; o.t -= dt; if (o.m.dead || o.m.culled || o.t <= 0) { if (o.m.dead && !o.said) { const q = crew().find(function (k) { return up(k); }); if (q) chat(q, "It's done."); } for (const q of crew()) off(q, o.m); if (o.slow) o.m.baseSpeed = o.slow; HUNT.splice(i, 1); continue; } let by = null; for (const q of crew()) if (up(q) && !q._job && !q._cbzSeat && dist(q.pos, o.m.pos) < 60) { if (q._sicOn !== o.m && (!q.rage || q.rage === o.m)) sic(q, o.m); if (!by || dist(q.pos, o.m.pos) < dist(by.pos, o.m.pos)) by = q; }
     // (and he keeps running for as long as there is somebody behind him)
     if (by && !o.m.rage && (o.f = (o.f || 0) - dt) <= 0) { o.f = 2; if (CBZ.cityFleeFrom) CBZ.cityFleeFrom(o.m, by.pos.x, by.pos.z); } } }
+
+  // after him on their own legs: he runs, and a man who fights stands where he is. The nearer ones cut him off; he is out of breath before they are.
+  let hot = 0; function chase(dt) { if (!HUNT.length || (hot += dt) < 0.12) return; dt = hot; hot = 0; for (const o of HUNT) { const v = o.m; if (v.dead || v.culled) continue; o.run = (o.run || 0) + dt; if (o.run > 9 && !o.slow) { o.slow = v.baseSpeed || 2; v.baseSpeed = o.slow * 0.72; }
+    for (const q of o.had) { if (!up(q) || !mine(q) || q._job || q._cbzSeat || q.inCar || q.rage && q.rage !== v) continue; const D = dist(q.pos, v.pos); if (D > 90) { if (q._after) off(q, v); continue; } const reach = q.armed && (!CBZ.brain || !CBZ.brain.perception || CBZ.brain.perception.sees(q, v)) ? 15 : 2.2;
+      if (D > (q._after ? reach : reach * 1.5)) { const a = v._mv || {}, k = Math.min(1.2, D / 12); q._after = true; E().go(q, v.pos.x + (a.vx || 0) * k, v.pos.z + (a.vz || 0) * k, true); } else if (q._after) { q._after = false; q.controlled = false; sic(q, v); } } } }
 
   // ================================================================ THEY COME TO YOU
   function come(L) {
@@ -256,7 +261,7 @@
     for (let i = JOBS.length - 1; i >= 0; i--) { const J = JOBS[i]; if (J.men.length > 1 && !up(J.m)) J.m = J.men.find(function (q) { return up(q) && q._job === J; }) || J.m; const m = J.m; J.acc += dt; if (J.acc < 0.11 + i * 0.004) continue; J.dt = J.acc; J.acc = 0; J.left = Math.max(0, (J.left || 0) - J.dt);
       if (m.dead || m.culled || !mine(m) || m._job !== J) { finish(J); continue; } if (!J.jail && (m.restraint || m.arrested || m.detained)) { J.end = "jail"; finish(J); continue; } if (m.ko > 0) continue; if (m.rage && !m.rage.dead) { m.controlled = false; J.mad = (J.mad || 0) + J.dt; if (J.mad > 40) { m.rage = null; J.mad = 0; } continue; } if (J.mad) { J.mad = 0; m.rage = null; m.state = "walk"; } m.controlled = true;
       let r; try { r = J.run.next(); } catch (e) { console.error("[crew job]", e); r = { done: true }; } if (r.done) finish(J); }
-    if ((slow += dt) > 2) { slow = 0; hunt(2); asks(); tells(); CBZ.cityGangTruceTick(); }
+    chase(dt); if ((slow += dt) > 2) { slow = 0; hunt(2); asks(); tells(); CBZ.cityGangTruceTick(); }
   });
 
   // ================================================================ THE WORDS ON HIM

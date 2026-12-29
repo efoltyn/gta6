@@ -198,7 +198,7 @@
     if (ok) { S.warn = 0; if (dg < 9 && S.gate <= 0 && !inL) { S.gate = 90; const m = man()[0]; if (m && dist(m.pos, p) < 14) say(m, ["Go on up. He knows you're coming.", "Evening. Go on through.", "You're all right. In you go."][(str(q.id) + today()) % 3], 2.8); } S.gate = Math.max(0, S.gate - dt); return; }
     S.gate = Math.max(0, S.gate - dt);
     if (!inL) { if ((S.calm += dt) > 25) S.warn = 0; if (dg < 10 && S.gate <= 0) { const m = man()[0]; if (m && dist(m.pos, p) < 16) { S.gate = 24; m._lookAt = A; m._lookUntil = (CBZ.now || 0) + 4000; say(m, S.warn || drawn() ? "I told you. Keep moving." : ["This is a private road. Turn round.", "Nothing here for you. Keep walking.", "You lost? Back the way you came."][str(q.id) % 3], 3); S.warn = S.warn || 0.5; } } return; }
-    S.calm = 0; const see = man().find(function (m) { return CBZ.brain && CBZ.brain.sees ? CBZ.brain.sees(m, A) : dist(m.pos, p) < 20; }); if (!see) return; S.eyes = true;
+    S.calm = 0; const see = man().find(function (m) { return CBZ.brain && CBZ.brain.perception ? CBZ.brain.perception.sees(m, A) : dist(m.pos, p) < 20; }); if (!see) return; S.eyes = true;
     see._lookAt = A; see._lookUntil = (CBZ.now || 0) + 1500; if (S.stole) { wrong(q, "stole", S.stole); S.stole = 0; alarm(S, A, see); return; } if (S.warn < 1) { S.warn = 1; S.warnT = 0; say(see, "Hey. You're on the wrong side of that wall. Out.", 3); return; }
     S.warnT += dt * (indoors(S.rec, p) ? 3 : 1) * (drawn() ? 4 : 1);
     if (S.warn < 2 && S.warnT > 8) { S.warn = 2; say(see, "Last time. Walk back out, now.", 3); } else if (S.warnT > 14) alarm(S, A, see);
@@ -246,9 +246,12 @@
   }
   function kerb(pl) {
     if (pl.k) return pl.k; let s = null; if (CBZ.cityKerbSpot && !CBZ.FRONTIER) try { s = CBZ.cityKerbSpot(pl.x, pl.z, { reach: 60, halfW: 1.1, halfL: 11 }) || CBZ.cityKerbSpot(pl.x, pl.z, { reach: 90, halfW: 1.1, halfL: 3 }); } catch (e) {}
-    if (s) return pl.k = { x: s.x, z: s.z, h: s.heading };
-    const G = roads(), n = G && RG.snap(G, pl.x, pl.z); if (!n) return pl.k = { x: pl.x, z: pl.z, h: 0 }; const sg = G.segs[n.si], w = (sg.r && sg.r.w || 9) / 2 - 1.6; let ux = sg.ux, uz = sg.uz; if ((pl.x - n.x) * -uz + (pl.z - n.z) * ux < 0) { ux = -ux; uz = -uz; }
-    return pl.k = { x: n.x - uz * w, z: n.z + ux * w, h: Math.atan2(ux, uz) };
+    if (s) return pl.k = { x: s.x, z: s.z, h: s.heading }; return pl.k = edge(pl);
+  }
+  // the edge of the lane beside a place: where one stops for a man on the pavement
+  function edge(pl) {
+    const G = roads(), n = G && RG.snap(G, pl.x, pl.z); if (!n) return { x: pl.x, z: pl.z, h: 0 }; const sg = G.segs[n.si], w = (sg.r && sg.r.w || 9) / 2 - 1.6; let ux = sg.ux, uz = sg.uz; if ((pl.x - n.x) * -uz + (pl.z - n.z) * ux < 0) { ux = -ux; uz = -uz; }
+    return { x: n.x - uz * w, z: n.z + ux * w, h: Math.atan2(ux, uz) };
   }
 
   // ================================================================ THE ROAD
@@ -606,14 +609,14 @@
     open: function (b) { const q = b && gangOf(b.gang); if (!q || q.isPlayer || !q.out) return true; return !!(b.pos && plain(b.pos, 45)); },
     // one of the house or of the road is dead (city/gangs.js cityGangMemberDown)
     down: function (q, m, how) {
-      const by = how && how.byPlayer !== false ? how && how.attacker || actor() : how && how.attacker, S = SITES.get(q.id), p = m._ride; if (m._site && S) S.lost++; if (S && by && by.pos && (m._site || inside(S.G.land, m.pos, 0))) { const w = menOf(S).some(function (k) { return k !== m && dist(k.pos, m.pos) < 45 && (!CBZ.brain || !CBZ.brain.sees || CBZ.brain.sees(k, m) || dist(k.pos, m.pos) < 18); }); if (w) alarm(S, by); }
+      const by = how && how.byPlayer !== false ? how && how.attacker || actor() : how && how.attacker, S = SITES.get(q.id), p = m._ride; if (m._site && S) S.lost++; if (S && by && by.pos && (m._site || inside(S.G.land, m.pos, 0))) { const w = menOf(S).some(function (k) { return k !== m && dist(k.pos, m.pos) < 45 && (!CBZ.brain || !CBZ.brain.perception || CBZ.brain.perception.sees(k, m) || dist(k.pos, m.pos) < 18); }); if (w) alarm(S, by); }
       if (p && by && by.pos && PARTIES.indexOf(p) >= 0) hit(p, by);
     },
     /* YOU TOOK SOMETHING THERE. If one of them has seen you he knows it was you, now; if nobody has, they have been robbed by nobody. */
     crime: function (type, x, z, n) { if (!/burgl|theft|rob|steal/i.test(type || "")) return; for (const S of SITES.values()) if (x > S.G.land.minX && x < S.G.land.maxX && z > S.G.land.minZ && z < S.G.land.maxZ && !(g.cityMembership && g.cityMembership.gangId === S.gang.id)) { S.stole = (S.stole || 0) + (n || 1200); if (S.eyes) { wrong(S.gang, "stole", S.stole); S.stole = 0; } } },
     kind: function (name, def) { KIND[name] = def; return def; },
     // for city/gangblood.js: the same cars, the same doors, the same walk
-    kit: { clear: clear,  party: party, place: place, houseOf: houseOf, hqOf: hqOf, gangOf: gangOf, crews: crews, spot: spot, own: own, carryIn: carryIn, enter: enter, bag: bag, empty: empty, sit: sit, out: out, at: at, stand: stand, side: side, park: park, carOk: carOk, seated: seated, up: up, hidden: hidden, unseen: unseen, plain: plain, say: say, dist: dist, str: str, first: first, inside: inside, indoors: indoors, indoorsOf: indoorsOf, chair: chair, free: free, put: put, clock: clock, hour: hour, today: today, LEFT: LEFT, disband: disband, go: go, menOf: menOf, wheels: wheels, kerb: kerb, alarm: alarm, send: send },
+    kit: { clear: clear, GAP: GAP, edge: edge, party: party, place: place, houseOf: houseOf, hqOf: hqOf, gangOf: gangOf, crews: crews, spot: spot, own: own, carryIn: carryIn, enter: enter, bag: bag, empty: empty, sit: sit, out: out, at: at, stand: stand, side: side, park: park, carOk: carOk, seated: seated, up: up, hidden: hidden, unseen: unseen, plain: plain, say: say, dist: dist, str: str, first: first, inside: inside, indoors: indoors, indoorsOf: indoorsOf, chair: chair, free: free, put: put, clock: clock, hour: hour, today: today, LEFT: LEFT, disband: disband, go: go, menOf: menOf, wheels: wheels, kerb: kerb, alarm: alarm, send: send },
     ground: ground, parties: PARTIES, sites: SITES, way: way,
     audit: function () { return { parties: PARTIES.map(function (p) { return { gang: p.gang.id, kind: p.kind, at: p.at, to: p.to, ph: p.ph, live: p.live, s: Math.round(p.s), len: p.P ? Math.round(p.P.len) : 0, men: p.men.filter(up).length, cars: p.cars.filter(carOk).length, sus: +p.sus.toFixed(2) }; }), sites: Array.from(SITES.values()).map(function (S) { return { gang: S.gang.id, house: S.rec.id, posts: S.posts.length, men: menOf(S).length, hot: +S.hot.toFixed(1), warn: S.warn, high: S.G.high.length, drive: Math.round(S.G.len) }; }) }; },
   };
