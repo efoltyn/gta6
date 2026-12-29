@@ -67,8 +67,11 @@
   const HS = {};
   function house(i) {
     if (i > 0) {
-      const f = F(), s = f && f.seats && f.seats[i], b = s && s.lot && s.built && s.lot.building; if (!b || !s.desk) return null; let h = HS[i]; if (h && h.b === b && h.desk === s.desk) return h;
-      const x = b.ox != null ? b.ox : b.x, z = b.oz != null ? b.oz : b.z; h = HS[i] = { i: i, b: b, lot: s.lot, desk: s.desk, x: x, z: z, w: b.w / 2, d: b.d / 2, top: (b.storeys || 1) * (b.FH || 3.6), size: s.built, ry: s.ry, rooms: CBZ.homeward && CBZ.homeward.roomsOf ? safe(function () { return CBZ.homeward.roomsOf(b); }, []) : [], door: K() ? K().doorway(s.lot) : null }; return h;
+      const f = F(), s = f && f.seats && f.seats[i], b = s && s.lot && s.built && s.lot.building; if (!b) return null; let h = HS[i]; if (h && h.b === b && (h.desk === s.desk || !s.desk)) return h;
+      const x = b.ox != null ? b.ox : b.x, z = b.oz != null ? b.oz : b.z, rooms = CBZ.homeward && CBZ.homeward.roomsOf ? safe(function () { return CBZ.homeward.roomsOf(b); }, []) : [];
+      // (its furniture is set out from fifty metres off; who comes for the house from further away goes for the middle of that room)
+      const cr = s.desk ? null : rooms.find(function (r) { return r.type === "chairroom"; }); if (!s.desk && !cr) return null;
+      h = HS[i] = { i: i, b: b, lot: s.lot, desk: s.desk || { x: cr.x, y: cr.y, z: cr.z, face: s.ry, seat: null }, x: x, z: z, w: b.w / 2, d: b.d / 2, top: (b.storeys || 1) * (b.FH || 3.6), size: s.built, ry: s.ry, rooms: rooms, door: K() ? K().doorway(s.lot) : null }; return h;
     }
     const O = CBZ.presidentOffice, S = CBZ.presidency && CBZ.presidency.site ? CBZ.presidency.site() : null, D = O && O.deskPoint ? safe(O.deskPoint) : null; if (!S || !D) return null; let h = HS[0]; if (h && h.site === S) return h;
     const L = S.security && S.security.footprints || []; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const f of L) { x0 = Math.min(x0, f.minX); x1 = Math.max(x1, f.maxX); z0 = Math.min(z0, f.minZ); z1 = Math.max(z1, f.maxZ); } if (!(x1 > x0)) { x0 = D.x - 24; x1 = D.x + 24; z0 = D.z - 24; z1 = D.z + 24; }
@@ -109,9 +112,10 @@
     const b = book(i), old = b.open || { why: "dead", old: rulerName(i).slice() }, was = b.was == null ? liked(i) : b.was, f = F(), q = Q(); who = who || "player"; const mine = who === "player";
     const him0 = ruler(i); if (i > 0) {
       const w = over(i); if (w != null) { q.free(i, "rose"); } const r = q.row(i); if (r.slain) r.slain.next = null; const sheet = CBZ.net && CBZ.net.nameOf ? safe(function () { return CBZ.net.nameOf(who); }, "") : "";
-      if (mine) { if (f.chair && f.chair.win) f.chair.win(i); if (!yours(i)) return { ok: false, why: "The clerk will not write your name down." }; const n = CBZ.cityPlayerName ? safe(CBZ.cityPlayerName, "") : ""; r.gov = [n || "You", CBZ.player.gender || "m"]; if (f.mayors) f.mayors[i] = r.gov; }
+      // (he is nobody's clerk from now on: he does not offer to keep your books)
+      const T = f.towns.find(function (t) { return t.id === i; }), m = him0 && him0.name === old.old[0] ? him0 : null; if (m && T) { T.mayor = null; m._exRuler = i; m._part = false; }
+      if (mine) { if (f.chair && f.chair.win) f.chair.win(i); if (!yours(i) && m && T) T.mayor = m; if (!yours(i)) return { ok: false, why: "The clerk will not write your name down." }; const n = CBZ.cityPlayerName ? safe(CBZ.cityPlayerName, "") : ""; r.gov = [n || "You", CBZ.player.gender || "m"]; if (f.mayors) f.mayors[i] = r.gov; }
       else { r.gov = [o.name || sheet || "A stranger", o.gender || "m"]; if (f.mayors) f.mayors[i] = r.gov; const R = rec(i); if (R && R.office) { if (yours(i) && f.chair) f.chair.lose(i, "coup"); R.office.holder = who; R.vacuum = null; } }
-      const m = him0; if (m && m.name === old.old[0]) { const t = f.towns.find(function (t) { return t.id === i; }); if (t) { t.mayor = null; m._exRuler = i; m._part = false; } }
     } else {
       const r = rec(0), R = CBZ.presidency; if (!r || !r.office) return { ok: false, why: "Nobody can take that oath today." };
       if (r.govType === "monarchy" && CBZ.regimes && CBZ.regimes.transition) safe(function () { CBZ.regimes.transition(r, "dictatorship", day(), 0); });
@@ -193,18 +197,18 @@
   /* THEY GO THROUGH THE HOUSE, a room each, the one nearest to him first, till somebody stands before him or every room has been seen */
   function sweep(i, men, him) {
     const h = house(i); if (!h) return null; const R = h.rooms.filter(function (r) { return !/wc|store|bath|closet/.test(r.type); }), S = { h: h, men: [], left: R.slice(), him: him, found: null, t: 0 };
-    S.add = function (p) { if (S.men.some(function (m) { return m.p === p; })) return; S.men.push({ p: p, T: null, t: 0 }); p._boardOwn = true; };
+    S.add = function (p) { if (S.men.some(function (m) { return m.p === p; })) return; S.men.push({ p: p, T: null, t: 0 }); p._houseRun = true; };
     for (const p of men) S.add(p);
     S.step = function (dt) {
       S.t += dt; for (const m of S.men) {
-        const p = m.p; if (!fit(p) || p.rage) { m.T = null; continue; } if (him && !gone(him) && !S.found && near(p.pos, him.pos) < 5.5 && Math.abs((p.pos.y || 0) - (him.pos.y || 0)) < 1.5 && !wall(p.pos, him.pos, p.pos.y)) { S.found = p; E().stand(p); if (CBZ.cityPedFaceTo) CBZ.cityPedFaceTo(p, him.pos.x, him.pos.z, 1); return "found"; }
+        const p = m.p; if (!fit(p) || p.rage || p._sicOn) { m.T = null; continue; } if (him && !gone(him) && !S.found && near(p.pos, him.pos) < 5.5 && Math.abs((p.pos.y || 0) - (him.pos.y || 0)) < 1.5 && !wall(p.pos, him.pos, p.pos.y)) { S.found = p; E().stand(p); if (CBZ.cityPedFaceTo) CBZ.cityPedFaceTo(p, him.pos.x, him.pos.z, 1); return "found"; }
         if (S.found && m.p === S.found) continue;
         if (!m.T && S.left.length) { let b = 0, bd = 1e9; for (let k = 0; k < S.left.length; k++) { const r = S.left[k], d = hyp(r.x - p.pos.x, r.z - p.pos.z) + Math.abs(r.y - (p.pos.y || 0)) * 3; if (d < bd) { bd = d; b = k; } } m.r = S.left.splice(b, 1)[0]; m.T = trip(p, h, { x: m.r.x, y: m.r.y, z: m.r.z }, 2.3); m.t = 0; if (H(m.r.x, m.r.z, 0x7b1) < 0.5) say(p, ["Clear that one!", "Upstairs, go!", "Check the rooms!"][Math.floor(H(m.r.z, m.r.x, 0x7b2) * 3)], 1.8); }
         else if (m.T) { m.t += dt; const s = m.T.tick(dt); if (s || s === null || m.t > 24) { m.T = null; E().stand(p); if (!S.left.length) m.done = 1; } }
       }
       return !S.left.length && S.men.every(function (m) { return !m.T; }) ? "clear" : "";
     };
-    S.end = function () { for (const m of S.men) { m.p._boardOwn = false; if (!gone(m.p) && !m.p.rage && !m.p._cbzWait) { m.p.moveOrder = null; m.p._keepThrough = false; m.p.controlled = false; m.p._navOk = false; } } S.men = []; };
+    S.end = function (keep) { S.men = S.men.filter(function (m) { if (m.p === keep) return true; free(m.p); return false; }); };
     return S;
   }
 
@@ -276,23 +280,38 @@
 
   function scene(i) { const h = house(i); return h ? LIVE.X = { i: i, h: h, t: 0, alarm: 0, plan: "", hp: null, n: -1, tick: 0 } : null; }
   function over_(X) {
-    LIVE.X = null; if (X.S) X.S.end(); const m = ruler(X.i); if (m) { if (m._night) m._night = null; if (m._takeover || m._part) { m._takeover = false; m._part = false; } if (!m.dead && !inHand(m) && X.alarm) { hands(m, false); m.surrender = false; m.surrenderT = 0; E().free(m); } } if (X.car && !X.car.player && !X.car.owned && !X.car.stolen && CBZ.cityScrapCar && unseen(X.car.pos)) CBZ.cityScrapCar(X.car);
+    LIVE.X = null; if (X.S) X.S.end(); if (X.W) X.W.forEach(function (w, p) { p._sicOn = null; if (w.T) free(p); }); const m = ruler(X.i); if (m) { if (m._night) m._night = null; if (m._takeover || m._part) { m._takeover = false; m._part = false; } if (!m.dead && !inHand(m) && X.alarm) { hands(m, false); m.surrender = false; m.surrenderT = 0; E().free(m); } } if (X.car && !X.car.player && !X.car.owned && !X.car.stolen && CBZ.cityScrapCar && unseen(X.car.pos)) CBZ.cityScrapCar(X.car);
   }
+  // he is his own man again
+  function free(p) { p._houseRun = false; if (!gone(p) && !p._cbzWait) { p.moveOrder = null; p._keepThrough = false; p.controlled = false; p._navOk = false; } }
   // somebody means harm: what counts is what they see, not what you think
   function trouble(X) {
     const h = X.h, i = X.i, p = me(), m = ruler(i), G = guards(i, h), pl = you(), R = F() && F().rising; if (yours(i)) return ""; if (R && R.now && R.now.i === i && R.now.st !== "gather") return "rising"; const mine = squad(70);
-    if (!P().dead && armed() && inside(h, p)) return "gun"; for (const q of G) if (q.rage && (q.rage === pl || q.rage === P() || mine.indexOf(q.rage) >= 0)) return "fight"; for (const q of mine) if (q.rage && G.indexOf(q.rage) >= 0) return "fight";
+    if (!P().dead && armed() && inside(h, p)) return "gun"; for (const q of G) if (q.rage && (q.rage === pl || q.rage === P() || mine.indexOf(q.rage) >= 0)) return "fight"; for (const q of mine) if (q.rage && G.indexOf(q.rage) >= 0 || q._sicOn && G.indexOf(q._sicOn) >= 0) return "fight";
     if (m && !m.dead) { const v = m.hp == null ? 100 : m.hp; if (X.hp != null && v < X.hp - 0.5 && near(m.pos, h) < 60) return "hurt"; X.hp = v; } if (m && m.dead && near(m.pos, h) < 60) return "dead"; if (X.n >= 0 && G.length < X.n && near(p, h) < 90) { X.n = G.length; return "guard"; } X.n = G.length;
     if (m && m._night && inside(h, p) && !P().dead && near(p, m.pos) < 4.2 && Math.abs((p.y || 0) - (m.pos.y || 0)) < 1.6 && !wall(p, m.pos, m.pos.y)) return "night"; return "";
   }
   function yoursFight(X, dt) {
-    const L = squad(80), G = guards(X.i, X.h); if ((X.tick -= dt) <= 0) {
-      X.tick = 0.8; const O = CBZ.cityOrders2; for (const p of L) { if (p.rage && !p.rage.dead && fit(p.rage)) continue; let b = null, bd = 90; for (const q of G) { const d = near(q.pos, p.pos); if (d < bd) { bd = d; b = q; } } if (b) { p._boardOwn = false; if (O && O.give) O.give(p, "attack", b, true); else { p.rage = b; p.state = "fight"; } } }
+    const L = squad(80), G = guards(X.i, X.h), W = X.W || (X.W = new Map());
+    // who sees one of them shoots at him; who does not runs there, in at the door if he is inside
+    if (G.length) for (const p of L) {
+      let w = W.get(p); const foe = p._sicOn && fit(p._sicOn) ? p._sicOn : p.rage && fit(p.rage) ? p.rage : null; if (p._cbzWait || p._cbzSeat || p._cbzArc) continue;
+      if (!w) W.set(p, w = { T: null, t: H(p.pos.x, p.pos.z, 0x7b7) * 0.6, on: null }); w.t -= dt; if (w.t <= 0) {
+        w.t = 0.5; let b = null, bd = 90, seen = null, sd = 34; for (const q of G) { const d = near(q.pos, p.pos); if (d < bd) { bd = d; b = q; } if (d < sd && !wall(p.pos, q.pos, p.pos.y)) { sd = d; seen = q; } }
+        if (seen) { if (w.T || w.on !== seen || !foe) { if (w.T) { w.T = null; free(p); } w.on = seen; if (p.companion) p._sicOn = seen; else { p.rage = seen; p.state = "fight"; } p.fear = 0; if (p.ammo != null && p.ammo < 12) p.ammo = 60; } }
+        else if (b && (!foe || G.indexOf(foe) >= 0) && (!w.T || w.on !== b)) { p.rage = null; p._sicOn = null; w.on = b; p._houseRun = true; w.T = trip(p, X.h, function () { return b.pos; }, 3); }
+      }
+      if (w.T) { const r = w.T.tick(dt); if (r || r === null) { w.T = null; w.on = null; w.t = r ? 0 : 3; free(p); } }
+    } else if (W.size) { W.forEach(function (w, p) { p._sicOn = null; if (w.T) { w.T = null; free(p); } }); W.clear(); }
+    if ((X.tick -= dt) <= 0) {
+      X.tick = 0.8;
       if (G.length && L.length && !X.cry2) { X.cry2 = 1; say(L[0], "Now! Take the gate!", 2); }
       const foe = L.concat(P().dead ? [] : [you()]); for (const q of G) if (!q.rage || q.rage.dead) { let b = null, bd = 60; for (const f of foe) { const d = near(f.pos, q.pos); if (d < bd) { bd = d; b = f; } } if (b) { if (q._post && CBZ.cityPostRelease) safe(function () { CBZ.cityPostRelease(q, "fight"); }); q.controlled = false; q.staffPost = null; q.rage = b; q.state = "fight"; } }
     }
     if (!G.length && !X.S && L.length && X.h.b && near(me(), X.h) < 60) { X.S = sweep(X.i, L.slice(0, 8), ruler(X.i)); if (X.S) say(L[0], "The gate is ours. Room by room!", 2.6); }
-    if (X.S && !X.S.over) { const s = X.S.step(dt); if (s === "found") { const m = ruler(X.i); if (m && !m.dead && !X.up && !X.leaves && !inHand(m)) give(X, m, X.S.found); } else if (s === "clear") { X.S.over = 1; X.S.end(); say(L[0], openWhy(X.i) ? "That is all of them. The desk is yours." : "The house is empty.", 3); } }
+    if (X.S && !X.S.over) { const s = X.S.step(dt); if (s === "found") { const m = ruler(X.i); if (m && !m.dead && !X.up && !X.leaves && !inHand(m)) give(X, m, X.S.found); } else if (s === "clear") { X.S.over = 1; X.S.end(X.up ? X.S.found : null); if (!X.up) say(L[0], openWhy(X.i) ? "That is all of them. The desk is yours." : "The house is empty.", 3); } }
+    // (who found him stands by him till it is settled, and calls you)
+    if (X.S && X.S.over && X.S.men.length) { const p = X.S.found; if (!X.up) X.S.end(); else if (fit(p) && near(me(), p.pos) > 9 && (X.call = (X.call || 0) + dt) > 9) { X.call = 0; say(p, ["In here, boss!", "He is in here! What do we do with him?"][H(X.t | 0, 0, 0x7b9) < 0.5 ? 0 : 1].replace("He is", ruler(X.i) && ruler(X.i).gender === "f" ? "She is" : "He is").replace("with him", ruler(X.i) && ruler(X.i).gender === "f" ? "with her" : "with him"), 3); } }
   }
   /* OTHERS COME FOR HIM (frontier/rising.js: the opposition, the Kites, his own army, the Bureau's men). The gate is behind them: through the
      house, a room each, till they have him; then one of them sits down at that desk.  o: { kill, line, done(how, man) } */

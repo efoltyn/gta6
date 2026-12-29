@@ -111,6 +111,11 @@
     }
     const d = hyp(p.pos.x - q.x, p.pos.z - q.z); if (d < (last ? near : q.stair ? 0.55 : q.nav ? 0.9 : 0.45)) { r.i++; r.leg = 0; return last; }
     r.leg += STEP; if (last && r.leg > 7 && d < 1.7) { r.i++; return true; } if (r.leg > 6 + d * 2.5 && r.leg > 14) return null;
+    // a desk or a sofa in the way: past it on one side, and if that is shut on the other
+    if (r.si !== r.i || d < r.sd - 0.12) { r.si = r.i; r.sd = d; r.st = 0; } else if ((r.st += STEP) > 0.8 && !q.stair && !q.nav && (r.round || 0) < 6) {
+      while (L[r.i] && L[r.i].round) L.splice(r.i, 1); const g = L[r.i], n = r.round = (r.round || 0) + 1, gd = hyp(g.x - p.pos.x, g.z - p.pos.z) || 1, ux = (g.x - p.pos.x) / gd, uz = (g.z - p.pos.z) / gd, w = (n & 1 ? 1 : -1) * (n < 3 ? 1.5 : 2.3), x = p.pos.x - uz * w, z = p.pos.z + ux * w;
+      L.splice(r.i, 0, { x: x, z: z, round: 1 }, { x: x + ux * Math.min(2, gd), z: z + uz * Math.min(2, gd), round: 1 }); r.si = -1; r.leg = 0; return false;
+    }
     if (q.stair && p._occupyY > 0.2 && CBZ.cityFloorPed) CBZ.cityFloorPed(p, 0);
     if (q.nav && Math.abs(p.pos.y || 0) < 1.2) { E().go(p, q.x, q.z); return false; }
     E().hold(p); p._errandTo = null; p.state = "walk"; p._keepThrough = true; p.moveOrder = { x: q.x, z: q.z, speed: r.speed || 1.35, stop: 0.2, leg: !last, t: CBZ.now || 1 }; return false;
