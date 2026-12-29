@@ -20,6 +20,7 @@
    ten days.
 
      CBZ.houseSafes()          those that stand now
+     CBZ.houseSafeOf(lot)      what a house like this one holds
      CBZ.houseSafeSites        where a builder put one: { x, y, z, fx, fz (into the
                                wall), b (its building), of, grade }
 ============================================================ */
@@ -47,7 +48,8 @@
   /* A BOSS'S HOUSE: the safe is where his people's money is (city/gangblood.js). What lies by the desk is part of it, the rest is in here;
      what goes out of here is gone from their treasury, and they know in whose house it was */
   const DESK = 400000, crewOf = function (lot) { const id = lot && lot._gang; return id ? typeof id === "object" ? id : CBZ.cityGangById ? CBZ.cityGangById(id) : null : null; };
-  function crewSafe(lot, K) { const q = crewOf(lot); if (!q || q.playerGang || q.id === "player") return null; if (q.houseCash == null || !q._houseSafe) { q._houseSafe = 1; q.houseCash = Math.max(q.houseCash || 0, K.of); } return q; }
+  function crewSafe(lot, K) { const q = crewOf(lot); if (!q || q.playerGang || q.id === "player") return null; if (q.houseCash == null) q.houseCash = K.of; return q; }
+  CBZ.houseSafeOf = function (lot) { const K = lot && keeps(lot); return K ? K.of : 0; };
   function crewCount(L) {
     const q = L.gang; if (!q) return; const n = Math.max(0, Math.round(CBZ.citySafeState(L.sf).bal)), was = L.had; L.had = n; if (was == null || n >= was) return;
     const v = was - n; q.houseCash = Math.max(0, (q.houseCash || 0) - v); q.treasury = Math.max(0, (q.treasury || 0) - v); L.took = (L.took || 0) + v;
@@ -61,7 +63,7 @@
     if (CBZ.citySafeAt && CBZ.citySafeAt(a.x, a.z, 2.5, a.y)) return;      // (somebody already keeps one there)
     const grp = new THREE.Group(); grp.name = "house-safe"; grp.userData.transient = true; root.add(grp);
     const out = K.grade === "office" ? 0.06 : 0, q = lot ? crewSafe(lot, K) : null, w = q ? [Math.max(0, Math.round((q.houseCash || 0) - DESK)), pace()] : book()[key];
-    const sf = CBZ.citySafe({ parent: grp, lx: a.x - a.fx * out, ly: a.y, lz: a.z - a.fz * out, yaw: Math.atan2(-a.fx, -a.fz), gy: 0, floorY: a.y, grade: K.grade, of: K.of, refillDays: REFILL,
+    const sf = CBZ.citySafe({ parent: grp, lx: a.x - a.fx * out, ly: a.y, lz: a.z - a.fz * out, yaw: Math.atan2(-a.fx, -a.fz), gy: 0, floorY: a.y, grade: K.grade, of: K.of, refillDays: q ? 1e6 : REFILL,
       name: "the safe", id: "house:" + key, was: w && { bal: w[0], t: w[1], openT: w[2] } });
     if (!sf) { root.remove(grp); return; }
     sf.lot = lot || null;

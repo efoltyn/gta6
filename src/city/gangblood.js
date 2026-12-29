@@ -127,8 +127,8 @@
   function store(S) {
     const q = S.gang, r = S.rec; if (S.bags || !S.G || !CBZ.cashBags || dist({ x: r.lot.cx, z: r.lot.cz }, me().pos) > 130) return; const b = r.lot.building; S.bags = [];
     const seats = (CBZ.propSeats || []).filter(function (s) { return s.lot === r.lot && K.indoors(r, s); }), d = seats.find(function (s) { return /desk|office/i.test(s.kind); }) || seats.find(function (s) { return s.y > 2; }) || seats[0], x = d ? d.x : b.x, z = d ? d.z : b.z, y = d ? d.floor != null ? d.floor : d.fy != null ? d.fy : d.y > 2 ? null : 0 : 0;
-    if (q.houseCash == null) q.houseCash = Math.max(6000, Math.min(1500000, Math.round((q.treasury || 0) * 0.6))); if (q.houseCash < 1) return;
-    const lying = Math.min(q.houseCash, 400000), n = 1, fy = y != null ? y : floorAt(x, z, d.y); for (let i = 0; i < n; i++) { const a = 0.7 + i * 1.3, o = CBZ.cashBags.spawn(x + Math.sin(a) * 1.15, fy, z + Math.cos(a) * 1.15, Math.round(lying / n), { src: "ganghouse", srcName: "cash" }); if (o) S.bags.push(o); }
+    if (q.houseCash == null) q.houseCash = CBZ.houseSafeOf && CBZ.houseSafeOf(r.lot) || Math.max(6000, Math.min(1500000, Math.round((q.treasury || 0) * 0.6))); if (q.houseCash < 1) return;
+    const fy = y != null ? y : floorAt(x, z, d.y), o = CBZ.cashBags.spawn(x + 0.74, fy, z + 0.88, Math.min(q.houseCash, 400000), { src: "ganghouse", srcName: "cash" }); if (o) S.bags.push(o);
   }
   const floorAt = function (x, z, y) { let t = 0; for (const p of CBZ.platforms || []) if (x > p.minX && x < p.maxX && z > p.minZ && z < p.maxZ && p.top <= y + 0.3 && p.top > t) t = p.top; return t; };
   function count(S) {
