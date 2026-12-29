@@ -584,8 +584,11 @@
     }
     const P = CBZ.player && CBZ.player.pos, cam = CBZ.camera && CBZ.camera.position;
     const refPos = cam || P;
-    const ox = (rec.parent && rec.parent.position) ? rec.parent.position.x : actor.pos.x;
-    const oz = (rec.parent && rec.parent.position) ? rec.parent.position.z : actor.pos.z;
+    // where the seat is in the WORLD. (A car's seats hang on a group inside the car: its `position` is 0, 0, so whoever had been
+    // hidden on the way was measured from the middle of the map, never moved with his car again and was never seen again: a guest
+    // of state arrived on an empty back seat, and stood in his own town all the while.)
+    const pw = rec.parent && rec.parent.matrixWorld && rec.parent.matrixWorld.elements;
+    const ox = pw ? pw[12] : actor.pos.x, oz = pw ? pw[14] : actor.pos.z;
     const distRef2 = refPos ? (ox - refPos.x) * (ox - refPos.x) + (oz - refPos.z) * (oz - refPos.z) : 0;
     const farFromEye = distRef2 > 20 * 20;
     const vis = actor.group.visible !== false;

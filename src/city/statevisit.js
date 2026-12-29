@@ -245,7 +245,7 @@
   function seatMan(k, c, slot, o) { const p = safe(function () { return CBZ.cityPostNpc(c.pos.x + 2, c.pos.z + 2, Object.assign({ archetype: "security", job: "close protection", armed: true, weapon: "Pistol", aggr: 0.4, hp: 130, allowVisibleSpawn: true, src: "statevisit:crew" }, o)); }, null); if (!p) return null; p._iOnly = true; p.controlled = true; p._stateStaff = true;      // (expected tonight: an armed man beside a state car was "Gun! Show me your hands!" to your own detail, all the way up the drive)
     if (!k.seatIn(p, c, slot)) { unpost(p); return null; } if (slot === "driver") c.npcDriver = p; return p; }
   function bring(k) {
-    const W = makeWay(k), H = HS(); if (!W) return false; V.P = W.P; V.from = W.from; V.shutT = 0; V.crowd = null; V.gate = W.gate; V.stop = W.stop; V.end = W.end; V.s = 14; V.v = 8; V.cars = []; V.crew = [];
+    const W = makeWay(k), H = HS(); if (!W) return false; V.P = W.P; V.from = W.from; V.shutT = 0; V.crowd = null; V.gate = W.gate; V.stop = W.stop; V.end = W.end; V.s = 14; V.v = 8; V.clear = 99; V.cars = []; V.crew = [];
     const role = V.head.role;
     const convoy = role === "minister" ? FORM.slice(2) : role === "envoy" ? FORM.slice(2,3) : FORM;
     for (let i = 0; i < convoy.length; i++) { const f = convoy[i], q = k.pathAt(V.P, V.s + f.off), c = k.spawnCar(f.role === "state" ? (role || "guest") : f.role, q.x, q.z, q.h); if (!c) continue; c.parked = false; V.cars.push({ c: c, role: f.role, off: f.off }); k.poseCar(c, q, V.v); const d = seatMan(k, c, "driver", f.role === "police" ? { job: "police officer" } : { job: "chauffeur", armed: false }); if (d) V.crew.push(d); }
@@ -296,9 +296,9 @@
     const lead = V.s + 24, P0 = CBZ.player; let stop = to; const g0 = V.phase === "going" ? V.gate2 : V.phase === "back" ? 0 : V.gate; if (g0 && lead < g0 + 2 && !gateOpen()) stop = Math.min(stop, g0 - 24 - 9);
     // you in the way: they do not drive over the President
     for (let a = 4; a <= 16 && P0 && P0.pos; a += 4) { const q = k.pathAt(V.P, Math.min(V.P.len, lead + 2 + a)); if (hyp(q, P0.pos) < 3.2) { stop = Math.min(stop, V.s); break; } }
-    const left = stop - V.s, cc = V.phase === "back" ? 99 : crowdCap(dt), want = left <= 0.05 ? 0 : Math.min(cc, k.capAt(V.P, Math.min(V.P.len, lead)), k.capAt(V.P, V.s), 14, Math.sqrt(2 * 2.4 * left)); V.v += Math.max(-5 * dt, Math.min(2.4 * dt, want - V.v)); if (V.v < 0.05 && left < 0.3) V.v = 0; V.v = Math.max(0, V.v); V.s = Math.max(V.s, Math.min(V.s + V.v * dt, Math.max(V.s, stop)));
+    if (k.sweepRoad && (V.look = (V.look || 0) - dt) <= 0) { V.look = 0.1; V.clear = k.sweepRoad(V.P, V.s - 16, lead, 40, 0.1, V.road || (V.road = {})); }
+    const left = stop - V.s, cc = V.phase === "back" ? 99 : crowdCap(dt), want = left <= 0.05 || V.clear < 8 ? 0 : Math.min(cc, V.clear < 60 ? Math.sqrt(2 * 2.4 * (V.clear - 8)) : 99, k.capAt(V.P, Math.min(V.P.len, lead)), k.capAt(V.P, V.s), 14, Math.sqrt(2 * 2.4 * left)); V.v += Math.max(-5 * dt, Math.min(2.4 * dt, want - V.v)); if (V.v < 0.05 && left < 0.3) V.v = 0; V.v = Math.max(0, V.v); V.s = Math.max(V.s, Math.min(V.s + V.v * dt, Math.max(V.s, stop)));
     for (let i = 0; i < V.cars.length; i++) { const q = V.cars[i]; if (k.carLive(q.c)) k.poseCar(q.c, k.pathAt(V.P, Math.max(0, Math.min(V.P.len, V.s + q.off))), V.v); }
-    if ((V.look = (V.look || 0) - dt) <= 0) { V.look = 0.25; const C = CBZ.cityCars || [], q = k.pathAt(V.P, Math.min(V.P.len, lead + 14)); for (let i = 0; i < C.length; i++) { const c = C[i]; if (c && c.pos && c.ai && !c.player && !c._motorcade && hyp(c.pos, q) < 17) c.pullover = Math.max(c.pullover || 0, 2); } }
     return V.v === 0 && to - V.s < 0.6;
   }
   function releaseGuest() {

@@ -1184,6 +1184,26 @@
     if (MC.kerbN >= 3) cap = Math.min(cap, V_TOWN);
     return cap;
   }
+  /* THE ROAD OF A COLUMN THAT IS NOT YOURS (city/statevisit.js), from its last car to `len` metres before its first: traffic by it goes
+     to the kerb and stops, whoever is in its lane is waved out of it, and what nobody drives is pushed off it by the police car
+     in front once it has stood there four seconds. -> how many metres are clear before the front car. (It looked at one point ahead of the
+     first car only: a car came between the second and the third, and the guest of state arrived in flames.) */
+  function sweepRoad(P, tail, front, len, dt, st) {
+    const cars = CBZ.cityCars || [], q0 = pathAt(P, (tail + front) / 2), far = (front - tail) / 2 + len + 12; let clear = Infinity;
+    const N = st.N || (st.N = []), n = Math.min(40, Math.ceil((front + len - tail) / 5) + 1);
+    for (let j = 0; j < n; j++) { const q = pathAt(P, Math.max(0, Math.min(P.len, tail + j * 5))), o = N[j] || (N[j] = { x: 0, z: 0, h: 0 }); o.x = q.x; o.z = q.z; o.h = q.h; }
+    for (let i = 0; i < cars.length; i++) {
+      const o = cars[i]; if (!o || !o.pos || inConvoy(o)) continue; const dx = o.pos.x - q0.x, dz = o.pos.z - q0.z; if (dx * dx + dz * dz > far * far) continue;
+      let b = -1, bd = 81; for (let j = 0; j < n; j++) { const e = (o.pos.x - N[j].x) * (o.pos.x - N[j].x) + (o.pos.z - N[j].z) * (o.pos.z - N[j].z); if (e < bd) { bd = e; b = j; } } if (b < 0) continue;
+      const q = N[b], hx = Math.sin(q.h), hz = Math.cos(q.h), rx = o.pos.x - q.x, rz = o.pos.z - q.z, at = tail + b * 5 + rx * hx + rz * hz - front, lat = rx * hz - rz * hx, al = Math.abs(lat), ai = o.ai && !o.player && !o.dead;
+      if (al > 7) continue; if (ai && o.pullover !== 4) { o.pullover = 2; o.stopT = 0; }
+      if (al >= 3.2 || !ai && at < 1.5) continue; if (at >= 1.5) clear = Math.min(clear, at);
+      if (!ai && (o.player || o._propParked && o._govParked)) continue; const side = lat >= 0 ? 1 : -1; if (!ai) { if (at > 11) continue; o._swept = (o._swept || 0) + dt; if (o._swept < 4) continue; }
+      const step = Math.min(3.3 - al, (ai ? 2.6 : 0.9) * dt); o.pos.x += hz * side * step; o.pos.z += -hx * side * step; if (ai) o.v = Math.min(o.v || 0, 1); else if (o.group && o.group.position !== o.pos) o.group.position.set(o.pos.x, o.group.position.y, o.pos.z);
+    }
+    return clear;
+  }
+
   // 10 Hz while driving: what is in the road ahead, and waving traffic aside
   function scanRoad(dt) {
     const L = liveCars(); if (!L.length) { MC.blocked = null; return; }
@@ -2156,7 +2176,7 @@
     // the column's parts, for a convoy that is not the President's
     // (city/hitman_m_army.js): a parked escort car, a car posed on a path, a
     // body in a seat and out of it, the road part of a trip
-    kit: { spawnCar: spawnCar, removeCar: removeCar, carLive: carLive, poseCar: poseCar, seatIn: seatIn, unseat: unseat, roadRoute: roadRoute,
+    kit: { sweepRoad: sweepRoad, spawnCar: spawnCar, removeCar: removeCar, carLive: carLive, poseCar: poseCar, seatIn: seatIn, unseat: unseat, roadRoute: roadRoute,
       // the motor court for a guest's column (city/statevisit.js): the two drives as points, a path over them with the grounds' own slow speed, and where the state car's door stands on it
       court: function (kind) { const s = mansion(); if (!s) return null; const pts = courtPoints(s, kind === "arr" ? "arr" : "dep"); return { pts: pts, radii: courtRadii(pts.length) }; },
       path: function (pts, radii) { const P = makePath(pts, radii, slowZones()); P.poly = pts; return P; }, pathAt: pathAt, capAt: capAt, projectS: projectS, carPoint: carPoint,

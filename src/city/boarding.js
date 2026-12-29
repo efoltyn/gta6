@@ -1781,6 +1781,15 @@
     });
     if (!V) return false;
     if (opts.exit && opts.exit.y != null) V.groundY = opts.exit.y;
+    /* THE SEAT LETS GO OF HIM FIRST. The beats write world coordinates and stand still for a body a seat still holds: a guest who
+       was still hung on his car had them added to the car's own, and hung there, in his seat for good, a kilometre away. Two of
+       this door's callers had let go before they called; the state guests' did not. */
+    if (p._npcAttached && CBZ.npcLife && CBZ.npcLife.detach) {
+      const seen = p.group && p.group.visible;
+      CBZ.npcLife.detach(p, { state: "walk" });
+      if (p.group) p.group.visible = seen || !p._spawnHidden;
+      if (CBZ.carSeats && CBZ.carSeats.releaseRef) { try { CBZ.carSeats.releaseRef(car, p); } catch (e) {} }
+    }
     const rec = { ped: p, car: car, doorId: doorId, victim: !!opts.victim };
     const finishCb = function (aborted) {
       const i = alighting.indexOf(rec); if (i >= 0) alighting.splice(i, 1);
