@@ -221,7 +221,9 @@
         const len = nm === "rack" ? 1.6 : nm === "wardrobe" ? 1.3 : 0.8, deep = nm === "rack" ? 0.36 : 0.66;
         // (against a wall at constant d the piece is long in t, and the other way round)
         const halfD = sp.fd ? deep / 2 + 0.3 : len / 2, halfT = sp.fd ? len / 2 : deep / 2 + 0.3;
-        r._keep.push({ d0: sp.d - halfD, d1: sp.d + halfD, t0: sp.t - halfT, t1: sp.t + halfT, spot: nm });
+        // (somebody kneels in front of a safe and swings its door open: a boss's desk stood 70 cm off his, and nobody got to it)
+        const on = nm === "safe" ? 0.7 : 0, od = -(sp.fd || 0) * on, ot = -(sp.ft || 0) * on;
+        r._keep.push({ d0: sp.d - halfD + Math.min(0, od), d1: sp.d + halfD + Math.max(0, od), t0: sp.t - halfT + Math.min(0, ot), t1: sp.t + halfT + Math.max(0, ot), spot: nm });
       }
     };
     const hit = function (a, c) { return a.d1 > c.d0 + 0.01 && a.d0 < c.d1 - 0.01 && a.t1 > c.t0 + 0.01 && a.t0 < c.t1 - 0.01; };

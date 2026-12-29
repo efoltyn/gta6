@@ -794,7 +794,10 @@
           if (r.doors.some((q) => q.wall === w && Math.abs(q.a - c) < (q.w + len) / 2 + 0.15)) continue;
           if (r.ext[w] && plan.wins.some((q) => q.wall === w && q.k === r.k && q.a1 > c - len / 2 - 0.05 && q.a0 < c + len / 2 + 0.05)) continue;
           const n = w === "front" ? [-1, 0] : w === "back" ? [1, 0] : w === "lo" ? [0, -1] : [0, 1], o = deep / 2 + 0.02;
-          return { k: r.k, room: r, d: across ? (w === "front" ? r.d0 + o : r.d1 - o) : c, t: across ? c : w === "lo" ? r.t0 + o : r.t1 - o, fd: n[0], ft: n[1] };
+          const d = across ? (w === "front" ? r.d0 + o : r.d1 - o) : c, t = across ? c : w === "lo" ? r.t0 + o : r.t1 - o, hd = (across ? deep : len) / 2, ht = (across ? len : deep) / 2;
+          // (and the metre of floor inside every door is for going in by: a wardrobe round the corner of one shut a bedroom off)
+          if (r.doors.some((q) => { const f = q.wall === "front" || q.wall === "back", m = q.w / 2 + 0.1, u0 = f ? (q.wall === "front" ? r.d0 : r.d1 - 1) : q.a - m, u1 = f ? u0 + 1 : q.a + m, v0 = f ? q.a - m : q.wall === "lo" ? r.t0 : r.t1 - 1, v1 = f ? q.a + m : v0 + 1; return d + hd > u0 && d - hd < u1 && t + ht > v0 && t - ht < v1; })) continue;
+          return { k: r.k, room: r, d: d, t: t, fd: n[0], ft: n[1] };
         }
       }
       return null;
