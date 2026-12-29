@@ -1638,7 +1638,11 @@
     if (doorVerbWired || !I || !I.registerZone) return false;
     I.registerZone({
       id: "zone-unit-door", kind: "unitdoor", prio: 8, driving: false, faceWins: true, thumb: "armed",
-      find: function (px, pz, ctx) { return unitDoorAt(px, pz, 1.9, ctx && ctx.pos ? ctx.pos.y : null); },
+      // (only for him who stands before it: no word of a door that is round the frame from him, or behind his back)
+      find: function (px, pz, ctx) {
+        const d = unitDoorAt(px, pz, 1.9, ctx && ctx.pos ? ctx.pos.y : null), b = d && CBZ.doorwork ? CBZ.doorwork.before(d, { x: px, z: pz }) : null; if (!b) return d;
+        const yaw = CBZ.cam ? CBZ.cam.yaw : null; if (b.off > 0.4 || b.s > 1.6 || yaw != null && Math.sin(yaw) * b.nx + Math.cos(yaw) * b.nz < 0.3) return null; return d;
+      },
       options: [{
         id: "unit-door-fit", slot: "j",
         canShow: function (d) { return !!(CBZ.cityHomeDoor && CBZ.cityHomeDoor.offer(d)); },
@@ -1696,8 +1700,8 @@
             return;
           }
           if (E && E.count && E.count("Crowbar") > 0) {
-            d.forced = true; d._loudT = (CBZ.now || 0) / 1000; unitSetOpen(d, true);
-            if (CBZ.sfx) { try { CBZ.sfx("punch"); } catch (e) {} }
+            if (CBZ.doorwork) CBZ.doorwork.pry(d);
+            d.forced = true; d._loudT = (CBZ.now || 0) / 1000; unitSetOpen(d, true, "push");
             loud(60, 0.7);
             note("The frame splinters. " + d.label + " is open.", 2.0);
             return;

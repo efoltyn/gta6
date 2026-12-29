@@ -642,7 +642,7 @@
   }
   function meetWall(S, MP) {
     const ch = S.Ba.ch, ap = S.Ba.pos, o = S.opts, k = scaleOf(ch) / 0.7, yaw = S.faceYaw != null ? S.faceYaw : S.Ba.yaw(), dx = Math.sin(yaw), dz = Math.cos(yaw), arm = S.wrow && S.wrow.len > 0 ? S.wrow.len * 0.75 : 0;
-    const own = S.Ba.isPlayer && ch === CBZ.playerChar && CBZ.fpsActive && CBZ.fpsActive(), want = ((TO_WALL[S.kind] || 0.62) + (own && !S.kick ? 0.04 : 0)) * k + arm;
+    const own = S.Ba.isPlayer && ch === CBZ.playerChar && CBZ.fpsActive && CBZ.fpsActive(), want = ((TO_WALL[S.kind] || 0.62) + (own && !S.kick ? -0.08 : 0)) * k + arm;
     const y = (ap.y || 0) + k * (S.kick ? (S.kind === "low" ? 0.42 : 0.86) : S.level === "body" ? 1.08 : 1.32);
     const W = solidAhead(ap.x, y, ap.z, dx, dz, want + (o.lunge === false ? 0.06 : 0.5)); if (!W) return;
     S.wall = W; S.wp = 9; S.wd = 0; W.arm = arm;

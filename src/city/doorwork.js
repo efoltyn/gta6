@@ -300,19 +300,26 @@
       for (const p of [d.brass, d.brass2, d.pivot, d.pivot2]) if (p) p.visible = true;
     } else if (C.cityUnitDoors && C.cityUnitDoors.broke) C.cityUnitDoors.broke(d);
   }
+  // the lock: out of the frame with a hand of wood on it. What is left on the jamb, what the leaf took along
+  function lockOut(l, way, seed, charge, r) {
+    const d = l.d, bx = l.nx * way, bz = l.nz * way, g = l.grip.y, wood_ = l.stuff !== "glass", lone = leaves(d).length < 2;
+    if (eyes(l.x, l.z) > 45 || !wood_ && !lone) return;
+    const J = lone ? l.L + (street(d) ? 0.072 : 0.018) : 0;
+    if (lone && wood_) { wound(l, J, g + 0.02, 0.66, -1, seed + 3, false, PHONE ? 9 : 22); const p = box(l, J - 0.012, g + 0.07, way * (l.t + 0.02), 0.004, 0.13, 0.028, 0.5 * (r() < 0.5 ? -1 : 1), false); p.rotateY(0.6 * way); }
+    if (wood_) { wound(l, l.L, g, 0.44, 1, seed + 5, true, PHONE ? 7 : 16); box(l, l.L + 0.012, g, 0, 0.034, 0.022, 0.012, 0.22, true); for (const s of [-1, 1]) mark(l, s, l.grip.x - 0.05, g, "latch", 0.30, 0.86, seed + 7 + s); }
+    const w = spot(l, 0, l.L, g, 0); chips(w.x, w.y, w.z, bx, bz, wood_ ? 30 : 6, charge ? 7 : 3.6, 0.6, r, hexOf(l)); dust(w.x, w.y, w.z, bx, bz, 6, 0.9, 0.22);
+  }
+  // a crowbar in the crack: the lock goes, the hinges do not (his hand opens it then)
+  function pry(d) {
+    const A = shut(d) && hang(d); if (!A) return; const l = A[0], p = spot(l, 0, l.L, l.grip.y, 0), P = C.player && C.player.pos, way = P && (P.x - l.x) * l.nx + (P.z - l.z) * l.nz > 0 ? -1 : 1;
+    snd("door_break", p.x, p.y, p.z, 0.7, true); lockOut(l, way, (d.kickN = (d.kickN || 0) + 1) * 37 + 5, false, rng(d.kickN * 53 + 11));
+  }
   /* m: as in hit (way, a, v, seed, kind); kind "charge": blown off, not kicked in */
   function burst(d, l, m) {
-    const A = leaves(d), r = rng(m.seed + 17), charge = m.kind === "charge", way = m.way || 1, bx = l.nx * way, bz = l.nz * way;
+    const A = leaves(d), r = rng(m.seed + 17), charge = m.kind === "charge", way = m.way || 1;
     const st = d._broken = { seed: m.seed, way: way, leaf: l.i, charge: charge, at: now(), bodies: [], rest: [], me: !!m.me, mine: !m.told };
     clearWay(d); LIVE.push(d); if (l.stuff === "glass") smash(d, l, way, m.v || 1, m.me);
-    const near = eyes(l.x, l.z) < 45, g = l.grip.y, wood_ = l.stuff !== "glass", lone = A.length < 2;
-    if (near && (wood_ || lone)) {
-      // the lock: out of the frame with a hand of wood on it. What is left on the jamb, what the leaf took along
-      const J = lone ? l.L + (street(d) ? 0.072 : 0.018) : 0;
-      if (lone && wood_) { wound(l, J, g + 0.02, 0.66, -1, m.seed + 3, false, PHONE ? 9 : 22); const p = box(l, J - 0.012, g + 0.07, way * (l.t + 0.02), 0.004, 0.13, 0.028, 0.5 * (r() < 0.5 ? -1 : 1), false); p.rotateY(0.6 * way); }
-      if (wood_) { wound(l, l.L, g, 0.44, 1, m.seed + 5, true, PHONE ? 7 : 16); box(l, l.L + 0.012, g, 0, 0.034, 0.022, 0.012, 0.22, true); for (const s of [-1, 1]) mark(l, s, l.grip.x - 0.05, g, "latch", 0.30, 0.86, m.seed + 7 + s); }
-      const w = spot(l, 0, l.L, g, 0); chips(w.x, w.y, w.z, bx, bz, wood_ ? 30 : 6, charge ? 7 : 3.6, 0.6, r, hexOf(l)); dust(w.x, w.y, w.z, bx, bz, 6, 0.9, 0.22);
-    }
+    lockOut(l, way, m.seed, charge, r);
     if (m.me && C.shake) C.shake(charge ? 0 : 0.34);
     for (const k of A) loosen(d, k, st, k === l || charge, r);
     if (!st.bodies.length) lay(d, st);
@@ -439,7 +446,7 @@
   }
   // where it came to lie: from him who broke it, once every leaf of it lies still
   function tell(d, st) {
-    if (st.bodies.some(function (b) { return !st.rest[b.leaf.i]; })) return; const k = keyOf(d), s = note(k); s.r = st.rest.slice(); if (!s.b) s.b = [st.way, st.leaf, st.seed, st.charge ? 1 : 0];
+    if (st.bodies.some(function (b) { return !st.rest[b.leaf.i]; })) return; const k = keyOf(d), s = note(k); if (st.mine || !s.r) s.r = st.rest.slice(); if (!s.b) s.b = [st.way, st.leaf, st.seed, st.charge ? 1 : 0];
     const n = net(); if (st.mine && n && n.players && n.players.size) n.sendEv({ e: "door", k: k, r: s.r.map(function (q) { return q || 0; }) });
   }
   // the player has opened it, or shut it, and it stays so
@@ -501,6 +508,6 @@
     burst(d, l, m); if (!told) say(d, m, l); return l;
   }
 
-  C.doorwork = { leaves: leaves, ray: ray, would: would, before: before, spot: spot, shut: shut, hang: hang, hit: hit, blast: blast, mend: mend, gone: gone, moved: moved, key: keyOf, find: find, state: STATE, broken: LIVE,
+  C.doorwork = { pry: pry, leaves: leaves, ray: ray, would: would, before: before, spot: spot, shut: shut, hang: hang, hit: hit, blast: blast, mend: mend, gone: gone, moved: moved, key: keyOf, find: find, state: STATE, broken: LIVE,
     reset: function () { for (const d of LIVE.slice()) mend(d); STATE.clear(); units = null; } };
 })();

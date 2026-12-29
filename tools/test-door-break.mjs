@@ -37,11 +37,10 @@ for(const axis of [0,1])for(const way of [1,-1])for(const style of ["unit","pair
   assert.equal(blow("boot"),"held");assert.equal(blow("boot"),"held");assert(!d._broken&&W.shut(d));
   assert.equal(blow("boot"),"gave");assert(d._broken&&!W.shut(d)&&d.open);assert.equal(blow("boot"),null,"nothing left to strike");
   assert.equal(told.length,4);
-  const step=updaters.filter(u=>u.order>13&&u.order<14.5||u.order===34.42),tick=updaters.filter(u=>/loose|step/.test(u.fn.toString().slice(0,400)));
-  const p=new T.Vector3(),u=new T.Vector3(),track=[];
+  const p=new T.Vector3(),track=[];
   const bodies=d._broken.bodies.slice();assert.equal(bodies.length,L.length);
   for(let i=0;i<60*8;i++){
-    C.now+=1000/60;C.feelDt=1/60;for(const q of updaters)if(q.loose||q.order===C._lbOrder)q.fn(1/60);C.looseBody.step(1/60);
+    C.now+=1000/60;C.feelDt=1/60;C.looseBody.step(1/60);
     const b=bodies[0];if(i%6===0&&i<100)track.push([(i/60).toFixed(2),b.x.toFixed(2),b.y.toFixed(2),b.z.toFixed(2),"flat",(1-Math.abs(b.R[4])).toFixed(2),b.o.pins.map(q=>+q.on).join("")].join(" "));
     if(!bodies.some(b=>b.awake))break;
   }
@@ -56,4 +55,37 @@ for(const axis of [0,1])for(const way of [1,-1])for(const style of ["unit","pair
   W.mend(d);assert(!d._broken&&!d.open&&W.shut(d)&&!W.state.size);
   L.forEach((q,i)=>{q.pv.updateMatrix();assert(q.pv.matrix.elements.every((v,j)=>Math.abs(v-rest0[i].elements[j])<1e-6||rest0[i].elements[j]===0&&Math.abs(v)<1e-6||j>=12),"hung as it was");});
 }
-console.log("PASS doors: struck, broken, lying, mended (2 walls, 2 ways, one leaf and two)");
+
+// ONE DOOR FOR EVERYBODY. Three games with a wire between them: the host, a guest, and one who comes in later.
+{
+  const G=[],wire=[];
+  const send=(from,m)=>wire.push([from,JSON.parse(JSON.stringify(m))]);
+  const post=()=>{while(wire.length){const [from,m]=wire.shift();for(const g of G)if(g.on&&g.id!==from&&(m.to==null||m.to===g.id))(g.ev[m.e]||[]).forEach(f=>f({...m,id:from}));}};
+  const game=id=>{
+    const {ctx,CBZ:C,updaters}=loadVerbsVM({mode:"city"}),T=ctx.THREE||C.THREE||ctx.window.THREE,g={id,C,ev:{},on:false,updaters};
+    C.camera=C.camera||new T.PerspectiveCamera();C.camera.position.set(0,1.6,0);C.colliders=C.colliders||[];C.now=1000;C.floorAt=()=>0;
+    C.net={active:true,hostId:"h",isHost:()=>id==="h",players:new Map([["x",1]]),sendEv:m=>send(id,m),onEv:(e,f)=>(g.ev[e]||(g.ev[e]=[])).push(f),on:(e,f)=>(g.ev["!"+e]||(g.ev["!"+e]=[])).push(f)};
+    C.doorTerms=()=>({hits:3});
+    const run=f=>vm.runInContext(readFileSync(new URL("../src/"+f+".js",import.meta.url),"utf8"),ctx,{filename:f});run("systems/loosebody");run("city/doorwork");
+    const root=new T.Group(),pv=new T.Group(),m=new T.Mesh(new T.BoxGeometry(1.08,2.13,.045),new T.MeshLambertMaterial());root.updateMatrixWorld(true);pv.position.set(-.56,3.2,0);m.position.set(.54,0,0);pv.add(m);root.add(pv);
+    const d=g.d={id:"t",x:0,z:0,w:1.12,h:2.15,floorY:3.2,runX:true,hinge:-1,kit:true,open:false,t:0,pivot:pv};
+    C.cityUnitDoors={near:(x,z,r,y,o)=>{o.push(d);return o;},hang:()=>pv,broke:q=>{q.open=q.forced=true;},reshut(){},all:()=>[d],count:()=>1,setOpen:(q,v)=>{q.open=v;}};
+    g.run=n=>{for(let i=0;i<n;i++){C.now+=1000/60;C.feelDt=1/60;C.looseBody.step(1/60);for(const u of updaters)if(u.order===34.42)u.fn(1/60);}};
+    G.push(g);return g;
+  };
+  const h=game("h"),a=game("a"),late=game("b");h.on=a.on=true;
+  const hit=(g,kind)=>{const r=g.C.doorwork.hit(g.d,{x:.3,y:4.1,z:.0225,bx:0,bz:-1,kind,by:g.C.player});post();return r;};
+  // the guest strikes, the host's door wears; the host strikes the last one; it is off in both
+  hit(a,"boot");hit(h,"boot");assert(Math.abs(h.d._doorWear-a.d._doorWear)<1e-6&&a.d._doorWear===2);
+  assert.equal(hit(a,"boot"),"gave");assert(h.d._broken&&a.d._broken&&h.d.open&&a.d.open);
+  for(let i=0;i<8;i++){h.run(60);a.run(60);post();}
+  await new Promise(r=>setTimeout(r,450));h.run(60);post();
+  const at=g=>JSON.stringify(g.C.doorwork.state.get(g.C.doorwork.key(g.d)).r[0]);
+  assert.equal(at(h),at(a),"it lies in the same place");
+  // he who comes in now finds it so
+  late.on=true;(h.ev["!join"]||[]).forEach(f=>f({id:"b"}));post();late.run(60);
+  assert(late.d._broken&&late.d.open,"broken for the one who came later");assert.equal(at(late),at(h));
+  const p=G.map(g=>{const v=g.d.pivot.position;return [v.x,v.y,v.z];});
+  for(const q of p)assert(Math.hypot(q[0]-p[0][0],q[1]-p[0][1],q[2]-p[0][2])<.02,"drawn in the same place: "+JSON.stringify(p));
+}
+console.log("PASS doors: struck, broken, lying, mended (2 walls, 2 ways, one leaf and two), the same for three players");
