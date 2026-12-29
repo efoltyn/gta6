@@ -17,12 +17,11 @@
                              THERE (p.tier, city/house_plan.js: the
                              neighbourhood's own wealth):
         poor   chain link or nothing on the street line, a carport or a bare
-               drive, weeds for a border, a washing line and what got left
-               out the back
-        mid    a white picket fence or a clipped hedge with a gate on the
+               drive, weeds for a border and what got left out the back
+        mid    a white picket fence or a brick wall with a gate on the
                walk, shrubs and flowers under the windows, a board fence
                round the back yard, a patio with a table, a shed, a bin
-        rich   a rendered wall between piers (or a tall hedge) with iron
+        rich   a rendered wall between piers (or brick and railings) with iron
                gates, lanterns on the walk, a walled back garden with a
                pool where there is room for one, a double garage
 
@@ -172,10 +171,10 @@
     return out;
   };
 
-  /* THE STREET LINE of a lot, by who lives there: chain | picket | hedge | wall | open */
+  /* THE STREET LINE of a lot, by who lives there: chain | picket | brick | wall | open */
   const lineOf = function (p, tier) {
     const hs = h01(p.cx, p.cz, 0x7d1);
-    return p.style || (tier === "poor" ? (hs < 0.55 ? "chain" : "open") : tier === "rich" ? (hs < 0.6 ? "wall" : "hedge") : (hs < 0.5 ? "picket" : hs < 0.8 ? "hedge" : "open"));
+    return p.style || (tier === "poor" ? (hs < 0.55 ? "chain" : "open") : tier === "rich" ? (hs < 0.45 ? "wall" : "brick") : (hs < 0.45 ? "picket" : hs < 0.85 ? "brick" : "open"));
   };
   // a garage's roof and its doors: dress() builds them, far() paints them
   const garageRoof = function (p) { return p.garage.kind || (h01(p.cx, p.cz, 0x7d4) < 0.6 ? "gable" : "hip"); };
@@ -219,7 +218,7 @@
     }
     put(tier === "poor" ? 0x5f5c56 : 0x7c7870, dC - dH, dC + dH, gFront + 0.06, halfA, -0.2, 0.05);
     if (few || p.estate) return out;
-    const style = lineOf(p, tier), L = style === "wall" ? [0x8f8069, 0.1, 0.85] : style === "hedge" ? [0x2c4a22, 0.3, tier === "rich" ? 1.3 : 0.95] : style === "picket" ? [0x7f8a6c, 0.03, 0.95] : null;
+    const style = lineOf(p, tier), L = style === "wall" ? [0x8f8069, 0.1, 0.85] : style === "brick" ? [0x8a5140, 0.12, tier === "rich" ? 0.6 : 0.9] : style === "picket" ? [0x7f8a6c, 0.03, 0.95] : null;
     if (L) {
       const fa = halfA - 0.35, gw = tier === "rich" ? 0.75 : 0.55, cut = [[dC - dH - 0.65, dC + dH + 0.65]], walk = Math.abs(doorT - dC) >= dH + 0.6;
       if (walk) cut.push([doorT - gw, doorT + gw]);
@@ -245,7 +244,7 @@
        doorT  the door's position along the street (default the house centre)
        storeys
        tier   "poor" | "mid" | "rich" (default mid), wealth 0..1
-       style  the street line: "chain" | "picket" | "hedge" | "wall" | "open"
+       style  the street line: "chain" | "picket" | "brick" | "wall" | "open"
               (default: by tier and position)
        pal    { body, trim, roof } (default: the house grammar's, published
               by city/facades/house_parts.js, else neutral)
@@ -763,15 +762,14 @@
     };
     const grow = SK && SK.grower(A.plant, skHost), green = (h01(p.cx, p.cz, 0x7e4) * 3) | 0;
     const bush = function (x, z, r, h, kind, salt, bloom) { if (grow) grow.bush(x, y0, z, r, h, kind, salt, bloom); };
-    // a clipped hedge, broken at its gaps
-    const hedge = function (t0, a0, t1, a1, gaps) {
-      const hh = tier === "rich" ? 1.3 : 0.95;
-      const along = Math.abs(t1 - t0) >= Math.abs(a1 - a0);
+    // brick under a stone coping, broken at its gaps: chest high round a plain yard, a dwarf wall with an iron railing on it round a rich one
+    const brick = function (t0, a0, t1, a1, gaps) {
+      const iron = tier === "rich" ? 0.85 : 0, hh = iron ? 0.58 : 0.88, along = Math.abs(t1 - t0) >= Math.abs(a1 - a0), k = 0.16;
       let segs = [[along ? Math.min(t0, t1) : Math.min(a0, a1), along ? Math.max(t0, t1) : Math.max(a0, a1)]];
       for (const g of (gaps || [])) { const nxt = []; for (const s of segs) { const a = g.at - g.w / 2, b = g.at + g.w / 2; if (b <= s[0] || a >= s[1]) { nxt.push(s); continue; } if (a - s[0] > 0.5) nxt.push([s[0], a]); if (s[1] - b > 0.5) nxt.push([b, s[1]]); } segs = nxt; }
       for (const s of segs) {
-        if (grow) grow.hedge(along ? W(s[0], a0) : W(t0, s[0]), along ? W(s[1], a0) : W(t0, s[1]), y0, hh, { green: green, loose: !kept });
-        if (along) solid(s[0], s[1], y0, y0 + hh, a0 - 0.31, a0 + 0.31, "hedge"); else solid(t0 - 0.31, t0 + 0.31, y0, y0 + hh, s[0], s[1], "hedge");
+        if (grow) grow.wall(along ? W(s[0], a0) : W(t0, s[0]), along ? W(s[1], a0) : W(t0, s[1]), y0, hh, { iron: iron });
+        if (along) solid(s[0], s[1], y0, y0 + hh + iron, a0 - k, a0 + k, "wall"); else solid(t0 - k, t0 + k, y0, y0 + hh + iron, s[0], s[1], "wall");
       }
     };
     // chain link: galvanised posts with caps, a top rail, a bottom wire, and the mesh drawn coarse, its wires at 45 degrees
@@ -1183,8 +1181,8 @@
       let segs = [[-halfT + 0.3, halfT - 0.3]];
       for (const g of gaps) { const nxt = []; for (const s of segs) { const a = g.at - g.w / 2, b = g.at + g.w / 2; if (b <= s[0] || a >= s[1]) { nxt.push(s); continue; } if (a - s[0] > 0.5) nxt.push([s[0], a]); if (s[1] - b > 0.5) nxt.push([b, s[1]]); } segs = nxt; }
       for (const s of segs) chain(s[0], fa, s[1], fa, 1.2);
-    } else if (style === "hedge") {
-      hedge(-halfT + 0.3, fa, halfT - 0.3, fa, gaps);
+    } else if (style === "brick") {
+      brick(-halfT + 0.3, fa, halfT - 0.3, fa, gaps);
     } else if (style === "picket") {
       picket(-halfT + 0.3, fa, halfT - 0.3, fa, gaps);
     } else if (style !== "open") {
@@ -1194,7 +1192,7 @@
     if (style !== "open" && !walkHits) {
       const gp = W(doorT, fa);
       if (style === "picket" || style === "wall") K.gatePosts(style, gp[0], gp[1], alongX, gateW, tone);
-      else for (const sd of [-1, 1]) { const q = W(doorT + sd * (gateW / 2 + 0.06), fa); K.cylY(A.paint, q[0], y0 - 0.1, q[1], 0.04, 0.04, style === "chain" ? 1.4 : 1.25, 8, style === "chain" ? COL.galv : COL.steelDark, { ao: y0 }); }
+      else if (style === "chain") for (const sd of [-1, 1]) { const q = W(doorT + sd * (gateW / 2 + 0.06), fa); K.cylY(A.paint, q[0], y0 - 0.1, q[1], 0.04, 0.04, 1.4, 8, COL.galv, { ao: y0 }); }      // (a brick wall ends in its own piers)
       // the leaves swing (they are instances, city/house_yard.js's movers): one
       // hinged on a post, or a pair meeting in the middle of a rich walk
       const leaves = tier === "rich" ? [[-1, gateW / 2], [1, gateW / 2]] : [[-1, gateW - 0.06]];
@@ -1245,9 +1243,9 @@
       if (Math.abs(doorT - side * 2.4) < halfT - 0.6 && clear(doorT - side * 2.4, ya + 0.6, 0.4)) put("oneTyre", null, doorT - side * 2.4, ya + 0.6, y0, 0, 1);
     }
     // the front yard's side line on the far side from the drive, low, in the street's style
-    if (style === "picket" || style === "hedge" || style === "wall") {
+    if (style === "picket" || style === "brick" || style === "wall") {
       const st = -Math.sign(dC || p.gs) * (halfT - 0.3);
-      if (hA1 + 0.4 < fa - 0.5) { if (style === "hedge") hedge(st, hA1 + 0.4, st, fa - 0.45, null); else if (style === "picket") picket(st, hA1 + 0.4, st, fa, null); else low(st, hA1 + 0.4, st, fa, null); }
+      if (hA1 + 0.4 < fa - 0.5) { if (style === "brick") brick(st, hA1 + 0.4, st, fa - 0.3, null); else if (style === "picket") picket(st, hA1 + 0.4, st, fa, null); else low(st, hA1 + 0.4, st, fa, null); }
     }
 
     // ---- THE BACK YARD -----------------------------------------------------------------
@@ -1412,29 +1410,10 @@
         }
         bx(A.wood,t-.15,t+.15,y0+.05,y0+.45,ac-.15,ac+.15,COL.steelDark,{});
         bx(A.wood,t-.25,t+.25,y0+.45,y0+.5,ac-.25,ac+.25,stone,{});
-      } else if (tier === "rich" && depth >= 2.6) {
-        // a clipped hedge along the back wall
-        if (yd0 + 0.5 < yd1 - 2.6) hedge(-sideT + 0.6, yd0 + 0.45, sideT - 0.6, yd0 + 0.45, null);
       }
       const shedT = (dC > 0 ? 1 : -1) * (halfT - 2.6);
       const shed = tier === "mid" && depth >= 2.4 && h01(p.cx, p.cz, 0x7f2) < 0.7 &&
         (Math.abs(shedT-mid) > 3.42 || diningA-yd0 > 3.42) && (!back || Math.abs(shedT-exit) > 2.15);
-      if (tier !== "rich" && depth >= 2.0) {
-        // a washing line: two posts and the lines between them, shirts on it
-        const wa = yd0 + Math.min(0.9, depth * 0.35);
-        // (clear of the shed, or of what a poor house left out the back)
-        const w0 = shed && shedT < 0 ? shedT+1.25 : tier === "poor" && dC > 0 ? -halfT + 4.2 : -halfT+1.6;
-        const w1 = Math.min(w0+4.8, Math.max(hT0+3, back ? exit-1.4 : -1e3), tier==="mid" && diningA-wa<1.45 ? mid-2.25 : halfT-.5);
-        if (w1 - w0 > 2.2) {
-          const lw = Math.floor((w1 - w0) * 2.5) / 2.5;
-          if (LITE) {
-            for (const u of [w0, w0 + lw]) { const q = W(u, wa); K.cylY(A.paint, q[0], y0 - 0.05, q[1], 0.028, 0.028, 2.1, 4, COL.galv, {}); bx(A.paint, u - 0.02, u + 0.02, y0 + 2.0, y0 + 2.04, wa - 0.45, wa + 0.45, COL.galv, {}); }
-            for (const e of [-0.35, 0.35]) leaf2(A.paint, w0, wa + e, w0 + lw, wa + e, y0 + 2.01, y0 + 2.022, COL.galv);
-            for (let i = 0; i < 5; i++) { const h = h01(p.cx + i, p.cz, 0x7d5), u = w0 + lw * (i + 0.6) / 5.6, e = i & 1 ? 0.35 : -0.35; leaf2(A.paint, u - 0.22 - 0.1 * h, wa + e, u + 0.22 + 0.1 * h, wa + e, y0 + 1.3 - 0.35 * h, y0 + 2.01, lin([0xe9e6de, 0x5b6f86, 0xb9675a, 0xd8cfae, 0x3f4a55][(h * 5) | 0])); }
-          } else put("washing", { w: lw, pipe: 1, n: (hs * 4) | 0 }, w0 + lw / 2, wa, y0, 0, 1);
-          for (const u of [w0, w0 + lw]) { const q = W(u, wa); K.addCol(q[0] - 0.05, q[0] + 0.05, q[1] - 0.05, q[1] + 0.05, y0, y0 + 2.06, "post"); }
-        }
-      }
       if (shed) {
         // a shed in the back corner on the drive's side
         const s0 = shedT, sa = yd0 + 0.9;

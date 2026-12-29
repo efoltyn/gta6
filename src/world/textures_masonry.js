@@ -126,7 +126,7 @@
       for (let i = -1; i <= n; i++) {
         const x = i * cellW + off;
         const y = r * rh;
-        const k = (r * 13 + i * 7) % 3;
+        const k = (r * 13 + i * 7 + 21) % 3;   // (i starts at -1: without the 21 the first brick had no colour and nothing brick could be drawn)
         let p = paints[k];
         // per-brick tone jitter so a wall never reads as a repeating stamp
         p = shadeStr(p, 0.90 + det(r * 31 + i * 17, r) * 0.20);

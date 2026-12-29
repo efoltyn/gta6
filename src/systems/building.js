@@ -422,8 +422,10 @@
     }
     return { minX: a, maxX: b, minZ: c, maxZ: d };
   }
+  // (B.maker: a file that makes kinds when they are asked for, city/walls.js)
+  function entry(kind) { return CATALOG[kind] || (B.maker && B.maker(kind)) || null; }
   function defFor(kind, gr) {
-    const d = CATALOG[kind];
+    const d = entry(kind);
     if (!d) return null;
     return (!isGlobal(gr) && d.city) ? d.city : d;
   }
@@ -658,7 +660,7 @@
   B.defFor = function (kind, grid) { return defFor(kind, normGrid(grid)); };
   B.spanOf = spanOf;
   B.edgeDir = edgeDir;
-  B.slotTypeOf = function (kind) { return slotTypeOf(kind, CATALOG[kind]); };
+  B.slotTypeOf = function (kind) { return slotTypeOf(kind, entry(kind)); };
   // The yaw a piece's mesh is drawn at. Legacy pieces turn +rot quarter
   // turns (their shapes are symmetric, so the mirrored edge convention never
   // showed). Kit pieces (def.kit) have a FRONT: their local -z must point out
@@ -687,7 +689,7 @@
 
   B.place = function (kind, gx, gy, gz, rot, opts) {
     opts = opts || {};
-    if (!CATALOG[kind]) { console.warn("[building] place: unknown kind", kind); return null; }
+    if (!entry(kind)) { console.warn("[building] place: unknown kind", kind); return null; }
     gx |= 0; gy |= 0; gz |= 0;
     rot = ((rot | 0) % 4 + 4) % 4;
 
@@ -856,7 +858,8 @@
     if (!blob || blob.v !== 1 || !Array.isArray(blob.pieces)) { if (blob) console.warn("[building] apply: blob v" + (blob && blob.v) + " skipped"); return; }
     for (let i = 0; i < blob.pieces.length; i++) {
       const rec = blob.pieces[i];
-      if (!rec || !CATALOG[rec.kind]) continue;
+      if (rec && B.renamed) rec.kind = B.renamed(rec.kind);
+      if (!rec || !entry(rec.kind)) continue;
       const piece = B.place(rec.kind, rec.gx, rec.gy, rec.gz, rec.rot, { skipValidity: true, ownerId: rec.ownerId, hp: rec.hp, grid: rec.grid || null, y: rec.grid ? rec.y : null, replay: true });
       if (!piece) continue;
       if (rec.open !== undefined) piece.open = rec.open;

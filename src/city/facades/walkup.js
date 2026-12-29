@@ -43,11 +43,6 @@
       const t = sd * (e - 0.8 - i * 0.72); if (Math.abs(t - o.door) < 1.5) break;
       L.push({ name: "wheelieBin", o: { hex: BIN[i % 3], lid: i % 3 === 1 ? 0x2a5a92 : BIN[i % 3], no: String(2 + (h(9) * 40 | 0)) }, t: t, a: 0.62 + 0.08 * h(20 + i), ry: 0.12 * (h(30 + i) - 0.5), s: [0.3, 0.36, 1.05] });
     }
-    if (o.d > 3) {
-      const w = Math.min(4.8, o.w * 0.42), a = Math.min(o.d - 0.7, 3.3);
-      L.push({ name: "washing", o: { w: w, pipe: 1, n: h(2) * 4 | 0 }, t: sd * (e - w / 2 - 0.7), a: a, ry: 0 });
-      if (!o.lite && o.d > 4.6) L.push({ name: "washing", o: { w: w, pipe: 1, n: h(3) * 4 | 0 }, t: sd * (e - w / 2 - 0.7), a: a + 1.3, ry: 0 });
-    }
     if (!o.lite) {
       const c = o.door - sd * 1.7; if (Math.abs(c) < e - 0.5) L.push({ name: "yardChair", o: { hex: [0x7d8a6a, 0x9a8a78, 0x5d7f99][h(4) * 3 | 0] }, t: c, a: 0.75, ry: 0.3 * (h(5) - 0.5), s: [0.32, 0.36, 0.8] });
       const j = [["drum", { hex: 0x6a4a35, rust: 0.8, n: 1 }, 0.32, 0.9], ["pallet", { n: 1 }, 0.6, 0.16], ["oldSofa", { hex: 0x6f4c40 }, 1.0, 0.8]][h(6) * 3 | 0], t = -sd * (e - 1.2);

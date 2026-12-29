@@ -12,12 +12,12 @@
 
      YARDS       every house stands on a LOT (world/island_plan.js): its
                  side and back lines fenced (white picket, a low rendered
-                 block wall or a clipped hedge, one per house by position
+                 block wall, one per house by position
                  hash), a low run on the street line with a GATE where the
                  path from the front door crosses it and a gap for the
                  driveway, the concrete drive itself, planted beds either
                  side of the door, a mailbox by the gate, a wheelie bin in
-                 the side yard away from the drive, a washing line out back.
+                 the side yard away from the drive.
                  Laid in the house's own frame, so a house facing +x has its
                  garden facing +x. Neighbouring yards share one fence.
      TOWERS      two concrete planters flanking the door where there is room.
@@ -666,17 +666,6 @@
         box(A.mason, x1, g1 + 0.45 - 0.1, z1, 0.34, 1.0, 0.34, yaw, col, { ao: g1, drop: 8 });
         box(A.mason, x1, g1 + 0.92, z1, 0.4, 0.06, 0.4, yaw, COL.capstone, {});
         H = 0.95;
-      } else if (style === "hedge") {
-        H = 1.15;
-        const n = Math.max(1, Math.round(L / 1.2));
-        for (let i = 0; i < n; i++) {
-          const tm = (i + 0.5) / n, gy = g0 + (g1 - g0) * tm;
-          const px = x0 + ux * L * tm, pz = z0 + uz * L * tm;
-          const c = vary(COL.hedge, h01(px, pz, 0xf11), 0.18);
-          const hh = H + (h01(px, pz, 0xf12) - 0.5) * 0.12;
-          box(A.plant, px, gy + (hh - 0.18) / 2 - 0.05, pz, L / n + 0.06, hh - 0.18 + 0.1, 0.78, yaw, c, { ao: gy, aoK: 0.55, aoH: 0.7, drop: 8 });
-          box(A.plant, px, gy + hh - 0.1, pz, L / n + 0.02, 0.2, 0.62, yaw, shade(c, 1.12), { drop: 8 });
-        }
       } else if (style === "rail") {           // farm post-and-rail
         H = 1.2;
         const col = vary(COL.timberGrey, h01(x0, z0, 0xf21), 0.12);
@@ -685,7 +674,7 @@
         for (const ry of [0.4, 0.75, 1.1]) beam(A.wood, x0 + nx * 0.08, g0 + ry, z0 + nz * 0.08, x1 + nx * 0.08, g1 + ry, z1 + nz * 0.08, 0.1, 0.045, col, { hgrain: true });
       }
       // one collider per bay (axis-aligned: every run here is on an axis)
-      const t = style === "hedge" ? 0.4 : style === "wall" ? 0.17 : 0.1;
+      const t = style === "wall" ? 0.17 : 0.1;
       const c = addCol(Math.min(x0, x1) - t, Math.max(x0, x1) + t, Math.min(z0, z1) - t, Math.max(z0, z1) + t,
         Math.min(g0, g1) - 0.2, Math.max(g0, g1) + H, "fence");
       const rec = { kind: style, x0: x0, z0: z0, x1: x1, z1: z1, h: H, collider: c, owner: owner || null,
@@ -1185,13 +1174,12 @@
     /* ==================================================================
        3. YARDS. A house stands on a LOT (world/island_plan.js): the yard is
        the lot. Its side and back lines are fenced (white picket, a low
-       rendered wall or a clipped hedge, one per house by position hash;
+       rendered wall, one per house by position hash;
        neighbours share one fence), the street line gets a low run with a
        GATE where the path from the front door crosses it and a gap where
        the driveway does. The path runs straight from the door to the
        sidewalk; planted beds either side of the door; a mailbox by the
-       gate; a wheelie bin in the side yard away from the drive; a rotary
-       washing line in a back yard deep enough for one. Everything is laid
+       gate; a wheelie bin in the side yard away from the drive. Everything is laid
        in the house's own frame (its door on its local -z) and turned to
        face the street with it.
        ================================================================== */
@@ -1218,7 +1206,7 @@
       const lw = b.lw || b.w, ld = b.ld || b.d;
       const fdx = -si, fdz = -co;                               // the way the door faces
       const hs = h01(b.x, b.z, 0xd01);
-      const style = hs < 0.45 ? "picket" : hs < 0.75 ? "wall" : "hedge";
+      const style = hs < 0.5 ? "picket" : "wall";
       const tone = COL.render[(h01(b.x, b.z, 0xd02) * COL.render.length) | 0];
       const owner = { b: b, placedRec: placedOf(b) };
       // the lot's four lines as world runs, and which is the street's
@@ -1251,9 +1239,9 @@
         const st = k === frontKey || onStreet(e);
         if (st) { x0 -= e.out[0] * 0.3; x1 -= e.out[0] * 0.3; z0 -= e.out[1] * 0.3; z1 -= e.out[1] * 0.3; }
         if (k !== frontKey && st) continue;
-        const laid = yield* fenceRun(k === frontKey && style === "hedge" ? "picket" : style, x0, z0, x1, z1, k === frontKey ? gates : [], tone, owner, null);
+        const laid = yield* fenceRun(style, x0, z0, x1, z1, k === frontKey ? gates : [], tone, owner, null);
         if (laid) any = true;
-        if (k === frontKey) gatePosts(style === "hedge" ? "picket" : style, alongX ? pathAt : x0, alongX ? z0 : pathAt, alongX, 1.2, tone);
+        if (k === frontKey) gatePosts(style, alongX ? pathAt : x0, alongX ? z0 : pathAt, alongX, 1.2, tone);
       }
       if (any) nYards++;
       // the path, door to sidewalk
@@ -1296,28 +1284,6 @@
         if (p2[0] > L.x0 + 0.4 && p2[0] < L.x1 - 0.4 && p2[1] > L.z0 + 0.4 && p2[1] < L.z1 - 0.4 &&
             !treeNear(p2[0], p2[1], 0.8) && !blocked(p2[0] - 0.4, p2[0] + 0.4, p2[1] - 0.4, p2[1] + 0.4, gh(p2[0], p2[1])))
           wheelieBin(p2[0], p2[1], yaw + (sd < 0 ? Math.PI / 2 : -Math.PI / 2), 0xd06);
-      }
-      // a rotary washing line in a back yard deep enough to hang one
-      {
-        const back = frontKey === "z0" ? L.z1 - (b.z + b.d / 2) : frontKey === "z1" ? (b.z - b.d / 2) - L.z0 : frontKey === "x0" ? L.x1 - (b.x + b.w / 2) : (b.x - b.w / 2) - L.x0;
-        if (back >= 3.0 && h01(b.x, b.z, 0xd08) < 0.6) {
-          const p3 = toW((h01(b.x, b.z, 0xd09) - 0.5) * (lw - 2), ld / 2 + back * 0.55);
-          const wx = p3[0], wz = p3[1], gy = gh(wx, wz);
-          if (!treeNear(wx, wz, 1.6)) {
-            cylY(A.paint, wx, gy - 0.2, wz, 0.03, 0.025, 2.1, 6, COL.galv, {});
-            for (let k = 0; k < 4; k++) {
-              yield 0;
-              const a = k * Math.PI / 2 + 0.3;
-              rod(A.paint, wx, gy + 1.8, wz, wx + Math.cos(a) * 1.15, gy + 1.72, wz + Math.sin(a) * 1.15, 0.012, 4, COL.galv, {});
-            }
-            for (const rr of [0.5, 0.85]) for (let k = 0; k < 4; k++) {
-              yield 0;
-              const a0 = k * Math.PI / 2 + 0.3, a1 = a0 + Math.PI / 2;
-              rod(A.paint, wx + Math.cos(a0) * rr, gy + 1.76, wz + Math.sin(a0) * rr, wx + Math.cos(a1) * rr, gy + 1.76, wz + Math.sin(a1) * rr, 0.006, 3, COL.paintWhite, {});
-            }
-            addCol(wx - 0.05, wx + 0.05, wz - 0.05, wz + 0.05, gy, gy + 2, "pole");
-          }
-        }
       }
     })(__L[__i]); yield 0; } }
 

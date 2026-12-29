@@ -455,15 +455,10 @@
     return im;
   }
 
-  // PARTERRE HEDGES. A clipped 1.4-1.6 m box hedge is a wall of wood you
-  // walk AROUND — the parterre's paths are the 0.8 m gaps and the 9 m aisles
-  // between rows, which is the whole point of a parterre. These were the
-  // solidityAudit's undecided "gov:hedge" row (99 of them, 0 colliders); the
-  // decision is SOLID, noCam (a camera may look through foliage). Park hedges
-  // stay brushable decoys — those line public walks where a chase must not snag.
-  function hedges(root, w, h, d, pts) {
-    CBZ.houseSkin.garden(root, "gov:hedge", function (grow) { for (const p of pts) grow.hedge([p.x - w / 2, p.z], [p.x + w / 2, p.z], 0, h, { w: d, green: 2 }); });
-    for (const p of pts) col(p.x, p.z, w, d, 0, h).noCam = true;
+  // GARDEN WALLS in rows, brick under a stone coping: one of each length at every point
+  function gardenWalls(root, w, h, pts) {
+    CBZ.houseSkin.garden(root, "gov:garden-wall", function (grow) { for (const p of pts) grow.wall([p.x - w / 2, p.z], [p.x + w / 2, p.z], 0, h); });
+    for (const p of pts) col(p.x, p.z, w, 0.4, 0, h);
   }
 
   /* ====================================================================
@@ -2670,8 +2665,9 @@
         const len = alongU ? Math.abs(r.u1 - r.u0) : Math.abs(r.v1 - r.v0);
         if (len < 0.3) continue;
         const a = F.p(r.u0, r.v0), b = F.p(r.u1, r.v1);
-        grow.hedge([a.x, a.z], [b.x, b.z], 0, r.h, { w: r.w, green: green });
-        F.col((r.u0 + r.u1) / 2, (r.v0 + r.v1) / 2, alongU ? len : r.w, alongU ? r.w : len, 0, r.h);
+        const low = r.h < 0.6, w = low ? r.w : 0.36;                 // (low box edges a bed; what closes ground off is a wall)
+        if (low) grow.hedge([a.x, a.z], [b.x, b.z], 0, r.h, { w: r.w, green: green }); else grow.wall([a.x, a.z], [b.x, b.z], 0, r.h);
+        F.col((r.u0 + r.u1) / 2, (r.v0 + r.v1) / 2, alongU ? len : w, alongU ? w : len, 0, r.h);
       }
     });
   }
@@ -3303,7 +3299,7 @@
     for (const P of PT) {
       const u0 = P.u - P.w / 2, u1 = P.u + P.w / 2, v0 = P.v - P.d / 2, v1 = P.v + P.d / 2;
       hard("gravel", u0, v0, u1, v1, YS);
-      // the border hedge, opened at the middle of each side for the walks
+      // the wall round it, opened at the middle of each side for the walks
       const gap = 3.2;
       hedgeList.push({ u0: u0, v0: v1, u1: P.u - gap / 2, v1: v1, h: 0.95, w: 0.8 }, { u0: P.u + gap / 2, v0: v1, u1: u1, v1: v1, h: 0.95, w: 0.8 });
       hedgeList.push({ u0: u0, v0: v0, u1: P.u - gap / 2, v1: v0, h: 0.95, w: 0.8 }, { u0: P.u + gap / 2, v0: v0, u1: u1, v1: v0, h: 0.95, w: 0.8 });
@@ -5232,7 +5228,7 @@
         slab(root, cx - 24, cz + 10, 12, 8, M.asphalt, YG);                // the lots' two mouths (z +6..+14)
         slab(root, cx + 80, cz + 10, 12, 8, M.asphalt, YG);
         yield;
-        // Clipped hedges along the boulevard entrance & plaza flanks, plus campus shade trees
+        // Garden walls along the boulevard entrance & plaza flanks, plus campus shade trees
         hedgeRuns(wF, [
           { u0: -136, v0: 10.6, u1: -34, v1: 10.6, h: 0.9, w: 0.75 },
           { u0: -14, v0: 10.6, u1: 70, v1: 10.6, h: 0.9, w: 0.75 },
@@ -5545,7 +5541,7 @@
         slab(root, cx + 14, cz - 2, 34, 20, M.stoneD, YS);
         fountain(root, cx + 14, cz - 2);
         kerbRect(F, -3, -12, 31, 8, [{ edge: "s", c: 14, w: 5.2 }, { edge: "w", c: 0, w: 8.4 }], ["n"]);
-        // (the hedge that keeps the lorries out of the drawing room's view)
+        // (the wall that keeps the lorries out of the drawing room's view)
         hedgeRuns(F, [{ u0: -3, v0: 8.6, u1: 9.4, v1: 8.6, h: 1.9, w: 1.0 }, { u0: 18.6, v0: 8.6, u1: 31, v1: 8.6, h: 1.9, w: 1.0 },
           { u0: -20, v0: -12.4, u1: -3.8, v1: -12.4, h: 0.9, w: 0.7 }, { u0: 31.8, v0: -12.4, u1: 48, v1: -12.4, h: 0.9, w: 0.7 },
           { u0: -20, v0: -12.8, u1: -20, v1: -58, h: 1.7, w: 0.9 }, { u0: 48, v0: -12.8, u1: 48, v1: -58, h: 1.7, w: 0.9 }], 0);
@@ -5656,9 +5652,9 @@
         watchtower(root, R.maxX - 16, R.minZ + 16, M.timber, cx);
         yield;
         // the stock the money pretends to come from
-        const hedge = [];
-        for (let i = 0; i < 13; i++) hedge.push({ x: cx - 80 + i * 6.2, z: cz - 78 });
-        hedges(root, 5.4, 1.6, 1.6, hedge);
+        const rows = [];
+        for (let i = 0; i < 13; i++) rows.push({ x: cx - 80 + i * 6.2, z: cz - 78 });
+        gardenWalls(root, 5.4, 1.6, rows);
         return { gate: { x: R.minX, z: cz }, seat: main };
       },
     },

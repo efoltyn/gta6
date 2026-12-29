@@ -266,15 +266,6 @@
       return B.geo();
     });
   }
-  function washing(len) {    // a line between two poles and what four men own
-    return once("wash" + len, function () {
-      const C = CBZ.kerbBake(), G = CBZ.kerbBake(), INK = [0x6a6b52, 0xb7a98a, 0x4d4a44, 0x7c3b30, 0x8c8263];
-      for (const s of [-1, 1]) G.cyl(0.035, 0.04, 2.0, 6, WOOD, s * len / 2, 1.0, 0);
-      G.box(len, 0.012, 0.012, 0xcbbf9d, 0, 1.92, 0);
-      for (let i = 0; i < 5; i++) { const x = (i - 2) * len / 5.6, w = i === 3 ? 0.95 : 0.52, h = i % 2 ? 0.66 : 0.95; sheet(C, 5, 5, function (u, v) { return [x + (u - 0.5) * w * (i === 1 && v < 0.75 ? 0.7 : 1), 1.91 - (1 - v) * h, 0.05 * Math.sin(u * 6 + i) * (1 - v)]; }, function (u, v, a, b) { return i % 2 === 0 && a === 2 && b < 3 && h > 0.9 ? null : mix(INK[i], 0xb29a6c, 0.12 * h01(a, b + i)); }); }
-      return { canvas: C.geo(), gear: G.geo() };
-    });
-  }
   function litter(k) {       // tins, a crushed box, a holed can: what is kicked round a fire
     return once("litter" + k, function () {
       const B = CBZ.kerbBake();
@@ -477,10 +468,9 @@
       put(solid, litter(3), 1.6, -2.6, 0); put(solid, litter(5), -3.4, 2.4, 1.2); }
     camp.posts.cook = Object.assign(camp.w(-0.28, 2.05), { face: face + PI + 0.19 });      // over the pot, between two of the seats
     camp.posts.talk.push(Object.assign(camp.w(2.6, 9.2), { face: face + HP }), Object.assign(camp.w(3.6, 9.35), { face: face - HP }));
-    // THE GUN BENCH, THE WATER, THE WASHING
+    // THE GUN BENCH, THE WATER
     put(solid, bench(), -7.3, 6.6, 0.5, { box: [1.05, 0.42, 0.82], tag: "bench" }); camp.posts.bench = Object.assign(camp.w(-7.65, 5.85), { face: face + 0.5 });
     put(solid, water(), -15.0, 8.9, 1.2, { box: [0.62, 0.42, 1.75], tag: "water" }); { const w = camp.w(-14.5, 9.2); spots.push([w.x, w.z, 1.5, 0x5a452b, 0.55]); }
-    both(washing(4.2), 14.6, -0.6, HP + 0.05);
     // THE FUEL: off by itself, in the open
     { for (let i = 0; i < 9; i++) put(solid, drum([0x7a3a2b, 0x4c5a52, 0x8a7a3a][(i * 2 + (i >> 1)) % 3]), 11.6 + (i % 3) * 0.64, 9.9 + Math.floor(i / 3) * 0.64, i); put(solid, drum(0x7a3a2b), 10.4, 9.1, 0, { y: 0.29, roll: HP });
       for (let i = 0; i < 7; i++) put(solid, jerry(), 10.2 + (i % 2) * 0.4, 10.6 + (i >> 1) * 0.28, 0.15 * i);

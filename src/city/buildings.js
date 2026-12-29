@@ -13024,15 +13024,6 @@
         }
       }
     }
-    // HEDGES, clipped and broken at the mouths
-    const hw = lw / 2 - 0.9, hd = ld / 2 - 0.9, gap = 2.6;
-    if (CBZ.houseSkin) CBZ.houseSkin.garden(root, "park-hedge", function (grow) {
-      const o = { w: 0.6, green: (Math.abs(Math.round(cx + cz)) % 3) };
-      for (const s of [-1, 1]) for (const e of [-1, 1]) {
-        grow.hedge([cx + e * gap / 2, cz + s * hd], [cx + e * hw, cz + s * hd], Y, 0.84, o);
-        grow.hedge([cx + s * hw, cz + e * gap / 2], [cx + s * hw, cz + e * hd], Y, 0.84, o);
-      }
-    });
     // RAILING at the lot edge: 0.75 m steel pickets on two rails, gaps at the
     // path mouths, one merged vertex-coloured mesh per park
     if (CBZ.kerbBake && VCM) {

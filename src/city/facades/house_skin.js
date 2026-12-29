@@ -1,7 +1,7 @@
 /* ============================================================
    city/facades/house_skin.js — WHAT A HOUSE IS COVERED IN: clapboard, shingle,
    brick, render, clay tile, standing seam, corrugated sheet, block; and what
-   its yard is: poured concrete, the leaves of a hedge.
+   its yard is: poured concrete, a brick wall, the leaves of a bush.
 
    Every covered surface of a house is laid as flat triangles, instances of
    one right triangle in ONE pool a 320 m cell (the lifecycle of the window
@@ -18,7 +18,7 @@
         g: the house's group (whose it is). o.wear 0..3; o.at [x, y, z]: a point a course starts at (default the
         surface's lowest corner); o.zone (quad): "eave" darkens to its top, "foot" is splashed at its bottom,
         "sill" is streaked down from its top. "leaf" is no wall: its wear is what flowers in it (1 white, 2 red, 3 yellow)
-     .grower(acc, g)                      what grows, its body and sprigs into acc { p, n, c }, its leaves over them: .hedge .bush .sprig
+     .grower(acc, g)                      what stands in a garden, bodies and sprigs into acc { p, n, c }, brick and leaves over them: .wall .hedge .bush .sprig
      .garden(root, name, fn(grow))        the same as two meshes of a root of its own (moved, turned, far from any house)
      .flush()                             the pools (CBZ.cityFlushPools calls it)
      .clear(x0, x1, z0, z1)               what covered a thing that stood on this ground and is gone
@@ -200,6 +200,7 @@
   /* ---- WHAT GROWS ---- a clipped hedge, a bush: a plain body, the leaves laid over it, and sprigs standing out of it, which break
      its outline. Greens are the body's own; the leaves over it are three times as light. */
   const GREEN = [[0.036, 0.085, 0.022], [0.052, 0.095, 0.03], [0.03, 0.07, 0.034], [0.075, 0.105, 0.035]];
+  const BRICK = [0x9a5440, 0x8a4a3a, 0xa8694c, 0xb08e68, 0x74453a];
   const BUSH = [0x54703f, 0x5f7346, 0x4c6847, 0x69743f];
   const h01 = function (a, b, k) { return CBZ.hash01(a, b, k); };
   const hexOf = function (c, k) { const v = function (x) { return Math.max(0, Math.min(255, Math.round(x * (k || 1) * 255))); }; return (v(c[0]) << 16) | (v(c[1]) << 8) | v(c[2]); };
@@ -213,7 +214,40 @@
       const A3 = [M[0] - ux, M[1] - dy, M[2] - uz], B3 = [M[0] + ux, M[1] + dy, M[2] + uz];
       for (const q of [[c, A3, T], [c, T, B3], [c, T, A3], [c, B3, T]]) for (const v of q) vt(v, n, g, v === c ? k * 0.5 : k);
     };
-    /* a clipped hedge from P to Q ([x, z]), its foot at y0, h high: battered sides, softened top edges.
+    /* A GARDEN WALL from P to Q ([x, z]), its foot at y0, h high to the top of its coping: brick in its bond, a stone coping that throws
+       the rain off, a capped pier at each end and every three metres between. o: { brick its colour (else the street's), pier false: none,
+       iron a railing standing on it, this high } */
+    const wall = function (P, Q, y0, h, o) {
+      o = o || {};
+      const dx = Q[0] - P[0], dz = Q[1] - P[1], L = Math.hypot(dx, dz), ex = dx / L, ez = dz / L;
+      if (!(L > 0.25)) return;
+      const hex = o.brick || BRICK[(h01(Math.round(P[0] / 40), Math.round(P[1] / 40), 0x7c1) * BRICK.length) | 0], STONE = 0xb4ab9a, hw = h > 1.4 ? 0.18 : 0.12, body = h - 0.07, UPN = [0, 1, 0];
+      const at = function (u, y, v) { return [P[0] + ex * u - ez * v, y0 + y, P[1] + ez * u + ex * v]; };
+      const block = function (u0, u1, v, a, b, mat, col, foot) {
+        const c = [(col >> 16 & 255) / 740, (col >> 8 & 255) / 740, (col & 255) / 740], z = foot ? { zone: "foot" } : null;
+        const lay = function (p, q, r) { const U = sub(q, p), V = sub(r, p), d = add(q, V); quad(host, p, U, V, MAT[mat], col, z); for (const e of [p, q, d, p, d, r]) vt(e, UPN, c, 1); };
+        lay(at(u0, a, v), at(u1, a, v), at(u0, b, v)); lay(at(u1, a, -v), at(u0, a, -v), at(u1, b, -v));
+        lay(at(u0, a, -v), at(u0, a, v), at(u0, b, -v)); lay(at(u1, a, v), at(u1, a, -v), at(u1, b, v));
+        lay(at(u0, b, v), at(u1, b, v), at(u0, b, -v));
+      };
+      const pw = hw + 0.09, n = o.pier === false ? 0 : Math.max(1, Math.round((L - 2 * pw) / 3.1)), up = o.iron ? h + o.iron * 0.96 : h + 0.1;
+      block(n ? pw : 0, n ? L - pw : L, hw, -0.1, body, "brick", hex, true); block(n ? pw : 0, n ? L - pw : L, hw + 0.045, body, h, "concrete", STONE);
+      for (let i = 0; i <= n && n; i++) { const u = pw + (L - 2 * pw) * i / n; block(u - pw, u + pw, pw, -0.1, up, "brick", hex, true); block(u - pw - 0.05, u + pw + 0.05, pw + 0.05, up, up + 0.08, "concrete", STONE); }
+      if (o.iron) {
+        // the railing: two rails and its bars, spear-headed
+        const K = [0.028, 0.031, 0.034], bar = function (a, b, r) {
+          const d = sub(b, a), up2 = Math.abs(d[1]) > 0.1, s1 = up2 ? [ex * r, 0, ez * r] : [0, r, 0], s2 = [-ez * r, 0, ex * r];
+          const c = [add(s1, s2), sub(s2, s1), sub(neg(s1), s2), sub(s1, s2)];
+          for (let i = 0; i < 4; i++) { const p = c[i], q = c[(i + 1) % 4], m = [(p[0] + q[0]) / r / 2, (p[1] + q[1]) / r / 2, (p[2] + q[2]) / r / 2]; for (const v of [add(a, p), add(a, q), add(b, q), add(a, p), add(b, q), add(b, p)]) vt(v, m, K, 1); for (const v of [add(a, q), add(a, p), add(b, q), add(b, q), add(a, p), add(b, p)]) vt(v, m, K, 1); }
+        };
+        for (let i = 0; i < n; i++) {
+          const a = pw + (L - 2 * pw) * i / n + pw, b = pw + (L - 2 * pw) * (i + 1) / n - pw, m = Math.max(1, Math.round((b - a) / (LITE ? 0.26 : 0.13)));
+          for (const y of [0.1, o.iron - 0.16]) bar(at(a, h + y, 0), at(b, h + y, 0), 0.018);
+          for (let j = 0; j < m; j++) { const u = a + (b - a) * (j + 0.5) / m; bar(at(u, h, 0), at(u, h + o.iron, 0), 0.009); }
+        }
+      }
+    };
+    /* low box round a bed, clipped, from P to Q ([x, z]), its foot at y0, h high: battered sides, softened top edges.
        o: { w how thick (0.62), green 0..3, loose nobody has cut it lately, ends 1 | 2 which of its ends are seen (3) } */
     const hedge = function (P, Q, y0, h, o) {
       o = o || {};
@@ -267,7 +301,7 @@
       const name = (kind === "loose" ? r < 0.25 ? "posy" : "bush" : kind) + (bloom ? " " + ["white", "pink", "yellow"][(bloom - 1) % 3] : ""), S = V.shrub(name), a = 0.92 + 0.16 * H1(92);
       pending.push({ kind: name, q: [x, y0 - 0.01, z, H1(91) * 6.2832, 2 * r / S.w * a, h / S.h, 2 * r / S.d / a, bloom ? null : BUSH[gi]], x: x, z: z, g: host, _grp: host, _own: own() });
     };
-    return { hedge: hedge, bush: bush, sprig: sprig };
+    return { wall: wall, hedge: hedge, bush: bush, sprig: sprig };
   }
   function garden(root, name, fn, cast) {
     const acc = { p: [], n: [], c: [] }, was = pending; let L;

@@ -69,7 +69,6 @@
     // a mast with one lamp on it, over a yard, a pump, a corner nobody else lights
     mast(T,o){T.model("mast");T.box("lampOn",0,6.22,1.35,.26,.04,.4);T.solid(.14,.14,6.5);const p=T.w(0,1.35);F.lightAt(o.A,o.x0+p.x,6.2,o.z0+p.z,o.ry);},
     tubs:plain("tubs",null,[.55,2.1,1]),
-    washing:plain("washing",o=>({n:(o.n||0)%3,snow:o.snow?1:0})),
     bench(T,o){T.model("plankbench");T.solid(.85,.26,.45);
       const f=o.ry;o.seats=[-.42,.42].map(a=>{const p=T.w(a,.05);return C.propRegisterSeat?.(o.x0+p.x,0,o.z0+p.z,f,"bench",null,{cushion:.46,floorBelow:0});});},
     // the board everybody reads: shifts, a lost dog, wages
@@ -132,7 +131,7 @@
       for(let k=0;k<40;k++)for(let q=0;q<16;q++){const a=at*TAU+(q%2?1:-1)*Math.ceil(q/2)*TAU/16,x=m.x+Math.cos(a)*(m.w+r+.6+k*.9),z=m.z+Math.sin(a)*(m.d+r+.6+k*.9);if(free(x,z,r*.9))return{x,z,ry:Math.atan2(m.x-x,m.z-z)};}
       return null;
     }
-    const SIZE={stock:2.05,skis:1.8,snowman:1,crushed:2.7,logs:3.4,fire:2,plough:5.1,wreck:2.7,tyres:1.6,junk:1.9,coal:2.5,tubs:2.8,washing:2.7,bench:1.4,board:1.4,kennel:1.6,drums:1.4,mast:.7,pots:1.9,nets:2.1,fishboxes:1.5,upturned:2.3,anchor:1.5,crane:2.4,gulls:2.3,stall:1.9,luggage:1.3,umbrella:2.1,lifeguard:1.9,surfboards:1.9,volley:6.2,icecart:1.3,tractor:2.2,bales:2.5,applecrates:1.6,scarecrow:1.2,hydrant:.5,dumpster:1.6,newsstand:1.7,statue:2.1,fountain:3,gatehouse:1.9,shanty:1.9,burnt:5.2};
+    const SIZE={stock:2.05,skis:1.8,snowman:1,crushed:2.7,logs:3.4,fire:2,plough:5.1,wreck:2.7,tyres:1.6,junk:1.9,coal:2.5,tubs:2.8,bench:1.4,board:1.4,kennel:1.6,drums:1.4,mast:.7,pots:1.9,nets:2.1,fishboxes:1.5,upturned:2.3,anchor:1.5,crane:2.4,gulls:2.3,stall:1.9,luggage:1.3,umbrella:2.1,lifeguard:1.9,surfboards:1.9,volley:6.2,icecart:1.3,tractor:2.2,bales:2.5,applecrates:1.6,scarecrow:1.2,hydrant:.5,dumpster:1.6,newsstand:1.7,statue:2.1,fountain:3,gatehouse:1.9,shanty:1.9,burnt:5.2};
     let n=0;(F.putDown=F.putDown||{})[town.id]=mine;        // (what was set down and how much ground it takes: tools/lab/inside.js looks whether any of it stands in a wall)
     // ---- where somebody lives rough (F.campsOf): a drum fire with free ground round it, two shelters, what they own
     for(const [cx,cz] of D.camps||[]){
@@ -145,13 +144,12 @@
       if(!p)continue;const ry=p.ry+(turn||0),o={A,x0,z0,n:n++,ry,snow,town:town.id};mine.push({x:p.x,z:p.z,r,what});
       THINGS[what](thing(K,p.x-x0,p.z-z0,ry),o);if(tag)spots[tag]={x:p.x,z:p.z,ry,seats:o.seats};
     }
-    // ---- round every house: wood by the wall, washing, a dog (its fence comes with it: city/house_yard.js)
+    // ---- round every house: wood by the wall, a dog (its fence comes with it: city/house_yard.js)
     for(const [i,l] of lay.lots.filter(l=>l.pick&&l.pick.lotKind==="home").entries()){
       if(tired()){yield;tired(true);}
       const nx=l.door.nx,nz=l.door.nz,tx=-nz,tz=nx,run=(nx?l.d:l.w)/2,deep=(nx?l.w:l.d)/2,h=H(l.cx,l.cz,0x61),X=l.cx-x0,Z=l.cz-z0,at=(a,b)=>[X+tx*a+nx*b,Z+tz*a+nz*b],trailer=/trailer/i.test(l.pick.name);
       if(l.grand){const g=at(0,deep-.4);F.lightAt(A,x0+g[0],3,z0+g[1],0);}                // (its wall and iron gate are the yard's own: city/house_yard.js)
       if(!l.grand&&(!trailer||h>.6)){let s=h<.5?1:-1;const sh=F.shellOf?F.shellOf(A,l):null,wall=q=>sh?q*sh.at+(nx?sh.d:sh.w)/2+.5:run-.75;if(wall(s)>run-.45&&wall(-s)<wall(s))s=-s;const p=at(s*Math.max(run-.75,Math.min(wall(s),run-.3)),-deep*.45),T=thing(K,p[0],p[1],Math.atan2(tx*s,tz*s));T.model("woodstack",snow?{snow:1}:{});T.solid(1.25,.5,1.1);}
-      if(i%3===0&&!l.grand&&l.pick.storeys<3){const b=at(0,-deep-3.2);if(free(x0+b[0],z0+b[1],2.4)){mine.push({x:x0+b[0],z:z0+b[1],r:2.7});THINGS.washing(thing(K,b[0],b[1],Math.atan2(nx,nz)),{n:i});}}
       if(i%4===2&&!l.grand&&l.pick.storeys<3){const s=h<.5?-1:1,b=at(s*(run+1.5),-1);if(free(x0+b[0],z0+b[1],1.2)){mine.push({x:x0+b[0],z:z0+b[1],r:1.6});THINGS.kennel(thing(K,b[0],b[1],Math.atan2(nx,nz)),{x0,z0,n:i});}}
     }
     // ---- a shop's blank side: the roof's drain, the meter and its riser, what came off the last truck

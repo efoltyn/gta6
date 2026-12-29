@@ -43,6 +43,8 @@
     brick:    { melee: 0.05, bullet: 0.035, explosive: 3.0, vehicle: 0.5, decay: 1.0 },
     steel:    { melee: 0.04, bullet: 0.05, explosive: 2.2, vehicle: 0.45, decay: 1.0 },
     fence:    { melee: 0.8, bullet: 0.2, explosive: 5.0, vehicle: 4.0, decay: 1.0 },
+    stone:    { melee: 0.02, bullet: 0.02, explosive: 2.4, vehicle: 0.35, decay: 1.0 },
+    sheet:    { melee: 0.35, bullet: 0.06, explosive: 4.5, vehicle: 2.0, decay: 1.0 },
   };
   function tierOf(piece) { return (piece.tier != null && TIERS[piece.tier]) ? piece.tier : "wood"; }
   function multFor(piece, type) {
@@ -114,6 +116,8 @@
   function retint(piece) {
     const frac = piece.maxHp > 0 ? piece.hp / piece.maxHp : 1;
     const stage = frac < 0.33 ? 2 : frac < 0.66 ? 1 : 0;
+    // (a piece that knows how it looks when it is hurt: city/walls.js cracks and leans)
+    if (piece.defRef && piece.defRef.onHurt) { piece.defRef.onHurt(piece, stage); return; }
     if (stage === 0 && !dmgState.has(piece.id)) return; // never damaged — don't clone just to no-op
     const st = ensureCloned(piece);
     if (st.stage === stage) return;
@@ -139,7 +143,8 @@
   const SD = (CBZ.structDamage = {});
   SD.TIERS = TIERS;
 
-  SD.hit = function (pieceId, amount, type) {
+  // at (optional): { x, y, z, dx, dz, v } where it was hit, which way and how fast: what breaks goes that way
+  SD.hit = function (pieceId, amount, type, at) {
     const p = CBZ.pieces.get(pieceId);
     if (!p || !p.alive || !(amount > 0)) return false;
     const mult = multFor(p, type);
@@ -152,6 +157,7 @@
 
     if (p.hp <= 0) {
       forget(pieceId);
+      if (p.defRef && p.defRef.onBroken) { try { p.defRef.onBroken(p, type, at); } catch (e) { console.error("[structDamage] onBroken", p.kind, e); } }
       // E7: sim/corporations.js's Granite & Sons — every destroyed piece
       // queues a paid reconstruction job (drained a few at a time each
       // hour). Guarded no-op until that module loads.

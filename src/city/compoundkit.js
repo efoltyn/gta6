@@ -16,7 +16,7 @@
         per kind part, merged per material, so a 60-piece compound is ~150
         draw calls, not 600.
      2. Kinds (city only, def.kit = true: their front, local -z, faces out of
-        the edge `rot` names): cwall, bwall, fence, sandbags, gate (2 edges,
+        the edge `rot` names): sandbags, gate (2 edges, a leaf per wall; walls: city/walls.js;
         slides), tower (5 m deck + rung ladder + searchlight), floodlight,
         camera (mounts on a wall/fence/gate/tower edge), garage (2x3, roll-up
         door, +2 storage bays), helipad (3x3), stash (cash cage: real
@@ -324,7 +324,7 @@
       case "galv": m = CBZ.pbrMat ? CBZ.pbrMat(0x8e959c, { roughness: 0.48, metalness: 0.5 }) : new THREE.MeshLambertMaterial({ color: 0x8e959c }); break;
       case "fitting": m = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }); break;
       case "wire": m = CBZ.pbrMat ? CBZ.pbrMat(0xb4bbc1, { roughness: 0.3, metalness: 0.75 }) : new THREE.MeshLambertMaterial({ color: 0xb4bbc1 }); break;
-      case "chain": m = new THREE.MeshLambertMaterial({ color: 0xc6ccd2, map: canvasTex("chain", 128, 128, paintChain), alphaTest: 0.45, side: THREE.DoubleSide }); break;
+      case "chain": m = new THREE.MeshLambertMaterial({ color: 0xc6ccd2, map: canvasTex("chain", 128, 128, paintChain), transparent: true, alphaTest: 0.04, depthWrite: false, side: THREE.DoubleSide }); break;
       case "sack": m = new THREE.MeshLambertMaterial({ color: 0xffffff, map: canvasTex("sack", 128, 128, paintSack) }); break;
       case "bill": m = new THREE.MeshLambertMaterial({ color: 0xffffff, map: canvasTex("bill", 64, 32, paintBill, false) }); break;
       case "roll": m = new THREE.MeshLambertMaterial({ color: 0xffffff, map: canvasTex("roll", 16, 64, paintRoll) }); break;
@@ -350,7 +350,7 @@
       case "pool":
         m = new THREE.MeshBasicMaterial({ color: 0xfff0c8, map: canvasTex("pool", 64, 64, paintPool, false), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
         m.userData.noTint = true; m.visible = false; break;
-      default: m = CBZ.cmat(0xff00ff);
+      default: { const w = CBZ.walls && CBZ.walls.paint(key); if (w) return w; m = CBZ.cmat(0xff00ff); }     // (what only walls are painted with)
     }
     if (!m._shared) shared(m);
     if (key === "glow" || key === "padlight" || key === "cone" || key === "pool") _lastK = -1; // re-sync the night on the next light tick
@@ -424,90 +424,6 @@
     return new THREE.TubeGeometry(curve, N, 0.009, 3, false);
   }
 
-  // ---------- CONCRETE PERIMETER WALL SECTION (3 m x 3.2 m, precast) -------
-  const CW_H = 3.2;
-  SHAPES.cwall = {
-    root: [function () {   // the cast panel
-      return worldUV(merge([box(2.96, 2.86, 0.26, 0, 0.2 + 1.43, 0)]), 3, 3, 1.5, 0);
-    }, "panel"],
-    parts: [
-      [function () {       // plinth, coping, half pilasters at both ends
-        return worldUV(merge([
-          box(3.0, 0.24, 0.44, 0, 0.12, 0),
-          box(3.04, 0.14, 0.42, 0, 3.06 + 0.07, 0),
-          box(0.04, 0.02, 0.44, 0, 3.2, 0),
-          box(0.2, 3.1, 0.4, -1.4, 1.55, 0), box(0.2, 3.1, 0.4, 1.4, 1.55, 0),
-        ]), 2, 2);
-      }, "trim", { shadow: true }],
-      [function () {       // razor coil on steel brackets
-        const parts = [coilGeo(3.0, 3.26, 0, 0.23, 18)];
-        for (const bx0 of [-1.1, 0, 1.1]) {
-          parts.push(bar(0.04, [bx0, 3.18, 0], [bx0, 3.62, -0.08]));
-          parts.push(bar(0.03, [bx0 - 0.12, 3.2, 0], [bx0 + 0.12, 3.2, 0]));
-        }
-        return merge(parts);
-      }, "wire", {}],
-    ],
-  };
-  kind("cwall", {
-    label: "Concrete Wall", slot: "edge", support: "ground", tier: "concrete",
-    footprint: { hx: CELL / 2, hz: 0.2 }, y0: 0, y1: CW_H, mountY: 3.2,
-    hp: 520, price: 1200, blockLOS: true,
-  });
-
-  // ---------- BRICK WALL SECTION --------------------------------------------
-  SHAPES.bwall = {
-    root: [function () { return worldUV(merge([box(2.9, 2.7, 0.3, 0, 0.2 + 1.35, 0)]), 1.6, 0.8, 0.8, 0); }, "__brick"],
-    parts: [
-      [function () {
-        return worldUV(merge([
-          box(3.0, 0.2, 0.42, 0, 0.1, 0),
-          box(3.04, 0.12, 0.4, 0, 2.96, 0),
-          box(0.22, 2.9, 0.42, -1.39, 1.45, 0), box(0.22, 2.9, 0.42, 1.39, 1.45, 0),
-          box(0.3, 0.1, 0.46, -1.39, 2.95, 0), box(0.3, 0.1, 0.46, 1.39, 2.95, 0),
-        ]), 2, 2);
-      }, "trim", { shadow: true }],
-    ],
-  };
-  kind("bwall", {
-    label: "Brick Wall", slot: "edge", support: "ground", tier: "brick",
-    footprint: { hx: CELL / 2, hz: 0.21 }, y0: 0, y1: 3.02, mountY: 3.02,
-    hp: 440, price: 1500, blockLOS: true,
-  });
-
-  // ---------- CHAIN-LINK FENCE + outriggers + concertina --------------------
-  SHAPES.fence = {
-    root: [function () {
-      const p = new THREE.PlaneGeometry(2.96, 2.2);
-      xf(p, 0, 0.08 + 1.1, 0);
-      return worldUV(merge([p]), 0.42, 0.42);
-    }, "chain", false],
-    parts: [
-      [function () {
-        const parts = [];
-        for (const px of [-1.48, 1.48]) {
-          parts.push(cyl(0.045, 0.045, 2.5, 8, px, 1.25, 0));
-          parts.push(bar(0.035, [px, 2.45, 0], [px, 2.85, -0.34]));          // outrigger arm, leaning out
-          parts.push(cyl(0.05, 0.05, 0.06, 8, px, 2.5, 0));
-        }
-        parts.push(rod(0.024, [-1.5, 2.34, 0], [1.5, 2.34, 0], 6));          // top rail
-        parts.push(rod(0.008, [-1.5, 0.1, 0], [1.5, 0.1, 0], 4));            // tension wire
-        for (let k = 0; k < 3; k++) {
-          const t = (k + 1) / 3.2;
-          parts.push(rod(0.006, [-1.5, 2.45 + 0.4 * t, -0.34 * t], [1.5, 2.45 + 0.4 * t, -0.34 * t], 3)); // barbed strands
-        }
-        parts.push(box(3.0, 0.12, 0.3, 0, 0.02, 0));                           // mow strip
-        return merge(parts);
-      }, "galv", { shadow: true }],
-      [function () { return merge([coilGeo(3.0, 2.36, -0.05, 0.22, 18)]); }, "wire", {}],
-    ],
-  };
-  kind("fence", {
-    label: "Chain Fence", slot: "edge", support: "ground", tier: "fence",
-    footprint: { hx: CELL / 2, hz: 0.08 }, y0: 0, y1: 2.9, mountY: 2.4,
-    hp: 160, price: 700, blockLOS: false,
-  });
-
   // ---------- SANDBAG POSITION (U of four courses) --------------------------
   SHAPES.sandbags = {
     root: [function () {
@@ -549,73 +465,81 @@
     },
   });
 
-  // ---------- STEEL SLIDING GATE (spans two edges: 6 m) ---------------------
-  const GATE_OPEN_X = -5.75, LEAF_Z = 0.34;
-  SHAPES.gate = {
-    root: [function () {   // posts, track, keeper, the run-out track behind the wall
-      return merge([
-        box(0.3, 3.3, 0.3, -2.86, 1.65, 0), box(0.3, 3.3, 0.3, 2.86, 1.65, 0),
-        box(0.36, 0.08, 0.36, -2.86, 3.34, 0), box(0.36, 0.08, 0.36, 2.86, 3.34, 0),
-        box(11.8, 0.05, 0.12, -2.9, 0.025, LEAF_Z),                         // ground track, opening + run-out
-        box(0.16, 0.5, 0.22, 2.74, 1.2, LEAF_Z - 0.02),                      // catch keeper
-        box(0.14, 2.9, 0.14, -8.7, 1.45, LEAF_Z + 0.2),                      // run-out guide post
-        box(0.4, 0.12, 0.12, -8.7, 2.85, LEAF_Z + 0.1),
-      ]);
-    }, "steel"],
-    parts: [
-      [function () { return worldUV(merge([box(6.1, 0.1, 0.9, 0, 0.0, 0.1)]), 2, 2); }, "trim", {}],  // concrete apron under the gate line
-    ],
-  };
-  function gateLeafGeo() {
-    return shapeGeo("gate", "leaf", function () {
-      const parts = [];
-      parts.push(box(5.72, 0.12, 0.1, 0, 0.2, 0));                 // bottom rail
-      parts.push(box(5.72, 0.1, 0.1, 0, 2.94, 0));                 // top rail
-      parts.push(box(5.72, 0.08, 0.08, 0, 2.02, 0));               // mid rail
-      parts.push(box(0.12, 2.86, 0.12, -2.8, 1.57, 0));            // stiles
-      parts.push(box(0.12, 2.86, 0.12, 2.8, 1.57, 0));
-      parts.push(box(5.6, 1.36, 0.04, 0, 0.94, 0));                // lower sheet
-      parts.push(box(5.6, 0.3, 0.04, 0, 1.83, 0));                 // upper sheet, a slot below it
-      for (let k = 0; k < 28; k++) parts.push(box(0.035, 0.12, 0.035, -2.7 + k * 0.2, 1.68, 0)); // slot bars
-      for (let k = 0; k < 36; k++) parts.push(box(0.03, 0.86, 0.03, -2.72 + k * 0.155, 2.47, 0)); // vertical bars
-      for (let k = 0; k < 36; k++) parts.push(xf(new THREE.ConeGeometry(0.035, 0.14, 4), -2.72 + k * 0.155, 3.06, 0)); // spear tips
-      for (let k = 0; k < 4; k++) parts.push(box(0.05, 1.3, 0.03, -2.1 + k * 1.4, 0.94, 0.035));  // sheet stiffeners
-      for (const wx of [-2.3, 2.3]) parts.push(cyl(0.08, 0.08, 0.06, 12, wx, 0.12, 0, Math.PI / 2, 0, 0)); // rollers
-      return merge(parts);
+  /* ---------- SLIDING GATES (span two edges: 6 m) --------------------------
+     One mechanism, a leaf to go with each wall: gateKind(name, spec) makes a
+     kind. spec: { label, h (leaf's top), price, hp, tier, give, mat (the frame
+     and leaf), leaf(parts, h), post: [size, mat], skin: [fn, mat] (a part of
+     the leaf in another material), top: "razor" } */
+  const GATE_OPEN_X = -5.75, LEAF_Z = 0.34; let gatesLive = false;
+  function gateKind(name, spec) {
+    const h = spec.h, ps = (spec.post && spec.post[0]) || 0.3;
+    SHAPES[name] = {
+      root: [function () {   // posts, track, keeper, the run-out track behind the wall
+        return merge([
+          box(ps, h + 0.7, ps, -2.86, (h + 0.7) / 2 - 0.5, 0), box(ps, h + 0.7, ps, 2.86, (h + 0.7) / 2 - 0.5, 0),
+          box(ps + 0.06, 0.08, ps + 0.06, -2.86, h + 0.24, 0), box(ps + 0.06, 0.08, ps + 0.06, 2.86, h + 0.24, 0),
+          box(11.8, 0.05, 0.12, -2.9, 0.025, LEAF_Z),                         // ground track, opening + run-out
+          box(0.16, 0.4, 0.22, 2.74, h * 0.4, LEAF_Z - 0.02),                  // catch keeper
+          box(0.12, h - 0.1, 0.12, -8.7, h / 2 - 0.05, LEAF_Z + 0.2),          // run-out guide post
+          box(0.4, 0.1, 0.12, -8.7, h - 0.16, LEAF_Z + 0.1),
+        ]);
+      }, (spec.post && spec.post[1]) || "steel"],
+      parts: [[function () { return worldUV(merge([box(6.1, 0.1, 0.9, 0, 0.0, 0.1)]), 2, 2); }, "trim", {}]],   // concrete apron under the gate line
+    };
+    kind(name, {
+      label: spec.label, slot: "edge", span: { w: 2 }, support: "ground", tier: spec.tier || "steel", gate: true, give: spec.give,
+      footprint: { hx: CELL, hz: 0.25 }, y0: 0, y1: h, mountY: h + 0.28,
+      hp: spec.hp, price: spec.price, blockLOS: !spec.open,
+      colliders: function (ctx) {
+        return [
+          lbox(ctx.rot, -2.86, 0, ps / 2 + 0.01, ps / 2 + 0.01, 0, h + 0.2),
+          lbox(ctx.rot, 2.86, 0, ps / 2 + 0.01, ps / 2 + 0.01, 0, h + 0.2),
+          lbox(ctx.rot, 0, LEAF_Z * 0.5, 2.72, 0.3, 0, h),    // THE LEAF: always last (taken out while open)
+        ];
+      },
+      build: function () {
+        const root = realize(name);
+        const leaf = new THREE.Mesh(shapeGeo(name, "leaf", function () { const P = []; spec.leaf(P, h); return merge(P); }), mat(spec.mat || "steel"));
+        leaf.castShadow = true; leaf.receiveShadow = true;
+        leaf.position.set(0, 0, LEAF_Z);
+        const more = [];
+        if (spec.skin) more.push(new THREE.Mesh(shapeGeo(name, "skin", spec.skin[0]), mat(spec.skin[1])));
+        if (spec.top) more.push(new THREE.Mesh(shapeGeo(name, "coil", function () { return merge([coilGeo(5.7, h, 0, 0.2, 30)]); }), mat("wire")));
+        for (const c of more) { c.updateMatrix(); c.matrixAutoUpdate = false; leaf.add(c); }
+        leaf.updateMatrix(); leaf.matrixAutoUpdate = false;   // moved by hand (applyGateVisual)
+        root.add(leaf);
+        root.userData.leaf = leaf;
+        return root;
+      },
     });
+    if (gatesLive) trackGate(name);
   }
-  function gateHazardGeo() {
-    return shapeGeo("gate", "hz", function () {
-      const parts = [];
-      for (let k = 0; k < 4; k++) parts.push(box(0.14, 0.18, 0.05, 2.76, 0.45 + k * 0.4, 0.0));
-      return merge(parts);
-    });
+  // bars between two rails, spear tips over them
+  function ironLeaf(P, h) {
+    P.push(box(5.72, 0.12, 0.1, 0, 0.2, 0), box(5.72, 0.08, 0.08, 0, h - 0.16, 0));
+    P.push(box(0.1, h - 0.16, 0.1, -2.8, h / 2, 0), box(0.1, h - 0.16, 0.1, 2.8, h / 2, 0));
+    if (h > 1.9) P.push(box(5.72, 0.05, 0.06, 0, h * 0.62, 0));
+    for (let k = 0; k < 43; k++) { const x = -2.7 + k * 0.1286; P.push(box(0.022, h - 0.2, 0.022, x, h / 2 + 0.04, 0), xf(new THREE.ConeGeometry(0.03, 0.13, 4), x, h + 0.01, 0)); }
+    for (const wx of [-2.3, 2.3]) P.push(cyl(0.08, 0.08, 0.06, 12, wx, 0.12, 0, Math.PI / 2, 0, 0));
   }
-  const gateDef = kind("gate", {
-    label: "Steel Gate", slot: "edge", span: { w: 2 }, support: "ground", tier: "steel",
-    footprint: { hx: CELL, hz: 0.25 }, y0: 0, y1: 3.1, mountY: 3.38,
-    hp: 640, price: 6500, blockLOS: true,
-    colliders: function (ctx) {
-      return [
-        lbox(ctx.rot, -2.86, 0, 0.16, 0.16, 0, 3.3),
-        lbox(ctx.rot, 2.86, 0, 0.16, 0.16, 0, 3.3),
-        lbox(ctx.rot, 0, LEAF_Z * 0.5, 2.72, 0.3, 0, 3.1),    // THE LEAF: always last (taken out while open)
-      ];
-    },
-    build: function () {
-      const root = realize("gate");
-      const leaf = new THREE.Mesh(gateLeafGeo(), mat("steel"));
-      leaf.castShadow = true; leaf.receiveShadow = true;
-      leaf.position.set(0, 0, LEAF_Z);
-      const hz = new THREE.Mesh(gateHazardGeo(), mat("hazard"));
-      const coil = new THREE.Mesh(shapeGeo("gate", "coil", function () { return merge([coilGeo(5.7, 3.1, 0, 0.2, 30)]); }), mat("wire"));
-      for (const c of [hz, coil]) { c.updateMatrix(); c.matrixAutoUpdate = false; leaf.add(c); }
-      leaf.updateMatrix(); leaf.matrixAutoUpdate = false;   // moved by hand (applyGateVisual)
-      root.add(leaf);
-      root.userData.leaf = leaf;
-      return root;
-    },
-  });
+  function steelLeaf(P, h) {
+    P.push(box(5.72, 0.12, 0.1, 0, 0.2, 0));                     // bottom rail
+    P.push(box(5.72, 0.1, 0.1, 0, h - 0.16, 0));                 // top rail
+    P.push(box(5.72, 0.08, 0.08, 0, h * 0.65, 0));               // mid rail
+    P.push(box(0.12, h - 0.24, 0.12, -2.8, h / 2 + 0.02, 0));    // stiles
+    P.push(box(0.12, h - 0.24, 0.12, 2.8, h / 2 + 0.02, 0));
+    const lo = 0.26, slot = h * 0.52, mid = h * 0.65 - 0.04;
+    P.push(box(5.6, slot - lo, 0.04, 0, (lo + slot) / 2, 0));     // lower sheet
+    P.push(box(5.6, mid - slot - 0.13, 0.04, 0, (slot + 0.13 + mid) / 2, 0)); // upper sheet, a slot below it
+    for (let k = 0; k < 28; k++) P.push(box(0.035, 0.14, 0.035, -2.7 + k * 0.2, slot + 0.065, 0)); // slot bars
+    const b0 = h * 0.65 + 0.04, b1 = h - 0.2;
+    for (let k = 0; k < 36; k++) P.push(box(0.03, b1 - b0, 0.03, -2.72 + k * 0.155, (b0 + b1) / 2, 0)); // vertical bars
+    for (let k = 0; k < 36; k++) P.push(xf(new THREE.ConeGeometry(0.035, 0.14, 4), -2.72 + k * 0.155, h - 0.04, 0)); // spear tips
+    for (let k = 0; k < 4; k++) P.push(box(0.05, slot - lo - 0.05, 0.03, -2.1 + k * 1.4, (lo + slot) / 2, 0.035));  // sheet stiffeners
+    for (const wx of [-2.3, 2.3]) P.push(cyl(0.08, 0.08, 0.06, 12, wx, 0.12, 0, Math.PI / 2, 0, 0)); // rollers
+  }
+  function hazardGeo() { const P = []; for (let k = 0; k < 4; k++) P.push(box(0.14, 0.18, 0.05, 2.76, 0.45 + k * 0.4, 0.0)); return merge(P); }
+  gateKind("gate", { label: "Steel gate, 3 m, razor wire", h: 3.1, price: 6500, hp: 640, leaf: steelLeaf, skin: [hazardGeo, "hazard"], top: "razor" });
 
   // ---------- GUARD TOWER ----------------------------------------------------
   const DECK = 5.0, TOWER_TOP = 7.55;
@@ -1139,7 +1063,11 @@
   }
   const hooksPlace = {}, hooksRemove = {}, hooksReplay = {};
 
-  // ---- gate state ----
+  // ---- gate state ----  (every gate kind is one of `live.gate`, whatever its leaf is made of)
+  function trackGate(name) {
+    if (name !== "gate") { live[name] = live.gate; hooksPlace[name] = hooksPlace.gate; hooksReplay[name] = hooksReplay.gate; }
+    track(name);
+  }
   function leafCollider(p) { return p.colliders && p.colliders[p.colliders.length - 1]; }
   function setLeafSolid(p, solid) {
     const c = leafCollider(p); if (!c) return;
@@ -1168,7 +1096,6 @@
     setLeafSolid(p, !p.open);
   };
   hooksReplay.gate = function (p) { p._slide = p.open ? 1 : 0; p._want = !!p.open; applyGateVisual(p); setLeafSolid(p, !p.open); };
-  hooksRemove.gate = function () {};
 
   // ---- garage state ----
   function applyGarageVisual(p) {
@@ -1208,7 +1135,9 @@
   };
   hooksReplay.stash = function (p) { hooksPlace.stash(p); };
   hooksRemove.stash = function () {};
-  track("gate"); track("garage"); track("hangar"); track("stash");
+  for (const k in KINDS) if (KINDS[k].gate) trackGate(k);
+  gatesLive = true;
+  track("garage"); track("hangar"); track("stash");
 
   /* ================= plots, grids, ownership ============================== */
   function plotsApi() { return CBZ.cityPlots || null; }
@@ -1291,7 +1220,7 @@
     return Math.max(0, Math.min(n - 2, k));
   }
   function plan(name, plot) {
-    const out = [];
+    const out = [], W = CBZ.walls;            // the wall and the gate that go with it: whatever is picked in city/walls.js
     const { nI, nJ } = cellsOf(plot);
     const fr = frontRot(plot);
     const gk = gateIndex(plot, fr, nI, nJ);
@@ -1301,10 +1230,10 @@
         for (let k = 0; k < n; k++) {
           if (r === fr && (k === gk || k === gk + 1)) continue;
           const c = edgeCell(r, k, nI, nJ);
-          out.push({ kind: "cwall", gx: c[0], gz: c[1], rot: r });
+          out.push({ kind: W.kind(), gx: c[0], gz: c[1], rot: r });
         }
       }
-      if (gk >= 0) { const c = edgeCell(fr, gk, nI, nJ); out.push({ kind: "gate", gx: c[0], gz: c[1], rot: fr }); }
+      if (gk >= 0) { const c = edgeCell(fr, gk, nI, nJ); out.push({ kind: W.gate(), gx: c[0], gz: c[1], rot: fr }); }
     }
     function towers() {
       out.push({ kind: "tower", gx: 0, gz: 0, rot: 0 });
@@ -1360,7 +1289,7 @@
   const BLUEPRINTS = [
     { id: "hangar", label: "Aircraft & Armor Hangar", sub: "18x18m steel hangar — keeps planes, helicopters, tanks & cars" },
     { id: "garage", label: "2-Car Garage", sub: "Roll-up door garage — keeps cars permanently" },
-    { id: "perimeter", label: "Perimeter wall", sub: "Concrete wall on every lot edge, steel gate on the street side" },
+    { id: "perimeter", get label() { return CBZ.walls.name() + " all round"; }, sub: "On every edge of the lot, with a gate to match on the street side" },
     { id: "towers", label: "Corner towers", sub: "A guard tower in each corner" },
     { id: "lights", label: "Floodlights", sub: "Poles along the walls, on at night" },
     { id: "starter", label: "Starter compound", sub: "Walls, gate, towers, lights, cameras, a cash cage, bunks" },
@@ -1374,13 +1303,13 @@
     for (const it of items) {
       if (it.kind === "camera") {
         if (B.occupantAt("camera", it.gx, 0, it.gz, it.rot, gr) != null) continue;
-        const holder = B.occupantAt("cwall", it.gx, 0, it.gz, it.rot, gr);
+        const holder = B.occupantAt(CBZ.walls.kind(), it.gx, 0, it.gz, it.rot, gr);
         if (holder == null && !plannedEdges[it.gx + "," + it.gz + "," + it.rot]) continue;
         cost += priceOf("camera", gr); count++; continue;
       }
       const v = B.validate(it.kind, it.gx, 0, it.gz, it.rot, pid(), gr);
       if (!v.ok) continue;
-      if (it.kind === "cwall") plannedEdges[it.gx + "," + it.gz + "," + it.rot] = 1;
+      if (CBZ.walls.is(it.kind)) plannedEdges[it.gx + "," + it.gz + "," + it.rot] = 1;
       cost += priceOf(it.kind, gr); count++;
     }
     return { cost: cost, count: count };
@@ -1443,7 +1372,7 @@
     const towerCells = {};
     for (const p of list) {
       const o = outDir(p.rot), a = alongDir(p.rot);
-      if (p.kind === "gate") {
+      if (p.defRef && p.defRef.gate) {
         for (const s of [-1, 1]) {
           const x = p.pos.x + a.x * s * 3.9 - o.x * 1.6, z = p.pos.z + a.z * s * 3.9 - o.z * 1.6;
           out.push(post(x, p.pos.y, z, o.x, o.z, "gate", p.id));
@@ -1470,14 +1399,14 @@
       const n = edgeLen(r, nI, nJ), k = Math.floor(n / 2);
       const c = edgeCell(r, k, nI, nJ), o = outDir(r);
       const x = gr.ox + c[0] * CELL, z = gr.oz + c[1] * CELL;
-      const holder = B.occupantAt("cwall", c[0], 0, c[1], r, gr);
+      const holder = B.occupantAt(CBZ.walls.kind(), c[0], 0, c[1], r, gr);
       out.push(post(x, gr.oy, z, o.x, o.z, "wall", holder));
     }
     return out;
   }
-  function gates(plot) { return piecesOn(plot).filter(function (p) { return p.kind === "gate"; }); }
+  function gates(plot) { return piecesOn(plot).filter(function (p) { return !!(p.defRef && p.defRef.gate); }); }
   function gateOpen(p, open) {
-    if (!p || !p.alive || p.kind !== "gate") return false;
+    if (!p || !p.alive || !p.defRef || !p.defRef.gate) return false;
     p.open = !!open; p._want = !!open; p._manualT = nowS() + 12;
     return p.open;
   }
@@ -1893,7 +1822,6 @@
 
   /* ================= build-mode catalogue ================================= */
   const CATEGORIES = [
-    { name: "Walls", kinds: ["cwall", "bwall", "fence"] },
     { name: "Gates", kinds: ["gate", "door"] },
     { name: "Defense", kinds: ["tower", "floodlight", "camera", "sandbags"] },
     { name: "Buildings", kinds: ["hangar", "garage", "helipad", "stash", "bunk", "bench"] },
@@ -1913,6 +1841,8 @@
   }
 
   CBZ.compoundKit = {
+    // what the pieces are made with, for the files that make more of them (city/walls.js)
+    make: { box, cyl, rod, bar, xf, worldUV, merge, coilGeo, lbox, det, mat, shared, canvasTex, speckle, kind, gateKind, ironLeaf, steelLeaf, SHAPES, GEOS },
     kinds: Object.keys(KINDS),
     categories: CATEGORIES,
     blueprints: BLUEPRINTS.map(function (b) { return b.id; }),

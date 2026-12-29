@@ -1136,15 +1136,14 @@
     // the island in a turning circle has its kerb round it, the grass a little higher
     for (const [x, z, r, y] of this.isles) { if (!this.laid.some((q) => inLaid(q, x + r + 0.1, z))) continue; const n = Math.max(20, Math.round(r * 6)); G.lathe("kerb", col, x, z, [[r + W, 0.02], [r + W, y + 0.06], [r, y + 0.06], [r, y - 0.01]], n); }
   };
-  /* what stands round the land: o.kind "wall" (key, col, cap, piers), "rail" (a dwarf wall and iron), "hedge", "ranch", "picket", "slat" */
+  /* what stands round the land: o.kind "wall" (key, col, cap, piers), "rail" (a dwarf wall and iron), "ranch", "picket", "slat" */
   P.fence = function (x0, z0, x1, z1, o) {
     const X = Math.abs(x1 - x0) > Math.abs(z1 - z0), L = X ? Math.abs(x1 - x0) : Math.abs(z1 - z0), G = this.g, h = o.h || 2.1, t = o.t || 0.36, a = X ? Math.min(x0, x1) : Math.min(z0, z1), at = X ? z0 : x0;
     if (L < 0.3) return;
     const b = (key, col, u0, u1, y0, y1, th, e) => (X ? G.box(key, col, u0, u1, y0, y1, at - th / 2, at + th / 2, e) : G.box(key, col, at - th / 2, at + th / 2, y0, y1, u0, u1, e));
     const n = Math.max(1, Math.round(L / (o.step || 4.5))), cap = o.cap != null ? o.cap : 0xcfc6b2;
     const pier = (u, w, H) => { b(o.pkey || o.key || "stucco", o.pcol != null ? o.pcol : o.col, u - w / 2, u + w / 2, 0, H, w); b("paint", cap, u - w / 2 - 0.06, u + w / 2 + 0.06, H, H + 0.12, w + 0.12, { skip: "" }); };
-    if (o.kind === "hedge") b("hedge", o.col != null ? o.col : 0x41602f, a, a + L, 0, h, o.t || 0.9);
-    else if (o.kind === "ranch") {
+    if (o.kind === "ranch") {
       for (let i = 0; i <= n; i++) { const u = a + i * L / n; b("paint", o.col, u - 0.08, u + 0.08, 0, h, 0.16); }
       for (const y of [0.35, 0.75, 1.15]) if (y < h) b("paint", shade(o.col, 1.06), a, a + L, y - 0.07, y + 0.07, 0.05, { skip: "" });
       if (this.far) b("paint", o.col, a, a + L, 0.5, 1.0, 0.45);

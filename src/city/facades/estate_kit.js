@@ -43,7 +43,7 @@
   layer("boards", 1.2, 1.2);       // 0.2 m planks, grain along u
   layer("gravel", 1.2, 1.2);
   layer("flags", 2.4, 2.4);        // stone paving
-  layer("leaf", 1.1, 1.1);         // hedge, ivy, box
+  layer("leaf", 1.1, 1.1);         // ivy, box
   layer("log", 3, 1.8);            // 0.3 m logs
   layer("seam", 1.8, 1.8);         // standing-seam metal
   layer("scale", 1.2, 0.96);       // fish-scale shingle
@@ -788,7 +788,16 @@
     }
     return this;
   };
-  // a clipped hedge a0..a1 x c0..c1 to height h
+  // a garden wall a0..a1 x c0..c1, h high to the top of its coping, a capped pier at each end. lay, col: what it is built of
+  SP.wall = function (a0, a1, c0, c1, y, h, lay, col, cap) {
+    const x = a1 - a0 >= c1 - c0, m = x ? (c0 + c1) / 2 : (a0 + a1) / 2, t = h > 1.4 ? 0.17 : 0.13, p = t + 0.09, lo = x ? a0 : c0, hi = x ? a1 : c1, soft = lay === "adobe";
+    const on = (u0, u1, v, b, e, k, c, s) => x ? this.box(u0, u1, b, e, m - v, m + v, k, c, s) : this.box(m - v, m + v, b, e, u0, u1, k, c, s);
+    if (cap == null) cap = EK.shade(col, soft ? 1.06 : 1.3);
+    on(lo + p, hi - p, t, y - 0.1, y + h - 0.08, lay, col, "b"); on(lo + p, hi - p, t + 0.05, y + h - 0.08, y + h, soft ? lay : "flags", cap);
+    for (const u of [lo + p, hi - p]) { on(u - p, u + p, p, y - 0.1, y + h + 0.1, lay, col, "b"); on(u - p - 0.05, u + p + 0.05, p + 0.05, y + h + 0.1, y + h + 0.19, soft ? lay : "flags", cap); }
+    return this;
+  };
+  // low box round a bed, clipped: a0..a1 x c0..c1 to height h
   SP.hedge = function (a0, a1, c0, c1, y, h, col) {
     const L = Math.max(a1 - a0, c1 - c0), n = Math.max(1, Math.round(L / 1.6)), x = a1 - a0 >= c1 - c0, e = 0.035;
     for (let i = 0; i < n; i++) { const p = i / n, q = (i + 1) / n, w = (hash(i, a0 * 9, c0 * 9) - 0.5) * 0.05, A0 = x ? a0 + L * p : a0 - w, A1 = x ? a0 + L * q : a1 + w, C0 = x ? c0 - w : c0 + L * p, C1 = x ? c1 + w : c0 + L * q, H = y + h + w * 0.8, s = (x ? (i ? "l" : "") + (i < n - 1 ? "r" : "") : (i ? "k" : "") + (i < n - 1 ? "f" : "")) + "bt"; this.box(A0, A1, y - 0.05, H - 0.08, C0, C1, "leaf", col, s); this.hip(A0, A1, C0, C1, H - 0.08, [[0, 0], [e, 0.055], [0.12, 0.08]], "leaf", EK.shade(col, 1.12), { eave: false, no: s.replace("t", "").replace("b", ""), flat: EK.shade(col, 1.18) }); }

@@ -87,8 +87,8 @@
   if(!window.THREE)return;
   // ================================================================ the parcel
   /* WHAT GROWS THERE, and what stands round it. tree: F.grow's kind; pier: the gate posts; edge: how the other three sides are closed */
-  const PLANT={agave:{tree:"juniper",pier:0xb58e64,edge:"adobe"},fir:{tree:"fir",pier:0x7d776c,edge:"stone"},hydrangea:{tree:"oak",pier:0xd9d4c6,edge:"hedge"},palm:{tree:"palm",pier:0xe2dac6,edge:"hedge"},box:{tree:"lime",pier:0x7a4536,edge:"hedge"},
-    sunflower:{tree:"oakGold",pier:0xe0d6bd,edge:"hedge"},magnolia:{tree:"oak",pier:0x7d4a3a,edge:"hedge"},apple:{tree:"apple",pier:0x84503f,edge:"hedge"},cypress:{tree:"cypress",pier:0xcdb994,edge:"hedge"}};
+  const PLANT={agave:{tree:"juniper",pier:0xb58e64,edge:"adobe"},fir:{tree:"fir",pier:0x7d776c,edge:"stone"},hydrangea:{tree:"oak",pier:0xd9d4c6,edge:"brick"},palm:{tree:"palm",pier:0xe2dac6,edge:"stucco"},box:{tree:"lime",pier:0x7a4536,edge:"brick"},
+    sunflower:{tree:"oakGold",pier:0xe0d6bd,edge:"brick"},magnolia:{tree:"oak",pier:0x7d4a3a,edge:"brick"},apple:{tree:"apple",pier:0x84503f,edge:"brick"},cypress:{tree:"cypress",pier:0xcdb994,edge:"stucco"}};
   function green(A,s,k,K){
     F.greenery(A,s,TOWN[s.i][2],{b0:[0,2.9,3.6,5.4][k],b1:[0,5.8,9.8,16.4][k],z0:FRONT+3.75,z1:FRONT+3.75+(k===1?1.3:1.9),solid:(...q)=>K.solid(...q),round:k>1?[HW-1.6,-HD+1.4,HD-1]:null,
       trees:[-1,1].flatMap(e=>(k===3?[-19,-9,1,11,19]:k===2?[-16,-3,10]:[-9,6]).map(z=>[e*(k===1?13:25),z]))});
@@ -114,8 +114,7 @@
       }
       if(o.round){const [xs,zb,zf]=o.round;
         for(const [a0,a1,c0,c1] of [[-xs-.45,-xs+.45,zb,zf-.4],[xs-.45,xs+.45,zb,zf-.4],[-xs,xs,zb-.45,zb+.45]]){
-          if(T.edge==="hedge")S.hedge(a0,a1,c0,c1,0,1.5,0x3a5530);
-          else{const w=T.edge==="adobe",i=.12,h=w?1.7:1.15;S.box(a0+i,a1-i,-.1,h,c0+i,c1-i,w?"adobe":"rubble",w?T.pier:0x8a8478,"b");S.box(a0+(w?.04:0),a1-(w?.04:0),h-.01,h+.14,c0+(w?.04:0),c1-(w?.04:0),w?"adobe":"flags",w?EK.shade(T.pier,1.06):0x9a948a);}
+          const [lay,h,col]={adobe:["adobe",1.7,T.pier],stone:["rubble",1.25,0x8a8478],stucco:["stucco",1.6,T.pier],brick:["brick",1.45,0x8f4f3e]}[T.edge];S.wall(a0,a1,c0,c1,0,h,lay,col);
         }}
     });
     const g=S.mesh("estate-grounds");if(g){g.position.set(s.x,0,s.z);g.updateMatrix();A.root.add(g);}

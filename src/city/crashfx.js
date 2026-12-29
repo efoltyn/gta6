@@ -2450,6 +2450,8 @@
         if (!piece || !piece.alive) continue;
         const dx = piece.pos.x - x, dz = piece.pos.z - z, d = Math.hypot(dx, dz);
         if (d >= R) continue;
+        // a wall asks the charge law: it cracks, it gets a hole, or it comes down (city/walls.js)
+        if (piece.defRef && piece.defRef.wall && CBZ.walls) { CBZ.walls.blast(piece, x, cy, z, chargeOf(opts), opts); continue; }
         const amt = 70 * power * (1 - d / R);
         if (amt > 0) CBZ.structDamage.hit(c.pieceId, amt, "explosive");
       }

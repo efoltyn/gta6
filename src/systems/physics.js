@@ -2122,6 +2122,7 @@
   function colliderCandidate(actor, rig, dirX, dirZ, opts, c, radius, height, reach) {
     if (!c) return null;
     if (c.noVault || c.noClimb || c._noTraversal) return travNo("opted-out");
+    if (c.wire && opts.npc) return travNo("wire");         // only a player is fool enough (city/walls.js snag)
     const band = colliderVerticalBand(c);
     if (!band) return null;
     const ap = travPos(actor);
@@ -2876,6 +2877,7 @@
     opts = opts || {};
     const s = probeTraversal(actor, rig, dirX, dirZ, opts);
     if (!s) return null;
+    if (s.collider && s.collider.wire && CBZ.walls && CBZ.walls.snag(actor, rig, s) === false) return null;
     actor._traversal = s;
     if (s.car && opts.npc) { actor._overCar = s.car; actor._overAt = s.car._overAt = CBZ.now || 0; }
     if (s.styleIndex >= 0) actor._traverseStyle = s.styleIndex;

@@ -316,7 +316,7 @@
     const lc = L2W(b, lcx, lcz);
     const wealth = wealthOf(M, b), tier = CBZ.cityHouse && CBZ.cityHouse.tierOf ? CBZ.cityHouse.tierOf(wealth) : (wealth < 0.36 ? "poor" : wealth < 0.64 ? "mid" : "rich");
     const hs = h01(lc[0], lc[1], 0x7d1);
-    const style = tier === "poor" ? (hs < 0.55 ? "chain" : "open") : tier === "rich" ? (hs < 0.6 ? "wall" : "hedge") : (hs < 0.5 ? "picket" : hs < 0.8 ? "hedge" : "open");
+    const style = tier === "poor" ? (hs < 0.55 ? "chain" : "open") : tier === "rich" ? (hs < 0.45 ? "wall" : "brick") : (hs < 0.45 ? "picket" : hs < 0.85 ? "brick" : "open");
     const carport = !G && tier === "poor" && h01(lc[0], lc[1], 0x7e2) < 0.55;
     // the lines nobody shares (house_yard.js draws those itself), and the
     // back line drawn by the lot whose street side faces +x/+z in the world
@@ -355,7 +355,7 @@
      street fence with its gaps, the front yard's far side line, the back
      fence, the walk, a carport. The same lines house_yard.js builds. */
   const FAR = new WeakMap();
-  const FENCE = { picket: [1.0, 0.06, 0xe8e6df], hedge: [1.15, 0.5, 0x3f5a30], wall: [1.9, 0.22, 0xd6ccba], chain: [1.2, 0.04, 0x8f9598] };
+  const FENCE = { picket: [1.0, 0.06, 0xe8e6df], brick: [0.95, 0.24, 0x8a5140], wall: [1.9, 0.22, 0xd6ccba], chain: [1.2, 0.04, 0x8f9598] };
   const BACK = { board: [1.8, 0.08, 0x86684a], wall: [1.9, 0.22, 0xd6ccba], chain: [1.5, 0.04, 0x8f9598] };
   HM.farLot = function (P, i) {
     let C = FAR.get(P); if (!C) { C = new Map(); FAR.set(P, C); }
@@ -396,7 +396,7 @@
     if (!walkHits) gaps.push({ at: tH, w: gateW });
     const F = FENCE[Lt.style];
     if (F) run(-halfT + 0.3, halfT - 0.3, fa, F, gaps);
-    if (Lt.style === "picket" || Lt.style === "hedge" || Lt.style === "wall") {
+    if (Lt.style === "picket" || Lt.style === "brick" || Lt.style === "wall") {
       const st = -Math.sign(dC || 1) * (halfT - 0.3);
       if (hA1 + 0.4 < fa - 0.5) runA(st, hA1 + 0.4, fa, F);
     }

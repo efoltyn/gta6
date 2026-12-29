@@ -138,8 +138,6 @@
   function yard(B, host, P) {
     // the fire in its drum, the logs round it
     B.add(cyl(0.3, 0.3, 0.75, 14, 1), k("dark"), FIRE.x, 0.38, FIRE.z); B.add(cyl(0.27, 0.27, 0.05), CBZ.cmat(0xd8601c), FIRE.x, 0.755, FIRE.z); host.solid(FIRE.x, FIRE.z, 0.6, 0.6, 0, 0.8, "drum");
-    // a line between the tents with the washing on it
-    rod(B, k("white"), [TENTS[0] + 2.8, 1.75, TZ - 2], [TENTS[1] - 2.8, 1.75, TZ - 2], 0.012); [0.25, 0.75, 1.3].forEach(function (d, i) { B.box(k(i === 1 ? "white" : "olive"), TENTS[0] + 3.0 + d, 1.42, TZ - 2, 0.38, 0.6, 0.02, 0, 0.05 * (i - 1)); });
     // the radio's box: a steel container with a door, steps, a mast
     const o = k("oliveD"); B.box(k("olive"), BOX.x, 1.4, BOX.z, 6.06, 2.5, 2.44); for (let i = 0; i < 15; i++) [-1, 1].forEach(function (s) { B.box(o, BOX.x - 2.68 + i * 0.383, 1.4, BOX.z + s * 1.23, 0.18, 2.3, 0.05); }); [-1, 1].forEach(function (s) { [-1, 1].forEach(function (e) { B.box(k("steel"), BOX.x + s * 2.95, 1.35, BOX.z + e * 1.14, 0.18, 2.6, 0.18); }); });
     B.box(k("steel"), BOX.x + 1.2, 1.25, BOX.z + 1.28, 0.95, 2.05, 0.05); B.box(k("dark"), BOX.x + 1.55, 1.25, BOX.z + 1.32, 0.06, 0.2, 0.05); [0, 1].forEach(function (i) { B.box(k("steel"), BOX.x + 1.2, 0.09 + i * 0.1, BOX.z + 1.75 - i * 0.28, 1.0, 0.05, 0.3); }); B.box(k("white"), BOX.x - 1.4, 1.9, BOX.z + 1.3, 1.1, 0.55, 0.4); B.add(cyl(0.18, 0.18, 0.03), k("dark"), BOX.x - 1.4, 1.9, BOX.z + 1.51, 0, Math.PI / 2);
