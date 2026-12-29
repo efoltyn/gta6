@@ -4381,14 +4381,13 @@
           a.surrender = false; a.surrenderT = 0; a.poseHandsUp = false;
           if (CBZ.propWake) { try { CBZ.propWake(a); } catch (e) {} }
         }
-        // getting shot provokes fight-or-flight. ANYONE HOLDING A GUN shoots BACK —
-        // a person who's strapped and gets hit draws and returns fire (self-defence),
-        // even a normally-meek civilian. Only the UNARMED + non-bold flee.
+        // Route wounded civilians away from the shooter immediately. Armed
+        // defenders and guards keep their existing self-defence response.
         const B = (CBZ.CITY && CBZ.CITY.aggro) || {};
         // (one of your own does not: city/ownblow.js)
         if (CBZ.ownBlow && CBZ.ownBlow(a, { gun: true })) { /* his */ }
-        else if (!a.rage) {
-          if (a.armed || a.aggr >= (B.bold || 0.5)) { a.rage = CBZ.city.playerActor; a.state = "fight"; a.alarmed = Math.max(a.alarmed || 0, 6); }
+        else if (!CBZ.citySurvivedShot?.(a, fx, fz) && !a.rage) {
+          if (a.armed || a._holster || a.aggr >= (B.bold || 0.5)) { a.rage = CBZ.city.playerActor; a.state = "fight"; a.alarmed = Math.max(a.alarmed || 0, 6); }
           else { a.state = "flee"; a.alarmed = Math.max(a.alarmed || 0, 6); }
         }
       }
@@ -6296,6 +6295,8 @@
   // let a controller (systems/gamepad.js) drive ADS the same as holding RMB.
   CBZ.fpsSetAim = function (on) { aimHeld = !!on; };
   CBZ.fpsAimHeld = function () { return aimHeld; };
+  // A burst aimed into a crowd is not a sequence of robbery demands.
+  CBZ.fpsFiring = function () { return triggerHeld || sinceShot < 0.6; };
   // expose the per-weapon view/carry model arrays + id lookup so city/gunmods.js
   // can bolt scope / suppressor / grip child meshes onto the actual held guns.
   CBZ.fpsWeaponModels = weaponModels;      // first-person viewmodels (index === weapon slot)

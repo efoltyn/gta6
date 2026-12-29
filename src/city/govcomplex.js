@@ -4129,10 +4129,13 @@
      legs, the head, the tube with its objective bell and an angled
      eyepiece) aimed out over the corner; a hard equipment case. The leaves
      collide; the two posts behind them stay clear. */
+  const ROOF_MAT = 0.02;
   function roofStand(kit, s, roofY) {
     const STEEL = 0x3c4248, STEELL = 0x59616a, MAT = 0x24272b, BLACK = 0x15171a, CASE = 0x4d5a45;
     const y0 = roofY, ox = s.ox, oz = s.oz;
-    kit.box(MAT, s.x + ox * 0.35, y0 + 0.01, s.z + oz * 0.35, 2.9, 0.02, 2.9);
+    const mx = s.x + ox * 0.35, mz = s.z + oz * 0.35;
+    kit.box(MAT, mx, y0 + ROOF_MAT / 2, mz, 2.9, ROOF_MAT, 2.9);
+    plat(mx, mz, 2.9, 2.9, y0 + ROOF_MAT);
     // the two leaves: A runs along z on the x-side, B along x on the z-side
     const H = 1.15, T = 0.03, R0 = 0.25, R1 = 1.55, L = R1 - R0, slotY = 0.86, slotH = 0.1, slotW = 0.46;
     for (const leaf of [0, 1]) {
@@ -4194,8 +4197,11 @@
 
     // ---- THE ROOF STANDS
     const mb = main && main.b;
-    const roofY = (mb && Array.isArray(mb.floorTops) && mb.floorTops.length) ? mb.floorTops[mb.floorTops.length - 1]
+    const slabY = (mb && Array.isArray(mb.floorTops) && mb.floorTops.length) ? mb.floorTops[mb.floorTops.length - 1]
       : (mb && mb.h) || 6.4;
+    // facades/executive.js lays the lead walk 2 cm above the slab.
+    // Starting the mat at slab height left its top coplanar with the walk.
+    const walkY = slabY + 0.02, roofY = walkY + ROOF_MAT;
     const mx = cx, mz = cz - 34, hw = 28, hd = 17;
     const stands = [
       { team: "A", x: mx - hw + 2.4, z: mz + hd - 2.4, ox: -1, oz: 1 },    // front-west
@@ -4205,9 +4211,9 @@
     const rk = new Kit();
     for (let i = 0; i < stands.length; i++) {
       const s = stands[i];
-      plat(s.x, s.z, 4.2, 4.2, roofY);
+      plat(s.x, s.z, 4.2, 4.2, walkY);
       const face = Math.atan2(s.ox, s.oz);
-      roofStand(rk, s, roofY);
+      roofStand(rk, s, walkY);
       roofPosts.push({ team: s.team, role: "sniper", x: s.x - s.oz * 0.6, y: roofY, z: s.z + s.ox * 0.6, face: face });
       roofPosts.push({ team: s.team, role: "spotter", x: s.x + s.oz * 0.8, y: roofY, z: s.z - s.ox * 0.8, face: face });
     }

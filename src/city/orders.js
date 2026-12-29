@@ -13,8 +13,9 @@
    person I want attacked"). Look at anyone (or tap him) while you have
    people and his own verbs carry the orders about him:
 
-     Detain     (I J K L) law hands only (agents, police, soldiers): two of
-                them take him in (city/custody.js)
+     Shoot      the nearest armed guard takes a single shot
+     Detain     two agents, police, soldiers or hired guards
+                take him in (city/custody.js)
      Kill       everyone with you draws and opens fire on him, until he is
                 down or you call it off
      Back off   whoever of yours is on him lets him be
@@ -77,6 +78,7 @@
   // who takes orders from you: the people you pay, lead or are protected by
   function worksForYou(p) {
     if (!p || p.dead || p.player || p.vendor) return false;
+    if (p._compoundCrew && p._ccRole === "guard") return !!CBZ.compoundCrew?.hiredGuard?.(p);
     // THE PRESIDENT'S OWN GUNS: his detail, the Mansion's gate and roof and
     // wall walk, the motorcade's agents, the curfew's uniforms. One answer,
     // presidency.js's (it used to be his detail alone, so the officers at his
@@ -168,6 +170,9 @@
       // left the world): nothing is left to order
       if (a._protUnit === "mansion" && CBZ.cityPeds && CBZ.cityPeds.indexOf(a) < 0) { clear(a); return; }
       o.t += dt || 0;
+      if (o.singleShot && (o.fired || o.t > 15)) { clear(a); return; }
+      if (o.force && ((o.hired && !privateGuard(a)) ||
+          (o.target?.netKind === "player" && !remoteTarget(o.target)))) { clear(a); return; }
       if (a._protUnit && CBZ.cityGuardOffPost?.(a)) return;
       // HOLD HERE: he keeps the spot you gave him (back to it if pushed off)
       if (o.security && !worksForYou(a)) { clear(a); return; }
@@ -422,6 +427,7 @@
     return false;
   }
   function mark(q, kind, t) {
+    if (q._compoundCrew && !CBZ.compoundCrew?.deploy?.(q)) return false;
     if (!q._order) q._orderWas = { companion: !!q.companion };
     q._order = { kind: kind, target: t, t: 0 };
     q.companion = false;
@@ -435,7 +441,7 @@
     return true;
   }
   function securityMan(a) {
-    return !!(a && (a._protUnit || a.kind === "security" || stateBody(a) || CBZ.presidency?.serves?.(a) === "security"));
+    return !!(a && (a._protUnit || a.kind === "security" || privateGuard(a) || stateBody(a) || CBZ.presidency?.serves?.(a) === "security"));
   }
   // A post on the guard's side of an entrance, offset from the doorway.
   // Resolve only when the player opens Order, never once per frame.
@@ -466,7 +472,7 @@
     const exec = function () {
       if (a._order) clear(a);
       const follows = verb === "come";
-      mark(a, follows ? "guard" : "hold", follows ? PA() : null);
+      if (!mark(a, follows ? "guard" : "hold", follows ? PA() : null)) return false;
       const o = a._order;
       o.security = true;
       if (!follows) {
@@ -510,12 +516,12 @@
     // an officer of the department carries it with his own body (police.js)
     if (streetCop(q)) return copExec(q, o, t);
     switch (o) {
-      case "kill": if (!t || t.dead) return false; drawFor(q, t); engage(q, t, "attack"); return true;
+      case "kill": if (!t || t.dead) return false; drawFor(q, t); return engage(q, t, "attack");
       case "take":
         // hands, not a gun: the piece goes on his belt until it is over
         if (!t || t.dead) return false;
         if (CBZ.cityBrain && CBZ.cityBrain.holster) { try { CBZ.cityBrain.holster(q); } catch (e) {} }
-        engage(q, t, "take"); return true;
+        return engage(q, t, "take");
       case "detain": case "escort": return t ? mark(q, o, t) : false;
       case "back": if (q._cbzJob) { q._cbzJob = null; q._sicOn = null; q._boardRun = false; } clear(q); drawFor(q, null); return true;
       case "hold": return holdHere(q);
@@ -597,6 +603,7 @@
     // an officer of the department takes his badge off the job: he walks off
     // duty, back to the precinct (police.js's own stand-down walk)
     if (streetCop(q)) { q._turned = true; q.giveUp = true; q.curTarget = null; q.npcTarget = null; drawFor(q, null); return true; }
+    if (q._compoundCrew) CBZ.compoundCrew?.detachGuard?.(q);
     if (q._protUnit) offDetail(q);
     if (CBZ.cityDismiss) { try { CBZ.cityDismiss(q, { nod: how === "fight" ? 0 : 1.1 }); } catch (e) {} }
     else { clear(q); q.companion = false; q.recruited = false; }
@@ -639,7 +646,7 @@
       }
       return stateMan(q) && presSeat() ? instLoyalty(q) : relStanding(q);
     },
-    law: function (q) { return stateMan(q); },
+    law: function (q) { return stateMan(q) || privateGuard(q); },
     kin: function (q, t) { return brother(q, t) || (!!t && !!q.gang && t.gang === q.gang); },
     notable: function (t) { return !!(t && (t._presOfficer || t._presStaff || t.organization === "state" || t._foreignLeader)); },
     lead: function (q) { return q._protRole === "shift-leader" ? 1 : q.rank === "lt" ? 0.8 : 0; },
@@ -705,7 +712,49 @@
       } catch (e) {}
     }
   }
-  function able(q) { return !!q && !q.inCar && !q._cbzSeat && !q._cbzArc && q._protRole !== "counter-sniper"; }
+  function able(q) {
+    return !!q && !q.dead && !q._gone && !q._turned && !q.restraint && !(q.ko > 0) &&
+      (!q._compoundCrew || CBZ.compoundCrew?.canDeploy?.(q)) &&
+      !q.inCar && !q._cbzSeat && !q._cbzArc && q._protRole !== "counter-sniper";
+  }
+  function privateGuard(q) {
+    if (q?._compoundCrew) return !!CBZ.compoundCrew?.hiredGuard?.(q);
+    if (!q?._protUnit || q._turned) return false;
+    const unit = CBZ.protection?.get?.(q._protUnit);
+    return unit?.principal?.kind === "player" && unit.fundingSource === "wallet" &&
+      (!unit.memberPedRefs || unit.memberPedRefs.includes(q));
+  }
+  function hasSecurity() {
+    return !CBZ.net?.noSim?.() && (!!presSeat() || force().some(q => privateGuard(q) && able(q)));
+  }
+  function remoteTarget(t) {
+    return t?.netKind === "player" && t.netId != null && t.isPlayer && !!t.netHurt &&
+      !t.dead && !t.loading && !t.driving && !!t.group && !!t.pos &&
+      CBZ.net?.isHost?.() && CBZ.net.players.has(t.netId) && CBZ.netRemoteActor?.(t.netId) === t;
+  }
+  // Street cops serve a warrant through police.js. Use the detail's own
+  // hands for an officer, battle unit or remote player. Share this gate
+  // between menu construction and dispatch.
+  function available(q, t, mode, security) {
+    if (q === t || !able(q) || q._custodyJob) return false;
+    if (streetCop(q) && (mode === "shoot" || t.kind === "cop" || t.armyUnit || t.isPlayer)) return false;
+    if (security && !(privateGuard(q) || (presSeat() && stateMan(q)))) return false;
+    if (mode === "shoot") return security && !!(q.armed || q._holster) && !CBZ.weaponById?.(q.weapon || q._holster?.weapon)?.melee;
+    if (mode === "detain") return stateMan(q) || privateGuard(q);
+    return true;
+  }
+  function canTarget(t, verb) {
+    if (!t || !t.pos || t === PA() || t === CBZ.player || t.dead || t._gone || t._iBout || t.kind === "dog" ||
+        CBZ.net?.noSim?.() || (verb !== "detain" && verb !== "shoot" && verb !== "kill")) return false;
+    const f = force(), security = hasSecurity();
+    if ((t.isPlayer || t.player || t.netKind === "player") && (!security || !remoteTarget(t))) return false;
+    if (t.armyUnit && (!security || t.inVeh || t.vehicle || t.force?.gone || !CBZ.army?.shot || verb === "detain")) return false;
+    if (!security && (worksForYou(t) || f.includes(t)) && !defiant(t)) return false;
+    if (verb === "detain" && (t.restraint || t._custodyExit || (!security && (t.vendor || t.kind === "cop")) ||
+        CBZ.custody?.jobOf?.(t) || (t.isPlayer && !CBZ.netDetailCuff))) return false;
+    if (PF.target === t && PF.mode === verb && PF.askT == null) return false;
+    return f.some(q => available(q, t, verb, security));
+  }
   function faceYou(q, holster) {
     if (!q || q.dead || q.kind === "dog") return;
     const P = PA();
@@ -726,7 +775,13 @@
     let verb = (o && o.verb) || "kill";
     if (verb === "attack") verb = "kill";
     const t = o && o.target;
-    if (!t || t.dead || t.player || t.isPlayer) return { ok: false, why: "" };
+    if (!t || t.dead || t === PA() || t === CBZ.player || CBZ.net?.noSim?.()) return { ok: false, why: "" };
+    if (t.isPlayer || t.player || t.netKind === "player" || t.armyUnit || verb === "shoot") {
+      PF.cache = null;
+      const p = CBZ.player?.pos;
+      if (!canTarget(t, verb) || !p || !(hyp(p.x, p.z, t.pos.x, t.pos.z) <= (CBZ.interactions?.REACH || 3) + 0.3) ||
+          Math.abs((p.y || 0) - (t.pos.y || 0)) > 2.5) return { ok: false, why: "" };
+    }
     if (verb === "tail") return tailOrder(t);
     return takeDown(t, verb);
   }
@@ -752,14 +807,15 @@
   // (a companion is not sent through the follower "sic" run, whose job ends
   // on its own and would leave the order with nobody on it)
   function engage(q, t, kind) {
-    if (q.kind === "dog") { give(q, "attack", t, true); return; }
-    mark(q, kind || "attack", t);
+    if (q.kind === "dog") { give(q, "attack", t, true); return true; }
+    if (!mark(q, kind || "attack", t)) return false;
     if (CBZ.cityBrain && CBZ.cityBrain.exec && CBZ.cityBrain.exec.verb) CBZ.cityBrain.exec.verb("attack", q, t);
     else { q.rage = t; q.state = "fight"; }
     // a man sent to shoot is not afraid of the man he is sent at, and has
     // rounds (the detail's own engage does the same: city/protection.js)
     q.fear = 0; q.surrender = false;
     if (kind !== "take" && q.armed && q.ammo != null && q.ammo < 8) q.ammo = 60;
+    return true;
   }
   // A MAN WHO SAID NO, sent at by the rest: he is off the detail / the post
   // before they go for him (protection.js would walk him back into the
@@ -779,6 +835,7 @@
   function cutLoose(q) {
     if (!q || q.dead) return;
     if (q._order) clear(q);
+    if (q._compoundCrew) CBZ.compoundCrew?.detachGuard?.(q);
     offDetail(q);
     // the Mansion's post loop walks a posted body unless he is under an order:
     // this one is held by nobody's order and walked by no post again
@@ -799,15 +856,18 @@
     if (pres == null) pres = !!presSeat();
     if (!t || t.dead || t.player) return { ok: false, why: "" };
     if ((mode === "escort") && !pres) return { ok: false, why: "" };
-    if (PF.target && PF.target !== t) standDown(true);
+    if (PF.target && (PF.target !== t || PF.mode !== mode)) standDown(true);
     // you were asked, and this is the answer: it is done, or he is taken
     const asked = PF.target === t && PF.askT != null;
     if (asked && mode === "detain") standDown(true);
     // the men already on him stay on him; the order goes to the rest
     const already = PF.target === t ? PF.crew.filter(function (q) { return q && !q.dead && q._order && q._order.force; }) : [];
     let all = force().filter(function (q) { return q !== t && already.indexOf(q) < 0; });
-    // detain and escort are law hands (the state's), never your crew's or a dog's
-    if (mode === "detain" || mode === "escort") all = all.filter(stateMan);
+    if (mode === "kill" || mode === "shoot" || mode === "detain") {
+      const security = hasSecurity();
+      all = all.filter(q => available(q, t, mode, security));
+    }
+    if (mode === "escort") all = all.filter(stateMan);
     // walking a man off is the detail's and the posts' (a street officer's
     // body is police.js's, and it has no escort in it)
     if (mode === "escort") all = all.filter(function (q) { return !streetCop(q); });
@@ -825,10 +885,10 @@
     // (sent, never moved: the man stood there with his hands up and nobody
     // came). The keys only show while there is one (wire: markable).
     all = all.filter(able);
-    // a detention or an escort takes the two nearest pairs of hands
+    // Two hands for custody and escort, one shooter for a single shot.
     let pool = all;
-    if (mode === "detain" || mode === "escort") {
-      pool = all.slice().sort(function (a, b) { return hyp(a.pos.x, a.pos.z, t.pos.x, t.pos.z) - hyp(b.pos.x, b.pos.z, t.pos.x, t.pos.z); }).slice(0, Math.max(0, 2 - already.length));
+    if (mode === "detain" || mode === "escort" || mode === "shoot") {
+      pool = all.slice().sort(function (a, b) { return hyp(a.pos.x, a.pos.z, t.pos.x, t.pos.z) - hyp(b.pos.x, b.pos.z, t.pos.x, t.pos.z); }).slice(0, Math.max(0, (mode === "shoot" ? 1 : 2) - already.length));
     }
     // a dog does as it is told; the men decide (systems/command.js)
     const crew = already.slice(), no = [];
@@ -839,7 +899,7 @@
       const C = CBZ.command;
       if (C && C.issue) {
         // an escort is a detention's hands without the cuffs
-        const r = C.issue(PA(), men, mode === "escort" ? "detain" : mode, t, {
+        const r = C.issue(PA(), men, mode === "escort" ? "detain" : mode === "shoot" ? "kill" : mode, t, {
           game: "city", exec: mode === "escort" ? function (q) { return mark(q, "escort", t); } : null,
         });
         for (let i = 0; i < r.obey.length; i++) crew.push(r.obey[i]);
@@ -850,7 +910,7 @@
         // goes back on his belt (his word is over his head: command.js)
         for (let i = 0; i < r.refuse.length; i++) faceYou(r.refuse[i], true);
         for (let i = 0; i < r.hesitate.length; i++) faceYou(r.hesitate[i], false);
-      } else for (let i = 0; i < men.length; i++) if (cityExec(men[i], mode, t)) crew.push(men[i]);
+      } else for (let i = 0; i < men.length; i++) if (cityExec(men[i], mode === "shoot" ? "kill" : mode, t)) crew.push(men[i]);
     }
     // A MAN WHO SAID NO GOES HOME WITH IT. Whether he tells it is what he thinks
     // of you: one who trusts the seat keeps it to himself
@@ -868,25 +928,30 @@
     // the witnesses who saw it), never at the word
     if (pres && mode !== "detain" && crew.length > already.length) polAct(mode === "escort" ? "escort" : "take-down", t, crew[0]);
     PF.sure = asked && mode === "kill"; PF.askT = null; PF.asker = null;
-    if (pres && mode === "kill" && CBZ.known) CBZ.known.claim(t);          // (his death is this order's, not "persons unknown")
+    if (pres && (mode === "kill" || mode === "shoot") && CBZ.known) CBZ.known.claim(t);          // (his death is this order's, not "persons unknown")
     PF.target = t; PF.mode = mode; PF.crew = crew; PF.billed = false; PF.by = pres ? "president" : "player";
-    for (let i = 0; i < crew.length; i++) if (crew[i]._order) crew[i]._order.force = true;
+    for (const q of crew) if (q._order) {
+      q._order.force = true;
+      if (privateGuard(q)) q._order.hired = true;
+      if (mode === "shoot") q._order.singleShot = true;
+    }
+    PF.cache = null;
     // the department's officers take him in through their own case (copExec);
     // custody's pipeline is for everyone else's hands
     const hands = crew.filter(function (q) { return !streetCop(q); });
-    if (mode === "detain" && hands.length && !(CBZ.custody && CBZ.custody.jobOf && CBZ.custody.jobOf(t))) {
+    if (mode === "detain" && hands.length && !t.isPlayer && !(CBZ.custody && CBZ.custody.jobOf && CBZ.custody.jobOf(t))) {
       // THE ONE ARREST PIPELINE (city/custody.js). The agents keep their
       // force order (protection.js leaves them be) until custody hands them back.
       const CU = CBZ.custody;
       const j = CU && CU.take ? CU.take(t, {
-        by: hands.some(policeman) && !pres ? "police" : "ss", verb: "detain", officers: hands,
+        by: pres ? "ss" : hands.some(privateGuard) ? "security" : hands.some(policeman) ? "police" : "ss", verb: "detain", officers: hands,
         owner: pres ? "president" : "player", act: pres, actBy: pres ? "president" : "player",
         // HELD, NOT SHIPPED: he stays with you, cuffed, until you choose
         // Jail / Search / Execute / Release on him (city/custody.js)
         hold: true,
         actOpts: { ideology: (t && t.ideology) || null, institution: instKey(hands[0]) },
         onCuffed: function () {
-          if (CBZ.presidency && CBZ.presidency.emit) { try { CBZ.presidency.emit("guards-detain", { name: t.name || null }); } catch (e) {} }
+          if (pres && CBZ.presidency && CBZ.presidency.emit) { try { CBZ.presidency.emit("guards-detain", { name: t.name || null }); } catch (e) {} }
         },
         onRelease: function (q) { if (q && q._order && q._order.force) clear(q); },
         onEnd: function (jb, why) { if (why === "escaped") gone(t, "detain", null); },
@@ -956,7 +1021,7 @@
     if (!UI || !UI.say || !UI.state) return tellYou(a, line, 4);
     if (UI.state().dialogue || !tellYou(a, line, 4)) return false;
     const q = ASK = { t: t, d: null }; let pr = null;
-    try { pr = UI.say(CBZ.cityPersonTitle && CBZ.cityPersonTitle(a) || a.name || "", "", [{ id: "yes", label: "Kill " + (f ? "her" : "him"), dir: "left" }, { id: "no", label: "Take alive", dir: "right" }], { cinematic: true, timeout: 10, actor: a }); q.d = UI.state().dialogue; } catch (e) { pr = null; }
+    try { pr = UI.say(CBZ.cityPersonTitle && CBZ.cityPersonTitle(a) || a.name || "", "", [{ id: "yes", label: "Kill " + (f ? "her" : "him"), dir: "left" }, { id: "no", label: f ? "Take her alive" : "Take him alive", dir: "right" }], { cinematic: true, timeout: 10, actor: a }); q.d = UI.state().dialogue; } catch (e) { pr = null; }
     if (pr && pr.then) pr.then(function (pick) {
       if (ASK !== q) return; ASK = null;
       if (PF.target !== t || PF.askT == null || t.dead) return;
@@ -1016,6 +1081,7 @@
     // the car takes him (custody.cancel refuses a cuffed man)
     if (PF.mode === "detain" && t && CBZ.custody && CBZ.custody.cancel) { try { CBZ.custody.cancel(t); } catch (e) {} }
     const wasPres = PF.by === "president";
+    PF.cache = null;
     if (t && !t.dead && CBZ.known) CBZ.known.unclaim(t);
     PF.target = null; PF.mode = null; PF.crew = []; PF.by = null; PF.askT = null; PF.asker = null; PF.sure = false;
     for (let i = 0; i < crew.length; i++) {
@@ -1052,12 +1118,33 @@
       if (hyp(p.pos.x, p.pos.z, P.pos.x, P.pos.z) > 80) continue;
       backOff(p);
     }
-    if (wasPres && CBZ.protection && CBZ.protection.standDown) { try { CBZ.protection.standDown("president"); } catch (e) {} }
+    if (wasPres) CBZ.protection?.standDown?.("president");
+    if (crew.some(q => q?._protUnit && privateGuard(q))) CBZ.protection?.standDown?.("player");
     return crew.length;
   }
   // a detention is city/custody.js's from the order on: it walks the agents,
   // and hands each back (onRelease -> clear) when the man is in the car
   function detainStep(a, o, t, dt) {
+    // Guest avatars aren't local peds. Require sustained physical contact
+    // on the host before the victim's client can accept an arrest.
+    if (t.isPlayer) {
+      const M = CBZ.manhunt;
+      const seen = M ? M.drive(M.open(t, { verb: "detain" }), a, dt) : "sees";
+      if (seen !== "sees") {
+        o.contact = 0;
+        if (seen === "lost") lostMan(a, t);
+        return;
+      }
+      follow(a, t, 1.25, dt);
+      const p = a.pos, b = t.pos;
+      if (!able(a) || Math.hypot(p.x - b.x, (p.y || 0) - (b.y || 0), p.z - b.z) > 1.7 ||
+          CBZ.clearLineOfFire?.(p.x, (p.y || 0) + 1.2, p.z, b.x, (b.y || 0) + 1.2, b.z) === false) {
+        o.contact = 0; return;
+      }
+      o.contact = (o.contact || 0) + Math.min(dt || 0, 0.1);
+      if (o.contact >= 0.65 && CBZ.netDetailCuff?.(a, t)) standDown(true);
+      return;
+    }
     const j = CBZ.custody && CBZ.custody.jobOf ? CBZ.custody.jobOf(t) : null;
     if (!j || a._custodyJob !== j.id) clear(a);
   }
@@ -1166,8 +1253,8 @@
     const I = CBZ.interactions;
     if (!I || !I.register) return false;
     const on = function (p) { return worksForYou(p); };
-    // a man your people can be sent at: not you, not one of yours, unless
-    // he is one of yours who said no to you (the rest decide about him)
+    // Other crew jobs still exclude your own people unless
+    // someone refused an order. Security orders use canTarget instead.
     const markable = function (t) {
       if (!t || t.dead || t.player || t.isPlayer || t.kind === "dog") return false;
       const f = force();
@@ -1199,12 +1286,11 @@
     // anybody of yours on him right now (an order, or a fight that is his)
     const onHim = function (t) {
       if (!t) return false;
-      if (PF.target === t && !(PF.mode === "detain" && CBZ.custody && CBZ.custody.cuffed(t))) return true;
+      if (PF.target === t && !(PF.mode === "detain" && CBZ.custody?.cuffed?.(t))) return true;
       const f = force();
       for (let i = 0; i < f.length; i++) if (f[i].rage === t || (f[i]._cmdOrder && f[i]._cmdOrder.target === t)) return true;
       return false;
     };
-    const busyOn = function (t) { return PF.target === t && PF.mode === "kill" && PF.askT == null; };       // (you were asked: the word is yours again)
     function targetOrder(verb, label, prio, eligible) {
       I.register("ped", { id: "order-" + verb, prio, harm: true, campaignSafe: true, forceYes: true, anyone: true, koOk: true,
         label, canShow: eligible,
@@ -1217,8 +1303,9 @@
           if (eligible(t)) order({ by: by(), verb, target: t });
         } });
     }
-    targetOrder("detain", "Detain", 69, (t) => markable(t) && lawHands(t) && !t.restraint && !t.vendor && t.kind !== "cop" && !(CBZ.custody && CBZ.custody.jobOf(t)));
-    targetOrder("kill", "Kill", 68, (t) => markable(t) && !busyOn(t));
+    targetOrder("shoot", "Shoot", 70, (t) => canTarget(t, "shoot"));
+    targetOrder("detain", "Detain", 69, (t) => canTarget(t, "detain"));
+    targetOrder("kill", "Kill", 68, (t) => canTarget(t, "kill"));
     // BEAT HIM: fists, until he is down. Your own crew's work only.
     I.register("ped", { id: "order-beat", prio: 66, harm: true, campaignSafe: true, forceYes: true, anyone: true,
       canShow: function (t) { return markable(t) && !isKo(t) && crewHands(t) && !t.restraint && !(PF.target === t && PF.mode === "take"); }, label: function (t) { const w = t && (t.gender === "f" || t.female) ? "Beat her" : "Beat him"; return CBZ.cityVerbWord && CBZ.cityVerbWord.keep ? CBZ.cityVerbWord.keep(w) : w; },
@@ -1448,7 +1535,7 @@
     force: function () { return force().slice(); },
     // another system's men answer to you (captain.js's crew, piracy.js's)
     claim: function (fn) { if (typeof fn === "function" && CLAIMS.indexOf(fn) < 0) CLAIMS.push(fn); PF.cache = null; return fn; },
-    commandsPolice: commandsPolice,
+    commandsPolice: commandsPolice, hasSecurity: hasSecurity, privateGuard: privateGuard, canTarget: canTarget,
     forceOrder: function () { return PF.target ? { target: PF.target, mode: PF.mode, by: PF.by, crew: PF.crew.slice(), billed: PF.billed } : null; },
     list: function () { const out = []; LIVE.forEach(function (a) { out.push({ name: a.name || null, kind: a._order && a._order.kind }); }); return out; },
   };

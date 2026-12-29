@@ -447,6 +447,7 @@
   // gunpoint=true → ONLY needsGunDrawn options (the demands replace street verbs)
   function passes(o, t, ctx, gunpoint, d, cand) {
     if (ctx.cuffed && !o.cuffOk) return false;
+    if (o.needsPockets && CBZ.cityPocketsBlocked?.(t)) return false;
     if (!campaignAllows(o, t, cand)) return false;
     if (gunpoint !== !!o.needsGunDrawn) return false;
     if (o.needsGunDrawn && !ctx.gunDrawn) return false;
@@ -592,7 +593,7 @@
   const posOf = (t) => t && (t.pos || (t.x != null ? t : null));
   function then(t, set, o) {
     o = o || {}; const L = (typeof set === "function" ? set(t) : set || []).filter(Boolean); if (!t || !L.length) { STEP = null; dirty = true; return false; }
-    if (L.length > 3) console.warn("[one word leads to the next] " + L.length + " words at once: " + L.map((v) => typeof v.label === "function" ? "?" : v.label).join(", "));
+    if (L.length > (o.security ? 4 : 3)) console.warn("[one word leads to the next] " + L.length + " words at once: " + L.map((v) => typeof v.label === "function" ? "?" : v.label).join(", "));
     const S = STEP = { t: t, o: o, until: nowS() + (o.secs || 20), was: !!t.dead, opts: null };
     S.opts = L.map((v, i) => ({ fromStep: true, id: v.id || "next-" + i, label: v.label, bad: !!v.bad, harm: !!v.harm, say: v.say, slot: "ef"[i] || "", thumb: true, forceYes: true, campaignSafe: true, prio: 900 - i, canShow: v.canShow, next: v.next, head: !!v.head, nextName: v.nextName || o.name, nextArmed: v.nextArmed || o.armed,
       onSelect: function (q, ctx) { if (STEP === S) STEP = null; if (v.fn) v.fn(q, ctx); } }));
@@ -600,7 +601,8 @@
   }
   function stepLives() {
     const S = STEP; if (!S) return null; const p = posOf(S.t), P = CBZ.player && CBZ.player.pos;
-    if (nowS() > S.until || !P || (S.t.dead && !S.was) || p && Math.hypot(p.x - P.x, (p.z || 0) - P.z) > (S.o.reach || (S.o.person ? REACH + 0.3 : 4.5)) || (!S.o.armed && CBZ.cityHasGun && CBZ.cityHasGun())) { STEP = null; dirty = true; return null; }
+    const gone = S.t.netKind === "player" && (!CBZ.net?.active || S.t.driving || S.t.loading || CBZ.netRemoteActor?.(S.t.netId) !== S.t);
+    if (gone || nowS() > S.until || !P || (S.t.dead && !S.was) || p && Math.hypot(p.x - P.x, (p.z || 0) - P.z) > (S.o.reach || (S.o.person ? REACH + 0.3 : 4.5)) || (!S.o.armed && CBZ.cityHasGun && CBZ.cityHasGun())) { STEP = null; dirty = true; return null; }
     return S;
   }
   const same = (a, b) => a === b || !!a && !!b && a.id != null && a.id === b.id && !a.pos && !b.pos;
@@ -613,7 +615,7 @@
   }
   function stepWords(seat) {
     const S = stepLives(); if (!S || !!S.o.seat !== !!seat) return null; const L = stepFor(S.t); if (!L) return null; const ctx = buildCtx();
-    return { name: stepHeading(S), set: L.map((o) => ({ id: o.id, label: sayHTML(String(labelOf(o, S.t, ctx) || "")), fn: function () { fireOn({ t: S.t, layers: [], d: 0 }, o); } })) };
+    return { name: stepHeading(S), security: S.o.security, set: L.map((o) => ({ id: o.id, label: sayHTML(String(labelOf(o, S.t, ctx) || "")), fn: function () { fireOn({ t: S.t, layers: [], d: 0 }, o); } })) };
   }
   function gatedPool(cand, ctx) {
     const t = cand.t, gp = !!cand.gunpoint;
@@ -639,6 +641,12 @@
     // never awake social/talk/bribe/threaten prompts or per-entity `_iopts`.
     const ko = !!(t && cand.layers && cand.layers.indexOf("ped") >= 0 && CBZ.cityIsKnockedOut && CBZ.cityIsKnockedOut(t));
     for (const ln of cand.layers) {
+      // Remote players and battle units have their own authority and
+      // equipment. Share only the four orders that act on these bodies.
+      if (ln === "ped:security") {
+        for (const o of layers.ped || []) if (/^order-(shoot|detain|kill|call-off)$/.test(o.id) && (!ko || o.koOk)) pool.push(o);
+        continue;
+      }
       const a = layers[ln];
       if (!a) continue;
       if (bout) continue;
@@ -661,7 +669,7 @@
   /* WHAT ONE SAYS TO A PERSON IS IN ORDER: three words at the most, the others behind the one that leads to them
      (city/peoplewords.js). _raw: all of it, for whoever looks an option up by its id (city/dialogue.js). */
   function inOrder(cand, L) {
-    const W = CBZ.peopleWords, ls = cand.layers; if (!W || !ls) return L; const body = ls.indexOf("ped") >= 0 || ls.indexOf("pedheld") >= 0 || ls.indexOf("corpse") >= 0;
+    const W = CBZ.peopleWords, ls = cand.layers; if (!W || !ls) return L; const body = ls.indexOf("ped") >= 0 || ls.includes("ped:security") || ls.indexOf("pedheld") >= 0 || ls.indexOf("corpse") >= 0;
     const t = cand.t, gp = !!cand.gunpoint, c = { t: t, kind: cand.kind, layers: ls.slice(), d: cand.d, gunpoint: gp, zone: cand.zone, src: cand.src };      // (his own: the scan's are used again)
     const out = W[body ? "fold" : "things"](c, L, { alive: (o) => passes(o, t, buildCtx(), gp, 0, c), fire: (o) => fireOn(c, o), label: (o) => String(labelOf(o, t, buildCtx()) || "") });
     out._raw = L; return out;
@@ -825,6 +833,7 @@
     // Re-check ownership at dispatch too. This closes the sub-100ms window in
     // which a row resolved before a campaign/state change could otherwise fire
     // from the cached panel or a held key.
+    if (opt.needsPockets && CBZ.cityPocketsBlocked?.(cand.t)) { dirty = true; return false; }
     if (!campaignAllows(opt, cand.t, cand)) { dirty = true; return false; }
     const t = cand.t, verb = labelOf(opt, t, ctx);
     const standing = standingGates(opt, t) ? interactionStanding(t) : null;
@@ -842,7 +851,7 @@
     if (!opt.head) rememberChoice(t, verb, true);              // (a word that only leads to another is no deed)
     const person = !!opt.next && (isPedCand(cand) || !!(STEP && STEP.t === t && STEP.o.person));
     if (opt.onSelect) opt.onSelect(t, ctx);
-    if (opt.next) then(t, opt.next(t, ctx), { person, name: named && named.t === t && named.name || opt.nextName || (cand.kind ? cardName(cand) : ""), armed: opt.nextArmed });
+    if (opt.next) then(t, opt.next(t, ctx), { person, security: opt.id === "to-security", name: named && named.t === t && named.name || opt.nextName || (cand.kind ? cardName(cand) : ""), armed: opt.nextArmed });
     dirty = true;              // verbs change state → re-resolve next pass
     return true;
   }
@@ -1104,8 +1113,8 @@
       quietPanel(pick.kind);
       return;
     }
-    // (three at the most, as on a phone: the likeliest. Whoever has more to offer has them after a word: `next`)
-    if (shown.length > 3) shown = shown.slice(0, 3);
+    const limit = rowLimit(pick);
+    if (shown.length > limit) shown = shown.slice(0, limit);
     shownRows = shown;
 
     // whoever the panel is offering interactions on turns to LOOK at you
@@ -1356,14 +1365,17 @@
      and its three words, whoever asks: the keys' card, the column by the thumb, a tap. Whether it stands there of itself (he
      walks up) or because he was tapped changes nothing on it.
      listOf(cand) -> [{ opt, label, bad, key }]      cardOf(cand) -> { cand, t, name, set: [{ id, label, fn }] } or null */
+  // Only a full Security page can use the fourth option key.
+  function rowLimit(cand) { return STEP && STEP.o.security && STEP.t === cand.t ? 4 : 3; }
   function listOf(cand) {
     if (!cand) return []; const ctx = buildCtx(), r0 = resolveRows(cand, ctx), rows = r0 ? finishRows(cand, r0, ctx) : null; if (!rows) return [];
-    return rows.filter((r) => r.opt && !r.alias && !r.opt.silent).slice(0, 3).map((r) => ({ opt: r.opt, label: r.proposal || r.label, bad: !!r.bad, key: r.hold ? "hold " + r.key : r.key }));
+    return rows.filter((r) => r.opt && !r.alias && !r.opt.silent).slice(0, rowLimit(cand)).map((r) => ({ opt: r.opt, label: r.proposal || r.label, bad: !!r.bad, key: r.hold ? "hold " + r.key : r.key }));
   }
   // This is a form of address, never the actor's identity. Keep the full
   // name for contacts, dialogue, saves and the moment a post changes hands.
   function personHeading(p) {
     let name = String(p.name || p.data && p.data.name || "").trim();
+    if (p.netKind === "player") return name;
     if (p._congress) name = name.replace(/^(?:(?:Republican|Democratic) Leader|Senator|Representative)\s+/i, "");
     const state = p._stateStaff || p._presStaff || p._presOfficer || p._presOffice || p._protOff, plain = p._cover && (!CBZ.citySeesThrough || !CBZ.citySeesThrough(p)) || CBZ.cityPlainclothes && CBZ.cityPlainclothes(p);
     // (in uniform, on his feet or not: "Officer Walsh", city/roles.js)
@@ -1743,7 +1755,7 @@
     // at the booking desk his hands are tied, and he can still say how it is paid
     if (g.state === "playing" && P && !P.dead && CBZ.cityBailWords) { let W = null; try { W = CBZ.cityBailWords(); } catch (e) { W = null; } if (W) { H.dock.show(W.set, { name: W.name }); handDock = true; return; } }
     // (what follows from the word he has just said comes before everything else)
-    if (STEP && g.state === "playing" && P && !P.dead && !CBZ.cityMenuOpen) { const W = stepWords(!!P.driving); if (W) { H.dock.show(W.set, { name: W.name, seat: !!P.driving }); handDock = true; return; } }
+    if (STEP && g.state === "playing" && P && !P.dead && !CBZ.cityMenuOpen) { const W = stepWords(!!P.driving); if (W) { H.dock.show(W.set, { name: W.name, seat: !!P.driving, security: W.security }); handDock = true; return; } }
     if (g.state === "playing" && P && !P.dead && P.driving) { const C = chosen(), W = C && cardOf(C); if (W) { H.dock.show(W.set, { name: W.name, seat: true }); handDock = true; return; } }
     // IN A SEAT the hands have nothing to offer, but whoever rides may still be asked something, or have something to say to
     // whoever drives: a function that says so itself (fn.seated) has its words over the way out

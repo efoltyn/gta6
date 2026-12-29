@@ -355,10 +355,11 @@
   function hasCard(p) { return !!(CBZ.cityKeys && CBZ.cityKeys.pedKeys && CBZ.cityKeys.pedKeys(p).length); }
   function subdued(p) { return !!(p.ko > 0 || (CBZ.cityIsKnockedOut && CBZ.cityIsKnockedOut(p)) || p.surrender || p.restraint || p.hostage || p.state === "surrender" || (p._phys && p._phys.down > 0)); }
   function takeCard(p) {
+    if (CBZ.cityPocketsBlocked?.(p)) return;
     const P = pa();
     const down = subdued(p);
     const done = function () {
-      if (p.dead && !down) return;
+      if (p.dead && !down || CBZ.cityPocketsBlocked?.(p)) return;
       const ok = down || Math.random() < 0.4;
       if (ok) CBZ.cityKeys.lift(p, down ? "gunpoint" : "pickpocket");
       if (down) return;
@@ -375,7 +376,7 @@
     if (!S) done();
   }
   I.register("ped:civ", {
-    id: "guard-card", prio: 28, bad: true, anyone: true, campaignSafe: true, koOk: true,
+    id: "guard-card", needsPockets: true, prio: 28, bad: true, anyone: true, campaignSafe: true, koOk: true,
     canShow: function (p, ctx) { return !(ctx && ctx.driving) && !p.dead && roleOf(p) === "security" && hasCard(p); },
     label: CBZ.cityVerbWord && CBZ.cityVerbWord.keep ? CBZ.cityVerbWord.keep("Take card") : "Take card",
     onSelect: function (p) { takeCard(p); },

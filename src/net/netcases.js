@@ -143,6 +143,22 @@
     if(!fromHost(m)||p.dead||p.driving||!g.wanted||g.busted||!(Math.hypot(p.pos.x-m.x,p.pos.z-m.z)<3))return;
     C.cityBust?.({arc:false});state();
   });
+  // A direct security order is distinct from a street warrant. The host
+  // verifies an actual guard's contact. The guest checks sender and range.
+  C.netDetailCuff=(guard,r)=>{
+    const o=guard?._order,p=guard?.pos,b=r?.pos;
+    if(!p||!b||!target(r.netId)||actor(r.netId)!==r||r.dead||r.loading||r.driving||
+       guard.dead||guard.restraint||guard.ko>0||!o?.force||o.kind!=="detain"||o.target!==r||
+       !(o.contact>=0.65)||!(Math.hypot(p.x-b.x,(p.y||0)-(b.y||0),p.z-b.z)<=1.7))return false;
+    send(r.netId,"detailCuff",{x:p.x,y:p.y||0,z:p.z});
+    return true;
+  };
+  net.onEv("detailCuff",m=>{
+    const p=C.player;
+    if(!fromHost(m)||m.to!==net.id||g.state!=="playing"||p.dead||p.driving||g.busted||
+       !(Math.hypot(p.pos.x-m.x,(p.pos.y||0)-m.y,p.pos.z-m.z)<3))return;
+    C.cityBust?.({arc:false});state();
+  });
   C.onAlways?.(61.12,()=>{
     if(!net.active||g.mode!=="city")return;
     if(net.guest()){if(net.individualHeat)state();return;}

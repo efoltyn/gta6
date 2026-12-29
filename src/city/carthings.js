@@ -10,7 +10,7 @@
 
    THE BOOT   things lie in the box city/cartrunk.js opens, at their real size
               (CBZ.itemAssetPickup). Lift the lid, take them one by one: its own prompt.
-   THE GLOVE BOX   from a seat, standing still: open it, look, take.
+   THE GLOVE BOX   in cockpit view, tap the passenger-side flap while stopped.
    THE VAN    is a room (city/vehicle_hold.js): let its ramp down and walk in. A baker's
               has racks of bread, a plumber's his shelves and pipes; and in one van of
               seven lies what belongs to other people. He will not say what he misses.
@@ -165,7 +165,7 @@
   function flap(c) {
     const f = frame(c), I = f && f.userData && f.userData.cabinInfo, K = CBZ.carBench; if (!I || !K) return null; if (c._flap && c._flap.f === f) return c._flap; const s = -Math.sign(I.wheel.x || 1), x = s * Math.min(0.42, I.w * 0.24), y = I.dashTopY - 0.285, z = I.dashFaceZ - 0.004, G = new THREE.Group(), P = new THREE.Group(), B = new K.Bench(), H = new K.Bench(), up = [0, 1, 0], dk = K.dye(0x0a0a0b), gr = K.dye(0x1c1c1e);
     H.bar(K.dye(0x020202), V(-0.165, 0.075, -0.003), V(0.165, 0.075, -0.003), 0.004, 0.135, up); B.bar(gr, V(-0.175, 0.075, -0.010), V(0.175, 0.075, -0.010), 0.014, 0.150, up); B.bar(dk, V(-0.165, 0.075, -0.0005), V(0.165, 0.075, -0.0005), 0.004, 0.138, up); B.bar(K.dye(0x5c5f62), V(-0.03, 0.132, -0.019), V(0.03, 0.132, -0.019), 0.005, 0.014, up);
-    B.hang(P); H.hang(G); P.name = "glove_flap"; G.name = "glove_box"; G.add(P); G.position.set(x, y, z); G.visible = false; f.add(G); return (c._flap = { f: f, G: G, P: P, t: 0, want: 0, at: new THREE.Vector3(x, y + 0.08, z - 0.05) });
+    B.hang(P); H.hang(G); P.name = "glove_flap"; G.name = "glove_box"; G.add(P); G.position.set(x, y, z); G.visible = false; f.add(G); return (c._flap = { f: f, G: G, P: P, t: 0, want: 0 });
   }
   function swing(c, F, dt) {
     if (F.t === F.want) return; F.t = F.want > F.t ? Math.min(1, F.t + dt / 0.35) : Math.max(0, F.t - dt / 0.3); const e = F.t * F.t * (3 - 2 * F.t); F.P.rotation.x = -1.42 * e; F.G.visible = F.t > 0; const T = c._things; if (!T) return;
@@ -173,13 +173,43 @@
   }
   let inCar = null;
   CBZ.cityGloveBox = function () {
-    const c = inCar, T = c && of(c), F = c && flap(c); if (!T || !F) return false; if (!F.want) { F.want = 1; c._gloveSeen = true; sfx("door_open"); if (!left(T.v).length) note(T.v.length ? "Empty now." : pick(["The handbook, and nothing else.", "Old receipts.", "Empty."], roll((c._luck || 0.3) + 1, 5)), 2); return true; } return take(c, T.v);
+    const P = CBZ.player, c = P && P._vehicle;
+    if (!c || !P.driving || P.dead || g.state !== "playing" || !CBZ.economyMode?.() ||
+        Math.abs(P.speed || 0) > 1.2 || Math.abs(c.v || 0) > 1.2) return false;
+    const T = of(c), F = T && flap(c);
+    if (!F) return false;
+    inCar = c;
+    if (F.want && F.t < 1) return true;
+    if (F.want && !left(T.v).length) { F.want = 0; return true; }
+    if (F.want) return take(c, T.v);
+    F.want = 1;
+    sfx("door_open");
+    if (!left(T.v).length) note(T.v.length ? "Empty now." : pick(["The handbook, and nothing else.", "Old receipts.", "Empty."], roll((c._luck || 0.3) + 1, 5)), 2);
+    return true;
+  };
+  // Keep the actual compartment reachable without a standing HUD prompt.
+  CBZ.cityGloveBoxHit = function (ray) {
+    const c = CBZ.player?._vehicle, F = c?._flap;
+    if (!ray || !F || !F.G.visible || !CBZ.carFpActive?.()) return false;
+    F.G.updateWorldMatrix(true, true);
+    if (!ray.intersectObject(F.G, true).length) return false;
+    return CBZ.cityGloveBox();
   };
   CBZ.onUpdate(33.36, function (dt) {
     if (g.state === "playing" && CBZ.economyMode && CBZ.economyMode()) vansNear(dt);
-    const P = CBZ.player; if (readIn && !(P && P.driving && P._vehicle === readIn)) fold(); if (sheetT > 0) { sheetT -= dt; if (sheetT <= 0) sheetT = -1; } if (inCar && inCar._flap) { const c = inCar, far = !(P && P.driving && P._vehicle === c); if (far || Math.abs(P.speed || c.v || 0) > 4) c._flap.want = 0; swing(c, c._flap, dt); if (far && c._flap.t === 0) inCar = null; }
-    if (!P || P.dead || !P.driving || !P._vehicle || g.state !== "playing" || !CBZ.prisonPrompt || !(CBZ.economyMode && CBZ.economyMode())) return; const c = P._vehicle; if (Math.abs(P.speed || 0) > 1.2 || Math.abs(c.v || 0) > 1.2) return; const T = of(c); if (!T) return; const F = c._flap || (c._gloveSeen && !left(T.v).length ? null : flap(c)); if (!F) return;
-    if (F.want ? !left(T.v).length || F.t < 1 : c._gloveSeen && !left(T.v).length) return; inCar = c; F.f.updateWorldMatrix(true, false); vec.copy(F.at).applyMatrix4(F.f.matrixWorld); pin.x = vec.x; pin.y = vec.y; pin.z = vec.z; CBZ.prisonPrompt("car-glove", "@cityGloveBox", F.want ? "Take " + word(left(T.v)[0]) : "Glove box", { at: pin, d2: 2.2, key: "e", bind: true, city: true });
+    const P = CBZ.player;
+    if (readIn && !(P && P.driving && P._vehicle === readIn)) fold();
+    if (sheetT > 0) { sheetT -= dt; if (sheetT <= 0) sheetT = -1; }
+    const cockpit = P && P.driving && !P.dead && g.state === "playing" && CBZ.economyMode?.() && CBZ.carFpActive?.();
+    if (inCar?._flap) {
+      const c = inCar, far = !(P && P.driving && P._vehicle === c);
+      if (far || Math.abs(P.speed || c.v || 0) > 4) c._flap.want = 0;
+      swing(c, c._flap, dt);
+      if ((far || !cockpit) && !c._flap.t) { c._flap.G.visible = false; inCar = null; }
+    }
+    if (!cockpit || !P._vehicle || inCar && inCar !== P._vehicle) return;
+    const c = P._vehicle, F = c._flap || (of(c) && flap(c));
+    if (F) { F.G.visible = true; inCar = c; }
   });
 
   // ---- THE BOOT, through its own prompt (city/cartrunk.js verbFor, cityTrunkUse)

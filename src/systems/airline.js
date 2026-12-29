@@ -604,6 +604,7 @@ defs = [0, 1, 2, 3, 4, 5].map(function (i) { return { loop: i % 2 ? [A[1].id, A[
     // shoots airliners down is the player
     const byPlayer = !!s.shotBy;
     s.crashed = true;
+    if (s.playerAboard) CBZ.killReplay?.airImpact(rec, hit);
     if (s.playerAboard && CBZ.cityHurtPlayer) { try { CBZ.cityHurtPlayer(9999, hit.x, hit.z, "plane crash", false, null, false); } catch (e) {} }
     const cab = grp.userData && grp.userData.cabin && grp.userData.cabin.passengerCabin;
     if (cab && cab.state !== "destroyed") {

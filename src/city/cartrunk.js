@@ -672,11 +672,17 @@
     pinCar = car;
     CBZ.prisonPrompt("car-trunk", "@cityTrunkUse", verb, { at: _pin, d2: hit.d2 * 0.5, key: "e", bind: true, city: true });
   });
-  CBZ.cityTrunkUse = function (explicitCar) {
+  CBZ.cityTrunkUse = function (explicitCar, lidOnly) {
     const car = (explicitCar && explicitCar.group) ? explicitCar : pinCar;
     if (!car || !playerFree()) return false;
     const T = specOf(car); if (!T) return false;
     const st = car._trunk;
+    // Pressing the lid always operates the hinge. Existing Take out
+    // actions still reach the contents, even with an occupied trunk.
+    if (lidOnly === true && T.lid) {
+      if (!canUseCar(car, CBZ.player.pos.x, CBZ.player.pos.y, CBZ.player.pos.z)) return false;
+      return toggleLid(car, st, st ? !!st.want : lidOpen(car) > 0.5);
+    }
     const open = !T.lid || lidOpen(car) > 0.5;
     if (open && st && st.peds.length) {
       // the first one out is the one nearest the sill
@@ -701,13 +707,16 @@
     }
     if (open && CBZ.carThings && CBZ.carThings.boot(car).length) return CBZ.carThings.take(car);
     if (!T.lid) return false;
+    return toggleLid(car, st, open);
+  };
+  function toggleLid(car, st, open) {
     if (!(CBZ.moneyWork && CBZ.moneyWork.lid && CBZ.moneyWork.lid(CBZ.player, car, !open))) lid(car, !open);
     // lifting a lid on a man in front of people is the moment they see him
     if (!open && st && st.peds.length && CBZ.cityCrime && car.pos) {
       try { CBZ.cityCrime(40, { x: car.pos.x, z: car.pos.z, type: "kidnapping" }); } catch (e) {}
     }
     return true;
-  };
+  }
   CBZ.cityTrunkStow = function () {
     const car = pinCar;
     if (!car || !pinCarry || !CBZ.cityRestrain || !CBZ.cityRestrain.stowTrunk) return false;
@@ -737,7 +746,7 @@
     out: out,
     lift: lift,
     spill: spill,
-    use: function (car) { return CBZ.cityTrunkUse(car); },
+    use: function (car, lidOnly) { return CBZ.cityTrunkUse(car, lidOnly); },
     canUse: canUseCar,
     verbFor: verbFor,
     isRearHit: isRearHit,

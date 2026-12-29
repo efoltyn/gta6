@@ -411,8 +411,47 @@
       y: slot.tower ? slot.y : undefined,
     });
   }
+  // A uniform, a gang affiliation and a copied crew ID confer no authority.
+  // Require the actual body on a guard's payroll entry on land still owned.
+  function hiredGuard(ped) {
+    if (!ped || ped._ccRole !== "guard" || ped._turned || ped.dead || ped._gone ||
+        ped.culled || ped._dormant || !ped.group?.parent || noSim()) return false;
+    const rt = RT.get(ped._compoundCrew);
+    if (!rt || rt.bodies.get(ped._ccId) !== ped || plotsApi()?.byId?.(ped._compoundCrew) !== rt.plot) return false;
+    return !!rt.plot.data?.crew?.members?.some(e => e.id === ped._ccId && e.role === "guard" && e.origin === "hire");
+  }
+  function canDeploy(ped) {
+    return hiredGuard(ped) && !ped._ccWalk && !ped._ccSlot?.tower && !ped._post?.y &&
+      !ped._climb && !ped._custodyJob && !ped._custody && !ped.restraint && !ped.inCar &&
+      !ped._cbzSeat && !ped._cbzArc && !ped._cbzJob && !ped._seizing && !(ped.ko > 0) &&
+      (!ped._ccTask || ped._ccTask === "security");
+  }
+  function deploy(ped) {
+    if (!canDeploy(ped)) return false;
+    if (ped._post) CBZ.cityPostRelease?.(ped, "security");
+    ped._ccTask = "security";
+    ped._ccPatrol = false;
+    ped.guard = null;
+    return true;
+  }
+  // A guard the player turned on, or one who mutinied, must not resume
+  // payroll and pull back to the wall on the next compound update.
+  function detachGuard(ped) {
+    if (!hiredGuard(ped)) return false;
+    const rt = RT.get(ped._compoundCrew), members = rt.plot.data.crew.members;
+    members.splice(members.findIndex(e => e.id === ped._ccId), 1);
+    rt.bodies.delete(ped._ccId);
+    releaseBody(ped);
+    ped._compoundCrew = ped._ccId = ped._ccRole = null;
+    ped.gang = ped.faction = ped.homeGuard = null;
+    ped.recruited = false;
+    ped.kind = "civilian";
+    markDirty();
+    return true;
+  }
   function releaseBody(ped) {
     if (!ped) return;
+    if (ped._ccTask === "security" && ped._order) CBZ.cityOrders2?.clear(ped);
     if (CBZ.cityPostRelease) CBZ.cityPostRelease(ped, "compoundcrew");
     ped._ccWalk = null; ped._ccWork = null; ped._ccTask = null; ped._ccSlot = null;
   }
@@ -840,6 +879,15 @@
         continue;
       }
       if (ped.culled || !ped.group || !ped.group.parent) { rt.bodies.delete(e.id); continue; }   // the world reaped him
+      if (ped._ccTask === "security") {
+        // Orders/custody own movement, posture and the target, including
+        // remote players. Resume by the gate when their last claim ends.
+        if (ped._order || ped._custodyJob || ped._custody || ped.restraint ||
+            ped._cbzSeat || ped._cbzArc || ped.inCar || ped._climb || ped.ko > 0) continue;
+        ped._ccTask = null;
+        routeHome(plot, rt, ped, slotFor(plot, rt, e));
+        continue;
+      }
       // loyalty: never on you, never on each other; no heat of their own
       const r = ped.rage;
       if (r && (r === PA() || r.isPlayer || r._compoundCrew || r.faction === "player")) { ped.rage = null; if (ped.state === "fight") ped.state = "walk"; }
@@ -1392,6 +1440,7 @@
 
   CBZ.compoundCrew = {
     ROLES: ROLES,
+    hiredGuard, canDeploy, deploy, detachGuard,
     hire: hire,
     station: station,
     roster: roster,

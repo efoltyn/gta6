@@ -761,6 +761,50 @@
     }
     keptOpenDoors.push({ veh: veh, seat: seat, leaf: leaf, doorId: doorId, t: openT, closing: false });
   }
+  // Open leaves have individual hinges. Shut ones share a batched mesh,
+  // so resolve the point against this model's door seams in its own frame.
+  function doorHit(veh, point, object) {
+    if (!carArcOn() || !veh || !point || !object || !veh.group || !CBZ.carDoors) return null;
+    let spec;
+    for (let node = object; node && node !== veh.group; node = node.parent) {
+      if (node.userData?.carDoor) { if (node._off) return null; spec = node.userData.carDoor; break; }
+    }
+    if (!spec) {
+      const doors = CBZ.carDoors(veh);
+      if (!doors?.length) return null;
+      const p = frameOf(veh).worldToLocal(_v.copy(point));
+      spec = doors.find(d => d.side * p.x > Math.abs(d.hx) - 0.18 && Math.abs(p.x - d.hx) < 0.2 &&
+        p.z >= d.z0 && p.z <= d.z1 && p.y >= d.y0 && p.y <= d.y1 && !CBZ.carDoorOpenT(veh, d.id));
+    }
+    if (!spec) return null;
+    const pos = worldOf(veh, spec.hx, spec.belt, (spec.z0 + spec.z1) / 2, new THREE.Vector3());
+    return { veh, doorId: spec.id, pos, group: veh.group };
+  }
+  function toggleDoor(hit) {
+    const { veh, doorId } = hit, P = CBZ.player;
+    if (!P || P.dead || P.driving || P._doorArc || P._aircraft || P._swim || !P.pos ||
+        !veh || veh.dead || veh.player || veh._cineLocked || veh._exploded || !veh.group?.parent ||
+        pArc || doorBusy(veh, doorId) || CBZ.pullOut?.busy?.(veh) ||
+        arcs.some(a => a.veh === veh && a.seat?.doorId === doorId) ||
+        Math.max(Math.abs(veh.v || 0), Math.hypot(veh.vx || 0, veh.vz || 0)) > 1.2) return false;
+    const seat = seatsOf(veh)?.find(s => s.doorId === doorId);
+    const spec = realDoorFor(veh, seat);
+    if (!spec) return false;
+    const p = worldOf(veh, spec.hx, spec.belt, (spec.z0 + spec.z1) / 2, _v);
+    if (Math.abs(P.pos.y - p.y) > 2.35 || Math.hypot(P.pos.x - p.x, P.pos.z - p.z) > 2.35) return false;
+    let k = keptOpenDoors.find(entry => entry.veh === veh && entry.doorId === doorId);
+    if (!k) {
+      const leaf = leafFor(veh, seat);
+      if (!leaf) return false;
+      const t = CBZ.carDoorOpenT(veh, doorId) || 0;
+      if (veh.locked && !t) return false;
+      k = { veh, seat, leaf, doorId, t, closing: t > 0 };
+      keptOpenDoors.push(k);
+    } else k.closing = !k.closing;
+    k.opening = !k.closing;
+    if (k.opening) doorSound(veh, false);
+    return true;
+  }
   function releaseKeptDoor(veh, doorId) {
     for (let i = keptOpenDoors.length - 1; i >= 0; i--) {
       const k = keptOpenDoors[i];
@@ -787,7 +831,11 @@
         }
       }
       if (claimed) { keptOpenDoors.splice(i, 1); continue; }
-      if (v.player || Math.abs(v.v || 0) > 1.2) k.closing = true;
+      if (v.player || Math.abs(v.v || 0) > 1.2 || Math.hypot(v.vx || 0, v.vz || 0) > 1.2) k.closing = true;
+      if (k.opening && !k.closing) {
+        k.t = Math.min(1, k.t + dt / 0.42);
+        if (k.t === 1) k.opening = false;
+      }
       if (k.closing) {
         k.t = Math.max(0, k.t - dt / 0.45);
         poseLeaf(k.leaf, k.seat, k.t);
@@ -1198,6 +1246,7 @@
     return n;
   }
   CBZ.boarding = {
+    doorHit, toggleDoor,
     playerCar: function () { return pArc ? pArc.car : null; },
     takingWheel: function () { return !!(pArc && (pArc.pulled || (pArc.theft && pArc.phase === "seq"))); },
     seatsOf: seatsOf, seatById: seatById, helpWith: helpWith, helpSpot: helpSpot,
@@ -1486,7 +1535,7 @@
     const verbs = CBZ.verbs;
     if (!verbs || !verbs.touch) return;
     const p = job.phase === "drag" ? (job.victimPlayer ? CBZ.player : job.victims[0]) : CBZ.pullOut.occupantOf(job.car, job.seat);
-    if (!p || p.dead) return;
+    if (!p || p._ragActive) return;
     const ch = p === "player" || p === CBZ.player ? CBZ.playerChar : p.char;
     const neck = !p._spawnHidden && ch && ch.neck;
     if (neck) {
@@ -1520,13 +1569,14 @@
 
   function doorBeat(actor, veh, seat, V) {
     const leaf = leafFor(veh, seat);
-    let t = 0;
+    const alreadyOpen = leaf?.real ? CBZ.carDoorOpenT(veh, leaf.id) || 0 : 0;
+    let t = alreadyOpen;
     return function (name, u) {
       let hand = null;
-      if (name === "walk") { t = 0; if (u < 0.9) hand = "handle"; }
+      if (name === "walk") { t = alreadyOpen; if (u < 0.9) hand = "handle"; }
       else if (name === "pull") {
         const reach = Math.max(0, (u - 0.32) / 0.68);
-        t = V.shut && V.shut() ? 0 : 0.55 * reach * reach * (3 - 2 * reach);
+        t = V.shut && V.shut() ? 0 : Math.max(alreadyOpen, 0.55 * reach * reach * (3 - 2 * reach));
         hand = "handle";
       }
       else if (name === "wait") {
@@ -1616,6 +1666,7 @@
     });
     if (!V) { if (job) CBZ.pullOut.cancel(job); return false; }
     V.pull = job;
+    if (job) job.spec = V;
     V.theft = !!(jack || (seat.kind === "driver" && !car.owned && !car.stolen));
     if (V.theft) approachDriver(V, car, P);
     const a = { car, seat, V, leaf: leafFor(car, seat), phase: "seq", t: 0, commit, armed: !moveKeysDown(), job, theft: V.theft };
@@ -2043,7 +2094,7 @@
     T._faceAt = p.pos; T._faceT = Math.max(T._faceT || 0, 1.8); T.pause = Math.max(T.pause || 0, 1.8);
     if (J.verb === "rob") {
       const pay = function () {
-        if (T.dead || J.paid) return;
+        if (T.dead || J.paid || CBZ.cityPocketsBlocked?.(T)) return;
         J.paid = true;
         J.haul = Math.max(0, T.cash | 0); T.cash = 0; T.robbed = true;
         if (Array.isArray(T.valuables) && T.valuables.length) J.item = T.valuables.shift();
@@ -2125,6 +2176,7 @@
         walkTo(tc.pos.x, tc.pos.z, d > 6);
         return;
       }
+      if (J.verb === "rob" && CBZ.cityPocketsBlocked?.(T)) return;
       walkTo(T.pos.x, T.pos.z, d > 6);
       if (d < 5 && !J.spoke) { J.spoke = true; sayT(p, J.verb === "rob" ? "crewDemand" : "crewThreat"); }
       if (d < JOB_REACH) { J.phase = "act"; J.t2 = 0; jobAct(p, J); }
