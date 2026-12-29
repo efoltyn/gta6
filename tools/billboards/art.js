@@ -1,0 +1,118 @@
+/* tools/billboards/art.js — THE ADS ALONG THE HIGHWAY, painted once.
+
+   Runs inside the real game (tools/billboards/bake.mjs puts it there), so a car on a billboard is that car, a rifle that
+   rifle, a face somebody's face. shot() stands a thing of the game in a small studio and photographs it on nothing;
+   ART[id](x, W, H) paints a face 682 x 204 round it. The order of the sheet is city/highwayboards.js's table (CBZ.HIGHWAY_ADS). */
+(function () {
+  const CBZ = window.CBZ, THREE = window.THREE;
+  const A = window.__ads = { photo: {}, ART: {} };
+
+  // ---- the studio: an object, a camera, three lamps, nothing behind it
+  function shot(obj, o) {
+    o = o || {};
+    const R = CBZ.renderer, k = 2, w = (o.w || 700) * k, h = (o.h || 420) * k, sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(o.fov || 26, w / h, 0.01, 200);
+    sc.add(obj); obj.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(obj), c = bb.getCenter(new THREE.Vector3()), r = bb.getSize(new THREE.Vector3()).length() / 2;
+    const yaw = o.yaw || 0, pit = o.pitch == null ? 0.16 : o.pitch, d = r / Math.sin((o.fov || 26) * Math.PI / 360) * (o.near || 0.8);
+    cam.position.set(c.x + Math.sin(yaw) * Math.cos(pit) * d, c.y + Math.sin(pit) * d, c.z + Math.cos(yaw) * Math.cos(pit) * d); cam.lookAt(c); if (o.roll) cam.rotateZ(o.roll);
+    const L = o.light || 0.8, sun = new THREE.DirectionalLight(0xfff2e0, 1.15 * L), fill = new THREE.DirectionalLight(0xbfd4ff, 0.45 * L), rim = new THREE.DirectionalLight(0xffffff, 0.75 * L), P = function (l, a, e) { l.position.set(c.x + Math.sin(yaw + a) * 20, c.y + e, c.z + Math.cos(yaw + a) * 20); l.target.position.copy(c); sc.add(l, l.target); };
+    P(sun, -0.7, 16); P(fill, 0.9, 5); P(rim, 2.7, 12); sc.add(new THREE.AmbientLight(0xffffff, 0.55 * L));
+    sc.environment = CBZ.scene.environment || null;
+    const T = new THREE.WebGLRenderTarget(w, h, { samples: 4, colorSpace: THREE.SRGBColorSpace }), was = R.getRenderTarget(), cc = R.getClearColor(new THREE.Color()), ca = R.getClearAlpha(), tm = R.toneMapping, sh = R.shadowMap.enabled;
+    R.shadowMap.enabled = false; R.setRenderTarget(T); R.setClearColor(0x000000, 0); R.clear(); R.render(sc, cam);
+    const px = new Uint8Array(w * h * 4); R.readRenderTargetPixels(T, 0, 0, w, h, px);
+    R.setRenderTarget(was); R.setClearColor(cc, ca); R.toneMapping = tm; R.shadowMap.enabled = sh; T.dispose(); sc.remove(obj);
+    const cv = document.createElement("canvas"); cv.width = w; cv.height = h; const x = cv.getContext("2d", { willReadFrequently: true }), im = x.createImageData(w, h);
+    let x0 = w, x1 = 0, y0 = h, y1 = 0;
+    for (let y = 0; y < h; y++) for (let i = 0; i < w; i++) {
+      const s = ((h - 1 - y) * w + i) * 4, t = (y * w + i) * 4, a = px[s + 3]; if (a > 8) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      const u = a ? 255 / a : 0; for (let q = 0; q < 3; q++) im.data[t + q] = Math.min(255, px[s + q] * u * (o.gain || 1)); im.data[t + 3] = a;
+    }
+    x.putImageData(im, 0, 0); if (x1 < x0) return null;
+    const out = document.createElement("canvas"); out.width = x1 - x0 + 1; out.height = y1 - y0 + 1; out.getContext("2d").drawImage(cv, -x0, -y0); return out;
+  }
+  A.shot = shot;
+  const later = (ms) => new Promise((r) => setTimeout(r, ms));
+  A.take = async function (only) {
+    const held = CBZ.loopHold; CBZ.loopHold = false;                  // (the photo booth works a step a frame)
+    const want = (n) => !only || only.indexOf(n) >= 0, P = A.photo;
+    const car = function (name, yaw, o) {
+      const m = CBZ.cityEcon.CARS.find((c) => c.name === name), v = CBZ.cityBuildPlayerCarVisual(m.detailStyle, m.color, 0, m); const g = v.isObject3D ? v : v.group || v.root;
+      g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); g.visible = true; return shot(g, Object.assign({ yaw: yaw, pitch: 0.1, fov: 22, near: 0.86, light: 0.62 }, o));
+    };
+    const item = (n, yaw, pitch, o) => { const g = CBZ.itemAsset(n); return g && shot(g, Object.assign({ yaw: yaw, pitch: pitch }, o)); };
+    const man = async function (spec, o) { let c = null; for (let i = 0; i < 400 && !c; i++) { c = CBZ.cityMugshotSoon(spec, Object.assign({ w: 440, h: 560, frame: "bust", clear: true }, o)); if (c === false) return null; if (!c) await later(50); } return c; };
+    const J = {
+      stampede: () => car("Bison Stampede", 0.75), kaze: () => car("Kotori Kaze", -0.8), ion: () => car("Voltra Ion", 0.7), kanzler: () => car("Adler Kanzler", -0.72), furia: () => car("Falcone Furia", 0.8), rampart: () => car("Bison Rampart", -0.72),
+      ak: () => item("AK-47", Math.PI / 2, 0.02), rifle: () => item("Sniper", Math.PI / 2, 0.02), pistol: () => item("Desert Eagle", Math.PI / 2, 0.02),
+      burger: () => item("Burger", 0.5, 0.2), pie: () => item("Cherry Pie", 0.5, 0.55), coffee: () => item("Coffee", 0.5, 0.25), corn: () => item("Corn", 0.7, 0.5), gascan: () => item("Gas Can", 0.6, 0.2),
+      watch: () => item("Patek Philippe", 0, 1.1), rolex: () => item("Rolex", 0, 1.1), shades: () => item("Aviators", 0, 0.12), sneaker: () => item("Jordans", 1.2, 0.35), ring: () => item("Diamond Ring", 0.4, 0.5), key: () => item("Motel Key", 0.3, 0.9), gold: () => item("Gold Bar", 0.6, 0.4), board: () => item("Snowboard", 0.3, 0.2),
+      lawyer: () => man({ outfit: { id: "suit", colors: { torso: 0x20283a, legs: 0x20283a, collar: 0xf2f2f2 } }, skin: 0xd9a27c, hair: 0x2a1c12, hairStyle: "slick", age: "adult" }),
+      soldier: () => man({ outfit: { id: "soldier" }, skin: 0x9a6844, hair: 0x17120d, hairStyle: "short", age: "adult" }),
+    };
+    const err = [];
+    for (const k in J) if (want(k)) try { P[k] = await J[k](); if (!P[k]) err.push(k + ": nothing"); } catch (e) { err.push(k + ": " + e.message); }
+    CBZ.loopHold = held; return err;
+  };
+
+  // ---- what a sign painter has: fields, type, a photograph
+  const BLK = "'Inter Display Black','Inter Display',Inter,'Helvetica Neue',Arial,sans-serif", OSW = "Oswald,'Arial Narrow',sans-serif", SER = "Caladea,Georgia,serif", FRE = "Fredoka,'Arial Rounded MT Bold',sans-serif";
+  const fill = (x, W, H, a, b, ang) => { if (!b) x.fillStyle = a; else { const g = ang ? x.createLinearGradient(0, 0, W, 0) : x.createLinearGradient(0, 0, 0, H); [].concat(a, b).forEach((c, i, L) => g.addColorStop(i / (L.length - 1), c)); x.fillStyle = g; } x.fillRect(0, 0, W, H); };
+  const type = function (x, s, px, py, size, color, o) {
+    o = o || {}; const f = (z) => (o.i ? "italic " : "") + (o.w || 900) + " " + z + "px " + (o.f || BLK); x.save(); x.textAlign = o.a || "left"; x.textBaseline = "alphabetic"; if (o.ls != null) x.letterSpacing = o.ls + "px"; x.font = f(size);
+    if (o.max) while (x.measureText(s).width > o.max && size > 10) x.font = f(size -= 1);
+    if (o.sh) { x.fillStyle = o.sh; x.fillText(s, px + 3, py + 3); } if (o.st) { x.lineJoin = "round"; x.strokeStyle = o.st; x.lineWidth = o.sw || 6; x.strokeText(s, px, py); } x.fillStyle = color; x.fillText(s, px, py); const w = x.measureText(s).width; x.restore(); return w;
+  };
+  // a photograph `w` wide with its middle at cx and its foot at by; o.sh: it stands on something
+  const pic = function (x, name, cx, by, w, o) {
+    const c = A.photo[name]; if (!c) return; o = o || {}; const h = c.height * w / c.width; x.save();
+    if (o.sh) { const g = x.createRadialGradient(0, 0, 0, 0, 0, w * 0.52); g.addColorStop(0, "rgba(0,0,0," + o.sh + ")"); g.addColorStop(0.7, "rgba(0,0,0," + o.sh * 0.6 + ")"); g.addColorStop(1, "rgba(0,0,0,0)"); x.save(); x.translate(cx, by - 4); x.scale(1, 0.12); x.fillStyle = g; x.fillRect(-w, -w, w * 2, w * 2); x.restore(); }
+    x.imageSmoothingQuality = "high"; x.translate(cx, by - h / 2); if (o.r) x.rotate(o.r); if (o.flip) x.scale(-1, 1); x.drawImage(c, -w / 2, -h / 2, w, h); x.restore();
+  };
+  const poly = (x, c, p) => { x.fillStyle = c; x.beginPath(); p.forEach((q, i) => x[i ? "lineTo" : "moveTo"](q[0], q[1])); x.closePath(); x.fill(); };
+  const disc = (x, c, a, b, r) => { x.fillStyle = c; x.beginPath(); x.arc(a, b, r, 0, 7); x.fill(); };
+  const pill = (x, s, px, py, size, bg, fg, o) => { x.save(); x.font = "800 " + size + "px " + ((o && o.f) || BLK); const w = x.measureText(s).width + size * 1.1; x.fillStyle = bg; x.beginPath(); x.roundRect(px, py, w, size * 1.6, (o && o.r) || 4); x.fill(); x.fillStyle = fg; x.textBaseline = "middle"; x.fillText(s, px + size * 0.55, py + size * 0.86); x.restore(); return w; };
+  const star = (x, c, a, b, r) => poly(x, c, Array.from({ length: 10 }, (_, i) => { const q = i * Math.PI / 5 - Math.PI / 2, z = i % 2 ? r * 0.4 : r; return [a + Math.cos(q) * z, b + Math.sin(q) * z]; }));
+  const N = A.ART, W0 = 682;
+
+  // ---- cars. Bison and Voltra are built here; Kotori comes off a ship
+  N.stampede = (x, W, H) => { fill(x, W, H, ["#e9640f", "#b93a08"], "#7e1f05", 1); poly(x, "rgba(0,0,0,.16)", [[300, 0], [470, 0], [330, H], [160, H]]); type(x, "BISON", 26, 76, 66, "#fff", { i: 1 }); type(x, "Built here. Heard there.", 28, 114, 25, "#ffe3c9", { w: 700 }); pill(x, "STAMPEDE  FROM $17,000", 28, 142, 19, "#1a0d06", "#ffb25c"); pic(x, "stampede", 496, 190, 340, { sh: 0.55 }); };
+  N.kaze = (x, W, H) => { fill(x, W, H, "#f3f4f6", "#cdd3da"); disc(x, "#d5232f", 186, 104, 92); pic(x, "kaze", 196, 178, 330, { sh: 0.4 }); type(x, "KOTORI", 392, 66, 48, "#17191d", { max: 262 }); type(x, "Twice the car.", 394, 104, 25, "#17191d", { w: 800 }); type(x, "Half the price.", 394, 134, 25, "#17191d", { w: 800 }); type(x, "KAZE $9,500", 394, 176, 26, "#d5232f"); };
+  N.ion = (x, W, H) => { fill(x, W, H, ["#0b1c2c", "#123a55"], "#0a1520", 1); x.strokeStyle = "rgba(94,214,255,.35)"; x.lineWidth = 2; for (let i = 0; i < 7; i++) { x.beginPath(); x.moveTo(290, 190 - i * 5); x.lineTo(W, 120 - i * 17); x.stroke(); } type(x, "VOLTRA ION", 28, 72, 46, "#fff", { max: 300 }); type(x, "This gas station", 30, 116, 27, "#8fdcff", { w: 700 }); type(x, "is not for you.", 30, 150, 27, "#8fdcff", { w: 700 }); pic(x, "ion", 500, 186, 330, { sh: 0.6 }); };
+  N.kanzler = (x, W, H) => { fill(x, W, H, ["#d9d6cf", "#b8b2a6"], "#8d877b", 1); pic(x, "kanzler", 200, 186, 350, { sh: 0.5 }); type(x, "Arrive like", 410, 74, 42, "#15181f", { f: SER, w: 700 }); type(x, "a verdict.", 410, 116, 42, "#15181f", { f: SER, w: 700 }); type(x, "ADLER KANZLER", 412, 168, 20, "#15181f", { ls: 4, w: 700 }); };
+  N.furia = (x, W, H) => { fill(x, W, H, "#0d0e11", "#23262d"); poly(x, "#f28c28", [[0, 178], [W, 128], [W, 136], [0, 190]]); pic(x, "furia", 470, 186, 380, { sh: 0.7 }); type(x, "Sorry,", 28, 66, 46, "#fff", { f: SER, i: 1, w: 700 }); type(x, "neighbours.", 28, 112, 46, "#fff", { f: SER, i: 1, w: 700, max: 260 }); type(x, "FALCONE", 30, 150, 22, "#f28c28", { ls: 8 }); };
+  N.rampart = (x, W, H) => { fill(x, W, H, ["#f4d9a0", "#e4a75c"], "#a5602c"); poly(x, "#6d3f1f", [[0, 160], [150, 138], [330, 158], [520, 134], [W, 152], [W, H], [0, H]]); pic(x, "rampart", 190, 196, 330, { sh: 0.5 }); type(x, "IT'LL DO IT.", 374, 86, 48, "#3a1d0b", { max: 290 }); type(x, "BISON RAMPART", 376, 124, 24, "#fff", { sh: "rgba(60,25,5,.5)" }); type(x, "Made by people who own one", 376, 176, 18, "#ffe9c9", { w: 700, max: 290 }); };
+  // ---- shops
+  N.guns = (x, W, H) => { fill(x, W, H, "#1f2a1c", "#0f150e"); pic(x, "ak", 490, 182, 348, { r: -0.05 }); type(x, "COME ARMED.", 26, 66, 44, "#fff", { f: OSW, w: 700 }); type(x, "LEAVE BETTER ARMED.", 26, 104, 28, "#e6a43c", { f: OSW, w: 700 }); type(x, "LOCK & LOAD FIREARMS", 26, 156, 23, "#fff", { f: OSW, w: 600, ls: 1 }); type(x, "Downtown Gang City", 26, 182, 17, "#a9b7a2", { w: 600 }); };
+  N.towngun = (x, W, H) => { fill(x, W, H, "#efe5cb", "#dccda4"); x.strokeStyle = "#6e2b1a"; x.lineWidth = 6; x.strokeRect(9, 9, W - 18, H - 18); pic(x, "rifle", 342, 92, 400); type(x, "TOWN FIREARMS", W / 2, 142, 48, "#6e2b1a", { a: "center", f: SER, w: 700 }); type(x, "Ammo · Knives · Opinions", W / 2, 176, 24, "#3d2a1c", { a: "center", f: SER, i: 1, w: 700 }); };
+  N.spoon = (x, W, H) => { fill(x, W, H, ["#d8231f", "#b51512"], "#8d0c0c"); disc(x, "#ffcf3a", 548, 110, 118); pic(x, "burger", 548, 188, 210); type(x, "YOU'RE", 28, 72, 58, "#fff"); type(x, "HUNGRY.", 28, 128, 58, "#fff"); type(x, "The Greasy Spoon", 30, 174, 30, "#ffcf3a", { f: FRE, w: 700 }); };
+  N.diner = (x, W, H) => { fill(x, W, H, "#9ed3cf", "#6bb0ad"); for (let i = 0; i < W; i += 34) { x.fillStyle = i / 34 % 2 ? "#fff" : "#d6453d"; x.fillRect(i, 0, 34, 16); } pic(x, "pie", 132, 186, 210, { sh: 0.3 }); pic(x, "coffee", 252, 188, 66, { sh: 0.3 }); type(x, "PIE.", 312, 92, 70, "#fff", { sh: "#2f6d6a" }); type(x, "NEXT TOWN.", 466, 92, 34, "#17413f", { max: 200 }); type(x, "Main Street Diner", 314, 142, 34, "#17413f", { f: FRE, w: 700, max: 345 }); type(x, "Open till the last trucker", 314, 176, 21, "#17413f", { w: 600 }); };
+  N.fuel = (x, W, H) => { fill(x, W, H, "#ffd21f", "#f5b400"); poly(x, "#131417", [[430, 0], [W, 0], [W, H], [370, H]]); type(x, "LAST FUEL", 26, 82, 66, "#131417", { max: 372 }); type(x, "for a very long while", 28, 122, 29, "#131417", { w: 700 }); pill(x, "SALTWELL GAS", 28, 146, 22, "#d5232f", "#fff"); pic(x, "gascan", 548, 190, 150); };
+  N.goldenace = (x, W, H) => { fill(x, W, H, ["#0d5a37", "#063c23"], "#02170d"); for (const [a, b, r] of [[476, 40, -0.34], [536, 28, -0.04], [598, 38, 0.27]]) { x.save(); x.translate(a, b + 60); x.rotate(r); x.fillStyle = "#fff"; x.beginPath(); x.roundRect(-46, -62, 92, 128, 8); x.fill(); x.restore(); x.save(); x.translate(a, b + 60); x.rotate(r); x.strokeStyle = "rgba(0,0,0,.25)"; x.lineWidth = 1.5; x.beginPath(); x.roundRect(-46, -62, 92, 128, 8); x.stroke(); const c = r > 0.1 ? "#15171b" : "#c8102e"; type(x, "A", -39, -30, 34, c, { f: SER, w: 700 }); if (r > 0.1) { disc(x, c, -11, 12, 13); disc(x, c, 11, 12, 13); poly(x, c, [[0, -28], [23, 6], [-23, 6]]); poly(x, c, [[0, 8], [9, 34], [-9, 34]]); } else { disc(x, c, -10, -2, 12); disc(x, c, 10, -2, 12); poly(x, c, [[-21, 3], [21, 3], [0, 32]]); } x.restore(); } type(x, "THE GOLDEN ACE", 26, 74, 44, "#f2c94c", { f: SER, w: 700, max: 390 }); type(x, "Somebody has to win.", 28, 118, 29, "#fff", { f: SER, i: 1, w: 700 }); type(x, "Statistically, not today.", 28, 152, 22, "#9fd3b6", { w: 600 }); type(x, "CASINO · DOWNTOWN", 28, 184, 16, "#f2c94c", { ls: 3, w: 700 }); };
+  N.royale = (x, W, H) => { fill(x, W, H, ["#2a0b3d", "#5a0f4d"], "#120418"); for (let i = 0; i < 46; i++) disc(x, i % 2 ? "#ffe27a" : "#ff5fc4", 12 + i * 14.6, i % 2 ? 9 : 10, 3.4), disc(x, i % 2 ? "#ff5fc4" : "#ffe27a", 12 + i * 14.6, H - 9, 3.4); type(x, "ROYALE", W / 2, 96, 92, "#ffe27a", { a: "center", f: SER, w: 700, ls: 10, st: "#ff3fae", sw: 3 }); type(x, "What happens in Neon Reef gets billed to your room", W / 2, 136, 24, "#fff", { a: "center", w: 600, max: 620 }); type(x, "STRAIGHT ON", W / 2, 176, 22, "#ff9adb", { a: "center", ls: 6 }); };
+  N.sundown = (x, W, H) => { fill(x, W, H, ["#ff9a3c", "#e2512c"], "#6b1b2e"); disc(x, "#ffe08a", 540, 150, 78); poly(x, "#2f0e1a", [[0, 168], [90, 168], [90, 146], [128, 146], [128, 168], [420, 168], [430, 122], [500, 122], [512, 168], [W, 160], [W, H], [0, H]]); type(x, "SUNDOWN PALACE", 26, 74, 48, "#fff", { f: SER, w: 700, max: 440 }); type(x, "Dry Gulch. Wet bar.", 28, 118, 33, "#ffe9c4", { f: SER, i: 1, w: 700 }); type(x, "The only casino in the Saltlands", 28, 192, 18, "#ffcf9a", { w: 600 }); };
+  N.motel = (x, W, H) => { fill(x, W, H, "#0c1a33", "#142a52"); star(x, "#ffd66b", 78, 52, 24); type(x, "HARBOR LIGHTS", 116, 72, 48, "#ff7a59", { f: FRE, w: 700, max: 400 }); type(x, "MOTEL", 116, 122, 48, "#7fe0ff", { f: FRE, w: 700, ls: 10 }); type(x, "Ice. Cable. Nobody asked your name.", 40, 172, 25, "#fff", { w: 600, max: 460 }); pic(x, "key", 590, 186, 110, { r: 0.2 }); };
+  N.watch = (x, W, H) => { fill(x, W, H, ["#12151b", "#1f2530"], "#0a0c10", 1); pic(x, "watch", 566, 214, 176); type(x, "You're late.", 28, 82, 52, "#fff", { f: SER, i: 1, w: 700 }); type(x, "Look good about it.", 30, 122, 28, "#c9b27a", { f: SER, i: 1, w: 700 }); type(x, "CARAT & KARAT JEWELERS", 30, 174, 19, "#fff", { ls: 3, w: 700 }); };
+  N.shades = (x, W, H) => { fill(x, W, H, ["#ffcf4a", "#ff9d2e"], "#ff6a3d", 1); pic(x, "shades", 500, 150, 320); type(x, "SUN'S", 28, 78, 62, "#1b1b1f"); type(x, "A LOT.", 28, 136, 62, "#1b1b1f"); type(x, "Shades Optical", 30, 180, 28, "#fff", { w: 800, sh: "rgba(120,40,0,.4)" }); };
+  N.sole = (x, W, H) => { fill(x, W, H, "#fff", "#dfe3e8"); poly(x, "#d5232f", [[380, 0], [W, 0], [W, H], [300, H]]); pic(x, "sneaker", 510, 188, 290, { r: -0.12, sh: 0.3 }); type(x, "RUN IT.", 28, 86, 64, "#15171b"); type(x, "SOLE STREET", 30, 132, 32, "#d5232f"); type(x, "New pairs every Friday", 30, 172, 20, "#454b54", { w: 700 }); };
+  // ---- money and concrete
+  N.keystone = (x, W, H) => { fill(x, W, H, "#8ec7ef", "#dff0fb"); poly(x, "#6fa85a", [[0, 170], [W, 156], [W, H], [0, H]]); poly(x, "#f7f3ea", [[452, 104], [628, 104], [628, 178], [452, 178]]); poly(x, "#8c3b2a", [[436, 106], [540, 50], [644, 106]]); poly(x, "#4a5a68", [[472, 120], [504, 120], [504, 146], [472, 146]]); poly(x, "#4a5a68", [[576, 120], [608, 120], [608, 146], [576, 146]]); poly(x, "#1f5c43", [[526, 128], [552, 128], [552, 178], [526, 178]]); type(x, "You could be", 28, 70, 42, "#123c2c"); type(x, "home by now.", 28, 114, 42, "#123c2c"); pill(x, "KEYSTONE REALTY", 28, 140, 22, "#1f5c43", "#fff"); };
+  N.goldspire = (x, W, H) => { fill(x, W, H, ["#0f1a2c", "#2a3f63"], "#d79a55"); [[360, 60, 40], [404, 26, 46], [456, 78, 34], [496, 10, 40], [542, 52, 48], [596, 34, 36], [636, 84, 46]].forEach(([a, t, w], i) => { x.fillStyle = "#0a1120"; x.fillRect(a, t, w, H - t); x.fillStyle = "rgba(255,214,130,.85)"; for (let r = t + 8; r < H - 8; r += 11) for (let c = a + 5; c < a + w - 6; c += 9) if ((r * 7 + c * 13 + i) % 5 < 2) x.fillRect(c, r, 4, 6); }); type(x, "Look down", 28, 72, 46, "#fff", { f: SER, w: 700 }); type(x, "on everyone.", 28, 116, 46, "#fff", { f: SER, w: 700 }); type(x, "GOLDSPIRE TRUST", 30, 166, 21, "#ffd27a", { ls: 5, w: 700 }); };
+  N.granite = (x, W, H) => { fill(x, W, H, "#f6b800"); for (let i = -1; i < 14; i++) poly(x, "#16171a", [[i * 56, H], [i * 56 + 28, H], [i * 56 + 54, H - 26], [i * 56 + 26, H - 26]]); type(x, "WE BUILT THIS ROAD.", W / 2, 76, 56, "#16171a", { a: "center", max: 630 }); type(x, "Sorry about the other one.", W / 2, 116, 28, "#16171a", { a: "center", w: 700 }); type(x, "GRANITE & SONS CONSTRUCTION", W / 2, 160, 23, "#16171a", { a: "center", ls: 2, w: 800 }); };
+  N.zenith = (x, W, H) => { fill(x, W, H, "#fff"); type(x, "Made you look.", W / 2, 112, 72, "#111", { a: "center" }); type(x, "ZENITH MEDIA · this board is for rent", W / 2, 164, 23, "#e0301e", { a: "center", w: 700 }); };
+  // ---- the state, the hospital, the law
+  N.army = (x, W, H) => { fill(x, W, H, ["#3c4a30", "#26311f"], "#141a10", 1); star(x, "rgba(255,255,255,.1)", 560, 110, 130); pic(x, "soldier", 562, 204, 172); type(x, "FORT BRANDT", 28, 74, 52, "#fff", { f: OSW, w: 700, ls: 1 }); type(x, "They'll teach you to drive this road.", 30, 114, 24, "#d6dfc4", { w: 600, max: 420 }); pill(x, "ENLIST AT THE GATE", 30, 140, 21, "#e8d9a0", "#1c2315"); };
+  N.hospital = (x, W, H) => { fill(x, W, H, "#0f5f8c", "#0a3f63"); x.fillStyle = "#fff"; x.fillRect(548, 40, 40, 124); x.fillRect(506, 82, 124, 40); type(x, "ER WAIT", 28, 66, 38, "#bfe6ff"); type(x, "14 MIN", 28, 130, 74, "#fff"); type(x, "City Hospital. Slow down and never find out.", 30, 178, 20, "#bfe6ff", { w: 600, max: 450 }); };
+  N.law = (x, W, H) => { fill(x, W, H, ["#0c2a6b", "#143a93"], "#091c49", 1); poly(x, "#ffd21f", [[0, 150], [W, 150], [W, H], [0, H]]); pic(x, "lawyer", 566, 204, 188); type(x, "HURT?", 22, 84, 72, "#ffd21f", { i: 1 }); type(x, "GOOD.", 282, 84, 74, "#fff", { i: 1 }); type(x, "Hale & Vargo will make it worse for them", 28, 126, 22, "#fff", { w: 700, max: 430 }); type(x, "555-0199", 28, 194, 48, "#0c2a6b"); };
+  N.speedway = (x, W, H) => { fill(x, W, H, "#c4161c", "#7c0a10"); for (let r = 0; r < 3; r++) for (let i = 0; i < 40; i++) { x.fillStyle = (i + r) % 2 ? "#fff" : "#111"; x.fillRect(i * 18, H - 48 + r * 16, 18, 16); } pic(x, "furia", 510, 186, 310, { sh: 0.5 }); type(x, "SUNDAY.", 28, 74, 62, "#fff", { i: 1 }); type(x, "LOUDER THAN CHURCH.", 30, 110, 25, "#ffd7d7", { w: 800 }); type(x, "CITY SPEEDWAY", 30, 144, 24, "#fff", { ls: 3 }); };
+  N.airport = (x, W, H) => { fill(x, W, H, ["#2f8fd6", "#8fd0f5"], "#fbe6c4"); x.save(); x.translate(508, 92); x.rotate(-0.16); x.fillStyle = "#fff"; x.beginPath(); x.moveTo(-150, 6); x.quadraticCurveTo(-150, -14, -120, -14); x.lineTo(96, -14); x.quadraticCurveTo(142, -10, 146, 4); x.quadraticCurveTo(130, 16, 90, 16); x.lineTo(-110, 16); x.closePath(); x.fill(); poly(x, "#16457a", [[-150, 0], [-172, -62], [-134, -62], [-96, -14]]); poly(x, "#c9d6e2", [[-20, 6], [-86, 70], [-58, 70], [48, 8]]); poly(x, "#dfe8f0", [[0, -12], [-44, -50], [-24, -50], [52, -13]]); x.fillStyle = "#16457a"; for (let i = 0; i < 22; i++) x.fillRect(-98 + i * 9, -6, 5, 6); x.restore(); type(x, "STUCK IN TRAFFIC?", 26, 66, 38, "#fff", { max: 290 }); type(x, "We aren't.", 28, 112, 40, "#0f3560"); type(x, "HALLORAN FIELD", 28, 172, 24, "#0f3560", { ls: 3 }); };
+  N.ski = (x, W, H) => { fill(x, W, H, "#4d9be0", "#cfe8fb"); poly(x, "#e8f2fb", [[250, H], [420, 40], [470, 88], [540, 14], [W, 150], [W, H]]); poly(x, "#fff", [[388, 78], [420, 40], [470, 88], [446, 104], [424, 86]]); poly(x, "#b9d3ea", [[540, 14], [W, 150], [W, H], [560, H]]); type(x, "Go downhill.", 26, 86, 52, "#fff", { sh: "#2b69a6" }); type(x, "Winterhaven · Mount Mercy", 28, 128, 25, "#0d3a66", { w: 800 }); type(x, "Lifts run till dark", 28, 168, 22, "#0d3a66", { w: 600 }); };
+  N.solara = (x, W, H) => { fill(x, W, H, ["#19b5c9", "#7fe3df"], "#fbe3ac"); disc(x, "#fff3c4", 120, 58, 34); poly(x, "#f3d28f", [[0, 170], [W, 150], [W, H], [0, H]]); const palm = (a, b, s) => { x.strokeStyle = "#6b4a2b"; x.lineWidth = 9 * s; x.lineCap = "round"; x.beginPath(); x.moveTo(a, b); x.quadraticCurveTo(a + 8 * s, b - 60 * s, a + 30 * s, b - 116 * s); x.stroke(); x.strokeStyle = "#1f7a4a"; x.lineWidth = 8 * s; for (const t of [-2.9, -2.3, -1.7, -1, -0.4, 0.1]) { x.beginPath(); x.moveTo(a + 30 * s, b - 116 * s); x.quadraticCurveTo(a + 30 * s + Math.cos(t) * 40 * s, b - 122 * s + Math.sin(t) * 34 * s, a + 30 * s + Math.cos(t) * 74 * s, b - 96 * s + Math.sin(t) * 26 * s); x.stroke(); } }; palm(556, 190, 1.1); palm(626, 194, 0.8); type(x, "SOLARA", 168, 104, 80, "#fff", { sh: "rgba(0,80,90,.35)" }); type(x, "The road ends. So does Monday.", 172, 144, 25, "#0b4a55", { w: 800, max: 350 }); };
+  N.corn = (x, W, H) => { fill(x, W, H, "#7cc0ea", "#e9f4f6"); poly(x, "#5b8f2f", [[0, 128], [W, 118], [W, H], [0, H]]); for (let i = 0; i < 60; i++) { x.fillStyle = i % 2 ? "#4b7d25" : "#6da43a"; x.fillRect(i * 11.6, 124 + (i * 37 % 9), 6, 90); } pic(x, "corn", 548, 196, 220, { r: -0.35 }); type(x, "YOU'RE DRIVING", 26, 62, 42, "#1f4215"); type(x, "THROUGH LUNCH.", 26, 104, 42, "#1f4215"); type(x, "Coyle County Growers", 28, 180, 27, "#fff", { w: 800, sh: "rgba(20,50,10,.6)" }); };
+
+  A.sheet = function (scale) {
+    const T = CBZ.HIGHWAY_ADS, S = 2048 * scale, cv = document.createElement("canvas"); cv.width = cv.height = S; const x = cv.getContext("2d"), cw = S / T.cols, ch = S / T.rows, miss = [];
+    T.list.forEach((a, i) => { x.save(); x.translate((i % T.cols) * cw, Math.floor(i / T.cols) * ch); x.beginPath(); x.rect(0, 0, cw, ch); x.clip(); x.scale(cw / W0, ch / 204); if (N[a.id]) N[a.id](x, W0, 204); else { miss.push(a.id); x.fillStyle = "#888"; x.fillRect(0, 0, W0, 204); } x.restore(); });
+    return { canvas: cv, miss: miss };
+  };
+})();

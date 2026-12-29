@@ -463,6 +463,7 @@ const ARCHIPELAGO_DROP_CITY = new Set([
   'src/city/compoundcrew.js',
   'src/city/adboard.js',
   'src/city/wallads.js',
+  'src/city/highwayboards.js',
   'src/city/construction.js',
   'src/city/zoning.js',
   'src/city/familytree.js',
